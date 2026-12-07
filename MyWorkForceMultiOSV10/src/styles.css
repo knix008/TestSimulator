@@ -1917,3 +1917,29 @@ ul.plain li.security-level { display: grid; grid-template-columns: minmax(0, 1fr
 .component-card header { display: flex; align-items: center; gap: 6px; }
 .component-card .component-name { flex: 1; min-width: 0; font-weight: 600; }
 .component-card textarea { width: 100%; resize: vertical; }
+
+/* Filters page: shared or private (pages.js filters). */
+.filter-share { display: inline-flex; align-items: center; gap: 3px; font-size: 11px; padding: 1px 6px; border-radius: 999px; color: var(--muted); border: 1px solid var(--border); white-space: nowrap; }
+.filter-share .icon { width: 12px; height: 12px; }
+.filter-share.private { color: var(--warning); border-color: color-mix(in srgb, var(--warning) 50%, var(--border)); }
+/* Archived issues screen (pages.js archiveView) and the banner on an archived issue. */
+.archive-row { grid-template-columns: auto auto minmax(0, 1fr) auto auto; cursor: default; }
+.archived-banner { display: flex; align-items: center; gap: 8px; }
+.archived-banner span { flex: 1; min-width: 0; }
+
+/* Time in status report (pages.js reportBody 'status-time'). */
+.data.status-time td.num, .data.status-time th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.data.status-time .status-time-summary { max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.data.status-time .status-time-average td { font-weight: 600; background: color-mix(in srgb, var(--accent) 8%, transparent); }
+/* Timesheet: hours per person per day. */
+.timesheet-wrap, .table-scroll { overflow-x: auto; }
+.data.timesheet td.num, .data.timesheet th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; min-width: 38px; }
+.data.timesheet th.weekend { color: var(--muted); }
+.data.timesheet td.logged { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.data.timesheet .timesheet-person { min-width: 140px; }
+.data.timesheet .timesheet-issues { display: flex; flex-wrap: wrap; gap: 2px 6px; font-size: 11px; margin-top: 2px; }
+.data.timesheet .timesheet-total td { font-weight: 600; border-top: 2px solid var(--line); }
+tr.flagged td { background: color-mix(in srgb, var(--danger) 6%, transparent); }
+td.summary .flag-mark { vertical-align: -3px; margin-right: 4px; }
+.release-notes-text { width: 100%; min-height: 280px; font-family: ui-monospace, Consolas, monospace; font-size: 12px; resize: vertical; }
+.release-notes-tools { display: flex; justify-content: flex-end; margin: 4px 0 8px; }

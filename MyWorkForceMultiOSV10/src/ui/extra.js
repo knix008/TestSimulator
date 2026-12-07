@@ -1,6 +1,6 @@
 import { getLanguage } from '../i18n.js';
 import { FORMS, visibleDocuments } from '../domain/documents.js';
-import { canEditPage, canReadPage, expandPage, pagesIn, pageViewers, trashedPages } from '../domain/wiki.js';
+import { canEditPage, canReadPage, expandPage, pagesIn, pageViewers, spacesToMoveInto, trashedPages } from '../domain/wiki.js';
 import { isTeamMember, visibleSpaces } from '../domain/teams.js';
 import { linkingProjects } from '../domain/links.js';
 import { CREATE_FIELDS, MODULES, WEEK_DAYS, calendarOf, moduleOn, planItems } from '../domain/services.js';
@@ -409,6 +409,7 @@ function pageInfoHtml(ctx) {
     </section>
     ${canEdit ? `<section data-fold="page-place"><h3>${icon('settings')}<span>${L('상태와 위치', 'State and place')}</span></h3>
       <label class="prop"><span>${L('상태', 'Status')}</span><select data-choose="page-status" data-id="${esc(open.id)}">${['draft', 'review', 'current'].map((id) => `<option value="${id}"${open.status === id ? ' selected' : ''}>${statusName[id]}</option>`).join('')}</select></label>
+      <label class="prop"><span>${L('작업 공간', 'Workspace')}</span><select data-choose="page-space" data-id="${esc(open.id)}" title="${esc(L('다른 작업 공간으로 옮기면 하위 페이지도 함께 갑니다', 'Moving to another workspace takes the pages under it too'))}">${spacesToMoveInto(ctx.ws, ctx.user?.id).concat(spacesToMoveInto(ctx.ws, ctx.user?.id).some((item) => item.id === open.spaceId) || !space ? [] : [space]).map((item) => `<option value="${esc(item.id)}"${item.id === open.spaceId ? ' selected' : ''}>${esc(item.name)}</option>`).join('')}</select></label>
       ${open.kind !== 'blog' ? `<label class="prop"><span>${L('상위 페이지', 'Parent')}</span><select data-choose="page-parent" data-id="${esc(open.id)}"><option value="">${L('최상위', 'Top')}</option>${pages.filter((page) => page.kind !== 'blog' && page.id !== open.id && !pageAncestor(pages, page, open.id)).map((page) => `<option value="${esc(page.id)}"${page.id === open.parentId ? ' selected' : ''}>${esc(page.title)}</option>`).join('')}</select></label>` : ''}
     </section>` : `<section data-fold="page-place"><h3>${icon('settings')}<span>${L('상태', 'Status')}</span></h3>${row('flag', L('상태', 'Status'), esc(statusName[open.status] || statusName.current))}</section>`}
     <section data-fold="page-together"><h3>${icon('bolt')}<span>${L('함께하기', 'Together')}</span></h3>

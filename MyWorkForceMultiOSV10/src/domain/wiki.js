@@ -392,6 +392,33 @@ export function movePage(ws, pageId, parentId, actorId) {
   return page;
 }
 
+/** The workspaces a person may move a page into: ones they can see, and of personal spaces only their own. */
+export function spacesToMoveInto(ws, userId) {
+  ensureWiki(ws);
+  return ws.spaces.filter((space) => !space.removed && canSeeSpace(ws, space, userId) && (space.scope !== 'personal' || space.ownerId === userId));
+}
+
+/**
+ * Moves a page, with every page under it, to another workspace. It lands at the top of that workspace (its
+ * old parent stays behind); the pages under it keep their places under it. Returns how many pages moved.
+ */
+export function movePageToSpace(ws, pageId, spaceId, actorId) {
+  const page = mustPage(ws, pageId);
+  if (!canEditPage(page, actorId)) throw new Error('permission');
+  const target = ws.spaces.find((space) => space.id === spaceId);
+  if (!target) throw new Error('not-found');
+  if (target.id === page.spaceId) return 0;
+  if (!spacesToMoveInto(ws, actorId).includes(target)) throw new Error('permission');
+  const moving = [page, ...(page.kind === 'blog' ? [] : descendants(ws, page.id))];
+  const at = nowIso();
+  for (const item of moving) {
+    item.spaceId = target.id;
+    item.updated = at;
+  }
+  page.parentId = '';
+  return moving.length;
+}
+
 /** The pages under a page, at any depth (not counting pages already in the trash on their own). */
 export function pageDescendants(ws, pageId) {
   return descendants(ws, pageId);
@@ -535,18 +562,40 @@ export function trashedPages(ws, spaceId, userId) {
   return (ws.articles || []).filter((page) => page.spaceId === spaceId && page.trashed && !page.trashedWith && (page.authorId === userId || (page.editors || []).includes(userId) || canEditPage({ ...page, trashed: false }, userId)));
 }
 
-export function copyPage(ws, pageId, actorId) {
+/**
+ * Copies a page as a draft beside it. With `children`, the pages under it (that the person can read, not in
+ * the trash) are copied too and keep their shape under the copy. Tables and boards keep their rows and shapes.
+ * Comments, likes, views and history start empty. Returns the copy of the page itself.
+ */
+export function copyPage(ws, pageId, actorId, options = {}) {
   const page = mustPage(ws, pageId);
   if (!visiblePage(page, actorId)) throw new Error('permission');
-  return addPage(ws, {
-    spaceId: page.spaceId,
-    parentId: page.kind === 'blog' ? '' : page.parentId,
-    title: `${page.title} copy`,
-    body: page.body,
-    kind: page.kind,
-    labels: [...(page.labels || [])],
-    status: 'draft',
-  }, actorId);
+  const deep = (value) => JSON.parse(JSON.stringify(value ?? []));
+  const one = (source, parentId, title) => {
+    const copy = addPage(ws, {
+      spaceId: source.spaceId,
+      parentId,
+      title,
+      body: source.body,
+      kind: source.kind,
+      labels: [...(source.labels || [])],
+      status: 'draft',
+    }, actorId);
+    if (source.kind === 'table') { copy.columns = deep(source.columns); copy.rows = deep(source.rows); }
+    if (source.kind === 'board') copy.shapes = deep(source.shapes);
+    return copy;
+  };
+  const english = /^[\x20-\x7e]*$/.test(page.title);
+  const top = one(page, page.kind === 'blog' ? '' : page.parentId, String(options.title || '').trim() || (english ? `${page.title} copy` : `${page.title} 사본`));
+  if (options.children && page.kind !== 'blog') {
+    const walk = (fromId, toId) => {
+      for (const child of ws.articles.filter((item) => item.parentId === fromId && !item.trashed && visiblePage(item, actorId))) {
+        walk(child.id, one(child, toId, child.title).id);
+      }
+    };
+    walk(page.id, top.id);
+  }
+  return top;
 }
 
 export function likePage(ws, pageId, actorId) {

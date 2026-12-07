@@ -66,7 +66,7 @@ export function searchAll(ws, text, userId) {
       }
     }
     for (const issue of project.issues || []) {
-      if (!canSeeIssue(ws, project, issue, userId)) continue;
+      if (issue.archived || !canSeeIssue(ws, project, issue, userId)) continue;
       const labels = (issue.labels || []).join(' ');
       if (matches(terms, issue.key, issue.summary, issue.description, labels)) {
         groups.issues.push({ kind: 'issues', id: issue.id, projectId: project.id, title: `${issue.key} ${issue.summary}`, text: snippet(issue.description || labels, terms), at: issue.updated || issue.created || '', statusId: issue.statusId, typeId: issue.typeId });

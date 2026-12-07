@@ -15,7 +15,7 @@ const local = (y, m, d, h = 0, min = 0) => new Date(y, m - 1, d, h, min).getTime
 function workspace() {
   const ws = upgradeWorkspace(exampleWorkspace('shop', local(2026, 12, 7, 8), 'en'));
   const project = ws.projects[0];
-  const filter = saveFilter(ws, project.id, { name: 'Open stories', query: 'type = story' }, 'u2');
+  const filter = saveFilter(ws, project.id, { name: 'Open stories', query: 'type = story', shared: true }, 'u2');
   return { ws, project, filter };
 }
 

@@ -5,9 +5,11 @@ import { allowed, isWorkspaceAdmin, orderedProjects, participantAccess, particip
 import { createFields, moduleOn } from '../domain/services.js';
 import { avatar, button, esc, foldBox, icon, L, nameOf, NAV_GLYPH, options, panelFrame, primary, typeBadge, userOptions } from './bits.js';
 import { favoritesNav, starButton } from './stars.js';
+import { archivedIssues, staleDoneIssues } from '../domain/archive.js';
 import { shortcutGroups } from './shortcuts.js';
 import { ACCESS, canManageTeam, isTeamMember, projectViews, teamOfProject, teamsOf, visibleSpaces, DEFAULT_METHODS } from '../domain/teams.js';
-import { canEditPage, pagesIn, personalSpaceOf } from '../domain/wiki.js';
+import { canEditPage, pagesIn, personalSpaceOf, spacesToMoveInto, pageDescendants, visiblePage } from '../domain/wiki.js';
+import { releaseNotes } from '../domain/releasenotes.js';
 import { spaceOpen, workspacePageTree } from './extra.js';
 import { templatePicker } from './templates.js';
 import { formatPicker } from './quality.js';
@@ -167,7 +169,7 @@ function navLabel(id) {
   const names = {
     home: L('과제 홈', 'Project home'), board: L('보드', 'Board'), backlog: L('백로그', 'Backlog'), roadmap: L('로드맵', 'Roadmap'),
     issues: L('이슈', 'Issues'), queues: L('대기열', 'Queues'), dashboard: L('대시보드', 'Dashboard'), reports: L('보고서', 'Reports'),
-    releases: L('릴리스', 'Releases'), components: L('구성 요소', 'Components'), filters: L('필터', 'Filters'), people: L('사람', 'People'),
+    releases: L('릴리스', 'Releases'), components: L('구성 요소', 'Components'), filters: L('필터', 'Filters'), archive: L('보관한 이슈', 'Archived issues'), people: L('사람', 'People'),
     health: L('점검', 'Health'), notifications: L('알림', 'Notifications'), settings: L('설정', 'Settings'), help: L('도움말', 'Help'),
     knowledge: L('작업 공간', 'Workspaces'), documents: L('문서', 'Documents'), calendar: L('근무 달력', 'Work calendar'), portal: L('고객 포털', 'Customer portal'),
     users: L('사용자', 'Users'), projects: L('과제', 'Projects'), 'project-settings': L('과제 설정', 'Project settings'),
@@ -270,7 +272,7 @@ export function renderToolbar(ctx) {
 }
 
 /** A project's screens, in this order; projectViews() keeps the ones its management methods use. */
-const PROJECT_NAV = ['home', 'project-docs', 'schedule', 'planner', 'issues', 'board', 'backlog', 'roadmap', 'timeline', 'queues', 'portal', 'releases', 'components', 'requirements', 'trace', 'tests', 'executions', 'filters', 'dashboard', 'reports', 'health', 'project-settings'];
+const PROJECT_NAV = ['home', 'project-docs', 'schedule', 'planner', 'issues', 'board', 'backlog', 'roadmap', 'timeline', 'queues', 'portal', 'releases', 'components', 'requirements', 'trace', 'tests', 'executions', 'filters', 'archive', 'dashboard', 'reports', 'health', 'project-settings'];
 /** Screens an extension module brings: they are gone while the module is off. */
 export const VIEW_MODULES = { knowledge: 'knowledge', documents: 'documents', calendar: 'calendar', portal: 'portal', plans: 'plans' };
 const GATED = VIEW_MODULES;
@@ -278,6 +280,8 @@ const GATED = VIEW_MODULES;
 function navButtons(ctx, items) {
   return items.filter((id) => {
     if (id === 'project-settings' && !allowed(ctx.ws, ctx.project, ctx.user?.id, 'admin')) return false;
+    // Archived issues: the screen is there once the project has some.
+    if (id === 'archive' && !archivedIssues((ctx.ws.projects || []).find((item) => item.id === ctx.project?.id)).length) return false;
     return !GATED[id] || moduleOn(ctx.ws, GATED[id]);
   }).map((id) => {
     const glyph = NAV_GLYPH[id];
@@ -744,6 +748,54 @@ export function renderModal(ctx) {
       `<label class="check"><input type="checkbox" name="mustChange" checked>${L('다음 로그인 때 자기 암호로 바꾸게 하기', 'Make them choose their own at the next sign-in')}</label>`,
     ].join(''), L('저장', 'Save'), 'key');
   }
+  if (modal.kind === 'clone-issue' && project) {
+    const source = (project.issues || []).find((item) => item.id === modal.id);
+    if (!source) return '';
+    const subs = project.issues.filter((item) => item.parentId === source.id && !item.archived).length;
+    const links = (source.links || []).filter((link) => link.type !== 'clones').length;
+    return dialog(L(`${source.key} 복제`, `Clone ${source.key}`), [
+      row(L('요약', 'Summary'), `<input name="summary" required value="${esc(`${source.summary} (2)`)}">`),
+      source.typeId !== 'subtask' ? `<label class="check">${icon('subtask')}<input type="checkbox" name="subtasks"${subs ? ' checked' : ' disabled'}>${esc(L(`하위 작업도 복제 (${subs}개)`, `Clone the sub-tasks too (${subs})`))}</label>` : '',
+      `<label class="check">${icon('link')}<input type="checkbox" name="links"${links ? '' : ' disabled'}>${esc(L(`연결도 복사 (${links}개)`, `Copy the links too (${links})`))}</label>`,
+      `<p class="muted">${L('복제본은 원본과 "복제" 관계로 연결됩니다. 의견, 작업 기록, 첨부는 복사하지 않습니다.', 'The copy is linked to the original as a clone. Comments, work logs and attachments are not copied.')}</p>`,
+    ].join(''), L('복제', 'Clone'), 'copy');
+  }
+  if (modal.kind === 'copy-page') {
+    // Copy a page as a draft beside it; optionally with the pages under it (domain/wiki.js copyPage).
+    const page = (ctx.ws.articles || []).find((item) => item.id === modal.id);
+    if (!page) return '';
+    const under = page.kind === 'blog' ? 0 : pageDescendants(ctx.ws, page.id).filter((item) => !item.trashed && visiblePage(item, ctx.user?.id)).length;
+    const english = /^[\x20-\x7e]*$/.test(page.title);
+    return dialog(L('페이지 복사', 'Copy the page'), [
+      row(L('제목', 'Title'), `<input name="title" required value="${esc(english ? `${page.title} copy` : `${page.title} 사본`)}">`),
+      page.kind !== 'blog' ? `<label class="check">${icon('subtask')}<input type="checkbox" name="children"${under ? ' checked' : ' disabled'}>${esc(L(`하위 페이지도 복사 (${under}개)`, `Copy the pages under it too (${under})`))}</label>` : '',
+      `<p class="muted">${L('복사본은 초안으로 만들어져 다른 사람에게는 아직 보이지 않습니다. 의견, 좋아요, 기록은 복사하지 않습니다.', 'Copies start as drafts others cannot see yet. Comments, likes and history are not copied.')}</p>`,
+    ].join(''), L('복사', 'Copy'), 'copy');
+  }
+  if (modal.kind === 'release-notes' && project) {
+    // The version's release notes, ready to copy or to keep as a page in a workspace (domain/releasenotes.js).
+    const raw = (ctx.ws.projects || []).find((item) => item.id === project.id) || project;
+    const version = (raw.versions || []).find((item) => item.id === modal.id);
+    if (!version) return '';
+    const spaces = spacesToMoveInto(ctx.ws, ctx.user?.id);
+    const home = spaces.find((space) => space.projectId === project.id) || spaces[0];
+    return dialog(L(`${version.name} 릴리스 노트`, `${version.name} release notes`), [
+      `<textarea name="notes" class="release-notes-text" rows="16" spellcheck="false">${esc(releaseNotes(raw, version.id, getLanguage() === 'en'))}</textarea>`,
+      `<div class="release-notes-tools"><button type="button" class="small-button" data-action="copy-release-notes">${icon('copy')}<span>${L('복사', 'Copy')}</span></button></div>`,
+      spaces.length ? row(icon('book') + L('작업 공간', 'Workspace'), `<select name="spaceId">${spaces.map((space) => `<option value="${esc(space.id)}"${space === home ? ' selected' : ''}>${esc(space.name)}</option>`).join('')}</select>`) : '',
+      `<p class="muted">${L('완료한 이슈를 유형별로 모으고, 아직 끝나지 않은 이슈는 따로 적습니다. 고친 다음 복사하거나 페이지로 만드세요.', 'Finished issues are grouped by type; unfinished ones are listed apart. Edit, then copy or make it a page.')}</p>`,
+    ].join(''), L('페이지로 만들기', 'Make a page'), 'file');
+  }
+  if (modal.kind === 'archive-done' && project) {
+    // Puts away the finished issues nobody touched for a while (domain/archive.js).
+    const raw = (ctx.ws.projects || []).find((item) => item.id === project.id) || project;
+    const days = [30, 90, 180, 365];
+    const counts = days.map((day) => staleDoneIssues(raw, day, ctx.now).length);
+    return dialog(L('완료한 이슈 보관', 'Archive finished issues'), [
+      row(icon('clock') + L('손대지 않은 지', 'Untouched for'), `<select name="days">${days.map((day, at) => `<option value="${day}"${day === 90 ? ' selected' : ''}>${esc(L(`${day}일 이상 — ${counts[at]}개`, `${day}+ days — ${counts[at]}`))}</option>`).join('')}</select>`),
+      `<p class="muted">${L('완료 상태이고 그동안 바뀌지 않은 이슈를 하위 작업과 함께 보관합니다. 보관한 이슈는 보드, 목록, 보고서, 검색에서 빠지고 "보관한 이슈"에서 되살릴 수 있습니다.', 'Finished issues that have not changed since are archived with their sub-tasks. Archived issues leave boards, lists, reports and search, and come back from "Archived issues".')}</p>`,
+    ].join(''), L('보관', 'Archive'), 'box');
+  }
   if (modal.kind === 'filter-subscribe' && project) {
     // When the filter runs and who gets its issues (domain/subscriptions.js).
     const filter = (project.filters || []).find((item) => item.id === modal.filterId);
@@ -816,6 +868,7 @@ export function renderModal(ctx) {
     return dialog(titles[modal.kind], [
       row(L('이름', 'Name'), '<input name="name" required>'),
       modal.kind === 'component' || modal.kind === 'version' ? row(L('설명', 'Description'), '<textarea name="description" rows="2"></textarea>') : '',
+      modal.kind === 'filter' ? `<label class="check">${icon('people')}<input type="checkbox" name="shared">${L('과제의 다른 사람과 공유 (끄면 나만 봅니다)', 'Share with the project (off: only you see it)')}</label>` : '',
     ].join(''), L('추가', 'Add'), glyphs[modal.kind]);
   }
   return '';

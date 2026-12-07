@@ -623,12 +623,17 @@ export function removeAttachment(ws, projectId, issueId, attachmentId, actorId) 
   issue.attachments = issue.attachments.filter((item) => item.id !== attachmentId);
 }
 
-export function cloneIssue(ws, projectId, issueId, actorId) {
+/**
+ * Copies an issue. `options`: summary (else "<summary> (2)"), subtasks (copy its sub-tasks under the copy),
+ * links (the copy gets the same links to other issues). The copy is always linked as "clones" the source.
+ */
+export function cloneIssue(ws, projectId, issueId, actorId, options = {}) {
   const project = mustProject(ws, projectId);
   const source = mustIssue(project, issueId);
+  const summary = String(options.summary || '').trim() || `${source.summary} (2)`;
   const copy = createIssue(ws, projectId, {
     typeId: source.typeId === 'subtask' ? 'task' : source.typeId,
-    summary: `${source.summary} (2)`,
+    summary,
     description: source.description,
     priorityId: source.priorityId,
     assigneeId: source.assigneeId,
@@ -643,6 +648,25 @@ export function cloneIssue(ws, projectId, issueId, actorId) {
     sprintId: project.sprints.find((sprint) => sprint.id === source.sprintId && sprint.state !== 'closed') ? source.sprintId : '',
   }, actorId);
   addLink(ws, projectId, copy.id, 'clones', source.id, actorId);
+  if (options.subtasks && source.typeId !== 'subtask') {
+    for (const child of project.issues.filter((item) => item.parentId === source.id && !item.archived)) {
+      createIssue(ws, projectId, {
+        typeId: 'subtask', parentId: copy.id, summary: child.summary, description: child.description,
+        priorityId: child.priorityId, assigneeId: child.assigneeId, labels: [...(child.labels || [])],
+        storyPoints: child.storyPoints, originalEstimate: child.originalEstimate, remainingEstimate: child.originalEstimate,
+        sprintId: copy.sprintId,
+      }, actorId);
+    }
+  }
+  if (options.links) {
+    for (const link of source.links || []) {
+      if (link.type === 'clones' || link.otherId === copy.id) continue;
+      try {
+        if (link.direction === 'out') addLink(ws, projectId, copy.id, link.type, link.otherId, actorId);
+        else addLink(ws, projectId, link.otherId, link.type, copy.id, actorId);
+      } catch { /* a link that would close a loop is left out */ }
+    }
+  }
   return copy;
 }
 
@@ -934,13 +958,43 @@ export function toggleGroupUser(ws, groupId, userId) {
   else group.userIds.push(userId);
 }
 
-export function saveFilter(ws, projectId, { name, query }, actorId) {
+export function saveFilter(ws, projectId, { name, query, shared = false }, actorId) {
   const project = mustProject(ws, projectId);
   assertPerm(ws, project, actorId, 'browse');
   const label = String(name || '').trim();
   if (!label) throw new Error('name-required');
-  const filter = { id: uid('f'), ko: label, en: label, query: String(query || ''), ownerId: actorId };
+  const filter = { id: uid('f'), ko: label, en: label, query: String(query || ''), ownerId: actorId, shared: Boolean(shared) };
   project.filters.push(filter);
+  return filter;
+}
+
+/**
+ * The saved filters a person sees: shared ones, their own, and the project's built-in ones. A filter saved
+ * before filters could be private (no `shared`) counts as shared.
+ */
+export function visibleFilters(project, userId) {
+  return (project?.filters || []).filter((filter) => filter.shared !== false || !filter.ownerId || filter.ownerId === userId);
+}
+
+function mustOwnFilter(ws, project, filterId, actorId) {
+  const filter = (project.filters || []).find((item) => item.id === filterId);
+  if (!filter) throw new Error('not-found');
+  if (filter.ownerId !== actorId) assertPerm(ws, project, actorId, 'admin');
+  return filter;
+}
+
+/** The owner (or a project administrator) renames a filter, changes its query, or shares it or not. */
+export function updateFilter(ws, projectId, filterId, patch, actorId) {
+  const project = mustProject(ws, projectId);
+  const filter = mustOwnFilter(ws, project, filterId, actorId);
+  if (patch.name != null) {
+    const label = String(patch.name).trim();
+    if (!label) throw new Error('name-required');
+    filter.ko = label;
+    filter.en = label;
+  }
+  if (patch.query != null) filter.query = String(patch.query);
+  if (patch.shared != null) filter.shared = Boolean(patch.shared);
   return filter;
 }
 

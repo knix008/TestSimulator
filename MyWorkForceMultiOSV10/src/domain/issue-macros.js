@@ -3,6 +3,7 @@
 import { participatesIn } from './permissions.js';
 import { runQuery } from './query.js';
 import { canSeeIssue, projectFor } from './security.js';
+import { workingProject } from './archive.js';
 
 export const ISSUE_ONE = /\[\[issue:\s*([A-Za-z][A-Za-z0-9]*-\d+)\s*\]\]/g;
 export const ISSUE_LIST = /\[\[issues:([^\]]*)\]\]/g;
@@ -45,7 +46,7 @@ export function runListMacro(ws, source, user, fallbackProjectId = '', now = Dat
     : (ws.projects || []).find((item) => item.id === fallbackProjectId);
   if (!project) return { project: null, issues: [], total: 0, error: 'no-project', query };
   if (!participatesIn(ws, project, user?.id)) return { project, issues: [], total: 0, error: 'permission', query };
-  const result = runQuery(ws, projectFor(ws, project, user?.id), query, { user, now });
+  const result = runQuery(ws, projectFor(ws, workingProject(project), user?.id), query, { user, now });
   if (result.error) return { project, issues: [], total: 0, error: 'query', query };
   return { project, issues: result.issues.slice(0, LIST_LIMIT), total: result.issues.length, error: '', query };
 }

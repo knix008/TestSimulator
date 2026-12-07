@@ -106,6 +106,10 @@ NOT labels = ui
 | `currentUser()` | 지금 로그인한 사람 |
 | `openSprints()` | 진행 중인 스프린트 |
 | `now()` | 지금 시각 |
+| `linkedIssues("SHOP-3")` | 그 이슈와 연결된 이슈들. 둘째 값으로 연결 종류를 고릅니다: `issue in linkedIssues("SHOP-3", blocks)` |
+| `membersOf("개발")` | 그 팀(이름이나 키)의 사람들: `assignee in membersOf("개발")` |
+
+값이 여럿인 함수는 `in` 뒤에 괄호 목록 대신 바로 씁니다. `issue`와 `이슈`는 `key`와 같습니다.
 
 날짜는 `2026-11-15`처럼 적거나 지금부터의 거리로 적습니다: `-7d`(7일 전), `-2w`(2주 전), `-1m`(한 달 전), `-1y`(1년 전). 날짜만 적으면 그날 하루와 같습니다.
 

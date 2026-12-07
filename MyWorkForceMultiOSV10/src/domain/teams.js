@@ -13,7 +13,7 @@ import { readableThroughProject, separateFromProjects } from './links.js';
 
 /** How a project can be run. `views` are the screens the method brings into the project's navigation. */
 export const METHODS = [
-  { id: 'issues', glyph: 'issues', ko: '이슈 목록', en: 'Issue list', views: ['issues', 'filters'], aboutKo: '이슈를 목록과 질의로 관리합니다.', aboutEn: 'Track work as issues in lists and queries.' },
+  { id: 'issues', glyph: 'issues', ko: '이슈 목록', en: 'Issue list', views: ['issues', 'filters', 'archive'], aboutKo: '이슈를 목록과 질의로 관리합니다.', aboutEn: 'Track work as issues in lists and queries.' },
   { id: 'kanban', glyph: 'board', ko: '칸반', en: 'Kanban', views: ['board'], aboutKo: '열을 따라 카드를 옮기며 흐름을 봅니다.', aboutEn: 'Move cards across columns and watch the flow.' },
   { id: 'scrum', glyph: 'backlog', ko: '스크럼', en: 'Scrum', views: ['backlog', 'board'], aboutKo: '백로그와 스프린트로 일정한 주기를 돕니다.', aboutEn: 'Work in sprints planned from a backlog.' },
   { id: 'roadmap', glyph: 'roadmap', ko: '로드맵', en: 'Roadmap', views: ['roadmap', 'timeline'], aboutKo: '에픽과 이슈를 시간 축에 놓고 의존 관계를 잇습니다.', aboutEn: 'Lay epics and issues out on a timeline with their dependencies.' },

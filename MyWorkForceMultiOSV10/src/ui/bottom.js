@@ -4,7 +4,7 @@
 import { findIssue } from '../domain/store.js';
 import { describeLink } from '../domain/links.js';
 import { esc, formatWhen, icon, L, person } from './bits.js';
-import { activityText } from './pages.js';
+import { activityText, inboxGlyph } from './pages.js';
 
 export const BOTTOM_TABS = ['activity', 'notices', 'comments', 'files'];
 
@@ -33,7 +33,7 @@ function noticesTab(ctx) {
     ...(ctx.ws.inbox || []).filter((item) => item.userId === me).map((item) => ({ item, inbox: true })),
   ].sort((a, b) => String(b.item.at || '').localeCompare(String(a.item.at || ''))).slice(0, 40);
   const rows = mine.map(({ item, inbox }) => (inbox
-    ? `<button type="button" class="bottom-row${item.read ? '' : ' unread'}" data-action="open-inbox" data-id="${esc(item.id)}">${icon(item.kind === 'mention' ? 'user' : item.kind === 'filter' ? 'filter' : 'book')}<span>${esc(activityText(ctx, item))}</span><small>${esc(formatWhen(item.at))}</small></button>`
+    ? `<button type="button" class="bottom-row${item.read ? '' : ' unread'}" data-action="open-inbox" data-id="${esc(item.id)}">${icon(inboxGlyph(item))}<span>${esc(activityText(ctx, item))}</span><small>${esc(formatWhen(item.at))}</small></button>`
     : `<button type="button" class="bottom-row${item.read ? '' : ' unread'}" data-action="mark-read" data-id="${esc(item.id)}" data-issue="${esc(item.issueId || '')}">${icon('bell')}<span>${esc(activityText(ctx, item))}</span><small>${esc(formatWhen(item.at))}</small></button>`)).join('');
   return rows || none(L('알림이 없습니다.', 'No notifications.'));
 }

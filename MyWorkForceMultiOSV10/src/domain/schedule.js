@@ -726,7 +726,7 @@ export function plannerItems(ws, { projectIds = null, userId = '', mine = false,
       for (const issue of project.issues || []) {
         if (!issue.start && !issue.due) continue;
         if (mine && issue.assigneeId !== userId) continue;
-        if (userId && !canSeeIssue(ws, project, issue, userId)) continue;
+        if (issue.archived || (userId && !canSeeIssue(ws, project, issue, userId))) continue;
         const status = byId(project.statuses, issue.statusId);
         const start = dayOf(issue.start) ?? dayOf(issue.due);
         const end = dayOf(issue.due) ?? start;

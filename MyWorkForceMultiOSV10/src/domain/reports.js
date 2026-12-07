@@ -253,6 +253,42 @@ export function timeReport(project, issues, field = 'assignee') {
   }));
 }
 
+/**
+ * Time in status: how long each issue spent in each status, from its status history (the time before the
+ * first change counts for the status it was created in; the current status runs until `now`).
+ * Returns { rows: [{ id, key, summary, times: { statusId: ms }, total }], average: { statusId: ms }, statuses }.
+ * `average` is over the issues that spent any time in that status.
+ */
+export function timeInStatus(project, issues, now = Date.now()) {
+  const rows = issues.map((issue) => {
+    const changes = (issue.history || []).filter((entry) => entry.field === 'status' && entry.at)
+      .slice().sort((a, b) => String(a.at).localeCompare(String(b.at)));
+    const times = {};
+    const add = (statusId, from, to) => {
+      if (!statusId || !(to > from)) return;
+      times[statusId] = (times[statusId] || 0) + (to - from);
+    };
+    let status = changes.length ? changes[0].from : issue.statusId;
+    let since = Date.parse(issue.created || '') || (changes.length ? Date.parse(changes[0].at) : now);
+    for (const change of changes) {
+      const at = Date.parse(change.at);
+      add(status, since, at);
+      status = change.to;
+      since = at;
+    }
+    add(status || issue.statusId, since, now);
+    const total = Object.values(times).reduce((sum, ms) => sum + ms, 0);
+    return { id: issue.id, key: issue.key, summary: issue.summary, times, total };
+  });
+  const statuses = (project.statuses || []).map((status) => status.id);
+  const average = {};
+  for (const statusId of statuses) {
+    const spent = rows.map((row) => row.times[statusId]).filter((ms) => ms > 0);
+    average[statusId] = spent.length ? spent.reduce((sum, ms) => sum + ms, 0) / spent.length : 0;
+  }
+  return { rows, average, statuses };
+}
+
 export function sprintReport(project, sprint) {
   if (!sprint) return null;
   const issues = project.issues.filter((issue) => issue.sprintId === sprint.id && issue.typeId !== 'subtask');
@@ -290,4 +326,49 @@ export function inspect(project, now = Date.now(), calendar = null) {
     if (blocked && !isDone(project, issue)) warnings.push({ severity: 'warn', issueId: issue.id, code: 'blocked' });
   }
   return warnings;
+}
+
+/** A local day's key, 2026-12-07, for grouping work by the day it was done. */
+function dayKey(time) {
+  const date = new Date(time);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
+/**
+ * The timesheet: the minutes each person logged on each of the last `days` days (ending today),
+ * from the issues' work logs. Rows have per-day minutes and a total, plus the issues worked on;
+ * `totals` adds up each day.
+ */
+export function timesheet(issues, now = Date.now(), days = 14) {
+  const end = new Date(now);
+  end.setHours(0, 0, 0, 0);
+  const dayList = [];
+  for (let back = days - 1; back >= 0; back -= 1) {
+    const day = new Date(end);
+    day.setDate(end.getDate() - back);
+    dayList.push(dayKey(day.getTime()));
+  }
+  const inRange = new Set(dayList);
+  const people = new Map();
+  const totals = Object.fromEntries(dayList.map((day) => [day, 0]));
+  for (const issue of issues) {
+    for (const log of issue.worklogs || []) {
+      const at = Date.parse(log.started);
+      if (Number.isNaN(at)) continue;
+      const day = dayKey(at);
+      if (!inRange.has(day)) continue;
+      const minutes = Number(log.minutes) || 0;
+      const id = log.authorId || '';
+      if (!people.has(id)) people.set(id, { userId: id, days: {}, total: 0, issues: new Map() });
+      const row = people.get(id);
+      row.days[day] = (row.days[day] || 0) + minutes;
+      row.total += minutes;
+      row.issues.set(issue.id, (row.issues.get(issue.id) || 0) + minutes);
+      totals[day] += minutes;
+    }
+  }
+  const rows = [...people.values()]
+    .map((row) => ({ ...row, issues: [...row.issues].map(([issueId, minutes]) => ({ issueId, minutes })).sort((a, b) => b.minutes - a.minutes) }))
+    .sort((a, b) => b.total - a.total);
+  return { days: dayList, rows, totals, total: rows.reduce((sum, row) => sum + row.total, 0) };
 }

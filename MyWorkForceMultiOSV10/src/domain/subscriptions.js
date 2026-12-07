@@ -8,6 +8,7 @@
 import { participatesIn } from './permissions.js';
 import { runQuery } from './query.js';
 import { projectFor } from './security.js';
+import { workingProject } from './archive.js';
 import { queueMail } from './services.js';
 import { inboxPush } from './notices.js';
 import { isTeamMember } from './teams.js';
@@ -43,6 +44,9 @@ export function addSubscription(ws, projectId, filterId, input, actorId) {
   if (!participatesIn(ws, project, actorId)) throw new Error('permission');
   const teamId = String(input.teamId || '');
   if (teamId && !isTeamMember((ws.teams || []).find((team) => team.id === teamId), actorId)) throw new Error('permission');
+  // A private filter is only its owner's: its results do not go to a team.
+  if (teamId && filter.shared === false) throw new Error('filter-private');
+  if (filter.shared === false && filter.ownerId && filter.ownerId !== actorId) throw new Error('permission');
   const sub = {
     id: uid('sub'), ownerId: actorId, teamId,
     every: SUB_EVERY.includes(input.every) ? input.every : 'daily',
@@ -99,7 +103,7 @@ export function recipientsOf(ws, project, sub) {
 export function filterResults(ws, project, filter, userId, now = Date.now()) {
   const user = (ws.users || []).find((item) => item.id === userId);
   try {
-    return runQuery(ws, projectFor(ws, project, userId), filter.query || '', { user, now }).issues || [];
+    return runQuery(ws, projectFor(ws, workingProject(project), userId), filter.query || '', { user, now }).issues || [];
   } catch {
     return null;
   }

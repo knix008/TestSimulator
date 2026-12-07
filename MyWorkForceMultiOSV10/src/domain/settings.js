@@ -29,6 +29,8 @@ export const DEFAULTS = {
   rightWidth: PANEL_MIN,
   showStartPage: true,
   showWelcome: true,
+  /** Reminders of my issues due tomorrow or today, and of overdue ones (domain/reminders.js). */
+  dueReminders: true,
   startShowProjects: true,
   startShowExamples: true,
   startShowBackground: true,
@@ -69,6 +71,7 @@ export function loadSettings() {
     rightWidth: panelWidth(stored.rightWidth),
     showStartPage: stored.showStartPage !== false,
     showWelcome: stored.showWelcome !== false,
+    dueReminders: stored.dueReminders !== false,
     startShowProjects: stored.startShowProjects !== false,
     startShowExamples: stored.startShowExamples !== false,
     startShowBackground: stored.startShowBackground !== false,

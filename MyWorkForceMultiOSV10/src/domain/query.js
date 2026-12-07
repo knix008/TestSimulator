@@ -1,9 +1,11 @@
 import { slaState, isDoneStatus } from './reports.js';
 import { levelOf } from './security.js';
+import { isTeamMember } from './teams.js';
+import { LINK_TYPES } from './catalog.js';
 import { COVERAGE, latestResults, REQ_CATEGORIES, RESULTS, TEST_LEVELS, traceOf, VERIFY_METHODS } from './requirements.js';
 
 const FIELD_NAMES = {
-  key: 'key', 키: 'key',
+  key: 'key', 키: 'key', issue: 'key', issuekey: 'key', 이슈: 'key',
   summary: 'summary', title: 'summary', 요약: 'summary', 제목: 'summary',
   description: 'description', 설명: 'description',
   text: 'text', 텍스트: 'text',
@@ -116,16 +118,28 @@ class Parser {
     const token = this.peek();
     if (!token || (token.t !== 'word' && token.t !== 'str')) throw new Error('query');
     if (token.t === 'word' && this.tokens[this.i + 1]?.v === '(') {
+      // A function, with arguments or none: currentUser(), linkedIssues("SHOP-3", blocks).
       const name = token.v;
       this.i += 2;
+      const args = [];
+      while (this.peek() && this.peek().v !== ')') {
+        const arg = this.peek();
+        if (arg.t !== 'word' && arg.t !== 'str') throw new Error('query');
+        args.push(arg.v);
+        this.i += 1;
+        if (this.peek()?.t === 'comma') this.i += 1;
+        else break;
+      }
       if (this.peek()?.v !== ')') throw new Error('query');
       this.i += 1;
-      return { type: 'fn', name };
+      return { type: 'fn', name, args };
     }
     this.i += 1;
     return { type: 'lit', text: token.v };
   }
   list() {
+    // "in" takes a list in brackets, or one function that gives many values: assignee in membersOf("Team").
+    if (this.peek()?.t === 'word' && this.tokens[this.i + 1]?.v === '(') return [this.value()];
     if (this.peek()?.v !== '(') throw new Error('query');
     this.i += 1;
     const values = [];
@@ -385,8 +399,25 @@ function parseLiteral(text, ctx) {
   return { texts: [raw], number: rank ?? null, date: null };
 }
 
-function evalFn(name, ctx, project) {
+function evalFn(name, ctx, project, args = []) {
   const key = name.toLowerCase();
+  // The issues linked to one issue (optionally by one link type, either way round): key in linkedIssues("SHOP-3").
+  if (key === 'linkedissues') {
+    const wanted = String(args[0] || '').toLowerCase();
+    const type = String(args[1] || '').toLowerCase();
+    const source = (project.issues || []).find((issue) => issue.key.toLowerCase() === wanted || issue.id === args[0]);
+    if (!source) return { texts: [], number: null, date: null };
+    const types = LINK_TYPES.filter((item) => !type || [item.id, item.ko, item.en, item.inverseKo, item.inverseEn].some((name) => String(name || '').toLowerCase() === type)).map((item) => item.id);
+    const others = (source.links || []).filter((link) => !type || types.includes(link.type)).map((link) => (project.issues || []).find((issue) => issue.id === link.otherId)).filter(Boolean);
+    return { texts: others.flatMap((issue) => [issue.id, issue.key]), number: null, date: null };
+  }
+  // The people of a team (by name or key): assignee in membersOf("Platform").
+  if (key === 'membersof') {
+    const wanted = String(args[0] || '').toLowerCase();
+    const team = (ctx.ws?.teams || []).find((item) => [item.id, item.name, item.key].some((name) => String(name || '').toLowerCase() === wanted));
+    const users = (ctx.ws?.users || []).filter((user) => isTeamMember(team, user.id));
+    return { texts: users.flatMap((user) => [user.id, user.name, user.email].filter(Boolean)), number: null, date: null };
+  }
   if (key === 'currentuser') {
     const user = ctx.user;
     return { texts: [user?.id, user?.name, user?.email].filter(Boolean), number: null, date: null };
@@ -400,7 +431,7 @@ function evalFn(name, ctx, project) {
 }
 
 function resolveValue(node, ctx, project) {
-  if (node.type === 'fn') return evalFn(node.name, ctx, project);
+  if (node.type === 'fn') return evalFn(node.name, ctx, project, node.args);
   return parseLiteral(node.text, ctx);
 }
 
@@ -495,6 +526,7 @@ function compareIssues(a, b, order, ws, project) {
 /** Runs a WQL query inside one project. An empty query returns every issue, ordered by rank. */
 export function runQuery(ws, project, text, ctx = {}) {
   const context = {
+    ws,
     now: ctx.now ?? Date.now(),
     user: ctx.user ?? (ws.users || []).find((user) => user.id === ws.currentUserId) ?? null,
   };

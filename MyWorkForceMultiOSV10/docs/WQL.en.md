@@ -106,6 +106,10 @@ In projects with requirements and testing there are also `coverage` (failed, blo
 | `currentUser()` | The person signed in |
 | `openSprints()` | Sprints in progress |
 | `now()` | This moment |
+| `linkedIssues("SHOP-3")` | The issues linked to that issue. A second value picks one link type: `issue in linkedIssues("SHOP-3", blocks)` |
+| `membersOf("Platform")` | The people of that team (by name or key): `assignee in membersOf("Platform")` |
+
+A function that gives many values goes right after `in`, in place of a list in brackets. `issue` is the same as `key`.
 
 Write a date as `2026-11-15` or as a distance from now: `-7d` (7 days ago), `-2w`, `-1m`, `-1y`. A date alone means that whole day.
 
