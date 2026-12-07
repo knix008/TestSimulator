@@ -1,6 +1,6 @@
 //! Plain text (list markers, tables with tabs) and CSV (the tables).
 
-use super::{field_text, headings, ListCounter};
+use super::{field_text, ListCounter};
 use crate::model::*;
 use crate::util;
 
@@ -64,9 +64,9 @@ fn blocks(doc: &Document, list: &[Block], out: &mut String) {
                 counter.next(None);
                 out.push_str("----------\n");
             }
-            Block::Toc { levels } => {
+            Block::Toc { levels, label } => {
                 counter.next(None);
-                for (level, text, _) in headings(doc, *levels) {
+                for (level, text, _) in super::toc_entries(doc, *levels, label) {
                     out.push_str(&"  ".repeat(usize::from(level - 1)));
                     out.push_str(&text);
                     out.push('\n');

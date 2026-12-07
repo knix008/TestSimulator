@@ -11,6 +11,8 @@
 import { escapeHtml } from '../ui/dom.js';
 import { tableEdgeAt, dragTableEdge } from './tableresize.js';
 import { movable, dragPicture } from './placement.js';
+import { layoutTabs } from './tabs.js';
+import { styleSheetOf } from './styles.js';
 
 export const MM = 96 / 25.4;
 export const PT = 96 / 72;
@@ -36,6 +38,22 @@ export function fieldText(field, { page = 1, pages = 1, doc = null, name = '' } 
 export { FIELDS };
 
 let pushStyleId = 0;
+
+/** A page setup (mm, the core's model) in px. */
+export function geometry(page = {}) {
+  return {
+    width: (page.width || 210) * MM,
+    height: (page.height || 297) * MM,
+    top: (page.marginTop ?? 25.4) * MM,
+    bottom: (page.marginBottom ?? 25.4) * MM,
+    left: (page.marginLeft ?? 25.4) * MM,
+    right: (page.marginRight ?? 25.4) * MM,
+    header: (page.headerDistance ?? 12.7) * MM,
+    footer: (page.footerDistance ?? 12.7) * MM,
+    x: 0,
+    inset: { left: 0, right: 0 },
+  };
+}
 
 export class DocView {
   /**
@@ -74,6 +92,10 @@ export class DocView {
     this.pushStyle.dataset.pushes = String(pushStyleId += 1);
     this.pushKey = `p${pushStyleId}-`;
     document.head.appendChild(this.pushStyle);
+    // The document's changed styles (Modify style), scoped to this view's pages.
+    this.styleSheet = document.createElement('style');
+    this.styleSheet.dataset.docStyles = String(pushStyleId);
+    document.head.appendChild(this.styleSheet);
     this.layoutQueued = false;
     this.wire();
     this.resizeObserver = new ResizeObserver(() => this.queueLayout());
@@ -84,6 +106,7 @@ export class DocView {
   destroy() {
     this.resizeObserver.disconnect();
     this.pushStyle.remove();
+    this.styleSheet.remove();
     this.el.remove();
   }
 
@@ -183,26 +206,72 @@ export class DocView {
     this.stack.classList.toggle('hyphenate', Boolean(look.hyphenate));
     this.stack.lang = this.doc?.meta?.language || document.documentElement.lang || 'en';
     this.stack.dataset.columns = String(this.doc?.page?.columns ?? 1);
+    this.stack.dataset.styles = this.pushKey;
+    this.styleSheet.textContent = styleSheetOf(this.doc?.styles, this.pushKey);
   }
 
-  pageSize() {
-    const page = this.doc?.page ?? {};
-    return {
-      width: (page.width || 210) * MM,
-      height: (page.height || 297) * MM,
-      top: (page.marginTop ?? 25.4) * MM,
-      bottom: (page.marginBottom ?? 25.4) * MM,
-      left: (page.marginLeft ?? 25.4) * MM,
-      right: (page.marginRight ?? 25.4) * MM,
-      header: (page.headerDistance ?? 12.7) * MM,
-      footer: (page.footerDistance ?? 12.7) * MM,
-    };
+  // ───────────────────────── sections
+  //
+  // A section break (<hr class="section-break" data-section="{…}">) carries the page setup of the
+  // section that ends there; the last section's is the document's own (doc.page). Each section's
+  // pages have its paper and margins; pages of different widths are centred on one another.
+
+  /** The page setup of every section, in order. */
+  sectionSetups() {
+    const out = [];
+    for (const hr of this.body.querySelectorAll(':scope > hr.section-break')) {
+      let setup = null;
+      try { setup = JSON.parse(hr.dataset.section || 'null'); } catch { setup = null; }
+      out.push(setup && typeof setup === 'object' ? setup : { ...(this.doc?.page ?? {}) });
+    }
+    out.push(this.doc?.page ?? {});
+    return out;
+  }
+
+  /** The section (0-based) a node of the body belongs to; notes belong to the last. */
+  sectionOf(node) {
+    let el = node?.nodeType === 1 ? node : node?.parentElement;
+    if (!el || !this.body.contains(el)) return this.body.querySelectorAll(':scope > hr.section-break').length;
+    while (el.parentElement && el.parentElement !== this.body) el = el.parentElement;
+    if (el === this.body) return 0;
+    let index = 0;
+    for (let prev = el.previousElementSibling; prev; prev = prev.previousElementSibling) if (prev.matches('hr.section-break')) index += 1;
+    return index;
+  }
+
+  /** The section break that ends section `index` (null: the last section, the document's own). */
+  sectionBreak(index) {
+    return this.body.querySelectorAll(':scope > hr.section-break')[index] ?? null;
+  }
+
+  /**
+   * The section that holds the caret. While the focus is elsewhere (the right panel), the one the
+   * caret was last in; with no caret yet, the one at the top of the view.
+   */
+  caretSection() {
+    const sel = globalThis.getSelection?.();
+    const count = this.body.querySelectorAll(':scope > hr.section-break').length;
+    if (sel?.rangeCount && this.body.contains(sel.anchorNode)) this.lastSection = this.sectionOf(sel.anchorNode);
+    else if (this.lastSection === undefined) return Math.min(count, this.boxes?.[this.pageAtY(this.el.scrollTop / this.zoom)]?.section ?? 0);
+    return Math.min(count, this.lastSection);
+  }
+
+  /**
+   * A page's size and margins in px. `index`: that page; none: the section that holds the caret.
+   * `x` is the page's left edge in the page stack; `inset` how far its text area is in from the
+   * flow (the text column every section shares).
+   */
+  pageSize(index) {
+    if (index !== undefined && this.boxes?.[index]) return this.boxes[index].p;
+    const section = index === undefined && this.doc ? this.caretSection() : 0;
+    return this.sectionGeometry?.[section] ?? geometry(this.doc?.page ?? {});
   }
 
   applySize() {
     const p = this.pageSize();
-    const width = this.view === 'web' ? Math.max(320, this.el.clientWidth / this.zoom - 48) : p.width;
-    const height = this.view === 'web' ? this.flow.offsetHeight + 96 : this.pages * (p.height + PAGE_GAP) - PAGE_GAP;
+    const lastBox = this.boxes?.[this.boxes.length - 1];
+    const width = this.view === 'web' ? Math.max(320, this.el.clientWidth / this.zoom - 48) : (this.stackWidth || p.width);
+    const height = this.view === 'web' ? this.flow.offsetHeight + 96 : lastBox ? lastBox.top + lastBox.p.height : p.height;
     this.stack.style.width = `${width}px`;
     this.stack.style.height = `${height}px`;
     this.stack.style.transform = `scale(${this.zoom})`;
@@ -234,29 +303,71 @@ export class DocView {
   /** Lays the text out on pages and draws the paper. */
   layout() {
     if (!this.doc) return;
-    const p = this.pageSize();
     this.notesWrap.hidden = !this.notes.children.length;
     for (const el of this.flow.querySelectorAll('[data-push]')) el.removeAttribute('data-push');
+    for (const el of this.body.querySelectorAll(':scope > [data-sect]')) el.removeAttribute('data-sect');
     this.pushStyle.textContent = '';
     if (this.view === 'web') {
       this.flow.style.left = '24px';
       this.flow.style.top = '48px';
       this.flow.style.width = `calc(100% - 48px)`;
       this.pages = 1;
+      this.boxes = [];
+      this.sectionGeometry = null;
+      this.stackWidth = 0;
       this.sheets.innerHTML = '';
+      this.layoutTabs();
       this.applySize();
       this.hooks.onLayout?.({ pages: 1 });
       return;
     }
-    const contentWidth = p.width - p.left - p.right;
-    const contentHeight = p.height - p.top - p.bottom;
-    this.flow.style.left = `${p.left}px`;
-    this.flow.style.top = `${p.top}px`;
-    this.flow.style.width = `${contentWidth}px`;
-    const pitch = p.height + PAGE_GAP;
-    const contentTop = (page) => page * pitch + p.top;
-    const contentBottom = (page) => page * pitch + p.height - p.bottom;
+    // Sections side by side: the widest paper sets the stack's width; the flow spans every
+    // section's text area and each section's blocks are brought in to their own margins.
+    const geo = this.sectionSetups().map(geometry);
+    const stackWidth = Math.max(...geo.map((g) => g.width));
+    for (const g of geo) g.x = (stackWidth - g.width) / 2;
+    const flowLeft = Math.min(...geo.map((g) => g.x + g.left));
+    const flowRight = Math.max(...geo.map((g) => g.x + g.width - g.right));
+    for (const g of geo) g.inset = { left: g.x + g.left - flowLeft, right: flowRight - (g.x + g.width - g.right) };
+    this.sectionGeometry = geo;
+    this.stackWidth = stackWidth;
+    const flowTop = geo[0].top;
+    this.flowTop = flowTop;
+    this.flow.style.left = `${flowLeft}px`;
+    this.flow.style.top = `${flowTop}px`;
+    this.flow.style.width = `${flowRight - flowLeft}px`;
     let rules = '';
+    if (geo.length > 1) {
+      let section = 0;
+      let n = 0;
+      const own = [];
+      for (const el of this.body.children) {
+        const g = geo[section];
+        if (g.inset.left > 0.01 || g.inset.right > 0.01) {
+          const cs = getComputedStyle(el);
+          own.push([el, (parseFloat(cs.marginLeft) || 0) + g.inset.left, (parseFloat(cs.marginRight) || 0) + g.inset.right]);
+        }
+        if (el.matches('hr.section-break')) section += 1;
+      }
+      for (const [el, left, right] of own) {
+        n += 1;
+        const key = `${this.pushKey}s${n}`;
+        el.setAttribute('data-sect', key);
+        rules += `[data-sect="${key}"] { margin-left: ${left}px !important; margin-right: ${right}px !important; }\n`;
+      }
+      this.pushStyle.textContent = rules;
+    }
+    this.layoutTabs([this.body, this.notes]);
+    // The pages, one after another: a page break or a new section starts a new page.
+    const boxes = [{ top: 0, p: geo[0], section: 0 }];
+    const addPage = (section) => {
+      const prev = boxes[boxes.length - 1];
+      boxes.push({ top: prev.top + prev.p.height + PAGE_GAP, p: geo[section], section });
+      return boxes.length - 1;
+    };
+    const contentTop = (page) => boxes[page].top + boxes[page].p.top;
+    const contentBottom = (page) => boxes[page].top + boxes[page].p.height - boxes[page].p.bottom;
+    let cur = 0;
     let count = 0;
     let forceNext = false;
     let last = 0;
@@ -265,8 +376,12 @@ export class DocView {
     const keeps = (el) => el.style?.breakAfter === 'avoid' || /^H[1-6]$/.test(el.tagName);
     for (let i = 0; i < list.length; i += 1) {
       const el = list[i];
-      let top = p.top + topIn(el, this.flow);
+      const section = this.body.contains(el) ? this.sectionOf(el) : geo.length - 1;
+      let top = flowTop + topIn(el, this.flow);
       const height = el.offsetHeight;
+      // A block that ran over the end of a page: the text goes on on the pages after it.
+      while (top >= boxes[cur].top + boxes[cur].p.height + PAGE_GAP / 2) cur = cur + 1 < boxes.length ? cur + 1 : addPage(boxes[cur].section);
+      const contentHeight = boxes[cur].p.height - boxes[cur].p.top - boxes[cur].p.bottom;
       let span = height;
       if (keeps(el)) {
         let j = i;
@@ -274,13 +389,13 @@ export class DocView {
         if (j > i) span = topIn(list[j], this.flow) + list[j].offsetHeight - topIn(el, this.flow);
         if (span > contentHeight) span = height;
       }
-      const page = Math.max(0, Math.floor(top / pitch));
       const breakBefore = forceNext || el.style?.breakBefore === 'page' || el.style?.pageBreakBefore === 'always';
       let target = null;
-      if (breakBefore && top > contentTop(page) + 1) target = contentTop(page + 1);
-      else if (top > contentBottom(page) - 0.5) target = contentTop(page + 1);
-      else if (top + span > contentBottom(page) + 0.5 && span <= contentHeight && top > contentTop(page) + 1) target = contentTop(page + 1);
-      if (target !== null) {
+      if (section !== boxes[cur].section) { cur = addPage(section); target = contentTop(cur); }
+      else if (breakBefore && top > contentTop(cur) + 1) { cur = addPage(section); target = contentTop(cur); }
+      else if (top > contentBottom(cur) - 0.5) { cur = addPage(section); target = contentTop(cur); }
+      else if (top + span > contentBottom(cur) + 0.5 && span <= contentHeight && top > contentTop(cur) + 1) { cur = addPage(section); target = contentTop(cur); }
+      if (target !== null && Math.abs(target - top) > 0.5) {
         const own = parseFloat(getComputedStyle(el).marginTop) || 0;
         const prev = el.previousElementSibling;
         const prevMargin = prev ? parseFloat(getComputedStyle(prev).marginBottom) || 0 : 0;
@@ -291,7 +406,7 @@ export class DocView {
         rules += `[data-push="${key}"] { margin-top: ${margin}px !important; }\n`;
         this.pushStyle.textContent = rules;
         // Margins can collapse in ways the sum above misses: measure once and correct.
-        const now = p.top + topIn(el, this.flow);
+        const now = flowTop + topIn(el, this.flow);
         if (Math.abs(now - target) > 0.5) {
           margin += target - now;
           rules = rules.replace(new RegExp(`\\[data-push="${key}"\\] \\{ margin-top: [^p]+px`), `[data-push="${key}"] { margin-top: ${margin}px`);
@@ -300,21 +415,63 @@ export class DocView {
         top = target;
       }
       last = Math.max(last, top + height);
-      forceNext = el.tagName === 'HR' && el.classList.contains('page-break');
+      forceNext = el.tagName === 'HR' && el.classList.contains('page-break') && !el.classList.contains('section-break');
+      // A section break at the very end: the new section has a page of its own.
+      if (el.matches?.('hr.section-break') && i === list.length - 1) addPage(section + 1);
     }
-    last = Math.max(last, p.top + this.flow.offsetHeight);
-    const pages = Math.max(1, Math.floor((last - 1) / pitch) + 1 + (forceNext ? 1 : 0));
+    last = Math.max(last, flowTop + this.flow.offsetHeight);
+    while (last > boxes[boxes.length - 1].top + boxes[boxes.length - 1].p.height) addPage(boxes[boxes.length - 1].section);
+    if (forceNext) addPage(boxes[boxes.length - 1].section);
+    this.boxes = boxes;
+    const pages = boxes.length;
     const changed = pages !== this.pages;
     this.pages = pages;
     this.drawSheets();
+    this.layoutTabs([this.sheets]);
     this.applySize();
     if (changed || this.lastLayoutPages === undefined) this.hooks.onLayout?.({ pages });
     this.lastLayoutPages = pages;
   }
 
+  /**
+   * Brings the text after each tab to its stop (editor/tabs.js). Stops are measured from the text
+   * area's left edge: the section's, a table cell's or a header's.
+   */
+  layoutTabs(roots = [this.body, this.notes, this.sheets]) {
+    const z = this.zoom || 1;
+    const geo = this.sectionGeometry;
+    const flowLeft = this.flow.getBoundingClientRect().left;
+    const originOf = (block) => {
+      const cell = block.closest('td, th');
+      if (cell) return cell.getBoundingClientRect().left + (parseFloat(getComputedStyle(cell).paddingLeft) || 0) * z;
+      const part = block.closest('.sheet-part');
+      if (part) return part.getBoundingClientRect().left;
+      const section = geo ? geo[this.body.contains(block) ? this.sectionOf(block) : geo.length - 1] : null;
+      return flowLeft + (section?.inset.left ?? 0) * z;
+    };
+    for (const root of roots) layoutTabs(root, originOf, z);
+  }
+
+  /** The page (0-based) at height `y` of the page stack. */
+  pageAtY(y) {
+    const boxes = this.boxes ?? [];
+    let page = 0;
+    for (let i = 0; i < boxes.length; i += 1) if (boxes[i].top <= y) page = i;
+    return page;
+  }
+
+  /** Where an element of the text is, in the page stack. */
+  yOf(el) {
+    return (this.flowTop ?? this.pageSize().top) + topIn(el, this.flow);
+  }
+
+  /** The page (0-based) an element of the text is on. */
+  pageOf(el) {
+    return this.pageAtY(this.yOf(el));
+  }
+
   /** The paper: one sheet per page with its header, footer, page number and watermark. */
   drawSheets() {
-    const p = this.pageSize();
     const doc = this.doc;
     const look = doc.look ?? {};
     const name = this.hooks.name?.() ?? '';
@@ -322,12 +479,14 @@ export class DocView {
     const editing = this.editingPart;
     const sheets = [];
     for (let i = 0; i < this.pages; i += 1) {
+      const box = this.boxes?.[i] ?? { top: 0, p: this.pageSize() };
+      const p = box.p;
       const headerPart = this.partFor(i, 'header');
       const footerPart = this.partFor(i, 'footer');
       const fill = (html) => html.replace(/(<span[^>]*data-field="(\w+)"[^>]*>)[\s\S]*?(<\/span>)/g, (m, open, field, close) => `${open}${escapeHtml(fieldText(field, { page: start + i, pages: this.pages + start - 1, doc, name }))}${close}`);
       const border = look.pageBorder ? `<div class="sheet-border" style="border:${escapeHtml(look.pageBorder)}"></div>` : '';
       const watermark = look.watermark ? `<div class="sheet-watermark"><span>${escapeHtml(look.watermark)}</span></div>` : '';
-      sheets.push(`<section class="sheet" data-page="${i}" style="top:${i * (p.height + PAGE_GAP)}px;height:${p.height}px">${border}${watermark}
+      sheets.push(`<section class="sheet" data-page="${i}" style="top:${box.top}px;height:${p.height}px;left:${p.x ?? 0}px;width:${p.width}px">${border}${watermark}
         <div class="sheet-part sheet-header ${this.parts[headerPart] ? '' : 'empty'}" data-part="${headerPart}" data-sheet="${i}" style="top:${p.header}px;left:${p.left}px;width:${p.width - p.left - p.right}px">${fill(this.parts[headerPart])}</div>
         <div class="sheet-part sheet-footer ${this.parts[footerPart] ? '' : 'empty'}" data-part="${footerPart}" data-sheet="${i}" style="bottom:${p.footer}px;left:${p.left}px;width:${p.width - p.left - p.right}px">${fill(this.parts[footerPart])}</div>
         <span class="sheet-number">${start + i}</span></section>`);
@@ -344,19 +503,16 @@ export class DocView {
   /** The page (0-based) that holds the caret, or the one at the top of the view. */
   currentPage() {
     const sel = globalThis.getSelection?.();
-    const pitch = this.pageSize().height + PAGE_GAP;
     if (sel?.rangeCount && this.flow.contains(sel.anchorNode)) {
       const node = sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement;
-      if (node && node !== this.body) return Math.min(this.pages - 1, Math.floor((this.pageSize().top + topIn(node, this.flow)) / pitch));
+      if (node && node !== this.body) return Math.min(this.pages - 1, this.pageOf(node));
     }
-    return Math.min(this.pages - 1, Math.max(0, Math.floor(this.el.scrollTop / this.zoom / pitch)));
+    return Math.min(this.pages - 1, this.pageAtY(this.el.scrollTop / this.zoom));
   }
 
   /** Puts the caret at the start of the first block on page `index` (0-based). */
   caretToPage(index) {
-    const p = this.pageSize();
-    const pitch = p.height + PAGE_GAP;
-    const block = [...this.blocks()].find((el) => el.offsetParent !== null && !el.matches('hr') && Math.floor((p.top + topIn(el, this.flow)) / pitch) >= index);
+    const block = [...this.blocks()].find((el) => el.offsetParent !== null && !el.matches('hr') && this.pageOf(el) >= index);
     if (!block) return false;
     const range = document.createRange();
     range.selectNodeContents(block);
@@ -368,14 +524,13 @@ export class DocView {
   }
 
   scrollToPage(index) {
-    const pitch = this.pageSize().height + PAGE_GAP;
-    this.el.scrollTo({ top: index * pitch * this.zoom, behavior: 'smooth' });
+    this.el.scrollTo({ top: (this.boxes?.[index]?.top ?? 0) * this.zoom, behavior: 'smooth' });
   }
 
   /** Brings an element of the text into view. */
   reveal(el) {
     if (!el) return;
-    const y = (this.pageSize().top + topIn(el, this.flow)) * this.zoom;
+    const y = this.yOf(el) * this.zoom;
     if (this.view === 'web') { el.scrollIntoView({ block: 'center' }); return; }
     this.el.scrollTo({ top: Math.max(0, y - this.el.clientHeight / 3), behavior: 'smooth' });
   }
@@ -550,11 +705,10 @@ export class DocView {
       if (part && !part.isContentEditable) { this.editPart(Number(part.dataset.sheet), part.dataset.part); return; }
       // A double-click in the top or bottom margin of a page edits its header or footer.
       if (!event.target.closest?.('.doc-body, .doc-notes, .sheet-part.editing') && this.view === 'print') {
-        const p = this.pageSize();
         const y = this.pointToStack(event).y;
-        const pitch = p.height + PAGE_GAP;
-        const page = Math.floor(y / pitch);
-        const inPage = y - page * pitch;
+        const page = this.pageAtY(y);
+        const p = this.pageSize(page);
+        const inPage = y - (this.boxes?.[page]?.top ?? 0);
         if (inPage < p.top) this.editPart(page, this.partFor(page, 'header'));
         else if (inPage > p.height - p.bottom) this.editPart(page, this.partFor(page, 'footer'));
       }
@@ -637,6 +791,8 @@ export function topIn(el, container) {
 export function cleanHtml(root) {
   const copy = root.cloneNode(true);
   for (const el of copy.querySelectorAll('[data-push]')) el.removeAttribute('data-push');
+  for (const el of copy.querySelectorAll('[data-sect]')) el.removeAttribute('data-sect');
+  for (const el of copy.querySelectorAll('span[data-tab]')) { el.removeAttribute('style'); el.removeAttribute('data-leader'); }
   for (const el of copy.querySelectorAll('[contenteditable]')) el.removeAttribute('contenteditable');
   for (const el of copy.querySelectorAll('.object-selected')) el.classList.remove('object-selected');
   for (const el of copy.querySelectorAll('li > input[type="checkbox"]')) el.setAttribute('disabled', '');

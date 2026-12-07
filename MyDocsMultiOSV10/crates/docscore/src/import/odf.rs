@@ -362,7 +362,7 @@ fn read_blocks(ctx: &mut Ctx, parent: Node, list: Option<&ListCtx>) -> Vec<Block
             }
             "table" => blocks.push(Block::Table(read_table(ctx, node))),
             "section" | "index-body" | "deletion" => blocks.extend(read_blocks(ctx, node, list)),
-            "table-of-content" => blocks.push(Block::Toc { levels: 3 }),
+            "table-of-content" => blocks.push(Block::Toc { levels: 3, label: String::new() }),
             "frame" => {
                 if let Some(table) = child(node, "table") {
                     blocks.push(Block::Table(read_table(ctx, table)));

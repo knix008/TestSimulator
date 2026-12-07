@@ -1,6 +1,6 @@
 //! Rich Text Format for WordPad, TextEdit and every word processor.
 
-use super::{field_text, headings, ListCounter};
+use super::{field_text, ListCounter};
 use crate::model::*;
 use crate::util;
 
@@ -194,10 +194,10 @@ fn blocks(doc: &Document, tables: &mut Tables, out: &mut String, list: &[Block],
                 counter.next(None);
                 out.push_str("\\pard\\plain\\brdrb\\brdrs\\brdrw10\\brsp20 \\par\n");
             }
-            Block::Toc { levels } => {
+            Block::Toc { levels, label } => {
                 counter.next(None);
                 out.push_str(&format!("{{\\field{{\\*\\fldinst TOC \\\\o \"1-{levels}\" \\\\h \\\\z \\\\u}}{{\\fldrslt "));
-                let entries = headings(doc, *levels);
+                let entries = super::toc_entries(doc, *levels, label);
                 if entries.is_empty() {
                     out.push_str("\\pard\\plain \\par\n");
                 }

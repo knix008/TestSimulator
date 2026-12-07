@@ -294,7 +294,7 @@ export function openShortcuts(app) {
     ['edit', ['undo', 'redo', 'cut', 'copy', 'paste', 'pasteText', 'selectAll', 'find', 'replace', 'findNext', 'findPrev', 'goToPage', 'formatPainter']],
     ['insert', ['pageBreak', 'insertTable', 'picture', 'link', 'footnote', 'endnote', 'comment', 'fieldDate', 'fieldTime']],
     ['format', ['bold', 'italic', 'underline', 'strike', 'superscript', 'subscript', 'allCaps', 'fontGrow', 'fontShrink', 'clearFormat', 'alignLeft', 'alignCenter', 'alignRight', 'alignJustify', 'bullets', 'numbering', 'indent', 'outdent', 'styleNormal', 'styleH1', 'styleH2', 'styleH3']],
-    ['review', ['trackChanges', 'wordCount', 'spellcheck']],
+    ['review', ['trackChanges', 'wordCount', 'spellcheck', 'readAloud']],
     ['view', ['zoomIn', 'zoomOut', 'zoom100', 'focusMode', 'showMarks', 'leftPanel', 'rightPanel', 'settings', 'userGuide']],
   ];
   const extra = [['Ctrl+Tab', t('shortcut.nextTab')], ['Ctrl+Shift+Tab', t('shortcut.prevTab')], ['Tab', t('shortcut.tabCell')], ['Shift+Tab', t('shortcut.tabCellBack')], ['Shift+Enter', t('shortcut.lineBreak')], [`Ctrl+${t('shortcut.wheel')}`, t('shortcut.zoom')], ['Esc', t('shortcut.escape')], ['Alt', t('shortcut.menu')]];

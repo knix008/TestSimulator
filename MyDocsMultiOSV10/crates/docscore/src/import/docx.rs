@@ -71,12 +71,22 @@ fn field_events(p: Node) -> Vec<FieldEvent> {
 }
 
 /// A paragraph that starts a table of contents field: (levels, fields left open at its end).
-fn toc_field_start(p: Node) -> Option<(u8, i32)> {
+fn toc_field_start(p: Node) -> Option<(u8, i32, String)> {
     let events = field_events(p);
     let begin = events.iter().position(|e| matches!(e, FieldEvent::Begin))?;
     let instr: String = events[begin + 1..].iter().take_while(|e| matches!(e, FieldEvent::Instr(_))).map(|e| if let FieldEvent::Instr(t) = e { t.as_str() } else { "" }).collect();
     let instr = instr.trim();
-    if !instr.to_ascii_uppercase().starts_with("TOC") {
+    let upper = instr.to_ascii_uppercase();
+    if upper.starts_with("INDEX") || upper.starts_with("BIBLIOGRAPHY") {
+        let label = if upper.starts_with("INDEX") { crate::export::INDEX } else { crate::citation::BIBLIOGRAPHY };
+        let depth = events[begin..].iter().map(|e| match e {
+            FieldEvent::Begin => 1,
+            FieldEvent::End => -1,
+            _ => 0,
+        }).sum::<i32>();
+        return Some((2, depth, label.to_string()));
+    }
+    if !upper.starts_with("TOC") {
         return None;
     }
     let levels = instr
@@ -87,12 +97,14 @@ fn toc_field_start(p: Node) -> Option<(u8, i32)> {
         .and_then(|n| n.trim().parse::<u8>().ok())
         .unwrap_or(3)
         .clamp(1, 9);
+    // \c "Figure": a table of figures.
+    let label = instr.split("\\c").nth(1).and_then(|rest| rest.split('"').nth(1)).unwrap_or("").trim().to_string();
     let depth = events[begin..].iter().map(|e| match e {
         FieldEvent::Begin => 1,
         FieldEvent::End => -1,
         _ => 0,
     }).sum::<i32>();
-    Some((levels, depth))
+    Some((levels, depth, label))
 }
 
 pub fn read(bytes: &[u8]) -> util::Result<Document> {
@@ -116,6 +128,7 @@ pub fn read(bytes: &[u8]) -> util::Result<Document> {
         drop_cap: None,
     };
     read_styles(&mut ctx, &mut doc, &format!("{base}/styles.xml"));
+    read_sources(&mut ctx, &mut doc);
     // Settings the document keeps: automatic hyphenation.
     if let Some(xml) = ctx.zip.text(&format!("{base}/settings.xml")) {
         if let Ok(xml) = util::parse_xml(&xml) {
@@ -214,6 +227,7 @@ fn read_core(zip: &mut ZipIn, doc: &mut Document) {
 
 fn read_styles(ctx: &mut Ctx, doc: &mut Document, path: &str) {
     let Some(text) = ctx.zip.text(path) else { return };
+    doc.styles = changed_styles(&text);
     let Ok(xml) = util::parse_xml(&text) else { return };
     if let Some(defaults) = descendant(xml.root(), "rPrDefault") {
         if let Some(rpr) = descendant(defaults, "rPr") {
@@ -525,8 +539,8 @@ fn read_blocks(ctx: &mut Ctx, parent: Node) -> Vec<Block> {
                     }
                     continue;
                 }
-                if let Some((levels, depth)) = toc_field_start(node) {
-                    blocks.push(Block::Toc { levels });
+                if let Some((levels, depth, label)) = toc_field_start(node) {
+                    blocks.push(Block::Toc { levels, label });
                     ctx.toc_depth = depth.max(0);
                     continue;
                 }
@@ -536,7 +550,7 @@ fn read_blocks(ctx: &mut Ctx, parent: Node) -> Vec<Block> {
             "sdt" => {
                 let gallery = descendant(node, "docPartGallery").and_then(|n| attr(n, "val")).unwrap_or("");
                 if gallery.contains("Table of Contents") {
-                    blocks.push(Block::Toc { levels: 3 });
+                    blocks.push(Block::Toc { levels: 3, label: String::new() });
                 } else if let Some(content) = child(node, "sdtContent") {
                     blocks.extend(read_blocks(ctx, content));
                 }
@@ -609,6 +623,30 @@ fn read_paragraph(ctx: &mut Ctx, p: Node, out: &mut Vec<Block>) {
                 Some(_) => None,
                 None => num.map(|(id, _)| (id, level)),
             };
+        }
+        if let Some(tabs) = child(ppr, "tabs") {
+            para.tabs = tabs
+                .children()
+                .filter(|n| n.is_element() && n.tag_name().name() == "tab")
+                .filter_map(|n| {
+                    let kind = match attr(n, "val")? {
+                        "clear" => return None,
+                        "center" => "center",
+                        "right" | "end" => "right",
+                        "decimal" => "decimal",
+                        _ => "left",
+                    };
+                    let leader = match attr(n, "leader").unwrap_or("") {
+                        "dot" | "middleDot" => "dot",
+                        "hyphen" => "hyphen",
+                        "underscore" | "heavy" => "underscore",
+                        _ => "",
+                    };
+                    let pos = attr(n, "pos")?.parse::<f32>().ok()? / 20.0;
+                    (pos >= 0.0).then(|| TabStop { pos, kind: kind.into(), leader: leader.into() })
+                })
+                .collect();
+            para.tabs.sort_by(|a, b| a.pos.total_cmp(&b.pos));
         }
         if let Some(shd) = child(ppr, "shd") {
             para.shading = util::normalize_color(attr(shd, "fill").unwrap_or(""));
@@ -736,7 +774,7 @@ fn read_inlines(ctx: &mut Ctx, parent: Node, marks: &Marks, out: &mut Vec<Inline
             "fldSimple" => {
                 let instr = attr(node, "instr").unwrap_or("").trim().to_string();
                 if let Some(field) = field_kind(&instr) {
-                    out.push(Inline::Field { field: field.into() });
+                    out.push(Inline::Field { field });
                 } else {
                     let mut m = marks.clone();
                     if let Some(link) = hyperlink_field(&instr) {
@@ -770,8 +808,29 @@ fn read_inlines(ctx: &mut Ctx, parent: Node, marks: &Marks, out: &mut Vec<Inline
     }
 }
 
-fn field_kind(instr: &str) -> Option<&'static str> {
-    let word = instr.split_whitespace().next().unwrap_or("").to_ascii_uppercase();
+fn field_kind(instr: &str) -> Option<String> {
+    let mut words = instr.split_whitespace();
+    let word = words.next().unwrap_or("").to_ascii_uppercase();
+    if word == "CITATION" {
+        // A citation: CITATION Tag \p "12" \l 1033.
+        let tag = words.next().filter(|w| !w.starts_with('\\'))?.trim_matches('"');
+        let pages = instr.split("\\p").nth(1).map(|rest| rest.trim().trim_start_matches('"').split(['"', '\\']).next().unwrap_or("").trim().to_string()).unwrap_or_default();
+        if tag.is_empty() || tag.contains(':') {
+            return None;
+        }
+        return Some(if pages.is_empty() { format!("cite:{tag}") } else { format!("cite:{tag}:{pages}") });
+    }
+    if word == "XE" {
+        // An index entry: XE "Main:Sub".
+        let entry = instr.trim()[2..].trim();
+        let entry = entry.strip_prefix('"').and_then(|e| e.split('"').next()).unwrap_or_else(|| entry.split_whitespace().next().unwrap_or(""));
+        return (!entry.trim().is_empty()).then(|| format!("xe:{}", entry.trim()));
+    }
+    if word == "SEQ" {
+        // A caption number: SEQ Figure \* ARABIC.
+        let label = words.next().filter(|w| !w.starts_with('\\'))?.trim_matches('"');
+        return (!label.is_empty() && !label.contains(':')).then(|| format!("seq:{label}"));
+    }
     Some(match word.as_str() {
         "PAGE" => "page",
         "NUMPAGES" | "SECTIONPAGES" => "pages",
@@ -781,7 +840,8 @@ fn field_kind(instr: &str) -> Option<&'static str> {
         "AUTHOR" => "author",
         "FILENAME" => "filename",
         _ => return None,
-    })
+    }
+    .to_string())
 }
 
 fn hyperlink_field(instr: &str) -> Option<String> {
@@ -817,7 +877,7 @@ fn read_run(ctx: &mut Ctx, r: Node, base: &Marks, out: &mut Vec<Inline>, page_br
                     if let Some(top) = ctx.field.last_mut() {
                         top.1 = true;
                         if let Some(kind) = field_kind(&top.0) {
-                            out.push(Inline::Field { field: kind.into() });
+                            out.push(Inline::Field { field: kind });
                             // The result text that follows is Word's cached value: hide it.
                             top.0 = format!("\u{1}{}", top.0);
                         }
@@ -827,7 +887,7 @@ fn read_run(ctx: &mut Ctx, r: Node, base: &Marks, out: &mut Vec<Inline>, page_br
                     if let Some((instr, showing)) = ctx.field.pop() {
                         if !showing {
                             if let Some(kind) = field_kind(&instr) {
-                                out.push(Inline::Field { field: kind.into() });
+                                out.push(Inline::Field { field: kind });
                             }
                         }
                     }
@@ -1199,4 +1259,131 @@ fn read_table(ctx: &mut Ctx, tbl: Node) -> Table {
         table.widths = table.widths.iter().zip(&real).filter(|(_, r)| **r).map(|(w, _)| *w).collect();
     }
     table
+}
+
+// ───────────────────────── the styles as changed in the document (Modify style)
+
+/// The look of the built-in styles a styles.xml gives (font, size, colour… per own style id).
+fn style_looks(text: &str) -> HashMap<&'static str, StyleSpec> {
+    let mut out = HashMap::new();
+    let Ok(xml) = util::parse_xml(text) else { return out };
+    for style in xml.descendants().filter(|n| n.tag_name().name() == "style") {
+        let Some(id) = attr(style, "styleId") else { continue };
+        let Some((own, _)) = StyleSpec::WORD_IDS.iter().find(|(_, word)| *word == id) else { continue };
+        let mut spec = StyleSpec { id: (*own).to_string(), ..Default::default() };
+        if let Some(rpr) = child(style, "rPr") {
+            let marks = run_marks(rpr, &Marks::default());
+            spec.font = marks.font;
+            spec.size = marks.size;
+            spec.color = marks.color;
+            spec.bold = Some(marks.bold);
+            spec.italic = Some(marks.italic);
+            spec.underline = Some(!marks.underline.is_empty() && marks.underline != "none");
+        } else {
+            (spec.bold, spec.italic, spec.underline) = (Some(false), Some(false), Some(false));
+        }
+        if let Some(ppr) = child(style, "pPr") {
+            spec.align = child_val(ppr, "jc").map(align_of).unwrap_or_default();
+            if let Some(spacing) = child(ppr, "spacing") {
+                spec.space_before = attr(spacing, "before").and_then(|v| v.parse::<f32>().ok()).map(util::twips_to_pt);
+                spec.space_after = attr(spacing, "after").and_then(|v| v.parse::<f32>().ok()).map(util::twips_to_pt);
+                spec.line_height = line_height(spacing);
+            }
+        }
+        out.insert(*own, spec);
+    }
+    out
+}
+
+/// What a document's built-in styles change from MyDocs's own (as it writes them): the styles of
+/// a document made in Word, or changed with Modify style.
+fn changed_styles(text: &str) -> Vec<StyleSpec> {
+    let base = style_looks(&crate::export::docx::styles_xml(&Document::default()));
+    let own = style_looks(text);
+    let mut out = Vec::new();
+    for (id, _) in StyleSpec::WORD_IDS {
+        let (Some(new), Some(old)) = (own.get(id), base.get(id)) else { continue };
+        let mut spec = StyleSpec { id: id.to_string(), ..Default::default() };
+        if !new.font.is_empty() && new.font != old.font {
+            spec.font = new.font.clone();
+        }
+        if new.size > 0.0 && (new.size - old.size).abs() > 0.01 {
+            spec.size = new.size;
+        }
+        if !new.color.is_empty() && !new.color.eq_ignore_ascii_case(&old.color) {
+            spec.color = new.color.clone();
+        }
+        spec.bold = (new.bold != old.bold).then_some(new.bold.unwrap_or(false));
+        spec.italic = (new.italic != old.italic).then_some(new.italic.unwrap_or(false));
+        spec.underline = (new.underline != old.underline).then_some(new.underline.unwrap_or(false));
+        if !new.align.is_empty() && new.align != old.align {
+            spec.align = new.align.clone();
+        }
+        let differs = |a: Option<f32>, b: Option<f32>| a.is_some_and(|a| b.is_none_or(|b| (a - b).abs() > 0.05));
+        if differs(new.space_before, old.space_before) {
+            spec.space_before = new.space_before;
+        }
+        if differs(new.space_after, old.space_after) {
+            spec.space_after = new.space_after;
+        }
+        if differs(new.line_height, old.line_height) {
+            spec.line_height = new.line_height;
+        }
+        if !spec.is_empty() {
+            out.push(spec);
+        }
+    }
+    out
+}
+
+// ───────────────────────── the sources (customXml, Word's bibliography part)
+
+fn read_sources(ctx: &mut Ctx, doc: &mut Document) {
+    let names: Vec<String> = ctx.zip.names().into_iter().filter(|n| n.starts_with("customXml/item") && n.ends_with(".xml") && !n.contains("Props")).collect();
+    for name in names {
+        let Some(text) = ctx.zip.text(&name) else { continue };
+        let Ok(xml) = util::parse_xml(&text) else { continue };
+        let root = xml.root_element();
+        if root.tag_name().name() != "Sources" {
+            continue;
+        }
+        doc.citation_style = match attr(root, "StyleName").unwrap_or("").to_ascii_lowercase().as_str() {
+            s if s.starts_with("mla") => "mla",
+            s if s.starts_with("chicago") => "chicago",
+            s if s.starts_with("ieee") => "ieee",
+            _ => "apa",
+        }
+        .to_string();
+        for source in children(root, "Source") {
+            let text_of = |name: &str| child(source, name).map(|n| n.text().unwrap_or("").trim().to_string()).unwrap_or_default();
+            let tag = text_of("Tag");
+            if tag.is_empty() {
+                continue;
+            }
+            let people: Vec<String> = source
+                .descendants()
+                .filter(|n| n.tag_name().name() == "Person" && n.ancestors().any(|a| a.tag_name().name() == "Author" && a.parent().is_some_and(|b| b.tag_name().name() == "Author")))
+                .map(|p| {
+                    let part = |n: &str| child(p, n).and_then(|x| x.text()).unwrap_or("").trim().to_string();
+                    let (last, first) = (part("Last"), part("First"));
+                    if first.is_empty() { last } else { format!("{last}, {first}") }
+                })
+                .collect();
+            let journal = [text_of("JournalName"), text_of("InternetSiteTitle"), text_of("PeriodicalTitle")].into_iter().find(|s| !s.is_empty()).unwrap_or_default();
+            doc.sources.push(Source {
+                tag,
+                kind: crate::export::docx::source_kind(&text_of("SourceType")).to_string(),
+                author: people.join("; "),
+                title: text_of("Title"),
+                year: text_of("Year"),
+                publisher: text_of("Publisher"),
+                city: text_of("City"),
+                journal,
+                volume: text_of("Volume"),
+                issue: text_of("Issue"),
+                pages: text_of("Pages"),
+                url: text_of("URL"),
+            });
+        }
+    }
 }

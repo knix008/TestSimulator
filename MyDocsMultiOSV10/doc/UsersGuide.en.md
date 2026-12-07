@@ -115,6 +115,20 @@ Bold (Ctrl+B), italic (Ctrl+I), underline (Ctrl+U), strikethrough, superscript, 
 - Alignment: left (Ctrl+L), centre (Ctrl+E), right (Ctrl+R) and justify (Ctrl+J).
 - Indent (Ctrl+M) and outdent (Ctrl+Shift+M). Dragging the triangles on the ruler sets the first-line, left and right indents. Snapping to the ruler's marks is on; hold Alt while dragging to turn it off.
 - Line spacing, spacing before and after, shading, borders, start on a new page and right-to-left are on the **Format** tab of the right panel.
+
+### Tab stops
+
+Tab puts a tab in the text. The text after it lines up at the paragraph's next tab stop. Without stops of its own, a paragraph has one every 12.7 mm (36 pt).
+
+- **Format → Paragraph → Tabs…** (or the Tab stops row of the right panel) lists the stops of the selected paragraphs. Each stop has:
+  - a position, measured from the left margin;
+  - an alignment: **Left** (the text starts there), **Center**, **Right** (the text ends there) or **Decimal** (the decimal point sits there);
+  - a leader that fills the gap: dots, hyphens or a line.
+- **On the ruler:**
+  - the stops show below the ticks;
+  - a click on the ruler adds a stop of the kind the button at the ruler's left end shows (click the button to change it);
+  - drag a stop to move it, or drag it off the ruler to remove it.
+- Word files keep the tab stops.
 - **Keep with next** puts a paragraph on the same page as the one after it (headings always are). **Keep lines together** never splits a paragraph over two pages.
 - **Drop cap** (Format → Paragraph) makes the first letter of a paragraph 2–5 lines tall. Word files keep it.
 
@@ -140,6 +154,18 @@ As you type, MyDocs corrects some things the way Word does. Each kind can be tur
 ### Styles
 
 The styles are Normal, Heading 1–6, Title, Subtitle, Quote, Intense quote, Code and Caption. Headings show in the outline in the left panel and in the table of contents. The style list is at the start of the format bar.
+
+You can change how a style looks. Every paragraph of that style changes with it.
+
+- **Format → Styles → Modify style…** changes the style of the paragraph the cursor is in:
+  - font, size and colour;
+  - bold, italic and underline;
+  - alignment, space before and after, and line spacing.
+
+  Fields left at "As built in" keep the built-in look. **Back to the built-in look** undoes all the changes to the style.
+- **Format → Styles → Update style to match selection** gives the style the look of the paragraph the cursor is in.
+- Formatting given to a paragraph itself stays on top of its style.
+- Word files keep the changed styles. A Word document's own styles (for example its heading colours) are read in the same way.
 
 ### Lists
 
@@ -191,6 +217,14 @@ The left panel’s **Insert** tab (the star button) gathers the insert tools. Th
 | Footnote (Ctrl+Alt+F), endnote (Ctrl+Alt+D) | Numbered automatically, shown at the page foot or the document end |
 | Comment (Ctrl+Alt+M) | A remark attached to the selected text |
 | Table of contents | Made from the headings, with page numbers; **Update table of contents** remakes it |
+| Caption | A numbered caption: Figure 1, Figure 2, Table 1… Each label is counted on its own |
+| Table of figures | The captions of one label (Figure, Table, Equation) with their page numbers |
+| Mark index entry (Alt+Shift+X) | Marks the selected word (or another entry, with a subentry if you like) for the index. The mark shows only with formatting marks on |
+| Index | Every marked entry in alphabetical order with the pages it is marked on; **Update table of contents** remakes it too. Word files keep the entries (XE fields) and the index |
+| Citations and bibliography → Manage sources… | The books, articles, reports and web pages the document cites. Each new source gets a tag (its name in citations) from its first author and year, e.g. *Smi20*. Write several authors as `Last, First; Last, First` |
+| Citations and bibliography → Insert citation… | A citation of one source, with pages if you like, at the cursor: *(Smith, 2020, p. 12)* in APA |
+| Citations and bibliography → Bibliography | The list of the sources the document cites, written in the citation style |
+| Citations and bibliography → Style | APA, MLA, Chicago or IEEE: every citation and the bibliography are written again. Word files keep the sources (Word's source list), the citations (CITATION fields) and the bibliography (BIBLIOGRAPHY field) |
 | Header and footer | With fields such as the page number, the page count and the date |
 | Fields | Page, pages, date, time, title, author, file name |
 
@@ -247,6 +281,10 @@ Use **Format → Page** or the **Layout** tab of the right panel.
 
   Double-click the top or bottom margin of a page to edit that page's header or footer.
 - Hyphenation: words are broken with a hyphen at line ends, following the document's language.
+- **Sections:** **Insert → Section break** starts a new section on a new page. Each section has its own paper size, orientation and margins.
+  - The **Layout** tab of the right panel changes the section the cursor is in. It says which section that is, for example "Section 2 of 3".
+  - For one landscape page among portrait ones, put a section break before and after it and turn that section to landscape.
+  - Word files keep the sections. Printing and PDF use each section's paper.
 
 ## View
 
@@ -280,6 +318,8 @@ Select text and choose **Comment** (Ctrl+Alt+M) to attach a remark. On the Revie
 ### Spelling and word count
 
 The spelling check uses the system dictionary (**Review → Spelling**). **Word count** (Ctrl+Shift+G) shows pages, words, characters with and without spaces, paragraphs and lines.
+
+**Read aloud** (Review menu or toolbar, Ctrl+Alt+Space) reads the selection, or the document from the cursor's paragraph to the end, with the system's voices; the word being read is highlighted. Korean text is read with a Korean voice. Press it again or Esc to stop. Reading changes nothing in the document.
 
 ## Document properties
 
@@ -325,6 +365,7 @@ The spelling check uses the system dictionary (**Review → Spelling**). **Word 
 | Ctrl+Alt+M | Comment |
 | Ctrl+Shift+E | Track changes |
 | Ctrl+Shift+G | Word count |
+| Ctrl+Alt+Space | Read aloud (again to stop) |
 | Ctrl+0, Ctrl+wheel | 100 %, zoom |
 | F11 | Focus mode |
 | F1 | The guide |

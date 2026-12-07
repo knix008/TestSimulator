@@ -49,6 +49,7 @@ pub fn read(html: &str) -> Document {
                     _ => {}
                 }
             }
+            "style" => page_rule(&element.text().collect::<String>(), &mut doc.page),
             _ => {}
         }
     }
@@ -72,6 +73,33 @@ pub fn read(html: &str) -> Document {
     }
     let _ = builder.images;
     doc
+}
+
+/// The page setup of a style sheet's plain `@page { size; margin }` rule (named pages are the
+/// sections', read from their breaks).
+fn page_rule(css: &str, page: &mut PageSetup) {
+    let mut rest = css;
+    while let Some(at) = rest.find("@page") {
+        rest = &rest[at + 5..];
+        let after = rest.trim_start();
+        if !after.starts_with('{') {
+            continue;
+        }
+        let Some(end) = after.find('}') else { return };
+        let mm = |v: &str| util::parse_length(v).map(|pt| pt / util::PT_PER_MM);
+        for (key, value) in style_pairs(&after[1..end]) {
+            let values: Vec<f32> = value.split_whitespace().filter_map(mm).collect();
+            match (key.as_str(), values.as_slice()) {
+                ("size", [w, h]) => (page.width, page.height) = (*w, *h),
+                ("margin", [all]) => (page.margin_top, page.margin_right, page.margin_bottom, page.margin_left) = (*all, *all, *all, *all),
+                ("margin", [v, h]) => (page.margin_top, page.margin_right, page.margin_bottom, page.margin_left) = (*v, *h, *v, *h),
+                ("margin", [t, h, bottom]) => (page.margin_top, page.margin_right, page.margin_bottom, page.margin_left) = (*t, *h, *bottom, *h),
+                ("margin", [t, r, bottom, l]) => (page.margin_top, page.margin_right, page.margin_bottom, page.margin_left) = (*t, *r, *bottom, *l),
+                _ => {}
+            }
+        }
+        return;
+    }
 }
 
 const BLOCKS: &[&str] = &[
@@ -167,13 +195,18 @@ impl Builder {
         // Editor markup first.
         if class_has(&element, "page-break") || style.iter().any(|(k, v)| (k == "page-break-before" || k == "break-before") && (v == "always" || v == "page") && name == "br") {
             self.flush();
-            self.blocks.push(Block::PageBreak);
+            let section = element.value().attr("data-section").and_then(|v| serde_json::from_str::<crate::model::PageSetup>(v).ok());
+            self.blocks.push(match section {
+                Some(page) => Block::SectionBreak { page },
+                None => Block::PageBreak,
+            });
             return;
         }
         if class_has(&element, "toc") || element.value().attr("data-toc").is_some() {
             self.flush();
             let levels = element.value().attr("data-levels").and_then(|v| v.parse().ok()).unwrap_or(3);
-            self.blocks.push(Block::Toc { levels });
+            let label = element.value().attr("data-label").unwrap_or("").to_string();
+            self.blocks.push(Block::Toc { levels, label });
             return;
         }
         if BLOCKS.contains(&name.as_str()) && name != "body" && name != "html" {
@@ -315,6 +348,9 @@ impl Builder {
         }
         if let Some(lines) = element.value().attr("data-drop-cap").and_then(|v| v.parse::<u8>().ok()) {
             p.drop_cap = lines.min(10);
+        }
+        if let Some(tabs) = element.value().attr("data-tabs") {
+            p.tabs = crate::model::TabStop::list_from_attr(tabs);
         }
         if let Some(checked) = element.value().attr("data-checked") {
             if let Some(list) = p.list.as_mut() {

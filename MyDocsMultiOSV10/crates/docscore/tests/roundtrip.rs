@@ -329,6 +329,214 @@ fn odd_and_even_headers_survive_the_editor_and_word() {
 }
 
 #[test]
+fn sections_keep_their_own_page_setup() {
+    let mut doc = Document::default();
+    let mut landscape = PageSetup::a4();
+    std::mem::swap(&mut landscape.width, &mut landscape.height);
+    landscape.margin_left = 15.0;
+    doc.blocks.push(Block::para("p", "Portrait section"));
+    doc.blocks.push(Block::SectionBreak { page: PageSetup::a4() });
+    doc.blocks.push(Block::para("p", "Landscape section"));
+    doc.page = landscape.clone();
+    let check = |back: &Document, how: &str| {
+        let sections: Vec<&PageSetup> = back.blocks.iter().filter_map(|b| if let Block::SectionBreak { page } = b { Some(page) } else { None }).collect();
+        assert_eq!(sections.len(), 1, "{how}: section breaks");
+        assert!(sections[0].height > sections[0].width, "{how}: first section portrait");
+        assert!(back.page.width > back.page.height, "{how}: last section landscape");
+        assert!((back.page.margin_left - 15.0).abs() < 0.2, "{how}: last section margin");
+    };
+    let parts = docscore::editor::to_editor(&doc);
+    assert!(parts.body.contains("data-section"), "editor markup");
+    check(&docscore::editor::from_editor(doc.clone(), &parts), "editor");
+    check(&import("a.docx", &export(&doc, "docx").unwrap()).unwrap(), "docx");
+    // Printed from HTML: each section on its own paper (named pages).
+    let html = String::from_utf8(export(&doc, "html").unwrap()).unwrap();
+    assert!(html.contains("@page s1 { size: 297mm 210mm") && html.contains("#section-1 ~ * { page: s1; }") && html.contains("id=\"section-1\""), "named pages");
+    check(&docscore::from_html(&html), "html");
+}
+
+#[test]
+fn tab_stops_survive_the_editor_and_word() {
+    let mut doc = Document::default();
+    let tabs = vec![
+        TabStop { pos: 72.0, kind: "left".into(), leader: String::new() },
+        TabStop { pos: 216.5, kind: "center".into(), leader: String::new() },
+        TabStop { pos: 432.0, kind: "right".into(), leader: "dot".into() },
+        TabStop { pos: 300.0, kind: "decimal".into(), leader: "hyphen".into() },
+    ];
+    doc.blocks.push(Block::Paragraph(Paragraph {
+        tabs: tabs.clone(),
+        inlines: vec![Inline::Text(TextRun { text: "Name".into(), ..Default::default() }), Inline::Tab, Inline::Text(TextRun { text: "12.5".into(), ..Default::default() })],
+        ..Default::default()
+    }));
+    let mut sorted = tabs.clone();
+    sorted.sort_by(|a, b| a.pos.total_cmp(&b.pos));
+    let check = |back: &Document, how: &str| {
+        let Some(Block::Paragraph(p)) = back.blocks.first() else { panic!("{how}: no paragraph") };
+        assert_eq!(p.tabs, sorted, "{how}: tab stops");
+        assert!(p.inlines.iter().any(|i| matches!(i, Inline::Tab)), "{how}: the tab");
+    };
+    let parts = docscore::editor::to_editor(&doc);
+    check(&docscore::editor::from_editor(doc.clone(), &parts), "editor");
+    check(&import("a.docx", &export(&doc, "docx").unwrap()).unwrap(), "docx");
+    let html = String::from_utf8(export(&doc, "html").unwrap()).unwrap();
+    check(&docscore::from_html(&html), "html");
+}
+
+#[test]
+fn changed_styles_survive_word_and_html() {
+    // A document whose styles are as MyDocs makes them reads back with no changes.
+    let plain = import("a.docx", &export(&sample(), "docx").unwrap()).unwrap();
+    assert!(plain.styles.is_empty(), "changes out of nothing: {:?}", plain.styles);
+    let mut doc = Document::default();
+    doc.blocks.push(Block::para("h1", "Heading"));
+    doc.blocks.push(Block::para("p", "Body"));
+    let h1 = StyleSpec { id: "h1".into(), size: 24.0, color: "#c00000".into(), italic: Some(true), align: "center".into(), space_before: Some(6.0), ..Default::default() };
+    let normal = StyleSpec { id: "p".into(), font: "Georgia".into(), bold: Some(true), line_height: Some(1.5), ..Default::default() };
+    doc.styles = vec![normal.clone(), h1.clone()];
+    let bytes = export(&doc, "docx").unwrap();
+    let back = import("a.docx", &bytes).unwrap();
+    let find = |id: &str| back.styles.iter().find(|s| s.id == id).cloned().unwrap_or_else(|| panic!("no {id} in {:?}", back.styles));
+    let got = find("h1");
+    assert_eq!((got.size, got.color.to_lowercase(), got.italic, got.align.as_str(), got.space_before), (24.0, "#c00000".to_string(), Some(true), "center", Some(6.0)), "h1: {got:?}");
+    let got = find("p");
+    assert_eq!((got.font.as_str(), got.bold, got.line_height), ("Georgia", Some(true), Some(1.5)), "normal: {got:?}");
+    // Word's schema order inside the changed style.
+    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(&bytes)).unwrap();
+    let mut styles = String::new();
+    std::io::Read::read_to_string(&mut archive.by_name("word/styles.xml").unwrap(), &mut styles).unwrap();
+    let heading = &styles[styles.find(r#"w:styleId="Heading1""#).unwrap()..];
+    let heading = &heading[..heading.find("</w:style>").unwrap()];
+    let at = |tag: &str| heading.find(tag).unwrap_or_else(|| panic!("no {tag} in {heading}"));
+    assert!(at("<w:keepNext") < at("<w:spacing") && at("<w:spacing") < at("<w:jc") && at("<w:jc") < at("<w:outlineLvl"), "pPr order: {heading}");
+    assert!(at("<w:i/>") < at("<w:color") && at("<w:color") < at("<w:sz "), "rPr order: {heading}");
+    // HTML: the styles as CSS.
+    let html = String::from_utf8(export(&doc, "html").unwrap()).unwrap();
+    assert!(html.contains("h1 { font-size: 24pt; color: #c00000;") && html.contains("p:not([class]), li { font-family: 'Georgia'"), "css");
+}
+
+#[test]
+fn captions_and_the_table_of_figures_survive_word_and_html() {
+    let caption = |label: &str, text: &str| {
+        Block::Paragraph(Paragraph {
+            style: "caption".into(),
+            inlines: vec![
+                Inline::Text(TextRun { text: format!("{label} "), ..Default::default() }),
+                Inline::Field { field: format!("seq:{label}") },
+                Inline::Text(TextRun { text: format!(": {text}"), ..Default::default() }),
+            ],
+            ..Default::default()
+        })
+    };
+    let mut doc = Document::default();
+    doc.blocks.push(Block::Toc { levels: 3, label: "Figure".into() });
+    doc.blocks.push(caption("Figure", "A cat"));
+    doc.blocks.push(caption("Table", "Prices"));
+    doc.blocks.push(caption("Figure", "A dog"));
+    let check = |back: &Document, how: &str| {
+        let toc = back.blocks.iter().find_map(|b| if let Block::Toc { label, .. } = b { Some(label.clone()) } else { None });
+        assert_eq!(toc.as_deref(), Some("Figure"), "{how}: table of figures");
+        let labels: Vec<Option<String>> = back.blocks.iter().filter_map(|b| if let Block::Paragraph(p) = b { Some(p.caption_label().map(String::from)) } else { None }).filter(Option::is_some).collect();
+        assert_eq!(labels, vec![Some("Figure".into()), Some("Table".into()), Some("Figure".into())], "{how}: caption fields");
+    };
+    // The entries: the Figure captions, numbered 1 and 2 (the Table caption is counted on its own).
+    let numbered = docscore::export::number_captions(&doc);
+    let entries: Vec<String> = docscore::export::toc_entries(&numbered, 3, "Figure").into_iter().map(|(_, text, _)| text).collect();
+    assert_eq!(entries, vec!["Figure 1: A cat", "Figure 2: A dog"]);
+    let parts = docscore::editor::to_editor(&doc);
+    assert!(parts.body.contains("Figure 2: A dog</a>") && parts.body.contains(r#"data-label="Figure""#), "editor table of figures: {}", parts.body);
+    check(&docscore::editor::from_editor(doc.clone(), &parts), "editor");
+    let bytes = export(&doc, "docx").unwrap();
+    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(&bytes)).unwrap();
+    let mut xml = String::new();
+    std::io::Read::read_to_string(&mut archive.by_name("word/document.xml").unwrap(), &mut xml).unwrap();
+    assert!(xml.contains(r#"TOC \h \z \c &quot;Figure&quot;"#) || xml.contains(r#"TOC \h \z \c "Figure""#), "no table of figures field");
+    assert!(xml.contains("SEQ Figure"), "no SEQ field");
+    check(&import("a.docx", &bytes).unwrap(), "docx");
+    let html = String::from_utf8(export(&doc, "html").unwrap()).unwrap();
+    check(&docscore::from_html(&html), "html");
+}
+
+#[test]
+fn index_entries_and_the_index_survive_word_and_html() {
+    let marked = |text: &str, entries: &[&str]| {
+        let mut inlines = vec![Inline::Text(TextRun { text: text.into(), ..Default::default() })];
+        inlines.extend(entries.iter().map(|e| Inline::Field { field: format!("xe:{e}") }));
+        Block::Paragraph(Paragraph { inlines, ..Default::default() })
+    };
+    let mut doc = Document::default();
+    doc.blocks.push(marked("Pears are sweet.", &["Pear"]));
+    doc.blocks.push(marked("Apples are red or green.", &["Apple", "Fruit:Apple"]));
+    doc.blocks.push(marked("More apples.", &["apple"]));
+    doc.blocks.push(Block::Toc { levels: 2, label: ":index".into() });
+    let entries: Vec<(u8, String)> = docscore::export::toc_entries(&doc, 2, ":index").into_iter().map(|(l, t, _)| (l, t)).collect();
+    assert_eq!(entries, vec![(1, "Apple".into()), (1, "Fruit".into()), (2, "Apple".into()), (1, "Pear".into())]);
+    let fields = |back: &Document| -> Vec<String> {
+        back.blocks.iter().filter_map(|b| if let Block::Paragraph(p) = b { Some(p) } else { None }).flat_map(|p| p.inlines.iter()).filter_map(|i| if let Inline::Field { field } = i { Some(field.clone()) } else { None }).collect()
+    };
+    let check = |back: &Document, how: &str| {
+        assert_eq!(fields(back), vec!["xe:Pear", "xe:Apple", "xe:Fruit:Apple", "xe:apple"], "{how}: entries");
+        assert!(back.blocks.iter().any(|b| matches!(b, Block::Toc { label, .. } if label == ":index")), "{how}: the index");
+        assert!(!back.plain_text().contains("Fruit"), "{how}: an entry shows as text");
+    };
+    let parts = docscore::editor::to_editor(&doc);
+    check(&docscore::editor::from_editor(doc.clone(), &parts), "editor");
+    let bytes = export(&doc, "docx").unwrap();
+    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(&bytes)).unwrap();
+    let mut xml = String::new();
+    std::io::Read::read_to_string(&mut archive.by_name("word/document.xml").unwrap(), &mut xml).unwrap();
+    assert!(xml.contains(r#"XE &quot;Fruit:Apple&quot;"#) || xml.contains(r#"XE "Fruit:Apple""#), "no XE field");
+    assert!(xml.contains("INDEX "), "no INDEX field");
+    check(&import("a.docx", &bytes).unwrap(), "docx");
+    let html = String::from_utf8(export(&doc, "html").unwrap()).unwrap();
+    check(&docscore::from_html(&html), "html");
+}
+
+#[test]
+fn sources_citations_and_the_bibliography_survive_word_and_html() {
+    let mut doc = Document::default();
+    doc.citation_style = "mla".into();
+    doc.sources = vec![
+        Source { tag: "Smi20".into(), kind: "book".into(), author: "Smith, John; Doe, Jane".into(), title: "Writing Well".into(), year: "2020".into(), publisher: "Acme".into(), city: "Boston".into(), ..Default::default() },
+        Source { tag: "Lee19".into(), kind: "article".into(), author: "Lee, Min".into(), title: "On Words".into(), year: "2019".into(), journal: "Language".into(), volume: "12".into(), issue: "3".into(), pages: "45-67".into(), url: "https://example.com/words".into(), ..Default::default() },
+    ];
+    doc.blocks.push(Block::Paragraph(Paragraph {
+        inlines: vec![
+            Inline::Text(TextRun { text: "As shown ".into(), ..Default::default() }),
+            Inline::Field { field: "cite:Smi20:12".into() },
+            Inline::Text(TextRun { text: " and ".into(), ..Default::default() }),
+            Inline::Field { field: "cite:Lee19".into() },
+        ],
+        ..Default::default()
+    }));
+    doc.blocks.push(Block::Toc { levels: 1, label: ":bibliography".into() });
+    let check = |back: &Document, how: &str| {
+        assert_eq!(back.sources, doc.sources, "{how}: sources");
+        assert_eq!(back.citation_style, "mla", "{how}: style");
+        let fields: Vec<String> = back.blocks.iter().filter_map(|b| if let Block::Paragraph(p) = b { Some(p) } else { None }).flat_map(|p| p.inlines.iter()).filter_map(|i| if let Inline::Field { field } = i { Some(field.clone()) } else { None }).collect();
+        assert_eq!(fields, vec!["cite:Smi20:12", "cite:Lee19"], "{how}: citations");
+        assert!(back.blocks.iter().any(|b| matches!(b, Block::Toc { label, .. } if label == ":bibliography")), "{how}: bibliography");
+    };
+    let parts = docscore::editor::to_editor(&doc);
+    assert!(parts.body.contains("(Smith and Doe 12)") && parts.body.contains("Lee, Min."), "editor text: {}", parts.body);
+    check(&docscore::editor::from_editor(doc.clone(), &parts), "editor");
+    let bytes = export(&doc, "docx").unwrap();
+    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(&bytes)).unwrap();
+    let mut sources = String::new();
+    std::io::Read::read_to_string(&mut archive.by_name("customXml/item1.xml").unwrap(), &mut sources).unwrap();
+    assert!(sources.contains("<b:Tag>Lee19</b:Tag>") && sources.contains("StyleName=\"MLA\""), "customXml sources");
+    let back = import("a.docx", &bytes).unwrap();
+    check(&back, "docx");
+    let text = back.plain_text();
+    assert!(!text.contains("CITATION"), "docx: field code as text");
+    // HTML keeps the sources in the model only through .mdoc; the citations and the list are there.
+    let html = String::from_utf8(export(&doc, "html").unwrap()).unwrap();
+    assert!(html.contains("(Smith and Doe 12)") && html.contains("class=\"bib\""), "html");
+    let mdoc = import("a.mdoc", &export(&doc, "mdoc").unwrap()).unwrap();
+    check(&mdoc, "mdoc");
+}
+
+#[test]
 fn markdown_round_trip() {
     let back = round("md", "a.md");
     check_common("md", &back, false);

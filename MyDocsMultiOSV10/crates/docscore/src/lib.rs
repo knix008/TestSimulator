@@ -5,6 +5,7 @@
 //! commands), the web build through WebAssembly (crates/docscore-wasm): the same code.
 
 pub mod api;
+pub mod citation;
 pub mod editor;
 pub mod export;
 pub mod import;
@@ -174,6 +175,8 @@ pub fn import(name: &str, bytes: &[u8]) -> util::Result<Document> {
 
 /// Writes a document: mdoc (MyDocs's own), docx, odt, rtf, html, md, txt, epub, csv (tables), json (the model).
 pub fn export(doc: &Document, format: &str) -> util::Result<Vec<u8>> {
+    let numbered = export::number_captions(doc);
+    let doc = numbered.as_ref();
     match format {
         "mdoc" => mdoc::write(doc),
         "docx" | "dotx" => export::docx::write(doc, format == "dotx"),
@@ -196,7 +199,7 @@ pub fn from_html(html: &str) -> Document {
 
 /// The document's body as HTML (the editor renders model → DOM itself; this is for exports and previews).
 pub fn to_html(doc: &Document) -> String {
-    export::html::write(doc, false)
+    export::html::write(&export::number_captions(doc), false)
 }
 
 #[derive(Serialize)]

@@ -14,7 +14,8 @@ MyDocs is a word processor for Windows, macOS, Linux and the web browser. It edi
 - **Saves as:** its own `.mdoc` format, which keeps everything, plus `.docx`, `.odt`, `.rtf`, `.html`, `.md`, `.txt`, `.epub` and `.dotx`. It also exports PDF from the print window.
 - **Drag and drop:** dropping a file onto the window opens it. Dropping a picture onto a document inserts it.
 - **Editing:**
-  - Styles, character and paragraph formatting, lists and checklists.
+  - Styles you can change (or update from a paragraph), character and paragraph formatting, lists and checklists.
+  - Tab stops (left, center, right, decimal, with leaders) set on the ruler or in a dialog.
   - Tables: merge, split and sort.
   - Pictures and shapes, placed in line, wrapped or behind or in front of the text; copied to and from other programs through the clipboard.
   - Equations written in LaTeX in an equation editor that stays open, saved to Word as real equations.
@@ -22,10 +23,12 @@ MyDocs is a word processor for Windows, macOS, Linux and the web browser. It edi
   - Drop caps, keep with next, hyphenation.
   - AutoCorrect and AutoFormat as you type: symbols, dashes, quotes, lists and links.
   - Links, bookmarks and cross-references.
-  - Footnotes and endnotes, and a table of contents.
+  - Footnotes and endnotes.
+  - A table of contents, numbered captions and a table of figures, index entries and an index.
+  - Sources, citations and a bibliography in APA, MLA, Chicago or IEEE style, kept in Word files as Word's own.
   - Headers and footers with fields, a different first page and different odd and even pages.
-  - Page setup: paper, orientation, margins, columns, page colour and line numbers.
-- **Review:** tracked changes, comments with replies, spelling and word count.
+  - Page setup: paper, orientation, margins, columns, page colour and line numbers; section breaks give part of a document a page setup of its own.
+- **Review:** tracked changes, comments with replies, spelling, word count and read aloud (with the word being read highlighted).
 - **View:** print or web layout, focus mode, zoom, formatting marks, an outline and page thumbnails, and an inspector panel.
 - **Start page:** templates and recent files. Choosing one moves the window in 3D to the editor. There are 13 movements, plus random and none. Each can have its own duration, speed curve and depth. You choose one with a live preview, either on the start page or in Settings.
 - **Look and language:** 40 themes plus your own, and Korean or English.

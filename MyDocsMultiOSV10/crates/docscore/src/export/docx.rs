@@ -1,6 +1,6 @@
 //! Word (.docx / .dotx): WordprocessingML that Word, LibreOffice, Pages and Google Docs open.
 
-use super::{headings, ListCounter};
+use super::ListCounter;
 use crate::model::*;
 use crate::util::{self, xml_escape as esc, ZipOut};
 use std::collections::HashMap;
@@ -141,7 +141,7 @@ pub fn write(doc: &Document, template: bool) -> util::Result<Vec<u8>> {
     zip.add_text("docProps/core.xml", &core_xml(doc))?;
     zip.add_text("docProps/app.xml", r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties" xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes"><Application>MyDocs</Application><DocSecurity>0</DocSecurity></Properties>"#)?;
     zip.add_text("word/document.xml", &document)?;
-    zip.add_text("word/styles.xml", &styles_xml(doc))?;
+    zip.add_text("word/styles.xml", &apply_style_specs(styles_xml(doc), doc))?;
     zip.add_text("word/settings.xml", &settings_xml(doc, footnotes.is_some(), endnotes.is_some()))?;
     zip.add_text("word/numbering.xml", &w.numbering_xml())?;
     let mut base = vec![("rId1", "styles", "styles.xml"), ("rId2", "settings", "settings.xml"), ("rId3", "numbering", "numbering.xml")];
@@ -168,6 +168,12 @@ pub fn write(doc: &Document, template: bool) -> util::Result<Vec<u8>> {
         if !part.rels.is_empty() {
             zip.add_text(&format!("word/_rels/{name}.rels"), &part.xml(&[]))?;
         }
+    }
+    if !doc.sources.is_empty() {
+        base.push(("rId7", "customXml", "../customXml/item1.xml"));
+        zip.add_text("customXml/item1.xml", &sources_xml(doc))?;
+        zip.add_text("customXml/itemProps1.xml", r#"<?xml version="1.0" encoding="UTF-8" standalone="no"?><ds:datastoreItem ds:itemID="{4B3D1C2A-6E5F-4A7B-9C8D-1E2F3A4B5C6D}" xmlns:ds="http://schemas.openxmlformats.org/officeDocument/2006/customXml"><ds:schemaRefs><ds:schemaRef ds:uri="http://schemas.openxmlformats.org/officeDocument/2006/bibliography"/></ds:schemaRefs></ds:datastoreItem>"#)?;
+        zip.add_text("customXml/_rels/item1.xml.rels", r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/customXmlProps" Target="itemProps1.xml"/></Relationships>"#)?;
     }
     zip.add_text("word/_rels/document.xml.rels", &main.xml(&base))?;
     for (name, bytes) in &w.media {
@@ -208,6 +214,9 @@ fn content_types(w: &Writer, parts: &[(String, String, Part)], template: bool) -
     for (name, _, _) in parts {
         let kind = if name.starts_with("header") { "header" } else { "footer" };
         out.push_str(&format!(r#"<Override PartName="/word/{name}" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.{kind}+xml"/>"#));
+    }
+    if !w.doc.sources.is_empty() {
+        out.push_str(r#"<Override PartName="/customXml/itemProps1.xml" ContentType="application/vnd.openxmlformats-officedocument.customXmlProperties+xml"/>"#);
     }
     out.push_str(r#"<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/><Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/></Types>"#);
     out
@@ -254,7 +263,7 @@ fn settings_xml(doc: &Document, footnotes: bool, endnotes: bool) -> String {
     )
 }
 
-fn styles_xml(doc: &Document) -> String {
+pub(crate) fn styles_xml(doc: &Document) -> String {
     let font = if doc.look.font.is_empty() { "Malgun Gothic" } else { doc.look.font.as_str() };
     let size = if doc.look.font_size > 0.0 { (doc.look.font_size * 2.0).round() as i32 } else { 22 };
     let heading = |level: u8, size: i32, color: &str, extra: &str| {
@@ -293,6 +302,11 @@ fn styles_xml(doc: &Document) -> String {
     out.push_str(r#"<w:style w:type="character" w:styleId="Hyperlink"><w:name w:val="Hyperlink"/><w:rPr><w:color w:val="0563C1"/><w:u w:val="single"/></w:rPr></w:style>"#);
     out.push_str(r#"<w:style w:type="paragraph" w:styleId="Header"><w:name w:val="header"/><w:basedOn w:val="Normal"/><w:pPr><w:tabs><w:tab w:val="center" w:pos="4513"/><w:tab w:val="right" w:pos="9026"/></w:tabs><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr></w:style>"#);
     out.push_str(r#"<w:style w:type="paragraph" w:styleId="Footer"><w:name w:val="footer"/><w:basedOn w:val="Normal"/><w:pPr><w:tabs><w:tab w:val="center" w:pos="4513"/><w:tab w:val="right" w:pos="9026"/></w:tabs><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr></w:style>"#);
+    out.push_str(r#"<w:style w:type="paragraph" w:styleId="Bibliography"><w:name w:val="Bibliography"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:pPr><w:ind w:left="720" w:hanging="720"/></w:pPr></w:style>"#);
+    for level in 1..=2 {
+        out.push_str(&format!(r#"<w:style w:type="paragraph" w:styleId="Index{level}"><w:name w:val="index {level}"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:pPr><w:spacing w:after="0"/><w:ind w:left="{}" w:hanging="220"/></w:pPr></w:style>"#, level * 220));
+    }
+    out.push_str(r#"<w:style w:type="paragraph" w:styleId="TableofFigures"><w:name w:val="table of figures"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:pPr><w:tabs><w:tab w:val="right" w:leader="dot" w:pos="9016"/></w:tabs><w:spacing w:after="0"/></w:pPr></w:style>"#);
     out.push_str(r#"<w:style w:type="paragraph" w:styleId="TOCHeading"><w:name w:val="TOC Heading"/><w:basedOn w:val="Heading1"/><w:next w:val="Normal"/><w:qFormat/></w:style>"#);
     for level in 1..=6 {
         out.push_str(&format!(r#"<w:style w:type="paragraph" w:styleId="TOC{level}"><w:name w:val="toc {level}"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:pPr><w:tabs><w:tab w:val="right" w:leader="dot" w:pos="9016"/></w:tabs><w:spacing w:after="100"/><w:ind w:left="{}"/></w:pPr></w:style>"#, (level - 1) * 220));
@@ -432,25 +446,38 @@ impl Writer<'_> {
                     previous_list = false;
                     out.push_str(r#"<w:p><w:pPr><w:pBdr><w:bottom w:val="single" w:sz="6" w:space="1" w:color="auto"/></w:pBdr></w:pPr></w:p>"#);
                 }
-                Block::Toc { levels } => {
+                Block::Toc { levels, label } => {
                     counter.next(None);
                     previous_list = false;
-                    self.toc(out, *levels);
+                    self.toc(out, *levels, label);
                 }
             }
         }
     }
 
-    fn toc(&mut self, out: &mut String, levels: u8) {
-        let entries = headings(self.doc, levels);
-        out.push_str(r#"<w:sdt><w:sdtPr><w:docPartObj><w:docPartGallery w:val="Table of Contents"/><w:docPartUnique/></w:docPartObj></w:sdtPr><w:sdtContent>"#);
-        let instr = format!(r#"TOC \o "1-{levels}" \h \z \u"#);
+    fn toc(&mut self, out: &mut String, levels: u8, label: &str) {
+        let entries = super::toc_entries(self.doc, levels, label);
+        if label == super::INDEX {
+            self.index_field(out, &entries, r#"INDEX \e "	" \c "1""#, "Index");
+            return;
+        }
+        if label == crate::citation::BIBLIOGRAPHY {
+            self.index_field(out, &entries, "BIBLIOGRAPHY", "Bibliography");
+            return;
+        }
+        // A table of figures is a TOC field over the captions of one label, outside a content control.
+        let figures = !label.is_empty();
+        if !figures {
+            out.push_str(r#"<w:sdt><w:sdtPr><w:docPartObj><w:docPartGallery w:val="Table of Contents"/><w:docPartUnique/></w:docPartObj></w:sdtPr><w:sdtContent>"#);
+        }
+        let instr = if figures { format!(r#"TOC \h \z \c "{}""#, label.replace('"', "")) } else { format!(r#"TOC \o "1-{levels}" \h \z \u"#) };
         if entries.is_empty() {
             out.push_str(&format!(r#"<w:p><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> {} </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t> </w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>"#, esc(&instr)));
         }
         let count = entries.len();
         for (index, (level, text, id)) in entries.into_iter().enumerate() {
-            out.push_str(&format!(r#"<w:p><w:pPr><w:pStyle w:val="TOC{level}"/></w:pPr>"#));
+            let style = if figures { "TableofFigures".to_string() } else { format!("TOC{level}") };
+            out.push_str(&format!(r#"<w:p><w:pPr><w:pStyle w:val="{style}"/></w:pPr>"#));
             if index == 0 {
                 out.push_str(&format!(r#"<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> {} </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>"#, esc(&instr)));
             }
@@ -460,7 +487,31 @@ impl Writer<'_> {
             }
             out.push_str("</w:p>");
         }
-        out.push_str("</w:sdtContent></w:sdt>");
+        if !figures {
+            out.push_str("</w:sdtContent></w:sdt>");
+        }
+    }
+
+    /// The index: an INDEX field (Word builds it again with its page numbers) holding the entries.
+    fn index_field(&mut self, out: &mut String, entries: &[(u8, String, String)], instr: &str, style: &str) {
+        let begin = format!(r#"<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> {} </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>"#, esc(instr));
+        let end = r#"<w:r><w:fldChar w:fldCharType="end"/></w:r>"#;
+        if entries.is_empty() {
+            out.push_str(&format!("<w:p>{begin}<w:r><w:t> </w:t></w:r>{end}</w:p>"));
+            return;
+        }
+        for (index, (level, text, _)) in entries.iter().enumerate() {
+            let style = if style == "Index" { format!("Index{level}") } else { style.to_string() };
+            out.push_str(&format!(r#"<w:p><w:pPr><w:pStyle w:val="{style}"/></w:pPr>"#));
+            if index == 0 {
+                out.push_str(&begin);
+            }
+            out.push_str(&format!(r#"<w:r><w:t xml:space="preserve">{}</w:t></w:r>"#, esc(text)));
+            if index + 1 == entries.len() {
+                out.push_str(end);
+            }
+            out.push_str("</w:p>");
+        }
     }
 
     fn paragraph(&mut self, out: &mut String, part: &mut Part, p: &Paragraph, num_id: usize) {
@@ -515,6 +566,21 @@ impl Writer<'_> {
         }
         if !p.shading.is_empty() {
             ppr.push_str(&format!(r#"<w:shd w:val="clear" w:color="auto" w:fill="{}"/>"#, util::ooxml_color(&p.shading)));
+        }
+        if !p.tabs.is_empty() {
+            ppr.push_str("<w:tabs>");
+            for tab in &p.tabs {
+                let kind = match tab.kind.as_str() {
+                    "center" | "right" | "decimal" => tab.kind.as_str(),
+                    _ => "left",
+                };
+                let leader = match tab.leader.as_str() {
+                    "dot" | "hyphen" | "underscore" => format!(r#" w:leader="{}""#, tab.leader),
+                    _ => String::new(),
+                };
+                ppr.push_str(&format!(r#"<w:tab w:val="{kind}"{leader} w:pos="{}"/>"#, util::pt_to_twips(tab.pos)));
+            }
+            ppr.push_str("</w:tabs>");
         }
         if p.rtl {
             ppr.push_str("<w:bidi/>");
@@ -622,7 +688,31 @@ impl Writer<'_> {
                         "title" => "TITLE",
                         "author" => "AUTHOR",
                         "filename" => "FILENAME",
-                        _ => continue,
+                        other if other.starts_with("cite:") => {
+                            // A citation: a CITATION field showing its text (Word can update it).
+                            if let Some((tag, pages)) = crate::citation::cite_field(other) {
+                                let pages = if pages.is_empty() { String::new() } else { format!(r#" \p "{}""#, pages.replace('"', "")) };
+                                let text = super::field_text(self.doc, other);
+                                out.push_str(&format!(r#"<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> CITATION {}{} \l 1033 </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t xml:space="preserve">{}</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>"#, esc(tag), esc(&pages), esc(&text)));
+                            }
+                            continue;
+                        }
+                        other if other.starts_with("xe:") => {
+                            // An index entry: an XE field, no text of its own.
+                            if let Some((main, sub)) = super::index_entry(other) {
+                                let entry = if sub.is_empty() { main } else { format!("{main}:{sub}") };
+                                out.push_str(&format!(r#"<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> XE "{}" </w:instrText></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>"#, esc(&entry.replace('"', ""))));
+                            }
+                            continue;
+                        }
+                        other => match super::seq_label(other) {
+                            Some(label) => {
+                                // A caption number: Word counts it again when fields are updated.
+                                out.push_str(&format!(r#"<w:fldSimple w:instr=" SEQ {} \* ARABIC "><w:r><w:t>{}</w:t></w:r></w:fldSimple>"#, esc(label), esc(&super::seq_number(other))));
+                                continue;
+                            }
+                            None => continue,
+                        },
                     };
                     out.push_str(&format!(r#"<w:fldSimple w:instr=" {} "><w:r><w:t>{}</w:t></w:r></w:fldSimple>"#, esc(instr), esc(&super::field_text(self.doc, field))));
                 }
@@ -1075,4 +1165,164 @@ fn image_extent(image: &Image) -> (i64, i64) {
         _ => (image.width.max(100.0), image.height.max(100.0)),
     };
     (util::pt_to_emu(w), util::pt_to_emu(h))
+}
+
+// ───────────────────────── the user's style changes in styles.xml
+
+/// The order of a paragraph's properties in Word's schema.
+const PPR_ORDER: &[&str] = &[
+    "pStyle", "keepNext", "keepLines", "pageBreakBefore", "framePr", "widowControl", "numPr", "suppressLineNumbers", "pBdr", "shd", "tabs", "suppressAutoHyphens", "kinsoku", "wordWrap",
+    "overflowPunct", "topLinePunct", "autoSpaceDE", "autoSpaceDN", "bidi", "adjustRightInd", "snapToGrid", "spacing", "ind", "contextualSpacing", "mirrorIndents", "suppressOverlap", "jc",
+    "textDirection", "textAlignment", "textboxTightWrap", "outlineLvl", "divId", "cnfStyle", "rPr", "sectPr", "pPrChange",
+];
+/// The order of a run's properties in Word's schema.
+const RPR_ORDER: &[&str] = &[
+    "rStyle", "rFonts", "b", "bCs", "i", "iCs", "caps", "smallCaps", "strike", "dstrike", "outline", "shadow", "emboss", "imprint", "noProof", "snapToGrid", "vanish", "webHidden", "color",
+    "spacing", "w", "kern", "position", "sz", "szCs", "highlight", "u", "effect", "bdr", "shd", "fitText", "vertAlign", "rtl", "cs", "em", "lang", "eastAsianLayout", "specVanish", "oMath",
+];
+/// What comes after the properties in a style.
+const AFTER_PROPS: &[&str] = &["tblPr", "trPr", "tcPr", "tblStylePr"];
+
+/// Puts the user's changes (Modify style) into the built-in style definitions.
+pub(crate) fn apply_style_specs(mut xml: String, doc: &Document) -> String {
+    for spec in doc.styles.iter().filter(|s| !s.is_empty()) {
+        let Some(word) = StyleSpec::word_id(&spec.id) else { continue };
+        let marker = format!(r#" w:styleId="{word}""#);
+        let Some(at) = xml.find(&marker) else { continue };
+        let Some(start) = xml[..at].rfind("<w:style ") else { continue };
+        let Some(end) = xml[at..].find("</w:style>").map(|e| at + e + "</w:style>".len()) else { continue };
+        if let Some(merged) = merge_style(&xml[start..end], spec) {
+            xml.replace_range(start..end, &merged);
+        }
+    }
+    xml
+}
+
+/// One style element with the changes merged into its pPr and rPr (in schema order).
+fn merge_style(element: &str, spec: &StyleSpec) -> Option<String> {
+    const OPEN: &str = r#"<r xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">"#;
+    let wrapped = format!("{OPEN}{element}</r>");
+    let parsed = util::parse_xml(&wrapped).ok()?;
+    let style = parsed.root_element().children().find(|n| n.is_element())?;
+    let raw = |n: util::Node| wrapped[n.range()].to_string();
+    let start_tag = &element[..element.find('>')? + 1];
+    let mut before = String::new();
+    let mut after = String::new();
+    let mut ppr: Vec<(String, String)> = Vec::new();
+    let mut rpr: Vec<(String, String)> = Vec::new();
+    for node in style.children().filter(|n| n.is_element()) {
+        let name = node.tag_name().name();
+        match name {
+            "pPr" => ppr = node.children().filter(|n| n.is_element()).map(|n| (n.tag_name().name().to_string(), raw(n))).collect(),
+            "rPr" => rpr = node.children().filter(|n| n.is_element()).map(|n| (n.tag_name().name().to_string(), raw(n))).collect(),
+            _ if AFTER_PROPS.contains(&name) => after.push_str(&raw(node)),
+            _ => before.push_str(&raw(node)),
+        }
+    }
+    // Paragraph: alignment and spacing (the attributes not changed stay).
+    if !spec.align.is_empty() {
+        ppr.retain(|(n, _)| n != "jc");
+        let jc = if spec.align == "justify" { "both" } else { spec.align.as_str() };
+        ppr.push(("jc".into(), format!(r#"<w:jc w:val="{jc}"/>"#)));
+    }
+    if spec.space_before.is_some() || spec.space_after.is_some() || spec.line_height.is_some() {
+        let old = style.descendants().find(|n| n.tag_name().name() == "spacing" && n.parent().is_some_and(|p| p.tag_name().name() == "pPr"));
+        let keep = |name: &str| old.and_then(|n| util::attr(n, name)).map(String::from);
+        let mut attrs = Vec::new();
+        if let Some(v) = spec.space_before.map(|v| util::pt_to_twips(v).to_string()).or_else(|| keep("before")) {
+            attrs.push(format!(r#"w:before="{v}""#));
+        }
+        if let Some(v) = spec.space_after.map(|v| util::pt_to_twips(v).to_string()).or_else(|| keep("after")) {
+            attrs.push(format!(r#"w:after="{v}""#));
+        }
+        match spec.line_height {
+            Some(v) => attrs.push(format!(r#"w:line="{}" w:lineRule="auto""#, (v * 240.0).round() as i32)),
+            None => {
+                if let Some(line) = keep("line") {
+                    attrs.push(format!(r#"w:line="{line}" w:lineRule="{}""#, keep("lineRule").unwrap_or_else(|| "auto".into())));
+                }
+            }
+        }
+        ppr.retain(|(n, _)| n != "spacing");
+        ppr.push(("spacing".into(), format!("<w:spacing {}/>", attrs.join(" "))));
+    }
+    // Text: font, size, colour, bold, italic, underline.
+    let mut replace = |names: &[&str], new: Vec<(&str, String)>| {
+        rpr.retain(|(n, _)| !names.contains(&n.as_str()));
+        rpr.extend(new.into_iter().map(|(n, x)| (n.to_string(), x)));
+    };
+    if !spec.font.is_empty() {
+        let f = esc(&spec.font);
+        replace(&["rFonts"], vec![("rFonts", format!(r#"<w:rFonts w:ascii="{f}" w:eastAsia="{f}" w:hAnsi="{f}" w:cs="{f}"/>"#))]);
+    }
+    if let Some(on) = spec.bold {
+        replace(&["b", "bCs"], vec![("b", if on { "<w:b/>".into() } else { r#"<w:b w:val="0"/>"#.into() }), ("bCs", if on { "<w:bCs/>".into() } else { r#"<w:bCs w:val="0"/>"#.into() })]);
+    }
+    if let Some(on) = spec.italic {
+        replace(&["i", "iCs"], vec![("i", if on { "<w:i/>".into() } else { r#"<w:i w:val="0"/>"#.into() }), ("iCs", if on { "<w:iCs/>".into() } else { r#"<w:iCs w:val="0"/>"#.into() })]);
+    }
+    if !spec.color.is_empty() {
+        replace(&["color"], vec![("color", format!(r#"<w:color w:val="{}"/>"#, util::ooxml_color(&spec.color)))]);
+    }
+    if spec.size > 0.0 {
+        let half = (spec.size * 2.0).round() as i32;
+        replace(&["sz", "szCs"], vec![("sz", format!(r#"<w:sz w:val="{half}"/>"#)), ("szCs", format!(r#"<w:szCs w:val="{half}"/>"#))]);
+    }
+    if let Some(on) = spec.underline {
+        replace(&["u"], vec![("u", format!(r#"<w:u w:val="{}"/>"#, if on { "single" } else { "none" }))]);
+    }
+    let rank = |order: &[&str], name: &str| order.iter().position(|n| *n == name).unwrap_or(order.len());
+    ppr.sort_by_key(|(n, _)| rank(PPR_ORDER, n));
+    rpr.sort_by_key(|(n, _)| rank(RPR_ORDER, n));
+    let join = |tag: &str, list: &[(String, String)]| if list.is_empty() { String::new() } else { format!("<w:{tag}>{}</w:{tag}>", list.iter().map(|(_, x)| x.as_str()).collect::<String>()) };
+    Some(format!("{start_tag}{before}{}{}{after}</w:style>", join("pPr", &ppr), join("rPr", &rpr)))
+}
+
+// ───────────────────────── the sources (Word's bibliography part)
+
+/// Word's source types for ours.
+const SOURCE_TYPES: [(&str, &str); 5] = [("book", "Book"), ("article", "JournalArticle"), ("website", "InternetSite"), ("report", "Report"), ("other", "Misc")];
+
+pub(crate) fn source_type(kind: &str) -> &'static str {
+    SOURCE_TYPES.iter().find(|(own, _)| *own == kind).map_or("Misc", |(_, word)| *word)
+}
+
+pub(crate) fn source_kind(word: &str) -> &'static str {
+    SOURCE_TYPES.iter().find(|(_, w)| *w == word).map_or(match word {
+        "ArticleInAPeriodical" => "article",
+        "DocumentFromInternetSite" => "website",
+        "BookSection" => "book",
+        _ => "other",
+    }, |(own, _)| *own)
+}
+
+/// customXml/item1.xml: the document's sources in Word's bibliography schema.
+fn sources_xml(doc: &Document) -> String {
+    let style = match crate::citation::style_of(doc) {
+        "mla" => r#"SelectedStyle="\MLASeventhEditionOfficeOnline.xsl" StyleName="MLA" Version="7""#,
+        "chicago" => r#"SelectedStyle="\CHICAGO.XSL" StyleName="Chicago" Version="16""#,
+        "ieee" => r#"SelectedStyle="\IEEE2006OfficeOnline.xsl" StyleName="IEEE" Version="2006""#,
+        _ => r#"SelectedStyle="\APASixthEditionOfficeOnline.xsl" StyleName="APA" Version="6""#,
+    };
+    let mut out = format!(r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><b:Sources {style} xmlns:b="http://schemas.openxmlformats.org/officeDocument/2006/bibliography" xmlns="http://schemas.openxmlformats.org/officeDocument/2006/bibliography">"#);
+    for (i, s) in doc.sources.iter().enumerate() {
+        out.push_str(&format!("<b:Source><b:Tag>{}</b:Tag><b:SourceType>{}</b:SourceType><b:Guid>{{6F1D{:04X}-0000-4000-8000-00000000{:04X}}}</b:Guid>", esc(&s.tag), source_type(&s.kind), i + 1, i + 1));
+        let people = crate::citation::authors(s);
+        if !people.is_empty() {
+            out.push_str("<b:Author><b:Author><b:NameList>");
+            for (last, first) in people {
+                out.push_str(&format!("<b:Person><b:Last>{}</b:Last><b:First>{}</b:First></b:Person>", esc(&last), esc(&first)));
+            }
+            out.push_str("</b:NameList></b:Author></b:Author>");
+        }
+        let journal_tag = if s.kind == "website" { "InternetSiteTitle" } else { "JournalName" };
+        for (tag, value) in [("Title", &s.title), ("Year", &s.year), ("Publisher", &s.publisher), ("City", &s.city), (journal_tag, &s.journal), ("Volume", &s.volume), ("Issue", &s.issue), ("Pages", &s.pages), ("URL", &s.url)] {
+            if !value.is_empty() {
+                out.push_str(&format!("<b:{tag}>{}</b:{tag}>", esc(value)));
+            }
+        }
+        out.push_str("</b:Source>");
+    }
+    out.push_str("</b:Sources>");
+    out
 }

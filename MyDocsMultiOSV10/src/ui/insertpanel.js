@@ -12,7 +12,7 @@ export const INSERT_KINDS = [['tools', 'iconInsert'], ['symbols', 'symbol'], ['e
 // The insert tools by group: [group key, command ids].
 export const TOOL_GROUPS = [
   ['objects', ['insertTable', 'picture', 'textBox', 'equation', 'hrule']],
-  ['pages', ['pageBreak', 'toc', 'updateToc']],
+  ['pages', ['pageBreak', 'sectionBreak', 'toc', 'figureList', 'caption', 'markIndex', 'insertIndex', 'citation', 'bibliography', 'manageSources', 'updateToc']],
   ['links', ['link', 'bookmark', 'crossRef']],
   ['notes', ['footnote', 'endnote', 'comment']],
   ['headerFooter', ['editHeader', 'editFooter', 'pageNumber', 'pageNumberTotal']],

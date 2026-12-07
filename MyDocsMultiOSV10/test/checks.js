@@ -594,6 +594,87 @@ const checks = [
     a.changeModel('header', (m) => { m.differentOddEven = false; });
     expect(headerOf(1).textContent.includes('Odd side'), 'the even header stayed after turning it off');
   }],
+  ['layout › tab stops: the ruler adds, moves and removes them; decimal and center tabs line up', async () => {
+    const a = app();
+    const v = await setDoc('<p>Price<span class="tab" data-tab="1">\t</span>12.5</p><p>Left<span class="tab" data-tab="1">\t</span>Mid</p>');
+    const PT = 96 / 72;
+    const [p1, p2] = v.body.querySelectorAll('p');
+    caretAt(p1, 0);
+    a.api.rememberRange();
+    a.api.renderRuler();
+    const ruler = document.querySelector('#ruler');
+    const down = (el, x, y) => el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0, clientX: x, clientY: y, pointerId: 1 }));
+    // The kind button: left → center → right → decimal.
+    for (let i = 0; i < 3; i += 1) down(ruler.querySelector('[data-ruler-tabkind]'), 0, 0);
+    expect(ruler.querySelector('[data-ruler-tabkind]').classList.contains('decimal'), 'the kind button did not turn to decimal');
+    // A click on the ruler at 100 pt from the left margin.
+    const z = v.zoom;
+    const page = v.pageSize();
+    const stackLeft = v.stack.getBoundingClientRect().left + (page.x ?? 0) * z;
+    const rect = ruler.getBoundingClientRect();
+    down(ruler.querySelector('.ruler-marks'), stackLeft + (page.left + 100 * PT) * z, rect.top + rect.height / 2);
+    await settle();
+    expect(/^100(\.\d)?:decimal$/.test(p1.dataset.tabs ?? ''), () => `tabs after a click: ${p1.dataset.tabs}`);
+    // Decimal: the point of 12.5 sits on the stop.
+    const text = p1.querySelector('span[data-tab]').nextSibling;
+    const r = document.createRange();
+    r.setStart(text, 0); r.setEnd(text, text.data.indexOf('.'));
+    const origin = v.flow.getBoundingClientRect().left;
+    expect(Math.abs((r.getBoundingClientRect().right - origin) / z - 100 * PT) < 2, () => `decimal point at ${(r.getBoundingClientRect().right - origin) / z}, stop at ${100 * PT}`);
+    // Drag the stop right, then off the ruler.
+    caretAt(p1, 0); a.api.rememberRange(); a.api.renderRuler();
+    let marker = ruler.querySelector('.ruler-tab');
+    expect(marker, 'no tab marker on the ruler');
+    let x = marker.getBoundingClientRect().left;
+    down(marker, x, rect.top + 15);
+    marker.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: x + 40 * z, clientY: rect.top + 15, pointerId: 1 }));
+    marker.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, clientX: x + 40 * z, clientY: rect.top + 15, pointerId: 1 }));
+    await settle();
+    const moved = parseFloat(p1.dataset.tabs);
+    expect(moved > 120 && moved < 135, () => `moved stop: ${p1.dataset.tabs}`);
+    caretAt(p1, 0); a.api.rememberRange(); a.api.renderRuler();
+    marker = ruler.querySelector('.ruler-tab');
+    x = marker.getBoundingClientRect().left;
+    down(marker, x, rect.top + 15);
+    marker.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: x, clientY: rect.bottom + 60, pointerId: 1 }));
+    marker.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, clientX: x, clientY: rect.bottom + 60, pointerId: 1 }));
+    await settle();
+    expect(!p1.hasAttribute('data-tabs'), () => `the stop was not removed: ${p1.dataset.tabs}`);
+    // Without stops of its own a tab goes to the next 36 pt.
+    const after = p1.querySelector('span[data-tab]').getBoundingClientRect().right;
+    expect(Math.abs(((after - origin) / z) / (36 * PT) - Math.round((after - origin) / z / (36 * PT))) < 0.05, 'the default stop is not a multiple of 36 pt');
+    // Center: the text after the tab is centred on the stop.
+    caretAt(p2, 0);
+    a.edit('tabs', () => { p2.setAttribute('data-tabs', '200:center'); });
+    v.layout();
+    const mid = p2.querySelector('span[data-tab]').nextSibling;
+    const mr = document.createRange(); mr.selectNodeContents(mid);
+    const box = mr.getBoundingClientRect();
+    expect(Math.abs(((box.left + box.right) / 2 - origin) / z - 200 * PT) < 2, 'the centred text is not centred on its stop');
+    for (let i = 0; i < 1; i += 1) down(ruler.querySelector('[data-ruler-tabkind]'), 0, 0);
+  }],
+  ['references › the citation style menu rewrites the citations and the bibliography', async () => {
+    const v = await setDoc('<p>See <span class="field" data-field="cite:Smi20:12">x</span> and <span class="field" data-field="cite:Lee19">x</span>.</p><p>End</p>');
+    Object.assign(app().activeDoc().model, { citationStyle: 'apa', sources: [
+      { tag: 'Smi20', kind: 'book', author: 'Smith, John', title: 'Writing Well', year: '2020', publisher: 'Acme', city: 'Boston' },
+      { tag: 'Lee19', kind: 'article', author: 'Lee, Min', title: 'On Words', year: '2019', journal: 'Language', volume: '12', issue: '3', pages: '45-67' },
+    ] });
+    caretAt(v.body.querySelectorAll('p')[1], -1);
+    await exec('bibliography');
+    await until(() => v.body.querySelectorAll('.bib').length === 2, 3000, 'two bibliography entries');
+    document.querySelector('[data-menu="insert"]').click();
+    (await menuItem(await tr('submenu.references'))).click();
+    const ieee = await menuItem(await tr('cite.style.ieee'));
+    expect((await menuItem(await tr('cite.style.apa'))).getAttribute('aria-checked') === 'true', 'APA is not ticked');
+    ieee.click();
+    await until(() => app().activeDoc().model.citationStyle === 'ieee' && v.body.querySelector('.field').textContent === '[1, p. 12]', 3000, 'the IEEE citations');
+    const texts = [...v.body.querySelectorAll('.field, .bib')].map((e) => e.textContent);
+    expect(texts[1] === '[2]' && texts[2].startsWith('[1] J. Smith, Writing Well') && texts[3].startsWith('[2] M. Lee'), () => `texts: ${texts.join(' | ')}`);
+    await exec('undo');
+    await until(() => v.body.querySelector('.field').textContent.startsWith('(Smith'), 3000, 'the APA citations after undo');
+    expect((app().activeDoc().model.citationStyle || 'apa') === 'apa', 'undo kept the IEEE style');
+    // The menu is in the page only in the browser (a window of its own in the desktop app).
+  }, { web: true }],
   ['window › the minimum width is the toolbar width', async () => {
     await settle();
     const min = parseFloat(getComputedStyle(document.querySelector('#app')).minWidth);
@@ -735,6 +816,7 @@ async function withForm(id, values, anchor) {
   press(box, 'ok');
   await done;
 }
+const menuItem = (label) => until(() => [...document.querySelectorAll('.popup-menu .menu-item')].find((b) => b.querySelector('.menu-label')?.textContent.trim() === label), 3000, `the menu item "${label}"`);
 async function menuPick(label) {
   const item = await until(() => [...document.querySelectorAll('.popup-menu .menu-item')].find((b) => b.querySelector('.menu-label')?.textContent.trim() === label), 3000, `the menu item "${label}"`);
   item.click();
@@ -1153,6 +1235,207 @@ const commandChecks = [
     await exec('pageBreak');
     expect(v.body.querySelector('hr.page-break'), 'no page break');
     await until(() => v.pages >= 2, 3000, 'two pages');
+  }],
+  ['insert', 'sectionBreak', 'starts a new section with a page setup of its own', async () => {
+    const a = app();
+    const v = await setDoc('<p>Portrait section</p><p>Landscape section</p>');
+    caretAt(v.body.querySelector('p'), -1);
+    await exec('sectionBreak');
+    const hr = v.body.querySelector('hr.section-break');
+    expect(hr?.dataset.section, 'no section break with a page setup');
+    // The caret in the second section: landscape there only.
+    caretAt(v.body.querySelectorAll('p')[1], 0);
+    a.setOrientation(true);
+    await settle();
+    const first = JSON.parse(v.body.querySelector('hr.section-break').dataset.section);
+    expect(first.height > first.width, 'the first section turned too');
+    expect(a.activeDoc().model.page.width > a.activeDoc().model.page.height, 'the second section is not landscape');
+    await until(() => v.pages === 2, 3000, 'two pages');
+    const sheets = v.sheets.querySelectorAll('.sheet');
+    expect(sheets[0].offsetHeight > sheets[0].offsetWidth && sheets[1].offsetWidth > sheets[1].offsetHeight, 'the pages do not show the paper of each section');
+    // Each section's text sits inside its own page's margins.
+    const inside = (el, sheet) => { const r = el.getBoundingClientRect(); const s = sheet.getBoundingClientRect(); return r.left > s.left + 20 && r.right < s.right - 20 && r.top > s.top && r.bottom < s.bottom; };
+    const [p1, p2] = v.body.querySelectorAll('p');
+    expect(inside(p1, sheets[0]) && inside(p2, sheets[1]), 'text outside its page');
+    // The right panel shows the caret's section.
+    expect(v.caretSection() === 1 && v.pageSize().width > v.pageSize().height, 'page size is not that of the caret section');
+    await setDoc();
+    a.setOrientation(false);
+  }],
+  ['format', 'modifyStyle', 'changes the look of every paragraph of a style', async () => {
+    const a = app();
+    const v = await setDoc('<h1>One</h1><p>Body</p><h1>Two</h1>');
+    caretAt(v.body.querySelector('h1'), 0);
+    await withForm('modifyStyle', { size: 30, color: '#c00000', italic: 'on', align: 'center' });
+    await settle();
+    for (const h of v.body.querySelectorAll('h1')) {
+      const cs = getComputedStyle(h);
+      expect(cs.fontSize === '40px' && cs.color === 'rgb(192, 0, 0)' && cs.fontStyle === 'italic' && cs.textAlign === 'center', () => `heading look: ${cs.fontSize} ${cs.color} ${cs.fontStyle} ${cs.textAlign}`);
+    }
+    expect(getComputedStyle(v.body.querySelector('p')).fontStyle !== 'italic', 'the body text changed too');
+    const spec = a.activeDoc().model.styles.find((s) => s.id === 'h1');
+    expect(spec?.size === 30 && spec.italic === true && spec.bold === null, () => `model: ${JSON.stringify(spec)}`);
+    // Back to the built-in look.
+    caretAt(v.body.querySelector('h1'), 0);
+    await withForm('modifyStyle', { reset: true });
+    expect(!a.activeDoc().model.styles.some((s) => s.id === 'h1') && getComputedStyle(v.body.querySelector('h1')).fontStyle !== 'italic', 'reset did not go back');
+  }, WEB],
+  ['format', 'updateStyle', 'gives a style the look of the selected paragraph', async () => {
+    const a = app();
+    const v = await setDoc('<h2 style="color: rgb(0, 128, 0); text-align: right;">First</h2><h2>Second</h2>');
+    caretAt(v.body.querySelector('h2'), 0);
+    await exec('updateStyle');
+    await settle();
+    const second = getComputedStyle(v.body.querySelectorAll('h2')[1]);
+    expect(second.color === 'rgb(0, 128, 0)' && second.textAlign === 'right', () => `second heading: ${second.color} ${second.textAlign}`);
+    const spec = a.activeDoc().model.styles.find((s) => s.id === 'h2');
+    expect(spec?.color === '#008000' && spec.align === 'right' && !spec.size && spec.bold === null, () => `model: ${JSON.stringify(spec)}`);
+    a.changeModel('style', (m) => { m.styles = []; });
+  }],
+  ['format', 'tabs', 'sets tab stops in the Tabs dialog and lines the text up to them', async () => {
+    const v = await setDoc('<p>Total<span class="tab" data-tab="1">\t</span>1234.50</p><p>Next</p>');
+    const p = v.body.querySelector('p');
+    caretAt(p, 0);
+    const per = { mm: 72 / 25.4, cm: 72 / 2.54, in: 72, pt: 1 }[app().state.settings.unit] ?? 72 / 25.4;
+    const done = exec('tabs');
+    const box = await dialogBox('tabs');
+    box.querySelector('[data-tab-add]').click();
+    await sleep(30);
+    const row = box.querySelector('[data-tab-row]');
+    row.querySelector('[data-tab-pos]').value = String(Math.round((300 / per) * 1000) / 1000);
+    row.querySelector('[data-tab-kind]').value = 'right';
+    row.querySelector('[data-tab-leader]').value = 'dot';
+    press(box, 'ok');
+    await done;
+    await settle();
+    expect(p.dataset.tabs === '300:right:dot', () => `tabs: ${p.dataset.tabs}`);
+    const span = p.querySelector('span[data-tab]');
+    const r = document.createRange();
+    r.setStartAfter(span); r.setEnd(p, p.childNodes.length);
+    const end = (r.getBoundingClientRect().right - v.flow.getBoundingClientRect().left) / v.zoom;
+    expect(Math.abs(end - 300 * 96 / 72) < 2, () => `the text ends at ${end}, the stop is at ${300 * 96 / 72}`);
+    expect(span.dataset.leader === 'dot', 'no dot leader');
+    expect(!(await app().modelOf(app().activeDoc())).blocks?.length || JSON.stringify((await app().modelOf(app().activeDoc())).blocks).includes('"kind":"right"'), 'the model has no tab stop');
+  }, WEB],
+  ['insert', 'caption', 'adds a numbered caption and counts the numbers again', async () => {
+    const v = await setDoc('<p>First picture</p><p>Second picture</p>');
+    const label = app().state.settings.language === 'ko' ? '그림' : 'Figure';
+    caretAt(v.body.querySelectorAll('p')[1], -1);
+    await withForm('caption', { label, text: 'The second' });
+    caretAt(v.body.querySelector('p'), -1);
+    await withForm('caption', { label, text: 'The first' });
+    await settle();
+    const captions = [...v.body.querySelectorAll('p.caption')];
+    expect(captions.length === 2, 'no two captions');
+    expect(captions[0].textContent === `${label} 1: The first` && captions[1].textContent === `${label} 2: The second`, () => `captions: ${captions.map((c) => c.textContent).join(' | ')}`);
+    expect(captions[0].querySelector('.field').dataset.field === `seq:${label}`, 'no caption number field');
+  }, WEB],
+  ['insert', 'figureList', 'lists the captions of a label with their pages', async () => {
+    const label = app().state.settings.language === 'ko' ? '그림' : 'Figure';
+    const v = await setDoc(`<p>Intro</p><p class="caption">${label} <span class="field" data-field="seq:${label}">1</span>: Cat</p><hr class="page-break"><p class="caption">${label} <span class="field" data-field="seq:${label}">1</span>: Dog</p>`);
+    caretAt(v.body.querySelector('p'), -1);
+    await withForm('figureList', { label });
+    await settle();
+    const toc = v.body.querySelector(`.toc[data-label="${label}"]`);
+    expect(toc, 'no table of figures');
+    const rows = [...toc.querySelectorAll('p.l1')].map((p) => `${p.querySelector('a').textContent}#${p.querySelector('.toc-page').textContent}`);
+    expect(rows.join('|') === `${label} 1: Cat#1|${label} 2: Dog#2`, () => `rows: ${rows.join(' | ')}`);
+    const model = await app().modelOf(app().activeDoc());
+    expect(model.blocks.some((b) => b.type === 'toc' && b.label === label), 'the model has no table of figures');
+  }, WEB],
+  ['insert', 'markIndex', 'marks the selected word as an index entry', async () => {
+    const v = await setDoc('<p>Apples are red.</p>');
+    selectText(v.body, 'Apples');
+    const done = exec('markIndex');
+    const box = await dialogBox('form');
+    expect(box.querySelector('[data-field="entry"]').value === 'Apples', 'the entry is not the selected word');
+    fill(box, { entry: 'Apple', sub: 'Red' });
+    press(box, 'ok');
+    await done;
+    await settle();
+    const mark = v.body.querySelector('.field[data-field^="xe:"]');
+    expect(mark?.dataset.field === 'xe:Apple:Red', () => `entry: ${mark?.dataset.field}`);
+    expect(v.body.querySelector('p').textContent === 'Apples are red.' && mark.offsetWidth === 0, 'the entry shows in the text');
+    const model = await app().modelOf(app().activeDoc());
+    expect(JSON.stringify(model.blocks).includes('"xe:Apple:Red"'), 'the model has no entry');
+  }, WEB],
+  ['insert', 'insertIndex', 'lists the marked entries in order with their pages', async () => {
+    const xe = (e) => `<span class="field" data-field="xe:${e}"></span>`;
+    const v = await setDoc(`<p>Pears${xe('Pear')}</p><p>Intro</p><p>Apples${xe('Apple')}${xe('Fruit:Apple')}</p><hr class="page-break"><p>More apples${xe('apple')}</p>`);
+    caretAt(v.body.querySelectorAll('p')[1], -1);
+    await exec('insertIndex');
+    await settle();
+    const index = v.body.querySelector('.toc.index');
+    expect(index, 'no index');
+    const rows = [...index.querySelectorAll('p.l1, p.l2')].map((p) => `${p.className}:${p.querySelector('.index-term').textContent}#${p.querySelector('.toc-page').textContent}`);
+    expect(rows.join('|') === 'l1:Apple#1, 2|l1:Fruit#|l2:Apple#1|l1:Pear#1', () => `rows: ${rows.join(' | ')}`);
+    const model = await app().modelOf(app().activeDoc());
+    expect(model.blocks.some((b) => b.type === 'toc' && b.label === ':index'), 'the model has no index');
+  }],
+  ['insert', 'manageSources', 'adds a source with a tag made from the author and year', async () => {
+    await setDoc('<p>Text.</p>');
+    const model = app().activeDoc().model;
+    model.sources = [];
+    const done = exec('manageSources');
+    const box = await dialogBox('sources');
+    box.querySelector('[data-src-add]').click();
+    const set = (field, value) => { const el = box.querySelector(`[data-src-field="${field}"]`); expect(el, `no ${field} field`); el.value = value; el.dispatchEvent(new Event('input', { bubbles: true })); };
+    set('author', 'Smith, John');
+    set('title', 'Writing Well');
+    set('year', '2020');
+    expect(box.querySelector('.src-row.active span')?.textContent.startsWith('Smith, 2020'), 'the list does not follow the fields');
+    press(box, 'ok');
+    await done;
+    const sources = app().activeDoc().model.sources;
+    expect(sources.length === 1 && sources[0].tag === 'Smi20' && sources[0].title === 'Writing Well', () => `sources: ${JSON.stringify(sources)}`);
+  }, WEB],
+  ['insert', 'citation', 'cites a source with its pages in the document style', async () => {
+    const v = await setDoc('<p>Text.</p>');
+    Object.assign(app().activeDoc().model, { citationStyle: 'apa', sources: [{ tag: 'Smi20', kind: 'book', author: 'Smith, John', title: 'Writing Well', year: '2020', publisher: 'Acme' }] });
+    caretAt(v.body.querySelector('p'), -1);
+    await withForm('citation', { tag: 'Smi20', pages: '12' });
+    const field = await until(() => v.body.querySelector('.field[data-field^="cite:"]'), 3000, 'the citation');
+    expect(field.dataset.field === 'cite:Smi20:12', () => `field: ${field.dataset.field}`);
+    await until(() => field.textContent === '(Smith, 2020, p. 12)', 3000, 'the APA text (Smith, 2020, p. 12)');
+    const model = await app().modelOf(app().activeDoc());
+    expect(JSON.stringify(model.blocks).includes('"cite:Smi20:12"') && model.sources.length === 1, 'the model has no citation');
+  }, WEB],
+  ['insert', 'bibliography', 'lists the cited sources', async () => {
+    const v = await setDoc('<p>As shown <span class="field" data-field="cite:Smi20">(Smi20)</span>.</p><p>End</p>');
+    Object.assign(app().activeDoc().model, { citationStyle: 'apa', sources: [{ tag: 'Smi20', kind: 'book', author: 'Smith, John', title: 'Writing Well', year: '2020', publisher: 'Acme' }, { tag: 'Unused', kind: 'book', author: 'Nobody', title: 'Not cited', year: '1999' }] });
+    caretAt(v.body.querySelectorAll('p')[1], -1);
+    await exec('bibliography');
+    const bib = await until(() => v.body.querySelector('.toc.bibliography .bib'), 3000, 'the bibliography entries');
+    const rows = [...v.body.querySelectorAll('.toc.bibliography .bib')].map((p) => p.textContent);
+    expect(rows.join('|') === 'Smith, J. (2020). Writing Well. Acme.', () => `rows: ${rows.join(' | ')}`);
+    expect(v.body.querySelector('.field[data-field="cite:Smi20"]').textContent === '(Smith, 2020)', 'the citation text was not refreshed');
+    expect(bib.closest('.toc').dataset.label === ':bibliography', 'the block is not a bibliography');
+    const model = await app().modelOf(app().activeDoc());
+    expect(model.blocks.some((b) => b.type === 'toc' && b.label === ':bibliography'), 'the model has no bibliography');
+  }],
+  ['review', 'readAloud', 'reads from the caret paragraph on, marking the word being read; again stops', async () => {
+    const v = await setDoc('<p>Zero</p><p>One two</p><p>안녕 세상</p>');
+    // A stand-in speech engine: it records what it is given and is driven by the check.
+    const spoken = [];
+    const fake = { speak: (u) => spoken.push(u), cancel: () => { fake.cancelled = true; }, getVoices: () => [], cancelled: false };
+    const own = Object.getOwnPropertyDescriptor(window, 'speechSynthesis');
+    Object.defineProperty(window, 'speechSynthesis', { configurable: true, get: () => fake });
+    try {
+      caretAt(v.body.querySelectorAll('p')[1], 1);
+      await exec('readAloud');
+      expect(spoken.length === 1 && spoken[0].text === 'One two', () => `first utterance: ${spoken.map((u) => u.text).join(' | ')}`);
+      expect(app().commands.readAloud.checked(), 'the command is not shown as on');
+      spoken[0].onboundary({ name: 'word', charIndex: 4, charLength: 3 });
+      const marked = CSS.highlights.get('read-aloud');
+      expect(marked && [...marked][0].toString() === 'two', 'the word being read is not marked');
+      spoken[0].onend();
+      expect(spoken[1]?.text === '안녕 세상' && spoken[1].lang === 'ko-KR', () => `second utterance: ${spoken[1]?.text} ${spoken[1]?.lang}`);
+      await exec('readAloud');
+      expect(fake.cancelled && !app().commands.readAloud.checked() && !CSS.highlights.has('read-aloud'), 'reading did not stop');
+      expect(v.body.innerHTML === '<p>Zero</p><p>One two</p><p>안녕 세상</p>', 'reading changed the document');
+    } finally {
+      if (own) Object.defineProperty(window, 'speechSynthesis', own); else delete window.speechSynthesis;
+    }
   }],
   ['insert', 'insertTable', 'asks the size and inserts the table', async () => {
     const v = await setDoc();

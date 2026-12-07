@@ -2,7 +2,7 @@
 //! code, quotes, pictures, footnotes. What Markdown cannot say (colours, fonts) is left out;
 //! underline, highlight, sub/superscript use the HTML tags most renderers accept.
 
-use super::{field_text, heading_id, headings, ListCounter};
+use super::{field_text, heading_id, ListCounter};
 use crate::model::*;
 
 pub fn write(doc: &Document) -> String {
@@ -138,10 +138,10 @@ fn blocks(doc: &Document, list: &[Block], out: &mut String) {
                 previous_list = false;
                 out.push_str("---\n\n");
             }
-            Block::Toc { levels } => {
+            Block::Toc { levels, label } => {
                 counter.next(None);
                 previous_list = false;
-                for (level, text, id) in headings(doc, *levels) {
+                for (level, text, id) in super::toc_entries(doc, *levels, label) {
                     out.push_str(&format!("{}- [{}](#{})\n", "  ".repeat(usize::from(level - 1)), text, id));
                 }
                 out.push('\n');

@@ -39,6 +39,7 @@ fn to_value<T: serde::Serialize>(value: T) -> Result<Value, String> {
 /// - `stats {doc}` → counts
 /// - `templates {lang}` → list;  `template {id, lang}` → document
 /// - `formats` → list;  `new` → an empty document
+/// - `citations {sources, style, fields, source?}` → citation texts, bibliography, a new tag
 pub fn call(method: &str, args: &Value) -> Result<Value, String> {
     match method {
         "detect" => to_value(crate::detect(arg_str(args, "name")?, &arg_bytes(args)?)),
@@ -68,11 +69,27 @@ pub fn call(method: &str, args: &Value) -> Result<Value, String> {
             to_value(doc)
         }
         "version" => Ok(json!(VERSION)),
+        // The editor's citations: {sources, style, fields (cite:… in document order)} → the text of
+        // each field, the bibliography's entries and a tag for `source` (when given).
+        "citations" => {
+            let sources: Vec<model::Source> = serde_json::from_value(args.get("sources").cloned().unwrap_or(Value::Null)).unwrap_or_default();
+            let style = args.get("style").and_then(Value::as_str).filter(|s| crate::citation::STYLES.contains(s)).unwrap_or("apa");
+            let fields: Vec<String> = serde_json::from_value(args.get("fields").cloned().unwrap_or(Value::Null)).unwrap_or_default();
+            let mut order: Vec<String> = Vec::new();
+            for (tag, _) in fields.iter().filter_map(|f| crate::citation::cite_field(f)) {
+                if !order.iter().any(|t| t == tag) {
+                    order.push(tag.to_string());
+                }
+            }
+            let texts: Vec<String> = fields.iter().map(|f| crate::citation::cite_field(f).map(|(tag, pages)| crate::citation::citation_text(&sources, style, &order, tag, pages)).unwrap_or_default()).collect();
+            let tag = args.get("source").cloned().and_then(|v| serde_json::from_value::<model::Source>(v).ok()).map(|s| crate::citation::new_tag(&sources, &s));
+            Ok(json!({ "texts": texts, "bibliography": crate::citation::bibliography(&sources, style, &order), "tag": tag }))
+        }
         "texToMathml" => Ok(Value::String(crate::math::to_mathml(arg_str(args, "tex")?, args.get("display").and_then(Value::as_bool).unwrap_or(false)))),
         // The user's guide: Markdown → body markup (the same reader and writer as documents).
         "markdownToHtml" => {
             let doc = crate::import::markdown::read(arg_str(args, "text")?);
-            Ok(Value::String(crate::export::html::write(&doc, false)))
+            Ok(Value::String(crate::export::html::write(&crate::export::number_captions(&doc), false)))
         }
         other => Err(format!("unknown method: {other}")),
     }

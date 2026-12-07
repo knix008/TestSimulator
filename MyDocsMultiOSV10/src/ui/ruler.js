@@ -1,10 +1,16 @@
 // The horizontal ruler above the pages: ticks in the chosen unit, the page's left and right margins
 // (shaded; drag their edges to change them) and the paragraph's indents (the first-line triangle
 // on top, the left-indent triangle and the right-indent triangle below; drag to change them).
+// The paragraph's tab stops are marked below the ticks: click the ruler to add one (of the kind the
+// button at the left end shows; click it to change), drag one to move it, drag it off to remove it.
 // Alt while dragging: no snapping to the unit's steps.
 import { t } from '../i18n.js';
 import { MM, PT } from '../editor/docview.js';
 import * as fmt from '../editor/format.js';
+import { KINDS, tabsOf, setTabsOf } from '../editor/tabs.js';
+
+/** The kind of tab stop a click on the ruler adds. */
+let tabKind = 'left';
 
 // Per unit: layout px per unit, the minor tick step, the labelled step (both in units), snap step.
 const UNIT = {
@@ -36,9 +42,11 @@ function indentsOf(view, block) {
   const flowRect = view.body.getBoundingClientRect();
   const rect = block.getBoundingClientRect();
   const z = view.zoom || 1;
-  const left = (rect.left - flowRect.left) / z;
-  const right = (flowRect.right - rect.right) / z;
-  return { left, right, first: left + (parseFloat(cs.textIndent) || 0), ownLeft: parseFloat(cs.marginLeft) || 0, ownRight: parseFloat(cs.marginRight) || 0 };
+  // Inside a section narrower than the flow, its own margins start where its text area does.
+  const inset = view.pageSize().inset ?? { left: 0, right: 0 };
+  const left = (rect.left - flowRect.left) / z - inset.left;
+  const right = (flowRect.right - rect.right) / z - inset.right;
+  return { left, right, first: left + (parseFloat(cs.textIndent) || 0), ownLeft: (parseFloat(cs.marginLeft) || 0) - (block.hasAttribute('data-sect') ? inset.left : 0), ownRight: (parseFloat(cs.marginRight) || 0) - (block.hasAttribute('data-sect') ? inset.right : 0) };
 }
 
 let drag = null;
@@ -72,7 +80,7 @@ export function drawRuler(host, view, { unit = 'mm', lastRange = null } = {}) {
   const p = view.pageSize();
   const hostRect = host.getBoundingClientRect();
   const stackRect = view.stack.getBoundingClientRect();
-  const x0 = stackRect.left - hostRect.left; // the page's left edge in ruler px
+  const x0 = stackRect.left - hostRect.left + (p.x ?? 0) * z; // the page's left edge in ruler px
   const px = (layout) => x0 + layout * z;
   const cs = getComputedStyle(host);
   const ink = cs.color || '#555';
@@ -125,8 +133,11 @@ export function drawRuler(host, view, { unit = 'mm', lastRange = null } = {}) {
       `<span class="ruler-indent first" data-ruler="first" style="left:${px(p.left + ind.first)}px" title="${t('ruler.firstIndent')}"></span>`,
       `<span class="ruler-indent left" data-ruler="left" style="left:${px(p.left + ind.left)}px" title="${t('ruler.leftIndent')}"></span>`,
       `<span class="ruler-indent right" data-ruler="right" style="left:${px(p.width - p.right - ind.right)}px" title="${t('ruler.rightIndent')}"></span>`,
+      ...tabsOf(block).map((tab, i) => `<span class="ruler-tab ${tab.kind}" data-ruler="tab" data-tab-index="${i}" style="left:${px(p.left + tab.pos * PT)}px" title="${t('ruler.tab', { kind: t(`tabs.kind.${tab.kind}`), value: fmtValue(tab.pos * PT, unit) })}"></span>`),
     );
   }
+  parts.push(`<button type="button" class="ruler-tabkind ${tabKind}" data-ruler-tabkind title="${t('ruler.tabKind', { kind: t(`tabs.kind.${tabKind}`) })}" aria-label="${t('ruler.tabKind', { kind: t(`tabs.kind.${tabKind}`) })}"><span></span></button>`);
+  host.title = block ? t('ruler.addTab') : '';
   if (!drag) marks.innerHTML = parts.join('');
 }
 
@@ -134,7 +145,15 @@ export function drawRuler(host, view, { unit = 'mm', lastRange = null } = {}) {
 export function rulerPointerDown(app, event) {
   const handle = event.target.closest('[data-ruler]');
   const view = app.view();
-  if (!handle || !view || event.button !== 0) return;
+  if (!view || event.button !== 0) return;
+  if (event.target.closest('[data-ruler-tabkind]')) {
+    event.preventDefault();
+    tabKind = KINDS[(KINDS.indexOf(tabKind) + 1) % KINDS.length];
+    app.renderRuler();
+    return;
+  }
+  if (!handle) { addTabAt(app, view, event); return; }
+  if (handle.dataset.ruler === 'tab') { dragTab(app, view, handle, event); return; }
   event.preventDefault();
   const kind = handle.dataset.ruler;
   const host = handle.closest('#ruler');
@@ -215,6 +234,94 @@ export function rulerPointerDown(app, event) {
       app.rememberRange();
     }
     app.renderRuler();
+  };
+  handle.addEventListener('pointermove', move);
+  handle.addEventListener('pointerup', up);
+  handle.addEventListener('pointercancel', up);
+}
+
+/** Puts the remembered caret back and gives its paragraph these tab stops. */
+function applyTabs(app, range, tabs) {
+  if (range) { getSelection().removeAllRanges(); getSelection().addRange(range); }
+  app.edit('tabs', (r) => { for (const block of fmt.selectedBlocks(r)) setTabsOf(block, tabs); });
+  app.view()?.layout();
+  app.rememberRange();
+  app.renderRuler();
+}
+
+/** The ruler position (layout px from the page's left edge) under the pointer. */
+function rulerX(view, host, clientX) {
+  const p = view.pageSize();
+  const z = view.zoom || 1;
+  const stackLeft = view.stack.getBoundingClientRect().left + (p.x ?? 0) * z;
+  return (clientX - stackLeft) / z;
+}
+
+/** A click on the ruler inside the text area: a tab stop of the chosen kind there. */
+function addTabAt(app, view, event) {
+  const range = app.lastRange();
+  const block = caretBlock(view, range);
+  if (!block) return;
+  const host = event.target.closest('#ruler');
+  const p = view.pageSize();
+  const u = UNIT[app.settings().unit] ?? UNIT.mm;
+  let x = rulerX(view, host, event.clientX) - p.left;
+  if (!event.altKey) x = round(x, u.snap * u.px);
+  if (x <= 0 || x > p.width - p.left - p.right) return;
+  event.preventDefault();
+  const pos = Math.round((x / PT) * 10) / 10;
+  const tabs = tabsOf(block).filter((tab) => Math.abs(tab.pos - pos) > 0.5);
+  tabs.push({ pos, kind: tabKind, leader: '' });
+  applyTabs(app, range, tabs);
+}
+
+/** Drags a tab stop along the ruler; dragged down or up off the ruler, it goes. */
+function dragTab(app, view, handle, event) {
+  event.preventDefault();
+  const range = app.lastRange();
+  const block = caretBlock(view, range);
+  if (!block) return;
+  const host = handle.closest('#ruler');
+  const tip = host.querySelector('.ruler-tip');
+  const p = view.pageSize();
+  const z = view.zoom || 1;
+  const unit = app.settings().unit;
+  const u = UNIT[unit] ?? UNIT.mm;
+  const tabs = tabsOf(block);
+  const index = Number(handle.dataset.tabIndex);
+  const tab = tabs[index];
+  if (!tab) return;
+  const startX = event.clientX;
+  const startLeft = parseFloat(handle.style.left);
+  const origin = tab.pos * PT;
+  const hostRect = host.getBoundingClientRect();
+  let value = origin;
+  let away = false;
+  drag = { kind: 'tab' };
+  handle.classList.add('dragging');
+  try { handle.setPointerCapture?.(event.pointerId); } catch { /* a pointer that is not down (a test's) */ }
+  const move = (e) => {
+    let v = origin + (e.clientX - startX) / z;
+    if (!e.altKey) v = round(v, u.snap * u.px);
+    value = Math.max(0, Math.min(p.width - p.left - p.right, v));
+    away = e.clientY < hostRect.top - 14 || e.clientY > hostRect.bottom + 14;
+    handle.classList.toggle('removing', away);
+    handle.style.left = `${startLeft + (value - origin) * z}px`;
+    tip.hidden = false;
+    tip.textContent = away ? t('tabs.remove') : `${t(`tabs.kind.${tab.kind}`)}: ${fmtValue(value, unit)}`;
+    tip.style.left = handle.style.left;
+  };
+  const up = () => {
+    handle.removeEventListener('pointermove', move);
+    handle.removeEventListener('pointerup', up);
+    handle.removeEventListener('pointercancel', up);
+    handle.classList.remove('dragging');
+    tip.hidden = true;
+    drag = null;
+    if (away) { tabs.splice(index, 1); applyTabs(app, range, tabs); return; }
+    if (Math.abs(value - origin) < 0.01) { app.renderRuler(); return; }
+    tab.pos = Math.round((value / PT) * 10) / 10;
+    applyTabs(app, range, tabs.filter((other, i) => i === index || Math.abs(other.pos - tab.pos) > 0.5));
   };
   handle.addEventListener('pointermove', move);
   handle.addEventListener('pointerup', up);

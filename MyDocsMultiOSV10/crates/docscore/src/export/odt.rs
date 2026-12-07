@@ -1,6 +1,6 @@
 //! OpenDocument text (.odt) for LibreOffice, OpenOffice, Google Docs and Pages.
 
-use super::{headings, ListCounter};
+use super::ListCounter;
 use crate::model::*;
 use crate::util::{self, xml_escape as esc, ZipOut};
 use std::collections::HashMap;
@@ -305,9 +305,9 @@ impl Writer {
                     let name = self.para_style(&Paragraph { border: "0.5pt solid #808080".into(), ..Default::default() });
                     out.push_str(&format!(r#"<text:p text:style-name="{name}"/>"#));
                 }
-                Block::Toc { levels } => {
+                Block::Toc { levels, label } => {
                     out.push_str(&format!(r#"<text:table-of-content text:name="Contents"><text:table-of-content-source text:outline-level="{levels}"/><text:index-body>"#));
-                    for (level, text, _) in headings(doc, *levels) {
+                    for (level, text, _) in super::toc_entries(doc, *levels, label) {
                         out.push_str(&format!(r#"<text:p text:style-name="Standard">{}{}</text:p>"#, "<text:tab/>".repeat(usize::from(level - 1)), esc(&text)));
                     }
                     out.push_str("</text:index-body></text:table-of-content>");

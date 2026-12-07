@@ -9,6 +9,7 @@ import { escapeHtml } from './dom.js';
 import { icon } from '../icons.js';
 import { t } from '../i18n.js';
 import * as fmt from '../editor/format.js';
+import { tabsOf } from '../editor/tabs.js';
 import * as tables from '../editor/tables.js';
 import * as review from '../editor/review.js';
 import { PAPERS } from '../domain/settings.js';
@@ -25,7 +26,13 @@ const COLOR_FALLBACK = { highlight: '#ffff00', shading: '#f2f2f2', cellShading: 
 const color = (key, value) => `<span class="insp-color ${value ? '' : 'empty'}"><input type="color" data-insp="${key}" value="${/^#[0-9a-f]{6}$/i.test(value ?? '') ? value : COLOR_FALLBACK[key] ?? '#000000'}"/><code>${escapeHtml(value || t('color.none'))}</code>${value ? `<button class="icon-button" data-insp-clear="${key}" title="${escapeHtml(t('color.none'))}" aria-label="${escapeHtml(t('color.none'))}">${icon('close')}</button>` : ''}</span>`;
 const toggle = (key, on) => `<label class="switch-wrap"><input type="checkbox" data-insp="${key}" ${on ? 'checked' : ''}/><span class="switch"></span></label>`;
 const seg = (key, value, options) => `<span class="segmented insp-seg">${options.map(([v, glyph, label]) => `<button type="button" class="segment ${String(value) === String(v) ? 'active' : ''}" data-insp-seg="${key}" data-value="${v}" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}" aria-pressed="${String(value) === String(v)}">${icon(glyph)}</button>`).join('')}</span>`;
-const buttons = (list) => `<div class="insp-buttons">${list.map(([cmd, glyph, label]) => `<button type="button" class="icon-button insp-cmd" data-command="${cmd}" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}">${icon(glyph)}</button>`).join('')}</div>`;
+/** Command buttons: icon and label (two to a line); `compact` → icons only (inside a row). */
+const buttons = (list, { compact = false } = {}) => compact
+  ? `<div class="insp-buttons compact">${list.map(([cmd, glyph, label]) => `<button type="button" class="icon-button insp-cmd" data-command="${cmd}" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}">${icon(glyph)}</button>`).join('')}</div>`
+  : `<div class="insp-buttons">${list.map(([cmd, glyph, label]) => `<button type="button" class="insp-cmd insp-button" data-command="${cmd}" title="${escapeHtml(label)}">${icon(glyph)}<span>${escapeHtml(label)}</span></button>`).join('')}</div>`;
+/** A length in pt written in the unit of the settings. */
+const PT_PER = { mm: 72 / 25.4, cm: 72 / 2.54, in: 72, pt: 1 };
+const length = (pt, unit) => `${Math.round((pt / (PT_PER[unit] ?? 1)) * 10) / 10} ${PT_PER[unit] ? unit : 'pt'}`;
 const section = (glyph, title, body, cls = '') => `<section class="insp-section ${cls}"><h3>${icon(glyph)}<span>${escapeHtml(title)}</span></h3>${body}</section>`;
 
 /** The root and block of the caret (from the last selection in the editor). */
@@ -141,6 +148,7 @@ function formatTab(app) {
     row('keepLines', t('insp.keepLines'), toggle('keepLines', block?.style.breakInside === 'avoid')),
     row('dropCap', t('insp.dropCap'), select('dropCap', String(fmt.currentDropCap(root)), [['0', t('dropCap.none')], ...[2, 3, 4, 5].map((n) => [String(n), t('dropCap.lines', { n })])], 'dropCap')),
     row('arrowStart', t('insp.rtl'), toggle('rtl', block?.style.direction === 'rtl')),
+    row('tabStops', t('insp.tabs'), `<span class="insp-tabs"><span class="muted">${escapeHtml(tabsOf(block).map((tab) => length(tab.pos, app.state.settings.unit)).join(', ') || t('tabs.leader.none'))}</span>${buttons([['tabs', 'tabStops', t('cmd.tabs')]], { compact: true })}</span>`),
   ].join('')));
   parts.push(section('listBullet', t('insp.list'), [
     row('listBullet', t('insp.listKind'), select('listKind', !list ? 'none' : list.task ? 'check' : list.ordered ? 'number' : 'bullet', [['none', t('list.none'), 'paragraphMark'], ['bullet', t('list.bullet'), 'listBullet'], ['number', t('list.number'), 'listNumber'], ['check', t('list.check'), 'listCheck']])),
@@ -165,10 +173,13 @@ function borderKind(block) {
 
 function layoutTab(app) {
   const doc = app.doc();
-  const page = doc.model.page;
+  const page = app.sectionPage();
   const landscape = page.width > page.height;
   const paper = Object.entries(PAPERS).find(([, [w, h]]) => Math.abs(Math.min(page.width, page.height) - w) < 0.6 && Math.abs(Math.max(page.width, page.height) - h) < 0.6)?.[0] ?? 'custom';
-  return [
+  const v = app.view();
+  const sections = v.body.querySelectorAll(':scope > hr.section-break').length + 1;
+  const note = sections > 1 ? `<p class="insp-note insp-section-note">${icon('sectionBreak')}<span>${escapeHtml(t('insp.sectionNote', { n: v.caretSection() + 1, total: sections }))}</span></p>` : '';
+  return note + [
     section('paperSize', t('insp.paper'), [
       row('paperSize', t('insp.paperSize'), select('paper', paper, [...Object.keys(PAPERS).map((id) => [id, t(`paper.${id}`)]), ['custom', t('paper.custom')]], 'paperSize')),
       row('orientation', t('insp.orientation'), seg('orientation', landscape ? 'landscape' : 'portrait', [['portrait', 'paperSize', t('layout.portrait')], ['landscape', 'orientation', t('layout.landscape')]])),

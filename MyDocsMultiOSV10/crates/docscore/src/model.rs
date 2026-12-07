@@ -28,6 +28,137 @@ pub struct Document {
     pub endnotes: Vec<Note>,
     pub comments: Vec<Comment>,
     pub look: Look,
+    /// Changes to the paragraph styles (Modify style): what differs from the built-in look.
+    pub styles: Vec<StyleSpec>,
+    /// The sources citations point at (citation.rs).
+    pub sources: Vec<Source>,
+    /// apa, mla, chicago or ieee (empty = apa).
+    pub citation_style: String,
+}
+
+/// A source for citations and the bibliography (a book, an article, a web page…).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Source {
+    /// The name citations use ("Smi20"), unique in the document.
+    pub tag: String,
+    /// book, article, website, report, other.
+    pub kind: String,
+    /// Authors separated by ";", each "Last, First" or "First Last".
+    pub author: String,
+    pub title: String,
+    pub year: String,
+    pub publisher: String,
+    pub city: String,
+    /// The journal, magazine or web site the article or page is in.
+    pub journal: String,
+    pub volume: String,
+    pub issue: String,
+    pub pages: String,
+    pub url: String,
+}
+
+/// A paragraph style as changed by the user. Empty / None fields keep the built-in look.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct StyleSpec {
+    /// p (Normal), h1…h6, title, subtitle, quote, intense, code, caption, nospacing.
+    pub id: String,
+    pub font: String,
+    /// Points (0 = the style's own).
+    pub size: f32,
+    /// #rrggbb.
+    pub color: String,
+    pub bold: Option<bool>,
+    pub italic: Option<bool>,
+    pub underline: Option<bool>,
+    /// left, center, right, justify.
+    pub align: String,
+    pub space_before: Option<f32>,
+    pub space_after: Option<f32>,
+    pub line_height: Option<f32>,
+}
+
+impl StyleSpec {
+    /// The styles that can be changed, with their Word style ids.
+    pub const WORD_IDS: [(&'static str, &'static str); 14] = [
+        ("p", "Normal"),
+        ("h1", "Heading1"),
+        ("h2", "Heading2"),
+        ("h3", "Heading3"),
+        ("h4", "Heading4"),
+        ("h5", "Heading5"),
+        ("h6", "Heading6"),
+        ("title", "Title"),
+        ("subtitle", "Subtitle"),
+        ("quote", "Quote"),
+        ("intense", "IntenseQuote"),
+        ("code", "Code"),
+        ("caption", "Caption"),
+        ("nospacing", "NoSpacing"),
+    ];
+
+    pub fn word_id(id: &str) -> Option<&'static str> {
+        Self::WORD_IDS.iter().find(|(own, _)| *own == id).map(|(_, word)| *word)
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.font.is_empty()
+            && self.size <= 0.0
+            && self.color.is_empty()
+            && self.bold.is_none()
+            && self.italic.is_none()
+            && self.underline.is_none()
+            && self.align.is_empty()
+            && self.space_before.is_none()
+            && self.space_after.is_none()
+            && self.line_height.is_none()
+    }
+
+    /// The CSS selector of the style's paragraphs in a page (the editor's markup).
+    pub fn selector(id: &str) -> String {
+        match id {
+            "p" => "p:not([class]), li".into(),
+            "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => id.into(),
+            other => format!("p.{other}"),
+        }
+    }
+
+    /// The CSS declarations of the changes.
+    pub fn css(&self) -> String {
+        let mut out = String::new();
+        if !self.font.is_empty() {
+            out.push_str(&format!("font-family: '{}', sans-serif; ", self.font.replace(['\'', '"', ';', '{', '}'], "")));
+        }
+        if self.size > 0.0 {
+            out.push_str(&format!("font-size: {}pt; ", self.size));
+        }
+        if !self.color.is_empty() && self.color.starts_with('#') && self.color[1..].chars().all(|c| c.is_ascii_hexdigit()) {
+            out.push_str(&format!("color: {}; ", self.color));
+        }
+        if let Some(on) = self.bold {
+            out.push_str(if on { "font-weight: bold; " } else { "font-weight: normal; " });
+        }
+        if let Some(on) = self.italic {
+            out.push_str(if on { "font-style: italic; " } else { "font-style: normal; " });
+        }
+        if let Some(on) = self.underline {
+            out.push_str(if on { "text-decoration: underline; " } else { "text-decoration: none; " });
+        }
+        if matches!(self.align.as_str(), "left" | "center" | "right" | "justify") {
+            out.push_str(&format!("text-align: {}; ", self.align));
+        }
+        if let Some(v) = self.space_before {
+            out.push_str(&format!("margin-top: {v}pt; "));
+        }
+        if let Some(v) = self.space_after {
+            out.push_str(&format!("margin-bottom: {v}pt; "));
+        }
+        if let Some(v) = self.line_height {
+            out.push_str(&format!("line-height: {v}; "));
+        }
+        out.trim_end().to_string()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
@@ -120,8 +251,14 @@ pub enum Block {
     /// A section break that starts a new page with other page settings is kept as a page break plus the setup.
     SectionBreak { page: PageSetup },
     Rule,
-    /// Table of contents built from the headings (levels 1..=levels).
-    Toc { levels: u8 },
+    /// Table of contents built from the headings (levels 1..=levels); with a label, a table of
+    /// figures: the captions numbered with that label (Figure, Table…); with the label ":index",
+    /// the index (the entries marked with `xe:` fields).
+    Toc {
+        levels: u8,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        label: String,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
@@ -155,7 +292,57 @@ pub struct Paragraph {
     pub rtl: bool,
     /// Bookmark name placed at the start of the paragraph.
     pub bookmark: String,
+    /// Tab stops of its own (none: every 36 pt).
+    pub tabs: Vec<TabStop>,
     pub inlines: Vec<Inline>,
+}
+
+/// A tab stop: where the text after a tab lines up.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct TabStop {
+    /// From the left edge of the text area (pt).
+    pub pos: f32,
+    /// left, center, right, decimal.
+    pub kind: String,
+    /// The fill up to the stop: "" (none), dot, hyphen, underscore.
+    pub leader: String,
+}
+
+impl TabStop {
+    /// The editor's form of a paragraph's tab stops: "72:left,216.5:right:dot".
+    pub fn list_to_attr(tabs: &[TabStop]) -> String {
+        tabs.iter()
+            .map(|t| {
+                let pos = (t.pos * 10.0).round() / 10.0;
+                let kind = if t.kind.is_empty() { "left" } else { t.kind.as_str() };
+                if t.leader.is_empty() { format!("{pos}:{kind}") } else { format!("{pos}:{kind}:{}", t.leader) }
+            })
+            .collect::<Vec<_>>()
+            .join(",")
+    }
+
+    /// Reads list_to_attr's form back (bad entries are left out), sorted by position.
+    pub fn list_from_attr(value: &str) -> Vec<TabStop> {
+        let mut out: Vec<TabStop> = value
+            .split(',')
+            .filter_map(|item| {
+                let mut parts = item.trim().split(':');
+                let pos: f32 = parts.next()?.trim().parse().ok()?;
+                let kind = match parts.next().unwrap_or("left").trim() {
+                    k @ ("left" | "center" | "right" | "decimal") => k.to_string(),
+                    _ => "left".to_string(),
+                };
+                let leader = match parts.next().unwrap_or("").trim() {
+                    l @ ("dot" | "hyphen" | "underscore") => l.to_string(),
+                    _ => String::new(),
+                };
+                (pos.is_finite() && pos >= 0.0).then_some(TabStop { pos, kind, leader })
+            })
+            .collect();
+        out.sort_by(|a, b| a.pos.total_cmp(&b.pos));
+        out
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
@@ -466,6 +653,39 @@ impl Paragraph {
                 Inline::Tab => out.push('\t'),
                 Inline::Break => out.push('\n'),
                 Inline::Shape(shape) => out.push_str(&shape.text),
+                _ => {}
+            }
+        }
+        out
+    }
+
+    /// The label of a numbered caption ("Figure" for one with a `seq:Figure` field).
+    pub fn caption_label(&self) -> Option<&str> {
+        self.inlines.iter().find_map(|i| match i {
+            Inline::Field { field } => crate::export::seq_label(field),
+            _ => None,
+        })
+    }
+
+    /// The index entries marked in the paragraph (`xe:Main` or `xe:Main:Sub` fields).
+    pub fn index_entries(&self) -> Vec<(String, String)> {
+        self.inlines
+            .iter()
+            .filter_map(|i| match i {
+                Inline::Field { field } => crate::export::index_entry(field),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// The text with the caption numbers in it (`seq:Figure:3` → 3).
+    pub fn plain_with_numbers(&self) -> String {
+        let mut out = String::new();
+        for inline in &self.inlines {
+            match inline {
+                Inline::Text(run) if run.marks.del.is_none() => out.push_str(&run.text),
+                Inline::Tab => out.push('\t'),
+                Inline::Field { field } if crate::export::seq_label(field).is_some() => out.push_str(&crate::export::seq_number(field)),
                 _ => {}
             }
         }

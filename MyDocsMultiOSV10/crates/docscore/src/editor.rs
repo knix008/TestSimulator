@@ -30,6 +30,8 @@ fn part(doc: &Document, blocks: &[Block]) -> String {
 }
 
 pub fn to_editor(doc: &Document) -> EditorParts {
+    let numbered = crate::export::number_captions(doc);
+    let doc = numbered.as_ref();
     let mut notes = String::new();
     for (list, endnote) in [(&doc.footnotes, false), (&doc.endnotes, true)] {
         for note in list {

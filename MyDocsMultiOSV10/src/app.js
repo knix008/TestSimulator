@@ -4,7 +4,7 @@
 // document, review) and the status bar. Going from the start page to the editor (and back) turns
 // the workspace in 3D (ui/transition.js). The documents themselves are the Rust core's model; the
 // editor edits their HTML (editor/docview.js) and the core turns it back into the model to save.
-import { DocView, PAGE_GAP, settingsOf, fieldText } from './editor/docview.js';
+import { DocView, settingsOf, fieldText } from './editor/docview.js';
 import { History, saveSelection, restoreSelection } from './editor/history.js';
 import * as fmt from './editor/format.js';
 import * as tables from './editor/tables.js';
@@ -15,6 +15,11 @@ import { renderInspector, inspectorChange, inspectorClick, refreshInspectorValue
 import { renderBottomPanel, bottomPanelClick } from './ui/bottompanel.js';
 import { openSymbols } from './ui/symbolwindow.js';
 import { renderEquation, mathml, EQUATION_SIZE } from './ui/equationwindow.js';
+import { renderTabs as renderTabsDialog } from './ui/tabswindow.js';
+import { renderSources as renderSourcesDialog, sourceLabel } from './ui/sourceswindow.js';
+import { speak, blocksFrom } from './editor/readaloud.js';
+import { tabsOf, setTabsOf } from './editor/tabs.js';
+import { specOf, setSpec, specFromBlock } from './editor/styles.js';
 import { useWindows, runInWindow } from './ui/winbridge.js';
 import { objectData, writeData, readClipboard, pasteChoice } from './editor/clipboard.js';
 import { autoFormat } from './editor/autoformat.js';
@@ -315,6 +320,8 @@ function makeDoc({ name, path = null, model, parts, format = null, web = false, 
 async function addDocument(model, options) {
   const parts = await native.core('toEditor', { doc: model });
   const doc = makeDoc({ ...options, model, parts });
+  // Citations and the bibliography in the editor's words (the saved file has the entries only).
+  if (await refreshCitations(doc.view, doc)) doc.history = new History(doc.view.snapshot(null));
   const blank = state.docs.length === 1 && !state.docs[0].path && !isDirty(state.docs[0]) && state.docs[0].history.steps.length === 1 && options.path ? state.docs[0] : null;
   state.docs.push(doc);
   if (blank) removeDoc(blank);
@@ -324,6 +331,7 @@ async function addDocument(model, options) {
 
 async function activate(doc) {
   flushTyping();
+  if (reader && doc !== activeDoc()) stopReading();
   view()?.finishPartEdit();
   state.activeId = doc?.id ?? null;
   state.object = null;
@@ -898,23 +906,227 @@ function insertFootnote(endnote = false) {
 }
 
 /** The table of contents: built from the headings (each gets an anchor), with page numbers. */
-function tocHtml(v, levels = 3) {
-  const headings = [...v.body.querySelectorAll(Array.from({ length: levels }, (_, i) => `h${i + 1}`).join(', '))].filter((h) => !h.closest('.toc') && h.textContent.trim());
+/** The numbered captions of one label (Figure, Table…): paragraphs with a seq:<label> field. */
+function captionsOf(v, label) {
+  return [...v.body.querySelectorAll(`.field[data-field^="seq:"]`)]
+    .filter((field) => field.dataset.field.split(':')[1] === label)
+    .map((field) => field.closest('p, li, div.caption, td, th'))
+    .filter((p, i, all) => p && !p.closest('.toc') && all.indexOf(p) === i);
+}
+
+/** Counts the caption numbers again (each label on its own, in document order). */
+function renumberCaptions(v) {
+  const counts = new Map();
+  for (const field of v.body.querySelectorAll('.field[data-field^="seq:"]')) {
+    const label = field.dataset.field.split(':')[1];
+    const n = (counts.get(label) ?? 0) + 1;
+    counts.set(label, n);
+    if (field.dataset.field !== `seq:${label}`) field.dataset.field = `seq:${label}`;
+    if (field.textContent !== String(n)) field.textContent = String(n);
+  }
+}
+
+const INDEX = ':index';
+
+/**
+ * The index: every entry marked with Mark index entry (xe: fields), in alphabetical order, with
+ * the pages it is marked on; subentries under their entry.
+ */
+function indexHtml(v) {
+  const start = activeDoc()?.model.page?.startNumber || 1;
+  const terms = new Map();
+  for (const field of v.body.querySelectorAll('.field[data-field^="xe:"]')) {
+    const [main = '', sub = ''] = field.dataset.field.slice(3).split(':').map((s) => s.trim());
+    if (!main) continue;
+    const key = main.toLocaleLowerCase();
+    if (!terms.has(key)) terms.set(key, { main, pages: new Set(), subs: new Map() });
+    const term = terms.get(key);
+    const block = field.closest('p, li, h1, h2, h3, h4, h5, h6, td, th') ?? field.parentElement;
+    const page = v.view === 'print' && block ? v.pageOf(block) + start : null;
+    if (sub) {
+      const sk = sub.toLocaleLowerCase();
+      if (!term.subs.has(sk)) term.subs.set(sk, { sub, pages: new Set() });
+      if (page != null) term.subs.get(sk).pages.add(page);
+    } else if (page != null) term.pages.add(page);
+  }
+  const pages = (set) => [...set].sort((a, b) => a - b).join(', ');
+  const order = (a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' });
+  const rows = [...terms.values()].sort((a, b) => order(a.main, b.main)).map((term) => `<p class="l1"><span class="index-term">${escapeHtml(term.main)}</span><span class="toc-page">${pages(term.pages)}</span></p>${[...term.subs.values()].sort((a, b) => order(a.sub, b.sub)).map((s) => `<p class="l2"><span class="index-term">${escapeHtml(s.sub)}</span><span class="toc-page">${pages(s.pages)}</span></p>`).join('')}`).join('');
+  return `<div class="toc index" data-toc="1" data-levels="2" data-label="${INDEX}" contenteditable="false"><p class="toc-title">${escapeHtml(t('index.title'))}</p>${rows || `<p class="toc-empty">${escapeHtml(t('index.empty'))}</p>`}</div>`;
+}
+
+/** Insert → Mark index entry…: the selected text (or what is typed) becomes an index entry here. */
+async function markIndexEntry() {
+  if (!onDoc()) return;
+  rememberRange();
+  const range = lastRange?.cloneRange() ?? null;
+  const selected = range ? range.toString().trim().replace(/\s+/g, ' ').slice(0, 80) : '';
+  const values = await formDialog({ title: t('cmd.markIndex'), icon: 'indexMark', note: t('index.markNote'), fields: [
+    { id: 'entry', label: t('index.entry'), icon: 'tag', type: 'text', value: selected, autofocus: true },
+    { id: 'sub', label: t('index.sub'), icon: 'caretRight', type: 'text', value: '' },
+  ] });
+  const clean = (s) => String(s ?? '').replace(/[:"<>&]/g, ' ').replace(/\s+/g, ' ').trim();
+  const entry = clean(values?.entry);
+  if (!entry) return;
+  const sub = clean(values.sub);
+  if (range) { range.collapse(false); getSelection().removeAllRanges(); getSelection().addRange(range); }
+  const mark = document.createElement('span');
+  mark.className = 'field';
+  mark.contentEditable = 'false';
+  mark.dataset.field = `xe:${entry}${sub ? `:${sub}` : ''}`;
+  edit('indexEntry', () => fmt.insertNode(mark));
+  updateTocs(view());
+}
+
+/** Insert → Index: the index of the marked entries at the caret. */
+function insertIndex() {
+  edit('index', (rootEl) => { fmt.insertBlockHtml(rootEl, indexHtml(view())); });
+  updateTocs(view());
+}
+
+const BIBLIOGRAPHY = ':bibliography';
+const CITATION_STYLES = ['apa', 'mla', 'chicago', 'ieee'];
+
+/** The bibliography block (its entries come from the core: refreshCitations). */
+function bibliographyHtml(entries = []) {
+  return `<div class="toc bibliography" data-toc="1" data-levels="1" data-label="${BIBLIOGRAPHY}" contenteditable="false"><p class="toc-title">${escapeHtml(t('cite.bibliography'))}</p>${entries.length ? entries.map((e) => `<p class="bib">${escapeHtml(e)}</p>`).join('') : `<p class="toc-empty">${escapeHtml(t('cite.noCitations'))}</p>`}</div>`;
+}
+
+/**
+ * Every citation's text and the bibliography again, in the document's citation style (the core
+ * writes them: the same text Word and the exports get). → whether anything changed.
+ */
+async function refreshCitations(v, doc = activeDoc()) {
+  if (!v || !doc) return false;
+  const fields = [...v.body.querySelectorAll('.field[data-field^="cite:"]')];
+  const bibs = [...v.body.querySelectorAll(`.toc[data-label="${BIBLIOGRAPHY}"]`)];
+  if (!fields.length && !bibs.length) return false;
+  const answer = await native.core('citations', { sources: doc.model.sources ?? [], style: doc.model.citationStyle || 'apa', fields: fields.map((f) => f.dataset.field) });
+  let changed = false;
+  fields.forEach((field, i) => {
+    const text = answer.texts[i] || `(${field.dataset.field.slice(5).split(':')[0]}?)`;
+    if (field.isConnected && field.textContent !== text) { field.textContent = text; changed = true; }
+  });
+  const holder = document.createElement('div');
+  holder.innerHTML = bibliographyHtml(answer.bibliography);
+  for (const bib of bibs) {
+    bib.classList.add('bibliography');
+    if (bib.isConnected && bib.innerHTML !== holder.firstElementChild.innerHTML) { bib.innerHTML = holder.firstElementChild.innerHTML; changed = true; }
+  }
+  if (changed) v.layout();
+  return changed;
+}
+
+/** References → Manage sources…: the books, articles and pages the document cites. */
+async function manageSources() {
+  const doc = activeDoc();
+  if (!doc) return null;
+  const params = { sources: doc.model.sources ?? [] };
+  const result = useWindows() ? await runInWindow('sources', params, { title: t('sources.dialog'), width: 760, height: 520 }) : await renderSourcesDialog(params);
+  if (!result) return null;
+  changeModel('sources', (m) => { m.sources = result.sources; });
+  if (await refreshCitations(doc.view)) commit('sources', { merge: true });
+  return result.sources;
+}
+
+/** References → Insert citation…: a citation of one source (and pages) at the caret. */
+async function insertCitation() {
+  if (!onDoc()) return;
+  rememberRange();
+  const range = lastRange?.cloneRange() ?? null;
+  let sources = activeDoc().model.sources ?? [];
+  if (!sources.length) {
+    notify('info', t('cite.addFirst'));
+    sources = (await manageSources()) ?? [];
+    if (!sources.length) return;
+  }
+  const values = await formDialog({ title: t('cmd.citation'), icon: 'citation', fields: [
+    { id: 'tag', label: t('cite.source'), icon: 'sources', type: 'select', value: sources[sources.length - 1].tag, options: sources.map((s) => [s.tag, `${sourceLabel(s)} [${s.tag}]`]) },
+    { id: 'pages', label: t('cite.pages'), icon: 'pageNumber', type: 'text', value: '' },
+  ] });
+  if (!values?.tag) return;
+  const pages = String(values.pages ?? '').replace(/[:"<>&]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (range) { range.collapse(false); getSelection().removeAllRanges(); getSelection().addRange(range); }
+  const field = document.createElement('span');
+  field.className = 'field';
+  field.contentEditable = 'false';
+  field.dataset.field = `cite:${values.tag}${pages ? `:${pages}` : ''}`;
+  field.textContent = `(${values.tag})`;
+  edit('citation', () => fmt.insertNode(field));
+  if (await refreshCitations(view())) commit('citation', { merge: true });
+}
+
+/** References → Bibliography: the list of the cited sources at the caret. */
+async function insertBibliography() {
+  edit('bibliography', (rootEl) => { fmt.insertBlockHtml(rootEl, bibliographyHtml()); });
+  if (await refreshCitations(view())) commit('bibliography', { merge: true });
+}
+
+/** References → Style: how citations and the bibliography are written (APA, MLA, Chicago, IEEE). */
+async function setCitationStyle(style) {
+  const doc = activeDoc();
+  if (!doc || (doc.model.citationStyle || 'apa') === style) return;
+  changeModel('citationStyle', (m) => { m.citationStyle = style; });
+  if (await refreshCitations(doc.view)) commit('citationStyle', { merge: true });
+}
+
+/** A table of contents (headings to `levels`) or, with a label, a table of figures. */
+function tocHtml(v, levels = 3, label = '') {
+  if (label === INDEX) return indexHtml(v);
+  const headings = label ? captionsOf(v, label) : [...v.body.querySelectorAll(Array.from({ length: levels }, (_, i) => `h${i + 1}`).join(', '))].filter((h) => !h.closest('.toc') && h.textContent.trim());
   let n = 0;
   for (const h of headings) {
     if (!h.id) { while (v.body.querySelector(`#h-${n}`)) n += 1; h.id = `h-${n}`; }
   }
-  const pitch = v.pageSize().height + PAGE_GAP;
   const start = activeDoc()?.model.page?.startNumber || 1;
-  const pageOf = (el) => Math.floor((v.pageSize().top + topOf(el, v.flow)) / pitch) + start;
-  const rows = headings.map((h) => `<p class="l${h.tagName[1]}"><a href="#${escapeHtml(h.id)}">${escapeHtml(h.textContent.trim())}</a><span class="toc-page">${v.view === 'print' ? pageOf(h) : ''}</span></p>`).join('');
-  return `<div class="toc" data-toc="1" data-levels="${levels}" contenteditable="false"><p class="toc-title">${escapeHtml(t('toc.title'))}</p>${rows || `<p class="toc-empty">${escapeHtml(t('toc.empty'))}</p>`}</div>`;
+  const pageOf = (el) => v.pageOf(el) + start;
+  const rows = headings.map((h) => `<p class="l${label ? 1 : h.tagName[1]}"><a href="#${escapeHtml(h.id)}">${escapeHtml(h.textContent.trim())}</a><span class="toc-page">${v.view === 'print' ? pageOf(h) : ''}</span></p>`).join('');
+  const labelAttr = label ? ` data-label="${escapeHtml(label)}"` : '';
+  return `<div class="toc" data-toc="1" data-levels="${levels}"${labelAttr} contenteditable="false"><p class="toc-title">${escapeHtml(label ? t('figures.title') : t('toc.title'))}</p>${rows || `<p class="toc-empty">${escapeHtml(label ? t('figures.empty', { label }) : t('toc.empty'))}</p>`}</div>`;
 }
 
-function topOf(el, container) {
-  let y = 0;
-  for (let node = el; node && node !== container; node = node.offsetParent) y += node.offsetTop;
-  return y;
+const CAPTION_LABELS = ['figure', 'table', 'equation'];
+
+/** Insert → Caption…: a numbered caption paragraph after the caret's paragraph (or table, picture). */
+async function insertCaption() {
+  if (!onDoc()) return;
+  rememberRange();
+  const range = lastRange?.cloneRange() ?? null;
+  const inTable = range && tables.caretCell(fmt.editableRoot(range.startContainer) ?? view().body);
+  const values = await formDialog({ title: t('cmd.caption'), icon: 'caption', fields: [
+    { id: 'label', label: t('caption.label'), icon: 'tag', type: 'select', value: inTable || state.object?.matches?.('table') ? t('caption.table') : t('caption.figure'), options: CAPTION_LABELS.map((id) => [t(`caption.${id}`), t(`caption.${id}`)]) },
+    { id: 'text', label: t('caption.text'), icon: 'textTool', type: 'text', value: '', autofocus: true },
+  ] });
+  if (!values) return;
+  const label = String(values.label).replace(/[:"<>&]/g, '').trim() || t('caption.figure');
+  if (range) { getSelection().removeAllRanges(); getSelection().addRange(range); }
+  const html = `<p class="caption">${escapeHtml(label)} <span class="field" data-field="seq:${escapeHtml(label)}" contenteditable="false">1</span>${values.text ? `: ${escapeHtml(values.text)}` : ''}</p>`;
+  edit('caption', (r) => {
+    // After the table the caret is in, else after its paragraph.
+    const cell = tables.caretCell(r);
+    const table = cell?.closest('table');
+    if (table) { table.insertAdjacentHTML('afterend', html); return; }
+    fmt.insertBlockHtml(r, html);
+  });
+  renumberCaptions(view());
+  updateTocs(view());
+}
+
+/** Insert → Table of figures…: the captions of one label, with their pages. */
+async function insertFigureList() {
+  if (!onDoc()) return;
+  rememberRange();
+  const range = lastRange?.cloneRange() ?? null;
+  const found = [...new Set([...view().body.querySelectorAll('.field[data-field^="seq:"]')].map((f) => f.dataset.field.split(':')[1]))];
+  const labels = [...new Set([...found, ...CAPTION_LABELS.map((id) => t(`caption.${id}`))])];
+  const values = await formDialog({ title: t('cmd.figureList'), icon: 'figureList', fields: [
+    { id: 'label', label: t('caption.label'), icon: 'tag', type: 'select', value: labels[0], options: labels.map((l) => [l, l]) },
+  ] });
+  if (!values) return;
+  if (range) { getSelection().removeAllRanges(); getSelection().addRange(range); }
+  renumberCaptions(view());
+  edit('figureList', (rootEl) => { fmt.insertBlockHtml(rootEl, tocHtml(view(), 3, values.label)); });
+  updateTocs(view());
 }
 
 function insertToc() {
@@ -925,10 +1137,11 @@ function insertToc() {
 /** Every table of contents again (headings and page numbers). */
 function updateTocs(v) {
   if (!v) return false;
-  const tocs = [...v.body.querySelectorAll('.toc[data-toc]')];
+  // The bibliography is the core's (refreshCitations).
+  const tocs = [...v.body.querySelectorAll('.toc[data-toc]')].filter((toc) => toc.dataset.label !== BIBLIOGRAPHY);
   for (const toc of tocs) {
     const holder = document.createElement('div');
-    holder.innerHTML = tocHtml(v, Number(toc.dataset.levels) || 3);
+    holder.innerHTML = tocHtml(v, Number(toc.dataset.levels) || 3, toc.dataset.label ?? '');
     if (toc.innerHTML !== holder.firstElementChild.innerHTML) toc.innerHTML = holder.firstElementChild.innerHTML;
   }
   return tocs.length > 0;
@@ -1096,7 +1309,7 @@ const zoomStep = (dir) => setZoom(dir > 0 ? ZOOMS.find((z) => z > state.settings
 function fitWidth() {
   const v = view();
   if (!v) return;
-  const fit = () => (v.el.clientWidth - 40) / (v.view === 'web' ? 900 : v.pageSize().width);
+  const fit = () => (v.el.clientWidth - 40) / (v.view === 'web' ? 900 : (v.stackWidth || v.pageSize().width));
   setZoom(fit());
   // Zooming can show or hide the scroll bar, which changes the width to fit.
   if (Math.abs(fit() - state.settings.zoom) > 0.005) setZoom(fit());
@@ -1105,14 +1318,32 @@ function fitPage() {
   const v = view();
   if (!v) return;
   const p = v.pageSize();
-  setZoom(Math.min((v.el.clientWidth - 40) / p.width, (v.el.clientHeight - 30) / p.height));
+  setZoom(Math.min((v.el.clientWidth - 40) / (v.stackWidth || p.width), (v.el.clientHeight - 30) / p.height));
+}
+
+/**
+ * The printed page has no layout of its own for tabs: each tab takes the width it has on screen
+ * (same order in the body; leaders too), as long as the two agree on how many there are.
+ */
+function withTabWidths(html, v) {
+  const spans = [...v.body.querySelectorAll('span[data-tab]')];
+  const mark = '<span data-tab="1" class="tab">\t</span>';
+  const pieces = html.split(mark);
+  if (pieces.length - 1 !== spans.length) return html;
+  const leader = { dot: 'radial-gradient(circle, currentColor 0.7px, transparent 1px) 0 calc(100% - 0.3em) / 4px 4px repeat-x', hyphen: 'linear-gradient(90deg, currentColor 55%, transparent 0) 0 calc(100% - 0.5em) / 6px 1px repeat-x', underscore: 'linear-gradient(currentColor, currentColor) 0 calc(100% - 0.2em) / 100% 1px no-repeat' };
+  return pieces.reduce((out, piece, i) => {
+    if (i === 0) return piece;
+    const span = spans[i - 1];
+    const bg = leader[span.getAttribute('data-leader')];
+    return `${out}<span data-tab="1" class="tab" style="display:inline-block;overflow:hidden;white-space:pre;vertical-align:baseline;width:${parseFloat(span.style.width) || 0}px${bg ? `;background:${bg}` : ''}">\t</span>${piece}`;
+  });
 }
 
 async function printDocument() {
   const doc = activeDoc();
   if (!doc) return;
   const model = await modelOf(doc);
-  const html = await native.core('toHtml', { doc: model });
+  const html = withTabWidths(await native.core('toHtml', { doc: model }), doc.view);
   const pg = model.page ?? {};
   // The document's own page setup (mm), which the print window uses unless told otherwise.
   const page = { width: pg.width || 210, height: pg.height || 297, margins: [pg.marginTop ?? 25.4, pg.marginRight ?? 25.4, pg.marginBottom ?? 25.4, pg.marginLeft ?? 25.4] };
@@ -1121,12 +1352,159 @@ async function printDocument() {
 
 // ───────────────────────── page setup (the inspector and the menus change the model)
 
-/** Changes the document's settings (page, look, meta) as one undo step. */
+/**
+ * The page setup of the section that holds the caret: the document's own (doc.model.page) for the
+ * last section, a copy of the section break's for the others (changeModel writes it back).
+ */
+function sectionPage(doc = activeDoc()) {
+  const hr = doc?.view.sectionBreak(doc.view.caretSection());
+  if (!hr) return doc?.model.page;
+  try { return { ...doc.model.page, ...JSON.parse(hr.dataset.section || '{}') }; } catch { return { ...doc.model.page }; }
+}
+
+/** Format → Styles → Modify style…: changes the look of the caret paragraph's style everywhere. */
+async function modifyStyleDialog() {
+  const doc = activeDoc();
+  const r = editorRoot();
+  if (!doc || !r) return;
+  rememberRange();
+  const id = fmt.blockStyle(fmt.selectedBlocks(r)[0]);
+  const spec = specOf(doc.model, id);
+  const tri = (v) => (v == null ? '' : v ? 'on' : 'off');
+  const TRI = [['', t('styleEdit.asIs')], ['on', t('styleEdit.on')], ['off', t('styleEdit.off')]];
+  const values = await formDialog({
+    title: t('styleEdit.title', { name: t(`style.${id}`) }), icon: 'styles', width: 520, note: t('styleEdit.note'),
+    fields: [
+      { id: 'font', label: t('insp.font'), icon: 'font', type: 'select', value: spec.font, options: [['', t('styleEdit.asIs')], ...fontList().map((f) => [f, f])] },
+      { id: 'size', label: t('insp.fontSize'), icon: 'fontUp', type: 'number', value: spec.size || '', min: 0, max: 400, step: 0.5, unit: 'pt', placeholder: t('styleEdit.asIs') },
+      { id: 'color', label: t('insp.color'), icon: 'textColor', type: 'text', value: spec.color, placeholder: '#1f3864' },
+      { id: 'bold', label: t('cmd.bold'), icon: 'bold', type: 'select', value: tri(spec.bold), options: TRI },
+      { id: 'italic', label: t('cmd.italic'), icon: 'italic', type: 'select', value: tri(spec.italic), options: TRI },
+      { id: 'underline', label: t('cmd.underline'), icon: 'underline', type: 'select', value: tri(spec.underline), options: TRI },
+      { id: 'align', label: t('insp.align'), icon: 'textAlignLeft', type: 'select', value: spec.align, options: [['', t('styleEdit.asIs')], ['left', t('cmd.alignLeft')], ['center', t('cmd.alignCenter')], ['right', t('cmd.alignRight')], ['justify', t('cmd.alignJustify')]] },
+      { id: 'spaceBefore', label: t('insp.spaceBefore'), icon: 'paraSpacing', type: 'text', value: spec.spaceBefore ?? '', placeholder: t('styleEdit.asIsPt') },
+      { id: 'spaceAfter', label: t('insp.spaceAfter'), icon: 'paraSpacing', type: 'text', value: spec.spaceAfter ?? '', placeholder: t('styleEdit.asIsPt') },
+      { id: 'lineHeight', label: t('insp.lineSpacing'), icon: 'lineSpacing', type: 'select', value: spec.lineHeight == null ? '' : String(spec.lineHeight), options: [['', t('styleEdit.asIs')], ...fmt.LINE_SPACINGS.map((n) => [String(n), String(n)])] },
+      { id: 'reset', label: t('styleEdit.reset'), icon: 'refresh', type: 'checkbox', value: false },
+    ],
+  });
+  if (!values) return;
+  const num = (v) => (String(v ?? '').trim() === '' || !Number.isFinite(Number(v)) ? null : Number(v));
+  const triOf = (v) => (v === 'on' ? true : v === 'off' ? false : null);
+  const color = String(values.color ?? '').trim();
+  const next = values.reset ? null : {
+    font: values.font, size: Number(values.size) > 0 ? Number(values.size) : 0, color: /^#[0-9a-f]{6}$/i.test(color) ? color.toLowerCase() : '',
+    bold: triOf(values.bold), italic: triOf(values.italic), underline: triOf(values.underline), align: values.align,
+    spaceBefore: num(values.spaceBefore), spaceAfter: num(values.spaceAfter), lineHeight: num(values.lineHeight),
+  };
+  changeModel('style', (m) => setSpec(m, id, next));
+  renderFormatState();
+}
+
+/** Format → Styles → Update style to match selection: the caret paragraph's look becomes its style's. */
+function updateStyleToMatch() {
+  const doc = activeDoc();
+  const r = editorRoot();
+  const block = r ? fmt.selectedBlocks(r)[0] : null;
+  if (!doc || !block) return;
+  const id = fmt.blockStyle(block);
+  const now = specFromBlock(block, id);
+  // The built-in look, measured on a paragraph of the same style without the document's changes.
+  const probe = document.createElement(block.tagName);
+  probe.className = block.className;
+  probe.textContent = 'x';
+  const sheet = doc.view.styleSheet;
+  sheet.disabled = true;
+  block.after(probe);
+  const base = specFromBlock(probe, id);
+  probe.remove();
+  sheet.disabled = false;
+  const near = (a, b, d) => a != null && b != null && Math.abs(a - b) <= d;
+  const next = {
+    font: now.font !== base.font ? now.font : '',
+    size: near(now.size, base.size, 0.1) ? 0 : now.size,
+    color: now.color !== base.color ? now.color : '',
+    bold: now.bold !== base.bold ? now.bold : null,
+    italic: now.italic !== base.italic ? now.italic : null,
+    underline: now.underline !== base.underline ? now.underline : null,
+    align: now.align !== base.align ? now.align : '',
+    spaceBefore: near(now.spaceBefore, base.spaceBefore, 0.1) ? null : now.spaceBefore,
+    spaceAfter: near(now.spaceAfter, base.spaceAfter, 0.1) ? null : now.spaceAfter,
+    lineHeight: near(now.lineHeight, base.lineHeight, 0.02) ? null : now.lineHeight,
+  };
+  changeModel('style', (m) => setSpec(m, id, next));
+  notify('info', t('styleEdit.updated', { name: t(`style.${id}`) }));
+}
+
+/** Review → Read aloud: the selection, or the document from the caret's paragraph on; again stops. */
+let reader = null;
+function readAloud() {
+  if (reader) { stopReading(); return; }
+  const v = view();
+  if (!v) return;
+  if (!globalThis.speechSynthesis || typeof SpeechSynthesisUtterance !== 'function') { notify('warning', t('read.unsupported')); return; }
+  flushTyping();
+  rememberRange();
+  const range = lastRange && v.body.contains(lastRange.startContainer) ? lastRange : null;
+  const selected = range && !range.collapsed ? range.toString().trim() : '';
+  const items = selected ? [{ text: selected, block: null }] : blocksFrom(v.body, range?.startContainer ?? null).map((block) => ({ block }));
+  if (!items.length) { notify('info', t('read.nothing')); return; }
+  const doc = activeDoc();
+  reader = speak(items, {
+    lang: lang(),
+    onBlock: (block) => { if (block && doc === activeDoc()) v.reveal?.(block); },
+    onDone: () => { reader = null; renderToolbarState(); },
+  });
+  renderToolbarState();
+}
+
+function stopReading() {
+  reader?.stop();
+  reader = null;
+  renderToolbarState();
+}
+
+/** Format → Tabs…: the tab stops of the selected paragraphs. */
+async function tabsDialog() {
+  const r = editorRoot();
+  if (!r) return;
+  rememberRange();
+  const range = lastRange;
+  const blocks = fmt.selectedBlocks(r);
+  const params = { tabs: tabsOf(blocks[0]), unit: state.settings.unit };
+  const tabs = useWindows() ? await runInWindow('tabs', params, { title: t('tabs.title'), width: 560, height: 420 }) : await renderTabsDialog(params);
+  if (!tabs) return;
+  if (range) { getSelection().removeAllRanges(); getSelection().addRange(range); }
+  edit('tabs', () => { for (const block of blocks) if (block.isConnected) setTabsOf(block, tabs); });
+  view().layout();
+  renderRuler();
+}
+
+/**
+ * A section break at the caret: the text after it starts a new section on a new page, with a page
+ * setup of its own (at first the same as this one's; change it with the caret after the break).
+ */
+function insertSectionBreak() {
+  const doc = activeDoc();
+  if (!doc) return;
+  const page = JSON.stringify(sectionPage(doc));
+  edit('sectionBreak', (r) => { fmt.insertBlockHtml(r, `<hr class="page-break section-break" data-section="${escapeHtml(page)}">`); });
+}
+
+/** Changes the document's settings; `m.page` is the page setup of the caret's section. */
 function changeModel(label, fn) {
   const doc = activeDoc();
   if (!doc) return;
   flushTyping();
-  fn(doc.model);
+  const hr = doc.view.sectionBreak(doc.view.caretSection());
+  if (hr) {
+    const page = sectionPage(doc);
+    fn(new Proxy(doc.model, {
+      get: (target, key) => (key === 'page' ? page : target[key]),
+      set: (target, key, value) => { if (key === 'page') Object.assign(page, value); else target[key] = value; return true; },
+    }));
+    hr.dataset.section = JSON.stringify(page);
+  } else fn(doc.model);
   doc.view.applyLook();
   doc.view.layout();
   commit(label);
@@ -1203,6 +1581,7 @@ const commands = {
   formatPainter: C('cmd.formatPainter', 'formatPainter', () => (state.painter ? (state.painter = null, root.classList.remove('painting')) : copyFormat()), { key: 'Ctrl+Shift+C', enabled: has, checked: () => Boolean(state.painter) }),
   settings: C('cmd.settings', 'gear', () => openSettings(appApi), { key: 'Ctrl+,' }),
   // insert
+  sectionBreak: C('cmd.sectionBreak', 'sectionBreak', insertSectionBreak, { enabled: () => onDoc() && view()?.view !== 'web' }),
   pageBreak: C('cmd.pageBreak', 'pageBreak', () => edit('pageBreak', (r) => { fmt.insertBlockHtml(r, '<hr class="page-break">'); }), { key: 'Ctrl+Enter', enabled: has }),
   insertTable: C('cmd.insertTable', 'table', (anchor) => (anchor ? tableGridMenu(anchor) : insertTableDialog()), { enabled: has }),
   picture: C('cmd.picture', 'picture', () => insertPicture(), { enabled: has }),
@@ -1219,7 +1598,22 @@ const commands = {
   footnote: C('cmd.footnote', 'footnote', () => insertFootnote(false), { key: 'Ctrl+Alt+F', enabled: has }),
   endnote: C('cmd.endnote', 'endnote', () => insertFootnote(true), { key: 'Ctrl+Alt+D', enabled: has }),
   toc: C('cmd.toc', 'toc', () => insertToc(), { enabled: has }),
-  updateToc: C('cmd.updateToc', 'tocUpdate', () => { flushTyping(); if (updateTocs(view())) commit('toc'); else notify('info', t('notice.noToc')); }, { enabled: has }),
+  updateToc: C('cmd.updateToc', 'tocUpdate', async () => {
+    flushTyping();
+    renumberCaptions(view());
+    const tocs = updateTocs(view());
+    const cites = view().body.querySelector('.field[data-field^="cite:"], .toc[data-label="' + BIBLIOGRAPHY + '"]');
+    if (!tocs && !cites) { notify('info', t('notice.noToc')); return; }
+    await refreshCitations(view());
+    commit('toc');
+  }, { enabled: has }),
+  manageSources: C('cmd.manageSources', 'sources', manageSources, { enabled: has }),
+  citation: C('cmd.citation', 'citation', insertCitation, { enabled: has }),
+  bibliography: C('cmd.bibliography', 'bibliography', insertBibliography, { enabled: has }),
+  caption: C('cmd.caption', 'caption', insertCaption, { enabled: has }),
+  figureList: C('cmd.figureList', 'figureList', insertFigureList, { enabled: has }),
+  markIndex: C('cmd.markIndex', 'indexMark', markIndexEntry, { key: 'Alt+Shift+X', enabled: has }),
+  insertIndex: C('cmd.insertIndex', 'indexList', insertIndex, { enabled: has }),
   hrule: C('cmd.hrule', 'hrule', () => edit('rule', (r) => { fmt.insertBlockHtml(r, '<hr>'); }), { enabled: has }),
   pageNumber: C('cmd.pageNumber', 'pageNumber', () => (view()?.editingPart ? insertField('page') : pageNumbersInFooter(false)), { enabled: has }),
   pageNumberTotal: C('cmd.pageNumberTotal', 'pageNumber', () => pageNumbersInFooter(true), { enabled: has }),
@@ -1240,6 +1634,9 @@ const commands = {
   strike: mark('strikeThrough', 'cmd.strike', 'strike', 'Ctrl+Shift+X'),
   superscript: mark('superscript', 'cmd.superscript', 'superscript', 'Ctrl+Shift+='),
   subscript: mark('subscript', 'cmd.subscript', 'subscript', 'Ctrl+='),
+  tabs: C('cmd.tabs', 'tabStops', tabsDialog, { enabled: has }),
+  modifyStyle: C('cmd.modifyStyle', 'styles', modifyStyleDialog, { enabled: has }),
+  updateStyle: C('cmd.updateStyle', 'formatPainter', updateStyleToMatch, { enabled: has }),
   dropCap: C('cmd.dropCap', 'dropCap', () => edit('dropCap', (r) => fmt.setDropCap(r, fmt.currentDropCap(r) ? 0 : 3)), { enabled: has, checked: () => onDoc() && fmt.currentDropCap(editorRoot()) > 0 }),
   keepNext: C('cmd.keepNext', 'keepNext', () => edit('keep', (r) => fmt.setKeep(r, 'keepNext', !fmt.currentKeep(r, 'keepNext'))), { enabled: has, checked: () => onDoc() && fmt.currentKeep(editorRoot(), 'keepNext') }),
   hyphenate: C('cmd.hyphenate', 'hyphenate', () => changeModel('look', (m) => { m.look.hyphenate = !m.look.hyphenate; }), { enabled: () => Boolean(activeDoc()), checked: () => Boolean(activeDoc()?.model.look?.hyphenate) }),
@@ -1300,6 +1697,7 @@ const commands = {
   comment: C('cmd.comment', 'commentAdd', () => addCommentDialog(), { key: 'Ctrl+Alt+M', enabled: has }),
   deleteComments: C('cmd.deleteComments', 'commentDelete', () => edit('comments', () => review.deleteAllComments(view().body)), { enabled: has }),
   spellcheck: C('cmd.spellcheck', 'spellcheck', () => updateSettings({ spellcheck: !state.settings.spellcheck }, { quiet: true }), { key: 'F7', checked: () => state.settings.spellcheck }),
+  readAloud: C('cmd.readAloud', 'readAloud', readAloud, { key: 'Ctrl+Alt+Space', enabled: has, checked: () => Boolean(reader) }),
   wordCount: C('cmd.wordCount', 'wordCount', () => showStats(), { key: 'Ctrl+Shift+G', enabled: has }),
   // view
   zoomIn: C('cmd.zoomIn', 'zoomIn', () => zoomStep(1), { key: 'Ctrl+Alt+=', enabled: has }),
@@ -1436,23 +1834,24 @@ function menus() {
       ...menuItems(['undo', 'redo', 'sep', 'cut', 'copy', 'paste', 'pasteText', 'sep', 'selectAll', 'sep', 'find', 'replace', 'findNext', 'findPrev', 'goToPage', 'sep', 'formatPainter', 'clearFormat', 'sep', 'settings']),
     ],
     insert: [
-      ...menuItems(['pageBreak', 'hrule', 'sep']),
+      ...menuItems(['pageBreak', 'sectionBreak', 'hrule', 'sep']),
       { label: t('cmd.insertTable'), icon: 'table', disabled: !onDoc(), run: () => tableGridMenu(root.querySelector('[data-menu="insert"]')) },
       ...menuItems(['picture']),
       { label: t('cmd.shapes'), icon: 'shapes', items: SHAPES.map((kind) => ({ label: t(`shape.${kind}`), icon: 'rectTool', disabled: !onDoc(), run: () => insertShape(kind) })) },
       ...menuItems(['textBox', 'equation', 'editEquation']),
       ...menuItems(['symbol']),
       'sep',
-      ...menuItems(['link', 'bookmark', 'crossRef', 'sep', 'footnote', 'endnote', 'comment', 'sep', 'toc', 'updateToc', 'sep']),
+      ...menuItems(['link', 'bookmark', 'crossRef', 'sep', 'footnote', 'endnote', 'comment', 'sep', 'caption', 'toc', 'figureList', 'markIndex', 'insertIndex', 'updateToc', 'sep']),
+      { label: t('submenu.references'), icon: 'sources', items: [...menuItems(['manageSources', 'citation', 'bibliography', 'sep']), ...CITATION_STYLES.map((id) => ({ label: t(`cite.style.${id}`), icon: 'citation', checked: (activeDoc()?.model.citationStyle || 'apa') === id, disabled: !onDoc(), run: () => setCitationStyle(id) }))] },
       { label: t('submenu.headerFooter'), icon: 'header', items: menuItems(['editHeader', 'editFooter', 'closeHeader', 'sep', 'pageNumber', 'pageNumberTotal']) },
       { label: t('submenu.fields'), icon: 'field', items: menuItems(['fieldPage', 'fieldPages', 'fieldDate', 'fieldTime', 'fieldTitle', 'fieldAuthor', 'fieldFile']) },
     ],
     format: [
-      { label: t('submenu.styles'), icon: 'styles', items: styleItems },
+      { label: t('submenu.styles'), icon: 'styles', items: [...styleItems, 'sep', ...menuItems(['modifyStyle', 'updateStyle'])] },
       'sep',
       { label: t('submenu.font'), icon: 'font', items: menuItems(['bold', 'italic', 'underline', 'strike', 'sep', 'superscript', 'subscript', 'smallCaps', 'allCaps', 'sep', 'fontGrow', 'fontShrink', 'sep', 'textColor', 'highlight']) },
       { label: t('submenu.case'), icon: 'caseChange', items: menuItems(['caseUpper', 'caseLower', 'caseTitle', 'caseSentence']) },
-      { label: t('submenu.paragraph'), icon: 'paragraphMark', items: menuItems(['alignLeft', 'alignCenter', 'alignRight', 'alignJustify', 'sep', 'indent', 'outdent', 'lineSpacing', 'sep', 'dropCap', 'keepNext', 'hyphenate']) },
+      { label: t('submenu.paragraph'), icon: 'paragraphMark', items: menuItems(['alignLeft', 'alignCenter', 'alignRight', 'alignJustify', 'sep', 'indent', 'outdent', 'lineSpacing', 'tabs', 'sep', 'dropCap', 'keepNext', 'hyphenate']) },
       { label: t('submenu.lists'), icon: 'listBullet', items: menuItems(['bullets', 'numbering', 'checklist']) },
       'sep',
       { label: t('submenu.page'), icon: 'pageSetup', items: [
@@ -1467,7 +1866,7 @@ function menus() {
       ...menuItems(['sep', 'formatPainter', 'clearFormat']),
     ],
     table: menuItems(['insertTable', 'textToTable', 'sep', 'rowAbove', 'rowBelow', 'colLeft', 'colRight', 'sep', 'deleteRow', 'deleteCol', 'deleteTable', 'sep', 'mergeRight', 'mergeDown', 'splitCell', 'sep', 'cellTop', 'cellMiddle', 'cellBottom', 'sep', 'sortAsc', 'sortDesc']),
-    review: menuItems(['trackChanges', 'sep', 'acceptChange', 'rejectChange', 'acceptAll', 'rejectAll', 'nextChange', 'prevChange', 'sep', 'comment', 'deleteComments', 'sep', 'spellcheck', 'wordCount']),
+    review: menuItems(['trackChanges', 'sep', 'acceptChange', 'rejectChange', 'acceptAll', 'rejectAll', 'nextChange', 'prevChange', 'sep', 'comment', 'deleteComments', 'sep', 'spellcheck', 'wordCount', 'readAloud']),
     view: [
       ...menuItems(['viewPrint', 'viewWeb', 'focusMode', 'sep']),
       { label: t('submenu.zoom'), icon: 'zoomIn', items: menuItems(['zoomIn', 'zoomOut', 'zoom100', 'sep', 'fitWidth', 'fitPage']) },
@@ -1612,7 +2011,7 @@ const TOOLBAR = [
   ['cut', 'copy', 'paste', 'formatPainter'],
   ['tableSplit', 'picture', 'shapes', 'textBox', 'equation', 'editEquation', 'symbol'],
   ['link', 'footnote', 'comment', 'toc', 'pageBreak', 'editHeader'],
-  ['trackChanges', 'find'],
+  ['trackChanges', 'find', 'readAloud'],
   ['zoom', 'viewPrint', 'viewWeb'],
 ];
 const TOOLBAR_RIGHT = ['themeSplit', 'language', 'settings', 'about'];
@@ -1809,6 +2208,7 @@ const appApi = {
   edit,
   commit,
   changeModel,
+  sectionPage,
   editorRoot,
   flushTyping,
   lastRange: () => lastRange,
@@ -2157,6 +2557,7 @@ function handleShortcut(event) {
     return true;
   }
   if (event.key === 'Escape' && view()?.editingPart) { view().finishPartEdit(); event.preventDefault(); return true; }
+  if (event.key === 'Escape' && reader) { stopReading(); return true; }
   if (event.key === 'Escape' && state.painter) { state.painter = null; root.classList.remove('painting'); return true; }
   if (event.key === 'Escape' && state.focusMode) { toggleFocusMode(); return true; }
   if ((event.key === 'Delete' || event.key === 'Backspace') && inEditor && state.object && view().el.contains(state.object)) {

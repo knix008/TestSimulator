@@ -2,7 +2,6 @@
 import { escapeHtml } from './dom.js';
 import { icon } from '../icons.js';
 import { t } from '../i18n.js';
-import { PAGE_GAP, topIn } from '../editor/docview.js';
 import { insertPanelHtml, insertPanelClick, insertPanelInput } from './insertpanel.js';
 
 const TABS = [['outline', 'outline'], ['pages', 'pagesPanel'], ['find', 'search'], ['insert', 'iconInsert']];
@@ -28,19 +27,16 @@ function outline(app) {
 
 function pages(app) {
   const v = app.view();
-  const p = v.pageSize();
-  const pitch = p.height + PAGE_GAP;
   const start = app.doc().model.page?.startNumber || 1;
   const firstText = new Map();
   for (const el of v.body.children) {
-    const page = Math.floor((p.top + topIn(el, v.flow)) / pitch);
+    const page = v.pageOf(el);
     if (!firstText.has(page) && el.textContent.trim()) firstText.set(page, el.textContent.trim().slice(0, 80));
   }
   const current = v.currentPage();
-  const ratio = p.height / p.width;
-  return `<div class="nav-pages">${Array.from({ length: v.pages }, (_, i) => `<button class="nav-page ${i === current ? 'current' : ''}" data-nav-page="${i}" title="${escapeHtml(t('status.page', { n: i + start, total: v.pages + start - 1 }))}">
+  return `<div class="nav-pages">${Array.from({ length: v.pages }, (_, i) => { const p = v.pageSize(i); const ratio = p.height / p.width; return `<button class="nav-page ${i === current ? 'current' : ''}" data-nav-page="${i}" title="${escapeHtml(t('status.page', { n: i + start, total: v.pages + start - 1 }))}">
       <span class="nav-page-paper" style="aspect-ratio:${(1 / ratio).toFixed(4)}"><span class="nav-page-lines">${escapeHtml(firstText.get(i) ?? '')}</span></span>
-      <span class="nav-page-number">${i + start}</span></button>`).join('')}</div>`;
+      <span class="nav-page-number">${i + start}</span></button>`; }).join('')}</div>`;
 }
 
 function find(app) {

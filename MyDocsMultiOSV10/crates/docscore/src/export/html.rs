@@ -1,7 +1,7 @@
 //! HTML: a standalone page (styles, contents, footnotes) or the body only. The markup is the
 //! editor's own (classes, data- attributes), so a saved page opens again unchanged.
 
-use super::{field_text, heading_id, headings, ListCounter};
+use super::{field_text, heading_id, ListCounter};
 use crate::model::*;
 use crate::util::{self, html_escape};
 
@@ -95,10 +95,40 @@ pub fn write(doc: &Document, standalone: bool) -> String {
     if !doc.look.page_color.is_empty() {
         css.push_str(&format!("html {{ background: {}; }}", doc.look.page_color));
     }
+    // The styles as the user changed them.
+    for spec in doc.styles.iter().filter(|s| !s.is_empty() && StyleSpec::word_id(&s.id).is_some()) {
+        css.push_str(&format!("{} {{ {} }}", StyleSpec::selector(&spec.id), spec.css()));
+    }
     css.push_str(&format!(
         "@page {{ size: {}mm {}mm; margin: {}mm {}mm {}mm {}mm; }}",
         doc.page.width, doc.page.height, doc.page.margin_top, doc.page.margin_right, doc.page.margin_bottom, doc.page.margin_left
     ));
+    // Sections: each prints on paper of its own (named pages); a section starts after its break.
+    let sections: Vec<&PageSetup> = doc.blocks.iter().filter_map(|b| if let Block::SectionBreak { page } = b { Some(page) } else { None }).chain(std::iter::once(&doc.page)).collect();
+    if sections.len() > 1 {
+        for (i, page) in sections.iter().enumerate() {
+            css.push_str(&format!(
+                "@page s{i} {{ size: {}mm {}mm; margin: {}mm {}mm {}mm {}mm; }}",
+                page.width, page.height, page.margin_top, page.margin_right, page.margin_bottom, page.margin_left
+            ));
+        }
+        css.push_str("body > * { page: s0; }");
+        for i in 1..sections.len() {
+            css.push_str(&format!("#section-{i} ~ * {{ page: s{i}; }}"));
+        }
+        let mut marked = String::with_capacity(body.len() + 32 * sections.len());
+        let mut rest = body.as_str();
+        let mut i = 0;
+        const MARK: &str = "<hr class=\"page-break section-break\"";
+        while let Some(at) = rest.find(MARK) {
+            i += 1;
+            marked.push_str(&rest[..at + MARK.len()]);
+            marked.push_str(&format!(" id=\"section-{i}\""));
+            rest = &rest[at + MARK.len()..];
+        }
+        marked.push_str(rest);
+        body = marked;
+    }
     let header = if doc.header.is_empty() { String::new() } else { format!("<header class=\"doc-header\">{}</header>", blocks(&mut Ctx { doc, paragraph_index: usize::MAX / 4 }, &doc.header)) };
     let footer = if doc.footer.is_empty() { String::new() } else { format!("<footer class=\"doc-footer\">{}</footer>", blocks(&mut Ctx { doc, paragraph_index: usize::MAX / 4 }, &doc.footer)) };
     format!("<!DOCTYPE html>\n<html lang=\"{lang}\">\n<head>{head}<style>{css}</style></head>\n<body>\n{header}{body}{footer}\n</body>\n</html>\n")
@@ -184,11 +214,23 @@ fn block_html(ctx: &mut Ctx, block: &Block) -> String {
     match block {
         Block::Paragraph(p) => paragraph(ctx, p, false),
         Block::Table(t) => table(ctx, t),
-        Block::PageBreak | Block::SectionBreak { .. } => "<hr class=\"page-break\">".into(),
+        Block::PageBreak => "<hr class=\"page-break\">".into(),
+        Block::SectionBreak { page } => format!(
+            "<hr class=\"page-break section-break\" data-section=\"{}\">",
+            html_escape(&serde_json::to_string(page).unwrap_or_default())
+        ),
         Block::Rule => "<hr>".into(),
-        Block::Toc { levels } => {
-            let mut out = format!("<div class=\"toc\" data-toc=\"1\" data-levels=\"{levels}\">");
-            for (level, text, id) in headings(ctx.doc, *levels) {
+        Block::Toc { levels, label } => {
+            let label_attr = if label.is_empty() { String::new() } else { format!(" data-label=\"{}\"", html_escape(label)) };
+            let mut out = format!("<div class=\"toc\" data-toc=\"1\" data-levels=\"{levels}\"{label_attr}>");
+            if label == crate::citation::BIBLIOGRAPHY {
+                for (_, text, _) in super::toc_entries(ctx.doc, *levels, label) {
+                    out.push_str(&format!("<p class=\"bib\">{}</p>", html_escape(&text)));
+                }
+                out.push_str("</div>");
+                return out;
+            }
+            for (level, text, id) in super::toc_entries(ctx.doc, *levels, label) {
                 out.push_str(&format!("<p class=\"l{level}\"><a href=\"#{}\">{}</a></p>", html_escape(&id), html_escape(&text)));
             }
             out.push_str("</div>");
@@ -253,7 +295,7 @@ fn paragraph(ctx: &mut Ctx, p: &Paragraph, in_list: bool) -> String {
     if !class.is_empty() {
         attrs.push_str(&format!(" class=\"{class}\""));
     }
-    if p.heading_level().is_some() || !p.bookmark.is_empty() {
+    if p.heading_level().is_some() || !p.bookmark.is_empty() || p.caption_label().is_some() || !p.index_entries().is_empty() {
         attrs.push_str(&format!(" id=\"{}\"", html_escape(&heading_id(p, index))));
     }
     let style = paragraph_style(p);
@@ -262,6 +304,9 @@ fn paragraph(ctx: &mut Ctx, p: &Paragraph, in_list: bool) -> String {
     }
     if p.drop_cap > 0 {
         attrs.push_str(&format!(" data-drop-cap=\"{}\"", p.drop_cap.min(10)));
+    }
+    if !p.tabs.is_empty() {
+        attrs.push_str(&format!(" data-tabs=\"{}\"", html_escape(&TabStop::list_to_attr(&p.tabs))));
     }
     let content = inlines(ctx, &p.inlines);
     let content = if content.is_empty() { "<br>".to_string() } else { content };

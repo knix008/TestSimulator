@@ -231,3 +231,34 @@ html.is-dialog-window #app { display: none; }
 .eq-status.error { color: var(--danger, #e5484d); }
 .eq-status.done { color: var(--success, #30a46c); }
 math .math-error, .eq-preview .math-error { color: var(--danger, #e5484d); }
+
+/* The Tabs dialog. */
+.tabs-dialog { display: grid; gap: 10px; }
+.tabs-list { max-height: 260px; overflow: auto; }
+.tabs-table { width: 100%; border-collapse: collapse; }
+.tabs-table th { text-align: left; font-weight: 600; font-size: 12px; color: var(--muted); padding: 0 6px 6px; }
+.tabs-table td { padding: 3px 6px; vertical-align: middle; }
+.tabs-table td:last-child { width: 30px; text-align: right; }
+.tabs-table select { width: 100%; }
+.tabs-pos { display: inline-flex; align-items: center; gap: 4px; }
+.tabs-pos input { width: 110px; }
+.tabs-pos .unit { color: var(--muted); font-size: 12px; }
+.tabs-empty { margin: 8px 6px; }
+.tabs-actions { display: flex; gap: 8px; }
+.tabs-note { display: flex; gap: 6px; align-items: flex-start; margin: 0; font-size: 12px; }
+.tabs-note .icon { flex: none; width: 15px; height: 15px; }
+
+/* The Sources dialog: the list on the left, the selected source's fields on the right. */
+.src-dialog { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 14px; height: 100%; min-height: 0; }
+.src-side { display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: 8px; min-height: 0; }
+.src-list { overflow: auto; border: 1px solid var(--border); border-radius: 8px; padding: 4px; min-height: 0; }
+.src-row { display: grid; grid-template-columns: 16px minmax(0, 1fr); grid-template-rows: auto auto; column-gap: 8px; width: 100%; padding: 6px 8px; border: 0; border-radius: 6px; background: none; color: inherit; text-align: left; cursor: pointer; }
+.src-row .icon { width: 16px; height: 16px; grid-row: 1 / 3; align-self: center; color: var(--muted); }
+.src-row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.src-row small { color: var(--muted); font-size: 11px; }
+.src-row:hover { background: var(--hover); }
+.src-row.active { background: var(--soft-accent); }
+.src-actions { display: flex; gap: 8px; }
+.src-form { overflow: auto; min-height: 0; }
+.src-empty { margin: 10px 8px; }
+.src-tag { margin: 8px 0 0; font-size: 12px; }

@@ -401,10 +401,27 @@ export function setSpacing(root, side, pt) {
   for (const block of selectedBlocks(root)) block.style[side === 'before' ? 'marginTop' : 'marginBottom'] = pt === null ? '' : `${pt}pt`;
 }
 
+/**
+ * A block's own margins: without what the page layout adds (the push to the next page, a section's
+ * margins), which live in the view's style sheet and must not show as the paragraph's spacing.
+ */
+export function ownStyle(block) {
+  const push = block.getAttribute('data-push');
+  const sect = block.getAttribute('data-sect');
+  if (!push && !sect) return getComputedStyle(block);
+  block.removeAttribute('data-push');
+  block.removeAttribute('data-sect');
+  const cs = getComputedStyle(block);
+  const out = { marginTop: cs.marginTop, marginBottom: cs.marginBottom, marginLeft: cs.marginLeft, marginRight: cs.marginRight, textIndent: cs.textIndent };
+  if (push) block.setAttribute('data-push', push);
+  if (sect) block.setAttribute('data-sect', sect);
+  return out;
+}
+
 export function currentSpacing(root, side) {
   const block = selectedBlocks(root)[0];
   if (!block) return 0;
-  return Math.round(parseFloat(getComputedStyle(block)[side === 'before' ? 'marginTop' : 'marginBottom']) * 72 / 96 * 10) / 10;
+  return Math.round(parseFloat(ownStyle(block)[side === 'before' ? 'marginTop' : 'marginBottom']) * 72 / 96 * 10) / 10;
 }
 
 /** Indents in points: left, right, first (negative = hanging). */
@@ -417,7 +434,7 @@ export function currentIndent(root, kind) {
   const block = selectedBlocks(root)[0];
   if (!block) return 0;
   const prop = { left: 'marginLeft', right: 'marginRight', first: 'textIndent' }[kind];
-  return Math.round(parseFloat(getComputedStyle(block)[prop]) * 72 / 96 * 10) / 10 || 0;
+  return Math.round(parseFloat(ownStyle(block)[prop]) * 72 / 96 * 10) / 10 || 0;
 }
 
 /** Increase / decrease indent: a list item moves a level, a paragraph moves 36 pt. */

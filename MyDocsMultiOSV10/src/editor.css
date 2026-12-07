@@ -114,6 +114,20 @@ select.native-hidden { position: absolute !important; width: 1px !important; hei
 .ruler-indent.first { top: 1px; border-top: 7px solid var(--accent); }
 .ruler-indent.left, .ruler-indent.right { bottom: 1px; border-bottom: 7px solid var(--accent); }
 .ruler-indent:hover, .ruler-indent.dragging { filter: drop-shadow(0 0 2px var(--accent)); }
+/* Tab stops (Word's glyphs: └ left, ┴ center, ┘ right, ┴· decimal) and the kind a click adds. */
+.ruler-tab, .ruler-tabkind span { position: absolute; width: 8px; height: 7px; color: var(--text); border: 0 solid currentColor; }
+.ruler-tab { bottom: 2px; cursor: ew-resize; }
+.ruler-tab::before, .ruler-tabkind span::before { content: ''; position: absolute; }
+.ruler-tab.left, .ruler-tabkind.left span { margin-left: -1px; border-left-width: 2px; border-bottom-width: 2px; }
+.ruler-tab.right, .ruler-tabkind.right span { margin-left: -7px; border-right-width: 2px; border-bottom-width: 2px; }
+.ruler-tab.center, .ruler-tab.decimal, .ruler-tabkind.center span, .ruler-tabkind.decimal span { margin-left: -4px; border-bottom-width: 2px; }
+.ruler-tab.center::before, .ruler-tab.decimal::before, .ruler-tabkind.center span::before, .ruler-tabkind.decimal span::before { left: 3px; top: 0; width: 2px; height: 100%; background: currentColor; }
+.ruler-tab.decimal::after, .ruler-tabkind.decimal span::after { content: ''; position: absolute; left: 6px; top: 1px; width: 2px; height: 2px; background: currentColor; }
+.ruler-tab:hover, .ruler-tab.dragging { color: var(--accent); }
+.ruler-tab.removing { opacity: 0.35; }
+.ruler-tabkind { position: absolute; left: 3px; top: 2px; width: 18px; height: 18px; padding: 0; border: 1px solid var(--border); border-radius: 4px; background: var(--surface); cursor: pointer; z-index: 1; }
+.ruler-tabkind:hover { border-color: var(--accent); }
+.ruler-tabkind span { left: 50%; top: 4px; }
 .ruler-tip { position: absolute; top: 1px; transform: translateX(8px); padding: 0 6px; border-radius: 5px; background: var(--text); color: var(--bg); font-size: 11px; line-height: 20px; white-space: nowrap; pointer-events: none; z-index: 2; }
 
 /* ───────────────────────── the pages */
@@ -140,6 +154,12 @@ select.native-hidden { position: absolute !important; width: 1px !important; hei
 .sheet-part.editing { box-shadow: 0 0 0 1.5px var(--accent); border-radius: 2px; background: color-mix(in srgb, var(--accent) 6%, transparent); cursor: text; z-index: 2; }
 .editing-part .flow { opacity: 0.45; }
 .flow { position: absolute; z-index: 1; }
+/* A tab in the text: as wide as the layout makes it (editor/tabs.js), with its stop's leader. Not the
+   document tab strip's .tab. */
+.doc-zoom span.tab[data-tab] { display: inline-block; vertical-align: baseline; width: 0; height: auto; max-width: none; margin: 0; padding: 0; gap: 0; border: 0; border-radius: 0; box-shadow: none; background: none no-repeat; color: inherit; font-weight: inherit; cursor: text; white-space: pre; overflow: hidden; transition: none; }
+.doc-zoom span.tab[data-leader="dot"] { background-image: radial-gradient(circle, currentColor 0.7px, transparent 1px); background-size: 4px 4px; background-repeat: repeat-x; background-position: 0 calc(100% - 0.3em); }
+.doc-zoom span.tab[data-leader="hyphen"] { background-image: linear-gradient(90deg, currentColor 55%, transparent 0); background-size: 6px 1px; background-repeat: repeat-x; background-position: 0 calc(100% - 0.5em); }
+.doc-zoom span.tab[data-leader="underscore"] { background-image: linear-gradient(currentColor, currentColor); background-size: 100% 1px; background-repeat: no-repeat; background-position: 0 calc(100% - 0.2em); }
 .doc-body, .doc-notes { outline: none; font-family: var(--doc-font); font-size: var(--doc-size, 11pt); line-height: 1.38; color: #1f1f1f; caret-color: #000; overflow-wrap: break-word; tab-size: 4; }
 .doc-body { min-height: 1.4em; }
 .doc-body ::selection, .doc-notes ::selection, .sheet-part ::selection { background: color-mix(in srgb, var(--accent) 35%, transparent); }
@@ -222,6 +242,14 @@ select.native-hidden { position: absolute !important; width: 1px !important; hei
 .doc-body .toc .toc-empty { color: #9aa0a6; font-style: italic; }
 .doc-body .toc .l1 { font-weight: 600; }
 .doc-body .toc .l2 { padding-left: 18pt; } .doc-body .toc .l3 { padding-left: 36pt; } .doc-body .toc .l4 { padding-left: 54pt; } .doc-body .toc .l5 { padding-left: 72pt; } .doc-body .toc .l6 { padding-left: 90pt; }
+.doc-body .toc p > .index-term { flex: none; max-width: 85%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.doc-body .toc.index .l1 { font-weight: 400; }
+::highlight(read-aloud) { background: color-mix(in srgb, var(--accent, #2f6fde) 28%, transparent); color: inherit; }
+.doc-body .toc[data-label=":bibliography"] .bib { padding-left: 2.5em; text-indent: -2.5em; margin: 0 0 6pt; }
+/* An index entry mark: nothing on the page; with formatting marks on, a small XE tag (as Word). */
+.doc-zoom .field[data-field^="xe:"] { display: none; }
+#app.show-marks .doc-zoom .field[data-field^="xe:"] { display: inline; font: 9px/1 system-ui, sans-serif; color: #7a8089; border: 1px dotted #9aa0a6; border-radius: 2px; padding: 0 2px; margin: 0 1px; vertical-align: super; }
+#app.show-marks .doc-zoom .field[data-field^="xe:"]::before { content: 'XE ' attr(data-field); }
 .doc-body .toc:hover { background: color-mix(in srgb, var(--accent) 5%, transparent); }
 .field { background: rgba(128, 128, 128, 0.14); border-radius: 2px; padding: 0 1px; cursor: default; }
 .sheet-part .field { background: none; }
@@ -323,12 +351,15 @@ del[data-author] { color: #c62828; text-decoration: line-through; }
 .insp-row { display: grid; grid-template-columns: minmax(84px, 40%) minmax(0, 1fr); align-items: center; gap: 8px; min-height: 30px; }
 .insp-label { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 0.88em; color: var(--text); }
 .insp-label .icon { width: 14px; height: 14px; flex: none; color: var(--muted); }
-.insp-label span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.insp-label span { min-width: 0; overflow-wrap: anywhere; line-height: 1.25; }
+/* A switch needs little room: its label gets the rest of the line. */
+.insp-row:has(> .insp-control > .switch-wrap) { grid-template-columns: minmax(0, 1fr) auto; }
 .insp-control { display: flex; align-items: center; justify-content: flex-end; min-width: 0; gap: 4px; }
 .insp-control > input[type="text"] { width: 100%; min-width: 0; }
 .insp-control > .icon-select { width: 100%; }
-.insp-control .stepper { max-width: 100%; }
-.insp-control .stepper .stepper-value { width: 54px !important; }
+/* Every stepper the same width, lined up on the right; the value takes what the buttons leave. */
+.insp-control .stepper { display: flex; width: 100%; max-width: 156px; }
+.insp-control .stepper .stepper-value { flex: 1 1 auto; width: auto !important; min-width: 0 !important; }
 .insp-value { font-size: 0.86em; color: var(--muted); }
 .insp-color { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
 .insp-color input[type="color"] { width: 30px; height: 24px; padding: 0; border: 1px solid var(--border); border-radius: 6px; background: none; cursor: pointer; }
@@ -336,7 +367,13 @@ del[data-author] { color: #c62828; text-decoration: line-through; }
 .insp-color .icon-button { width: 22px; height: 22px; }
 .insp-seg .segment { padding: 3px 8px; }
 .insp-seg .segment.active { background: color-mix(in srgb, var(--accent) 18%, var(--surface)); color: var(--accent); }
-.insp-marks, .insp-buttons { display: flex; flex-wrap: wrap; gap: 2px; padding: 4px 0; }
+.insp-marks, .insp-buttons.compact { display: flex; flex-wrap: wrap; gap: 2px; padding: 4px 0; }
+.insp-buttons:not(.compact) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; padding: 6px 0 2px; }
+.insp-button { display: flex; align-items: center; gap: 6px; min-width: 0; min-height: 28px; padding: 3px 8px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface); color: var(--text); font: inherit; font-size: 0.82em; text-align: left; cursor: pointer; }
+.insp-button .icon { width: 14px; height: 14px; flex: none; color: var(--accent); }
+.insp-button span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.insp-button:hover:not(:disabled) { background: var(--hover); border-color: var(--accent); }
+.insp-button:disabled { opacity: 0.5; cursor: default; }
 .insp-buttons .icon-button, .insp-marks .icon-button { width: 28px; height: 28px; border: 1px solid transparent; border-radius: 7px; }
 .insp-buttons .icon-button:hover, .insp-marks .icon-button:hover { border-color: var(--border); }
 .insp-marks .icon-button.active { background: color-mix(in srgb, var(--accent) 16%, transparent); border-color: var(--accent); }
@@ -490,10 +527,10 @@ del[data-author] { color: #c62828; text-decoration: line-through; }
 .insert-size.on { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
 .insert-sizes small { color: var(--muted); margin-left: 2px; }
 .insert-shapes, .insert-tools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; padding: 2px 4px 0; }
-.insert-shape, .insert-tool { display: grid; grid-template-columns: 24px minmax(0, 1fr); align-items: center; gap: 6px; min-width: 0; height: 32px; padding: 0 8px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface); color: var(--text); font: inherit; font-size: 0.84em; text-align: left; cursor: pointer; }
+.insert-shape, .insert-tool { display: grid; grid-template-columns: 18px minmax(0, 1fr); align-items: center; gap: 6px; min-width: 0; min-height: 36px; padding: 2px 6px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface); color: var(--text); font: inherit; font-size: 0.84em; text-align: left; cursor: pointer; }
 .insert-shape:hover, .insert-tool:hover:not(:disabled) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--surface)); }
 .insert-tool:disabled { opacity: 0.45; cursor: default; }
-.insert-shape span, .insert-tool span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.insert-shape span, .insert-tool span { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.15; overflow-wrap: break-word; }
 .insert-shape .shape-preview { width: 24px; height: 22px; }
 .insert-tool .icon { width: 18px; height: 18px; justify-self: center; }
 .insert-panel .panel-note { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--muted); font-size: 0.84em; }
@@ -520,3 +557,6 @@ html.dragging-row, html.dragging-row * { cursor: row-resize !important; user-sel
 .doc-body :is(p, li, h1, h2, h3, h4, h5, h6, td, th):has(img[data-wrap="behind"], img[data-wrap="front"]) { position: relative; }
 .doc-body img[data-wrap="behind"], .doc-body img[data-wrap="front"] { cursor: move; }
 html.dragging-object, html.dragging-object * { cursor: move !important; user-select: none !important; }
+.insp-tabs { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.insp-tabs > .muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+.insp-tabs .insp-buttons { margin: 0; }
