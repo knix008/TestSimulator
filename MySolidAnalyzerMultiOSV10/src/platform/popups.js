@@ -7,7 +7,7 @@
 // floating frame inside the page. While the tutorial runs, the desktop app also
 // uses frames so that a screen recording of the main window shows the popups.
 //
-// Opening parameters go through localStorage (`my3dmaker.popup.<kind>`), which
+// Opening parameters go through localStorage (`mysolidanalyzer.popup.<kind>`), which
 // every window of the app shares. Popups answer with messages:
 //   { kind, type: 'result' | 'action' | 'ready' | 'place' | 'close' | 'hide' | 'drag', data }
 import { emitTo, invoke, isDesktop, listen } from './native.js';
@@ -32,7 +32,7 @@ export const POPUPS = {
   print: { width: 1180, height: 760 },
 };
 
-export const popupKey = (kind) => `my3dmaker.popup.${kind}`;
+export const popupKey = (kind) => `mysolidanalyzer.popup.${kind}`;
 
 export function popupParams(kind) {
   try {

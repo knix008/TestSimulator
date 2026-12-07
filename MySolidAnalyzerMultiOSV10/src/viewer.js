@@ -44,7 +44,7 @@ const state = {
   lang: params.get('lang') === 'en' || params.get('lang') === 'ko' ? params.get('lang') : settings.language === 'en' ? 'en' : 'ko',
   chapters: [],
   find: { query: '', ranges: [], index: -1 },
-  video: { src: null, missing: false, error: null, data: null, speed: Number(storageGet('my3dmaker.video.speed')) || 1 },
+  video: { src: null, missing: false, error: null, data: null, speed: Number(storageGet('mysolidanalyzer.video.speed')) || 1 },
 };
 
 document.documentElement.classList.add('is-viewer', `viewer-kind-${kind}`);
@@ -474,7 +474,7 @@ root.addEventListener('change', (event) => {
   else if ('videoChapter' in target.dataset && target.value !== '') seek(videoChapters()[Number(target.value)]?.start ?? 0);
   else if ('videoSpeed' in target.dataset) {
     state.video.speed = Number(target.value) || 1;
-    storageSet('my3dmaker.video.speed', String(state.video.speed));
+    storageSet('mysolidanalyzer.video.speed', String(state.video.speed));
     const video = videoEl();
     if (video) video.playbackRate = state.video.speed;
   }

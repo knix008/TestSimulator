@@ -198,7 +198,7 @@ The **Graph** tab shows frequency response, phase, displacement and temperature 
 
 ## 11. Files, export, printing
 
-- Project file: `.my3d` (JSON). Results are not stored; a reopened project shows its systems as **out of date**.
+- Project file: `.msa` (JSON). Results are not stored; a reopened project shows its systems as **out of date**.
 - Export: report (HTML), CSV (result values and chart data), picture (PNG), optimised topology (STL)
 - **Print report** (Ctrl+P): the analysis report previewed, printed or saved as PDF in a print window of its own, which can be resized and maximised (on the web it opens as a separate browser window).
   - **Settings on the left**:

@@ -32,5 +32,5 @@
   <path d="M432 540 v110 a80 40 0 0 0 160 0 v-110 z" fill="url(#steelSide)"/>
   <ellipse cx="512" cy="540" rx="80" ry="40" fill="url(#steelTop)" stroke="#5a6878" stroke-width="5"/>
   <ellipse cx="512" cy="540" rx="42" ry="21" fill="#33404e"/>
-  <text x="512" y="300" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-weight="800" font-size="104" fill="#1f4c8f">MY3D</text>
+  <text x="512" y="300" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-weight="800" font-size="104" fill="#1f4c8f">MSA</text>
 </svg>

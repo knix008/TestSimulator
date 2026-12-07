@@ -1031,7 +1031,7 @@ document.addEventListener('contextmenu', (event) => {
 function regainedFromMain(lostAt) {
   if (!desktop) return false;
   const time = (key) => { try { return Number(globalThis.localStorage?.getItem(key)) || 0; } catch { return 0; } };
-  if (time('my3dmaker.main.focus') < lostAt - 100 || time('my3dmaker.main.input') >= lostAt - 400) return false;
+  if (time('mysolidanalyzer.main.focus') < lostAt - 100 || time('mysolidanalyzer.main.input') >= lostAt - 400) return false;
   window.focus();
   native.invoke('popup_ready').catch(() => {});
   return true;

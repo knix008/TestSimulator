@@ -1,12 +1,19 @@
 // The project: bodies (parametric geometry), engineering data (materials), analysis systems with
 // their settings, mesh controls, contacts and boundary conditions, the schematic links between
-// systems, and the design-exploration study. Saved as JSON (.my3d). Values are SI except geometry
+// systems, and the design-exploration study. Saved as JSON (.msa; files of an earlier version, .my3d, still open). Values are SI except geometry
 // (model units, mm) and picked faces (model units).
 import { BCS, SYSTEMS, defaultSettings, defaultBc } from './catalog.js';
 import { MATERIALS, solverMaterial } from './materials.js';
 import { bodyNode, defaultParams, DEFAULT_PROFILES, TEMPLATES } from './shapes.js';
 
-export const FORMAT = 'my3dmaker';
+export const FORMAT = 'mysolidanalyzer';
+/** The format name an earlier version wrote (still read). */
+const LEGACY_FORMAT = ['my', '3d', 'maker'].join('');
+/** The project file's extension; LEGACY_EXTENSION is an earlier version's, still opened. */
+export const EXTENSION = 'msa';
+export const LEGACY_EXTENSION = 'my3d';
+/** A project file's name (either extension). */
+export const PROJECT_FILE = /\.(msa|my3d)$/i;
 export const FORMAT_VERSION = 1;
 export const UNIT = 0.001; // metres per model unit
 
@@ -207,7 +214,7 @@ export function packProject(project) {
 
 export function unpackProject(text) {
   const p = typeof text === 'string' ? JSON.parse(text) : text;
-  if (p?.format !== FORMAT) throw new Error('file.notProject');
+  if (p?.format !== FORMAT && p?.format !== LEGACY_FORMAT) throw new Error('file.notProject');
   const base = createProject(p.name ?? '');
   const out = { ...base, ...p };
   for (const s of out.systems) { s.settings = { ...defaultSettings(s.type), ...(s.settings ?? {}) }; s.status = s.status === 'solved' ? 'outdated' : s.status ?? 'setup'; s.bcs ??= []; s.contacts ??= []; s.mesh ??= { size: 0, order: 2 }; s.enclosure ??= { enabled: false, padding: 0 }; s.probes ??= []; }

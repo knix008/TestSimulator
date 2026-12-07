@@ -8,7 +8,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 import APP_ICON from '../assets/icon-256.png';
 import { BCS, SYSTEMS, SYSTEM_IDS, FOLLOW_UPS, GROUPS, BC_CATS, stepFactorOf } from './sim/catalog.js';
-import { addBc, addBody, addLight, addSizing, addSystem, buildJob, createProject, ensureMaterial, newId, outputsOf, packProject, pathGet, pathSet, unpackProject, OUTPUT_KINDS, UNIT } from './sim/project.js';
+import { addBc, addBody, addLight, addSizing, addSystem, buildJob, createProject, ensureMaterial, newId, outputsOf, packProject, pathGet, pathSet, unpackProject, EXTENSION, OUTPUT_KINDS, PROJECT_FILE, UNIT } from './sim/project.js';
 import { TEMPLATES, TEMPLATE_GROUPS, parseStl, writeStl } from './sim/shapes.js';
 import { MATERIALS, materialName } from './sim/materials.js';
 import { SAMPLES, SAMPLE_GROUPS, buildSample } from './sim/samples.js';
@@ -311,15 +311,16 @@ async function saveProject({ saveAs = false } = {}) {
   try {
     if (desktop) {
       let path = saveAs ? null : state.path;
-      if (!path) path = await native.chooseSavePath(`${state.settings.lastDirectory ? `${state.settings.lastDirectory}/` : ''}${safeName()}.my3d`, ['my3d']);
+      if (!path) path = await native.chooseSavePath(`${state.settings.lastDirectory ? `${state.settings.lastDirectory}/` : ''}${safeName()}.${EXTENSION}`, [EXTENSION]);
       if (!path) return false;
-      path = withExtension(path, 'my3d');
+      // A project of an earlier version is saved beside it under this version's extension.
+      path = withExtension(path.replace(/\.my3d$/i, ''), EXTENSION);
       await native.writeTextFile(path, text, 'save');
       state.path = path;
       rememberRecent({ path });
       persistSession();
     } else {
-      const r = await native.saveFileWeb(text, { name: `${safeName()}.my3d`, handle: state.handle, saveAs });
+      const r = await native.saveFileWeb(text, { name: `${safeName()}.${EXTENSION}`, handle: /\.my3d$/i.test(state.handle?.name ?? '') ? null : state.handle, saveAs });
       if (!r) return false;
       state.handle = r.handle;
       rememberRecent({ path: r.name, web: true });
@@ -1945,7 +1946,7 @@ async function openDropped(items) {
   const rest = items.filter((x) => !IMAGE_FILE.test(x.name));
   if (picture) await (picture.path ? setBackgroundFromPath(picture.path) : setBackgroundFromFile(picture.file)).catch((error) => showError('error.background', error));
   // One project at a time (it replaces the open one, after asking); models are all imported.
-  const project = rest.find((x) => /\.my3d$/i.test(x.name));
+  const project = rest.find((x) => PROJECT_FILE.test(x.name));
   if (project && !(await confirmReplace())) return;
   if (project) await (project.path ? openPath(project.path) : openContent(project.name, new Uint8Array(await project.file.arrayBuffer())));
   for (const x of rest.filter((y) => y !== project && (/\.stl$/i.test(y.name) || cadKind(y.name)))) {

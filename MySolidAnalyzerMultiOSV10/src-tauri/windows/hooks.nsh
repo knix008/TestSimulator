@@ -42,7 +42,7 @@
 ;  program opens in the language of the installation. Silent and passive installs choose nothing
 ;  and write nothing, so an update keeps the user's language.
 ; After installing:
-;  4. .my3d projects get their own icon (project.ico),
+;  4. .msa projects get their own icon (project.ico),
 ;     not the app icon.
 ;  5. With a Start menu shortcut, the user's guide gets one in the same folder;
 ;     the folder is remembered (StartMenuFolder) so that the uninstaller and the

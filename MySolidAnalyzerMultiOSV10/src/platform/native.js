@@ -6,7 +6,7 @@ import { emitTo as tauriEmitTo, listen as tauriListen } from '@tauri-apps/api/ev
 import { getCurrentWindow, LogicalSize } from '@tauri-apps/api/window';
 import { open as openDialog, save as saveDialog } from '@tauri-apps/plugin-dialog';
 import { t } from '../i18n.js';
-/** CAD files the app opens or imports besides its own documents (.my3d). */
+/** CAD files the app opens or imports besides its own documents (.msa; .my3d of an earlier version). */
 export const MODEL_EXTENSIONS = ['stl', 'step', 'stp', 'iges', 'igs'];
 import { idbDelete, idbGet, idbSet } from './idb.js';
 
@@ -73,14 +73,13 @@ export const pathsExist = (paths) => (isDesktop() ? invoke('paths_exist', { path
 
 // Model extensions come from io/formats.js (the one list of importable 3D formats).
 const PROJECT_FILTERS = () => [
-  { name: 'MySolidAnalyzer (*.my3d)', extensions: ['my3d'] },
-
+  { name: 'MySolidAnalyzer (*.msa)', extensions: ['msa', 'my3d'] },
   { name: 'STEP · IGES · STL', extensions: MODEL_EXTENSIONS },
 ];
 /** Save types: the drawing, a template, StarUML, pictures, documents. */
 export const SAVE_TYPES = {
-  my3d: { name: 'MySolidAnalyzer (*.my3d)', extensions: ['my3d'] },
-  my3dtpl: { name: 'MySolidAnalyzer template (*.my3dtpl)', extensions: ['my3dtpl'] },
+  msa: { name: 'MySolidAnalyzer (*.msa)', extensions: ['msa'] },
+  msatpl: { name: 'MySolidAnalyzer template (*.msatpl)', extensions: ['msatpl'] },
   mp4: { name: 'MP4 video (*.mp4)', extensions: ['mp4'] },
   webm: { name: 'WebM video (*.webm)', extensions: ['webm'] },
   emn: { name: 'IDF board (*.emn)', extensions: ['emn', 'brd'] },
@@ -141,7 +140,7 @@ export async function chooseDiagramsToOpen(defaultPath) {
 }
 
 /** Save dialog for one of SAVE_TYPES (the first listed is preselected). */
-export async function chooseSavePath(defaultPath, types = ['my3d']) {
+export async function chooseSavePath(defaultPath, types = ['msa']) {
   const picked = testPick('__mysolidanalyzerSavePicks');
   if (picked) return picked.value;
   return (await saveDialog({ defaultPath: defaultPath ?? undefined, filters: types.map((type) => SAVE_TYPES[type] ?? { name: `${String(type).toUpperCase()} (*.${type})`, extensions: [type] }) })) ?? null;
@@ -166,7 +165,7 @@ export const openExternal = (target) => (isDesktop() ? invoke('open_external', {
 
 export const hasFileSystemAccess = () => typeof globalThis.showOpenFilePicker === 'function';
 
-const WEB_TYPES = [{ description: 'MySolidAnalyzer', accept: { 'application/json': ['.my3d'] } }, { description: 'STEP / IGES / Parasolid / DWG / DXF / STL', accept: { 'model/*': MODEL_EXTENSIONS.map((e) => `.${e}`) } }];
+const WEB_TYPES = [{ description: 'MySolidAnalyzer', accept: { 'application/json': ['.msa', '.my3d'] } }, { description: 'STEP / IGES / Parasolid / DWG / DXF / STL', accept: { 'model/*': MODEL_EXTENSIONS.map((e) => `.${e}`) } }];
 const isBinaryName = () => true;
 const readContent = async (file) => (isBinaryName(file.name) ? new Uint8Array(await file.arrayBuffer()) : file.text());
 
@@ -185,7 +184,7 @@ export async function pickDiagramFilesWeb() {
       return { name: file.name, content: await readContent(file), handle, size: file.size };
     }));
   }
-  const files = await pickWithInput(['.my3d', ...MODEL_EXTENSIONS.map((e) => `.${e}`)].join(','), true);
+  const files = await pickWithInput(['.msa', '.my3d', ...MODEL_EXTENSIONS.map((e) => `.${e}`)].join(','), true);
   return Promise.all(files.map(async (file) => ({ name: file.name, content: await readContent(file), handle: null, size: file.size })));
 }
 

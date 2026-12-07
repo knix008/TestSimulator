@@ -3,13 +3,37 @@
 // again on the next start.
 import { normalizeCustom, THEME_IDS } from '../themes.js';
 
-export const STORAGE_KEY = 'my3dmaker.settings.v1';
-export const RECENT_KEY = 'my3dmaker.recent.v1';
-export const RECENT_DIRS_KEY = 'my3dmaker.recentDirs.v1';
-export const SESSION_KEY = 'my3dmaker.session.v1';
+/** Every key this program keeps in localStorage starts with this. */
+export const KEY_PREFIX = 'mysolidanalyzer.';
+/** The prefix of an earlier version's keys (moved to KEY_PREFIX once, by migrateLegacyKeys). */
+const LEGACY_PREFIX = ['my', '3d', 'maker.'].join('');
+
+/** Moves the keys an earlier version stored under its own prefix to this one's (an existing key wins). */
+export function migrateLegacyKeys(storage) {
+  if (!storage) return 0;
+  let moved = 0;
+  try {
+    const keys = [];
+    for (let i = 0; i < storage.length; i++) keys.push(storage.key(i));
+    for (const key of keys) {
+      if (!key?.startsWith(LEGACY_PREFIX)) continue;
+      const next = KEY_PREFIX + key.slice(LEGACY_PREFIX.length);
+      if (storage.getItem(next) === null) { storage.setItem(next, storage.getItem(key)); moved++; }
+      storage.removeItem(key);
+    }
+  } catch { /* storage unavailable: nothing to move */ }
+  return moved;
+}
+// Before anything reads a key (the main window, the popups and the viewer all load this module).
+migrateLegacyKeys(globalThis.localStorage);
+
+export const STORAGE_KEY = `${KEY_PREFIX}settings.v1`;
+export const RECENT_KEY = `${KEY_PREFIX}recent.v1`;
+export const RECENT_DIRS_KEY = `${KEY_PREFIX}recentDirs.v1`;
+export const SESSION_KEY = `${KEY_PREFIX}session.v1`;
 /** The user's own library objects (imported 3D models): ids and names; the bytes live in IndexedDB / app data. */
-export const MY_OBJECTS_KEY = 'my3dmaker.myObjects.v1';
-export const PRINT_KEY = 'my3dmaker.print.v1';
+export const MY_OBJECTS_KEY = `${KEY_PREFIX}myObjects.v1`;
+export const PRINT_KEY = `${KEY_PREFIX}print.v1`;
 
 export const FONT_WEIGHTS = [300, 400, 500, 600, 700, 800];
 export const FONT_STYLES = ['normal', 'italic'];
@@ -197,7 +221,7 @@ export function storeSettings(storage, settings) {
 // ───────────────────────── a new installation
 
 /** Remembers which installation's reset was done (the installer leaves a new token each time). */
-export const INSTALL_RESET_KEY = 'my3dmaker.installReset';
+export const INSTALL_RESET_KEY = `${KEY_PREFIX}installReset`;
 /** Stored lists that are the user's own data, kept by a new installation. */
 const KEEP_KEYS = [RECENT_KEY, RECENT_DIRS_KEY, SESSION_KEY, MY_OBJECTS_KEY];
 /** Settings that are the user's data rather than preferences: the background image and the last folder. */
@@ -217,7 +241,7 @@ export function resetForNewInstall(storage, token) {
     try { saved = JSON.parse(storage.getItem(STORAGE_KEY) ?? '{}') ?? {}; } catch { /* unreadable: nothing to keep */ }
     const keys = [];
     for (let i = 0; i < storage.length; i++) keys.push(storage.key(i));
-    for (const key of keys) if (key?.startsWith('my3dmaker.') && !KEEP_KEYS.includes(key)) storage.removeItem(key);
+    for (const key of keys) if (key?.startsWith(KEY_PREFIX) && !KEEP_KEYS.includes(key)) storage.removeItem(key);
     const kept = Object.fromEntries(KEEP_SETTINGS.filter((key) => key in saved).map((key) => [key, saved[key]]));
     if (Object.keys(kept).length) storage.setItem(STORAGE_KEY, JSON.stringify(kept));
     storage.setItem(INSTALL_RESET_KEY, String(token));

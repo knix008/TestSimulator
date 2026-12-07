@@ -12,7 +12,8 @@ pub const CHUNK: usize = 1 << 20;
 /// Extensions the app opens: projects, templates, StarUML projects and fragments, JSON,
 /// XMI 2.x (Enterprise Architect, MagicDraw, Papyrus).
 /// "muml" is the extension of version 1.0 projects; they still open.
-pub const DIAGRAM_EXTENSIONS: [&str; 2] = ["my3d", "stl"];
+/// "my3d" is an earlier version's project extension; those files still open.
+pub const DIAGRAM_EXTENSIONS: [&str; 3] = ["msa", "my3d", "stl"];
 
 /// Test hook: `MYSOLIDANALYZER_IO_DELAY_MS` slows every chunk so the progress window can be checked.
 fn chunk_delay() -> Option<Duration> {
@@ -157,7 +158,7 @@ mod tests {
     #[test]
     fn write_then_read_round_trips_and_reports_progress() {
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("nested").join("plan.my3d");
+        let path = dir.path().join("nested").join("plan.msa");
         let data = "한글 board ".repeat(300_000);
         let mut steps = Vec::new();
         write_with_progress(&path, data.as_bytes(), |done, total| steps.push((done, total))).unwrap();
@@ -172,7 +173,7 @@ mod tests {
     #[test]
     fn atomic_write_leaves_no_temporary_file() {
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("a.my3d");
+        let path = dir.path().join("a.msa");
         write_with_progress(&path, b"one", |_, _| {}).unwrap();
         write_with_progress(&path, b"two", |_, _| {}).unwrap();
         assert_eq!(fs::read(&path).unwrap(), b"two");
@@ -190,10 +191,10 @@ mod tests {
     #[test]
     fn read_rejects_binary_and_missing_files() {
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("bin.my3d");
+        let path = dir.path().join("bin.msa");
         fs::write(&path, [0xff, 0xfe, 0x00, 0xc3]).unwrap();
         assert!(read_text(&path, |_, _| {}).is_err());
-        assert!(read_text(&dir.path().join("missing.my3d"), |_, _| {}).is_err());
+        assert!(read_text(&dir.path().join("missing.msa"), |_, _| {}).is_err());
     }
 
     #[test]
@@ -212,7 +213,7 @@ mod tests {
     #[test]
     fn diagram_files_keeps_existing_projects_only() {
         let dir = tempfile::tempdir().unwrap();
-        let plan = dir.path().join("bracket.MY3D");
+        let plan = dir.path().join("bracket.MSA");
         let text = dir.path().join("notes.txt");
         fs::write(&plan, "{}").unwrap();
         fs::write(&text, "x").unwrap();

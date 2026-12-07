@@ -4,6 +4,6 @@
     <comment>MySolidAnalyzer Project</comment>
     <comment xml:lang="ko">MySolidAnalyzer 프로젝트</comment>
     <icon name="application-x-mysolidanalyzer"/>
-    <glob pattern="*.my3d"/>
+    <glob pattern="*.msa"/>
   </mime-type>
 </mime-info>

@@ -115,7 +115,7 @@
   },
   {
     "name": "file: save and reopen keeps the model",
-    "eval": "(async()=>{ const s = window.__mysolidanalyzer.state; const before = JSON.stringify(s.project.bodies); const text = JSON.stringify(s.project, (k, v) => (k === 'result' ? undefined : v)); await window.__mysolidanalyzer.actions.openContent('copy.my3d', text); return JSON.stringify(s.project.bodies) === before && s.project.systems[0].status })()",
+    "eval": "(async()=>{ const s = window.__mysolidanalyzer.state; const before = JSON.stringify(s.project.bodies); const text = JSON.stringify(s.project, (k, v) => (k === 'result' ? undefined : v)); await window.__mysolidanalyzer.actions.openContent('copy.msa', text); return JSON.stringify(s.project.bodies) === before && s.project.systems[0].status })()",
     "expect": "^(outdated|setup)$",
     "wait": 300
   },

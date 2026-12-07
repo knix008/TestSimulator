@@ -21,7 +21,7 @@ test('Tauri configuration and backend', () => {
   const conf = json('src-tauri/tauri.conf.json');
   assert.equal(conf.productName, 'MySolidAnalyzer');
   assert.equal(conf.identifier, 'com.shkwon.mysolidanalyzer');
-  assert.deepEqual(conf.bundle.fileAssociations[0].ext, ['my3d']);
+  assert.deepEqual(conf.bundle.fileAssociations[0].ext, ['msa']);
   for (const icon of conf.bundle.icon) assert.ok(fs.existsSync(path.join(root, 'src-tauri', icon)), icon);
   const cargo = read('src-tauri/Cargo.toml');
   assert.match(cargo, /sim-core = \{ path = "\.\.\/crates\/sim-core" \}/);
