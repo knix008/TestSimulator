@@ -207,11 +207,6 @@ const LIST = [
     columns: [l === 'ko' ? '학년' : 'Year', 'A', 'B', 'C', 'D'],
     rows: (l === 'ko' ? ['1학년', '2학년', '3학년'] : ['Year 1', 'Year 2', 'Year 3']).map((y, i) => [y, 22 + i * 3, 38 - i, 28 - i, 12 - i]),
   })],
-  ['inventory-stacked-bar', 'business', 'stackedBar', ['창고별 재고', '창고마다 품목 구성'], ['Stock by warehouse', 'Items in each warehouse'], (l) => ({
-    title: l === 'ko' ? '창고별 재고 (팔레트)' : 'Stock by warehouse (pallets)',
-    columns: [l === 'ko' ? '창고' : 'Warehouse', l === 'ko' ? '원자재' : 'Raw', l === 'ko' ? '반제품' : 'Semi', l === 'ko' ? '완제품' : 'Finished'],
-    rows: (l === 'ko' ? ['평택', '천안', '구미', '광양', '김해'] : ['Pyeongtaek', 'Cheonan', 'Gumi', 'Gwangyang', 'Gimhae']).map((w, i) => [w, 120 - i * 10, 60 + i * 12, 90 + (i % 2) * 40]),
-  })],
 ];
 
 /** Sample groups, in display order. */

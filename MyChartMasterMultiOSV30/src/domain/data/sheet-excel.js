@@ -3,8 +3,8 @@
 // fill series, subtotals, pivot tables, goal seek, inserting / deleting cells with a shift, tracing precedents and
 // dependents, cell styles, filter conditions and sheet protection. No DOM.
 import { cellText, normalizeCell, parseDate, parseNumber } from './table.js';
-import { evaluate, formulaRanges, isFormula, parseRange, recalc, shiftFormula, withNames } from './formula.js';
-import { cellKey, cloneSheet, emptySheet, splitKey, usedSize } from './sheet.js';
+import { evaluate, formulaRanges, isFormula, parseRange, shiftFormula, withNames } from './formula.js';
+import { cellKey, cloneSheet, emptySheet, recalcSheet, splitKey, usedSize } from './sheet.js';
 
 const empty = (v) => v == null || v === '';
 const copyCells = (cells) => cells.map((row) => [...row]);
@@ -12,7 +12,7 @@ const inside = (b, r, c) => r >= b.r0 && r <= b.r1 && c >= b.c0 && c <= b.c1;
 const overlaps = (a, b) => a.r0 <= b.r1 && b.r0 <= a.r1 && a.c0 <= b.c1 && b.c0 <= a.c1;
 const range = (a, b) => { const out = []; for (let i = a; i <= b; i++) out.push(i); return out; };
 const sheetOf = (sheet) => cloneSheet(sheet) ?? emptySheet();
-const calc = (cells, s) => recalc(cells, s.formulas, s.names);
+const calc = (cells, s) => recalcSheet(cells, s);
 
 // ───────────────────────── merged cells
 

@@ -10,7 +10,15 @@ import { cellText, columnLetter, createTable, maxOf, normalizeCell, parseNumber,
 import { adjustFormula, isFormula, isValidName, recalc as recalcFormulas, shiftFormula } from './formula.js';
 
 /** Recalculates with the sheet's defined names. */
-const recalc = (cells, formulas, names) => recalcFormulas(cells, formulas, names);
+/**
+ * Calculates the sheet's formulas over its cells. Arrays that spill are remembered on the sheet (`spills`) so the
+ * next calculation can clear what they wrote; `s` is changed in place (callers pass their own copy).
+ */
+export function recalcSheet(cells, s) {
+  const out = recalcFormulas(cells, s?.formulas ?? {}, s?.names, { spills: s?.spills });
+  if (s && out.spills !== undefined) { if (Object.keys(out.spills).length) s.spills = out.spills; else delete s.spills; }
+  return out;
+}
 
 export const emptySheet = () => ({ formulas: {}, formats: {}, widths: {} });
 export const cellKey = (r, c) => `${r},${c}`;
@@ -43,6 +51,9 @@ export function normalizeSheet(raw) {
   if (Object.keys(names).length) out.names = names;
   if (raw.freeze && (Number(raw.freeze.rows) > 0 || Number(raw.freeze.cols) > 0)) out.freeze = { rows: Math.max(0, Math.trunc(Number(raw.freeze.rows) || 0)), cols: Math.max(0, Math.trunc(Number(raw.freeze.cols) || 0)) };
   else if (raw.freeze && raw.freeze.none) out.freeze = { rows: 0, cols: 0, none: true };
+  // Arrays that spilled last time: { "r,c": { h, w, v } }.
+  const spills = Object.fromEntries(Object.entries(raw.spills ?? {}).filter(([k, v]) => valid(k) && v && Number.isInteger(v.h) && Number.isInteger(v.w) && v.h > 0 && v.w > 0 && Array.isArray(v.v)).map(([k, v]) => [k, { h: v.h, w: v.w, v: v.v.map((row) => (Array.isArray(row) ? [...row] : [])) }]));
+  if (Object.keys(spills).length) out.spills = spills;
   if (raw.protect?.on) out.protect = { on: true, ...(raw.protect.password ? { password: String(raw.protect.password) } : {}) };
   return hasSheet(out) ? out : null;
 }
@@ -51,7 +62,7 @@ export function normalizeSheet(raw) {
 export const VALID_TYPES = ['list', 'whole', 'decimal', 'date', 'textLength', 'custom'];
 export const VALID_OPS = ['between', 'notBetween', 'eq', 'ne', 'gt', 'lt', 'ge', 'le'];
 /** The parts of a sheet beyond formulas, formats and widths. */
-export const EXTRA_KEYS = ['merges', 'heights', 'hiddenRows', 'hiddenCols', 'notes', 'links', 'valid', 'names', 'freeze', 'protect'];
+export const EXTRA_KEYS = ['merges', 'heights', 'hiddenRows', 'hiddenCols', 'notes', 'links', 'valid', 'names', 'freeze', 'protect', 'spills'];
 
 export const hasSheet = (sheet) => Boolean(sheet) && (Object.keys(sheet.formulas ?? {}).length > 0 || Object.keys(sheet.formats ?? {}).length > 0 || Object.keys(sheet.widths ?? {}).length > 0
   || EXTRA_KEYS.some((k) => sheet[k] != null && (Array.isArray(sheet[k]) ? sheet[k].length > 0 : Object.keys(sheet[k]).length > 0)));
@@ -92,8 +103,8 @@ export function tableFromCells(cells, sheet = null) {
 
 /** The table with the sheet's formulas calculated again (the main grid's edits, an undo). */
 export function recalcTable(table, sheet) {
-  if (!hasFormulas(sheet)) return table;
-  const t = tableFromCells(recalc(sheetCells(table), sheet.formulas, sheet.names), sheet);
+  if (!hasFormulas(sheet) && !sheet?.spills) return table;
+  const t = tableFromCells(recalcSheet(sheetCells(table), sheet), sheet);
   // Keep the column types the user chose where a column is still there.
   t.columns.forEach((c, i) => { const old = table.columns[i]; if (old && old.name === c.name && old.type !== c.type && old.forced) c.type = old.type; });
   return t;
@@ -129,7 +140,7 @@ export function setInput(cells, sheet, r, c, text) {
     delete s.formulas[key];
     out[r][c] = r === 0 ? (text === '' ? null : String(text)) : parseInput(text);
   }
-  return { cells: recalc(out, s.formulas, s.names), sheet: s };
+  return { cells: recalcSheet(out, s), sheet: s };
 }
 
 /** Moves the sheet's keys, formulas and column widths after rows or columns were inserted (count > 0) or deleted. */
@@ -176,6 +187,29 @@ export function shiftSheet(sheet, { axis, at, count }) {
   if (sheet.names) s.names = Object.fromEntries(Object.entries(sheet.names).map(([k, v]) => [k, /^[$A-Za-z]/.test(v) && !/^[A-Za-z_]+$/.test(v) ? adjustFormula(`=${v}`, { axis, at, count }).slice(1) : v]));
   if (sheet.freeze) s.freeze = { ...sheet.freeze };
   if (sheet.protect) s.protect = { ...sheet.protect };
+  // Spilled arrays: the anchor moves; rows / columns put in or taken out of the area are blank / gone in the record.
+  if (sheet.spills) {
+    s.spills = {};
+    const mapIndex = (p) => (count < 0 && p >= at && p < at - count ? null : p >= at ? p + count : p);
+    for (const [k, rec] of Object.entries(sheet.spills)) {
+      const [r0, c0] = splitKey(k);
+      const start = axis === 'row' ? r0 : c0;
+      const size = axis === 'row' ? rec.h : rec.w;
+      const first = mapIndex(start);
+      if (first == null) continue;
+      const mapped = Array.from({ length: size }, (_, i) => mapIndex(start + i));
+      const span = Math.max(...mapped.filter((x) => x != null)) - first + 1;
+      let v;
+      if (axis === 'row') {
+        v = Array.from({ length: span }, () => Array(rec.w).fill(null));
+        mapped.forEach((np, i) => { if (np != null) v[np - first] = [...(rec.v[i] ?? [])]; });
+        s.spills[cellKey(first, c0)] = { h: span, w: rec.w, v };
+      } else {
+        v = rec.v.map((row) => { const out = Array(span).fill(null); mapped.forEach((np, j) => { if (np != null) out[np - first] = row[j] ?? null; }); return out; });
+        s.spills[cellKey(r0, first)] = { h: rec.h, w: span, v };
+      }
+    }
+  }
   return s;
 }
 
@@ -207,7 +241,7 @@ export function insertCells(cells, sheet, axis, at, count = 1) {
   else out = out.map((row) => { const r = [...row]; while (r.length < at) r.push(null); r.splice(at, 0, ...Array(count).fill(null)); return r; });
   const s = shiftSheet(sheet ?? emptySheet(), { axis, at, count });
   if (axis === 'col') for (let k = 0; k < count; k++) out[0][at + k] = null;
-  return { cells: recalc(out, s.formulas, s.names), sheet: s };
+  return { cells: recalcSheet(out, s), sheet: s };
 }
 
 /** Deletes `count` rows or columns from sheet index `at`. Returns { cells, sheet }. */
@@ -217,7 +251,7 @@ export function deleteCells(cells, sheet, axis, at, count = 1) {
   else out = out.map((row) => { const r = [...row]; r.splice(at, count); return r; });
   if (!out.length) out.push([]);
   const s = shiftSheet(sheet ?? emptySheet(), { axis, at, count: -count });
-  return { cells: recalc(out, s.formulas, s.names), sheet: s };
+  return { cells: recalcSheet(out, s), sheet: s };
 }
 
 /**
@@ -279,7 +313,7 @@ export function pasteBlock(cells, sheet, block, target, mode = 'all') {
       }
     }
   }
-  return { cells: recalc(out, s.formulas, s.names), sheet: s, box: { r0: target.r0, c0: target.c0, r1: target.r0 + tr - 1, c1: target.c0 + tc - 1 } };
+  return { cells: recalcSheet(out, s), sheet: s, box: { r0: target.r0, c0: target.c0, r1: target.r0 + tr - 1, c1: target.c0 + tc - 1 } };
 }
 
 /** A block from tab-separated (or comma-separated) text, quoted cells allowed. */
@@ -301,7 +335,7 @@ export function clearBox(cells, sheet, box, { values = true, formats = false } =
       if (formats) delete s.formats[key];
     }
   }
-  return { cells: recalc(out, s.formulas, s.names), sheet: s };
+  return { cells: recalcSheet(out, s), sheet: s };
 }
 
 /** Sets format properties on every cell of a box (null removes a property). */
@@ -356,7 +390,7 @@ export function fillBox(cells, sheet, source, target) {
       if (f) s.formats[key] = { ...f }; else delete s.formats[key];
     });
   }
-  out = recalc(out, s.formulas, s.names);
+  out = recalcSheet(out, s);
   return { cells: out, sheet: s };
 }
 
@@ -399,7 +433,7 @@ export function sortBox(cells, sheet, box, c, direction = 1, locale = 'ko') {
       if (fm) s.formats[cellKey(to, cc)] = fm;
     }
   });
-  return { cells: recalc(out, s.formulas, s.names), sheet: s };
+  return { cells: recalcSheet(out, s), sheet: s };
 }
 
 /** Cells whose text (or formula) matches; `whole` matches the whole cell, `formulas` searches formulas. */

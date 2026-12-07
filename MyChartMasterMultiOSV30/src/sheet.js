@@ -22,10 +22,10 @@ import { clipboardText, detectFormat, decodeText, importData, IMPORT_EXTENSIONS,
 import { exportData, toXlsx } from './domain/data/exporters.js';
 import { addressOf, formatValue, formulaRanges, FUNCTION_CATEGORIES, FUNCTION_NAMES, isFormula, isValidName, parseRange, rangeAddress, recalc } from './domain/data/formula.js';
 
-const recalcCells = (cells, sheet) => recalc(cells, sheet?.formulas ?? {}, sheet?.names);
+const recalcCells = (cells, sheet) => recalcSheet(cells, sheet);
 import {
   blockText, boxStats, cellKey, clearBox, cloneSheet, copyBlock, deleteCells, emptySheet, fillBox, findCells, formatBox, inputText,
-  insertCells, jumpEdge, normalizeSheet, parseInput, pasteBlock, replaceIn, setInput, sheetCells, sortBox, tableFromCells, textBlock, usedSize,
+  insertCells, jumpEdge, normalizeSheet, parseInput, pasteBlock, recalcSheet, replaceIn, setInput, sheetCells, sortBox, tableFromCells, textBlock, usedSize,
 } from './domain/data/sheet.js';
 import {
   boxLocked, CELL_STYLES, dependents, expandToMerges, fillSeries, FILTER_OPS, filterStats, goalSeek, invalidCells, linkTarget, listItems, lockedAt,
@@ -369,6 +369,89 @@ function updateToolbarState() {
   if (!el) return;
   for (const b of el.toolbar.querySelectorAll('[data-cmd]')) b.disabled = !enabled(b.dataset.cmd);
   el.toolbar.classList.toggle('disabled', !S.docId);
+  publishUi();
+}
+
+// ── One menu bar and one toolbar: in the data editor layout the main window shows the sheet's menus and tools in
+// its own (the sheet's rows are hidden). The sheet tells it what there is and what is on / enabled; the main
+// window sends the commands back.
+const inChartWindow = params.get('host') === 'chart';
+const unified = () => embed && !inChartWindow && Boolean(settings.workbook);
+const UI_SKIP = new Set(['dock', 'closeWindow', 'detach']);
+let uiQueued = false;
+let uiCatalogLang = null;
+function publishUi() {
+  if (!unified() || uiQueued) return;
+  uiQueued = true;
+  requestAnimationFrame(() => {
+    uiQueued = false;
+    if (!unified()) return;
+    const ids = Object.keys(COMMANDS).filter((id) => !UI_SKIP.has(id));
+    const msg = { type: 'sheet-ui', id: S.docId, enabled: {}, checked: {} };
+    for (const id of ids) {
+      msg.enabled[id] = enabled(id);
+      if (COMMANDS[id].checked) msg.checked[id] = Boolean(COMMANDS[id].checked());
+    }
+    const f = fmtOf(S.active.r, S.active.c) ?? {};
+    msg.fmt = { fmt: f.fmt ?? 'general', color: f.color ?? null, fill: f.fill ?? null, painter: Boolean(S.painter), filter: Boolean(S.filter.on) };
+    if (uiCatalogLang !== lang()) {
+      uiCatalogLang = lang();
+      msg.catalog = {
+        ids,
+        icons: Object.fromEntries(ids.map((id) => [id, COMMANDS[id].icon ?? (COMMANDS[id].swatch ? 'cellStyles' : 'menu')])),
+        keys: Object.fromEntries(ids.filter((id) => COMMANDS[id].key).map((id) => [id, COMMANDS[id].key])),
+        menus: MENUS,
+        drops: { borderMenu: BORDER_ITEMS, condMenu: COND_ITEMS, tableMenu: TABLE_ITEMS, cellStyleMenu: CELL_STYLE_ITEMS },
+        numberFormats: NUMBER_FORMATS,
+      };
+    }
+    send(msg);
+  });
+}
+function applyUnified() {
+  if (!el) return;
+  el.sx.classList.toggle('unified', unified());
+  // In the chart window's bottom panel the sheet is a plain data editor: the formula bar and the cells (its commands
+  // are in the right-click menus and the keys), without the menu bar, the toolbar or the side panels.
+  el.sx.classList.toggle('simple', inChartWindow);
+  // The side panels start right under the main window's toolbar: the file tabs and the formula bar go into the
+  // middle column, over the cells.
+  const main = el.sx.querySelector('.sx-main');
+  const wrap = main?.querySelector(':scope > .sx-gridwrap');
+  if (unified() && wrap) {
+    const center = document.createElement('div');
+    center.className = 'sx-center';
+    main.insertBefore(center, wrap);
+    center.append(el.tabs, el.fbar, wrap);
+  }
+  el.sx.style.setProperty('--sx-bottom-gap', `${unified() ? S.bottomGap ?? 0 : 0}px`);
+  watchFrame();
+  if (unified()) publishUi();
+}
+// The main window lays its chart panel over the bottom of this frame, between the sheet's own panels: it is told
+// where the cells are, and it tells how much room to keep free under them.
+let frameObserver = null;
+function watchFrame() {
+  frameObserver?.disconnect();
+  frameObserver = null;
+  const wrap = el?.sx.querySelector('.sx-main > .sx-center');
+  if (!wrap || !unified() || typeof ResizeObserver !== 'function') return;
+  let last = '';
+  const post = () => {
+    const r = wrap.getBoundingClientRect();
+    const main = wrap.parentElement.getBoundingClientRect();
+    const frame = { left: Math.round(r.left), right: Math.round(document.documentElement.clientWidth - r.right), bottom: Math.round(document.documentElement.clientHeight - main.bottom) };
+    const key = `${frame.left},${frame.right},${frame.bottom}`;
+    if (key === last) return;
+    last = key;
+    send({ type: 'sheet-frame', ...frame });
+  };
+  frameObserver = new ResizeObserver(post);
+  frameObserver.observe(wrap);
+  frameObserver.observe(document.documentElement);
+  for (const p of el.sx.querySelectorAll('.sx-main > .sx-panel')) frameObserver.observe(p);
+  frameObserver.observe(el.sx.querySelector('.sx-main'));
+  post();
 }
 
 /** The window is never narrower than its toolbar (no button is ever hidden). */
@@ -623,6 +706,7 @@ function textWidthOf(text) {
 }
 
 function renderFormulaBar() {
+  publishUi();
   if (!el) return;
   el.namebox.value = S.dragInfo ?? (sel().r0 !== sel().r1 || sel().c0 !== sel().c1 ? `${addressOf(S.active.r, S.active.c)}` : addressOf(S.active.r, S.active.c));
   if (document.activeElement !== el.formula) el.formula.value = S.editing ? S.editing.text : inputText(S.cells, S.sheet, S.active.r, S.active.c);
@@ -1009,6 +1093,24 @@ function receive(m) {
       return;
     }
     case 'focus':
+      focusGrid();
+      return;
+    case 'bottom-gap':
+      S.bottomGap = Math.max(0, Math.round(Number(m.px) || 0));
+      el?.sx.style.setProperty('--sx-bottom-gap', `${unified() ? S.bottomGap : 0}px`);
+      return;
+    case 'ui-hello':
+      // The main window (again) wants the list of commands.
+      uiCatalogLang = null;
+      publishUi();
+      return;
+    case 'run':
+      // A command from the main window's menu bar or toolbar.
+      if (m.id && COMMANDS[m.id] && !UI_SKIP.has(m.id)) { closePop(); run(m.id); }
+      return;
+    case 'set-format':
+      if (m.key === 'fmt') setNumberFormat(String(m.value));
+      else if (['color', 'fill'].includes(m.key)) setFormat({ [m.key]: m.value || null });
       focusGrid();
       return;
     case 'commit':
@@ -2399,6 +2501,78 @@ const COMMANDS = {
   cancelEdit: { icon: 'close', run: () => cancelEdit() },
   commitEdit: { icon: 'check', run: () => (S.editing ? commitEdit() : undefined) },
 };
+// ── Commands of the right-click menus that act on what was clicked (a text field, a name, a function, a tab …).
+function textTarget() {
+  const f = S.textTarget;
+  return f && f.isConnected ? f : null;
+}
+function textEdit(kind) {
+  const f = textTarget();
+  if (!f) return;
+  f.focus();
+  const a = f.selectionStart ?? 0;
+  const b = f.selectionEnd ?? a;
+  const put = (text) => { f.setRangeText(text, f.selectionStart ?? a, f.selectionEnd ?? b, 'end'); f.dispatchEvent(new Event('input', { bubbles: true })); };
+  if (kind === 'selectAll') { f.select(); return; }
+  const chosen = f.value.slice(a, b);
+  if (kind === 'copy' || kind === 'cut') { if (chosen) navigator.clipboard?.writeText(chosen).catch(() => {}); if (kind === 'cut' && !f.readOnly) put(''); return; }
+  if (kind === 'delete' && !f.readOnly) { put(''); return; }
+  if (kind === 'paste' && !f.readOnly) navigator.clipboard?.readText().then((text) => put(text)).catch(() => {});
+}
+const editable = () => { const f = textTarget(); return Boolean(f) && !f.readOnly && !f.disabled; };
+const chosenText = () => { const f = textTarget(); return Boolean(f) && (f.selectionEnd ?? 0) > (f.selectionStart ?? 0); };
+Object.assign(COMMANDS, {
+  textCut: { icon: 'cut', enabled: () => editable() && chosenText(), run: () => textEdit('cut') },
+  textCopy: { icon: 'copy', enabled: chosenText, run: () => textEdit('copy') },
+  textPaste: { icon: 'paste', enabled: editable, run: () => textEdit('paste') },
+  textDelete: { icon: 'clear', enabled: () => editable() && chosenText(), run: () => textEdit('delete') },
+  textSelectAll: { icon: 'selectAll', enabled: () => Boolean(textTarget()?.value), run: () => textEdit('selectAll') },
+  nameGo: { icon: 'goTo', enabled: () => Boolean(S.menuTarget?.name), run: () => { goToName(S.menuTarget.name); focusGrid(); } },
+  nameDelete: { icon: 'trash', enabled: () => has() && Boolean(S.menuTarget?.name), run: () => setName(S.menuTarget.name, null) },
+  fnInsert: { icon: 'functionIcon', enabled: () => has() && Boolean(S.menuTarget?.fn), run: () => insertFunction(S.menuTarget.fn) },
+  objectGo: { icon: 'goToCell', enabled: () => S.menuTarget?.obj != null, run: () => { const b = panels?.objectBox(S.menuTarget.obj); if (b) { selectBox(b); focusGrid(); } } },
+  tabClose: { icon: 'closeTab', enabled: () => Boolean(S.menuDoc), run: () => send({ type: 'close-tab', id: S.menuDoc }) },
+  tabActivate: { icon: 'sheetWindow', enabled: () => Boolean(S.menuDoc) && S.menuDoc !== S.docId, run: () => { if (S.editing) commitEdit(); send({ type: 'activate', id: S.menuDoc }); } },
+});
+const TEXT_ITEMS = ['textCut', 'textCopy', 'textPaste', 'textDelete', '-', 'textSelectAll'];
+const SHEET_ITEMS = ['sheetAdd', 'sheetRename', 'sheetDuplicate', '-', 'sheetLeft', 'sheetRight', '-', 'sheetDelete'];
+/** What a right-click shows: the menu of the thing under the pointer (never the browser's). */
+function contextItems(target) {
+  if (target.closest('input:not([type=checkbox]):not([type=radio]):not([type=color]):not([type=range]), textarea')) {
+    S.textTarget = target.closest('input, textarea');
+    return TEXT_ITEMS;
+  }
+  if (target.closest('.sx-modal')) return null;
+  const sheet = target.closest('[data-psheet]');
+  if (sheet) { S.menuSheet = Number(sheet.dataset.psheet); return SHEET_ITEMS; }
+  const name = target.closest('[data-pname]');
+  if (name) { S.menuTarget = { name: name.dataset.pname }; return ['nameGo', 'nameDelete', '-', 'defineName', 'nameManager']; }
+  const fn = target.closest('[data-pfn]');
+  if (fn) { S.menuTarget = { fn: fn.dataset.pfn }; return ['fnInsert', '-', 'insertFunction', 'autoSum']; }
+  const obj = target.closest('[data-pobj]');
+  if (obj) { S.menuTarget = { obj: Number(obj.dataset.pobj) }; return ['objectGo', '-', 'deleteNote', 'removeLink', 'clearValidation', 'unmergeCells']; }
+  if (target.closest('.sx-panel-left')) { S.menuSheet = S.sheets?.active ?? 0; return ['workbookPanel', '-', 'sheetAdd', 'sheetRename', '-', 'defineName', 'nameManager', 'insertFunction']; }
+  if (target.closest('.sx-panel-right')) return ['propertiesPanel', '-', 'bold', 'italic', 'underline', '-', 'alignLeft', 'alignCenter', 'alignRight', 'wrapText', '-', 'formatCustom', 'formatPainter', 'clearFormats'];
+  const tab = target.closest('[data-tab]');
+  if (tab) { S.menuDoc = tab.dataset.tab; return ['tabActivate', 'tabClose', '-', 'newSheet', 'openFile', 'saveFile']; }
+  if (target.closest('.sx-tabs')) return ['newSheet', 'openFile'];
+  if (target.closest('.sx-status')) return ['zoomIn', 'zoomOut', 'zoom100', '-', 'formulaBar', 'gridlines', 'showFormulas'];
+  if (target.closest('.sx-fbar')) return ['insertFunction', 'autoSum', 'defineName', '-', 'formulaBar'];
+  if (target.closest('.sx-corner')) return ['selectAll', '-', 'clearFormats', 'clearAll'];
+  return CONTEXT;
+}
+let contextBound = false;
+function bindContextMenus() {
+  if (contextBound) return;
+  contextBound = true;
+  document.addEventListener('contextmenu', (event) => {
+    if (event.defaultPrevented) return;
+    event.preventDefault();
+    const items = contextItems(event.target);
+    if (items) openMenu(items, event.clientX, event.clientY, 'context');
+  });
+}
+
 const MENUS = {
   file: ['newSheet', 'openFile', 'importReplace', '-', 'saveFile', 'saveFileAs', 'saveChart', '-', 'print', 'printSelection', '-', ...(embed ? ['detach'] : ['dock', 'closeWindow'])],
   edit: ['undo', 'redo', '-', 'cut', 'copy', 'paste', 'pasteValues', 'pasteFormats', 'pasteTranspose', 'formatPainter', '-', 'fillDown', 'fillRight', 'fillSeries', '-', 'clearContents', 'clearFormats', 'clearAll', '-', 'selectAll', 'selectRegion', 'selectRow', 'selectColumn', 'find', 'replace', 'goTo'],
@@ -2579,6 +2753,7 @@ function onGridKey(event) {
 }
 
 function bind() {
+  bindContextMenus();
   const body = el.body;
   body.addEventListener('wheel', (event) => { if (!(event.ctrlKey || event.metaKey)) return; event.preventDefault(); setZoom(S.zoom + (event.deltaY < 0 ? 0.1 : -0.1)); }, { passive: false });
   body.addEventListener('scroll', () => { queueDraw(); hideAutocomplete(); }, { passive: true });
@@ -2934,6 +3109,7 @@ window.addEventListener('storage', (event) => {
   settings = loadSettings(globalThis.localStorage);
   applyLook();
   renderShell();
+  applyUnified();
   renderAll();
 });
 globalThis.matchMedia?.('(prefers-color-scheme: dark)').addEventListener?.('change', () => applyLook());
@@ -2946,6 +3122,7 @@ function waitForMain() {
 async function start() {
   applyLook();
   renderShell();
+  applyUnified();
   renderAll();
   // Files dropped here open as charts in the main window. (On the desktop the sheet in the main window's data
   // panel is part of the main webview, which takes the drop itself.)

@@ -42,7 +42,7 @@ test('start.cards', 'Start page shows every card; the program card is fixed', as
   for (const id of ['newchart', 'recent', 'actions', 'samples', 'background']) assert(r.cards.includes(id), `card ${id} missing`);
   assert(!r.cards.includes('theme'), 'the start page has no theme card (the user asked for it to go)');
   assert(r.hero && !r.heroHandle && !r.heroInBoard, 'program card must be fixed (no handle / resize, outside the board)');
-  assert(r.samples === 31, `${r.samples} sample tiles`);
+  assert(r.samples === 30, `${r.samples} sample tiles`);
   assert(r.types === CHART_COUNT, `${r.types} new-chart tiles`);
 });
 
@@ -105,9 +105,9 @@ test('chrome.panels', 'Panel buttons fold the gallery, grid and inspector; split
     const open = !['fold-left', 'fold-right', 'fold-bottom'].some((c) => q('.ch-view').classList.contains(c));
     const split = q('[data-split="left"]').getBoundingClientRect(); const before = A.state.settings.leftWidth;
     split.dispatchEvent?.call; const s = q('[data-split="left"]');
-    s.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: split.x + 2, clientY: split.y + 50, button: 0 }));
-    window.dispatchEvent(new MouseEvent('mousemove', { clientX: split.x + 62, clientY: split.y + 50 }));
-    window.dispatchEvent(new MouseEvent('mouseup', {}));
+    s.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: split.x + 2, clientY: split.y + 50, button: 0 }));
+    window.dispatchEvent(new PointerEvent('pointermove', { clientX: split.x + 62, clientY: split.y + 50 }));
+    window.dispatchEvent(new PointerEvent('pointerup', {}));
     return { folded, open, grew: A.state.settings.leftWidth - before };`);
   assert(r.folded, 'panels did not fold');
   assert(r.open, 'panels did not unfold from their rails');
@@ -1969,8 +1969,8 @@ test('layout.dataMain', 'Data in the main area and the chart in the panel: the s
       await A.run('bottomPanel'); await sleep(150);
       // Splitter: dragging it up makes the chart taller.
       const sp = q('.grid-split').getBoundingClientRect(); const y = sp.top + 2;
-      q('.grid-split').dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0, clientX: sp.left + 50, clientY: y }));
-      window.dispatchEvent(new MouseEvent('mousemove', { clientX: sp.left + 50, clientY: y - 60 })); window.dispatchEvent(new MouseEvent('mouseup', {}));
+      q('.grid-split').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, clientX: sp.left + 50, clientY: y }));
+      window.dispatchEvent(new PointerEvent('pointermove', { clientX: sp.left + 50, clientY: y - 60 })); window.dispatchEvent(new PointerEvent('pointerup', {}));
       await sleep(100); out.split = A.state.settings.bottomHeight === 360 && Math.abs(rect('.ch-stage-wrap').height - 360) < 3;
       // Beside: the chart is to the right of the data.
       A.actions.updateSettings({ paneLayout: 'grid-right' }); await sleep(250);
@@ -2039,6 +2039,74 @@ test('chart.window', 'The chart in its own window: types, properties and command
   }
 });
 
+test('chartwin.data-and-menu', 'The chart window has the data editor in its bottom panel (edits reach the chart both ways) and the program right-click menus (chart parts, print)', async () => {
+  await closeAll();
+  await run(`A.actions.updateSettings({ workbook: true, gridStyle: 'simple', dataMain: false }); return 1;`);
+  await openSample('monthly-sales');
+  try {
+    const r = await run(`const out = {};
+      A.run('detachChart');
+      const f = await until(() => q('.web-chart iframe')); const C = await until(() => f.contentWindow?.__mychartmasterChart?.W.doc && f.contentWindow);
+      const CD = C.document;
+      // The bottom panel: the sheet page in a frame of the chart window, on the active chart's data.
+      const frame = await until(() => CD.querySelector('.cw-data:not([hidden]) .cw-data-frame'));
+      const X = await until(() => frame.contentWindow?.__mychartmasterSheet?.S.docId === doc().id && frame.contentWindow.__mychartmasterSheet, 10000);
+      out.panel = CD.querySelector('.cw-split') && !CD.querySelector('.cw-split').hidden && frame.getBoundingClientRect().height >= 130;
+      // A plain data editor (formula bar and cells: no menu bar, toolbar or side panels), under the chart between the side panels.
+      const FD = frame.contentDocument; const vis = (e) => !!e && e.getClientRects().length > 0 && getComputedStyle(e).display !== 'none';
+      out.simple = FD.querySelector('.sx').classList.contains('simple') && !vis(FD.querySelector('.sx-menubar')) && !vis(FD.querySelector('.sx-toolbar')) && !vis(FD.querySelector('.sx-panel-left')) && !vis(FD.querySelector('.sx-panel-right')) && vis(FD.querySelector('.sx-gridwrap'));
+      const dr = CD.querySelector('.cw-data').getBoundingClientRect();
+      out.between = !!CD.querySelector('.ch-center > .cw-data') && dr.left >= CD.querySelector('.pane-left').getBoundingClientRect().right - 2 && dr.right <= CD.querySelector('.pane-right').getBoundingClientRect().left + 2;
+      // Fold buttons say what they do; the left panel is never narrower than the right one may be.
+      out.tips = CD.querySelector('[data-cw-fold]').title === A.t('tip.foldPanel', { name: A.t('chartwin.dataPanel') }) && CD.querySelector('.pane-left [data-fold="left"]').title === A.t('tip.foldPanel', { name: A.t('action.leftPanel') }) && CD.querySelector('.cw-bar [data-fold="right"]').title === A.t('tip.hidePanel', { name: A.t('action.rightPanel') });
+      out.leftMin = CD.querySelector('.pane-left').getBoundingClientRect().width >= 259;
+      // An edit in the chart window's sheet reaches the chart, the main window's sheet shows it (sheet row 2 = data row 1).
+      const M0 = () => q('.ch-sheet-frame').contentWindow.__mychartmasterSheet;
+      X.select(2, 1); X.beginEdit('enter', ''); X.editText('777'); X.commitEdit();
+      out.edit = await until(() => doc().table.rows[1][1] === 777 && String(M0().display(2, 1)) === '777', 5000).then(() => true).catch(() => doc().table.rows[1][1]);
+      // … and one made in the main window's sheet reaches the chart window's.
+      const M = await until(() => q('.ch-sheet-frame')?.contentWindow?.__mychartmasterSheet);
+      M.select(3, 1); M.beginEdit('enter', ''); M.editText('555'); M.commitEdit();
+      out.back = await until(() => X.S.table?.rows?.[1]?.[1] === 555 || String(X.display?.(3, 1) ?? '') === '555', 5000).then(() => true).catch(() => [X.S.table?.rows?.[1]?.[1], X.display?.(3, 1)]);
+      // The panel folds and unfolds with the button on its head (the head stays), and with the bar's toggle.
+      const body = () => CD.querySelector('.cw-data-body');
+      CD.querySelector('[data-cw-fold]').click(); await sleep(100);
+      out.fold = body().hidden && !CD.querySelector('.cw-data').hidden && CD.querySelector('.cw-data-head').getBoundingClientRect().height > 0 && CD.querySelector('[data-cw-fold]').getAttribute('aria-expanded') === 'false' && CD.querySelector('.cw-split').hidden;
+      CD.querySelector('[data-cw-fold]').click(); await sleep(100);
+      out.unfold = !body().hidden && frame.isConnected && frame.getBoundingClientRect().height >= 100;
+      CD.querySelector('.cw-bar [data-fold="bottom"]').click(); await sleep(100);
+      out.barFold = body().hidden;
+      CD.querySelector('.cw-bar [data-fold="bottom"]').click(); await sleep(100);
+      out.barUnfold = !body().hidden;
+      // Right-click on the chart in the chart window: the chart's menu (its part's commands, copy, export, print).
+      const menuText = async () => { const m = await until(() => q('.web-popup iframe')?.contentDocument?.querySelector('[data-id], button, [role=menuitem]') && q('.web-popup iframe').contentDocument); return m.body.innerText; };
+      const mark = CD.querySelector('.ch-canvas svg .mark');
+      const b = mark.getBoundingClientRect();
+      mark.dispatchEvent(new C.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: b.x + 2, clientY: b.y + 2 }));
+      const text = await menuText();
+      out.menu = text.includes(A.t('action.print').replace('…', '')) && text.includes(A.t('context.hideSeries'));
+      await A.popups.closeAll(); for (const el of qa('.web-popup, .web-popup-shield')) el.remove(); A.popups.frames.clear();
+      // The properties panel too: the chart's menu, not the browser's.
+      const insp = CD.querySelector('.ch-inspector .pane-head');
+      const e = new C.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 10, clientY: 10 });
+      insp.dispatchEvent(e);
+      out.inspector = e.defaultPrevented && (await menuText()).includes(A.t('action.print').replace('…', ''));
+      await A.popups.closeAll(); for (const el of qa('.web-popup, .web-popup-shield')) el.remove(); A.popups.frames.clear();
+      // With no chart open the window keeps its panels and bars; the middle offers new chart, open, import and close.
+      for (const d of [...A.state.docs]) await A.actions.closeDoc(d, { force: true });
+      await until(() => !C.__mychartmasterChart.W.doc && !CD.querySelector('.cw-empty').hidden, 5000);
+      const vis2 = (e) => !!e && e.getClientRects().length > 0 && getComputedStyle(e).display !== 'none';
+      out.empty = vis2(CD.querySelector('.ch-types')) && vis2(CD.querySelector('.ch-inspector')) && vis2(CD.querySelector('.cw-data')) && ['newChart', 'open', 'importData', 'attachChart'].every((id) => CD.querySelector('.cw-empty [data-command="' + id + '"]'));
+      CD.querySelector('.cw-empty [data-command="newChart"]').click();
+      out.emptyNew = await until(() => A.state.docs.length === 1 && C.__mychartmasterChart.W.doc && CD.querySelector('.cw-empty').hidden, 5000).then(() => true).catch(() => false);
+      return out;`);
+    for (const [k, v] of Object.entries(r)) assert(v === true, `${k}: ${JSON.stringify(v)}`);
+  } finally {
+    await run(`A.actions.updateSettings({ workbook: false }); return 1;`);
+    await closeAll();
+  }
+});
+
 test('workbook.layout', 'The main window is the data editor: only the sheet with its workbook and cell panels; charts open in the chart window', async () => {
   await closeAll();
   await run(`A.actions.updateSettings({ workbook: true, gridStyle: 'simple', dataMain: false, sheetLeftPanel: true, sheetRightPanel: true, sheetLeftWidth: 240, sheetRightWidth: 300 }); return 1;`);
@@ -2051,11 +2119,17 @@ test('workbook.layout', 'The main window is the data editor: only the sheet with
       const X = await until(() => W.__mychartmasterSheet?.S.docId === doc().id && W.__mychartmasterSheet, 10000);
       // Only the sheet in the main window: no gallery, chart stage, inspector or data panel head.
       const view = q('.ch-view');
-      out.workbook = view.classList.contains('workbook') && !shown(q('.ch-gallery')) && !shown(q('.ch-stage-wrap')) && !shown(q('.ch-inspector')) && !shown(q('.pane-grid > .pane-head'));
+      out.workbook = view.classList.contains('workbook') && !shown(q('.ch-gallery')) && !shown(q('.ch-inspector')) && !shown(q('.pane-grid > .pane-head'));
+      // The chart panel lies at the bottom, between the sheet's left and right panels.
+      await until(() => D.querySelector('.sx-panel-left') && Math.abs(q('.ch-stage-wrap').getBoundingClientRect().left - f.getBoundingClientRect().left - D.querySelector('.sx-panel-left').getBoundingClientRect().right) <= 3, 5000).catch(() => null);
+      out.chartPanel = shown(q('.ch-stage-wrap')) && Math.abs(q('.ch-stage-wrap').getBoundingClientRect().left - f.getBoundingClientRect().left - D.querySelector('.sx-panel-left').getBoundingClientRect().right) <= 3;
       out.fills = f.getBoundingClientRect().width >= view.getBoundingClientRect().width - 2 && f.getBoundingClientRect().height >= view.getBoundingClientRect().height - 40;
       // The main menus and toolbar are about data; the chart is the chart window's.
-      out.menus = A.menus.menusNow() === A.menus.WORKBOOK_MENUS && !q('#toolbar [data-command="prevType"]') && !q('#toolbar [data-command="cycleLegend"]') && !!q('#toolbar [data-command="detachChart"]') && !!q('#toolbar [data-command="chartWindowFromSelection"]');
-      const unknown = Object.values(A.menus.WORKBOOK_MENUS).flat().concat(A.menus.WORKBOOK_TOOLBAR.flat()).filter((x) => typeof x === 'string' && x !== '-' && !A.commands[x]);
+      // One menu bar and one toolbar: the program's and the sheet's commands (sx:…) together; the sheet's own bars are hidden.
+      await until(() => q('#toolbar [data-command="sx:bold"]'), 8000).catch(() => null);
+      const menus = A.menus.menusNow();
+      out.menus = ['file', 'edit', 'view', 'insert', 'format', 'formulas', 'data', 'review', 'chart', 'help'].every((k) => Array.isArray(menus[k])) && !q('#toolbar [data-command="prevType"]') && !q('#toolbar [data-command="cycleLegend"]') && !!q('#toolbar [data-command="detachChart"]') && !!q('#toolbar [data-command="sx:bold"]') && D.querySelector('.sx').classList.contains('unified') && !shown(D.querySelector('.sx-menubar')) && !shown(D.querySelector('.sx-toolbar'));
+      const unknown = Object.values(menus).flat().concat(A.menus.WORKBOOK_TOOLBAR.flat()).filter((x) => typeof x === 'string' && x !== '-' && !A.commands[x]);
       out.known = unknown.length === 0 || unknown.join(',');
       // The panels beside the cells.
       const left = await until(() => D.querySelector('.sx-panel-left .sx-pitem[data-psheet]') && D.querySelector('.sx-panel-left'));
@@ -2084,8 +2158,9 @@ test('workbook.layout', 'The main window is the data editor: only the sheet with
       const W2 = (await until(() => q('.ch-sheet-frame').contentWindow.__mychartmasterSheet?.S.docId && q('.ch-sheet-frame').contentWindow)); const X2 = W2.__mychartmasterSheet;
       const openedBefore = window.__opened.length;
       X2.selectBox({ r0: 1, r1: 4, c0: 0, c1: 1 }); await X2.run('makeChart');
-      await until(() => q('.web-chart iframe') || window.__opened.slice(openedBefore).some((u) => u.includes('viewer=chart')));
-      out.chartWindow = A.state.docs.length === 1 && doc().chart.dataRange?.r0 === 0 && doc().chart.dataRange?.r1 === 3;
+      // The chart shows in the bottom panel (between the sheet's panels); the chart window opens only when asked for.
+      await until(() => doc().chart.dataRange?.r1 === 3, 5000).catch(() => null);
+      out.chartWindow = A.state.docs.length === 1 && doc().chart.dataRange?.r0 === 0 && doc().chart.dataRange?.r1 === 3 && shown(q('.ch-stage-wrap')) && window.__opened.length === openedBefore;
       return out;`);
     for (const [k, v] of Object.entries(r)) assert(v === true, `${k} = ${v} ${JSON.stringify(r)}`);
   } finally {

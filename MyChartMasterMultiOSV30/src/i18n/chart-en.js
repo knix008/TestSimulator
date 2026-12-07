@@ -18,12 +18,12 @@ export default {
   'welcome.title': 'Welcome to MyChartMaster',
   'welcome.text': 'Type data into the grid or import a file and it becomes a chart at once. Change its type, refine colours and titles, and export it as a picture or a document.',
   'welcome.point1': 'The tutorial shows how to make a chart, step by step, in the real program.',
-  'welcome.point2': '31 sample charts and 108 chart types to try at once.',
+  'welcome.point2': '30 sample charts and 108 chart types to try at once.',
   'welcome.point3': "The user's guide and the tutorial document are in the Help menu.",
   'welcome.sample': 'Open a sample',
 
   // ── menus
-  'menu.file': 'File', 'menu.edit': 'Edit', 'menu.view': 'View', 'menu.data': 'Data', 'menu.chart': 'Chart', 'menu.help': 'Help', 'menu.home': 'Home',
+  'menu.file': 'File', 'menu.edit': 'Edit', 'menu.view': 'View', 'menu.insert': 'Insert', 'menu.format': 'Format', 'menu.formulas': 'Formulas', 'menu.review': 'Review', 'menu.data': 'Data', 'menu.chart': 'Chart', 'menu.help': 'Help', 'menu.home': 'Home',
   'submenu.sampleList': 'Sample charts', 'submenu.exportAs': 'Export as', 'submenu.exportData': 'Export data', 'submenu.copyAs': 'Copy',
   'submenu.columnType': 'Column type', 'submenu.legend': 'Legend position', 'submenu.palettes': 'Colour palette', 'submenu.chartBackground': 'Chart background',
   'submenu.panels': 'Panels', 'submenu.zoom': 'Zoom', 'submenu.appearance': 'Appearance',
@@ -93,7 +93,8 @@ export default {
   'palette.vivid': 'Vivid', 'palette.office': 'Office', 'palette.tableau': 'Tableau 10', 'palette.category10': 'Category 10', 'palette.pastel': 'Pastel', 'palette.earth': 'Earth',
   'palette.ocean': 'Ocean', 'palette.sunset': 'Sunset', 'palette.forest': 'Forest', 'palette.berry': 'Berry', 'palette.neon': 'Neon', 'palette.mono': 'Mono blue',
   'layout.grid-bottom': 'Grid below', 'layout.grid-right': 'Grid on the right', 'layout.chart-only': 'Chart only', 'layout.gridSheet': 'Data as an Excel-like sheet', 'layout.gridSimple': 'Data as a simple table',
-  'action.detachChart': 'Chart in its own window', 'action.attachChart': 'Dock chart window', 'chartwin.title': 'Chart', 'chartwin.toolbar': 'Chart tools', 'chartwin.noChart': 'No chart is open. Open or make one in the main window.', 'chartwin.waiting': 'Connecting to the main window…', 'chartwin.noMain': 'Not connected to the main window.', 'chartwin.detachedNote': 'The chart is in its own window',
+  'chartwin.dataPanel': 'Data editor', 'chartwin.foldData': 'Fold the data editor', 'chartwin.unfoldData': 'Unfold the data editor',
+  'action.detachChart': 'Chart in its own window', 'action.attachChart': 'Dock chart window', 'chartwin.title': 'Chart', 'chartwin.toolbar': 'Chart tools', 'chartwin.noChart': 'No data is open. Make a new chart or open a file or data.', 'chartwin.openFile': 'Open file…', 'chartwin.closeWindow': 'Close chart window', 'chartwin.waiting': 'Connecting to the main window…', 'chartwin.noMain': 'Not connected to the main window.', 'chartwin.detachedNote': 'The chart is in its own window',
   'layout.dataMain': 'Swap chart and data', 'layout.chartBelow': 'Chart below', 'layout.chartRight': 'Chart on the right', 'layout.chartPane': 'Chart', 'action.chartPanel': 'Chart panel',
 
   // ── formats
@@ -141,6 +142,7 @@ export default {
   'tabs.closeOthers': 'Close other charts', 'tabs.next': 'Next / previous chart',
   'copy.image': 'Chart picture', 'copy.data': 'Table', 'copy.cells': 'Cells', 'copy.text': 'Text',
   'context.hideSeries': 'Hide this series', 'context.seriesColor': 'Series colour…', 'context.useAsCategory': 'Use "{name}" as the category (X)', 'context.addSeries': 'Add "{name}" as a series',
+  'context.textField': 'Text field', 'context.toolbar': 'Toolbar', 'context.tabs': 'Tabs',
   'context.removeSeries': 'Remove "{name}" from the series', 'context.useType': 'Switch to this type', 'context.newOfType': 'New chart of this type', 'context.openSample': 'Open sample',
   'context.copyFileName': 'Copy file name', 'context.fileName': 'File name', 'context.copyPath': 'Copy path', 'context.path': 'Path', 'context.openFile': 'Open', 'context.openInFolder': 'Open from this folder…',
   'context.shuffleBackground': 'Change moving background',
@@ -326,4 +328,8 @@ export default {
   'seriesIn.rows': "Rows (horizontal)",
   'inspector.dataViewHint': "Drag over cells in the table and press \"Chart the selected cells\" to draw only that part. Set \"Series in\" to rows to draw data typed across.",
   "action.workbookPanel": "Workbook panel (sheets, names, functions)", "action.propertiesPanel": "Cell properties panel", "layout.workbook": "Data editor layout (charts in the chart window)", "action.chartWindowFromSelection": "Chart the selection in the chart window",
+  "tip.foldPanel": "Fold the {name}",
+  "tip.unfoldPanel": "Unfold the {name}",
+  "tip.hidePanel": "Hide the {name}",
+  "tip.showPanel": "Show the {name}",
 };

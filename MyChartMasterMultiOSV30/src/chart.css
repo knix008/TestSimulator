@@ -249,6 +249,8 @@ html[data-mode="dark"] .follow-text .dir-1 { color: #b3cdff; background: #14233f
 .ch-view[data-layout="grid-right"].fold-bottom .pane-grid .pane-title { writing-mode: vertical-rl; }
 .ch-view[data-layout="grid-right"].fold-bottom .pane-grid .pane-head > .icon { display: none; }
 body.row-resizing, body.row-resizing * { cursor: row-resize !important; user-select: none; }
+/* While a panel is resized the frames (the sheet) must not take the pointer: the drag would stop over them. */
+body.row-resizing iframe, body.col-resizing iframe { pointer-events: none !important; }
 body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-select: none; }
 
 /* Gallery */
@@ -631,11 +633,45 @@ html.is-chartwin #app:not(:empty) { display: block; height: 100vh; min-width: 0;
 .cw-bar .grow { flex: 1; }
 .cw-dock { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .cw-host { flex: 1; min-height: 0; display: flex; }
-.cw-empty { flex: 1; display: flex; align-items: center; justify-content: center; padding: 20px; }
+.cw-empty { position: absolute; inset: 0; z-index: 6; display: flex; align-items: center; justify-content: center; padding: 20px; background: var(--canvas-bg, var(--bg)); }
+.cw-empty[hidden] { display: none; }
+html.is-chartwin .ch-stage-wrap { position: relative; }
+.cw-empty-card { display: flex; flex-direction: column; align-items: center; gap: 14px; max-width: 560px; padding: 24px 28px; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.08); text-align: center; }
+.cw-empty-title { display: flex; align-items: center; gap: 10px; }
+.cw-empty-title > .icon { width: 28px; height: 28px; color: var(--accent); flex: none; }
+.cw-empty-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.cw-empty-actions .button { display: inline-flex; align-items: center; gap: 6px; }
+/* The chart window's bottom panel: the data editor (the sheet page in a frame), resized with the splitter above it. */
+.cw-split { flex: none; height: 6px; cursor: row-resize; background: var(--panel); border-top: 1px solid var(--hairline); border-bottom: 1px solid var(--hairline); }
+.cw-split:hover { background: var(--hover, var(--panel)); }
+.cw-data { flex: none; min-height: 140px; display: flex; flex-direction: column; background: var(--bg); order: 9; }
+.ch-center > .cw-split { order: 8; }
+.cw-data.folded { min-height: 0; border-top: 1px solid var(--hairline); }
+/* The head is a panel head like the others (pane-head, pane-fold): only what differs here. */
+.cw-data-head { flex: none; user-select: none; }
+.cw-data.folded .cw-data-head { border-bottom: 0; }
+.cw-data-head .grow { flex: 1; }
+.cw-data-body { flex: 1; min-height: 0; display: flex; }
+.cw-data-body[hidden] { display: none; }
+.cw-split[hidden], .cw-data[hidden] { display: none; }
+.cw-data-frame { flex: 1; width: 100%; height: 100%; border: 0; background: var(--bg); }
+html.cw-resizing .cw-data-frame { pointer-events: none; }
+html.cw-resizing { cursor: row-resize; }
 
-/* ── The workbook layout (settings.workbook): the main window is the data editor. The gallery, the chart stage and the
-   inspector are the chart window's; the sheet (with its own workbook and cell panels) fills the window. */
-.ch-view.workbook > .pane-left, .ch-view.workbook > .pane-right, .ch-view.workbook > .pane-rail, .ch-view.workbook > .splitter,
-.ch-view.workbook .ch-stage-wrap, .ch-view.workbook .grid-split, .ch-view.workbook .pane-grid > .pane-head, .ch-view.workbook .ch-sheet-tabs { display: none !important; }
+/* ── The workbook layout (settings.workbook): the main window is the data editor. The sheet (with its own workbook
+   and cell panels) fills the middle; the chart sits in the bottom panel (as with the data in the main area) until it
+   is in the chart window. The gallery and the inspector are the chart window's. */
+.ch-view.workbook > .pane-left, .ch-view.workbook > .pane-right, .ch-view.workbook > .pane-rail, .ch-view.workbook > .splitter:not(.grid-split),
+.ch-view.workbook .pane-grid > .pane-head, .ch-view.workbook .ch-sheet-tabs, .ch-view.workbook .pane-swap { display: none !important; }
+.ch-view.workbook.chart-detached .ch-stage-wrap { display: flex !important; }
+.ch-view.workbook.chart-detached:not(.fold-chart) .grid-split { display: block !important; }
+.ch-view.workbook[data-layout="chart-only"] .pane-grid { display: flex !important; }
+.ch-view.workbook[data-layout="chart-only"]:not(.fold-chart) .grid-split { display: block !important; }
 .ch-view.workbook .pane-grid { order: 1; flex: 1 1 auto !important; min-width: 0; min-height: 0; border: 0 !important; }
 .ch-view.workbook .ch-sheet-body, .ch-view.workbook .ch-detached { flex: 1; min-height: 0; }
+/* The chart panel between the sheet's left and right panels (their edges come from the sheet: --wb-left / --wb-right). */
+.ch-view.workbook .ch-center { position: relative; }
+.ch-view.workbook .ch-stage-wrap { position: absolute !important; left: var(--wb-left, 0px); right: var(--wb-right, 0px); bottom: var(--wb-bottom, 0px); height: var(--bottom-height); flex: none !important; z-index: 3; border-left: 1px solid var(--border); border-right: 1px solid var(--border); }
+.ch-view.workbook.fold-chart .ch-stage-wrap { height: auto; }
+.ch-view.workbook:not(.fold-chart) .grid-split { position: absolute !important; left: var(--wb-left, 0px); right: var(--wb-right, 0px); bottom: calc(var(--bottom-height) + var(--wb-bottom, 0px)); height: 7px; margin: 0; z-index: 4; display: block !important; touch-action: none; }
+.ch-view.workbook .grid-split:hover { background: var(--accent-soft, var(--hover, var(--panel))); }

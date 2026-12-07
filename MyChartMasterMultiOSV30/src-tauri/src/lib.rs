@@ -454,7 +454,8 @@ async fn list_files(dir: PathBuf, extensions: Vec<String>) -> Result<Vec<PathBuf
 /// It is shown by `popup_ready` / `place_popup` once drawn, so it never flashes
 /// empty. Async: creating a window from a synchronous command deadlocks on Windows.
 #[tauri::command]
-async fn open_popup(app: AppHandle, kind: String, x: f64, y: f64, width: f64, height: f64, show: Option<bool>) -> Result<(), String> {
+#[allow(clippy::too_many_arguments)]
+async fn open_popup(app: AppHandle, kind: String, x: f64, y: f64, width: f64, height: f64, show: Option<bool>, owner: Option<String>, center_on_owner: Option<bool>) -> Result<(), String> {
     if !POPUP_KINDS.contains(&kind.as_str()) {
         return Err(format!("unknown popup {kind}"));
     }
@@ -463,7 +464,23 @@ async fn open_popup(app: AppHandle, kind: String, x: f64, y: f64, width: f64, he
     static CREATING: Mutex<()> = Mutex::new(());
     let _guard = CREATING.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     let label = format!("popup-{kind}");
+    // The window the popup belongs to: the main window, or the chart window for a menu asked for from there
+    // (an owned window brings its owner forward when it shows).
+    let owner_label = owner.filter(|o| o == "doc-chart" && app.get_webview_window(o).is_some()).unwrap_or_else(|| "main".to_string());
+    // A dialog of the chart window is centred over it (the page only knows the main window's place).
+    let (mut x, mut y) = (x, y);
+    if center_on_owner.unwrap_or(false) && owner_label != "main" {
+        if let Some(o) = app.get_webview_window(&owner_label) {
+            if let (Ok(pos), Ok(size), Ok(scale)) = (o.outer_position(), o.outer_size(), o.scale_factor()) {
+                let (ox, oy) = (pos.x as f64 / scale, pos.y as f64 / scale);
+                let (ow, oh) = (size.width as f64 / scale, size.height as f64 / scale);
+                x = ox + (ow - width) / 2.0;
+                y = oy + ((oh - height) / 2.0).max(40.0);
+            }
+        }
+    }
     if let Some(window) = app.get_webview_window(&label) {
+        set_popup_owner(&app, &window, &owner_label);
         let _ = window.set_size(tauri::LogicalSize::new(width, height));
         let _ = window.set_position(tauri::LogicalPosition::new(x, y));
         let _ = app.emit_to(label.as_str(), "popup-refresh", kind.clone());
@@ -500,8 +517,32 @@ async fn open_popup(app: AppHandle, kind: String, x: f64, y: f64, width: f64, he
     if let Some(main) = app.get_webview_window("main") {
         builder = builder.parent(&main).map_err(|error| error.to_string())?;
     }
-    builder.build().map_err(|error| error.to_string())?;
+    let window = builder.build().map_err(|error| error.to_string())?;
+    if owner_label != "main" {
+        set_popup_owner(&app, &window, &owner_label);
+    }
     Ok(())
+}
+
+/// Makes `owner` the popup's owner window (Windows: GWLP_HWNDPARENT); elsewhere the popup keeps its parent.
+fn set_popup_owner(app: &AppHandle, popup: &WebviewWindow, owner: &str) {
+    #[cfg(windows)]
+    {
+        #[link(name = "user32")]
+        extern "system" {
+            fn SetWindowLongPtrW(hwnd: *mut std::ffi::c_void, index: i32, value: isize) -> isize;
+        }
+        const GWLP_HWNDPARENT: i32 = -8;
+        let (Some(target), Ok(popup_hwnd)) = (app.get_webview_window(owner), popup.hwnd()) else { return };
+        let Ok(owner_hwnd) = target.hwnd() else { return };
+        unsafe {
+            SetWindowLongPtrW(popup_hwnd.0 as _, GWLP_HWNDPARENT, owner_hwnd.0 as isize);
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (app, popup, owner);
+    }
 }
 
 /// Moves (`edge` = None) or resizes the window with the mouse, from a press in the page (the menu bar's

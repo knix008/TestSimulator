@@ -67,9 +67,28 @@ export class ChartView {
   }
 
   foldButton(which) {
+    const tip = this.foldTip(which, true);
+    return `<button class="icon-button pane-fold" data-fold="${which}" title="${escapeHtml(tip)}" aria-label="${escapeHtml(tip)}">${icon({ left: 'panelLeft', right: 'panelRight', bottom: 'panelBottom' }[which])}</button>`;
+  }
+
+  /** A fold button's tip: what pressing it does to which panel ("… 접기" while open, "… 펴기" while folded). */
+  foldTip(which, open, button = null) {
     const t = this.api.t;
-    const key = { left: 'action.leftPanel', right: 'action.rightPanel', bottom: 'action.bottomPanel' }[which];
-    return `<button class="icon-button pane-fold" data-fold="${which}" title="${escapeHtml(t(key))}" aria-label="${escapeHtml(t(key))}">${icon({ left: 'panelLeft', right: 'panelRight', bottom: 'panelBottom' }[which])}</button>`;
+    // The bottom fold on the chart's bar (data in the main area) folds the chart; elsewhere it is the data's.
+    const key = which === 'left' ? 'action.leftPanel' : which === 'right' ? 'action.rightPanel' : button?.closest('.ch-stage-bar') ? 'action.chartPanel' : 'action.bottomPanel';
+    return t(open ? 'tip.foldPanel' : 'tip.unfoldPanel', { name: t(key) });
+  }
+
+  /** The narrowest the properties panel may be (and, in the chart window, the chart types panel too). */
+  sideMin() {
+    return Math.max(260, this.inspector?.minWidth ?? 0);
+  }
+
+  setFoldState(button, open) {
+    const tip = this.foldTip(button.dataset.fold, open, button);
+    button.setAttribute('aria-expanded', String(open));
+    button.title = tip;
+    button.setAttribute('aria-label', tip);
   }
 
   destroy() {
@@ -164,18 +183,44 @@ export class ChartView {
    */
   applyMain() {
     const s = this.api.settings();
-    const main = Boolean(this.api.grid.dataMain?.());
+    // The workbook layout (the main window edits data): the sheet in the middle, the chart in the bottom panel
+    // until it has a window of its own.
+    const workbook = Boolean(this.api.grid.workbook?.());
+    const main = workbook || Boolean(this.api.grid.dataMain?.());
     const r = this.root;
     const changed = r.classList.contains('data-main') !== main;
     r.classList.toggle('data-main', main);
     // With the chart in its own window the data panel is never folded away (it is all there is).
     const chartOut = Boolean(this.api.grid.chartDetached?.());
-    // The workbook layout (the main window edits data; charts are in the chart window): the sheet is all there is.
-    const workbook = Boolean(this.api.grid.workbook?.());
     r.classList.toggle('workbook', workbook);
-    r.classList.toggle('fold-bottom', !workbook && !s.showBottomPanel && !main && !chartOut);
-    r.classList.toggle('fold-chart', !workbook && !s.showBottomPanel && main);
+    r.classList.toggle('fold-bottom', !s.showBottomPanel && !main && !chartOut);
+    r.classList.toggle('fold-chart', !s.showBottomPanel && main);
     if (changed) this.renderStageBar();
+    this.watchBottomGap();
+  }
+
+  /**
+   * The data editor layout: the chart panel lies over the bottom of the sheet's frame, between the sheet's own left
+   * and right panels; the sheet keeps that much room free under its cells (it is told the height).
+   */
+  watchBottomGap() {
+    if (!this.gapObserver && typeof ResizeObserver === 'function') {
+      this.gapObserver = new ResizeObserver(() => this.sendBottomGap());
+      this.gapObserver.observe(this.root.querySelector('.ch-stage-wrap'));
+      this.gapObserver.observe(this.root);
+    }
+    requestAnimationFrame(() => this.sendBottomGap());
+  }
+
+  sendBottomGap() {
+    const r = this.root;
+    const on = r.classList.contains('workbook');
+    const wrap = r.querySelector('.ch-stage-wrap');
+    const split = r.querySelector('.grid-split');
+    const px = on ? Math.round((wrap?.offsetHeight ?? 0) + (split && split.offsetParent ? split.offsetHeight : 0)) : 0;
+    if (px === this.bottomGap) return;
+    this.bottomGap = px;
+    this.api.grid.bottomGap?.(px);
   }
 
   applyLayout() {
@@ -185,14 +230,15 @@ export class ChartView {
     r.classList.toggle('fold-left', !s.showLeftPanel);
     r.classList.toggle('fold-right', !s.showRightPanel);
     this.applyMain();
-    r.style.setProperty('--left-width', `${s.leftWidth}px`);
+    // In the chart window the chart types panel is never narrower than the properties panel can be.
+    r.style.setProperty('--left-width', `${this.api.chartWindow ? Math.max(s.leftWidth, this.sideMin()) : s.leftWidth}px`);
     r.style.setProperty('--right-width', `${Math.max(s.rightWidth, this.inspector?.minWidth ?? 0)}px`);
     r.style.setProperty('--bottom-height', `${s.bottomHeight}px`);
     r.style.setProperty('--grid-width', `${s.gridWidth}px`);
     r.style.setProperty('--row-height', `${s.rowHeight}px`);
     for (const b of r.querySelectorAll('[data-fold]')) {
       const open = { left: s.showLeftPanel, right: s.showRightPanel, bottom: s.showBottomPanel }[b.dataset.fold];
-      b.setAttribute('aria-expanded', String(open));
+      this.setFoldState(b, Boolean(open));
     }
   }
 
@@ -233,7 +279,8 @@ export class ChartView {
       ${btn('copyImage', 'copyImage')}
       ${btn('exportChart', 'exportChart', '', 'primary')}${this.api.chartWindow ? '' : btn('detachChart', 'chartWindow', '', 'ch-detach-chart')}${tail}`;
     if (head) bar.insertAdjacentHTML('afterbegin', head);
-    bar.querySelector('[data-fold]')?.setAttribute('aria-expanded', String(s.showBottomPanel));
+    const fold = bar.querySelector('[data-fold]');
+    if (fold) this.setFoldState(fold, Boolean(s.showBottomPanel));
   }
 
   renderGridTools() {
@@ -414,17 +461,23 @@ export class ChartView {
         this.api.onContext(event, 'chart', { part, series: m && m.dataset.s !== '' ? Number(m.dataset.s) : legendItem && legendItem.dataset.legend !== '' ? Number(legendItem.dataset.legend) : null, row: m && m.dataset.r !== '' ? Number(m.dataset.r) : null, axis: axisTitle?.dataset.axis ?? null });
       }
       else if (event.target.closest('[data-chart-type]')) { event.preventDefault(); this.api.onContext(event, 'type', { id: event.target.closest('[data-chart-type]').dataset.chartType }); }
+      // The chart's own panels (inspector, the bar over the chart): the chart's menu (copy, export, print …).
+      else if (event.target.closest('.ch-inspector, .ch-stage-bar, .ch-stage-wrap') && !event.target.closest('input, textarea, select, [contenteditable]')) {
+        event.preventDefault();
+        this.api.onContext(event, 'chart', { part: 'plot', series: null, row: null, axis: null });
+      }
     });
     // Splitters: drag to resize the panels (sizes are settings).
-    r.addEventListener('mousedown', (event) => {
+    r.addEventListener('pointerdown', (event) => {
       const split = event.target.closest('[data-split]');
       if (!split || event.button !== 0) return;
       event.preventDefault();
+      try { split.setPointerCapture(event.pointerId); } catch { /* a synthetic event */ }
       const which = split.dataset.split;
       const s = this.api.settings();
       const startX = event.clientX;
       const startY = event.clientY;
-      const side = this.api.settings().paneLayout === 'grid-right';
+      const side = this.api.settings().paneLayout === 'grid-right' && !r.classList.contains('workbook');
       const start = { left: s.leftWidth, right: s.rightWidth, bottom: side ? s.gridWidth : s.bottomHeight }[which];
       document.body.classList.add(which === 'bottom' && !side ? 'row-resizing' : 'col-resizing');
       const move = (e) => {
@@ -432,13 +485,14 @@ export class ChartView {
         const dy = e.clientY - startY;
         const value = which === 'left' ? start + dx : which === 'right' ? start - dx : side ? start - dx : start - dy;
         const key = which === 'left' ? 'leftWidth' : which === 'right' ? 'rightWidth' : side ? 'gridWidth' : 'bottomHeight';
-        const limited = Math.round(Math.max(which === 'bottom' ? (side ? 240 : this.root.classList.contains('data-main') ? 160 : 90) : which === 'left' ? 180 : Math.max(260, this.inspector?.minWidth ?? 0), Math.min(which === 'bottom' && !side ? this.root.clientHeight - 160 : 900, value)));
+        const limited = Math.round(Math.max(which === 'bottom' ? (side ? 240 : this.root.classList.contains('data-main') ? 160 : 90) : which === 'left' ? (this.api.chartWindow ? this.sideMin() : 180) : this.sideMin(), Math.min(which === 'bottom' && !side ? this.root.clientHeight - 160 : 900, value)));
         this.api.updateSettings({ [key]: limited }, { quiet: true });
         this.applyLayout();
       };
-      const up = () => { window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up); document.body.classList.remove('row-resizing', 'col-resizing'); this.api.onLayoutChanged(); };
-      window.addEventListener('mousemove', move);
-      window.addEventListener('mouseup', up);
+      const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up); document.body.classList.remove('row-resizing', 'col-resizing'); this.api.onLayoutChanged(); };
+      window.addEventListener('pointermove', move);
+      window.addEventListener('pointerup', up);
+      window.addEventListener('pointercancel', up);
     });
   }
 }

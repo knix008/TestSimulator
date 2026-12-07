@@ -5,8 +5,7 @@
 //   bd: 'tblr'                          the drawn sides of a cell (top, bottom, left, right)
 //   cf: { k, g, color? }                a conditional format; cells with the same g form one rule's range
 import { cellText } from './table.js';
-import { recalc } from './formula.js';
-import { cellKey, cloneSheet, emptySheet, parseInput } from './sheet.js';
+import { cellKey, cloneSheet, emptySheet, parseInput, recalcSheet } from './sheet.js';
 
 const SIDES = 'tblr';
 const sortSides = (text) => [...new Set(String(text ?? ''))].filter((s) => SIDES.includes(s)).sort((a, b) => SIDES.indexOf(a) - SIDES.indexOf(b)).join('');
@@ -206,7 +205,7 @@ export function removeDuplicates(cells, sheet, box, cols = null) {
     const values = keep[r - r0];
     for (let c = box.c0; c <= box.c1; c++) { delete s.formulas[cellKey(r, c)]; while (out[r].length <= c) out[r].push(null); out[r][c] = values ? values[c - box.c0] : null; }
   }
-  return { cells: recalc(out, s.formulas, s.names), sheet: s, removed: rows - keep.length };
+  return { cells: recalcSheet(out, s), sheet: s, removed: rows - keep.length };
 }
 
 const TEXT_TOOLS = {
@@ -236,7 +235,7 @@ export function transformText(cells, sheet, box, tool) {
       if (value !== v) { out[r][c] = value; changed++; }
     }
   }
-  return { cells: recalc(out, s.formulas, s.names), sheet: s, changed };
+  return { cells: recalcSheet(out, s), sheet: s, changed };
 }
 
 /** Delimiters of "text to columns". */
@@ -266,7 +265,7 @@ export function textToColumns(cells, sheet, box, delimiter, { merge = true } = {
       out[r][c + i] = r === 0 ? (p === '' ? null : p) : parseInput(p);
     });
   }
-  return { cells: recalc(out, s.formulas, s.names), sheet: s, cols };
+  return { cells: recalcSheet(out, s), sheet: s, cols };
 }
 
 /** A clipboard block (./sheet.js copyBlock / textBlock) turned on its side: rows become columns. */

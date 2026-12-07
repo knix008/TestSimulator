@@ -41,7 +41,7 @@ test('at least 100 chart types in 9 groups of 12, each with roles and its own ic
 });
 
 test('every sample draws without error, with marks, in both languages and sizes', () => {
-  assert.equal(SAMPLES.length, 31);
+  assert.equal(SAMPLES.length, 30);
   for (const s of SAMPLES) assert.ok(CHART_IDS.includes(s.type), s.id);
   for (const s of SAMPLES) {
     assert.ok(SAMPLE_GROUPS.some((g) => g.id === s.group), s.id);

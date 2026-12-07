@@ -29,6 +29,7 @@ import { bindSteppers } from './stepper.js';
 import { AnimatedBackground } from './ui/background.js';
 import { sampleIcon, startPageHtml } from './ui/startpage.js';
 import { startBoard } from './ui/startboard.js';
+import { editField, fieldItems, isTextField } from './ui/fieldmenu.js';
 import { STEPS as TUTORIAL_STEPS, Tutorial } from './ui/tutorial.js';
 import { ChartView } from './views/chartview.js';
 
@@ -426,16 +427,17 @@ function setChartTheme(id) {
  * The chart draws only the cells chosen with the mouse in the grid (or, with newChart, a new chart is made from them).
  * One selected cell is not enough: the whole column(s) of that cell are meant then.
  */
-function chartFromSelection({ newChart: asNew = false, window: inWindow = workbookMode() } = {}) {
+function chartFromSelection({ newChart: asNew = false, window: inWindow = false } = {}) {
   const doc = activeDoc();
   if (!doc) return;
   const sel = gridSel();
   const single = sel.r0 === sel.r1 && sel.c0 === sel.c1;
-  // The chart window: a single cell charts the whole sheet (as the sheet's F11 does).
-  if (inWindow && !asNew) {
+  // The data editor layout: a single cell charts the whole sheet (as the sheet's F11 does); the chart shows in the
+  // bottom panel, or in the chart window when it is open or asked for.
+  if ((inWindow || workbookMode()) && !asNew) {
     if (!single) doc.setDataView({ dataRange: { r0: sel.r0, r1: sel.r1, c0: sel.c0, c1: sel.c1 } });
     refreshView({ grid: true });
-    openChartWindow();
+    showChartOf(inWindow);
     if (!single) notify('info', t('notice.chartFromSelection', { range: rangeName(doc.chart.dataRange) }));
     return;
   }
@@ -612,7 +614,7 @@ const gridSel = () => state.view?.grid.selection() ?? { r0: 0, r1: 0, c0: 0, c1:
 // The workbook layout always edits in the sheet.
 const sheetMode = () => state.settings.gridStyle === 'sheet' || Boolean(state.settings.workbook);
 /** The data takes the main area and the chart the panel — not while the data is in its own window (the chart comes back to the middle), nor in "chart only". */
-const dataMainShown = () => state.settings.dataMain && state.settings.paneLayout !== 'chart-only' && !sheetLink.open;
+const dataMainShown = () => (state.settings.dataMain || workbookMode()) && (workbookMode() || state.settings.paneLayout !== 'chart-only') && !sheetLink.open;
 
 function addRow() {
   const doc = activeDoc();
@@ -1094,28 +1096,78 @@ const MENUS = {
   chart: [...CHART_GROUPS.map((g) => sub(`types:${g.id}`)), 'prevType', 'nextType', '-', 'editTitle', 'toggleLabels', sub('legend'), 'toggleGrid', 'toggleTrend', '-', sub('chartThemes'), sub('palettes'), sub('chartBackground'), 'resetStyle', '-', 'showInspector'],
   help: ['welcome', 'tutorial', 'tutorialDoc', 'userGuide', 'shortcuts', '-', 'settings', 'about'],
 };
-const MENU_ICONS = { file: 'file', edit: 'edit', view: 'eye', data: 'dataGrid', chart: 'chartColumn', help: 'question' };
+const MENU_ICONS = { file: 'file', edit: 'edit', view: 'eye', insert: 'insertCells', format: 'fillColor', formulas: 'functionIcon', data: 'dataGrid', review: 'noteAdd', chart: 'chartColumn', help: 'question' };
 
-// The workbook layout: the main window edits data (the sheet's own menus hold the cell commands); charts live in the
-// chart window.
-const WORKBOOK_MENUS = {
-  file: ['newBlank', 'newChart', 'open', 'recent', sub('sampleList'), '-', 'closeTab', 'closeAll', '-', 'save', 'saveAs', '-', sub('exportData'), '-', 'print', '-', 'startPage', 'exit'],
-  edit: ['undo', 'redo', '-', 'pasteCells', 'copyCells', 'clearCells', '-', 'settings'],
-  view: ['leftPanel', 'rightPanel', 'statusBar', '-', 'detachData', 'attachData', '-', 'workbook', '-', 'toggleTooltips', '-', sub('appearance')],
-  data: [sub('sheets'), '-', 'importData', 'replaceData', 'pasteData', '-', 'dataStats', sub('exportData')],
-  chart: ['detachChart', 'chartWindowFromSelection', 'newChartFromSelection', 'clearDataRange', '-', 'seriesInColumns', 'seriesInRows', '-', 'exportChart', sub('exportAs'), 'copyImage'],
-  help: MENUS.help,
-};
+// The workbook layout: the main window is the data editor. Its one menu bar and one toolbar hold the program's
+// commands and the sheet's (the sheet's own rows are hidden): sheet commands are "sx:<id>", sent to the sheet.
+const sheetUi = { catalog: null, enabled: {}, checked: {}, fmt: {} };
+const SHEET_DROPS = ['borderMenu', 'condMenu', 'tableMenu', 'cellStyleMenu'];
+/** The sheet's commands as main-window commands (label, icon and shortcut from the sheet; run in the sheet). */
+function installSheetCommands(catalog) {
+  sheetUi.catalog = catalog;
+  for (const id of catalog.ids ?? []) {
+    commands[`sx:${id}`] = {
+      icon: catalog.icons?.[id] ?? 'menu',
+      label: `sheet.cmd.${id}`,
+      ...(catalog.keys?.[id] ? { key: catalog.keys[id] } : {}),
+      enabled: () => embedShown() && Boolean(sheetUi.enabled[id]),
+      checked: () => sheetUi.checked[id],
+      run: (context) => sheetCommand(id, context),
+    };
+  }
+}
+function sheetCommand(id, context) {
+  if (SHEET_DROPS.includes(id)) {
+    // A drop-down of the sheet (borders, conditional formats …) opens as a menu of the main window.
+    const items = (sheetUi.catalog?.drops?.[id] ?? []).map((x) => (x === '-' ? '-' : `sx:${x}`));
+    const element = context?.element ?? root.querySelector(`#toolbar [data-command="sx:${id}"]`) ?? root.querySelector('#toolbar');
+    return showMenu(menuItems(items), context?.anchor ?? anchorBelow(element), `sx-${id}`, { header: { icon: sheetUi.catalog?.icons?.[id] ?? 'menu', title: t(`sheet.cmd.${id}`) } });
+  }
+  embedPost({ type: 'run', id });
+  return undefined;
+}
+/** The sheet's menu `name` as main-window ids, without the items listed in `skip`. */
+const sheetMenuIds = (name, skip = []) => (sheetUi.catalog?.menus?.[name] ?? []).filter((id) => !skip.includes(id)).map((id) => (id === '-' ? '-' : `sx:${id}`));
+function workbookMenus() {
+  return {
+    file: ['newBlank', 'newChart', 'open', 'recent', sub('sampleList'), '-', 'sx:importReplace', '-', 'closeTab', 'closeAll', '-', 'save', 'saveAs', 'sx:saveFile', 'sx:saveFileAs', sub('exportData'), '-', 'sx:print', 'sx:printSelection', '-', 'startPage', 'exit'],
+    edit: ['undo', 'redo', '-', ...sheetMenuIds('edit', ['undo', 'redo'])],
+    view: ['leftPanel', 'rightPanel', 'bottomPanel', 'statusBar', '-', ...sheetMenuIds('view', ['workbookPanel', 'propertiesPanel']), '-', 'detachData', 'attachData', 'workbook', '-', 'toggleTooltips', sub('appearance')],
+    insert: sheetMenuIds('insert'),
+    format: sheetMenuIds('format'),
+    formulas: sheetMenuIds('formulas'),
+    data: [...sheetMenuIds('data', ['makeChart', 'chartRange', 'importReplace']), '-', sub('sheets'), 'importData', 'replaceData', 'pasteData', 'dataStats'],
+    review: sheetMenuIds('review'),
+    chart: ['sx:makeChart', 'detachChart', 'chartWindowFromSelection', 'newChartFromSelection', 'clearDataRange', '-', 'seriesInColumns', 'seriesInRows', '-', 'exportChart', sub('exportAs'), 'copyImage'],
+    help: MENUS.help,
+  };
+}
+// One toolbar: the commands used most; everything else is in the menus.
 const WORKBOOK_TOOLBAR = [
-  ['newBlank', 'open', 'save', 'closeTab', 'print'],
+  ['newBlank', 'open', 'save', 'sx:print'],
   ['undo', 'redo'],
-  ['importData', 'pasteData', 'replaceData', 'dataStats'],
-  ['leftPanel', 'rightPanel', 'detachData'],
-  ['detachChart', 'chartWindowFromSelection', 'exportChart'],
+  ['sx:cut', 'sx:copy', 'sx:paste', 'sx:formatPainter'],
+  ['sx:bold', 'sx:italic', 'sx:underline', 'sx:textColor', 'sx:fillColor'],
+  ['sx:alignLeft', 'sx:alignCenter', 'sx:alignRight', 'sx:wrapText', 'sx:mergeCenter'],
+  ['sx:borderMenu', 'sx:condMenu', 'sx:cellStyleMenu'],
+  ['sx:numberFormat', 'sx:formatCurrency', 'sx:formatPercent', 'sx:decimalMore', 'sx:decimalLess'],
+  ['sx:sortAsc', 'sx:filter', 'sx:find'],
+  ['sx:autoSum', 'sx:insertFunction'],
+  ['sx:makeChart', 'detachChart'],
 ];
 const workbookMode = () => Boolean(state.settings.workbook);
-const menusNow = () => (workbookMode() ? WORKBOOK_MENUS : MENUS);
+const menusNow = () => (workbookMode() ? workbookMenus() : MENUS);
 const toolbarNow = () => (workbookMode() ? WORKBOOK_TOOLBAR : TOOLBAR);
+/** The sheet's state for the main window's controls; a new command list rebuilds the toolbar. */
+function receiveSheetUi(m) {
+  if (m.catalog) installSheetCommands(m.catalog);
+  sheetUi.enabled = m.enabled ?? {};
+  sheetUi.checked = m.checked ?? {};
+  sheetUi.fmt = m.fmt ?? {};
+  if (!workbookMode()) return;
+  if (m.catalog) renderToolbar();
+  else renderToolbarState();
+}
 
 const TOOLBAR = [
   ['newChart', 'open', 'save', 'closeTab', 'print'],
@@ -1155,9 +1207,15 @@ function renderMenubar() {
   const project = `<span class="app-brand-project" data-window-drag><span class="app-brand-project-name" data-window-drag></span><span class="app-brand-dirty" data-window-drag>●</span></span>`;
   const button = (id, glyph, key) => `<button class="window-button ${id === 'close' ? 'close' : ''}" data-window="${id}" title="${escapeHtml(t(key))}" aria-label="${escapeHtml(t(key))}">${icon(glyph)}</button>`;
   const onChart = !state.showStart && Boolean(activeDoc());
-  const panelButton = (command) => `<button class="window-button panel-toggle ${commands[command].checked() ? 'active' : ''}" data-command="${command}" title="${escapeHtml(commandTip(command))}" aria-label="${escapeHtml(t(commands[command].label))}" aria-pressed="${commands[command].checked()}" ${onChart ? '' : 'disabled'}>${icon(commands[command].icon)}</button>`;
+  // The title bar's panel buttons say what pressing does: hide or show that panel (and the key).
+  const panelTip = (command) => {
+    const c = commands[command];
+    const text = t(c.checked() ? 'tip.hidePanel' : 'tip.showPanel', { name: t(c.label) });
+    return c.key ? `${text} (${keyLabel(c.key)})` : text;
+  };
+  const panelButton = (command) => `<button class="window-button panel-toggle ${commands[command].checked() ? 'active' : ''}" data-command="${command}" title="${escapeHtml(panelTip(command))}" aria-label="${escapeHtml(t(commands[command].label))}" aria-pressed="${commands[command].checked()}" ${onChart ? '' : 'disabled'}>${icon(commands[command].icon)}</button>`;
   // The workbook layout has the sheet's two side panels only.
-  const panels = `<div class="panel-toggles">${(workbookMode() ? ['leftPanel', 'rightPanel'] : ['leftPanel', 'bottomPanel', 'rightPanel']).map(panelButton).join('')}</div>`;
+  const panels = `<div class="panel-toggles">${(workbookMode() ? ['leftPanel', 'bottomPanel', 'rightPanel'] : ['leftPanel', 'bottomPanel', 'rightPanel']).map(panelButton).join('')}</div>`;
   const controls = desktop ? `${panels}<div class="window-controls">${button('minimize', 'winMinimize', 'window.minimize')}${state.maximized ? button('maximize', 'winRestore', 'window.restore') : button('maximize', 'winMaximize', 'window.maximize')}${button('close', 'winClose', 'window.close')}</div>` : panels;
   menubar.innerHTML = brand + home + Object.keys(menusNow()).map((name) => `
     <button class="menubar-item ${state.openMenu === name ? 'open' : ''}" data-menu="${name}" role="menuitem" aria-haspopup="true" title="${escapeHtml(t(`menu.${name}`))}">${icon(MENU_ICONS[name])}<span>${escapeHtml(t(`menu.${name}`))}</span></button>`).join('')
@@ -1194,6 +1252,7 @@ async function trackMaximized() {
   const mark = (key) => { try { globalThis.localStorage?.setItem(key, String(Date.now())); } catch { /* private mode */ } };
   for (const type of ['pointerdown', 'keydown', 'wheel']) window.addEventListener(type, () => mark('mychartmaster.main.input'), { capture: true, passive: true });
   window.addEventListener('focus', () => mark('mychartmaster.main.focus'));
+  window.addEventListener('focus', () => { chartLink.lastUsed = false; });
 }
 
 const zoomLabel = () => (state.settings.textZoom ? `${state.settings.textZoom}%` : t('zoom.fit'));
@@ -1206,6 +1265,20 @@ function renderToolbar() {
     return `<button class="tool-button ${extra}" data-command="${id}" title="${escapeHtml(commandTip(id))}" aria-label="${escapeHtml(t(command.label))}">${glyph}</button>`;
   };
   const button = (id) => {
+    // The sheet's controls (data editor layout): colours and the number format act on the selected cells.
+    if (id === 'sx:textColor' || id === 'sx:fillColor') {
+      if (!sheetUi.catalog) return '';
+      const key = id === 'sx:textColor' ? 'color' : 'fill';
+      const tip = t(`sheet.cmd.${id.slice(3)}`);
+      return `<label class="tool-button tool-color" title="${escapeHtml(tip)}" data-sheet-swatch="${key}">${icon(id.slice(3))}<i></i><input type="color" data-sheet-format="${key}" value="${key === 'color' ? '#c00000' : '#fff2a8'}" aria-label="${escapeHtml(tip)}" /></label>`;
+    }
+    if (id === 'sx:numberFormat') {
+      if (!sheetUi.catalog) return '';
+      return `<select class="tool-select" data-sheet-format="fmt" title="${escapeHtml(t('sheet.numberFormat'))}" aria-label="${escapeHtml(t('sheet.numberFormat'))}">${(sheetUi.catalog.numberFormats ?? []).map((k) => `<option value="${k}">${escapeHtml(t(`sheet.fmt.${k}`))}</option>`).join('')}</select>`;
+    }
+    if (!commands[id]) return '';
+    if (id.startsWith('sx:') && SHEET_DROPS.includes(id.slice(3))) return plain(id, 'tool-drop');
+    if (id === 'sx:makeChart') return plain(id, 'tool-new');
     if (id === 'themeSplit') return `<span class="split-button">${plain('theme')}<button class="tool-button split-arrow" data-command="themeMenu" title="${escapeHtml(commandTip('themeMenu'))}" aria-label="${escapeHtml(t('action.themeChoose'))}" aria-haspopup="true">${icon('chevronDown')}</button></span>`;
     // Icons only (the name is the tooltip); the two commands everybody looks for keep their colour.
     if (id === 'newChart') return plain(id, 'tool-new');
@@ -1213,7 +1286,7 @@ function renderToolbar() {
     return plain(id);
   };
   toolbar.innerHTML = `<div class="toolbar-inner">
-    <div class="toolbar-left">${toolbarNow().map((group) => `<div class="tool-group">${group.map(button).join('')}</div>`).join('<span class="tool-sep" aria-hidden="true"></span>')}</div>
+    <div class="toolbar-left">${toolbarNow().map((group) => group.map(button).join('')).filter(Boolean).map((html) => `<div class="tool-group">${html}</div>`).join('<span class="tool-sep" aria-hidden="true"></span>')}</div>
     <span class="grow"></span>
     <div class="toolbar-right tool-group">${TOOLBAR_RIGHT.map(button).join('')}</div>
   </div>`;
@@ -1230,6 +1303,17 @@ function renderToolbarState() {
     const checked = commands[id]?.checked?.();
     element.classList.toggle('active', Boolean(checked));
     if (checked !== undefined) element.setAttribute('aria-pressed', String(Boolean(checked)));
+  }
+  // The sheet's colour and number-format controls show the selected cell's.
+  const live = embedShown() && Boolean(sheetUi.catalog);
+  for (const control of root.querySelectorAll('#toolbar [data-sheet-format]')) {
+    control.disabled = !live;
+    if (control.dataset.sheetFormat === 'fmt') control.value = sheetUi.fmt.fmt ?? 'general';
+  }
+  for (const swatch of root.querySelectorAll('#toolbar [data-sheet-swatch]')) {
+    const value = sheetUi.fmt[swatch.dataset.sheetSwatch];
+    swatch.classList.toggle('disabled', !live);
+    swatch.querySelector('i').style.background = value ?? (swatch.dataset.sheetSwatch === 'color' ? 'var(--text)' : 'transparent');
   }
 }
 
@@ -1268,7 +1352,8 @@ function renderTabs() {
   renderTitleProject();
   const tabs = root.querySelector('#tabs');
   if (!tabs) return;
-  tabs.hidden = !state.docs.length || state.showStart;
+  // The data editor layout: the file tabs are the sheet's, over the cells (between its side panels).
+  tabs.hidden = !state.docs.length || state.showStart || (workbookMode() && !sheetLink.open);
   const keep = tabs.querySelector('.tab-strip')?.scrollLeft ?? 0;
   tabs.innerHTML = `<div class="tab-strip"><div class="tab-list" role="tablist">${state.docs.map((doc) => `
     <div class="tab ${doc.id === state.active ? 'active' : ''} ${doc.dirty ? 'dirty' : ''}" data-tab="${doc.id}" role="tab" aria-selected="${doc.id === state.active}" title="${escapeHtml(doc.path ?? doc.name)}">
@@ -1631,6 +1716,8 @@ function anchorBelow(element) {
 }
 
 function menuItems(ids) {
+  // Commands not there (the sheet's, before it has told its list) are left out, and so are separators they leave.
+  ids = ids.filter((id) => id === '-' || typeof id === 'object' || commands[id]).filter((id, i, list) => id !== '-' || (i > 0 && list[i - 1] !== '-' && i < list.length - 1));
   return ids.map((id) => (id === '-' ? { separator: true } : typeof id === 'object' ? {
     id: `submenu:${id.sub}`, label: t(`submenu.${id.sub}`), icon: SUBMENUS[id.sub]?.icon ?? (id.sub === 'sampleList' ? 'samples' : 'menu'), submenu: true,
     disabled: SUBMENUS[id.sub] ? !SUBMENUS[id.sub].items.some((item) => item !== '-' && commandEnabled(item)) : false,
@@ -1656,7 +1743,8 @@ async function showMenu(items, anchor, name = 'context', context = {}) {
   const header = context.header ?? (menusNow()[name] ? { icon: MENU_ICONS[name], title: t(`menu.${name}`) } : { icon: 'chartColumn', title: 'MyChartMaster' });
   context = { ...context, handlers: { ...context.handlers } };
   items = withChildren(items, context.handlers);
-  const result = await popups.open('menu', { items, name, header }, { anchor });
+  // A menu asked for from the chart window belongs to it (owner): showing it does not bring the main window forward.
+  const result = await popups.open('menu', { items, name, header }, { anchor, owner: context.owner ?? null });
   if (state.openMenu === name) {
     state.openMenu = null;
     state.lastMenuClose = { name, at: Date.now() };
@@ -1682,7 +1770,7 @@ function openMenubarMenu(name) {
 }
 
 function contextMenu(event, kind, payload = {}) {
-  const point = toScreen(event.clientX, event.clientY);
+  const point = event.screenPoint ?? toScreen(event.clientX, event.clientY);
   const anchor = { x: point.x + 1, y: point.y + 1, flipY: point.y };
   const doc = activeDoc();
   if (kind === 'chart') {
@@ -1727,7 +1815,7 @@ function contextMenu(event, kind, payload = {}) {
       'custom:yLabels': () => toggleOpt('showYLabels', o.showYLabels !== false),
     };
     const titles = { legend: t('inspector.legend'), axisTitle: t('context.axisTitle'), axis: t('context.axis'), title: t('inspector.title'), mark: doc?.chart.mapping?.values?.length ? t('context.series') : null };
-    return showMenu(items, anchor, 'context', { handlers, header: { icon: chartType(doc?.chart.type).icon, title: (part !== 'plot' && titles[part]) || doc?.chart.title || chartName(doc?.chart.type, lang()) } });
+    return showMenu(items, anchor, 'context', { handlers, owner: event.owner, header: { icon: chartType(doc?.chart.type).icon, title: (part !== 'plot' && titles[part]) || doc?.chart.title || chartName(doc?.chart.type, lang()) } });
   }
   if (kind === 'grid') {
     const c = payload.col;
@@ -1743,10 +1831,30 @@ function contextMenu(event, kind, payload = {}) {
     };
     return showMenu([...roleItems, ...menuItems(['chartFromSelection', 'newChartFromSelection', 'clearDataRange', '-', 'copyCells', 'pasteCells', 'clearCells', '-', 'addRow', 'addColumn', 'deleteRows', 'deleteColumns', '-', 'renameColumn', sub('columnType'), 'sortAsc', 'sortDesc', '-', 'transpose', 'dataStats', '-', sub('exportData'), 'exportChart', 'print'])], anchor, 'context', { handlers, header: { icon: 'dataGrid', title: payload.header ? name : `${columnLetter(c ?? 0)}${(payload.row ?? 0) + 1}` } });
   }
+  if (kind === 'field') {
+    // A text field: cut, copy, paste, delete, select all.
+    const field = payload.field;
+    const handlers = {};
+    const items = fieldItems(field).map((item) => {
+      if (!item) return { separator: true };
+      handlers[`custom:${item[0]}`] = () => editField(field, item[0]);
+      return { id: `custom:${item[0]}`, label: t(item[1]), icon: item[2], disabled: !item[3] };
+    });
+    return showMenu(items, anchor, 'context', { handlers, header: { icon: 'edit', title: t('context.textField') } });
+  }
+  const panels = ['leftPanel', 'bottomPanel', 'rightPanel', 'statusBar'];
+  if (kind === 'toolbar') {
+    // The button pressed first, then the window's panels.
+    const id = payload.id && commands[payload.id] && !/^(themeSplit|themeMenu)$/.test(payload.id) ? payload.id : null;
+    return showMenu(menuItems([...(id ? [id, '-'] : []), ...panels, '-', sub('appearance'), 'settings']), anchor, 'context', { header: { icon: 'menu', title: t('context.toolbar') } });
+  }
+  if (kind === 'status') return showMenu(menuItems(['statusBar', '-', 'zoomIn', 'zoomOut', 'zoomFit', '-', 'language', sub('appearance'), 'settings']), anchor, 'context', { header: { icon: 'statusBar', title: t('action.statusBar') } });
+  if (kind === 'tabs') return showMenu(menuItems(['newBlank', 'newChart', 'open', '-', 'closeAll']), anchor, 'context', { header: { icon: 'closeTab', title: t('context.tabs') } });
+  if (kind === 'chrome') return showMenu(menuItems([...panels, '-', 'workbook', '-', sub('appearance'), 'language', 'settings', '-', 'about']), anchor, 'context', { header: { icon: 'chartColumn', title: 'MyChartMaster' } });
   if (kind === 'type') {
     const type = chartType(payload.id);
     const handlers = { 'custom:use': () => setChartType(type.id), 'custom:new': () => newChart(type.id) };
-    return showMenu([{ id: 'custom:use', label: t('context.useType'), icon: type.icon, disabled: !doc }, { id: 'custom:new', label: t('context.newOfType'), icon: 'newChart' }], anchor, 'context', { handlers, header: { icon: type.icon, title: type[lang()] } });
+    return showMenu([{ id: 'custom:use', label: t('context.useType'), icon: type.icon, disabled: !doc }, { id: 'custom:new', label: t('context.newOfType'), icon: 'newChart' }], anchor, 'context', { handlers, owner: event.owner, header: { icon: type.icon, title: type[lang()] } });
   }
   if (kind === 'tab') {
     const target = state.docs.find((d) => d.id === payload.id);
@@ -1907,6 +2015,8 @@ function onEmbedMessage(m) {
       embedLink.ready = true;
       embedLink.sent = null;
       syncSheet();
+      if (workbookMode()) embedPost({ type: 'ui-hello' });
+      if (embedLink.gap != null) embedPost({ type: 'bottom-gap', px: embedLink.gap });
       return;
     case 'selection': {
       // The main window's row and column commands (and the data window, when it opens) act on it.
@@ -1936,10 +2046,55 @@ function onEmbedMessage(m) {
   }
 }
 
+/**
+ * The data editor at the bottom of the chart window: the same sheet page in a frame of that window, on its own
+ * BroadcastChannel. It edits the active chart's data like the main window's sheet; both are kept in step.
+ */
+const chartSheetLink = { ready: false, sent: null, channel: `w${Math.random().toString(36).slice(2, 10)}`, bc: null, selection: null };
+function chartSheetPost(message) {
+  chartSheetLink.bc?.postMessage(message);
+}
+function chartSheetUrl() {
+  if (!chartSheetLink.bc && typeof BroadcastChannel === 'function') {
+    chartSheetLink.bc = new BroadcastChannel(`mychartmaster-sheet-${chartSheetLink.channel}`);
+    chartSheetLink.bc.onmessage = (event) => onChartSheetMessage(event.data);
+  }
+  return `${location.pathname}?viewer=sheet&embed=1&host=chart&ch=${chartSheetLink.channel}`;
+}
+function onChartSheetMessage(m) {
+  if (!m || typeof m !== 'object') return;
+  switch (m.type) {
+    case 'hello':
+      chartSheetLink.ready = true;
+      chartSheetLink.sent = null;
+      syncSheet();
+      return;
+    case 'selection':
+      chartSheetLink.selection = { active: m.active, box: m.box };
+      return;
+    case 'detach':
+      openSheetWindow();
+      return;
+    // The main window's own layout is not the chart window sheet's to change.
+    case 'closed':
+    case 'dock':
+    case 'sheet-ui':
+    case 'sheet-frame':
+    case 'settings':
+      return;
+    case 'chart-window':
+      onSheetMessage({ ...m, window: true }, chartSheetLink);
+      return;
+    default:
+      onSheetMessage(m, chartSheetLink);
+  }
+}
+
 /** Sends the active chart's data to the data window — or to the embedded sheet — when it changed (force: always). */
 function syncSheet(force = false) {
   if (sheetLink.open) syncLink(sheetLink, sheetPost, force);
   else if (embedLink.ready && embedShown()) syncLink(embedLink, embedPost, force);
+  if (chartLink.open && chartSheetLink.ready) syncLink(chartSheetLink, chartSheetPost, force);
 }
 
 function syncLink(link, post, force) {
@@ -2112,6 +2267,7 @@ function syncChart(full = false) {
     type: 'doc',
     full,
     tab: state.inspectorTab,
+    sheetUrl: chartSheetUrl(),
     settings: Object.fromEntries(CHART_WINDOW_SETTINGS.map((k) => [k, state.settings[k]])),
     tips: Object.fromEntries(CHART_WINDOW_COMMANDS.map((id) => [id, commandTip(id)])),
     enabled: Object.fromEntries(CHART_WINDOW_COMMANDS.map((id) => [id, commandEnabled(id)])),
@@ -2166,6 +2322,9 @@ async function openChartWindow() {
 /** The chart comes back into the main window. */
 function returnChartToView() {
   document.querySelector('.web-chart')?.remove();
+  chartLink.lastUsed = false;
+  chartSheetLink.ready = false;
+  chartSheetLink.sent = null;
   if (!chartLink.open) return;
   chartLink.open = false;
   chartLink.sentTable = null;
@@ -2186,6 +2345,9 @@ const CHART_WINDOW_CALLS = {
   inspector: ['onTab', 'onType', 'onOption', 'onCannotMix', 'onLegendMove', 'onChart', 'onMapping', 'onRename', 'onChartTheme', 'onPick', 'onPointStyle', 'onCustomTheme'],
 };
 
+// Popups follow the window in use: the chart window when it was used last (desktop OS windows only).
+popups.ownerOf = () => (chartByTauri() && chartLink.open && chartLink.lastUsed ? 'doc-chart' : null);
+
 function onChartMessage(m) {
   if (!m || typeof m !== 'object') return;
   switch (m.type) {
@@ -2202,6 +2364,10 @@ function onChartMessage(m) {
       if (!chartLink.open) { chartLink.open = true; state.view?.refresh(); renderToolbarState(); }
       syncChart(true);
       return;
+    case 'focus':
+      // The chart window is the one in use: dialogs and menus of its commands open over it, not over this window.
+      chartLink.lastUsed = true;
+      return;
     case 'closed':
     case 'dock':
       returnChartToView();
@@ -2214,6 +2380,20 @@ function onChartMessage(m) {
       scheduleChartSync();
       return;
     }
+    case 'context': {
+      // A right-click in the chart window: its menu, shown at the pointer (an OS window on the desktop; in a page frame, over it).
+      if (!['chart', 'type'].includes(m.kind) || !activeDoc()) return;
+      if (state.showStart) activate(activeDoc().id);
+      const frame = document.querySelector('.web-chart iframe');
+      const x = Number(m.client?.x) || 0;
+      const y = Number(m.client?.y) || 0;
+      let screenPoint;
+      if (frame) { const r = frame.getBoundingClientRect(); screenPoint = toScreen(r.left + x, r.top + y); }
+      else if (!popups.useFrames) screenPoint = { x: Number(m.screen?.x) || 0, y: Number(m.screen?.y) || 0 };
+      else screenPoint = toScreen(Math.min(x, window.innerWidth - 40), Math.min(y, window.innerHeight - 40));
+      contextMenu({ screenPoint, clientX: 0, clientY: 0, owner: chartByTauri() ? 'doc-chart' : null }, m.kind, m.payload && typeof m.payload === 'object' ? m.payload : {});
+      return;
+    }
     case 'run':
       if (!commands[m.id] || !commandEnabled(m.id)) return;
       if (m.id === 'attachChart' || m.id === 'detachChart') { closeChartWindow(); return; }
@@ -2222,6 +2402,12 @@ function onChartMessage(m) {
       return;
     default:
   }
+}
+
+/** Shows the chart of the data editor layout: in the chart window (when open or asked for) or the bottom panel. */
+function showChartOf(inWindow) {
+  if (!state.settings.showBottomPanel) updateSettings({ showBottomPanel: true });
+  if (inWindow || chartLink.open) openChartWindow();
 }
 
 function sheetDoc(id) {
@@ -2338,6 +2524,18 @@ function onSheetMessage(m, link = sheetLink) {
       notify('success', t('notice.chartFromSheet', { range: m.range ?? '', rows: table.rows.length, cols: table.columns.length }));
       return;
     }
+    case 'sheet-ui':
+      receiveSheetUi(m);
+      return;
+    case 'sheet-frame': {
+      // Where the sheet's cells are (between its own panels): the chart panel lies there.
+      const view = root.querySelector('.ch-view');
+      if (!view || link !== embedLink) return;
+      view.style.setProperty('--wb-left', `${Math.max(0, Number(m.left) || 0)}px`);
+      view.style.setProperty('--wb-right', `${Math.max(0, Number(m.right) || 0)}px`);
+      view.style.setProperty('--wb-bottom', `${Math.max(0, Number(m.bottom) || 0)}px`);
+      return;
+    }
     case 'chart-window': {
       // F11 / Insert › Chart in the workbook layout: the selection becomes the chart's range, in the chart window.
       const doc = sheetDoc(m.id);
@@ -2346,7 +2544,7 @@ function onSheetMessage(m, link = sheetLink) {
       const b = m.box;
       if (b) doc.setDataView({ dataRange: { r0: Math.max(0, b.r0), r1: Math.max(0, Math.min(b.r1, doc.table.rows.length - 1)), c0: Math.max(0, b.c0), c1: Math.max(0, Math.min(b.c1, doc.table.columns.length - 1)) } });
       refreshView({ grid: true });
-      openChartWindow();
+      showChartOf(Boolean(m.window));
       return;
     }
     case 'settings': {
@@ -2479,6 +2677,8 @@ const viewApi = {
     detached: () => sheetLink.open,
     dataMain: () => dataMainShown(),
     chartDetached: () => chartLink.open,
+    // The data editor layout: room the sheet keeps free under its cells for the chart panel.
+    bottomGap: (px) => { embedLink.gap = px; embedPost({ type: 'bottom-gap', px }); },
     workbook: () => workbookMode(),
     sheetMode: () => sheetMode(),
     embedUrl: () => embedUrl(),
@@ -2567,6 +2767,7 @@ function bindEvents() {
     if (target.matches('[data-start-toggle]')) updateSettings({ showStartPage: target.checked }, { quiet: true });
     if (target.matches('[data-start-interval]')) updateSettings({ animationInterval: Number(target.value) }, { quiet: true });
     if (target.matches('[data-start-random]')) updateSettings({ animationRandom: target.checked }, { quiet: true });
+    if (target.matches('#toolbar [data-sheet-format]')) embedPost({ type: 'set-format', key: target.dataset.sheetFormat, value: target.value });
   });
   root.addEventListener('dblclick', (event) => {
     if (event.target.closest('[data-window-drag]') && desktop) appWindow.toggleMaximize().catch(() => {});
@@ -2583,7 +2784,14 @@ function bindEvents() {
       contextMenu(event, 'start', {});
       return;
     }
-    if (!event.target.closest('input, textarea')) event.preventDefault();
+    // Everything else has the program's menu for what was clicked (never the browser's).
+    if (event.defaultPrevented) return;
+    event.preventDefault();
+    if (isTextField(event.target)) { contextMenu(event, 'field', { field: event.target.closest('input, textarea') }); return; }
+    if (event.target.closest('#toolbar')) { contextMenu(event, 'toolbar', { id: event.target.closest('[data-command]')?.dataset.command }); return; }
+    if (event.target.closest('#statusbar')) { contextMenu(event, 'status'); return; }
+    if (event.target.closest('#tabs')) { contextMenu(event, 'tabs'); return; }
+    contextMenu(event, 'chrome');
   });
   if (desktop) {
     // A press anywhere in the main window closes an open menu window. The menu also closes when it loses the
@@ -2840,7 +3048,7 @@ window.__mychartmaster = {
   commands,
   popups,
   run,
-  menus: { MENUS, SUBMENUS, TOOLBAR, TOOLBAR_RIGHT, SHORTCUTS, WORKBOOK_MENUS, WORKBOOK_TOOLBAR, menusNow, toolbarNow, enabled: (id) => commandEnabled(id) },
+  menus: { MENUS, SUBMENUS, TOOLBAR, TOOLBAR_RIGHT, SHORTCUTS, workbookMenus, WORKBOOK_TOOLBAR, menusNow, sheetUi, toolbarNow, enabled: (id) => commandEnabled(id) },
   api: appApi,
   view: () => state.view,
   doc: () => activeDoc(),

@@ -13,6 +13,7 @@ import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { loadSettings } from './domain/settings.js';
 import { getLanguage, setLanguage, t } from './i18n.js';
 import { icon } from './icons.js';
+import { bindFieldMenu } from './ui/fieldmenu.js';
 import * as native from './platform/native.js';
 import { applyFont, applyTheme, resolveTheme } from './themes.js';
 import { escapeHtml } from './ui/dom.js';
@@ -65,7 +66,8 @@ const W = {
   tips: {},
   enabled: {},
   checked: {},
-  panels: { left: true, right: true },
+  panels: { left: true, right: true, bottom: true },
+  sheetUrl: '',
   look: '',
 };
 let view = null;
@@ -89,7 +91,7 @@ const api = {
   theme: () => resolveTheme(W.settings.theme, prefersDark(), W.settings.customTheme).colors,
   tip: (id) => W.tips[id] ?? '',
   enabled: (id) => W.enabled[id] !== false,
-  onFold: (which) => { if (which in W.panels) { W.panels[which] = !W.panels[which]; view?.applyLayout(); view?.fit(); renderBar(); } },
+  onFold: (which) => { if (which in W.panels) { W.panels[which] = !W.panels[which]; applyData(); view?.applyLayout(); view?.fit(); renderBar(); } },
   onType: (id) => call('view', 'onType', id),
   onLegend: (i) => call('view', 'onLegend', i),
   onMark: (mark) => call('view', 'onMark', mark),
@@ -97,7 +99,8 @@ const api = {
   onPick: (part) => call('view', 'onPick', part),
   onLegendMove: (x, y) => call('view', 'onLegendMove', x, y),
   onZoom: (direction) => call('view', 'onZoom', direction),
-  onContext: () => {},
+  // The main window shows the menu (its commands run there) at the pointer: screen point, or the frame's place.
+  onContext: (event, kind, payload) => send({ type: 'context', kind, payload, screen: { x: event.screenX, y: event.screenY }, client: { x: event.clientX, y: event.clientY } }),
   gridFilter: () => '',
   onGridFilter: () => {},
   onLayoutChanged: () => view?.fit(),
@@ -159,9 +162,20 @@ function renderShell() {
     <div class="cw-bar" role="toolbar" aria-label="${escapeHtml(t('chartwin.toolbar'))}"></div>
     <div class="cw-host"></div>
     <div class="cw-empty" hidden></div>
+    <div class="cw-split" data-cw-split title="${escapeHtml(t('action.bottomPanel'))}"></div>
+    <section class="cw-data" aria-label="${escapeHtml(t('chartwin.dataPanel'))}">
+      <div class="pane-head cw-data-head">${icon('dataGrid')}<span class="pane-title">${escapeHtml(t('chartwin.dataPanel'))}</span><span class="grow"></span><button class="icon-button pane-fold" data-cw-fold>${icon('panelBottom')}</button></div>
+      <div class="cw-data-body"></div>
+    </section>
   </div>`;
+  applyData();
   view?.destroy();
   view = new ChartView(root.querySelector('.cw-host'), api);
+  // The data editor lies under the chart, between the chart types panel and the properties panel.
+  const center = root.querySelector('.ch-center');
+  if (center) center.append(root.querySelector('.cw-split'), root.querySelector('.cw-data'));
+  // With no chart the window keeps its panels and bars; the middle offers what can be done.
+  root.querySelector('.ch-stage-wrap')?.append(root.querySelector('.cw-empty'));
 }
 
 function renderBar() {
@@ -171,29 +185,71 @@ function renderBar() {
     const tip = W.tips[id] || id;
     return `<button class="tool-button ${W.checked[id] ? 'active' : ''}" data-command="${id}" title="${escapeHtml(tip)}" aria-label="${escapeHtml(tip)}" ${W.doc && W.enabled[id] !== false ? '' : 'disabled'}>${icon(TOOL_ICONS[id])}</button>`;
   };
-  const panel = (which, glyph, label) => `<button class="tool-button panel-toggle ${W.panels[which] ? 'active' : ''}" data-fold="${which}" title="${escapeHtml(t(label))}" aria-label="${escapeHtml(t(label))}" aria-pressed="${W.panels[which]}">${icon(glyph)}</button>`;
+  // The bar's panel buttons say what pressing does: hide or show that panel.
+  const panel = (which, glyph, label) => {
+    const tip = t(W.panels[which] ? 'tip.hidePanel' : 'tip.showPanel', { name: t(label) });
+    return `<button class="tool-button panel-toggle ${W.panels[which] ? 'active' : ''}" data-fold="${which}" title="${escapeHtml(tip)}" aria-label="${escapeHtml(tip)}" aria-pressed="${W.panels[which]}">${icon(glyph)}</button>`;
+  };
   const name = W.doc ? W.doc.name : t('chartwin.title');
   bar.innerHTML = `<span class="cw-name" title="${escapeHtml(name)}">${icon('chartColumn')}<b>${escapeHtml(name)}</b>${W.doc?.dirty ? '<span class="cw-dirty">●</span>' : ''}</span>
     ${CHART_WINDOW_TOOLS.map((group) => `<span class="cw-group">${group.map(tool).join('')}</span>`).join('<span class="tool-sep"></span>')}
     <span class="grow"></span>
-    ${panel('left', 'panelLeft', 'action.leftPanel')}${panel('right', 'panelRight', 'action.rightPanel')}
+    ${panel('left', 'panelLeft', 'action.leftPanel')}${panel('bottom', 'panelBottom', 'chartwin.dataPanel')}${panel('right', 'panelRight', 'action.rightPanel')}
     <button class="button primary cw-dock" data-command="attachChart" title="${escapeHtml(W.tips.attachChart || t('action.attachChart'))}">${icon('attachWindow')}<span>${escapeHtml(t('action.attachChart'))}</span></button>`;
+}
+
+/** The bottom panel: the data editor (the main window's sheet page, in a frame of this window). */
+function applyData() {
+  const box = root.querySelector('.cw-data');
+  const split = root.querySelector('.cw-split');
+  if (!box || !split) return;
+  // Folded, the panel keeps its head (title and the unfold button) at the bottom of the window.
+  const there = true;
+  const open = W.panels.bottom;
+  const body = box.querySelector('.cw-data-body');
+  box.hidden = !there;
+  box.classList.toggle('folded', !open);
+  split.hidden = !there || !open;
+  body.hidden = !open;
+  const height = Math.max(140, Math.min(Number(W.settings.chartWindowDataHeight) || 300, Math.max(160, window.innerHeight - 220)));
+  box.style.height = open ? `${height}px` : '';
+  const fold = box.querySelector('[data-cw-fold]');
+  const tip = t(open ? 'tip.foldPanel' : 'tip.unfoldPanel', { name: t('chartwin.dataPanel') });
+  fold.title = tip;
+  fold.setAttribute('aria-label', tip);
+  fold.setAttribute('aria-expanded', String(open));
+  // The sheet stays loaded while folded (its selection and scroll are kept).
+  const frame = body.querySelector('iframe');
+  if (W.sheetUrl && (!frame || frame.dataset.src !== W.sheetUrl)) {
+    body.innerHTML = `<iframe class="cw-data-frame" aria-label="${escapeHtml(t('chartwin.dataPanel'))}"></iframe>`;
+    const f = body.querySelector('iframe');
+    f.dataset.src = W.sheetUrl;
+    f.src = W.sheetUrl;
+  }
 }
 
 function renderEmpty() {
   const box = root.querySelector('.cw-empty');
-  const host = root.querySelector('.cw-host');
-  if (!box || !host) return;
+  if (!box) return;
   const empty = !W.doc;
   box.hidden = !empty;
-  host.hidden = empty;
-  if (empty) box.innerHTML = `<div class="ch-detached-card">${icon('chartColumn')}<div><b>${escapeHtml(W.connected ? t('chartwin.noChart') : W.waiting ? t('chartwin.waiting') : t('chartwin.noMain'))}</b></div></div>`;
+  if (!empty) return;
+  // The commands run in the main window (a new chart, a chart or data file); the last one closes this window.
+  const action = (id, glyph, label, extra = '') => `<button type="button" class="button ${extra}" data-command="${id}" ${W.connected || id === 'attachChart' ? '' : 'disabled'}>${icon(glyph)}<span>${escapeHtml(t(label))}</span></button>`;
+  box.innerHTML = `<div class="cw-empty-card">
+    <div class="cw-empty-title">${icon('chartColumn')}<b>${escapeHtml(W.connected ? t('chartwin.noChart') : W.waiting ? t('chartwin.waiting') : t('chartwin.noMain'))}</b></div>
+    <div class="cw-empty-actions">
+      ${action('newChart', 'newChart', 'action.newChart', 'primary')}${action('open', 'folderOpen', 'chartwin.openFile')}${action('importData', 'importData', 'action.importData')}
+    </div>
+    <div class="cw-empty-actions">${action('attachChart', 'close', 'chartwin.closeWindow')}</div>
+  </div>`;
 }
 
 function renderAll() {
   applyLook();
   renderBar();
   renderEmpty();
+  applyData();
   view?.refresh();
   document.title = `${W.doc ? `${W.doc.name} — ` : ''}${t('chartwin.title')} — MyChartMaster`;
 }
@@ -214,6 +270,7 @@ function receive(m) {
         if (relang) setLanguage(W.settings.language);
       }
       if (m.tab) W.tab = m.tab;
+      if (m.sheetUrl) W.sheetUrl = String(m.sheetUrl);
       if (m.tips) W.tips = m.tips;
       if (m.enabled) W.enabled = m.enabled;
       if (m.checked) W.checked = m.checked;
@@ -227,6 +284,7 @@ function receive(m) {
       if (relang) { renderShell(); renderAll(); return; }
       renderBar();
       renderEmpty();
+      applyData();
       if (!view) return;
       if (!before || !W.doc || before.id !== W.doc.id || looked || m.full) { view.animateNext = !before || before.id !== W.doc?.id; view.refresh(); }
       else {
@@ -257,6 +315,14 @@ async function closeWindow(tell = true) {
 
 // ───────────────────────── events
 
+// Fold buttons outside the chart view (the bar's panel toggles, the data panel's head).
+root.addEventListener('click', (event) => {
+  const fold = event.target.closest('[data-cw-fold], .cw-bar [data-fold]');
+  if (!fold) return;
+  event.preventDefault();
+  event.stopPropagation();
+  api.onFold(fold.dataset.fold ?? 'bottom');
+}, true);
 root.addEventListener('click', (event) => {
   const button = event.target.closest('[data-command]');
   if (!button || button.disabled) return;
@@ -279,7 +345,24 @@ document.addEventListener('keydown', (event) => {
   event.preventDefault();
   send({ type: 'run', id });
 });
-document.addEventListener('contextmenu', (event) => { if (!/^(INPUT|TEXTAREA)$/.test(event.target?.tagName ?? '')) event.preventDefault(); });
+document.addEventListener('contextmenu', (event) => event.preventDefault());
+// The splitter over the data panel: drag to resize it (kept for this window).
+root.addEventListener('pointerdown', (event) => {
+  const split = event.target.closest('[data-cw-split]');
+  const box = root.querySelector('.cw-data');
+  if (!split || !box || event.button !== 0) return;
+  event.preventDefault();
+  const y0 = event.clientY;
+  const h0 = box.offsetHeight;
+  document.documentElement.classList.add('cw-resizing');
+  const move = (e) => { W.settings.chartWindowDataHeight = Math.round(h0 - (e.clientY - y0)); applyData(); view?.fit(); };
+  const up = () => { document.documentElement.classList.remove('cw-resizing'); window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); };
+  window.addEventListener('pointermove', move);
+  window.addEventListener('pointerup', up);
+});
+window.addEventListener('resize', () => applyData());
+root.addEventListener('dblclick', (event) => { if (event.target.closest('.cw-data-head') && !event.target.closest('button')) api.onFold('bottom'); });
+bindFieldMenu();
 globalThis.matchMedia?.('(prefers-color-scheme: dark)').addEventListener?.('change', () => { if (applyLook()) view?.refresh(); });
 
 function waitForMain() {
@@ -314,6 +397,9 @@ async function start() {
     window.addEventListener('pagehide', () => bc.postMessage({ type: 'closed' }));
   }
   send({ type: 'hello' });
+  // The main window opens this window's dialogs and menus over it while it is the one in use.
+  window.addEventListener('focus', () => send({ type: 'focus' }));
+  if (document.hasFocus()) send({ type: 'focus' });
   waitForMain();
   if (desktop) native.invoke('popup_ready').catch(() => {});
 }

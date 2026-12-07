@@ -23,6 +23,13 @@ export function createPanels(api) {
 
   const el = () => api.el();
   const on = () => Boolean(api.embed && api.settings().workbook);
+  // A panel's own close button: its tip says it hides that panel.
+  const hideButton = (id, nameKey) => {
+    const c = api.commands()[id];
+    if (!c) return '';
+    const tip = t('sheet.tip.hidePanel', { name: t(nameKey) });
+    return `<button type="button" class="sx-tool small close" data-cmd="${id}" title="${h(tip)}" aria-label="${h(tip)}">${icon(c.icon)}</button>`;
+  };
   const cmd = (id, extra = '') => {
     const c = api.commands()[id];
     if (!c) return '';
@@ -36,7 +43,7 @@ export function createPanels(api) {
   const section = (side, key, glyph, body, tools = '') => {
     const isOpen = side === 'left' ? open[key] : openRight[key];
     return `<section class="sx-psec ${isOpen ? 'open' : ''}" data-psec="${side}:${key}">
-      <header><button type="button" class="sx-psec-head" data-psec-toggle="${side}:${key}" aria-expanded="${isOpen}" title="${h(t(`sheet.panel.${key}`))}">${icon(isOpen ? 'chevronDown' : 'chevronRight', 'icon dim')}${icon(glyph)}<span>${h(t(`sheet.panel.${key}`))}</span></button>${tools ? `<span class="sx-psec-tools">${tools}</span>` : ''}</header>
+      <header><button type="button" class="sx-psec-head" data-psec-toggle="${side}:${key}" aria-expanded="${isOpen}" title="${h(t(isOpen ? 'sheet.tip.foldSection' : 'sheet.tip.unfoldSection', { name: t(`sheet.panel.${key}`) }))}">${icon(isOpen ? 'chevronDown' : 'chevronRight', 'icon dim')}${icon(glyph)}<span>${h(t(`sheet.panel.${key}`))}</span></button>${tools ? `<span class="sx-psec-tools">${tools}</span>` : ''}</header>
       ${isOpen ? `<div class="sx-psec-body">${body}</div>` : ''}</section>`;
   };
   const row = (label, control) => `<div class="sx-prow"><span class="sx-plabel" title="${h(label)}">${h(label)}</span><div class="sx-pctl">${control}</div></div>`;
@@ -85,7 +92,7 @@ export function createPanels(api) {
     objectBoxes = [
       ...Object.keys(s.notes ?? {}), ...Object.keys(s.links ?? {}),
     ].map((k) => { const [r, c] = k.split(',').map(Number); return { r0: r, r1: r, c0: c, c1: c }; }).concat((s.valid ?? []).map((v) => v.box), s.merges ?? [], [null, null]);
-    box.innerHTML = `<div class="sx-ptitle">${icon('panelLeft')}<span>${h(t('sheet.panel.workbook'))}</span>${cmd('workbookPanel', 'small close')}</div><div class="sx-pscroll">
+    box.innerHTML = `<div class="sx-ptitle">${icon('panelLeft')}<span>${h(t('sheet.panel.workbook'))}</span>${hideButton('workbookPanel', 'sheet.panel.workbook')}</div><div class="sx-pscroll">
       ${section('left', 'sheets', 'sheetWindow', sheetsBody(), `<span class="sx-pcount">${S.sheets?.names?.length ?? (S.docId ? 1 : 0)}</span>`)}
       ${section('left', 'names', 'nameManager', namesBody(), `<span class="sx-pcount">${Object.keys(s.names ?? {}).length}</span>`)}
       ${section('left', 'functions', 'functionIcon', functionsBody())}
@@ -163,7 +170,7 @@ export function createPanels(api) {
     if (!box || !on() || editingText) return;
     const scroll = box.querySelector('.sx-pscroll')?.scrollTop ?? 0;
     const f = api.fmtOf(S.active.r, S.active.c) ?? {};
-    box.innerHTML = `<div class="sx-ptitle">${icon('panelRight')}<span>${h(t('sheet.panel.cell'))}</span><code>${h(S.docId ? api.addressOf(S.active.r, S.active.c) : '')}</code>${cmd('propertiesPanel', 'small close')}</div>
+    box.innerHTML = `<div class="sx-ptitle">${icon('panelRight')}<span>${h(t('sheet.panel.cell'))}</span><code>${h(S.docId ? api.addressOf(S.active.r, S.active.c) : '')}</code>${hideButton('propertiesPanel', 'sheet.panel.cell')}</div>
       <div class="sx-pscroll ${S.docId ? '' : 'off'}">${S.docId ? [
         section('right', 'selection', 'selectRegion', selectionBody()),
         section('right', 'number', 'numberFormat', numberBody(f)),
@@ -298,5 +305,5 @@ export function createPanels(api) {
     else if (key === 'colW') api.setSize('widths', lines(s.c0, s.c1), value);
   }
 
-  return { render, renderLeft, renderRight, layout, bind, sections: { left: LEFT_SECTIONS, right: RIGHT_SECTIONS } };
+  return { render, renderLeft, renderRight, layout, bind, objectBox: (i) => objectBoxes[i] ?? null, sections: { left: LEFT_SECTIONS, right: RIGHT_SECTIONS } };
 }

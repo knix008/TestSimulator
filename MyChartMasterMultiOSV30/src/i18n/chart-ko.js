@@ -18,12 +18,12 @@ export default {
   'welcome.title': 'MyChartMaster 에 오신 것을 환영합니다',
   'welcome.text': '표에 데이터를 넣거나 파일을 가져오면 바로 차트가 됩니다. 종류를 바꾸고 색과 제목을 다듬어 그림이나 문서로 내보내세요.',
   'welcome.point1': '튜토리얼이 실제 화면에서 차트 만들기를 단계별로 보여 줍니다.',
-  'welcome.point2': '31개의 샘플 차트와 108가지 차트 종류를 바로 살펴볼 수 있습니다.',
+  'welcome.point2': '30개의 샘플 차트와 108가지 차트 종류를 바로 살펴볼 수 있습니다.',
   'welcome.point3': '사용 설명서와 튜토리얼 문서는 도움말 메뉴에 있습니다.',
   'welcome.sample': '샘플 열기',
 
   // ── menus
-  'menu.file': '파일', 'menu.edit': '편집', 'menu.view': '보기', 'menu.data': '데이터', 'menu.chart': '차트', 'menu.help': '도움말', 'menu.home': '홈',
+  'menu.file': '파일', 'menu.edit': '편집', 'menu.view': '보기', 'menu.insert': '삽입', 'menu.format': '서식', 'menu.formulas': '수식', 'menu.review': '검토', 'menu.data': '데이터', 'menu.chart': '차트', 'menu.help': '도움말', 'menu.home': '홈',
   'submenu.sampleList': '샘플 차트', 'submenu.exportAs': '형식 지정 내보내기', 'submenu.exportData': '데이터 내보내기', 'submenu.copyAs': '복사',
   'submenu.columnType': '열 형식', 'submenu.legend': '범례 위치', 'submenu.palettes': '색 구성', 'submenu.chartBackground': '차트 배경',
   'submenu.panels': '패널', 'submenu.zoom': '확대/축소', 'submenu.appearance': '모양',
@@ -93,7 +93,8 @@ export default {
   'palette.vivid': '선명', 'palette.office': '오피스', 'palette.tableau': '태블로', 'palette.category10': '기본 10색', 'palette.pastel': '파스텔', 'palette.earth': '대지',
   'palette.ocean': '바다', 'palette.sunset': '노을', 'palette.forest': '숲', 'palette.berry': '베리', 'palette.neon': '네온', 'palette.mono': '단색 파랑',
   'layout.grid-bottom': '표를 아래에', 'layout.grid-right': '표를 오른쪽에', 'layout.chart-only': '차트만', 'layout.gridSheet': '데이터를 엑셀형 시트로', 'layout.gridSimple': '데이터를 간단한 표로',
-  'action.detachChart': '차트를 별도 창으로', 'action.attachChart': '차트 창 합치기', 'chartwin.title': '차트', 'chartwin.toolbar': '차트 도구', 'chartwin.noChart': '열린 차트가 없습니다. 주 창에서 차트를 열거나 만드세요.', 'chartwin.waiting': '주 창과 연결하는 중…', 'chartwin.noMain': '주 창과 연결되지 않았습니다.', 'chartwin.detachedNote': '차트가 별도 창에 있습니다',
+  'chartwin.dataPanel': '데이터 편집', 'chartwin.foldData': '데이터 편집 패널 접기', 'chartwin.unfoldData': '데이터 편집 패널 펴기',
+  'action.detachChart': '차트를 별도 창으로', 'action.attachChart': '차트 창 합치기', 'chartwin.title': '차트', 'chartwin.toolbar': '차트 도구', 'chartwin.noChart': '열린 데이터가 없습니다. 새 차트를 만들거나 파일 · 데이터를 여세요.', 'chartwin.openFile': '파일 열기…', 'chartwin.closeWindow': '차트 창 닫기', 'chartwin.waiting': '주 창과 연결하는 중…', 'chartwin.noMain': '주 창과 연결되지 않았습니다.', 'chartwin.detachedNote': '차트가 별도 창에 있습니다',
   'layout.dataMain': '차트와 데이터 자리 바꾸기', 'layout.chartBelow': '차트를 아래에', 'layout.chartRight': '차트를 오른쪽에', 'layout.chartPane': '차트', 'action.chartPanel': '차트 패널',
 
   // ── formats
@@ -141,6 +142,7 @@ export default {
   'tabs.closeOthers': '다른 차트 모두 닫기', 'tabs.next': '다음 / 이전 차트',
   'copy.image': '차트 그림', 'copy.data': '표', 'copy.cells': '셀', 'copy.text': '글자',
   'context.hideSeries': '이 계열 숨기기', 'context.seriesColor': '계열 색 바꾸기…', 'context.useAsCategory': '"{name}"을(를) 항목(X축)으로', 'context.addSeries': '"{name}"을(를) 계열로 추가',
+  'context.textField': '텍스트 상자', 'context.toolbar': '툴바', 'context.tabs': '탭',
   'context.removeSeries': '"{name}"을(를) 계열에서 빼기', 'context.useType': '이 종류로 바꾸기', 'context.newOfType': '이 종류로 새 차트', 'context.openSample': '샘플 열기',
   'context.copyFileName': '파일 이름 복사', 'context.fileName': '파일 이름', 'context.copyPath': '경로 복사', 'context.path': '경로', 'context.openFile': '열기', 'context.openInFolder': '이 폴더에서 열기…',
   'context.shuffleBackground': '움직이는 배경 바꾸기',
@@ -326,4 +328,8 @@ export default {
   'seriesIn.rows': "행 (가로)",
   'inspector.dataViewHint': "표에서 칸을 끌어 고른 뒤 \"선택 영역으로 차트 그리기\"를 누르면 그 부분만 그립니다. 계열 방향을 \"행\"으로 바꾸면 가로로 입력한 데이터도 그릴 수 있습니다.",
   "action.workbookPanel": "통합 문서 패널 (시트·이름·함수)", "action.propertiesPanel": "셀 속성 패널", "layout.workbook": "데이터 편집 화면 (차트는 차트 창에서)", "action.chartWindowFromSelection": "선택 영역을 차트 창에서 보기",
+  "tip.foldPanel": "{name} 접기",
+  "tip.unfoldPanel": "{name} 펴기",
+  "tip.hidePanel": "{name} 숨기기",
+  "tip.showPanel": "{name} 보이기",
 };

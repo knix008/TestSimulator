@@ -20,6 +20,7 @@ import {
 } from './themes.js';
 import { bindSteppers, stepperHtml } from './stepper.js';
 import { intervalLabel } from './ui/startpage.js';
+import { bindFieldMenu } from './ui/fieldmenu.js';
 import { installChartPopups } from './popups-chart.js';
 
 const desktop = native.isDesktop();
@@ -1014,9 +1015,9 @@ document.addEventListener('keydown', (event) => {
     }
   }
 });
-document.addEventListener('contextmenu', (event) => {
-  if (!event.target.closest('textarea, input')) event.preventDefault();
-});
+document.addEventListener('contextmenu', (event) => event.preventDefault());
+// Text fields get the program's menu (cut, copy, paste …), not the browser's.
+bindFieldMenu();
 
 /**
  * The main window (undecorated) can take the activation back by itself right after a dropdown got it.

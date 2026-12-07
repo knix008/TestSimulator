@@ -43,7 +43,7 @@ translucent cards sit on top.
 - **New chart**: a card across the whole row with the 108 chart types in nine groups of twelve (Bars, Bar variants, Lines & time, Areas, Part of whole, Hierarchies & flows, Distribution, Correlation & comparison, Finance, plans & KPIs) as one-line buttons: icon and name side by side, left-aligned, a different icon for every type. The buttons sit 6, 4, 3 or 2 to a row by the card's width, so no row is left half empty. It sits under the **Shortcuts** and **Recent items** cards.
   A tile opens a new chart of that type with example data. **Empty grid** in the card's title starts from an empty
   table, **Import** from a data file.
-- **Sample charts**: 31 samples from business, finance, science and society. Every other type opens with example data of its own shape as a new chart.
+- **Sample charts**: 30 samples from business, finance, science and society. Every other type opens with example data of its own shape as a new chart.
 - **Moving background**: 24 backgrounds (streamgraph, sunburst, Gantt schedule and network added in 1.0.2), shuffle, a background picture, speed, card opacity, automatic change.
 
 Drag a card by its handle (top left) and resize it by its corner (bottom right); **Arrange** puts them back.
@@ -156,6 +156,15 @@ room to the data.
 - **Toolbar**: undo, redo / previous and next chart type / title, data labels, legend position, grid lines, trend
   line / palette, reset formatting, duplicate chart / copy picture, copy SVG, export, print, save, and the panel
   buttons. Keys: Ctrl+Z, Ctrl+Y (undo, redo), Ctrl+S (save), Ctrl+P (print), Ctrl+E (export).
+- **Bottom panel — data editor**: the bottom of the chart window holds the sheet for the chart's data (with its menus,
+  toolbar, formula bar, workbook and cell properties panels). A value changed there goes straight into the chart and
+  the main window's sheet, and one changed in the main window shows there. The **fold / unfold** button on the panel's
+  head (˅ / ˄, or a double-click on the head) or the bottom panel button on the toolbar folds and unfolds it; drag the
+  line above it to change its height. Folded, only its head stays and the chart takes the room.
+- **Right-click menus**: the chart window shows the program's own menus. Where you click decides the first commands
+  (legend, axis, title, a series' bar or point, the plot); then come copy picture, copy SVG, export, export as and
+  **print**. The properties panel and the bar over the chart show the chart's menu, the chart types panel that type's
+  menu, and text boxes cut, copy and paste. The menu opens over the chart window without bringing the main window forward.
 - Both windows show the same chart: what is changed in the chart window goes straight into the main window's document
   (one undo history), and when the data is edited or another tab is chosen in the main window, the chart window
   follows.
@@ -768,7 +777,7 @@ bar, and the **language** with the flag button or Ctrl+Shift+L (한국어 ↔ En
 The numbers in `mapping` are positions in `data.columns` (from 0). A file of several sheets also has
 `"sheets": [{ "name", "chart", "data", "sheet"? }, …]` and `"activeSheet"` (the sheet shown); the top `chart` and `data`
 are that sheet's (older versions open it). The installation folder (for the web version, the
-repository) has the 31 samples as `.mychart` in `samples/`, and in `samples/data/` the same table as CSV, TSV, JSON,
+repository) has the 30 samples as `.mychart` in `samples/`, and in `samples/data/` the same table as CSV, TSV, JSON,
 Excel, Markdown, HTML and XML.
 
 ## Troubleshooting

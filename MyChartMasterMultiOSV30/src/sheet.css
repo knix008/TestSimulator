@@ -350,3 +350,14 @@ body.row-resizing, body.row-resizing * { cursor: row-resize !important; }
 .sx-fp-cond { display: grid; grid-template-columns: 1fr; gap: 4px; padding: 4px 0 6px; border-bottom: 1px solid var(--hairline); margin-bottom: 4px; }
 .sx-fp-cond select, .sx-fp-cond input { height: 26px; min-width: 0; }
 .sx-valid-pop { max-height: 280px; overflow-y: auto; min-width: 140px; }
+
+/* The data editor layout: the main window shows the menus and tools (one menu bar, one toolbar). */
+.sx.unified > .sx-menubar, .sx.unified > .sx-toolbar { display: none; }
+.sx-center { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.sx-center > .sx-gridwrap { flex: 1; min-width: 0; min-height: 0; }
+.sx.unified .sx-center > .sx-gridwrap { margin-bottom: var(--sx-bottom-gap, 0px); }
+html.is-embed .sx.unified .sx-tabs { display: flex; }
+.sx.unified .sx-main > .sx-split { margin-bottom: 0; }
+
+/* The chart window's bottom panel: only the formula bar and the cells. */
+.sx.simple > .sx-menubar, .sx.simple > .sx-toolbar, .sx.simple .sx-main > .sx-panel, .sx.simple .sx-main > .sx-split { display: none !important; }
