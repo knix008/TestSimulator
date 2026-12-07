@@ -1276,7 +1276,7 @@ function renderToolbar() {
       if (!sheetUi.catalog) return '';
       return `<select class="tool-select" data-sheet-format="fmt" title="${escapeHtml(t('sheet.numberFormat'))}" aria-label="${escapeHtml(t('sheet.numberFormat'))}">${(sheetUi.catalog.numberFormats ?? []).map((k) => `<option value="${k}">${escapeHtml(t(`sheet.fmt.${k}`))}</option>`).join('')}</select>`;
     }
-    if (!commands[id]) return '';
+    if (id !== 'themeSplit' && !commands[id]) return '';
     if (id.startsWith('sx:') && SHEET_DROPS.includes(id.slice(3))) return plain(id, 'tool-drop');
     if (id === 'sx:makeChart') return plain(id, 'tool-new');
     if (id === 'themeSplit') return `<span class="split-button">${plain('theme')}<button class="tool-button split-arrow" data-command="themeMenu" title="${escapeHtml(commandTip('themeMenu'))}" aria-label="${escapeHtml(t('action.themeChoose'))}" aria-haspopup="true">${icon('chevronDown')}</button></span>`;

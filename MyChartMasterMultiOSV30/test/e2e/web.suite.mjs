@@ -89,8 +89,9 @@ test('chrome.toolbar', 'Toolbar: coloured icons only (no text), nothing clipped 
   const r = await run(`const min = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--min-width'));
     const buttons = qa('#toolbar .tool-button'); const tones = qa('#toolbar .icon[data-tone]').length;
     const bar = q('#toolbar').getBoundingClientRect(); const clipped = buttons.filter((b) => b.getBoundingClientRect().right > bar.right + 1).length;
-    return { min, count: buttons.length, tones, clipped, labelled: buttons.filter((b) => b.textContent.trim() || b.querySelector('span:not(.icon)')).map((b) => b.dataset.command + ':' + b.textContent.trim()), untitled: buttons.filter((b) => !b.title || !b.getAttribute('aria-label')).map((b) => b.dataset.command), scroll: document.documentElement.scrollWidth - innerWidth };`);
-  assert(r.count >= 30 && r.tones >= 30, `${r.count} buttons, ${r.tones} coloured`);
+    return { min, all: buttons.map((b) => b.dataset.command).join(' '), count: buttons.length, tones, plain: buttons.filter((b) => b.dataset.command !== 'language' && !b.querySelector('.icon[data-tone]')).map((b) => b.dataset.command || b.className), clipped, labelled: buttons.filter((b) => b.textContent.trim() || b.querySelector('span:not(.icon)')).map((b) => b.dataset.command + ':' + b.textContent.trim()), untitled: buttons.filter((b) => !b.title || !b.getAttribute('aria-label')).map((b) => b.dataset.command), scroll: document.documentElement.scrollWidth - innerWidth };`);
+  // Every button has a coloured icon; the language button shows the flag of the other language.
+  assert(r.count >= 32 && !r.plain.length && r.all.split(' ').includes('theme') && r.all.split(' ').includes('themeMenu'), `${r.count} buttons, ${r.tones} coloured; plain: ${r.plain}; all: ${r.all}`);
   assert(r.min >= 900, `min width ${r.min}`);
   assert(!r.clipped && r.scroll <= 0, `clipped ${r.clipped}, scroll ${r.scroll}`);
   assert(!r.labelled.length, `toolbar buttons with text: ${r.labelled}`);
@@ -98,10 +99,14 @@ test('chrome.toolbar', 'Toolbar: coloured icons only (no text), nothing clipped 
 });
 
 test('chrome.panels', 'Panel buttons fold the gallery, grid and inspector; splitters resize', async () => {
-  const r = await run(`const fold = (cmd) => { q('#menubar [data-command="' + cmd + '"]').click(); };
+  const r = await run(`const need = (sel) => { const e = q(sel); if (!e) throw new Error('missing ' + sel); return e; };
+    const fold = (cmd) => { need('#menubar [data-command="' + cmd + '"]').click(); };
+    const where = () => JSON.stringify({ docs: A.state.docs.length, view: A.state.view?.kind ?? A.state.view, start: !!q('.start-board'), cls: [...(q('#workspace, main, .workspace')?.children ?? [])].map((e) => e.className).join('|') });
+    if (!q('.ch-view')) throw new Error('no chart view before folding ' + where());
     fold('leftPanel'); fold('rightPanel'); fold('bottomPanel'); await sleep(200);
+    if (!q('.ch-view')) throw new Error('no chart view after folding ' + where());
     const folded = ['fold-left', 'fold-right', 'fold-bottom'].every((c) => q('.ch-view').classList.contains(c));
-    q('.rail-left [data-fold]').click(); q('.rail-right [data-fold]').click(); q('.pane-grid [data-fold]').click(); await sleep(200);
+    need('.rail-left [data-fold]').click(); need('.rail-right [data-fold]').click(); need('.pane-grid [data-fold]').click(); await sleep(200);
     const open = !['fold-left', 'fold-right', 'fold-bottom'].some((c) => q('.ch-view').classList.contains(c));
     const split = q('[data-split="left"]').getBoundingClientRect(); const before = A.state.settings.leftWidth;
     split.dispatchEvent?.call; const s = q('[data-split="left"]');
@@ -1458,6 +1463,10 @@ test('sheet.everyCommand', 'Every data editor command works: file, edit, view, i
     const put = async (r, c, text) => { X.select(r, c); X.beginEdit('enter', ''); X.editText(text); X.commitEdit(); await sleep(60); };
     const go = async (id) => { await X.run(id); await sleep(80); };
     const okDialog = async () => { await until(() => D.querySelector('.sx-modal:not([hidden]) [data-dialog="ok"]')); D.querySelector('[data-dialog="ok"]').click(); await sleep(60); };
+    // The text-field commands use the clipboard: a stand-in keeps the case independent of the browser's permission.
+    const fakeClip = { text: '' };
+    Object.defineProperty(W.navigator, 'clipboard', { configurable: true, value: { writeText: async (t) => { fakeClip.text = t; }, readText: async () => fakeClip.text } });
+    const textField = (value) => { let f = D.querySelector('#sx-test-field'); if (!f) { f = D.createElement('input'); f.id = 'sx-test-field'; D.body.append(f); } f.value = value; X.S.textTarget = f; return f; };
     const checks = {
       undo: async () => { await put(1, 1, '555'); await go('undo'); return cell(1, 1) !== 555 && doc().table.rows[0][1] !== 555; },
       redo: async () => { await go('redo'); return cell(1, 1) === 555; },
@@ -1630,6 +1639,18 @@ test('sheet.everyCommand', 'Every data editor command works: file, edit, view, i
       removeLink: async () => { X.select(3, 0); await go('removeLink'); return !X.S.sheet.links; },
       lockCells: async () => { X.select(2, 1); await go('lockCells'); const open = fmt(2, 1).unlocked === true; await go('lockCells'); return open && !fmt(2, 1).unlocked; },
       protectSheet: async () => { X.select(2, 2); await go('lockCells'); const p = X.run('protectSheet'); await until(() => D.querySelector('.sx-modal input[type="password"]')); await okDialog(); await p; const on = X.S.sheet.protect?.on === true; const before = cell(1, 1); await put(1, 1, '999'); const blocked = cell(1, 1) === before; await put(2, 2, '777'); const open = cell(2, 2) === 777; X.select(1, 1); await go('insertRows'); const shape = !!X.S.sheet.protect; await go('protectSheet'); X.select(2, 2); await go('lockCells'); return on && blocked && open && shape && !X.S.sheet.protect; },
+      // Right-click menus that act on what was clicked: a text field, a name, a function, an object, a tab.
+      textSelectAll: async () => { const f = textField('hello world'); await go('textSelectAll'); return f.selectionStart === 0 && f.selectionEnd === 11; },
+      textCopy: async () => { const f = textField('hello world'); f.setSelectionRange(0, 5); await go('textCopy'); await sleep(40); return fakeClip.text === 'hello' && f.value === 'hello world'; },
+      textCut: async () => { const f = textField('hello world'); f.setSelectionRange(5, 11); await go('textCut'); await sleep(40); return fakeClip.text === ' world' && f.value === 'hello'; },
+      textPaste: async () => { const f = textField('ab'); f.setSelectionRange(1, 1); fakeClip.text = 'XY'; await go('textPaste'); await until(() => f.value === 'aXYb', 2000).catch(() => null); return f.value === 'aXYb'; },
+      textDelete: async () => { const f = textField('abcdef'); f.setSelectionRange(1, 3); await go('textDelete'); const ok = f.value === 'adef'; f.remove(); X.S.textTarget = null; return ok; },
+      nameGo: async () => { X.select(30, 4); X.S.menuTarget = { name: 'Sales' }; await go('nameGo'); const b = X.sel(); return b.r0 === 1 && b.r1 === 12 && b.c0 === 1 && b.c1 === 1; },
+      nameDelete: async () => { X.S.menuTarget = { name: 'Sales' }; await go('nameDelete'); const gone = !X.S.sheet.names?.Sales; await go('undo'); return gone && !!X.S.sheet.names?.Sales; },
+      fnInsert: async () => { X.select(30, 1); X.S.menuTarget = { fn: 'MAX' }; await go('fnInsert'); const text = X.S.editing?.text ?? ''; X.cancelEdit(); return text.startsWith('=MAX('); },
+      objectGo: async () => { X.select(30, 4); X.S.menuTarget = { obj: 0 }; const box = X.panels()?.objectBox(0); await go('objectGo'); const b = X.sel(); return box ? b.r0 === box.r0 && b.c0 === box.c0 : X.enabled('objectGo'); },
+      tabActivate: async () => { const n = A.state.docs.length; await go('newSheet'); await until(() => A.state.docs.length === n + 1 && X.S.docId === doc().id); X.S.menuDoc = baseId; await go('tabActivate'); await until(() => X.S.docId === baseId && doc().id === baseId); return true; },
+      tabClose: async () => { const extra = A.state.docs.find((d) => d.id !== baseId && !d.dirty)?.id ?? A.state.docs.at(-1).id; const n = A.state.docs.length; X.S.menuDoc = extra; await go('tabClose'); await until(() => A.state.docs.length === n - 1, 5000); await base(); return !A.state.docs.some((d) => d.id === extra); },
       workbookPanel: async () => { const was = A.state.settings.sheetLeftPanel !== false; await go('workbookPanel'); await until(() => (A.state.settings.sheetLeftPanel !== false) === !was); await go('workbookPanel'); await until(() => (A.state.settings.sheetLeftPanel !== false) === was); return true; },
       propertiesPanel: async () => { const was = A.state.settings.sheetRightPanel !== false; await go('propertiesPanel'); await until(() => (A.state.settings.sheetRightPanel !== false) === !was); await go('propertiesPanel'); await until(() => (A.state.settings.sheetRightPanel !== false) === was); return true; },
       detach: async () => { await go('detach'); await sleep(100); return A.sheetLink.open; },
@@ -2045,8 +2066,13 @@ test('chartwin.data-and-menu', 'The chart window has the data editor in its bott
   await openSample('monthly-sales');
   try {
     const r = await run(`const out = {};
+      // A frame of the page when popups are frames; after a case reloaded the page, the recorded window.open address.
+      const openedBefore = window.__opened.length;
       A.run('detachChart');
-      const f = await until(() => q('.web-chart iframe')); const C = await until(() => f.contentWindow?.__mychartmasterChart?.W.doc && f.contentWindow);
+      await until(() => q('.web-chart iframe') || window.__opened.slice(openedBefore).some((u) => u.includes('viewer=chart')));
+      let f = q('.web-chart iframe');
+      if (!f) { const url = window.__opened.filter((u) => u.includes('viewer=chart')).at(-1); q('#chart-frame')?.remove(); f = document.createElement('iframe'); f.id = 'chart-frame'; f.style.cssText = 'position:fixed;left:0;top:0;width:1400px;height:860px;z-index:9999;border:0'; f.src = url; document.body.append(f); }
+      const C = await until(() => f.contentWindow?.__mychartmasterChart?.W.doc && f.contentWindow);
       const CD = C.document;
       // The bottom panel: the sheet page in a frame of the chart window, on the active chart's data.
       const frame = await until(() => CD.querySelector('.cw-data:not([hidden]) .cw-data-frame'));
@@ -2102,7 +2128,7 @@ test('chartwin.data-and-menu', 'The chart window has the data editor in its bott
       return out;`);
     for (const [k, v] of Object.entries(r)) assert(v === true, `${k}: ${JSON.stringify(v)}`);
   } finally {
-    await run(`A.actions.updateSettings({ workbook: false }); return 1;`);
+    await run(`A.actions.closeChartWindow(); q('.web-chart')?.remove(); q('#chart-frame')?.remove(); A.actions.updateSettings({ workbook: false }); return 1;`);
     await closeAll();
   }
 });
@@ -2129,7 +2155,9 @@ test('workbook.layout', 'The main window is the data editor: only the sheet with
       await until(() => q('#toolbar [data-command="sx:bold"]'), 8000).catch(() => null);
       const menus = A.menus.menusNow();
       out.menus = ['file', 'edit', 'view', 'insert', 'format', 'formulas', 'data', 'review', 'chart', 'help'].every((k) => Array.isArray(menus[k])) && !q('#toolbar [data-command="prevType"]') && !q('#toolbar [data-command="cycleLegend"]') && !!q('#toolbar [data-command="detachChart"]') && !!q('#toolbar [data-command="sx:bold"]') && D.querySelector('.sx').classList.contains('unified') && !shown(D.querySelector('.sx-menubar')) && !shown(D.querySelector('.sx-toolbar'));
-      const unknown = Object.values(menus).flat().concat(A.menus.WORKBOOK_TOOLBAR.flat()).filter((x) => typeof x === 'string' && x !== '-' && !A.commands[x]);
+      // The colour and number-format controls are drawn by the toolbar itself (they are not commands).
+      const drawn = ['sx:textColor', 'sx:fillColor', 'sx:numberFormat'];
+      const unknown = Object.values(menus).flat().concat(A.menus.WORKBOOK_TOOLBAR.flat()).filter((x) => typeof x === 'string' && x !== '-' && !drawn.includes(x) && !A.commands[x]);
       out.known = unknown.length === 0 || unknown.join(',');
       // The panels beside the cells.
       const left = await until(() => D.querySelector('.sx-panel-left .sx-pitem[data-psheet]') && D.querySelector('.sx-panel-left'));
