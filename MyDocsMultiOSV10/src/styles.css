@@ -1635,11 +1635,12 @@ select.dd-select { background-repeat: no-repeat; background-position: 8px center
 .start-hero { display: flex; }
 .start-card-hero > .card-body { display: flex; flex-wrap: wrap; align-items: center; gap: 18px; row-gap: 12px; }
 .start-hero-text { flex: 1 1 260px; min-width: 0; }
-/* The program card is drawn at the right: the icon, name and tagline, then the buttons, all against the right edge. */
-.start-card-hero > .card-body { width: 100%; justify-content: flex-end; }
-.start-card-hero .start-hero-text { flex: 0 1 auto; text-align: right; }
-.start-card-hero .start-hero-text h1 { justify-content: flex-end; }
-.start-card-hero .start-hero-actions { margin-left: 0; justify-content: flex-end; }
+/* The program card: the icon, name/version and tagline are aligned to the left edge; the buttons sit against the right edge. */
+.start-card-hero > .card-body { width: 100%; justify-content: flex-start; }
+.start-card-hero .start-icon { flex: none; }
+.start-card-hero .start-hero-text { flex: 1 1 260px; text-align: left; }
+.start-card-hero .start-hero-text h1 { justify-content: flex-start; }
+.start-card-hero .start-hero-actions { margin-left: auto; justify-content: flex-end; }
 .start-hero-text h1 { display: flex; align-items: baseline; gap: 10px; margin: 0; font-size: 1.9em; line-height: 1.2; }
 .start-hero-text p { margin: 4px 0 0; color: var(--muted); line-height: 1.5; }
 

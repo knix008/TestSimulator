@@ -1015,6 +1015,16 @@ const commandChecks = [
     const done = exec('print');
     const box = await dialogBox('print');
     expect(box.querySelector('.print-setup'), 'no print settings');
+    // The preview shows the document's pages: styled as the document, filling the printable area, never scrolling.
+    const page = await until(() => [...box.querySelectorAll('iframe.pw-page')].find((f) => f.contentDocument?.body?.textContent.includes('Alpha beta')), 4000, 'a preview page');
+    const pd = page.contentDocument;
+    const cs = pd.defaultView.getComputedStyle(pd.body);
+    expect(cs.maxWidth === 'none' && parseFloat(cs.marginLeft) === 0 && parseFloat(cs.paddingLeft) === 0, () => `the page body keeps a reading column (max-width ${cs.maxWidth}, margin ${cs.marginLeft}, padding ${cs.paddingLeft})`);
+    for (const el of [pd.documentElement, pd.body]) {
+      const o = pd.defaultView.getComputedStyle(el);
+      expect(o.overflowX === 'hidden' && o.overflowY === 'hidden', () => `the preview page can scroll (${el.tagName} overflow ${o.overflowX}/${o.overflowY})`);
+    }
+    expect(pd.querySelector('style')?.textContent.includes('h1'), 'the document styles are missing from the print');
     press(box, 'cancel');
     await done;
   }, WEB],

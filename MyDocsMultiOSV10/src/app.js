@@ -1343,7 +1343,10 @@ async function printDocument() {
   const doc = activeDoc();
   if (!doc) return;
   const model = await modelOf(doc);
-  const html = withTabWidths(await native.core('toHtml', { doc: model }), doc.view);
+  // The whole page with the document's own styles (headings, fonts, page colour), not the bare body.
+  const full = new TextDecoder().decode(native.fromBase64(await native.core('export', { doc: model, format: 'html' })));
+  // On paper the text fills the printable area: no reading column, no page margins of its own.
+  const html = withTabWidths(full, doc.view).replace(/<\/head>/i, '<style data-print-doc>body { max-width: none !important; margin: 0 !important; padding: 0 !important; } hr.page-break { break-after: page; border: 0; margin: 0; }</style></head>');
   const pg = model.page ?? {};
   // The document's own page setup (mm), which the print window uses unless told otherwise.
   const page = { width: pg.width || 210, height: pg.height || 297, margins: [pg.marginTop ?? 25.4, pg.marginRight ?? 25.4, pg.marginBottom ?? 25.4, pg.marginLeft ?? 25.4] };
@@ -2673,13 +2676,13 @@ function wireEvents() {
     event.preventDefault();
     if (tab) {
       const doc = state.docs.find((d) => d.id === Number(tab.dataset.tab));
-      showMenu([{ label: t('cmd.save'), icon: 'save', run: () => saveDocument(doc).catch(showError) }, { label: t('cmd.closeTab'), icon: 'closeTab', run: () => closeDocument(doc).catch(showError) }, { label: t('cmd.closeAll'), icon: 'closeAll', run: () => closeAll().catch(showError) }], { left: event.clientX, top: event.clientY });
+      showMenu([{ label: t('cmd.save'), icon: 'save', run: () => saveDocument(doc).catch(showError) }, { label: t('cmd.print'), icon: 'print', key: 'Ctrl+P', run: () => Promise.resolve(activeDoc() === doc || activate(doc)).then(() => run('print')).catch(showError) }, 'sep', { label: t('cmd.closeTab'), icon: 'closeTab', run: () => closeDocument(doc).catch(showError) }, { label: t('cmd.closeAll'), icon: 'closeAll', run: () => closeAll().catch(showError) }], { left: event.clientX, top: event.clientY });
       return;
     }
     if (onDoc() && view().el.contains(event.target)) {
       rememberRange();
       const cell = tables.caretCell(fmt.editableRoot(event.target) ?? view().body);
-      const items = menuItems(['cut', 'copy', 'paste', 'pasteText', 'sep', 'link', 'comment', 'sep', 'bold', 'italic', 'underline', 'clearFormat', 'sep', 'formatPainter']);
+      const items = menuItems(['cut', 'copy', 'paste', 'pasteText', 'sep', 'link', 'comment', 'sep', 'bold', 'italic', 'underline', 'clearFormat', 'sep', 'formatPainter', 'sep', 'print']);
       // Alignment: left, centre, right and justified, and in a table cell also top, middle and bottom.
       if (cell) items.push('sep', ...menuItems(['alignLeft', 'alignCenter', 'alignRight', 'alignJustify', 'sep', 'cellTop', 'cellMiddle', 'cellBottom']));
       else items.push('sep', { label: t('submenu.align'), icon: 'alignCenter', items: menuItems(['alignLeft', 'alignCenter', 'alignRight', 'alignJustify']) });

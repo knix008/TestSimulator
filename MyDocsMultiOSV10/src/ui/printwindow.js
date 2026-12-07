@@ -375,7 +375,8 @@ export async function renderPrint(content) {
     const [, mr, , ml] = marginsOf(o);
     // A document's scale: laid out on a page 1/scale as wide, then drawn scaled (as zoom prints it).
     const zoom = o.kind === 'document' ? o.scale / 100 : 1;
-    const srcdoc = withPrintStyle(html, o).replace(/<\/head>/i, '<style data-preview>html, body { overflow: hidden; }</style></head>');
+    // The preview frames never scroll: a page shows its slice of the content and nothing else.
+    const srcdoc = `${withPrintStyle(html, o)}<style data-preview>html, body { overflow: hidden !important; scrollbar-width: none; } ::-webkit-scrollbar { display: none; }</style>`;
     const frame = box.querySelector('.pw-measure');
     const mine = ++token;
     frame.style.width = `${Math.max(10, (w - ml - mr) * PX_PER_MM) / zoom}px`;
