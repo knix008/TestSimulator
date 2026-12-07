@@ -5,6 +5,7 @@ pub mod instance;
 pub mod packages;
 pub mod printing;
 pub mod solver;
+pub mod solver_gui;
 pub mod window_state;
 
 use serde::Serialize;

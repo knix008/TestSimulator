@@ -16,6 +16,7 @@
     "test:quick": "node scripts/test.mjs --quick",
     "test:unit": "node scripts/test.mjs --only js,rust",
     "test:e2e": "node scripts/test.mjs --only web,desktop",
+    "verify:solvers": "node scripts/verify-solvers.mjs",
     "build:win": "node scripts/build.mjs win",
     "build:mac": "node scripts/build.mjs mac",
     "build:linux": "node scripts/build.mjs linux",

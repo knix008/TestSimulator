@@ -24,6 +24,8 @@
 // index entries); triangles wound counter-clockwise seen from outside.
 
 import { TET_EDGES, FACES, FACE_NODES10, edgeNode, tetVolume, shapeValues, shapeDerivatives, gradients, GAUSS4 } from './elements.js';
+import { inflateLayers } from './layers.js';
+import { hexesFromTets, faceTriangles, quadraticCells, hexQuality, HEX_FACES, HEX_EDGES, QUAD_EDGES } from './recombine.js';
 
 const ALPHA = 0.25;
 
@@ -532,12 +534,14 @@ function bisect(tets, marked, len, midpoint, closure = true) {
  *   surfaceNodes, faces: { nodes (npf per face), faceId, elem, local, nf, npf }, size, quality, volume,
  *   surfaceVolume, vertexMap: { elem, L, nv }, surfaceModel }.
  */
-export function tetMesh(surface, { size = null, resolution = 16, order = 2, refine = [], grading = 0.4, thin = true, features = true, curved = true, improve = true, maxNodes = 400000, onProgress = null } = {}) {
+export function tetMesh(surface, { size = null, resolution = 16, order = 2, refine = [], layers = [], recombine = false, grading = 0.4, thin = true, features = true, curved = true, improve = true, maxNodes = 400000, onProgress = null } = {}) {
   if (!surface?.triangles?.length) return { ok: false, error: 'empty' };
   const S = surfaceModel(surface);
   if (!(S.volume > 0)) return { ok: false, error: 'empty' };
   const ext = [0, 1, 2].map((a) => S.hi[a] - S.lo[a]);
   let h = size > 0 ? size : S.size / Math.max(2, resolution);
+  // Recombined into hexahedra (4 per tetrahedron, recombine.js): the tetrahedra at twice the size give hexes of it.
+  if (recombine) { h *= 2; refine = (refine ?? []).map((r) => ({ ...r, size: r.size * 2 })); }
   const divisions = (hh) => {
     let n = ext.map((e) => Math.max(1, Math.round(e / hh)));
     for (let pass = 0; pass < 3; pass++) {
@@ -945,6 +949,19 @@ export function tetMesh(surface, { size = null, resolution = 16, order = 2, refi
     tets = tets.map((id) => used[id]);
     nodes = nx;
   }
+  // Prism boundary layers (layers.js): the bulk pushed back from the chosen faces, the gap filled with prisms.
+  let boundaryLayers = null;
+  if (layers?.length) {
+    const r = inflateLayers(tets, nodes, surfN, (Pt) => S.classify(Pt, 2 * hmax), layers);
+    if (r.error) return { ok: false, error: r.error };
+    tets = r.tets; nodes = r.nodes; surfN = r.surfN; boundaryLayers = r.info;
+  }
+  let hexes = null;
+  if (recombine) {
+    const reach = hmax;
+    const r = hexesFromTets(tets, nodes, surfN, (p) => { if (!curved) return p; const c = S.closest(p[0], p[1], p[2], reach); return c ? c.point : p; });
+    tets = r.tets; nodes = r.nodes; surfN = r.surfN; hexes = r.hexes;
+  }
   const ne = tets.length / 4, ncorner = nodes.length / 3;
   onProgress?.(0.65);
 
@@ -1034,6 +1051,28 @@ export function tetMesh(surface, { size = null, resolution = 16, order = 2, refi
       q++;
     }
   }
+  // Recombined cells: hex8 / hex20 (the hex edges are tetrahedron edges, so their mid-edge nodes exist) and the
+  // boundary quads (both halves of a hex face on the boundary) with their CAD face.
+  let recombined = null;
+  if (hexes) {
+    const midOf = new Map();
+    if (order === 2) for (let t = 0; t < ne; t++) TET_EDGES.forEach(([i, j], e) => midOf.set(ekey(elements[10 * t + i], elements[10 * t + j]), elements[10 * t + 4 + e]));
+    const tag = new Map();
+    for (let q = 0; q < nf; q++) { const c = [0, 1, 2].map((a) => fNodes[npf * q + a]).sort((x, y) => x - y).join(','); tag.set(c, fId[q]); }
+    const quads = [], quadFace = [];
+    for (let k = 0; k < hexes.length / 8; k++) for (const f of HEX_FACES) {
+      const q = f.map((a) => hexes[8 * k + a]);
+      const [t1, t2] = faceTriangles(q).map((tr) => tr.slice().sort((x, y) => x - y).join(','));
+      if (tag.has(t1) && tag.has(t2)) { quads.push(...q); quadFace.push(tag.get(t1)); }
+    }
+    const lookup = (a, b) => midOf.get(ekey(a, b));
+    let hq = Infinity; for (let k = 0; k < hexes.length / 8; k++) hq = Math.min(hq, hexQuality(hexes.subarray(8 * k, 8 * k + 8), allNodes));
+    recombined = {
+      type: order === 2 ? 'hex20' : 'hex8', cells: order === 2 ? quadraticCells(hexes, 8, HEX_EDGES, lookup) : Int32Array.from(hexes), count: hexes.length / 8,
+      quadType: order === 2 ? 'quad8' : 'quad4', quads: order === 2 ? quadraticCells(quads, 4, QUAD_EDGES, lookup) : Int32Array.from(quads), quadFace: Int32Array.from(quadFace),
+      quality: hq,
+    };
+  }
   const vertexMap = locateVertices(surface.vertices, { nodes: allNodes, elements, ne, order, npe, hmax });
   onProgress?.(1);
   return {
@@ -1043,7 +1082,7 @@ export function tetMesh(surface, { size = null, resolution = 16, order = 2, refi
     size: hmax, minEdge: emin, maxEdge: emax, lattice: { dims: n, spacing: hs },
     quality: { min: qmin, mean: qsum / ne, minDihedral: dmin, poor, histogram: hist },
     volume: vol4, surfaceVolume: S.volume, surfaceArea: S.area, faceAreas: S.faceArea,
-    vertexMap, surfaceModel: S,
+    vertexMap, surfaceModel: S, boundaryLayers, recombined,
   };
 }
 

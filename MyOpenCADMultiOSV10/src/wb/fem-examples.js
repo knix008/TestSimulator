@@ -227,6 +227,19 @@ export const FEM_EXAMPLES = [
     },
   },
   {
+    id: 'eddy-sphere-3d', icon: 'femSolverMagnetodynamic3d', ko: ['도체 구 맴돌이 전류 (3D)', '50 Hz 외부 자기장 속 알루미늄 구의 맴돌이 전류와 손실입니다.'], en: ['Eddy currents in a sphere (3D)', 'An aluminium sphere in a 50 Hz applied field: eddy currents and losses.'],
+    async build(doc, R, ko) {
+      // One air body; the conductor is a sphere region of it, the drive a uniform field on the outer boundary.
+      const air = add(doc, 'part.box', { Length: 40, Width: 40, Height: 40, Placement: at(-20, -20, -20) }, ko ? '공기와 도체 구' : 'Air and sphere');
+      await build(doc, R);
+      const a = setup(doc, [air], 'Magnetodynamic 3D', { size: 4 });
+      addMember(doc, a, 'fem.eddyRegion', { References: [{ obj: air, subs: [] }], Shape: 'Sphere', Center: [0, 0, 0], Radius: 8, Conductivity: 3.5e7 });
+      addMember(doc, a, 'fem.appliedMagneticField', { Field: [0, 0, 0.05] });
+      doc.setProp(membersOf(doc, a).solvers[0].name, 'Frequency', 50);
+      return a;
+    },
+  },
+  {
     id: 'eddy-plate-2d', icon: 'femSolverMagnetodynamic2d', ko: ['도체판 맴돌이 전류 (2D)', '50 Hz 교류 전류가 흐르는 도체 단면의 표피 효과와 손실입니다.'], en: ['Eddy currents in a conductor (2D)', 'A conductor section carrying 50 Hz current: skin effect and losses.'],
     async build(doc, R, ko) {
       const face = add(doc, 'part.plane', { Length: 60, Width: 30 }, ko ? '도체 단면' : 'Conductor section');

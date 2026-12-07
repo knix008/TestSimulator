@@ -27,6 +27,9 @@ export const IFC_EXPORT_HOOKS = [];
 
 const GUID_CHARS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_$';
 
+/** Whether a text is an IFC GlobalId (22 characters of the IFC base-64 alphabet, the first 0–3). */
+export const isIfcGuid = (s) => typeof s === 'string' && /^[0-3][0-9A-Za-z_$]{21}$/.test(s);
+
 /** A 22-character IFC GlobalId (the 128-bit compressed form) made from a text, the same text giving the same id. */
 export function ifcGuid(seed) {
   let h1 = 0x9e3779b9; let h2 = 0x243f6a88; let h3 = 0xb7e15162; let h4 = 0x85a308d3;
@@ -214,7 +217,12 @@ export function writeIfc(doc, names = [], { schema = 'IFC4', author = '', organi
   const productIds = new Map();
   const tail = ifc4 ? ['$'] : [];
   let count = 0;
-  const elementArgs = (o, cls, pl, rep, extra = []) => [guid(`${cls}/${o.name}`), oh, stepString(o.label), o.props?.Description ? stepString(o.props.Description) : '$', '$', placement(pl), rep, stepString(o.name), ...extra];
+  // IFC attributes edited on the element (an IFC document: Convert document to IFC) win over the generated ones.
+  const gidOf = (o, key) => (isIfcGuid(o.props?.IfcGlobalId) ? stepString(o.props.IfcGlobalId) : guid(key));
+  const otypeOf = (o, d = '$') => (o.props?.IfcObjectType ? stepString(o.props.IfcObjectType) : d);
+  const tagOf = (o) => stepString(o.props?.IfcTag || o.name);
+  const pre = (o, d) => (/^[A-Za-z_][A-Za-z0-9_]*$/.test(String(o.props?.IfcPredefinedType ?? '')) ? ENUM(String(o.props.IfcPredefinedType).toUpperCase()) : d);
+  const elementArgs = (o, cls, pl, rep, extra = []) => [gidOf(o, `${cls}/${o.name}`), oh, stepString(o.label), o.props?.Description ? stepString(o.props.Description) : '$', otypeOf(o), placement(pl), rep, tagOf(o), ...extra];
   for (const o of objs) {
     if (NON_ELEMENT_TYPES.has(o.type) || typeOf(o.type)?.kind === 'group') continue;
     const r = doc.results.get(o.name);
@@ -238,25 +246,25 @@ export function writeIfc(doc, names = [], { schema = 'IFC4', author = '', organi
       const body = bodyRep([extrusion({ outer: ol.outer, holes: ol.inner ? [ol.inner] : [], z0, depth: note.height, dir: 1 })], 'SweptSolid');
       const ax = note.axes[0];
       const axisRep = w.add('IFCSHAPEREPRESENTATION', [ctx, stepString('Axis'), stepString('Curve2D'), list([ax.closed ? polyline(ax.points) : openPolyline(ax.points)])]);
-      id = w.add(ifc4 ? 'IFCWALL' : 'IFCWALLSTANDARDCASE', elementArgs(o, 'wall', null, shapeRep([axisRep, body]), ifc4 ? [ENUM('STANDARD')] : []));
+      id = w.add(ifc4 ? 'IFCWALL' : 'IFCWALLSTANDARDCASE', elementArgs(o, 'wall', null, shapeRep([axisRep, body]), ifc4 ? [pre(o, ENUM('STANDARD'))] : []));
     } else if (['IfcSlab', 'IfcSpace', 'IfcCovering', 'IfcPlate'].includes(note.cls) && note.outer && flat(note.outer)) {
       const body = shapeRep([bodyRep([extrusion(note)], 'SweptSolid')]);
       if (note.cls === 'IfcSpace') {
-        const args = [guid(`space/${o.name}`), oh, stepString(o.label), '$', '$', placement(), body, stepString(o.props.Usage || o.label), ENUM('ELEMENT'), ifc4 ? ENUM('SPACE') : ENUM('INTERNAL'), '$'];
+        const args = [gidOf(o, `space/${o.name}`), oh, stepString(o.label), o.props?.Description ? stepString(o.props.Description) : '$', otypeOf(o), placement(), body, stepString(o.props.Usage || o.label), ENUM('ELEMENT'), ifc4 ? pre(o, ENUM('SPACE')) : ENUM('INTERNAL'), '$'];
         id = w.add('IFCSPACE', args);
         storeyOf(o.name).spaces.push(id);
         productIds.set(o.name, id); count++;
         continue;
       }
-      if (note.cls === 'IfcSlab') id = w.add('IFCSLAB', elementArgs(o, 'slab', null, body, [ENUM('FLOOR')]));
-      else if (note.cls === 'IfcCovering') id = w.add('IFCCOVERING', elementArgs(o, 'covering', null, body, [ENUM('CEILING')]));
-      else id = w.add('IFCPLATE', elementArgs(o, 'plate', null, body, tail));
+      if (note.cls === 'IfcSlab') id = w.add('IFCSLAB', elementArgs(o, 'slab', null, body, [pre(o, ENUM('FLOOR'))]));
+      else if (note.cls === 'IfcCovering') id = w.add('IFCCOVERING', elementArgs(o, 'covering', null, body, [pre(o, ENUM('CEILING'))]));
+      else id = w.add('IFCPLATE', elementArgs(o, 'plate', null, body, ifc4 ? [pre(o, '$')] : []));
     } else if ((note.cls === 'IfcWindow' || note.cls === 'IfcDoor') && note.width) {
       const pl = note.placement;
       const rep = brepRep(r, pl);
       const dims = [stepReal(note.height), stepReal(note.width)];
-      const args = [guid(`${note.cls}/${o.name}`), oh, stepString(o.label), '$', stepString(note.preset), placement(pl), rep, stepString(o.name), ...dims];
-      if (ifc4) args.push(note.cls === 'IfcDoor' ? ENUM('DOOR') : ENUM('WINDOW'), ENUM('NOTDEFINED'), '$');
+      const args = [gidOf(o, `${note.cls}/${o.name}`), oh, stepString(o.label), o.props?.Description ? stepString(o.props.Description) : '$', otypeOf(o, stepString(note.preset)), placement(pl), rep, tagOf(o), ...dims];
+      if (ifc4) args.push(pre(o, note.cls === 'IfcDoor' ? ENUM('DOOR') : ENUM('WINDOW')), ENUM('NOTDEFINED'), '$');
       id = w.add(note.cls === 'IfcDoor' ? 'IFCDOOR' : 'IFCWINDOW', args);
     } else if (note.cls === 'IfcReinforcingBar' && note.paths?.length) {
       // Each bar: a disk of the bar's radius swept along its centre line (bends as short chords).
@@ -268,7 +276,7 @@ export function writeIfc(doc, names = [], { schema = 'IFC4', author = '', organi
       const rep = shapeRep([bodyRep(solids, 'AdvancedSweptSolid')]);
       const area = (Math.PI * (note.diameter / 2) ** 2) / 1e6;
       // SteelGrade, NominalDiameter, CrossSectionArea (m²), BarLength, role / PredefinedType, BarSurface.
-      id = w.add('IFCREINFORCINGBAR', elementArgs(o, 'rebar', null, rep, [o.props?.Material ? stepString(o.props.Material) : '$', stepReal(note.diameter), stepReal(area), stepReal(note.barLength), ENUM(note.role ?? 'MAIN'), ENUM('TEXTURED')]));
+      id = w.add('IFCREINFORCINGBAR', elementArgs(o, 'rebar', null, rep, [o.props?.Material ? stepString(o.props.Material) : '$', stepReal(note.diameter), stepReal(area), stepReal(note.barLength), pre(o, ENUM(note.role ?? 'MAIN')), ENUM('TEXTURED')]));
     } else {
       const cls = note.cls ?? 'IfcBuildingElementProxy';
       const rep = brepRep(r);
@@ -282,9 +290,10 @@ export function writeIfc(doc, names = [], { schema = 'IFC4', author = '', organi
       else if (upper === 'IFCWALL' || upper === 'IFCWALLSTANDARDCASE') extra = ifc4 ? ['$'] : [];
       else if (upper === 'IFCDOOR' || upper === 'IFCWINDOW') extra = ['$', '$', ...(ifc4 ? ['$', '$', '$'] : [])];
       else if (upper === 'IFCSPACE') extra = ['$'];
+      if (extra.length && (ifc4 || ['IFCROOF', 'IFCSTAIR', 'IFCRAILING', 'IFCSLAB', 'IFCCOVERING'].includes(upper)) && !['IFCDOOR', 'IFCWINDOW', 'IFCFURNISHINGELEMENT'].includes(upper)) extra[0] = pre(o, extra[0]);
       const known = ['IFCCOLUMN', 'IFCBEAM', 'IFCFURNISHINGELEMENT', 'IFCPLATE', 'IFCROOF', 'IFCSTAIR', 'IFCRAILING', 'IFCSLAB', 'IFCCOVERING', 'IFCWALL', 'IFCDOOR', 'IFCWINDOW'];
       if (known.includes(upper)) id = w.add(upper, elementArgs(o, cls, null, rep, extra));
-      else id = w.add('IFCBUILDINGELEMENTPROXY', elementArgs(o, 'proxy', null, rep, [ifc4 ? '$' : '$']));
+      else id = w.add('IFCBUILDINGELEMENTPROXY', elementArgs(o, 'proxy', null, rep, [ifc4 ? pre(o, '$') : '$']));
     }
     productIds.set(o.name, id);
     storeyOf(o.name).elements.push(id);
@@ -673,6 +682,14 @@ export function importIfc(doc, R, text, { name = 'IFC' } = {}) {
     if (!(height > 0 && width > 0)) { const n = element(p, door ? 'IfcDoor' : 'IfcWindow'); if (n) nameOf.set(p.id, n); continue; }
     const n = add(door ? 'arch.door' : 'arch.window', { Preset: preset, Width: width, Height: height, Hosts: host ? [host] : [], Placement: framePlacement(p.frame) }, p.name || (door ? 'Door' : 'Window'));
     nameOf.set(p.id, n);
+  }
+  // The IFC attributes stay with the objects, so writing the file again keeps each entity's GlobalId.
+  for (const [pid, n] of nameOf) {
+    const p = model.products.get(pid); const o = doc.get(n);
+    if (!p || !o) continue;
+    const attrs = { IfcGlobalId: isIfcGuid(p.args?.[0]) ? p.args[0] : '', IfcTag: typeof p.tag === 'string' ? p.tag : '', IfcObjectType: typeof p.objectType === 'string' && p.cls !== 'IFCDOOR' && p.cls !== 'IFCWINDOW' ? p.objectType : '' };
+    if (typeof p.args?.[3] === 'string' && p.args[3]) attrs.Description = p.args[3];
+    for (const [k, v] of Object.entries(attrs)) if (v) doc.setPropRaw(o, k, v);
   }
   // The spatial structure (storeys hold their elements; a building its storeys; a site its building).
   const groupOf = new Map();

@@ -11,6 +11,7 @@ export default {
   pkgSolverInp: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M6 17l4-8 3 5 2-3 3 6"/><path d="M6 6h5" stroke-width="2"/><text x="13" y="8.5" font-size="5" fill="currentColor" stroke="none">inp</text>',
   pkgSolverSif: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="14" r="3.5"/><path d="M12.5 14c2-5 4-5 5.5-2" /><path d="M14 18l3-3 2 2" opacity="0.6"/><text x="6" y="8.5" font-size="5" fill="currentColor" stroke="none">sif</text>',
   pkgSolverBdf: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M6 12h12M6 16h12M10 10v8M14 10v8" opacity="0.7"/><path d="M6 10h12v8H6z"/><text x="6" y="8.5" font-size="5" fill="currentColor" stroke="none">bdf</text>',
+  pkgSolverZ88: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M6 18l4-5 3 2 5-6" /><circle cx="18" cy="9" r="1.3" fill="currentColor"/><path d="M6 12v6h12" opacity="0.55"/><text x="6" y="8.5" font-size="5" fill="currentColor" stroke="none">z88</text>',
   // Python packages
   pkgNumpy: '<path d="M4 4h16v16H4z"/><path d="M4 9.3h16M4 14.6h16M9.3 4v16M14.6 4v16" opacity="0.6"/><rect x="9.3" y="9.3" width="5.3" height="5.3" fill="currentColor" opacity="0.45"/>',
   pkgSympy: '<path d="M5 5h9l-5 7 5 7H5"/><path d="M15 9h5M17.5 6.5v5M15 16h5" stroke-width="1.8"/>',

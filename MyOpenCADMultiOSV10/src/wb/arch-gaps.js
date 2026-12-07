@@ -5,7 +5,7 @@
 // a project set-up in one dialog, plan views per level, comparing the model with an IFC file, an IFC snapshot of
 // the document (convert, diff, expand, make project), a component library, set-up, welcome and tutorial.
 // Loaded after arch-more.js (through parity-more.js).
-import { defineType, P, typeOf } from '../core/types.js';
+import { defineType, P, typeOf, TYPES } from '../core/types.js';
 import { codeError, subElement } from '../core/document.js';
 import { placeShape, normalizePlacement, applyPoint, applyVector, compose, rotationMatrix, axisAngleOf, vadd, vsub, vscale, vdot, vcross, vlen, vnorm, IDENTITY } from '../core/placement.js';
 import { measureShape, brepText, shapeFromBrepText, polygonFace, prism } from '../core/geom.js';
@@ -19,7 +19,7 @@ import { groupsOf } from './draft-more.js';
 import { readPartFile } from './assembly.js';
 import { SHEET_TYPE, setCells } from './spreadsheet.js';
 import { newPage, addToPage } from './techdraw.js';
-import { writeIfc, parseStep, readIfc, IFC_EXPORT_HOOKS, IFC_SCHEMAS } from '../io/ifc.js';
+import { writeIfc, parseStep, readIfc, IFC_EXPORT_HOOKS, IFC_SCHEMAS, isIfcGuid } from '../io/ifc.js';
 import { stemOf } from '../io/formats.js';
 import { STORAGE_KEY } from '../domain/settings.js';
 
@@ -1107,7 +1107,7 @@ export function ifcProducts(text) {
   for (const p of r.products.values()) {
     if (p.cls === 'IFCOPENINGELEMENT') continue;
     const gid = String(p.args?.[0] ?? p.id);
-    out.set(gid, { id: gid, cls: p.cls, name: String(p.name ?? ''), tag: String(p.tag ?? ''), sig: round({ f: p.frame, g: p.geometry }) });
+    out.set(gid, { id: gid, cls: p.cls, name: String(p.name ?? ''), tag: String(p.tag ?? ''), attrs: round([p.args?.[3] ?? null, p.args?.[4] ?? null, ...(p.args ?? []).slice(7)]), sig: round({ f: p.frame, g: p.geometry }) });
   }
   return out;
 }
@@ -1121,12 +1121,12 @@ export function ifcDiff(before, after) {
     const q = a.get(id);
     if (!q) continue;
     const what = [];
-    if (q.cls !== p.cls) what.push('class'); if (q.name !== p.name) what.push('name'); if (q.sig !== p.sig) what.push('shape');
+    if (q.cls !== p.cls) what.push('class'); if (q.name !== p.name) what.push('name'); if (q.attrs !== p.attrs) what.push('attributes'); if (q.sig !== p.sig) what.push('shape');
     if (what.length) changed.push({ ...p, what });
   }
   return { added, removed, changed };
 }
-const WHAT = { class: ['분류', 'class'], name: ['이름', 'name'], shape: ['모양·위치', 'shape or place'] };
+const WHAT = { class: ['분류', 'class'], name: ['이름', 'name'], attributes: ['IFC 속성', 'IFC attributes'], shape: ['모양·위치', 'shape or place'] };
 /** Writes a diff to the report and selects the objects it names (by their tag = object name). */
 function reportDiff(app, d, title) {
   const ko = (app.lang?.() ?? 'ko') === 'ko'; const doc = app.doc();
@@ -1135,7 +1135,8 @@ function reportDiff(app, d, title) {
   for (const p of d.added) app.report?.(`+ ${line(p)}`, 'info');
   for (const p of d.removed) app.report?.(`− ${line(p)}`, 'warning');
   for (const p of d.changed) app.report?.(`~ ${line(p)}: ${p.what.map((w) => WHAT[w][ko ? 0 : 1]).join(', ')}`, 'info');
-  const names = [...d.added, ...d.changed].map((p) => p.tag).filter((n) => doc.get(n));
+  const byAttr = (p) => doc.list().find((o) => o.props?.IfcGlobalId === p.id || (p.tag && o.props?.IfcTag === p.tag))?.name;
+  const names = [...d.added, ...d.changed].map((p) => (doc.get(p.tag) ? p.tag : byAttr(p))).filter(Boolean);
   app.select?.(names);
   const total = d.added.length + d.removed.length + d.changed.length;
   app.notify?.(total ? 'info' : 'success', total ? T(app, `달라진 요소 ${total}개(보고서 참고)`, `${total} elements differ (see the report)`) : T(app, '달라진 것이 없습니다.', 'No differences.'));
@@ -1157,17 +1158,31 @@ defineCommand('bim.diff', {
     return reportDiff(app, ifcDiff(text, now), f.name);
   },
 });
+/** Gives every product of the document its IFC GlobalId (the one the file has now) and keeps an IFC snapshot. */
+export function convertToIfc(doc, schema = 'IFC4') {
+  const text = writeIfc(doc, [], { schema }).text;
+  const ids = [];
+  for (const p of ifcProducts(text).values()) {
+    const o = doc.get(p.tag) ?? doc.list().find((x) => x.props?.IfcTag && x.props.IfcTag === p.tag);
+    if (!o || isIfcGuid(o.props?.IfcGlobalId)) continue;
+    doc.setProp(o.name, 'IfcGlobalId', p.id); ids.push(o.name);
+  }
+  doc.meta = { ...(doc.meta ?? {}), ifc: { schema, base: writeIfc(doc, [], { schema }).text, at: new Date().toISOString() } };
+  return ids;
+}
 defineCommand('ifc.convertDocument', {
-  icon: 'ifcConvertDocument', ko: 'IFC 문서로 바꾸기', en: 'Convert document to IFC', tipKo: '문서에 IFC 스냅숏을 붙입니다: 이후 IFC 차이 보기로 마지막 스냅숏 뒤에 바뀐 요소를 봅니다.', tipEn: 'Attaches an IFC snapshot to the document; IFC diff then shows what changed since the last snapshot.',
+  icon: 'ifcConvertDocument', ko: 'IFC 문서로 바꾸기', en: 'Convert document to IFC',
+  tipKo: '문서를 IFC 문서로 바꿉니다: 요소마다 IFC 속성(GlobalId·ObjectType·Tag·PredefinedType·설명)을 속성 창에서 고칠 수 있고, 그대로 IFC 파일에 쓰입니다. IFC 스냅숏도 붙어 IFC 차이 보기로 바뀐 요소를 봅니다.',
+  tipEn: 'Makes the document an IFC document: each element shows its IFC attributes (GlobalId, ObjectType, Tag, PredefinedType, description) in the property editor to edit, and they are written to the IFC file as they are. An IFC snapshot is attached too, so IFC diff shows what changed.',
   enabled: hasDoc,
   checked: (app) => Boolean(app.doc()?.meta?.ifc?.base),
   run: async (app) => {
     const v = await app.form({ ko: 'IFC 문서로 바꾸기', en: 'Convert document to IFC', icon: 'ifcConvertDocument', fields: [{ key: 'schema', kind: 'enum', ko: '스키마', en: 'Schema', value: schemaOf(app.doc()), options: IFC_SCHEMAS }] });
     if (!v) return null;
     await app.recompute?.();
-    const base = writeIfc(app.doc(), [], { schema: v.schema }).text;
-    app.transact('ifc.convertDocument', (d) => { d.meta = { ...(d.meta ?? {}), ifc: { schema: v.schema, base, at: new Date().toISOString() } }; });
-    app.notify?.('success', T(app, 'IFC 스냅숏을 붙였습니다.', 'IFC snapshot attached.'));
+    let ids = [];
+    app.transact('ifc.convertDocument', (d) => { ids = convertToIfc(d, v.schema); });
+    app.notify?.('success', T(app, `IFC 문서로 바꿨습니다: 요소 ${ids.length}개에 GlobalId 를 붙였습니다.`, `Converted to an IFC document: ${ids.length} elements got their GlobalId.`));
     return v.schema;
   },
 });
@@ -1385,6 +1400,19 @@ if (wb && !wb.bimGapsAdded) {
       { sub: { ko: '프로젝트·보기', en: 'Project and views', icon: 'bimProjectManager', items: ['bim.projectManager', 'bim.setup', 'bim.create2DViews', 'bim.wpView', 'bim.background'] } },
       'bim.welcome', 'bim.tutorial');
   }
+}
+// The IFC attributes of each element, shown in the property editor once the document is an IFC document.
+const notIfcDoc = (obj, doc) => !doc?.meta?.ifc?.base;
+const IFC_ENTITY_PROPS = [
+  P('IfcGlobalId', 'string', '', L('GlobalId (22자, 비우면 자동)', 'GlobalId (22 characters; empty: automatic)', 'IFC', { hidden: notIfcDoc })),
+  P('IfcObjectType', 'string', '', L('ObjectType', 'ObjectType', 'IFC', { hidden: notIfcDoc })),
+  P('IfcTag', 'string', '', L('Tag (비우면 객체 이름)', 'Tag (empty: the object name)', 'IFC', { hidden: notIfcDoc })),
+  P('IfcPredefinedType', 'string', '', L('PredefinedType (예: SOLIDWALL, FLOOR)', 'PredefinedType (e.g. SOLIDWALL, FLOOR)', 'IFC', { hidden: notIfcDoc })),
+  P('Description', 'string', '', L('설명 (IFC Description)', 'Description (IFC)', 'IFC', { hidden: notIfcDoc })),
+];
+for (const [id, def] of TYPES) {
+  if (!id.startsWith('arch.') || NON_ELEMENT_TYPES.has(id) || GROUP_TYPES.has?.(id) || def.kind === 'group' || def.kind === 'data') continue;
+  addProps(id, ...IFC_ENTITY_PROPS);
 }
 void hostFrame; void shapeFromBrepText;
 export const ARCH_GAPS_LOADED = true;

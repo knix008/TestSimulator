@@ -7,8 +7,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   PYODIDE_VERSION, SOLVER_PACKAGES, PYTHON_PACKAGES, solverForFormat, resolveWheels, packagesForImports, scriptImports,
-  missingWheels, packageState, wheelInfo, filesToRemove, otherWheels, formatSize,
+  missingWheels, packageState, wheelInfo, filesToRemove, otherWheels, formatSize, solverMegabytes, solverReasonKey, wheelNameOk, PYODIDE_CDN,
 } from '../../src/domain/packages.js';
+import { FORMAT_KEYS } from '../../src/wb/fem-external.js';
+import { servePackagesFromCache, webInstallWheel, webPackagesStatus, webRemovePackage, listenWebPackages, WEB_PACKAGE_CACHE } from '../../src/platform/web-packages.js';
 import { hasIcon } from '../../src/icons.js';
 import ko from '../../src/i18n/ko.js';
 import en from '../../src/i18n/en.js';
@@ -25,12 +27,80 @@ test('the Python release: the same version in JS, Rust and node_modules/pyodide'
 });
 
 test('the solver programs: one per deck format, the same ids and formats as the Rust side, pinned there', () => {
-  const ids = [...rust.matchAll(/id: "(solver-[a-z]+)",\s*format: "([a-z]+)"/g)].map((m) => [m[1], m[2]]);
+  const ids = [...rust.matchAll(/id: "(solver-[a-z0-9]+)",\s*format: "([a-z0-9]+)"/g)].map((m) => [m[1], m[2]]);
   assert.deepEqual(ids, SOLVER_PACKAGES.map((p) => [p.id, p.format]));
   assert.equal(new Set(SOLVER_PACKAGES.map((p) => p.format)).size, SOLVER_PACKAGES.length);
   assert.equal(solverForFormat('sif')?.id, 'solver-sif');
-  assert.equal(solverForFormat('z88'), null, 'the compact decks have no package');
+  assert.equal(solverForFormat('z88')?.id, 'solver-z88');
+  assert.deepEqual(SOLVER_PACKAGES.map((p) => p.format).sort(), Object.values(FORMAT_KEYS).sort(), 'every deck format has a package');
   for (const p of SOLVER_PACKAGES) assert.ok(p.ko && p.en && p.noteKo && p.noteEn && p.megabytes > 0, p.id);
+  // The size shown is this system's download when the status knows it.
+  assert.equal(solverMegabytes(SOLVER_PACKAGES[0], { download: 26.7 * 1048576 }), 26.7);
+  assert.equal(solverMegabytes(SOLVER_PACKAGES[0], {}), SOLVER_PACKAGES[0].megabytes);
+  assert.equal(solverMegabytes({ megabytes: 1 }, { download: 2000 }), 0.1);
+  for (const reason of ['system', 'flatpak', 'web']) assert.ok(ko[solverReasonKey(reason)] && en[solverReasonKey(reason)], reason);
+  assert.equal(solverReasonKey(''), '');
+});
+
+test('each system has a build of each solver, or the card says why not (Rust table)', () => {
+  const block = (id) => { const at = rust.indexOf(`id: "${id}"`); const next = rust.indexOf('id: "solver-', at + 5); return rust.slice(at, next < 0 ? undefined : next); };
+  const builds = (id) => [...block(id).matchAll(/os: "([a-z]+)",\s*arch: "([a-z0-9_]+)"/g)].map((m) => `${m[1]}-${m[2]}`);
+  for (const id of ['solver-inp', 'solver-bdf']) assert.deepEqual(builds(id).sort(), ['linux-aarch64', 'linux-x86_64', 'macos-aarch64', 'macos-x86_64', 'windows-x86_64'], id);
+  assert.deepEqual(builds('solver-z88').sort(), ['linux-x86_64', 'macos-x86_64', 'windows-x86_64']);
+  assert.deepEqual(builds('solver-sif').sort(), ['linux-aarch64', 'linux-x86_64', 'windows-x86_64'], 'no macOS build: the card says so');
+  // Every conda part is pinned.
+  const parts = [...rust.matchAll(/Part \{ url: "([^"]+)", sha256: "([0-9a-f]{64})", bytes: (\d+) \}/g)];
+  assert.ok(parts.length > 60, String(parts.length));
+  assert.ok(parts.every((m) => m[1].startsWith('https://')));
+});
+
+test('web version: Python packages kept in the browser, installed with their SHA-256 checked, deleted again', async () => {
+  // Cache Storage and fetch as a browser has them.
+  const stores = new Map();
+  const store = (name) => { if (!stores.has(name)) stores.set(name, new Map()); const m = stores.get(name); return {
+    put: async (url, response) => { m.set(String(url), response); },
+    match: async (url) => m.get(typeof url === 'string' ? url : url.url)?.clone(),
+    keys: async () => [...m.keys()].map((url) => ({ url })),
+    delete: async (url) => m.delete(String(url)),
+  }; };
+  const bytes = new TextEncoder().encode('a wheel');
+  const sha = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map((b) => b.toString(16).padStart(2, '0')).join('');
+  const saved = { caches: globalThis.caches, fetch: globalThis.fetch };
+  let fetched = 0;
+  globalThis.caches = { open: async (name) => store(name), delete: async (name) => stores.delete(name) };
+  globalThis.fetch = async (url) => { fetched++; return new Response(bytes, { headers: { 'content-length': String(bytes.length) } }); };
+  try {
+    const events = [];
+    const stop = listenWebPackages((e) => events.push(e.phase));
+    const before = await webPackagesStatus();
+    assert.equal(before.web, true);
+    assert.ok(before.solvers.every((x) => x.available === false && x.reason === 'web'), 'solvers are for the desktop program');
+    assert.deepEqual(before.python, []);
+    await webInstallWheel('demo-1.0-py3-none-any.whl', sha);
+    assert.deepEqual((await webPackagesStatus()).python, [{ file: 'demo-1.0-py3-none-any.whl', bytes: bytes.length }]);
+    assert.ok(events.includes('download') && events.at(-1) === 'done');
+    await assert.rejects(webInstallWheel('bad-1.0-py3-none-any.whl', '0'.repeat(64)), /SHA-256/);
+    assert.equal((await webPackagesStatus()).python.length, 1, 'a damaged download is not kept');
+    await assert.rejects(webInstallWheel('../x.whl', sha), /Not a package/);
+    // The Python's fetch of a kept wheel answers from the cache, not the network.
+    servePackagesFromCache();
+    const n = fetched;
+    const r = await globalThis.fetch(`${PYODIDE_CDN}demo-1.0-py3-none-any.whl`);
+    assert.equal(await r.text(), 'a wheel');
+    assert.equal(fetched, n, 'no download');
+    await globalThis.fetch(`${PYODIDE_CDN}other-1.0-py3-none-any.whl`);
+    assert.equal(fetched, n + 1, 'a wheel not kept comes from the network');
+    await webRemovePackage('demo-1.0-py3-none-any.whl');
+    assert.deepEqual((await webPackagesStatus()).python, []);
+    await webInstallWheel('demo-1.0-py3-none-any.whl', sha);
+    await webRemovePackage('python');
+    assert.ok(!stores.has(WEB_PACKAGE_CACHE), 'delete all drops the whole cache');
+    stop();
+  } finally {
+    globalThis.caches = saved.caches;
+    globalThis.fetch = saved.fetch;
+  }
+  assert.ok(wheelNameOk('numpy-2.4.6-cp314-cp314-pyemscripten_2026_0_wasm32.whl') && !wheelNameOk('a/b.whl') && !wheelNameOk('.x.whl') && !wheelNameOk('x.exe'));
 });
 
 test('a package brings what it depends on, dependencies first and each once', () => {

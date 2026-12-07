@@ -29,7 +29,7 @@ export const CONSTRAINT_TYPES = [
 export const ANALYSIS_KINDS = {
   Static: 'static', Frequency: 'modal', Thermal: 'thermal', Buckling: 'buckling', 'Transient thermal': 'transient', 'Thermo-mechanical': 'thermomech',
   Nonlinear: 'nonlinear', Harmonic: 'harmonic', Electrostatic: 'electrostatic', 'Current flow': 'current', Flow: 'flow', Magnetostatic: 'magnetostatic',
-  'Electric force': 'electricforce', 'Magnetostatic 3D': 'magnetostatic3d', 'Magnetodynamic 2D': 'magnetodynamic', 'Transient flow': 'transientflow',
+  'Electric force': 'electricforce', 'Magnetostatic 3D': 'magnetostatic3d', 'Magnetodynamic 2D': 'magnetodynamic', 'Transient flow': 'transientflow', 'Magnetodynamic 3D': 'magnetodynamic3d',
 };
 
 /**
@@ -195,7 +195,7 @@ export function gatherStudy(doc, analysis, shapeOf, R = doc.kernel?.()) {
   const kind = ANALYSIS_KINDS[sp.AnalysisType] ?? 'static';
   const settings = {
     modes: sp.Modes ?? 4, prestress: Boolean(sp.Prestress), duration: Number(sp.Duration) > 0 ? Number(sp.Duration) : 60, steps: Math.max(1, Number(sp.TimeSteps) || 30),
-    nonlinearMaterial: sp.PlasticMaterial !== false, geometric: sp.LargeDeflection !== false, loadSteps: Math.max(1, Number(sp.LoadSteps) || 8),
+    inertia: Boolean(sp.Inertia), nonlinearMaterial: sp.PlasticMaterial !== false, geometric: sp.LargeDeflection !== false, loadSteps: Math.max(1, Number(sp.LoadSteps) || 8),
     frequencyMin: Number(sp.FrequencyMin) || 0, frequencyMax: Number(sp.FrequencyMax) || 0, frequencySteps: Math.max(10, Number(sp.FrequencySteps) || 120), damping: Number(sp.Damping) > 0 ? Number(sp.Damping) : 0.02,
     tolerance: sp.Tolerance ?? 1e-8, maxIterations: sp.MaxIterations ?? 20000, contacts: (sp.Contacts ?? 'Bonded').toLowerCase(),
   };
@@ -242,7 +242,7 @@ export function gatherStudy(doc, analysis, shapeOf, R = doc.kernel?.()) {
     }
     out.bodies.push({ mesh: surfaceOf(shape), material, name: doc.get(src)?.label ?? src, meshOptions: { size: m.props.ElementSize > 0 ? m.props.ElementSize : null, resolution: m.props.Resolution, ...(refine.length ? { refine } : {}) }, shapeSize: shapeSize(shape) });
   }
-  if (M.meshes.length) out.meshOptions = { order: M.meshes[0].props.SecondOrder === false ? 1 : 2, curved: M.meshes[0].props.Curved !== false };
+  if (M.meshes.length) out.meshOptions = { order: M.meshes[0].props.SecondOrder === false ? 1 : 2, curved: M.meshes[0].props.Curved !== false, recombine: Boolean(M.meshes[0].props.Recombine) };
   const bodyOf = (obj) => out.sources.indexOf(obj);
   const shapes = new Map(out.sources.map((s) => [s, shapeOf(s)]));
 
@@ -530,7 +530,7 @@ function gatherPlane(doc, M, out, shapeOf, active, warn) {
   const mode = { 'Plane stress': 'stress', 'Plane strain': 'strain', Axisymmetric: 'axisymmetric' }[m.props.Mode] ?? 'stress';
   const pl = {
     name: doc.get(obj)?.label ?? obj, frame, loops, mode, thickness: Number(m.props.Thickness) > 0 ? Number(m.props.Thickness) : 1, size: Number(m.props.ElementSize) > 0 ? Number(m.props.ElementSize) : null,
-    order: m.props.SecondOrder === false ? 1 : 2, material, fixtures: [], loads: [], gravity: out.gravity ? proj(out.gravity) : null, deltaT: null, omega: 0,
+    order: m.props.SecondOrder === false ? 1 : 2, recombine: Boolean(m.props.Recombine), material, fixtures: [], loads: [], gravity: out.gravity ? proj(out.gravity) : null, deltaT: null, omega: 0,
     potentialFixtures: [], magneticRegions: [], currentDensity: 0, flow: { ...out.flow, velocities: [], walls: [], pressures: [] },
   };
   let temp = null;

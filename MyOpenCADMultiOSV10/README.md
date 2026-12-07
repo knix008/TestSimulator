@@ -77,6 +77,12 @@ npm test -- --only js,rust       # 골라서 (--skip desktop 으로 빼기도 �
 npm test -- --installer          # 설치 파일 빌드·검사까지
 ```
 
+외부 해석 프로그램 확인(선택, 내려받은 프로그램을 실제로 실행): 설정 › 패키지가 설치한 것과 같은 배치의 폴더(Windows: `solver-inp/ccx.exe`, `solver-sif/bin/ElmerSolver.exe`, `solver-bdf/mystran.exe`, `solver-z88/z88r.exe`; Linux·macOS: `solver-inp/bin/ccx`, `solver-sif/ElmerSolver`, `solver-bdf/bin/mystran`, `solver-z88/z88r`)를 주면 정적·고유 진동수·열(유입·대류)·정전기 데크를 풀어 내장 해석과 비교합니다. 다른 OS 빌드의 압축 풀기는 `cargo test -- --ignored real_downloads`(`MYOPENCAD_PKG_DOWNLOADS`)로, 창 프로그램 해석기는 `--ignored a_window_program_solver`(`MYOPENCAD_GUI_SOLVER*`)로 확인합니다.
+
+```bash
+npm run verify:solvers -- <패키지 폴더>
+```
+
 분류: **JS 단위 · 패키징/아이콘/문서 · Rust 단위 · E2E 웹 · E2E 데스크톱 GUI · 튜토리얼 · 설치 프로그램**.
 
 - 실행 중에는 테스트마다 ✔/✖/○와 시간이 색으로 표시되고, 끝나면 분류별 결과 표와 요약표가 나옵니다(영어, 열 정렬). 결과는 `test-results/results.json`에도 저장됩니다.

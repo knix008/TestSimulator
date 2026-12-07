@@ -86,26 +86,32 @@ export function meshPreview(doc, meshName, R = doc.kernel?.()) {
   const m = doc.get(meshName);
   const shape = doc.results.get(m?.props.Source)?.shape;
   if (!shape) throw Object.assign(new Error('fem.noShape'), { code: 'fem.noShape' });
-  const t = tetMesh(surfaceOf(shape), { size: m.props.ElementSize > 0 ? m.props.ElementSize : null, resolution: m.props.Resolution, order: m.props.SecondOrder ? 2 : 1, curved: m.props.Curved });
+  const t = tetMesh(surfaceOf(shape), { size: m.props.ElementSize > 0 ? m.props.ElementSize : null, resolution: m.props.Resolution, order: m.props.SecondOrder ? 2 : 1, curved: m.props.Curved, recombine: Boolean(m.props.Recombine) });
   if (!t.ok) throw Object.assign(new Error(`fem.meshFailed: ${t.error}`), { code: 'fem.meshFailed', detail: t.error });
   const npf = t.faces.npf; const seen = new Set(); const segments = [];
   const r6 = (x) => Number(x.toPrecision(6));
-  for (let f = 0; f < t.faces.nf && segments.length < 6 * 40000; f++) {
-    const c = [t.faces.nodes[npf * f], t.faces.nodes[npf * f + 1], t.faces.nodes[npf * f + 2]];
-    for (let k = 0; k < 3; k++) {
-      const a = c[k]; const b = c[(k + 1) % 3]; const key = a < b ? `${a}_${b}` : `${b}_${a}`;
+  // The surface lines: the boundary quads of a recombined mesh, else the boundary triangles.
+  const rq = t.recombined, nq = rq ? rq.quadFace.length : t.faces.nf, per = rq ? (rq.quadType === 'quad8' ? 8 : 4) : npf, corners = rq ? 4 : 3;
+  const list = rq ? rq.quads : t.faces.nodes;
+  for (let f = 0; f < nq && segments.length < 6 * 40000; f++) {
+    const c = Array.from({ length: corners }, (_, k) => list[per * f + k]);
+    for (let k = 0; k < corners; k++) {
+      const a = c[k]; const b = c[(k + 1) % corners]; const key = a < b ? `${a}_${b}` : `${b}_${a}`;
       if (seen.has(key)) continue;
       seen.add(key);
       segments.push(r6(t.nodes[3 * a]), r6(t.nodes[3 * a + 1]), r6(t.nodes[3 * a + 2]), r6(t.nodes[3 * b]), r6(t.nodes[3 * b + 1]), r6(t.nodes[3 * b + 2]));
     }
   }
-  const info = { nodes: t.nn, elements: t.ne, order: t.order, size: t.size, quality: t.quality?.min ?? 0 };
+  const info = { nodes: t.nn, elements: t.ne, order: t.order, size: t.size, quality: t.quality?.min ?? 0, ...(rq ? { hexes: rq.count } : {}) };
   return { preview: { segments, stamp: shapeStamp(R, shape) }, info };
 }
 
-const infoText = (info, ko) => (ko
-  ? `절점 ${info.nodes}개 · ${info.order === 2 ? '2차' : '1차'} 사면체 ${info.elements}개 · 요소 크기 ${formatValue(info.size)} mm`
-  : `${info.nodes} nodes · ${info.elements} ${info.order === 2 ? 'second-order' : 'linear'} tetrahedra · element size ${formatValue(info.size)} mm`);
+const infoText = (info, ko) => (info.hexes
+  ? (ko ? `절점 ${info.nodes}개 · ${info.order === 2 ? '2차' : '1차'} 육면체 ${info.hexes}개 (해석용 사면체 ${info.elements}개) · 요소 크기 ${formatValue(info.size / 2)} mm`
+    : `${info.nodes} nodes · ${info.hexes} ${info.order === 2 ? 'second-order' : 'linear'} hexahedra (${info.elements} tetrahedra for solving) · element size ${formatValue(info.size / 2)} mm`)
+  : ko
+    ? `절점 ${info.nodes}개 · ${info.order === 2 ? '2차' : '1차'} 사면체 ${info.elements}개 · 요소 크기 ${formatValue(info.size)} mm`
+    : `${info.nodes} nodes · ${info.elements} ${info.order === 2 ? 'second-order' : 'linear'} tetrahedra · element size ${formatValue(info.size)} mm`);
 
 /** Messages for the solve and mesh errors. */
 export function femErrorText(error, ko) {
@@ -121,6 +127,10 @@ export function femErrorText(error, ko) {
     'kind-not-2d': ['이 해석 종류는 2D 면에서 풀 수 없습니다 (정적·열-구조·점성 유동·정자기만).', 'This analysis type cannot run on a 2D face (static, thermo-mechanical, viscous flow and magnetostatic only).'],
     'mixed-static-only': ['보·셸과 고체를 함께 쓰는 모델은 정적 해석만 됩니다.', 'Models mixing beams or shells with solids run static analysis only.'],
     'kind-not-structural': ['보·셸 모델은 정적·고유 진동수·좌굴 해석만 됩니다.', 'Beam and shell models run static, frequency and buckling analyses only.'],
+    'layer-too-thick': ['경계층 전체 두께가 그 자리의 요소보다 두꺼워 요소가 뒤집힙니다. 층 수나 두께를 줄이거나 요소를 키우세요.', 'The boundary layer is thicker than the elements there, so elements would turn inside out. Use fewer or thinner layers, or larger elements.'],
+    'layer-corner': ['경계층 면이 다른 면과 만나는 모서리에서 층을 밀어낼 방향이 없습니다. 이웃 면도 함께 고르세요.', 'At a corner where the boundary layer meets other faces there is no direction to grow the layers. Pick the neighbouring faces too.'],
+    'too-large': ['메시가 이 해석의 직접 풀이에 너무 큽니다. 요소 크기를 키우거나 공기 영역을 줄이세요.', 'The mesh is too large for this analysis’s direct solve. Use larger elements or a smaller air region.'],
+    'no-eddy-source': ['외부 자기장이나 코일 전류가 없습니다.', 'There is no applied magnetic field or coil current.'],
     'needs-second-order': ['이 해석은 2차 요소가 필요합니다.', 'This analysis needs second-order elements.'],
     'no-boundary': ['면의 경계를 찾지 못했습니다.', 'The face’s boundary was not found.'],
     'no-flow-condition': ['유입 속도나 압력 조건이 없습니다.', 'There is no flow velocity or pressure condition.'],

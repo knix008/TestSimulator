@@ -51,7 +51,7 @@ const GROUP_KO = {
   'Nonlinear material': '비선형 재료', Electromagnetic: '전자기 성질', Transient: '과도 해석', Nonlinear: '비선형 해석', Harmonic: '조화 응답',
   // FEM (fem-gaps.js)
   Mesher: '메시 생성기', Magnetodynamic: '자기 동역학', Bearing: '베어링', Pulley: '풀리', 'Rigid body': '강체 연결', 'Initial flow': '초기 유동', 'Fluid section': '유체 구간',
-  'Network result': '배관망 결과', 'Fluid boundary': '유체 경계', Magnetization: '자화', Constants: '상수', 'Reinforced material': '보강 재료', 'Boundary layer': '경계층',
+  'Network result': '배관망 결과', 'Fluid boundary': '유체 경계', Magnetization: '자화', Coil: '코일', Field: '자기장', Constants: '상수', 'Reinforced material': '보강 재료', 'Boundary layer': '경계층',
   'Node set': '절점 집합', 'Element set': '요소 집합', Branch: '가지', Function: '함수', 'Clip region': '영역 자르기', 'Function cut': '함수 단면', Linearization: '선형화',
   Histogram: '히스토그램', Flux: '플럭스', 'External solver': '외부 해석기', Run: '실행',
   Contact: '접촉', Spring: '스프링', 'Heat source': '발열', Rotation: '회전', Load: '하중', Transform: '좌표계', Electric: '전기',
@@ -129,7 +129,7 @@ const OPTION_KO = {
   'Displacement Y': '변위 Y', 'Displacement Z': '변위 Z', 'Max principal stress': '최대 주응력',
   'Min principal stress': '최소 주응력', 'Safety factor': '안전율', Temperature: '온도', 'Mode shape': '모드 형상',
   Buckling: '선형 좌굴', 'Transient thermal': '과도 열', 'Thermo-mechanical': '열-구조 연성', Nonlinear: '비선형', Harmonic: '조화 응답',
-  'Electric force': '전기력', 'Magnetostatic 3D': '정자기 3D', 'Magnetodynamic 2D': '자기 동역학 2D', 'Transient flow': '과도 유동',
+  'Electric force': '전기력', 'Magnetostatic 3D': '정자기 3D', 'Magnetodynamic 2D': '자기 동역학 2D', 'Magnetodynamic 3D': '자기 동역학 3D (와전류)', 'Transient flow': '과도 유동',
   Electrostatic: '정전기', 'Current flow': '전류 흐름', Flow: '점성 유동', Magnetostatic: '정자기 (2D)', Cylindrical: '원통 좌표계',
   'Plane stress': '평면 응력', 'Plane strain': '평면 변형률', Axisymmetric: '축대칭', Linear: '선형 합', 'Envelope max': '최대 포락선',
   'Envelope min': '최소 포락선', SRSS: '제곱합 제곱근', 'Magnetic potential': '자기 벡터 퍼텐셜', 'Magnetic flux density': '자속 밀도',

@@ -20,6 +20,8 @@
 // element's orientation (counter-clockwise around the region, clockwise around holes), so their outward normal is
 // (dy, −dx) / length. Quality: 4√3·A / Σ l² (1 for an equilateral triangle).
 
+import { quadsFromTriangles, quadraticCells, QUAD_EDGES } from './recombine.js';
+
 const orient = (ax, ay, bx, by, cx, cy) => (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
 
 /** Twice the signed area of a polygon. */
@@ -179,7 +181,7 @@ export function triangleQuality(ax, ay, bx, by, cx, cy) {
  * closed polygons inside the region — a conductor, a magnet: their sides become mesh edges, each element gets the
  * index of the last region its centroid lies in, or −1, in `region`).
  */
-export function mesh2d(loops, { size = null, order = 2, regions = [] } = {}) {
+export function mesh2d(loops, { size = null, order = 2, regions = [], recombine = false } = {}) {
   const fail = (error) => ({ ok: false, error, order, nn: 0, ne: 0, npe: order === 2 ? 6 : 3, nodes: new Float64Array(0), elements: new Int32Array(0), boundary: { npe: order === 2 ? 3 : 2, edges: new Int32Array(0), tag: new Int32Array(0), nb: 0 }, size: 0, quality: { min: 0, mean: 0 }, area: 0 });
   const L = (loops ?? []).filter((l) => l?.points?.length >= 3).map((l) => ({ points: l.points.map((p) => [Number(p[0]), Number(p[1])]), tags: l.tags ?? [] }));
   if (!L.length) return fail('empty');
@@ -187,7 +189,8 @@ export function mesh2d(loops, { size = null, order = 2, regions = [] } = {}) {
   for (const p of L[0].points) { lx = Math.min(lx, p[0]); ly = Math.min(ly, p[1]); hx = Math.max(hx, p[0]); hy = Math.max(hy, p[1]); }
   const ext = Math.max(hx - lx, hy - ly);
   if (!(ext > 0)) return fail('empty');
-  const h = size > 0 ? Number(size) : ext / 16;
+  // Recombined into quads (3 per triangle, recombine.js): triangles at twice the size give quads of it.
+  const h = (size > 0 ? Number(size) : ext / 16) * (recombine ? 2 : 1);
   // Boundary points (shared) and segments [i, j, tag].
   const BX = [], BY = [];
   let segs = [];
@@ -309,10 +312,10 @@ export function mesh2d(loops, { size = null, order = 2, regions = [] } = {}) {
   const used = new Int32Array(PX.length).fill(-1);
   let nc = 0;
   for (const v of kept) if (used[v] < 0) used[v] = nc++;
-  const cx = new Float64Array(nc), cy = new Float64Array(nc), isB = new Uint8Array(nc);
+  let cx = new Float64Array(nc), cy = new Float64Array(nc), isB = new Uint8Array(nc);
   for (let i = 0; i < PX.length; i++) if (used[i] >= 0) { cx[used[i]] = PX[i]; cy[used[i]] = PY[i]; if (i < nb0) isB[used[i]] = 1; }
-  const tri = Int32Array.from(kept, (v) => used[v]);
-  const ne = tri.length / 3;
+  let tri = Int32Array.from(kept, (v) => used[v]);
+  let ne = tri.length / 3;
   if (!ne) return fail('empty');
   // Laplacian smoothing of interior nodes.
   const adj = Array.from({ length: nc }, () => new Set()), nodeTris = Array.from({ length: nc }, () => []);
@@ -331,6 +334,15 @@ export function mesh2d(loops, { size = null, order = 2, regions = [] } = {}) {
   const segTag = new Map();
   const pk = (a, b) => (a < b ? `${a}_${b}` : `${b}_${a}`);
   for (const s of segs) if (used[s[0]] >= 0 && used[s[1]] >= 0) segTag.set(pk(used[s[0]], used[s[1]]), s[2]);
+  // Quads: every triangle into 3; the solver triangles are the quads' halves, a boundary segment's halves keep its tag.
+  let quadCorners = null;
+  if (recombine) {
+    const ax = Array.from(cx), ay = Array.from(cy), ab = Array.from(isB);
+    const r = quadsFromTriangles(tri, ax, ay, ab, (a, b) => segTag.has(pk(a, b)));
+    for (const [k, t] of [...segTag]) { const m = r.mids.get(k); if (m == null) continue; const [a, b] = k.split('_').map(Number); segTag.set(pk(a, m), t); segTag.set(pk(m, b), t); }
+    tri = Int32Array.from(r.tri); ne = tri.length / 3; quadCorners = r.quads;
+    cx = Float64Array.from(ax); cy = Float64Array.from(ay); isB = Uint8Array.from(ab);
+  }
   // Edges: count to find the boundary (kept in element orientation); mid-side nodes for order 2.
   const edgeCount = new Map();
   for (let t = 0; t < ne; t++) for (let i = 0; i < 3; i++) { const k = pk(tri[3 * t + i], tri[3 * t + (i + 1) % 3]); edgeCount.set(k, (edgeCount.get(k) ?? 0) + 1); }
@@ -370,8 +382,12 @@ export function mesh2d(loops, { size = null, order = 2, regions = [] } = {}) {
     const x = (cx[a] + cx[b] + cx[c]) / 3, y = (cy[a] + cy[b] + cy[c]) / 3;
     R.forEach((P, r) => { if (inside([{ points: P }], x, y)) region[t] = r; });
   }
+  const recombined = quadCorners ? {
+    type: order === 2 ? 'quad8' : 'quad4', count: quadCorners.length / 4,
+    cells: order === 2 ? quadraticCells(quadCorners, 4, QUAD_EDGES, (a, b) => mid.get(pk(a, b))) : Int32Array.from(quadCorners),
+  } : null;
   return {
-    ok: true, order, nn, ne, npe, nodes, elements, region,
+    ok: true, order, nn, ne, npe, nodes, elements, region, recombined,
     boundary: { npe: order === 2 ? 3 : 2, edges: Int32Array.from(bEdges), tag: Int32Array.from(bTag), nb: bTag.length },
     size: h, quality: { min: qmin, mean: qsum / ne }, area,
   };

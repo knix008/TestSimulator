@@ -160,6 +160,71 @@ test('second-order tetrahedra are closer to the cantilever answer than linear on
   console.log(`  cantilever error: Tet4 ${(errs.tet4 * 100).toFixed(2)} %, Tet10 ${(errs.tet10 * 100).toFixed(2)} %`);
 });
 
+test('a mesh boundary layer object builds prism layers on its face; steady conduction through them stays exact', async () => {
+  const { doc, box, a } = await boxAnalysis({ L: 20, W: 10, H: 10, solver: 'Thermal', size: 2.5 });
+  const f = boxFaces(doc, box);
+  addMember(doc, a, 'fem.temperature', { References: [{ obj: box, subs: [f.x0] }], Temperature: 100 });
+  addMember(doc, a, 'fem.temperature', { References: [{ obj: box, subs: [f.x1] }], Temperature: 0 });
+  const plain = solve(doc, a);
+  addMember(doc, a, 'fem.meshBoundaryLayer', { References: [{ obj: box, subs: [f.x0] }], FirstThickness: 0.1, Growth: 1.5, Layers: 4 });
+  await doc.recompute();
+  const out = solve(doc, a);
+  const bl = out.summary.mesh.boundaryLayers;
+  assert.equal(bl.length, 1);
+  assert.equal(bl[0].layers, 4); within(bl[0].total, 0.1 * (1 + 1.5 + 2.25 + 3.375), 1e-6, 'total thickness');
+  assert.ok(out.summary.mesh.elements > plain.summary.mesh.elements + 3 * bl[0].prisms - 1, 'three tetrahedra per prism added');
+  // Layer nodes at the cumulative thicknesses from x = 0.
+  const xs = new Set(); for (let i = 0; i < out.data.nodes.length / 3; i++) if (out.data.nodes[3 * i] < 0.9) xs.add(Number(out.data.nodes[3 * i].toFixed(6)));
+  for (const x of [0, 0.1, 0.25, 0.475, 0.8125]) assert.ok(xs.has(x), `nodes at x = ${x}`);
+  assert.ok(summaryLines(out.data, 'en').some((l) => /Boundary layer: 4 layers/.test(l)) && summaryLines(out.data, 'ko').some((l) => /경계층: 4층/.test(l)), 'reported');
+  within(out.summary.max, 100, 1e-6, 'max'); within(out.summary.min, 0, 1, 'min');
+});
+
+test('3D eddy currents (Magnetodynamic 3D): a conducting sphere in an alternating field loses P = πσω²B₀²a⁵/15', async () => {
+  // Low frequency (skin depth 71 mm ≫ radius 8 mm): the applied field passes through and the loss is classical.
+  const { doc, box, a } = await boxAnalysis({ L: 40, W: 40, H: 40, solver: 'Magnetodynamic 3D', size: 4, order2: false });
+  const solver = membersOf(doc, a).solvers[0].name;
+  doc.setProp(solver, 'Frequency', 50);
+  assert.throws(() => solve(doc, a), (e) => e.detail === 'no-eddy-source', 'no drive');
+  addMember(doc, a, 'fem.eddyRegion', { References: [{ obj: box, subs: [] }], Shape: 'Sphere', Center: [20, 20, 20], Radius: 8, Conductivity: 1e6 });
+  addMember(doc, a, 'fem.appliedMagneticField', { Field: [0, 0, 0.1] });
+  await doc.recompute();
+  const out = solve(doc, a);
+  const s = out.summary;
+  assert.equal(s.kind, 'magnetodynamic3d');
+  const w = 2 * Math.PI * 50, aEff = Math.cbrt((3 * s.conductorVolume * 1e-9) / (4 * Math.PI));
+  within(s.conductorVolume, (4 / 3) * Math.PI * 512, 0.15, 'the sphere region’s volume');
+  within(s.loss, (Math.PI * 1e6 * w * w * 0.01 * aEff ** 5) / 15, 0.03, 'eddy loss');
+  within(s.maxB, 0.1, 0.01, 'the field passes through');
+  within(s.skinDepth, 1e3 / Math.sqrt(Math.PI * 50 * 4e-7 * Math.PI * 1e6), 1e-6, 'skin depth (mm)');
+  assert.ok(availableTypes(out.data).some((t) => /Eddy current density/.test(t.key ?? t)), 'eddy current field shown');
+  assert.ok(summaryLines(out.data, 'en').some((l) => /Eddy-current loss/.test(l)) && summaryLines(out.data, 'ko').some((l) => /와전류 손실/.test(l)));
+  console.log(`  eddy sphere: loss ${s.loss} W, ${pct(s.loss, (Math.PI * 1e6 * w * w * 0.01 * aEff ** 5) / 15)} from exact, ${s.edges} edges`);
+});
+
+test('a recombined FEM mesh: hexahedra reported and exported, the answer like the tetrahedral mesh', async () => {
+  const { doc, box, a } = await boxAnalysis({ L: 100, W: 10, H: 10, solver: 'Static', size: 2.5 });
+  const f = boxFaces(doc, box);
+  addMember(doc, a, 'fem.fixed', { References: [{ obj: box, subs: [f.x0] }] });
+  addMember(doc, a, 'fem.force', { References: [{ obj: box, subs: [f.x1] }], Force: 100, Direction: [0, 0, -1] });
+  await doc.recompute();
+  const tet = solve(doc, a);
+  doc.setProp(membersOf(doc, a).meshes[0].name, 'Recombine', true);
+  await doc.recompute();
+  const study = gatherStudy(doc, a, shapeOf(doc), rep());
+  assert.equal(study.meshOptions.recombine, true);
+  const out = solveStudy(study);
+  const rc = out.summary.mesh.recombined;
+  assert.equal(rc.type, 'hex20'); assert.ok(rc.count > 100 && rc.quality > 0, JSON.stringify(rc));
+  within(out.summary.maxDisplacement, tet.summary.maxDisplacement, 0.03, 'same deflection');
+  assert.ok(summaryLines(out.data, 'en').some((l) => /Recombined: \d+ hexahedra \(hex20\)/.test(l)) && summaryLines(out.data, 'ko').some((l) => /육면체 \d+개/.test(l)));
+  const model = meshStudy(study);
+  const data = modelMeshData(model);
+  assert.equal(data.cells.length, 1); assert.equal(data.cells[0].type, 'hex20'); assert.equal(data.cells[0].conn.length, 20 * rc.count);
+  const back = readInp(writeInp(data));
+  assert.equal(back.cells[0].type, 'hex20');
+});
+
 test('transient conduction in a bar vs the erf solution', async () => {
   const { doc, box, a } = await boxAnalysis({ L: 100, W: 5, H: 5, solver: 'Transient thermal', size: 2.5 });
   const f = boxFaces(doc, box);
@@ -269,6 +334,16 @@ test('2D viscous flow between plates (Poiseuille) and a 2D plane-stress plate', 
   within(out.summary.maxVelocity, umax, 0.05, 'Poiseuille max velocity');
   assert.equal(out.data.dim, 'plane');
   assert.ok(availableTypes(out.data).includes('Velocity'));
+  assert.equal(out.summary.inertia, false);
+  // Inertia on (Navier–Stokes): at this Reynolds number (≪ 1) the same answer, and the summary says it was included.
+  doc.setProp(membersOf(doc, a).solvers[0].name, 'Inertia', true);
+  await doc.recompute();
+  const ns = solve(doc, a);
+  assert.equal(ns.summary.inertia, true);
+  assert.ok(ns.summary.picard >= 1 && ns.summary.converged, `Picard ${ns.summary.picard}`);
+  within(ns.summary.maxVelocity, out.summary.maxVelocity, 0.005, 'creeping answer kept');
+  assert.ok(summaryLines({ ...ns.data, summary: ns.data.summary ?? ns.summary }, 'en').some((l) => /Inertia included \(Navier–Stokes\)/.test(l)), 'summary line');
+  assert.ok(summaryLines({ ...ns.data, summary: ns.data.summary ?? ns.summary }, 'ko').some((l) => /관성 포함/.test(l)), 'Korean summary line');
 
   // The same face as a plane-stress strip pulled along x: δ = F L / (E A).
   const d2 = newDoc('Strip');
@@ -283,6 +358,12 @@ test('2D viscous flow between plates (Poiseuille) and a 2D plane-stress plate', 
   await d2.recompute();
   const o2 = solve(d2, a2);
   within(o2.summary.maxDisplacement, (1000 * 100) / (200000 * 20), 0.01, 'plane-stress stretch');
+  // Recombined into quadrilaterals: reported, the same stretch.
+  d2.setProp(membersOf(d2, a2).meshes.find((x) => x.type === 'fem.mesh2d')?.name ?? d2.list().find((o) => o.type === 'fem.mesh2d').name, 'Recombine', true);
+  await d2.recompute();
+  const o3 = solve(d2, a2);
+  assert.equal(o3.summary.mesh.recombined?.type, 'quad8');
+  within(o3.summary.maxDisplacement, o2.summary.maxDisplacement, 0.005, 'quad mesh stretch');
   console.log(`  Poiseuille: ${out.summary.maxVelocity} mm/s vs ${umax} mm/s (${pct(out.summary.maxVelocity, umax)}); strip ${o2.summary.maxDisplacement} mm`);
 });
 

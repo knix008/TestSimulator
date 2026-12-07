@@ -14,6 +14,12 @@
 // Cuthill–McKee) and every update is two triangular solves; large 3D systems use preconditioned CG with a smaller λ.
 // The pressure p = −λ ∇·u is accumulated per element and averaged to the nodes by area / volume.
 //
+// Inertia (Navier–Stokes, option convection): ρ(u·∇)u is added by Picard (Oseen) iterations. Each one assembles the
+// convection matrix C(w) = ρ∫N_a (w·∇N_b) with the last velocity w, and repeats the augmented-Lagrangian loop on the
+// nonsymmetric μK + λBBᵀ + C. That loop uses BiCGSTAB, preconditioned by the symmetric factor of μK + λBBᵀ, until the
+// velocity stops changing. A transient run linearizes once per time step with the last step's velocity. This is
+// plain Galerkin with no upwinding, so it is meant for laminar flow at moderate cell Reynolds numbers.
+//
 // Units: mm, s; viscosity Pa·s (→ N·s/mm² × 1e-6), pressure Pa (→ N/mm² × 1e-6), velocity mm/s, body force N/m³
 // (→ N/mm³ × 1e-9), density kg/m³ (only for the Reynolds number), flow rates mm²/s per mm of depth (2D) or mm³/s (3D).
 
@@ -29,7 +35,7 @@ const failFlow = (error, extra = {}) => ({ ok: false, error, velocity: new Float
  * The augmented-Lagrangian loop on an assembled system. K: viscous matrix (CSR, d dofs per node); bRows: per element
  * { ids (dofs), vals, V }; f: loads; fixed / value: Dirichlet. Returns { u, p (per element, N/mm²), iterations, div }.
  */
-function augmentedSolve({ K, bRows, f, fixed, value, mu, scale, maxOuter = 40, tolDiv = 1e-7, mass = null, steps = 1, u0 = null, p0 = null, onStep = null }) {
+function augmentedSolve({ K, bRows, f, fixed, value, mu, scale, maxOuter = 40, tolDiv = 1e-7, mass = null, steps = 1, u0 = null, p0 = null, onStep = null, convect = null, maxPicard = 60, tolPicard = 1e-7 }) {
   const n = K.n;
   // λ relative to μ: large with a direct factor, moderate with CG.
   const perm = rcmOrder(K.g), est = envelopeSize(K, perm);
@@ -56,6 +62,52 @@ function augmentedSolve({ K, bRows, f, fixed, value, mu, scale, maxOuter = 40, t
   if (u0) { u.set(u0); prev.set(u0); }
   for (let d = 0; d < n; d++) if (fixed[d]) u[d] = value[d];
   let it = 0, div = Infinity, total = 0;
+  // Inertia: the matrix with C(w) added, its Dirichlet lift, and BiCGSTAB preconditioned by the symmetric factor.
+  const precond = F ? (r, z) => F.solve(r, z) : M;
+  let B = null, liftB = null;
+  const oseen = (w) => {
+    const C = convect(w);
+    B = cloneMatrix(Afull);
+    for (let k = 0; k < B.val.length; k++) B.val[k] += C.val[k];
+    liftB = new Float64Array(n);
+    applyDirichlet(B, fixed, value, liftB);
+    for (let d = 0; d < n; d++) if (fixed[d]) liftB[d] = 0;
+  };
+  let krylov = 0;
+  const uzawa = (maxIt) => {
+    let k = 0;
+    for (; k < maxIt; k++) {
+      for (let d = 0; d < n; d++) rhs[d] = fixed[d] ? value[d] : f[d] + liftB[d] + (mass ? mass[d] * prev[d] : 0);
+      bRows.forEach((row, e) => { if (!p[e]) return; for (let i = 0; i < row.ids.length; i++) { const d = row.ids[i]; if (!fixed[d]) rhs[d] += p[e] * row.vals[i]; } });
+      // The tolerance against the free rows: fixed rows hold velocities, many orders above the forces.
+      let ref = 0; for (let d = 0; d < n; d++) if (!fixed[d]) ref += rhs[d] * rhs[d];
+      const r = bicgstab((v, out) => multiply(B, v, out), precond, rhs, u, { tol: 1e-10, maxIter: 4000, ref: Math.sqrt(ref) || 1e-300 });
+      krylov += r.it;
+      if (!r.converged && !(r.rel < 1e-6)) return { k, failed: true };
+      div = 0;
+      bRows.forEach((row, e) => {
+        let s = 0; for (let i = 0; i < row.ids.length; i++) s += row.vals[i] * u[row.ids[i]];
+        const dv = s / row.V;
+        p[e] -= lambda * dv;
+        div = Math.max(div, Math.abs(dv));
+      });
+      let um = 0; for (let d = 0; d < n; d++) um = Math.max(um, Math.abs(u[d]));
+      if (um > 0 && (div * scale) / um < tolDiv) { k++; break; }
+    }
+    return { k, failed: false };
+  };
+  if (convect && mass) {
+    // Transient: one Oseen linearization per step around the last step's velocity.
+    let failed = false;
+    for (let step = 0; step < Math.max(1, steps); step++) {
+      oseen(prev);
+      const r = uzawa(F ? maxOuter : 3 * maxOuter);
+      total += r.k;
+      if (r.failed) { failed = true; break; }
+      prev.set(u); onStep?.(u, p, step);
+    }
+    return { u, p, iterations: total, div, method: F ? 'direct' : 'pcg', picard: 0, krylov, picardConverged: !failed };
+  }
   for (let step = 0; step < (mass ? Math.max(1, steps) : 1); step++) {
   for (it = 0; it < (F ? maxOuter : 3 * maxOuter); it++) {
     for (let d = 0; d < n; d++) rhs[d] = fixed[d] ? value[d] : f[d] + lift[d] + (mass ? mass[d] * prev[d] : 0);
@@ -75,6 +127,25 @@ function augmentedSolve({ K, bRows, f, fixed, value, mu, scale, maxOuter = 40, t
   total += it;
   if (mass) { prev.set(u); onStep?.(u, p, step); }
   }
+  if (convect) {
+    // Steady: Picard iterations from the creeping-flow answer, under-relaxed when the change grows.
+    const old = new Float64Array(n);
+    let picard = 0, change = Infinity, last = Infinity, omega = 1, converged = false;
+    for (; picard < maxPicard; picard++) {
+      old.set(u);
+      oseen(u);
+      const r = uzawa(F ? maxOuter : 3 * maxOuter);
+      total += r.k;
+      if (r.failed) break;
+      let du = 0, un = 0;
+      for (let d = 0; d < n; d++) { const x = omega * u[d] + (1 - omega) * old[d]; du += (x - old[d]) ** 2; un += x * x; u[d] = x; }
+      change = Math.sqrt(du / Math.max(1e-300, un)) / omega;
+      if (change < tolPicard) { picard++; converged = true; break; }
+      if (change > last && omega > 0.2) omega *= 0.5;
+      last = change;
+    }
+    return { u, p, iterations: it + total, div, method: F ? 'direct' : 'pcg', picard, picardChange: change, krylov, picardConverged: converged };
+  }
   void Afull;
   return { u, p, iterations: mass ? total : it, div, method: F ? 'direct' : 'pcg' };
 }
@@ -88,6 +159,71 @@ function addTo(A, r, c, v) {
   A.val[A.ptr[r] + d * pos + (c % d)] += v;
 }
 
+const dot = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += a[i] * b[i]; return s; };
+
+/**
+ * Right-preconditioned BiCGSTAB for a nonsymmetric A x = b (x is the start and the result). apply(v, out) = A v,
+ * M(r, z) = z ≈ A⁻¹ r. Stops at ‖r‖ ≤ tol·‖b‖ (or ref: the size of the rows that matter). Returns { it, rel, converged }.
+ */
+export function bicgstab(apply, M, b, x, { tol = 1e-10, maxIter = 2000, ref = 0 } = {}) {
+  const n = b.length, r = new Float64Array(n), rh = new Float64Array(n), p = new Float64Array(n), v = new Float64Array(n);
+  const ph = new Float64Array(n), sv = new Float64Array(n), sh = new Float64Array(n), t = new Float64Array(n);
+  apply(x, t);
+  for (let i = 0; i < n; i++) r[i] = b[i] - t[i];
+  rh.set(r);
+  const bn = ref || Math.sqrt(dot(b, b)) || 1;
+  let rn = Math.sqrt(dot(r, r));
+  if (rn <= tol * bn) return { it: 0, rel: rn / bn, converged: true };
+  let rho = 1, alpha = 1, omega = 1, it = 0;
+  for (; it < maxIter; it++) {
+    const rho1 = dot(rh, r);
+    if (!rho1) break;
+    const beta = (rho1 / rho) * (alpha / omega);
+    for (let i = 0; i < n; i++) p[i] = r[i] + beta * (p[i] - omega * v[i]);
+    M(p, ph); apply(ph, v);
+    const rv = dot(rh, v);
+    if (!rv) break;
+    alpha = rho1 / rv;
+    for (let i = 0; i < n; i++) sv[i] = r[i] - alpha * v[i];
+    const sn = Math.sqrt(dot(sv, sv));
+    if (sn <= tol * bn) { for (let i = 0; i < n; i++) x[i] += alpha * ph[i]; rn = sn; it++; break; }
+    M(sv, sh); apply(sh, t);
+    const tt = dot(t, t);
+    omega = tt > 0 ? dot(t, sv) / tt : 0;
+    for (let i = 0; i < n; i++) { x[i] += alpha * ph[i] + omega * sh[i]; r[i] = sv[i] - omega * t[i]; }
+    rn = Math.sqrt(dot(r, r));
+    if (rn <= tol * bn) { it++; break; }
+    if (!omega) break;
+    rho = rho1;
+  }
+  return { it, rel: rn / bn, converged: rn <= tol * bn * 1.0001 };
+}
+
+/**
+ * The convection matrix C(w) = ρ∫N_a (w·∇N_b) dV on every velocity component (CSR with K's pattern). quad(e, cb)
+ * calls cb(N, G, weight) at each quadrature point of element e (G: shape gradients, d per node).
+ */
+function convectionMatrix(K, nE, npe, d, nodesOf, quad, rho, w) {
+  const C = cloneMatrix(K); C.val.fill(0);
+  const m = d * npe, Ce = new Float64Array(m * m), ids = new Int32Array(npe), wq = new Float64Array(d);
+  for (let e = 0; e < nE; e++) {
+    nodesOf(e, ids);
+    Ce.fill(0);
+    quad(e, (N, G, wt) => {
+      wq.fill(0);
+      for (let a = 0; a < npe; a++) for (let c = 0; c < d; c++) wq[c] += N[a] * w[d * ids[a] + c];
+      for (let b = 0; b < npe; b++) {
+        let adv = 0; for (let c = 0; c < d; c++) adv += wq[c] * G[d * b + c];
+        adv *= rho * wt;
+        if (!adv) continue;
+        for (let a = 0; a < npe; a++) { const k = N[a] * adv; for (let c = 0; c < d; c++) Ce[(d * a + c) * m + d * b + c] += k; }
+      }
+    });
+    assemble(C, ids, npe, Ce);
+  }
+  return C;
+}
+
 // ───────────────────────── 2D
 
 /**
@@ -95,7 +231,7 @@ function addTo(A, r, c, v) {
  * walls [{ tags }], pressures [{ tags, value (Pa) }], bodyForce [fx, fy] N/m³ }.
  */
 export function stokes2d(input) {
-  const { mesh, velocities = [], walls = [], pressures = [], bodyForce = null, transient = null } = input;
+  const { mesh, velocities = [], walls = [], pressures = [], bodyForce = null, transient = null, convection = false } = input;
   if (!mesh?.ok) return failFlow(mesh?.error ?? 'no-mesh');
   if (mesh.npe !== 6) return failFlow('needs-second-order', { mesh });
   const mu = (Number(input.viscosity) > 0 ? Number(input.viscosity) : 1e-3) * 1e-6;
@@ -143,7 +279,12 @@ export function stokes2d(input) {
   const Lc = Math.min(hx - lx, hy - ly) || 1;
   const init = transient ? initialState(transient, nn, 2, area, ne) : {};
   const history = [];
-  const sol = augmentedSolve({ K, bRows, f, fixed, value, mu, scale: Lc, tolDiv: 1e-9, mass, steps: transient?.steps, ...init, onStep: transient ? (uu, pp, k) => { let v = 0; for (let n = 0; n < nn; n++) v = Math.max(v, Math.hypot(uu[2 * n], uu[2 * n + 1])); history.push({ time: (k + 1) * transient.dt, maxVelocity: v }); } : null });
+  const rho = (Number(input.density) || 1000) * 1e-12;
+  const convect = convection ? (w) => convectionMatrix(K, ne, npe, 2, (e, out) => { for (let a = 0; a < npe; a++) out[a] = mesh.elements[npe * e + a]; }, (e, cb) => {
+    for (let a = 0; a < npe; a++) { const id = mesh.elements[npe * e + a]; X[2 * a] = mesh.nodes[2 * id]; X[2 * a + 1] = mesh.nodes[2 * id + 1]; }
+    for (let q = 0; q < rule.weights.length; q++) { triShape(npe, rule.points[q], N, dN); const wt = rule.weights[q] * triGradients(npe, X, dN, G); cb(N, G, wt); }
+  }, rho, w) : null;
+  const sol = augmentedSolve({ K, bRows, f, fixed, value, mu, scale: Lc, tolDiv: 1e-9, mass, steps: transient?.steps, ...init, convect, onStep: transient ? (uu, pp, k) => { let v = 0; for (let n = 0; n < nn; n++) v = Math.max(v, Math.hypot(uu[2 * n], uu[2 * n + 1])); history.push({ time: (k + 1) * transient.dt, maxVelocity: v }); } : null });
   const u = sol.u;
   const speed = new Float64Array(nn); let vmax = 0, at = 0;
   for (let n = 0; n < nn; n++) { speed[n] = Math.hypot(u[2 * n], u[2 * n + 1]); if (speed[n] > vmax) { vmax = speed[n]; at = n; } }
@@ -154,8 +295,9 @@ export function stokes2d(input) {
   const flowRates = [...velocities.map((v) => ({ tags: v.tags, kind: 'velocity', rate: rate(v.tags) })), ...pressures.map((p) => ({ tags: p.tags, kind: 'pressure', rate: rate(p.tags) }))];
   const divRel = sol.div / Math.max(1e-300, vmax / Lc);
   const reynolds = ((Number(input.density) || 1000) * vmax * 1e-3 * Lc * 1e-3) / (mu * 1e6);
+  const good = divRel < 1e-3 && (!convection || sol.picardConverged);
   return {
-    ok: divRel < 1e-3, error: divRel < 1e-3 ? null : 'not-converged', mesh, velocity: u, pressure, speed, maxVelocity: vmax, maxVelocityAt: [mesh.nodes[2 * at], mesh.nodes[2 * at + 1]],
+    ok: good, error: good ? null : 'not-converged', convection: Boolean(convection), picard: sol.picard ?? 0, mesh, velocity: u, pressure, speed, maxVelocity: vmax, maxVelocityAt: [mesh.nodes[2 * at], mesh.nodes[2 * at + 1]],
     flowRates, reynolds, divergence: divRel, iterations: sol.iterations, method: sol.method, history,
   };
 }
@@ -167,7 +309,7 @@ export function stokes2d(input) {
  * value }], walls [{ faceId, body? }], pressures [{ faceId, body?, value }], model? }.
  */
 export function stokes3d(input) {
-  const { bodies, velocities = [], walls = [], pressures = [], onProgress = null, transient = null } = input;
+  const { bodies, velocities = [], walls = [], pressures = [], onProgress = null, transient = null, convection = false } = input;
   const model = input.model ?? buildModel(bodies, { ...(input.mesh ?? {}), order: 2 }, onProgress && ((x) => onProgress(0.3 * x, 'mesh')));
   if (!model.ok) return failFlow(model.error);
   if (model.order !== 2) return failFlow('needs-second-order', { model });
@@ -217,7 +359,12 @@ export function stokes3d(input) {
   const Lc = Math.min(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) || 1;
   const init = transient ? initialState(transient, nn, 3, vol, ne) : {};
   const history = [];
-  const sol = augmentedSolve({ K, bRows, f, fixed, value, mu, scale: Lc, tolDiv: 1e-8, maxOuter: 30, mass, steps: transient?.steps, ...init, onStep: transient ? (uu, pp, k) => { let v = 0; for (let n = 0; n < nn; n++) v = Math.max(v, Math.hypot(uu[3 * n], uu[3 * n + 1], uu[3 * n + 2])); history.push({ time: (k + 1) * transient.dt, maxVelocity: v }); onProgress?.(0.4 + (0.55 * (k + 1)) / transient.steps, 'solve'); } : null });
+  const rho = (Number(input.density) || 1000) * 1e-12;
+  const convect = convection ? (w) => convectionMatrix(K, ne, npe, 3, (e, out) => { for (let a = 0; a < npe; a++) out[a] = model.elements[npe * e + a]; }, (e, cb) => {
+    elementX(model, e, X);
+    for (let q = 0; q < rule.weights.length; q++) { shapeValues(2, rule.points[q], N); const wt = rule.weights[q] * gradients(npe, X, dNs[q], G); cb(N, G, wt); }
+  }, rho, w) : null;
+  const sol = augmentedSolve({ K, bRows, f, fixed, value, mu, scale: Lc, tolDiv: 1e-8, maxOuter: 30, mass, steps: transient?.steps, ...init, convect, onStep: transient ? (uu, pp, k) => { let v = 0; for (let n = 0; n < nn; n++) v = Math.max(v, Math.hypot(uu[3 * n], uu[3 * n + 1], uu[3 * n + 2])); history.push({ time: (k + 1) * transient.dt, maxVelocity: v }); onProgress?.(0.4 + (0.55 * (k + 1)) / transient.steps, 'solve'); } : null });
   onProgress?.(0.95, 'solve');
   const u = sol.u;
   const speed = new Float64Array(nn); let vmax = 0, at = 0;
@@ -230,8 +377,9 @@ export function stokes3d(input) {
   const divRel = sol.div / Math.max(1e-300, vmax / Lc);
   const reynolds = ((Number(input.density) || 1000) * vmax * 1e-3 * Lc * 1e-3) / (mu * 1e6);
   onProgress?.(1, 'done');
+  const good = divRel < 1e-2 && (!convection || sol.picardConverged);
   return {
-    ok: divRel < 1e-2, error: divRel < 1e-2 ? null : 'not-converged', model, nodes: model.nodes, velocity: u, pressure, speed, maxVelocity: vmax,
+    ok: good, error: good ? null : 'not-converged', convection: Boolean(convection), picard: sol.picard ?? 0, model, nodes: model.nodes, velocity: u, pressure, speed, maxVelocity: vmax,
     maxVelocityAt: [model.nodes[3 * at], model.nodes[3 * at + 1], model.nodes[3 * at + 2]], flowRates, reynolds, divergence: divRel,
     iterations: sol.iterations, method: sol.method, elements: ne, nodeCount: nn, elementSize: model.size, history,
   };

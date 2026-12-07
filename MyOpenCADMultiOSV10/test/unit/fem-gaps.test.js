@@ -16,16 +16,16 @@ import { TYPES } from '../../src/core/types.js';
 import '../../src/wb/index.js';
 import { COMMANDS, command, workbench } from '../../src/wb/registry.js';
 import { makeAnalysis, addMember, solveAnalysis, storeResult, membersOf } from '../../src/wb/fem.js';
-import { gatherStudy } from '../../src/wb/fem-solve.js';
+import { gatherStudy, solveStudy } from '../../src/wb/fem-solve.js';
 import { summaryLines } from '../../src/wb/fem-results.js';
 import { FEM_GAP_GROUPS, gatherNetwork, reinforcedMaterial, cylinderOfFace, linearizedValues, histogramOf, tableRows, tableCsv, functionDef } from '../../src/wb/fem-gaps.js';
-import { writeDecks, readAnswer, caseEquations, DECK_KINDS } from '../../src/wb/fem-external.js';
+import { writeDecks, readAnswer, caseEquations, fromCaseUnits, DECK_KINDS } from '../../src/wb/fem-external.js';
 import { FEM_EXAMPLES, buildExample } from '../../src/wb/fem-examples.js';
 import ICONS from '../../src/icons-wb/fem-gaps.js';
 import { gearForces, gearLoad, beltTensions, pulleyLoad, parseYieldPoints, curveYield, reinforcedValues, boundaryLayer, regionTest, implicitFunction, linearize, histogram, histogramSvg } from '../../src/cad/fem/gaps.js';
 import { neoHookeanUpdate } from '../../src/cad/fem/hyperelastic.js';
 import { solveNetwork, frictionFactor } from '../../src/cad/fem/network.js';
-import { readFrd, readF06, readCompactDisplacements, writeCase } from '../../src/cad/fem/decks.js';
+import { readFrd, readF06, readF06Frequencies, readCompactDisplacements, writeCase } from '../../src/cad/fem/decks.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 before(async () => { await loadKernel(); });
@@ -122,6 +122,52 @@ const frdText = () => {
     '  100CL  101 0.00000E+00         4                     0    1           1', '  -4  DISP        4    1', ' -5  D1          1    2    1    0', node(1, [0, 0, 0]), node(2, [0.001, 0, 0]), node(3, [0, 0.002, 0]), node(4, [0, 0, 0.003]), ' -3', '9999'].join('\n');
 };
 
+test('answers as the packaged solvers write them: coordinate-system listings, eigenvalues, modal result sets, SI case output', () => {
+  // The bulk data program prints "grid  coord-sys  T1 T2 T3 R1 R2 R3" (after echoing the case control's DISPLACEMENT request).
+  const f06 = ['DISPLACEMENT(PRINT) = ALL', 'STRESS(PRINT) = ALL', '                                                       D I S P L A C E M E N T S',
+    '           GRID     COORD      T1            T2            T3            R1            R2            R3', '                     SYS',
+    '              1        0  0.0           0.0           0.0           0.0           0.0           0.0', '              2        0 -1.140242E-03 -3.760688E-04 -5.259526E-04  0.0           0.0           0.0',
+    '                MAX* :    1.493826E-02  3.993632E-04  1.999154E-01  0.0           0.0           0.0'].join('\n');
+  const t = readF06(f06);
+  assert.equal(t.size, 2); assert.deepEqual(t.get(2), [-1.140242e-3, -3.760688e-4, -5.259526e-4]);
+  // A frequency run: the eigenvalue table and mode 1's eigenvector.
+  const modal = ['                                            R E A L   E I G E N V A L U E S', '    MODE  EXTRACTION      EIGENVALUE           RADIANS              CYCLES            GENERALIZED         GENERALIZED', '   NUMBER   ORDER                                                                        MASS              STIFFNESS', '',
+    '        1       1        2.595004E+07        5.094118E+03        8.107541E+02        1.000000E+00        2.595004E+07', '        2       2        2.595895E+07        5.094992E+03        8.108932E+02        1.000000E+00        2.595895E+07', '',
+    '                                                         E I G E N V E C T O R', '              2        0  1.455285E-07 -1.618212E-01  1.618213E-01  0.0           0.0           0.0',
+    '                                                         E I G E N V E C T O R', '              2        0  9.0  9.0  9.0  0.0  0.0  0.0'].join('\n');
+  assert.deepEqual(readF06Frequencies(modal), [810.7541, 810.8932]);
+  assert.deepEqual(readF06(modal).get(2), [1.455285e-7, -0.1618212, 0.1618213], 'mode 1’s shape');
+  const deck = { nodes: [0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1], elements: [0, 1, 2, 3], npe: 4 };
+  assert.deepEqual(readAnswer('bdf', [{ name: 'job.F06', text: modal }], deck).frequencies, [810.7541, 810.8932]);
+  // The structural result file of a frequency step: one result set per mode, its frequency in the set header.
+  const frd = frdText().split('\n');
+  const at = frd.findIndex((l) => l.startsWith('  100CL'));
+  const set = (k, f) => [`  100CL  10${k} ${f.toFixed(7)}         4                     2    ${k}MODAL      1`, ...frd.slice(at + 1, frd.length - 1)];
+  const two = [...frd.slice(0, at), ...set(1, 810.7540608), ...set(2, 4863.676)].join('\n') + '\n9999';
+  const m = readFrd(two.replace(/(\n\s+100CL\s+102[^\n]*\n(?:[^\n]*\n){2})( -1\s+2\s+)1\.00000e-3/, '$1$29.00000e+0'));
+  assert.deepEqual(m.frequencies, [810.7540608, 4863.676]);
+  assert.equal(m.pointData.Displacement.values[3], 0.001, 'mode 1’s shape kept');
+  // The multiphysics case answers in SI: back to mm, °C, MPa.
+  const si = fromCaseUnits({ nodes: Float64Array.from([0.1, 0, 0]), cells: [], groups: [], pointData: { displacement: { components: 3, values: Float64Array.from([0, 0, -2e-4]) }, temperature: { components: 1, values: Float64Array.from([393.15]) }, vonmises: { components: 1, values: Float64Array.from([5e7]) } } });
+  assert.deepEqual([si.nodes[0], si.pointData.Displacement.values[2], si.pointData.Temperature.values[0], si.pointData['von Mises stress'].values[0]].map((x) => Number(x.toFixed(9))), [100, -0.2, 120, 50]);
+});
+
+test('structural heat deck: flux and convection as element face loads in mW (mm, N, s)', async () => {
+  const { doc, box, a } = await boxDoc({ size: 10 });
+  doc.setProp(membersOf(doc, a).solvers[0].name, 'AnalysisType', 'Thermal');
+  addMember(doc, a, 'fem.temperature', { References: [{ obj: box, subs: ['Face1'] }], Temperature: 20 });
+  addMember(doc, a, 'fem.heatFlux', { References: [{ obj: box, subs: ['Face2'] }], HeatFlow: 5 });
+  addMember(doc, a, 'fem.convection', { References: [{ obj: box, subs: ['Face3'] }], FilmCoefficient: 25, AmbientTemperature: 30 });
+  await doc.recompute();
+  const text = writeDecks(doc, a, rep(), { format: 'inp' }).files['job.inp'];
+  const flux = [...text.split('*DFLUX')[1].split('*')[0].matchAll(/^(\d+), S([1-4]), (\S+)$/gm)];
+  assert.ok(flux.length > 0);
+  assert.ok(flux.every((m) => Math.abs(Number(m[3]) - 50) < 1e-6), '5 W over the 10 × 10 mm end: 0.05 W/mm² = 50 mW/mm²');
+  const film = [...text.split('*FILM')[1].split('*')[0].matchAll(/^(\d+), F([1-4]), (\S+), (\S+)$/gm)];
+  assert.ok(film.length > 0 && film.every((m) => Number(m[3]) === 30 && Math.abs(Number(m[4]) - 0.025) < 1e-12), 'ambient 30 °C, h 0.025 mW/(mm²·K)');
+  assert.doesNotMatch(text, /\*CFLUX/);
+});
+
 test('answer readers: result file, listing and compact answers on sample text', () => {
   const m = readFrd(frdText());
   assert.equal(m.nodes.length, 12); assert.equal(m.cells[0].type, 'tet4');
@@ -161,6 +207,13 @@ test('decks of an analysis: structural, bulk data, compact and multiphysics, wit
   assert.match(bdf, /^SOL 101/m); assert.match(bdf, /^CTETRA,1,1,/m); assert.match(bdf, /^SPC1,1,123,/m); assert.match(bdf, /^FORCE,2,/m);
   const z = writeDecks(doc, a, rep(), { format: 'z88' }).files;
   assert.ok(z['z88i1.txt'].startsWith('3 ') && z['z88i2.txt'] && z['51.txt']);
+  // The compact decks' 10-node tetrahedron orders the edges to the fourth corner 2-4, 3-4, 4-1.
+  const d10 = writeDecks(doc, a, rep(), { format: 'z88' }).deck;
+  const lines = z['z88i1.txt'].split('\n');
+  const first = lines.findIndex((l) => /^1 16$/.test(l));
+  assert.ok(first > 0, 'element 1 is a 10-node tetrahedron');
+  const ours = Array.from(d10.elements.slice(0, 10), (n) => n + 1);
+  assert.deepEqual(lines[first + 1].split(' ').map(Number), [0, 1, 2, 3, 4, 5, 6, 8, 9, 7].map((k) => ours[k]));
   const sif = writeDecks(doc, a, rep(), { format: 'sif' });
   assert.match(sif.files['case.sif'], /Displacement 1 = 0/); assert.match(sif.files['case.sif'], /Force 3 = /); assert.match(sif.files['case.sif'], /Linear elasticity/);
   assert.ok(sif.files['mesh.boundary'].split('\n').filter(Boolean).length > 0 && sif.files['mesh.header'] && sif.files['mesh.nodes']);
@@ -378,8 +431,8 @@ test('external solvers: decks by command, job control (save, read an answer) and
   await command('fem.solverExtTools').run(app);
   assert.ok(app.saved.some(([n]) => n === 'job.inp'), 'on the web the one-step command saves the deck');
   await command('fem.solverMagnetodynamic').run(app);
-  const sif = doc.list().filter((o) => o.type === 'fem.solverExternal' && o.props.Format === 'Multiphysics case (.sif)').at(-1);
-  assert.equal(sif.props.Equations, 'magnetodynamic');
+  assert.equal(membersOf(doc, doc.ofType('fem.analysis')[0].name).solvers.at(-1).props.AnalysisType, 'Magnetodynamic 3D', 'the built-in 3D eddy-current analysis');
+  assert.deepEqual(caseEquations('magnetodynamic3d'), ['magnetodynamic'], 'and its multiphysics case');
 });
 
 test('the pipe network command writes flow rates to the sections (mass balance)', async () => {
@@ -404,6 +457,12 @@ test('the examples browser builds every example', async () => {
     const a = await buildExample(doc, ex.id, rep());
     assert.equal(doc.get(a)?.type, 'fem.analysis', ex.id);
     assert.ok(membersOf(doc, a).constraints.length + membersOf(doc, a).materials.length >= 1, `${ex.id}: members`);
+    if (ex.id === 'eddy-sphere-3d') {
+      await doc.recompute();
+      const out = solveStudy(gatherStudy(doc, a, (n) => doc.results.get(n)?.shape ?? null, rep()));
+      assert.equal(out.summary.kind, 'magnetodynamic3d');
+      assert.ok(out.summary.loss > 0 && out.summary.skinDepth > 10, JSON.stringify(out.summary.headline));
+    }
   }
 });
 

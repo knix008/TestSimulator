@@ -26,6 +26,19 @@ export function sketcherGapsCases({ W, J, press, fresh, idle, noErrorPopup }) {
     }
     throw new Error(`no toolbar drop-down holds ${id}`);
   }
+  /** A real click in a task form field, select all, type, Tab. */
+  async function typeInto(app, selector, text) {
+    await press(app, selector);
+    await app.main.key('a', 2);
+    await app.main.type(String(text));
+    await app.main.key('Tab');
+    await sleep(120);
+  }
+  async function taskOk(app) {
+    await press(app, '[data-task-ok]');
+    await app.main.waitFor(`!document.querySelector('[data-task-ok]')`, { timeout: 8000 });
+    await idle(app);
+  }
   const ED = 'w.state.editing.editor';
   /** A sketch on XY with the given geometry, opened for editing. */
   async function openSketch(app, geometry) {
@@ -127,6 +140,36 @@ export function sketcherGapsCases({ W, J, press, fresh, idle, noErrorPopup }) {
         assert.ok(!got.ids.includes('l1'), 'new ids');
         await closeSketch(app);
         await noErrorPopup(app, 'sketch clipboard');
+      },
+    },
+    {
+      group: 'sketcher tools', name: 'control point weight: the spline picked, pole 2 set to 0.7071 in the form stores the weight; its weight label shows the value',
+      async run(app) {
+        await fresh(app, 'sketcher');
+        const R = 30;
+        await openSketch(app, {
+          entities: [O, P('q0', R, 0), P('q1', R, R, { construction: true }), P('q2', 0, R),
+            { id: 'qs', type: 'spline', pts: ['q0', 'q1', 'q2'], bspline: { degree: 2 } }],
+          constraints: [],
+        });
+        await W(app, `(() => { ${ED}.selection = ['qs']; ${ED}.render(); return 1; })()`);
+        await flyoutCommand(app, 'sk.bsPoleWeight');
+        await app.main.waitFor(`Boolean(document.querySelector('[data-task-field="pole"]')) && Boolean(document.querySelector('[data-task-field="w"]'))`, { timeout: 8000 });
+        await typeInto(app, '[data-task-field="pole"]', 2);
+        await typeInto(app, '[data-task-field="w"]', 0.70710678);
+        await taskOk(app);
+        await app.main.waitFor(`Boolean(window.__myopencad.state.editing?.editor?.sketch.entities.find((e) => e.id === 'qs')?.bspline?.weights)`, { timeout: 8000 });
+        const got = await J(app, `${ED}.sketch.entities.find((e) => e.id === 'qs').bspline.weights`);
+        assert.equal(got.length, 3);
+        assert.equal(got[0], 1); assert.equal(got[2], 1);
+        assert.ok(Math.abs(got[1] - Math.SQRT1_2) < 1e-6, `weight ${got[1]}`);
+        await flyoutCommand(app, 'sk.bsShowWeights');
+        const labels = await J(app, `[...document.querySelectorAll('.vp-label.bs-weight')].map((e) => e.textContent)`);
+        assert.equal(labels.length, 3, 'a weight label per pole');
+        assert.ok(labels.some((t) => t.includes('0.707')), `the middle weight is shown: ${labels.join(' ')}`);
+        await flyoutCommand(app, 'sk.bsShowWeights');
+        await closeSketch(app);
+        await noErrorPopup(app, 'control point weight');
       },
     },
   ];

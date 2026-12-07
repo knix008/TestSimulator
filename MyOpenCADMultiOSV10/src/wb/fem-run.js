@@ -23,6 +23,7 @@ import { planeStudy, magnetostatic2d } from '../cad/fem/plane.js';
 import { structureStudy } from '../cad/fem/structure.js';
 import { mixedStatic } from '../cad/fem/mixed.js';
 import { electricForces, magnetization3d, harmonic2d } from '../cad/fem/gaps.js';
+import { eddy3d } from '../cad/fem/eddy.js';
 
 export const r6 = (x) => (Number.isFinite(x) ? Number(Number(x).toPrecision(6)) : 0);
 const pick = (ids, field, d) => { const out = []; for (const n of ids) for (let c = 0; c < d; c++) out.push(r6(field[d * n + c])); return out; };
@@ -84,7 +85,8 @@ const volField = (vol, field, d) => (vol ? pick(vol.ids, field, d) : null);
 function solidData(model, kind) {
   const bnd = boundaryOf(model);
   const vol = volumeOf(model);
-  const mesh = { nodes: model.nn, elements: model.ne, order: model.order, elementSize: r6(model.size), quality: r6(model.quality.min), bodies: model.bodies.map((b) => b.name) };
+  const layers = model.bodies.flatMap((b) => b.mesh.boundaryLayers ?? []).filter((x) => x.prisms > 0);
+  const mesh = { nodes: model.nn, elements: model.ne, order: model.order, elementSize: r6(model.size), quality: r6(model.quality.min), bodies: model.bodies.map((b) => b.name), ...(model.recombined ? { recombined: { type: model.recombined.type, count: model.recombined.cells.length / (model.recombined.type === 'hex20' ? 20 : 8), quality: r6(model.recombined.quality) } } : {}), ...(layers.length ? { boundaryLayers: layers.map((x) => ({ layers: x.layers, total: r6(x.total), prisms: x.prisms })) } : {}) };
   const data = { version: 2, kind, dim: 'solid', nodes: bnd.nodes, tris: bnd.tris, mesh, fields: {}, vectors: {} };
   if (vol) data.volume = vol.data;
   /** Adds a nodal field: key on the display (disp, vm, T … or a named field) and on the volume. */
@@ -211,7 +213,7 @@ function solidBodies(study, extra = {}) {
 
 function solveSolid(study, onProgress, warnings) {
   const kind = study.kind;
-  const order = kind === 'flow' || kind === 'transientflow' ? 2 : study.meshOptions.order;
+  const order = kind === 'flow' || kind === 'transientflow' ? 2 : kind === 'magnetodynamic3d' ? 1 : study.meshOptions.order;
   const nonlinearExtra = kind === 'nonlinear' ? { plastic: study.settings.nonlinearMaterial !== false } : {};
   const model = buildModel(solidBodies(study, nonlinearExtra), { ...study.meshOptions, order }, onProgress && ((x) => onProgress(0.3 * x, 'mesh')));
   if (!model.ok) throw codedError('fem.meshFailed', model.error);
@@ -327,9 +329,30 @@ function solveSolid(study, onProgress, warnings) {
       summary.materials = study.bodies.map((b, i) => ({ body: b.name, material: b.material.name, eps: b.material.mur ?? 1, sigma: Math.hypot(...(study.magnetization?.[i] ?? [0, 0, 0])) }));
       break;
     }
+    case 'magnetodynamic3d': {
+      // Harmonic eddy currents on edge elements; conductors and coils are regions, the drive an applied field.
+      const regions = study.eddyRegions ?? [], B0 = study.appliedField ?? null, f = s.frequency ?? 50;
+      if (!(B0 && B0.some((x) => x)) && !regions.some((g) => g.J || g.current)) throw codedError('fem.solveFailed', 'no-eddy-source');
+      progress?.(0.1, 'solve');
+      const r = eddy3d({ model, frequency: f, materials: study.bodies.map((b) => ({ mur: b.material.mur ?? 1, sigma: s.backgroundConductivity ?? 0 })), regions, appliedField: B0 && B0.some((x) => x) ? B0 : null });
+      if (!r.ok) throw codedError('fem.solveFailed', r.error ?? '');
+      put('Magnetic flux density', r.Bmag, 1, { named: true });
+      put('Magnetic flux density', r.B, 3, { named: true, vector: true });
+      put('Eddy current density', r.eddy, 1, { named: true });
+      if (D.vol) { data.volume.fields['Magnetic flux density vector'] = data.volume.fields['Magnetic flux density']; data.volume.fields['Magnetic flux density'] = { d: 1, values: volField(D.vol, r.Bmag, 1) }; }
+      const skin = Number.isFinite(r.skinDepth) ? r6(r.skinDepth) : null;
+      summary = { kind, converged: true, maxB: r6(r.maxB), maxBAt: r.maxBAt.map(r6), loss: r6(r.loss), frequency: f, skinDepth: skin, conductorVolume: r6(r.conductorVolume), edges: r.edges, appliedField: B0 ?? null };
+      summary.headline = { ko: `최대 자속 밀도 ${r6(r.maxB)} T · 와전류 손실 ${r6(r.loss)} W`, en: `Max flux density ${r6(r.maxB)} T · eddy loss ${r6(r.loss)} W` };
+      summary.extraLines = {
+        ko: [`진동수 ${f} Hz · 최대 자속 밀도 (진폭) ${r6(r.maxB)} T, 위치 (${r.maxBAt.map(r6).join(', ')})`, `와전류 손실 (시간 평균): ${r6(r.loss)} W · 도체 부피 ${r6(r.conductorVolume)} mm³`, ...(skin != null ? [`표피 깊이: ${skin} mm`] : []), `미지수: 변 ${r.edges}개 (변 요소)`],
+        en: [`Frequency ${f} Hz · max flux density (amplitude) ${r6(r.maxB)} T at (${r.maxBAt.map(r6).join(', ')})`, `Eddy-current loss (time average): ${r6(r.loss)} W · conductor volume ${r6(r.conductorVolume)} mm³`, ...(skin != null ? [`Skin depth: ${skin} mm`] : []), `Unknowns: ${r.edges} edges (edge elements)`],
+      };
+      summary.materials = study.bodies.map((b) => ({ body: b.name, material: b.material.name, eps: b.material.mur ?? 1, sigma: s.backgroundConductivity ?? 0 }));
+      break;
+    }
     case 'transientflow': {
       const f = study.flow, steps = Math.max(1, Math.min(400, s.steps)), dt = s.duration / steps;
-      const r = stokes3d({ bodies: solidBodies(study), model, mesh: study.meshOptions, viscosity: f.viscosity, density: f.density, velocities: f.velocities, walls: f.walls, pressures: f.pressures, onProgress: progress, transient: { dt, steps, initialVelocity: f.initialVelocity ?? null, initialPressure: f.initialPressure ?? 0 } });
+      const r = stokes3d({ bodies: solidBodies(study), model, mesh: study.meshOptions, viscosity: f.viscosity, density: f.density, velocities: f.velocities, walls: f.walls, pressures: f.pressures, convection: Boolean(s.inertia), onProgress: progress, transient: { dt, steps, initialVelocity: f.initialVelocity ?? null, initialPressure: f.initialPressure ?? 0 } });
       if (!r.velocity?.length) throw codedError('fem.solveFailed', r.error ?? '');
       put('Velocity', r.speed, 1, { named: true }); put('Velocity', r.velocity, 3, { named: true, vector: true }); put('Pressure', r.pressure, 1, { named: true });
       if (D.vol) { data.volume.fields['Velocity vector'] = data.volume.fields.Velocity; data.volume.fields.Velocity = { d: 1, values: volField(D.vol, r.speed, 1) }; }
@@ -338,11 +361,11 @@ function solveSolid(study, onProgress, warnings) {
     }
     case 'flow': {
       const f = study.flow;
-      const r = stokes3d({ bodies: solidBodies(study), model, mesh: study.meshOptions, viscosity: f.viscosity, density: f.density, velocities: f.velocities, walls: f.walls, pressures: f.pressures, onProgress: progress });
+      const r = stokes3d({ bodies: solidBodies(study), model, mesh: study.meshOptions, viscosity: f.viscosity, density: f.density, velocities: f.velocities, walls: f.walls, pressures: f.pressures, convection: Boolean(s.inertia), onProgress: progress });
       if (!r.velocity?.length) throw codedError('fem.solveFailed', r.error ?? '');
       put('Velocity', r.speed, 1, { named: true }); put('Velocity', r.velocity, 3, { named: true, vector: true }); put('Pressure', r.pressure, 1, { named: true });
       if (D.vol) { data.volume.fields['Velocity vector'] = data.volume.fields.Velocity; data.volume.fields.Velocity = { d: 1, values: volField(D.vol, r.speed, 1) }; }
-      summary = { kind, converged: r.ok, maxVelocity: r6(r.maxVelocity), maxVelocityAt: (r.maxVelocityAt ?? [0, 0, 0]).map(r6), flowRates: (r.flowRates ?? []).map((x) => ({ name: x.name, kind: x.kind, rate: r6(x.rate) })), reynolds: r6(r.reynolds), viscosity: f.viscosity, density: f.density };
+      summary = { kind, converged: r.ok, maxVelocity: r6(r.maxVelocity), maxVelocityAt: (r.maxVelocityAt ?? [0, 0, 0]).map(r6), flowRates: (r.flowRates ?? []).map((x) => ({ name: x.name, kind: x.kind, rate: r6(x.rate) })), reynolds: r6(r.reynolds), viscosity: f.viscosity, density: f.density, ...inertiaOf(r) };
       summary.materials = [{ body: study.bodies.map((b) => b.name).join(', '), material: f.name, viscosity: f.viscosity, density: f.density }];
       break;
     }
@@ -472,7 +495,7 @@ function solvePlane(study, onProgress) {
   onProgress?.(0.05, 'mesh');
   const order = kind === 'flow' || kind === 'transientflow' ? 2 : kind === 'magnetodynamic' ? 1 : pl.order;
   const regions = kind === 'magnetostatic' || kind === 'magnetodynamic' ? pl.magneticRegions ?? [] : [];
-  const mesh = mesh2d(pl.loops, { size: pl.size > 0 ? pl.size : null, order, regions });
+  const mesh = mesh2d(pl.loops, { size: pl.size > 0 ? pl.size : null, order, regions, recombine: Boolean(pl.recombine) });
   if (!mesh.ok) throw codedError('fem.meshFailed', mesh.error);
   onProgress?.(0.3, 'solve');
   const fr = pl.frame, nn = mesh.nn, npe = mesh.npe;
@@ -483,7 +506,7 @@ function solvePlane(study, onProgress) {
     const q = Array.from(mesh.elements.subarray(npe * e, npe * e + npe));
     if (npe === 6) { const [a, b, c, ab, bc, ca] = q; tris.push(a, ab, ca, ab, b, bc, ca, bc, c, ab, bc, ca); } else tris.push(q[0], q[1], q[2]);
   }
-  const info = { nodes: nn, elements: mesh.ne, order: mesh.order, elementSize: r6(mesh.size), quality: r6(mesh.quality.min), bodies: [pl.name], plane: pl.mode };
+  const info = { nodes: nn, elements: mesh.ne, order: mesh.order, elementSize: r6(mesh.size), quality: r6(mesh.quality.min), bodies: [pl.name], plane: pl.mode, ...(mesh.recombined ? { recombined: { type: mesh.recombined.type, count: mesh.recombined.count } } : {}) };
   const data = { version: 2, kind, dim: 'plane', nodes, tris, mesh: info, fields: {}, vectors: {}, plane: { mode: pl.mode, frame: fr } };
   const vec3 = (v2) => { const out = []; for (let n = 0; n < nn; n++) { const x = v2[2 * n], y = v2[2 * n + 1]; out.push(r6(x * fr.ex[0] + y * fr.ey[0]), r6(x * fr.ex[1] + y * fr.ey[1]), r6(x * fr.ex[2] + y * fr.ey[2])); } return out; };
   let summary;
@@ -512,10 +535,10 @@ function solvePlane(study, onProgress) {
     if (regions.length) summary.regions = regions.map((g, i) => { let n = 0; for (const x of mesh.region) if (x === i) n++; return { name: g.name ?? '', elements: n, currentDensity: g.currentDensity, mur: g.mur, sigma: g.sigma }; });
   } else if (kind === 'flow' || kind === 'transientflow') {
     const f = pl.flow, s = study.settings, steps = Math.max(1, Math.min(400, s.steps));
-    const r = stokes2d({ mesh, viscosity: f.viscosity, density: f.density, velocities: f.velocities, walls: f.walls, pressures: f.pressures, ...(kind === 'transientflow' ? { transient: { dt: s.duration / steps, steps, initialVelocity: f.initialVelocity ? [f.initialVelocity[0], f.initialVelocity[1]] : null, initialPressure: f.initialPressure ?? 0 } } : {}) });
+    const r = stokes2d({ mesh, viscosity: f.viscosity, density: f.density, velocities: f.velocities, walls: f.walls, pressures: f.pressures, convection: Boolean(s.inertia), ...(kind === 'transientflow' ? { transient: { dt: s.duration / steps, steps, initialVelocity: f.initialVelocity ? [f.initialVelocity[0], f.initialVelocity[1]] : null, initialPressure: f.initialPressure ?? 0 } } : {}) });
     if (!r.velocity?.length) throw codedError('fem.solveFailed', r.error ?? '');
     data.fields.Velocity = all(r.speed); data.fields.Pressure = all(r.pressure); data.vectors.Velocity = vec3(r.velocity);
-    summary = { kind, converged: r.ok, maxVelocity: r6(r.maxVelocity), maxVelocityAt: to3(fr, ...(r.maxVelocityAt ?? [0, 0])).map(r6), flowRates: (r.flowRates ?? []).map((x) => ({ name: String(x.tags ?? ''), kind: x.kind, rate: r6(x.rate) })), reynolds: r6(r.reynolds), viscosity: f.viscosity, density: f.density };
+    summary = { kind, converged: r.ok, maxVelocity: r6(r.maxVelocity), maxVelocityAt: to3(fr, ...(r.maxVelocityAt ?? [0, 0])).map(r6), flowRates: (r.flowRates ?? []).map((x) => ({ name: String(x.tags ?? ''), kind: x.kind, rate: r6(x.rate) })), reynolds: r6(r.reynolds), viscosity: f.viscosity, density: f.density, ...inertiaOf(r) };
     summary.materials = [{ body: pl.name, material: f.name, viscosity: f.viscosity, density: f.density }];
     if (kind === 'transientflow') Object.assign(summary, transientFlowSummary(kind, r, f, s, pl.name), { flowRates: summary.flowRates, maxVelocityAt: summary.maxVelocityAt });
   } else if (kind === 'static' || kind === 'thermomech') {
@@ -543,12 +566,18 @@ function solvePlane(study, onProgress) {
   return { data, summary };
 }
 
+/** Whether a flow answer included inertia, and its Picard iterations (steady). */
+function inertiaOf(r) {
+  if (!r.convection) return { inertia: false };
+  return { inertia: true, picard: r.picard ?? 0, inertiaLine: { ko: `관성 포함 (나비에–스토크스)${r.picard ? ` · 피카르 반복 ${r.picard}회` : ''}`, en: `Inertia included (Navier–Stokes)${r.picard ? ` · ${r.picard} Picard iterations` : ''}` } };
+}
+
 /** The summary of a transient flow: the flow summary plus the time history of the peak speed. */
 function transientFlowSummary(kind, r, f, s, body) {
   const h = (r.history ?? []).map((x) => ({ time: r6(x.time), maxVelocity: r6(x.maxVelocity) }));
   const last = h.at(-1);
   return {
-    kind: 'flow', converged: r.ok, maxVelocity: r6(r.maxVelocity), maxVelocityAt: (r.maxVelocityAt ?? [0, 0, 0]).map(r6), flowRates: (r.flowRates ?? []).map((x) => ({ name: x.name ?? String(x.tags ?? ''), kind: x.kind, rate: r6(x.rate) })), reynolds: r6(r.reynolds), viscosity: f.viscosity, density: f.density, duration: s.duration, history: h,
+    kind: 'flow', converged: r.ok, maxVelocity: r6(r.maxVelocity), maxVelocityAt: (r.maxVelocityAt ?? [0, 0, 0]).map(r6), flowRates: (r.flowRates ?? []).map((x) => ({ name: x.name ?? String(x.tags ?? ''), kind: x.kind, rate: r6(x.rate) })), reynolds: r6(r.reynolds), viscosity: f.viscosity, density: f.density, duration: s.duration, history: h, ...inertiaOf(r),
     materials: [{ body, material: f.name, viscosity: f.viscosity, density: f.density }],
     extraLines: { ko: [`과도 유동: ${s.duration} s, 단계 ${h.length}개 · 마지막 최대 유속 ${last?.maxVelocity ?? 0} mm/s`], en: [`Transient flow: ${s.duration} s, ${h.length} steps · last peak speed ${last?.maxVelocity ?? 0} mm/s`] },
   };
@@ -570,13 +599,17 @@ export function meshStudy(study, { onProgress = null } = {}) {
  */
 export function modelMeshData(model, faceGroups = []) {
   const npe = model.npe;
-  const cells = [{ type: npe === 10 ? 'tet10' : 'tet4', conn: Int32Array.from(model.elements.subarray ? model.elements.subarray(0, npe * model.ne) : model.elements.slice(0, npe * model.ne)) }];
+  // A recombined mesh is written as its hexahedra (the tetrahedra are only the solvers' split of them).
+  const rec = model.recombined;
+  const cells = rec ? [{ type: rec.type, conn: Int32Array.from(rec.cells) }] : [{ type: npe === 10 ? 'tet10' : 'tet4', conn: Int32Array.from(model.elements.subarray ? model.elements.subarray(0, npe * model.ne) : model.elements.slice(0, npe * model.ne)) }];
+  const cellNodes = rec ? (rec.type === 'hex20' ? 20 : 8) : npe, cellCount = cells[0].conn.length / cellNodes;
+  const bodyOfCell = (e) => (rec ? model.nodeBody[rec.cells[cellNodes * e]] : model.elemBody?.[e] ?? 0);
   const groups = [];
   const safe = (s) => String(s ?? '').replace(/[^A-Za-z0-9_.-]+/g, '_') || 'group';
   model.bodies.forEach((b, i) => {
     const nodes = [], elems = [];
     for (let n = 0; n < model.nn; n++) if (model.nodeBody[n] === i) nodes.push(n);
-    if (model.elemBody) { for (let e = 0; e < model.ne; e++) if (model.elemBody[e] === i) elems.push(e); }
+    if (model.elemBody || rec) { for (let e = 0; e < cellCount; e++) if (bodyOfCell(e) === i) elems.push(e); }
     groups.push({ name: safe(b.name ?? `body${i + 1}`), kind: 'node', ids: Int32Array.from(nodes) });
     if (elems.length) groups.push({ name: `${safe(b.name ?? `body${i + 1}`)}_elements`, kind: 'element', ids: Int32Array.from(elems) });
   });

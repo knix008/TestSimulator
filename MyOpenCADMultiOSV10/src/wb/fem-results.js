@@ -262,7 +262,7 @@ const KIND_NAMES = {
   static: ['정적', 'static'], modal: ['고유 진동수', 'frequency'], thermal: ['정상 열', 'steady thermal'], buckling: ['선형 좌굴', 'linear buckling'], transient: ['과도 열', 'transient thermal'],
   thermomech: ['열-구조 연성', 'thermo-mechanical'], nonlinear: ['비선형', 'nonlinear'], harmonic: ['조화 응답', 'harmonic response'], electrostatic: ['정전기', 'electrostatic'],
   current: ['전류 흐름', 'current flow'], flow: ['점성 유동', 'viscous flow'], magnetostatic: ['정자기 (2D)', 'magnetostatic (2D)'],
-  electricforce: ['정전기력', 'electric force'], magnetostatic3d: ['자석 자기장 (3D)', 'magnet field (3D)'], magnetodynamic: ['와전류 (2D 조화)', 'eddy currents (2D harmonic)'], transientflow: ['과도 점성 유동', 'transient viscous flow'],
+  electricforce: ['정전기력', 'electric force'], magnetostatic3d: ['자석 자기장 (3D)', 'magnet field (3D)'], magnetodynamic: ['와전류 (2D 조화)', 'eddy currents (2D harmonic)'], magnetodynamic3d: ['와전류 (3D 조화)', 'eddy currents (3D harmonic)'], transientflow: ['과도 점성 유동', 'transient viscous flow'],
 };
 export const kindName = (kind, ko) => (KIND_NAMES[kind] ?? [kind, kind])[ko ? 0 : 1];
 
@@ -278,6 +278,11 @@ export function summaryLines(data, language = 'en') {
       : (ko ? `${mm.order === 2 ? '2차' : '1차'} 사면체 ${mm.elements}개` : `${mm.elements} ${mm.order === 2 ? 'second-order' : 'linear'} tetrahedra`));
   out.push(ko ? `해석 종류: ${kindName(s.kind ?? data.kind, true)}${data.dim === 'plane' ? ` (${{ stress: '평면 응력', strain: '평면 변형률', axisymmetric: '축대칭' }[data.plane?.mode] ?? '2D'})` : ''}` : `Analysis: ${kindName(s.kind ?? data.kind, false)}${data.dim === 'plane' ? ` (${{ stress: 'plane stress', strain: 'plane strain', axisymmetric: 'axisymmetric' }[data.plane?.mode] ?? '2D'})` : ''}`);
   if (m) out.push(ko ? `메시: 절점 ${m.nodes}개, ${elementWord(m)}, 요소 크기 ${formatValue(m.elementSize)} mm, 최저 품질 ${formatValue(m.quality)}` : `Mesh: ${m.nodes} nodes, ${elementWord(m)}, element size ${formatValue(m.elementSize)} mm, worst quality ${formatValue(m.quality)}`);
+  if (m?.recombined) {
+    const q = m.recombined, hex = q.type.startsWith('hex');
+    out.push(ko ? `묶은 요소: ${hex ? '육면체' : '사각형'} ${q.count}개 (${q.type}), 해석은 ${hex ? '사면체' : '삼각형'}으로 나눠서` : `Recombined: ${q.count} ${hex ? 'hexahedra' : 'quadrilaterals'} (${q.type}), solved split into ${hex ? 'tetrahedra' : 'triangles'}`);
+  }
+  for (const b of m?.boundaryLayers ?? []) out.push(ko ? `경계층: ${b.layers}층, 전체 두께 ${formatValue(b.total)} mm, 프리즘 ${b.prisms}개` : `Boundary layer: ${b.layers} layers, total thickness ${formatValue(b.total)} mm, ${b.prisms} prisms`);
   for (const mat of s.materials ?? []) {
     if (mat.viscosity != null) out.push(ko ? `유체: ${mat.material} (점성 ${formatValue(mat.viscosity)} Pa·s, 밀도 ${mat.density} kg/m³)` : `Fluid: ${mat.material} (viscosity ${formatValue(mat.viscosity)} Pa·s, density ${mat.density} kg/m³)`);
     else if (mat.eps != null) out.push(ko ? `재료: ${mat.body} — ${mat.material} (비유전율 ${formatValue(mat.eps)}, 전도율 ${formatValue(mat.sigma)} S/m)` : `Material: ${mat.body} — ${mat.material} (relative permittivity ${formatValue(mat.eps)}, conductivity ${formatValue(mat.sigma)} S/m)`);
@@ -324,7 +329,10 @@ export function summaryLines(data, language = 'en') {
   } else if (kind === 'flow') {
     out.push(ko ? `최대 유속: ${formatValue(s.maxVelocity)} mm/s, 위치 ${vec(s.maxVelocityAt)} · 레이놀즈 수 ${formatValue(s.reynolds)}` : `Max speed: ${formatValue(s.maxVelocity)} mm/s at ${vec(s.maxVelocityAt)} · Reynolds number ${formatValue(s.reynolds)}`);
     for (const f of s.flowRates ?? []) out.push(ko ? `유량 ${f.name}: ${formatValue(f.rate)} ${data.dim === 'plane' ? 'mm²/s' : 'mm³/s'}` : `Flow rate ${f.name}: ${formatValue(f.rate)} ${data.dim === 'plane' ? 'mm²/s' : 'mm³/s'}`);
-    if (s.reynolds > 10) out.push(ko ? '경고: 레이놀즈 수가 커서 점성 유동(저속) 가정이 맞지 않을 수 있습니다.' : 'Warning: the Reynolds number is high for a viscous (slow) flow model.');
+    if (s.inertia) {
+      if (s.inertiaLine) out.push(s.inertiaLine[ko ? 'ko' : 'en']);
+      if (s.reynolds > 2000) out.push(ko ? '경고: 레이놀즈 수가 커서 난류일 수 있습니다 (층류 모델).' : 'Warning: the Reynolds number is high enough for turbulence (laminar model).');
+    } else if (s.reynolds > 10) out.push(ko ? '경고: 레이놀즈 수가 커서 점성 유동(저속) 가정이 맞지 않을 수 있습니다. 해석기의 "관성 포함"을 켜 보세요.' : 'Warning: the Reynolds number is high for a viscous (slow) flow model. Try the solver option "Inertia".');
   } else if (kind === 'magnetostatic') {
     out.push(ko ? `최대 자속 밀도: ${formatValue(s.maxB)} T, 위치 ${vec(s.maxBAt)} · 에너지 ${formatValue(s.energy)} J/m` : `Max flux density: ${formatValue(s.maxB)} T at ${vec(s.maxBAt)} · energy ${formatValue(s.energy)} J/m`);
   }

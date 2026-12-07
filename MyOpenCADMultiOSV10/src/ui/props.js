@@ -110,7 +110,7 @@ export function propertiesHtml(doc, names, { tab = 'data', L = 'ko', collapsed =
   }
   const obj = objs[0];
   const def = typeOf(obj.type);
-  const defs = tab === 'view' ? VIEW_PROPS : (def?.props ?? []).filter((p) => !p.hidden && p.kind !== 'data');
+  const defs = tab === 'view' ? VIEW_PROPS : (def?.props ?? []).filter((p) => !(typeof p.hidden === 'function' ? p.hidden(obj, doc) : p.hidden) && p.kind !== 'data');
   const values = tab === 'view' ? obj.view : obj.props;
   const groups = new Map();
   for (const p of defs) { if (!groups.has(p.group)) groups.set(p.group, []); groups.get(p.group).push(p); }

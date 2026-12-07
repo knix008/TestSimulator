@@ -13,7 +13,9 @@ export default {
   femSolveNetwork: '<circle cx="4" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="20" cy="5" r="2"/><circle cx="20" cy="19" r="2"/><path d="M6 12h4M13.6 10.8l4.8-4.6M13.6 13.2l4.8 4.6"/>',
   // ── electromagnetics and constants
   femMagnetization: '<rect x="3" y="8" width="18" height="8" rx="1"/><path d="M12 8v8"/><text x="5" y="14.5" font-size="6" fill="currentColor" stroke="none">N</text><text x="14.5" y="14.5" font-size="6" fill="currentColor" stroke="none">S</text><path d="M6 5h12M15 3l3 2-3 2"/>',
-  femVacuumPermittivity: '<path d="M7 6h10M9.5 6v12M14.5 6v12"/><path d="M4 18h16" opacity="0.5"/><text x="16" y="22" font-size="6" fill="currentColor" stroke="none">0</text><path d="M4 3l2 2M20 3l-2 2" opacity="0.6"/>',
+  femEddyRegion: '<circle cx="12" cy="12" r="8"/><path d="M8 12a4 4 0 1 1 4 4" /><path d="M12 16l-1.5-1.5M12 16l-1.5 1.5"/><circle cx="12" cy="12" r="1" fill="currentColor"/>',
+  femAppliedField: '<path d="M4 20V4M10 20V4M16 20V4"/><path d="M2.5 6.5L4 4l1.5 2.5M8.5 6.5L10 4l1.5 2.5M14.5 6.5L16 4l1.5 2.5"/><path d="M19 14c.7-2 1.3-2 2 0s1.3 2 2 0" />',
+  femVacuumPermittivity:'<path d="M7 6h10M9.5 6v12M14.5 6v12"/><path d="M4 18h16" opacity="0.5"/><text x="16" y="22" font-size="6" fill="currentColor" stroke="none">0</text><path d="M4 3l2 2M20 3l-2 2" opacity="0.6"/>',
   // ── materials
   femMaterialNonlinear: '<path d="M3 21h18M3 21V3"/><path d="M3 21l5-9 4-3 4-1.5 5-1"/><circle cx="8" cy="12" r="1.2" fill="currentColor"/><circle cx="12" cy="9" r="1.2" fill="currentColor"/><circle cx="16" cy="7.5" r="1.2" fill="currentColor"/>',
   femMaterialReinforced: '<rect x="3" y="6" width="18" height="12" rx="1"/><path d="M3 10h18M3 14h18" stroke-dasharray="1 2"/><circle cx="7" cy="10" r="1" fill="currentColor"/><circle cx="12" cy="14" r="1" fill="currentColor"/><circle cx="17" cy="10" r="1" fill="currentColor"/>',
