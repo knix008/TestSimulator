@@ -6,7 +6,7 @@ import { openDialog, confirmDialog } from './dialog.js';
 import { escapeHtml, keyLabel } from './dom.js';
 import { icon } from '../icons.js';
 import { t, getLanguage } from '../i18n.js';
-import { DEFAULTS, UNITS, ANIMATION_INTERVALS, PAPERS, SAVE_FORMATS, TRANSITIONS, TRANSITION_EASES, TRANSITION_DEPTHS } from '../domain/settings.js';
+import { DEFAULTS, UNITS, TOC_LEADERS, ANIMATION_INTERVALS, PAPERS, SAVE_FORMATS, TRANSITIONS, TRANSITION_EASES, TRANSITION_DEPTHS } from '../domain/settings.js';
 import { TRANSITION_ICONS, previewHtml, playPreview, speedButtonsHtml } from './transition.js';
 import { LIGHT_THEMES, DARK_THEMES, themeName, customFrom, resolveTheme, CUSTOM_KEYS } from '../themes.js';
 import { appInfo } from '../platform/native.js';
@@ -105,6 +105,7 @@ function pane(tab, s) {
         row('ruler', t('field.unit'), select('unit', s.unit, UNITS.map((u) => [u, t(`unit.${u}`)]))),
         row('user', t('insp.author'), `<input type="text" data-setting="author" value="${escapeHtml(s.author)}" placeholder="${escapeHtml(t('review.defaultAuthor'))}"/>`, t('settings.authorTip')),
         row('trackChanges', t('cmd.trackChanges'), toggle('trackChanges', s.trackChanges)),
+        row('toc', t('settings.tocLeader'), select('tocLeader', s.tocLeader, TOC_LEADERS.map((id) => [id, t(`tocLeader.${id}`)])), t('settings.tocLeaderTip')),
       ].join('');
     }
     case 'files': return [

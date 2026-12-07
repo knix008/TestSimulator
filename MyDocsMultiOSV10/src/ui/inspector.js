@@ -14,7 +14,7 @@ import * as tables from '../editor/tables.js';
 import * as review from '../editor/review.js';
 import { PAPERS } from '../domain/settings.js';
 import { PT } from '../editor/docview.js';
-import { WRAPS, WRAP_ICONS, placementOf, setPlacement } from '../editor/placement.js';
+import { WRAPS, WRAP_ICONS, placementOf, setPlacement, isObject, tablePlacementOf } from '../editor/placement.js';
 
 const TABS = [['format', 'formatShape'], ['layout', 'pageSetup'], ['document', 'docProps'], ['review', 'trackChanges']];
 
@@ -56,21 +56,27 @@ function withSelection(app, fn) {
 
 // ───────────────────────── format
 
+/** How the text goes around a picture, shape or equation, as in Word's layout options. */
+function placementRows(el) {
+  const place = placementOf(el);
+  const aligns = place.wrap === 'square' ? ['left', 'right'] : ['left', 'center', 'right'];
+  return [
+    row('imageWrap', t('insp.wrap'), select('imgWrap', place.wrap, WRAPS.map((id) => [id, t(`wrap.${id}`), WRAP_ICONS[id]]), WRAP_ICONS[place.wrap])),
+    place.wrap === 'square' || place.wrap === 'topBottom' ? row('alignLeft', t('insp.picAlign'), seg('imgAlign', place.align, aligns.map((id) => [id, { left: 'alignLeft', center: 'alignCenter', right: 'alignRight' }[id], t(`wrap.align.${id}`)]))) : '',
+    place.wrap === 'behind' || place.wrap === 'front' ? row('chevronRight', t('insp.picX'), num('imgX', place.x, -2000, 2000, 1, 'pt'), t('insp.picXTip')) : '',
+    place.wrap === 'behind' || place.wrap === 'front' ? row('chevronDown', t('insp.picY'), num('imgY', place.y, -2000, 2000, 1, 'pt'), t('insp.picYTip')) : '',
+    place.wrap === 'inline' ? '' : row('margins', t('insp.picDist'), num('imgDist', place.dist, 0, 72, 1, 'pt')),
+  ].join('');
+}
+
 function objectSection(app, el) {
   if (el.tagName === 'IMG') {
     const w = parseFloat(el.style.width) || Math.round(el.getBoundingClientRect().width / app.view().zoom / PT);
     const h = parseFloat(el.style.height) || Math.round(el.getBoundingClientRect().height / app.view().zoom / PT);
-    const place = placementOf(el);
-    const aligns = place.wrap === 'square' ? ['left', 'right'] : ['left', 'center', 'right'];
     return section('picture', t('insp.picture'), [
       row('resetSize', t('insp.width'), num('imgWidth', w, 4, 2000, 1, 'pt')),
       row('resetSize', t('insp.height'), num('imgHeight', h, 4, 2000, 1, 'pt')),
-      // Placement, as in Word's layout options.
-      row('imageWrap', t('insp.wrap'), select('imgWrap', place.wrap, WRAPS.map((id) => [id, t(`wrap.${id}`), WRAP_ICONS[id]]), WRAP_ICONS[place.wrap])),
-      place.wrap === 'square' || place.wrap === 'topBottom' ? row('alignLeft', t('insp.picAlign'), seg('imgAlign', place.align, aligns.map((id) => [id, { left: 'alignLeft', center: 'alignCenter', right: 'alignRight' }[id], t(`wrap.align.${id}`)]))) : '',
-      place.wrap === 'behind' || place.wrap === 'front' ? row('chevronRight', t('insp.picX'), num('imgX', place.x, -2000, 2000, 1, 'pt'), t('insp.picXTip')) : '',
-      place.wrap === 'behind' || place.wrap === 'front' ? row('chevronDown', t('insp.picY'), num('imgY', place.y, -2000, 2000, 1, 'pt'), t('insp.picYTip')) : '',
-      place.wrap === 'inline' ? '' : row('margins', t('insp.picDist'), num('imgDist', place.dist, 0, 72, 1, 'pt')),
+      placementRows(el),
       row('textTool', t('insp.alt'), text('imgAlt', el.getAttribute('alt'))),
       row('notes', t('insp.caption'), text('imgCaption', el.dataset.caption)),
       buttons([['insp:imgNatural', 'resetSize', t('insp.naturalSize')], ['insp:imgReplace', 'imageReplace', t('insp.replacePicture')], ['insp:objDelete', 'trash', t('insp.deleteObject')]]),
@@ -85,14 +91,14 @@ function objectSection(app, el) {
       row('lineColor', t('insp.stroke'), color('shapeStroke', el.dataset.stroke)),
       row('lineWeight', t('insp.strokeWidth'), num('shapeSW', Number(el.dataset.sw) || 1, 0, 20, 0.5, 'pt')),
       row('textTool', t('insp.shapeText'), text('shapeText', el.textContent)),
-      row('imageWrap', t('insp.wrap'), seg('shapeFloat', el.dataset.float || '', [['', 'imageInline', t('wrap.inline')], ['left', 'imageWrap', t('wrap.left')], ['right', 'imageWrap', t('wrap.right')]])),
+      placementRows(el),
       buttons([['insp:objDelete', 'trash', t('insp.deleteObject')]]),
     ].join(''), 'insp-object');
   }
   if (el.classList.contains('math')) {
     // The TeX field and the equation editor's button share one row (an equation is deleted in the text, with the keys).
     const edit = `<button type="button" class="icon-button insp-cmd" data-command="insp:mathEdit" title="${escapeHtml(t('cmd.editEquation'))}" aria-label="${escapeHtml(t('cmd.editEquation'))}">${icon('equationEdit')}</button>`;
-    return section('equation', t('insp.equation'), row('equation', t('form.tex'), `<span class="insp-inline">${text('mathTex', el.dataset.tex)}${edit}</span>`), 'insp-object');
+    return section('equation', t('insp.equation'), row('equation', t('form.tex'), `<span class="insp-inline">${text('mathTex', el.dataset.tex)}${edit}</span>`) + placementRows(el), 'insp-object');
   }
   return '';
 }
@@ -102,6 +108,7 @@ function tableSection(at) {
   return section('table', t('insp.table'), [
     row('styles', t('insp.tableStyle'), select('tableStyle', table.dataset.style || 'plain', tables.TABLE_STYLES.map((s) => [s, t(`tableStyle.${s}`)]), 'table')),
     row('tableBorders', t('insp.borders'), select('tableBorders', table.dataset.borders || 'grid', tables.TABLE_BORDERS.map((b) => [b, t(`borders.${b}`)]), 'tableBorders')),
+    row('imageWrap', t('insp.wrap'), seg('tableWrap', tablePlacementOf(table).wrap, [['inline', 'table', t('wrap.tableInline')], ['square', 'imageWrap', t('wrap.square')]])),
     row('alignCenter', t('insp.tableAlign'), seg('tableAlign', tables.tableAlign(table), [['left', 'textAlignLeft', t('cmd.alignLeft')], ['center', 'textAlignCenter', t('cmd.alignCenter')], ['right', 'textAlignRight', t('cmd.alignRight')]])),
     row('tableHeader', t('insp.headerRows'), num('headerRows', tables.headerRows(table), 0, Math.max(1, table.rows.length), 1)),
     row('cellShading', t('insp.cellShading'), color('cellShading', fmt.rgbToHex(at.cell.style.backgroundColor))),
@@ -317,7 +324,7 @@ export function inspectorChange(app, event) {
   switch (key) {
     // object
     case 'imgWrap': case 'imgX': case 'imgY': case 'imgDist': {
-      if (!object || object.tagName !== 'IMG') return;
+      if (!isObject(object)) return;
       app.flushTyping();
       const change = key === 'imgWrap' ? { wrap: value } : { [{ imgX: 'x', imgY: 'y', imgDist: 'dist' }[key]]: n };
       if (key !== 'imgWrap' && !Number.isFinite(n)) return;
@@ -440,6 +447,7 @@ export function inspectorClick(app, event) {
     if (key === 'align') text('align', (r) => fmt.setAlign(r, value));
     else if (key === 'orientation') app.setOrientation(value === 'landscape');
     else if (key === 'tableAlign') text('table', (r) => tables.setTableAlign(r, value));
+    else if (key === 'tableWrap') text('wrap', (r) => tables.setTableWrap(r, value));
     else if (key === 'cellAlign') text('table', (r) => tables.setCellAlign(r, value));
     else if (key === 'imgAlign' && object) {
       app.flushTyping();

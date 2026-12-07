@@ -84,6 +84,6 @@ export default {
   'print.pn.bottomLeft': 'Bottom, left', 'print.pn.topCenter': 'Top, centre', 'print.pn.topRight': 'Top, right',
   'print.pn.topLeft': 'Top, left', 'print.header': 'Header', 'print.footer': 'Footer',
   'print.hf.none': 'None', 'print.hf.title': 'Title', 'print.hf.date': 'Date',
-  'print.hf.titleDate': 'Title and date', 'print.range.odd': 'Odd pages', 'print.range.even': 'Even pages',
+  'print.hf.titleDate': 'Title and date', 'print.hf.custom': 'Custom text', 'print.headerText': 'Header text', 'print.footerText': 'Footer text', 'print.hfSize': 'Header and footer size', 'print.differentFirst': 'Nothing on the first page', 'print.gutter': 'Gutter (binding)', 'print.mirror': 'Mirror margins (facing pages)', 'print.collate': 'Collate copies', 'print.pagesPerSheet': 'Pages per sheet', 'print.perSheet': '{n} per sheet', 'print.range.odd': 'Odd pages', 'print.range.even': 'Even pages',
   'print.sheetOf': 'Sheet {n} of {total}',
 };

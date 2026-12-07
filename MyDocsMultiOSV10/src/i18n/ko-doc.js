@@ -238,5 +238,5 @@ export default {
   'wrap.front': '텍스트 앞', 'wrap.align.left': '왼쪽', 'wrap.align.center': '가운데',
   'wrap.align.right': '오른쪽', 'insp.picAlign': '위치', 'insp.picX': '왼쪽에서',
   'insp.picY': '위에서', 'insp.picXTip': '텍스트 단의 왼쪽에서 거리(pt) — 그림을 끌어도 됩니다', 'insp.picYTip': '문단 위에서 거리(pt) — 그림을 끌어도 됩니다',
-  'insp.picDist': '텍스트와 간격', 'submenu.wrap': '텍스트 배치', 'history.move': '이동',
+  'insp.picDist': '텍스트와 간격', 'wrap.tableInline': '단독 배치(감싸지 않음)', 'tip.tableMove': '끌어서 표 이동 (클릭: 표 전체 선택)', 'settings.tocLeader': '목차 연결 문자', 'settings.tocLeaderTip': '목차·그림/표 목차·색인에서 항목과 쪽 번호를 잇는 문자', 'tocLeader.dots': '점 ( ········ )', 'tocLeader.dashes': '줄표 ( - - - - )', 'tocLeader.line': '실선 ( ______ )', 'tocLeader.none': '없음', 'figures.titleOf': '{label} 목차', 'submenu.wrap': '텍스트 배치', 'history.move': '이동',
 };

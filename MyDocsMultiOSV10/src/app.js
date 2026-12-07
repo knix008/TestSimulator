@@ -23,7 +23,8 @@ import { specOf, setSpec, specFromBlock } from './editor/styles.js';
 import { useWindows, runInWindow } from './ui/winbridge.js';
 import { objectData, writeData, readClipboard, pasteChoice } from './editor/clipboard.js';
 import { autoFormat } from './editor/autoformat.js';
-import { WRAPS, WRAP_ICONS, placementOf, setPlacement } from './editor/placement.js';
+import { WRAPS, WRAP_ICONS, TABLE_WRAPS, placementOf, setPlacement, tablePlacementOf, setTablePlacement } from './editor/placement.js';
+import { caretRangeAt } from './editor/objectmove.js';
 import { selectComment } from './editor/review.js';
 import { drawRuler, rulerPointerDown } from './ui/ruler.js';
 import { play, playPreview, transitionRunning } from './ui/transition.js';
@@ -105,6 +106,7 @@ function updateSettings(patch, { quiet = false } = {}) {
   if ('view' in patch) for (const doc of state.docs) doc.view.setView(s.view);
   if ('spellcheck' in patch) for (const doc of state.docs) { doc.view.body.spellcheck = s.spellcheck; doc.view.notes.spellcheck = s.spellcheck; }
   if ('showMarks' in patch) root.classList.toggle('show-marks', s.showMarks);
+  if ('tocLeader' in patch) for (const doc of state.docs) updateTocs(doc.view);
   if ('language' in patch || 'theme' in patch || 'fontSize' in patch || 'fontFamily' in patch) { renderShell(); return; }
   // The start page's cards shown or hidden: it is drawn again.
   const cardsChanged = ['startShowTransition', 'startShowBackground', 'startShowRecent', 'startRecentCount'].some((key) => key in patch && patch[key] !== before[key]);
@@ -219,6 +221,8 @@ function afterChange(doc) {
     renderStatus();
     if (state.find.query) runFind(false);
   }, 250);
+  // The tables of contents, the lists of figures and the caption numbers follow every change.
+  refreshTocsSoon(doc);
 }
 
 function onInput(rootEl, type, event) {
@@ -295,13 +299,14 @@ function makeDoc({ name, path = null, model, parts, format = null, web = false, 
     settings: () => state.settings,
     name: () => doc.name,
     onInput,
-    onLayout: () => { if (doc === activeDoc()) { renderStatus(); renderLeftPanel(); renderRuler(); } },
+    onLayout: () => { if (doc === activeDoc()) { renderStatus(); renderLeftPanel(); renderRuler(); refreshTocsSoon(doc); } },
     onObject: (el) => { state.object = el; if (doc === activeDoc()) { renderRightPanel(); renderToolbarState(); } },
     onHeaderEdit: (part) => { state.editingPart = part; if (doc === activeDoc()) { renderStatus(); renderRightPanel(); } if (!part) commit('header'); },
     onPaste: (event, rootEl) => onPaste(event, rootEl),
     onDrop: (event) => onEditorDrop(event),
     onBeforeInput: (event, rootEl) => onBeforeInput(event, rootEl),
     onLink: (href) => followLink(href),
+    text: (key) => t(`tip.${key}`),
     onZoom: (factor) => setZoom(state.settings.zoom * factor),
     onScroll: () => { if (doc === activeDoc()) { renderRuler(); renderPageStatus(); } },
   });
@@ -744,6 +749,7 @@ function tableGridMenu(anchor) {
 }
 
 const SHAPES = ['rect', 'roundrect', 'ellipse', 'triangle', 'diamond', 'arrow', 'star', 'callout', 'line', 'textbox'];
+const shapeIcon = (kind) => (kind === 'textbox' ? 'textBoxIcon' : kind === 'line' ? 'lineTool' : kind === 'ellipse' ? 'ellipseTool' : 'rectTool');
 function insertShape(kind) {
   const w = kind === 'line' ? 160 : kind === 'textbox' ? 200 : 120;
   const h = kind === 'line' ? 4 : 80;
@@ -1082,19 +1088,24 @@ function tocHtml(v, levels = 3, label = '') {
   const pageOf = (el) => v.pageOf(el) + start;
   const rows = headings.map((h) => `<p class="l${label ? 1 : h.tagName[1]}"><a href="#${escapeHtml(h.id)}">${escapeHtml(h.textContent.trim())}</a><span class="toc-page">${v.view === 'print' ? pageOf(h) : ''}</span></p>`).join('');
   const labelAttr = label ? ` data-label="${escapeHtml(label)}"` : '';
-  return `<div class="toc" data-toc="1" data-levels="${levels}"${labelAttr} contenteditable="false"><p class="toc-title">${escapeHtml(label ? t('figures.title') : t('toc.title'))}</p>${rows || `<p class="toc-empty">${escapeHtml(label ? t('figures.empty', { label }) : t('toc.empty'))}</p>`}</div>`;
+  return `<div class="toc" data-toc="1" data-levels="${levels}"${labelAttr} data-leader="${escapeHtml(state.settings.tocLeader)}" contenteditable="false"><p class="toc-title">${escapeHtml(label ? t('figures.titleOf', { label }) : t('toc.title'))}</p>${rows || `<p class="toc-empty">${escapeHtml(label ? t('figures.empty', { label }) : t('toc.empty'))}</p>`}</div>`;
 }
 
 const CAPTION_LABELS = ['figure', 'table', 'equation'];
 
-/** Insert → Caption…: a numbered caption paragraph after the caret's paragraph (or table, picture). */
-async function insertCaption() {
+/**
+ * Insert → Caption…: a numbered caption paragraph after the caret's paragraph (or table, picture).
+ * `target` (the context menu's): the table, picture, shape or equation it is for, wherever the caret is.
+ */
+async function insertCaption(target = null) {
   if (!onDoc()) return;
   rememberRange();
   const range = lastRange?.cloneRange() ?? null;
   const inTable = range && tables.caretCell(fmt.editableRoot(range.startContainer) ?? view().body);
+  const of = target ?? state.object;
+  const kind = of?.matches?.('table') || (!target && inTable) ? 'table' : of?.matches?.('.math') ? 'equation' : 'figure';
   const values = await formDialog({ title: t('cmd.caption'), icon: 'caption', fields: [
-    { id: 'label', label: t('caption.label'), icon: 'tag', type: 'select', value: inTable || state.object?.matches?.('table') ? t('caption.table') : t('caption.figure'), options: CAPTION_LABELS.map((id) => [t(`caption.${id}`), t(`caption.${id}`)]) },
+    { id: 'label', label: t('caption.label'), icon: 'tag', type: 'select', value: t(`caption.${kind}`), options: CAPTION_LABELS.map((id) => [t(`caption.${id}`), t(`caption.${id}`)]) },
     { id: 'text', label: t('caption.text'), icon: 'textTool', type: 'text', value: '', autofocus: true },
   ] });
   if (!values) return;
@@ -1102,6 +1113,12 @@ async function insertCaption() {
   if (range) { getSelection().removeAllRanges(); getSelection().addRange(range); }
   const html = `<p class="caption">${escapeHtml(label)} <span class="field" data-field="seq:${escapeHtml(label)}" contenteditable="false">1</span>${values.text ? `: ${escapeHtml(values.text)}` : ''}</p>`;
   edit('caption', (r) => {
+    // Under the table, picture, shape or equation it is for: after the table, or after its paragraph.
+    if (target?.isConnected) {
+      const after = target.matches('table') ? target : target.closest('p, li, h1, h2, h3, h4, h5, h6, div.caption') ?? target;
+      after.insertAdjacentHTML('afterend', html);
+      return;
+    }
     // After the table the caret is in, else after its paragraph.
     const cell = tables.caretCell(r);
     const table = cell?.closest('table');
@@ -1134,12 +1151,24 @@ function insertToc() {
   updateTocs(view());
 }
 
+/** After the pages are laid out again: the caption numbers and every list follow the document. */
+let tocTimer = 0;
+function refreshTocsSoon(doc) {
+  clearTimeout(tocTimer);
+  tocTimer = setTimeout(() => {
+    if (doc !== activeDoc() || !doc.view.body.querySelector('.toc[data-toc], .field[data-field^="seq:"]')) return;
+    renumberCaptions(doc.view);
+    updateTocs(doc.view);
+  }, 250);
+}
+
 /** Every table of contents again (headings and page numbers). */
 function updateTocs(v) {
   if (!v) return false;
   // The bibliography is the core's (refreshCitations).
   const tocs = [...v.body.querySelectorAll('.toc[data-toc]')].filter((toc) => toc.dataset.label !== BIBLIOGRAPHY);
   for (const toc of tocs) {
+    if (toc.dataset.leader !== state.settings.tocLeader) toc.dataset.leader = state.settings.tocLeader;
     const holder = document.createElement('div');
     holder.innerHTML = tocHtml(v, Number(toc.dataset.levels) || 3, toc.dataset.label ?? '');
     if (toc.innerHTML !== holder.firstElementChild.innerHTML) toc.innerHTML = holder.firstElementChild.innerHTML;
@@ -1339,6 +1368,37 @@ function withTabWidths(html, v) {
   });
 }
 
+/** The leader and page numbers of a list, for the printed page (the editor's editor.css rules). */
+const TOC_PRINT_CSS = `.toc { margin: 0 0 12pt; } .toc p { margin: 0 0 3pt; display: flex; gap: 6pt; break-inside: avoid; }
+.toc p > a { color: inherit; text-decoration: none; flex: none; max-width: 85%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.toc p > .index-term { flex: none; max-width: 85%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.toc .toc-title { font-size: 14pt; font-weight: 600; color: #1f3864; margin-bottom: 6pt; display: block; }
+.toc .toc-empty { color: #9aa0a6; font-style: italic; } .toc .l1 { font-weight: 600; } .toc.index .l1 { font-weight: 400; }
+.toc .toc-page { flex: 1; display: flex; align-items: baseline; justify-content: flex-end; white-space: nowrap; }
+.toc .toc-page::before { content: ''; flex: 1; min-width: 12pt; margin: 0 4pt; border-bottom: 1.5px dotted #8a9099; transform: translateY(-0.3em); }
+.toc[data-leader="dashes"] .toc-page::before { border-bottom-style: dashed; border-bottom-width: 1px; }
+.toc[data-leader="line"] .toc-page::before { border-bottom-style: solid; border-bottom-width: 1px; }
+.toc[data-leader="none"] .toc-page::before { border-bottom-color: transparent; }`;
+
+/** The page with the editor's tables of contents, lists and index in place of the core's (which have no page numbers). */
+function withEditorTocs(html, v) {
+  updateTocs(v);
+  const mine = [...v.body.querySelectorAll('.toc[data-toc]')];
+  if (!mine.length) return html;
+  const page = new DOMParser().parseFromString(html, 'text/html');
+  const theirs = [...page.querySelectorAll('.toc[data-toc]')];
+  if (theirs.length !== mine.length) return html;
+  theirs.forEach((toc, i) => {
+    const copy = mine[i].cloneNode(true);
+    copy.removeAttribute('contenteditable');
+    toc.replaceWith(page.importNode(copy, true));
+  });
+  const style = page.createElement('style');
+  style.textContent = TOC_PRINT_CSS;
+  page.head.appendChild(style);
+  return `<!doctype html>${page.documentElement.outerHTML}`;
+}
+
 async function printDocument() {
   const doc = activeDoc();
   if (!doc) return;
@@ -1346,7 +1406,7 @@ async function printDocument() {
   // The whole page with the document's own styles (headings, fonts, page colour), not the bare body.
   const full = new TextDecoder().decode(native.fromBase64(await native.core('export', { doc: model, format: 'html' })));
   // On paper the text fills the printable area: no reading column, no page margins of its own.
-  const html = withTabWidths(full, doc.view).replace(/<\/head>/i, '<style data-print-doc>body { max-width: none !important; margin: 0 !important; padding: 0 !important; } hr.page-break { break-after: page; border: 0; margin: 0; }</style></head>');
+  const html = withEditorTocs(withTabWidths(full, doc.view), doc.view).replace(/<\/head>/i, '<style data-print-doc>body { max-width: none !important; margin: 0 !important; padding: 0 !important; } hr.page-break { break-after: page; border: 0; margin: 0; }</style></head>');
   const pg = model.page ?? {};
   // The document's own page setup (mm), which the print window uses unless told otherwise.
   const page = { width: pg.width || 210, height: pg.height || 297, margins: [pg.marginTop ?? 25.4, pg.marginRight ?? 25.4, pg.marginBottom ?? 25.4, pg.marginLeft ?? 25.4] };
@@ -1588,7 +1648,7 @@ const commands = {
   pageBreak: C('cmd.pageBreak', 'pageBreak', () => edit('pageBreak', (r) => { fmt.insertBlockHtml(r, '<hr class="page-break">'); }), { key: 'Ctrl+Enter', enabled: has }),
   insertTable: C('cmd.insertTable', 'table', (anchor) => (anchor ? tableGridMenu(anchor) : insertTableDialog()), { enabled: has }),
   picture: C('cmd.picture', 'picture', () => insertPicture(), { enabled: has }),
-  shapes: C('cmd.shapes', 'shapes', (anchor) => showMenu(SHAPES.map((kind) => ({ label: t(`shape.${kind}`), icon: kind === 'textbox' ? 'textBoxIcon' : kind === 'line' ? 'lineTool' : kind === 'ellipse' ? 'ellipseTool' : 'rectTool', run: () => insertShape(kind) })), anchor ?? toolbarAnchor('shapes')), { enabled: has }),
+  shapes: C('cmd.shapes', 'shapes', (anchor) => showMenu(SHAPES.map((kind) => ({ label: t(`shape.${kind}`), icon: shapeIcon(kind), run: () => insertShape(kind) })), anchor ?? toolbarAnchor('shapes')), { enabled: has }),
   textBox: C('cmd.textBox', 'textBoxIcon', () => insertShape('textbox'), { enabled: has }),
   equation: C('cmd.equation', 'equation', () => insertEquation(), { enabled: has }),
   // The equation editor on the selected equation (or a new one when none is selected).
@@ -1613,7 +1673,7 @@ const commands = {
   manageSources: C('cmd.manageSources', 'sources', manageSources, { enabled: has }),
   citation: C('cmd.citation', 'citation', insertCitation, { enabled: has }),
   bibliography: C('cmd.bibliography', 'bibliography', insertBibliography, { enabled: has }),
-  caption: C('cmd.caption', 'caption', insertCaption, { enabled: has }),
+  caption: C('cmd.caption', 'caption', () => insertCaption(), { enabled: has }),
   figureList: C('cmd.figureList', 'figureList', insertFigureList, { enabled: has }),
   markIndex: C('cmd.markIndex', 'indexMark', markIndexEntry, { key: 'Alt+Shift+X', enabled: has }),
   insertIndex: C('cmd.insertIndex', 'indexList', insertIndex, { enabled: has }),
@@ -2680,6 +2740,12 @@ function wireEvents() {
       return;
     }
     if (onDoc() && view().el.contains(event.target)) {
+      // A table clicked: the caret goes into the cell under the pointer, so the table's commands are for it.
+      const clickedTable = event.target.closest('.doc-body table');
+      if (clickedTable && !clickedTable.contains(getSelection().anchorNode)) {
+        const at = caretRangeAt(event.clientX, event.clientY);
+        if (at && clickedTable.contains(at.startContainer)) { getSelection().removeAllRanges(); getSelection().addRange(at); }
+      }
       rememberRange();
       const cell = tables.caretCell(fmt.editableRoot(event.target) ?? view().body);
       const items = menuItems(['cut', 'copy', 'paste', 'pasteText', 'sep', 'link', 'comment', 'sep', 'bold', 'italic', 'underline', 'clearFormat', 'sep', 'formatPainter', 'sep', 'print']);
@@ -2691,18 +2757,39 @@ function wireEvents() {
       if (change) items.push('sep', ...menuItems(['acceptChange', 'rejectChange']));
       const math = event.target.closest('.math');
       if (math) items.push('sep', { label: t('cmd.editEquation'), icon: 'equation', run: () => insertEquation(math) });
-      // A picture: how the text goes around it, and where it sits.
-      const picture = event.target.closest('.doc-body img, .doc-notes img');
-      if (picture) {
-        view().selectObject(picture);
-        const place = placementOf(picture);
-        const apply = (change) => () => { flushTyping(); setPlacement(picture, change); view().layout(); view().placeFrame(); commit('wrap'); renderRightPanel(); };
+      const ALIGN_ICONS = { left: 'alignLeft', center: 'alignCenter', right: 'alignRight' };
+      // A picture, shape or equation: how the text goes around it, where it sits, and its caption.
+      const object = event.target.closest('.doc-body img, .doc-notes img, .doc-body .shape, .doc-body .math');
+      if (object) {
+        view().selectObject(object);
+        const place = placementOf(object);
+        const apply = (change) => () => { flushTyping(); setPlacement(object, change); view().layout(); view().placeFrame(); commit('wrap'); renderRightPanel(); };
         const aligns = place.wrap === 'square' ? ['left', 'right'] : place.wrap === 'topBottom' ? ['left', 'center', 'right'] : [];
         items.push('sep', { label: t('submenu.wrap'), icon: 'imageWrap', items: [
           ...WRAPS.map((id) => ({ label: t(`wrap.${id}`), icon: WRAP_ICONS[id], checked: place.wrap === id, run: apply({ wrap: id }) })),
-          ...(aligns.length ? ['sep', ...aligns.map((id) => ({ label: t(`wrap.align.${id}`), icon: { left: 'alignLeft', center: 'alignCenter', right: 'alignRight' }[id], checked: place.align === id, run: apply({ align: id }) }))] : []),
+          ...(aligns.length ? ['sep', ...aligns.map((id) => ({ label: t(`wrap.align.${id}`), icon: ALIGN_ICONS[id], checked: place.align === id, run: apply({ align: id }) }))] : []),
         ] });
+        if (view().body.contains(object)) items.push({ label: t('cmd.caption'), icon: 'caption', run: () => insertCaption(object).catch(showError) });
+      } else if (cell) {
+        // A table: the text around it or not, where it sits, and its caption.
+        const table = cell.table;
+        const place = tablePlacementOf(table);
+        const apply = (fn) => () => edit('wrap', () => { fn(); });
+        const aligns = place.wrap === 'square' ? ['left', 'right'] : ['left', 'center', 'right'];
+        items.push('sep', { label: t('submenu.wrap'), icon: 'imageWrap', items: [
+          ...TABLE_WRAPS.map((id) => ({ label: t(id === 'inline' ? 'wrap.tableInline' : 'wrap.square'), icon: id === 'inline' ? 'table' : 'imageWrap', checked: place.wrap === id, run: apply(() => setTablePlacement(table, { wrap: id })) })),
+          'sep', ...aligns.map((id) => ({ label: t(`wrap.align.${id}`), icon: ALIGN_ICONS[id], checked: place.align === id, run: apply(() => setTablePlacement(table, { align: id })) })),
+        ] });
+        if (view().body.contains(table)) items.push({ label: t('cmd.caption'), icon: 'caption', run: () => insertCaption(table).catch(showError) });
       }
+      // Insert: a table, a picture, a shape, a text box, an equation, a symbol, a table of contents — at the caret.
+      items.push('sep', { label: t('menu.insert'), icon: 'iconInsert', items: [
+        ...menuItems(['insertTable', 'picture']),
+        { label: t('cmd.shapes'), icon: 'shapes', items: SHAPES.map((kind) => ({ label: t(`shape.${kind}`), icon: shapeIcon(kind), run: () => insertShape(kind) })) },
+        ...menuItems(['textBox', 'equation', 'symbol']),
+        'sep',
+        ...menuItems([...(object || cell ? [] : ['caption']), 'toc', 'figureList', 'updateToc']),
+      ] });
       showMenu(items, { left: event.clientX, top: event.clientY });
     }
   });

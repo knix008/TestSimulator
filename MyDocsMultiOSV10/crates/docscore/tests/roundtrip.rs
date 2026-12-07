@@ -250,10 +250,10 @@ fn equations_survive_the_editor_and_word() {
     let texes = [r"x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}", r"\sum_{k=1}^{n} k", r"A = \begin{pmatrix} a & b \\ c & d \end{pmatrix}"];
     let mut doc = Document::default();
     for tex in texes {
-        doc.blocks.push(Block::Paragraph(Paragraph { inlines: vec![Inline::Text(TextRun { text: "Here ".into(), ..Default::default() }), Inline::Equation { tex: tex.into() }], ..Default::default() }));
+        doc.blocks.push(Block::Paragraph(Paragraph { inlines: vec![Inline::Text(TextRun { text: "Here ".into(), ..Default::default() }), Inline::Equation { tex: tex.into(), place: Place::default() }], ..Default::default() }));
     }
     let equations = |back: &Document| -> Vec<String> {
-        back.blocks.iter().filter_map(|b| if let Block::Paragraph(p) = b { Some(p) } else { None }).flat_map(|p| p.inlines.iter()).filter_map(|i| if let Inline::Equation { tex } = i { Some(tex.clone()) } else { None }).collect()
+        back.blocks.iter().filter_map(|b| if let Block::Paragraph(p) = b { Some(p) } else { None }).flat_map(|p| p.inlines.iter()).filter_map(|i| if let Inline::Equation { tex, .. } = i { Some(tex.clone()) } else { None }).collect()
     };
     // The editor draws MathML and keeps the TeX.
     let parts = docscore::editor::to_editor(&doc);
@@ -629,4 +629,54 @@ fn templates_export_everywhere() {
         assert_eq!(back.page.columns, doc.page.columns, "{}: columns", info.id);
         assert_eq!(back.page.landscape(), doc.page.landscape(), "{}: orientation", info.id);
     }
+}
+
+#[test]
+fn placement_of_shapes_equations_and_tables_survives_the_editor() {
+    let shape = Shape { kind: "rect".into(), width: 80.0, height: 40.0, place: Place::new("square", "right", 0.0, 0.0, 8.0), ..Default::default() };
+    let behind = Shape { kind: "ellipse".into(), width: 30.0, height: 30.0, place: Place::new("behind", "", 12.5, 4.0, 6.0), ..Default::default() };
+    let equation = Inline::Equation { tex: "a^2".into(), place: Place::new("topBottom", "center", 0.0, 0.0, 6.0) };
+    let mut doc = Document::default();
+    doc.blocks.push(Block::Paragraph(Paragraph { inlines: vec![Inline::Shape(shape.clone()), Inline::Shape(behind.clone()), equation.clone(), Inline::Text(TextRun { text: "text".into(), ..Default::default() })], ..Default::default() }));
+    let cell = || Cell { blocks: vec![Block::Paragraph(Paragraph::text("p", "x"))], colspan: 1, rowspan: 1, ..Default::default() };
+    doc.blocks.push(Block::Table(Table { rows: vec![Row { cells: vec![cell(), cell()], height: 0.0 }], borders: "grid".into(), align: "right".into(), wrap: "square".into(), dist: 9.0, ..Default::default() }));
+    let check = |back: &Document, how: &str| {
+        let Block::Paragraph(p) = &back.blocks[0] else { panic!("{how}: no paragraph") };
+        let shapes: Vec<&Shape> = p.inlines.iter().filter_map(|i| if let Inline::Shape(s) = i { Some(s) } else { None }).collect();
+        assert_eq!(shapes.len(), 2, "{how}: shapes {:?}", p.inlines);
+        assert_eq!((shapes[0].kind.as_str(), &shapes[0].place), ("rect", &shape.place), "{how}: square shape");
+        assert_eq!((shapes[1].kind.as_str(), &shapes[1].place), ("ellipse", &behind.place), "{how}: shape behind the text");
+        assert!(p.inlines.contains(&equation), "{how}: equation placement: {:?}", p.inlines);
+        let table = back.blocks.iter().find_map(|b| if let Block::Table(t) = b { Some(t) } else { None }).expect("no table");
+        assert_eq!((table.wrap.as_str(), table.align.as_str(), table.dist), ("square", "right", 9.0), "{how}: table placement");
+    };
+    let parts = docscore::editor::to_editor(&doc);
+    check(&docscore::editor::from_editor(Document::default(), &parts), "editor");
+    check(&import("a.docx", &export(&doc, "docx").unwrap()).unwrap(), "docx");
+    // An in-line object writes no placement at all (older files stay as they were).
+    assert!(!docscore::editor::to_editor(&Document { blocks: vec![Block::Paragraph(Paragraph { inlines: vec![Inline::Equation { tex: "b".into(), place: Place::default() }], ..Default::default() })], ..Default::default() }).body.contains("data-wrap"));
+}
+
+#[test]
+fn floating_equations_survive_word() {
+    // Square, behind and in front of the text: in a text box of their own; on their own lines: a display equation.
+    for (wrap, align) in [("square", "right"), ("behind", ""), ("front", ""), ("topBottom", "left"), ("topBottom", "center")] {
+        let place = Place::new(wrap, align, if wrap == "behind" || wrap == "front" { 30.0 } else { 0.0 }, if wrap == "behind" || wrap == "front" { 6.0 } else { 0.0 }, 6.0);
+        let equation = Inline::Equation { tex: r"rac{a}{b}".into(), place };
+        let doc = Document { blocks: vec![Block::Paragraph(Paragraph { inlines: vec![Inline::Text(TextRun { text: "before".into(), ..Default::default() }), equation.clone(), Inline::Text(TextRun { text: "after".into(), ..Default::default() })], ..Default::default() })], ..Default::default() };
+        let bytes = export(&doc, "docx").unwrap();
+        let back = import("a.docx", &bytes).unwrap();
+        let Block::Paragraph(p) = &back.blocks[0] else { panic!("no paragraph") };
+        assert!(p.inlines.contains(&equation), "{wrap} {align}: {:?}", p.inlines);
+        assert!(p.plain().contains("after"), "{wrap}: the text after it is lost");
+        // No line breaks added around it (Word's display equation needs them; reading drops them).
+        assert!(!p.inlines.iter().any(|i| matches!(i, Inline::Break)), "{wrap}: extra line breaks {:?}", p.inlines);
+        // Saved again, the same.
+        assert_eq!(import("b.docx", &export(&back, "docx").unwrap()).unwrap().blocks[0], back.blocks[0], "{wrap}: not stable");
+    }
+    // A display equation from Word itself (no MyDocs comment) is read as an equation on its own lines.
+    let mut doc = Document::default();
+    doc.blocks.push(Block::Paragraph(Paragraph { inlines: vec![Inline::Equation { tex: "x".into(), place: Place::new("topBottom", "center", 0.0, 0.0, 0.0) }], ..Default::default() }));
+    let xml = String::from_utf8(docscore::util::ZipIn::open(&export(&doc, "docx").unwrap()).unwrap().bytes("word/document.xml").unwrap()).unwrap();
+    assert!(xml.contains("<m:oMathPara>") && xml.contains(r#"<m:jc m:val="center"/>"#), "no display equation in the Word file");
 }

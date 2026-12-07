@@ -95,7 +95,16 @@ Open and close the panels with the three buttons at the right of the title bar (
 
 ![The print window: settings on the left, the preview on the right](images/en/print.png)
 
-**File → Print** (Ctrl+P) opens the print window. Choose the printer, the number of copies and the page range, check the preview, then print or save as PDF.
+**File → Print** (Ctrl+P) opens the print window. Choose the printer, the number of copies and the page range, check the preview, then print or save as PDF. **Print** is also in the right-click menu of the text and of a tab.
+
+What the print window sets:
+
+- **Printer:** copies, collate (from two copies), pages per sheet (1, 2, 4, 6, 9, 16), two-sided, colour or grey. With **System print dialog** these are chosen in that dialog.
+- **Page setup:** the document's own page setup, or the paper, orientation and margins (top, bottom, left, right each) set here. A **gutter** adds room for binding on the inside edge; with **mirror margins** the inside is the left edge on odd pages and the right edge on even ones.
+- **Header and footer:** where the page number goes and how it reads, the header and footer text (title, date, both, or your own text), their size, and **Nothing on the first page** (a title page).
+- **Layout:** scale, backgrounds, which pages (all, odd, even, a list).
+
+The preview shows each page with its real margins (gutter and mirroring included) and its header and footer, one sheet at a time, with no scroll bars inside the pages.
 
 ## Editing
 
@@ -216,9 +225,9 @@ The left panel’s **Insert** tab (the star button) gathers the insert tools. Th
 | Link (Ctrl+K), bookmark, cross-reference | Jump within the document or out of it |
 | Footnote (Ctrl+Alt+F), endnote (Ctrl+Alt+D) | Numbered automatically, shown at the page foot or the document end |
 | Comment (Ctrl+Alt+M) | A remark attached to the selected text |
-| Table of contents | Made from the headings, with page numbers; **Update table of contents** remakes it |
-| Caption | A numbered caption: Figure 1, Figure 2, Table 1… Each label is counted on its own |
-| Table of figures | The captions of one label (Figure, Table, Equation) with their page numbers |
+| Table of contents | Made from the headings, each entry joined to its page number by dots (dashes, a line or nothing in Settings). It remakes **itself** as headings are typed or changed (**Update table of contents** does it at once) |
+| Caption | A numbered caption: Figure 1, Figure 2, Table 1… Each label is counted on its own. Right-click a picture, shape, equation or table → **Caption…** puts it under that object, with the right label (Figure, Table, Equation) already chosen |
+| Table of figures | The captions of one label with their page numbers: a list of figures, of tables, of equations. It follows as captions are added or moved |
 | Mark index entry (Alt+Shift+X) | Marks the selected word (or another entry, with a subentry if you like) for the index. The mark shows only with formatting marks on |
 | Index | Every marked entry in alphabetical order with the pages it is marked on; **Update table of contents** remakes it too. Word files keep the entries (XE fields) and the index |
 | Citations and bibliography → Manage sources… | The books, articles, reports and web pages the document cites. Each new source gets a tag (its name in citations) from its first author and year, e.g. *Smi20*. Write several authors as `Last, First; Last, First` |
@@ -252,6 +261,12 @@ Click a picture or shape to show its frame and handles. Drag a handle to resize 
 - the fill and line colours;
 - the alternative text.
 
+### Moving and placing pictures, shapes, equations and tables
+
+- **Moving:** drag a picture, shape or equation: a blinking caret shows where it will land, and it goes there when you let go. A text box is dragged by its border. A table is dragged by the **move handle** (✥) that appears at its top-left corner when the pointer is over it; a line shows where it will land, and its caption goes with it. Esc while dragging cancels.
+- **Wrap text:** right-click → **Wrap text**: in line with text, square (text wraps around), top and bottom, behind text, in front of text, and where it sits (left, centre, right). Objects behind or in front of the text can be dragged anywhere. A table is either alone on its lines or square (the text goes around it), left, centre or right. The same choices are in the right panel.
+- The right-click menu's **Insert** puts in a table, picture, shape, text box, equation, symbol, caption, table of contents or table of figures at once.
+
 ## Tables
 
 ![A table and the menu of a cell](images/en/table.png)
@@ -262,6 +277,7 @@ With the caret in a table, the **Table** menu and the right panel can:
 - Merge a cell with the one to its right or below. Split a cell.
 - Sort by the caret's column, ascending or descending. Numbers sort as numbers.
 - Set the table style (plain, grid, striped, header, dark, colourful, minimal), borders, cell shading, vertical alignment and column widths.
+- Size: dragging a border inside the table changes only the columns beside it (or that row). Dragging the table's **outer border** — its right edge, its bottom edge or the bottom-right corner — makes the whole table larger or smaller, and every column and row changes in the same proportion.
 
 In a table, Tab moves to the next cell; in the last cell it adds a row. Shift+Tab moves back one cell.
 
@@ -336,7 +352,7 @@ The spelling check uses the system dictionary (**Review → Spelling**). **Word 
 | General | Language, status bar, panels, ruler, formatting marks, view, zoom, spelling, smart quotes |
 | Appearance | Theme (system, custom, 20 dark, 20 light), the window's font and font size |
 | Custom | Your own theme colours |
-| Document | New documents' paper, font and font size, units (mm, cm, in, pt), author, track changes |
+| Document | New documents' paper, font and font size, units (mm, cm, in, pt), author, track changes, the contents leader (dots, dashes, line, none) |
 | Files | Default save format, autosave interval, reopen the last documents |
 | Start page | Show the start page, the number of recent files, the moving background and its speed, card opacity |
 | Screen change | The kind (15 of them) with a preview, duration, speed curve, depth, also when going back, the start page's card |

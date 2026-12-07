@@ -691,11 +691,11 @@ fn read_paragraph(ctx: &mut Ctx, p: Node, out: &mut Vec<Block>) {
     read_inlines(ctx, p, &base_marks, &mut inlines, &mut |inlines: &mut Vec<Inline>| {
         // A page break inside the paragraph: the text so far is one paragraph, then the break.
         let mut first = para.clone();
-        first.inlines = merge_runs(std::mem::take(inlines));
+        first.inlines = merge_runs(without_display_breaks(std::mem::take(inlines)));
         pieces.push((first, true));
     });
     let mut last = para;
-    last.inlines = merge_runs(inlines);
+    last.inlines = merge_runs(without_display_breaks(inlines));
     let had_break = !pieces.is_empty();
     for (piece, page_break) in pieces {
         if !piece.inlines.is_empty() {
@@ -800,7 +800,14 @@ fn read_inlines(ctx: &mut Ctx, parent: Node, marks: &Marks, out: &mut Vec<Inline
                     crate::math::omml_to_tex(math)
                 });
                 if !tex.is_empty() {
-                    out.push(Inline::Equation { tex });
+                    // A display equation (m:oMathPara) stands on its own lines, aligned as Word has it.
+                    let place = if node.tag_name().name() == "oMathPara" {
+                        let jc = descendant(node, "oMathParaPr").and_then(|pr| child(pr, "jc")).and_then(|j| attr(j, "val")).unwrap_or("center");
+                        Place::new("topBottom", match jc { "left" => "left", "right" => "right", _ => "center" }, 0.0, 0.0, 6.0) // Word has no distance: the editor's default
+                    } else {
+                        Place::default()
+                    };
+                    out.push(Inline::Equation { tex, place });
                 }
             }
             _ => {}
@@ -1082,24 +1089,46 @@ fn read_drawing(ctx: &mut Ctx, drawing: Node, out: &mut Vec<Inline>) {
         }
         return;
     }
+    let (wrap, align) = placed.placement();
+    let place = Place::new(wrap, align, placed.x, placed.y, placed.dist);
     // A text box or shape with text (wps:txbx).
     if let Some(content) = descendant(holder, "txbxContent") {
-        let text = read_blocks(ctx, content)
+        let blocks = read_blocks(ctx, content);
+        // A text box that holds only an equation (MyDocs writes a floating equation so): the equation, placed as the box.
+        if let [Block::Paragraph(p)] = blocks.as_slice() {
+            let mut only = p.inlines.iter().filter(|i| !matches!(i, Inline::Text(t) if t.text.trim().is_empty()));
+            if let (Some(Inline::Equation { tex, .. }), None) = (only.next(), only.next()) {
+                out.push(Inline::Equation { tex: tex.clone(), place });
+                return;
+            }
+        }
+        let text = blocks
             .iter()
             .filter_map(|b| if let Block::Paragraph(p) = b { Some(p.plain()) } else { None })
             .collect::<Vec<_>>()
             .join("\n");
         let geometry = descendant(holder, "prstGeom").and_then(|g| attr(g, "prst")).unwrap_or("rect");
         let fill = descendant(holder, "solidFill").and_then(|f| descendant(f, "srgbClr")).and_then(|c| attr(c, "val")).map(util::normalize_color).unwrap_or_default();
+        // Word's preset shapes under MyDocs's names (what export/docx.rs writes for each).
+        let text_box = descendant(holder, "cNvSpPr").and_then(|n| attr(n, "txBox")).is_some_and(|v| v == "1" || v == "true");
+        let kind = match geometry {
+            "rect" if text_box => "textbox",
+            "roundRect" => "roundrect",
+            "rightArrow" => "arrow",
+            "star5" => "star",
+            "wedgeRoundRectCallout" | "wedgeRectCallout" => "callout",
+            other => other,
+        };
         out.push(Inline::Shape(Shape {
-            kind: if geometry == "rect" { "textbox".into() } else { geometry.to_string() },
+            kind: kind.to_string(),
             width,
             height,
             fill,
             stroke: "#404040".into(),
             stroke_width: 1.0,
             text,
-            float: placed.float.clone(),
+            place,
+            ..Default::default()
         }));
     }
 }
@@ -1144,6 +1173,14 @@ fn read_table(ctx: &mut Ctx, tbl: Node) -> Table {
             if a != "left" {
                 table.align = a;
             }
+        }
+        // A floating table (Word's "Around" text wrapping): the text goes around it, on the side away from it.
+        if let Some(float) = child(pr, "tblpPr") {
+            let twips = |name: &str| attr(float, name).and_then(|v| v.parse::<f32>().ok()).map(util::twips_to_pt).unwrap_or(0.0);
+            let right = attr(float, "tblpXSpec") == Some("right") || (attr(float, "tblpXSpec").is_none() && attr(float, "horzAnchor") == Some("margin") && twips("tblpX") > 200.0);
+            table.wrap = "square".into();
+            table.align = if right { "right".into() } else { "left".into() };
+            table.dist = util::round2(if right { twips("leftFromText") } else { twips("rightFromText") }.max(0.0));
         }
         if let Some(style) = child_val(pr, "tblStyle") {
             table.style = style.to_string();
@@ -1386,4 +1423,18 @@ fn read_sources(ctx: &mut Ctx, doc: &mut Document) {
             });
         }
     }
+}
+
+/// The line breaks that set a display equation off from the text around it (Word needs them to show
+/// it alone on its line; in MyDocs its placement does that): one before it and one after it go.
+fn without_display_breaks(inlines: Vec<Inline>) -> Vec<Inline> {
+    let display = |i: Option<&Inline>| matches!(i, Some(Inline::Equation { place, .. }) if place.wrap == "topBottom");
+    let mut out: Vec<Inline> = Vec::with_capacity(inlines.len());
+    for (i, inline) in inlines.iter().enumerate() {
+        if matches!(inline, Inline::Break) && (display(inlines.get(i + 1)) || (i > 0 && display(inlines.get(i - 1)))) {
+            continue;
+        }
+        out.push(inline.clone());
+    }
+    out
 }

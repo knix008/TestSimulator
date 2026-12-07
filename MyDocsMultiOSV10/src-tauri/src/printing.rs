@@ -16,6 +16,30 @@ pub struct PrintJob {
     pub copies: i32,
     pub width_mm: f64,
     pub height_mm: f64,
+    /// "1-3,5" (empty: every page).
+    #[serde(default)]
+    pub page_ranges: String,
+    /// color or gray (empty: the printer's own).
+    #[serde(default)]
+    pub color: String,
+    /// one, long (two-sided, flipped on the long edge), short (on the short edge); empty: the printer's own.
+    #[serde(default)]
+    pub duplex: String,
+    /// Several copies one whole copy after another (else each page n times).
+    #[serde(default = "yes")]
+    pub collate: bool,
+    /// Pages on one sheet: 1, 2, 4, 6, 9 or 16.
+    #[serde(default = "one")]
+    pub pages_per_sheet: i32,
+}
+
+fn yes() -> bool {
+    true
+}
+
+/// The pages per sheet a printer takes (1, 2, 4, 6, 9, 16): anything else is 1.
+pub fn pages_per_sheet(n: i32) -> i32 {
+    if [1, 2, 4, 6, 9, 16].contains(&n) { n } else { 1 }
 }
 
 fn one() -> i32 {
@@ -92,6 +116,22 @@ mod platform {
         settings.SetShouldPrintHeaderAndFooter(false)?;
         let more: ICoreWebView2PrintSettings2 = settings.cast()?;
         more.SetCopies(copies)?;
+        more.SetCollation(if job.collate { COREWEBVIEW2_PRINT_COLLATION_COLLATED } else { COREWEBVIEW2_PRINT_COLLATION_UNCOLLATED })?;
+        more.SetPagesPerSide(pages_per_sheet(job.pages_per_sheet))?;
+        if !job.page_ranges.is_empty() {
+            more.SetPageRanges(PCWSTR(HSTRING::from(job.page_ranges.as_str()).as_ptr()))?;
+        }
+        match job.color.as_str() {
+            "gray" => more.SetColorMode(COREWEBVIEW2_PRINT_COLOR_MODE_GRAYSCALE)?,
+            "color" => more.SetColorMode(COREWEBVIEW2_PRINT_COLOR_MODE_COLOR)?,
+            _ => {}
+        }
+        match job.duplex.as_str() {
+            "one" => more.SetDuplex(COREWEBVIEW2_PRINT_DUPLEX_ONE_SIDED)?,
+            "long" => more.SetDuplex(COREWEBVIEW2_PRINT_DUPLEX_TWO_SIDED_LONG_EDGE)?,
+            "short" => more.SetDuplex(COREWEBVIEW2_PRINT_DUPLEX_TWO_SIDED_SHORT_EDGE)?,
+            _ => {}
+        }
         if !job.printer.is_empty() {
             more.SetPrinterName(PCWSTR(HSTRING::from(job.printer.as_str()).as_ptr()))?;
         }
@@ -190,7 +230,7 @@ mod tests {
 
     #[test]
     fn a4_landscape_in_inches_and_copies_in_range() {
-        let job = PrintJob { printer: String::new(), copies: 5000, width_mm: 297.0, height_mm: 210.0 };
+        let job: PrintJob = serde_json::from_str(r#"{"copies":5000,"widthMm":297,"heightMm":210}"#).unwrap();
         let (width, height, copies) = job_values(&job);
         assert!((width - 11.692).abs() < 0.001);
         assert!((height - 8.268).abs() < 0.001);
@@ -203,6 +243,10 @@ mod tests {
         let job: PrintJob = serde_json::from_str(r#"{"widthMm":210,"heightMm":297}"#).unwrap();
         assert_eq!(job.copies, 1);
         assert_eq!(job.printer, "");
+        assert!(job.collate && job.pages_per_sheet == 1 && job.page_ranges.is_empty());
+        let job: PrintJob = serde_json::from_str(r#"{"widthMm":210,"heightMm":297,"pageRanges":"1-3","color":"gray","duplex":"long","collate":false,"pagesPerSheet":4}"#).unwrap();
+        assert_eq!((job.page_ranges.as_str(), job.color.as_str(), job.duplex.as_str(), job.collate, job.pages_per_sheet), ("1-3", "gray", "long", false, 4));
+        assert_eq!((pages_per_sheet(3), pages_per_sheet(9), pages_per_sheet(0)), (1, 9, 1));
     }
 
     #[test]

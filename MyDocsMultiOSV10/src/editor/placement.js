@@ -1,4 +1,4 @@
-// Where a picture sits in the text, as in Word's layout options: in line with the text, square (text
+// Where a picture, a shape or an equation sits in the text, as in Word's layout options: in line with the text, square (text
 // wraps around it, left or right), top and bottom (alone on its lines, left / centre / right), behind
 // the text or in front of it (placed by an offset from its paragraph, and dragged with the mouse).
 // The picture carries data-wrap, data-align, data-x, data-y, data-dist (pt) and the matching CSS —
@@ -63,6 +63,7 @@ export function setPlacement(el, change) {
     }
   }
   for (const key of ['float', 'margin', 'display', 'position', 'left', 'top', 'zIndex']) el.style[key] = '';
+  delete el.dataset.float; // a shape's older left / right float: the placement says it now
   Object.assign(el.style, placementStyle(next));
   if (next.wrap === 'inline') {
     for (const key of ['wrap', 'align', 'x', 'y', 'dist']) delete el.dataset[key];
@@ -76,8 +77,46 @@ export function setPlacement(el, change) {
   return next;
 }
 
-/** Whether a picture is placed by its offset (and so can be dragged around). */
-export const movable = (el) => el?.tagName === 'IMG' && (el.dataset.wrap === 'behind' || el.dataset.wrap === 'front');
+/** Pictures, shapes and equations: the objects placed in the text (a table has its own choices, below). */
+export const OBJECT_SELECTOR = 'img, .shape, .math';
+export const isObject = (el) => Boolean(el?.matches?.(OBJECT_SELECTOR));
+
+/** Whether an object is placed by its offset (and so is dragged freely, not into the text). */
+export const movable = (el) => isObject(el) && (el.dataset.wrap === 'behind' || el.dataset.wrap === 'front');
+
+// ───────────────────────── tables: alone on their lines (left, centre, right) or with the text around them
+
+export const TABLE_WRAPS = ['inline', 'square'];
+
+/** A table's placement: { wrap: inline | square, align: left | center | right, dist }. */
+export function tablePlacementOf(table) {
+  const s = table.style;
+  if (table.dataset.wrap === 'square' || s.float === 'left' || s.float === 'right') {
+    return { wrap: 'square', align: s.float === 'right' ? 'right' : 'left', dist: table.dataset.dist === undefined ? DEFAULT_DIST : num(table.dataset.dist) };
+  }
+  const align = s.marginLeft === 'auto' ? (s.marginRight === 'auto' ? 'center' : 'right') : 'left';
+  return { wrap: 'inline', align, dist: 0 };
+}
+
+/** Places a table (only the parts of `change` given change). A square table sits left or right. */
+export function setTablePlacement(table, change) {
+  const next = { ...tablePlacementOf(table), ...change };
+  if (next.wrap === 'square' && next.align === 'center') next.align = change.align === 'center' ? 'left' : next.align;
+  for (const key of ['float', 'margin', 'marginLeft', 'marginRight', 'marginTop', 'marginBottom']) table.style[key] = '';
+  if (next.wrap === 'square') {
+    const d = round(Math.max(0, next.dist || DEFAULT_DIST));
+    table.style.float = next.align === 'right' ? 'right' : 'left';
+    table.style.margin = next.align === 'right' ? `0 0 ${d}pt ${d}pt` : `0 ${d}pt ${d}pt 0`;
+    table.dataset.wrap = 'square';
+    table.dataset.dist = String(d);
+  } else {
+    if (next.align !== 'left') table.style.marginLeft = 'auto';
+    if (next.align === 'center') table.style.marginRight = 'auto';
+    delete table.dataset.wrap;
+    delete table.dataset.dist;
+  }
+  return next;
+}
 
 /**
  * Drags a picture that is behind or in front of the text: its offset follows the pointer.

@@ -12,6 +12,7 @@ export const ANIMATIONS = [
 ];
 /** Units for page sizes and margins in the dialogs. */
 export const UNITS = ['mm', 'cm', 'in', 'pt'];
+export const TOC_LEADERS = ['dots', 'dashes', 'line', 'none'];
 export const LEFT_TABS = ['outline', 'pages', 'find', 'insert'];
 export const BOTTOM_TABS = ['history', 'comments', 'problems', 'stats'];
 export const RIGHT_TABS = ['format', 'layout', 'document', 'review'];
@@ -45,6 +46,8 @@ export const DEFAULTS = Object.freeze({
   restoreSession: true,
   spellcheck: true,
   smartQuotes: false,
+  // What joins a table of contents entry to its page number: dots, dashes, a line or nothing.
+  tocLeader: 'dots',
   // AutoCorrect / AutoFormat as you type (editor/autoformat.js).
   autoCorrect: true,
   autoLists: true,
@@ -120,6 +123,7 @@ export function normalizeSettings(raw) {
     restoreSession: bool(r.restoreSession, d.restoreSession),
     spellcheck: bool(r.spellcheck, d.spellcheck),
     smartQuotes: bool(r.smartQuotes, d.smartQuotes),
+    tocLeader: oneOf(r.tocLeader, TOC_LEADERS, d.tocLeader),
     autoCorrect: bool(r.autoCorrect, d.autoCorrect),
     autoLists: bool(r.autoLists, d.autoLists),
     autoLinks: bool(r.autoLinks, d.autoLinks),

@@ -6,7 +6,7 @@ use crate::model::*;
 use crate::util::{self, html_escape};
 
 pub const CSS: &str = r#"
-p:has(img[data-wrap="behind"]), p:has(img[data-wrap="front"]), li:has(img[data-wrap="behind"]), li:has(img[data-wrap="front"]), h1:has(img[data-wrap]), h2:has(img[data-wrap]), h3:has(img[data-wrap]) { position: relative; }
+:is(p, li, h1, h2, h3, h4, h5, h6, td, th):has([data-wrap="behind"], [data-wrap="front"]) { position: relative; }
 body { isolation: isolate; }
 body { font-family: 'Segoe UI', 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif; font-size: 11pt; line-height: 1.45; color: #1f1f1f; max-width: 820px; margin: 2rem auto; padding: 0 1.5rem; }
 h1, h2, h3, h4, h5, h6 { line-height: 1.25; margin: 1.1em 0 .45em; }
@@ -348,7 +348,7 @@ pub fn inlines(ctx: &Ctx, list: &[Inline]) -> String {
             )),
             Inline::Field { field } => out.push_str(&format!("<span class=\"field\" data-field=\"{}\">{}</span>", html_escape(field), html_escape(&field_text(ctx.doc, field)))),
             // Drawn as MathML; the TeX it is written in stays with it.
-            Inline::Equation { tex } => out.push_str(&format!("<span class=\"math\" data-tex=\"{}\" contenteditable=\"false\">{}</span>", html_escape(tex), crate::math::to_mathml(tex, false))),
+            Inline::Equation { tex, place } => out.push_str(&equation_html(tex, place)),
             Inline::Shape(shape) => out.push_str(&shape_html(shape)),
         }
     }
@@ -396,9 +396,30 @@ pub fn placement_style(wrap: &str, align: &str, x: f32, y: f32, dist: f32) -> St
     }
 }
 
+/// A shape's or an equation's placement as CSS and data attributes (none for in line).
+pub fn place_html(place: &Place) -> (String, String) {
+    if place.is_inline() {
+        return (String::new(), String::new());
+    }
+    let style = placement_style(&place.wrap, &place.align, place.x, place.y, place.dist);
+    let mut data = format!(" data-wrap=\"{}\"", html_escape(&place.wrap));
+    if !place.align.is_empty() {
+        data.push_str(&format!(" data-align=\"{}\"", html_escape(&place.align)));
+    }
+    data.push_str(&format!(" data-x=\"{}\" data-y=\"{}\" data-dist=\"{}\"", util::round2(place.x), util::round2(place.y), util::round2(place.dist)));
+    (style, data)
+}
+
+pub fn equation_html(tex: &str, place: &Place) -> String {
+    let (style, data) = place_html(place);
+    let style = if style.is_empty() { String::new() } else { format!(" style=\"{style}\"") };
+    format!("<span class=\"math\" data-tex=\"{}\"{data}{style} contenteditable=\"false\">{}</span>", html_escape(tex), crate::math::to_mathml(tex, false))
+}
+
 pub fn shape_html(shape: &Shape) -> String {
+    let (place_style, place_data) = place_html(&shape.place);
     format!(
-        "<span class=\"shape\" data-shape=\"{}\" data-w=\"{}\" data-h=\"{}\" data-fill=\"{}\" data-stroke=\"{}\" data-sw=\"{}\" data-float=\"{}\" style=\"display:inline-block;width:{}pt;height:{}pt;background:{};border:{}pt solid {};{}\">{}</span>",
+        "<span class=\"shape\" data-shape=\"{}\" data-w=\"{}\" data-h=\"{}\" data-fill=\"{}\" data-stroke=\"{}\" data-sw=\"{}\" data-float=\"{}\"{place_data} style=\"display:inline-block;width:{}pt;height:{}pt;background:{};border:{}pt solid {};{}{place_style}\">{}</span>",
         html_escape(&shape.kind),
         shape.width,
         shape.height,
@@ -492,10 +513,18 @@ fn table(ctx: &mut Ctx, t: &Table) -> String {
     if !t.style.is_empty() {
         attrs.push_str(&format!(" data-style=\"{}\"", html_escape(&t.style)));
     }
-    let mut style = match t.align.as_str() {
-        "center" => "margin-left:auto;margin-right:auto;".to_string(),
-        "right" => "margin-left:auto;".to_string(),
-        _ => String::new(),
+    // The text goes around a square table (on the side away from it), else it stands alone on its lines.
+    let mut style = if t.wrap == "square" {
+        let d = util::round2(t.dist.max(0.0));
+        let right = t.align == "right";
+        attrs.push_str(&format!(" data-wrap=\"square\" data-dist=\"{d}\""));
+        if right { format!("float:right;margin:0 0 {d}pt {d}pt;") } else { format!("float:left;margin:0 {d}pt {d}pt 0;") }
+    } else {
+        match t.align.as_str() {
+            "center" => "margin-left:auto;margin-right:auto;".to_string(),
+            "right" => "margin-left:auto;".to_string(),
+            _ => String::new(),
+        }
     };
     // Set column widths are exact (as in Word): a fixed layout as wide as the columns together.
     if !t.widths.is_empty() {

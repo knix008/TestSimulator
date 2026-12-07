@@ -451,14 +451,15 @@ impl Builder {
             return;
         }
         if let Some(tex) = v.attr("data-tex") {
+            let place = place_of(&element);
             let p = self.open(tpl);
-            p.inlines.push(Inline::Equation { tex: tex.to_string() });
+            p.inlines.push(Inline::Equation { tex: tex.to_string(), place });
             return;
         }
         if name == "math" {
             let tex = v.attr("alttext").map(String::from).unwrap_or_else(|| element.text().collect());
             let p = self.open(tpl);
-            p.inlines.push(Inline::Equation { tex });
+            p.inlines.push(Inline::Equation { tex, place: Place::default() });
             return;
         }
         if let Some(kind) = v.attr("data-shape") {
@@ -472,6 +473,7 @@ impl Builder {
                 stroke_width: num("data-sw"),
                 text: v.attr("data-text").map(String::from).unwrap_or_else(|| element.text().collect()),
                 float: v.attr("data-float").unwrap_or("").into(),
+                place: place_of(&element),
             };
             let p = self.open(tpl);
             p.inlines.push(Inline::Shape(shape));
@@ -565,6 +567,13 @@ impl Builder {
         if let Some(align) = v.attr("align") {
             table.align = align.to_ascii_lowercase();
         }
+        // A table the text goes around (written by MyDocs, or a float from another program).
+        let float = style_pairs(v.attr("style").unwrap_or("")).into_iter().find(|(k, _)| k == "float").map(|(_, value)| value);
+        if v.attr("data-wrap") == Some("square") || matches!(float.as_deref(), Some("left" | "right")) {
+            table.wrap = "square".into();
+            table.align = if float.as_deref() == Some("right") { "right".into() } else { "left".into() };
+            table.dist = util::round2(v.attr("data-dist").and_then(|s| s.parse::<f32>().ok()).unwrap_or(6.0));
+        }
         // Column widths from <col>.
         for col in element.descendants().filter_map(ElementRef::wrap).filter(|e| e.value().name() == "col") {
             let width = col
@@ -628,6 +637,14 @@ impl Builder {
         }
         table
     }
+}
+
+/// The placement MyDocs writes on a shape or an equation (data-wrap, data-align, data-x, data-y, data-dist).
+fn place_of(element: &ElementRef) -> Place {
+    let v = element.value();
+    let Some(wrap) = v.attr("data-wrap") else { return Place::default() };
+    let num = |name: &str| util::round2(v.attr(name).and_then(|s| s.parse::<f32>().ok()).unwrap_or(0.0));
+    Place::new(wrap, v.attr("data-align").unwrap_or(""), num("data-x"), num("data-y"), num("data-dist"))
 }
 
 fn collect_rows<'a>(element: ElementRef<'a>, rows: &mut Vec<(ElementRef<'a>, bool)>) {

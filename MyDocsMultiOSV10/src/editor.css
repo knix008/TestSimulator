@@ -237,7 +237,12 @@ select.native-hidden { position: absolute !important; width: 1px !important; hei
 .doc-body .toc p { margin: 0 0 3pt; display: flex; gap: 6pt; }
 .doc-body .toc p > a { color: inherit; text-decoration: none; flex: none; max-width: 85%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .doc-body .toc p > a:hover { color: #0563c1; text-decoration: underline; cursor: pointer; }
-.doc-body .toc .toc-page { flex: 1; text-align: right; background: radial-gradient(circle, #9aa0a6 0.8px, transparent 1px) 0 72% / 5px 5px repeat-x; }
+.doc-body .toc .toc-page { flex: 1; display: flex; align-items: baseline; justify-content: flex-end; white-space: nowrap; }
+/* The leader between an entry and its page number: dots, dashes, a line or nothing (Settings → Document). */
+.doc-body .toc .toc-page::before { content: ''; flex: 1; min-width: 12pt; margin: 0 4pt; border-bottom: 1.5px dotted #8a9099; transform: translateY(-0.3em); }
+.doc-body .toc[data-leader="dashes"] .toc-page::before { border-bottom-style: dashed; border-bottom-width: 1px; }
+.doc-body .toc[data-leader="line"] .toc-page::before { border-bottom-style: solid; border-bottom-width: 1px; }
+.doc-body .toc[data-leader="none"] .toc-page::before { border-bottom-color: transparent; }
 .doc-body .toc .toc-title { font-size: 14pt; font-weight: 600; color: #1f3864; margin-bottom: 6pt; display: block; }
 .doc-body .toc .toc-empty { color: #9aa0a6; font-style: italic; }
 .doc-body .toc .l1 { font-weight: 600; }
@@ -551,11 +556,29 @@ html.dragging-row, html.dragging-row * { cursor: row-resize !important; user-sel
 .table-drag-guide { position: fixed; z-index: 60; pointer-events: none; background: var(--accent); }
 .table-drag-guide.col { width: 2px; margin-left: -1px; }
 .table-drag-guide.row { height: 2px; margin-top: -1px; }
+.table-drag-guide.corner { background: none; border: 2px dashed var(--accent); box-sizing: border-box; }
+.doc-body.edge-corner table, .doc-body.edge-corner td, .doc-body.edge-corner th { cursor: nwse-resize; }
+html.dragging-corner, html.dragging-corner * { cursor: nwse-resize !important; user-select: none !important; }
+
+/* Objects moved with the mouse (editor/objectmove.js): the object fades, a caret or a line shows where it lands. */
+.table-move-handle { position: absolute; z-index: 4; display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; padding: 0; border: 1px solid var(--accent); border-radius: 3px; background: #fff; color: var(--accent); cursor: move; }
+.table-move-handle[hidden], .drop-marker[hidden] { display: none; }
+.table-move-handle .icon { width: 12px; height: 12px; }
+.table-move-handle:hover { background: var(--accent); color: #fff; }
+.object-moving, .caption-of-moving { opacity: 0.45; }
+html.moving-object, html.moving-object * { cursor: move !important; user-select: none !important; }
+.drop-marker { position: fixed; z-index: 70; pointer-events: none; background: var(--accent); }
+.drop-marker.caret { width: 2px; margin-left: -1px; animation: drop-caret-blink 1s steps(1) infinite; }
+.drop-marker.line { height: 3px; margin-top: -1.5px; border-radius: 2px; }
+.drop-marker.line::before, .drop-marker.line::after { content: ''; position: absolute; top: -3px; width: 3px; height: 9px; background: var(--accent); }
+.drop-marker.line::before { left: 0; }
+.drop-marker.line::after { right: 0; }
+@keyframes drop-caret-blink { 50% { opacity: 0.25; } }
 
 /* Pictures placed behind or in front of the text sit by an offset from their paragraph (editor/placement.js). */
 .doc-body, .doc-notes { isolation: isolate; }
-.doc-body :is(p, li, h1, h2, h3, h4, h5, h6, td, th):has(img[data-wrap="behind"], img[data-wrap="front"]) { position: relative; }
-.doc-body img[data-wrap="behind"], .doc-body img[data-wrap="front"] { cursor: move; }
+.doc-body :is(p, li, h1, h2, h3, h4, h5, h6, td, th):has([data-wrap="behind"], [data-wrap="front"]) { position: relative; }
+.doc-body :is(img, .shape, .math)[data-wrap="behind"], .doc-body :is(img, .shape, .math)[data-wrap="front"] { cursor: move; }
 html.dragging-object, html.dragging-object * { cursor: move !important; user-select: none !important; }
 .insp-tabs { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
 .insp-tabs > .muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }

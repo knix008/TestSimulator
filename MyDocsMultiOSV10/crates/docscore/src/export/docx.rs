@@ -651,7 +651,7 @@ impl Writer<'_> {
     }
 
     fn inlines(&mut self, out: &mut String, part: &mut Part, list: &[Inline]) {
-        for inline in list {
+        for (index, inline) in list.iter().enumerate() {
             let comment = match inline {
                 Inline::Text(run) => run.marks.comment.clone(),
                 _ => String::new(),
@@ -716,11 +716,32 @@ impl Writer<'_> {
                     };
                     out.push_str(&format!(r#"<w:fldSimple w:instr=" {} "><w:r><w:t>{}</w:t></w:r></w:fldSimple>"#, esc(instr), esc(&super::field_text(self.doc, field))));
                 }
-                Inline::Equation { tex } => {
+                Inline::Equation { tex, place } => {
                     // A real Word equation; the exact TeX rides along in a comment for reading back.
                     use base64::Engine;
                     let keep = base64::engine::general_purpose::STANDARD.encode(tex.as_bytes());
-                    out.push_str(&format!(r#"<m:oMath><!--mydocs-tex:{keep}-->{}</m:oMath>"#, crate::math::to_omml(tex)));
+                    let math = format!(r#"<m:oMath><!--mydocs-tex:{keep}-->{}</m:oMath>"#, crate::math::to_omml(tex));
+                    match place.wrap.as_str() {
+                        // On its own lines: Word's display equation, aligned as it is.
+                        "topBottom" => {
+                            let jc = match place.align.as_str() {
+                                "left" => "left",
+                                "right" => "right",
+                                _ => "center",
+                            };
+                            // Word shows an equation as a display equation only alone on its line: line breaks
+                            // set it off from the text before and after it (MyDocs drops them when reading).
+                            let before = if index > 0 { DISPLAY_BREAK } else { "" };
+                            let after = if index + 1 < list.len() { DISPLAY_BREAK } else { "" };
+                            out.push_str(&format!(r#"{before}<m:oMathPara><m:oMathParaPr><m:jc m:val="{jc}"/></m:oMathParaPr>{math}</m:oMathPara>{after}"#));
+                        }
+                        // An equation is text in Word: to float it goes into a text box of its own.
+                        "square" | "behind" | "front" => {
+                            let xml = self.equation_box(tex, place, &math);
+                            out.push_str(&format!("<w:r>{xml}</w:r>"));
+                        }
+                        _ => out.push_str(&math),
+                    }
                 }
                 Inline::Shape(shape) => {
                     let xml = self.shape(shape);
@@ -876,27 +897,24 @@ impl Writer<'_> {
         );
         let doc_pr = format!(r#"<wp:docPr id="{id}" name="Picture {id}" descr="{}"/><wp:cNvGraphicFramePr><a:graphicFrameLocks xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" noChangeAspect="1"/></wp:cNvGraphicFramePr>"#, esc(&image.alt));
         let (wrap, align) = image.placement();
-        if wrap == "inline" {
-            return format!(r#"<w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="{w}" cy="{h}"/><wp:effectExtent l="0" t="0" r="0" b="0"/>{doc_pr}{graphic}</wp:inline></w:drawing>"#);
-        }
-        // Anchored: square or top-and-bottom pictures sit by their alignment in the column; behind and
-        // in front of the text by their offset. The paragraph is the vertical reference.
-        let dist = util::pt_to_emu(image.dist.max(0.0));
-        let position_h = match wrap {
-            "behind" | "front" => format!(r#"<wp:positionH relativeFrom="column"><wp:posOffset>{}</wp:posOffset></wp:positionH>"#, util::pt_to_emu(image.x)),
-            _ => format!(r#"<wp:positionH relativeFrom="column"><wp:align>{}</wp:align></wp:positionH>"#, if align.is_empty() { "left" } else { align }),
-        };
-        let position_v = format!(r#"<wp:positionV relativeFrom="paragraph"><wp:posOffset>{}</wp:posOffset></wp:positionV>"#, util::pt_to_emu(image.y));
-        let wrapping = match wrap {
-            "square" => r#"<wp:wrapSquare wrapText="bothSides"/>"#,
-            "topBottom" => "<wp:wrapTopAndBottom/>",
-            _ => "<wp:wrapNone/>",
-        };
-        format!(
-            r#"<w:drawing><wp:anchor distT="{dist}" distB="{dist}" distL="{dist}" distR="{dist}" simplePos="0" relativeHeight="{}" behindDoc="{}" locked="0" layoutInCell="1" allowOverlap="1"><wp:simplePos x="0" y="0"/>{position_h}{position_v}<wp:extent cx="{w}" cy="{h}"/><wp:effectExtent l="0" t="0" r="0" b="0"/>{wrapping}{doc_pr}{graphic}</wp:anchor></w:drawing>"#,
-            251658240 + id,
-            if wrap == "behind" { 1 } else { 0 }
-        )
+        let place = Place::new(wrap, align, image.x, image.y, image.dist);
+        placed_drawing(id, w, h, &doc_pr, &graphic, &place)
+    }
+
+    /// A floating equation: a text box with no fill and no line that holds only the equation (MyDocs
+    /// reads such a box back as the equation, placed as the box is).
+    fn equation_box(&mut self, tex: &str, place: &Place, math: &str) -> String {
+        let id = self.drawing_id;
+        self.drawing_id += 1;
+        // The box's size until Word fits it to the equation (spAutoFit): about one line, as wide as the TeX.
+        let tall = tex.contains("\\frac") || tex.contains("\\begin") || tex.contains("\\sum") || tex.contains("\\int");
+        let w = util::pt_to_emu((tex.chars().count() as f32 * 6.0).clamp(24.0, 420.0));
+        let h = util::pt_to_emu(if tall { 40.0 } else { 22.0 });
+        let doc_pr = format!(r#"<wp:docPr id="{id}" name="Equation {id}"/><wp:cNvGraphicFramePr/>"#);
+        let graphic = format!(
+            r#"<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:wsp><wps:cNvSpPr txBox="1"/><wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="{w}" cy="{h}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></wps:spPr><wps:txbx><w:txbxContent><w:p><w:pPr><w:spacing w:before="0" w:after="0"/></w:pPr>{math}</w:p></w:txbxContent></wps:txbx><wps:bodyPr wrap="none" lIns="0" tIns="0" rIns="0" bIns="0" anchor="ctr"><a:spAutoFit/></wps:bodyPr></wps:wsp></a:graphicData></a:graphic>"#
+        );
+        placed_drawing(id, w, h, &doc_pr, &graphic, place)
     }
 
     fn shape(&mut self, shape: &Shape) -> String {
@@ -926,9 +944,15 @@ impl Writer<'_> {
             format!(r#"<a:ln w="{}"><a:solidFill><a:srgbClr val="{}"/></a:solidFill></a:ln>"#, util::pt_to_emu(shape.stroke_width), util::ooxml_color(&shape.stroke))
         };
         let text: String = shape.text.split('\n').map(|line| format!(r#"<w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:t xml:space="preserve">{}</w:t></w:r></w:p>"#, esc(line))).collect();
-        format!(
-            r#"<w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="{w}" cy="{h}"/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:docPr id="{id}" name="Shape {id}"/><wp:cNvGraphicFramePr/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:wsp><wps:cNvSpPr/><wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="{w}" cy="{h}"/></a:xfrm><a:prstGeom prst="{prst}"><a:avLst/></a:prstGeom>{fill}{line}</wps:spPr><wps:txbx><w:txbxContent>{text}</w:txbxContent></wps:txbx><wps:bodyPr anchor="ctr"/></wps:wsp></a:graphicData></a:graphic></wp:inline></w:drawing>"#
-        )
+        let doc_pr = format!(r#"<wp:docPr id="{id}" name="Shape {id}"/><wp:cNvGraphicFramePr/>"#);
+        // A text box is a rectangle marked as one (as Word marks its own).
+        let txbox = if shape.kind == "textbox" { r#" txBox="1""# } else { "" };
+        let graphic = format!(
+            r#"<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:wsp><wps:cNvSpPr{txbox}/><wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="{w}" cy="{h}"/></a:xfrm><a:prstGeom prst="{prst}"><a:avLst/></a:prstGeom>{fill}{line}</wps:spPr><wps:txbx><w:txbxContent>{text}</w:txbxContent></wps:txbx><wps:bodyPr anchor="ctr"/></wps:wsp></a:graphicData></a:graphic>"#
+        );
+        // An older shape with only a left / right float: square on that side.
+        let place = if shape.place.is_inline() && (shape.float == "left" || shape.float == "right") { Place::new("square", &shape.float, 0.0, 0.0, 6.0) } else { shape.place.clone() };
+        placed_drawing(id, w, h, &doc_pr, &graphic, &place)
     }
 
     fn table(&mut self, out: &mut String, part: &mut Part, t: &Table) {
@@ -948,7 +972,16 @@ impl Writer<'_> {
             _ => "",
         };
         let caption = if t.caption.is_empty() { String::new() } else { format!(r#"<w:tblCaption w:val="{}"/>"#, esc(&t.caption)) };
-        out.push_str(&format!(r#"<w:tbl><w:tblPr>{style}<w:tblW w:w="0" w:type="auto"/>{jc}{borders}<w:tblLayout w:type="fixed"/><w:tblLook w:val="04A0" w:firstRow="1" w:lastRow="0" w:firstColumn="1" w:lastColumn="0" w:noHBand="0" w:noVBand="1"/>{caption}</w:tblPr><w:tblGrid>"#));
+        let floating = if t.wrap == "square" {
+            let d = util::pt_to_twips(t.dist.max(0.0));
+            let side = if t.align == "right" { "right" } else { "left" };
+            let (left, right) = if side == "right" { (d, 0) } else { (0, d) };
+            format!(r#"<w:tblpPr w:leftFromText="{left}" w:rightFromText="{right}" w:topFromText="0" w:bottomFromText="{d}" w:vertAnchor="text" w:horzAnchor="margin" w:tblpXSpec="{side}" w:tblpY="1"/><w:tblOverlap w:val="never"/>"#)
+        } else {
+            String::new()
+        };
+        let jc = if floating.is_empty() { jc } else { "" };
+        out.push_str(&format!(r#"<w:tbl><w:tblPr>{style}{floating}<w:tblW w:w="0" w:type="auto"/>{jc}{borders}<w:tblLayout w:type="fixed"/><w:tblLook w:val="04A0" w:firstRow="1" w:lastRow="0" w:firstColumn="1" w:lastColumn="0" w:noHBand="0" w:noVBand="1"/>{caption}</w:tblPr><w:tblGrid>"#));
         for w in &widths {
             out.push_str(&format!(r#"<w:gridCol w:w="{}"/>"#, util::pt_to_twips(*w)));
         }
@@ -1326,3 +1359,32 @@ fn sources_xml(doc: &Document) -> String {
     out.push_str("</b:Sources>");
     out
 }
+
+/// A drawing (picture, shape, text box) in line, or anchored: square or top-and-bottom ones sit by
+/// their alignment in the column; behind and in front of the text by their offset. The paragraph is
+/// the vertical reference.
+fn placed_drawing(id: u32, w: i64, h: i64, doc_pr: &str, graphic: &str, place: &Place) -> String {
+    if place.is_inline() {
+        return format!(r#"<w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="{w}" cy="{h}"/><wp:effectExtent l="0" t="0" r="0" b="0"/>{doc_pr}{graphic}</wp:inline></w:drawing>"#);
+    }
+    let wrap = place.wrap.as_str();
+    let dist = util::pt_to_emu(place.dist.max(0.0));
+    let position_h = match wrap {
+        "behind" | "front" => format!(r#"<wp:positionH relativeFrom="column"><wp:posOffset>{}</wp:posOffset></wp:positionH>"#, util::pt_to_emu(place.x)),
+        _ => format!(r#"<wp:positionH relativeFrom="column"><wp:align>{}</wp:align></wp:positionH>"#, if place.align.is_empty() { "left" } else { place.align.as_str() }),
+    };
+    let position_v = format!(r#"<wp:positionV relativeFrom="paragraph"><wp:posOffset>{}</wp:posOffset></wp:positionV>"#, util::pt_to_emu(place.y));
+    let wrapping = match wrap {
+        "square" => r#"<wp:wrapSquare wrapText="bothSides"/>"#,
+        "topBottom" => "<wp:wrapTopAndBottom/>",
+        _ => "<wp:wrapNone/>",
+    };
+    format!(
+        r#"<w:drawing><wp:anchor distT="{dist}" distB="{dist}" distL="{dist}" distR="{dist}" simplePos="0" relativeHeight="{}" behindDoc="{}" locked="0" layoutInCell="1" allowOverlap="1"><wp:simplePos x="0" y="0"/>{position_h}{position_v}<wp:extent cx="{w}" cy="{h}"/><wp:effectExtent l="0" t="0" r="0" b="0"/>{wrapping}{doc_pr}{graphic}</wp:anchor></w:drawing>"#,
+        251658240 + id,
+        if wrap == "behind" { 1 } else { 0 }
+    )
+}
+
+/// The line break that sets a display equation off from the text around it in its paragraph.
+const DISPLAY_BREAK: &str = r#"<w:r><w:br/></w:r>"#;

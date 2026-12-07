@@ -483,7 +483,7 @@ impl Writer {
                     "filename" => "<text:file-name/>",
                     _ => "",
                 }),
-                Inline::Equation { tex } => out.push_str(&esc(tex)),
+                Inline::Equation { tex, .. } => out.push_str(&esc(tex)),
                 Inline::Shape(shape) => out.push_str(&esc(&shape.text)),
             }
         }

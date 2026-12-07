@@ -84,6 +84,6 @@ export default {
   'print.pn.bottomLeft': '아래 왼쪽', 'print.pn.topCenter': '위 가운데', 'print.pn.topRight': '위 오른쪽',
   'print.pn.topLeft': '위 왼쪽', 'print.header': '머리글', 'print.footer': '바닥글',
   'print.hf.none': '없음', 'print.hf.title': '제목', 'print.hf.date': '날짜',
-  'print.hf.titleDate': '제목과 날짜', 'print.range.odd': '홀수 쪽', 'print.range.even': '짝수 쪽',
+  'print.hf.titleDate': '제목과 날짜', 'print.hf.custom': '직접 입력', 'print.headerText': '머리글 내용', 'print.footerText': '바닥글 내용', 'print.hfSize': '머리글·바닥글 크기', 'print.differentFirst': '첫 페이지에는 표시 안 함', 'print.gutter': '제본 여백', 'print.mirror': '마주보는 페이지(여백 대칭)', 'print.collate': '한 부씩 인쇄', 'print.pagesPerSheet': '한 장에 인쇄할 페이지', 'print.perSheet': '한 장에 {n}페이지', 'print.range.odd': '홀수 쪽', 'print.range.even': '짝수 쪽',
   'print.sheetOf': '{total}장 중 {n}장',
 };

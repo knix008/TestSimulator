@@ -91,7 +91,7 @@ pub fn paragraph_text(doc: &Document, p: &Paragraph) -> String {
             Inline::Break => out.push('\n'),
             Inline::Note { id, .. } => out.push_str(&format!("[{id}]")),
             Inline::Field { field } => out.push_str(&field_text(doc, field)),
-            Inline::Equation { tex } => out.push_str(tex),
+            Inline::Equation { tex, .. } => out.push_str(tex),
             Inline::Shape(shape) => out.push_str(&shape.text),
             Inline::Image(image) if !image.alt.is_empty() => out.push_str(&format!("[{}]", image.alt)),
             _ => {}

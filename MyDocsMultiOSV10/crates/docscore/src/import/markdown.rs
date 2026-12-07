@@ -206,7 +206,7 @@ impl Md {
             }
             Event::InlineMath(tex) | Event::DisplayMath(tex) => {
                 let p = self.open();
-                p.inlines.push(Inline::Equation { tex: tex.to_string() });
+                p.inlines.push(Inline::Equation { tex: tex.to_string(), place: Default::default() });
             }
             Event::Html(html) | Event::InlineHtml(html) => {
                 let lower = html.trim().to_ascii_lowercase();

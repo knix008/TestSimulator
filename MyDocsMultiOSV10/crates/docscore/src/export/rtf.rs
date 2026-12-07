@@ -360,7 +360,7 @@ fn paragraph(doc: &Document, tables: &mut Tables, out: &mut String, p: &Paragrap
                 };
                 out.push_str(&format!("{{\\field{{\\*\\fldinst {instr}}}{{\\fldrslt {}}}}}", encode(&field_text(doc, field))));
             }
-            Inline::Equation { tex } => out.push_str(&encode(tex)),
+            Inline::Equation { tex, .. } => out.push_str(&encode(tex)),
             Inline::Shape(shape) => out.push_str(&encode(&shape.text)),
         }
     }

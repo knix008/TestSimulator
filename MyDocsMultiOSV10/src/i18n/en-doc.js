@@ -238,5 +238,5 @@ export default {
   'wrap.front': 'In front of text', 'wrap.align.left': 'Left', 'wrap.align.center': 'Centre',
   'wrap.align.right': 'Right', 'insp.picAlign': 'Position', 'insp.picX': 'From left',
   'insp.picY': 'From top', 'insp.picXTip': 'From the left of the text column (pt); or drag the picture', 'insp.picYTip': 'From the top of its paragraph (pt); or drag the picture',
-  'insp.picDist': 'Distance from text', 'submenu.wrap': 'Wrap text', 'history.move': 'Move',
+  'insp.picDist': 'Distance from text', 'wrap.tableInline': 'Alone on its lines (no wrap)', 'tip.tableMove': 'Drag to move the table (click: select the whole table)', 'settings.tocLeader': 'Contents leader', 'settings.tocLeaderTip': 'What joins each entry of a table of contents, a list of figures or tables, or an index to its page number', 'tocLeader.dots': 'Dots ( ········ )', 'tocLeader.dashes': 'Dashes ( - - - - )', 'tocLeader.line': 'Line ( ______ )', 'tocLeader.none': 'None', 'figures.titleOf': 'List of {label}s', 'submenu.wrap': 'Wrap text', 'history.move': 'Move',
 };

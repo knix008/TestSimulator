@@ -2,6 +2,7 @@
 // shading, header rows and sorting. Everything works on the table that holds the caret, through a
 // grid that knows which cell covers which slot (merged cells cover several).
 import { selectionRange } from './format.js';
+import { setTablePlacement, tablePlacementOf } from './placement.js';
 
 export const TABLE_STYLES = ['plain', 'grid', 'striped', 'header', 'dark', 'colorful', 'minimal'];
 export const TABLE_BORDERS = ['grid', 'horizontal', 'outer', 'none'];
@@ -231,14 +232,19 @@ export function setTableBorders(root, borders) {
 export function setTableAlign(root, align) {
   const at = caretCell(root);
   if (!at) return false;
-  at.table.style.marginLeft = align === 'left' ? '' : 'auto';
-  at.table.style.marginRight = align === 'center' ? 'auto' : '';
+  // A table the text goes around stays so when it can (left or right); centred, it stands alone.
+  setTablePlacement(at.table, align === 'center' ? { wrap: 'inline', align } : { align });
   return true;
 }
 
-export function tableAlign(table) {
-  if (table.style.marginLeft === 'auto') return table.style.marginRight === 'auto' ? 'center' : 'right';
-  return 'left';
+export const tableAlign = (table) => tablePlacementOf(table).align;
+
+/** The caret's table: alone on its lines ('inline') or with the text around it ('square'). */
+export function setTableWrap(root, wrap) {
+  const at = caretCell(root);
+  if (!at) return false;
+  setTablePlacement(at.table, { wrap });
+  return true;
 }
 
 /** The first `n` rows are header rows (th, repeated on each page when printed). */

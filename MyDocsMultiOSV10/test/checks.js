@@ -763,6 +763,183 @@ const checks = [
     expect(v.body.querySelector('.shape[data-shape="star"]'), 'no star shape');
     a.updateSettings({ leftTab: 'outline' }, { quiet: true });
   }],
+  // ── objects: moved with the mouse, sized by the table's outer border, placed and captioned from the context menu
+  ['objects › a shape dragged into the text goes where the drop caret shows', async () => {
+    const v = await setDoc('<p>Alpha <span class="shape" data-shape="rect" data-w="40" data-h="20" style="display:inline-block;width:40pt;height:20pt;">S</span> beta.</p><p>Second line here.</p>');
+    const shape = v.body.querySelector('.shape');
+    const target = v.body.querySelectorAll('p')[1].firstChild;
+    const spot = document.createRange();
+    spot.setStart(target, 7); spot.setEnd(target, 8);
+    const to = spot.getBoundingClientRect();
+    const from = shape.getBoundingClientRect();
+    const at = (type, el, x, y) => el.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, button: 0, buttons: type === 'pointerup' ? 0 : 1, clientX: x, clientY: y, pointerId: 1 }));
+    at('pointerdown', shape, from.left + from.width / 2, from.top + from.height / 2);
+    at('pointermove', document.body, from.left + 30, from.top + 10);
+    at('pointermove', document.body, to.left + 1, to.top + to.height / 2);
+    const caret = document.querySelector('.drop-marker.caret');
+    expect(caret && !caret.hidden, 'no drop caret while dragging');
+    expect(Math.abs(parseFloat(caret.style.left) - to.left) < 12, () => `the caret is at x ${caret.style.left}, the spot at ${to.left}`);
+    at('pointerup', document.body, to.left + 1, to.top + to.height / 2);
+    await settle();
+    expect(!document.querySelector('.drop-marker'), 'the drop caret stayed');
+    const second = v.body.querySelectorAll('p')[1];
+    expect(second.contains(shape), () => `the shape did not move: ${v.body.innerHTML.slice(0, 200)}`);
+    expect(shape.previousSibling?.textContent === 'Second ' && shape.nextSibling?.textContent === 'line here.', () => `landed at: ${second.innerHTML}`);
+    expect(app().activeDoc().history.canUndo?.() !== false, 'no undo step');
+  }],
+  ['objects › a table moves by its handle and takes its caption along', async () => {
+    const a = app();
+    const v = await setDoc('<p>One</p><table class="grid" data-borders="grid"><tr><td>a</td><td>b</td></tr></table><p class="caption">Table <span class="field" data-field="seq:Table" contenteditable="false">1</span>: T</p><p>Two</p><p>Three</p>');
+    const table = v.body.querySelector('table');
+    const cell = table.querySelector('td');
+    const c = cell.getBoundingClientRect();
+    cell.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: c.left + 5, clientY: c.top + 5, pointerId: 1 }));
+    const handle = v.el.querySelector('.table-move-handle');
+    expect(handle && !handle.hidden, 'no move handle over the table');
+    expect(handle.title, 'the move handle has no tooltip');
+    const h = handle.getBoundingClientRect();
+    const three = [...v.body.querySelectorAll('p')].find((p) => p.textContent === 'Three').getBoundingClientRect();
+    const at = (type, el, x, y) => el.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, button: 0, buttons: type === 'pointerup' ? 0 : 1, clientX: x, clientY: y, pointerId: 1 }));
+    at('pointerdown', handle, h.left + 4, h.top + 4);
+    at('pointermove', document.body, h.left + 20, h.top + 20);
+    at('pointermove', document.body, three.left + 10, three.bottom - 2);
+    const line = document.querySelector('.drop-marker.line');
+    expect(line && !line.hidden, 'no drop line while dragging the table');
+    at('pointerup', document.body, three.left + 10, three.bottom - 2);
+    await settle();
+    const order = [...v.body.children].map((el) => (el.tagName === 'TABLE' ? 'table' : el.textContent));
+    expect(order.join(' | ') === 'One | Two | Three | table | Table 1: T', () => `order after the move: ${order.join(' | ')}`);
+    a.undo();
+    await settle();
+    expect(v.body.children[1].tagName === 'TABLE', 'undo did not bring the table back');
+  }],
+  ['objects › the table\'s outer border sizes every column and row in proportion', async () => {
+    const v = await setDoc('<table class="grid" data-borders="grid" style="width:180pt;table-layout:fixed"><colgroup><col style="width:60pt"><col style="width:120pt"></colgroup><tr style="height:20pt"><td>a</td><td>b</td></tr><tr style="height:40pt"><td>c</td><td>d</td></tr></table><p>after</p>');
+    const table = v.body.querySelector('table');
+    const z = v.zoom;
+    const PT = 4 / 3;
+    const at = (type, el, x, y) => el.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, button: 0, buttons: type === 'pointerup' ? 0 : 1, clientX: x, clientY: y, pointerId: 1 }));
+    const widths = () => [...table.querySelectorAll('col')].map((col) => parseFloat(col.style.width));
+    // The right edge: 90 pt wider, both columns ×1.5.
+    let r = table.getBoundingClientRect();
+    const lastCell = table.rows[0].cells[1];
+    at('pointerdown', lastCell, r.right - 1, r.top + 8);
+    at('pointermove', document.body, r.right - 1 + 90 * PT * z, r.top + 8);
+    at('pointerup', document.body, r.right - 1 + 90 * PT * z, r.top + 8);
+    await settle();
+    const [w1, w2] = widths();
+    expect(Math.abs(w1 - 90) < 2 && Math.abs(w2 - 180) < 3, () => `columns after the right edge: ${w1}, ${w2} (want 90, 180)`);
+    // The bottom edge: 30 pt taller, both rows ×1.5.
+    r = table.getBoundingClientRect();
+    const h0 = [...table.rows].map((row) => row.getBoundingClientRect().height / z / PT);
+    const bottomCell = table.rows[1].cells[0];
+    at('pointerdown', bottomCell, r.left + 10, r.bottom - 1);
+    at('pointermove', document.body, r.left + 10, r.bottom - 1 + 30 * PT * z);
+    at('pointerup', document.body, r.left + 10, r.bottom - 1 + 30 * PT * z);
+    await settle();
+    const h1 = [...table.rows].map((row) => parseFloat(row.style.height));
+    const k = (h0[0] + h0[1] + 30) / (h0[0] + h0[1]);
+    expect(Math.abs(h1[0] - h0[0] * k) < 1.5 && Math.abs(h1[1] - h0[1] * k) < 1.5, () => `rows after the bottom edge: ${h1} (from ${h0.map((x) => x.toFixed(1))}, ×${k.toFixed(2)})`);
+    expect(Math.abs(h1[1] / h1[0] - h0[1] / h0[0]) < 0.05, 'the rows did not keep their shares');
+  }],
+  ['objects › the context menu places pictures, shapes, equations and tables and adds their captions', async () => {
+    const v = await setDoc('<p>Text <span class="shape" data-shape="rect" data-w="40" data-h="20" style="display:inline-block;width:40pt;height:20pt;">S</span> more.</p><p>Eq <span class="math" data-tex="x" contenteditable="false">x</span> end.</p><table class="grid" data-borders="grid"><tr><td>a</td><td>b</td></tr></table><p>last</p>');
+    const menu = (el) => {
+      const r = el.getBoundingClientRect();
+      el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 3, clientY: r.top + 3, button: 2 }));
+    };
+    const wrapLabel = await tr('submenu.wrap');
+    const captionLabel = await tr('cmd.caption');
+    // A shape: text around it on the right.
+    const shape = v.body.querySelector('.shape');
+    menu(shape);
+    await menuPick(wrapLabel);
+    await menuPick(await tr('wrap.square'));
+    expect(shape.dataset.wrap === 'square' && shape.style.float === 'left', () => `shape placement: ${shape.dataset.wrap} ${shape.style.float}`);
+    // Its caption goes under its paragraph.
+    menu(shape);
+    await menuPick(captionLabel);
+    let box = await dialogBox();
+    fill(box, { text: 'A box' });
+    press(box, 'ok');
+    await settle();
+    const after = shape.closest('p').nextElementSibling;
+    expect(after?.matches('p.caption') && after.textContent.includes('A box') && after.querySelector('[data-field^="seq:"]'), () => `no caption under the shape: ${after?.outerHTML}`);
+    // An equation: on its own lines, centred; its caption says Equation.
+    const math = v.body.querySelector('.math');
+    menu(math);
+    await menuPick(wrapLabel);
+    await menuPick(await tr('wrap.topBottom'));
+    expect(math.dataset.wrap === 'topBottom' && math.style.display === 'block', () => `equation placement: ${math.dataset.wrap}`);
+    menu(math);
+    await menuPick(captionLabel);
+    box = await dialogBox();
+    expect(box.querySelector('[data-field="label"]').value === await tr('caption.equation'), 'the caption of an equation is not labelled Equation');
+    press(box, 'cancel');
+    await settle();
+    // A table: the text around it, then on the right.
+    const cell = v.body.querySelector('td');
+    menu(cell);
+    await menuPick(wrapLabel);
+    await menuPick(await tr('wrap.square'));
+    const table = v.body.querySelector('table');
+    expect(table.dataset.wrap === 'square' && table.style.float === 'left', () => `table placement: ${table.dataset.wrap} ${table.style.float}`);
+    menu(cell);
+    await menuPick(wrapLabel);
+    await menuPick(await tr('wrap.align.right'));
+    expect(table.style.float === 'right', 'the table did not go right');
+    menu(cell);
+    await menuPick(captionLabel);
+    box = await dialogBox();
+    expect(box.querySelector('[data-field="label"]').value === await tr('caption.table'), 'the caption of a table is not labelled Table');
+    fill(box, { text: 'Numbers' });
+    press(box, 'ok');
+    await settle();
+    expect(table.nextElementSibling?.matches('p.caption') && table.nextElementSibling.textContent.includes('Numbers'), 'no caption under the table');
+    // Insert is in the context menu too.
+    menu(v.body.querySelector('p:last-child'));
+    await menuPick(await tr('menu.insert'));
+    await menuItem(await tr('cmd.shapes'));
+    await menuItem(await tr('cmd.toc'));
+    await menuItem(await tr('cmd.figureList'));
+    app().api.closeMenu?.();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await settle();
+  }, { web: true }],
+  ['toc › contents and lists of figures fill in by themselves: entries, leader, page numbers', async () => {
+    const a = app();
+    a.updateSettings({ view: 'print', tocLeader: 'dots' }, { quiet: true });
+    const label = await tr('caption.table');
+    const v = await setDoc(`<p>start</p><h1>Alpha</h1><p>x</p><h2>Beta</h2><p class="caption">${label} <span class="field" data-field="seq:${label}" contenteditable="false">1</span>: Prices</p>`);
+    caretAt(v.body.firstElementChild, 0);
+    await exec('toc');
+    const toc = v.body.querySelector('.toc[data-toc]:not([data-label])');
+    expect(toc, 'no table of contents');
+    const entry = [...toc.querySelectorAll('p.l1')].find((p) => p.textContent.includes('Alpha'));
+    expect(entry, 'no entry for the heading');
+    const page = entry.querySelector('.toc-page');
+    expect(/^\d+$/.test(page?.textContent ?? ''), () => `no page number: "${page?.textContent}"`);
+    const leader = getComputedStyle(page, '::before');
+    expect(leader.borderBottomStyle === 'dotted' && parseFloat(leader.width) > 20, () => `the leader: ${leader.borderBottomStyle}, ${leader.width}`);
+    // A new heading shows up without Update.
+    a.edit('test', () => { v.body.insertAdjacentHTML('beforeend', '<h1>Gamma</h1>'); });
+    await until(() => toc.textContent.includes('Gamma'), 3000, 'the new heading in the contents');
+    // The leader setting.
+    a.updateSettings({ tocLeader: 'dashes' }, { quiet: true });
+    await settle();
+    expect(toc.dataset.leader === 'dashes' && getComputedStyle(toc.querySelector('.toc-page'), '::before').borderBottomStyle === 'dashed', 'the dashes setting did not apply');
+    a.updateSettings({ tocLeader: 'dots' }, { quiet: true });
+    // A list of tables, made from the captions, titled for them.
+    caretAt(v.body.lastElementChild, -1);
+    const done = exec('figureList');
+    const box = await dialogBox();
+    box.querySelector('[data-field="label"]').value = label;
+    press(box, 'ok');
+    await done;
+    const list = await until(() => v.body.querySelector(`.toc[data-label="${label}"]`), 2000, 'the list of tables');
+    expect(list.querySelector('.toc-title').textContent === (await mod('/src/i18n.js')).t('figures.titleOf', { label }), () => `title: ${list.querySelector('.toc-title').textContent}`);
+    expect(list.textContent.includes('Prices') && /\d$/.test(list.querySelector('p.l1').textContent), () => `list: ${list.textContent}`);
+  }, { web: true }],
 ];
 
 // ─────────────────────────────────────────────────────────────── every command, one check each
@@ -1011,7 +1188,9 @@ const commandChecks = [
     await done;
   }, WEB],
   ['file', 'print', 'opens the print window (printer, pages, preview)', async () => {
+    app().updateSettings({ view: 'print' }, { quiet: true });
     await setDoc();
+    await exec('toc');
     const done = exec('print');
     const box = await dialogBox('print');
     expect(box.querySelector('.print-setup'), 'no print settings');
@@ -1025,6 +1204,33 @@ const commandChecks = [
       expect(o.overflowX === 'hidden' && o.overflowY === 'hidden', () => `the preview page can scroll (${el.tagName} overflow ${o.overflowX}/${o.overflowY})`);
     }
     expect(pd.querySelector('style')?.textContent.includes('h1'), 'the document styles are missing from the print');
+    // The table of contents prints as the editor shows it: entries, leader, page numbers.
+    const tocPage = pd.querySelector('.toc .toc-page');
+    expect(/^\d+$/.test(tocPage?.textContent ?? ''), () => `the printed contents have no page number: ${pd.querySelector('.toc')?.outerHTML.slice(0, 200)}`);
+    expect(pd.defaultView.getComputedStyle(tocPage, '::before').borderBottomStyle === 'dotted', 'the printed contents have no leader');
+    // The finer page setup: a gutter with mirrored margins, a custom header, nothing on the first page.
+    const setField = (key, value) => {
+      const el = box.querySelector(`[data-print="${key}"], [data-print-num="${key}"], [data-print-text="${key}"]`);
+      expect(el, `no print option ${key}`);
+      if (el.type === 'checkbox') el.checked = value; else el.value = String(value);
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+    setField('gutter', 10);
+    setField('mirror', true);
+    setField('header', 'custom');
+    setField('headerCustom', 'My header');
+    setField('differentFirst', true);
+    // A printer of this machine (not the system dialog): copies, collate, pages per sheet.
+    if (box.querySelector('[data-print-num="copies"]')) expect(box.querySelector('[data-print="pagesPerSheet"]'), 'no pages-per-sheet choice');
+    const style = await until(() => { const f = box.querySelector('iframe.pw-page'); return f?.srcdoc.includes('@page :left') && f.srcdoc; }, 4000, 'the mirrored page rule');
+    expect(style.includes('@page :first') && style.includes('"My header"'), 'no first-page or custom header rule');
+    const opts = (await mod('/src/ui/printwindow.js')).loadPrintOptions();
+    const pm = (await mod('/src/ui/printwindow.js')).pageMargins;
+    const [, r1, , l1] = pm({ ...opts, kind: 'document' }, 1);
+    const [, r2, , l2] = pm({ ...opts, kind: 'document' }, 2);
+    const [, mr, , ml] = (await mod('/src/ui/printwindow.js')).marginsOf(opts);
+    expect(l1 === ml + 10 && r1 === mr && l2 === mr && r2 === ml + 10, () => `margins: page 1 ${l1}/${r1}, page 2 ${l2}/${r2} (paper ${ml}/${mr} + gutter 10)`);
+    for (const [key, value] of [['gutter', 0], ['mirror', false], ['header', 'none'], ['differentFirst', false]]) setField(key, value);
     press(box, 'cancel');
     await done;
   }, WEB],

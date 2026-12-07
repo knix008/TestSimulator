@@ -138,6 +138,8 @@ html.is-dialog-window #app { display: none; }
 /* One list without group headings, compact enough that the column never needs a scroll bar. */
 .print-setup { gap: 0; padding: 6px 14px 8px; overflow-y: auto; }
 .print-row { min-height: 34px; padding: 1px 0; }
+/* A row that belongs to the one above it (collate under copies, the text of a custom header). */
+.print-row.print-sub .print-label { padding-left: 14px; }
 .print-row.two .print-control { display: flex; gap: 6px; }
 .print-row.two .print-control > .stepper { flex: 1 1 0; width: auto; min-width: 0; }
 .print-row.two .stepper .stepper-value { min-width: 0 !important; width: 100% !important; padding: 0 2px; text-align: center; }

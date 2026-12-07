@@ -372,7 +372,12 @@ pub enum Inline {
     /// page, pages, date, time, title, author, filename.
     Field { field: String },
     /// An equation as TeX-like text (shown with MathML in the editor).
-    Equation { tex: String },
+    Equation {
+        tex: String,
+        /// How the text goes around it (in line by default).
+        #[serde(default, skip_serializing_if = "Place::is_inline")]
+        place: Place,
+    },
     /// A shape or text box drawn as SVG (Pages' shapes, Word's shapes).
     Shape(Shape),
 }
@@ -514,6 +519,43 @@ impl Image {
     }
 }
 
+/// Where a shape or an equation sits in the text: the same choices as a picture's (`Image::wrap` …).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Place {
+    /// "" (in line), square, topBottom, behind, front.
+    pub wrap: String,
+    /// left, center, right (square: left / right; top and bottom: all three).
+    pub align: String,
+    /// Behind / in front of the text: the offset (pt) from its paragraph.
+    pub x: f32,
+    pub y: f32,
+    /// The space between it and the text around it (pt).
+    pub dist: f32,
+}
+
+impl Place {
+    pub fn is_inline(&self) -> bool {
+        !matches!(self.wrap.as_str(), "square" | "topBottom" | "behind" | "front")
+    }
+
+    /// A placement with only the values that mean something for its wrap.
+    pub fn new(wrap: &str, align: &str, x: f32, y: f32, dist: f32) -> Place {
+        let wrap = match wrap {
+            "square" | "topBottom" | "behind" | "front" => wrap,
+            _ => return Place::default(),
+        };
+        let align = match (wrap, align) {
+            ("square", "right") => "right",
+            ("square", _) => "left",
+            ("topBottom", "left" | "center" | "right") => align,
+            ("topBottom", _) => "left",
+            _ => "",
+        };
+        Place { wrap: wrap.into(), align: align.into(), x, y, dist }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Shape {
@@ -526,6 +568,9 @@ pub struct Shape {
     pub stroke_width: f32,
     pub text: String,
     pub float: String,
+    /// How the text goes around it (in line by default).
+    #[serde(skip_serializing_if = "Place::is_inline")]
+    pub place: Place,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
@@ -538,6 +583,10 @@ pub struct Table {
     pub borders: String,
     /// left, center, right.
     pub align: String,
+    /// "" (alone on its lines) or square (the text goes around it, on the side away from `align`).
+    pub wrap: String,
+    /// The space between a square table and the text around it (pt).
+    pub dist: f32,
     /// Named look: plain, grid, striped, header, dark, colorful …
     pub style: String,
     /// The first row repeats on each page (and is a header row).

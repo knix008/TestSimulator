@@ -10,7 +10,9 @@
 // zoom is a transform, so every measurement here is in unzoomed pixels.
 import { escapeHtml } from '../ui/dom.js';
 import { tableEdgeAt, dragTableEdge } from './tableresize.js';
-import { movable, dragPicture } from './placement.js';
+import { movable, dragPicture, OBJECT_SELECTOR } from './placement.js';
+import { dragIntoText, dragTable } from './objectmove.js';
+import { icon } from '../icons.js';
 import { layoutTabs } from './tabs.js';
 import { styleSheetOf } from './styles.js';
 
@@ -77,6 +79,7 @@ export class DocView {
           <div class="doc-body" contenteditable="true" role="textbox" aria-multiline="true" spellcheck="true"></div>
           <div class="doc-notes-wrap" hidden><div class="notes-rule" contenteditable="false"></div><div class="doc-notes" contenteditable="true" spellcheck="true"></div></div>
         </div>
+        <button type="button" class="table-move-handle" tabindex="-1" hidden>${icon('moveHandle')}</button>
         <div class="object-frame" hidden><span class="object-handle" data-handle="se"></span><span class="object-handle" data-handle="e"></span><span class="object-handle" data-handle="s"></span></div>
       </div></div>`;
     host.appendChild(this.el);
@@ -88,6 +91,10 @@ export class DocView {
     this.notesWrap = this.el.querySelector('.doc-notes-wrap');
     this.notes = this.el.querySelector('.doc-notes');
     this.frame = this.el.querySelector('.object-frame');
+    // A table is moved by the handle at its top-left corner (shown while the pointer is over the table).
+    this.tableHandle = this.el.querySelector('.table-move-handle');
+    this.tableHandle.title = hooks.text?.('tableMove') ?? '';
+    this.handleTable = null;
     this.pushStyle = document.createElement('style');
     this.pushStyle.dataset.pushes = String(pushStyleId += 1);
     this.pushKey = `p${pushStyleId}-`;
@@ -616,7 +623,7 @@ export class DocView {
     const x = event.clientX;
     const y = event.clientY;
     const inside = (el) => { const r = el.getBoundingClientRect(); return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom; };
-    const hits = [...this.body.querySelectorAll('img[data-wrap="behind"]')].filter(inside);
+    const hits = [...this.body.querySelectorAll(':is(img, .shape, .math)[data-wrap="behind"]')].filter(inside);
     if (!hits.length) return null;
     if (hits.includes(this.object)) return this.object;
     const range = document.caretRangeFromPoint?.(x, y);
@@ -716,6 +723,19 @@ export class DocView {
     this.stack.addEventListener('pointerdown', (event) => {
       const handle = event.target.closest('.object-handle');
       if (handle) { this.startResize(event, handle.dataset.handle); return; }
+      // The table's move handle: drag the table between the blocks (a click selects the whole table).
+      if (event.target.closest('.table-move-handle') && this.handleTable?.isConnected) {
+        if (event.button !== 0) return;
+        const table = this.handleTable;
+        this.selectObject(null);
+        dragTable(event, table, () => { this.showTableHandle(null); this.layout(); this.hooks.onInput?.(this.body, 'move'); }, () => {
+          const range = document.createRange();
+          range.selectNode(table);
+          getSelection().removeAllRanges();
+          getSelection().addRange(range);
+        });
+        return;
+      }
       // A table's column or row border: drag it to resize.
       const edge = event.button === 0 ? tableEdgeAt(event, this.body) : null;
       if (edge) {
@@ -725,9 +745,18 @@ export class DocView {
       if (this.editingPart && !this.editingPart.el.contains(event.target)) { this.finishPartEdit(); }
       const object = event.target.closest?.('.doc-body img, .doc-notes img, .doc-body .shape, .doc-body .math, .sheet-part.editing img') ?? this.behindAt(event);
       this.selectObject(object ?? null);
-      // A picture behind or in front of the text moves with the mouse.
-      if (object && event.button === 0 && movable(object)) {
+      if (!object || event.button !== 0) return;
+      // A picture, shape or equation behind or in front of the text moves freely with the mouse.
+      if (movable(object)) {
         dragPicture(event, object, this.zoom, () => { this.layout(); this.hooks.onInput?.(this.body, 'move'); }, () => this.placeFrame());
+        return;
+      }
+      // One in the text is dragged to another place in it (a caret shows where it goes). A text box
+      // is typed in: it is taken by its border.
+      if (this.body.contains(object) && this.grabbable(object, event)) {
+        event.preventDefault();
+        this.body.focus({ preventScroll: true });
+        dragIntoText(event, object, this.body, () => { this.layout(); this.placeFrame(); this.hooks.onInput?.(this.body, 'move'); });
       }
     });
     // Over a table's border the pointer becomes a resize arrow.
@@ -736,7 +765,19 @@ export class DocView {
       const edge = event.target.closest?.('table') ? tableEdgeAt(event, this.body) : null;
       this.body.classList.toggle('edge-col', edge?.kind === 'col');
       this.body.classList.toggle('edge-row', edge?.kind === 'row');
+      this.body.classList.toggle('edge-corner', edge?.kind === 'corner');
     });
+    // The table move handle follows the pointer from table to table.
+    this.stack.addEventListener('pointermove', (event) => {
+      if (event.buttons || event.target.closest('.table-move-handle')) return;
+      const table = event.target.closest?.('table');
+      if (table && this.body.contains(table) && !table.closest('.toc') && table.parentElement?.closest('table') == null) { this.showTableHandle(table); return; }
+      if (this.handleTable && !this.near(this.handleTable, event, 24)) this.showTableHandle(null);
+    });
+    this.el.addEventListener('pointerleave', () => this.showTableHandle(null));
+    this.body.addEventListener('input', () => this.showTableHandle(null));
+    // Objects are moved by the editor's own drag (above), never the browser's.
+    this.body.addEventListener('dragstart', (event) => { if (event.target.closest?.(OBJECT_SELECTOR)) event.preventDefault(); });
     // A tick in a check list.
     this.body.addEventListener('click', (event) => {
       const box = event.target.closest?.('li > input[type="checkbox"]');
@@ -760,6 +801,31 @@ export class DocView {
   renumberNotesSoon() {
     clearTimeout(this.noteTimer);
     this.noteTimer = setTimeout(() => this.renumberNotes(), 150);
+  }
+
+  /** Whether a press on `object` takes it (a text box only by its border: inside, it is typed in). */
+  grabbable(object, event) {
+    if (!object.matches('.shape[data-shape="textbox"]')) return true;
+    const r = object.getBoundingClientRect();
+    const edge = 6;
+    return event.clientX - r.left < edge || r.right - event.clientX < edge || event.clientY - r.top < edge || r.bottom - event.clientY < edge;
+  }
+
+  /** Whether the pointer is within `pad` screen pixels of `el`. */
+  near(el, event, pad) {
+    const r = el.getBoundingClientRect();
+    return event.clientX >= r.left - pad && event.clientX <= r.right + pad && event.clientY >= r.top - pad && event.clientY <= r.bottom + pad;
+  }
+
+  /** Shows the move handle at the top-left corner of `table` (null hides it). */
+  showTableHandle(table) {
+    this.handleTable = table;
+    this.tableHandle.hidden = !table;
+    if (!table) return;
+    const rect = table.getBoundingClientRect();
+    const stack = this.stack.getBoundingClientRect();
+    const z = this.zoom;
+    Object.assign(this.tableHandle.style, { left: `${(rect.left - stack.left) / z - 18}px`, top: `${(rect.top - stack.top) / z - 18}px` });
   }
 
   pointToStack(event) {

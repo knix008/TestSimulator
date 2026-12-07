@@ -221,7 +221,7 @@ fn inline_md(doc: &Document, list: &[Inline]) -> String {
             Inline::Tab => out.push_str("    "),
             Inline::Note { id, .. } => out.push_str(&format!("[^{id}]")),
             Inline::Field { field } => out.push_str(&field_text(doc, field)),
-            Inline::Equation { tex } => out.push_str(&format!("${tex}$")),
+            Inline::Equation { tex, .. } => out.push_str(&format!("${tex}$")),
             Inline::Shape(shape) => out.push_str(&escape(&shape.text)),
         }
     }
