@@ -50,11 +50,81 @@ def _format(exc):
     return ''.join(te.format()).rstrip('\n')
 
 
-def run(src, filename='<console>', mode='exec', fresh=False):
+_HIDDEN = {'App', 'Gui', 'Part', 'Sketcher', 'Mesh', 'Draft', 'Spreadsheet', 'Units', 'Vector', 'Placement', 'Rotation', 'Matrix'}
+
+
+def _short(value):
+    try:
+        text = repr(value)
+    except BaseException:  # noqa: BLE001 - a value that cannot show itself
+        text = '<?>'
+    return text if len(text) <= 160 else text[:157] + '...'
+
+
+class _Debugger:
+    """The macro debugger: stops at breakpoints and steps line by line in the macro's own file. At each stop it
+    asks the program (debug.pause) what to do: continue, into (the next line anywhere in the macro), over (the
+    next line in this function or its caller), out (the next line in a caller) or stop."""
+
+    def __init__(self, filename, breakpoints, step):
+        self.filename = filename
+        self.breakpoints = set(int(b) for b in breakpoints)
+        self.mode = 'into' if step else 'continue'
+        self.target = 0
+
+    def depth(self, frame):
+        d = 0
+        while frame is not None:
+            if frame.f_code.co_filename == self.filename:
+                d += 1
+            frame = frame.f_back
+        return d
+
+    def trace(self, frame, event, arg):
+        if frame.f_code.co_filename != self.filename:
+            return None
+        return self.local
+
+    def local(self, frame, event, arg):
+        if event == 'line':
+            line = frame.f_lineno
+            d = self.depth(frame)
+            if (line in self.breakpoints or self.mode == 'into' or (self.mode == 'over' and d <= self.target)
+                    or (self.mode == 'out' and d < self.target)):
+                self.pause(frame, line, d)
+        return self.local
+
+    def pause(self, frame, line, d):
+        import _bridge
+        names = {}
+        for k, v in list(frame.f_locals.items()):
+            if k.startswith('__') or k in _HIDDEN or type(v).__name__ in ('module', 'function', 'type', 'builtin_function_or_method'):
+                continue
+            names[k] = _short(v)
+            if len(names) >= 60:
+                break
+        where = frame.f_code.co_name
+        answer = _bridge.call('debug.pause', file=self.filename, line=line, depth=d, where=where, vars=names) or {}
+        if isinstance(answer.get('breakpoints'), list):
+            self.breakpoints = set(int(b) for b in answer['breakpoints'])
+        action = answer.get('action') or 'continue'
+        if action == 'stop':
+            sys.settrace(None)
+            raise KeyboardInterrupt
+        self.mode = action
+        self.target = d
+
+
+def run(src, filename='<console>', mode='exec', fresh=False, debug=None):
     """Runs source text. mode 'console': like the interactive prompt (the last expression's value is printed).
-    fresh: a namespace of its own (macro files), with __file__ set."""
+    fresh: a namespace of its own (macro files), with __file__ set. debug: JSON text {breakpoints: [lines],
+    step: bool} runs it under the debugger (src/py/app-python.js answers each stop)."""
     import _bridge
     _remember(src, filename)
+    debugger = None
+    if debug:
+        spec = json.loads(debug)
+        debugger = _Debugger(filename, spec.get('breakpoints') or [], bool(spec.get('step')))
     ns = NS
     if fresh:
         ns = dict(NS)
@@ -68,7 +138,15 @@ def run(src, filename='<console>', mode='exec', fresh=False):
         last = None
         if mode == 'console' and tree.body and isinstance(tree.body[-1], ast.Expr):
             last = ast.Expression(tree.body.pop().value)
-        exec(compile(tree, filename, 'exec'), ns)
+        code = compile(tree, filename, 'exec')
+        if debugger is not None:
+            sys.settrace(debugger.trace)
+            try:
+                exec(code, ns)
+            finally:
+                sys.settrace(None)
+        else:
+            exec(code, ns)
         if last is not None:
             value = eval(compile(last, filename, 'eval'), ns)
             if _bridge.waiting():

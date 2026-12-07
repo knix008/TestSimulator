@@ -24,13 +24,14 @@ import { loadKernel, kernelReady, rep, vertexPoints } from './cad/kernel.js';
 import { Viewport } from './view/viewport.js';
 import { Scene, pickToSelection, selectionToHit } from './view/scene.js';
 import { SketchEditor } from './view/sketcher.js';
-import { addRelation, byId, analyse, createSketchGeometry, addRectangle, addCircle, addLine } from './cad/sketch.js';
+import { addRelation, byId, analyse, createSketchGeometry, addRectangle, addCircle, addLine, removeEntities } from './cad/sketch.js';
 import { checkSketch } from './cad/sketch-repair.js';
+import { copyElements, pasteElements, parseElements } from './cad/sketch-gaps.js';
 import { treeHtml } from './ui/tree.js';
 import { propertiesHtml, readPropInput } from './ui/props.js';
 import { formHtml, readField, objectForm } from './ui/task.js';
 import { addRecent, loadRecent, loadRecentDirs, removeRecent, storeRecent, storeRecentDirs } from './domain/recent.js';
-import { loadSettings, storeSettings, PANEL_MIN, PANEL_MAX, SESSION_KEY, STORAGE_KEY, RECENT_KEY, RECENT_DIRS_KEY, ANIMATIONS, BOTTOM_MAX_SHARE } from './domain/settings.js';
+import { loadSettings, normalizeSettings, storeSettings as storeSettingsNow, PANEL_MIN, PANEL_MAX, SESSION_KEY, STORAGE_KEY, RECENT_KEY, RECENT_DIRS_KEY, ANIMATIONS, BOTTOM_MAX_SHARE } from './domain/settings.js';
 import { switchFlag } from './flags.js';
 import { getLanguage, setLanguage, t } from './i18n.js';
 import { constraintName, elementName, sketchToolName } from './i18n/sketch-words.js';
@@ -48,6 +49,8 @@ import { buildMenu, contextMenuFor } from './ui/context-menus.js';
 import { startBoard } from './ui/startboard.js';
 import { STEPS as TUTORIAL_STEPS, Tutorial } from './ui/tutorial.js';
 import { DOC_KINDS, docLabel, docWindowTitle } from './domain/helpdocs.js';
+/** Settings are kept, except in safe mode. */
+const storeSettings = (storage, settings) => (SAFE_MODE ? true : storeSettingsNow(storage, settings));
 import { docPrintParams } from './ui/docprint.js';
 import { SAMPLES, buildSample } from './samples/index.js';
 import { addToBody, activeBody, createBody } from './wb/partdesign.js';
@@ -58,6 +61,7 @@ import { pyCreate, pySetProp, pyFinal, pyCommand, pyMacro } from './py/record.js
 import { pySketchEdit, jsSketchEdit } from './py/record-sketch.js';
 import { ScadEditor, showCheatSheet as showScadCheatSheet, startScadFileSupport, linkScadFile } from './ui/scad-editor.js';
 import { pickPoints as pickDraftPoints } from './view/draft-tool.js';
+import { ViewWindows } from './ui/view-windows.js';
 
 const root = document.querySelector('#app');
 const desktop = native.isDesktop();
@@ -74,8 +78,13 @@ const directoryOf = (path) => { const p = String(path ?? ''); const i = Math.max
 
 let tabCounter = 0;
 
+/** Safe mode (Help › Restart in safe mode): default settings that are not stored, no add-ons. */
+const SAFE_MODE = new URLSearchParams(globalThis.location?.search ?? '').has('safe');
+
+/** Window › New 3D view …: made on first use (src/ui/view-windows.js). */
+let viewWindowsInstance = null;
 const state = {
-  settings: loadSettings(globalThis.localStorage),
+  settings: SAFE_MODE ? normalizeSettings({}, globalThis.navigator?.language?.toLowerCase().startsWith('ko') === false ? 'en' : 'ko') : loadSettings(globalThis.localStorage),
   docs: [],             // { id, doc, path, name, dirty, handle, camera, centerTab }
   active: null,
   showStart: true,
@@ -226,16 +235,23 @@ function scheduleRecompute(delay = 30) {
 }
 
 let recomputing = null;
-async function recompute({ force = false } = {}) {
+/** A link to another open document (src/wb/std-more.js): that document's result of `name`, or null. */
+function externalResult(docLabel, name) {
+  const tab = state.docs.find((t) => t.doc.label === docLabel || docName(t) === docLabel || t.doc.name === docLabel);
+  return tab?.doc.results.get(name) ?? null;
+}
+async function recompute({ force = false, explicit = false } = {}) {
   const tab = activeTab();
   if (!tab) return null;
   if (recomputing) { await recomputing.catch(() => {}); }
   await ensureKernel();
   const doc = tab.doc;
+  // Skip recompute (Edit menu): only Recompute (Ctrl+R) and Force recompute build; the rest waits, marked out of date.
+  if (doc.meta.skipRecompute && !force && !explicit && doc.results.size) { syncScene(); renderPanels(); return null; }
   if (!force && !doc.needsRecompute() && doc.results.size === doc.order.length) { syncScene(); renderPanels(); return null; }
   setBusy(1, tr('다시 계산하는 중…', 'Recomputing…'));
   const started = performance.now();
-  recomputing = doc.recompute({ force, kernel: rep });
+  recomputing = doc.recompute({ force, kernel: rep, extra: { external: externalResult } });
   let result = null;
   try {
     result = await recomputing;
@@ -278,6 +294,8 @@ function mountViewport() {
     onDoubleClick: (hit) => onViewportDoubleClick(hit),
     onCamera: () => { if (state.editing?.editor) { clearTimeout(mountViewport.grid); mountViewport.grid = setTimeout(() => state.editing?.editor?.render(), 60); } },
     tool: () => state.editing?.editor ?? api.viewTool ?? null,
+    // Part › Selection filter: clicks pick only vertices, edges or faces (null: anything).
+    pickKinds: () => (state.selFilter && !state.editing ? [state.selFilter] : null),
     invertZoom: () => state.settings.invertZoom,
     orbitMode: () => state.settings.orbitMode,
     orbitSpeed: () => state.settings.orbitSpeed,
@@ -309,8 +327,10 @@ function syncScene({ fit = false } = {}) {
   const hidden = new Set(state.editing ? [state.editing.name] : []);
   scene.sync(doc, { hidden, fit });
   viewport.setSelection(state.selection.filter((s) => doc?.get(s.obj)).map(selectionToHit));
+  refreshSelectionBoxes();
   if (state.editing?.editor) state.editing.editor.render();
   scadEditor?.sync();
+  if (viewWindowsInstance?.list.length) viewWindowsInstance.syncAll();
 }
 
 /**
@@ -339,15 +359,31 @@ function onViewportPick(hit, e) {
   if (state.task?.pickInto) { taskPick(item); return; }
   if (add) {
     const i = state.selection.findIndex((s) => s.obj === item.obj && s.sub === item.sub);
-    select(i >= 0 ? state.selection.filter((_, k) => k !== i) : [...state.selection, item]);
-  } else select([item]);
+    select(i >= 0 ? state.selection.filter((_, k) => k !== i) : [...state.selection, item], { reveal: true });
+  } else select([item], { reveal: true });
 }
 
 function onViewportDoubleClick(hit) {
   const item = pickToSelection(hit);
   if (!item || state.editing) return;
   const obj = currentDoc()?.get(item.obj);
-  if (obj) openObject(obj.name);
+  if (obj) openByEditMode(obj.name);
+}
+
+/** A double click opens an object the way Edit › Double-click edit mode says: its editor, placement, a cut or its colour. */
+function openByEditMode(name) {
+  const mode = state.settings.userEditMode ?? 'default';
+  if (mode === 'default') return openObject(name);
+  select([{ obj: name, sub: '' }]);
+  if (mode === 'transform') return editPlacement();
+  if (mode === 'color') return pickColor();
+  if (mode === 'cutting') {
+    const b = currentDoc()?.shapeInfo(name)?.BoundBox;
+    const n = viewport ? viewport.dir.clone().negate().toArray() : [0, 0, -1];
+    const c = b ? [(b.XMin + b.XMax) / 2, (b.YMin + b.YMax) / 2, (b.ZMin + b.ZMax) / 2] : [0, 0, 0];
+    return setSection({ normal: n, offset: -(n[0] * c[0] + n[1] * c[1] + n[2] * c[2]) });
+  }
+  return openObject(name);
 }
 
 /** Double click in the tree or the view: a sketch opens for editing, a sheet or page in its tab, else its task panel. */
@@ -373,18 +409,69 @@ function renderPreselection(hit) {
 
 // ───────────────────────── selection
 
-function select(list, { reveal = false } = {}) {
+/** Selection history (Edit › Selection back / forward): earlier selections, newest last. */
+const selHistory = { back: [], forward: [], muted: false };
+const sameSelection = (a, b) => a.length === b.length && a.every((x, i) => x.obj === b[i].obj && (x.sub ?? '') === (b[i].sub ?? ''));
+
+function select(list, { reveal = false, history = true } = {}) {
   const doc = currentDoc();
-  state.selection = (list ?? []).filter((s) => doc?.get(s.obj));
+  const before = state.selection;
+  state.selection = (list ?? []).filter((s) => doc?.get(s.obj)).map(({ obj, sub = '' }) => ({ obj, sub }));
+  // A tree click goes into the history only when "Record selection" is on (tree view actions).
+  const fromTree = state.selectingFromTree && state.settings.treeRecordSelection === false;
+  if (history && !selHistory.muted && !fromTree && before.length && !sameSelection(before, state.selection)) {
+    selHistory.back.push(before);
+    if (selHistory.back.length > 50) selHistory.back.shift();
+    selHistory.forward.length = 0;
+  }
   if (reveal) for (const s of state.selection) revealInTree(s.obj);
   if (viewport) viewport.setSelection(state.selection.map(selectionToHit));
+  for (const w of viewWindowsInstance?.list ?? []) if (w.doc === currentDoc()) w.vp.setSelection(state.selection.filter((s) => w.doc.get(s.obj)).map(selectionToHit));
+  refreshSelectionBoxes();
   renderTree();
+  if (reveal) scrollTreeToSelection();
   renderProps();
   renderStatus();
   renderToolbarState();
 }
 
 const selectedObjects = () => [...new Set(state.selection.map((s) => s.obj))];
+
+/** Back (-1) or forward (+1) in the selection history; false when there is nothing that way. */
+function stepSelection(dir) {
+  const doc = currentDoc();
+  const from = dir < 0 ? selHistory.back : selHistory.forward;
+  const to = dir < 0 ? selHistory.forward : selHistory.back;
+  while (from.length) {
+    const next = from.pop().filter((s) => doc?.get(s.obj));
+    if (!next.length) continue;
+    to.push(state.selection);
+    selHistory.muted = true;
+    try { select(next, { reveal: true }); } finally { selHistory.muted = false; }
+    return true;
+  }
+  return false;
+}
+
+/** Bounding boxes round the selected objects (View › Selection bounding box). */
+function refreshSelectionBoxes() {
+  if (!viewport) return;
+  const doc = currentDoc();
+  if (!state.settings.selBoundingBox || !doc) { viewport.setBoundingBoxes([]); return; }
+  const boxes = [];
+  for (const n of selectedObjects()) {
+    try { const b = doc.shapeInfo(n)?.BoundBox; if (b) boxes.push({ min: [b.XMin, b.YMin, b.ZMin], max: [b.XMax, b.YMax, b.ZMax] }); } catch { /* no shape */ }
+  }
+  viewport.setBoundingBoxes(boxes);
+}
+
+/** The model tree scrolls to the (first) selected row. */
+function scrollTreeToSelection() {
+  const name = state.selection[0]?.obj;
+  if (!name) return;
+  const row = root.querySelector(`#tree-host [data-tree-obj="${CSS.escape(name)}"]`);
+  row?.scrollIntoView({ block: 'nearest' });
+}
 
 function revealInTree(name) {
   const doc = currentDoc();
@@ -1048,26 +1135,67 @@ async function deleteSelection() {
 }
 
 function copySelection({ cut = false } = {}) {
+  // In an open sketch: its selected elements and the constraints among them (to paste into this or another sketch).
+  const ed = sketchEditor();
+  if (ed && ed.selection.length) {
+    const clip = { ...copyElements(ed.sketch, ed.selection), source: state.editing?.name ?? null };
+    if (!clip.entities.length) return;
+    state.sketchClip = clip;
+    native.clipboardWrite(JSON.stringify(clip)).catch(() => {});
+    const n = clip.entities.filter((e) => e.type !== 'point').length || clip.entities.length;
+    if (cut) { removeEntities(ed.sketch, ed.selection); ed.selection = []; ed.solve(); ed.commit('op.cut'); renderToolbarState(); renderLeft(); }
+    notify('info', tr(`스케치 요소 ${n}개를 복사했습니다.`, `Copied ${n} sketch elements.`));
+    return;
+  }
   const doc = currentDoc();
   const names = selectedObjects();
   if (!doc || !names.length) return;
   // The objects and everything they are built from.
+  state.clipboard = { objects: objectsWithDependencies(doc, names) };
+  const count = state.clipboard.objects.length;
+  native.clipboardWrite(JSON.stringify({ format: FILE_FORMAT, clip: true, ...state.clipboard })).catch(() => {});
+  if (cut) { doc.transact('cut', () => doc.removeObjects(names)); select([]); }
+  notify('info', tr(`${count}개 객체를 복사했습니다.`, `Copied ${count} objects.`));
+}
+
+/** Plain copies of objects and of everything they are built from (document order), as the clipboard keeps them. */
+function objectsWithDependencies(doc, names) {
   const all = new Set();
   const visit = (n) => { if (all.has(n)) return; all.add(n); for (const d of doc.dependencies(doc.get(n))) if (doc.get(d)) visit(d); };
   names.forEach(visit);
-  state.clipboard = { objects: doc.list().filter((o) => all.has(o.name)).map((o) => JSON.parse(JSON.stringify({ name: o.name, type: o.type, label: o.label, props: o.props, view: o.view, expr: o.expr }))) };
-  native.clipboardWrite(JSON.stringify({ format: FILE_FORMAT, clip: true, ...state.clipboard })).catch(() => {});
-  if (cut) { doc.transact('cut', () => doc.removeObjects(names)); select([]); }
-  notify('info', tr(`${all.size}개 객체를 복사했습니다.`, `Copied ${all.size} objects.`));
+  return doc.list().filter((o) => all.has(o.name)).map((o) => JSON.parse(JSON.stringify({ name: o.name, type: o.type, label: o.label, props: o.props, view: o.view, expr: o.expr })));
 }
 
 function paste() {
+  const ed = sketchEditor();
+  if (ed) { pasteIntoSketch(ed); return; }
   const doc = currentDoc();
   if (!doc || !state.clipboard) return;
+  const rename = insertObjects(doc, state.clipboard.objects, 'paste');
+  select([...rename.values()].map((n) => ({ obj: n, sub: '' })));
+  scheduleRecompute(0);
+}
+
+/** Pastes copied sketch elements into the open sketch (from this program's copy or the system clipboard). */
+async function pasteIntoSketch(ed) {
+  let clip = state.sketchClip;
+  if (!clip) { try { clip = parseElements(await native.clipboardRead()); } catch { clip = null; } }
+  if (!clip) return [];
+  // Into the sketch it came from: moved a little, so the copy does not lie on the original.
+  const step = clip.source && clip.source === state.editing?.name ? ed.gridStep() * 2 : 0;
+  const ids = pasteElements(ed.sketch, clip, { dx: step, dy: step });
+  ed.selection = ids.filter((id) => byId(ed.sketch, id)?.type !== 'point');
+  ed.solve(); ed.commit('op.paste');
+  renderToolbarState(); renderLeft();
+  return ids;
+}
+
+/** Adds plain object copies to `doc` in one undo step; links among them follow the new names. → Map(old → new name). */
+function insertObjects(doc, objects, label = 'paste') {
   const rename = new Map();
   const added = [];
-  doc.transact('paste', () => {
-    for (const o of state.clipboard.objects) {
+  doc.transact(label, () => {
+    for (const o of objects) {
       const obj = doc.addObject(o.type, { name: o.name, label: o.label, view: o.view });
       rename.set(o.name, obj.name);
       added.push([obj, o]);
@@ -1082,8 +1210,7 @@ function paste() {
       for (const [k, text] of Object.entries(o.expr ?? {})) obj.expr[k] = [...rename].reduce((s, [a, b]) => s.replace(new RegExp(`\\b${a}\\b`, 'g'), b), text);
     }
   });
-  select(added.map(([obj]) => ({ obj: obj.name, sub: '' })));
-  scheduleRecompute(0);
+  return rename;
 }
 
 function remapLinks(kind, value, map) {
@@ -1497,6 +1624,14 @@ function toolItem(item, key) {
 
 const flyouts = new Map();
 
+/** A toolbar the user has not hidden (View › Toolbars). */
+const shownBar = (tb) => !(state.settings.hiddenToolbars ?? []).includes(tb.id);
+
+/** Toolbars of the user's own (Tools › Customize › Toolbars): shown in every workbench, after its own. */
+function customToolbars() {
+  return (state.settings.customToolbars ?? []).map((t) => ({ id: t.id, ko: t.name, en: t.name, custom: true, items: t.items.filter((id) => COMMANDS.has(id)) })).filter((t) => t.items.length);
+}
+
 function renderToolbar() {
   const toolbar = root.querySelector('#toolbar');
   if (!toolbar) return;
@@ -1509,11 +1644,11 @@ function renderToolbar() {
   const picker = `<button class="tool-button tool-labeled workbench-picker" data-workbench-picker data-command="std.workbench" title="${escapeHtml(tr('워크벤치 바꾸기', 'Switch workbench'))}" aria-haspopup="true">${icon(wb.icon ?? 'workbench')}<span>${escapeHtml(L() === 'ko' ? wb.ko ?? '' : wb.en ?? '')}</span>${icon('chevronDown', 'icon tiny')}</button>`;
   toolbar.innerHTML = `<div class="toolbar-inner cad-toolbar">
     <div class="toolbar-row">
-      <div class="toolbar-left">${STD_TOOLBARS.map(group).join('<span class="tool-sep" aria-hidden="true"></span>')}<span class="tool-sep" aria-hidden="true"></span>${picker}</div>
+      <div class="toolbar-left">${STD_TOOLBARS.filter(shownBar).map(group).join('<span class="tool-sep" aria-hidden="true"></span>')}<span class="tool-sep" aria-hidden="true"></span>${picker}</div>
       <span class="grow"></span>
-      <div class="toolbar-right tool-group">${STD_RIGHT.map((id) => toolItem(id, id)).join('')}</div>
+      ${shownBar({ id: 'std.right' }) ? `<div class="toolbar-right tool-group" data-toolbar="std.right">${STD_RIGHT.map((id) => toolItem(id, id)).join('')}</div>` : ''}
     </div>
-    <div class="toolbar-row wb-row">${(wb.toolbars ?? []).map(group).join('<span class="tool-sep" aria-hidden="true"></span>')}</div>
+    <div class="toolbar-row wb-row">${[...(wb.toolbars ?? []), ...customToolbars()].filter(shownBar).map(group).join('<span class="tool-sep" aria-hidden="true"></span>')}</div>
   </div>`;
   renderToolbarState();
   updateMinimumWidth();
@@ -1629,6 +1764,15 @@ function renderTree() {
   const doc = currentDoc();
   const scroll = host.scrollTop;
   host.innerHTML = treeHtml(doc, { expanded: state.expanded, selected: new Set(selectedObjects()), L: L(), activeBody: doc?.meta.activeBody, filter: state.treeFilter, editing: state.editing?.name });
+  // View › Tree view actions › All documents: the other open documents follow the active one. Their rows carry
+  // data-otree-* (not data-tree-*), so the active document's handlers leave them alone; a click activates one.
+  if (state.settings.treeAllDocs && doc) {
+    for (const tab of state.docs) {
+      if (tab.doc === doc) continue;
+      const html = treeHtml(tab.doc, { expanded: state.expanded, selected: new Set(), L: L(), activeBody: tab.doc.meta.activeBody, filter: state.treeFilter }).replaceAll('data-tree-', 'data-otree-').replace('tree-doc current', 'tree-doc');
+      host.insertAdjacentHTML('beforeend', `<div class="tree-other-doc" data-tree-other-tab="${escapeHtml(String(tab.id))}">${html}</div>`);
+    }
+  }
   host.scrollTop = scroll;
   return undefined;
 }
@@ -1868,6 +2012,12 @@ function renderAll() {
   root.classList.toggle('no-left', !state.settings.showLeftPanel);
   root.classList.toggle('no-right', !state.settings.showRightPanel);
   root.classList.toggle('no-bottom', !state.settings.showBottomPanel);
+  // Panels floating over the 3D view (View › Panels › Overlay …), see-through and letting clicks through.
+  const overlay = state.settings.overlay ?? {};
+  for (const k of ['left', 'right', 'bottom', 'top']) root.classList.toggle(`overlay-${k}`, Boolean(overlay[k]));
+  root.classList.toggle('overlay-transparent', Boolean(overlay.transparent));
+  root.classList.toggle('overlay-mouse-through', Boolean(overlay.mouseThrough));
+  root.style.setProperty('--menubar-height', `${root.querySelector('#menubar')?.offsetHeight ?? 0}px`);
   root.style.setProperty('--bottom-height', `${bottomHeight()}px`);
   root.style.setProperty('--left-width', `${state.settings.leftWidth}px`);
   root.style.setProperty('--right-width', `${state.settings.rightWidth}px`);
@@ -1897,8 +2047,55 @@ let startBackground = null;
 let appBackground = null;
 let startBackgroundChangedAt = Date.now();
 
+/** Settings the start page shows only as a state of what is already there (the picked background tile, the
+ *  slider values, the check box, the interval) or that do not show in its HTML at all (the theme). */
+const START_LIVE_SETTINGS = { animation: '', backgroundKind: '', animationSpeed: 0, startCardOpacity: 0, animationRandom: false, animationInterval: 0, showStartPage: false };
+let startStructure = null;
+
+/** The start page with those settings left out: when only they changed, the page is updated in place. */
+function startStructureKey() {
+  // A reset card layout (no saved layout) needs the board laid out again.
+  return `${state.settings.startLayout ? 'saved' : 'auto'}\n${startPageHtml(Object.create(api, { settings: { value: () => ({ ...state.settings, ...START_LIVE_SETTINGS }) } }))}`;
+}
+
+/**
+ * Updates the start page in place after a background, slider or theme change: no new HTML, so nothing moves
+ * (a rebuild laid the cards out again, the page jumped up and back and blinked).
+ */
+function patchStartPage(host) {
+  const s = state.settings;
+  for (const tile of host.querySelectorAll('[data-start="animation"]')) {
+    const on = tile.dataset.value === s.animation && s.backgroundKind === 'animated';
+    tile.classList.toggle('active', on);
+    tile.classList.toggle('on', on);
+    tile.setAttribute('aria-checked', String(tile.dataset.value === s.animation));
+  }
+  for (const [selector, value] of [['[data-start-opacity]', s.startCardOpacity], ['[data-start-speed]', s.animationSpeed]]) {
+    const input = host.querySelector(selector);
+    if (input && Number(input.value) !== Number(value)) input.value = String(value);
+    if (input) showSliderValue(input);
+  }
+  host.querySelector('.start-inner')?.style.setProperty('--start-card-alpha', `${s.startCardOpacity}%`);
+  const random = host.querySelector('[data-start-random]');
+  if (random) random.checked = Boolean(s.animationRandom);
+  const interval = host.querySelector('[data-start-interval]');
+  if (interval && interval.value !== String(s.animationInterval)) interval.value = String(s.animationInterval);
+  const toggle = host.querySelector('[data-start-toggle]');
+  if (toggle) toggle.checked = Boolean(s.showStartPage);
+  if (startBackground) {
+    startBackground.setKind(s.animation);
+    if (s.backgroundKind === 'animated') startBackground.start(); else { startBackground.stop(); startBackground.draw(); }
+  }
+  host.querySelector('.start-bg')?.classList.toggle('static', s.backgroundKind !== 'animated');
+  host.querySelector('.start-scroll')?.style.setProperty('--start-image', state.backgroundUrl && s.backgroundKind === 'image' ? `url("${state.backgroundUrl}")` : 'none');
+  host.classList.toggle('with-image', Boolean(state.backgroundUrl) && s.backgroundKind === 'image');
+}
+
 function renderStartPage() {
   const host = root.querySelector('#start-page');
+  const structure = startStructureKey();
+  if (structure === startStructure && host.querySelector('.start-scroll')) return patchStartPage(host);
+  startStructure = structure;
   const scrollTop = host.querySelector('.start-scroll')?.scrollTop ?? 0;
   startCards?.destroy();
   stopFillRows?.();
@@ -2070,6 +2267,7 @@ function updateSettings(patch, { quiet = false } = {}) {
 function applySettings(previous = {}) {
   const s = state.settings;
   const theme = resolveTheme(s.theme, prefersDark(), s.customTheme);
+  document.documentElement.classList.toggle('vp-plain', Boolean(s.bimPlainBackground));
   applyTheme(theme);
   applyFont(s);
   native.setWindowTheme(theme.dark);
@@ -2080,6 +2278,7 @@ function applySettings(previous = {}) {
     api.addons?.relabel?.();
   }
   if (s.backgroundImage !== previous.backgroundImage) loadBackground();
+  if (s.keyOverrides !== previous.keyOverrides) applyKeyOverrides();
   if (viewport) {
     if (s.theme !== previous.theme || s.customTheme !== previous.customTheme) { viewport.applyTheme(); viewport.requestRender(); }
     if (s.displayStyle !== previous.displayStyle) viewport.setStyle(s.displayStyle ?? 'shadedEdges');
@@ -2500,7 +2699,7 @@ const api = {
   print: printDoc, exportPdf, saveScreenshot, documentInfo,
   exit: exitApp,
   canUndo: () => Boolean(currentDoc()?.canUndo), canRedo: () => Boolean(currentDoc()?.canRedo), undo, redo,
-  copySelection, paste, canPaste: () => Boolean(state.clipboard), duplicate, deleteSelection, renameSelected,
+  copySelection, paste, canPaste: () => Boolean(sketchEditor() ? state.sketchClip : state.clipboard), duplicate, deleteSelection, renameSelected,
   selectAll: () => select((currentDoc()?.list() ?? []).filter((o) => o.view.Visibility !== false).map((o) => ({ obj: o.name, sub: '' }))),
   editPlacement, editExpression, openSettings,
   setView: (name) => { if (viewport) viewport.setView(name, { fit: true }); },
@@ -2532,7 +2731,31 @@ const api = {
   cycleDoc, newWindow: () => native.invoke('new_window', {}).catch(() => notify('info', tr('새 창은 데스크톱 앱에서 열립니다.', 'New windows open in the desktop app.'))),
   openDocWindow, startTutorial, shortcutReport, openAbout: () => popups.open('about'),
   openThemePicker: () => openThemePicker(), toggleLanguage, workbenchMenu, setWorkbench, workbench: () => state.workbench,
+  // common commands (src/wb/std-more.js)
+  safeMode: () => SAFE_MODE,
+  showMenu, menuItems, toScreen, renderTree, revealInTree, scrollTreeToSelection, openObject, scheduleRecompute,
+  pickToSelection, selectionToHit, refreshSelectionBoxes,
+  selectionBack: () => stepSelection(-1), selectionForward: () => stepSelection(1),
+  canSelectionBack: () => selHistory.back.length > 0, canSelectionForward: () => selHistory.forward.length > 0,
+  appWindow: () => appWindow,
+  toolbarList: () => [...STD_TOOLBARS, { id: 'std.right', ko: '테마·언어·설정', en: 'Theme, language, settings' }, ...(currentWorkbench().toolbars ?? []), ...customToolbars()],
+  applyKeyOverrides: () => applyKeyOverrides(),
+  renderToolbarState: () => renderToolbarState(),
+  openFilesWith: openFiles,
+  /** Part › Selection filter: 'vertex' | 'edge' | 'face' | null. */
+  selectionFilter: () => state.selFilter ?? null,
+  setSelectionFilter: (kind) => { state.selFilter = ['vertex', 'edge', 'face'].includes(kind) ? kind : null; viewport?.setHover?.(null); renderToolbarState(); renderStatus(); return state.selFilter; },
+  /** Opens a document from its data (a .myocad text) as a new tab. */
+  openDocData: (name, data) => openData(name, data, { web: false }),
+  syncScene: (opts) => syncScene(opts),
+  docFromJson: (data) => CadDocument.fromJSON(data, { language: L() }),
+  objectsWithDependencies, insertObjects,
+  openDocs: () => state.docs.map((t) => ({ doc: t.doc, label: t.doc.label, name: docName(t), path: t.path ?? null, active: t === activeTab() })),
+  activateDoc: (d) => { const tab = state.docs.find((t) => t.doc === d); if (tab) activate(tab.id); },
+  expanded: () => state.expanded,
   // viewport for workbench views
+  /** More 3D views of the documents (Window › New 3D view, Tile, Cascade …). */
+  get viewWindows() { return (viewWindowsInstance ??= new ViewWindows(api)); },
   get viewport() { return viewport; },
   syncScene: () => syncScene(),
   // the CSG script editor
@@ -2561,7 +2784,7 @@ api.python = python;
 // Charts from scripts (app.plot) and the add-on manager (Tools menu); enabled add-ons are set up before Python starts.
 api.plot = makePlotApi(api);
 api.addons = createAddonManager(api);
-try { api.addons.startup(); } catch (error) { console.error(error); }
+if (!SAFE_MODE) { try { api.addons.startup(); } catch (error) { console.error(error); } }
 
 function toggleSection() {
   if (!viewport) return;
@@ -2598,6 +2821,16 @@ const SHORTCUTS = () => {
   return map;
 };
 let shortcutMap = null;
+
+/** Tools › Customize › Keyboard: a shortcut of the user's own in place of a command's (an empty one: none). */
+function applyKeyOverrides() {
+  const over = state.settings.keyOverrides ?? {};
+  for (const c of COMMANDS.values()) {
+    if (!('defaultKey' in c)) c.defaultKey = c.key ?? '';
+    c.key = Object.hasOwn(over, c.id) ? over[c.id] || undefined : c.defaultKey || undefined;
+  }
+  shortcutMap = null;
+}
 
 function onKeyDown(event) {
   const key = event.key.toLowerCase();
@@ -2692,6 +2925,14 @@ function bindEvents() {
     // left panel
     const leftTab = target.closest('[data-left-tab]');
     if (leftTab) { state.leftTab = leftTab.dataset.leftTab; return renderLeft(); }
+    const other = target.closest('[data-tree-other-tab]');
+    if (other) {
+      const tab = state.docs.find((t) => String(t.id) === other.dataset.treeOtherTab);
+      const name = target.closest('[data-otree-obj]')?.dataset.otreeObj;
+      if (tab) activate(tab.id);
+      if (name && currentDoc()?.get(name)) select([{ obj: name, sub: '' }], { reveal: true });
+      return undefined;
+    }
     const toggle = target.closest('[data-tree-toggle]');
     if (toggle) { const k = toggle.dataset.treeToggle; if (state.expanded.has(k)) state.expanded.delete(k); else state.expanded.add(k); return renderTree(); }
     const eye = target.closest('[data-tree-eye]');
@@ -2702,14 +2943,17 @@ function bindEvents() {
     if (row) {
       const name = row.dataset.treeObj;
       if (state.task?.pickInto) return taskPick({ obj: name, sub: '' });
-      if (event.detail === 2) return openObject(name);
-      if (event.ctrlKey || event.metaKey) { const has = selectedObjects().includes(name); return select(has ? state.selection.filter((s) => s.obj !== name) : [...state.selection, { obj: name, sub: '' }]); }
-      if (event.shiftKey && state.selection.length) {
-        const rows = [...root.querySelectorAll('[data-tree-obj]')].map((r) => r.dataset.treeObj);
-        const a = rows.indexOf(state.selection[state.selection.length - 1].obj); const b = rows.indexOf(name);
-        if (a >= 0 && b >= 0) return select(rows.slice(Math.min(a, b), Math.max(a, b) + 1).map((n) => ({ obj: n, sub: '' })));
-      }
-      return select([{ obj: name, sub: '' }]);
+      if (event.detail === 2) return openByEditMode(name);
+      state.selectingFromTree = true;
+      try {
+        if (event.ctrlKey || event.metaKey) { const has = selectedObjects().includes(name); return select(has ? state.selection.filter((s) => s.obj !== name) : [...state.selection, { obj: name, sub: '' }]); }
+        if (event.shiftKey && state.selection.length) {
+          const rows = [...root.querySelectorAll('[data-tree-obj]')].map((r) => r.dataset.treeObj);
+          const a = rows.indexOf(state.selection[state.selection.length - 1].obj); const b = rows.indexOf(name);
+          if (a >= 0 && b >= 0) return select(rows.slice(Math.min(a, b), Math.max(a, b) + 1).map((n) => ({ obj: n, sub: '' })));
+        }
+        return select([{ obj: name, sub: '' }]);
+      } finally { state.selectingFromTree = false; }
     }
     if (target.closest('[data-tree-doc]')) return select([]);
     // task panel
@@ -2863,6 +3107,17 @@ function bindEvents() {
   root.addEventListener('dragstart', (event) => {
     const row = event.target.closest?.('[data-tree-obj]');
     if (row) event.dataTransfer.setData('application/x-myopencad-object', row.dataset.treeObj);
+  });
+  // Pre-selection from the tree (Tree view actions › Pre-selection): the row under the pointer lights its object in the 3D view.
+  root.addEventListener('pointerover', (event) => {
+    const row = event.target.closest?.('#tree-host [data-tree-obj]');
+    const name = row?.dataset.treeObj ?? null;
+    if (name === state.treeHover) return;
+    const was = state.treeHover;
+    state.treeHover = name;
+    if (!viewport || state.settings.treePreselect === false) return;
+    if (name && currentDoc()?.get(name)) viewport.setHover({ kind: 'body', bodyKey: name, index: -1 });
+    else if (was) viewport.setHover(null);
   });
   root.addEventListener('dragover', (event) => { if (event.target.closest?.('[data-tree-obj]') && [...event.dataTransfer.types].includes('application/x-myopencad-object')) event.preventDefault(); });
   root.addEventListener('drop', (event) => {

@@ -97,6 +97,8 @@ export function defaultSettings(language = 'ko') {
     lastDirectory: null,
     restoreSession: false,
     confirmDelete: true,
+    // Packages (solver programs, Python packages) install themselves when something needs them.
+    autoInstallPackages: true,
     dateFormat: language === 'ko' ? 'iso' : 'us',
     showTime: false,
     statusClock: true,
@@ -115,6 +117,20 @@ export function defaultSettings(language = 'ko') {
     invertZoom: false,
     orbitMode: 'turntable',
     orbitSpeed: 1,
+    // Common commands: bounding boxes round the selection, pre-selection from the tree, tree clicks in the
+    // selection history, what a double click does, the home camera (View › Home).
+    selBoundingBox: false,
+    treePreselect: true,
+    treeRecordSelection: true,
+    treeAllDocs: false,    // View › Tree view actions › All documents: every open document in the tree
+    userEditMode: 'default',
+    homeCamera: null,
+    // Panels floating over the 3D view, the toolbars hidden by the user, the macros run last.
+    overlay: { left: false, right: false, bottom: false, top: false, transparent: false, mouseThrough: false },
+    hiddenToolbars: [],
+    keyOverrides: {},      // Tools › Customize › Keyboard: { commandId: 'Ctrl+Shift+K' | '' (none) }
+    customToolbars: [],    // Tools › Customize › Toolbars: [{ id: 'custom.1', name, items: [commandId] }]
+    recentMacros: [],
     // Modelling (Settings › Modelling).
     unitSystem: 'mm',
     defaultWorkbench: 'partdesign',
@@ -139,6 +155,9 @@ export function defaultSettings(language = 'ko') {
     trustedScriptFolders: [],
   };
 }
+
+/** What a double click on an object does: its editor, the placement dialog, a cut through it, its colour. */
+export const USER_EDIT_MODES = ['default', 'transform', 'cutting', 'color'];
 
 const OBSOLETE_KEYS = ['showMinimap', 'showShadow', 'showQuickButtons', 'gridSize', 'defaultLineStyle', 'diagramTheme', 'diagramThemeRev', 'diagramFont', 'diagramFontSize',
   'explorerSort', 'toolboxCompact', 'reparentOnDrop', 'autoValidate', 'defaultPaper', 'defaultOrientation', 'explorerHeight', 'codegenLanguage', 'codegenOptions', 'reverseLanguage',
@@ -194,11 +213,21 @@ export function normalizeSettings(raw = {}, language) {
   const plain = (value) => (value && typeof value === 'object' && !Array.isArray(value) ? value : {});
   s.importOptions = plain(s.importOptions);
   s.exportOptions = plain(s.exportOptions);
-  for (const key of ['showStartPage', 'showLeftPanel', 'showRightPanel', 'showBottomPanel', 'showStatusBar', 'restoreSession', 'confirmDelete', 'showTime', 'statusClock', 'showGrid', 'showRulers', 'showScaleBar',
+  for (const key of ['showStartPage', 'showLeftPanel', 'showRightPanel', 'showBottomPanel', 'showStatusBar', 'restoreSession', 'confirmDelete', 'autoInstallPackages', 'showTime', 'statusClock', 'showGrid', 'showRulers', 'showScaleBar',
     'snapToGrid', 'tutorialOffered', 'showWelcome', 'tutorialDone', 'animationOnStartOnly', 'perspectiveView', 'showAxes', 'invertZoom', 'keepWorkbench', 'workbenchOnSketch', 'editDimOnCreate',
-    'startShowRecent', 'startShowFolders', 'startShowSamples', 'startShowBackground', 'startShowTutorialBanner']) {
+    'startShowRecent', 'startShowFolders', 'startShowSamples', 'startShowBackground', 'startShowTutorialBanner', 'selBoundingBox', 'treePreselect', 'treeRecordSelection', 'treeAllDocs']) {
     s[key] = typeof s[key] === 'boolean' ? s[key] : base[key];
   }
+  s.userEditMode = USER_EDIT_MODES.includes(s.userEditMode) ? s.userEditMode : 'default';
+  const home = s.homeCamera;
+  s.homeCamera = home && typeof home === 'object' && [home.target, home.dir, home.up].every((v) => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite)) && Number.isFinite(home.distance) ? home : null;
+  const ov = s.overlay && typeof s.overlay === 'object' ? s.overlay : {};
+  s.overlay = Object.fromEntries(['left', 'right', 'bottom', 'top', 'transparent', 'mouseThrough'].map((k) => [k, ov[k] === true]));
+  const ko = s.keyOverrides && typeof s.keyOverrides === 'object' && !Array.isArray(s.keyOverrides) ? s.keyOverrides : {};
+  s.keyOverrides = Object.fromEntries(Object.entries(ko).filter(([id, k]) => /^[\w.:-]+$/.test(id) && typeof k === 'string' && (k === '' || isShortcut(k))).slice(0, 400));
+  s.customToolbars = (Array.isArray(s.customToolbars) ? s.customToolbars : []).filter((t) => t && typeof t === 'object' && /^custom\.\d+$/.test(t.id) && Array.isArray(t.items))
+    .map((t) => ({ id: t.id, name: String(t.name ?? '').slice(0, 60) || t.id, items: t.items.filter((x) => typeof x === 'string' && x).slice(0, 40) })).slice(0, 12);
+  for (const key of ['hiddenToolbars', 'recentMacros']) s[key] = (Array.isArray(s[key]) ? s[key] : []).filter((x) => typeof x === 'string' && x).slice(0, key === 'recentMacros' ? 10 : 60);
   const pos = s.scaleBarPos;
   s.scaleBarPos = pos && typeof pos === 'object' && Number.isFinite(pos.right) && Number.isFinite(pos.bottom) ? { right: Math.max(0, pos.right), bottom: Math.max(0, pos.bottom) } : null;
   s.consoleLanguage = s.consoleLanguage === 'python' ? 'python' : 'js';
@@ -264,4 +293,12 @@ export function resetForNewInstall(storage, token) {
   } catch {
     return false;
   }
+}
+
+/** A shortcut as the commands write it: modifiers (Ctrl, Shift, Alt) and one key, e.g. Ctrl+Shift+K, F9, Delete. */
+export function isShortcut(text) {
+  const parts = String(text).split('+');
+  const key = parts.pop();
+  if (!key || parts.some((m) => !['Ctrl', 'Shift', 'Alt'].includes(m)) || new Set(parts).size !== parts.length) return false;
+  return /^([A-Z0-9]|F([1-9]|1[0-2])|Delete|Backspace|Insert|Home|End|PageUp|PageDown|Space|Enter|Tab|Escape|Up|Down|Left|Right|[-=,.\/;'\[\]`])$/.test(key);
 }

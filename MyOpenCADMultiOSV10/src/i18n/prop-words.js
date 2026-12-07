@@ -6,7 +6,7 @@
 
 /** Property group names in Korean (the ids are already English words). */
 const GROUP_KO = {
-  Base: '기본', Display: '표시', 'Object style': '객체 모양', Selection: '선택', Attachment: '부착', Sketch: '스케치', Data: '데이터',
+  Base: '기본', Display: '표시', 'Object style': '객체 모양', Selection: '선택', Link: '링크', Curves: '곡선', Attachment: '부착', Sketch: '스케치', Data: '데이터',
   // Part primitives and features
   Box: '상자', Cylinder: '원기둥', Sphere: '구', Cone: '원뿔', Torus: '토러스', Tube: '관', Prism: '각기둥', Wedge: '쐐기',
   Ellipsoid: '타원체', Plane: '평면', Polygon: '다각형', Circle: '원', Ellipse: '타원', Line: '선', Point: '점', Helix: '나선',
@@ -30,7 +30,7 @@ const GROUP_KO = {
   // Architecture
   Wall: '벽', IFC: 'IFC', Structure: '구조', Window: '창', Door: '문', Roof: '지붕', Slab: '슬래브', Ceiling: '천장', Panel: '패널',
   Stairs: '계단', Result: '결과', Railing: '난간', Equipment: '설비', Space: '공간', Site: '대지', Building: '건물', Level: '층',
-  'Building part': '건물 부분', Axis: '축', 'Axis system': '축 체계', Schedule: '일람표', Element: '요소', Rebar: '철근',
+  'Building part': '건물 부분', Axis: '축', 'Axis system': '축 체계', Component: '구성 요소', 'Cut plane': '자르는 평면', 'Structural system': '구조 체계', Schedule: '일람표', Element: '요소', Rebar: '철근',
   // Reverse engineering
   Fit: '맞춤', Region: '영역', Surface: '곡면', Segmentation: '분할', Reconstruction: '재구성',
   Normals: '법선', 'Ball pivoting': '공 굴리기', 'Implicit surface': '음함수 표면', Outliers: '튀는 점', Downsampling: '점 줄이기',
@@ -49,6 +49,11 @@ const GROUP_KO = {
   Pressure: '압력', Gravity: '중력', Temperature: '온도', 'Heat flux': '열유속', Convection: '대류', Solver: '해석기',
   Mechanical: '기계적 성질', Thermal: '열적 성질', Appearance: '모양', Assignment: '적용 대상',
   'Nonlinear material': '비선형 재료', Electromagnetic: '전자기 성질', Transient: '과도 해석', Nonlinear: '비선형 해석', Harmonic: '조화 응답',
+  // FEM (fem-gaps.js)
+  Mesher: '메시 생성기', Magnetodynamic: '자기 동역학', Bearing: '베어링', Pulley: '풀리', 'Rigid body': '강체 연결', 'Initial flow': '초기 유동', 'Fluid section': '유체 구간',
+  'Network result': '배관망 결과', 'Fluid boundary': '유체 경계', Magnetization: '자화', Constants: '상수', 'Reinforced material': '보강 재료', 'Boundary layer': '경계층',
+  'Node set': '절점 집합', 'Element set': '요소 집합', Branch: '가지', Function: '함수', 'Clip region': '영역 자르기', 'Function cut': '함수 단면', Linearization: '선형화',
+  Histogram: '히스토그램', Flux: '플럭스', 'External solver': '외부 해석기', Run: '실행',
   Contact: '접촉', Spring: '스프링', 'Heat source': '발열', Rotation: '회전', Load: '하중', Transform: '좌표계', Electric: '전기',
   Magnetic: '자기', Velocity: '속도', Flow: '유동', Fluid: '유체', Beam: '보', Shell: '셸', Group: '그룹', Clip: '자르기', Cut: '단면',
   Contours: '등값면', Arrows: '화살표', Warp: '변형 형상', Probe: '점 값', Calculator: '수식', Combination: '조합',
@@ -110,7 +115,7 @@ const OPTION_KO = {
   'Frame only': '테두리만', Front: '정면', Top: '위', Rear: '뒤', Bottom: '아래', Isometric: '등각', Page: '페이지 기준',
   Automatic: '자동', Up: '위', Down: '아래', Distance: '거리', DistanceX: '가로 거리', DistanceY: '세로 거리', Radius: '반지름',
   Diameter: '지름', Circle: '원', Rectangle: '직사각형', Triangle: '삼각형', Hexagon: '육각형', Dot: '점',
-  'Between lines': '두 선 사이', Points: '점', SurfaceFinish: '표면 거칠기', SurfaceMachined: '제거 가공',
+  'Between lines': '두 선 사이', Face: '면', Points: '점', SurfaceFinish: '표면 거칠기', SurfaceMachined: '제거 가공',
   SurfaceNoRemoval: '제거 가공 금지', WeldFillet: '필릿 용접', WeldSquare: 'I형 맞대기 용접', WeldV: 'V형 용접', Datum: '데이텀',
   // Machining
   box: '직육면체', cylinder: '원기둥', stockTopCenter: '소재 윗면 중심', stockTopCorner: '소재 윗면 모서리',
@@ -124,6 +129,7 @@ const OPTION_KO = {
   'Displacement Y': '변위 Y', 'Displacement Z': '변위 Z', 'Max principal stress': '최대 주응력',
   'Min principal stress': '최소 주응력', 'Safety factor': '안전율', Temperature: '온도', 'Mode shape': '모드 형상',
   Buckling: '선형 좌굴', 'Transient thermal': '과도 열', 'Thermo-mechanical': '열-구조 연성', Nonlinear: '비선형', Harmonic: '조화 응답',
+  'Electric force': '전기력', 'Magnetostatic 3D': '정자기 3D', 'Magnetodynamic 2D': '자기 동역학 2D', 'Transient flow': '과도 유동',
   Electrostatic: '정전기', 'Current flow': '전류 흐름', Flow: '점성 유동', Magnetostatic: '정자기 (2D)', Cylindrical: '원통 좌표계',
   'Plane stress': '평면 응력', 'Plane strain': '평면 변형률', Axisymmetric: '축대칭', Linear: '선형 합', 'Envelope max': '최대 포락선',
   'Envelope min': '최소 포락선', SRSS: '제곱합 제곱근', 'Magnetic potential': '자기 벡터 퍼텐셜', 'Magnetic flux density': '자속 밀도',
@@ -206,6 +212,7 @@ Object.assign(GROUP_KO, {
   Motion: '동작', Slot: '슬롯', 'V-carve': 'V 조각', Custom: '사용자 정의', Boundary: '경계', 'Axis map': '회전축 매핑', 'Z correction': '높이 보정',
   Curve: '곡선', Inspection: '검사', Components: '구성 요소', Polygon: '다각형', Fluid: '유체', Electromagnetic: '전자기',
   Probe: '탐침', Array: '배열', Trajectory: '궤적', Site: '대지',
+  'Area cut': '영역 가공', 'Start point': '시작점', Workplane: '작업 평면', Path: '경로', 'Drag knife': '드래그 나이프', Toolbit: '공구 비트', File: '파일',
 });
 Object.assign(OPTION_KO, {
   'ANSI A': 'ANSI A 용지', 'ANSI B': 'ANSI B 용지', 'ANSI C': 'ANSI C 용지', 'ANSI D': 'ANSI D 용지', 'ANSI E': 'ANSI E 용지',

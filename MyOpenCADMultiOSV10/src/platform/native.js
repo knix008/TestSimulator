@@ -254,3 +254,17 @@ export async function clipboardRead() {
   if (isDesktop()) return invoke('clipboard_read');
   return navigator.clipboard.readText();
 }
+
+// ── packages MyOpenCAD downloads itself (Settings › Packages; src-tauri/src/packages.rs)
+
+/** { dir, auto, pyodide, busy, solvers: [{ id, format, available, installed, version, latest, bytes, download, path }], python: [{ file, bytes }] }; null on the web. */
+export const packagesStatus = () => (isDesktop() ? invoke('packages_status') : Promise.resolve(null));
+/** A solver id ("solver-inp" …), or "python" with a wheel's file and SHA-256. Progress: the "packages-progress" event ({ id, phase, done, total }). */
+export const packageInstall = (id, file = null, sha256 = null) => invoke('package_install', { id, file, sha256 });
+/** A solver id, "python" (every wheel) or one wheel's file name. */
+export const packageRemove = (id) => invoke('package_remove', { id });
+/** The installed solver program for a deck format ("inp", "sif", "bdf"), or null. */
+export const packageSolver = (format) => (isDesktop() ? invoke('package_solver', { format }) : Promise.resolve(null));
+export const openPackagesFolder = () => invoke('open_packages_folder');
+/** Where the page's Python finds the installed wheels (the app's own "myopencadpkg" address; WebView2 serves custom schemes as http://<scheme>.localhost). */
+export const packageBaseUrl = () => (/Windows/i.test(globalThis.navigator?.userAgent ?? '') ? 'http://myopencadpkg.localhost/python/' : 'myopencadpkg://localhost/python/');

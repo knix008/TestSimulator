@@ -11,6 +11,7 @@ const CODES = {
   noSupport: ['붙일 대상(면·평면)이 없습니다', 'There is nothing to attach to (face or plane)'],
   badReference: ['참조한 요소를 찾을 수 없습니다', 'A referenced element cannot be found'],
   noFace: ['면을 만들 수 없습니다(닫힌 윤곽이 필요합니다)', 'No face can be made (a closed outline is needed)'],
+  needOne: ['객체가 하나 이상 필요합니다', 'At least one object is needed'],
   needTwo: ['객체가 둘 이상 필요합니다', 'At least two objects are needed'],
   noWire: ['선(와이어)을 만들 수 없습니다', 'No wire can be made'],
   noEdges: ['모서리가 없습니다', 'There are no edges'],

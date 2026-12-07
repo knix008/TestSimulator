@@ -27,7 +27,7 @@ const fmt = (v, digits) => {
  * The program of a job. job: { name, origin: [x, y, z], units: 'mm' | 'inch', post, coolant }. ops: [{ name,
  * tool, moves }] in order. Returns the text.
  */
-export function postProcess({ name = 'PROGRAM', origin = [0, 0, 0], units = 'mm', post = 'generic', coolant = false, date = '' }, ops) {
+export function postProcess({ name = 'PROGRAM', origin = [0, 0, 0], units = 'mm', post = 'generic', coolant = false, date = '', fixtures = ['G54'] }, ops) {
   const P = POSTS.includes(post) ? post : 'generic';
   const inch = units === 'inch'; const k = inch ? 1 / 25.4 : 1; const digits = inch ? 4 : 3;
   const comment = (t) => (P === 'printer' ? `; ${t}` : `(${String(t).replace(/[()]/g, '')})`);
@@ -53,8 +53,13 @@ export function postProcess({ name = 'PROGRAM', origin = [0, 0, 0], units = 'mm'
   out.push(comment(`${name}`));
   if (date) out.push(comment(date));
   out.push(comment(`post: ${POST_NAMES[P][1]}`));
-  out.push(`${inch ? 'G20' : 'G21'} G90 G17${P === 'generic' ? ' G40 G49 G80 G54' : ''}`);
+  // Work offsets (fixtures): the whole program runs once at each, in order.
+  const fx = (Array.isArray(fixtures) && fixtures.length ? fixtures : ['G54']).map(String);
+  const many = fx.length > 1 || fx[0] !== 'G54';
+  out.push(`${inch ? 'G20' : 'G21'} G90 G17${P === 'generic' ? ` G40 G49 G80 ${fx[0]}` : ''}`);
   let lastTool = null;
+  for (const [fi, fixture] of fx.entries()) {
+  if (many) { out.push(comment(`fixture ${fixture}`)); if (P !== 'generic' || fi > 0) out.push(fixture); modal.g = null; modal.x = modal.y = modal.z = modal.a = modal.f = null; }
   for (const op of ops) {
     const t = op.tool;
     out.push(comment(`${op.name}`));
@@ -89,6 +94,7 @@ export function postProcess({ name = 'PROGRAM', origin = [0, 0, 0], units = 'mm'
       move(m.k === 'r' ? 0 : 1, m.p, m.f ?? t.feed);
     }
     if (coolant && P !== 'printer') out.push('M9');
+  }
   }
   out.push('M5');
   if (P === 'generic') out.push('M30', '%');

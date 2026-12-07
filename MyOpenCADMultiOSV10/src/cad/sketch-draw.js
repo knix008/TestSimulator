@@ -4,7 +4,7 @@
 // and dimensions added until nothing can move). Every tool adds the relations the shape needs.
 import {
   addArc, addCircle, addConstraint, addLine, addRelation, analyse, arcGeometry, autoRelationsForLine, byId, curveEnds, curvePieces, dimensionFor,
-  endTangent, newSketchId, pointsOf, polyline, solveSketch, splineBeziers, bezierAt, bezierPoint, ORIGIN,
+  endTangent, newSketchId, pointsOf, polyline, solveSketch, splineBeziers, bezierAt, bezierPoint, ORIGIN, splineIsRational, splinePieces,
 } from './sketch.js';
 import { ellipseParam, ellipsePoint, pieceAt, equationFunction } from './sketch-curves.js';
 
@@ -352,8 +352,12 @@ export function curveParam(sketch, e) {
     return { at: (s) => { const i = Math.min(pieces.length - 1, Math.max(0, Math.floor(s))); return pieceAt(pieces[i], Math.min(1, Math.max(0, s - i))); }, s0: 0, s1: pieces.length, closed: false };
   }
   if (e.type === 'spline') {
-    const bz = splineBeziers(sketch, e, map);
     const closed = e.pts.length > 3 && e.pts[0] === e.pts.at(-1);
+    if (splineIsRational(e)) {
+      const pcs = splinePieces(sketch, e, map);
+      return { at: (s) => { const i = Math.min(pcs.length - 1, Math.max(0, Math.floor(s))); return pieceAt(pcs[i], Math.min(1, Math.max(0, s - i))); }, s0: 0, s1: pcs.length, closed };
+    }
+    const bz = splineBeziers(sketch, e, map);
     return { at: (s) => { const i = Math.min(bz.length - 1, Math.max(0, Math.floor(s))); return bezierPoint(bz[i], Math.min(1, Math.max(0, s - i))); }, s0: 0, s1: bz.length, closed };
   }
   return null;

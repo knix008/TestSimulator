@@ -721,6 +721,8 @@ export function createPyHost(env) {
     'gui.addCommand': ({ spec }) => env.defineCommand(spec),
     'gui.addWorkbench': ({ spec }) => env.defineWorkbench(spec),
     'gui.activateWorkbench': ({ name }) => env.activateWorkbench?.(name) ?? null,
+    // ── the macro debugger: a stop at a line; the answer says what to do next (src/py/python/_runner.py)
+    'debug.pause': (args) => env.debugPause?.(args) ?? { action: 'continue' },
     // ── Plot (the Python Plot module): charts in a document
     'plot.call': ({ id, method, args }) => { const d = docOf(id); const out = plotCall(d, String(method), args ?? {}); env.refresh?.(d); return out; },
     'plot.svg': async ({ id, chart }) => { const d = docOf(id); await recomputeDoc(d); const c = chart ?? plotCall(d, 'list').at(-1); return chartSvgOf(d, c) ?? fail(`no chart ${c}`, 'ValueError'); },

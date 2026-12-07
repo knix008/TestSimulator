@@ -232,6 +232,8 @@ export class PopupHost {
   }
 
   placeFrame(frame, left, top, width, height, flipTop = null) {
+    // Never taller than the window (a long menu scrolls inside its frame instead of running off the page).
+    height = Math.min(height, Math.max(80, window.innerHeight - 8));
     let x = Math.min(left, window.innerWidth - width - 4);
     let y = top;
     if (y + height > window.innerHeight - 4) y = flipTop != null && flipTop - height >= 0 ? flipTop - height : window.innerHeight - height - 4;
@@ -259,7 +261,7 @@ export class PopupHost {
       frame.style.visibility = '';
       frame.querySelector('iframe')?.focus();
     } else if (type === 'resize') {
-      frame.style.height = `${data.height}px`;
+      frame.style.height = `${Math.min(data.height, Math.max(80, window.innerHeight - 8))}px`;
     } else if (type === 'drag') {
       frame.style.left = `${parseFloat(frame.style.left) + data.dx}px`;
       frame.style.top = `${parseFloat(frame.style.top) + data.dy}px`;

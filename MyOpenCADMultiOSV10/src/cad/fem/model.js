@@ -355,6 +355,19 @@ export function fixtureData(model, fixtures) {
       count++;
       return;
     }
+    if (fx.type === 'rigidMotion') {
+      // A rigid motion of the faces about a reference point: u = u0 + θ × (x − c) (small rotation θ, radians).
+      const c = (fx.point ?? [0, 0, 0]).map(Number), u0 = (fx.displacement ?? [0, 0, 0]).map(Number), th = (fx.rotation ?? [0, 0, 0]).map(Number);
+      for (const n of nodes) {
+        if (frames.has(n)) continue;
+        const r = [model.nodes[3 * n] - c[0], model.nodes[3 * n + 1] - c[1], model.nodes[3 * n + 2] - c[2]];
+        const u = [u0[0] + th[1] * r[2] - th[2] * r[1], u0[1] + th[2] * r[0] - th[0] * r[2], u0[2] + th[0] * r[1] - th[1] * r[0]];
+        for (let k = 0; k < 3; k++) { fixed[3 * n + k] = 1; value[3 * n + k] = u[k]; }
+        owner[n] = i;
+      }
+      count++;
+      return;
+    }
     if (fx.type === 'roller' || fx.type === 'symmetry') {
       // A planar face keeps one normal for all its nodes (symmetry planes); curved faces use per-node normals.
       const st = cadFaceStats(model, faces) ?? faceStats(model, faces), flat = st.flatness > 0.995;

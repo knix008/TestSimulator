@@ -13,6 +13,7 @@ import { setDriven } from '../cad/sketch-diagnose.js';
 import { POLYLINE_MODES } from '../view/sketcher-extra.js';
 import {
   insertKnotAt, increaseDegree, decreaseDegree, changeKnotMultiplicity, knotsOf, convertToBSpline, joinCurves, bsplineOf, addExternalPolyline, carbonCopy,
+  setPoleWeight, poleWeights,
   mergeGeometries, mirrorGeometry, addBlock, addRefraction, addInternalAlignment, radiamDimension, horizontalOrVertical, toggleActive, removeAxesAlignment,
   freeElements, conflictingConstraints, redundantConstraints, constraintsOf, elementsOf, removeRedundant, autoConstrain, copyThrough, moveEntities, rotateEntities,
   scaleEntities, deleteAllGeometry, deleteAllConstraints, setLayer, toggleLayer, POLYGON_SIDES,
@@ -100,13 +101,51 @@ defineCommand('sk.bsJoin', {
   enabled: (app) => selected(app, (x) => x.type !== 'point').length === 2,
   run: (app) => edit(app, 'op.bspline', (s, e) => { const [a, b] = selected(app, (x) => x.type !== 'point'); const j = joinCurves(s, a, b); e.selection = j ? [j.id] : []; return j; }),
 });
+/** The B-spline control points among the selection: [{ id (the spline), index (its pole) }]. */
+function selectedPoles(app) {
+  const e = ed(app);
+  if (!e) return [];
+  const out = [];
+  for (const pid of selected(app, (x) => x.type === 'point')) {
+    for (const sp of e.sketch.entities) {
+      if (sp.type !== 'spline' || !sp.bspline) continue;
+      const index = sp.pts.indexOf(pid);
+      if (index >= 0) out.push({ id: sp.id, index });
+    }
+  }
+  return out;
+}
+defineCommand('sk.bsPoleWeight', {
+  icon: 'skBsPoleWeight', ko: '조정점 가중치 정하기', en: 'Set control point weight',
+  tipKo: 'B-스플라인 조정점의 가중치를 정합니다(1보다 크면 곡선이 그 점 쪽으로 당겨지고, 작으면 멀어짐). 조정점을 고르거나, B-스플라인 하나를 골라 몇 번째 조정점인지 정합니다.',
+  tipEn: 'Sets the weight of B-spline control points (above 1 pulls the curve towards the point, below 1 pushes it away). Select control points, or one B-spline and give the number of its control point.',
+  enabled: (app) => selectedPoles(app).length >= 1 || selected(app, (x) => x.type === 'spline' && Boolean(x.bspline)).length === 1,
+  run: async (app) => {
+    const e = ed(app);
+    if (!e) return null;
+    let targets = selectedPoles(app);
+    const fields = [];
+    let only = null;
+    if (!targets.length) {
+      only = byId(e.sketch, selected(app, (x) => x.type === 'spline' && Boolean(x.bspline))[0]);
+      if (!only) return null;
+      fields.push({ key: 'pole', kind: 'int', ko: '조정점 번호', en: 'Control point number', value: 1, min: 1, max: poleWeights(e.sketch, only).length });
+    }
+    const first = targets[0] ?? { id: only.id, index: 0 };
+    fields.push({ key: 'w', kind: 'float', ko: '가중치 (0 보다 큼)', en: 'Weight (above 0)', value: poleWeights(e.sketch, byId(e.sketch, first.id))[first.index] ?? 1, min: 0.001, max: 1000 });
+    const v = await app.form({ ko: '조정점 가중치 정하기', en: 'Set control point weight', icon: 'skBsPoleWeight', fields });
+    if (!v) return null;
+    if (only) targets = [{ id: only.id, index: Math.max(0, Math.round(Number(v.pole) || 1) - 1) }];
+    return edit(app, 'op.bsplineWeight', (s) => targets.map((t) => setPoleWeight(s, t.id, t.index, v.w)));
+  },
+});
 defineCommand('sk.bsInfo', {
   icon: 'skBSplineInfo', ko: 'B-스플라인 정보', en: 'B-spline information', tipKo: '고른 B-스플라인의 차수, 매듭과 중복도, 조정점 수를 보고합니다.', tipEn: 'Reports the degree, knots with their multiplicities and control points of the selected B-splines.',
   enabled: (app) => splines(app).length >= 1,
   run: (app) => {
     const e = ed(app);
-    const out = splines(app).map((id) => { const s = bsplineOf(e.sketch, byId(e.sketch, id)); return { id, degree: s.degree, knots: knotsOf(e.sketch, id), poles: s.ctrl.length }; });
-    for (const x of out) app.report(`${x.id}: ${tr(app, '차수', 'degree')} ${x.degree} · ${tr(app, '조정점', 'control points')} ${x.poles} · ${tr(app, '매듭', 'knots')} ${x.knots.map((k) => `${Math.round(k.u * 1000) / 1000}${k.m > 1 ? `×${k.m}` : ''}`).join(', ')}`);
+    const out = splines(app).map((id) => { const x = byId(e.sketch, id); const s = bsplineOf(e.sketch, x); return { id, degree: s.degree, knots: knotsOf(e.sketch, id), poles: s.ctrl.length, weights: x.bspline?.weights ? poleWeights(e.sketch, x) : null }; });
+    for (const x of out) app.report(`${x.id}: ${tr(app, '차수', 'degree')} ${x.degree} · ${tr(app, '조정점', 'control points')} ${x.poles} · ${tr(app, '매듭', 'knots')} ${x.knots.map((k) => `${Math.round(k.u * 1000) / 1000}${k.m > 1 ? `×${k.m}` : ''}`).join(', ')}${x.weights ? ` · ${tr(app, '가중치', 'weights')} ${x.weights.map((w) => Math.round(w * 1000) / 1000).join(', ')}` : ''}`);
     app.showReport?.();
     return out;
   },
@@ -416,7 +455,7 @@ defineCommand('sketch.reorient', {
 extendWorkbench('sketcher', {
   menu: [
     { sub: { ko: '형상 더보기', en: 'More geometries', icon: 'skBSplineCtrl', items: ['sk.bspline', 'sk.bsplinePeriodic', 'sk.polyline', 'sk.polylineMode', 'sk.roundedRect', 'sk.hyperbolaArc', 'sk.ellipseAxis', 'sk.triangle', 'sk.square', 'sk.pentagon', 'sk.hexagon', 'sk.heptagon', 'sk.octagon', '-', 'sk.external', 'sk.externalIntersection', 'sk.carbonCopy'] } },
-    { sub: { ko: 'B-스플라인 도구', en: 'B-spline tools', icon: 'skKnotInsert', items: ['sk.bsInsertKnot', 'sk.bsIncreaseDegree', 'sk.bsDecreaseDegree', 'sk.bsIncreaseMultiplicity', 'sk.bsDecreaseMultiplicity', 'sk.bsConvert', 'sk.bsJoin', 'sk.bsInfo'] } },
+    { sub: { ko: 'B-스플라인 도구', en: 'B-spline tools', icon: 'skKnotInsert', items: ['sk.bsInsertKnot', 'sk.bsIncreaseDegree', 'sk.bsDecreaseDegree', 'sk.bsIncreaseMultiplicity', 'sk.bsDecreaseMultiplicity', 'sk.bsPoleWeight', 'sk.bsConvert', 'sk.bsJoin', 'sk.bsInfo'] } },
     { sub: { ko: '구속 더보기', en: 'More constraints', icon: 'skcBlock', items: ['skc.block', 'skc.refraction', 'skc.internalAlignment', 'skd.radiam', 'skc.horizontalVertical', '-', 'skc.toggleDriving', 'skc.toggleActive'] } },
     { sub: { ko: '고르기', en: 'Select', icon: 'skSelectFree', items: ['sk.selectFree', 'sk.selectConflicting', 'sk.selectRedundant', 'sk.selectOrigin', 'sk.selectConstraints', 'sk.selectElements'] } },
     { sub: { ko: '편집 도구', en: 'Edit tools', icon: 'skMoveEntities', items: ['sk.move', 'sk.copy', 'sk.clone', 'sk.rotate', 'sk.scale', '-', 'sk.removeAxesAlignment', 'sk.removeRedundant', 'sk.autoConstrain', 'sk.deleteAllGeometry', 'sk.deleteAllConstraints'] } },
@@ -433,7 +472,7 @@ extendWorkbench('sketcher', {
   const grow = (icon, ids) => { const f = flyout(icon); if (f) for (const id of ids) if (!f.flyout.includes(id)) f.flyout.push(id); };
   /** Turns a single button into a drop-down of it and `ids`. */
   const widen = (id, ids, icon, ko, en) => { for (const b of bars) { const i = b.items.indexOf(id); if (i >= 0) b.items[i] = { flyout: [id, ...ids], icon, ko, en }; } };
-  grow('skBSpline', ['sk.bspline', 'sk.bsplinePeriodic', 'sk.bsInsertKnot', 'sk.bsIncreaseDegree', 'sk.bsDecreaseDegree', 'sk.bsIncreaseMultiplicity', 'sk.bsDecreaseMultiplicity', 'sk.bsConvert', 'sk.bsJoin', 'sk.bsInfo']);
+  grow('skBSpline', ['sk.bspline', 'sk.bsplinePeriodic', 'sk.bsInsertKnot', 'sk.bsIncreaseDegree', 'sk.bsDecreaseDegree', 'sk.bsIncreaseMultiplicity', 'sk.bsDecreaseMultiplicity', 'sk.bsPoleWeight', 'sk.bsConvert', 'sk.bsJoin', 'sk.bsInfo']);
   grow('skEllipse', ['sk.ellipseAxis', 'sk.hyperbolaArc']);
   grow('skRect', ['sk.roundedRect']);
   grow('skArc', ['sk.polyline', 'sk.polylineMode']);

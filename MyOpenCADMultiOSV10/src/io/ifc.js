@@ -17,6 +17,11 @@ import { NON_ELEMENT_TYPES, GROUP_TYPES } from '../wb/arch-types.js';
 import { barPieces, sweepBar } from '../wb/arch-geom.js';
 
 export const IFC_SCHEMAS = ['IFC2X3', 'IFC4'];
+/**
+ * More entities written by other modules after the elements and their property sets (classifications, materials,
+ * quantities): each hook gets { w, doc, productIds, guid, oh, ifc4, list, ENUM, stepString, stepReal }.
+ */
+export const IFC_EXPORT_HOOKS = [];
 
 // ───────────────────────── values
 
@@ -222,7 +227,10 @@ export function writeIfc(doc, names = [], { schema = 'IFC4', author = '', organi
       try { solids = r.shape?.solids?.length ?? (r.mesh ? 1 : 0); } catch { solids = 0; }
       if (!solids) continue;
     }
-    const note = r.ifc ?? { cls: 'IfcBuildingElementProxy' };
+    let note = r.ifc ?? { cls: 'IfcBuildingElementProxy' };
+    // An IFC class typed on the element (other than the one of its kind), or the BREP flag: written as a faceted boundary.
+    const override = o.type !== 'arch.element' && o.props?.IfcClass ? String(o.props.IfcClass) : null;
+    if ((override && override !== note.cls) || o.props?.IfcBrep) note = { cls: override || note.cls };
     let id;
     if (note.cls === 'IfcWall' && note.outlines?.length === 1 && note.axes?.length === 1 && flat(note.outlines[0].outer)) {
       const ol = note.outlines[0];
@@ -243,7 +251,7 @@ export function writeIfc(doc, names = [], { schema = 'IFC4', author = '', organi
       if (note.cls === 'IfcSlab') id = w.add('IFCSLAB', elementArgs(o, 'slab', null, body, [ENUM('FLOOR')]));
       else if (note.cls === 'IfcCovering') id = w.add('IFCCOVERING', elementArgs(o, 'covering', null, body, [ENUM('CEILING')]));
       else id = w.add('IFCPLATE', elementArgs(o, 'plate', null, body, tail));
-    } else if (note.cls === 'IfcWindow' || note.cls === 'IfcDoor') {
+    } else if ((note.cls === 'IfcWindow' || note.cls === 'IfcDoor') && note.width) {
       const pl = note.placement;
       const rep = brepRep(r, pl);
       const dims = [stepReal(note.height), stepReal(note.width)];
@@ -274,7 +282,7 @@ export function writeIfc(doc, names = [], { schema = 'IFC4', author = '', organi
       else if (upper === 'IFCWALL' || upper === 'IFCWALLSTANDARDCASE') extra = ifc4 ? ['$'] : [];
       else if (upper === 'IFCDOOR' || upper === 'IFCWINDOW') extra = ['$', '$', ...(ifc4 ? ['$', '$', '$'] : [])];
       else if (upper === 'IFCSPACE') extra = ['$'];
-      const known = ['IFCCOLUMN', 'IFCBEAM', 'IFCFURNISHINGELEMENT', 'IFCPLATE', 'IFCROOF', 'IFCSTAIR', 'IFCRAILING', 'IFCSLAB', 'IFCCOVERING'];
+      const known = ['IFCCOLUMN', 'IFCBEAM', 'IFCFURNISHINGELEMENT', 'IFCPLATE', 'IFCROOF', 'IFCSTAIR', 'IFCRAILING', 'IFCSLAB', 'IFCCOVERING', 'IFCWALL', 'IFCDOOR', 'IFCWINDOW'];
       if (known.includes(upper)) id = w.add(upper, elementArgs(o, cls, null, rep, extra));
       else id = w.add('IFCBUILDINGELEMENTPROXY', elementArgs(o, 'proxy', null, rep, [ifc4 ? '$' : '$']));
     }
@@ -305,6 +313,8 @@ export function writeIfc(doc, names = [], { schema = 'IFC4', author = '', organi
       w.add('IFCRELDEFINESBYPROPERTIES', [guid(`defines/${name}/${pset}`), oh, '$', '$', list([pid]), set]);
     }
   }
+
+  for (const hook of IFC_EXPORT_HOOKS) hook({ w, doc, productIds, guid, oh, ifc4, list, ENUM, stepString, stepReal });
 
   // ── relations of the spatial structure.
   w.add('IFCRELAGGREGATES', [guid('agg/project'), oh, '$', '$', project, list([siteId])]);

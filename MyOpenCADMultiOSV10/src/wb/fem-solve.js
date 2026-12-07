@@ -29,7 +29,14 @@ export const CONSTRAINT_TYPES = [
 export const ANALYSIS_KINDS = {
   Static: 'static', Frequency: 'modal', Thermal: 'thermal', Buckling: 'buckling', 'Transient thermal': 'transient', 'Thermo-mechanical': 'thermomech',
   Nonlinear: 'nonlinear', Harmonic: 'harmonic', Electrostatic: 'electrostatic', 'Current flow': 'current', Flow: 'flow', Magnetostatic: 'magnetostatic',
+  'Electric force': 'electricforce', 'Magnetostatic 3D': 'magnetostatic3d', 'Magnetodynamic 2D': 'magnetodynamic', 'Transient flow': 'transientflow',
 };
+
+/**
+ * Extension points of the gathering (fem-gaps.js): constraint handlers by type (c, ctx) for types the switch below does
+ * not know, `finish` handlers (out, ctx) run on every gathered study, and material handlers by type (doc, m) → values.
+ */
+export const GATHER_HOOKS = { constraint: new Map(), finish: [], material: new Map() };
 export const ANALYSIS_TYPES = Object.keys(ANALYSIS_KINDS);
 
 // ───────────────────────── the analysis and its members
@@ -49,7 +56,7 @@ export function membersOf(doc, analysis) {
   const list = (a?.props.Group ?? []).map((n) => doc.get(n)).filter(Boolean);
   const of = (...types) => list.filter((o) => types.includes(o.type));
   return {
-    meshes: of('fem.mesh'), meshes2d: of('fem.mesh2d'), materials: of('fem.material'), solvers: of('fem.solver'), results: of('fem.result'),
+    meshes: of('fem.mesh'), meshes2d: of('fem.mesh2d'), materials: of('fem.material', ...GATHER_HOOKS.material.keys()), solvers: of('fem.solver'), results: of('fem.result'),
     beams: of('fem.beamSection'), shells: of('fem.shellThickness'), fluids: of('fem.fluid'), regions: of('fem.meshRegion'), groups: of('fem.meshGroup'),
     posts: list.filter((o) => o.type.startsWith('fem.post') || o.type === 'fem.resultCombination'),
     constraints: list.filter((o) => CONSTRAINT_TYPES.includes(o.type)),
@@ -90,6 +97,8 @@ const ELECTRIC_DEFAULTS = { eps: 1, sigma: 5.96e7, mur: 1 };
 
 /** A fem.material's values in solver units (its source: a material object, the library or its own values). */
 export function femMaterialValues(doc, m) {
+  const hook = GATHER_HOOKS.material.get(m.type);
+  if (hook) return hook(doc, m);
   const p = m.props;
   const extra = { eps: Number(p.RelativePermittivity) || 1, sigma: Number(p.ElectricalConductivity) || 5.96e7, mur: Number(p.RelativePermeability) || 1, tangentModulus: Number(p.TangentModulus) || 0 };
   if (p.Source === 'Material object' && doc.get(p.MaterialObject)?.type === 'mat.material') {
@@ -203,7 +212,8 @@ export function gatherStudy(doc, analysis, shapeOf, R = doc.kernel?.()) {
     if (c.type === 'fem.initialTemperature') out.initialTemperature = Number(c.props.Temperature) || 0;
     if (c.type === 'fem.gravity') { const g = (c.props.Acceleration ?? [0, 0, -9.81]).map(Number); out.gravity = out.gravity ? out.gravity.map((x, i) => x + g[i]) : g; }
   }
-  if (M.meshes2d.length) { gatherPlane(doc, M, out, shapeOf, active, warn); return out; }
+  const finish = (ctx) => { for (const h of GATHER_HOOKS.finish) h(out, { doc, analysis, M, active, warn, shapeOf, R, ...ctx }); return out; };
+  if (M.meshes2d.length) { gatherPlane(doc, M, out, shapeOf, active, warn); return finish({ plane: true }); }
   if (!M.meshes.length && !M.beams.length && !M.shells.length) throw codedError('fem.noMesh');
 
   // ── solid bodies
@@ -329,10 +339,10 @@ export function gatherStudy(doc, analysis, shapeOf, R = doc.kernel?.()) {
       }
       case 'fem.flowWall': for (const f of facesOf(c)) out.flow.walls.push({ ...f, name: c.label }); break;
       case 'fem.flowPressure': for (const f of facesOf(c)) out.flow.pressures.push({ ...f, value: Number(p.Pressure) || 0, name: c.label }); break;
-      default: break;
+      default: GATHER_HOOKS.constraint.get(c.type)?.(c, { doc, out, facesOf, edgesOf, warn, shapeOf, R, bodyOf }); break;
     }
   }
-  return out;
+  return finish({ facesOf, edgesOf, bodyOf });
 }
 
 /** The rows of a rotation by angles about X, then Y, then Z (degrees): the rotated frame's axes. */

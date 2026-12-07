@@ -9,6 +9,16 @@ import { Page, sleep, waitTarget } from './cdp.mjs';
 import { root } from './harness.mjs';
 import { drawingBimCamCases } from './web-parity-drawing-bim-cam.cases.mjs';
 import { partSketcherCases } from './web-parity-part-sketcher.cases.mjs';
+import { stdMoreCases } from './web-std-more.cases.mjs';
+import { stdMore2Cases } from './web-std-more2.cases.mjs';
+import { stdMore3Cases } from './web-std-more3.cases.mjs';
+import { partGapsCases } from './web-part-gaps.cases.mjs';
+import { sketcherGapsCases } from './web-sketcher-gaps.cases.mjs';
+import { techdrawGapsCases } from './web-techdraw-gaps.cases.mjs';
+import { archGapsCases } from './web-arch-gaps.cases.mjs';
+import { camGapsCases } from './web-cam-gaps.cases.mjs';
+import { femGapsCases } from './web-fem-gaps.cases.mjs';
+import { leftoverGapsCases } from './web-leftover-gaps.cases.mjs';
 
 const VERSION = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version;
 
@@ -135,9 +145,11 @@ export const cases = [
         ]) {
           const at = await J(app, bottom);
           assert.ok(at > 200, `the page scrolls (${at})`);
-          await W(app, `(${action}, 1)`);
-          await sleep(700);
-          assert.equal(await J(app, top), at, `${what} keeps the scroll position`);
+          await W(app, `(document.querySelector('#start-page .start-card-background').dataset.mark = 'kept', 1)`);
+          // Every frame after the click: the position never moves (a rebuild jumped and came back: a blink).
+          const frames = await W(app, `await new Promise((done) => { ${action}; const out = []; const f = () => { out.push(document.querySelector('#start-page .start-scroll').scrollTop); if (out.length < 15) requestAnimationFrame(f); else done(out); }; f(); })`);
+          assert.deepEqual([...new Set(frames)], [at], `${what} keeps the scroll position in every frame`);
+          assert.equal(await J(app, `document.querySelector('#start-page .start-card-background').dataset.mark ?? 'rebuilt'`), 'kept', `${what} updates the page in place`);
         }
         assert.equal(await J(app, 'w.state.settings.startCardOpacity'), before.opacity - 5, '[−] takes one step (5 %)');
         await W(app, `(document.querySelector('#start-page [data-start-step="speed"][data-dir="1"]').click(), 1)`);
@@ -1187,6 +1199,31 @@ export const cases = [
     },
   },
   {
+    group: 'popups', name: 'settings: the packages tab turns automatic installs off and on, and says where packages come from on the web',
+    async run(app) {
+      await fresh(app, 'part');
+      const before = await J(app, `w.state.settings.autoInstallPackages`);
+      assert.equal(before, true, 'on by default');
+      try {
+        W(app, `Promise.resolve(w.run('std.settings')).then(() => 1)`);
+        await app.waitFrame('settings');
+        await app.frame('settings', `(() => { document.querySelector('[data-action="tab"][data-value="packages"]').click(); return 1; })()`);
+        await sleep(150);
+        assert.ok(await app.frame('settings', `Boolean(document.querySelector('.settings-packages [data-toggle="autoInstallPackages"]'))`));
+        assert.match(await app.frame('settings', `document.querySelector('.settings-packages').textContent`), /Python/);
+        await app.frame('settings', `(() => { document.querySelector('[data-toggle="autoInstallPackages"]').click(); return 1; })()`);
+        await app.main.waitFor(`window.__myopencad.state.settings.autoInstallPackages === false`, { timeout: 5000, message: 'the switch reaches the main window' });
+        await app.frame('settings', `(() => { document.querySelector('[data-toggle="autoInstallPackages"]').click(); return 1; })()`);
+        await app.main.waitFor(`window.__myopencad.state.settings.autoInstallPackages === true`, { timeout: 5000 });
+        assert.equal(await app.frame('settings', `(() => { const b = document.querySelector('.popup-body'); return b ? b.scrollHeight <= b.clientHeight + 1 : true; })()`), true, 'the tab fits without scrolling');
+      } finally {
+        await closeFrames(app);
+        await W(app, `(() => { a.updateSettings({ autoInstallPackages: ${JSON.stringify(before)} }); return 1; })()`);
+      }
+      await noErrorPopup(app, 'settings packages');
+    },
+  },
+  {
     group: 'tools', name: 'measure between two vertices and mass properties of a box',
     async run(app) {
       await fresh(app, 'part');
@@ -1836,4 +1873,14 @@ export const cases = [
   },
   ...drawingBimCamCases({ W, J, press, fresh, sample, idle, taskOk, resultErrors, noErrorPopup }),
   ...partSketcherCases({ W, J, press, fresh, idle, taskOk, resultErrors, noErrorPopup }),
+  ...stdMoreCases({ W, J, fresh, idle, noErrorPopup }),
+  ...stdMore2Cases({ W, J, fresh, idle, noErrorPopup }),
+  ...stdMore3Cases({ W, J, fresh, idle, noErrorPopup }),
+  ...partGapsCases({ W, J, fresh, idle, noErrorPopup }),
+  ...sketcherGapsCases({ W, J, press, fresh, idle, noErrorPopup }),
+  ...techdrawGapsCases({ W, J, press, sample, idle, taskOk, resultErrors, noErrorPopup }),
+  ...archGapsCases({ W, J, press, fresh, idle, taskOk, resultErrors, noErrorPopup }),
+  ...camGapsCases({ W, J, press, sample, idle, taskOk, resultErrors, noErrorPopup }),
+  ...femGapsCases({ W, J, press, fresh, sample, idle, taskOk, resultErrors, noErrorPopup }),
+  ...leftoverGapsCases({ W, J, press, fresh, idle, taskOk, resultErrors, noErrorPopup }),
 ];

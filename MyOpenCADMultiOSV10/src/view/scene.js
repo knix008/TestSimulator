@@ -161,7 +161,9 @@ export class Scene {
           if (tess && (tess.mesh.triangles.length || tess.edges.lines.length)) {
             bodies.push({ key: obj.name, mesh: tess.mesh, edges: tess.edges, faceIndex: tess.faceIndex, edgeIndex: tess.edgeIndex, vertexPoints: tess.vertices ?? [], color, opacity, pickable: obj.view?.Selectable !== false, ...(tess.colors ? { colors: tess.colors } : {}), ...(obj.view?.FaceColors ? { colors: faceColorArray(tess, obj.view.FaceColors, color) ?? tess.colors } : {}),
               // A picture on a plane (Image workbench): drawn with its texture, in its own colours.
-              ...(r.texture?.url ? { texture: r.texture, color: '#ffffff', opacity: Math.min(opacity, r.texture.opacity ?? 1) } : {}) });
+              ...(r.texture?.url ? { texture: r.texture, color: '#ffffff', opacity: Math.min(opacity, r.texture.opacity ?? 1) } : {}),
+              // An image mapped on the surfaces (View › Texture mapping).
+              ...(obj.view?.Texture?.url && !r.texture?.url ? { surfaceTexture: obj.view.Texture } : {}) });
           }
         }
         for (const l of r.lines ?? []) {

@@ -11,8 +11,9 @@ export class PythonClient {
    * host: createPyHost(…); onOutput(text, stream); onStage(stage) while starting ('runtime', 'modules', 'ready');
    * version, macroDir: what App.Version() and App.getUserMacroDir() say.
    */
-  constructor({ host, onOutput = () => {}, onStage = () => {}, version = '1.0.0', macroDir = '', workerUrl = null }) {
+  constructor({ host, onOutput = () => {}, onStage = () => {}, version = '1.0.0', macroDir = '', workerUrl = null, packageBaseUrl = '' }) {
     this.host = host;
+    this.packageBaseUrl = packageBaseUrl;
     this.onOutput = onOutput;
     this.onStage = onStage;
     this.version = version;
@@ -42,7 +43,7 @@ export class PythonClient {
       // A shared buffer lets the worker wait without stack switching (cross-origin isolated pages only).
       this.shared = globalThis.crossOriginIsolated && typeof SharedArrayBuffer === 'function' ? new SharedArrayBuffer(16 + (1 << 20)) : null;
       try {
-        const info = await this.request({ type: 'init', baseUrl: pyodideBase(), version: this.version, macroDir: this.macroDir, shared: this.shared });
+        const info = await this.request({ type: 'init', baseUrl: pyodideBase(), packageBaseUrl: this.packageBaseUrl, version: this.version, macroDir: this.macroDir, shared: this.shared });
         if (!info?.canWait) throw new Error('python.noStackSwitching');
         // Each start is a new Python: add-on scripts registered in an earlier one are not in it.
         this.generation = (this.generation ?? 0) + 1;
@@ -113,9 +114,12 @@ export class PythonClient {
   }
 
   /** Runs code → { ok, error, stopped }. mode 'console' prints the last expression's value; fresh: own namespace. */
-  run(code, { filename = '<console>', mode = 'exec', fresh = false } = {}) {
-    return this.enqueue({ type: 'run', code, filename, mode, fresh });
+  run(code, { filename = '<console>', mode = 'exec', fresh = false, debug = null } = {}) {
+    return this.enqueue({ type: 'run', code, filename, mode, fresh, debug });
   }
+
+  /** Loads the packages `code` imports (numpy …) from packageBaseUrl. */
+  loadPackages(code) { return this.enqueue({ type: 'loadPackages', code }); }
 
   complete(text) { return this.enqueue({ type: 'complete', text }); }
 

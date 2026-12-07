@@ -4,7 +4,8 @@
 // bit), the one nearest the point when the curve crosses more than once. The relation keeps the crossing in
 // sketch coordinates (x, y), refreshed whenever the part rebuilds (and the sketch solved again with it).
 //   constraint: { type: 'pierce', a: pointId, src: { feature, entity? }, x, y }
-import { arcGeometry, byId, polyline, splineBeziers, bezierPoint, solveSketch } from './sketch.js';
+import { arcGeometry, byId, polyline, splineBeziers, bezierPoint, solveSketch, splineIsRational, splinePieces } from './sketch.js';
+import { pieceAt } from './sketch-curves.js';
 
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -17,6 +18,10 @@ export function sketchCurveFn(sketch, frame, e) {
   if (e.type === 'line') { const a = byId(sketch, e.p1); const b = byId(sketch, e.p2); return (t) => toWorld(frame, [a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t]); }
   if (e.type === 'arc') { const g = arcGeometry(sketch, e); return (t) => { const ang = g.a0 + (g.a1 - g.a0) * t; return toWorld(frame, [g.cx + g.r * Math.cos(ang), g.cy + g.r * Math.sin(ang)]); }; }
   if (e.type === 'circle') { const c = byId(sketch, e.c); return (t) => toWorld(frame, [c.x + e.r * Math.cos(2 * Math.PI * t), c.y + e.r * Math.sin(2 * Math.PI * t)]); }
+  if (splineIsRational(e)) {
+    const pcs = splinePieces(sketch, e);
+    return (t) => { const k = Math.min(pcs.length - 1, Math.floor(t * pcs.length)); const u = t * pcs.length - k; return toWorld(frame, pieceAt(pcs[k], u)); };
+  }
   if (e.type === 'spline') {
     const bz = splineBeziers(sketch, e);
     return (t) => { const k = Math.min(bz.length - 1, Math.floor(t * bz.length)); const u = t * bz.length - k; return toWorld(frame, bezierPoint(bz[k], u)); };

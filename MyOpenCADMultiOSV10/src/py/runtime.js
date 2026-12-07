@@ -10,9 +10,10 @@ export const MODULE_DIR = '/myapp';
  * Starts Python. loadPyodide: Pyodide's loader; indexURL: where its files are; sources: { 'App.py': text … };
  * hostCall(op, json) → text | Promise<text>; out(text, stream) receives printed lines.
  */
-export async function startPython(loadPyodide, { indexURL, sources, hostCall, out, version = '1.0.0', macroDir = '', onStage = () => {} }) {
+export async function startPython(loadPyodide, { indexURL, packageBaseUrl = '', sources, hostCall, out, version = '1.0.0', macroDir = '', onStage = () => {} }) {
   onStage('runtime');
-  const py = await loadPyodide({ indexURL, fullStdLib: false, stdout: (line) => out(line, 'stdout'), stderr: (line) => out(line, 'stderr') });
+  // packageBaseUrl: where its packages (numpy …) are — the app's package folder, or the CDN of the same release on the web.
+  const py = await loadPyodide({ indexURL, ...(packageBaseUrl ? { packageBaseUrl } : {}), fullStdLib: false, stdout: (line) => out(line, 'stdout'), stderr: (line) => out(line, 'stderr') });
   onStage('modules');
   py.FS.mkdirTree(MODULE_DIR);
   for (const [name, text] of Object.entries(sources)) py.FS.writeFile(`${MODULE_DIR}/${name}`, text);
@@ -27,6 +28,12 @@ export class PythonSession {
   constructor(py) {
     this.py = py;
     this.runner = py.pyimport('_runner');
+  }
+
+  /** Loads the packages a script imports (numpy …) before it runs: they must be where packageBaseUrl points. */
+  async loadPackages(code, out = () => {}) {
+    await this.py.loadPackagesFromImports(code, { messageCallback: (text) => out(text, 'stdout'), errorCallback: (text) => out(text, 'stderr') });
+    return true;
   }
 
   /** Can a script wait for the program here (stack switching)? */
@@ -79,8 +86,8 @@ export class PythonSession {
    * Runs source text. mode: 'console' (the last expression's value is printed) or 'exec'; fresh: a namespace of
    * its own (a macro file). → { ok, error }
    */
-  async run(code, { filename = '<console>', mode = 'exec', fresh = false } = {}) {
-    return JSON.parse(await this.callAsync('run', [String(code), filename, mode, fresh]));
+  async run(code, { filename = '<console>', mode = 'exec', fresh = false, debug = null } = {}) {
+    return JSON.parse(await this.callAsync('run', [String(code), filename, mode, fresh, debug ? JSON.stringify(debug) : null]));
   }
 
   isComplete(code) {

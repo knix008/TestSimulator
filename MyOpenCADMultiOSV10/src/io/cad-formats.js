@@ -95,7 +95,7 @@ async function runHere(message) {
   return formatsJob(message);
 }
 
-/** Runs an exchange-format job ({ kind: 'import-iges' | 'export-iges' | 'import-xt' | 'export-xt', … }). */
+/** Runs a formats-worker job ({ kind: 'import-iges' | 'export-iges' | 'import-xt' | 'export-xt' | 'set-tolerance', … }). */
 export function formatsJob(message) {
   const w = formatsWorker();
   if (!w) return runHere(message);

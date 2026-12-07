@@ -1,0 +1,58 @@
+// Icons of the last BIM commands (src/wb/arch-gaps.js): 24×24 stroke drawings in currentColor.
+export default {
+  // ── components and conversion
+  archComponent: '<path d="M4 8l8-4 8 4v8l-8 4-8-4z"/><path d="M4 8l8 4 8-4M12 12v8" opacity="0.6"/><rect x="9" y="9.5" width="6" height="4" rx="1" fill="currentColor" opacity="0.35"/>',
+  bimConvert: '<path d="M3 9l4-2 4 2v5l-4 2-4-2z"/><path d="M13 12h4M15 10l2 2-2 2"/><path d="M18 5h3v14h-3z" fill="currentColor" opacity="0.3"/><path d="M18 5h3v14h-3z"/>',
+  archCutPlane: '<path d="M4 9l8-4 8 4v7l-8 4-8-4z" opacity="0.45"/><path d="M2 14l10-5 10 5-10 5z" fill="currentColor" opacity="0.25"/><path d="M2 14l10-5 10 5-10 5z"/>',
+  archCloseHoles: '<path d="M4 8l8-4 8 4v8l-8 4-8-4z"/><path d="M8 10l4-2 4 2v4l-4 2-4-2z" fill="currentColor" opacity="0.4"/><path d="M12 8v8" stroke-dasharray="1.5 1.5"/>',
+  archRemoveShape: '<path d="M4 9l6-3 6 3v6l-6 3-6-3z" stroke-dasharray="2 1.6"/><path d="M15 15h6M18 12v6" transform="rotate(45 18 15)"/><path d="M10 12v6" opacity="0.5"/>',
+  archSelectNonSolid: '<path d="M4 8l8-4 8 4v8l-8 4-8-4z" stroke-dasharray="3 2"/><path d="M3 3l6 6M3 9V3h6" opacity="0.8"/><circle cx="16" cy="15" r="2" fill="currentColor"/>',
+  archToggleBrep: '<path d="M4 18l4-12 4 8 4-6 4 10z"/><path d="M8 6l4 8 4-6" opacity="0.6"/><rect x="2" y="2" width="8" height="5" rx="2.5"/><circle cx="8" cy="4.5" r="1.6" fill="currentColor"/>',
+  archToggleSubs: '<rect x="3" y="7" width="12" height="12" rx="1"/><rect x="11" y="3" width="9" height="9" rx="1" stroke-dasharray="2 1.5"/><path d="M5 13h6M8 10v6"/>',
+  archIfcSpreadsheet: '<rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M3 9h18M3 14h18M9 4v16"/><text x="15" y="8" font-size="4" text-anchor="middle" fill="currentColor" stroke="none">IFC</text>',
+  archRebarCustom: '<path d="M4 18c0-6 4-10 8-10s6 3 8 3" stroke-width="2.2"/><path d="M4 14c0-6 4-10 8-10s6 3 8 3" opacity="0.45" stroke-width="2.2"/><path d="M3 21h18" stroke-dasharray="2 1.5"/>',
+  archStructuralSystem: '<path d="M2 7h20M2 17h20M7 2v20M17 2v20" stroke-dasharray="3 1.5" opacity="0.6"/><rect x="5" y="5" width="4" height="4" fill="currentColor"/><rect x="15" y="5" width="4" height="4" fill="currentColor"/><rect x="5" y="15" width="4" height="4" fill="currentColor"/><rect x="15" y="15" width="4" height="4" fill="currentColor"/>',
+  archStructuresFromSel: '<path d="M3 20L12 6l9 14" stroke-dasharray="2 1.5" opacity="0.6"/><path d="M5 20l7-11 7 11" stroke-width="3" opacity="0.8"/><path d="M3 21h18"/>',
+  // ── organising
+  bimTrash: '<path d="M4 7h16M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/><path d="M12 10v6M9 13l3 3 3-3"/>',
+  bimEmptyTrash: '<path d="M4 7h16M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/><path d="M10 11l4 5M14 11l-4 5"/>',
+  bimGlue: '<rect x="3" y="8" width="8" height="10" rx="1"/><rect x="13" y="8" width="8" height="10" rx="1"/><path d="M11 13h2" stroke-width="3"/><path d="M9 4h6l-1 3h-4z" fill="currentColor" opacity="0.5"/>',
+  bimUnclone: '<rect x="3" y="3" width="10" height="10" rx="1"/><rect x="11" y="11" width="10" height="10" rx="1"/><path d="M14 4l6 6M20 4l-6 6" opacity="0.8"/>',
+  bimResetCloneColors: '<rect x="3" y="3" width="10" height="10" rx="1" fill="currentColor" opacity="0.4"/><rect x="11" y="11" width="10" height="10" rx="1"/><path d="M8 17a5 5 0 0 0 5 4M8 17l-2-2M8 17l2-2"/>',
+  bimUngroup: '<rect x="2" y="4" width="14" height="14" rx="2" stroke-dasharray="2.5 1.8"/><rect x="5" y="8" width="5" height="5"/><rect x="15" y="12" width="6" height="6" fill="currentColor" opacity="0.4"/><path d="M12 10l5 4"/>',
+  bimReorder: '<path d="M8 5h12M8 12h12M8 19h12"/><path d="M4 4v6M2 8l2 2 2-2M4 20v-6M2 16l2-2 2 2"/>',
+  bimRewire: '<path d="M3 18l5-9 6 4 6-8"/><circle cx="3" cy="18" r="1.6" fill="currentColor"/><circle cx="8" cy="9" r="1.6" fill="currentColor"/><circle cx="14" cy="13" r="1.6" fill="currentColor"/><circle cx="20" cy="5" r="1.6" fill="currentColor"/>',
+  bimReextrude: '<path d="M4 16l8-4 8 4-8 4z" fill="currentColor" opacity="0.35"/><path d="M4 16l8-4 8 4-8 4z"/><path d="M12 12V3M9 6l3-3 3 3"/><path d="M4 16V9l8-4 8 4v7" stroke-dasharray="2 1.5" opacity="0.6"/>',
+  // ── keyboard nudges
+  bimNudgeUp: '<rect x="4" y="4" width="16" height="16" rx="3" opacity="0.5"/><path d="M12 17V7M8 11l4-4 4 4"/>',
+  bimNudgeDown: '<rect x="4" y="4" width="16" height="16" rx="3" opacity="0.5"/><path d="M12 7v10M8 13l4 4 4-4"/>',
+  bimNudgeLeft: '<rect x="4" y="4" width="16" height="16" rx="3" opacity="0.5"/><path d="M17 12H7M11 8l-4 4 4 4"/>',
+  bimNudgeRight: '<rect x="4" y="4" width="16" height="16" rx="3" opacity="0.5"/><path d="M7 12h10M13 8l4 4-4 4"/>',
+  bimNudgeExtend: '<path d="M8 9h8v6H8z" fill="currentColor" opacity="0.35"/><path d="M2 12h5M17 12h5M4 9l-2 3 2 3M20 9l2 3-2 3"/>',
+  bimNudgeShrink: '<path d="M8 9h8v6H8z" fill="currentColor" opacity="0.35"/><path d="M2 12h5M17 12h5M5 9l2 3-2 3M19 9l-2 3 2 3"/>',
+  bimNudgeRotateLeft: '<rect x="8" y="8" width="8" height="8" rx="1"/><path d="M5 12a7 7 0 0 1 7-7h2M14 3l2 2-2 2"/>',
+  bimNudgeRotateRight: '<rect x="8" y="8" width="8" height="8" rx="1"/><path d="M19 12a7 7 0 0 0-7-7h-2M10 3L8 5l2 2"/>',
+  bimNudgeSwitch: '<rect x="3" y="3" width="8" height="8" rx="2"/><path d="M15 16l6-3-6-3z" opacity="0.5"/><path d="M5 17h8M11 15l2 2-2 2M19 7h-6M15 5l-2 2 2 2"/>',
+  // ── IFC data
+  bimIfcElements: '<rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M3 9h18M8 4v16"/><path d="M11 13h7M11 16h5" opacity="0.6"/><rect x="4.5" y="11.5" width="2" height="2" fill="currentColor"/>',
+  bimIfcQuantities: '<path d="M4 20V10h4v10M10 20V5h4v15M16 20v-7h4v7"/><path d="M2 20h20"/>',
+  bimClassification: '<path d="M4 4h7l9 9-7 7-9-9z"/><circle cx="8" cy="8" r="1.6" fill="currentColor"/><path d="M11 14l3-3M13 16l3-3" opacity="0.6"/>',
+  bimWindows: '<rect x="3" y="4" width="9" height="11" rx="1"/><path d="M7.5 4v11M3 9.5h9"/><rect x="14" y="4" width="7" height="16" rx="1"/><circle cx="19" cy="12" r="0.9" fill="currentColor"/>',
+  bimPreflight: '<path d="M12 2l8 4v6c0 5-4 8-8 10-4-2-8-5-8-10V6z"/><path d="M8 12l3 3 5-6"/>',
+  // ── project and views
+  bimProjectManager: '<path d="M3 21h18"/><rect x="5" y="9" width="8" height="12"/><path d="M13 13h6v8"/><path d="M5 13h8M5 17h8" opacity="0.6"/><path d="M9 9V4l4-1" opacity="0.7"/>',
+  bimSetup: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/><path d="M10 12l1.5 1.5L14 11" opacity="0.7"/>',
+  bimBackground: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 12h18" opacity="0.4"/><path d="M4 5h16v6.5H4z" fill="currentColor" opacity="0.2"/><path d="M8 17l3-3 2 2 3-3" opacity="0.8"/>',
+  bimWPView: '<path d="M3 15l9-4 9 4-9 4z"/><path d="M12 3v8M9 6l3-3 3 3" opacity="0.8"/><circle cx="12" cy="15" r="1.4" fill="currentColor"/>',
+  bimCreate2DViews: '<path d="M3 8l9-4 9 4-9 4z" opacity="0.5"/><path d="M3 13l9-4 9 4-9 4z" opacity="0.7"/><rect x="12" y="13" width="9" height="8" rx="1" fill="currentColor" opacity="0.25"/><rect x="12" y="13" width="9" height="8" rx="1"/>',
+  bimDiff: '<path d="M6 3h7l4 4v13H6z"/><path d="M9 11h5M11.5 8.5v5M9 16h5"/><path d="M18 9h3v12h-9" opacity="0.5"/>',
+  // ── IFC snapshot
+  ifcConvertDocument: '<path d="M5 3h9l5 5v13H5z"/><path d="M14 3v5h5"/><text x="12" y="17" font-size="5.5" text-anchor="middle" fill="currentColor" stroke="none">IFC</text>',
+  ifcDiff: '<circle cx="9" cy="12" r="6"/><circle cx="15" cy="12" r="6" opacity="0.6"/><path d="M12 7.2a6 6 0 0 1 0 9.6" fill="currentColor" opacity="0.35"/>',
+  ifcExpand: '<rect x="8" y="3" width="8" height="6" rx="1"/><path d="M12 9v3M5 12h14M5 12v3M12 12v3M19 12v3"/><rect x="3" y="15" width="4" height="5"/><rect x="10" y="15" width="4" height="5"/><rect x="17" y="15" width="4" height="5"/>',
+  ifcMakeProject: '<path d="M4 7h6l2 2h8v11H4z"/><path d="M12 12v5M9.5 14.5h5" /><path d="M4 7V4h7" opacity="0.5"/>',
+  // ── library, welcome, tutorial
+  bimLibrary: '<path d="M4 4v16M8 4v16"/><path d="M11 5l3-1 4 15-3 1z"/><path d="M3 20h18"/>',
+  bimWelcome: '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-5h4v5"/><path d="M17 3l1 2 2 .5-2 .5-1 2-1-2-2-.5 2-.5z" fill="currentColor"/>',
+  bimTutorial: '<path d="M3 5h7a3 3 0 0 1 2 1 3 3 0 0 1 2-1h7v14h-7a3 3 0 0 0-2 1 3 3 0 0 0-2-1H3z"/><path d="M12 6v14"/><path d="M6 9h3M6 12h3M15 9h3" opacity="0.6"/>',
+};

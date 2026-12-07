@@ -18,8 +18,10 @@ const VECTOR_OPTIONS = { options: VECTOR_TYPES, optionLabels: Object.fromEntries
 // ───────────────────────── fields on the volume
 
 /** The data of a post object's result (throws when there is none). */
-function sourceData(o, ctx) {
-  const r = ctx.doc.get(o.props.Result);
+export function sourceData(o, ctx) {
+  let r = ctx.doc.get(o.props.Result);
+  // A pipeline branch (fem-gaps.js) passes its own result on: follow branches (a few levels) to the result.
+  for (let k = 0; k < 8 && r?.type === 'fem.postBranch'; k++) r = ctx.doc.get(r.props.Result);
   if (r?.type !== 'fem.result' || !r.props.Data?.nodes?.length) throw codeError('fem.noResult', o.props.Result ?? '');
   return r.props.Data;
 }
@@ -110,8 +112,8 @@ export function surfacePicture({ vertices, triangles, values }, { title = '', un
   return { mesh: { vertices: out.vertices, triangles: out.triangles, colors: out.colorList }, labels: out.labels, info: { min: ex.lo, max: ex.hi, triangles: out.triangles.length / 3 } };
 }
 
-const COMMON = (group) => [
-  P('Result', 'link', null, L('결과', 'Result', group, { linkTypes: ['fem.result'], task: true })),
+export const COMMON = (group) => [
+  P('Result', 'link', null, L('결과', 'Result', group, { linkTypes: ['fem.result', 'fem.postBranch'], task: true })),
   P('ResultType', 'enum', 'von Mises stress', L('결과 종류', 'Result type', group, { ...RESULT_OPTIONS, task: true })),
   P('Mode', 'int', 1, L('모드 번호', 'Mode number', group, { min: 1, max: 12 })),
   P('Frame', 'int', 0, L('시간 단계 (과도, 0 = 마지막)', 'Time step (transient, 0 = last)', group, { min: 0, max: 2000 })),
@@ -121,7 +123,7 @@ const COMMON = (group) => [
 const title = (f, ctx) => (ctx.language === 'ko' ? f.ko : f.en);
 const modelBox = (data) => sizeOf(data.volume?.nodes ?? data.nodes);
 
-function postType(id, def) {
+export function postType(id, def) {
   defineType(id, { wb: 'fem', kind: 'mesh', placement: false, children: () => [], ...def });
 }
 

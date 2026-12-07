@@ -29,13 +29,15 @@ const failFlow = (error, extra = {}) => ({ ok: false, error, velocity: new Float
  * The augmented-Lagrangian loop on an assembled system. K: viscous matrix (CSR, d dofs per node); bRows: per element
  * { ids (dofs), vals, V }; f: loads; fixed / value: Dirichlet. Returns { u, p (per element, N/mm²), iterations, div }.
  */
-function augmentedSolve({ K, bRows, f, fixed, value, mu, scale, maxOuter = 40, tolDiv = 1e-7 }) {
+function augmentedSolve({ K, bRows, f, fixed, value, mu, scale, maxOuter = 40, tolDiv = 1e-7, mass = null, steps = 1, u0 = null, p0 = null, onStep = null }) {
   const n = K.n;
   // λ relative to μ: large with a direct factor, moderate with CG.
   const perm = rcmOrder(K.g), est = envelopeSize(K, perm);
   const direct = est.size < 6e7;
   const lambda = (direct ? 1e4 : 1e2) * mu;
   const A = cloneMatrix(K);
+  // Transient (backward Euler): the lumped mass ρ/Δt on the diagonal, the last velocity on the right-hand side.
+  if (mass) for (let d = 0; d < n; d++) addTo(A, d, d, mass[d]);
   const ndofE = bRows[0]?.ids.length ?? 0, Ke = new Float64Array(0);
   void Ke; void ndofE;
   for (const row of bRows) {
@@ -49,11 +51,14 @@ function augmentedSolve({ K, bRows, f, fixed, value, mu, scale, maxOuter = 40, t
   for (let d = 0; d < n; d++) if (fixed[d]) lift[d] = 0;
   const F = direct ? envelopeFactor(A, perm) : null;
   const M = F ? null : preconditioner(A);
-  const p = new Float64Array(bRows.length), u = new Float64Array(n), rhs = new Float64Array(n);
+  const p = new Float64Array(bRows.length), u = new Float64Array(n), rhs = new Float64Array(n), prev = new Float64Array(n);
+  if (p0) p.set(p0);
+  if (u0) { u.set(u0); prev.set(u0); }
   for (let d = 0; d < n; d++) if (fixed[d]) u[d] = value[d];
-  let it = 0, div = Infinity;
-  for (; it < (F ? maxOuter : 3 * maxOuter); it++) {
-    for (let d = 0; d < n; d++) rhs[d] = fixed[d] ? value[d] : f[d] + lift[d];
+  let it = 0, div = Infinity, total = 0;
+  for (let step = 0; step < (mass ? Math.max(1, steps) : 1); step++) {
+  for (it = 0; it < (F ? maxOuter : 3 * maxOuter); it++) {
+    for (let d = 0; d < n; d++) rhs[d] = fixed[d] ? value[d] : f[d] + lift[d] + (mass ? mass[d] * prev[d] : 0);
     bRows.forEach((row, e) => { if (!p[e]) return; for (let i = 0; i < row.ids.length; i++) { const d = row.ids[i]; if (!fixed[d]) rhs[d] += p[e] * row.vals[i]; } });
     if (F) F.solve(rhs, u);
     else pcg((v, out) => multiply(A, v, out), M, rhs, u, { tol: 1e-10, maxIter: 5000 });
@@ -67,8 +72,11 @@ function augmentedSolve({ K, bRows, f, fixed, value, mu, scale, maxOuter = 40, t
     let um = 0; for (let d = 0; d < n; d++) um = Math.max(um, Math.abs(u[d]));
     if (um > 0 && (div * scale) / um < tolDiv) { it++; break; }
   }
+  total += it;
+  if (mass) { prev.set(u); onStep?.(u, p, step); }
+  }
   void Afull;
-  return { u, p, iterations: it, div, method: F ? 'direct' : 'pcg' };
+  return { u, p, iterations: mass ? total : it, div, method: F ? 'direct' : 'pcg' };
 }
 
 /** Adds v at (r, c) of a CSR built from a node graph (the pair must be in the pattern). */
@@ -87,7 +95,7 @@ function addTo(A, r, c, v) {
  * walls [{ tags }], pressures [{ tags, value (Pa) }], bodyForce [fx, fy] N/m³ }.
  */
 export function stokes2d(input) {
-  const { mesh, velocities = [], walls = [], pressures = [], bodyForce = null } = input;
+  const { mesh, velocities = [], walls = [], pressures = [], bodyForce = null, transient = null } = input;
   if (!mesh?.ok) return failFlow(mesh?.error ?? 'no-mesh');
   if (mesh.npe !== 6) return failFlow('needs-second-order', { mesh });
   const mu = (Number(input.viscosity) > 0 ? Number(input.viscosity) : 1e-3) * 1e-6;
@@ -95,6 +103,7 @@ export function stokes2d(input) {
   const g = nodeGraph(nn, mesh.elements, npe), K = csrFromGraph(g, 2);
   const rule = TRI_RULE6, X = new Float64Array(2 * npe), N = new Float64Array(npe), dN = new Float64Array(2 * npe), G = new Float64Array(2 * npe);
   const Ke = new Float64Array(m * m), ids = new Int32Array(npe), f = new Float64Array(2 * nn), bRows = [], area = new Float64Array(ne);
+  const mass = transient ? new Float64Array(2 * nn) : null, rhoT = transient ? ((Number(input.density) || 1000) * 1e-12) / Math.max(1e-12, Number(transient.dt) || 1) : 0;
   const bf = bodyForce ? [Number(bodyForce[0]) * 1e-9 || 0, Number(bodyForce[1]) * 1e-9 || 0] : [0, 0];
   for (let e = 0; e < ne; e++) {
     for (let a = 0; a < npe; a++) { ids[a] = mesh.elements[npe * e + a]; X[2 * a] = mesh.nodes[2 * ids[a]]; X[2 * a + 1] = mesh.nodes[2 * ids[a] + 1]; }
@@ -116,6 +125,7 @@ export function stokes2d(input) {
     }
     assemble(K, ids, npe, Ke);
     area[e] = V;
+    if (mass) lumpMass(mass, 2, ids, npe, rule, (q) => { triShape(npe, rule.points[q], N, dN); return rule.weights[q] * triGradients(npe, X, dN, G); }, N, V, rhoT);
     bRows.push({ ids: Int32Array.from({ length: m }, (_, i) => 2 * ids[i >> 1] + (i & 1)), vals: bv, V });
   }
   // Boundary conditions: velocities, then walls (no slip wins at shared corners).
@@ -131,7 +141,9 @@ export function stokes2d(input) {
   let lx = Infinity, ly = Infinity, hx = -Infinity, hy = -Infinity;
   for (let n = 0; n < nn; n++) { lx = Math.min(lx, mesh.nodes[2 * n]); hx = Math.max(hx, mesh.nodes[2 * n]); ly = Math.min(ly, mesh.nodes[2 * n + 1]); hy = Math.max(hy, mesh.nodes[2 * n + 1]); }
   const Lc = Math.min(hx - lx, hy - ly) || 1;
-  const sol = augmentedSolve({ K, bRows, f, fixed, value, mu, scale: Lc, tolDiv: 1e-9 });
+  const init = transient ? initialState(transient, nn, 2, area, ne) : {};
+  const history = [];
+  const sol = augmentedSolve({ K, bRows, f, fixed, value, mu, scale: Lc, tolDiv: 1e-9, mass, steps: transient?.steps, ...init, onStep: transient ? (uu, pp, k) => { let v = 0; for (let n = 0; n < nn; n++) v = Math.max(v, Math.hypot(uu[2 * n], uu[2 * n + 1])); history.push({ time: (k + 1) * transient.dt, maxVelocity: v }); } : null });
   const u = sol.u;
   const speed = new Float64Array(nn); let vmax = 0, at = 0;
   for (let n = 0; n < nn; n++) { speed[n] = Math.hypot(u[2 * n], u[2 * n + 1]); if (speed[n] > vmax) { vmax = speed[n]; at = n; } }
@@ -144,7 +156,7 @@ export function stokes2d(input) {
   const reynolds = ((Number(input.density) || 1000) * vmax * 1e-3 * Lc * 1e-3) / (mu * 1e6);
   return {
     ok: divRel < 1e-3, error: divRel < 1e-3 ? null : 'not-converged', mesh, velocity: u, pressure, speed, maxVelocity: vmax, maxVelocityAt: [mesh.nodes[2 * at], mesh.nodes[2 * at + 1]],
-    flowRates, reynolds, divergence: divRel, iterations: sol.iterations, method: sol.method,
+    flowRates, reynolds, divergence: divRel, iterations: sol.iterations, method: sol.method, history,
   };
 }
 
@@ -155,7 +167,7 @@ export function stokes2d(input) {
  * value }], walls [{ faceId, body? }], pressures [{ faceId, body?, value }], model? }.
  */
 export function stokes3d(input) {
-  const { bodies, velocities = [], walls = [], pressures = [], onProgress = null } = input;
+  const { bodies, velocities = [], walls = [], pressures = [], onProgress = null, transient = null } = input;
   const model = input.model ?? buildModel(bodies, { ...(input.mesh ?? {}), order: 2 }, onProgress && ((x) => onProgress(0.3 * x, 'mesh')));
   if (!model.ok) return failFlow(model.error);
   if (model.order !== 2) return failFlow('needs-second-order', { model });
@@ -164,6 +176,7 @@ export function stokes3d(input) {
   const g = nodeGraph(nn, model.elements, npe), K = csrFromGraph(g, 3);
   const rule = GAUSS4, dNs = ruleDerivatives(2, rule), X = new Float64Array(3 * npe), G = new Float64Array(3 * npe), N = new Float64Array(npe);
   const Ke = new Float64Array(m * m), ids = new Int32Array(npe), f = new Float64Array(3 * nn), bRows = [], vol = new Float64Array(ne);
+  const mass = transient ? new Float64Array(3 * nn) : null, rhoT = transient ? ((Number(input.density) || 1000) * 1e-12) / Math.max(1e-12, Number(transient.dt) || 1) : 0;
   const bf = input.bodyForce ? input.bodyForce.map((x) => (Number(x) || 0) * 1e-9) : null;
   for (let e = 0; e < ne; e++) {
     elementX(model, e, X);
@@ -185,6 +198,7 @@ export function stokes3d(input) {
     }
     assemble(K, ids, npe, Ke);
     vol[e] = V;
+    if (mass) lumpMass(mass, 3, ids, npe, rule, (q) => { shapeValues(2, rule.points[q], N); return rule.weights[q] * gradients(npe, X, dNs[q], G); }, N, V, rhoT);
     bRows.push({ ids: Int32Array.from({ length: m }, (_, i) => 3 * ids[(i / 3) | 0] + (i % 3)), vals: bv, V });
   }
   onProgress?.(0.4, 'assemble');
@@ -201,7 +215,9 @@ export function stokes3d(input) {
   let lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
   for (let n = 0; n < nn; n++) for (let c = 0; c < 3; c++) { lo[c] = Math.min(lo[c], model.nodes[3 * n + c]); hi[c] = Math.max(hi[c], model.nodes[3 * n + c]); }
   const Lc = Math.min(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) || 1;
-  const sol = augmentedSolve({ K, bRows, f, fixed, value, mu, scale: Lc, tolDiv: 1e-8, maxOuter: 30 });
+  const init = transient ? initialState(transient, nn, 3, vol, ne) : {};
+  const history = [];
+  const sol = augmentedSolve({ K, bRows, f, fixed, value, mu, scale: Lc, tolDiv: 1e-8, maxOuter: 30, mass, steps: transient?.steps, ...init, onStep: transient ? (uu, pp, k) => { let v = 0; for (let n = 0; n < nn; n++) v = Math.max(v, Math.hypot(uu[3 * n], uu[3 * n + 1], uu[3 * n + 2])); history.push({ time: (k + 1) * transient.dt, maxVelocity: v }); onProgress?.(0.4 + (0.55 * (k + 1)) / transient.steps, 'solve'); } : null });
   onProgress?.(0.95, 'solve');
   const u = sol.u;
   const speed = new Float64Array(nn); let vmax = 0, at = 0;
@@ -217,6 +233,28 @@ export function stokes3d(input) {
   return {
     ok: divRel < 1e-2, error: divRel < 1e-2 ? null : 'not-converged', model, nodes: model.nodes, velocity: u, pressure, speed, maxVelocity: vmax,
     maxVelocityAt: [model.nodes[3 * at], model.nodes[3 * at + 1], model.nodes[3 * at + 2]], flowRates, reynolds, divergence: divRel,
-    iterations: sol.iterations, method: sol.method, elements: ne, nodeCount: nn, elementSize: model.size,
+    iterations: sol.iterations, method: sol.method, elements: ne, nodeCount: nn, elementSize: model.size, history,
   };
+}
+
+/**
+ * Adds an element's lumped mass (ρ/Δt · V shared like the consistent diagonal ∫N², which stays positive for
+ * quadratic elements) to every component of its nodes.
+ */
+function lumpMass(mass, d, ids, npe, rule, weightAt, N, V, rhoT) {
+  const diag = new Float64Array(npe);
+  for (let q = 0; q < rule.weights.length; q++) { const w = weightAt(q); for (let a = 0; a < npe; a++) diag[a] += w * N[a] * N[a]; }
+  let s = 0; for (let a = 0; a < npe; a++) s += diag[a];
+  if (!(s > 0)) return;
+  for (let a = 0; a < npe; a++) for (let c = 0; c < d; c++) mass[d * ids[a] + c] += (rhoT * V * diag[a]) / s;
+}
+
+/** The start of a transient flow: { u0 (uniform initial velocity, mm/s), p0 (per element, N/mm² from Pa) }. */
+function initialState(transient, nn, d, size, ne) {
+  const v = transient.initialVelocity ?? null, u0 = new Float64Array(d * nn);
+  if (v) for (let n = 0; n < nn; n++) for (let c = 0; c < d; c++) u0[d * n + c] = Number(v[c]) || 0;
+  const p0 = new Float64Array(ne);
+  if (transient.initialPressure) p0.fill((Number(transient.initialPressure) || 0) * 1e-6);
+  void size;
+  return { u0, p0 };
 }

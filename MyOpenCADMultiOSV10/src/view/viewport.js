@@ -10,6 +10,8 @@ import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeome
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { orbitStep, freeOrbitStep, rollStep, orbitAboutAxis, edgeAxis, ORBIT_SPEED } from './orbit.js';
+import { StereoRenderer } from './stereo.js';
+import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
 
 /** Standard views (Z up): dir points from the model to the eye. Front looks along +Y, top down −Z, right along −X. */
 export const VIEWS = {
@@ -44,6 +46,42 @@ function textureOf(url, onLoad) {
   textureCache.set(url, t);
   while (textureCache.size > 24) { const [k, old] = textureCache.entries().next().value; textureCache.delete(k); old.dispose(); }
   return t;
+}
+/** A texture that repeats (an image mapped on a body's surfaces), cached apart from the clamped picture ones. */
+function repeatTextureOf(url, onLoad) {
+  const key = `repeat:${url}`;
+  let t = textureCache.get(key);
+  if (t) return t;
+  t = new THREE.TextureLoader().load(url, () => onLoad?.());
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = 4;
+  textureCache.set(key, t);
+  return t;
+}
+/**
+ * Texture coordinates of an image mapped on a body (Texture mapping): 'box' projects each triangle's corners on
+ * the plane its normal faces most, 'planar' on one plane (xDir / yDir), 'cylinder' wraps round Z; `size` is the
+ * length one copy of the image covers, `angle` turns it (degrees), `offset` shifts it (in copies).
+ */
+export function surfaceUvs(vertices, normals, { mode = 'box', size = 50, angle = 0, offset = [0, 0], xDir = [1, 0, 0], yDir = [0, 1, 0] } = {}) {
+  const n = vertices.length / 3;
+  const uv = new Float32Array(n * 2);
+  const s = 1 / Math.max(1e-9, Number(size) || 50);
+  const c = Math.cos((angle * Math.PI) / 180); const sn = Math.sin((angle * Math.PI) / 180);
+  for (let i = 0; i < n; i++) {
+    const x = vertices[i * 3]; const y = vertices[i * 3 + 1]; const z = vertices[i * 3 + 2];
+    let u; let v;
+    if (mode === 'planar') { u = x * xDir[0] + y * xDir[1] + z * xDir[2]; v = x * yDir[0] + y * yDir[1] + z * yDir[2]; }
+    else if (mode === 'cylinder') { const r = Math.hypot(x, y); u = (Math.atan2(y, x) + Math.PI) * Math.max(r, 1e-9); v = z; }
+    else {
+      const ax = Math.abs(normals[i * 3]); const ay = Math.abs(normals[i * 3 + 1]); const az = Math.abs(normals[i * 3 + 2]);
+      if (ax >= ay && ax >= az) { u = y; v = z; } else if (ay >= az) { u = x; v = z; } else { u = x; v = y; }
+    }
+    uv[i * 2] = (u * c - v * sn) * s + (offset[0] ?? 0);
+    uv[i * 2 + 1] = (u * sn + v * c) * s + (offset[1] ?? 0);
+  }
+  return uv;
 }
 /** Texture coordinates of a picture's plane: each vertex projected on the picture's width and height directions. */
 function pictureUvs(vertices, tex) {
@@ -95,7 +133,7 @@ export class Viewport {
     this.showLightHandles = false;
     this.selectedLight = null;
     this.groups = {};
-    for (const name of ['bodies', 'edges', 'planes', 'origin', 'sketch', 'preview', 'highlight', 'markers', 'texts']) {
+    for (const name of ['bodies', 'edges', 'planes', 'origin', 'sketch', 'preview', 'highlight', 'markers', 'texts', 'boxes']) {
       this.groups[name] = new THREE.Group();
       this.groups[name].name = name;
       this.scene.add(this.groups[name]);
@@ -137,8 +175,10 @@ export class Viewport {
     const dark = document.documentElement.classList.contains('dark') || css.colorScheme === 'dark';
     const top = css.getPropertyValue('--vp-top').trim() || (dark ? '#2b3240' : '#dfe6ef');
     const bottom = css.getPropertyValue('--vp-bottom').trim() || (dark ? '#151a22' : '#f9fbfd');
-    this.background = { top, bottom };
-    this.scene.background = this.gradientTexture(top, bottom);
+    // A plain background (BIM › Toggle background): the gradient's bottom colour all over.
+    const plain = document.documentElement.classList.contains('vp-plain');
+    this.background = { top: plain ? bottom : top, bottom };
+    this.scene.background = this.gradientTexture(plain ? bottom : top, bottom);
     this.edgeColor = new THREE.Color(dark ? '#0b0d10' : '#151a22');
     for (const body of this.bodies.values()) body.edges?.material.color.copy(this.edgeColor);
     this.requestRender();
@@ -208,7 +248,8 @@ export class Viewport {
     this.renderer.setScissorTest(false);
     this.renderer.setViewport(0, 0, this.width, this.height);
     this.updateGrid();
-    this.renderer.render(this.scene, this.camera);
+    if (this.stereo?.on) this.stereo.render(this.scene, this.camera, this.target, this.distance * 0.035);
+    else this.renderer.render(this.scene, this.camera);
     this.renderTriad();
     this.positionLabels();
     this.drawOverlay();
@@ -583,6 +624,7 @@ export class Viewport {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, this.width, this.height);
     if (this.gesture) this.drawGesture(ctx);
+    if (this.boxRect) this.drawBox(ctx);
     const g = this.guides;
     if (!g.rulers && !g.scaleBar) return;
     const css = getComputedStyle(document.documentElement);
@@ -763,6 +805,17 @@ export class Viewport {
     c.addEventListener('pointerdown', (e) => {
       c.focus({ preventScroll: true });
       cancelAnimationFrame(this.glideFrame); this.gliding = false;
+      // A box command (box selection, box zoom) takes the next left drag; the right button cancels it.
+      if (this.boxTool) {
+        if (e.button === 2) { this.cancelBox(); return; }
+        if (e.button === 0) {
+          const rect = c.getBoundingClientRect();
+          drag = { box: true, id: e.pointerId };
+          this.boxRect = { x0: e.clientX - rect.left, y0: e.clientY - rect.top, x1: e.clientX - rect.left, y1: e.clientY - rect.top };
+          c.setPointerCapture(e.pointerId);
+          return;
+        }
+      }
       const tool = this.options.tool?.();
       if (e.button === 0 && !e.ctrlKey && !e.metaKey && tool?.down?.(e)) { drag = { tool: true, id: e.pointerId }; c.setPointerCapture(e.pointerId); return; }
       if (e.button === 0) {
@@ -817,6 +870,7 @@ export class Viewport {
       const bar = this.guides.scaleBar ? this.scaleBarRect : null;
       const overBar = Boolean(!drag && bar && this.mouse.x >= bar.x && this.mouse.x <= bar.x + bar.w && this.mouse.y >= bar.y && this.mouse.y <= bar.y + bar.h);
       if (overBar !== this.overScaleBar) { this.overScaleBar = overBar; c.style.cursor = overBar ? 'move' : ''; }
+      if (drag?.box) { this.boxRect.x1 = this.mouse.x; this.boxRect.y1 = this.mouse.y; this.requestRender(); return; }
       if (drag?.scaleBar) {
         const bar = this.scaleBarRect;
         const x = Math.max(0, Math.min(this.width - bar.w, this.mouse.x - drag.ox));
@@ -864,7 +918,7 @@ export class Viewport {
       }
       const tool = this.options.tool?.();
       if (tool?.move?.(e)) return;
-      this.setHover(this.pick(e.clientX, e.clientY));
+      this.setHover(this.userPick(e));
     });
     const end = (e) => {
       if (!drag) return;
@@ -872,11 +926,12 @@ export class Viewport {
       c.classList.remove('dragging');
       try { c.releasePointerCapture(e.pointerId); } catch { /* gone */ }
       if (d.tool) { this.options.tool?.()?.up?.(e); return; }
+      if (d.box) { this.finishBox(); return; }
       if (d.gesture) {
         const g = this.gesture; this.gesture = null; this.requestRender();
         const dx = e.clientX - d.sx; const dy = e.clientY - d.sy;
         if (d.moved && Math.hypot(dx, dy) >= 24) this.options.onGesture?.(dx, dy, e);
-        else if (!d.moved) this.options.onContext?.(this.pick(e.clientX, e.clientY), e);
+        else if (!d.moved) this.options.onContext?.(this.userPick(e), e);
         return g;
       }
       if (d.scaleBar) { this.options.onScaleBarMoved?.(this.guides.scaleBarPos); return; }
@@ -884,13 +939,13 @@ export class Viewport {
       if (!d.moved && d.button === 0) {
         const tool = this.options.tool?.();
         if (tool?.click?.(e)) return;
-        this.options.onPick?.(this.pick(e.clientX, e.clientY), e);
-      } else if (!d.moved && d.button === 2) this.options.onContext?.(this.pick(e.clientX, e.clientY), e);
+        this.options.onPick?.(this.userPick(e), e);
+      } else if (!d.moved && d.button === 2) this.options.onContext?.(this.userPick(e), e);
     };
     c.addEventListener('pointerup', end);
     c.addEventListener('pointercancel', end);
     c.addEventListener('pointerleave', () => { if (!drag) this.setHover(null); });
-    c.addEventListener('dblclick', (e) => this.options.onDoubleClick?.(this.pick(e.clientX, e.clientY), e));
+    c.addEventListener('dblclick', (e) => this.options.onDoubleClick?.(this.userPick(e), e));
     c.addEventListener('wheel', (e) => {
       e.preventDefault();
       const k = Math.exp((this.options.invertZoom?.() ? -1 : 1) * Math.sign(e.deltaY) * Math.min(0.25, Math.abs(e.deltaY) * 0.0016));
@@ -918,7 +973,7 @@ export class Viewport {
   addBody(spec) {
     // Bodies of the same part (a large assembly's repeated components) share one geometry (spec.geometryKey):
     // built once, kept while any body uses it (and across a setBodies, which re-adds before it purges).
-    const shareKey = spec.geometryKey && !spec.colors ? spec.geometryKey : null;
+    const shareKey = spec.geometryKey && !spec.colors && !spec.surfaceTexture?.url ? spec.geometryKey : null;
     let g = null;
     if (shareKey && this.sharedGeometry.has(shareKey)) { const sh = this.sharedGeometry.get(shareKey); sh.count++; g = sh.g; }
     else {
@@ -948,6 +1003,12 @@ export class Viewport {
       material.color.set('#000000');
       material.transparent = true;
       material.alphaTest = 0.02;
+    } else if (spec.surfaceTexture?.url && !spec.colors) {
+      // An image mapped on the body's surfaces (Texture mapping): lit like the body, the image as its colour.
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(surfaceUvs(spec.mesh.vertices, spec.mesh.normals, spec.surfaceTexture), 2));
+      material.map = repeatTextureOf(spec.surfaceTexture.url, () => this.requestRender());
+      material.color.set('#ffffff');
+      material.metalness = 0.05;
     }
     const mesh = new THREE.Mesh(g, material);
     if (spec.matrix) { mesh.matrixAutoUpdate = false; mesh.matrix.copy(spec.matrix); }
@@ -1098,12 +1159,280 @@ export class Viewport {
 
   setPlaneVisible(id, visible) { const p = this.planes.get(id); if (p) { p.group.visible = visible; this.requestRender(); } }
 
+  // ───────────────────────── box tools, stereo, bounding boxes
+
+  /**
+   * The next left drag draws a rectangle; done(rect) gets { x0, y0, x1, y1 } in view pixels (x0 < x1, y0 < y1),
+   * or null when it is cancelled (Esc, the right button, a click without a drag).
+   */
+  startBox(mode, done) {
+    this.cancelBox();
+    this.boxTool = { mode, done };
+    this.canvas.classList.add('box-pick');
+    this.host.dataset.boxTool = mode;
+  }
+
+  cancelBox() {
+    const b = this.boxTool;
+    this.boxTool = null; this.boxRect = null;
+    this.canvas.classList.remove('box-pick');
+    delete this.host.dataset.boxTool;
+    this.requestRender();
+    b?.done?.(null);
+    return Boolean(b);
+  }
+
+  finishBox() {
+    const b = this.boxTool; const r = this.boxRect;
+    this.boxTool = null; this.boxRect = null;
+    this.canvas.classList.remove('box-pick');
+    delete this.host.dataset.boxTool;
+    this.requestRender();
+    if (!b) return;
+    const rect = r ? { x0: Math.min(r.x0, r.x1), y0: Math.min(r.y0, r.y1), x1: Math.max(r.x0, r.x1), y1: Math.max(r.y0, r.y1) } : null;
+    b.done?.(rect && rect.x1 - rect.x0 >= 3 && rect.y1 - rect.y0 >= 3 ? rect : null);
+  }
+
+  drawBox(ctx) {
+    const { x0, y0, x1, y1 } = this.boxRect;
+    const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#2f6fed';
+    ctx.save();
+    ctx.fillStyle = accent; ctx.globalAlpha = 0.12;
+    ctx.fillRect(Math.min(x0, x1), Math.min(y0, y1), Math.abs(x1 - x0), Math.abs(y1 - y0));
+    ctx.globalAlpha = 1; ctx.strokeStyle = accent; ctx.lineWidth = 1.2; ctx.setLineDash(this.boxTool?.mode === 'zoom' ? [] : [5, 3]);
+    ctx.strokeRect(Math.min(x0, x1) + 0.5, Math.min(y0, y1) + 0.5, Math.abs(x1 - x0), Math.abs(y1 - y0));
+    ctx.restore();
+  }
+
+  /** Zooms so that a view rectangle (pixels) fills the view. */
+  zoomToRect({ x0, y0, x1, y1 }) {
+    const w = Math.abs(x1 - x0); const h = Math.abs(y1 - y0);
+    if (w < 2 || h < 2) return;
+    const r = this.canvas.getBoundingClientRect();
+    this.target.copy(this.worldAt(r.left + (x0 + x1) / 2, r.top + (y0 + y1) / 2));
+    this.distance = Math.max(0.05, Math.min(1e6, this.distance * Math.max(w / this.width, h / this.height)));
+    this.updateCamera();
+  }
+
+  /**
+   * What lies in a view rectangle (pixels). mode 'objects': every body with a point inside, as { kind: 'body',
+   * bodyKey }; 'elements': the faces, edges and vertices wholly inside, as hits ({ kind, bodyKey, index }).
+   */
+  boxPick({ x0, y0, x1, y1 }, mode = 'objects') {
+    const v = new THREE.Vector3();
+    const cam = this.camera;
+    cam.updateMatrixWorld();
+    const inside = (x, y, z, m) => {
+      v.set(x, y, z);
+      if (m) v.applyMatrix4(m);
+      v.project(cam);
+      if (v.z > 1 || v.z < -1) return false;
+      const sx = ((v.x + 1) / 2) * this.width; const sy = ((1 - v.y) / 2) * this.height;
+      return sx >= x0 && sx <= x1 && sy >= y0 && sy <= y1;
+    };
+    const out = [];
+    for (const body of this.bodies.values()) {
+      if (body.pickable === false || body.mesh.visible === false) continue;
+      const m = body.matrix ?? null;
+      const pos = body.mesh.geometry.getAttribute('position').array;
+      const n = pos.length / 3;
+      const ins = new Uint8Array(n);
+      let any = false;
+      for (let i = 0; i < n; i++) { if (inside(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2], m)) { ins[i] = 1; any = true; } }
+      if (mode === 'objects') {
+        let hit = any;
+        // A body seen through its middle (the box is inside one big face): its edges cross the box.
+        if (!hit && body.edges) {
+          const seg = body.edges.userData.segments;
+          for (let k = 0; k < seg.length && !hit; k += 6) {
+            const a = this.projectPoint(seg[k], seg[k + 1], seg[k + 2], m); const b = this.projectPoint(seg[k + 3], seg[k + 4], seg[k + 5], m);
+            hit = segmentCrossesRect(a, b, x0, y0, x1, y1);
+          }
+        }
+        if (hit) out.push({ kind: 'body', bodyKey: body.key, index: -1 });
+        continue;
+      }
+      const idx = body.mesh.geometry.index.array;
+      const faces = new Map(); // face index → still wholly inside
+      for (let t = 0; t < body.triFace.length; t++) {
+        const f = body.triFace[t];
+        if (f < 0) continue;
+        const ok = ins[idx[t * 3]] && ins[idx[t * 3 + 1]] && ins[idx[t * 3 + 2]];
+        faces.set(f, (faces.get(f) ?? true) && Boolean(ok));
+      }
+      for (const [f, ok] of faces) if (ok) out.push({ kind: 'face', bodyKey: body.key, index: f });
+      if (body.edges) {
+        const seg = body.edges.userData.segments;
+        const edges = new Map();
+        for (let k = 0, s = 0; k < seg.length; k += 6, s++) {
+          const e = body.edgeSegments[s] ?? -1;
+          if (e < 0) continue;
+          const ok = inside(seg[k], seg[k + 1], seg[k + 2], m) && inside(seg[k + 3], seg[k + 4], seg[k + 5], m);
+          edges.set(e, (edges.get(e) ?? true) && ok);
+        }
+        for (const [e, ok] of edges) if (ok) out.push({ kind: 'edge', bodyKey: body.key, index: e });
+      }
+      (body.vertexPoints ?? []).forEach((q, i) => { if (inside(q[0], q[1], q[2], m)) out.push({ kind: 'vertex', bodyKey: body.key, index: i }); });
+    }
+    return out;
+  }
+
+  projectPoint(x, y, z, m = null) {
+    const v = new THREE.Vector3(x, y, z);
+    if (m) v.applyMatrix4(m);
+    v.project(this.camera);
+    return { x: ((v.x + 1) / 2) * this.width, y: ((1 - v.y) / 2) * this.height };
+  }
+
+  /**
+   * Everything under the pointer, front to back: every face the ray passes through and the edges and vertices
+   * within a few pixels, hidden ones too (to pick one that another covers).
+   */
+  pickAll(clientX, clientY) {
+    const ray = this.rayAt(clientX, clientY);
+    const r = this.canvas.getBoundingClientRect();
+    const mx = clientX - r.left; const my = clientY - r.top;
+    const forward = this.dir.clone().negate();
+    const depthOf = (p) => p.clone().sub(this.camera.position).dot(forward);
+    const out = [];
+    const seen = new Set();
+    const push = (hit, depth) => { const k = hitKey(hit); if (seen.has(k)) return; seen.add(k); out.push({ ...hit, depth }); };
+    const bodies = [...this.bodies.values()].filter((b) => b.pickable !== false);
+    for (const h of ray.intersectObjects(bodies.map((b) => b.mesh), false)) {
+      const body = this.bodies.get(h.object.userData.bodyKey);
+      push({ kind: 'face', bodyKey: body.key, index: body.triFace[h.faceIndex] ?? -1, point: h.point.toArray() }, depthOf(h.point));
+    }
+    for (const body of bodies) {
+      const m = body.matrix ?? null;
+      (body.vertexPoints ?? []).forEach((q, index) => {
+        const p = new THREE.Vector3(...q); if (m) p.applyMatrix4(m);
+        const s = this.toScreen(p);
+        if (Math.hypot(s.x - mx, s.y - my) < 7) push({ kind: 'vertex', bodyKey: body.key, index, point: p.toArray() }, depthOf(p) - 1e-6);
+      });
+      if (!body.edges) continue;
+      const seg = body.edges.userData.segments;
+      for (let k = 0, s = 0; k < seg.length; k += 6, s++) {
+        const a = new THREE.Vector3(seg[k], seg[k + 1], seg[k + 2]); const b = new THREE.Vector3(seg[k + 3], seg[k + 4], seg[k + 5]);
+        if (m) { a.applyMatrix4(m); b.applyMatrix4(m); }
+        const pa = this.toScreen(a); const pb = this.toScreen(b);
+        if (segDist(mx, my, pa.x, pa.y, pb.x, pb.y) < 6) { const mid = a.add(b).multiplyScalar(0.5); push({ kind: 'edge', bodyKey: body.key, index: body.edgeSegments[s] ?? -1, point: mid.toArray() }, depthOf(mid)); }
+      }
+    }
+    return out.filter((h) => h.index >= 0).sort((a, b) => a.depth - b.depth);
+  }
+
+  /** One face of a body: its average normal and centre (world), or null. */
+  faceNormal(bodyKey, faceIndex) {
+    const body = this.bodies.get(bodyKey);
+    if (!body) return null;
+    const g = body.mesh.geometry;
+    const idx = g.index.array; const nor = g.getAttribute('normal').array; const pos = g.getAttribute('position').array;
+    const n = new THREE.Vector3(); const c = new THREE.Vector3();
+    let count = 0;
+    for (let t = 0; t < body.triFace.length; t++) {
+      if (body.triFace[t] !== faceIndex) continue;
+      for (let k = 0; k < 3; k++) {
+        const i = idx[t * 3 + k];
+        n.x += nor[i * 3]; n.y += nor[i * 3 + 1]; n.z += nor[i * 3 + 2];
+        c.x += pos[i * 3]; c.y += pos[i * 3 + 1]; c.z += pos[i * 3 + 2];
+        count++;
+      }
+    }
+    if (!count || n.lengthSq() < 1e-12) return null;
+    n.normalize(); c.multiplyScalar(1 / count);
+    if (body.matrix) { n.transformDirection(body.matrix); c.applyMatrix4(body.matrix); }
+    return { normal: n.toArray(), center: c.toArray() };
+  }
+
+  /** Turns the model about `axis` (world) through the orbit target by `radians` per call (demo spin). */
+  spinStep(axis, radians) { this.turnAbout(this.target.toArray(), axis, radians); }
+
+  /** Bounding boxes drawn round objects: [{ min: [x, y, z], max: [x, y, z] }] (an empty list clears them). */
+  setBoundingBoxes(list) {
+    const g = this.groups.boxes;
+    for (const o of [...g.children]) { o.removeFromParent(); o.geometry?.dispose(); o.material?.dispose?.(); }
+    for (const b of list ?? []) {
+      const box = new THREE.Box3(new THREE.Vector3(...b.min), new THREE.Vector3(...b.max));
+      if (box.isEmpty()) continue;
+      const helper = new THREE.Box3Helper(box, new THREE.Color(b.color ?? '#1f7ae0'));
+      helper.material.depthTest = false; helper.material.transparent = true; helper.renderOrder = 13;
+      g.add(helper);
+    }
+    this.requestRender();
+  }
+
+  /** Stereo display: 'off', 'anaglyph' (red/cyan glasses), 'rows' or 'columns' (interleaved 3D monitors). */
+  /**
+   * A move / turn handle in the view (Transform): arrows, planes and rings at `position` turned by `quaternion`
+   * ([x, y, z, w]). The handle takes left drags that start on it (see gizmoTool); onChange({ position,
+   * quaternion }) follows the drag, onEnd() when a drag ends. → the gizmo ({ setMode, setSpace, setSnap, set })
+   */
+  startGizmo({ position = [0, 0, 0], quaternion = [0, 0, 0, 1], mode = 'translate', space = 'world', snap = null, rotationSnap = null, onChange = null, onEnd = null } = {}) {
+    this.stopGizmo();
+    const proxy = new THREE.Object3D();
+    proxy.position.set(...position);
+    proxy.quaternion.set(...quaternion);
+    this.scene.add(proxy);
+    const ctl = new TransformControls(this.camera);
+    ctl.setMode(mode); ctl.setSpace(space);
+    ctl.setTranslationSnap(snap || null); ctl.setRotationSnap(rotationSnap ? (rotationSnap * Math.PI) / 180 : null);
+    ctl.setSize(1.1);
+    ctl.attach(proxy);
+    const helper = ctl.getHelper();
+    this.scene.add(helper);
+    const report = () => onChange?.({ position: proxy.position.toArray(), quaternion: proxy.quaternion.toArray() });
+    ctl.addEventListener('objectChange', report);
+    ctl.addEventListener('change', () => this.requestRender());
+    ctl.addEventListener('mouseUp', () => onEnd?.());
+    const ndc = (e) => { const r = this.canvas.getBoundingClientRect(); return { x: ((e.clientX - r.left) / r.width) * 2 - 1, y: -((e.clientY - r.top) / r.height) * 2 + 1, button: e.button ?? 0 }; };
+    const vp = this;
+    this.gizmo = {
+      controls: ctl, proxy, helper,
+      setMode(m) { ctl.setMode(m); vp.requestRender(); },
+      setSpace(s) { ctl.setSpace(s); vp.requestRender(); },
+      setSnap(len, deg) { ctl.setTranslationSnap(len || null); ctl.setRotationSnap(deg ? (deg * Math.PI) / 180 : null); },
+      set(p, q) { if (p) proxy.position.set(...p); if (q) proxy.quaternion.set(...q); proxy.updateMatrixWorld(); vp.requestRender(); },
+      state: () => ({ position: proxy.position.toArray(), quaternion: proxy.quaternion.toArray(), mode: ctl.mode, space: ctl.space, axis: ctl.axis, dragging: ctl.dragging }),
+      /** The view tool the viewport asks first: takes drags that start on the handle, leaves the rest. */
+      tool: {
+        down(e) { ctl.camera = vp.camera; const p = ndc(e); ctl.pointerHover(p); if (ctl.axis === null || e.button !== 0) return false; ctl.pointerDown(p); return true; },
+        move(e) { ctl.camera = vp.camera; const p = ndc(e); if (ctl.dragging) { ctl.pointerMove(p); return true; } const before = ctl.axis; ctl.pointerHover(p); if (before !== ctl.axis) vp.requestRender(); return false; },
+        up(e) { ctl.pointerUp(ndc(e)); vp.requestRender(); },
+      },
+    };
+    this.host.dataset.gizmo = mode;
+    this.requestRender();
+    return this.gizmo;
+  }
+
+  stopGizmo() {
+    const g = this.gizmo;
+    if (!g) return;
+    this.gizmo = null;
+    g.controls.detach();
+    // dispose() would remove DOM listeners it never had (no element): free the handle's meshes here.
+    g.helper.traverse((o) => { o.geometry?.dispose?.(); if (o.material) for (const m of [].concat(o.material)) m.dispose?.(); });
+    g.helper.removeFromParent(); g.proxy.removeFromParent();
+    delete this.host.dataset.gizmo;
+    this.requestRender();
+  }
+
+  setStereo(mode) {
+    if (mode && mode !== 'off') { this.stereo ??= new StereoRenderer(this.renderer); this.stereo.setMode(mode); }
+    else this.stereo?.setMode('off');
+    this.host.dataset.stereo = this.stereo?.mode ?? 'off';
+    this.requestRender();
+  }
+
   // ───────────────────────── picking
 
   /**
    * What is under the pointer: { kind: 'edge' | 'face' | 'plane', bodyKey, index, point } or null.
    * Edges win when within a few pixels; faces otherwise; planes when nothing else is hit.
    */
+  /** A pick by the user's click or hover: the selection filter (Part › Selection filter) limits its kinds. */
+  userPick(e) { return this.pick(e.clientX, e.clientY, { kinds: this.options.pickKinds?.() ?? null }); }
+
   pick(clientX, clientY, { kinds = null } = {}) {
     const want = (k) => !kinds || kinds.includes(k);
     const ray = this.rayAt(clientX, clientY);
@@ -1279,6 +1608,8 @@ export class Viewport {
 
   /** Line segments [x,y,z, x,y,z, …] in a group (sketches): { key, segments, color, width, dashed }. */
   setLines(groupName, list) {
+    // A tool's own overlay group (for example 'leftover-pick') is made the first time it is drawn.
+    if (!this.groups[groupName]) { const made = new THREE.Group(); made.name = groupName; this.scene.add(made); this.groups[groupName] = made; }
     const g = this.groups[groupName];
     for (const o of [...g.children]) { o.removeFromParent(); o.geometry?.dispose(); if (o.material) { this.lineMaterials.delete(o.material); o.material.dispose(); } }
     for (const spec of list) {
@@ -1414,6 +1745,21 @@ export class Viewport {
     // The origin's axes keep a steady size on screen.
     this.groups.origin.scale.setScalar(this.pixelSize() * 40);
   }
+}
+
+/** Whether the screen segment a–b touches the rectangle x0..x1 × y0..y1. */
+function segmentCrossesRect(a, b, x0, y0, x1, y1) {
+  const inR = (p) => p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1;
+  if (inR(a) || inR(b)) return true;
+  const cross = (p, q, r, s) => {
+    const d = (q.x - p.x) * (s.y - r.y) - (q.y - p.y) * (s.x - r.x);
+    if (Math.abs(d) < 1e-12) return false;
+    const t = ((r.x - p.x) * (s.y - r.y) - (r.y - p.y) * (s.x - r.x)) / d;
+    const u = ((r.x - p.x) * (q.y - p.y) - (r.y - p.y) * (q.x - p.x)) / d;
+    return t >= 0 && t <= 1 && u >= 0 && u <= 1;
+  };
+  const c = [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }];
+  return c.some((p, i) => cross(a, b, p, c[(i + 1) % 4]));
 }
 
 function segDist(px, py, ax, ay, bx, by) {

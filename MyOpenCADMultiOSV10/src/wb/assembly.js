@@ -325,6 +325,8 @@ function activeAssembly(app) {
   if (!doc) return null;
   for (const n of sel(app)) { const a = assemblyOf(doc, n); if (a) return a.name; }
   for (const n of sel(app)) { const e = doc.get(n); if (e?.type === 'asm.explodedView' && e.props.Assembly) return e.props.Assembly; }
+  // The assembly made active (Activate assembly), then the first.
+  if (doc.get(doc.meta?.activeAssembly ?? '')?.type === 'asm.assembly') return doc.meta.activeAssembly;
   return assembliesOf(doc)[0]?.name ?? null;
 }
 

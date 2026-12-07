@@ -35,7 +35,9 @@ export function potentialStudy(input) {
   const current = physics === 'current';
   const coef = model.bodies.map((p, b) => {
     const m = bodies?.[b]?.material ?? p.material ?? {};
-    return current ? Math.max(1e-30, Number(m.sigma ?? 5.96e7)) * 1e-3 : EPS0 * Math.max(1e-6, Number(m.eps ?? 1));
+    // A vacuum permittivity of the analysis (F/m) replaces the constant (F/mm).
+    const eps0 = Number(input.eps0) > 0 ? Number(input.eps0) * 1e-3 : EPS0;
+    return current ? Math.max(1e-30, Number(m.sigma ?? 5.96e7)) * 1e-3 : eps0 * Math.max(1e-6, Number(m.eps ?? 1));
   });
   const nn = model.nn, npe = model.npe, graph = modelGraph(model), K = csrFromGraph(graph, 1), b = new Float64Array(nn);
   const rule = ruleOf(model.order), dNs = ruleDerivatives(model.order, rule), X = new Float64Array(3 * npe), G = new Float64Array(3 * npe);

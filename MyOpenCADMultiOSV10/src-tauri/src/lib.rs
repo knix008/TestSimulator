@@ -2,7 +2,9 @@ pub mod files;
 pub mod fonts;
 pub mod i18n;
 pub mod instance;
+pub mod packages;
 pub mod printing;
+pub mod solver;
 pub mod window_state;
 
 use serde::Serialize;
@@ -181,7 +183,7 @@ fn file_stamps(paths: Vec<PathBuf>) -> Vec<Option<(u64, u64)>> {
 }
 
 /// Where data files live (tests point this elsewhere).
-fn data_dir(app: &AppHandle) -> Result<PathBuf, String> {
+pub(crate) fn data_dir(app: &AppHandle) -> Result<PathBuf, String> {
     if let Some(dir) = std::env::var_os("MYOPENCAD_DATA_DIR") {
         return Ok(PathBuf::from(dir));
     }
@@ -360,6 +362,46 @@ async fn open_external(target: String) -> Result<(), String> {
         return Err(tr!("열 수 없는 주소입니다: {target}", "This address cannot be opened: {target}"));
     }
     blocking(move || files::open_with_system(Path::new(&target))).await
+}
+
+// ───────────────────────── packages (solver programs, Python packages): src/packages.rs
+
+#[tauri::command]
+fn packages_status(app: AppHandle) -> Result<serde_json::Value, String> {
+    packages::status(&app)
+}
+
+/// A solver ("solver-inp" …), or "python" with a wheel (file name + SHA-256 from Pyodide's lock file).
+#[tauri::command]
+async fn package_install(app: AppHandle, id: String, file: Option<String>, sha256: Option<String>) -> Result<(), String> {
+    blocking(move || match (id.as_str(), file, sha256) {
+        ("python", Some(file), Some(sha256)) => packages::install_wheel(&app, &file, &sha256),
+        (solver, _, _) => packages::install_solver(&app, solver),
+    })
+    .await
+}
+
+/// A solver's id, "python" (every wheel) or one wheel's file name.
+#[tauri::command]
+async fn package_remove(app: AppHandle, id: String) -> Result<(), String> {
+    blocking(move || packages::remove(&app, &id)).await
+}
+
+/// The installed solver program for a deck format ("inp", "sif", "bdf"), or null.
+#[tauri::command]
+fn package_solver(app: AppHandle, format: String) -> Option<String> {
+    packages::solver_path(&app, &format).map(|path| path.to_string_lossy().into_owned())
+}
+
+#[tauri::command]
+async fn open_packages_folder(app: AppHandle) -> Result<String, String> {
+    let dir = packages::dir(&app)?;
+    std::fs::create_dir_all(&dir).map_err(|error| error.to_string())?;
+    if std::env::var_os("MYOPENCAD_NO_OPEN").is_none() {
+        let shown = dir.clone();
+        blocking(move || files::open_with_system(&shown)).await?;
+    }
+    Ok(dir.to_string_lossy().into_owned())
 }
 
 /// Source files below a folder (reverse engineering), by extension, at most 5000.
@@ -703,6 +745,8 @@ pub fn run() {
     let others = instance.as_ref().map_or(0, |instance| instance.others);
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        // The page's Python loads its packages from the package folder (packages::serve).
+        .register_uri_scheme_protocol("myopencadpkg", |context, request| packages::serve(context.app_handle(), request.uri().path()))
         .manage(AppState::default())
         .setup(move |app| {
             install_panic_hook(app.handle());
@@ -815,6 +859,13 @@ pub fn run() {
             print_direct,
             print_pages_to_pdf,
             quit_app,
+            solver::fem_find_program,
+            packages_status,
+            package_install,
+            package_remove,
+            package_solver,
+            open_packages_folder,
+            solver::fem_run_solver,
             raise_test_panic
         ])
         .run(tauri::generate_context!())

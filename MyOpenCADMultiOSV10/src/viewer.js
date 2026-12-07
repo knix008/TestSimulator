@@ -187,6 +187,7 @@ function onDocLoad() {
   state.chapters = chapterEntries(doc.querySelectorAll('h2[id], h3[id]'));
   state.find = { ...state.find, ranges: [], index: -1 };
   renderBar();
+  jumpToAskedSection();
   if (state.find.query) runFind(state.find.query, false);
   doc.addEventListener('keydown', onKey);
   doc.addEventListener('contextmenu', (event) => { const r = frame().getBoundingClientRect(); viewerMenu(event, r.left, r.top); });
@@ -215,6 +216,22 @@ function syncChapter() {
   const tops = state.chapters.map((c) => doc.getElementById(c.id)?.getBoundingClientRect().top ?? null);
   select.value = currentChapter(state.chapters, tops, 40) ?? '';
 }
+
+/**
+ * A section the app asked for (Help › Scripting reference): { kind, ko, en, at } in localStorage, taken once
+ * within a minute of the ask. A window already open jumps when the ask arrives (storage event).
+ */
+const SECTION_KEY = 'myopencad.docSection';
+function jumpToAskedSection() {
+  let ask = null;
+  try { ask = JSON.parse(localStorage.getItem(SECTION_KEY) ?? 'null'); } catch { ask = null; }
+  if (!ask || ask.kind !== kind || Date.now() - Number(ask.at) > 60000) return;
+  const id = state.lang === 'en' ? ask.en : ask.ko;
+  if (!frameDoc()?.getElementById(id)) return;
+  try { localStorage.removeItem(SECTION_KEY); } catch { /* read-only */ }
+  goChapter(id);
+}
+window.addEventListener('storage', (event) => { if (event.key === SECTION_KEY && event.newValue) jumpToAskedSection(); });
 
 function goChapter(id) {
   const target = frameDoc()?.getElementById(id);

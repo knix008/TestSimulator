@@ -4,7 +4,7 @@
 // defined (black), under defined (blue) or over defined (red). profiles() finds the closed regions a
 // feature (extrude, revolve, cut) turns into a solid. No DOM, no kernel: plain numbers.
 import { jacobian, levenbergMarquardt, nullSpaceInfo } from './solver.js';
-import { toBeziers, splineOf } from './bspline.js';
+import { toBeziers, splineOf, isRational, rationalPieces } from './bspline.js';
 import { ellipseArcPieces, ellipseParam, ellipseResidual, conicPieces, equationPieces, equationEnds, piecesPolyline, reversePieces } from './sketch-curves.js';
 
 export const ORIGIN = 'O';
@@ -132,6 +132,7 @@ export function polyline(sketch, e, map = idx(sketch), segments = 48) {
     return Array.from({ length: n + 1 }, (_, i) => { const t = g.a0 + ((g.a1 - g.a0) * i) / n; return [g.cx + g.r * Math.cos(t), g.cy + g.r * Math.sin(t)]; });
   }
   if (e.type === 'spline') {
+    if (isRational(e.bspline)) return piecesPolyline(splinePieces(sketch, e, map), 48);
     const out = [];
     for (const b of splineBeziers(sketch, e, map)) {
       const k = b.length > 4 ? 48 : 16;
@@ -178,8 +179,9 @@ export function addText(sketch, x, y, text, size = 10, rot = 0) {
 export function splineBeziers(sketch, e, map = sketch ? idx(sketch) : null, at0 = null) {
   // Points from the entities, or from the solver's accessor (at0(id) → [x, y]).
   const P = e.pts.map((id) => { if (at0) return at0(id); const p = map.get(id); return [p.x, p.y]; });
-  // A B-spline by control points (degree, knots, periodic): its exact Bézier pieces (bspline.js).
-  if (e.bspline) return toBeziers(splineOf(P, e.bspline));
+  // A B-spline by control points (degree, knots, periodic): its exact Bézier pieces (bspline.js). A weighted one
+  // gives the poles of its rational pieces (the same ends and end directions; splinePieces has the weights).
+  if (e.bspline) return isRational(e.bspline) ? rationalPieces(P, e.bspline).map((pc) => pc.P) : toBeziers(splineOf(P, e.bspline));
   // A style spline: its points are the control polygon of one Bézier (degree = points − 1: 3, 5 or 7).
   if (e.style) return [P];
   const closed = e.pts.length > 3 && e.pts[0] === e.pts[e.pts.length - 1];
@@ -207,6 +209,21 @@ export function splineBeziers(sketch, e, map = sketch ? idx(sketch) : null, at0 
     out.push([p0, [p0[0] + t0[0] / 3, p0[1] + t0[1] / 3], [p1[0] - t1[0] / 3, p1[1] - t1[1] / 3], p1]);
   }
   return out;
+}
+
+/** Whether a spline entity is a weighted (rational) B-spline. */
+export const splineIsRational = (e) => e?.type === 'spline' && Boolean(e.bspline) && isRational(e.bspline);
+
+/**
+ * A spline as rational Bézier pieces [{ P, w }] (sketch-curves.js): exact for a weighted B-spline, weights 1 for the
+ * others (the pieces of splineBeziers).
+ */
+export function splinePieces(sketch, e, map = sketch ? idx(sketch) : null, at0 = null) {
+  if (splineIsRational(e)) {
+    const P = e.pts.map((id) => { if (at0) return at0(id); const p = map.get(id); return [p.x, p.y]; });
+    return rationalPieces(P, e.bspline);
+  }
+  return splineBeziers(sketch, e, map, at0).map((b) => ({ P: b, w: b.map(() => 1) }));
 }
 
 /** A point of a Bézier of any degree (control points, t ∈ [0, 1]) by de Casteljau. */
@@ -552,6 +569,8 @@ function constraintResiduals(c, s, P, R, map, K = 10) {
     }
     // Internal alignment: a helper line on an ellipse's major / minor axis, or a point at one of its foci.
     case 'internalAlignment': {
+      // A B-spline pole circle shares its centre with the control point: nothing to solve.
+      if (c.role === 'pole') return [];
       const o = center(eb); const rot = eb.rot ?? 0;
       const u = [Math.cos(rot), Math.sin(rot)]; const w = [-u[1], u[0]];
       const at = (d, k) => [o[0] + d[0] * k, o[1] + d[1] * k];
@@ -576,14 +595,18 @@ export function endCurvature(e, end, P, map, R) {
     // The end Bézier (the same control points as splineBeziers: handles and style splines included), from the
     // solver's points. Curvature of a degree-m Bézier at its start: (m − 1)/m · (d1 × d2)/|d1|³.
     if (e.pts.length < 2) return 0;
-    const bz = splineBeziers(null, e, null, P);
+    const pcs = splinePieces(null, e, null, P);
     const atStart = end === e.pts[0];
-    const b = atStart ? bz[0] : bz.at(-1).slice().reverse();
+    const pc = atStart ? pcs[0] : pcs.at(-1);
+    const b = atStart ? pc.P : pc.P.slice().reverse();
+    const w = atStart ? pc.w : pc.w.slice().reverse();
     const m = b.length - 1;
     const d1 = v2(b[0], b[1]); const d2 = v2(b[1], b[2] ?? b[1]);
     const l = len(d1) || 1e-9;
+    // A weighted piece: the same formula times w0·w2 / w1² (1 for a polynomial one).
+    const ratio = m >= 2 ? (w[0] * w[2]) / (w[1] * w[1]) : 1;
     // At the end it is measured on the reversed curve (as the relations that compare end curvatures expect).
-    return (((m - 1) / m) * cross(d1, d2)) / (l * l * l);
+    return (((m - 1) / m) * cross(d1, d2) * ratio) / (l * l * l);
   }
   return 0;
 }
@@ -647,7 +670,7 @@ function unknowns(sketch) {
   const vars = [];
   for (const e of sketch.entities) {
     if (e.type === 'point' && !e.fixed) { vars.push({ id: e.id, key: 'x' }, { id: e.id, key: 'y' }); }
-    else if (e.type === 'circle') vars.push({ id: e.id, key: 'r' });
+    else if (e.type === 'circle' && !e.fixedRadius) vars.push({ id: e.id, key: 'r' });
   }
   return vars;
 }
@@ -908,10 +931,19 @@ export function profiles(sketch) {
   }
   // A closed spline is a loop of its own.
   for (const e of curves.filter((x) => x.type === 'spline' && x.pts[0] === x.pts[x.pts.length - 1])) {
-    const bez = splineBeziers(sketch, e, map);
     const points = polyline(sketch, e, map).slice(0, -1);
     let area = polygonArea(points);
-    let seg = { kind: 'spline', beziers: bez, from: bez[0][0], to: bez.at(-1).at(-1) };
+    let seg;
+    if (splineIsRational(e)) {
+      // A weighted B-spline: its exact rational pieces.
+      const pieces = splinePieces(sketch, e, map);
+      seg = { kind: 'pieces', pieces, from: pieces[0].P[0], to: pieces.at(-1).P.at(-1) };
+      if (area < 0) { seg = reversePieceSeg(seg); area = -area; points.reverse(); }
+      loops.push({ segs: [seg], area, points });
+      continue;
+    }
+    const bez = splineBeziers(sketch, e, map);
+    seg = { kind: 'spline', beziers: bez, from: bez[0][0], to: bez.at(-1).at(-1) };
     if (area < 0) { seg = reverseSpline(seg); area = -area; points.reverse(); }
     loops.push({ segs: [seg], area, points });
   }
@@ -939,7 +971,8 @@ export function profiles(sketch) {
     } else if (e.type === 'spline' && e.pts.length >= 2) {
       const a = vertexOf(e.pts[0]); const b = vertexOf(e.pts[e.pts.length - 1]);
       if (a === b) continue;
-      edges.push({ e, a, b, kind: 'spline', bez: splineBeziers(sketch, e, map) });
+      if (splineIsRational(e)) edges.push({ e, a, b, kind: 'pieces', pieces: splinePieces(sketch, e, map) });
+      else edges.push({ e, a, b, kind: 'spline', bez: splineBeziers(sketch, e, map) });
     } else if (PIECE_CURVES.includes(e.type)) {
       const pieces = curvePieces(sketch, e, map);
       if (!pieces.length) continue;

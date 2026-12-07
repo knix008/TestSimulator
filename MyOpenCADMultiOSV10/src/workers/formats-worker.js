@@ -3,6 +3,7 @@
 //
 // In:  { id, kind: 'import-iges', data (ArrayBuffer | string) }  |  { id, kind: 'export-iges', brep, unit, mode }
 //      { id, kind: 'import-xt', data }  |  { id, kind: 'export-xt', brep, binary, file }
+//      { id, kind: 'set-tolerance', brep, mode: 'set' | 'limit', value, min, max, target: 'shape' | 'vertex' | 'edge' | 'face' }
 // Out: { id, type: 'done', result }  |  { id, type: 'error', message, code }
 import { formatsJob } from './formats-jobs.js';
 

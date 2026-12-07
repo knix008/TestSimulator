@@ -3,9 +3,17 @@
 // rectangle, the arc of hyperbola and the ellipse by its axis. Each tool: place(editor, pending, done) after every
 // click, preview(editor, pending, cursor, line, circle) for the rubber band, finish(editor) on Enter / Esc.
 import { byId } from '../cad/sketch.js';
+import { addSpline } from '../cad/sketchtools.js';
 import { addBSpline, addRoundedRectangle, addHyperbolaArc, addEllipseByAxis, polylineSegment, hyperbolaPoint } from '../cad/sketch-parity.js';
 
 export const EXTRA_TOOLS = new Map();
+/**
+ * What the sketch view shows besides the geometry (the same for every sketch while the program runs): full circles
+ * over arcs, the B-spline information (degree, control polygon, curvature comb, knot multiplicities, pole weights)
+ * and which kind of geometry is drawn on top (the first of `order`).
+ */
+export const SKETCH_DISPLAY = { arcOverlay: false, bs: { degree: false, polygon: true, comb: false, knots: false, weights: false }, order: ['normal', 'construction', 'external'] };
+export const RENDER_KINDS = ['normal', 'construction', 'external'];
 
 /** Polyline segment modes, in the order the mode key steps through them. */
 export const POLYLINE_MODES = ['line', 'tangentArc', 'perpendicularArc'];
@@ -34,6 +42,25 @@ function bsplineTool(periodic) {
 }
 EXTRA_TOOLS.set('bspline', bsplineTool(false));
 EXTRA_TOOLS.set('bsplinePeriodic', bsplineTool(true));
+
+// A periodic spline by interpolation: through every clicked point and closed smoothly (Enter or Esc closes it).
+EXTRA_TOOLS.set('splinePeriodic', {
+  place(ed) { ed.render(); return undefined; },
+  preview(ed, P, c, line) {
+    const pts = [...P, c];
+    for (let i = 1; i < pts.length; i++) line(pts[i - 1], pts[i]);
+    if (pts.length > 2) line(pts.at(-1), pts[0]);
+  },
+  finish(ed) {
+    if (ed.pending.length < 3) { if (ed.pending.length) { ed.pending = []; ed.render(); return true; } return false; }
+    const ids = ed.pending.map((q) => ed.pointAt(q));
+    const e = addSpline(ed.sketch, ed.pending.map((q) => [q.x, q.y]), { ids, closed: true });
+    ed.pending = [];
+    ed.selection = [e.id];
+    ed.solve(); ed.commit('op.spline');
+    return true;
+  },
+});
 
 EXTRA_TOOLS.set('polyline', {
   place(ed, P) {

@@ -250,6 +250,9 @@ defineCommand('rob.home', {
 let playing = null;
 
 /** Plays a trajectory on its robot (the robot's shape replaced frame by frame, no undo steps); ends at the last pose. */
+/** Changes made to what a robot shows during playback (a tool shape on the flange): (result, robot object, doc) → result. */
+export const ROBOT_RESULT_HOOKS = [];
+
 export async function playTrajectory(app, trajName, { rate = 1, frame = null } = {}) {
   const doc = app.doc();
   const r = doc.results.get(trajName);
@@ -264,7 +267,9 @@ export async function playTrajectory(app, trajName, { rate = 1, frame = null } =
     if (playing !== token) break;
     const t = ((now() - t0) / 1000) * rate;
     q = jointsAt(r.plan, Math.min(t, r.plan.duration));
-    doc.results.set(robotName, { ...robotResult(rob.props, q), version: original?.version ?? 0 });
+    let shown = robotResult(rob.props, q);
+    for (const hook of ROBOT_RESULT_HOOKS) shown = hook(shown, rob, doc) ?? shown;
+    doc.results.set(robotName, { ...shown, version: original?.version ?? 0 });
     app.syncScene?.();
     if (t >= r.plan.duration) break;
     await new Promise((resolve) => wait(resolve));

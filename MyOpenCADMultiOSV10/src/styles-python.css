@@ -68,3 +68,17 @@ textarea.console-input { resize: none; padding: 2px 0; line-height: 1.45; max-he
 .py-folder { display: flex; align-items: center; gap: 6px; padding: 6px 10px; border-bottom: 1px solid var(--border); font-size: 12px; color: var(--muted); min-width: 0; }
 .py-folder span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .py-note { padding: 6px 10px; font-size: 12px; color: var(--muted); border-bottom: 1px solid var(--border); }
+/* The macro debugger: breakpoints in the gutter, the stopped line, the variables at a stop. */
+.py-btn.icon-only { padding: 0 6px; }
+.py-gutter .ln { position: relative; cursor: pointer; }
+.py-gutter .ln:hover { color: var(--text); }
+.py-gutter .ln.bp::before { content: ""; position: absolute; left: 6px; top: calc(50% - 5px); width: 10px; height: 10px; border-radius: 50%; background: var(--danger, #d33); }
+.py-gutter .ln.cur { color: var(--text); font-weight: 700; background: color-mix(in srgb, var(--warning, #e0a800) 30%, transparent); }
+.py-gutter .ln.cur::after { content: "▶"; position: absolute; left: 18px; font-size: 9px; color: var(--warning, #e0a800); }
+.py-curline { position: absolute; left: 0; right: 0; top: 8px; height: var(--py-lh); background: color-mix(in srgb, var(--warning, #e0a800) 22%, transparent); pointer-events: none; will-change: transform; }
+.py-vars { flex: none; max-height: 30%; overflow: auto; border-top: 1px solid var(--border); background: var(--surface2, var(--panel)); font-size: 12px; }
+.py-vars-head { display: flex; align-items: center; gap: 6px; padding: 4px 10px; font-weight: 600; position: sticky; top: 0; background: inherit; }
+.py-vars-head .icon { width: 15px; height: 15px; }
+.py-vars-grid { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 2px 14px; padding: 2px 10px 6px 31px; font-family: var(--py-font); }
+.py-vars-grid .k { color: var(--accent); }
+.py-vars-grid .v { white-space: pre-wrap; word-break: break-all; }

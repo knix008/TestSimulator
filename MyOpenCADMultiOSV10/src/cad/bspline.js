@@ -1,12 +1,15 @@
 // B-splines by control points for the sketcher: evaluation (de Boor), knot insertion (Boehm), Bézier pieces
 // (what is drawn and built), degree change and knot multiplicity change (exact where the shape allows it,
-// least squares otherwise). Plain numbers: points are [x, y]; a spline is { ctrl, knots, degree }.
+// least squares otherwise). Plain numbers: points are [x, y]; a spline is { ctrl, knots, degree }. Every tool here
+// works in any dimension, so a weighted (rational) spline goes through them in homogeneous form [x·w, y·w, w]
+// (homogeneousOf / fromHomogeneous): knot insertion and Bézier extraction stay exact for it.
 //
-// A sketch B-spline entity: { type: 'spline', pts: [ids], bspline: { degree, knots?, periodic? } }. A clamped
+// A sketch B-spline entity: { type: 'spline', pts: [ids], bspline: { degree, knots?, periodic?, weights? } }; weights
+// (one per control point, the closing id of a periodic spline not counted) are left out while all are 1. A clamped
 // open spline has knots with the ends repeated degree + 1 times (the curve starts and ends on its first and last
 // control point). A periodic spline keeps pts closed (the first id again at the end) and uniform knots.
 
-const lerp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+const lerp = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 
 /** Uniform clamped knots for n control points of degree p: [0 ×(p+1), 1, 2, …, n−p ×(p+1)]. */
 export function clampedKnots(n, p) {
@@ -21,8 +24,8 @@ export function unwrapPeriodic(ctrl, p) {
   return { ctrl: ext, knots, degree: p };
 }
 
-/** A sketch B-spline's spline { ctrl, knots, degree } from its control points (pts as [x, y]). */
-export function splineOf(points, def) {
+/** A sketch B-spline's spline { ctrl, knots, degree } from its control points (pts as [x, y]; dim 3 keeps [x, y, w]). */
+export function splineOf(points, def, dim = 2) {
   const p = Math.max(1, Math.round(Number(def?.degree) || 3));
   if (def?.periodic) {
     // pts of a periodic spline end with the first id again: the control points are all but the last.
@@ -31,7 +34,40 @@ export function splineOf(points, def) {
   }
   const deg = Math.min(p, points.length - 1);
   const knots = Array.isArray(def?.knots) && def.knots.length === points.length + deg + 1 ? def.knots.slice() : clampedKnots(points.length, deg);
-  return { ctrl: points.map((q) => [q[0], q[1]]), knots, degree: deg };
+  return { ctrl: points.map((q) => q.slice(0, dim)), knots, degree: deg };
+}
+
+/** The weights of a sketch B-spline's control points (n of them; 1 where none is stored). */
+export function weightsOf(def, n) {
+  const w = Array.isArray(def?.weights) ? def.weights : [];
+  return Array.from({ length: n }, (_, i) => (Number.isFinite(Number(w[i])) && Number(w[i]) > 0 ? Number(w[i]) : 1));
+}
+
+/** Whether a sketch B-spline has a weight other than 1 (a rational curve). */
+export const isRational = (def) => Array.isArray(def?.weights) && def.weights.some((w) => Number.isFinite(Number(w)) && Math.abs(Number(w) - 1) > 1e-12);
+
+/** A sketch B-spline in homogeneous form: the spline of splineOf with control points [x·w, y·w, w]. */
+export function homogeneousOf(points, def) {
+  const n = def?.periodic ? points.length - 1 : points.length;
+  const w = weightsOf(def, n);
+  const lifted = points.map((q, i) => { const k = def?.periodic && i === points.length - 1 ? 0 : i; return [q[0] * w[k], q[1] * w[k], w[k]]; });
+  return splineOf(lifted, def, 3);
+}
+
+/** A homogeneous spline back to points and weights: { spline: { ctrl: [[x, y]], knots, degree }, weights }. */
+export function fromHomogeneous(s) {
+  return { spline: { ctrl: s.ctrl.map((q) => [q[0] / q[2], q[1] / q[2]]), knots: s.knots.slice(), degree: s.degree }, weights: s.ctrl.map((q) => q[2]) };
+}
+
+/** The exact rational Bézier pieces of a sketch B-spline: [{ P: [[x, y]], w: [w] }] (all w 1 when it is polynomial). */
+export function rationalPieces(points, def) {
+  return toBeziers(homogeneousOf(points, def)).map((b) => ({ P: b.map((q) => [q[0] / q[2], q[1] / q[2]]), w: b.map((q) => q[2]) }));
+}
+
+/** A point of a homogeneous spline at u (projected back to [x, y]). */
+export function evaluateRational(s, u) {
+  const q = evaluate(s, u);
+  return [q[0] / q[2], q[1] / q[2]];
 }
 
 /** The domain [a, b] of a spline. */
@@ -133,9 +169,10 @@ export function basis(s, u) {
 /** Greville abscissae (where collocation is well posed). */
 export const greville = ({ knots, degree: p, ctrl }) => ctrl.map((_, i) => { let s = 0; for (let j = 1; j <= p; j++) s += knots[i + j]; return s / p; });
 
-/** Solves A x = b (small dense, partial pivoting); b is a list of 2D points. */
+/** Solves A x = b (small dense, partial pivoting); b is a list of points (any dimension). */
 function solve(A, B) {
   const n = A.length;
+  const dim = B[0]?.length ?? 2;
   const M = A.map((row, i) => [...row, ...B[i]]);
   for (let c = 0; c < n; c++) {
     let piv = c;
@@ -146,10 +183,10 @@ function solve(A, B) {
     for (let r = 0; r < n; r++) {
       if (r === c) continue;
       const f = M[r][c] / d;
-      if (f) for (let k = c; k < n + 2; k++) M[r][k] -= f * M[c][k];
+      if (f) for (let k = c; k < n + dim; k++) M[r][k] -= f * M[c][k];
     }
   }
-  return M.map((row, i) => [row[n] / M[i][i], row[n + 1] / M[i][i]]);
+  return M.map((row, i) => row.slice(n).map((v) => v / M[i][i]));
 }
 
 /**
@@ -158,7 +195,7 @@ function solve(A, B) {
  */
 export function refit(source, knots, degree, { samples = 0 } = {}) {
   const n = knots.length - degree - 1;
-  const target = { ctrl: Array(n).fill([0, 0]), knots, degree };
+  const target = { ctrl: Array(n).fill(source.ctrl[0].map(() => 0)), knots, degree };
   const [a0, b0] = domainOf(source);
   const [a1, b1] = domainOf(target);
   const map = (u) => a0 + ((u - a1) / ((b1 - a1) || 1)) * (b0 - a0);
@@ -171,7 +208,7 @@ export function refit(source, knots, degree, { samples = 0 } = {}) {
     // Normal equations, the ends held exactly by weighting them heavily.
     const w = us.map((_, i) => (i === 0 || i === us.length - 1 ? 1e6 : 1));
     A = Array.from({ length: n }, (_, i) => Array.from({ length: n }, (_, j) => rows.reduce((s, r, k) => s + w[k] * r[i] * r[j], 0)));
-    B = Array.from({ length: n }, (_, i) => [rows.reduce((s, r, k) => s + w[k] * r[i] * rhs[k][0], 0), rows.reduce((s, r, k) => s + w[k] * r[i] * rhs[k][1], 0)]);
+    B = Array.from({ length: n }, (_, i) => rhs[0].map((_, d) => rows.reduce((s, r, k) => s + w[k] * r[i] * rhs[k][d], 0)));
   }
   return { ctrl: solve(A, B), knots, degree };
 }

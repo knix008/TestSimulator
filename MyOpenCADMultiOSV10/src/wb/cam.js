@@ -134,7 +134,7 @@ export function jobProgram(doc, jobName) {
   const r = doc.results.get(jobName);
   if (!r?.job) return null;
   const j = r.job;
-  return postProcess({ name: doc.get(jobName).label, origin: j.origin, units: j.units, post: j.post, coolant: j.coolant, date: new Date().toISOString().slice(0, 19).replace('T', ' ') }, jobPaths(doc, jobName));
+  return postProcess({ name: doc.get(jobName).label, origin: j.origin, units: j.units, post: j.post, coolant: j.coolant, fixtures: j.fixtures, date: new Date().toISOString().slice(0, 19).replace('T', ' ') }, jobPaths(doc, jobName));
 }
 
 defineCommand('cam.exportGcode', {

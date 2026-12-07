@@ -718,7 +718,7 @@ export const cases = [
       try {
         await expectPopupWindow(app, page, 'settings');
         const tabs = await page.eval(`[...document.querySelectorAll('.tabs [data-action="tab"]')].map((t) => t.dataset.value)`);
-        assert.deepEqual(tabs, ['general', 'start', 'appearance', 'font', 'background', 'view3d', 'cad', 'recent', 'scripts', 'shortcuts']);
+        assert.deepEqual(tabs, ['general', 'start', 'appearance', 'font', 'background', 'view3d', 'cad', 'recent', 'scripts', 'packages', 'shortcuts']);
         const problems = [];
         for (const tab of tabs) {
           await clickOn(page, `.tabs [data-action="tab"][data-value="${tab}"]`);

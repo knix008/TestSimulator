@@ -70,6 +70,24 @@ export function brepOfShape(oc, shape) {
   } finally { unlink(oc, name); }
 }
 
+/**
+ * A shape (BREP text) with its tolerances written (Set tolerance): mode 'set' gives every sub-shape of `target`
+ * ('shape' = all, 'vertex', 'edge', 'face') the tolerance `value`; mode 'limit' keeps each one between `min` and
+ * `max` (raising the tighter ones, lowering the looser ones). Returns the new BREP text.
+ */
+export async function setBrepTolerance(brep, { mode = 'set', value = 1e-7, min = 1e-7, max = 1e-7, target = 'shape' } = {}) {
+  const oc = await loadFullKernel();
+  const T = oc.TopAbs_ShapeEnum;
+  const which = { shape: T.TopAbs_SHAPE, vertex: T.TopAbs_VERTEX, edge: T.TopAbs_EDGE, face: T.TopAbs_FACE }[target] ?? T.TopAbs_SHAPE;
+  const shape = shapeFromBrep(oc, brep);
+  const fix = new oc.ShapeFix_ShapeTolerance();
+  try {
+    if (mode === 'limit') fix.LimitTolerance(shape, Math.max(0, Math.min(min, max)), Math.max(min, max), which);
+    else fix.SetTolerance(shape, Math.max(0, value), which);
+    return brepOfShape(oc, shape);
+  } finally { fix.delete(); shape.delete(); }
+}
+
 /** How many sub-shapes of a kind a shape holds. */
 export function count(oc, shape, kind) {
   const ex = new oc.TopExp_Explorer_2(shape, kind, oc.TopAbs_ShapeEnum.TopAbs_SHAPE);

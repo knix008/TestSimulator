@@ -735,6 +735,8 @@ html.popup-kind-menu, html.popup-kind-menu body { background: var(--surface); }
   position: absolute; left: 0; top: 0; width: max-content; display: flex; flex-direction: column; min-width: 200px; padding: 4px; white-space: nowrap;
   background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
 }
+/* A long menu scrolls (popup.js caps the panel's height): its rows keep their size. */
+.popup-menu > * { flex-shrink: 0; }
 .menu-item { display: grid; grid-template-columns: 22px auto 1fr 18px; align-items: center; gap: 8px; height: 28px; padding: 0 10px 0 8px; border: 0; border-radius: 6px; background: none; text-align: left; cursor: default; white-space: nowrap; }
 .menu-item:hover:not(:disabled), .menu-item:focus-visible { background: var(--accent); color: var(--accent-text); outline: none; }
 .menu-item:disabled { opacity: 0.4; }
@@ -1143,6 +1145,27 @@ html.popup-kind-color body, html.popup-kind-color #app { background: var(--surfa
 .settings-general, .settings-start, .settings-background, .settings-drawing, .settings-defaults, .settings-font { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 28px; align-content: start; }
 .settings-page > .row { --label-col: 280px; }
 .settings-page > .row:has(> .row-label > span:empty), .settings-page > .font-sample, .settings-page > .row.full { grid-column: 1 / -1; }
+
+/* Settings › Packages: solver programs on the left, Python packages on the right, one card each. */
+.settings-packages { display: flex; flex-direction: column; gap: 6px; }
+.pkg-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 20px; align-items: start; }
+.pkg-list { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.pkg-list .section-title { margin-top: 2px; }
+.pkg-row { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto auto; align-items: center; gap: 8px; padding: 4px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); min-height: 40px; }
+.pkg-icon { display: flex; }
+.pkg-icon .icon { width: 22px; height: 22px; }
+.pkg-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
+.pkg-name, .pkg-text small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pkg-text small { color: var(--muted); }
+.pkg-state { white-space: nowrap; font-size: 0.8em; padding: 1px 8px; border-radius: 10px; border: 1px solid var(--border); color: var(--muted); }
+.pkg-state.pkg-ok { color: var(--success, #2f9e44); }
+.pkg-state.pkg-partly { color: var(--warning, #e67700); }
+.pkg-state.pkg-busy { color: var(--accent); }
+.pkg-buttons { display: flex; gap: 4px; }
+.pkg-hint { margin: 2px 2px 0; font-size: 0.82em; }
+.pkg-error { display: flex; align-items: center; gap: 6px; color: var(--danger, #e03131); font-size: 0.85em; }
+.pkg-error span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pkg-foot { display: flex; align-items: center; gap: 6px; margin-top: 2px; }
 
 /* A shape dragged from the Shapes panel follows the pointer. */
 .stencil-ghost { position: fixed; left: 0; top: 0; z-index: 9999; width: 44px; height: 44px; padding: 4px; border-radius: 8px; background: var(--surface); border: 1px dashed var(--border); opacity: 0.85; pointer-events: none; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18); }

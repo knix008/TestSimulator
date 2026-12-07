@@ -318,6 +318,8 @@ export class CadDocument {
           else if (key.includes('.')) setDeep(obj.props, key, value);
         } catch (error) { exprError = `${key}: ${error.message}`; }
       }
+      // A frozen object (Edit › Freeze) keeps the result it has; recomputes pass it by.
+      if (this.meta.frozen?.includes(name) && this.results.get(name) && !this.results.get(name).error) { this.state.set(name, 'ok'); continue; }
       const deps = this.dependencies(obj);
       const key = JSON.stringify([obj.type, obj.props, deps.map((d) => this.results.get(d)?.version ?? 0), def.cacheKey?.(obj, this) ?? null]);
       const cached = this.cache.get(name);

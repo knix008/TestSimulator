@@ -22,6 +22,7 @@ import { mesh2d } from '../cad/fem/mesh2d.js';
 import { planeStudy, magnetostatic2d } from '../cad/fem/plane.js';
 import { structureStudy } from '../cad/fem/structure.js';
 import { mixedStatic } from '../cad/fem/mixed.js';
+import { electricForces, magnetization3d, harmonic2d } from '../cad/fem/gaps.js';
 
 export const r6 = (x) => (Number.isFinite(x) ? Number(Number(x).toPrecision(6)) : 0);
 const pick = (ids, field, d) => { const out = []; for (const n of ids) for (let c = 0; c < d; c++) out.push(r6(field[d * n + c])); return out; };
@@ -210,7 +211,7 @@ function solidBodies(study, extra = {}) {
 
 function solveSolid(study, onProgress, warnings) {
   const kind = study.kind;
-  const order = kind === 'flow' ? 2 : study.meshOptions.order;
+  const order = kind === 'flow' || kind === 'transientflow' ? 2 : study.meshOptions.order;
   const nonlinearExtra = kind === 'nonlinear' ? { plastic: study.settings.nonlinearMaterial !== false } : {};
   const model = buildModel(solidBodies(study, nonlinearExtra), { ...study.meshOptions, order }, onProgress && ((x) => onProgress(0.3 * x, 'mesh')));
   if (!model.ok) throw codedError('fem.meshFailed', model.error);
@@ -288,8 +289,8 @@ function solveSolid(study, onProgress, warnings) {
       summary = { kind, converged: true, frequencies: r.frequencies.map(r6), peakFrequency: r6(r.peakFrequency), maxDisplacement: r6(r.maxDisplacement), maxStress: r6(r.maxStress), damping: r.damping, curve: { frequency: r.curve.frequency.map(r6), displacement: r.curve.displacement.map(r6), stress: r.curve.stress.map(r6) } };
       break;
     }
-    case 'electrostatic': case 'current': {
-      const r = potentialStudy({ ...common, physics: kind, potentials: study.potentials, fluxes: study.charges ?? [], tol: 1e-12, maxIter: s.maxIterations });
+    case 'electrostatic': case 'current': case 'electricforce': {
+      const r = potentialStudy({ ...common, physics: kind === 'current' ? 'current' : 'electrostatic', potentials: study.potentials, fluxes: study.charges ?? [], eps0: study.eps0, tol: 1e-12, maxIter: s.maxIterations });
       if (!r.potential?.length) throw codedError('fem.solveFailed', r.error ?? '');
       put('Electric potential', r.potential, 1, { named: true });
       put('Electric field', r.fieldMagnitude, 1, { named: true });
@@ -298,6 +299,41 @@ function solveSolid(study, onProgress, warnings) {
       if (D.vol) { data.volume.fields['Electric field vector'] = data.volume.fields['Electric field']; data.volume.fields['Electric field'] = { d: 1, values: volField(D.vol, r.fieldMagnitude, 1) }; }
       summary = { kind, converged: r.ok, min: r6(r.min), max: r6(r.max), maxField: r6(r.maxField), maxFieldAt: r.maxFieldAt.map(r6), electrodes: r.electrodes.map((e) => ({ name: e.name, value: r6(e.value), charge: e.charge != null ? r6(e.charge) : undefined, current: e.current != null ? r6(e.current) : undefined })), energy: r.energy != null ? r6(r.energy) : undefined, power: r.power != null ? r6(r.power) : undefined, capacitance: r.capacitance != null ? r6(r.capacitance) : undefined, resistance: r.resistance != null ? r6(r.resistance) : undefined };
       summary.materials = study.bodies.map((b) => ({ body: b.name, material: b.material.name, eps: b.material.eps, sigma: b.material.sigma }));
+      if (kind === 'electricforce') {
+        // The Maxwell force on each electrode (the faces of each potential condition).
+        const eps0 = Number(study.eps0) > 0 ? Number(study.eps0) * 1e-3 : 8.8541878128e-15;
+        const groups = [];
+        for (const p of study.potentials) { let g = groups.find((x) => x.name === p.name); if (!g) groups.push((g = { name: p.name, faces: [] })); g.faces.push({ body: p.body, faceId: p.faceId }); }
+        const forces = electricForces(model, r.field, model.bodies.map((b) => eps0 * Math.max(1e-6, Number(b.material?.eps ?? 1))), groups);
+        summary.kind = 'electrostatic';
+        summary.electricForces = forces.map((x) => ({ name: x.name, force: x.force.map(r6), magnitude: r6(x.magnitude), pressure: r6(x.pressure), area: r6(x.area) }));
+        summary.extraLines = { ko: forces.map((x) => `정전기력 ${x.name}: (${x.force.map((v) => r6(v)).join(', ')}) N, 크기 ${r6(x.magnitude)} N, 평균 압력 ${r6(x.pressure)} Pa`), en: forces.map((x) => `Electric force ${x.name}: (${x.force.map((v) => r6(v)).join(', ')}) N, size ${r6(x.magnitude)} N, mean pressure ${r6(x.pressure)} Pa`) };
+        const top = forces.reduce((a, b) => (b.magnitude > (a?.magnitude ?? -1) ? b : a), null);
+        if (top) summary.headline = { ko: `정전기력 ${r6(top.magnitude)} N (${top.name})`, en: `Electric force ${r6(top.magnitude)} N (${top.name})` };
+        data.kind = 'electricforce';
+      }
+      break;
+    }
+    case 'magnetostatic3d': {
+      const r = magnetization3d({ model, materials: study.bodies.map((b) => ({ mur: b.material.mur ?? 1, M: study.magnetization?.[study.bodies.indexOf(b)] ?? [0, 0, 0] })), fixed: study.magneticFixtures ?? [], regions: study.magnetRegions ?? [], tol: 1e-10, maxIter: s.maxIterations });
+      if (!r.ok && !r.B) throw codedError('fem.solveFailed', r.error ?? '');
+      put('Magnetic flux density', r.Bmag, 1, { named: true });
+      put('Magnetic flux density', r.B, 3, { named: true, vector: true });
+      put('Magnetic field', r.H, 3, { named: true, vector: true });
+      if (D.vol) { data.volume.fields['Magnetic flux density vector'] = data.volume.fields['Magnetic flux density']; data.volume.fields['Magnetic flux density'] = { d: 1, values: volField(D.vol, r.Bmag, 1) }; }
+      summary = { kind, converged: r.ok, maxB: r6(r.maxB), maxBAt: r.maxBAt.map(r6), energy: r6(r.energy) };
+      summary.headline = { ko: `최대 자속 밀도 ${r6(r.maxB)} T`, en: `Max flux density ${r6(r.maxB)} T` };
+      summary.extraLines = { ko: [`최대 자속 밀도: ${r6(r.maxB)} T, 위치 (${r.maxBAt.map(r6).join(', ')}) · 자기 에너지 ${r6(r.energy)} J`], en: [`Max flux density: ${r6(r.maxB)} T at (${r.maxBAt.map(r6).join(', ')}) · magnetic energy ${r6(r.energy)} J`] };
+      summary.materials = study.bodies.map((b, i) => ({ body: b.name, material: b.material.name, eps: b.material.mur ?? 1, sigma: Math.hypot(...(study.magnetization?.[i] ?? [0, 0, 0])) }));
+      break;
+    }
+    case 'transientflow': {
+      const f = study.flow, steps = Math.max(1, Math.min(400, s.steps)), dt = s.duration / steps;
+      const r = stokes3d({ bodies: solidBodies(study), model, mesh: study.meshOptions, viscosity: f.viscosity, density: f.density, velocities: f.velocities, walls: f.walls, pressures: f.pressures, onProgress: progress, transient: { dt, steps, initialVelocity: f.initialVelocity ?? null, initialPressure: f.initialPressure ?? 0 } });
+      if (!r.velocity?.length) throw codedError('fem.solveFailed', r.error ?? '');
+      put('Velocity', r.speed, 1, { named: true }); put('Velocity', r.velocity, 3, { named: true, vector: true }); put('Pressure', r.pressure, 1, { named: true });
+      if (D.vol) { data.volume.fields['Velocity vector'] = data.volume.fields.Velocity; data.volume.fields.Velocity = { d: 1, values: volField(D.vol, r.speed, 1) }; }
+      summary = transientFlowSummary(kind, r, f, s, study.bodies.map((b) => b.name).join(', '));
       break;
     }
     case 'flow': {
@@ -434,8 +470,8 @@ const to3 = (fr, x, y) => [fr.origin[0] + x * fr.ex[0] + y * fr.ey[0], fr.origin
 function solvePlane(study, onProgress) {
   const pl = study.plane, kind = study.kind;
   onProgress?.(0.05, 'mesh');
-  const order = kind === 'flow' ? 2 : pl.order;
-  const regions = kind === 'magnetostatic' ? pl.magneticRegions ?? [] : [];
+  const order = kind === 'flow' || kind === 'transientflow' ? 2 : kind === 'magnetodynamic' ? 1 : pl.order;
+  const regions = kind === 'magnetostatic' || kind === 'magnetodynamic' ? pl.magneticRegions ?? [] : [];
   const mesh = mesh2d(pl.loops, { size: pl.size > 0 ? pl.size : null, order, regions });
   if (!mesh.ok) throw codedError('fem.meshFailed', mesh.error);
   onProgress?.(0.3, 'solve');
@@ -459,13 +495,29 @@ function solvePlane(study, onProgress) {
     data.vectors['Magnetic flux density'] = vec3(r.B);
     summary = { kind, converged: true, maxB: r6(r.maxB), maxBAt: to3(fr, ...r.maxBAt).map(r6), energy: r6(r.energy), currentDensity: pl.currentDensity ?? 0 };
     if (regions.length) summary.regions = regions.map((g, i) => { let n = 0; for (const x of mesh.region) if (x === i) n++; return { name: g.name ?? '', elements: n, currentDensity: g.currentDensity, mur: g.mur, coercivity: g.coercivity }; });
-  } else if (kind === 'flow') {
-    const f = pl.flow;
-    const r = stokes2d({ mesh, viscosity: f.viscosity, density: f.density, velocities: f.velocities, walls: f.walls, pressures: f.pressures });
+  } else if (kind === 'magnetodynamic') {
+    const r = harmonic2d({ mesh, frequency: study.settings.frequency ?? 50, mur: pl.material.mur ?? 1, sigma: pl.material.sigma ?? 0, currentDensity: pl.currentDensity ?? 0, regions, fixtures: pl.potentialFixtures ?? [], thickness: pl.thickness });
+    if (!r.ok && !r.B) throw codedError('fem.solveFailed', r.error ?? '');
+    data.fields['Magnetic potential'] = all(r.A);
+    data.fields['Magnetic flux density'] = all(r.Bmag);
+    data.fields['Eddy current density'] = all(r.eddy);
+    data.vectors['Magnetic flux density'] = vec3(r.B);
+    const f = study.settings.frequency ?? 50;
+    summary = { kind, converged: r.ok, maxB: r6(r.maxB), maxBAt: to3(fr, ...r.maxBAt).map(r6), loss: r6(r.loss), frequency: f, skinDepth: Number.isFinite(r.skinDepth) ? r6(r.skinDepth) : null };
+    summary.headline = { ko: `최대 자속 밀도 ${r6(r.maxB)} T · 와전류 손실 ${r6(r.loss)} W`, en: `Max flux density ${r6(r.maxB)} T · eddy loss ${r6(r.loss)} W` };
+    summary.extraLines = {
+      ko: [`주파수 ${f} Hz · 최대 자속 밀도 (진폭) ${r6(r.maxB)} T`, `와전류 손실: ${r6(r.loss)} W (두께 ${pl.thickness} mm) · ${r6(r.lossPerDepth)} W/m`, ...(Number.isFinite(r.skinDepth) ? [`표피 깊이: ${r6(r.skinDepth)} mm`] : [])],
+      en: [`Frequency ${f} Hz · max flux density (amplitude) ${r6(r.maxB)} T`, `Eddy-current loss: ${r6(r.loss)} W (thickness ${pl.thickness} mm) · ${r6(r.lossPerDepth)} W/m`, ...(Number.isFinite(r.skinDepth) ? [`Skin depth: ${r6(r.skinDepth)} mm`] : [])],
+    };
+    if (regions.length) summary.regions = regions.map((g, i) => { let n = 0; for (const x of mesh.region) if (x === i) n++; return { name: g.name ?? '', elements: n, currentDensity: g.currentDensity, mur: g.mur, sigma: g.sigma }; });
+  } else if (kind === 'flow' || kind === 'transientflow') {
+    const f = pl.flow, s = study.settings, steps = Math.max(1, Math.min(400, s.steps));
+    const r = stokes2d({ mesh, viscosity: f.viscosity, density: f.density, velocities: f.velocities, walls: f.walls, pressures: f.pressures, ...(kind === 'transientflow' ? { transient: { dt: s.duration / steps, steps, initialVelocity: f.initialVelocity ? [f.initialVelocity[0], f.initialVelocity[1]] : null, initialPressure: f.initialPressure ?? 0 } } : {}) });
     if (!r.velocity?.length) throw codedError('fem.solveFailed', r.error ?? '');
     data.fields.Velocity = all(r.speed); data.fields.Pressure = all(r.pressure); data.vectors.Velocity = vec3(r.velocity);
     summary = { kind, converged: r.ok, maxVelocity: r6(r.maxVelocity), maxVelocityAt: to3(fr, ...(r.maxVelocityAt ?? [0, 0])).map(r6), flowRates: (r.flowRates ?? []).map((x) => ({ name: String(x.tags ?? ''), kind: x.kind, rate: r6(x.rate) })), reynolds: r6(r.reynolds), viscosity: f.viscosity, density: f.density };
     summary.materials = [{ body: pl.name, material: f.name, viscosity: f.viscosity, density: f.density }];
+    if (kind === 'transientflow') Object.assign(summary, transientFlowSummary(kind, r, f, s, pl.name), { flowRates: summary.flowRates, maxVelocityAt: summary.maxVelocityAt });
   } else if (kind === 'static' || kind === 'thermomech') {
     const r = planeStudy({ mesh, mode: pl.mode, thickness: pl.thickness, material: pl.material, fixtures: pl.fixtures, loads: pl.loads, gravity: pl.gravity, deltaT: pl.deltaT, omega: pl.omega ?? 0 });
     if (!r.displacement?.length) throw codedError('fem.solveFailed', r.error ?? '');
@@ -489,6 +541,17 @@ function solvePlane(study, onProgress) {
   } else throw codedError('fem.solveFailed', 'kind-not-2d');
   summary.materials ??= [{ body: pl.name, material: pl.material.name, E: pl.material.E, nu: pl.material.nu, density: pl.material.density, yield: pl.material.yield }];
   return { data, summary };
+}
+
+/** The summary of a transient flow: the flow summary plus the time history of the peak speed. */
+function transientFlowSummary(kind, r, f, s, body) {
+  const h = (r.history ?? []).map((x) => ({ time: r6(x.time), maxVelocity: r6(x.maxVelocity) }));
+  const last = h.at(-1);
+  return {
+    kind: 'flow', converged: r.ok, maxVelocity: r6(r.maxVelocity), maxVelocityAt: (r.maxVelocityAt ?? [0, 0, 0]).map(r6), flowRates: (r.flowRates ?? []).map((x) => ({ name: x.name ?? String(x.tags ?? ''), kind: x.kind, rate: r6(x.rate) })), reynolds: r6(r.reynolds), viscosity: f.viscosity, density: f.density, duration: s.duration, history: h,
+    materials: [{ body, material: f.name, viscosity: f.viscosity, density: f.density }],
+    extraLines: { ko: [`과도 유동: ${s.duration} s, 단계 ${h.length}개 · 마지막 최대 유속 ${last?.maxVelocity ?? 0} mm/s`], en: [`Transient flow: ${s.duration} s, ${h.length} steps · last peak speed ${last?.maxVelocity ?? 0} mm/s`] },
+  };
 }
 
 // ───────────────────────── mesh only: quality and exchange data

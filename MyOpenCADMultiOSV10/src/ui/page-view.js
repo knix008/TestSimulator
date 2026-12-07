@@ -34,6 +34,7 @@ const TEXT = {
   pickTarget: ['가리킬 곳을 누르세요 (Esc 취소)', 'Click what it points at (Esc cancels)'],
   pickPlace: ['놓을 곳을 누르세요 (Esc 취소)', 'Click where it goes (Esc cancels)'],
   sameView: ['같은 뷰 안에서 고르세요.', 'Pick in the same view.'],
+  locked: ['위치가 고정된 뷰입니다 (뷰 고정 풀기로 풉니다).', 'This view is locked in place (unlock it with Lock / unlock view).'],
   minPoints: ['지시선에는 점이 두 개 이상 있어야 합니다.', 'A leader keeps at least two points.'],
   editDim: ['치수 편집', 'Edit dimension'], editText: ['글 편집', 'Edit text'],
   override: ['대체 글자 (비우면 측정값)', 'Override text (empty: measured value)'], decimals: ['소수 자릿수', 'Decimals'], offset: ['치수선 거리 (mm)', 'Offset (mm)'],
@@ -332,7 +333,8 @@ export class PageView {
     this.tool = tool; this.picks = []; this.hover = null;
     const k = tool.kind === 'dim' ? (tool.type === 'Radius' || tool.type === 'Diameter' ? 'pickCircle' : tool.type === 'Angle' ? 'pickAngle' : tool.type === 'Angle3' || tool.type === 'ArcLength' ? 'pickThree' : 'pickDistance')
       : tool.kind === 'center' ? 'pickCenter' : tool.kind === 'hatch' ? 'pickHatch' : tool.target ? 'pickTarget' : 'pickPlace';
-    this.status.textContent = this.t(k);
+    // A general pick tool ({ kind: 'picks', status, want, count | min, done }) says itself what it wants.
+    this.status.textContent = tool.kind === 'picks' ? (tool.status ?? '') : this.t(k);
     this.canvas.classList.add('pv-picking');
     this.canvas.focus();
     this.schedule();
@@ -351,6 +353,7 @@ export class PageView {
     if (!t) return 'any';
     if (t.kind === 'dim') return t.type === 'Radius' || t.type === 'Diameter' ? 'circle' : t.type === 'Angle' ? 'line' : 'point';
     if (t.kind === 'center') return 'circle';
+    if (t.kind === 'picks') return (typeof t.want === 'function' ? t.want(this.picks.length) : t.want) ?? 'any';
     return 'point';
   }
 
@@ -425,6 +428,15 @@ export class PageView {
       await dimensionFromPicks(this.app, type, view, sub, norm);
       return;
     }
+    if (t.kind === 'picks') {
+      // Picks on a view (the paper only when the tool allows it); a pick the tool refuses is dropped.
+      if (!view && !t.paper) { this.picks.pop(); return; }
+      const why = t.accept?.(s, this.picks.length - 1);
+      if (why) { this.picks.pop(); this.app.notify?.('info', why); this.schedule(); return; }
+      if ((t.count && this.picks.length >= t.count) || t.ready?.(this.picks)) return this.finishPicks();
+      this.schedule();
+      return;
+    }
     if (t.kind === 'center') {
       if (!view) { this.picks.pop(); return; }
       const ready = kinds[0] === 'circle' ? true : this.picks.length >= 2;
@@ -439,6 +451,16 @@ export class PageView {
       if (this.picks.length > 3 && dist2(s.page, this.picks[0].page) < SNAP_PX / this.zoom) { this.picks.pop(); return this.finishHatch(); }
       this.schedule();
     }
+  }
+
+  /** Ends a general pick tool and hands its picks to it (Enter ends one that takes any number). */
+  async finishPicks() {
+    const t = this.tool;
+    if (t?.kind !== 'picks' || (this.picks.length < (t.min ?? t.count ?? 1) && !t.ready?.(this.picks))) return;
+    const picks = this.picks;
+    const f = picks[0].frame;
+    this.endTool();
+    await t.done(picks, f?.name ?? null, f ? (f.sub === 'Main' ? '' : f.sub) : '');
   }
 
   async finishHatch() {
@@ -501,6 +523,8 @@ export class PageView {
     if (!obj) return;
     const handle = obj.type === 'td.dimension' ? this.model.handles.get(owner) : null;
     if (!MOVABLE.has(obj.type) && !handle) return;
+    // A locked view stays where it is (it can still be selected).
+    if (obj.props.LockPosition && !handle) { this.app.notify?.('info', this.t('locked')); return; }
     // A projection group: the front view moves the group, another view moves along its projection line.
     let sub = null;
     if (obj.type === 'td.projGroup') {
@@ -628,6 +652,7 @@ export class PageView {
   onKey(e) {
     if (e.key === 'Escape') { if (this.tool) { e.preventDefault(); e.stopPropagation(); this.endTool(); } return; }
     if (e.key === 'Enter' && this.tool?.kind === 'hatch') { e.preventDefault(); this.finishHatch(); return; }
+    if (e.key === 'Enter' && this.tool?.kind === 'picks') { e.preventDefault(); this.finishPicks(); return; }
     if (e.key === '+' || e.key === '=') { this.zoomAt(1.25); e.preventDefault(); }
     if (e.key === '-') { this.zoomAt(0.8); e.preventDefault(); }
     if (e.key === 'f' || e.key === 'F') { if (!e.ctrlKey && !e.metaKey) { this.fit(); e.preventDefault(); } }

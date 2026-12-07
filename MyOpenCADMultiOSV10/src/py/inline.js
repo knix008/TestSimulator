@@ -32,8 +32,9 @@ export function pythonRuntimeKind() {
 }
 
 export class InlinePythonClient {
-  constructor({ host, onOutput = () => {}, onStage = () => {}, version = '1.0.0', macroDir = '' }) {
+  constructor({ host, onOutput = () => {}, onStage = () => {}, version = '1.0.0', macroDir = '', packageBaseUrl = '' }) {
     this.host = host;
+    this.packageBaseUrl = packageBaseUrl;
     this.onOutput = onOutput;
     this.onStage = onStage;
     this.version = version;
@@ -57,7 +58,7 @@ export class InlinePythonClient {
         const { loadPyodide } = await import(/* @vite-ignore */ `${base}pyodide.mjs`);
         const bridge = replayHostCall(this.host);
         const session = await startPython(loadPyodide, {
-          indexURL: base, sources: SOURCES, hostCall: bridge.call, version: this.version, macroDir: this.macroDir,
+          indexURL: base, packageBaseUrl: this.packageBaseUrl, sources: SOURCES, hostCall: bridge.call, version: this.version, macroDir: this.macroDir,
           out: (text, stream) => this.onOutput(text, stream), onStage: (stage) => this.onStage(stage),
         });
         session.replay(bridge.take);
@@ -80,7 +81,9 @@ export class InlinePythonClient {
     return job;
   }
 
-  run(code, { filename = '<console>', mode = 'exec', fresh = false } = {}) { return this.enqueue((s) => s.run(code, { filename, mode, fresh })); }
+  run(code, { filename = '<console>', mode = 'exec', fresh = false, debug = null } = {}) { return this.enqueue((s) => s.run(code, { filename, mode, fresh, debug })); }
+
+  loadPackages(code) { return this.enqueue((s) => s.loadPackages(code, (text, stream) => this.onOutput(text, stream))); }
 
   complete(text) { return this.enqueue((s) => s.complete(text)); }
 

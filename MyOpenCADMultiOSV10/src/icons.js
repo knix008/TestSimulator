@@ -16,6 +16,13 @@ import DRAFTING_ICONS from './icons-wb/drafting.js';
 import PARITY_ICONS from './icons-wb/parity.js';
 import WORKBENCH_MORE_ICONS from './icons-wb/workbench-more.js';
 import CONTEXT_ICONS from './icons-wb/context.js';
+import STD_MORE_ICONS from './icons-wb/std-more.js';
+import GAPS_ICONS from './icons-wb/gaps.js';
+import CAM_GAPS_ICONS from './icons-wb/cam-gaps.js';
+import ARCH_GAPS_ICONS from './icons-wb/arch-gaps.js';
+import LEFTOVER_GAPS_ICONS from './icons-wb/leftover-gaps.js';
+import FEM_GAPS_ICONS from './icons-wb/fem-gaps.js';
+import PACKAGE_ICONS from './icons-wb/packages.js';
 import { toneOf } from './icon-tones.js';
 
 const base = {
@@ -374,7 +381,7 @@ const base = {
 
 /** The icon for a moving background kind (`aurora` → `animAurora`). */
 export const animationIcon = (kind) => `anim${kind[0].toUpperCase()}${kind.slice(1)}`;
-const paths = { ...base, ...CAD_ICONS, ...TECHDRAW_ICONS, ...FEM_ICONS, ...ASSEMBLY_ICONS, ...CAM_ICONS, ...ARCH_ICONS, ...PYTHON_ICONS, ...RENDER_ICONS, ...SCAD_EDITOR_ICONS, ...SHEETMETAL_ICONS, ...IMAGE_PLOT_ICONS, ...DRAFTING_ICONS, ...PARITY_ICONS, ...WORKBENCH_MORE_ICONS, ...CONTEXT_ICONS };
+const paths = { ...base, ...CAD_ICONS, ...TECHDRAW_ICONS, ...FEM_ICONS, ...ASSEMBLY_ICONS, ...CAM_ICONS, ...ARCH_ICONS, ...PYTHON_ICONS, ...RENDER_ICONS, ...SCAD_EDITOR_ICONS, ...SHEETMETAL_ICONS, ...IMAGE_PLOT_ICONS, ...DRAFTING_ICONS, ...PARITY_ICONS, ...WORKBENCH_MORE_ICONS, ...CONTEXT_ICONS, ...STD_MORE_ICONS, ...GAPS_ICONS, ...CAM_GAPS_ICONS, ...ARCH_GAPS_ICONS, ...LEFTOVER_GAPS_ICONS, ...FEM_GAPS_ICONS, ...PACKAGE_ICONS };
 
 export const ICON_NAMES = Object.keys(paths);
 

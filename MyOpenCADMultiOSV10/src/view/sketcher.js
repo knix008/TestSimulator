@@ -19,15 +19,17 @@ import { addSpline, addEllipse, addEllipseArc, addConic, addParabola, addEquatio
 const DRAW_LABELS = new Set(['op.line', 'op.arc', 'op.circle', 'op.ellipse', 'op.parabola', 'op.point', 'op.polygon', 'op.rectangle', 'op.parallelogram', 'op.spline', 'op.slot', 'op.conic', 'op.text', 'op.equationCurve']);
 import { addTangentArc, addRect3, addRect3Center, addParallelogram, addCircle3, circleThrough3, curvesEndingAt, outwardTangent, splitAt, addArcSlot } from '../cad/sketch-draw.js';
 import { constraintName } from '../i18n/sketch-words.js';
-import { EXTRA_TOOLS } from './sketcher-extra.js';
+import { EXTRA_TOOLS, SKETCH_DISPLAY } from './sketcher-extra.js';
 import { layerVisible } from '../cad/sketch-parity.js';
+import { bsplineOverlay } from '../cad/sketch-gaps.js';
+
 import { ellipseParam, ellipsePoint, ccwSpan, parabolaSegment, rhoFromShoulder, conicPieces, piecesPolyline } from '../cad/sketch-curves.js';
 
 export const SKETCH_TOOLS = ['select', 'line', 'centerline', 'rect', 'centerRect', 'rect3', 'rect3c', 'parallelogram', 'circle', 'circle3', 'arc3', 'centerArc', 'tangentArc', 'polygon', 'slot', 'slotCenter', 'slotArc3', 'slotArcCenter', 'point', 'spline', 'styleSpline', 'ellipse', 'partialEllipse', 'parabola', 'conic', 'equation', 'text', 'dimension', 'trim', 'extend', 'split', 'sketchFillet', 'sketchChamfer'];
 /** Tools that pick existing geometry instead of placing new points. */
 const PICK_TOOLS = ['select', 'dimension', 'trim', 'extend', 'split', 'equation', 'sketchFillet', 'sketchChamfer'];
 
-const COLORS = { defined: '#111827', under: '#1f5fd6', over: '#d4282f', construction: '#7a8798', selected: '#18a058', hover: '#f28c1e', preview: '#f28c1e', point: '#1f5fd6' };
+const COLORS = { defined: '#111827', under: '#1f5fd6', over: '#d4282f', construction: '#7a8798', external: '#a23fc4', overlay: '#8a6d3b', selected: '#18a058', hover: '#f28c1e', preview: '#f28c1e', point: '#1f5fd6' };
 
 export class SketchEditor {
   constructor(api, feature, frame) {
@@ -781,24 +783,37 @@ export class SketchEditor {
 
   render() {
     const s = this.sketch;
-    const segs = { defined: [], under: [], over: [], construction: [], selected: [], hover: [] };
+    const segs = { defined: [], under: [], over: [], construction: [], external: [], selected: [], hover: [] };
     const map = new Map(s.entities.map((e) => [e.id, e]));
     const push = (bucket, pts) => { for (let i = 1; i < pts.length; i++) segs[bucket].push(...this.world(...pts[i - 1]), ...this.world(...pts[i])); };
     for (const e of s.entities) {
       if (e.type === 'point' || !layerVisible(s, e)) continue;
-      const bucket = this.selection.includes(e.id) ? 'selected' : this.hover === e.id ? 'hover' : e.construction ? 'construction' : this.status[e.id] === 'over' ? 'over' : this.status[e.id] === 'defined' ? 'defined' : 'under';
+      const bucket = this.selection.includes(e.id) ? 'selected' : this.hover === e.id ? 'hover' : e.external ? 'external' : e.construction ? 'construction' : this.status[e.id] === 'over' ? 'over' : this.status[e.id] === 'defined' ? 'defined' : 'under';
       if (e.type === 'text') { const out = textOutline(e); for (const pts of out.length ? out : [polyline(s, e, map)]) push(bucket === 'under' ? 'defined' : bucket, pts); continue; }
       const pts = polyline(s, e, map, 64);
       push(bucket, pts);
     }
+    // Rendering order: the first kind of SKETCH_DISPLAY.order is drawn on top of the others.
+    const order = (kind) => 18 - Math.max(0, SKETCH_DISPLAY.order.indexOf(kind));
     const list = [
-      { segments: segs.construction, color: COLORS.construction, width: 1.4, dashed: true, dashSize: this.viewport.pixelSize() * 6, gapSize: this.viewport.pixelSize() * 4 },
-      { segments: segs.defined, color: getComputedStyle(document.documentElement).getPropertyValue('--sketch-defined').trim() || COLORS.defined, width: 2 },
-      { segments: segs.under, color: COLORS.under, width: 2 },
-      { segments: segs.over, color: COLORS.over, width: 2.2 },
-      { segments: segs.selected, color: COLORS.selected, width: 3 },
-      { segments: segs.hover, color: COLORS.hover, width: 3 },
+      { segments: segs.construction, color: COLORS.construction, width: 1.4, dashed: true, dashSize: this.viewport.pixelSize() * 6, gapSize: this.viewport.pixelSize() * 4, order: order('construction') },
+      { segments: segs.external, color: COLORS.external, width: 1.8, order: order('external') },
+      { segments: segs.defined, color: getComputedStyle(document.documentElement).getPropertyValue('--sketch-defined').trim() || COLORS.defined, width: 2, order: order('normal') },
+      { segments: segs.under, color: COLORS.under, width: 2, order: order('normal') },
+      { segments: segs.over, color: COLORS.over, width: 2.2, order: order('normal') },
+      { segments: segs.selected, color: COLORS.selected, width: 3, order: 19 },
+      { segments: segs.hover, color: COLORS.hover, width: 3, order: 19 },
     ];
+    // Arc overlay: the whole circle of every arc, thin and dashed.
+    if (SKETCH_DISPLAY.arcOverlay) {
+      const ring = [];
+      for (const e of s.entities) {
+        if (e.type !== 'arc' || !layerVisible(s, e)) continue;
+        const g = arcGeometry(s, e);
+        for (let i = 0; i < 72; i++) { const t0 = (i / 72) * Math.PI * 2; const t1 = ((i + 1) / 72) * Math.PI * 2; ring.push(...this.world(g.cx + g.r * Math.cos(t0), g.cy + g.r * Math.sin(t0)), ...this.world(g.cx + g.r * Math.cos(t1), g.cy + g.r * Math.sin(t1))); }
+      }
+      if (ring.length) list.push({ segments: ring, color: COLORS.overlay, width: 1, dashed: true, dashSize: this.viewport.pixelSize() * 3, gapSize: this.viewport.pixelSize() * 3, opacity: 0.8, order: 14 });
+    }
     // Points: ends, centres, standalone points.
     const pts = { defined: [], under: [], selected: [] };
     for (const e of s.entities) {
@@ -816,8 +831,9 @@ export class SketchEditor {
     const poly = []; const comb = []; const combEnv = [];
     for (const e of s.entities) {
       if (e.type !== 'spline') continue;
-      if (e.style || e.bspline) for (let i = 1; i < e.pts.length; i++) { const a = map.get(e.pts[i - 1]); const b = map.get(e.pts[i]); poly.push(...this.world(a.x, a.y), ...this.world(b.x, b.y)); }
-      if (this.combs.has(e.id)) {
+      if (!layerVisible(s, e)) continue;
+      if (e.style || (e.bspline && SKETCH_DISPLAY.bs.polygon)) for (let i = 1; i < e.pts.length; i++) { const a = map.get(e.pts[i - 1]); const b = map.get(e.pts[i]); poly.push(...this.world(a.x, a.y), ...this.world(b.x, b.y)); }
+      if (this.combs.has(e.id) || (SKETCH_DISPLAY.bs.comb && e.bspline)) {
         const teeth = curvatureComb(s, e, { samples: 64, scale: this.combScale * this.combUnit(s, e) });
         teeth.forEach((q, i) => { comb.push(...this.world(...q.at), ...this.world(...q.tip)); if (i) combEnv.push(...this.world(...teeth[i - 1].tip), ...this.world(...q.tip)); });
       }
@@ -986,12 +1002,33 @@ export class SketchEditor {
     const labels = [];
     for (const c of s.constraints) {
       if (!DIMENSIONS.includes(c.type)) continue;
+      // Constraints in the other (virtual) space are not shown.
+      if (Boolean(c.virtual) !== Boolean(this.virtualSpace)) continue;
       const at = this.dimensionAnchor(c);
       if (!at) continue;
       const text = `${c.expr ? 'Σ ' : ''}${c.type === 'angle' ? `${fmt(c.value, 'angle')}` : c.type === 'diameter' ? `⌀${fmt(c.value)}` : c.type === 'radius' ? `R${fmt(c.value)}` : c.type === 'arcLength' ? `⌒${fmt(c.value)}` : fmt(c.value)}`;
       labels.push({ id: c.id, at: this.world(...at), html: `<span>${c.driven ? `(${text})` : text}</span>`, className: `dim-label ${c.driven ? 'driven' : ''} ${this.selection.includes(c.id) ? 'selected' : ''} ${this.over ? '' : ''}`, title: constraintName(c.type, this.api.lang?.() ?? 'ko') });
     }
+    labels.push(...this.bsplineLabels());
     this.viewport.setLabels(labels);
+  }
+
+  /** The B-spline information labels that are switched on: degree, knot multiplicities, pole weights. */
+  bsplineLabels() {
+    const bs = SKETCH_DISPLAY.bs;
+    if (!bs.degree && !bs.knots && !bs.weights) return [];
+    const s = this.sketch;
+    const out = [];
+    const off = this.viewport.pixelSize() * 12;
+    for (const e of s.entities) {
+      if (e.type !== 'spline' || !e.bspline || !layerVisible(s, e)) continue;
+      let info;
+      try { info = bsplineOverlay(s, e); } catch { continue; }
+      if (bs.degree) out.push({ id: `bs:${e.id}:degree`, at: this.world(info.degreeAt[0] + off, info.degreeAt[1] + off), html: `<span>${info.degree}</span>`, className: 'bs-label bs-degree' });
+      if (bs.knots) info.knots.forEach((k, i) => out.push({ id: `bs:${e.id}:knot${i}`, at: this.world(k.at[0], k.at[1] - off), html: `<span>(${k.m})</span>`, className: 'bs-label bs-knot' }));
+      if (bs.weights) info.poles.forEach((p) => out.push({ id: `bs:${e.id}:pole${p.index}`, at: this.world(p.at[0] + off, p.at[1] + off), html: `<span>[${p.weight}]</span>`, className: 'bs-label bs-weight' }));
+    }
+    return out;
   }
 
   dimensionAnchor(c) {

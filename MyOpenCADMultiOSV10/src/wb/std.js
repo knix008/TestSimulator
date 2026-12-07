@@ -5,6 +5,8 @@ import { defineCommand } from './registry.js';
 
 const hasDoc = (app) => app.hasDoc();
 const hasSel = (app) => app.hasDoc() && app.selectedObjects().length > 0;
+/** Copy and cut also work on the selected elements of an open sketch. */
+const hasSelOrSketch = (app) => hasSel(app) || (app.sketchEditor?.()?.selection?.length ?? 0) > 0;
 
 const C = (id, icon, ko, en, run, extra = {}) => defineCommand(id, { icon, ko, en, run, ...extra });
 
@@ -30,15 +32,15 @@ C('std.exit', 'exit', '끝내기', 'Exit', (app) => app.exit(), { key: 'Ctrl+Q' 
 // ── Edit
 C('std.undo', 'undo', '실행 취소', 'Undo', (app) => app.undo(), { enabled: (app) => app.canUndo(), key: 'Ctrl+Z' });
 C('std.redo', 'redo', '다시 실행', 'Redo', (app) => app.redo(), { enabled: (app) => app.canRedo(), key: 'Ctrl+Y' });
-C('std.cut', 'cut', '잘라내기', 'Cut', (app) => app.copySelection({ cut: true }), { enabled: hasSel, key: 'Ctrl+X' });
-C('std.copy', 'copy', '복사', 'Copy', (app) => app.copySelection(), { enabled: hasSel, key: 'Ctrl+C' });
+C('std.cut', 'cut', '잘라내기', 'Cut', (app) => app.copySelection({ cut: true }), { enabled: hasSelOrSketch, key: 'Ctrl+X' });
+C('std.copy', 'copy', '복사', 'Copy', (app) => app.copySelection(), { enabled: hasSelOrSketch, key: 'Ctrl+C' });
 C('std.paste', 'paste', '붙여넣기', 'Paste', (app) => app.paste(), { enabled: (app) => app.hasDoc() && app.canPaste(), key: 'Ctrl+V' });
 C('std.duplicate', 'duplicate', '복제', 'Duplicate selection', (app) => app.duplicate(), { enabled: hasSel, key: 'Ctrl+D' });
 C('std.delete', 'trash', '삭제', 'Delete', (app) => app.deleteSelection(), { enabled: hasSel, key: 'Delete' });
 C('std.rename', 'rename', '이름 바꾸기', 'Rename', (app) => app.renameSelected(), { enabled: (app) => app.selectedObjects().length === 1, key: 'F2' });
 C('std.selectAll', 'selectAll', '모두 선택', 'Select all', (app) => app.selectAll(), { enabled: hasDoc, key: 'Ctrl+A' });
 C('std.clearSelection', 'deselect', '선택 해제', 'Clear selection', (app) => app.select([]), { enabled: hasSel });
-C('std.recompute', 'recompute', '다시 계산', 'Recompute', (app) => app.recompute(), { enabled: hasDoc, key: 'Ctrl+R', tipKo: '바뀐 객체와 그에 기대는 객체를 다시 만듭니다.', tipEn: 'Rebuilds the changed objects and those that use them.' });
+C('std.recompute', 'recompute', '다시 계산', 'Recompute', (app) => app.recompute({ explicit: true }), { enabled: hasDoc, key: 'Ctrl+R', tipKo: '바뀐 객체와 그에 기대는 객체를 다시 만듭니다.', tipEn: 'Rebuilds the changed objects and those that use them.' });
 C('std.forceRecompute', 'recomputeAll', '모두 다시 계산', 'Force recompute', (app) => app.recompute({ force: true }), { enabled: hasDoc, key: 'Ctrl+Shift+R' });
 C('std.placement', 'placement', '배치…', 'Placement…', (app) => app.editPlacement(), { enabled: (app) => app.selectedObjects().some((n) => app.doc()?.get(n)?.props?.Placement), tipKo: '선택한 객체의 위치와 회전을 바꿉니다.', tipEn: 'Moves and rotates the selected objects.' });
 C('std.expression', 'expression', '수식 넣기…', 'Expression…', (app) => app.editExpression(), { enabled: (app) => app.selectedObjects().length === 1, key: '=', tipKo: '속성 하나를 수식(=Box.Length*2)으로 묶습니다.', tipEn: 'Binds a property to an expression (=Box.Length*2).' });

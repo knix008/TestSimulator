@@ -21,6 +21,8 @@ import { buildModel, fixtureData, rotateMatrix, rotateVector, loadVector, addSpr
 import { ruleOf, ruleDerivatives, gradients, vonMises } from './elements.js';
 import { csrFromGraph, assemble, applyDirichlet, multiply, solveSystem, dot } from './sparse.js';
 import { contactConstraints, addPenalty, addForce, tangents, vectorJump } from './contact.js';
+import { neoHookeanUpdate } from './hyperelastic.js';
+import { curveYield } from './gaps.js';
 
 const SQ23 = Math.sqrt(2 / 3);
 
@@ -32,7 +34,10 @@ const fail = (error, extra = {}) => ({ ok: false, error, elements: 0, elementSiz
  */
 export function j2Update(E, st, mat, out) {
   const { lambda, mu } = mat, kappa = lambda + (2 / 3) * mu;
-  const Hi = mat.isotropic ?? 0, Hk = mat.kinematic ?? 0, sy = mat.yield ?? Infinity;
+  // A multilinear curve (mat.curve: [[ε̄ᵖ, σy] …]) hardens isotropically along its segments.
+  const curve = mat.curve?.length ? mat.curve : null;
+  const Hk = curve ? 0 : mat.kinematic ?? 0, sy = curve ? curve[0][1] : mat.yield ?? Infinity;
+  let Hi = curve ? curveYield(curve, st.eqp).h : mat.isotropic ?? 0;
   const ee = [E[0] - st.ep[0], E[1] - st.ep[1], E[2] - st.ep[2], E[3] - st.ep[3], E[4] - st.ep[4], E[5] - st.ep[5]];
   const tr = ee[0] + ee[1] + ee[2];
   // Trial stress (tensor components): normal λ tr + 2μ e_ii, shear μ γ.
@@ -42,7 +47,7 @@ export function j2Update(E, st, mat, out) {
   const p = (S[0] + S[1] + S[2]) / 3;
   const xi = [S[0] - p - st.alpha[0], S[1] - p - st.alpha[1], S[2] - p - st.alpha[2], S[3] - st.alpha[3], S[4] - st.alpha[4], S[5] - st.alpha[5]];
   const nx = Math.sqrt(xi[0] ** 2 + xi[1] ** 2 + xi[2] ** 2 + 2 * (xi[3] ** 2 + xi[4] ** 2 + xi[5] ** 2));
-  const f = nx - SQ23 * (sy + Hi * st.eqp);
+  const f = nx - SQ23 * (curve ? curveYield(curve, st.eqp).s : sy + Hi * st.eqp);
   const D = out.D;
   D.fill(0);
   out.ep = st.ep; out.alpha = st.alpha; out.eqp = st.eqp; out.yielded = false;
@@ -50,7 +55,19 @@ export function j2Update(E, st, mat, out) {
     for (let i = 0; i < 3; i++) { for (let j = 0; j < 3; j++) D[i * 6 + j] = lambda; D[i * 6 + i] = lambda + 2 * mu; D[(i + 3) * 6 + i + 3] = mu; }
     return out;
   }
-  const dg = f / (2 * mu + (2 / 3) * (Hi + Hk));
+  let dg = f / (2 * mu + (2 / 3) * (Hi + Hk));
+  if (curve) {
+    // Local Newton on the piecewise-linear yield curve: ‖ξ‖ − 2μΔγ − √⅔ σy(ε̄ᵖ + √⅔ Δγ) = 0.
+    for (let k = 0; k < 40; k++) {
+      const y = curveYield(curve, st.eqp + SQ23 * dg), r = nx - 2 * mu * dg - SQ23 * y.s;
+      Hi = y.h;
+      const step = r / (2 * mu + (2 / 3) * Hi);
+      dg += step;
+      if (Math.abs(step) <= 1e-14 * Math.max(1, Math.abs(dg))) break;
+    }
+    dg = Math.max(0, dg);
+    Hi = curveYield(curve, st.eqp + SQ23 * dg).h;
+  }
   const n = xi.map((x) => x / nx);
   for (let i = 0; i < 6; i++) S[i] -= 2 * mu * dg * n[i];
   out.alpha = st.alpha.map((a, i) => a + (2 / 3) * Hk * dg * n[i]);
@@ -102,7 +119,8 @@ function internal(model, mats, u, state, trial, K, geometric) {
       }
       for (let i = 0; i < 6; i++) { st.ep[i] = state.ep[6 * q + i]; st.alpha[i] = state.alpha[6 * q + i]; }
       st.eqp = state.eqp[q];
-      j2Update(E, st, mat, out);
+      if (mat.hyperelastic) neoHookeanUpdate(E, mat, out); else j2Update(E, st, mat, out);
+      if (mat.hyperelastic) { out.ep = st.ep; out.alpha = st.alpha; out.eqp = st.eqp; }
       const S = out.S;
       for (let i = 0; i < 6; i++) { trial.S[6 * q + i] = S[i]; trial.ep[6 * q + i] = out.ep[i]; trial.alpha[6 * q + i] = out.alpha[i]; }
       trial.eqp[q] = out.eqp; trial.yielded[q] = out.yielded ? 1 : state.yielded[q];
@@ -170,7 +188,8 @@ export function nonlinearStudy(input) {
     // Plastic modulus from a tangent modulus Et (uniaxial bilinear curve): H = E·Et / (E − Et), shared by the mix.
     let Hi = Number(m.isotropic ?? NaN), Hk = Number(m.kinematic ?? NaN);
     if (!Number.isFinite(Hi) && !Number.isFinite(Hk)) { const H = Et ? (E * Et) / Math.max(1e-9, E - Et) : E / 19; const mix = Math.min(1, Math.max(0, m.kinematicFraction ?? 0.5)); Hi = (1 - mix) * H; Hk = mix * H; }
-    return { ...m, isotropic: Number.isFinite(Hi) ? Hi : 0, kinematic: Number.isFinite(Hk) ? Hk : 0, plastic: m.plastic !== false && m.yield > 0 };
+    const curve = Array.isArray(m.curve) && m.curve.length ? m.curve : null;
+    return { ...m, curve, isotropic: Number.isFinite(Hi) ? Hi : 0, kinematic: Number.isFinite(Hk) ? Hk : 0, plastic: m.plastic !== false && (curve ? curve[0][1] > 0 : m.yield > 0) && !m.hyperelastic };
   });
   const fx = fixtureData(model, fixtures);
   let nFixed = 0; for (let d = 0; d < fx.fixed.length; d++) nFixed += fx.fixed[d];

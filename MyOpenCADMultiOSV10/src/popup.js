@@ -14,6 +14,7 @@ import { hasIcon, icon } from './icons.js';
 import * as native from './platform/native.js';
 import { POPUPS, popupParams } from './platform/popups.js';
 import { languageFlag } from './flags.js';
+import { filesToRemove, formatSize as packageSize, otherWheels, packageState, PYTHON_PACKAGES, resolveWheels, SOLVER_PACKAGES, solverPackage, wheelInfo } from './domain/packages.js';
 import {
   applyFont, applyTheme, contrast, CUSTOM, CUSTOM_KEYS, customFrom, DARK_THEMES, LIGHT_THEMES, resolveTheme, SYSTEM, themeName,
 } from './themes.js';
@@ -243,13 +244,14 @@ const SETTINGS_TABS = [
   ['cad', 'workbench', 'settings.cad'],
   ['recent', 'recent', 'settings.recent'],
   ['scripts', 'pyConsole', 'settings.scripts'],
+  ['packages', 'packages', 'settings.packages'],
   ['shortcuts', 'keyboard', 'settings.shortcuts'],
 ];
 
 function renderSettings() {
   const body = {
     general: settingsGeneral, start: settingsStart, appearance: settingsAppearance, font: settingsFont, background: settingsBackground,
-    view3d: settingsView3d, cad: settingsCad, recent: settingsRecent, scripts: settingsScripts, shortcuts: settingsShortcuts,
+    view3d: settingsView3d, cad: settingsCad, recent: settingsRecent, scripts: settingsScripts, packages: settingsPackages, shortcuts: settingsShortcuts,
   }[state.tab]?.() ?? '';
   root.innerHTML = frame({
     glyph: 'gear', title: t('settings.title'), tabs: tabsHtml(SETTINGS_TABS.map(([id, glyph, key]) => [id, glyph, t(key)]), state.tab),
@@ -258,6 +260,7 @@ function renderSettings() {
   });
   if (state.tab === 'font' && !state.fonts && !state.fontError) loadFonts();
   if (state.tab === 'recent') checkRecent();
+  if (state.tab === 'packages' && !state.packages) loadPackages();
   ready();
 }
 
@@ -462,6 +465,170 @@ function settingsScripts() {
     rows,
     row('info', '', `<span class="muted">${escapeHtml(t('settings.scriptsHint'))}</span>`, t('settings.scriptsHint')),
   ].join('');
+}
+
+// ── Settings › Packages: what MyOpenCAD downloads itself (src/domain/packages.js, src-tauri/src/packages.rs)
+
+const lang = () => (getLanguage() === 'ko' ? 'ko' : 'en');
+/** Where the built-in Python's files are (its lock file names every package's wheel). */
+const pythonHome = () => new URL('./pyodide/', location.href).href;
+
+/** Status of the package folder and the built-in Python's lock file; progress arrives as events. */
+async function loadPackages() {
+  state.packages = { status: null, lock: null, progress: {}, error: '' };
+  if (!desktop) return render();
+  if (!state.packagesListening) {
+    state.packagesListening = true;
+    native.listen('packages-progress', (p) => {
+      const pk = state.packages;
+      if (!pk) return;
+      pk.progress[p.id] = p;
+      if (p.phase === 'done' || p.phase === 'error') { delete pk.progress[p.id]; refreshPackages(); return; }
+      showPackageProgress();
+    }).catch(() => {});
+  }
+  try {
+    const [status, lock] = await Promise.all([native.packagesStatus(), fetch(`${pythonHome()}pyodide-lock.json`).then((r) => r.json())]);
+    Object.assign(state.packages, { status, lock });
+  } catch (error) {
+    state.packages.error = native.errorText(error);
+  }
+  if (kind === 'settings' && state.tab === 'packages') render();
+}
+
+/** The status again (after an install or a delete, here or in the main window). */
+async function refreshPackages() {
+  const pk = state.packages;
+  if (!pk) return;
+  try { pk.status = await native.packagesStatus(); } catch (error) { pk.error = native.errorText(error); }
+  if (kind === 'settings' && state.tab === 'packages') render();
+}
+
+/** Percentages in the rows being downloaded, without drawing the page again. */
+function showPackageProgress() {
+  const pk = state.packages;
+  for (const element of root.querySelectorAll('[data-pkg-files]')) {
+    const live = element.dataset.pkgFiles.split(' ').map((file) => pk.progress[file]).find(Boolean);
+    const chip = element.querySelector('.pkg-state');
+    if (!live || !chip) continue;
+    const percent = live.total ? Math.round((live.done / live.total) * 100) : null;
+    chip.className = 'pkg-state info-chip pkg-busy';
+    chip.textContent = live.phase === 'unpack' ? t('packages.unpacking') : percent == null ? t('packages.downloading') : t('packages.downloadingPercent', { percent });
+  }
+}
+
+/** One package card: icon, name · version, what it is for, its state, and install / again / delete. */
+function packageRow({ id, glyph, name, version, note, installed, partly, bytes, files, busy, available = true }) {
+  const chip = busy ? `<span class="pkg-state info-chip pkg-busy">${escapeHtml(t('packages.downloading'))}</span>`
+    : installed ? `<span class="pkg-state info-chip pkg-ok">${escapeHtml(t('packages.installed'))} · ${escapeHtml(packageSize(bytes))}</span>`
+      : partly ? `<span class="pkg-state info-chip pkg-partly">${escapeHtml(t('packages.partly'))}</span>`
+        : `<span class="pkg-state info-chip">${escapeHtml(available ? t('packages.notInstalled') : t('packages.unavailable'))}</span>`;
+  const act = (actionName, glyph2, label, extra = '') => `<button class="small-button ${extra}" data-action="${actionName}" data-value="${escapeHtml(id)}" title="${escapeHtml(`${label}: ${name}`)}" ${busy || !available ? 'disabled' : ''}>${icon(glyph2)}<span>${escapeHtml(label)}</span></button>`;
+  const buttons = installed
+    ? act('pkg-install', 'pkgInstallAgain', t('packages.reinstall')) + act('pkg-remove', 'pkgRemove', t('packages.remove'), 'danger')
+    : act('pkg-install', 'pkgInstall', t('packages.install'), 'primary') + (partly ? act('pkg-remove', 'pkgRemove', t('packages.remove'), 'danger') : '');
+  return `<div class="pkg-row" data-pkg="${escapeHtml(id)}" data-pkg-files="${escapeHtml(files.join(' '))}">
+    <span class="pkg-icon">${icon(glyph)}</span>
+    <span class="pkg-text"><span class="pkg-name" title="${escapeHtml(`${name} ${version}`.trim())}"><b>${escapeHtml(name)}</b>${version ? ` <span class="muted">${escapeHtml(version)}</span>` : ''}</span><small title="${escapeHtml(note)}">${escapeHtml(note)}</small></span>
+    ${chip}<span class="pkg-buttons">${buttons}</span>
+  </div>`;
+}
+
+function settingsPackages() {
+  const head = toggle('autoInstallPackages', t('settings.autoInstallPackages'), 'pkgInstall');
+  if (!desktop) return `${head}${row('info', '', `<span class="muted">${escapeHtml(t('packages.webOnly'))}</span>`, t('packages.webOnly'))}`;
+  const pk = state.packages;
+  if (!pk?.status || !pk.lock) return `${head}<p class="muted">${escapeHtml(pk?.error || t('progress.wait'))}</p>`;
+  const { status, lock } = pk;
+  const busy = new Set(status.busy ?? []);
+  const installed = status.python ?? [];
+  const solverRows = SOLVER_PACKAGES.map((p) => {
+    const st = status.solvers?.find((x) => x.id === p.id) ?? {};
+    return packageRow({
+      id: p.id, glyph: p.glyph, name: p[lang()], version: st.version || st.latest || '', note: `${lang() === 'ko' ? p.noteKo : p.noteEn} · ${t('packages.download', { mb: p.megabytes })}`,
+      installed: Boolean(st.installed), partly: false, bytes: st.bytes ?? 0, files: [p.id], busy: busy.has(p.id) || Boolean(pk.progress[p.id]), available: st.available !== false,
+    });
+  });
+  const pythonRows = PYTHON_PACKAGES.map((p) => {
+    const st = packageState(lock, p.name, installed);
+    const others = st.wheels.filter((w) => w.name !== p.name).map((w) => w.name);
+    return packageRow({
+      id: p.name, glyph: p.glyph, name: p.name, version: st.version, note: `${p[lang()]}${others.length ? ` · ${t('packages.with', { names: others.join(', ') })}` : ''}`,
+      installed: st.installed, partly: st.partly, bytes: st.bytes, files: st.wheels.map((w) => w.file), busy: st.wheels.some((w) => busy.has(w.file) || pk.progress[w.file]),
+    });
+  });
+  // Packages a script imported that the list does not name: all in one card, in the shorter (left) column.
+  const others = otherWheels(lock, installed);
+  const otherRows = [];
+  if (others.length) {
+    const sizes = new Map(installed.map((w) => [w.file, w.bytes]));
+    otherRows.push(packageRow({
+      id: 'others', glyph: 'pkgOthers', name: t('packages.others', { count: others.length }), version: '', note: others.map((file) => wheelInfo(lock, file).name).join(', '),
+      installed: true, partly: false, bytes: others.reduce((sum, file) => sum + (sizes.get(file) ?? 0), 0), files: others, busy: others.some((file) => busy.has(file)),
+    }));
+  }
+  const total = (status.solvers ?? []).reduce((sum, x) => sum + (x.bytes ?? 0), 0) + installed.reduce((sum, w) => sum + w.bytes, 0);
+  const anything = total > 0;
+  return `${head}
+    ${pk.error ? `<div class="pkg-error full">${icon('warning')}<span title="${escapeHtml(pk.error)}">${escapeHtml(pk.error)}</span></div>` : ''}
+    <div class="pkg-columns">
+      <div class="pkg-list"><h3 class="section-title">${icon('femSolverExternal')}${escapeHtml(t('packages.solvers'))}</h3>${solverRows.join('')}<p class="muted pkg-hint">${escapeHtml(t('packages.solversHint'))}</p>${otherRows.length ? `<h3 class="section-title">${icon('pkgOthers')}${escapeHtml(t('packages.otherTitle'))}</h3>${otherRows.join('')}` : ''}</div>
+      <div class="pkg-list"><h3 class="section-title">${icon('pyConsole')}${escapeHtml(t('packages.python', { version: status.pyodide }))}</h3>${pythonRows.join('')}</div>
+    </div>
+    <div class="row pkg-foot full">${button('packages-remove-all', t('packages.removeAll'), 'pkgRemoveAll', 'small danger', '', anything ? '' : 'disabled')}<button class="small-button" data-action="packages-folder" title="${escapeHtml(`${t('packages.folder')}: ${status.dir}`)}">${icon('pkgFolder')}<span>${escapeHtml(t('packages.openFolder'))}</span></button><span class="grow"></span><span class="muted">${escapeHtml(t('packages.total', { size: packageSize(total) }))}</span></div>`;
+}
+
+/** Downloads (again) a package of the list: a solver, or a Python package with what it depends on. */
+async function installPackage(id) {
+  const pk = state.packages;
+  if (!pk?.lock) return;
+  pk.error = '';
+  try {
+    if (solverPackage(id)) {
+      pk.progress[id] = { id, phase: 'download', done: 0, total: 0 };
+      render();
+      await native.packageInstall(id);
+    } else {
+      const wheels = id === 'others'
+        ? otherWheels(pk.lock, pk.status.python ?? []).map((file) => resolveWheels(pk.lock, [wheelInfo(pk.lock, file).name]).find((w) => w.file === file)).filter(Boolean)
+        : resolveWheels(pk.lock, [id]);
+      for (const wheel of wheels) pk.progress[wheel.file] = { id: wheel.file, phase: 'download', done: 0, total: 0 };
+      render();
+      for (const wheel of wheels) await native.packageInstall('python', wheel.file, wheel.sha256);
+    }
+  } catch (error) {
+    pk.error = native.errorText(error);
+  }
+  pk.progress = {};
+  await refreshPackages();
+}
+
+/** Deletes a package: a solver, a Python package with what only it needs, or the files no listed package owns. */
+async function removePackage(id) {
+  const pk = state.packages;
+  if (!pk?.lock) return;
+  pk.error = '';
+  try {
+    const installed = pk.status.python ?? [];
+    const files = solverPackage(id) ? [id] : id === 'others' ? otherWheels(pk.lock, installed) : filesToRemove(pk.lock, id, installed);
+    for (const file of files) await native.packageRemove(file);
+  } catch (error) {
+    pk.error = native.errorText(error);
+  }
+  await refreshPackages();
+}
+
+async function removeAllPackages() {
+  const pk = state.packages;
+  if (!pk?.status) return;
+  pk.error = '';
+  try {
+    for (const x of pk.status.solvers ?? []) if (x.installed) await native.packageRemove(x.id);
+    if ((pk.status.python ?? []).length) await native.packageRemove('python');
+  } catch (error) {
+    pk.error = native.errorText(error);
+  }
+  await refreshPackages();
 }
 
 async function chooseScriptFolder(key) {
@@ -700,6 +867,10 @@ function menuItemHtml(item, index) {
 function addMenuPanel(items, level, label) {
   root.querySelector('.menu-stack').insertAdjacentHTML('beforeend', menuPanelHtml(items, level, label));
   const el = root.querySelector(`.popup-menu[data-level="${level}"]`);
+  // A menu longer than the screen (web: the page) scrolls inside its panel, so every item can be reached.
+  const b = menuBounds();
+  el.style.maxHeight = `${Math.max(120, b.bottom - b.top - 2 * MENU_MARGIN)}px`;
+  el.style.overflowY = 'auto';
   return { el, items, w: Math.ceil(el.offsetWidth), h: Math.ceil(el.offsetHeight) };
 }
 
@@ -1154,7 +1325,12 @@ root.addEventListener('click', async (event) => {
       if (kind === 'menu') return chooseMenu(null);
       if (kind === 'color') colorDone = true;
       return close(kind === 'confirm' || kind === 'welcome' ? { choice: 'cancel' } : null);
-    case 'tab': state.tab = value; return render();
+    // The packages tab reads the folder again each time (the main window may have installed something).
+    case 'tab': state.tab = value; if (value === 'packages') state.packages = null; return render();
+    case 'pkg-install': return installPackage(value);
+    case 'pkg-remove': return removePackage(value);
+    case 'packages-remove-all': return removeAllPackages();
+    case 'packages-folder': return native.openPackagesFolder().catch((error) => { if (state.packages) { state.packages.error = native.errorText(error); render(); } });
     case 'tabs-scroll': return scrollPopupTabs(Number(value));
     case 'pager': { const [name, step] = value.split(':'); state.pager[name] = (state.pager[name] ?? 0) + Number(step); return render(); }
     case 'choice': return close({ choice: value });

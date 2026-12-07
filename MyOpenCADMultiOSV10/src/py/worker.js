@@ -2,7 +2,7 @@
 // makes on the document goes to the main window (src/py/client.js → src/py/host.js) and the script waits for
 // the answer — on WebAssembly stack switching, or on a shared buffer when the page is cross-origin isolated.
 //
-// In:  { type: 'init', baseUrl, version, macroDir, shared? }  · { id, type: 'run', code, filename, mode, fresh }
+// In:  { type: 'init', baseUrl, packageBaseUrl, version, macroDir, shared? } · { id, type: 'loadPackages', code }  · { id, type: 'run', code, filename, mode, fresh, debug? }
 //      { id, type: 'complete', text } · { id, type: 'isComplete', code } · { id, type: 'invoke', name }
 //      { id, type: 'configure', macroDir } · { id, type: 'reset' } · { type: 'reply', callId, data }
 // Out: { type: 'stage', stage } · { type: 'ready', canWait } · { type: 'out', text, stream } · { type: 'call', callId, op, args, sync }
@@ -59,11 +59,11 @@ function hostCall(op, json) {
   });
 }
 
-async function init({ baseUrl, version, macroDir, shared: buffer }) {
+async function init({ baseUrl, packageBaseUrl, version, macroDir, shared: buffer }) {
   if (buffer && typeof SharedArrayBuffer !== 'undefined' && buffer instanceof SharedArrayBuffer) shared = buffer;
   const { loadPyodide } = await import(/* @vite-ignore */ `${baseUrl}pyodide.mjs`);
   session = await startPython(loadPyodide, {
-    indexURL: baseUrl, sources: SOURCES, hostCall, version, macroDir,
+    indexURL: baseUrl, packageBaseUrl, sources: SOURCES, hostCall, version, macroDir,
     out: (text, stream) => post({ type: 'out', text, stream }),
     onStage: (stage) => post({ type: 'stage', stage }),
   });
@@ -73,11 +73,12 @@ async function init({ baseUrl, version, macroDir, shared: buffer }) {
 async function handle(m) {
   switch (m.type) {
     case 'init': return init(m);
-    case 'run': return session.run(m.code, { filename: m.filename, mode: m.mode, fresh: m.fresh });
+    case 'run': return session.run(m.code, { filename: m.filename, mode: m.mode, fresh: m.fresh, debug: m.debug ?? null });
     case 'complete': return session.complete(m.text);
     case 'isComplete': return session.isComplete(m.code);
     case 'invoke': return session.invoke(m.name);
     case 'configure': session.configure({ macroDir: m.macroDir }); return null;
+    case 'loadPackages': return session.loadPackages(m.code, (text, stream) => post({ type: 'out', text, stream }));
     case 'reset': session.reset(); return null;
     default: throw new Error(`unknown request ${m.type}`);
   }

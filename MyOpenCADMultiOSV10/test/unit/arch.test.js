@@ -12,7 +12,9 @@ import { COMMANDS, WORKBENCHES } from '../../src/wb/registry.js';
 import { placementOnWall, scheduleRows, scheduleCsv, levelOffset, hostFrame, hostBox, rebarDefaults, sideOfFace } from '../../src/wb/arch-types.js';
 import { offsetPolyline, wallOutline, polygonArea, stairProfile, profileArea, wallJoinEnds, rebarLayout, barPieces, barPositions, rebarMassPerMetre } from '../../src/wb/arch-geom.js';
 import { writeIfc, importIfc, readIfc } from '../../src/io/ifc.js';
-import ARCH_ICONS from '../../src/icons-wb/arch.js';
+import ARCH_ICONS_BASE from '../../src/icons-wb/arch.js';
+import ARCH_GAPS_ICONS from '../../src/icons-wb/arch-gaps.js';
+const ARCH_ICONS = { ...ARCH_ICONS_BASE, ...ARCH_GAPS_ICONS };
 
 before(async () => { await loadKernel(); });
 

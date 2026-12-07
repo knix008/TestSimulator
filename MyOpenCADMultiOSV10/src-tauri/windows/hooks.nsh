@@ -41,6 +41,9 @@
 ;  %APPDATA%\com.shkwon.myopencad\install-language, which the next start reads (once): the
 ;  program opens in the language of the installation. Silent and passive installs choose nothing
 ;  and write nothing, so an update keeps the user's language.
+; Uninstalling (not an update):
+;  6. %APPDATA%\com.shkwon.myopencad\packages - the solver programs and Python
+;     packages MyOpenCAD downloaded itself (Settings > Packages) - is deleted.
 ; After installing:
 ;  4. .myocad projects and .myocadt templates get their own icons (project.ico,
 ;     template.ico), not the app icon.
@@ -572,5 +575,8 @@ FunctionEnd
       Delete "$SMPROGRAMS\$MumSmFolder\${PRODUCTNAME}.lnk"
     ${EndIf}
     RMDir "$SMPROGRAMS\$MumSmFolder"
+    ; 6. The packages MyOpenCAD downloaded itself (solver programs, Python packages; src-tauri/src/packages.rs).
+    ;    An update keeps them.
+    RMDir /r "$APPDATA\${BUNDLEID}\packages"
   ${EndIf}
 !macroend

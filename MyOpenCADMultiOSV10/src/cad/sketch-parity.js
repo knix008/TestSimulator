@@ -12,6 +12,7 @@ import { diagnoseSketch } from './sketch-diagnose.js';
 import { addTangentArc } from './sketch-draw.js';
 import {
   splineOf, toBeziers, insertKnot as bsInsert, elevateDegree, reduceDegree, changeMultiplicity, fromBeziers, domainOf, knotList, evaluate,
+  homogeneousOf, fromHomogeneous, weightsOf,
 } from './bspline.js';
 
 const pt = (sketch, x, y, extra = {}) => { const p = { id: newSketchId('p'), type: 'point', x, y, ...extra }; sketch.entities.push(p); return p; };
@@ -39,8 +40,46 @@ export function bsplineOf(sketch, e) {
   return fromBeziers(splineBeziers(sketch, e));
 }
 
+/**
+ * The spline of an entity in homogeneous form ([x·w, y·w, w] control points): what the editing tools work on, so a
+ * weighted B-spline keeps its weights (knot insertion stays exact; degree changes are fitted in this form).
+ */
+export function hsplineOf(sketch, e) {
+  if (e.bspline) return homogeneousOf(e.pts.map((id) => XY(sketch, id)), e.bspline);
+  const s = bsplineOf(sketch, e);
+  return { ...s, ctrl: s.ctrl.map((q) => [q[0], q[1], 1]) };
+}
+
+/** The weights of a B-spline entity's control points (1 for a polynomial one). */
+export function poleWeights(sketch, e) {
+  if (e?.type !== 'spline') return [];
+  const n = e.bspline?.periodic ? e.pts.length - 1 : e.pts.length;
+  return e.bspline ? weightsOf(e.bspline, n) : Array(n).fill(1);
+}
+
+/**
+ * Sets the weight of control point `index` of a B-spline (an interpolating spline is converted first). A weight
+ * above 1 pulls the curve towards that point, below 1 pushes it away; it must be positive. Returns the entity.
+ */
+export function setPoleWeight(sketch, id, index, weight) {
+  let e = byId(sketch, id);
+  if (e?.type !== 'spline') return null;
+  const w = Number(weight);
+  if (!(w > 0) || !Number.isFinite(w)) throw Object.assign(new Error('a weight must be positive'), { code: 'bad-weight' });
+  if (!e.bspline) [e] = convertToBSpline(sketch, [id]);
+  const list = poleWeights(sketch, e);
+  if (!(index >= 0 && index < list.length)) return null;
+  list[index] = w;
+  if (list.every((x) => Math.abs(x - 1) <= 1e-12)) delete e.bspline.weights;
+  else e.bspline.weights = list;
+  return e;
+}
+
 /** Replaces a spline entity's curve with `s` (new inner control points; the end points stay when they still fit). */
 function setSpline(sketch, e, s) {
+  // A homogeneous spline (from hsplineOf): back to points, its weights kept on the entity.
+  let weights = null;
+  if (s.ctrl[0]?.length === 3) { const h = fromHomogeneous(s); s = h.spline; weights = h.weights; }
   const closed = e.pts.length > 2 && e.pts[0] === e.pts.at(-1);
   const old = [...new Set(e.pts)];
   const keepFirst = e.pts[0]; const keepLast = e.pts.at(-1);
@@ -52,6 +91,7 @@ function setSpline(sketch, e, s) {
   });
   e.pts = ids;
   e.bspline = { degree: s.degree, knots: s.knots.slice() };
+  if (weights && weights.some((w) => Math.abs(w - 1) > 1e-12)) e.bspline.weights = weights.map((w) => Number(w.toPrecision(15)));
   delete e.style; delete e.handles;
   // Old inner control points no longer used by anything go.
   const used = new Set(sketch.entities.filter((x) => x.type !== 'point').flatMap(pointsOf));
@@ -69,7 +109,7 @@ const isPeriodic = (e) => Boolean(e.bspline?.periodic);
 export function insertKnotAt(sketch, id, t = 0.5) {
   const e = byId(sketch, id);
   if (e?.type !== 'spline') return null;
-  let s = bsplineOf(sketch, e);
+  let s = hsplineOf(sketch, e);
   if (isPeriodic(e)) s = openForm(s);
   const [a, b] = domainOf(s);
   return setSpline(sketch, e, bsInsert(s, a + (b - a) * Math.min(0.999, Math.max(0.001, t))));
@@ -79,7 +119,7 @@ export function insertKnotAt(sketch, id, t = 0.5) {
 export function increaseDegree(sketch, id) {
   const e = byId(sketch, id);
   if (e?.type !== 'spline') return null;
-  let s = bsplineOf(sketch, e);
+  let s = hsplineOf(sketch, e);
   if (isPeriodic(e)) s = openForm(s);
   return setSpline(sketch, e, elevateDegree(s));
 }
@@ -88,7 +128,7 @@ export function increaseDegree(sketch, id) {
 export function decreaseDegree(sketch, id) {
   const e = byId(sketch, id);
   if (e?.type !== 'spline') return null;
-  let s = bsplineOf(sketch, e);
+  let s = hsplineOf(sketch, e);
   if (s.degree <= 1) return null;
   if (isPeriodic(e)) s = openForm(s);
   return setSpline(sketch, e, reduceDegree(s));
@@ -98,7 +138,7 @@ export function decreaseDegree(sketch, id) {
 export function changeKnotMultiplicity(sketch, id, delta, t = 0.5) {
   const e = byId(sketch, id);
   if (e?.type !== 'spline') return null;
-  let s = bsplineOf(sketch, e);
+  let s = hsplineOf(sketch, e);
   if (isPeriodic(e)) s = openForm(s);
   const [a, b] = domainOf(s);
   const inner = knotList(s.knots).filter((k) => k.u > a + 1e-9 && k.u < b - 1e-9);
@@ -177,7 +217,11 @@ export function joinCurves(sketch, idA, idB) {
   if (!b.bspline) [b] = convertToBSpline(sketch, [b.id]);
   const shared = sharedEnd(a, b);
   if (!shared) return null;
-  let sa = openForm(bsplineOf(sketch, a)); let sb = openForm(bsplineOf(sketch, b));
+  let sa = openForm(hsplineOf(sketch, a)); let sb = openForm(hsplineOf(sketch, b));
+  // Homogeneous forms join where they meet only with the same weight there: each is scaled to weight 1 at the join.
+  const endW = (s, atEnd) => (atEnd ? s.ctrl.at(-1)[2] : s.ctrl[0][2]);
+  const scale = (s, k) => ({ ...s, ctrl: s.ctrl.map((q) => q.map((v) => v * k)) });
+  sa = scale(sa, 1 / endW(sa, a.pts.at(-1) === shared)); sb = scale(sb, 1 / endW(sb, b.pts[0] === shared));
   while (sa.degree < sb.degree) sa = elevateDegree(sa);
   while (sb.degree < sa.degree) sb = elevateDegree(sb);
   const rev = (s) => ({ ctrl: s.ctrl.slice().reverse(), knots: s.knots.map((k) => -k).reverse(), degree: s.degree });

@@ -79,6 +79,8 @@ export class App {
       MYOPENCAD_TEST_COMMANDS: '1',
       // No welcome window over the start page (a case that tests it starts with this set to '').
       MYOPENCAD_NO_WELCOME: '1',
+      // Nothing downloads by itself (Settings › Packages); a case that tests it starts with this set to ''.
+      MYOPENCAD_NO_AUTO_PACKAGES: '1',
       ...process.env,
       MYOPENCAD_MULTI: '1',
       MYOPENCAD_CONFIG_DIR: this.config,

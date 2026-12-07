@@ -11,6 +11,8 @@ import { STD_TOOLBARS } from '../wb/std.js';
 import { escapeHtml } from '../ui/dom.js';
 import { icon } from '../icons.js';
 import * as native from '../platform/native.js';
+import { ensureScriptPackages, packageBase } from '../platform/packages-runtime.js';
+import { scriptImports } from '../domain/packages.js';
 import '../styles-python.css';
 
 /** Extensions offered by the macro file dialogs (Python, the macro-file filter, JavaScript). */
@@ -102,6 +104,7 @@ export function createAppPython(api, deps) {
   }
 
   const env = {
+    debugPause: (info) => debugPause(info),
     kernel: () => api.kernel(),
     documents: () => state.docs.map((t) => t.doc),
     activeDoc: () => deps.activeTab()?.doc ?? null,
@@ -164,6 +167,7 @@ export function createAppPython(api, deps) {
   const host = createPyHost(env);
   const clientOptions = {
     host,
+    packageBaseUrl: packageBase(),
     version: api.version(),
     macroDir: settings().macroFolder || '',
     onOutput: (text, stream) => { if (!muted || stream === 'stderr') out(text, stream === 'stderr' ? 'error' : 'result'); },
@@ -214,12 +218,18 @@ export function createAppPython(api, deps) {
   }
 
   /** Runs Python source. mode 'console' prints the last expression's value; fresh: a namespace of its own. */
-  async function run(code, { filename = '<console>', mode: how = 'exec', fresh = false } = {}) {
+  async function run(code, { filename = '<console>', mode: how = 'exec', fresh = false, debug = null } = {}) {
     if (!(await ensureStarted())) return { ok: false };
     // Add-on scripts are not run again here (after Stop): their commands run them when one is used.
     const dir = settings().macroFolder || '';
     if (client.macroDir !== dir) client.configure(dir).catch(() => {});
-    const job = client.run(code, { filename, mode: how, fresh });
+    // The packages it imports (numpy …): installed first when missing (desktop), then loaded.
+    if (scriptImports(code).length) {
+      const needed = await ensureScriptPackages(api, code, (kind, text) => out(text, kind));
+      if (!needed) return { ok: false };
+      if (needed.length) try { await client.loadPackages(code); } catch (error) { out(tr(`패키지를 불러오지 못했습니다: ${error?.message ?? error}`, `The packages could not be loaded: ${error?.message ?? error}`), 'error'); return { ok: false }; }
+    }
+    const job = client.run(code, { filename, mode: how, fresh, debug });
     setTimeout(() => deps.renderToolbarState(), 0);
     const r = await job;
     deps.renderToolbarState();
@@ -232,6 +242,8 @@ export function createAppPython(api, deps) {
   /** Runs a macro file's text in its language (Python or JavaScript). */
   async function runSource(name, text, { path = null } = {}) {
     out(tr(`매크로 실행: ${name}`, `Running macro ${name}`), 'input');
+    // Macro › Recent macros: the files run last, newest first.
+    if (path && !String(path).startsWith('<')) api.updateSettings({ recentMacros: [path, ...(settings().recentMacros ?? []).filter((p) => p !== path)].slice(0, 10) }, { quiet: true });
     deps.showBottom('console');
     if (scriptLanguage(name) === 'js') { await api.runScript(text, { echo: false }); return { ok: true }; }
     return run(text, { filename: path ?? name, mode: 'exec', fresh: true });
@@ -550,7 +562,8 @@ export function createAppPython(api, deps) {
     document.body.append(overlay);
     return overlay;
   }
-  function closeOverlay() { overlay?.remove(); overlay = null; }
+  // Closing the editor while the debugger waits at a line ends that run (else the script would wait for ever).
+  function closeOverlay() { if (dbg.resolve) debugAnswer('stop'); overlay?.remove(); overlay = null; }
   const btn = (act, ico, ko, en, cls = '') => `<button class="py-btn ${cls}" data-py-act="${act}" title="${escapeHtml(tr(ko, en))}">${icon(ico)}<span>${escapeHtml(tr(ko, en))}</span></button>`;
   const closeBtn = () => `<button class="py-btn py-close" data-py-act="close" title="${escapeHtml(tr('닫기', 'Close'))}">${icon('close')}</button>`;
 
@@ -641,16 +654,23 @@ export function createAppPython(api, deps) {
 
   function openEditor({ text = null, name = null, path = null, language = null } = {}) {
     const lang = language ?? mode();
-    editor = { name, path, language: lang, dirty: false };
+    editor = { name, path, language: lang, dirty: false, breakpoints: new Set() };
     const body = text ?? (lang === 'js' ? state.macroDraft ?? NEW_JS : state.pyDraft ?? NEW_PY);
     const o = openOverlay(`
       <div class="py-head"><span class="py-title">${icon('pyMacros')}<span>${escapeHtml(tr('매크로 편집기', 'Macro editor'))}</span><small data-py-name></small></span>${closeBtn()}</div>
       <div class="py-tools">${btn('new', 'fileNew', '새로', 'New')}${btn('open', 'folderOpen', '열기…', 'Open…')}${btn('save', 'save', '저장', 'Save')}${btn('saveAs', 'saveAs', '다른 이름으로…', 'Save as…')}<span class="py-sep"></span>
         <select class="py-select" data-py-lang title="${escapeHtml(tr('언어', 'Language'))}"><option value="python">Python</option><option value="js">JavaScript</option></select>
-        ${btn('run', 'play', '실행 (F5)', 'Run (F5)', 'primary')}${btn('stop', 'pyStop', '멈춤', 'Stop')}</div>
-      <div class="py-body"><div class="py-gutter"><div class="py-gutter-in" data-py-gutter></div></div><div class="py-code"><pre class="py-hl" aria-hidden="true" data-py-hl></pre><textarea class="py-text" data-py-text spellcheck="false" wrap="off" autocomplete="off" autocapitalize="off"></textarea></div></div>
-      <div class="py-status"><span data-py-pos></span><span class="grow"></span><span>${escapeHtml(tr('Tab 들여쓰기 · Shift+Tab 내어쓰기 · Ctrl+S 저장 · F5 실행 · Esc 닫기', 'Tab indents · Shift+Tab outdents · Ctrl+S saves · F5 runs · Esc closes'))}</span></div>`, {
-      onClick: (e) => { const b = e.target.closest('[data-py-act]'); if (b) editorAction(b.dataset.pyAct); },
+        ${btn('run', 'play', '실행 (F5)', 'Run (F5)', 'primary')}${btn('stop', 'pyStop', '멈춤', 'Stop')}<span class="py-sep"></span>
+        ${btn('debug', 'macroDebug', '디버그 (F6)', 'Debug (F6)')}${ibtn('stepOver', 'debugStepOver', '다음 줄 (F10)', 'Step over (F10)')}${ibtn('stepInto', 'debugStepInto', '안으로 (F11)', 'Step into (F11)')}${ibtn('stepOut', 'debugStepOut', '밖으로 (Shift+F11)', 'Step out (Shift+F11)')}${ibtn('breakpoint', 'debugBreakpoint', '중단점 (F9)', 'Toggle breakpoint (F9)')}${ibtn('stopDebug', 'debugStop', '디버그 끝 (Shift+F6)', 'Stop debugging (Shift+F6)')}</div>
+      <div class="py-body"><div class="py-gutter" title="${escapeHtml(tr('줄 번호를 누르면 중단점을 놓거나 뺍니다', 'Click a line number to set or clear a breakpoint'))}"><div class="py-gutter-in" data-py-gutter></div></div><div class="py-code"><div class="py-curline" data-py-curline hidden></div><pre class="py-hl" aria-hidden="true" data-py-hl></pre><textarea class="py-text" data-py-text spellcheck="false" wrap="off" autocomplete="off" autocapitalize="off"></textarea></div></div>
+      <div class="py-vars" data-py-vars hidden></div>
+      <div class="py-status"><span data-py-pos></span><span data-py-debug></span><span class="grow"></span><span>${escapeHtml(tr('Tab 들여쓰기 · Ctrl+S 저장 · F5 실행 · F6 디버그 · F9 중단점 · F10/F11 한 줄씩 · Esc 닫기', 'Tab indents · Ctrl+S saves · F5 runs · F6 debugs · F9 breakpoint · F10/F11 steps · Esc closes'))}</span></div>`, {
+      onClick: (e) => {
+        const b = e.target.closest('[data-py-act]');
+        if (b) { editorAction(b.dataset.pyAct); return; }
+        const ln = e.target.closest('[data-ln]');
+        if (ln) toggleBreakpoint(Number(ln.dataset.ln));
+      },
     });
     const ta = o.querySelector('[data-py-text]');
     const hl = o.querySelector('[data-py-hl]');
@@ -664,29 +684,128 @@ export function createAppPython(api, deps) {
       const v = ta.value;
       hl.innerHTML = editor.language === 'python' ? highlightHtml(v) : `${escapeHtml(v)}\n`;
       const n = v.split('\n').length;
-      gutter.innerHTML = Array.from({ length: n }, (_, i) => `<div class="ln" data-ln="${i + 1}">${i + 1}</div>`).join('');
+      for (const b of [...editor.breakpoints]) if (b > n) editor.breakpoints.delete(b);
+      const cur = dbg.paused?.line ?? 0;
+      gutter.innerHTML = Array.from({ length: n }, (_, i) => `<div class="ln${editor.breakpoints.has(i + 1) ? ' bp' : ''}${cur === i + 1 ? ' cur' : ''}" data-ln="${i + 1}">${i + 1}</div>`).join('');
       o.querySelector('[data-py-name]').textContent = `${editor.name ?? tr('(새 매크로)', '(new macro)')}${editor.dirty ? ' •' : ''}`;
       sync();
     };
     const sync = () => {
       hl.style.transform = `translate(${-ta.scrollLeft}px, ${-ta.scrollTop}px)`;
       gutter.style.transform = `translateY(${-ta.scrollTop}px)`;
+      const strip = o.querySelector('[data-py-curline]');
+      if (strip && dbg.paused) strip.style.transform = `translateY(${(dbg.paused.line - 1) * (parseFloat(getComputedStyle(ta).lineHeight) || 19) - ta.scrollTop}px)`;
     };
     const caret = () => { const before = ta.value.slice(0, ta.selectionStart).split('\n'); pos.textContent = tr(`줄 ${before.length}, 칸 ${before.at(-1).length + 1}`, `Ln ${before.length}, Col ${before.at(-1).length + 1}`); };
     editor.paint = paint;
     ta.addEventListener('input', () => { editor.dirty = true; if (editor.language === 'python') state.pyDraft = ta.value; else state.macroDraft = ta.value; paint(); });
     ta.addEventListener('scroll', sync);
     for (const ev of ['keyup', 'click', 'select']) ta.addEventListener(ev, caret);
-    langSel.addEventListener('change', () => { editor.language = langSel.value; paint(); });
+    langSel.addEventListener('change', () => { editor.language = langSel.value; paint(); paintDebug(); });
     ta.addEventListener('keydown', (e) => editorKey(e, ta));
-    paint(); caret();
+    paint(); caret(); paintDebug();
     setTimeout(() => ta.focus(), 0);
+  }
+
+  // ── the macro debugger: breakpoints in the editor's gutter, a stop shows its line and variables
+
+  const ibtn = (act, ico, ko, en) => `<button class="py-btn icon-only" data-py-act="${act}" title="${escapeHtml(tr(ko, en))}" aria-label="${escapeHtml(tr(ko, en))}">${icon(ico)}</button>`;
+  const dbg = { running: false, paused: null, resolve: null };
+
+  /** A stop of the debugger (the debug.pause call): shows it and waits for continue, a step or stop. */
+  function debugPause(info) {
+    dbg.paused = { line: Number(info.line) || 0, where: String(info.where ?? ''), vars: info.vars ?? {}, depth: info.depth ?? 1 };
+    editor?.paint?.();
+    paintDebug();
+    if (editor?.ta) {
+      // Keep the stopped line in sight.
+      const lh = parseFloat(getComputedStyle(editor.ta).lineHeight) || 19;
+      const y = (dbg.paused.line - 1) * lh;
+      if (y < editor.ta.scrollTop || y > editor.ta.scrollTop + editor.ta.clientHeight - lh * 2) editor.ta.scrollTop = Math.max(0, y - editor.ta.clientHeight / 3);
+    }
+    deps.renderToolbarState();
+    return new Promise((resolve) => { dbg.resolve = resolve; });
+  }
+
+  /** Answers the current stop: continue, into, over, out or stop. */
+  function debugAnswer(action) {
+    const resolve = dbg.resolve;
+    if (!resolve) return false;
+    dbg.resolve = null; dbg.paused = null;
+    editor?.paint?.(); paintDebug();
+    resolve({ action, breakpoints: [...(editor?.breakpoints ?? [])] });
+    deps.renderToolbarState();
+    return true;
+  }
+
+  function paintDebug() {
+    const o = overlay;
+    if (!o || !editor?.ta) return;
+    const p = dbg.paused;
+    o.dataset.debug = p ? 'paused' : dbg.running ? 'running' : '';
+    const strip = o.querySelector('[data-py-curline]');
+    if (strip) { strip.hidden = !p; if (p) strip.style.transform = `translateY(${(p.line - 1) * (parseFloat(getComputedStyle(editor.ta).lineHeight) || 19) - editor.ta.scrollTop}px)`; }
+    const vars = o.querySelector('[data-py-vars]');
+    if (vars) {
+      vars.hidden = !p;
+      vars.innerHTML = p ? `<div class="py-vars-head">${icon('macroDebug')}<span>${escapeHtml(tr(`${p.line}번 줄에서 멈춤`, `Stopped at line ${p.line}`))}${p.where && p.where !== '<module>' ? ` · ${escapeHtml(p.where)}()` : ''}</span></div><div class="py-vars-grid">${Object.entries(p.vars).map(([k, v]) => `<span class="k">${escapeHtml(k)}</span><span class="v" data-var="${escapeHtml(k)}">${escapeHtml(v)}</span>`).join('') || `<span class="k">${escapeHtml(tr('(변수 없음)', '(no variables)'))}</span><span></span>`}</div>` : '';
+    }
+    const status = o.querySelector('[data-py-debug]');
+    if (status) status.textContent = p ? tr('디버그: 멈춤', 'Debug: paused') : dbg.running ? tr('디버그: 실행 중', 'Debug: running') : '';
+    const enable = (act, on) => { const b = o.querySelector(`[data-py-act="${act}"]`); if (b) b.disabled = !on; };
+    for (const act of ['stepOver', 'stepInto', 'stepOut']) enable(act, Boolean(p) || (!dbg.running && editor.language === 'python'));
+    enable('stopDebug', dbg.running);
+    enable('debug', editor.language === 'python' && (!dbg.running || Boolean(p)));
+    const d = o.querySelector('[data-py-act="debug"] span');
+    if (d) d.textContent = p ? tr('계속 (F6)', 'Continue (F6)') : tr('디버그 (F6)', 'Debug (F6)');
+  }
+
+  /** Debugs the editor's Python macro (opening the editor first when it is closed). step: stop at the first line. */
+  async function startDebug({ step = false } = {}) {
+    if (dbg.paused) return debugAnswer('continue');
+    if (dbg.running) return null;
+    if (!editor?.ta) openEditor({ language: 'python' });
+    const ed = editor;
+    if (ed.language !== 'python') { api.notify('info', tr('디버거는 Python 매크로를 실행합니다.', 'The debugger runs Python macros.')); return null; }
+    dbg.running = true; paintDebug(); deps.renderToolbarState();
+    state.pyDraft = ed.ta.value;
+    try {
+      return await run(ed.ta.value, { filename: ed.path ?? ed.name ?? '<macro>', mode: 'exec', fresh: true, debug: { breakpoints: [...ed.breakpoints], step } });
+    } finally {
+      dbg.running = false; dbg.paused = null; dbg.resolve = null;
+      editor?.paint?.(); paintDebug(); deps.renderToolbarState();
+    }
+  }
+
+  /** A step: answers the stop, or starts debugging at the first line when nothing runs. */
+  function debugStep(action) {
+    if (dbg.paused) return debugAnswer(action);
+    if (!dbg.running) return startDebug({ step: true });
+    return false;
+  }
+
+  function stopDebug() {
+    if (dbg.resolve) return debugAnswer('stop');
+    if (dbg.running) return stop();
+    return false;
+  }
+
+  /** Sets or clears a breakpoint at a line (default: the caret's line). → whether it is now set */
+  function toggleBreakpoint(line = null) {
+    if (!editor?.ta) return false;
+    const at = line ?? editor.ta.value.slice(0, editor.ta.selectionStart).split('\n').length;
+    const on = !editor.breakpoints.has(at);
+    if (on) editor.breakpoints.add(at); else editor.breakpoints.delete(at);
+    editor.paint();
+    return on;
   }
 
   function editorKey(e, ta) {
     const { value } = ta; const a = ta.selectionStart; const b = ta.selectionEnd;
     const replace = (from, to, text, caretAt) => { ta.setRangeText(text, from, to, 'end'); if (caretAt != null) ta.selectionStart = ta.selectionEnd = caretAt; ta.dispatchEvent(new Event('input')); };
     if (e.key === 'F5') { e.preventDefault(); editorAction('run'); return; }
+    const debugKey = { F6: e.shiftKey ? 'stopDebug' : 'debug', F9: 'breakpoint', F10: 'stepOver', F11: e.shiftKey ? 'stepOut' : 'stepInto' }[e.key];
+    if (debugKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); e.stopPropagation(); editorAction(debugKey); return; }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); editorAction(e.shiftKey ? 'saveAs' : 'save'); return; }
     if (e.key === 'Enter' && !e.ctrlKey && !e.altKey) {
       e.preventDefault();
@@ -719,6 +838,7 @@ export function createAppPython(api, deps) {
         if (choice === 'cancel') return;
         if (choice === 'save' && !(await saveEditor(false))) return;
       }
+      if (dbg.running) stopDebug();
       closeOverlay(); editor = null; return;
     }
     if (act === 'new') { ed.ta.value = ed.language === 'js' ? NEW_JS : NEW_PY; ed.name = null; ed.path = null; ed.dirty = false; ed.paint(); return; }
@@ -740,7 +860,13 @@ export function createAppPython(api, deps) {
     }
     if (act === 'save') { await saveEditor(false); return; }
     if (act === 'saveAs') { await saveEditor(true); return; }
-    if (act === 'stop') { stop(); return; }
+    if (act === 'stop') { if (dbg.running) stopDebug(); else stop(); return; }
+    if (act === 'debug') { startDebug(); return; }
+    if (act === 'stepOver') { debugStep('over'); return; }
+    if (act === 'stepInto') { debugStep('into'); return; }
+    if (act === 'stepOut') { debugStep('out'); return; }
+    if (act === 'breakpoint') { toggleBreakpoint(); return; }
+    if (act === 'stopDebug') { stopDebug(); return; }
     if (act === 'run') {
       deps.showBottom('console');
       if (ed.language === 'js') { state.macroDraft = text; await api.runScript(text, { echo: false }); }
@@ -808,6 +934,14 @@ export function createAppPython(api, deps) {
     runMacroPath,
     stop,
     openEditor,
+    /** The macro debugger (Macro › Debug …): state and actions. */
+    debug: {
+      state: () => ({ running: dbg.running, paused: dbg.paused ? { ...dbg.paused } : null, breakpoints: [...(editor?.breakpoints ?? [])].sort((a, b) => a - b), editor: Boolean(editor?.ta) }),
+      start: (opts) => startDebug(opts),
+      step: (action) => debugStep(action),
+      stop: () => stopDebug(),
+      toggleBreakpoint: (line) => toggleBreakpoint(line),
+    },
     openMacroList,
     addMacroButton,
     openAddons,

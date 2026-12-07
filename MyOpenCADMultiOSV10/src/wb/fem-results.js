@@ -262,6 +262,7 @@ const KIND_NAMES = {
   static: ['정적', 'static'], modal: ['고유 진동수', 'frequency'], thermal: ['정상 열', 'steady thermal'], buckling: ['선형 좌굴', 'linear buckling'], transient: ['과도 열', 'transient thermal'],
   thermomech: ['열-구조 연성', 'thermo-mechanical'], nonlinear: ['비선형', 'nonlinear'], harmonic: ['조화 응답', 'harmonic response'], electrostatic: ['정전기', 'electrostatic'],
   current: ['전류 흐름', 'current flow'], flow: ['점성 유동', 'viscous flow'], magnetostatic: ['정자기 (2D)', 'magnetostatic (2D)'],
+  electricforce: ['정전기력', 'electric force'], magnetostatic3d: ['자석 자기장 (3D)', 'magnet field (3D)'], magnetodynamic: ['와전류 (2D 조화)', 'eddy currents (2D harmonic)'], transientflow: ['과도 점성 유동', 'transient viscous flow'],
 };
 export const kindName = (kind, ko) => (KIND_NAMES[kind] ?? [kind, kind])[ko ? 0 : 1];
 
@@ -327,6 +328,7 @@ export function summaryLines(data, language = 'en') {
   } else if (kind === 'magnetostatic') {
     out.push(ko ? `최대 자속 밀도: ${formatValue(s.maxB)} T, 위치 ${vec(s.maxBAt)} · 에너지 ${formatValue(s.energy)} J/m` : `Max flux density: ${formatValue(s.maxB)} T at ${vec(s.maxBAt)} · energy ${formatValue(s.energy)} J/m`);
   }
+  for (const l of s.extraLines?.[ko ? 'ko' : 'en'] ?? []) out.push(l);
   if (s.converged === false) out.push(ko ? '경고: 해석이 수렴하지 않았습니다.' : 'Warning: the solver did not converge.');
   out.push(ko ? `계산 시간: ${s.ms} ms` : `Solve time: ${s.ms} ms`);
   return out;
@@ -335,6 +337,7 @@ export function summaryLines(data, language = 'en') {
 /** The headline of a solved result (the notification after a solve). */
 export function headline(s, ko) {
   const T = (k, e) => (ko ? k : e);
+  if (s.headline) return ko ? s.headline.ko : s.headline.en;
   switch (s.kind) {
     case 'static': case 'thermomech': case 'nonlinear': return T(`최대 응력 ${formatValue(s.maxStress)} MPa · 최대 변위 ${formatValue(s.maxDisplacement)} mm`, `Max stress ${formatValue(s.maxStress)} MPa · max displacement ${formatValue(s.maxDisplacement)} mm`);
     case 'modal': return T(`1차 고유 진동수 ${formatValue(s.frequencies[0])} Hz`, `First natural frequency ${formatValue(s.frequencies[0])} Hz`);

@@ -339,7 +339,8 @@ function drawDimension(prims, handles, o, r, frames, page, H) {
     toPage = f.T.toPage;
     if (r.circle) r = { ...r, circlePage: { c: toPage(r.circle.c), r: r.circle.r * f.scale } };
   }
-  const text = dimText(o, value, type);
+  // A chamfer dimension: its length × the chamfer's angle (techdraw-gaps.js).
+  const text = dimText(o, value, type) + (r.chamfer != null && !o.props.Override ? ` × ${formatValue(r.chamfer, 0)}°` : '');
   if (type === 'ArcLength' && r.arc) {
     // An arc parallel to the measured one, arrows at its ends, the value with an arc mark over it.
     const f = frameOf(frames, o.props.View, o.props.SubView);
@@ -658,7 +659,8 @@ function drawBom(prims, doc, page, o, H, lang) {
 
 function template(prims, page, W, H, lang) {
   const t = page.props.Template;
-  if (t === 'None') return;
+  // None, and a custom SVG template (drawn by its page hook in techdraw-gaps.js): no built-in frame.
+  if (t === 'None' || t === 'Custom') return;
   const owner = page.name; const color = '#000000';
   const m = 10;
   const line = (pts, w = LINE.thin) => prims.push({ t: 'line', pts, w, color, dash: null, layer: 'FRAME', owner });
