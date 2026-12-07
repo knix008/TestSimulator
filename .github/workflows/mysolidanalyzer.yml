@@ -1,14 +1,14 @@
-# My3DMaker: builds and tests on Windows, macOS and Linux (what one Windows PC cannot check), and
-# makes each system's installers. Runs when My3DMakerMultiOSV10/ changes, or by hand
-# (Actions › My3DMaker builds › Run workflow). The installers are attached to the run as artifacts.
-name: My3DMaker builds
+# MySolidAnalyzer: builds and tests on Windows, macOS and Linux (what one Windows PC cannot check), and
+# makes each system's installers. Runs when MySolidAnalyzerMultiOSV10/ changes, or by hand
+# (Actions › MySolidAnalyzer builds › Run workflow). The installers are attached to the run as artifacts.
+name: MySolidAnalyzer builds
 
 on:
   workflow_dispatch:
   push:
-    paths: ['My3DMakerMultiOSV10/**', '.github/workflows/my3dmaker.yml']
+    paths: ['MySolidAnalyzerMultiOSV10/**', '.github/workflows/mysolidanalyzer.yml']
   pull_request:
-    paths: ['My3DMakerMultiOSV10/**', '.github/workflows/my3dmaker.yml']
+    paths: ['MySolidAnalyzerMultiOSV10/**', '.github/workflows/mysolidanalyzer.yml']
 
 jobs:
   build:
@@ -25,14 +25,14 @@ jobs:
     runs-on: ${{ matrix.os }}
     defaults:
       run:
-        working-directory: My3DMakerMultiOSV10
+        working-directory: MySolidAnalyzerMultiOSV10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: My3DMakerMultiOSV10/package-lock.json
+          cache-dependency-path: MySolidAnalyzerMultiOSV10/package-lock.json
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: wasm32-unknown-unknown
@@ -54,6 +54,6 @@ jobs:
         run: node scripts/build.mjs ${{ matrix.target }}
       - uses: actions/upload-artifact@v4
         with:
-          name: My3DMaker-${{ matrix.target }}
-          path: My3DMakerMultiOSV10/release/*
+          name: MySolidAnalyzer-${{ matrix.target }}
+          path: MySolidAnalyzerMultiOSV10/release/*
           if-no-files-found: error
