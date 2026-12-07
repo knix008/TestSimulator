@@ -9,6 +9,8 @@
 // Sizes: the page is in millimetres, text sizes in points, the screen in CSS pixels (96 dpi). The
 // zoom is a transform, so every measurement here is in unzoomed pixels.
 import { escapeHtml } from '../ui/dom.js';
+import { tableEdgeAt, dragTableEdge } from './tableresize.js';
+import { movable, dragPicture } from './placement.js';
 
 export const MM = 96 / 25.4;
 export const PT = 96 / 72;
@@ -46,7 +48,7 @@ export class DocView {
     this.zoom = 1;
     this.view = 'print';
     this.pages = 1;
-    this.parts = { header: '', footer: '', firstHeader: '', firstFooter: '' };
+    this.parts = { header: '', footer: '', firstHeader: '', firstFooter: '', evenHeader: '', evenFooter: '' };
     this.editingPart = null;
     this.object = null;
     this.el = document.createElement('div');
@@ -99,7 +101,7 @@ export class DocView {
     this.doc = doc;
     this.body.innerHTML = parts.body || '<p><br></p>';
     this.notes.innerHTML = parts.notes || '';
-    this.parts = { header: parts.header || '', footer: parts.footer || '', firstHeader: parts.firstHeader || '', firstFooter: parts.firstFooter || '' };
+    this.parts = { header: parts.header || '', footer: parts.footer || '', firstHeader: parts.firstHeader || '', firstFooter: parts.firstFooter || '', evenHeader: parts.evenHeader || '', evenFooter: parts.evenFooter || '' };
     this.prepare(this.body);
     this.prepare(this.notes);
     this.renumberNotes();
@@ -115,6 +117,20 @@ export class DocView {
   }
 
   /** The editor's HTML for the core (fromEditor): without the screen's helpers. */
+  /**
+   * Which header or footer page `index` (0-based) shows: 'header' / 'footer', or the first page's own
+   * ('firstHeader'…), or with odd and even pages different, the even pages' own ('evenHeader'…) —
+   * even by the page's printed number, as in Word.
+   */
+  partFor(index, kind) {
+    const doc = this.doc ?? {};
+    const cap = kind === 'header' ? 'Header' : 'Footer';
+    if (index === 0 && doc.differentFirst) return `first${cap}`;
+    const number = (doc.page?.startNumber || 1) + index;
+    if (doc.differentOddEven && number % 2 === 0) return `even${cap}`;
+    return kind;
+  }
+
   editorParts() {
     this.finishPartEdit();
     return { body: cleanHtml(this.body), notes: cleanHtml(this.notes), ...this.parts };
@@ -134,7 +150,7 @@ export class DocView {
   restore(step) {
     this.body.innerHTML = step.body;
     this.notes.innerHTML = step.notes;
-    this.parts = { header: step.header, footer: step.footer, firstHeader: step.firstHeader, firstFooter: step.firstFooter };
+    this.parts = { header: step.header, footer: step.footer, firstHeader: step.firstHeader, firstFooter: step.firstFooter, evenHeader: step.evenHeader ?? '', evenFooter: step.evenFooter ?? '' };
     Object.assign(this.doc, JSON.parse(step.settings));
     this.selectObject(null);
     this.applyLook();
@@ -163,6 +179,9 @@ export class DocView {
     this.stack.style.setProperty('--doc-size', `${size}pt`);
     this.stack.style.setProperty('--page-color', look.pageColor || '#ffffff');
     this.stack.classList.toggle('line-numbers', Boolean(look.lineNumbers));
+    // Hyphenation follows the language of the document (the browser's dictionaries).
+    this.stack.classList.toggle('hyphenate', Boolean(look.hyphenate));
+    this.stack.lang = this.doc?.meta?.language || document.documentElement.lang || 'en';
     this.stack.dataset.columns = String(this.doc?.page?.columns ?? 1);
   }
 
@@ -241,16 +260,26 @@ export class DocView {
     let count = 0;
     let forceNext = false;
     let last = 0;
-    for (const el of this.blocks()) {
-      if (!el.isConnected || el.offsetParent === null) continue;
+    const list = this.blocks().filter((el) => el.isConnected && el.offsetParent !== null);
+    // "Keep with next" (and every heading): the block goes to the next page with the one after it.
+    const keeps = (el) => el.style?.breakAfter === 'avoid' || /^H[1-6]$/.test(el.tagName);
+    for (let i = 0; i < list.length; i += 1) {
+      const el = list[i];
       let top = p.top + topIn(el, this.flow);
       const height = el.offsetHeight;
+      let span = height;
+      if (keeps(el)) {
+        let j = i;
+        while (j + 1 < list.length && keeps(list[j])) j += 1;
+        if (j > i) span = topIn(list[j], this.flow) + list[j].offsetHeight - topIn(el, this.flow);
+        if (span > contentHeight) span = height;
+      }
       const page = Math.max(0, Math.floor(top / pitch));
       const breakBefore = forceNext || el.style?.breakBefore === 'page' || el.style?.pageBreakBefore === 'always';
       let target = null;
       if (breakBefore && top > contentTop(page) + 1) target = contentTop(page + 1);
       else if (top > contentBottom(page) - 0.5) target = contentTop(page + 1);
-      else if (top + height > contentBottom(page) + 0.5 && height <= contentHeight && top > contentTop(page) + 1) target = contentTop(page + 1);
+      else if (top + span > contentBottom(page) + 0.5 && span <= contentHeight && top > contentTop(page) + 1) target = contentTop(page + 1);
       if (target !== null) {
         const own = parseFloat(getComputedStyle(el).marginTop) || 0;
         const prev = el.previousElementSibling;
@@ -293,9 +322,8 @@ export class DocView {
     const editing = this.editingPart;
     const sheets = [];
     for (let i = 0; i < this.pages; i += 1) {
-      const first = i === 0 && doc.differentFirst;
-      const headerPart = first ? 'firstHeader' : 'header';
-      const footerPart = first ? 'firstFooter' : 'footer';
+      const headerPart = this.partFor(i, 'header');
+      const footerPart = this.partFor(i, 'footer');
       const fill = (html) => html.replace(/(<span[^>]*data-field="(\w+)"[^>]*>)[\s\S]*?(<\/span>)/g, (m, open, field, close) => `${open}${escapeHtml(fieldText(field, { page: start + i, pages: this.pages + start - 1, doc, name }))}${close}`);
       const border = look.pageBorder ? `<div class="sheet-border" style="border:${escapeHtml(look.pageBorder)}"></div>` : '';
       const watermark = look.watermark ? `<div class="sheet-watermark"><span>${escapeHtml(look.watermark)}</span></div>` : '';
@@ -425,6 +453,29 @@ export class DocView {
 
   // ───────────────────────── pictures and shapes
 
+  /**
+   * A picture behind the text under the pointer: the text above it takes the clicks, so it is
+   * picked where no letter covers it (or anywhere on it once it is selected), as in Word.
+   */
+  behindAt(event) {
+    const x = event.clientX;
+    const y = event.clientY;
+    const inside = (el) => { const r = el.getBoundingClientRect(); return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom; };
+    const hits = [...this.body.querySelectorAll('img[data-wrap="behind"]')].filter(inside);
+    if (!hits.length) return null;
+    if (hits.includes(this.object)) return this.object;
+    const range = document.caretRangeFromPoint?.(x, y);
+    const node = range?.startContainer;
+    if (node?.nodeType === 3 && node.length) {
+      const at = document.createRange();
+      const i = Math.min(range.startOffset, node.length - 1);
+      at.setStart(node, Math.max(0, i));
+      at.setEnd(node, Math.max(0, i) + 1);
+      if ([...at.getClientRects()].some((r) => x >= r.left - 1 && x <= r.right + 1 && y >= r.top && y <= r.bottom)) return null;
+    }
+    return hits[hits.length - 1];
+  }
+
   selectObject(el) {
     if (this.object === el) return;
     this.object?.classList.remove('object-selected');
@@ -483,7 +534,7 @@ export class DocView {
       const root = event.currentTarget;
       if (root === this.notes || root === this.body) this.renumberNotesSoon();
       this.queueLayout();
-      this.hooks.onInput?.(root, event.inputType ?? 'input');
+      this.hooks.onInput?.(root, event.inputType ?? 'input', event);
     };
     this.body.addEventListener('input', onInput);
     this.notes.addEventListener('input', onInput);
@@ -504,17 +555,33 @@ export class DocView {
         const pitch = p.height + PAGE_GAP;
         const page = Math.floor(y / pitch);
         const inPage = y - page * pitch;
-        const first = page === 0 && this.doc.differentFirst;
-        if (inPage < p.top) this.editPart(page, first ? 'firstHeader' : 'header');
-        else if (inPage > p.height - p.bottom) this.editPart(page, first ? 'firstFooter' : 'footer');
+        if (inPage < p.top) this.editPart(page, this.partFor(page, 'header'));
+        else if (inPage > p.height - p.bottom) this.editPart(page, this.partFor(page, 'footer'));
       }
     });
     this.stack.addEventListener('pointerdown', (event) => {
       const handle = event.target.closest('.object-handle');
       if (handle) { this.startResize(event, handle.dataset.handle); return; }
+      // A table's column or row border: drag it to resize.
+      const edge = event.button === 0 ? tableEdgeAt(event, this.body) : null;
+      if (edge) {
+        dragTableEdge(event, edge, this, () => { this.layout(); this.hooks.onInput?.(this.body, 'table'); });
+        return;
+      }
       if (this.editingPart && !this.editingPart.el.contains(event.target)) { this.finishPartEdit(); }
-      const object = event.target.closest?.('.doc-body img, .doc-notes img, .doc-body .shape, .doc-body .math, .sheet-part.editing img');
+      const object = event.target.closest?.('.doc-body img, .doc-notes img, .doc-body .shape, .doc-body .math, .sheet-part.editing img') ?? this.behindAt(event);
       this.selectObject(object ?? null);
+      // A picture behind or in front of the text moves with the mouse.
+      if (object && event.button === 0 && movable(object)) {
+        dragPicture(event, object, this.zoom, () => { this.layout(); this.hooks.onInput?.(this.body, 'move'); }, () => this.placeFrame());
+      }
+    });
+    // Over a table's border the pointer becomes a resize arrow.
+    this.body.addEventListener('pointermove', (event) => {
+      if (event.buttons) return;
+      const edge = event.target.closest?.('table') ? tableEdgeAt(event, this.body) : null;
+      this.body.classList.toggle('edge-col', edge?.kind === 'col');
+      this.body.classList.toggle('edge-row', edge?.kind === 'row');
     });
     // A tick in a check list.
     this.body.addEventListener('click', (event) => {

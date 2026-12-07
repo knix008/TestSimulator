@@ -1,0 +1,112 @@
+// Where a picture sits in the text, as in Word's layout options: in line with the text, square (text
+// wraps around it, left or right), top and bottom (alone on its lines, left / centre / right), behind
+// the text or in front of it (placed by an offset from its paragraph, and dragged with the mouse).
+// The picture carries data-wrap, data-align, data-x, data-y, data-dist (pt) and the matching CSS —
+// the same that docscore's placement_style writes, so the document, Word and HTML files agree.
+export const WRAPS = ['inline', 'square', 'topBottom', 'behind', 'front'];
+export const WRAP_ICONS = { inline: 'imageInline', square: 'imageWrap', topBottom: 'alignCenter', behind: 'layers', front: 'layers' };
+export const DEFAULT_DIST = 6;
+
+const num = (value, fallback = 0) => {
+  const n = parseFloat(value);
+  return Number.isFinite(n) ? n : fallback;
+};
+const round = (n) => Math.round(n * 100) / 100;
+
+/** The placement of picture `el`: { wrap, align, x, y, dist }. */
+export function placementOf(el) {
+  const d = el.dataset;
+  let wrap = WRAPS.includes(d.wrap) ? d.wrap : '';
+  let align = d.align ?? '';
+  if (!wrap) {
+    // Older documents: only a CSS float.
+    const float = el.style.float;
+    wrap = float === 'left' || float === 'right' ? 'square' : 'inline';
+    align = wrap === 'square' ? float : '';
+  }
+  if (wrap === 'square' && align !== 'right') align = 'left';
+  if (wrap === 'topBottom' && !['left', 'center', 'right'].includes(align)) align = 'left';
+  if (wrap === 'inline' || wrap === 'behind' || wrap === 'front') align = '';
+  return { wrap, align, x: num(d.x), y: num(d.y), dist: d.dist === undefined ? (wrap === 'inline' ? 0 : DEFAULT_DIST) : num(d.dist) };
+}
+
+/** The CSS of a placement (docscore/src/export/html.rs placement_style). */
+export function placementStyle({ wrap, align, x, y, dist }) {
+  const d = round(Math.max(0, dist));
+  if (wrap === 'square') return align === 'right' ? { float: 'right', margin: `0 0 ${d}pt ${d}pt` } : { float: 'left', margin: `0 ${d}pt ${d}pt 0` };
+  if (wrap === 'topBottom') {
+    const [l, r] = align === 'center' ? ['auto', 'auto'] : align === 'right' ? ['auto', '0'] : ['0', 'auto'];
+    return { display: 'block', margin: `${d}pt ${r} ${d}pt ${l}` };
+  }
+  if (wrap === 'behind' || wrap === 'front') return { position: 'absolute', left: `${round(x)}pt`, top: `${round(y)}pt`, zIndex: wrap === 'behind' ? '-1' : '3' };
+  return {};
+}
+
+/** Places picture `el` (only the parts of `change` given change; the rest stays). */
+export function setPlacement(el, change) {
+  const before = placementOf(el);
+  const next = { ...before, ...change };
+  // Into a square: left or right; into top-and-bottom: centred unless said; a new distance by default.
+  if (next.wrap === 'square' && next.align !== 'right') next.align = 'left';
+  if (next.wrap === 'topBottom' && !['left', 'center', 'right'].includes(next.align)) next.align = change.align ?? 'center';
+  if (next.wrap === 'inline' || next.wrap === 'behind' || next.wrap === 'front') next.align = '';
+  if (before.wrap === 'inline' && next.wrap !== 'inline' && change.dist === undefined) next.dist = DEFAULT_DIST;
+  // From in line to behind / in front: where it was drawn, so it does not jump.
+  if ((next.wrap === 'behind' || next.wrap === 'front') && before.wrap !== 'behind' && before.wrap !== 'front' && change.x === undefined) {
+    const block = el.closest('p, li, h1, h2, h3, h4, h5, h6, td, th');
+    if (block) {
+      const zoom = el.getBoundingClientRect().width / (el.offsetWidth || 1) || 1;
+      const a = el.getBoundingClientRect();
+      const b = block.getBoundingClientRect();
+      next.x = round(Math.max(0, (a.left - b.left) / zoom * 0.75));
+      next.y = round(Math.max(0, (a.top - b.top) / zoom * 0.75));
+    }
+  }
+  for (const key of ['float', 'margin', 'display', 'position', 'left', 'top', 'zIndex']) el.style[key] = '';
+  Object.assign(el.style, placementStyle(next));
+  if (next.wrap === 'inline') {
+    for (const key of ['wrap', 'align', 'x', 'y', 'dist']) delete el.dataset[key];
+  } else {
+    el.dataset.wrap = next.wrap;
+    if (next.align) el.dataset.align = next.align; else delete el.dataset.align;
+    el.dataset.x = String(round(next.x));
+    el.dataset.y = String(round(next.y));
+    el.dataset.dist = String(round(next.dist));
+  }
+  return next;
+}
+
+/** Whether a picture is placed by its offset (and so can be dragged around). */
+export const movable = (el) => el?.tagName === 'IMG' && (el.dataset.wrap === 'behind' || el.dataset.wrap === 'front');
+
+/**
+ * Drags a picture that is behind or in front of the text: its offset follows the pointer.
+ * zoom: the view's zoom; onDone() when let go after a move.
+ */
+export function dragPicture(event, el, zoom, onDone, onMove) {
+  event.preventDefault();
+  const start = placementOf(el);
+  const x0 = event.clientX;
+  const y0 = event.clientY;
+  let moved = false;
+  const move = (e) => {
+    const dx = (e.clientX - x0) / zoom * 0.75;
+    const dy = (e.clientY - y0) / zoom * 0.75;
+    if (!moved && Math.hypot(e.clientX - x0, e.clientY - y0) < 3) return;
+    moved = true;
+    el.style.left = `${round(start.x + dx)}pt`;
+    el.style.top = `${round(start.y + dy)}pt`;
+    el.dataset.x = String(round(start.x + dx));
+    el.dataset.y = String(round(start.y + dy));
+    onMove?.();
+  };
+  const up = () => {
+    removeEventListener('pointermove', move);
+    removeEventListener('pointerup', up);
+    document.documentElement.classList.remove('dragging-object');
+    if (moved) onDone();
+  };
+  document.documentElement.classList.add('dragging-object');
+  addEventListener('pointermove', move);
+  addEventListener('pointerup', up);
+}

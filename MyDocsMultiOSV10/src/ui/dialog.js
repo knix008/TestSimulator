@@ -8,7 +8,8 @@ import { t } from '../i18n.js';
 import { runInWindow, useWindows } from './winbridge.js';
 
 const open = new Set();
-export const dialogOpen = () => open.size > 0;
+/** Whether a dialog that blocks the page is open (a modeless one, such as the equation editor, does not). */
+export const dialogOpen = () => [...open].some((overlay) => !overlay.classList.contains('modeless'));
 
 /**
  * Set by dialogwindow.js: the next dialog fills this window (its head moves the window) and
@@ -20,16 +21,17 @@ export function drawInWindow(mode) { windowMode = mode; }
 /**
  * openDialog({ id, title, icon, body (html), width, buttons: [{ id, label, icon, primary, danger }], onMount(el, close), onButton(id, el) → false keeps it open })
  * Resolves with the id of the button that closed it ('cancel' for Esc / ×).
+ * modeless: the page stays usable while it is open (no dim layer; its keys only work inside it).
  */
-export function openDialog({ id = 'dialog', title: rawTitle, icon: glyph = 'info', body = '', width = 520, height, buttons = [], onMount, onButton, className = '' }) {
+export function openDialog({ id = 'dialog', title: rawTitle, icon: glyph = 'info', body = '', width = 520, height, buttons = [], onMount, onButton, className = '', modeless = false }) {
   // Menu labels end in … ("Settings…"); the dialog's own title does not.
   const title = String(rawTitle ?? '').replace(/…$/, '');
   return new Promise((resolve) => {
     const mode = windowMode;
     windowMode = null;
     const overlay = document.createElement('div');
-    overlay.className = `dialog-overlay ${mode ? 'in-window' : ''}`;
-    overlay.innerHTML = `<section class="popup ${height ? '' : 'fit'} dialog ${className}" data-dialog="${escapeHtml(id)}" role="dialog" aria-modal="true" aria-label="${escapeHtml(title)}" style="width:min(${width}px, calc(100vw - 24px));${height ? `height:min(${height}px, calc(100vh - 24px));` : ''}">
+    overlay.className = `dialog-overlay ${mode ? 'in-window' : ''} ${modeless ? 'modeless' : ''}`;
+    overlay.innerHTML = `<section class="popup ${height ? '' : 'fit'} dialog ${className}" data-dialog="${escapeHtml(id)}" role="dialog" aria-modal="${!modeless}" aria-label="${escapeHtml(title)}" style="width:min(${width}px, calc(100vw - 24px));${height ? `height:min(${height}px, calc(100vh - 24px));` : ''}">
       <header class="popup-head" data-dialog-drag><h2>${icon(glyph)}<span>${escapeHtml(title)}</span></h2>
         <button type="button" class="window-button dialog-close" data-dialog-button="cancel" title="${escapeHtml(t('action.close'))}" aria-label="${escapeHtml(t('action.close'))}">${icon('winClose')}</button></header>
       <div class="popup-body">${body}</div>
@@ -53,7 +55,7 @@ export function openDialog({ id = 'dialog', title: rawTitle, icon: glyph = 'info
       close(buttonId);
     };
     const onKey = (event) => {
-      if (![...open].pop() || [...open].pop() !== overlay) return;
+      if (modeless ? !box.contains(event.target) : [...open].pop() !== overlay) return;
       if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close('cancel'); }
       if (event.key === 'Enter' && !event.isComposing && !(event.target instanceof HTMLTextAreaElement) && !event.target.closest?.('.cm-editor')) {
         const primary = buttons.find((b) => b.primary);

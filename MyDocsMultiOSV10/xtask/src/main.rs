@@ -7,19 +7,21 @@
 //!   cargo xtask web                        the web build → dist/
 //!   cargo xtask build <win|mac|linux|web|all>  installers (release/ and the project folder)
 //!   cargo xtask icons                      assets/icon.svg + assets/mdoc.svg → every icon and installer picture
+//!   cargo xtask shots                      the user's guide pictures → doc/images/<ko|en>/*.png
 //!   cargo xtask clean [--all]              what builds and tests leave behind
 //!   cargo xtask test [--only rust,gui,desktop] [--skip …] [--filter text]  every test, with a summary
 mod cdp;
 mod pictures;
 mod report;
 mod serve;
+mod shots;
 mod spinner;
 mod tasks;
 mod test;
 mod util;
 mod web;
 
-const USAGE: &str = "usage: cargo xtask <start | serve [--dist] | wasm [--force] | web | build <win|mac|linux|web|all> | icons | clean [--all] | test [--only …] [--skip …] [--filter …]>";
+const USAGE: &str = "usage: cargo xtask <start | serve [--dist] | wasm [--force] | web | build <win|mac|linux|web|all> | icons | shots | clean [--all] | test [--only …] [--skip …] [--filter …]>";
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -32,6 +34,7 @@ fn main() {
         Some("web") => web::build(),
         Some("build") => tasks::build(rest.first().map(String::as_str).unwrap_or("all")),
         Some("icons") => pictures::icons(),
+        Some("shots") => shots::shots(),
         Some("clean") => tasks::clean(flag("--all")),
         Some("test") => test::main(rest),
         _ => {

@@ -12,7 +12,8 @@ export const ANIMATIONS = [
 ];
 /** Units for page sizes and margins in the dialogs. */
 export const UNITS = ['mm', 'cm', 'in', 'pt'];
-export const LEFT_TABS = ['outline', 'pages', 'find'];
+export const LEFT_TABS = ['outline', 'pages', 'find', 'insert'];
+export const BOTTOM_TABS = ['history', 'comments', 'problems', 'stats'];
 export const RIGHT_TABS = ['format', 'layout', 'document', 'review'];
 /** The 3D transitions between the start page and the editor (ui/transition.js). */
 // The screen change between the start page and the editor (ui/transition.js plays them).
@@ -44,6 +45,11 @@ export const DEFAULTS = Object.freeze({
   restoreSession: true,
   spellcheck: true,
   smartQuotes: false,
+  // AutoCorrect / AutoFormat as you type (editor/autoformat.js).
+  autoCorrect: true,
+  autoLists: true,
+  autoLinks: true,
+  capitalize: false,
   // view
   zoom: 1,
   view: 'print',
@@ -56,6 +62,10 @@ export const DEFAULTS = Object.freeze({
   rightTab: 'format',
   leftWidth: 240,
   rightWidth: 300,
+  // The bottom panel under the pages: history, comments, problems, statistics.
+  bottomOpen: true,
+  bottomTab: 'history',
+  bottomHeight: 170,
   pageGap: 24,
   trackChanges: false,
   // start page
@@ -110,6 +120,10 @@ export function normalizeSettings(raw) {
     restoreSession: bool(r.restoreSession, d.restoreSession),
     spellcheck: bool(r.spellcheck, d.spellcheck),
     smartQuotes: bool(r.smartQuotes, d.smartQuotes),
+    autoCorrect: bool(r.autoCorrect, d.autoCorrect),
+    autoLists: bool(r.autoLists, d.autoLists),
+    autoLinks: bool(r.autoLinks, d.autoLinks),
+    capitalize: bool(r.capitalize, d.capitalize),
     zoom: number(r.zoom, d.zoom, 0.25, 4),
     view: oneOf(r.view, ['print', 'web', 'focus'], d.view),
     showRuler: bool(r.showRuler, d.showRuler),
@@ -121,6 +135,9 @@ export function normalizeSettings(raw) {
     rightTab: oneOf(r.rightTab, RIGHT_TABS, d.rightTab),
     leftWidth: number(r.leftWidth, d.leftWidth, 160, 520),
     rightWidth: number(r.rightWidth, d.rightWidth, 240, 560),
+    bottomOpen: bool(r.bottomOpen, d.bottomOpen),
+    bottomTab: oneOf(r.bottomTab, BOTTOM_TABS, d.bottomTab),
+    bottomHeight: number(r.bottomHeight, d.bottomHeight, 90, 520),
     pageGap: number(r.pageGap, d.pageGap, 8, 64),
     trackChanges: bool(r.trackChanges, d.trackChanges),
     showStartPage: bool(r.showStartPage, d.showStartPage),

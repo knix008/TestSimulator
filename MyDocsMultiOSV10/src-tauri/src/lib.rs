@@ -199,6 +199,38 @@ async fn clipboard_read() -> Result<String, String> {
     .await
 }
 
+/// Everything the clipboard holds that a document can take: { text, html, image } — image is
+/// { width, height, rgba } (RGBA pixels in base64; the page makes a PNG of them) or null.
+#[tauri::command]
+async fn clipboard_read_all() -> Result<serde_json::Value, String> {
+    use base64::Engine;
+    blocking(|| {
+        let mut clipboard = arboard::Clipboard::new().map_err(|error| error.to_string())?;
+        let html = clipboard.get().html().ok().filter(|h| !h.trim().is_empty());
+        let image = clipboard.get_image().ok().map(|image| {
+            serde_json::json!({ "width": image.width, "height": image.height, "rgba": base64::engine::general_purpose::STANDARD.encode(&image.bytes) })
+        });
+        let text = clipboard.get_text().unwrap_or_default();
+        Ok(serde_json::json!({ "text": text, "html": html, "image": image }))
+    })
+    .await
+}
+
+/// A picture onto the clipboard (RGBA pixels in base64), for other programs to paste.
+#[tauri::command]
+async fn clipboard_write_image(width: usize, height: usize, rgba: String) -> Result<(), String> {
+    use base64::Engine;
+    let bytes = base64::engine::general_purpose::STANDARD.decode(rgba).map_err(|error| error.to_string())?;
+    if bytes.len() != width * height * 4 {
+        return Err("bad picture size".into());
+    }
+    blocking(move || {
+        let image = arboard::ImageData { width, height, bytes: std::borrow::Cow::Owned(bytes) };
+        arboard::Clipboard::new().and_then(|mut clipboard| clipboard.set_image(image)).map_err(|error| error.to_string())
+    })
+    .await
+}
+
 /// The font families installed on this computer (the font lists), read here so the page never has to
 /// ask for access to the local fonts.
 #[tauri::command]
@@ -584,6 +616,8 @@ pub fn run() {
             open_external,
             clipboard_write,
             clipboard_read,
+            clipboard_read_all,
+            clipboard_write_image,
             system_fonts,
             print_window,
             list_printers,

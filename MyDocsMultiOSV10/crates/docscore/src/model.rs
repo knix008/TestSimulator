@@ -20,6 +20,10 @@ pub struct Document {
     pub first_header: Vec<Block>,
     pub first_footer: Vec<Block>,
     pub different_first: bool,
+    /// Even pages have a header and footer of their own (header / footer are then the odd pages').
+    pub even_header: Vec<Block>,
+    pub even_footer: Vec<Block>,
+    pub different_odd_even: bool,
     pub footnotes: Vec<Note>,
     pub endnotes: Vec<Note>,
     pub comments: Vec<Comment>,
@@ -103,6 +107,8 @@ pub struct Look {
     /// Theme name used by the editor (colours of headings etc.).
     pub theme: String,
     pub line_numbers: bool,
+    /// Words broken at line ends with a hyphen (automatic hyphenation).
+    pub hyphenate: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -140,7 +146,12 @@ pub struct Paragraph {
     /// Border (CSS-like shorthand "1pt solid #000").
     pub border: String,
     pub page_break_before: bool,
+    /// On the same page as the paragraph after it (headings are, always).
     pub keep_with_next: bool,
+    /// All its lines on one page.
+    pub keep_lines: bool,
+    /// A drop cap: the first letter as tall as this many lines (0 = none).
+    pub drop_cap: u8,
     pub rtl: bool,
     /// Bookmark name placed at the start of the paragraph.
     pub bookmark: String,
@@ -259,10 +270,61 @@ pub struct Image {
     pub width: f32,
     pub height: f32,
     pub alt: String,
-    /// "" (in line with text), left, right (text wraps around).
+    /// "" (in line with text), left, right (text wraps around). Kept for older files: `wrap` and
+    /// `align` say more (see `placement`).
     pub float: String,
     /// Caption shown under the picture (empty = none).
     pub caption: String,
+    /// How text goes around the picture: "" (in line, or as `float` says), square, topBottom,
+    /// behind (behind the text), front (in front of the text).
+    pub wrap: String,
+    /// left, center, right: where a square or top-and-bottom picture sits in the text column.
+    pub align: String,
+    /// Behind / in front of the text: the offset (pt) from the left of the text column and the top of
+    /// the paragraph the picture is anchored in.
+    pub x: f32,
+    pub y: f32,
+    /// The space between the picture and the text around it (pt).
+    pub dist: f32,
+}
+
+impl Image {
+    /// The picture's placement: (wrap, align) with wrap one of inline, square, topBottom, behind,
+    /// front, and align left / center / right ("" for inline).
+    pub fn placement(&self) -> (&str, &str) {
+        let align = |fallback: &'static str| -> &str {
+            match self.align.as_str() {
+                "left" | "center" | "right" => self.align.as_str(),
+                _ => match self.float.as_str() {
+                    "left" | "right" => self.float.as_str(),
+                    _ => fallback,
+                },
+            }
+        };
+        match self.wrap.as_str() {
+            "square" => ("square", if self.align == "right" || (self.align.is_empty() && self.float == "right") { "right" } else { "left" }),
+            "topBottom" => ("topBottom", align("left")),
+            "behind" => ("behind", ""),
+            "front" => ("front", ""),
+            _ => match self.float.as_str() {
+                "left" | "right" => ("square", self.float.as_str()),
+                _ => ("inline", ""),
+            },
+        }
+    }
+
+    /// Sets the placement (and the older `float` to match it).
+    pub fn set_placement(&mut self, wrap: &str, align: &str) {
+        self.wrap = match wrap {
+            "square" | "topBottom" | "behind" | "front" => wrap.to_string(),
+            _ => String::new(),
+        };
+        self.align = match align {
+            "left" | "center" | "right" if !self.wrap.is_empty() => align.to_string(),
+            _ => String::new(),
+        };
+        self.float = if self.wrap == "square" { if self.align == "right" { "right".into() } else { "left".into() } } else { String::new() };
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]

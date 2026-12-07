@@ -12,6 +12,14 @@ import * as review from './editor/review.js';
 import * as finder from './editor/find.js';
 import { renderNavigator, navigatorClick, navigatorInput } from './ui/navigator.js';
 import { renderInspector, inspectorChange, inspectorClick, refreshInspectorValues } from './ui/inspector.js';
+import { renderBottomPanel, bottomPanelClick } from './ui/bottompanel.js';
+import { openSymbols } from './ui/symbolwindow.js';
+import { renderEquation, mathml, EQUATION_SIZE } from './ui/equationwindow.js';
+import { useWindows, runInWindow } from './ui/winbridge.js';
+import { objectData, writeData, readClipboard, pasteChoice } from './editor/clipboard.js';
+import { autoFormat } from './editor/autoformat.js';
+import { WRAPS, WRAP_ICONS, placementOf, setPlacement } from './editor/placement.js';
+import { selectComment } from './editor/review.js';
 import { drawRuler, rulerPointerDown } from './ui/ruler.js';
 import { play, playPreview, transitionRunning } from './ui/transition.js';
 import { setSelectValue } from './ui/selects.js';
@@ -202,14 +210,21 @@ function afterChange(doc) {
     if (doc !== activeDoc()) return;
     renderLeftPanel();
     renderRightPanel();
+    renderBottom();
     renderStatus();
     if (state.find.query) runFind(false);
   }, 250);
 }
 
-function onInput(rootEl, type) {
+function onInput(rootEl, type, event) {
   const doc = activeDoc();
   if (!doc) return;
+  // AutoCorrect / AutoFormat after a typed character (a list marker runs its list command).
+  if (type === 'insertText' && event?.data && rootEl && !event.isComposing && !state.settings.trackChanges) {
+    const s = state.settings;
+    const list = autoFormat(rootEl, event.data, { autoCorrect: s.autoCorrect, smartQuotes: s.smartQuotes, autoLists: s.autoLists, autoLinks: s.autoLinks, capitalize: s.capitalize });
+    if (list) run(list);
+  }
   clearTimeout(typingTimer);
   typingTimer = setTimeout(() => { typingTimer = 0; commit('typing', { merge: true }); }, 450);
   // The tab shows the dot at once.
@@ -222,10 +237,13 @@ function edit(label, fn) {
   if (!onDoc()) return false;
   flushTyping();
   const rootEl = editorRoot();
+  // A selection made with the mouse stays selected through the change (formatting moves nodes about).
+  const kept = fmt.saveTextSelection(rootEl);
   const result = fn(rootEl);
   if (result === false) return false;
   view().prepare(rootEl);
   if (rootEl === view().body || rootEl === view().notes) view().renumberNotes();
+  fmt.restoreTextSelection(rootEl, kept);
   commit(label);
   rememberRange();
   renderFormatState();
@@ -356,17 +374,8 @@ async function newFromTemplate(id) {
 }
 
 async function pasteAsNew() {
-  let html = '';
-  let text = '';
-  try {
-    const items = await navigator.clipboard.read();
-    for (const item of items) {
-      if (item.types.includes('text/html')) html = await (await item.getType('text/html')).text();
-      if (item.types.includes('text/plain')) text = await (await item.getType('text/plain')).text();
-    }
-  } catch {
-    text = await navigator.clipboard.readText().catch(() => '');
-  }
+  let { html, text, picture } = await readClipboard().catch(() => ({ html: '', text: '', picture: '' }));
+  if (!html && !text && picture) html = `<p><img src="${picture}" alt=""></p>`;
   if (!html && !text) { notify('warning', t('notice.clipboardEmpty')); return null; }
   const model = html ? await native.core('fromHtml', { html }) : await native.core('import', { name: 'clipboard.txt', data: native.toBase64(new TextEncoder().encode(text)) });
   return newDocument(model);
@@ -556,25 +565,83 @@ async function onPaste(event, rootEl) {
   if (!rootEl) return;
   const data = event.clipboardData;
   const files = [...(data?.files ?? [])].filter((f) => f.type.startsWith('image/'));
-  if (files.length) {
+  const html = data?.getData('text/html') ?? '';
+  const choice = pasteChoice({ html, text: data?.getData('text/plain') ?? '', picture: files.length > 0 });
+  if (choice === 'picture') {
     event.preventDefault();
     for (const file of files) await insertPictureFile({ file, path: file.name });
     return;
   }
-  const html = data?.getData('text/html');
-  if (html && !state.settings.trackChanges) {
+  if (choice === 'html' && !state.settings.trackChanges) {
     event.preventDefault();
     flushTyping();
     const range = getSelection().rangeCount ? getSelection().getRangeAt(0).cloneRange() : null;
     try {
-      const model = await native.core('fromHtml', { html });
-      const parts = await native.core('toEditor', { doc: model });
       rootEl.focus({ preventScroll: true });
       if (range) { getSelection().removeAllRanges(); getSelection().addRange(range); }
-      edit('paste', () => { fmt.insertHtml(parts.body.replace(/^<p>([\s\S]*?)<\/p>$/, '$1')); });
+      await pasteHtml(html);
     } catch (error) {
       notify('error', String(error?.message ?? error));
     }
+  }
+}
+
+/** HTML from the clipboard, through the document model (as if it were opened): at the caret. */
+async function pasteHtml(html) {
+  const parts = await native.core('toEditor', { doc: await native.core('fromHtml', { html }) });
+  const body = parts.body.replace(/^<p>([\s\S]*?)<\/p>$/, '$1');
+  // MathML does not go through insertHTML (Chrome moves it out of the paragraph): placed as nodes.
+  if (body.includes('<math')) {
+    edit('paste', () => {
+      const range = fmt.selectionRange();
+      if (!range) return false;
+      range.deleteContents();
+      const frag = range.createContextualFragment(body);
+      const last = frag.lastChild;
+      range.insertNode(frag);
+      if (last) { const after = document.createRange(); after.setStartAfter(last); getSelection().removeAllRanges(); getSelection().addRange(after); }
+      return true;
+    });
+    return;
+  }
+  edit('paste', () => { fmt.insertHtml(body); });
+}
+
+/** The selected picture, shape or equation, if one is (and no text is selected around something else). */
+function copyableObject() {
+  const object = state.object;
+  if (!onDoc() || !object?.isConnected || !view()?.el.contains(object)) return null;
+  const sel = getSelection();
+  if (sel.toString().trim() && !sel.containsNode(object, true)) return null;
+  return object;
+}
+
+/** Edit → Copy / Cut with an object selected: it goes on the clipboard (HTML, text, a picture's PNG). */
+function copyObject(cut) {
+  const object = copyableObject();
+  if (!object) return false;
+  writeData(objectData(object)).then((ok) => { if (!ok) notify('warning', t('notice.copyFailed')); }).catch(showError);
+  if (cut) {
+    flushTyping();
+    edit('cut', () => { object.remove(); view().selectObject(null); });
+  }
+  return true;
+}
+
+/** The browser's copy / cut events with an object selected (another program's shortcut, a menu…). */
+function onCopyObject(event, cut) {
+  if (event.target.closest?.('input, textarea, select, .popup')) return;
+  const object = copyableObject();
+  if (!object) return;
+  const data = objectData(object);
+  event.preventDefault();
+  event.clipboardData?.setData('text/html', data.html);
+  event.clipboardData?.setData('text/plain', data.text);
+  // A picture also goes as a PNG (for programs that only take pictures): written right after.
+  if (data.img) writeData(data).catch(() => {});
+  if (cut) {
+    flushTyping();
+    edit('cut', () => { object.remove(); view().selectObject(null); });
   }
 }
 
@@ -716,11 +783,63 @@ async function insertCrossReference() {
   edit('crossref', () => fmt.insertHtml(`<a href="#${escapeHtml(values.target)}">${escapeHtml(el?.textContent.trim().slice(0, 60) || values.target)}</a>`));
 }
 
+// The equation window (ui/equationwindow.js) stays open beside the document: its Insert comes back
+// here (insertEquationTex). Opened on an equation (double click, Edit equation…), Insert updates it.
+let equationTarget = null; // the equation being edited, or null: Insert adds a new one at the caret
+let equationWindow = null; // desktop: the window's label ('opening' meanwhile); browser: { load }
+
+/** Insert → Equation, or editing `existing`: opens the equation window (or gives it this equation). */
 async function insertEquation(existing = null) {
-  const values = await formDialog({ title: t('cmd.equation'), icon: 'equation', fields: [{ id: 'tex', label: t('form.tex'), icon: 'equation', value: existing?.dataset.tex ?? 'E = mc^2', autofocus: true }], note: t('form.texNote') });
-  if (!values?.tex) return;
-  if (existing) { edit('equation', () => { existing.dataset.tex = values.tex; existing.textContent = values.tex; }); return; }
-  edit('equation', () => fmt.insertHtml(`<span class="math" data-tex="${escapeHtml(values.tex)}">${escapeHtml(values.tex)}</span>&nbsp;`));
+  if (!onDoc()) return;
+  rememberRange();
+  equationTarget = existing;
+  const tex = existing?.dataset.tex ?? '';
+  const editing = Boolean(existing);
+  if (equationWindow === 'opening') return;
+  if (equationWindow) {
+    if (typeof equationWindow === 'string') {
+      const { emitTo } = await tauriApi('event');
+      await emitTo(equationWindow, 'equation-load', { tex, editing }).catch(() => {});
+      native.focusWindow(equationWindow);
+    } else equationWindow.load(tex, editing);
+    return;
+  }
+  const closed = () => { equationWindow = null; equationTarget = null; };
+  if (useWindows()) {
+    equationWindow = 'opening';
+    runInWindow('equation', { tex, editing }, { title: t('equation.title'), ...EQUATION_SIZE, fixed: true, modeless: true, onOpen: (label) => { equationWindow = label; } })
+      .catch(showError).finally(closed);
+  } else {
+    let load = null;
+    equationWindow = { load: (text, isEditing) => load?.(text, isEditing) };
+    renderEquation({ tex, editing }, { insert: insertEquationTex, listen: (fn) => { load = fn; } }).finally(closed);
+  }
+}
+
+/** The equation window's Insert: updates the equation being edited, or puts a new one at the caret. */
+async function insertEquationTex(tex, editing = false) {
+  tex = String(tex ?? '').trim();
+  if (!tex || !onDoc()) return;
+  const drawn = await mathml(tex);
+  const target = editing && equationTarget?.isConnected && view()?.el.contains(equationTarget) ? equationTarget : null;
+  if (target) {
+    edit('equation', () => { target.dataset.tex = tex; target.innerHTML = drawn; });
+    view().layout?.();
+    renderRightPanel();
+    return;
+  }
+  equationTarget = null;
+  // Put in as a node: Chrome's insertHTML moves MathML out of the paragraph.
+  edit('equation', () => {
+    const span = document.createElement('span');
+    span.className = 'math';
+    span.dataset.tex = tex;
+    span.contentEditable = 'false';
+    span.innerHTML = drawn;
+    if (!fmt.insertNode(span)) return false;
+    fmt.insertNode(document.createTextNode(' '));
+    return true;
+  });
 }
 
 function insertField(field) {
@@ -739,6 +858,8 @@ function pageNumbersInFooter(withTotal = false) {
   v.finishPartEdit();
   v.parts.footer = v.parts.footer && !v.parts.footer.includes('data-field="page"') ? `${v.parts.footer}${html}` : html;
   if (activeDoc().model.differentFirst && !v.parts.firstFooter) v.parts.firstFooter = '';
+  // Odd and even pages different: the even pages get the page number too.
+  if (activeDoc().model.differentOddEven) v.parts.evenFooter = v.parts.evenFooter && !v.parts.evenFooter.includes('data-field="page"') ? `${v.parts.evenFooter}${html}` : html;
   v.drawSheets();
   commit('pageNumber');
 }
@@ -813,9 +934,21 @@ function updateTocs(v) {
   return tocs.length > 0;
 }
 
-const SYMBOLS = ['©', '®', '™', '§', '¶', '†', '‡', '•', '…', '—', '–', '«', '»', '“', '”', '‘', '’', '€', '£', '¥', '₩', '¢', '°', '±', '×', '÷', '≠', '≤', '≥', '≈', '∞', '√', '∑', '∫', 'π', 'Ω', 'α', 'β', 'γ', 'δ', 'μ', '→', '←', '↑', '↓', '↔', '⇒', '✓', '✗', '★', '☆', '♥', '☎', '✉', '①', '②', '③', '※', '〒'];
-function symbolMenu(anchor) {
-  showMenu(SYMBOLS.map((s) => ({ label: s, flag: `<span class="menu-symbol">${s}</span>`, run: () => edit('symbol', () => fmt.insertText(s)) })), anchor);
+/** Insert → Symbol: the Symbol window; what it returns goes in at the caret. */
+async function insertSymbols() {
+  if (!onDoc()) return;
+  rememberRange();
+  // The dialog takes the focus (and the selection): the caret's place is kept and put back.
+  const saved = lastRange?.cloneRange() ?? null;
+  const text = await openSymbols();
+  if (!text) return;
+  if (saved && view()?.el.contains(saved.startContainer)) {
+    (fmt.editableRoot(saved.startContainer) ?? view().body).focus({ preventScroll: true });
+    getSelection().removeAllRanges();
+    getSelection().addRange(saved);
+    rememberRange();
+  }
+  edit('symbol', () => fmt.insertText(text));
 }
 
 const SWATCHES = ['#000000', '#404040', '#7f7f7f', '#bfbfbf', '#ffffff', '#c00000', '#ff0000', '#ffc000', '#ffff00', '#92d050', '#00b050', '#00b0f0', '#0070c0', '#002060', '#7030a0', '#1f3864', '#2f5496', '#c55a11', '#538135', '#bf8f00'];
@@ -980,7 +1113,10 @@ async function printDocument() {
   if (!doc) return;
   const model = await modelOf(doc);
   const html = await native.core('toHtml', { doc: model });
-  await openPrint({ kind: 'document', html, title: doc.name });
+  const pg = model.page ?? {};
+  // The document's own page setup (mm), which the print window uses unless told otherwise.
+  const page = { width: pg.width || 210, height: pg.height || 297, margins: [pg.marginTop ?? 25.4, pg.marginRight ?? 25.4, pg.marginBottom ?? 25.4, pg.marginLeft ?? 25.4] };
+  await openPrint({ kind: 'document', html, title: doc.name, page });
 }
 
 // ───────────────────────── page setup (the inspector and the menus change the model)
@@ -1054,8 +1190,8 @@ const commands = {
   // edit
   undo: C('cmd.undo', 'undo', () => undo(), { key: 'Ctrl+Z', enabled: () => onDoc() && (activeDoc().history.canUndo() || Boolean(typingTimer)) }),
   redo: C('cmd.redo', 'redo', () => redo(), { key: 'Ctrl+Y', enabled: () => onDoc() && activeDoc().history.canRedo() }),
-  cut: C('cmd.cut', 'cut', () => { editorRoot(); document.execCommand('cut'); }, { key: 'Ctrl+X', enabled: has }),
-  copy: C('cmd.copy', 'copy', () => { editorRoot(); document.execCommand('copy'); }, { key: 'Ctrl+C', enabled: has }),
+  cut: C('cmd.cut', 'cut', () => (copyObject(true) || (editorRoot(), document.execCommand('cut'))), { key: 'Ctrl+X', enabled: has }),
+  copy: C('cmd.copy', 'copy', () => (copyObject(false) || (editorRoot(), document.execCommand('copy'))), { key: 'Ctrl+C', enabled: has }),
   paste: C('cmd.paste', 'paste', () => pasteFromClipboard(false), { key: 'Ctrl+V', enabled: has }),
   pasteText: C('cmd.pasteText', 'pasteText', () => pasteFromClipboard(true), { key: 'Ctrl+Shift+V', enabled: has }),
   selectAll: C('cmd.selectAll', 'selectAll', () => { const r = editorRoot(); const range = document.createRange(); range.selectNodeContents(r); getSelection().removeAllRanges(); getSelection().addRange(range); }, { key: 'Ctrl+A', enabled: has }),
@@ -1073,7 +1209,9 @@ const commands = {
   shapes: C('cmd.shapes', 'shapes', (anchor) => showMenu(SHAPES.map((kind) => ({ label: t(`shape.${kind}`), icon: kind === 'textbox' ? 'textBoxIcon' : kind === 'line' ? 'lineTool' : kind === 'ellipse' ? 'ellipseTool' : 'rectTool', run: () => insertShape(kind) })), anchor ?? toolbarAnchor('shapes')), { enabled: has }),
   textBox: C('cmd.textBox', 'textBoxIcon', () => insertShape('textbox'), { enabled: has }),
   equation: C('cmd.equation', 'equation', () => insertEquation(), { enabled: has }),
-  symbol: C('cmd.symbol', 'symbol', (anchor) => symbolMenu(anchor ?? toolbarAnchor('symbol')), { enabled: has }),
+  // The equation editor on the selected equation (or a new one when none is selected).
+  editEquation: C('cmd.editEquation', 'equationEdit', () => insertEquation(state.object?.classList?.contains('math') && state.object.isConnected ? state.object : null), { enabled: has }),
+  symbol: C('cmd.symbol', 'symbol', () => insertSymbols(), { enabled: has }),
   link: C('cmd.link', 'link', () => insertLink(), { key: 'Ctrl+K', enabled: has }),
   unlink: C('cmd.unlink', 'unlink', () => edit('unlink', () => document.execCommand('unlink')), { enabled: has }),
   bookmark: C('cmd.bookmark', 'bookmark', () => insertBookmark(), { enabled: has }),
@@ -1092,8 +1230,8 @@ const commands = {
   fieldTitle: C('field.title', 'docProps', () => insertField('title'), { enabled: has }),
   fieldAuthor: C('field.author', 'user', () => insertField('author'), { enabled: has }),
   fieldFile: C('field.filename', 'file', () => insertField('filename'), { enabled: has }),
-  editHeader: C('cmd.editHeader', 'header', () => { const v = view(); v.editPart(v.currentPage(), v.currentPage() === 0 && activeDoc().model.differentFirst ? 'firstHeader' : 'header'); }, { enabled: () => onDoc() && state.settings.view === 'print' }),
-  editFooter: C('cmd.editFooter', 'footer', () => { const v = view(); v.editPart(v.currentPage(), v.currentPage() === 0 && activeDoc().model.differentFirst ? 'firstFooter' : 'footer'); }, { enabled: () => onDoc() && state.settings.view === 'print' }),
+  editHeader: C('cmd.editHeader', 'header', () => { const v = view(); v.editPart(v.currentPage(), v.partFor(v.currentPage(), 'header')); }, { enabled: () => onDoc() && state.settings.view === 'print' }),
+  editFooter: C('cmd.editFooter', 'footer', () => { const v = view(); v.editPart(v.currentPage(), v.partFor(v.currentPage(), 'footer')); }, { enabled: () => onDoc() && state.settings.view === 'print' }),
   closeHeader: C('cmd.closeHeader', 'check', () => view()?.finishPartEdit(), { enabled: () => Boolean(view()?.editingPart) }),
   // format: characters
   bold: mark('bold', 'cmd.bold', 'bold', 'Ctrl+B'),
@@ -1102,6 +1240,9 @@ const commands = {
   strike: mark('strikeThrough', 'cmd.strike', 'strike', 'Ctrl+Shift+X'),
   superscript: mark('superscript', 'cmd.superscript', 'superscript', 'Ctrl+Shift+='),
   subscript: mark('subscript', 'cmd.subscript', 'subscript', 'Ctrl+='),
+  dropCap: C('cmd.dropCap', 'dropCap', () => edit('dropCap', (r) => fmt.setDropCap(r, fmt.currentDropCap(r) ? 0 : 3)), { enabled: has, checked: () => onDoc() && fmt.currentDropCap(editorRoot()) > 0 }),
+  keepNext: C('cmd.keepNext', 'keepNext', () => edit('keep', (r) => fmt.setKeep(r, 'keepNext', !fmt.currentKeep(r, 'keepNext'))), { enabled: has, checked: () => onDoc() && fmt.currentKeep(editorRoot(), 'keepNext') }),
+  hyphenate: C('cmd.hyphenate', 'hyphenate', () => changeModel('look', (m) => { m.look.hyphenate = !m.look.hyphenate; }), { enabled: () => Boolean(activeDoc()), checked: () => Boolean(activeDoc()?.model.look?.hyphenate) }),
   smallCaps: C('cmd.smallCaps', 'smallCaps', () => edit('smallCaps', (r) => fmt.styleSelection(r, 'font-variant', fmt.currentMarks().smallCaps ? 'normal' : 'small-caps')), { enabled: has }),
   allCaps: C('cmd.allCaps', 'caseChange', () => edit('caps', (r) => fmt.styleSelection(r, 'text-transform', fmt.currentMarks().caps ? 'none' : 'uppercase')), { key: 'Ctrl+Shift+A', enabled: has }),
   caseUpper: C('case.upper', 'caseChange', () => edit('case', () => fmt.changeCase('upper')), { enabled: has }),
@@ -1144,6 +1285,9 @@ const commands = {
   splitCell: C('cmd.splitCell', 'splitCell', () => edit('table', (r) => tables.splitCell(r) || tables.splitCellInto(r, 2)), { enabled: inTable }),
   sortAsc: C('cmd.sortAsc', 'sortRows', () => edit('table', (r) => tables.sortRows(r, false)), { enabled: inTable }),
   sortDesc: C('cmd.sortDesc', 'sortRows', () => edit('table', (r) => tables.sortRows(r, true)), { enabled: inTable }),
+  cellTop: C('cmd.cellTop', 'valignTop', () => edit('table', (r) => tables.setCellAlign(r, 'top')), { enabled: inTable, checked: () => cellVAlign() === 'top' }),
+  cellMiddle: C('cmd.cellMiddle', 'valignMiddle', () => edit('table', (r) => tables.setCellAlign(r, 'middle')), { enabled: inTable, checked: () => cellVAlign() === 'middle' }),
+  cellBottom: C('cmd.cellBottom', 'valignBottom', () => edit('table', (r) => tables.setCellAlign(r, 'bottom')), { enabled: inTable, checked: () => cellVAlign() === 'bottom' }),
   textToTable: C('cmd.textToTable', 'csvFile', () => edit('table', (r) => { const text = getSelection().toString(); const html = tables.textToTableHtml(text); if (!html) return false; document.execCommand('delete'); fmt.insertBlockHtml(r, html); return true; }), { enabled: has }),
   // review
   trackChanges: C('cmd.trackChanges', 'trackChanges', () => { updateSettings({ trackChanges: !state.settings.trackChanges }, { quiet: true }); notify('info', t(state.settings.trackChanges ? 'notice.trackOn' : 'notice.trackOff')); }, { key: 'Ctrl+Shift+E', checked: () => state.settings.trackChanges }),
@@ -1170,8 +1314,9 @@ const commands = {
   showMarks: C('cmd.showMarks', 'paragraphMark', () => updateSettings({ showMarks: !state.settings.showMarks }, { quiet: true }), { key: 'Ctrl+Shift+8', checked: () => state.settings.showMarks }),
   leftPanel: C('cmd.leftPanel', 'navigator', () => updateSettings({ leftOpen: !state.settings.leftOpen }, { quiet: true }), { key: 'Ctrl+Shift+1', checked: () => state.settings.leftOpen }),
   rightPanel: C('cmd.rightPanel', 'inspector', () => updateSettings({ rightOpen: !state.settings.rightOpen }, { quiet: true }), { key: 'Ctrl+Shift+2', checked: () => state.settings.rightOpen }),
+  bottomPanel: C('cmd.bottomPanel', 'bottomPanel', () => updateSettings({ bottomOpen: !state.settings.bottomOpen }, { quiet: true }), { key: 'Ctrl+Shift+3', checked: () => state.settings.bottomOpen }),
   statusBar: C('cmd.statusBar', 'statusBar', () => updateSettings({ showStatusBar: !state.settings.showStatusBar }, { quiet: true }), { checked: () => state.settings.showStatusBar }),
-  theme: C('cmd.theme', 'dice', () => updateSettings({ theme: randomThemeId(state.settings.theme) })),
+  theme: C('cmd.theme', 'palette', () => updateSettings({ theme: randomThemeId(state.settings.theme) })),
   themeMenu: C('cmd.themeMenu', 'palette', (anchor) => themeMenu(anchor)),
   language: C('cmd.language', 'globe', () => updateSettings({ language: lang() === 'ko' ? 'en' : 'ko' }), { key: 'Ctrl+Shift+K' }),
   // help
@@ -1179,6 +1324,13 @@ const commands = {
   shortcuts: C('cmd.shortcuts', 'keyboard', () => openShortcuts(appApi)),
   about: C('cmd.about', 'info', () => openAbout(appApi)),
 };
+
+/** The vertical alignment of the table cell the caret is in ('top' when it has none). */
+function cellVAlign() {
+  if (!onDoc()) return '';
+  const at = tables.caretCell(editorRoot());
+  return at ? (at.cell.style.verticalAlign || 'top') : '';
+}
 
 function currentAlign() {
   const r = fmt.editableRoot(lastRange?.startContainer);
@@ -1191,33 +1343,22 @@ function currentListKind() {
   return !list ? null : list.task ? 'check' : list.ordered ? 'number' : 'bullet';
 }
 
+/** Edit → Paste (and Paste as text): what the clipboard holds, read through the page or the OS. */
 async function pasteFromClipboard(plain) {
-  const r = editorRoot();
-  if (!r) return;
+  if (!editorRoot()) return;
+  let clip;
   try {
-    if (!plain) {
-      const items = await navigator.clipboard.read();
-      for (const item of items) {
-        const image = item.types.find((type) => type.startsWith('image/'));
-        if (image) {
-          const blob = await item.getType(image);
-          const url = await new Promise((resolve) => { const reader = new FileReader(); reader.onload = () => resolve(reader.result); reader.readAsDataURL(blob); });
-          await insertPictureUrl(url);
-          return;
-        }
-        if (item.types.includes('text/html')) {
-          const html = await (await item.getType('text/html')).text();
-          const parts = await native.core('toEditor', { doc: await native.core('fromHtml', { html }) });
-          edit('paste', () => fmt.insertHtml(parts.body));
-          return;
-        }
-      }
-    }
-    const text = await navigator.clipboard.readText();
-    edit('paste', () => fmt.insertText(text));
+    clip = await readClipboard();
   } catch {
     notify('warning', t('notice.pasteKeys'));
+    return;
   }
+  const choice = plain ? (clip.text ? 'text' : '') : pasteChoice({ html: clip.html, text: clip.text, picture: Boolean(clip.picture) });
+  editorRoot();
+  if (choice === 'html') await pasteHtml(clip.html).catch(showError);
+  else if (choice === 'picture') await insertPictureUrl(clip.picture);
+  else if (choice === 'text') edit('paste', () => fmt.insertText(clip.text));
+  else notify('info', t('notice.clipboardEmpty'));
 }
 
 async function goToPage() {
@@ -1299,8 +1440,8 @@ function menus() {
       { label: t('cmd.insertTable'), icon: 'table', disabled: !onDoc(), run: () => tableGridMenu(root.querySelector('[data-menu="insert"]')) },
       ...menuItems(['picture']),
       { label: t('cmd.shapes'), icon: 'shapes', items: SHAPES.map((kind) => ({ label: t(`shape.${kind}`), icon: 'rectTool', disabled: !onDoc(), run: () => insertShape(kind) })) },
-      ...menuItems(['textBox', 'equation']),
-      { label: t('cmd.symbol'), icon: 'symbol', items: SYMBOLS.slice(0, 30).map((s) => ({ label: s, flag: `<span class="menu-symbol">${s}</span>`, disabled: !onDoc(), run: () => edit('symbol', () => fmt.insertText(s)) })) },
+      ...menuItems(['textBox', 'equation', 'editEquation']),
+      ...menuItems(['symbol']),
       'sep',
       ...menuItems(['link', 'bookmark', 'crossRef', 'sep', 'footnote', 'endnote', 'comment', 'sep', 'toc', 'updateToc', 'sep']),
       { label: t('submenu.headerFooter'), icon: 'header', items: menuItems(['editHeader', 'editFooter', 'closeHeader', 'sep', 'pageNumber', 'pageNumberTotal']) },
@@ -1311,7 +1452,7 @@ function menus() {
       'sep',
       { label: t('submenu.font'), icon: 'font', items: menuItems(['bold', 'italic', 'underline', 'strike', 'sep', 'superscript', 'subscript', 'smallCaps', 'allCaps', 'sep', 'fontGrow', 'fontShrink', 'sep', 'textColor', 'highlight']) },
       { label: t('submenu.case'), icon: 'caseChange', items: menuItems(['caseUpper', 'caseLower', 'caseTitle', 'caseSentence']) },
-      { label: t('submenu.paragraph'), icon: 'paragraphMark', items: menuItems(['alignLeft', 'alignCenter', 'alignRight', 'alignJustify', 'sep', 'indent', 'outdent', 'lineSpacing']) },
+      { label: t('submenu.paragraph'), icon: 'paragraphMark', items: menuItems(['alignLeft', 'alignCenter', 'alignRight', 'alignJustify', 'sep', 'indent', 'outdent', 'lineSpacing', 'sep', 'dropCap', 'keepNext', 'hyphenate']) },
       { label: t('submenu.lists'), icon: 'listBullet', items: menuItems(['bullets', 'numbering', 'checklist']) },
       'sep',
       { label: t('submenu.page'), icon: 'pageSetup', items: [
@@ -1325,12 +1466,12 @@ function menus() {
       { label: `${t('panel.layout')}…`, icon: 'pageSetup', disabled: !onDoc(), run: () => openPanel('right', 'layout') },
       ...menuItems(['sep', 'formatPainter', 'clearFormat']),
     ],
-    table: menuItems(['insertTable', 'textToTable', 'sep', 'rowAbove', 'rowBelow', 'colLeft', 'colRight', 'sep', 'deleteRow', 'deleteCol', 'deleteTable', 'sep', 'mergeRight', 'mergeDown', 'splitCell', 'sep', 'sortAsc', 'sortDesc']),
+    table: menuItems(['insertTable', 'textToTable', 'sep', 'rowAbove', 'rowBelow', 'colLeft', 'colRight', 'sep', 'deleteRow', 'deleteCol', 'deleteTable', 'sep', 'mergeRight', 'mergeDown', 'splitCell', 'sep', 'cellTop', 'cellMiddle', 'cellBottom', 'sep', 'sortAsc', 'sortDesc']),
     review: menuItems(['trackChanges', 'sep', 'acceptChange', 'rejectChange', 'acceptAll', 'rejectAll', 'nextChange', 'prevChange', 'sep', 'comment', 'deleteComments', 'sep', 'spellcheck', 'wordCount']),
     view: [
       ...menuItems(['viewPrint', 'viewWeb', 'focusMode', 'sep']),
       { label: t('submenu.zoom'), icon: 'zoomIn', items: menuItems(['zoomIn', 'zoomOut', 'zoom100', 'sep', 'fitWidth', 'fitPage']) },
-      ...menuItems(['sep', 'showRuler', 'showMarks', 'leftPanel', 'rightPanel', 'statusBar', 'sep']),
+      ...menuItems(['sep', 'showRuler', 'showMarks', 'leftPanel', 'rightPanel', 'bottomPanel', 'statusBar', 'sep']),
       { label: `${t('cmd.themeMenu')}…`, icon: 'palette', run: () => themeMenu() },
       ...menuItems(['language', 'sep', 'home']),
     ],
@@ -1368,6 +1509,8 @@ function renderShell() {
             <div id="tabs"></div>
             <div id="ruler" aria-hidden="true"></div>
             <div id="doc-host"></div>
+            <div class="splitter bottom-split" data-split="bottom" title="${escapeHtml(t('tip.panelSplitter'))}" role="separator" aria-orientation="horizontal"></div>
+            <section id="bottom-panel" aria-label="${escapeHtml(t('panel.bottom'))}"></section>
             <div class="drop-overlay" aria-hidden="true"><div>${icon('drop')}<span>${escapeHtml(t('drop.hint'))}</span></div></div>
           </section>
           <div class="splitter vertical panel-split" data-split="right" title="${escapeHtml(t('tip.panelSplitter'))}" role="separator" aria-orientation="vertical"></div>
@@ -1398,12 +1541,15 @@ function renderChrome() {
   root.classList.toggle('focus-mode', state.focusMode);
   root.style.setProperty('--left-width', `${s.leftWidth}px`);
   root.style.setProperty('--right-width', `${s.rightWidth}px`);
+  root.classList.toggle('bottom-closed', !s.bottomOpen);
+  root.style.setProperty('--bottom-height', `${s.bottomHeight}px`);
   renderMenubar();
   renderToolbarState();
   renderFormatState();
   renderTabs();
   renderLeftPanel();
   renderRightPanel();
+  renderBottom();
   renderStatus();
   renderRuler();
   updateTitle();
@@ -1436,7 +1582,7 @@ function renderMenubar() {
   const button = (id, glyph, key) => `<button class="window-button ${id === 'close' ? 'close' : ''}" data-window="${id}" title="${escapeHtml(t(key))}" aria-label="${escapeHtml(t(key))}">${icon(glyph)}</button>`;
   const controls = desktop ? `<div class="window-controls">${button('minimize', 'winMinimize', 'window.minimize')}${state.maximized ? button('maximize', 'winRestore', 'window.restore') : button('maximize', 'winMaximize', 'window.maximize')}${button('close', 'winClose', 'window.close')}</div>` : '';
   const panelButton = (id) => `<button class="titlebar-button ${commands[id].checked() ? 'active' : ''}" data-command="${id}" aria-pressed="${commands[id].checked()}" title="${escapeHtml(commandTip(id))}" aria-label="${escapeHtml(t(commands[id].label))}">${icon(commands[id].icon)}</button>`;
-  const panels = onStart ? '' : `<div class="titlebar-panels" role="group" aria-label="${escapeHtml(t('panel.panels'))}">${['leftPanel', 'rightPanel'].map(panelButton).join('')}</div>`;
+  const panels = onStart ? '' : `<div class="titlebar-panels" role="group" aria-label="${escapeHtml(t('panel.panels'))}">${['leftPanel', 'bottomPanel', 'rightPanel'].map(panelButton).join('')}</div>`;
   const open = menuKey();
   menubar.innerHTML = brand + home + Object.keys(MENU_ICONS).map((name) => `
     <button class="menubar-item ${open === name ? 'open' : ''}" data-menu="${name}" role="menuitem" aria-haspopup="true" title="${escapeHtml(t(`menu.${name}`))}">${icon(MENU_ICONS[name])}<span>${escapeHtml(t(`menu.${name}`))}</span></button>`).join('')
@@ -1464,7 +1610,7 @@ const TOOLBAR = [
   ['new', 'open', 'save', 'print'],
   ['undo', 'redo'],
   ['cut', 'copy', 'paste', 'formatPainter'],
-  ['tableSplit', 'picture', 'shapes', 'textBox', 'equation', 'symbol'],
+  ['tableSplit', 'picture', 'shapes', 'textBox', 'equation', 'editEquation', 'symbol'],
   ['link', 'footnote', 'comment', 'toc', 'pageBreak', 'editHeader'],
   ['trackChanges', 'find'],
   ['zoom', 'viewPrint', 'viewWeb'],
@@ -1519,6 +1665,7 @@ function renderFormatbar() {
         <span class="stepper fb-size" title="${escapeHtml(t('tip.fontSize'))}">
           <button class="tool-button stepper-button-tool" data-command="fontShrink" title="${escapeHtml(commandTip('fontShrink'))}" aria-label="${escapeHtml(t('cmd.fontShrink'))}">${icon('minus')}</button>
           <input class="stepper-value" id="fb-size" type="text" inputmode="decimal" value="11" aria-label="${escapeHtml(t('tip.fontSize'))}" />
+          <span class="stepper-unit" aria-hidden="true">pt</span>
           <button class="tool-button stepper-button-tool" data-command="fontGrow" title="${escapeHtml(commandTip('fontGrow'))}" aria-label="${escapeHtml(t('cmd.fontGrow'))}">${icon('plus')}</button>
         </span>
       </div>
@@ -1615,7 +1762,37 @@ function renderTabs() {
   const host = root.querySelector('#tabs');
   if (!host) return;
   host.innerHTML = `<div class="tab-strip" role="tablist">${state.docs.map((doc) => `<div class="tab ${doc.id === state.activeId ? 'active' : ''} ${isDirty(doc) || doc.typingDirty ? 'dirty' : ''}" data-tab="${doc.id}" role="tab" aria-selected="${doc.id === state.activeId}" title="${escapeHtml(doc.path ?? doc.name)}">${icon(fileIcon(doc.path ?? `${doc.name}.mdoc`), 'icon tiny')}<span class="tab-name">${escapeHtml(doc.name)}</span><span class="tab-dirty">●</span><button class="tab-close" data-tab-close="${doc.id}" title="${escapeHtml(t('cmd.closeTab'))}" aria-label="${escapeHtml(t('cmd.closeTab'))}">${icon('close')}</button></div>`).join('')}</div>
-    <button class="tab-add" data-command="new" title="${escapeHtml(commandTip('new'))}" aria-label="${escapeHtml(t('cmd.new'))}">${icon('plus')}</button>`;
+    <span class="tab-tools">
+      <button class="tab-scroll" data-tab-scroll="-1" title="${escapeHtml(t('tip.tabsLeft'))}" aria-label="${escapeHtml(t('tip.tabsLeft'))}">${icon('chevronLeft')}</button>
+      <button class="tab-scroll" data-tab-scroll="1" title="${escapeHtml(t('tip.tabsRight'))}" aria-label="${escapeHtml(t('tip.tabsRight'))}">${icon('chevronRight')}</button>
+      <button class="tab-add" data-command="new" title="${escapeHtml(commandTip('new'))}" aria-label="${escapeHtml(t('cmd.new'))}">${icon('plus')}</button>
+    </span>`;
+  const strip = host.querySelector('.tab-strip');
+  strip.addEventListener('scroll', () => updateTabScroll(host), { passive: true });
+  strip.addEventListener('wheel', (event) => { if (strip.scrollWidth > strip.clientWidth) { event.preventDefault(); strip.scrollLeft += event.deltaY || event.deltaX; } }, { passive: false });
+  // The active tab is always in view.
+  const active = strip.querySelector('.tab.active');
+  if (active) {
+    if (active.offsetLeft < strip.scrollLeft) strip.scrollLeft = active.offsetLeft;
+    else if (active.offsetLeft + active.offsetWidth > strip.scrollLeft + strip.clientWidth) strip.scrollLeft = active.offsetLeft + active.offsetWidth - strip.clientWidth;
+  }
+  updateTabScroll(host);
+}
+
+/** The < and > buttons of the tab strip: usable only when there are tabs out of view on that side. */
+function updateTabScroll(host = root.querySelector('#tabs')) {
+  const strip = host?.querySelector('.tab-strip');
+  if (!strip) return;
+  const [left, right] = host.querySelectorAll('[data-tab-scroll]');
+  left.disabled = strip.scrollLeft <= 0;
+  right.disabled = strip.scrollLeft + strip.clientWidth >= strip.scrollWidth - 1;
+}
+
+/** Scrolls the tab strip by about a tab's width. */
+function scrollTabs(direction) {
+  const strip = root.querySelector('#tabs .tab-strip');
+  if (!strip) return;
+  strip.scrollBy({ left: direction * Math.max(120, strip.clientWidth * 0.6), behavior: 'smooth' });
 }
 
 const appApi = {
@@ -1649,14 +1826,57 @@ const appApi = {
   colorMenu,
   pickColor,
   insertEquation,
+  insertEquationTex,
   insertPictureFile,
+  insertShape,
+  insertText: (text) => edit('symbol', () => fmt.insertText(text)),
+  insertHtml: (label, html) => edit(label, () => fmt.insertHtml(html)),
   renderRightPanel: () => renderRightPanel(),
   renderLeftPanel: () => renderLeftPanel(),
   renderRuler: () => renderRuler(),
   authorName,
   showError,
   selectedObject: () => state.object,
+  goHistory,
+  showComment,
+  revealElement,
 };
+
+/** The bottom panel's History: back or forward to a step of the active document. */
+function goHistory(index) {
+  const doc = activeDoc();
+  if (!doc) return;
+  flushTyping();
+  const step = doc.history.go(index);
+  if (step) applyStep(doc, step);
+}
+
+/** Selects a comment's text and opens it in the Review panel. */
+function showComment(id) {
+  const v = view();
+  if (!v) return;
+  const span = selectComment(v.body, id);
+  if (span) { rememberRange(); v.reveal(span); }
+  updateSettings({ rightOpen: true, rightTab: 'review' }, { quiet: true });
+}
+
+/** Scrolls to an element of the text and puts the caret at its start (or selects a picture). */
+function revealElement(el) {
+  const v = view();
+  if (!v || !el) return;
+  const range = document.createRange();
+  if (el.tagName === 'IMG' || el.tagName === 'TABLE') range.selectNode(el); else { range.selectNodeContents(el); range.collapse(true); }
+  getSelection().removeAllRanges();
+  getSelection().addRange(range);
+  rememberRange();
+  v.reveal(el);
+}
+
+function renderBottom() {
+  const host = root.querySelector('#bottom-panel');
+  if (!host || (state.showStart && !state.transitioning)) return;
+  renderBottomPanel(appApi, host);
+}
 
 function rememberPanelFocus(host) {
   const el = document.activeElement;
@@ -1968,6 +2188,8 @@ function wireEvents() {
     if (speed) { updateSettings({ transitionMs: Number(speed.dataset.startTransitionSpeed) }, { quiet: true }); previewTransition(); return; }
     const start = target.closest('[data-start]');
     if (start && root.querySelector('#start-page').contains(start)) { onStartAction(start).catch(showError); return; }
+    const tabScroll = target.closest('[data-tab-scroll]');
+    if (tabScroll) { scrollTabs(Number(tabScroll.dataset.tabScroll)); return; }
     const tabClose = target.closest('[data-tab-close]');
     if (tabClose) { event.stopPropagation(); closeDocument(state.docs.find((doc) => doc.id === Number(tabClose.dataset.tabClose))).catch(showError); return; }
     const tab = target.closest('[data-tab]');
@@ -1976,6 +2198,7 @@ function wireEvents() {
     if (menu && root.querySelector('#menubar').contains(menu)) { if (menuKey() === menu.dataset.menu) closeMenu(); else openMenubarMenu(menu.dataset.menu); return; }
     if (root.querySelector('#left-panel')?.contains(target) && navigatorClick(appApi, event)) return;
     if (root.querySelector('#right-panel')?.contains(target) && inspectorClick(appApi, event)) return;
+    if (root.querySelector('#bottom-panel')?.contains(target) && bottomPanelClick(appApi, event)) return;
     const command = target.closest('[data-command]');
     if (command) {
       const id = command.dataset.command;
@@ -2056,14 +2279,32 @@ function wireEvents() {
       rememberRange();
       const cell = tables.caretCell(fmt.editableRoot(event.target) ?? view().body);
       const items = menuItems(['cut', 'copy', 'paste', 'pasteText', 'sep', 'link', 'comment', 'sep', 'bold', 'italic', 'underline', 'clearFormat', 'sep', 'formatPainter']);
-      if (cell) items.push('sep', { label: t('menu.table'), icon: 'table', items: menuItems(['rowAbove', 'rowBelow', 'colLeft', 'colRight', 'sep', 'deleteRow', 'deleteCol', 'deleteTable', 'sep', 'mergeRight', 'mergeDown', 'splitCell', 'sep', 'sortAsc', 'sortDesc']) });
+      // Alignment: left, centre, right and justified, and in a table cell also top, middle and bottom.
+      if (cell) items.push('sep', ...menuItems(['alignLeft', 'alignCenter', 'alignRight', 'alignJustify', 'sep', 'cellTop', 'cellMiddle', 'cellBottom']));
+      else items.push('sep', { label: t('submenu.align'), icon: 'alignCenter', items: menuItems(['alignLeft', 'alignCenter', 'alignRight', 'alignJustify']) });
+      if (cell) items.push('sep', { label: t('menu.table'), icon: 'table', items: menuItems(['rowAbove', 'rowBelow', 'colLeft', 'colRight', 'sep', 'deleteRow', 'deleteCol', 'deleteTable', 'sep', 'mergeRight', 'mergeDown', 'splitCell', 'sep', 'cellTop', 'cellMiddle', 'cellBottom', 'sep', 'sortAsc', 'sortDesc']) });
       const change = review.changeAt(fmt.editableRoot(event.target) ?? view().body);
       if (change) items.push('sep', ...menuItems(['acceptChange', 'rejectChange']));
       const math = event.target.closest('.math');
       if (math) items.push('sep', { label: t('cmd.editEquation'), icon: 'equation', run: () => insertEquation(math) });
+      // A picture: how the text goes around it, and where it sits.
+      const picture = event.target.closest('.doc-body img, .doc-notes img');
+      if (picture) {
+        view().selectObject(picture);
+        const place = placementOf(picture);
+        const apply = (change) => () => { flushTyping(); setPlacement(picture, change); view().layout(); view().placeFrame(); commit('wrap'); renderRightPanel(); };
+        const aligns = place.wrap === 'square' ? ['left', 'right'] : place.wrap === 'topBottom' ? ['left', 'center', 'right'] : [];
+        items.push('sep', { label: t('submenu.wrap'), icon: 'imageWrap', items: [
+          ...WRAPS.map((id) => ({ label: t(`wrap.${id}`), icon: WRAP_ICONS[id], checked: place.wrap === id, run: apply({ wrap: id }) })),
+          ...(aligns.length ? ['sep', ...aligns.map((id) => ({ label: t(`wrap.align.${id}`), icon: { left: 'alignLeft', center: 'alignCenter', right: 'alignRight' }[id], checked: place.align === id, run: apply({ align: id }) }))] : []),
+        ] });
+      }
       showMenu(items, { left: event.clientX, top: event.clientY });
     }
   });
+  // Copy / cut of a selected picture, shape or equation (text selections are the browser's own).
+  document.addEventListener('copy', (event) => onCopyObject(event, false));
+  document.addEventListener('cut', (event) => onCopyObject(event, true));
   root.addEventListener('dblclick', (event) => {
     if (event.target.closest('.tab-strip') && !event.target.closest('[data-tab]')) run('new');
     const math = event.target.closest('.doc-body .math');
@@ -2099,7 +2340,7 @@ function wireEvents() {
     }, 120);
   });
   globalThis.matchMedia?.('(prefers-color-scheme: dark)').addEventListener?.('change', () => { if (state.settings.theme === 'system') updateSettings({ theme: 'system' }, { quiet: true }); });
-  window.addEventListener('resize', () => { renderRuler(); if (state.settings.view === 'web') view()?.layout(); });
+  window.addEventListener('resize', () => { updateTabScroll(); renderRuler(); if (state.settings.view === 'web') view()?.layout(); });
   window.addEventListener('beforeunload', () => saveSession());
   setInterval(autoSave, 15000);
 }
@@ -2118,6 +2359,7 @@ async function autoSave() {
 
 function startSplit(event, which) {
   event.preventDefault();
+  if (which === 'bottom') { startBottomSplit(event); return; }
   const startX = event.clientX;
   const key = which === 'left' ? 'leftWidth' : 'rightWidth';
   const start = state.settings[key];
@@ -2131,6 +2373,29 @@ function startSplit(event, which) {
   };
   const up = () => {
     document.body.classList.remove('splitting');
+    removeEventListener('pointermove', move);
+    removeEventListener('pointerup', up);
+    storeSettings(store, state.settings);
+    view()?.applySize();
+  };
+  addEventListener('pointermove', move);
+  addEventListener('pointerup', up);
+}
+
+/** Dragging the line above the bottom panel: its height (kept in the settings). */
+function startBottomSplit(event) {
+  const startY = event.clientY;
+  const start = state.settings.bottomHeight;
+  const center = root.querySelector('#center');
+  document.body.classList.add('splitting-v');
+  const move = (e) => {
+    const most = Math.max(90, Math.min(520, (center?.clientHeight ?? 600) - 160));
+    const height = Math.round(Math.min(most, Math.max(90, start - (e.clientY - startY))));
+    state.settings.bottomHeight = height;
+    root.style.setProperty('--bottom-height', `${height}px`);
+  };
+  const up = () => {
+    document.body.classList.remove('splitting-v');
     removeEventListener('pointermove', move);
     removeEventListener('pointerup', up);
     storeSettings(store, state.settings);
@@ -2164,7 +2429,7 @@ async function boot() {
       if (maximized !== state.maximized) { state.maximized = maximized; renderMenubar(); }
     });
     native.onCloseRequested(() => requestExit().then(() => false));
-    const allowed = new Set(['updateSettings', 'notify']);
+    const allowed = new Set(['updateSettings', 'notify', 'insertEquationTex']);
     tauriApi('event').then(({ listen }) => listen('app-call', (event) => {
       const { method, args } = event.payload ?? {};
       if (allowed.has(method)) appApi[method](...(args ?? []));

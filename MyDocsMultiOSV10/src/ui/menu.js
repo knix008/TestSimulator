@@ -44,7 +44,8 @@ function place(panel, rect, { side = false } = {}) {
 function openPanel(items, rect, depth, side) {
   const host = ensureLayer();
   const panel = document.createElement('div');
-  panel.className = 'popup-menu in-page';
+  // A menu with nothing to tick has no tick column: its icons start at the left edge.
+  panel.className = `popup-menu in-page ${items.some((item) => item !== 'sep' && item.checked !== undefined) ? 'has-checks' : 'no-checks'}`;
   panel.setAttribute('role', 'menu');
   panel.dataset.depth = String(depth);
   panel.innerHTML = panelHtml(items);

@@ -8,7 +8,8 @@ xtask/target/
 # The Rust core as WebAssembly (cargo xtask wasm; made by web, start, serve and test)
 public/docscore.wasm
 
-# Installers (cargo xtask build win / mac / linux / web / all)
+# Installers (cargo xtask build win / mac / linux / web / all, build-*.cmd / build-*.sh).
+# They are collected in release/ and copied to this folder.
 release/
 /MyDocs-*.exe
 /MyDocs-*.msi
@@ -16,11 +17,18 @@ release/
 /MyDocs-*.deb
 /MyDocs-*.rpm
 /MyDocs-*.AppImage
+/MyDocs-*.app/
+/MyDocs-*.tar.gz
+/MyDocs-*.sig
 /MyDocs-Web-*.zip
+# Mobile icon sets `cargo tauri icon` writes (the desktop app does not use them)
+src-tauri/icons/android/
+src-tauri/icons/ios/
 
 # Test runs (cargo xtask test)
 test-results/
 *.log
+*.tmp
 
 # Editors and OS files
 .vscode/*

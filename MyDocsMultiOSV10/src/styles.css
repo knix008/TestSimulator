@@ -103,6 +103,20 @@ html.is-popup #app { min-width: 0; display: block; }
   width: 62px; min-width: 0; text-align: center; font-variant-numeric: tabular-nums; font-weight: 600;
   border: 0 !important; border-left: 1px solid var(--border) !important; border-right: 1px solid var(--border) !important; border-radius: 0 !important; background: var(--surface) !important; padding: 2px 4px !important;
 }
+/* Soft edges: the steppers' lines are a lighter shade of the border colour. */
+.stepper { border-color: color-mix(in srgb, var(--border) 70%, transparent); }
+.stepper .stepper-value { border-left-color: color-mix(in srgb, var(--border) 55%, transparent) !important; border-right-color: color-mix(in srgb, var(--border) 55%, transparent) !important; }
+.stepper .stepper-unit { border-right-color: color-mix(in srgb, var(--border) 55%, transparent); }
+/* slider steppers: [−]━━●━━[+] — small round buttons without a frame of their own */
+.range-stepper { display: inline-flex; align-items: center; gap: 6px; flex: none; }
+.range-stepper input[type="range"] { flex: 1 1 auto; min-width: 0; }
+.range-step {
+  display: grid; place-items: center; width: 24px; height: 24px; padding: 0; flex: none;
+  border: 1px solid color-mix(in srgb, var(--border) 70%, transparent); border-radius: 50%;
+  background: var(--surface2); color: var(--text); cursor: pointer; box-shadow: none;
+}
+.range-step .icon { width: 12px; height: 12px; }
+.range-step:hover:not(:disabled) { background: var(--hover); color: var(--accent); border-color: var(--accent); }
 .toolbar-zoom { height: 30px; }
 .toolbar-zoom .stepper-button-tool { width: 26px; height: 28px; }
 .toolbar-zoom .stepper-value { width: 52px; }
@@ -1621,6 +1635,11 @@ select.dd-select { background-repeat: no-repeat; background-position: 8px center
 .start-hero { display: flex; }
 .start-card-hero > .card-body { display: flex; flex-wrap: wrap; align-items: center; gap: 18px; row-gap: 12px; }
 .start-hero-text { flex: 1 1 260px; min-width: 0; }
+/* The program card is drawn at the right: the icon, name and tagline, then the buttons, all against the right edge. */
+.start-card-hero > .card-body { width: 100%; justify-content: flex-end; }
+.start-card-hero .start-hero-text { flex: 0 1 auto; text-align: right; }
+.start-card-hero .start-hero-text h1 { justify-content: flex-end; }
+.start-card-hero .start-hero-actions { margin-left: 0; justify-content: flex-end; }
 .start-hero-text h1 { display: flex; align-items: baseline; gap: 10px; margin: 0; font-size: 1.9em; line-height: 1.2; }
 .start-hero-text p { margin: 4px 0 0; color: var(--muted); line-height: 1.5; }
 

@@ -16,7 +16,7 @@ tauri-build = { version = "2", features = [] }
 # The document core: every reader and writer, called natively.
 docscore = { path = "../crates/docscore" }
 base64 = "0.22"
-arboard = { version = "3.6", default-features = false }
+arboard = { version = "3.6", default-features = false, features = ["image-data"] }
 fontdb = "0.23"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

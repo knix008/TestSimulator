@@ -8,6 +8,7 @@ pub mod api;
 pub mod editor;
 pub mod export;
 pub mod import;
+pub mod math;
 pub mod mdoc;
 pub mod model;
 pub mod templates;

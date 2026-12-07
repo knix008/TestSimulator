@@ -77,4 +77,13 @@ export default {
   'mdtags.br': '줄 바꿈 (문단 안에서)', 'mdtags.clear': '서식 지우기', 'mdtags.ul': '글머리 기호 목록', 'mdtags.ol': '번호 목록', 'mdtags.task': '할 일 목록', 'mdtags.quote': '인용',
   'mdtags.codeBlock': '코드 블록', 'mdtags.table': '표', 'mdtags.hr': '구분선', 'mdtags.kbd': '키보드 키', 'mdtags.mark': '형광펜', 'mdtags.u': '밑줄', 'mdtags.sup': '위 첨자', 'mdtags.sub': '아래 첨자',
   'wysiwyg.note': '보이는 대로 고치면 Markdown 으로 저장됩니다', 'wysiwyg.placeholder': '여기에 쓰세요…',
+  // The print window: page numbers, header and footer, the document's page setup
+  'print.docSetup': '문서 쪽 설정', 'print.docSetupNote': '문서의 용지({w} × {h} mm)와 여백(위 {t}, 오른쪽 {r}, 아래 {b}, 왼쪽 {l} mm)을 씁니다. 끄면 여기서 고릅니다.', 'print.headerFooter': '쪽 번호·머리글·바닥글',
+  'print.pageNumbers': '쪽 번호', 'print.numberFormat': '번호 형식', 'print.pageN': '{n}쪽',
+  'print.pn.none': '없음', 'print.pn.bottomCenter': '아래 가운데', 'print.pn.bottomRight': '아래 오른쪽',
+  'print.pn.bottomLeft': '아래 왼쪽', 'print.pn.topCenter': '위 가운데', 'print.pn.topRight': '위 오른쪽',
+  'print.pn.topLeft': '위 왼쪽', 'print.header': '머리글', 'print.footer': '바닥글',
+  'print.hf.none': '없음', 'print.hf.title': '제목', 'print.hf.date': '날짜',
+  'print.hf.titleDate': '제목과 날짜', 'print.range.odd': '홀수 쪽', 'print.range.even': '짝수 쪽',
+  'print.sheetOf': '{total}장 중 {n}장',
 };

@@ -46,14 +46,15 @@ function dim(label, on) {
 /**
  * Opens dialog `kind` in its own window and waits for its answer.
  * size: { width, height } (the page fits the height to its content unless fixed), resizable.
+ * modeless: this window is not dimmed and stays usable; onOpen(label) once the window is there.
  */
-export async function runInWindow(kind, params, { title, width, height, resizable = false, fixed = false }) {
+export async function runInWindow(kind, params, { title, width, height, resizable = false, fixed = false, modeless = false, onOpen }) {
   await ensureListener();
   const win = await currentWindow();
   const id = Math.random().toString(36).slice(2, 10);
   const label = `dlg-${kind}-${id}`;
   const answer = new Promise((resolve) => pending.set(id, resolve));
-  dim(label, true);
+  if (!modeless) dim(label, true);
   try {
     await native.openDialogWindow({ label, owner: win.label, title, width, height, resizable, init: JSON.stringify({ id, kind, params, owner: win.label, title, width, height, fixed }) });
   } catch (error) {
@@ -61,6 +62,7 @@ export async function runInWindow(kind, params, { title, width, height, resizabl
     dim(label, false);
     throw error;
   }
+  onOpen?.(label);
   try {
     return await answer;
   } finally {

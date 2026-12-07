@@ -6,6 +6,8 @@ use crate::model::*;
 use crate::util::{self, html_escape};
 
 pub const CSS: &str = r#"
+p:has(img[data-wrap="behind"]), p:has(img[data-wrap="front"]), li:has(img[data-wrap="behind"]), li:has(img[data-wrap="front"]), h1:has(img[data-wrap]), h2:has(img[data-wrap]), h3:has(img[data-wrap]) { position: relative; }
+body { isolation: isolate; }
 body { font-family: 'Segoe UI', 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif; font-size: 11pt; line-height: 1.45; color: #1f1f1f; max-width: 820px; margin: 2rem auto; padding: 0 1.5rem; }
 h1, h2, h3, h4, h5, h6 { line-height: 1.25; margin: 1.1em 0 .45em; }
 h1 { font-size: 20pt; color: #1f3864; } h2 { font-size: 16pt; color: #2f5496; } h3 { font-size: 13pt; color: #1f3864; }
@@ -227,6 +229,12 @@ pub fn paragraph_style(p: &Paragraph) -> String {
     if p.page_break_before {
         style.push_str("break-before:page;");
     }
+    if p.keep_with_next {
+        style.push_str("break-after:avoid;");
+    }
+    if p.keep_lines {
+        style.push_str("break-inside:avoid;");
+    }
     if p.rtl {
         style.push_str("direction:rtl;");
     }
@@ -251,6 +259,9 @@ fn paragraph(ctx: &mut Ctx, p: &Paragraph, in_list: bool) -> String {
     let style = paragraph_style(p);
     if !style.is_empty() {
         attrs.push_str(&format!(" style=\"{style}\""));
+    }
+    if p.drop_cap > 0 {
+        attrs.push_str(&format!(" data-drop-cap=\"{}\"", p.drop_cap.min(10)));
     }
     let content = inlines(ctx, &p.inlines);
     let content = if content.is_empty() { "<br>".to_string() } else { content };
@@ -291,7 +302,8 @@ pub fn inlines(ctx: &Ctx, list: &[Inline]) -> String {
                 html_escape(id)
             )),
             Inline::Field { field } => out.push_str(&format!("<span class=\"field\" data-field=\"{}\">{}</span>", html_escape(field), html_escape(&field_text(ctx.doc, field)))),
-            Inline::Equation { tex } => out.push_str(&format!("<span class=\"math\" data-tex=\"{}\">{}</span>", html_escape(tex), html_escape(tex))),
+            // Drawn as MathML; the TeX it is written in stays with it.
+            Inline::Equation { tex } => out.push_str(&format!("<span class=\"math\" data-tex=\"{}\" contenteditable=\"false\">{}</span>", html_escape(tex), crate::math::to_mathml(tex, false))),
             Inline::Shape(shape) => out.push_str(&shape_html(shape)),
         }
     }
@@ -306,11 +318,37 @@ pub fn image_html(image: &Image) -> String {
     if image.height > 0.0 {
         style.push_str(&format!("height:{}pt;", util::round2(image.height)));
     }
-    if !image.float.is_empty() {
-        style.push_str(&format!("float:{};margin:{};", image.float, if image.float == "left" { "0 8pt 4pt 0" } else { "0 0 4pt 8pt" }));
+    let (wrap, align) = image.placement();
+    style.push_str(&placement_style(wrap, align, image.x, image.y, image.dist));
+    let mut data = String::new();
+    if wrap != "inline" {
+        data.push_str(&format!(" data-wrap=\"{wrap}\""));
+        if !align.is_empty() {
+            data.push_str(&format!(" data-align=\"{align}\""));
+        }
+        data.push_str(&format!(" data-x=\"{}\" data-y=\"{}\" data-dist=\"{}\"", util::round2(image.x), util::round2(image.y), util::round2(image.dist)));
     }
     let caption = if image.caption.is_empty() { String::new() } else { format!(" data-caption=\"{}\"", html_escape(&image.caption)) };
-    format!("<img src=\"{}\" alt=\"{}\" style=\"{style}\"{caption}>", html_escape(&image.src), html_escape(&image.alt))
+    format!("<img src=\"{}\" alt=\"{}\" style=\"{style}\"{data}{caption}>", html_escape(&image.src), html_escape(&image.alt))
+}
+
+/// The CSS of a picture's placement (the editor's editor/placement.js writes the same).
+pub fn placement_style(wrap: &str, align: &str, x: f32, y: f32, dist: f32) -> String {
+    let d = util::round2(dist.max(0.0));
+    match wrap {
+        "square" if align == "right" => format!("float:right;margin:0 0 {d}pt {d}pt;"),
+        "square" => format!("float:left;margin:0 {d}pt {d}pt 0;"),
+        "topBottom" => {
+            let (l, r) = match align {
+                "center" => ("auto", "auto"),
+                "right" => ("auto", "0"),
+                _ => ("0", "auto"),
+            };
+            format!("display:block;margin:{d}pt {r} {d}pt {l};")
+        }
+        "behind" | "front" => format!("position:absolute;left:{}pt;top:{}pt;z-index:{};", util::round2(x), util::round2(y), if wrap == "behind" { -1 } else { 3 }),
+        _ => String::new(),
+    }
 }
 
 pub fn shape_html(shape: &Shape) -> String {
@@ -409,10 +447,17 @@ fn table(ctx: &mut Ctx, t: &Table) -> String {
     if !t.style.is_empty() {
         attrs.push_str(&format!(" data-style=\"{}\"", html_escape(&t.style)));
     }
-    match t.align.as_str() {
-        "center" => attrs.push_str(" style=\"margin-left:auto;margin-right:auto\""),
-        "right" => attrs.push_str(" style=\"margin-left:auto\""),
-        _ => {}
+    let mut style = match t.align.as_str() {
+        "center" => "margin-left:auto;margin-right:auto;".to_string(),
+        "right" => "margin-left:auto;".to_string(),
+        _ => String::new(),
+    };
+    // Set column widths are exact (as in Word): a fixed layout as wide as the columns together.
+    if !t.widths.is_empty() {
+        style.push_str(&format!("width:{}pt;table-layout:fixed;", util::round2(t.widths.iter().sum())));
+    }
+    if !style.is_empty() {
+        attrs.push_str(&format!(" style=\"{style}\""));
     }
     let mut out = format!("<table{attrs}>");
     if !t.caption.is_empty() {

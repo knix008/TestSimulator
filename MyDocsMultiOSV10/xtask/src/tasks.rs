@@ -137,10 +137,32 @@ pub fn build(target: &str) -> Result<()> {
             _ => "deb,rpm,appimage",
         };
         println!("> cargo tauri build --bundles {bundles}");
-        util::run("cargo", &["tauri", "build", "--bundles", bundles], &root())?;
+        let started = std::time::SystemTime::now();
+        if let Err(error) = util::run("cargo", &["tauri", "build", "--bundles", bundles], &root()) {
+            // The app compiled but bundling failed: on Windows that is nearly always the virus scanner
+            // holding the fresh exe or installer open for a moment (os error 1224 / 32). Try once more.
+            if !compiled_since(started) {
+                return Err(error);
+            }
+            println!("
+Bundling failed after the app was built (a file was still open, often by the virus scanner): trying again…
+");
+            std::thread::sleep(std::time::Duration::from_secs(4));
+            util::run("cargo", &["tauri", "build", "--bundles", bundles], &root())?;
+        }
         collect(&version, &release)?;
     }
     Ok(())
+}
+
+/// Whether the app's exe was written after `since` (the compile finished; a failure came later).
+fn compiled_since(since: std::time::SystemTime) -> bool {
+    let target_dir = std::env::var_os("CARGO_TARGET_DIR").map(std::path::PathBuf::from).unwrap_or_else(|| root().join("target"));
+    let exe = if cfg!(windows) { format!("{NAME}.exe") } else { NAME.to_string() };
+    [target_dir, root().join("src-tauri").join("target")]
+        .into_iter()
+        .filter_map(|t| std::fs::metadata(t.join("release").join(&exe)).ok()?.modified().ok())
+        .any(|m| m >= since)
 }
 
 fn arch_of(file: &str) -> &'static str {
@@ -153,7 +175,23 @@ fn arch_of(file: &str) -> &'static str {
 }
 
 fn collect(version: &str, release: &Path) -> Result<()> {
-    let bundle = root().join("src-tauri").join("target").join("release").join("bundle");
+    // The project is one Cargo workspace, so the bundles land in its target/ (or CARGO_TARGET_DIR).
+    let target_dir = std::env::var_os("CARGO_TARGET_DIR").map(std::path::PathBuf::from).unwrap_or_else(|| root().join("target"));
+    let bundle = [target_dir, root().join("src-tauri").join("target")]
+        .into_iter()
+        .map(|t| t.join("release").join("bundle"))
+        .find(|b| b.is_dir())
+        .with_context(|| format!("no bundle folder in {}", root().join("target").display()))?;
+    // Installers of other versions are taken away, so the folders hold the current ones only.
+    for dir in [release.to_path_buf(), root()] {
+        for file in std::fs::read_dir(&dir)?.flatten() {
+            let name = file.file_name().to_string_lossy().into_owned();
+            let installer = name.starts_with(&format!("{NAME}-")) && [".exe", ".msi", ".dmg", ".deb", ".rpm", ".AppImage"].iter().any(|e| name.ends_with(e));
+            if installer && !name.contains(&format!("-{version}")) && file.path().is_file() {
+                std::fs::remove_file(file.path())?;
+            }
+        }
+    }
     let mut collected = Vec::new();
     for kind in std::fs::read_dir(&bundle).with_context(|| format!("no {}", bundle.display()))?.flatten() {
         if !kind.path().is_dir() {

@@ -101,8 +101,13 @@ pub fn write(doc: &Document, template: bool) -> util::Result<Vec<u8>> {
         (&doc.footer, "footer", "default", "footer1.xml"),
         (&doc.first_header, "header", "first", "header2.xml"),
         (&doc.first_footer, "footer", "first", "footer2.xml"),
+        (&doc.even_header, "header", "even", "header3.xml"),
+        (&doc.even_footer, "footer", "even", "footer3.xml"),
     ] {
-        let needed = !blocks.is_empty() || (which == "first" && doc.different_first) || (which == "default" && kind == "header" && !doc.look.watermark.is_empty());
+        if which == "even" && !doc.different_odd_even {
+            continue;
+        }
+        let needed = !blocks.is_empty() || (which == "first" && doc.different_first) || which == "even" || (which == "default" && kind == "header" && !doc.look.watermark.is_empty());
         if !needed {
             continue;
         }
@@ -240,9 +245,12 @@ fn settings_xml(doc: &Document, footnotes: bool, endnotes: bool) -> String {
     // The separator notes are named only when their part exists: Word calls the file damaged otherwise.
     let footnote_pr = if footnotes { r#"<w:footnotePr><w:footnote w:id="-1"/><w:footnote w:id="0"/></w:footnotePr>"# } else { "" };
     let endnote_pr = if endnotes { r#"<w:endnotePr><w:endnote w:id="-1"/><w:endnote w:id="0"/></w:endnotePr>"# } else { "" };
+    // In the order of Word's schema (it refuses settings out of order).
     format!(
-        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">{}<w:zoom w:percent="100"/><w:defaultTabStop w:val="720"/><w:characterSpacingControl w:val="doNotCompress"/>{footnote_pr}{endnote_pr}<w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat></w:settings>"#,
-        if doc.look.page_color.is_empty() { "" } else { "<w:displayBackgroundShape/>" }
+        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:zoom w:percent="100"/>{}<w:defaultTabStop w:val="720"/>{}{}<w:characterSpacingControl w:val="doNotCompress"/>{footnote_pr}{endnote_pr}<w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat></w:settings>"#,
+        if doc.look.page_color.is_empty() { "" } else { "<w:displayBackgroundShape/>" },
+        if doc.look.hyphenate { "<w:autoHyphenation/>" } else { "" },
+        if doc.different_odd_even { "<w:evenAndOddHeaders/>" } else { "" },
     )
 }
 
@@ -456,6 +464,29 @@ impl Writer<'_> {
     }
 
     fn paragraph(&mut self, out: &mut String, part: &mut Part, p: &Paragraph, num_id: usize) {
+        // A drop cap is written as Word writes it: the letter in a framed paragraph of its own, then the rest.
+        if p.drop_cap > 0 {
+            if let Some(Inline::Text(first)) = p.inlines.first() {
+                if let Some(letter) = first.text.chars().next() {
+                    let base = if self.doc.look.font_size > 0.0 { self.doc.look.font_size } else { 11.0 };
+                    let lines = p.drop_cap.clamp(2, 10) as f32;
+                    let size = (base * lines * 1.15 * 2.0).round() as i32;
+                    let font = if first.marks.font.is_empty() { String::new() } else { format!(r#"<w:rFonts w:ascii="{0}" w:hAnsi="{0}" w:eastAsia="{0}"/>"#, esc(&first.marks.font)) };
+                    out.push_str(&format!(
+                        r#"<w:p><w:pPr><w:keepNext/><w:framePr w:dropCap="drop" w:lines="{}" w:wrap="around" w:vAnchor="text" w:hAnchor="text"/><w:spacing w:after="0" w:line="{}" w:lineRule="exact"/><w:textAlignment w:val="baseline"/></w:pPr><w:r><w:rPr>{font}<w:position w:val="-4"/><w:sz w:val="{size}"/><w:szCs w:val="{size}"/></w:rPr><w:t>{}</w:t></w:r></w:p>"#,
+                        p.drop_cap.clamp(2, 10),
+                        (size as f32 * 10.0 * 0.9) as i32,
+                        esc(&letter.to_string())
+                    ));
+                    let mut rest = p.clone();
+                    rest.drop_cap = 0;
+                    if let Some(Inline::Text(run)) = rest.inlines.first_mut() {
+                        run.text = run.text.chars().skip(1).collect();
+                    }
+                    return self.paragraph(out, part, &rest, num_id);
+                }
+            }
+        }
         let index = self.paragraph_index;
         self.paragraph_index += 1;
         out.push_str("<w:p>");
@@ -467,6 +498,9 @@ impl Writer<'_> {
         }
         if p.keep_with_next {
             ppr.push_str("<w:keepNext/>");
+        }
+        if p.keep_lines {
+            ppr.push_str("<w:keepLines/>");
         }
         if p.page_break_before {
             ppr.push_str("<w:pageBreakBefore/>");
@@ -593,7 +627,10 @@ impl Writer<'_> {
                     out.push_str(&format!(r#"<w:fldSimple w:instr=" {} "><w:r><w:t>{}</w:t></w:r></w:fldSimple>"#, esc(instr), esc(&super::field_text(self.doc, field))));
                 }
                 Inline::Equation { tex } => {
-                    out.push_str(&format!(r#"<m:oMath><m:r><m:t>{}</m:t></m:r></m:oMath>"#, esc(tex)));
+                    // A real Word equation; the exact TeX rides along in a comment for reading back.
+                    use base64::Engine;
+                    let keep = base64::engine::general_purpose::STANDARD.encode(tex.as_bytes());
+                    out.push_str(&format!(r#"<m:oMath><!--mydocs-tex:{keep}-->{}</m:oMath>"#, crate::math::to_omml(tex)));
                 }
                 Inline::Shape(shape) => {
                     let xml = self.shape(shape);
@@ -748,15 +785,28 @@ impl Writer<'_> {
             alt = esc(&image.alt)
         );
         let doc_pr = format!(r#"<wp:docPr id="{id}" name="Picture {id}" descr="{}"/><wp:cNvGraphicFramePr><a:graphicFrameLocks xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" noChangeAspect="1"/></wp:cNvGraphicFramePr>"#, esc(&image.alt));
-        if image.float.is_empty() {
-            format!(r#"<w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="{w}" cy="{h}"/><wp:effectExtent l="0" t="0" r="0" b="0"/>{doc_pr}{graphic}</wp:inline></w:drawing>"#)
-        } else {
-            let align = if image.float == "right" { "right" } else { "left" };
-            format!(
-                r#"<w:drawing><wp:anchor distT="0" distB="0" distL="114300" distR="114300" simplePos="0" relativeHeight="{}" behindDoc="0" locked="0" layoutInCell="1" allowOverlap="1"><wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="column"><wp:align>{align}</wp:align></wp:positionH><wp:positionV relativeFrom="paragraph"><wp:posOffset>0</wp:posOffset></wp:positionV><wp:extent cx="{w}" cy="{h}"/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:wrapSquare wrapText="bothSides"/>{doc_pr}{graphic}</wp:anchor></w:drawing>"#,
-                251658240 + id
-            )
+        let (wrap, align) = image.placement();
+        if wrap == "inline" {
+            return format!(r#"<w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="{w}" cy="{h}"/><wp:effectExtent l="0" t="0" r="0" b="0"/>{doc_pr}{graphic}</wp:inline></w:drawing>"#);
         }
+        // Anchored: square or top-and-bottom pictures sit by their alignment in the column; behind and
+        // in front of the text by their offset. The paragraph is the vertical reference.
+        let dist = util::pt_to_emu(image.dist.max(0.0));
+        let position_h = match wrap {
+            "behind" | "front" => format!(r#"<wp:positionH relativeFrom="column"><wp:posOffset>{}</wp:posOffset></wp:positionH>"#, util::pt_to_emu(image.x)),
+            _ => format!(r#"<wp:positionH relativeFrom="column"><wp:align>{}</wp:align></wp:positionH>"#, if align.is_empty() { "left" } else { align }),
+        };
+        let position_v = format!(r#"<wp:positionV relativeFrom="paragraph"><wp:posOffset>{}</wp:posOffset></wp:positionV>"#, util::pt_to_emu(image.y));
+        let wrapping = match wrap {
+            "square" => r#"<wp:wrapSquare wrapText="bothSides"/>"#,
+            "topBottom" => "<wp:wrapTopAndBottom/>",
+            _ => "<wp:wrapNone/>",
+        };
+        format!(
+            r#"<w:drawing><wp:anchor distT="{dist}" distB="{dist}" distL="{dist}" distR="{dist}" simplePos="0" relativeHeight="{}" behindDoc="{}" locked="0" layoutInCell="1" allowOverlap="1"><wp:simplePos x="0" y="0"/>{position_h}{position_v}<wp:extent cx="{w}" cy="{h}"/><wp:effectExtent l="0" t="0" r="0" b="0"/>{wrapping}{doc_pr}{graphic}</wp:anchor></w:drawing>"#,
+            251658240 + id,
+            if wrap == "behind" { 1 } else { 0 }
+        )
     }
 
     fn shape(&mut self, shape: &Shape) -> String {

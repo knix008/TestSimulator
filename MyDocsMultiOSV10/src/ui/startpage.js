@@ -93,15 +93,14 @@ export function templateThumb(info) {
     if (['invoice', 'proposal', 'minutes', 'business-plan'].includes(info.id)) lines += `<rect x="${pad}" y="${h * 0.55}" width="${inner}" height="${h * 0.22}" fill="none" stroke="${tone}" stroke-width="1"/><path d="M${pad} ${h * 0.62}h${inner}M${pad + inner / 2} ${h * 0.55}v${h * 0.22}" stroke="${tone}" stroke-width=".8"/>`;
     if (info.id === 'certificate') lines += `<rect x="3" y="3" width="${w - 6}" height="${h - 6}" fill="none" stroke="${tone}" stroke-width="1.5"/>`;
   }
-  return `<svg class="template-thumb" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" aria-hidden="true"><rect x=".5" y=".5" width="${w - 1}" height="${h - 1}" rx="2" fill="#fff" stroke="#c3c8d0"/>${lines}</svg>`;
+  return `<svg class="template-thumb${landscape ? ' landscape' : ''}" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" aria-hidden="true"><rect x=".5" y=".5" width="${w - 1}" height="${h - 1}" rx="2" fill="#fff" stroke="#c3c8d0"/>${lines}</svg>`;
 }
 
 function templatesBody(app) {
   const list = app.state.templates;
   if (!list.length) return `<div class="start-empty">${icon('hourglass')}<span>${escapeHtml(t('start.loadingTemplates'))}</span></div>`;
-  const groups = [...new Set(list.map((tpl) => tpl.category))];
-  return `<div class="template-groups">${groups.map((group) => `<section class="template-group"><h3>${icon({ basic: 'fileNew', letters: 'notes', reports: 'docStats', business: 'money', personal: 'user', education: 'bulb', print: 'print' }[group] ?? 'template')}<span>${escapeHtml(t(`template.${group}`))}</span></h3>
-    <div class="template-grid">${list.filter((tpl) => tpl.category === group).map((tpl) => tile('template', 'template', tpl.name, tpl.description, { value: tpl.id, cls: 'start-tile template-tile', extra: templateThumb(tpl) })).join('')}</div></section>`).join('')}</div>`;
+  // One list without category headings: the tiles fill every row of the card.
+  return `<div class="template-grid template-all">${list.map((tpl) => tile('template', 'template', tpl.name, tpl.description, { value: tpl.id, cls: 'start-tile template-tile', extra: templateThumb(tpl) })).join('')}</div>`;
 }
 
 function backgroundBody(settings) {

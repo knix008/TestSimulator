@@ -4,6 +4,8 @@ MyDocs is a document editor for Windows, macOS, Linux and the web browser. It co
 
 ## The start page
 
+![The start page](images/en/start.png)
+
 The start page appears when the program opens.
 
 - **Actions** card: new document, open, settings, the guide.
@@ -47,6 +49,8 @@ Drag a file from Explorer or Finder onto the window to open it. Drop a picture o
 
 ## The window
 
+![The editor](images/en/editor.png)
+
 | Area | What it does |
 |---|---|
 | Menu bar | File, Edit, Insert, Format, Table, Review, View, Help |
@@ -54,11 +58,14 @@ Drag a file from Explorer or Finder onto the window to open it. Drop a picture o
 | Format bar | Style, font, size, bold, italic, underline, colours, alignment, lists |
 | Document tabs | The open documents; a dot marks one with unsaved changes |
 | Ruler | Drag margins and indents |
-| Left panel | Outline (headings), page thumbnails, find results |
+| Left panel | Outline (headings), page thumbnails, find and replace, Insert (tools, symbols, emoji, icons, shapes) |
 | Right panel | Format, Layout, Document and Review inspectors |
+| Bottom panel | History (undo steps), comments, problems (empty headings, pictures without alt text, broken links …), statistics |
 | Status bar | Page, words, language, track changes, zoom, a resize grip |
 
-Open and close the panels with the toolbar buttons or the **View** menu, and drag the edge between panels to resize them. The window's place and size and the panel layout are kept for next time. The window never gets narrower than its toolbar.
+![Statistics in the bottom panel](images/en/bottom.png)
+
+Open and close the panels with the three buttons at the right of the title bar (left, bottom, right) or the **View** menu; the red button in a panel’s header folds it too, and drag the edge between panels to resize them. The window's place and size and the panel layout are kept for next time. The window never gets narrower than its toolbar.
 
 ## Files
 
@@ -86,11 +93,15 @@ Open and close the panels with the toolbar buttons or the **View** menu, and dra
 
 ### Printing
 
+![The print window: settings on the left, the preview on the right](images/en/print.png)
+
 **File → Print** (Ctrl+P) opens the print window. Choose the printer, the number of copies and the page range, check the preview, then print or save as PDF.
 
 ## Editing
 
 ### Character formatting
+
+![The Format panel changes the selected text](images/en/format.png)
 
 Bold (Ctrl+B), italic (Ctrl+I), underline (Ctrl+U), strikethrough, superscript, subscript, small caps and all caps (Ctrl+Shift+A).
 
@@ -104,6 +115,27 @@ Bold (Ctrl+B), italic (Ctrl+I), underline (Ctrl+U), strikethrough, superscript, 
 - Alignment: left (Ctrl+L), centre (Ctrl+E), right (Ctrl+R) and justify (Ctrl+J).
 - Indent (Ctrl+M) and outdent (Ctrl+Shift+M). Dragging the triangles on the ruler sets the first-line, left and right indents. Snapping to the ruler's marks is on; hold Alt while dragging to turn it off.
 - Line spacing, spacing before and after, shading, borders, start on a new page and right-to-left are on the **Format** tab of the right panel.
+- **Keep with next** puts a paragraph on the same page as the one after it (headings always are). **Keep lines together** never splits a paragraph over two pages.
+- **Drop cap** (Format → Paragraph) makes the first letter of a paragraph 2–5 lines tall. Word files keep it.
+
+### AutoCorrect and AutoFormat
+
+As you type, MyDocs corrects some things the way Word does. Each kind can be turned off on the **General** tab of the settings.
+
+- **Symbols:**
+  - `(c)` → ©, `(r)` → ®, `(tm)` → ™
+  - `...` → …
+  - `->` → →, `<-` → ←, `=>` → ⇒
+  - `!=` → ≠, `+-` → ±
+  - `1/2` → ½
+- **Dashes:** `word--word` becomes an em dash (—). ` -- ` becomes an en dash (–).
+- **Smart quotes** (when on): " and ' become “ ” and ‘ ’.
+- **Automatic lists** at the start of a paragraph:
+  - `1. ` or `a) ` starts a numbered list;
+  - `* ` or `- ` starts a bulleted list;
+  - `[ ] ` starts a checklist.
+- **Automatic links:** a web address followed by a space becomes a link.
+- **Capitalize sentences** (when on): the first letter of a sentence becomes a capital.
 
 ### Styles
 
@@ -119,6 +151,8 @@ The styles are Normal, Heading 1–6, Title, Subtitle, Quote, Intense quote, Cod
 
 ### Find and replace
 
+![Find and replace in the left panel](images/en/find.png)
+
 - **Commands:** find (Ctrl+F), replace (Ctrl+H), find next (F3) and find previous (Shift+F3).
 - **Options:** match case, whole words and regular expressions.
 - **Results:** every match is highlighted and also listed in the left panel.
@@ -128,7 +162,21 @@ The styles are Normal, Heading 1–6, Title, Subtitle, Quote, Intense quote, Cod
 
 Every edit can be undone with Ctrl+Z and redone with Ctrl+Y. That covers typing, formatting, tables, page setup, comments and accepting or rejecting changes.
 
+### Clipboard
+
+Cut (Ctrl+X), copy (Ctrl+C), paste (Ctrl+V) and paste as text (Ctrl+Shift+V).
+
+- **Copying a picture, shape or equation:** select it, then copy.
+  - A picture also goes on the clipboard as a PNG image, so you can paste it into Word, Paint and other programs.
+  - An equation also goes as its LaTeX text.
+- **Pasting:** formatted content is used first, so text copied from Word comes in as text. If the clipboard only holds a picture, the picture comes in.
+- **File → New from clipboard** makes a new document of what the clipboard holds.
+
 ## Insert
+
+![The Insert tab of the left panel: tools#small](images/en/insert.png) ![Emoji in the Insert tab#small](images/en/symbols.png)
+
+The left panel’s **Insert** tab (the star button) gathers the insert tools. The buttons at the top pick **Tools, Symbols, Emoji, Icons or Shapes**; a click on a group’s name folds or unfolds it (the buttons beside the search box fold or unfold them all). Typing in the search box keeps only what matches. A click puts the item at the caret; symbols and emoji you insert stay under **Recently used**. Icons go in as small pictures in the colour and size you pick.
 
 | Item | What it is |
 |---|---|
@@ -137,7 +185,7 @@ Every edit can be undone with Ctrl+Z and redone with Ctrl+Y. That covers typing,
 | Table | Pick rows × columns in the menu's grid, or type the numbers in **Insert table** |
 | Picture | From a file, by drag and drop, or by pasting |
 | Shapes | Rectangle, rounded rectangle, ellipse, triangle, diamond, arrow, star, callout, line, text box |
-| Equation | LaTeX-like input (`x^2`, `\frac{a}{b}`, `\sqrt{x}`, Greek letters) |
+| Equation | Written in LaTeX in the **equation editor** (below) |
 | Symbol | Symbols such as ©, ®, →, ① |
 | Link (Ctrl+K), bookmark, cross-reference | Jump within the document or out of it |
 | Footnote (Ctrl+Alt+F), endnote (Ctrl+Alt+D) | Numbered automatically, shown at the page foot or the document end |
@@ -145,6 +193,23 @@ Every edit can be undone with Ctrl+Z and redone with Ctrl+Y. That covers typing,
 | Table of contents | Made from the headings, with page numbers; **Update table of contents** remakes it |
 | Header and footer | With fields such as the page number, the page count and the date |
 | Fields | Page, pages, date, time, title, author, file name |
+
+### Equation editor
+
+**Insert → Equation**, or the toolbar's Equation button, opens the equation editor in a window of its own. It can stay open beside the document while you work. **Close** closes it.
+
+- **Toolbar:** the buttons along the top write LaTeX at the cursor. The tabs are Structures, Calculus, Matrices, Greek, Operators, Relations and Arrows.
+  - With text selected, a button wraps it; for example, the selection becomes the top of a fraction.
+  - Tab moves to the next empty `{}`.
+- **Equations ready to use**, on the left:
+  - **Common**: the quadratic formula, Pythagoras, Euler's identity, integrals, a matrix, the normal distribution and more;
+  - **Favorites**: added with ☆ Add to favorites;
+  - **Recent**: the equations you inserted.
+- **Preview:** the equation is drawn as you type. Anything not understood shows in red.
+- **Insert** (Ctrl+Enter) puts the equation at the cursor in the main window. The editor stays open.
+- **Editing an equation:** double-click it in the document, or select it and press the toolbar's **Edit equation** button or the edit button in the right panel. The equation opens in the editor, and **Apply** changes it.
+- **Deleting an equation:** select it in the document and press Delete.
+- **Word files:** equations are saved as real Word equations (OMML). Equations made in Word are read back as LaTeX.
 
 Click a picture or shape to show its frame and handles. Drag a handle to resize it. In the right panel you can set:
 
@@ -154,6 +219,8 @@ Click a picture or shape to show its frame and handles. Drag a handle to resize 
 - the alternative text.
 
 ## Tables
+
+![A table and the menu of a cell](images/en/table.png)
 
 With the caret in a table, the **Table** menu and the right panel can:
 
@@ -174,7 +241,12 @@ Use **Format → Page** or the **Layout** tab of the right panel.
 - Orientation: portrait or landscape.
 - Margins: normal, narrow, moderate, wide, mirrored or your own. Dragging the margin edges on the ruler changes them too.
 - Columns (1–3) and the gap between them, the page colour and line numbers.
-- Headers and footers: a different first page. Double-click the top or bottom margin of a page to edit its header or footer.
+- Headers and footers:
+  - a different first page;
+  - different odd and even pages (even pages get a header and footer of their own).
+
+  Double-click the top or bottom margin of a page to edit that page's header or footer.
+- Hyphenation: words are broken with a hyphen at line ends, following the document's language.
 
 ## View
 
@@ -214,6 +286,8 @@ The spelling check uses the system dictionary (**Review → Spelling**). **Word 
 **File → Document properties** holds the title, subtitle, author, company, keywords and description. Fields use these values, and so do the exported files (Word, ODT, EPUB, HTML).
 
 ## Settings
+
+![The settings window](images/en/settings.png)
 
 **Edit → Settings** (Ctrl+,) opens the settings window, which has a fixed size.
 

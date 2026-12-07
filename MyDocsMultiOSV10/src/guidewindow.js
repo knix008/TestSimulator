@@ -1,6 +1,7 @@
 // The user's guide in a window of its own (desktop: the Tauri window "guide"; browser: a separate
 // window opened with ?view=guide). Same look as the main window: its own title row with the icon,
-// the name and the window buttons, the dotted resize marker at the bottom right, the app's theme.
+// the name and the window buttons, a status bar with the dotted resize marker (a triangle of six
+// dots) at the bottom right, the app's theme.
 // The guide itself (contents, text size, language, Print) is ui/guide.js. Settings are shared with the
 // main window through localStorage: a theme picked there shows here at once (storage event).
 import { showGuide } from './ui/guide.js';
@@ -39,7 +40,8 @@ function render() {
       ${desktop ? `<div class="window-controls">${button('minimize', 'winMinimize', 'window.minimize')}${button('maximize', 'winMaximize', 'window.maximize')}${button('close', 'winClose', 'window.close')}</div>` : ''}
     </header>
     <div id="guide-host"></div>
-    <div class="resize-grip ${desktop ? '' : 'static'}" ${desktop ? 'data-resize-grip' : 'aria-hidden="true"'} title="${escapeHtml(t('tip.resize'))}">${GRIP}</div>`;
+    <footer class="guide-statusbar"><span class="guide-status-text">${icon('userGuide')}<span>${escapeHtml(t('action.userGuide'))}</span></span><span class="grow"></span>
+      <div class="resize-grip in-bar ${desktop ? '' : 'static'}" ${desktop ? 'data-resize-grip' : 'aria-hidden="true"'} title="${escapeHtml(t('tip.resize'))}">${GRIP}</div></footer>`;
   guide = showGuide(root.querySelector('#guide-host'), {
     text: (language) => helpText('guide', language),
     settings: () => ({ ...settings, guideLanguage: settings.guideLanguage || getLanguage() }),
@@ -47,6 +49,8 @@ function render() {
       // Only the guide's own keys: everything else belongs to the main window.
       settings = { ...loadSettings(globalThis.localStorage), ...patch };
       storeSettings(globalThis.localStorage, settings);
+      // The guide's language is the whole window's: its title, buttons and labels follow.
+      if (patch.guideLanguage) { setLanguage(patch.guideLanguage); setTimeout(render, 0); }
     },
     dark: () => isDark(),
     print: (html, title) => openPrint({ kind: 'document', html, title }),
@@ -56,8 +60,11 @@ function render() {
   native.setWindowTitle(document.title);
 }
 
+/** The window's language: the guide's own when one was picked, else the app's. */
+const windowLanguage = () => settings.guideLanguage || settings.language;
+
 function applyLook() {
-  setLanguage(settings.language);
+  setLanguage(windowLanguage());
   applyTheme(resolveTheme(settings.theme, prefersDark(), settings.customTheme));
   applyFont(settings);
 }
@@ -84,7 +91,12 @@ document.addEventListener('keydown', (event) => {
 globalThis.addEventListener('storage', (event) => {
   if (event.key !== 'mydocs.settings') return;
   const next = loadSettings(globalThis.localStorage);
-  const redraw = next.language !== settings.language || next.theme !== settings.theme || JSON.stringify(next.customTheme) !== JSON.stringify(settings.customTheme);
+  // A new language in the main window is the guide's new language too.
+  if (next.language !== settings.language && next.guideLanguage !== next.language) {
+    next.guideLanguage = next.language;
+    storeSettings(globalThis.localStorage, next);
+  }
+  const redraw = next.language !== settings.language || next.guideLanguage !== settings.guideLanguage || next.theme !== settings.theme || JSON.stringify(next.customTheme) !== JSON.stringify(settings.customTheme);
   settings = next;
   applyLook();
   if (redraw) render();

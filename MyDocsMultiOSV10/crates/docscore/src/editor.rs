@@ -16,6 +16,8 @@ pub struct EditorParts {
     pub footer: String,
     pub first_header: String,
     pub first_footer: String,
+    pub even_header: String,
+    pub even_footer: String,
     /// `<div class="note" data-note-body="id" [data-endnote="1"]>…</div>` for every note.
     pub notes: String,
 }
@@ -45,6 +47,8 @@ pub fn to_editor(doc: &Document) -> EditorParts {
         footer: part(doc, &doc.footer),
         first_header: part(doc, &doc.first_header),
         first_footer: part(doc, &doc.first_footer),
+        even_header: part(doc, &doc.even_header),
+        even_footer: part(doc, &doc.even_footer),
         notes,
     }
 }
@@ -70,6 +74,8 @@ pub fn from_editor(mut base: Document, parts: &EditorParts) -> Document {
     base.footer = blocks_of(&parts.footer);
     base.first_header = blocks_of(&parts.first_header);
     base.first_footer = blocks_of(&parts.first_footer);
+    base.even_header = blocks_of(&parts.even_header);
+    base.even_footer = blocks_of(&parts.even_footer);
     base
 }
 

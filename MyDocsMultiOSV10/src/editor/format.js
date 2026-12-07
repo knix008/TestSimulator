@@ -202,6 +202,68 @@ export function wrapRange(range, tag, attrs = {}) {
   return out;
 }
 
+// ───────────────────────── keeping a selection through a change
+
+/** Where a node + offset is, as a count of characters from the start of `root`'s text. */
+function charOffset(root, node, offset) {
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  let count = 0;
+  if (node.nodeType !== 3) {
+    // A boundary between children: everything before that child counts.
+    const before = node.childNodes[offset] ?? null;
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      if (before && (before === n || before.contains(n) || (before.compareDocumentPosition(n) & Node.DOCUMENT_POSITION_FOLLOWING))) return count;
+      if (!before && !node.contains(n) && (node.compareDocumentPosition(n) & Node.DOCUMENT_POSITION_FOLLOWING)) return count;
+      count += n.length;
+    }
+    return count;
+  }
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    if (n === node) return count + offset;
+    count += n.length;
+  }
+  return count;
+}
+
+/** The node + offset at character `count` of `root`'s text (the end of a text node, not the start of the next). */
+function pointAt(root, count, preferEnd) {
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  let last = null;
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    if (count < n.length || (preferEnd && count === n.length)) return [n, count];
+    count -= n.length;
+    last = n;
+  }
+  return last ? [last, last.length] : [root, root.childNodes.length];
+}
+
+const textLength = (root) => {
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  let total = 0;
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) total += n.length;
+  return total;
+};
+
+/** The selection in `root` as character offsets (anchor and focus, so a backwards drag stays backwards), or null. */
+export function saveTextSelection(root) {
+  const sel = getSelection();
+  if (!root || !sel.rangeCount || sel.isCollapsed || !root.contains(sel.anchorNode) || !root.contains(sel.focusNode)) return null;
+  return { anchor: charOffset(root, sel.anchorNode, sel.anchorOffset), focus: charOffset(root, sel.focusNode, sel.focusOffset), length: textLength(root), text: sel.toString() };
+}
+
+/** Puts a saved selection back when a change moved it but left the text as long as it was. */
+export function restoreTextSelection(root, saved) {
+  if (!saved || !root?.isConnected || textLength(root) !== saved.length) return false;
+  const sel = getSelection();
+  const now = sel.rangeCount && root.contains(sel.anchorNode) ? { anchor: charOffset(root, sel.anchorNode, sel.anchorOffset), focus: charOffset(root, sel.focusNode, sel.focusOffset) } : null;
+  if (now && now.anchor === saved.anchor && now.focus === saved.focus) return false;
+  const backwards = saved.focus < saved.anchor;
+  const [an, ao] = pointAt(root, saved.anchor, backwards);
+  const [fn, fo] = pointAt(root, saved.focus, !backwards);
+  sel.setBaseAndExtent(an, ao, fn, fo);
+  return true;
+}
+
 /** The text nodes in a range with the part of each that is inside it. */
 export function textNodesIn(range) {
   const root = range.commonAncestorContainer.nodeType === 3 ? range.commonAncestorContainer.parentNode : range.commonAncestorContainer;
@@ -384,7 +446,31 @@ export function setKeep(root, key, on) {
   for (const block of selectedBlocks(root)) {
     if (key === 'pageBreakBefore') block.style.breakBefore = on ? 'page' : '';
     if (key === 'rtl') block.style.direction = on ? 'rtl' : '';
+    // Keep with next / keep lines together: CSS print breaks (docscore reads them as Word's keepNext / keepLines).
+    if (key === 'keepNext') block.style.breakAfter = on ? 'avoid' : '';
+    if (key === 'keepLines') block.style.breakInside = on ? 'avoid' : '';
   }
+}
+
+/** A drop cap `lines` tall on the selected paragraphs (0 takes it away). */
+export function setDropCap(root, lines) {
+  for (const block of selectedBlocks(root)) {
+    if (!block.matches('p')) continue;
+    if (lines > 0) block.dataset.dropCap = String(lines); else delete block.dataset.dropCap;
+  }
+}
+
+/** Whether the paragraph with the caret is kept with the next one ('keepNext', headings always) or kept whole ('keepLines'). */
+export function currentKeep(root, key) {
+  const block = selectedBlocks(root)[0];
+  if (!block) return false;
+  if (key === 'keepNext') return block.style.breakAfter === 'avoid';
+  return block.style.breakInside === 'avoid';
+}
+
+/** The drop cap of the paragraph with the caret (0 = none). */
+export function currentDropCap(root) {
+  return Number(selectedBlocks(root)[0]?.dataset?.dropCap) || 0;
 }
 
 // ───────────────────────── lists

@@ -16,10 +16,14 @@ MyDocs is a word processor for Windows, macOS, Linux and the web browser. It edi
 - **Editing:**
   - Styles, character and paragraph formatting, lists and checklists.
   - Tables: merge, split and sort.
-  - Pictures, shapes, equations and symbols.
+  - Pictures and shapes, placed in line, wrapped or behind or in front of the text; copied to and from other programs through the clipboard.
+  - Equations written in LaTeX in an equation editor that stays open, saved to Word as real equations.
+  - Symbols.
+  - Drop caps, keep with next, hyphenation.
+  - AutoCorrect and AutoFormat as you type: symbols, dashes, quotes, lists and links.
   - Links, bookmarks and cross-references.
   - Footnotes and endnotes, and a table of contents.
-  - Headers and footers with fields.
+  - Headers and footers with fields, a different first page and different odd and even pages.
   - Page setup: paper, orientation, margins, columns, page colour and line numbers.
 - **Review:** tracked changes, comments with replies, spelling and word count.
 - **View:** print or web layout, focus mode, zoom, formatting marks, an outline and page thumbnails, and an inspector panel.

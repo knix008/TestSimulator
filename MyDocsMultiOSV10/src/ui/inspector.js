@@ -13,6 +13,7 @@ import * as tables from '../editor/tables.js';
 import * as review from '../editor/review.js';
 import { PAPERS } from '../domain/settings.js';
 import { PT } from '../editor/docview.js';
+import { WRAPS, WRAP_ICONS, placementOf, setPlacement } from '../editor/placement.js';
 
 const TABS = [['format', 'formatShape'], ['layout', 'pageSetup'], ['document', 'docProps'], ['review', 'trackChanges']];
 
@@ -52,11 +53,17 @@ function objectSection(app, el) {
   if (el.tagName === 'IMG') {
     const w = parseFloat(el.style.width) || Math.round(el.getBoundingClientRect().width / app.view().zoom / PT);
     const h = parseFloat(el.style.height) || Math.round(el.getBoundingClientRect().height / app.view().zoom / PT);
-    const float = el.style.float || '';
+    const place = placementOf(el);
+    const aligns = place.wrap === 'square' ? ['left', 'right'] : ['left', 'center', 'right'];
     return section('picture', t('insp.picture'), [
       row('resetSize', t('insp.width'), num('imgWidth', w, 4, 2000, 1, 'pt')),
       row('resetSize', t('insp.height'), num('imgHeight', h, 4, 2000, 1, 'pt')),
-      row('imageWrap', t('insp.wrap'), seg('imgFloat', float, [['', 'imageInline', t('wrap.inline')], ['left', 'imageWrap', t('wrap.left')], ['right', 'imageWrap', t('wrap.right')]])),
+      // Placement, as in Word's layout options.
+      row('imageWrap', t('insp.wrap'), select('imgWrap', place.wrap, WRAPS.map((id) => [id, t(`wrap.${id}`), WRAP_ICONS[id]]), WRAP_ICONS[place.wrap])),
+      place.wrap === 'square' || place.wrap === 'topBottom' ? row('alignLeft', t('insp.picAlign'), seg('imgAlign', place.align, aligns.map((id) => [id, { left: 'alignLeft', center: 'alignCenter', right: 'alignRight' }[id], t(`wrap.align.${id}`)]))) : '',
+      place.wrap === 'behind' || place.wrap === 'front' ? row('chevronRight', t('insp.picX'), num('imgX', place.x, -2000, 2000, 1, 'pt'), t('insp.picXTip')) : '',
+      place.wrap === 'behind' || place.wrap === 'front' ? row('chevronDown', t('insp.picY'), num('imgY', place.y, -2000, 2000, 1, 'pt'), t('insp.picYTip')) : '',
+      place.wrap === 'inline' ? '' : row('margins', t('insp.picDist'), num('imgDist', place.dist, 0, 72, 1, 'pt')),
       row('textTool', t('insp.alt'), text('imgAlt', el.getAttribute('alt'))),
       row('notes', t('insp.caption'), text('imgCaption', el.dataset.caption)),
       buttons([['insp:imgNatural', 'resetSize', t('insp.naturalSize')], ['insp:imgReplace', 'imageReplace', t('insp.replacePicture')], ['insp:objDelete', 'trash', t('insp.deleteObject')]]),
@@ -76,7 +83,9 @@ function objectSection(app, el) {
     ].join(''), 'insp-object');
   }
   if (el.classList.contains('math')) {
-    return section('equation', t('insp.equation'), [row('equation', t('form.tex'), text('mathTex', el.dataset.tex)), buttons([['insp:objDelete', 'trash', t('insp.deleteObject')]])].join(''), 'insp-object');
+    // The TeX field and the equation editor's button share one row (an equation is deleted in the text, with the keys).
+    const edit = `<button type="button" class="icon-button insp-cmd" data-command="insp:mathEdit" title="${escapeHtml(t('cmd.editEquation'))}" aria-label="${escapeHtml(t('cmd.editEquation'))}">${icon('equationEdit')}</button>`;
+    return section('equation', t('insp.equation'), row('equation', t('form.tex'), `<span class="insp-inline">${text('mathTex', el.dataset.tex)}${edit}</span>`), 'insp-object');
   }
   return '';
 }
@@ -128,6 +137,9 @@ function formatTab(app) {
     row('fillColor', t('insp.shading'), color('shading', fmt.rgbToHex(block?.style.backgroundColor ?? ''))),
     row('pageBorder', t('insp.border'), select('border', borderKind(block), [['', t('border.none')], ['1pt solid #404040', t('border.thin')], ['2pt solid #404040', t('border.thick')], ['3pt double #404040', t('border.double')], ['1pt dashed #808080', t('border.dashed')]], 'pageBorder')),
     row('pageBreak', t('insp.breakBefore'), toggle('breakBefore', block?.style.breakBefore === 'page')),
+    row('keepNext', t('insp.keepNext'), toggle('keepNext', block?.style.breakAfter === 'avoid' || /^H[1-6]$/.test(block?.tagName ?? ''))),
+    row('keepLines', t('insp.keepLines'), toggle('keepLines', block?.style.breakInside === 'avoid')),
+    row('dropCap', t('insp.dropCap'), select('dropCap', String(fmt.currentDropCap(root)), [['0', t('dropCap.none')], ...[2, 3, 4, 5].map((n) => [String(n), t('dropCap.lines', { n })])], 'dropCap')),
     row('arrowStart', t('insp.rtl'), toggle('rtl', block?.style.direction === 'rtl')),
   ].join('')));
   parts.push(section('listBullet', t('insp.list'), [
@@ -179,6 +191,7 @@ function layoutTab(app) {
       row('header', t('insp.headerDistance'), num('headerDistance', page.headerDistance ?? 12.7, 0, 100, 0.5, 'mm')),
       row('footer', t('insp.footerDistance'), num('footerDistance', page.footerDistance ?? 12.7, 0, 100, 0.5, 'mm')),
       row('pageNumber', t('insp.differentFirst'), toggle('differentFirst', doc.model.differentFirst)),
+      row('oddEven', t('insp.differentOddEven'), toggle('differentOddEven', doc.model.differentOddEven)),
       row('pageNumber', t('insp.startNumber'), num('startNumber', page.startNumber || 1, 1, 9999, 1)),
       buttons([['editHeader', 'header', t('cmd.editHeader')], ['editFooter', 'footer', t('cmd.editFooter')], ['pageNumber', 'pageNumber', t('cmd.pageNumber')], ['pageNumberTotal', 'pagesPanel', t('cmd.pageNumberTotal')]]),
     ].join('')),
@@ -213,6 +226,7 @@ function documentTab(app) {
       row('watermark', t('insp.watermark'), text('watermark', look.watermark, t('insp.watermarkHint'))),
       row('pageBorder', t('insp.pageBorder'), select('pageBorder', look.pageBorder || '', [['', t('border.none')], ['1pt solid #404040', t('border.thin')], ['3pt solid #2f5496', t('border.thick')], ['4pt double #404040', t('border.double')], ['2pt dashed #808080', t('border.dashed')]], 'pageBorder')),
       row('lineNumbers', t('insp.lineNumbers'), toggle('lineNumbers', look.lineNumbers)),
+      row('hyphenate', t('insp.hyphenate'), toggle('hyphenate', look.hyphenate)),
     ].join('')),
     section('docStats', t('insp.counts'), `<dl class="insp-stats"><dt>${escapeHtml(t('stats.pages'))}</dt><dd>${v.pages}</dd><dt>${escapeHtml(t('stats.words'))}</dt><dd>${words.toLocaleString()}</dd><dt>${escapeHtml(t('stats.characters'))}</dt><dd>${chars.toLocaleString()}</dd><dt>${escapeHtml(t('stats.paragraphs'))}</dt><dd>${v.body.querySelectorAll('p, h1, h2, h3, h4, h5, h6, li').length.toLocaleString()}</dd></dl>${buttons([['wordCount', 'wordCount', t('cmd.wordCount')]])}`),
   ].join('');
@@ -258,13 +272,14 @@ function reviewTab(app) {
 export function renderInspector(app, host) {
   const s = app.settings();
   if (!s.rightOpen) {
-    host.innerHTML = `<div class="panel-rail-thin">${TABS.map(([id, glyph]) => `<button class="icon-button" data-insp-open="${id}" title="${escapeHtml(t(`insp.tab.${id}`))}" aria-label="${escapeHtml(t(`insp.tab.${id}`))}">${icon(glyph)}</button>`).join('')}</div>`;
+    // Folded: the same red panel button unfolds it, then a button per tab.
+    host.innerHTML = `<div class="panel-rail-thin"><button class="icon-button panel-fold" data-insp-open="${s.rightTab === 'comments' ? 'review' : s.rightTab}" title="${escapeHtml(t('tip.unfoldPanel'))}" aria-label="${escapeHtml(t('tip.unfoldPanel'))}">${icon('inspector')}</button><span class="rail-sep" aria-hidden="true"></span>${TABS.map(([id, glyph]) => `<button class="icon-button" data-insp-open="${id}" title="${escapeHtml(t(`insp.tab.${id}`))}" aria-label="${escapeHtml(t(`insp.tab.${id}`))}">${icon(glyph)}</button>`).join('')}</div>`;
     return;
   }
   const tab = s.rightTab === 'comments' ? 'review' : s.rightTab;
   const tabs = `<div class="panel-title side-title">${icon('inspector')}<span class="panel-name">${escapeHtml(t(`insp.tab.${tab}`))}</span>
     <span class="panel-tabs" role="tablist">${TABS.map(([id, glyph]) => `<button class="panel-tab ${tab === id ? 'active' : ''}" data-insp-tab="${id}" role="tab" aria-selected="${tab === id}" title="${escapeHtml(t(`insp.tab.${id}`))}" aria-label="${escapeHtml(t(`insp.tab.${id}`))}">${icon(glyph)}</button>`).join('')}</span>
-    <button class="icon-button panel-fold" data-insp-fold title="${escapeHtml(t('tip.foldPanel'))}" aria-label="${escapeHtml(t('tip.foldPanel'))}">${icon('chevronRight')}</button></div>`;
+    <button class="icon-button panel-fold" data-insp-fold title="${escapeHtml(t('tip.foldPanel'))}" aria-label="${escapeHtml(t('tip.foldPanel'))}">${icon('inspector')}</button></div>`;
   let body = '';
   if (app.onDoc()) body = tab === 'layout' ? layoutTab(app) : tab === 'document' ? documentTab(app) : tab === 'review' ? reviewTab(app) : formatTab(app);
   host.innerHTML = `${tabs}<div class="panel-body insp-body">${body}</div>`;
@@ -290,6 +305,18 @@ export function inspectorChange(app, event) {
   const text = (label, fn) => withSelection(app, () => app.edit(label, fn));
   switch (key) {
     // object
+    case 'imgWrap': case 'imgX': case 'imgY': case 'imgDist': {
+      if (!object || object.tagName !== 'IMG') return;
+      app.flushTyping();
+      const change = key === 'imgWrap' ? { wrap: value } : { [{ imgX: 'x', imgY: 'y', imgDist: 'dist' }[key]]: n };
+      if (key !== 'imgWrap' && !Number.isFinite(n)) return;
+      setPlacement(object, change);
+      v.layout();
+      v.placeFrame();
+      app.commit('wrap');
+      if (key === 'imgWrap') app.renderRightPanel();
+      return;
+    }
     case 'imgWidth': case 'imgHeight': case 'imgAlt': case 'imgCaption': case 'shapeW': case 'shapeH': case 'shapeFill': case 'shapeStroke': case 'shapeSW': case 'shapeText': case 'shapeKind': case 'mathTex': {
       if (!object) return;
       app.flushTyping();
@@ -305,7 +332,11 @@ export function inspectorChange(app, event) {
       if (key === 'shapeSW') { object.dataset.sw = String(n); object.style.borderWidth = pt(n); }
       if (key === 'shapeText') object.textContent = value;
       if (key === 'shapeKind') { object.dataset.shape = value; object.style.borderRadius = value === 'ellipse' ? '50%' : value === 'roundrect' ? '10pt' : ''; }
-      if (key === 'mathTex') { object.dataset.tex = value; object.textContent = value; }
+      if (key === 'mathTex') {
+        // Drawn again from the new TeX (the document keeps the TeX; the drawing follows it).
+        object.dataset.tex = value;
+        import('./equationwindow.js').then(({ mathml }) => mathml(value)).then((m) => { if (object.dataset.tex === value) { object.innerHTML = m; v.layout(); v.placeFrame(); } });
+      }
       v.layout();
       v.placeFrame();
       app.commit('object');
@@ -328,6 +359,9 @@ export function inspectorChange(app, event) {
     case 'border': text('border', (r) => fmt.setBorder(r, value)); return;
     case 'breakBefore': text('break', (r) => fmt.setKeep(r, 'pageBreakBefore', value)); return;
     case 'rtl': text('rtl', (r) => fmt.setKeep(r, 'rtl', value)); return;
+    case 'keepNext': text('keep', (r) => fmt.setKeep(r, 'keepNext', value)); return;
+    case 'keepLines': text('keep', (r) => fmt.setKeep(r, 'keepLines', value)); return;
+    case 'dropCap': text('dropCap', (r) => fmt.setDropCap(r, Number(value) || 0)); return;
     case 'listKind': text('list', (r) => fmt.setList(r, value)); return;
     case 'listFormat': text('list', (r) => fmt.setList(r, fmt.currentList(r)?.ordered ? 'number' : 'bullet', value)); return;
     case 'listStart': text('list', (r) => fmt.setListStart(r, n)); return;
@@ -355,6 +389,7 @@ export function inspectorChange(app, event) {
     case 'columns': if (n >= 1) model('columns', (m) => { m.page.columns = Math.round(n); }); app.renderRightPanel(); return;
     case 'startNumber': if (n >= 1) model('pageNumber', (m) => { m.page.startNumber = Math.round(n); }); return;
     case 'differentFirst': model('header', (m) => { m.differentFirst = Boolean(value); }); return;
+    case 'differentOddEven': model('header', (m) => { m.differentOddEven = Boolean(value); }); return;
     // document
     case 'metaTitle': model('meta', (m) => { m.meta.title = value; }); return;
     case 'metaAuthor': model('meta', (m) => { m.meta.author = value; }); return;
@@ -368,6 +403,7 @@ export function inspectorChange(app, event) {
     case 'watermark': model('look', (m) => { m.look.watermark = value; }); return;
     case 'pageBorder': model('look', (m) => { m.look.pageBorder = value; }); return;
     case 'lineNumbers': model('look', (m) => { m.look.lineNumbers = Boolean(value); }); return;
+    case 'hyphenate': model('look', (m) => { m.look.hyphenate = Boolean(value); }); return;
     // review
     case 'trackChanges': app.updateSettings({ trackChanges: Boolean(value) }, { quiet: true }); return;
     case 'author': app.updateSettings({ author: value }, { quiet: true }); return;
@@ -394,7 +430,12 @@ export function inspectorClick(app, event) {
     else if (key === 'orientation') app.setOrientation(value === 'landscape');
     else if (key === 'tableAlign') text('table', (r) => tables.setTableAlign(r, value));
     else if (key === 'cellAlign') text('table', (r) => tables.setCellAlign(r, value));
-    else if ((key === 'imgFloat' || key === 'shapeFloat') && object) {
+    else if (key === 'imgAlign' && object) {
+      app.flushTyping();
+      setPlacement(object, { align: value });
+      v.layout();
+      app.commit('wrap');
+    } else if ((key === 'imgFloat' || key === 'shapeFloat') && object) {
       app.flushTyping();
       object.style.float = value;
       object.style.margin = value === 'left' ? '0 8pt 4pt 0' : value === 'right' ? '0 0 4pt 8pt' : '';
@@ -427,6 +468,7 @@ export function inspectorClick(app, event) {
   if (cmd) {
     const object = app.selectedObject();
     const action = cmd.dataset.command.slice(5);
+    if (action === 'mathEdit' && object?.classList.contains('math')) { app.insertEquation(object); return true; }
     if (action === 'objDelete' && object) { app.flushTyping(); object.remove(); v.selectObject(null); v.layout(); app.commit('delete'); }
     if (action === 'imgNatural' && object?.tagName === 'IMG') { app.flushTyping(); object.style.width = pt(object.naturalWidth * 0.75); object.style.height = pt(object.naturalHeight * 0.75); v.layout(); v.placeFrame(); app.commit('picture'); }
     if (action === 'imgReplace' && object?.tagName === 'IMG') {

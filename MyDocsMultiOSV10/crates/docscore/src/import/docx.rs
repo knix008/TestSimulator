@@ -42,6 +42,9 @@ struct Ctx {
     default_style: String,
     /// Inside a TOC field that runs over several paragraphs: fields still open.
     toc_depth: i32,
+    /// A drop cap just read (Word keeps it in a framed paragraph of its own): its letter and lines,
+    /// for the paragraph that follows.
+    drop_cap: Option<(Vec<Inline>, u8)>,
 }
 
 /// The field characters and instructions of a paragraph, in order.
@@ -110,8 +113,17 @@ pub fn read(bytes: &[u8]) -> util::Result<Document> {
         field: Vec::new(),
         default_style: String::new(),
         toc_depth: 0,
+        drop_cap: None,
     };
     read_styles(&mut ctx, &mut doc, &format!("{base}/styles.xml"));
+    // Settings the document keeps: automatic hyphenation.
+    if let Some(xml) = ctx.zip.text(&format!("{base}/settings.xml")) {
+        if let Ok(xml) = util::parse_xml(&xml) {
+            let on = |name: &str| descendant(xml.root(), name).is_some_and(|n| attr(n, "val").is_none_or(|v| v != "0" && v != "false"));
+            doc.look.hyphenate = on("autoHyphenation");
+            doc.different_odd_even = on("evenAndOddHeaders");
+        }
+    }
     read_numbering(&mut ctx, &format!("{base}/numbering.xml"));
     read_core(&mut ctx.zip, &mut doc);
 
@@ -132,6 +144,8 @@ pub fn read(bytes: &[u8]) -> util::Result<Document> {
                     (0, "first") => doc.first_header = blocks,
                     (1, "default") => doc.footer = blocks,
                     (1, "first") => doc.first_footer = blocks,
+                    (0, "even") => doc.even_header = blocks,
+                    (1, "even") => doc.even_footer = blocks,
                     _ => {}
                 }
             }
@@ -608,6 +622,7 @@ fn read_paragraph(ctx: &mut Ctx, p: Node, out: &mut Vec<Block>) {
         }
         para.page_break_before = on_off(ppr, "pageBreakBefore").unwrap_or(false);
         para.keep_with_next = on_off(ppr, "keepNext").unwrap_or(false);
+        para.keep_lines = on_off(ppr, "keepLines").unwrap_or(false);
         para.rtl = on_off(ppr, "bidi").unwrap_or(false);
         if let Some(rpr) = child(ppr, "rPr") {
             // The paragraph mark's own formatting: not the text's.
@@ -651,6 +666,29 @@ fn read_paragraph(ctx: &mut Ctx, p: Node, out: &mut Vec<Block>) {
         if page_break {
             out.push(Block::PageBreak);
         }
+    }
+    // A drop cap's framed paragraph: kept for the next paragraph, which it starts.
+    let drop_lines = ppr.and_then(|n| child(n, "framePr")).filter(|f| matches!(attr(*f, "dropCap"), Some("drop" | "margin"))).map(|f| attr(f, "lines").and_then(|v| v.parse::<u8>().ok()).unwrap_or(3));
+    if let Some(lines) = drop_lines {
+        if last.inlines.is_empty() {
+            return;
+        }
+        last.keep_with_next = false;
+        ctx.drop_cap = Some((std::mem::take(&mut last.inlines), lines.clamp(2, 10)));
+        return;
+    }
+    if let Some((letter, lines)) = ctx.drop_cap.take() {
+        let mut inlines = letter;
+        // The letter keeps the text's own formatting (not the frame's big size).
+        let marks = last.inlines.iter().find_map(|i| if let Inline::Text(r) = i { Some(r.marks.clone()) } else { None });
+        for inline in inlines.iter_mut() {
+            if let (Inline::Text(run), Some(m)) = (inline, marks.as_ref()) {
+                run.marks = m.clone();
+            }
+        }
+        inlines.append(&mut last.inlines);
+        last.inlines = merge_runs(inlines);
+        last.drop_cap = lines;
     }
     // A task list item: the box character written at its start.
     super::take_task_box(&mut last);
@@ -713,7 +751,16 @@ fn read_inlines(ctx: &mut Ctx, parent: Node, marks: &Marks, out: &mut Vec<Inline
                 ctx.comments.retain(|c| c != id);
             }
             "oMath" | "oMathPara" => {
-                let tex: String = node.descendants().filter(|n| n.tag_name().name() == "t").filter_map(|n| n.text()).collect();
+                // Written by MyDocs: the TeX kept in a comment; from Word: rebuilt from the OMML.
+                let kept = node.descendants().find(|n| n.is_comment() && n.text().is_some_and(|t| t.starts_with("mydocs-tex:"))).and_then(|n| {
+                    use base64::Engine;
+                    let data = n.text()?.trim_start_matches("mydocs-tex:");
+                    base64::engine::general_purpose::STANDARD.decode(data.trim()).ok().and_then(|b| String::from_utf8(b).ok())
+                });
+                let tex = kept.unwrap_or_else(|| {
+                    let math = if node.tag_name().name() == "oMathPara" { node.descendants().find(|n| n.tag_name().name() == "oMath").unwrap_or(node) } else { node };
+                    crate::math::omml_to_tex(math)
+                });
                 if !tex.is_empty() {
                     out.push(Inline::Equation { tex });
                 }
@@ -943,22 +990,35 @@ fn read_drawing(ctx: &mut Ctx, drawing: Node, out: &mut Vec<Inline>) {
         })
         .unwrap_or((0.0, 0.0));
     let alt = child(holder, "docPr").and_then(|d| attr(d, "descr").or_else(|| attr(d, "title"))).unwrap_or("").to_string();
-    let float = if holder.tag_name().name() == "anchor" {
-        let align = descendant(holder, "positionH").and_then(|p| child(p, "align")).and_then(|a| a.text()).unwrap_or("");
-        let behind = holder.children().any(|n| n.tag_name().name().starts_with("wrapNone") || n.tag_name().name() == "wrapTopAndBottom");
-        if behind {
-            String::new()
-        } else if align == "right" || align == "outside" {
-            "right".into()
-        } else {
-            "left".into()
-        }
-    } else {
-        String::new()
-    };
+    // Placement: in line, or anchored with its wrapping, alignment, offsets and distance from text.
+    let mut placed = Image::default();
+    if holder.tag_name().name() == "anchor" {
+        let emu = |n: Node, name: &str| attr(n, name).and_then(|v| v.parse::<f64>().ok()).map(|v| util::round2(util::emu_to_pt(v)));
+        let kind = holder.children().filter(|n| n.is_element()).map(|n| n.tag_name().name()).find(|name| name.starts_with("wrap")).unwrap_or("wrapNone");
+        let wrap = match kind {
+            "wrapSquare" | "wrapTight" | "wrapThrough" => "square",
+            "wrapTopAndBottom" => "topBottom",
+            _ if attr(holder, "behindDoc") == Some("1") => "behind",
+            _ => "front",
+        };
+        let h = descendant(holder, "positionH");
+        let align = h.and_then(|p| child(p, "align")).and_then(|a| a.text()).unwrap_or("");
+        let align = match align {
+            "right" | "outside" => "right",
+            "center" => "center",
+            "" => "",
+            _ => "left",
+        };
+        placed.x = h.and_then(|p| child(p, "posOffset")).and_then(|o| o.text()).and_then(|v| v.trim().parse::<f64>().ok()).map(|v| util::round2(util::emu_to_pt(v))).unwrap_or(0.0);
+        placed.y = descendant(holder, "positionV").and_then(|p| child(p, "posOffset")).and_then(|o| o.text()).and_then(|v| v.trim().parse::<f64>().ok()).map(|v| util::round2(util::emu_to_pt(v))).unwrap_or(0.0);
+        placed.dist = emu(holder, "distL").or_else(|| emu(holder, "distT")).unwrap_or(0.0);
+        // A square picture placed by an offset: on the side of the column it is nearer to.
+        let align = if align.is_empty() && wrap == "square" && placed.x > 200.0 { "right" } else { align };
+        placed.set_placement(wrap, if align.is_empty() { "left" } else { align });
+    }
     if let Some(blip) = descendant(holder, "blip") {
         if let Some(src) = attr(blip, "embed").and_then(|id| image_src(ctx, id)) {
-            out.push(Inline::Image(Image { src, width, height, alt, float, caption: String::new() }));
+            out.push(Inline::Image(Image { src, width, height, alt, ..placed }));
         }
         return;
     }
@@ -979,7 +1039,7 @@ fn read_drawing(ctx: &mut Ctx, drawing: Node, out: &mut Vec<Inline>) {
             stroke: "#404040".into(),
             stroke_width: 1.0,
             text,
-            float,
+            float: placed.float.clone(),
         }));
     }
 }

@@ -291,6 +291,11 @@ export async function clipboardWrite(text, html) {
   else await navigator.clipboard.writeText(text);
 }
 
+/** Desktop: everything on the OS clipboard — { text, html, image: { width, height, rgba } | null }. */
+export const clipboardReadAll = () => invoke('clipboard_read_all');
+/** Desktop: a picture (RGBA pixels in base64) onto the OS clipboard. */
+export const clipboardWriteImage = (width, height, rgba) => invoke('clipboard_write_image', { width, height, rgba });
+
 // ───────────────────────── menus as a window of their own (ui/menu.js, menuwindow.js)
 
 /** Windows desktop: menus open in a transparent window over the screen, so they can reach past the app's window. */

@@ -11,13 +11,19 @@
 import { openDialog } from './dialog.js';
 import { escapeHtml } from './dom.js';
 import { icon } from '../icons.js';
-import { t } from '../i18n.js';
+import { t, getLanguage } from '../i18n.js';
 import { runInWindow, useWindows } from './winbridge.js';
 import * as native from '../platform/native.js';
 
 export const PAPERS = { A3: [297, 420], A4: [210, 297], A5: [148, 210], B4: [250, 353], B5: [176, 250], Letter: [215.9, 279.4], Legal: [215.9, 355.6], Tabloid: [279.4, 431.8], custom: null };
 export const MARGINS = { normal: [15, 15, 15, 15], narrow: [6, 6, 6, 6], wide: [25, 25, 25, 25], none: [0, 0, 0, 0], custom: null };
 export const DIALOG = '__dialog__';
+// The print window's fixed size (it cannot be resized): tall enough for every setting without a scroll bar.
+const PRINT_HEIGHT = 860;
+// Where the page number goes, how it reads, and what the header and footer say.
+export const PAGE_NUMBER_PLACES = ['none', 'bottomCenter', 'bottomRight', 'bottomLeft', 'topCenter', 'topRight', 'topLeft'];
+export const NUMBER_FORMATS = ['n', 'nOfTotal', 'dash', 'page'];
+export const HEADER_TEXTS = ['none', 'title', 'date', 'titleDate'];
 const PX_PER_MM = 96 / 25.4;
 const STORE = 'mydocs.print';
 const clampNum = (value, low, high, fallback) => (Number.isFinite(Number(value)) ? Math.min(high, Math.max(low, Number(value))) : fallback);
@@ -42,19 +48,26 @@ export function loadPrintOptions(storage = globalThis.localStorage) {
     background: saved.background !== false,
     color: saved.color === 'gray' ? 'gray' : 'color',
     duplex: ['one', 'long', 'short'].includes(saved.duplex) ? saved.duplex : 'one',
-    range: saved.range === 'custom' ? 'custom' : 'all',
+    range: ['all', 'odd', 'even', 'custom'].includes(saved.range) ? saved.range : 'all',
     pages: typeof saved.pages === 'string' ? saved.pages : '',
+    // A document's own paper, orientation and margins (from its page setup) instead of the ones here.
+    docSetup: saved.docSetup !== false,
+    pageNumbers: PAGE_NUMBER_PLACES.includes(saved.pageNumbers) ? saved.pageNumbers : 'bottomCenter',
+    numberFormat: NUMBER_FORMATS.includes(saved.numberFormat) ? saved.numberFormat : 'n',
+    header: HEADER_TEXTS.includes(saved.header) ? saved.header : 'none',
+    footer: HEADER_TEXTS.includes(saved.footer) ? saved.footer : 'none',
   };
 }
 
 /** The paper in millimetres, turned for landscape. */
 export function paperSize(o) {
+  if (o.docPage && o.docSetup) return [o.docPage.width, o.docPage.height];
   const [w, h] = o.paper === 'custom' ? [o.customW, o.customH] : PAPERS[o.paper];
   return o.landscape ? [h, w] : [w, h];
 }
 
 /** The margins in millimetres: top, right, bottom, left. */
-export const marginsOf = (o) => (o.margin === 'custom' ? o.customMargins : MARGINS[o.margin]);
+export const marginsOf = (o) => (o.docPage && o.docSetup ? o.docPage.margins : o.margin === 'custom' ? o.customMargins : MARGINS[o.margin]);
 
 /** "1-3, 5" → a valid page list, or '' (all pages) when it is empty or not a list. */
 export function cleanRanges(text) {
@@ -62,11 +75,66 @@ export function cleanRanges(text) {
   return /^\d+(-\d+)?(,\d+(-\d+)?)*$/.test(compact) ? compact : '';
 }
 
+/** The page number of page n of `total` as the format asks ("3", "3 / 12", "- 3 -", "Page 3"). */
+export function pageNumberText(o, n, total) {
+  if (o.numberFormat === 'nOfTotal') return `${n} / ${total}`;
+  if (o.numberFormat === 'dash') return `- ${n} -`;
+  if (o.numberFormat === 'page') return t('print.pageN', { n });
+  return String(n);
+}
+
+/** The same as CSS `content` for a page margin box (counter(page) and counter(pages) are the numbers). */
+function pageNumberContent(o) {
+  const quote = (text) => JSON.stringify(text);
+  if (o.numberFormat === 'nOfTotal') return 'counter(page) " / " counter(pages)';
+  if (o.numberFormat === 'dash') return '"- " counter(page) " -"';
+  if (o.numberFormat === 'page') {
+    const [before, after = ''] = t('print.pageN', { n: '\u0000' }).split('\u0000');
+    return `${before ? `${quote(before)} ` : ''}counter(page)${after ? ` ${quote(after)}` : ''}`;
+  }
+  return 'counter(page)';
+}
+
+/** What the header or footer says: the title, the date, or both. */
+export function headerText(kind, o) {
+  const date = new Date().toLocaleDateString(getLanguage() === 'ko' ? 'ko-KR' : 'en-US');
+  const title = String(o.title ?? '').replace(/\.[^.]+$/, '');
+  if (kind === 'title') return title;
+  if (kind === 'date') return date;
+  if (kind === 'titleDate') return `${title} · ${date}`;
+  return '';
+}
+
+/** The CSS page margin boxes of a document job: the page number, the header and the footer. */
+export function marginBoxes(o) {
+  if (o.kind !== 'document') return '';
+  const box = (place) => ({ bottomCenter: '@bottom-center', bottomRight: '@bottom-right', bottomLeft: '@bottom-left', topCenter: '@top-center', topRight: '@top-right', topLeft: '@top-left' }[place]);
+  const font = 'font: 9pt "Segoe UI", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif; color: #555;';
+  const rules = [];
+  if (o.pageNumbers !== 'none') rules.push(`${box(o.pageNumbers)} { content: ${pageNumberContent(o)}; ${font} }`);
+  const header = headerText(o.header, o);
+  if (header && o.pageNumbers !== 'topLeft') rules.push(`@top-left { content: ${JSON.stringify(header)}; ${font} }`);
+  const footer = headerText(o.footer, o);
+  if (footer && o.pageNumbers !== 'bottomLeft') rules.push(`@bottom-left { content: ${JSON.stringify(footer)}; ${font} }`);
+  return rules.join(' ');
+}
+
 /** The page rule and the colour rule of a job. */
 export function printStyle(o) {
   const [w, h] = paperSize(o);
   const [mt, mr, mb, ml] = marginsOf(o);
-  return `@page { size: ${w}mm ${h}mm; margin: ${mt}mm ${mr}mm ${mb}mm ${ml}mm; } ${o.background ? 'html, body, * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }' : ''}`;
+  return `@page { size: ${w}mm ${h}mm; margin: ${mt}mm ${mr}mm ${mb}mm ${ml}mm; ${marginBoxes(o)} } ${o.background ? 'html, body, * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }' : ''}`;
+}
+
+/** The pages to print as a list for the printer ('' = all): a range typed, or the odd or even pages of `total`. */
+export function pageRangesOf(o, total = 0) {
+  if (o.range === 'custom') return cleanRanges(o.pages);
+  if ((o.range === 'odd' || o.range === 'even') && total > 0) {
+    const list = [];
+    for (let n = o.range === 'odd' ? 1 : 2; n <= total; n += 2) list.push(n);
+    return list.join(',');
+  }
+  return '';
 }
 
 /** The page's HTML with the print style added at the end of its head. */
@@ -106,14 +174,14 @@ export function drawingHtml({ svg, widthMm, heightMm }, o) {
 export const jobHtml = (content, o) => (content.kind === 'drawing' ? drawingHtml(content, o) : content.html);
 
 export function openPrint(params) {
-  return useWindows() ? runInWindow('print', params, { title: t('print.title'), width: 1120, height: 760, resizable: true, fixed: true }) : renderPrint(params);
+  return useWindows() ? runInWindow('print', params, { title: t('print.title'), width: 1120, height: PRINT_HEIGHT, resizable: false, fixed: true }) : renderPrint(params);
 }
 
 /** What the printer is asked for (sizes in mm, the paper already turned). */
 export function jobOf(o, printer) {
   const [w, h] = paperSize(o);
   const [mt, mr, mb, ml] = marginsOf(o);
-  return { printer, copies: o.copies, widthMm: w, heightMm: h, marginTopMm: mt, marginRightMm: mr, marginBottomMm: mb, marginLeftMm: ml, pageRanges: o.range === 'custom' ? cleanRanges(o.pages) : '', color: o.color, duplex: o.duplex, background: o.background };
+  return { printer, copies: o.copies, widthMm: w, heightMm: h, marginTopMm: mt, marginRightMm: mr, marginBottomMm: mb, marginLeftMm: ml, pageRanges: pageRangesOf(o, o.pageCount ?? 0), color: o.color, duplex: o.duplex, background: o.background };
 }
 
 // ───────────────────────── the print view (what the printer gets)
@@ -186,7 +254,9 @@ export async function renderPrint(content) {
   const o = loadPrintOptions();
   o.kind = content.kind === 'drawing' ? 'drawing' : 'document';
   o.title = content.title ?? '';
-  const save = () => { try { const { kind, title, ...rest } = o; globalThis.localStorage?.setItem(STORE, JSON.stringify(rest)); } catch { /* private mode */ } };
+  // A document hands its own page setup (mm): width, height and the margins top, right, bottom, left.
+  o.docPage = content.page && Number(content.page.width) > 0 ? content.page : null;
+  const save = () => { try { const { kind, title, docPage, pageCount, ...rest } = o; globalThis.localStorage?.setItem(STORE, JSON.stringify(rest)); } catch { /* private mode */ } };
   let printers = { printers: [], defaultPrinter: '', filePrinters: [] };
   const desktopPrint = native.desktop;
 
@@ -194,16 +264,26 @@ export async function renderPrint(content) {
   const select = (key, options, value = o[key]) => `<select data-print="${key}" aria-label="${escapeHtml(key)}">${options.map(([v, label]) => `<option value="${escapeHtml(v)}" ${String(value) === String(v) ? 'selected' : ''}>${escapeHtml(label)}</option>`).join('')}</select>`;
   const seg = (key, options) => `<span class="segmented" data-print-seg="${key}">${options.map(([v, label, glyph]) => `<button type="button" class="segment ${String(o[key]) === String(v) ? 'active' : ''}" data-seg="${v}">${glyph ? icon(glyph) : ''}<span>${escapeHtml(label)}</span></button>`).join('')}</span>`;
   const num = (key, value, min, max, step, unit) => `<span class="stepper print-stepper"><button type="button" class="stepper-button" data-print-step="${key}" data-dir="-1" aria-label="−">${icon('minus')}</button><input type="text" inputmode="decimal" class="stepper-value" data-print-num="${key}" data-min="${min}" data-max="${max}" data-stepsize="${step}" value="${value}"/>${unit ? `<span class="stepper-unit">${unit}</span>` : ''}<button type="button" class="stepper-button" data-print-step="${key}" data-dir="1" aria-label="+">${icon('plus')}</button></span>`;
-  const section = (glyph, title, body) => `<section class="print-section"><h3>${icon(glyph)}<span>${escapeHtml(title)}</span></h3>${body}</section>`;
+  // The settings run as one list: no group headings (they only repeated the first row's label).
+  const section = (glyph, title, body) => body;
 
   const printerOptions = () => {
     const list = printers.printers.map((name) => [name, `${name}${name === printers.defaultPrinter ? ` (${t('print.default')})` : ''}`]);
     return desktopPrint && list.length ? [['', `${t('print.defaultPrinter')}${printers.defaultPrinter ? ` — ${printers.defaultPrinter}` : ''}`], ...list, [DIALOG, t('print.systemDialog')]] : [[DIALOG, t('print.systemDialog')]];
   };
   const usesDialog = () => o.printer === DIALOG || !printers.printers.length;
+  const SIDES = ['top', 'right', 'bottom', 'left'];
   const setupHtml = () => {
     const paper = select('paper', Object.entries(PAPERS).map(([id, size]) => [id, size ? `${id} (${size[0]} × ${size[1]} mm)` : t('print.customPaper')]));
     const m = marginsOf(o);
+    const fromDoc = !!(o.docPage && o.docSetup);
+    const toggle = (key) => `<label class="switch-wrap"><input type="checkbox" data-print="${key}" ${o[key] ? 'checked' : ''}/><span class="switch"></span></label>`;
+    const docPaper = () => {
+      const [w, h] = paperSize(o);
+      const [mt, mr, mb, ml] = marginsOf(o);
+      const round = (v) => +Number(v).toFixed(1);
+      return `<p class="print-note print-doc-setup">${icon('info')}<span>${escapeHtml(t('print.docSetupNote', { w: round(w), h: round(h), t: round(mt), r: round(mr), b: round(mb), l: round(ml) }))}</span></p>`;
+    };
     return `${section('print', t('print.printer'), `
         ${row('print', t('print.printer'), select('printer', printerOptions(), usesDialog() ? DIALOG : o.printer))}
         ${usesDialog() ? `<p class="print-note">${icon('info')}<span>${escapeHtml(t(desktopPrint && printers.printers.length ? 'print.dialogNote' : 'print.webNote'))}</span></p>` : `
@@ -211,17 +291,24 @@ export async function renderPrint(content) {
         ${row('pageSetup', t('print.duplex'), select('duplex', [['one', t('print.duplex.one')], ['long', t('print.duplex.long')], ['short', t('print.duplex.short')]]))}
         ${row('palette', t('print.color'), seg('color', [['color', t('print.color.color')], ['gray', t('print.color.gray')]]))}`}`)}
       ${section('pageSetup', t('print.setup'), `
+        ${o.docPage ? row('docProps', t('print.docSetup'), toggle('docSetup')) : ''}
+        ${fromDoc ? docPaper() : `
         ${row('file', t('print.paper'), paper)}
-        ${o.paper === 'custom' ? row('ruler', t('print.paperSize'), `${num('customW', o.customW, 20, 2000, 1, 'mm')}<span class="print-x">×</span>${num('customH', o.customH, 20, 2000, 1, 'mm')}`, 'two') : ''}
+        ${o.paper === 'custom' ? row('ruler', `${t('print.paperSize')} (mm)`, `${num('customW', o.customW, 20, 2000, 1, '')}<span class="print-x">×</span>${num('customH', o.customH, 20, 2000, 1, '')}`, 'two') : ''}
         ${row('rotateRight', t('print.orientation'), seg('landscape', [['false', t('print.portrait'), 'file'], ['true', t('print.landscape'), 'rotateRight']]))}
         ${row('columns', t('print.margins'), select('margin', Object.entries(MARGINS).map(([id, mm]) => [id, mm ? `${t(`print.margin.${id}`)} (${mm[0]} mm)` : t('print.margin.custom')])))}
-        ${o.margin === 'custom' ? `<div class="print-margins">${['top', 'right', 'bottom', 'left'].map((side, i) => `<label><span>${escapeHtml(t(`print.side.${side}`))}</span>${num(`m${i}`, m[i], 0, 100, 1, 'mm')}</label>`).join('')}</div>` : ''}`)}
+        ${o.margin === 'custom' ? [[0, 2, 'chevronUp'], [3, 1, 'chevronLeft']].map(([a, z, glyph]) => row(glyph, `${t(`print.side.${SIDES[a]}`)} · ${t(`print.side.${SIDES[z]}`)} (mm)`, `${num(`m${a}`, m[a], 0, 100, 1, '')}${num(`m${z}`, m[z], 0, 100, 1, '')}`, 'two margin-row')).join('') : ''}`}`)}
+      ${o.kind === 'document' ? section('pageNumber', t('print.headerFooter'), `
+        ${row('pageNumber', t('print.pageNumbers'), select('pageNumbers', PAGE_NUMBER_PLACES.map((id) => [id, t(`print.pn.${id}`)])))}
+        ${o.pageNumbers === 'none' ? '' : row('listNumber', t('print.numberFormat'), select('numberFormat', NUMBER_FORMATS.map((id) => [id, pageNumberText({ numberFormat: id }, 3, 12)])))}
+        ${row('header', t('print.header'), select('header', HEADER_TEXTS.map((id) => [id, t(`print.hf.${id}`)])))}
+        ${row('footer', t('print.footer'), select('footer', HEADER_TEXTS.map((id) => [id, t(`print.hf.${id}`)])))}`) : ''}
       ${section('zoomIn', t('print.layout'), `
         ${o.kind === 'drawing' ? `${row('pageFit', t('print.fit'), select('fit', [['fit', t('print.fit.fit')], ['actual', t('print.fit.actual')], ['custom', t('print.fit.custom')]]))}
         ${o.fit === 'custom' ? row('zoomIn', t('print.scale'), num('scale', o.scale, 10, 400, 5, '%')) : ''}
         ${row('alignCenter', t('print.center'), `<label class="switch-wrap"><input type="checkbox" data-print="center" ${o.center ? 'checked' : ''}/><span class="switch"></span></label>`)}` : row('zoomIn', t('print.scale'), num('scale', o.scale, 10, 400, 5, '%'))}
-        ${row('image', t('print.background'), `<label class="switch-wrap"><input type="checkbox" data-print="background" ${o.background ? 'checked' : ''}/><span class="switch"></span></label>`)}
-        ${row('reportPages', t('print.range'), seg('range', [['all', t('print.range.all')], ['custom', t('print.range.custom')]]))}
+        ${row('fillColor', t('print.background'), `<label class="switch-wrap"><input type="checkbox" data-print="background" ${o.background ? 'checked' : ''}/><span class="switch"></span></label>`)}
+        ${row('reportPages', t('print.range'), select('range', [['all', t('print.range.all')], ['odd', t('print.range.odd')], ['even', t('print.range.even')], ['custom', t('print.range.custom')]]))}
         ${o.range === 'custom' ? row('list', t('print.pageList'), `<input type="text" data-print-text="pages" value="${escapeHtml(o.pages)}" placeholder="1-3, 5"/>`) : ''}`)}`;
   };
   const preview = `<section class="pw-preview" aria-label="${escapeHtml(t('print.preview'))}"><iframe class="pw-measure" aria-hidden="true" tabindex="-1" sandbox="allow-same-origin"></iframe><div class="pw-stage"><div class="pw-pages"></div></div></section>`;
@@ -245,10 +332,12 @@ export async function renderPrint(content) {
   const info = (box) => {
     const [w, h] = paperSize(o);
     box.querySelector('.pw-paper').textContent = `${o.paper === 'custom' ? t('print.customPaper') : o.paper} · ${+w.toFixed(1)} × ${+h.toFixed(1)} mm${o.landscape ? ` · ${t('print.landscape')}` : ''}`;
-    const list = o.range === 'custom' ? cleanRanges(o.pages) : '';
-    box.querySelector('.print-pages').textContent = pageCount ? `${t('print.pageCount', { n: pageCount })}${list ? ` · ${t('print.range.custom')}: ${list}` : ''}` : '';
+    const list = pageRangesOf(o, pageCount);
+    box.querySelector('.print-pages').textContent = pageCount ? `${t('print.pageCount', { n: pageCount })}${list ? ` · ${t(`print.range.${o.range}`)}: ${list}` : ''}` : '';
   };
   const pageSelected = (n) => {
+    if (o.range === 'odd') return n % 2 === 1;
+    if (o.range === 'even') return n % 2 === 0;
     const list = o.range === 'custom' ? cleanRanges(o.pages) : '';
     if (!list) return true;
     return list.split(',').some((part) => { const [a, b = a] = part.split('-').map(Number); return n >= a && n <= b; });
@@ -263,9 +352,20 @@ export async function renderPrint(content) {
     const shown = Math.min(pageCount, MAX_PREVIEW);
     const srcdoc = escapeHtml(measured.srcdoc);
     const k = measured.zoom;
-    box.querySelector('.pw-pages').innerHTML = Array.from({ length: shown }, (_, i) => `<figure class="pw-sheet ${o.background ? '' : 'no-background'} ${o.color === 'gray' && !usesDialog() ? 'gray' : ''} ${pageSelected(i + 1) ? '' : 'skipped'}" style="width:${w * PX_PER_MM}px;height:${h * PX_PER_MM}px">
+    o.pageCount = pageCount;
+    // What the page margin boxes print, drawn in the sheet's margins at the same places.
+    const marks = (n) => {
+      if (o.kind !== 'document') return '';
+      const out = [];
+      const at = (place, text) => { if (text) out.push(`<span class="pw-mark ${place}" style="${place.startsWith('top') ? `top:0;height:${mt * PX_PER_MM}px` : `bottom:0;height:${mb * PX_PER_MM}px`};left:${ml * PX_PER_MM}px;right:${mr * PX_PER_MM}px">${escapeHtml(text)}</span>`); };
+      if (o.pageNumbers !== 'none') at(o.pageNumbers, pageNumberText(o, n, pageCount));
+      if (o.pageNumbers !== 'topLeft') at('topLeft', headerText(o.header, o));
+      if (o.pageNumbers !== 'bottomLeft') at('bottomLeft', headerText(o.footer, o));
+      return out.join('');
+    };
+    box.querySelector('.pw-pages').innerHTML = Array.from({ length: shown }, (_, i) => `<figure title="${escapeHtml(t('print.sheetOf', { n: i + 1, total: pageCount }))}" class="pw-sheet ${o.background ? '' : 'no-background'} ${o.color === 'gray' && !usesDialog() ? 'gray' : ''} ${pageSelected(i + 1) ? '' : 'skipped'}" style="width:${w * PX_PER_MM}px;height:${h * PX_PER_MM}px">
         <div class="pw-clip" style="left:${ml * PX_PER_MM}px;top:${mt * PX_PER_MM}px;width:${printableW}px;height:${printableH}px"><iframe class="pw-page" tabindex="-1" sandbox="allow-same-origin" style="width:${printableW / k}px;height:${measured.raw}px;top:${-i * printableH}px;transform:scale(${k})" srcdoc="${srcdoc}"></iframe></div>
-        <figcaption>${i + 1} / ${pageCount}</figcaption></figure>`).join('');
+        ${marks(i + 1)}</figure>`).join('');
     fitPages(box);
     info(box);
   };
@@ -322,7 +422,7 @@ export async function renderPrint(content) {
   };
 
   const result = await openDialog({
-    id: 'print', title: t('print.title'), icon: 'print', width: 1120, height: 760, className: 'print-dialog',
+    id: 'print', title: t('print.title'), icon: 'print', width: 1120, height: PRINT_HEIGHT, className: 'print-dialog',
     body: `<div class="print-layout"><aside class="print-setup">${setupHtml()}</aside>${preview}</div>${foot}`,
     buttons: [{ id: 'cancel', label: t('action.cancel'), icon: 'close' }, { id: 'print', label: t('print.print'), icon: 'print', primary: true }],
     onMount: (box) => {
@@ -343,7 +443,7 @@ export async function renderPrint(content) {
           else o[key] = target.value;
           if (key === 'margin' && o.margin === 'custom') o.customMargins = [...(MARGINS.normal)];
           save();
-          if (['printer', 'paper', 'margin', 'fit'].includes(key)) redrawSetup(box); else loadFrame(box);
+          if (['printer', 'paper', 'margin', 'fit', 'docSetup', 'pageNumbers', 'range'].includes(key)) redrawSetup(box); else loadFrame(box);
           return;
         }
         if (target.dataset.printNum) setValue(box, target.dataset.printNum, target.value);

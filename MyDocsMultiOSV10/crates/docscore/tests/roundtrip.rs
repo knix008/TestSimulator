@@ -189,6 +189,146 @@ fn html_round_trip() {
 }
 
 #[test]
+fn table_sizes_survive_the_editor() {
+    // Column widths and row heights dragged with the mouse go through the editor HTML and Word.
+    let html = r#"<table><colgroup><col style="width:120pt"><col style="width:60pt"></colgroup><tr style="height:40pt"><td>a</td><td>b</td></tr><tr><td>c</td><td>d</td></tr></table>"#;
+    let doc = docscore::from_html(html);
+    let t = first_table(&doc);
+    assert_eq!(t.widths, vec![120.0, 60.0]);
+    assert_eq!(t.rows[0].height, 40.0);
+    assert_eq!(t.rows[1].height, 0.0);
+    let parts = docscore::editor::to_editor(&doc);
+    let back = docscore::editor::from_editor(docscore::Document::default(), &parts);
+    let t = first_table(&back);
+    assert_eq!(t.widths, vec![120.0, 60.0]);
+    assert_eq!(t.rows[0].height, 40.0);
+}
+
+/// A small PNG (1×1) as a data: URL.
+const PIXEL: &str = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+
+fn pictures(doc: &Document) -> Vec<&Image> {
+    doc.blocks.iter().filter_map(|b| if let Block::Paragraph(p) = b { Some(p) } else { None }).flat_map(|p| p.inlines.iter()).filter_map(|i| if let Inline::Image(img) = i { Some(img) } else { None }).collect()
+}
+
+#[test]
+fn picture_placement_survives_the_editor_and_word() {
+    let mut doc = Document::default();
+    let cases = [("inline", ""), ("square", "right"), ("topBottom", "center"), ("behind", ""), ("front", "")];
+    for (wrap, align) in cases {
+        let mut image = Image { src: PIXEL.into(), width: 40.0, height: 30.0, x: 36.0, y: 12.0, dist: 9.0, ..Default::default() };
+        image.set_placement(wrap, align);
+        doc.blocks.push(Block::Paragraph(Paragraph { inlines: vec![Inline::Text(TextRun { text: format!("{wrap} "), ..Default::default() }), Inline::Image(image)], ..Default::default() }));
+    }
+    let check = |back: &Document, how: &str| {
+        let list = pictures(back);
+        assert_eq!(list.len(), cases.len(), "{how}: pictures");
+        for ((wrap, align), image) in cases.iter().zip(list) {
+            let (w, a) = image.placement();
+            assert_eq!(w, *wrap, "{how}: wrap");
+            if !align.is_empty() {
+                assert_eq!(a, *align, "{how}: align of {wrap}");
+            }
+            if *wrap == "behind" || *wrap == "front" {
+                assert!((image.x - 36.0).abs() < 0.1 && (image.y - 12.0).abs() < 0.1, "{how}: offset of {wrap}: {} {}", image.x, image.y);
+            }
+            if *wrap != "inline" {
+                assert!((image.dist - 9.0).abs() < 0.1, "{how}: distance of {wrap}: {}", image.dist);
+            }
+        }
+    };
+    let parts = docscore::editor::to_editor(&doc);
+    check(&docscore::editor::from_editor(Document::default(), &parts), "editor");
+    let bytes = export(&doc, "docx").unwrap();
+    check(&import("a.docx", &bytes).unwrap(), "docx");
+    let html = String::from_utf8(export(&doc, "html").unwrap()).unwrap();
+    check(&docscore::from_html(&html), "html");
+}
+
+#[test]
+fn equations_survive_the_editor_and_word() {
+    let texes = [r"x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}", r"\sum_{k=1}^{n} k", r"A = \begin{pmatrix} a & b \\ c & d \end{pmatrix}"];
+    let mut doc = Document::default();
+    for tex in texes {
+        doc.blocks.push(Block::Paragraph(Paragraph { inlines: vec![Inline::Text(TextRun { text: "Here ".into(), ..Default::default() }), Inline::Equation { tex: tex.into() }], ..Default::default() }));
+    }
+    let equations = |back: &Document| -> Vec<String> {
+        back.blocks.iter().filter_map(|b| if let Block::Paragraph(p) = b { Some(p) } else { None }).flat_map(|p| p.inlines.iter()).filter_map(|i| if let Inline::Equation { tex } = i { Some(tex.clone()) } else { None }).collect()
+    };
+    // The editor draws MathML and keeps the TeX.
+    let parts = docscore::editor::to_editor(&doc);
+    assert!(parts.body.contains("<math") && parts.body.contains("<mfrac>"), "no MathML in the editor");
+    assert_eq!(equations(&docscore::editor::from_editor(Document::default(), &parts)), texes, "editor");
+    // Word: a real equation (OMML), read back as the same TeX.
+    let bytes = export(&doc, "docx").unwrap();
+    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(&bytes)).unwrap();
+    let mut xml = String::new();
+    std::io::Read::read_to_string(&mut archive.by_name("word/document.xml").unwrap(), &mut xml).unwrap();
+    assert!(xml.contains("<m:f>") && xml.contains("<m:rad>") && xml.contains("<m:nary>") && xml.contains("<m:m>"), "no OMML structures");
+    assert_eq!(equations(&import("a.docx", &bytes).unwrap()), texes, "docx");
+    // (An equation made in Word, with no TeX alongside, is read from its OMML: math.rs's own tests.)
+    let html = String::from_utf8(export(&doc, "html").unwrap()).unwrap();
+    assert_eq!(equations(&docscore::from_html(&html)), texes, "html");
+}
+
+#[test]
+fn drop_caps_keeps_and_hyphenation_survive_the_editor_and_word() {
+    let mut doc = Document::default();
+    doc.look.hyphenate = true;
+    let para = |text: &str, f: &dyn Fn(&mut Paragraph)| {
+        let mut p = Paragraph { inlines: vec![Inline::Text(TextRun { text: text.into(), ..Default::default() })], ..Default::default() };
+        f(&mut p);
+        Block::Paragraph(p)
+    };
+    doc.blocks.push(para("Once upon a time there was a drop cap.", &|p| p.drop_cap = 3));
+    doc.blocks.push(para("Kept with the next one.", &|p| p.keep_with_next = true));
+    doc.blocks.push(para("All lines together.", &|p| p.keep_lines = true));
+    let check = |back: &Document, how: &str| {
+        let ps: Vec<&Paragraph> = back.blocks.iter().filter_map(|b| if let Block::Paragraph(p) = b { Some(p) } else { None }).collect();
+        assert_eq!(ps.len(), 3, "{how}: paragraphs");
+        assert_eq!(ps[0].drop_cap, 3, "{how}: drop cap");
+        let text: String = ps[0].inlines.iter().filter_map(|i| if let Inline::Text(r) = i { Some(r.text.as_str()) } else { None }).collect();
+        assert_eq!(text, "Once upon a time there was a drop cap.", "{how}: the drop cap's letter");
+        assert!(ps[1].keep_with_next && !ps[0].keep_with_next, "{how}: keep with next");
+        assert!(ps[2].keep_lines, "{how}: keep lines");
+    };
+    let parts = docscore::editor::to_editor(&doc);
+    check(&docscore::editor::from_editor(doc.clone(), &parts), "editor");
+    let back = import("a.docx", &export(&doc, "docx").unwrap()).unwrap();
+    check(&back, "docx");
+    assert!(back.look.hyphenate, "docx: hyphenation");
+    let html = String::from_utf8(export(&doc, "html").unwrap()).unwrap();
+    check(&docscore::from_html(&html), "html");
+}
+
+#[test]
+fn odd_and_even_headers_survive_the_editor_and_word() {
+    let mut doc = Document::default();
+    doc.blocks.push(Block::para("p", "Body"));
+    doc.different_odd_even = true;
+    doc.header = vec![Block::para("p", "Odd header")];
+    doc.even_header = vec![Block::para("p", "Even header")];
+    doc.even_footer = vec![Block::para("p", "Even footer")];
+    let text = |blocks: &[Block]| blocks.iter().filter_map(|b| if let Block::Paragraph(p) = b { Some(p) } else { None }).flat_map(|p| p.inlines.iter()).filter_map(|i| if let Inline::Text(r) = i { Some(r.text.clone()) } else { None }).collect::<String>();
+    let check = |back: &Document, how: &str| {
+        assert!(back.different_odd_even, "{how}: odd and even");
+        assert_eq!(text(&back.header), "Odd header", "{how}: odd header");
+        assert_eq!(text(&back.even_header), "Even header", "{how}: even header");
+        assert_eq!(text(&back.even_footer), "Even footer", "{how}: even footer");
+    };
+    let parts = docscore::editor::to_editor(&doc);
+    check(&docscore::editor::from_editor(doc.clone(), &parts), "editor");
+    let bytes = export(&doc, "docx").unwrap();
+    check(&import("a.docx", &bytes).unwrap(), "docx");
+    // The settings in the order Word's schema asks for.
+    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(&bytes)).unwrap();
+    let mut settings = String::new();
+    std::io::Read::read_to_string(&mut archive.by_name("word/settings.xml").unwrap(), &mut settings).unwrap();
+    let at = |tag: &str| settings.find(tag).unwrap_or_else(|| panic!("no {tag}"));
+    assert!(at("<w:zoom") < at("<w:defaultTabStop") && at("<w:defaultTabStop") < at("<w:evenAndOddHeaders") && at("<w:evenAndOddHeaders") < at("<w:characterSpacingControl"), "settings order: {settings}");
+}
+
+#[test]
 fn markdown_round_trip() {
     let back = round("md", "a.md");
     check_common("md", &back, false);

@@ -68,6 +68,7 @@ pub fn call(method: &str, args: &Value) -> Result<Value, String> {
             to_value(doc)
         }
         "version" => Ok(json!(VERSION)),
+        "texToMathml" => Ok(Value::String(crate::math::to_mathml(arg_str(args, "tex")?, args.get("display").and_then(Value::as_bool).unwrap_or(false)))),
         // The user's guide: Markdown → body markup (the same reader and writer as documents).
         "markdownToHtml" => {
             let doc = crate::import::markdown::read(arg_str(args, "text")?);

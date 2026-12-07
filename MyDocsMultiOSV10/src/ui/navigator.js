@@ -1,15 +1,16 @@
-// The left panel: the document's outline (its headings), its pages, and find and replace.
+// The left panel: the document's outline (its headings), its pages, find and replace, and the Insert tab.
 import { escapeHtml } from './dom.js';
 import { icon } from '../icons.js';
 import { t } from '../i18n.js';
 import { PAGE_GAP, topIn } from '../editor/docview.js';
+import { insertPanelHtml, insertPanelClick, insertPanelInput } from './insertpanel.js';
 
-const TABS = [['outline', 'outline'], ['pages', 'pagesPanel'], ['find', 'search']];
+const TABS = [['outline', 'outline'], ['pages', 'pagesPanel'], ['find', 'search'], ['insert', 'iconInsert']];
 
 function head(app, tab) {
   return `<div class="panel-title side-title">${icon('navigator')}<span class="panel-name">${escapeHtml(t('panel.navigator'))}</span>
     <span class="panel-tabs" role="tablist">${TABS.map(([id, glyph]) => `<button class="panel-tab ${tab === id ? 'active' : ''}" data-nav-tab="${id}" role="tab" aria-selected="${tab === id}" title="${escapeHtml(t(`nav.${id}`))}" aria-label="${escapeHtml(t(`nav.${id}`))}">${icon(glyph)}</button>`).join('')}</span>
-    <button class="icon-button panel-fold" data-nav-fold title="${escapeHtml(t('tip.foldPanel'))}" aria-label="${escapeHtml(t('tip.foldPanel'))}">${icon('chevronLeft')}</button></div>`;
+    <button class="icon-button panel-fold" data-nav-fold title="${escapeHtml(t('tip.foldPanel'))}" aria-label="${escapeHtml(t('tip.foldPanel'))}">${icon('navigator')}</button></div>`;
 }
 
 function outline(app) {
@@ -71,10 +72,11 @@ export function renderNavigator(app, host) {
   const s = app.settings();
   const tab = s.leftTab;
   if (!s.leftOpen) {
-    host.innerHTML = `<div class="panel-rail-thin">${TABS.map(([id, glyph]) => `<button class="icon-button" data-nav-open="${id}" title="${escapeHtml(t(`nav.${id}`))}" aria-label="${escapeHtml(t(`nav.${id}`))}">${icon(glyph)}</button>`).join('')}</div>`;
+    // Folded: the same red panel button unfolds it, then a button per tab.
+    host.innerHTML = `<div class="panel-rail-thin"><button class="icon-button panel-fold" data-nav-open="${tab}" title="${escapeHtml(t('tip.unfoldPanel'))}" aria-label="${escapeHtml(t('tip.unfoldPanel'))}">${icon('navigator')}</button><span class="rail-sep" aria-hidden="true"></span>${TABS.map(([id, glyph]) => `<button class="icon-button" data-nav-open="${id}" title="${escapeHtml(t(`nav.${id}`))}" aria-label="${escapeHtml(t(`nav.${id}`))}">${icon(glyph)}</button>`).join('')}</div>`;
     return;
   }
-  const body = !app.onDoc() ? '' : tab === 'pages' ? pages(app) : tab === 'find' ? find(app) : outline(app);
+  const body = tab === 'insert' ? insertPanelHtml(app) : !app.onDoc() ? '' : tab === 'pages' ? pages(app) : tab === 'find' ? find(app) : outline(app);
   host.innerHTML = `${head(app, tab)}<div class="panel-body">${body}</div>`;
 }
 
@@ -85,6 +87,7 @@ export function navigatorClick(app, event) {
   const open = target.closest('[data-nav-open]');
   if (open) { app.updateSettings({ leftOpen: true, leftTab: open.dataset.navOpen }, { quiet: true }); return true; }
   if (target.closest('[data-nav-fold]')) { app.updateSettings({ leftOpen: false }, { quiet: true }); return true; }
+  if (target.closest('.insert-panel') && insertPanelClick(app, target)) return true;
   const heading = target.closest('[data-nav-heading]');
   if (heading) {
     const v = app.view();
@@ -123,6 +126,7 @@ export function navigatorClick(app, event) {
 let findTimer = 0;
 export function navigatorInput(app, event) {
   const el = event.target;
+  if (event.type === 'input' && insertPanelInput(app, el)) return;
   if (el.matches('[data-find="query"]')) {
     app.state.find.query = el.value;
     app.state.find.index = -1;

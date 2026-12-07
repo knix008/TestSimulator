@@ -529,7 +529,7 @@ fn picture(ctx: &mut Ctx, frame: Node, image: Node) -> Option<Inline> {
         Some("paragraph" | "char") if attr(frame, "x").is_some() => "left".to_string(),
         _ => String::new(),
     };
-    Some(Inline::Image(Image { src, width: len("width"), height: len("height"), alt: attr(frame, "name").unwrap_or("").into(), float, caption: String::new() }))
+    Some(Inline::Image(Image { src, width: len("width"), height: len("height"), alt: attr(frame, "name").unwrap_or("").into(), float, caption: String::new(), ..Default::default() }))
 }
 
 fn read_table(ctx: &mut Ctx, node: Node) -> Table {

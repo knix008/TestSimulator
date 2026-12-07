@@ -6,6 +6,8 @@
 import { drawInWindow, renderAlert, renderConfirm, renderForm } from './ui/dialog.js';
 import { renderAbout, renderSettings, renderShortcuts } from './ui/appdialogs.js';
 import { renderPrint } from './ui/printwindow.js';
+import { renderSymbols } from './ui/symbolwindow.js';
+import { renderEquation } from './ui/equationwindow.js';
 import { setLanguage } from './i18n.js';
 import { applyFont, applyTheme, resolveTheme } from './themes.js';
 import { loadSettings, normalizeSettings } from './domain/settings.js';
@@ -71,6 +73,12 @@ async function main() {
     about: () => renderAbout(p),
     shortcuts: () => renderShortcuts(p),
     print: () => renderPrint(p),
+    symbols: () => renderSymbols(),
+    // Stays open: Insert sends the TeX to the main window; the main window sends the next one to edit.
+    equation: () => renderEquation(p, {
+      insert: (tex, editing) => callMain('insertEquationTex', tex, editing),
+      listen: (load) => getCurrentWindow().listen('equation-load', (event) => load(event.payload?.tex ?? '', event.payload?.editing)),
+    }),
   }[spec.kind];
   if (!run) { await finish(null); return; }
   await finish(await run());

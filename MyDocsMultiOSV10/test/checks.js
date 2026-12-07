@@ -349,6 +349,8 @@ const checks = [
   }],
   ['insert › fields, symbol, horizontal line, equation and shape', async () => {
     const a = app();
+    // Run on its own (--filter): a document like the one the checks before it leave.
+    if (!a.activeDoc() || a.state.showStart || !a.view()?.body.querySelector('h1') || !a.view()?.body.querySelector('h2')) await setDoc('<h1>Chapter One</h1><h2>Section</h2><p>Some text.</p>');
     const v = a.view();
     caretAt(v.body.querySelector('h2'), -1);
     for (const id of ['fieldDate', 'fieldPage', 'hrule']) await cmd(id);
@@ -536,6 +538,62 @@ const checks = [
   }],
 
   // ── the window
+  ['editing › AutoCorrect and AutoFormat as you type: symbols, dashes, quotes, lists, links, capitals', async () => {
+    const a = app();
+    const keep = { ...a.state.settings };
+    a.updateSettings({ autoCorrect: true, autoLists: true, autoLinks: true, smartQuotes: true, capitalize: true }, { quiet: true });
+    try {
+      const type = async (text) => { for (const ch of text) document.execCommand('insertText', false, ch); await settle(); };
+      let v = await setDoc('<p><br></p>');
+      caretAt(v.body.querySelector('p'), 0);
+      await type('(c) a->b well--known "quoted" it\'s 1/2 ');
+      const text = v.body.querySelector('p').textContent;
+      for (const want of ['©', 'a→b', 'well—known', '“quoted”', 'it’s', '½']) expect(text.includes(want), () => `"${want}" missing in: ${text}`);
+      // A web address and a space: a link.
+      await type('see www.example.com ok');
+      const link = v.body.querySelector('p a');
+      expect(link?.getAttribute('href') === 'https://www.example.com' && v.body.querySelector('p').textContent.replace(/ /g, ' ').endsWith('www.example.com ok'), () => `link: ${v.body.querySelector('p').innerHTML}`);
+      // Sentence capitals.
+      v = await setDoc('<p><br></p>');
+      caretAt(v.body.querySelector('p'), 0);
+      await type('first one. second ');
+      expect(v.body.querySelector('p').textContent.startsWith('First one. Second'), () => `capitals: ${v.body.querySelector('p').textContent}`);
+      // Lists from a marker at the start of a paragraph.
+      for (const [marker, want] of [['1. ', 'ol'], ['* ', 'ul:not(.task-list)'], ['[ ] ', 'ul.task-list']]) {
+        v = await setDoc('<p><br></p>');
+        caretAt(v.body.querySelector('p'), 0);
+        await type(marker + 'item');
+        await until(() => v.body.querySelector(want), 2000, `a list from "${marker}"`);
+        const li = v.body.querySelector(`${want} li`);
+        expect(li?.textContent.trim() === 'Item' || li?.textContent.trim() === 'item', () => `list item: ${v.body.innerHTML}`);
+      }
+      // Off: nothing changes.
+      a.updateSettings({ autoCorrect: false, autoLists: false, autoLinks: false, smartQuotes: false, capitalize: false }, { quiet: true });
+      v = await setDoc('<p><br></p>');
+      caretAt(v.body.querySelector('p'), 0);
+      await type('1. (c) "x" ');
+      expect(v.body.querySelector('p')?.textContent.includes('1. (c) "x"'), () => `changed while off: ${v.body.innerHTML}`);
+    } finally {
+      a.updateSettings({ autoCorrect: keep.autoCorrect, autoLists: keep.autoLists, autoLinks: keep.autoLinks, smartQuotes: keep.smartQuotes, capitalize: keep.capitalize }, { quiet: true });
+    }
+  }],
+  ['layout › odd and even pages have their own header, kept in the document', async () => {
+    const v = await setDoc('<p>Page one</p><p style="break-before:page">Page two</p><p style="break-before:page">Page three</p>');
+    const a = app();
+    a.changeModel('header', (m) => { m.differentOddEven = true; m.differentFirst = false; });
+    v.parts.header = '<p>Odd side</p>';
+    v.parts.evenHeader = '<p>Even side</p>';
+    v.layout();
+    a.commit('header');
+    const headerOf = (i) => v.sheets.querySelector(`.sheet[data-page="${i}"] .sheet-header`);
+    expect(v.pages >= 3, () => `pages: ${v.pages}`);
+    expect(headerOf(0).textContent.includes('Odd side') && headerOf(1).textContent.includes('Even side') && headerOf(2).textContent.includes('Odd side'), () => `headers: ${[0, 1, 2].map((i) => headerOf(i)?.textContent).join(' | ')}`);
+    expect(headerOf(1).dataset.part === 'evenHeader' && v.partFor(1, 'footer') === 'evenFooter', 'the even page does not edit its own header');
+    const model = await a.modelOf(a.activeDoc());
+    expect(model.differentOddEven && JSON.stringify(model.evenHeader).includes('Even side'), 'the document lost the even header');
+    a.changeModel('header', (m) => { m.differentOddEven = false; });
+    expect(headerOf(1).textContent.includes('Odd side'), 'the even header stayed after turning it off');
+  }],
   ['window › the minimum width is the toolbar width', async () => {
     await settle();
     const min = parseFloat(getComputedStyle(document.querySelector('#app')).minWidth);
@@ -561,6 +619,68 @@ const checks = [
     a.updateSettings({ language: 'ko' }, { quiet: true });
     await sleep(60);
     expect(document.querySelector('#menubar').textContent.includes('삽입'), 'no Korean menu');
+  }],
+  ['left panel › the Insert tab inserts symbols, emoji, icons and shapes, and its groups fold', async () => {
+    const a = app();
+    await fresh();
+    const v = a.view();
+    v.body.innerHTML = '<p>ab</p>';
+    a.commit('edit');
+    caretAt(v.body.querySelector('p'), 1);
+    a.updateSettings({ leftOpen: true, leftTab: 'insert' }, { quiet: true });
+    await settle();
+    const panel = () => document.querySelector('#left-panel .insert-panel');
+    expect(panel(), 'no Insert tab');
+    const kind = async (id) => { panel().querySelector(`[data-insert-kind="${id}"]`).click(); await settle(); };
+    // Tools: the Insert menu's commands, by group; a group folds and unfolds on its header.
+    await kind('tools');
+    expect(panel().querySelector('[data-insert-command="insertTable"]') && panel().querySelector('[data-insert-command="fieldDate"]'), 'no insert tools');
+    const head = () => panel().querySelector('[data-insert-group="tools.fields"]');
+    if (head().getAttribute('aria-expanded') === 'false') { head().click(); await settle(); }
+    head().click();
+    await settle();
+    expect(head().getAttribute('aria-expanded') === 'false' && !panel().querySelector('[data-insert-command="fieldDate"]'), 'the group did not fold');
+    head().click();
+    await settle();
+    expect(panel().querySelector('[data-insert-command="fieldDate"]'), 'the group did not unfold');
+    panel().querySelector('[data-insert-fold-all="1"]').click();
+    await settle();
+    expect(!panel().querySelector('.insert-section.open'), 'fold all left a group open');
+    panel().querySelector('[data-insert-fold-all="0"]').click();
+    await settle();
+    expect(!panel().querySelector('.insert-section.folded'), 'unfold all left a group folded');
+    // Symbols and emoji go in as text at the caret.
+    await kind('symbols');
+    panel().querySelector('[data-insert-char="©"]').click();
+    await settle();
+    expect(v.body.textContent === 'a©b', () => `after the symbol: ${v.body.textContent}`);
+    await kind('emoji');
+    panel().querySelector('[data-insert-char="😀"]').click();
+    await settle();
+    expect(v.body.textContent === 'a©😀b', () => `after the emoji: ${v.body.textContent}`);
+    // A search filters the grid.
+    const box = panel().querySelector('[data-insert-query]');
+    box.value = 'zzzz-none';
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+    await settle();
+    expect(!panel().querySelector('[data-insert-char]') && panel().querySelector('.panel-empty'), 'the search did not filter');
+    box.value = '';
+    panel().querySelector('[data-insert-query]').dispatchEvent(new Event('input', { bubbles: true }));
+    await settle();
+    // Icons: a one-colour SVG picture in the chosen colour.
+    await kind('icons');
+    panel().querySelector('[data-insert-color="#c0392b"]').click();
+    await settle();
+    panel().querySelector('[data-insert-icon="table"]').click();
+    await settle();
+    const img = v.body.querySelector('img.inline-icon');
+    expect(img && decodeURIComponent(img.src).includes('#c0392b') && !decodeURIComponent(img.src).includes('currentColor'), 'no coloured icon picture');
+    // Shapes.
+    await kind('shapes');
+    panel().querySelector('[data-insert-shape="star"]').click();
+    await settle();
+    expect(v.body.querySelector('.shape[data-shape="star"]'), 'no star shape');
+    a.updateSettings({ leftTab: 'outline' }, { quiet: true });
   }],
 ];
 
@@ -648,11 +768,26 @@ function fakeOpen(files) {
   };
 }
 /** The clipboard holds `text` (and `html`) for the next read. */
-function fakeClipboard(text, html = '') {
+function fakeClipboard(text, html = '', picture = '') {
   const c = navigator.clipboard;
   c.read = async () => [{ types: html ? ['text/html', 'text/plain'] : ['text/plain'], getType: async (type) => new Blob([type === 'text/html' ? html : text], { type }) }];
   c.readText = async () => text;
-  return () => { delete c.read; delete c.readText; };
+  // The app reads this before the OS clipboard (desktop), so a check never reads the user's.
+  globalThis.__mydocsClipboard = { text, html, picture };
+  return () => { delete c.read; delete c.readText; delete globalThis.__mydocsClipboard; };
+}
+/** Catches what the app writes to the clipboard: restore() → the items written ([{ type: text }]). */
+function catchClipboardWrites() {
+  const c = navigator.clipboard;
+  const written = [];
+  c.write = async (items) => {
+    for (const item of items) {
+      const entry = {};
+      for (const type of item.types) entry[type] = type.startsWith('image/') ? (await item.getType(type)).size : await (await item.getType(type)).text();
+      written.push(entry);
+    }
+  };
+  return { written, restore: () => { delete c.write; } };
 }
 async function pngFile() {
   const canvas = document.createElement('canvas');
@@ -904,6 +1039,48 @@ const commandChecks = [
     try { await exec('pasteText'); } finally { restore(); }
     expect(textOf().includes('Plain words') && !v.body.querySelector('b, strong'), () => `body: ${v.body.innerHTML}`);
   }],
+  ['edit', 'copy', 'copies and cuts a selected picture or equation (HTML, text and a PNG), and pastes it back', async () => {
+    const v = await setDoc();
+    caretAt(v.body.querySelector('p'), -1);
+    await app().api.insertPictureFile({ file: await pngFile(), path: 'square.png' });
+    const img = await until(() => v.body.querySelector('img'), 3000, 'the picture');
+    const clip = catchClipboardWrites();
+    try {
+      v.selectObject(img);
+      await until(() => app().state.object === img, 1000, 'the picture selected');
+      await exec('copy');
+      await until(() => clip.written.length, 3000, 'the clipboard write');
+      const item = clip.written[0];
+      expect(item['image/png'] > 0 && item['text/html']?.includes('<img') && !item['text/html'].includes('object-selected'), () => `written: ${JSON.stringify(Object.keys(item))}`);
+      // Cut takes it out of the document.
+      v.selectObject(img);
+      await exec('cut');
+      expect(!v.body.querySelector('img'), 'cut left the picture');
+      // Paste brings it back from the HTML (Word puts a picture next to its HTML: the HTML wins).
+      const restore = fakeClipboard('', item['text/html'], 'data:image/png;base64,AAAA');
+      try { caretAt(v.body.querySelector('p'), -1); await exec('paste'); } finally { restore(); }
+      await until(() => v.body.querySelector('img'), 3000, 'the pasted picture');
+      // An equation goes as its TeX (and its HTML keeps it an equation).
+      await app().api.insertEquationTex(String.raw`\sqrt{2}`);
+      const math = await until(() => v.body.querySelector('.math'), 3000, 'the equation');
+      v.selectObject(math);
+      clip.written.length = 0;
+      await exec('copy');
+      await until(() => clip.written.length, 3000, 'the equation write');
+      expect(clip.written[0]['text/plain'] === String.raw`\sqrt{2}` && clip.written[0]['text/html'].includes('data-tex'), () => `equation: ${JSON.stringify(clip.written[0])}`);
+    } finally { clip.restore(); }
+    // Which form a paste takes.
+    const { pasteChoice } = await mod('/src/editor/clipboard.js');
+    const cases = [
+      [{ html: '<p>Word text</p>', text: 'Word text', picture: true }, 'html'],
+      [{ html: '<img src="https://example.com/a.png">', text: '', picture: true }, 'picture'],
+      [{ html: '<img src="data:image/png;base64,AAAA">', text: '', picture: true }, 'html'],
+      [{ html: '', text: '', picture: true }, 'picture'],
+      [{ html: '<!-- -->', text: 'plain', picture: false }, 'text'],
+      [{ html: '', text: '', picture: false }, ''],
+    ];
+    for (const [clipData, want] of cases) expect(pasteChoice(clipData) === want, () => `${JSON.stringify(clipData)} → ${pasteChoice(clipData)}, not ${want}`);
+  }],
   ['edit', 'selectAll', 'selects the whole text', async () => {
     await setDoc();
     await exec('selectAll');
@@ -963,7 +1140,7 @@ const commandChecks = [
   ['edit', 'settings', 'opens the settings with every tab', async () => {
     const done = exec('settings');
     const box = await dialogBox('settings');
-    expect(box.querySelectorAll('[data-settings-tab]').length === 7, 'not 7 tabs');
+    expect(box.querySelectorAll('[data-settings-tab]').length === 8, 'not 8 tabs');
     for (const tab of box.querySelectorAll('[data-settings-tab]')) { tab.click(); await sleep(30); expect(box.querySelector('.settings-pane').children.length, `${tab.dataset.settingsTab} is empty`); }
     press(box, 'close');
     await done;
@@ -1004,18 +1181,113 @@ const commandChecks = [
     await exec('textBox');
     expect(v.body.querySelector('.shape[data-shape="textbox"]'), 'no text box');
   }],
-  ['insert', 'equation', 'inserts the equation typed', async () => {
+  ['insert', 'equation', 'the equation window draws the TeX as typed, inserts at the caret and stays open', async () => {
     const v = await setDoc();
     caretAt(v.body.querySelector('p'), -1);
-    await withForm('equation', { tex: 'a^2 + b^2 = c^2' });
-    expect(v.body.querySelector('.math')?.dataset.tex === 'a^2 + b^2 = c^2', 'no equation');
+    localStorage.removeItem('mydocs.equationRecent');
+    await exec('equation');
+    const box = await dialogBox('equation');
+    expect(box.closest('.dialog-overlay').classList.contains('modeless'), 'the equation window blocks the page');
+    const source = box.querySelector('[data-eq-source]');
+    // Typed TeX is drawn as MathML at once.
+    source.value = String.raw`\frac{a}{b} + \sqrt{x}`;
+    source.dispatchEvent(new Event('input', { bubbles: true }));
+    await until(() => box.querySelector('.eq-preview math mfrac') && box.querySelector('.eq-preview math msqrt'), 3000, 'the preview');
+    // Insert: a MathML equation at the caret, the window still open.
+    press(box, 'insert');
+    const math = await until(() => v.body.querySelector('.math math mfrac')?.closest('.math'), 3000, 'the equation');
+    expect(math.dataset.tex === String.raw`\frac{a}{b} + \sqrt{x}`, () => `tex ${math.dataset.tex}`);
+    expect(math.closest('p') === v.body.querySelector('p'), 'not at the caret');
+    expect(box.isConnected, 'the window closed after Insert');
+    await until(() => box.querySelector('.eq-status.done'), 2000, 'the inserted notice');
+    // The toolbar writes its snippet at the cursor; a ready-made equation replaces the text.
+    source.value = ''; source.focus(); source.setSelectionRange(0, 0);
+    box.querySelector('[data-eq-tab="greek"]').click();
+    box.querySelector('[data-eq-tool="0"]').click();
+    expect(source.value === String.raw`\alpha `, () => `toolbar gave ${source.value}`);
+    box.querySelector('[data-eq-tab="structures"]').click();
+    source.setSelectionRange(0, 6);
+    box.querySelector('[data-eq-tool="0"]').click();
+    expect(source.value.startsWith(String.raw`\frac{\alpha}{}`), () => `fraction gave ${source.value}`);
+    box.querySelector('[data-eq-item="0"]').click();
+    expect(source.value.includes(String.raw`\sqrt{b^2 - 4ac}`), 'the preset was not loaded');
+    // Every preset and toolbar piece is understood by the TeX reader.
+    const { PRESETS, TOOL_GROUPS } = await mod('/src/ui/equationwindow.js');
+    const native = await mod('/src/platform/native.js');
+    for (const tex of [...PRESETS.map(([, t]) => t), ...TOOL_GROUPS.flatMap(([, list]) => list).map((s) => s.replace('#', 'x'))]) {
+      const m = await native.core('texToMathml', { tex });
+      expect(!m.includes('math-error'), () => `not understood: ${tex}`);
+    }
+    // Inserted equations are kept as recent.
+    expect(JSON.parse(localStorage.getItem('mydocs.equationRecent'))[0] === String.raw`\frac{a}{b} + \sqrt{x}`, 'no recent equation');
+    // Editing an equation: the window takes it, and Apply changes that one in place.
+    await app().api.insertEquation(math);
+    await until(() => source.value === String.raw`\frac{a}{b} + \sqrt{x}`, 2000, 'the equation to edit');
+    source.value = 'E = mc^2';
+    press(box, 'insert');
+    await until(() => math.dataset.tex === 'E = mc^2' && math.querySelector('msup'), 3000, 'the edited equation');
+    expect(v.body.querySelectorAll('.math').length === 1, 'editing added another equation');
+    // The document keeps the TeX; Close closes the window.
+    await settle();
+    const model = await app().modelOf(app().activeDoc());
+    expect(JSON.stringify(model).includes('E = mc^2'), 'the model has no equation');
+    press(box, 'cancel');
+    await until(() => !box.isConnected, 2000, 'the window to close');
   }, WEB],
-  ['insert', 'symbol', 'inserts the symbol chosen', async () => {
+  ['insert', 'editEquation', 'the toolbar button opens the equation editor on the selected equation', async () => {
     const v = await setDoc();
     caretAt(v.body.querySelector('p'), -1);
-    await exec('symbol');
-    await menuPick('©');
-    expect(textOf().includes('©'), 'no ©');
+    await app().api.insertEquationTex('a^2');
+    const math = await until(() => v.body.querySelector('.math'), 3000, 'the equation');
+    v.selectObject(math);
+    expect(document.querySelector('#toolbar [data-command="editEquation"]'), 'no Edit equation button on the toolbar');
+    // The right panel: the TeX with the editor's button beside it, no delete button (deleting is done in the text).
+    app().updateSettings({ rightOpen: true, rightTab: 'format' }, { quiet: true });
+    app().api.renderRightPanel();
+    const section = await until(() => document.querySelector('[data-insp="mathTex"]')?.closest('section, .insp-section'), 2000, 'the equation in the right panel');
+    expect(section.querySelector('[data-command="insp:mathEdit"]') && !section.querySelector('[data-command="insp:objDelete"]'), () => `panel buttons: ${[...section.querySelectorAll('[data-command]')].map((b) => b.dataset.command).join(', ')}`);
+    await exec('editEquation');
+    const box = await dialogBox('equation');
+    const source = box.querySelector('[data-eq-source]');
+    await until(() => source.value === 'a^2', 2000, 'the selected equation in the editor');
+    source.value = 'b^3';
+    press(box, 'insert');
+    await until(() => math.dataset.tex === 'b^3', 3000, 'the equation changed in place');
+    press(box, 'cancel');
+    await until(() => !box.isConnected, 2000, 'the editor to close');
+    // Selected in the text, the Delete key takes it out.
+    v.selectObject(math);
+    v.body.focus();
+    v.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true, cancelable: true }));
+    await settle();
+    expect(!math.isConnected, 'Delete did not remove the selected equation');
+  }, WEB],
+  ['insert', 'symbol', 'inserts symbols from the Symbol window and keeps their history', async () => {
+    const v = await setDoc();
+    caretAt(v.body.querySelector('p'), -1);
+    const first = () => v.body.querySelector('p').textContent;
+    const before = first();
+    localStorage.removeItem('mydocs.symbolHistory');
+    const done = exec('symbol');
+    const box = await dialogBox('symbols');
+    box.querySelector('.sym-cell[data-sym="©"]').click();
+    box.querySelector('[data-sym-group="symbols.arrows"]').click();
+    box.querySelector('.sym-cell[data-sym="→"]').click();
+    expect(box.querySelector('.sym-picked').textContent === '©→', () => `picked: ${box.querySelector('.sym-picked').textContent}`);
+    press(box, 'insert');
+    await done;
+    expect(first() === `${before}©→`, () => `text: ${first()}`);
+    expect(localStorage.getItem('mydocs.symbolHistory') === JSON.stringify(['→', '©']), () => `history: ${localStorage.getItem('mydocs.symbolHistory')}`);
+    // Opened again, it starts on the history; a double click inserts at once.
+    const again = exec('symbol');
+    const box2 = await dialogBox('symbols');
+    expect(box2.querySelector('.sym-group.on')?.dataset.symGroup === 'recent', 'the history is not shown first');
+    const cell = box2.querySelector('.sym-cell[data-sym="©"]');
+    cell.click();
+    cell.click();
+    cell.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    await again;
+    expect(first() === `${before}©→©`, () => `after the double click: ${first()}`);
   }, WEB],
   ['insert', 'link', 'makes the selection a link', async () => {
     const v = await setDoc();
@@ -1126,6 +1398,51 @@ const commandChecks = [
   ['format', 'strike', 'turns strikethrough on and off', () => markCheck('strike', 'strikeThrough')],
   ['format', 'superscript', 'turns superscript on and off', () => markCheck('superscript', 'superscript')],
   ['format', 'subscript', 'turns subscript on and off', () => markCheck('subscript', 'subscript')],
+  ['format', 'dropCap', 'makes the first letter a drop cap three lines tall, and takes it away', async () => {
+    const v = await setDoc('<p>Once upon a time, a long paragraph began with a large first letter.</p><p>Next</p>');
+    caretAt(v.body.querySelector('p'), 2);
+    await exec('dropCap');
+    const p = v.body.querySelector('p');
+    expect(p.dataset.dropCap === '3', () => `drop cap: ${p.outerHTML.slice(0, 80)}`);
+    const big = parseFloat(getComputedStyle(p, '::first-letter').fontSize);
+    const normal = parseFloat(getComputedStyle(p).fontSize);
+    expect(big > normal * 3 && getComputedStyle(p, '::first-letter').float === 'left', () => `first letter ${big}px over ${normal}px`);
+    const model = await app().modelOf(app().activeDoc());
+    expect(JSON.stringify(model).includes('"dropCap":3'), 'the document has no drop cap');
+    await exec('dropCap');
+    expect(!p.dataset.dropCap, 'the drop cap stayed');
+  }],
+  ['format', 'keepNext', 'keeps a paragraph on the page of the next one (headings always)', async () => {
+    const v = await setDoc('<p>Alpha</p><p>Beta</p>');
+    caretAt(v.body.querySelector('p'), 1);
+    await exec('keepNext');
+    expect(v.body.querySelector('p').style.breakAfter === 'avoid', 'not kept with the next');
+    const model = await app().modelOf(app().activeDoc());
+    expect(JSON.stringify(model).includes('"keepWithNext":true'), 'the document does not keep it');
+    // A heading at the foot of a page goes over with its paragraph.
+    const { PAGE_GAP } = await mod('/src/editor/docview.js');
+    await setDoc(Array.from({ length: 20 }, (_, i) => `<p>Line ${i}</p>`).join('') + '<h2>Heading</h2><p>Its text</p>');
+    const pg = v.pageSize();
+    const pageOf = (el) => Math.floor(((el.getBoundingClientRect().top - v.flow.getBoundingClientRect().top) / (v.zoom || 1) + pg.top) / (pg.height + PAGE_GAP));
+    const h = v.body.querySelector('h2');
+    const next = h.nextElementSibling;
+    // More lines above, one at a time, until the paragraph first goes onto page 2.
+    for (let n = 0; n < 120 && pageOf(next) === 0; n++) {
+      v.body.insertBefore(document.createElement('p'), v.body.firstChild).textContent = `more ${n}`;
+      v.layout();
+    }
+    expect(pageOf(next) === 1, 'the paragraph never reached page 2');
+    expect(pageOf(h) === 1, 'the heading stayed at the foot of page 1');
+  }],
+  ['format', 'hyphenate', 'turns on automatic hyphenation for the document', async () => {
+    const v = await setDoc();
+    const before = Boolean(app().activeDoc().model.look?.hyphenate);
+    await exec('hyphenate');
+    expect(Boolean(app().activeDoc().model.look.hyphenate) === !before, 'hyphenation did not change');
+    expect(getComputedStyle(v.body).hyphens === (before ? 'manual' : 'auto'), () => `hyphens: ${getComputedStyle(v.body).hyphens}`);
+    await exec('hyphenate');
+    expect(Boolean(app().activeDoc().model.look.hyphenate) === before, 'hyphenation did not go back');
+  }],
   ['format', 'smallCaps', 'shows the selection in small capitals', async () => {
     const v = await setDoc();
     selectText(v.body, 'beta');
@@ -1269,6 +1586,9 @@ const commandChecks = [
   ['table', 'deleteRow', 'deletes the row', async () => { const t = await tableDoc(); await exec('deleteRow'); expect(t.rows.length === 2 && ![...t.rows].some((r) => r.cells[0].textContent === 'a'), 'the row is still there'); }],
   ['table', 'deleteCol', 'deletes the column', async () => { const t = await tableDoc(); await exec('deleteCol'); expect(t.rows[0].cells.length === 2, 'the column is still there'); }],
   ['table', 'deleteTable', 'deletes the table', async () => { await tableDoc(); await exec('deleteTable'); expect(!app().view().body.querySelector('table'), 'the table is still there'); }],
+  ['table', 'cellTop', 'aligns the cell’s text to the top', async () => { const t = await tableDoc(); await exec('cellBottom'); await exec('cellTop'); expect(!t.rows[1].cells[0].style.verticalAlign && app().commands.cellTop.checked(), 'not at the top'); }],
+  ['table', 'cellMiddle', 'centres the cell’s text vertically', async () => { const t = await tableDoc(); await exec('cellMiddle'); expect(t.rows[1].cells[0].style.verticalAlign === 'middle' && app().commands.cellMiddle.checked(), 'not in the middle'); }],
+  ['table', 'cellBottom', 'aligns the cell’s text to the bottom', async () => { const t = await tableDoc(); await exec('cellBottom'); expect(t.rows[1].cells[0].style.verticalAlign === 'bottom' && app().commands.cellBottom.checked(), 'not at the bottom'); }],
   ['table', 'mergeRight', 'merges the cell with the one on its right', async () => { const t = await tableDoc(); await exec('mergeRight'); expect(t.rows[1].cells[0].colSpan === 2, 'not merged'); }],
   ['table', 'mergeDown', 'merges the cell with the one below', async () => { const t = await tableDoc(); await exec('mergeDown'); expect(t.rows[1].cells[0].rowSpan === 2, 'not merged'); }],
   ['table', 'splitCell', 'splits a merged cell again', async () => { const t = await tableDoc(); await exec('mergeRight'); caretAt(t.rows[1].cells[0], 0); await exec('splitCell'); expect(t.rows[1].cells.length === 3 && t.rows[1].cells[0].colSpan === 1, 'not split'); }],
@@ -1384,6 +1704,10 @@ const commandChecks = [
   ['view', 'leftPanel', 'closes and opens the navigator', () => viewToggle('leftPanel', 'leftOpen')],
   ['view', 'rightPanel', 'closes and opens the inspector', () => viewToggle('rightPanel', 'rightOpen')],
   ['view', 'statusBar', 'hides and shows the status bar', () => viewToggle('statusBar', 'showStatusBar')],
+  ['view', 'bottomPanel', 'folds and unfolds the bottom panel', async () => {
+    await viewToggle('bottomPanel', 'bottomOpen');
+    expect(document.querySelector('#bottom-panel [data-bottom-tab]'), 'no bottom panel tabs');
+  }],
   ['view', 'theme', 'changes to another theme', async () => {
     const a = app();
     const before = a.state.settings.theme;

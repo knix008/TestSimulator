@@ -313,6 +313,9 @@ impl Builder {
         if let Some(id) = element.value().attr("id").filter(|id| !is_generated_id(id)) {
             p.bookmark = id.to_string();
         }
+        if let Some(lines) = element.value().attr("data-drop-cap").and_then(|v| v.parse::<u8>().ok()) {
+            p.drop_cap = lines.min(10);
+        }
         if let Some(checked) = element.value().attr("data-checked") {
             if let Some(list) = p.list.as_mut() {
                 list.checked = Some(checked == "true");
@@ -483,6 +486,19 @@ impl Builder {
                 image.float = float.into();
             }
         }
+        // Placement written by MyDocs (the editor or an export): wrap, align, offsets, distance.
+        if let Some(wrap) = v.attr("data-wrap") {
+            let num = |name: &str| v.attr(name).and_then(|s| s.parse::<f32>().ok()).unwrap_or(0.0);
+            image.x = util::round2(num("data-x"));
+            image.y = util::round2(num("data-y"));
+            image.dist = util::round2(num("data-dist"));
+            image.set_placement(wrap, v.attr("data-align").unwrap_or("left"));
+        } else if image.float == "left" || image.float == "right" {
+            let float = image.float.clone();
+            image.set_placement("square", &float);
+        } else {
+            image.float.clear();
+        }
         image.caption = v.attr("data-caption").unwrap_or("").to_string();
         image.width = util::round2(image.width);
         image.height = util::round2(image.height);
@@ -529,6 +545,10 @@ impl Builder {
         collect_rows(element, &mut rows);
         for (tr, header) in rows {
             let mut row = Row::default();
+            // A row's minimum height (dragged in the editor, or written by another program).
+            if let Some(h) = style_pairs(tr.value().attr("style").unwrap_or("")).iter().find(|(k, _)| k == "height").and_then(|(_, v)| util::parse_length(v)) {
+                row.height = util::round2(h);
+            }
             if header {
                 table.header_rows += 1;
             }
@@ -753,6 +773,8 @@ fn apply_spacing(p: &mut Paragraph, style: &[(String, String)]) {
             "background-color" | "background" => p.shading = util::normalize_color(v.split_whitespace().next().unwrap_or("")),
             "border" | "border-top" | "border-left" if !v.contains("none") => p.border = v.clone(),
             "page-break-before" | "break-before" => p.page_break_before = v == "always" || v == "page",
+            "page-break-after" | "break-after" => p.keep_with_next = v == "avoid" || v == "avoid-page",
+            "page-break-inside" | "break-inside" => p.keep_lines = v == "avoid" || v == "avoid-page",
             "direction" => p.rtl = v == "rtl",
             _ => {}
         }

@@ -65,7 +65,7 @@ export class History {
 
 function same(a, b) {
   if (!a || !b) return false;
-  for (const key of ['body', 'notes', 'header', 'footer', 'firstHeader', 'firstFooter', 'settings']) if (a[key] !== b[key]) return false;
+  for (const key of ['body', 'notes', 'header', 'footer', 'firstHeader', 'firstFooter', 'evenHeader', 'evenFooter', 'settings']) if (a[key] !== b[key]) return false;
   return true;
 }
 

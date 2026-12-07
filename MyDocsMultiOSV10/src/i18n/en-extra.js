@@ -77,4 +77,13 @@ export default {
   'mdtags.br': 'Line break (inside a paragraph)', 'mdtags.clear': 'Clear formatting', 'mdtags.ul': 'Bulleted list', 'mdtags.ol': 'Numbered list', 'mdtags.task': 'Task list', 'mdtags.quote': 'Quote',
   'mdtags.codeBlock': 'Code block', 'mdtags.table': 'Table', 'mdtags.hr': 'Horizontal rule', 'mdtags.kbd': 'Keyboard key', 'mdtags.mark': 'Highlight', 'mdtags.u': 'Underline', 'mdtags.sup': 'Superscript', 'mdtags.sub': 'Subscript',
   'wysiwyg.note': 'Edit as it looks; it is saved as Markdown', 'wysiwyg.placeholder': 'Write here…',
+  // The print window: page numbers, header and footer, the document's page setup
+  'print.docSetup': 'Document setup', 'print.docSetupNote': 'The document’s paper ({w} × {h} mm) and margins (top {t}, right {r}, bottom {b}, left {l} mm). Turn this off to choose them here.', 'print.headerFooter': 'Page numbers, header and footer',
+  'print.pageNumbers': 'Page numbers', 'print.numberFormat': 'Number format', 'print.pageN': 'Page {n}',
+  'print.pn.none': 'None', 'print.pn.bottomCenter': 'Bottom, centre', 'print.pn.bottomRight': 'Bottom, right',
+  'print.pn.bottomLeft': 'Bottom, left', 'print.pn.topCenter': 'Top, centre', 'print.pn.topRight': 'Top, right',
+  'print.pn.topLeft': 'Top, left', 'print.header': 'Header', 'print.footer': 'Footer',
+  'print.hf.none': 'None', 'print.hf.title': 'Title', 'print.hf.date': 'Date',
+  'print.hf.titleDate': 'Title and date', 'print.range.odd': 'Odd pages', 'print.range.even': 'Even pages',
+  'print.sheetOf': 'Sheet {n} of {total}',
 };

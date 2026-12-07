@@ -8,7 +8,7 @@ import { icon } from '../icons.js';
 import { t, getLanguage } from '../i18n.js';
 import { DEFAULTS, UNITS, ANIMATION_INTERVALS, PAPERS, SAVE_FORMATS, TRANSITIONS, TRANSITION_EASES, TRANSITION_DEPTHS } from '../domain/settings.js';
 import { TRANSITION_ICONS, previewHtml, playPreview, speedButtonsHtml } from './transition.js';
-import { THEMES, LIGHT_THEMES, DARK_THEMES, themeName, customFrom, resolveTheme, CUSTOM_KEYS } from '../themes.js';
+import { LIGHT_THEMES, DARK_THEMES, themeName, customFrom, resolveTheme, CUSTOM_KEYS } from '../themes.js';
 import { appInfo } from '../platform/native.js';
 import { runInWindow, useWindows } from './winbridge.js';
 import { intervalLabel } from './startpage.js';
@@ -18,11 +18,14 @@ import { ANIMATION_KINDS } from './background.js';
 const appIcon = 'assets/icon-256.png';
 
 const TABS = [
-  ['general', 'gear'], ['appearance', 'palette'], ['custom', 'diagramThemes'], ['document', 'docProps'], ['files', 'save'], ['start', 'home'], ['transition', 'layers'],
+  ['general', 'gear'], ['typing', 'spellcheck'], ['appearance', 'palette'], ['custom', 'diagramThemes'], ['document', 'docProps'], ['files', 'save'], ['start', 'home'], ['transition', 'layers'],
 ];
 
 // Fonts offered for new documents ('' = the platform's default Korean/Latin sans-serif).
 const DOC_FONTS = ['', 'Malgun Gothic', 'Noto Sans KR', 'Nanum Gothic', 'Nanum Myeongjo', 'Batang', 'Gulim', 'Dotum', 'Apple SD Gothic Neo', 'Calibri', 'Cambria', 'Arial', 'Times New Roman', 'Georgia', 'Verdana', 'Segoe UI', 'Consolas'];
+
+// The theme whose colours were last copied into the custom theme (marked in the custom tab's list).
+let copiedTheme = '';
 
 const row = (glyph, label, control, tip = '') => `<div class="row" ${tip ? `title="${escapeHtml(tip)}"` : ''}><span class="row-label">${icon(glyph)}<span>${escapeHtml(label)}</span></span><span class="row-control">${control}</span></div>`;
 const toggle = (key, value) => `<label class="switch-wrap"><input type="checkbox" data-setting="${key}" ${value ? 'checked' : ''}/><span class="switch"></span></label>`;
@@ -42,8 +45,15 @@ function pane(tab, s) {
       row('paragraphMark', t('cmd.showMarks'), toggle('showMarks', s.showMarks)),
       row('viewPrint', t('settings.view'), select('view', s.view, [['print', t('cmd.viewPrint')], ['web', t('cmd.viewWeb')]])),
       row('zoomIn', t('settings.zoom'), number('zoomPercent', Math.round(s.zoom * 100), 25, 400, 10, '%')),
+    ].join('');
+    // Spelling, and what AutoCorrect / AutoFormat does as you type (editor/autoformat.js).
+    case 'typing': return [
       row('spellcheck', t('cmd.spellcheck'), toggle('spellcheck', s.spellcheck)),
       row('notes', t('settings.smartQuotes'), toggle('smartQuotes', s.smartQuotes), t('settings.smartQuotesTip')),
+      row('symbol', t('settings.autoCorrect'), toggle('autoCorrect', s.autoCorrect), t('settings.autoCorrectTip')),
+      row('listNumber', t('settings.autoLists'), toggle('autoLists', s.autoLists), t('settings.autoListsTip')),
+      row('link', t('settings.autoLinks'), toggle('autoLinks', s.autoLinks), t('settings.autoLinksTip')),
+      row('caseChange', t('settings.capitalize'), toggle('capitalize', s.capitalize), t('settings.capitalizeTip')),
     ].join('');
     case 'appearance': {
       // Small theme buttons: the system setting and the custom theme, then 20 dark and 20 light.
@@ -64,15 +74,19 @@ function pane(tab, s) {
       // The custom theme's own tab: its colours, light or dark, a theme to start from, a preview. Changing a colour uses it.
       const custom = s.customTheme ?? customFrom(resolveTheme(s.theme === 'custom' ? 'light' : s.theme));
       const using = s.theme === 'custom';
-      const sources = THEMES.map((theme) => [theme.id, `${theme.dark ? '◐' : '○'} ${theme.name[L]}`]);
+      // Every theme listed, dark ones and light ones: a click copies its colours as the start of the custom theme.
+      const chip = (theme) => `<span class="mini-chip" style="background:${theme.swatch[0]};border-color:${theme.swatch[2]}"><i style="background:${theme.swatch[1]}"></i><i style="background:${theme.swatch[2]}"></i></span>`;
+      const group = (glyph, title, list) => `<div class="copy-themes" role="group" aria-label="${escapeHtml(title)}"><span class="copy-themes-label">${icon(glyph)}<span>${escapeHtml(title)}</span></span>${list.map((theme) => `<button type="button" class="mini-theme ${copiedTheme === theme.id ? 'on' : ''}" data-custom-copy="${theme.id}" title="${escapeHtml(`${t('settings.customCopyFrom')}: ${theme.name[L]}`)}">${chip(theme)}<span>${escapeHtml(theme.name[L])}</span></button>`).join('')}</div>`;
       return [
         `<div class="custom-head">${icon('palette')}<b>${escapeHtml(themeName('custom', L))}</b>
           <span class="custom-state ${using ? 'on' : ''}">${icon(using ? 'check' : 'info', 'icon tiny')}<span>${escapeHtml(t(using ? 'settings.customInUse' : 'settings.customNotInUse'))}</span></span>
           <span class="grow"></span>
+          <label class="custom-dark">${icon('moon')}<span>${escapeHtml(t('color.dark'))}</span><span class="switch-wrap"><input type="checkbox" data-custom="dark" ${custom.dark ? 'checked' : ''}/><span class="switch"></span></span></label>
           ${using ? '' : `<button type="button" class="small-button primary-ish" data-custom-use>${icon('check')}<span>${escapeHtml(t('settings.customUse'))}</span></button>`}
         </div>`,
-        row('copy', t('settings.customCopyFrom'), `<select data-custom-copy><option value="">${escapeHtml(t('settings.customCopyPick'))}</option>${sources.map(([id, name]) => `<option value="${id}">${escapeHtml(name)}</option>`).join('')}</select>`),
-        row('moon', t('color.dark'), `<label class="switch-wrap"><input type="checkbox" data-custom="dark" ${custom.dark ? 'checked' : ''}/><span class="switch"></span></label>`),
+        `<h4 class="copy-themes-title">${icon('copy')}<span>${escapeHtml(t('settings.customCopyFrom'))}</span></h4>`,
+        group('moon', t('theme.darkGroup', { count: DARK_THEMES.length }), DARK_THEMES),
+        group('sun', t('theme.lightGroup', { count: LIGHT_THEMES.length }), LIGHT_THEMES),
         `<div class="custom-colors">${CUSTOM_KEYS.map((key) => `<label class="custom-color" title="${escapeHtml(t(`color.${key}`, null, key))}"><input type="color" data-custom="${key}" value="${custom[key]}"/><span>${escapeHtml(t(`color.${key}`, null, key))}</span><code>${escapeHtml(custom[key])}</code></label>`).join('')}</div>`,
         `<div class="custom-preview" style="background:${custom.bg};color:${custom.text};border-color:${custom.border}">
           <div class="cp-bar" style="background:${custom.toolbar};border-color:${custom.border}"><b>${escapeHtml(t('settings.customPreview'))}</b><span class="cp-accent" style="background:${custom.accent};color:${custom.accentText}">${escapeHtml(t('action.save'))}</span></div>
@@ -106,14 +120,10 @@ function pane(tab, s) {
           <div class="transition-side">${previewHtml({ start: t('transition.faceStart'), editor: t('transition.faceEditor') })}
           <button type="button" class="button" data-transition-preview title="${escapeHtml(t('transition.previewTip'))}">${icon('play')}<span>${escapeHtml(t('transition.preview'))}</span></button></div></div>`,
         row('speed', t('settings.transitionSpeed'), speedButtonsHtml(s.transitionMs, 'data-pick-speed', t, escapeHtml), t('settings.transitionSpeedTip')),
-        `<div class="row row-pair">${[
-          ['clock', t('settings.transitionMs'), number('transitionMs', s.transitionMs, 200, 2000, 50, 'ms')],
-          ['routeCurved', t('settings.transitionEase'), select('transitionEase', s.transitionEase, TRANSITION_EASES.map((v) => [v, t(`ease.${v}`)]))],
-        ].map(([glyph, label, control]) => `<span class="pair-item"><span class="row-label">${icon(glyph)}<span>${escapeHtml(label)}</span></span><span class="row-control">${control}</span></span>`).join('')}</div>`,
-        `<div class="row row-pair">${[
-          ['layers', t('settings.transitionDepth'), select('transitionDepth', s.transitionDepth, TRANSITION_DEPTHS.map((v) => [v, t(`depth.${v}`)]))],
-          ['home', t('settings.transitionBack'), toggle('transitionBack', s.transitionBack)],
-        ].map(([glyph, label, control]) => `<span class="pair-item"><span class="row-label">${icon(glyph)}<span>${escapeHtml(label)}</span></span><span class="row-control">${control}</span></span>`).join('')}</div>`,
+        row('clock', t('settings.transitionMs'), number('transitionMs', s.transitionMs, 200, 2000, 50, 'ms')),
+        row('routeCurved', t('settings.transitionEase'), select('transitionEase', s.transitionEase, TRANSITION_EASES.map((v) => [v, t(`ease.${v}`)]))),
+        row('layers', t('settings.transitionDepth'), select('transitionDepth', s.transitionDepth, TRANSITION_DEPTHS.map((v) => [v, t(`depth.${v}`)]))),
+        row('home', t('settings.transitionBack'), toggle('transitionBack', s.transitionBack)),
         row('launcher', t('settings.startShowTransition'), toggle('startShowTransition', s.startShowTransition), t('settings.startShowTransitionTip')),
       ].join('');
     }
@@ -124,8 +134,8 @@ function pane(tab, s) {
       row('sparkles', t('settings.startShowBackground'), toggle('startShowBackground', s.startShowBackground)),
       row('play', t('settings.backgroundMoves'), select('backgroundKind', s.backgroundKind, [['animated', t('settings.bgAnimated')], ['still', t('settings.bgStatic')]])),
       row('sparkles', t('settings.animation'), select('animation', s.animation, ANIMATION_KINDS.map((kind) => [kind, t(`animation.${kind}`)]))),
-      // The background's speed and the cards' opacity side by side on one line.
-      `<div class="row row-pair">${[['speed', t('settings.animationSpeed'), range('animationSpeed', s.animationSpeed, 0, 300, 10, '%')], ['opacity', t('start.cardOpacity'), range('startCardOpacity', s.startCardOpacity, 20, 100, 5, '%')]].map(([glyph, label, control]) => `<span class="pair-item"><span class="row-label">${icon(glyph)}<span>${escapeHtml(label)}</span></span><span class="row-control">${control}</span></span>`).join('')}</div>`,
+      row('speed', t('settings.animationSpeed'), range('animationSpeed', s.animationSpeed, 0, 300, 10, '%')),
+      row('opacity', t('start.cardOpacity'), range('startCardOpacity', s.startCardOpacity, 20, 100, 5, '%')),
       row('clock', t('start.bgInterval'), select('animationInterval', s.animationInterval, ANIMATION_INTERVALS.map((n) => [n, intervalLabel(n)]))),
       row('dice', t('start.bgRandom'), toggle('animationRandom', s.animationRandom)),
     ].join('');
@@ -179,6 +189,8 @@ export async function renderSettings(app, first = 'general') {
           return;
         }
         if (event.target.closest('[data-custom-use]')) { setCustom(box, {}); return; }
+        const copy = event.target.closest('[data-custom-copy]');
+        if (copy) { copiedTheme = copy.dataset.customCopy; setCustom(box, customFrom(resolveTheme(copiedTheme))); return; }
         const move = event.target.closest('[data-pick-transition]');
         if (move) { app.updateSettings({ transition: move.dataset.pickTransition }, { quiet: true }); draw(box); preview(box); return; }
         if (event.target.closest('[data-transition-preview]')) preview(box);
@@ -187,10 +199,6 @@ export async function renderSettings(app, first = 'general') {
       });
       const apply = (event) => {
         const el = event.target;
-        if (el.matches('[data-custom-copy]')) {
-          if (event.type === 'change' && el.value) setCustom(box, customFrom(resolveTheme(el.value)));
-          return;
-        }
         if (el.dataset.custom) {
           const value = el.type === 'checkbox' ? el.checked : el.value;
           // While a colour is dragged the theme follows; the tab is drawn again when the choice is made.
