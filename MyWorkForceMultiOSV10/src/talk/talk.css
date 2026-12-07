@@ -1,36 +1,44 @@
+/* The chat window wears the main program's theme (themes.js sets --bg, --surface, --panel, --text, --border, --accent,
+   --accent-text… on <html>); the values here are only the light theme's, for the moment before it is applied. Its own
+   names are drawn from the theme's. */
 :root {
   color-scheme: light;
-  --bg: #e7eef6;
+  --bg: #f4f6f9;
+  --surface: #ffffff;
   --panel: #ffffff;
-  --ink: #172033;
-  --muted: #5d6b80;
-  --line: #d5deea;
-  --accent: #1d6fbf;
-  --accent-ink: #ffffff;
-  --mine: #d9ebff;
-  --notice: #fff6d8;
-  --danger: #b42318;
-  font-family: "Segoe UI", "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif;
-  font-size: 14px;
-}
-:root[data-mode="dark"] {
-  color-scheme: dark;
-  --bg: #121820;
-  --panel: #1b2430;
-  --ink: #e7eef8;
-  --muted: #9aabc0;
-  --line: #2c3a4c;
-  --accent: #4c9aee;
-  --accent-ink: #041018;
-  --mine: #1d3d62;
-  --notice: #3a3218;
+  --text: #1f2937;
+  --muted: #6b7280;
+  --border: #d9dee7;
+  --accent: #2563eb;
+  --accent-text: #ffffff;
+  --hover: #eef2f7;
+  --toolbar: #ffffff;
+  --warning: #f5a524;
+  --danger: #e5484d;
+  --ink: var(--text);
+  --line: var(--border);
+  --accent-ink: var(--accent-text);
+  --mine: color-mix(in srgb, var(--accent) 18%, var(--surface));
+  --notice: color-mix(in srgb, var(--warning) 20%, var(--surface));
+  font-family: var(--font-family, 'Segoe UI', 'Malgun Gothic', 'Apple SD Gothic Neo', system-ui, sans-serif);
+  font-size: var(--font-size, 14px);
 }
 * { box-sizing: border-box; }
 html, body, #app { margin: 0; height: 100%; }
 body { background: var(--bg); color: var(--ink); }
 button, input, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
-/* No title bar inside the window: the rail and the conversation fill it. */
+/* Every button and field wears the theme like the main program's (.button): the more specific rules below
+   (accent-filled send and sign-in buttons, bare rail icons) override these. */
+button { background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 7px; padding: 5px 10px; }
+button:hover:not(:disabled) { border-color: var(--accent); }
+button[type='submit'] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+button:disabled { opacity: 0.6; cursor: default; }
+input, textarea, select { background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; }
+input:focus, textarea:focus, select:focus { outline: 2px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: 0; }
+input::file-selector-button { font: inherit; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 3px 8px; margin-right: 8px; cursor: pointer; }
+input::file-selector-button:hover { border-color: var(--accent); }
+/* The OS title bar is off: the window draws its own (.titlebar, below), and the rail and the conversation fill the rest. */
 .app { display: grid; grid-template-rows: minmax(0, 1fr); height: 100%; }
 .top { display: flex; align-items: center; gap: 10px; padding: 0 12px; background: var(--panel); border-bottom: 1px solid var(--line); }
 .top img { width: 22px; height: 22px; }
@@ -116,7 +124,7 @@ button { cursor: pointer; }
 .rail { display: flex; flex-direction: column; gap: 4px; padding: 8px; background: var(--panel); border-right: 1px solid var(--line); min-height: 0; overflow: auto; }
 .rail-button { display: grid; place-items: center; border: 0; background: transparent; color: var(--ink); text-decoration: none; border-radius: 10px; width: 40px; height: 40px; padding: 0; position: relative; }
 .rail-button .icon { width: 22px; height: 22px; }
-.rail-button.active, .rail-button:hover { background: var(--bg); }
+.rail-button.active, .rail-button:hover { background: var(--hover); }
 .rail .count { position: absolute; top: 2px; right: 2px; background: var(--accent); color: var(--accent-ink); border-radius: 99px; font-style: normal; font-size: 10px; padding: 0 4px; }
 .thread-head button { display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--ink); }
 .composer button { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; }
@@ -129,7 +137,12 @@ button { cursor: pointer; }
 .profile-head { justify-content: flex-start; }
 .profile-head .person-copy { flex: 1; }
 .profile-head button { margin-left: auto; }
-.profile-card input { flex: 1; border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; background: var(--bg); }
+.profile-card input { flex: 1; min-width: 0; border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; background: var(--bg); }
+/* Labels keep to one line; the inputs (the file picker too) give way instead, so the card never scrolls sideways. */
+.profile-card { grid-template-columns: minmax(0, 1fr); overflow-x: hidden; }
+.profile-card > label > span, .profile-card > p > span { flex: none; white-space: nowrap; min-width: 4em; }
+.profile-card > p > b { min-width: 0; overflow-wrap: anywhere; }
+.profile-card input[type=file] { width: 100%; }
 .portrait { width: 72px; height: 72px; border-radius: 12px; object-fit: cover; }
 .portrait.letter { display: grid; place-items: center; background: var(--accent); color: var(--accent-ink); font-size: 28px; font-weight: 700; }
 .notice-note { justify-content: center; }
@@ -156,8 +169,8 @@ button { cursor: pointer; }
 .quick-tip[hidden] { display: none; }
 .rail { overflow-x: hidden; overflow-y: auto; }
 .notice-kind { display: inline-block; margin-right: 4px; padding: 0 6px; border-radius: 5px; background: color-mix(in srgb, currentColor 12%, transparent); font-weight: 650; font-size: 0.92em; }
-.mention { padding: 0 3px; border-radius: 4px; background: color-mix(in srgb, #3a6cf0 16%, transparent); color: #3a6cf0; font-weight: 600; }
-.notice-kind.mention { color: #3a6cf0; }
+.mention { padding: 0 3px; border-radius: 4px; background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); font-weight: 600; }
+.notice-kind.mention { color: var(--accent); }
 /* @mentions while writing a message. */
 .mention-pop { position: fixed; z-index: 95; display: grid; min-width: 220px; max-width: 280px; padding: 4px; border: 1px solid var(--line); border-radius: 9px; background: var(--panel); box-shadow: 0 10px 28px rgba(0, 0, 0, 0.2); }
 .mention-pop[hidden] { display: none; }
@@ -212,3 +225,40 @@ body { overflow-x: hidden; }
 .talk-grip.static { cursor: default; }
 .talk-grip:hover { color: var(--accent); opacity: 1; }
 .talk-grip .grip-icon { width: 15px; height: 15px; }
+
+/* The chat window never scrolls sideways: the panes take only the width they are given and long text wraps. */
+html, body, #app, .app, .body, .stage, .stage-page, .messages, .rooms, .people { overflow-x: hidden; }
+.stage-page { grid-template-columns: minmax(0, 1fr); }
+.stage-page > *, .messages > * { min-width: 0; }
+.bubble, .person-copy small, .room small, .stage-page p { overflow-wrap: anywhere; }
+/* On an accent-filled button the icon takes the button's text colour, as in the main program. */
+button[type='submit'] .icon[data-tone], .card button .icon[data-tone], .composer button:not(.quiet) .icon[data-tone], .top button:not(.quiet) .icon[data-tone], .side button.primary .icon[data-tone], .bubble button:not(:disabled) .icon[data-tone] { color: inherit; }
+
+/* The window's own title bar: the same look as the main program's menu bar (styles.css → #menubar, .app-brand,
+   .window-controls, .window-button), with the same sizes and theme colours. */
+.frame { display: grid; grid-template-rows: auto minmax(0, 1fr); height: 100%; }
+.frame-body { min-height: 0; min-width: 0; }
+.frame-body > .app, .frame-body > .login { height: 100%; }
+.titlebar {
+  display: flex; align-items: stretch; gap: 2px; min-height: 34px; padding: 0 0 0 6px; min-width: 0; overflow: hidden;
+  background: var(--toolbar); border-bottom: 1px solid var(--border); user-select: none;
+}
+.titlebar .app-brand { display: inline-flex; align-items: center; gap: 7px; padding: 0 10px 0 4px; margin-right: 2px; border-right: 1px solid var(--border); flex: none; white-space: nowrap; }
+.titlebar .app-brand-icon { width: 20px; height: 20px; }
+.titlebar .app-brand-name { font-weight: 700; }
+.titlebar .app-brand-version { color: var(--muted); font-size: 0.86em; }
+.titlebar .app-brand-project { display: inline-flex; align-items: center; gap: 4px; flex: 0 1 220px; min-width: 0; margin-left: 8px; padding: 0 8px; font-weight: 600; overflow: hidden; align-self: stretch; }
+.titlebar .app-brand-project-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.titlebar .menubar-drag { flex: 1; min-width: 12px; }
+.titlebar, .titlebar .menubar-drag, .titlebar .app-brand { app-region: drag; -webkit-app-region: drag; }
+.titlebar button { app-region: no-drag; -webkit-app-region: no-drag; }
+.titlebar .window-controls { display: flex; margin-left: auto; align-self: stretch; flex: none; }
+.titlebar .window-button { width: 46px; padding: 0; border: 0; border-radius: 0; background: none; color: var(--text); display: grid; place-items: center; }
+.titlebar .window-button svg, .titlebar .window-button .icon { width: 15px; height: 15px; }
+.titlebar .window-button:hover { background: var(--hover); }
+.titlebar .window-button.close:hover { background: #c42b1c; color: #fff; }
+.titlebar .window-button.close:hover .icon[data-tone] { color: inherit; }
+/* A narrow window drops the version first. */
+@media (max-width: 400px) { .titlebar .app-brand-version { display: none; } }
+/* Narrower still, the window's name leaves rather than show a sliver of it. */
+@media (max-width: 360px) { .titlebar .app-brand-project { display: none; } }

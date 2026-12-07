@@ -62,3 +62,25 @@ describe('Settings window', () => {
     assert.doesNotMatch(css, /\.schema-table-wrap \{[^}]*overflow: auto/);
   });
 });
+
+describe('Chat window frame', () => {
+  test('the OS title bar is off and the page draws one like the main window, themed and never scrolling sideways', () => {
+    const talk = readFileSync(new URL('../../src/talk/main.js', import.meta.url), 'utf8');
+    const talkCss = readFileSync(new URL('../../src/talk/talk.css', import.meta.url), 'utf8');
+    const builder = lib.slice(lib.indexOf('fn open_talk_window'), lib.indexOf('fn open_main_window'));
+    assert.match(builder, /\.decorations\(false\)/);
+    assert.match(builder, /\.shadow\(true\)/);
+    assert.match(talk, /class="titlebar" data-window-drag/);
+    for (const action of ['minimize', 'maximize', 'close']) assert.ok(talk.includes(`button('${action}'`), action);
+    assert.match(talk, /windowControl\(win\.dataset\.window\)/);
+    assert.match(talk, /dragWindow\(\)/);
+    // The same measures as the main window's menu bar.
+    assert.match(talkCss, /\.titlebar \{[^}]*min-height: 34px;[^}]*background: var\(--toolbar\);[^}]*border-bottom: 1px solid var\(--border\)/);
+    assert.match(talkCss, /\.titlebar \.window-button \{ width: 46px;/);
+    assert.match(talkCss, /\.titlebar \.window-button\.close:hover \{ background: #c42b1c;/);
+    // The theme of the main program, followed live.
+    assert.match(talk, /applyTheme\(resolveTheme\(settings\.theme/);
+    assert.match(talk, /addEventListener\('storage'/);
+    assert.match(talkCss, /html, body, #app, \.app, \.body, \.stage, \.stage-page, \.messages, \.rooms, \.people \{ overflow-x: hidden; \}/);
+  });
+});

@@ -208,6 +208,9 @@ fn open_talk_window(app: &tauri::AppHandle) -> Result<(), String> {
     let title = tr!("MyWorkspace 대화방 v{}", "MyWorkspace Chatting v{}", app.package_info().version);
     let builder = WebviewWindowBuilder::new(app, "talk", WebviewUrl::App("chat.html".into()))
         .title(title)
+        // No OS title bar: the page draws one like the main window's (src/talk/main.js → titleBar).
+        .decorations(false)
+        .shadow(true)
         // A messenger-sized window (the user asked for a narrow one).
         .inner_size(420.0, 700.0)
         .min_inner_size(320.0, 420.0)

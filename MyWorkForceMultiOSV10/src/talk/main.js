@@ -5,11 +5,17 @@ import { flag } from '../ui/flags.js';
 import { waitForService, changeOwnPassword, chatMessages, chatPeople, chatProfile, chatRooms, checkChat, currentSession, fetchChatFile, inviteChat, loginSession, logoutSession, openChat, postChat, postChatFile, rememberLogin, rememberProfile, saveChatProfile, savedLogin, sessionProfile, sessionToken, watchSharedSession } from '../platform/data.js';
 import { installTooltips } from '../ui/tooltip.js';
 import { bindMentions } from '../ui/mentions.js';
-import { isDesktop, openMain, resizeWindow } from '../platform/native.js';
+import { dragWindow, isDesktop, openMain, resizeWindow, setWindowTheme, windowControl } from '../platform/native.js';
+import { applyFont, applyTheme, resolveTheme } from '../themes.js';
+import { loadSettings, refreshSettings, SETTINGS_KEY } from '../domain/settings.js';
 
 const text = {
   ko: {
     product: 'MyWorkspace 대화방',
+    chatting: '대화방',
+    minimize: '최소화',
+    maximize: '최대화',
+    restore: '이전 크기로',
     hint: '같은 회사 사람과 대화하고, 작업 알림을 받습니다.',
     account: 'ID',
     password: 'Password',
@@ -83,6 +89,10 @@ const text = {
   },
   en: {
     product: 'MyWorkspace Chatting',
+    chatting: 'Chatting',
+    minimize: 'Minimize',
+    maximize: 'Maximize',
+    restore: 'Restore',
     hint: 'Chat with people in this company and receive work notices.',
     account: 'ID',
     password: 'Password',
@@ -158,6 +168,7 @@ const text = {
 
 const state = {
   language: 'ko',
+  maximized: false,
   rooms: [],
   people: [],
   roomId: '',
@@ -253,10 +264,22 @@ function loadLanguage() {
     const settings = JSON.parse(localStorage.getItem('myworkspace-settings') || '{}');
     state.language = settings.language === 'en' ? 'en' : 'ko';
   } catch { state.language = 'ko'; }
-  const dark = window.matchMedia?.('(prefers-color-scheme: dark)').matches;
-  document.documentElement.dataset.mode = dark ? 'dark' : 'light';
+  applyLook();
   document.documentElement.lang = state.language;
 }
+
+/** The main program's theme and font, read from the settings both windows share. */
+function applyLook(fresh = false) {
+  const settings = fresh ? refreshSettings() : loadSettings();
+  const dark = Boolean(window.matchMedia?.('(prefers-color-scheme: dark)').matches);
+  applyTheme(resolveTheme(settings.theme, dark, settings.customTheme));
+  applyFont(settings);
+  setWindowTheme(document.documentElement.dataset.mode === 'dark');
+}
+
+// A theme or font changed in the main window (or the OS turned dark, for the "system" theme) shows here at once.
+window.addEventListener('storage', (event) => { if (event.key === SETTINGS_KEY || event.key === null) applyLook(true); });
+window.matchMedia?.('(prefers-color-scheme: dark)').addEventListener?.('change', () => applyLook(true));
 
 function roomTitle(room) {
   if (room.kind === 'notices') {
@@ -486,6 +509,19 @@ function messageHtml() {
   return banner + (messages || `<p class="empty">${icon('comment')}<span>${esc(t('empty'))}</span></p>`);
 }
 
+const VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '1.0.0';
+
+/**
+ * The window's own title bar, drawn like the main program's menu bar: the program's icon, name and version, the
+ * window's name where the main window shows the project, a stretch to drag the window by, and (on the desktop)
+ * Minimize, Maximize and Close. The OS title bar is off (lib.rs → open_talk_window).
+ */
+function titleBar() {
+  const button = (action, glyph, label, extra = '') => `<button type="button" class="window-button${extra}" data-window="${action}" title="${esc(label)}" aria-label="${esc(label)}">${icon(glyph)}</button>`;
+  const controls = isDesktop() ? `<div class="window-controls">${button('minimize', 'minus', t('minimize'))}${button('maximize', state.maximized ? 'restore' : 'square', state.maximized ? t('restore') : t('maximize'))}${button('close', 'close', t('close'), ' close')}</div>` : '';
+  return `<header class="titlebar" data-window-drag><div class="app-brand" data-window-drag><img class="app-brand-icon" src="./icon.png" alt="" data-window-drag><span class="app-brand-name" data-window-drag>MyWorkspace</span><span class="app-brand-version" data-window-drag>v${esc(VERSION)}</span></div><span class="app-brand-project" data-window-drag><span class="app-brand-project-name" data-window-drag>${esc(t('chatting'))}</span></span><div class="menubar-drag" data-window-drag></div>${controls}</header>`;
+}
+
 function paint(options = {}) {
   const root = document.querySelector('#app');
   const live = sessionToken() && state.self && !state.mustChange && document.querySelector('.app');
@@ -509,7 +545,8 @@ function paint(options = {}) {
     return;
   }
   const draft = document.querySelector('#draft')?.value || '';
-  root.innerHTML = state.mustChange && sessionToken() ? `<div class="login">${passwordForm(true)}</div>` : (sessionToken() && state.self ? shell() : loginCard());
+  const content = state.mustChange && sessionToken() ? `<div class="login">${passwordForm(true)}</div>` : (sessionToken() && state.self ? shell() : loginCard());
+  root.innerHTML = `<div class="frame">${titleBar()}<div class="frame-body">${content}</div></div>`;
   if (draft && document.querySelector('#draft')) document.querySelector('#draft').value = draft;
   const box = document.querySelector('#messages');
   if (box) box.scrollTop = box.scrollHeight;
@@ -653,7 +690,25 @@ document.querySelector('#app').addEventListener('submit', (event) => {
   postChat(state.roomId, body).then(() => refresh()).catch(() => { state.error = t('failed'); paint(); });
 });
 
+// The title bar: its buttons work the window, the rest of it moves the window (a double click maximizes).
+document.querySelector('#app').addEventListener('mousedown', (event) => {
+  if (event.button !== 0 || !event.target.closest('[data-window-drag]') || event.target.closest('button, a, input')) return;
+  if (event.detail === 2) { windowControl('maximize').then(showMaximized); return; }
+  dragWindow();
+});
+function showMaximized(maximized) {
+  state.maximized = Boolean(maximized);
+  const box = document.querySelector('.titlebar [data-window="maximize"]');
+  if (!box) return;
+  const label = state.maximized ? t('restore') : t('maximize');
+  box.innerHTML = icon(state.maximized ? 'restore' : 'square');
+  box.title = label;
+  box.setAttribute('aria-label', label);
+}
+
 document.querySelector('#app').addEventListener('click', (event) => {
+  const win = event.target.closest('[data-window]');
+  if (win) { windowControl(win.dataset.window).then(showMaximized).catch(() => {}); return; }
   const fileLink = event.target.closest('[data-file]');
   if (fileLink) {
     event.preventDefault();
