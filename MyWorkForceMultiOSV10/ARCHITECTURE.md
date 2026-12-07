@@ -52,7 +52,7 @@ MyWorkspace는 Vite로 묶는 브라우저 화면과 Tauri 2 데스크톱 껍질
 
 ## 문서와 과제의 분리
 
-문서와 페이지는 과제에 속하지 않습니다(Confluence 공간과 Jira 과제의 관계). 과제와 이슈는 링크를 갖고, 과제는 파일을 직접 가질 수 있습니다. 규칙은 `src/domain/links.js` 에 모여 있습니다.
+문서와 페이지는 과제에 속하지 않습니다(작업 공간과 과제는 서로 독립). 과제와 이슈는 링크를 갖고, 과제는 파일을 직접 가질 수 있습니다. 규칙은 `src/domain/links.js` 에 모여 있습니다.
 
 - `project.docLinks` / `issue.docLinks`: `[{ id, kind: 'doc' | 'page' | 'space', refId, by, at }]`. 링크는 원본을 가리키며, 지워도 원본은 남습니다(`linkToProject`, `unlinkFromProject` — 과제의 편집 권한, 링크하는 사람이 열 수 있어야 함).
 - `project.files`: 과제가 직접 가진 파일(파일 하나 700KB, `attachProjectFile` — 첨부 권한, `removeProjectFile` — 올린 사람이나 삭제 권한).

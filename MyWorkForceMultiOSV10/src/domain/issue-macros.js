@@ -2,6 +2,7 @@
 // from a WQL query. Only issues of projects the reader takes part in are shown.
 import { participatesIn } from './permissions.js';
 import { runQuery } from './query.js';
+import { canSeeIssue, projectFor } from './security.js';
 
 export const ISSUE_ONE = /\[\[issue:\s*([A-Za-z][A-Za-z0-9]*-\d+)\s*\]\]/g;
 export const ISSUE_LIST = /\[\[issues:([^\]]*)\]\]/g;
@@ -19,7 +20,8 @@ export function findIssueByKey(ws, key, userId) {
   const project = (ws.projects || []).find((item) => String(item.key || '').toUpperCase() === projectKey);
   if (!project || !participatesIn(ws, project, userId)) return null;
   const issue = (project.issues || []).find((item) => String(item.key || '').toUpperCase() === wanted);
-  return issue ? { project, issue } : null;
+  // An issue behind a security level the reader is not in is as good as not there.
+  return issue && canSeeIssue(ws, project, issue, userId) ? { project, issue } : null;
 }
 
 /**
@@ -43,7 +45,7 @@ export function runListMacro(ws, source, user, fallbackProjectId = '', now = Dat
     : (ws.projects || []).find((item) => item.id === fallbackProjectId);
   if (!project) return { project: null, issues: [], total: 0, error: 'no-project', query };
   if (!participatesIn(ws, project, user?.id)) return { project, issues: [], total: 0, error: 'permission', query };
-  const result = runQuery(ws, project, query, { user, now });
+  const result = runQuery(ws, projectFor(ws, project, user?.id), query, { user, now });
   if (result.error) return { project, issues: [], total: 0, error: 'query', query };
   return { project, issues: result.issues.slice(0, LIST_LIMIT), total: result.issues.length, error: '', query };
 }
@@ -80,5 +82,13 @@ export function issueMacrosToMarkdown(ws, body, user, fallbackProjectId = '', en
     const facts = issueFacts(ws, found.project, found.issue, english);
     return `**${facts.key}** ${facts.summary} [${facts.status}]`;
   });
+  // Page macros (wiki.js expandPage): a page link becomes its title, the notes become words.
+  text = text.replace(/\[\[page:([^\]]+)\]\]/g, (_match, id) => {
+    const page = (ws.articles || []).find((item) => item.id === id.trim());
+    return page ? `**${page.title}**` : none;
+  });
+  text = text.split('[[page-column]]').join(english ? 'Page' : '페이지');
+  text = text.replace(/\[\[missing-page:([^\]]*)\]\]/g, (_match, ref) => `*${ref} (${english ? 'page not found or not visible' : '찾을 수 없거나 볼 수 없는 페이지'})*`);
+  text = text.replace(/\[\[empty-report:([^\]]*)\]\]/g, (_match, label) => `*${english ? `No page has the label "${label}".` : `"${label}" 라벨의 페이지가 없습니다.`}*`);
   return text;
 }

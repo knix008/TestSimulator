@@ -40,8 +40,21 @@ function table(ctx, source, page) {
 }
 
 /** Replaces the macros in a page's rendered HTML with live issue chips and tables. */
+/** A link to a page that a page macro put in (wiki.js expandPage writes [[page:<id>]]). */
+function pageLink(ctx, id) {
+  const page = (ctx.ws.articles || []).find((item) => item.id === id);
+  if (!page) return `<span class="page-chip missing">${icon('book')}${esc(L('없는 페이지', 'Missing page'))}</span>`;
+  return `<button type="button" class="page-chip" data-action="open-article" data-id="${esc(page.id)}" data-space="${esc(page.spaceId || '')}" title="${esc(page.title)}">${icon('book')}<span>${esc(page.title)}</span></button>`;
+}
+
 export function expandIssueMacros(html, ctx, page) {
   let out = String(html);
+  if (out.includes('[[page:') || out.includes('[[missing-page:') || out.includes('[[empty-report:') || out.includes('[[page-column]]')) {
+    out = out.split('[[page-column]]').join(esc(L('페이지', 'Page')));
+    out = out.replace(/\[\[page:([^\]]+)\]\]/g, (_match, id) => pageLink(ctx, unescape(id).trim()));
+    out = out.replace(/\[\[missing-page:([^\]]*)\]\]/g, (_match, ref) => `<span class="macro-note">${icon('alert')}${esc(L(`"${unescape(ref)}" 페이지를 찾을 수 없거나 볼 수 없습니다.`, `The page "${unescape(ref)}" is not there, or you cannot see it.`))}</span>`);
+    out = out.replace(/\[\[empty-report:([^\]]*)\]\]/g, (_match, label) => `<span class="macro-note">${icon('tag')}${esc(L(`"${unescape(label)}" 라벨이 붙은 페이지가 없습니다.`, `No page has the label "${unescape(label)}".`))}</span>`);
+  }
   if (!out.includes('[[issue')) return out;
   out = out.replace(/<p>\s*\[\[issues:([^\]]*)\]\]\s*<\/p>/g, (_match, source) => table(ctx, unescape(source), page));
   out = out.replace(/\[\[issues:([^\]]*)\]\]/g, (_match, source) => table(ctx, unescape(source), page));

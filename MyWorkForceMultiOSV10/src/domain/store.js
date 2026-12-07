@@ -302,6 +302,7 @@ export function updateProject(ws, projectId, patch, actorId) {
     project.leadId = patch.leadId;
   }
   if (patch.allowAnyTransition != null) project.allowAnyTransition = Boolean(patch.allowAnyTransition);
+  if (patch.defaultAssignee != null) project.defaultAssignee = patch.defaultAssignee === 'lead' ? 'lead' : '';
   if (patch.parentId != null && String(patch.parentId || '') !== (project.parentId || '')) {
     const next = String(patch.parentId || '');
     if (next) {
@@ -451,6 +452,7 @@ export function createIssue(ws, projectId, partial, actorId) {
   if (!summary) throw new Error('summary-required');
   if ((partial.typeId || 'task') === 'subtask' && !partial.parentId) throw new Error('parent-required');
   const issue = makeIssue(project, { ...partial, summary }, actorId);
+  if (!issue.assigneeId) issue.assigneeId = defaultAssignee(project, issue);
   applyRules(project, { kind: 'created' }, issue, actorId);
   if (isDoneStatus(project, issue.statusId) && !issue.resolutionId) issue.resolutionId = project.resolutions[0]?.id || 'fixed';
   watch(issue, issue.assigneeId);
@@ -477,6 +479,16 @@ export function updateIssue(ws, projectId, issueId, patch, actorId) {
       watch(issue, value);
       activity(project, { actorId, issueId: issue.id, kind: 'assign', userId: value || '' });
       notify(ws, project, [value, ...issue.watchers], { actorId, issueId: issue.id, kind: 'assign', userId: value || '' });
+    }
+  }
+  // Given a component whose lead takes new work, an issue nobody has goes to that lead.
+  if (patch.componentIds && !issue.assigneeId) {
+    const to = defaultAssignee(project, issue);
+    if (to) {
+      issue.assigneeId = to;
+      pushHistory(issue, actorId, 'assigneeId', '', to);
+      watch(issue, to);
+      notify(ws, project, [to], { actorId, issueId: issue.id, kind: 'assign', userId: to });
     }
   }
   if (statusId && statusId !== issue.statusId) applyStatus(ws, project, issue, statusId, actorId);
@@ -745,6 +757,47 @@ export function addComponent(ws, projectId, input, actorId) {
   const component = { id: uid('c'), name, description: String(input.description || ''), leadId: input.leadId || actorId };
   project.components.push(component);
   return component;
+}
+
+/** Changes a component: name, description, lead, and whether its lead gets new issues nobody was given. */
+export function updateComponent(ws, projectId, componentId, patch, actorId) {
+  const project = mustProject(ws, projectId);
+  assertPerm(ws, project, actorId, 'admin');
+  const component = project.components.find((item) => item.id === componentId);
+  if (!component) throw new Error('not-found');
+  if (patch.name != null) {
+    const name = String(patch.name).trim();
+    if (!name) throw new Error('name-required');
+    component.name = name;
+  }
+  if (patch.description != null) component.description = String(patch.description);
+  if (patch.leadId != null) {
+    if (patch.leadId && !ws.users.some((user) => user.id === patch.leadId)) throw new Error('not-found');
+    component.leadId = patch.leadId;
+  }
+  if (patch.autoAssign != null) component.autoAssign = Boolean(patch.autoAssign);
+  return component;
+}
+
+/** Removes a component; its issues simply lose it. */
+export function deleteComponent(ws, projectId, componentId, actorId) {
+  const project = mustProject(ws, projectId);
+  assertPerm(ws, project, actorId, 'admin');
+  if (!project.components.some((item) => item.id === componentId)) throw new Error('not-found');
+  project.components = project.components.filter((item) => item.id !== componentId);
+  for (const issue of project.issues) if ((issue.componentIds || []).includes(componentId)) issue.componentIds = issue.componentIds.filter((id) => id !== componentId);
+}
+
+/**
+ * Who gets an issue nobody was given: the lead of its first component that assigns automatically, else the
+ * project lead when the project says so (project.defaultAssignee 'lead'), else nobody.
+ */
+export function defaultAssignee(project, issue) {
+  for (const id of issue.componentIds || []) {
+    const component = (project.components || []).find((item) => item.id === id);
+    if (component?.autoAssign && component.leadId) return component.leadId;
+  }
+  return project.defaultAssignee === 'lead' ? project.leadId || '' : '';
 }
 
 const PHOTO_LIMIT = 500_000;
@@ -1064,6 +1117,18 @@ export function toggleVote(ws, projectId, issueId, actorId) {
   if (issue.votes.includes(actorId)) issue.votes = issue.votes.filter((id) => id !== actorId);
   else issue.votes.push(actorId);
   return issue.votes.includes(actorId);
+}
+
+/** Flags an issue as held up (an impediment) or takes the flag off; boards and lists mark a flagged issue. */
+export function toggleFlag(ws, projectId, issueId, actorId) {
+  const project = mustProject(ws, projectId);
+  const issue = mustIssue(project, issueId);
+  assertPerm(ws, project, actorId, 'edit');
+  const next = !issue.flagged;
+  issue.history = Array.isArray(issue.history) ? issue.history : [];
+  pushHistory(issue, actorId, 'flagged', Boolean(issue.flagged), next);
+  issue.flagged = next;
+  return next;
 }
 
 /**

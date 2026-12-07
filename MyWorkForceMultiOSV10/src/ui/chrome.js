@@ -4,9 +4,10 @@ import { PROJECT_TYPES, ROLES } from '../domain/catalog.js';
 import { allowed, isWorkspaceAdmin, orderedProjects, participantAccess, participatesIn, participatingProjects, projectAncestors, sharesTeam } from '../domain/permissions.js';
 import { createFields, moduleOn } from '../domain/services.js';
 import { avatar, button, esc, foldBox, icon, L, nameOf, NAV_GLYPH, options, panelFrame, primary, typeBadge, userOptions } from './bits.js';
+import { favoritesNav, starButton } from './stars.js';
 import { shortcutGroups } from './shortcuts.js';
 import { ACCESS, canManageTeam, isTeamMember, projectViews, teamOfProject, teamsOf, visibleSpaces, DEFAULT_METHODS } from '../domain/teams.js';
-import { canEditPage, pagesIn } from '../domain/wiki.js';
+import { canEditPage, pagesIn, personalSpaceOf } from '../domain/wiki.js';
 import { spaceOpen, workspacePageTree } from './extra.js';
 import { templatePicker } from './templates.js';
 import { formatPicker } from './quality.js';
@@ -314,7 +315,7 @@ function currentProjectNav(ctx) {
   if (!project) return `<p class="muted nav-empty">${L('열린 과제가 없습니다.', 'No project is open.')}</p>${navButtons(ctx, ['home'])}`;
   const views = projectViews(project);
   const items = PROJECT_NAV.filter((id) => id === 'project-settings' || views.has(id));
-  return `<p class="nav-project-name" title="${esc(project.name)}">${esc(project.name)}</p>${navButtons(ctx, items)}`;
+  return `<p class="nav-project-name" title="${esc(project.name)}"><span>${esc(project.name)}</span>${starButton(ctx, 'project', project.id)}</p>${navButtons(ctx, items)}`;
 }
 
 /**
@@ -322,7 +323,7 @@ function currentProjectNav(ctx) {
  * is made here by typing its name.
  */
 function workspaceNav(ctx) {
-  const order = { company: 0, team: 1, project: 2 };
+  const order = { personal: -1, company: 0, team: 1, project: 2 };
   const spaces = visibleSpaces(ctx.ws, ctx.user.id).slice().sort((a, b) => (order[a.scope || 'company'] ?? 0) - (order[b.scope || 'company'] ?? 0));
   const onPages = ctx.ui.view === 'knowledge';
   const openPage = onPages ? ctx.ui.articleId : '';
@@ -330,7 +331,7 @@ function workspaceNav(ctx) {
     const open = spaceOpen(ctx, space, onPages ? ctx.ui.spaceId : '');
     const active = onPages && ctx.ui.spaceId === space.id && !ctx.ui.articleId;
     const count = pagesIn(ctx.ws, space.id, ctx.user.id).length;
-    const mark = ([...String(space.name || space.key || '?').trim()][0] || '?').toUpperCase();
+    const mark = space.scope === 'personal' ? '~' : ([...String(space.name || space.key || '?').trim()][0] || '?').toUpperCase();
     const row = `<div class="nav-sub${active ? ' active' : ''}${onPages && ctx.ui.spaceId === space.id ? ' current' : ''}">
       <button type="button" class="nav-sub-caret" data-action="toggle-workspace" data-id="${esc(space.id)}" aria-expanded="${open ? 'true' : 'false'}" title="${esc(open ? L('접기', 'Collapse') : L('펼치기', 'Expand'))}">${icon(open ? 'chevronDown' : 'chevronRight')}</button>
       <button type="button" class="nav-sub-open" data-action="open-workspace" data-id="${esc(space.id)}" title="${esc(space.name)}"><span class="ws-badge">${esc(mark)}</span><span class="nav-sub-name">${esc(space.name)}</span><small>${count}</small></button>
@@ -342,7 +343,9 @@ function workspaceNav(ctx) {
   const create = ctx.ui.wsCreating
     ? `<div class="nav-ws-create"><input id="nav-ws-name" value="${esc(ctx.ui.wsDraft || '')}" placeholder="${esc(L('새 작업 공간 이름', 'New workspace name'))}" aria-label="${esc(L('새 작업 공간 이름', 'New workspace name'))}" maxlength="60"><button type="button" class="nav-sub-add shown" data-action="create-workspace" title="${esc(L('만들기 (Enter)', 'Create (Enter)'))}" aria-label="${esc(L('만들기', 'Create'))}">${icon('check')}</button><button type="button" class="nav-sub-add shown" data-action="ws-create-cancel" title="${esc(L('취소 (Esc)', 'Cancel (Esc)'))}" aria-label="${esc(L('취소', 'Cancel'))}">${icon('close')}</button></div>`
     : `<button type="button" class="nav-sub-new" data-action="ws-create-start">${icon('plus')}<span>${L('새 작업 공간', 'New workspace')}</span></button>`;
-  return `<div class="nav-subs">${rows}${create}</div>`;
+  // Everyone may have a personal space; until they make one, a button offers it.
+  const personal = personalSpaceOf(ctx.ws, ctx.user.id) ? '' : `<button type="button" class="nav-sub-new" data-action="create-personal-space">${icon('user')}<span>${L('내 개인 공간 만들기', 'Create my personal space')}</span></button>`;
+  return `<div class="nav-subs">${rows}${create}${personal}</div>`;
 }
 
 /** One section of the navigation: a title that folds it, an optional count and button, and its contents. */
@@ -359,7 +362,7 @@ export function renderNav(ctx) {
     const add = `<button type="button" class="nav-sect-add" data-action="ws-create-start" title="${esc(L('새 작업 공간', 'New workspace'))}" aria-label="${esc(L('새 작업 공간', 'New workspace'))}">${icon('plus')}</button>`;
     sections.push(navSection(ctx, 'spaces', 'layers', esc(L('작업 공간', 'Workspaces')), workspaceNav(ctx), { count: spaces.length, extra: add, tone: ctx.ui.view === 'knowledge' ? 'current' : '' }));
   }
-  sections.push(navSection(ctx, 'work', 'user', esc(L('내 작업', 'My work')), `${teamNav(ctx)}${projectNav(ctx)}`));
+  sections.push(navSection(ctx, 'work', 'user', esc(L('내 작업', 'My work')), `${favoritesNav(ctx, ctx.recent)}${teamNav(ctx)}${projectNav(ctx)}`));
   const project = ctx.project;
   const projectTitle = project ? `${esc(L('이 과제', 'This project'))} <b class="nav-key">${esc(project.key)}</b>` : esc(L('이 과제', 'This project'));
   sections.push(navSection(ctx, 'project', 'folder', projectTitle, currentProjectNav(ctx)));
@@ -741,6 +744,42 @@ export function renderModal(ctx) {
       `<label class="check"><input type="checkbox" name="mustChange" checked>${L('다음 로그인 때 자기 암호로 바꾸게 하기', 'Make them choose their own at the next sign-in')}</label>`,
     ].join(''), L('저장', 'Save'), 'key');
   }
+  if (modal.kind === 'filter-subscribe' && project) {
+    // When the filter runs and who gets its issues (domain/subscriptions.js).
+    const filter = (project.filters || []).find((item) => item.id === modal.filterId);
+    const days = [['일', 'Sunday'], ['월', 'Monday'], ['화', 'Tuesday'], ['수', 'Wednesday'], ['목', 'Thursday'], ['금', 'Friday'], ['토', 'Saturday']];
+    const choice = (name, list, chosen) => `<select name="${name}">${list.map(([value, text]) => `<option value="${esc(value)}"${String(value) === String(chosen) ? ' selected' : ''}>${esc(text)}</option>`).join('')}</select>`;
+    const every = [['hourly', L('매시간', 'Every hour')], ['daily', L('매일', 'Every day')], ['weekly', L('매주', 'Every week')], ['monthly', L('매달', 'Every month')]];
+    const hours = Array.from({ length: 24 }, (_, hour) => [hour, `${String(hour).padStart(2, '0')}:00`]);
+    const teams = (ctx.ws.teams || []).filter((team) => isTeamMember(team, ctx.user?.id));
+    const to = [['', L('나', 'Me')], ...teams.map((team) => [team.id, L(`${team.name} 팀 (팀원 모두)`, `Team ${team.name} (every member)`)])];
+    return dialog(L(`필터 구독 — ${nameOf(filter || {})}`, `Subscribe to ${nameOf(filter || {})}`), [
+      row(icon('people') + L('받는 사람', 'Send to'), choice('teamId', to, '')),
+      row(icon('clock') + L('주기', 'How often'), choice('every', every, 'daily')),
+      row(icon('clock') + L('시각', 'At'), choice('hour', hours, 9)),
+      row(icon('calendar') + L('요일', 'Day of the week'), choice('weekday', days.map(([ko, en], at) => [at, L(`${ko}요일`, en)]), 1)),
+      row(icon('calendar') + L('날짜', 'Day of the month'), choice('day', Array.from({ length: 28 }, (_, at) => [at + 1, L(`${at + 1}일`, String(at + 1))]), 1)),
+      `<label class="check"><input type="checkbox" name="emptyToo">${L('맞는 이슈가 없어도 알리기', 'Send even when no issue matches')}</label>`,
+      `<label class="check"><input type="checkbox" name="mail">${L('메일로도 보내기 (메일 설정이 있을 때)', 'Also send a mail (when mail is set up)')}</label>`,
+      `<p class="muted">${L('구독은 구독한 사람의 프로그램이 열려 있을 때 정해진 시각에 실행됩니다. 닫혀 있는 동안 지난 시각은 다음에 열 때 한 번 보냅니다. 받는 사람마다 자기가 볼 수 있는 이슈만 받습니다.', 'A subscription runs at its times while the subscriber\'s program is open; a time missed while it was closed is sent once when it opens next. Each recipient gets only the issues they may see.')}</p>`,
+    ].join(''), L('구독', 'Subscribe'), 'bell').replace('<form class="modal">', '<form class="modal sub-dialog">');
+  }
+  if (modal.kind === 'security-level' && project) {
+    // A level names who sees its issues: project roles, teams, people, and the issue's reporter and assignee.
+    const level = (project.securityLevels || []).find((item) => item.id === modal.levelId) || {};
+    const has = (list, id) => (level[list] || []).includes(id);
+    const box = (name, id, text, on) => `<label class="check"><input type="checkbox" name="${name}" value="${esc(id)}"${on ? ' checked' : ''}>${esc(text)}</label>`;
+    const group = (glyph, title, body) => `<div class="form-block"><span class="form-block-title">${icon(glyph)}${title}</span><div class="checks security-checks">${body}</div></div>`;
+    const people = (ctx.ws.users || []).filter((user) => user.active !== false && participatesIn(ctx.ws, project, user.id));
+    return dialog(modal.levelId ? L('보안 수준 고치기', 'Edit security level') : L('새 보안 수준', 'New security level'), [
+      row(L('이름', 'Name'), `<input name="name" required value="${esc(level.name || '')}" placeholder="${esc(L('예: 보안 담당만', 'e.g. Security team only'))}">`),
+      row(L('설명', 'Description'), `<textarea name="description" rows="2">${esc(level.description || '')}</textarea>`),
+      group('shield', L('과제 역할', 'Project roles'), ROLES.map((role) => box('roles', role.id, nameOf(role), has('roles', role.id))).join('')),
+      (ctx.ws.teams || []).length ? group('team', L('팀', 'Teams'), (ctx.ws.teams || []).map((team) => box('teams', team.id, team.name, has('teams', team.id))).join('')) : '',
+      group('people', L('사람', 'People'), people.map((user) => box('users', user.id, user.name, has('users', user.id))).join('') || `<p class="muted">${L('없음', 'None')}</p>`),
+      group('user', L('이슈의 사람', 'The issue\'s people'), box('reporter', '1', L('보고자', 'Reporter'), level.reporter) + box('assignee', '1', L('담당자', 'Assignee'), level.assignee)),
+    ].join(''), modal.levelId ? L('저장', 'Save') : L('추가', 'Add'), 'shield');
+  }
   if (modal.kind === 'field') {
     return dialog(L('필드', 'Field'), [
       row(L('이름', 'Name'), '<input name="name" required>'),
@@ -880,6 +919,7 @@ export function renderContext(ctx) {
       item('clone-issue', 'copy', L('복제', 'Clone')),
       item('toggle-watch', 'eye', L('관찰', 'Watch')),
       item('toggle-vote', 'flag', L('투표', 'Vote')),
+      item('toggle-flag', 'alert', L('막힘 표시 / 떼기', 'Flag / unflag')),
       item('move-issue', 'move', L('다른 과제로 옮기기…', 'Move to another project…')),
       '<div class="sep"></div>',
       item('print-target', 'printer', L('이슈 인쇄…', 'Print the issue…'), `data-kind="issue" data-id="${esc(menu.id)}"`),

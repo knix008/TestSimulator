@@ -1,6 +1,6 @@
 import { getLanguage } from '../i18n.js';
 import { FORMS, visibleDocuments } from '../domain/documents.js';
-import { canEditPage, canReadPage, expandPage, pagesIn, trashedPages } from '../domain/wiki.js';
+import { canEditPage, canReadPage, expandPage, pagesIn, pageViewers, trashedPages } from '../domain/wiki.js';
 import { isTeamMember, visibleSpaces } from '../domain/teams.js';
 import { linkingProjects } from '../domain/links.js';
 import { CREATE_FIELDS, MODULES, WEEK_DAYS, calendarOf, moduleOn, planItems } from '../domain/services.js';
@@ -9,6 +9,8 @@ import { weekOrder } from '../domain/week.js';
 import { avatar, backButton, badge, button, empty, esc, itemActions, foldBox, formatWhen, icon, L, nameOf, options, pageHead, person } from './bits.js';
 import { isWorkspaceAdmin } from '../domain/permissions.js';
 import { markMentions } from './mentions.js';
+import { starButton } from './stars.js';
+import { canSeeIssue } from '../domain/security.js';
 import { expandIssueMacros } from './issue-macros.js';
 import { diffLines, diffStats } from '../domain/diff.js';
 import { finderBar, issueFacets, issueVisible, keepBlock, matchesText, screenFind } from './finder.js';
@@ -31,12 +33,15 @@ const SCOPE = {
   company: ['회사 공용', 'Company', 'globe'],
   team: ['팀', 'Teams', 'team'],
   project: ['과제', 'Projects', 'folder'],
+  personal: ['개인 공간', 'Personal space', 'user'],
 };
 
 const KIND_GLYPH = { page: 'book', blog: 'spark', board: 'board', table: 'columns' };
 
 /** The workspace's badge: the first letter of its name. */
 function spaceMark(space) {
+  // A personal space is marked as in the navigation (chrome.js workspaceNav).
+  if (space.scope === 'personal') return '~';
   return ([...String(space.name || space.key || '?').trim()][0] || '?').toUpperCase();
 }
 
@@ -94,7 +99,7 @@ function workspaceHome(ctx, space, pages) {
   const card = (page) => `<button type="button" class="doc-child" data-action="open-article" data-id="${esc(page.id)}">${icon(KIND_GLYPH[page.kind] || 'book')}<b>${esc(page.title)}</b><small>${esc(person(ctx.ws, page.authorId)?.name || '')} · ${esc(formatWhen(page.updated))}</small></button>`;
   return `<article class="panel-card doc-page ws-home">
     <nav class="doc-crumbs">${icon(scope[2])}<span>${esc(L(scope[0], scope[1]))}</span><span class="crumb-sep">›</span><span>${esc(space.key)}</span></nav>
-    <header class="doc-head"><h1 class="doc-title"><span class="ws-badge big">${esc(spaceMark(space))}</span>${esc(space.name)}</h1><span class="grow"></span>
+    <header class="doc-head"><h1 class="doc-title"><span class="ws-badge big">${esc(spaceMark(space))}</span>${esc(space.name)}${starButton(ctx, 'space', space.id)}</h1><span class="grow"></span>
       <button type="button" class="small-button primary" data-action="add-page" data-space="${esc(space.id)}">${icon('plus')}<span>${L('새 페이지', 'New page')}</span></button>
       <button type="button" class="small-button" data-action="add-blog" data-space="${esc(space.id)}">${icon('spark')}<span>${L('소식', 'News')}</span></button>
       <button type="button" class="small-button" data-action="add-board" data-space="${esc(space.id)}">${icon('board')}<span>${L('칠판', 'Board')}</span></button>
@@ -249,11 +254,11 @@ export function knowledgeView(ctx) {
       <button type="button" class="small-button${reading ? ' primary' : ''}" data-action="page-mode" data-id="read">${icon('eye')}<span>${L('미리 보기', 'Preview')}</span></button>
     </div>` : '';
   const article = `<article class="panel-card doc-page">
-    <nav class="doc-crumbs" aria-label="${esc(L('위치', 'Location'))}">${icon('layers')}${crumbs.map((item, at) => (at ? `<span class="crumb-sep">›</span>${item}` : item)).join('')}<span class="grow"></span><span id="live-people" class="live-people" hidden></span>${mode}${itemActions(canEdit ? { action: 'save-page', attrs: `data-id="${esc(open.id)}"` } : null, { action: 'close-page', attrs: `data-id="${esc(open.id)}"` })}${canEdit ? `<button type="button" class="icon-button doc-trash" data-action="delete-article" data-id="${esc(open.id)}" title="${esc(L('휴지통으로 삭제', 'Move to the trash'))}" aria-label="${esc(L('휴지통으로 삭제', 'Move to the trash'))}">${icon('trash')}</button>` : ''}</nav>
+    <nav class="doc-crumbs" aria-label="${esc(L('위치', 'Location'))}">${icon('layers')}${crumbs.map((item, at) => (at ? `<span class="crumb-sep">›</span>${item}` : item)).join('')}${starButton(ctx, 'page', open.id)}<span class="grow"></span><span id="live-people" class="live-people" hidden></span>${mode}${itemActions(canEdit ? { action: 'save-page', attrs: `data-id="${esc(open.id)}"` } : null, { action: 'close-page', attrs: `data-id="${esc(open.id)}"` })}${canEdit ? `<button type="button" class="icon-button doc-trash" data-action="delete-article" data-id="${esc(open.id)}" title="${esc(L('휴지통으로 삭제', 'Move to the trash'))}" aria-label="${esc(L('휴지통으로 삭제', 'Move to the trash'))}">${icon('trash')}</button>` : ''}</nav>
     ${editor ? '' : `<h1 class="doc-title">${esc(open.title)}</h1>`}
     ${freshEdit ? `<p class="banner">${esc(L(`${person(ctx.ws, open.editorId)?.name || ''} 님도 이 페이지를 쓰고 있습니다.`, `${person(ctx.ws, open.editorId)?.name || 'Someone'} is also writing this page.`))}</p>` : ''}
     ${compare}
-    ${editor || `<div class="md doc-body reading" data-page="${esc(open.id)}">${expandIssueMacros(markMentions(renderMarkdown(expandPage(ctx.ws, open), open.attachments || []), ctx.ws.users), ctx, open)}</div>`}
+    ${editor || `<div class="md doc-body reading" data-page="${esc(open.id)}">${expandIssueMacros(markMentions(renderMarkdown(expandPage(ctx.ws, open, ctx.user?.id), open.attachments || []), ctx.ws.users), ctx, open)}</div>`}
     ${board}${table}
     ${childList}
     ${pageFiles(ctx, open, canEdit)}
@@ -277,11 +282,11 @@ function linkedPageView(ctx, page) {
     <nav class="doc-crumbs">${icon('link')}<span>${esc(space?.name || '')}</span><span class="crumb-sep">›</span><span>${esc(page.title)}</span></nav>
     <p class="banner">${icon('eye')}<span>${esc(L('과제의 링크로 읽는 페이지입니다. 고치려면 이 작업 공간의 사람이어야 합니다.', 'You read this page through a project\'s link. To change it you must belong to its workspace.'))}</span></p>
     <h1 class="doc-title">${esc(page.title)}</h1>
-    <div class="md doc-body reading" data-page="${esc(page.id)}">${expandIssueMacros(markMentions(renderMarkdown(expandPage(ctx.ws, page), page.attachments || []), ctx.ws.users), ctx, page)}</div>
+    <div class="md doc-body reading" data-page="${esc(page.id)}">${expandIssueMacros(markMentions(renderMarkdown(expandPage(ctx.ws, page, ctx.user?.id), page.attachments || []), ctx.ws.users), ctx, page)}</div>
   </article></div></div>`;
 }
 
-const WHERE = (space) => (space.scope === 'team' && space.teamId ? `team:${space.teamId}` : '');
+const WHERE = (space) => (space.scope === 'personal' ? (space.shared ? 'personal:shared' : 'personal') : space.scope === 'team' && space.teamId ? `team:${space.teamId}` : '');
 
 /** The workspace shown on the Pages screen (when no page is open), if the signed-in person may see it. */
 export function openSpaceOf(ctx) {
@@ -313,11 +318,17 @@ function spaceInfoHtml(ctx) {
   // Projects do not own a workspace; the ones that link it are listed (their people may read it).
   const linking = linkingProjects(ctx.ws, 'space', space.id);
   const where = WHERE(space);
-  const scopeName = { company: L('회사 전체', 'Whole company'), team: L('팀', 'Team') }[space.scope || 'company'] || L('회사 전체', 'Whole company');
-  const whereText = space.scope === 'team' ? (teams.find((team) => team.id === space.teamId)?.name || '') : L('모두 봅니다', 'Everyone');
+  const scopeName = { company: L('회사 전체', 'Whole company'), team: L('팀', 'Team'), personal: L('개인 공간', 'Personal space') }[space.scope || 'company'] || L('회사 전체', 'Whole company');
+  const whereText = space.scope === 'team' ? (teams.find((team) => team.id === space.teamId)?.name || '')
+    : space.scope === 'personal' ? (space.shared ? L('모두 봅니다', 'Everyone') : `${person(ctx.ws, space.ownerId)?.name || ''} ${L('만 봅니다', 'only')}`)
+    : L('모두 봅니다', 'Everyone');
   const row = (glyph, label, value) => `<div class="info-row">${icon(glyph)}<span>${esc(label)}</span><b>${value}</b></div>`;
   const latest = [...pages].sort((a, b) => String(b.updated || '').localeCompare(String(a.updated || '')))[0];
-  const whereSelect = `<select data-space-field="where" data-id="${esc(space.id)}" aria-label="${esc(L('보는 사람', 'Who sees it'))}">
+  const popular = pages.filter((page) => Number(page.views) > 0).sort((a, b) => (Number(b.views) || 0) - (Number(a.views) || 0)).slice(0, 5);
+  const whereSelect = space.scope === 'personal' ? `<select data-space-field="where" data-id="${esc(space.id)}" aria-label="${esc(L('보는 사람', 'Who sees it'))}">
+      <option value="personal"${where === 'personal' ? ' selected' : ''}>${esc(L('나만', 'Only me'))}</option>
+      <option value="personal:shared"${where === 'personal:shared' ? ' selected' : ''}>${esc(L('회사 전체 — 모두 읽기', 'Whole company — everyone reads'))}</option>
+    </select>` : `<select data-space-field="where" data-id="${esc(space.id)}" aria-label="${esc(L('보는 사람', 'Who sees it'))}">
       <option value=""${where ? '' : ' selected'}>${esc(L('회사 전체 — 모두', 'Whole company — everyone'))}</option>
       ${teams.length ? `<optgroup label="${esc(L('팀 — 팀원만', 'A team — its members'))}">${teams.map((team) => `<option value="team:${esc(team.id)}"${where === `team:${team.id}` ? ' selected' : ''}>${esc(team.name)}</option>`).join('')}</optgroup>` : ''}
     </select>`;
@@ -333,7 +344,11 @@ function spaceInfoHtml(ctx) {
       ${row('book', L('페이지', 'Pages'), String(pages.length))}
       ${row('folder', L('링크한 과제', 'Linked from'), linking.length ? linking.map((item) => esc(`${item.key} · ${item.name}`)).join('<br>') : esc(L('없음', 'None')))}
       ${row('clock', L('마지막 변경', 'Last change'), latest ? `${esc(formatWhen(latest.updated))}<small>${esc(latest.title)}</small>` : esc(L('없음', 'None')))}
+      <div class="info-actions"><button type="button" class="small-button${(space.watchers || []).includes(ctx.user?.id) ? ' primary' : ''}" data-action="watch-space" data-id="${esc(space.id)}" title="${esc(L('이 작업 공간의 새 페이지, 수정, 댓글을 알림으로 받습니다', 'Get notices of new pages, changes and comments in this workspace'))}">${icon('bell')}<span>${(space.watchers || []).includes(ctx.user?.id) ? L('작업 공간 관찰 중', 'Watching the workspace') : L('작업 공간 관찰', 'Watch the workspace')}</span></button></div>
     </section>
+    ${popular.length ? `<section data-fold="space-popular"><h3>${icon('chart')}<span>${L('많이 본 페이지', 'Most viewed')}</span></h3>
+      ${popular.map((page) => `<button type="button" class="link-row" data-action="open-article" data-id="${esc(page.id)}">${icon('book')}<span>${esc(page.title)}</span><small>${esc(L(`${page.views}회`, `${page.views} view${page.views === 1 ? '' : 's'}`))}</small></button>`).join('')}
+    </section>` : ''}
     <section data-fold="space-create"><h3>${icon('plus')}<span>${L('만들기', 'Create')}</span></h3>
       <div class="info-actions">
         <button type="button" class="small-button primary" data-action="add-page" data-space="${esc(space.id)}">${icon('book')}<span>${L('새 페이지', 'New page')}</span></button>
@@ -381,13 +396,14 @@ function pageInfoHtml(ctx) {
   const named = (ids) => (ids || []).map((id) => person(ctx.ws, id)?.name).filter(Boolean).map(esc).join(', ') || esc(L('없음', 'None'));
   const versions = (open.versions || []).map((version, at) => `<div class="version-row"><span class="version-no">v${(open.versions || []).length - at}</span><span class="version-text"><b>${esc(version.title)}</b><small>${esc(person(ctx.ws, version.authorId)?.name || '')} · ${esc(formatWhen(version.at))}</small></span><button type="button" class="icon-button" data-action="compare-page" data-id="${esc(open.id)}" data-from="${esc(version.id)}" data-to="current" title="${esc(L('지금과 비교', 'Compare with now'))}" aria-label="${esc(L('지금과 비교', 'Compare with now'))}">${icon('columns')}</button>${canEdit ? `<button type="button" class="icon-button" data-action="restore-page" data-id="${esc(open.id)}" data-version="${esc(version.id)}" title="${esc(L('이 판으로 되돌리기', 'Restore this version'))}" aria-label="${esc(L('되돌리기', 'Restore'))}">${icon('restore')}</button>` : ''}</div>`).join('');
   const openInline = (open.comments || []).filter((comment) => comment.inline && !comment.resolved && !comment.replyTo).length;
+  const viewers = pageViewers(open);
   return `<div class="page-info">
     <section data-fold="page-details"><h3>${icon('info')}<span>${L('개요', 'Overview')}</span></h3>
       ${row('layers', L('작업 공간', 'Workspace'), esc(space?.name || ''))}
       ${row('book', L('종류', 'Kind'), esc(kindName))}
       ${row('user', L('만든 사람', 'Created by'), esc(person(ctx.ws, open.authorId)?.name || ''))}
       ${row('clock', L('마지막 수정', 'Last updated'), `${esc(formatWhen(open.updated))}<small>${esc(person(ctx.ws, lastBy)?.name || '')}</small>`)}
-      ${row('eye', L('조회', 'Views'), String(open.views || 0))}
+      ${row('eye', L('조회', 'Views'), `${open.views || 0}<small>${esc(L(`${viewers.length}명`, `${viewers.length} ${viewers.length === 1 ? 'person' : 'people'}`))}</small>`)}
       ${row('restore', L('판', 'Versions'), String((open.versions || []).length + 1))}
       <div class="info-row">${icon('tag')}<span>${L('라벨', 'Labels')}</span><b>${(open.labels || []).map((label) => badge(label, '#0f9f6e')).join(' ') || esc(L('없음', 'None'))}</b></div>
     </section>
@@ -403,6 +419,9 @@ function pageInfoHtml(ctx) {
         <button type="button" class="small-button" data-action="jump" data-target="page-files">${icon('paperclip')}<span>${L('파일', 'Files')} ${(open.attachments || []).length}</span></button>
       </div>
     </section>
+    ${viewers.length ? `<section data-fold="page-viewers"><h3>${icon('eye')}<span>${L('본 사람', 'Viewed by')}</span></h3>
+      <div class="viewer-list">${viewers.slice(0, 12).map((seen) => `<div class="viewer-row">${avatar(person(ctx.ws, seen.userId))}<span>${esc(person(ctx.ws, seen.userId)?.name || '')}</span><small>${esc(L(`${seen.count}회`, `${seen.count}×`))} · ${esc(formatWhen(seen.at))}</small></div>`).join('')}${viewers.length > 12 ? `<p class="muted">${esc(L(`외 ${viewers.length - 12}명`, `and ${viewers.length - 12} more`))}</p>` : ''}</div>
+    </section>` : ''}
     <section data-fold="page-access"><h3>${icon('lock')}<span>${L('권한과 공유', 'Access & sharing')}</span></h3>
       ${row('lock', L('제한', 'Restricted'), open.restricted ? esc(L('켜짐', 'On')) : esc(L('꺼짐', 'Off')))}
       ${row('pencil', L('편집자', 'Editors'), named(open.editors))}
@@ -444,12 +463,13 @@ function shareText(ctx, doc) {
   return team ? `${L(pair[0], pair[1])} · ${team}` : L(pair[0], pair[1]);
 }
 
-/** Where a document is linked: each project, and each issue (as its key). */
-export function linkedFrom(ws, kind, refId) {
+/** Where a document is linked: each project, and each issue (as its key) the reader may see. */
+export function linkedFrom(ws, kind, refId, userId = ws.currentUserId) {
   const out = [];
   for (const project of ws.projects || []) {
     if ((project.docLinks || []).some((link) => link.kind === kind && link.refId === refId)) out.push({ project, issue: null });
     for (const issue of project.issues || []) {
+      if (userId && !canSeeIssue(ws, project, issue, userId)) continue;
       if ((issue.docLinks || []).some((link) => link.kind === kind && link.refId === refId)) out.push({ project, issue });
     }
   }
@@ -649,6 +669,7 @@ function documentEditor(ctx, open) {
     <header class="doc-head">
       ${owner ? `<input id="doc-title" class="doc-title-input" data-doc="title" value="${esc(open.title)}" placeholder="${esc(L('제목', 'Title'))}">` : `<h2 class="doc-title-input">${esc(open.title)}</h2>`}
       <div class="doc-meta">
+        ${starButton(ctx, 'document', open.id)}
         <span class="chip">${icon('file')}${esc(form)}</span>
         <span class="chip">${icon('user')}${esc(author)}</span>
         <span class="muted">${icon('clock')}${esc(formatWhen(open.updated || open.created || ''))}</span>
@@ -824,8 +845,28 @@ const DOC_TOOLS = [
   ['p', 'paragraph', '본문', 'Body text', ''], ['h1', 'h1', '제목 1', 'Heading 1', ''], ['h2', 'h2', '제목 2', 'Heading 2', ''], ['h3', 'h3', '제목 3', 'Heading 3', ''], ['h4', 'h4', '제목 4', 'Heading 4', ''], ['h5', 'h5', '제목 5', 'Heading 5', ''], ['h6', 'h6', '제목 6', 'Heading 6', ''], '|',
   ['bold', 'bold', '굵게', 'Bold', 'Ctrl+B'], ['italic', 'italic', '기울임', 'Italic', 'Ctrl+I'], ['strike', 'strike', '취소선', 'Strikethrough', ''], ['code', 'code', '코드', 'Inline code', ''], '|',
   ['ul', 'list', '글머리 목록', 'Bulleted list', ''], ['ol', 'listNumber', '번호 목록', 'Numbered list', ''], ['task', 'check', '할 일 목록', 'Task list', ''], ['panel', 'info', '패널 (정보·주의·경고)', 'Panel (info, note, warning)', ''], ['status', 'tag', '상태 표시', 'Status label', ''], ['quote', 'quote', '인용', 'Quote', ''], ['pre', 'codeBlock', '코드 블록', 'Code block', ''], ['hr', 'divider', '구분선', 'Divider', ''], '|',
-  ['link', 'link', '링크', 'Link', ''], ['table', 'table', '표', 'Table', ''], ['toc', 'toc', '목차 넣기', 'Insert a table of contents', ''], ['children', 'layers', '하위 페이지 목록 넣기', 'Insert the child page list', ''], ['issue', 'issues', '이슈 넣기 (한 이슈 또는 질의 목록)', 'Insert issues (one issue or a query list)', ''],
+  ['link', 'link', '링크', 'Link', ''], ['table', 'table', '표', 'Table', ''], ['toc', 'toc', '목차 넣기', 'Insert a table of contents', ''], ['children', 'layers', '하위 페이지 목록 넣기', 'Insert the child page list', ''], ['issue', 'issues', '이슈 넣기 (한 이슈 또는 질의 목록)', 'Insert issues (one issue or a query list)', ''], '|',
+  ['excerpt', 'copy', '발췌 표시 (다른 페이지가 가져다 쓰는 부분)', 'Mark an excerpt (the part other pages can pull in)', ''], ['properties', 'database', '페이지 속성 표', 'Page properties table', ''], ['pagemacro', 'book', '다른 페이지 넣기 · 발췌 넣기 · 속성 보고서', 'Include a page, its excerpt, or a properties report', ''],
 ];
+
+/** The pages a page may include: those the writer can read, as "KEY/Title" (its own workspace's first). */
+function pageChoices(ctx, page) {
+  const spaces = new Map((ctx.ws.spaces || []).map((space) => [space.id, space]));
+  const pages = (ctx.ws.articles || []).filter((item) => !item.trashed && item.id !== page.id && item.kind !== 'board' && canReadPage(ctx.ws, item, ctx.user?.id));
+  pages.sort((a, b) => (a.spaceId === page.spaceId ? 0 : 1) - (b.spaceId === page.spaceId ? 0 : 1) || String(spaces.get(a.spaceId)?.name || '').localeCompare(String(spaces.get(b.spaceId)?.name || '')) || String(a.title).localeCompare(String(b.title)));
+  return pages.map((item) => {
+    const space = spaces.get(item.spaceId);
+    const ref = item.spaceId === page.spaceId ? item.title : `${space?.key || ''}/${item.title}`;
+    return `<option value="${esc(ref)}">${esc(space?.name || '')} › ${esc(item.title)}</option>`;
+  }).join('') || `<option value="">${esc(L('넣을 페이지가 없습니다', 'There is no page to include'))}</option>`;
+}
+
+/** Every label used on a page the writer can read (for the properties report). */
+function pageLabels(ctx) {
+  const labels = new Set();
+  for (const item of ctx.ws.articles || []) if (!item.trashed && canReadPage(ctx.ws, item, ctx.user?.id)) for (const label of item.labels || []) labels.add(label);
+  return [...labels].sort();
+}
 
 /** A page in edit mode: title, formatting bar, the document itself, and Markdown source on request. */
 function docEditor(ctx, page) {
@@ -852,6 +893,12 @@ function docEditor(ctx, page) {
       <button type="button" class="small-button" data-format="issue-apply">${icon('check')}<span>${L('넣기', 'Insert')}</span></button>
     </div>
     <div class="doc-link-bar" hidden><input id="doc-link-url" placeholder="https://" aria-label="${esc(L('링크 주소', 'Link address'))}"><button type="button" class="small-button" data-format="link-apply">${icon('check')}<span>${L('넣기', 'Insert')}</span></button></div>
+    <div class="doc-page-bar" hidden>
+      <select id="doc-page-mode" aria-label="${esc(L('넣을 것', 'What to insert'))}"><option value="include">${L('페이지 전체', 'Whole page')}</option><option value="excerpt-include">${L('페이지의 발췌', "The page's excerpt")}</option><option value="properties-report">${L('속성 보고서 (라벨)', 'Properties report (label)')}</option></select>
+      <select id="doc-page-ref" aria-label="${esc(L('페이지', 'Page'))}">${pageChoices(ctx, page)}</select>
+      <input id="doc-page-label" hidden placeholder="${esc(L('라벨 (예: 회의록)', 'Label (e.g. meeting-notes)'))}" aria-label="${esc(L('라벨', 'Label'))}" list="doc-page-labels"><datalist id="doc-page-labels">${pageLabels(ctx).map((label) => `<option value="${esc(label)}">`).join('')}</datalist>
+      <button type="button" class="small-button" data-format="pagemacro-apply">${icon('check')}<span>${L('넣기', 'Insert')}</span></button>
+    </div>
     <div id="page-doc" class="md doc-body doc-writing" contenteditable="true" spellcheck="true" data-page="${esc(page.id)}" ${source ? 'hidden' : ''}>${html}</div>
     <textarea id="page-body" class="doc-source" rows="18" ${source ? '' : 'hidden'} spellcheck="false">${esc(draft?.markdown ?? page.body ?? '')}</textarea>
     <div class="doc-edit-foot">

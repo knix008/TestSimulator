@@ -50,7 +50,7 @@ describe('Wiki', () => {
     const ws = blankWorkspace();
     const space = addSpace(ws, { name: 'Notes', key: 'NOTE' }, 'u1');
     const page = addPage(ws, { spaceId: space.id, title: 'Guide', body: '# Start\n\n[[children]]\n\n:::note\nRead me\n:::' }, 'u1');
-    addPage(ws, { spaceId: space.id, parentId: page.id, title: 'Child' }, 'u1');
+    const child = addPage(ws, { spaceId: space.id, parentId: page.id, title: 'Child' }, 'u1');
     const copy = copyPage(ws, page.id, 'u1');
     assert.equal(copy.status, 'draft');
     assert.equal(visiblePage(copy, 'u2'), false);
@@ -60,7 +60,8 @@ describe('Wiki', () => {
     assert.equal(likePage(ws, page.id, 'u2'), false);
     commentPage(ws, page.id, 'Here', 'u1', 'Start');
     assert.equal(page.comments[0].quote, 'Start');
-    assert.match(expandPage(ws, page), /Child/);
+    // The child page list links each child (the screen shows its title, ui/issue-macros.js).
+    assert.ok(expandPage(ws, page).includes(`- [[page:${child.id}]]`));
     assert.match(expandPage(ws, page), /> \*\*note\*\*/);
     assert.throws(() => attachPage(ws, page.id, { name: 'big.bin', size: 800_000, data: '' }, 'u1'), /attachment-big/);
     attachPage(ws, page.id, { name: 'note.txt', mime: 'text/plain', size: 4, data: 'data:text/plain,hi' }, 'u1');

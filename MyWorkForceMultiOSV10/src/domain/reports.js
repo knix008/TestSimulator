@@ -72,6 +72,50 @@ export function burnup(project, sprint, now = Date.now()) {
   return { start, end, total, days, pointed: issues.some((issue) => Number(issue.storyPoints) > 0) };
 }
 
+/**
+ * A version (release) report: the work with this fix version, done and in scope day by day from the version's
+ * start (or its first issue) to now or the release, and when it will likely be done at the pace of the last
+ * 14 days. `predicted` is null when nothing was finished lately (no pace), or the time when all is done.
+ */
+export function versionReport(project, version, now = Date.now()) {
+  if (!version) return null;
+  const issues = (project.issues || []).filter((issue) => (issue.fixVersionIds || []).includes(version.id) && issue.typeId !== 'subtask' && issue.typeId !== 'epic');
+  const weight = pointsWeight(issues);
+  const created = issues.map((issue) => Date.parse(issue.created)).filter(Number.isFinite);
+  const start = Date.parse(version.startDate) || (created.length ? Math.min(...created) : now);
+  const released = version.released && Date.parse(version.releaseDate);
+  const end = Math.max(start + 86400000, released || now);
+  const doneAt = (t) => issues.reduce((sum, issue) => {
+    const status = statusAt(issue, t);
+    return sum + (status && isDoneStatus(project, status) ? weight(issue) : 0);
+  }, 0);
+  const scopeAt = (t) => issues.filter((issue) => !issue.created || Date.parse(issue.created) <= Math.max(t, start)).reduce((sum, issue) => sum + weight(issue), 0);
+  const steps = Math.min(60, Math.max(2, Math.round((end - start) / 86400000) + 1));
+  const stride = (end - start) / (steps - 1);
+  const days = [];
+  for (let index = 0; index < steps; index += 1) {
+    const t = Math.round(start + index * stride);
+    days.push({ t, scope: scopeAt(t), done: doneAt(t) });
+  }
+  const total = issues.reduce((sum, issue) => sum + weight(issue), 0);
+  const done = issues.filter((issue) => isDone(project, issue)).reduce((sum, issue) => sum + weight(issue), 0);
+  const remaining = total - done;
+  // The pace: work finished in the last 14 days (or since the start, if that is shorter), per day.
+  const since = Math.max(start, now - 14 * 86400000);
+  const span = Math.max(1, (now - since) / 86400000);
+  const pace = (done - doneAt(since)) / span;
+  let predicted = null;
+  if (!remaining) predicted = released || now;
+  else if (!version.released && pace > 0) predicted = now + Math.ceil(remaining / pace) * 86400000;
+  return {
+    total, done, remaining, pace, predicted, days, start, end,
+    pointed: issues.some((issue) => Number(issue.storyPoints) > 0),
+    issues: issues.map((issue) => issue.id),
+    open: issues.filter((issue) => !isDone(project, issue)).map((issue) => issue.id),
+    late: Boolean(version.releaseDate && !version.released && predicted && predicted > Date.parse(version.releaseDate)),
+  };
+}
+
 export function burndown(project, sprint, now = Date.now()) {
   if (!sprint?.start || !sprint?.end) return null;
   const start = Date.parse(sprint.start);

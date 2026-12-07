@@ -15,6 +15,9 @@ import { exampleWorkspace } from './domain/examples.js';
 import { sampleWorkspace } from './domain/sample.js';
 import { TUTORIAL } from './domain/tutorial.js';
 import { attachDocument, canSeeDocument, createDocument, deleteDocument, removeDocumentFile, shareDocument, updateDocument } from './domain/documents.js';
+import { addRecent, toggleStar } from './domain/favorites.js';
+import { addSecurityLevel, deleteSecurityLevel, projectFor, setIssueSecurity, updateSecurityLevel } from './domain/security.js';
+import { addSubscription, removeSubscription, runDueSubscriptions } from './domain/subscriptions.js';
 import { attachProjectFile, linkToProject, removeProjectFile, unlinkFromProject } from './domain/links.js';
 import { TEMPLATE_GROUPS, templateBody, templateById } from './domain/page-templates.js';
 import { issueMacrosToMarkdown } from './domain/issue-macros.js';
@@ -53,7 +56,7 @@ import { encodeAvif, writeBinaryFile } from './platform/native.js';
 import { plannerState, plannerStep } from './ui/planner.js';
 import { calendarOf, moduleOn } from './domain/services.js';
 import { parseCsvTable, parseXml } from './domain/requirements.js';
-import { addColumn, addPage, addRow, addShape, addSpace, attachPage, commentPage, copyPage, deletePageComment, canEditPage, canReadPage, deleteSpace, editPageComment, pageDescendants, resolvePageComment, updateSpace, expandPage, likePage, markEditing, movePage, pageByShare, purgePage, removePageFile, removeShape, restorePage, restoreTrashed, setPageAccess, setPageStatus, shareLink, updatePage, watchPage } from './domain/wiki.js';
+import { addColumn, addPage, addPersonalSpace, recordPageView, watchSpace, addRow, addShape, addSpace, attachPage, commentPage, copyPage, deletePageComment, canEditPage, canReadPage, deleteSpace, editPageComment, pageDescendants, resolvePageComment, updateSpace, expandPage, likePage, markEditing, movePage, pageByShare, purgePage, removePageFile, removeShape, restorePage, restoreTrashed, setPageAccess, setPageStatus, shareLink, updatePage, watchPage } from './domain/wiki.js';
 import { addArticle, addCalendar, addToken, addWebhook, authorizationUrl, csvIssueRows, decideApproval, deleteArticle, deleteToken, deleteWebhook, openApproval } from './domain/services.js';
 import { backgroundPace, backgroundSpeed, backgroundTransparency, loadSettings, PANEL_MAX, PANEL_MIN, rememberPath, saveSettings } from './domain/settings.js';
 import {
@@ -62,7 +65,7 @@ import {
   canDeleteProject, deleteFilter, deleteIssue, deleteProject, deleteRule, deleteWorklog, findIssue, markAllRead, markRead, mergeProject, newProject,
   projectDocument, rankIssues, readDocument,   releaseVersion, removeAttachment, removeField, removeGadget, removeLink,
   removeStatus, removeTransition, saveFilter, setAdmin, setArchived, setCustomField, setMember, setUserActive,
-  startSprint, toggleGroupUser, toggleVote, moveIssue, toggleWatch, transitionGate, updateIssue, updateSprint, updateProject, upgradeWorkspace, userByAccount, workspaceDocument,
+  startSprint, toggleGroupUser, toggleVote, toggleFlag, updateComponent, deleteComponent, moveIssue, toggleWatch, transitionGate, updateIssue, updateSprint, updateProject, upgradeWorkspace, userByAccount, workspaceDocument,
 } from './domain/store.js';
 import { toggleTask, writingEmbed, writingExport } from './domain/markdown.js';
 import { bindImageEditing, rangeAtPoint, updateMarkdownImage } from './ui/imageedit.js';
@@ -112,6 +115,8 @@ const ERRORS = {
   'duplicate-key': ['같은 키가 이미 있습니다.', 'That key already exists.'],
   'duplicate-user': ['같은 메일이 이미 있습니다.', 'That email already exists.'],
   'not-found': ['대상을 찾을 수 없습니다.', 'That item was not found.'],
+  'duplicate-name': ['같은 이름이 이미 있습니다.', 'That name already exists.'],
+  'security-not-member': ['자기가 속하지 않은 보안 수준은 고를 수 없습니다.', 'You can only choose a security level you are in.'],
   'transition-blocked': ['이 상태로는 옮길 수 없습니다.', 'That move is not allowed.'],
   'file-invalid': ['이 파일은 작업 공간이 아닙니다.', 'This file is not a workspace.'],
   'attachment-big': ['첨부는 700KB 이하만 넣을 수 있습니다.', 'Attachments must be 700KB or smaller.'],
@@ -979,7 +984,41 @@ function formatPage(format) {
     document.execCommand('insertHTML', false, `<p>[[${format}]]</p>`);
     return;
   }
-  // Confluence-style blocks: a task, a panel (its kind chosen again by pressing again), a status label.
+  const escapeHtml = (text) => String(text).replace(/[<>&]/g, (ch) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[ch]));
+  if (format === 'excerpt') {
+    // The selected text (or a placeholder) between the excerpt markers.
+    const text = escapeHtml(String(getSelection() || '')) || L('다른 페이지에 보일 요약', 'A summary other pages show');
+    document.execCommand('insertHTML', false, `<p>[[excerpt]]</p><p>${text}</p><p>[[/excerpt]]</p><p><br></p>`);
+    return;
+  }
+  if (format === 'properties') {
+    const [name, value] = L(['속성', '값'], ['Property', 'Value']);
+    const rows = L([['담당', ''], ['상태', ''], ['기한', '']], [['Owner', ''], ['Status', ''], ['Due', '']]);
+    document.execCommand('insertHTML', false, `<p>[[properties]]</p><table><thead><tr><th>${name}</th><th>${value}</th></tr></thead><tbody>${rows.map(([key]) => `<tr><td>${key}</td><td>&nbsp;</td></tr>`).join('')}</tbody></table><p>[[/properties]]</p><p><br></p>`);
+    return;
+  }
+  if (format === 'pagemacro') {
+    const sel = getSelection();
+    linkRange = sel?.rangeCount ? sel.getRangeAt(0).cloneRange() : null;
+    document.querySelector('.doc-page-bar')?.removeAttribute('hidden');
+    document.querySelector('#doc-page-mode')?.focus();
+    return;
+  }
+  if (format === 'pagemacro-apply') {
+    const mode = document.querySelector('#doc-page-mode')?.value || 'include';
+    const ref = mode === 'properties-report'
+      ? (document.querySelector('#doc-page-label')?.value || '').trim()
+      : (document.querySelector('#doc-page-ref')?.value || '');
+    const clean = ref.replace(/[\[\]]/g, '').trim();
+    if (!clean) { toast(mode === 'properties-report' ? L('라벨을 적으세요.', 'Type a label.') : L('페이지를 고르세요.', 'Choose a page.')); return; }
+    document.querySelector('.doc-page-bar')?.setAttribute('hidden', '');
+    doc.focus();
+    if (linkRange) { const range = getSelection(); range.removeAllRanges(); range.addRange(linkRange); }
+    linkRange = null;
+    document.execCommand('insertHTML', false, `<p>[[${mode}:${escapeHtml(clean)}]]</p><p><br></p>`);
+    return;
+  }
+  // Page blocks: a task, a panel (its kind chosen again by pressing again), a status label.
   if (format === 'task') {
     const text = String(getSelection() || '').replace(/[<>&]/g, (ch) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[ch])) || L('할 일', 'To do');
     document.execCommand('insertHTML', false, `<ul><li class="task-item" data-task="todo"><input type="checkbox" class="task-box">${text}</li></ul><p><br></p>`);
@@ -1750,16 +1789,29 @@ function mutate(fn) {
   return true;
 }
 
+/** Runs the signed-in person's due filter subscriptions (domain/subscriptions.js); not an undo step. */
+function runSubscriptions() {
+  if (!ui.ready || !ui.loginUser || ui.reading || !ws.users?.some((user) => user.id === actor() && user.active !== false)) return;
+  let result = { ran: 0, delivered: 0 };
+  try { result = runDueSubscriptions(ws, actor(), Date.now(), getLanguage() === 'en'); } catch { return; }
+  if (!result.ran) return;
+  scheduleSave();
+  paint();
+}
+
 function context() {
   const active = ws.users.find((user) => user.id === actor() && user.active !== false) || null;
   const current = project();
   const guideDoc = getLanguage() === 'en' ? guideEn : guideKo;
   const wqlDoc = getLanguage() === 'en' ? wqlEn : wqlKo;
   return {
-    ws, ui, settings, project: current, user: active, desktop: isDesktop(), version: VERSION, now: Date.now(),
+    // The open project as this person sees it: issues behind a security level they are not in are left out
+    // of every screen (domain/security.js). Changes go through project() and see the whole project.
+    ws, ui, settings, project: projectFor(ws, current, actor()), user: active, desktop: isDesktop(), version: VERSION, now: Date.now(),
     // How many steps Undo and Redo can take (the toolbar greys them out at none).
     history: { undo: undo.length, redo: redo.length },
     guide: ui.help === 'wql' ? wqlDoc : guideDoc,
+    recent: loadRecent(),
     userGuide: guideDoc,
     wql: wqlDoc,
   };
@@ -1800,8 +1852,34 @@ let goingBack = false;
 const screenOf = () => ({ view: ui.view, issueId: ui.issueId, teamId: ui.teamId, docId: ui.docId, articleId: ui.articleId, spaceId: ui.spaceId, boardId: ui.boardId });
 const sameScreen = (a, b) => a && b && a.view === b.view && (a.view !== 'issue' || a.issueId === b.issueId) && (a.view !== 'team' || a.teamId === b.teamId) && (a.view !== 'documents' || a.docId === b.docId) && (a.view !== 'knowledge' || a.articleId === b.articleId);
 
+/** What this person viewed lately, on this computer (domain/favorites.js addRecent). */
+const recentKey = () => `myworkspace-recent:${actor() || ''}`;
+function loadRecent() {
+  try { const list = JSON.parse(localStorage.getItem(recentKey()) || '[]'); return Array.isArray(list) ? list : []; } catch { return []; }
+}
+
+/** The item the screen shows, as the recent list keeps it. */
+function viewedItem() {
+  if (ui.view === 'issue' && ui.issueId) return { kind: 'issue', id: ui.issueId };
+  if (ui.view === 'knowledge' && ui.articleId) return { kind: 'page', id: ui.articleId };
+  if (ui.view === 'knowledge' && ui.spaceId) return { kind: 'space', id: ui.spaceId };
+  if (ui.view === 'documents' && ui.docId) return { kind: 'document', id: ui.docId };
+  if (ui.view === 'board' && ws.activeProjectId) return { kind: 'project', id: ws.activeProjectId };
+  return null;
+}
+
+let lastViewed = '';
+function rememberViewed() {
+  const item = viewedItem();
+  const key = item ? `${actor()}:${item.kind}:${item.id}` : '';
+  if (!item || key === lastViewed) return;
+  lastViewed = key;
+  try { localStorage.setItem(recentKey(), JSON.stringify(addRecent(loadRecent(), item.kind, item.id))); } catch { /* private mode */ }
+}
+
 function rememberScreen() {
   if (!ui.ready || windowMode) return;
+  rememberViewed();
   const now = screenOf();
   if (shownScreen && !sameScreen(shownScreen, now) && !goingBack) {
     ui.screenHistory = [...(ui.screenHistory || []), shownScreen].slice(-30);
@@ -2835,6 +2913,23 @@ function submitModal(form) {
       return;
     }
     if (modal.kind === 'field') { addField(ws, current.id, { name: value('name'), type: value('fieldType'), options: value('options') }, actor()); return; }
+    if (modal.kind === 'filter-subscribe') {
+      addSubscription(ws, current.id, modal.filterId, {
+        teamId: value('teamId'), every: value('every'), hour: value('hour'), weekday: value('weekday'), day: value('day'),
+        emptyToo: data.has('emptyToo'), mail: data.has('mail'),
+      }, actor());
+      return;
+    }
+    if (modal.kind === 'security-level') {
+      const input = {
+        name: value('name'), description: value('description'),
+        roles: data.getAll('roles').map(String), teams: data.getAll('teams').map(String), users: data.getAll('users').map(String),
+        reporter: data.has('reporter'), assignee: data.has('assignee'),
+      };
+      if (modal.levelId) updateSecurityLevel(ws, current, modal.levelId, input, actor());
+      else addSecurityLevel(ws, current, input, actor());
+      return;
+    }
     if (modal.kind === 'rule') {
       addRule(ws, current.id, { name: value('name'), when: value('when'), typeId: value('type'), statusId: value('status'), then: value('then'), userId: value('user'), priorityId: value('priority'), label: value('label') }, actor());
       return;
@@ -2928,6 +3023,8 @@ function runConfirmed() {
     paint();
     return;
   }
+  if (modal.action === 'delete-component') { mutate(() => deleteComponent(ws, project().id, modal.id, actor())); return; }
+  if (modal.action === 'delete-security-level') { mutate(() => deleteSecurityLevel(ws, project(), modal.id, actor())); return; }
   if (modal.action === 'delete-user') { mutate(() => deleteUser(ws, modal.id, actor())); toast(L('사용자를 삭제했습니다.', 'The user is deleted.')); return; }
   if (modal.action === 'delete-article') {
     const page = (ws.articles || []).find((item) => item.id === modal.id);
@@ -3226,6 +3323,13 @@ function onAction(el) {
     confirm(L(`작업 공간 '${space.name}'을(를) 지울까요?${pages}`, `Delete the workspace '${space.name}'?${pages}`), 'delete-workspace', space.id, { ko: '작업 공간 삭제', en: 'Delete the workspace', glyph: 'trash', danger: true });
     return;
   }
+  if (name === 'create-personal-space') {
+    let made = null;
+    const me = ws.users.find((user) => user.id === actor());
+    mutate(() => { made = addPersonalSpace(ws, actor(), L(`${me?.name || ''} 개인 공간`, `${me?.name || ''}'s space`)); });
+    if (made) { ui.spaceId = made.id; ui.articleId = ''; ui.wsOpen = { ...(ui.wsOpen || {}), [made.id]: true }; ui.view = 'knowledge'; paint(); }
+    return;
+  }
   if (name === 'open-workspace') {
     ui.spaceId = el.dataset.id;
     ui.articleId = '';
@@ -3297,7 +3401,7 @@ function onAction(el) {
     const page = (ws.articles || []).find((item) => item.id === el.dataset.id);
     ui.wikiEdit = Boolean(page && canEditPage(page, actor()));
     if (page) {
-      page.views = (page.views || 0) + 1;
+      recordPageView(page, actor());
       if (ui.wikiEdit) markEditing(ws, page.id, actor(), true);
       scheduleSave();
     }
@@ -3351,6 +3455,7 @@ function onAction(el) {
     return;
   }
   if (name === 'watch-page') { mutate(() => watchPage(ws, el.dataset.id, actor())); return; }
+  if (name === 'watch-space') { mutate(() => watchSpace(ws, el.dataset.id, actor())); return; }
   if (name === 'restrict-page') {
     const page = (ws.articles || []).find((item) => item.id === el.dataset.id);
     mutate(() => updatePage(ws, el.dataset.id, { restricted: !page?.restricted }, actor()));
@@ -3375,7 +3480,7 @@ function onAction(el) {
     const english = getLanguage() === 'en';
     const me = ws.users.find((user) => user.id === actor());
     const pageProject = name === 'export-doc' ? '' : ((ws.spaces || []).find((space) => space.id === writing.spaceId)?.projectId || '');
-    const body = issueMacrosToMarkdown(ws, typed != null ? typed : (name === 'export-doc' ? writing.body : expandPage(ws, writing)), me, pageProject, english);
+    const body = issueMacrosToMarkdown(ws, typed != null ? typed : (name === 'export-doc' ? writing.body : expandPage(ws, writing, actor())), me, pageProject, english);
     exportWriting(title, body, writing.attachments || [], el.dataset.format || 'html');
     return;
   }
@@ -3405,7 +3510,7 @@ function onAction(el) {
     ui.spaceId = page.spaceId;
     ui.articleId = page.id;
     ui.view = 'knowledge';
-    page.views = (page.views || 0) + 1;
+    recordPageView(page, actor());
     scheduleSave();
     paint();
     return;
@@ -3605,6 +3710,17 @@ function onAction(el) {
     navigator.clipboard?.writeText(text).then(() => toast(L('SQL을 복사했습니다.', 'The SQL is copied.'))).catch(() => toast(L('복사하지 못했습니다.', 'Could not copy.')));
     return;
   }
+  if (name === 'toggle-star') {
+    // Stars belong to the person (saved with the workspace); the button shows the change at once.
+    mutate(() => toggleStar(ws, actor(), el.dataset.kind, el.dataset.id));
+    return;
+  }
+  if (name === 'open-starred-issue') {
+    // An issue of another project: that project opens with it.
+    if (el.dataset.project && el.dataset.project !== ws.activeProjectId) { ws.activeProjectId = el.dataset.project; ui.boardId = null; ui.selected = []; scheduleSave(); }
+    ui.issueId = el.dataset.id; ui.view = 'issue'; ui.issueTab = 'details'; ui.modal = null; paint();
+    return;
+  }
   if (name === 'activate') { ws.activeProjectId = el.dataset.id; ui.issueId = null; ui.selected = []; ui.boardId = null; ui.view = 'board'; scheduleSave(); paint(); return; }
   if (name === 'issue-comments') { ui.issueId = el.dataset.id; ui.view = 'issue'; ui.issueTab = 'details'; ui.modal = null; paint(); document.querySelector('#issue-comments')?.scrollIntoView({ block: 'start' }); document.querySelector('#comment-body')?.focus(); return; }
   if (name === 'open-issue') { ui.issueId = el.dataset.id; ui.view = 'issue'; ui.issueTab = 'details'; ui.modal = null; paint(); return; }
@@ -3735,6 +3851,19 @@ function onAction(el) {
   if (name === 'new-status') { ui.modal = { kind: 'status' }; paint(); return; }
   if (name === 'new-transition') { ui.modal = { kind: 'transition' }; paint(); return; }
   if (name === 'new-field') { ui.modal = { kind: 'field' }; paint(); return; }
+  if (name === 'new-security-level') { ui.modal = { kind: 'security-level' }; paint(); return; }
+  if (name === 'edit-security-level') { ui.modal = { kind: 'security-level', levelId: el.dataset.id }; paint(); return; }
+  if (name === 'delete-security-level') {
+    const current = project();
+    const level = (current?.securityLevels || []).find((item) => item.id === el.dataset.id);
+    if (!level) return;
+    const count = (current.issues || []).filter((issue) => issue.securityLevelId === level.id).length;
+    const text = count
+      ? L(`'${level.name}' 보안 수준을 지웁니다. 이 수준의 이슈 ${count}개는 과제의 모두가 보게 됩니다.`, `Delete the '${level.name}' security level? Its ${count} issue(s) become visible to everyone in the project.`)
+      : L(`'${level.name}' 보안 수준을 지웁니다.`, `Delete the '${level.name}' security level?`);
+    confirm(text, 'delete-security-level', level.id);
+    return;
+  }
   if (name === 'new-rule') { ui.modal = { kind: 'rule' }; paint(); return; }
   if (name === 'new-user') { ui.profilePhoto = ''; ui.modal = { kind: 'user' }; paint(); return; }
   if (name === 'change-password') { ui.modal = { kind: 'change-password', forced: false }; paint(); return; }
@@ -3894,6 +4023,20 @@ function onAction(el) {
     if (!item) return;
     markInboxRead(ws, actor(), item.id);
     scheduleSave();
+    if (item.kind === 'filter') {
+      // A filter subscription's notice: its project's issue list with the filter's query.
+      const host = (ws.projects || []).find((entry) => entry.id === item.projectId);
+      const filter = (host?.filters || []).find((entry) => entry.id === item.filterId);
+      if (host && filter) {
+        ws.activeProjectId = host.id;
+        ui.query = filter.query;
+        ui.quick = filter.query;
+        ui.view = 'issues';
+        ui.issueId = null;
+      }
+      paint();
+      return;
+    }
     if (item.pageId && (ws.articles || []).some((page) => page.id === item.pageId && !page.trashed)) {
       const open = document.createElement('button');
       open.dataset.action = 'open-article';
@@ -4178,6 +4321,14 @@ function onAction(el) {
   if (name === 'remove-link') { mutate(() => removeLink(ws, current.id, ui.issueId, el.dataset.id, actor())); return; }
   if (name === 'toggle-watch') { mutate(() => toggleWatch(ws, current.id, ui.issueId, actor())); return; }
   if (name === 'toggle-vote') { mutate(() => toggleVote(ws, current.id, ui.issueId, actor())); return; }
+  if (name === 'delete-component') {
+    const component = (current?.components || []).find((item) => item.id === el.dataset.id);
+    if (!component) return;
+    const count = current.issues.filter((issue) => (issue.componentIds || []).includes(component.id)).length;
+    confirm(L(`'${component.name}' 구성 요소를 지웁니다.${count ? ` 이슈 ${count}개에서 빠집니다.` : ''}`, `Delete the component '${component.name}'?${count ? ` ${count} issue(s) lose it.` : ''}`), 'delete-component', component.id);
+    return;
+  }
+  if (name === 'toggle-flag') { if (ui.issueId) mutate(() => toggleFlag(ws, current.id, ui.issueId, actor())); return; }
   if (name === 'move-issue') { if (ui.issueId) { ui.context = null; ui.modal = { kind: 'move-issue', id: ui.issueId }; paint(); } return; }
   if (name === 'quick-filter') {
     const board = current.boards.find((item) => item.id === ui.boardId) || current.boards[0];
@@ -4216,6 +4367,12 @@ function onAction(el) {
     return;
   }
   if (name === 'delete-filter') { mutate(() => deleteFilter(ws, current.id, el.dataset.id, actor())); return; }
+  if (name === 'subscribe-filter') { ui.modal = { kind: 'filter-subscribe', filterId: el.dataset.id }; paint(); return; }
+  if (name === 'unsubscribe-filter') {
+    const admin = isWorkspaceAdmin(ws.users.find((user) => user.id === actor())) || allowed(ws, current, actor(), 'admin');
+    mutate(() => removeSubscription(ws, current.id, el.dataset.filter, el.dataset.id, actor(), admin));
+    return;
+  }
   if (name === 'select-one') {
     const id = el.dataset.id;
     ui.selected = ui.selected.includes(id) ? ui.selected.filter((item) => item !== id) : [...ui.selected, id];
@@ -4303,6 +4460,13 @@ async function refreshSignInLocks(account = '') {
 
 function onChange(event) {
   const el = event.target;
+  if (el.id === 'doc-page-mode') {
+    // A properties report is chosen by label; the others by page.
+    const report = el.value === 'properties-report';
+    document.querySelector('#doc-page-ref')?.toggleAttribute('hidden', report);
+    document.querySelector('#doc-page-label')?.toggleAttribute('hidden', !report);
+    return;
+  }
   if (el.matches('[data-profile-photo]')) {
     const file = el.files?.[0];
     if (!file) return;
@@ -4520,6 +4684,12 @@ function onChange(event) {
     mutate(() => setNotice(ws, actor(), scope, targetId, events));
     return;
   }
+  if (el.dataset.componentField && current) {
+    const key = el.dataset.componentField;
+    const value = el.type === 'checkbox' ? el.checked : el.value;
+    mutate(() => updateComponent(ws, current.id, el.dataset.id, { [key]: value }, actor()));
+    return;
+  }
   if (el.dataset.project && current) {
     const key = el.dataset.project;
     const value = el.type === 'checkbox' ? el.checked : el.value;
@@ -4596,6 +4766,7 @@ function onChange(event) {
     return;
   }
   if ('reportGroup' in el.dataset) { ui.reportGroup = el.value; paint(); return; }
+  if ('reportVersion' in el.dataset) { ui.reportVersion = el.value; paint(); return; }
   if ('issueGroup' in el.dataset) { ui.issueGroup = el.value === 'none' ? '' : el.value; paint(); return; }
   if (el.dataset.exportOpt && ui.modal?.kind === 'export-view') {
     const key = el.dataset.exportOpt;
@@ -4629,6 +4800,10 @@ function onChange(event) {
   if (qualityIssue && el.dataset.step) { mutate(() => updateStep(ws, current, qualityIssue, el.dataset.step, { [el.dataset.stepField]: el.value }, actor())); return; }
   if (qualityIssue && el.dataset.runNote) { mutate(() => recordResult(ws, current, qualityIssue, el.dataset.runNote, { note: el.value }, actor())); return; }
   if (qualityIssue && 'execVersion' in el.dataset) { mutate(() => setExecVersion(ws, current, qualityIssue, el.value, actor())); return; }
+  if ('issueSecurity' in el.dataset && current && ui.issueId) {
+    mutate(() => setIssueSecurity(ws, current, ui.issueId, el.value, actor()));
+    return;
+  }
   if (el.dataset.field && current && ui.issueId) {
     mutate(() => updateIssue(ws, current.id, ui.issueId, { [el.dataset.field]: readControl(el) }, actor()));
   }
@@ -4907,6 +5082,8 @@ function mount() {
     if (event.target.id === 'doc-link-url' && event.key === 'Enter') { event.preventDefault(); formatPage('link-apply'); }
     if (event.target.id === 'doc-issue-text' && event.key === 'Enter') { event.preventDefault(); formatPage('issue-apply'); }
     if (event.target.id === 'doc-issue-text' && event.key === 'Escape') { event.stopPropagation(); document.querySelector('.doc-issue-bar')?.setAttribute('hidden', ''); }
+    if (event.target.closest?.('.doc-page-bar') && event.key === 'Enter') { event.preventDefault(); formatPage('pagemacro-apply'); }
+    if (event.target.closest?.('.doc-page-bar') && event.key === 'Escape') { event.stopPropagation(); document.querySelector('.doc-page-bar')?.setAttribute('hidden', ''); }
     if (event.target.id === 'doc-link-url' && event.key === 'Escape') { event.stopPropagation(); document.querySelector('.doc-link-bar')?.setAttribute('hidden', ''); }
   });
   document.body.addEventListener('input', (event) => {
@@ -5524,6 +5701,9 @@ export async function start(options = {}) {
   watchMainRequest(() => { applyMainRequest(); });
   applyMainRequest();
   setInterval(() => { pullWorkspace().catch(() => {}); }, 4000);
+  // Filter subscriptions: this person's run here, soon after start (catching up) and then every minute.
+  setTimeout(runSubscriptions, 5000);
+  setInterval(runSubscriptions, 60000);
   await showMain();
   globalThis.matchMedia?.('(prefers-color-scheme: dark)')?.addEventListener?.('change', () => {
     if (settings.theme === 'system') applyTheme(resolveTheme('system', prefersDark(), settings.customTheme));

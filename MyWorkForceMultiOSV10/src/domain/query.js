@@ -1,4 +1,5 @@
 import { slaState, isDoneStatus } from './reports.js';
+import { levelOf } from './security.js';
 import { COVERAGE, latestResults, REQ_CATEGORIES, RESULTS, TEST_LEVELS, traceOf, VERIFY_METHODS } from './requirements.js';
 
 const FIELD_NAMES = {
@@ -25,6 +26,10 @@ const FIELD_NAMES = {
   updated: 'updated', 수정: 'updated',
   due: 'due', 기한: 'due',
   watcher: 'watcher', 관찰: 'watcher',
+  flagged: 'flagged', 막힘: 'flagged',
+  votes: 'votes', 투표: 'votes', 투표수: 'votes',
+  voter: 'voter', 투표자: 'voter',
+  security: 'security', 보안: 'security', 보안수준: 'security',
   sla: 'sla',
   project: 'project', 과제: 'project', 프로젝트: 'project',
   rank: 'rank', 순위: 'rank',
@@ -306,9 +311,18 @@ function fieldValue(ws, project, issue, field, ctx) {
     case 'created': date = Date.parse(issue.created); break;
     case 'updated': date = Date.parse(issue.updated); break;
     case 'due': date = issue.due ? Date.parse(issue.due) : null; break;
+    // A flagged (held-up) issue: `flagged = true`, or `flagged IS EMPTY` for the others.
+    case 'flagged': if (issue.flagged) add('true', 'yes', '예'); break;
     case 'watcher':
       for (const id of issue.watchers || []) add(id, userOf(ws, id)?.name, userOf(ws, id)?.email);
       break;
+    // How many people voted for the issue (store.js toggleVote), and who.
+    case 'votes': number = (issue.votes || []).length; add(String(number)); break;
+    case 'voter':
+      for (const id of issue.votes || []) add(id, userOf(ws, id)?.name, userOf(ws, id)?.email);
+      break;
+    // The issue's security level (security.js), or its parent's for a sub-task.
+    case 'security': { const level = levelOf(project, issue); if (level) add(level.id, level.name); break; }
     case 'sla': {
       const calendar = (ws.calendars || []).find((item) => item.id === ws.calendarId) || null;
       const sla = slaState(project, issue, ctx.now, calendar);
@@ -454,6 +468,7 @@ function sortValue(issue, field, ws, project) {
   if (key === 'priority') return PRIORITY_RANK[issue.priorityId] || 0;
   if (key === 'rank') return Number(issue.rank) || 0;
   if (key === 'points') return issue.storyPoints == null ? -1 : Number(issue.storyPoints);
+  if (key === 'votes') return (issue.votes || []).length;
   if (key === 'created') return Date.parse(issue.created) || 0;
   if (key === 'updated') return Date.parse(issue.updated) || 0;
   if (key === 'due') return Date.parse(issue.due) || 0;

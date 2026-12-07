@@ -13,6 +13,7 @@
 // issues, sprints and a board; tasks then remember their issue and show its progress.
 import { byId, uid } from './util.js';
 import { isHoliday } from './holidays.js';
+import { canSeeIssue } from './security.js';
 
 export const DAY = 86_400_000;
 export const DEP_TYPES = ['FS', 'SS', 'FF', 'SF'];
@@ -725,6 +726,7 @@ export function plannerItems(ws, { projectIds = null, userId = '', mine = false,
       for (const issue of project.issues || []) {
         if (!issue.start && !issue.due) continue;
         if (mine && issue.assigneeId !== userId) continue;
+        if (userId && !canSeeIssue(ws, project, issue, userId)) continue;
         const status = byId(project.statuses, issue.statusId);
         const start = dayOf(issue.start) ?? dayOf(issue.due);
         const end = dayOf(issue.due) ?? start;

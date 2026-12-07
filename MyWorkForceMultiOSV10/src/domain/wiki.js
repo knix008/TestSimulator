@@ -34,6 +34,7 @@ function normalize(page) {
   page.editors = Array.isArray(page.editors) ? page.editors : [];
   page.readers = Array.isArray(page.readers) ? page.readers : [];
   page.views = Number(page.views) || 0;
+  page.viewers = page.viewers && typeof page.viewers === 'object' && !Array.isArray(page.viewers) ? page.viewers : {};
   page.shareToken = page.shareToken || '';
   page.editorId = page.editorId || '';
   page.editorAt = page.editorAt || '';
@@ -131,6 +132,46 @@ function mustSpace(ws, spaceId) {
 }
 
 /** Renames a workspace or changes its description: its maker or an administrator. */
+/** Counts a view of a page: the total, and per person how often and when last (page analytics). */
+export function recordPageView(page, userId, at = nowIso()) {
+  if (!page) return;
+  page.views = (Number(page.views) || 0) + 1;
+  if (!userId) return;
+  page.viewers = page.viewers && typeof page.viewers === 'object' && !Array.isArray(page.viewers) ? page.viewers : {};
+  const seen = page.viewers[userId] || { count: 0, at: '' };
+  page.viewers[userId] = { count: (Number(seen.count) || 0) + 1, at };
+}
+
+/** Who viewed a page, most recent first: [{ userId, count, at }]. */
+export function pageViewers(page) {
+  return Object.entries(page?.viewers || {}).map(([userId, seen]) => ({ userId, count: Number(seen?.count) || 0, at: String(seen?.at || '') }))
+    .sort((a, b) => b.at.localeCompare(a.at));
+}
+
+/** The person's own personal space, if they made one. */
+export function personalSpaceOf(ws, userId) {
+  return (ws.spaces || []).find((space) => space.scope === 'personal' && space.ownerId === userId) || null;
+}
+
+/**
+ * The person's personal space: one each, theirs alone until they open it to everyone.
+ * Made when first asked for; `name` is the name in the person's language.
+ */
+export function addPersonalSpace(ws, userId, name) {
+  ensureWiki(ws);
+  const user = (ws.users || []).find((item) => item.id === userId);
+  if (!user) throw new Error('permission');
+  const have = personalSpaceOf(ws, userId);
+  if (have) return have;
+  const space = {
+    id: uid('sp'), key: suggestSpaceKey(ws, `P${user.login || user.name || ''}`), name: String(name || '').trim() || `${user.name || user.login || ''}`,
+    projectId: '', teamId: '', scope: 'personal', ownerId: userId, shared: false,
+    description: '', authorId: userId, updated: nowIso(),
+  };
+  ws.spaces.push(space);
+  return space;
+}
+
 export function updateSpace(ws, spaceId, patch, actorId, admin = false) {
   const space = mustSpace(ws, spaceId);
   if (!admin && space.authorId !== actorId) throw new Error('permission');
@@ -140,7 +181,12 @@ export function updateSpace(ws, spaceId, patch, actorId, admin = false) {
     space.name = name;
   }
   if (patch.description != null) space.description = String(patch.description);
-  if (patch.where != null) {
+  if (patch.where != null && space.scope === 'personal') {
+    // A personal space stays its owner's; only whether others may read it changes.
+    const where = String(patch.where);
+    if (where !== 'personal' && where !== 'personal:shared') throw new Error('not-found');
+    space.shared = where === 'personal:shared';
+  } else if (patch.where != null) {
     const where = String(patch.where);
     const [kind, id] = where.includes(':') ? where.split(':') : ['company', ''];
     if (kind === 'team') {
@@ -218,6 +264,11 @@ export function addPage(ws, input, actorId) {
     versions: [],
   });
   ws.articles.unshift(page);
+  // People watching the workspace hear of a new page they may read (a draft stays quiet until it is published).
+  const home = (ws.spaces || []).find((item) => item.id === page.spaceId);
+  if (page.published && (home?.watchers || []).length) {
+    inboxPush(ws, home.watchers.filter((userId) => canReadPage(ws, page, userId)), { actorId, issueId: '', issueKey: page.title, kind: 'page-new', pageId: page.id, spaceId: page.spaceId });
+  }
   // Written from a project: the project links the page (the page itself is the workspace's).
   const project = projectOf(ws, input.projectId);
   if (project) {
@@ -248,7 +299,9 @@ function descendants(ws, pageId) {
 
 function tell(ws, page, actorId, event) {
   const kind = event === 'comment' ? 'page-comment' : 'page';
-  const readers = (page.watchers || []).filter((userId) => canReadPage(ws, page, userId));
+  // The page's watchers, and the people who watch its whole workspace.
+  const space = (ws.spaces || []).find((item) => item.id === page.spaceId);
+  const readers = [...new Set([...(page.watchers || []), ...(space?.watchers || [])])].filter((userId) => canReadPage(ws, page, userId));
   // Projects that link the page (or its workspace) pass it on with their notice choices; otherwise the
   // watchers hear about it in the company inbox (pages are the company's or a team's, not a project's).
   const linking = [...new Set([...linkingProjects(ws, 'page', page.id), ...linkingProjects(ws, 'space', page.spaceId)])];
@@ -443,6 +496,18 @@ export function deletePageComment(ws, pageId, commentId, actorId) {
   page.comments = page.comments.filter((item) => item.id !== commentId && item.replyTo !== commentId);
 }
 
+/** Watches a whole workspace (new pages, changes and comments in it) or stops. Returns whether now watching. */
+export function watchSpace(ws, spaceId, actorId) {
+  ensureWiki(ws);
+  const space = ws.spaces.find((item) => item.id === spaceId);
+  if (!space) throw new Error('not-found');
+  if (!actorId || !canSeeSpace(ws, space, actorId)) throw new Error('permission');
+  space.watchers = Array.isArray(space.watchers) ? space.watchers : [];
+  if (space.watchers.includes(actorId)) space.watchers = space.watchers.filter((id) => id !== actorId);
+  else space.watchers.push(actorId);
+  return space.watchers.includes(actorId);
+}
+
 export function watchPage(ws, pageId, actorId) {
   const page = mustPage(ws, pageId);
   if (!actorId || !visiblePage(page, actorId)) throw new Error('permission');
@@ -590,16 +655,104 @@ export function markEditing(ws, pageId, actorId, editing) {
   return page;
 }
 
-export function expandPage(ws, page) {
-  const source = String(page.body || '');
+// ── Page macros (excerpt, include, page properties and page properties report)
+//   [[excerpt]] … [[/excerpt]]            the part of a page other pages may pull in
+//   [[include:Title]]                     another page, whole      ("KEY/Title" names its workspace)
+//   [[excerpt-include:Title]]             another page's excerpt (its first paragraph when it has none)
+//   [[properties]] … [[/properties]]      a two-column table of the page's properties (name | value)
+//   [[properties-report:label]]           a table of the pages with that label and their properties
+// A page link in the result is written [[page:<id>]]; the screen turns it into a link (ui/issue-macros.js).
+// Only pages the reader may read are used: another page is never shown to someone who cannot open it.
+
+const EXCERPT = /\[\[excerpt\]\]\s*\n?([\s\S]*?)\n?\s*\[\[\/excerpt\]\]/i;
+const PROPERTIES = /\[\[properties\]\]\s*\n?([\s\S]*?)\n?\s*\[\[\/properties\]\]/i;
+
+/** A page named in a macro: "Title" (this workspace first, then any other) or "KEY/Title". */
+export function findPageRef(ws, ref, fromPage, userId) {
+  const text = String(ref || '').trim();
+  if (!text) return null;
+  const pages = (ws.articles || []).filter((item) => !item.trashed && item.id !== fromPage?.id && item.kind !== 'board');
+  const readable = (page) => !userId || canReadPage(ws, page, userId);
+  const slash = text.indexOf('/');
+  if (slash > 0) {
+    const key = text.slice(0, slash).trim().toLowerCase();
+    const title = text.slice(slash + 1).trim();
+    const space = (ws.spaces || []).find((item) => String(item.key || '').toLowerCase() === key);
+    const page = space && pages.find((item) => item.spaceId === space.id && item.title === title);
+    if (page) return readable(page) ? page : null;
+  }
+  const same = pages.find((item) => item.spaceId === fromPage?.spaceId && item.title === text);
+  if (same) return readable(same) ? same : null;
+  return pages.find((item) => item.title === text && readable(item)) || null;
+}
+
+/** The excerpt of a page: what [[excerpt]] marks, else its first paragraph (headings and macros left out). */
+export function pageExcerpt(page) {
+  const body = String(page?.body || '').replace(/\r\n/g, '\n');
+  const marked = body.match(EXCERPT);
+  if (marked) return marked[1].trim();
+  const blocks = body.split(/\n\s*\n/).map((block) => block.trim()).filter((block) => block && !/^#{1,6}\s/.test(block) && !/^\[\[[^\]]*\]\]$/.test(block) && !/^\|/.test(block));
+  return blocks[0] || '';
+}
+
+const cells = (line) => line.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((cell) => cell.trim());
+
+/** A page's properties, in order: [[name, value]] from the first two columns of its [[properties]] table. */
+export function pageProperties(page) {
+  const block = String(page?.body || '').replace(/\r\n/g, '\n').match(PROPERTIES);
+  if (!block) return [];
+  const lines = block[1].split('\n').filter((line) => line.trim().startsWith('|'));
+  // A Markdown table's first row is its heading row (it stands above the |---| line): not a property.
+  const start = lines.length > 1 && /^\|?\s*:?-{2,}/.test(lines[1].trim()) ? 2 : 0;
+  return lines.slice(start).map(cells).filter((row) => row[0]).map((row) => [row[0].replace(/\*\*/g, ''), row[1] || '']);
+}
+
+/**
+ * The page properties report: pages with the label (that the reader may read), one row each, one column per
+ * property name (in the order they first appear). Newest change first.
+ */
+export function propertiesReport(ws, label, userId, fromPage = null) {
+  const wanted = cleanLabel(label);
+  const pages = (ws.articles || []).filter((page) => !page.trashed && page.id !== fromPage?.id && (page.labels || []).includes(wanted) && (!userId || canReadPage(ws, page, userId)));
+  const rows = pages.map((page) => ({ page, props: pageProperties(page) }))
+    .sort((a, b) => String(b.page.updated || '').localeCompare(String(a.page.updated || '')) || String(a.page.title).localeCompare(String(b.page.title)));
+  // The columns in the order the rows (as listed) first name them.
+  const columns = [];
+  for (const row of rows) for (const [name] of row.props) if (!columns.includes(name)) columns.push(name);
+  return { label: wanted, columns, rows: rows.map((row) => ({ page: row.page, values: Object.fromEntries(row.props) })) };
+}
+
+const tableCell = (text) => String(text ?? '').replace(/\|/g, '\\|').replace(/\n/g, ' ');
+
+export function expandPage(ws, page, userId = '') {
+  const source = String(page.body || '').replace(/\r\n/g, '\n');
   const pages = (ws.articles || []).filter((item) => item.spaceId === page.spaceId && !item.trashed);
   const heads = source.split('\n').filter((line) => /^#{1,6}\s+/.test(line)).map((line) => `- ${line.replace(/^#+\s+/, '')}`);
   let body = source.replace(/\[\[toc\]\]/gi, heads.join('\n'));
-  body = body.replace(/\[\[children\]\]/gi, () => pages.filter((item) => item.parentId === page.id).map((item) => `- ${item.title}`).join('\n'));
-  body = body.replace(/\[\[include:([^\]]+)\]\]/gi, (_match, title) => {
-    const other = pages.find((item) => item.title === title.trim() && item.id !== page.id);
-    return other ? String(other.body || '').replace(/\[\[include:[^\]]+\]\]/gi, '') : '';
+  body = body.replace(/\[\[children\]\]/gi, () => pages.filter((item) => item.parentId === page.id && (!userId || canReadPage(ws, item, userId))).map((item) => `- [[page:${item.id}]]`).join('\n'));
+  // Another page's text goes in without its own macros (no page pulls in a page that pulls it in).
+  const plain = (text) => String(text || '').replace(/\r\n/g, '\n').replace(/\[\[(?:excerpt-include|include|properties-report):[^\]]*\]\]/gi, '').replace(/\[\[\/?(?:excerpt|properties)\]\]/gi, '');
+  // A page that is not there (or not to be seen) and a report with no page are worded by the screen.
+  const missing = (ref) => `[[missing-page:${String(ref).trim()}]]`;
+  body = body.replace(/\[\[excerpt-include:([^\]]+)\]\]/gi, (_match, ref) => {
+    const other = findPageRef(ws, ref, page, userId);
+    return other ? plain(pageExcerpt(other)) : missing(ref);
   });
+  body = body.replace(/\[\[include:([^\]]+)\]\]/gi, (_match, ref) => {
+    const other = findPageRef(ws, ref, page, userId);
+    return other ? plain(other.body) : missing(ref);
+  });
+  body = body.replace(/\[\[properties-report:([^\]]+)\]\]/gi, (_match, label) => {
+    const report = propertiesReport(ws, label, userId, page);
+    if (!report.rows.length) return `[[empty-report:${report.label}]]`;
+    // The first column's heading is worded by the screen (and by export) in the reader's language.
+    const head = `| ${['', ...report.columns].map((name, at) => (at ? tableCell(name) : '[[page-column]]')).join(' | ')} |`;
+    const line = `|${['', ...report.columns].map(() => ' --- ').join('|')}|`;
+    const rows = report.rows.map((row) => `| [[page:${row.page.id}]] | ${report.columns.map((name) => tableCell(row.values[name] ?? '')).join(' | ')} |`);
+    return [head, line, ...rows].join('\n');
+  });
+  // The page's own excerpt and properties show as they are; only the markers go.
+  body = body.replace(/\[\[\/?(?:excerpt|properties)\]\]/gi, '');
   body = body.replace(/:::(note|info|warning)\n([\s\S]*?):::/gi, (_match, kind, text) => text.split('\n').map((line) => `> **${kind}** ${line}`).join('\n'));
   return body;
 }

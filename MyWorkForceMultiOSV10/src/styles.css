@@ -400,7 +400,7 @@ table.data td.row-actions { white-space: nowrap; }
 .md table { border-collapse: collapse; margin: 8px 0; }
 .md th, .md td { border: 1px solid var(--border); padding: 4px 8px; }
 .md img, img.md-image { display: block; max-width: min(100%, 720px); height: auto; margin: 8px 0; border-radius: 6px; cursor: pointer; }
-/* Confluence-style blocks: tasks, panels and status labels (markdown.js). */
+/* Page blocks: tasks, panels and status labels (markdown.js). */
 .md li.task-item { list-style: none; margin-left: -1.2em; display: flex; align-items: baseline; gap: 6px; }
 .md li.task-item .task-box { margin: 0; flex: none; transform: translateY(2px); cursor: pointer; }
 .md li.task-item.done { color: var(--muted); text-decoration: line-through; }
@@ -975,6 +975,22 @@ p.muted > .icon:first-child { width: 15px; height: 15px; margin-right: 5px; vert
 .nav-sub:hover .nav-sub-add, .nav-sub.active .nav-sub-add, .nav-sub-add:focus-visible { opacity: 1; }
 .nav-sub-add:hover { background: color-mix(in srgb, var(--text) 9%, transparent); color: var(--text); }
 .nav-sub-delete:hover { color: #d93a3a; }
+/* The star of an issue, page, workspace, document or project: an outline, filled yellow when starred. */
+.star-button { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; margin: 0 2px; border: 0; border-radius: 5px; background: transparent; color: var(--muted); cursor: pointer; vertical-align: middle; flex: none; }
+.star-button:hover { background: color-mix(in srgb, var(--text) 9%, transparent); color: #e0a100; }
+.star-button .icon { width: 17px; height: 17px; }
+.star-button.on { color: #f5b000; }
+.star-button.on .icon path { fill: currentColor; }
+.nav-project-name { display: flex; align-items: center; gap: 4px; }
+.nav-project-name > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nav-item-row small { color: var(--muted); }
+/* Version report: the facts in a row, and a progress bar. */
+.version-facts { display: flex; flex-wrap: wrap; gap: 8px 28px; margin: 6px 0 10px; }
+.version-facts dt { color: var(--muted); font-size: 12px; }
+.version-facts dd { margin: 2px 0 0; font-weight: 600; }
+.version-progress { height: 8px; border-radius: 4px; background: color-mix(in srgb, var(--text) 10%, transparent); overflow: hidden; margin-bottom: 12px; }
+.version-progress > span { display: block; height: 100%; background: #30a46c; }
+.version-late { display: inline-block; padding: 0 6px; border-radius: 4px; font-size: 12px; font-weight: 700; vertical-align: 3px; background: #ffebe6; color: #bf2600; }
 /* Board quick filters: a row of toggles under the finder. */
 .quick-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 14px 0; }
 .quick-filters > .muted { font-size: 12px; margin-right: 2px; }
@@ -1098,6 +1114,15 @@ p.muted > .icon:first-child { width: 15px; height: 15px; margin-right: 5px; vert
 .issue-macro.error > header { background: color-mix(in srgb, #d93a3a 7%, var(--surface)); }
 .doc-issue-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .doc-issue-bar input { flex: 1 1 260px; min-width: 0; }
+.doc-page-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.doc-page-bar select, .doc-page-bar input { flex: 0 1 260px; min-width: 0; }
+/* A link to a page put in by a page macro, and the note a macro shows when it has nothing to show. */
+.md .page-chip { display: inline-flex; align-items: center; gap: 4px; padding: 0 6px; border: 1px solid var(--line); border-radius: 5px; background: color-mix(in srgb, var(--accent, #3a6cf0) 7%, transparent); color: inherit; font: inherit; cursor: pointer; vertical-align: baseline; }
+.md .page-chip:hover { border-color: var(--accent, #3a6cf0); }
+.md .page-chip .icon { width: 14px; height: 14px; }
+.md .page-chip.missing { opacity: 0.6; cursor: default; }
+.md .macro-note { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-style: italic; }
+.md .macro-note .icon { width: 15px; height: 15px; }
 /* Timeline with dependencies. */
 .timeline-page .page-actions { flex-wrap: wrap; align-items: center; }
 .tl-wrap { display: grid; grid-template-columns: 280px minmax(0, 1fr); margin-top: 8px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); overflow: hidden; }
@@ -1854,3 +1879,41 @@ body.settings-window, body.settings-window #app, html.is-web body.settings-windo
 .plan-files { display: inline-flex; align-items: center; gap: 2px; flex: none; margin-left: 4px; padding: 0 4px; border: 0; border-radius: 5px; background: none; color: var(--muted); cursor: pointer; }
 .plan-files:hover { color: var(--accent); background: var(--hover); }
 .plan-files .icon { width: 13px; height: 13px; }
+
+/* Project settings: security levels (pages.js securitySection) and the level dialog. */
+ul.plain li.security-level { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--border); }
+.security-level-name { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.security-level-name b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.security-level-people { grid-column: 1; font-size: 12px; min-width: 0; overflow-wrap: anywhere; }
+.security-level-actions { grid-column: 2; grid-row: 1 / span 2; display: flex; gap: 2px; }
+.checks.security-checks { display: flex; flex-direction: row; flex-wrap: wrap; gap: 4px 14px; max-height: 140px; overflow: auto; }
+
+/* Filters page: a filter and its subscriptions (pages.js filters). */
+.filter-item { border-bottom: 1px solid var(--border); padding-bottom: 4px; }
+.filter-item > .link-row { border-bottom: 0; }
+.filter-sub { display: flex; align-items: center; gap: 6px; padding: 2px 0 2px 28px; font-size: 12px; color: var(--muted); }
+.filter-sub span { min-width: 0; overflow-wrap: anywhere; }
+.filter-sub .icon-button { margin-left: auto; }
+/* The subscribe dialog shows only the rows its schedule uses (chrome.js filter-subscribe). */
+.sub-dialog:has([name=every] option[value=hourly]:checked) .form-row:has([name=hour]),
+.sub-dialog:not(:has([name=every] option[value=weekly]:checked)) .form-row:has([name=weekday]),
+.sub-dialog:not(:has([name=every] option[value=monthly]:checked)) .form-row:has([name=day]) { display: none; }
+
+/* A flagged (held-up) issue: marked on cards, rows and the issue title (pages.js flagMark). */
+.card.flagged, .issue-row.flagged { background: color-mix(in srgb, var(--danger) 7%, var(--surface)); }
+.card.flagged { border-color: color-mix(in srgb, var(--danger) 45%, var(--border)); }
+.flag-mark { display: inline-flex; color: var(--danger); }
+.flag-mark .icon { width: 15px; height: 15px; }
+.flag-badge { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; color: var(--danger); background: color-mix(in srgb, var(--danger) 12%, transparent); }
+.flag-badge .icon { width: 13px; height: 13px; }
+.issue-row .summary .flag-mark { vertical-align: -3px; margin-right: 4px; }
+
+/* Page panel: who viewed the page (extra.js pageInfoPanel, wiki.js pageViewers). */
+.viewer-list { display: grid; gap: 4px; }
+.viewer-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 6px; font-size: 13px; }
+.viewer-row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.viewer-row small { color: var(--muted); }
+/* Components page: editable cards (pages.js components). */
+.component-card header { display: flex; align-items: center; gap: 6px; }
+.component-card .component-name { flex: 1; min-width: 0; font-weight: 600; }
+.component-card textarea { width: 100%; resize: vertical; }

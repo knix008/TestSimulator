@@ -288,6 +288,8 @@ export function canSeeSpace(ws, space, userId) {
   const actor = actorOf(ws, userId);
   if (!actor) return false;
   if (isWorkspaceAdmin(actor)) return true;
+  // A personal space is its owner's; others see it once the owner opens it to everyone.
+  if (space.scope === 'personal') return space.ownerId === userId || Boolean(space.shared);
   if (space.scope !== 'team') return true;
   if (isTeamMember((ws.teams || []).find((team) => team.id === space.teamId), userId)) return true;
   return readableThroughProject(ws, 'space', space.id, userId);
@@ -335,7 +337,7 @@ export function ensureTeams(ws) {
 export function ensureSpaceScopes(ws) {
   ws.spaces = Array.isArray(ws.spaces) ? ws.spaces : [];
   for (const space of ws.spaces) {
-    if (space.scope === 'company' || space.scope === 'team' || space.scope === 'project') continue;
+    if (space.scope === 'company' || space.scope === 'team' || space.scope === 'project' || space.scope === 'personal') continue;
     space.scope = space.teamId ? 'team' : (space.projectId ? 'project' : 'company');
     // The space older versions made when there was no project was called "팀": it is the company's.
     if (space.scope === 'company' && space.name === '팀') {

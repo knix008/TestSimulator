@@ -155,7 +155,7 @@ A document opens in a tab of its own at the top. Keep several open and move betw
 
 ## A project's documents & files
 
-A project does not own documents; it **links** them. **This project → Documents & files** gathers the documents, pages and workspaces the project links and the **files** the project keeps itself — the place of a Jira project's project pages and shortcuts.
+A project does not own documents; it **links** them. **This project → Documents & files** gathers the documents, pages and workspaces the project links and the **files** the project keeps itself — the place for the pages and shortcuts that belong with the project.
 
 ![A project's Documents & files](assets/guide/project-docs.en.jpg)
 

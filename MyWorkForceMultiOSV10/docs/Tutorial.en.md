@@ -131,6 +131,8 @@ This is a hands-on course: you learn MyWorkspace by using it on the **Online sho
 
 **Check**: clicking the filter applies the same query again. The **WQL guide** explains the query language.
 
+**Subscribe**: the **bell** on a filter's row subscribes to it. Every hour, day, week or month at the time you choose, the matching issues arrive as a **notification** (and as a mail when mail is set up); clicking it opens the filter's issue list. Sending to one of your teams gives each member only the issues they may see. A subscription runs while the subscriber's program is open; a time missed while it was closed is sent once when it opens next.
+
 ## 7. Plan a sprint in the backlog
 
 **Goal**: choose the work for the next sprint.
@@ -292,6 +294,10 @@ This is a hands-on course: you learn MyWorkspace by using it on the **Online sho
 4. Open MyWorkspace Chatting with **Chatting** on the toolbar to talk with colleagues.
 
 **Check**: the bottom panel's **Notifications** tab shows the same notices.
+
+Flag an issue whose work is held up with **Issue actions → Flag as held up** (or the right-click menu); its card and row turn red, and WQL `flagged = true` gathers them. On **Components**, give a component a lead and turn on **Give new unassigned issues to the lead**; **Project settings → Default assignee → The project lead** sends the rest to the project lead. **Watch the workspace** on a workspace's panel brings notices of its new pages, changes and comments; a page's **Viewed by** shows who read it how often, and the workspace shows its **Most viewed** pages.
+
+To keep some issues to certain people, make **security levels** under **Project settings → Security levels** (roles, teams, people, reporter, assignee) and choose one under **Security level** in the issue's **Status and people** box. Sub-tasks follow their parent, and project administrators always see every issue. In WQL, `security = "name"` finds them.
 
 ## 16. Export and print
 

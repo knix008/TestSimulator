@@ -75,6 +75,9 @@ NOT labels = ui
 | points, 포인트 | 스토리 포인트 | `points >= 5` |
 | created, 생성 / updated, 수정 / due, 기한 | 날짜 | `due < now()` |
 | watcher, 관찰 | 관찰하는 사람 | `watcher = currentUser()` |
+| votes, 투표 / voter, 투표자 | 투표 수, 투표한 사람 | `votes >= 3 ORDER BY votes DESC` |
+| flagged, 막힘 | 막힘 표시가 있는 이슈 | `flagged = true`, `flagged IS EMPTY` |
+| security, 보안수준 | 보안 수준 이름 (하위 작업은 상위 이슈의 수준) | `security = "보안 담당만"`, `security IS EMPTY` |
 | sla | 서비스 기한 | `sla = breached` |
 | project, 과제 / rank, 순위 | 과제, 순위 | `ORDER BY rank` |
 
@@ -171,5 +174,6 @@ status != Done ORDER BY priority DESC, due ASC
 | `due < now() AND status != Done` | 기한을 넘긴 일 |
 | `updated >= -7d ORDER BY updated DESC` | 이번 주에 바뀐 일 |
 | `watcher = currentUser()` | 내가 관찰하는 이슈 |
+| `votes > 0 ORDER BY votes DESC` | 표를 많이 받은 순서 |
 | `text ~ 환불` | "환불"이 어디든 든 이슈 |
 | `coverage = failed` | 테스트에 실패한 요구 사항 |

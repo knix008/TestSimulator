@@ -16,7 +16,7 @@ const workspace = () => {
   return { ws, admin };
 };
 
-describe('Jira: votes, moving issues, burnup, quick filters', () => {
+describe('Issues: votes, moving issues, burnup, quick filters', () => {
   test('a vote counts once per person, again takes it back; not for the reporter', () => {
     const { ws, admin } = workspace();
     const project = ws.projects[0];

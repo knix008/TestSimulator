@@ -75,6 +75,9 @@ The picture shows `type = bug AND priority >= high` — bugs of high priority or
 | points | Story points | `points >= 5` |
 | created / updated / due | Dates | `due < now()` |
 | watcher | People watching | `watcher = currentUser()` |
+| votes / voter | Number of votes, who voted | `votes >= 3 ORDER BY votes DESC` |
+| flagged | Issues flagged as held up | `flagged = true`, `flagged IS EMPTY` |
+| security | Security level name (a sub-task has its parent's) | `security = "Security team only"`, `security IS EMPTY` |
 | sla | Service time limit | `sla = breached` |
 | project / rank | Project, rank | `ORDER BY rank` |
 
@@ -171,5 +174,6 @@ On a page, **Insert issues → Query list** with a project and a query puts a li
 | `due < now() AND status != Done` | Overdue work |
 | `updated >= -7d ORDER BY updated DESC` | Changed this week |
 | `watcher = currentUser()` | Issues I watch |
+| `votes > 0 ORDER BY votes DESC` | The most voted first |
 | `text ~ refund` | Issues mentioning "refund" anywhere |
 | `coverage = failed` | Requirements whose tests failed |
