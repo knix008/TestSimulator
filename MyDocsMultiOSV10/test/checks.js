@@ -1,0 +1,1469 @@
+// The checks `cargo xtask test` runs inside the app: in a headless browser (gui) and inside the built
+// desktop app (desktop). The runner sets globalThis.__mydocsFixtures ({ name: base64 }, the files of
+// crates/docscore/tests/fixtures) and then calls run(i) for every check, one at a time, in order.
+// Each check is "group › name" and an async function that throws with a one-line reason on failure.
+// Modules of the app are loaded from the page's own origin (the desktop app has no test/ folder:
+// the runner injects this file as a blob module there).
+
+const mod = (path) => import(new URL(path, location.origin).href);
+const app = () => globalThis.__mydocs;
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function expect(cond, message) {
+  if (!cond) throw new Error(typeof message === 'function' ? message() : message);
+}
+
+async function until(fn, ms = 5000, what = 'a condition') {
+  const end = performance.now() + ms;
+  while (performance.now() < end) {
+    const value = await fn();
+    if (value) return value;
+    await sleep(40);
+  }
+  throw new Error(`timed out waiting for ${what}`);
+}
+
+/** Bytes of a fixture file. */
+function fixture(name) {
+  const b64 = globalThis.__mydocsFixtures?.[name];
+  expect(b64, `fixture ${name} was not provided`);
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
+  return bytes;
+}
+
+/** A new empty document on screen, the caret at the start of its first paragraph. */
+async function fresh() {
+  const a = app();
+  await a.newDocument();
+  await until(() => !a.transitionRunning() && a.view() && !document.querySelector('#main-view').hidden, 5000, 'the editor');
+  const v = a.view();
+  v.body.focus();
+  caretAt(v.body.firstElementChild, 0);
+  return v;
+}
+
+/** Puts the caret in `el` at text offset `offset` (0: start; -1: end). */
+function caretAt(el, offset = 0) {
+  const range = document.createRange();
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  let node = walker.nextNode();
+  if (!node) { range.selectNodeContents(el); range.collapse(offset !== -1 ? true : false); } else {
+    if (offset === -1) { let last = node; while ((node = walker.nextNode())) last = node; range.setStart(last, last.length); } else range.setStart(node, Math.min(offset, node.length));
+    range.collapse(true);
+  }
+  getSelection().removeAllRanges();
+  getSelection().addRange(range);
+  app().api.rememberRange();
+}
+
+/** Selects the text `text` inside `root` (the first occurrence). */
+function selectText(root, text) {
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const at = node.data.indexOf(text);
+    if (at >= 0) {
+      const range = document.createRange();
+      range.setStart(node, at);
+      range.setEnd(node, at + text.length);
+      getSelection().removeAllRanges();
+      getSelection().addRange(range);
+      app().api.rememberRange();
+      return range;
+    }
+  }
+  throw new Error(`"${text}" is not in the text`);
+}
+
+async function type(text) {
+  document.execCommand('insertText', false, text);
+  await sleep(20);
+}
+
+/** What a key press gives the editor first: a beforeinput event (execCommand sends none). When no
+ *  one takes it, the browser's own edit is done, as a key press would. */
+async function keyInput(target, inputType, data = null) {
+  const event = new InputEvent('beforeinput', { inputType, data, bubbles: true, cancelable: true, composed: true });
+  if (target.dispatchEvent(event)) document.execCommand(inputType === 'insertText' ? 'insertText' : 'delete', false, data);
+  await sleep(20);
+}
+
+/** Runs a command and lets the page settle. */
+async function cmd(id, ms = 60) {
+  app().run(id);
+  await sleep(ms);
+}
+
+const settle = async () => { app().flushTyping(); await sleep(80); await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); };
+
+// ─────────────────────────────────────────────────────────────────── the checks
+
+const checks = [
+  ['start page › boots with the cards, the templates and no document', async () => {
+    await until(() => globalThis.__mydocsBooted, 15000, 'the app');
+    expect(!document.querySelector('#start-page').hidden, 'the start page is hidden');
+    await until(() => document.querySelectorAll('.template-tile').length >= 20, 8000, 'the templates');
+    for (const card of ['actions', 'recent', 'templates']) expect(document.querySelector(`.start-card-${card}, [data-card="${card}"]`), `no ${card} card`);
+  }],
+  ['start page › New turns the window in 3D to the editor', async () => {
+    const a = app();
+    a.updateSettings({ transition: 'flip', transitionMs: 500 }, { quiet: true });
+    document.querySelector('[data-start="new"]').click();
+    await until(() => a.transitionRunning(), 1500, 'the 3D change to start');
+    expect(document.querySelector('#workspace').classList.contains('transition-flip'), 'the stage has no flip class');
+    await until(() => !a.transitionRunning(), 3000, 'the 3D change to end');
+    expect(document.querySelector('#start-page').hidden, 'the start page is still shown');
+    expect(!document.querySelector('#main-view').hidden, 'the editor is hidden');
+    expect(a.view()?.body, 'no document view');
+  }],
+  ['start page › Home turns back, every kind of change works', async () => {
+    const a = app();
+    const { TRANSITION_KINDS } = await mod('/src/ui/transition.js');
+    for (const kind of TRANSITION_KINDS.filter((k) => k !== 'none')) {
+      for (const ease of kind === 'spin' ? ['spring', 'linear'] : ['smooth']) {
+        a.updateSettings({ transition: kind, transitionMs: 240, transitionEase: ease, transitionDepth: kind === 'zoom' ? 'near' : 'normal' }, { quiet: true });
+        a.showStartPage();
+        await until(() => !a.transitionRunning() && !document.querySelector('#start-page').hidden, 3000, `${kind}: the start page`);
+        const shown = a.showEditor();
+        await until(() => a.transitionRunning(), 1500, `${kind}: the change to start`);
+        await shown;
+        await until(() => !a.transitionRunning() && document.querySelector('#start-page').hidden, 3000, `${kind}: the editor`);
+      }
+    }
+    a.updateSettings({ transition: 'none' }, { quiet: true });
+    a.showStartPage();
+    await until(() => !document.querySelector('#start-page').hidden, 3000, 'none: the start page');
+    await a.showEditor();
+    expect(document.querySelector('#start-page').hidden && !a.transitionRunning(), 'none: the editor did not show at once');
+    a.updateSettings({ transition: 'flip', transitionMs: 500, transitionEase: 'smooth', transitionDepth: 'normal' }, { quiet: true });
+  }],
+  ['start page › the screen change card picks a kind and plays it in the preview', async () => {
+    const a = app();
+    const { previewRunning } = await mod('/src/ui/transition.js');
+    a.showStartPage();
+    await until(() => !a.transitionRunning() && document.querySelector('#start-page [data-card="transition"]'), 4000, 'the screen change card');
+    const card = document.querySelector('#start-page [data-card="transition"]');
+    expect(card.querySelectorAll('[data-start="transition"]').length === 15, 'not every kind is offered');
+    card.querySelector('[data-start="transition"][data-value="carousel"]').click();
+    await sleep(30);
+    expect(a.state.settings.transition === 'carousel', () => `transition ${a.state.settings.transition}`);
+    expect(card.querySelector('[data-value="carousel"]').classList.contains('active'), 'the chip is not marked');
+    const box = card.querySelector('.transition-preview');
+    expect(previewRunning(box), 'the preview does not play');
+    card.querySelector('[data-start-transition-speed="400"]').click();
+    await sleep(30);
+    expect(a.state.settings.transitionMs === 400, () => `speed ${a.state.settings.transitionMs}`);
+    expect(card.querySelector('[data-start-transition-speed="400"]').classList.contains('active'), 'the speed is not marked');
+    expect(card.querySelector('[data-start-transition-ms]').value === '400', 'the time slider does not follow the speed');
+    const ease = card.querySelector('[data-start-ease]');
+    ease.value = 'spring';
+    ease.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(a.state.settings.transitionEase === 'spring', 'the ease is not taken');
+    a.updateSettings({ transition: 'cube' }, { quiet: true });
+    expect(card.querySelector('[data-value="cube"]').classList.contains('active'), 'the card does not follow the settings');
+    a.updateSettings({ startShowTransition: false }, { quiet: true });
+    expect(!document.querySelector('#start-page [data-card="transition"]'), 'the card is still shown');
+    a.updateSettings({ startShowTransition: true, transition: 'flip', transitionEase: 'smooth', transitionMs: 500 }, { quiet: true });
+    await a.showEditor();
+    await until(() => !a.transitionRunning() && document.querySelector('#start-page').hidden, 3000, 'the editor');
+  }],
+
+  // ── editing
+  ['editing › typing, undo and redo', async () => {
+    const v = await fresh();
+    await type('Hello MyDocs 안녕하세요');
+    await settle();
+    expect(v.body.textContent.includes('Hello MyDocs 안녕하세요'), () => `text: ${v.body.textContent}`);
+    app().undo();
+    await sleep(50);
+    expect(!v.body.textContent.includes('Hello'), 'undo kept the text');
+    app().redo();
+    await sleep(50);
+    expect(v.body.textContent.includes('Hello MyDocs'), 'redo lost the text');
+  }],
+  ['editing › bold, italic, underline and strike on a selection', async () => {
+    const v = app().view();
+    selectText(v.body, 'MyDocs');
+    for (const id of ['bold', 'italic', 'underline', 'strike']) await cmd(id);
+    await settle();
+    const html = v.body.innerHTML;
+    expect(/<(b|strong)\b/.test(html), 'no bold');
+    expect(/<(i|em)\b/.test(html), 'no italic');
+    expect(/<u\b|text-decoration[^;]*underline/.test(html), 'no underline');
+    expect(/<(s|strike|del)\b|line-through/.test(html), () => `no strike: ${html}`);
+  }],
+  ['editing › paragraph styles fill the outline', async () => {
+    const a = app();
+    const v = a.view();
+    caretAt(v.body.firstElementChild, -1);
+    await type(' ');
+    document.execCommand('insertParagraph');
+    await type('Chapter one');
+    await cmd('styleH1');
+    document.execCommand('insertParagraph');
+    await type('Section one');
+    await cmd('styleH2');
+    await settle();
+    expect(v.body.querySelector('h1')?.textContent === 'Chapter one', () => `h1: ${v.body.innerHTML}`);
+    expect(v.body.querySelector('h2')?.textContent === 'Section one', 'no h2');
+    a.updateSettings({ leftOpen: true, leftTab: 'outline' }, { quiet: true });
+    a.api.renderLeftPanel();
+    await until(() => document.querySelectorAll('#left-panel .nav-row').length >= 2, 2000, 'the outline rows');
+  }],
+  ['editing › lists: bullets, numbers and a checklist', async () => {
+    const a = app();
+    const v = a.view();
+    caretAt(v.body.querySelector('h2'), -1);
+    document.execCommand('insertParagraph');
+    await cmd('styleNormal');
+    await type('first item');
+    await cmd('bullets');
+    expect(v.body.querySelector('ul > li'), 'no bulleted list');
+    await cmd('numbering');
+    expect(v.body.querySelector('ol > li'), 'no numbered list');
+    await cmd('checklist');
+    expect(v.body.querySelector('ul.task-list > li > input[type="checkbox"]'), () => `no checklist: ${v.body.innerHTML.slice(-300)}`);
+    await cmd('checklist');
+    expect(!v.body.querySelector('ul.task-list'), 'the checklist did not go back to a paragraph');
+  }],
+  ['editing › alignment, line spacing, indents', async () => {
+    const a = app();
+    const fmt = await mod('/src/editor/format.js');
+    const v = a.view();
+    caretAt(v.body.querySelector('h1'), 2);
+    await cmd('alignCenter');
+    expect(v.body.querySelector('h1').style.textAlign === 'center', 'not centred');
+    a.edit('lineSpacing', (r) => fmt.setLineSpacing(r, 1.5));
+    expect(Math.abs(fmt.currentLineSpacing(v.body) - 1.5) < 0.01, () => `line spacing ${fmt.currentLineSpacing(v.body)}`);
+    await cmd('indent');
+    expect(parseFloat(v.body.querySelector('h1').style.marginLeft) > 0, 'no indent');
+    await cmd('outdent');
+    await cmd('alignLeft');
+  }],
+  ['editing › font size and colour from the format bar', async () => {
+    const a = app();
+    const fmt = await mod('/src/editor/format.js');
+    const v = a.view();
+    selectText(v.body, 'Section');
+    a.edit('fontSize', (r) => fmt.setFontSize(r, 20));
+    a.edit('color', () => fmt.setColor('#c00000'));
+    await settle();
+    const span = [...v.body.querySelectorAll('span, font')].find((s) => s.textContent.includes('Section'));
+    expect(span, () => `no span: ${v.body.querySelector('h2').innerHTML}`);
+    const cs = getComputedStyle(span);
+    expect(Math.abs(parseFloat(cs.fontSize) - 20 * 96 / 72) < 1, () => `font size ${cs.fontSize}`);
+    expect(cs.color === 'rgb(192, 0, 0)', () => `colour ${cs.color}`);
+  }],
+  ['editing › find and replace all', async () => {
+    const a = app();
+    const v = a.view();
+    a.state.find.query = 'one';
+    a.api.runFind(false);
+    expect(a.state.find.matches.length === 2, () => `matches: ${a.state.find.matches.length}`);
+    a.state.find.replace = 'ONE';
+    a.api.replaceAll();
+    await settle();
+    expect(!/\bone\b/.test(v.body.textContent) && v.body.textContent.includes('Chapter ONE'), () => v.body.textContent);
+    a.undo();
+    await sleep(40);
+    expect(v.body.textContent.includes('Chapter one'), 'undo of replace all');
+  }],
+
+  // ── inserting
+  ['insert › a table: rows, columns, merge, sort, delete', async () => {
+    const a = app();
+    const tables = await mod('/src/editor/tables.js');
+    const fmt = await mod('/src/editor/format.js');
+    const v = a.view();
+    caretAt(v.body.lastElementChild, -1);
+    a.edit('table', (r) => fmt.insertBlockHtml(r, tables.tableHtml(3, 3)));
+    const table = v.body.querySelector('table');
+    expect(table && table.rows.length === 3 && table.rows[0].cells.length === 3, 'no 3×3 table');
+    caretAt(table.rows[1].cells[0], 0);
+    await type('b');
+    caretAt(table.rows[2].cells[0], 0);
+    await type('a');
+    await cmd('rowBelow');
+    expect(table.rows.length === 4, () => `rows ${table.rows.length}`);
+    await cmd('colRight');
+    expect(table.rows[0].cells.length === 4, 'no new column');
+    // The new row (below the caret's) and the new column (right of it) are the ones deleted again.
+    caretAt(table.rows[3].cells[1], 0);
+    await cmd('deleteRow');
+    expect(table.rows.length === 3, () => `rows after delete ${table.rows.length}`);
+    caretAt(table.rows[1].cells[1], 0);
+    await cmd('deleteCol');
+    caretAt(table.rows[1].cells[0], 0);
+    await cmd('sortAsc');
+    expect(table.rows[1].cells[0].textContent.trim() === 'a', () => `sorted: ${table.rows[1].cells[0].textContent}`);
+    caretAt(table.rows[0].cells[0], 0);
+    await cmd('mergeRight');
+    expect(table.rows[0].cells[0].colSpan === 2, 'merge');
+    await cmd('splitCell');
+    await sleep(100);
+    // splitCell asks how many (a form); the dialog is closed with Escape if it opened.
+    document.querySelector('.popup [data-dialog-button="cancel"]')?.click();
+    await settle();
+  }],
+  ['insert › page break, two pages and page numbers in the footer', async () => {
+    const a = app();
+    const v = a.view();
+    caretAt(v.body.lastElementChild, -1);
+    if (v.body.lastElementChild.tagName === 'TABLE') { const p = document.createElement('p'); p.innerHTML = '<br>'; v.body.append(p); caretAt(p, 0); }
+    await cmd('pageBreak');
+    await type('Second page');
+    await cmd('pageNumberTotal');
+    await settle();
+    await until(() => v.pages >= 2, 3000, 'two pages');
+    await until(() => v.sheets.querySelectorAll('.sheet-footer').length === v.pages && v.sheets.querySelector('.sheet[data-page="1"] .sheet-footer')?.textContent.includes('2'), 3000, 'the page number on page 2');
+  }],
+  ['insert › footnote and endnote', async () => {
+    const a = app();
+    const v = a.view();
+    selectText(v.body, 'Second page');
+    getSelection().collapseToEnd();
+    a.api.rememberRange();
+    await cmd('footnote');
+    await type('A footnote');
+    await settle();
+    expect(v.body.querySelector('sup.fn-ref'), 'no reference mark');
+    expect(v.notes.textContent.includes('A footnote'), () => `notes: ${v.notes.innerHTML}`);
+    caretAt(v.body.querySelector('h1'), -1);
+    await cmd('endnote');
+    await type('An endnote');
+    await settle();
+    expect(v.notes.querySelectorAll('.note').length === 2, 'two notes');
+    expect(v.notes.querySelector('.note[data-endnote]'), 'no endnote');
+  }],
+  ['insert › table of contents with page numbers', async () => {
+    const a = app();
+    const v = a.view();
+    caretAt(v.body.firstElementChild, 0);
+    await cmd('toc', 150);
+    const toc = v.body.querySelector('.toc');
+    expect(toc, 'no table of contents');
+    expect(toc.textContent.includes('Chapter one') && toc.textContent.includes('Section one'), () => `toc: ${toc.textContent}`);
+    await cmd('updateToc', 150);
+    expect(v.body.querySelector('.toc .toc-page')?.textContent.trim() === '1', () => `page: ${v.body.querySelector('.toc .toc-page')?.textContent}`);
+  }],
+  ['insert › fields, symbol, horizontal line, equation and shape', async () => {
+    const a = app();
+    const v = a.view();
+    caretAt(v.body.querySelector('h2'), -1);
+    for (const id of ['fieldDate', 'fieldPage', 'hrule']) await cmd(id);
+    a.api.edit('symbol', () => document.execCommand('insertText', false, '©'));
+    expect(v.body.querySelector('.field[data-field="date"]'), 'no date field');
+    expect(v.body.querySelector('hr:not(.page-break)'), 'no line');
+    caretAt(v.body.querySelector('h1'), -1);
+    a.edit('equation', () => document.execCommand('insertHTML', false, '<span class="math" data-tex="x^2">x^2</span>&nbsp;'));
+    a.edit('shape', () => document.execCommand('insertHTML', false, '<span class="shape" data-shape="star" data-w="40" data-h="40" data-fill="#ffc000" data-stroke="#404040" data-sw="1" style="display:inline-block;width:40pt;height:40pt;background:#ffc000;border:1pt solid #404040"></span>&nbsp;'));
+    await settle();
+    expect(v.body.querySelector('.math[data-tex]') && v.body.querySelector('.shape[data-shape="star"]'), 'no equation or shape');
+  }],
+  ['review › comments: add, reply, resolve, delete', async () => {
+    const a = app();
+    const review = await mod('/src/editor/review.js');
+    const v = a.view();
+    selectText(v.body.querySelector('h1'), 'Chapter');
+    a.edit('comment', (r) => review.addComment(r, 'Check this', 'Tester'));
+    let list = review.commentsIn(v.body);
+    expect(list.length === 1 && list[0].text === 'Check this', 'no comment');
+    a.edit('comment', () => review.replyComment(v.body, list[0].id, 'Done', 'Reviewer'));
+    a.edit('comment', () => review.resolveComment(v.body, list[0].id, true));
+    list = review.commentsIn(v.body);
+    expect(list[0].done && list[0].replies.length === 1, () => JSON.stringify(list[0]));
+    a.updateSettings({ rightOpen: true, rightTab: 'review' }, { quiet: true });
+    a.api.renderRightPanel();
+    expect(document.querySelector('#right-panel .insp-comment'), 'the comment is not in the review panel');
+  }],
+  ['review › tracked changes: insert, delete, accept, reject', async () => {
+    const a = app();
+    const v = a.view();
+    a.updateSettings({ trackChanges: true, author: 'Tester' }, { quiet: true });
+    caretAt(v.body.querySelector('h2'), -1);
+    v.body.focus();
+    await keyInput(v.body, 'insertText', ' added');
+    await settle();
+    const ins = v.body.querySelector('ins[data-author]');
+    expect(ins && ins.textContent.includes('added'), () => `no ins: ${v.body.querySelector('h2').innerHTML}`);
+    selectText(v.body, 'Second');
+    await keyInput(v.body, 'deleteContentBackward');
+    await settle();
+    expect(v.body.querySelector('del[data-author]'), () => `no del around "Second"`);
+    await cmd('acceptAll');
+    expect(!v.body.querySelector('ins[data-author]') && !v.body.querySelector('del[data-author]'), 'accept all left marks');
+    expect(!v.body.textContent.includes('Second page'), 'the deletion was not applied');
+    a.updateSettings({ trackChanges: false }, { quiet: true });
+  }],
+
+  // ── page setup and view
+  ['layout › landscape, paper, margins and the ruler', async () => {
+    const a = app();
+    const v = a.view();
+    const doc = a.activeDoc();
+    a.setOrientation(true);
+    expect(doc.model.page.width > doc.model.page.height, 'not landscape');
+    a.setOrientation(false);
+    a.setPaper('letter');
+    expect(Math.abs(doc.model.page.width - 215.9) < 0.1, () => `letter width ${doc.model.page.width}`);
+    a.setMargins('narrow');
+    expect(doc.model.page.marginLeft === 12.7, 'narrow margins');
+    await settle();
+    expect(Math.abs(parseFloat(v.flow.style.left) - 12.7 * 96 / 25.4) < 0.5, () => `flow left ${v.flow.style.left}`);
+    expect(document.querySelectorAll('#ruler [data-ruler]').length >= 2, 'no ruler handles');
+    a.undo(); a.undo(); await settle();
+  }],
+  ['layout › header text shows on every page and different first page', async () => {
+    const a = app();
+    const v = a.view();
+    expect(v.pages >= 2, 'needs two pages');
+    v.editPart(0, 'header');
+    const part = v.editingPart.el;
+    part.innerHTML = '<p>Running head</p>';
+    v.syncPart();
+    a.commit('header');
+    v.finishPartEdit();
+    await settle();
+    const heads = [...v.sheets.querySelectorAll('.sheet-header')].map((h) => h.textContent);
+    expect(heads.length === v.pages && heads.every((h) => h.includes('Running head')), () => `headers: ${JSON.stringify(heads)}`);
+    a.changeModel('header', (m) => { m.differentFirst = true; });
+    await settle();
+    expect(!v.sheets.querySelector('.sheet[data-page="0"] .sheet-header').textContent.includes('Running head'), 'the first page kept the header');
+    a.undo(); await settle();
+  }],
+  ['view › zoom, web view, focus mode and formatting marks', async () => {
+    const a = app();
+    a.setZoom(1.5);
+    await settle();
+    expect(a.view().stack.style.transform.includes('1.5'), 'zoom');
+    await cmd('zoom100');
+    await cmd('viewWeb', 120);
+    expect(a.view().el.classList.contains('web-view'), 'web view');
+    await cmd('viewPrint', 120);
+    await cmd('focusMode', 120);
+    expect(document.querySelector('#app').classList.contains('focus-mode'), 'focus mode');
+    await cmd('focusMode', 120);
+    await cmd('showMarks');
+    expect(document.querySelector('#app').classList.contains('show-marks'), 'marks');
+    await cmd('showMarks');
+  }],
+  ['panels › every navigator and inspector tab draws', async () => {
+    const a = app();
+    for (const tab of ['outline', 'pages', 'find']) {
+      a.updateSettings({ leftOpen: true, leftTab: tab }, { quiet: true });
+      await sleep(30);
+      expect(document.querySelector(`#left-panel [data-nav-tab="${tab}"].active`), `navigator ${tab}`);
+    }
+    expect(document.querySelector('#left-panel [data-find="query"]'), 'no find field');
+    for (const tab of ['format', 'layout', 'document', 'review']) {
+      a.updateSettings({ rightOpen: true, rightTab: tab }, { quiet: true });
+      await sleep(30);
+      expect(document.querySelector(`#right-panel [data-insp-tab="${tab}"].active`), `inspector ${tab}`);
+      expect(document.querySelector('#right-panel .insp-section'), `inspector ${tab} is empty`);
+    }
+    a.updateSettings({ leftOpen: false, rightOpen: false }, { quiet: true });
+    expect(document.querySelectorAll('.panel-rail-thin').length === 2, 'folded panels show no rails');
+    a.updateSettings({ leftOpen: true, rightOpen: true, leftTab: 'outline', rightTab: 'format' }, { quiet: true });
+  }],
+
+  // ── files
+  ['files › every export format reads back', async () => {
+    const a = app();
+    const native = await mod('/src/platform/native.js');
+    const model = await a.modelOf(a.activeDoc());
+    for (const f of ['mdoc', 'docx', 'dotx', 'odt', 'rtf', 'html', 'md', 'txt', 'epub']) {
+      const bytes = await native.exportBytes(model, f);
+      expect(bytes.length > 10, `${f}: empty`);
+      const back = JSON.stringify(await native.core('import', { name: `t.${f}`, data: native.toBase64(bytes) }));
+      expect(/Chapter[^]*one/.test(back), `${f}: the heading is lost`);
+      if (!['txt'].includes(f)) expect(back.includes('A footnote'), `${f}: the footnote is lost`);
+    }
+  }],
+  ['files › .mdoc keeps comments, header, page setup and the table', async () => {
+    const a = app();
+    const native = await mod('/src/platform/native.js');
+    expect(a.view().body.querySelector('span[data-comment]'), 'no comment before saving');
+    const model = await a.modelOf(a.activeDoc());
+    expect(JSON.stringify(model.comments ?? []).includes('Check this'), () => `the model has no comment: ${JSON.stringify(model.comments)}`);
+    const bytes = await native.exportBytes(model, 'mdoc');
+    const doc = await a.openFile({ file: new File([bytes], 'roundtrip.mdoc'), path: 'roundtrip.mdoc' });
+    await settle();
+    const v = a.view();
+    expect(doc.name === 'roundtrip.mdoc' && doc.format === 'mdoc', 'not opened as .mdoc');
+    expect(v.body.querySelector('span[data-comment]'), 'the comment is lost');
+    expect(v.body.querySelector('table'), 'the table is lost');
+    expect(v.body.querySelector('.toc'), 'the table of contents is lost');
+    expect(v.parts.header.includes('Running head'), 'the header is lost');
+    expect(v.notes.querySelectorAll('.note').length === 2, 'the notes are lost');
+  }],
+  ['files › Word, Excel, PowerPoint and more open from bytes', async () => {
+    const a = app();
+    const expectations = {
+      'word.docx': ['Sample Title', 'table'], 'word.doc': ['Sample Title', 'table'], 'word.rtf': ['Sample Title', 'table'], 'word.odt': ['Sample Title', 'table'],
+      'excel.xlsx': ['Region', 'table'], 'excel.xls': ['Region', 'table'], 'excel.ods': ['Region', 'table'],
+      'powerpoint.pptx': ['Deck Title', 'h1, h2, h3'], 'powerpoint.ppt': ['Deck Title', 'h1, h2, h3'], 'powerpoint.odp': ['Deck Title', 'h1, h2, h3'],
+    };
+    for (const [name, [text, selector]] of Object.entries(expectations)) {
+      const doc = await a.openFile({ file: new File([fixture(name)], name), path: name });
+      await settle();
+      const v = a.view();
+      expect(doc.name === name, `${name}: not opened`);
+      expect(v.body.textContent.includes(text), `${name}: "${text}" is missing`);
+      expect(v.body.querySelector(selector), `${name}: no ${selector}`);
+    }
+    // Text kinds made on the spot.
+    for (const [name, content, test] of [['note.txt', 'line one\nline two', (v) => v.body.querySelectorAll('p').length >= 2], ['note.md', '# Title\n\n- a\n- b', (v) => v.body.querySelector('h1') && v.body.querySelector('ul')], ['page.html', '<h2>Web</h2><p>text</p>', (v) => v.body.querySelector('h2')], ['data.csv', 'a,b\n1,2', (v) => v.body.querySelector('table')]]) {
+      await a.openFile({ file: new File([content], name), path: name });
+      await settle();
+      expect(test(a.view()), `${name}: not read`);
+    }
+  }],
+  ['files › a Word table keeps its borders', async () => {
+    const a = app();
+    await a.openFile({ file: new File([fixture('word.docx')], 'borders.docx'), path: 'borders.docx' });
+    await settle();
+    const cell = a.view().body.querySelector('table td');
+    expect(cell && getComputedStyle(cell).borderTopStyle !== 'none', () => `border: ${cell && getComputedStyle(cell).borderTopStyle}`);
+  }],
+  ['files › a template opens as a new document', async () => {
+    const a = app();
+    const before = a.state.docs.length;
+    await a.newFromTemplate('report');
+    await settle();
+    expect(a.state.docs.length === before + 1, 'no new document');
+    expect(a.view().body.querySelector('h1, .title'), 'the report template has no heading');
+  }],
+
+  // ── the window
+  ['window › the minimum width is the toolbar width', async () => {
+    await settle();
+    const min = parseFloat(getComputedStyle(document.querySelector('#app')).minWidth);
+    // The button groups themselves (the toolbar row is as wide as the window).
+    const sum = (selector) => [...document.querySelectorAll(selector)].reduce((total, el) => total + el.scrollWidth, 0);
+    const need = Math.max(sum('#toolbar .toolbar-left') + sum('#toolbar .toolbar-right'), sum('#formatbar .toolbar-left'));
+    expect(need > 300, () => `toolbar groups ${need}`);
+    expect(min >= need && min <= need + 120, () => `min width ${min} vs toolbar ${need}`);
+  }],
+  ['window › no native select shows, toolbar buttons have tooltips', async () => {
+    const shown = [...document.querySelectorAll('select')].filter((s) => !s.classList.contains('native-hidden') && !s.hasAttribute('data-native') && s.offsetParent);
+    expect(!shown.length, () => `native selects: ${shown.map((s) => s.id || s.dataset.insp || s.className).join(', ')}`);
+    const bare = [...document.querySelectorAll('#toolbar button, #formatbar button')].filter((b) => b.offsetParent && !b.title);
+    expect(!bare.length, () => `buttons without a tooltip: ${bare.map((b) => b.dataset.command).join(', ')}`);
+  }],
+  ['window › English and Korean redraw every word', async () => {
+    const a = app();
+    a.updateSettings({ language: 'en' }, { quiet: true });
+    await sleep(60);
+    expect(document.querySelector('#menubar').textContent.includes('Insert'), 'no English menu');
+    const raw = document.body.innerText.match(/\b(cmd|insp|nav|status|settings|style)\.[a-zA-Z]+/);
+    expect(!raw, () => `an untranslated key: ${raw[0]}`);
+    a.updateSettings({ language: 'ko' }, { quiet: true });
+    await sleep(60);
+    expect(document.querySelector('#menubar').textContent.includes('삽입'), 'no Korean menu');
+  }],
+];
+
+// ─────────────────────────────────────────────────────────────── every command, one check each
+// Each command of the app (the menus, the toolbars and the keys all run these) is run on a small
+// document and what it should do is checked. File pickers, the clipboard and the save picker are
+// replaced by fakes that hand over files and catch the bytes written. A command that opens an
+// in-page dialog or menu in the browser opens a window of its own in the desktop app: those checks
+// run in the browser (the desktop category checks its windows separately).
+
+const DESKTOP = Boolean(globalThis.window?.__TAURI_INTERNALS__);
+const WEB = { web: true };
+const BASE = '<h1>Heading one</h1><p>Alpha beta gamma delta.</p><p>Second paragraph here.</p>';
+
+/** The active document (a new one when there is none) with `html` as its body, the caret at its start. */
+async function setDoc(html = BASE) {
+  const a = app();
+  if (!a.activeDoc() || a.state.showStart) await fresh();
+  const v = a.view();
+  v.body.focus();
+  caretAt(v.body.firstElementChild ?? v.body, 0);
+  a.edit('test', () => { v.body.innerHTML = html; });
+  await settle();
+  v.body.focus();
+  caretAt(v.body.firstElementChild, 0);
+  return v;
+}
+
+/** Runs a command as the menus do, but waits for it (and fails when it is disabled or throws). */
+async function exec(id, anchor) {
+  const command = app().commands[id];
+  expect(command, `no command ${id}`);
+  expect(!command.enabled || command.enabled(), `${id} is disabled`);
+  await command.run(anchor);
+  await settle();
+}
+
+const dialogBox = (id) => until(() => document.querySelector(`.dialog-overlay .popup${id ? `[data-dialog="${id}"]` : ''}`), 4000, `the ${id ?? ''} dialog`);
+const press = (box, button) => box.querySelector(`[data-dialog-button="${button}"]`).click();
+function fill(box, values) {
+  for (const [key, value] of Object.entries(values)) {
+    const el = box.querySelector(`[data-field="${key}"]`);
+    expect(el, `no field ${key}`);
+    if (el.type === 'checkbox') el.checked = Boolean(value); else el.value = String(value);
+  }
+}
+/** Answers a form the command opens: fills it and presses OK, then waits for the command. */
+async function withForm(id, values, anchor) {
+  const done = exec(id, anchor);
+  const box = await dialogBox('form');
+  fill(box, values);
+  press(box, 'ok');
+  await done;
+}
+async function menuPick(label) {
+  const item = await until(() => [...document.querySelectorAll('.popup-menu .menu-item')].find((b) => b.querySelector('.menu-label')?.textContent.trim() === label), 3000, `the menu item "${label}"`);
+  item.click();
+  await settle();
+}
+const textOf = () => app().view().body.textContent;
+const tr = async (key) => (await mod('/src/i18n.js')).t(key);
+
+/** The save picker replaced: what is "saved" is kept here. */
+function fakeSave() {
+  const saved = [];
+  globalThis.showSaveFilePicker = async (options) => {
+    const file = { name: options.suggestedName, chunks: [] };
+    saved.push(file);
+    return { name: file.name, kind: 'file', createWritable: async () => ({ write: async (chunk) => { file.chunks.push(chunk); }, close: async () => {} }), getFile: async () => new File(file.chunks, file.name) };
+  };
+  const bytes = (file) => { const parts = file.chunks.map((c) => (c instanceof Uint8Array ? c : new Uint8Array(c))); const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0)); let at = 0; for (const p of parts) { out.set(p, at); at += p.length; } return out; };
+  return { saved, bytes, restore: () => { delete globalThis.showSaveFilePicker; } };
+}
+/** The next file chooser gets these files. */
+function fakeOpen(files) {
+  const original = HTMLInputElement.prototype.click;
+  HTMLInputElement.prototype.click = function click() {
+    if (this.type !== 'file') return original.call(this);
+    HTMLInputElement.prototype.click = original;
+    const transfer = new DataTransfer();
+    for (const file of files) transfer.items.add(file);
+    this.files = transfer.files;
+    this.dispatchEvent(new Event('change'));
+    return undefined;
+  };
+}
+/** The clipboard holds `text` (and `html`) for the next read. */
+function fakeClipboard(text, html = '') {
+  const c = navigator.clipboard;
+  c.read = async () => [{ types: html ? ['text/html', 'text/plain'] : ['text/plain'], getType: async (type) => new Blob([type === 'text/html' ? html : text], { type }) }];
+  c.readText = async () => text;
+  return () => { delete c.read; delete c.readText; };
+}
+async function pngFile() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 40; canvas.height = 30;
+  const g = canvas.getContext('2d');
+  g.fillStyle = '#2f5496'; g.fillRect(0, 0, 40, 30);
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+  return new File([blob], 'square.png', { type: 'image/png' });
+}
+async function reimport(name, bytes) {
+  const native = await mod('/src/platform/native.js');
+  return JSON.stringify(await native.core('import', { name, data: native.toBase64(bytes) }));
+}
+const markOn = (command) => document.queryCommandState(command);
+const styleOf = (text, prop) => { const span = [...app().view().body.querySelectorAll('*')].reverse().find((el) => el.textContent === text || el.textContent.includes(text) && el.children.length === 0); return span ? getComputedStyle(span)[prop] : ''; };
+
+async function exportCheck(id, ext) {
+  await setDoc();
+  const save = fakeSave();
+  try {
+    await exec(id);
+    expect(save.saved.length === 1, () => `${save.saved.length} files written`);
+    expect(save.saved[0].name.endsWith(`.${ext}`), () => `written as ${save.saved[0].name}`);
+    const back = await reimport(save.saved[0].name, save.bytes(save.saved[0]));
+    expect(back.includes('Alpha beta'), `the .${ext} file does not read back`);
+  } finally { save.restore(); }
+}
+
+async function markCheck(id, command) {
+  await setDoc();
+  selectText(app().view().body, 'beta');
+  await exec(id);
+  selectText(app().view().body, 'beta');
+  expect(markOn(command), `${command} is not on`);
+  await exec(id);
+  selectText(app().view().body, 'beta');
+  expect(!markOn(command), `${command} did not toggle off`);
+}
+
+async function tableDoc() {
+  const v = await setDoc('<p>Before</p>');
+  const tables = await mod('/src/editor/tables.js');
+  const fmt = await mod('/src/editor/format.js');
+  caretAt(v.body.firstElementChild, -1);
+  app().edit('table', (r) => fmt.insertBlockHtml(r, tables.tableHtml(3, 3, { header: false })));
+  const table = v.body.querySelector('table');
+  ['c', 'a', 'b'].forEach((text, i) => { table.rows[i].cells[0].textContent = text; });
+  app().commit('test');
+  caretAt(table.rows[1].cells[0], 0);
+  return table;
+}
+
+async function viewToggle(id, key) {
+  await setDoc();
+  const a = app();
+  const before = a.state.settings[key];
+  await exec(id);
+  expect(a.state.settings[key] === !before, `${key} did not change`);
+  await exec(id);
+  expect(a.state.settings[key] === before, `${key} did not change back`);
+}
+
+const fieldCheck = (field, id) => async () => {
+  const v = await setDoc();
+  caretAt(v.body.querySelector('p'), -1);
+  await exec(id);
+  const el = v.body.querySelector(`span.field[data-field="${field}"]`);
+  expect(el && el.textContent.trim(), `no ${field} field`);
+};
+
+const commandChecks = [
+  // ── file
+  ['file', 'new', 'opens a new empty document in the editor', async () => {
+    const a = app();
+    const before = a.state.docs.length;
+    await exec('new');
+    await until(() => !a.transitionRunning() && document.querySelector('#start-page').hidden, 4000, 'the editor');
+    expect(a.state.docs.length === before + 1, 'no new document');
+  }],
+  ['file', 'open', 'opens a chosen file in a tab of its own', async () => {
+    await setDoc();
+    fakeOpen([new File(['# Opened file\n\nSome text'], 'opened.md')]);
+    await exec('open');
+    const a = app();
+    await until(() => a.activeDoc()?.name === 'opened.md', 4000, 'opened.md');
+    expect(a.view().body.querySelector('h1')?.textContent.includes('Opened file'), 'the file is not shown');
+  }, WEB],
+  ['file', 'pasteNew', 'makes a new document of the clipboard', async () => {
+    await setDoc();
+    const restore = fakeClipboard('Clipboard words', '<p>Clipboard <b>words</b></p>');
+    try {
+      const before = app().state.docs.length;
+      await exec('pasteNew');
+      expect(app().state.docs.length === before + 1 && textOf().includes('Clipboard words'), () => `text: ${textOf()}`);
+    } finally { restore(); }
+  }],
+  ['file', 'save', 'saves a new document as .mdoc', async () => {
+    await exec('new');
+    await setDoc();
+    const save = fakeSave();
+    try {
+      await exec('save');
+      const doc = app().activeDoc();
+      expect(save.saved[0]?.name.endsWith('.mdoc'), 'not saved as .mdoc');
+      expect(doc.format === 'mdoc' && doc.name === save.saved[0].name, () => `document ${doc.name} (${doc.format})`);
+      expect((await reimport('x.mdoc', save.bytes(save.saved[0]))).includes('Alpha beta'), 'the saved file does not read back');
+    } finally { save.restore(); }
+  }, WEB],
+  ['file', 'saveAs', 'saves under a new name in the chosen default format', async () => {
+    const a = app();
+    await setDoc();
+    a.updateSettings({ saveFormat: 'docx' }, { quiet: true });
+    const save = fakeSave();
+    try {
+      await exec('saveAs');
+      expect(save.saved[0]?.name.endsWith('.docx') && a.activeDoc().format === 'docx', () => `saved as ${save.saved[0]?.name}`);
+      expect((await reimport('x.docx', save.bytes(save.saved[0]))).includes('Alpha beta'), 'the .docx does not read back');
+    } finally { save.restore(); a.updateSettings({ saveFormat: 'mdoc' }, { quiet: true }); }
+  }, WEB],
+  ['file', 'saveAll', 'saves every changed document', async () => {
+    const a = app();
+    const made = [];
+    for (const n of [1, 2]) { await exec('new'); await setDoc(`<p>Document ${n}</p>`); made.push(a.activeDoc()); }
+    const save = fakeSave();
+    try {
+      await exec('saveAll');
+      expect(save.saved.length >= 2, () => `${save.saved.length} saved`);
+      expect(made.every((d) => d.format), 'a new document is still unsaved');
+    } finally { save.restore(); }
+  }, WEB],
+  ...[['exportDocx', 'docx'], ['exportOdt', 'odt'], ['exportRtf', 'rtf'], ['exportHtml', 'html'], ['exportMd', 'md'], ['exportTxt', 'txt'], ['exportEpub', 'epub'], ['exportDotx', 'dotx']]
+    .map(([id, ext]) => ['file', id, `writes a .${ext} copy that reads back`, () => exportCheck(id, ext), WEB]),
+  ['file', 'exportPdf', 'opens the print window with the document in its preview', async () => {
+    await setDoc();
+    const done = exec('exportPdf');
+    const box = await dialogBox('print');
+    await until(() => box.textContent.includes('Alpha beta') || [...box.querySelectorAll('iframe')].some((f) => f.contentDocument?.body?.textContent.includes('Alpha beta')), 4000, 'the preview');
+    press(box, 'cancel');
+    await done;
+  }, WEB],
+  ['file', 'print', 'opens the print window (printer, pages, preview)', async () => {
+    await setDoc();
+    const done = exec('print');
+    const box = await dialogBox('print');
+    expect(box.querySelector('.print-setup'), 'no print settings');
+    press(box, 'cancel');
+    await done;
+  }, WEB],
+  ['file', 'docProps', 'shows the document properties in the inspector', async () => {
+    await setDoc();
+    await exec('docProps');
+    const s = app().state.settings;
+    expect(s.rightOpen && s.rightTab === 'document', 'the document tab is not open');
+    expect(document.querySelector('#right-panel')?.offsetParent, 'the inspector is hidden');
+  }],
+  ['file', 'closeTab', 'closes the current document', async () => {
+    const a = app();
+    await exec('new');
+    const before = a.state.docs.length;
+    await exec('closeTab');
+    expect(a.state.docs.length === before - 1, 'the document is still open');
+  }],
+  ['file', 'home', 'turns to the start page and back to the editor', async () => {
+    const a = app();
+    await setDoc();
+    a.updateSettings({ transitionMs: 200 }, { quiet: true });
+    await exec('home');
+    await until(() => !a.transitionRunning() && !document.querySelector('#start-page').hidden, 3000, 'the start page');
+    await exec('home');
+    await until(() => !a.transitionRunning() && document.querySelector('#start-page').hidden, 3000, 'the editor');
+    a.updateSettings({ transitionMs: 500 }, { quiet: true });
+  }],
+  ['file', 'exit', 'asks about unsaved changes before quitting (cancel keeps the app)', async () => {
+    const a = app();
+    await exec('new');
+    await setDoc('<p>Unsaved</p>');
+    const done = exec('exit');
+    const box = await dialogBox('confirm');
+    press(box, 'cancel');
+    await done;
+    expect(a.state.docs.length > 0 && a.activeDoc(), 'the documents are gone');
+  }, WEB],
+  ['file', 'closeAll', 'closes every document (unsaved ones ask) and shows the start page', async () => {
+    const a = app();
+    await exec('new');
+    await setDoc('<p>Unsaved</p>');
+    let finished = false;
+    const done = exec('closeAll').finally(() => { finished = true; });
+    while (!finished) {
+      const box = document.querySelector('.dialog-overlay .popup[data-dialog="confirm"]');
+      if (box) press(box, 'no');
+      await sleep(40);
+    }
+    await done;
+    await until(() => !a.transitionRunning(), 3000, 'the change');
+    expect(a.state.docs.length === 0, () => `${a.state.docs.length} still open`);
+    expect(!document.querySelector('#start-page').hidden, 'no start page');
+  }, WEB],
+
+  // ── edit
+  ['edit', 'undo', 'takes back the last change', async () => {
+    const v = await setDoc('<p>Start</p>');
+    caretAt(v.body.firstElementChild, -1);
+    await type(' typed');
+    await settle();
+    await exec('undo');
+    expect(!textOf().includes('typed'), 'the typing is still there');
+  }],
+  ['edit', 'redo', 'puts back what undo took', async () => {
+    const v = await setDoc('<p>Start</p>');
+    caretAt(v.body.firstElementChild, -1);
+    await type(' typed');
+    await settle();
+    await exec('undo');
+    await exec('redo');
+    expect(textOf().includes('typed'), 'redo did not restore the typing');
+  }],
+  ['edit', 'cut', 'removes the selection to the clipboard', async () => {
+    const v = await setDoc();
+    let cut = '';
+    const on = () => { cut = getSelection().toString(); };
+    document.addEventListener('cut', on, { once: true });
+    selectText(v.body, 'gamma ');
+    await exec('cut');
+    document.removeEventListener('cut', on);
+    expect(cut === 'gamma ' && !textOf().includes('gamma'), () => `cut "${cut}", text: ${textOf()}`);
+  }],
+  ['edit', 'copy', 'copies the selection to the clipboard', async () => {
+    const v = await setDoc();
+    let copied = '';
+    const on = (e) => { copied = getSelection().toString(); };
+    document.addEventListener('copy', on, { once: true });
+    selectText(v.body, 'delta');
+    await exec('copy');
+    document.removeEventListener('copy', on);
+    expect(copied === 'delta' && textOf().includes('delta'), () => `copied "${copied}"`);
+  }],
+  ['edit', 'paste', 'inserts the clipboard (formatted)', async () => {
+    const v = await setDoc();
+    caretAt(v.body.querySelector('p'), -1);
+    const restore = fakeClipboard('Pasted words', '<p>Pasted <b>words</b></p>');
+    try { await exec('paste'); } finally { restore(); }
+    expect(textOf().includes('Pasted') && v.body.querySelector('b, strong'), () => `text: ${textOf()}`);
+  }],
+  ['edit', 'pasteText', 'inserts the clipboard as plain text', async () => {
+    const v = await setDoc();
+    caretAt(v.body.querySelector('p'), -1);
+    const restore = fakeClipboard('Plain words', '<p><b>Plain words</b></p>');
+    try { await exec('pasteText'); } finally { restore(); }
+    expect(textOf().includes('Plain words') && !v.body.querySelector('b, strong'), () => `body: ${v.body.innerHTML}`);
+  }],
+  ['edit', 'selectAll', 'selects the whole text', async () => {
+    await setDoc();
+    await exec('selectAll');
+    const s = getSelection().toString();
+    expect(s.includes('Heading one') && s.includes('Second paragraph'), () => `selection: ${s}`);
+  }],
+  ['edit', 'find', 'opens the find panel with the selected text', async () => {
+    const a = app();
+    const v = await setDoc();
+    selectText(v.body, 'gamma');
+    await exec('find');
+    expect(a.state.settings.leftOpen && a.state.settings.leftTab === 'find', 'the find panel is not open');
+    expect(a.state.find.query === 'gamma' && a.state.find.matches.length === 1, () => `query "${a.state.find.query}", ${a.state.find.matches.length} matches`);
+  }],
+  ['edit', 'replace', 'opens find with the replace box', async () => {
+    await setDoc();
+    await exec('replace');
+    await sleep(60);
+    expect(document.activeElement?.matches('[data-find="replace"]'), 'the replace box has no focus');
+  }],
+  ['edit', 'findNext', 'goes to the next match', async () => {
+    const a = app();
+    await setDoc('<p>one x one y one</p>');
+    a.state.find.query = 'one';
+    a.api.runFind(false);
+    const first = a.state.find.index;
+    await exec('findNext');
+    expect(a.state.find.index === (first + 1) % 3, () => `index ${a.state.find.index}`);
+  }],
+  ['edit', 'findPrev', 'goes to the previous match', async () => {
+    const a = app();
+    await setDoc('<p>one x one y one</p>');
+    a.state.find.query = 'one';
+    a.api.runFind(false);
+    const first = a.state.find.index;
+    await exec('findPrev');
+    expect(a.state.find.index === (first + 2) % 3, () => `index ${a.state.find.index}`);
+  }],
+  ['edit', 'goToPage', 'scrolls to the page asked for', async () => {
+    const v = await setDoc('<p>Page one</p><hr class="page-break"><p>Page two</p><hr class="page-break"><p>Page three</p>');
+    await until(() => v.pages >= 3, 3000, 'three pages');
+    await withForm('goToPage', { page: 3 });
+    await until(() => v.currentPage() === 2, 3000, 'page 3');
+  }, WEB],
+  ['edit', 'formatPainter', 'copies the formatting of one text onto another', async () => {
+    const a = app();
+    const v = await setDoc('<p><b>Bold</b> plain words</p>');
+    selectText(v.body, 'Bold');
+    await exec('formatPainter');
+    expect(a.state.painter?.bold && document.querySelector('#app').classList.contains('painting'), 'the painter is not loaded');
+    selectText(v.body, 'plain');
+    document.querySelector('#app').dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
+    await sleep(60);
+    selectText(v.body, 'plain');
+    expect(markOn('bold') && !a.state.painter, 'the formatting was not painted');
+  }],
+  ['edit', 'settings', 'opens the settings with every tab', async () => {
+    const done = exec('settings');
+    const box = await dialogBox('settings');
+    expect(box.querySelectorAll('[data-settings-tab]').length === 7, 'not 7 tabs');
+    for (const tab of box.querySelectorAll('[data-settings-tab]')) { tab.click(); await sleep(30); expect(box.querySelector('.settings-pane').children.length, `${tab.dataset.settingsTab} is empty`); }
+    press(box, 'close');
+    await done;
+  }, WEB],
+
+  // ── insert
+  ['insert', 'pageBreak', 'starts a new page', async () => {
+    const v = await setDoc();
+    caretAt(v.body.querySelector('p'), -1);
+    await exec('pageBreak');
+    expect(v.body.querySelector('hr.page-break'), 'no page break');
+    await until(() => v.pages >= 2, 3000, 'two pages');
+  }],
+  ['insert', 'insertTable', 'asks the size and inserts the table', async () => {
+    const v = await setDoc();
+    caretAt(v.body.querySelector('p'), -1);
+    await withForm('insertTable', { rows: 2, cols: 4, header: false });
+    const table = v.body.querySelector('table');
+    expect(table?.rows.length === 2 && table.rows[0].cells.length === 4, 'no 2 × 4 table');
+  }, WEB],
+  ['insert', 'picture', 'inserts a chosen picture', async () => {
+    const v = await setDoc();
+    caretAt(v.body.querySelector('p'), -1);
+    fakeOpen([await pngFile()]);
+    await exec('picture');
+    await until(() => v.body.querySelector('img[src^="data:image/png"]'), 3000, 'the picture');
+  }, WEB],
+  ['insert', 'shapes', 'inserts the shape chosen in the menu', async () => {
+    const v = await setDoc();
+    caretAt(v.body.querySelector('p'), -1);
+    await exec('shapes');
+    await menuPick(await tr('shape.ellipse'));
+    expect(v.body.querySelector('.shape[data-shape="ellipse"]'), 'no ellipse');
+  }, WEB],
+  ['insert', 'textBox', 'inserts a text box', async () => {
+    const v = await setDoc();
+    caretAt(v.body.querySelector('p'), -1);
+    await exec('textBox');
+    expect(v.body.querySelector('.shape[data-shape="textbox"]'), 'no text box');
+  }],
+  ['insert', 'equation', 'inserts the equation typed', async () => {
+    const v = await setDoc();
+    caretAt(v.body.querySelector('p'), -1);
+    await withForm('equation', { tex: 'a^2 + b^2 = c^2' });
+    expect(v.body.querySelector('.math')?.dataset.tex === 'a^2 + b^2 = c^2', 'no equation');
+  }, WEB],
+  ['insert', 'symbol', 'inserts the symbol chosen', async () => {
+    const v = await setDoc();
+    caretAt(v.body.querySelector('p'), -1);
+    await exec('symbol');
+    await menuPick('©');
+    expect(textOf().includes('©'), 'no ©');
+  }, WEB],
+  ['insert', 'link', 'makes the selection a link', async () => {
+    const v = await setDoc();
+    selectText(v.body, 'beta');
+    await withForm('link', { url: 'https://example.com/' });
+    const link = v.body.querySelector('a[href="https://example.com/"]');
+    expect(link?.textContent === 'beta', () => `link: ${link?.outerHTML}`);
+  }, WEB],
+  ['insert', 'unlink', 'takes the link away, keeping the text', async () => {
+    const v = await setDoc('<p>A <a href="https://example.com/">linked</a> word</p>');
+    selectText(v.body, 'linked');
+    await exec('unlink');
+    expect(!v.body.querySelector('a') && textOf().includes('linked'), 'the link is still there');
+  }],
+  ['insert', 'bookmark', 'names the paragraph as a bookmark', async () => {
+    const v = await setDoc();
+    caretAt(v.body.querySelectorAll('p')[1], 2);
+    await withForm('bookmark', { name: 'second part' });
+    expect(v.body.querySelector('#second_part')?.textContent.includes('Second'), 'no bookmark');
+  }, WEB],
+  ['insert', 'crossRef', 'links to a bookmark', async () => {
+    const v = await setDoc('<p id="target_one">Target paragraph</p><p>See here: </p>');
+    caretAt(v.body.querySelectorAll('p')[1], -1);
+    const done = exec('crossRef');
+    const box = await dialogBox('form');
+    box.querySelector('[data-field="target"]').value = 'target_one';
+    press(box, 'ok');
+    await done;
+    expect(v.body.querySelector('a[href="#target_one"]'), 'no cross-reference');
+  }, WEB],
+  ['insert', 'footnote', 'adds a numbered note at the foot of the page', async () => {
+    const v = await setDoc();
+    caretAt(v.body.querySelector('p'), -1);
+    await exec('footnote');
+    await type('Note text');
+    await settle();
+    expect(v.body.querySelector('sup.fn-ref:not([data-endnote])') && v.notes.textContent.includes('Note text'), 'no footnote');
+  }],
+  ['insert', 'endnote', 'adds a note at the end of the document', async () => {
+    const v = await setDoc();
+    caretAt(v.body.querySelector('p'), -1);
+    await exec('endnote');
+    expect(v.body.querySelector('sup.fn-ref[data-endnote]') && v.notes.querySelector('.note[data-endnote]'), 'no endnote');
+  }],
+  ['insert', 'toc', 'inserts a table of contents of the headings', async () => {
+    const v = await setDoc('<p>Top</p><h1>Chapter A</h1><h2>Part B</h2>');
+    caretAt(v.body.firstElementChild, 0);
+    await exec('toc');
+    const toc = v.body.querySelector('.toc');
+    expect(toc?.textContent.includes('Chapter A') && toc.textContent.includes('Part B'), 'the contents are missing headings');
+  }],
+  ['insert', 'updateToc', 'brings the table of contents up to date', async () => {
+    const v = await setDoc('<p>Top</p><h1>Chapter A</h1>');
+    caretAt(v.body.firstElementChild, 0);
+    await exec('toc');
+    app().edit('test', () => { v.body.insertAdjacentHTML('beforeend', '<h1>Chapter New</h1>'); });
+    await exec('updateToc');
+    expect(v.body.querySelector('.toc').textContent.includes('Chapter New'), 'the new heading is not listed');
+  }],
+  ['insert', 'hrule', 'inserts a horizontal line', async () => {
+    const v = await setDoc();
+    caretAt(v.body.querySelector('p'), -1);
+    await exec('hrule');
+    expect(v.body.querySelector('hr:not(.page-break)'), 'no line');
+  }],
+  ['insert', 'pageNumber', 'puts the page number in the footer', async () => {
+    const v = await setDoc();
+    await exec('pageNumber');
+    expect(v.parts.footer.includes('data-field="page"'), 'no page number in the footer');
+  }],
+  ['insert', 'pageNumberTotal', 'puts "page / pages" in the footer', async () => {
+    const v = await setDoc();
+    await exec('pageNumberTotal');
+    expect(v.parts.footer.includes('data-field="pages"'), 'no page count in the footer');
+    await until(() => v.sheets.querySelector('.sheet-footer')?.textContent.includes('1 / 1'), 3000, 'the footer "1 / 1"');
+  }],
+  ['insert', 'fieldPage', 'inserts the page number field', fieldCheck('page', 'fieldPage')],
+  ['insert', 'fieldPages', 'inserts the page count field', fieldCheck('pages', 'fieldPages')],
+  ['insert', 'fieldDate', 'inserts the date field', fieldCheck('date', 'fieldDate')],
+  ['insert', 'fieldTime', 'inserts the time field', fieldCheck('time', 'fieldTime')],
+  ['insert', 'fieldTitle', 'inserts the title field', fieldCheck('title', 'fieldTitle')],
+  ['insert', 'fieldAuthor', 'inserts the author field', fieldCheck('author', 'fieldAuthor')],
+  ['insert', 'fieldFile', 'inserts the file name field', fieldCheck('filename', 'fieldFile')],
+  ['insert', 'editHeader', 'edits the header in place', async () => {
+    const v = await setDoc();
+    app().updateSettings({ view: 'print' }, { quiet: true });
+    await exec('editHeader');
+    expect(v.editingPart && /header/i.test(v.editingPart.part ?? v.editingPart.name ?? JSON.stringify(Object.keys(v.editingPart))) || document.querySelector('.sheet-part.editing'), 'the header is not being edited');
+    await exec('closeHeader');
+  }],
+  ['insert', 'editFooter', 'edits the footer in place', async () => {
+    const v = await setDoc();
+    await exec('editFooter');
+    expect(v.editingPart && document.querySelector('.sheet-part.editing'), 'the footer is not being edited');
+    await exec('closeHeader');
+  }],
+  ['insert', 'closeHeader', 'ends header and footer editing', async () => {
+    const v = await setDoc();
+    await exec('editHeader');
+    await exec('closeHeader');
+    expect(!v.editingPart && !document.querySelector('.sheet-part.editing'), 'still editing the header');
+  }],
+
+  // ── format: characters
+  ['format', 'bold', 'turns bold on and off', () => markCheck('bold', 'bold')],
+  ['format', 'italic', 'turns italic on and off', () => markCheck('italic', 'italic')],
+  ['format', 'underline', 'turns underline on and off', () => markCheck('underline', 'underline')],
+  ['format', 'strike', 'turns strikethrough on and off', () => markCheck('strike', 'strikeThrough')],
+  ['format', 'superscript', 'turns superscript on and off', () => markCheck('superscript', 'superscript')],
+  ['format', 'subscript', 'turns subscript on and off', () => markCheck('subscript', 'subscript')],
+  ['format', 'smallCaps', 'shows the selection in small capitals', async () => {
+    const v = await setDoc();
+    selectText(v.body, 'beta');
+    await exec('smallCaps');
+    expect(styleOf('beta', 'fontVariantCaps') === 'small-caps' || styleOf('beta', 'fontVariant').includes('small-caps'), 'no small caps');
+  }],
+  ['format', 'allCaps', 'shows the selection in capitals', async () => {
+    const v = await setDoc();
+    selectText(v.body, 'beta');
+    await exec('allCaps');
+    expect(styleOf('beta', 'textTransform') === 'uppercase', 'not upper case');
+  }],
+  ['format', 'caseUpper', 'changes the text to UPPER CASE', async () => {
+    const v = await setDoc();
+    selectText(v.body, 'gamma');
+    await exec('caseUpper');
+    expect(textOf().includes('GAMMA'), () => textOf());
+  }],
+  ['format', 'caseLower', 'changes the text to lower case', async () => {
+    const v = await setDoc('<p>LOUD WORDS here</p>');
+    selectText(v.body, 'LOUD WORDS');
+    await exec('caseLower');
+    expect(textOf().includes('loud words'), () => textOf());
+  }],
+  ['format', 'caseTitle', 'changes the text to Title Case', async () => {
+    const v = await setDoc('<p>the quick fox</p>');
+    selectText(v.body, 'the quick fox');
+    await exec('caseTitle');
+    expect(textOf().includes('The Quick Fox'), () => textOf());
+  }],
+  ['format', 'caseSentence', 'changes the text to Sentence case', async () => {
+    const v = await setDoc('<p>THE QUICK FOX</p>');
+    selectText(v.body, 'THE QUICK FOX');
+    await exec('caseSentence');
+    expect(textOf().includes('The quick fox'), () => textOf());
+  }],
+  ['format', 'fontGrow', 'makes the text larger', async () => {
+    const v = await setDoc();
+    selectText(v.body, 'beta');
+    const before = parseFloat(styleOf('beta', 'fontSize'));
+    await exec('fontGrow');
+    expect(parseFloat(styleOf('beta', 'fontSize')) > before, () => `size ${styleOf('beta', 'fontSize')} (was ${before})`);
+  }],
+  ['format', 'fontShrink', 'makes the text smaller', async () => {
+    const v = await setDoc();
+    selectText(v.body, 'beta');
+    const before = parseFloat(styleOf('beta', 'fontSize'));
+    await exec('fontShrink');
+    expect(parseFloat(styleOf('beta', 'fontSize')) < before, () => `size ${styleOf('beta', 'fontSize')} (was ${before})`);
+  }],
+  ['format', 'textColor', 'colours the text with the colour chosen', async () => {
+    const v = await setDoc();
+    selectText(v.body, 'beta');
+    await exec('textColor');
+    await menuPick('#c00000');
+    expect(styleOf('beta', 'color') === 'rgb(192, 0, 0)', () => `colour ${styleOf('beta', 'color')}`);
+  }, WEB],
+  ['format', 'highlight', 'highlights the text with the colour chosen', async () => {
+    const v = await setDoc();
+    selectText(v.body, 'beta');
+    await exec('highlight');
+    await menuPick('#ffff00');
+    expect(styleOf('beta', 'backgroundColor') === 'rgb(255, 255, 0)', () => `background ${styleOf('beta', 'backgroundColor')}`);
+  }, WEB],
+  ['format', 'clearFormat', 'removes the character formatting', async () => {
+    const v = await setDoc('<p>Some <b><i>styled</i></b> text</p>');
+    selectText(v.body, 'styled');
+    await exec('clearFormat');
+    selectText(v.body, 'styled');
+    expect(!markOn('bold') && !markOn('italic'), 'still formatted');
+  }],
+
+  // ── format: paragraphs
+  ...[['alignLeft', 'left'], ['alignCenter', 'center'], ['alignRight', 'right'], ['alignJustify', 'justify']].map(([id, value]) => ['paragraph', id, `aligns the paragraph ${value}`, async () => {
+    const v = await setDoc();
+    caretAt(v.body.querySelector('p'), 3);
+    if (value === 'left') await exec('alignCenter');
+    await exec(id);
+    const align = getComputedStyle(v.body.querySelector('p')).textAlign;
+    expect(align === value || value === 'left' && align === 'start', () => `aligned ${align}`);
+  }]),
+  ['paragraph', 'bullets', 'makes a bulleted list and back', async () => {
+    const v = await setDoc();
+    caretAt(v.body.querySelector('p'), 2);
+    await exec('bullets');
+    expect(v.body.querySelector('ul:not(.task-list) > li')?.textContent.includes('Alpha'), 'no bulleted list');
+    await exec('bullets');
+    expect(!v.body.querySelector('ul'), 'the list did not go back to a paragraph');
+  }],
+  ['paragraph', 'numbering', 'makes a numbered list and back', async () => {
+    const v = await setDoc();
+    caretAt(v.body.querySelector('p'), 2);
+    await exec('numbering');
+    expect(v.body.querySelector('ol > li')?.textContent.includes('Alpha'), 'no numbered list');
+    await exec('numbering');
+    expect(!v.body.querySelector('ol'), 'the list did not go back to a paragraph');
+  }],
+  ['paragraph', 'checklist', 'makes a checklist and back', async () => {
+    const v = await setDoc();
+    caretAt(v.body.querySelector('p'), 2);
+    await exec('checklist');
+    expect(v.body.querySelector('ul.task-list > li > input[type="checkbox"]'), 'no checklist');
+    await exec('checklist');
+    expect(!v.body.querySelector('ul, input'), 'the checklist did not go back to a paragraph');
+  }],
+  ['paragraph', 'indent', 'indents the paragraph', async () => {
+    const v = await setDoc();
+    caretAt(v.body.querySelector('p'), 2);
+    await exec('indent');
+    expect(parseFloat(v.body.querySelector('p').style.marginLeft) > 0, 'no indent');
+  }],
+  ['paragraph', 'outdent', 'takes the indent back', async () => {
+    const v = await setDoc();
+    caretAt(v.body.querySelector('p'), 2);
+    await exec('indent');
+    await exec('outdent');
+    expect(!(parseFloat(v.body.querySelector('p').style.marginLeft) > 0), 'still indented');
+  }],
+  ['paragraph', 'lineSpacing', 'sets the line spacing chosen', async () => {
+    const v = await setDoc();
+    const fmt = await mod('/src/editor/format.js');
+    caretAt(v.body.querySelector('p'), 2);
+    await exec('lineSpacing');
+    await menuPick('2');
+    caretAt(v.body.querySelector('p'), 2);
+    expect(Math.abs(fmt.currentLineSpacing(v.body) - 2) < 0.01, () => `spacing ${fmt.currentLineSpacing(v.body)}`);
+  }, WEB],
+  ...[['styleNormal', 'p', ''], ['styleH1', 'h1', ''], ['styleH2', 'h2', ''], ['styleH3', 'h3', ''], ['styleTitle', 'p', 'title'], ['styleQuote', 'p', 'quote'], ['styleCode', 'p', 'code']].map(([id, tag, cls]) => ['paragraph', id, `gives the paragraph the ${cls || tag} style`, async () => {
+    const v = await setDoc('<h2>Alpha beta gamma</h2><p>Other</p>');
+    caretAt(v.body.firstElementChild, 2);
+    await exec(id);
+    const block = v.body.firstElementChild;
+    expect(block.tagName.toLowerCase() === tag && (!cls || block.classList.contains(cls)) && block.textContent.includes('Alpha'), () => `block ${block.outerHTML.slice(0, 80)}`);
+  }]),
+
+  // ── table
+  ['table', 'rowAbove', 'adds a row above', async () => { const t = await tableDoc(); await exec('rowAbove'); expect(t.rows.length === 4 && !t.rows[1].cells[0].textContent.trim(), 'no row above'); }],
+  ['table', 'rowBelow', 'adds a row below', async () => { const t = await tableDoc(); await exec('rowBelow'); expect(t.rows.length === 4 && !t.rows[2].cells[0].textContent.trim(), 'no row below'); }],
+  ['table', 'colLeft', 'adds a column on the left', async () => { const t = await tableDoc(); await exec('colLeft'); expect(t.rows[0].cells.length === 4 && t.rows[0].cells[1].textContent === 'c', 'no column on the left'); }],
+  ['table', 'colRight', 'adds a column on the right', async () => { const t = await tableDoc(); await exec('colRight'); expect(t.rows[0].cells.length === 4 && t.rows[0].cells[0].textContent === 'c', 'no column on the right'); }],
+  ['table', 'deleteRow', 'deletes the row', async () => { const t = await tableDoc(); await exec('deleteRow'); expect(t.rows.length === 2 && ![...t.rows].some((r) => r.cells[0].textContent === 'a'), 'the row is still there'); }],
+  ['table', 'deleteCol', 'deletes the column', async () => { const t = await tableDoc(); await exec('deleteCol'); expect(t.rows[0].cells.length === 2, 'the column is still there'); }],
+  ['table', 'deleteTable', 'deletes the table', async () => { await tableDoc(); await exec('deleteTable'); expect(!app().view().body.querySelector('table'), 'the table is still there'); }],
+  ['table', 'mergeRight', 'merges the cell with the one on its right', async () => { const t = await tableDoc(); await exec('mergeRight'); expect(t.rows[1].cells[0].colSpan === 2, 'not merged'); }],
+  ['table', 'mergeDown', 'merges the cell with the one below', async () => { const t = await tableDoc(); await exec('mergeDown'); expect(t.rows[1].cells[0].rowSpan === 2, 'not merged'); }],
+  ['table', 'splitCell', 'splits a merged cell again', async () => { const t = await tableDoc(); await exec('mergeRight'); caretAt(t.rows[1].cells[0], 0); await exec('splitCell'); expect(t.rows[1].cells.length === 3 && t.rows[1].cells[0].colSpan === 1, 'not split'); }],
+  ['table', 'sortAsc', 'sorts the rows A to Z', async () => { const t = await tableDoc(); await exec('sortAsc'); expect([...t.rows].map((r) => r.cells[0].textContent).join('') === 'abc', () => [...t.rows].map((r) => r.cells[0].textContent).join('')); }],
+  ['table', 'sortDesc', 'sorts the rows Z to A', async () => { const t = await tableDoc(); await exec('sortDesc'); expect([...t.rows].map((r) => r.cells[0].textContent).join('') === 'cba', () => [...t.rows].map((r) => r.cells[0].textContent).join('')); }],
+  ['table', 'textToTable', 'turns comma-separated lines into a table', async () => {
+    const v = await setDoc('<p>name,age</p><p>Kim,30</p>');
+    const range = document.createRange();
+    range.selectNodeContents(v.body);
+    getSelection().removeAllRanges();
+    getSelection().addRange(range);
+    app().api.rememberRange();
+    await exec('textToTable');
+    const table = v.body.querySelector('table');
+    expect(table?.rows.length === 2 && table.rows[1].cells[1].textContent.includes('30'), () => `body: ${v.body.innerHTML.slice(0, 120)}`);
+  }],
+
+  // ── review
+  ['review', 'trackChanges', 'turns change tracking on and off', () => viewToggle('trackChanges', 'trackChanges')],
+  ['review', 'acceptChange', 'accepts the change at the caret', async () => {
+    const v = await setDoc('<p>Kept <ins data-author="A" data-date="2026-01-01T00:00:00">new</ins> text</p>');
+    caretAt(v.body.querySelector('ins'), 1);
+    await exec('acceptChange');
+    expect(!v.body.querySelector('ins') && textOf().includes('new'), 'not accepted');
+  }],
+  ['review', 'rejectChange', 'rejects the change at the caret', async () => {
+    const v = await setDoc('<p>Kept <ins data-author="A" data-date="2026-01-01T00:00:00">new</ins> text</p>');
+    caretAt(v.body.querySelector('ins'), 1);
+    await exec('rejectChange');
+    expect(!v.body.querySelector('ins') && !textOf().includes('new'), 'not rejected');
+  }],
+  ['review', 'acceptAll', 'accepts every change', async () => {
+    const v = await setDoc('<p><ins data-author="A">added</ins> and <del data-author="A">removed</del></p>');
+    await exec('acceptAll');
+    expect(!v.body.querySelector('ins, del') && textOf().includes('added') && !textOf().includes('removed'), () => textOf());
+  }],
+  ['review', 'rejectAll', 'rejects every change', async () => {
+    const v = await setDoc('<p><ins data-author="A">added</ins> and <del data-author="A">removed</del></p>');
+    await exec('rejectAll');
+    expect(!v.body.querySelector('ins, del') && !textOf().includes('added') && textOf().includes('removed'), () => textOf());
+  }],
+  ['review', 'nextChange', 'goes to the next change', async () => {
+    const v = await setDoc('<p>Start <ins data-author="A">one</ins> middle <ins data-author="A">two</ins></p>');
+    caretAt(v.body.firstElementChild, 0);
+    await exec('nextChange');
+    expect(getSelection().anchorNode && v.body.querySelectorAll('ins')[0].contains(getSelection().anchorNode), 'not at the first change');
+  }],
+  ['review', 'prevChange', 'goes to the previous change', async () => {
+    const v = await setDoc('<p>Start <ins data-author="A">one</ins> middle <ins data-author="A">two</ins> end</p>');
+    caretAt(v.body.firstElementChild, -1);
+    await exec('prevChange');
+    expect(getSelection().anchorNode && v.body.querySelectorAll('ins')[1].contains(getSelection().anchorNode), 'not at the last change');
+  }],
+  ['review', 'comment', 'adds a comment to the selection', async () => {
+    const v = await setDoc();
+    selectText(v.body, 'gamma');
+    await withForm('comment', { text: 'Please check' });
+    const span = v.body.querySelector('span[data-comment]');
+    expect(span?.textContent === 'gamma', 'no comment on the selection');
+  }, WEB],
+  ['review', 'deleteComments', 'deletes every comment', async () => {
+    const v = await setDoc('<p>Some <span data-comment="c1" data-comment-text="x" data-comment-author="A">noted</span> text</p>');
+    await exec('deleteComments');
+    expect(!v.body.querySelector('[data-comment]') && textOf().includes('noted'), 'the comment is still there');
+  }],
+  ['review', 'spellcheck', 'turns the spelling check on and off', async () => {
+    await viewToggle('spellcheck', 'spellcheck');
+    expect(app().view().body.spellcheck === app().state.settings.spellcheck, 'the editor does not follow');
+  }],
+  ['review', 'wordCount', 'shows the counts of the document', async () => {
+    await setDoc('<p>one two three four five</p>');
+    const done = exec('wordCount');
+    const box = await dialogBox();
+    expect(/\b5\b/.test(box.textContent), () => `counts: ${box.textContent.slice(0, 200)}`);
+    press(box, box.querySelector('[data-dialog-button="ok"]') ? 'ok' : 'cancel');
+    await done;
+  }, WEB],
+
+  // ── view
+  ['view', 'zoomIn', 'zooms in one step', async () => { await setDoc(); app().setZoom(1); await exec('zoomIn'); expect(app().state.settings.zoom > 1, 'no zoom in'); }],
+  ['view', 'zoomOut', 'zooms out one step', async () => { await setDoc(); app().setZoom(1); await exec('zoomOut'); expect(app().state.settings.zoom < 1, 'no zoom out'); }],
+  ['view', 'zoom100', 'goes back to 100 %', async () => { await setDoc(); app().setZoom(1.5); await exec('zoom100'); expect(app().state.settings.zoom === 1, 'not 100 %'); }],
+  ['view', 'fitWidth', 'fits the page width to the window', async () => {
+    const v = await setDoc();
+    app().setZoom(0.5);
+    await exec('fitWidth');
+    const z = app().state.settings.zoom;
+    expect(Math.abs(z * v.pageSize().width - (v.el.clientWidth - 40)) < 12, () => `zoom ${z}`);
+    app().setZoom(1);
+  }],
+  ['view', 'fitPage', 'fits the whole page in the window', async () => {
+    const v = await setDoc();
+    app().setZoom(2);
+    await exec('fitPage');
+    const z = app().state.settings.zoom;
+    expect(z * v.pageSize().height <= v.el.clientHeight && z < 2, () => `zoom ${z}`);
+    app().setZoom(1);
+  }],
+  ['view', 'viewWeb', 'shows the text without pages', async () => { await setDoc(); await exec('viewWeb'); expect(app().state.settings.view === 'web' && app().view().view === 'web', 'not the web layout'); }],
+  ['view', 'viewPrint', 'shows the pages again', async () => { await setDoc(); await exec('viewWeb'); await exec('viewPrint'); expect(app().state.settings.view === 'print' && app().view().view === 'print', 'not the print layout'); }],
+  ['view', 'focusMode', 'hides everything but the text, and back', async () => {
+    await setDoc();
+    await exec('focusMode');
+    expect(document.querySelector('#app').classList.contains('focus-mode') && !document.querySelector('#toolbar').offsetParent, 'not in focus mode');
+    await exec('focusMode');
+    expect(!document.querySelector('#app').classList.contains('focus-mode') && document.querySelector('#toolbar').offsetParent, 'still in focus mode');
+  }],
+  ['view', 'showRuler', 'hides and shows the ruler', () => viewToggle('showRuler', 'showRuler')],
+  ['view', 'showMarks', 'shows and hides formatting marks', async () => {
+    await viewToggle('showMarks', 'showMarks');
+    expect(document.querySelector('#app').classList.contains('show-marks') === app().state.settings.showMarks, 'the marks class does not follow');
+  }],
+  ['view', 'leftPanel', 'closes and opens the navigator', () => viewToggle('leftPanel', 'leftOpen')],
+  ['view', 'rightPanel', 'closes and opens the inspector', () => viewToggle('rightPanel', 'rightOpen')],
+  ['view', 'statusBar', 'hides and shows the status bar', () => viewToggle('statusBar', 'showStatusBar')],
+  ['view', 'theme', 'changes to another theme', async () => {
+    const a = app();
+    const before = a.state.settings.theme;
+    await exec('theme');
+    expect(a.state.settings.theme !== before, 'the same theme');
+    a.updateSettings({ theme: before }, { quiet: true });
+  }],
+  ['view', 'themeMenu', 'picks a theme from the theme list', async () => {
+    const a = app();
+    const before = a.state.settings.theme;
+    await exec('themeMenu');
+    const item = await until(() => [...document.querySelectorAll('.theme-picker [data-pick-theme]')].find((b) => b.dataset.pickTheme !== before && b.dataset.pickTheme !== 'custom' && b.dataset.pickTheme !== 'system'), 3000, 'the theme list');
+    item.click();
+    await settle();
+    expect(a.state.settings.theme === item.dataset.pickTheme, 'the theme was not picked');
+    a.updateSettings({ theme: before }, { quiet: true });
+  }, WEB],
+  ['view', 'language', 'switches between Korean and English', async () => {
+    const a = app();
+    const before = a.state.settings.language;
+    await exec('language');
+    expect(a.state.settings.language !== before, 'the same language');
+    await exec('language');
+    expect(a.state.settings.language === before, 'not back');
+  }],
+
+  // ── help
+  ['help', 'userGuide', 'opens the user\'s guide window', async () => {
+    let url = '';
+    const original = globalThis.open;
+    globalThis.open = (u) => { url = String(u); return { focus() {} }; };
+    try { await exec('userGuide'); } finally { globalThis.open = original; }
+    expect(url.includes('view=guide'), () => `opened ${url}`);
+  }, WEB],
+  ['help', 'shortcuts', 'lists every keyboard shortcut', async () => {
+    const done = exec('shortcuts');
+    const box = await dialogBox();
+    expect(box.textContent.includes('Ctrl') && box.querySelectorAll('kbd, .key, .shortcut-key').length > 20, 'no shortcut list');
+    press(box, box.querySelector('[data-dialog-button="close"]') ? 'close' : box.querySelector('[data-dialog-button="ok"]') ? 'ok' : 'cancel');
+    await done;
+  }, WEB],
+  ['help', 'about', 'shows the version and the build', async () => {
+    const done = exec('about');
+    const box = await dialogBox('about');
+    expect(box.querySelector('.about-version')?.textContent.startsWith('v'), 'no version');
+    press(box, 'ok');
+    await done;
+  }, WEB],
+];
+
+/** Every command has its check: a new command without one fails here. */
+const coverageCheck = ['commands › every command of the app has a check above', async () => {
+  const ids = Object.keys(app().commands);
+  const tested = new Set(commandChecks.map(([, id]) => id));
+  const missing = ids.filter((id) => !tested.has(id));
+  const unknown = [...tested].filter((id) => !ids.includes(id));
+  expect(!missing.length, () => `commands without a check: ${missing.join(', ')}`);
+  expect(!unknown.length, () => `checks of unknown commands: ${unknown.join(', ')}`);
+}];
+
+const allChecks = [
+  ...checks,
+  ...commandChecks.map(([group, id, what, fn, opts]) => [`cmd ${group} › ${id}: ${what}`, fn, opts]),
+  coverageCheck,
+];
+
+export const names = () => allChecks.map(([name]) => name);
+
+/** Runs check `i`: { ok, ms, reason? } or { skipped } (a check of an in-page dialog, in the desktop app). */
+export async function run(i) {
+  const [, fn, opts] = allChecks[i];
+  if (opts?.web && DESKTOP) return { skipped: 'browser only: in the desktop app this opens a window of its own' };
+  const start = performance.now();
+  try {
+    await fn();
+    return { ok: true, ms: performance.now() - start };
+  } catch (error) {
+    // A dialog or menu left open by a failed check is closed, so the next check starts clean.
+    for (const box of document.querySelectorAll('.dialog-overlay .popup [data-dialog-button="cancel"]')) box.click();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    return { ok: false, ms: performance.now() - start, reason: String(error?.message ?? error).split('\n')[0] };
+  }
+}

@@ -1,0 +1,132 @@
+// The left panel: the document's outline (its headings), its pages, and find and replace.
+import { escapeHtml } from './dom.js';
+import { icon } from '../icons.js';
+import { t } from '../i18n.js';
+import { PAGE_GAP, topIn } from '../editor/docview.js';
+
+const TABS = [['outline', 'outline'], ['pages', 'pagesPanel'], ['find', 'search']];
+
+function head(app, tab) {
+  return `<div class="panel-title side-title">${icon('navigator')}<span class="panel-name">${escapeHtml(t('panel.navigator'))}</span>
+    <span class="panel-tabs" role="tablist">${TABS.map(([id, glyph]) => `<button class="panel-tab ${tab === id ? 'active' : ''}" data-nav-tab="${id}" role="tab" aria-selected="${tab === id}" title="${escapeHtml(t(`nav.${id}`))}" aria-label="${escapeHtml(t(`nav.${id}`))}">${icon(glyph)}</button>`).join('')}</span>
+    <button class="icon-button panel-fold" data-nav-fold title="${escapeHtml(t('tip.foldPanel'))}" aria-label="${escapeHtml(t('tip.foldPanel'))}">${icon('chevronLeft')}</button></div>`;
+}
+
+function outline(app) {
+  const v = app.view();
+  const headings = [...v.body.querySelectorAll('h1, h2, h3, h4, h5, h6, p.title')].filter((h) => !h.closest('.toc') && h.textContent.trim());
+  if (!headings.length) return `<div class="panel-empty">${icon('info')}<span>${escapeHtml(t('nav.noHeadings'))}</span></div>`;
+  const range = app.lastRange();
+  let current = -1;
+  if (range) headings.forEach((h, i) => { if (h.compareDocumentPosition(range.startContainer) & Node.DOCUMENT_POSITION_FOLLOWING || h.contains(range.startContainer)) current = i; });
+  return `<ol class="nav-outline">${headings.map((h, i) => {
+    const level = h.classList.contains('title') ? 0 : Number(h.tagName[1]);
+    return `<li><button class="nav-row level-${level} ${i === current ? 'current' : ''}" data-nav-heading="${i}" style="padding-left:${8 + Math.max(0, level - 1) * 14}px" title="${escapeHtml(h.textContent.trim())}">${icon(level <= 1 ? 'heading' : 'caretRight', 'icon tiny')}<span>${escapeHtml(h.textContent.trim())}</span></button></li>`;
+  }).join('')}</ol>`;
+}
+
+function pages(app) {
+  const v = app.view();
+  const p = v.pageSize();
+  const pitch = p.height + PAGE_GAP;
+  const start = app.doc().model.page?.startNumber || 1;
+  const firstText = new Map();
+  for (const el of v.body.children) {
+    const page = Math.floor((p.top + topIn(el, v.flow)) / pitch);
+    if (!firstText.has(page) && el.textContent.trim()) firstText.set(page, el.textContent.trim().slice(0, 80));
+  }
+  const current = v.currentPage();
+  const ratio = p.height / p.width;
+  return `<div class="nav-pages">${Array.from({ length: v.pages }, (_, i) => `<button class="nav-page ${i === current ? 'current' : ''}" data-nav-page="${i}" title="${escapeHtml(t('status.page', { n: i + start, total: v.pages + start - 1 }))}">
+      <span class="nav-page-paper" style="aspect-ratio:${(1 / ratio).toFixed(4)}"><span class="nav-page-lines">${escapeHtml(firstText.get(i) ?? '')}</span></span>
+      <span class="nav-page-number">${i + start}</span></button>`).join('')}</div>`;
+}
+
+function find(app) {
+  const f = app.state.find;
+  const toggle = (key, glyph, label) => `<button class="icon-button ${f[key] ? 'active' : ''}" data-find-toggle="${key}" aria-pressed="${f[key]}" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}">${icon(glyph)}</button>`;
+  const results = f.matches.slice(0, 300).map((range, i) => {
+    const text = range.startContainer.textContent ?? '';
+    const block = (range.startContainer.nodeType === 3 ? range.startContainer.parentElement : range.startContainer).closest('p, h1, h2, h3, h4, h5, h6, li, td, th') ?? range.startContainer.parentElement;
+    const whole = block?.textContent ?? text;
+    const at = Math.max(0, whole.indexOf(range.toString()));
+    const before = whole.slice(Math.max(0, at - 24), at);
+    const after = whole.slice(at + range.toString().length, at + range.toString().length + 40);
+    return `<button class="nav-result ${i === f.index ? 'current' : ''}" data-find-result="${i}">${escapeHtml(before)}<mark>${escapeHtml(range.toString())}</mark>${escapeHtml(after)}</button>`;
+  }).join('');
+  return `<div class="nav-find">
+    <label class="nav-field">${icon('search')}<input type="text" data-find="query" value="${escapeHtml(f.query)}" placeholder="${escapeHtml(t('find.placeholder'))}" aria-label="${escapeHtml(t('find.placeholder'))}" spellcheck="false"/></label>
+    <div class="nav-find-tools">${toggle('caseSensitive', 'caseChange', t('find.case'))}${toggle('wholeWord', 'textTool', t('find.word'))}${toggle('regex', 'symbol', t('find.regex'))}
+      <span class="grow"></span><span class="nav-count">${f.query ? escapeHtml(t('find.count', { n: f.matches.length, i: f.index + 1 })) : ''}</span>
+      <button class="icon-button" data-find-step="-1" title="${escapeHtml(t('cmd.findPrev'))} (Shift+F3)" aria-label="${escapeHtml(t('cmd.findPrev'))}">${icon('chevronUp')}</button>
+      <button class="icon-button" data-find-step="1" title="${escapeHtml(t('cmd.findNext'))} (F3)" aria-label="${escapeHtml(t('cmd.findNext'))}">${icon('chevronDown')}</button></div>
+    <label class="nav-field">${icon('replace')}<input type="text" data-find="replace" value="${escapeHtml(f.replace)}" placeholder="${escapeHtml(t('find.replacePlaceholder'))}" aria-label="${escapeHtml(t('find.replacePlaceholder'))}" spellcheck="false"/></label>
+    <div class="nav-find-tools"><button class="small-button" data-find-action="replace" title="${escapeHtml(t('find.replaceOne'))}">${icon('replace')}<span>${escapeHtml(t('find.replaceOne'))}</span></button>
+      <button class="small-button" data-find-action="replaceAll" title="${escapeHtml(t('find.replaceAll'))}">${icon('selectAll')}<span>${escapeHtml(t('find.replaceAll'))}</span></button></div>
+    <div class="nav-results">${results || (f.query ? `<div class="panel-empty">${icon('info')}<span>${escapeHtml(t('find.none'))}</span></div>` : '')}</div>
+  </div>`;
+}
+
+export function renderNavigator(app, host) {
+  const s = app.settings();
+  const tab = s.leftTab;
+  if (!s.leftOpen) {
+    host.innerHTML = `<div class="panel-rail-thin">${TABS.map(([id, glyph]) => `<button class="icon-button" data-nav-open="${id}" title="${escapeHtml(t(`nav.${id}`))}" aria-label="${escapeHtml(t(`nav.${id}`))}">${icon(glyph)}</button>`).join('')}</div>`;
+    return;
+  }
+  const body = !app.onDoc() ? '' : tab === 'pages' ? pages(app) : tab === 'find' ? find(app) : outline(app);
+  host.innerHTML = `${head(app, tab)}<div class="panel-body">${body}</div>`;
+}
+
+export function navigatorClick(app, event) {
+  const target = event.target;
+  const tab = target.closest('[data-nav-tab]');
+  if (tab) { app.updateSettings({ leftTab: tab.dataset.navTab }, { quiet: true }); return true; }
+  const open = target.closest('[data-nav-open]');
+  if (open) { app.updateSettings({ leftOpen: true, leftTab: open.dataset.navOpen }, { quiet: true }); return true; }
+  if (target.closest('[data-nav-fold]')) { app.updateSettings({ leftOpen: false }, { quiet: true }); return true; }
+  const heading = target.closest('[data-nav-heading]');
+  if (heading) {
+    const v = app.view();
+    const list = [...v.body.querySelectorAll('h1, h2, h3, h4, h5, h6, p.title')].filter((h) => !h.closest('.toc') && h.textContent.trim());
+    const el = list[Number(heading.dataset.navHeading)];
+    if (el) {
+      v.reveal(el);
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      range.collapse(true);
+      v.body.focus({ preventScroll: true });
+      getSelection().removeAllRanges();
+      getSelection().addRange(range);
+      app.rememberRange();
+    }
+    return true;
+  }
+  const page = target.closest('[data-nav-page]');
+  if (page) { app.view().scrollToPage(Number(page.dataset.navPage)); return true; }
+  const toggle = target.closest('[data-find-toggle]');
+  if (toggle) { const f = app.state.find; f[toggle.dataset.findToggle] = !f[toggle.dataset.findToggle]; app.runFind(false); return true; }
+  const step = target.closest('[data-find-step]');
+  if (step) { app.findStep(Number(step.dataset.findStep)); return true; }
+  const action = target.closest('[data-find-action]');
+  if (action) { if (action.dataset.findAction === 'replace') app.replaceOne(); else app.replaceAll(); return true; }
+  const result = target.closest('[data-find-result]');
+  if (result) {
+    const f = app.state.find;
+    f.index = Number(result.dataset.findResult);
+    app.findStep(0);
+    return true;
+  }
+  return false;
+}
+
+let findTimer = 0;
+export function navigatorInput(app, event) {
+  const el = event.target;
+  if (el.matches('[data-find="query"]')) {
+    app.state.find.query = el.value;
+    app.state.find.index = -1;
+    clearTimeout(findTimer);
+    findTimer = setTimeout(() => app.runFind(false), 200);
+  } else if (el.matches('[data-find="replace"]')) app.state.find.replace = el.value;
+}

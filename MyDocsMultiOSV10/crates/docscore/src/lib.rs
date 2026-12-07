@@ -1,0 +1,236 @@
+//! MyDocs document core.
+//!
+//! `import(name, bytes)` reads any supported file into a [`model::Document`];
+//! `export(doc, format)` writes one. The desktop app calls these natively (Tauri
+//! commands), the web build through WebAssembly (crates/docscore-wasm): the same code.
+
+pub mod api;
+pub mod editor;
+pub mod export;
+pub mod import;
+pub mod mdoc;
+pub mod model;
+pub mod templates;
+pub mod util;
+
+pub use model::Document;
+use serde::Serialize;
+
+/// What a file is, from its contents first and its name second.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Kind {
+    /// MyDocs's own package (mdoc.rs).
+    Mdoc,
+    Docx,
+    Doc,
+    Odt,
+    Rtf,
+    Xlsx,
+    Xls,
+    Ods,
+    Pptx,
+    Ppt,
+    Odp,
+    Epub,
+    Pages,
+    Html,
+    Markdown,
+    Csv,
+    Tsv,
+    Text,
+    Json,
+    Xml,
+    Image,
+}
+
+pub fn extension(name: &str) -> String {
+    name.rsplit_once('.').map(|(_, ext)| ext.to_ascii_lowercase()).unwrap_or_default()
+}
+
+pub fn detect(name: &str, bytes: &[u8]) -> Kind {
+    let ext = extension(name);
+    if bytes.starts_with(b"PK") {
+        if let Ok(mut zip) = util::ZipIn::open(bytes) {
+            let names = zip.names();
+            if mdoc::is_mdoc(&mut zip) {
+                return Kind::Mdoc;
+            }
+            let has = |prefix: &str| names.iter().any(|n| n.starts_with(prefix));
+            if has("word/") {
+                return Kind::Docx;
+            }
+            if has("xl/") {
+                return Kind::Xlsx;
+            }
+            if has("ppt/") {
+                return Kind::Pptx;
+            }
+            if has("Index/") || names.iter().any(|n| n.ends_with(".iwa")) {
+                return Kind::Pages;
+            }
+            let mime = zip.text("mimetype").unwrap_or_default();
+            if mime.contains("opendocument.text") {
+                return Kind::Odt;
+            }
+            if mime.contains("opendocument.spreadsheet") {
+                return Kind::Ods;
+            }
+            if mime.contains("opendocument.presentation") {
+                return Kind::Odp;
+            }
+            if mime.contains("epub") || has("META-INF/container.xml") {
+                return Kind::Epub;
+            }
+        }
+    }
+    if bytes.starts_with(&[0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]) {
+        if let Ok(cfb) = cfb::CompoundFile::open(std::io::Cursor::new(bytes)) {
+            if cfb.exists("/WordDocument") {
+                return Kind::Doc;
+            }
+            if cfb.exists("/PowerPoint Document") {
+                return Kind::Ppt;
+            }
+            if cfb.exists("/Workbook") || cfb.exists("/Book") {
+                return Kind::Xls;
+            }
+        }
+        return match ext.as_str() {
+            "xls" => Kind::Xls,
+            "ppt" | "pps" => Kind::Ppt,
+            _ => Kind::Doc,
+        };
+    }
+    if bytes.starts_with(b"{\\rtf") {
+        return Kind::Rtf;
+    }
+    let mime = util::image_mime(bytes, &ext);
+    if mime.starts_with("image/") && mime != "image/svg+xml" {
+        return Kind::Image;
+    }
+    match ext.as_str() {
+        "mdoc" => Kind::Mdoc,
+        "docx" | "docm" | "dotx" | "dotm" => Kind::Docx,
+        "doc" | "dot" => Kind::Doc,
+        "odt" | "ott" | "fodt" => Kind::Odt,
+        "rtf" => Kind::Rtf,
+        "xlsx" | "xlsm" | "xltx" => Kind::Xlsx,
+        "xls" => Kind::Xls,
+        "ods" => Kind::Ods,
+        "pptx" | "ppsx" | "potx" => Kind::Pptx,
+        "ppt" => Kind::Ppt,
+        "odp" => Kind::Odp,
+        "epub" => Kind::Epub,
+        "pages" => Kind::Pages,
+        "html" | "htm" | "xhtml" | "mht" | "mhtml" => Kind::Html,
+        "md" | "markdown" | "mdown" | "mkd" => Kind::Markdown,
+        "csv" => Kind::Csv,
+        "tsv" | "tab" => Kind::Tsv,
+        "json" => Kind::Json,
+        "xml" => Kind::Xml,
+        "svg" => Kind::Image,
+        _ => {
+            let head = String::from_utf8_lossy(&bytes[..bytes.len().min(512)]).to_ascii_lowercase();
+            if head.trim_start().starts_with("<!doctype html") || head.contains("<html") {
+                Kind::Html
+            } else {
+                Kind::Text
+            }
+        }
+    }
+}
+
+/// Reads a file of any supported kind.
+pub fn import(name: &str, bytes: &[u8]) -> util::Result<Document> {
+    let kind = detect(name, bytes);
+    let mut doc = match kind {
+        Kind::Mdoc => mdoc::read(bytes)?,
+        Kind::Docx => import::docx::read(bytes)?,
+        Kind::Doc => import::doc::read(bytes)?,
+        Kind::Odt => import::odf::read_text(bytes)?,
+        Kind::Rtf => import::rtf::read(&util::decode_text(bytes))?,
+        Kind::Xlsx | Kind::Xls | Kind::Ods => import::sheet::read(bytes, kind)?,
+        Kind::Pptx => import::pptx::read(bytes)?,
+        Kind::Ppt => import::ppt::read(bytes)?,
+        Kind::Odp => import::odf::read_presentation(bytes)?,
+        Kind::Epub => import::epub::read(bytes)?,
+        Kind::Pages => import::pages::read(bytes)?,
+        Kind::Html => import::html::read(&util::decode_text(bytes)),
+        Kind::Markdown => import::markdown::read(&util::decode_text(bytes)),
+        Kind::Csv => import::csv::read(&util::decode_text(bytes), None),
+        Kind::Tsv => import::csv::read(&util::decode_text(bytes), Some('\t')),
+        Kind::Json | Kind::Xml => import::text::read_code(&util::decode_text(bytes)),
+        Kind::Text => import::text::read(&util::decode_text(bytes)),
+        Kind::Image => import::text::read_image(bytes, name),
+    };
+    if doc.meta.title.is_empty() {
+        let stem = name.rsplit(['/', '\\']).next().unwrap_or(name);
+        doc.meta.title = stem.rsplit_once('.').map(|(s, _)| s).unwrap_or(stem).to_string();
+    }
+    Ok(doc)
+}
+
+/// Writes a document: mdoc (MyDocs's own), docx, odt, rtf, html, md, txt, epub, csv (tables), json (the model).
+pub fn export(doc: &Document, format: &str) -> util::Result<Vec<u8>> {
+    match format {
+        "mdoc" => mdoc::write(doc),
+        "docx" | "dotx" => export::docx::write(doc, format == "dotx"),
+        "odt" => export::odt::write(doc),
+        "rtf" => Ok(export::rtf::write(doc).into_bytes()),
+        "html" | "htm" => Ok(export::html::write(doc, true).into_bytes()),
+        "md" | "markdown" => Ok(export::markdown::write(doc).into_bytes()),
+        "txt" | "text" => Ok(export::text::write(doc).into_bytes()),
+        "epub" => export::epub::write(doc),
+        "csv" => Ok(export::text::write_csv(doc).into_bytes()),
+        "json" | "mydocs" => serde_json::to_vec_pretty(doc).map_err(|e| e.to_string()),
+        other => Err(format!("unknown export format: {other}")),
+    }
+}
+
+/// Paste: HTML from the clipboard (Word, browsers, other editors) as clean blocks.
+pub fn from_html(html: &str) -> Document {
+    import::html::read(html)
+}
+
+/// The document's body as HTML (the editor renders model → DOM itself; this is for exports and previews).
+pub fn to_html(doc: &Document) -> String {
+    export::html::write(doc, false)
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FormatInfo {
+    pub id: &'static str,
+    pub extensions: &'static [&'static str],
+    pub read: bool,
+    pub write: bool,
+}
+
+/// Every file format: for the open / save dialogs and the guide.
+pub fn formats() -> Vec<FormatInfo> {
+    let f = |id, extensions, read, write| FormatInfo { id, extensions, read, write };
+    vec![
+        f("mdoc", &["mdoc"], true, true),
+        f("docx", &["docx", "docm", "dotx", "dotm"], true, true),
+        f("doc", &["doc", "dot"], true, false),
+        f("odt", &["odt", "ott", "fodt"], true, true),
+        f("rtf", &["rtf"], true, true),
+        f("pages", &["pages"], true, false),
+        f("html", &["html", "htm", "xhtml"], true, true),
+        f("md", &["md", "markdown"], true, true),
+        f("txt", &["txt", "text", "log"], true, true),
+        f("csv", &["csv"], true, true),
+        f("tsv", &["tsv"], true, false),
+        f("xlsx", &["xlsx", "xlsm", "xltx"], true, false),
+        f("xls", &["xls"], true, false),
+        f("ods", &["ods"], true, false),
+        f("pptx", &["pptx", "ppsx", "potx"], true, false),
+        f("ppt", &["ppt", "pps"], true, false),
+        f("odp", &["odp"], true, false),
+        f("epub", &["epub"], true, true),
+        f("json", &["json", "xml"], true, false),
+        f("image", &["png", "jpg", "jpeg", "gif", "bmp", "webp", "svg"], true, false),
+        f("pdf", &["pdf"], false, true),
+    ]
+}

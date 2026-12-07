@@ -1,0 +1,92 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "MyDocs",
+  "mainBinaryName": "MyDocs",
+  "version": "1.0.0",
+  "identifier": "com.shkwon.mydocs",
+  "build": {
+    "devUrl": "http://127.0.0.1:1530",
+    "beforeBuildCommand": "cargo xtask web",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [],
+    "security": {
+      "csp": null,
+      "assetProtocol": {
+        "enable": true,
+        "scope": [
+          "$APPDATA/**",
+          "$APPLOCALDATA/**",
+          "$APPCONFIG/**"
+        ]
+      }
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "publisher": "SHKWON",
+    "copyright": "Copyright (c) SHKWON (knix008@naver.com)",
+    "category": "Productivity",
+    "shortDescription": "Word processor and page layout",
+    "longDescription": "A word processor and page layout app in the style of Microsoft Word and Apple Pages: styles, lists, tables, pictures, shapes and text boxes, headers and footers, footnotes, comments, track changes, table of contents, page setup, columns, templates, find and replace, word count, printing and PDF. Opens Word (.docx, .doc), RTF, OpenDocument, Pages, HTML, Markdown, text, CSV, Excel, PowerPoint and EPUB files, and saves MyDocs (.mdoc), Word, OpenDocument, RTF, HTML, Markdown, text and EPUB.",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "resources": {
+      "icons/mdoc.ico": "mdoc.ico",
+      "icons/mdoc.icns": "mdoc.icns",
+      "icons/mdoc.png": "mdoc.png"
+    },
+    "fileAssociations": [
+      {
+        "ext": ["mdoc"],
+        "name": "MyDocs.Document",
+        "description": "MyDocs Document",
+        "mimeType": "application/x-mydocs",
+        "role": "Editor"
+      }
+    ],
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": ["Korean", "English"],
+        "displayLanguageSelector": true,
+        "installerIcon": "icons/icon.ico",
+        "headerImage": "windows/installerHeader.bmp",
+        "sidebarImage": "windows/installerSidebar.bmp",
+        "installerHooks": "windows/hooks.nsh",
+        "startMenuFolder": "MyDocs"
+      }
+    },
+    "macOS": {
+      "minimumSystemVersion": "11.0"
+    },
+    "linux": {
+      "deb": {
+        "depends": ["libwebkit2gtk-4.1-0", "libgtk-3-0"],
+        "files": {
+          "/usr/share/mime/packages/mydocs.xml": "linux/mydocs.xml",
+          "/usr/share/icons/hicolor/256x256/mimetypes/application-x-mydocs.png": "icons/mdoc.png"
+        },
+        "postInstallScript": "linux/postinst.sh",
+        "postRemoveScript": "linux/postrm.sh"
+      },
+      "rpm": {
+        "depends": ["webkit2gtk4.1", "gtk3"],
+        "files": {
+          "/usr/share/mime/packages/mydocs.xml": "linux/mydocs.xml",
+          "/usr/share/icons/hicolor/256x256/mimetypes/application-x-mydocs.png": "icons/mdoc.png"
+        },
+        "postInstallScript": "linux/postinst.sh",
+        "postRemoveScript": "linux/postrm.sh"
+      }
+    }
+  }
+}

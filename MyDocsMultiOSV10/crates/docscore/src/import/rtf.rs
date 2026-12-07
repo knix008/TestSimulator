@@ -1,0 +1,1016 @@
+//! Rich Text Format (.rtf): WordPad, TextEdit, Word, LibreOffice and clipboard RTF.
+
+use super::{merge_runs, push_text, style_from_name};
+use crate::model::*;
+use crate::util;
+use std::collections::HashMap;
+
+#[derive(Clone, Default, PartialEq)]
+enum Dest {
+    #[default]
+    Text,
+    Skip,
+    FontTable,
+    ColorTable,
+    StyleSheet,
+    Info(String),
+    Pict,
+    Field,
+    FieldInstruction,
+    FieldResult,
+    ListText,
+    Footnote,
+    Header(u8),
+    /// Revision authors.
+    RevTable,
+    /// Text kept for a moment: comment range ids, comment author and initials.
+    AtrfStart,
+    AtrfEnd,
+    AtnId,
+    AtnAuthor,
+    AtnRef,
+    /// A comment's text.
+    Annotation,
+}
+
+#[derive(Clone, Default)]
+struct State {
+    dest: Dest,
+    marks: Marks,
+    font: i32,
+    uc: usize,
+    /// Paragraph properties.
+    style: i32,
+    align: String,
+    indent_left: f32,
+    indent_right: f32,
+    indent_first: f32,
+    space_before: Option<f32>,
+    space_after: Option<f32>,
+    line_height: Option<f32>,
+    in_table: bool,
+    list_level: Option<u8>,
+    shading: String,
+}
+
+#[derive(Default)]
+struct Pict {
+    hex: String,
+    width: f32,
+    height: f32,
+    goal_w: f32,
+    goal_h: f32,
+    scale_x: f32,
+    scale_y: f32,
+    kind: &'static str,
+}
+
+/// Where text goes: the body, a footnote, a header or footer.
+#[derive(Default)]
+struct Flow {
+    blocks: Vec<Block>,
+    inlines: Vec<Inline>,
+    // Table being read.
+    table: Option<Table>,
+    row: Row,
+    cell: Vec<Block>,
+    cell_defs: Vec<CellDef>,
+}
+
+#[derive(Clone, Default)]
+struct CellDef {
+    right: f32,
+    hmerge_first: bool,
+    hmerge: bool,
+    vmerge_first: bool,
+    vmerge: bool,
+    shading: i32,
+}
+
+struct Reader<'a> {
+    text: &'a [u8],
+    pos: usize,
+    stack: Vec<State>,
+    state: State,
+    fonts: HashMap<i32, (String, &'static encoding_rs::Encoding)>,
+    font_entry: (i32, String, i32),
+    colors: Vec<String>,
+    color_entry: (u8, u8, u8, bool),
+    styles: HashMap<i32, String>,
+    style_entry: (i32, String),
+    encoding: &'static encoding_rs::Encoding,
+    bytes: Vec<u8>,
+    skip: usize,
+    flows: Vec<Flow>,
+    doc: Document,
+    pict: Option<Pict>,
+    field_instr: String,
+    field_kind: Vec<Option<String>>,
+    list_text: String,
+    note_count: u32,
+    header_kind: u8,
+    pending_list: Option<ListInfo>,
+    pending_cell: Option<CellDef>,
+    authors: Vec<String>,
+    author_entry: String,
+    capture: String,
+    /// Comments whose range is open (their ids).
+    open_comments: Vec<String>,
+    atn_author: String,
+    atn_initials: String,
+    atn_ref: String,
+    note_is_endnote: bool,
+}
+
+pub fn read(text: &str) -> util::Result<Document> {
+    let mut reader = Reader {
+        text: text.as_bytes(),
+        pos: 0,
+        stack: Vec::new(),
+        state: State { uc: 1, ..Default::default() },
+        fonts: HashMap::new(),
+        font_entry: (0, String::new(), 0),
+        colors: Vec::new(),
+        color_entry: (0, 0, 0, false),
+        styles: HashMap::new(),
+        style_entry: (0, String::new()),
+        encoding: encoding_rs::WINDOWS_1252,
+        bytes: Vec::new(),
+        skip: 0,
+        flows: vec![Flow::default()],
+        doc: Document::new(),
+        pict: None,
+        field_instr: String::new(),
+        field_kind: Vec::new(),
+        list_text: String::new(),
+        note_count: 0,
+        header_kind: 0,
+        pending_list: None,
+        pending_cell: None,
+        authors: Vec::new(),
+        author_entry: String::new(),
+        capture: String::new(),
+        open_comments: Vec::new(),
+        atn_author: String::new(),
+        atn_initials: String::new(),
+        atn_ref: String::new(),
+        note_is_endnote: false,
+    };
+    reader.run();
+    reader.end_paragraph(false);
+    reader.end_table();
+    let mut doc = reader.doc;
+    let flow = reader.flows.remove(0);
+    doc.blocks = flow.blocks;
+    if doc.blocks.is_empty() {
+        doc.blocks.push(Block::para("p", ""));
+    }
+    normalize(&mut doc);
+    Ok(doc)
+}
+
+/// RTF repeats the look on every run: the body size becomes the document's size, and the
+/// formatting a heading style already gives is not kept as text formatting.
+fn normalize(doc: &mut Document) {
+    let mut sizes: HashMap<u32, usize> = HashMap::new();
+    for p in doc.paragraphs() {
+        if p.style == "p" {
+            for inline in &p.inlines {
+                if let Inline::Text(run) = inline {
+                    *sizes.entry((run.marks.size * 10.0) as u32).or_default() += run.text.chars().count();
+                }
+            }
+        }
+    }
+    let body = sizes.into_iter().max_by_key(|(_, n)| *n).map(|(s, _)| s as f32 / 10.0).unwrap_or(0.0);
+    if body > 0.0 {
+        doc.look.font_size = body;
+    }
+    fn strip(blocks: &mut [Block], body: f32) {
+        for block in blocks {
+            match block {
+                Block::Paragraph(p) => {
+                    let (bold, italic, size): (bool, bool, f32) = match p.style.as_str() {
+                        "h1" => (true, false, 20.0),
+                        "h2" => (true, false, 16.0),
+                        "h3" => (true, false, 14.0),
+                        "h4" => (true, true, 12.0),
+                        "h5" | "h6" => (true, false, 11.0),
+                        "title" => (false, false, 28.0),
+                        "subtitle" => (false, false, 15.0),
+                        "quote" | "intense" => (false, true, 0.0),
+                        "code" => (false, false, 10.0),
+                        "caption" => (false, true, 9.0),
+                        _ => (false, false, body),
+                    };
+                    let styled = p.style != "p";
+                    for inline in &mut p.inlines {
+                        if let Inline::Text(run) = inline {
+                            if size > 0.0 && (run.marks.size - size).abs() < 0.01 {
+                                run.marks.size = 0.0;
+                            }
+                            if styled && bold {
+                                run.marks.bold = false;
+                            }
+                            if styled && italic {
+                                run.marks.italic = false;
+                            }
+                            if p.style == "code" && run.marks.font == "Consolas" {
+                                run.marks.font.clear();
+                            }
+                        }
+                    }
+                    p.inlines = merge_runs(std::mem::take(&mut p.inlines));
+                    if styled {
+                        if matches!(p.style.as_str(), "quote" | "intense") && p.align == "center" {
+                            p.align.clear();
+                        }
+                        p.indent_left = if matches!(p.style.as_str(), "quote" | "intense") { 0.0 } else { p.indent_left };
+                        p.indent_right = if matches!(p.style.as_str(), "quote" | "intense") { 0.0 } else { p.indent_right };
+                    }
+                    if p.list.is_some() {
+                        p.indent_left = 0.0;
+                        p.indent_first = 0.0;
+                    }
+                }
+                Block::Table(t) => {
+                    for row in &mut t.rows {
+                        for cell in &mut row.cells {
+                            strip(&mut cell.blocks, body);
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    strip(&mut doc.blocks, body);
+}
+
+fn codepage(cp: i32) -> &'static encoding_rs::Encoding {
+    match cp {
+        949 | 51949 => encoding_rs::EUC_KR,
+        932 => encoding_rs::SHIFT_JIS,
+        936 => encoding_rs::GBK,
+        950 => encoding_rs::BIG5,
+        1250 => encoding_rs::WINDOWS_1250,
+        1251 => encoding_rs::WINDOWS_1251,
+        1253 => encoding_rs::WINDOWS_1253,
+        1254 => encoding_rs::WINDOWS_1254,
+        1255 => encoding_rs::WINDOWS_1255,
+        1256 => encoding_rs::WINDOWS_1256,
+        65001 => encoding_rs::UTF_8,
+        _ => encoding_rs::WINDOWS_1252,
+    }
+}
+
+fn charset_encoding(charset: i32) -> Option<&'static encoding_rs::Encoding> {
+    Some(match charset {
+        129 | 130 => encoding_rs::EUC_KR,
+        128 => encoding_rs::SHIFT_JIS,
+        134 => encoding_rs::GBK,
+        136 => encoding_rs::BIG5,
+        204 => encoding_rs::WINDOWS_1251,
+        238 => encoding_rs::WINDOWS_1250,
+        161 => encoding_rs::WINDOWS_1253,
+        162 => encoding_rs::WINDOWS_1254,
+        177 => encoding_rs::WINDOWS_1255,
+        178 => encoding_rs::WINDOWS_1256,
+        _ => return None,
+    })
+}
+
+impl Reader<'_> {
+    fn flow(&mut self) -> &mut Flow {
+        self.flows.last_mut().expect("body flow")
+    }
+
+    fn run(&mut self) {
+        while self.pos < self.text.len() {
+            let c = self.text[self.pos];
+            match c {
+                b'{' => {
+                    self.flush_bytes();
+                    self.pos += 1;
+                    self.stack.push(self.state.clone());
+                }
+                b'}' => {
+                    self.flush_bytes();
+                    self.pos += 1;
+                    self.close_group();
+                }
+                b'\\' => self.control(),
+                b'\r' | b'\n' => self.pos += 1,
+                _ => {
+                    self.pos += 1;
+                    if self.skip > 0 {
+                        self.skip -= 1;
+                        continue;
+                    }
+                    if c < 0x80 {
+                        self.flush_bytes();
+                        self.text_char(c as char);
+                    } else {
+                        // Raw 8-bit text (rare): decode with the document code page.
+                        self.bytes.push(c);
+                    }
+                }
+            }
+        }
+        self.flush_bytes();
+    }
+
+    fn close_group(&mut self) {
+        let closing = self.state.dest.clone();
+        let Some(previous) = self.stack.pop() else { return };
+        let parent_dest = previous.dest.clone();
+        if closing != parent_dest {
+            self.end_destination(&closing);
+        }
+        self.state = previous;
+    }
+
+    fn end_destination(&mut self, dest: &Dest) {
+        match dest {
+            Dest::FontTable => {}
+            Dest::Field => {
+                self.field_kind.pop();
+            }
+            Dest::Pict => {
+                if let Some(pict) = self.pict.take() {
+                    self.add_picture(pict);
+                }
+            }
+            Dest::FieldInstruction => {
+                let instr = std::mem::take(&mut self.field_instr);
+                let word = instr.split_whitespace().next().unwrap_or("").to_ascii_uppercase();
+                let kind = match word.as_str() {
+                    "PAGE" => Some("page".to_string()),
+                    "NUMPAGES" => Some("pages".to_string()),
+                    "DATE" => Some("date".to_string()),
+                    "TIME" => Some("time".to_string()),
+                    "HYPERLINK" => Some(format!("link:{}", instr.split('"').nth(1).unwrap_or("").trim())),
+                    _ => None,
+                };
+                if let Some(field) = kind.as_ref().filter(|k| !k.starts_with("link:")) {
+                    let field = field.clone();
+                    self.flow().inlines.push(Inline::Field { field });
+                }
+                if let Some(slot) = self.field_kind.last_mut() {
+                    *slot = kind;
+                }
+            }
+            Dest::ListText => {
+                let marker = std::mem::take(&mut self.list_text);
+                let first = marker.trim().chars().next().unwrap_or('•');
+                let ordered = first.is_ascii_alphanumeric();
+                let format = if first.is_ascii_digit() {
+                    "decimal"
+                } else if first.is_ascii_lowercase() {
+                    if marker.trim().trim_end_matches(['.', ')']).chars().all(|c| "ivxl".contains(c)) && marker.trim().len() > 1 {
+                        "lower-roman"
+                    } else {
+                        "lower-alpha"
+                    }
+                } else if first.is_ascii_uppercase() {
+                    "upper-alpha"
+                } else if first == 'o' || first == '◦' {
+                    "circle"
+                } else if first == '§' || first == '▪' {
+                    "square"
+                } else {
+                    "disc"
+                };
+                self.pending_list = Some(ListInfo { ordered, level: self.state.list_level.unwrap_or(0), format: format.into(), start: 1, checked: None });
+            }
+            Dest::Footnote => {
+                self.end_paragraph(false);
+                let flow = self.flows.pop().unwrap_or_default();
+                let endnote = std::mem::take(&mut self.note_is_endnote);
+                let notes = if endnote { &mut self.doc.endnotes } else { &mut self.doc.footnotes };
+                let id = (notes.len() + 1).to_string();
+                notes.push(Note { id: id.clone(), blocks: flow.blocks });
+                self.note_count += 1;
+                let inlines = &mut self.flow().inlines;
+                inlines.push(Inline::Note { id, endnote });
+            }
+            Dest::AtrfStart => {
+                let id = std::mem::take(&mut self.capture).trim().to_string();
+                self.open_comments.push(id);
+            }
+            Dest::AtrfEnd => {
+                let id = std::mem::take(&mut self.capture).trim().to_string();
+                self.open_comments.retain(|c| *c != id);
+            }
+            Dest::AtnId => self.atn_initials = std::mem::take(&mut self.capture).trim().to_string(),
+            Dest::AtnAuthor => self.atn_author = std::mem::take(&mut self.capture).trim().to_string(),
+            Dest::AtnRef => self.atn_ref = std::mem::take(&mut self.capture).trim().to_string(),
+            Dest::Annotation => {
+                self.end_paragraph(false);
+                let flow = self.flows.pop().unwrap_or_default();
+                let mut text = String::new();
+                for block in &flow.blocks {
+                    if let Block::Paragraph(p) = block {
+                        if !text.is_empty() {
+                            text.push('\n');
+                        }
+                        text.push_str(p.plain().trim());
+                    }
+                }
+                let id = if self.atn_ref.is_empty() { self.doc.comments.len().to_string() } else { std::mem::take(&mut self.atn_ref) };
+                let author = if self.atn_author.is_empty() { std::mem::take(&mut self.atn_initials) } else { std::mem::take(&mut self.atn_author) };
+                // A comment without a range marks the character before it.
+                if !self.doc.comments.iter().any(|c| c.id == id) {
+                    self.doc.comments.push(Comment { id, author, text, ..Default::default() });
+                }
+            }
+            Dest::Header(kind) => {
+                self.end_paragraph(false);
+                let flow = self.flows.pop().unwrap_or_default();
+                match kind {
+                    0 => self.doc.header = flow.blocks,
+                    1 => self.doc.footer = flow.blocks,
+                    2 => self.doc.first_header = flow.blocks,
+                    _ => self.doc.first_footer = flow.blocks,
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn control(&mut self) {
+        self.pos += 1;
+        let Some(&c) = self.text.get(self.pos) else { return };
+        if !c.is_ascii_alphabetic() {
+            self.pos += 1;
+            match c {
+                b'\'' => {
+                    let hex = std::str::from_utf8(self.text.get(self.pos..self.pos + 2).unwrap_or(b"00")).unwrap_or("00");
+                    self.pos += 2;
+                    if self.skip > 0 {
+                        self.skip -= 1;
+                        return;
+                    }
+                    if let Ok(byte) = u8::from_str_radix(hex, 16) {
+                        self.bytes.push(byte);
+                    }
+                }
+                b'*' => {
+                    if self.state.dest == Dest::Text || matches!(self.state.dest, Dest::FieldResult) {
+                        self.state.dest = Dest::Skip;
+                    }
+                }
+                b'~' => self.text_str("\u{a0}"),
+                b'-' => self.text_str("\u{ad}"),
+                b'_' => self.text_str("\u{2011}"),
+                b'\n' | b'\r' => {
+                    self.flush_bytes();
+                    self.end_paragraph(true);
+                }
+                b'\\' | b'{' | b'}' => {
+                    self.flush_bytes();
+                    self.text_char(c as char);
+                }
+                b'\t' => self.inline(Inline::Tab),
+                _ => {}
+            }
+            return;
+        }
+        let start = self.pos;
+        while self.pos < self.text.len() && self.text[self.pos].is_ascii_alphabetic() {
+            self.pos += 1;
+        }
+        let word = std::str::from_utf8(&self.text[start..self.pos]).unwrap_or("").to_string();
+        let num_start = self.pos;
+        if self.pos < self.text.len() && (self.text[self.pos] == b'-' || self.text[self.pos].is_ascii_digit()) {
+            self.pos += 1;
+            while self.pos < self.text.len() && self.text[self.pos].is_ascii_digit() {
+                self.pos += 1;
+            }
+        }
+        let param: Option<i32> = std::str::from_utf8(&self.text[num_start..self.pos]).ok().and_then(|s| s.parse().ok());
+        if self.text.get(self.pos) == Some(&b' ') {
+            self.pos += 1;
+        }
+        if word != "u" && word != "bin" {
+            self.flush_bytes();
+        }
+        self.word(&word, param);
+    }
+
+    fn word(&mut self, word: &str, param: Option<i32>) {
+        let n = param.unwrap_or(1);
+        let on = param != Some(0);
+        let s = &mut self.state;
+        match word {
+            // Destinations.
+            "fonttbl" => s.dest = Dest::FontTable,
+            "colortbl" => s.dest = Dest::ColorTable,
+            "stylesheet" => s.dest = Dest::StyleSheet,
+            "info" => s.dest = Dest::Info(String::new()),
+            "title" | "author" | "subject" | "keywords" | "doccomm" if matches!(s.dest, Dest::Info(_)) => s.dest = Dest::Info(word.into()),
+            "pict" => {
+                s.dest = Dest::Pict;
+                self.pict = Some(Pict { scale_x: 100.0, scale_y: 100.0, ..Default::default() });
+            }
+            "fldinst" => {
+                s.dest = Dest::FieldInstruction;
+                self.field_instr.clear();
+            }
+            "fldrslt" => s.dest = Dest::FieldResult,
+            "field" => {
+                s.dest = Dest::Field;
+                self.field_kind.push(None);
+            }
+            "listtext" | "pntext" => {
+                s.dest = Dest::ListText;
+                self.list_text.clear();
+            }
+            "footnote" => {
+                self.state.dest = Dest::Footnote;
+                self.flows.push(Flow::default());
+                self.state.marks = Marks::default();
+            }
+            "header" | "headerr" | "headerl" | "footer" | "footerr" | "footerl" | "headerf" | "footerf" => {
+                let kind = match word {
+                    "headerf" => 2,
+                    "footerf" => 3,
+                    w if w.starts_with("footer") => 1,
+                    _ => 0,
+                };
+                self.header_kind = kind;
+                self.state.dest = Dest::Header(kind);
+                self.flows.push(Flow::default());
+            }
+            "titlepg" => self.doc.different_first = true,
+            "ftnalt" if s.dest == Dest::Footnote => self.note_is_endnote = true,
+            "revtbl" => s.dest = Dest::RevTable,
+            "atrfstart" => {
+                s.dest = Dest::AtrfStart;
+                self.capture.clear();
+            }
+            "atrfend" => {
+                s.dest = Dest::AtrfEnd;
+                self.capture.clear();
+            }
+            "atnid" => {
+                s.dest = Dest::AtnId;
+                self.capture.clear();
+            }
+            "atnauthor" => {
+                s.dest = Dest::AtnAuthor;
+                self.capture.clear();
+            }
+            "atnref" => {
+                s.dest = Dest::AtnRef;
+                self.capture.clear();
+            }
+            "annotation" => {
+                self.state.dest = Dest::Annotation;
+                self.state.marks = Marks::default();
+                self.flows.push(Flow::default());
+            }
+            "atndate" | "atntime" | "atnicn" | "atnparent" => s.dest = Dest::Skip,
+            "revised" => s.marks.ins = on.then(|| Change { author: self.authors.first().cloned().unwrap_or_default(), date: String::new() }),
+            "deleted" => s.marks.del = on.then(|| Change { author: self.authors.first().cloned().unwrap_or_default(), date: String::new() }),
+            "revauth" => {
+                let author = self.authors.get(n.max(0) as usize).cloned().unwrap_or_default();
+                if let Some(change) = self.state.marks.ins.as_mut() {
+                    change.author = author;
+                }
+            }
+            "revauthdel" => {
+                let author = self.authors.get(n.max(0) as usize).cloned().unwrap_or_default();
+                if let Some(change) = self.state.marks.del.as_mut() {
+                    change.author = author;
+                }
+            }
+            "xe" | "tc" | "bkmkstart" | "bkmkend" | "themedata" | "colorschememapping" | "latentstyles" | "datastore" | "generator" | "listtable" | "listoverridetable"
+            | "rsidtbl" | "mmathPr" | "xmlnstbl" | "operator" | "category" | "manager" | "company" | "creatim" | "revtim" | "printim" | "buptim" | "nonshppict"
+            | "fftype" | "ffname" | "pgdsctbl" | "objdata" | "panose" => s.dest = Dest::Skip,
+            // Document.
+            "ansicpg" => self.encoding = codepage(n),
+            "paperw" => self.doc.page.width = util::round2(util::pt_to_mm(util::twips_to_pt(n as f32))),
+            "paperh" => self.doc.page.height = util::round2(util::pt_to_mm(util::twips_to_pt(n as f32))),
+            "margl" => self.doc.page.margin_left = util::round2(util::pt_to_mm(util::twips_to_pt(n as f32))),
+            "margr" => self.doc.page.margin_right = util::round2(util::pt_to_mm(util::twips_to_pt(n as f32))),
+            "margt" => self.doc.page.margin_top = util::round2(util::pt_to_mm(util::twips_to_pt(n as f32))),
+            "margb" => self.doc.page.margin_bottom = util::round2(util::pt_to_mm(util::twips_to_pt(n as f32))),
+            "cols" => self.doc.page.columns = n.clamp(1, 6) as u8,
+            "uc" => s.uc = n.max(0) as usize,
+            "u" => {
+                let code = if n < 0 { n + 65536 } else { n } as u32;
+                if let Some(ch) = char::from_u32(code) {
+                    self.text_char(ch);
+                }
+                self.skip = self.state.uc;
+            }
+            // Fonts, colours, styles (tables).
+            "f" => {
+                if s.dest == Dest::FontTable {
+                    self.font_entry = (n, String::new(), 0);
+                } else {
+                    s.font = n;
+                    if let Some((name, _)) = self.fonts.get(&n) {
+                        s.marks.font = name.clone();
+                    }
+                }
+            }
+            "fcharset" if s.dest == Dest::FontTable => self.font_entry.2 = n,
+            "red" if s.dest == Dest::ColorTable => self.color_entry = (n as u8, self.color_entry.1, self.color_entry.2, true),
+            "green" if s.dest == Dest::ColorTable => self.color_entry.1 = n as u8,
+            "blue" if s.dest == Dest::ColorTable => self.color_entry.2 = n as u8,
+            "s" if s.dest == Dest::StyleSheet => self.style_entry = (n, String::new()),
+            "s" => s.style = n,
+            // Character formatting.
+            "plain" => {
+                s.marks = Marks::default();
+                if let Some((name, _)) = self.fonts.get(&0) {
+                    let _ = name;
+                }
+            }
+            "b" => s.marks.bold = on,
+            "i" => s.marks.italic = on,
+            "ul" => s.marks.underline = if on { "single".into() } else { String::new() },
+            "uldb" => s.marks.underline = "double".into(),
+            "uld" => s.marks.underline = "dotted".into(),
+            "uldash" => s.marks.underline = "dashed".into(),
+            "ulwave" => s.marks.underline = "wavy".into(),
+            "ulnone" => s.marks.underline.clear(),
+            "strike" | "striked" => s.marks.strike = on,
+            "super" => {
+                s.marks.sup = on;
+                s.marks.sub = false;
+            }
+            "sub" => {
+                s.marks.sub = on;
+                s.marks.sup = false;
+            }
+            "nosupersub" => {
+                s.marks.sup = false;
+                s.marks.sub = false;
+            }
+            "scaps" => s.marks.small_caps = on,
+            "caps" => s.marks.caps = on,
+            "fs" => s.marks.size = n as f32 / 2.0,
+            "expndtw" => s.marks.spacing = util::twips_to_pt(n as f32),
+            "cf" => s.marks.color = if n > 0 { self.colors.get(n as usize).cloned().unwrap_or_default() } else { String::new() },
+            "highlight" | "cb" | "chcbpat" => s.marks.highlight = if n > 0 { self.colors.get(n as usize).cloned().unwrap_or_default() } else { String::new() },
+            // Paragraph formatting.
+            "pard" => {
+                s.style = 0;
+                s.align.clear();
+                s.indent_left = 0.0;
+                s.indent_right = 0.0;
+                s.indent_first = 0.0;
+                s.space_before = None;
+                s.space_after = None;
+                s.line_height = None;
+                s.in_table = false;
+                s.list_level = None;
+                s.shading.clear();
+            }
+            "ql" => s.align.clear(),
+            "qc" => s.align = "center".into(),
+            "qr" => s.align = "right".into(),
+            "qj" | "qd" => s.align = "justify".into(),
+            "li" => s.indent_left = util::twips_to_pt(n as f32),
+            "ri" => s.indent_right = util::twips_to_pt(n as f32),
+            "fi" => s.indent_first = util::twips_to_pt(n as f32),
+            "sb" => s.space_before = Some(util::twips_to_pt(n as f32)),
+            "sa" => s.space_after = Some(util::twips_to_pt(n as f32)),
+            "sl" => s.line_height = if n > 0 { Some(util::round2(n as f32 / 240.0)) } else { None },
+            "ilvl" => s.list_level = Some(n.clamp(0, 8) as u8),
+            "ls" => {
+                if s.list_level.is_none() {
+                    s.list_level = Some(0);
+                }
+            }
+            "intbl" => s.in_table = true,
+            "cbpat" => s.shading = self.colors.get(n as usize).cloned().unwrap_or_default(),
+            // Text.
+            "par" => self.end_paragraph(true),
+            "line" => self.inline(Inline::Break),
+            "tab" => self.inline(Inline::Tab),
+            "page" => {
+                self.end_paragraph(false);
+                self.flow().blocks.push(Block::PageBreak);
+            }
+            "sect" => {
+                self.end_paragraph(false);
+            }
+            "emdash" => self.text_str("—"),
+            "endash" => self.text_str("–"),
+            "bullet" => self.text_str("•"),
+            "lquote" => self.text_str("‘"),
+            "rquote" => self.text_str("’"),
+            "ldblquote" => self.text_str("“"),
+            "rdblquote" => self.text_str("”"),
+            "chpgn" => self.inline(Inline::Field { field: "page".into() }),
+            "chdate" => self.inline(Inline::Field { field: "date".into() }),
+            // Tables.
+            "trowd" => {
+                self.flow().cell_defs.clear();
+            }
+            "clmgf" => self.cell_def().hmerge_first = true,
+            "clmrg" => self.cell_def().hmerge = true,
+            "clvmgf" => self.cell_def().vmerge_first = true,
+            "clvmrg" => self.cell_def().vmerge = true,
+            "clcbpat" => self.cell_def().shading = n,
+            "cellx" => {
+                let pending = self.pending_cell.take().unwrap_or_default();
+                self.flow().cell_defs.push(CellDef { right: util::twips_to_pt(n as f32), ..pending });
+            }
+            "cell" => self.end_cell(),
+            "row" => self.end_row(),
+            // Pictures.
+            "pngblip" => self.pict_kind("png"),
+            "jpegblip" => self.pict_kind("jpeg"),
+            "emfblip" => self.pict_kind("emf"),
+            "wmetafile" => self.pict_kind("wmf"),
+            "picw" => self.with_pict(|p| p.width = n as f32),
+            "pich" => self.with_pict(|p| p.height = n as f32),
+            "picwgoal" => self.with_pict(|p| p.goal_w = util::twips_to_pt(n as f32)),
+            "pichgoal" => self.with_pict(|p| p.goal_h = util::twips_to_pt(n as f32)),
+            "picscalex" => self.with_pict(|p| p.scale_x = n as f32),
+            "picscaley" => self.with_pict(|p| p.scale_y = n as f32),
+            "bin" => {
+                // Binary picture data: skip n bytes.
+                self.pos = (self.pos + n.max(0) as usize).min(self.text.len());
+            }
+            _ => {}
+        }
+    }
+
+    fn cell_def(&mut self) -> &mut CellDef {
+        self.pending_cell.get_or_insert_with(CellDef::default)
+    }
+
+    fn pict_kind(&mut self, kind: &'static str) {
+        self.with_pict(|p| p.kind = kind);
+    }
+
+    fn with_pict(&mut self, change: impl FnOnce(&mut Pict)) {
+        if let Some(p) = self.pict.as_mut() {
+            change(p);
+        }
+    }
+
+    fn flush_bytes(&mut self) {
+        if self.bytes.is_empty() {
+            return;
+        }
+        let bytes = std::mem::take(&mut self.bytes);
+        let encoding = self.fonts.get(&self.state.font).map(|(_, e)| *e).filter(|e| *e != encoding_rs::WINDOWS_1252).unwrap_or(self.encoding);
+        let text = encoding.decode_without_bom_handling(&bytes).0.into_owned();
+        self.text_str(&text);
+    }
+
+    fn text_str(&mut self, text: &str) {
+        for c in text.chars() {
+            self.text_char(c);
+        }
+    }
+
+    fn text_char(&mut self, c: char) {
+        match self.state.dest.clone() {
+            Dest::RevTable => {
+                if c == ';' {
+                    let name = std::mem::take(&mut self.author_entry).trim().to_string();
+                    self.authors.push(name);
+                } else {
+                    self.author_entry.push(c);
+                }
+            }
+            Dest::AtrfStart | Dest::AtrfEnd | Dest::AtnId | Dest::AtnAuthor | Dest::AtnRef => self.capture.push(c),
+            Dest::Text | Dest::FieldResult | Dest::Footnote | Dest::Header(_) | Dest::Annotation => {
+                if self.state.dest == Dest::FieldResult {
+                    match self.field_kind.last().cloned().flatten() {
+                        Some(kind) if !kind.starts_with("link:") => return,
+                        _ => {}
+                    }
+                }
+                let mut marks = self.state.marks.clone();
+                if matches!(self.state.dest, Dest::Text | Dest::FieldResult) {
+                    if let Some(id) = self.open_comments.last() {
+                        marks.comment = id.clone();
+                    }
+                }
+                if let Some(Some(kind)) = self.field_kind.last() {
+                    if let Some(link) = kind.strip_prefix("link:") {
+                        marks.link = link.to_string();
+                    }
+                }
+                let flow = self.flows.last_mut().expect("flow");
+                let mut buffer = [0u8; 4];
+                push_text(&mut flow.inlines, c.encode_utf8(&mut buffer), &marks);
+            }
+            Dest::FontTable => {
+                if c == ';' {
+                    let (id, name, charset) = std::mem::take(&mut self.font_entry);
+                    let encoding = charset_encoding(charset).unwrap_or(encoding_rs::WINDOWS_1252);
+                    self.fonts.insert(id, (name.trim().to_string(), encoding));
+                } else {
+                    self.font_entry.1.push(c);
+                }
+            }
+            Dest::ColorTable => {
+                if c == ';' {
+                    let (r, g, b, set) = std::mem::take(&mut self.color_entry);
+                    self.colors.push(if set { format!("#{r:02x}{g:02x}{b:02x}") } else { String::new() });
+                }
+            }
+            Dest::StyleSheet => {
+                if c == ';' {
+                    let (id, name) = std::mem::take(&mut self.style_entry);
+                    self.styles.insert(id, name.trim().to_string());
+                } else {
+                    self.style_entry.1.push(c);
+                }
+            }
+            Dest::Info(field) => {
+                let target = match field.as_str() {
+                    "title" => &mut self.doc.meta.title,
+                    "author" => &mut self.doc.meta.author,
+                    "subject" => &mut self.doc.meta.subject,
+                    "keywords" => &mut self.doc.meta.keywords,
+                    "doccomm" => &mut self.doc.meta.description,
+                    _ => return,
+                };
+                target.push(c);
+            }
+            Dest::Pict => {
+                if let Some(p) = self.pict.as_mut() {
+                    if c.is_ascii_hexdigit() {
+                        p.hex.push(c);
+                    }
+                }
+            }
+            Dest::FieldInstruction => self.field_instr.push(c),
+            Dest::ListText => self.list_text.push(c),
+            Dest::Skip | Dest::Field => {}
+        }
+    }
+
+    fn inline(&mut self, inline: Inline) {
+        if matches!(self.state.dest, Dest::Text | Dest::FieldResult | Dest::Footnote | Dest::Header(_)) {
+            self.flow().inlines.push(inline);
+        }
+    }
+
+    fn add_picture(&mut self, pict: Pict) {
+        let bytes: Vec<u8> = (0..pict.hex.len() / 2).filter_map(|i| u8::from_str_radix(&pict.hex[i * 2..i * 2 + 2], 16).ok()).collect();
+        if bytes.is_empty() || pict.kind == "wmf" || pict.kind == "emf" {
+            return;
+        }
+        let (mut w, mut h) = (pict.goal_w, pict.goal_h);
+        if w == 0.0 || h == 0.0 {
+            if let Some((pw, ph)) = util::image_size(&bytes) {
+                w = pw as f32 * 0.75;
+                h = ph as f32 * 0.75;
+            }
+        }
+        w *= pict.scale_x / 100.0;
+        h *= pict.scale_y / 100.0;
+        let _ = (pict.width, pict.height);
+        let image = Image { src: util::data_url(&bytes, pict.kind), width: util::round2(w), height: util::round2(h), ..Default::default() };
+        self.flow().inlines.push(Inline::Image(image));
+    }
+
+    fn make_paragraph(&mut self) -> Paragraph {
+        let s = &self.state;
+        let mut p = Paragraph {
+            style: "p".into(),
+            align: s.align.clone(),
+            indent_left: s.indent_left,
+            indent_right: s.indent_right,
+            indent_first: s.indent_first,
+            space_before: s.space_before,
+            space_after: s.space_after,
+            line_height: s.line_height,
+            shading: s.shading.clone(),
+            ..Default::default()
+        };
+        if let Some(name) = self.styles.get(&s.style) {
+            if let Some(mapped) = style_from_name(name) {
+                p.style = mapped.into();
+                p.space_before = None;
+                p.space_after = None;
+            }
+        }
+        let level = s.list_level;
+        if let Some(mut list) = self.pending_list.take().or_else(|| level.map(|_| ListInfo { ordered: false, level: 0, format: "disc".into(), start: 1, checked: None })) {
+            list.level = level.unwrap_or(0);
+            p.list = Some(list);
+            p.indent_left = 0.0;
+            p.indent_first = 0.0;
+        }
+        p.inlines = merge_runs(std::mem::take(&mut self.flow().inlines));
+        super::take_task_box(&mut p);
+        p
+    }
+
+    fn end_paragraph(&mut self, always: bool) {
+        if !matches!(self.state.dest, Dest::Text | Dest::FieldResult | Dest::Footnote | Dest::Header(_) | Dest::Annotation) && always {
+            return;
+        }
+        if !always && self.flow().inlines.is_empty() && self.pending_list.is_none() {
+            return;
+        }
+        let p = self.make_paragraph();
+        if self.state.in_table {
+            self.flow().cell.push(Block::Paragraph(p));
+        } else {
+            self.end_table();
+            self.flow().blocks.push(Block::Paragraph(p));
+        }
+    }
+
+    fn end_cell(&mut self) {
+        let has_text = !self.flow().inlines.is_empty();
+        if has_text || self.flow().cell.is_empty() {
+            let p = self.make_paragraph();
+            self.flow().cell.push(Block::Paragraph(p));
+        }
+        let flow = self.flow();
+        let blocks = std::mem::take(&mut flow.cell);
+        flow.row.cells.push(Cell { blocks, ..Default::default() });
+    }
+
+    fn end_row(&mut self) {
+        let colors = self.colors.clone();
+        let flow = self.flow();
+        let cells = std::mem::take(&mut flow.row.cells);
+        let defs = flow.cell_defs.clone();
+        let table = flow.table.get_or_insert_with(|| Table { borders: "grid".into(), ..Default::default() });
+        let mut row = Row::default();
+        let mut previous_right = 0.0;
+        let mut widths = Vec::new();
+        for (index, mut cell) in cells.into_iter().enumerate() {
+            let def = defs.get(index).cloned().unwrap_or_default();
+            widths.push(util::round2((def.right - previous_right).max(12.0)));
+            previous_right = def.right;
+            if def.shading > 0 {
+                cell.shading = colors.get(def.shading as usize).cloned().unwrap_or_default();
+            }
+            if def.hmerge {
+                if let Some(last) = row.cells.last_mut() {
+                    last.colspan += 1;
+                }
+                continue;
+            }
+            if def.vmerge {
+                // Find the cell above in the same column and grow it.
+                let column = index;
+                for above in table.rows.iter_mut().rev() {
+                    if let Some(target) = above.cells.get_mut(column) {
+                        target.rowspan += 1;
+                        break;
+                    }
+                }
+                continue;
+            }
+            row.cells.push(cell);
+        }
+        if table.widths.is_empty() {
+            table.widths = widths;
+        }
+        table.rows.push(row);
+    }
+
+    fn end_table(&mut self) {
+        let flow = self.flow();
+        if let Some(table) = flow.table.take() {
+            flow.blocks.push(Block::Table(table));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn basic_formatting_and_korean() {
+        let rtf = r"{\rtf1\ansi\ansicpg949{\fonttbl{\f0\fnil\fcharset129 Malgun Gothic;}}{\colortbl ;\red255\green0\blue0;}{\info{\title Demo}}\f0\fs24 \b Bold\b0  \cf1 red\cf0  \'c7\'d1\'b1\'db \u54620?\par\pard\qc Center\par}";
+        let doc = read(rtf).unwrap();
+        assert_eq!(doc.meta.title, "Demo");
+        let Block::Paragraph(p) = &doc.blocks[0] else { panic!() };
+        assert_eq!(p.plain(), "Bold red 한글 한");
+        assert!(matches!(&p.inlines[0], Inline::Text(r) if r.marks.bold && r.marks.size == 0.0));
+        assert_eq!(doc.look.font_size, 12.0);
+        assert!(p.inlines.iter().any(|i| matches!(i, Inline::Text(r) if r.marks.color == "#ff0000")));
+        let Block::Paragraph(p2) = &doc.blocks[1] else { panic!() };
+        assert_eq!(p2.align, "center");
+    }
+
+    #[test]
+    fn tables() {
+        let rtf = r"{\rtf1\ansi \trowd\cellx2000\cellx4000 \intbl A\cell B\cell\row \trowd\cellx2000\cellx4000\intbl C\cell D\cell\row\pard After\par}";
+        let doc = read(rtf).unwrap();
+        let Block::Table(t) = &doc.blocks[0] else { panic!("{:?}", doc.blocks) };
+        assert_eq!(t.rows.len(), 2);
+        assert_eq!(t.rows[1].cells.len(), 2);
+        assert!(matches!(&doc.blocks[1], Block::Paragraph(p) if p.plain() == "After"));
+    }
+}

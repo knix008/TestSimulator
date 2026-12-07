@@ -1,0 +1,222 @@
+// The horizontal ruler above the pages: ticks in the chosen unit, the page's left and right margins
+// (shaded; drag their edges to change them) and the paragraph's indents (the first-line triangle
+// on top, the left-indent triangle and the right-indent triangle below; drag to change them).
+// Alt while dragging: no snapping to the unit's steps.
+import { t } from '../i18n.js';
+import { MM, PT } from '../editor/docview.js';
+import * as fmt from '../editor/format.js';
+
+// Per unit: layout px per unit, the minor tick step, the labelled step (both in units), snap step.
+const UNIT = {
+  mm: { px: MM, minor: 2, major: 10, snap: 0.5, label: (v) => String(v) },
+  cm: { px: MM * 10, minor: 0.25, major: 1, snap: 0.05, label: (v) => String(v) },
+  in: { px: 96, minor: 0.125, major: 1, snap: 1 / 16, label: (v) => String(v) },
+  pt: { px: PT, minor: 6, major: 72, snap: 1, label: (v) => String(v) },
+};
+
+const round = (value, step) => Math.round(value / step) * step;
+const fmtValue = (px, unit) => {
+  const u = UNIT[unit] ?? UNIT.mm;
+  const v = px / u.px;
+  return `${Math.round(v * (unit === 'in' ? 100 : 10)) / (unit === 'in' ? 100 : 10)} ${unit}`;
+};
+
+/** The paragraph of the remembered caret, when it is a body paragraph (not in a table cell). */
+function caretBlock(view, range) {
+  if (!view || !range || !view.body.contains(range.startContainer)) return null;
+  const node = range.startContainer.nodeType === 3 ? range.startContainer.parentElement : range.startContainer;
+  const block = node?.closest?.('p, h1, h2, h3, h4, h5, h6, li, blockquote, pre, figcaption, div.caption');
+  if (!block || !view.body.contains(block) || block.closest('td, th, .toc')) return null;
+  return block;
+}
+
+/** The indents (layout px from the text area's left edge, and from its right edge for `right`). */
+function indentsOf(view, block) {
+  const cs = getComputedStyle(block);
+  const flowRect = view.body.getBoundingClientRect();
+  const rect = block.getBoundingClientRect();
+  const z = view.zoom || 1;
+  const left = (rect.left - flowRect.left) / z;
+  const right = (flowRect.right - rect.right) / z;
+  return { left, right, first: left + (parseFloat(cs.textIndent) || 0), ownLeft: parseFloat(cs.marginLeft) || 0, ownRight: parseFloat(cs.marginRight) || 0 };
+}
+
+let drag = null;
+
+/**
+ * Draws the ruler for `view` (null: an empty ruler). The page's x origin follows the page stack on
+ * screen, so the ruler stays true when the pages are scrolled sideways or zoomed.
+ */
+export function drawRuler(host, view, { unit = 'mm', lastRange = null } = {}) {
+  if (!host) return;
+  if (!host.querySelector('canvas')) {
+    host.innerHTML = '<canvas class="ruler-canvas"></canvas><div class="ruler-marks"></div><div class="ruler-tip" hidden></div>';
+  }
+  const canvas = host.querySelector('canvas');
+  const marks = host.querySelector('.ruler-marks');
+  const width = host.clientWidth;
+  const height = host.clientHeight;
+  const dpr = globalThis.devicePixelRatio || 1;
+  if (canvas.width !== Math.round(width * dpr) || canvas.height !== Math.round(height * dpr)) {
+    canvas.width = Math.round(width * dpr);
+    canvas.height = Math.round(height * dpr);
+    canvas.style.width = `${width}px`;
+    canvas.style.height = `${height}px`;
+  }
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, width, height);
+  if (!view || !view.doc || view.view === 'web' || !width) { marks.innerHTML = ''; host.dataset.empty = 'true'; return; }
+  delete host.dataset.empty;
+  const z = view.zoom || 1;
+  const p = view.pageSize();
+  const hostRect = host.getBoundingClientRect();
+  const stackRect = view.stack.getBoundingClientRect();
+  const x0 = stackRect.left - hostRect.left; // the page's left edge in ruler px
+  const px = (layout) => x0 + layout * z;
+  const cs = getComputedStyle(host);
+  const ink = cs.color || '#555';
+  const paper = cs.getPropertyValue('--ruler-paper').trim() || '#ffffff';
+  const margin = cs.getPropertyValue('--ruler-margin').trim() || 'rgba(0,0,0,.12)';
+  const band = { top: 4, bottom: height - 4 };
+  // The paper and its margins.
+  ctx.fillStyle = margin;
+  ctx.fillRect(px(0), band.top, p.width * z, band.bottom - band.top);
+  ctx.fillStyle = paper;
+  ctx.fillRect(px(p.left), band.top, (p.width - p.left - p.right) * z, band.bottom - band.top);
+  // The ticks, measured from the left margin (as in a word processor): negative to the left.
+  const u = UNIT[unit] ?? UNIT.mm;
+  ctx.strokeStyle = ink;
+  ctx.fillStyle = ink;
+  ctx.lineWidth = 1;
+  ctx.font = `${Math.max(8, Math.min(10, height * 0.42))}px ${cs.fontFamily || 'sans-serif'}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const step = u.minor * u.px;
+  // Thin out the labels when zoomed far out.
+  let labelEvery = u.major;
+  while (labelEvery * u.px * z < 28) labelEvery *= 2;
+  const startUnits = Math.ceil(-p.left / step) * u.minor;
+  const endUnits = (p.width - p.left) / u.px;
+  ctx.beginPath();
+  for (let value = startUnits; value <= endUnits + 1e-6; value = Math.round((value + u.minor) * 1e6) / 1e6) {
+    const x = Math.round(px(p.left + value * u.px)) + 0.5;
+    const isMajor = Math.abs(value / u.major - Math.round(value / u.major)) < 1e-6;
+    const isLabel = Math.abs(value / labelEvery - Math.round(value / labelEvery)) < 1e-6;
+    if (isLabel && value !== 0) {
+      ctx.fillText(u.label(Math.abs(Math.round(value * 100) / 100)), x, height / 2);
+      continue;
+    }
+    if (step * z < 3 && !isMajor) continue;
+    const len = isMajor ? height * 0.36 : Math.abs(value / (u.major / 2) - Math.round(value / (u.major / 2))) < 1e-6 ? height * 0.24 : height * 0.14;
+    ctx.moveTo(x, height / 2 - len / 2);
+    ctx.lineTo(x, height / 2 + len / 2);
+  }
+  ctx.stroke();
+  // The handles: margins (edges of the shaded area) and the paragraph's indents.
+  const block = caretBlock(view, lastRange);
+  const parts = [
+    `<span class="ruler-margin-edge" data-ruler="marginLeft" style="left:${px(p.left)}px" title="${t('ruler.marginLeft')}"></span>`,
+    `<span class="ruler-margin-edge" data-ruler="marginRight" style="left:${px(p.width - p.right)}px" title="${t('ruler.marginRight')}"></span>`,
+  ];
+  if (block) {
+    const ind = indentsOf(view, block);
+    parts.push(
+      `<span class="ruler-indent first" data-ruler="first" style="left:${px(p.left + ind.first)}px" title="${t('ruler.firstIndent')}"></span>`,
+      `<span class="ruler-indent left" data-ruler="left" style="left:${px(p.left + ind.left)}px" title="${t('ruler.leftIndent')}"></span>`,
+      `<span class="ruler-indent right" data-ruler="right" style="left:${px(p.width - p.right - ind.right)}px" title="${t('ruler.rightIndent')}"></span>`,
+    );
+  }
+  if (!drag) marks.innerHTML = parts.join('');
+}
+
+/** A press on the ruler: drags a margin edge or an indent marker. */
+export function rulerPointerDown(app, event) {
+  const handle = event.target.closest('[data-ruler]');
+  const view = app.view();
+  if (!handle || !view || event.button !== 0) return;
+  event.preventDefault();
+  const kind = handle.dataset.ruler;
+  const host = handle.closest('#ruler');
+  const tip = host.querySelector('.ruler-tip');
+  const z = view.zoom || 1;
+  const p = view.pageSize();
+  const unit = app.settings().unit;
+  const u = UNIT[unit] ?? UNIT.mm;
+  const range = app.lastRange();
+  const block = caretBlock(view, range);
+  const ind = block ? indentsOf(view, block) : null;
+  const startX = event.clientX;
+  const startLeft = parseFloat(handle.style.left);
+  // The value being dragged, in layout px, measured as the user sees it.
+  const origin = {
+    marginLeft: p.left,
+    marginRight: p.width - p.right,
+    first: p.left + (ind?.first ?? 0),
+    left: p.left + (ind?.left ?? 0),
+    right: p.width - p.right - (ind?.right ?? 0),
+  }[kind];
+  drag = { kind };
+  handle.classList.add('dragging');
+  handle.setPointerCapture?.(event.pointerId);
+  let value = origin;
+  const limit = (v) => {
+    switch (kind) {
+      case 'marginLeft': return Math.max(0, Math.min(p.width - p.right - 24 * MM, v));
+      case 'marginRight': return Math.max(p.left + 24 * MM, Math.min(p.width, v));
+      case 'first': return Math.max(0, Math.min(p.width - p.right - 12 * MM, v));
+      // The paragraph's own left margin cannot go below zero (a list keeps its own indent).
+      case 'left': return Math.max(origin - (ind?.ownLeft ?? 0), Math.min(p.width - p.right - 12 * MM, v));
+      default: return Math.max(p.left + 12 * MM, Math.min(origin + (ind?.ownRight ?? 0), v));
+    }
+  };
+  const describe = () => {
+    if (kind === 'marginLeft') return `${t('ruler.marginLeft')}: ${fmtValue(value, unit)}`;
+    if (kind === 'marginRight') return `${t('ruler.marginRight')}: ${fmtValue(p.width - value, unit)}`;
+    if (kind === 'right') return `${t('ruler.rightIndent')}: ${fmtValue(p.width - p.right - value, unit)}`;
+    return `${t(kind === 'first' ? 'ruler.firstIndent' : 'ruler.leftIndent')}: ${fmtValue(value - p.left, unit)}`;
+  };
+  const move = (e) => {
+    let v = origin + (e.clientX - startX) / z;
+    if (!e.altKey) {
+      // Snap the distance shown to the user (from the margin for indents, from the edge for margins).
+      const base = kind === 'marginLeft' ? 0 : kind === 'marginRight' ? p.width : kind === 'right' ? p.width - p.right : p.left;
+      v = base + round(v - base, u.snap * u.px);
+    }
+    value = limit(v);
+    handle.style.left = `${startLeft + (value - origin) * z}px`;
+    tip.hidden = false;
+    tip.textContent = describe();
+    tip.style.left = handle.style.left;
+  };
+  const up = () => {
+    handle.removeEventListener('pointermove', move);
+    handle.removeEventListener('pointerup', up);
+    handle.removeEventListener('pointercancel', up);
+    handle.classList.remove('dragging');
+    tip.hidden = true;
+    drag = null;
+    if (Math.abs(value - origin) < 0.01) { app.renderRuler(); return; }
+    const mm = (pxValue) => Math.round(pxValue / MM * 10) / 10;
+    const toPt = (pxValue) => Math.round(pxValue / PT * 10) / 10;
+    if (kind === 'marginLeft') app.changeModel('margins', (m) => { m.page.marginLeft = mm(value); });
+    else if (kind === 'marginRight') app.changeModel('margins', (m) => { m.page.marginRight = mm(p.width - value); });
+    else if (block && ind) {
+      if (range) { getSelection().removeAllRanges(); getSelection().addRange(range); }
+      const delta = value - origin;
+      app.edit('indent', (r) => {
+        if (kind === 'first') fmt.setIndent(r, 'first', toPt(ind.first + delta - ind.left));
+        else if (kind === 'left') {
+          // The hanging marker: the left indent moves, the first line stays where it is.
+          fmt.setIndent(r, 'left', Math.max(0, toPt(ind.ownLeft + delta)));
+          fmt.setIndent(r, 'first', toPt(ind.first - ind.left - delta));
+        } else fmt.setIndent(r, 'right', Math.max(0, toPt(ind.ownRight - delta)));
+      });
+      app.rememberRange();
+    }
+    app.renderRuler();
+  };
+  handle.addEventListener('pointermove', move);
+  handle.addEventListener('pointerup', up);
+  handle.addEventListener('pointercancel', up);
+}

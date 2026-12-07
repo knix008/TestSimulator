@@ -1,0 +1,102 @@
+//! Importers: each reads one family of files into the document model.
+
+pub mod csv;
+pub mod doc;
+pub mod docx;
+pub mod epub;
+pub mod html;
+pub mod markdown;
+pub mod odf;
+pub mod pages;
+pub mod ppt;
+pub mod pptx;
+pub mod rtf;
+pub mod sheet;
+pub mod text;
+
+use crate::model::{Inline, Marks, TextRun};
+
+/// Appends text, joining it to the previous run when the marks are the same.
+pub fn push_text(inlines: &mut Vec<Inline>, text: &str, marks: &Marks) {
+    if text.is_empty() {
+        return;
+    }
+    if let Some(Inline::Text(last)) = inlines.last_mut() {
+        if &last.marks == marks {
+            last.text.push_str(text);
+            return;
+        }
+    }
+    inlines.push(Inline::Text(TextRun { text: text.to_string(), marks: marks.clone() }));
+}
+
+/// Joins neighbouring runs with the same marks (after an importer pushed them one by one).
+pub fn merge_runs(inlines: Vec<Inline>) -> Vec<Inline> {
+    let mut out: Vec<Inline> = Vec::with_capacity(inlines.len());
+    for inline in inlines {
+        match inline {
+            Inline::Text(run) => push_text(&mut out, &run.text, &run.marks),
+            other => out.push(other),
+        }
+    }
+    out
+}
+
+/// Paragraph style id from a style name used by Word, LibreOffice, Pages and HTML.
+/// A task list item written as a list item that starts with a box character (Word, RTF, ODF).
+/// The box may be a run of its own (another font) with the space in the next run.
+pub fn take_task_box(p: &mut crate::model::Paragraph) {
+    let Some(list) = p.list.as_mut() else { return };
+    let Some(Inline::Text(run)) = p.inlines.first_mut() else { return };
+    let checked = match run.text.chars().next() {
+        Some('☐') => false,
+        Some('☑') | Some('☒') => true,
+        _ => return,
+    };
+    let rest = run.text.chars().skip(1).collect::<String>();
+    let followed_by_space = rest.starts_with(' ') || rest.starts_with('\u{a0}');
+    if rest.is_empty() {
+        p.inlines.remove(0);
+        match p.inlines.first_mut() {
+            Some(Inline::Text(next)) if next.text.starts_with(' ') || next.text.starts_with('\u{a0}') => {
+                next.text = next.text.chars().skip(1).collect();
+                if next.text.is_empty() {
+                    p.inlines.remove(0);
+                }
+            }
+            Some(Inline::Tab) => {
+                p.inlines.remove(0);
+            }
+            _ => {}
+        }
+    } else if followed_by_space {
+        run.text = rest.chars().skip(1).collect();
+        if run.text.is_empty() {
+            p.inlines.remove(0);
+        }
+    } else {
+        return;
+    }
+    list.checked = Some(checked);
+}
+
+pub fn style_from_name(name: &str) -> Option<&'static str> {
+    let lower = name.trim().to_ascii_lowercase().replace(['_', '-'], " ");
+    let compact = lower.replace(' ', "");
+    for level in 1..=6u8 {
+        let names = [format!("heading {level}"), format!("heading{level}"), format!("h{level}"), format!("제목 {level}"), format!("제목{level}")];
+        if names.iter().any(|n| *n == lower || n.replace(' ', "") == compact) {
+            return Some(["h1", "h2", "h3", "h4", "h5", "h6"][usize::from(level - 1)]);
+        }
+    }
+    Some(match compact.as_str() {
+        "title" | "제목" | "doctitle" => "title",
+        "subtitle" | "부제" | "부제목" => "subtitle",
+        "quote" | "quotations" | "blocktext" | "인용" | "인용문" | "blockquote" => "quote",
+        "intensequote" | "강한인용" | "강한인용문" => "intense",
+        "caption" | "캡션" => "caption",
+        "nospacing" | "간격없음" => "nospacing",
+        "code" | "sourcecode" | "htmlpreformatted" | "preformattedtext" | "plaintext" | "macrotext" | "codeblock" => "code",
+        _ => return None,
+    })
+}

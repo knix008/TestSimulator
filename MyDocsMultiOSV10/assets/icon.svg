@@ -1,0 +1,139 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <!-- the tile: a raised slab lit from the top left -->
+    <linearGradient id="face" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#5aa6ff"/>
+      <stop offset="0.5" stop-color="#2867e6"/>
+      <stop offset="1" stop-color="#16409f"/>
+    </linearGradient>
+    <radialGradient id="light" cx="0.28" cy="0.22" r="0.75">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.38"/>
+      <stop offset="0.6" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="side" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#123a8e"/>
+      <stop offset="1" stop-color="#081d52"/>
+    </linearGradient>
+    <linearGradient id="bevel" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.85"/>
+      <stop offset="0.45" stop-color="#ffffff" stop-opacity="0.15"/>
+      <stop offset="1" stop-color="#03123a" stop-opacity="0.55"/>
+    </linearGradient>
+    <linearGradient id="gloss" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.4"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <!-- the paper -->
+    <linearGradient id="page" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#d9e4f6"/>
+    </linearGradient>
+    <linearGradient id="under" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#dbe5f5"/>
+      <stop offset="1" stop-color="#a9bcdf"/>
+    </linearGradient>
+    <linearGradient id="fold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#e6eefb"/>
+      <stop offset="1" stop-color="#8ea6d2"/>
+    </linearGradient>
+    <!-- the ribbon -->
+    <linearGradient id="band" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ff8a65"/>
+      <stop offset="0.5" stop-color="#f4511e"/>
+      <stop offset="1" stop-color="#bf360c"/>
+    </linearGradient>
+    <linearGradient id="bandEnd" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#a83a12"/>
+      <stop offset="1" stop-color="#6d2108"/>
+    </linearGradient>
+    <linearGradient id="letters" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#ffe3d6"/>
+    </linearGradient>
+    <!-- the pen: a lit cylinder -->
+    <linearGradient id="pen" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#c77700"/>
+      <stop offset="0.3" stop-color="#ffe08a"/>
+      <stop offset="0.55" stop-color="#ffb21a"/>
+      <stop offset="1" stop-color="#a86200"/>
+    </linearGradient>
+    <linearGradient id="cap" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#b71c1c"/>
+      <stop offset="0.3" stop-color="#ff8a80"/>
+      <stop offset="0.55" stop-color="#ef5350"/>
+      <stop offset="1" stop-color="#8e1515"/>
+    </linearGradient>
+    <linearGradient id="ring" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#78909c"/>
+      <stop offset="0.3" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#607d8b"/>
+    </linearGradient>
+    <linearGradient id="wood" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#c9a66b"/>
+      <stop offset="0.35" stop-color="#fbe8c4"/>
+      <stop offset="1" stop-color="#b88f4f"/>
+    </linearGradient>
+    <filter id="ground" x="-30%" y="-200%" width="160%" height="500%">
+      <feGaussianBlur stdDeviation="22"/>
+    </filter>
+    <filter id="lift" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="14" dy="22" stdDeviation="16" flood-color="#06163f" flood-opacity="0.5"/>
+    </filter>
+    <filter id="near" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="6" dy="10" stdDeviation="8" flood-color="#2a1205" flood-opacity="0.45"/>
+    </filter>
+  </defs>
+
+  <!-- shadow on the ground -->
+  <ellipse cx="530" cy="972" rx="400" ry="34" fill="#000814" fill-opacity="0.55" filter="url(#ground)"/>
+  <!-- the slab: its side, then its top face -->
+  <rect x="72" y="100" width="880" height="880" rx="196" fill="url(#side)"/>
+  <rect x="72" y="56" width="880" height="880" rx="196" fill="url(#face)"/>
+  <rect x="72" y="56" width="880" height="880" rx="196" fill="url(#light)"/>
+  <rect x="84" y="68" width="856" height="856" rx="186" fill="none" stroke="url(#bevel)" stroke-width="16"/>
+  <path d="M268 56h488a196 196 0 0 1 196 196v110c-260 74-620 74-880 0V252A196 196 0 0 1 268 56z" fill="url(#gloss)"/>
+
+  <!-- a stack of pages, turned a little -->
+  <g transform="rotate(-6 512 500)">
+    <g filter="url(#lift)">
+      <path d="M332 214h320l136 136v472a28 28 0 0 1-28 28H332a28 28 0 0 1-28-28V242a28 28 0 0 1 28-28z" fill="url(#under)"/>
+      <path d="M316 198h320l136 136v472a28 28 0 0 1-28 28H316a28 28 0 0 1-28-28V226a28 28 0 0 1 28-28z" fill="url(#under)" stroke="#ffffff" stroke-opacity="0.6" stroke-width="3"/>
+      <path d="M300 182h320l136 136v472a28 28 0 0 1-28 28H300a28 28 0 0 1-28-28V210a28 28 0 0 1 28-28z" fill="url(#page)"/>
+      <path d="M620 182v108a28 28 0 0 0 28 28h108z" fill="url(#fold)"/>
+    </g>
+    <!-- a heading and lines of text -->
+    <rect x="340" y="280" width="220" height="40" rx="14" fill="#2463e0"/>
+    <rect x="340" y="362" width="340" height="22" rx="11" fill="#a9bcdd"/>
+    <rect x="340" y="414" width="300" height="22" rx="11" fill="#a9bcdd"/>
+    <rect x="340" y="466" width="330" height="22" rx="11" fill="#a9bcdd"/>
+    <rect x="340" y="756" width="250" height="22" rx="11" fill="#a9bcdd"/>
+  </g>
+
+  <!-- the MDOC ribbon, folded behind the page at both ends -->
+  <g filter="url(#lift)">
+    <path d="M168 560l70-14v170l-70 14 34-85z" fill="url(#bandEnd)"/>
+    <path d="M856 560l-70-14v170l70 14-34-85z" fill="url(#bandEnd)"/>
+    <rect x="212" y="530" width="600" height="176" rx="22" fill="url(#band)"/>
+    <rect x="212" y="530" width="600" height="70" rx="22" fill="#ffffff" fill-opacity="0.2"/>
+    <rect x="216" y="534" width="592" height="168" rx="19" fill="none" stroke="#ffffff" stroke-opacity="0.45" stroke-width="4"/>
+  </g>
+  <!-- extruded letters: the depth first, then the face -->
+  <g font-family="Segoe UI Black, Arial Black, Segoe UI, Arial, Helvetica, sans-serif" font-size="148" font-weight="900" text-anchor="middle">
+    <text x="524" y="680" fill="#5d1a05">MDOC</text>
+    <text x="522" y="678" fill="#6e2007">MDOC</text>
+    <text x="520" y="676" fill="#7f2709">MDOC</text>
+    <text x="518" y="674" fill="#902e0b">MDOC</text>
+    <text x="516" y="672" fill="#a1350d">MDOC</text>
+    <text x="514" y="670" fill="#b23c0f">MDOC</text>
+    <text x="512" y="668" fill="url(#letters)" stroke="#ffffff" stroke-width="2">MDOC</text>
+  </g>
+
+  <!-- the pen, resting on the page -->
+  <g transform="translate(716 300) rotate(35)" filter="url(#near)">
+    <rect x="-38" y="-210" width="76" height="320" rx="16" fill="url(#pen)"/>
+    <rect x="-38" y="-210" width="76" height="62" rx="16" fill="url(#cap)"/>
+    <rect x="-38" y="-152" width="76" height="18" fill="url(#ring)"/>
+    <path d="M-38 106h76l-38 92z" fill="url(#wood)"/>
+    <path d="M-14 162h28l-14 36z" fill="#37474f"/>
+  </g>
+</svg>

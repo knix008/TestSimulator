@@ -1,0 +1,32 @@
+# Build output
+target/
+dist/
+src-tauri/target/
+src-tauri/gen/
+crates/*/target/
+xtask/target/
+# The Rust core as WebAssembly (cargo xtask wasm; made by web, start, serve and test)
+public/docscore.wasm
+
+# Installers (cargo xtask build win / mac / linux / web / all)
+release/
+/MyDocs-*.exe
+/MyDocs-*.msi
+/MyDocs-*.dmg
+/MyDocs-*.deb
+/MyDocs-*.rpm
+/MyDocs-*.AppImage
+/MyDocs-Web-*.zip
+
+# Test runs (cargo xtask test)
+test-results/
+*.log
+
+# Editors and OS files
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+desktop.ini

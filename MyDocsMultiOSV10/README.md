@@ -1,0 +1,88 @@
+# MyDocs
+
+MyDocs is a word processor for Windows, macOS, Linux and the web browser. It edits page by page, like a desktop word processor, and starts documents from templates, like a page-layout app. The desktop app is built on Tauri 2. A Rust document engine, **docscore**, reads and writes every file format. It runs inside the desktop app and, in the browser, as WebAssembly. No Node.js is needed to build, run or test MyDocs.
+
+## What it does
+
+- **Opens these formats:**
+  - Word: `.docx`, `.docm`, `.dotx` and `.doc` (97–2003).
+  - Other word processors: `.rtf`, `.odt`, `.ott` and `.pages`.
+  - Web and text: `.html`, `.md`, `.txt`.
+  - Spreadsheets: `.csv`, `.tsv`, `.xlsx`, `.xls` and `.ods`.
+  - Presentations: `.pptx`, `.ppt` and `.odp`.
+  - `.epub` and pictures.
+- **Saves as:** its own `.mdoc` format, which keeps everything, plus `.docx`, `.odt`, `.rtf`, `.html`, `.md`, `.txt`, `.epub` and `.dotx`. It also exports PDF from the print window.
+- **Drag and drop:** dropping a file onto the window opens it. Dropping a picture onto a document inserts it.
+- **Editing:**
+  - Styles, character and paragraph formatting, lists and checklists.
+  - Tables: merge, split and sort.
+  - Pictures, shapes, equations and symbols.
+  - Links, bookmarks and cross-references.
+  - Footnotes and endnotes, and a table of contents.
+  - Headers and footers with fields.
+  - Page setup: paper, orientation, margins, columns, page colour and line numbers.
+- **Review:** tracked changes, comments with replies, spelling and word count.
+- **View:** print or web layout, focus mode, zoom, formatting marks, an outline and page thumbnails, and an inspector panel.
+- **Start page:** templates and recent files. Choosing one moves the window in 3D to the editor. There are 13 movements, plus random and none. Each can have its own duration, speed curve and depth. You choose one with a live preview, either on the start page or in Settings.
+- **Look and language:** 40 themes plus your own, and Korean or English.
+- **Undo and redo** cover every edit.
+
+The user's guide is [USERSGUIDE.md](USERSGUIDE.md). The full text is [doc/UsersGuide.md](doc/UsersGuide.md) in Korean and [doc/UsersGuide.en.md](doc/UsersGuide.en.md) in English. The app shows it in its own window (F1).
+
+## Requirements
+
+- Rust (stable), from https://rustup.rs.
+- The Tauri CLI, but only for installers and the desktop tests: `cargo install tauri-cli`.
+- The platform's WebView:
+  - Windows: WebView2. It comes with Windows 11.
+  - macOS: WebKit. Nothing to install.
+  - Linux: `libwebkit2gtk-4.1-dev` and the other Tauri prerequisites.
+- The browser tests need Microsoft Edge or Google Chrome.
+
+## Commands
+
+Run every command from this folder. `cargo xtask` is the project's own tool, written in Rust in `xtask/`.
+
+| Command | What it does |
+|---|---|
+| `cargo xtask start` | The desktop app, its page served from the sources (reload to see an edit) |
+| `cargo xtask serve [--dist]` | The web app in your browser, at http://127.0.0.1:1530 or the next free port |
+| `cargo xtask wasm [--force]` | The Rust core for the browser → `public/docscore.wasm` |
+| `cargo xtask web` | The web build → `dist/` |
+| `cargo xtask build <win\|mac\|linux\|web\|all>` | Installers, in `release/` and copied to this folder |
+| `cargo xtask icons` | `assets/icon.svg` and `assets/mdoc.svg` → every icon size and format |
+| `cargo xtask test [--only rust,gui,desktop] [--skip …] [--filter text]` | Every test, with a coloured summary |
+| `cargo xtask clean [--all]` | Deletes what builds and tests leave behind |
+
+The same jobs as double-clickable scripts:
+
+| Script | Builds |
+|---|---|
+| `build-win.cmd` | Windows installer (`MyDocs-Setup-<version>.exe`, NSIS) |
+| `build-mac.sh` | macOS app and `.dmg` (run on a Mac) |
+| `build-linux.sh` | `.deb`, `.rpm` and `.AppImage` (run on Linux) |
+| `build-web.cmd`, `build-web.sh` | The web app as a zip for any static web server |
+| `clean.cmd`, `clean.sh` | Back to the sources. These need no Rust; they delete the folders themselves |
+
+## Tests
+
+`cargo xtask test` runs three categories and ends with one summary table. Results are also written to `test-results/results.json` and `test-results/report.txt`.
+
+- **rust**: the docscore unit and integration tests, plus the WebAssembly ABI, the desktop backend and the xtask tool. Each one also checks that it builds without warnings. The Office fixtures in `crates/docscore/tests/fixtures` are real Word, Excel and PowerPoint files. `scripts/make-office-fixtures.ps1` made them.
+- **gui**: the app runs from its sources in a headless Edge or Chrome. `test/checks.js` drives it with about 175 checks. Every command in the menus and toolbars has a check of its own (`cmd <group> › <id>`), and a coverage check fails if a command is added without one. The rest cover editing, reviewing, layout, files, the start page, the screen change and the window.
+- **desktop** (Windows): the release app is built and started with a throw-away WebView2 profile. The same checks run inside it. Checks that drive in-page dialogs only run in the browser, because the desktop shows those dialogs as windows of their own; the desktop shows them as SKIP. Then it writes files to disk in every format and reads them back, and checks the dialog windows. Set `MYDOCS_E2E_EXE` to test an exe that is already built.
+
+## Layout
+
+| Folder | Contents |
+|---|---|
+| `crates/docscore` | The document model, every importer and exporter, templates, the editor bridge |
+| `crates/docscore-wasm` | docscore for the browser (a JSON ABI) |
+| `src-tauri` | The desktop app: windows, files, fonts, printing, window state |
+| `src` | The interface (plain JavaScript modules, no bundler) |
+| `doc` | The user's guide (Korean and English) |
+| `assets` | The program icon and the `.mdoc` file icon (SVG sources and every generated size) |
+| `test` | The GUI checks |
+| `xtask` | The project tool: dev server, builds, icons, tests |
+
+How the parts fit together is described in [ARCHITECTURE.md](ARCHITECTURE.md).

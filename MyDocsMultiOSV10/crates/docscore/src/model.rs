@@ -1,0 +1,584 @@
+//! The document model every importer produces and every exporter reads.
+//!
+//! It is also the JSON the editor exchanges with the core (camelCase fields).
+//! Lengths are points (1/72 inch) unless the name says otherwise; the page is in millimetres.
+//! A document is a list of blocks; a block is a paragraph, a table, a page break,
+//! a horizontal rule or a table of contents. Paragraph text is a list of inlines
+//! (text runs with marks, pictures, breaks, tabs, footnote references, fields).
+
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Document {
+    pub meta: Meta,
+    pub page: PageSetup,
+    pub blocks: Vec<Block>,
+    /// Header and footer of every page (the first page may have its own).
+    pub header: Vec<Block>,
+    pub footer: Vec<Block>,
+    pub first_header: Vec<Block>,
+    pub first_footer: Vec<Block>,
+    pub different_first: bool,
+    pub footnotes: Vec<Note>,
+    pub endnotes: Vec<Note>,
+    pub comments: Vec<Comment>,
+    pub look: Look,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Meta {
+    pub title: String,
+    pub subject: String,
+    pub author: String,
+    pub keywords: String,
+    pub description: String,
+    pub created: String,
+    pub modified: String,
+    pub language: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct PageSetup {
+    /// Paper size in millimetres, as laid out (landscape = width > height).
+    pub width: f32,
+    pub height: f32,
+    pub margin_top: f32,
+    pub margin_bottom: f32,
+    pub margin_left: f32,
+    pub margin_right: f32,
+    /// Distance of the header / footer from the paper edge (mm).
+    pub header_distance: f32,
+    pub footer_distance: f32,
+    pub columns: u8,
+    /// Gap between columns (mm).
+    pub column_gap: f32,
+    /// First page number.
+    pub start_number: u32,
+}
+
+impl Default for PageSetup {
+    fn default() -> Self {
+        PageSetup::a4()
+    }
+}
+
+impl PageSetup {
+    pub fn a4() -> Self {
+        PageSetup {
+            width: 210.0,
+            height: 297.0,
+            margin_top: 25.4,
+            margin_bottom: 25.4,
+            margin_left: 25.4,
+            margin_right: 25.4,
+            header_distance: 12.7,
+            footer_distance: 12.7,
+            columns: 1,
+            column_gap: 12.7,
+            start_number: 1,
+        }
+    }
+
+    pub fn landscape(&self) -> bool {
+        self.width > self.height
+    }
+}
+
+/// Page-wide look (Word's Design tab, Pages' document setup).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Look {
+    /// Background colour of the pages (#rrggbb, empty = white).
+    pub page_color: String,
+    /// Diagonal watermark text (empty = none).
+    pub watermark: String,
+    /// Border around every page (CSS-like "1pt solid #000", empty = none).
+    pub page_border: String,
+    /// Body font and size of the Normal style.
+    pub font: String,
+    pub font_size: f32,
+    /// Theme name used by the editor (colours of headings etc.).
+    pub theme: String,
+    pub line_numbers: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum Block {
+    Paragraph(Paragraph),
+    Table(Table),
+    PageBreak,
+    /// A section break that starts a new page with other page settings is kept as a page break plus the setup.
+    SectionBreak { page: PageSetup },
+    Rule,
+    /// Table of contents built from the headings (levels 1..=levels).
+    Toc { levels: u8 },
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Paragraph {
+    /// p, h1…h6, title, subtitle, quote, code, caption, intense (intense quote), nospacing.
+    pub style: String,
+    /// left, center, right, justify (empty = start).
+    pub align: String,
+    pub indent_left: f32,
+    pub indent_right: f32,
+    /// First-line indent; negative = hanging.
+    pub indent_first: f32,
+    /// Spacing before / after (pt); None = the style's.
+    pub space_before: Option<f32>,
+    pub space_after: Option<f32>,
+    /// Line spacing as a multiple of single (1.0, 1.15, 1.5, 2.0 …).
+    pub line_height: Option<f32>,
+    pub list: Option<ListInfo>,
+    /// Background colour (#rrggbb).
+    pub shading: String,
+    /// Border (CSS-like shorthand "1pt solid #000").
+    pub border: String,
+    pub page_break_before: bool,
+    pub keep_with_next: bool,
+    pub rtl: bool,
+    /// Bookmark name placed at the start of the paragraph.
+    pub bookmark: String,
+    pub inlines: Vec<Inline>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ListInfo {
+    pub ordered: bool,
+    /// 0-based nesting level.
+    pub level: u8,
+    /// decimal, lower-alpha, upper-alpha, lower-roman, upper-roman, decimal-leading-zero,
+    /// hangul, korean-hanja… for ordered; disc, circle, square, check, dash, arrow for bullets.
+    pub format: String,
+    pub start: u32,
+    /// Task list item: Some(checked).
+    pub checked: Option<bool>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum Inline {
+    Text(TextRun),
+    Image(Image),
+    /// Line break inside the paragraph (Shift+Enter).
+    Break,
+    Tab,
+    /// Reference to doc.footnotes (or doc.endnotes when `endnote`).
+    Note { id: String, endnote: bool },
+    /// page, pages, date, time, title, author, filename.
+    Field { field: String },
+    /// An equation as TeX-like text (shown with MathML in the editor).
+    Equation { tex: String },
+    /// A shape or text box drawn as SVG (Pages' shapes, Word's shapes).
+    Shape(Shape),
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct TextRun {
+    pub text: String,
+    #[serde(flatten)]
+    pub marks: Marks,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Marks {
+    #[serde(skip_serializing_if = "is_false")]
+    pub bold: bool,
+    #[serde(skip_serializing_if = "is_false")]
+    pub italic: bool,
+    /// Underline style: single, double, dotted, dashed, wavy (empty = none).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub underline: String,
+    #[serde(skip_serializing_if = "is_false")]
+    pub strike: bool,
+    #[serde(skip_serializing_if = "is_false")]
+    pub sup: bool,
+    #[serde(skip_serializing_if = "is_false")]
+    pub sub: bool,
+    #[serde(skip_serializing_if = "is_false")]
+    pub small_caps: bool,
+    #[serde(skip_serializing_if = "is_false")]
+    pub caps: bool,
+    #[serde(skip_serializing_if = "is_false")]
+    pub code: bool,
+    /// #rrggbb
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub color: String,
+    /// #rrggbb
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub highlight: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub font: String,
+    /// pt (0 = the paragraph style's)
+    #[serde(skip_serializing_if = "is_zero")]
+    pub size: f32,
+    /// Letter spacing (pt).
+    #[serde(skip_serializing_if = "is_zero")]
+    pub spacing: f32,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub link: String,
+    /// Comment id this text is attached to.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub comment: String,
+    /// Tracked change: inserted / deleted by (author|date).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ins: Option<Change>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub del: Option<Change>,
+}
+
+fn is_false(value: &bool) -> bool {
+    !*value
+}
+
+fn is_zero(value: &f32) -> bool {
+    *value == 0.0
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Change {
+    pub author: String,
+    pub date: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Image {
+    /// data: URL (image/png, image/jpeg, image/gif, image/svg+xml, image/webp, image/bmp).
+    pub src: String,
+    /// Shown size (pt); 0 = natural.
+    pub width: f32,
+    pub height: f32,
+    pub alt: String,
+    /// "" (in line with text), left, right (text wraps around).
+    pub float: String,
+    /// Caption shown under the picture (empty = none).
+    pub caption: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Shape {
+    /// rect, roundrect, ellipse, triangle, diamond, arrow, star, callout, line, textbox …
+    pub kind: String,
+    pub width: f32,
+    pub height: f32,
+    pub fill: String,
+    pub stroke: String,
+    pub stroke_width: f32,
+    pub text: String,
+    pub float: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Table {
+    pub rows: Vec<Row>,
+    /// Column widths (pt); empty = equal.
+    pub widths: Vec<f32>,
+    /// grid (all borders), none, horizontal (rows only), outer.
+    pub borders: String,
+    /// left, center, right.
+    pub align: String,
+    /// Named look: plain, grid, striped, header, dark, colorful …
+    pub style: String,
+    /// The first row repeats on each page (and is a header row).
+    pub header_rows: u32,
+    pub caption: String,
+}
+
+impl Table {
+    /// The cells laid out on the grid: each row has one slot per column, the cell in the
+    /// slot where it starts and None where a merged cell covers it.
+    pub fn grid(&self) -> Vec<Vec<Option<&Cell>>> {
+        let mut covered: Vec<usize> = Vec::new();
+        let mut out = Vec::new();
+        for row in &self.rows {
+            let mut line: Vec<Option<&Cell>> = Vec::new();
+            let mut cells = row.cells.iter();
+            let mut column = 0;
+            loop {
+                if covered.get(column).copied().unwrap_or(0) > 0 {
+                    covered[column] -= 1;
+                    line.push(None);
+                    column += 1;
+                    continue;
+                }
+                let Some(cell) = cells.next() else { break };
+                let span = cell.colspan.max(1) as usize;
+                for k in 0..span {
+                    if covered.len() <= column + k {
+                        covered.resize(column + k + 1, 0);
+                    }
+                    covered[column + k] = cell.rowspan.max(1) as usize - 1;
+                    line.push(if k == 0 { Some(cell) } else { None });
+                }
+                column += span;
+            }
+            // Slots still covered at the end of the row.
+            while column < covered.len() && covered[column] > 0 {
+                covered[column] -= 1;
+                line.push(None);
+                column += 1;
+            }
+            out.push(line);
+        }
+        let columns = out.iter().map(|l| l.len()).max().unwrap_or(0);
+        for line in &mut out {
+            line.resize(columns, None);
+        }
+        out
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Row {
+    pub cells: Vec<Cell>,
+    /// Minimum height (pt, 0 = auto).
+    pub height: f32,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Cell {
+    pub blocks: Vec<Block>,
+    pub colspan: u32,
+    pub rowspan: u32,
+    pub shading: String,
+    /// top, middle, bottom
+    pub valign: String,
+}
+
+impl Default for Cell {
+    fn default() -> Self {
+        Cell { blocks: Vec::new(), colspan: 1, rowspan: 1, shading: String::new(), valign: String::new() }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Note {
+    pub id: String,
+    pub blocks: Vec<Block>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Comment {
+    pub id: String,
+    pub author: String,
+    pub date: String,
+    pub text: String,
+    pub done: bool,
+    /// Replies (same shape, no nesting below one level).
+    pub replies: Vec<Comment>,
+}
+
+// ───────────────────────── helpers used by importers and exporters
+
+impl Paragraph {
+    pub fn styled(style: &str, inlines: Vec<Inline>) -> Self {
+        Paragraph { style: style.into(), inlines, ..Default::default() }
+    }
+
+    pub fn text(style: &str, text: &str) -> Self {
+        Paragraph::styled(style, if text.is_empty() { Vec::new() } else { vec![Inline::text(text)] })
+    }
+
+    /// The plain text of the paragraph (tabs as \t, breaks as \n).
+    pub fn plain(&self) -> String {
+        let mut out = String::new();
+        for inline in &self.inlines {
+            match inline {
+                Inline::Text(run) if run.marks.del.is_none() => out.push_str(&run.text),
+                Inline::Tab => out.push('\t'),
+                Inline::Break => out.push('\n'),
+                Inline::Shape(shape) => out.push_str(&shape.text),
+                _ => {}
+            }
+        }
+        out
+    }
+
+    /// Heading level 1..=6 (title counts as 0 = not a heading).
+    pub fn heading_level(&self) -> Option<u8> {
+        let style = self.style.as_bytes();
+        if style.len() == 2 && style[0] == b'h' && (b'1'..=b'6').contains(&style[1]) {
+            Some(style[1] - b'0')
+        } else {
+            None
+        }
+    }
+}
+
+impl Inline {
+    pub fn text(text: &str) -> Self {
+        Inline::Text(TextRun { text: text.into(), marks: Marks::default() })
+    }
+
+    pub fn marked(text: &str, marks: Marks) -> Self {
+        Inline::Text(TextRun { text: text.into(), marks })
+    }
+}
+
+impl Block {
+    pub fn para(style: &str, text: &str) -> Self {
+        Block::Paragraph(Paragraph::text(style, text))
+    }
+}
+
+impl Document {
+    pub fn new() -> Self {
+        Document { look: Look { font: String::new(), font_size: 11.0, ..Default::default() }, ..Default::default() }
+    }
+
+    /// Every paragraph of the body, tables included (document order).
+    pub fn paragraphs(&self) -> Vec<&Paragraph> {
+        let mut out = Vec::new();
+        collect_paragraphs(&self.blocks, &mut out);
+        out
+    }
+
+    /// The document as plain text (paragraphs on lines, table cells separated by tabs).
+    pub fn plain_text(&self) -> String {
+        let mut out = String::new();
+        plain_blocks(&self.blocks, &mut out);
+        out
+    }
+}
+
+pub fn collect_paragraphs<'a>(blocks: &'a [Block], out: &mut Vec<&'a Paragraph>) {
+    for block in blocks {
+        match block {
+            Block::Paragraph(p) => out.push(p),
+            Block::Table(table) => {
+                for row in &table.rows {
+                    for cell in &row.cells {
+                        collect_paragraphs(&cell.blocks, out);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+fn plain_blocks(blocks: &[Block], out: &mut String) {
+    for block in blocks {
+        match block {
+            Block::Paragraph(p) => {
+                out.push_str(&p.plain());
+                out.push('\n');
+            }
+            Block::Table(table) => {
+                for row in &table.rows {
+                    let cells: Vec<String> = row
+                        .cells
+                        .iter()
+                        .map(|cell| {
+                            let mut text = String::new();
+                            plain_blocks(&cell.blocks, &mut text);
+                            text.trim_end().replace('\n', " ")
+                        })
+                        .collect();
+                    out.push_str(&cells.join("\t"));
+                    out.push('\n');
+                }
+            }
+            Block::PageBreak | Block::SectionBreak { .. } => out.push('\u{c}'),
+            Block::Rule | Block::Toc { .. } => {}
+        }
+    }
+}
+
+/// Word, character and paragraph counts (Word's statistics dialog).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct Stats {
+    pub words: usize,
+    pub characters: usize,
+    pub characters_no_spaces: usize,
+    pub paragraphs: usize,
+    pub sentences: usize,
+    pub tables: usize,
+    pub images: usize,
+    pub headings: usize,
+    /// Minutes to read at 230 words a minute (rounded up).
+    pub reading_minutes: usize,
+}
+
+pub fn stats(doc: &Document) -> Stats {
+    let mut stats = Stats::default();
+    count_blocks(&doc.blocks, &mut stats);
+    stats.reading_minutes = stats.words.div_ceil(230);
+    stats
+}
+
+fn count_blocks(blocks: &[Block], stats: &mut Stats) {
+    for block in blocks {
+        match block {
+            Block::Paragraph(p) => {
+                let text = p.plain();
+                if !text.trim().is_empty() {
+                    stats.paragraphs += 1;
+                }
+                if p.heading_level().is_some() {
+                    stats.headings += 1;
+                }
+                count_text(&text, stats);
+                stats.images += p.inlines.iter().filter(|i| matches!(i, Inline::Image(_))).count();
+            }
+            Block::Table(table) => {
+                stats.tables += 1;
+                for row in &table.rows {
+                    for cell in &row.cells {
+                        count_blocks(&cell.blocks, stats);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Words are runs of letters/digits separated by spaces or punctuation; each CJK ideograph
+/// or kana counts as a word (as Word does), Hangul words are space separated.
+pub fn count_text(text: &str, stats: &mut Stats) {
+    let mut in_word = false;
+    for c in text.chars() {
+        if c == '\n' {
+            in_word = false;
+            continue;
+        }
+        stats.characters += 1;
+        if !c.is_whitespace() {
+            stats.characters_no_spaces += 1;
+        }
+        if is_ideograph(c) {
+            stats.words += 1;
+            in_word = false;
+        } else if c.is_whitespace() {
+            in_word = false;
+        } else if !in_word {
+            stats.words += 1;
+            in_word = true;
+        }
+        if matches!(c, '.' | '!' | '?' | '。' | '？' | '！') {
+            stats.sentences += 1;
+        }
+    }
+}
+
+fn is_ideograph(c: char) -> bool {
+    matches!(c as u32, 0x3040..=0x30FF | 0x3400..=0x4DBF | 0x4E00..=0x9FFF | 0xF900..=0xFAFF)
+}

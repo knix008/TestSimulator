@@ -1,0 +1,197 @@
+// Preferences: one object in localStorage ("mydocs.settings"), always read through normalizeSettings
+// so a missing, old or broken value falls back to its default.
+import { THEME_IDS, normalizeCustom } from '../themes.js';
+
+export const STORAGE_KEY = 'mydocs.settings';
+
+export const ANIMATION_INTERVALS = [0, 15, 30, 60, 120, 300];
+export const ANIMATIONS = [
+  'aurora', 'waves', 'particles', 'constellation', 'bubbles', 'gridflow', 'flowchart', 'starfield', 'rain', 'snow',
+  'fireflies', 'ripples', 'coderain', 'hexagons', 'orbits', 'lava', 'spiral', 'confetti', 'nodes', 'ribbons',
+  'bezier', 'shapes', 'mesh', 'selection',
+];
+/** Units for page sizes and margins in the dialogs. */
+export const UNITS = ['mm', 'cm', 'in', 'pt'];
+export const LEFT_TABS = ['outline', 'pages', 'find'];
+export const RIGHT_TABS = ['format', 'layout', 'document', 'review'];
+/** The 3D transitions between the start page and the editor (ui/transition.js). */
+// The screen change between the start page and the editor (ui/transition.js plays them).
+export const TRANSITIONS = ['flip', 'flipUp', 'cube', 'cubeUp', 'carousel', 'door', 'swing', 'page', 'fold', 'zoom', 'tilt', 'spin', 'slide', 'random', 'none'];
+export const TRANSITION_EASES = ['smooth', 'soft', 'snappy', 'spring', 'linear'];
+export const TRANSITION_DEPTHS = ['near', 'normal', 'far'];
+export const SAVE_FORMATS = ['mdoc', 'docx', 'odt', 'rtf', 'html', 'md', 'txt'];
+export const PAPERS = {
+  a4: [210, 297], a5: [148, 210], a3: [297, 420], b5: [176, 250], b4: [250, 353], letter: [215.9, 279.4], legal: [215.9, 355.6], executive: [184.2, 266.7], tabloid: [279.4, 431.8],
+};
+
+export const DEFAULTS = Object.freeze({
+  language: 'ko',
+  theme: 'light',
+  customTheme: null,
+  // UI font
+  fontFamily: '',
+  fontSize: 13,
+  fontWeight: 400,
+  fontStyle: 'normal',
+  // new documents
+  docFont: '',
+  docFontSize: 11,
+  paper: 'a4',
+  unit: 'mm',
+  author: '',
+  saveFormat: 'mdoc',
+  autosaveMinutes: 0,
+  restoreSession: true,
+  spellcheck: true,
+  smartQuotes: false,
+  // view
+  zoom: 1,
+  view: 'print',
+  showRuler: true,
+  showMarks: false,
+  showStatusBar: true,
+  leftOpen: true,
+  rightOpen: true,
+  leftTab: 'outline',
+  rightTab: 'format',
+  leftWidth: 240,
+  rightWidth: 300,
+  pageGap: 24,
+  trackChanges: false,
+  // start page
+  showStartPage: true,
+  startShowRecent: true,
+  startShowBackground: true,
+  startRecentCount: 12,
+  startCardOpacity: 82,
+  startLayout: null,
+  transition: 'flip',
+  transitionMs: 650,
+  transitionEase: 'smooth',
+  transitionDepth: 'normal',
+  transitionBack: true,
+  startShowTransition: true,
+  backgroundKind: 'animated',
+  animation: 'aurora',
+  animationSpeed: 100,
+  animationRandom: false,
+  animationInterval: 0,
+  // the user's guide window
+  guideLanguage: '',
+  guideSize: 100,
+});
+
+const number = (value, fallback, min, max) => {
+  const n = Number(value);
+  return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;
+};
+const oneOf = (value, list, fallback) => (list.includes(value) ? value : fallback);
+const bool = (value, fallback) => (typeof value === 'boolean' ? value : fallback);
+const text = (value, fallback) => (typeof value === 'string' ? value : fallback);
+
+export function normalizeSettings(raw) {
+  const r = raw && typeof raw === 'object' ? raw : {};
+  const d = DEFAULTS;
+  return {
+    language: oneOf(r.language, ['ko', 'en'], d.language),
+    theme: oneOf(r.theme, THEME_IDS, d.theme),
+    customTheme: r.customTheme ? normalizeCustom(r.customTheme) : null,
+    fontFamily: text(r.fontFamily, d.fontFamily),
+    fontSize: number(r.fontSize, d.fontSize, 10, 20),
+    fontWeight: number(r.fontWeight, d.fontWeight, 100, 900),
+    fontStyle: oneOf(r.fontStyle, ['normal', 'italic'], d.fontStyle),
+    docFont: text(r.docFont, d.docFont),
+    docFontSize: number(r.docFontSize, d.docFontSize, 6, 72),
+    paper: oneOf(r.paper, Object.keys(PAPERS), d.paper),
+    unit: oneOf(r.unit, UNITS, d.unit),
+    author: text(r.author, d.author),
+    saveFormat: oneOf(r.saveFormat, SAVE_FORMATS, d.saveFormat),
+    autosaveMinutes: number(r.autosaveMinutes, d.autosaveMinutes, 0, 60),
+    restoreSession: bool(r.restoreSession, d.restoreSession),
+    spellcheck: bool(r.spellcheck, d.spellcheck),
+    smartQuotes: bool(r.smartQuotes, d.smartQuotes),
+    zoom: number(r.zoom, d.zoom, 0.25, 4),
+    view: oneOf(r.view, ['print', 'web', 'focus'], d.view),
+    showRuler: bool(r.showRuler, d.showRuler),
+    showMarks: bool(r.showMarks, d.showMarks),
+    showStatusBar: bool(r.showStatusBar, d.showStatusBar),
+    leftOpen: bool(r.leftOpen, d.leftOpen),
+    rightOpen: bool(r.rightOpen, d.rightOpen),
+    leftTab: oneOf(r.leftTab, LEFT_TABS, d.leftTab),
+    rightTab: oneOf(r.rightTab, RIGHT_TABS, d.rightTab),
+    leftWidth: number(r.leftWidth, d.leftWidth, 160, 520),
+    rightWidth: number(r.rightWidth, d.rightWidth, 240, 560),
+    pageGap: number(r.pageGap, d.pageGap, 8, 64),
+    trackChanges: bool(r.trackChanges, d.trackChanges),
+    showStartPage: bool(r.showStartPage, d.showStartPage),
+    startShowRecent: bool(r.startShowRecent, d.startShowRecent),
+    startShowBackground: bool(r.startShowBackground, d.startShowBackground),
+    startRecentCount: number(r.startRecentCount, d.startRecentCount, 3, 30),
+    startCardOpacity: number(r.startCardOpacity, d.startCardOpacity, 20, 100),
+    startLayout: r.startLayout && typeof r.startLayout === 'object' ? r.startLayout : null,
+    transition: oneOf(r.transition, TRANSITIONS, d.transition),
+    transitionMs: number(r.transitionMs, d.transitionMs, 200, 2000),
+    transitionEase: oneOf(r.transitionEase, TRANSITION_EASES, d.transitionEase),
+    transitionDepth: oneOf(r.transitionDepth, TRANSITION_DEPTHS, d.transitionDepth),
+    transitionBack: bool(r.transitionBack, d.transitionBack),
+    startShowTransition: bool(r.startShowTransition, d.startShowTransition),
+    backgroundKind: oneOf(r.backgroundKind, ['animated', 'still'], d.backgroundKind),
+    animation: oneOf(r.animation, ANIMATIONS, d.animation),
+    animationSpeed: number(r.animationSpeed, d.animationSpeed, 0, 300),
+    animationRandom: bool(r.animationRandom, d.animationRandom),
+    animationInterval: oneOf(Number(r.animationInterval), ANIMATION_INTERVALS, d.animationInterval),
+    guideLanguage: oneOf(r.guideLanguage, ['', 'ko', 'en'], d.guideLanguage),
+    guideSize: number(r.guideSize, d.guideSize, 50, 250),
+  };
+}
+
+export function loadSettings(storage) {
+  try {
+    return normalizeSettings(JSON.parse(storage?.getItem(STORAGE_KEY) ?? 'null'));
+  } catch {
+    return normalizeSettings(null);
+  }
+}
+
+export function storeSettings(storage, settings) {
+  try {
+    storage?.setItem(STORAGE_KEY, JSON.stringify(normalizeSettings(settings)));
+  } catch { /* storage full or blocked: settings live for this run */ }
+}
+
+/** First start after the installer: preferences back to their defaults (the token is used once). */
+export function resetForNewInstall(storage, token) {
+  if (!token || !storage) return;
+  const key = 'mydocs.installToken';
+  if (storage.getItem(key) === String(token)) return;
+  storage.removeItem(STORAGE_KEY);
+  storage.setItem(key, String(token));
+}
+
+/** The language chosen in the installer becomes the UI language. */
+export function applyInstallLanguage(storage, language) {
+  if (!language || !storage) return;
+  const settings = loadSettings(storage);
+  storeSettings(storage, { ...settings, language });
+}
+
+// ───────────────────────── recent files (desktop paths, browser names)
+
+const RECENT_KEY = 'mydocs.recent';
+export const MAX_RECENT = 30;
+
+export function loadRecent(storage) {
+  try {
+    const list = JSON.parse(storage?.getItem(RECENT_KEY) ?? '[]');
+    return Array.isArray(list) ? list.filter((item) => item && typeof item.path === 'string').slice(0, MAX_RECENT) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function storeRecent(storage, list) {
+  try { storage?.setItem(RECENT_KEY, JSON.stringify(list.slice(0, MAX_RECENT))); } catch { /* ignore */ }
+}
+
+/** The list with `item` first (same path once). */
+export const withRecent = (list, item) => [item, ...list.filter((other) => other.path !== item.path)].slice(0, MAX_RECENT);
