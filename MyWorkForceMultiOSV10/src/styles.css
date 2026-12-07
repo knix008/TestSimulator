@@ -1943,3 +1943,56 @@ tr.flagged td { background: color-mix(in srgb, var(--danger) 6%, transparent); }
 td.summary .flag-mark { vertical-align: -3px; margin-right: 4px; }
 .release-notes-text { width: 100%; min-height: 280px; font-family: ui-monospace, Consolas, monospace; font-size: 12px; resize: vertical; }
 .release-notes-tools { display: flex; justify-content: flex-end; margin: 4px 0 8px; }
+/* Reactions under comments (ui/reactions.js). */
+.reactions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 4px 0 2px; }
+.reactions .reaction { display: inline-flex; align-items: center; gap: 3px; height: 22px; padding: 0 7px; border: 1px solid var(--border); border-radius: 11px; background: var(--surface); color: var(--text); font-size: 12px; cursor: pointer; }
+.reactions .reaction.mine { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.reactions .reaction:disabled { cursor: default; }
+.reactions .reaction-emoji { font-size: 13px; line-height: 1; }
+.reaction-pick { position: relative; }
+.reaction-pick > summary { list-style: none; display: inline-flex; align-items: center; height: 22px; padding: 0 7px; border: 1px dashed var(--border); border-radius: 11px; color: var(--muted); font-size: 12px; cursor: pointer; }
+.reaction-pick > summary::-webkit-details-marker { display: none; }
+.reaction-pick .reaction-menu { position: absolute; z-index: 30; left: 0; top: 26px; display: flex; gap: 2px; padding: 4px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.16); }
+.reaction-pick .reaction-menu button { width: 30px; height: 28px; border: 0; border-radius: 6px; background: transparent; font-size: 16px; cursor: pointer; }
+.reaction-pick .reaction-menu button:hover { background: var(--hover); }
+/* Web links on an issue. */
+.web-links-head { display: flex; align-items: center; gap: 6px; margin: 14px 0 6px; font-size: 13px; }
+.link-row.web-link a { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--accent); }
+.link-row.web-link small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.web-link-add input[type="url"] { flex: 2; min-width: 0; }
+.web-link-add input:not([type]) { flex: 1; min-width: 0; }
+/* Labels of a project (components page). */
+.label-section { margin-top: 14px; }
+.label-section > header { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.label-section > header b { display: inline-flex; align-items: center; gap: 6px; }
+.label-row { display: grid; grid-template-columns: minmax(120px, 1fr) auto minmax(120px, 1fr) auto; align-items: center; gap: 8px; padding: 4px 0; border-top: 1px solid var(--line); }
+.label-row .label-rename { min-width: 0; }
+.label-chip { display: inline-flex; align-items: center; gap: 4px; padding: 1px 7px; border-radius: 10px; background: color-mix(in srgb, var(--accent) 10%, transparent); font-size: 12px; white-space: nowrap; }
+/* Issue list columns. */
+.column-pick { position: relative; }
+.column-pick > summary { list-style: none; }
+.column-pick > summary::-webkit-details-marker { display: none; }
+.column-pick .column-menu { position: absolute; z-index: 30; right: 0; top: calc(100% + 4px); display: grid; gap: 2px; min-width: 180px; padding: 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.16); }
+.column-pick .column-menu .small-button { margin-top: 6px; justify-self: start; }
+/* Archived workspaces in the navigation and their panel. */
+.nav-sub.archived .nav-sub-name { color: var(--muted); font-style: italic; }
+.archived-note { display: flex; align-items: center; gap: 6px; margin: 6px 0; padding: 6px 8px; border-radius: 6px; background: color-mix(in srgb, var(--muted) 12%, transparent); font-size: 12px; }
+.label-row .label-chip { justify-self: start; }
+.data td.col-labels { white-space: normal; min-width: 90px; }
+.data td.col-labels .label-chip { margin: 1px 0; }
+
+/* After a successful sign-in the window turns over like a card; the next window is on its back. */
+.flip-stage { perspective: 1400px; }
+.flip-card { display: grid; transform-style: preserve-3d; pointer-events: none; animation: login-flip 700ms cubic-bezier(.45, .05, .25, 1) forwards; }
+.flip-face { grid-area: 1 / 1; display: grid; place-items: center; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+.flip-face > .modal { margin: 0; }
+.flip-face.back { transform: rotateY(180deg); }
+@keyframes login-flip {
+  0% { transform: rotateY(0deg) scale(1); }
+  50% { transform: rotateY(90deg) scale(.94); }
+  100% { transform: rotateY(180deg) scale(1); }
+}
+.flip-stage.flip-done { transition: opacity 250ms ease; opacity: 0; }
+.login-greeting { width: min(360px, calc(100vw - 32px)); display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 28px 16px; text-align: center; font-size: 16px; }
+.login-greeting .avatar { width: 56px; height: 56px; font-size: 22px; }
+.login-greeting > svg { width: 40px; height: 40px; color: var(--accent); }

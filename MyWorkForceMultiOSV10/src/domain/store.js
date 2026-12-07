@@ -1,3 +1,4 @@
+import { toggleReactionOn } from './reactions.js';
 import { applyRules } from './automation.js';
 import { boardsFor, defaultFilters, defaultGadgets, defaultQueues, freshCatalog, ROLES } from './catalog.js';
 import { deliver, setNotice, upgradeNotices } from './notices.js';
@@ -1239,4 +1240,101 @@ export function activeSprint(project, boardId) {
   return project?.sprints.find((sprint) => sprint.boardId === boardId && sprint.state === 'active')
     || project?.sprints.find((sprint) => sprint.state === 'active')
     || null;
+}
+
+// ── Web links, work log changes and comment reactions ──
+
+/** A web address an issue points to (a design, a log, a ticket elsewhere): issue.webLinks [{ id, url, title, by, at }]. */
+export function addWebLink(ws, projectId, issueId, { url, title }, actorId) {
+  const project = mustProject(ws, projectId);
+  const issue = mustIssue(project, issueId);
+  assertPerm(ws, project, actorId, 'edit');
+  const address = String(url || '').trim();
+  if (!/^https?:\/\/[^\s"'<>]+$/i.test(address)) throw new Error('url-invalid');
+  issue.webLinks = Array.isArray(issue.webLinks) ? issue.webLinks : [];
+  if (issue.webLinks.some((link) => link.url === address)) return issue.webLinks.find((link) => link.url === address);
+  const link = { id: uid('wl'), url: address, title: String(title || '').trim(), by: actorId, at: nowIso() };
+  issue.webLinks.push(link);
+  pushHistory(issue, actorId, 'webLink', '', address);
+  issue.updated = link.at;
+  return link;
+}
+
+export function removeWebLink(ws, projectId, issueId, linkId, actorId) {
+  const project = mustProject(ws, projectId);
+  const issue = mustIssue(project, issueId);
+  assertPerm(ws, project, actorId, 'edit');
+  const link = (issue.webLinks || []).find((item) => item.id === linkId);
+  if (!link) throw new Error('not-found');
+  issue.webLinks = issue.webLinks.filter((item) => item.id !== linkId);
+  pushHistory(issue, actorId, 'webLink', link.url, '');
+  issue.updated = nowIso();
+}
+
+/**
+ * Changes a work log: how long, when, and its note. The writer changes their own; changing someone else's
+ * needs the right to delete. Time spent and the remaining estimate move by the difference.
+ */
+export function updateWorklog(ws, projectId, issueId, worklogId, { minutes, comment, started }, actorId) {
+  const project = mustProject(ws, projectId);
+  const issue = mustIssue(project, issueId);
+  assertPerm(ws, project, actorId, 'work');
+  const log = issue.worklogs.find((item) => item.id === worklogId);
+  if (!log) throw new Error('not-found');
+  if (log.authorId !== actorId) assertPerm(ws, project, actorId, 'delete');
+  const amount = minutes == null ? log.minutes : Math.round(Number(minutes));
+  if (!Number.isFinite(amount) || amount <= 0) throw new Error('summary-required');
+  const change = amount - log.minutes;
+  log.minutes = amount;
+  if (comment != null) log.comment = String(comment);
+  if (started) {
+    const at = Date.parse(started);
+    if (Number.isNaN(at)) throw new Error('date-invalid');
+    log.started = new Date(at).toISOString();
+  }
+  issue.timeSpent = Math.max(0, (Number(issue.timeSpent) || 0) + change);
+  if (issue.remainingEstimate != null) issue.remainingEstimate = Math.max(0, Number(issue.remainingEstimate) - change);
+  issue.updated = nowIso();
+  return log;
+}
+
+/** Turns one person's reaction to an issue comment on or off (reactions.js). Needs the right to comment. */
+export function reactToComment(ws, projectId, issueId, commentId, emoji, actorId) {
+  const project = mustProject(ws, projectId);
+  const issue = mustIssue(project, issueId);
+  assertPerm(ws, project, actorId, 'comment');
+  const comment = issue.comments.find((item) => item.id === commentId);
+  if (!comment) throw new Error('not-found');
+  return toggleReactionOn(comment, emoji, actorId);
+}
+
+/** The labels a project uses, with how many issues carry each, most used first. */
+export function projectLabels(project) {
+  const counts = new Map();
+  for (const issue of project?.issues || []) for (const label of issue.labels || []) counts.set(label, (counts.get(label) || 0) + 1);
+  return [...counts].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+}
+
+/**
+ * Renames a label on every issue of the project (merging it into another when that name is taken), or takes it
+ * off every issue when the new name is empty. Needs the project's administrator. Returns how many issues changed.
+ */
+export function renameLabel(ws, projectId, from, to, actorId) {
+  const project = mustProject(ws, projectId);
+  assertPerm(ws, project, actorId, 'admin');
+  const old = String(from || '').trim();
+  const name = String(to || '').trim().replace(/\s+/g, '-');
+  if (!old) throw new Error('name-required');
+  if (name === old) return 0;
+  let count = 0;
+  for (const issue of project.issues || []) {
+    if (!(issue.labels || []).includes(old)) continue;
+    const before = [...issue.labels];
+    const next = issue.labels.filter((label) => label !== old);
+    if (name && !next.includes(name)) next.splice(before.indexOf(old), 0, name);
+    issue.labels = next;
+    pushHistory(issue, actorId, 'labels', before, [...next]);
+    count += 1;
+  }
+  return count;
 }

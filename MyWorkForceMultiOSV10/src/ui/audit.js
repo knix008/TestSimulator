@@ -25,6 +25,7 @@ export const AUDIT_ACTIONS = [
   ['signout', 'user', '로그아웃', 'Signed out'],
   ['password-change', 'user', '자기 암호 바꿈', 'Own password changed'],
   ['save', 'user', '저장 (작업 변경)', 'Saved (work changed)'],
+  ['save-denied', 'user', '저장 거부 (권한 없음)', 'Save refused (no permission)'],
 ];
 
 export const actionLabel = (action) => {
@@ -50,6 +51,7 @@ export function auditSummary(entry, people = {}) {
     case 'password-change': return d.first ? L('처음 암호를 자기 암호로', 'first password replaced') : '';
     case 'database-connect': return `${d.from ? `${d.from} → ` : ''}${d.to || ''}${d.created ? ` · ${L('새로 만듦', 'created')}` : ''}${d.tls === false ? ` · ${L('TLS 꺼짐', 'TLS off')}` : ''}`;
     case 'encryption-key-view': return `${L('키 지문', 'fingerprint')} ${d.fingerprint || ''}`;
+    case 'save-denied': return d.reason || '';
     case 'save': {
       const parts = [];
       for (const [kind, words] of Object.entries(KIND_WORDS)) {

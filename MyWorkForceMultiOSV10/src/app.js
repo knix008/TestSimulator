@@ -59,10 +59,12 @@ import { plannerState, plannerStep } from './ui/planner.js';
 import { calendarOf, moduleOn } from './domain/services.js';
 import { parseCsvTable, parseXml } from './domain/requirements.js';
 import { releaseNotes } from './domain/releasenotes.js';
+import { reactToPageComment, archiveSpace, inArchivedSpace } from './domain/wiki.js';
 import { addColumn, addPage, addPersonalSpace, recordPageView, watchSpace, movePageToSpace, addRow, addShape, addSpace, attachPage, commentPage, copyPage, deletePageComment, canEditPage, canReadPage, deleteSpace, editPageComment, pageDescendants, resolvePageComment, updateSpace, expandPage, likePage, markEditing, movePage, pageByShare, purgePage, removePageFile, removeShape, restorePage, restoreTrashed, setPageAccess, setPageStatus, shareLink, updatePage, watchPage } from './domain/wiki.js';
 import { addArticle, addCalendar, addToken, addWebhook, authorizationUrl, csvIssueRows, decideApproval, deleteArticle, deleteToken, deleteWebhook, openApproval } from './domain/services.js';
 import { backgroundPace, backgroundSpeed, backgroundTransparency, loadSettings, PANEL_MAX, PANEL_MIN, rememberPath, saveSettings } from './domain/settings.js';
 import {
+  addWebLink, removeWebLink, updateWorklog, reactToComment, renameLabel, projectLabels,
   addAttachment, addComment, addComponent, addField, addGadget, addGroup, setLogin, addLink, addRule, addStatus, addTransition,
   addUser, addVersion, deleteUser, addWorklog, blankWorkspace, cloneIssue, completeSprint, createIssue, createSprint, deleteComment, ensureAdmin, updateProfile,
   canDeleteProject, deleteFilter, deleteIssue, deleteProject, deleteRule, deleteWorklog, findIssue, markAllRead, markRead, mergeProject, newProject,
@@ -131,6 +133,7 @@ const ERRORS = {
   'status-used': ['이 상태를 쓰는 이슈가 있습니다.', 'Issues still use this status.'],
   validator: ['이 전이의 검사를 통과하지 못했습니다.', 'That move failed its check.'],
   'approval-required': ['승인이 필요합니다.', 'This move needs approval.'],
+  'space-archived': ['보관한 작업 공간이라 바꿀 수 없습니다. 먼저 되살리세요.', 'The workspace is archived, so it cannot change. Bring it back first.'],
   'url-invalid': ['http 또는 https 주소여야 합니다.', 'Use an http or https address.'],
   password: ['암호가 맞지 않습니다.', 'That password does not match.'],
   conflict: ['다른 사람이 먼저 저장했습니다. 최신 내용을 다시 열었습니다.', 'Someone else saved first. The latest workspace is open.'],
@@ -1115,7 +1118,9 @@ function scheduleSave() {
         ws.mail.password = '';
       }
     }).catch((error) => {
-      if (error?.message !== 'conflict') { fail(error); return; }
+      // A conflict, or a change the data service refused (server/guard.mjs): take its copy again, or every
+      // later save would carry the refused change and be refused too.
+      if (error?.message !== 'conflict' && error?.message !== 'permission') { fail(error); return; }
       return loadWorkspace().then((loaded) => {
         ws = upgradeWorkspace(loaded.workspace || ws);
         paint();
@@ -1159,7 +1164,7 @@ function openRequested(request) {
     const page = (ws.articles || []).find((item) => item.id === request.pageId);
     ui.pageView = 'edit';
     ui.pageDraft = null;
-    ui.wikiEdit = Boolean(page && canEditPage(page, actor()));
+    ui.wikiEdit = Boolean(page && canEditPage(page, actor()) && !inArchivedSpace(ws, page));
     if (page) {
       ui.spaceId = page.spaceId;
       ui.wsOpen = { ...(ui.wsOpen || {}), [page.spaceId]: true };
@@ -2337,11 +2342,77 @@ function paint() {
   document.title = ctx.project ? `MyWorkspace — ${ctx.project.name}` : 'MyWorkspace';
 }
 
+/** How long the sign-in window takes to turn over, and how long the greeting stays when nothing follows it. */
+const FLIP_MS = 700;
+const GREETING_MS = 900;
+let flipTimer = 0;
+
+/** The face the sign-in window turns over to: the next window, or a short greeting when none follows. */
+function flipBackFace(ctx, kind) {
+  if (kind) {
+    const holder = document.createElement('div');
+    holder.innerHTML = renderModal(ctx);
+    decorateIcons(holder);
+    return holder.querySelector('.modal') || holder.firstElementChild;
+  }
+  const me = (ctx.ws?.users || []).find((user) => user.id === ui.loginUser);
+  const face = document.createElement('div');
+  face.className = 'modal login-greeting';
+  face.innerHTML = `${me ? avatarHtml(me) : icon('login')}<strong>${esc(me ? L(`${me.name} 님, 반갑습니다`, `Welcome, ${me.name}`) : L('로그인했습니다', 'Signed in'))}</strong>`;
+  return face;
+}
+
+/**
+ * After a successful sign-in the window turns over like a card: the next window (or a greeting) is on its back
+ * and comes round to the front. Returns false when there is no window to turn.
+ */
+function flipFromLogin(ctx, modal, kind) {
+  const running = modal.querySelector('.flip-card');
+  if (running && modal.querySelector('.flip-done')) return false;
+  if (running) {
+    // A window came after the turn began (the welcome, say): it takes the place of what is on the back.
+    running.querySelector('.flip-face.back').replaceChildren(flipBackFace(ctx, kind));
+    modal.dataset.kind = kind;
+    return true;
+  }
+  const front = modal.querySelector('.modal');
+  if (!front) return false;
+  const card = document.createElement('div');
+  card.className = 'flip-card';
+  const faceOf = (side, child) => { const face = document.createElement('div'); face.className = `flip-face ${side}`; face.append(child); return face; };
+  card.append(faceOf('front', front), faceOf('back', flipBackFace(ctx, kind)));
+  const back = document.createElement('div');
+  back.className = 'modal-back flip-stage';
+  back.append(card);
+  modal.replaceChildren(back);
+  modal.hidden = false;
+  modal.dataset.kind = kind;
+  const finish = () => {
+    flipTimer = 0;
+    const now = ui.modal?.kind || '';
+    if (now) {
+      modal.innerHTML = renderModal(context());
+      decorateIcons(modal);
+      modal.querySelector('input, textarea, select')?.focus();
+      syncLoginForms();
+      modal.dataset.kind = now;
+      return;
+    }
+    back.classList.add('flip-done');
+    flipTimer = setTimeout(() => { flipTimer = 0; if (!ui.modal) { modal.innerHTML = ''; modal.hidden = true; modal.dataset.kind = ''; } }, 250);
+  };
+  flipTimer = setTimeout(() => { flipTimer = setTimeout(finish, kind ? 0 : GREETING_MS); }, FLIP_MS);
+  return true;
+}
+
 function paintModal(ctx) {
   const modal = document.querySelector('#modal');
   if (!modal) return;
   const kind = ui.modal?.kind || '';
   if (modal.dataset.kind === kind) { syncLoginForms(); return; }
+  const turning = Boolean(modal.querySelector('.flip-card'));
+  if ((modal.dataset.kind === 'login' || turning) && ui.loginUser && kind !== 'login' && flipFromLogin(ctx, modal, kind)) return;
+  if (flipTimer) { clearTimeout(flipTimer); flipTimer = 0; }
   modal.innerHTML = kind ? renderModal(ctx) : '';
   decorateIcons(modal);
   modal.hidden = !kind;
@@ -2928,6 +2999,12 @@ function submitModal(form) {
       return;
     }
     if (modal.kind === 'field') { addField(ws, current.id, { name: value('name'), type: value('fieldType'), options: value('options') }, actor()); return; }
+    if (modal.kind === 'edit-worklog') {
+      const minutes = parseDuration(value('minutes'));
+      if (!minutes) throw new Error('summary-required');
+      updateWorklog(ws, current.id, modal.issueId, modal.id, { minutes, comment: value('comment'), started: value('started') ? `${value('started')}T09:00:00` : '' }, actor());
+      return;
+    }
     if (modal.kind === 'clone-issue') {
       const copy = cloneIssue(ws, current.id, modal.id, actor(), { summary: value('summary'), subtasks: data.has('subtasks'), links: data.has('links') });
       ui.issueId = copy.id;
@@ -3101,6 +3178,12 @@ function runConfirmed() {
     return;
   }
   if (modal.action === 'delete-issue') mutate(() => { deleteIssue(ws, project().id, ui.issueId, actor()); ui.issueId = null; ui.view = 'issues'; });
+  if (modal.action === 'delete-label') {
+    const label = modal.id || '';
+    let count = 0;
+    if (mutate(() => { count = renameLabel(ws, project().id, label, '', actor()); })) toast(L(`이슈 ${count}개에서 라벨을 뺐습니다.`, `Removed the label from ${count} issue(s).`));
+    return;
+  }
   if (modal.action === 'open-browser') {
     const url = ui.pendingUrl || '';
     ui.pendingUrl = '';
@@ -3439,7 +3522,7 @@ function onAction(el) {
     ui.pageSource = false;
     if (ui.pageCompare?.pageId !== el.dataset.id) ui.pageCompare = null;
     const page = (ws.articles || []).find((item) => item.id === el.dataset.id);
-    ui.wikiEdit = Boolean(page && canEditPage(page, actor()));
+    ui.wikiEdit = Boolean(page && canEditPage(page, actor()) && !inArchivedSpace(ws, page));
     if (page) {
       recordPageView(page, actor());
       if (ui.wikiEdit) markEditing(ws, page.id, actor(), true);
@@ -4374,6 +4457,43 @@ function onAction(el) {
     return;
   }
   if (name === 'remove-link') { mutate(() => removeLink(ws, current.id, ui.issueId, el.dataset.id, actor())); return; }
+  if (name === 'add-web-link') {
+    const url = document.querySelector('#web-link-url')?.value || '';
+    const title = document.querySelector('#web-link-title')?.value || '';
+    mutate(() => addWebLink(ws, current.id, ui.issueId, { url, title }, actor()));
+    return;
+  }
+  if (name === 'remove-web-link') { mutate(() => removeWebLink(ws, current.id, ui.issueId, el.dataset.id, actor())); return; }
+  if (name === 'reset-issue-columns') {
+    settings.issueColumns = ['type', 'status', 'priority', 'assignee', 'sprint', 'points'];
+    saveSettings();
+    paint();
+    return;
+  }
+  if (name === 'toggle-archived-spaces') { ui.showArchivedSpaces = !ui.showArchivedSpaces; paint(); return; }
+  if (name === 'archive-space') {
+    const on = Boolean(el.dataset.on);
+    if (mutate(() => archiveSpace(ws, el.dataset.id, on, actor(), isWorkspaceAdmin(ws.users.find((user) => user.id === actor()))))) {
+      if (on) ui.showArchivedSpaces = true;
+      toast(on ? L('작업 공간을 보관했습니다. 목록 아래 "보관한 작업 공간"에서 다시 엽니다.', 'The workspace is archived. Open it again from "Archived workspaces" below the list.') : L('작업 공간을 되살렸습니다.', 'The workspace is back.'));
+    }
+    return;
+  }
+  if (name === 'delete-label' && current) {
+    const label = el.dataset.id || '';
+    const count = current.issues.filter((issue) => (issue.labels || []).includes(label)).length;
+    confirm(L(`라벨 "${label}"을 이슈 ${count}개에서 뺄까요?`, `Remove the label "${label}" from ${count} issue(s)?`), 'delete-label', label, { ko: '빼기', en: 'Remove', glyph: 'trash', danger: true });
+    return;
+  }
+  if (name === 'edit-worklog') { ui.modal = { kind: 'edit-worklog', id: el.dataset.id, issueId: ui.issueId }; paint(); return; }
+  if (name === 'react') {
+    // A reaction on an issue comment or a page comment (domain/reactions.js).
+    const emoji = el.dataset.emoji;
+    el.closest('details')?.removeAttribute('open');
+    if (el.dataset.scope === 'page') mutate(() => reactToPageComment(ws, el.dataset.page, el.dataset.id, emoji, actor()));
+    else if (current) mutate(() => reactToComment(ws, current.id, ui.issueId, el.dataset.id, emoji, actor()));
+    return;
+  }
   if (name === 'toggle-watch') { mutate(() => toggleWatch(ws, current.id, ui.issueId, actor())); return; }
   if (name === 'toggle-vote') { mutate(() => toggleVote(ws, current.id, ui.issueId, actor())); return; }
   if (name === 'delete-component') {
@@ -4604,6 +4724,17 @@ function onChange(event) {
     if (el.dataset.setting !== 'showStartPage') paint();
     return;
   }
+  if (el.dataset.issueColumn) {
+    // The issue list's columns (ui/pages.js ISSUE_COLUMNS); the drop-down stays open while choosing.
+    const chosen = new Set(Array.isArray(settings.issueColumns) ? settings.issueColumns : []);
+    if (el.checked) chosen.add(el.dataset.issueColumn);
+    else chosen.delete(el.dataset.issueColumn);
+    settings.issueColumns = [...chosen];
+    saveSettings();
+    paint();
+    document.querySelector('details.column-pick')?.setAttribute('open', '');
+    return;
+  }
   if (el.matches('[data-week-start]')) {
     // The first day of the week: every calendar (and the main window, through the stored settings) follows it.
     settings.weekStart = weekStartKey(el.value);
@@ -4761,6 +4892,35 @@ function onChange(event) {
     const label = el.value.trim().replace(/\s+/g, '-');
     const ids = [...ui.selected];
     mutate(() => { for (const id of ids) { const issue = current.issues.find((item) => item.id === id); if (issue && !issue.labels.includes(label)) updateIssue(ws, current.id, id, { labels: [...issue.labels, label] }, actor()); } });
+    return;
+  }
+  if (el.dataset.labelRename != null && current) {
+    // Renames a label on every issue; a name already in use merges the two (store.js renameLabel).
+    const from = el.dataset.labelRename;
+    const to = el.value.trim();
+    if (!to || to === from) { el.value = from; return; }
+    let count = 0;
+    if (mutate(() => { count = renameLabel(ws, current.id, from, to, actor()); })) toast(L(`이슈 ${count}개의 라벨을 바꿨습니다.`, `Renamed the label on ${count} issue(s).`));
+    return;
+  }
+  if (['version', 'component', 'unlabel'].includes(el.dataset.bulk) && el.value && current) {
+    // Adds a fix version or a component to every chosen issue, or takes a label off them.
+    const value = el.value;
+    const ids = [...ui.selected];
+    const field = { version: 'fixVersionIds', component: 'componentIds', unlabel: 'labels' }[el.dataset.bulk];
+    let count = 0;
+    const done = mutate(() => {
+      for (const id of ids) {
+        const issue = current.issues.find((item) => item.id === id);
+        if (!issue) continue;
+        const list = issue[field] || [];
+        const next = el.dataset.bulk === 'unlabel' ? list.filter((item) => item !== value) : list.includes(value) ? list : [...list, value];
+        if (next.length === list.length && next.every((item, at) => item === list[at])) continue;
+        updateIssue(ws, current.id, id, { [field]: next }, actor());
+        count += 1;
+      }
+    });
+    if (done) toast(L(`이슈 ${count}개를 바꿨습니다.`, `Changed ${count} issue(s).`));
     return;
   }
   if (el.dataset.bulk === 'move' && el.value && current) {

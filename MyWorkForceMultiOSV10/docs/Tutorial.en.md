@@ -18,7 +18,7 @@ This is a hands-on course: you learn MyWorkspace by using it on the **Online sho
 
 ![The start page](../assets/guide/start.en.jpg)
 
-2. Press **Sign in** and enter the administrator account (`admin` the first time) and its password. At the first sign-in a window asks for a new password of 6 characters or more.
+2. Press **Sign in** and enter the administrator account (`admin` the first time) and its password. At the first sign-in a window asks for a new password of 6 characters or more. When the sign-in succeeds, the window turns over like a card and what is on its back (the new-password or welcome window, or a short greeting) comes to the front.
 3. **Close** (×) closes the sign-in window at any time. The guides, background, language and theme work without signing in.
 4. Drag the three lines (≡) left of a card's title to move the card, and the triangle of dots in its lower-right corner to resize it. **Auto arrange** in the top bar tidies them again.
 
@@ -294,6 +294,8 @@ This is a hands-on course: you learn MyWorkspace by using it on the **Online sho
 4. Open MyWorkspace Chatting with **Chatting** on the toolbar to talk with colleagues.
 
 **Check**: the bottom panel's **Notifications** tab shows the same notices.
+
+On an issue's **Links** tab, **Web links** attach web addresses (a design, a log, a ticket in another system) with a name; clicking one asks before opening the browser. The pencil on the **Work log** tab changes a log's time, day and note, and time spent and the remaining estimate move by the difference. **☺+** under a comment leaves a reaction (👍 ❤️ 🎉 😄 👀 🙏); choosing it again takes it back — page comments work the same way. Under **Components**, **Labels** lists the project's labels with their issue counts: renaming one changes it on every issue (a name already in use merges the two), and the trash button removes it everywhere. With several issues chosen in the issue list, the bar below also adds a fix version or a component and removes a label from all of them. **Columns** at the top right of the issue list picks the columns to show (reporter, epic, labels, due, created, votes, time spent and more); the choice stays. A workspace that is no longer needed is put away with **Archive the workspace** on its panel: nothing is deleted, it moves to **Archived workspaces** below the list, leaves search, and its pages can only be read until **Restore the workspace**.
 
 **Reports → Timesheet** shows the hours each person logged per day over the last 14 days and the issues behind them. **Release notes** on a version card in **Releases** writes up the finished issues grouped by type; edit it, then copy it or make it a page in a workspace. **Copy** on a page asks for the title and whether the pages under it come along; copies start as drafts.
 

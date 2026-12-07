@@ -328,7 +328,10 @@ function currentProjectNav(ctx) {
  */
 function workspaceNav(ctx) {
   const order = { personal: -1, company: 0, team: 1, project: 2 };
-  const spaces = visibleSpaces(ctx.ws, ctx.user.id).slice().sort((a, b) => (order[a.scope || 'company'] ?? 0) - (order[b.scope || 'company'] ?? 0));
+  const sorted = visibleSpaces(ctx.ws, ctx.user.id).slice().sort((a, b) => (order[a.scope || 'company'] ?? 0) - (order[b.scope || 'company'] ?? 0));
+  // Archived workspaces wait in their own folded group at the end (wiki.js archiveSpace).
+  const archived = sorted.filter((space) => space.archived);
+  const spaces = [...sorted.filter((space) => !space.archived), ...(ctx.ui.showArchivedSpaces ? archived : [])];
   const onPages = ctx.ui.view === 'knowledge';
   const openPage = onPages ? ctx.ui.articleId : '';
   const rows = spaces.map((space) => {
@@ -336,10 +339,10 @@ function workspaceNav(ctx) {
     const active = onPages && ctx.ui.spaceId === space.id && !ctx.ui.articleId;
     const count = pagesIn(ctx.ws, space.id, ctx.user.id).length;
     const mark = space.scope === 'personal' ? '~' : ([...String(space.name || space.key || '?').trim()][0] || '?').toUpperCase();
-    const row = `<div class="nav-sub${active ? ' active' : ''}${onPages && ctx.ui.spaceId === space.id ? ' current' : ''}">
+    const row = `<div class="nav-sub${active ? ' active' : ''}${onPages && ctx.ui.spaceId === space.id ? ' current' : ''}${space.archived ? ' archived' : ''}">
       <button type="button" class="nav-sub-caret" data-action="toggle-workspace" data-id="${esc(space.id)}" aria-expanded="${open ? 'true' : 'false'}" title="${esc(open ? L('접기', 'Collapse') : L('펼치기', 'Expand'))}">${icon(open ? 'chevronDown' : 'chevronRight')}</button>
       <button type="button" class="nav-sub-open" data-action="open-workspace" data-id="${esc(space.id)}" title="${esc(space.name)}"><span class="ws-badge">${esc(mark)}</span><span class="nav-sub-name">${esc(space.name)}</span><small>${count}</small></button>
-      <button type="button" class="nav-sub-add" data-action="add-page" data-space="${esc(space.id)}" title="${esc(L('이 작업 공간에 새 페이지', 'New page in this workspace'))}" aria-label="${esc(L('새 페이지', 'New page'))}">${icon('plus')}</button>
+      ${space.archived ? '' : `<button type="button" class="nav-sub-add" data-action="add-page" data-space="${esc(space.id)}" title="${esc(L('이 작업 공간에 새 페이지', 'New page in this workspace'))}" aria-label="${esc(L('새 페이지', 'New page'))}">${icon('plus')}</button>`}
       ${isWorkspaceAdmin(ctx.user) || space.authorId === ctx.user?.id ? `<button type="button" class="nav-sub-add nav-sub-delete" data-action="delete-workspace" data-id="${esc(space.id)}" title="${esc(L('이 작업 공간 삭제', 'Delete this workspace'))}" aria-label="${esc(L('작업 공간 삭제', 'Delete the workspace'))}">${icon('trash')}</button>` : ''}
     </div>`;
     return row + (open ? `<div class="nav-ws-tree">${workspacePageTree(ctx, space, openPage)}</div>` : '');
@@ -349,7 +352,8 @@ function workspaceNav(ctx) {
     : `<button type="button" class="nav-sub-new" data-action="ws-create-start">${icon('plus')}<span>${L('새 작업 공간', 'New workspace')}</span></button>`;
   // Everyone may have a personal space; until they make one, a button offers it.
   const personal = personalSpaceOf(ctx.ws, ctx.user.id) ? '' : `<button type="button" class="nav-sub-new" data-action="create-personal-space">${icon('user')}<span>${L('내 개인 공간 만들기', 'Create my personal space')}</span></button>`;
-  return `<div class="nav-subs">${rows}${create}${personal}</div>`;
+  const shelf = archived.length ? `<button type="button" class="nav-sub-new nav-archived-toggle" data-action="toggle-archived-spaces" aria-expanded="${ctx.ui.showArchivedSpaces ? 'true' : 'false'}">${icon('box')}<span>${esc(ctx.ui.showArchivedSpaces ? L(`보관한 작업 공간 숨기기 (${archived.length})`, `Hide archived workspaces (${archived.length})`) : L(`보관한 작업 공간 (${archived.length})`, `Archived workspaces (${archived.length})`))}</span></button>` : '';
+  return `<div class="nav-subs">${rows}${create}${personal}${shelf}</div>`;
 }
 
 /** One section of the navigation: a title that folds it, an optional count and button, and its contents. */
@@ -747,6 +751,22 @@ export function renderModal(ctx) {
       row(L('암호', 'Password'), '<input name="password" type="password" minlength="6" required autocomplete="new-password">'),
       `<label class="check"><input type="checkbox" name="mustChange" checked>${L('다음 로그인 때 자기 암호로 바꾸게 하기', 'Make them choose their own at the next sign-in')}</label>`,
     ].join(''), L('저장', 'Save'), 'key');
+  }
+  if (modal.kind === 'edit-worklog' && project) {
+    // How long, on which day, and the note of one work log (store.js updateWorklog).
+    const issue = (project.issues || []).find((item) => item.id === modal.issueId);
+    const log = (issue?.worklogs || []).find((item) => item.id === modal.id);
+    if (!log) return '';
+    const day = (() => { const at = new Date(log.started); return Number.isNaN(at.getTime()) ? '' : `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}-${String(at.getDate()).padStart(2, '0')}`; })();
+    const hours = Math.floor(log.minutes / 60);
+    const rest = log.minutes % 60;
+    const text = `${hours ? `${hours}h` : ''}${hours && rest ? ' ' : ''}${rest ? `${rest}m` : ''}` || '0m';
+    return dialog(L(`${issue.key} 작업 기록 고치기`, `Edit a work log on ${issue.key}`), [
+      row(icon('clock') + L('시간', 'Time'), `<input name="minutes" required value="${esc(text)}" placeholder="1h 30m">`),
+      row(icon('calendar') + L('날짜', 'Day'), `<input name="started" type="date" value="${esc(day)}">`),
+      row(icon('pencil') + L('메모', 'Note'), `<input name="comment" value="${esc(log.comment || '')}">`),
+      `<p class="muted">${L('쓴 시간과 남은 추정이 바뀐 만큼 함께 바뀝니다.', 'Time spent and the remaining estimate move by the difference.')}</p>`,
+    ].join(''), L('저장', 'Save'), 'check');
   }
   if (modal.kind === 'clone-issue' && project) {
     const source = (project.issues || []).find((item) => item.id === modal.id);

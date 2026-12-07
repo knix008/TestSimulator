@@ -10,6 +10,7 @@ import { checkMessage, inviteMembers, listMessages, listRooms, noticeTarget, ope
 import { createDatabase, inspectSchema, openEngine, tlsState } from './engine.mjs';
 import { createLive } from './live.mjs';
 import { readAudit, workspaceChanges, writeAudit } from './audit.mjs';
+import { guardSave, viewFor } from './guard.mjs';
 import { checkPassword, hashPassword, keyState, openRepository } from './repository.mjs';
 import { keyFingerprint, keyFor, openValue, parseKey, rememberKeyFor } from './privacy.mjs';
 import { schemaScript } from './schema.mjs';
@@ -318,6 +319,23 @@ function publicWorkspace(ws) {
   return copy;
 }
 
+/**
+ * What an API key may read: a key belongs to no person, so it gets what the whole company sees — no issue
+ * behind a security level, no draft, restricted or trashed page, no page outside the company's workspaces.
+ */
+function companyOpen(ws) {
+  const guarded = new Set();
+  for (const project of ws?.projects || []) {
+    for (const issue of project.issues || []) {
+      const parent = issue.parentId ? (project.issues || []).find((item) => item.id === issue.parentId) : null;
+      if (issue.securityLevelId || parent?.securityLevelId || issue.archived) guarded.add(issue.id);
+    }
+  }
+  const company = new Set((ws?.spaces || []).filter((space) => !space.removed && (space.scope === 'company' || !space.scope)).map((space) => space.id));
+  const pages = new Set((ws?.articles || []).filter((page) => !page.trashed && !page.restricted && page.status !== 'draft' && (!page.spaceId || company.has(page.spaceId))).map((page) => page.id));
+  return { issue: (id) => !guarded.has(id), page: (id) => pages.has(id) };
+}
+
 function allowed(req) {
   const tokens = repository?.cached?.apiTokens || [];
   if (!tokens.length) return false;
@@ -543,7 +561,9 @@ const server = createServer(async (req, res) => {
       return send(res, 401, { error: 'permission' });
     }
     if (req.method === 'GET' && url.pathname === '/api/workspace') {
-      return send(res, 200, { workspace: publicWorkspace(repository.cached) });
+      // Each person gets what they may see: issues behind a security level, restricted pages, private
+      // documents and filters, other people's notices and the administrator's keys stay on the server.
+      return send(res, 200, { workspace: viewFor(publicWorkspace(repository.cached), sessionOf(req).userId) });
     }
     if (req.method === 'PUT' && url.pathname === '/api/workspace') {
       const body = await readBody(req);
@@ -552,6 +572,16 @@ const server = createServer(async (req, res) => {
       // Who acted, as they were before the save (their own ID may change in it).
       const me = signedUser(req);
       const actor = me ? { id: me.id, login: me.login || '' } : null;
+      // What the person could not see comes back as stored; a change they may not make is refused.
+      if (repository.cached && !signedAdmin(req)) {
+        try {
+          guardSave(repository.cached, body.workspace, sessionOf(req).userId);
+        } catch (error) {
+          if (error?.message !== 'permission') throw error;
+          await audit(req, 'save-denied', { actor, detail: { reason: error.detail || '' } });
+          return send(res, 403, { error: 'permission', detail: error.detail || '' });
+        }
+      }
       await repository.writeWorkspace(body.workspace, body.revision, { trusted: Boolean(signedAdmin(req)) });
       const changes = workspaceChanges(before, repository.cached);
       for (const item of changes.admin) await audit(req, item.action, { actor, targetId: item.targetId, detail: item.detail });
@@ -667,15 +697,17 @@ const server = createServer(async (req, res) => {
       if (req.method === 'GET' && url.pathname === '/api/rest/issues') {
         const project = url.searchParams.get('project');
         const rows = await repository.engine.query('SELECT id, project_id, issue_key, summary, type_id, status_id, assignee_id FROM issue_index', []);
-        return send(res, 200, { issues: rows.map((row) => opened(row, ['summary'])).filter((row) => !project || row.project_id === project || row.issue_key?.startsWith(`${project}-`)) });
+        const open = companyOpen(repository.cached);
+        return send(res, 200, { issues: rows.map((row) => opened(row, ['summary'])).filter((row) => open.issue(row.id)).filter((row) => !project || row.project_id === project || row.issue_key?.startsWith(`${project}-`)) });
       }
       if (req.method === 'GET' && url.pathname === '/api/rest/documents') {
-        const rows = await repository.engine.query("SELECT id, project_id, template_id, title, body, author_id, visibility, issue_key, updated_at FROM documents WHERE visibility <> 'private'", []);
+        const rows = await repository.engine.query("SELECT id, project_id, template_id, title, body, author_id, visibility, issue_key, updated_at FROM documents WHERE visibility = 'company'", []);
         return send(res, 200, { documents: rows.map((row) => opened(row, ['title', 'body'])) });
       }
       if (req.method === 'GET' && url.pathname === '/api/rest/articles') {
         const rows = await repository.engine.query('SELECT id, project_id, title, body, published, author_id, updated_at FROM articles', []);
-        return send(res, 200, { articles: rows.map((row) => opened(row, ['title', 'body'])) });
+        const open = companyOpen(repository.cached);
+        return send(res, 200, { articles: rows.map((row) => opened(row, ['title', 'body'])).filter((row) => open.page(row.id)) });
       }
     }
     return send(res, 404, { error: 'not-found' });

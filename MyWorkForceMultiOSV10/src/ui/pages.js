@@ -6,6 +6,7 @@ import { GADGETS, LINK_TYPES, ROLES } from '../domain/catalog.js';
 import { getLanguage } from '../i18n.js';
 import { renderMarkdown } from '../domain/markdown.js';
 import { runQuery } from '../domain/query.js';
+import { reactionBar } from './reactions.js';
 import { burndown, burnup, createdResolved, cumulativeFlow, GROUP_FIELDS, groupIssues, inspect, pie, slaState, sprintReport, timeInStatus, timeReport, timesheet, velocity, versionReport } from '../domain/reports.js';
 import { cardGrid } from './cardgrid.js';
 import { calendarOf, controlChart, epicBurndown, groupLanes } from '../domain/services.js';
@@ -13,7 +14,7 @@ import { visibleDocuments } from '../domain/documents.js';
 import { noticeChecked } from '../domain/notices.js';
 import { allowed, isWorkspaceAdmin, orderedProjects, participatesIn, projectAncestors } from '../domain/permissions.js';
 import { canReadPage } from '../domain/wiki.js';
-import { activeSprint, canDeleteProject, findIssue, movesFrom, visibleFilters } from '../domain/store.js';
+import { activeSprint, canDeleteProject, findIssue, movesFrom, projectLabels, visibleFilters } from '../domain/store.js';
 import { projectMethods, teamOfProject } from '../domain/teams.js';
 import { methodChecks, teamsView, teamView } from './teams.js';
 import { dateInputValue, formatDuration } from '../domain/util.js';
@@ -255,37 +256,65 @@ function roadmap(ctx) {
   return `<div class="page">${pageHead(L('로드맵', 'Roadmap'), '', 'roadmap')}${finderBar(ctx, issueFacets(ctx, ['status', 'assignee']))}${bars || empty(L('에픽이 없습니다.', 'There are no epics.'))}</div>`;
 }
 
+/**
+ * The columns the issue list can show: [id, label, sortable, cell]. Key and summary are always there; the person
+ * picks the others and their order is this list's (kept in the settings as issueColumns).
+ */
+const ISSUE_COLUMNS = [
+  ['type', ['유형', 'Type'], false, (ctx, issue) => typeBadge(ctx.project, issue.typeId)],
+  ['status', ['상태', 'Status'], true, (ctx, issue) => { const status = byId(ctx.project.statuses, issue.statusId); return badge(nameOf(status), status?.color); }],
+  ['priority', ['우선순위', 'Priority'], true, (ctx, issue) => { const priority = byId(ctx.project.priorities, issue.priorityId); return `<span style="color:${safeColor(priority?.color)}">${esc(nameOf(priority))}</span>`; }],
+  ['assignee', ['담당', 'Assignee'], true, (ctx, issue) => esc(person(ctx.ws, issue.assigneeId)?.name || '')],
+  ['reporter', ['보고자', 'Reporter'], false, (ctx, issue) => esc(person(ctx.ws, issue.reporterId)?.name || '')],
+  ['sprint', ['스프린트', 'Sprint'], false, (ctx, issue) => esc(byId(ctx.project.sprints, issue.sprintId)?.name || '')],
+  ['points', ['포인트', 'Points'], true, (ctx, issue) => `${issue.storyPoints ?? ''}`],
+  ['epic', ['에픽', 'Epic'], false, (ctx, issue) => { const epic = issue.epicId ? findIssue(ctx.project, issue.epicId) : null; return epic ? `<button type="button" class="key" data-action="open-issue" data-id="${esc(epic.id)}" title="${esc(epic.summary)}">${esc(epic.key)}</button>` : ''; }],
+  ['labels', ['라벨', 'Labels'], false, (ctx, issue) => (issue.labels || []).map((label) => `<span class="label-chip">${esc(label)}</span>`).join(' ')],
+  ['components', ['구성 요소', 'Components'], false, (ctx, issue) => esc((issue.componentIds || []).map((id) => byId(ctx.project.components, id)?.name).filter(Boolean).join(', '))],
+  ['versions', ['수정 버전', 'Fix versions'], false, (ctx, issue) => esc((issue.fixVersionIds || []).map((id) => byId(ctx.project.versions, id)?.name).filter(Boolean).join(', '))],
+  ['due', ['기한', 'Due'], true, (ctx, issue) => esc(issue.due ? formatWhen(issue.due) : '')],
+  ['created', ['만든 날', 'Created'], true, (ctx, issue) => esc(formatWhen(issue.created))],
+  ['updated', ['바뀐 날', 'Updated'], true, (ctx, issue) => esc(formatWhen(issue.updated))],
+  ['votes', ['투표', 'Votes'], true, (ctx, issue) => `${(issue.votes || []).length || ''}`],
+  ['spent', ['쓴 시간', 'Time spent'], false, (ctx, issue) => esc(issue.timeSpent ? dur(issue.timeSpent) : '')],
+];
+
+/** The columns this person chose, in the list's order; unknown names are dropped. */
+function issueColumnsOf(ctx) {
+  const chosen = Array.isArray(ctx.settings?.issueColumns) ? ctx.settings.issueColumns : ['type', 'status', 'priority', 'assignee', 'sprint', 'points'];
+  return ISSUE_COLUMNS.filter(([id]) => chosen.includes(id));
+}
+
+/** The "Columns" drop-down: a check box per column. */
+function columnPicker(ctx) {
+  const chosen = new Set(issueColumnsOf(ctx).map(([id]) => id));
+  return `<details class="column-pick"><summary class="button">${icon('columns')}<span>${L('열', 'Columns')}</span></summary><div class="column-menu">${ISSUE_COLUMNS.map(([id, label]) => `<label class="check"><input type="checkbox" data-issue-column="${id}"${chosen.has(id) ? ' checked' : ''}>${esc(L(...label))}</label>`).join('')}<button type="button" class="small-button" data-action="reset-issue-columns">${icon('undo')}<span>${L('기본으로', 'Default')}</span></button></div></details>`;
+}
+
 function issues(ctx) {
   const result = queried(ctx, true);
   result.issues = result.issues.filter((issue) => issueVisible(ctx, issue));
   const project = ctx.project;
   const selected = new Set(ctx.ui.selected || []);
-  const head = `<tr><th></th>${['key', 'type', 'summary', 'status', 'priority', 'assignee', 'sprint', 'points'].map((field) => {
-    const labels = { key: L('키', 'Key'), type: L('유형', 'Type'), summary: L('요약', 'Summary'), status: L('상태', 'Status'), priority: L('우선순위', 'Priority'), assignee: L('담당', 'Assignee'), sprint: L('스프린트', 'Sprint'), points: L('포인트', 'Points') };
+  const columns = issueColumnsOf(ctx);
+  const sortHead = (field, label) => {
     const mark = ctx.ui.sort?.field === field ? (ctx.ui.sort.dir === 'asc' ? ' ↑' : ' ↓') : '';
-    return `<th class="col-${field}"><button type="button" data-action="sort" data-field="${field}"><span>${labels[field]}${mark}</span></button></th>`;
-  }).join('')}</tr>`;
-  const rowHtml = (issue) => {
-    const status = byId(project.statuses, issue.statusId);
-    const priority = byId(project.priorities, issue.priorityId);
-    const sprint = byId(project.sprints, issue.sprintId);
-    return `<tr class="${issue.id === ctx.ui.issueId ? 'active' : ''}${issue.flagged ? ' flagged' : ''}">
+    return `<th class="col-${field}"><button type="button" data-action="sort" data-field="${field}"><span>${label}${mark}</span></button></th>`;
+  };
+  const head = `<tr><th></th>${sortHead('key', L('키', 'Key'))}${columns.filter(([id]) => id === 'type').map(([id, label]) => `<th class="col-${id}">${esc(L(...label))}</th>`).join('')}${sortHead('summary', L('요약', 'Summary'))}${columns.filter(([id]) => id !== 'type').map(([id, label, sortable]) => (sortable ? sortHead(id, esc(L(...label))) : `<th class="col-${id}">${esc(L(...label))}</th>`)).join('')}</tr>`;
+  const rowHtml = (issue) => `<tr class="${issue.id === ctx.ui.issueId ? 'active' : ''}${issue.flagged ? ' flagged' : ''}">
       <td><input type="checkbox" data-action="select-one" data-id="${esc(issue.id)}" ${selected.has(issue.id) ? 'checked' : ''}></td>
       <td><button type="button" class="key" data-action="open-issue" data-id="${esc(issue.id)}">${esc(issue.key)}</button></td>
-      <td>${typeBadge(project, issue.typeId)}</td>
+      ${columns.filter(([id]) => id === 'type').map(([id, , , cell]) => `<td class="col-${id}">${cell(ctx, issue)}</td>`).join('')}
       <td class="summary">${flagMark(issue)}${esc(issue.summary)}</td>
-      <td>${badge(nameOf(status), status?.color)}</td>
-      <td class="col-priority" style="color:${safeColor(priority?.color)}">${esc(nameOf(priority))}</td>
-      <td>${esc(person(ctx.ws, issue.assigneeId)?.name || '')}</td>
-      <td class="col-sprint">${esc(sprint?.name || '')}</td>
-      <td class="col-points">${issue.storyPoints ?? ''}</td>
+      ${columns.filter(([id]) => id !== 'type').map(([id, , , cell]) => `<td class="col-${id}">${cell(ctx, issue)}</td>`).join('')}
     </tr>`;
-  };
+  const span = columns.length + 3;
   // Grouped: a heading row per group with its count and points (an issue with two labels is in both).
   const groupField = GROUP_FIELDS.includes(ctx.ui.issueGroup) ? ctx.ui.issueGroup : '';
   const shown = result.issues.slice(0, 400);
   const body = groupField
-    ? groupIssues(project, shown, groupField).map((group) => `<tr class="group-row"><td colspan="9">${icon('layers')}<b>${esc(groupLabel(ctx, groupField, group.id))}</b><span class="muted">${group.issues.length}${L('개', '')} · ${group.issues.reduce((sum, issue) => sum + (Number(issue.storyPoints) || 0), 0)}pt</span></td></tr>${group.issues.map(rowHtml).join('')}`).join('')
+    ? groupIssues(project, shown, groupField).map((group) => `<tr class="group-row"><td colspan="${span}">${icon('layers')}<b>${esc(groupLabel(ctx, groupField, group.id))}</b><span class="muted">${group.issues.length}${L('개', '')} · ${group.issues.reduce((sum, issue) => sum + (Number(issue.storyPoints) || 0), 0)}pt</span></td></tr>${group.issues.map(rowHtml).join('')}`).join('')
     : shown.map(rowHtml).join('');
   const bulk = selected.size ? `<div class="bulk"><b>${selected.size}</b>
       <select data-bulk="status">${options(project.statuses, '', L('상태 변경', 'Change status'))}</select>
@@ -293,7 +322,14 @@ function issues(ctx) {
       <select data-bulk="priority">${options(project.priorities, '', L('우선순위 변경', 'Change priority'))}</select>
       <select data-bulk="sprint"><option value="">${esc(L('스프린트 변경', 'Change sprint'))}</option><option value="-">${esc(L('백로그로', 'To the backlog'))}</option>${project.sprints.filter((sprint) => sprint.state !== 'closed').map((sprint) => `<option value="${esc(sprint.id)}">${esc(sprint.name)}</option>`).join('')}</select>
       <select data-bulk="move"><option value="">${esc(L('다른 과제로 옮기기', 'Move to a project'))}</option>${(ctx.ws.projects || []).filter((item) => item.id !== project.id && !item.archived).map((item) => `<option value="${esc(item.id)}">${esc(item.key)} · ${esc(item.name)}</option>`).join('')}</select>
+      ${(project.versions || []).some((version) => !version.released) ? `<select data-bulk="version"><option value="">${esc(L('수정 버전 넣기', 'Add a fix version'))}</option>${project.versions.filter((version) => !version.released).map((version) => `<option value="${esc(version.id)}">${esc(version.name)}</option>`).join('')}</select>` : ''}
+      ${(project.components || []).length ? `<select data-bulk="component"><option value="">${esc(L('구성 요소 넣기', 'Add a component'))}</option>${project.components.map((item) => `<option value="${esc(item.id)}">${esc(item.name)}</option>`).join('')}</select>` : ''}
       <label class="bulk-label">${icon('tag')}<input data-bulk="label" placeholder="${esc(L('라벨 추가', 'Add a label'))}" aria-label="${esc(L('라벨 추가', 'Add a label'))}"></label>
+      ${(() => {
+        // The labels the chosen issues carry, to take one off all of them.
+        const used = [...new Set(project.issues.filter((issue) => selected.has(issue.id)).flatMap((issue) => issue.labels || []))].sort();
+        return used.length ? `<select data-bulk="unlabel"><option value="">${esc(L('라벨 빼기', 'Remove a label'))}</option>${used.map((label) => `<option value="${esc(label)}">${esc(label)}</option>`).join('')}</select>` : '';
+      })()}
       <button type="button" class="small-button" data-action="bulk-flag" data-on="1">${icon('alert')}<span>${L('막힘 표시', 'Flag')}</span></button>
       <button type="button" class="small-button" data-action="bulk-flag" data-on="">${icon('alert')}<span>${L('표시 떼기', 'Unflag')}</span></button>
       ${isWorkspaceAdmin(ctx.user) || allowed(ctx.ws, project, ctx.user?.id, 'admin') ? `<button type="button" class="small-button" data-action="bulk-archive">${icon('box')}<span>${L('보관', 'Archive')}</span></button>` : ''}
@@ -303,7 +339,7 @@ function issues(ctx) {
   const note = result.issues.length > 400 ? `<p class="muted">${L('400개까지 표시합니다.', 'Showing the first 400.')}</p>` : '';
   return `<div class="page">${pageHead(L('이슈', 'Issues'), `<button type="button" class="button" data-action="export-view">${icon('download')}<span>${L('내보내기', 'Export')}</span></button><button type="button" class="button" data-action="import-csv">${icon('upload')}<span>${L('CSV 가져오기', 'Import CSV')}</span></button><button type="button" class="button primary" data-action="new-issue">${icon('plus')}${L('이슈', 'Issue')}</button>`, 'issues')}
     ${finderBar(ctx, issueFacets(ctx))}
-    <div class="query-line"><label class="quick-search">${icon('filter')}<input id="issue-query" value="${esc(ctx.ui.query || '')}" placeholder="${esc(L('WQL. 예: type = bug AND status != done', 'WQL. Example: type = bug AND status != done'))}"></label><button type="button" class="button" data-action="open-guide" data-id="wql">${icon('book')}<span>${L('WQL 설명서', 'WQL guide')}</span></button>${groupSelect('data-issue-group', ctx.ui.issueGroup || 'none')}</div>
+    <div class="query-line"><label class="quick-search">${icon('filter')}<input id="issue-query" value="${esc(ctx.ui.query || '')}" placeholder="${esc(L('WQL. 예: type = bug AND status != done', 'WQL. Example: type = bug AND status != done'))}"></label><button type="button" class="button" data-action="open-guide" data-id="wql">${icon('book')}<span>${L('WQL 설명서', 'WQL guide')}</span></button>${groupSelect('data-issue-group', ctx.ui.issueGroup || 'none')}${columnPicker(ctx)}</div>
     ${bulk}${note}<div class="table-wrap"><table class="data">${head}${body}</table></div>
     ${result.error ? `<p class="danger-text">${L('질의 문법을 확인하세요.', 'Check the query syntax.')}</p>` : `<p class="muted">${result.issues.length}</p>`}</div>`;
 }
@@ -678,7 +714,15 @@ function components(ctx) {
       ${counted}</article>`;
   }).join('');
   const leads = (ctx.ws.users || []).filter((user) => ctx.project.components.some((component) => component.leadId === user.id)).map((user) => ({ id: user.id, label: user.name }));
-  return `<div class="page">${pageHead(L('구성 요소', 'Components'), `<button type="button" class="button" data-action="new-component">${icon('plus')}${L('구성 요소', 'Component')}</button>`, 'components')}${finderBar(ctx, [{ id: 'lead', label: L('책임', 'Lead'), options: leads }])}<div class="card-grid">${cards || empty(L('구성 요소가 없습니다.', 'There are no components.'))}</div></div>`;
+  return `<div class="page">${pageHead(L('구성 요소', 'Components'), `<button type="button" class="button" data-action="new-component">${icon('plus')}${L('구성 요소', 'Component')}</button>`, 'components')}${finderBar(ctx, [{ id: 'lead', label: L('책임', 'Lead'), options: leads }])}<div class="card-grid">${cards || empty(L('구성 요소가 없습니다.', 'There are no components.'))}</div>${labelSection(ctx, manage)}</div>`;
+}
+
+/** The project's labels with how many issues carry each; its administrator renames, merges or removes them. */
+function labelSection(ctx, manage) {
+  const find = screenFind(ctx);
+  const labels = projectLabels(ctx.project).filter((item) => matchesText(find.q, item.name));
+  const rows = labels.map((item) => `<div class="label-row"><span class="label-chip">${icon('tag')}${esc(item.name)}</span><small class="muted">${esc(L(`이슈 ${item.count}개`, `${item.count} issue${item.count === 1 ? '' : 's'}`))}</small>${manage ? `<input class="label-rename" data-label-rename="${esc(item.name)}" value="${esc(item.name)}" aria-label="${esc(L('새 이름 (같은 이름이 있으면 합칩니다)', 'New name (merges into a label of that name)'))}" title="${esc(L('이름을 바꾸고 Enter. 이미 있는 라벨 이름이면 합칩니다.', 'Rename and press Enter. A name already in use merges the two.'))}"><button type="button" class="icon-button" data-action="delete-label" data-id="${esc(item.name)}" title="${esc(L('모든 이슈에서 빼기', 'Remove from every issue'))}" aria-label="${esc(L('라벨 지우기', 'Delete the label'))}">${icon('trash')}</button>` : ''}</div>`).join('');
+  return `<section class="label-section panel-card"><header><b>${icon('tag')}${L('라벨', 'Labels')}</b><span class="chip">${labels.length}</span></header>${rows || `<p class="muted">${L('라벨이 없습니다.', 'There are no labels.')}</p>`}</section>`;
 }
 
 const WEEKDAYS = [['일', 'Sun'], ['월', 'Mon'], ['화', 'Tue'], ['수', 'Wed'], ['목', 'Thu'], ['금', 'Fri'], ['토', 'Sat']];
@@ -1212,7 +1256,7 @@ function issue(ctx) {
 
 function issueTab(ctx, issue) {
   if (ctx.ui.issueTab === 'work') {
-    const list = issue.worklogs.filter((log) => matchesText(screenFind(ctx).q, log.comment, person(ctx.ws, log.authorId)?.name, dur(log.minutes))).map((log) => `<div class="link-row"><span>${esc(dur(log.minutes))} · ${esc(person(ctx.ws, log.authorId)?.name || '')}</span><span>${esc(log.comment || '')}</span><button type="button" class="icon-button" data-action="delete-worklog" data-id="${esc(log.id)}">${icon('trash')}</button></div>`).join('');
+    const list = issue.worklogs.filter((log) => matchesText(screenFind(ctx).q, log.comment, person(ctx.ws, log.authorId)?.name, dur(log.minutes))).map((log) => `<div class="link-row"><span>${esc(dur(log.minutes))} · ${esc(person(ctx.ws, log.authorId)?.name || '')}</span><span>${esc(log.comment || '')}</span><small class="muted">${esc(formatWhen(log.started))}</small>${log.authorId === ctx.user?.id || allowed(ctx.ws, ctx.project, ctx.user?.id, 'delete') ? `<button type="button" class="icon-button" data-action="edit-worklog" data-id="${esc(log.id)}" title="${esc(L('작업 기록 고치기', 'Edit the work log'))}" aria-label="${esc(L('작업 기록 고치기', 'Edit the work log'))}">${icon('pencil')}</button>` : ''}<button type="button" class="icon-button" data-action="delete-worklog" data-id="${esc(log.id)}">${icon('trash')}</button></div>`).join('');
     return `${list}<div class="inline"><input id="work-minutes" placeholder="1h 30m"><input id="work-note" placeholder="${esc(L('메모', 'Note'))}"><button type="button" class="button" data-action="add-worklog">${icon('clock')}<span>${L('기록', 'Log')}</span></button></div>`;
   }
   if (ctx.ui.issueTab === 'history') {
@@ -1228,7 +1272,12 @@ function issueTab(ctx, issue) {
       const label = link.direction === 'out' ? nameOf(type) : (ctx.settings.language === 'en' ? type?.inverseEn : type?.inverseKo);
       return `<div class="link-row"><span>${esc(label || link.type)}</span><button type="button" class="key" data-action="open-issue" data-id="${esc(other?.id || '')}">${icon('link')}${esc(other?.key || '')}</button><span>${esc(other?.summary || '')}</span><button type="button" class="icon-button" data-action="remove-link" data-id="${esc(link.id)}">${icon('trash')}</button></div>`;
     }).join('');
-    return `${list}<div class="inline"><select id="link-type">${options(LINK_TYPES, 'relates')}</select><input id="link-key" placeholder="SHOP-1"><button type="button" class="button" data-action="add-link">${icon('link')}<span>${L('연결', 'Link')}</span></button></div>`;
+    // Web addresses the issue points to: a design, a log, a ticket in another system.
+    const edit = allowed(ctx.ws, ctx.project, ctx.user?.id, 'edit');
+    const web = (issue.webLinks || []).filter((link) => matchesText(screenFind(ctx).q, link.url, link.title)).map((link) => `<div class="link-row web-link"><span>${icon('globe')}</span><a href="${esc(link.url)}" data-external="${esc(link.url)}" rel="noopener noreferrer">${esc(link.title || link.url)}</a><small class="muted">${esc(link.title ? link.url : '')}</small>${edit ? `<button type="button" class="icon-button" data-action="remove-web-link" data-id="${esc(link.id)}" title="${esc(L('웹 링크 빼기', 'Remove the web link'))}" aria-label="${esc(L('웹 링크 빼기', 'Remove the web link'))}">${icon('trash')}</button>` : ''}</div>`).join('');
+    const webAdd = edit ? `<div class="inline web-link-add"><input id="web-link-url" type="url" placeholder="https://" aria-label="${esc(L('웹 주소', 'Web address'))}"><input id="web-link-title" placeholder="${esc(L('이름 (선택)', 'Name (optional)'))}" aria-label="${esc(L('이름', 'Name'))}"><button type="button" class="button" data-action="add-web-link">${icon('globe')}<span>${L('웹 링크', 'Web link')}</span></button></div>` : '';
+    return `${list}<div class="inline"><select id="link-type">${options(LINK_TYPES, 'relates')}</select><input id="link-key" placeholder="SHOP-1"><button type="button" class="button" data-action="add-link">${icon('link')}<span>${L('연결', 'Link')}</span></button></div>
+      <h4 class="web-links-head">${icon('globe')}<span>${L('웹 링크', 'Web links')}</span><span class="chip">${(issue.webLinks || []).length}</span></h4>${web || `<p class="muted">${L('웹 링크가 없습니다.', 'No web links.')}</p>`}${webAdd}`;
   }
   return `${qualityBlock(ctx, issue)}<div class="desc-tools"><button type="button" class="small-button" data-action="toggle-preview">${icon(ctx.ui.preview ? 'pencil' : 'eye')}<span>${ctx.ui.preview ? L('편집', 'Edit') : L('미리 보기', 'Preview')}</span></button></div>
     ${ctx.ui.preview ? `<article class="md">${renderMarkdown(issue.description || '')}</article>` : `<textarea data-field="description" data-live rows="12">${esc(issue.description || '')}</textarea>`}
@@ -1258,7 +1307,7 @@ function issueComments(ctx, issue) {
     const ref = { kind: 'comment', projectId: ctx.project.id, id: comment.id, issueId: issue.id };
     const drop = mayAttach(ctx.ws, ref, ctx.user?.id) ? ` data-file-drop="${esc(refText(ref))}"` : '';
     const files = (comment.attachments || []).length ? filesBox(ctx, ref, { button: false }) : '';
-    return `<article class="comment${depth ? ' reply' : ''}" data-comment="${esc(comment.id)}" style="--depth:${Math.min(depth, 4)}"${drop}><header>${avatar(who)}<b>${esc(who?.name || '')}</b><small>${esc(formatWhen(comment.created))}</small><span class="grow"></span>${reply}${fileButton(ctx, ref, { label: false })}${remove}</header><div class="md">${renderMarkdown(comment.body)}</div>${files}${box}${replies ? `<div class="comment-replies">${replies}</div>` : ''}</article>`;
+    return `<article class="comment${depth ? ' reply' : ''}" data-comment="${esc(comment.id)}" style="--depth:${Math.min(depth, 4)}"${drop}><header>${avatar(who)}<b>${esc(who?.name || '')}</b><small>${esc(formatWhen(comment.created))}</small><span class="grow"></span>${reply}${fileButton(ctx, ref, { label: false })}${remove}</header><div class="md">${renderMarkdown(comment.body)}</div>${reactionBar(ctx, comment, 'issue', may('comment'))}${files}${box}${replies ? `<div class="comment-replies">${replies}</div>` : ''}</article>`;
   };
   const list = childrenOf('').filter(matches).map((comment) => one(comment, 0)).join('');
   const add = may('comment') ? `<div class="comment-new"><textarea id="comment-body" rows="3" placeholder="${esc(L('의견을 적습니다. @이름으로 알리고, Ctrl+Enter로 등록합니다.', 'Write a comment. @name notifies that person; Ctrl+Enter adds it.'))}"></textarea><button type="button" class="button" data-action="add-comment">${icon('comment')}<span>${L('의견 등록', 'Add the comment')}</span></button></div>` : '';

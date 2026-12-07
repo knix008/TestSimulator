@@ -138,7 +138,7 @@ export class Repository {
         if ((ws.mailOutbox || []).some((message) => message.id === id)) continue;
         ws.mailOutbox.unshift({
           id, to: user.email,
-          subject: `[${item.entry.issueKey || item.project.key}] ${item.entry.kind || 'update'}`,
+          subject: `[${item.entry.issueKey || item.project?.key || 'MyWorkspace'}] ${item.entry.kind || 'update'}`,
           body: `${item.entry.issueKey || ''} ${item.entry.kind || ''}`.trim(),
           state: 'queued', created: new Date().toISOString(),
         });

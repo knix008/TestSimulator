@@ -85,7 +85,8 @@ export function searchAll(ws, text, userId) {
   }
 
   if (moduleOn(ws, 'knowledge')) {
-    const spaces = new Map(visibleSpaces(ws, userId).map((space) => [space.id, space]));
+    // An archived workspace and its pages stay out of search (wiki.js archiveSpace).
+    const spaces = new Map(visibleSpaces(ws, userId).filter((space) => !space.archived).map((space) => [space.id, space]));
     for (const space of spaces.values()) {
       if (matches(terms, space.name, space.key, space.description)) {
         groups.spaces.push({ kind: 'spaces', id: space.id, title: space.name, text: snippet(space.description, terms), at: space.updated || '' });
@@ -95,7 +96,7 @@ export function searchAll(ws, text, userId) {
     for (const page of ws.articles || []) {
       // A page in a workspace the person sees, or one a project of theirs links.
       const space = spaces.get(page.spaceId) || (canReadPage(ws, page, userId) ? allSpaces.get(page.spaceId) : null);
-      if (!space || !canReadPage(ws, page, userId)) continue;
+      if (!space || space.archived || !canReadPage(ws, page, userId)) continue;
       if (matches(terms, page.title, page.body, (page.labels || []).join(' '))) {
         groups.pages.push({ kind: 'pages', id: page.id, spaceId: space.id, title: page.title, text: snippet(page.body, terms), place: space.name, pageKind: page.kind || 'page', at: page.updated || '' });
       }

@@ -28,6 +28,7 @@ export const AUDIT_EVENTS = {
   'signout': 'user',
   'password-change': 'user',
   'save': 'user',
+  'save-denied': 'user',
 };
 
 const lower = (record) => Object.fromEntries(Object.entries(record || {}).map(([name, value]) => [name.toLowerCase(), value]));

@@ -1,3 +1,4 @@
+import { toggleReactionOn } from './reactions.js';
 import { writingEmbed, writingExport } from './markdown.js';
 import { deliver, inboxPush, setNotice } from './notices.js';
 import { canSeeSpace, companySpace, teamSpace } from './teams.js';
@@ -240,6 +241,7 @@ export function addPage(ws, input, actorId) {
   const title = String(input.title || '').trim();
   if (!title) throw new Error('name-required');
   const space = spaceFor(ws, input);
+  if (space.archived) throw new Error('space-archived');
   const parentId = input.parentId || '';
   if (input.kind === 'blog' && parentId) throw new Error('parent-required');
   if (parentId) {
@@ -344,6 +346,7 @@ function tellMentioned(ws, page, ids, actorId, where) {
 export function updatePage(ws, pageId, patch, actorId, { coalesce = false } = {}) {
   const page = mustPage(ws, pageId);
   if (!canEditPage(page, actorId)) throw new Error('permission');
+  if (inArchivedSpace(ws, page)) throw new Error('space-archived');
   const title = patch.title != null ? String(patch.title).trim() : page.title;
   if (!title) throw new Error('name-required');
   const body = patch.body != null ? String(patch.body) : page.body;
@@ -428,6 +431,7 @@ export function pageDescendants(ws, pageId) {
 export function deletePage(ws, pageId, actorId) {
   const page = mustPage(ws, pageId);
   if (!canEditPage(page, actorId)) throw new Error('permission');
+  if (inArchivedSpace(ws, page)) throw new Error('space-archived');
   const at = nowIso();
   page.trashed = true;
   page.trashedWith = '';
@@ -815,4 +819,39 @@ export function searchPages(ws, text, userId) {
   const query = String(text || '').trim().toLowerCase();
   if (!query) return [];
   return (ws.articles || []).filter((page) => visiblePage(page, userId) && `${page.title}\n${page.body}\n${(page.labels || []).join(' ')}`.toLowerCase().includes(query));
+}
+
+/** Turns one person's reaction to a page comment on or off (reactions.js). Anyone who may read the page may react. */
+export function reactToPageComment(ws, pageId, commentId, emoji, actorId) {
+  const page = mustPage(ws, pageId);
+  if (!visiblePage(page, actorId)) throw new Error('permission');
+  const comment = page.comments.find((item) => item.id === commentId);
+  if (!comment) throw new Error('not-found');
+  return toggleReactionOn(comment, emoji, actorId);
+}
+
+/**
+ * Puts a workspace away (or brings it back). An archived workspace keeps its pages, which can still be read;
+ * it leaves the workspace list and search, and its pages cannot be changed until it comes back.
+ * Its maker or the administrator does this, as with its other settings.
+ */
+export function archiveSpace(ws, spaceId, on, actorId, admin = false) {
+  const space = mustSpace(ws, spaceId);
+  if (!admin && space.authorId !== actorId) throw new Error('permission');
+  if (on) {
+    space.archived = true;
+    space.archivedAt = nowIso();
+    space.archivedBy = actorId || '';
+  } else {
+    delete space.archived;
+    delete space.archivedAt;
+    delete space.archivedBy;
+  }
+  space.updated = nowIso();
+  return space;
+}
+
+/** Is the page in an archived workspace (read-only until the workspace comes back)? */
+export function inArchivedSpace(ws, page) {
+  return Boolean(page && (ws.spaces || []).find((space) => space.id === page.spaceId)?.archived);
 }

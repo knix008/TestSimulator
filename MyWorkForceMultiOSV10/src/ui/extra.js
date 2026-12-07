@@ -1,6 +1,7 @@
+import { reactionBar } from './reactions.js';
 import { getLanguage } from '../i18n.js';
 import { FORMS, visibleDocuments } from '../domain/documents.js';
-import { canEditPage, canReadPage, expandPage, pagesIn, pageViewers, spacesToMoveInto, trashedPages } from '../domain/wiki.js';
+import { canEditPage, canReadPage, expandPage, inArchivedSpace, pagesIn, pageViewers, spacesToMoveInto, trashedPages } from '../domain/wiki.js';
 import { isTeamMember, visibleSpaces } from '../domain/teams.js';
 import { linkingProjects } from '../domain/links.js';
 import { CREATE_FIELDS, MODULES, WEEK_DAYS, calendarOf, moduleOn, planItems } from '../domain/services.js';
@@ -68,7 +69,7 @@ function sideTree(ctx, space, pages, parentId, openId, depth) {
   return pages.filter((page) => page.kind !== 'blog' && (page.parentId || '') === parentId).map((page) => {
     const kids = pages.some((item) => item.kind !== 'blog' && item.parentId === page.id);
     const folded = Boolean(kids && folds[page.id]);
-    const canEdit = canEditPage(page, ctx.user?.id);
+    const canEdit = canEditPage(page, ctx.user?.id) && !inArchivedSpace(ctx.ws, page);
     const caret = kids
       ? `<button type="button" class="ws-caret" data-action="toggle-page" data-id="${esc(page.id)}" aria-expanded="${folded ? 'false' : 'true'}" title="${esc(folded ? L('펼치기', 'Expand') : L('접기', 'Collapse'))}">${icon(folded ? 'chevronRight' : 'chevronDown')}</button>`
       : '<span class="ws-caret-gap"></span>';
@@ -83,7 +84,7 @@ export function workspacePageTree(ctx, space, openId = '') {
   const pages = pagesIn(ctx.ws, space.id, ctx.user?.id);
   const tree = sideTree(ctx, space, pages, '', openId, 0);
   const news = pages.filter((page) => page.kind === 'blog').map((page) => `<div class="ws-row ws-page${page.id === openId ? ' active' : ''}" style="--depth:1"><span class="ws-caret-gap"></span><button type="button" class="ws-name" data-action="open-article" data-id="${esc(page.id)}" data-space="${esc(space.id)}">${icon('spark')}<span>${esc(page.title)}</span></button></div>`).join('');
-  const none = !tree && !news ? `<div class="ws-row ws-empty" style="--depth:1"><span class="ws-caret-gap"></span><button type="button" class="ws-name muted" data-action="add-page" data-space="${esc(space.id)}">${icon('plus')}<span>${L('첫 페이지 만들기', 'Create the first page')}</span></button></div>` : '';
+  const none = !tree && !news && !space.archived ? `<div class="ws-row ws-empty" style="--depth:1"><span class="ws-caret-gap"></span><button type="button" class="ws-name muted" data-action="add-page" data-space="${esc(space.id)}">${icon('plus')}<span>${L('첫 페이지 만들기', 'Create the first page')}</span></button></div>` : '';
   return tree + news + none;
 }
 
@@ -100,10 +101,10 @@ function workspaceHome(ctx, space, pages) {
   return `<article class="panel-card doc-page ws-home">
     <nav class="doc-crumbs">${icon(scope[2])}<span>${esc(L(scope[0], scope[1]))}</span><span class="crumb-sep">›</span><span>${esc(space.key)}</span></nav>
     <header class="doc-head"><h1 class="doc-title"><span class="ws-badge big">${esc(spaceMark(space))}</span>${esc(space.name)}${starButton(ctx, 'space', space.id)}</h1><span class="grow"></span>
-      <button type="button" class="small-button primary" data-action="add-page" data-space="${esc(space.id)}">${icon('plus')}<span>${L('새 페이지', 'New page')}</span></button>
+      ${space.archived ? '' : `<button type="button" class="small-button primary" data-action="add-page" data-space="${esc(space.id)}">${icon('plus')}<span>${L('새 페이지', 'New page')}</span></button>
       <button type="button" class="small-button" data-action="add-blog" data-space="${esc(space.id)}">${icon('spark')}<span>${L('소식', 'News')}</span></button>
       <button type="button" class="small-button" data-action="add-board" data-space="${esc(space.id)}">${icon('board')}<span>${L('칠판', 'Board')}</span></button>
-      <button type="button" class="small-button" data-action="add-table" data-space="${esc(space.id)}">${icon('columns')}<span>${L('표', 'Table')}</span></button>
+      <button type="button" class="small-button" data-action="add-table" data-space="${esc(space.id)}">${icon('columns')}<span>${L('표', 'Table')}</span></button>`}
     </header>
     ${space.description ? `<div class="md doc-body">${renderMarkdown(space.description)}</div>` : `<p class="muted">${L('이 작업 공간에 팀의 문서를 페이지로 모읍니다. 페이지 아래에 하위 페이지를 만들어 장과 절처럼 나눌 수 있습니다.', 'Gather documents here as pages. Pages can hold child pages, like chapters and sections.')}</p>`}
     ${finderBar(ctx, [{ id: 'kind', label: L('종류', 'Kind'), options: [{ id: 'page', label: L('페이지', 'Page') }, { id: 'blog', label: L('소식', 'News') }, { id: 'board', label: L('칠판', 'Board') }, { id: 'table', label: L('표', 'Table') }] }])}
@@ -165,7 +166,7 @@ function pageComments(ctx, page) {
       ${!reply ? `<button type="button" class="icon-button" data-action="reply-page-comment" data-comment="${esc(comment.id)}" title="${esc(L('답글', 'Reply'))}" aria-label="${esc(L('답글', 'Reply'))}">${icon('comment')}</button>` : ''}
       ${mine ? `<button type="button" class="icon-button" data-action="edit-page-comment" data-comment="${esc(comment.id)}" title="${esc(L('고치기', 'Edit'))}" aria-label="${esc(L('고치기', 'Edit'))}">${icon('pencil')}</button>` : ''}
       ${canDelete ? `<button type="button" class="icon-button" data-action="delete-page-comment" data-id="${esc(page.id)}" data-comment="${esc(comment.id)}" title="${esc(L('삭제', 'Delete'))}" aria-label="${esc(L('삭제', 'Delete'))}">${icon('trash')}</button>` : ''}</header>
-      ${quote}<div class="md">${markMentions(renderMarkdown(comment.body || ''), ctx.ws.users)}</div></article>`;
+      ${quote}<div class="md">${markMentions(renderMarkdown(comment.body || ''), ctx.ws.users)}</div>${reactionBar(ctx, comment, 'page', Boolean(ctx.user), page.id)}</article>`;
   };
   const threads = all.filter((comment) => !comment.replyTo).map((comment) => {
     const replies = all.filter((item) => item.replyTo === comment.id).map((item) => one(item, true)).join('');
@@ -234,7 +235,7 @@ export function knowledgeView(ctx) {
     return `<div class="ws-layout solo"><div class="ws-main"><div class="center-empty">${icon('layers')}<p>${L('작업 공간을 만들어 페이지를 모으세요.', 'Create a workspace to gather pages.')}</p><button type="button" class="button primary" data-action="ws-create-start">${icon('plus')}<span>${L('새 작업 공간', 'New workspace')}</span></button></div></div></div>`;
   }
   if (!open) return `<div class="ws-layout solo"><div class="ws-main">${workspaceHome(ctx, space, pages)}</div></div>`;
-  const canEdit = canEditPage(open, ctx.user?.id);
+  const canEdit = canEditPage(open, ctx.user?.id) && !inArchivedSpace(ctx.ws, open);
   // A page opens ready to write for anyone who may edit it; "Preview" shows it as readers see it
   // (with live issue lists and highlighted mentions).
   const reading = !canEdit || ctx.ui.pageView === 'read';
@@ -344,19 +345,21 @@ function spaceInfoHtml(ctx) {
       ${row('book', L('페이지', 'Pages'), String(pages.length))}
       ${row('folder', L('링크한 과제', 'Linked from'), linking.length ? linking.map((item) => esc(`${item.key} · ${item.name}`)).join('<br>') : esc(L('없음', 'None')))}
       ${row('clock', L('마지막 변경', 'Last change'), latest ? `${esc(formatWhen(latest.updated))}<small>${esc(latest.title)}</small>` : esc(L('없음', 'None')))}
+      ${space.archived ? `<p class="archived-note">${icon('box')}<span>${esc(L(`보관한 작업 공간입니다 (${formatWhen(space.archivedAt)}). 페이지는 읽을 수만 있습니다.`, `This workspace is archived (${formatWhen(space.archivedAt)}). Its pages can only be read.`))}</span></p>` : ''}
+      ${manage ? `<div class="info-actions"><button type="button" class="small-button" data-action="archive-space" data-id="${esc(space.id)}" data-on="${space.archived ? '' : '1'}" title="${esc(space.archived ? L('작업 공간을 다시 목록에 놓고 고칠 수 있게 합니다', 'Put the workspace back in the list and allow changes') : L('작업 공간을 목록에서 치우고 읽기 전용으로 둡니다 (지우지 않음)', 'Take the workspace out of the list and keep it read-only (nothing is deleted)'))}">${icon(space.archived ? 'restore' : 'box')}<span>${space.archived ? L('작업 공간 되살리기', 'Restore the workspace') : L('작업 공간 보관', 'Archive the workspace')}</span></button></div>` : ''}
       <div class="info-actions"><button type="button" class="small-button${(space.watchers || []).includes(ctx.user?.id) ? ' primary' : ''}" data-action="watch-space" data-id="${esc(space.id)}" title="${esc(L('이 작업 공간의 새 페이지, 수정, 댓글을 알림으로 받습니다', 'Get notices of new pages, changes and comments in this workspace'))}">${icon('bell')}<span>${(space.watchers || []).includes(ctx.user?.id) ? L('작업 공간 관찰 중', 'Watching the workspace') : L('작업 공간 관찰', 'Watch the workspace')}</span></button></div>
     </section>
     ${popular.length ? `<section data-fold="space-popular"><h3>${icon('chart')}<span>${L('많이 본 페이지', 'Most viewed')}</span></h3>
       ${popular.map((page) => `<button type="button" class="link-row" data-action="open-article" data-id="${esc(page.id)}">${icon('book')}<span>${esc(page.title)}</span><small>${esc(L(`${page.views}회`, `${page.views} view${page.views === 1 ? '' : 's'}`))}</small></button>`).join('')}
     </section>` : ''}
-    <section data-fold="space-create"><h3>${icon('plus')}<span>${L('만들기', 'Create')}</span></h3>
+    ${space.archived ? '' : `<section data-fold="space-create"><h3>${icon('plus')}<span>${L('만들기', 'Create')}</span></h3>
       <div class="info-actions">
         <button type="button" class="small-button primary" data-action="add-page" data-space="${esc(space.id)}">${icon('book')}<span>${L('새 페이지', 'New page')}</span></button>
         <button type="button" class="small-button" data-action="add-blog" data-space="${esc(space.id)}">${icon('spark')}<span>${L('소식', 'News')}</span></button>
         <button type="button" class="small-button" data-action="add-board" data-space="${esc(space.id)}">${icon('board')}<span>${L('칠판', 'Board')}</span></button>
         <button type="button" class="small-button" data-action="add-table" data-space="${esc(space.id)}">${icon('columns')}<span>${L('표', 'Table')}</span></button>
       </div>
-    </section>
+    </section>`}
     <section data-fold="space-trash"><h3>${icon('trash')}<span>${L('휴지통', 'Trash')}</span><span class="chip">${trash.length}</span></h3>
       ${trash.length ? trash.map((page) => `<div class="version-row"><span class="version-text"><b>${esc(page.title)}</b><small>${esc(formatWhen(page.updated))}</small></span><button type="button" class="icon-button" data-action="restore-trashed" data-id="${esc(page.id)}" title="${esc(L('되돌리기', 'Restore'))}" aria-label="${esc(L('되돌리기', 'Restore'))}">${icon('restore')}</button><button type="button" class="icon-button" data-action="purge-page" data-id="${esc(page.id)}" title="${esc(L('영구 삭제', 'Delete for good'))}" aria-label="${esc(L('영구 삭제', 'Delete for good'))}">${icon('trash')}</button></div>`).join('') : `<p class="muted">${L('휴지통이 비어 있습니다.', 'The trash is empty.')}</p>`}
     </section>
@@ -382,7 +385,7 @@ export function pageInfoPanel(ctx) {
 function pageInfoHtml(ctx) {
   const open = openPageOf(ctx);
   if (!open) return '';
-  const canEdit = canEditPage(open, ctx.user?.id);
+  const canEdit = canEditPage(open, ctx.user?.id) && !inArchivedSpace(ctx.ws, open);
   const owner = open.authorId === ctx.user?.id;
   const pages = pagesIn(ctx.ws, open.spaceId, ctx.user?.id);
   const space = (ctx.ws.spaces || []).find((item) => item.id === open.spaceId);

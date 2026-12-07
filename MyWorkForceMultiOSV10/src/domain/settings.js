@@ -31,6 +31,8 @@ export const DEFAULTS = {
   showWelcome: true,
   /** Reminders of my issues due tomorrow or today, and of overdue ones (domain/reminders.js). */
   dueReminders: true,
+  // The issue list's columns besides key and summary, in this order (ui/pages.js ISSUE_COLUMNS).
+  issueColumns: ['type', 'status', 'priority', 'assignee', 'sprint', 'points'],
   startShowProjects: true,
   startShowExamples: true,
   startShowBackground: true,
@@ -72,6 +74,7 @@ export function loadSettings() {
     showStartPage: stored.showStartPage !== false,
     showWelcome: stored.showWelcome !== false,
     dueReminders: stored.dueReminders !== false,
+    issueColumns: Array.isArray(stored.issueColumns) ? stored.issueColumns.filter((item) => typeof item === 'string').slice(0, 20) : DEFAULTS.issueColumns,
     startShowProjects: stored.startShowProjects !== false,
     startShowExamples: stored.startShowExamples !== false,
     startShowBackground: stored.startShowBackground !== false,
