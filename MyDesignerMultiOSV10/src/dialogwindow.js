@@ -4,7 +4,7 @@
 // sends its answer to the owner window ("dialog-result") and closes. Changes the settings and the
 // settings make are sent to the main window ("app-call"), which applies and stores them.
 import { drawInWindow, renderAlert, renderConfirm, renderForm } from './ui/dialog.js';
-import { renderAbout, renderSettings, renderShortcuts } from './ui/appdialogs.js';
+import { renderAbout, renderSettings, renderShortcuts, renderTutorialOffer } from './ui/appdialogs.js';
 import { renderNewDesign, renderResize, renderExport } from './ui/designdialogs.js';
 import { renderPrint } from './ui/printwindow.js';
 import { setLanguage } from './i18n.js';
@@ -70,6 +70,7 @@ async function main() {
     form: () => renderForm(p),
     settings: () => renderSettings(app, p.tab),
     about: () => renderAbout(p),
+    tutorialOffer: () => renderTutorialOffer(p),
     shortcuts: () => renderShortcuts(p),
     newDesign: () => renderNewDesign(p),
     resize: () => renderResize(p),

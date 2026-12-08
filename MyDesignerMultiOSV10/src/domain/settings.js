@@ -1,6 +1,7 @@
 // Preferences: one object in localStorage ("mydesigner.settings"), always read through normalizeSettings
 // so a missing, old or broken value falls back to its default.
 import { THEME_IDS, normalizeCustom } from '../themes.js';
+import { AI_DEFAULTS, normalizeAi } from './ai.js';
 
 export const STORAGE_KEY = 'mydesigner.settings';
 
@@ -25,6 +26,8 @@ export const DEFAULTS = Object.freeze({
   language: 'ko',
   theme: 'light',
   customTheme: null,
+  // The AI assistant: the service in use and each service's address, key and model (domain/ai.js).
+  ai: AI_DEFAULTS,
   // UI font
   fontFamily: '',
   fontSize: 13,
@@ -45,6 +48,8 @@ export const DEFAULTS = Object.freeze({
   nudgeBig: 10,
   showRulers: false,
   showGrid: false,
+  showMargins: false,
+  showBleed: false,
   gridSize: 20,
   penSize: 6,
   penColor: '#1f2430',
@@ -65,13 +70,14 @@ export const DEFAULTS = Object.freeze({
   leftWidth: 320,
   rightWidth: 300,
   bottomOpen: true,
-  bottomHeight: 132,
+  bottomTab: 'pages',
+  bottomHeight: 172,
   // slide show
   presentNotes: false,
   presentLoop: false,
   // tutorial: lessons finished, and whether it was offered at the first start
   tutorialDone: [],
-  tutorialOffered: false,
+  tutorialAtStart: true,
   // start page
   showStartPage: true,
   startShowRecent: true,
@@ -114,6 +120,7 @@ export function normalizeSettings(raw) {
     language: oneOf(r.language, ['ko', 'en'], d.language),
     theme: oneOf(r.theme, THEME_IDS, d.theme),
     customTheme: r.customTheme ? normalizeCustom(r.customTheme) : null,
+    ai: normalizeAi(r.ai),
     fontFamily: text(r.fontFamily, d.fontFamily),
     fontSize: number(r.fontSize, d.fontSize, 10, 20),
     fontWeight: number(r.fontWeight, d.fontWeight, 100, 900),
@@ -131,6 +138,8 @@ export function normalizeSettings(raw) {
     nudgeBig: number(r.nudgeBig, d.nudgeBig, 1, 200),
     showRulers: bool(r.showRulers, d.showRulers),
     showGrid: bool(r.showGrid, d.showGrid),
+    showMargins: bool(r.showMargins, d.showMargins),
+    showBleed: bool(r.showBleed, d.showBleed),
     gridSize: number(r.gridSize, d.gridSize, 4, 200),
     penSize: number(r.penSize, d.penSize, 1, 120),
     penColor: color(r.penColor, d.penColor),
@@ -148,11 +157,13 @@ export function normalizeSettings(raw) {
     leftWidth: number(r.leftWidth, d.leftWidth, 240, 560),
     rightWidth: number(r.rightWidth, d.rightWidth, 240, 560),
     bottomOpen: bool(r.bottomOpen, d.bottomOpen),
-    bottomHeight: number(r.bottomHeight, d.bottomHeight, 96, 320),
+    bottomTab: ['pages', 'notes', 'history', 'comments'].includes(r.bottomTab) ? r.bottomTab : d.bottomTab,
+    // 132 was the old default (no head row): it becomes the new one.
+    bottomHeight: r.bottomHeight === 132 ? d.bottomHeight : number(r.bottomHeight, d.bottomHeight, 130, 360),
     presentNotes: bool(r.presentNotes, d.presentNotes),
     presentLoop: bool(r.presentLoop, d.presentLoop),
     tutorialDone: Array.isArray(r.tutorialDone) ? r.tutorialDone.filter((x) => typeof x === 'string').slice(0, 50) : [],
-    tutorialOffered: bool(r.tutorialOffered, d.tutorialOffered),
+    tutorialAtStart: bool(r.tutorialAtStart, d.tutorialAtStart),
     showStartPage: bool(r.showStartPage, d.showStartPage),
     startShowRecent: bool(r.startShowRecent, d.startShowRecent),
     startShowBackground: bool(r.startShowBackground, d.startShowBackground),

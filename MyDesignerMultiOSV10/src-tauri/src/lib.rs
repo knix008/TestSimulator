@@ -5,6 +5,7 @@
 //! The web build runs the same core as WebAssembly.
 pub mod files;
 pub mod fonts;
+pub mod http;
 pub mod i18n;
 pub mod printing;
 pub mod window_state;
@@ -102,6 +103,12 @@ fn reporter(app: &AppHandle, op: String) -> impl FnMut(u64, u64) {
 
 /// One call into the document core with the same JSON requests the web build sends to WebAssembly
 /// (designcore::api): templates, formats, statistics, HTML conversion…
+/// The AI assistant's request (see http.rs).
+#[tauri::command]
+async fn http_request(method: String, url: String, headers: Vec<(String, String)>, body: Option<String>, timeout: Option<u64>) -> Result<http::HttpReply, String> {
+    blocking(move || http::request(&method, &url, &headers, body.as_deref(), timeout.unwrap_or(120))).await
+}
+
 #[tauri::command]
 async fn core_call(method: String, args: serde_json::Value) -> Result<serde_json::Value, String> {
     blocking(move || designcore::api::call(&method, &args)).await
@@ -608,6 +615,7 @@ pub fn run() {
             set_language,
             startup_files,
             core_call,
+            http_request,
             open_document_file,
             save_document_file,
             read_base64_file,

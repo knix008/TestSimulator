@@ -170,6 +170,24 @@ export async function readPictureUrl(file) {
   });
 }
 
+/** A text file (a CSV table …). */
+export async function readText(path) {
+  return invoke('read_text_file', { path, op: 'open' });
+}
+
+/** A video or sound file as a data: URL (Insert › Video, Present › Background sound). */
+export async function readMediaUrl(file) {
+  if (desktop && !file.file) {
+    const data = await invoke('read_base64_file', { path: file.path, op: 'media' });
+    return `data:${mediaMime(file.path)};base64,${data}`;
+  }
+  return readPictureUrl(file);
+}
+
+export function mediaMime(name) {
+  return { mp4: 'video/mp4', m4v: 'video/mp4', webm: 'video/webm', ogv: 'video/ogg', mov: 'video/quicktime', mp3: 'audio/mpeg', wav: 'audio/wav', ogg: 'audio/ogg', oga: 'audio/ogg', m4a: 'audio/mp4', aac: 'audio/aac', flac: 'audio/flac', opus: 'audio/ogg' }[extOf(name)] ?? 'application/octet-stream';
+}
+
 export function pictureMime(name) {
   return { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', bmp: 'image/bmp', webp: 'image/webp', svg: 'image/svg+xml', avif: 'image/avif' }[extOf(name)] ?? 'application/octet-stream';
 }
@@ -293,6 +311,8 @@ export async function clipboardWrite(text, html) {
 
 /** Desktop: everything on the OS clipboard — { text, html, image: { width, height, rgba } | null }. */
 export const clipboardReadAll = () => invoke('clipboard_read_all');
+/** An HTTP request made by the program (the AI assistant): { status, body }. */
+export const httpRequest = ({ method, url, headers = {}, body = null, timeout = 120 }) => invoke('http_request', { method, url, headers: Object.entries(headers), body, timeout });
 /** Desktop: a picture (RGBA pixels in base64) onto the OS clipboard. */
 export const clipboardWriteImage = (width, height, rgba) => invoke('clipboard_write_image', { width, height, rgba });
 

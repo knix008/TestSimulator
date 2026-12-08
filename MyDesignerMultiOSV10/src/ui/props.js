@@ -190,6 +190,14 @@ function qrGroup(el) {
     ${row(t('props.qrBg'), color('bg', el.bg, { none: true }), 'fillColor')}`, 'qr');
 }
 
+function videoGroup(el) {
+  return group(t('props.video'), `
+    ${row(t('props.videoAutoplay'), check('autoplay', el.autoplay, t('props.videoAutoplay'), 'play'))}
+    ${row(t('props.videoLoop'), check('loop', el.loop, t('props.videoLoop'), 'refresh'))}
+    ${row(t('props.videoMuted'), check('muted', el.muted, t('props.videoMuted'), 'eyeOff'))}
+    <p class="lib-note">${icon('info')}<span>${escapeHtml(t('props.videoNote'))}</span></p>`, 'play');
+}
+
 function iconGroup(el) {
   return group(t('props.graphic'), `
     ${row(t('props.graphicKind'), `<button type="button" class="shape-pick" data-action="iconMenu"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${GRAPHIC_ICONS[el.icon] ?? ''}</svg><span>${escapeHtml(t(`graphic.${el.icon}`, null, el.icon))}</span>${icon('chevronDown')}</button>`, 'star')}
@@ -215,7 +223,9 @@ function shadowGroup(el) {
 }
 
 function linkGroup(el) {
-  return group(t('props.linkAndName'), `${row(t('props.link'), text('link', el.link ?? '', 'https://'), 'link')}${row(t('props.name'), text('name', el.name ?? '', t('props.namePlaceholder')), 'tag')}`, 'link', Boolean(el.link || el.name));
+  // Alt text: what a screen reader says for the element (kept in exported SVG, web pages and PDF).
+  const alt = el.type === 'text' ? '' : row(t('props.alt'), `<textarea data-prop="alt" rows="2" placeholder="${escapeHtml(t('props.altPlaceholder'))}">${escapeHtml(el.alt ?? '')}</textarea>`, 'altText');
+  return group(t('props.linkAndName'), `${row(t('props.link'), text('link', el.link ?? '', 'https://'), 'link')}${row(t('props.name'), text('name', el.name ?? '', t('props.namePlaceholder')), 'tag')}${alt}`, 'link', Boolean(el.link || el.name || el.alt));
 }
 
 function propsTab(app) {
@@ -234,6 +244,7 @@ function propsTab(app) {
     if (el.type === 'table' && els.length === 1) body += tableGroup(app, el);
     if (el.type === 'chart' && els.length === 1) body += chartGroup(app, el);
     if (el.type === 'qr') body += qrGroup(el);
+    if (el.type === 'video') body += videoGroup(el);
     if (el.type === 'icon') body += iconGroup(el);
     if (el.type === 'draw') body += drawGroup(el);
     if (el.type === 'emoji') body += emojiGroup(el);
@@ -271,7 +282,8 @@ function designTab(app) {
   const d = app.design();
   if (!d) return '';
   const u = d.unit || 'px';
-  const colors = app.designColors();
+  const colors = app.designColorUses();
+  const brand = new Set((app.state.brand?.colors ?? []).map((c) => c.toLowerCase()));
   return group(t('props.design'), `
     ${row(t('props.title'), `<input type="text" data-design-prop="title" value="${escapeHtml(d.meta?.title ?? '')}"/>`, 'docProps')}
     ${row(t('props.author'), `<input type="text" data-design-prop="author" value="${escapeHtml(d.meta?.author ?? '')}"/>`, 'user')}
@@ -279,7 +291,10 @@ function designTab(app) {
     ${row(t('props.unit'), `<select data-design-prop="unit">${Object.keys(UNITS).map((x) => `<option value="${x}" ${x === u ? 'selected' : ''}>${escapeHtml(t(`unit.${x}`))}</option>`).join('')}</select>`, 'ruler')}
     ${wideButton('resizeDesign', 'resetSize', t('cmd.resize'), 'primary')}
     <p class="lib-note">${icon('info')}<span>${escapeHtml(t('props.stats', { pages: d.pages.length, elements: d.pages.reduce((s, p) => s + p.elements.length, 0) }))}</span></p>`, 'docProps')
-    + group(t('props.designColors'), `<p class="lib-note">${icon('info')}<span>${escapeHtml(t('props.designColorsNote'))}</span></p><div class="prop-colors">${colors.map((c) => `<button type="button" class="color-button" data-replace-color="${c}" style="--c:${c}" title="${escapeHtml(t('props.replaceColor'))} ${c}"><span></span><b>${c}</b></button>`).join('')}</div>`, 'palette')
+    + group(t('props.designColors'), `<p class="lib-note">${icon('info')}<span>${escapeHtml(t('props.designColorsNote'))}</span></p>${colors.length ? `<ul class="design-colors">${colors.map(([c, n]) => `<li class="dc-row">
+      <button type="button" class="dc-main" data-replace-color="${c}" title="${escapeHtml(t('props.editColor'))} ${c}"><span class="color-chip big"><i style="--c:${c}"></i></span><span class="dc-text"><b>${escapeHtml(c.toUpperCase())}</b><small>${escapeHtml(t('props.colorUses', { n }))}</small></span>${icon('edit')}</button>
+      <button type="button" class="icon-button" data-color-copy="${c}" title="${escapeHtml(t('props.copyColor'))}" aria-label="${escapeHtml(t('props.copyColor'))}">${icon('copy')}</button>
+      <button type="button" class="icon-button ${brand.has(c) ? 'on' : ''}" data-color-brand="${c}" ${brand.has(c) ? 'disabled' : ''} title="${escapeHtml(t(brand.has(c) ? 'props.inBrand' : 'props.colorToBrand'))}" aria-label="${escapeHtml(t('props.colorToBrand'))}">${icon('star')}</button></li>`).join('')}</ul>` : `<p class="lib-empty">${escapeHtml(t('props.noColors'))}</p>`}`, 'palette')
     + group(t('props.find'), `<div class="find-row"><input type="text" data-find="query" value="${escapeHtml(app.state.find.query)}" placeholder="${escapeHtml(t('find.query'))}"/></div><div class="find-row"><input type="text" data-find="replace" value="${escapeHtml(app.state.find.replace)}" placeholder="${escapeHtml(t('find.replace'))}"/></div>
       ${buttons([['find:prev', 'chevronUp', t('cmd.findPrev')], ['find:next', 'chevronDown', t('cmd.findNext')], ['find:replace', 'replace', t('cmd.replace')], ['find:all', 'replace', t('cmd.replaceAll')]])}<p class="find-status">${escapeHtml(app.state.find.status ?? '')}</p>`, 'search', Boolean(app.state.find.query));
 }

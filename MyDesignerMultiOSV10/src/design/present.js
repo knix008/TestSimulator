@@ -37,7 +37,7 @@ export class Presenter {
     this.el.addEventListener('click', (e) => {
       const act = e.target.closest('[data-act]')?.dataset.act;
       if (act) { e.stopPropagation(); ({ prev: () => this.go(this.index - 1), next: () => this.go(this.index + 1), play: () => this.toggleAuto(), notes: () => this.el.classList.toggle('with-notes'), end: () => this.end() })[act](); this.fit(); return; }
-      if (e.target.closest('.present-notes')) return;
+      if (e.target.closest('.present-notes, video')) return;
       if (e.clientX < innerWidth / 3) this.go(this.index - 1); else this.go(this.index + 1);
     });
     let touch = null;
@@ -55,7 +55,40 @@ export class Presenter {
     this.onFull = () => { if (!document.fullscreenElement && this.el.isConnected && this.wasFull) this.end(); if (document.fullscreenElement) this.wasFull = true; };
     document.addEventListener('fullscreenchange', this.onFull);
     this.el.focus();
+    // The design's background sound plays through the whole show.
+    if (design.audio?.src) {
+      this.audio = new Audio(design.audio.src);
+      this.audio.loop = design.audio.loop !== false;
+      this.audio.volume = Math.max(0, Math.min(1, design.audio.volume ?? 0.8));
+      this.audio.play().catch(() => {});
+    }
     this.show(null);
+  }
+
+  /** The page's videos play over their pictures (where they are on the page, turned as they are). */
+  mountMedia(slide, page) {
+    const d = this.design;
+    const videos = page.elements.filter((el) => el.type === 'video' && el.src && !el.hidden);
+    if (!videos.length) return;
+    const layer = document.createElement('div');
+    layer.className = 'slide-media';
+    for (const el of videos) {
+      const v = document.createElement('video');
+      v.src = el.src;
+      if (el.poster) v.poster = el.poster;
+      v.loop = el.loop !== false;
+      v.muted = Boolean(el.muted);
+      v.autoplay = el.autoplay !== false;
+      v.controls = true;
+      v.playsInline = true;
+      const r = el.radius || 0;
+      Object.assign(v.style, {
+        left: `${(el.x / d.width) * 100}%`, top: `${(el.y / d.height) * 100}%`, width: `${(el.w / d.width) * 100}%`, height: `${(el.h / d.height) * 100}%`,
+        transform: el.rot ? `rotate(${el.rot}deg)` : '', opacity: String(el.opacity ?? 1), borderRadius: r ? `${(r / el.w) * 100}% / ${(r / el.h) * 100}%` : '',
+      });
+      layer.append(v);
+    }
+    slide.append(layer);
   }
 
   /** The stage's size: the page as large as fits the screen (above the notes when they show). */
@@ -84,6 +117,7 @@ export class Presenter {
     slide.classList.add(`in-${kind}`);
     if (back) slide.classList.add('back');
     for (const o of old) { o.classList.add(`out-${kind}`); if (back) o.classList.add('back'); }
+    this.mountMedia(slide, p);
     this.stage.append(slide);
     const clean = () => { for (const o of old) o.remove(); };
     if (kind === 'none') clean(); else setTimeout(clean, 700);
@@ -152,6 +186,8 @@ export class Presenter {
   end() {
     if (!this.el.isConnected) return;
     clearTimeout(this.timer);
+    this.audio?.pause();
+    for (const v of this.el.querySelectorAll('video')) v.pause();
     removeEventListener('keydown', this.onKey, true);
     removeEventListener('resize', this.onResize);
     document.removeEventListener('fullscreenchange', this.onFull);

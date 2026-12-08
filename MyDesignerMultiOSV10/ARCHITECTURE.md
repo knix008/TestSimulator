@@ -8,6 +8,10 @@ MyDesigner has three layers:
 
 The interface talks to designcore through one call, `core(method, args)`. On the desktop that call goes to the host. In the browser the same Rust code runs as WebAssembly.
 
+![MyDesigner architecture: the JavaScript interface on top, the desktop host and the WebAssembly build below it, designcore at the bottom](doc/images/architecture.svg)
+
+The same picture as text:
+
 ```text
             ┌───────────────────────── src/ (JavaScript, the page) ─────────────────────────┐
             │ app.js: state, commands, menus, toolbars, panels, start page, settings        │
@@ -31,6 +35,10 @@ A design is one JSON object (camelCase), the same on both sides:
 - `pages`: each has an `id`, a `background` (`color`, `gradient`, `pattern`, `image` with `imageFit` and `imageOpacity`), `elements`, `notes`, `transition`, `duration` and `hidden`.
 - `elements`: each has an `id`, a `type`, a box (`x`, `y`, `w`, `h`, `rot`, `flipX`, `flipY`), `opacity`, `locked`, `hidden`, `shadow` and `anim` (an entrance animation: kind, duration, delay). The types are `text`, `shape` (a path from `shapes.js`, optionally with text in it), `line` (two ends, a route, end caps), `image` (with `crop`, `filter`, `adjust`), `frame` (a shape that masks a picture), `icon`, `emoji`, `draw` (a freehand path), `table`, `chart`, `qr` and `group`.
 - Fills are a colour string or a gradient object (`{ kind, angle, stops }`).
+- `video` elements hold the file as a data URL (`src`), its first picture (`poster`), its size (`natW`, `natH`) and `autoplay`, `loop`, `muted`; the page draws the poster with a play sign and the slide show plays the video over it.
+- Any element may have `alt` (alt text, drawn as `role="img"` with an `aria-label`) and a `link`.
+- A page may have `comments`: `{ id, el, text, at, done }`, where `el` is the element's id or null for the page.
+- The design may have `guides` (`{ x: [], y: [] }`, in pixels) and `audio` (`{ src, name, loop, volume }`, the slide show's background sound).
 
 `crates/designcore/src/model.rs` defines it in Rust (and `normalize` fixes up any design that comes in); `src/design/model.js` is the page's side (element defaults, `bounds`, units).
 
@@ -59,6 +67,7 @@ A design is one JSON object (camelCase), the same on both sides:
 - `system_fonts` (`fonts.rs`);
 - printing (`printing.rs`);
 - window state (`window_state.rs`, which keeps the place and size per monitor; `MYDESIGNER_CONFIG_DIR` moves it for tests);
+- `http_request` (`http.rs`): the AI requests, sent from Rust so that no service's CORS rules apply (the browser uses `fetch`);
 - the dialog, menu and guide windows;
 - `quit_app`.
 
@@ -73,6 +82,8 @@ Each window is told what to show by `window.__MYDESIGNER_VIEW__`, set before the
 - **design/stage.js** is the design area (`DesignView`): the pages one under the other, each an SVG drawn by `render.js` with an overlay for the selection. It turns pointer input into edits: select, marquee, move with snapping and guides, resize, rotate, line ends, the drawing tools (rectangle, ellipse, line, text, sticky note), freehand drawing with pressure (`getCoalescedEvents` for a pen's full detail), the eraser, panning, pinch and Ctrl+wheel zoom, typing text in place, table cells and cropping.
 - **design/render.js** draws an element or a page as SVG; the editor, the page strip, the presenter, the templates and every export use the same drawing. **shapes.js** holds the 83 shapes as paths (in six groups, some shared by two), **charts.js** the charts, **textlayout.js** breaks text into lines with the browser's own font metrics, so the SVG matches what was typed.
 - **design/ops.js** changes selections (align, distribute, order, group, flip, duplicate, copy style…); **history.js** is undo with a snapshot per step; **photo.js** brings pictures in (files, the clipboard, the camera, a URL), and holds the filters, adjustments and background removal; **present.js** is the full-screen slide show; **exporter.js** writes pictures, PDF, PowerPoint, SVG, HTML, GIF, WebM, ZIP and `.mdsn`.
+- **design/extras.js** has the helpers with no screen of their own: photo grids (`gridBoxes`), Tidy up (`tidyLayout`), the 30 styles (a palette mapped by lightness plus a heading/body font pair), bulk create (`parseCsv`, `fieldsOf`, `fillPage`: a page per row, `{{name}}` filled), the texts a translation changes, and the comments.
+- **domain/ai.js** knows the AI providers (Anthropic, OpenAI, Gemini, Mistral, xAI, DeepSeek, Groq, OpenRouter, Ollama, LM Studio and any OpenAI-compatible URL): `buildRequest` turns a prompt into each one's HTTP request and `readReply` reads its answer. Write with AI, Rewrite and Translate design use it.
 - The **ui/** modules:
   - `sidepanel.js`: the library on the left (templates, elements, text, uploads, draw, background, brand kit, layers, pages);
   - `props.js`: the properties on the right, in four tabs (the selection, animation, the page, the design) and the context bar over the page;

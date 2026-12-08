@@ -222,6 +222,19 @@ function pictureSvg(el, defs, { editing = false } = {}) {
   return out;
 }
 
+/** A video: its first picture with a play sign (the slide show plays the video over it). */
+function videoSvg(el, defs, opts) {
+  const w = el.w;
+  const h = el.h;
+  const picture = el.poster
+    ? pictureSvg({ ...el, type: 'image', src: el.poster, natW: el.natW || w, natH: el.natH || h, crop: { x: 0, y: 0, w: 1, h: 1 }, mask: el.radius ? 'rect' : 'none' }, defs, opts)
+    : `<rect width="${r2(w)}" height="${r2(h)}" rx="${r2(el.radius || 0)}" fill="#1f2430"/>`;
+  const r = Math.max(10, Math.min(60, Math.min(w, h) * 0.12));
+  const cx = w / 2;
+  const cy = h / 2;
+  return `${picture}<g class="video-badge"><circle cx="${r2(cx)}" cy="${r2(cy)}" r="${r2(r)}" fill="rgba(0,0,0,0.55)" stroke="#ffffff" stroke-width="${r2(r * 0.08)}"/><path d="M${r2(cx - r * 0.32)} ${r2(cy - r * 0.45)}L${r2(cx + r * 0.5)} ${r2(cy)}L${r2(cx - r * 0.32)} ${r2(cy + r * 0.45)}Z" fill="#ffffff"/></g>`;
+}
+
 // ───────────────────────── lines, drawings, tables, QR codes
 
 function capMarker(kind, color, width, defs, start) {
@@ -353,6 +366,7 @@ function body(el, defs, opts) {
     case 'table': return tableSvg(el, defs);
     case 'chart': return chartSvg(el);
     case 'qr': return qrSvg(el);
+    case 'video': return videoSvg(el, defs, opts);
     case 'group': {
       const sx = el.w / (el.gw || el.w || 1);
       const sy = el.h / (el.gh || el.h || 1);
@@ -383,7 +397,10 @@ export function elementSvg(el, defs, opts = {}) {
   // A link makes the element clickable in an exported SVG or web page.
   const inner = body(el, defs, opts);
   const linked = el.link && opts.links ? `<a href="${esc(el.link)}" target="_blank">${inner}</a>` : inner;
-  return `<g${id} transform="${transform}"${opacity}${filter}>${linked}</g>`;
+  // Alt text: read out by screen readers in an exported SVG or web page.
+  const alt = el.alt ? ` role="img" aria-label="${esc(el.alt)}"` : '';
+  const title = el.alt ? `<title>${esc(el.alt)}</title>` : '';
+  return `<g${id} transform="${transform}"${opacity}${filter}${alt}>${title}${linked}</g>`;
 }
 
 /** The page's background: colour, gradient, picture (cover, contain or tiled) at its opacity. */

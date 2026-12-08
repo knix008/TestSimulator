@@ -9,7 +9,8 @@ import { t, getLanguage } from '../i18n.js';
 import { DEFAULTS, UNITS, ANIMATION_INTERVALS, TRANSITIONS, TRANSITION_EASES, TRANSITION_DEPTHS } from '../domain/settings.js';
 import { TRANSITION_ICONS, previewHtml, playPreview, speedButtonsHtml } from './transition.js';
 import { LIGHT_THEMES, DARK_THEMES, themeName, customFrom, resolveTheme, CUSTOM_KEYS } from '../themes.js';
-import { appInfo } from '../platform/native.js';
+import { appInfo, desktop, httpRequest, openExternal } from '../platform/native.js';
+import { AI_PROVIDERS, providerOf, activeConnection, connectionProblem, askModel, fetchSend } from '../domain/ai.js';
 import { runInWindow, useWindows } from './winbridge.js';
 import { intervalLabel } from './startpage.js';
 import { ANIMATION_KINDS } from './background.js';
@@ -18,7 +19,7 @@ import { ANIMATION_KINDS } from './background.js';
 const appIcon = 'assets/icon-256.png';
 
 const TABS = [
-  ['general', 'gear'], ['editing', 'pointer'], ['appearance', 'palette'], ['custom', 'diagramThemes'], ['export', 'download'], ['files', 'save'], ['start', 'home'], ['transition', 'layers'],
+  ['general', 'gear'], ['editing', 'pointer'], ['appearance', 'palette'], ['custom', 'diagramThemes'], ['export', 'download'], ['files', 'save'], ['start', 'home'], ['transition', 'layers'], ['ai', 'ai'],
 ];
 
 // Fonts offered for new text ('' = the platform's default Korean/Latin sans-serif).
@@ -34,6 +35,30 @@ const toggle = (key, value) => `<label class="switch-wrap"><input type="checkbox
 const select = (key, value, options) => `<select data-setting="${key}">${options.map(([v, label]) => `<option value="${escapeHtml(v)}" ${String(v) === String(value) ? 'selected' : ''}>${escapeHtml(label)}</option>`).join('')}</select>`;
 const number = (key, value, min, max, step = 1, unit = '') => `<input type="number" data-setting="${key}" value="${value}" min="${min}" max="${max}" step="${step}" ${unit ? `data-unit="${escapeHtml(unit)}"` : ''}/>`;
 const range = (key, value, min, max, step, unit) => `<input type="range" data-setting="${key}" value="${value}" min="${min}" max="${max}" step="${step}"/><output>${value}${unit}</output>`;
+
+/** How the AI assistant sends a request: through the program on the desktop, fetch in the browser (tests put their own in). */
+export const aiSend = (req) => (globalThis.__MYDESIGNER_AI_SEND__ ?? (desktop ? httpRequest : fetchSend))(req);
+
+/** The AI tab: the services as tiles, then the chosen one's key, address and model, and a check. */
+function aiPane(s) {
+  const ai = s.ai;
+  const p = providerOf(ai.provider);
+  const c = p ? (ai.providers[p.id] ?? {}) : {};
+  const tileHtml = (id, name, sub, on) => `<button type="button" class="ai-provider ${on ? 'on' : ''}" data-ai-provider="${id}" role="radio" aria-checked="${on}">${icon(id === 'none' ? 'close' : 'ai')}<span><b>${escapeHtml(name)}</b><small>${escapeHtml(sub)}</small></span></button>`;
+  const sub = (q) => (q.local ? t('ai.local') : q.id === 'custom' ? t('ai.customSub') : q.key ? t('ai.cloud') : '');
+  const tiles = [tileHtml('none', t('ai.none'), t('ai.noneSub'), ai.provider === 'none'), ...AI_PROVIDERS.map((q) => tileHtml(q.id, q.id === 'custom' ? t('ai.custom') : q.name, sub(q), ai.provider === q.id))].join('');
+  const conn = activeConnection(ai);
+  const problem = p ? connectionProblem(conn) : '';
+  const rows = p ? [
+    row('key', t(p.key ? 'ai.key' : 'ai.keyOptional'), `<span class="ai-key"><input type="password" data-ai="key" value="${escapeHtml(c.key ?? '')}" autocomplete="off" spellcheck="false" placeholder="${escapeHtml(p.key ? t('ai.keyPlaceholder') : t('ai.keyNone'))}"/><button type="button" class="icon-button" data-ai-show title="${escapeHtml(t('ai.showKey'))}" aria-label="${escapeHtml(t('ai.showKey'))}">${icon('eye')}</button>${p.keyUrl ? `<button type="button" class="small-button" data-ai-keyurl="${escapeHtml(p.keyUrl)}">${icon('link')}<span>${escapeHtml(t('ai.getKey'))}</span></button>` : ''}</span>`, t('ai.keyTip')),
+    row('server', t('ai.url'), `<input type="url" data-ai="url" value="${escapeHtml(c.url ?? '')}" placeholder="${escapeHtml(p.url || 'https://…/v1')}" spellcheck="false"/>`, t('ai.urlTip')),
+    row('ai', t('ai.model'), `<input type="text" data-ai="model" list="ai-models" value="${escapeHtml(c.model ?? '')}" placeholder="${escapeHtml(p.models[0] ?? t('ai.modelName'))}" spellcheck="false"/><datalist id="ai-models">${p.models.map((m) => `<option value="${escapeHtml(m)}"></option>`).join('')}</datalist>`, t('ai.modelTip')),
+    row('sparkles', t('ai.temperature'), `<input type="range" data-ai-num="temperature" value="${ai.temperature}" min="0" max="2" step="0.1"/><output>${ai.temperature}</output>`, t('ai.temperatureTip')),
+    row('textTool', t('ai.maxTokens'), `<input type="number" data-ai-num="maxTokens" value="${ai.maxTokens}" min="64" max="32000" step="64"/>`),
+    row('plug', t('ai.test'), `<span class="ai-test"><button type="button" class="small-button" data-ai-test ${problem ? 'disabled' : ''}>${icon('plug')}<span>${escapeHtml(t('ai.testButton'))}</span></button><span class="ai-test-result ${problem ? 'warn' : ''}" data-ai-result>${escapeHtml(problem ? t(problem) : t('ai.testReady'))}</span></span>`),
+  ].join('') : `<p class="settings-note">${icon('info')}<span>${escapeHtml(t('ai.offNote'))}</span></p>`;
+  return `<p class="settings-note">${icon('info')}<span>${escapeHtml(t('ai.note'))}</span></p><div class="ai-providers" role="radiogroup" aria-label="${escapeHtml(t('ai.service'))}">${tiles}</div>${rows}`;
+}
 
 function pane(tab, s) {
   const L = getLanguage();
@@ -133,8 +158,10 @@ function pane(tab, s) {
         row('launcher', t('settings.startShowTransition'), toggle('startShowTransition', s.startShowTransition), t('settings.startShowTransitionTip')),
       ].join('');
     }
+    case 'ai': return aiPane(s);
     case 'start': return [
       row('home', t('settings.showStartPage'), toggle('showStartPage', s.showStartPage)),
+      row('tutorial', t('settings.tutorialAtStart'), toggle('tutorialAtStart', s.tutorialAtStart)),
       row('recent', t('settings.startShowRecent'), toggle('startShowRecent', s.startShowRecent)),
       row('list', t('settings.startRecentCount'), number('startRecentCount', s.startRecentCount, 3, 30)),
       row('sparkles', t('settings.startShowBackground'), toggle('startShowBackground', s.startShowBackground)),
@@ -200,11 +227,49 @@ export async function renderSettings(app, first = 'general') {
         const move = event.target.closest('[data-pick-transition]');
         if (move) { app.updateSettings({ transition: move.dataset.pickTransition }, { quiet: true }); draw(box); preview(box); return; }
         if (event.target.closest('[data-transition-preview]')) preview(box);
+        const aiPick = event.target.closest('[data-ai-provider]');
+        if (aiPick) { app.updateSettings({ ai: { ...app.settings().ai, provider: aiPick.dataset.aiProvider } }, { quiet: true }); draw(box); return; }
+        const show = event.target.closest('[data-ai-show]');
+        if (show) { const input = box.querySelector('[data-ai="key"]'); input.type = input.type === 'password' ? 'text' : 'password'; return; }
+        const keyUrl = event.target.closest('[data-ai-keyurl]');
+        if (keyUrl) { openExternal(keyUrl.dataset.aiKeyurl); return; }
+        const test = event.target.closest('[data-ai-test]');
+        if (test) {
+          const out = box.querySelector('[data-ai-result]');
+          out.className = 'ai-test-result busy';
+          out.textContent = t('ai.testing');
+          test.disabled = true;
+          askModel(app.settings().ai, { system: 'You check a connection. Answer with one short word.', prompt: 'Reply with: OK' }, aiSend)
+            .then((text) => { out.className = 'ai-test-result ok'; out.textContent = t('ai.testOk', { text: text.slice(0, 60) || '—' }); })
+            .catch((error) => { out.className = 'ai-test-result warn'; out.textContent = error.code ? t(error.code) : t('ai.testFailed', { error: String(error.message ?? error).slice(0, 160) }); })
+            .finally(() => { test.disabled = false; });
+          return;
+        }
         const speed = event.target.closest('[data-pick-speed]');
         if (speed) { app.updateSettings({ transitionMs: Number(speed.dataset.pickSpeed) }, { quiet: true }); draw(box); preview(box); return; }
       });
       const apply = (event) => {
         const el = event.target;
+        if (el.dataset.ai || el.dataset.aiNum) {
+          const ai = app.settings().ai;
+          if (el.dataset.aiNum) {
+            const value = Number(el.value);
+            if (el.type === 'range') (el.closest('.range-stepper') ?? el).nextElementSibling.textContent = String(value);
+            if (event.type === 'input' && el.type !== 'range') return;
+            app.updateSettings({ ai: { ...ai, [el.dataset.aiNum]: value } }, { quiet: true });
+            return;
+          }
+          const id = ai.provider;
+          const current = ai.providers[id] ?? {};
+          app.updateSettings({ ai: { ...ai, providers: { ...ai.providers, [id]: { ...current, [el.dataset.ai]: el.value.trim() } } } }, { quiet: true });
+          // The check's state follows what is filled in.
+          const problem = connectionProblem(activeConnection(app.settings().ai));
+          const testButton = box.querySelector('[data-ai-test]');
+          const out = box.querySelector('[data-ai-result]');
+          if (testButton) testButton.disabled = Boolean(problem);
+          if (out && !out.classList.contains('busy')) { out.className = `ai-test-result ${problem ? 'warn' : ''}`; out.textContent = problem ? t(problem) : t('ai.testReady'); }
+          return;
+        }
         if (el.dataset.custom) {
           const value = el.type === 'checkbox' ? el.checked : el.value;
           // While a colour is dragged the theme follows; the tab is drawn again when the choice is made.
@@ -259,9 +324,37 @@ export async function renderSettings(app, first = 'general') {
   });
 }
 
+/** The popup at start: what the program is, the tutorial, and "show this at start". → { answer, show } */
+export function tutorialOfferDialog(params) {
+  return useWindows() ? runInWindow('tutorialOffer', params, { title: t('tut.offerTitle'), width: 540, height: 400 }) : renderTutorialOffer(params);
+}
+
+export async function renderTutorialOffer({ show = true } = {}) {
+  let keep = show;
+  const points = [['template', 'tut.introSizes'], ['shapes', 'tut.introDecorate'], ['play', 'tut.introPresent'], ['download', 'tut.introExport']];
+  const answer = await openDialog({
+    id: 'tutorialOffer', title: t('tut.offerTitle'), icon: 'tutorial', width: 540, className: 'tutorial-offer',
+    body: `<div class="intro-top"><img class="intro-icon" src="${appIcon}" alt=""/><div>
+        <div class="intro-name">MyDesigner</div><p class="intro-tagline">${escapeHtml(t('start.tagline'))}</p></div></div>
+      <p class="intro-text">${escapeHtml(t('tut.introText'))}</p>
+      <ul class="intro-points">${points.map(([glyph, key]) => `<li>${icon(glyph)}<span>${escapeHtml(t(key))}</span></li>`).join('')}</ul>
+      <div class="intro-offer">${icon('tutorial')}<div><p><b>${escapeHtml(t('tut.offer'))}</b></p><p class="muted">${escapeHtml(t('tut.offerDetail'))}</p></div></div>`,
+    buttons: [{ id: 'no', label: t('tut.later'), icon: 'close' }, { id: 'yes', label: t('tut.start'), icon: 'check', primary: true }],
+    onMount: (box) => {
+      const foot = box.querySelector('.popup-foot');
+      const label = document.createElement('label');
+      label.className = 'intro-again';
+      label.innerHTML = `<input type="checkbox" data-tutorial-again ${keep ? 'checked' : ''}/><span>${escapeHtml(t('tut.showAgain'))}</span>`;
+      foot.prepend(label);
+      label.querySelector('input').addEventListener('change', (event) => { keep = event.target.checked; });
+    },
+  });
+  return { answer, show: keep };
+}
+
 export function openAbout(app) {
   const params = { version: app.version() };
-  return useWindows() ? runInWindow('about', params, { title: t('action.about'), width: 600, height: 520 }) : renderAbout(params);
+  return useWindows() ? runInWindow('about', params, { title: t('action.about'), width: 600, height: 430 }) : renderAbout(params);
 }
 
 export async function renderAbout({ version }) {
@@ -286,9 +379,7 @@ export async function renderAbout({ version }) {
         <p class="about-tagline">${escapeHtml(t('start.tagline'))}</p>
         <p class="about-description">${escapeHtml(t('about.description'))}</p></div></div>
       <div class="about-section">${icon('info')}<span>${escapeHtml(t('about.build'))}</span></div>
-      <dl class="about-table">${rows.map(([glyph, label, value]) => `<dt>${icon(glyph)}<span>${escapeHtml(label)}</span></dt><dd title="${escapeHtml(value)}">${escapeHtml(value)}</dd>`).join('')}</dl>
-      <div class="about-section">${icon('star')}<span>${escapeHtml(t('about.libraries'))}</span></div>
-      <p class="about-description muted">Rust (designcore: zip · quick-xml · pulldown-cmark · qrcode · image) · Tauri 2 · WebView2 / WebKit</p></div>`,
+      <dl class="about-table">${rows.map(([glyph, label, value]) => `<dt>${icon(glyph)}<span>${escapeHtml(label)}</span></dt><dd title="${escapeHtml(value)}">${escapeHtml(value)}</dd>`).join('')}</dl></div>`,
     buttons: [{ id: 'ok', label: t('action.ok'), icon: 'check', primary: true }],
   });
 }

@@ -116,16 +116,18 @@ export async function renderAlert({ title, message, detail = '', icon: glyph = '
   });
 }
 
-/** fields: [{ id, label, icon, type ('text'|'number'|'select'|'checkbox'), value, options: [[value, label]], min, max }] → values or null. */
+/** fields: [{ id, label, icon, type ('text'|'number'|'select'|'checkbox'|'textarea'), value, options: [[value, label]], min, max, rows }] → values or null. */
 export async function renderForm({ title, icon: glyph = 'edit', fields, ok = t('action.ok'), width = 480, note = '' }) {
   let values = null;
   const field = (f) => {
     const control = f.type === 'select'
       ? `<select data-field="${f.id}">${f.options.map(([value, label]) => `<option value="${escapeHtml(value)}" ${String(value) === String(f.value) ? 'selected' : ''}>${escapeHtml(label)}</option>`).join('')}</select>`
+      : f.type === 'textarea'
+        ? `<textarea data-field="${f.id}" rows="${f.rows ?? 4}" spellcheck="false" placeholder="${escapeHtml(f.placeholder ?? '')}" ${f.autofocus ? 'autofocus' : ''}>${escapeHtml(f.value ?? '')}</textarea>`
       : f.type === 'checkbox'
         ? `<label class="switch-wrap"><input type="checkbox" data-field="${f.id}" ${f.value ? 'checked' : ''}/><span class="switch"></span></label>`
         : `<input data-field="${f.id}" type="${f.type ?? 'text'}" value="${escapeHtml(f.value ?? '')}" ${f.min !== undefined ? `min="${f.min}"` : ''} ${f.max !== undefined ? `max="${f.max}"` : ''} ${f.step !== undefined ? `step="${f.step}"` : (f.type === 'number' ? 'step="any"' : '')} ${f.unit ? `data-unit="${escapeHtml(f.unit)}"` : ''} placeholder="${escapeHtml(f.placeholder ?? '')}" ${f.autofocus ? 'autofocus' : ''}/>`;
-    return `<div class="row"><span class="row-label">${icon(f.icon ?? 'edit')}<span>${escapeHtml(f.label)}</span></span><span class="row-control">${control}</span></div>`;
+    return `<div class="row ${f.type === 'textarea' ? 'row-tall' : ''}"><span class="row-label">${icon(f.icon ?? 'edit')}<span>${escapeHtml(f.label)}</span></span><span class="row-control">${control}</span></div>`;
   };
   const result = await openDialog({
     id: 'form', title, icon: glyph, width,
@@ -157,5 +159,5 @@ export function alertDialog(params) {
 
 /** A small form (link, table size, go to line …) → its values, or null when cancelled. */
 export function formDialog(params) {
-  return useWindows() ? runInWindow('form', params, { title: params.title, width: params.width ?? 480, height: 240 }) : renderForm(params);
+  return useWindows() ? runInWindow('form', params, { title: params.title, width: params.width ?? 480, height: params.height ?? 240 }) : renderForm(params);
 }

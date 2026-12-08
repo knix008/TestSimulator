@@ -12,6 +12,7 @@ import { CHART_KINDS } from '../design/charts.js';
 import { pageSvg } from '../design/render.js';
 import { openColorPopover } from './colorpop.js';
 import { bounds } from '../design/model.js';
+import { PHOTO_GRIDS, gridPreview, STYLE_PRESETS, stylePreview } from '../design/extras.js';
 
 export const TAB_ICONS = { tools: 'pointer', templates: 'template', elements: 'shapes', text: 'textTool', uploads: 'importFile', draw: 'pencil', background: 'pageBg', brand: 'palette', layers: 'layers', pages: 'pagesPanel' };
 
@@ -85,6 +86,18 @@ function templatesTab(app) {
         <span class="template-name">${escapeHtml(tpl.name)}</span><small>${escapeHtml(`${tpl.width} × ${tpl.height} · ${t('panel.pagesShort', { n: tpl.design?.pages.length ?? 1 })}`)}</small></button>`).join('') : `<p class="lib-empty">${escapeHtml(list.length ? t('panel.nothingFound') : t('start.loadingTemplates'))}</p>`}</div>`;
 }
 
+/** My items: the user's own pictures and saved elements, first in Tools and Elements. */
+function mineSection(app) {
+  const list = (app.state.mine ?? []).filter((m) => matches(app, m.name ?? '', t('mine.title')));
+  const tiles = list.map((m) => `<button type="button" class="lib-tile mine-tile" draggable="true" data-item="${item({ kind: 'mine', id: m.id })}" data-mine="${escapeHtml(m.id)}" title="${escapeHtml(`${m.name ?? ''} · ${t('mine.tileTip')}`)}" aria-label="${escapeHtml(m.name ?? '')}">${m.src ? `<img src="${escapeHtml(m.src)}" alt="" loading="lazy" draggable="false"/>` : icon('shapes')}${m.type === 'elements' ? `<i class="mine-kind">${icon('layers')}</i>` : ''}</button>`).join('');
+  const actions = `<div class="mine-actions">
+      <button type="button" class="chip" data-mine-action="add" title="${escapeHtml(t('mine.addFilesTip'))}">${icon('importFile')}<span>${escapeHtml(t('mine.add'))}</span></button>
+      <button type="button" class="chip" data-mine-action="selection" title="${escapeHtml(t('mine.addSelection'))}">${icon('plus')}<span>${escapeHtml(t('mine.fromSelection'))}</span></button>
+      <button type="button" class="chip" data-mine-action="paste" title="${escapeHtml(t('mine.pasteTip'))}">${icon('paste')}<span>${escapeHtml(t('cmd.paste'))}</span></button></div>`;
+  const body = `${actions}${tiles ? `<div class="lib-grid mine-grid">${tiles}</div>` : `<p class="lib-empty">${escapeHtml(t('mine.empty'))}</p>`}`;
+  return foldSection(app, 'mine', t('mine.title'), body, 'star', list.length);
+}
+
 /** The Elements tab; with `toolsOnly`, the Tools tab's part: shapes, lines, frames, icons and emoji by category. */
 function elementsTab(app, toolsOnly = false) {
   const shapeTiles = (ids) => ids.filter((id) => matches(app, id, t(`shape.${id}`))).map((id) => tile({ kind: 'shape', shape: id }, shapeIcon(id, { size: 20 }), t(`shape.${id}`), 'shape-tile')).join('');
@@ -103,17 +116,21 @@ function elementsTab(app, toolsOnly = false) {
     matches(app, t('elements.sticky'), 'sticky', 'note') ? tile({ kind: 'sticky' }, `${icon('notes')}<small>${escapeHtml(t('elements.sticky'))}</small>`, t('elements.sticky'), 'chart-tile') : '',
     matches(app, t('elements.gradientBox'), 'gradient') ? tile({ kind: 'gradientShape' }, `<span class="grad-chip" style="background:linear-gradient(135deg,#6d28d9,#db2777)"></span><small>${escapeHtml(t('elements.gradientBox'))}</small>`, t('elements.gradientBox'), 'chart-tile') : '',
   ].join('');
-  const toolKeys = [...Object.keys(SHAPE_GROUPS).map((g) => `shape:${g}`), 'lines', 'frames', ...Object.keys(ICON_GROUPS).map((g) => `icon:${g}`), ...Object.keys(EMOJI_GROUPS).map((g) => `emoji:${g}`)];
+  const mine = mineSection(app);
+  const toolKeys = ['mine', ...Object.keys(SHAPE_GROUPS).map((g) => `shape:${g}`), 'lines', 'frames', 'grids', ...Object.keys(ICON_GROUPS).map((g) => `icon:${g}`), ...Object.keys(EMOJI_GROUPS).map((g) => `emoji:${g}`)];
   const allKeys = toolsOnly ? toolKeys : [...toolKeys, 'tables', 'charts', 'more'];
   const foldAll = `<div class="lib-fold-all" data-fold-keys="${escapeHtml(allKeys.join(' '))}"><button type="button" class="chip" data-fold-all="fold">${icon('chevronUp')}<span>${escapeHtml(t('panel.foldAll'))}</span></button><button type="button" class="chip" data-fold-all="unfold">${icon('chevronDown')}<span>${escapeHtml(t('panel.unfoldAll'))}</span></button></div>`;
   const hatch = '<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><pattern id="frame-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#c7cdd8"/><rect width="3" height="6" fill="#aeb6c4"/></pattern></defs></svg>';
   const framesHtml = frames ? foldSection(app, 'frames', t('elements.frames'), `<div class="lib-grid compact">${frames}</div>`, 'picture', tileCount(frames)) : '';
-  if (toolsOnly) return `${foldAll}${hatch}${groups}${lines}${framesHtml}${graphics}${stickers}`;
+  // Photo grids: frames that fill the page in rows and columns (a collage; pictures dropped on them fill them).
+  const gridIds = Object.keys(PHOTO_GRIDS).filter((id) => matches(app, t('elements.grids'), 'grid', t(`grid.${id}`)));
+  const grids = gridIds.length ? foldSection(app, 'grids', t('elements.grids'), `<div class="lib-grid grids">${gridIds.map((id) => tile({ kind: 'grid', grid: id }, gridPreview(id), `${t('elements.grid')} · ${t(`grid.${id}`)}`, 'grid-tile')).join('')}</div>`, 'columns', gridIds.length) : '';
+  if (toolsOnly) return `${foldAll}${hatch}${mine}${groups}${lines}${framesHtml}${grids}${graphics}${stickers}`;
   return `${search(app, t('panel.searchElements'))}
     <div class="lib-fold-all" data-fold-keys="${escapeHtml(allKeys.join(' '))}"><button type="button" class="chip" data-fold-all="fold">${icon('chevronUp')}<span>${escapeHtml(t('panel.foldAll'))}</span></button><button type="button" class="chip" data-fold-all="unfold">${icon('chevronDown')}<span>${escapeHtml(t('panel.unfoldAll'))}</span></button></div>
     <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><pattern id="frame-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#c7cdd8"/><rect width="3" height="6" fill="#aeb6c4"/></pattern></defs></svg>
-    ${groups}${lines}${frames ? foldSection(app, 'frames', t('elements.frames'), `<div class="lib-grid compact">${frames}</div>`, 'picture', tileCount(frames)) : ''}${graphics}${stickers}${tables}${charts ? foldSection(app, 'charts', t('elements.charts'), `<div class="lib-grid wide">${charts}</div>`, 'chartIcon', tileCount(charts)) : ''}${extra ? foldSection(app, 'more', t('elements.more'), `<div class="lib-grid wide">${extra}</div>`, 'plus', tileCount(extra)) : ''}
-    ${groups || lines || frames || graphics || stickers || tables || charts || extra ? '' : `<p class="lib-empty">${escapeHtml(t('panel.nothingFound'))}</p>`}`;
+    ${mine}${groups}${lines}${frames ? foldSection(app, 'frames', t('elements.frames'), `<div class="lib-grid compact">${frames}</div>`, 'picture', tileCount(frames)) : ''}${grids}${graphics}${stickers}${tables}${charts ? foldSection(app, 'charts', t('elements.charts'), `<div class="lib-grid wide">${charts}</div>`, 'chartIcon', tileCount(charts)) : ''}${extra ? foldSection(app, 'more', t('elements.more'), `<div class="lib-grid wide">${extra}</div>`, 'plus', tileCount(extra)) : ''}
+    ${groups || lines || frames || grids || graphics || stickers || tables || charts || extra ? '' : `<p class="lib-empty">${escapeHtml(t('panel.nothingFound'))}</p>`}`;
 }
 
 function textTab(app) {
@@ -207,7 +224,12 @@ function brandTab(app) {
   const brand = app.state.brand;
   const design = app.design();
   const used = app.designColors?.() ?? [];
-  return `<p class="lib-note">${icon('info')}<span>${escapeHtml(t('brand.note'))}</span></p>
+  const parts = app.state.styleParts ?? { colors: true, fonts: true };
+  // Styles: a palette and a font pair over the whole design at once (Undo takes it back).
+  const styles = section(t('style.title'), `
+      <div class="style-parts"><label><input type="checkbox" data-style-part="colors" ${parts.colors ? 'checked' : ''}/><span>${escapeHtml(t('style.colors'))}</span></label><label><input type="checkbox" data-style-part="fonts" ${parts.fonts ? 'checked' : ''}/><span>${escapeHtml(t('style.fonts'))}</span></label></div>
+      <div class="style-grid">${STYLE_PRESETS.map((p) => `<button type="button" class="style-tile" data-style-apply="${p.id}" ${design && (parts.colors || parts.fonts) ? '' : 'disabled'} title="${escapeHtml(`${t('style.apply')} · ${t(`style.${p.id}`)}`)}">${stylePreview(p)}<span>${escapeHtml(t(`style.${p.id}`))}</span></button>`).join('')}</div>`, 'palette');
+  return `${styles}
     <label class="field-row"><span>${escapeHtml(t('brand.name'))}</span><input type="text" data-brand-name value="${escapeHtml(brand.name)}" placeholder="${escapeHtml(t('brand.namePlaceholder'))}"/></label>
     ${section(t('brand.colors'), `<div class="swatches">${brand.colors.map((c, i) => `<span class="swatch-wrap"><button type="button" class="swatch" data-apply-color="${c}" style="--c:${c}" title="${escapeHtml(t('brand.applyColor'))} ${c}" aria-label="${c}"></button><button type="button" class="swatch-x" data-brand-color-remove="${i}" title="${escapeHtml(t('brand.removeColor'))}" aria-label="${escapeHtml(t('brand.removeColor'))}">×</button></span>`).join('')}<label class="swatch custom" title="${escapeHtml(t('brand.addColor'))}"><input type="color" data-brand-color-add value="#4f46e5"/></label></div>
       ${used.length ? `<p class="lib-sub">${escapeHtml(t('brand.inDesign'))}</p><div class="swatches">${used.slice(0, 18).map((c) => `<button type="button" class="swatch" data-brand-color-take="${c}" style="--c:${c}" title="${escapeHtml(t('brand.keepColor'))} ${c}" aria-label="${c}"></button>`).join('')}</div>` : ''}`, 'palette')}
@@ -218,7 +240,7 @@ function brandTab(app) {
       <div class="upload-actions"><button type="button" class="button" data-panel-action="brandLogo">${icon('importFile')}<span>${escapeHtml(t('brand.addLogo'))}</span></button></div>`, 'star')}`;
 }
 
-const TYPE_ICONS = { text: 'textTool', shape: 'shapes', line: 'lineTool', image: 'picture', frame: 'picture', draw: 'pencil', icon: 'star', emoji: 'emoji', table: 'table', chart: 'chartIcon', qr: 'qr', group: 'groupShapes' };
+const TYPE_ICONS = { text: 'textTool', shape: 'shapes', line: 'lineTool', image: 'picture', frame: 'picture', draw: 'pencil', icon: 'star', emoji: 'emoji', table: 'table', chart: 'chartIcon', qr: 'qr', video: 'video', group: 'groupShapes' };
 
 /** A short name for an element (its own name, its text, or its kind). */
 export function elementLabel(el) {
@@ -251,10 +273,13 @@ function pagesTab(app) {
   const design = app.design();
   if (!design) return '';
   const current = app.pageIndex();
+  const picks = app.pagePicks().length > 1 ? app.pagePicks() : [];
   return `<div class="upload-actions"><button type="button" class="button primary" data-page-cmd="add">${icon('pageAdd')}<span>${escapeHtml(t('page.add'))}</span></button><button type="button" class="button" data-page-cmd="duplicate">${icon('pageDuplicate')}<span>${escapeHtml(t('page.duplicate'))}</span></button></div>
-    <ol class="page-list">${design.pages.map((p, i) => `<li class="page-row ${i === current ? 'on' : ''} ${p.hidden ? 'is-hidden' : ''}" data-page-go="${i}" draggable="true" data-page-drag="${i}">
+    ${picks.length ? `<div class="page-picks"><span>${escapeHtml(t('page.picked', { n: picks.length }))}</span><button type="button" class="button danger" data-pages-delete ${picks.length >= design.pages.length ? 'disabled' : ''}>${icon('pageDelete')}<span>${escapeHtml(t('page.deleteSelected', { n: picks.length }))}</span></button></div>` : `<p class="muted page-pick-tip">${escapeHtml(t('page.pickTip'))}</p>`}
+    <ol class="page-list">${design.pages.map((p, i) => `<li class="page-row ${i === current ? 'on' : ''} ${picks.includes(i) ? 'picked' : ''} ${p.hidden ? 'is-hidden' : ''}" data-page-go="${i}" tabindex="0" draggable="true" data-page-drag="${i}">
       <span class="page-num">${i + 1}</span><span class="page-pic">${miniPage(design, p, 110)}</span>
-      <span class="page-info"><b>${escapeHtml(p.name || t('page.label', { n: i + 1 }))}</b><small>${escapeHtml(t('page.elements', { n: p.elements.length }))}${p.notes ? ` · ${escapeHtml(t('page.hasNotes'))}` : ''}</small></span></li>`).join('')}</ol>`;
+      <span class="page-info"><b>${escapeHtml(p.name || t('page.label', { n: i + 1 }))}</b><small>${escapeHtml(t('page.elements', { n: p.elements.length }))}${p.notes ? ` · ${escapeHtml(t('page.hasNotes'))}` : ''}</small></span>
+      <button type="button" class="icon-button page-delete" data-page-delete="${i}" ${design.pages.length < 2 ? 'disabled' : ''} title="${escapeHtml(t('page.delete'))}" aria-label="${escapeHtml(t('page.delete'))}">${icon('trash')}</button></li>`).join('')}</ol>`;
 }
 
 const TABS = { tools: (app) => elementsTab(app, true), templates: templatesTab, elements: elementsTab, text: textTab, uploads: uploadsTab, draw: drawTab, background: backgroundTab, brand: brandTab, layers: layersTab, pages: pagesTab };
@@ -301,6 +326,8 @@ export function sidePanelClick(app, event) {
     if (id === 'draw' && !['draw', 'eraser'].includes(app.tool())) app.setTool('draw');
     return true;
   }
+  const mineAct = el.closest('[data-mine-action]');
+  if (mineAct) { if (!mineAct.disabled) app.mineAction(mineAct.dataset.mineAction); return true; }
   const add = el.closest('[data-item]');
   if (add) { app.addItem(JSON.parse(add.dataset.item)); return true; }
   const tpl = el.closest('[data-template]');
@@ -356,6 +383,8 @@ export function sidePanelClick(app, event) {
   }
   const bgPattern = el.closest('[data-bg-pattern]');
   if (bgPattern) { app.setBackground({ pattern: bgPattern.dataset.bgPattern, gradient: null }); return true; }
+  const styleApply = el.closest('[data-style-apply]');
+  if (styleApply) { app.applyStylePreset(styleApply.dataset.styleApply); return true; }
   const applyColor = el.closest('[data-apply-color]');
   if (applyColor) { app.applyColor(applyColor.dataset.applyColor); return true; }
   const take = el.closest('[data-brand-color-take]');
@@ -372,8 +401,11 @@ export function sidePanelClick(app, event) {
   if (layer) { app.selectLayer(layer.dataset.layer, event.shiftKey || event.ctrlKey || event.metaKey); return true; }
   const pageCmd = el.closest('[data-page-cmd]');
   if (pageCmd) { app.pageCommand(pageCmd.dataset.pageCmd, app.pageIndex()); return true; }
+  const pageDelete = el.closest('[data-page-delete]');
+  if (pageDelete) { if (!pageDelete.disabled) app.deletePageAt(Number(pageDelete.dataset.pageDelete)); return true; }
+  if (el.closest('[data-pages-delete]')) { app.deletePages(app.pagePicks()); return true; }
   const pageGo = el.closest('[data-page-go]');
-  if (pageGo) { app.goPage(Number(pageGo.dataset.pageGo)); return true; }
+  if (pageGo) { app.pickPage(Number(pageGo.dataset.pageGo), event); return true; }
   return false;
 }
 
@@ -388,6 +420,7 @@ export function sidePanelInput(app, event, live) {
     if (again) { again.focus(); again.setSelectionRange(pos, pos); }
     return true;
   }
+  if (el.matches('[data-style-part]')) { if (!live) { app.state.styleParts = { ...(app.state.styleParts ?? { colors: true, fonts: true }), [el.dataset.stylePart]: el.checked }; app.renderLeft(); } return true; }
   if (el.matches('[data-pen-size]')) { el.nextElementSibling.textContent = el.value; if (!live) app.updateSettings({ penSize: Number(el.value) }, { quiet: true }); return true; }
   if (el.matches('[data-pen-color-input]')) { if (!live) { app.updateSettings({ penColor: el.value }, { quiet: true }); app.setTool('draw'); } return true; }
   if (el.matches('[data-bg-color-input]')) { app.setBackground({ color: el.value, gradient: null }, { live }); return true; }

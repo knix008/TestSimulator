@@ -7,7 +7,7 @@
 import { DesignView, fitTextHeight, coverCrop, drawElement } from './design/stage.js';
 import { History, snapshot } from './design/history.js';
 import * as ops from './design/ops.js';
-import { makeElement, makePage, fixDesign, findElement, unionBounds, bounds, clone, uid, walk, colorsOf, replaceColor, textsOf, isGradient, moveBy, syncLineBox } from './design/model.js';
+import { colorUsesOf, makeElement, makePage, fixDesign, findElement, unionBounds, bounds, clone, uid, walk, colorsOf, replaceColor, textsOf, isGradient, moveBy, syncLineBox } from './design/model.js';
 import { layoutText, naturalWidth } from './design/textlayout.js';
 import { tableHeight } from './design/render.js';
 import { TEXT_PRESETS, TEXT_COMBOS, LINE_PRESETS, BASE_FONTS, GRAPHIC_ICONS, ANIMATIONS } from './design/library.js';
@@ -30,7 +30,9 @@ import { openPrint } from './ui/printwindow.js';
 import { startBoard } from './ui/startboard.js';
 import { AnimatedBackground } from './ui/background.js';
 import { escapeHtml, keyLabel } from './ui/dom.js';
-import { openSettings, openAbout, openShortcuts } from './ui/appdialogs.js';
+import { openSettings, openAbout, openShortcuts, tutorialOfferDialog, aiSend } from './ui/appdialogs.js';
+import { askModel, activeConnection, connectionProblem } from './domain/ai.js';
+import { PHOTO_GRIDS, gridBoxes, tidyUp, STYLE_PRESETS, applyStyle, fieldsOf, csvRecords, fillPage, translationSlots, readTranslation, addComment, commentsOf, findComment } from './design/extras.js';
 import { icon, MISSING_ICONS } from './icons.js';
 import { switchFlag } from './flags.js';
 import { t, getLanguage, setLanguage, MISSING_TEXT } from './i18n.js';
@@ -60,6 +62,7 @@ const state = {
   templates: [],
   presets: [],
   uploads: [],
+  mine: [],
   brand: loadBrand(store),
   maximized: false,
   minWidth: 0,
@@ -232,10 +235,11 @@ function makeDoc({ name, path = null, model, format = null, web = false, handle 
     icon: (name) => icon(name),
     settings: () => state.settings,
     commit: (label) => { if (doc === activeDoc()) commit(label); else doc.history.push(doc.design, label); },
-    onSelect: () => { if (doc === activeDoc()) { closeColorPopover(); renderRightPanel(); renderFormatbar(); if (state.settings.leftTab === 'layers') renderLeftPanel(); renderToolbarState(); renderStatus(); } },
-    onPage: () => { if (doc === activeDoc()) { renderRightPanel(); renderFormatbar(); renderStripActive(); renderStatus(); if (['layers', 'background'].includes(state.settings.leftTab)) renderLeftPanel(); } },
+    onSelect: () => { if (doc === activeDoc()) { closeColorPopover(); renderRightPanel(); renderFormatbar(); if (state.settings.leftTab === 'layers') renderLeftPanel(); if (state.settings.bottomOpen && state.settings.bottomTab === 'comments') renderStrip(); renderToolbarState(); renderStatus(); } },
+    onPage: () => { if (doc === activeDoc()) { renderRightPanel(); renderFormatbar(); if (state.settings.bottomTab === 'pages') renderStripActive(); else renderStrip(); renderStatus(); if (['layers', 'background'].includes(state.settings.leftTab)) renderLeftPanel(); } },
     onLive: () => { if (doc === activeDoc()) renderSelectionStatus(); },
     onContext: (event, hit) => contextMenu(event, hit),
+    onCommentPin: (id) => { if (doc === activeDoc()) openCommentsOf(id); },
     onPageAction: (action, i) => pageCommand(action, i),
     onDropItem: (item, p) => addItem(item, p),
     onTool: () => { renderToolbarState(); renderFormatbar(); if (state.settings.leftTab === 'draw') renderLeftPanel(); renderStatus(); },
@@ -533,6 +537,11 @@ async function addItem(item, at = null) {
       syncLineBox(el);
       return addElements([el], 'addLine');
     }
+    case 'grid': {
+      // A photo grid: frames over the whole page with a thin gap (pictures dropped on them fill them).
+      const gap = Math.round(Math.min(d.width, d.height) * 0.012);
+      return addElements(gridBoxes(item.grid, { x: 0, y: 0, w: d.width, h: d.height }, gap).map((b) => makeElement('frame', { mask: 'rect', ...b })), 'addGrid');
+    }
     case 'frame': {
       const s = 400 * k;
       return addElements([makeElement('frame', { mask: item.shape, ...placeAt(s, s, at), w: s, h: s })], 'addFrame');
@@ -586,6 +595,7 @@ async function addItem(item, at = null) {
       if (u) return addPicture(u, at, u.name);
       return [];
     }
+    case 'mine': return insertMine(item.id, at);
     case 'logo': {
       const l = state.brand.logos[item.index];
       if (l) return addPicture(l, at, t('brand.logo'));
@@ -715,12 +725,190 @@ async function pictureFromUrl() {
   }
 }
 
+// ───────────────────────── my items: the user's own library (pictures and saved elements)
+// They live with the uploads (IndexedDB, lib: 'mine') and show first in the Tools and Elements tabs.
+// Copy, cut and paste go through the system clipboard (a picture, or our elements as text) and,
+// where it cannot be read, through what was last copied here.
+
+const MINE_EXTENSIONS = ['png', 'jpg', 'jpeg', 'gif', 'bmp', 'webp', 'avif', 'svg'];
+
+async function saveMine(entry) {
+  const m = await addUpload({ lib: 'mine', ...entry });
+  state.mine.unshift(m);
+  renderLeftPanel();
+  return m;
+}
+
+/** Pictures from files (BMP, JPG, GIF, PNG, WebP, AVIF, SVG) into My items. */
+async function addMineFiles(files = null) {
+  const list = files ?? await native.chooseFiles([{ name: t('filter.pictures'), extensions: MINE_EXTENSIONS }]);
+  let n = 0;
+  for (const file of list) {
+    try {
+      const url = file instanceof Blob ? await blobToDataUrl(file) : await native.readPictureUrl(file);
+      const pic = await preparePicture(url);
+      await saveMine({ type: 'image', name: file.name ?? native.baseName(file.path), ...pic });
+      n += 1;
+    } catch (error) { notify('error', `${t('notice.pictureFailed')} ${error?.message ?? ''}`); }
+  }
+  if (n) notify('success', t('mine.added', { n }));
+  return n;
+}
+
+/** Elements (a copy of them) into My items, with a picture of them for the tile. */
+async function mineFromElements(els, name) {
+  if (!els?.length) { notify('warning', t('mine.selectFirst')); return null; }
+  const pic = await elementsPicture(els, 1).catch(() => null);
+  const src = pic?.canvas.toDataURL('image/png') ?? '';
+  const m = await saveMine({ type: 'elements', name: name || (els.length === 1 ? elementLabel(els[0]) : t('mine.elements', { n: els.length })), els: snapshot(els), src, natW: pic?.width ?? 0, natH: pic?.height ?? 0 });
+  notify('success', t('mine.added', { n: 1 }));
+  return m;
+}
+
+function insertMine(id, at = null) {
+  const m = state.mine.find((x) => x.id === id);
+  if (!m) return [];
+  if (m.type === 'elements') { pasteElements(snapshot(m.els), at); return selected(); }
+  return addPicture(m, at, m.name);
+}
+
+async function pictureToClipboard(src, natW, natH) {
+  const img = await new Promise((resolve, reject) => { const i = new Image(); i.onload = () => resolve(i); i.onerror = reject; i.src = src; });
+  const w = Math.max(1, natW || img.naturalWidth);
+  const h = Math.max(1, natH || img.naturalHeight);
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+  if (desktop) {
+    const rgba = canvas.getContext('2d').getImageData(0, 0, w, h).data;
+    await native.clipboardWriteImage(w, h, native.toBase64(new Uint8Array(rgba.buffer)));
+  } else {
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+  }
+}
+
+/** Copy (or cut) an item: a picture goes to the clipboard as a picture, elements as our elements. */
+async function copyMine(id, cut = false) {
+  const m = state.mine.find((x) => x.id === id);
+  if (!m) return;
+  const { id: _, at: __, ...copy } = m;
+  state.mineClip = copy;
+  state.mineClipAt = Date.now();
+  try {
+    if (m.type === 'elements') {
+      state.clipboard = snapshot(m.els);
+      await navigator.clipboard?.writeText?.(CLIP_MARK + JSON.stringify(state.clipboard));
+    } else await pictureToClipboard(m.src, m.natW, m.natH);
+  } catch { /* the clipboard is not allowed here: pasting in the app still works */ }
+  if (cut) await deleteMine(id, { quiet: true });
+  notify('info', t(cut ? 'mine.cut' : 'mine.copied', { name: m.name }));
+}
+
+async function deleteMine(id, { quiet = false } = {}) {
+  await removeUpload(id);
+  state.mine = state.mine.filter((x) => x.id !== id);
+  renderLeftPanel();
+  if (!quiet) notify('info', t('mine.deleted'));
+}
+
+async function renameMine(id) {
+  const m = state.mine.find((x) => x.id === id);
+  if (!m) return;
+  const values = await formDialog({ title: t('mine.rename'), icon: 'edit', fields: [{ id: 'name', label: t('mine.name'), icon: 'edit', value: m.name ?? '', autofocus: true }] });
+  if (!values?.name?.trim()) return;
+  await removeUpload(id);
+  const again = await addUpload({ ...m, name: values.name.trim() });
+  state.mine = state.mine.map((x) => (x.id === id ? again : x));
+  renderLeftPanel();
+}
+
+/** Paste into My items: a picture or our elements from the clipboard, else what was copied here. */
+async function pasteMine() {
+  const internal = () => {
+    // The newer of the two copied here: an item of My items, or elements of the design.
+    if (state.mineClip && (!state.clipboardAt || state.mineClipAt >= state.clipboardAt)) return saveMine({ ...state.mineClip }).then(() => notify('success', t('mine.added', { n: 1 })));
+    if (state.clipboard?.length) return mineFromElements(state.clipboard);
+    return null;
+  };
+  const recent = Math.max(state.mineClipAt ?? 0, state.clipboardAt ?? 0);
+  if (recent && Date.now() - recent < 2000) { const done = internal(); if (done) { await done; return; } }
+  try {
+    if (navigator.clipboard?.read) {
+      for (const item of await navigator.clipboard.read()) {
+        const type = item.types.find((x) => x.startsWith('image/'));
+        if (type) { const blob = await item.getType(type); await addMineFiles([new File([blob], `clipboard.${type.split('/')[1] || 'png'}`, { type })]); return; }
+        if (item.types.includes('text/plain')) {
+          const text = await (await item.getType('text/plain')).text();
+          if (text.startsWith(CLIP_MARK)) { await mineFromElements(JSON.parse(text.slice(CLIP_MARK.length))); return; }
+        }
+      }
+    }
+  } catch { /* not allowed: the desktop reads it below */ }
+  if (desktop) {
+    const all = await native.clipboardReadAll().catch(() => null);
+    if (all?.image) {
+      const { width, height, rgba } = all.image;
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      canvas.getContext('2d').putImageData(new ImageData(Uint8ClampedArray.from(atob(rgba), (c) => c.charCodeAt(0)), width, height), 0, 0);
+      await saveMine({ type: 'image', name: t('mine.clipboardName'), src: canvas.toDataURL('image/png'), natW: width, natH: height });
+      notify('success', t('mine.added', { n: 1 }));
+      return;
+    }
+    if (all?.text?.startsWith(CLIP_MARK)) { await mineFromElements(JSON.parse(all.text.slice(CLIP_MARK.length))); return; }
+  }
+  const done = internal();
+  if (done) { await done; return; }
+  notify('warning', t('notice.clipboardEmpty'));
+}
+
+function mineMenu(id, at) {
+  const m = state.mine.find((x) => x.id === id);
+  if (!m) return;
+  showMenu([
+    { label: t('lib.insert'), icon: 'plus', disabled: !onDoc(), run: () => insertMine(id) },
+    'sep',
+    { label: t('cmd.cut'), icon: commands.cut.icon, key: 'Ctrl+X', run: () => copyMine(id, true).catch(showError) },
+    { label: t('cmd.copy'), icon: commands.copy.icon, key: 'Ctrl+C', run: () => copyMine(id).catch(showError) },
+    { label: t('cmd.paste'), icon: commands.paste.icon, key: 'Ctrl+V', run: () => pasteMine().catch(showError) },
+    'sep',
+    ...(m.type === 'image' ? [{ label: t('cmd.setAsBackground'), icon: 'pageBg', disabled: !onDoc(), run: () => setBackground({ image: m.src, imageFit: 'cover', imageOpacity: 1 }) }] : []),
+    { label: t('mine.rename'), icon: 'edit', run: () => renameMine(id).catch(showError) },
+    { label: t('mine.delete'), icon: 'trash', danger: true, run: () => deleteMine(id).catch(showError) },
+  ], at);
+}
+
+function mineAction(action, id) {
+  switch (action) {
+    case 'add': return addMineFiles().catch(showError);
+    case 'selection': return mineFromElements(selected()).catch(showError);
+    case 'paste': return pasteMine().catch(showError);
+    case 'copy': return copyMine(id).catch(showError);
+    case 'cut': return copyMine(id, true).catch(showError);
+    case 'delete': return deleteMine(id).catch(showError);
+    default: return null;
+  }
+}
+
+function mineAreaMenu(at) {
+  showMenu([
+    { label: t('mine.addFiles'), icon: 'importFile', run: () => addMineFiles().catch(showError) },
+    { label: t('mine.addSelection'), icon: 'plus', disabled: !onDoc() || !selected().length, run: () => mineFromElements(selected()).catch(showError) },
+    'sep',
+    { label: t('cmd.paste'), icon: commands.paste.icon, key: 'Ctrl+V', run: () => pasteMine().catch(showError) },
+  ], at);
+}
+
 // ───────────────────────── clipboard
 
 function copySelection(cut = false) {
   const els = selected();
   if (!els.length) return false;
   state.clipboard = snapshot(els);
+  state.clipboardAt = Date.now();
   const text = CLIP_MARK + JSON.stringify(state.clipboard);
   try { navigator.clipboard?.writeText?.(text).catch(() => {}); } catch { /* not allowed */ }
   if (cut) change('cut', (p) => ops.remove(p, els.map((el) => el.id)));
@@ -820,6 +1008,7 @@ function onCopy(event, cut) {
   if (!onDoc() || event.target.closest?.('input, textarea, [contenteditable]') || dialogOpen() || !selected().length) return;
   const els = selected();
   state.clipboard = snapshot(els);
+  state.clipboardAt = Date.now();
   event.clipboardData?.setData('text/plain', CLIP_MARK + JSON.stringify(state.clipboard));
   event.preventDefault();
   if (cut) { change('cut', (p) => ops.remove(p, els.map((el) => el.id))); view().select([]); }
@@ -884,7 +1073,7 @@ function setProp(path, value, { live = false } = {}) {
   const d = design();
   const unitProps = new Set(['x', 'y', 'w', 'h', 'x1', 'y1', 'x2', 'y2']);
   for (const el of els) {
-    if (!(top in el) && !['shadow', 'link', 'name', 'anim', 'effect', 'adjust', 'filter', 'mask', 'radius', 'stroke', 'strokeWidth'].includes(top)) continue;
+    if (!(top in el) && !['shadow', 'link', 'name', 'alt', 'anim', 'effect', 'adjust', 'filter', 'mask', 'radius', 'stroke', 'strokeWidth'].includes(top)) continue;
     let val = value;
     if (unitProps.has(path)) val = Number(value) * ({ px: 1, mm: 96 / 25.4, cm: 96 / 2.54, in: 96, pt: 96 / 72 }[d.unit || 'px'] ?? 1);
     if (path === 'opacity') val = Number(value) / 100;
@@ -1095,16 +1284,27 @@ function iconMenu(anchor) {
 }
 
 /** Every colour of the design changed to another (the Design tab). */
+/** A colour of the design changed everywhere: the design shows each step as it is picked (from the
+ * pages as they were), and the last one is kept as one change. */
 function replaceDesignColor(from, anchor) {
+  const d = design();
+  const base = clone(d.pages);
   openColorPopover(anchor, {
-    value: from, brand: state.brand.colors, onPick: (to, live) => {
-      if (live || !to) return;
-      const n = replaceColor(design(), from, to);
+    value: from, brand: state.brand.colors, design: colorsOf(d), onPick: (to, live) => {
+      if (!to || typeof to !== 'string' || design() !== d) return;
+      d.pages = clone(base);
+      const n = to.toLowerCase() === from.toLowerCase() ? 0 : replaceColor(d, from, to);
       view().build();
+      if (live) { view().renderPage?.(); return; }
       commit('replaceColor');
-      notify('success', t('notice.colorReplaced', { n }));
+      if (n) notify('success', t('notice.colorReplaced', { n }));
     },
   });
+}
+
+function copyColorCode(c) {
+  try { navigator.clipboard?.writeText?.(c).catch(() => {}); } catch { /* not allowed */ }
+  notify('info', `${t('notice.copied')} ${c}`);
 }
 
 // ───────────────────────── find and replace (text on every page)
@@ -1211,6 +1411,167 @@ function movePage(from, to) {
 
 function goPage(i) {
   view()?.setPage(i, { scroll: true });
+}
+
+// ───────────────────────── pages: picking several (Ctrl+click, Shift+click), deleting them, their menu
+
+/** The pages picked in the strip and the Pages tab (two or more; one is just the current page). */
+function pagePicks() {
+  const v = view();
+  if (!v || !onDoc()) return [];
+  const n = design().pages.length;
+  v.pagePicks = (v.pagePicks ?? []).filter((i) => i < n);
+  return v.pagePicks;
+}
+
+function setPagePicks(list) {
+  const v = view();
+  if (!v) return;
+  v.pagePicks = [...new Set(list)].sort((a, b) => a - b);
+  renderStrip();
+  renderLeftPanel();
+}
+
+/** A click on a page: plain goes to it; Ctrl adds or takes it out; Shift picks the run from the last one. */
+function pickPage(i, event) {
+  const v = view();
+  if (!v) return;
+  if (event?.shiftKey) {
+    const a = v.pageAnchor ?? v.current;
+    const [lo, hi] = a < i ? [a, i] : [i, a];
+    goPage(i);
+    setPagePicks(Array.from({ length: hi - lo + 1 }, (_, k) => lo + k));
+    return;
+  }
+  if (event?.ctrlKey || event?.metaKey) {
+    const picks = new Set(pagePicks().length ? pagePicks() : [v.current]);
+    if (picks.has(i) && picks.size > 1) picks.delete(i); else picks.add(i);
+    v.pageAnchor = i;
+    goPage(picks.has(i) ? i : [...picks][0]);
+    setPagePicks(picks.size > 1 ? [...picks] : []);
+    return;
+  }
+  v.pageAnchor = i;
+  const had = pagePicks().length;
+  goPage(i);
+  if (had) setPagePicks([]);
+}
+
+/** Deletes these pages at once (one question when any has something on it); one page always stays. */
+function deletePages(list) {
+  const d = design();
+  const v = view();
+  if (!d || !v) return;
+  const del = [...new Set(list)].filter((i) => i >= 0 && i < d.pages.length).sort((a, b) => b - a);
+  if (!del.length) return;
+  if (del.length === 1) { v.pagePicks = []; pageCommand('delete', del[0]); return; }
+  if (del.length >= d.pages.length) { notify('warning', t('page.keepOne')); return; }
+  const doIt = () => {
+    const before = del.filter((i) => i < v.current).length;
+    for (const i of del) d.pages.splice(i, 1);
+    v.current = Math.max(0, Math.min(d.pages.length - 1, v.current - before));
+    v.pagePicks = [];
+    v.selection = [];
+    v.build();
+    commit('deletePage');
+    renderStrip();
+  };
+  if (del.some((i) => d.pages[i].elements.length)) {
+    confirmDialog({ title: t('page.deleteSelected', { n: del.length }), message: t('confirm.deletePages', { n: del.length }), yes: t('page.delete'), danger: true, icon: 'pageDelete' }).then((a) => { if (a === 'yes') doIt(); });
+  } else doIt();
+}
+
+/** The delete button of page i: the picked pages when it is one of them, else that page. */
+function deletePageAt(i) {
+  const picks = pagePicks();
+  deletePages(picks.length > 1 && picks.includes(i) ? picks : [i]);
+}
+
+/** The menu of a page (the strip and the Pages tab). */
+function pageMenu(i, at) {
+  const d = design();
+  const picks = pagePicks();
+  const many = picks.length > 1 && picks.includes(i);
+  if (!many) goPage(i);
+  const all = { label: t('page.selectAll'), icon: commands.selectAll.icon, disabled: d.pages.length < 2, run: () => setPagePicks(d.pages.map((_, k) => k)) };
+  if (many) {
+    showMenu([
+      { label: t('page.deleteSelected', { n: picks.length }), icon: 'pageDelete', danger: true, disabled: picks.length >= d.pages.length, run: () => deletePages(picks) },
+      'sep', all,
+      { label: t('page.clearPicks'), icon: 'close', run: () => setPagePicks([]) },
+    ], at);
+    return;
+  }
+  showMenu([
+    { label: t('page.addAfter'), icon: 'pageAdd', run: () => pageCommand('add', i) },
+    { label: t('page.duplicate'), icon: 'pageDuplicate', run: () => pageCommand('duplicate', i) },
+    { label: t(d.pages[i].hidden ? 'page.show' : 'page.hide'), icon: 'eye', run: () => pageCommand('hide', i) },
+    { label: t('page.up'), icon: 'chevronUp', disabled: i === 0, run: () => pageCommand('up', i) },
+    { label: t('page.down'), icon: 'chevronDown', disabled: i === d.pages.length - 1, run: () => pageCommand('down', i) },
+    'sep', all,
+    'sep', { label: t('page.delete'), icon: 'pageDelete', danger: true, disabled: d.pages.length < 2, run: () => deletePageAt(i) },
+  ], at);
+}
+
+/** The menu of the left panel: for what is under the pointer (a page, a layer, a library item, an upload …). */
+function leftPanelMenu(event) {
+  const el = event.target;
+  const at = { left: event.clientX, top: event.clientY };
+  const page = el.closest('[data-page-go]');
+  if (page) { pageMenu(Number(page.dataset.pageGo), at); return true; }
+  const layer = el.closest('[data-layer]');
+  if (layer && onDoc()) {
+    const id = layer.dataset.layer;
+    const v = view();
+    if (!v.selection.includes(id)) selectLayer(id, false);
+    const one = findElement(design().pages[v.current], id)?.el;
+    showMenu([
+      ...menuItems(['duplicate', 'copy', 'cut', 'sep', 'bringFront', 'bringForward', 'sendBackward', 'sendBack', 'sep']),
+      { label: t(one?.hidden ? 'layers.show' : 'layers.hide'), icon: 'eye', run: () => toggleLayer(id, 'hidden') },
+      { label: t(one?.locked ? 'layers.unlock' : 'layers.lock'), icon: 'lock', run: () => toggleLayer(id, 'locked') },
+      'sep', ...menuItems(['delete']),
+    ], at);
+    return true;
+  }
+  const upload = el.closest('[data-upload-menu]');
+  if (upload) { uploadMenu(upload.dataset.uploadMenu, at); return true; }
+  const mine = el.closest('[data-mine]');
+  if (mine) { mineMenu(mine.dataset.mine, at); return true; }
+  if (el.closest('[data-section="mine"]')) { mineAreaMenu(at); return true; }
+  const item = el.closest('[data-item]');
+  if (item) {
+    const spec = JSON.parse(item.dataset.item);
+    if (spec.kind === 'upload') { uploadMenu(spec.id, at); return true; }
+    showMenu([{ label: t('lib.insert'), icon: 'plus', disabled: !onDoc(), run: () => addItem(spec) }], at);
+    return true;
+  }
+  const tpl = el.closest('[data-template]');
+  if (tpl) {
+    showMenu([
+      { label: t('lib.useTemplate'), icon: 'template', run: () => useTemplate(tpl.dataset.template).catch(showError) },
+      { label: t('lib.templateNew'), icon: 'file', run: () => newFromTemplate(tpl.dataset.template).catch(showError) },
+    ], at);
+    return true;
+  }
+  const bg = el.closest('[data-bg-color], [data-bg-pattern], [data-bg-gradient]');
+  if (bg) {
+    showMenu([{ label: t('lib.applyBackground'), icon: 'pageBg', disabled: !onDoc(), run: () => bg.click() }], at);
+    return true;
+  }
+  // Anywhere else: what the panel itself can do.
+  const keys = el.closest('#left-panel')?.querySelector('[data-fold-keys]');
+  const s = state.settings;
+  const items = [];
+  if (s.leftTab === 'pages' && onDoc()) items.push({ label: t('page.add'), icon: 'pageAdd', run: () => pageCommand('add', view().current) }, { label: t('page.selectAll'), icon: commands.selectAll.icon, disabled: design().pages.length < 2, run: () => setPagePicks(design().pages.map((_, k) => k)) }, 'sep');
+  if (s.leftTab === 'layers' && onDoc()) items.push(...menuItems(['selectAll', 'deselect']), 'sep');
+  if (s.leftTab === 'uploads') items.push({ label: t('uploads.add'), icon: 'importFile', run: () => panelAction('upload').catch(showError) }, 'sep');
+  if (keys) {
+    const fold = (on) => { const list = new Set(s.libFolded ?? []); for (const k of keys.dataset.foldKeys.split(' ').filter(Boolean)) { if (on) list.add(k); else list.delete(k); } updateSettings({ libFolded: [...list] }, { quiet: true }); };
+    items.push({ label: t('panel.foldAll'), icon: 'chevronUp', run: () => fold(true) }, { label: t('panel.unfoldAll'), icon: 'chevronDown', run: () => fold(false) }, 'sep');
+  }
+  items.push({ label: t('panel.close'), icon: 'panelFoldLeft', run: () => updateSettings({ leftOpen: false }, { quiet: true }) });
+  showMenu(items, at);
+  return true;
 }
 
 // ───────────────────────── layers
@@ -1519,6 +1880,18 @@ const commands = {
   // insert
   addText: C('cmd.addText', 'textTool', () => addText('body'), { enabled: () => true }),
   addHeading: C('cmd.addHeading', 'heading', () => addText('heading')),
+  aiWrite: C('cmd.aiWrite', 'ai', () => aiWrite().catch(showError), { enabled: () => true }),
+  translateDesign: C('cmd.translateDesign', 'translate', () => translateDesign().catch(showError), { enabled: has }),
+  video: C('cmd.video', 'video', () => insertVideo().catch(showError), { enabled: () => true }),
+  photoGrid: C('cmd.photoGrid', 'photoGrid', (anchor) => showMenu(photoGridItems(), anchor ?? toolbarAnchor('photoGrid')), { enabled: () => true }),
+  bulkCreate: C('cmd.bulkCreate', 'bulk', () => bulkCreate().catch(showError), { enabled: has }),
+  bulkCreateFile: C('cmd.bulkCreateFile', 'csvFile', () => bulkCreateFile().catch(showError), { enabled: has }),
+  addComment: C('cmd.addComment', 'commentAdd', () => addCommentFlow().catch(showError), { key: 'Ctrl+Alt+M', enabled: has }),
+  tidyUp: C('cmd.tidyUp', 'tidy', () => tidySelection(), { enabled: () => selected().length > 1 }),
+  styles: C('cmd.styles', 'palette', () => updateSettings({ leftOpen: true, leftTab: 'brand' }, { quiet: true }), { enabled: has }),
+  backgroundAudio: C('cmd.backgroundAudio', 'music', () => chooseAudio().catch(showError), { enabled: has, checked: () => Boolean(design()?.audio) }),
+  removeAudio: C('cmd.removeAudio', 'musicOff', () => removeAudio(), { enabled: () => Boolean(design()?.audio) }),
+  aiRewrite: C('cmd.aiRewrite', 'wand', () => showMenu(aiRewriteItems(), toolbarAnchor('aiRewrite')), { enabled: () => selected().some((x) => ['text', 'shape'].includes(x.type) && String(x.text ?? '').trim()) }),
   picture: C('cmd.picture', 'picture', () => choosePictures(), { key: 'Ctrl+Shift+P' }),
   camera: C('cmd.camera', 'photoCamera', () => cameraPicture()),
   pictureUrl: C('cmd.pictureUrl', 'link', () => pictureFromUrl()),
@@ -1543,6 +1916,9 @@ const commands = {
   statusBar: C('cmd.statusBar', 'statusBar', () => updateSettings({ showStatusBar: !state.settings.showStatusBar }, { quiet: true }), { checked: () => state.settings.showStatusBar }),
   showRulers: C('cmd.showRulers', 'rulers', () => updateSettings({ showRulers: !state.settings.showRulers }, { quiet: true }), { checked: () => state.settings.showRulers }),
   showGrid: C('cmd.showGrid', 'grid', () => updateSettings({ showGrid: !state.settings.showGrid }, { quiet: true }), { checked: () => state.settings.showGrid }),
+  showMargins: C('cmd.showMargins', 'margins', () => updateSettings({ showMargins: !state.settings.showMargins }, { quiet: true }), { checked: () => state.settings.showMargins }),
+  showBleed: C('cmd.showBleed', 'bleed', () => updateSettings({ showBleed: !state.settings.showBleed }, { quiet: true }), { checked: () => state.settings.showBleed }),
+  clearGuides: C('cmd.clearGuides', 'guideClear', () => { const d = design(); if (d?.guides && (d.guides.x?.length || d.guides.y?.length)) { d.guides = { x: [], y: [] }; view().drawGuides(); commit('guide'); } }, { enabled: () => onDoc() && Boolean(design()?.guides?.x?.length || design()?.guides?.y?.length) }),
   snap: C('cmd.snap', 'snap', () => updateSettings({ snap: !state.settings.snap }, { quiet: true }), { checked: () => state.settings.snap }),
   keepTool: C('cmd.keepTool', 'pointer', () => updateSettings({ keepTool: !state.settings.keepTool }, { quiet: true }), { checked: () => state.settings.keepTool }),
   present: C('cmd.present', 'presentation', () => present(true), { key: 'F5', enabled: () => Boolean(activeDoc()) }),
@@ -1608,25 +1984,28 @@ function menus() {
       { label: t('submenu.close'), icon: 'close', items: menuItems(['closeTab', 'closeAll', 'sep', 'home']) },
       ...menuItems(['exit']),
     ],
-    edit: menuItems(['undo', 'redo', 'sep', 'cut', 'copy', 'paste', 'copyPicture', 'duplicate', 'delete', 'sep', 'copyStyle', 'pasteStyle', 'sep', 'selectAll', 'deselect', 'sep', 'editText', 'crop', 'sep', 'find', 'sep', 'settings']),
+    edit: menuItems(['undo', 'redo', 'sep', 'cut', 'copy', 'paste', 'copyPicture', 'duplicate', 'delete', 'sep', 'copyStyle', 'pasteStyle', 'sep', 'selectAll', 'deselect', 'sep', 'editText', 'crop', 'sep', 'find', 'translateDesign', 'styles', 'sep', 'addComment', 'sep', 'settings']),
     insert: [
-      ...menuItems(['addHeading', 'addText', 'sep']),
+      ...menuItems(['addHeading', 'addText', 'aiWrite', 'aiRewrite', 'sep']),
       { label: t('cmd.shapes'), icon: 'shapes', items: Object.entries(SHAPE_GROUPS).map(([group, ids]) => ({ label: t(`shapegroup.${group}`), icon: 'shapes', items: ids.map((id) => ({ label: t(`shape.${id}`), icon: 'shapes', run: () => addItem({ kind: 'shape', shape: id }) })) })) },
       { label: t('elements.lines'), icon: 'lineTool', items: LINE_PRESETS.map((p, i) => ({ label: `${t('elements.lineN', { n: i + 1 })} · ${t(`cap.${p[1]}`)} · ${t(`route.${p[3]}`)}`, icon: 'lineTool', run: () => addItem({ kind: 'line', preset: i }) })) },
-      ...menuItems(['frame', 'sep', 'picture', 'camera', 'pictureUrl', 'sep', 'table', 'chart', 'qr', 'sticky', 'sep', 'addPage', 'duplicatePage', 'deletePage']),
+      ...menuItems(['frame']),
+      { label: t('cmd.photoGrid'), icon: 'photoGrid', items: photoGridItems() },
+      ...menuItems(['sep', 'picture', 'camera', 'pictureUrl', 'video', 'sep', 'table', 'chart', 'qr', 'sticky', 'sep', 'addPage', 'duplicatePage', 'deletePage', 'sep']),
+      { label: t('submenu.bulk'), icon: 'bulk', items: menuItems(['bulkCreate', 'bulkCreateFile']) },
     ],
     arrange: [
       ...menuItems(['bringFront', 'bringForward', 'sendBackward', 'sendBack', 'sep']),
       { label: t('submenu.align'), icon: 'alignCenter', items: menuItems(['alignLeft', 'alignCenter', 'alignRight', 'sep', 'alignTop', 'alignMiddle', 'alignBottom', 'sep', 'distributeH', 'distributeV']) },
-      ...menuItems(['sep', 'group', 'ungroup', 'sep', 'flipH', 'flipV', 'rotateRight', 'rotateLeft', 'sep', 'lock', 'sep']),
+      ...menuItems(['tidyUp', 'sep', 'group', 'ungroup', 'sep', 'flipH', 'flipV', 'rotateRight', 'rotateLeft', 'sep', 'lock', 'sep']),
       { label: t('menu.tools'), icon: 'pointer', items: menuItems(['toolSelect', 'toolHand', 'toolText', 'toolRect', 'toolRoundRect', 'toolEllipse', 'toolTriangle', 'toolStar', 'toolLine', 'toolArrow', 'toolFrame', 'toolDraw', 'toolMarker', 'toolHighlighter', 'toolEraser', 'toolSticky']) },
     ],
     view: [
       { label: t('submenu.zoom'), icon: 'zoomIn', items: menuItems(['zoomIn', 'zoomOut', 'zoom100', 'zoomFit']) },
       // The theme and the language are on the toolbar, the start page on the menu bar's Home.
-      ...menuItems(['sep', 'leftPanel', 'rightPanel', 'bottomPanel', 'statusBar', 'sep', 'showRulers', 'showGrid', 'snap', 'keepTool', 'sep', 'prevPage', 'nextPage']),
+      ...menuItems(['sep', 'leftPanel', 'rightPanel', 'bottomPanel', 'statusBar', 'sep', 'showRulers', 'showGrid', 'showMargins', 'showBleed', 'clearGuides', 'snap', 'keepTool', 'sep', 'prevPage', 'nextPage']),
     ],
-    present: menuItems(['present', 'presentHere', 'sep', 'presentNotes', 'presentLoop', 'sep', 'export']),
+    present: menuItems(['present', 'presentHere', 'sep', 'presentNotes', 'presentLoop', 'sep', 'backgroundAudio', 'removeAudio', 'sep', 'export']),
     help: menuItems(['tutorial', 'userGuide', 'shortcuts', 'sep', 'about']),
   };
 }
@@ -1641,7 +2020,384 @@ function themeMenu(anchor) {
   });
 }
 
+// ───────────────────────── the AI assistant (Settings › AI connects a model service)
+
+const AI_KINDS = ['headline', 'body', 'bullets', 'slogan', 'caption', 'cta'];
+const AI_TONES = ['friendly', 'professional', 'playful', 'bold', 'calm'];
+const AI_REWRITES = ['polish', 'shorter', 'longer', 'formal', 'friendly', 'fix', 'toEnglish', 'toKorean'];
+const AI_REWRITE_ASK = {
+  polish: 'Make it read better, keeping the meaning and about the same length.',
+  shorter: 'Make it clearly shorter, keeping the key message.',
+  longer: 'Make it a little longer and richer, keeping the meaning.',
+  formal: 'Make the tone professional and polite.',
+  friendly: 'Make the tone warm and friendly.',
+  fix: 'Only fix spelling, spacing and grammar; change nothing else.',
+  toEnglish: 'Translate it into natural English.',
+  toKorean: 'Translate it into natural Korean.',
+};
+
+/** Asks the model in use; without one, offers Settings › AI. Resolves with the text or null. */
+async function aiAsk(prompt, system) {
+  const ai = state.settings.ai;
+  const problem = connectionProblem(activeConnection(ai));
+  if (problem) {
+    const answer = await confirmDialog({ title: t('ai.title'), message: t('ai.notSet'), detail: t(problem), yes: t('ai.openSettings'), no: t('action.cancel'), icon: 'ai' });
+    if (answer === 'yes') openSettings(appApi, 'ai');
+    return null;
+  }
+  state.aiBusy = true;
+  renderStatus();
+  notify('info', t('ai.thinking'));
+  try {
+    return await askModel(ai, { system, prompt }, aiSend);
+  } catch (error) {
+    notify('error', t('ai.failed', { error: String(error?.message ?? error).slice(0, 200) }));
+    return null;
+  } finally { state.aiBusy = false; renderStatus(); }
+}
+
+const aiLanguage = () => (lang() === 'ko' ? 'Korean' : 'English');
+
+/** Insert › Write with AI: what it is about, which kind of text and its tone → a new text box. */
+async function aiWrite() {
+  const values = await formDialog({
+    title: t('cmd.aiWrite'), icon: 'ai', width: 540, ok: t('ai.write'), note: t('ai.writeNote'),
+    fields: [
+      { id: 'what', label: t('ai.what'), icon: 'edit', value: '', placeholder: t('ai.whatPlaceholder'), autofocus: true },
+      { id: 'kind', label: t('ai.kindLabel'), icon: 'textTool', type: 'select', value: 'headline', options: AI_KINDS.map((k) => [k, t(`ai.kind.${k}`)]) },
+      { id: 'tone', label: t('ai.toneLabel'), icon: 'sparkles', type: 'select', value: 'friendly', options: AI_TONES.map((k) => [k, t(`ai.tone.${k}`)]) },
+    ],
+  });
+  if (!values?.what?.trim()) return null;
+  const system = `You write the text for graphic designs (posters, social media posts, slides, cards). Write in ${aiLanguage()} unless the request is in another language. Answer with the text only: no quotes, no title, no explanation.`;
+  const prompt = `Write ${values.kind === 'bullets' ? '3 to 5 short bullet points (one per line, starting with "• ")' : `a ${{ headline: 'headline (at most 8 words)', body: 'short paragraph (2 or 3 sentences)', slogan: 'slogan (at most 8 words)', caption: 'social media caption (1 or 2 sentences, one or two emoji are fine)', cta: 'call to action for a button (at most 4 words)' }[values.kind] ?? 'short text'}`} in a ${values.tone} tone about: ${values.what.trim()}`;
+  const text = await aiAsk(prompt, system);
+  if (!text) return null;
+  if (!onDoc()) await ensureDesign();
+  const els = addText(['headline', 'slogan', 'cta'].includes(values.kind) ? 'heading' : 'body');
+  const el = Array.isArray(els) ? els[0] : selected()[0];
+  if (el) { selectAndSet(el, text); }
+  notify('success', t('ai.done'));
+  return el;
+}
+
+function selectAndSet(el, text) {
+  view().select([el.id], { notify: false });
+  setProp('text', text);
+  const fresh = selected()[0];
+  if (fresh?.type === 'text') {
+    const d = design();
+    fresh.w = Math.min(d.width * 0.85, Math.max(fresh.w, Math.min(d.width * 0.85, naturalWidth(fresh) + fresh.size * 0.5)));
+    fitTextHeight(fresh);
+    view().refresh();
+    commit('typing', { merge: true });
+  }
+}
+
+/** The selected text box rewritten (polish, shorter, translate …). */
+async function aiRewrite(how) {
+  const el = selected().find((x) => ['text', 'shape'].includes(x.type) && String(x.text ?? '').trim());
+  if (!el) { notify('warning', t('ai.selectText')); return null; }
+  const system = 'You edit the text of a graphic design. Answer with the new text only: no quotes, no explanation. Keep line breaks where they make sense.';
+  const text = await aiAsk(`${AI_REWRITE_ASK[how] ?? AI_REWRITE_ASK.polish}\n\nText:\n${el.text}`, system);
+  if (!text) return null;
+  selectAndSet(el, text);
+  notify('success', t('ai.done'));
+  return text;
+}
+
+const aiRewriteItems = () => AI_REWRITES.map((how) => ({ label: t(`ai.rewrite.${how}`), icon: 'wand', run: () => aiRewrite(how).catch(showError) }));
+
 /** The context menu over the pages. */
+// ───────────────────────── comments, tidy up, styles, bulk create, translation, video and sound
+
+/** Adds a comment to the selected element (or to the page when nothing is selected); asks for the text when none is given. */
+async function addCommentFlow(text = null) {
+  if (!onDoc()) return null;
+  const v = view();
+  let body = text;
+  if (body === null) {
+    const values = await formDialog({ title: t('cmd.addComment'), icon: 'commentAdd', width: 520, height: 300, ok: t('comments.add'), fields: [{ id: 'text', label: t('comments.text'), icon: 'comment', type: 'textarea', rows: 4, value: '', placeholder: t('comments.placeholder'), autofocus: true }] });
+    body = values?.text ?? '';
+  }
+  if (!String(body).trim()) return null;
+  const c = addComment(v.page, { el: selected()[0]?.id ?? null, text: body });
+  state.commentFocus = c.id;
+  commit('comment');
+  v.drawGuides();
+  updateSettings({ bottomOpen: true, bottomTab: 'comments' }, { quiet: true });
+  renderStrip();
+  return c;
+}
+
+/** A comment of the list: go to its page and select its element. */
+function goComment(id) {
+  const d = design();
+  const found = d && findComment(d, id);
+  if (!found) return;
+  state.commentFocus = id;
+  const v = view();
+  if (v.current !== found.page) v.setPage(found.page, { scroll: true });
+  if (found.c.el && findElement(d.pages[found.page], found.c.el)) v.select([found.c.el]);
+  else v.scrollToPage(found.page);
+  renderStrip();
+}
+
+function resolveComment(id) {
+  const found = findComment(design(), id);
+  if (!found) return;
+  found.c.done = !found.c.done;
+  commit('comment');
+  view().drawGuides();
+  renderStrip();
+}
+
+function deleteComment(id) {
+  const found = findComment(design(), id);
+  if (!found) return;
+  found.list.splice(found.index, 1);
+  commit('comment');
+  view().drawGuides();
+  renderStrip();
+}
+
+/** A comment pin on the page was clicked: its element is selected and the Comments tab shows its comments. */
+function openCommentsOf(elId) {
+  const v = view();
+  const first = (v.page.comments ?? []).find((c) => c.el === elId && !c.done);
+  if (findElement(v.page, elId)) v.select([elId]);
+  state.commentFocus = first?.id ?? null;
+  updateSettings({ bottomOpen: true, bottomTab: 'comments' }, { quiet: true });
+  renderStrip();
+}
+
+/** The Comments tab of the bottom panel: a box for a new comment and every comment of the design. */
+function commentsTabHtml(d, head) {
+  const time = (at) => new Date(at).toLocaleString(lang() === 'ko' ? 'ko-KR' : 'en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  const sel = selected()[0];
+  const target = sel ? t('comments.onElement', { name: elementLabel(sel) }) : t('comments.onPage', { n: view().current + 1 });
+  const list = commentsOf(d, { openFirst: true });
+  const items = list.map(({ page, c }) => {
+    const found = c.el ? findElement(d.pages[page], c.el) : null;
+    const where = `${t('page.label', { n: page + 1 })}${found ? ` · ${elementLabel(found.el)}` : ''}`;
+    return `<li class="comment-item ${c.done ? 'done' : ''} ${state.commentFocus === c.id ? 'on' : ''}" data-comment="${escapeHtml(c.id)}"><button type="button" class="comment-go" data-comment-go="${escapeHtml(c.id)}" title="${escapeHtml(t('comments.goTip'))}"><span class="comment-where">${icon(found ? 'pointer' : 'file')}<b>${escapeHtml(where)}</b><small>${escapeHtml(time(c.at))}</small></span><span class="comment-text">${escapeHtml(c.text)}</span></button>
+      <button type="button" class="icon-button" data-comment-done="${escapeHtml(c.id)}" title="${escapeHtml(t(c.done ? 'comments.reopen' : 'comments.resolve'))}" aria-label="${escapeHtml(t(c.done ? 'comments.reopen' : 'comments.resolve'))}">${icon(c.done ? 'refresh' : 'commentResolve')}</button>
+      <button type="button" class="icon-button" data-comment-delete="${escapeHtml(c.id)}" title="${escapeHtml(t('comments.delete'))}" aria-label="${escapeHtml(t('comments.delete'))}">${icon('commentDelete')}</button></li>`;
+  }).join('');
+  return `${head}<div class="strip-body strip-comments"><form class="comment-new" data-comment-form><span class="comment-target">${icon('commentAdd')}<span>${escapeHtml(target)}</span></span><textarea data-comment-text rows="3" placeholder="${escapeHtml(t('comments.placeholder'))}" aria-label="${escapeHtml(t('comments.text'))}">${escapeHtml(state.commentDraft ?? '')}</textarea><button type="submit" class="button primary">${icon('commentAdd')}<span>${escapeHtml(t('comments.add'))}</span></button></form>
+    <ol class="comment-list">${items || `<li class="comment-empty">${icon('comment')}<span>${escapeHtml(t('comments.empty'))}</span></li>`}</ol></div>`;
+}
+
+/** Arrange › Tidy up: the selection in even rows with even gaps. */
+function tidySelection() {
+  const els = selected();
+  if (els.length < 2) return 0;
+  const n = tidyUp(els.filter((el) => !el.locked));
+  if (n) { view().refresh(); commit('tidyUp'); notify('success', t('notice.tidied', { n })); } else notify('info', t('notice.alreadyTidy'));
+  return n;
+}
+
+/** Refits the height of every text box (after its font or its words changed). */
+function refitTexts(pages = design()?.pages ?? []) {
+  for (const p of pages) walk(p.elements, (el) => { if (el.type === 'text') fitTextHeight(el); });
+}
+
+/** Brand › Styles: a palette and a font pair over the whole design (the panel's check boxes say which). */
+function applyStylePreset(id, parts = state.styleParts ?? { colors: true, fonts: true }) {
+  const d = design();
+  const preset = STYLE_PRESETS.find((p) => p.id === id);
+  if (!d || !preset) return 0;
+  view().finishTextEdit();
+  const n = applyStyle(d, preset, parts);
+  if (n) {
+    if (parts.fonts) refitTexts();
+    view().refresh();
+    commit('style');
+    notify('success', t('style.applied', { name: t(`style.${id}`) }));
+  } else notify('info', t('style.nothing'));
+  renderLeftPanel();
+  renderRightPanel();
+  return n;
+}
+
+/** Insert › Bulk create: one copy of the current page per row of a table, {{name}} replaced by the row's value. */
+async function bulkCreate(text = null) {
+  if (!onDoc()) return 0;
+  const v = view();
+  const d = design();
+  const page = d.pages[v.current];
+  const fields = fieldsOf(page);
+  if (!fields.length) {
+    await alertDialog({ title: t('cmd.bulkCreate'), message: t('bulk.noFields'), detail: t('bulk.noFieldsDetail'), icon: 'bulk' });
+    return 0;
+  }
+  let data = text;
+  if (data === null) {
+    const sample = [fields.join(','), fields.map((f) => `${f} 1`).join(','), fields.map((f) => `${f} 2`).join(',')].join('\n');
+    const values = await formDialog({
+      title: t('cmd.bulkCreate'), icon: 'bulk', width: 620, height: 380, ok: t('bulk.create'), note: t('bulk.note', { fields: fields.map((f) => `{{${f}}}`).join(', ') }),
+      fields: [{ id: 'data', label: t('bulk.data'), icon: 'csvFile', type: 'textarea', rows: 8, value: state.bulkData ?? sample, autofocus: true }],
+    });
+    if (!values) return 0;
+    data = values.data;
+    state.bulkData = data;
+  }
+  const { names, records } = csvRecords(data);
+  if (!records.length || !names.some((n) => fields.includes(n))) { notify('warning', t('bulk.nothing')); return 0; }
+  const pages = records.slice(0, 500).map((r) => fillPage(page, r));
+  for (const p of pages) {
+    refitTexts([p]);
+    for (const el of p.elements) if (el.type === 'qr' && !el.qr?.size) el.qr = await native.core('qr', { text: el.text || ' ', ecc: Number(el.ecc ?? 1) }).catch(() => el.qr);
+  }
+  d.pages.splice(v.current + 1, 0, ...pages);
+  const first = v.current + 1;
+  v.build();
+  v.setPage(first);
+  v.scrollToPage(first);
+  commit('bulkCreate');
+  notify('success', t('bulk.done', { n: pages.length }));
+  renderStrip();
+  return pages.length;
+}
+
+/** Insert › Bulk create from a file: the table read from a CSV or tab-separated file. */
+async function bulkCreateFile() {
+  const files = await native.chooseFiles([{ name: t('filter.table'), extensions: ['csv', 'tsv', 'txt'] }], { multiple: false });
+  if (!files.length) return 0;
+  const file = files[0];
+  const text = file.file ? await file.file.text() : await native.readText(file.path);
+  state.bulkData = text;
+  return bulkCreate(null);
+}
+
+const TRANSLATE_LANGS = ['ko', 'en', 'ja', 'zh-Hans', 'zh-Hant', 'es', 'fr', 'de', 'it', 'pt', 'ru', 'vi', 'th', 'id', 'ar', 'hi'];
+const languageName = (code, inLang) => { try { return new Intl.DisplayNames([inLang], { type: 'language' }).of(code) ?? code; } catch { return code; } };
+
+/** Edit › Translate the design (AI): every text of the page or the design into another language, here or in a copy. */
+async function translateDesign(choice = null) {
+  if (!onDoc()) return 0;
+  let values = choice;
+  if (!values) {
+    values = await formDialog({
+      title: t('cmd.translateDesign'), icon: 'translate', width: 520, height: 300, ok: t('ai.translate'), note: t('ai.translateNote'),
+      fields: [
+        { id: 'to', label: t('ai.translateTo'), icon: 'globe', type: 'select', value: lang() === 'ko' ? 'en' : 'ko', options: TRANSLATE_LANGS.map((c) => [c, languageName(c, lang())]) },
+        { id: 'scope', label: t('ai.translateScope'), icon: 'pagesPanel', type: 'select', value: 'all', options: [['all', t('ai.scopeAll')], ['page', t('ai.scopePage')]] },
+        { id: 'copy', label: t('ai.translateCopy'), icon: 'copy', type: 'checkbox', value: true },
+      ],
+    });
+    if (!values) return 0;
+  }
+  const doc = activeDoc();
+  const target = values.copy ? snapshot(doc.design) : doc.design;
+  const pages = values.scope === 'page' ? [target.pages[view().current]] : target.pages;
+  const slots = translationSlots({ pages });
+  if (!slots.length) { notify('info', t('ai.nothingToTranslate')); return 0; }
+  const name = languageName(values.to, 'en');
+  const system = 'You translate the text of graphic designs. Answer with a JSON array of strings only: no explanation, no code fence.';
+  const out = [];
+  for (let k = 0; k < slots.length; k += 40) {
+    const part = slots.slice(k, k + 40).map((s) => s.text);
+    const answer = await aiAsk(`Translate each string of this JSON array into ${name}. Keep line breaks, bullets, emoji, numbers, URLs and anything in {{double braces}} as they are. Keep it about as short as the original. Answer with a JSON array of exactly ${part.length} strings in the same order.\n\n${JSON.stringify(part)}`, system);
+    if (answer === null) return 0;
+    const list = readTranslation(answer, part.length);
+    if (!list) { notify('error', t('ai.translateBad')); return 0; }
+    out.push(...list);
+  }
+  slots.forEach((s, k) => s.set(out[k]));
+  refitTexts(pages);
+  if (values.copy) {
+    await addDocument(target, { name: `${stemOf(doc.name)} (${languageName(values.to, lang())})`, format: 'mdsn', kind: 'mdsn' });
+  } else {
+    view().refresh();
+    commit('translate');
+  }
+  notify('success', t('ai.translated', { n: slots.length }));
+  return slots.length;
+}
+
+/** The size and the first picture of a video (its poster): { w, h, poster, duration }. */
+function videoInfo(src) {
+  return new Promise((resolve) => {
+    const v = document.createElement('video');
+    let done = false;
+    const finish = (poster = '') => {
+      if (done) return;
+      done = true;
+      resolve({ w: v.videoWidth || 1280, h: v.videoHeight || 720, poster, duration: Number.isFinite(v.duration) ? v.duration : 0 });
+      v.removeAttribute('src');
+      v.load();
+    };
+    const timer = setTimeout(() => finish(''), 10000);
+    const capture = () => {
+      clearTimeout(timer);
+      try {
+        const c = document.createElement('canvas');
+        const k = Math.min(1, 1280 / Math.max(v.videoWidth, v.videoHeight, 1));
+        c.width = Math.max(1, Math.round(v.videoWidth * k));
+        c.height = Math.max(1, Math.round(v.videoHeight * k));
+        c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
+        finish(c.toDataURL('image/jpeg', 0.85));
+      } catch { finish(''); }
+    };
+    v.muted = true;
+    v.preload = 'auto';
+    v.playsInline = true;
+    // A video of known length shows a picture from half a second in; one of unknown length (a
+    // recording) its first picture.
+    v.addEventListener('loadeddata', () => {
+      if (Number.isFinite(v.duration) && v.duration > 1) {
+        v.addEventListener('seeked', capture, { once: true });
+        setTimeout(capture, 3000);
+        v.currentTime = 0.5;
+      } else capture();
+    }, { once: true });
+    v.addEventListener('error', () => { clearTimeout(timer); finish(''); }, { once: true });
+    v.src = src;
+  });
+}
+
+/** Insert › Video: a video file on the page (its first picture shows; the slide show plays it). */
+async function insertVideo(file = null) {
+  const pick = file ? [file] : await native.chooseFiles([{ name: t('filter.videos'), extensions: ['mp4', 'webm', 'm4v', 'ogv', 'mov'] }], { multiple: false });
+  if (!pick.length) return null;
+  const src = await busy(t('video.reading'), () => native.readMediaUrl(pick[0]));
+  const info = await videoInfo(src);
+  if (!onDoc()) await ensureDesign();
+  const d = design();
+  const k = Math.min((d.width * 0.6) / info.w, (d.height * 0.6) / info.h);
+  const w = Math.round(info.w * k);
+  const h = Math.round(info.h * k);
+  const [el] = addElements([makeElement('video', { src, poster: info.poster, natW: info.w, natH: info.h, name: native.baseName(pick[0].path), ...placeAt(w, h, null), w, h })], 'addVideo');
+  notify('success', t('video.added'));
+  return el;
+}
+
+/** Present › Background sound: a sound file that plays through the slide show. */
+async function chooseAudio(file = null) {
+  if (!onDoc()) return null;
+  const pick = file ? [file] : await native.chooseFiles([{ name: t('filter.sounds'), extensions: ['mp3', 'wav', 'ogg', 'm4a', 'aac', 'flac', 'opus'] }], { multiple: false });
+  if (!pick.length) return null;
+  const src = await busy(t('audio.reading'), () => native.readMediaUrl(pick[0]));
+  design().audio = { src, name: native.baseName(pick[0].path), loop: true, volume: 0.8 };
+  commit('audio');
+  notify('success', t('audio.set', { name: design().audio.name }));
+  renderAll();
+  return design().audio;
+}
+
+function removeAudio() {
+  const d = design();
+  if (!d?.audio) return;
+  delete d.audio;
+  commit('audio');
+  notify('info', t('audio.removed'));
+  renderAll();
+}
+
+/** Insert › Photo grid: the layouts as a submenu. */
+const photoGridItems = () => Object.keys(PHOTO_GRIDS).map((id) => ({ label: t(`grid.${id}`), icon: 'photoGrid', run: () => addItem({ kind: 'grid', grid: id }).catch(showError) }));
+
 function contextMenu(event, hit) {
   event.preventDefault();
   const els = selected();
@@ -1650,16 +2406,17 @@ function contextMenu(event, hit) {
     ...menuItems(['cut', 'copy', 'paste', 'copyPicture', 'duplicate', 'delete', 'sep', 'copyStyle', 'pasteStyle', 'sep']),
     { label: t('submenu.order'), icon: 'layers', items: menuItems(['bringFront', 'bringForward', 'sendBackward', 'sendBack']) },
     { label: t('submenu.align'), icon: 'alignCenter', items: menuItems(['alignLeft', 'alignCenter', 'alignRight', 'sep', 'alignTop', 'alignMiddle', 'alignBottom', 'sep', 'distributeH', 'distributeV']) },
-    ...menuItems(['group', 'ungroup', 'lock', 'flipH', 'flipV']),
+    ...menuItems(['group', 'ungroup', 'lock', 'flipH', 'flipV', ...(els.length > 1 ? ['tidyUp'] : [])]),
     ...(['image', 'frame'].includes(els[0].type) && els[0].src ? ['sep', ...menuItems(['crop']), { label: t('cmd.removeBackground'), icon: 'transparentBg', run: () => removeBg().catch(showError) }, { label: t('cmd.setAsBackground'), icon: 'pageBg', disabled: els[0].type !== 'image', run: setPictureAsBackground }] : []),
-    ...(['text', 'shape'].includes(els[0].type) ? ['sep', ...menuItems(['editText'])] : []),
+    ...(['text', 'shape'].includes(els[0].type) ? ['sep', ...menuItems(['editText']), { label: t('cmd.aiRewrite'), icon: 'wand', items: aiRewriteItems() }] : []),
     'sep', { label: t('cmd.animate'), icon: 'sparkles', items: ANIMATIONS.map((k) => ({ label: t(`anim.${k}`), icon: 'sparkles', checked: els[0].anim?.kind === k, run: () => setProp('anim.kind', k) })) },
+    ...menuItems(['addComment']),
     { label: t('cmd.properties'), icon: 'formatShape', run: () => updateSettings({ rightOpen: true, rightTab: 'props' }, { quiet: true }) },
   ] : [
     { label: t('cmd.paste'), icon: 'paste', run: () => (state.clipboard ? pasteElements(state.clipboard, at) : pasteFromClipboard()) },
     ...menuItems(['selectAll', 'sep', 'addText', 'picture', 'sep', 'addPage', 'duplicatePage', 'deletePage', 'sep']),
     { label: t('cmd.background'), icon: 'pageBg', run: () => updateSettings({ leftOpen: true, leftTab: 'background' }, { quiet: true }) },
-    ...menuItems(['resize', 'sep', 'presentHere']),
+    ...menuItems(['resize', 'addComment', 'sep', 'presentHere']),
   ];
   showMenu(items, { left: event.clientX, top: event.clientY });
 }
@@ -1706,7 +2463,7 @@ function renderShell() {
 /** Rulers and the grid, as the settings say, in every open design. */
 function applyAids() {
   const s = state.settings;
-  for (const doc of state.docs) doc.view.setAids({ rulers: s.showRulers, grid: s.showGrid, gridSize: s.gridSize });
+  for (const doc of state.docs) doc.view.setAids({ rulers: s.showRulers, grid: s.showGrid, gridSize: s.gridSize, margins: s.showMargins, bleed: s.showBleed });
 }
 
 function renderChrome() {
@@ -1967,6 +2724,7 @@ const appApi = {
   setProp,
   setBackground,
   applyColor,
+  applyStylePreset: (id) => applyStylePreset(id),
   brandChange,
   uploadMenu,
   toggleLayer,
@@ -1977,7 +2735,13 @@ const appApi = {
   goPage,
   setPageProp,
   designColors: () => (design() ? colorsOf(design()) : []),
+  designColorUses: () => (design() ? colorUsesOf(design()) : []),
   renderLeft: () => renderLeftPanel(),
+  pagePicks: () => pagePicks(),
+  mineAction: (action, id) => mineAction(action, id),
+  pickPage: (i, event) => pickPage(i, event),
+  deletePageAt: (i) => deletePageAt(i),
+  deletePages: (list) => deletePages(list),
   showError,
   // the tutorial's view of the app
   ensureDesign,
@@ -2046,11 +2810,47 @@ function renderStrip() {
       <button type="button" class="icon-button panel-fold" data-command="bottomPanel" title="${escapeHtml(t('panel.unfoldBottom'))}" aria-label="${escapeHtml(t('panel.unfoldBottom'))}" aria-expanded="false">${icon('panelFoldUp')}</button></div>`;
     return;
   }
-  host.innerHTML = `<button type="button" class="strip-nav" data-strip-nav="-1" title="${escapeHtml(t('panel.stripBack'))}" aria-label="${escapeHtml(t('panel.stripBack'))}">${icon('chevronLeft')}</button><div class="strip-scroll">${d.pages.map((p, i) => `<button type="button" class="strip-page ${i === current ? 'on' : ''} ${p.hidden ? 'is-hidden' : ''}" data-strip-page="${i}" draggable="true" title="${escapeHtml(p.name || t('page.label', { n: i + 1 }))}"><span class="strip-pic">${miniPage(d, p, 96)}</span><span class="strip-num">${i + 1}</span></button>`).join('')}
-    <button type="button" class="strip-add" data-strip-add title="${escapeHtml(t('page.add'))}" aria-label="${escapeHtml(t('page.add'))}">${icon('plus')}</button></div><button type="button" class="strip-nav" data-strip-nav="1" title="${escapeHtml(t('panel.stripForward'))}" aria-label="${escapeHtml(t('panel.stripForward'))}">${icon('chevronRight')}</button>
-    <div class="strip-tools"><span>${escapeHtml(t('status.pages', { n: d.pages.length }))}</span>
+  // Open: a head row (the tabs: pages, speaker notes, history; Present and fold at the right), under
+  // it the tab: ‹ pages › with › at the right edge, the page's notes, or the list of changes.
+  const tab = state.settings.bottomTab;
+  const notesArea = host.querySelector('.strip-notes textarea');
+  if (tab === 'notes' && notesArea && document.activeElement === notesArea && Number(notesArea.dataset.page) === current) return;
+  const picks = pagePicks().length > 1 ? pagePicks() : [];
+  const openComments = commentsOf(d).filter((x) => !x.c.done).length;
+  if (tab === 'comments' && document.activeElement === host.querySelector('[data-comment-text]')) return;
+  const tabButton = (id, glyph, label, extra = '') => `<button type="button" class="strip-tab ${tab === id ? 'on' : ''}" data-bottom-tab="${id}" role="tab" aria-selected="${tab === id}">${icon(glyph)}<span>${escapeHtml(label)}</span>${extra}</button>`;
+  const head = `<div class="strip-head" role="tablist">${tabButton('pages', 'pagesPanel', t('panel.pageStrip'), `<small>${escapeHtml(t('status.pages', { n: d.pages.length }))}</small>`)}${tabButton('notes', 'notes', t('bottom.notes'), d.pages[current]?.notes ? '<i class="strip-dot"></i>' : '')}${tabButton('history', 'history', t('bottom.history'))}${tabButton('comments', 'comment', t('bottom.comments'), openComments ? `<small class="strip-badge">${openComments}</small>` : '')}${tab === 'pages' && picks.length ? `<button type="button" class="chip danger-chip" data-pages-delete ${picks.length >= d.pages.length ? 'disabled' : ''} title="${escapeHtml(t('page.pickTip'))}">${icon('pageDelete')}<span>${escapeHtml(t('page.deleteSelected', { n: picks.length }))}</span></button>` : ''}<span class="grow"></span>
       <button type="button" class="icon-button" data-command="present" title="${escapeHtml(commandTip('present'))}" aria-label="${escapeHtml(t('cmd.present'))}">${icon('presentation')}</button>
       <button type="button" class="icon-button panel-fold" data-command="bottomPanel" title="${escapeHtml(t('panel.close'))}" aria-label="${escapeHtml(t('panel.close'))}">${icon('panelFoldDown')}</button></div>`;
+  if (tab === 'notes') {
+    const page = d.pages[current];
+    host.innerHTML = `${head}<div class="strip-body strip-notes"><span class="strip-notes-label">${icon('notes')}<b>${escapeHtml(page?.name || t('page.label', { n: current + 1 }))}</b><small>${escapeHtml(t('bottom.notesTip'))}</small></span><textarea data-page="${current}" placeholder="${escapeHtml(t('props.notesPlaceholder'))}" aria-label="${escapeHtml(t('bottom.notes'))}">${escapeHtml(page?.notes ?? '')}</textarea></div>`;
+    const area = host.querySelector('.strip-notes textarea');
+    area.addEventListener('input', () => { const v = view(); const pg = design()?.pages[Number(area.dataset.page)]; if (!v || !pg) return; pg.notes = area.value; commit('page:notes', { merge: true }); });
+    return;
+  }
+  if (tab === 'comments') {
+    host.innerHTML = commentsTabHtml(d, head);
+    const form = host.querySelector('[data-comment-form]');
+    const area = form.querySelector('textarea');
+    area.addEventListener('input', () => { state.commentDraft = area.value; });
+    area.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); form.requestSubmit(); } });
+    form.addEventListener('submit', (e) => { e.preventDefault(); const text = area.value; if (!text.trim()) return; state.commentDraft = ''; area.blur(); addCommentFlow(text).catch(showError); });
+    host.querySelector('.comment-item.on')?.scrollIntoView?.({ block: 'nearest' });
+    return;
+  }
+  if (tab === 'history') {
+    const doc = activeDoc();
+    const steps = doc.history.list();
+    const time = (at) => new Date(at).toLocaleTimeString(lang() === 'ko' ? 'ko-KR' : 'en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    host.innerHTML = `${head}<div class="strip-body strip-history"><div class="history-tools">${toolButton('undo')}${toolButton('redo')}<small>${escapeHtml(t('bottom.historyTip', { n: steps.length }))}</small></div>
+      <ol class="history-list">${steps.map((st, k) => `<li><button type="button" class="history-step ${st.current ? 'on' : ''} ${steps.findIndex((x) => x.current) < k ? 'ahead' : ''}" data-history="${k}"><span class="history-num">${k + 1}</span><span class="history-label">${escapeHtml(historyLabel(st.label))}</span><small>${escapeHtml(time(st.at))}</small></button></li>`).join('')}</ol></div>`;
+    host.querySelector('.history-step.on')?.scrollIntoView?.({ block: 'nearest' });
+    return;
+  }
+  host.innerHTML = `${head}
+    <div class="strip-body"><button type="button" class="strip-nav" data-strip-nav="-1" title="${escapeHtml(t('panel.stripBack'))}" aria-label="${escapeHtml(t('panel.stripBack'))}">${icon('chevronLeft')}</button><div class="strip-scroll">${d.pages.map((p, i) => `<button type="button" class="strip-page ${i === current ? 'on' : ''} ${picks.includes(i) ? 'picked' : ''} ${p.hidden ? 'is-hidden' : ''}" data-strip-page="${i}" draggable="true" title="${escapeHtml(`${p.name || t('page.label', { n: i + 1 })} · ${t('page.pickTip')}`)}"><span class="strip-pic">${miniPage(d, p, 180)}</span><span class="strip-num">${i + 1}</span>${d.pages.length > 1 ? `<span class="strip-del" role="button" tabindex="-1" data-strip-delete="${i}" title="${escapeHtml(t('page.delete'))}" aria-label="${escapeHtml(t('page.delete'))}">${icon('trash')}</span>` : ''}</button>`).join('')}
+    <button type="button" class="strip-add" data-strip-add title="${escapeHtml(t('page.add'))}" aria-label="${escapeHtml(t('page.add'))}">${icon('plus')}</button></div><button type="button" class="strip-nav" data-strip-nav="1" title="${escapeHtml(t('panel.stripForward'))}" aria-label="${escapeHtml(t('panel.stripForward'))}">${icon('chevronRight')}</button></div>`;
   host.querySelector('.strip-page.on')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
   const scroller = host.querySelector('.strip-scroll');
   scroller.addEventListener('scroll', () => stripNavState(host), { passive: true });
@@ -2060,6 +2860,19 @@ function renderStrip() {
   stripResize = new ResizeObserver(() => stripNavState(host));
   stripResize.observe(scroller);
   stripNavState(host);
+}
+
+/** A step of the history in words: what the change was. */
+function historyLabel(label) {
+  const key = String(label ?? 'edit');
+  if (key.startsWith('page:')) return t('history.page');
+  return t(`history.${key}`, null, '') || t(`cmd.${key}`, null, '') || t('history.edit');
+}
+
+function goHistory(i) {
+  const doc = activeDoc();
+  const step = doc?.history.go(i);
+  if (step) { applyStep(doc, step); renderStrip(); }
 }
 
 let stripResize = null;
@@ -2391,6 +3204,10 @@ function wireEvents() {
       if (colorProp) { openColorFor(colorProp); return; }
       const replace = target.closest('[data-replace-color]');
       if (replace) { replaceDesignColor(replace.dataset.replaceColor, replace); return; }
+      const copyColor = target.closest('[data-color-copy]');
+      if (copyColor) { copyColorCode(copyColor.dataset.colorCopy); return; }
+      const toBrand = target.closest('[data-color-brand]');
+      if (toBrand) { const c = toBrand.dataset.colorBrand; brandChange((b) => { if (!b.colors.includes(c)) b.colors.push(c); }); notify('success', t('props.addedToBrand', { c })); return; }
       const toggle = target.closest('[data-toggle]');
       if (toggle) { const el = selected()[0]; if (el) setProp(toggle.dataset.toggle, !el[toggle.dataset.toggle]); return; }
       const filter = target.closest('[data-filter]');
@@ -2416,8 +3233,21 @@ function wireEvents() {
         return;
       }
     }
+    const stripDelete = target.closest('[data-strip-delete]');
+    if (stripDelete) { deletePageAt(Number(stripDelete.dataset.stripDelete)); return; }
+    if (target.closest('[data-pages-delete]')) { deletePages(pagePicks()); return; }
+    const bottomTab = target.closest('[data-bottom-tab]');
+    if (bottomTab) { updateSettings({ bottomTab: bottomTab.dataset.bottomTab }, { quiet: true }); renderStrip(); return; }
+    const commentGo = target.closest('[data-comment-go]');
+    if (commentGo) { goComment(commentGo.dataset.commentGo); return; }
+    const commentDone = target.closest('[data-comment-done]');
+    if (commentDone) { resolveComment(commentDone.dataset.commentDone); return; }
+    const commentDelete = target.closest('[data-comment-delete]');
+    if (commentDelete) { deleteComment(commentDelete.dataset.commentDelete); return; }
+    const step = target.closest('[data-history]');
+    if (step) { goHistory(Number(step.dataset.history)); return; }
     const strip = target.closest('[data-strip-page]');
-    if (strip) { goPage(Number(strip.dataset.stripPage)); return; }
+    if (strip) { pickPage(Number(strip.dataset.stripPage), event); return; }
     if (target.closest('[data-strip-add]')) { pageCommand('append', design().pages.length - 1); return; }
     const stripNav = target.closest('[data-strip-nav]');
     if (stripNav) { const s = root.querySelector('#page-strip .strip-scroll'); s?.scrollBy({ left: Number(stripNav.dataset.stripNav) * Math.max(80, s.clientWidth * 0.8), behavior: 'smooth' }); return; }
@@ -2454,9 +3284,25 @@ function wireEvents() {
   });
   root.addEventListener('keydown', (event) => {
     const el = event.target;
+    const mineEl = el.closest?.('[data-section="mine"]');
+    if (mineEl && (event.ctrlKey || event.metaKey || event.key === 'Delete') && !event.altKey && !el.closest('input, textarea')) {
+      const id = el.closest('[data-mine]')?.dataset.mine;
+      const k = event.key.toLowerCase();
+      const act = event.key === 'Delete' ? (id && 'delete') : k === 'c' ? (id && 'copy') : k === 'x' ? (id && 'cut') : k === 'v' ? 'paste' : null;
+      if (act) { event.preventDefault(); event.stopPropagation(); mineAction(act, id); return; }
+    }
+    const pageEl = el.closest?.('[data-strip-page], [data-page-go]');
+    if (pageEl && event.key === 'Delete' && onDoc()) { event.preventDefault(); event.stopPropagation(); deletePageAt(Number(pageEl.dataset.stripPage ?? pageEl.dataset.pageGo)); return; }
     if (el.matches?.('[data-fb-prop], [data-prop]') && event.key === 'Enter' && el.tagName !== 'TEXTAREA') { event.preventDefault(); fieldChange(el, false); view()?.scroller.focus({ preventScroll: true }); }
     if (el.matches?.('[data-find="query"]') && event.key === 'Enter') { event.preventDefault(); state.find.query = el.value; findAction(event.shiftKey ? 'prev' : 'next'); }
   });
+  // The context bar has no scroll bar: the wheel turns it sideways when it is wider than the window.
+  root.addEventListener('wheel', (event) => {
+    const bar = event.target.closest?.('#formatbar');
+    if (!bar || event.ctrlKey || Math.abs(event.deltaY) <= Math.abs(event.deltaX) || bar.scrollWidth <= bar.clientWidth) return;
+    event.preventDefault();
+    bar.scrollLeft += event.deltaY;
+  }, { passive: false });
   root.addEventListener('dragstart', (event) => { if (root.querySelector('#left-panel')?.contains(event.target)) sidePanelDragStart(appApi, event); else { const strip = event.target.closest?.('[data-strip-page]'); if (strip) event.dataTransfer.setData('application/x-mydesigner-page', strip.dataset.stripPage); } });
   root.addEventListener('dragover', (event) => {
     const types = [...(event.dataTransfer?.types ?? [])];
@@ -2499,18 +3345,8 @@ function wireEvents() {
       return;
     }
     const strip = event.target.closest('[data-strip-page]');
-    if (strip) {
-      const i = Number(strip.dataset.stripPage);
-      goPage(i);
-      showMenu([
-        { label: t('page.addAfter'), icon: 'pageAdd', run: () => pageCommand('add', i) },
-        { label: t('page.duplicate'), icon: 'pageDuplicate', run: () => pageCommand('duplicate', i) },
-        { label: t(design().pages[i].hidden ? 'page.show' : 'page.hide'), icon: 'eye', run: () => pageCommand('hide', i) },
-        { label: t('page.up'), icon: 'chevronUp', disabled: i === 0, run: () => pageCommand('up', i) },
-        { label: t('page.down'), icon: 'chevronDown', disabled: i === design().pages.length - 1, run: () => pageCommand('down', i) },
-        'sep', { label: t('page.delete'), icon: 'pageDelete', danger: true, disabled: design().pages.length < 2, run: () => pageCommand('delete', i) },
-      ], { left: event.clientX, top: event.clientY });
-    }
+    if (strip) { pageMenu(Number(strip.dataset.stripPage), { left: event.clientX, top: event.clientY }); return; }
+    if (root.querySelector('#left-panel')?.contains(event.target)) leftPanelMenu(event);
   });
   document.addEventListener('paste', (event) => { onPaste(event).catch(showError); });
   document.addEventListener('copy', (event) => onCopy(event, false));
@@ -2628,7 +3464,7 @@ function startBottomSplit(event) {
   const start = state.settings.bottomHeight;
   document.body.classList.add('splitting-v');
   const move = (e) => {
-    const height = Math.round(Math.min(320, Math.max(96, start - (e.clientY - startY))));
+    const height = Math.round(Math.min(360, Math.max(130, start - (e.clientY - startY))));
     state.settings.bottomHeight = height;
     root.style.setProperty('--bottom-height', `${height}px`);
   };
@@ -2651,7 +3487,10 @@ async function loadFonts() {
 }
 
 async function loadUploads() {
-  try { state.uploads = await listUploads(); } catch { state.uploads = []; }
+  let all = [];
+  try { all = await listUploads(); } catch { all = []; }
+  state.uploads = all.filter((u) => u.lib !== 'mine');
+  state.mine = all.filter((u) => u.lib === 'mine');
   if (state.settings.leftTab === 'uploads') renderLeftPanel();
 }
 
@@ -2692,18 +3531,22 @@ async function boot() {
   if (native.menuWindows) setTimeout(() => native.windowOrigin().then((o) => native.prepareMenuWindow(o.label)).catch(() => {}), 1200);
   if (restored) notify('info', t('notice.restored', { n: restored }));
   loadFonts();
-  // The first start: the tutorial is offered once.
-  if (!state.settings.tutorialOffered && !globalThis.__MYDESIGNER_NO_TUTORIAL__ && !new URLSearchParams(location.search).has('notutorial')) {
-    updateSettings({ tutorialOffered: true }, { quiet: true });
-    setTimeout(async () => {
-      const answer = await confirmDialog({ title: t('tut.offerTitle'), message: t('tut.offer'), detail: t('tut.offerDetail'), yes: t('tut.start'), no: t('tut.later'), icon: 'tutorial' });
-      if (answer === 'yes') beginLesson(LESSONS[0].id).catch(showError);
-    }, 900);
+  // At start: what the program is and the tutorial, until "show this at start" is turned off
+  // (here or in Settings › Start page).
+  if (state.settings.tutorialAtStart && !globalThis.__MYDESIGNER_NO_TUTORIAL__ && !new URLSearchParams(location.search).has('notutorial')) {
+    setTimeout(offerTutorial, 900);
   }
 }
 
+async function offerTutorial() {
+  const result = await tutorialOfferDialog({ show: state.settings.tutorialAtStart });
+  if (result && typeof result.show === 'boolean' && result.show !== state.settings.tutorialAtStart) updateSettings({ tutorialAtStart: result.show }, { quiet: true });
+  if (result?.answer === 'yes') beginLesson(LESSONS[0].id).catch(showError);
+  return result;
+}
+
 // Tests drive the app through this (smoke runs in a real window).
-globalThis.__mydesigner = { state, commands, run, openFile, newDesign, newFromTemplate, useTemplate, saveDocument, activeDoc, view, design, commit, undo, redo, showStartPage, showEditor, updateSettings, transitionRunning, addItem, addText, addPicture, setProp, setBackground, pageCommand, exportDesign, exportFlow, api: appApi, beginLesson, stopTutorial, elementLabel, graphicSvg, layoutText, bounds, findElement, missingIcons: () => [...MISSING_ICONS], missingText: () => [...MISSING_TEXT] };
+globalThis.__mydesigner = { state, commands, run, openFile, newDesign, newFromTemplate, useTemplate, saveDocument, activeDoc, view, design, commit, undo, redo, showStartPage, showEditor, updateSettings, transitionRunning, addItem, addText, addPicture, setProp, setBackground, pageCommand, exportDesign, exportFlow, api: appApi, beginLesson, stopTutorial, offerTutorial, aiWrite, aiRewrite, translateDesign, bulkCreate, applyStylePreset, tidySelection, addCommentFlow, goComment, resolveComment, deleteComment, openCommentsOf, insertVideo, chooseAudio, removeAudio, mineAction, mineFromElements, pasteMine, copyMine, addMineFiles, pagePicks, setPagePicks, deletePages, elementLabel, graphicSvg, layoutText, bounds, findElement, missingIcons: () => [...MISSING_ICONS], missingText: () => [...MISSING_TEXT] };
 
 boot().catch((error) => {
   console.error(error);

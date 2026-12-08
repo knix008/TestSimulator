@@ -24,7 +24,7 @@ fn each_src(value: &mut Value, f: &mut dyn FnMut(&mut String)) {
         Value::Object(map) => {
             for (key, v) in map.iter_mut() {
                 match v {
-                    Value::String(s) if key == "src" || key == "image" => f(s),
+                    Value::String(s) if key == "src" || key == "image" || key == "poster" => f(s),
                     _ => each_src(v, f),
                 }
             }
@@ -47,7 +47,9 @@ pub fn write(design: &Value) -> util::Result<Vec<u8>> {
         let path = seen
             .entry(bytes.clone())
             .or_insert_with(|| {
-                let path = format!("media/image{}.{}", media.len() + 1, util::extension_of_mime(&mime));
+                // Pictures keep their old names; videos and sounds are named for what they are.
+                let kind = ["video", "audio"].into_iter().find(|k| mime.starts_with(&format!("{k}/"))).unwrap_or("image");
+                let path = format!("media/{kind}{}.{}", media.len() + 1, util::extension_of_mime(&mime));
                 media.push((path.clone(), bytes));
                 path
             })
@@ -92,6 +94,7 @@ pub fn read(bytes: &[u8]) -> util::Result<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use base64::Engine;
     use serde_json::json;
 
     const PNG: &str = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGD4DwABBAEAwS2OUAAAAABJRU5ErkJggg==";
@@ -110,6 +113,27 @@ mod tests {
         assert_eq!(zip.names().iter().filter(|n| n.starts_with("media/")).count(), 1);
         let back = read(&bytes).unwrap();
         assert_eq!(back, model::normalize(d));
+    }
+
+    #[test]
+    fn videos_their_posters_and_the_background_sound_round_trip() {
+        let mp4 = format!("data:video/mp4;base64,{}", base64::engine::general_purpose::STANDARD.encode(b"\0\0\0\x18ftypmp42video"));
+        let wav = format!("data:audio/wav;base64,{}", base64::engine::general_purpose::STANDARD.encode(b"RIFF\x04\0\0\0WAVEsound"));
+        let design = json!({
+            "width": 100, "height": 100, "audio": { "src": wav, "name": "a.wav", "loop": true },
+            "pages": [{ "id": "p", "elements": [{ "id": "v", "type": "video", "src": mp4, "poster": PNG, "x": 0, "y": 0, "w": 10, "h": 10 }] }],
+        });
+        let bytes = write(&design).unwrap();
+        let zip = ZipIn::open(&bytes).unwrap();
+        let names = zip.names();
+        assert!(names.iter().any(|n| n.starts_with("media/video") && n.ends_with(".mp4")), "{names:?}");
+        assert!(names.iter().any(|n| n.starts_with("media/audio") && n.ends_with(".wav")), "{names:?}");
+        assert!(names.iter().any(|n| n.starts_with("media/image") && n.ends_with(".png")), "{names:?}");
+        let back = read(&bytes).unwrap();
+        let el = &back["pages"][0]["elements"][0];
+        assert_eq!(el["src"], mp4);
+        assert_eq!(el["poster"], PNG);
+        assert_eq!(back["audio"]["src"], wav);
     }
 
     #[test]

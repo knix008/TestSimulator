@@ -33,6 +33,7 @@ export const TYPE_DEFAULTS = {
   emoji: { char: '😀' },
   table: { rows: [['', ''], ['', '']], colW: [0.5, 0.5], font: '', size: 20, color: '#222222', header: true, headerFill: '#4f46e5', headerColor: '#ffffff', fill: '#ffffff', altFill: '#f3f5f9', stroke: '#c9ced8', strokeWidth: 1, align: 'left', pad: 10 },
   chart: { chart: 'column', labels: ['A', 'B', 'C'], series: [{ name: '', values: [3, 5, 2] }], colors: ['#4f46e5', '#0ea5e9', '#22c55e', '#f59e0b', '#ef4444', '#a855f7'], title: '', legend: true, values: false, grid: true, font: '', size: 16, color: '#333333', bg: '' },
+  video: { src: '', poster: '', natW: 0, natH: 0, autoplay: true, loop: true, muted: false, radius: 0, stroke: '', strokeWidth: 0 },
   qr: { text: 'https://example.com', fg: '#000000', bg: '#ffffff', ecc: 1, qr: { size: 0, modules: '' } },
   group: { children: [], gw: 100, gh: 100 },
 };
@@ -225,7 +226,10 @@ export const isGradient = (fill) => Boolean(fill && typeof fill === 'object' && 
 export const fillColor = (fill) => (isGradient(fill) ? fill.stops[0]?.[1] ?? '#000000' : fill || '');
 
 /** Every colour a design uses, most used first (the Design panel's "colours in this design"). */
-export function colorsOf(design) {
+export const colorsOf = (design) => colorUsesOf(design).map(([c]) => c);
+
+/** Every colour of the design with how many places use it, most used first: [[colour, n]]. */
+export function colorUsesOf(design) {
   const counts = new Map();
   const add = (c) => { if (typeof c === 'string' && /^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(c)) counts.set(c.toLowerCase(), (counts.get(c.toLowerCase()) ?? 0) + 1); };
   const addFill = (f) => (isGradient(f) ? f.stops.forEach((s) => add(s[1])) : add(f));
@@ -241,7 +245,7 @@ export function colorsOf(design) {
       (el.colors ?? []).forEach(add);
     });
   }
-  return [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([c]) => c);
+  return [...counts.entries()].sort((a, b) => b[1] - a[1]);
 }
 
 /** Replaces one colour by another everywhere in the design (the Design panel's colour swap). */

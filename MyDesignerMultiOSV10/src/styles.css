@@ -1732,3 +1732,40 @@ select.dd-select { background-repeat: no-repeat; background-position: 8px center
 .dt-groups .icon-group { display: block; }
 .dt-groups .icon-group > h3 { margin: 0 0 3px; }
 .icon-tile { width: 50px; height: 38px; }
+
+/* The popup at start: the program in a few lines, the tutorial and "show this at start". */
+.tutorial-offer .popup-body { display: flex; flex-direction: column; gap: 12px; }
+.intro-top { display: flex; align-items: center; gap: 12px; }
+.intro-icon { width: 48px; height: 48px; flex: none; }
+.intro-name { font-size: 18px; font-weight: 700; }
+.intro-tagline { margin: 2px 0 0; color: var(--muted); }
+.intro-text { margin: 0; line-height: 1.5; white-space: normal; }
+.intro-points { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.intro-points li { display: flex; align-items: center; gap: 8px; min-height: 22px; }
+.intro-points .icon { width: 16px; height: 16px; flex: none; color: var(--accent); }
+.intro-offer { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 8px; background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.intro-offer > .icon { width: 26px; height: 26px; flex: none; color: var(--accent); }
+.intro-offer p { margin: 2px 0; line-height: 1.45; white-space: normal; }
+.intro-again { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; white-space: nowrap; }
+.intro-again input { margin: 0; }
+
+/* Settings › AI: the services as tiles, the key with show and get buttons, the check's result. */
+.ai-providers { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; margin: 2px 0 6px; }
+.ai-provider { display: flex; align-items: center; gap: 8px; min-width: 0; height: 38px; padding: 0 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.ai-provider:hover { border-color: var(--accent); }
+.ai-provider.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--surface)); box-shadow: inset 0 0 0 1px var(--accent); }
+.ai-provider > .icon { flex: none; width: 18px; height: 18px; color: var(--accent); }
+.ai-provider > span { min-width: 0; display: flex; flex-direction: column; line-height: 1.2; }
+.ai-provider b { font-size: 0.86em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ai-provider small { font-size: 0.72em; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ai-key { display: flex; align-items: center; gap: 4px; flex: 1; min-width: 0; }
+.ai-key input { flex: 1; min-width: 0; }
+.ai-key .icon-button { flex: none; width: 28px; height: 28px; }
+.ai-test { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.ai-test-result { min-width: 0; font-size: 0.84em; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ai-test-result.ok { color: var(--success, #16a34a); }
+.ai-test-result.warn { color: var(--danger, #d33); }
+
+/* a form's tall text box (bulk create, comments) */
+.row.row-tall { align-items: start; }
+.row.row-tall textarea { width: 100%; box-sizing: border-box; resize: vertical; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); font: 12.5px/1.45 ui-monospace, Consolas, monospace; }

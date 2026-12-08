@@ -43,12 +43,14 @@ Drop a file on the window to open it. While a design is open, a dropped picture 
 - **Design area** (centre): the pages one under the other. The small buttons over each page copy, delete or hide it, or add a page.
 - **Context bar** (under the tabs): what you change most often on the selection — colour, font, size, alignment, effects.
 - **Properties panel** (right, right under the toolbar): the Properties, Animate, Page and Design tabs.
-- **Page strip** (bottom): the pages side by side. Click one to go to it; drag to reorder.
+- **Page strip** (bottom): a top row with its name and page count, and Present and fold at the right end; under it **‹** the pages **›** side by side (**›** always at the right end). Click a page to go to it, drag to reorder, and its bin button deletes it. Drag its top edge to make it taller or shorter. The tabs on the top row switch between the **Page strip**, **Speaker notes** (type the current page's notes right there), **History** (every change so far; a click goes back to that step) and **Comments** (see "Comments" below).
 - **Status bar**: the page, the number of elements and the zoom.
 
 Fold and unfold the panels from the **View** menu, the buttons at the right end of the toolbar, or each panel's red fold button. A folded panel does not disappear: the right panel becomes a narrow bar with each tab's icon and name, and the page strip a bar with its name and page count; a click unfolds it on that tab. The **‹ ›** buttons at both ends of the page strip (as tall as the pages) and the mouse wheel move through many pages. Items in the panels line up on the left.
 
 **View → Show rulers** and **Show grid** (also on the toolbar): the rulers number the design in its unit (px, mm, cm, in, pt) at a step that suits the zoom, mark where the pointer is with a red line, and shade the page's extent. The grid shows as dots over the page joined by faint dashed lines; its spacing is **Settings → Editing → Grid spacing**, doubled when zoomed far out so the dots do not crowd.
+
+**Guides**: drag from the top or left ruler onto the page to draw a light-blue guide. Drag a guide to move it, or off the page to remove it; **View → Clear guides** removes them all. **View → Margins** shows a pink dashed line a little inside the page's edges (5% of the shorter side), and **Bleed** a red line 3 mm outside, where print is trimmed. Guides are saved with the design and never exported.
 
 ## New designs and sizes
 
@@ -65,7 +67,8 @@ Fold and unfold the panels from the **View** menu, the buttons at the right end 
 Click an item in the library panel to put it in the middle of the page, or drag it onto the page to put it where you drop it. The search field above finds items.
 
 - **Templates**: a click adds the template's pages to the current design, in the design's size. On an empty page it replaces that page.
-- **Elements**: 83 shapes (basic shapes, stars and symbols, arrows, callouts, flowchart, math symbols), lines and arrows, picture frames, graphic icons, emoji, gradient shapes, tables, charts, QR codes and sticky notes.
+- **Elements**: **My items** at the top (below), 83 shapes (basic shapes, stars and symbols, arrows, callouts, flowchart, math symbols), lines and arrows, picture frames, 10 **photo grids** (2, 3, 4, 6 and 9 cells and layouts with one large cell: frames cover the page, and a picture dropped on a cell fills it), graphic icons, emoji, gradient shapes, tables, charts, QR codes and sticky notes.
+- **My items**: the pictures and elements you use often. **Add** takes BMP, JPG, GIF, PNG, WEBP and AVIF files, **Selected elements** the current selection (several as one item), **Paste** a picture on the clipboard. Click or drag an item to put it on the page; its right-click menu inserts, copies, cuts, renames or deletes it, and Ctrl+C, Ctrl+X and Ctrl+V work too. Every design shares them.
 - **Text**: text boxes (heading, subheading, body, quote, list…) and ready-made text combinations. Below them is the font list, which applies to the selected text.
 - **Uploads**: pictures from files, the camera, the clipboard and web addresses. Click one to put it on the page; its ⋯ menu deletes it or makes it the background.
 - **Draw**: the pen, marker, highlighter and eraser, with colour and width.
@@ -99,6 +102,8 @@ The drawing tools at the top of the left panel and in the **Tools** menu work wi
 - **Insert → Take a photo**: shows the camera and puts the photo in.
 - **Insert → Picture from a URL**: puts in the picture at a web address.
 - Paste (Ctrl+V): a picture or text copied in another program.
+- **Insert → Video**: an MP4, WebM or MOV video. The editor shows its first frame with a play sign, and the slide show plays it in place. The properties panel sets playing by itself, looping and muting. Picture and PDF exports show the first frame.
+- **Alt text**: in the properties panel's **Link and name** group, describe a picture, shape or other element for screen readers.
 
 ### Tables, charts and QR codes
 
@@ -111,6 +116,8 @@ The drawing tools at the top of the left panel and in the **Tools** menu work wi
 ### Selecting and moving
 
 - Click to select; Shift+click adds to or removes from the selection; drag on an empty spot to select with a rectangle.
+- While you type in a text box, drag the frame around it or the move grip (✥) at its top left to move it.
+- The left panel has a right-click menu for what is under the pointer: a page (duplicate, hide, order, delete, select all), a layer (duplicate, order, hide, lock, delete), a library item (add to the design), a template (apply, new design), an upload, or the panel (fold/unfold all, close).
 - While you move, elements snap to the page's centre and edges and to other elements, and violet guides show where (**View → Snap to guides**). Shift keeps the move horizontal or vertical; Alt moves a copy.
 - The corner handles resize, the round handle on top rotates. Shift keeps the proportions and rotates in 15° steps.
 - Arrow keys move by 1 px, Shift+arrow keys by 10 px (both can be changed in Settings).
@@ -136,6 +143,8 @@ A colour button shows the colour as a swatch and its code, and opens the colour 
 
 The properties panel also sets the border colour, width and style, the corner radius, the opacity and the shadow.
 
+**Colours of the design**, in the properties panel's **Design** tab, has one row per colour: a large swatch, its code, how many places use it, and buttons to change it (✎), copy the code and add it to the brand colours (☆). Click a row to open the colour chooser: as you change R, G, B or alpha, that colour changes everywhere in the design at once.
+
 ### Editing pictures
 
 ![A picture](images/en/pictures.png)
@@ -155,6 +164,7 @@ In the **Arrange** menu and the right-click menu:
 - Distribute: with three or more selected, makes the horizontal or vertical gaps equal.
 - Order: bring to front (Ctrl+Shift+]), bring forward (Ctrl+]), send backward (Ctrl+[), send to back (Ctrl+Shift+[).
 - Group (Ctrl+G), ungroup (Ctrl+Shift+G), lock (Ctrl+Shift+L), flip horizontally or vertically, rotate by 90°.
+- **Tidy up**: puts two or more selected elements side by side in rows with even gaps. Elements at about the same height make a row, centred on its middle.
 
 ### Copying and styles
 
@@ -186,6 +196,37 @@ The library's **Background** tab sets the page background:
 
 The **Brand** tab keeps brand colours, a heading font, a body font and logos. Brand colours also appear in the colour chooser; **Apply fonts** gives the design's headings and body text the brand fonts in one go; a click on a logo puts it on the page. The brand kit is shared by every design.
 
+## Styles
+
+The 30 **Styles** at the top of the **Brand** tab (Classic, Ocean, Forest, Sunset, Berry, Mono, Night, Pastel, Elegant, Taegeuk, Coral, Mint, Lavender, the four seasons, Retro, Neon, Corporate, Tech, Coffee, Wine, Hanji, Dusk and more) put a colour palette and a font pair on the whole design at once. Light colours (backgrounds) become the style's background colour, dark ones (text) its text colour, and the others its three accents in order of use; greys stay as they are. Each page's large text (headings) gets the heading font and the rest the body font. The **Colours** and **Fonts** check boxes choose which part changes. **Edit → Styles** opens them too. Undo (Ctrl+Z) takes a style back.
+
+## Comments
+
+Leave notes on elements or pages when you review a design together.
+
+- **Edit → Add comment** (Ctrl+Alt+M), **Add comment** in the right-click menu, or type in the box on the left of the bottom panel's **Comments** tab and press **Comment** (Ctrl+Enter). It goes on the selected element, or on the current page when nothing is selected.
+- An element with comments shows an orange pin with the number of open comments at its top right. Click the pin to select the element and open the Comments tab.
+- Click a card in the Comments tab to go to its page and element. ✓ resolves it (again reopens it) and the bin deletes it. Resolved comments are faded and listed last.
+- Comments are saved in the design (.mdsn) and can be undone. They never show in exports or the slide show.
+
+## Bulk create
+
+Make pages that differ only in their words — invitations, name tags, certificates — from one table.
+
+1. Mark the places to fill in the page's text with double braces, like `{{name}}` or `{{date}}` (table cells, chart titles, QR codes and links work too). A picture whose alt text is `{{photo}}` takes the picture address (https:…) given in that column.
+2. In **Insert → Bulk create → Bulk create from data**, the first row names the fields and each row after it makes one page. Commas, tabs (pasted from a spreadsheet) and semicolons all work. **Bulk create from a CSV file** reads a file into the same window.
+3. **Create** adds one page per row after the current page (up to 500). The original page stays as the pattern.
+
+## The AI assistant
+
+Connect an AI service in **Settings → AI** to have it write, rewrite and translate.
+
+- **Services**: Claude (Anthropic), OpenAI (ChatGPT), Google Gemini, Mistral, xAI Grok, DeepSeek, Groq, OpenRouter, Ollama and LM Studio on your own computer, and any other service with an OpenAI-compatible address (**Custom**). Cursor has no public model API that other programs can call: connect the model you use in Cursor (Claude, GPT…) with that company's key, or put an OpenAI-compatible address in **Custom**.
+- Pick a service, enter its API key (Ollama and LM Studio need none), the model and, if needed, the address, then press **Check** to test the connection. **Get a key** opens the service's key page. Keys are stored on this computer only.
+- **Insert → Write with AI**: a topic, a kind (headline, body, slogan, caption, bullets, button text) and a tone give a new text box.
+- **Rewrite with AI** (a text's right-click menu, the Insert menu): polish, shorter, longer, more formal, friendlier, fix spelling, translate to English or Korean.
+- **Edit → Translate design (AI)**: every text of all pages or the current page into one of 16 languages. With **Make a copy** on, the original stays as it is and the translation opens in a new tab. Text boxes are refitted to the new words.
+
 ## Pages and presenting
 
 ![Pages](images/en/pages.png)
@@ -194,6 +235,7 @@ The **Brand** tab keeps brand colours, a heading font, a body font and logos. Br
 
 - **Add page** (Ctrl+Enter), **Duplicate page**, **Delete page**, previous and next page (PageUp, PageDown).
 - Drag pages in the page strip or the Pages tab to reorder them. Hidden pages are left out of presentations and exports.
+- Every page in the strip and the Pages tab has a delete (bin) button. **Ctrl+click** picks several pages and **Shift+click** a range; then **Delete N pages**, the right-click menu or the Delete key removes them at once. At least one page always stays.
 - The properties panel's **Page** tab: the background, speaker notes, how long the page shows and its transition.
 
 ### Animation
@@ -213,6 +255,8 @@ In the properties panel's **Animate** tab:
 - Type a number and press Enter to go to that page; Home and End go to the first and last.
 - N shows or hides the speaker notes. The bar at the bottom shows the page number and has an auto-advance button.
 - Esc ends it. With **Loop** on, the first page follows the last.
+- Videos on a page play in place (with a play bar; a click on a video does not turn the page).
+- **Present → Background sound** plays an MP3, WAV, OGG, M4A, AAC or FLAC file on a loop through the slide show; **Remove background sound** takes it away. The sound is saved in the design.
 
 ## Saving and exporting
 
@@ -274,7 +318,9 @@ Start it from **Help → Tutorial** or a lesson card on the start page.
 4. **Pages and presenting**
 5. **Draw, save and export**
 
-Each step lights up the control to use and explains it in a bubble. Do it and the lesson moves on by itself. **Show me** does the step for you; **Skip** and **Back** move between steps. Finished lessons get a ✓ in the list. On its first start, the app offers the tutorial once.
+Each step lights up the control to use and explains it in a bubble. Do it and the lesson moves on by itself. **Show me** does the step for you; **Skip** and **Back** move between steps. Finished lessons get a ✓ in the list.
+
+At start, a welcome popup says in a few lines what MyDesigner does and offers the tutorial. Turn off **Show this at start** at its bottom and it stops showing; **Settings → Start page → Show the welcome popup at start** turns it on again.
 
 ## Settings
 
@@ -288,8 +334,9 @@ Each step lights up the control to use and explains it in a bubble. Do it and th
 - **Custom theme**: a theme in your own colours.
 - **Export and present**: the default format, scale, quality, transparent background, speaker notes and looping.
 - **Files**: how often to save automatically, and reopening the designs that were open.
-- **Start page**: showing the start page at start, the recent files card and how many it lists, the moving background and its kind.
+- **Start page**: showing the start page at start, the welcome popup at start, the recent files card and how many it lists, the moving background and its kind.
 - **Screen change**: see "Screen change" above.
+- **AI**: the AI service, API key, model, address and a connection test (see "The AI assistant" above).
 
 **Reset** brings every setting back to its default.
 

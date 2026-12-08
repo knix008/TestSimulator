@@ -80,6 +80,26 @@ function fill(box, values) {
     if (el.type === 'checkbox') el.checked = Boolean(value); else el.value = String(value);
   }
 }
+/** A model that answers without the network: records the requests, replies like the service asked. */
+function fakeAi(answer = 'Hello from the model') {
+  const sent = [];
+  const before = globalThis.__MYDESIGNER_AI_SEND__;
+  globalThis.__MYDESIGNER_AI_SEND__ = async (req) => {
+    sent.push({ ...req, body: JSON.parse(req.body) });
+    const text = typeof answer === 'function' ? answer(JSON.parse(req.body)) : answer;
+    const reply = req.url.includes('/messages') ? { content: [{ type: 'text', text }] }
+      : req.url.includes(':generateContent') ? { candidates: [{ content: { parts: [{ text }] } }] }
+        : { choices: [{ message: { content: text } }] };
+    return { status: 200, body: JSON.stringify(reply) };
+  };
+  return { sent, restore: () => { globalThis.__MYDESIGNER_AI_SEND__ = before; } };
+}
+function useAi(provider = 'openai', extra = {}) {
+  const a = app();
+  const before = a.state.settings.ai;
+  a.updateSettings({ ai: { ...before, provider, providers: { ...before.providers, [provider]: { key: 'test-key', url: '', model: '', ...extra } } } }, { quiet: true });
+  return () => a.updateSettings({ ai: before }, { quiet: true });
+}
 /** Answers a form the command opens: fills it and presses OK, then waits for the command. */
 async function withForm(id, values) {
   const done = exec(id);
@@ -116,6 +136,45 @@ function fakeSave() {
   const bytes = (file) => new Uint8Array(file.chunks.flatMap((c) => [...(c instanceof Uint8Array ? c : new Uint8Array(c))]));
   return { saved, bytes, restore: () => { delete globalThis.showSaveFilePicker; } };
 }
+/** A short recorded video (a square moving over blue) as a File. */
+async function webmFile() {
+  const c = document.createElement('canvas');
+  c.width = 160;
+  c.height = 90;
+  const g = c.getContext('2d');
+  const rec = new MediaRecorder(c.captureStream(25), { mimeType: 'video/webm' });
+  const chunks = [];
+  rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+  const stopped = new Promise((r) => { rec.onstop = r; });
+  rec.start(100);
+  for (let k = 0; k < 16; k += 1) {
+    g.fillStyle = '#2f5496';
+    g.fillRect(0, 0, 160, 90);
+    g.fillStyle = '#f59e0b';
+    g.fillRect(k * 8, 30, 24, 24);
+    await new Promise((r) => setTimeout(r, 40));
+  }
+  rec.stop();
+  await stopped;
+  return new File(chunks, 'clip.webm', { type: 'video/webm' });
+}
+/** Half a second of a tone as a WAV File. */
+function wavFile() {
+  const n = 4000;
+  const v = new DataView(new ArrayBuffer(44 + n * 2));
+  const w = (o, text) => [...text].forEach((ch, i) => v.setUint8(o + i, ch.charCodeAt(0)));
+  w(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); w(8, 'WAVE'); w(12, 'fmt ');
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, 8000, true); v.setUint32(28, 16000, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+  w(36, 'data'); v.setUint32(40, n * 2, true);
+  for (let i = 0; i < n; i += 1) v.setInt16(44 + i * 2, Math.round(Math.sin(i / 4) * 6000), true);
+  return new File([v.buffer], 'tone.wav', { type: 'audio/wav' });
+}
+/** The model's answer to a translation: each string of the asked array with a prefix. */
+const translateAnswer = (prefix) => (body) => {
+  const prompt = (body.messages ?? []).map((m) => (typeof m.content === 'string' ? m.content : '')).join('\n');
+  const list = JSON.parse(prompt.slice(prompt.lastIndexOf('['), prompt.lastIndexOf(']') + 1));
+  return JSON.stringify(list.map((x) => `${prefix}${x}`));
+};
 /** The next file chooser gets these files. */
 function fakeOpen(files) {
   const original = HTMLInputElement.prototype.click;
@@ -773,6 +832,10 @@ const checks = [
     expect(navs.length === 2, 'no ‹ › in the strip');
     const pageH = strip.querySelector('.strip-page').getBoundingClientRect().height;
     expect(navs.every((b) => Math.abs(b.getBoundingClientRect().height - pageH) <= 2), () => `‹ › are ${navs.map((b) => b.getBoundingClientRect().height)} high, the pages ${pageH}`);
+    const right = navs[1].getBoundingClientRect();
+    expect(Math.abs(right.right - strip.getBoundingClientRect().right) <= 10, () => `› is not at the right edge (${right.right} of ${strip.getBoundingClientRect().right})`);
+    const head = strip.querySelector('.strip-head');
+    expect(head && head.querySelector('[data-command="present"]') && head.getBoundingClientRect().bottom <= right.top + 1, 'the strip\'s buttons are not on a row of their own above ‹ ›');
     const scroller = strip.querySelector('.strip-scroll');
     scroller.scrollLeft = 0;
     await settle();
@@ -788,6 +851,191 @@ const checks = [
     bar.querySelector('[data-command="bottomPanel"]').click();
     await settle();
     expect(app().state.settings.bottomOpen, 'the bar does not unfold it');
+  }],
+  ['pages › a page is deleted from the strip and the Pages tab, and pages picked with Ctrl/Shift+click go at once', async () => {
+    const a = app();
+    await fresh('presentation');
+    for (let i = 0; i < 5; i += 1) await a.pageCommand('append', 0);
+    await settle();
+    expect(a.design().pages.length === 6, 'not 6 pages');
+    const clickPage = async (sel, opts = {}) => { const el = document.querySelector(sel); expect(el, `no ${sel}`); el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ...opts })); await settle(); };
+    // one page from the strip (its delete button)
+    const del = document.querySelector('#page-strip [data-strip-delete="5"]');
+    expect(del, 'the strip pages have no delete button');
+    del.click();
+    await settle();
+    expect(a.design().pages.length === 5, 'the strip did not delete the page');
+    // one page from the Pages tab
+    a.updateSettings({ leftTab: 'pages', leftOpen: true }, { quiet: true });
+    await settle();
+    document.querySelector('#left-panel [data-page-delete="4"]').click();
+    await settle();
+    expect(a.design().pages.length === 4, 'the Pages tab did not delete the page');
+    // pick 1–2 with Shift in the strip and 3 with Ctrl in the Pages tab, then delete them at once
+    await clickPage('#page-strip [data-strip-page="1"]');
+    await clickPage('#page-strip [data-strip-page="2"]', { shiftKey: true });
+    await clickPage('#left-panel [data-page-go="3"]', { ctrlKey: true });
+    expect(JSON.stringify(a.pagePicks()) === '[1,2,3]', () => `picked ${JSON.stringify(a.pagePicks())}`);
+    expect(document.querySelectorAll('#page-strip .strip-page.picked').length === 3 && document.querySelectorAll('#left-panel .page-row.picked').length === 3, 'the picked pages are not marked');
+    const all = document.querySelector('#page-strip [data-pages-delete]');
+    expect(all && all.textContent.includes('3'), 'no "delete 3 pages" button');
+    all.click();
+    await settle();
+    expect(a.design().pages.length === 1 && a.pagePicks().length === 0, () => `${a.design().pages.length} pages left`);
+    expect(!document.querySelector('#page-strip [data-strip-delete]') && document.querySelector('#left-panel [data-page-delete]').disabled, 'the last page can be deleted');
+  }],
+  ['panels › the left panel has a menu for what is under the pointer: a page, a layer, a library item, the panel', async () => {
+    const a = app();
+    await fresh();
+    await add({ kind: 'shape', shape: 'rect' });
+    const menuOn = async (sel) => {
+      closeMenus();
+      const el = document.querySelector(sel);
+      expect(el, `no ${sel}`);
+      const r = el.getBoundingClientRect();
+      el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: r.left + 5, clientY: r.top + 5 }));
+      await settle();
+      return [...document.querySelectorAll('.popup-menu .menu-item .menu-label')].map((x) => x.textContent.trim());
+    };
+    a.updateSettings({ leftTab: 'pages', leftOpen: true }, { quiet: true });
+    await settle();
+    let labels = await menuOn('#left-panel [data-page-go="0"]');
+    expect(labels.includes(await tr('page.duplicate')) && labels.includes(await tr('page.delete')), () => `page menu: ${labels}`);
+    a.updateSettings({ leftTab: 'layers' }, { quiet: true });
+    await settle();
+    labels = await menuOn('#left-panel [data-layer]');
+    expect(labels.includes(await tr('cmd.bringFront')) && labels.includes(await tr('layers.lock')), () => `layer menu: ${labels}`);
+    a.updateSettings({ leftTab: 'elements' }, { quiet: true });
+    await settle();
+    labels = await menuOn('#left-panel [data-item]');
+    expect(labels.includes(await tr('lib.insert')), () => `item menu: ${labels}`);
+    const before = a.api.count('shape');
+    (await menuItem(await tr('lib.insert'))).click();
+    await settle();
+    expect(a.api.count('shape') === before + 1, 'the item menu did not add it');
+    labels = await menuOn('#left-panel .left-titlebar, #left-panel .lib-fold-all');
+    expect(labels.includes(await tr('panel.close')), () => `panel menu: ${labels}`);
+    closeMenus();
+  }, WEB],
+  ['properties › the colours of the design show as chips with their uses, and editing one changes it everywhere', async () => {
+    const a = app();
+    await fresh();
+    await add({ kind: 'shape', shape: 'rect' });
+    a.setProp('fill', '#123456');
+    await add({ kind: 'shape', shape: 'ellipse' });
+    a.setProp('fill', '#123456');
+    a.updateSettings({ rightTab: 'design', rightOpen: true }, { quiet: true });
+    await settle();
+    const row = await until(() => document.querySelector('#right-panel .dc-row [data-replace-color="#123456"]')?.closest('.dc-row'), 3000, 'the colour row');
+    const chip = row.querySelector('.color-chip i');
+    expect(chip && getComputedStyle(chip).backgroundColor === 'rgb(18, 52, 86)', () => `the chip is ${chip && getComputedStyle(chip).backgroundColor}`);
+    expect(row.textContent.includes('#123456') && row.textContent.includes(await tr('props.colorUses', { n: 2 })), () => `row: ${row.textContent}`);
+    expect(row.querySelector('[data-color-copy]') && row.querySelector('[data-color-brand]'), 'no copy or brand button');
+    row.querySelector('[data-replace-color]').click();
+    const code = await until(() => document.querySelector('.color-pop .color-code'), 3000, 'the colour editor');
+    code.value = '#654321';
+    document.querySelector('.color-pop [data-apply-code]').click();
+    await until(() => a.view().page.elements.filter((e) => e.fill === '#654321').length === 2, 3000, 'both shapes to change');
+    closeMenus();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  }],
+  ['settings › the AI tab connects a model service: tiles, key, address, model, and a check that asks it', async () => {
+    const a = app();
+    const before = a.state.settings.ai;
+    const ai = fakeAi('OK');
+    const done = exec('settings');
+    try {
+      const box = await dialogBox('settings');
+      box.querySelector('[data-settings-tab="ai"]').click();
+      await settle();
+      const tiles = [...box.querySelectorAll('[data-ai-provider]')].map((b) => b.dataset.aiProvider);
+      for (const id of ['none', 'anthropic', 'openai', 'gemini', 'ollama', 'custom']) expect(tiles.includes(id), `no ${id} tile`);
+      box.querySelector('[data-ai-provider="gemini"]').click();
+      await settle();
+      expect(a.state.settings.ai.provider === 'gemini', 'the tile did not choose it');
+      const key = box.querySelector('[data-ai="key"]');
+      expect(key.type === 'password', 'the key is shown as typed');
+      expect(box.querySelector('[data-ai-test]').disabled, 'the check works without a key');
+      key.value = 'g-key';
+      key.dispatchEvent(new Event('change', { bubbles: true }));
+      await settle();
+      expect(a.state.settings.ai.providers.gemini.key === 'g-key', 'the key is not kept');
+      box.querySelector('[data-ai-test]').click();
+      await until(() => box.querySelector('[data-ai-result]').classList.contains('ok'), 4000, 'the check to answer');
+      expect(ai.sent[0].url.includes('gemini-2.5-pro:generateContent') && ai.sent[0].headers['x-goog-api-key'] === 'g-key', () => `asked ${ai.sent[0]?.url}`);
+      const pane = box.querySelector('.settings-pane');
+      expect(pane.scrollHeight <= pane.clientHeight + 1, 'the AI tab scrolls');
+      press(box, 'close');
+      await done;
+    } finally { ai.restore(); a.updateSettings({ ai: before }, { quiet: true }); }
+  }, WEB],
+  ['elements › My items keeps pictures and elements of the user, with copy, cut, paste and a menu', async () => {
+    const a = app();
+    await fresh();
+    a.updateSettings({ leftTab: 'tools', leftOpen: true }, { quiet: true });
+    for (const m of [...a.state.mine]) await a.mineAction('delete', m.id);
+    // a picture file (the formats offered include BMP, GIF, WebP and AVIF)
+    const n = await a.addMineFiles([await pngFile()]);
+    expect(n === 1 && a.state.mine[0]?.type === 'image', 'the picture was not added');
+    // the selection as an item
+    const el = await add({ kind: 'shape', shape: 'star' });
+    a.view().select([el.id]);
+    await a.mineFromElements([el]);
+    expect(a.state.mine[0]?.type === 'elements', 'the elements were not added');
+    await settle();
+    const tiles = document.querySelectorAll('#left-panel [data-section="mine"] [data-mine]');
+    expect(tiles.length === 2 && tiles[0].querySelector('img'), 'the items are not shown with their pictures');
+    // a click adds it to the design
+    const before = a.api.count('shape');
+    tiles[0].click();
+    await settle();
+    expect(a.api.count('shape') === before + 1, 'clicking the item did not add it');
+    // copy and paste: a copy of it in My items; cut: it is gone and pastes back
+    await a.copyMine(a.state.mine[0].id);
+    await a.pasteMine();
+    expect(a.state.mine.length === 3 && a.state.mine[0].type === 'elements', () => `after paste ${a.state.mine.map((m) => m.type)}`);
+    const id = a.state.mine[0].id;
+    await a.copyMine(id, true);
+    expect(!a.state.mine.some((m) => m.id === id) && a.state.mine.length === 2, 'cut did not take it out');
+    await a.pasteMine();
+    expect(a.state.mine.length === 3, 'the cut item did not paste back');
+    // the menu of an item has cut, copy and paste
+    closeMenus();
+    const tile = document.querySelector('#left-panel [data-section="mine"] [data-mine]');
+    const r = tile.getBoundingClientRect();
+    tile.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: r.left + 4, clientY: r.top + 4 }));
+    await settle();
+    const labels = [...document.querySelectorAll('.popup-menu .menu-item .menu-label')].map((x) => x.textContent.trim());
+    for (const k of ['cmd.cut', 'cmd.copy', 'cmd.paste', 'mine.delete']) expect(labels.includes(await tr(k)), () => `menu: ${labels}`);
+    closeMenus();
+    for (const m of [...a.state.mine]) await a.mineAction('delete', m.id);
+  }, WEB],
+  ['pages › the bottom panel has tabs: the pages, the page\'s speaker notes, and the history to go back to a step', async () => {
+    const a = app();
+    await fresh();
+    await add({ kind: 'shape', shape: 'rect' });
+    await add({ kind: 'shape', shape: 'ellipse' });
+    const strip = document.querySelector('#page-strip');
+    strip.querySelector('[data-bottom-tab="notes"]').click();
+    await settle();
+    const area = strip.querySelector('.strip-notes textarea');
+    expect(area, 'no notes tab');
+    area.value = 'Say hello first';
+    area.dispatchEvent(new Event('input', { bubbles: true }));
+    await settle();
+    expect(a.view().page.notes === 'Say hello first', 'the notes are not kept on the page');
+    strip.querySelector('[data-bottom-tab="history"]').click();
+    await settle();
+    const steps = [...strip.querySelectorAll('[data-history]')];
+    expect(steps.length >= 3 && steps.at(-1).classList.contains('on'), () => `${steps.length} steps`);
+    expect(steps.every((b) => b.querySelector('.history-label').textContent.trim()), 'a step has no name');
+    const shapes = a.api.count('shape');
+    steps.at(-3).click();
+    await settle();
+    expect(a.api.count('shape') === shapes - 1 || a.api.count('shape') < shapes, 'going back in the history did not undo');
+    strip.querySelector('[data-bottom-tab="pages"]').click();
+    await settle();
+    expect(strip.querySelector('[data-strip-page]'), 'the pages tab does not come back');
   }],
   ['panels › folded, the right panel is a rail of its tabs with their icons and names', async () => {
     await fresh();
@@ -954,6 +1202,26 @@ const checks = [
       expect(a.api.count('chart') === 1, 'the chart is gone');
     } finally { save.restore(); }
   }, WEB],
+  ['files › a design with a video, its first picture, a sound and comments saves and opens again', async () => {
+    const a = app();
+    await fresh();
+    const video = await a.insertVideo({ file: await webmFile(), path: 'clip.webm', web: true });
+    await a.chooseAudio({ file: wavFile(), path: 'tone.wav', web: true });
+    select(video);
+    await a.addCommentFlow('Shorter clip?');
+    const src = video.src;
+    const save = fakeSave();
+    try {
+      await exec('save');
+      const bytes = save.bytes(save.saved[0]);
+      await a.openFile({ file: new File([bytes], 'media.mdsn'), path: 'media.mdsn' });
+      await until(() => a.activeDoc().name === 'media.mdsn', 4000, 'the opened file');
+      const el = els().find((x) => x.type === 'video');
+      expect(el?.src === src && String(el.poster).startsWith('data:image/jpeg'), 'the video or its picture changed');
+      expect(a.design().audio?.src.startsWith('data:audio/wav') && a.design().audio.name === 'tone.wav', 'the sound is gone');
+      expect(a.view().page.comments?.[0]?.text === 'Shorter clip?', 'the comment is gone');
+    } finally { save.restore(); }
+  }, WEB],
   ['files › PowerPoint, pictures, SVG, Markdown, CSV and JSON open as designs', async () => {
     const a = app();
     await fresh('presentation');
@@ -1039,6 +1307,65 @@ const checks = [
     await menuItem(await tr('cmd.duplicate'));
     closeMenus();
   }, WEB],
+  ['tutorial › the popup at start says what the program is, offers the tutorial and can stop showing itself', async () => {
+    const a = app();
+    a.updateSettings({ tutorialAtStart: true }, { quiet: true });
+    const done = a.offerTutorial();
+    const box = await dialogBox('tutorialOffer');
+    expect(box.querySelector('.intro-text')?.textContent === await tr('tut.introText'), 'no description of the program');
+    expect(box.querySelectorAll('.intro-points li').length === 4, 'no feature points');
+    const again = box.querySelector('[data-tutorial-again]');
+    expect(again?.checked, '"show this at start" is not on');
+    for (const sel of ['.popup-body']) { const el = box.querySelector(sel); expect(el.scrollHeight <= el.clientHeight + 1, () => `${sel} scrolls`); }
+    again.click();
+    press(box, 'no');
+    const result = await done;
+    expect(result.answer === 'no' && result.show === false, () => JSON.stringify(result));
+    expect(a.state.settings.tutorialAtStart === false, 'the setting stayed on');
+    a.updateSettings({ tutorialAtStart: true }, { quiet: true });
+  }, WEB],
+  ['text › text added with the Text button is picked and moved by dragging it', async () => {
+    await fresh();
+    await exec('addText');
+    await settle();
+    const v = app().view();
+    if (v.editing) { v.finishTextEdit(); await settle(); }
+    const el = last();
+    expect(el?.type === 'text', 'no text added');
+    v.select([]);
+    await settle();
+    const x0 = el.x;
+    const y0 = el.y;
+    await click(el.x + el.w / 2, el.y + el.h / 2);
+    expect(selected()[0]?.id === el.id, () => `a click did not select it (tool ${v.tool}, editing ${Boolean(v.editing)})`);
+    if (v.editing) { v.finishTextEdit(); await settle(); }
+    await drag({ x: el.x + el.w / 2, y: el.y + el.h / 2 }, { x: el.x + el.w / 2 + 120, y: el.y + el.h / 2 + 60 });
+    const moved = last();
+    expect(Math.abs(moved.x - x0 - 120) < 4 && Math.abs(moved.y - y0 - 60) < 4, () => `moved by ${moved.x - x0}, ${moved.y - y0}`);
+  }],
+  ['text › text placed with the Text tool and typed in is picked and moved by dragging it', async () => {
+    await fresh();
+    await exec('toolText');
+    await click(200, 200);
+    const v = app().view();
+    await until(() => v.editing, 3000, 'the text editor');
+    const box = document.querySelector('.design-view textarea, .design-view [contenteditable]');
+    expect(box, 'no text box');
+    if (box.tagName === 'TEXTAREA') box.value = 'Hello'; else box.textContent = 'Hello';
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+    await settle();
+    v.finishTextEdit();
+    await settle();
+    const el = last();
+    expect(el?.type === 'text' && el.text === 'Hello', () => `no text: ${JSON.stringify(el?.text)}`);
+    v.select([]);
+    await settle();
+    const x0 = el.x;
+    await click(el.x + Math.min(20, el.w / 2), el.y + el.h / 2);
+    expect(selected()[0]?.id === el.id, () => `a click did not select it (tool ${v.tool})`);
+    await drag({ x: el.x + Math.min(20, el.w / 2), y: el.y + el.h / 2 }, { x: el.x + Math.min(20, el.w / 2) + 150, y: el.y + el.h / 2 + 40 });
+    expect(Math.abs(last().x - x0 - 150) < 4, () => `moved by ${last().x - x0} (tool ${v.tool}, editing ${Boolean(v.editing)})`);
+  }],
   ['tutorial › every lesson runs to its end with "Show me"', async () => {
     const a = app();
     for (const lesson of ['basics', 'elements', 'pictures', 'pages', 'share']) {
@@ -1084,6 +1411,105 @@ const checks = [
     a.updateSettings({ language: 'ko' });
     expect(!missing.length, () => `missing in English: ${missing.slice(0, 8).join(', ')}`);
     expect(document.documentElement.lang === 'ko', 'not Korean again');
+  }],
+  ['guides › a guide dragged from the ruler stays, moves and goes when dragged off the page', async () => {
+    const a = app();
+    const v = await fresh();
+    if (!a.state.settings.showRulers) await exec('showRulers');
+    const ruler = v.el.querySelector('.ruler-h');
+    const r = ruler.getBoundingClientRect();
+    const to = at(0, 300);
+    const base = { bubbles: true, cancelable: true, pointerId: 9, pointerType: 'mouse', isPrimary: true, button: 0, buttons: 1 };
+    ruler.dispatchEvent(new PointerEvent('pointerdown', { ...base, clientX: to.clientX + 80, clientY: r.top + r.height / 2 }));
+    globalThis.dispatchEvent(new PointerEvent('pointermove', { ...base, clientX: to.clientX + 80, clientY: to.clientY }));
+    globalThis.dispatchEvent(new PointerEvent('pointerup', { ...base, buttons: 0, clientX: to.clientX + 80, clientY: to.clientY }));
+    await settle();
+    expect(a.design().guides?.y?.length === 1 && Math.abs(a.design().guides.y[0] - 300) < 30, () => `guides ${JSON.stringify(a.design().guides)}`);
+    expect(v.el.querySelectorAll('[data-guide="y"]').length === 1, 'the guide is not drawn');
+    await exec('undo');
+    expect(!a.design().guides?.y?.length, 'undo kept the guide');
+    await exec('showMargins');
+    expect(v.el.querySelector('.guide-margin'), 'no margin box');
+    await exec('showMargins');
+  }],
+  ['alt text › a picture or shape gets a description that the page reads out', async () => {
+    await fresh();
+    await add({ kind: 'shape', shape: 'rect' });
+    await rightTab('props');
+    const area = await until(() => rightPanel().querySelector('textarea[data-prop="alt"]'), 3000, 'the alt text box');
+    area.value = 'A red box';
+    area.dispatchEvent(new Event('change', { bubbles: true }));
+    await settle();
+    expect(selected()[0].alt === 'A red box', () => `alt ${selected()[0].alt}`);
+    expect(app().view().el.querySelector('[role="img"][aria-label="A red box"]'), 'the page does not read it out');
+  }],
+  ['comments › a comment on an element shows a pin, opens the tab, resolves and goes', async () => {
+    const a = app();
+    await fresh();
+    const box = await add({ kind: 'shape', shape: 'rect' });
+    select(box);
+    a.updateSettings({ bottomOpen: true, bottomTab: 'pages' }, { quiet: true });
+    await a.addCommentFlow('Make it blue');
+    await settle();
+    const pin = await until(() => document.querySelector(`.comment-pin[data-comment-pin="${box.id}"]`), 3000, 'the pin');
+    expect(pin.textContent === '1', 'the pin does not count');
+    a.view().select([]);
+    a.updateSettings({ bottomTab: 'pages' }, { quiet: true });
+    pin.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0, pointerId: 3 }));
+    await settle();
+    expect(a.state.settings.bottomTab === 'comments' && selected()[0]?.id === box.id, 'the pin did not open the comment');
+    const item = await until(() => document.querySelector('.comment-item.on'), 3000, 'the comment');
+    expect(item.textContent.includes('Make it blue'), 'not the comment');
+    // typed in the tab
+    const area = document.querySelector('[data-comment-text]');
+    area.value = 'And bigger';
+    area.dispatchEvent(new Event('input', { bubbles: true }));
+    document.querySelector('[data-comment-form]').requestSubmit();
+    await until(() => a.view().page.comments.length === 2, 3000, 'the second comment');
+    document.querySelector(`[data-comment-done="${a.view().page.comments[0].id}"]`).click();
+    await settle();
+    expect(a.view().page.comments[0].done && document.querySelector('.comment-pin').textContent === '1', 'not resolved');
+    document.querySelector(`[data-comment-delete="${a.view().page.comments[1].id}"]`).click();
+    await settle();
+    expect(a.view().page.comments.length === 1 && !document.querySelector('.comment-pin'), 'not deleted');
+    await exec('undo');
+    expect(a.view().page.comments.length === 2, 'undo did not bring it back');
+  }],
+  ['styles › a style tile recolours the design and sets its fonts; the check boxes choose which', async () => {
+    const a = app();
+    await fresh();
+    await add({ kind: 'text', preset: 'heading' });
+    await leftTab('brand');
+    const fontsBox = leftPanel().querySelector('[data-style-part="fonts"]');
+    fontsBox.checked = false;
+    fontsBox.dispatchEvent(new Event('change', { bubbles: true }));
+    await settle();
+    const font = selected()[0]?.font ?? els()[0].font;
+    (await until(() => leftPanel().querySelector('[data-style-apply="night"]'), 3000, 'the Night tile')).click();
+    await settle();
+    expect(a.view().page.background.color === '#0f172a', () => `background ${a.view().page.background.color}`);
+    expect(els()[0].font === font, 'the font changed with fonts off');
+    a.state.styleParts = { colors: true, fonts: true };
+    a.applyStylePreset('elegant');
+    expect(els()[0].font === "'Times New Roman'", () => `font ${els()[0].font}`);
+  }],
+  ['video › a video shows its first picture, and the slide show plays it with the background sound', async () => {
+    const a = app();
+    await fresh();
+    const el = await a.insertVideo({ file: await webmFile(), path: 'clip.webm', web: true });
+    expect(el?.type === 'video' && el.natW === 160 && el.natH === 90, () => `video ${el?.natW}×${el?.natH}`);
+    expect(String(el.poster).startsWith('data:image/jpeg'), 'no first picture');
+    expect(a.view().el.querySelector('.video-badge'), 'no play sign on the page');
+    await rightTab('props');
+    expect(rightPanel().querySelector('[data-toggle="loop"]'), 'no video properties');
+    await a.chooseAudio({ file: wavFile(), path: 'tone.wav', web: true });
+    await exec('present');
+    const p = await until(() => document.querySelector('.presenter'), 3000, 'the presenter');
+    const video = await until(() => p.querySelector('.slide-media video'), 3000, 'the playing video');
+    expect(video.src.startsWith('data:video/webm'), 'not the video');
+    expect(a.state.presenter?.audio?.src.startsWith('data:audio/wav'), 'no background sound');
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await until(() => !document.querySelector('.presenter'), 3000, 'the end');
   }],
   ['words › no product name of another program in the window', async () => {
     const forbidden = new RegExp(`\\b${['c', 'a', 'n', 'v', 'a'].join('')}\\b`, 'i');
@@ -1397,6 +1823,39 @@ const commandChecks = [
     await exec('deselect');
     expect(!selected().length, 'still selected');
   }],
+  ['edit', 'translateDesign', 'translates every text with the AI, here or in a copy', async () => {
+    const a = app();
+    await fresh();
+    await add({ kind: 'text', preset: 'body' });
+    a.setProp('text', 'Hello');
+    const ai = fakeAi(translateAnswer('KO:'));
+    const back = useAi('openai');
+    try {
+      await withForm('translateDesign', { to: 'ko', scope: 'all', copy: false });
+      await until(() => els()[0].text === 'KO:Hello', 4000, 'the translation');
+      const docs = a.state.docs.length;
+      await withForm('translateDesign', { to: 'ja', scope: 'page', copy: true });
+      await until(() => a.state.docs.length === docs + 1, 4000, 'the copy');
+      expect(els()[0].text === 'KO:KO:Hello', () => `copy ${els()[0].text}`);
+      expect(ai.sent[1].body.messages.at(-1).content.includes('Japanese'), 'not into Japanese');
+    } finally { ai.restore(); back(); }
+  }, WEB],
+  ['edit', 'styles', 'opens the styles in the Brand tab', async () => {
+    await fresh();
+    await exec('styles');
+    expect(app().state.settings.leftTab === 'brand', 'not the brand tab');
+    await until(() => leftPanel().querySelectorAll('.style-tile').length >= 10, 3000, 'the style tiles');
+  }],
+  ['edit', 'addComment', 'adds a comment to the selected element', async () => {
+    const a = app();
+    await fresh();
+    const box = await add({ kind: 'shape', shape: 'rect' });
+    select(box);
+    await withForm('addComment', { text: 'Fix the colour' });
+    const c = a.view().page.comments?.[0];
+    expect(c?.text === 'Fix the colour' && c.el === box.id, () => `comment ${JSON.stringify(c)}`);
+    expect(a.state.settings.bottomTab === 'comments', 'the Comments tab is not open');
+  }, WEB],
   ['edit', 'find', 'opens find and replace in the Design tab', async () => {
     await fresh();
     await exec('find');
@@ -1450,6 +1909,17 @@ const commandChecks = [
   ['arrange', 'alignMiddle', 'lines up the middles', alignCheck('alignMiddle', (l) => l.every((e) => Math.abs(e.y - l[0].y) < 0.5))],
   ['arrange', 'alignBottom', 'lines up the bottoms', alignCheck('alignBottom', (l) => l.every((e) => Math.abs(e.y - 600) < 0.5))],
   ['arrange', 'distributeH', 'spaces them evenly across', alignCheck('distributeH', (l) => Math.abs((l[1].x - l[0].x) - (l[2].x - l[1].x)) < 0.5)],
+  ['arrange', 'tidyUp', 'puts the selection in even rows with even gaps', async () => {
+    await fresh();
+    const list = [];
+    for (const [x, y] of [[100, 100], [330, 130], [520, 90]]) { const el = await add({ kind: 'shape', shape: 'rect' }); Object.assign(el, { x, y, w: 120, h: 120 }); list.push(el); }
+    app().view().refresh();
+    select(...list);
+    await exec('tidyUp');
+    const l = [...list].sort((p, q) => p.x - q.x);
+    expect(Math.abs((l[1].x - l[0].x) - (l[2].x - l[1].x)) < 0.5, 'gaps differ');
+    expect(l.every((el) => Math.abs(el.y - l[0].y) < 0.5), 'not in one row');
+  }],
   ['arrange', 'distributeV', 'spaces them evenly down', alignCheck('distributeV', (l) => Math.abs((l[1].y - l[0].y) - (l[2].y - l[1].y)) < 0.5)],
   ['arrange', 'flipH', 'mirrors left to right', async () => { await fresh(); select(await add({ kind: 'shape', shape: 'arrowRight' })); await exec('flipH'); expect(last().flipX, 'not flipped'); }],
   ['arrange', 'flipV', 'mirrors top to bottom', async () => { await fresh(); select(await add({ kind: 'shape', shape: 'arrowUp' })); await exec('flipV'); expect(last().flipY, 'not flipped'); }],
@@ -1485,6 +1955,72 @@ const commandChecks = [
   // ── insert
   ['insert', 'addText', 'adds a text box', addCheck('addText', 'text')],
   ['insert', 'addHeading', 'adds a heading', addCheck('addHeading', 'text')],
+  ['insert', 'aiWrite', 'asks the AI for a text and adds it in a new text box', async () => {
+    await fresh();
+    const ai = fakeAi('Summer Sale');
+    const back = useAi('openai');
+    try {
+      const n = app().api.count('text');
+      await withForm('aiWrite', { what: 'a summer sale', kind: 'headline', tone: 'bold' });
+      await until(() => app().api.count('text') === n + 1, 4000, 'the new text');
+      expect(selected()[0]?.text === 'Summer Sale', () => `text ${selected()[0]?.text}`);
+      expect(ai.sent.length === 1 && ai.sent[0].url.endsWith('/chat/completions') && ai.sent[0].body.messages.at(-1).content.includes('a summer sale'), 'not asked as asked');
+    } finally { ai.restore(); back(); }
+  }, WEB],
+  ['insert', 'aiRewrite', 'rewrites the selected text with the AI (shorter, translate …)', async () => {
+    await fresh();
+    await add({ kind: 'text', preset: 'body' });
+    app().setProp('text', 'A very long sentence that should be shorter');
+    const ai = fakeAi('Shorter');
+    const back = useAi('anthropic');
+    try {
+      exec('aiRewrite');
+      (await menuItem(await tr('ai.rewrite.shorter'))).click();
+      await until(() => selected()[0]?.text === 'Shorter', 4000, 'the rewritten text');
+      expect(ai.sent[0].url.endsWith('/messages') && ai.sent[0].headers['x-api-key'] === 'test-key' && ai.sent[0].body.messages[0].content.includes('A very long sentence'), 'not asked as asked');
+    } finally { ai.restore(); back(); closeMenus(); }
+  }, WEB],
+  ['insert', 'video', 'adds a video (its first picture on the page)', async () => {
+    await fresh();
+    // The file as the chooser gives it in a browser (a desktop chooser cannot be answered from here).
+    await app().insertVideo({ file: await webmFile(), path: 'clip.webm', web: true });
+    await until(() => app().api.count('video') === 1, 6000, 'the video');
+  }],
+  ['insert', 'photoGrid', 'fills the page with a grid of frames', async () => {
+    const a = app();
+    await fresh();
+    exec('photoGrid');
+    (await menuItem(await tr('grid.four'))).click();
+    await until(() => a.api.count('frame') === 4, 3000, 'four frames');
+    const right = Math.max(...els().map((el) => el.x + el.w));
+    const bottom = Math.max(...els().map((el) => el.y + el.h));
+    expect(Math.abs(right - a.design().width) < 1 && Math.abs(bottom - a.design().height) < 1, 'the grid does not fill the page');
+    closeMenus();
+  }, WEB],
+  ['insert', 'bulkCreate', 'makes a page per row of a table, {{fields}} filled', async () => {
+    const a = app();
+    await fresh();
+    await add({ kind: 'text', preset: 'body' });
+    a.setProp('text', 'Hello {{name}}');
+    await withForm('bulkCreate', { data: 'name\nKim\nLee' });
+    expect(a.design().pages.length === 3, () => `pages ${a.design().pages.length}`);
+    expect(a.design().pages[1].elements[0].text === 'Hello Kim' && a.design().pages[2].elements[0].text === 'Hello Lee', 'not filled');
+    expect(a.design().pages[1].elements[0].id !== a.design().pages[0].elements[0].id, 'the same ids');
+  }, WEB],
+  ['insert', 'bulkCreateFile', 'reads the table from a CSV file', async () => {
+    const a = app();
+    await fresh();
+    await add({ kind: 'text', preset: 'body' });
+    a.setProp('text', 'Hi {{name}} ({{city}})');
+    fakeOpen([new File(['name,city\n"Park, J",Busan\n'], 'list.csv', { type: 'text/csv' })]);
+    const done = exec('bulkCreateFile');
+    const box = await dialogBox('form');
+    expect(box.querySelector('[data-field="data"]').value.includes('Busan'), 'the file is not in the form');
+    press(box, 'ok');
+    await done;
+    await until(() => a.design().pages.length === 2, 3000, 'the new page');
+    expect(a.design().pages[1].elements[0].text === 'Hi Park, J (Busan)', () => `text ${a.design().pages[1].elements[0].text}`);
+  }, WEB],
   ['insert', 'picture', 'adds the chosen picture', async () => {
     await fresh();
     fakeOpen([await pngFile()]);
@@ -1554,6 +2090,17 @@ const commandChecks = [
   ['view', 'statusBar', 'hides and shows the status bar', viewToggle('showStatusBar')],
   ['view', 'showRulers', 'shows and hides the rulers', viewToggle('showRulers')],
   ['view', 'showGrid', 'shows and hides the grid', viewToggle('showGrid')],
+  ['view', 'showMargins', 'shows and hides the safe margins', viewToggle('showMargins')],
+  ['view', 'showBleed', 'shows and hides the bleed line', viewToggle('showBleed')],
+  ['view', 'clearGuides', 'removes every guide', async () => {
+    const a = app();
+    const v = await fresh();
+    a.design().guides = { x: [100], y: [200, 300] };
+    v.drawGuides();
+    expect(v.el.querySelectorAll('[data-guide]').length === 3, 'the guides are not drawn');
+    await exec('clearGuides');
+    expect(!v.el.querySelectorAll('[data-guide]').length && !a.design().guides.x.length, 'guides left');
+  }],
   ['view', 'snap', 'turns snapping off and on', viewToggle('snap')],
   ['view', 'keepTool', 'keeps a tool after use, or not', viewToggle('keepTool')],
   ['present', 'present', 'presents from the first page', async () => {
@@ -1576,6 +2123,22 @@ const commandChecks = [
   }],
   ['present', 'presentNotes', 'shows the speaker notes when presenting, or not', viewToggle('presentNotes')],
   ['present', 'presentLoop', 'starts again after the last page, or not', viewToggle('presentLoop')],
+  ['present', 'backgroundAudio', 'sets a sound that plays through the slide show', async () => {
+    const a = app();
+    await fresh();
+    await a.chooseAudio({ file: wavFile(), path: 'tone.wav', web: true });
+    await until(() => a.design().audio?.name === 'tone.wav', 3000, 'the sound');
+    expect(a.commands.backgroundAudio.checked(), 'not checked in the menu');
+  }],
+  ['present', 'removeAudio', 'takes the background sound away', async () => {
+    const a = app();
+    await fresh();
+    await a.chooseAudio({ file: wavFile(), path: 'tone.wav', web: true });
+    await exec('removeAudio');
+    expect(!a.design().audio, 'the sound is still there');
+    await exec('undo');
+    expect(a.design().audio?.name === 'tone.wav', 'undo did not bring it back');
+  }],
   // ── settings and help
   ['settings', 'theme', 'opens the theme picker', async () => {
     await fresh();

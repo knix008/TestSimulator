@@ -273,7 +273,29 @@ pub fn image_mime(bytes: &[u8], name: &str) -> &'static str {
 }
 
 pub fn data_url(bytes: &[u8], name: &str) -> String {
-    format!("data:{};base64,{}", image_mime(bytes, name), base64::engine::general_purpose::STANDARD.encode(bytes))
+    let mime = match image_mime(bytes, name) {
+        "application/octet-stream" => media_mime(name).unwrap_or("application/octet-stream"),
+        mime => mime,
+    };
+    format!("data:{};base64,{}", mime, base64::engine::general_purpose::STANDARD.encode(bytes))
+}
+
+/// The type of a video or sound file by its name (videos and background sounds in a design).
+pub fn media_mime(name: &str) -> Option<&'static str> {
+    let ext = name.rsplit('.').next()?.to_ascii_lowercase();
+    Some(match ext.as_str() {
+        "mp4" | "m4v" => "video/mp4",
+        "webm" => "video/webm",
+        "ogv" => "video/ogg",
+        "mov" => "video/quicktime",
+        "mp3" => "audio/mpeg",
+        "wav" => "audio/wav",
+        "ogg" | "oga" | "opus" => "audio/ogg",
+        "m4a" => "audio/mp4",
+        "aac" => "audio/aac",
+        "flac" => "audio/flac",
+        _ => return None,
+    })
 }
 
 /// (mime, bytes) of a data: URL.
@@ -319,6 +341,16 @@ pub fn extension_of_mime(mime: &str) -> &'static str {
         "image/avif" => "avif",
         "image/wmf" => "wmf",
         "image/emf" => "emf",
+        "video/mp4" => "mp4",
+        "video/webm" => "webm",
+        "video/ogg" => "ogv",
+        "video/quicktime" => "mov",
+        "audio/mpeg" => "mp3",
+        "audio/wav" | "audio/x-wav" | "audio/wave" => "wav",
+        "audio/ogg" => "ogg",
+        "audio/mp4" => "m4a",
+        "audio/aac" => "aac",
+        "audio/flac" => "flac",
         _ => "bin",
     }
 }

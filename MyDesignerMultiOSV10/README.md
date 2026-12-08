@@ -11,19 +11,25 @@ The desktop app is built on Tauri 2. A Rust core, **designcore**, holds the desi
   - text boxes with presets (heading, subheading, body, quote, list…) and ready-made text combinations;
   - 83 shapes in six groups (basic, stars and symbols, arrows, callouts, flowchart, math), lines and arrows (straight, elbow, curved, with ends), picture frames in 20 shapes;
   - icons, emoji, sticky notes;
-  - tables, charts (column, bar, stacked, line, area, pie, donut, progress) with data typed in or read from CSV, QR codes.
+  - tables, charts (column, bar, stacked, line, area, pie, donut, progress) with data typed in or read from CSV, QR codes;
+  - photo grids (10 layouts of frames over the page), videos that play in the slide show, and a background sound for it.
 - **Many ways in:**
   - 16 tools for the mouse, pen and touch: select, hand, text, rectangle, rounded rectangle, ellipse, triangle, star, line, arrow, picture frame, pen, marker, highlighter, eraser and sticky note, in a dock at the top of the left panel (a pen's pressure changes the stroke's width);
   - drag from the library panel onto the page; drag files from the desktop onto the window;
   - pictures from a file, the camera, a web address or the clipboard; an Uploads library keeps them;
+  - **My items**: your own pictures (BMP, JPG, GIF, PNG, WEBP, AVIF) and elements, with copy, cut and paste through the clipboard and a right-click menu;
+  - **bulk create**: one page per row of a table or CSV file, `{{field}}` filled in each;
   - open PowerPoint, SVG, pictures, Markdown, CSV, TSV, JSON and text as designs.
-- **Editing.** Move, resize and rotate with handles, snapping to the page and to other elements with guides; group, lock, align, distribute, flip and order; copy and paste style; undo and redo for every change; find and replace across pages.
+- **Editing.** Move, resize and rotate with handles, snapping to the page and to other elements with guides; group, lock, align, distribute, flip and order; copy and paste style; tidy up into even rows; undo and redo for every change (the bottom panel's History tab goes back to any step); find and replace across pages; guides dragged from the rulers, safe margins and bleed; alt text for screen readers.
+- **Styles.** 30 palette-and-font-pair styles that restyle the whole design at once.
+- **Comments.** Comments on elements or pages, with pins on the page and a Comments tab to go to, resolve or delete them.
+- **AI.** Settings → AI connects Claude, OpenAI, Gemini, Mistral, xAI, DeepSeek, Groq, OpenRouter, Ollama, LM Studio or any OpenAI-compatible service (Cursor has no public model API: use its model's provider or a custom address). Write with AI, rewrite a text, and translate a whole design into 16 languages, in place or as a copy.
 - **Looks.** Solid colours or gradients, borders, corner radius, opacity, shadows; text effects (shadow, lift, hollow, outline, neon, echo, glitch, splice, background) and curved text; picture filters (13), adjustments, cropping and background removal; page backgrounds with colours, gradients, 24 patterns or a picture; a brand kit of colours, fonts and logos.
-- **Pages and presenting.** Pages are added, copied, hidden and reordered in the page strip. Elements have entrance animations (fade, rise, pop, wipe, typewriter…) and pages have transitions. Present full screen with speaker notes, a page counter and looping.
+- **Pages and presenting.** Pages are added, copied, hidden, reordered and deleted in the page strip and the Pages tab; Ctrl/Shift+click picks several to delete at once. The left panel has right-click menus for pages, layers, library items, templates and uploads. Elements have entrance animations (fade, rise, pop, wipe, typewriter…) and pages have transitions. Present full screen with speaker notes, a page counter and looping.
 - **Export.** PNG, JPG, WebP (all pages or a range, at 0.5× to 4×, transparent backgrounds), PDF, PowerPoint, SVG, HTML, an animated GIF or a WebM video; several pictures come as one ZIP. **File → Print** (or the toolbar's Print) opens a print window of its own: printer, detailed page setup (paper, orientation, margins, fit, page numbers, header and footer with their positions) and a one-sheet preview. The user guide prints through the same window.
 - **Rulers and grid.** Rulers in the design's unit that follow the zoom and mark the pointer in red; a grid of dots joined by faint dashed lines.
-- **Colours.** Every colour shows as a swatch; the chooser steps R, G, B and alpha with − and +. Page backgrounds take a custom colour, gradients edited stop by stop (linear or radial) and 24 patterns.
-- **The tutorial.** Five lessons: basics, elements, pictures, pages and presenting, drawing and exporting. Each step points at the part of the window it is about, notices when you have done it, and can show you how ("Show me").
+- **Colours.** Every colour shows as a swatch; the chooser steps R, G, B and alpha with − and +. The design's colours are listed with swatches and how often each is used, and change everywhere at once with a live preview. Page backgrounds take a custom colour, gradients edited stop by stop (linear or radial) and 24 patterns.
+- **The tutorial.** A welcome popup at start introduces the program and offers the tutorial ("Show this at start" can be turned off, also in Settings). Five lessons: basics, elements, pictures, pages and presenting, drawing and exporting. Each step points at the part of the window it is about, notices when you have done it, and can show you how ("Show me").
 - **Start page and window.** A start page of cards (sizes, templates, recent files, the lessons) that moves in 3D to the editor (13 movements). 40 themes plus your own; Korean and English.
 
 The user's guide is [USERSGUIDE.md](USERSGUIDE.md). The full text is [doc/UsersGuide.md](doc/UsersGuide.md) in Korean and [doc/UsersGuide.en.md](doc/UsersGuide.en.md) in English. The app shows it in its own window (F1).
@@ -79,11 +85,11 @@ The same jobs as double-clickable scripts:
 | --- | --- |
 | `crates/designcore` | The design model, sizes, templates, file readers, the PDF / PowerPoint / `.mdsn` writers, QR codes |
 | `crates/designcore-wasm` | designcore for the browser (a JSON ABI) |
-| `src-tauri` | The desktop app: windows, files, fonts, printing, window state |
+| `src-tauri` | The desktop app: windows, files, fonts, printing, window state, AI requests |
 | `src` | The interface (plain JavaScript modules, no bundler) |
 | `doc` | The user's guide (Korean and English) |
 | `assets` | The program icon and the `.mdsn` file icon (SVG sources and every generated size) |
 | `test` | The GUI checks and the guide's pictures |
 | `xtask` | The project tool: dev server, builds, icons, tests |
 
-How the parts fit together is described in [ARCHITECTURE.md](ARCHITECTURE.md).
+How the parts fit together is described in [ARCHITECTURE.md](ARCHITECTURE.md), with a diagram of the whole ([doc/images/architecture.svg](doc/images/architecture.svg)).

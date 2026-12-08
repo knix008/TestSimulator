@@ -35,7 +35,7 @@ export class DesignView {
     this.el = document.createElement('div');
     this.el.className = 'design-view';
     this.el.innerHTML = '<div class="ruler-corner" hidden></div><canvas class="ruler ruler-h" hidden></canvas><canvas class="ruler ruler-v" hidden></canvas><div class="design-scroll" tabindex="0"><div class="design-stack"></div></div>';
-    this.aids = { rulers: false, grid: false, gridSize: 20 };
+    this.aids = { rulers: false, grid: false, gridSize: 20, margins: false, bleed: false };
     this.mouse = null;
     this.scroller = this.el.querySelector('.design-scroll');
     this.stack = this.el.querySelector('.design-stack');
@@ -68,10 +68,11 @@ export class DesignView {
           <button class="page-tool" data-page-action="delete" title="${t('page.delete')}" aria-label="${t('page.delete')}" ${d.pages.length < 2 ? 'disabled' : ''}>${this.hooks.icon('pageDelete')}</button>
           <button class="page-tool" data-page-action="add" title="${t('page.addAfter')}" aria-label="${t('page.addAfter')}">${this.hooks.icon('pageAdd')}</button>
         </header>
-        <div class="page-box"><div class="page-svg"></div><div class="page-grid"></div><div class="page-overlay"></div></div>
+        <div class="page-box"><div class="page-svg"></div><div class="page-grid"></div><div class="page-guides"></div><div class="page-overlay"></div></div>
       </section>`).join('') + `<button class="add-page-big" data-page-action="append" title="${t('page.add')}">${this.hooks.icon('plus')}<span>${t('page.add')}</span></button>`;
     this.applyZoom();
     d.pages.forEach((_, i) => this.renderPage(i));
+    this.drawGuides();
     this.renderSelection();
   }
 
@@ -88,6 +89,7 @@ export class DesignView {
   /** The active page drawn again with its selection (after any change). */
   refresh() {
     this.renderPage(this.current);
+    this.drawGuides();
     this.renderSelection();
   }
 
@@ -102,16 +104,99 @@ export class DesignView {
       svg.setAttribute('height', String(d.height * this.zoom));
     }
     this.drawGrid();
+    this.drawGuides();
     this.drawRulers();
+  }
+
+  // ───────────────────────── guides: the safe margin, the bleed, and lines dragged from the rulers
+
+  /** The safe margin (5% of the shorter side) and the bleed (3 mm in from the edge: the cut). */
+  marginPx() { const d = this.design; return Math.round(Math.min(d.width, d.height) * 0.05); }
+
+  bleedPx() { return 3 * (96 / 25.4); }
+
+  /** Every page's guides: margin and bleed outlines when shown, and the design's own guide lines. */
+  drawGuides() {
+    const d = this.design;
+    if (!d) return;
+    const z = this.zoom;
+    const W = r2(d.width * z);
+    const H = r2(d.height * z);
+    const gx = d.guides?.x ?? [];
+    const gy = d.guides?.y ?? [];
+    const m = this.marginPx() * z;
+    const b = this.bleedPx() * z;
+    const html = [
+      this.aids.margins ? `<div class="guide-box guide-margin" style="left:${r2(m)}px;top:${r2(m)}px;width:${r2(W - 2 * m)}px;height:${r2(H - 2 * m)}px"></div>` : '',
+      this.aids.bleed ? `<div class="guide-box guide-bleed" style="left:${r2(b)}px;top:${r2(b)}px;width:${r2(W - 2 * b)}px;height:${r2(H - 2 * b)}px"></div>` : '',
+      ...gx.map((x, k) => `<div class="guide-line guide-v" data-guide="x" data-guide-index="${k}" style="left:${r2(x * z)}px" title="${escapeText(this.hooks.text('guide.tip'))}"></div>`),
+      ...gy.map((y, k) => `<div class="guide-line guide-h" data-guide="y" data-guide-index="${k}" style="top:${r2(y * z)}px" title="${escapeText(this.hooks.text('guide.tip'))}"></div>`),
+    ].join('');
+    this.stack.querySelectorAll('.page-guides').forEach((g, i) => { g.innerHTML = html + this.commentPins(i); });
+  }
+
+  /** A pin at the top right of every element with open comments (a click opens the Comments tab). */
+  commentPins(i) {
+    const page = this.design.pages[i];
+    const open = (page?.comments ?? []).filter((c) => !c.done);
+    if (!open.length) return '';
+    const z = this.zoom;
+    const counts = new Map();
+    for (const c of open) counts.set(c.el ?? '', (counts.get(c.el ?? '') ?? 0) + 1);
+    let out = '';
+    for (const [id, n] of counts) {
+      const found = id ? findElement(page, id) : null;
+      const b = found ? bounds(found.el) : { x: this.design.width, y: 0, w: 0 };
+      out += `<button type="button" class="comment-pin" data-comment-pin="${escapeText(id)}" style="left:${r2((b.x + b.w) * z + 14)}px;top:${r2(b.y * z - 14)}px" title="${escapeText(this.hooks.text('comments.pinTip', { n }))}">${n}</button>`;
+    }
+    return out;
+  }
+
+  /**
+   * A guide dragged out of a ruler (axis 'x': a vertical line from the left ruler; 'y': a horizontal
+   * one from the top ruler), or an existing guide moved; let go outside the page and it goes away.
+   */
+  dragGuide(e, axis, index = -1) {
+    const d = this.design;
+    if (!d) return;
+    e.preventDefault();
+    d.guides ??= { x: [], y: [] };
+    d.guides.x ??= [];
+    d.guides.y ??= [];
+    const list = d.guides[axis];
+    let i = index;
+    const at = (ev) => {
+      const p = this.toPage(ev.clientX, ev.clientY);
+      return axis === 'x' ? p.x : p.y;
+    };
+    const inside = (v) => v >= 0 && v <= (axis === 'x' ? d.width : d.height);
+    const move = (ev) => {
+      let v = at(ev);
+      if (this.hooks.settings().snap !== false) { const step = this.gridStep(); if (this.aids.grid) v = Math.round(v / step) * step; }
+      v = Math.round(v);
+      if (i < 0) { list.push(v); i = list.length - 1; } else list[i] = v;
+      this.drawGuides();
+    };
+    const up = (ev) => {
+      removeEventListener('pointermove', move);
+      removeEventListener('pointerup', up);
+      if (i >= 0 && !inside(at(ev))) list.splice(i, 1);
+      this.drawGuides();
+      if (i >= 0 || index >= 0) this.hooks.commit('guide');
+    };
+    addEventListener('pointermove', move);
+    addEventListener('pointerup', up);
   }
 
   // ───────────────────────── rulers and grid
 
   /** Rulers and the grid on or off, and the grid's spacing (design px). */
-  setAids({ rulers, grid, gridSize }) {
-    const changed = rulers !== this.aids.rulers || grid !== this.aids.grid || gridSize !== this.aids.gridSize;
-    this.aids = { rulers: Boolean(rulers), grid: Boolean(grid), gridSize: Math.max(4, Number(gridSize) || 20) };
+  setAids({ rulers, grid, gridSize, margins = false, bleed = false }) {
+    const guidesChanged = Boolean(margins) !== this.aids.margins || Boolean(bleed) !== this.aids.bleed;
+    const changed = rulers !== this.aids.rulers || grid !== this.aids.grid || gridSize !== this.aids.gridSize || guidesChanged;
+    this.aids = { rulers: Boolean(rulers), grid: Boolean(grid), gridSize: Math.max(4, Number(gridSize) || 20), margins: Boolean(margins), bleed: Boolean(bleed) };
     if (!changed) return;
+    this.drawGuides();
     this.el.classList.toggle('with-rulers', this.aids.rulers);
     this.el.classList.toggle('with-grid', this.aids.grid);
     for (const n of this.el.querySelectorAll(':scope > .ruler, :scope > .ruler-corner')) n.hidden = !this.aids.rulers;
@@ -381,6 +466,9 @@ export class DesignView {
     // The pointer's place, shown on the rulers as a red line.
     this.el.addEventListener('pointermove', (e) => { if (!this.aids.rulers) return; this.mouse = { x: e.clientX, y: e.clientY }; cancelAnimationFrame(this.rulerFrame); this.rulerFrame = requestAnimationFrame(() => this.drawRulers()); });
     this.el.addEventListener('pointerleave', () => { if (!this.aids.rulers) return; this.mouse = null; this.drawRulers(); });
+    // Drag out of a ruler: a guide (the top ruler gives a horizontal one, the left a vertical one).
+    this.el.querySelector('.ruler-h').addEventListener('pointerdown', (e) => { if (e.button === 0) this.dragGuide(e, 'y'); });
+    this.el.querySelector('.ruler-v').addEventListener('pointerdown', (e) => { if (e.button === 0) this.dragGuide(e, 'x'); });
     s.addEventListener('click', (e) => {
       const action = e.target.closest('[data-page-action]');
       if (action) { e.stopPropagation(); const wrap = action.closest('.page-wrap'); this.hooks.onPageAction?.(action.dataset.pageAction, wrap ? Number(wrap.dataset.page) : this.design.pages.length - 1); }
@@ -419,9 +507,20 @@ export class DesignView {
     if (e.button !== 0) { this.pointers.delete(e.pointerId); return; }
     const handle = e.target.closest('[data-handle]');
     if (handle && !this.editing) { e.preventDefault(); this.startHandle(e, handle.dataset.handle); return; }
+    const pin = e.target.closest('[data-comment-pin]');
+    if (pin) { e.preventDefault(); this.pointers.delete(e.pointerId); this.hooks.onCommentPin?.(pin.dataset.commentPin); return; }
+    const guide = e.target.closest('[data-guide]');
+    if (guide && !this.editing) { this.dragGuide(e, guide.dataset.guide, Number(guide.dataset.guideIndex)); return; }
     const i = this.pageAt(e.clientX, e.clientY);
     const inside = Boolean(e.target.closest('.page-box'));
     if (i < 0) return;
+    if (this.editing && e.target.closest('[data-edit-move]')) {
+      const el = this.editing.el;
+      e.preventDefault();
+      this.finishTextEdit();
+      if (findElement(this.page, el.id)) { this.select([el.id]); this.startMove(e, this.toPage(e.clientX, e.clientY), el); }
+      return;
+    }
     if (this.editing) this.finishTextEdit();
     if (i !== this.current) this.setPage(i);
     const p = this.toPage(e.clientX, e.clientY);
@@ -980,9 +1079,20 @@ export class DesignView {
     area.spellcheck = this.hooks.settings().spellcheck !== false;
     area.value = el.text ?? '';
     area.setAttribute('aria-label', this.hooks.text('tip.editText'));
-    this.editing = { id: el.id, el, area, before };
+    // While typing, a frame around the box and a grip at its corner still move it (the text field
+    // itself keeps the press for the caret and selecting text).
+    const frame = document.createElement('div');
+    frame.className = 'edit-frame';
+    frame.dataset.editMove = '';
+    frame.title = this.hooks.text('tip.dragToMove');
+    const grip = document.createElement('div');
+    grip.className = 'edit-move';
+    grip.dataset.editMove = '';
+    grip.title = this.hooks.text('tip.dragToMove');
+    grip.innerHTML = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/></svg>';
+    this.editing = { id: el.id, el, area, before, frame, grip };
     this.renderPage();
-    this.overlay().append(area);
+    this.overlay().append(frame, grip, area);
     this.placeEditor();
     area.addEventListener('input', () => {
       el.text = area.value;
@@ -1028,6 +1138,14 @@ export class DesignView {
       transformOrigin: `${(cx - el.x - pad) * z}px ${(cy - el.y - top) * z}px`,
       transform: `rotate(${el.rot || 0}deg)`,
     });
+    const band = 8;
+    if (ed.frame) {
+      Object.assign(ed.frame.style, {
+        left: `${el.x * z - band}px`, top: `${el.y * z - band}px`, width: `${el.w * z + band * 2}px`, height: `${el.h * z + band * 2}px`,
+        transformOrigin: `${(cx - el.x) * z + band}px ${(cy - el.y) * z + band}px`, transform: `rotate(${el.rot || 0}deg)`,
+      });
+    }
+    if (ed.grip) Object.assign(ed.grip.style, { left: `${el.x * z - band - 24}px`, top: `${el.y * z - band}px` });
   }
 
   finishTextEdit() {
@@ -1035,6 +1153,8 @@ export class DesignView {
     if (!ed) return;
     this.editing = null;
     ed.area.remove();
+    ed.frame?.remove();
+    ed.grip?.remove();
     const { el } = ed;
     // An empty new text box goes away.
     if (el.type === 'text' && !String(el.text ?? '').trim()) {

@@ -1,0 +1,154 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 900" width="1200" height="900" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+  <title>MyDesigner architecture</title>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0 0L10 5L0 10z" fill="#475569"/>
+    </marker>
+    <filter id="shadow" x="-5%" y="-5%" width="110%" height="120%">
+      <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#0f172a" flood-opacity="0.12"/>
+    </filter>
+    <style>
+      .title { font-size: 26px; font-weight: 700; fill: #0f172a; }
+      .sub { font-size: 14px; fill: #475569; }
+      .h { font-size: 17px; font-weight: 700; }
+      .t { font-size: 13px; fill: #1e293b; }
+      .s { font-size: 12px; fill: #475569; }
+      .mono { font-family: Consolas, Menlo, monospace; font-size: 12.5px; fill: #1e293b; }
+      .label { font-size: 12.5px; font-weight: 600; fill: #334155; }
+      .line { stroke: #475569; stroke-width: 2; fill: none; marker-end: url(#arrow); }
+      .dash { stroke: #94a3b8; stroke-width: 1.6; fill: none; stroke-dasharray: 6 5; marker-end: url(#arrow); }
+    </style>
+  </defs>
+
+  <rect width="1200" height="900" fill="#f8fafc"/>
+  <text x="40" y="48" class="title">MyDesigner — architecture</text>
+  <text x="40" y="72" class="sub">One JavaScript interface and one Rust core, on the desktop (Tauri 2: Windows, macOS, Linux) and in any browser (WebAssembly)</text>
+
+  <!-- where it runs -->
+  <g transform="translate(40 96)">
+    <rect width="560" height="46" rx="10" fill="#fff7ed" stroke="#fdba74"/>
+    <text x="18" y="29" class="h" fill="#9a3412">Desktop app</text>
+    <text x="132" y="29" class="t">Windows · macOS · Linux — a Tauri 2 window (WebView)</text>
+  </g>
+  <g transform="translate(620 96)">
+    <rect width="540" height="46" rx="10" fill="#ecfeff" stroke="#67e8f9"/>
+    <text x="18" y="29" class="h" fill="#155e75">Web</text>
+    <text x="70" y="29" class="t">Any modern browser — the same pages, served as files</text>
+  </g>
+
+  <!-- the interface -->
+  <g transform="translate(40 162)" filter="url(#shadow)">
+    <rect width="1120" height="300" rx="14" fill="#ffffff" stroke="#93c5fd" stroke-width="1.5"/>
+    <rect width="1120" height="40" rx="14" fill="#dbeafe"/>
+    <rect y="26" width="1120" height="14" fill="#dbeafe"/>
+    <text x="20" y="27" class="h" fill="#1e3a8a">Interface — src/ (plain JavaScript modules, no bundler, no Node.js)</text>
+
+    <g transform="translate(20 54)">
+      <rect width="1080" height="44" rx="9" fill="#eff6ff" stroke="#bfdbfe"/>
+      <text x="16" y="20" class="mono" font-weight="700">app.js</text>
+      <text x="16" y="36" class="s">state · command table (menus, toolbars, context menus, keys) · panels · start page · settings · AI commands · comments · bulk create</text>
+    </g>
+
+    <g transform="translate(20 110)">
+      <rect width="356" height="118" rx="9" fill="#f8fafc" stroke="#cbd5e1"/>
+      <text x="14" y="22" class="mono" font-weight="700">design/</text>
+      <text x="14" y="42" class="s">stage — pages, pointer input, guides, pins</text>
+      <text x="14" y="59" class="s">render — SVG of elements and pages</text>
+      <text x="14" y="76" class="s">ops · history (undo) · shapes · charts · textlayout</text>
+      <text x="14" y="93" class="s">photo · present (slide show, video, sound)</text>
+      <text x="14" y="110" class="s">exporter · library · extras (grids, styles, tidy)</text>
+    </g>
+    <g transform="translate(392 110)">
+      <rect width="356" height="118" rx="9" fill="#f8fafc" stroke="#cbd5e1"/>
+      <text x="14" y="22" class="mono" font-weight="700">ui/</text>
+      <text x="14" y="42" class="s">sidepanel (library) · props (properties)</text>
+      <text x="14" y="59" class="s">colorpop · dialog · appdialogs (settings, AI)</text>
+      <text x="14" y="76" class="s">designdialogs · printwindow · guide</text>
+      <text x="14" y="93" class="s">tutorial · startpage · startboard · transition</text>
+      <text x="14" y="110" class="s">menu · selects · numeric · themepicker</text>
+    </g>
+    <g transform="translate(764 110)">
+      <rect width="336" height="118" rx="9" fill="#f8fafc" stroke="#cbd5e1"/>
+      <text x="14" y="22" class="mono" font-weight="700">domain/ · i18n/ · themes · icons</text>
+      <text x="14" y="42" class="s">settings — every value checked on load</text>
+      <text x="14" y="59" class="s">store — brand kit, uploads, my items</text>
+      <text x="14" y="76" class="s">ai — 11 providers, one request shape</text>
+      <text x="14" y="93" class="s">ko / en dictionaries · 40 themes + custom</text>
+      <text x="14" y="110" class="s">icon set (unknown names are reported)</text>
+    </g>
+
+    <g transform="translate(20 240)">
+      <rect width="1080" height="44" rx="9" fill="#e0e7ff" stroke="#a5b4fc"/>
+      <text x="16" y="20" class="mono" font-weight="700">platform/native.js</text>
+      <text x="16" y="36" class="s">core(method, args) · open / save / choose files · windows · clipboard · print · httpRequest — one door, two ways through it</text>
+    </g>
+  </g>
+
+  <!-- the two ways -->
+  <path d="M300 462 V520" class="line"/>
+  <text x="312" y="496" class="label">desktop: invoke('core_call', …)</text>
+  <path d="M900 462 V520" class="line"/>
+  <text x="912" y="496" class="label">browser: platform/core.js</text>
+
+  <!-- the desktop host -->
+  <g transform="translate(40 524)" filter="url(#shadow)">
+    <rect width="520" height="176" rx="14" fill="#ffffff" stroke="#fdba74" stroke-width="1.5"/>
+    <rect width="520" height="40" rx="14" fill="#ffedd5"/>
+    <rect y="26" width="520" height="14" fill="#ffedd5"/>
+    <text x="20" y="27" class="h" fill="#9a3412">Desktop host — src-tauri (Tauri 2, Rust)</text>
+    <text x="20" y="64" class="mono">lib.rs</text><text x="150" y="64" class="s">the commands the page calls</text>
+    <text x="20" y="84" class="mono">files.rs</text><text x="150" y="84" class="s">atomic reads and writes, progress</text>
+    <text x="20" y="104" class="mono">fonts.rs</text><text x="150" y="104" class="s">the system's fonts</text>
+    <text x="20" y="124" class="mono">printing.rs</text><text x="150" y="124" class="s">direct print, PDF, system dialog</text>
+    <text x="20" y="144" class="mono">window_state.rs</text><text x="150" y="144" class="s">place and size per monitor</text>
+    <text x="20" y="164" class="mono">http.rs</text><text x="150" y="164" class="s">AI requests (no browser CORS limits)</text>
+    <rect x="370" y="56" width="132" height="110" rx="8" fill="#fff7ed" stroke="#fed7aa"/>
+    <text x="436" y="76" class="label" text-anchor="middle">windows</text>
+    <text x="436" y="98" class="s" text-anchor="middle">main</text>
+    <text x="436" y="116" class="s" text-anchor="middle">dialog (settings, forms)</text>
+    <text x="436" y="134" class="s" text-anchor="middle">menu (pooled)</text>
+    <text x="436" y="152" class="s" text-anchor="middle">guide · print</text>
+  </g>
+
+  <!-- the wasm side -->
+  <g transform="translate(640 524)" filter="url(#shadow)">
+    <rect width="520" height="110" rx="14" fill="#ffffff" stroke="#5eead4" stroke-width="1.5"/>
+    <rect width="520" height="40" rx="14" fill="#ccfbf1"/>
+    <rect y="26" width="520" height="14" fill="#ccfbf1"/>
+    <text x="20" y="27" class="h" fill="#115e59">crates/designcore-wasm → public/designcore.wasm</text>
+    <text x="20" y="66" class="s">JSON in, JSON out through a small ABI:</text>
+    <text x="20" y="88" class="mono">dc_alloc · dc_call · dc_result_len · dc_free</text>
+  </g>
+
+  <!-- the core -->
+  <path d="M460 700 V736" class="line"/>
+  <path d="M760 634 V736" class="line"/>
+  <g transform="translate(330 740)" filter="url(#shadow)">
+    <rect width="540" height="110" rx="14" fill="#ffffff" stroke="#c4b5fd" stroke-width="1.5"/>
+    <rect width="540" height="40" rx="14" fill="#ede9fe"/>
+    <rect y="26" width="540" height="14" fill="#ede9fe"/>
+    <text x="20" y="27" class="h" fill="#5b21b6">designcore (Rust library) — api::call(method, json)</text>
+    <text x="20" y="64" class="mono">model · templates · import · mdsn · pdf · pptx · qr</text>
+    <text x="20" y="86" class="s">sizes, 36 templates, PowerPoint / SVG / CSV import, .mdsn (ZIP), PDF, PPTX, QR</text>
+  </g>
+
+  <!-- data and services -->
+  <g transform="translate(40 740)">
+    <rect width="270" height="130" rx="12" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="16" y="26" class="h" fill="#334155">Data</text>
+    <text x="16" y="50" class="s">.mdsn — ZIP: design.json + media/</text>
+    <text x="16" y="70" class="s">local storage — settings, brand kit,</text>
+    <text x="16" y="86" class="s">uploads, my items, recent files</text>
+    <text x="16" y="108" class="s">AI services over HTTPS (optional)</text>
+  </g>
+  <g transform="translate(890 740)">
+    <rect width="270" height="150" rx="12" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="16" y="26" class="h" fill="#334155">Build and tests — cargo xtask</text>
+    <text x="16" y="48" class="mono">serve · wasm · web · build · icons</text>
+    <text x="16" y="70" class="mono">test</text>
+    <text x="16" y="88" class="s">rust — cargo test, no warnings</text>
+    <text x="16" y="105" class="s">gui — test/checks.js in headless Edge</text>
+    <text x="16" y="122" class="s">desktop — the release exe over CDP</text>
+    <text x="16" y="140" class="s">installers → release/ and the root</text>
+  </g>
+</svg>
