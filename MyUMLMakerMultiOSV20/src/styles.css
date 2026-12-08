@@ -522,6 +522,8 @@ html.popup-kind-menu.popup-showing #app { background: transparent; }
 .row:has(> .row-label):not(.col-row):not(.recent-row) { display: grid; grid-template-columns: var(--label-col, 200px) minmax(0, 1fr); }
 .row-label .icon { color: var(--muted); width: 16px; height: 16px; }
 .row-control { display: inline-flex; align-items: center; gap: 8px; flex: 1; min-width: 0; justify-content: flex-start; }
+/* A button beside a segmented choice in one row takes the choice's height (Baselines › Scope). */
+.row-control > .segmented ~ .button { align-self: stretch; height: auto; min-height: 0; padding-top: 0; padding-bottom: 0; }
 .row-control > input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]), .row-control > select, .row-control > textarea, .row-control > .date-field { flex: 1; min-width: 0; max-width: none; }
 .row-control.start { flex: none; }
 .row .path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); text-align: left; }
@@ -852,7 +854,7 @@ html.menu-glass .popup-menu { box-shadow: 0 6px 18px -4px var(--shadow), 0 1px 3
 .tabs-strip { display: flex; gap: 2px; flex: 1; min-width: 0; overflow: hidden; }
 .tabs .tab { flex: none; white-space: nowrap; }
 .tabs-nav { display: inline-flex; align-items: center; gap: 2px; flex: none; align-self: center; padding-left: 6px; border-left: 1px solid var(--hairline); }
-.tabs-scroll { display: inline-grid; place-items: center; width: 26px; height: 24px; border: 0; border-radius: 7px; background: none; color: var(--muted); cursor: pointer; }
+.tabs-scroll { display: inline-grid; place-items: center; width: 26px; height: 28px; border: 0; border-radius: 7px; background: none; color: var(--muted); cursor: pointer; }
 .tabs-scroll .icon { width: 14px; height: 14px; }
 .tabs-scroll:hover:not(:disabled) { background: var(--hover); color: var(--text); }
 .tabs-scroll:disabled, .tab-scroll:disabled { opacity: 0.3; cursor: default; }
@@ -1167,6 +1169,8 @@ html.popup-kind-color body, html.popup-kind-color #app { background: var(--surfa
 /* Settings: short rows side by side in two columns; notes, samples and wide controls take the full width. */
 .settings-general, .settings-start, .settings-background, .settings-drawing, .settings-defaults, .settings-font { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 28px; align-content: start; }
 .settings-page > .row { --label-col: 280px; }
+/* Settings › Diagram is one column of fifteen rows: a little shorter, so it fits the fixed window with no scrolling. */
+.settings-diagram > .row { min-height: 32px; padding: 1px 0; }
 .settings-page > .row:has(> .row-label > span:empty), .settings-page > .font-sample, .settings-page > .row.full { grid-column: 1 / -1; }
 
 /* Settings › Screen change and Popups (3D transitions, ui/transition.js): the kinds as a grid beside a preview,
@@ -1196,7 +1200,7 @@ html.popup-kind-color body, html.popup-kind-color #app { background: var(--surfa
   background: radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--accent) 18%, var(--surface)), var(--bg)); border: 1px solid var(--border); }
 .tp-face { position: absolute; inset: 10px 16px; display: flex; flex-direction: column; gap: 5px; padding: 7px 8px; border-radius: 6px; backface-visibility: hidden;
   transform-style: preserve-3d; box-shadow: 0 4px 14px var(--shadow); font-size: 10px; line-height: 1; overflow: hidden; }
-.tp-face b { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tp-face b { flex: none; line-height: 1.2; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tp-start { background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 45%, #6a2fd6)); color: #fff; }
 .tp-start .tp-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
 .tp-start u { display: block; height: 14px; border-radius: 3px; background: rgba(255, 255, 255, .35); }
@@ -1207,7 +1211,7 @@ html.popup-kind-color body, html.popup-kind-color #app { background: var(--surfa
 .tp-main s:nth-child(2), .tp-under s:nth-child(2) { width: 80%; } .tp-main s:nth-child(4), .tp-under s:nth-child(4) { width: 60%; }
 /* Popup mode: the main screen stays behind, a small popup comes in over it. */
 .popup-mode .tp-under { background: #f3f4f7; color: #333; }
-.popup-mode .tp-popup { inset: 26px 40px; z-index: 2; border: 1px solid var(--accent); }
+.popup-mode .tp-popup { inset: 18px 36px; gap: 3px; padding: 5px 7px; z-index: 2; border: 1px solid var(--accent); }
 .popup-mode .tp-popup .tp-row { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px; }
 .popup-mode .tp-popup u { display: block; height: 8px; border-radius: 2px; background: #d6dae2; }
 .popup-mode:not([data-playing]) .tp-popup { opacity: 1; }
@@ -1270,15 +1274,17 @@ html.popup-kind-color body, html.popup-kind-color #app { background: var(--surfa
 .stencil-library .stencil-toggle .count { margin-left: auto; flex: none; font-weight: 400; color: var(--muted); font-size: 0.9em; }
 .stencil-library .stencil-toggle:hover { background: var(--hover); }
 /* Five equal columns whatever the panel's width: every built-in group is a multiple of five, so each row is full and the cells line up across groups. */
-.stencil-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 3px; padding: 3px 8px 8px 20px; }
-.stencil-grid.mine { padding-left: 8px; }
-.stencil-item { display: grid; place-items: center; min-width: 0; height: 40px; padding: 2px; border: 1px solid transparent; border-radius: 6px; background: none; cursor: grab; color: var(--text); }
+/* Every library (shapes, emoji, icons, my pictures): eight cells to a row that fill the row's width
+   (every built-in group holds a multiple of eight, so no row has an empty column), 30px high, 24px
+   pictures, 2px apart, at one indent. */
+.stencil-grid { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 2px; padding: 2px 8px 6px 20px; }
+.stencil-grid.mine { padding-left: 20px; }
+.stencil-item { display: grid; place-items: center; box-sizing: border-box; width: 100%; min-width: 0; height: 30px; padding: 0; border: 1px solid transparent; border-radius: 6px; background: none; cursor: grab; color: var(--text); }
 .stencil-item:hover { background: var(--hover); border-color: var(--border); }
 .stencil-item:active { cursor: grabbing; }
-.stencil-thumb { width: 30px; height: 26px; overflow: visible; pointer-events: none; }
-.stencil-thumb.icon-pic { width: 22px; height: 22px; }
-.stencil-emoji { font-family: 'Segoe UI Emoji', 'Apple Color Emoji', 'Noto Color Emoji', sans-serif; font-size: 21px; line-height: 1; pointer-events: none; }
-.stencil-item img { max-width: 30px; max-height: 30px; object-fit: contain; pointer-events: none; }
+.stencil-thumb, .stencil-thumb.icon-pic { width: 24px; height: 24px; overflow: visible; pointer-events: none; }
+.stencil-emoji { display: grid; place-items: center; width: 24px; height: 24px; font-family: 'Segoe UI Emoji', 'Apple Color Emoji', 'Noto Color Emoji', sans-serif; font-size: 20px; line-height: 1; pointer-events: none; }
+.stencil-item img { width: 24px; height: 24px; object-fit: contain; pointer-events: none; }
 .stencil-mine { position: relative; display: grid; }
 .stencil-remove { position: absolute; top: -3px; right: -3px; display: none; place-items: center; width: 16px; height: 16px; padding: 0; border: 1px solid var(--border); border-radius: 50%; background: var(--surface); color: var(--muted); cursor: pointer; }
 .stencil-remove .icon { width: 10px; height: 10px; }
@@ -1465,6 +1471,10 @@ html.popup-kind-color body, html.popup-kind-color #app { background: var(--surfa
 .trace-label { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); white-space: nowrap; }
 .trace-label .icon { width: 15px; height: 15px; }
 .trace-options select { max-width: 230px; min-width: 0; }
+/* Both rows of the trace matrix options start their controls on one line and keep one height. */
+.trace-options > .trace-label:first-child { min-width: 5.5em; }
+.trace-options > select, .trace-options > .segmented, .trace-options > .icon-button { box-sizing: border-box; height: 28px; }
+.trace-options > .segmented .segment { display: inline-flex; align-items: center; height: 100%; box-sizing: border-box; }
 .trace-grid { flex: 1; min-height: 0; overflow: hidden; }
 .trace-table th, .trace-table td { border: 1px solid var(--border); padding: 0; text-align: center; }
 .trace-table th.row-head { width: 240px; max-width: 240px; text-align: left; padding: 0 6px; height: 26px; }
@@ -1547,7 +1557,11 @@ html.popup-kind-color body, html.popup-kind-color #app { background: var(--surfa
 .problem-count.warning { color: #c98a0b; }
 .problems-header > * { flex: none; }
 .problems-header .segmented { flex: none; }
-.problems-header .segment { padding: 2px 9px; }
+.problems-header .segment { padding: 0 9px; display: inline-flex; align-items: center; height: 100%; box-sizing: border-box; }
+/* One height for every control of the header: counts, the severity choice, the toggle, the filter, Check now. */
+.problems-header > .problem-count, .problems-header > .segmented, .problems-header > .problem-toggle, .problems-header > .problems-search, .problems-header > [data-problem-run] { box-sizing: border-box; height: 26px; }
+.problems-header > .problems-search input { height: 100%; padding-top: 0; padding-bottom: 0; }
+.problems-header > [data-problem-run] { padding-top: 0; padding-bottom: 0; }
 .problem-toggle { display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); cursor: pointer; white-space: nowrap; font-size: 0.92em; }
 .problem-toggle .icon { width: 14px; height: 14px; }
 .problem-toggle.active { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
@@ -1754,9 +1768,16 @@ select.dd-select { background-repeat: no-repeat; background-position: 8px center
 .bg-tile:focus-visible { outline: 2px solid var(--accent); }
 .bg-tile.on, .anim-chip.active { border: 2px solid var(--accent); padding: 0 8px; background: var(--soft-accent, var(--hover)); color: var(--text); font-weight: 600; box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 25%, transparent); }
 
-.start-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; margin-top: 10px; font-size: 0.92em; }
-.start-controls .start-speed { flex: 0 1 300px; margin: 0; min-width: 200px; }
-.start-controls .start-speed > span { white-space: nowrap; }
+/* The controls under the chips sit on the chips' own columns: each takes two, all 30px high, so their
+   left edges line up with the chips above and nothing is left alone on a line. */
+.start-controls { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 8px 5px; align-items: center; margin-top: 10px; font-size: 0.92em; }
+.start-controls > * { grid-column: span 2; box-sizing: border-box; min-width: 0; height: 30px; margin: 0; }
+.start-controls > .start-btn { justify-content: flex-start; }
+.start-controls > .start-interval, .start-controls > .start-speed { display: flex; align-items: center; gap: 6px; }
+.start-controls > .start-interval > span, .start-controls > .start-speed > span { flex: none; white-space: nowrap; }
+.start-controls > .start-interval select { flex: 1; min-width: 0; height: 30px; box-sizing: border-box; }
+.start-controls .start-speed input { flex: 1; min-width: 40px; }
+.start-controls > .start-check { padding-left: 2px; }
 .start-foot { background: color-mix(in srgb, var(--surface) var(--start-card-alpha), transparent); }
 .start-foot > .icon { width: 15px; height: 15px; }
 
@@ -1800,14 +1821,16 @@ select.dd-select { background-repeat: no-repeat; background-position: 8px center
 .dt-tile:hover { border-color: var(--accent); background: var(--hover); }
 .dt-tile.on { border: 2px solid var(--accent); padding: 2px 5px; font-weight: 600; }
 
-/* The icon window shows all 150 at once: the 16 groups (mine included) in two columns of 8, each name above one row of ten equal tiles. */
+/* The icon window shows all 240 at once: the 16 groups (mine included) in two columns of 8, each name above one row of sixteen equal tiles. */
 .icon-picker .icon-groups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; gap: 6px 18px; }
 .icon-group:not(.dt-group) > h3 { margin: 0 0 2px; font-size: 0.84em; }
-.icon-picker .icon-tiles { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 4px; }
+/* Sixteen to a row: every group of the library holds sixteen, so each row is full. */
+.icon-picker .icon-tiles { display: grid; grid-template-columns: repeat(16, minmax(0, 1fr)); gap: 2px; }
 .dt-groups .icon-group { display: block; }
 .dt-groups .icon-group > h3 { margin: 0 0 3px; }
 .icon-tile { width: 50px; height: 38px; }
-.icon-picker .icon-tiles .icon-tile { width: auto; height: 36px; }
+.icon-picker .icon-tiles .icon-tile { width: auto; min-width: 0; height: 28px; border-radius: 5px; }
+.icon-picker .icon-tiles .icon-tile svg, .icon-picker .icon-tiles .icon-tile img { width: 20px; height: 20px; }
 
 /* Every popup's close (×) turns red under the mouse: popup title bars, the colour popup, the help viewer, the tutorial. */
 .window-button[data-action="close"]:hover, .icon-button[data-action="close"]:hover, [data-viewer="close"]:hover, [data-tour="stop"]:hover { background: #c42b1c !important; color: #fff !important; }
@@ -1821,6 +1844,8 @@ select.dd-select { background-repeat: no-repeat; background-position: 8px center
 .panel-fold .icon, .panel-fold .icon[data-tone] { width: 19px !important; height: 19px !important; color: var(--tone-red, #dc2626) !important; }
 .icon-button.panel-fold:hover, .rail-button.panel-fold:hover { background: color-mix(in srgb, var(--tone-red, #dc2626) 12%, transparent); border-color: transparent; }
 .panel-fold:focus-visible { outline: 2px solid var(--accent); }
+/* The other buttons of a panel header have the fold button's (toolbar) size, so the row is one height. */
+.panel-header .icon-button:not(.panel-fold) { display: inline-grid; place-items: center; box-sizing: border-box; width: 30px; height: 30px; min-height: 30px; padding: 0; }
 /* Settings › Appearance on one screen: themes (left, 4 columns) | custom theme editor (right). */
 .settings-appearance { height: 100%; }
 .appearance-grid { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); gap: 0 20px; height: 100%; min-height: 0; }

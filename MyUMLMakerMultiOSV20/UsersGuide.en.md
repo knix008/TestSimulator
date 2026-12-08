@@ -88,7 +88,7 @@ Pick a template tile on the start page or **File › New from template**. Each t
 
 Every diagram outside UML (ER, flowchart, data flow, SysML, BPMN, C4, mind map, wireframe, cloud, network, Gantt, WBS, timeline, ArchiMate, story map, customer journey, JSON, YAML, EBNF, regex) has an **Icon…** tool at the top of its toolbox. It opens the icon window; the icon you choose goes in the middle of what you see.
 
-- **150 built-in icons**: ten each of People · Devices · Network & Cloud · Data & Files · Security · Communication · Business & Finance · Transport & Places · Nature & Science · Symbols & Status · Interface · Media · Tools & Work · Health & Food · Learning & Leisure. The window shows them all without scrolling: each group's name above its row of ten, in two columns. Type a name in the box at the top to find one.
+- **240 built-in icons**: sixteen each of People · Devices · Network & Cloud · Data & Files · Security · Communication · Business & Finance · Transport & Places · Nature & Science · Symbols & Status · Interface · Media · Tools & Work · Health & Food · Learning & Leisure. The window shows them all without scrolling: each group's name above its row of sixteen, in two columns. Type a name in the box at the top to find one.
 
 ![The icon window](docs/images/icon-window.png)
 
@@ -491,13 +491,13 @@ The toolbox shows the tools for the kind of the current diagram. Opening a diagr
 
 | Group | Contents |
 |---|---|
-| **Shapes** (60) | Basic Shapes 15 · Stars & Bursts 10 · Block Arrows 10 · Symbols 10 · 3D & Objects 10 · Callouts 5 |
-| **Emoji** (240) | Smileys · People & Hands · Nature & Animals · Food & Drink · Activities · Travel & Places · Objects · Symbols, 30 each |
-| **Icons** (150) | The 15 groups of [Icons on a diagram](#icons-on-a-diagram) |
+| **Shapes** (88) | Basic Shapes 16 · Stars & Bursts 16 · Block Arrows 16 · Symbols 16 · 3D & Objects 16 · Callouts 8 (rectangle · rounded · oval · thought · line · pill · cut corners · shout) |
+| **Emoji** (240) | Smileys · People & Hands · Nature & Animals · Food & Drink · Activities · Travel & Places · Objects · Symbols, 40 each |
+| **Icons** (240) | The 15 groups of [Icons on a diagram](#icons-on-a-diagram) |
 | **My pictures** | ICO, BMP, PNG, GIF, AVIF, WEBP, SVG and JPEG files added with **Add picture…** |
 
 - Click a group header to fold or unfold it. **Expand all** and **Collapse all** in the header change them all; the open groups are remembered.
-- The cells are all one size on a five-column grid, and every built-in group is a multiple of five, so each row is full.
+- Shapes, emoji, icons and my pictures all have the same size (30 px cells, 24 px pictures) and the same 2 px spacing, eight to a row filling the panel's width; every built-in group is a multiple of eight, so no row has an empty column.
 - Type a Korean or English name, or a group name, in **Find a stencil** to keep only the matches.
 - **Click** a stencil to place it in the middle of what you see, or **drag** it to where you drop it.
 - **Shapes are drawn in the diagram's colour scheme**: a fill tinted with the scheme's accent, and lighter and darker faces for the side of a cube or the top of a cylinder. Changing the scheme recolours them; only a shape whose fill you set in **Style** keeps its colour. Shapes hold text, and **Shape** in **Properties** turns one into another.

@@ -6,6 +6,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { listTargets, Page, sleep, waitTarget } from './cdp.mjs';
 import { root } from './harness.mjs';
+import { ALIGN_CHECK, LINE_CHECK } from './align-check.mjs';
+import { CLIP_CHECK } from './clip-check.mjs';
 
 const VERSION = /^version = "([^"]+)"/m.exec(fs.readFileSync(path.join(root, 'src-tauri', 'Cargo.toml'), 'utf8'))[1];
 const W = (app, expression) => app.main.eval(`(() => { const w = window.__myumlmaker; const a = w.actions; const api = w.api; const M = w.domain.M; return ${expression}; })()`);
@@ -424,7 +426,7 @@ export const cases = [
     await app.main.click('[data-tool="insertIcon"]');
     await app.waitFrame('iconpicker', `document.querySelector('.icon-tile')`);
     const info = await app.frame('iconpicker', `({ tiles: document.querySelectorAll('[data-action="pick-icon"]').length, groups: document.querySelectorAll('[data-icon-group]').length, add: Boolean(document.querySelector('[data-action="add-my-icon"]')), named: [...document.querySelectorAll('[data-action="pick-icon"]')].every((b) => b.title || b.dataset.tip), drawn: [...document.querySelectorAll('[data-action="pick-icon"] svg')].every((s) => s.getBoundingClientRect().width > 10), overflow: document.querySelector('.icon-groups').scrollHeight - document.querySelector('.icon-groups').clientHeight })`);
-    assert.equal(info.tiles, 150, JSON.stringify(info));
+    assert.equal(info.tiles, 240, JSON.stringify(info));
     assert.equal(info.groups, 16, JSON.stringify(info));
     assert.ok(info.add && info.named && info.drawn, JSON.stringify(info));
     assert.ok(info.overflow <= 0, `all fit without scrolling (${info.overflow})`);
@@ -484,10 +486,12 @@ export const cases = [
     await app.main.click('[data-stencil-all="open"]');
     await sleep(300);
     const all = await app.main.eval(`(() => { const p = document.querySelector('#left-panel'); const count = (k) => p.querySelectorAll('.stencil-grid.' + k + ' .stencil-item').length; const thumbs = [...p.querySelectorAll('.stencil-grid.shapes .stencil-item svg')]; return { shapes: count('shapes'), emoji: count('emoji'), icons: count('icons'), drawn: thumbs.every((s) => s.querySelector('path') && s.getBoundingClientRect().width >= 20), emojiShown: [...p.querySelectorAll('.stencil-emoji')].slice(0, 20).every((e) => e.getBoundingClientRect().width > 10), named: [...p.querySelectorAll('.stencil-item')].every((b) => b.title && b.getAttribute('aria-label')), sideways: p.querySelector('.stencils').scrollWidth - p.querySelector('.stencils').clientWidth }; })()`);
-    assert.deepEqual({ ...all, sideways: all.sideways <= 0 }, { shapes: 60, emoji: 240, icons: 150, drawn: true, emojiShown: true, named: true, sideways: true });
+    assert.deepEqual({ ...all, sideways: all.sideways <= 0 }, { shapes: 88, emoji: 320, icons: 240, drawn: true, emojiShown: true, named: true, sideways: true });
     // Five columns of equal cells: every row full, the columns line up from group to group.
-    const grid = await app.main.eval(`(() => { const rows = [...document.querySelectorAll('#left-panel .stencil-grid:not(.mine)')].map((g) => { const items = [...g.querySelectorAll('.stencil-item')].map((i) => i.getBoundingClientRect()); const lefts = [...new Set(items.map((r) => Math.round(r.left)))]; const tops = items.map((r) => Math.round(r.top)); const perRow = new Map(); for (const t of tops) perRow.set(t, (perRow.get(t) ?? 0) + 1); return { lefts, perRow: [...perRow.values()], sizes: items.map((r) => Math.round(r.width) + 'x' + Math.round(r.height)) }; }); return { columns: [...new Set(rows.map((r) => r.lefts.join(',')))].length, full: rows.every((r) => r.lefts.length === 5 && r.perRow.every((n) => n === 5)), sizes: [...new Set(rows.flatMap((r) => r.sizes))].length }; })()`);
-    assert.deepEqual(grid, { columns: 1, full: true, sizes: 1 }, 'five equal columns, every row full, one cell size');
+    const grid = await app.main.eval(`(() => { const rows = [...document.querySelectorAll('#left-panel .stencil-grid:not(.mine)')].map((g) => { const items = [...g.querySelectorAll('.stencil-item')].map((i) => i.getBoundingClientRect()); const lefts = [...new Set(items.map((r) => Math.round(r.left)))]; const tops = items.map((r) => Math.round(r.top)); const perRow = new Map(); for (const t of tops) perRow.set(t, (perRow.get(t) ?? 0) + 1); return { lefts, perRow: [...perRow.values()], sizes: items.map((r) => Math.round(r.width) + 'x' + Math.round(r.height)) }; }); return { columns: [...new Set(rows.map((r) => r.lefts.join(',')))].length, full: rows.every((r) => r.lefts.length === 8 && r.perRow.every((n) => n === 8)), sizes: [...new Set(rows.flatMap((r) => r.sizes))].length }; })()`);
+    assert.deepEqual(grid, { columns: 1, full: true, sizes: 1 }, 'eight equal columns, every row full, one cell size');
+    const spacing = await app.main.eval(`(() => { const out = new Set(); for (const g of document.querySelectorAll('#left-panel .stencil-grid')) { const gb = g.getBoundingClientRect(); const pad = parseFloat(getComputedStyle(g).paddingRight); const items = [...g.querySelectorAll('.stencil-item')].map((i) => i.getBoundingClientRect()); if (items.length >= 8) out.add(Math.round(items[1].left - items[0].right) + '|' + Math.round(items[0].height) + '|' + Math.round(items[0].left - gb.left) + '|' + (Math.abs(items[7].right - (gb.right - pad)) < 1 ? 'fills the row' : 'gap at the end')); const pic = g.querySelector('.stencil-item > :first-child'); if (pic) out.add('pic ' + Math.round(pic.getBoundingClientRect().width) + 'x' + Math.round(pic.getBoundingClientRect().height)); } return [...out].sort(); })()`);
+    assert.deepEqual(spacing, ['2|30|20|fills the row', 'pic 24x24'], 'shapes, emoji and icons: eight cells fill the row, 30px high, a 24px picture, 2px apart, one indent');
     // One group folds; the others stay open; the fold is kept.
     await app.main.click('[data-stencil-toggle="emoji:food"]');
     await sleep(150);
@@ -566,7 +570,7 @@ export const cases = [
     assert.ok(heart.items.includes('shape:heart') && heart.items.includes('icon:heart'), JSON.stringify(heart.items));
     assert.equal(heart.focus, 'stencil-search', 'typing goes on');
     const arrows = await search('Block Arrows');
-    assert.equal(arrows.items.filter((id) => id.startsWith('shape:')).length, 10, 'a group name finds its shapes');
+    assert.equal(arrows.items.filter((id) => id.startsWith('shape:')).length, 16, 'a group name finds its shapes');
     const none = await search('zzqx');
     assert.equal(none.items.length, 0);
     assert.equal(await app.main.eval(`Boolean(document.querySelector('#left-panel .panel-hint'))`), true, 'a hint when nothing matches');
@@ -639,7 +643,7 @@ export const cases = [
       await W(app, `(() => { const v = w.api.diagram().ownedViews.find((x) => x._type === 'ShapeView'); a.select([v._id]); return 1; })()`);
       await sleep(250);
       const options = await app.main.eval(`document.querySelectorAll('#editors [data-view-field="stencil"] option').length`);
-      assert.equal(options, 55, `${language}: every shape in the list`);
+      assert.equal(options, 80, `${language}: every shape in the list`);
       await app.main.eval(`(() => { const s = document.querySelector('#editors [data-view-field="stencil"]'); s.value = 'cloud'; s.dispatchEvent(new Event('change', { bubbles: true })); return 1; })()`);
       await sleep(200);
       assert.equal(await W(app, `w.api.diagram().ownedViews.find((x) => x._type === 'ShapeView').stencil`), 'cloud');
@@ -663,6 +667,65 @@ export const cases = [
       await noError(app, `input tools (${language})`);
     }
     await W(app, `(a.updateSettings({ language: '${language0}', diagramTheme: 'theme' }), 1)`);
+  } },
+  { group: 'Alignment', name: 'every window lines up: controls side by side share one centre and height, icons sit on their text (start page, diagram screen, stencils, 22 popups and every tab)', async run(app) {
+    const found = [];
+    const main = async (where) => { for (const p of await app.main.eval(LINE_CHECK)) found.push(`[main ${where}] ${p}`); };
+    const inFrame = (kind, js) => app.main.eval(`(() => { const f = document.querySelector('.web-popup-${kind} iframe'); return f ? f.contentWindow.eval(${JSON.stringify(js)}) : null; })()`);
+    await startFresh(app);
+    await sleep(400);
+    await main('start');
+    const shot = async (file, selector) => { const r = await app.main.eval(`(() => { const e = ${selector}; if (!e) return null; const b = e.getBoundingClientRect(); return { x: Math.max(0, b.left), y: Math.max(0, b.top), width: Math.min(innerWidth, b.right) - Math.max(0, b.left), height: Math.min(innerHeight, b.bottom) - Math.max(0, b.top) }; })()`); if (r && r.width > 4 && r.height > 4) { const resp = await app.main.send('Page.captureScreenshot', { format: 'png', clip: { ...r, scale: 1.6 } }); fs.writeFileSync(path.join(root, 'test-results', file), Buffer.from(resp.result.data, 'base64')); } };
+    await app.main.eval(`(document.querySelector('.start-scroll').scrollTop = 0, 1)`);
+    await sleep(200);
+    await freshSample(app);
+    await W(app, `(a.updateSettings({ showBottomPanel: true }, { quiet: true }), 1)`);
+    const cls = await W(app, `w.api.diagram().ownedViews.find((v) => v._type === 'UMLClassView')?._id`);
+    await W(app, `(a.select(['${cls}']), 1)`);
+    await sleep(300);
+    const editorTabs = await app.main.eval(`[...document.querySelectorAll('[data-editor-tab]')].map((b) => b.dataset.editorTab)`);
+    for (const tab of editorTabs) {
+      await app.main.eval(`(document.querySelector('[data-editor-tab="${tab}"]').click(), 1)`);
+      await sleep(200);
+      await main(`diagram › ${tab}`);
+    }
+    // Back to the first tab: later cases read its fields.
+    if (editorTabs.length) await app.main.eval(`(document.querySelector('[data-editor-tab="${editorTabs[0]}"]').click(), 1)`);
+    await W(app, `(a.updateSettings({ leftPanelView: 'stencils', stencilOpen: ['shapes', 'shapes:symbols', 'emoji', 'emoji:activity', 'icons', 'icons:media'] }, { quiet: true }), a.renderToolbox(), 1)`);
+    await sleep(300);
+    await main('stencils');
+    await shot('align-stencils.png', `document.querySelector('#left-panel')`);
+    await W(app, `(a.updateSettings({ leftPanelView: 'toolbox' }, { quiet: true }), a.renderToolbox(), 1)`);
+    const popups = [
+      ['settings', `w.run('settings')`], ['about', `w.run('about')`], ['find', `w.run('find')`],
+      ['validation', `w.popups.open('validation', { title: '검증', problems: [{ id: '', severity: 'warning', name: 'a', message: { ko: '경고', en: 'warning' } }] })`],
+      ['codegen', `w.run('generateCode')`], ['textimport', `w.run('importText')`], ['image', `w.run('exportImage')`], ['print', `w.run('print')`],
+      ['iconpicker', `w.popups.open('iconpicker', {})`], ['diagramtheme', `w.run('diagramThemeMore')`], ['recent', `w.run('recent')`],
+      ['confirm', `w.run('statistics')`], ['error', `a.showError('error.unexpected', new Error('x'), 'e2e')`], ['requirements', `w.run('requirements')`],
+      ['tracematrix', `w.run('traceMatrix')`], ['document', `w.run('generateDocument')`], ['baselines', `w.run('baselines')`],
+      ['background', `w.run('diagramBackground')`],
+      ['database', `w.popups.open('database', { items: [{ id: 1, name: 'Sample', updated: Date.now(), size: 1234 }], where: 'C:/x.db' })`],
+      ['diagram', `w.popups.open('diagram', { project: a.activeDoc().project, type: 'UMLClassDiagram', counts: {} })`],
+      ['progress', `w.popups.open('progress', { title: 'Saving', name: 'x.mdj', op: 'save', last: 0 })`],
+      ['welcome', `w.popups.open('welcome', {})`],
+    ];
+    for (const [kind, js] of popups) {
+      await closeFrames(app);
+      await W(app, `(${js}, 1)`);
+      try { await app.waitFrame(kind, 'true', 8000); } catch { found.push(`[${kind}] did not open`); continue; }
+      await sleep(kind === 'codegen' || kind === 'print' ? 900 : 400);
+      for (const p of (await inFrame(kind, LINE_CHECK)) ?? []) found.push(`[${kind}] ${p}`);
+      for (const p of (await inFrame(kind, ALIGN_CHECK)) ?? []) found.push(`[${kind} old] ${p}`);
+      const tabs = (await inFrame(kind, `[...document.querySelectorAll('.tabs .tab[data-value]')].map((t) => t.dataset.value)`)) ?? [];
+      for (const tab of tabs) {
+        await inFrame(kind, `(document.querySelector('.tabs .tab[data-value="${tab}"]').click(), 1)`);
+        await sleep(tab === 'font' ? 600 : 200);
+        for (const p of (await inFrame(kind, LINE_CHECK)) ?? []) found.push(`[${kind} › ${tab}] ${p}`);
+        for (const p of (await inFrame(kind, ALIGN_CHECK)) ?? []) found.push(`[${kind} › ${tab} old] ${p}`);
+      }
+    }
+    await closeFrames(app);
+    assert.deepEqual(found, [], `misaligned: ${found.join(' · ')}`);
   } },
   { group: 'Diagram themes', name: 'by default the diagram background follows the app theme; a colour scheme or a per-diagram background changes it', async run(app) {
     await freshSample(app);

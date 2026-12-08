@@ -391,7 +391,8 @@ fn render_blocks(lines: &[String], ctx: &mut Ctx) -> String {
             }
             ctx.ids.insert(id.clone());
             if level == 1 && ctx.title.is_empty() {
-                ctx.title = plain.clone();
+                // Back to plain text: page() escapes the title once more for <title>.
+                ctx.title = plain.replace("&#39;", "'").replace("&quot;", "\"").replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&");
             }
             if level == 2 || level == 3 {
                 ctx.toc.push((level, id.clone(), html.clone()));

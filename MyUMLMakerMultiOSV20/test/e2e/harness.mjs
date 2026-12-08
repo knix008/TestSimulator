@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { listTargets, Page, sleep, waitTarget } from './cdp.mjs';
 
 export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-const exe = process.env.MYUMLMAKER_E2E_EXE || path.join(root, 'src-tauri', 'target', 'e2e', 'debug', process.platform === 'win32' ? 'MyUMLMaker.exe' : 'MyUMLMaker');
+export const exe = process.env.MYUMLMAKER_E2E_EXE || path.join(root, 'src-tauri', 'target', 'e2e', 'debug', process.platform === 'win32' ? 'MyUMLMaker.exe' : 'MyUMLMaker');
 
 export function portOpen(port) {
   return new Promise((resolve) => {

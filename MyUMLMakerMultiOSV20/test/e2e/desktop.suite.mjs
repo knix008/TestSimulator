@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { Page, sleep, waitTarget } from './cdp.mjs';
-import { root } from './harness.mjs';
+import { exe as appExe, root } from './harness.mjs';
 import { ALIGN_CHECK } from './align-check.mjs';
 import { CLIP_CHECK } from './clip-check.mjs';
 
@@ -43,7 +43,7 @@ const screenSettled = (app) => app.main.waitFor(`!window.__myumlmaker.screenChan
 /** The built-in sample project (eleven diagrams), class diagram open, at 100 %. */
 async function freshSample(app) {
   await closePopups(app);
-  await W(app, `(() => { for (const doc of [...w.state.docs]) a.closeDoc(doc, { force: true }); a.openSampleBuiltin(); a.setCanvasZoom(100); a.select([]); return 1; })()`);
+  await W(app, `(() => { for (const doc of [...w.state.docs]) a.closeDoc(doc, { force: true }); a.openSampleBuiltin(); a.setCanvasZoom(100); a.select([]); /* every case starts with the toolbox in view */ if (!w.state.settings.showLeftPanel || w.state.settings.leftPanelView !== 'toolbox') a.updateSettings({ showLeftPanel: true, leftPanelView: 'toolbox' }); return 1; })()`);
   await sleep(500);
   await screenSettled(app);
 }
@@ -51,7 +51,7 @@ async function freshSample(app) {
 /** A new project from a template (blank: an empty class diagram) at 100 %. */
 async function freshProject(app, template = 'blank') {
   await closePopups(app);
-  await W(app, `(() => { for (const doc of [...w.state.docs]) a.closeDoc(doc, { force: true }); a.newProject(${JSON.stringify(template)}); a.setCanvasZoom(100); return 1; })()`);
+  await W(app, `(() => { for (const doc of [...w.state.docs]) a.closeDoc(doc, { force: true }); a.newProject(${JSON.stringify(template)}); a.setCanvasZoom(100); /* every case starts with the toolbox in view */ if (!w.state.settings.showLeftPanel || w.state.settings.leftPanelView !== 'toolbox') a.updateSettings({ showLeftPanel: true, leftPanelView: 'toolbox' }); return 1; })()`);
   await sleep(400);
   await screenSettled(app);
 }
@@ -317,7 +317,13 @@ async function runMenu(app, menu, ...ids) {
 }
 
 /** Adds a diagram with + of the tab bar and the new-diagram popup (real clicks): its group, its card, then Create. */
+/** Waits until a popup's OS window is gone (its hide effect has played), so a real click can't land on it. */
+async function popupGone(app, kind) {
+  for (let i = 0; i < 25 && await app.hasPopup(kind); i++) await sleep(200);
+}
+
 async function addDiagramWithPicker(app, type, { name = '', from = '#tabs .tab-add' } = {}) {
+  await popupGone(app, 'diagram');
   const group = await app.main.eval(`import('/src/domain/toolbox.js').then((m) => m.diagramTabOf(${JSON.stringify(type)}))`);
   await clickOn(app.main, from);
   const page = await app.popup('diagram');
@@ -482,6 +488,7 @@ export const cases = [
   } },
   { group: 'First start', name: 'start page: all templates, recent files and folders, samples, tutorial and help, panels hidden', async run(app) {
     await W(app, '(a.showStartPage(true), 1)');
+    await screenSettled(app);
     await sleep(300);
     const templates = await W(app, 'w.domain.TEMPLATES.length');
     const info = await app.main.eval(`({ shown: !document.querySelector('#start-page').hidden, templates: document.querySelectorAll('.template-tile').length, tutorial: Boolean(document.querySelector('.start-hero [data-start="tutorial"]')), banner: Boolean(document.querySelector('.start-banner')), recent: Boolean(document.querySelector('.start-card.recent')), samples: [...document.querySelectorAll('[data-start="sample"]')].map((b) => b.dataset.value), help: ['tutorial-doc', 'guide', 'tutorial-video'].every((x) => document.querySelector('.start-hero [data-start="' + x + '"]')), left: getComputedStyle(document.querySelector('#left-panel')).display, version: document.querySelector('.start-hero h1').textContent })`);
@@ -495,6 +502,7 @@ export const cases = [
   } },
   { group: 'First start', name: 'the start page background moves and changes with shuffle and the animation choice', async run(app) {
     await W(app, `(a.updateSettings({ backgroundKind: 'animated' }), a.showStartPage(true), 1)`);
+    await screenSettled(app);
     await sleep(400);
     const frames = async () => app.main.eval(`(() => { const c = document.querySelector('.start-bg'); const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let h = 0; for (let y = 0; y < c.height; y += 7) for (let x = 0; x < c.width; x += 7) { const i = (y * c.width + x) * 4; h = (h * 31 + d[i] * 3 + d[i + 1] * 5 + d[i + 2]) >>> 0; } return h; })()`);
     const first = await frames();
@@ -512,6 +520,7 @@ export const cases = [
   { group: 'First start', name: 'a template tile makes a new project (sequence diagram)', async run(app) {
     await W(app, closeAllDocs);
     await W(app, '(a.showStartPage(true), 1)');
+    await screenSettled(app);
     await sleep(200);
     await app.main.click('[data-start="template"][data-value="sequence"]');
     await sleep(600);
@@ -580,9 +589,10 @@ export const cases = [
     // (as two starts of the installed program do). Both pages are on the same debugging port.
     const lockDir = tempDir('lock');
     const profile = tempDir('profile2');
-    const exe = path.join(root, 'src-tauri', 'target', 'debug', 'myumlmaker.exe');
+    // The copy the run built (page inside), not a development build that would look for a dev server.
+    const exe = appExe;
     const port = 9700 + Math.floor(Math.random() * 200);
-    const env = { ...process.env, MYUMLMAKER_LOCK_DIR: lockDir, MYUMLMAKER_CONFIG_DIR: profile, MYUMLMAKER_DATA_DIR: profile, WEBVIEW2_USER_DATA_FOLDER: profile, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}`, MYUMLMAKER_NO_OPEN: '1' };
+    const env = { ...process.env, MYUMLMAKER_LOCK_DIR: lockDir, MYUMLMAKER_CONFIG_DIR: profile, MYUMLMAKER_DATA_DIR: profile, WEBVIEW2_USER_DATA_FOLDER: profile, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port} --remote-allow-origins=*`, MYUMLMAKER_NO_OPEN: '1' };
     delete env.MYUMLMAKER_MULTI;
     delete env.ELECTRON_RUN_AS_NODE;
     const sample = path.join(root, 'samples', 'online-shop.en.myuml');
@@ -592,6 +602,10 @@ export const cases = [
         const target = (await mains().catch(() => [])).find((t) => !skip.includes(t.id));
         if (target) {
           const page = await new Page(target).open();
+          // A popup window loads the same index.html with the program title until its page names it:
+          // only the window labelled "main" is a main window.
+          const label = await page.eval('window.__TAURI_INTERNALS__?.metadata?.currentWindow?.label ?? null').catch(() => null);
+          if (label && label !== 'main') { page.close(); skip = [...skip, target.id]; continue; }
           await page.waitFor(`Boolean(window.__myumlmaker && document.querySelector('#toolbar .tool-button') && document.querySelector('#statusbar .status-notice'))`, { timeout: 40000 });
           return page;
         }
@@ -993,6 +1007,7 @@ for($i=1;$i -le 10;$i++){[void][M]::SetCursorPos($p.X+12*$i,$p.Y+8*$i);Start-Sle
     assert.ok(toolbox.length > 3 && toolbox.every((id) => tools.includes(id)) && toolbox.includes('UMLLifeline'), `the toolbox shows the sequence tools ${JSON.stringify(toolbox.slice(0, 8))}`);
     assert.ok(await app.main.eval(`document.querySelector('#tabs [data-diagram-tab].active')?.textContent.includes('주문 흐름')`), 'and the diagram has its tab');
     // Search and Enter: the ER diagram.
+    await popupGone(app, 'diagram');
     await clickOn(app.main, '#tabs .tab-add');
     page = await app.popup('diagram');
     await page.waitFor(`document.activeElement?.dataset.draft === 'query'`, { timeout: 3000, message: 'the search box has the focus' });
@@ -1005,6 +1020,7 @@ for($i=1;$i -le 10;$i++){[void][M]::SetCursorPos($p.X+12*$i,$p.Y+8*$i);Start-Sle
     await app.main.waitFor(`window.__myumlmaker.api.diagram()?._type === 'ERDDiagram'`, { timeout: 5000, message: 'Enter creates the chosen diagram' });
     assert.deepEqual(await diagrams(), [...before, 'UMLSequenceDiagram', 'ERDDiagram']);
     // Double click on a card creates it at once.
+    await popupGone(app, 'diagram');
     await clickOn(app.main, '#tabs .tab-add');
     page = await app.popup('diagram');
     await page.waitFor(`Boolean(document.querySelector('.dg-card'))`);
@@ -1130,9 +1146,10 @@ for($i=1;$i -le 10;$i++){[void][M]::SetCursorPos($p.X+12*$i,$p.Y+8*$i);Start-Sle
     inside(await place(25, 'start'), '25 %');
     inside(await place(100, 'end'), '100 % bottom-right');
     // A real drag inside the minimap (from where the sample opens): while dragging, the rectangle's centre follows the pointer.
+    // Zoomed in, at the top-left: the rectangle is small and has room to move right and down.
     await freshSample(app);
     await sleep(300);
-    const before = await rect();
+    const before = await place(200, 'start');
     const from = { x: before.cx, y: before.cy };
     await app.main.mouse('mouseMoved', from.x, from.y, { button: 'none' });
     await app.main.mouse('mousePressed', from.x, from.y);
@@ -1743,7 +1760,8 @@ for($i=1;$i -le 10;$i++){[void][M]::SetCursorPos($p.X+12*$i,$p.Y+8*$i);Start-Sle
     assert.match(text, /클래스: 3/, text);
     await page.click('[data-action="choice"][data-value="ok"]');
     page.close();
-    await sleep(300);
+    // The window goes once its hide effect has played.
+    for (let i = 0; i < 25 && await app.hasPopup('confirm'); i++) await sleep(200);
     assert.equal(await app.hasPopup('confirm'), false, 'closed');
   } },
 
@@ -1769,11 +1787,13 @@ for($i=1;$i -le 10;$i++){[void][M]::SetCursorPos($p.X+12*$i,$p.Y+8*$i);Start-Sle
     const toolbox = await contextMenuAt(app, await app.main.center('#left-panel .panel-header'), 'toolbox');
     const status = await contextMenuAt(app, await app.main.center('#statusbar .status-notice'), 'status bar');
     await W(app, '(a.showStartPage(true), 1)');
+    await screenSettled(app);
     await sleep(300);
     const startPoint = await app.main.eval(`(() => { const r = document.querySelector('.start-hero p').getBoundingClientRect(); const x = r.left + 20; const y = r.top + r.height / 2; const e = document.elementFromPoint(x, y); return { x, y, at: e?.outerHTML.slice(0, 80) }; })()`);
     assert.ok(/start|<p/.test(startPoint.at), `the start page is under the pointer (${startPoint.at})`);
     const start = await contextMenuAt(app, startPoint, 'start page');
     await W(app, '(a.showStartPage(false), 1)');
+    await screenSettled(app);
     const all = [node, edge, multi, canvas, element, diagramTab, toolbox, status, start].map((m) => m.ids);
     assert.equal(new Set(all).size, all.length, `every target has its own menu:\n${all.join('\n')}`);
     assert.match(node.ids, /custom:edit.*submenu:related.*deleteFromModel/, 'class: edit, related elements, delete from model');
@@ -2663,7 +2683,7 @@ for($i=1;$i -le 10;$i++){[void][M]::SetCursorPos($p.X+12*$i,$p.Y+8*$i);Start-Sle
     await clickOn(app.main, '[data-tool="insertIcon"]');
     const page = await app.popup('iconpicker');
     try {
-      await page.waitFor(`document.querySelectorAll('[data-action="pick-icon"]').length === 150`, { timeout: 5000, message: 'all 150 icons' });
+      await page.waitFor(`document.querySelectorAll('[data-action="pick-icon"]').length === 240`, { timeout: 5000, message: 'all 240 icons' });
       assert.ok(await page.eval(`(() => { const g = document.querySelector('.icon-groups'); return g.scrollHeight <= g.clientHeight; })()`), 'all fit without scrolling');
       const rows = await page.eval(`[...document.querySelectorAll('.icon-group:not([data-icon-group="mine"]) .icon-tiles')].every((g) => new Set([...g.children].map((t) => Math.round(t.getBoundingClientRect().top))).size === 1)`);
       assert.ok(rows, 'each group is one full row of ten');
@@ -2825,7 +2845,7 @@ for($i=1;$i -le 10;$i++){[void][M]::SetCursorPos($p.X+12*$i,$p.Y+8*$i);Start-Sle
     await W(app, `(w.popups.open('settings', { tab: 'appearance' }), 1)`);
     const page = await app.popup('settings');
     const tabs = await page.eval(`[...document.querySelectorAll('.tabs [data-action="tab"]')].map((t) => t.dataset.value)`);
-    assert.deepEqual(tabs, ['general', 'start', 'appearance', 'font', 'background', 'diagram', 'database', 'recent', 'shortcuts']);
+    assert.deepEqual(tabs, ['general', 'start', 'appearance', 'font', 'background', 'screenFx', 'popupFx', 'diagram', 'database', 'recent', 'shortcuts']);
     // Every theme on one page: no sub-tabs, sections System · Dark 20 · Light 20 · Custom.
     const look = await page.eval(`({ subTabs: document.querySelectorAll('[data-theme-group]').length, sections: [...document.querySelectorAll('[data-theme-section]')].map((x) => x.dataset.themeSection), dark: document.querySelectorAll('[data-theme-section="dark"] .theme-row').length, light: document.querySelectorAll('[data-theme-section="light"] .theme-row').length, custom: document.querySelectorAll('[data-theme-section="custom"] [data-custom-color]').length })`);
     assert.equal(look.subTabs, 0, 'no sub-tabs');
@@ -3015,6 +3035,7 @@ for($i=1;$i -le 10;$i++){[void][M]::SetCursorPos($p.X+12*$i,$p.Y+8*$i);Start-Sle
     await resize(app, 600, 500);
     await sleep(600);
     await W(app, '(a.showStartPage(true), 1)');
+    await screenSettled(app);
     await sleep(400);
     try {
       const hero = await app.main.eval(`(() => {
@@ -3047,6 +3068,7 @@ for($i=1;$i -le 10;$i++){[void][M]::SetCursorPos($p.X+12*$i,$p.Y+8*$i);Start-Sle
   { group: 'Help', name: 'user\'s guide: start page button → its own window (title, h1, chapters, language, find, same window on a second press, title bar close button) (real mouse)', async run(app) {
     await closeDocWindows(app);
     await W(app, '(a.showStartPage(true), 1)');
+    await screenSettled(app);
     await sleep(300);
     await clickOn(app.main, '.start-hero [data-start="guide"]');
     const page = await docWindow(app, 'guide');
@@ -3097,6 +3119,7 @@ for($i=1;$i -le 10;$i++){[void][M]::SetCursorPos($p.X+12*$i,$p.Y+8*$i);Start-Sle
   { group: 'Help', name: 'tutorial document: start page button → its own window (a picture per step, chapters, English, close) (real mouse)', async run(app) {
     await closeDocWindows(app);
     await W(app, '(a.showStartPage(true), 1)');
+    await screenSettled(app);
     await sleep(300);
     await clickOn(app.main, '.start-hero [data-start="tutorial-doc"]');
     const page = await docWindow(app, 'tutorial');
@@ -3124,6 +3147,7 @@ for($i=1;$i -le 10;$i++){[void][M]::SetCursorPos($p.X+12*$i,$p.Y+8*$i);Start-Sle
     await closeDocWindows(app);
     const openHelp = async () => {
       await W(app, '(a.showStartPage(true), 1)');
+      await screenSettled(app);
       await sleep(300);
       const button = await app.main.eval(`(() => { const h = document.querySelector('[data-start="help-menu"]'); const t = document.querySelector('.start-hero [data-start="tutorial"]'); return h && t ? { before: h.getBoundingClientRect().right <= t.getBoundingClientRect().left + 1, title: h.title } : null; })()`);
       assert.ok(button?.before && button.title, `the Help button sits left of "start the tutorial" ${JSON.stringify(button)}`);
@@ -3155,6 +3179,7 @@ for($i=1;$i -le 10;$i++){[void][M]::SetCursorPos($p.X+12*$i,$p.Y+8*$i);Start-Sle
     if (!fs.existsSync(video)) return { skipped: 'no docs/video/MyUMLMaker-Tutorial.mp4 (cargo xtask tutorial video)' };
     await closeDocWindows(app);
     await W(app, '(a.showStartPage(true), 1)');
+    await screenSettled(app);
     await sleep(300);
     await clickOn(app.main, '.start-hero [data-start="tutorial-video"]');
     const page = await docWindow(app, 'video', `document.querySelector('video')?.readyState >= 1`);
@@ -3190,6 +3215,7 @@ for($i=1;$i -le 10;$i++){[void][M]::SetCursorPos($p.X+12*$i,$p.Y+8*$i);Start-Sle
     await afterStart(app);
     try {
       await W(app, '(a.showStartPage(true), 1)');
+      await screenSettled(app);
       await sleep(300);
       await clickOn(app.main, '.start-hero [data-start="tutorial-video"]');
       const page = await docWindow(app, 'video', `!document.querySelector('[data-video-message]').hidden && /tutorial video/.test(document.querySelector('[data-video-message]').textContent)`);

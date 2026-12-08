@@ -78,7 +78,7 @@ const cloudPath = (b) => {
 };
 
 function drawCallout(ctx, v, b, st) {
-  const style = ['rect', 'round', 'oval', 'cloud', 'line'].includes(v.calloutStyle) ? v.calloutStyle : 'round';
+  const style = ['rect', 'round', 'oval', 'cloud', 'line', 'pill', 'cut', 'shout'].includes(v.calloutStyle) ? v.calloutStyle : 'round';
   const { body, tail } = calloutGeometry(b, v.pointer ?? 'bottomLeft');
   const fill = `fill="${esc(st.fill)}" ${strokeAttr(st)}`;
   let svg = '';
@@ -101,11 +101,26 @@ function drawCallout(ctx, v, b, st) {
     }
     return `${svg}<rect x="${n(body.x)}" y="${n(body.y)}" width="${n(body.w)}" height="${n(body.h)}" rx="2" ${fill}${shadowAttr(st)}/>${text}`;
   }
+  if (style === 'shout') {
+    // A spiky burst round the text; the tail is one more, longer spike.
+    const cx = body.x + body.w / 2;
+    const cy = body.y + body.h / 2;
+    const pts = Array.from({ length: 24 }, (_, i) => { const t = -Math.PI / 2 + (i * Math.PI) / 12; const r = i % 2 ? 0.8 : 1; return `${n(cx + (body.w / 2) * r * Math.cos(t))} ${n(cy + (body.h / 2) * r * Math.sin(t))}`; });
+    if (tail) { const [p, q, tip] = pullIn(tail, body); svg += `<path d="M${n(p.x)} ${n(p.y)}L${n(tip.x)} ${n(tip.y)}L${n(q.x)} ${n(q.y)}Z" ${fill}/>`; }
+    const inner = inset(body, [0.2, 0.24, 0.6, 0.52]);
+    return `${svg}<path d="M${pts.join('L')}Z" ${fill}${shadowAttr(st)}/>${centred(ctx, inner, st, linesOf(v))}`;
+  }
+  if (style === 'cut') {
+    const c = Math.min(14, body.w / 5, body.h / 4);
+    if (tail) { const [p, q, tip] = tail; svg += `<path d="M${n(p.x)} ${n(p.y)}L${n(tip.x)} ${n(tip.y)}L${n(q.x)} ${n(q.y)}Z" ${fill}/>`; }
+    const x0 = body.x; const y0 = body.y; const x1 = body.x + body.w; const y1 = body.y + body.h;
+    return `${svg}<path d="M${n(x0 + c)} ${n(y0)}L${n(x1 - c)} ${n(y0)}L${n(x1)} ${n(y0 + c)}L${n(x1)} ${n(y1 - c)}L${n(x1 - c)} ${n(y1)}L${n(x0 + c)} ${n(y1)}L${n(x0)} ${n(y1 - c)}L${n(x0)} ${n(y0 + c)}Z" ${fill}${shadowAttr(st)}/>${text}`;
+  }
   if (style === 'oval') {
     if (tail) { const [p, q, tip] = pullIn(tail, body); svg += `<path d="M${n(p.x)} ${n(p.y)}L${n(tip.x)} ${n(tip.y)}L${n(q.x)} ${n(q.y)}Z" ${fill}/>`; }
     return `${svg}<ellipse cx="${n(body.x + body.w / 2)}" cy="${n(body.y + body.h / 2)}" rx="${n(body.w / 2)}" ry="${n(body.h / 2)}" ${fill}${shadowAttr(st)}/>${text}`;
   }
-  const r = style === 'round' ? Math.min(14, body.h / 4, body.w / 4) : 0;
+  const r = style === 'round' ? Math.min(14, body.h / 4, body.w / 4) : style === 'pill' ? Math.min(body.h, body.w) / 2 : 0;
   svg += `<rect x="${n(body.x)}" y="${n(body.y)}" width="${n(body.w)}" height="${n(body.h)}" rx="${n(r)}" ${fill}${shadowAttr(st)}/>`;
   if (tail) {
     const [p, q, tip] = tail;

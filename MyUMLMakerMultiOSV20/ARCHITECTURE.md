@@ -79,8 +79,8 @@
 | `test/` | `unit/`(도메인·렌더링·내보내기), `conformance/`(StarUML · Enterprise Architect · PlantUML 기능 점검표), `static/`(패키징·문서), `e2e/`(`cdp.mjs`, `harness.mjs`, `web.harness.mjs`, 스위트, `align-check.mjs`, `clip-check.mjs`, `dialogs.ps1`), `db_integration.rs` |
 | `docs/` | 생성된 HTML 설명서, `images/`(설명서 그림 — 스텐실 · 입력 도구 · 아이콘 창 · 화면 전환 · 설정; E2E 시험이 실제 창에서 다시 찍음), `tutorial/`(튜토리얼 문서·그림) — `cargo xtask docs` / `cargo xtask tutorial docs`가 만듦 |
 | `src/domain/samples/` | 시작 페이지의 예제 40개: `kit.js`(다이어그램 하나를 짧게 쓰는 도구, 실제 크기로 자동 배치), `business.js` · `finance.js` · `systems.js` · `planning.js`(내용, 글은 `'한국어|English'`), `index.js`(`SAMPLE_PROJECTS` · `SAMPLE_GROUPS`) |
-| `src/domain/iconlib.js` | 다이어그램 아이콘 150개(15묶음 × 10)와 내 아이콘(`localStorage`). 파일에는 id와 그림 데이터 URL만 저장(마크업 없음) |
-| `src/domain/stencils.js`, `src/render/shapes-stencil.js` | 스텐실(도형 55 + 말풍선 5 · 이모티콘 240 · 아이콘 · 내 그림)과 입력 도구 13종 — [스텐실과 입력 도구](#스텐실과-입력-도구) |
+| `src/domain/iconlib.js` | 다이어그램 아이콘 240개(15묶음 × 16)와 내 아이콘(`localStorage`). 파일에는 id와 그림 데이터 URL만 저장(마크업 없음) |
+| `src/domain/stencils.js`, `src/render/shapes-stencil.js` | 스텐실(도형 80 + 말풍선 8 · 이모티콘 320 · 아이콘 240 · 내 그림)과 입력 도구 13종 — [스텐실과 입력 도구](#스텐실과-입력-도구) |
 | `src/ui/transition.js` | 3D 화면 전환과 팝업 효과 — [화면 전환과 팝업 효과](#화면-전환과-팝업-효과) |
 | `src/render/diagram-themes.js` | 다이어그램 색 구성 40가지(`DIAGRAM_THEMES`, 밝은 20 · 어두운 20)와 테마 따르기(`theme`: `applyTheme`이 정한 `appDiagramPalette()`). 프로그램 테마가 바뀌면 `applySettings`가 고정 색 구성을 `theme`으로 되돌리고(같은 변경에서 색 구성을 고른 경우는 제외), `시스템` 테마는 `prefers-color-scheme` 변화에 다시 그립니다 |
 | `src/ui/tooltip.js` | 빠른 툴팁: `title`을 잠시 `data-tip`으로 옮겨 브라우저 툴팁을 막고 0.1초 뒤 상자를 띄움 |
@@ -265,7 +265,7 @@ Rust 패닉 훅이 메시지·위치·스레드·백트레이스를 데이터 �
 - **데이터** (`src/domain/stencils.js`, 순수 함수): `SHAPE_GROUPS`(5묶음 55도형 — 도형마다 `geometry(b)` → 부분들 `{ d, tone: main|light|dark|none, evenodd }`, 기본 `size`, 글자 상자 `text`(상자의 비율), `clip`), `EMOJI_GROUPS`(8묶음 × 30, 겹침 없음), `CALLOUT_STYLES`(5), `INPUT_TOOLS`(13 뷰 종류), `INPUT_DEFAULTS`(시작 값과 한/영 보기 글), `VIEW_FIELDS`(속성 패널이 보이는 필드와 종류 — select · check · number · text · shape), `cleanViewField`(허용 값만 통과), `stencilSections()`(패널의 섹션 · 묶음 · 항목), `stencilTool(id)`(`shape:` · `callout:` · `emoji:` · `icon:` · `mine:` id → 만들 도구). 파일에는 도형 id · 이모티콘 글자 · 아이콘 id만 저장하고 그리는 코드는 저장하지 않아, 남의 파일이 마크업을 넣을 수 없습니다.
 - **그리기** (`src/render/shapes-stencil.js`): `STENCIL_DRAWINGS`를 `SHAPES`에 합칩니다. 도형은 `accentTones(fill, accent, line, dark)`로 색 구성의 바탕에 강조색(`palette.accent`, 모든 색 구성에 있음)을 섞어 main · light · dark 면을 만들고, 사용자가 채우기를 정했으면(`st.userFill`) 그 색을 씁니다. 대비는 단위 시험이 40개 색 구성 모두에서 확인합니다(면 글자 4.5:1, 다른 면 3:1). `clip`은 뷰에 따라 달라지는 함수일 수 있습니다(말풍선 타원·생각 풍선 → 타원). `STENCIL_FREE`는 맞춤 크기보다 저장된 크기를 따르는 종류입니다.
 - **뷰 종류**는 `meta.js`의 `VIEW_ONLY`(모델 요소 없는 뷰)입니다. 주의: 뷰에 `tail`이나 `head` 필드가 있으면 `isEdgeView`가 선으로 봅니다. 그래서 말풍선 꼬리 필드 이름은 `pointer`입니다. StarUML `.mdj`에는 `VIEW_FIELDS`의 필드가 `STYLE_FLAGS`로 함께 저장됩니다.
-- **패널** (`app.js` `renderToolbox` · `stencilLibraryHtml`): `settings.leftPanelView`(`toolbox` | `stencils`)와 펼친 묶음 `settings.stencilOpen`(정리: 알려진 id 형식만, 겹침 없이, 100개까지). 격자는 다섯 칸 고정(`repeat(5, minmax(0, 1fr))`)이고 기본 묶음 크기는 모두 5의 배수라 줄마다 꽉 찹니다(단위 시험과 웹 E2E가 확인). 누르면 `insertStencil`이 보이는 화면 가운데에, 끌면 놓은 자리에 `createNodeAt`. 내 그림은 SVG는 그대로, 256 px · 96 KB 이하 PNG/JPEG/GIF/WebP는 그대로, 나머지는 256 px PNG로 줄여 `localStorage`에 둡니다.
+- **패널** (`app.js` `renderToolbox` · `stencilLibraryHtml`): `settings.leftPanelView`(`toolbox` | `stencils`)와 펼친 묶음 `settings.stencilOpen`(정리: 알려진 id 형식만, 겹침 없이, 100개까지). 격자는 여덟 칸 고정(`repeat(8, minmax(0, 1fr))`: 칸이 패널 폭을 나눠 가짐, 높이 30 px · 그림 24 px · 간격 2 px, 모든 묶음 같은 들여쓰기)이고 기본 묶음 크기는 모두 8의 배수(도형 16 · 말풍선 8 · 이모티콘 40 · 아이콘 16)라 줄마다 빈 칸 없이 꽉 찹니다(단위 시험과 웹 E2E가 확인). 누르면 `insertStencil`이 보이는 화면 가운데에, 끌면 놓은 자리에 `createNodeAt`. 내 그림은 SVG는 그대로, 256 px · 96 KB 이하 PNG/JPEG/GIF/WebP는 그대로, 나머지는 256 px PNG로 줄여 `localStorage`에 둡니다.
 - **아이콘 창** (`popup.js` `iconpicker`, 960×660): 16묶음(내 아이콘 포함)을 두 단 8줄로, 묶음마다 10칸 격자 한 줄 — 데스크톱 E2E가 스크롤 없음과 줄 수를 확인하고 `docs/images/icon-window.png`를 찍습니다.
 
 ## 화면 전환과 팝업 효과
@@ -316,7 +316,7 @@ Node.js는 쓰지 않습니다. UI는 번들러 없이 브라우저가 바로 �
 | 패키징 · 아이콘 · 문서 (`package`) | `test/static/` — 아이콘, 파일 형식 등록, 설치 언어·훅·재설치, 설정 초기화, 문서(`docs.test.js`: HTML·링크·그림·README 빌드 명령·한/영 장 구성·단축키 표·튜토리얼 단계 수와 그림 번호) |
 | Rust 단위 (`rust`) | `cargo test --lib` — 파일 입출력·진행률, 글꼴, 창 위치(여러 복사본이 함께 써도 깨지지 않음), 여러 실행(복사본 세기·창 비켜 열기), DB URL·SQLite |
 | DB 통합 (`db`) | `cargo test --test db_integration` — `test/db.local.json`의 MariaDB/MySQL · SQL Server(없으면 건너뜀), 임시 PostgreSQL 서버 |
-| E2E 웹 (`web`) | 웹 빌드를 헤드리스 Edge/Chrome으로 조작 (`test/e2e/web.harness.mjs`, `web.suite.mjs`, CDP 실제 포인터 이벤트) |
+| E2E 웹 (`web`) | 웹 빌드를 헤드리스 Edge/Chrome으로 조작 (`test/e2e/web.harness.mjs`, `web.suite.mjs`, CDP 실제 포인터 이벤트). **Alignment** 사례는 `align-check.mjs`의 `LINE_CHECK`로 시작 페이지 · 다이어그램 화면(오른쪽 패널 탭마다) · 스텐실 · 팝업 22가지와 그 탭을 모두 돌며, 나란히 놓인 컨트롤의 세로 가운데(1.5 px)와 단추 높이, 단추 안 아이콘과 글자의 가운데를 검사합니다(패널 접기 단추는 툴바 크기라 가운데만) |
 | E2E 데스크톱 GUI (`desktop`) | 실제 앱을 띄워 메뉴·툴바·팝업·다이어그램·모델 탐색기·파일·인쇄·설정을 조작 (`test/e2e/harness.mjs`, `desktop.suite.mjs`, WebView2 CDP + Win32 `dialogs.ps1`; 팝업 정렬·잘림은 `align-check.mjs`·`clip-check.mjs`) |
 | 튜토리얼 (`tutorial`) | 모든 단계가 오류 없이 대상 요소를 표시하는지, 끝나면 설정·화면이 돌아오는지 |
 | 설치 프로그램 (`installer`) | `--installer`일 때 `cargo xtask build win` 후 NSIS 설치 파일 검사, 생성된 `installer.nsi`를 makensis로 다시 컴파일해 hooks.nsh 경고 확인, 설치 훅을 가짜 설치본에 실행(다시 설치 질문·이전 바로가기 삭제·데이터 묻기 예/아니오/취소·조용한 설치·낡은 등록·실행 중인 복사본 두 개 닫기) |

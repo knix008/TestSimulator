@@ -40,9 +40,10 @@ const place = (project, diagram, id, language = 'en') => {
   return E.createNode(project, diagram, tool, { x: 20, y: 20, ...tool.size }, { language }).view;
 };
 
-test('the shape library: 55 shapes in five groups, named in both languages, unique, with a size and a text box', () => {
+test('the shape library: 80 shapes in five groups of sixteen, named in both languages, unique, with a size and a text box', () => {
   assert.equal(SHAPE_GROUPS.length, 5);
-  assert.equal(STENCIL_SHAPES.length, 55);
+  assert.equal(STENCIL_SHAPES.length, 80);
+  for (const group of SHAPE_GROUPS) assert.equal(group.shapes.length, 16, group.id);
   assert.equal(new Set(STENCIL_SHAPES.map((s) => s.id)).size, STENCIL_SHAPES.length, 'ids are unique');
   for (const shape of STENCIL_SHAPES) {
     assert.match(shape.ko, /[가-힣]/, `${shape.id}: Korean name`);
@@ -116,10 +117,10 @@ test('every colour scheme has an accent, and shape text stays readable on the ti
 
 test('the emoji: eight groups, well over a hundred, no repeats, nothing but characters', () => {
   assert.equal(EMOJI_GROUPS.length, 8);
-  assert.ok(ALL_EMOJI.length >= 100, `${ALL_EMOJI.length} emoji`);
+  assert.equal(ALL_EMOJI.length, 320, `${ALL_EMOJI.length} emoji`);
   assert.equal(new Set(ALL_EMOJI).size, ALL_EMOJI.length, 'no emoji twice');
   for (const group of EMOJI_GROUPS) {
-    assert.ok(group.emoji.length >= 20, group.id);
+    assert.equal(group.emoji.length, 40, group.id);
     assert.match(group.ko, /[가-힣]/);
     assert.match(group.en, /^[A-Z]/);
   }
@@ -132,9 +133,9 @@ test('the panel\'s sections: shapes (with callouts), emoji and icons, every item
   const sections = stencilSections();
   assert.deepEqual(sections.map((s) => s.id), ['shapes', 'emoji', 'icons']);
   const items = sections.flatMap((s) => s.groups.flatMap((g) => g.items));
-  assert.equal(items.length, STENCIL_SHAPES.length + 5 + ALL_EMOJI.length + LIBRARY_ICONS.length);
-  // The panel shows five equal columns: every built-in group fills its rows.
-  for (const group of sections.flatMap((s) => s.groups)) assert.equal(group.items.length % 5, 0, `${group.id}: ${group.items.length} items, a multiple of five`);
+  assert.equal(items.length, STENCIL_SHAPES.length + 8 + ALL_EMOJI.length + LIBRARY_ICONS.length);
+  // The panel shows eight equal columns: every built-in group fills its rows, no column left empty.
+  for (const group of sections.flatMap((s) => s.groups)) assert.equal(group.items.length % 8, 0, `${group.id}: ${group.items.length} items, a multiple of eight`);
   assert.equal(new Set(sections.flatMap((s) => s.groups.map((g) => g.id))).size, sections.flatMap((s) => s.groups).length, 'group ids are unique');
   for (const item of items) {
     const tool = stencilTool(item.id);

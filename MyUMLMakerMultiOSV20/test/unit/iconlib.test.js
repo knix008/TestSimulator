@@ -22,12 +22,12 @@ const draw = (type, attrs = {}) => {
   return { project, diagram, view };
 };
 
-test('the library has exactly 150 icons in fifteen groups, each with names, a colour and a drawing', () => {
+test('the library has exactly 240 icons in fifteen groups of sixteen, each with names, a colour and a drawing', () => {
   assert.equal(ICON_GROUPS.length, 15);
-  assert.equal(LIBRARY_ICONS.length, 150);
-  assert.equal(new Set(LIBRARY_ICONS.map((i) => i.id)).size, 150, 'ids are unique');
-  assert.equal(new Set(LIBRARY_ICONS.map((i) => i.body)).size, 150, 'every drawing differs');
-  for (const group of ICON_GROUPS) assert.equal(group.icons.length, 10, group.id);
+  assert.equal(LIBRARY_ICONS.length, 240);
+  assert.equal(new Set(LIBRARY_ICONS.map((i) => i.id)).size, 240, 'ids are unique');
+  assert.equal(new Set(LIBRARY_ICONS.map((i) => i.body)).size, 240, 'every drawing differs');
+  for (const group of ICON_GROUPS) assert.equal(group.icons.length, 16, group.id);
   for (const item of LIBRARY_ICONS) {
     assert.ok(item.ko && item.en, item.id);
     assert.match(item.ko, /[가-힣A-Z]/, item.id);
