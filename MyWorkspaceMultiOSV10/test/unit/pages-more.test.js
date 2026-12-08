@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { setLanguage } from '../../src/i18n.js';
 import { exampleWorkspace } from '../../src/domain/examples.js';
 import { addVersion, upgradeWorkspace } from '../../src/domain/store.js';
-import { runQuery } from '../../src/domain/query.js';
+import { runFilter } from '../../src/domain/issue-filter.js';
 import { versionReport } from '../../src/domain/reports.js';
 import { addRecent, RECENT_MAX, resolveItems, starredItems, toggleStar } from '../../src/domain/favorites.js';
 import { addPage, addSpace, expandPage, findPageRef, pageExcerpt, pageProperties, propertiesReport, setPageStatus } from '../../src/domain/wiki.js';
@@ -22,17 +22,17 @@ const workspace = () => {
 };
 const ids = (found) => (found.issues || found).map((issue) => issue.id);
 
-describe('Votes in the query language', () => {
-  test('votes counts the voters, voter names them, and ORDER BY votes puts the most voted first', () => {
+describe('Votes in the issue filter', () => {
+  test('"has votes" and "I voted" pick issues, and sorting by votes puts the most voted first', () => {
     const { ws, admin, other } = workspace();
     const project = ws.projects[0];
     const [a, b] = project.issues.filter((issue) => issue.typeId !== 'subtask');
     a.votes = [admin.id, other.id];
     b.votes = [other.id];
     const ctx = { now: NOW, user: admin };
-    assert.deepEqual(ids(runQuery(ws, project, 'votes >= 2', ctx)), [a.id]);
-    assert.deepEqual(new Set(ids(runQuery(ws, project, `voter = "${other.name}"`, ctx))), new Set([a.id, b.id]));
-    const ordered = runQuery(ws, project, 'votes > 0 ORDER BY votes DESC', ctx);
+    assert.deepEqual(ids(runFilter(ws, project, { votes: ['me'] }, ctx)), [a.id]);
+    assert.deepEqual(new Set(ids(runFilter(ws, project, { votes: ['me'] }, { ...ctx, user: other }))), new Set([a.id, b.id]));
+    const ordered = runFilter(ws, project, { votes: ['any'], sort: { field: 'votes', dir: 'desc' } }, ctx);
     assert.deepEqual(ids(ordered), [a.id, b.id]);
   });
 });

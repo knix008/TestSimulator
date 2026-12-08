@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import { describe, test } from 'node:test';
 import { exampleWorkspace } from '../../src/domain/examples.js';
 import { PAGE_TEMPLATES, templateBody } from '../../src/domain/page-templates.js';
-import { runQuery } from '../../src/domain/query.js';
+import { runFilter } from '../../src/domain/issue-filter.js';
 import {
   addExecTests, addStep, attachDefect, ensureQualityTypes, execProgress, formatPatch, importQualityRows, ISSUE_FORMATS, latestResults, moveStep,
   parseReqIF, parseRequirementCsv, parseTestCaseCsv, recordResult, removeStep, requirementsCsv, setExecVersion, setRequirementField, testCasesCsv,
@@ -72,15 +72,15 @@ describe('Requirements traceability', () => {
     assert.ok(gaps.untestedRequirements.every((req) => req.typeId === 'requirement'));
   });
 
-  test('WQL reads coverage, last result, suspect, category, verification and level', () => {
+  test('the issue filter reads coverage, last result, suspect, category, verification and level', () => {
     const { ws, project } = device();
-    const keys = (query) => runQuery(ws, project, query).issues.map((issue) => issue.summary).sort();
-    assert.deepEqual(keys('coverage = failed AND verification = test').includes('Over-pressure venting'), true);
-    assert.deepEqual(keys('result = fail'), ['App transfer test', 'Blocked-cuff over-pressure test']);
-    assert.deepEqual(keys('suspect = true'), ['Measurement time limit']);
-    assert.ok(keys('category = safety').includes('Safety'));
-    assert.deepEqual(keys('type = requirement AND verification = inspection'), ['Labelling', 'Reading memory']);
-    assert.ok(keys('level = integration').includes('App transfer test'));
+    const keys = (filter) => runFilter(ws, project, filter).issues.map((issue) => issue.summary).sort();
+    assert.deepEqual(keys({ coverage: ['failed'], verification: ['test'] }).includes('Over-pressure venting'), true);
+    assert.deepEqual(keys({ result: ['fail'] }), ['App transfer test', 'Blocked-cuff over-pressure test']);
+    assert.deepEqual(keys({ suspect: ['yes'] }), ['Measurement time limit']);
+    assert.ok(keys({ category: ['safety'] }).includes('Safety'));
+    assert.deepEqual(keys({ type: ['requirement'], verification: ['inspection'] }), ['Labelling', 'Reading memory']);
+    assert.ok(keys({ level: ['integration'] }).includes('App transfer test'));
   });
 
   test('turning the method on gives an existing project the three issue types', () => {

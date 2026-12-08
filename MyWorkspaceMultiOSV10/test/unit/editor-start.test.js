@@ -21,7 +21,8 @@ describe('Start background transparency', () => {
   test('kept between 0 and 90 %, opaque by default', () => {
     assert.equal(DEFAULTS.backgroundTransparency, 0);
     assert.equal(backgroundTransparency('35'), 35);
-    assert.equal(backgroundTransparency(150), 90);
+    assert.equal(backgroundTransparency(150), 100);
+    assert.equal(backgroundTransparency(100), 100);
     assert.equal(backgroundTransparency(-5), 0);
     assert.equal(backgroundTransparency('x'), 0);
   });

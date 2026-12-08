@@ -256,8 +256,8 @@ export function renderStart(ctx) {
   const background = `<div class="bg-grid" role="radiogroup">${backgrounds}</div>
     <div class="start-controls">
       <button type="button" class="button" data-action="shuffle-background">${icon('spark')}<span>${L('다른 배경', 'Another background')}</span></button>
-      <label class="start-speed">${icon('clock')}<span>${L('속도', 'Speed')}</span><input type="range" min="0" max="100" step="1" value="${speed}" data-bg="speed" title="${esc(L('0은 멈춤, 100이 가장 빠름', '0 is still, 100 is the fastest'))}"><output>${speed}</output></label>
-      <label class="start-speed">${icon('eye')}<span>${L('투명도', 'Transparency')}</span><input type="range" min="0" max="90" step="5" value="${transparency}" data-bg="transparency" title="${esc(L('0%는 불투명, 높을수록 배경이 옅어집니다', '0% is opaque; higher fades the background'))}"><output>${transparency}%</output></label>
+      <label class="start-speed">${icon('clock')}<span>${L('속도', 'Speed')}</span><input type="range" min="0" max="100" step="1" value="${speed}" data-bg="speed" title="${esc(L('0%는 멈춤, 100%가 가장 빠름', '0% is still, 100% is the fastest'))}"><output>${speed}%</output></label>
+      <label class="start-speed">${icon('eye')}<span>${L('투명도', 'Transparency')}</span><input type="range" min="0" max="100" step="5" value="${transparency}" data-bg="transparency" title="${esc(L('0%는 불투명, 높을수록 배경이 옅어집니다', '0% is opaque; higher fades the background'))}"><output>${transparency}%</output></label>
       <label class="check">${icon('sun')}<input type="checkbox" data-bg="random" ${settings.backgroundRandom ? 'checked' : ''}>${L('시작할 때 무작위로', 'Random at start')}</label>
       <label class="start-speed">${icon('calendar')}<span>${L('자동으로 바꾸기', 'Change automatically')}</span><select data-bg="interval">${BACKGROUND_INTERVALS.map((seconds) => `<option value="${seconds}" ${interval === seconds ? 'selected' : ''}>${intervalLabel(seconds)}</option>`).join('')}</select></label>
     </div>`;
@@ -265,7 +265,6 @@ export function renderStart(ctx) {
     tile('start-tutorial', 'play', L('튜토리얼', 'Tutorial'), L('쇼핑몰 예제로 주요 화면을 둘러봅니다.', 'Walk the main screens with the shop example.')),
     tile('open-guide', 'play', L('튜토리얼 문서', 'Tutorial document'), L('각 단계와 화면을 별도의 창에서 봅니다.', 'Every step with its screen, in its own window.'), 'data-id="tutorial"'),
     tile('open-guide', 'book', L('사용 설명서', 'User guide'), L('메뉴, 이슈, 계획, 문서를 별도의 창에서 설명합니다.', 'Menus, issues, planning and documents, in their own window.'), 'data-id="guide"'),
-    tile('open-guide', 'filter', L('WQL 설명서', 'WQL guide'), L('작업 질의 문법을 별도의 창에서 봅니다.', 'The query language, in its own window.'), 'data-id="wql"'),
     tile('start-tab', 'box', L('예제', 'Examples'), L(`${EXAMPLES.length}개의 작업 공간`, `${EXAMPLES.length} workspaces`), 'data-id="examples"'),
     ui.loginUser ? tile('connect-local', 'play', L('들어가기', 'Enter'), L('이 컴퓨터의 SQLite 파일로 들어갑니다.', 'Enter the SQLite file on this computer.')) : tile('shuffle-background', 'spark', L('다른 배경', 'Another background'), L('시작 화면 배경을 무작위로 바꿉니다.', 'Pick a random start page background.')),
     tile('show-welcome', 'spark', L('시작 안내 창', 'Welcome window'), L('처음 안내와 튜토리얼 시작을 다시 봅니다.', 'See the first-run welcome again.')),
@@ -291,13 +290,13 @@ export function renderStart(ctx) {
           <div class="start-hero-actions">
             ${heroAccount(ctx)}
             <!-- The user guide and the tutorial document are under Help (and in the Start card), so the row stays one line. -->
-            <button type="button" class="button big" data-action="start-menu" data-id="start-help" aria-haspopup="true" title="${esc(L('도움말: 시작 안내 창, 튜토리얼, 튜토리얼 문서, 사용 설명서, WQL 설명서, 단축키, 프로그램 정보', 'Help: welcome window, tutorial, tutorial document, user guide, WQL guide, shortcuts, about'))}">${icon('help')}<span>${L('도움말', 'Help')}</span>${icon('chevronDown')}</button>
+            <button type="button" class="button big" data-action="start-menu" data-id="start-help" aria-haspopup="true" title="${esc(L('도움말: 시작 안내 창, 튜토리얼, 튜토리얼 문서, 사용 설명서, 단축키, 프로그램 정보', 'Help: welcome window, tutorial, tutorial document, user guide, shortcuts, about'))}">${icon('help')}<span>${L('도움말', 'Help')}</span>${icon('chevronDown')}</button>
             <button type="button" class="button big primary" data-action="start-tutorial" ${ui.connecting ? 'disabled' : ''}>${icon('play')}<span>${L('튜토리얼 시작', 'Start the tutorial')}</span></button>
           </div>
         </section>
         ${offline}${error}
         <div class="start-board">
-        ${card('actions', 'spark', L('시작', 'Start'), `<div class="sample-tiles">${actions}</div>`)}
+        ${card('actions', 'home', L('홈', 'Home'), `<div class="sample-tiles">${actions}</div>`)}
         ${settings.startShowProjects === false ? '' : card('projects', 'folder', L('과제', 'Projects'), projectTiles ? `<div class="sample-tiles">${projectTiles}</div>` : `<p class="muted">${L('만들어진 과제가 없습니다.', 'There are no projects yet.')}</p>`, '', `<span class="sample-count">${projects.length}</span>`)}
         ${settings.startShowExamples === false ? '' : card('examples', 'box', L('예제', 'Examples'), `<p>${L('카드를 누르면 그 작업 공간으로 바뀝니다. 이미 과제가 있으면 먼저 확인합니다.', 'A card replaces the workspace with that example. If you already have projects, it asks first.')}</p><label class="start-find"><span>${L('찾기', 'Find')}</span><input id="example-filter" value="${esc(ui.exampleFilter || '')}" placeholder="${esc(L('이름, 키, 설명', 'Name, key, or description'))}" autocomplete="off"></label><div class="sample-groups">${groups || `<p class="muted">${L('찾는 예제가 없습니다.', 'No example matches.')}</p>`}</div>`, show('examples'), `<span class="sample-count">${EXAMPLES.length}</span>`)}
         ${settings.startShowBackground === false ? '' : card('background', 'spark', L('배경', 'Background'), background, '', `<span class="sample-count">${BACKGROUNDS.length}</span>`)}

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { toCsv, toMarkdown } from '../../src/domain/export.js';
 import { escapeHtml, renderMarkdown } from '../../src/domain/markdown.js';
 import { allowed } from '../../src/domain/permissions.js';
-import { runQuery } from '../../src/domain/query.js';
+import { filterFromText, filterOptions, filterToText, runFilter, upgradeConditions } from '../../src/domain/issue-filter.js';
 import { burndown, slaState, statusAt, velocity } from '../../src/domain/reports.js';
 import { sampleWorkspace } from '../../src/domain/sample.js';
 import { addComment, addLink, completeSprint, createIssue, readDocument, updateIssue } from '../../src/domain/store.js';
@@ -15,52 +15,74 @@ const shop = ws.projects.find((project) => project.key === 'SHOP');
 const support = ws.projects.find((project) => project.key === 'SUP');
 const keys = (result) => result.issues.map((issue) => issue.key);
 
-test('an empty query returns every issue ordered by rank', () => {
-  const result = runQuery(ws, shop, '');
-  assert.equal(result.error, null);
+test('an empty filter returns every issue ordered by rank', () => {
+  const result = runFilter(ws, shop, {});
   assert.equal(result.issues.length, shop.issues.length);
   const ranks = result.issues.map((issue) => issue.rank);
   assert.deepEqual(ranks, [...ranks].sort((a, b) => a - b));
 });
 
-test('types, status, labels and text match in both languages', () => {
-  assert.deepEqual(keys(runQuery(ws, shop, 'type = bug')).sort(), keys(runQuery(ws, shop, 'type = 결함')).sort());
-  assert.ok(keys(runQuery(ws, shop, 'type = bug')).includes('SHOP-11'));
-  assert.ok(keys(runQuery(ws, shop, 'status != done')).every((key) => shop.issues.find((issue) => issue.key === key).statusId !== 'done'));
-  assert.ok(keys(runQuery(ws, shop, 'labels = frontend')).includes('SHOP-9'));
-  assert.ok(keys(runQuery(ws, shop, 'text ~ "결제"')).includes('SHOP-9'));
+test('types, progress, labels and words match, by id or by name in either language', () => {
+  assert.deepEqual(keys(runFilter(ws, shop, { type: ['bug'] })).sort(), keys(runFilter(ws, shop, { type: ['결함'] })).sort());
+  assert.ok(keys(runFilter(ws, shop, { type: ['bug'] })).includes('SHOP-11'));
+  assert.ok(keys(runFilter(ws, shop, { state: ['open'] })).every((key) => shop.issues.find((issue) => issue.key === key).statusId !== 'done'));
+  assert.ok(keys(runFilter(ws, shop, { label: ['frontend'] })).includes('SHOP-9'));
+  assert.ok(keys(runFilter(ws, shop, { text: '결제' })).includes('SHOP-9'));
 });
 
-test('and, or, not and parentheses', () => {
-  const both = keys(runQuery(ws, shop, 'type = bug status = done'));
+test('conditions all hold; the values of one condition are alternatives', () => {
+  const both = keys(runFilter(ws, shop, { type: ['bug'], state: ['done'] }));
   assert.ok(both.includes('SHOP-5'));
   assert.ok(!both.includes('SHOP-11'));
-  const either = keys(runQuery(ws, shop, 'key = SHOP-3 OR (key = SHOP-11)'));
-  assert.deepEqual(either.sort(), ['SHOP-11', 'SHOP-3']);
-  const hidden = keys(runQuery(ws, shop, 'NOT type = bug'));
-  assert.ok(!hidden.includes('SHOP-11'));
+  const types = keys(runFilter(ws, shop, { type: ['bug', 'story'] }));
+  assert.ok(types.includes('SHOP-11') && types.length > keys(runFilter(ws, shop, { type: ['bug'] })).length);
 });
 
-test('current user, empty assignee, open sprint and priority order', () => {
-  assert.ok(keys(runQuery(ws, shop, 'assignee = currentUser()')).includes('SHOP-1'));
-  assert.ok(keys(runQuery(ws, shop, 'assignee is empty')).includes('SHOP-12'));
-  const sprint = keys(runQuery(ws, shop, 'sprint = openSprints()'));
+test('me, nobody, the active sprint and priority order', () => {
+  assert.ok(keys(runFilter(ws, shop, { assignee: ['me'] })).includes('SHOP-1'));
+  assert.ok(keys(runFilter(ws, shop, { assignee: ['none'] })).includes('SHOP-12'));
+  const sprint = keys(runFilter(ws, shop, { sprint: ['open'] }));
   assert.ok(sprint.includes('SHOP-9'));
   assert.ok(!sprint.includes('SHOP-3'));
-  const high = keys(runQuery(ws, shop, 'priority in (highest, high)'));
+  const high = keys(runFilter(ws, shop, { priority: ['highest', 'high'] }));
   assert.ok(high.includes('SHOP-11'));
-  const ranked = runQuery(ws, shop, 'priority >= high ORDER BY priority DESC').issues;
-  assert.ok((ranked[0].priorityId === 'highest' || ranked[0].priorityId === 'high'));
-  assert.equal(runQuery(ws, shop, 'type = =').error, 'query');
+  const ranked = runFilter(ws, shop, { priority: ['highest', 'high'], sort: { field: 'priority', dir: 'desc' } }).issues;
+  assert.equal(ranked[0].priorityId, 'highest');
 });
 
-test('relative dates and the service time limit', () => {
-  assert.ok(keys(runQuery(ws, shop, 'created >= -30d', { now })).includes('SHOP-18'));
-  const late = runQuery(ws, support, 'sla = breached', { now });
+test('dates and the service time limit', () => {
+  assert.ok(keys(runFilter(ws, shop, { created: ['30d'] }, { now })).includes('SHOP-18'));
+  const late = runFilter(ws, support, { sla: ['breached'] }, { now });
   assert.deepEqual(keys(late), ['SUP-1']);
   const met = slaState(support, support.issues.find((issue) => issue.key === 'SUP-3'), now);
   assert.equal(met.met, true);
   assert.equal(met.breached, false);
+});
+
+test('the choices come from what the issues hold', () => {
+  const options = filterOptions(ws, shop, { now });
+  const label = options.find((field) => field.id === 'label');
+  assert.ok(label.options.some((option) => option.id === 'frontend' && option.count > 0));
+  const used = new Set(shop.issues.flatMap((issue) => issue.labels || []));
+  assert.deepEqual(new Set(label.options.map((option) => option.id).filter((id) => id !== 'none')), used);
+  const status = options.find((field) => field.id === 'status');
+  assert.ok(status.options.every((option) => shop.issues.some((issue) => issue.statusId === option.id)));
+  assert.ok(options.find((field) => field.id === 'assignee').options.some((option) => option.id === 'me'));
+  assert.ok(!filterOptions(ws, shop, { now }).some((field) => field.id === 'sla'));
+  assert.ok(filterOptions(ws, support, { now }).some((field) => field.id === 'sla'));
+});
+
+test('a filter goes to one line of text and back', () => {
+  const filter = { text: 'pay now', type: ['bug', 'story'], state: ['open'], sort: { field: 'updated', dir: 'desc' } };
+  assert.deepEqual(filterFromText(filterToText(filter)), filter);
+  assert.deepEqual(filterFromText('nonsense=1; type=bug'), { type: ['bug'] });
+});
+
+test('a built-in filter kept without conditions gets them by id; others get none', () => {
+  const builtIn = { 'q-free': { assignee: ['none'], state: ['open'] } };
+  const queue = upgradeConditions({ id: 'q-free', query: 'anything' }, builtIn);
+  assert.deepEqual(queue, { id: 'q-free', conditions: { assignee: ['none'], state: ['open'] } });
+  assert.deepEqual(upgradeConditions({ id: 'f-own', query: 'anything' }, builtIn), { id: 'f-own', conditions: {} });
 });
 
 test('a viewer cannot create, and comments reach watchers', () => {

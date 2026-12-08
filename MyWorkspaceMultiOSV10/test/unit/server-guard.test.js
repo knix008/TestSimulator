@@ -32,8 +32,8 @@ function stored() {
   const closed = addPage(ws, { spaceId: space.id, title: 'Closed page', body: 'for few' }, 'u1');
   setPageAccess(ws, closed.id, { restricted: true }, 'u1');
   const privateDoc = createDocument(ws, { templateId: 'deliverable', title: 'Mine', lang: 'en' }, 'u1');
-  const privateFilter = saveFilter(ws, project.id, { name: 'Only mine', query: 'type = bug', shared: false }, 'u1');
-  const sharedFilter = saveFilter(ws, project.id, { name: 'For all', query: 'type = task', shared: true }, 'u1');
+  const privateFilter = saveFilter(ws, project.id, { name: 'Only mine', conditions: { type: ['bug'] }, shared: false }, 'u1');
+  const sharedFilter = saveFilter(ws, project.id, { name: 'For all', conditions: { type: ['task'] }, shared: true }, 'u1');
   ws.inbox = [{ id: 'n-u3', userId: 'u3', read: false, kind: 'mention', at: new Date(NOW).toISOString() }];
   ws.apiTokens = [{ id: 'tok1', name: 'CI', token: 'mwf-secret', created: new Date(NOW).toISOString() }];
   ws.sso = { issuer: 'https://id.example', clientId: 'app', clientSecret: 'sso-secret' };
@@ -77,7 +77,7 @@ describe('What a save may change', () => {
     addWorklog(view, project.id, issue.id, { minutes: 30 }, 'u2');
     toggleVote(view, project.id, issue.id, 'u2');
     toggleWatch(view, project.id, issue.id, 'u2');
-    saveFilter(view, project.id, { name: 'My open', query: 'assignee = currentUser()' }, 'u2');
+    saveFilter(view, project.id, { name: 'My open', conditions: { assignee: ['me'] } }, 'u2');
     addSubscription(view, project.id, sharedFilter.id, { every: 'daily', hour: 9 }, 'u2');
     commentPage(view, open.id, 'Nice', 'u2');
     likePage(view, open.id, 'u2');
@@ -154,7 +154,7 @@ describe('What a save may change', () => {
     w.documents.find((item) => item.id === doc.id).title = 'Renamed';
     assert.throws(() => guardSave(ws, w, 'u2'), (error) => /document/.test(error.detail));
     w = viewFor(ws, 'u2');
-    projectOf(w).filters.find((filter) => filter.id === sharedFilter.id).query = 'type = bug';
+    projectOf(w).filters.find((filter) => filter.id === sharedFilter.id).conditions = { type: ['bug'] };
     assert.throws(() => guardSave(ws, w, 'u2'), (error) => /filter/.test(error.detail));
     w = viewFor(ws, 'u2');
     w.users.find((user) => user.id === 'u3').name = 'Renamed by someone else';

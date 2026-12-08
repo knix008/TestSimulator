@@ -108,7 +108,7 @@ export function refreshSettings() {
 
 export const SETTINGS_KEY = KEY;
 
-/** The start background's transparency made valid: a whole number 0–90 (%), 0 when unset. */
+/** The start background's transparency made valid: a whole number 0–100 (%; 100 hides it), 0 when unset. */
 /** The background speed kept between 0 and 100 (whole numbers). */
 export function backgroundSpeed(value) {
   const number = Math.round(Number(value));
@@ -122,7 +122,7 @@ export function backgroundPace(value) {
 
 export function backgroundTransparency(value) {
   const number = Math.round(Number(value));
-  return Number.isFinite(number) ? Math.max(0, Math.min(90, number)) : 0;
+  return Number.isFinite(number) ? Math.max(0, Math.min(100, number)) : 0;
 }
 
 export function saveSettings() {

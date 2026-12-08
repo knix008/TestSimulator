@@ -112,42 +112,9 @@ const SCENES = {
     ${rect(24, 78, 270, 16, '#fff', 4)}${rect(24, 102, 220, 16, '#fff', 4)}
     ${rect(36, 82, 40, 8, '#1e293b', 2)}${rect(36, 106, 70, 8, '#1e293b', 2)}
   `,
-  wql: () => windowFrame(`
-    ${rect(16, 36, 288, 28, '#fff', 6)}
-    ${rect(26, 46, 12, 8, '#30a46c', 2)}${rect(46, 45, 180, 9, '#1e293b', 2)}
-    ${rect(16, 76, 88, 48, '#fff', 6)}${rect(112, 76, 88, 48, '#fff', 6)}${rect(208, 76, 96, 48, '#fff', 6)}
-    ${rect(26, 90, 60, 8, '#e5484d', 3)}${rect(122, 90, 60, 8, '#3a6cf0', 3)}${rect(218, 90, 70, 8, '#f59e0b', 3)}
-  `),
-  'wql-fields': () => `
-    ${rect(0, 0, 320, 150, '#e8eef8', 10)}
-    ${rect(16, 24, 70, 22, '#dbeafe', 11)}${rect(94, 24, 78, 22, '#fde68a', 11)}${rect(180, 24, 70, 22, '#bbf7d0', 11)}
-    ${rect(16, 58, 90, 22, '#e9d5ff', 11)}${rect(114, 58, 80, 22, '#fecaca', 11)}${rect(202, 58, 96, 22, '#cffafe', 11)}
-    ${rect(16, 92, 120, 22, '#fff', 11)}${rect(144, 92, 70, 22, '#fff', 11)}${rect(222, 92, 80, 22, '#fff', 11)}
-  `,
-  'wql-ops': () => `
-    ${rect(0, 0, 320, 150, '#e8eef8', 10)}
-    ${rect(18, 40, 52, 36, '#fff', 8)}${rect(80, 40, 52, 36, '#fff', 8)}${rect(142, 40, 52, 36, '#fff', 8)}${rect(204, 40, 96, 36, '#fff', 8)}
-    <text x="36" y="64" font-size="16" font-family="Segoe UI, sans-serif" fill="#3a6cf0">=</text>
-    <text x="92" y="64" font-size="16" font-family="Segoe UI, sans-serif" fill="#e5484d">!=</text>
-    <text x="160" y="64" font-size="16" font-family="Segoe UI, sans-serif" fill="#7c3aed">~</text>
-    <text x="220" y="64" font-size="13" font-family="Segoe UI, sans-serif" fill="#0f766e">AND</text>
-    ${rect(18, 92, 282, 28, '#fff', 6)}
-  `,
-  'wql-fn': () => windowFrame(`
-    ${rect(20, 40, 130, 28, '#fff', 8)}${rect(160, 40, 140, 28, '#fff', 8)}
-    ${rect(30, 50, 100, 8, '#3a6cf0', 2)}${rect(170, 50, 116, 8, '#30a46c', 2)}
-    ${rect(20, 82, 120, 28, '#fff', 8)}${rect(30, 92, 80, 8, '#f59e0b', 2)}
-  `),
-  'wql-order': () => windowFrame(`
-    ${rect(16, 32, 90, 96, '#fff', 6)}${rect(114, 32, 90, 96, '#fff', 6)}${rect(212, 32, 92, 96, '#fff', 6)}
-    ${rect(26, 42, 40, 8, '#1e293b', 2)}<path d="M78 44 l6 8 h-12 z" fill="#3a6cf0"/>
-    ${rect(124, 42, 40, 8, '#1e293b', 2)}<path d="M184 52 l6 -8 h-12 z" fill="#e5484d"/>
-    ${rect(222, 42, 50, 8, '#1e293b', 2)}
-    ${rect(26, 62, 70, 8, '#e2e8f0', 2)}${rect(26, 78, 60, 8, '#e2e8f0', 2)}${rect(26, 94, 66, 8, '#e2e8f0', 2)}
-  `),
 };
 
-/** A small picture of one screen, used beside a guide, tutorial, or query section. */
+/** A small picture of one screen, used beside a guide or tutorial section. */
 // Screenshots of the program (npm run guide:shots → assets/guide/<id>.<ko|en>.jpg). Vite turns the glob
 // into the pictures' addresses; outside Vite (unit tests) there are none and the sketches are drawn.
 let SHOTS = {};

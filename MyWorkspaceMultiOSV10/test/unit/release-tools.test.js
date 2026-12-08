@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { setLanguage } from '../../src/i18n.js';
 import { exampleWorkspace } from '../../src/domain/examples.js';
 import { addWorklog, upgradeWorkspace } from '../../src/domain/store.js';
-import { runQuery } from '../../src/domain/query.js';
+import { runFilter } from '../../src/domain/issue-filter.js';
 import { timesheet } from '../../src/domain/reports.js';
 import { releaseGroups, releaseNotes } from '../../src/domain/releasenotes.js';
 import { addPage, addSpace, addColumn, addRow, copyPage, deletePage } from '../../src/domain/wiki.js';
@@ -19,36 +19,27 @@ function workspace() {
   return { ws, project: ws.projects[0], user: (id) => ws.users.find((item) => item.id === id) };
 }
 
-describe('Query functions with arguments', () => {
-  test('linkedIssues gives the issues linked to one issue, optionally by one link type', () => {
+describe('Linked issues and teams in the issue filter', () => {
+  test('"linked to" gives the issues linked to one issue, by its key or id', () => {
     const { ws, project } = workspace();
     const source = project.issues.find((issue) => (issue.links || []).length > 1);
     const linked = source.links.map((link) => project.issues.find((issue) => issue.id === link.otherId).key).sort();
-    assert.deepEqual(runQuery(ws, project, `issue in linkedIssues("${source.key}")`).issues.map((issue) => issue.key).sort(), linked);
-    const type = source.links[0].type;
-    const byType = source.links.filter((link) => link.type === type).map((link) => project.issues.find((issue) => issue.id === link.otherId).key).sort();
-    assert.deepEqual(runQuery(ws, project, `key in linkedIssues("${source.key}", ${type})`).issues.map((issue) => issue.key).sort(), byType);
-    assert.equal(runQuery(ws, project, 'issue in linkedIssues("NOPE-1")').issues.length, 0);
-    assert.ok(!runQuery(ws, project, `issue not in linkedIssues("${source.key}")`).issues.some((issue) => linked.includes(issue.key)));
+    assert.deepEqual(runFilter(ws, project, { linked: [source.key] }).issues.map((issue) => issue.key).sort(), linked);
+    assert.deepEqual(runFilter(ws, project, { linked: [source.id] }).issues.map((issue) => issue.key).sort(), linked);
+    assert.equal(runFilter(ws, project, { linked: ['NOPE-1'] }).issues.length, 0);
   });
 
-  test('membersOf gives the people of a team, by name or key', () => {
+  test("the assignee's team picks the work of a team's people, by id, name or key", () => {
     const { ws, project } = workspace();
     const team = ws.teams[0];
     const people = new Set(team.members.map((member) => member.userId));
     const expected = project.issues.filter((issue) => people.has(issue.assigneeId) && issue.typeId !== 'epic').length;
-    const byName = runQuery(ws, project, `assignee in membersOf("${team.name}") and type != epic`);
-    assert.equal(byName.error || '', '');
-    assert.equal(byName.issues.length, expected);
+    const work = (team) => runFilter(ws, project, { team: [team] }).issues.filter((issue) => issue.typeId !== 'epic').length;
     assert.ok(expected > 0);
-    assert.equal(runQuery(ws, project, `assignee in membersOf("${team.key}") and type != epic`).issues.length, expected);
-    assert.equal(runQuery(ws, project, 'assignee in membersOf("nobody")').issues.length, 0);
-  });
-
-  test('a list in brackets still works, and a function without its bracket is an error', () => {
-    const { ws, project } = workspace();
-    assert.ok(runQuery(ws, project, 'status in (todo, done)').issues.length > 0);
-    assert.ok(runQuery(ws, project, 'issue in linkedIssues("SHOP-1"').error);
+    assert.equal(work(team.id), expected);
+    assert.equal(work(team.name), expected);
+    if (team.key) assert.equal(work(team.key), expected);
+    assert.equal(work('nobody'), 0);
   });
 });
 

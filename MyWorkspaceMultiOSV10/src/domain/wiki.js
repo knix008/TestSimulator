@@ -3,6 +3,7 @@ import { writingEmbed, writingExport } from './markdown.js';
 import { deliver, inboxPush, setNotice } from './notices.js';
 import { canSeeSpace, companySpace, teamSpace } from './teams.js';
 import { linkingProjects, readableThroughProject } from './links.js';
+import { SPACE_TEMPLATES, spaceTemplateById, templateBody, templateById } from './page-templates.js';
 import { nowIso, uid } from './util.js';
 
 function projectOf(ws, projectId) {
@@ -73,7 +74,7 @@ export function visiblePage(page, userId) {
 }
 
 export function canEditPage(page, userId) {
-  if (!page || page.trashed) return false;
+  if (!page || page.trashed || page.archived) return false;
   if (page.authorId === userId) return true;
   if (page.restricted || (page.editors || []).length) return (page.editors || []).includes(userId);
   return visiblePage(page, userId);
@@ -122,7 +123,30 @@ export function addSpace(ws, input, actorId) {
     project.docLinks = Array.isArray(project.docLinks) ? project.docLinks : [];
     project.docLinks.push({ id: uid('dl'), kind: 'space', refId: space.id, by: actorId || '', at: nowIso() });
   }
+  if (input.template) fillSpace(ws, space, input.template, input.language, actorId);
   return space;
+}
+
+export { SPACE_TEMPLATES };
+
+/** Starts a workspace from a space template: a home page that lists its children, and the template's pages under it. */
+export function fillSpace(ws, space, templateId, language = 'ko', actorId = '') {
+  const template = spaceTemplateById(templateId);
+  if (!template) throw new Error('not-found');
+  if (!template.pages.length) return [];
+  const en = language === 'en';
+  const intro = String(space.description || '').trim()
+    || (en ? `This workspace was started from the "${template.en}" template. Fill in the pages below or add your own.`
+      : `"${template.ko}" 템플릿으로 시작한 작업 공간입니다. 아래 페이지를 채우거나 새 페이지를 더하세요.`);
+  const home = addPage(ws, { spaceId: space.id, title: en ? 'Home' : '홈', body: `# ${space.name}\n\n${intro}\n\n## ${en ? 'Pages' : '페이지'}\n\n[[children]]` }, actorId);
+  const made = [home];
+  // A new page goes to the front of the list, so the last is made first and the tree reads in the template's order.
+  for (const id of [...template.pages].reverse()) {
+    const page = templateById(id);
+    if (!page) continue;
+    made.push(addPage(ws, { spaceId: space.id, parentId: home.id, title: en ? page.en : page.ko, body: templateBody(page, en ? 'en' : 'ko') }, actorId));
+  }
+  return made;
 }
 
 function mustSpace(ws, spaceId) {
@@ -557,8 +581,45 @@ export function restorePage(ws, pageId, versionId, actorId) {
   return updatePage(ws, pageId, { title: version.title, body: version.body }, actorId);
 }
 
-export function pagesIn(ws, spaceId, userId) {
-  return (ws.articles || []).filter((page) => page.spaceId === spaceId && visiblePage(page, userId));
+/** The pages of a workspace this person sees; archived pages only with { archived: true } (they leave the tree). */
+export function pagesIn(ws, spaceId, userId, { archived = false } = {}) {
+  return (ws.articles || []).filter((page) => page.spaceId === spaceId && visiblePage(page, userId) && (archived || !page.archived));
+}
+
+/**
+ * Archives a page (on) or brings it back (off), with the pages under it. An archived page leaves the page tree
+ * and search, stays readable through links, and cannot be edited until it comes back. Whoever may edit it does
+ * this; it comes back for the same people.
+ */
+export function archivePage(ws, pageId, on, actorId) {
+  const page = mustPage(ws, pageId);
+  if (page.trashed) throw new Error('not-found');
+  if (!canEditPage({ ...page, archived: false }, actorId)) throw new Error('permission');
+  if (inArchivedSpace(ws, page)) throw new Error('space-archived');
+  const at = nowIso();
+  if (on) {
+    if (page.archived) return page;
+    Object.assign(page, { archived: true, archivedAt: at, archivedBy: actorId, archivedWith: '' });
+    for (const child of descendants(ws, pageId)) {
+      if (child.archived || child.trashed) continue;
+      Object.assign(child, { archived: true, archivedAt: at, archivedBy: actorId, archivedWith: pageId });
+    }
+  } else {
+    if (!page.archived) return page;
+    for (const key of ['archived', 'archivedAt', 'archivedBy', 'archivedWith']) delete page[key];
+    // Brought back on its own while its parent stays archived, it goes to the top of the tree.
+    if (ws.articles.find((item) => item.id === page.parentId)?.archived) page.parentId = '';
+    for (const child of ws.articles) {
+      if (child.archived && child.archivedWith === pageId) for (const key of ['archived', 'archivedAt', 'archivedBy', 'archivedWith']) delete child[key];
+    }
+  }
+  page.updated = at;
+  return page;
+}
+
+/** The archived pages of a workspace this person sees (the ones archived themselves, not those that went along). */
+export function archivedPages(ws, spaceId, userId) {
+  return (ws.articles || []).filter((page) => page.spaceId === spaceId && page.archived && !page.archivedWith && visiblePage(page, userId));
 }
 
 export function trashedPages(ws, spaceId, userId) {
@@ -818,7 +879,7 @@ export function pageDocument(page, body) {
 export function searchPages(ws, text, userId) {
   const query = String(text || '').trim().toLowerCase();
   if (!query) return [];
-  return (ws.articles || []).filter((page) => visiblePage(page, userId) && `${page.title}\n${page.body}\n${(page.labels || []).join(' ')}`.toLowerCase().includes(query));
+  return (ws.articles || []).filter((page) => visiblePage(page, userId) && !page.archived && `${page.title}\n${page.body}\n${(page.labels || []).join(' ')}`.toLowerCase().includes(query));
 }
 
 /** Turns one person's reaction to a page comment on or off (reactions.js). Anyone who may read the page may react. */

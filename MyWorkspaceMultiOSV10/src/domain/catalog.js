@@ -81,13 +81,14 @@ export const GADGETS = [
   { id: 'priorityPie', ko: '우선순위 분포', en: 'Priority' },
   { id: 'activity', ko: '활동', en: 'Activity' },
   { id: 'created', ko: '생성과 해결', en: 'Created and resolved' },
+  { id: 'filter', ko: '필터 결과', en: 'Filter results' },
 ];
 
 export function defaultFilters() {
   return [
-    { id: 'f-mine', ko: '내 미해결', en: 'My open issues', query: 'assignee = currentUser() AND status != done' },
-    { id: 'f-bugs', ko: '열린 결함', en: 'Open bugs', query: 'type = bug AND status != done' },
-    { id: 'f-sprint', ko: '진행 중 스프린트', en: 'Open sprint', query: 'sprint = openSprints()' },
+    { id: 'f-mine', ko: '내 미해결', en: 'My open issues', conditions: { assignee: ['me'], state: ['open'] } },
+    { id: 'f-bugs', ko: '열린 결함', en: 'Open bugs', conditions: { type: ['bug'], state: ['open'] } },
+    { id: 'f-sprint', ko: '진행 중 스프린트', en: 'Open sprint', conditions: { sprint: ['open'] } },
   ];
 }
 
@@ -97,10 +98,10 @@ export function defaultGadgets() {
 
 export function defaultQueues() {
   return [
-    { id: 'q-free', ko: '미배정', en: 'Unassigned', query: 'assignee is empty AND status != done' },
-    { id: 'q-sla', ko: '기한 초과', en: 'Breached', query: 'sla = breached' },
-    { id: 'q-mine', ko: '내 할당', en: 'Assigned to me', query: 'assignee = currentUser() AND status != done' },
-    { id: 'q-open', ko: '열린 장애', en: 'Open incidents', query: 'type = incident AND status != done' },
+    { id: 'q-free', ko: '미배정', en: 'Unassigned', conditions: { assignee: ['none'], state: ['open'] } },
+    { id: 'q-sla', ko: '기한 초과', en: 'Breached', conditions: { sla: ['breached'] } },
+    { id: 'q-mine', ko: '내 할당', en: 'Assigned to me', conditions: { assignee: ['me'], state: ['open'] } },
+    { id: 'q-open', ko: '열린 장애', en: 'Open incidents', conditions: { type: ['incident'], state: ['open'] } },
   ];
 }
 

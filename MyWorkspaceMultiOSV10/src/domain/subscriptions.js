@@ -6,7 +6,7 @@
 // Each recipient gets the issues *they* may see (security levels and project access apply per person).
 
 import { participatesIn } from './permissions.js';
-import { runQuery } from './query.js';
+import { conditionsOf, runFilter } from './issue-filter.js';
 import { projectFor } from './security.js';
 import { workingProject } from './archive.js';
 import { queueMail } from './services.js';
@@ -103,7 +103,7 @@ export function recipientsOf(ws, project, sub) {
 export function filterResults(ws, project, filter, userId, now = Date.now()) {
   const user = (ws.users || []).find((item) => item.id === userId);
   try {
-    return runQuery(ws, projectFor(ws, workingProject(project), userId), filter.query || '', { user, now }).issues || [];
+    return runFilter(ws, projectFor(ws, workingProject(project), userId), conditionsOf(filter), { user, now }).issues || [];
   } catch {
     return null;
   }

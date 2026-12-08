@@ -5,7 +5,7 @@ import { exampleWorkspace } from '../../src/domain/examples.js';
 import {
   addComponent, createIssue, defaultAssignee, deleteComponent, toggleFlag, updateComponent, updateIssue, updateProject, upgradeWorkspace,
 } from '../../src/domain/store.js';
-import { runQuery } from '../../src/domain/query.js';
+import { runFilter } from '../../src/domain/issue-filter.js';
 import { addPage, commentPage, pageViewers, recordPageView, updatePage, watchSpace } from '../../src/domain/wiki.js';
 import { activityText, renderRight, renderView } from '../../src/ui/pages.js';
 import { pageInfoPanel, spaceInfoPanel } from '../../src/ui/extra.js';
@@ -29,15 +29,15 @@ describe('Flagging an issue', () => {
     assert.throws(() => toggleFlag(ws, project.id, issue.id, 'u5'), /permission/);
     assert.equal(toggleFlag(ws, project.id, issue.id, 'u2'), true);
     assert.equal(issue.history.at(-1).field, 'flagged');
-    const found = (text) => runQuery(ws, project, text, { now: NOW, user: user('u1') }).issues.map((item) => item.id);
-    assert.deepEqual(found('flagged = true'), [issue.id]);
-    assert.ok(!found('flagged IS EMPTY').includes(issue.id));
+    const found = (filter) => runFilter(ws, project, filter, { now: NOW, user: user('u1') }).issues.map((item) => item.id);
+    assert.deepEqual(found({ flagged: ['yes'] }), [issue.id]);
+    assert.ok(!found({ flagged: ['no'] }).includes(issue.id));
     const board = renderView({ ws, project, user: user('u1'), ui: { view: 'board', screenFind: {} }, settings: { language: 'en' }, now: NOW });
     assert.match(board, new RegExp(`class="card[^"]* flagged" data-card="${issue.id}"`));
     const side = renderRight({ ws, project, user: user('u1'), ui: { view: 'issue', issueId: issue.id, issueTab: 'details', screenFind: {} }, settings: { language: 'en' }, now: NOW });
     assert.match(side, /data-action="toggle-flag"[^>]*>.*Remove the flag/s);
     assert.equal(toggleFlag(ws, project.id, issue.id, 'u2'), false);
-    assert.deepEqual(found('flagged = true'), []);
+    assert.deepEqual(found({ flagged: ['yes'] }), []);
   });
 });
 

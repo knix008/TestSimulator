@@ -62,7 +62,7 @@ export function openBrowser(url) {
   return invoke('open_browser', { url: target }).catch(() => { window.open(target, '_blank', 'noopener'); });
 }
 
-/** The user's guide, the tutorial document or the WQL guide in a window of its own (desktop: an OS window). */
+/** The user's guide or the tutorial document in a window of its own (desktop: an OS window). */
 export const openDocWindow = (kind, lang, title) => invoke('open_doc_window', { kind, lang, title });
 /** A tool window of its own (print, settings, about): an OS window on the desktop, a browser window on the web. */
 export function openToolWindow(kind, lang, title) {

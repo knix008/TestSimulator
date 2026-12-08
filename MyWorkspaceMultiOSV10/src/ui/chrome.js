@@ -8,7 +8,7 @@ import { favoritesNav, starButton } from './stars.js';
 import { archivedIssues, staleDoneIssues } from '../domain/archive.js';
 import { shortcutGroups } from './shortcuts.js';
 import { ACCESS, canManageTeam, isTeamMember, projectViews, teamOfProject, teamsOf, visibleSpaces, DEFAULT_METHODS } from '../domain/teams.js';
-import { canEditPage, pagesIn, personalSpaceOf, spacesToMoveInto, pageDescendants, visiblePage } from '../domain/wiki.js';
+import { SPACE_TEMPLATES, canEditPage, pagesIn, personalSpaceOf, spacesToMoveInto, pageDescendants, visiblePage } from '../domain/wiki.js';
 import { releaseNotes } from '../domain/releasenotes.js';
 import { spaceOpen, workspacePageTree } from './extra.js';
 import { templatePicker } from './templates.js';
@@ -113,7 +113,6 @@ export function renderMenubar(ctx) {
   const help = [
     item('open-guide', 'book', L('사용 설명서', "User's guide"), 'data-id="guide"', 'F1'),
     item('open-guide', 'play', L('튜토리얼 문서', 'Tutorial document'), 'data-id="tutorial"'),
-    item('open-guide', 'filter', L('WQL 설명서', 'WQL guide'), 'data-id="wql"'),
     item('shortcuts', 'bolt', L('단축키', 'Shortcuts'), '', '?'),
     item('about', 'info', L('정보', 'About'), '', 'Ctrl+Shift+A'),
   ].join('');
@@ -150,7 +149,7 @@ export function renderMenubar(ctx) {
     item('go', 'list', L('감사 로그', 'Audit log'), 'data-view="audit"'),
   ].join('') : '';
   return `<div class="app-brand" data-window-drag><img class="app-brand-icon" src="./icon.png" alt="" data-window-drag><span class="app-brand-name" data-window-drag>MyWorkspace</span><span class="app-brand-version" data-window-drag>v${esc(ctx.version)}</span></div>
-    <button type="button" class="menubar-item menubar-home${homeOn ? ' current' : ''}" data-action="menubar-home" aria-pressed="${homeOn ? 'true' : 'false'}" ${signedIn ? '' : 'disabled'} title="${esc(signedIn ? L('시작 화면을 열고, 다시 누르면 작업 공간으로 돌아갑니다.', 'Opens the start page. Press again to return to the workspace.') : L('로그인한 뒤에 시작 화면과 작업 공간을 오갈 수 있습니다.', 'Sign in before switching between the start page and the workspace.'))} Ctrl+Shift+H">${icon('spark')}<span>${L('시작', 'Start')}</span></button>
+    <button type="button" class="menubar-item menubar-home${homeOn ? ' current' : ''}" data-action="menubar-home" aria-pressed="${homeOn ? 'true' : 'false'}" ${signedIn ? '' : 'disabled'} title="${esc(signedIn ? L('홈 화면을 열고, 다시 누르면 작업 공간으로 돌아갑니다.', 'Opens the home page. Press again to return to the workspace.') : L('로그인한 뒤에 홈 화면과 작업 공간을 오갈 수 있습니다.', 'Sign in before switching between the home page and the workspace.'))} Ctrl+Shift+H">${icon('home')}<span>${L('홈', 'Home')}</span></button>
     <span class="menubar-cluster">
     ${menu(ctx, 'file', L('파일', 'File'), 'folder', file)}
     ${menu(ctx, 'edit', L('편집', 'Edit'), 'pencil', edit)}
@@ -259,7 +258,7 @@ export function renderToolbar(ctx) {
       ${tool('undo', 'undo', '실행 취소', 'Undo', { keys: 'Ctrl+Z', off: !history.undo })}
       ${tool('redo', 'redo', '다시 실행', 'Redo', { keys: 'Ctrl+Y', off: !history.redo })}
       <span class="tool-sep"></span>
-      <label class="quick-search" title="Ctrl+F">${icon('search')}<input id="quick-search" value="${esc(ctx.ui.quick || '')}" placeholder="${esc(L('검색 또는 WQL', 'Search or WQL'))}"></label>
+      <label class="quick-search" title="Ctrl+F">${icon('search')}<input id="quick-search" value="${esc(ctx.ui.quick || '')}" placeholder="${esc(L('모두 검색', 'Search everything'))}"></label>
       ${tool('open-search', 'search', '전체 검색', 'Search everything', { keys: 'Ctrl+Shift+F', on: ctx.ui.view === 'search' })}
       ${tool('command-palette', 'bolt', '이슈로 이동', 'Go to an issue', { keys: 'Ctrl+K' })}
       ${screens ? `<span class="tool-sep"></span>${screens}` : ''}
@@ -348,7 +347,7 @@ function workspaceNav(ctx) {
     return row + (open ? `<div class="nav-ws-tree">${workspacePageTree(ctx, space, openPage)}</div>` : '');
   }).join('');
   const create = ctx.ui.wsCreating
-    ? `<div class="nav-ws-create"><input id="nav-ws-name" value="${esc(ctx.ui.wsDraft || '')}" placeholder="${esc(L('새 작업 공간 이름', 'New workspace name'))}" aria-label="${esc(L('새 작업 공간 이름', 'New workspace name'))}" maxlength="60"><button type="button" class="nav-sub-add shown" data-action="create-workspace" title="${esc(L('만들기 (Enter)', 'Create (Enter)'))}" aria-label="${esc(L('만들기', 'Create'))}">${icon('check')}</button><button type="button" class="nav-sub-add shown" data-action="ws-create-cancel" title="${esc(L('취소 (Esc)', 'Cancel (Esc)'))}" aria-label="${esc(L('취소', 'Cancel'))}">${icon('close')}</button></div>`
+    ? `<div class="nav-ws-create"><input id="nav-ws-name" value="${esc(ctx.ui.wsDraft || '')}" placeholder="${esc(L('새 작업 공간 이름', 'New workspace name'))}" aria-label="${esc(L('새 작업 공간 이름', 'New workspace name'))}" maxlength="60"><button type="button" class="nav-sub-add shown" data-action="create-workspace" title="${esc(L('만들기 (Enter)', 'Create (Enter)'))}" aria-label="${esc(L('만들기', 'Create'))}">${icon('check')}</button><button type="button" class="nav-sub-add shown" data-action="ws-create-cancel" title="${esc(L('취소 (Esc)', 'Cancel (Esc)'))}" aria-label="${esc(L('취소', 'Cancel'))}">${icon('close')}</button></div><select id="nav-ws-template" class="nav-ws-template" title="${esc(L('템플릿: 새 작업 공간에 미리 만들 페이지', 'Template: the pages the new workspace starts with'))}" aria-label="${esc(L('템플릿', 'Template'))}">${SPACE_TEMPLATES.map((item) => `<option value="${esc(item.id)}"${item.id === (ctx.ui.wsTemplate || 'blank') ? ' selected' : ''}>${esc(L(item.ko, item.en))}${item.pages.length ? ` (${esc(L(`페이지 ${item.pages.length + 1}개`, `${item.pages.length + 1} pages`))})` : ''}</option>`).join('')}</select>`
     : `<button type="button" class="nav-sub-new" data-action="ws-create-start">${icon('plus')}<span>${L('새 작업 공간', 'New workspace')}</span></button>`;
   // Everyone may have a personal space; until they make one, a button offers it.
   const personal = personalSpaceOf(ctx.ws, ctx.user.id) ? '' : `<button type="button" class="nav-sub-new" data-action="create-personal-space">${icon('user')}<span>${L('내 개인 공간 만들기', 'Create my personal space')}</span></button>`;
@@ -382,7 +381,7 @@ export function renderNav(ctx) {
 export function renderStatus(ctx) {
   const project = ctx.project;
   const count = project ? project.issues.length : 0;
-  const hint = ctx.ui.queryError ? L('질의 문법을 확인하세요.', 'Check the query syntax.') : (project ? L(`${count}개 이슈`, `${count} issues`) : L('과제를 여세요.', 'Open a project.'));
+  const hint = project ? L(`${count}개 이슈`, `${count} issues`) : L('과제를 여세요.', 'Open a project.');
   const where = ctx.ui.connection?.engine || (ctx.ui.path ? ctx.ui.path.split(/[/\\]/).pop() : L('데이터베이스에 연결', 'Connect a database'));
   return `<span>${hint}</span><span class="grow"></span><span>${esc(project ? `${project.key} · ${nameOf(PROJECT_TYPES.find((type) => type.id === project.type))}` : '')}</span><span class="tool-sep"></span><span class="status-user">${ctx.user ? avatar(ctx.user) : ''}${esc(ctx.user?.name || '')}</span><span>${esc(where)}</span>`;
 }
@@ -405,8 +404,8 @@ export function aboutDialog(ctx) {
   ];
   const table = rows.map(([glyph, label, value]) => `<dt title="${esc(label)}">${icon(glyph)}<span>${esc(label)}</span></dt><dd title="${esc(value)}">${esc(value)}</dd>`).join('');
   const description = L(
-    '과제와 이슈, 스프린트, 백로그, 로드맵, 대기열, 작업 달력, 지식, 문서, 보고서, 대시보드를 한 작업 공간에서 다룹니다. 이슈는 WQL로 고르고, 보드에서 상태를 옮기며, 권한과 작업 흐름, 자동화, 승인을 설정합니다. 문서는 회의록부터 릴리스 노트까지 양식으로 만들고, 지식은 공간과 페이지 트리로 정리합니다. 데이터베이스는 SQLite를 기본으로 하고 MySQL, MariaDB, SQL Server, PostgreSQL에 연결합니다. Windows, macOS, Linux, 웹에서 실행됩니다.',
-    'Projects, issues, sprints, the backlog, the roadmap, queues, the work calendar, knowledge, documents, reports and dashboards live in one workspace. WQL picks issues, the board moves their status, and permissions, workflow, automation and approvals are configured here. Documents start from forms such as meeting notes and release notes. Knowledge is organized in spaces and a page tree. The database is a SQLite file by default and connects to MySQL, MariaDB, SQL Server or PostgreSQL. It runs on Windows, macOS, Linux and the web.',
+    '과제와 이슈, 스프린트, 백로그, 로드맵, 대기열, 작업 달력, 지식, 문서, 보고서, 대시보드를 한 작업 공간에서 다룹니다. 이슈는 미리 준비된 필터로 고르고, 보드에서 상태를 옮기며, 권한과 작업 흐름, 자동화, 승인을 설정합니다. 문서는 회의록부터 릴리스 노트까지 양식으로 만들고, 지식은 공간과 페이지 트리로 정리합니다. 데이터베이스는 SQLite를 기본으로 하고 MySQL, MariaDB, SQL Server, PostgreSQL에 연결합니다. Windows, macOS, Linux, 웹에서 실행됩니다.',
+    'Projects, issues, sprints, the backlog, the roadmap, queues, the work calendar, knowledge, documents, reports and dashboards live in one workspace. Ready-made filters pick issues, the board moves their status, and permissions, workflow, automation and approvals are configured here. Documents start from forms such as meeting notes and release notes. Knowledge is organized in spaces and a page tree. The database is a SQLite file by default and connects to MySQL, MariaDB, SQL Server or PostgreSQL. It runs on Windows, macOS, Linux and the web.',
   );
   return `<div class="modal-back"><div class="modal about">${heading('info', L('프로그램 정보', 'About'))}<div class="about">
       <div class="about-top">
@@ -599,26 +598,6 @@ export function renderModal(ctx) {
   if (modal.kind === 'page-template') return templatePicker(ctx);
   if (modal.kind === 'doc-template') return docTemplatePicker(ctx);
   if (modal.kind === 'doc-link' && ctx.project) return linkPicker(ctx);
-  if (modal.kind === 'workspace') {
-    const space = modal.spaceId ? (ctx.ws.spaces || []).find((item) => item.id === modal.spaceId) : null;
-    if (space) {
-      return dialog(L('작업 공간', 'Workspace'), [
-        row(L('이름', 'Name'), `<input name="name" required value="${esc(space.name)}">`),
-        row(L('설명', 'Description'), `<textarea name="description" rows="3">${esc(space.description || '')}</textarea>`),
-      ].join(''), L('저장', 'Save'), 'layers');
-    }
-    // Who sees it: everybody in the company or one team's members. A project links a workspace from its
-    // Documents & files screen instead of owning one.
-    const teams = teamsOf(ctx.ws, ctx.user?.id);
-    const where = `<select name="where"><option value="">${esc(L('회사 전체 — 모두 봅니다', 'The whole company — everyone sees it'))}</option>
-      ${teams.length ? `<optgroup label="${esc(L('팀 — 팀원만', 'A team — its members'))}">${teams.map((team) => `<option value="team:${esc(team.id)}">${esc(team.name)}</option>`).join('')}</optgroup>` : ''}</select>`;
-    return dialog(L('새 작업 공간', 'New workspace'), [
-      row(L('이름', 'Name'), `<input name="name" required placeholder="${esc(L('예: 개발 문서', 'e.g. Engineering docs'))}">`),
-      row(L('키', 'Key'), `<input name="key" maxlength="10" placeholder="${esc(L('비우면 자동', 'Automatic when empty'))}">`),
-      row(L('보는 사람', 'Who sees it'), where),
-      row(L('설명', 'Description'), '<textarea name="description" rows="3"></textarea>'),
-    ].join(''), L('만들기', 'Create'), 'layers');
-  }
   if (modal.kind === 'team') {
     return dialog(L('새 팀', 'New team'), [
       row(L('이름', 'Name'), '<input name="name" required>'),
@@ -945,8 +924,7 @@ export function renderContext(ctx) {
       item('start-tutorial', 'play', L('튜토리얼', 'Tutorial')),
       item('open-guide', 'file', L('튜토리얼 문서', 'Tutorial document'), 'data-id="tutorial"'),
       item('open-guide', 'book', L('사용 설명서', 'User guide'), 'data-id="guide"'),
-      item('open-guide', 'filter', L('WQL 설명서', 'WQL guide'), 'data-id="wql"'),
-      '<div class="sep"></div>',
+        '<div class="sep"></div>',
       item('shortcuts', 'key', L('단축키', 'Shortcuts')),
       item('about', 'info', L('프로그램 정보', 'About')),
     ].join('');
@@ -1007,7 +985,7 @@ export function renderContext(ctx) {
     item('print', 'printer', L('인쇄…', 'Print…')),
     item('export-view', 'download', L('내보내기…', 'Export…')),
     '<div class="sep"></div>',
-    item('menubar-home', 'spark', L('시작', 'Start')),
+    item('menubar-home', 'home', L('홈', 'Home')),
     item('new-issue', 'plus', L('새 이슈', 'New issue')),
     item('new-project', 'folder', L('새 과제', 'New project')),
     item('go', 'board', L('보드', 'Board'), 'data-view="board"'),

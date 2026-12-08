@@ -335,6 +335,14 @@ table.data td.row-actions { white-space: nowrap; }
 .query-line { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; }
 .query-line .quick-search { flex: 1; max-width: 520px; }
 .query-line > select, .query-line > .button { height: 30px; }
+/* The issue list's filter bar: even cells that wrap as the window narrows; its buttons sit on the count line. */
+.issue-filter .finder { display: grid; grid-template-columns: repeat(auto-fill, minmax(175px, 1fr)); gap: 8px; margin: 10px 0 8px; }
+.issue-filter .finder > .quick-search, .issue-filter .finder > .finder-facet { width: 100%; max-width: none; min-width: 0; }
+.issue-filter .finder > .quick-search { grid-column: span 2; }
+.issue-filter .filter-more { padding-top: 8px; border-top: 1px dashed var(--line); }
+.query-line .filter-tools { display: flex; gap: 6px; flex-wrap: wrap; }
+.query-line .filter-tools .button { height: 30px; }
+.query-line .filter-tools .button.on { border-color: var(--accent); color: var(--accent); }
 .bulk { display: flex; align-items: center; gap: 8px; margin: 8px 0; }
 .tabs { display: flex; gap: 4px; flex-wrap: wrap; margin: 8px 0; }
 .tab { display: inline-flex; align-items: center; gap: 6px; border: 1px solid transparent; border-radius: 7px; background: none; padding: 4px 10px; color: var(--muted); }
@@ -706,7 +714,9 @@ body.lv-resizing, body.lv-resizing * { cursor: col-resize !important; user-selec
 .signed-in-who { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
 .login-modal .login-docs { margin: 0 0 12px; justify-content: flex-start; }
 .start-speed { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
-.start-speed input[type="range"] { width: 110px; }
+/* A range has no box of its own: the padding and border of text boxes left an empty end on the track. */
+.start-speed input[type="range"] { width: 110px; padding: 0; border: 0; background: none; box-shadow: none; accent-color: var(--accent); }
+.start-speed output { font-variant-numeric: tabular-nums; }
 .start-speed output { min-width: 36px; }
 .start-inner { max-width: 1240px; margin: 0 auto; padding: 22px 26px 18px; display: flex; flex-direction: column; gap: 14px; }
 .start-card { padding: 12px 14px; border-radius: 14px; background: color-mix(in srgb, var(--surface) 74%, transparent); border: 1px solid var(--border); backdrop-filter: blur(6px); box-shadow: 0 8px 24px var(--shadow); }
@@ -728,6 +738,10 @@ body.lv-resizing, body.lv-resizing * { cursor: col-resize !important; user-selec
 .start-tile b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .start-tile small { color: var(--muted); font-size: 0.82em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .start-tile:hover { border-color: var(--accent); background: var(--hover); }
+/* Example cards: a larger picture in a soft tile, so each workspace reads at a glance. */
+.example-card { grid-template-columns: 46px minmax(0, 1fr); column-gap: 12px; padding: 10px 12px; }
+.example-card .start-tile-icon { width: 46px; height: 46px; border-radius: 11px; background: var(--hover); border: 1px solid var(--border); }
+.example-card .start-tile-icon svg { width: 28px; height: 28px; }
 .sample-groups { display: flex; flex-direction: column; gap: 12px; }
 .sample-group h3 { display: flex; align-items: center; gap: 6px; margin: 0 0 6px; padding-bottom: 4px; border-bottom: 1px solid var(--border); font-size: 0.92em; color: var(--muted); }
 .sample-count { margin-left: auto; }
@@ -759,7 +773,7 @@ body.lv-resizing, body.lv-resizing * { cursor: col-resize !important; user-selec
 .start-steps li { display: flex; flex-direction: column; gap: 2px; }
 .start-steps span, .example-card span { color: var(--muted); }
 .start-guide { max-height: 420px; overflow: auto; border: 1px solid var(--border); border-radius: var(--radius); padding: 4px 14px 12px; background: var(--surface); }
-.start-page[data-tab="guide"] .start-guide, .start-page[data-tab="wql"] .start-guide { max-height: none; }
+.start-page[data-tab="guide"] .start-guide { max-height: none; }
 .start-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; align-items: start; }
 #coach { position: fixed; z-index: 40; right: 16px; bottom: 42px; width: min(360px, calc(100vw - 32px)); display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; background: var(--surface); color: var(--text); border: 1px solid var(--accent); border-radius: 12px; box-shadow: 0 12px 28px var(--shadow, rgba(0,0,0,.28)); }
 #coach[hidden] { display: none; }
@@ -802,7 +816,7 @@ form.panel-card { gap: 8px; }
 .pie svg { flex: 0 1 auto; min-width: 0; }
 .link-row > button:not([class]) { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; padding: 4px 6px; border: 0; border-radius: 6px; background: none; color: inherit; text-align: left; cursor: pointer; }
 .link-row > button:not([class]):hover { background: var(--hover); }
-.link-row > button:not([class]) small { margin-left: 8px; font-family: ui-monospace, Consolas, monospace; }
+.link-row > button:not([class]) small { margin-left: 8px; }
 button.chip { cursor: pointer; }
 button.chip:hover { border-color: var(--accent); }
 .inline > .button, .inline > .small-button { flex: none; white-space: nowrap; }
@@ -1229,6 +1243,7 @@ p.muted > .icon:first-child { width: 15px; height: 15px; margin-right: 5px; vert
 .nav-ws-tree .ws-caret-gap { width: 20px; }
 .nav-ws-create { display: flex; align-items: center; gap: 2px; padding: 2px 0; }
 .nav-ws-create input { flex: 1; min-width: 0; height: 26px; padding: 0 6px; font-size: 0.93em; }
+.nav-ws-template { display: block; width: 100%; height: 26px; margin: 0 0 4px; padding: 0 4px; font-size: 0.9em; }
 .page-info .prop-top { align-items: start; }
 .page-info textarea { width: 100%; resize: vertical; }
 /* The left navigation in sections, each with a title that folds it. */
@@ -1902,6 +1917,7 @@ ul.plain li.security-level { display: grid; grid-template-columns: minmax(0, 1fr
 /* A flagged (held-up) issue: marked on cards, rows and the issue title (pages.js flagMark). */
 .card.flagged, .issue-row.flagged { background: color-mix(in srgb, var(--danger) 7%, var(--surface)); }
 .card.flagged { border-color: color-mix(in srgb, var(--danger) 45%, var(--border)); }
+.card.colored { border-left: 4px solid var(--card-color); }
 .flag-mark { display: inline-flex; color: var(--danger); }
 .flag-mark .icon { width: 15px; height: 15px; }
 .flag-badge { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; color: var(--danger); background: color-mix(in srgb, var(--danger) 12%, transparent); }
@@ -1996,3 +2012,13 @@ td.summary .flag-mark { vertical-align: -3px; margin-right: 4px; }
 .login-greeting { width: min(360px, calc(100vw - 32px)); display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 28px 16px; text-align: center; font-size: 16px; }
 .login-greeting .avatar { width: 56px; height: 56px; font-size: 22px; }
 .login-greeting > svg { width: 40px; height: 40px; color: var(--accent); }
+/* Archived pages: the list in the workspace panel opens a page; the banner on an archived page. */
+.version-row button.version-text { background: none; border: 0; padding: 0; text-align: left; color: inherit; cursor: pointer; }
+.version-row button.version-text:hover b { color: var(--accent); }
+.archived-banner { display: flex; align-items: center; gap: 8px; }
+.archived-banner > span { flex: 1; }
+
+/* Filter-results gadget: the "see all" link under the list. */
+.gadget-foot { margin: 6px 0 0; text-align: right; }
+.gadget-foot button.link { border: 0; background: none; box-shadow: none; padding: 0; color: var(--accent); cursor: pointer; }
+.gadget-foot button.link:hover { text-decoration: underline; }

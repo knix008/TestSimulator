@@ -3,7 +3,7 @@
 // in every theme). Screens: the schedule (task table + Gantt chart), a Kanban or Scrum board, the backlog with
 // its sprints, the planner month, the issue list and the traceability matrix.
 import { activeSprint } from '../store.js';
-import { runQuery } from '../query.js';
+import { describeFilter, runFilter } from '../issue-filter.js';
 import { traceMatrix, COVERAGE } from '../requirements.js';
 import { computeSchedule, DAY, dayOf, ensureSchedule, formatPreds, isSummary, itemsIn, plannerItems, progressOf, scheduleSummary, wbsNumbers } from '../schedule.js';
 import { textWidth } from './docexport.js';
@@ -273,9 +273,8 @@ function plannerDoc(ctx) {
 
 function issuesDoc(ctx) {
   const { ws, project, lang } = ctx;
-  const result = runQuery(ws, project, ctx.ui.query || '', { user: ctx.user, now: ctx.now });
-  const issues = result.error ? project.issues : result.issues;
-  return { title: `${project.name} — ${T(lang, '이슈', 'Issues')}`, subtitle: ctx.ui.query || '', blocks: [{ type: 'table', columns: issueColumns(lang), rows: issues.map((issue) => ({ cells: issueRow(ws, project, issue, lang) })) }], svg: null };
+  const issues = runFilter(ws, project, ctx.ui.issueFilter || {}, { user: ctx.user, now: ctx.now, sort: ctx.ui.sort }).issues;
+  return { title: `${project.name} — ${T(lang, '이슈', 'Issues')}`, subtitle: describeFilter(ws, project, ctx.ui.issueFilter || {}, lang === 'en'), blocks: [{ type: 'table', columns: issueColumns(lang), rows: issues.map((issue) => ({ cells: issueRow(ws, project, issue, lang) })) }], svg: null };
 }
 
 function traceDoc(ctx) {

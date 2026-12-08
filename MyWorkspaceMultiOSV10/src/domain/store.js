@@ -10,6 +10,7 @@ import { isDoneStatus } from './reports.js';
 import { byId, clone, nowIso, uid } from './util.js';
 import { ensureQualityTypes, upgradeQualityIssue } from './requirements.js';
 import { ensureSchedule } from './schedule.js';
+import { cleanFilter, upgradeConditions } from './issue-filter.js';
 
 const ADMIN_PASSWORD = '1ad2eacc16cdeeeb72ee7b81fd6f7bfe:ae787768c29cc63daf18162c8b7869b4edba6dc449d4650323b8d2bd605650c2';
 
@@ -108,6 +109,9 @@ export function upgradeProject(project) {
   project.notifications = project.notifications || [];
   project.fields = project.fields || [];
   project.queues = project.queues || (project.type === 'service' ? defaultQueues() : []);
+  // Saved filters and queues keep their conditions as a filter object (issue-filter.js).
+  const builtIn = Object.fromEntries([...defaultFilters(), ...defaultQueues()].map((item) => [item.id, item.conditions]));
+  for (const item of [...project.filters, ...project.queues]) upgradeConditions(item, builtIn);
   project.members = project.members || [];
   project.parentId = project.parentId || '';
   project.description = project.description || '';
@@ -608,6 +612,33 @@ export function toggleWatch(ws, projectId, issueId, actorId) {
   setNotice(ws, actorId, 'issue', issue.id, { assign: watching, comment: watching, transition: watching });
 }
 
+/** Watch an issue or stop watching it (on: true / false), whatever the person did before. */
+export function setWatching(ws, projectId, issueId, actorId, on) {
+  const issue = mustIssue(mustProject(ws, projectId), issueId);
+  if ((issue.watchers || []).includes(actorId) !== Boolean(on)) toggleWatch(ws, projectId, issueId, actorId);
+}
+
+/**
+ * Bulk change of the fields the issue list's bar offers besides status, assignee and the lists: issue type,
+ * resolution and due date. A sub-task keeps its type, and no issue becomes a sub-task this way (it has no parent).
+ * Returns how many issues changed.
+ */
+export function bulkChange(ws, projectId, ids, field, value, actorId) {
+  const project = mustProject(ws, projectId);
+  const key = { type: 'typeId', resolution: 'resolutionId', due: 'due' }[field];
+  if (!key) throw new Error('field');
+  if (field === 'type' && (value === 'subtask' || !byId(project.issueTypes, value))) throw new Error('field');
+  let count = 0;
+  for (const id of ids) {
+    const issue = project.issues.find((item) => item.id === id);
+    if (!issue || (field === 'type' && issue.typeId === 'subtask')) continue;
+    if ((issue[key] || '') === (value || '')) continue;
+    updateIssue(ws, projectId, id, { [key]: value || '' }, actorId);
+    count += 1;
+  }
+  return count;
+}
+
 export function addAttachment(ws, projectId, issueId, file, actorId) {
   const project = mustProject(ws, projectId);
   const issue = mustIssue(project, issueId);
@@ -959,12 +990,12 @@ export function toggleGroupUser(ws, groupId, userId) {
   else group.userIds.push(userId);
 }
 
-export function saveFilter(ws, projectId, { name, query, shared = false }, actorId) {
+export function saveFilter(ws, projectId, { name, conditions, shared = false }, actorId) {
   const project = mustProject(ws, projectId);
   assertPerm(ws, project, actorId, 'browse');
   const label = String(name || '').trim();
   if (!label) throw new Error('name-required');
-  const filter = { id: uid('f'), ko: label, en: label, query: String(query || ''), ownerId: actorId, shared: Boolean(shared) };
+  const filter = { id: uid('f'), ko: label, en: label, conditions: cleanFilter(conditions), ownerId: actorId, shared: Boolean(shared) };
   project.filters.push(filter);
   return filter;
 }
@@ -984,7 +1015,7 @@ function mustOwnFilter(ws, project, filterId, actorId) {
   return filter;
 }
 
-/** The owner (or a project administrator) renames a filter, changes its query, or shares it or not. */
+/** The owner (or a project administrator) renames a filter, changes its conditions, or shares it or not. */
 export function updateFilter(ws, projectId, filterId, patch, actorId) {
   const project = mustProject(ws, projectId);
   const filter = mustOwnFilter(ws, project, filterId, actorId);
@@ -994,7 +1025,7 @@ export function updateFilter(ws, projectId, filterId, patch, actorId) {
     filter.ko = label;
     filter.en = label;
   }
-  if (patch.query != null) filter.query = String(patch.query);
+  if (patch.conditions != null) filter.conditions = cleanFilter(patch.conditions);
   if (patch.shared != null) filter.shared = Boolean(patch.shared);
   return filter;
 }
@@ -1007,7 +1038,42 @@ export function deleteFilter(ws, projectId, filterId, actorId) {
   project.filters = project.filters.filter((item) => item.id !== filterId);
 }
 
-export function addGadget(project, type) {
+/** How a board colours its cards: a stripe by priority, issue type, assignee or epic ('none': no stripe). */
+export const CARD_COLOR_MODES = ['none', 'priority', 'type', 'assignee', 'epic'];
+const CARD_PALETTE = ['#3a6cf0', '#e5484d', '#30a46c', '#f59e0b', '#7c3aed', '#0ea5e9', '#db2777', '#0f766e', '#ea580c', '#64748b'];
+
+function paletteColor(id) {
+  let hash = 0;
+  for (const ch of String(id)) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
+  return CARD_PALETTE[hash % CARD_PALETTE.length];
+}
+
+/** A project administrator picks the board's card colours; everyone on the board sees them. */
+export function setBoardCardColor(ws, projectId, boardId, mode, actorId) {
+  const project = mustProject(ws, projectId);
+  assertPerm(ws, project, actorId, 'admin');
+  const board = (project.boards || []).find((item) => item.id === boardId);
+  if (!board) throw new Error('not-found');
+  board.cardColor = CARD_COLOR_MODES.includes(mode) ? mode : 'none';
+  return board;
+}
+
+/** The stripe colour of one card on a board coloured by `mode`, or '' for none. */
+export function cardColorOf(ws, project, issue, mode) {
+  if (mode === 'priority') return byId(project.priorities, issue.priorityId)?.color || '';
+  if (mode === 'type') return byId(project.issueTypes, issue.typeId)?.color || '';
+  if (mode === 'assignee') return issue.assigneeId ? paletteColor(issue.assigneeId) : '';
+  if (mode === 'epic') return issue.epicId ? (byId(project.issues, issue.epicId)?.color || paletteColor(issue.epicId)) : '';
+  return '';
+}
+
+/** Adds a gadget; a filter-results gadget names one of the project's saved filters. */
+export function addGadget(project, type, filterId = '') {
+  if (type === 'filter') {
+    if (!(project.filters || []).some((item) => item.id === filterId)) throw new Error('not-found');
+    project.dashboard.push({ id: uid('g'), type, filterId });
+    return;
+  }
   project.dashboard.push({ id: uid('g'), type });
 }
 

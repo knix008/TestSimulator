@@ -398,6 +398,21 @@ export function templateBody(template, language = 'ko') {
     .map((line) => line.trimEnd()).map((line) => (/^(- ☐|-|\d+\.|>)$/.test(line) ? `${line} …` : line)).join('\n').replace(/\n{3,}/g, '\n\n').replace(/^\n+|\n+$/g, '');
 }
 
+/** Ready-made workspaces: a new workspace starts with these templates' pages under its home page. */
+export const SPACE_TEMPLATES = [
+  { id: 'blank', icon: 'layers', ko: '빈 작업 공간', en: 'Blank', pages: [] },
+  { id: 'team', icon: 'people', ko: '팀 공간', en: 'Team space', pages: ['team-home', 'meeting-notes', 'decision-log', 'onboarding', 'okr'] },
+  { id: 'knowledge', icon: 'book', ko: '지식 베이스', en: 'Knowledge base', pages: ['how-to', 'support-faq', 'runbook', 'policy', 'training'] },
+  { id: 'software', icon: 'code', ko: '소프트웨어 개발', en: 'Software development', pages: ['product-roadmap', 'tech-design', 'adr', 'release-notes', 'retrospective'] },
+  { id: 'project', icon: 'roadmap', ko: '프로젝트 관리', en: 'Project management', pages: ['project-plan', 'status-report', 'risk-register', 'decision-log', 'project-closure'] },
+  { id: 'quality', icon: 'flag', ko: '요구 사항·테스트', en: 'Requirements & testing', pages: ['srs', 'trace-matrix', 'test-plan', 'test-case-spec', 'test-report'] },
+  { id: 'marketing', icon: 'chart', ko: '마케팅', en: 'Marketing', pages: ['campaign-plan', 'content-calendar', 'customer-interview', 'competitor-analysis'] },
+];
+
+export function spaceTemplateById(id) {
+  return SPACE_TEMPLATES.find((item) => item.id === id) || null;
+}
+
 export function templateById(id) {
   return PAGE_TEMPLATES.find((item) => item.id === id) || null;
 }

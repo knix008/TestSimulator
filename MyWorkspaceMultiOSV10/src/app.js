@@ -4,8 +4,6 @@ import { parseRef } from './ui/files.js';
 import { weekStartKey } from './domain/week.js';
 import guideEn from '../UsersGuide.en.md?raw';
 import guideKo from '../UsersGuide.md?raw';
-import wqlEn from '../docs/WQL.en.md?raw';
-import wqlKo from '../docs/WQL.md?raw';
 import { toCsv, toMarkdown } from './domain/export.js';
 import { markInboxRead, setNotice } from './domain/notices.js';
 import { bindMentions } from './ui/mentions.js';
@@ -18,6 +16,8 @@ import { attachDocument, canSeeDocument, createDocument, deleteDocument, removeD
 import { addRecent, toggleStar } from './domain/favorites.js';
 import { addSecurityLevel, deleteSecurityLevel, projectFor, setIssueSecurity, updateSecurityLevel } from './domain/security.js';
 import { addSubscription, removeSubscription, runDueSubscriptions } from './domain/subscriptions.js';
+import { cleanFilter, conditionsOf } from './domain/issue-filter.js';
+import { issueFilterState } from './ui/issuefilter.js';
 import { archiveDoneIssues, archiveIssues, restoreIssues, workingProject } from './domain/archive.js';
 import { runDueReminders } from './domain/reminders.js';
 import { attachProjectFile, linkToProject, removeProjectFile, unlinkFromProject } from './domain/links.js';
@@ -59,7 +59,7 @@ import { plannerState, plannerStep } from './ui/planner.js';
 import { calendarOf, moduleOn } from './domain/services.js';
 import { parseCsvTable, parseXml } from './domain/requirements.js';
 import { releaseNotes } from './domain/releasenotes.js';
-import { reactToPageComment, archiveSpace, inArchivedSpace } from './domain/wiki.js';
+import { reactToPageComment, archiveSpace, archivePage, inArchivedSpace } from './domain/wiki.js';
 import { addColumn, addPage, addPersonalSpace, recordPageView, watchSpace, movePageToSpace, addRow, addShape, addSpace, attachPage, commentPage, copyPage, deletePageComment, canEditPage, canReadPage, deleteSpace, editPageComment, pageDescendants, resolvePageComment, updateSpace, expandPage, likePage, markEditing, movePage, pageByShare, purgePage, removePageFile, removeShape, restorePage, restoreTrashed, setPageAccess, setPageStatus, shareLink, updatePage, watchPage } from './domain/wiki.js';
 import { addArticle, addCalendar, addToken, addWebhook, authorizationUrl, csvIssueRows, decideApproval, deleteArticle, deleteToken, deleteWebhook, openApproval } from './domain/services.js';
 import { backgroundPace, backgroundSpeed, backgroundTransparency, loadSettings, PANEL_MAX, PANEL_MIN, rememberPath, saveSettings } from './domain/settings.js';
@@ -70,7 +70,7 @@ import {
   canDeleteProject, deleteFilter, deleteIssue, deleteProject, deleteRule, deleteWorklog, findIssue, markAllRead, markRead, mergeProject, newProject,
   projectDocument, rankIssues, readDocument,   releaseVersion, removeAttachment, removeField, removeGadget, removeLink,
   removeStatus, removeTransition, saveFilter, setAdmin, setArchived, setCustomField, setMember, setUserActive,
-  startSprint, toggleGroupUser, toggleVote, toggleFlag, updateFilter, updateComponent, deleteComponent, moveIssue, toggleWatch, transitionGate, updateIssue, updateSprint, updateProject, upgradeWorkspace, userByAccount, workspaceDocument,
+  startSprint, toggleGroupUser, toggleVote, toggleFlag, setBoardCardColor, bulkChange, setWatching, updateFilter, updateComponent, deleteComponent, moveIssue, toggleWatch, transitionGate, updateIssue, updateSprint, updateProject, upgradeWorkspace, userByAccount, workspaceDocument,
 } from './domain/store.js';
 import { toggleTask, writingEmbed, writingExport } from './domain/markdown.js';
 import { bindImageEditing, rangeAtPoint, updateMarkdownImage } from './ui/imageedit.js';
@@ -189,14 +189,14 @@ const settings = loadSettings();
 
 function freshUi() {
   return {
-    view: 'home', boardId: null, issueId: null, query: '', quick: '', sort: null, selected: [], ready: false,
+    view: 'home', boardId: null, issueId: null, issueFilters: {}, filterMore: false, quick: '', sort: null, selected: [], ready: false,
     swimlane: 'none', startError: '', connecting: false, connection: null, status: null, dataUrl: '', localBackup: false, articleId: '',
     startTab: 'all', exampleFilter: '', tutorial: null, pendingExample: '', unlocked: false, context: null,
     docId: '', docTab: 'all', docFilter: '', spaceId: '', wikiEdit: false, wikiQuery: '',
     opened: false, returnView: '',
     modal: null, menu: null, popover: null, issueTab: 'details', epicId: '', queueId: '',
     report: 'burndown', help: 'guide', path: null, dirty: false, maximized: false, preview: false,
-    about: null, queryError: null, textSnap: null, textField: '', textIssue: null, screenFind: {}, reading: null,
+    about: null, textSnap: null, textField: '', textIssue: null, screenFind: {}, reading: null,
   };
 }
 
@@ -956,7 +956,12 @@ function formatPage(format) {
       if (!issueKey) { toast(L('이슈 키를 적으세요. 예: PAY-12', 'Type an issue key, such as PAY-12.')); return; }
       document.execCommand('insertText', false, `[[issue:${issueKey}]] `);
     } else {
-      document.execCommand('insertHTML', false, `<p>[[issues:${key}${typed ? ` | ${typed.replace(/[<>&]/g, (ch) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[ch]))}` : ''}]]</p><p><br></p>`);
+      // The chosen ready-made set or saved filter: "KEY|conditions" (no key: the project chosen in the bar).
+      const choice = document.querySelector('#doc-issue-filter')?.value || '|';
+      const bar = choice.indexOf('|');
+      const listKey = bar >= 0 ? choice.slice(0, bar) : '';
+      const conditions = (bar >= 0 ? choice.slice(bar + 1) : choice).replace(/[\[\]]/g, '').trim();
+      document.execCommand('insertHTML', false, `<p>[[issues:${listKey || key}${conditions ? ` | ${conditions.replace(/[<>&]/g, (ch) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[ch]))}` : ''}]]</p><p><br></p>`);
     }
     return;
   }
@@ -1683,8 +1688,7 @@ function showTutorialStep() {
   const step = TUTORIAL[ui.tutorial];
   if (!step) return;
   ui.view = step.view;
-  ui.query = step.query || '';
-  ui.queryError = null;
+  setListFilter(step.filter || {});
   ui.issueId = null;
   ui.modal = null;
   ui.boardId = null;
@@ -1815,7 +1819,6 @@ function context() {
   const active = ws.users.find((user) => user.id === actor() && user.active !== false) || null;
   const current = project();
   const guideDoc = getLanguage() === 'en' ? guideEn : guideKo;
-  const wqlDoc = getLanguage() === 'en' ? wqlEn : wqlKo;
   return {
     // The open project as this person sees it: archived issues (but the one open on its own page or in the
     // archive) and issues behind a security level they are not in are left out of every screen
@@ -1823,10 +1826,9 @@ function context() {
     ws, ui, settings, project: projectFor(ws, workingProject(current, ['issue', 'archive'].includes(ui.view) ? ui.issueId : ''), actor()), user: active, desktop: isDesktop(), version: VERSION, now: Date.now(),
     // How many steps Undo and Redo can take (the toolbar greys them out at none).
     history: { undo: undo.length, redo: redo.length },
-    guide: ui.help === 'wql' ? wqlDoc : guideDoc,
+    guide: guideDoc,
     recent: loadRecent(),
     userGuide: guideDoc,
-    wql: wqlDoc,
   };
 }
 
@@ -2028,7 +2030,7 @@ function signedOut(name, el) {
   // The start page's own tools and help work before signing in.
   // The theme (this computer's look) sits in the menu bar next to the language, so it works before signing in too.
   if (['start-menu', 'start-setting', 'start-arrange', 'about', 'shortcuts', 'show-welcome', 'language', 'pick-background', 'shuffle-background', 'theme-random', 'theme-menu', 'pick-theme', 'edit-custom-theme'].includes(name)) return false;
-  if ((name === 'open-guide' || name === 'help-doc') && ['guide', 'tutorial', 'wql'].includes(el?.dataset?.id || 'guide')) return false;
+  if ((name === 'open-guide' || name === 'help-doc') && ['guide', 'tutorial'].includes(el?.dataset?.id || 'guide')) return false;
   if (name === 'start-tab' && ['guide', 'tutorial'].includes(el?.dataset?.id || 'guide')) return false;
   return true;
 }
@@ -2041,7 +2043,7 @@ function showReading(kind) {
 }
 
 /**
- * The user's guide, the tutorial document and the WQL guide always open in a window of their own (an OS
+ * The user's guide and the tutorial document always open in a window of their own (an OS
  * window on the desktop, a browser window on the web), signed in or not. Only if no window can open does
  * the document show inside this window.
  */
@@ -2296,7 +2298,7 @@ function paint() {
   }
   const skipSearch = document.activeElement?.id === 'quick-search';
   const skipNav = document.activeElement?.id === 'nav-ws-name';
-  const skipQuery = document.activeElement?.id === 'issue-query';
+  const skipQuery = document.activeElement?.id === 'issue-filter-text';
   const skipLive = Boolean(document.activeElement?.dataset?.live);
   const skipDoc = Boolean(document.activeElement?.dataset?.doc);
   const skipPage = ['comment-body', 'issue-reply-body', 'page-title', 'page-body', 'page-labels', 'page-comment', 'comment-edit', 'reply-text', 'page-doc', 'doc-link-url', 'global-search', 'doc-title', 'doc-body', 'doc-issue'].includes(document.activeElement?.id);
@@ -2305,7 +2307,6 @@ function paint() {
   // Folded, the bottom panel keeps a one-line bar (its title and tabs) between the left and right panels.
   app.classList.toggle('fold-bottom', settings.showBottomPanel === false);
   app.classList.toggle('fold-right', showRight(ctx) && settings.showRightPanel === false);
-  if (ui.view !== 'issues') ui.queryError = null;
   document.querySelector('#menubar').innerHTML = renderMenubar(ctx);
   fitMenubar();
   if (!skipSearch) document.querySelector('#toolbar').innerHTML = renderToolbar(ctx);
@@ -2870,23 +2871,6 @@ function submitModal(form) {
       return;
     }
     if (modal.kind === 'group') { addGroup(ws, value('name'), actor(), current?.id); return; }
-    if (modal.kind === 'workspace') {
-      if (modal.spaceId) {
-        updateSpace(ws, modal.spaceId, { name: value('name'), description: String(data.get('description') ?? '') }, actor(), admin);
-        return;
-      }
-      const where = value('where');
-      const space = addSpace(ws, {
-        name: value('name'), key: value('key'), description: String(data.get('description') ?? ''),
-        teamId: where.startsWith('team:') ? where.slice(5) : '', projectId: where.startsWith('project:') ? where.slice(8) : '',
-      }, actor());
-      ui.spaceId = space.id;
-      ui.articleId = '';
-      ui.wikiEdit = false;
-      ui.wsOpen = { ...(ui.wsOpen || {}), [space.id]: true };
-      ui.view = 'knowledge';
-      return;
-    }
     if (modal.kind === 'team') {
       const team = createTeam(ws, { name: value('name'), key: value('key'), description: value('description'), leadId: value('lead') }, actor());
       ui.teamId = team.id;
@@ -3053,7 +3037,11 @@ function submitModal(form) {
     }
     if (modal.kind === 'component') { addComponent(ws, current.id, { name: value('name'), description: value('description'), leadId: actor() }, actor()); return; }
     if (modal.kind === 'version') { addVersion(ws, current.id, { name: value('name'), description: value('description') }, actor()); return; }
-    if (modal.kind === 'filter') { saveFilter(ws, current.id, { name: value('name'), query: ui.query, shared: data.has('shared') }, actor()); return; }
+    if (modal.kind === 'filter') {
+      const saved = saveFilter(ws, current.id, { name: value('name'), conditions: issueFilterState(context(), current.id).conditions, shared: data.has('shared') }, actor());
+      setListFilter(saved.conditions, saved.id, current.id);
+      return;
+    }
   });
   if (ok && typedPassword && passwordFor) {
     givePassword(passwordFor, typedPassword, mustChange).then(() => toast(mustChange ? L('암호를 정했습니다. 다음 로그인 때 그 사람이 새 암호로 바꿉니다.', 'Password set. They choose their own at the next sign-in.') : L('암호를 정했습니다.', 'Password set.'))).catch(fail);
@@ -3297,7 +3285,7 @@ function onAction(el) {
     return;
   }
   if (name === 'start-tab') {
-    if (['guide', 'tutorial', 'wql'].includes(el.dataset.id)) { presentDocument(el.dataset.id); return; }
+    if (['guide', 'tutorial'].includes(el.dataset.id)) { presentDocument(el.dataset.id); return; }
     ui.startTab = el.dataset.id || 'all';
     paint();
     return;
@@ -3416,8 +3404,10 @@ function onAction(el) {
     if (!typed) { toast(message(new Error('name-required'))); document.querySelector('#nav-ws-name')?.focus(); return; }
     document.activeElement?.blur?.();
     mutate(() => {
-      const space = addSpace(ws, { name: typed }, actor());
+      const template = document.querySelector('#nav-ws-template')?.value || ui.wsTemplate || 'blank';
+      const space = addSpace(ws, { name: typed, template: template === 'blank' ? '' : template, language: getLanguage() === 'en' ? 'en' : 'ko' }, actor());
       ui.wsCreating = false;
+      ui.wsTemplate = '';
       ui.wsDraft = '';
       ui.spaceId = space.id;
       ui.articleId = '';
@@ -3653,6 +3643,17 @@ function onAction(el) {
   if (name === 'remove-shape') { mutate(() => removeShape(ws, el.dataset.id, el.dataset.shape, actor())); return; }
   if (name === 'add-column') { mutate(() => addColumn(ws, el.dataset.id, document.querySelector('#column-name')?.value || '', actor())); return; }
   if (name === 'add-row') { mutate(() => addRow(ws, el.dataset.id, (document.querySelector('#row-cells')?.value || '').split(','), actor())); return; }
+  if (name === 'archive-page') {
+    const on = el.dataset.on === '1';
+    const id = el.dataset.id;
+    document.activeElement?.blur?.();
+    if (mutate(() => archivePage(ws, id, on, actor()))) {
+      if (on) { ui.articleId = ''; toast(L('페이지를 보관했습니다. 작업 공간 정보의 "보관한 페이지"에서 되살립니다.', 'The page is archived. Bring it back from "Archived pages" in the workspace details.')); }
+      else { ui.articleId = id; toast(L('페이지를 되살렸습니다.', 'The page is back.')); }
+      paint();
+    }
+    return;
+  }
   if (name === 'restore-trashed') { mutate(() => { restoreTrashed(ws, el.dataset.id, actor()); ui.articleId = el.dataset.id; }); return; }
   if (name === 'purge-page') { mutate(() => { purgePage(ws, el.dataset.id, actor()); if (ui.articleId === el.dataset.id) ui.articleId = ''; }); return; }
   if (name === 'delete-page-comment') { mutate(() => deletePageComment(ws, el.dataset.id, el.dataset.comment, actor())); return; }
@@ -4096,7 +4097,7 @@ function onAction(el) {
   if (name === 'search-tab') { ui.searchTab = el.dataset.id || 'all'; paint(); document.querySelector('#view')?.scrollTo?.(0, 0); return; }
   if (name === 'open-hit') { openHit(el.dataset); return; }
   if (name === 'focus-search') {
-    const box = document.querySelector(ui.view === 'issues' ? '#issue-query' : '#quick-search');
+    const box = document.querySelector(ui.view === 'issues' ? '#issue-filter-text' : '#quick-search');
     box?.focus();
     box?.select?.();
     return;
@@ -4167,8 +4168,7 @@ function onAction(el) {
       const filter = (host?.filters || []).find((entry) => entry.id === item.filterId);
       if (host && filter) {
         ws.activeProjectId = host.id;
-        ui.query = filter.query;
-        ui.quick = filter.query;
+        setListFilter(conditionsOf(filter), filter.id, host.id);
         ui.view = 'issues';
         ui.issueId = null;
       }
@@ -4569,7 +4569,7 @@ function onAction(el) {
   if (name === 'release') { mutate(() => releaseVersion(ws, current.id, el.dataset.id, el.dataset.on === '1', actor())); return; }
   if (name === 'run-filter') {
     const filter = current.filters.find((item) => item.id === el.dataset.id);
-    if (filter) { ui.query = filter.query; ui.quick = filter.query; ui.view = 'issues'; paint(); }
+    if (filter) { setListFilter(conditionsOf(filter), filter.id); ui.view = 'issues'; paint(); }
     return;
   }
   if (name === 'delete-filter') { mutate(() => deleteFilter(ws, current.id, el.dataset.id, actor())); return; }
@@ -4578,10 +4578,19 @@ function onAction(el) {
     if (filter) mutate(() => updateFilter(ws, current.id, filter.id, { shared: filter.shared === false }, actor()));
     return;
   }
-  if (name === 'update-filter-query') {
-    if (ui.query) mutate(() => updateFilter(ws, current.id, el.dataset.id, { query: ui.query }, actor()));
+  if (name === 'update-filter-conditions') {
+    const { conditions } = issueFilterState(context(), current.id);
+    if (Object.keys(conditions).length) mutate(() => updateFilter(ws, current.id, el.dataset.id, { conditions }, actor()));
     return;
   }
+  if (name === 'bulk-due-clear') {
+    const ids = [...ui.selected];
+    let count = 0;
+    if (mutate(() => { count = bulkChange(ws, current.id, ids, 'due', '', actor()); })) toast(L(`이슈 ${count}개의 기한을 지웠습니다.`, `Cleared the due date of ${count} issue(s).`));
+    return;
+  }
+  if (name === 'filter-more') { ui.filterMore = !ui.filterMore; paint(); return; }
+  if (name === 'filter-clear') { setListFilter({}); paint(); return; }
   if (name === 'subscribe-filter') { ui.modal = { kind: 'filter-subscribe', filterId: el.dataset.id }; paint(); return; }
   if (name === 'unsubscribe-filter') {
     const admin = isWorkspaceAdmin(ws.users.find((user) => user.id === actor())) || allowed(ws, current, actor(), 'admin');
@@ -4712,6 +4721,20 @@ function onChange(event) {
     if (ui.status?.setup && el.closest('#server-form')) return;
     ui.modal = { kind: 'login', next: 'gate' }; paint(); return;
   }
+  if (el.dataset.filterField) {
+    if (el.value === '__keep__') return;
+    const { conditions, filterId } = issueFilterState(context());
+    setListFilter({ ...conditions, [el.dataset.filterField]: el.value ? [el.value] : [] }, filterId);
+    paint();
+    return;
+  }
+  if (el.dataset.choose === 'saved-filter') {
+    const filter = (project()?.filters || []).find((item) => item.id === el.value);
+    if (filter) setListFilter(conditionsOf(filter), filter.id);
+    else setListFilter(issueFilterState(context()).conditions, '');
+    paint();
+    return;
+  }
   if (el.dataset.facet) {
     ui.screenFind = ui.screenFind || {};
     ui.screenFind[ui.view] = { ...(ui.screenFind[ui.view] || {}), [el.dataset.facet]: el.value };
@@ -4838,6 +4861,11 @@ function onChange(event) {
   if (el.dataset.choose === 'user') return;
   if (el.dataset.choose === 'board') { ui.boardId = el.value; paint(); return; }
   if (el.dataset.choose === 'swimlane') { ui.swimlane = el.value; paint(); return; }
+  if (el.dataset.choose === 'card-color' && current) {
+    const boardId = ui.boardId || current.boards[0]?.id;
+    mutate(() => setBoardCardColor(ws, current.id, boardId, el.value, actor()));
+    return;
+  }
   if (el.dataset.module) {
     // Turning a module on or off changes the company's program: the administrator's.
     if (!isWorkspaceAdmin(ws.users.find((user) => user.id === actor()))) { el.checked = !el.checked; toast(L('관리자 계정으로 로그인해야 합니다.', 'Sign in with the administrator account.')); return; }
@@ -4869,7 +4897,7 @@ function onChange(event) {
     mutate(() => { current.screen = { create: ['summary', ...fields] }; });
     return;
   }
-  if (el.dataset.choose === 'gadget' && el.value && current) { const type = el.value; mutate(() => addGadget(current, type)); return; }
+  if (el.dataset.choose === 'gadget' && el.value && current) { const [type, filterId] = el.value.split(':'); mutate(() => addGadget(current, type, filterId || '')); return; }
   if (el.dataset.bulk === 'status' && el.value && current) {
     const statusId = el.value;
     const ids = [...ui.selected];
@@ -4931,6 +4959,21 @@ function onChange(event) {
       toast(L(`이슈 ${ids.length}개를 옮겼습니다.`, `Moved ${ids.length} issues.`));
       paint();
     }
+    return;
+  }
+  if (['type', 'resolution', 'due'].includes(el.dataset.bulk) && current && (el.value || el.dataset.bulk === 'due')) {
+    // Issue type, resolution or due date on every chosen issue (store.js bulkChange).
+    const field = el.dataset.bulk;
+    const value = field === 'due' ? fromDateInput(el.value) : el.value === '-' ? '' : el.value;
+    const ids = [...ui.selected];
+    let count = 0;
+    if (mutate(() => { count = bulkChange(ws, current.id, ids, field, value, actor()); })) toast(L(`이슈 ${count}개를 바꿨습니다.`, `Changed ${count} issue(s).`));
+    return;
+  }
+  if (el.dataset.bulk === 'watch' && el.value && current) {
+    const on = el.value === 'on';
+    const ids = [...ui.selected];
+    if (mutate(() => { for (const id of ids) setWatching(ws, current.id, id, actor(), on); })) toast(on ? L(`이슈 ${ids.length}개를 관찰합니다.`, `Watching ${ids.length} issue(s).`) : L(`이슈 ${ids.length}개의 관찰을 그만둡니다.`, `Stopped watching ${ids.length} issue(s).`));
     return;
   }
   if (el.dataset.bulk === 'assignee' && current) {
@@ -5077,6 +5120,7 @@ function onChange(event) {
 
 function onInput(event) {
   if (event.target?.id === 'nav-ws-name') { ui.wsDraft = event.target.value; return; }
+  if (event.target?.id === 'nav-ws-template') { ui.wsTemplate = event.target.value; return; }
   const el = event.target;
   // The background speed works on the start page before signing in; the rest waits for it.
   if (!ui.loginUser && el.dataset?.bg !== 'speed' && el.dataset?.bg !== 'transparency') return;
@@ -5092,7 +5136,7 @@ function onInput(event) {
     settings.backgroundSpeed = backgroundSpeed(el.value);
     settings.backgroundSpeedScale = 100;
     const out = el.parentElement?.querySelector('output');
-    if (out) out.textContent = String(settings.backgroundSpeed);
+    if (out) out.textContent = `${settings.backgroundSpeed}%`;
     saveSettings();
     return;
   }
@@ -5108,7 +5152,18 @@ function onInput(event) {
     }
     return;
   }
-  if (el.id === 'issue-query') { ui.query = el.value; return; }
+  if (el.id === 'issue-filter-text') {
+    const { conditions, filterId } = issueFilterState(context());
+    setListFilter({ ...conditions, text: el.value }, filterId);
+    paint();
+    const box = document.querySelector('#issue-filter-text');
+    if (box) {
+      box.focus();
+      const end = box.value.length;
+      box.setSelectionRange?.(end, end);
+    }
+    return;
+  }
   if (el.id === 'template-find') { filterTemplates(el.value); return; }
   if (el.id === 'screen-find') {
     ui.screenFind = ui.screenFind || {};
@@ -5246,9 +5301,10 @@ function openHit(hit) {
   }
 }
 
-function looksLikeWql(text) {
-  const raw = String(text || '').trim();
-  return /[=<>~]/.test(raw) || /\b(and|or|not|in|is|order)\b/i.test(raw);
+/** The issue list's filter of a project (the open one unless named): its conditions and the saved filter in use. */
+function setListFilter(conditions, filterId = '', projectId = project()?.id) {
+  if (!projectId) return;
+  ui.issueFilters = { ...(ui.issueFilters || {}), [projectId]: { conditions: cleanFilter(conditions), filterId } };
 }
 
 /** The search screen with these words searched (empty: just the screen, ready for typing). */
@@ -5262,13 +5318,6 @@ function openSearch(text) {
   const box = document.querySelector('#global-search');
   box?.focus();
   box?.select?.();
-}
-
-function searchFrom(text) {
-  const raw = text.trim();
-  if (!raw) return '';
-  if (looksLikeWql(raw)) return raw;
-  return `text ~ "${raw.replace(/"/g, '')}"`;
 }
 
 function mount() {
@@ -5849,17 +5898,9 @@ function runShortcut(hit, event) {
     return;
   }
   if (hit.id === 'run-search') {
-    // Plain words in the toolbar box search everything; WQL goes to the issue list.
-    if (event.target.id === 'quick-search' && !looksLikeWql(event.target.value)) {
-      event.target.blur();
-      openSearch(event.target.value);
-      return;
-    }
-    if (event.target.id === 'quick-search') ui.query = searchFrom(event.target.value);
-    else ui.query = event.target.value;
-    ui.view = 'issues';
+    // Words in the toolbar box search everything.
     event.target.blur();
-    paint();
+    openSearch(event.target.value);
     return;
   }
   if (hit.id === 'go') {

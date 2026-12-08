@@ -111,25 +111,25 @@ This is a hands-on course: you learn MyWorkspace by using it on the **Online sho
 
 **Check**: the **Activity** tab of the bottom panel shows "commented on".
 
-## 6. The issue list and queries
+## 6. The issue list and filters
 
-**Goal**: see just the issues you want and keep a query you use often.
+**Goal**: see just the issues you want and keep conditions you use often as a filter.
 
-1. Open **This project → Issues**. Click a column title to sort and narrow the list with the drop-downs (type, status, priority, assignee).
+1. Open **This project → Issues**. Click a column title to sort.
 
 ![The issue list](../assets/guide/issues.en.jpg)
 
-2. Write `assignee = currentUser() AND status != Done` in the query box and press Enter. Only your unfinished issues stay.
+2. In the filter bar above the list pick **Type: Bug** and **Progress: Not done**. Only unfinished bugs stay. The choices come from the issues entered; the number in brackets is how many have it.
 
-![A query for my issues](../assets/guide/wql-mine.en.jpg)
+![A filter for open bugs](../assets/guide/filter-bugs.en.jpg)
 
-3. Change the query to `type = bug AND priority >= high` to see urgent bugs.
+3. Also pick **Priority: High** to see just the urgent bugs. **Assignee: Me** gives the issues assigned to you. Due dates, sprints, components and more are under **More**, and **Clear** removes every condition.
 4. Choose **Status** under **Group by** to split the list by status.
-5. Keep the query under a name (such as `Urgent bugs`) in **Filters** on the left.
+5. **Save as filter** names the current conditions (such as `Urgent bugs`); they are gathered in **Filters** on the left.
 
 ![Filters](../assets/guide/filters.en.jpg)
 
-**Check**: clicking the filter applies the same query again. The **WQL guide** explains the query language.
+**Check**: choosing it under **Saved filter** at the front of the bar, or clicking it on **Filters**, applies the same conditions again.
 
 **Subscribe**: the **bell** on a filter's row subscribes to it. Every hour, day, week or month at the time you choose, the matching issues arrive as a **notification** (and as a mail when mail is set up); clicking it opens the filter's issue list. Sending to one of your teams gives each member only the issues they may see. A subscription runs while the subscriber's program is open; a time missed while it was closed is sent once when it opens next.
 
@@ -272,7 +272,7 @@ This is a hands-on course: you learn MyWorkspace by using it on the **Online sho
 
 ![Workspaces and pages](../assets/guide/knowledge.en.jpg)
 
-4. In the format bar choose **Insert issues → Query list** with `SHOP` and `status != done`. **Preview** shows the unfinished issues as a table.
+4. In the format bar choose **Insert issues → Issue list**, the project `SHOP` and **Issues not done**, then insert. **Preview** shows the unfinished issues as a table.
 5. Select a sentence to **comment** on it, and call a colleague with `@Name`.
 6. Link the `Shop docs` workspace from the project's **Documents & files → Link a document → Workspaces** so the project's people find it at once.
 
@@ -301,11 +301,11 @@ On an issue's **Links** tab, **Web links** attach web addresses (a design, a log
 
 **Reports → Time in status** shows the average days issues stay in each status and each issue's days — the place to find where work stalls. **Clone** opens a dialog to change the summary and choose whether the sub-tasks and links come along. Changing **State and place → Workspace** on a page's panel moves the page and the pages under it to another workspace. Choosing several issues in the issue list lets the bar below flag, archive or delete them together.
 
-When finished work piles up, **Project settings → Archive finished issues…** puts away finished issues nobody touched for a while, with their sub-tasks (one issue: **Issue actions → Archive**). Archived issues leave boards, lists, reports and search, and come back from **Archived issues** on the left. An issue assigned to you that is due tomorrow or today, or overdue, sends one **notification**; turn it off at the top of **Notifications → Notification settings**. A saved filter is seen by the rest of the project only when **Share** is on (off: only you); the buttons on its row share it later or replace its query with the current one.
+When finished work piles up, **Project settings → Archive finished issues…** puts away finished issues nobody touched for a while, with their sub-tasks (one issue: **Issue actions → Archive**). Archived issues leave boards, lists, reports and search, and come back from **Archived issues** on the left. An issue assigned to you that is due tomorrow or today, or overdue, sends one **notification**; turn it off at the top of **Notifications → Notification settings**. A saved filter is seen by the rest of the project only when **Share** is on (off: only you); the buttons on its row share it later or replace its conditions with the issue list's current ones.
 
-Flag an issue whose work is held up with **Issue actions → Flag as held up** (or the right-click menu); its card and row turn red, and WQL `flagged = true` gathers them. On **Components**, give a component a lead and turn on **Give new unassigned issues to the lead**; **Project settings → Default assignee → The project lead** sends the rest to the project lead. **Watch the workspace** on a workspace's panel brings notices of its new pages, changes and comments; a page's **Viewed by** shows who read it how often, and the workspace shows its **Most viewed** pages.
+Flag an issue whose work is held up with **Issue actions → Flag as held up** (or the right-click menu); its card and row turn red, and **More → Flagged: Yes** in the issue list gathers them. On **Components**, give a component a lead and turn on **Give new unassigned issues to the lead**; **Project settings → Default assignee → The project lead** sends the rest to the project lead. **Watch the workspace** on a workspace's panel brings notices of its new pages, changes and comments; a page's **Viewed by** shows who read it how often, and the workspace shows its **Most viewed** pages.
 
-To keep some issues to certain people, make **security levels** under **Project settings → Security levels** (roles, teams, people, reporter, assignee) and choose one under **Security level** in the issue's **Status and people** box. Sub-tasks follow their parent, and project administrators always see every issue. In WQL, `security = "name"` finds them.
+To keep some issues to certain people, make **security levels** under **Project settings → Security levels** (roles, teams, people, reporter, assignee) and choose one under **Security level** in the issue's **Status and people** box. Sub-tasks follow their parent, and project administrators always see every issue. The issue list's **More → Security level** finds them.
 
 ## 16. Export and print
 
@@ -346,7 +346,7 @@ To keep some issues to certain people, make **security levels** under **Project 
 - Make real **teams** and **projects** and give people access (View, Edit, Lead).
 - Fit the management methods, workflow and automation rules to your company in the project settings.
 - Keep documents the company shares in the **Company** or a team's tab of **Documents**, and link them from projects on **Documents & files**.
-- The **User's guide** has the details; the **WQL guide** has the query language.
+- The **User's guide** has the details.
 - **Start the tutorial** on the start page shows the same path as hints in the corner of the window (the administrator starts it).
 
 ### Common mistakes

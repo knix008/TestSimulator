@@ -106,8 +106,11 @@ await cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, devi
 const click = (selector) => `const el = document.querySelector(${JSON.stringify(selector)}); if (el) el.click(); await new Promise((r) => setTimeout(r, 700)); return Boolean(el);`;
 const go = (view) => `const el = document.querySelector('[data-action="go"][data-view="${view}"]'); if (!el) return false; el.click(); await new Promise((r) => setTimeout(r, 900)); return true;`;
 const wait1 = 'await new Promise((r) => setTimeout(r, 900)); return true;';
-/** Types a query into the issue screen's query box and runs it. */
-const query = (text) => `${go('issues').replace(' return true;', '')} const box = document.querySelector('#issue-query'); if (!box) return false; box.value = ${JSON.stringify(text)}; box.dispatchEvent(new Event('input', { bubbles: true })); box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); ${wait1}`;
+/** Opens the issue list and picks conditions in its filter bar: [[field, value], …]. */
+const pick = (pairs) => `${go('issues').replace(' return true;', '')} for (const [field, value] of ${JSON.stringify(pairs)}) { const box = document.querySelector('select[data-filter-field="' + field + '"]'); if (!box) return false; box.value = value; box.dispatchEvent(new Event('change', { bubbles: true })); await new Promise((r) => setTimeout(r, 300)); } ${wait1}`;
+const unpick = click('[data-action="filter-clear"]');
+/** Picks how the open board colours its cards. */
+const cardColors = (mode) => `const box = document.querySelector('select[data-choose="card-color"]'); if (!box) return false; box.value = ${JSON.stringify(mode)}; box.dispatchEvent(new Event('change', { bubbles: true })); ${wait1}`;
 /** Opens the first issue of the issue list (or the one with this key). */
 const openIssue = (key = '') => `${go('issues').replace(' return true;', '')} const rows = [...document.querySelectorAll('#view [data-action="open-issue"]')]; const pick = ${JSON.stringify(key)} ? rows.find((row) => row.innerText.includes(${JSON.stringify(key)})) || rows[0] : rows[0]; if (!pick) return false; pick.click(); ${wait1}`;
 /** Searches everything for a word. */
@@ -120,10 +123,22 @@ const SHOTS = [
   { id: 'shell', steps: [go('board')] },
   { id: 'home', steps: [go('home')] },
   { id: 'board', steps: [go('board'), click('#view [data-card]')] },
+  // "Another background" changes only the background: the start page keeps its scroll place. For checking only.
+  { id: 'bg-shuffle', check: true, steps: [click('[data-action="menubar-home"]'), `document.querySelector('[data-card="background"]')?.scrollIntoView({ block: 'end' }); await new Promise((r) => setTimeout(r, 600)); const tops = () => [...document.querySelectorAll('*')].filter((el) => el.scrollTop > 0).map((el) => (el.id || el.className) + ':' + el.scrollTop).join(' ') + ' win:' + scrollY; const before = tops(); for (let i = 0; i < 3; i += 1) { document.querySelector('[data-action="shuffle-background"]').click(); await new Promise((r) => setTimeout(r, 700)); } const after = tops(); console.log('scroll before', before, '| after', after); return before === after;`], back: true },
+  // The background card's sliders at their ends (speed 100, transparency 90): for checking only.
+  { id: 'bg-sliders', check: true, steps: [click('[data-action="menubar-home"]'), `for (const [kind, value] of [['speed', 100], ['transparency', 90]]) { const box = document.querySelector('input[data-bg="' + kind + '"]'); if (!box) return false; box.value = String(value); box.dispatchEvent(new Event('input', { bubbles: true })); } document.querySelector('[data-card="background"]')?.scrollIntoView({ block: 'end' }); await new Promise((r) => setTimeout(r, 700)); return true;`], back: true },
+  // Card colours by priority (a project administrator picks them on the board).
+  { id: 'board-colors', steps: [go('board'), cardColors('priority')], after: cardColors('none') },
+  // A dashboard gadget with a saved filter's issues: for checking only.
+  { id: 'dashboard-filter', check: true, steps: [go('dashboard'), `const box = document.querySelector('select[data-choose="gadget"]'); const option = box && [...box.options].find((item) => item.value.startsWith('filter:')); if (!option) return false; box.value = option.value; box.dispatchEvent(new Event('change', { bubbles: true })); await new Promise((r) => setTimeout(r, 900)); document.querySelector('#view .card-grid > :last-child, #view [data-card]:last-of-type')?.scrollIntoView({ block: 'end' }); return true;`] },
+  // A new workspace from the software-development template, made in the left panel: for checking only.
+  { id: 'space-template', check: true, steps: [`document.querySelector('[data-action="ws-create-start"]')?.click(); await new Promise((r) => setTimeout(r, 500)); const name = document.querySelector('#nav-ws-name'); const kind = document.querySelector('#nav-ws-template'); if (!name || !kind) return false; name.value = 'Template check'; name.dispatchEvent(new Event('input', { bubbles: true })); kind.value = 'software'; kind.dispatchEvent(new Event('input', { bubbles: true })); await new Promise((r) => setTimeout(r, 300)); document.querySelector('[data-action="create-workspace"]').click(); await new Promise((r) => setTimeout(r, 1200)); return true;`] },
+  // The chat window with a one-to-one room open: for checking the composer only.
+  { id: 'talk-room', check: true, page: 'path:chat.html', width: 980, height: 720, steps: [`document.querySelector('[data-pane="people"]')?.click(); await new Promise((r) => setTimeout(r, 900)); const talk = document.querySelector('[data-action="direct"]'); if (!talk) return false; talk.click(); await new Promise((r) => setTimeout(r, 1500)); const box = document.querySelector('#draft'); if (box) { box.value = 'Hello'; box.dispatchEvent(new Event('input', { bubbles: true })); } return Boolean(document.querySelector('.composer'));`] },
   { id: 'backlog', steps: [go('backlog')] },
   { id: 'roadmap', steps: [go('roadmap')] },
   { id: 'issues', steps: [go('issues')] },
-  { id: 'wql', steps: [go('issues'), `const box = document.querySelector('#quick-search'); if (!box) return false; box.value = 'status != Done ORDER BY priority DESC'; box.dispatchEvent(new Event('input', { bubbles: true })); box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); await new Promise((r) => setTimeout(r, 900)); return true;`] },
+  { id: 'issue-filter', steps: [go('issues'), click('[data-action="filter-more"]')], after: click('[data-action="filter-more"]') },
   { id: 'reports', steps: [go('reports')] },
   // Requirements traceability and test management (the shop example has a small specification and a test run).
   // "check: true" pictures are not in the guide; take them with --only=… --out=… to look at those screens.
@@ -165,7 +180,7 @@ const SHOTS = [
   // All three panels folded: the side panels keep their titles written top to bottom, the bottom panel a bar.
   { id: 'folded', check: true, steps: [go('board'), click('[data-action="toggle-panel"][data-id="left"]'), click('[data-action="toggle-panel"][data-id="right"]'), click('[data-action="toggle-panel"][data-id="bottom"]')], after: `for (const id of ['left', 'right', 'bottom']) { document.querySelector('#menubar [data-action="toggle-panel"][data-id="' + id + '"]')?.click(); await new Promise((r) => setTimeout(r, 300)); } return true;` },
   { id: 'calendar', steps: [go('calendar')] },
-  // ── pictures the guides, the tutorial document and the WQL guide place in their text
+  // ── pictures the guides, and the tutorial document place in their text
   { id: 'examples', steps: [click('[data-action="menubar-home"]'), 'document.querySelector(\'[data-card="examples"]\')?.scrollIntoView({ block: "start" }); await new Promise((r) => setTimeout(r, 700)); return true;'], back: true },
   { id: 'teams', steps: [go('teams')] },
   { id: 'projects', steps: [go('projects')] },
@@ -186,12 +201,8 @@ const SHOTS = [
   { id: 'theme', steps: [click('[data-action="theme-menu"]')], after: closeAll },
   { id: 'audit', steps: [go('audit')] },
   { id: 'filters', steps: [go('filters')] },
-  // The query language: one picture per kind of query.
-  { id: 'wql-mine', steps: [query('assignee = currentUser() AND status != Done')] },
-  { id: 'wql-bugs', steps: [query('type = bug AND priority >= high')] },
-  { id: 'wql-text', steps: [query('text ~ 결제 ORDER BY updated DESC')] },
-  { id: 'wql-sprint', steps: [query('sprint = openSprints() ORDER BY rank ASC')] },
-  { id: 'wql-error', steps: [query('status = ')] },
+  // The issue list's filter bar: one picture per kind of condition.
+  { id: 'filter-bugs', steps: [pick([['type', 'bug'], ['state', 'open']])], after: unpick },
   { id: 'files', steps: [click('[data-menu="file"]')], after: closeAll },
   { id: 'shortcuts', steps: [click('[data-action="shortcuts"]')], after: closeAll },
   // The tutorial's first step: from the start page, Start the tutorial, confirm, and the coach box shows.
@@ -210,7 +221,9 @@ async function openApp(lang, query = '') {
   // One start-up script at a time (an older one would set the other language again).
   if (initScript) await cdp('Page.removeScriptToEvaluateOnNewDocument', { identifier: initScript });
   initScript = (await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `try { localStorage.setItem('myworkspace-data-url', '${api}'); localStorage.setItem('myworkspace-session', '${token}'); const s = JSON.parse(localStorage.getItem('myworkspace-settings') || '{}'); Object.assign(s, { language: '${lang}', showWelcome: false, showStartPage: false, theme: 'light' }); localStorage.setItem('myworkspace-settings', JSON.stringify(s)); localStorage.setItem('myworkspace-language', '${lang}'); } catch {}` })).result?.identifier || '';
-  await cdp('Page.navigate', { url: `http://127.0.0.1:${webPort}/${query ? `?${query}&lang=${lang}` : ''}` });
+  // "path:chat.html" opens another page of the program (the chat window) instead of a tool of the main one.
+  const target = query.startsWith('path:') ? `${query.slice(5)}?lang=${lang}` : (query ? `?${query}&lang=${lang}` : '');
+  await cdp('Page.navigate', { url: `http://127.0.0.1:${webPort}/${target}` });
   await wait(4500);
   if (!query) await run(`const enter = document.querySelector('[data-action="connect-local"]'); if (enter) { enter.click(); await new Promise((r) => setTimeout(r, 1500)); } const c = document.querySelector('#modal [data-action="modal-cancel"]'); if (c) c.click(); await new Promise((r) => setTimeout(r, 400)); return true;`);
   // The language as a person switches it: the program's own language button, until the File menu reads right.

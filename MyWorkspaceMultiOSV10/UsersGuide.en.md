@@ -26,7 +26,7 @@ The start page opens first. The top card shows the program icon, name, version a
 | Card | What it does |
 | --- | --- |
 | Top bar | **Show the start page at launch**, **Start page settings** (cards and the welcome window), **Auto arrange** |
-| Start | Tutorial, tutorial document, user's guide, WQL guide, examples, enter, welcome window, shortcuts, language, about |
+| Home | Tutorial, tutorial document, user's guide, examples, enter, welcome window, shortcuts, language, about |
 | Projects | Projects you take part in. Click one to go in |
 | Examples | 15 software, 10 business and 10 service examples. A card replaces the workspace with that example (administrator only) |
 | Background | Moving backgrounds, speed, random at start, change automatically |
@@ -52,7 +52,7 @@ After signing in you get the work window: from the top, the menu bar, the toolba
 
 | Part | What is there |
 | --- | --- |
-| Menu bar | Start, File, Edit, View, Issue, Plan, Chatting, Help, Administrator, the open project's name. On the right, just left of Minimize: the **left · bottom · right panel** buttons, **language**, **theme** (▾ for the list), **settings** and **about** |
+| Menu bar | Home, File, Edit, View, Issue, Plan, Chatting, Help, Administrator, the open project's name. On the right, just left of Minimize: the **left · bottom · right panel** buttons, **language**, **theme** (▾ for the list), **settings** and **about** |
 | Toolbar | Project picker, search box, **magnifier** (search everything), go to an issue (Ctrl+K), print, new issue, notifications, Chatting, who is signed in, sign out |
 | Left panel | **Company** (teams, projects, planner, documents, work calendar, cross-project plan), **Workspaces** (workspaces and their page trees), **My work** (my teams, my projects), **This project** (the open project's screens), **Administrator menu** |
 | Right panel | Details and properties of the chosen issue, document, page or workspace |
@@ -182,7 +182,21 @@ What people need to know goes on the **pages** of **workspaces**. A workspace be
 
 The **Workspaces** section on the left lists every workspace you may see; the arrow in front folds its page tree. Press **New workspace** (or the **+** on the section title), type a name and press Enter.
 
+Pick a **Template** under the name box and the workspace starts with pages: a **Home** page with the template's pages under it.
+
+- **Blank**: no pages.
+- **Team space**: team home, meeting notes, decision log, onboarding, OKRs
+- **Knowledge base**: how-to, FAQ, runbook, policy, training
+- **Software development**: product roadmap, technical design, architecture decision record, release notes, retrospective
+- **Project management**: project plan, status report, risk register, decision log, project closure
+- **Requirements & testing**: requirements specification, traceability matrix, test plan, test case specification, test summary report
+- **Marketing**: campaign plan, content calendar, customer interview, competitor analysis
+
+The pages are written in the screen language, and the home page always lists the pages under it.
+
 Click a workspace's name for its home in the middle and **Workspace properties** on the right: change the name, description and **who sees it** (the whole company or one team), see the **projects that link it**, restore or delete pages from the **trash**, and delete the workspace. Its maker and the administrator change the properties.
+
+A page you are done with can be **archived** instead of deleted. **Archive** at the top of a page takes it and the pages under it out of the page tree and search. An archived page still opens from a link, read-only; open it from **Archived pages** in the workspace properties and press **Unarchive** to put it back where it was. Whoever may edit the page archives and unarchives it.
 
 ### Making pages
 
@@ -194,7 +208,7 @@ The **+** on a workspace row makes a page; the **+** on a page row makes a child
 
 A page opens **ready to write** and **saves itself** (Ctrl+S saves at once). **Preview** shows it as readers see it. The format bar has headings, bold, lists, tables, a table of contents, child pages, **Insert issues**, **Mention**, images and files.
 
-- **Insert issues**: one issue (`PAY-12`) becomes a chip with its status; a query list (a project and WQL such as `status != done`) becomes a table. Both are live.
+- **Insert issues**: one issue (`PAY-12`) becomes a chip with its status; an issue list (a project and a ready-made list such as "Issues not done", or a saved filter) becomes a table. Both are live.
 - **Mentions**: type `@` and choose a person to notify them.
 - **Earlier versions**: **Compare** in the page details shows removed lines in red and added lines in green.
 
@@ -238,7 +252,19 @@ On **Links**, link to other issues as **blocks**, **relates to**, **duplicates**
 
 ### The issue list
 
-On **Issues**, click a column title to sort and change the status or assignee of several issues at once. Narrow the list with the search box and the drop-downs, and write WQL in the query box (see the WQL guide). **Group by** splits the list by status, assignee and more.
+**Issues** is a list. Click a column title to sort; **Group by** splits the list by status, assignee and more.
+
+Select several issues and a bulk-change bar appears above the list. Besides status, assignee, priority, sprint, fix version and component it changes the **type**, the **resolution** (including back to **Unresolved**) and the **due date** (pick a date or **Clear due date**) of all of them at once, and turns **watching** on or off. Sub-tasks keep their type, and issues you may not change stay as they were.
+
+Pick conditions in the **filter bar** above the list and the list narrows at once. There is no syntax to learn.
+
+- The choices come from **the issues entered** in the project: only labels, people, statuses, components, versions and sprints in use appear, and the number in brackets is how many issues have that value.
+- Always in the bar: type, progress (not done/done), status, priority, assignee (with **Me** and **None**), label, and **Find by words** (key, summary, description, comments).
+- **More** adds reporter, component, fix/affects version, sprint (with the active sprint), epic, parent, assignee's team, linked issue, due (overdue, today, within 7 days…), created and updated (today, last 7/30/90 days), flagged, votes, watching, security level, time limit (SLA) and the requirement and test conditions. Conditions the data does not have are not shown.
+- Different conditions must all hold; **Clear** removes them all.
+- **Save as filter** names the current conditions. Choosing it under **Saved filter** at the front applies it again; after changing the conditions, **Update filter** stores the new ones in it.
+
+![The filter bar](assets/guide/issue-filter.en.jpg)
 
 ![The issue list](assets/guide/issues.en.jpg)
 
@@ -251,6 +277,10 @@ On **Issues**, click a column title to sort and change the status or assignee of
 A Scrum board shows the active sprint's issues; a Kanban board shows all issues. Drag a card to another column to change its status. Click a card once to show it in the right and bottom panels; **double-click** to open it.
 
 ![The Scrum board](assets/guide/board.en.jpg)
+
+Pick **Card colours** for a colour stripe on the left of each card, by **priority**, **type**, **assignee** or **epic**; a card without that value has no stripe. Each board keeps its own choice, set by a project administrator.
+
+![Cards coloured by priority](assets/guide/board-colors.en.jpg)
 
 ### Backlog and sprints
 
@@ -331,7 +361,7 @@ The toolbar's **magnifier** (Ctrl+Shift+F) finds projects, issues, workspaces, p
 
 ![Search everything](assets/guide/search.en.jpg)
 
-Words typed in the toolbar's search box with Enter open the same search; WQL such as `status = done` opens the issue list.
+Words typed in the toolbar's search box with Enter open the same search.
 
 ## Notifications and Chatting
 
@@ -343,7 +373,7 @@ The toolbar's **Chatting** button opens MyWorkspace Chatting: talk with one or m
 
 ## Reviewing the work
 
-**Dashboard**: add or remove gadgets (my issues, activity, sprint, distribution, created vs resolved). Move a gadget card with its three lines (≡) and resize it with the triangle of dots in its corner.
+**Dashboard**: add or remove gadgets (my issues, activity, sprint, distribution, created vs resolved, filter results). Under **Filter results** in **Add a gadget**, pick a saved filter for a gadget that shows up to eight of its issues; **See all N issues** at its foot applies the filter to the issue list. Move a gadget card with its three lines (≡) and resize it with the triangle of dots in its corner.
 
 ![The dashboard](assets/guide/dashboard.en.jpg)
 
@@ -351,7 +381,7 @@ The toolbar's **Chatting** button opens MyWorkspace Chatting: talk with one or m
 
 ![Reports](assets/guide/reports.en.jpg)
 
-**Filters** keep issue queries by name. **Health** points out sub-tasks without parents, done without resolution, overdue and blocked issues.
+**Filters** keep the conditions picked in the issue list by name; each filter shows its conditions in words. **Health** points out sub-tasks without parents, done without resolution, overdue and blocked issues.
 
 ![Filters](assets/guide/filters.en.jpg)
 

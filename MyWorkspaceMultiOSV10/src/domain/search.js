@@ -96,7 +96,7 @@ export function searchAll(ws, text, userId) {
     for (const page of ws.articles || []) {
       // A page in a workspace the person sees, or one a project of theirs links.
       const space = spaces.get(page.spaceId) || (canReadPage(ws, page, userId) ? allSpaces.get(page.spaceId) : null);
-      if (!space || space.archived || !canReadPage(ws, page, userId)) continue;
+      if (!space || space.archived || page.archived || !canReadPage(ws, page, userId)) continue;
       if (matches(terms, page.title, page.body, (page.labels || []).join(' '))) {
         groups.pages.push({ kind: 'pages', id: page.id, spaceId: space.id, title: page.title, text: snippet(page.body, terms), place: space.name, pageKind: page.kind || 'page', at: page.updated || '' });
       }

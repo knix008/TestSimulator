@@ -1,6 +1,6 @@
 # 구조
 
-MyWorkspace는 Vite로 묶는 브라우저 화면과 Tauri 2 데스크톱 껍질입니다. 이슈의 규칙과 질의는 `src/domain` 에 있고, 화면은 그 결과를 그리기만 합니다. 테스트는 Node로 도메인을 직접 불러옵니다.
+MyWorkspace는 Vite로 묶는 브라우저 화면과 Tauri 2 데스크톱 껍질입니다. 이슈의 규칙과 필터는 `src/domain` 에 있고, 화면은 그 결과를 그리기만 합니다. 테스트는 Node로 도메인을 직접 불러옵니다.
 
 ## 화면
 
@@ -38,7 +38,7 @@ MyWorkspace는 Vite로 묶는 브라우저 화면과 Tauri 2 데스크톱 껍질
 
 장애와 서비스 요청의 기한은 우선순위에 따라 4, 8, 24, 72, 120시간입니다. 열려 있고 기한을 넘기면 `breached`, 기한 안에 닫히면 `met`, 기한을 넘겨 닫히면 `missed` 입니다.
 
-질의 언어는 WQL입니다. `src/domain/query.js` 가 구문 분석과 실행을 맡습니다.
+이슈 고르기는 미리 준비된 조건입니다. `src/domain/issue-filter.js` 가 조건 객체(`{ type: ['bug'], state: ['open'], assignee: ['me'] }`)를 이슈에 맞춰 보고(`runFilter`), 고를 값은 입력된 이슈에서 모읍니다(`filterOptions`). 저장한 필터와 대기열은 `conditions` 로 저장합니다(조건이 없던 기본 필터와 대기열은 `upgradeConditions` 가 같은 id의 기본 조건을 줍니다). 페이지의 이슈 목록은 `type=bug; state=open` 한 줄로 남습니다(`filterToText`/`filterFromText`). 화면은 `src/ui/issuefilter.js` 입니다.
 
 ## 회사, 팀, 과제, 페이지
 
@@ -93,4 +93,4 @@ MyWorkspace는 Vite로 묶는 브라우저 화면과 Tauri 2 데스크톱 껍질
 
 ## 설명서
 
-사용 설명서(`UsersGuide*.md`), 튜토리얼 문서(`docs/Tutorial*.md`), WQL 설명서(`docs/WQL*.md`)의 그림은 본문 안, 설명하는 문단 바로 아래에 있습니다. 한 줄짜리 그림 줄 `![캡션](assets/guide/<id>.<ko|en>.jpg)`(docs 안에서는 `../assets/...`)을 `figures.js` 의 `extractFigures`/`placeFigures` 가 그 자리의 그림으로 바꿉니다. 같은 경로라 GitHub에서도 그림이 보입니다. 그림은 `npm run guide:shots`(`scripts/guide-shots.mjs`)가 쇼핑몰 예제로 찍습니다. `test/unit/guides.test.js` 는 모든 그림 줄의 파일이 그 언어로 있는지, 그림이 본문 사이에 놓이는지, 튜토리얼의 장마다 그림과 확인이 있는지 봅니다.
+사용 설명서(`UsersGuide*.md`)와 튜토리얼 문서(`docs/Tutorial*.md`)의 그림은 본문 안, 설명하는 문단 바로 아래에 있습니다. 한 줄짜리 그림 줄 `![캡션](assets/guide/<id>.<ko|en>.jpg)`(docs 안에서는 `../assets/...`)을 `figures.js` 의 `extractFigures`/`placeFigures` 가 그 자리의 그림으로 바꿉니다. 같은 경로라 GitHub에서도 그림이 보입니다. 그림은 `npm run guide:shots`(`scripts/guide-shots.mjs`)가 쇼핑몰 예제로 찍습니다. `test/unit/guides.test.js` 는 모든 그림 줄의 파일이 그 언어로 있는지, 그림이 본문 사이에 놓이는지, 튜토리얼의 장마다 그림과 확인이 있는지 봅니다.

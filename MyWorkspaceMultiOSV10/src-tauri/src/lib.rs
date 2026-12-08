@@ -341,10 +341,10 @@ fn open_browser(url: String) -> Result<(), String> {
     Ok(())
 }
 
-/// Document windows (label `doc-<kind>`): the user's guide, the tutorial document and the WQL guide.
+/// Document windows (label `doc-<kind>`): the user's guide and the tutorial document.
 /// Each is an ordinary window with the system title bar and its own taskbar button, not owned by the main
 /// window; its place and size are remembered (window-state.doc-<kind>.json).
-const DOC_KINDS: &[&str] = &["guide", "tutorial", "wql"];
+const DOC_KINDS: &[&str] = &["guide", "tutorial"];
 
 /// Async: on Windows a window created from a synchronous command can deadlock WebView2 (a blank window).
 #[tauri::command]

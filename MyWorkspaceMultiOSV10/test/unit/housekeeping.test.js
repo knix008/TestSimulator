@@ -94,18 +94,18 @@ describe('Due reminders', () => {
 });
 
 describe('Private and shared filters', () => {
-  test('a new filter is private unless shared; the owner shares it and replaces its query', () => {
+  test('a new filter is private unless shared; the owner shares it and replaces its conditions', () => {
     const { ws, project } = workspace();
-    const mine = saveFilter(ws, project.id, { name: 'My bugs', query: 'type = bug' }, 'u2');
+    const mine = saveFilter(ws, project.id, { name: 'My bugs', conditions: { type: ['bug'] } }, 'u2');
     const builtIn = project.filters.find((filter) => !filter.ownerId);
     assert.ok(visibleFilters(project, 'u2').includes(mine));
     assert.ok(!visibleFilters(project, 'u3').includes(mine));
     assert.ok(visibleFilters(project, 'u3').includes(builtIn));
     assert.throws(() => updateFilter(ws, project.id, mine.id, { shared: true }, 'u3'), /permission/);
     assert.throws(() => addSubscription(ws, project.id, mine.id, { teamId: ws.teams[0].id }, 'u2'), /filter-private|permission/);
-    updateFilter(ws, project.id, mine.id, { shared: true, query: 'type = bug AND priority = high' }, 'u2');
+    updateFilter(ws, project.id, mine.id, { shared: true, conditions: { type: ['bug'], priority: ['high'] } }, 'u2');
     assert.ok(visibleFilters(project, 'u3').includes(mine));
-    assert.equal(mine.query, 'type = bug AND priority = high');
+    assert.deepEqual(mine.conditions, { type: ['bug'], priority: ['high'] });
     updateFilter(ws, project.id, mine.id, { shared: false }, 'u1');
     assert.ok(!visibleFilters(project, 'u3').includes(mine), 'an administrator may make it private');
   });

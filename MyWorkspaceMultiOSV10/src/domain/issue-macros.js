@@ -1,7 +1,8 @@
-// Issues shown inside pages: [[issue:PAY-12]] is one issue; [[issues:PAY | status != done]] is a live list
-// from a WQL query. Only issues of projects the reader takes part in are shown.
+// Issues shown inside pages: [[issue:PAY-12]] is one issue; [[issues:PAY | type=bug; state=open]] is a live list
+// of the issues that pass a filter (issue-filter.js, written by the page editor's issue bar, never typed by hand).
+// Only issues of projects the reader takes part in are shown.
 import { participatesIn } from './permissions.js';
-import { runQuery } from './query.js';
+import { filterFromText, runFilter } from './issue-filter.js';
 import { canSeeIssue, projectFor } from './security.js';
 import { workingProject } from './archive.js';
 
@@ -26,8 +27,8 @@ export function findIssueByKey(ws, key, userId) {
 }
 
 /**
- * Reads "PAY | status != done" (or just a query, or just a project key). The project defaults to the
- * page's own project; the query may be empty (then every issue of the project).
+ * Reads "PAY | type=bug; state=open" (or just the conditions, or just a project key). The project defaults to
+ * the page's own project; the conditions may be empty (then every issue of the project).
  */
 export function parseListMacro(source, fallbackProjectId = '') {
   const text = String(source || '').trim();
@@ -38,7 +39,7 @@ export function parseListMacro(source, fallbackProjectId = '') {
   return { key, query, fallbackProjectId };
 }
 
-/** Runs a list macro for a reader: { project, issues, total, error } (error: 'no-project', 'permission' or 'query'). */
+/** Runs a list macro for a reader: { project, issues, total, error } (error: 'no-project' or 'permission'). */
 export function runListMacro(ws, source, user, fallbackProjectId = '', now = Date.now()) {
   const { key, query } = parseListMacro(source);
   const project = key
@@ -46,8 +47,7 @@ export function runListMacro(ws, source, user, fallbackProjectId = '', now = Dat
     : (ws.projects || []).find((item) => item.id === fallbackProjectId);
   if (!project) return { project: null, issues: [], total: 0, error: 'no-project', query };
   if (!participatesIn(ws, project, user?.id)) return { project, issues: [], total: 0, error: 'permission', query };
-  const result = runQuery(ws, projectFor(ws, workingProject(project), user?.id), query, { user, now });
-  if (result.error) return { project, issues: [], total: 0, error: 'query', query };
+  const result = runFilter(ws, projectFor(ws, workingProject(project), user?.id), filterFromText(query), { user, now });
   return { project, issues: result.issues.slice(0, LIST_LIMIT), total: result.issues.length, error: '', query };
 }
 

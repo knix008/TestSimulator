@@ -139,7 +139,7 @@ describe('Issues inside pages', async () => {
   }
 
   test('reads list macros with and without a project key', () => {
-    assert.deepEqual(parseListMacro('PAY | status != done'), { key: 'PAY', query: 'status != done', fallbackProjectId: '' });
+    assert.deepEqual(parseListMacro('PAY | type=bug; state=open'), { key: 'PAY', query: 'type=bug; state=open', fallbackProjectId: '' });
     assert.deepEqual(parseListMacro('PAY'), { key: 'PAY', query: '', fallbackProjectId: '' });
     assert.equal(parseListMacro('type = bug').key, '');
   });
@@ -148,7 +148,7 @@ describe('Issues inside pages', async () => {
     const { ws, me, project, a, user } = withIssues();
     assert.equal(findIssueByKey(ws, a.key.toLowerCase(), me).issue.id, a.id);
     assert.equal(findIssueByKey(ws, a.key, 'u-lee'), null);
-    const list = runListMacro(ws, 'PAY | text ~ "refund"', user);
+    const list = runListMacro(ws, 'PAY | text=refund', user);
     assert.equal(list.error, '');
     assert.deepEqual(list.issues.map((issue) => issue.id), [a.id]);
     assert.equal(runListMacro(ws, 'PAY', user).total, 2);
@@ -159,7 +159,7 @@ describe('Issues inside pages', async () => {
 
   test('writes the macros out as Markdown for exports', () => {
     const { ws, a, user } = withIssues();
-    const text = issueMacrosToMarkdown(ws, `See [[issue:${a.key}]].\n\n[[issues:PAY | text ~ "receipts"]]`, user, '', true);
+    const text = issueMacrosToMarkdown(ws, `See [[issue:${a.key}]].\n\n[[issues:PAY | text=receipts]]`, user, '', true);
     assert.ok(text.includes(`**${a.key}** Refund fails`), text);
     assert.match(text, /\| Key \| Summary \| Status \| Assignee \|/);
     assert.match(text, /Add receipts/);

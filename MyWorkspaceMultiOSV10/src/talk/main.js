@@ -54,6 +54,7 @@ const text = {
     create: '만들기',
     needTwo: '두 명 이상을 고르세요.',
     empty: '대화를 고르거나 사람을 누르세요.',
+    noMessages: '아직 메시지가 없습니다. 첫 메시지를 보내 보세요.',
     placeholder: '메시지를 입력하세요',
     send: '보내기',
     file: '파일',
@@ -131,6 +132,7 @@ const text = {
     create: 'Create',
     needTwo: 'Choose at least two people.',
     empty: 'Choose a talk, or press a person.',
+    noMessages: 'No messages yet. Send the first one.',
     placeholder: 'Write a message',
     send: 'Send',
     file: 'File',
@@ -321,9 +323,9 @@ function threadHtml(notices) {
     <div class="thread-head">${back}<b>${icon(notices ? 'bell' : 'comment')}<span>${esc(title)}</span></b>${invite}</div>
     <div class="messages" id="messages">${messageHtml()}</div>
     <form class="composer">
-      <button type="button" class="quiet" data-action="file" title="${esc(t('file'))}" aria-label="${esc(t('file'))}">${icon('paperclip')}</button>
-      <textarea id="draft" placeholder="${esc(t('placeholder'))}"></textarea>
-      <button type="submit" title="${esc(t('send'))}" aria-label="${esc(t('send'))}">${icon('check')}</button>
+      <button type="button" class="attach" data-action="file" title="${esc(t('file'))}" aria-label="${esc(t('file'))}">${icon('paperclip')}</button>
+      <textarea id="draft" rows="1" placeholder="${esc(t('placeholder'))}"></textarea>
+      <button type="submit" class="send" title="${esc(t('send'))}" aria-label="${esc(t('send'))}">${icon('send')}</button>
       <input id="file" type="file" hidden>
     </form>
   </div>`;
@@ -506,7 +508,7 @@ function messageHtml() {
   }).join('');
   const room = state.rooms.find((item) => item.id === state.roomId);
   const banner = room?.kind === 'notices' ? `<p class="notice-note">${icon('bell')}<span>${esc(t('personal'))}</span></p>` : '';
-  return banner + (messages || `<p class="empty">${icon('comment')}<span>${esc(t('empty'))}</span></p>`);
+  return banner + (messages || `<p class="empty">${icon('comment')}<span>${esc(t(state.roomId ? 'noMessages' : 'empty'))}</span></p>`);
 }
 
 const VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '1.0.0';

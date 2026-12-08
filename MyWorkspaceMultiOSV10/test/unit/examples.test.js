@@ -51,6 +51,6 @@ describe('Tutorial', () => {
     for (const step of TUTORIAL) {
       assert.ok(step.ko && step.en && step.bodyKo && step.bodyEn);
     }
-    assert.equal(TUTORIAL.find((step) => step.view === 'issues').query, 'type = bug');
+    assert.deepEqual(TUTORIAL.find((step) => step.view === 'issues').filter, { type: ['bug'] });
   });
 });

@@ -10,7 +10,7 @@ import { toCsv, toMarkdown } from '../../src/domain/export.js';
 import { setLanguage, L } from '../../src/i18n.js';
 import { renderMarkdown, writingExport } from '../../src/domain/markdown.js';
 import { allowed, roleForAccess, sharesTeam } from '../../src/domain/permissions.js';
-import { runQuery } from '../../src/domain/query.js';
+import { filterOptions, runFilter } from '../../src/domain/issue-filter.js';
 import { createdResolved, cumulativeFlow, inspect, pie, sprintReport, timeReport } from '../../src/domain/reports.js';
 import { sampleWorkspace } from '../../src/domain/sample.js';
 import { DEFAULTS, PANEL_MIN } from '../../src/domain/settings.js';
@@ -424,10 +424,11 @@ describe('Planning', () => {
     assert.deepEqual(group.userIds, []);
   });
 
-  test('saves the current query as a filter', () => {
+  test('saves the current conditions as a filter', () => {
     const { ws, project, me } = shop();
-    const filter = saveFilter(ws, project.id, { name: 'Open bugs', query: 'type = bug AND status != done' }, me);
+    const filter = saveFilter(ws, project.id, { name: 'Open bugs', conditions: { type: ['bug'], state: ['open'], junk: ['x'] } }, me);
     assert.equal(project.filters.some((item) => item.id === filter.id), true);
+    assert.deepEqual(filter.conditions, { type: ['bug'], state: ['open'] });
   });
 
   test('adds and removes a dashboard gadget', () => {
@@ -460,34 +461,43 @@ describe('Automation', () => {
   });
 });
 
-describe('Query language', () => {
-  test('matches Korean field names, lists, and exclusion', () => {
+describe('Issue filters', () => {
+  test('Korean names, several values and progress', () => {
     const ws = sampleWorkspace(NOW);
     const project = ws.projects.find((item) => item.key === 'SHOP');
-    const bugs = runQuery(ws, project, '유형 = 결함 AND 상태 != done', { now: NOW });
+    const bugs = runFilter(ws, project, { type: ['결함'], state: ['open'] }, { now: NOW });
+    assert.ok(bugs.issues.length > 0);
     assert.ok(bugs.issues.every((issue) => issue.typeId === 'bug' && issue.statusId !== 'done'));
-    const high = runQuery(ws, project, 'priority >= 높음', { now: NOW });
+    const high = runFilter(ws, project, { priority: ['높음', 'highest'] }, { now: NOW });
+    assert.ok(high.issues.length > 0);
     assert.ok(high.issues.every((issue) => ['high', 'highest'].includes(issue.priorityId)));
-    const open = runQuery(ws, project, 'assignee is not empty', { now: NOW });
-    assert.ok(open.issues.every((issue) => issue.assigneeId));
   });
 
-  test('orders by key and rejects a broken query', () => {
+  test('orders by key; an unknown condition is left out', () => {
     const ws = sampleWorkspace(NOW);
     const project = ws.projects.find((item) => item.key === 'SHOP');
-    const keys = runQuery(ws, project, 'ORDER BY key ASC', { now: NOW }).issues.map((issue) => issue.key);
+    const keys = runFilter(ws, project, { sort: { field: 'key', dir: 'asc' } }, { now: NOW }).issues.map((issue) => issue.key);
     assert.equal(keys[0], 'SHOP-1');
     assert.ok(keys.indexOf('SHOP-2') < keys.indexOf('SHOP-10'));
-    assert.equal(runQuery(ws, project, 'type = =').error, 'query');
+    assert.equal(runFilter(ws, project, { nonsense: ['x'] }, { now: NOW }).issues.length, project.issues.length);
   });
 
-  test('currentUser and openSprints follow the active sprint', () => {
+  test('me and the active sprint', () => {
     const ws = sampleWorkspace(NOW);
     const project = ws.projects.find((item) => item.key === 'SHOP');
-    const mine = runQuery(ws, project, 'assignee = currentUser()', { now: NOW });
+    const mine = runFilter(ws, project, { assignee: ['me'] }, { now: NOW });
+    assert.ok(mine.issues.length > 0);
     assert.ok(mine.issues.every((issue) => issue.assigneeId === 'u1'));
-    const sprint = runQuery(ws, project, 'sprint = openSprints()', { now: NOW });
+    const sprint = runFilter(ws, project, { sprint: ['open'] }, { now: NOW });
+    assert.ok(sprint.issues.length > 0);
     assert.ok(sprint.issues.every((issue) => issue.sprintId === 's3'));
+  });
+
+  test('a condition no issue can use is not offered', () => {
+    const ws = sampleWorkspace(NOW);
+    const project = ws.projects.find((item) => item.key === 'SHOP');
+    for (const issue of project.issues) issue.componentIds = [];
+    assert.ok(!filterOptions(ws, project, { now: NOW }).some((field) => field.id === 'component'));
   });
 });
 
@@ -652,7 +662,7 @@ describe('Screens', () => {
     // The settings screen is seen as an administrator (sign-in lock, database and mail are theirs).
     if (view === 'settings') ws.users[0].admin = true;
     const ui = {
-      view, boardId: 'board-scrum', issueId: 'i9', query: 'type = bug', quick: '', sort: null, selected: [],
+      view, boardId: 'board-scrum', issueId: 'i9', issueFilters: {}, quick: '', sort: null, selected: [],
       epicId: '', queueId: project.queues[0]?.id || '', report: 'burndown', help: 'guide', modal: null,
       menu: null, popover: null, issueTab: 'details', preview: false, maximized: false, dirty: false, path: null,
     };
@@ -735,9 +745,15 @@ describe('Screens', () => {
     board.ui.screenFind = { board: { type: 'missing-type' } };
     assert.equal((renderView(board).match(/data-card="/g) || []).length, 0);
     const issues = context('issues');
-    issues.ui.query = '';
-    issues.ui.screenFind = { issues: { q: 'definitely-not-a-summary' } };
+    const all = (renderView(issues).match(/data-action="open-issue"/g) || []).length;
+    assert.ok(all > 0);
+    assert.match(renderView(issues), /data-filter-field="type"/);
+    assert.match(renderView(issues), /id="issue-filter-text"/);
+    issues.ui.issueFilters = { [issues.project.id]: { conditions: { text: 'definitely-not-a-summary' } } };
     assert.equal((renderView(issues).match(/data-action="open-issue"/g) || []).length, 0);
+    issues.ui.issueFilters = { [issues.project.id]: { conditions: { type: ['bug'] } } };
+    const bugs = (renderView(issues).match(/data-action="open-issue"/g) || []).length;
+    assert.ok(bugs > 0 && bugs < all);
     const knowledge = context('knowledge');
     assert.match(renderView(knowledge), /data-facet="kind"/);
   });
@@ -834,13 +850,13 @@ describe('Screens', () => {
   test('renders the menu bar, toolbar, and new-project dialog', () => {
     const ctx = context('board');
     const menu = renderMenubar(ctx);
-    for (const label of ['Start', 'File', 'Edit', 'View', 'Issue', 'Plan', 'Help']) assert.match(menu, new RegExp(label));
+    for (const label of ['Home', 'File', 'Edit', 'View', 'Issue', 'Plan', 'Help']) assert.match(menu, new RegExp(label));
     assert.match(menu, /data-tone="orange"/);
     assert.ok(menu.indexOf('app-brand-version') < menu.indexOf('menubar-home'));
     assert.ok(menu.indexOf('menubar-home') < menu.indexOf('data-menu="file"'));
     assert.ok(menu.indexOf('data-menu="help"') < menu.indexOf('app-brand-project'));
     const toolbar = renderToolbar(ctx);
-    assert.match(toolbar, /Search or WQL/);
+    assert.match(toolbar, /Search everything/);
     assert.match(toolbar, /data-action="open-talk"/);
     assert.match(menu, /data-action="open-talk"/);
     // Language, theme, settings and about live in the menu bar, not on the toolbar.
@@ -872,7 +888,7 @@ describe('Screens', () => {
     assert.match(nav, /My work/);
     assert.match(nav, /data-view="teams"/);
     assert.match(nav, /Project home/);
-    assert.match(menu, /menubar-home[\s\S]*?>Start</);
+    assert.match(menu, /menubar-home[\s\S]*?>Home</);
     assert.match(menu, /data-action="menubar-home"[^>]*disabled/);
     ctx.ui.loginUser = 'u1';
     assert.doesNotMatch(renderMenubar(ctx), /data-action="menubar-home"[^>]*disabled/);

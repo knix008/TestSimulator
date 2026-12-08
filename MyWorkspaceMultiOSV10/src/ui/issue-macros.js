@@ -1,6 +1,7 @@
-// Draws the issue macros of a rendered page: a chip for one issue, a live table for a WQL list.
+// Draws the issue macros of a rendered page: a chip for one issue, a live table for a filtered list.
 import { getLanguage } from '../i18n.js';
 import { findIssueByKey, issueFacts, runListMacro } from '../domain/issue-macros.js';
+import { describeFilter, filterFromText } from '../domain/issue-filter.js';
 import { esc, formatWhen, icon, L, safeColor } from './bits.js';
 
 const unescape = (text) => String(text).replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
@@ -24,9 +25,9 @@ function chip(ctx, key) {
 function table(ctx, source, page) {
   const fallback = (ctx.ws.spaces || []).find((space) => space.id === page?.spaceId)?.projectId || ctx.project?.id || '';
   const found = runListMacro(ctx.ws, source, ctx.user, fallback, ctx.now);
-  const title = `<header>${icon('issues')}<b>${esc(found.project ? `${found.project.key} · ${found.project.name}` : L('이슈 목록', 'Issue list'))}</b>${found.query ? `<code>${esc(found.query)}</code>` : ''}<span class="grow"></span>${found.error ? '' : `<small>${esc(L(`${found.total}개`, `${found.total} issues`))}</small>`}</header>`;
+  const title = `<header>${icon('issues')}<b>${esc(found.project ? `${found.project.key} · ${found.project.name}` : L('이슈 목록', 'Issue list'))}</b>${found.query && found.project ? `<small class="muted">${esc(describeFilter(ctx.ws, found.project, filterFromText(found.query), getLanguage() === 'en', { user: ctx.user }))}</small>` : ''}<span class="grow"></span>${found.error ? '' : `<small>${esc(L(`${found.total}개`, `${found.total} issues`))}</small>`}</header>`;
   if (found.error) {
-    const why = { 'no-project': L('과제를 찾을 수 없습니다. [[issues:키 | 질의]] 처럼 과제 키를 적으세요.', 'No project found. Write a project key, as in [[issues:KEY | query]].'), permission: L('이 과제를 볼 권한이 없습니다.', 'You do not take part in this project.'), query: L('질의 문법을 확인하세요.', 'Check the query syntax.') }[found.error];
+    const why = { 'no-project': L('과제를 찾을 수 없습니다. 이슈 단추로 목록을 다시 넣고 과제를 고르세요.', 'No project found. Insert the list again with the issue button and choose a project.'), permission: L('이 과제를 볼 권한이 없습니다.', 'You do not take part in this project.') }[found.error];
     return `<div class="issue-macro error">${title}<p class="muted">${esc(why)}</p></div>`;
   }
   const english = getLanguage() === 'en';

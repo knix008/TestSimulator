@@ -1,12 +1,14 @@
 import { reactionBar } from './reactions.js';
 import { getLanguage } from '../i18n.js';
 import { FORMS, visibleDocuments } from '../domain/documents.js';
-import { canEditPage, canReadPage, expandPage, inArchivedSpace, pagesIn, pageViewers, spacesToMoveInto, trashedPages } from '../domain/wiki.js';
+import { archivedPages, canEditPage, canReadPage, expandPage, inArchivedSpace, pagesIn, pageViewers, spacesToMoveInto, trashedPages } from '../domain/wiki.js';
 import { isTeamMember, visibleSpaces } from '../domain/teams.js';
 import { linkingProjects } from '../domain/links.js';
 import { CREATE_FIELDS, MODULES, WEEK_DAYS, calendarOf, moduleOn, planItems } from '../domain/services.js';
 import { renderMarkdown } from '../domain/markdown.js';
 import { weekOrder } from '../domain/week.js';
+import { conditionsOf, filterToText } from '../domain/issue-filter.js';
+import { visibleFilters } from '../domain/store.js';
 import { avatar, backButton, badge, button, empty, esc, itemActions, foldBox, formatWhen, icon, L, nameOf, options, pageHead, person } from './bits.js';
 import { isWorkspaceAdmin } from '../domain/permissions.js';
 import { markMentions } from './mentions.js';
@@ -226,11 +228,13 @@ export function knowledgeView(ctx) {
   const space = spaces.find((item) => item.id === ctx.ui.spaceId) || spaces.find((item) => item.projectId && item.projectId === ctx.project?.id) || spaces[0];
   if (space && ctx.ui.spaceId !== space.id) ctx.ui.spaceId = space.id;
   const pages = space ? pagesIn(ctx.ws, space.id, ctx.user?.id) : [];
+  // An archived page is not in the tree but opens from a link or the workspace's archived list.
+  const archivedOpen = space && ctx.ui.articleId ? pagesIn(ctx.ws, space.id, ctx.user?.id, { archived: true }).find((page) => page.id === ctx.ui.articleId && page.archived) : null;
   const shared = ctx.ui.shareToken ? (ctx.ws.articles || []).find((page) => page.shareToken === ctx.ui.shareToken && !page.trashed) : null;
   // A page linked from a project the person takes part in, in a workspace they do not see: read only.
-  const linkedPage = !pages.some((page) => page.id === ctx.ui.articleId) ? linkedOnlyPage(ctx) : null;
+  const linkedPage = !pages.some((page) => page.id === ctx.ui.articleId) && !archivedOpen ? linkedOnlyPage(ctx) : null;
   if (linkedPage) return linkedPageView(ctx, linkedPage);
-  const open = pages.find((page) => page.id === ctx.ui.articleId) || shared || null;
+  const open = pages.find((page) => page.id === ctx.ui.articleId) || archivedOpen || shared || null;
   if (!space) {
     return `<div class="ws-layout solo"><div class="ws-main"><div class="center-empty">${icon('layers')}<p>${L('작업 공간을 만들어 페이지를 모으세요.', 'Create a workspace to gather pages.')}</p><button type="button" class="button primary" data-action="ws-create-start">${icon('plus')}<span>${L('새 작업 공간', 'New workspace')}</span></button></div></div></div>`;
   }
@@ -257,6 +261,7 @@ export function knowledgeView(ctx) {
   const article = `<article class="panel-card doc-page">
     <nav class="doc-crumbs" aria-label="${esc(L('위치', 'Location'))}">${icon('layers')}${crumbs.map((item, at) => (at ? `<span class="crumb-sep">›</span>${item}` : item)).join('')}${starButton(ctx, 'page', open.id)}<span class="grow"></span><span id="live-people" class="live-people" hidden></span>${mode}${itemActions(canEdit ? { action: 'save-page', attrs: `data-id="${esc(open.id)}"` } : null, { action: 'close-page', attrs: `data-id="${esc(open.id)}"` })}${canEdit ? `<button type="button" class="icon-button doc-trash" data-action="delete-article" data-id="${esc(open.id)}" title="${esc(L('휴지통으로 삭제', 'Move to the trash'))}" aria-label="${esc(L('휴지통으로 삭제', 'Move to the trash'))}">${icon('trash')}</button>` : ''}</nav>
     ${editor ? '' : `<h1 class="doc-title">${esc(open.title)}</h1>`}
+    ${open.archived ? `<p class="banner archived-banner">${icon('box')}<span>${esc(L(`보관한 페이지입니다 (${formatWhen(open.archivedAt)}, ${person(ctx.ws, open.archivedBy)?.name || ''}). 읽기만 할 수 있습니다.`, `This page is archived (${formatWhen(open.archivedAt)}, ${person(ctx.ws, open.archivedBy)?.name || ''}). It is read only.`))}</span>${canEditPage({ ...open, archived: false }, ctx.user?.id) && !open.archivedWith ? `<button type="button" class="small-button" data-action="archive-page" data-id="${esc(open.id)}" data-on="">${icon('restore')}<span>${L('보관 해제', 'Unarchive')}</span></button>` : ''}</p>` : ''}
     ${freshEdit ? `<p class="banner">${esc(L(`${person(ctx.ws, open.editorId)?.name || ''} 님도 이 페이지를 쓰고 있습니다.`, `${person(ctx.ws, open.editorId)?.name || 'Someone'} is also writing this page.`))}</p>` : ''}
     ${compare}
     ${editor || `<div class="md doc-body reading" data-page="${esc(open.id)}">${expandIssueMacros(markMentions(renderMarkdown(expandPage(ctx.ws, open, ctx.user?.id), open.attachments || []), ctx.ws.users), ctx, open)}</div>`}
@@ -315,6 +320,7 @@ function spaceInfoHtml(ctx) {
   const manage = isWorkspaceAdmin(ctx.user) || space.authorId === ctx.user?.id;
   const pages = pagesIn(ctx.ws, space.id, ctx.user?.id);
   const trash = trashedPages(ctx.ws, space.id, ctx.user?.id);
+  const archived = archivedPages(ctx.ws, space.id, ctx.user?.id);
   const teams = (ctx.ws.teams || []);
   // Projects do not own a workspace; the ones that link it are listed (their people may read it).
   const linking = linkingProjects(ctx.ws, 'space', space.id);
@@ -360,6 +366,9 @@ function spaceInfoHtml(ctx) {
         <button type="button" class="small-button" data-action="add-table" data-space="${esc(space.id)}">${icon('columns')}<span>${L('표', 'Table')}</span></button>
       </div>
     </section>`}
+    <section data-fold="space-archived"><h3>${icon('box')}<span>${L('보관한 페이지', 'Archived pages')}</span><span class="chip">${archived.length}</span></h3>
+      ${archived.length ? archived.map((page) => `<div class="version-row"><button type="button" class="version-text" data-action="open-article" data-id="${esc(page.id)}"><b>${esc(page.title)}</b><small>${esc(formatWhen(page.archivedAt))}</small></button>${canEditPage({ ...page, archived: false }, ctx.user?.id) ? `<button type="button" class="icon-button" data-action="archive-page" data-id="${esc(page.id)}" data-on="" title="${esc(L('보관 해제', 'Unarchive'))}" aria-label="${esc(L('보관 해제', 'Unarchive'))}">${icon('restore')}</button>` : ''}</div>`).join('') : `<p class="muted">${L('보관한 페이지가 없습니다.', 'No archived pages.')}</p>`}
+    </section>
     <section data-fold="space-trash"><h3>${icon('trash')}<span>${L('휴지통', 'Trash')}</span><span class="chip">${trash.length}</span></h3>
       ${trash.length ? trash.map((page) => `<div class="version-row"><span class="version-text"><b>${esc(page.title)}</b><small>${esc(formatWhen(page.updated))}</small></span><button type="button" class="icon-button" data-action="restore-trashed" data-id="${esc(page.id)}" title="${esc(L('되돌리기', 'Restore'))}" aria-label="${esc(L('되돌리기', 'Restore'))}">${icon('restore')}</button><button type="button" class="icon-button" data-action="purge-page" data-id="${esc(page.id)}" title="${esc(L('영구 삭제', 'Delete for good'))}" aria-label="${esc(L('영구 삭제', 'Delete for good'))}">${icon('trash')}</button></div>`).join('') : `<p class="muted">${L('휴지통이 비어 있습니다.', 'The trash is empty.')}</p>`}
     </section>
@@ -374,7 +383,7 @@ export function openPageOf(ctx) {
   if (!page || page.trashed) return null;
   if (ctx.ui.shareToken && page.shareToken === ctx.ui.shareToken) return page;
   const space = visibleSpaces(ctx.ws, ctx.user?.id).find((item) => item.id === page.spaceId);
-  return space && pagesIn(ctx.ws, space.id, ctx.user?.id).some((item) => item.id === page.id) ? page : null;
+  return space && pagesIn(ctx.ws, space.id, ctx.user?.id, { archived: true }).some((item) => item.id === page.id) ? page : null;
 }
 
 /** The right panel beside an open page: where it sits, who made it, its state, sharing, exports and versions. */
@@ -445,6 +454,7 @@ function pageInfoHtml(ctx) {
         <button type="button" class="small-button" data-action="export-page" data-id="${esc(open.id)}" data-format="pdf">${icon('printer')}<span>PDF</span></button>
         <button type="button" class="small-button" data-action="export-page" data-id="${esc(open.id)}" data-format="md">${icon('codeBlock')}<span>Markdown</span></button>
         <button type="button" class="small-button" data-action="copy-page" data-id="${esc(open.id)}">${icon('copy')}<span>${L('복사본', 'Copy')}</span></button>
+        ${canEdit ? `<button type="button" class="small-button" data-action="archive-page" data-id="${esc(open.id)}" data-on="1" title="${esc(L('트리와 검색에서 빼고 읽기 전용으로 둡니다. 하위 페이지도 함께입니다.', 'Takes it and its child pages out of the tree and search, read only.'))}">${icon('box')}<span>${L('보관', 'Archive')}</span></button>` : ''}
         ${canEdit ? `<button type="button" class="small-button danger" data-action="delete-article" data-id="${esc(open.id)}">${icon('trash')}<span>${L('휴지통으로', 'To trash')}</span></button>` : ''}
       </div>
     </section>
@@ -891,9 +901,10 @@ function docEditor(ctx, page) {
       <button type="button" class="doc-tool${source ? ' active' : ''}" data-action="page-source" title="${esc(source ? L('문서로 쓰기', 'Write as a document') : L('Markdown 원본 보기', 'Show the Markdown source'))}" aria-pressed="${source ? 'true' : 'false'}">${icon('codeBlock')}</button>
     </div>
     <div class="doc-issue-bar" hidden>
-      <select id="doc-issue-mode" aria-label="${esc(L('넣을 것', 'What to insert'))}"><option value="one">${L('이슈 하나', 'One issue')}</option><option value="list">${L('질의 목록', 'Query list')}</option></select>
+      <select id="doc-issue-mode" aria-label="${esc(L('넣을 것', 'What to insert'))}"><option value="one">${L('이슈 하나', 'One issue')}</option><option value="list">${L('이슈 목록', 'Issue list')}</option></select>
       <select id="doc-issue-project" aria-label="${esc(L('과제', 'Project'))}">${(ctx.ws.projects || []).filter((item) => !item.archived).map((item) => `<option value="${esc(item.key)}"${item.id === ctx.project?.id ? ' selected' : ''}>${esc(item.key)} · ${esc(item.name)}</option>`).join('')}</select>
-      <input id="doc-issue-text" placeholder="${esc(L('이슈 키 (예: PAY-12) 또는 WQL (예: status != done)', 'Issue key (e.g. PAY-12) or WQL (e.g. status != done)'))}" aria-label="${esc(L('이슈 키 또는 질의', 'Issue key or query'))}">
+      <input id="doc-issue-text" placeholder="${esc(L('이슈 하나: 키 (예: PAY-12)', 'One issue: its key (e.g. PAY-12)'))}" aria-label="${esc(L('이슈 키', 'Issue key'))}">
+      <select id="doc-issue-filter" aria-label="${esc(L('목록의 필터', "The list's filter"))}" title="${esc(L('이슈 목록: 어떤 이슈를 보일지', 'Issue list: which issues it shows'))}">${issueListChoices(ctx)}</select>
       <button type="button" class="small-button" data-format="issue-apply">${icon('check')}<span>${L('넣기', 'Insert')}</span></button>
     </div>
     <div class="doc-link-bar" hidden><input id="doc-link-url" placeholder="https://" aria-label="${esc(L('링크 주소', 'Link address'))}"><button type="button" class="small-button" data-format="link-apply">${icon('check')}<span>${L('넣기', 'Insert')}</span></button></div>
@@ -911,4 +922,24 @@ function docEditor(ctx, page) {
       <span id="page-save-state" class="save-state" aria-live="polite">${esc(L('바뀐 내용은 저절로 저장됩니다', 'Changes save by themselves'))}</span>
     </div>
   </div>`;
+}
+
+/**
+ * What a page's issue list can show: a few ready-made sets for the project chosen in the bar, then each
+ * project's saved filters (value "KEY|conditions"; an empty key means the project chosen in the bar).
+ */
+function issueListChoices(ctx) {
+  const ready = [
+    ['', L('모든 이슈', 'All issues')],
+    ['state=open', L('끝나지 않은 이슈', 'Issues not done')],
+    ['assignee=me; state=open', L('내 미해결 이슈', 'My open issues')],
+    ['sprint=open', L('진행 중 스프린트', 'Active sprint')],
+    ['state=done', L('끝난 이슈', 'Done issues')],
+  ].map(([text, label]) => `<option value="|${esc(text)}">${esc(label)}</option>`).join('');
+  const saved = (ctx.ws.projects || []).filter((item) => !item.archived).map((item) => {
+    const list = visibleFilters(item, ctx.user?.id);
+    if (!list.length) return '';
+    return `<optgroup label="${esc(`${item.key} · ${L('저장한 필터', 'Saved filters')}`)}">${list.map((filter) => `<option value="${esc(`${item.key}|${filterToText(conditionsOf(filter))}`)}">${esc(nameOf(filter))}</option>`).join('')}</optgroup>`;
+  }).join('');
+  return `<optgroup label="${esc(L('준비된 목록', 'Ready-made lists'))}">${ready}</optgroup>${saved}`;
 }

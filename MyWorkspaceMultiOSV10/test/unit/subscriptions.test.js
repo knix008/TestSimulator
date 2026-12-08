@@ -15,7 +15,7 @@ const local = (y, m, d, h = 0, min = 0) => new Date(y, m - 1, d, h, min).getTime
 function workspace() {
   const ws = upgradeWorkspace(exampleWorkspace('shop', local(2026, 12, 7, 8), 'en'));
   const project = ws.projects[0];
-  const filter = saveFilter(ws, project.id, { name: 'Open stories', query: 'type = story', shared: true }, 'u2');
+  const filter = saveFilter(ws, project.id, { name: 'Open stories', conditions: { type: ['story'] }, shared: true }, 'u2');
   return { ws, project, filter };
 }
 
@@ -65,7 +65,7 @@ describe('Running subscriptions', () => {
 
   test('nothing matching sends nothing unless asked; a mail goes out when asked and the person has an address', () => {
     const { ws, project, filter } = workspace();
-    filter.query = 'summary ~ "no such thing anywhere"';
+    filter.conditions = { text: 'no such thing anywhere' };
     const quiet = addSubscription(ws, project.id, filter.id, { every: 'hourly' }, 'u2');
     quiet.created = new Date(local(2026, 12, 7, 8)).toISOString();
     assert.deepEqual(runDueSubscriptions(ws, 'u2', local(2026, 12, 7, 9, 5)), { ran: 1, delivered: 0 });

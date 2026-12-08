@@ -98,7 +98,9 @@ export class WorkBackground {
   }
 
   seed() {
-    const random = rand(this.kind.length * 9973 + 11);
+    // One fixed sequence for every kind: switching the background keeps the shapes where they are and changes
+    // only how they are drawn (the first items of the same sequence; kinds differ only in how many they use).
+    const random = rand(11);
     const count = { links: 26, people: 8, notes: 14, comments: 16, queue: 18, archive: 12, checks: 18 }[this.kind] ?? 24;
     this.items = Array.from({ length: count }, () => ({ x: random(), y: random(), z: random(), s: random(), v: random(), h: random() }));
   }

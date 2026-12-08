@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { setLanguage } from '../../src/i18n.js';
 import { exampleWorkspace } from '../../src/domain/examples.js';
 import { upgradeWorkspace } from '../../src/domain/store.js';
-import { runQuery } from '../../src/domain/query.js';
+import { runFilter } from '../../src/domain/issue-filter.js';
 import { searchAll } from '../../src/domain/search.js';
 import { findIssueByKey } from '../../src/domain/issue-macros.js';
 import { resolveItems } from '../../src/domain/favorites.js';
@@ -54,7 +54,7 @@ describe('Issue security levels', () => {
     // Every place issues are listed leaves it out for u2.
     assert.equal(projectFor(ws, project, 'u2').issues.some((item) => item.id === issue.id), false);
     assert.equal(projectFor(ws, project, 'u4'), project, 'nothing hidden: the same project');
-    const all = runQuery(ws, projectFor(ws, project, 'u2'), '', { now: NOW, user: ws.users.find((u) => u.id === 'u2') });
+    const all = runFilter(ws, projectFor(ws, project, 'u2'), {}, { now: NOW, user: ws.users.find((u) => u.id === 'u2') });
     assert.equal(all.issues.some((item) => item.id === issue.id), false);
     const hits = (userId) => searchAll(ws, issue.key, userId).issues.map((hit) => hit.id);
     assert.ok(hits('u4').includes(issue.id));
@@ -117,13 +117,14 @@ describe('Issue security levels', () => {
   });
 });
 
-describe('Security level in the query language', () => {
-  test('security = name finds the issues at a level, and security IS EMPTY the open ones', () => {
+describe('Security level in the issue filter', () => {
+  test('a level (by id or name) finds the issues at it, and "none" the open ones', () => {
     const { ws, project, issue, user } = workspace();
     const level = addSecurityLevel(ws, project, { name: 'Testers', roles: ['tester'] }, 'u1');
     setIssueSecurity(ws, project, issue.id, level.id, 'u1');
     const ctx = { now: NOW, user: user('u1') };
-    assert.deepEqual(runQuery(ws, project, 'security = "Testers"', ctx).issues.map((item) => item.id), [issue.id]);
-    assert.equal(runQuery(ws, project, 'security IS EMPTY', ctx).issues.some((item) => item.id === issue.id), false);
+    assert.deepEqual(runFilter(ws, project, { security: ['Testers'] }, ctx).issues.map((item) => item.id), [issue.id]);
+    assert.deepEqual(runFilter(ws, project, { security: [level.id] }, ctx).issues.map((item) => item.id), [issue.id]);
+    assert.equal(runFilter(ws, project, { security: ['none'] }, ctx).issues.some((item) => item.id === issue.id), false);
   });
 });

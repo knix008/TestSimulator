@@ -2,8 +2,6 @@
 // of its own (index.html?viewer=<kind>), the way the modelling app opens its guides.
 import guideEn from '../../UsersGuide.en.md?raw';
 import guideKo from '../../UsersGuide.md?raw';
-import wqlEn from '../../docs/WQL.en.md?raw';
-import wqlKo from '../../docs/WQL.md?raw';
 import tutorialEn from '../../docs/Tutorial.en.md?raw';
 import tutorialKo from '../../docs/Tutorial.md?raw';
 import { renderMarkdown } from '../domain/markdown.js';
@@ -24,10 +22,9 @@ function savedSize() {
 export const DOC_KINDS = {
   guide: { glyph: 'book', ko: '사용 설명서', en: "User's guide" },
   tutorial: { glyph: 'play', ko: '튜토리얼 문서', en: 'Tutorial document' },
-  wql: { glyph: 'filter', ko: 'WQL 설명서', en: 'WQL guide' },
 };
 
-const MARKDOWN = { guide: { ko: guideKo, en: guideEn }, tutorial: { ko: tutorialKo, en: tutorialEn }, wql: { ko: wqlKo, en: wqlEn } };
+const MARKDOWN = { guide: { ko: guideKo, en: guideEn }, tutorial: { ko: tutorialKo, en: tutorialEn } };
 
 /** Illustrated HTML for one document in one language. */
 export function documentHtml(kind, language) {
