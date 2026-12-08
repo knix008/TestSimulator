@@ -27,6 +27,7 @@ import { showMenu, closeMenu, menuOpen, menuKey } from './ui/menu.js';
 import { confirmDialog, alertDialog, formDialog, dialogOpen, openDialog } from './ui/dialog.js';
 import { startPageHtml, fileIcon, fitFullRows } from './ui/startpage.js';
 import { openPrint } from './ui/printwindow.js';
+import { fillRows } from './ui/fullrows.js';
 import { startBoard } from './ui/startboard.js';
 import { AnimatedBackground } from './ui/background.js';
 import { escapeHtml, keyLabel } from './ui/dom.js';
@@ -2786,7 +2787,15 @@ function renderLeftPanel() {
   const active = document.activeElement;
   if (active && host.contains(active) && active.matches('input[type="text"], input[type="search"], input:not([type])') && !active.matches('[data-panel-search]')) return;
   renderSidePanel(appApi, host);
+  // Every row of the library's tile grids is full; the panel's width changes refit them.
+  fillRows(host);
+  if (!leftRows && globalThis.ResizeObserver) {
+    let width = 0;
+    leftRows = new ResizeObserver(() => { const w = host.clientWidth; if (w !== width) { width = w; fillRows(host); } });
+    leftRows.observe(host);
+  }
 }
+let leftRows = null;
 
 function renderRightPanel() {
   const host = root.querySelector('#right-panel');
@@ -2794,6 +2803,7 @@ function renderRightPanel() {
   const active = document.activeElement;
   if (active && host.contains(active) && active.matches('input[type="text"], input:not([type]), textarea')) return;
   renderProps(appApi, host);
+  fillRows(host);
 }
 
 /** The page strip under the pages: every page small, the current one marked; drag to reorder. */

@@ -2,6 +2,7 @@
 // the standard swatches, gradients (where a fill can take one), no colour, and any colour by its
 // code or the system picker. onPick(value, live): live while the system picker is dragged.
 import { escapeHtml } from './dom.js';
+import { fillRows } from './fullrows.js';
 import { icon } from '../icons.js';
 import { t } from '../i18n.js';
 import { SWATCHES, GRADIENTS } from '../design/library.js';
@@ -57,6 +58,7 @@ export function openColorPopover(anchor, { value, design = [], brand = [], gradi
     ${gradients ? `<h4>${escapeHtml(t('color.gradients'))}</h4><div class="swatches">${GRADIENTS.map((g, i) => `<button type="button" class="swatch grad" data-gradient="${i}" style="--c:linear-gradient(${g[2] + 90}deg, ${g[0]}, ${g[1]})" aria-label="${escapeHtml(t('bg.gradientN', { n: i + 1 }))}"></button>`).join('')}</div>` : ''}
     <div class="color-custom"><input type="color" value="${hex}" aria-label="${escapeHtml(t('color.custom'))}"/><input type="text" class="color-code" value="${escapeHtml(hex)}" spellcheck="false" aria-label="${escapeHtml(t('color.code'))}"/><button type="button" class="small-button" data-apply-code>${icon('check')}<span>${escapeHtml(t('action.ok'))}</span></button></div>`;
   document.body.append(pop);
+  fillRows(pop);
   const r = anchor.getBoundingClientRect();
   const w = pop.offsetWidth;
   const h = pop.offsetHeight;

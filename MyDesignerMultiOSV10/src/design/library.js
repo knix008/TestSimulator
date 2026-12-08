@@ -23,6 +23,11 @@ export const GRAPHIC_ICONS = {
   gift: '<rect x="3" y="8" width="18" height="4"/><path d="M5 12v9h14v-9M12 8v13M12 8C10 4 6 4 7 7c.5 1.2 5 1 5 1zM12 8c2-4 6-4 5-1-.5 1.2-5 1-5 1z"/>',
   coffee: '<path d="M4 8h13v6a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z"/><path d="M17 10h1.5a2.5 2.5 0 0 1 0 5H17M8 3v2M12 3v2"/>',
   leaf: '<path d="M5 19C5 9 10 4 20 4c0 10-5 15-15 15z"/><path d="M5 19L14 10"/>',
+  drop: '<path d="M12 3s6 7 6 11a6 6 0 0 1-12 0c0-4 6-11 6-11z"/>',
+  snowflake: '<path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9"/><path d="M9.5 4.5L12 7l2.5-2.5M9.5 19.5L12 17l2.5 2.5"/>',
+  fire: '<path d="M12 21c-4 0-7-3-7-7 0-4 3-6 4-10 2 2 3 4 3 6 1-1 2-2 2-4 3 3 5 6 5 8 0 4-3 7-7 7z"/>',
+  wave: '<path d="M3 9c2-2 4-2 6 0s4 2 6 0 4-2 6 0"/><path d="M3 15c2-2 4-2 6 0s4 2 6 0 4-2 6 0"/>',
+  rainbow: '<path d="M3 18a9 9 0 0 1 18 0"/><path d="M6.5 18a5.5 5.5 0 0 1 11 0"/><path d="M10 18a2 2 0 0 1 4 0"/>',
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
   moon: '<path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/>',
   cloud: '<path d="M7 18a4.5 4.5 0 0 1-.5-9A6 6 0 0 1 18 9a4.5 4.5 0 0 1 0 9z"/>',
@@ -86,7 +91,7 @@ export const ICON_GROUPS = {
   contact: ['phone', 'mail', 'location', 'globe', 'chat', 'send', 'share', 'link', 'user', 'users', 'calendar', 'clock', 'bell', 'info', 'warning', 'download'],
   business: ['chart', 'trend', 'money', 'cart', 'bag', 'briefcase', 'key', 'lock', 'shield', 'rocket', 'laptop', 'mobile', 'wifi', 'code', 'search', 'pin'],
   life: ['home', 'coffee', 'food', 'cake', 'gift', 'music', 'camera', 'play', 'book', 'graduation', 'health', 'car', 'plane', 'brush', 'idea', 'arrowRight'],
-  nature: ['leaf', 'tree', 'flower', 'sun', 'moon', 'cloud', 'mountain', 'paw', 'recycle', 'plus', 'close'],
+  nature: ['leaf', 'tree', 'flower', 'sun', 'moon', 'cloud', 'mountain', 'paw', 'drop', 'snowflake', 'fire', 'wave', 'rainbow', 'recycle', 'plus', 'close'],
 };
 
 /** Stickers: emoji by category. */
@@ -127,7 +132,7 @@ export const TEXT_COMBOS = [
 export const TEXT_EFFECTS = ['none', 'shadow', 'lift', 'hollow', 'outline', 'neon', 'echo', 'glitch', 'splice', 'background'];
 
 /** The colour swatches every colour picker shows first. */
-export const SWATCHES = ['#000000', '#3f3f46', '#71717a', '#a1a1aa', '#d4d4d8', '#ffffff', '#ef4444', '#f97316', '#f59e0b', '#eab308', '#84cc16', '#22c55e', '#10b981', '#14b8a6', '#06b6d4', '#0ea5e9', '#3b82f6', '#6366f1', '#8b5cf6', '#a855f7', '#d946ef', '#ec4899', '#f43f5e', '#7c2d12', '#1e3a8a', '#14532d', '#fde68a', '#bbf7d0', '#bfdbfe', '#fbcfe8'];
+export const SWATCHES = ['#000000', '#3f3f46', '#71717a', '#a1a1aa', '#d4d4d8', '#ffffff', '#ef4444', '#f97316', '#f59e0b', '#eab308', '#84cc16', '#22c55e', '#10b981', '#14b8a6', '#06b6d4', '#0ea5e9', '#3b82f6', '#6366f1', '#8b5cf6', '#a855f7', '#d946ef', '#ec4899', '#f43f5e', '#7c2d12', '#1e3a8a', '#14532d', '#fde68a', '#bbf7d0', '#bfdbfe', '#fbcfe8', '#e9d5ff'];
 
 /** Gradients for backgrounds and fills. */
 export const GRADIENTS = [
@@ -204,6 +209,6 @@ export const LINE_PRESETS = [
 export const CAPS = ['none', 'arrow', 'triangle', 'circle', 'square', 'bar'];
 
 /** Element animations in presentations. */
-export const ANIMATIONS = ['none', 'fade', 'rise', 'drop', 'pan', 'pop', 'zoom', 'wipe', 'spin', 'bounce', 'blur', 'typewriter'];
+export const ANIMATIONS = ['none', 'fade', 'rise', 'drop', 'pan', 'pop', 'zoom', 'wipe', 'spin', 'bounce', 'blur', 'typewriter', 'panRight', 'flipIn', 'flipUp', 'wipeDown', 'reveal', 'swing', 'tumble', 'flicker', 'elastic', 'roll', 'drift', 'skew'];
 /** Page transitions in presentations. */
 export const PAGE_TRANSITIONS = ['none', 'fade', 'slide', 'push', 'zoom', 'flip', 'cover', 'dissolve'];

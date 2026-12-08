@@ -80,7 +80,6 @@ function templatesTab(app) {
   const shown = list.filter((tpl) => (cat === 'all' || tpl.category === cat) && matches(app, tpl.name, t(`tplcat.${tpl.category}`)));
   return `${search(app, t('panel.searchTemplates'))}
     <div class="chip-row" role="radiogroup">${cats.map((c) => `<button type="button" class="chip ${c === cat ? 'on' : ''}" data-template-cat="${c}" role="radio" aria-checked="${c === cat}">${escapeHtml(t(`tplcat.${c}`))}</button>`).join('')}</div>
-    <p class="lib-note">${icon('info')}<span>${escapeHtml(t('panel.templatesNote'))}</span></p>
     <div class="template-list">${shown.length ? shown.map((tpl) => `<button type="button" class="template-card" data-template="${escapeHtml(tpl.id)}" title="${escapeHtml(tpl.name)}">
         <span class="template-pic">${tpl.design ? miniPage(tpl.design, tpl.design.pages[0], 132) : ''}</span>
         <span class="template-name">${escapeHtml(tpl.name)}</span><small>${escapeHtml(`${tpl.width} × ${tpl.height} · ${t('panel.pagesShort', { n: tpl.design?.pages.length ?? 1 })}`)}</small></button>`).join('') : `<p class="lib-empty">${escapeHtml(list.length ? t('panel.nothingFound') : t('start.loadingTemplates'))}</p>`}</div>`;
@@ -94,7 +93,7 @@ function mineSection(app) {
       <button type="button" class="chip" data-mine-action="add" title="${escapeHtml(t('mine.addFilesTip'))}">${icon('importFile')}<span>${escapeHtml(t('mine.add'))}</span></button>
       <button type="button" class="chip" data-mine-action="selection" title="${escapeHtml(t('mine.addSelection'))}">${icon('plus')}<span>${escapeHtml(t('mine.fromSelection'))}</span></button>
       <button type="button" class="chip" data-mine-action="paste" title="${escapeHtml(t('mine.pasteTip'))}">${icon('paste')}<span>${escapeHtml(t('cmd.paste'))}</span></button></div>`;
-  const body = `${actions}${tiles ? `<div class="lib-grid mine-grid">${tiles}</div>` : `<p class="lib-empty">${escapeHtml(t('mine.empty'))}</p>`}`;
+  const body = `${actions}${tiles ? `<div class="lib-grid mine-grid">${tiles}</div>` : ''}`;
   return foldSection(app, 'mine', t('mine.title'), body, 'star', list.length);
 }
 
@@ -152,10 +151,9 @@ function uploadsTab(app) {
       <button type="button" class="button" data-panel-action="pastePicture">${icon('paste')}<span>${escapeHtml(t('uploads.paste'))}</span></button>
       <button type="button" class="button" data-panel-action="pictureUrl">${icon('link')}<span>${escapeHtml(t('uploads.url'))}</span></button>
     </div>
-    <p class="lib-note">${icon('drop')}<span>${escapeHtml(t('uploads.note'))}</span></p>
     ${list.length > 6 ? search(app, t('panel.searchUploads')) : ''}
     <div class="upload-grid">${shown.length ? shown.map((u) => `<div class="upload-tile"><button type="button" class="upload-pic" draggable="true" data-item="${item({ kind: 'upload', id: u.id })}" title="${escapeHtml(u.name)}"><img src="${escapeHtml(u.src)}" alt="${escapeHtml(u.name)}" loading="lazy"/></button>
-        <button type="button" class="upload-menu icon-button" data-upload-menu="${escapeHtml(u.id)}" title="${escapeHtml(t('uploads.more'))}" aria-label="${escapeHtml(t('uploads.more'))}">${icon('menu')}</button></div>`).join('') : `<p class="lib-empty">${escapeHtml(t('uploads.empty'))}</p>`}</div>`;
+        <button type="button" class="upload-menu icon-button" data-upload-menu="${escapeHtml(u.id)}" title="${escapeHtml(t('uploads.more'))}" aria-label="${escapeHtml(t('uploads.more'))}">${icon('menu')}</button></div>`).join('') : ''}</div>`;
 }
 
 function drawTab(app) {
@@ -166,7 +164,6 @@ function drawTab(app) {
       <button type="button" class="draw-tool ${tool === 'eraser' ? 'on' : ''}" data-brush="eraser" role="radio" aria-checked="${tool === 'eraser'}">${icon('clear')}<span>${escapeHtml(t('brush.eraser'))}</span></button></div>
     ${section(t('draw.color'), `<div class="swatches">${SWATCHES.map((c) => `<button type="button" class="swatch ${c === s.penColor ? 'on' : ''}" data-pen-color="${c}" style="--c:${c}" title="${c}" aria-label="${c}"></button>`).join('')}<label class="swatch custom" title="${escapeHtml(t('color.custom'))}"><input type="color" data-pen-color-input value="${s.penColor}"/></label></div>`, 'textColor')}
     ${section(t('draw.size'), `<div class="range-row"><input type="range" min="1" max="80" step="1" value="${s.penSize}" data-pen-size aria-label="${escapeHtml(t('draw.size'))}"/><output>${s.penSize}</output></div><div class="pen-preview"><span style="width:${Math.min(80, s.penSize)}px;height:${Math.min(80, s.penSize)}px;background:${s.penColor};opacity:${s.brush === 'highlighter' ? 0.45 : 1}"></span></div>`, 'lineWeight')}
-    <p class="lib-note">${icon('info')}<span>${escapeHtml(t('draw.note'))}</span></p>
     ${tool === 'draw' || tool === 'eraser' ? `<button type="button" class="button wide-button" data-panel-action="stopDrawing">${icon('pointer')}<span>${escapeHtml(t('draw.stop'))}</span></button>` : ''}`;
 }
 
@@ -208,7 +205,7 @@ function backgroundTab(app) {
   const bg = page?.background ?? {};
   const pc = bg.patternColor ?? '#d4d4d8';
   const custom = bg.color && !SWATCHES.includes(bg.color) ? bg.color : null;
-  return `${section(t('bg.colors'), `<div class="swatches">${SWATCHES.map((c) => `<button type="button" class="swatch ${!bg.gradient && !bg.pattern && c === bg.color ? 'on' : ''}" data-bg-color="${c}" style="--c:${c}" title="${c}" aria-label="${c}"></button>`).join('')}</div>
+  return `${section(t('bg.colors'), `<div class="swatches">${SWATCHES.map((c) => `<button type="button" class="swatch ${!bg.gradient && !bg.pattern && c === bg.color ? 'on' : ''}" data-bg-color="${c}" style="--c:${c}" title="${c}" aria-label="${c}"></button>`).join('')}<button type="button" class="swatch custom" data-bg-custom title="${escapeHtml(t('color.custom'))}" aria-label="${escapeHtml(t('color.custom'))}"></button></div>
       <div class="bg-custom-row"><span class="bg-custom-label">${icon('palette')}<span>${escapeHtml(t('bg.customColor'))}</span></span><button type="button" class="color-button ${custom && !bg.gradient ? 'on' : ''}" data-bg-custom style="--c:${escapeHtml(bg.color || '#ffffff')}" title="${escapeHtml(t('color.custom'))}"><span class="color-chip"><i></i></span><b>${escapeHtml(bg.color || '#ffffff')}</b></button></div>`, 'pageColor')}
     ${section(t('bg.gradients'), `<div class="swatches">${GRADIENTS.map((g, i) => `<button type="button" class="swatch grad" data-bg-gradient="${i}" style="--c:linear-gradient(${g[2] + 90}deg, ${g[0]}, ${g[1]})" aria-label="${escapeHtml(t('bg.gradientN', { n: i + 1 }))}"></button>`).join('')}</div>
       ${gradientEditor(bg)}`, 'palette')}
@@ -217,7 +214,7 @@ function backgroundTab(app) {
     ${section(t('bg.picture'), `<div class="upload-actions"><button type="button" class="button" data-panel-action="bgPicture">${icon('picture')}<span>${escapeHtml(t('bg.choosePicture'))}</span></button>${bg.image ? `<button type="button" class="button" data-panel-action="bgPictureClear">${icon('imageClear')}<span>${escapeHtml(t('bg.removePicture'))}</span></button>` : ''}</div>
       ${bg.image ? `<div class="row-mini"><span>${escapeHtml(t('bg.fit'))}</span><select data-bg-fit>${['cover', 'contain', 'stretch', 'tile'].map((f) => `<option value="${f}" ${(bg.imageFit ?? 'cover') === f ? 'selected' : ''}>${escapeHtml(t(`fit.${f}`))}</option>`).join('')}</select></div>
       <div class="row-mini"><span>${escapeHtml(t('props.opacity'))}</span><input type="range" min="0" max="100" value="${Math.round((bg.imageOpacity ?? 1) * 100)}" data-bg-opacity/></div>` : ''}`, 'picture')}
-    <div class="upload-actions"><button type="button" class="button" data-panel-action="bgAll">${icon('pageDuplicate')}<span>${escapeHtml(t('bg.applyAll'))}</span></button><button type="button" class="button" data-panel-action="bgReset">${icon('refresh')}<span>${escapeHtml(t('bg.reset'))}</span></button></div>`;
+    <div class="upload-actions stack-actions"><button type="button" class="button" data-panel-action="bgAll">${icon('pageDuplicate')}<span>${escapeHtml(t('bg.applyAll'))}</span></button><button type="button" class="button" data-panel-action="bgReset">${icon('refresh')}<span>${escapeHtml(t('bg.reset'))}</span></button></div>`;
 }
 
 function brandTab(app) {
@@ -257,7 +254,7 @@ function layersTab(app) {
   const page = app.page();
   const selected = new Set(app.selection());
   const els = page ? [...page.elements].reverse() : [];
-  return `<p class="lib-note">${icon('info')}<span>${escapeHtml(t('layers.note'))}</span></p>
+  return `
     <ol class="layer-list" aria-label="${escapeHtml(t('panel.tab.layers'))}">${els.length ? els.map((el) => {
       const b = bounds(el);
       return `<li class="layer-row ${selected.has(el.id) ? 'on' : ''} ${el.hidden ? 'is-hidden' : ''}" data-layer="${escapeHtml(el.id)}" draggable="true">
@@ -275,7 +272,7 @@ function pagesTab(app) {
   const current = app.pageIndex();
   const picks = app.pagePicks().length > 1 ? app.pagePicks() : [];
   return `<div class="upload-actions"><button type="button" class="button primary" data-page-cmd="add">${icon('pageAdd')}<span>${escapeHtml(t('page.add'))}</span></button><button type="button" class="button" data-page-cmd="duplicate">${icon('pageDuplicate')}<span>${escapeHtml(t('page.duplicate'))}</span></button></div>
-    ${picks.length ? `<div class="page-picks"><span>${escapeHtml(t('page.picked', { n: picks.length }))}</span><button type="button" class="button danger" data-pages-delete ${picks.length >= design.pages.length ? 'disabled' : ''}>${icon('pageDelete')}<span>${escapeHtml(t('page.deleteSelected', { n: picks.length }))}</span></button></div>` : `<p class="muted page-pick-tip">${escapeHtml(t('page.pickTip'))}</p>`}
+    ${picks.length ? `<div class="page-picks"><span>${escapeHtml(t('page.picked', { n: picks.length }))}</span><button type="button" class="button danger" data-pages-delete ${picks.length >= design.pages.length ? 'disabled' : ''}>${icon('pageDelete')}<span>${escapeHtml(t('page.deleteSelected', { n: picks.length }))}</span></button></div>` : ''}
     <ol class="page-list">${design.pages.map((p, i) => `<li class="page-row ${i === current ? 'on' : ''} ${picks.includes(i) ? 'picked' : ''} ${p.hidden ? 'is-hidden' : ''}" data-page-go="${i}" tabindex="0" draggable="true" data-page-drag="${i}">
       <span class="page-num">${i + 1}</span><span class="page-pic">${miniPage(design, p, 110)}</span>
       <span class="page-info"><b>${escapeHtml(p.name || t('page.label', { n: i + 1 }))}</b><small>${escapeHtml(t('page.elements', { n: p.elements.length }))}${p.notes ? ` · ${escapeHtml(t('page.hasNotes'))}` : ''}</small></span>

@@ -242,7 +242,7 @@ Connect an AI service in **Settings → AI** to have it write, rewrite and trans
 
 In the properties panel's **Animate** tab:
 
-- **Element animation**: how the selected element appears — fade, rise, pop, wipe, drop, bounce, zoom, spin, blur, pan or typewriter — with its duration and delay. **Apply to the whole page** animates every element, one after another.
+- **Element animation**: how the selected element appears — fade, rise, pop, wipe, drop, bounce, zoom, spin, blur, pan, typewriter, from right, flip, flip up, wipe down, reveal, swing, tumble, flicker, elastic, roll in, drift or skew in (24 in all; hover a tile to preview it) — with its duration and delay. **Apply to the whole page** animates every element, one after another.
 - **Page transition**: the movement when the page changes; **Same transition on all pages** sets it everywhere.
 
 ### Presenting

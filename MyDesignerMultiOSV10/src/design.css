@@ -295,6 +295,18 @@
 .anim-tile:hover .demo-bounce i { animation-name: md-bounce; }
 .anim-tile:hover .demo-blur i { animation-name: md-blur; }
 .anim-tile:hover .demo-typewriter i { animation-name: md-wipe; animation-timing-function: steps(4); }
+.anim-tile:hover .demo-panRight i { animation-name: md-pan-right; }
+.anim-tile:hover .demo-flipIn i { animation-name: md-flip-in; }
+.anim-tile:hover .demo-flipUp i { animation-name: md-flip-up; }
+.anim-tile:hover .demo-wipeDown i { animation-name: md-wipe-down; }
+.anim-tile:hover .demo-reveal i { animation-name: md-reveal; }
+.anim-tile:hover .demo-swing i { animation-name: md-swing; }
+.anim-tile:hover .demo-tumble i { animation-name: md-tumble; }
+.anim-tile:hover .demo-flicker i { animation-name: md-flicker; }
+.anim-tile:hover .demo-elastic i { animation-name: md-elastic; }
+.anim-tile:hover .demo-roll i { animation-name: md-roll; }
+.anim-tile:hover .demo-drift i { animation-name: md-drift; }
+.anim-tile:hover .demo-skew i { animation-name: md-skew; }
 .anim-tile:hover .demo-flip i { animation-name: md-flip; }
 
 /* ───────────────────────── element animations (pageSvg with animate: true) */
@@ -310,6 +322,18 @@ svg .anim-spin { animation-name: md-spin; }
 svg .anim-bounce { animation-name: md-bounce; animation-timing-function: ease-out; }
 svg .anim-blur { animation-name: md-blur; }
 svg .anim-typewriter { animation-name: md-wipe; animation-timing-function: steps(12); }
+svg .anim-panRight { animation-name: md-pan-right; }
+svg .anim-flipIn { animation-name: md-flip-in; }
+svg .anim-flipUp { animation-name: md-flip-up; }
+svg .anim-wipeDown { animation-name: md-wipe-down; }
+svg .anim-reveal { animation-name: md-reveal; }
+svg .anim-swing { animation-name: md-swing; }
+svg .anim-tumble { animation-name: md-tumble; }
+svg .anim-flicker { animation-name: md-flicker; }
+svg .anim-elastic { animation-name: md-elastic; }
+svg .anim-roll { animation-name: md-roll; }
+svg .anim-drift { animation-name: md-drift; }
+svg .anim-skew { animation-name: md-skew; }
 @keyframes md-fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes md-rise { from { opacity: 0; transform: translateY(30%); } to { opacity: 1; transform: none; } }
 @keyframes md-drop { from { opacity: 0; transform: translateY(-30%); } to { opacity: 1; transform: none; } }
@@ -321,6 +345,18 @@ svg .anim-typewriter { animation-name: md-wipe; animation-timing-function: steps
 @keyframes md-bounce { 0% { opacity: 0; transform: translateY(-40%); } 50% { opacity: 1; transform: translateY(0); } 70% { transform: translateY(-10%); } 85% { transform: translateY(0); } 93% { transform: translateY(-3%); } 100% { transform: none; } }
 @keyframes md-blur { from { opacity: 0; filter: blur(12px); } to { opacity: 1; filter: none; } }
 @keyframes md-flip { from { transform: perspective(200px) rotateY(90deg); } to { transform: none; } }
+@keyframes md-pan-right { from { opacity: 0; transform: translateX(30%); } to { opacity: 1; transform: none; } }
+@keyframes md-flip-in { from { opacity: 0; transform: scaleX(0); } 60% { opacity: 1; } to { opacity: 1; transform: none; } }
+@keyframes md-flip-up { from { opacity: 0; transform: scaleY(0); } 60% { opacity: 1; } to { opacity: 1; transform: none; } }
+@keyframes md-wipe-down { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes md-reveal { from { clip-path: circle(0% at 50% 50%); } to { clip-path: circle(75% at 50% 50%); } }
+@keyframes md-swing { 0% { opacity: 0; transform: rotate(-20deg); } 30% { opacity: 1; transform: rotate(14deg); } 55% { transform: rotate(-8deg); } 80% { transform: rotate(4deg); } 100% { opacity: 1; transform: none; } }
+@keyframes md-tumble { from { opacity: 0; transform: translateY(30%) rotate(-360deg) scale(0.5); } to { opacity: 1; transform: none; } }
+@keyframes md-flicker { 0%, 20%, 40%, 60% { opacity: 0.1; } 10%, 30%, 50%, 70%, 100% { opacity: 1; } }
+@keyframes md-elastic { 0% { opacity: 0; transform: scale(0); } 35% { opacity: 1; transform: scale(1.25); } 55% { transform: scale(0.88); } 75% { transform: scale(1.06); } 90% { transform: scale(0.98); } 100% { opacity: 1; transform: none; } }
+@keyframes md-roll { from { opacity: 0; transform: translateX(-60%) rotate(-360deg); } to { opacity: 1; transform: none; } }
+@keyframes md-drift { from { opacity: 0; transform: translate(-8%, 5%); } to { opacity: 1; transform: none; } }
+@keyframes md-skew { from { opacity: 0; transform: translateX(20%) skewX(-30deg); } to { opacity: 1; transform: none; } }
 
 /* ───────────────────────── colour popover */
 .color-pop { position: fixed; z-index: 120; width: 268px; max-height: min(520px, calc(100vh - 20px)); overflow-y: auto; padding: 10px; box-sizing: border-box;
@@ -760,3 +796,17 @@ svg .anim-typewriter { animation-name: md-wipe; animation-timing-function: steps
 .style-tile:hover:not(:disabled) { border-color: var(--accent); }
 .style-tile:disabled { opacity: 0.5; cursor: default; }
 
+.swatches > [style*="span"] { border-radius: 999px; }
+
+/* The left panel looks the same in every tab: button rows are grids of equal cells, each button
+   with its icon and label on the left; the template categories are equal cells too. */
+#left-panel .upload-actions, #left-panel .lib-fold-all { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin: 0; }
+#left-panel .mine-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin: 0 0 8px; }
+#left-panel .mine-actions > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+#left-panel .upload-actions.stack-actions { grid-template-columns: minmax(0, 1fr); }
+#left-panel .upload-actions > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+#left-panel .upload-actions .button, #left-panel .wide-button, #left-panel .lib-section > .button, #left-panel .lib-section-body > .button { justify-content: flex-start; text-align: left; width: 100%; min-width: 0; }
+#left-panel .upload-actions .button span, #left-panel .mine-actions .chip span, #left-panel .lib-fold-all .chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#left-panel .mine-actions .chip, #left-panel .lib-fold-all .chip { width: 100%; min-width: 0; height: 28px; justify-content: flex-start; padding: 0 8px; }
+#left-panel .chip-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+#left-panel .chip-row .chip { width: 100%; min-width: 0; height: 28px; display: inline-flex; align-items: center; justify-content: center; padding: 0 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

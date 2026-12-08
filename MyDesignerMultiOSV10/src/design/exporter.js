@@ -172,6 +172,13 @@ export function animatedPage(page, t) {
 
 const ease = (p) => 1 - (1 - p) ** 3;
 
+/** Moves an element (and a line's two ends) by dx, dy. */
+function shift(out, el, dx, dy) {
+  out.x = el.x + dx;
+  out.y = el.y + dy;
+  if (el.type === 'line') { out.x1 = el.x1 + dx; out.x2 = el.x2 + dx; out.y1 = el.y1 + dy; out.y2 = el.y2 + dy; }
+}
+
 /** An element part way into its entrance animation (p: 0 hidden … 1 in place). */
 export function animateElement(el, kind, p) {
   if (p >= 1) return el;
@@ -193,6 +200,28 @@ export function animateElement(el, kind, p) {
     case 'blur': out.opacity = o * p; out.shadow = el.shadow; break;
     case 'wipe': if (el.type !== 'line') { out.w = Math.max(0.5, el.w * p); if (el.type === 'image' || el.type === 'frame') out.crop = { ...el.crop, w: el.crop.w * p }; } out.opacity = o * Math.min(1, p * 3); break;
     case 'typewriter': if (typeof el.text === 'string') out.text = [...el.text].slice(0, Math.round([...el.text].length * p)).join(''); break;
+    case 'panRight': out.opacity = o * p; shift(out, el, (1 - p) * dist, 0); break;
+    case 'drift': out.opacity = o * p; shift(out, el, -(1 - p) * dist * 0.25, (1 - p) * dist * 0.15); break;
+    case 'skew': out.opacity = o * p; shift(out, el, (1 - p) * dist * 0.6, 0); break;
+    case 'tumble': out.opacity = o * p; out.rot = (el.rot || 0) - (1 - p) * 360; shift(out, el, 0, (1 - p) * dist); break;
+    case 'roll': out.opacity = o * p; out.rot = (el.rot || 0) - (1 - p) * 360; shift(out, el, -(1 - p) * dist * 2, 0); break;
+    case 'swing': out.opacity = o * Math.min(1, p * 3); out.rot = (el.rot || 0) + Math.sin(p * Math.PI * 3) * (1 - p) * 20; break;
+    case 'flicker': out.opacity = o * (p < 0.8 && Math.floor(p * 10) % 2 === 0 ? 0.15 : Math.min(1, p * 1.25)); break;
+    case 'flipIn': case 'flipUp': {
+      const s = Math.max(0.02, p);
+      if (el.type !== 'line' && el.type !== 'text') {
+        if (kind === 'flipIn') { out.x = el.x + (el.w * (1 - s)) / 2; out.w = el.w * s; } else { out.y = el.y + (el.h * (1 - s)) / 2; out.h = el.h * s; }
+      }
+      out.opacity = o * Math.min(1, p * 2);
+      break;
+    }
+    case 'wipeDown': if (el.type !== 'line') { out.h = Math.max(0.5, el.h * p); if (el.type === 'image' || el.type === 'frame') out.crop = { ...el.crop, h: el.crop.h * p }; } out.opacity = o * Math.min(1, p * 3); break;
+    case 'reveal': case 'elastic': {
+      const s = kind === 'reveal' ? Math.max(0.02, p) : Math.max(0.02, 1 - Math.cos(p * Math.PI * 4.5) * Math.exp(-5 * p));
+      if (el.type !== 'line') { out.x = el.x + (el.w * (1 - s)) / 2; out.y = el.y + (el.h * (1 - s)) / 2; out.w = el.w * s; out.h = el.h * s; if (typeof el.size === 'number') out.size = el.size * s; }
+      out.opacity = o * Math.min(1, p * 3);
+      break;
+    }
     default: out.opacity = o * p;
   }
   return out;

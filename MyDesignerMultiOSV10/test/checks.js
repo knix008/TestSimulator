@@ -1114,6 +1114,30 @@ const checks = [
     document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     await until(() => !document.querySelector('.presenter'), 3000, 'the presenter to end');
   }],
+  ['animation › every kind has a canvas style and a finite video frame', async () => {
+    await fresh();
+    const el = await add({ kind: 'shape', shape: 'star' });
+    select(el);
+    await rightTab('animate');
+    const { ANIMATIONS } = await mod('/src/design/library.js');
+    const { animateElement } = await mod('/src/design/exporter.js');
+    expect(ANIMATIONS.length >= 24, () => `only ${ANIMATIONS.length} animations`);
+    const rules = [...document.styleSheets].flatMap((sheet) => { try { return [...sheet.cssRules]; } catch { return []; } }).map((r) => r.cssText).join('\n');
+    const shape = app().design().pages[0].elements.find((e) => e.id === el.id);
+    for (const kind of ANIMATIONS.filter((k) => k !== 'none')) {
+      expect(rules.includes(`.anim-${kind} `), `${kind}: no canvas style`);
+      expect(rules.includes(`.demo-${kind} `), `${kind}: no preview on its tile`);
+      for (const p of [0, 0.3, 0.7, 1]) {
+        const f = animateElement(shape, kind, p);
+        for (const key of ['x', 'y', 'w', 'h']) expect(Number.isFinite(f[key]), () => `${kind} at ${p}: ${key} is ${f[key]}`);
+        expect(f.opacity === undefined || (f.opacity >= 0 && f.opacity <= 1), () => `${kind} at ${p}: opacity ${f.opacity}`);
+      }
+      expect(animateElement(shape, kind, 1) === shape, `${kind}: the last frame is not the element`);
+      app().setProp('anim.kind', kind);
+      await settle();
+      expect(document.querySelector(`#right-panel [data-anim="${kind}"].on`), `${kind}: its tile is not marked`);
+    }
+  }],
   ['export › every format writes a valid file', async () => {
     await fresh();
     await add({ kind: 'text', preset: 'heading' });
