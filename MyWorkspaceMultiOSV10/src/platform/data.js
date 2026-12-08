@@ -237,6 +237,7 @@ export const saveChatProfile = (body) => call('/api/chat/profile', { method: 'PU
 export const chatRooms = () => call('/api/chat/rooms');
 export const openChat = (body) => call('/api/chat/rooms', { method: 'POST', body: JSON.stringify(body || {}) });
 export const inviteChat = (roomId, members) => call('/api/chat/members', { method: 'POST', body: JSON.stringify({ roomId, members }) });
+export const leaveChat = (roomId) => call('/api/chat/leave', { method: 'POST', body: JSON.stringify({ roomId }) });
 export const chatMessages = (room, after = '') => call(`/api/chat/messages?room=${encodeURIComponent(room)}&after=${encodeURIComponent(after)}`);
 /** Every message of a room, oldest first (for saving the conversation). */
 export const chatHistory = (room) => call(`/api/chat/messages?room=${encodeURIComponent(room)}&all=1`);

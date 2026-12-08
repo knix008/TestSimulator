@@ -41,7 +41,8 @@ function noticesTab(ctx) {
 function commentsTab(ctx) {
   const issue = ctx.project && ctx.ui.issueId ? findIssue(ctx.project, ctx.ui.issueId) : null;
   if (!issue) return none(L('이슈를 고르면 그 이슈의 의견이 여기에 나옵니다.', 'Choose an issue to see its comments here.'));
-  const rows = (issue.comments || []).slice().reverse().map((comment) => `<div class="bottom-comment"><b>${esc(person(ctx.ws, comment.authorId)?.name || '')}</b><small>${esc(formatWhen(comment.created || ''))}</small><span>${esc(String(comment.body || '').replace(/\s+/g, ' ').slice(0, 240))}</span></div>`).join('');
+  // A comment opens the issue at that comment.
+  const rows = (issue.comments || []).slice().reverse().map((comment) => `<button type="button" class="bottom-comment" data-action="open-issue-comment" data-id="${esc(issue.id)}" data-comment="${esc(comment.id)}" title="${esc(L('이슈에서 이 의견 보기', 'Show this comment in the issue'))}"><b>${esc(person(ctx.ws, comment.authorId)?.name || '')}</b><small>${esc(formatWhen(comment.created || ''))}</small><span>${esc(String(comment.body || '').replace(/\s+/g, ' ').slice(0, 240))}</span></button>`).join('');
   const head = `<div class="bottom-sub"><button type="button" class="link-title" data-action="open-issue" data-id="${esc(issue.id)}">${icon('issues')}<b>${esc(issue.key)}</b><span>${esc(issue.summary)}</span></button><span class="grow"></span><button type="button" class="small-button" data-action="issue-comments" data-id="${esc(issue.id)}">${icon('comment')}<span>${L('의견 쓰기', 'Write a comment')}</span></button></div>`;
   return head + (rows || none(L('의견이 없습니다.', 'No comments yet.')));
 }
@@ -51,7 +52,8 @@ function filesTab(ctx) {
   if (!project) return none(L('과제를 열면 그 과제가 링크한 문서와 파일이 여기에 나옵니다.', 'Open a project to see the documents it links and its files here.'));
   const glyph = { doc: 'file', page: 'book', space: 'layers' };
   const links = (project.docLinks || []).map((raw) => describeLink(ctx.ws, raw)).filter((link) => !link.missing).map((link) => `<button type="button" class="bottom-row" data-action="open-link" data-kind="${esc(link.kind)}" data-ref="${esc(link.refId)}">${icon(glyph[link.kind] || 'file')}<span>${esc(link.title)}</span><small>${esc(formatWhen(link.at || ''))}</small></button>`).join('');
-  const files = (project.files || []).map((file) => `<a class="bottom-row" href="${esc(file.data || '')}" download="${esc(file.name)}">${icon('paperclip')}<span>${esc(file.name)}</span><small>${esc(formatWhen(file.created || ''))}</small></a>`).join('');
+  // A file opens in the program's file viewer (src/ui/fileview.js), which also downloads it.
+  const files = (project.files || []).map((file) => `<button type="button" class="bottom-row" data-action="view-project-file" data-project="${esc(project.id)}" data-id="${esc(file.id)}" title="${esc(L('파일 보기', 'View the file'))}">${icon(/^image\//i.test(file.mime || '') ? 'image' : 'paperclip')}<span>${esc(file.name)}</span><small>${esc(formatWhen(file.created || ''))}</small></button>`).join('');
   const all = `<div class="bottom-sub"><span class="muted">${esc(L('과제와 따로 관리되는 문서로 가는 링크와, 과제가 가진 파일', 'Links to documents kept apart from the project, and the project\'s own files'))}</span><span class="grow"></span><button type="button" class="small-button" data-action="go" data-view="project-docs">${icon('paperclip')}<span>${L('문서와 파일 화면', 'Documents & files screen')}</span></button></div>`;
   return all + ((links + files) || none(L('링크한 문서도 첨부 파일도 없습니다.', 'No linked documents and no files.')));
 }

@@ -806,7 +806,8 @@ export function plansView(ctx) {
     if (find.project && item.project !== find.project) return false;
     return true;
   });
-  const rows = items.map((item) => `<div class="link-row"><span>${esc(item.project)}</span>${badge(item.kind === 'version' ? L('버전', 'Version') : L('에픽', 'Epic'), item.kind === 'version' ? '#3a6cf0' : '#7c3aed')}<b>${esc(item.label)}</b><small>${esc(formatWhen(item.at))}</small></div>`).join('');
+  // A row opens what it names: an epic opens its issue, a version opens its project's releases.
+  const rows = items.map((item) => `<button type="button" class="link-row" data-action="planner-open" data-project="${esc(item.projectId)}" data-kind="${item.kind === 'version' ? 'version' : 'issue'}" data-id="${esc(item.id)}" title="${esc(item.kind === 'version' ? L('릴리스에서 열기', 'Open in Releases') : L('이슈 열기', 'Open the issue'))}"><span>${esc(item.project)}</span>${badge(item.kind === 'version' ? L('버전', 'Version') : L('에픽', 'Epic'), item.kind === 'version' ? '#3a6cf0' : '#7c3aed')}<b>${esc(item.label)}</b><small>${esc(formatWhen(item.at))}</small></button>`).join('');
   return `<div class="page">${pageHead(L('교차 계획', 'Cross-project plan'), '', 'plans')}${finderBar(ctx, [
     { id: 'kind', label: L('종류', 'Kind'), options: [{ id: 'version', label: L('버전', 'Version') }, { id: 'epic', label: L('에픽', 'Epic') }] },
     { id: 'project', label: L('과제', 'Project'), options: projects.map((key) => ({ id: key, label: key })) },

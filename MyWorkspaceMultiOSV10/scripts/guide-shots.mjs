@@ -243,6 +243,35 @@ const SHOTS = [
     const body = document.querySelector('.ts-body'); const page = document.querySelector('.talk-settings'); if (!page) return false;
     const cut = [...document.querySelectorAll('.ts-section, .ts-foot button')].filter((el) => el.getBoundingClientRect().bottom > innerHeight || el.getBoundingClientRect().right > innerWidth).length;
     return 'body ' + body.scrollHeight + '/' + body.clientHeight + ' page ' + document.documentElement.scrollHeight + '/' + innerHeight + ' cut=' + cut + (body.scrollHeight <= body.clientHeight && cut === 0 ? ' OK' : ' OVERFLOW');`] },
+  // Leaving a room: someone else leaves a group (the administrator sees the line saying so), then the administrator
+  // is asked, leaves, and the room is gone from their list; the last one to leave deletes it. For checking only.
+  { id: 'talk-leave', check: true, page: 'path:chat.html', width: 420, height: 700, steps: [`const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+    const base = (localStorage.getItem('myworkspace-data-url') || location.origin).replace(/\\/$/, ''); const admin = localStorage.getItem('myworkspace-session') || sessionStorage.getItem('myworkspace-session');
+    const api = async (path, method, body, token) => { const r = await fetch(base + path, { method: method || 'GET', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + token }, body: body ? JSON.stringify(body) : undefined }); return r.json(); };
+    const me = (await api('/api/session', 'GET', null, admin)).user.id; const others = (await api('/api/chat/people', 'GET', null, admin)).people.filter((p) => p.id !== me).slice(0, 2);
+    const signIn = async (person) => { await api('/api/users/password', 'POST', { userId: person.id, password: 'Leave-Test-12', mustChange: false }, admin); return (await api('/api/session', 'POST', { account: person.login || person.email || person.id, password: 'Leave-Test-12' })).token; };
+    const first = await signIn(others[0]); const second = await signIn(others[1]); if (!first || !second) return 'sign-in failed BROKEN';
+    window.__leave = { base, admin, second, me, others };
+    const en = document.documentElement.lang === 'en';
+    const room = (await api('/api/chat/rooms', 'POST', { kind: 'group', name: en ? 'Release check' : '출시 점검', members: others.map((p) => p.id) }, admin)).room;
+    await api('/api/chat/messages', 'POST', { roomId: room.id, body: en ? 'Can everyone look at the release list?' : '출시 목록 같이 봐 주세요.' }, admin);
+    await api('/api/chat/messages', 'POST', { roomId: room.id, body: en ? 'I am handing this over to Haeun.' : '이 일은 하은 님께 넘깁니다.' }, first);
+    const gone = await api('/api/chat/leave', 'POST', { roomId: room.id }, first); window.__leave.room = room.id; localStorage.setItem('shots-leave', JSON.stringify(window.__leave));
+    document.querySelector('[data-pane="talks"]')?.click(); await pause(3000);
+    const row = document.querySelector('[data-room="' + room.id + '"]'); if (!row) return 'room not listed BROKEN'; const preview = row.querySelector('small')?.textContent;
+    row.click(); await pause(1500);
+    const line = document.querySelector('.talk-left')?.textContent || ''; document.querySelector('[data-action="leave-room"]')?.click(); await pause(500);
+    return 'first left: removed=' + gone.removed + ' | list preview: ' + preview + ' | line: ' + line + ' | asked=' + Boolean(document.querySelector('.talk-leave-ask')) + (line.includes(others[0].name) && document.querySelector('.talk-leave-ask') && gone.removed === false ? ' OK' : ' BROKEN');`] },
+  { id: 'talk-leave-done', check: true, page: 'path:chat.html', width: 420, height: 700, steps: [`const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+    const { base, second, others, room } = JSON.parse(localStorage.getItem('shots-leave') || '{}'); localStorage.removeItem('shots-leave'); if (!room) return 'run talk-leave first BROKEN';
+    const api = async (path, method, body, token) => { const r = await fetch(base + path, { method: method || 'GET', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + token }, body: body ? JSON.stringify(body) : undefined }); return r.json(); };
+    document.querySelector('[data-pane="talks"]')?.click(); await pause(1200); document.querySelector('[data-room="' + room + '"]')?.click(); await pause(1200);
+    document.querySelector('[data-action="leave-room"]')?.click(); await pause(400); document.querySelector('[data-action="leave-yes"]')?.click(); await pause(1500);
+    const listed = Boolean(document.querySelector('[data-room="' + room + '"]')); const listHtml = document.querySelector('.rooms') ? document.querySelector('.rooms').innerHTML.slice(0, 200) : 'NO .rooms; stage=' + (document.querySelector('.stage')?.innerHTML || '').replace(/<svg[^]*?svg>/g, '').slice(0, 400); const note = document.querySelector('.talk-note')?.textContent || '';
+    const theirs = (await api('/api/chat/rooms', 'GET', null, second)).rooms.find((r) => r.id === room);
+    const lines = (await api('/api/chat/messages?room=' + room, 'GET', null, second)).messages.filter((m) => m.kind === 'left').length;
+    const last = await api('/api/chat/leave', 'POST', { roomId: room }, second);
+    return 'empty line=' + Boolean(document.querySelector('.rooms .empty')) + ' | admin list has it=' + listed + ' note="' + note + '" | the last one still has it=' + Boolean(theirs) + ' members=' + (theirs?.members.length) + ' left lines=' + lines + ' | last leaves: removed=' + last.removed + (!listed && document.querySelector('.rooms .empty, .rooms .room') && theirs && theirs.members.length === 1 && lines === 2 && last.removed === true ? ' OK' : ' BROKEN');`] },
   // Saving a conversation: a message and a picture sent, then "Save as text" and "Save all" (ZIP); the files the
   // window offers are caught and read back. For checking only.
   { id: 'talk-save', check: true, page: 'path:chat.html', width: 420, height: 700, steps: [`const pause = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -450,6 +479,11 @@ const SHOTS = [
     `await new Promise((r) => setTimeout(r, 300)); const box = document.activeElement; return 'documents: id=' + box.id + ' value=' + box.value + (box.value === '고객지원' ? ' OK' : ' BROKEN');`,
     `document.querySelector('#quick-search')?.focus(); document.querySelector('#quick-search').value = ''; return true;`, { ime: ['ㅁ', '모', '|모'] },
     `const box = document.querySelector('#quick-search'); box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 229, isComposing: true, bubbles: true })); await new Promise((r) => setTimeout(r, 400)); return 'composing Enter ignored: view=' + document.querySelector('#view .search-page') ;`], after: closeAll },
+  // A row of the cross-project plan opens what it names: an epic its issue, a version its project's releases.
+  { id: 'plans-open', check: true, example: 'car', steps: [go('plans'),
+    `const row = document.querySelector('#view [data-action="planner-open"][data-kind="issue"]'); if (!row) return 'no epic row BROKEN'; const label = row.querySelector('b').textContent; row.click(); await new Promise((r) => setTimeout(r, 400)); const title = document.querySelector('#view')?.textContent || ''; return 'epic: ' + label + (title.includes(label) && document.querySelector('#view .page.issue') ? ' OK' : ' view=' + (document.querySelector('#view')?.firstElementChild?.className || '?'));`,
+    go('plans'),
+    `const row = document.querySelector('#view [data-action="planner-open"][data-kind="version"]'); if (!row) return 'no version row BROKEN'; const label = row.querySelector('b').textContent; row.click(); await new Promise((r) => setTimeout(r, 400)); return 'version: ' + label + (document.querySelector('#view')?.textContent.includes(label) && document.querySelector('[data-action="release-notes"]') ? ' OK' : ' BROKEN');`], after: closeAll },
   { id: 'documents', steps: [go('documents'), click('[data-action="doc-tab"][data-id="all"]')] },
   { id: 'doc-template', steps: [go('documents'), click('[data-action="new-doc"]')], after: closeAll },
   // A project's Documents & files: links to documents and pages kept elsewhere, and the project's own files.
@@ -479,6 +513,34 @@ const SHOTS = [
   { id: 'notifications', steps: [go('notifications')] },
   { id: 'doc-open', steps: [go('documents'), click('[data-action="doc-tab"][data-id="all"]'), 'const row = document.querySelector(\'#view [data-action="select-doc"]\'); if (!row) return false; row.click(); await new Promise((r) => setTimeout(r, 500)); const open = document.querySelector(\'#right [data-action="open-doc"]\'); if (!open) return false; open.click(); await new Promise((r) => setTimeout(r, 900)); return true;'], after: 'for (const el of [...document.querySelectorAll(\'[data-action="close-doc"]\')]) el.click(); await new Promise((r) => setTimeout(r, 400)); return true;' },
   { id: 'bottom', steps: [go('board'), `const card = [...document.querySelectorAll('#view [data-card]')].find((el) => el.innerText.includes('SHOP-9')); if (!card) return false; card.click(); await new Promise((r) => setTimeout(r, 700)); return true;`, click('[data-action="bottom-tab"][data-id="comments"]')], after: click('[data-action="bottom-tab"][data-id="activity"]') },
+  // Every row of the bottom panel's tabs opens what it is about on a double-click (as a person does it: two clicks
+  // on the same spot, the second landing on whatever the first click's repaint left there, then the dblclick).
+  { id: 'bottom-open', check: true, example: 'shop', steps: [go('board'), `const card = [...document.querySelectorAll('#view [data-card]')].find((el) => el.innerText.includes('SHOP-9')); if (!card) return false; card.click(); await new Promise((r) => setTimeout(r, 700)); return true;`,
+    `const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const where = () => { const shown = document.querySelector('.modal.file-view'); if (shown) return 'file viewer | ' + shown.querySelector('h2').textContent.trim() + (shown.querySelector('.file-view-text, .file-view-picture') ? ' (shown)' : ''); const flash = document.querySelector('#view .comment.flash'); const v = document.querySelector('#view')?.firstElementChild; return (flash ? 'comment flashes | ' : '') + (v?.className || '?') + ' | ' + (document.querySelector('#view h1, #view h2, #view .doc-title-input, #view .issue-key')?.textContent || document.querySelector('#view .doc-title-input')?.value || '').trim().slice(0, 40); };
+    const dbl = async (el) => { const box = el.getBoundingClientRect(); const x = box.left + Math.min(40, box.width / 2), y = box.top + box.height / 2; el.click(); await wait(120); const again = document.elementFromPoint(x, y); again?.click(); again?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, clientX: x, clientY: y })); await wait(700); };
+    const out = [];
+    for (const tab of ['activity', 'notices', 'comments', 'files']) {
+      document.querySelector('[data-action="go"][data-view="board"]')?.click(); await wait(600);
+      const card = [...document.querySelectorAll('#view [data-card]')].find((el) => el.innerText.includes('SHOP-9')); card?.click(); await wait(500);
+      document.querySelector('[data-action="bottom-tab"][data-id="' + tab + '"]')?.click(); await wait(500);
+      const rows = [...document.querySelectorAll('#bottom .bottom-body .bottom-row, #bottom .bottom-body .bottom-comment')];
+      if (!rows.length) { out.push(tab + ': no rows'); continue; }
+      for (const index of [0, rows.length - 1].filter((v, i, a) => a.indexOf(v) === i)) {
+        document.querySelector('[data-action="go"][data-view="board"]')?.click(); await wait(600);
+        const c = [...document.querySelectorAll('#view [data-card]')].find((el) => el.innerText.includes('SHOP-9')); c?.click(); await wait(500);
+        document.querySelector('[data-action="bottom-tab"][data-id="' + tab + '"]')?.click(); await wait(500);
+        const row = [...document.querySelectorAll('#bottom .bottom-body .bottom-row, #bottom .bottom-body .bottom-comment')][index];
+        const text = (row?.textContent || '').trim().slice(0, 30);
+        const before = where();
+        await dbl(row);
+        const after = where();
+        out.push(tab + '[' + index + '] "' + text + '" -> ' + (after === before ? 'NOTHING (' + after + ')' : after));
+        if (index === rows.length - 1 && tab === 'files') break;
+        document.querySelector('.modal [data-action="modal-cancel"]')?.click(); await wait(300);
+      }
+    }
+    return out.join('\\n');`], after: click('[data-action="bottom-tab"][data-id="activity"]') },
   { id: 'theme', steps: [click('[data-action="theme-menu"]')], after: closeAll },
   { id: 'audit', steps: [go('audit')] },
   { id: 'filters', steps: [go('filters')] },

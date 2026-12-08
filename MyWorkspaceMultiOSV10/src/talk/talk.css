@@ -307,3 +307,21 @@ button[type='submit'] .icon[data-tone], .card button .icon[data-tone], .composer
 .ts-foot .grow { flex: 1; }
 .ts-foot button { display: inline-flex; align-items: center; gap: 6px; }
 .ts-foot button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+/* Leaving a room: the question under the head, the line the others see, and the note when nobody else is left. */
+.stage-page { position: relative; }
+.stage-page > .talk-note { top: 8px; }
+.talk-leave-ask { flex: none; display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 10px 14px; background: color-mix(in srgb, var(--danger) 9%, var(--panel)); border-bottom: 1px solid var(--line); }
+.talk-leave-ask p { display: flex; gap: 8px; align-items: flex-start; margin: 0; font-size: 13px; line-height: 1.45; }
+.talk-leave-ask p svg { flex: none; margin-top: 2px; color: var(--danger); }
+.talk-leave-ask div { display: flex; justify-content: flex-end; gap: 8px; }
+.talk-leave-ask button { display: inline-flex; align-items: center; gap: 6px; }
+.talk-leave-ask button.danger { background: var(--danger); border-color: var(--danger); color: #fff; }
+.talk-left { display: flex; justify-content: center; align-items: center; gap: 6px; margin: 8px 0; color: var(--muted); font-size: 12px; }
+.talk-left span { display: inline-flex; align-items: center; gap: 6px; padding: 3px 12px; border-radius: 99px; background: color-mix(in srgb, var(--ink) 7%, transparent); }
+.talk-left svg { width: 14px; height: 14px; }
+.talk-alone { flex: none; display: flex; align-items: center; gap: 8px; margin: 0; padding: 8px 14px; color: var(--muted); font-size: 12.5px; background: var(--panel); border-top: 1px solid var(--line); }
+.composer.off { opacity: 0.55; }
+/* The thread stacks head, (question), messages, (alone note), composer: only the messages take the spare height. */
+.thread { display: flex; flex-direction: column; }
+.thread > .thread-head, .thread > .composer { flex: none; }
+.thread > .messages { flex: 1 1 auto; min-height: 0; }

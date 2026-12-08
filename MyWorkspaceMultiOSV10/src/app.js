@@ -4299,6 +4299,18 @@ function onAction(el) {
   }
   if (name === 'activate') { ws.activeProjectId = el.dataset.id; ui.issueId = null; ui.selected = []; ui.boardId = null; ui.view = 'board'; scheduleSave(); paint(); return; }
   if (name === 'issue-comments') { ui.issueId = el.dataset.id; ui.view = 'issue'; ui.issueTab = 'details'; ui.modal = null; paint(); document.querySelector('#issue-comments')?.scrollIntoView({ block: 'start' }); document.querySelector('#comment-body')?.focus(); return; }
+  if (name === 'open-issue-comment') {
+    // A comment in the bottom panel: its issue, scrolled to that comment, which flashes for a moment.
+    ui.issueId = el.dataset.id; ui.view = 'issue'; ui.issueTab = 'details'; ui.modal = null; paint();
+    const note = [...document.querySelectorAll('#view .issue-comments [data-comment]')].find((item) => item.dataset.comment === el.dataset.comment);
+    if (note) {
+      note.scrollIntoView({ block: 'center' });
+      note.classList.add('flash');
+      setTimeout(() => note.classList.remove('flash'), 1600);
+    } else document.querySelector('#issue-comments')?.scrollIntoView({ block: 'start' });
+    return;
+  }
+  if (name === 'view-project-file') { ui.modal = { kind: 'file-view', projectId: el.dataset.project, id: el.dataset.id }; paint(); return; }
   if (name === 'open-issue') { ui.issueId = el.dataset.id; ui.view = 'issue'; ui.issueTab = 'details'; ui.modal = null; paint(); return; }
   if (name === 'select-issue') {
     if (secondClick('issue', el.dataset.id)) { onAction({ dataset: { action: 'open-issue', id: el.dataset.id } }); return; }

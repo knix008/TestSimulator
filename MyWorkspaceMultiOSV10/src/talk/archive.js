@@ -63,6 +63,11 @@ export function filePlan(messages) {
  * Lines of a message after its first are indented. Lines end with CRLF (Notepad and others read it).
  * options: { title, messages, people, english, savedAt, paths: Map fileId → path in the ZIP, noticeText(message) }
  */
+/** The line a room shows when someone leaves it. */
+export function leftText(name, english = false) {
+  return english ? `${name} left the room.` : `${name} 님이 대화방을 나갔습니다.`;
+}
+
 export function conversationText({ title = '', messages = [], people = [], english = false, savedAt = new Date(), paths = new Map(), noticeText } = {}) {
   const locale = english ? 'en-US' : 'ko-KR';
   const nameOf = (id) => people.find((person) => person.id === id)?.name || id || '';
@@ -93,6 +98,9 @@ export function conversationText({ title = '', messages = [], people = [], engli
     } else if (message.kind === 'notice') {
       who = english ? 'Notice' : '알림';
       body = noticeText ? noticeText(message) : body;
+    } else if (message.kind === 'left') {
+      lines.push(`${time}  ${leftText(people.find((person) => person.id === message.userId)?.name || body || message.userId, english)}`);
+      continue;
     }
     const [first, ...rest] = body.split(/\r?\n/);
     lines.push(`${time}  ${who}: ${first}`);

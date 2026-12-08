@@ -18,6 +18,10 @@ MyWorkspace는 Vite로 묶는 브라우저 화면과 Tauri 2 데스크톱 껍질
 
 대화방 창(`chat.html`, `src/talk/main.js`)의 설정은 `src/talk/talksettings.js`(이 컴퓨터의 `myworkspace-talk-settings`), 설정 창은 `chat.html?tool=settings` 이며 데스크톱에서는 `open_tool_window` 의 `talk-settings` 종류(480×600 고정)로 열립니다. 대화방 창은 `storage` 이벤트로 바뀐 설정을 바로 따릅니다. 대화 저장은 `src/talk/archive.js`(텍스트, 파일 이름 정리, ZIP)이고, 전체 대화는 `GET /api/chat/messages?room=&all=1` 로 받습니다.
 
+대화방 나가기는 `POST /api/chat/leave`(`server/chat.mjs` 의 `leaveRoom`)입니다. 나간 사람의 `chat_members` 줄만 지우고, 남은 사람이 있으면 `kind = 'left'` 메시지(본문=나간 사람 이름, 봉인)를 남깁니다. 남은 사람이 없으면 그 방의 `chat_checks`·`chat_files`·`chat_messages`·`chat_rooms` 를 지웁니다. 알림 방은 나갈 수 없습니다. 상대가 모두 나간 개인 대화는 `roomOf` 가 `alone: true` 와 나간 사람 이름으로 된 제목을 주고, 창은 입력칸을 끕니다. `findDirect` 는 두 사람이 모두 남은 방만 찾으므로 같은 사람과 다시 대화하면 새 방이 생깁니다. 나간 줄의 글은 `archive.js` 의 `leftText` 하나가 창과 저장 파일에 함께 씁니다.
+
+아래 패널(`src/ui/bottom.js`)의 줄은 모두 동작이 있는 단추입니다. 활동·알림은 이슈를(`open-issue`, `mark-read`, `open-inbox`), 의견은 `open-issue-comment`(그 의견으로 스크롤하고 `.flash`), 링크한 문서는 `open-link`, 과제 파일은 `view-project-file` 로 파일 보기 모달(`src/ui/fileview.js`, `modal.kind = 'file-view'`)을 엽니다. 파일 보기는 데이터 URL 을 그대로 써서 그림·텍스트(UTF-8, 200 KB까지)·PDF 를 보여 주고, 그 밖의 형식은 정보와 내려받기만 둡니다. 모달 배경은 누름으로 닫히지 않으므로 두 번 누름도 안전합니다. 교차 계획(`plansView`)의 줄은 일정 계획기의 `planner-open` 을 그대로 써서 에픽은 이슈, 버전은 그 과제의 릴리스 화면을 엽니다.
+
 예제(`src/domain/examples.js`, `sample.js`, `quality-samples.js`)는 고른 언어로 만들어지고 `ws.language` 를 남깁니다. 회사·기본 팀 작업 공간과 관리자 계정의 이름도 그 값을 따릅니다(`teams.js` `madeName`, `store.js` `adminName`).
 
 개발 서버 포트는 1480입니다. 웹 빌드의 기준 경로는 `./` 라서 `dist` 를 어느 폴더에서나 열 수 있습니다.

@@ -72,9 +72,11 @@ The bottom panel always sits between the left and right panels, under the screen
 | Tab | What it shows |
 | --- | --- |
 | Activity | What happened in the open project (created, commented, moved, logged time). Click to open the issue |
-| Notifications | Your notifications; unread ones are bold |
-| Comments | The chosen issue's comments. **Write a comment** opens the issue at its comment box |
-| Documents & files | The documents and pages the open project links, and its attached files |
+| Notifications | Your notifications; unread ones are bold. Click one to mark it read and open its issue or page |
+| Comments | The chosen issue's comments. Click a comment to open the issue scrolled to it, briefly highlighted. **Write a comment** opens the issue at its comment box |
+| Documents & files | The documents and pages the open project links, and its attached files. A document opens; a file opens in the **file viewer** (pictures as pictures, text as text, a PDF as its pages, anything else with its details and a **Download** button) |
+
+A click or a double-click on an item in these tabs opens what it is about.
 
 ![The bottom panel — the chosen issue's comments](assets/guide/bottom.en.jpg)
 
@@ -459,6 +461,8 @@ The toolbar's **magnifier** (Ctrl+Shift+F) finds projects, issues, workspaces, p
 
 ![Search everything](assets/guide/search.en.jpg)
 
+**Cross-project plan** (left panel → Company) lists every project's versions that have a date and epics that have a due date, one row each in date order. Click a row: an epic opens its issue, a version opens its project's **Releases** screen (switching to that project if needed).
+
 Words typed in the toolbar's search box with Enter open the same search. Searching with nothing typed lists everything you may see. The search box on each screen (Cross-project plan, Documents, the issue list and others) also shows everything when empty, and filters as you type, Hangul included, without breaking the letters.
 
 ## Notifications and Chatting
@@ -470,6 +474,7 @@ The bell on the toolbar counts unread notifications. **Notifications** lists the
 The toolbar's **Chatting** button opens MyWorkspace Chatting: talk with one or more people and send files. Work notices also pile up in your own **Notifications** room there. Pictures show small in the conversation; the **Download** button beside a file or picture (or its name) saves it on its own.
 
 - **Saving a conversation**: the page button at the top of a conversation saves it as a **text file (.txt)**, a line for each day and the time and sender on each message. The download button beside it is **Save all**: the text and the conversation's files and pictures in one **compressed file (.zip)** (files in a `files/` folder, repeated names told apart as `name (2)`).
+- **Leaving a room**: the leave button at the right end of a conversation's top bar asks once, then you leave. The room goes from your list but **stays for the others**, with a line "Name left the room." in the conversation. When the other person leaves a personal talk, it says "Everyone else has left" and nothing more can be sent (talking to that person again opens a new room). **When the last person leaves**, the room is deleted with its messages and files. The Notifications room cannot be left.
 - **Settings**: the gear in the Chatting window's title bar (left of Minimize) opens the fixed-size **Chat settings** window. Changes apply at once.
 
 | Setting | What it does |

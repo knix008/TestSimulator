@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { isWorkspaceAdmin } from '../src/domain/permissions.js';
 import { createLockout, lockPolicy } from '../src/domain/signin-lock.js';
 import { ensureAdmin, updateProfile, upgradeWorkspace, userByAccount } from '../src/domain/store.js';
-import { checkMessage, inviteMembers, listMessages, listRooms, noticeTarget, openRoom, postFile, postMessage, readFile } from './chat.mjs';
+import { checkMessage, inviteMembers, leaveRoom, listMessages, listRooms, noticeTarget, openRoom, postFile, postMessage, readFile } from './chat.mjs';
 import { createDatabase, inspectSchema, openEngine, tlsState } from './engine.mjs';
 import { createLive } from './live.mjs';
 import { clipPage, linkPreview, postWebhook } from './linkpreview.mjs';
@@ -661,6 +661,10 @@ const server = createServer(async (req, res) => {
       if (req.method === 'POST' && url.pathname === '/api/chat/members') {
         const body = await readBody(req);
         return send(res, 200, { room: await inviteMembers(repository.engine, actor.id, body.roomId, body.members, people) });
+      }
+      if (req.method === 'POST' && url.pathname === '/api/chat/leave') {
+        const body = await readBody(req);
+        return send(res, 200, await leaveRoom(repository.engine, actor.id, String(body.roomId || ''), people));
       }
       if (req.method === 'GET' && url.pathname === '/api/chat/messages') {
         const messages = await listMessages(repository.engine, actor.id, url.searchParams.get('room') || '', url.searchParams.get('after') || '', { all: url.searchParams.get('all') === '1' });

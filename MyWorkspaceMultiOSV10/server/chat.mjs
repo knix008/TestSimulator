@@ -52,7 +52,13 @@ async function roomOf(engine, roomId, actorId, people) {
       : 0);
   const names = new Map((people || []).map((person) => [person.id, person.name || person.login || person.id]));
   const others = members.map((item) => item.user_id).filter((id) => id !== actorId);
-  const title = room.kind === 'notices' ? '' : (room.name || others.map((id) => names.get(id) || id).join(', '));
+  // When everyone else has left a personal talk, its title is still who it was with (as they were named then).
+  let gone = [];
+  if (room.kind !== 'notices' && !room.name && !others.length) {
+    const left = (await engine.query("SELECT user_id, body FROM chat_messages WHERE room_id = ? AND kind = 'left' ORDER BY created_at ASC", [roomId])).map(opened(engine));
+    gone = [...new Map(left.filter((item) => item.user_id !== actorId).map((item) => [item.user_id, names.get(item.user_id) || item.body || item.user_id])).values()];
+  }
+  const title = room.kind === 'notices' ? '' : (room.name || [...others.map((id) => names.get(id) || id), ...gone].join(', '));
   return {
     id: room.id,
     name: title,
@@ -61,6 +67,7 @@ async function roomOf(engine, roomId, actorId, people) {
     members: members.map((item) => ({ id: item.user_id, name: names.get(item.user_id) || item.user_id })),
     last: latest ? { body: latest.kind === 'file' ? latest.body : latest.body, kind: latest.kind, at: latest.created_at, userId: latest.user_id } : null,
     unread,
+    alone: room.kind !== 'notices' && others.length === 0,
   };
 }
 
@@ -173,6 +180,39 @@ export async function inviteMembers(engine, actorId, roomId, memberIds, people) 
   }
   if (room.kind === 'direct') await engine.query('UPDATE chat_rooms SET kind = ? WHERE id = ?', ['group', roomId]);
   return roomOf(engine, roomId, actorId, people);
+}
+
+/**
+ * Leave a room. The others keep it, with a line saying who left; the one who left no longer sees it. When the last
+ * person leaves, the room goes away with its messages, files and checks. The notices room cannot be left.
+ */
+export async function leaveRoom(engine, actorId, roomId, people) {
+  await assertMember(engine, roomId, actorId);
+  const rooms = (await engine.query('SELECT id, kind FROM chat_rooms WHERE id = ?', [roomId])).map(row);
+  const room = rooms[0];
+  if (!room?.id) throw new Error('not-found');
+  if (room.kind === 'notices') throw new Error('permission');
+  const me = (people || []).find((person) => person.id === actorId);
+  const name = String(me?.name || me?.login || actorId).slice(0, 120);
+  await engine.query('DELETE FROM chat_members WHERE room_id = ? AND user_id = ?', [roomId, actorId]);
+  const remaining = (await engine.query('SELECT user_id FROM chat_members WHERE room_id = ?', [roomId])).map(row);
+  if (!remaining.length) {
+    const messages = (await engine.query('SELECT id, file_id FROM chat_messages WHERE room_id = ?', [roomId])).map(row);
+    for (const message of messages) {
+      await engine.query('DELETE FROM chat_checks WHERE message_id = ?', [message.id]);
+      if (message.file_id) await engine.query('DELETE FROM chat_files WHERE id = ?', [message.file_id]);
+    }
+    await engine.query('DELETE FROM chat_messages WHERE room_id = ?', [roomId]);
+    await engine.query('DELETE FROM chat_rooms WHERE id = ?', [roomId]);
+    return { roomId, left: true, removed: true };
+  }
+  const id = freshId('msg');
+  const created = nowIso();
+  await engine.query(
+    'INSERT INTO chat_messages (id, room_id, user_id, kind, body, file_id, file_name, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    [id, roomId, actorId, 'left', lock(engine, name), '', '', created],
+  );
+  return { roomId, left: true, removed: false };
 }
 
 export async function listRooms(engine, actorId, people) {

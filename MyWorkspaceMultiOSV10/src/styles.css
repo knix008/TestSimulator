@@ -1824,6 +1824,21 @@ span.link-title { cursor: default; }
 .bottom-comment { display: grid; grid-template-columns: auto auto 1fr; align-items: baseline; gap: 8px; padding: 4px 6px; border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent); }
 .bottom-comment span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bottom-comment small { color: var(--muted); }
+button.bottom-comment { width: 100%; border-top: 0; border-left: 0; border-right: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+button.bottom-comment:hover { background: var(--hover); }
+.issue-comments .comment.flash { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 8px; }
+/* The file viewer (src/ui/fileview.js). */
+.modal.file-view { width: min(900px, calc(100vw - 32px)); display: flex; flex-direction: column; overflow: hidden; }
+.file-view h2 { display: flex; align-items: center; gap: 8px; margin: 0 0 4px; font-size: 16px; }
+.file-view h2 .grow { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.file-view-facts { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; margin-bottom: 8px; }
+.file-view-body { flex: 1; min-height: 0; overflow: auto; display: flex; justify-content: center; align-items: flex-start; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); }
+.file-view-picture { max-width: 100%; max-height: calc(100vh - 220px); object-fit: contain; display: block; margin: auto; }
+.file-view-frame { width: 100%; height: calc(100vh - 220px); border: 0; background: #fff; }
+.file-view-text { width: 100%; margin: 0; padding: 12px; max-height: calc(100vh - 220px); font: 13px/1.5 var(--mono, ui-monospace, Consolas, monospace); white-space: pre-wrap; word-break: break-word; }
+.file-view-none { padding: 40px 16px; text-align: center; color: var(--muted); }
+.file-view-none svg { width: 40px; height: 40px; }
+.file-view .modal-foot a.button { text-decoration: none; }
 .bottom-empty { margin: 8px 4px; }
 
 /* A card that moves shows three lines; one that also resizes shows a triangle of dots in its lower-right corner. */

@@ -2,11 +2,11 @@ import '../platform/legacy-names.js';
 import './talk.css';
 import { gripIcon, icon } from '../icons.js';
 import { guardComposition, setHtml } from '../ui/morph.js';
-import { waitForService, changeOwnPassword, chatHistory, chatMessages, chatPeople, chatProfile, chatRooms, checkChat, currentSession, fetchChatFile, inviteChat, loginSession, logoutSession, openChat, postChat, postChatFile, rememberLogin, rememberProfile, saveChatProfile, savedLogin, sessionProfile, sessionToken, watchSharedSession } from '../platform/data.js';
+import { waitForService, changeOwnPassword, chatHistory, chatMessages, chatPeople, chatProfile, chatRooms, checkChat, currentSession, fetchChatFile, inviteChat, leaveChat, loginSession, logoutSession, openChat, postChat, postChatFile, rememberLogin, rememberProfile, saveChatProfile, savedLogin, sessionProfile, sessionToken, watchSharedSession } from '../platform/data.js';
 import { installTooltips } from '../ui/tooltip.js';
 import { bindMentions } from '../ui/mentions.js';
 import { closeThisWindow, dragWindow, isDesktop, openMain, openToolWindow, resizeWindow, setWindowTheme, windowControl } from '../platform/native.js';
-import { archiveName, conversationText, conversationZip, filePlan, isPicture, safeFileName } from './archive.js';
+import { archiveName, conversationText, conversationZip, filePlan, isPicture, leftText, safeFileName } from './archive.js';
 import { FONT_SCALE, loadTalkSettings, saveTalkSettings, sendsMessage, talkLanguage, talkSettingsHtml, TALK_DEFAULTS, TALK_SETTINGS_KEY, talkWords } from './talksettings.js';
 import { applyFont, applyTheme, resolveTheme } from '../themes.js';
 import { loadSettings, refreshSettings, SETTINGS_KEY } from '../domain/settings.js';
@@ -67,6 +67,12 @@ const text = {
     download: '내려받기',
     saving: '저장할 내용을 모으는 중…',
     savedAs: '저장했습니다: ',
+    leave: '대화방 나가기',
+    leaveAsk: '이 대화방에서 나갈까요? 다른 사람에게는 대화방이 그대로 남고 나갔다는 안내가 보입니다. 마지막 사람이 나가면 대화방이 지워집니다.',
+    leaveYes: '나가기',
+    leftDone: '대화방에서 나왔습니다.',
+    leaveFailed: '대화방에서 나오지 못했습니다.',
+    alone: '대화 상대가 모두 나갔습니다. 이 대화방에서는 더 보낼 수 없습니다.',
     saveFailed: '저장하지 못했습니다.',
     work: '작업',
     sent: '파일을 보냈습니다.',
@@ -152,6 +158,12 @@ const text = {
     download: 'Download',
     saving: 'Gathering what to save…',
     savedAs: 'Saved: ',
+    leave: 'Leave the room',
+    leaveAsk: 'Leave this room? It stays for the others, who see that you left. When the last person leaves, the room is deleted.',
+    leaveYes: 'Leave',
+    leftDone: 'You left the room.',
+    leaveFailed: 'Could not leave the room.',
+    alone: 'Everyone else has left. Nothing more can be sent in this room.',
     saveFailed: 'Could not save.',
     work: 'Work',
     sent: 'The file was sent.',
@@ -189,6 +201,7 @@ const state = {
   talk: { ...TALK_DEFAULTS },
   pictures: new Map(),
   note: '',
+  leaving: '',
   maximized: false,
   rooms: [],
   people: [],
@@ -345,23 +358,31 @@ function stageHtml() {
   if (state.pane === 'password') return `<div class="stage-page">${passwordForm(false)}</div>`;
   if (state.pane === 'notices') return threadHtml(true);
   if (state.threadOpen && personalRoom()) return threadHtml(false);
-  const rooms = roomButtons();
-  return `<div class="stage-page"><h2>${icon('comment')}<span>${esc(t('talks'))}</span></h2><div class="rooms">${rooms || `<p class="empty">${icon('comment')}<span>${esc(t('empty'))}</span></p>`}</div></div>`;
+  return `<div class="stage-page"><h2>${icon('comment')}<span>${esc(t('talks'))}</span></h2>${state.note ? `<p class="talk-note">${esc(state.note)}</p>` : ''}<div class="rooms">${roomList()}</div></div>`;
 }
 
 function threadHtml(notices) {
   const room = state.rooms.find((item) => item.id === state.roomId);
   const title = room ? roomTitle(room) : (notices ? t('notices') : t('talks'));
   const back = notices ? '' : `<button type="button" data-action="back-talks" title="${esc(t('back'))}" aria-label="${esc(t('back'))}">${icon('chevronLeft')}</button>`;
-  const invite = notices ? '' : `<button type="button" data-pane="invite" title="${esc(t('invite'))}" aria-label="${esc(t('invite'))}">${icon('plus')}</button>`;
+  const invite = notices || room?.alone ? '' : `<button type="button" data-pane="invite" title="${esc(t('invite'))}" aria-label="${esc(t('invite'))}">${icon('plus')}</button>`;
+  const leave = notices || !room ? '' : `<button type="button" data-action="leave-room" data-id="${esc(room.id)}" title="${esc(t('leave'))}" aria-label="${esc(t('leave'))}">${icon('logout')}</button>`;
+  const asking = !notices && room && state.leaving === room.id
+    ? `<div class="talk-leave-ask" role="alertdialog"><p>${icon('logout')}<span>${esc(t('leaveAsk'))}</span></p><div><button type="button" class="quiet" data-action="leave-cancel">${icon('close')}<span>${esc(t('cancel'))}</span></button><button type="button" class="danger" data-action="leave-yes" data-id="${esc(room.id)}">${icon('logout')}<span>${esc(t('leaveYes'))}</span></button></div></div>`
+    : '';
+  // Nobody else left in a personal talk: say so, and nothing more can be sent there.
+  const alone = !notices && room?.alone;
+  const off = alone ? ' disabled' : '';
   return `<div class="thread">
-    <div class="thread-head">${back}<b>${icon(notices ? 'bell' : 'comment')}<span>${esc(title)}</span></b>${saveButtons()}${invite}</div>
+    <div class="thread-head">${back}<b>${icon(notices ? 'bell' : 'comment')}<span>${esc(title)}</span></b>${saveButtons()}${invite}${leave}</div>
+    ${asking}
     ${state.note ? `<p class="talk-note">${esc(state.note)}</p>` : ''}
     <div class="messages" id="messages">${messageHtml()}</div>
-    <form class="composer">
-      <button type="button" class="attach" data-action="file" title="${esc(t('file'))}" aria-label="${esc(t('file'))}">${icon('paperclip')}</button>
-      <textarea id="draft" rows="1" placeholder="${esc(t('placeholder'))}"></textarea>
-      <button type="submit" class="send" title="${esc(t('send'))}" aria-label="${esc(t('send'))}">${icon('send')}</button>
+    ${alone ? `<p class="talk-alone">${icon('people')}<span>${esc(t('alone'))}</span></p>` : ''}
+    <form class="composer${alone ? ' off' : ''}">
+      <button type="button" class="attach" data-action="file" title="${esc(t('file'))}" aria-label="${esc(t('file'))}"${off}>${icon('paperclip')}</button>
+      <textarea id="draft" rows="1" placeholder="${esc(t('placeholder'))}"${off}></textarea>
+      <button type="submit" class="send" title="${esc(t('send'))}" aria-label="${esc(t('send'))}"${off}>${icon('send')}</button>
       <input id="file" type="file" hidden>
     </form>
   </div>`;
@@ -435,8 +456,13 @@ function passwordForm(forced) {
   </form>`;
 }
 
+/** The talks list, or the line saying there is none (also after the last room is left). */
+function roomList() {
+  return roomButtons() || `<p class="empty">${icon('comment')}<span>${esc(t('empty'))}</span></p>`;
+}
+
 function roomButtons() {
-  return state.rooms.filter((room) => room.kind !== 'notices').map((room) => `<button type="button" class="room${room.id === state.roomId ? ' active' : ''}" data-room="${esc(room.id)}"><b>${icon(room.kind === 'group' ? 'people' : 'comment')}<span>${esc(roomTitle(room))}</span></b><small>${esc(room.last?.body || '')}</small>${room.unread ? `<i>${room.unread}</i>` : ''}</button>`).join('');
+  return state.rooms.filter((room) => room.kind !== 'notices').map((room) => `<button type="button" class="room${room.id === state.roomId ? ' active' : ''}" data-room="${esc(room.id)}"><b>${icon(room.kind === 'group' ? 'people' : 'comment')}<span>${esc(roomTitle(room))}</span></b><small>${esc(room.last?.kind === 'left' ? leftText(state.people.find((person) => person.id === room.last.userId)?.name || room.last.body || '', state.language === 'en') : (room.last?.body || ''))}</small>${room.unread ? `<i>${room.unread}</i>` : ''}</button>`).join('');
 }
 
 function personRow(person) {
@@ -523,6 +549,11 @@ function messageHtml() {
     const dayLine = day && day !== lastDay ? `<div class="day-line"><span>${esc(day)}</span></div>` : '';
     if (dayLine) lastSender = '';
     lastDay = day || lastDay;
+    if (message.kind === 'left') {
+      lastSender = '';
+      const name = state.people.find((person) => person.id === message.userId)?.name || message.body || message.userId;
+      return `${dayLine}<div class="talk-left"><span>${icon('logout')}${esc(leftText(name, state.language === 'en'))}</span><time class="clock">${esc(clockOf(message.at))}</time></div>`;
+    }
     // Messages in a row from the same person share one face and name, as in a messenger.
     const sameRun = message.kind !== 'notice' && lastSender === message.userId;
     lastSender = message.kind === 'notice' ? '' : message.userId;
@@ -573,7 +604,7 @@ function paint(options = {}) {
   const live = sessionToken() && state.self && !state.mustChange && document.querySelector('.app');
   if (live && !options.full) {
     const rooms = document.querySelector('.rooms');
-    if (rooms) rooms.innerHTML = roomButtons();
+    if (rooms) rooms.innerHTML = roomList();
     const people = document.querySelector('.people');
     if (people) people.innerHTML = personButtons();
     const box = document.querySelector('#messages');
@@ -892,7 +923,26 @@ document.querySelector('#app').addEventListener('click', (event) => {
   if (action === 'back-talks') {
     state.pane = 'talks';
     state.threadOpen = false;
+    state.leaving = '';
     paint({ full: true });
+    return;
+  }
+  if (action === 'leave-room') { state.leaving = state.leaving === actionEl.dataset.id ? '' : actionEl.dataset.id; paint({ full: true }); return; }
+  if (action === 'leave-cancel') { state.leaving = ''; paint({ full: true }); return; }
+  if (action === 'leave-yes') {
+    // Leave: the room goes from this list; the others see a line that you left (server/chat.mjs leaveRoom).
+    const id = actionEl.dataset.id;
+    leaveChat(id).then(() => {
+      state.rooms = state.rooms.filter((item) => item.id !== id);
+      state.leaving = '';
+      state.roomId = '';
+      state.threadOpen = false;
+      state.pane = 'talks';
+      state.messages = [];
+      state.note = t('leftDone');
+      setTimeout(() => { state.note = ''; paint({ full: true }); }, 4000);
+      return refresh(true);
+    }).catch(() => { state.leaving = ''; state.note = t('leaveFailed'); paint({ full: true }); });
     return;
   }
   if (action === 'invite-send') {

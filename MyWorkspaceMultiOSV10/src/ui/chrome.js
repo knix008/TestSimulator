@@ -23,6 +23,7 @@ import { databaseSettings } from './start.js';
 import { docTemplatePicker } from './extra.js';
 import { linkPicker } from './projectdocs.js';
 import { databaseModal } from './database.js';
+import { fileViewer } from './fileview.js';
 
 function item(action, glyph, label, extra = '', keys = '') {
   return `<button type="button" data-action="${action}" ${extra}>${icon(glyph)}<span>${label}</span>${keys ? `<kbd>${keys}</kbd>` : ''}</button>`;
@@ -544,6 +545,11 @@ export function renderModal(ctx) {
     return `<div class="modal-back"><div class="modal">${heading('alert', L('확인', 'Confirm'))}<p>${esc(modal.message)}</p><div class="modal-foot"><button type="button" class="button" data-action="modal-cancel">${icon('close')}<span>${L('취소', 'Cancel')}</span></button><button type="button" class="button ${modal.yes?.danger ? 'primary danger-fill' : 'primary'}" data-action="confirm-yes">${icon(modal.yes?.glyph || 'check')}<span>${modal.yes ? L(modal.yes.ko, modal.yes.en) : L('계속', 'Continue')}</span></button></div></div></div>`;
   }
   if (modal.kind === 'about') return aboutDialog(ctx);
+  if (modal.kind === 'file-view') {
+    // A project's file, opened from the bottom panel or the Documents & files screen.
+    const owner = (ctx.ws.projects || []).find((item) => item.id === modal.projectId) || project;
+    return fileViewer(ctx, (owner?.files || []).find((file) => file.id === modal.id));
+  }
   if (modal.kind === 'change-password') {
     const forced = Boolean(modal.forced);
     const lead = forced
