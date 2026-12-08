@@ -197,22 +197,17 @@
 .row-mini select, .row-mini input { max-width: 60%; }
 .field-row { display: flex; flex-direction: column; align-items: stretch; gap: 4px; font-size: 0.86em; }
 .field-row input, .field-row select { width: 100%; box-sizing: border-box; }
-.layer-list, .page-list { display: flex; flex-direction: column; gap: 3px; }
-.layer-row, .page-row { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 4px 6px; border: 1px solid transparent; border-radius: 8px; background: none; color: var(--text); cursor: pointer; }
-.layer-row:hover, .page-row:hover { background: var(--hover); }
-.layer-row.on, .page-row.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.layer-list { display: flex; flex-direction: column; gap: 3px; }
+.layer-row { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 4px 6px; border: 1px solid transparent; border-radius: 8px; background: none; color: var(--text); cursor: pointer; }
+.layer-row:hover { background: var(--hover); }
+.layer-row.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
 .layer-row.hidden-layer { opacity: 0.5; }
 .layer-row.drop-before { box-shadow: 0 -2px 0 var(--accent); }
 .layer-row.drop-after { box-shadow: 0 2px 0 var(--accent); }
 .layer-thumb { display: grid; place-items: center; flex: none; width: 40px; height: 32px; border-radius: 5px; background: #fff; border: 1px solid var(--border); overflow: hidden; }
 .layer-thumb svg { max-width: 100%; max-height: 100%; }
 .layer-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.86em; }
-.layer-row .icon-button, .page-row .icon-button { flex: none; width: 24px; height: 24px; }
-.page-num { flex: none; min-width: 18px; color: var(--muted); font-size: 0.8em; text-align: right; }
-.page-pic { flex: none; display: grid; place-items: center; width: 72px; height: 54px; }
-.page-pic svg { max-width: 100%; max-height: 100%; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2); }
-.page-info { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: 0.82em; }
-.page-info small { color: var(--muted); }
+.layer-row .icon-button { flex: none; width: 24px; height: 24px; }
 
 /* ───────────────────────── properties panel */
 #right-panel { display: flex; flex-direction: column; min-width: 0; padding: 0; overflow: hidden; }
@@ -429,8 +424,6 @@ svg .anim-skew { animation-name: md-skew; }
 .strip-page:hover .strip-del, .strip-page.on .strip-del, .strip-page:focus-visible .strip-del { opacity: 1; }
 .strip-del:hover { background: var(--danger, #d33); color: #fff; }
 .strip-del .icon { width: 13px; height: 13px; }
-.page-row .page-delete { margin-left: auto; color: var(--muted); }
-.page-row .page-delete:hover:not(:disabled) { color: var(--danger, #d33); }
 .strip-num { position: absolute; left: 6px; bottom: 5px; min-width: 18px; padding: 0 4px; border-radius: 5px; background: rgba(31, 36, 48, 0.75); color: #fff; font-size: 11px; text-align: center; }
 .strip-add { flex: none; display: grid; place-items: center; width: 56px; height: calc(100% - 8px); border: 2px dashed color-mix(in srgb, var(--muted) 50%, transparent); border-radius: 9px; background: none; color: var(--muted); cursor: pointer; }
 .strip-add:hover { border-color: var(--accent); color: var(--accent); }
@@ -587,7 +580,7 @@ svg .anim-skew { animation-name: md-skew; }
 .lib-fold-all .chip .icon { width: 12px; height: 12px; }
 
 /* ───────────────────────── aligned panels: one label column, every control fills the same column */
-.layer-list, .page-list { margin: 0; padding: 0; list-style: none; }
+.layer-list { margin: 0; padding: 0; list-style: none; }
 .range-row > .range-stepper { flex: 1 1 auto; min-width: 0; }
 .range-row output { flex: none; min-width: 36px; }
 #right-panel .prop-row { grid-template-columns: 84px minmax(0, 1fr); column-gap: 8px; min-height: 32px; }
@@ -687,10 +680,6 @@ svg .anim-skew { animation-name: md-skew; }
 
 /* Pages picked with Ctrl/Shift+click (the strip and the Pages tab). */
 .strip-page.picked { border-color: color-mix(in srgb, var(--accent) 70%, transparent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
-.page-row.picked { border-color: color-mix(in srgb, var(--accent) 60%, transparent); background: color-mix(in srgb, var(--accent) 16%, transparent); }
-.page-picks { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
-.page-picks > span { flex: 1; min-width: 0; color: var(--muted); font-size: 0.86em; }
-.page-pick-tip { margin: 6px 0; font-size: 0.8em; text-align: left; }
 .strip-page.on.picked { border-color: var(--accent); }
 .strip-head .danger-chip { display: inline-flex; align-items: center; gap: 5px; margin-left: 10px; color: var(--danger, #d33); }
 .strip-head .danger-chip .icon { width: 14px; height: 14px; }

@@ -174,7 +174,7 @@ let stripTimer = 0;
 function afterChange({ strip = true } = {}) {
   renderRightPanel();
   renderFormatbar();
-  if (['layers', 'pages', 'background'].includes(state.settings.leftTab)) renderLeftPanel();
+  if (['layers', 'background'].includes(state.settings.leftTab)) renderLeftPanel();
   renderToolbarState();
   renderStatus();
   renderTabs();
@@ -1490,6 +1490,17 @@ function deletePageAt(i) {
 }
 
 /** The menu of a page (the strip and the Pages tab). */
+/** Names page i (the page strip shows the name; empty gives back "Page n"). */
+async function renamePage(i) {
+  const p = design()?.pages[i];
+  if (!p) return;
+  const values = await formDialog({ title: t('page.rename'), icon: 'edit', fields: [{ id: 'name', label: t('props.pageName'), icon: 'tag', value: p.name ?? '', placeholder: t('page.label', { n: i + 1 }), autofocus: true }] });
+  if (!values) return;
+  goPage(i);
+  setPageProp('name', values.name.trim());
+  renderStrip();
+}
+
 function pageMenu(i, at) {
   const d = design();
   const picks = pagePicks();
@@ -1505,6 +1516,8 @@ function pageMenu(i, at) {
     return;
   }
   showMenu([
+    { label: t('page.rename'), icon: 'edit', run: () => renamePage(i).catch(showError) },
+    'sep',
     { label: t('page.addAfter'), icon: 'pageAdd', run: () => pageCommand('add', i) },
     { label: t('page.duplicate'), icon: 'pageDuplicate', run: () => pageCommand('duplicate', i) },
     { label: t(d.pages[i].hidden ? 'page.show' : 'page.hide'), icon: 'eye', run: () => pageCommand('hide', i) },
@@ -1515,12 +1528,10 @@ function pageMenu(i, at) {
   ], at);
 }
 
-/** The menu of the left panel: for what is under the pointer (a page, a layer, a library item, an upload …). */
+/** The menu of the left panel: for what is under the pointer (a layer, a library item, an upload …). */
 function leftPanelMenu(event) {
   const el = event.target;
   const at = { left: event.clientX, top: event.clientY };
-  const page = el.closest('[data-page-go]');
-  if (page) { pageMenu(Number(page.dataset.pageGo), at); return true; }
   const layer = el.closest('[data-layer]');
   if (layer && onDoc()) {
     const id = layer.dataset.layer;
@@ -1564,7 +1575,6 @@ function leftPanelMenu(event) {
   const keys = el.closest('#left-panel')?.querySelector('[data-fold-keys]');
   const s = state.settings;
   const items = [];
-  if (s.leftTab === 'pages' && onDoc()) items.push({ label: t('page.add'), icon: 'pageAdd', run: () => pageCommand('add', view().current) }, { label: t('page.selectAll'), icon: commands.selectAll.icon, disabled: design().pages.length < 2, run: () => setPagePicks(design().pages.map((_, k) => k)) }, 'sep');
   if (s.leftTab === 'layers' && onDoc()) items.push(...menuItems(['selectAll', 'deselect']), 'sep');
   if (s.leftTab === 'uploads') items.push({ label: t('uploads.add'), icon: 'importFile', run: () => panelAction('upload').catch(showError) }, 'sep');
   if (keys) {
@@ -3302,8 +3312,8 @@ function wireEvents() {
       const act = event.key === 'Delete' ? (id && 'delete') : k === 'c' ? (id && 'copy') : k === 'x' ? (id && 'cut') : k === 'v' ? 'paste' : null;
       if (act) { event.preventDefault(); event.stopPropagation(); mineAction(act, id); return; }
     }
-    const pageEl = el.closest?.('[data-strip-page], [data-page-go]');
-    if (pageEl && event.key === 'Delete' && onDoc()) { event.preventDefault(); event.stopPropagation(); deletePageAt(Number(pageEl.dataset.stripPage ?? pageEl.dataset.pageGo)); return; }
+    const pageEl = el.closest?.('[data-strip-page]');
+    if (pageEl && event.key === 'Delete' && onDoc()) { event.preventDefault(); event.stopPropagation(); deletePageAt(Number(pageEl.dataset.stripPage)); return; }
     if (el.matches?.('[data-fb-prop], [data-prop]') && event.key === 'Enter' && el.tagName !== 'TEXTAREA') { event.preventDefault(); fieldChange(el, false); view()?.scroller.focus({ preventScroll: true }); }
     if (el.matches?.('[data-find="query"]') && event.key === 'Enter') { event.preventDefault(); state.find.query = el.value; findAction(event.shiftKey ? 'prev' : 'next'); }
   });

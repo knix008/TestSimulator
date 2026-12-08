@@ -483,11 +483,13 @@ const checks = [
     const svg = app().view().pageBox(0);
     expect(svg.querySelectorAll('[data-el]').length >= kinds.length, 'the page does not draw them');
   }],
-  ['library › the rail starts with Pages; every category of Elements folds by its title, all fold and unfold at once, and searching opens them', async () => {
+  ['library › the rail starts with Tools (pages live in the bottom panel); every category of Elements folds by its title, all fold and unfold at once, and searching opens them', async () => {
     const a = app();
     await fresh();
     const order = [...document.querySelectorAll('#left-panel .rail-tab')].map((b) => b.dataset.leftTab);
-    expect(order[0] === 'pages' && order[1] === 'tools' && order[2] === 'elements', () => `rail order ${order.join(',')}`);
+    expect(order[0] === 'tools' && order[1] === 'elements' && !order.includes('pages'), () => `rail order ${order.join(',')}`);
+    const right = [...document.querySelectorAll('#right-panel [data-right-tab]')].map((b) => b.dataset.rightTab);
+    expect(!right.includes('page') && right.includes('props'), () => `right tabs ${right.join(',')}`);
     a.updateSettings({ leftOpen: true, leftTab: 'elements', libFolded: [] }, { quiet: true });
     a.state.panelSearch = '';
     await until(() => document.querySelector('#left-panel [data-section-fold="shape:basic"]'), 3000, 'no foldable category');
@@ -852,7 +854,7 @@ const checks = [
     await settle();
     expect(app().state.settings.bottomOpen, 'the bar does not unfold it');
   }],
-  ['pages › a page is deleted from the strip and the Pages tab, and pages picked with Ctrl/Shift+click go at once', async () => {
+  ['pages › a page is deleted from the strip, renamed from its menu, and pages picked with Ctrl/Shift+click go at once', async () => {
     const a = app();
     await fresh('presentation');
     for (let i = 0; i < 5; i += 1) await a.pageCommand('append', 0);
@@ -865,26 +867,26 @@ const checks = [
     del.click();
     await settle();
     expect(a.design().pages.length === 5, 'the strip did not delete the page');
-    // one page from the Pages tab
-    a.updateSettings({ leftTab: 'pages', leftOpen: true }, { quiet: true });
+    // one more with the Delete key on a strip page
+    const fifth = document.querySelector('#page-strip [data-strip-page="4"]');
+    fifth.focus();
+    fifth.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true, cancelable: true }));
     await settle();
-    document.querySelector('#left-panel [data-page-delete="4"]').click();
-    await settle();
-    expect(a.design().pages.length === 4, 'the Pages tab did not delete the page');
-    // pick 1–2 with Shift in the strip and 3 with Ctrl in the Pages tab, then delete them at once
+    expect(a.design().pages.length === 4, 'the Delete key did not delete the page');
+    // pick 1–2 with Shift and 3 with Ctrl in the strip, then delete them at once
     await clickPage('#page-strip [data-strip-page="1"]');
     await clickPage('#page-strip [data-strip-page="2"]', { shiftKey: true });
-    await clickPage('#left-panel [data-page-go="3"]', { ctrlKey: true });
+    await clickPage('#page-strip [data-strip-page="3"]', { ctrlKey: true });
     expect(JSON.stringify(a.pagePicks()) === '[1,2,3]', () => `picked ${JSON.stringify(a.pagePicks())}`);
-    expect(document.querySelectorAll('#page-strip .strip-page.picked').length === 3 && document.querySelectorAll('#left-panel .page-row.picked').length === 3, 'the picked pages are not marked');
+    expect(document.querySelectorAll('#page-strip .strip-page.picked').length === 3, 'the picked pages are not marked');
     const all = document.querySelector('#page-strip [data-pages-delete]');
     expect(all && all.textContent.includes('3'), 'no "delete 3 pages" button');
     all.click();
     await settle();
     expect(a.design().pages.length === 1 && a.pagePicks().length === 0, () => `${a.design().pages.length} pages left`);
-    expect(!document.querySelector('#page-strip [data-strip-delete]') && document.querySelector('#left-panel [data-page-delete]').disabled, 'the last page can be deleted');
+    expect(!document.querySelector('#page-strip [data-strip-delete]'), 'the last page can be deleted');
   }],
-  ['panels › the left panel has a menu for what is under the pointer: a page, a layer, a library item, the panel', async () => {
+  ['panels › the left panel has a menu for what is under the pointer: a layer, a library item, the panel; a strip page has its own', async () => {
     const a = app();
     await fresh();
     await add({ kind: 'shape', shape: 'rect' });
@@ -897,10 +899,15 @@ const checks = [
       await settle();
       return [...document.querySelectorAll('.popup-menu .menu-item .menu-label')].map((x) => x.textContent.trim());
     };
-    a.updateSettings({ leftTab: 'pages', leftOpen: true }, { quiet: true });
+    a.updateSettings({ leftOpen: true, bottomOpen: true, bottomTab: 'pages' }, { quiet: true });
     await settle();
-    let labels = await menuOn('#left-panel [data-page-go="0"]');
-    expect(labels.includes(await tr('page.duplicate')) && labels.includes(await tr('page.delete')), () => `page menu: ${labels}`);
+    let labels = await menuOn('#page-strip [data-strip-page="0"]');
+    expect(labels.includes(await tr('page.rename')) && labels.includes(await tr('page.duplicate')) && labels.includes(await tr('page.delete')), () => `page menu: ${labels}`);
+    (await menuItem(await tr('page.rename'))).click();
+    const box = await dialogBox();
+    fill(box, { name: 'Cover' });
+    press(box, 'ok');
+    await until(() => a.design().pages[0].name === 'Cover', 3000, 'the page was not renamed');
     a.updateSettings({ leftTab: 'layers' }, { quiet: true });
     await settle();
     labels = await menuOn('#left-panel [data-layer]');
@@ -1044,12 +1051,12 @@ const checks = [
     const rail = document.querySelector('#right-panel .right-rail');
     expect(rail && rail.getBoundingClientRect().width >= 40, 'the folded right panel is gone');
     const tabs = [...rail.querySelectorAll('[data-right-tab]')];
-    expect(tabs.length === 4 && tabs.every((b) => b.querySelector('.icon') && b.textContent.trim()), 'the rail has not every tab with its icon and name');
+    expect(tabs.length === 3 && tabs.every((b) => b.querySelector('.icon') && b.textContent.trim()), 'the rail has not every tab with its icon and name');
     const cut = tabs.filter((b) => { const s = b.querySelector('span'); return s.scrollWidth > s.clientWidth + 1; });
     expect(!cut.length, () => `names cut off: ${cut.map((b) => b.textContent).join(', ')}`);
-    tabs.find((b) => b.dataset.rightTab === 'page').click();
+    tabs.find((b) => b.dataset.rightTab === 'design').click();
     await settle();
-    expect(app().state.settings.rightOpen && app().state.settings.rightTab === 'page', 'a tab does not open the panel on it');
+    expect(app().state.settings.rightOpen && app().state.settings.rightTab === 'design', 'a tab does not open the panel on it');
   }],
   ['view › the rulers number the design at a step that suits the zoom and mark the pointer in red; the grid draws its dots', async () => {
     await fresh();

@@ -39,7 +39,7 @@ Drop a file on the window to open it. While a design is open, a dropped picture 
 - **Menu bar**: File, Edit, Insert, Arrange, Tools, View, Present, Help.
 - **Toolbar**: file commands (new, open, save, print, export), undo, cut/copy/paste, insert (text, picture, camera, table, chart, QR code, frame), group/duplicate/delete, bring to front/send to back, find, zoom and fit, rulers and grid, page/present/tutorial, the theme and the language.
 - **Tabs** (top of the centre): one per open design; ● marks unsaved changes. The **‹ ›** buttons at the right end of the tab row go to the previous and next design (Ctrl+Shift+Tab / Ctrl+Tab), and **+** makes a new design.
-- **Library panel** (left, right under the toolbar): the panel's title bar at the top, with the red button at its right end that folds and unfolds the panel. The rail's **Tools** tab (just under Pages) holds the **Tools** box with its own title bar (select, hand, text, sticky note, rectangle, rounded rectangle, ellipse, triangle, star, every shape ▾, line, arrow, picture frame, pen, marker, highlighter, eraser; the title bar shows the current tool) and, under it, the shapes, lines, frames, icons and emoji by category. The tabs come most used first: Pages, Tools, Elements, Text, Templates, Uploads, Draw, Background, Layers and Brand. In Tools and **Elements**, each category (shapes, lines, frames, icons, emoji, tables, charts) folds and unfolds by its title, which shows how many items it has; **Fold all / Unfold all** do every category at once, and while you search every category is open.
+- **Library panel** (left, right under the toolbar): the panel's title bar at the top, with the red button at its right end that folds and unfolds the panel. The rail's first tab, **Tools**, holds the **Tools** box with its own title bar (select, hand, text, sticky note, rectangle, rounded rectangle, ellipse, triangle, star, every shape ▾, line, arrow, picture frame, pen, marker, highlighter, eraser; the title bar shows the current tool) and, under it, the shapes, lines, frames, icons and emoji by category. The tabs come most used first: Tools, Elements, Text, Templates, Uploads, Draw, Background, Layers and Brand. Pages are handled in the bottom panel's **page strip**. In Tools and **Elements**, each category (shapes, lines, frames, icons, emoji, tables, charts) folds and unfolds by its title, which shows how many items it has; **Fold all / Unfold all** do every category at once, and while you search every category is open.
 - **Design area** (centre): the pages one under the other. The small buttons over each page copy, delete or hide it, or add a page.
 - **Context bar** (under the tabs): what you change most often on the selection — colour, font, size, alignment, effects.
 - **Properties panel** (right, right under the toolbar): the Properties, Animate, Page and Design tabs.
@@ -117,7 +117,7 @@ The drawing tools at the top of the left panel and in the **Tools** menu work wi
 
 - Click to select; Shift+click adds to or removes from the selection; drag on an empty spot to select with a rectangle.
 - While you type in a text box, drag the frame around it or the move grip (✥) at its top left to move it.
-- The left panel has a right-click menu for what is under the pointer: a page (duplicate, hide, order, delete, select all), a layer (duplicate, order, hide, lock, delete), a library item (add to the design), a template (apply, new design), an upload, or the panel (fold/unfold all, close).
+- The left panel has a right-click menu for what is under the pointer: a layer (duplicate, order, hide, lock, delete), a library item (add to the design), a template (apply, new design), an upload, or the panel (fold/unfold all, close).
 - While you move, elements snap to the page's centre and edges and to other elements, and violet guides show where (**View → Snap to guides**). Shift keeps the move horizontal or vertical; Alt moves a copy.
 - The corner handles resize, the round handle on top rotates. Shift keeps the proportions and rotates in 15° steps.
 - Arrow keys move by 1 px, Shift+arrow keys by 10 px (both can be changed in Settings).
@@ -234,9 +234,9 @@ Connect an AI service in **Settings → AI** to have it write, rewrite and trans
 ### Pages
 
 - **Add page** (Ctrl+Enter), **Duplicate page**, **Delete page**, previous and next page (PageUp, PageDown).
-- Drag pages in the page strip or the Pages tab to reorder them. Hidden pages are left out of presentations and exports.
-- Every page in the strip and the Pages tab has a delete (bin) button. **Ctrl+click** picks several pages and **Shift+click** a range; then **Delete N pages**, the right-click menu or the Delete key removes them at once. At least one page always stays.
-- The properties panel's **Page** tab: the background, speaker notes, how long the page shows and its transition.
+- Drag pages in the bottom panel's page strip to reorder them. Right-click a page for **Rename page…**, add after, duplicate, hide, order and delete. Hidden pages are left out of presentations and exports.
+- Every page in the strip has a delete (bin) button. **Ctrl+click** picks several pages and **Shift+click** a range; then **Delete N pages**, the right-click menu or the Delete key removes them at once. At least one page always stays.
+- A page's background is set in the left **Background** tab, its speaker notes in the bottom panel's **Speaker notes** tab, and how long it shows and its transition in the right **Animation** tab.
 
 ### Animation
 

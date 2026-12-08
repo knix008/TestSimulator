@@ -13,7 +13,7 @@ import { isGradient, fillColor, toUnit, formatLength, UNITS } from '../design/mo
 import { gradientCss } from './colorpop.js';
 import { elementLabel } from './sidepanel.js';
 
-const TAB_ICONS = { props: 'formatShape', animate: 'play', page: 'pageSetup', design: 'docProps' };
+const TAB_ICONS = { props: 'formatShape', animate: 'play', design: 'docProps' };
 const r1 = (n) => Math.round(n * 10) / 10;
 
 const row = (label, control, glyph = '') => `<div class="prop-row"><span class="prop-label">${glyph ? icon(glyph) : ''}<span>${escapeHtml(label)}</span></span><span class="prop-control">${control}</span></div>`;
@@ -231,7 +231,7 @@ function linkGroup(el) {
 function propsTab(app) {
   const els = app.selected();
   if (!els.length) {
-    return `<p class="lib-note">${icon('pointer')}<span>${escapeHtml(t('props.nothingSelected'))}</span></p>${pageTab(app)}`;
+    return `<p class="lib-note">${icon('pointer')}<span>${escapeHtml(t('props.nothingSelected'))}</span></p>`;
   }
   const el = els[0];
   const same = els.every((e) => e.type === el.type);
@@ -267,17 +267,6 @@ function animateTab(app) {
       ${wideButton('present', 'presentation', t('cmd.present'), 'primary')}`, 'presentation') : ''}`;
 }
 
-function pageTab(app) {
-  const page = app.page();
-  if (!page) return '';
-  const bg = page.background ?? {};
-  return group(t('props.page'), `
-    ${row(t('props.pageName'), `<input type="text" data-page-prop="name" value="${escapeHtml(page.name ?? '')}" placeholder="${escapeHtml(t('page.label', { n: app.pageIndex() + 1 }))}"/>`, 'tag')}
-    ${row(t('props.background'), color('page.color', bg.gradient ?? bg.color, { gradients: true }), 'pageColor')}
-    ${row(t('props.notes'), `<textarea data-page-prop="notes" rows="4" placeholder="${escapeHtml(t('props.notesPlaceholder'))}">${escapeHtml(page.notes ?? '')}</textarea>`, 'notes')}
-    ${buttons([['page:duplicate', 'pageDuplicate', t('page.duplicate')], ['page:add', 'pageAdd', t('page.addAfter')], ['page:hide', 'eye', t(page.hidden ? 'page.show' : 'page.hide'), page.hidden], ['page:delete', 'pageDelete', t('page.delete')]])}`, 'pageSetup');
-}
-
 function designTab(app) {
   const d = app.design();
   if (!d) return '';
@@ -299,7 +288,7 @@ function designTab(app) {
       ${buttons([['find:prev', 'chevronUp', t('cmd.findPrev')], ['find:next', 'chevronDown', t('cmd.findNext')], ['find:replace', 'replace', t('cmd.replace')], ['find:all', 'replace', t('cmd.replaceAll')]])}<p class="find-status">${escapeHtml(app.state.find.status ?? '')}</p>`, 'search', Boolean(app.state.find.query));
 }
 
-const TABS = { props: propsTab, animate: animateTab, page: pageTab, design: designTab };
+const TABS = { props: propsTab, animate: animateTab, design: designTab };
 
 export function renderProps(app, host) {
   const tab = app.settings().rightTab;

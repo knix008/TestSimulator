@@ -267,20 +267,7 @@ function layersTab(app) {
     }).join('') : `<li class="lib-empty">${escapeHtml(t('layers.empty'))}</li>`}</ol>`;
 }
 
-function pagesTab(app) {
-  const design = app.design();
-  if (!design) return '';
-  const current = app.pageIndex();
-  const picks = app.pagePicks().length > 1 ? app.pagePicks() : [];
-  return `<div class="upload-actions"><button type="button" class="button primary" data-page-cmd="add">${icon('pageAdd')}<span>${escapeHtml(t('page.add'))}</span></button><button type="button" class="button" data-page-cmd="duplicate">${icon('pageDuplicate')}<span>${escapeHtml(t('page.duplicate'))}</span></button></div>
-    ${picks.length ? `<div class="page-picks"><span>${escapeHtml(t('page.picked', { n: picks.length }))}</span><button type="button" class="button danger" data-pages-delete ${picks.length >= design.pages.length ? 'disabled' : ''}>${icon('pageDelete')}<span>${escapeHtml(t('page.deleteSelected', { n: picks.length }))}</span></button></div>` : ''}
-    <ol class="page-list">${design.pages.map((p, i) => `<li class="page-row ${i === current ? 'on' : ''} ${picks.includes(i) ? 'picked' : ''} ${p.hidden ? 'is-hidden' : ''}" data-page-go="${i}" tabindex="0" draggable="true" data-page-drag="${i}">
-      <span class="page-num">${i + 1}</span><span class="page-pic">${miniPage(design, p, 110)}</span>
-      <span class="page-info"><b>${escapeHtml(p.name || t('page.label', { n: i + 1 }))}</b><small>${escapeHtml(t('page.elements', { n: p.elements.length }))}${p.notes ? ` · ${escapeHtml(t('page.hasNotes'))}` : ''}</small></span>
-      <button type="button" class="icon-button page-delete" data-page-delete="${i}" ${design.pages.length < 2 ? 'disabled' : ''} title="${escapeHtml(t('page.delete'))}" aria-label="${escapeHtml(t('page.delete'))}">${icon('trash')}</button></li>`).join('')}</ol>`;
-}
-
-const TABS = { tools: (app) => elementsTab(app, true), templates: templatesTab, elements: elementsTab, text: textTab, uploads: uploadsTab, draw: drawTab, background: backgroundTab, brand: brandTab, layers: layersTab, pages: pagesTab };
+const TABS = { tools: (app) => elementsTab(app, true), templates: templatesTab, elements: elementsTab, text: textTab, uploads: uploadsTab, draw: drawTab, background: backgroundTab, brand: brandTab, layers: layersTab };
 
 export function renderSidePanel(app, host) {
   const tab = app.settings().leftTab;
@@ -397,13 +384,6 @@ export function sidePanelClick(app, event) {
   if (layerToggle) { app.toggleLayer(layerToggle.closest('[data-layer]').dataset.layer, layerToggle.dataset.layerToggle); return true; }
   const layer = el.closest('[data-layer]');
   if (layer) { app.selectLayer(layer.dataset.layer, event.shiftKey || event.ctrlKey || event.metaKey); return true; }
-  const pageCmd = el.closest('[data-page-cmd]');
-  if (pageCmd) { app.pageCommand(pageCmd.dataset.pageCmd, app.pageIndex()); return true; }
-  const pageDelete = el.closest('[data-page-delete]');
-  if (pageDelete) { if (!pageDelete.disabled) app.deletePageAt(Number(pageDelete.dataset.pageDelete)); return true; }
-  if (el.closest('[data-pages-delete]')) { app.deletePages(app.pagePicks()); return true; }
-  const pageGo = el.closest('[data-page-go]');
-  if (pageGo) { app.pickPage(Number(pageGo.dataset.pageGo), event); return true; }
   return false;
 }
 
@@ -456,8 +436,6 @@ export function sidePanelDragStart(app, event) {
   }
   const layer = event.target.closest?.('[data-layer]');
   if (layer) { event.dataTransfer.setData('application/x-mydesigner-layer', layer.dataset.layer); event.dataTransfer.effectAllowed = 'move'; return true; }
-  const page = event.target.closest?.('[data-page-drag]');
-  if (page) { event.dataTransfer.setData('application/x-mydesigner-page', page.dataset.pageDrag); event.dataTransfer.effectAllowed = 'move'; return true; }
   return false;
 }
 
@@ -467,12 +445,6 @@ export function sidePanelDrop(app, event) {
   if (types.includes('application/x-mydesigner-layer') && layerTarget) {
     event.preventDefault();
     app.moveLayer(event.dataTransfer.getData('application/x-mydesigner-layer'), layerTarget.dataset.layer);
-    return true;
-  }
-  const pageTarget = event.target.closest?.('[data-page-drag]');
-  if (types.includes('application/x-mydesigner-page') && pageTarget) {
-    event.preventDefault();
-    app.movePage(Number(event.dataTransfer.getData('application/x-mydesigner-page')), Number(pageTarget.dataset.pageDrag));
     return true;
   }
   return false;

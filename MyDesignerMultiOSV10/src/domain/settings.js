@@ -14,8 +14,8 @@ export const ANIMATIONS = [
 /** Units shown for page sizes. */
 export const UNITS = ['px', 'mm', 'cm', 'in', 'pt'];
 // Most used first: the pages, then what goes on them.
-export const LEFT_TABS = ['pages', 'tools', 'elements', 'text', 'templates', 'uploads', 'draw', 'background', 'layers', 'brand'];
-export const RIGHT_TABS = ['props', 'animate', 'page', 'design'];
+export const LEFT_TABS = ['tools', 'elements', 'text', 'templates', 'uploads', 'draw', 'background', 'layers', 'brand'];
+export const RIGHT_TABS = ['props', 'animate', 'design'];
 // The screen change between the start page and the editor (ui/transition.js plays them).
 export const TRANSITIONS = ['flip', 'flipUp', 'cube', 'cubeUp', 'carousel', 'door', 'swing', 'page', 'fold', 'zoom', 'tilt', 'spin', 'slide', 'random', 'none'];
 export const TRANSITION_EASES = ['smooth', 'soft', 'snappy', 'spring', 'linear'];
