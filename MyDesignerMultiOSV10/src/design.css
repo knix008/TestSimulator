@@ -810,3 +810,9 @@ svg .anim-skew { animation-name: md-skew; }
 #left-panel .mine-actions .chip, #left-panel .lib-fold-all .chip { width: 100%; min-width: 0; height: 28px; justify-content: flex-start; padding: 0 8px; }
 #left-panel .chip-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 #left-panel .chip-row .chip { width: 100%; min-width: 0; height: 28px; display: inline-flex; align-items: center; justify-content: center; padding: 0 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* left panel: shapes, frames, graphics and stickers share one tile — the basic shapes' size, a 20 px picture */
+#left-panel .lib-grid.compact, #left-panel .lib-grid.icons, #left-panel .lib-grid.emoji-grid { grid-template-columns: repeat(auto-fill, minmax(40px, 1fr)); gap: 4px; }
+#left-panel .lib-grid.compact > .lib-tile, #left-panel .lib-grid.icons > .lib-tile, #left-panel .lib-grid.emoji-grid > .lib-tile { display: grid; place-items: center; aspect-ratio: auto; width: auto; height: 44px; padding: 0; border-radius: 8px; }
+#left-panel .lib-grid.compact > .lib-tile > svg, #left-panel .lib-grid.icons > .lib-tile > svg, #left-panel .lib-grid.compact > .lib-tile > span > svg { width: 20px; height: 20px; }
+#left-panel .lib-grid.emoji-grid .emoji-glyph { font-size: 19px; line-height: 20px; width: auto; height: 20px; }

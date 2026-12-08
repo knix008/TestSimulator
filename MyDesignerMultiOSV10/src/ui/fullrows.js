@@ -5,6 +5,9 @@
 /** The grids of the panels and popovers whose rows are kept full. */
 export const FULL_ROW_GRIDS = '.lib-grid, .style-grid, .emoji-grid, .swatches, .template-grid, .upload-grid, .text-combos';
 
+/** Grids whose tiles hold a small fixed-size picture, so their width may vary more. */
+const EVEN_GRIDS = '#left-panel .lib-grid.compact, #left-panel .lib-grid.icons, #left-panel .lib-grid.emoji-grid';
+
 const tilesOf = (grid) => [...grid.children].filter((c) => {
   const s = getComputedStyle(c);
   return s.display !== 'none' && s.position !== 'absolute' && s.position !== 'fixed';
@@ -27,8 +30,18 @@ export function fillRows(host, selector = FULL_ROW_GRIDS) {
     // One column more is allowed when the tiles stay at least 78% as wide.
     const gap = parseFloat(getComputedStyle(grid).columnGap) || 0;
     const tileWidth = (c) => (grid.clientWidth - gap * (c - 1)) / c;
-    let cols = n % (natural + 1) === 0 && tileWidth(natural + 1) >= tileWidth(natural) * 0.78 ? natural + 1 : 0;
-    for (let c = natural; !cols && c >= Math.max(2, Math.ceil(natural * 0.6)); c -= 1) if (n % c === 0) cols = c;
+    let cols = 0;
+    if (grid.matches(EVEN_GRIDS)) {
+      // Small fixed pictures (shapes, graphics, stickers): the count nearest the natural one, up to two
+      // more columns while a tile stays 30 px wide, so the tiles of every section look alike.
+      for (let c = Math.max(2, Math.ceil(natural * 0.6)); c <= natural + 2; c += 1) {
+        if (n % c || tileWidth(c) < 30) continue;
+        if (!cols || Math.abs(c - natural) < Math.abs(cols - natural) || (Math.abs(c - natural) === Math.abs(cols - natural) && c > cols)) cols = c;
+      }
+    } else {
+      cols = n % (natural + 1) === 0 && tileWidth(natural + 1) >= tileWidth(natural) * 0.78 ? natural + 1 : 0;
+      for (let c = natural; !cols && c >= Math.max(2, Math.ceil(natural * 0.6)); c -= 1) if (n % c === 0) cols = c;
+    }
     if (cols) {
       if (cols !== natural) grid.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
       grid.dataset.cols = String(cols);
