@@ -14,6 +14,12 @@ MyWorkspace는 Vite로 묶는 브라우저 화면과 Tauri 2 데스크톱 껍질
 | `src/themes.js` | 라이트 20종, 다크 20종, 시스템, 사용자 정의 색. |
 | `src/platform` | 데스크톱이면 Tauri 명령, 아니면 브라우저 저장소. |
 
+화면은 HTML 글로 그려 넣습니다. 넣는 곳에 입력 중인 칸이 있으면 `src/ui/morph.js` 의 `setHtml` 이 `innerHTML` 대신 옛 요소를 새 모양으로 고칩니다(같은 태그와 id면 그대로 두고 속성과 자식만 바꿈). 그래서 입력하는 대로 걸러 다시 그리는 검색칸에서도 한글 조합 중인 글자가 깨지지 않습니다. `guardComposition` 은 조합 중에 눌린 Enter·Esc 같은 키가 프로그램 처리기에 닿지 않게 막습니다(글자만 마무리). 다시 그린 뒤 검색칸에 포커스와 커서를 다시 주는 코드는, 칸이 같은 요소로 남아 있으면 아무것도 하지 않습니다(커서를 옮기면 조합이 끊깁니다).
+
+대화방 창(`chat.html`, `src/talk/main.js`)의 설정은 `src/talk/talksettings.js`(이 컴퓨터의 `myworkspace-talk-settings`), 설정 창은 `chat.html?tool=settings` 이며 데스크톱에서는 `open_tool_window` 의 `talk-settings` 종류(480×600 고정)로 열립니다. 대화방 창은 `storage` 이벤트로 바뀐 설정을 바로 따릅니다. 대화 저장은 `src/talk/archive.js`(텍스트, 파일 이름 정리, ZIP)이고, 전체 대화는 `GET /api/chat/messages?room=&all=1` 로 받습니다.
+
+예제(`src/domain/examples.js`, `sample.js`, `quality-samples.js`)는 고른 언어로 만들어지고 `ws.language` 를 남깁니다. 회사·기본 팀 작업 공간과 관리자 계정의 이름도 그 값을 따릅니다(`teams.js` `madeName`, `store.js` `adminName`).
+
 개발 서버 포트는 1480입니다. 웹 빌드의 기준 경로는 `./` 라서 `dist` 를 어느 폴더에서나 열 수 있습니다.
 
 데이터 서비스는 `server/` 이고 포트는 1481입니다. 회사 안에서 다른 컴퓨터가 접속할 수 있도록 `0.0.0.0` 에서 받습니다. 화면은 로그인한 세션으로 작업 공간을 읽고 씁니다. 기본 엔진은 SQLite(`node:sqlite`)이며 MySQL과 MariaDB는 `mysql2`, PostgreSQL은 `pg`, SQL Server는 `mssql` 입니다. 저장할 때 개정 번호가 다르면 거절해서, 두 사람이 같은 문서를 덮어쓰지 않습니다. MyWorkspace Talk은 같은 데이터 서비스의 대화 표를 씁니다. 알림 확인은 사람마다 `chat_checks`에 남고, 세션은 `data/sessions.json`에 남아 두 프로그램이 같은 로그인을 씁니다. 설치본은 부팅 때 작업 창과 Talk 창을 함께 엽니다. 두 번째 실행은 이미 켜진 프로세스로 모이고, 트레이 아이콘은 하나이며, 창을 하나 닫으면 프로세스 전체가 끝납니다. 설치본은 작업 프로그램과 Talk을 함께 두고, `--talk` 로 Talk만 엽니다. 메일은 설정에 적은 외부 SMTP 서버로 나갑니다. 587은 STARTTLS, 465는 SSL이고, 계정 암호는 화면으로 다시 내려가지 않습니다. 같은 표에 지식 자료, 근무 달력, 승인, 웹훅, 메일 대기열, API 토큰, 계정, 이슈 색인을 남깁니다. 작업 공간 문서가 기준이고, 저장할 때마다 그 표도 다시 씁니다.

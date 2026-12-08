@@ -390,6 +390,8 @@ const TOOL_KINDS: &[(&str, f64, f64, f64, f64, bool)] = &[
     // Fixed size: every settings tab is laid out to fit 1000 x 700 (no scroll bar, nothing cut off).
     ("settings", 1000.0, 700.0, 1000.0, 700.0, false),
     ("about", 600.0, 640.0, 600.0, 640.0, false),
+    // The chat window's settings (chat.html?tool=settings): every section fits without a scroll bar.
+    ("talk-settings", 480.0, 600.0, 480.0, 600.0, false),
 ];
 
 /// Async for the same reason as open_doc_window.
@@ -408,7 +410,10 @@ async fn open_tool_window(app: tauri::AppHandle, kind: String, lang: String, tit
     let lang = if lang == "en" { "en" } else { "ko" };
     let state_path = window_state::state_file(&app).map(|path| path.with_file_name(format!("window-state.{label}.json")));
     let placement = if resizable { state_path.as_deref().and_then(|path| window_state::saved_placement(&app, path)) } else { None };
-    let url = WebviewUrl::App(format!("index.html?tool={kind}&lang={lang}").into());
+    let url = match kind.strip_prefix("talk-") {
+        Some(tool) => WebviewUrl::App(format!("chat.html?tool={tool}&lang={lang}").into()),
+        None => WebviewUrl::App(format!("index.html?tool={kind}&lang={lang}").into()),
+    };
     let mut builder = WebviewWindowBuilder::new(&app, &label, url)
         .title(title)
         .resizable(resizable)

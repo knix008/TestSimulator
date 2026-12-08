@@ -28,7 +28,7 @@ The start page opens first. The top card shows the program icon, name, version a
 | Top bar | **Show the start page at launch**, **Start page settings** (cards and the welcome window), **Auto arrange** |
 | Home | Tutorial, tutorial document, user's guide, examples, enter, welcome window, shortcuts, language, about |
 | Projects | Projects you take part in. Click one to go in |
-| Examples | 15 software, 10 business and 10 service examples. A card replaces the workspace with that example (administrator only) |
+| Examples | 15 software, 10 business and 10 service examples. A card replaces the workspace with that example (administrator only). An example is made in the language in use: switch to English and open one, and the people, projects, issues, pages and documents are all in English |
 | Background | Moving backgrounds, speed, random at start, change automatically |
 
 A card that can be moved or resized has two markers: drag the **three lines (≡)** left of its title to move it, and the **triangle of dots** in its lower-right corner to resize it (double-click fits the content). Cards on the dashboard and reports work the same way. Find an example close to your own work in the Examples card and open it.
@@ -459,7 +459,7 @@ The toolbar's **magnifier** (Ctrl+Shift+F) finds projects, issues, workspaces, p
 
 ![Search everything](assets/guide/search.en.jpg)
 
-Words typed in the toolbar's search box with Enter open the same search.
+Words typed in the toolbar's search box with Enter open the same search. Searching with nothing typed lists everything you may see. The search box on each screen (Cross-project plan, Documents, the issue list and others) also shows everything when empty, and filters as you type, Hangul included, without breaking the letters.
 
 ## Notifications and Chatting
 
@@ -467,7 +467,19 @@ The bell on the toolbar counts unread notifications. **Notifications** lists the
 
 ![Notifications](assets/guide/notifications.en.jpg)
 
-The toolbar's **Chatting** button opens MyWorkspace Chatting: talk with one or more people and send files. Work notices also pile up in your own **Notifications** room there.
+The toolbar's **Chatting** button opens MyWorkspace Chatting: talk with one or more people and send files. Work notices also pile up in your own **Notifications** room there. Pictures show small in the conversation; the **Download** button beside a file or picture (or its name) saves it on its own.
+
+- **Saving a conversation**: the page button at the top of a conversation saves it as a **text file (.txt)**, a line for each day and the time and sender on each message. The download button beside it is **Save all**: the text and the conversation's files and pictures in one **compressed file (.zip)** (files in a `files/` folder, repeated names told apart as `name (2)`).
+- **Settings**: the gear in the Chatting window's title bar (left of Minimize) opens the fixed-size **Chat settings** window. Changes apply at once.
+
+| Setting | What it does |
+| --- | --- |
+| Language | Same as the program, 한국어, English |
+| Send with | Enter (Shift+Enter: new line) or Ctrl+Enter (Enter: new line). An Enter that finishes a Hangul letter never sends |
+| Display | Text size (small, normal, large, extra large), show the time beside each message, show pictures small in the conversation |
+| Saving conversations | Put files and pictures in "Save all" too |
+
+![Chat settings](assets/guide/talk-settings.en.jpg)
 
 ## Reviewing the work
 

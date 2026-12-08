@@ -270,3 +270,40 @@ button[type='submit'] .icon[data-tone], .card button .icon[data-tone], .composer
 @media (max-width: 400px) { .titlebar .app-brand-version { display: none; } }
 /* Narrower still, the window's name leaves rather than show a sliver of it. */
 @media (max-width: 360px) { .titlebar .app-brand-project { display: none; } }
+
+/* Chat settings (src/talk/talksettings.js): text size, times and pictures in the conversation. */
+.messages { font-size: calc(1em * var(--talk-scale, 1)); }
+.talk-no-time .messages .clock { display: none; }
+.thread { position: relative; }
+.thread-head b span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* "Saving…" / "Saved: …" floats over the top of the conversation for a moment. */
+.talk-note {
+  position: absolute; top: 58px; left: 50%; transform: translateX(-50%); z-index: 2; margin: 0; max-width: calc(100% - 24px);
+  padding: 6px 12px; border-radius: 99px; background: var(--surface); border: 1px solid var(--line); color: var(--ink);
+  font-size: 12.5px; box-shadow: 0 4px 14px rgb(0 0 0 / 12%); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+/* A file in a message: its name (opens the save) and a download button; a picture shows small above it. */
+.talk-file { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; }
+.talk-file a { display: inline-flex; align-items: center; gap: 6px; min-width: 0; overflow-wrap: anywhere; }
+.bubble .talk-file-save { margin: 0; flex: none; width: 26px; height: 26px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 6px; background: transparent; color: inherit; }
+.bubble .talk-file-save:hover { background: var(--hover); }
+.talk-picture { display: block; max-width: min(240px, 100%); max-height: 220px; border-radius: 8px; margin: 2px 0 6px; background: var(--hover); cursor: pointer; }
+.talk-picture:not([src]) { width: 160px; height: 110px; }
+.talk-no-pictures .talk-picture { display: none; }
+
+/* The chat settings window (chat.html?tool=settings): a fixed size, everything fits without a scroll bar. */
+.talk-settings { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; height: 100%; background: var(--bg); }
+.ts-head { display: flex; align-items: center; gap: 8px; padding: 12px 16px; font-size: 15px; background: var(--toolbar); border-bottom: 1px solid var(--line); }
+.ts-body { padding: 10px 16px; display: grid; align-content: start; gap: 10px; overflow: hidden; }
+.ts-section { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; display: grid; gap: 8px; }
+.ts-section h2 { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 13px; color: var(--muted); letter-spacing: 0.02em; }
+.ts-row { display: grid; grid-template-columns: 96px minmax(0, 1fr); align-items: center; gap: 10px; }
+.ts-label { color: var(--ink); }
+.ts-row select { min-width: 0; padding: 5px 8px; }
+.ts-check { display: flex; align-items: center; gap: 8px; }
+.ts-help { margin: 0; color: var(--muted); font-size: 12.5px; line-height: 1.5; }
+.ts-foot { display: flex; align-items: center; gap: 8px; padding: 10px 16px; background: var(--toolbar); border-top: 1px solid var(--line); }
+.ts-foot small { color: var(--muted); }
+.ts-foot .grow { flex: 1; }
+.ts-foot button { display: inline-flex; align-items: center; gap: 6px; }
+.ts-foot button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }

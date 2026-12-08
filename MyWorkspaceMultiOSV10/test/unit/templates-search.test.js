@@ -66,12 +66,18 @@ describe('Search everything', () => {
     assert.equal(searchAll(ws, 'handbook', me).spaces[0].title, 'Handbook');
   });
 
-  test('needs every word and returns nothing for an empty query', () => {
-    const { ws, me } = workspace();
+  test('needs every word; an empty query shows everything the person may see', () => {
+    const { ws, me, issue, page } = workspace();
     assert.equal(searchAll(ws, 'refund mobile', me).issues.length, 1);
     assert.equal(searchAll(ws, 'refund nowhere', me).issues.length, 0);
     const empty = searchAll(ws, '   ', me);
-    assert.equal(Object.values(empty).reduce((sum, list) => sum + list.length, 0), 0);
+    assert.ok(empty.issues.some((hit) => hit.id === issue.id));
+    assert.ok(empty.pages.some((hit) => hit.id === page.id));
+    assert.equal(empty.documents.length, 1);
+    assert.ok(empty.people.length >= 1);
+    ws.users.push({ id: 'u9', name: 'Guest', active: true });
+    updatePage(ws, page.id, { restricted: true }, me);
+    assert.equal(searchAll(ws, '', 'u9').pages.length, 0);
   });
 
   test('leaves out what the person may not see', () => {

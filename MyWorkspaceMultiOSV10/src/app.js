@@ -111,6 +111,7 @@ import { startBoard } from './ui/startboard.js';
 import { gripIcon } from './icons.js';
 import { bindSlash } from './ui/slash.js';
 import { bindBlockDrag } from './ui/blockdrag.js';
+import { guardComposition, setHtml } from './ui/morph.js';
 import { bindRichBlocks, richFormat } from './ui/richblocks.js';
 import { editorPageHtml, pageChip } from './ui/pagechips.js';
 import { publishPage } from './domain/publish.js';
@@ -2664,8 +2665,8 @@ function paint() {
   app.classList.toggle('fold-right', showRight(ctx) && settings.showRightPanel === false);
   document.querySelector('#menubar').innerHTML = renderMenubar(ctx);
   fitMenubar();
-  if (!skipSearch) document.querySelector('#toolbar').innerHTML = renderToolbar(ctx);
-  if (!skipNav) document.querySelector('#left').innerHTML = renderNav(ctx);
+  if (!skipSearch) setHtml(document.querySelector('#toolbar'), renderToolbar(ctx));
+  if (!skipNav) setHtml(document.querySelector('#left'), renderNav(ctx));
   if (ui.reading && DOC_KINDS[ui.reading]) {
     app.classList.add('no-right');
     document.querySelector('#view').innerHTML = readingHtml(ui.reading);
@@ -2675,10 +2676,10 @@ function paint() {
     // The schedule's chart and table keep their scroll position when the screen is drawn again.
     const keepChart = ui.view === 'schedule' ? document.querySelector('.plan-chart')?.scrollLeft : null;
     const keepWrap = ui.view === 'schedule' ? document.querySelector('.plan-wrap')?.scrollTop : null;
-    document.querySelector('#view').innerHTML = renderView(ctx);
+    setHtml(document.querySelector('#view'), renderView(ctx));
     if (keepChart != null) { const chart = document.querySelector('.plan-chart'); if (chart) chart.scrollLeft = keepChart; }
     if (keepWrap != null) { const wrap = document.querySelector('.plan-wrap'); if (wrap) wrap.scrollTop = keepWrap; }
-    document.querySelector('#right').innerHTML = showRight(ctx) ? renderRight(ctx) : '';
+    setHtml(document.querySelector('#right'), showRight(ctx) ? renderRight(ctx) : '');
     decorateIcons(document.querySelector('#view'));
     decorateIcons(document.querySelector('#right'));
     const reading = document.querySelector('#view .doc-body.reading') || document.querySelector('#view #page-doc:not([hidden])');
@@ -2688,7 +2689,7 @@ function paint() {
     }
   }
   const bottom = document.querySelector('#bottom');
-  if (bottom) bottom.innerHTML = renderBottom(ctx);
+  if (bottom) setHtml(bottom, renderBottom(ctx));
   document.querySelector('#statusbar').innerHTML = renderStatus(ctx);
   scrollScheduleOnce();
   syncLive();
@@ -3167,7 +3168,8 @@ const dbApi = {
   repaintModal: () => { const held = dbHold(); paint(); dbRestore(held); },
   refocus: (selector) => {
     const box = document.querySelector(selector);
-    if (!box) return;
+    // Still the focused element (drawn again around it): its caret and composition stay as they are.
+    if (!box || document.activeElement === box) return;
     box.focus();
     const end = box.value?.length ?? 0;
     try { box.setSelectionRange(end, end); } catch { /* not a text box */ }
@@ -5669,7 +5671,8 @@ function onInput(event) {
     ui.exampleFilter = el.value;
     paint();
     const box = document.querySelector('#example-filter');
-    if (box) {
+    // Drawn again around it (setHtml), the box is the same element and keeps its caret and composition.
+    if (box && document.activeElement !== box) {
       box.focus();
       const end = box.value.length;
       box.setSelectionRange(end, end);
@@ -5681,7 +5684,8 @@ function onInput(event) {
     setListFilter({ ...conditions, text: el.value }, filterId);
     paint();
     const box = document.querySelector('#issue-filter-text');
-    if (box) {
+    // Drawn again around it (setHtml), the box is the same element and keeps its caret and composition.
+    if (box && document.activeElement !== box) {
       box.focus();
       const end = box.value.length;
       box.setSelectionRange?.(end, end);
@@ -5694,7 +5698,8 @@ function onInput(event) {
     ui.screenFind[ui.view] = { ...(ui.screenFind[ui.view] || {}), q: el.value };
     paint();
     const box = document.querySelector('#screen-find');
-    if (box) {
+    // Drawn again around it (setHtml), the box is the same element and keeps its caret and composition.
+    if (box && document.activeElement !== box) {
       box.focus();
       const end = box.value.length;
       box.setSelectionRange?.(end, end);
@@ -5705,7 +5710,8 @@ function onInput(event) {
     ui.wikiQuery = el.value;
     paint();
     const box = document.querySelector('#wiki-query');
-    if (box) {
+    // Drawn again around it (setHtml), the box is the same element and keeps its caret and composition.
+    if (box && document.activeElement !== box) {
       box.focus();
       const end = box.value.length;
       box.setSelectionRange(end, end);
@@ -5716,7 +5722,8 @@ function onInput(event) {
     ui.docFilter = el.value;
     paint();
     const box = document.querySelector('#doc-filter');
-    if (box) {
+    // Drawn again around it (setHtml), the box is the same element and keeps its caret and composition.
+    if (box && document.activeElement !== box) {
       box.focus();
       const end = box.value.length;
       box.setSelectionRange(end, end);
@@ -5924,6 +5931,7 @@ function mount() {
     },
   });
   bindBlockDrag();
+  guardComposition();
   bindRichBlocks({ toast, preview: linkPreview, message });
   // New lines in the editor are paragraphs (not bare divs), so each line is a block of its own.
   try { document.execCommand('defaultParagraphSeparator', false, 'p'); } catch { /* an engine without it keeps divs */ }

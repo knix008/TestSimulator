@@ -66,7 +66,7 @@ export function searchView(ctx) {
     .map(([id, glyph, label, count]) => `<button type="button" class="tab${tab === id ? ' active' : ''}${count || id === 'all' ? '' : ' empty-tab'}" data-action="search-tab" data-id="${id}">${icon(glyph)}<span>${esc(label)}</span><span class="chip">${count}</span></button>`).join('');
   const box = `<form class="search-box" data-search-form><label class="quick-search big">${icon('search')}<input id="global-search" value="${esc(text)}" placeholder="${esc(L('과제, 이슈, 작업 공간, 페이지, 문서, 댓글, 파일, 사람, 팀을 찾습니다', 'Find projects, issues, workspaces, pages, documents, comments, files, people and teams'))}" autocomplete="off"></label><button type="submit" class="button primary">${icon('search')}<span>${L('검색', 'Search')}</span></button></form>`;
   let body;
-  if (!terms.length) {
+  if (!terms.length && !total) {
     body = `<p class="muted search-hint">${L('찾을 말을 적고 Enter를 누르세요. 여러 낱말을 적으면 모두 들어 있는 것만 나옵니다.', 'Type what to find and press Enter. Several words find only what contains them all.')}</p>`;
   } else if (!total) {
     body = `<div class="center-empty search-none">${icon('search')}<p>${esc(L(`'${text}'에 맞는 것이 없습니다.`, `Nothing matches '${text}'.`))}</p></div>`;
@@ -80,5 +80,5 @@ export function searchView(ctx) {
     const list = groups[tab];
     body = `<section class="search-group">${list.length ? list.slice(0, 300).map((hit) => hitRow(ctx, hit, terms)).join('') : `<p class="muted">${L('이 분류에는 없습니다.', 'Nothing in this category.')}</p>`}${list.length > 300 ? `<p class="muted">${L('300개까지 보여 줍니다.', 'Showing the first 300.')}</p>` : ''}</section>`;
   }
-  return `<div class="page search-page">${pageHead(L('전체 검색', 'Search everything'), '', 'search')}${box}${terms.length ? `<div class="tabs search-tabs">${tabs}</div>` : ''}${body}</div>`;
+  return `<div class="page search-page">${pageHead(L('전체 검색', 'Search everything'), '', 'search')}${box}${total ? `<div class="tabs search-tabs">${tabs}</div>` : ''}${body}</div>`;
 }

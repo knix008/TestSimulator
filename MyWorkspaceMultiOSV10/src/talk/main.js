@@ -1,11 +1,13 @@
 import '../platform/legacy-names.js';
 import './talk.css';
 import { gripIcon, icon } from '../icons.js';
-import { flag } from '../ui/flags.js';
-import { waitForService, changeOwnPassword, chatMessages, chatPeople, chatProfile, chatRooms, checkChat, currentSession, fetchChatFile, inviteChat, loginSession, logoutSession, openChat, postChat, postChatFile, rememberLogin, rememberProfile, saveChatProfile, savedLogin, sessionProfile, sessionToken, watchSharedSession } from '../platform/data.js';
+import { guardComposition, setHtml } from '../ui/morph.js';
+import { waitForService, changeOwnPassword, chatHistory, chatMessages, chatPeople, chatProfile, chatRooms, checkChat, currentSession, fetchChatFile, inviteChat, loginSession, logoutSession, openChat, postChat, postChatFile, rememberLogin, rememberProfile, saveChatProfile, savedLogin, sessionProfile, sessionToken, watchSharedSession } from '../platform/data.js';
 import { installTooltips } from '../ui/tooltip.js';
 import { bindMentions } from '../ui/mentions.js';
-import { dragWindow, isDesktop, openMain, resizeWindow, setWindowTheme, windowControl } from '../platform/native.js';
+import { closeThisWindow, dragWindow, isDesktop, openMain, openToolWindow, resizeWindow, setWindowTheme, windowControl } from '../platform/native.js';
+import { archiveName, conversationText, conversationZip, filePlan, isPicture, safeFileName } from './archive.js';
+import { FONT_SCALE, loadTalkSettings, saveTalkSettings, sendsMessage, talkLanguage, talkSettingsHtml, TALK_DEFAULTS, TALK_SETTINGS_KEY, talkWords } from './talksettings.js';
 import { applyFont, applyTheme, resolveTheme } from '../themes.js';
 import { loadSettings, refreshSettings, SETTINGS_KEY } from '../domain/settings.js';
 
@@ -59,6 +61,13 @@ const text = {
     send: '보내기',
     file: '파일',
     language: 'EN',
+    settings: '설정',
+    saveText: '대화를 텍스트로 저장 (.txt)',
+    saveAll: '대화와 파일·그림을 모두 압축해서 저장 (.zip)',
+    download: '내려받기',
+    saving: '저장할 내용을 모으는 중…',
+    savedAs: '저장했습니다: ',
+    saveFailed: '저장하지 못했습니다.',
     work: '작업',
     sent: '파일을 보냈습니다.',
     failed: '보내지 못했습니다.',
@@ -137,6 +146,13 @@ const text = {
     send: 'Send',
     file: 'File',
     language: 'KO',
+    settings: 'Settings',
+    saveText: 'Save the conversation as text (.txt)',
+    saveAll: 'Save everything — messages, files and pictures — as a .zip',
+    download: 'Download',
+    saving: 'Gathering what to save…',
+    savedAs: 'Saved: ',
+    saveFailed: 'Could not save.',
     work: 'Work',
     sent: 'The file was sent.',
     failed: 'That could not be sent.',
@@ -170,6 +186,9 @@ const text = {
 
 const state = {
   language: 'ko',
+  talk: { ...TALK_DEFAULTS },
+  pictures: new Map(),
+  note: '',
   maximized: false,
   rooms: [],
   people: [],
@@ -189,6 +208,9 @@ const state = {
   mustChange: false,
   currentPw: '',
 };
+
+/** 'settings' in the chat settings window (chat.html?tool=settings), else ''. */
+const TOOL = new URLSearchParams(globalThis.location?.search || '').get('tool') || '';
 
 function t(key) { return text[state.language][key] || key; }
 /** An error code from the data service, in words. */
@@ -264,7 +286,8 @@ function loadLanguage() {
   } catch { /* storage is off: the default language is used */ }
   try {
     const settings = JSON.parse(localStorage.getItem('myworkspace-settings') || '{}');
-    state.language = settings.language === 'en' ? 'en' : 'ko';
+    state.talk = loadTalkSettings();
+    state.language = talkLanguage(state.talk, settings.language);
   } catch { state.language = 'ko'; }
   applyLook();
   document.documentElement.lang = state.language;
@@ -277,10 +300,22 @@ function applyLook(fresh = false) {
   applyTheme(resolveTheme(settings.theme, dark, settings.customTheme));
   applyFont(settings);
   setWindowTheme(document.documentElement.dataset.mode === 'dark');
+  const root = document.documentElement;
+  root.style.setProperty('--talk-scale', String(FONT_SCALE[state.talk.fontSize] || 1));
+  root.classList.toggle('talk-no-time', !state.talk.showTime);
+  root.classList.toggle('talk-no-pictures', !state.talk.picturePreview);
 }
 
 // A theme or font changed in the main window (or the OS turned dark, for the "system" theme) shows here at once.
-window.addEventListener('storage', (event) => { if (event.key === SETTINGS_KEY || event.key === null) applyLook(true); });
+window.addEventListener('storage', (event) => {
+  if (event.key === SETTINGS_KEY || event.key === TALK_SETTINGS_KEY || event.key === null) {
+    const before = state.language;
+    loadLanguage();
+    applyLook(true);
+    if (TOOL === 'settings') paintSettings();
+    else if (state.language !== before || event.key !== SETTINGS_KEY) paint({ full: true });
+  }
+});
 window.matchMedia?.('(prefers-color-scheme: dark)').addEventListener?.('change', () => applyLook(true));
 
 function roomTitle(room) {
@@ -320,7 +355,8 @@ function threadHtml(notices) {
   const back = notices ? '' : `<button type="button" data-action="back-talks" title="${esc(t('back'))}" aria-label="${esc(t('back'))}">${icon('chevronLeft')}</button>`;
   const invite = notices ? '' : `<button type="button" data-pane="invite" title="${esc(t('invite'))}" aria-label="${esc(t('invite'))}">${icon('plus')}</button>`;
   return `<div class="thread">
-    <div class="thread-head">${back}<b>${icon(notices ? 'bell' : 'comment')}<span>${esc(title)}</span></b>${invite}</div>
+    <div class="thread-head">${back}<b>${icon(notices ? 'bell' : 'comment')}<span>${esc(title)}</span></b>${saveButtons()}${invite}</div>
+    ${state.note ? `<p class="talk-note">${esc(state.note)}</p>` : ''}
     <div class="messages" id="messages">${messageHtml()}</div>
     <form class="composer">
       <button type="button" class="attach" data-action="file" title="${esc(t('file'))}" aria-label="${esc(t('file'))}">${icon('paperclip')}</button>
@@ -329,6 +365,12 @@ function threadHtml(notices) {
       <input id="file" type="file" hidden>
     </form>
   </div>`;
+}
+
+function saveButtons() {
+  if (!state.roomId) return '';
+  return `<button type="button" data-action="save-text" title="${esc(t('saveText'))}" aria-label="${esc(t('saveText'))}">${icon('file')}</button>`
+    + `<button type="button" data-action="save-all" title="${esc(t('saveAll'))}" aria-label="${esc(t('saveAll'))}">${icon('download')}</button>`;
 }
 
 function inviteHtml() {
@@ -354,7 +396,6 @@ function shell() {
         ${railButton('invite', 'plus', t('invite'))}
         <span class="grow"></span>
         ${railButton('profile', 'user', t('mine'))}
-        <button type="button" class="rail-button" data-action="language" title="${esc(t('language'))}" aria-label="${esc(t('language'))}">${flag(state.language === 'en' ? 'ko' : 'en')}</button>
         <button type="button" class="rail-button" data-action="work" title="${esc(t('work'))}" aria-label="${esc(t('work'))}">${icon('folder')}</button>
         ${railButton('password', 'key', t('changePassword'))}
         <button type="button" class="rail-button" data-action="sign-out" title="${esc(t('signOut'))}" aria-label="${esc(t('signOut'))}">${icon('logout')}</button>
@@ -490,8 +531,10 @@ function messageHtml() {
     const sender = state.people.find((person) => person.id === message.userId);
     const who = message.kind === 'notice' ? t('notices') : (sender?.name || message.userId);
     const whoFace = message.kind === 'notice' ? icon('bell') : faceHtml(sender || { id: message.userId, name: who });
+    const fileName = message.fileName || message.body || '';
+    const picture = message.kind === 'file' && isPicture(fileName);
     const file = message.kind === 'file'
-      ? `<a href="#" data-file="${esc(message.fileId)}" data-name="${esc(message.fileName)}">${icon('file')}<span>${esc(message.fileName || message.body)}</span></a>`
+      ? `${picture ? `<img class="talk-picture" data-picture="${esc(message.fileId)}" data-file="${esc(message.fileId)}" data-name="${esc(fileName)}" alt="${esc(fileName)}" title="${esc(t('download'))}"${state.pictures.get(message.fileId) ? ` src="${esc(state.pictures.get(message.fileId))}"` : ''}>` : ''}<span class="talk-file"><a href="#" data-file="${esc(message.fileId)}" data-name="${esc(fileName)}">${icon(picture ? 'image' : 'file')}<span>${esc(fileName)}</span></a><button type="button" class="talk-file-save" data-file="${esc(message.fileId)}" data-name="${esc(fileName)}" title="${esc(t('download'))}" aria-label="${esc(t('download'))}">${icon('download')}</button></span>`
       : '';
     const body = message.kind === 'file' ? file : message.kind === 'notice' ? noticeBody(message) : markMentionsIn(esc(message.body));
     const confirm = message.kind === 'notice'
@@ -520,7 +563,8 @@ const VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '1.0.0';
  */
 function titleBar() {
   const button = (action, glyph, label, extra = '') => `<button type="button" class="window-button${extra}" data-window="${action}" title="${esc(label)}" aria-label="${esc(label)}">${icon(glyph)}</button>`;
-  const controls = isDesktop() ? `<div class="window-controls">${button('minimize', 'minus', t('minimize'))}${button('maximize', state.maximized ? 'restore' : 'square', state.maximized ? t('restore') : t('maximize'))}${button('close', 'close', t('close'), ' close')}</div>` : '';
+  const settingsButton = `<button type="button" class="window-button" data-action="open-settings" title="${esc(t('settings'))}" aria-label="${esc(t('settings'))}">${icon('settings')}</button>`;
+  const controls = isDesktop() ? `<div class="window-controls">${settingsButton}${button('minimize', 'minus', t('minimize'))}${button('maximize', state.maximized ? 'restore' : 'square', state.maximized ? t('restore') : t('maximize'))}${button('close', 'close', t('close'), ' close')}</div>` : `<div class="window-controls">${settingsButton}</div>`;
   return `<header class="titlebar" data-window-drag><div class="app-brand" data-window-drag><img class="app-brand-icon" src="./icon.png" alt="" data-window-drag><span class="app-brand-name" data-window-drag>MyWorkspace</span><span class="app-brand-version" data-window-drag>v${esc(VERSION)}</span></div><span class="app-brand-project" data-window-drag><span class="app-brand-project-name" data-window-drag>${esc(t('chatting'))}</span></span><div class="menubar-drag" data-window-drag></div>${controls}</header>`;
 }
 
@@ -537,6 +581,7 @@ function paint(options = {}) {
       const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 48;
       box.innerHTML = messageHtml();
       if (atBottom) box.scrollTop = box.scrollHeight;
+      loadPictures();
     }
     const count = document.querySelector('.rail .count');
     if (count) {
@@ -548,10 +593,74 @@ function paint(options = {}) {
   }
   const draft = document.querySelector('#draft')?.value || '';
   const content = state.mustChange && sessionToken() ? `<div class="login">${passwordForm(true)}</div>` : (sessionToken() && state.self ? shell() : loginCard());
-  root.innerHTML = `<div class="frame">${titleBar()}<div class="frame-body">${content}</div></div>`;
+  setHtml(root, `<div class="frame">${titleBar()}<div class="frame-body">${content}</div></div>`);
   if (draft && document.querySelector('#draft')) document.querySelector('#draft').value = draft;
   const box = document.querySelector('#messages');
   if (box) box.scrollTop = box.scrollHeight;
+  loadPictures();
+}
+
+/** Pictures in the conversation: fetched once each (with the session), kept as object addresses. */
+function loadPictures() {
+  if (!state.talk.picturePreview) return;
+  for (const img of document.querySelectorAll('img[data-picture]:not([src])')) {
+    const id = img.dataset.picture;
+    if (state.pictures.has(id)) { if (state.pictures.get(id)) img.src = state.pictures.get(id); continue; }
+    state.pictures.set(id, '');
+    fetchChatFile(id).then((blob) => {
+      const url = URL.createObjectURL(blob);
+      state.pictures.set(id, url);
+      for (const each of document.querySelectorAll(`img[data-picture="${CSS.escape(id)}"]`)) each.src = url;
+    }).catch(() => { state.pictures.delete(id); });
+  }
+}
+
+/** Offers bytes as a file to save (the browser's or WebView's download, which asks where on the desktop). */
+function offerFile(blob, name) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+
+const noticeText = (message) => noticeBody(message).replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
+
+/** Saves the open conversation: the text alone, or (all) the text with its files and pictures in a ZIP. */
+async function saveConversation(all) {
+  const room = state.rooms.find((item) => item.id === state.roomId);
+  if (!room) return;
+  state.note = t('saving');
+  paint();
+  try {
+    const { messages } = await chatHistory(room.id);
+    const title = roomTitle(room);
+    const base = archiveName(title);
+    const english = state.language === 'en';
+    const withFiles = all && state.talk.zipFiles;
+    const plan = withFiles ? filePlan(messages) : [];
+    const paths = new Map(plan.map((file) => [file.fileId, file.path]));
+    const text = conversationText({ title, messages, people: state.people, english, paths, noticeText });
+    if (!all) {
+      offerFile(new Blob(['\ufeff', text], { type: 'text/plain;charset=utf-8' }), `${base}.txt`);
+      state.note = `${t('savedAs')}${base}.txt`;
+    } else {
+      const files = [];
+      for (const file of plan) {
+        try { files.push({ path: file.path, bytes: new Uint8Array(await (await fetchChatFile(file.fileId)).arrayBuffer()) }); } catch { /* a file gone from the service is left out; the text still names it */ }
+      }
+      const zip = conversationZip({ textName: `${safeFileName(english ? 'conversation' : '대화')}.txt`, text, files });
+      offerFile(new Blob([zip], { type: 'application/zip' }), `${base}.zip`);
+      state.note = `${t('savedAs')}${base}.zip`;
+    }
+  } catch {
+    state.note = t('saveFailed');
+  }
+  paint();
+  setTimeout(() => { state.note = ''; paint(); }, 4000);
 }
 
 async function refresh(full = false) {
@@ -715,12 +824,7 @@ document.querySelector('#app').addEventListener('click', (event) => {
   if (fileLink) {
     event.preventDefault();
     fetchChatFile(fileLink.dataset.file).then((blob) => {
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = fileLink.dataset.name || 'file';
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      offerFile(blob, safeFileName(fileLink.dataset.name || 'file'));
     }).catch(() => { state.error = t('failed'); paint(); });
     return;
   }
@@ -771,6 +875,9 @@ document.querySelector('#app').addEventListener('click', (event) => {
   const actionEl = event.target.closest('[data-action]');
   const action = actionEl?.dataset.action;
   if (action === 'work') { openMain({ view: 'board' }); return; }
+  if (action === 'open-settings') { openToolWindow('talk-settings', state.language, talkWords(state.language).title).catch(() => {}); return; }
+  if (action === 'save-text') { saveConversation(false); return; }
+  if (action === 'save-all') { saveConversation(true); return; }
   if (action === 'direct') {
     openChat({ kind: 'direct', members: [actionEl.dataset.id] }).then((result) => {
       state.roomId = result.room.id;
@@ -829,11 +936,6 @@ document.querySelector('#app').addEventListener('click', (event) => {
     state.rooms = [];
     state.messages = [];
     state.profile = null;
-    paint({ full: true });
-  }
-  if (action === 'language') {
-    state.language = state.language === 'en' ? 'ko' : 'en';
-    document.documentElement.lang = state.language;
     paint({ full: true });
   }
   if (action === 'group') { state.groupOpen = !state.groupOpen; state.error = ''; paint({ full: true }); }
@@ -914,7 +1016,9 @@ document.querySelector('#app').addEventListener('change', (event) => {
 });
 
 document.querySelector('#app').addEventListener('keydown', (event) => {
-  if (event.key === 'Enter' && event.target.id === 'draft' && !event.shiftKey) {
+  if (event.target.id !== 'draft' || event.key !== 'Enter') return;
+  // The other Enter makes a new line (the text box does that itself).
+  if (sendsMessage(state.talk, event)) {
     event.preventDefault();
     event.target.closest('form')?.requestSubmit();
   }
@@ -923,6 +1027,7 @@ document.querySelector('#app').addEventListener('keydown', (event) => {
 async function boot() {
   // @name in a message: the same list of people as in the main program.
   bindMentions(() => state.people || []);
+  guardComposition();
   // The installed program starts the data service together with this window: wait for it first.
   try { await waitForService(30000); } catch { /* signing in says it did not answer */ }
   if (!sessionToken()) {
@@ -938,22 +1043,56 @@ async function boot() {
 
 loadLanguage();
 installTooltips(document.body);
-// The size marker in the bottom-right corner: a triangle of dots, like the main window's. Dragging it resizes the
-// window (on the desktop); it lives outside the redrawn part of the page.
-{
-  const grip = document.createElement('div');
-  grip.className = `talk-grip${isDesktop() ? '' : ' static'}`;
-  grip.setAttribute('aria-hidden', 'true');
-  grip.title = document.documentElement.lang === 'en' ? 'Drag to resize' : '끌어서 크기 바꾸기';
-  grip.innerHTML = gripIcon();
-  grip.addEventListener('pointerdown', (event) => {
-    if (event.button !== 0 || !isDesktop()) return;
-    event.preventDefault();
-    resizeWindow().catch(() => {});
-  });
-  document.body.appendChild(grip);
+if (TOOL === 'settings') startSettings();
+else startChat();
+
+function paintSettings() {
+  document.title = talkWords(state.language).title;
+  const root = document.querySelector('#app');
+  root.innerHTML = talkSettingsHtml(state.talk, state.language, icon);
 }
-paint({ full: true });
-boot().catch(() => { state.self = ''; paint({ full: true }); });
-watchSharedSession(() => { adopt().catch(() => {}); });
-setInterval(() => { if (state.self) refresh().catch(() => {}); }, 2000);
+
+/** The chat settings window: every change is saved at once; the chat window follows it (storage event). */
+function startSettings() {
+  document.documentElement.classList.add('talk-settings-window');
+  paintSettings();
+  const root = document.querySelector('#app');
+  root.addEventListener('change', (event) => {
+    const el = event.target.closest('[data-talk-setting]');
+    if (!el) return;
+    const key = el.dataset.talkSetting;
+    state.talk = saveTalkSettings({ ...state.talk, [key]: el.type === 'checkbox' ? el.checked : el.value });
+    loadLanguage();
+    paintSettings();
+  });
+  root.addEventListener('click', (event) => {
+    const button = event.target.closest('[data-ts-action]');
+    if (!button) return;
+    if (button.dataset.tsAction === 'reset') { state.talk = saveTalkSettings({ ...TALK_DEFAULTS }); loadLanguage(); paintSettings(); }
+    if (button.dataset.tsAction === 'close') closeThisWindow();
+  });
+  document.addEventListener('keydown', (event) => { if (event.key === 'Escape') closeThisWindow(); });
+}
+
+/** The chat window itself. */
+function startChat() {
+  // The size marker in the bottom-right corner: a triangle of dots, like the main window's. Dragging it resizes the
+  // window (on the desktop); it lives outside the redrawn part of the page.
+  {
+    const grip = document.createElement('div');
+    grip.className = `talk-grip${isDesktop() ? '' : ' static'}`;
+    grip.setAttribute('aria-hidden', 'true');
+    grip.title = document.documentElement.lang === 'en' ? 'Drag to resize' : '끌어서 크기 바꾸기';
+    grip.innerHTML = gripIcon();
+    grip.addEventListener('pointerdown', (event) => {
+      if (event.button !== 0 || !isDesktop()) return;
+      event.preventDefault();
+      resizeWindow().catch(() => {});
+    });
+    document.body.appendChild(grip);
+  }
+  paint({ full: true });
+  boot().catch(() => { state.self = ''; paint({ full: true }); });
+  watchSharedSession(() => { adopt().catch(() => {}); });
+  setInterval(() => { if (state.self) refresh().catch(() => {}); }, 2000);
+}

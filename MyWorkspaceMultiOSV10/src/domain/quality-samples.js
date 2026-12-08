@@ -89,27 +89,27 @@ export function addQualitySample(project, spec, { lang = 'ko', now = Date.now(),
   return refs;
 }
 
-/** The small set added to the shop sample (Korean, like the rest of that sample). */
+/** The small set added to the shop sample, in Korean and English like the rest of that sample. */
 export const SHOP_QUALITY = {
   bugs: [
-    { ref: 'b-receipt', summary: '영수증 금액에 할인 미반영', text: '## 재현 단계\n1. 쿠폰을 적용해 카드 결제\n2. 영수증 메일 확인\n\n## 기대 결과\n할인된 금액\n\n## 실제 결과\n정가가 찍힘', status: 'todo', priority: 'high' },
+    { ref: 'b-receipt', summary: ['영수증 금액에 할인 미반영', 'Receipt amount ignores the discount'], text: ['## 재현 단계\n1. 쿠폰을 적용해 카드 결제\n2. 영수증 메일 확인\n\n## 기대 결과\n할인된 금액\n\n## 실제 결과\n정가가 찍힘', '## Steps to reproduce\n1. Pay by card with a coupon\n2. Open the receipt email\n\n## Expected\nThe discounted amount\n\n## Actual\nThe full price'], status: 'todo', priority: 'high' },
   ],
   reqs: [
-    { ref: 'r-pay', ext: 'SRS-PAY', summary: '결제', text: '손님은 장바구니의 상품을 카드 또는 간편 결제로 살 수 있어야 한다.', category: 'functional', method: 'test', source: '사업 계획서 3장' },
-    { ref: 'r-card', ext: 'SRS-PAY-1', parent: 'r-pay', summary: '카드 승인', text: '시스템은 카드 승인 요청 후 승인 번호를 주문에 기록해야 한다.', category: 'functional', method: 'test', criteria: 'Given 유효한 카드 / When 결제 / Then 주문에 승인 번호가 남는다', implementedBy: ['SHOP-9', 'SHOP-15'] },
-    { ref: 'r-fail', ext: 'SRS-PAY-2', parent: 'r-pay', summary: '결제 실패 안내', text: '승인이 거절되면 시스템은 이유와 다음 행동을 한국어로 보여 주어야 한다.', category: 'usability', method: 'test', implementedBy: ['SHOP-11'] },
-    { ref: 'r-receipt', ext: 'SRS-PAY-3', parent: 'r-pay', summary: '영수증 발송', text: '결제가 끝나면 1분 안에 영수증 메일을 보내야 한다.', category: 'functional', method: 'test', implementedBy: ['SHOP-12'] },
-    { ref: 'r-speed', ext: 'SRS-NFR-1', summary: '결제 응답 시간', text: '결제 승인 응답은 p95 3초 이내여야 한다.', category: 'performance', method: 'analysis', criteria: '부하 시험 보고서로 확인' },
-    { ref: 'r-lock', ext: 'SRS-SEC-1', summary: '로그인 잠금', text: '로그인을 5번 틀리면 10분 동안 잠가야 한다.', category: 'security', method: 'test', implementedBy: ['SHOP-18'], status: 'progress' },
+    { ref: 'r-pay', ext: 'SRS-PAY', summary: ['결제', 'Payment'], text: ['손님은 장바구니의 상품을 카드 또는 간편 결제로 살 수 있어야 한다.', 'Customers shall be able to buy the items in their cart by card or one-tap payment.'], category: 'functional', method: 'test', source: ['사업 계획서 3장', 'Business plan, chapter 3'] },
+    { ref: 'r-card', ext: 'SRS-PAY-1', parent: 'r-pay', summary: ['카드 승인', 'Card approval'], text: ['시스템은 카드 승인 요청 후 승인 번호를 주문에 기록해야 한다.', 'After a card approval request the system shall record the approval number on the order.'], category: 'functional', method: 'test', criteria: ['Given 유효한 카드 / When 결제 / Then 주문에 승인 번호가 남는다', 'Given a valid card / When paying / Then the order keeps the approval number'], implementedBy: ['SHOP-9', 'SHOP-15'] },
+    { ref: 'r-fail', ext: 'SRS-PAY-2', parent: 'r-pay', summary: ['결제 실패 안내', 'Payment failure message'], text: ['승인이 거절되면 시스템은 이유와 다음 행동을 한국어로 보여 주어야 한다.', 'When an approval is declined the system shall show the reason and what to do next, in plain words.'], category: 'usability', method: 'test', implementedBy: ['SHOP-11'] },
+    { ref: 'r-receipt', ext: 'SRS-PAY-3', parent: 'r-pay', summary: ['영수증 발송', 'Sending the receipt'], text: ['결제가 끝나면 1분 안에 영수증 메일을 보내야 한다.', 'A receipt email shall go out within a minute of the payment.'], category: 'functional', method: 'test', implementedBy: ['SHOP-12'] },
+    { ref: 'r-speed', ext: 'SRS-NFR-1', summary: ['결제 응답 시간', 'Payment response time'], text: ['결제 승인 응답은 p95 3초 이내여야 한다.', 'Payment approvals shall answer within 3 seconds at p95.'], category: 'performance', method: 'analysis', criteria: ['부하 시험 보고서로 확인', 'Checked with the load test report'] },
+    { ref: 'r-lock', ext: 'SRS-SEC-1', summary: ['로그인 잠금', 'Sign-in lockout'], text: ['로그인을 5번 틀리면 10분 동안 잠가야 한다.', 'Five failed sign-ins shall lock the account for 10 minutes.'], category: 'security', method: 'test', implementedBy: ['SHOP-18'], status: 'progress' },
   ],
   tests: [
-    { ref: 't-card', ext: 'TC-PAY-1', summary: '정상 카드 결제', level: 'system', kind: 'manual', pre: '상품 1개가 담긴 장바구니', steps: [['결제 버튼을 누른다', '', '카드 입력 화면이 열린다'], ['시험용 카드 번호를 넣고 승인한다', '4111 1111 1111 1111', '승인 완료 화면'], ['주문 내역을 연다', '', '승인 번호가 보인다']], verifies: ['r-card'] },
-    { ref: 't-decline', ext: 'TC-PAY-2', summary: '거절된 카드', level: 'system', kind: 'manual', steps: [['거절 카드로 결제한다', '4000 0000 0000 0002', '거절 이유와 다른 결제 수단 안내']], verifies: ['r-fail'] },
-    { ref: 't-receipt', ext: 'TC-PAY-3', summary: '영수증 메일 금액', level: 'integration', kind: 'automated', script: 'npm test -- receipt', steps: [['쿠폰 적용 결제', '쿠폰 SALE10', ''], ['메일 본문 확인', '', '할인된 금액']], verifies: ['r-receipt'] },
-    { ref: 't-lock', ext: 'TC-SEC-1', summary: '5회 실패 잠금', level: 'acceptance', kind: 'manual', steps: [['틀린 암호로 5번 로그인', '', '잠금 안내'], ['10분 뒤 다시 로그인', '', '로그인 됨']], verifies: ['r-lock'] },
+    { ref: 't-card', ext: 'TC-PAY-1', summary: ['정상 카드 결제', 'Card payment that succeeds'], level: 'system', kind: 'manual', pre: ['상품 1개가 담긴 장바구니', 'A cart with one item'], steps: [[['결제 버튼을 누른다', 'Press Pay'], '', ['카드 입력 화면이 열린다', 'The card form opens']], [['시험용 카드 번호를 넣고 승인한다', 'Enter the test card number and approve'], '4111 1111 1111 1111', ['승인 완료 화면', 'The approval screen']], [['주문 내역을 연다', 'Open the order history'], '', ['승인 번호가 보인다', 'The approval number shows']]], verifies: ['r-card'] },
+    { ref: 't-decline', ext: 'TC-PAY-2', summary: ['거절된 카드', 'Declined card'], level: 'system', kind: 'manual', steps: [[['거절 카드로 결제한다', 'Pay with a declined card'], '4000 0000 0000 0002', ['거절 이유와 다른 결제 수단 안내', 'The reason, and other ways to pay']]], verifies: ['r-fail'] },
+    { ref: 't-receipt', ext: 'TC-PAY-3', summary: ['영수증 메일 금액', 'Amount on the receipt email'], level: 'integration', kind: 'automated', script: 'npm test -- receipt', steps: [[['쿠폰 적용 결제', 'Pay with a coupon'], ['쿠폰 SALE10', 'Coupon SALE10'], ''], [['메일 본문 확인', 'Check the email body'], '', ['할인된 금액', 'The discounted amount']]], verifies: ['r-receipt'] },
+    { ref: 't-lock', ext: 'TC-SEC-1', summary: ['5회 실패 잠금', 'Locked after 5 failures'], level: 'acceptance', kind: 'manual', steps: [[['틀린 암호로 5번 로그인', 'Sign in 5 times with a wrong password'], '', ['잠금 안내', 'The lockout notice']], [['10분 뒤 다시 로그인', 'Sign in again after 10 minutes'], '', ['로그인 됨', 'Signed in']]], verifies: ['r-lock'] },
   ],
   runs: [
-    { ref: 'x-11', summary: '1.1 회귀 시험', version: '1.1', daysAgo: 2, status: 'progress', environment: 'Chrome 130 / 스테이징', results: { 't-card': 'pass', 't-decline': 'pass', 't-receipt': ['fail', '정가가 찍힘', 'b-receipt'], 't-lock': 'notrun' } },
+    { ref: 'x-11', summary: ['1.1 회귀 시험', '1.1 regression run'], version: '1.1', daysAgo: 2, status: 'progress', environment: ['Chrome 130 / 스테이징', 'Chrome 130 / staging'], results: { 't-card': 'pass', 't-decline': 'pass', 't-receipt': ['fail', ['정가가 찍힘', 'Shows the full price'], 'b-receipt'], 't-lock': 'notrun' } },
   ],
 };
 

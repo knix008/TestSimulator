@@ -663,7 +663,7 @@ const server = createServer(async (req, res) => {
         return send(res, 200, { room: await inviteMembers(repository.engine, actor.id, body.roomId, body.members, people) });
       }
       if (req.method === 'GET' && url.pathname === '/api/chat/messages') {
-        const messages = await listMessages(repository.engine, actor.id, url.searchParams.get('room') || '', url.searchParams.get('after') || '');
+        const messages = await listMessages(repository.engine, actor.id, url.searchParams.get('room') || '', url.searchParams.get('after') || '', { all: url.searchParams.get('all') === '1' });
         const ws = repository.cached;
         return send(res, 200, { messages: messages.map((message) => (message.kind === 'notice' ? { ...message, target: noticeTarget(ws, actor.id, message) } : message)) });
       }

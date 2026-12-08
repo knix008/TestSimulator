@@ -6,12 +6,13 @@ import { addQualitySample, DEVICE_QUALITY } from './quality-samples.js';
 import { addSampleDocuments } from './doc-samples.js';
 import { addSampleSchedule, CAR_SCHEDULE, SCHOOL_SCHEDULE, SITE_SCHEDULE } from './schedule-samples.js';
 
+/** The example people: [id, Korean name, English name, email]. */
 const PEOPLE = [
-  ['u1', '김서연', 'seoyeon@example.com'],
-  ['u2', '박민준', 'minjun@example.com'],
-  ['u3', '이하은', 'haeun@example.com'],
-  ['u4', '최도윤', 'doyun@example.com'],
-  ['u5', '정하늘', 'haneul@example.com'],
+  ['u1', '김서연', 'Seoyeon Kim', 'seoyeon@example.com'],
+  ['u2', '박민준', 'Minjun Park', 'minjun@example.com'],
+  ['u3', '이하은', 'Haeun Lee', 'haeun@example.com'],
+  ['u4', '최도윤', 'Doyun Choi', 'doyun@example.com'],
+  ['u5', '정하늘', 'Haneul Jung', 'haneul@example.com'],
 ];
 
 function line(type, ko, en, status, priority) {
@@ -249,9 +250,9 @@ function text(lang, ko, en) {
 
 function build(spec, now, lang) {
   const ws = {
-    format: 'myworkspace', version: 1, kind: 'workspace', savedAt: null,
+    format: 'myworkspace', version: 1, kind: 'workspace', savedAt: null, language: lang === 'en' ? 'en' : 'ko',
     currentUserId: 'u1', activeProjectId: null,
-    users: PEOPLE.map(([id, name, email]) => ({ id, name, email, active: true })),
+    users: PEOPLE.map(([id, ko, en, email]) => ({ id, name: text(lang, ko, en), email, active: true })),
     groups: [],
     projects: [],
   };
@@ -306,7 +307,7 @@ function build(spec, now, lang) {
 }
 
 export function exampleWorkspace(id, now = Date.now(), lang = 'ko') {
-  if (id === 'shop') return sampleWorkspace(now);
+  if (id === 'shop') return sampleWorkspace(now, lang);
   const spec = EXAMPLES.find((item) => item.id === id);
   if (!spec) throw new Error('not-found');
   return build(spec, now, lang);

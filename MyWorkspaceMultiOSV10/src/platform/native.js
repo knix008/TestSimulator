@@ -65,10 +65,14 @@ export function openBrowser(url) {
 /** The user's guide or the tutorial document in a window of its own (desktop: an OS window). */
 export const openDocWindow = (kind, lang, title) => invoke('open_doc_window', { kind, lang, title });
 /** A tool window of its own (print, settings, about): an OS window on the desktop, a browser window on the web. */
+/** The chat settings window's fixed size (the same numbers as lib.rs TOOL_KINDS "talk-settings"). */
+export const TALK_SETTINGS_SIZE = [480, 600];
 export function openToolWindow(kind, lang, title) {
   if (isDesktop()) return invoke('open_tool_window', { kind, lang, title });
-  const size = { print: [1240, 860], settings: [1120, 820], about: [600, 640] }[kind] || [1000, 760];
-  const opened = window.open(`${location.pathname}?tool=${kind}&lang=${lang}`, `myworkspace-${kind}`, `width=${size[0]},height=${size[1]}`);
+  const size = { print: [1240, 860], settings: [1120, 820], about: [600, 640], 'talk-settings': [TALK_SETTINGS_SIZE[0], TALK_SETTINGS_SIZE[1]] }[kind] || [1000, 760];
+  // The chat window's settings are a page of the chat window (chat.html?tool=settings).
+  const page = kind === 'talk-settings' ? `${location.pathname.replace(/[^/]*$/, '')}chat.html?tool=settings&lang=${lang}` : `${location.pathname}?tool=${kind}&lang=${lang}`;
+  const opened = window.open(page, `myworkspace-${kind}`, `width=${size[0]},height=${size[1]}`);
   opened?.focus?.();
   return Promise.resolve();
 }

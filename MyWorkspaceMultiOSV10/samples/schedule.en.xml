@@ -540,27 +540,27 @@
     <Resource>
       <UID>1</UID>
       <ID>1</ID>
-      <Name>김서연</Name>
+      <Name>Seoyeon Kim</Name>
     </Resource>
     <Resource>
       <UID>2</UID>
       <ID>2</ID>
-      <Name>최도윤</Name>
+      <Name>Doyun Choi</Name>
     </Resource>
     <Resource>
       <UID>3</UID>
       <ID>3</ID>
-      <Name>박민준</Name>
+      <Name>Minjun Park</Name>
     </Resource>
     <Resource>
       <UID>4</UID>
       <ID>4</ID>
-      <Name>이하은</Name>
+      <Name>Haeun Lee</Name>
     </Resource>
     <Resource>
       <UID>5</UID>
       <ID>5</ID>
-      <Name>정하늘</Name>
+      <Name>Haneul Jung</Name>
     </Resource>
   </Resources>
   <Assignments>

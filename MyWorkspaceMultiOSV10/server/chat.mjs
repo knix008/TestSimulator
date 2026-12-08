@@ -202,13 +202,16 @@ function mapMessage(record) {
   };
 }
 
-export async function listMessages(engine, actorId, roomId, after = '') {
+/** A room's messages: the last 80, those after a time, or (all, for saving the conversation) every one. */
+export async function listMessages(engine, actorId, roomId, after = '', { all = false } = {}) {
   await assertMember(engine, roomId, actorId);
-  const rows = after
+  const rows = all
+    ? await engine.query('SELECT id, room_id, user_id, kind, body, file_id, file_name, created_at FROM chat_messages WHERE room_id = ? ORDER BY created_at ASC', [roomId])
+    : after
     ? await engine.query('SELECT id, room_id, user_id, kind, body, file_id, file_name, created_at FROM chat_messages WHERE room_id = ? AND created_at > ? ORDER BY created_at ASC', [roomId, after])
     : await engine.query('SELECT id, room_id, user_id, kind, body, file_id, file_name, created_at FROM chat_messages WHERE room_id = ? ORDER BY created_at DESC LIMIT 80', [roomId]);
   const messages = rows.map(opened(engine)).map(mapMessage);
-  if (!after) messages.reverse();
+  if (!after && !all) messages.reverse();
   const checks = new Set((await engine.query('SELECT message_id FROM chat_checks WHERE user_id = ?', [actorId])).map((item) => row(item).message_id));
   for (const message of messages) message.checked = checks.has(message.id);
   const rooms = (await engine.query('SELECT kind FROM chat_rooms WHERE id = ?', [roomId])).map(row);

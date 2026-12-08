@@ -137,7 +137,7 @@ export function upgradeWorkspace(data) {
   ws.projects = Array.isArray(ws.projects) ? ws.projects : [];
   ws.dashboards = Array.isArray(ws.dashboards) ? ws.dashboards.filter((item) => item && item.userId && item.projectId && Array.isArray(item.gadgets)) : [];
   if (!ws.users.length) {
-    const admin = { id: uid('u'), name: '관리자', login: 'admin', email: '', active: true, admin: true, passwordHash: ADMIN_PASSWORD };
+    const admin = { id: uid('u'), name: adminName(ws), login: 'admin', email: '', active: true, admin: true, passwordHash: ADMIN_PASSWORD };
     ws.users.push(admin);
     ws.currentUserId = admin.id;
   }
@@ -161,6 +161,9 @@ export function upgradeWorkspace(data) {
  * from before the mark gets it on the account with the ID "admin". Only a workspace with no administrator
  * at all — a new installation — gets the first account, admin / admin, which must change its password.
  */
+/** The first account's name, in the workspace's language (an English example's is in English). */
+const adminName = (ws) => (ws?.language === 'en' ? 'Administrator' : '관리자');
+
 export function ensureAdmin(ws) {
   let changed = false;
   const users = ws.users || (ws.users = []);
@@ -180,7 +183,7 @@ export function ensureAdmin(ws) {
     const taken = new Set(users.map((user) => String(user.login || '').toLowerCase()));
     let login = 'admin';
     for (let n = 2; taken.has(login); n += 1) login = `admin${n}`;
-    const first = { id: users.some((user) => user.id === 'u-admin') ? uid('u') : 'u-admin', name: '관리자', login, email: '', active: true, admin: true, passwordHash: ADMIN_PASSWORD };
+    const first = { id: users.some((user) => user.id === 'u-admin') ? uid('u') : 'u-admin', name: adminName(ws), login, email: '', active: true, admin: true, passwordHash: ADMIN_PASSWORD };
     users.push(first);
     admins = [first];
     changed = true;
@@ -189,7 +192,7 @@ export function ensureAdmin(ws) {
     if (unmarked(user)) { user.admin = false; changed = true; }
   }
   const admin = admins[0];
-  if (!admin.name) { admin.name = '관리자'; changed = true; }
+  if (!admin.name) { admin.name = adminName(ws); changed = true; }
   if (!admin.passwordHash && !admin.hasPassword) { admin.passwordHash = ADMIN_PASSWORD; changed = true; }
   // At least one administrator can always sign in.
   if (!admins.some((user) => user.active !== false)) { admin.active = true; changed = true; }

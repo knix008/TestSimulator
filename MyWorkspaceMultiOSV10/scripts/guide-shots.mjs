@@ -124,7 +124,21 @@ let seq = 0;
 const pending = new Map();
 socket.addEventListener('message', (event) => { const msg = JSON.parse(event.data); if (msg.id && pending.has(msg.id)) { pending.get(msg.id)(msg); pending.delete(msg.id); } });
 const cdp = (method, params = {}) => new Promise((resolve) => { const id = ++seq; pending.set(id, resolve); socket.send(JSON.stringify({ id, method, params })); });
+/**
+ * Typing through the input method, as a Hangul keyboard does: { ime: ['ㅎ', '하', '한', '|한', ...] } sets the
+ * letter being composed, and an entry starting with "|" commits it. Each state waits a moment, as the
+ * program draws itself again on every input.
+ */
+const typeIme = async (step) => {
+  for (const state of step.ime) {
+    if (state.startsWith('|')) await cdp('Input.insertText', { text: state.slice(1) });
+    else await cdp('Input.imeSetComposition', { text: state, selectionStart: state.length, selectionEnd: state.length });
+    await new Promise((r) => setTimeout(r, 120));
+  }
+  return true;
+};
 const run = async (expression) => {
+  if (typeof expression === 'object' && expression?.ime) return typeIme(expression);
   const result = await cdp('Runtime.evaluate', { expression: `(async () => { ${expression} })()`, awaitPromise: true, returnByValue: true });
   if (result.result?.exceptionDetails) throw new Error(result.result.exceptionDetails.exception?.description || result.result.exceptionDetails.text);
   return result.result?.result?.value;
@@ -224,6 +238,28 @@ const SHOTS = [
   // A new workspace from the software-development template, made in the left panel: for checking only.
   { id: 'space-template', check: true, steps: [`document.querySelector('[data-action="ws-create-start"]')?.click(); await new Promise((r) => setTimeout(r, 500)); const name = document.querySelector('#nav-ws-name'); const kind = document.querySelector('#nav-ws-template'); if (!name || !kind) return false; name.value = 'Template check'; name.dispatchEvent(new Event('input', { bubbles: true })); kind.value = 'software'; kind.dispatchEvent(new Event('input', { bubbles: true })); await new Promise((r) => setTimeout(r, 300)); document.querySelector('[data-action="create-workspace"]').click(); await new Promise((r) => setTimeout(r, 1200)); return true;`] },
   // The chat window with a one-to-one room open: for checking the composer only.
+  // The chat window's settings window (Settings, left of Minimize): a fixed 480 × 600, nothing cut off or scrolled.
+  { id: 'talk-settings', page: 'path:chat.html?tool=settings', width: 480, height: 600, steps: [`await new Promise((r) => setTimeout(r, 600));
+    const body = document.querySelector('.ts-body'); const page = document.querySelector('.talk-settings'); if (!page) return false;
+    const cut = [...document.querySelectorAll('.ts-section, .ts-foot button')].filter((el) => el.getBoundingClientRect().bottom > innerHeight || el.getBoundingClientRect().right > innerWidth).length;
+    return 'body ' + body.scrollHeight + '/' + body.clientHeight + ' page ' + document.documentElement.scrollHeight + '/' + innerHeight + ' cut=' + cut + (body.scrollHeight <= body.clientHeight && cut === 0 ? ' OK' : ' OVERFLOW');`] },
+  // Saving a conversation: a message and a picture sent, then "Save as text" and "Save all" (ZIP); the files the
+  // window offers are caught and read back. For checking only.
+  { id: 'talk-save', check: true, page: 'path:chat.html', width: 420, height: 700, steps: [`const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+    document.querySelector('[data-pane="people"]')?.click(); await pause(900); const talk = document.querySelector('[data-action="direct"]'); if (!talk) return 'no person'; talk.click(); await pause(1500);
+    const box = document.querySelector('#draft'); box.value = document.documentElement.lang === 'en' ? 'Here is the floor plan.\\nSecond line.' : '평면도 보냅니다.\\n둘째 줄입니다.'; document.querySelector('.composer').requestSubmit(); await pause(1200);
+    const canvas = document.createElement('canvas'); canvas.width = 120; canvas.height = 80; const g = canvas.getContext('2d'); g.fillStyle = '#4c8ef7'; g.fillRect(0, 0, 120, 80); g.fillStyle = '#fff'; g.fillRect(20, 20, 80, 40);
+    const blob = await new Promise((r) => canvas.toBlob(r, 'image/png')); const input = document.querySelector('#file'); const dt = new DataTransfer(); dt.items.add(new File([blob], 'plan.png', { type: 'image/png' })); input.files = dt.files; input.dispatchEvent(new Event('change', { bubbles: true }));
+    for (let i = 0; i < 30 && !document.querySelector('.talk-picture[src]'); i += 1) await pause(200);
+    return 'picture shown=' + Boolean(document.querySelector('.talk-picture[src]')) + ' settings button=' + Boolean(document.querySelector('.titlebar [data-action="open-settings"]'));`,
+    `const pause = (ms) => new Promise((r) => setTimeout(r, ms)); const caught = []; const click = HTMLAnchorElement.prototype.click;
+    HTMLAnchorElement.prototype.click = function () { if (this.download) caught.push({ name: this.download, href: this.href }); else click.call(this); };
+    document.querySelector('[data-action="save-text"]').click(); await pause(1500); document.querySelector('[data-action="save-all"]').click(); await pause(2500);
+    HTMLAnchorElement.prototype.click = click; if (caught.length < 2) return 'caught ' + caught.length;
+    const text = await (await fetch(caught[0].href)).text(); const zip = new Uint8Array(await (await fetch(caught[1].href)).arrayBuffer());
+    const names = []; for (let i = 0; i + 46 < zip.length; i += 1) { if (zip[i] === 0x50 && zip[i + 1] === 0x4b && zip[i + 2] === 1 && zip[i + 3] === 2) { const len = zip[i + 28] | (zip[i + 29] << 8); names.push(new TextDecoder().decode(zip.slice(i + 46, i + 46 + len))); } }
+    window.__talkSaved = text; await pause(300);
+    return 'files=' + caught.map((c) => c.name).join(',') + ' zip=[' + names.join(',') + '] note=' + (document.querySelector('.talk-note')?.textContent || '') + ' text: ' + JSON.stringify(text.slice(0, 400));`] },
   { id: 'talk-room', check: true, page: 'path:chat.html', width: 980, height: 720, steps: [`document.querySelector('[data-pane="people"]')?.click(); await new Promise((r) => setTimeout(r, 900)); const talk = document.querySelector('[data-action="direct"]'); if (!talk) return false; talk.click(); await new Promise((r) => setTimeout(r, 1500)); const box = document.querySelector('#draft'); if (box) { box.value = 'Hello'; box.dispatchEvent(new Event('input', { bubbles: true })); } return Boolean(document.querySelector('.composer'));`] },
   { id: 'backlog', steps: [go('backlog')] },
   { id: 'roadmap', steps: [go('roadmap')] },
@@ -402,6 +438,18 @@ const SHOTS = [
     const after = [...document.querySelector('#page-doc').children].map((el) => el.tagName.toLowerCase() + ':' + el.textContent.slice(0, 24)).join(' | ');
     const marks = document.querySelectorAll('#page-doc [data-assist-mark]').length;
     return 'scope=' + scope + ' marks=' + marks + ' after=' + after;`], after: closeAll },
+  // Hangul typed through the input method into search boxes that filter as you type: the screen is drawn again
+  // on every input, and the half-made letter must survive it (the box stays the same element). For checking only.
+  // Enter in an empty "Search everything" box lists everything the person may see. For checking only.
+  { id: 'search-empty', check: true, steps: [`const box = document.querySelector('#quick-search'); box.focus(); box.value = ''; box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 13, bubbles: true })); await new Promise((r) => setTimeout(r, 900));
+    const hits = document.querySelectorAll('#view .search-hit').length; const tabs = [...document.querySelectorAll('#view .search-tabs .tab')].map((tab) => tab.textContent.trim()).join(' | ');
+    return 'hits=' + hits + ' tabs=' + tabs + (hits ? ' OK' : ' EMPTY');`], after: closeAll },
+  { id: 'ime-search', check: true, steps: [go('plans'), `const box = document.querySelector('#screen-find'); if (!box) return 'no box'; box.focus(); box.value = ''; return true;`, { ime: ['ㄱ', '고', '|고', 'ㄱ', '객', '|객', 'ㅈ', '지', '|지', 'ㅇ', '원', '|원'] },
+    `await new Promise((r) => setTimeout(r, 300)); const box = document.querySelector('#screen-find'); return 'plans: value=' + box.value + ' focused=' + (document.activeElement === box) + (box.value === '고객지원' ? ' OK' : ' BROKEN');`,
+    go('documents'), `const box = document.querySelector('#doc-filter') || document.querySelector('#screen-find'); if (!box) return 'no doc box'; box.focus(); box.value = ''; return true;`, { ime: ['ㄱ', '고', '|고', 'ㄱ', '객', '|객', 'ㅈ', '지', '|지', 'ㅇ', '원', '|원'] },
+    `await new Promise((r) => setTimeout(r, 300)); const box = document.activeElement; return 'documents: id=' + box.id + ' value=' + box.value + (box.value === '고객지원' ? ' OK' : ' BROKEN');`,
+    `document.querySelector('#quick-search')?.focus(); document.querySelector('#quick-search').value = ''; return true;`, { ime: ['ㅁ', '모', '|모'] },
+    `const box = document.querySelector('#quick-search'); box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 229, isComposing: true, bubbles: true })); await new Promise((r) => setTimeout(r, 400)); return 'composing Enter ignored: view=' + document.querySelector('#view .search-page') ;`], after: closeAll },
   { id: 'documents', steps: [go('documents'), click('[data-action="doc-tab"][data-id="all"]')] },
   { id: 'doc-template', steps: [go('documents'), click('[data-action="new-doc"]')], after: closeAll },
   // A project's Documents & files: links to documents and pages kept elsewhere, and the project's own files.
@@ -455,7 +503,7 @@ async function openApp(lang, query = '') {
   if (initScript) await cdp('Page.removeScriptToEvaluateOnNewDocument', { identifier: initScript });
   initScript = (await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `try { localStorage.setItem('myworkspace-data-url', '${api}'); localStorage.setItem('myworkspace-session', '${token}'); const s = JSON.parse(localStorage.getItem('myworkspace-settings') || '{}'); Object.assign(s, { language: '${lang}', showWelcome: false, showStartPage: false, theme: 'light' }); localStorage.setItem('myworkspace-settings', JSON.stringify(s)); localStorage.setItem('myworkspace-language', '${lang}'); } catch {}` })).result?.identifier || '';
   // "path:chat.html" opens another page of the program (the chat window) instead of a tool of the main one.
-  const target = query.startsWith('path:') ? `${query.slice(5)}?lang=${lang}` : (query ? `?${query}&lang=${lang}` : '');
+  const target = query.startsWith('path:') ? `${query.slice(5)}${query.includes('?') ? '&' : '?'}lang=${lang}` : (query ? `?${query}&lang=${lang}` : '');
   await cdp('Page.navigate', { url: `http://127.0.0.1:${webPort}/${target}` });
   await wait(4500);
   if (!query) await run(`const enter = document.querySelector('[data-action="connect-local"]'); if (enter) { enter.click(); await new Promise((r) => setTimeout(r, 1500)); } const c = document.querySelector('#modal [data-action="modal-cancel"]'); if (c) c.click(); await new Promise((r) => setTimeout(r, 400)); return true;`);
@@ -490,7 +538,10 @@ try {
       if (item.example || item.assistant) { await loadExample(lang, item.example || 'shop', { assistant: Boolean(item.assistant) }); await openApp(lang); }
       try {
         if (item.width) await cdp('Emulation.setDeviceMetricsOverride', { width: item.width, height: item.height || 800, deviceScaleFactor: 1, mobile: false });
-        if (item.page) { await openApp(lang, item.page); await wait(1500); for (const step of item.steps || []) ok = (await run(step)) !== false && ok; }
+        if (item.page) {
+          await openApp(lang, item.page); await wait(1500);
+          for (const step of item.steps || []) { const result = await run(step); if (typeof result === 'string') console.log(dim(`    ${result}`)); ok = result !== false && ok; }
+        }
         else {
           for (const step of item.steps) {
             const result = await run(step);

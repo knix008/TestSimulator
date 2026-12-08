@@ -256,11 +256,14 @@ function spaceKeyFrom(ws, base) {
   return candidate;
 }
 
+/** Names the program gives what it makes itself, in the workspace's language (an example's, else Korean). */
+const madeName = (ws, ko, en) => (ws?.language === 'en' ? en : ko);
+
 export function companySpace(ws) {
   ws.spaces = Array.isArray(ws.spaces) ? ws.spaces : [];
   let space = ws.spaces.find((item) => item.scope === 'company');
   if (!space) {
-    space = { id: uid('sp'), key: spaceKeyFrom(ws, 'COMPANY'), name: '회사 공용', scope: 'company', projectId: '', teamId: '', description: '', authorId: '', updated: nowIso() };
+    space = { id: uid('sp'), key: spaceKeyFrom(ws, 'COMPANY'), name: madeName(ws, '회사 공용', 'Company'), scope: 'company', projectId: '', teamId: '', description: '', authorId: '', updated: nowIso() };
     ws.spaces.unshift(space);
     // Asked for again (a page needs a home): it is no longer a removed one.
     if (ws.spaceRemoved) ws.spaceRemoved.company = false;
@@ -309,7 +312,7 @@ export function ensureTeams(ws) {
   const admin = users.find((user) => isWorkspaceAdmin(user)) || users[0] || null;
   if (!ws.teams.length) {
     for (const group of ws.groups || []) {
-      const name = String(group.name || group.ko || group.en || '').trim();
+      const name = String((ws.language === 'en' ? group.en : '') || group.name || group.ko || group.en || '').trim();
       if (!name || ws.teams.some((team) => team.name === name)) continue;
       const ids = (group.userIds || []).filter((id) => (ws.users || []).some((user) => user.id === id));
       const leadId = ids[0] || admin?.id || '';
@@ -320,7 +323,7 @@ export function ensureTeams(ws) {
   if (!ws.teams.length || orphans.length) {
     let home = ws.teams.find((team) => team.isDefault);
     if (!home && !ws.teams.length) {
-      home = { id: 't-default', key: 'TEAM', name: '기본 팀', description: '', leadId: admin?.id || '', members: users.map((user) => ({ userId: user.id, role: user.id === admin?.id ? 'lead' : 'member' })), isDefault: true, created: nowIso() };
+      home = { id: 't-default', key: 'TEAM', name: madeName(ws, '기본 팀', 'Default team'), description: '', leadId: admin?.id || '', members: users.map((user) => ({ userId: user.id, role: user.id === admin?.id ? 'lead' : 'member' })), isDefault: true, created: nowIso() };
       ws.teams.push(home);
     }
     home = home || ws.teams[0];

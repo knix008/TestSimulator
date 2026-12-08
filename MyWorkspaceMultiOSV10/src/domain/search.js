@@ -43,14 +43,15 @@ function newest(a, b) {
 }
 
 /**
- * Every match for `text`, grouped by kind: { projects: [...], issues: [...], ... }.
+ * Every match for `text`, grouped by kind: { projects: [...], issues: [...], ... }. Empty text matches
+ * everything the person may see.
  * Each hit is { kind, id, title, text, at, ...where } — `where` carries what opening it needs.
  */
 export function searchAll(ws, text, userId) {
   const groups = Object.fromEntries(SEARCH_KINDS.map((kind) => [kind, []]));
   const terms = searchTerms(text);
   const me = (ws.users || []).find((user) => user.id === userId);
-  if (!terms.length || !me || me.active === false) return groups;
+  if (!me || me.active === false) return groups;
   const admin = isWorkspaceAdmin(me);
   const userName = (id) => (ws.users || []).find((user) => user.id === id)?.name || '';
   const projects = (ws.projects || []).filter((project) => participatesIn(ws, project, userId));
