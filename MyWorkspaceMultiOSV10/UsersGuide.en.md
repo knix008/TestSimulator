@@ -471,7 +471,7 @@ The bell on the toolbar counts unread notifications. **Notifications** lists the
 
 ![Notifications](assets/guide/notifications.en.jpg)
 
-The toolbar's **Chatting** button opens MyWorkspace Chatting: talk with one or more people and send files. Work notices also pile up in your own **Notifications** room there. Pictures show small in the conversation; the **Download** button beside a file or picture (or its name) saves it on its own.
+The toolbar's **Chatting** button opens MyWorkspace Chatting: **Contacts** on the left lists the registered users by team; talk with one or more of them and send files. Work notices also pile up in your own **Notifications** room there. Pictures show small in the conversation; the **Download** button beside a file or picture (or its name) saves it on its own.
 
 - **Saving a conversation**: the page button at the top of a conversation saves it as a **text file (.txt)**, a line for each day and the time and sender on each message. The download button beside it is **Save all**: the text and the conversation's files and pictures in one **compressed file (.zip)** (files in a `files/` folder, repeated names told apart as `name (2)`).
 - **Leaving a room**: the leave button at the right end of a conversation's top bar asks once, then you leave. The room goes from your list but **stays for the others**, with a line "Name left the room." in the conversation. When the other person leaves a personal talk, it says "Everyone else has left" and nothing more can be sent (talking to that person again opens a new room). **When the last person leaves**, the room is deleted with its messages and files. The Notifications room cannot be left.
