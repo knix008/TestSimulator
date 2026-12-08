@@ -1714,6 +1714,7 @@ export default {
   'vf.calloutStyle.rect': "Rectangle",
   'vf.calloutStyle.round': "Rounded",
   'vf.calloutStyle.oval': "Oval",
+  'vf.calloutStyle.line': "Line",
   'vf.calloutStyle.cloud': "Thought",
   'vf.pointer': "Tail",
   'vf.pointer.bottomLeft': "Bottom left",

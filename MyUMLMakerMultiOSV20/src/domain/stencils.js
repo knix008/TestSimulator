@@ -87,6 +87,10 @@ export const SHAPE_GROUPS = [
     S('star8', '8각 별', '8-Point Star', simple(star(8, 0.7)), { w: 88, h: 88, text: [0.2, 0.25, 0.6, 0.5] }),
     S('seal', '인장', 'Seal', simple(star(16, 0.84)), { w: 90, h: 90, text: [0.18, 0.22, 0.64, 0.56] }),
     S('explosion', '폭발', 'Explosion', simple(EXPLOSION), { w: 110, h: 100, text: [0.25, 0.3, 0.5, 0.4] }),
+    S('star7', '7각 별', '7-Point Star', simple(star(7, 0.5)), { w: 86, h: 86, text: [0.28, 0.32, 0.44, 0.36] }),
+    S('star12', '12각 별', '12-Point Star', simple(star(12, 0.76)), { w: 90, h: 90, text: [0.2, 0.25, 0.6, 0.5] }),
+    S('sparkle', '반짝임', 'Sparkle', simple(star(4, 0.2)), { w: 80, h: 80, text: [0.38, 0.4, 0.24, 0.2] }),
+    S('burst', '터짐', 'Burst', simple(star(10, 0.62, -Math.PI / 2 + 0.2)), { w: 100, h: 96, text: [0.24, 0.3, 0.52, 0.4] }),
   ] },
   { id: 'arrows', ko: '화살표', en: 'Block Arrows', shapes: [
     S('arrowRight', '오른쪽 화살표', 'Right Arrow', simple(ARROW_RIGHT), { w: 120, h: 60, text: [0.04, 0.25, 0.7, 0.5] }),
@@ -109,6 +113,7 @@ export const SHAPE_GROUPS = [
     S('checkMark', '체크', 'Check Mark', simple([[0, 0.55], [0.15, 0.4], [0.38, 0.62], [0.85, 0.08], [1, 0.24], [0.38, 0.92]]), { w: 90, h: 80, text: [0.35, 0.7, 0.3, 0.2] }),
     S('xMark', 'X 표시', 'X Mark', simple([[0.15, 0], [0.5, 0.35], [0.85, 0], [1, 0.15], [0.65, 0.5], [1, 0.85], [0.85, 1], [0.5, 0.65], [0.15, 1], [0, 0.85], [0.35, 0.5], [0, 0.15]]), { w: 80, h: 80, text: [0.4, 0.42, 0.2, 0.16] }),
     S('noSymbol', '금지', 'No Symbol', (b) => [P(`${ell(b, 0.5, 0.5, 0.5, 0.5)}${ell(b, 0.5, 0.5, 0.36, 0.36)}`, 'main', { evenodd: true }), P(poly(b, [[0.2, 0.27], [0.27, 0.2], [0.8, 0.73], [0.73, 0.8]]), 'dark')], { w: 80, h: 80, text: [0.3, 0.3, 0.4, 0.4], clip: 'ellipse' }),
+    S('drop', '물방울', 'Drop', (b) => [P(curve(b, ['M', 0.5, 0, 'C', 0.62, 0.22, 0.95, 0.46, 0.95, 0.68, 'C', 0.95, 0.9, 0.75, 1, 0.5, 1, 'C', 0.25, 1, 0.05, 0.9, 0.05, 0.68, 'C', 0.05, 0.46, 0.38, 0.22, 0.5, 0, 'Z']))], { w: 76, h: 96, text: [0.18, 0.5, 0.64, 0.36] }),
     S('smiley', '웃는 얼굴', 'Smiley', (b) => [P(ell(b, 0.5, 0.5, 0.5, 0.5)), P(ell(b, 0.34, 0.38, 0.06, 0.08), 'dark'), P(ell(b, 0.66, 0.38, 0.06, 0.08), 'dark'), P(curve(b, ['M', 0.28, 0.6, 'Q', 0.5, 0.84, 0.72, 0.6]), 'none')], { w: 80, h: 80, text: [0.2, 0.86, 0.6, 0.12], clip: 'ellipse' }),
   ] },
   { id: 'objects', ko: '입체·사물', en: '3D & Objects', shapes: [
@@ -175,18 +180,18 @@ export function accentTones(fill, accent, line, dark = false) {
   };
 }
 
-// ───────────────────────── emoji (eight groups)
+// ───────────────────────── emoji (eight groups of 30: every row of the panel's five columns full)
 
 const E = (id, ko, en, list) => ({ id, ko, en, emoji: list });
 export const EMOJI_GROUPS = [
-  E('smileys', '표정', 'Smileys', ['😀', '😃', '😄', '😁', '😆', '😅', '🤣', '😂', '🙂', '😉', '😊', '😇', '🥰', '😍', '🤩', '😘', '😋', '😎', '🤓', '🥳', '😏', '😌', '😴', '🤔', '🤗', '🤭', '😮', '😢', '😭', '😡', '🤯', '🥶']),
-  E('people', '사람·손', 'People & Hands', ['👍', '👎', '👏', '🙌', '🤝', '🙏', '💪', '✌️', '🤞', '👋', '👌', '☝️', '👀', '🧠', '👶', '🧒', '👩', '👨', '🧓', '👩‍💻', '👨‍🍳', '👩‍🎨', '🧑‍🏫', '🧑‍🚀']),
-  E('nature', '자연·동물', 'Nature & Animals', ['🌸', '🌼', '🌻', '🌹', '🌷', '🍀', '🌿', '🌴', '🌵', '🍁', '🍂', '🌈', '☀️', '🌙', '⭐', '🌟', '⚡', '🔥', '❄️', '🌊', '🐶', '🐱', '🐻', '🐼', '🦊', '🐰', '🦁', '🐯', '🐸', '🐧', '🦋', '🐝']),
+  E('smileys', '표정', 'Smileys', ['😀', '😃', '😄', '😁', '😆', '😅', '🤣', '😂', '🙂', '😉', '😊', '😇', '🥰', '😍', '🤩', '😘', '😋', '😎', '🤓', '🥳', '😏', '😌', '😴', '🤔', '🤗', '🤭', '😮', '😢', '😭', '😡']),
+  E('people', '사람·손', 'People & Hands', ['👍', '👎', '👏', '🙌', '🤝', '🙏', '💪', '✌️', '🤞', '👋', '👌', '☝️', '👀', '🧠', '👶', '🧒', '👩', '👨', '🧓', '👩‍💻', '👨‍🍳', '👩‍🎨', '🧑‍🏫', '🧑‍🚀', '🧑‍⚕️', '🧑‍🔬', '🧑‍🔧', '🧑‍💼', '🙋', '🤷']),
+  E('nature', '자연·동물', 'Nature & Animals', ['🌸', '🌼', '🌻', '🌹', '🌷', '🍀', '🌿', '🌴', '🌵', '🍁', '🍂', '🌈', '☀️', '🌙', '⭐', '🌟', '⚡', '🔥', '❄️', '🌊', '🐶', '🐱', '🐻', '🐼', '🦊', '🐰', '🦁', '🐯', '🐸', '🐧']),
   E('food', '음식', 'Food & Drink', ['🍎', '🍓', '🍒', '🍑', '🍋', '🍉', '🍇', '🥑', '🍕', '🍔', '🍟', '🌮', '🍣', '🍜', '🍝', '🥐', '🍞', '🧁', '🍰', '🎂', '🍩', '🍪', '🍫', '🍦', '☕', '🍵', '🧋', '🍹', '🍷', '🍺']),
-  E('activity', '활동', 'Activities', ['🎉', '🎊', '🎈', '🎁', '🎀', '🏆', '🥇', '🎯', '⚽', '🏀', '⚾', '🎾', '🏐', '🎮', '🎲', '🧩', '🎨', '🎬', '🎤', '🎧', '🎸', '🎹', '🎷', '🎺', '🥁', '📚', '✏️', '🖌️']),
-  E('travel', '여행·장소', 'Travel & Places', ['🚗', '🚕', '🚌', '🚲', '🛵', '🚀', '✈️', '🚢', '🏠', '🏢', '🏫', '🏥', '🏰', '🗼', '🗽', '⛰️', '🏖️', '🏕️', '🗺️', '🧳', '⛱️', '🎡', '🎢', '🌍']),
-  E('objects', '사물', 'Objects', ['💡', '📱', '💻', '⌚', '📷', '🎥', '📞', '📧', '📦', '📌', '📎', '✂️', '🔑', '🔒', '🛒', '💰', '💳', '📈', '📊', '📅', '⏰', '🔔', '📣', '💬', '❤️', '🧡', '💛', '💚', '💙', '💜', '🖤', '🤍']),
-  E('symbols', '기호', 'Symbols', ['✅', '❌', '⭕', '❗', '❓', '💯', '🆕', '🆓', '🔝', '🔴', '✨', '💫', '💥', '💢', '♻️', '⚠️', '➡️', '⬅️', '⬆️', '⬇️', '🔺', '🔻', '🔶', '🔷', '🟥', '🟧', '🟨', '🟩', '🟦', '🟪', '⚫', '⚪']),
+  E('activity', '활동', 'Activities', ['🎉', '🎊', '🎈', '🎁', '🎀', '🏆', '🥇', '🎯', '⚽', '🏀', '⚾', '🎾', '🏐', '🎮', '🎲', '🧩', '🎨', '🎬', '🎤', '🎧', '🎸', '🎹', '🎷', '🎺', '🥁', '📚', '✏️', '🖌️', '🏃', '🧘']),
+  E('travel', '여행·장소', 'Travel & Places', ['🚗', '🚕', '🚌', '🚲', '🛵', '🚀', '✈️', '🚢', '🏠', '🏢', '🏫', '🏥', '🏰', '🗼', '🗽', '⛰️', '🏖️', '🏕️', '🗺️', '🧳', '⛱️', '🎡', '🎢', '🌍', '🚆', '🚇', '🚁', '⛵', '🏛️', '🌉']),
+  E('objects', '사물', 'Objects', ['💡', '📱', '💻', '⌚', '📷', '🎥', '📞', '📧', '📦', '📌', '📎', '✂️', '🔑', '🔒', '🛒', '💰', '💳', '📈', '📊', '📅', '⏰', '🔔', '📣', '💬', '❤️', '🧡', '💛', '💚', '💙', '💜']),
+  E('symbols', '기호', 'Symbols', ['✅', '❌', '⭕', '❗', '❓', '💯', '🆕', '🆓', '🔝', '🔴', '✨', '💫', '💥', '💢', '♻️', '⚠️', '➡️', '⬅️', '⬆️', '⬇️', '🔺', '🔻', '🔶', '🔷', '🟥', '🟧', '🟨', '🟩', '🟦', '🟪']),
 ];
 export const ALL_EMOJI = EMOJI_GROUPS.flatMap((group) => group.emoji);
 
@@ -199,7 +204,7 @@ export const cleanEmoji = (value) => [...String(value ?? '').replace(/[<>&"'\u00
 /** Colours a sticky note or a badge can take: 'theme' follows the colour scheme, the rest are hues. */
 export const TINTS = ['theme', 'yellow', 'orange', 'pink', 'purple', 'blue', 'green', 'gray'];
 export const TINT_HUES = { yellow: 50, orange: 28, pink: 335, purple: 270, blue: 210, green: 135, gray: 220 };
-export const CALLOUT_STYLES = ['rect', 'round', 'oval', 'cloud'];
+export const CALLOUT_STYLES = ['rect', 'round', 'oval', 'cloud', 'line'];
 export const CALLOUT_POINTERS = ['bottomLeft', 'bottom', 'bottomRight', 'left', 'right', 'top', 'none'];
 export const LIST_STYLES = ['bullet', 'number', 'check', 'dash', 'letter'];
 export const LINE_KINDS = ['solid', 'dash', 'dot', 'double'];
@@ -275,7 +280,7 @@ export function stencilSections() {
     { id: 'icons', ko: '아이콘', en: 'Icons', groups: ICON_GROUPS.map((group) => ({ id: `icons:${group.id}`, ko: group.ko, en: group.en, items: group.icons.map((item) => ({ id: `icon:${item.id}`, ko: item.ko, en: item.en })) })) },
   ];
 }
-const CALLOUT_NAMES = { rect: ['사각 말풍선', 'Rectangle Callout'], round: ['둥근 말풍선', 'Rounded Callout'], oval: ['타원 말풍선', 'Oval Callout'], cloud: ['생각 풍선', 'Thought Bubble'] };
+const CALLOUT_NAMES = { rect: ['사각 말풍선', 'Rectangle Callout'], round: ['둥근 말풍선', 'Rounded Callout'], oval: ['타원 말풍선', 'Oval Callout'], cloud: ['생각 풍선', 'Thought Bubble'], line: ['선 말풍선', 'Line Callout'] };
 
 /**
  * The node tool a stencil item places: `shape:<id>`, `callout:<style>`, `emoji:<chars>`,

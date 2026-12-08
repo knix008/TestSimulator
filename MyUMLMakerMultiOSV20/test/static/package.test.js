@@ -242,7 +242,7 @@ test('installer hooks: one installation only (an old one removed completely), th
 
 test('the documents and samples are installed with the program', () => {
   const resources = conf.bundle.resources;
-  for (const doc of ['docs/UsersGuide.html', 'docs/UsersGuide.en.html', 'docs/Tutorial.html', 'docs/Tutorial.en.html', 'docs/tutorial/images/', 'docs/video/', 'samples/']) {
+  for (const doc of ['docs/UsersGuide.html', 'docs/UsersGuide.en.html', 'docs/Tutorial.html', 'docs/Tutorial.en.html', 'docs/tutorial/images/', 'docs/images/', 'docs/video/', 'samples/']) {
     assert.ok(Object.values(resources).includes(doc), `${doc} is installed`);
   }
   // The Markdown copies duplicated the HTML guide and linked to files that are not installed.
@@ -327,6 +327,9 @@ test('build commands for every OS and the web; the installer is copied to the pr
   for (const file of ['clean.cmd', 'clean.sh']) {
     const text = read(file).toString();
     for (const folder of ['dist', 'release', 'test-results', 'xtask', 'target']) assert.ok(text.includes(folder), `${file} removes ${folder}`);
+    const slash = file.endsWith('.cmd') ? '\\' : '/';
+    for (const folder of ['src-tauri', 'xtask']) assert.ok(text.includes(`${folder}${slash}target`), `${file} removes ${folder}${slash}target`);
+    assert.ok(!text.includes('\t'), `${file} has no tab (a lost backslash)`);
     assert.ok(!text.includes('cargo xtask'), `${file} needs no Rust`);
   }
 });

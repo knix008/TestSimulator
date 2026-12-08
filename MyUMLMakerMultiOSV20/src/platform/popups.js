@@ -27,7 +27,7 @@ export const POPUPS = {
   theme: { width: 620, height: 680 },
   welcome: { width: 640, height: 470 },
   image: { width: 680, height: 380 },
-  iconpicker: { width: 960, height: 700 },
+  iconpicker: { width: 960, height: 660 },
   diagramtheme: { width: 800, height: 640 },
   database: { width: 800, height: 470 },
   find: { width: 720, height: 500 },

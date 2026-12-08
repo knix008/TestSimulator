@@ -1264,9 +1264,10 @@ html.popup-kind-color body, html.popup-kind-color #app { background: var(--surfa
 .stencil-library .stencil-toggle.level-2 { padding: 4px 10px 4px 22px; font-weight: 500; font-size: 0.84em; }
 .stencil-library .stencil-toggle .count { margin-left: auto; flex: none; font-weight: 400; color: var(--muted); font-size: 0.9em; }
 .stencil-library .stencil-toggle:hover { background: var(--hover); }
-.stencil-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(36px, 1fr)); gap: 3px; padding: 3px 8px 8px 20px; }
+/* Five equal columns whatever the panel's width: every built-in group is a multiple of five, so each row is full and the cells line up across groups. */
+.stencil-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 3px; padding: 3px 8px 8px 20px; }
 .stencil-grid.mine { padding-left: 8px; }
-.stencil-item { display: grid; place-items: center; height: 36px; padding: 2px; border: 1px solid transparent; border-radius: 6px; background: none; cursor: grab; color: var(--text); }
+.stencil-item { display: grid; place-items: center; min-width: 0; height: 40px; padding: 2px; border: 1px solid transparent; border-radius: 6px; background: none; cursor: grab; color: var(--text); }
 .stencil-item:hover { background: var(--hover); border-color: var(--border); }
 .stencil-item:active { cursor: grabbing; }
 .stencil-thumb { width: 30px; height: 26px; overflow: visible; pointer-events: none; }
@@ -1794,15 +1795,14 @@ select.dd-select { background-repeat: no-repeat; background-position: 8px center
 .dt-tile:hover { border-color: var(--accent); background: var(--hover); }
 .dt-tile.on { border: 2px solid var(--accent); padding: 2px 5px; font-weight: 600; }
 
-/* The icon window shows all 150 at once: the groups in two columns, each name above its row of ten. */
+/* The icon window shows all 150 at once: the 16 groups (mine included) in two columns of 8, each name above one row of ten equal tiles. */
 .icon-picker .icon-groups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; gap: 6px 18px; }
-.icon-picker .icon-group[data-icon-group="mine"] { grid-column: 1 / -1; }
 .icon-group:not(.dt-group) > h3 { margin: 0 0 2px; font-size: 0.84em; }
-.icon-picker .icon-tiles { gap: 3px; }
+.icon-picker .icon-tiles { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 4px; }
 .dt-groups .icon-group { display: block; }
 .dt-groups .icon-group > h3 { margin: 0 0 3px; }
 .icon-tile { width: 50px; height: 38px; }
-.icon-picker .icon-tile { width: 41px; height: 34px; }
+.icon-picker .icon-tiles .icon-tile { width: auto; height: 36px; }
 
 /* Every popup's close (×) turns red under the mouse: popup title bars, the colour popup, the help viewer, the tutorial. */
 .window-button[data-action="close"]:hover, .icon-button[data-action="close"]:hover, [data-viewer="close"]:hover, [data-tour="stop"]:hover { background: #c42b1c !important; color: #fff !important; }

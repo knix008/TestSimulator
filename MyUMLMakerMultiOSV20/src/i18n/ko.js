@@ -1714,6 +1714,7 @@ export default {
   'vf.calloutStyle.rect': "사각형",
   'vf.calloutStyle.round': "둥근 사각형",
   'vf.calloutStyle.oval': "타원",
+  'vf.calloutStyle.line': "선",
   'vf.calloutStyle.cloud': "생각 풍선",
   'vf.pointer': "꼬리",
   'vf.pointer.bottomLeft': "아래 왼쪽",

@@ -2656,11 +2656,13 @@ for($i=1;$i -le 10;$i++){[void][M]::SetCursorPos($p.X+12*$i,$p.Y+8*$i);Start-Sle
     await sleep(500);
     const before = await W(app, 'api.diagram().ownedViews.length');
     await clickOn(app.main, '[data-tool="insertIcon"]');
-    await sleep(2500); console.log('DBG', JSON.stringify((await (await fetch('http://127.0.0.1:' + app.port + '/json/list')).json()).map((t) => t.title + ' ' + t.url)), await W(app, 'JSON.stringify({ tool: w.state.tool, popups: [...document.querySelectorAll(".popup-frame, iframe")].length })'));
     const page = await app.popup('iconpicker');
     try {
       await page.waitFor(`document.querySelectorAll('[data-action="pick-icon"]').length === 150`, { timeout: 5000, message: 'all 150 icons' });
       assert.ok(await page.eval(`(() => { const g = document.querySelector('.icon-groups'); return g.scrollHeight <= g.clientHeight; })()`), 'all fit without scrolling');
+      const rows = await page.eval(`[...document.querySelectorAll('.icon-group:not([data-icon-group="mine"]) .icon-tiles')].every((g) => new Set([...g.children].map((t) => Math.round(t.getBoundingClientRect().top))).size === 1)`);
+      assert.ok(rows, 'each group is one full row of ten');
+      await page.screenshot(path.join(root, 'docs', 'images', 'icon-window.png'));
       await clickOn(page, '[data-action="pick-icon"][data-value="cloud"]');
     } finally { page.close(); }
     await app.main.waitFor(`window.__myumlmaker.api.diagram().ownedViews.length === ${before + 1}`, { timeout: 5000, message: 'the icon is on the diagram' });

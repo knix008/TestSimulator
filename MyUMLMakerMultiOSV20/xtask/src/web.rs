@@ -6,8 +6,8 @@ use anyhow::{Context, Result};
 use std::io::Write;
 use std::path::Path;
 
-/// dist/: index.html, src/, assets/icon-256.png, public/ (icon.png), docs/ (the four HTML pages and
-/// the tutorial pictures; with `with_video` also docs/video/) and buildinfo.js.
+/// dist/: index.html, src/, assets/icon-256.png, public/ (icon.png), docs/ (the four HTML pages, the
+/// guides' pictures in docs/images/ and the tutorial pictures; with `with_video` also docs/video/) and buildinfo.js.
 pub fn build(with_video: bool) -> Result<()> {
     let n = build_quiet(with_video)?;
     println!("[web] dist/: {n} files{}", if with_video { " (with the tutorial video)" } else { " (the tutorial video only with --with-video)" });
@@ -45,6 +45,8 @@ pub fn build_quiet(with_video: bool) -> Result<usize> {
     }
     let keep = |p: &Path| p.file_name().is_some_and(|f| f == ".keep" || f == ".gitkeep");
     n += util::copy_dir(&docs.join("tutorial").join("images"), &dist.join("docs").join("tutorial").join("images"), &keep)?;
+    // The guides' own pictures (stencils, input tools, the icon window, Settings tabs …).
+    n += util::copy_dir(&docs.join("images"), &dist.join("docs").join("images"), &keep)?;
     // The tutorial video goes in only when asked (`--with-video`): it is large, and without it the
     // web player says how to make it. The desktop installer always carries docs/video/.
     if with_video {

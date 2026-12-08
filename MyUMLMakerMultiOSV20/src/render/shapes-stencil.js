@@ -78,7 +78,7 @@ const cloudPath = (b) => {
 };
 
 function drawCallout(ctx, v, b, st) {
-  const style = ['rect', 'round', 'oval', 'cloud'].includes(v.calloutStyle) ? v.calloutStyle : 'round';
+  const style = ['rect', 'round', 'oval', 'cloud', 'line'].includes(v.calloutStyle) ? v.calloutStyle : 'round';
   const { body, tail } = calloutGeometry(b, v.pointer ?? 'bottomLeft');
   const fill = `fill="${esc(st.fill)}" ${strokeAttr(st)}`;
   let svg = '';
@@ -91,6 +91,15 @@ function drawCallout(ctx, v, b, st) {
       for (const [k, scale] of [[0.3, 1], [0.62, 0.7], [0.9, 0.45]]) svg += `<ellipse cx="${n(from.x + (tip.x - from.x) * k)}" cy="${n(from.y + (tip.y - from.y) * k)}" rx="${n(r * scale)}" ry="${n(r * scale * 0.8)}" ${fill}/>`;
     }
     return `<path d="${cloudPath(body)}" ${fill}${shadowAttr(st)}/>${svg}${text}`;
+  }
+  if (style === 'line') {
+    // A box with a leader line from the middle of the pointer's base to a dot at its tip.
+    if (tail) {
+      const [p, q, tip] = tail;
+      const from = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 };
+      svg += `<path d="M${n(from.x)} ${n(from.y)}L${n(tip.x)} ${n(tip.y)}" fill="none" ${strokeAttr(st)}/><circle cx="${n(tip.x)}" cy="${n(tip.y)}" r="${n(Math.max(2.5, lw(st) * 1.6))}" fill="${esc(st.line)}"/>`;
+    }
+    return `${svg}<rect x="${n(body.x)}" y="${n(body.y)}" width="${n(body.w)}" height="${n(body.h)}" rx="2" ${fill}${shadowAttr(st)}/>${text}`;
   }
   if (style === 'oval') {
     if (tail) { const [p, q, tip] = pullIn(tail, body); svg += `<path d="M${n(p.x)} ${n(p.y)}L${n(tip.x)} ${n(tip.y)}L${n(q.x)} ${n(q.y)}Z" ${fill}/>`; }

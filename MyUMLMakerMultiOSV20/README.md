@@ -1,13 +1,13 @@
 # MyUMLMaker
 
-Windows · macOS · Linux · 웹에서 쓰는 UML 모델링 프로그램입니다. StarUML처럼 **모델 기반**으로 UML 2 다이어그램 15종과 ER · 순서도 · 데이터 흐름 · SysML · BPMN · C4 · 마인드맵 · 와이어프레임 · 클라우드 · 네트워크 · 간트 차트 · WBS · 타임라인 · ArchiMate · 사용자 스토리 맵 · 고객 여정 지도 · JSON · YAML · EBNF · 정규식 다이어그램을 그리고, 요구사항을 추적하고, 모델을 검증하고, BPMN 프로세스를 시뮬레이션하고, 코드를 만들고(코드 생성), 거꾸로 소스 코드를 모델로 읽어 들입니다(역공학). JavaScript(Vite) UI와 Tauri 2(Rust) 백엔드로 만들었습니다.
+Windows · macOS · Linux · 웹에서 쓰는 UML 모델링 프로그램입니다. StarUML처럼 **모델 기반**으로 UML 2 다이어그램 15종과 ER · 순서도 · 데이터 흐름 · SysML · BPMN · C4 · 마인드맵 · 와이어프레임 · 클라우드 · 네트워크 · 간트 차트 · WBS · 타임라인 · ArchiMate · 사용자 스토리 맵 · 고객 여정 지도 · JSON · YAML · EBNF · 정규식 다이어그램을 그리고, 요구사항을 추적하고, 모델을 검증하고, BPMN 프로세스를 시뮬레이션하고, 코드를 만들고(코드 생성), 거꾸로 소스 코드를 모델로 읽어 들입니다(역공학). 빌드 도구 없이 브라우저에서 바로 도는 JavaScript(ES 모듈) UI와 Tauri 2(Rust) 백엔드로 만들었고, 빌드·시험·문서 생성은 모두 Rust(`cargo xtask`)로 합니다. **Node.js는 필요 없습니다.**
 
 ![아이콘](assets/icon-256.png)
 
-- 버전: 1.0.1
+- 버전: 1.0.2
 - 사용법: [UsersGuide.md](UsersGuide.md) (English: [UsersGuide.en.md](UsersGuide.en.md))
 - 구조: [ARCHITECTURE.md](ARCHITECTURE.md)
-- 튜토리얼 문서: [docs/tutorial/README.md](docs/tutorial/README.md). 튜토리얼 동영상은 `npm run tutorial:video`로 `docs/video/MyUMLMaker-Tutorial.mp4`(+ 장 목록 `MyUMLMaker-Tutorial.json`)를 만듭니다. 동영상과 장 목록은 저장소에 함께 들어 있습니다. 앱에서는 시작 화면의 **사용 설명서 · 튜토리얼 문서 · 튜토리얼 동영상** 단추가 각각 별도의 창을 엽니다.
+- 튜토리얼 문서: [docs/tutorial/README.md](docs/tutorial/README.md). 튜토리얼 동영상은 `cargo xtask tutorial video`로 `docs/video/MyUMLMaker-Tutorial.mp4`(+ 장 목록 `MyUMLMaker-Tutorial.json`)를 만듭니다. 동영상과 장 목록은 저장소에 함께 들어 있습니다. 앱에서는 시작 화면의 **사용 설명서 · 튜토리얼 문서 · 튜토리얼 동영상** 단추가 각각 별도의 창을 엽니다.
 
 ## 주요 기능
 
@@ -29,6 +29,11 @@ Windows · macOS · Linux · 웹에서 쓰는 UML 모델링 프로그램입니�
 - 관계 끌기(허용되지 않는 관계는 막음), 선 모양(직각 · 직선 · 곡선), 꺾임점, 끝 레이블(역할·다중성)
 - 잘라내기 · 복사 · 붙여넣기, 실행 취소/다시 실행, 맞춤·분배, 자동 레이아웃, 확대(`Ctrl+휠`)와 미니맵
 - 위쪽·왼쪽 **눈금자**(다이어그램 좌표, 포인터 위치), 선 **격자**(5칸마다 진한 선, 확대·축소에 따라 커지고 작아지다가 임계점에서 5배 촘촘하게/성기게 다시 그림)
+- **스텐실** — 왼쪽 패널 위의 **도구 | 스텐실** 단추로 바꿈. 도형 60개(기본 도형 · 별·폭발 · 화살표 · 기호 · 입체·사물 · 말풍선 — 모두 지금 **색 구성**의 색으로 그림), 이모티콘 240개(8묶음), 아이콘 150개(15묶음), **내 그림**(ICO · BMP · PNG · GIF · AVIF · WEBP · SVG 파일). 묶음마다 접고 열기, 모두 펼치기/접기, 이름(한국어·영어)으로 찾기, 누르면 화면 가운데에·끌면 놓은 자리에. 칸은 다섯 줄로 똑같은 크기라 줄마다 꽉 찹니다
+- **입력 도구 13종** — 모든 다이어그램의 도구 상자에 말풍선 · 메모지 · 제목 · 목록 · 표 · 코드 블록 · 배지 · 인용 · 구분선 · 진행 막대 · 별점 · 이모티콘 · 도형. 모양·꼬리 방향·색·제목 수준·목록 모양·머리글 행/열·줄 번호·진행률·별 개수 같은 속성은 오른쪽 **속성** 패널에서 바꾸고 실행 취소됩니다
+
+  ![스텐실 패널](docs/images/stencils-panel.png) ![입력 도구](docs/images/input-tools.png)
+
 - **다이어그램 배경** — 다이어그램마다 자기 배경: 색 · 그림(채우기 · 맞추기 · 바둑판식 · 가운데 · 늘이기, 2560 px로 줄여 프로젝트에 저장) · 무늬 10가지(무늬 색 · 크기), 층마다 불투명도 0–100 %. 편집 화면 · 미니맵 · 그림/SVG/PDF 내보내기 · 인쇄 · 발표 · 문서에 똑같이 나오고 `.myuml` · `.mdj`에 저장
 
 ### 모델 도구
@@ -62,43 +67,61 @@ Windows · macOS · Linux · 웹에서 쓰는 UML 모델링 프로그램입니�
 - **한국어/영어** — 툴바의 국기 버튼, 백엔드 메시지까지 전환
 - **시작 페이지** — 옮기고 크기를 바꾸는 카드 보드: 바로 가기, 템플릿, 최근 파일·폴더, **예제 프로젝트 40개**, 테마 40가지, **움직이는 배경 20가지**
 - **컬러 아이콘·빠른 툴팁** — 모든 아이콘이 고유한 색을 갖고, 설명은 약 0.1초 만에 뜹니다
-- **다이어그램 아이콘** — UML 외 모든 다이어그램에 기본 아이콘 100개와 내 아이콘을 넣습니다
+- **다이어그램 아이콘** — UML 외 모든 다이어그램에 기본 아이콘 150개(15묶음)와 내 아이콘을 넣습니다. 아이콘 창은 묶음마다 한 줄에 10개씩 두 단으로 모두 한 화면에 보여 줍니다
+
+  ![아이콘 창](docs/images/icon-window.png)
 - **색 구성 40가지** — 다이어그램에 밝은 20 · 어두운 20가지 색 구성
 - **바로 인쇄** — 탭 없는 인쇄 창, 프린터 선택, Windows 에서는 시스템 인쇄 창 없이 출력
 - **튜토리얼** — 실제 프로그램을 움직이며 71단계로 모든 기능을 보여 줌(자동 재생, 장 고르기)
 - **문서 창** — 시작 화면의 **사용 설명서 · 튜토리얼 문서 · 튜토리얼 동영상** 단추(그리고 도움말 메뉴)가 각자의 OS 창을 엶: 장으로 이동, 한국어/English, 문서에서 찾기(`Ctrl+F`), 인쇄, 브라우저로 열기, 테마 색; 동영상은 재생 속도(0.5–2×) · 전체 화면 · 장 표시와 장 목록. 문서마다 창 하나(다시 고르면 그 창이 앞으로), 위치·크기 기억, 주 창과 함께 닫힘. 웹에서는 새 탭
-- **설정** — 일반 · 테마 · 글꼴 · 배경 · 시작 화면 · 다이어그램 · 데이터베이스 · 단축키 등, 다음 실행에 다시 쓰임
+- **3D 화면 전환과 팝업 효과** — 시작 화면 ↔ 편집 화면이 바뀔 때와 팝업 창이 뜨고 닫힐 때 카드 뒤집기 · 큐브 · 회전목마 · 문 열기 · 책장 넘기기 · 접기 · 줌 같은 3D 효과 13가지(+ 무작위 · 없음). 팝업 효과는 창 안의 내용이 아니라 **창 자체**에 적용됩니다. 설정 › **화면 전환** · **팝업 창** 탭에서 효과 · 속도(아주 느리게 ~ 아주 빠르게, 또는 ms) · 속도 곡선 · 원근을 고르고, 팝업마다 따로 정할 수 있으며 미리 보기가 있습니다
+
+  ![화면 전환](docs/images/screen-change.png)
+
+- **설정** — 일반 · 시작 화면 · 테마 · 글꼴 · 배경 · 화면 전환 · 팝업 창 · 다이어그램 · 데이터베이스 · 최근 기록 · 단축키, 다음 실행에 다시 쓰임
 - 접을 수 있는 패널, 상태 표시줄, **메뉴와 팝업은 독립 창**(메인 창과 함께 닫힘, ▸ 하위 메뉴는 포인터를 올리면 그 줄 옆에 열리고 `→` · `Enter`로 열고 `←` · `Esc`로 닫음), 오류 팝업(내용 복사), 심각한 오류는 `crash.log`
-- **여러 개 동시 실행** — 실행할 때마다 창이 하나씩 열림(다른 창과 겹치지 않게 비켜 열리고, 지난 세션 복원은 첫 창만), 타이틀 바에 `MyUMLMaker v1.0.1`, 창 위치·크기 기억, 프레젠테이션 모드
+- **여러 개 동시 실행** — 실행할 때마다 창이 하나씩 열림(다른 창과 겹치지 않게 비켜 열리고, 지난 세션 복원은 첫 창만), 타이틀 바에 `MyUMLMaker v1.0.2`, 창 위치·크기 기억, 프레젠테이션 모드
 
 ## 빠른 시작
 
-필요: Node.js 20+, Rust 1.80+ (stable), 각 OS의 Tauri 준비물(Windows: WebView2·MSVC, Linux: webkit2gtk-4.1, macOS: Xcode CLT).
+필요: **Rust 1.80+** (stable), 설치 파일을 만들 때는 **Tauri CLI**(`cargo install tauri-cli`), 각 OS의 Tauri 준비물(Windows: WebView2·MSVC, Linux: webkit2gtk-4.1, macOS: Xcode CLT). Node.js · npm은 쓰지 않습니다.
 
 ```bash
-npm install
-npm start            # 데스크톱 앱 (tauri dev)
-npm run dev          # 웹 개발 서버 http://localhost:1450
+cargo xtask start            # 데스크톱 앱 (소스에서 바로; 고치고 새로 고침하면 반영)
+cargo xtask serve --open     # 웹 앱을 브라우저에서 (빈 포트, 1450부터)
+cargo xtask serve --dist     # 빌드된 dist/를 띄우기
 ```
+
+프로젝트 폴더의 스크립트를 두 번 눌러도 됩니다(Windows `.cmd`, macOS · Linux `.sh`).
+
+| 스크립트 | 하는 일 |
+|---|---|
+| `run.cmd` · `run.sh` | 데스크톱 앱 실행 (`cargo xtask start`) |
+| `run-web.cmd` · `run-web.sh` | 웹 앱을 브라우저에서 (`cargo xtask serve --open`) |
+| `build-win.cmd` · `build-mac.sh` · `build-linux.sh` | 그 OS의 설치 파일 (`cargo xtask build win/mac/linux`) |
+| `build-web.cmd` · `build-web.sh` | 웹 빌드 (`cargo xtask build web`) |
+| `build-all.cmd` | 이 OS에서 만들 수 있는 전부 (`cargo xtask build all`) |
+| `test.cmd` · `test.sh` | 전체 시험과 요약 (`cargo xtask test`, 옵션은 그대로 넘김) |
+| `clean.cmd` · `clean.sh` | 빌드·시험 산출물과 Rust 빌드 폴더를 모두 지움 (Rust 없이도 동작) |
 
 ## 빌드
 
 ```bash
-npm run build:win    # Windows NSIS 설치 파일  → release/MyUMLMaker-Setup-1.0.1.exe (+ 프로젝트 루트에 사본)
-npm run build:mac    # macOS .app + .dmg       → release/
-npm run build:linux  # .deb · .rpm · .AppImage → release/
-npm run build:all    # 지금 OS에서 만들 수 있는 전부
-npm run build:web    # 웹 빌드 → dist/ (아무 정적 웹 서버에 올리면 됨)
-npm run build:docs   # UsersGuide*.md · docs/tutorial/README*.md → docs/*.html, public/docs/
-npm run build:icons  # 앱·문서 아이콘과 설치 프로그램 그림 다시 만들기
-npm run samples      # samples/ 예제 다시 만들기
-npm run clean        # 빌드·시험 산출물 지우기: dist/ · src-tauri/gen/ · test-results/ · 루트 *.log
-npm run clean:all    # 위 + src-tauri/target/ · release/ · 루트 설치 파일 사본 · node_modules/ (다시 npm install)
+cargo xtask build win      # Windows NSIS 설치 파일  → release/MyUMLMaker-Setup-1.0.2.exe (+ 프로젝트 루트에 사본)
+cargo xtask build mac      # macOS .app + .dmg       → release/
+cargo xtask build linux    # .deb · .rpm · .AppImage → release/
+cargo xtask build all      # 지금 OS에서 만들 수 있는 전부
+cargo xtask build web      # 웹 빌드 → dist/ (아무 정적 웹 서버에 올리면 됨)
+cargo xtask docs           # UsersGuide*.md · docs/tutorial/README*.md → docs/*.html
+cargo xtask icons          # assets/*.svg → 앱·문서 아이콘과 설치 프로그램 그림
+cargo xtask samples        # samples/ 예제 다시 만들기
+cargo xtask clean          # 빌드·시험 산출물 지우기: dist/ · src-tauri/gen/ · test-results/ · 루트 *.log
+cargo xtask clean --all    # 위 + src-tauri/target/ · release/ · 루트 설치 파일 사본
 ```
 
-두 명령 모두 `-- --dry-run`을 붙이면 지우지 않고 지울 목록만 보여 줍니다. 파일이 사용 중이라 못 지우면 앱·개발 서버·시험을 닫고 다시 실행합니다.
+`clean`에 `--dry-run`을 붙이면 지우지 않고 지울 목록만 보여 줍니다. 파일이 사용 중이라 못 지우면 앱·개발 서버·시험을 닫고 다시 실행합니다.
 
-Tauri는 교차 빌드를 하지 않으므로 각 OS 설치 파일은 그 OS에서 만듭니다. 설치 파일은 `release/`에 만들어지고 프로젝트 루트에도 사본이 놓입니다. 설치 파일에는 사용 설명서(HTML, 한국어·영어), 튜토리얼 문서와 그림, 튜토리얼 동영상(`docs/video/`, 만들어 두었을 때), 예제가 함께 들어갑니다. `docs/video/` 폴더는 동영상이 없어도 저장소에 있으므로(`.gitkeep`) 새로 받은 소스도 그대로 빌드됩니다.
+Tauri는 교차 빌드를 하지 않으므로 각 OS 설치 파일은 그 OS에서 만듭니다. 설치 파일은 `release/`에 만들어지고 프로젝트 루트에도 사본이 놓입니다. 설치 파일에는 사용 설명서(HTML, 한국어·영어)와 그 그림(`docs/images/`), 튜토리얼 문서와 그림, 튜토리얼 동영상(`docs/video/`, 만들어 두었을 때), 예제가 함께 들어갑니다. `docs/video/` 폴더는 동영상이 없어도 저장소에 있으므로(`.gitkeep`) 새로 받은 소스도 그대로 빌드됩니다.
 
 ### Windows 설치 프로그램
 
@@ -113,20 +136,21 @@ Tauri는 교차 빌드를 하지 않으므로 각 OS 설치 파일은 그 OS에�
 ## 테스트
 
 ```bash
-npm test                         # 전체 (설치 파일 빌드 제외)
-npm test -- --quick              # JS + 기능 비교 + 패키징 + Rust 단위 테스트만 (창·브라우저 없이)
-npm test -- --only js,rust       # 골라서 (--skip desktop 으로 빼기도 가능)
-npm test -- --only conformance   # StarUML · Enterprise Architect · PlantUML 기능 비교만
-npm test -- --installer          # 설치 파일 빌드·검사까지
+cargo xtask test                         # 전체 (설치 파일 빌드 제외)
+cargo xtask test --quick                 # JS + 기능 비교 + 패키징 + Rust 단위 테스트만 (창·브라우저 없이)
+cargo xtask test --only js,rust          # 골라서 (--skip desktop 으로 빼기도 가능)
+cargo xtask test --only conformance      # StarUML · Enterprise Architect · PlantUML 기능 비교만
+cargo xtask test --only web --filter 스텐실   # 이름에 글자가 들어간 시험만
+cargo xtask test --installer             # 설치 파일 빌드·검사까지
 ```
 
 분류: **JS 단위 · 기능 비교 (StarUML · Enterprise Architect · PlantUML) · 패키징/아이콘/문서 · Rust 단위 · DB 통합 · E2E 웹 · E2E 데스크톱 GUI · 튜토리얼 · 설치 프로그램**.
 
-- 실행 중에는 테스트마다 ✔/✖/○와 실행 시간이 색으로 표시되고, 끝나면 분류별 결과 표와 요약표가 나옵니다.
+- 출력은 모두 영어입니다. 실행 중에는 테스트마다 ✔/✖/○와 실행 시간이 색으로 표시되고, 끝나면 분류별 결과 표와 요약표가 세로로 줄을 맞춰 나오며, 실패하면 이유를 한 줄로 보여 줍니다.
 - 결과는 `test-results/results.json`에도 저장됩니다.
 - DB 통합 테스트는 `test/db.local.json`(`.gitignore`로 제외, 비밀번호가 들어갈 수 있음)의 MariaDB/MySQL · SQL Server("mssql") 서버를 쓰고(없으면 건너뜀), PostgreSQL은 주소가 없으면 임시 서버를 띄웁니다.
 - E2E는 실제 앱(데스크톱: WebView2, 웹: 헤드리스 Edge/Chrome)을 CDP로 조작하며, 사용자의 설정·창 위치·데이터는 건드리지 않습니다(전용 폴더 사용).
-- 기능 비교(`conformance`, `test/conformance/*.test.js`)는 StarUML · Enterprise Architect · PlantUML의 기능 점검표로, 기능 하나가 테스트 하나입니다. `npm test -- --only conformance`로 따로 돌립니다.
+- 기능 비교(`conformance`, `test/conformance/*.test.js`)는 StarUML · Enterprise Architect · PlantUML의 기능 점검표로, 기능 하나가 테스트 하나입니다. `cargo xtask test --only conformance`로 따로 돌립니다.
   - `staruml.test.js`: StarUML의 모든 다이어그램 종류(UML 15종, ERD, 순서도, DFD, SysML 4종, BPMN, C4, 마인드맵, 와이어프레임, AWS · Azure · GCP)와 도구 상자, 모든 도구가 그리기·잇기·렌더링되는지에 더해, 다이어그램마다 사용자가 그리듯이(`createNode` / `createEdge`) 작은 다이어그램을 그려 SVG에 그 표기(이름, «스테레오타입», 다중성, 가드, 화살촉·마름모·점선)가 있는지 확인합니다. 빠른 편집 파서, 모델 탐색기 이동·순서·삭제, 서식 옵션(속성 숨기기, 스테레오타입 표시 방식, 가시성, 줄 바꿈, 선 모양), 자동 레이아웃, 모델 조각, 언어별 코드 생성과 역공학, HTML · Markdown 문서, 검증 규칙도 하나씩 확인합니다.
   - `enterprise-architect.test.js`: 구현한 Enterprise Architect 기능의 점검표 — UML 2.5 · SysML · BPMN · ArchiMate 3(계층별 요소와 관계 11종) · 데이터 모델링 · 간트/WBS/타임라인 · 네트워크, 요구사항 속성과 자동 ID · 요구사항 목록 · 관계 매트릭스(칸에서 만들기/지우기, CSV) · 충족 검증 규칙, 기준선 · 모델 비교 · 복원, 문서 템플릿과 Word · PDF · HTML, EA 형식 XMI(다이어그램 위치 포함)와 MagicDraw · Papyrus XMI, 언어별 코드 생성 · 역공학 · DDL 방언, DB 저장(도메인 쪽), 모델 검색. 아직 없는 기능(Kotlin · PHP 역공학)은 `todo`로 표시되어 "건너뜀 — TODO"로 보입니다.
   - `plantuml.test.js`: PlantUML 언어 점검표 — 다이어그램 종류별(클래스, 객체, 유스케이스, 시퀀스, 액티비티 새 문법·옛 문법, 상태, 컴포넌트, 배치, 타이밍, ER, 마인드맵, WBS, 간트, 연대표, ArchiMate, nwdiag, JSON, YAML, EBNF, 정규식, Salt)과 전처리기 · skinparam/테마 · 제목. 공식 문서 형태의 예문을 가져와 요소와 관계를 확인하고, 렌더링하고, 다시 내보낸 뒤 가져와도 같은지 봅니다.
@@ -135,31 +159,31 @@ npm test -- --installer          # 설치 파일 빌드·검사까지
 ## 튜토리얼 문서와 동영상
 
 ```bash
-npm run tutorial:docs    # 튜토리얼 단계마다 화면을 캡처 → docs/tutorial/README.md (+ README.en.md), docs/tutorial/images/
-npm run tutorial:video   # 튜토리얼 자동 재생을 녹화 → docs/video/MyUMLMaker-Tutorial.mp4 + .json (ffmpeg 필요, 결과는 저장소에 커밋)
-npm run build:docs       # 마크다운 → docs/UsersGuide.html · UsersGuide.en.html · Tutorial.html · Tutorial.en.html
+cargo xtask tutorial docs    # 튜토리얼 단계마다 화면을 캡처 → docs/tutorial/README.md (+ README.en.md), docs/tutorial/images/, 이어서 HTML
+cargo xtask tutorial video   # 튜토리얼 자동 재생을 녹화 → docs/video/MyUMLMaker-Tutorial.mp4 + .json (ffmpeg 필요, 결과는 저장소에 커밋)
+cargo xtask tutorial check   # 튜토리얼 단계를 실제 앱에서 끝까지 돌려 보기만
+cargo xtask docs             # 마크다운 → docs/UsersGuide.html · UsersGuide.en.html · Tutorial.html · Tutorial.en.html
 ```
 
-그림은 `docs/tutorial/images/NN-<단계 id>.jpg`(NN = 튜토리얼 단계 순서)로 저장되고, 사용 설명서도 이 그림을 씁니다. 앱의 **사용 설명서** · **튜토리얼 문서**는 설치된 `docs/UsersGuide.html` · `docs/Tutorial.html`(영어는 `.en.html`)을 별도의 문서 창에서 보여 줍니다. 웹 빌드는 `public/docs/`를 `./docs/`로 함께 내보냅니다.
+그림은 `docs/tutorial/images/NN-<단계 id>.jpg`(NN = 튜토리얼 단계 순서)로 저장되고, 사용 설명서도 이 그림을 씁니다. 스텐실 · 입력 도구 · 아이콘 창 · 화면 전환 · 설정 그림은 `docs/images/`에 있고 E2E 시험이 실제 창에서 다시 찍습니다. 앱의 **사용 설명서** · **튜토리얼 문서**는 설치된 `docs/UsersGuide.html` · `docs/Tutorial.html`(영어는 `.en.html`)을 별도의 문서 창에서 보여 줍니다. 웹 빌드(`cargo xtask web`)는 `docs/`의 HTML과 그림을 `dist/docs/`로 복사합니다.
 
 ### 튜토리얼 동영상
 
-- `npm run tutorial:video`는 디버그 앱(`cargo build`)을 자기 프로필로 띄우고 튜토리얼을 자동 재생하며 주 창을 녹화합니다(팝업은 튜토리얼 동안 창 안의 프레임이라 함께 찍힙니다). 약 7분, 1440×900.
-- 결과: `docs/video/MyUMLMaker-Tutorial.mp4`(H.264 · yuv420p · faststart, 화면용 `-tune stillimage`, 기본 CRF 24 — `CRF=21 npm run tutorial:video`처럼 바꿀 수 있음)와 `docs/video/MyUMLMaker-Tutorial.json`(단계·장마다 시작 시각과 한국어·영어 제목 → 플레이어의 장 표시).
+- `cargo xtask tutorial video`는 디버그 앱을 자기 프로필로 띄우고 튜토리얼을 자동 재생하며 주 창을 녹화합니다(팝업은 튜토리얼 동안 창 안의 프레임이라 함께 찍힙니다). 약 7분, 1440×900.
+- 결과: `docs/video/MyUMLMaker-Tutorial.mp4`(H.264 · yuv420p · faststart, 화면용 `-tune stillimage`, 기본 CRF 24 — 환경 변수 `CRF=21`로 바꿀 수 있음)와 `docs/video/MyUMLMaker-Tutorial.json`(단계·장마다 시작 시각과 한국어·영어 제목 → 플레이어의 장 표시).
 - ffmpeg는 PATH, `FFMPEG=경로`, 또는 Windows의 Chocolatey(`C:\ProgramData\chocolatey\bin\ffmpeg.exe`)에서 찾습니다.
-- 데스크톱 앱의 동영상 창은 설치된(개발 중에는 소스 폴더의) 파일을 asset 프로토콜로 재생합니다. 웹 빌드에는 크기 때문에 기본으로 넣지 않으며, `npm run build:docs -- --with-video`로 `public/docs/video/`에 복사하면 웹에서도 재생됩니다. 동영상이 없으면 만드는 방법을 알려 줍니다.
+- 데스크톱 앱의 동영상 창은 설치된(개발 중에는 소스 폴더의) 파일을 asset 프로토콜로 재생합니다. 웹 빌드에는 크기 때문에 기본으로 넣지 않으며, `cargo xtask web --with-video`로 만들면 웹에서도 재생됩니다. 동영상이 없으면 만드는 방법을 알려 줍니다.
 
 ## 저장소에 넣지 않는 것
 
-`.gitignore`가 의존성과 만든 결과물을 커밋에서 뺍니다. `package-lock.json`과 `src-tauri/Cargo.lock`은 커밋합니다.
+`.gitignore`가 만든 결과물을 커밋에서 뺍니다. `src-tauri/Cargo.lock`과 `xtask/Cargo.lock`은 커밋합니다.
 
 | 경로 | 이유 |
 |---|---|
-| `node_modules/` | `npm install` |
-| `dist/` | `npm run build:web` |
-| `src-tauri/target/`, `src-tauri/gen/` | Rust · Tauri 빌드 |
+| `dist/` | `cargo xtask web` |
+| `src-tauri/target/`, `xtask/target/`, `src-tauri/gen/` | Rust · Tauri 빌드 |
 | `release/`, 루트의 `MyUMLMaker-*.exe` · `.msi` · `.dmg` · `.deb` · `.rpm` · `.AppImage` | 설치 파일 |
-| `test-results/`, `*.log` | `npm test` 결과 |
+| `test-results/`, `*.log` | `cargo xtask test` 결과 |
 | `test/db.local.json` | DB 통합 테스트 접속 정보 |
 
 ## 파일 형식
@@ -186,7 +210,7 @@ SHKWON (knix008@naver.com)
 
 ## English
 
-**MyUMLMaker** is a model-driven UML tool in the style of StarUML for Windows, macOS, Linux and the web (JavaScript/Vite UI, Tauri 2/Rust backend).
+**MyUMLMaker** is a model-driven UML tool in the style of StarUML for Windows, macOS, Linux and the web (a plain JavaScript ES-module UI that needs no bundler, a Tauri 2/Rust backend; building, testing and the documents are all `cargo xtask`, in Rust — **no Node.js**).
 
 - **Model and views** — every element lives once in the model and appears as views on any number of diagrams; Model Explorer tree with search and drag and drop; an editor with properties, members, documentation and style.
 - **40 diagram types** — 15 UML 2 diagrams (class, package, object, composite structure, component, deployment, profile, use case, sequence, communication, timing, interaction overview, information flow, state machine, activity), ER, flowchart, data flow, 4 SysML diagrams, BPMN, C4, mind map, wireframe, cloud (AWS, Azure, GCP) and network, project (Gantt chart, WBS, timeline), ArchiMate 3, agile & UX (user story map, customer journey map) and data (JSON, YAML, EBNF, regex); 23 templates and 40 sample projects (the Online Shop has one diagram of every kind).
@@ -197,28 +221,38 @@ SHKWON (knix008@naver.com)
 - **One project at a time** — the project name is in the title bar (after the program name and version, fixed width, … when longer) and the one row above the canvas holds only one tab per diagram (‹ › when they overflow); its **+** opens the New diagram popup (groups, described cards, search) that adds just the chosen diagram, and a blank new project picks its first diagram there too; new / open / recent / drop / database open replace the current project after asking about unsaved changes. Rulers on the top and left edges, a line grid with a darker line every 5 steps that zooms with the diagram and is redrawn 5× finer or coarser past a threshold.
 - **Files** — `.myuml` projects (old `.muml` files still open), `.mumlt` templates, `.mfj` model fragments, StarUML `.mdj` open and save, XMI 2.x open (Enterprise Architect, MagicDraw, Papyrus) and XMI 2.5 export (for Enterprise Architect with diagrams, or model only), picture (PNG, JPEG, WebP, BMP, TIFF, SVG) and PDF export, HTML and Markdown model documents, database storage (SQLite, MariaDB, MySQL, PostgreSQL, SQL Server), recent files and folders, drag and drop, printing with a preview.
 - **Document windows** — the **User's guide · Tutorial document · Tutorial video** buttons of the start page (and the Help menu) open their own OS windows: chapter list, 한국어/English, find in page (`Ctrl+F`), print, open in browser, theme colours; the video player has speed (0.5–2×), full screen and chapter marks with a chapter list. One window per document (choosing it again brings it forward), size and place remembered, closed with the main window; a new tab on the web.
+- **Stencils** — the **Tools | Stencils** switch at the top of the left panel: 60 shapes (basic, stars and bursts, block arrows, symbols, 3D and objects, callouts — all drawn in the diagram's **colour scheme**), 240 emoji in 8 groups, 150 icons in 15 groups and **My pictures** (ICO, BMP, PNG, GIF, AVIF, WEBP, SVG files); every group folds, Expand all / Collapse all, a search by Korean or English name; a click places in the middle, a drag where you drop. Five equal columns, every row full.
+- **13 input tools** in every diagram's toolbox — callout, sticky note, heading, list, table, code block, badge, quote, divider, progress bar, rating, emoji, shape — with their fields (style, pointer, colour, heading level, list style, header row/column, line numbers, progress, stars …) in the **Properties** panel, undoable.
+- **Diagram icons** — 150 built-in icons in 15 groups plus your own; the icon window shows them all at once, a row of ten per group in two columns.
+- **3D screen changes and popup effects** — 13 3D effects (card flip, cube, carousel, door, page turn, fold, zoom …, plus random and none) when the start page and the editor swap and when popup windows open and close; a popup's effect moves **the window itself**, not only its content. Settings › **Screen change** and **Popups** choose the effect, speed (very slow to very fast, or milliseconds), easing and depth, per popup if you like, with a preview.
 - **UI** — 20 dark + 20 light + custom themes, 4 diagram colour schemes, Korean/English with a flag button, start page with 20 moving backgrounds, a 71-step tutorial, persisted settings, separate popup windows (▸ submenus open beside their row when the pointer rests on it; `→` / `Enter` open, `←` / `Esc` close), error popups; several copies may run at once (each start opens its own window, offset from the others; only the first restores the last session).
 
+Needs Rust 1.80+ (stable), and for installers the Tauri CLI (`cargo install tauri-cli`) plus each OS's Tauri prerequisites. No Node.js or npm.
+
 ```bash
-npm install
-npm start              # desktop app (tauri dev)
-npm run dev            # web dev server at http://localhost:1450
-npm run build:win      # Windows installer → release/ and ./MyUMLMaker-Setup-1.0.1.exe
-npm run build:mac      # macOS .dmg
-npm run build:linux    # .deb · .rpm · .AppImage
-npm run build:all      # everything this OS can build
-npm run build:web      # web build → dist/
-npm test               # all tests (npm test -- --quick, --only js,rust, --installer)
-npm test -- --only conformance   # StarUML, Enterprise Architect and PlantUML feature checklists
+cargo xtask start                  # desktop app straight from the sources (reload to see an edit)
+cargo xtask serve --open           # web app in your browser, on a free port (from 1450)
+cargo xtask build win              # Windows installer → release/ and ./MyUMLMaker-Setup-1.0.2.exe
+cargo xtask build mac              # macOS .dmg
+cargo xtask build linux            # .deb · .rpm · .AppImage
+cargo xtask build all              # everything this OS can build
+cargo xtask build web              # web build → dist/
+cargo xtask test                   # all tests (--quick, --only js,rust, --skip desktop, --filter text, --installer)
+cargo xtask test --only conformance   # StarUML, Enterprise Architect and PlantUML feature checklists
+cargo xtask docs                   # the Markdown guides → docs/*.html
+cargo xtask tutorial docs          # tutorial pictures and documents (tutorial video: the video, tutorial check: a dry run)
+cargo xtask clean                  # build and test output (--all also the Rust build folders and installers, --dry-run lists)
 ```
+
+Double-click scripts in the project folder do the same: `run.cmd` / `run.sh`, `run-web.cmd` / `run-web.sh`, `build-win.cmd`, `build-mac.sh`, `build-linux.sh`, `build-web.cmd` / `build-web.sh`, `build-all.cmd`, `test.cmd` / `test.sh` and `clean.cmd` / `clean.sh` (which needs no Rust). Test output is English, coloured, with an aligned summary table and a one-line reason for every failure.
 
 The `conformance` test category (`test/conformance/`) is a feature checklist, one test per feature: `staruml.test.js` draws every StarUML diagram kind through the editing API and checks its notation in the SVG (names, «stereotypes», multiplicities, guards, arrowheads, diamonds, dashed lines) plus quick edit, Model Explorer operations, format options, auto layout, fragments, code generation and reverse engineering per language, documents and validation; `enterprise-architect.test.js` lists the Enterprise Architect features that are implemented (UML 2.5, SysML, BPMN, ArchiMate 3, data modelling, Gantt/WBS/timeline, network, requirements and the relationship matrix, baselines and model compare, document templates for Word/PDF/HTML, EA-flavoured XMI and MagicDraw/Papyrus XMI, code engineering, database storage, model search), with the missing ones (Kotlin and PHP reverse engineering) marked `todo`; `plantuml.test.js` checks the PlantUML language per diagram kind with snippets in the form of the official documentation, importing, rendering, exporting and importing again.
 
-The Windows installer asks for Korean or English and keeps a single installation. When a previous one (current-user or per-machine, any version) is found, it first asks "Remove the earlier program completely and install again?": Yes removes the old program and its desktop and Start menu shortcuts (after closing every running MyUMLMaker window) and then installs, No stops. When there is a previous installation or user data, it then asks whether to delete the user data (settings, recent files and folders, open projects, database connection, background pictures, tutorial history, window position): Yes deletes `%APPDATA%\com.shkwon.myumlmaker` and `%LOCALAPPDATA%\com.shkwon.myumlmaker`, No keeps the data and only resets the settings at the next start, Cancel stops; a silent install (`/S`) removes the old installation without asking and keeps the data. A **Shortcuts** page chooses a desktop shortcut and a Start menu shortcut (both checked; without the Start menu shortcut the folder page is skipped). It registers `.myuml` (its own "MYUML" document icon) / `.mumlt` with their own icons and installs the user's guide, the tutorial document and pictures, the tutorial video (`docs/video/`, when it has been made) and the samples.
+The Windows installer asks for Korean or English and keeps a single installation. When a previous one (current-user or per-machine, any version) is found, it first asks "Remove the earlier program completely and install again?": Yes removes the old program and its desktop and Start menu shortcuts (after closing every running MyUMLMaker window) and then installs, No stops. When there is a previous installation or user data, it then asks whether to delete the user data (settings, recent files and folders, open projects, database connection, background pictures, tutorial history, window position): Yes deletes `%APPDATA%\com.shkwon.myumlmaker` and `%LOCALAPPDATA%\com.shkwon.myumlmaker`, No keeps the data and only resets the settings at the next start, Cancel stops; a silent install (`/S`) removes the old installation without asking and keeps the data. A **Shortcuts** page chooses a desktop shortcut and a Start menu shortcut (both checked; without the Start menu shortcut the folder page is skipped). It registers `.myuml` (its own "MYUML" document icon) / `.mumlt` with their own icons and installs the user's guide with its pictures, the tutorial document and pictures, the tutorial video (`docs/video/`, when it has been made) and the samples.
 
-**Tutorial video** — `npm run tutorial:video` runs the tutorial on auto play in the debug app and records the main window (popups are frames during the tutorial, so they are recorded too) into `docs/video/MyUMLMaker-Tutorial.mp4` (H.264, yuv420p, faststart, `-tune stillimage`, CRF 24 by default, `CRF=…` to change; ffmpeg from PATH, `FFMPEG=…` or Chocolatey) and `docs/video/MyUMLMaker-Tutorial.json` (start time and Korean/English title of every step and chapter, for the player's chapter marks). The desktop player plays the installed file (the source tree's in development) through the asset protocol; the web build gets it only with `npm run build:docs -- --with-video`. Without the video the player says how to make it. The video and its chapter list are committed with the project; a checkout without the video still builds (`docs/video/.gitkeep`).
+**Tutorial video** — `cargo xtask tutorial video` runs the tutorial on auto play in the debug app and records the main window (popups are frames during the tutorial, so they are recorded too) into `docs/video/MyUMLMaker-Tutorial.mp4` (H.264, yuv420p, faststart, `-tune stillimage`, CRF 24 by default, `CRF=…` to change; ffmpeg from PATH, `FFMPEG=…` or Chocolatey) and `docs/video/MyUMLMaker-Tutorial.json` (start time and Korean/English title of every step and chapter, for the player's chapter marks). The desktop player plays the installed file (the source tree's in development) through the asset protocol; the web build gets it only with `cargo xtask web --with-video`. Without the video the player says how to make it. The video and its chapter list are committed with the project; a checkout without the video still builds (`docs/video/.gitkeep`).
 
-`.gitignore` keeps dependencies and build output out of the repository (`node_modules/`, `dist/`, `src-tauri/target/`, `src-tauri/gen/`, `release/` and the root installers, `test-results/`, `test/db.local.json`). `package-lock.json` and `src-tauri/Cargo.lock` stay committed.
+`.gitignore` keeps build output out of the repository (`dist/`, `src-tauri/target/`, `xtask/target/`, `src-tauri/gen/`, `release/` and the root installers, `test-results/`, `test/db.local.json`). `src-tauri/Cargo.lock` and `xtask/Cargo.lock` stay committed.
 
 User's guide: [UsersGuide.en.md](UsersGuide.en.md) · Architecture: [ARCHITECTURE.md](ARCHITECTURE.md)
 

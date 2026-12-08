@@ -40,9 +40,9 @@ const place = (project, diagram, id, language = 'en') => {
   return E.createNode(project, diagram, tool, { x: 20, y: 20, ...tool.size }, { language }).view;
 };
 
-test('the shape library: 50 shapes in five groups, named in both languages, unique, with a size and a text box', () => {
+test('the shape library: 55 shapes in five groups, named in both languages, unique, with a size and a text box', () => {
   assert.equal(SHAPE_GROUPS.length, 5);
-  assert.equal(STENCIL_SHAPES.length, 50);
+  assert.equal(STENCIL_SHAPES.length, 55);
   assert.equal(new Set(STENCIL_SHAPES.map((s) => s.id)).size, STENCIL_SHAPES.length, 'ids are unique');
   for (const shape of STENCIL_SHAPES) {
     assert.match(shape.ko, /[가-힣]/, `${shape.id}: Korean name`);
@@ -132,7 +132,9 @@ test('the panel\'s sections: shapes (with callouts), emoji and icons, every item
   const sections = stencilSections();
   assert.deepEqual(sections.map((s) => s.id), ['shapes', 'emoji', 'icons']);
   const items = sections.flatMap((s) => s.groups.flatMap((g) => g.items));
-  assert.equal(items.length, STENCIL_SHAPES.length + 4 + ALL_EMOJI.length + LIBRARY_ICONS.length);
+  assert.equal(items.length, STENCIL_SHAPES.length + 5 + ALL_EMOJI.length + LIBRARY_ICONS.length);
+  // The panel shows five equal columns: every built-in group fills its rows.
+  for (const group of sections.flatMap((s) => s.groups)) assert.equal(group.items.length % 5, 0, `${group.id}: ${group.items.length} items, a multiple of five`);
   assert.equal(new Set(sections.flatMap((s) => s.groups.map((g) => g.id))).size, sections.flatMap((s) => s.groups).length, 'group ids are unique');
   for (const item of items) {
     const tool = stencilTool(item.id);

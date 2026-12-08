@@ -52,6 +52,7 @@
       "../docs/Tutorial.html": "docs/Tutorial.html",
       "../docs/Tutorial.en.html": "docs/Tutorial.en.html",
       "../docs/tutorial/images/": "docs/tutorial/images/",
+      "../docs/images/": "docs/images/",
       "../docs/video/": "docs/video/",
       "../samples/": "samples/"
     },

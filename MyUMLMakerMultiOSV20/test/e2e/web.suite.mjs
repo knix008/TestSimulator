@@ -449,7 +449,10 @@ export const cases = [
     await app.main.click('[data-stencil-all="open"]');
     await sleep(300);
     const all = await app.main.eval(`(() => { const p = document.querySelector('#left-panel'); const count = (k) => p.querySelectorAll('.stencil-grid.' + k + ' .stencil-item').length; const thumbs = [...p.querySelectorAll('.stencil-grid.shapes .stencil-item svg')]; return { shapes: count('shapes'), emoji: count('emoji'), icons: count('icons'), drawn: thumbs.every((s) => s.querySelector('path') && s.getBoundingClientRect().width >= 20), emojiShown: [...p.querySelectorAll('.stencil-emoji')].slice(0, 20).every((e) => e.getBoundingClientRect().width > 10), named: [...p.querySelectorAll('.stencil-item')].every((b) => b.title && b.getAttribute('aria-label')), sideways: p.querySelector('.stencils').scrollWidth - p.querySelector('.stencils').clientWidth }; })()`);
-    assert.deepEqual({ ...all, sideways: all.sideways <= 0 }, { shapes: 54, emoji: 234, icons: 150, drawn: true, emojiShown: true, named: true, sideways: true });
+    assert.deepEqual({ ...all, sideways: all.sideways <= 0 }, { shapes: 60, emoji: 240, icons: 150, drawn: true, emojiShown: true, named: true, sideways: true });
+    // Five columns of equal cells: every row full, the columns line up from group to group.
+    const grid = await app.main.eval(`(() => { const rows = [...document.querySelectorAll('#left-panel .stencil-grid:not(.mine)')].map((g) => { const items = [...g.querySelectorAll('.stencil-item')].map((i) => i.getBoundingClientRect()); const lefts = [...new Set(items.map((r) => Math.round(r.left)))]; const tops = items.map((r) => Math.round(r.top)); const perRow = new Map(); for (const t of tops) perRow.set(t, (perRow.get(t) ?? 0) + 1); return { lefts, perRow: [...perRow.values()], sizes: items.map((r) => Math.round(r.width) + 'x' + Math.round(r.height)) }; }); return { columns: [...new Set(rows.map((r) => r.lefts.join(',')))].length, full: rows.every((r) => r.lefts.length === 5 && r.perRow.every((n) => n === 5)), sizes: [...new Set(rows.flatMap((r) => r.sizes))].length }; })()`);
+    assert.deepEqual(grid, { columns: 1, full: true, sizes: 1 }, 'five equal columns, every row full, one cell size');
     // One group folds; the others stay open; the fold is kept.
     await app.main.click('[data-stencil-toggle="emoji:food"]');
     await sleep(150);
@@ -601,7 +604,7 @@ export const cases = [
       await W(app, `(() => { const v = w.api.diagram().ownedViews.find((x) => x._type === 'ShapeView'); a.select([v._id]); return 1; })()`);
       await sleep(250);
       const options = await app.main.eval(`document.querySelectorAll('#editors [data-view-field="stencil"] option').length`);
-      assert.equal(options, 50, `${language}: every shape in the list`);
+      assert.equal(options, 55, `${language}: every shape in the list`);
       await app.main.eval(`(() => { const s = document.querySelector('#editors [data-view-field="stencil"]'); s.value = 'cloud'; s.dispatchEvent(new Event('change', { bubbles: true })); return 1; })()`);
       await sleep(200);
       assert.equal(await W(app, `w.api.diagram().ownedViews.find((x) => x._type === 'ShapeView').stencil`), 'cloud');
