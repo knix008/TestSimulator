@@ -223,7 +223,7 @@ const SHOTS = [
   { id: 'page-slash', steps: [pageMake, pageDress, pageType('Weekly plan\n/to')], after: closeAll },
   { id: 'page-tree-mark', check: true, steps: [pageMake, pageDress, `const row = document.querySelector('#left .ws-row.active .ws-name'); if (!row) return 'no row'; return row.outerHTML.slice(0, 300) + ' || ' + [...row.children].map((el) => el.className.baseVal ?? el.className).map((c, i) => c + ':' + Math.round(row.children[i].getBoundingClientRect().left) + '/' + Math.round(row.children[i].getBoundingClientRect().width)).join(' ');`], after: closeAll },
   // A database shown inside a page (through the embed bar), read in the page's preview.
-  { id: 'page-embed', steps: [dbMake, dbFill, pageMake, pageType('Team tasks'),
+  { id: 'page-embed', steps: [closeAll, 'await new Promise((r) => setTimeout(r, 3000)); return true;', dbMake, dbFill, pageMake, pageType('Team tasks'),
     `const pause = (ms) => new Promise((r) => setTimeout(r, ms)); const tool = document.querySelector('.doc-toolbar [data-format="embed"]'); if (!tool) return 'no tool'; tool.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true })); await pause(400);
     const pick = document.querySelector('#doc-embed-choice'); const opt = [...(pick?.options || [])].find((o) => o.value.startsWith('database:')); if (!opt) return 'no database option'; pick.value = opt.value;
     document.querySelector('.doc-embed-bar [data-format="embed-apply"]').dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true })); await pause(400);

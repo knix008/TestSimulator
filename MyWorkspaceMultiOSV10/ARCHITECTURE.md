@@ -2,6 +2,8 @@
 
 MyWorkspace는 Vite로 묶는 브라우저 화면과 Tauri 2 데스크톱 껍질입니다. 이슈의 규칙과 필터는 `src/domain` 에 있고, 화면은 그 결과를 그리기만 합니다. 테스트는 Node로 도메인을 직접 불러옵니다.
 
+![전체 구조: 화면, 데스크톱 껍질, 데이터 서비스, 데이터베이스](docs/architecture/overview.svg)
+
 ## 화면
 
 | 경로 | 역할 |
@@ -44,6 +46,8 @@ MyWorkspace는 Vite로 묶는 브라우저 화면과 Tauri 2 데스크톱 껍질
 
 개념의 중심은 `src/domain/teams.js` 입니다. 회사 → 팀 → 과제이고, 정보는 페이지 공간에 둡니다.
 
+![작업 공간 문서 안의 개념: 속함과 링크](docs/architecture/domain.svg)
+
 - 팀(`ws.teams`)은 `{ id, key, name, description, leadId, members: [{ userId, role: 'lead' | 'member' }] }` 입니다. 팀은 관리자만 만들고 지우며, 이름과 구성원은 관리자와 팀장이 바꿉니다(`canManageTeam`). 예전의 그룹(`ws.groups`)은 처음 열 때 팀으로 옮기고, 팀이 하나도 없으면 모두가 든 "기본 팀"을 만듭니다(`ensureTeams`). 팀원 판단(`sharesTeam`)도 팀을 씁니다.
 - 과제는 `teamId` 로 팀에 속합니다. 팀원이 자기 팀에 만들고, 하위 과제는 상위의 팀을 따릅니다.
 - 관리 방법(`project.methods`)은 이슈 목록, 칸반, 스크럼, 로드맵, 릴리스, 서비스 대기열, 일정 계획, 요구 사항, 테스트입니다. 방법마다 화면이 정해져 있고(`METHODS[].views`), 왼쪽 탐색의 "이 과제"는 `projectViews(project)` 의 화면만 보입니다. 메뉴, 단축키, 버튼도 같은 규칙을 따릅니다: `app.js` 의 `goTo` → `viewBlocked`(관리자 화면, 꺼진 모듈, 과제가 쓰지 않는 화면)를 거치고, `paint` 는 과제에 없는 화면을 `landingView(project)`(보드 → 백로그 → 이슈 → 일정 …)로 바꿉니다(`hasView`). 방법이 없던 과제는 종류와 보드에서 채웁니다(`upgradeMethods`). 하나 이상은 남아야 합니다.
@@ -67,6 +71,18 @@ MyWorkspace는 Vite로 묶는 브라우저 화면과 Tauri 2 데스크톱 껍질
 
 화면은 `src/ui/teams.js`(팀 목록, 팀 화면, 관리 방법 선택)와, 저장하지 않고 그릴 때마다 붙이는 아이콘(`src/ui/autoicons.js`: 아이콘이 없는 칸 이름, 확인란, 제목에 낱말로 고른 아이콘)입니다. 설정, 과제 설정, 확장은 묶음 제목 아래 카드 격자(`.settings-grid`)로 보입니다.
 
+## 페이지 블록과 데이터베이스
+
+![페이지 본문이 저장되고 그려지고 다시 글이 되는 길](docs/architecture/page-blocks.svg)
+
+페이지 본문은 언제나 Markdown 글(`page.body`)로 저장합니다. 블록은 줄 하나짜리 표시로 그 안에 남습니다.
+
+- 컨테이너 블록은 `src/domain/markdown.js` 의 `renderMarkdown` 이 표시 사이를 묶어 그립니다. 종류는 `[[toggle]] 제목`…`[[/toggle]]`(`<details>`), `[[columns]]`…`[[column]]`…`[[/columns]]`(`.columns` 안의 `.md-column`), `[[synced:ID]]`…`[[/synced]]` 입니다. 각 표시는 따로 한 줄에 있고, 코드 블록 안의 표시는 건드리지 않습니다. 편집 중에는 토글이 열린 채로 그려집니다(`{ editing: true }`).
+- 편집기(`#page-doc`, contenteditable)의 HTML은 `src/domain/htmlmd.js` 의 `htmlToMarkdown` 이 같은 표시로 되돌립니다. 그리기와 되돌리기를 거쳐도 같은 글이 되는지 `test/unit/blocks.test.js` 가 봅니다.
+- 다른 곳의 내용은 읽을 때 채웁니다. `wiki.expandPage` 가 `[[synced-ref:ID]]` 를 원본 동기화 블록의 지금 내용으로 바꾸고(원본을 볼 수 없으면 `[[synced-missing:ID]]`), `ui/database.js` 의 `embedDatabases` 가 `[[database:ID]]` 줄을 그 데이터베이스의 보기로 바꿉니다.
+- 편집기 도구는 `ui/slash.js`(`/` 메뉴: 서식 막대와 같은 `formatPage` 명령), `ui/blockdrag.js`(편집기의 맨 위 자식 블록을 손잡이로 옮긴 뒤 `input` 을 보내 초안과 저장이 따라옴), `ui/pagelook.js`(`page.icon`, `page.cover`: 색 띠 이름 또는 페이지 그림 `file:ID`) 입니다. 새 줄은 `<p>` 로 만들어(`defaultParagraphSeparator`) 줄마다 블록이 됩니다.
+- 데이터베이스는 `kind: 'table'` 페이지이고 내용은 `page.db = { props, records, views }` 입니다(`page.views` 는 조회 수라서 이름이 다릅니다). 규칙은 `src/domain/database.js`, 수식은 `src/domain/formula.js`(eval 없는 자체 해석기) 입니다. 롤업과 수식은 저장하지 않고 볼 때 계산하며(`valueOf`), 양쪽 관계는 상대 데이터베이스의 항목에도 씁니다. 예전 표 페이지의 열과 행은 `ensureDatabase` 가 처음 열 때 옮깁니다.
+
 ## 데이터 서비스와 스키마
 
 설치본은 데이터 서비스를 직접 띄웁니다. `npm run stage` (`scripts/stage-runtime.mjs`)가 `server/index.mjs`와 DB 드라이버를 esbuild로 `src-tauri/runtime/server.cjs` 하나로 묶고, 실행 중인 `node`를 옆에 복사합니다. `--check`는 빈 폴더에서 그 묶음을 띄워 `admin` 첫 로그인까지 확인합니다. `src-tauri/src/core.rs`는 시작할 때 `runtime/node server.cjs --data <앱 데이터>/data --parent-pid <pid>`를 실행하고, 출력은 `service.log`에 남깁니다. 1481 포트를 이미 다른 서비스가 쓰면 새 사본은 스스로 끝납니다.
@@ -78,6 +94,10 @@ MyWorkspace는 Vite로 묶는 브라우저 화면과 Tauri 2 데스크톱 껍질
 ### 서버의 권한 검사
 
 데이터 서비스는 화면과 같은 규칙을 서버에서도 지킵니다(`server/guard.mjs`). 프로그램을 거치지 않고 데이터 서비스에 직접 요청해도 규칙은 그대로입니다.
+
+![바꾸기와 저장의 흐름: mutate, 저장 검사, 함께 쓰기](docs/architecture/save-flow.svg)
+
+함께 쓰는 페이지의 글은 `server/live.mjs` 가 따로 저장하고 개정 번호를 올립니다. 그때 이 컴퓨터의 저장이 진행 중이면 `refreshAfterLive` 가 그 저장이 끝난 뒤 다시 최신 사본을 받습니다. 그래야 다음 저장이 오래된 개정 번호로 거절되지 않습니다.
 
 - `GET /api/workspace`는 사람마다 볼 수 있는 것만 보냅니다(`viewFor`). 보안 수준에 걸린 이슈와 그 하위 작업, 읽을 수 없는 페이지와 작업 공간, 남의 비공개 문서와 필터, 다른 사람의 알림, 그리고 관리자 전용인 API 키·웹훅·보낼 메일·SSO 비밀은 빠집니다.
 - `PUT /api/workspace`는 저장된 작업 공간과 비교합니다(`guardSave`). 그 사람이 볼 수 없던 항목은 저장된 그대로 되돌려 놓고, 권한 없는 변경이 있으면 저장 전체를 거절합니다(403 `permission`). 이슈 필드마다 필요한 권한(상태는 `transition`, 담당은 `assign`, 의견은 `comment`, 작업 기록은 `work`, 그 밖은 `edit`), 이슈 추가는 `create`, 삭제는 `delete`, 과제 설정은 `admin`이 필요합니다(구성원과 팀은 팀 책임자도 바꿉니다). 페이지 내용은 편집할 수 있는 사람, 문서는 쓴 사람, 필터는 만든 사람, 작업 공간 설정은 만든 사람만 바꿉니다. 의견·좋아요·관찰은 읽는 사람도 남깁니다. 남의 사용자 기록과 회사 설정은 저장된 값으로 되돌립니다.

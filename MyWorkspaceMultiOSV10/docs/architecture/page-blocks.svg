@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="460" viewBox="0 0 960 460" font-family="'Malgun Gothic','Apple SD Gothic Neo','Noto Sans KR',system-ui,sans-serif">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#5b6475"/></marker>
+    <style>
+      .t { font-size: 14px; font-weight: 700; fill: #1f2633; }
+      .s { font-size: 12px; fill: #3b4352; }
+      .m { font-size: 11px; fill: #5b6475; font-family: Consolas, 'Cascadia Mono', monospace; }
+      .go { stroke: #5b6475; stroke-width: 1.6; fill: none; marker-end: url(#a); }
+    </style>
+  </defs>
+  <rect width="960" height="460" fill="#ffffff"/>
+  <text x="24" y="34" font-size="20" font-weight="700" fill="#1f2633">페이지 본문: 저장은 Markdown, 쓰기는 문서 모양</text>
+  <text x="24" y="56" class="s">블록은 줄 하나짜리 표시([[…]])로 Markdown 안에 남고, 그릴 때 화면의 요소가 됩니다.</text>
+
+  <!-- stored -->
+  <rect x="24" y="80" width="250" height="250" rx="12" fill="#f1f5f9" stroke="#7d8ba1"/>
+  <text x="40" y="104" class="t">page.body (저장된 글)</text>
+  <g class="m">
+    <text x="40" y="130"># 제목</text>
+    <text x="40" y="148">- [ ] 할 일</text>
+    <text x="40" y="166">[[toggle]] 제목 … [[/toggle]]</text>
+    <text x="40" y="184">[[columns]] … [[column]] …</text>
+    <text x="40" y="202">[[/columns]]</text>
+    <text x="40" y="220">[[synced:ID]] … [[/synced]]</text>
+    <text x="40" y="238">[[synced-ref:ID]]</text>
+    <text x="40" y="256">[[database:ID]]</text>
+    <text x="40" y="274">[[include:페이지]] [[toc]]</text>
+    <text x="40" y="292">[[issues:KEY | type=bug]]</text>
+    <text x="40" y="310">&gt; [!INFO] 패널(콜아웃)</text>
+  </g>
+
+  <!-- expand -->
+  <rect x="340" y="80" width="250" height="110" rx="12" fill="#e7f6ee" stroke="#22a06b"/>
+  <text x="356" y="104" class="t">펼치기 (읽을 때)</text>
+  <text x="356" y="124" class="m">wiki.expandPage</text>
+  <text x="356" y="142" class="s">synced-ref → 원본의 지금 내용</text>
+  <text x="356" y="160" class="s">include · toc · children</text>
+  <text x="356" y="178" class="s">읽을 수 없는 원본은 안내만</text>
+
+  <rect x="340" y="210" width="250" height="120" rx="12" fill="#fff4e0" stroke="#e08a00"/>
+  <text x="356" y="234" class="t">그리기</text>
+  <text x="356" y="254" class="m">markdown.renderMarkdown</text>
+  <text x="356" y="272" class="s">컨테이너 → details · 단 · 동기화 div</text>
+  <text x="356" y="290" class="m">ui/database.embedDatabases</text>
+  <text x="356" y="308" class="s">[[database:ID]] → 그 데이터베이스 보기</text>
+  <text x="356" y="324" class="m">ui/issue-macros · mentions</text>
+
+  <!-- editor -->
+  <rect x="660" y="80" width="276" height="250" rx="12" fill="#e8f0fe" stroke="#4c8ef7"/>
+  <text x="676" y="104" class="t">편집기 #page-doc</text>
+  <text x="676" y="124" class="s">contenteditable · execCommand</text>
+  <text x="676" y="150" class="m">ui/slash.js</text>
+  <text x="676" y="168" class="s">"/" 메뉴 → formatPage(명령)</text>
+  <text x="676" y="192" class="m">ui/blockdrag.js</text>
+  <text x="676" y="210" class="s">손잡이로 맨 위 블록 옮기기</text>
+  <text x="676" y="234" class="m">ui/pagelook.js</text>
+  <text x="676" y="252" class="s">아이콘·커버 (page.icon/cover)</text>
+  <text x="676" y="276" class="m">ui/database.js</text>
+  <text x="676" y="294" class="s">표·보드·달력·갤러리·목록·타임라인</text>
+  <text x="676" y="312" class="s">항목 창 · 속성 창</text>
+
+  <path class="go" d="M274 135 H338"/>
+  <path class="go" d="M465 190 V208"/>
+  <path class="go" d="M590 270 H658"/>
+
+  <!-- back -->
+  <path class="go" d="M798 330 V392 H150 V332"/>
+  <rect x="330" y="372" width="300" height="40" rx="8" fill="#ffffff" stroke="#8f7ee7"/>
+  <text x="346" y="397" class="m">htmlmd.htmlToMarkdown</text>
+  <text x="510" y="397" class="s">요소 → [[…]] 그대로</text>
+  <text x="24" y="440" class="s">렌더 → 편집 → 되돌리기를 해도 같은 글이 되는지는 test/unit/blocks.test.js 와 htmlmd.test.js 가 봅니다.</text>
+</svg>

@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="500" viewBox="0 0 960 500" font-family="'Malgun Gothic','Apple SD Gothic Neo','Noto Sans KR',system-ui,sans-serif">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#5b6475"/></marker>
+    <marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#e5484d"/></marker>
+    <style>
+      .t { font-size: 13px; font-weight: 700; fill: #1f2633; }
+      .s { font-size: 12px; fill: #3b4352; }
+      .m { font-size: 11px; fill: #5b6475; font-family: Consolas, 'Cascadia Mono', monospace; }
+      .lane { stroke: #c7ced9; stroke-width: 1.2; stroke-dasharray: 4 4; }
+      .go { stroke: #5b6475; stroke-width: 1.6; fill: none; marker-end: url(#a); }
+      .bad { stroke: #e5484d; stroke-width: 1.6; fill: none; marker-end: url(#r); }
+    </style>
+  </defs>
+  <rect width="960" height="500" fill="#ffffff"/>
+  <text x="24" y="34" font-size="20" font-weight="700" fill="#1f2633">바꾸기와 저장의 흐름</text>
+  <text x="24" y="56" class="s">모든 변경은 mutate 하나로 들어가고, 서버는 개정 번호와 권한을 다시 봅니다.</text>
+
+  <!-- Lanes -->
+  <g>
+    <rect x="40" y="76" width="160" height="34" rx="8" fill="#e8f0fe" stroke="#4c8ef7"/><text x="72" y="98" class="t">사람 · 화면</text>
+    <rect x="260" y="76" width="180" height="34" rx="8" fill="#fff4e0" stroke="#e08a00"/><text x="300" y="98" class="t">app.js · domain</text>
+    <rect x="500" y="76" width="180" height="34" rx="8" fill="#fbfaf5" stroke="#b9a66a"/><text x="528" y="98" class="t">데이터 서비스</text>
+    <rect x="740" y="76" width="180" height="34" rx="8" fill="#f1f5f9" stroke="#7d8ba1"/><text x="790" y="98" class="t">데이터베이스</text>
+    <line class="lane" x1="120" y1="110" x2="120" y2="480"/>
+    <line class="lane" x1="350" y1="110" x2="350" y2="480"/>
+    <line class="lane" x1="590" y1="110" x2="590" y2="480"/>
+    <line class="lane" x1="830" y1="110" x2="830" y2="480"/>
+  </g>
+
+  <!-- 1 action -->
+  <path class="go" d="M120 140 H348"/>
+  <text x="132" y="133" class="s">단추·끌기·입력 (data-action)</text>
+  <rect x="290" y="148" width="120" height="44" rx="8" fill="#fff" stroke="#e08a00"/>
+  <text x="304" y="167" class="m">mutate(fn)</text>
+  <text x="304" y="184" class="m">undo · paint()</text>
+
+  <!-- 2 save -->
+  <path class="go" d="M350 214 H588"/>
+  <text x="362" y="207" class="s">scheduleSave → PUT /api/workspace (revision)</text>
+  <rect x="520" y="220" width="140" height="54" rx="8" fill="#fff" stroke="#b9a66a"/>
+  <text x="534" y="238" class="m">guardSave</text>
+  <text x="534" y="253" class="m">권한 · 보이는 것</text>
+  <text x="534" y="268" class="m">revision 같은가</text>
+  <path class="go" d="M590 300 H828"/>
+  <text x="668" y="292" class="s">작업 공간 + 색인 표 쓰기</text>
+  <path class="go" d="M588 318 H352"/>
+  <text x="400" y="334" class="s">새 revision</text>
+
+  <!-- 3 conflict -->
+  <path class="bad" d="M588 360 H352"/>
+  <text x="372" y="353" class="s" fill="#e5484d">거절: conflict(개정 번호 다름) · permission</text>
+  <text x="372" y="378" class="s">→ 서버의 사본을 다시 받아 그림</text>
+
+  <!-- 4 live -->
+  <rect x="40" y="404" width="160" height="62" rx="8" fill="#e7f6ee" stroke="#22a06b"/>
+  <text x="54" y="426" class="t">페이지 함께 쓰기</text>
+  <text x="54" y="444" class="m">ui/live.js</text>
+  <text x="54" y="460" class="m">글은 따로 보냄</text>
+  <path class="go" d="M200 436 H588"/>
+  <text x="214" y="429" class="s">server/live.mjs 가 페이지 글만 저장 · revision 올림</text>
+  <path class="go" d="M588 458 H352"/>
+  <text x="362" y="478" class="s">refreshAfterLive: 내 저장이 끝난 뒤 최신 사본을 받음</text>
+</svg>

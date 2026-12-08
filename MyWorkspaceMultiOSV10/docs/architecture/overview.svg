@@ -1,0 +1,99 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="560" viewBox="0 0 960 560" font-family="'Malgun Gothic','Apple SD Gothic Neo','Noto Sans KR',system-ui,sans-serif">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#5b6475"/></marker>
+    <style>
+      .t { font-size: 15px; font-weight: 700; fill: #1f2633; }
+      .s { font-size: 12px; fill: #3b4352; }
+      .m { font-size: 11px; fill: #5b6475; font-family: Consolas, 'Cascadia Mono', monospace; }
+      .l { font-size: 11px; fill: #5b6475; }
+      .line { stroke: #5b6475; stroke-width: 1.6; fill: none; marker-end: url(#a); }
+    </style>
+  </defs>
+  <rect width="960" height="560" fill="#ffffff"/>
+  <text x="24" y="34" font-size="20" font-weight="700" fill="#1f2633">MyWorkspace 전체 구조</text>
+  <text x="24" y="56" class="s">한 화면 코드가 데스크톱 창과 웹 브라우저에서 같이 돌고, 데이터는 데이터 서비스 하나가 지킵니다.</text>
+
+  <!-- Desktop shell -->
+  <rect x="24" y="78" width="560" height="452" rx="14" fill="#f3f6fb" stroke="#9fb3d1" stroke-dasharray="6 4"/>
+  <text x="40" y="102" class="t">Tauri 2 데스크톱 껍질</text>
+  <text x="40" y="120" class="m">src-tauri/ (core.rs · 창 · 트레이 · 파일 대화상자)</text>
+
+  <!-- Screen -->
+  <rect x="44" y="136" width="520" height="300" rx="12" fill="#ffffff" stroke="#4c8ef7" stroke-width="1.6"/>
+  <text x="60" y="160" class="t">화면 (Vite 묶음 · 브라우저에서도 같음)</text>
+
+  <rect x="60" y="174" width="150" height="112" rx="9" fill="#e8f0fe" stroke="#4c8ef7"/>
+  <text x="72" y="196" class="t" font-size="13">src/main.js</text>
+  <text x="72" y="216" class="s">설정·언어·테마</text>
+  <text x="72" y="240" class="t" font-size="13">src/app.js</text>
+  <text x="72" y="260" class="s">상태·실행 취소·저장</text>
+  <text x="72" y="276" class="s">동작(data-action)</text>
+
+  <rect x="224" y="174" width="160" height="112" rx="9" fill="#e7f6ee" stroke="#22a06b"/>
+  <text x="236" y="196" class="t" font-size="13">src/ui/</text>
+  <text x="236" y="216" class="s">메뉴·탐색·각 화면</text>
+  <text x="236" y="234" class="s">페이지 편집기, / 메뉴</text>
+  <text x="236" y="252" class="s">데이터베이스 보기</text>
+  <text x="236" y="270" class="s">HTML 문자열을 그림</text>
+
+  <rect x="398" y="174" width="150" height="112" rx="9" fill="#fff4e0" stroke="#e08a00"/>
+  <text x="410" y="196" class="t" font-size="13">src/domain/</text>
+  <text x="410" y="216" class="s">규칙만 (DOM 없음)</text>
+  <text x="410" y="234" class="s">이슈·필터·위키</text>
+  <text x="410" y="252" class="s">데이터베이스·수식</text>
+  <text x="410" y="270" class="s">Node 테스트가 직접 씀</text>
+
+  <path class="line" d="M210 230 H222"/>
+  <path class="line" d="M384 230 H396"/>
+  <path d="M135 286 V312 H473 V288" stroke="#5b6475" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+  <text x="206" y="328" class="l">app.js 가 domain 을 바꾸고(mutate) → ui 가 다시 그림(paint)</text>
+
+  <rect x="60" y="344" width="230" height="76" rx="9" fill="#f6f0ff" stroke="#8f7ee7"/>
+  <text x="72" y="366" class="t" font-size="13">src/platform/</text>
+  <text x="72" y="386" class="s">데스크톱: Tauri 명령</text>
+  <text x="72" y="404" class="s">웹: IndexedDB · localStorage</text>
+
+  <rect x="304" y="344" width="244" height="76" rx="9" fill="#fdeef0" stroke="#e5484d"/>
+  <text x="316" y="366" class="t" font-size="13">MyWorkspace Talk (chat.html)</text>
+  <text x="316" y="386" class="s">src/talk/ · 대화방 창</text>
+  <text x="316" y="404" class="s">같은 로그인 세션을 씀</text>
+
+  <rect x="44" y="452" width="520" height="62" rx="10" fill="#ffffff" stroke="#9fb3d1"/>
+  <text x="60" y="476" class="t" font-size="13">runtime/node server.cjs</text>
+  <text x="60" y="496" class="s">설치본은 데이터 서비스를 직접 띄움 (npm run stage 가 esbuild 로 묶음)</text>
+
+  <!-- Data service -->
+  <rect x="640" y="78" width="296" height="300" rx="14" fill="#fbfaf5" stroke="#b9a66a"/>
+  <text x="656" y="102" class="t">데이터 서비스 (server/, 포트 1481)</text>
+  <rect x="656" y="116" width="264" height="46" rx="8" fill="#ffffff" stroke="#c9bb8a"/>
+  <text x="668" y="136" class="m">index.mjs</text><text x="752" y="136" class="s">HTTP API · 로그인 세션</text>
+  <text x="668" y="153" class="l">/api/workspace · /api/rest · /api/schema</text>
+  <rect x="656" y="170" width="264" height="40" rx="8" fill="#ffffff" stroke="#c9bb8a"/>
+  <text x="668" y="195" class="m">guard.mjs</text><text x="752" y="195" class="s">보이는 것만 보냄 · 저장 검사</text>
+  <rect x="656" y="218" width="264" height="40" rx="8" fill="#ffffff" stroke="#c9bb8a"/>
+  <text x="668" y="243" class="m">live.mjs</text><text x="752" y="243" class="s">페이지 함께 쓰기</text>
+  <rect x="656" y="266" width="264" height="40" rx="8" fill="#ffffff" stroke="#c9bb8a"/>
+  <text x="668" y="291" class="m">chat.mjs</text><text x="752" y="291" class="s">대화방 · 알림 확인</text>
+  <rect x="656" y="314" width="264" height="48" rx="8" fill="#ffffff" stroke="#c9bb8a"/>
+  <text x="668" y="334" class="m">repository · schema</text>
+  <text x="668" y="352" class="l">개정 번호 비교 · 스키마 단계(MIGRATIONS)</text>
+
+  <!-- Databases -->
+  <rect x="640" y="410" width="296" height="120" rx="14" fill="#f1f5f9" stroke="#7d8ba1"/>
+  <text x="656" y="434" class="t">데이터베이스 엔진</text>
+  <g font-size="12" fill="#1f2633">
+    <rect x="656" y="448" width="82" height="28" rx="14" fill="#fff" stroke="#7d8ba1"/><text x="670" y="467">SQLite</text>
+    <rect x="746" y="448" width="82" height="28" rx="14" fill="#fff" stroke="#7d8ba1"/><text x="760" y="467">MySQL</text>
+    <rect x="836" y="448" width="84" height="28" rx="14" fill="#fff" stroke="#7d8ba1"/><text x="848" y="467">MariaDB</text>
+    <rect x="656" y="484" width="122" height="28" rx="14" fill="#fff" stroke="#7d8ba1"/><text x="672" y="503">PostgreSQL</text>
+    <rect x="786" y="484" width="134" height="28" rx="14" fill="#fff" stroke="#7d8ba1"/><text x="804" y="503">SQL Server</text>
+  </g>
+
+  <path class="line" d="M564 250 H638"/>
+  <path class="line" d="M638 270 H566"/>
+  <text x="572" y="242" class="l">PUT/GET</text>
+  <text x="572" y="286" class="l">작업 공간</text>
+  <path class="line" d="M548 382 Q600 380 638 290"/>
+  <path class="line" d="M788 378 V408"/>
+  <path class="line" d="M564 484 Q610 480 640 360"/>
+</svg>
