@@ -247,6 +247,9 @@ select.native-hidden { position: absolute !important; width: 1px !important; hei
 .doc-body table[data-style="header"] tr:first-child > * { font-weight: 600; border-bottom: 2px solid #404040; }
 .doc-body table[data-style="minimal"] td, .doc-body table[data-style="minimal"] th { border-left: 0; border-right: 0; }
 .doc-body td.cell-selected, .doc-body th.cell-selected { box-shadow: inset 0 0 0 9999px color-mix(in srgb, var(--accent) 22%, transparent); }
+/* While cells are chosen with the mouse, no text selection shows over them. */
+html.choosing-cells .doc-body table, html.choosing-cells .doc-body table * { user-select: none; }
+.doc-body table:has(.cell-selected) ::selection { background: transparent; }
 
 /* the table of contents, fields, equations, shapes, notes */
 .doc-body .toc { margin: 0 0 12pt; padding: 6pt 0; border-top: 1px solid #d0d4da; border-bottom: 1px solid #d0d4da; cursor: default; user-select: none; }
@@ -616,3 +619,11 @@ html.dragging-object, html.dragging-object * { cursor: move !important; user-sel
 .insp-tabs { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
 .insp-tabs > .muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
 .insp-tabs .insp-buttons { margin: 0; }
+
+/* The table button's size grid (ui/tablegrid.js). */
+.table-grid-menu { padding: 8px; gap: 6px; z-index: 1000; }
+.table-grid-head { display: flex; align-items: center; gap: 6px; padding: 0 2px; font-size: 0.9em; color: var(--text); }
+.table-grid-head .icon { width: 16px; height: 16px; color: var(--accent); }
+.table-grid { display: grid; grid-template-columns: repeat(var(--cols, 10), 16px); grid-auto-rows: 16px; gap: 3px; padding: 2px; cursor: pointer; touch-action: none; user-select: none; }
+.table-grid-cell { border: 1px solid color-mix(in srgb, var(--text) 30%, transparent); border-radius: 2px; background: var(--surface); }
+.table-grid-cell.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 30%, var(--surface)); }

@@ -24,6 +24,7 @@ import { useWindows, runInWindow } from './ui/winbridge.js';
 import { objectData, writeData, readClipboard, pasteChoice } from './editor/clipboard.js';
 import { autoFormat } from './editor/autoformat.js';
 import { SHAPE_GROUPS, shapeColors, paintShapes, shapePreview } from './editor/shapes.js';
+import { showTableGrid } from './ui/tablegrid.js';
 import { WRAPS, WRAP_ICONS, TABLE_WRAPS, placementOf, setPlacement, tablePlacementOf, setTablePlacement } from './editor/placement.js';
 import { caretRangeAt } from './editor/objectmove.js';
 import { selectComment } from './editor/review.js';
@@ -741,14 +742,20 @@ async function insertTableDialog() {
 }
 
 function insertTable(rows, cols, header = true) {
-  edit('table', (rootEl) => { fmt.insertBlockHtml(rootEl, tables.tableHtml(Math.max(1, rows), Math.max(1, cols), { header })); });
+  // As wide as the text (the page less its margins), its columns alike.
+  edit('table', (rootEl) => {
+    fmt.insertBlockHtml(rootEl, tables.tableHtml(Math.max(1, rows), Math.max(1, cols), { header }));
+    const table = tables.caretCell(rootEl)?.table;
+    if (table) tables.fitTableWidth(table, view().textWidth(table));
+  });
 }
 
-/** The size grid of the table button: hover to choose rows × columns. */
+/** The size grid of the table button: point or drag to choose rows × columns. */
 function tableGridMenu(anchor) {
-  const items = [];
-  for (const [r, c] of [[2, 2], [2, 3], [3, 3], [3, 4], [4, 4], [4, 5], [5, 5], [6, 4], [8, 6], [10, 6]]) items.push({ label: `${r} × ${c}`, icon: 'table', run: () => insertTable(r, c) });
-  showMenu([...items, 'sep', { label: `${t('cmd.insertTable')}…`, icon: 'table', run: () => insertTableDialog() }, { label: t('cmd.textToTable'), icon: 'csvFile', run: () => run('textToTable') }], anchor);
+  showTableGrid(anchor, (rows, cols) => insertTable(rows, cols), [
+    { label: `${t('cmd.insertTable')}…`, icon: 'table', run: () => insertTableDialog() },
+    { label: t('cmd.textToTable'), icon: 'csvFile', run: () => run('textToTable') },
+  ]);
 }
 
 /** The Shapes menu: a submenu for each group, every shape with its own small drawing. */
@@ -1773,6 +1780,7 @@ const commands = {
   deleteRow: C('cmd.deleteRow', 'rowDelete', () => edit('table', (r) => tables.deleteRow(r)), { enabled: inTable }),
   deleteCol: C('cmd.deleteCol', 'colDelete', () => edit('table', (r) => tables.deleteColumn(r)), { enabled: inTable }),
   deleteTable: C('cmd.deleteTable', 'tableDelete', () => edit('table', (r) => tables.deleteTable(r)), { enabled: inTable }),
+  mergeCells: C('cmd.mergeCells', 'mergeCells', () => edit('table', (r) => tables.mergeSelection(r)), { enabled: () => inTable() && (view()?.body.querySelectorAll('.cell-selected').length ?? 0) > 1 }),
   mergeRight: C('cmd.mergeRight', 'mergeCells', () => edit('table', (r) => tables.mergeCells(r, 'right')), { enabled: inTable }),
   mergeDown: C('cmd.mergeDown', 'mergeCells', () => edit('table', (r) => tables.mergeCells(r, 'down')), { enabled: inTable }),
   splitCell: C('cmd.splitCell', 'splitCell', () => edit('table', (r) => tables.splitCell(r) || tables.splitCellInto(r, 2)), { enabled: inTable }),
@@ -1961,7 +1969,7 @@ function menus() {
       { label: `${t('panel.layout')}…`, icon: 'pageSetup', disabled: !onDoc(), run: () => openPanel('right', 'layout') },
       ...menuItems(['sep', 'formatPainter', 'clearFormat']),
     ],
-    table: menuItems(['insertTable', 'textToTable', 'sep', 'rowAbove', 'rowBelow', 'colLeft', 'colRight', 'sep', 'deleteRow', 'deleteCol', 'deleteTable', 'sep', 'mergeRight', 'mergeDown', 'splitCell', 'sep', 'cellTop', 'cellMiddle', 'cellBottom', 'sep', 'sortAsc', 'sortDesc']),
+    table: menuItems(['insertTable', 'textToTable', 'sep', 'rowAbove', 'rowBelow', 'colLeft', 'colRight', 'sep', 'deleteRow', 'deleteCol', 'deleteTable', 'sep', 'mergeCells', 'mergeRight', 'mergeDown', 'splitCell', 'sep', 'cellTop', 'cellMiddle', 'cellBottom', 'sep', 'sortAsc', 'sortDesc']),
     review: menuItems(['trackChanges', 'sep', 'acceptChange', 'rejectChange', 'acceptAll', 'rejectAll', 'nextChange', 'prevChange', 'sep', 'comment', 'deleteComments', 'sep', 'spellcheck', 'wordCount', 'readAloud']),
     view: [
       ...menuItems(['viewPrint', 'viewWeb', 'focusMode', 'sep']),
@@ -2806,7 +2814,7 @@ function wireEvents() {
       // Alignment: left, centre, right and justified, and in a table cell also top, middle and bottom.
       if (cell) items.push('sep', ...menuItems(['alignLeft', 'alignCenter', 'alignRight', 'alignJustify', 'sep', 'cellTop', 'cellMiddle', 'cellBottom']));
       else items.push('sep', { label: t('submenu.align'), icon: 'alignCenter', items: menuItems(['alignLeft', 'alignCenter', 'alignRight', 'alignJustify']) });
-      if (cell) items.push('sep', { label: t('menu.table'), icon: 'table', items: menuItems(['rowAbove', 'rowBelow', 'colLeft', 'colRight', 'sep', 'deleteRow', 'deleteCol', 'deleteTable', 'sep', 'mergeRight', 'mergeDown', 'splitCell', 'sep', 'cellTop', 'cellMiddle', 'cellBottom', 'sep', 'sortAsc', 'sortDesc']) });
+      if (cell) items.push('sep', { label: t('menu.table'), icon: 'table', items: menuItems(['rowAbove', 'rowBelow', 'colLeft', 'colRight', 'sep', 'deleteRow', 'deleteCol', 'deleteTable', 'sep', 'mergeCells', 'mergeRight', 'mergeDown', 'splitCell', 'sep', 'cellTop', 'cellMiddle', 'cellBottom', 'sep', 'sortAsc', 'sortDesc']) });
       const change = review.changeAt(fmt.editableRoot(event.target) ?? view().body);
       if (change) items.push('sep', ...menuItems(['acceptChange', 'rejectChange']));
       const math = event.target.closest('.math');

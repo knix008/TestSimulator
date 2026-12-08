@@ -1896,6 +1896,37 @@ const commandChecks = [
     await withForm('insertTable', { rows: 2, cols: 4, header: false });
     const table = v.body.querySelector('table');
     expect(table?.rows.length === 2 && table.rows[0].cells.length === 4, 'no 2 × 4 table');
+    // As wide as the text (the page less its margins), its four columns alike.
+    const page = v.doc.page ?? {};
+    const textPt = ((page.width || 210) - (page.marginLeft ?? 25.4) - (page.marginRight ?? 25.4)) / 25.4 * 72;
+    const cols = [...table.querySelectorAll(':scope > colgroup > col')].map((col) => parseFloat(col.style.width));
+    expect(Math.abs(parseFloat(table.style.width) - textPt) < 1 && cols.length === 4 && cols.every((w) => Math.abs(w - textPt / 4) < 0.3), () => `table ${table.style.width}, columns ${cols} (text ${textPt.toFixed(1)}pt)`);
+    const drawn = table.getBoundingClientRect().width / v.zoom;
+    expect(Math.abs(drawn - textPt * 4 / 3) < 3, () => `the table is drawn ${drawn.toFixed(1)}px wide, the text ${(textPt * 4 / 3).toFixed(1)}px`);
+    // The table button's grid: a drag from the first square chooses the size, letting go inserts it.
+    const v2 = await setDoc('<p>Here</p>');
+    caretAt(v2.body.querySelector('p'), -1);
+    await exec('insertTable', document.querySelector('[data-command="insertTable"].split-arrow') ?? document.body);
+    const grid = await until(() => document.querySelector('.table-grid-menu .table-grid'), 2000, 'the size grid');
+    const square = (r, c) => grid.querySelector(`[data-r="${r}"][data-c="${c}"]`).getBoundingClientRect();
+    const at = (type, el, x, y) => el.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, button: 0, buttons: type === 'pointerup' ? 0 : 1, clientX: x, clientY: y, pointerId: 1 }));
+    const a1 = square(1, 1);
+    at('pointerdown', grid, a1.left + 4, a1.top + 4);
+    let b = square(3, 5);
+    at('pointermove', document.body, b.left + 4, b.top + 4);
+    expect(grid.querySelectorAll('.on').length === 15 && document.querySelector('[data-grid-size]').textContent.includes('3') && document.querySelector('[data-grid-size]').textContent.includes('5'), () => `lit while dragging: ${grid.querySelectorAll('.on').length}, ${document.querySelector('[data-grid-size]').textContent}`);
+    // To the edge: the grid grows.
+    const cols0 = Number(grid.style.getPropertyValue('--cols'));
+    b = square(4, cols0);
+    at('pointermove', document.body, b.left + 4, b.top + 4);
+    expect(Number(grid.style.getPropertyValue('--cols')) === cols0 + 1, 'the grid did not grow at its edge');
+    b = square(4, 6);
+    at('pointermove', document.body, b.left + 4, b.top + 4);
+    at('pointerup', document.body, b.left + 4, b.top + 4);
+    await settle();
+    const made = v2.body.querySelector('table');
+    expect(!document.querySelector('.table-grid-menu') && made?.rows.length === 4 && made.rows[0].cells.length === 6, () => `inserted ${made?.rows.length} × ${made?.rows[0]?.cells.length}`);
+    expect(Math.abs(parseFloat(made.style.width) - textPt) < 1, 'the table from the grid is not as wide as the text');
   }, WEB],
   ['insert', 'picture', 'inserts a chosen picture', async () => {
     const v = await setDoc();
@@ -2370,6 +2401,47 @@ const commandChecks = [
   ['table', 'cellTop', 'aligns the cell’s text to the top', async () => { const t = await tableDoc(); await exec('cellBottom'); await exec('cellTop'); expect(!t.rows[1].cells[0].style.verticalAlign && app().commands.cellTop.checked(), 'not at the top'); }],
   ['table', 'cellMiddle', 'centres the cell’s text vertically', async () => { const t = await tableDoc(); await exec('cellMiddle'); expect(t.rows[1].cells[0].style.verticalAlign === 'middle' && app().commands.cellMiddle.checked(), 'not in the middle'); }],
   ['table', 'cellBottom', 'aligns the cell’s text to the bottom', async () => { const t = await tableDoc(); await exec('cellBottom'); expect(t.rows[1].cells[0].style.verticalAlign === 'bottom' && app().commands.cellBottom.checked(), 'not at the bottom'); }],
+  ['table', 'mergeCells', 'merges a block of cells chosen with the mouse (rows and columns)', async () => {
+    const t = await tableDoc();
+    const v = app().view();
+    t.rows[0].cells[0].innerHTML = '<p>A</p>';
+    t.rows[1].cells[1].innerHTML = '<p>B</p>';
+    const at = (type, el, x, y, extra = {}) => el.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, button: 0, buttons: type === 'pointerup' ? 0 : 1, clientX: x, clientY: y, pointerId: 1, ...extra }));
+    // A drag from the top-left cell to the middle one chooses 2 × 2.
+    const from = t.rows[0].cells[0].getBoundingClientRect();
+    const to = t.rows[1].cells[1].getBoundingClientRect();
+    at('pointerdown', t.rows[0].cells[0], from.left + 8, from.top + 8);
+    at('pointermove', document.body, to.left + 8, to.top + 8);
+    at('pointerup', document.body, to.left + 8, to.top + 8);
+    await settle();
+    expect(t.querySelectorAll('.cell-selected').length === 4, () => `chosen: ${t.querySelectorAll('.cell-selected').length}`);
+    await exec('mergeCells');
+    const big = t.rows[0].cells[0];
+    expect(big.rowSpan === 2 && big.colSpan === 2 && big.textContent.includes('A') && big.textContent.includes('B'), () => `merged: ${big.rowSpan}×${big.colSpan} "${big.textContent}"`);
+    expect(t.rows[0].cells.length === 2 && t.rows[1].cells.length === 1 && !t.querySelector('.cell-selected'), () => `cells: ${[...t.rows].map((r) => r.cells.length)}`);
+    // Shift+click: a whole column, every row, into one cell; a block that would cut a merged cell grows round it.
+    caretAt(t.rows[0].cells[1], 0);
+    const last = t.rows[2].cells[t.rows[2].cells.length - 1];
+    const l = last.getBoundingClientRect();
+    at('pointerdown', last, l.left + 8, l.top + 8, { shiftKey: true });
+    at('pointerup', document.body, l.left + 8, l.top + 8, { shiftKey: true });
+    expect(t.querySelectorAll('.cell-selected').length === 3, () => `Shift+click chose ${t.querySelectorAll('.cell-selected').length}`);
+    await exec('mergeCells');
+    // (The middle row then has no cell of its own: it goes, and the cells over it are one row shorter.)
+    expect(t.rows.length === 2 && t.rows[0].cells[1].rowSpan === 2 && big.rowSpan === 1, () => `the column: ${t.rows.length} rows, rowspan ${t.rows[0].cells[1].rowSpan}`);
+    // The whole table into one cell: the rows left empty go.
+    const first = t.rows[0].cells[0].getBoundingClientRect();
+    const end = t.rows[0].cells[1].getBoundingClientRect(); // the column merged before: the table's right-hand side
+    at('pointerdown', t.rows[0].cells[0], first.left + 8, first.top + 8);
+    at('pointermove', document.body, end.left + end.width / 2, end.bottom - 4);
+    at('pointerup', document.body, end.left + end.width / 2, end.bottom - 4);
+    await exec('mergeCells');
+    expect(t.rows.length === 1 && t.rows[0].cells.length === 1 && t.rows[0].cells[0].rowSpan === 1 && t.rows[0].cells[0].colSpan === 3, () => `whole table: ${t.rows.length} rows, ${t.outerHTML.slice(0, 160)}`);
+    expect(!v.body.innerHTML.includes('cell-selected') && !app().api.documentHtml?.().includes?.('cell-selected'), 'the chosen mark stayed');
+    app().undo();
+    await settle();
+    expect(v.body.querySelector('table').rows.length === 2, 'undo did not bring the rows back');
+  }],
   ['table', 'mergeRight', 'merges the cell with the one on its right', async () => { const t = await tableDoc(); await exec('mergeRight'); expect(t.rows[1].cells[0].colSpan === 2, 'not merged'); }],
   ['table', 'mergeDown', 'merges the cell with the one below', async () => { const t = await tableDoc(); await exec('mergeDown'); expect(t.rows[1].cells[0].rowSpan === 2, 'not merged'); }],
   ['table', 'splitCell', 'splits a merged cell again', async () => { const t = await tableDoc(); await exec('mergeRight'); caretAt(t.rows[1].cells[0], 0); await exec('splitCell'); expect(t.rows[1].cells.length === 3 && t.rows[1].cells[0].colSpan === 1, 'not split'); }],

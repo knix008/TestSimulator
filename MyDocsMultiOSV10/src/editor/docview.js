@@ -12,6 +12,7 @@ import { escapeHtml } from '../ui/dom.js';
 import { tableEdgeAt, dragTableEdge } from './tableresize.js';
 import { movable, dragPicture, placementOf, OBJECT_SELECTOR } from './placement.js';
 import { dragIntoText, dragTable } from './objectmove.js';
+import { caretCell, cellBlock, markCells } from './tables.js';
 import { icon } from '../icons.js';
 import { layoutTabs } from './tabs.js';
 import { styleSheetOf } from './styles.js';
@@ -185,6 +186,7 @@ export class DocView {
   restore(step) {
     this.body.innerHTML = step.body;
     this.notes.innerHTML = step.notes;
+    markCells(this.body, null);
     this.parts = { header: step.header, footer: step.footer, firstHeader: step.firstHeader, firstFooter: step.firstFooter, evenHeader: step.evenHeader ?? '', evenFooter: step.evenFooter ?? '' };
     Object.assign(this.doc, JSON.parse(step.settings));
     this.selectObject(null);
@@ -739,6 +741,57 @@ export class DocView {
     addEventListener('pointerup', up);
   }
 
+  /**
+   * The width (px) a block at `el` has: the page's text column (the page less its margins), or a
+   * narrower box it sits in (a cell, a text box).
+   */
+  textWidth(el) {
+    const p = this.pageSize();
+    let width = p.width - p.left - p.right - (p.inset?.left ?? 0) - (p.inset?.right ?? 0);
+    const holder = el?.parentElement;
+    if (holder && holder !== this.body && holder !== this.notes) {
+      const cs = getComputedStyle(holder);
+      const inner = holder.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+      if (inner > 0) width = Math.min(width, inner);
+    }
+    return width;
+  }
+
+  /** Chooses the block of cells of `table` from cell `a` to cell `b`; the caret stays in `a`. */
+  chooseCells(table, a, b) {
+    const block = cellBlock(table, a, b);
+    markCells(this.body, block.cells);
+    const range = document.createRange();
+    range.selectNodeContents(a.querySelector('p') ?? a);
+    range.collapse(true);
+    getSelection().removeAllRanges();
+    getSelection().addRange(range);
+    return block;
+  }
+
+  /** After a press in `start`: as the pointer goes over other cells of its table, they are chosen. */
+  dragCells(table, start) {
+    let over = start;
+    const move = (e) => {
+      if (!(e.buttons & 1)) return;
+      const cell = document.elementFromPoint(e.clientX, e.clientY)?.closest?.('td, th');
+      if (!cell || cell.closest('table') !== table || cell === over) return;
+      over = cell;
+      document.documentElement.classList.add('choosing-cells');
+      if (cell === start) { markCells(this.body, null); return; }
+      this.chooseCells(table, start, cell);
+    };
+    const up = () => {
+      removeEventListener('pointermove', move);
+      removeEventListener('pointerup', up);
+      if (!document.documentElement.classList.contains('choosing-cells')) return;
+      document.documentElement.classList.remove('choosing-cells');
+      if (over !== start) this.chooseCells(table, start, over);
+    };
+    addEventListener('pointermove', move);
+    addEventListener('pointerup', up);
+  }
+
   /** Moves the selected object behind or in front of the text by (dx, dy) pt (the arrow keys). */
   nudgeObject(dx, dy) {
     const el = this.object;
@@ -806,6 +859,22 @@ export class DocView {
         return;
       }
       if (this.editingPart && !this.editingPart.el.contains(event.target)) { this.finishPartEdit(); }
+      // Cells: a drag from one cell to another chooses the block of cells between them, and so
+      // does Shift+click from the caret's cell (a new press lets them go).
+      if (event.button === 0) {
+        markCells(this.body, null);
+        const cell = event.target.closest?.('td, th');
+        if (cell && this.body.contains(cell) && !event.target.closest('img, .shape, .math')) {
+          const table = cell.closest('table');
+          const from = event.shiftKey ? caretCell(this.body) : null;
+          if (from && from.table === table && from.cell !== cell) {
+            event.preventDefault();
+            this.chooseCells(table, from.cell, cell);
+            return;
+          }
+          this.dragCells(table, cell);
+        }
+      }
       const object = event.target.closest?.('.doc-body img, .doc-notes img, .doc-body .shape, .doc-body .math, .sheet-part.editing img') ?? this.behindAt(event);
       this.selectObject(object ?? null);
       if (!object || event.button !== 0) return;
@@ -843,6 +912,19 @@ export class DocView {
     });
     this.el.addEventListener('pointerleave', () => this.showTableHandle(null));
     this.body.addEventListener('input', () => this.showTableHandle(null));
+    // Typing lets chosen cells go; Delete or Backspace empties them.
+    this.body.addEventListener('keydown', (event) => {
+      if (['Shift', 'Control', 'Alt', 'Meta', 'ContextMenu'].includes(event.key) || event.ctrlKey || event.metaKey) return;
+      const chosen = [...this.body.querySelectorAll('.cell-selected')];
+      if (!chosen.length) return;
+      if ((event.key === 'Delete' || event.key === 'Backspace') && chosen.length > 1) {
+        event.preventDefault();
+        for (const cell of chosen) cell.innerHTML = '<p><br></p>';
+        this.hooks.onInput?.(this.body, 'table');
+        return;
+      }
+      markCells(this.body, null);
+    });
     // Objects are moved by the editor's own drag (above), never the browser's.
     this.body.addEventListener('dragstart', (event) => { if (event.target.closest?.(OBJECT_SELECTOR)) event.preventDefault(); });
     // A tick in a check list.
@@ -928,6 +1010,7 @@ export function cleanHtml(root) {
   for (const el of copy.querySelectorAll('span[data-tab]')) { el.removeAttribute('style'); el.removeAttribute('data-leader'); }
   for (const el of copy.querySelectorAll('[contenteditable]')) el.removeAttribute('contenteditable');
   for (const el of copy.querySelectorAll('.object-selected')) el.classList.remove('object-selected');
+  for (const el of copy.querySelectorAll('.cell-selected')) el.classList.remove('cell-selected');
   for (const el of copy.querySelectorAll('li > input[type="checkbox"]')) el.setAttribute('disabled', '');
   for (const el of copy.querySelectorAll('[class=""]')) el.removeAttribute('class');
   for (const el of copy.querySelectorAll('a[title]')) el.removeAttribute('title');

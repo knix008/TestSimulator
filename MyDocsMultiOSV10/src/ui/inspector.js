@@ -115,7 +115,7 @@ function tableSection(at) {
     row('cellShading', t('insp.cellShading'), color('cellShading', fmt.rgbToHex(at.cell.style.backgroundColor))),
     row('valignMiddle', t('insp.cellAlign'), seg('cellAlign', at.cell.style.verticalAlign || 'top', [['top', 'valignTop', t('valign.top')], ['middle', 'valignMiddle', t('valign.middle')], ['bottom', 'valignBottom', t('valign.bottom')]])),
     row('textTool', t('insp.caption'), text('tableCaption', table.querySelector('caption')?.textContent ?? '')),
-    buttons([['rowAbove', 'rowAbove', t('cmd.rowAbove')], ['rowBelow', 'rowBelow', t('cmd.rowBelow')], ['colLeft', 'colLeft', t('cmd.colLeft')], ['colRight', 'colRight', t('cmd.colRight')], ['deleteRow', 'rowDelete', t('cmd.deleteRow')], ['deleteCol', 'colDelete', t('cmd.deleteCol')], ['mergeRight', 'mergeCells', t('cmd.mergeRight')], ['splitCell', 'splitCell', t('cmd.splitCell')], ['sortAsc', 'sortRows', t('cmd.sortAsc')], ['deleteTable', 'tableDelete', t('cmd.deleteTable')]]),
+    buttons([['rowAbove', 'rowAbove', t('cmd.rowAbove')], ['rowBelow', 'rowBelow', t('cmd.rowBelow')], ['colLeft', 'colLeft', t('cmd.colLeft')], ['colRight', 'colRight', t('cmd.colRight')], ['deleteRow', 'rowDelete', t('cmd.deleteRow')], ['deleteCol', 'colDelete', t('cmd.deleteCol')], ['mergeCells', 'mergeCells', t('cmd.mergeCells')], ['mergeRight', 'mergeCells', t('cmd.mergeRight')], ['splitCell', 'splitCell', t('cmd.splitCell')], ['sortAsc', 'sortRows', t('cmd.sortAsc')], ['deleteTable', 'tableDelete', t('cmd.deleteTable')]]),
   ].join(''));
 }
 

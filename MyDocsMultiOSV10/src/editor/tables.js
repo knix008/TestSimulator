@@ -13,6 +13,20 @@ export function tableHtml(rows, cols, { header = true, style = 'header' } = {}) 
   return `<table class="grid" data-borders="grid" data-style="${style}">${body}</table>`;
 }
 
+/** Makes `table` `width` px wide (fixed), its columns all alike, as Word makes a new table. */
+export function fitTableWidth(table, width) {
+  const cols = Math.max(1, ...[...table.rows].map((row) => [...row.cells].reduce((n, cell) => n + cell.colSpan, 0)));
+  const each = Math.floor((width * 0.75 / cols) * 10) / 10;
+  let group = table.querySelector(':scope > colgroup');
+  if (!group) {
+    group = document.createElement('colgroup');
+    table.prepend(group);
+  }
+  group.innerHTML = Array.from({ length: cols }, () => `<col style="width:${each}pt">`).join('');
+  table.style.width = `${(each * cols).toFixed(1)}pt`;
+  table.style.tableLayout = 'fixed';
+}
+
 /** The cell and table that hold the caret. */
 export function caretCell(root) {
   const range = selectionRange();
@@ -183,6 +197,85 @@ export function mergeCells(root, dir = 'right') {
   return true;
 }
 
+// ───────────────────────── a block of cells chosen with the mouse (drag, or Shift+click)
+
+/**
+ * The block of cells from cell `a` to cell `b` of `table`: the rectangle of slots between them,
+ * grown until no merged cell sticks out of it. { r0, c0, r1, c1, cells } (cells in document order).
+ */
+export function cellBlock(table, a, b) {
+  return blockAround(table, [a, b]);
+}
+
+/** The smallest block of `table` that holds every cell of `list` whole (see cellBlock). */
+function blockAround(table, list) {
+  const grid = gridOf(table);
+  const at = list.map((cell) => ({ cell, ...position(grid, cell) }));
+  let r0 = Math.min(...at.map((p) => p.r));
+  let c0 = Math.min(...at.map((p) => p.c));
+  let r1 = Math.max(...at.map((p) => p.r + p.cell.rowSpan - 1));
+  let c1 = Math.max(...at.map((p) => p.c + p.cell.colSpan - 1));
+  for (let grown = true; grown;) {
+    grown = false;
+    for (let r = r0; r <= r1; r += 1) {
+      for (let c = c0; c <= c1; c += 1) {
+        const cell = grid[r]?.[c];
+        if (!cell) continue;
+        const p = position(grid, cell);
+        const next = [Math.min(r0, p.r), Math.min(c0, p.c), Math.max(r1, p.r + cell.rowSpan - 1), Math.max(c1, p.c + cell.colSpan - 1)];
+        if (next[0] !== r0 || next[1] !== c0 || next[2] !== r1 || next[3] !== c1) { [r0, c0, r1, c1] = next; grown = true; }
+      }
+    }
+  }
+  const inside = new Set();
+  for (let r = r0; r <= r1; r += 1) for (let c = c0; c <= c1; c += 1) if (grid[r]?.[c]) inside.add(grid[r][c]);
+  const cells = [...table.querySelectorAll('td, th')].filter((cell) => inside.has(cell));
+  return { r0, c0, r1, c1, cells };
+}
+
+/** Shows `cells` as chosen (null or an empty list: none in `root`). */
+export function markCells(root, cells) {
+  for (const cell of root.querySelectorAll('.cell-selected')) {
+    cell.classList.remove('cell-selected');
+    if (!cell.classList.length) cell.removeAttribute('class');
+  }
+  for (const cell of cells ?? []) cell.classList.add('cell-selected');
+}
+
+/**
+ * Merges the chosen block of cells (several rows and columns) into its top-left cell: their text
+ * goes into it, one paragraph after another. Rows left with no cell of their own go away.
+ */
+export function mergeSelection(root) {
+  const at = caretCell(root);
+  const chosen = at ? [...at.table.querySelectorAll('.cell-selected')] : [];
+  if (chosen.length < 2) return false;
+  const table = at.table;
+  const { r0, c0, r1, c1, cells } = blockAround(table, chosen);
+  const grid = gridOf(table);
+  const first = grid[r0][c0];
+  const empty = (cell) => !cell.textContent.trim() && !cell.querySelector('img, table, .shape, .math, .field');
+  if (empty(first)) first.replaceChildren();
+  for (const cell of cells) {
+    if (cell === first) continue;
+    if (!empty(cell)) first.append(...cell.childNodes);
+    cell.remove();
+  }
+  if (!first.childNodes.length) first.innerHTML = '<p><br></p>';
+  first.rowSpan = r1 - r0 + 1;
+  first.colSpan = c1 - c0 + 1;
+  // A row whose every slot is now covered from above has no cells: the cells over it get shorter.
+  for (let i = table.rows.length - 1; i >= 0; i -= 1) {
+    const row = table.rows[i];
+    if (row.cells.length) continue;
+    for (const cell of new Set(gridOf(table)[i] ?? [])) if (cell && cell.rowSpan > 1) cell.rowSpan -= 1;
+    row.remove();
+  }
+  markCells(root, null);
+  caretInto(first);
+  return true;
+}
+
 /** Splits a merged cell back into single cells. */
 export function splitCell(root) {
   const at = caretCell(root);
@@ -284,6 +377,8 @@ export function setCellAlign(root, valign) {
 export function selectedCells(root, at = caretCell(root)) {
   const range = selectionRange();
   if (!at) return [];
+  const chosen = [...at.table.querySelectorAll('.cell-selected')];
+  if (chosen.length) return chosen;
   if (!range || range.collapsed) return [at.cell];
   const cells = [...at.table.querySelectorAll('td, th')].filter((cell) => range.intersectsNode(cell));
   return cells.length ? cells : [at.cell];

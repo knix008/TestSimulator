@@ -282,10 +282,14 @@ In the right panel you can set:
 
 ![A table and the menu of a cell](images/en/table.png)
 
+**Making a table:** the ▾ beside the toolbar's table button opens a grid of squares. Press on the first square and drag to the number of rows and columns you want, then let go (or point and click): a table of that size goes in. The squares light up as you go and the size shows above ("3 × 4 table"); the grid grows when you reach its edge (up to 20 × 20). The arrow keys and Enter choose too. **Table…** under the grid asks for the numbers. A new table **fills the page width less its margins**, its columns all alike.
+
+**Choosing and merging cells:** drag from one cell to another to choose the block of cells between them (they are shaded), or Shift+click a cell to choose from the caret's cell to it. A merged cell in the way widens the block to take it whole. With cells chosen, **Merge cells** (Table menu, right-click → Table, right panel) makes the rows and columns one cell, keeping each cell's text inside it in turn. Delete empties the chosen cells. Word and OpenDocument files keep the merged cells.
+
 With the caret in a table, the **Table** menu and the right panel can:
 
 - Insert rows above or below, and columns left or right. Delete a row, a column or the whole table.
-- Merge a cell with the one to its right or below. Split a cell.
+- Merge the chosen cells, or a cell with the one to its right or below. Split a cell.
 - Sort by the caret's column, ascending or descending. Numbers sort as numbers.
 - Set the table style (plain, grid, striped, header, dark, colourful, minimal), borders, cell shading, vertical alignment and column widths.
 - Size: dragging a border inside the table changes only the columns beside it (or that row). Dragging the table's **outer border** — its right edge, its bottom edge or the bottom-right corner — makes the whole table larger or smaller, and every column and row changes in the same proportion.
