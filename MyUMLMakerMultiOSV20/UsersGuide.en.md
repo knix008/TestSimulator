@@ -87,9 +87,13 @@ Pick a template tile on the start page or **File › New from template**. Each t
 
 Every diagram outside UML (ER, flowchart, data flow, SysML, BPMN, C4, mind map, wireframe, cloud, network, Gantt, WBS, timeline, ArchiMate, story map, customer journey, JSON, YAML, EBNF, regex) has an **Icon…** tool at the top of its toolbox. It opens the icon window; the icon you choose goes in the middle of what you see.
 
-- **100 built-in icons**: ten each of People · Devices · Network & Cloud · Data & Files · Security · Communication · Business & Finance · Transport & Places · Nature & Science · Symbols & Status. Type a name in the box at the top to find one.
+- **150 built-in icons**: ten each of People · Devices · Network & Cloud · Data & Files · Security · Communication · Business & Finance · Transport & Places · Nature & Science · Symbols & Status · Interface · Media · Tools & Work · Health & Food · Learning & Leisure. The window shows them all without scrolling: each group's name above its row of ten, in two columns. Type a name in the box at the top to find one.
+
+![The icon window](docs/images/icon-window.png)
+
 - **My icons**: **+** adds a picture file (PNG, JPG, GIF, WebP, BMP or SVG, up to about 190 KB). You can add 200; the ✕ on an icon removes it from the list. Icons already on a diagram stay.
 - An icon moves and resizes like any shape. **Change Icon** in the **Properties** panel replaces it, and the line colour in the **Style** panel recolours a built-in one.
+- The same icons are in the left panel's [Stencils](#stencils) too, to click or drag in. Stencils work on UML diagrams as well.
 
 ### Diagram colour schemes
 
@@ -227,7 +231,7 @@ A recording of the whole tutorial (71 steps) on auto play. The **Tutorial video*
 - The bar under the picture plays, pauses, seeks, sets the volume and goes full screen. `Space` plays/pauses, `←`/`→` jump 5 seconds, `F` toggles full screen.
 - The bar at the top: **Go to chapter** (the chapters with their start times), **Playback speed** (0.5× – 2×), **Full screen**, 한국어/English (the language of the chapter names) and **Open in player** (the system's default video player).
 - The list on the right holds the chapters and steps with their times; click one to play from there. The current chapter is marked, and the strip under the video shows where each chapter starts.
-- The video is `docs/video/MyUMLMaker-Tutorial.mp4` in the installation folder. Without it the window says "The tutorial video has not been made yet. Run npm run tutorial:video to make it."
+- The video is `docs/video/MyUMLMaker-Tutorial.mp4` in the installation folder. Without it the window says "The tutorial video has not been made yet. Run cargo xtask tutorial video to make it."
 
 ## The screen
 
@@ -342,7 +346,7 @@ In right-click menus too, resting the pointer on a row marked ▸ opens its subm
 
 ### Pop-up windows
 
-Menus, the colour picker, settings, find, code generation, print preview and similar windows open as separate small windows in the desktop app. `Esc` closes a menu (the innermost open submenu first), and the arrow keys move between its items. Submenus open beside their row inside the same menu window. Long tasks (opening, saving, building a PDF, generating code and so on) show a progress window.
+Menus, the colour picker, settings, find, code generation, print preview and similar windows open as separate small windows in the desktop app. The window itself moves in 3D as it opens and closes (choose the effect in [Screen changes and popup effects](#screen-changes-and-popup-effects)). `Esc` closes a menu (the innermost open submenu first), and the arrow keys move between its items. Submenus open beside their row inside the same menu window. Long tasks (opening, saving, building a PDF, generating code and so on) show a progress window.
 
 ## Models and diagrams
 
@@ -462,6 +466,8 @@ On the **Tags & constraints** tab, **Add tag** adds a name, a kind (String · Bo
 
 ![The toolbox](docs/tutorial/images/13-toolbox.jpg)
 
+The **Tools | Stencils** switch at the top of the left panel swaps the toolbox and the [Stencils](#stencils). Your choice is kept for the next start.
+
 The toolbox shows the tools for the kind of the current diagram. Opening a diagram of another type changes the toolbox to that type's tools. The diagram kind is at the top, with the **Find a tool** box and the **Pointer** tool under it. Clicking a tool group header (for example Classes · Relationships · Annotations) collapses or expands it; the number next to the header is the number of tools. The **Icons only** button in the header hides the names and packs the icons closely.
 
 | Kind of tool | How to use it |
@@ -472,6 +478,53 @@ The toolbox shows the tools for the kind of the current diagram. Opening a diagr
 - After creating, the pointer comes back. Hold `Shift` while creating, or double-click the tool, to keep the tool and make several of the same.
 - `Esc` or `Ctrl+1` goes back to the **Pointer**. Clicking the tool name on the status bar does too.
 - Every diagram has the **Annotations** group: Note · Note Link · Text · Constraint · Frame · Rectangle · Rounded Rectangle · Ellipse · Hyperlink · Image · Free Line.
+- Every diagram has the **Input Tools** group as well (see [Input tools](#input-tools)).
+
+### Stencils
+
+![The Stencils panel](docs/images/stencils-panel.png)
+
+**Stencils** are ready-made pictures for a diagram. The **Stencils** button at the top of the left panel shows them, on every kind of diagram.
+
+| Group | Contents |
+|---|---|
+| **Shapes** (60) | Basic Shapes 15 · Stars & Bursts 10 · Block Arrows 10 · Symbols 10 · 3D & Objects 10 · Callouts 5 |
+| **Emoji** (240) | Smileys · People & Hands · Nature & Animals · Food & Drink · Activities · Travel & Places · Objects · Symbols, 30 each |
+| **Icons** (150) | The 15 groups of [Icons on a diagram](#icons-on-a-diagram) |
+| **My pictures** | ICO, BMP, PNG, GIF, AVIF, WEBP, SVG and JPEG files added with **Add picture…** |
+
+- Click a group header to fold or unfold it. **Expand all** and **Collapse all** in the header change them all; the open groups are remembered.
+- The cells are all one size on a five-column grid, and every built-in group is a multiple of five, so each row is full.
+- Type a Korean or English name, or a group name, in **Find a stencil** to keep only the matches.
+- **Click** a stencil to place it in the middle of what you see, or **drag** it to where you drop it.
+- **Shapes are drawn in the diagram's colour scheme**: a fill tinted with the scheme's accent, and lighter and darker faces for the side of a cube or the top of a cylinder. Changing the scheme recolours them; only a shape whose fill you set in **Style** keeps its colour. Shapes hold text, and **Shape** in **Properties** turns one into another.
+- **My pictures**: large pictures are kept as a 256 px PNG (SVG as it is). The ✕ on a picture takes it out of the list; pictures already on a diagram stay.
+
+![A diagram with stencils](docs/images/stencils-diagram.png)
+
+### Input tools
+
+![The input tools](docs/images/input-tools.png)
+
+The toolbox's **Input Tools** group has 13 tools for notes and explanations on a diagram. Each starts with a sample text; double-click to edit it. Select one and its fields appear in the **Properties** panel on the right; a change redraws it at once and can be undone (`Ctrl+Z`).
+
+| Tool | Fields |
+|---|---|
+| **Callout** | **Style**: Rectangle · Rounded · Oval · Thought · Line, **Tail**: Bottom left · Bottom · Bottom right · Left · Right · Top · None |
+| **Sticky Note** | **Colour**: Colour scheme · Yellow · Orange · Pink · Purple · Blue · Green · Grey |
+| **Heading** | **Level**: Heading 1 · 2 · 3, **Rule below** |
+| **List** | **Markers**: Bullets · Numbers · Check boxes · Dashes · Letters (one item per line, `[x]` for a ticked box) |
+| **Table** | **Header row** · **Header column** (a line per row, cells split by a vertical bar or a tab) |
+| **Code Block** | **Line numbers** (monospaced font) |
+| **Badge** | **Colour** (as for the sticky note) |
+| **Quote** | **Source** |
+| **Divider** | **Line**: Solid · Dashed · Dotted · Double |
+| **Progress Bar** | **Progress (%)** 0–100, **Show percentage** |
+| **Rating** | **Rating** 0–10 (in halves, half stars), **Stars** 3–10 |
+| **Emoji** | **Emoji** (type any emoji) |
+| **Shape** | **Shape** (one of the 55 stencil shapes) |
+
+Text colour, font, line colour, fill and the other common formats are in the **Style** panel as for any element. Every field is saved in `.myuml` and in StarUML `.mdj`.
 
 ### Creating elements
 
@@ -1348,6 +1401,31 @@ In **Settings › Font** set the **Font** (from the fonts installed on the syste
 
 **View › Show** shows or hides the **Toolbox** (`Ctrl+Shift+1`) · **Model Explorer & editors** (`Ctrl+Shift+2`) · **Problems panel** (`Ctrl+J`) · **Status bar**. The panel widths, the height shared by the Model Explorer and the editors, **Icons only** in the toolbox and **Sort by name** in the Model Explorer are remembered for the next start. Right-clicking a panel, the toolbar or the menu bar also shows the panel menu.
 
+### Screen changes and popup effects
+
+![A screen change](docs/images/screen-change.png)
+
+Opening a project from the start page, or going back with the **Start** button, changes the two screens in 3D. Popup windows (settings, confirmation, error, menus, find …) move in 3D as they open and close too — the **window itself** moves, not only what is inside it, and it leaves the opposite way.
+
+There are 13 effects: Card flip · Flip up · Cube · Cube up · Carousel · Door · Swing · Page turn · Fold · Zoom · Tilt · Spin · Slide, plus **Random** (another each time) and **None** (no movement).
+
+![Settings › Screen change](docs/images/settings-screen-change.en.png)
+
+**Settings › Screen change**:
+
+| Item | Contents |
+|---|---|
+| **Effect** | The 15 above; a click plays it in the preview on the right |
+| **Speed** · **Duration** | Very slow · Slow · Normal · Fast · Very fast, or milliseconds with −/+ (200–2000) |
+| **Ease** | Smooth · Ease in and out · Snappy · Spring · Linear |
+| **Depth** | Near · Normal · Far (the 3D perspective) |
+| **Going back** | Also moves (the other way) when going back to the start page |
+| **Preview** | Plays the chosen effect again in the small picture |
+
+![Settings › Popups](docs/images/settings-popups.en.png)
+
+**Settings › Popups** has the same items (duration 100–1200 ms) and an **Each popup** list for choosing another effect for Settings, About, Confirm, Error, Menu and every other popup. **Same as all** follows the effect chosen above, and the **All the same** button puts back every popup you changed.
+
 ### The Settings window
 
 ![Settings](docs/tutorial/images/66-settings.jpg)
@@ -1361,6 +1439,8 @@ In **Settings › Font** set the **Font** (from the fonts installed on the syste
 | **Theme** | Dark · light · custom themes, System setting |
 | **Font** | Program font, size, weight, style, row height and zoom, with a preview |
 | **Background** | The moving background and the background image |
+| **Screen change** | The 3D change between the start page and the editor ([Screen changes and popup effects](#screen-changes-and-popup-effects)) |
+| **Popups** | The 3D effect of popup windows opening and closing, per popup if you like ([Screen changes and popup effects](#screen-changes-and-popup-effects)) |
 | **Diagram** | The table below |
 | **Database** | See [Database storage](#database-storage) |
 | **Recent** | The recent files and recent folders lists, removing one or all |

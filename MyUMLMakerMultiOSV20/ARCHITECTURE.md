@@ -32,7 +32,7 @@
 
 | 경로 | 역할 |
 |---|---|
-| `src/domain/` | UI와 무관한 순수 로직 (Node에서 단위 테스트) |
+| `src/domain/` | UI와 무관한 순수 로직 (xtask가 헤드리스 브라우저에서 단위 테스트) |
 | `├ meta.js` | 메타모델: 요소 타입 316개(`TYPES`, 다이어그램 타입 포함, UML 2와 ERD · 순서도 · DFD · SysML · BPMN · C4 · 마인드맵(관계선 `MMRelationship` · 경계 `MMBoundary` 포함) · 와이어프레임 · 클라우드 · 간트·WBS·타임라인 · ArchiMate · 네트워크 · 애자일·UX(`UXModel`, 스토리 맵 `US*`, 고객 여정 `CJ*`) · JSON·YAML·EBNF·정규식), 다이어그램 40종(`DIAGRAM_TYPES`, `DIAGRAM_FAMILIES` 15계열), 요구사항 속성 값(`REQUIREMENT_KINDS` · `REQUIREMENT_STATUSES` · `REQUIREMENT_PRIORITIES` · `VERIFY_METHODS`), 타입별 필드(속성 패널을 만듦), 자식이 들어갈 컬렉션(`collectionFor`), 모델 없는 주석 뷰(`VIEW_ONLY`), 뷰의 `shape` |
 | `├ model.js` | 프로젝트 트리와 모든 모델 편집: id(`newId`), `$ref` 참조, 색인(`buildIndex`), 요소·다이어그램 추가/삭제/이동, 관계 끝, 뷰 생성(`createNodeView`/`createEdgeView`), 찾기, 통계, 복제(`cloneWithNewIds`) |
 | `├ edit.js` | 모델과 뷰를 함께 바꾸는 편집: 도구로 요소+뷰 만들기(알맞은 소유자 찾기), 두 뷰 사이 관계 그리기, 기존 요소 보이기, 관련 클래스 빠른 추가(`RELATED`), 이동·맞춤·분배·같은 크기·순서, 패키지에 놓으면 소유자 바꾸기 |
@@ -71,17 +71,20 @@
 | `src/i18n/ko.js`, `en.js`, `i18n.js` | UI 문자열(키는 두 파일이 같음) |
 | `src/themes.js`, `icons.js`, `icons-uml.js`, `flags.js`, `stepper.js` | 테마(라이트 20·다크 20·시스템·사용자 정의), SVG 아이콘(모델 요소·다이어그램 아이콘은 `icons-uml.js`), 국기, `[−] 값 [+]` 숫자 입력 |
 | `src-tauri/` | Rust 백엔드, `tauri.conf.json`(번들·파일 연결·리소스), `windows/hooks.nsh`, `linux/`(MIME·postinst·postrm), `Info.plist` |
-| `scripts/` | `test.mjs`(테스트 러너), `build.mjs`(설치 파일), `start.mjs`, `build-docs.mjs`(문서 HTML), `render-icons.mjs`, `make-samples.mjs`, `tutorial-capture.mjs` |
-| `.gitignore` | 의존성, 빌드·설치 결과, 튜토리얼 동영상, 테스트 결과, 로컬 DB 접속 정보를 저장소에서 뺌 (`package-lock.json` · `Cargo.lock`은 커밋) |
+| `xtask/` | 프로젝트 도구(Rust, `cargo xtask …` — [빌드와 도구](#빌드와-도구)). `src/`: `main.rs`(명령), `tasks.rs`(start · build · clean · tutorial), `web.rs`(웹 빌드), `docs.rs`(Markdown → HTML), `pictures.rs`(아이콘, resvg), `serve.rs`(정적 서버), `host.rs`(페이지가 부르는 `/__host/` 호출), `runner.rs`(헤드리스 Edge/Chrome에서 작업 페이지 실행), `test/`(분류별 실행, 요약), `report.rs` · `spinner.rs`(색 출력). `page/`: `runner.html` · `runner.js`(작업: 테스트 폴더 · E2E · 설치 훅 · 예제 · 튜토리얼), `jobs/`, `node/`(테스트가 쓰는 `node:fs` · `node:test` 같은 모듈을 `/__host/` 위에 구현) |
+| 루트 스크립트 | `run` · `run-web` · `build-win` · `build-mac` · `build-linux` · `build-web` · `build-all` · `test` · `clean`(`.cmd`는 CRLF, `.sh`는 LF — `.gitattributes`). `clean`은 Rust 없이 폴더를 직접 지움 |
+| `.gitignore` | 빌드·설치 결과, 테스트 결과, 로컬 DB 접속 정보를 저장소에서 뺌 (`Cargo.lock`은 커밋) |
 | `test/` | `unit/`(도메인·렌더링·내보내기), `conformance/`(StarUML · Enterprise Architect · PlantUML 기능 점검표), `static/`(패키징·문서), `e2e/`(`cdp.mjs`, `harness.mjs`, `web.harness.mjs`, 스위트, `align-check.mjs`, `clip-check.mjs`, `dialogs.ps1`), `db_integration.rs` |
-| `docs/` | 생성된 HTML 설명서와 `tutorial/`(튜토리얼 문서·그림) — `npm run build:docs` / `tutorial:docs`가 만듦 |
+| `docs/` | 생성된 HTML 설명서, `images/`(설명서 그림 — 스텐실 · 입력 도구 · 아이콘 창 · 화면 전환 · 설정; E2E 시험이 실제 창에서 다시 찍음), `tutorial/`(튜토리얼 문서·그림) — `cargo xtask docs` / `cargo xtask tutorial docs`가 만듦 |
 | `src/domain/samples/` | 시작 페이지의 예제 40개: `kit.js`(다이어그램 하나를 짧게 쓰는 도구, 실제 크기로 자동 배치), `business.js` · `finance.js` · `systems.js` · `planning.js`(내용, 글은 `'한국어|English'`), `index.js`(`SAMPLE_PROJECTS` · `SAMPLE_GROUPS`) |
-| `src/domain/iconlib.js` | 다이어그램 아이콘 100개와 내 아이콘(`localStorage`). 파일에는 id와 그림 데이터 URL만 저장(마크업 없음) |
+| `src/domain/iconlib.js` | 다이어그램 아이콘 150개(15묶음 × 10)와 내 아이콘(`localStorage`). 파일에는 id와 그림 데이터 URL만 저장(마크업 없음) |
+| `src/domain/stencils.js`, `src/render/shapes-stencil.js` | 스텐실(도형 55 + 말풍선 5 · 이모티콘 240 · 아이콘 · 내 그림)과 입력 도구 13종 — [스텐실과 입력 도구](#스텐실과-입력-도구) |
+| `src/ui/transition.js` | 3D 화면 전환과 팝업 효과 — [화면 전환과 팝업 효과](#화면-전환과-팝업-효과) |
 | `src/render/diagram-themes.js` | 다이어그램 색 구성 40가지(`DIAGRAM_THEMES`, 밝은 20 · 어두운 20) |
 | `src/ui/tooltip.js` | 빠른 툴팁: `title`을 잠시 `data-tip`으로 옮겨 브라우저 툴팁을 막고 0.1초 뒤 상자를 띄움 |
 | `src-tauri/src/printing.rs` | 프린터 목록(`EnumPrintersW`), 바로 인쇄(WebView2 `ICoreWebView2_16.Print`), 시험용 PDF. Windows 외에는 목록이 비어 시스템 창을 씀 |
 | `src/icon-tones.js` | 아이콘마다의 색: 뜻이 있으면 뜻대로(삭제는 빨강), 모델 요소는 이름에서 정해진 색. 색상값은 `styles.css`의 `--tone-*`(밝은·어두운 테마) |
-| `samples/` | 예제(`<id>.ko.myuml` · `<id>.en.myuml` 40쌍, `online-shop.*.mdj`, `shop-domain.*.mfj`, `class-model.*.mumlt`, `staruml-sample.mdj`) — `npm run samples`로 생성, 설치 파일에 포함 |
+| `samples/` | 예제(`<id>.ko.myuml` · `<id>.en.myuml` 40쌍, `online-shop.*.mdj`, `shop-domain.*.mfj`, `class-model.*.mumlt`, `staruml-sample.mdj`) — `cargo xtask samples`로 생성, 설치 파일에 포함 |
 
 ## 모델링 엔진
 
@@ -190,8 +193,8 @@
 
 - **데스크톱**: `open_doc_window`(lib.rs, `DOC_KINDS`에 있는 것만)가 라벨 `doc-guide` · `doc-tutorial` · `doc-video`의 보통 창(시스템 제목 표시줄, 크기 조절·최대화, 소유되지 않아 작업 표시줄 단추가 따로)을 만듭니다. 이미 있으면 그 창을 앞으로 가져옵니다(문서마다 창 하나). 페이지가 그린 뒤 `popup_ready`로 보이고(4초 안에 신호가 없어도 보임), 제목은 `MyUMLMaker — <문서 이름>`, 위치·크기는 `window_state.rs`로 `window-state.doc-<kind>.json`에 기억합니다. 주 창이 없어지면 `exit(0)`이라 함께 닫힙니다. 권한은 `capabilities/default.json`의 `doc-*`.
 - **문서**: `docs/<문서>(.en).html`을 프레임에 띄우고(앱 페이지와 같은 출처 — 데스크톱은 앱 자원, 웹은 `public/docs/`), 문서 쪽의 위쪽 막대를 숨기고 앱 테마 색을 CSS 변수로 넣습니다. 막대: `h2[id]` · `h3[id]`로 만든 장 목록(스크롤하면 지금 장 표시), 한국어/English, 찾기(`Ctrl+F`, CSS Custom Highlight API로 모든 곳 표시, `Enter`/`Shift+Enter`/`F3`), 인쇄, 브라우저로 열기(`open_document`), 문서 안의 웹 링크는 `open_external`.
-- **동영상**: `tutorial_video`가 설치된 `docs/video/MyUMLMaker-Tutorial.mp4`(개발 중에는 소스 폴더의 것, 테스트는 `MYUMLMAKER_TUTORIAL_VIDEO`)의 경로를 asset 프로토콜 범위에 넣고 옆의 `.json`(장 목록)과 함께 돌려줍니다. 페이지는 `convertFileSrc`로 `<video controls>`에 넣고, 속도(0.5–2×), 전체 화면(OS 창도 `setFullscreen`), 장 목록·장 눈금 띠, `Space` · `←/→` · `F` 키를 둡니다. 파일이 없으면 "튜토리얼 동영상이 아직 없습니다. npm run tutorial:video 로 만들 수 있습니다."
-- **웹**: `index.html?viewer=<kind>&lang=<ko|en>`을 이름 붙은 새 탭(`myumlmaker-doc-<kind>`, 다시 고르면 그 탭)으로 엽니다. 동영상은 `public/docs/video/`에 있을 때만(`npm run build:docs -- --with-video`) 재생합니다.
+- **동영상**: `tutorial_video`가 설치된 `docs/video/MyUMLMaker-Tutorial.mp4`(개발 중에는 소스 폴더의 것, 테스트는 `MYUMLMAKER_TUTORIAL_VIDEO`)의 경로를 asset 프로토콜 범위에 넣고 옆의 `.json`(장 목록)과 함께 돌려줍니다. 페이지는 `convertFileSrc`로 `<video controls>`에 넣고, 속도(0.5–2×), 전체 화면(OS 창도 `setFullscreen`), 장 목록·장 눈금 띠, `Space` · `←/→` · `F` 키를 둡니다. 파일이 없으면 "튜토리얼 동영상이 아직 없습니다. cargo xtask tutorial video 로 만들 수 있습니다."
+- **웹**: `index.html?viewer=<kind>&lang=<ko|en>`을 이름 붙은 새 탭(`myumlmaker-doc-<kind>`, 다시 고르면 그 탭)으로 엽니다. 동영상은 웹 빌드에 넣었을 때만(`cargo xtask web --with-video`) 재생합니다.
 - **튜토리얼 중**: 녹화에 찍히도록 같은 페이지를 주 창 안의 프레임(`.web-popup-doc`)으로 띄웁니다(`popups.inline`).
 
 ## 플랫폼 경계
@@ -251,46 +254,70 @@ Rust 패닉 훅이 메시지·위치·스레드·백트레이스를 데이터 �
 | `NSIS_HOOK_PREUNINSTALL` | 템플릿이 키를 지우기 전에 `StartMenuFolder`를 읽어 둠 |
 | `NSIS_HOOK_POSTUNINSTALL` | 업데이트(`/UPDATE`)가 아니면 그 폴더의 설명서 바로가기, 우리 앱을 가리키는 앱 바로가기, 빈 폴더 삭제 |
 
-훅 파일은 `installer.nsi` 맨 위(템플릿의 `Var PassiveMode/UpdateMode`, `DeleteAppDataCheckboxState`, `!define BUNDLEID` 따위보다 앞)에서 `!include`되므로, 그 안의 `Function`은 자기 `!define /IfNDef MUM_*`(경로·키)와 자기 `Var`만 씁니다. 훅 매크로는 Section 안에서 펼쳐지므로 템플릿 것을 써도 됩니다. `MUM_*` 정의는 미리 바꿀 수 있어, `test/installer/hooks-test.nsi`가 가짜 설치본·가짜 데이터 폴더·`HKCU\Software\MyUMLMakerHookTest`로 같은 함수를 조용히 돌리고 질문의 답은 `MessageBox /SD`(`MUM_SD_REINSTALL`, `MUM_SD_ASK`, `MUM_SD_RUNNING`)로 줍니다(`test/installer/hooks-cases.mjs`, `npm test -- --installer`). 실제 설치 프로그램은 개발 기계에서 돌리지 않습니다.
+훅 파일은 `installer.nsi` 맨 위(템플릿의 `Var PassiveMode/UpdateMode`, `DeleteAppDataCheckboxState`, `!define BUNDLEID` 따위보다 앞)에서 `!include`되므로, 그 안의 `Function`은 자기 `!define /IfNDef MUM_*`(경로·키)와 자기 `Var`만 씁니다. 훅 매크로는 Section 안에서 펼쳐지므로 템플릿 것을 써도 됩니다. `MUM_*` 정의는 미리 바꿀 수 있어, `test/installer/hooks-test.nsi`가 가짜 설치본·가짜 데이터 폴더·`HKCU\Software\MyUMLMakerHookTest`로 같은 함수를 조용히 돌리고 질문의 답은 `MessageBox /SD`(`MUM_SD_REINSTALL`, `MUM_SD_ASK`, `MUM_SD_RUNNING`)로 줍니다(`test/installer/hooks-cases.mjs`, `cargo xtask test --installer`). 실제 설치 프로그램은 개발 기계에서 돌리지 않습니다.
 
-`tauri.conf.json`: 현재 사용자 설치, 언어 선택(Korean/English), `.myuml`/`.mumlt` 파일 연결, 리소스로 문서 아이콘·`docs/`(HTML 설명서·튜토리얼·그림·`UsersGuide.md`·`README.md`)·`samples/`. Linux deb/rpm은 `linux/myumlmaker.xml` MIME과 문서 아이콘을 설치하고 `postinst.sh`/`postrm.sh`가 MIME·아이콘 캐시를 갱신합니다. macOS는 `Info.plist`가 문서 타입과 아이콘을 등록합니다.
+`tauri.conf.json`: 현재 사용자 설치, 언어 선택(Korean/English), `.myuml`/`.mumlt` 파일 연결, 리소스로 문서 아이콘·`docs/`(HTML 설명서와 그 그림 `docs/images/`, 튜토리얼 문서·그림, 동영상)·`samples/`. Linux deb/rpm은 `linux/myumlmaker.xml` MIME과 문서 아이콘을 설치하고 `postinst.sh`/`postrm.sh`가 MIME·아이콘 캐시를 갱신합니다. macOS는 `Info.plist`가 문서 타입과 아이콘을 등록합니다.
 
-## 문서 생성
+## 스텐실과 입력 도구
 
-- `scripts/build-docs.mjs`: 의존성 없는 Markdown → HTML 변환기. `UsersGuide.md` · `UsersGuide.en.md` · `docs/tutorial/README*.md`를 `docs/UsersGuide*.html` · `docs/Tutorial*.html`로 만들고(목차, 밝은/어두운 색, 표·코드·그림), `public/docs/`에 복사합니다(웹 빌드가 `./docs/`로 제공).
-- 튜토리얼 캡처(`npm run tutorial:docs` / `tutorial:video`)는 `STEPS`(src/ui/tutorial.js) 순서대로 `docs/tutorial/images/NN-<id>.jpg`를 만들고, 설명서는 그 이름으로 그림을 참조합니다. `tutorial:video`는 자동 재생을 CDP 화면 전송(`Page.startScreencast`)으로 받아 ffmpeg로 `docs/video/MyUMLMaker-Tutorial.mp4`(H.264 · yuv420p · faststart · `-tune stillimage` · CRF 24, 4초마다 키프레임)를 만들고, 페이지 시계로 잰 단계 시작 시각을 `MyUMLMaker-Tutorial.json`(장·단계, 한/영 제목)에 씁니다. `build-docs.mjs --with-video`일 때만 웹 빌드로 복사합니다. 단계를 더하거나 빼면 번호가 바뀌므로 설명서의 그림 참조도 함께 고칩니다.
-- `scripts/make-samples.mjs`는 `templates.js`의 `SAMPLE_FILES`와 `buildTemplate`으로 `samples/`를 다시 만들고(`.myuml`, StarUML 사본 `.mdj`, 도메인 패키지 조각 `.mfj`, 클래스 모델 템플릿 `.mumlt`; 상호 운용 테스트용 `staruml-sample.mdj`는 그대로), `scripts/render-icons.mjs`는 `assets/*.svg`를 헤드리스 Edge/Chrome으로 그려 앱·문서 아이콘과 설치 프로그램 그림을 만듭니다.
+- **데이터** (`src/domain/stencils.js`, 순수 함수): `SHAPE_GROUPS`(5묶음 55도형 — 도형마다 `geometry(b)` → 부분들 `{ d, tone: main|light|dark|none, evenodd }`, 기본 `size`, 글자 상자 `text`(상자의 비율), `clip`), `EMOJI_GROUPS`(8묶음 × 30, 겹침 없음), `CALLOUT_STYLES`(5), `INPUT_TOOLS`(13 뷰 종류), `INPUT_DEFAULTS`(시작 값과 한/영 보기 글), `VIEW_FIELDS`(속성 패널이 보이는 필드와 종류 — select · check · number · text · shape), `cleanViewField`(허용 값만 통과), `stencilSections()`(패널의 섹션 · 묶음 · 항목), `stencilTool(id)`(`shape:` · `callout:` · `emoji:` · `icon:` · `mine:` id → 만들 도구). 파일에는 도형 id · 이모티콘 글자 · 아이콘 id만 저장하고 그리는 코드는 저장하지 않아, 남의 파일이 마크업을 넣을 수 없습니다.
+- **그리기** (`src/render/shapes-stencil.js`): `STENCIL_DRAWINGS`를 `SHAPES`에 합칩니다. 도형은 `accentTones(fill, accent, line, dark)`로 색 구성의 바탕에 강조색(`palette.accent`, 모든 색 구성에 있음)을 섞어 main · light · dark 면을 만들고, 사용자가 채우기를 정했으면(`st.userFill`) 그 색을 씁니다. 대비는 단위 시험이 40개 색 구성 모두에서 확인합니다(면 글자 4.5:1, 다른 면 3:1). `clip`은 뷰에 따라 달라지는 함수일 수 있습니다(말풍선 타원·생각 풍선 → 타원). `STENCIL_FREE`는 맞춤 크기보다 저장된 크기를 따르는 종류입니다.
+- **뷰 종류**는 `meta.js`의 `VIEW_ONLY`(모델 요소 없는 뷰)입니다. 주의: 뷰에 `tail`이나 `head` 필드가 있으면 `isEdgeView`가 선으로 봅니다. 그래서 말풍선 꼬리 필드 이름은 `pointer`입니다. StarUML `.mdj`에는 `VIEW_FIELDS`의 필드가 `STYLE_FLAGS`로 함께 저장됩니다.
+- **패널** (`app.js` `renderToolbox` · `stencilLibraryHtml`): `settings.leftPanelView`(`toolbox` | `stencils`)와 펼친 묶음 `settings.stencilOpen`(정리: 알려진 id 형식만, 겹침 없이, 100개까지). 격자는 다섯 칸 고정(`repeat(5, minmax(0, 1fr))`)이고 기본 묶음 크기는 모두 5의 배수라 줄마다 꽉 찹니다(단위 시험과 웹 E2E가 확인). 누르면 `insertStencil`이 보이는 화면 가운데에, 끌면 놓은 자리에 `createNodeAt`. 내 그림은 SVG는 그대로, 256 px · 96 KB 이하 PNG/JPEG/GIF/WebP는 그대로, 나머지는 256 px PNG로 줄여 `localStorage`에 둡니다.
+- **아이콘 창** (`popup.js` `iconpicker`, 960×660): 16묶음(내 아이콘 포함)을 두 단 8줄로, 묶음마다 10칸 격자 한 줄 — 데스크톱 E2E가 스크롤 없음과 줄 수를 확인하고 `docs/images/icon-window.png`를 찍습니다.
+
+## 화면 전환과 팝업 효과
+
+`src/ui/transition.js`: 효과 13가지(`TRANSITION_MOVES`) + `random` · `none`, 속도 곡선 5(`EASING`), 원근 3(`PERSPECTIVE`), 속도 단계(화면 250–1800 ms, 팝업 150–900 ms). 시작 화면 ↔ 편집 화면은 두 화면을 3D 무대에 올려 CSS 변환으로 바꿉니다. 팝업은 데스크톱에서 OS 창이므로 효과를 **창 자체**에 줍니다: 팝업 창은 투명 창(`lib.rs`의 `transparent(true)`)이라 페이지가 곧 창의 모습이고, 효과가 도는 동안 시스템 그림자를 끄고(`setShadow(false)`) 페이지 전체에 `playPopup`(Web Animations)을 걸어 창이 뜨고, 닫을 때는 같은 움직임을 거꾸로(`exitFrames`) 돌린 뒤 창을 숨깁니다. 웹과 튜토리얼에서는 호스트 페이지(`platform/popups.js`)가 프레임에 겁니다. 설정은 `screenTransition*`(종류 · ms · 곡선 · 원근 · 돌아갈 때)와 `popupTransition*`, 팝업 종류별 덮어쓰기 `popupTransitionKinds`이고, 설정 창의 미리 보기는 같은 함수를 작은 상자에서 돌립니다.
+
+## 빌드와 도구
+
+Node.js는 쓰지 않습니다. UI는 번들러 없이 브라우저가 바로 읽는 ES 모듈이고(`index.html` → `src/main.js`, Tauri API는 `window.__TAURI__`), 나머지는 모두 Rust 프로젝트 도구 `xtask/`가 합니다(`.cargo/config.toml`의 `cargo xtask` 별칭).
+
+| 명령 | 하는 일 |
+|---|---|
+| `cargo xtask start` | 빈 포트에 소스를 그대로 내보내는 서버를 띄우고 `cargo tauri dev`로 데스크톱 앱 실행(새로 고침하면 고친 코드 반영) |
+| `cargo xtask serve [--dist] [--open]` | 소스 또는 `dist/`를 브라우저로 |
+| `cargo xtask web [--with-video]` | `dist/`: `index.html`, `src/`, 아이콘, `docs/`의 HTML · `docs/images/` · 튜토리얼 그림(동영상은 `--with-video`일 때만), `buildinfo.js` |
+| `cargo xtask build <win\|mac\|linux\|web\|all>` | `cargo tauri build`(앞서 `cargo xtask web`) 후 설치 파일을 `release/`와 루트에 복사 |
+| `cargo xtask test …` | 아래 [테스트](#테스트) |
+| `cargo xtask docs` | `docs.rs`: 의존성 없는 Markdown → HTML 변환기. `UsersGuide.md` · `UsersGuide.en.md` · `docs/tutorial/README*.md`를 `docs/UsersGuide*.html` · `docs/Tutorial*.html`로(목차, 밝은/어두운 색, 표·코드·그림; 그림 경로는 `docs/` 기준으로 바꿈) |
+| `cargo xtask icons` | `pictures.rs`: `assets/*.svg`를 resvg로 그려 앱·문서 아이콘과 설치 프로그램 그림 |
+| `cargo xtask samples` | 작업 페이지가 `templates.js`의 `SAMPLE_FILES`와 `buildTemplate`으로 `samples/`를 다시 만듦(`.myuml`, StarUML 사본 `.mdj`, 조각 `.mfj`, 템플릿 `.mumlt`) |
+| `cargo xtask tutorial <docs\|video\|check>` | 디버그 앱을 띄워 튜토리얼을 돌림. `docs`: `STEPS`(src/ui/tutorial.js) 순서대로 `docs/tutorial/images/NN-<id>.jpg`와 `README*.md`를 만들고 HTML도 다시 만듦. `video`: 자동 재생을 CDP 화면 전송(`Page.startScreencast`)으로 받아 ffmpeg로 `docs/video/MyUMLMaker-Tutorial.mp4`(H.264 · yuv420p · faststart · `-tune stillimage` · CRF 24)와 장 목록 `.json`. 단계를 더하거나 빼면 번호가 바뀌므로 설명서의 그림 참조도 고침 |
+| `cargo xtask clean [--all] [--dry-run]` | 산출물 지우기 |
+
+테스트 · 예제 · 튜토리얼은 JavaScript 작업으로, `runner.rs`가 헤드리스 Edge/Chrome에서 `xtask/page/runner.html?job=…`을 열어 돌립니다. 페이지는 `host.rs`의 `/__host/` 호출(127.0.0.1, xtask가 도는 동안만)로 파일 · 프로그램 · 포트를 쓰고, `xtask/page/node/*`가 그 위에 `node:fs` · `node:test` · `node:child_process` 같은 이름을 주어 테스트 파일은 그대로 둡니다. 결과·로그·진행은 메시지로 xtask에 가고, xtask가 색과 표로 보여 줍니다.
 
 ## 저장소
 
-`.gitignore`가 아래를 커밋에서 뺍니다. 잠금 파일(`package-lock.json`, `src-tauri/Cargo.lock`)은 커밋합니다.
+`.gitignore`가 아래를 커밋에서 뺍니다. 잠금 파일(`src-tauri/Cargo.lock`, `xtask/Cargo.lock`)은 커밋합니다.
 
 | 경로 | 이유 |
 |---|---|
-| `node_modules/` | `npm install` |
-| `dist/` | 웹 빌드 (`npm run build:web`, Tauri `frontendDist`) |
-| `src-tauri/target/`, `src-tauri/gen/` | Cargo 산출물, Tauri가 다시 만드는 스키마 |
-| `release/`, 루트의 `MyUMLMaker-*.exe` · `.msi` · `.dmg` · `.deb` · `.rpm` · `.AppImage` | `scripts/build.mjs`가 모아 두는 설치 파일 |
-| `test-results/`, `*.log` | `npm test`가 쓰는 `results.json`, 실행 기록 |
+| `dist/` | 웹 빌드 (`cargo xtask web`, Tauri `frontendDist`) |
+| `src-tauri/target/`, `xtask/target/`, `src-tauri/gen/` | Cargo 산출물, Tauri가 다시 만드는 스키마 |
+| `release/`, 루트의 `MyUMLMaker-*.exe` · `.msi` · `.dmg` · `.deb` · `.rpm` · `.AppImage` | `cargo xtask build`가 모아 두는 설치 파일 |
+| `test-results/`, `*.log` | `cargo xtask test`가 쓰는 `results.json` · `report.txt`, 실행 기록 |
 | `test/db.local.json` | DB 통합 테스트 접속 정보(환경 변수로 대신 줄 수 있음) |
 
 저장은 `.<이름>.<pid>.tmp`에 쓴 뒤 이름을 바꾸므로 임시 파일이 남지 않습니다.
 
 ## 테스트
 
-`npm test`(`scripts/test.mjs`)가 분류별로 실행하고 결과를 표로 정리해 `test-results/results.json`에 씁니다. `--quick`은 js · conformance · package · rust만, `--only` / `--skip`으로 분류를 고르고, `--installer`는 설치 프로그램 분류를 더합니다.
+`cargo xtask test`(`xtask/src/test/`)가 분류별로 실행하고 결과를 표로 정리해 `test-results/results.json` · `report.txt`에 씁니다. `--quick`은 js · conformance · package · rust만, `--only` / `--skip`으로 분류를 고르고, `--filter 글자`는 "묶음 이름"에 그 글자가 든 시험만, `--installer`는 설치 프로그램 분류를 더합니다. 출력은 모두 영어이고, 시험마다 ✔/✖/○ · 시간 · 막대가 색으로, 끝에 분류별 표(통과 · 실패 · 건너뜀 · 비율 · 시간)가 세로로 맞춰 나오며, 실패는 이유 첫 줄을 함께 보여 줍니다. 건너뜀은 회색입니다.
 
 | 분류 | 내용 |
 |---|---|
 | JS 단위 (`js`) | `test/unit/*.test.js` — 메타모델·모델/뷰 편집, 도구 상자, 렌더링, 레이아웃, 파일 형식과 복구, StarUML/Mermaid/PlantUML/XMI, 새 다이어그램 종류(`newtypes.test.js`, 애자일·UX 포함), 마인드맵(`mindmap.test.js`: 토픽 추가·배치·접기·개요), BPMN 시뮬레이션(`bpmnsim.test.js`: 게이트웨이·합류·교착·반복 한도·시드·여러 번 실행 분석), 요구사항·추적, 기준선·비교, 문서 생성, 코드 생성, 역공학(C++ 포함), 검증, 문서, 설정, 번역 키, 테마, 아이콘, 그림 인코딩 |
-| 기능 비교 (`conformance`) | `test/conformance/*.test.js` — 기능 하나가 테스트 하나인 점검표. `staruml.test.js`: StarUML의 모든 다이어그램 종류와 도구 상자, 모든 도구 그리기·잇기·렌더링, 다이어그램마다 `createNode`/`createEdge`로 그린 작은 다이어그램의 SVG 표기 검사(`canvas.js`: 뷰별 SVG, 글자, 끝 표시 판별), 빠른 편집 파서, 모델 탐색기 조작, 서식 옵션, 자동 레이아웃, 모델 조각, 언어별 코드 생성·역공학, 문서, 검증. `enterprise-architect.test.js`: 구현한 EA 기능 점검표(UML 2.5 · SysML · BPMN · ArchiMate 3 · 데이터 모델링 · 간트/WBS/타임라인 · 네트워크, 요구사항·관계 매트릭스, 기준선·비교·복원, 문서 템플릿·docx·PDF·HTML, XMI(EA · MagicDraw · Papyrus), 코드 엔지니어링, DB 저장, 검색); 없는 기능은 `{ todo }`. `plantuml.test.js`: PlantUML 언어 점검표(종류별 문법, 전처리기, skinparam/테마, 제목 — 가져오기 · 렌더링 · 내보내기 · 다시 가져오기). `npm test -- --only conformance`; `todo`는 결과에 "건너뜀 — TODO: 이유"로 나옴 |
+| 기능 비교 (`conformance`) | `test/conformance/*.test.js` — 기능 하나가 테스트 하나인 점검표. `staruml.test.js`: StarUML의 모든 다이어그램 종류와 도구 상자, 모든 도구 그리기·잇기·렌더링, 다이어그램마다 `createNode`/`createEdge`로 그린 작은 다이어그램의 SVG 표기 검사(`canvas.js`: 뷰별 SVG, 글자, 끝 표시 판별), 빠른 편집 파서, 모델 탐색기 조작, 서식 옵션, 자동 레이아웃, 모델 조각, 언어별 코드 생성·역공학, 문서, 검증. `enterprise-architect.test.js`: 구현한 EA 기능 점검표(UML 2.5 · SysML · BPMN · ArchiMate 3 · 데이터 모델링 · 간트/WBS/타임라인 · 네트워크, 요구사항·관계 매트릭스, 기준선·비교·복원, 문서 템플릿·docx·PDF·HTML, XMI(EA · MagicDraw · Papyrus), 코드 엔지니어링, DB 저장, 검색); 없는 기능은 `{ todo }`. `plantuml.test.js`: PlantUML 언어 점검표(종류별 문법, 전처리기, skinparam/테마, 제목 — 가져오기 · 렌더링 · 내보내기 · 다시 가져오기). `cargo xtask test --only conformance`; `todo`는 결과에 "건너뜀 — TODO: 이유"로 나옴 |
 | 패키징 · 아이콘 · 문서 (`package`) | `test/static/` — 아이콘, 파일 형식 등록, 설치 언어·훅·재설치, 설정 초기화, 문서(`docs.test.js`: HTML·링크·그림·README 빌드 명령·한/영 장 구성·단축키 표·튜토리얼 단계 수와 그림 번호) |
 | Rust 단위 (`rust`) | `cargo test --lib` — 파일 입출력·진행률, 글꼴, 창 위치(여러 복사본이 함께 써도 깨지지 않음), 여러 실행(복사본 세기·창 비켜 열기), DB URL·SQLite |
 | DB 통합 (`db`) | `cargo test --test db_integration` — `test/db.local.json`의 MariaDB/MySQL · SQL Server(없으면 건너뜀), 임시 PostgreSQL 서버 |
 | E2E 웹 (`web`) | 웹 빌드를 헤드리스 Edge/Chrome으로 조작 (`test/e2e/web.harness.mjs`, `web.suite.mjs`, CDP 실제 포인터 이벤트) |
 | E2E 데스크톱 GUI (`desktop`) | 실제 앱을 띄워 메뉴·툴바·팝업·다이어그램·모델 탐색기·파일·인쇄·설정을 조작 (`test/e2e/harness.mjs`, `desktop.suite.mjs`, WebView2 CDP + Win32 `dialogs.ps1`; 팝업 정렬·잘림은 `align-check.mjs`·`clip-check.mjs`) |
 | 튜토리얼 (`tutorial`) | 모든 단계가 오류 없이 대상 요소를 표시하는지, 끝나면 설정·화면이 돌아오는지 |
-| 설치 프로그램 (`installer`) | `--installer`일 때 `npm run build:win` 후 NSIS 설치 파일 검사, 생성된 `installer.nsi`를 makensis로 다시 컴파일해 hooks.nsh 경고 확인, 설치 훅을 가짜 설치본에 실행(다시 설치 질문·이전 바로가기 삭제·데이터 묻기 예/아니오/취소·조용한 설치·낡은 등록·실행 중인 복사본 두 개 닫기) |
+| 설치 프로그램 (`installer`) | `--installer`일 때 `cargo xtask build win` 후 NSIS 설치 파일 검사, 생성된 `installer.nsi`를 makensis로 다시 컴파일해 hooks.nsh 경고 확인, 설치 훅을 가짜 설치본에 실행(다시 설치 질문·이전 바로가기 삭제·데이터 묻기 예/아니오/취소·조용한 설치·낡은 등록·실행 중인 복사본 두 개 닫기) |
 
 ### E2E 훅
 
@@ -306,7 +333,7 @@ Rust 패닉 훅이 메시지·위치·스레드·백트레이스를 데이터 �
 
 | 변수 | 효과 |
 |---|---|
-| `MYUMLMAKER_MULTI` | 다른 복사본을 세지 않음: 언제나 첫 복사본처럼(세션 복원, 저장된 창 자리) — E2E 하네스와 `npm start`가 씀 |
+| `MYUMLMAKER_MULTI` | 다른 복사본을 세지 않음: 언제나 첫 복사본처럼(세션 복원, 저장된 창 자리) — E2E 하네스와 `cargo xtask start`가 씀 |
 | `MYUMLMAKER_LOCK_DIR` | 복사본 잠금 파일 폴더(기본: 임시 폴더의 `myumlmaker-<사용자>`) |
 | `MYUMLMAKER_CONFIG_DIR` | 창 위치 파일 폴더(사용자 것을 건드리지 않게) |
 | `MYUMLMAKER_DATA_DIR` | 데이터 폴더(배경 이미지, crash.log) |

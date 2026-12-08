@@ -1,13 +1,13 @@
 # MyUMLMaker tutorial
 
-This document follows the in-app **Tutorial** step by step, with a screenshot of each step taken from the real app (`npm run tutorial:docs` makes them again).
+This document follows the in-app **Tutorial** step by step, with a screenshot of each step taken from the real app (`cargo xtask tutorial docs` makes them again).
 
 ## Running the tutorial
 
 - **Start page › Start tutorial**, the **Tutorial** toolbar button, **Help › Tutorial** or **F11**.
 - In the card: **Next / Previous** one step at a time, **Auto play** to the end, the chapter list to jump to a chapter, **✕** or **Esc** to stop at any time.
 - The tutorial works only in its own sample tab. Your open drawings are not changed, and the theme, language and view settings it changes are put back when it ends.
-- A recording of the whole tour: **Start page › Tutorial video** or **Help › Tutorial video** plays it in its own window (chapter marks, speed, full screen). The file is `docs/video/MyUMLMaker-Tutorial.mp4`, made with `npm run tutorial:video`.
+- A recording of the whole tour: **Start page › Tutorial video** or **Help › Tutorial video** plays it in its own window (chapter marks, speed, full screen). The file is `docs/video/MyUMLMaker-Tutorial.mp4`, made with `cargo xtask tutorial video`.
 
 ## Contents
 
