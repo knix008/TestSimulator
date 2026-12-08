@@ -175,6 +175,17 @@ async function call(path, options = {}) {
 }
 
 export const dataStatus = () => call('/api/status');
+/** The title, description and picture of a web page, for a bookmark card (the service reads it). */
+export const linkPreview = (url) => call('/api/link-preview', { method: 'POST', body: JSON.stringify({ url }) });
+
+/** The web clipper: a public page's article as Markdown ({ url, title, markdown, description, image, site }). */
+export const clipWebPage = (url, english = false) => call('/api/clip', { method: 'POST', body: JSON.stringify({ url, english }) });
+
+/** A database automation's webhook, sent by the service (public addresses only). */
+export const sendAutomationHook = (url, payload) => call('/api/automation-hook', { method: 'POST', body: JSON.stringify({ url, payload }) });
+
+/** The writing assistant: one task ({ task, text, question, request, pages, language, target }) → { text, model, cut }. */
+export const askAssistant = (input) => call('/api/assist', { method: 'POST', body: JSON.stringify(input) });
 
 /** Waits until the data service answers (the installed program starts it together with the window). */
 export async function waitForService(timeoutMs = 20000) {

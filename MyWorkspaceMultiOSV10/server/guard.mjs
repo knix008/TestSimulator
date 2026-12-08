@@ -9,6 +9,7 @@
 import { allowed, isWorkspaceAdmin } from '../src/domain/permissions.js';
 import { canSeeIssue } from '../src/domain/security.js';
 import { canEditPage, canReadPage } from '../src/domain/wiki.js';
+import { formAdditionOnly } from '../src/domain/database.js';
 import { canSeeDocument } from '../src/domain/documents.js';
 import { canManageTeam, canSeeSpace, isTeamLead, teamOfProject } from '../src/domain/teams.js';
 import { upgradeWorkspace } from '../src/domain/store.js';
@@ -38,7 +39,7 @@ const byId = (list) => new Map((list || []).map((item) => [item.id, item]));
 /** Workspace parts only the administrator sees: keys, hooks with their secrets, the mail waiting to go out. */
 const ADMIN_ONLY = ['apiTokens', 'webhooks', 'mailOutbox'];
 /** Workspace settings only the administrator changes. */
-const ADMIN_SETTINGS = ['modules', 'mail', 'sso', 'security', 'mode', 'calendarId'];
+const ADMIN_SETTINGS = ['modules', 'mail', 'sso', 'security', 'mode', 'calendarId', 'assistant'];
 
 /** Project settings that need the project's administrator (store.js asks for 'admin' to change them). */
 const PROJECT_ADMIN_KEYS = [
@@ -219,6 +220,11 @@ function checkProjects(previous, next, userId) {
   }
 }
 
+/** Whether a save changes a locked page in more than its lock (and what readers may change anyway). */
+function changedBeyondLock(old, page) {
+  return [...new Set([...Object.keys(old), ...Object.keys(page)])].some((key) => key !== 'locked' && !PAGE_READER_KEYS.has(key) && !same(old[key], page[key]));
+}
+
 function checkPages(previous, next, userId) {
   const older = byId(previous.articles);
   const newer = byId(next.articles);
@@ -233,8 +239,12 @@ function checkPages(previous, next, userId) {
     }
     if (same(old, page)) continue;
     const content = [...new Set([...Object.keys(old), ...Object.keys(page)])].some((key) => !PAGE_READER_KEYS.has(key) && !same(old[key], page[key]));
-    if (content && !canEditPage(unTrashed(old), userId)) throw deny(`page ${old.id}`);
+    // A reader may add records to a database through an open form, and change nothing else in it.
+    const formOnly = content && !canEditPage(unTrashed(old), userId) && canReadPage(previous, unTrashed(old), userId) && formAdditionOnly(old, page, userId, same);
+    if (content && !formOnly && !canEditPage(unTrashed(old), userId)) throw deny(`page ${old.id}`);
     if (content && spaces.get(old.spaceId)?.archived) throw deny(`page ${old.id} in an archived workspace`);
+    // A locked page changes only by being unlocked first (the lock itself needs edit rights, checked above).
+    if (content && old.locked && page.locked && changedBeyondLock(old, page)) throw deny(`page ${old.id} is locked`);
   }
   for (const page of previous.articles || []) {
     if (!newer.has(page.id) && !canEditPage(unTrashed(page), userId)) throw deny(`page ${page.id}`);

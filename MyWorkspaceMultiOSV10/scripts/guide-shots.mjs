@@ -60,7 +60,35 @@ const first = await call('/api/session', 'POST', { account: 'admin', password: '
 await call('/api/account/password', 'POST', { current: 'admin', next: 'Guide-Shots-1' }, first.token);
 const { token } = await call('/api/session', 'POST', { account: 'admin', password: 'Guide-Shots-1' });
 
-async function loadExample(lang, id = 'shop') {
+// ── a stand-in for a local Ollama server, so the assistant's pictures need no model: fixed answers per task
+const ASSIST_ANSWERS = {
+  actions: {
+    en: '- [ ] Finish the payment fixes — Kim, by Thursday\n- [ ] Write the release notes — Lee, before the beta (December 15)\n- [ ] Ask the support team who updates the help pages — Park\n- [ ] Move the next sync to Tuesday',
+    ko: '- [ ] 결제 수정 마무리 — 김, 목요일까지\n- [ ] 릴리스 노트 쓰기 — 이, 베타 전 (12월 15일)\n- [ ] 도움말 페이지를 누가 고칠지 지원팀에 묻기 — 박\n- [ ] 다음 회의를 화요일로 옮기기',
+  },
+  summarize: {
+    en: 'The beta ships on December 15 if the payment fixes pass review.\n\n- Kim finishes the payment fixes by Thursday.\n- Lee writes the release notes before the beta.\n- The help pages still need an owner; Park asks the support team.',
+    ko: '결제 수정이 검토를 통과하면 베타는 12월 15일에 나갑니다.\n\n- 김: 목요일까지 결제 수정 마무리\n- 이: 베타 전에 릴리스 노트 작성\n- 도움말 페이지 담당이 아직 없어 박이 지원팀에 묻기로 함',
+  },
+};
+const { createServer: createHttpServer } = await import('node:http');
+const ollama = createHttpServer((req, res) => {
+  let body = '';
+  req.on('data', (chunk) => { body += chunk; });
+  req.on('end', () => {
+    const asked = JSON.parse(body || '{}');
+    const system = asked.messages?.[0]?.content || '';
+    const korean = /[가-힣]/.test(asked.messages?.[1]?.content || '');
+    const task = /action items/.test(system) ? 'actions' : 'summarize';
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ model: asked.model, message: { role: 'assistant', content: ASSIST_ANSWERS[task][korean ? 'ko' : 'en'] }, done: true, done_reason: 'stop' }));
+  });
+});
+const ollamaPort = await free();
+await new Promise((resolve) => ollama.listen(ollamaPort, '127.0.0.1', resolve));
+process.on('exit', () => ollama.close());
+
+async function loadExample(lang, id = 'shop', { assistant = false } = {}) {
   const { exampleWorkspace } = await import(pathToFileURL(path.join(root, 'src/domain/examples.js')).href);
   const { upgradeWorkspace } = await import(pathToFileURL(path.join(root, 'src/domain/store.js')).href);
   const current = (await call('/api/workspace', 'GET', null, token)).workspace;
@@ -74,6 +102,8 @@ async function loadExample(lang, id = 'shop') {
   if (mine) Object.assign(mine, { login: 'admin', admin: true, active: true });
   else next.users.unshift({ ...me, admin: true });
   next.currentUserId = me.id;
+  // The assistant's pictures: on, through the stand-in above.
+  if (assistant) next.assistant = { provider: 'ollama', model: 'llama3.2', url: `http://127.0.0.1:${ollamaPort}` };
   const saved = await call('/api/workspace', 'PUT', { workspace: next, revision: current.revision }, token);
   if (!saved.saved) throw new Error(`the example was not saved: ${JSON.stringify(saved)}`);
 }
@@ -138,6 +168,11 @@ const dbFill = `const pause = (ms) => new Promise((r) => setTimeout(r, ms)); con
     await set(last().querySelector('td.t-date input'), month + day);
   }
   document.activeElement?.blur?.(); return rows().length >= 3;`;
+/** Adds a view of that type to the open database from its "+ View" list (and shows it). */
+const dbAddView = (type) => `const pick = document.querySelector('[data-db-add-view]'); if (!pick) return false;
+  if (![...document.querySelectorAll('.db-tab')].some((el) => el.querySelector('[data-icon="${type === 'chart' ? 'chart' : 'send'}"]'))) { pick.value = ${JSON.stringify(type)}; pick.dispatchEvent(new Event('change', { bubbles: true })); await new Promise((r) => setTimeout(r, 900)); }
+  else [...document.querySelectorAll('.db-tab')].find((el) => el.querySelector('[data-icon="${type === 'chart' ? 'chart' : 'send'}"]')).click();
+  await new Promise((r) => setTimeout(r, 600)); document.querySelector('[data-db]')?.scrollIntoView({ block: 'start' }); return Boolean(document.querySelector('.db-body-${type}'));`;
 /** Opens a new page in the first workspace, ready to write (its text empty). */
 const pageMake = `const pause = (ms) => new Promise((r) => setTimeout(r, ms));
   const space = document.querySelector('#left [data-action="open-workspace"]'); if (!space) return false; space.click(); await pause(900);
@@ -155,6 +190,19 @@ const pageType = (text) => `const doc = document.querySelector('#page-doc'); if 
   for (const ch of ${JSON.stringify(text)}) { if (ch === '\\n') document.execCommand('insertParagraph'); else document.execCommand('insertText', false, ch); }
   await new Promise((r) => setTimeout(r, 400)); return true;`;
 const pressKey = (key) => `const doc = document.querySelector('#page-doc'); doc?.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(key)}, bubbles: true, cancelable: true })); await new Promise((r) => setTimeout(r, 500)); return true;`;
+/** Richer blocks in both languages: an equation in a line and as a block, coloured code, a diagram, a bookmark card, a toggle heading and a button. */
+const RICH = {
+  en: 'The area of a circle is $$\\pi r^2$$, and the roots of a quadratic are:\n\n```math\nx = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}\n```\n\n```javascript\n// Ship when every check passes\nfunction ready(checks) {\n  return checks.every((check) => check.ok === true);\n}\n```\n\n```diagram\nflowchart LR\nA[Write] --> B{Review}\nB -- approve --> C([Publish])\nB -- change --> A\n```\n\n[[bookmark:https://example.com/release-notes | Release notes | What changed in each version, with links to the issues.]]\n\n[[toggle:h2]] Details for reviewers\n\nRead the checklist before approving.\n\n[[/toggle]]\n\n[[button:Add a daily note]]\n\n- [ ] {{today}} note by {{me}}\n\n[[/button]]',
+  ko: '원의 넓이는 $$\\pi r^2$$ 이고, 이차방정식의 근은 다음과 같습니다.\n\n```math\nx = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}\n```\n\n```javascript\n// 모든 검사를 통과하면 배포\nfunction ready(checks) {\n  return checks.every((check) => check.ok === true);\n}\n```\n\n```diagram\nflowchart LR\nA[작성] --> B{검토}\nB -- 승인 --> C([게시])\nB -- 수정 --> A\n```\n\n[[bookmark:https://example.com/release-notes | 릴리스 노트 | 판마다 바뀐 것과 관련 이슈 링크.]]\n\n[[toggle:h2]] 검토자를 위한 자세한 내용\n\n승인 전에 점검표를 읽으세요.\n\n[[/toggle]]\n\n[[button:오늘 메모 추가]]\n\n- [ ] {{today}} {{me}}의 메모\n\n[[/button]]',
+};
+/** Writes the open page's text through its Markdown source, saves it, and opens it for reading. */
+const pageRich = (read = true) => `const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+  const lang = document.documentElement.lang === 'en' ? 'en' : 'ko'; const text = ${JSON.stringify(RICH)}[lang];
+  document.querySelector('[data-action="page-source"]')?.click(); await pause(600);
+  const box = document.querySelector('#page-body'); if (!box) return false; box.value = text; box.dispatchEvent(new Event('input', { bubbles: true })); await pause(300);
+  document.querySelector('[data-action="page-source"]')?.click(); await pause(700);
+  if (${read}) { document.querySelector('[data-action="save-page"]')?.click(); await pause(900); document.querySelector('[data-action="page-mode"][data-id="read"]')?.click(); await pause(1200); }
+  return true;`;
 const closeAll = `for (let i = 0; i < 3; i += 1) document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); document.body.click(); await new Promise((r) => setTimeout(r, 300)); return true;`;
 
 /** Each picture: how to get there from the open workspace (the board of the shop example). */
@@ -217,6 +265,18 @@ const SHOTS = [
   { id: 'database', steps: [dbMake, dbFill, dbView('table')] },
   { id: 'database-board', steps: [dbMake, dbFill, dbView('board')] },
   { id: 'database-measure', check: true, steps: [dbMake, dbFill, dbView('table'), `const box = (sel) => { const el = document.querySelector(sel); if (!el) return sel + ': none'; const r = el.getBoundingClientRect(); return sel + ' x=' + Math.round(r.left) + ' w=' + Math.round(r.width) + ' sw=' + el.scrollWidth; }; return (['.doc-page', '.db', '.db-tools', '.db-table-wrap', '.db-table', '.db-table thead th:nth-child(2)', '.db-table thead th:nth-child(3)'].map(box).join(' | '));`] },
+  // A chart view (records counted by status) and a form view, each added from "+ View".
+  { id: 'database-chart', steps: [dbMake, dbFill, dbAddView('chart')] },
+  { id: 'database-form', check: true, steps: [dbMake, dbFill, dbAddView('form')] },
+  // Sub-items switched on under Properties, then one added under the first record.
+  { id: 'database-subitems', check: true, steps: [dbMake, dbFill, dbView('table'),
+    `const pause = (ms) => new Promise((r) => setTimeout(r, ms)); document.querySelector('[data-db] [data-action="db-panel"][data-id="props"]')?.click(); await pause(600);
+    const box = document.querySelector('[data-db-feature="subItems"]'); if (!box) return 'no feature box'; if (!box.checked) { box.checked = true; box.dispatchEvent(new Event('change', { bubbles: true })); await pause(800); }
+    document.querySelector('[data-db] [data-action="db-panel"][data-id="props"]')?.click(); await pause(500);
+    const add = document.querySelector('.db-table [data-action="db-add-sub"]'); if (!add) return 'no add-sub'; add.click(); await pause(900);
+    const title = document.querySelector('.db-record-modal [name="title"]'); if (!title) return 'no record dialog'; title.value = 'Sub task'; title.dispatchEvent(new Event('input', { bubbles: true }));
+    document.querySelector('.db-record-modal [type="submit"]')?.click(); await pause(900);
+    return 'rows=' + [...document.querySelectorAll('.db-table tbody tr')].map((tr) => (tr.classList.contains('db-sub') ? '  ' : '') + (tr.querySelector('.db-in.title')?.value || '')).join(' | ');`] },
   { id: 'database-calendar', check: true, steps: [dbMake, dbFill, dbView('calendar')] },
   { id: 'database-record', check: true, steps: [dbMake, dbFill, dbView('table'), click('.db-table [data-action="db-open-record"]')], after: closeAll },
   // A page with an icon and a cover, and the "/" menu narrowed to what was typed after the slash.
@@ -239,6 +299,109 @@ const SHOTS = [
     const top = first.getBoundingClientRect(); doc.dispatchEvent(new DragEvent('dragover', { dataTransfer: dt, clientX: top.left + 20, clientY: top.top + 2, bubbles: true, cancelable: true }));
     doc.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, clientX: top.left + 20, clientY: top.top + 2, bubbles: true, cancelable: true })); grip.dispatchEvent(new DragEvent('dragend', { bubbles: true }));
     await new Promise((r) => setTimeout(r, 300)); return 'before=' + before + ' after=' + kinds() + ' toggle=' + Boolean(doc.querySelector('details.toggle')) + ' panel=' + Boolean(doc.querySelector('[data-panel]'));`], after: closeAll },
+  // Equations, coloured code, a diagram, a bookmark card, a toggle heading and a button, as read.
+  { id: 'page-rich', steps: [pageMake, pageDress, pageRich(true), `document.querySelector('.doc-body.reading .math-inline')?.closest('p')?.scrollIntoView({ block: 'start' }); await new Promise((r) => setTimeout(r, 500)); return Boolean(document.querySelector('.doc-body.reading figure.diagram svg'));`], after: closeAll },
+  // The same blocks while writing: sources with previews, the language list on a code block, "/diagram" inserting one.
+  { id: 'page-rich-edit', check: true, steps: [pageMake, pageRich(false), `const pause = (ms) => new Promise((r) => setTimeout(r, ms)); const doc = document.querySelector('#page-doc');
+    const code = doc.querySelector('pre[data-lang="javascript"] code'); const sel = getSelection(); sel.selectAllChildren(code); sel.collapseToStart(); doc.focus(); await pause(400);
+    const picker = document.querySelector('.code-lang-picker'); const pickerOk = picker && !picker.hidden && picker.value === 'javascript';
+    picker.value = 'python'; picker.dispatchEvent(new Event('change')); await pause(300);
+    sel.selectAllChildren(doc); sel.collapseToEnd(); document.execCommand('insertParagraph'); for (const ch of '/diagr') document.execCommand('insertText', false, ch); await pause(400);
+    doc.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); await pause(500);
+    const pres = [...doc.querySelectorAll('pre')].map((pre) => pre.dataset.lang || 'plain').join(',');
+    doc.querySelector('pre[data-lang="python"]')?.scrollIntoView({ block: 'start' }); await pause(300);
+    return 'picker=' + pickerOk + ' pres=' + pres + ' previews=' + doc.querySelectorAll('[data-preview] svg, [data-preview] math').length + ' math-inline=' + doc.querySelectorAll('.math-inline math').length + ' bookmark=' + Boolean(doc.querySelector('.bookmark')) + ' button=' + Boolean(doc.querySelector('.button-block'));`], after: closeAll },
+  // Pressing a page's button puts its content under it (checked by the number of tasks before and after).
+  { id: 'page-button', check: true, steps: [pageMake, pageRich(true), `const pause = (ms) => new Promise((r) => setTimeout(r, ms)); const count = () => document.querySelectorAll('.doc-body.reading .task-item').length;
+    const before = count(); const run = document.querySelector('.doc-body.reading .page-button-run'); if (!run) return 'no button'; run.click(); await pause(1500); run.closest('.page-button')?.scrollIntoView({ block: 'center' }); await pause(300);
+    return 'tasks ' + before + ' -> ' + count() + ' | ' + (document.querySelector('.doc-body.reading .task-item')?.textContent || '');`], after: closeAll },
+  // The bookmark bar reads a public page's title through the data service and puts in a card.
+  { id: 'page-bookmark', check: true, steps: [pageMake, pageType('Links'), `const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+    document.querySelector('.doc-toolbar [data-format="bookmark"]').dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true })); await pause(300);
+    const box = document.querySelector('#doc-bookmark-url'); if (!box || box.closest('[hidden]')) return 'no bar'; box.value = 'https://example.com/';
+    document.querySelector('.doc-bookmark-bar [data-format="bookmark-apply"]').dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+    for (let i = 0; i < 40 && !document.querySelector('#page-doc .bookmark'); i += 1) await pause(250);
+    const card = document.querySelector('#page-doc .bookmark'); card?.scrollIntoView({ block: 'center' }); await pause(300);
+    return card ? 'card title=' + card.dataset.title + ' url=' + card.dataset.bookmark : 'no card';`], after: closeAll },
+  // Publishing to the web: the page details show the public address; the address answers without signing in.
+  { id: 'page-publish', steps: [pageMake, pageDress, pageRich(true), `const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+    const go = document.querySelector('[data-action="page-publish"][data-on="1"]'); if (!go) return 'no publish button'; go.click(); await pause(1200);
+    const box = document.querySelector('[data-fold="page-publish"]'); box?.scrollIntoView({ block: 'start' }); await pause(300);
+    const url = document.querySelector('.publish-url input')?.value || ''; if (!url) return 'no address';
+    const answer = await fetch(url); const text = await answer.text();
+    await pause(800); document.querySelector('[data-fold="page-publish"]')?.scrollIntoView({ block: 'start' }); await pause(300);
+    return 'url=' + url + ' status=' + answer.status + ' title=' + (/<title>([^<]*)<\\/title>/.exec(text)?.[1] || '') + ' script=' + /<script/i.test(text) + ' math=' + text.includes('<math') + ' svg=' + text.includes('<svg');`], after: closeAll },
+  // A locked page reads only (no editor, no Edit button) with a banner that unlocks it.
+  { id: 'page-lock', steps: [pageMake, pageDress, pageRich(true), `const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+    const lock = document.querySelector('[data-action="page-lock"][data-on="1"]'); if (!lock) return 'no lock button'; lock.click(); await pause(1000);
+    const banner = document.querySelector('.lock-banner'); document.querySelector('.doc-page')?.scrollIntoView({ block: 'start' }); await pause(300);
+    const state = 'banner=' + Boolean(banner) + ' editor=' + Boolean(document.querySelector('#page-doc')) + ' edit-button=' + Boolean(document.querySelector('[data-action="page-mode"][data-id="edit"]'));
+    return state;`], after: `const unlock = document.querySelector('.lock-banner [data-action="page-lock"]'); unlock?.click(); await new Promise((r) => setTimeout(r, 600)); ${closeAll}` },
+  // A link to another page through the "/" menu, and the linked page listing the page that points at it.
+  { id: 'page-backlinks', steps: [pageMake, `const pause = (ms) => new Promise((r) => setTimeout(r, ms)); const title = document.querySelector('#page-title'); title.value = document.documentElement.lang === 'en' ? 'Release checklist' : '출시 점검표'; title.dispatchEvent(new Event('input', { bubbles: true })); await pause(200); return true;`,
+    pageType('See '), `const pause = (ms) => new Promise((r) => setTimeout(r, ms)); const doc = document.querySelector('#page-doc'); doc.focus();
+    for (const ch of '/page li') document.execCommand('insertText', false, ch); await pause(400);
+    doc.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); await pause(500);
+    const pick = document.querySelector('#doc-page-ref'); const mode = document.querySelector('#doc-page-mode')?.value; const opt = [...(pick?.options || [])].find((o) => o.value && !/New page|새 페이지/.test(o.textContent)) || pick?.options[0]; if (!opt) return 'no page to link (mode ' + mode + ')';
+    pick.value = opt.value; document.querySelector('.doc-page-bar [data-format="pagemacro-apply"]').dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true })); await pause(400);
+    const chip = doc.querySelector('.page-chip[data-page-link]'); if (!chip) return 'no chip (mode ' + mode + ')';
+    const target = chip.dataset.pageLink; document.querySelector('[data-action="save-page"]')?.click(); await pause(1200);
+    const open = [...document.querySelectorAll('[data-action="open-article"]')].find((el) => el.dataset.id === target); if (!open) return 'cannot open target';
+    open.click(); await pause(1200); document.querySelector('[data-action="page-mode"][data-id="read"]')?.click(); await pause(900);
+    const list = document.querySelector('.doc-backlinks'); list?.scrollIntoView({ block: 'center' }); await pause(300);
+    return 'mode=' + mode + ' backlinks=' + (list ? [...list.querySelectorAll('.backlink b')].map((b) => b.textContent).join('|') : 'none');`], after: closeAll },
+  // Database automations: when Status becomes Done, the date is set and the creator hears of it; one record moved to Done.
+  { id: 'database-automation', example: 'shop', steps: [dbMake, dbFill, dbView('table'), `const pause = (ms) => new Promise((r) => setTimeout(r, ms)); const en = document.documentElement.lang === 'en';
+    const q = (sel) => document.querySelector(sel); const set = async (sel, value) => { const el = q(sel); if (!el) return false; el.value = value; el.dispatchEvent(new Event('change', { bubbles: true })); await pause(500); return true; };
+    const optionOf = (sel, text) => [...(q(sel)?.options || [])].find((o) => o.textContent.trim() === text)?.value;
+    if (!q('.db-autos')) { q('[data-db] [data-action="db-panel"][data-id="automations"]')?.click(); await pause(600); }
+    if (!q('.db-auto-card')) { q('[data-action="db-auto-add"]')?.click(); await pause(700); }
+    await set('.db-auto-name', en ? 'Finish done work' : '완료 처리');
+    await set('[data-db-auto-field="trigger.type"]', 'edited');
+    await set('[data-db-auto-field="trigger.prop"]', optionOf('[data-db-auto-field="trigger.prop"]', en ? 'Status' : '상태'));
+    await set('[data-db-auto-field="trigger.to"]', optionOf('[data-db-auto-field="trigger.to"]', en ? 'Done' : '완료'));
+    await set('[data-db-auto-field="actions.0.prop"]', optionOf('[data-db-auto-field="actions.0.prop"]', en ? 'Date' : '날짜'));
+    await set('[data-db-auto-field="actions.0.value"]', '@today');
+    if (!q('[data-db-auto-field="actions.1.type"]')) { q('[data-action="db-auto-action-add"]')?.click(); await pause(700); }
+    await set('[data-db-auto-field="actions.1.text"]', en ? 'Done: {title}' : '완료: {title}');
+    const status = q('.db-table tbody tr td.t-status select'); const done = [...(status?.options || [])].find((o) => o.textContent.trim() === (en ? 'Done' : '완료'));
+    if (status && done) { status.value = done.value; status.dispatchEvent(new Event('change', { bubbles: true })); await pause(1000); }
+    q('[data-db]')?.scrollIntoView({ block: 'start' }); await pause(400);
+    return 'runs=' + (q('.db-auto-head small')?.textContent || '') + ' actions=' + document.querySelectorAll('.db-auto-action').length;`], after: closeAll },
+  // The web clipper in the new-page window: a public article fetched and shown as the page it will become.
+  { id: 'page-clip', steps: [`const pause = (ms) => new Promise((r) => setTimeout(r, ms)); const en = document.documentElement.lang === 'en';
+    const space = document.querySelector('#left [data-action="open-workspace"]'); if (!space) return 'no workspace'; space.click(); await pause(900);
+    document.querySelector('[data-action="add-page"]')?.click(); await pause(1000);
+    document.querySelector('#modal [data-action="template-pick"][data-id="clip"]')?.click(); await pause(700);
+    const box = document.querySelector('#clip-url'); if (!box) return 'no clip box'; box.value = en ? 'https://en.wikipedia.org/wiki/Kanban_board' : 'https://ko.wikipedia.org/wiki/%EC%B9%B8%EB%B0%98_%EB%B3%B4%EB%93%9C';
+    document.querySelector('#clip-form').requestSubmit();
+    for (let i = 0; i < 80 && !document.querySelector('#modal .tpl-preview-body') && !document.querySelector('.clip-error'); i += 1) await pause(250);
+    await pause(800); const body = document.querySelector('#modal .tpl-preview-body');
+    return body ? 'clipped: ' + document.querySelector('#modal .tpl-preview-head b')?.textContent + ' blocks=' + body.children.length : 'failed: ' + (document.querySelector('.clip-error')?.textContent || 'timeout');`], after: closeAll },
+  // The writing assistant on a page's notes: "Find action items" answered (by a stand-in model for the picture).
+  { id: 'page-assist', assistant: true, steps: [pageMake, `const pause = (ms) => new Promise((r) => setTimeout(r, ms)); const en = document.documentElement.lang === 'en'; const title = document.querySelector('#page-title'); title.value = en ? 'Weekly sync' : '주간 회의'; title.dispatchEvent(new Event('input', { bubbles: true })); await pause(200); return true;`,
+    `const en = document.documentElement.lang === 'en'; const text = en
+      ? 'We reviewed the launch plan. The beta goes out on December 15 if the payment fixes pass review.\\nKim will finish the payment fixes by Thursday.\\nLee writes the release notes before the beta.\\nWe still need someone to update the help pages; Park offered to check with the support team.\\nThe next sync moves to Tuesday.'
+      : '출시 계획을 검토했습니다. 결제 수정이 검토를 통과하면 베타는 12월 15일에 나갑니다.\\n김 님이 목요일까지 결제 수정을 마무리합니다.\\n이 님이 베타 전에 릴리스 노트를 씁니다.\\n도움말 페이지를 고칠 사람이 아직 없어, 박 님이 지원팀에 물어보기로 했습니다.\\n다음 회의는 화요일로 옮깁니다.';
+    const doc = document.querySelector('#page-doc'); if (!doc) return false; doc.focus(); const sel = getSelection(); sel.selectAllChildren(doc); sel.collapseToEnd();
+    for (const line of text.split('\\n')) { document.execCommand('insertText', false, line); document.execCommand('insertParagraph'); }
+    await new Promise((r) => setTimeout(r, 400)); return true;`,
+    `const pause = (ms) => new Promise((r) => setTimeout(r, ms)); const doc = document.querySelector('#page-doc'); const sel = getSelection(); sel.selectAllChildren(doc);
+    const open = document.querySelector('[data-action="page-assist"]'); if (!open) return 'no AI button'; open.click(); await pause(900);
+    const run = document.querySelector('#modal [data-action="assist-run"][data-id="actions"]'); if (!run) return 'no task button'; run.click();
+    for (let i = 0; i < 40 && !document.querySelector('.assist-answer') && !document.querySelector('.assist-error'); i += 1) await pause(250);
+    await pause(400); return document.querySelector('.assist-answer') ? 'scope=' + document.querySelector('.assist-scope')?.textContent + ' tasks=' + document.querySelectorAll('.assist-answer .task-item, .assist-answer li').length : 'error: ' + (document.querySelector('.assist-error')?.textContent || 'timeout');`], after: closeAll },
+  // The answer put under the notes ("Insert below"), and a summary replacing the selection: for checking only.
+  { id: 'page-assist-apply', check: true, assistant: true, steps: [pageMake, `const doc = document.querySelector('#page-doc'); doc.focus(); const sel = getSelection(); sel.selectAllChildren(doc); sel.collapseToEnd();
+    for (const line of ['First line of notes.', 'Second line of notes.', 'Third line stays.']) { document.execCommand('insertText', false, line); document.execCommand('insertParagraph'); } await new Promise((r) => setTimeout(r, 300)); return true;`,
+    `const pause = (ms) => new Promise((r) => setTimeout(r, ms)); const doc = document.querySelector('#page-doc'); const blocks = [...doc.children];
+    const range = document.createRange(); range.setStart(blocks[0], 0); range.setEnd(blocks[1], blocks[1].childNodes.length); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(range);
+    document.querySelector('[data-action="page-assist"]').click(); await pause(800); const scope = document.querySelector('.assist-scope')?.textContent;
+    document.querySelector('#modal [data-action="assist-run"][data-id="summarize"]').click(); for (let i = 0; i < 40 && !document.querySelector('.assist-answer'); i += 1) await pause(250);
+    document.querySelector('#modal [data-action="assist-apply"][data-id="replace"]').click(); await pause(900);
+    const after = [...document.querySelector('#page-doc').children].map((el) => el.tagName.toLowerCase() + ':' + el.textContent.slice(0, 24)).join(' | ');
+    const marks = document.querySelectorAll('#page-doc [data-assist-mark]').length;
+    return 'scope=' + scope + ' marks=' + marks + ' after=' + after;`], after: closeAll },
   { id: 'documents', steps: [go('documents'), click('[data-action="doc-tab"][data-id="all"]')] },
   { id: 'doc-template', steps: [go('documents'), click('[data-action="new-doc"]')], after: closeAll },
   // A project's Documents & files: links to documents and pages kept elsewhere, and the project's own files.
@@ -324,7 +487,7 @@ try {
       if (only.size ? !only.has(item.id) : item.check) continue;
       let ok = true;
       // A picture of another example loads it first, and the shop example again afterwards.
-      if (item.example) { await loadExample(lang, item.example); await openApp(lang); }
+      if (item.example || item.assistant) { await loadExample(lang, item.example || 'shop', { assistant: Boolean(item.assistant) }); await openApp(lang); }
       try {
         if (item.width) await cdp('Emulation.setDeviceMetricsOverride', { width: item.width, height: item.height || 800, deviceScaleFactor: 1, mobile: false });
         if (item.page) { await openApp(lang, item.page); await wait(1500); for (const step of item.steps || []) ok = (await run(step)) !== false && ok; }
@@ -344,7 +507,7 @@ try {
         if (item.after) await run(item.after);
         if (item.back) await run(`const home = document.querySelector('[data-action="menubar-home"]'); if (home && !document.querySelector('#app').classList.contains('on-start')) {} else if (home) home.click(); await new Promise((r) => setTimeout(r, 800)); return true;`);
         // The tutorial replaced the workspace with its own copy of the example: load ours again.
-        if (item.reload || item.example) { await loadExample(lang); await openApp(lang); }
+        if (item.reload || item.example || item.assistant) { await loadExample(lang); await openApp(lang); }
         if (item.page) await openApp(lang);
       } catch (error) {
         missed += 1;

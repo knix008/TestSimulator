@@ -204,6 +204,10 @@ The **+** on a workspace row makes a page; the **+** on a page row makes a child
 
 ![Page templates](assets/guide/page-template.en.jpg)
 
+**Clip a web page** is the second card in the template window. Type a web address and press **Fetch**: the page's article is shown on the right, with menus, ads and comments left out. **Create the page** creates a page that starts with a bookmark card of the original and a "clipped from … on …" line, labelled `web-clip`. Links and pictures point at the original site. The data service fetches the page, and never opens addresses inside the company or on this computer (up to 3 MB and 15 seconds).
+
+![Clipping a web page](assets/guide/page-clip.en.jpg)
+
 ### Writing
 
 A page opens **ready to write** and **saves itself** (Ctrl+S saves at once). **Preview** shows it as readers see it. The format bar has headings, bold, lists, tables, a table of contents, child pages, **Insert issues**, **Mention**, images and files.
@@ -228,14 +232,51 @@ Type `/` on an empty line or before a word to open **Insert a block**. What you 
 | Two columns · Three columns | Columns side by side, each holding any blocks |
 | Synced block | Written once, shown the same on several pages; changing the original changes them all |
 | Linked database or synced block | Puts another database's views, or another page's synced block, into this page |
+| Toggle heading 1·2·3 | A heading that is also a toggle: click it to fold what is under it |
+| Code block | Pick a language and keywords, strings, numbers and comments get their colours. Reading, it has a copy button |
+| Equation block · Inline equation | Written in TeX (`\frac{a}{b}`, `\sqrt{x}`, `\sum_{i=1}^n`, matrices, `\begin{cases}`), drawn as an equation, with a preview while you write |
+| Diagram | Draws a flowchart (`flowchart LR`), a sequence (`sequence`) or a pie (`pie`) written as text. A mistake names its line |
+| Bookmark (link card) | Type a web address: the site's title, description and picture show as a card |
+| Button | The first line is its name; below is what a press puts right under it. `{{today}}` `{{now}}` `{{me}}` become the day, time and person who pressed it |
+| Link to a page | Links another page as a chip; the linked page lists it under **Pages that point here** |
+| AI assistant | Say what to write and it drafts it (see **AI assistant** below) |
 | Table of contents · Child pages · Issues · Include a page · Mention · Image · File | The same as the format bar's buttons of that name |
 
 - **Moving blocks**: while writing, a six-dot grip shows to the left of the block under the pointer. Drag it; a blue line shows where the block will land.
 - **Synced blocks**: the format bar's synced block button turns the selected text into one; on another page choose it with **Insert a database or a synced block**. There the original's current text shows (people who cannot see the original get a note).
 
+![Equations, code, a diagram, a bookmark, a toggle heading and a button](assets/guide/page-rich.en.jpg)
+
+### AI assistant
+
+Once an administrator picks a model in **Settings → AI assistant** (see **Settings** below), pages get an **AI** button at the top and the `/` menu gets **AI assistant**. Select text and press **AI** to work on the selection; with nothing selected it works on the whole page.
+
+![The AI assistant](assets/guide/page-assist.en.jpg)
+
+- **With the text**: summarize, improve writing, fix spelling & grammar, make shorter, make longer, simplify, more professional, more friendly, translate (pick the language), find action items, explain, continue writing.
+- **Ask a question**: asks about this page. With **Other readable pages too**, a few pages that match the question go along (only pages you may read).
+- **Write a draft**: say what to write, such as "an announcement for next week's launch".
+- **Using the answer**: **Replace the selection** (**Replace the page** when it was the whole page), **Insert below**, **As a new page**, **Copy**. Undo (Ctrl+Z) works. The assistant can be wrong: check before you use it.
+
 ### Icon and cover
 
 Above the title, **Add icon** picks an emoji (or letters you type) and **Add cover** picks one of 12 colour bands or a picture uploaded to this page. The icon also shows in the page tree on the left and on child page cards. Hover over a cover for **Change cover** and **Remove cover**. A choice is saved at once; only people who may edit the page can change it.
+
+### Lock, pages that point here, publish to the web
+
+These are under **Lock & publish** in the page details on the right.
+
+- **Lock**: a locked page cannot be changed even by editors (a database takes no new records either), and a banner shows at the top. Anyone who may edit unlocks it with the banner's **Unlock**. The data service also refuses changes to a locked page.
+
+![A locked page](assets/guide/page-lock.en.jpg)
+
+- **Pages that point here**: under the page, the pages that link to it, include it (Include a page, synced blocks) or show this database are listed, newest first. Pages you cannot read are left out.
+
+![Pages that point here](assets/guide/page-backlinks.en.jpg)
+
+- **Publish to the web**: opens the page as a web page anyone can read without signing in. Its **Address name** comes from the title and can be changed. With **Sub-pages too**, it becomes a small site with a page list (restricted sub-pages stay out). Unless **Let search engines list it** is on, search engines are kept away. A published page has no scripts; links to pages that are not published keep only their names, and buttons and issue lists are left out. Databases show as tables. Drafts and restricted pages cannot be published. From another computer, use the data service computer's address instead of 127.0.0.1.
+
+![Publishing to the web](assets/guide/page-publish.en.jpg)
 
 ### Databases
 
@@ -248,7 +289,26 @@ Above the title, **Add icon** picks an emoji (or letters you type) and **Add cov
 - **Opening a record**: click a record's title or open button for a window with all its properties and a body of its own.
 - **Relations and rollups**: a relation links records of another database (a two-way relation also shows on the other side). A rollup sums up the linked records' property: count, sum, average, minimum, maximum and more.
 - **Formulas**: compute a value from other properties, such as `prop("Price") * prop("Quantity")`, with functions like `if`, `concat`, `round`, `dateAdd`, `dateBetween` and `formatDate`. Renaming a property renames it in formulas too.
-- **In other pages**: choose a database with **Insert a database or a synced block** while writing; the page then shows its views, changeable there by people who may edit the database.
+- **Chart view**: **+ View → Chart** counts records as columns, bars, a line, a pie or a donut. In View settings pick what to group by (a select, status, person, or a date by month) and the value (count, or the sum, average, minimum or maximum of a number property).
+- **Form view**: a form asking for the properties shown under **Properties** (not relations or computed ones); sending it adds a record. Opened in View settings, anyone who can read the page can send it; closed, only editors can.
+- **Templates**: open a record and choose **Save as template**: its values, icon and body become a template. The **Templates** tool renames them, makes one the default and deletes them. **New** uses the default template; the drop-down beside it picks another or a blank record.
+- **Sub-items and dependencies**: turned on in View settings, they add **Parent item / Sub-items** properties (sub-items are indented and fold under their parent in the table) and **Blocked by / Blocking** properties. A record that starts before what it waits on ends is marked in red.
+- **CSV**: the download button in the tool row exports the current view's records and shown properties as CSV. The upload button makes a record for each row of a CSV (columns go into properties of the same name; new columns become text properties).
+- **In other pages**: choose a database with **Insert a database or a synced block** while writing; the page then shows its views, changeable there by people who may edit the database. Filters and sorts changed there stay with that page; the database keeps its own.
+
+![A chart view](assets/guide/database-chart.en.jpg)
+
+#### Automations
+
+In the tool row, **Automations** (the bolt) → **New automation**. An automation has **When**, **If** and **Do**.
+
+- **When**: **A record is added**, or **A property is edited** (a property becoming a value, such as Status → Done).
+- **If**: the same conditions as a view's filters; records that do not match are left alone.
+- **Do** (one or more): **Edit a property of this record**, **Add a record to a database** (linked through a relation), **Edit linked records**, **Send a notification** (inbox notices to chosen people, a person property, the creator), **Send a webhook** (the record posted as JSON, public addresses only).
+- Values take `@today`, `@me` (the person who changed it) and `@clear`; text takes `{title}` (this record's title).
+- Automations run only on changes by people who may edit the database (not on an open form sent by a reader), and what an automation does starts no other automation. Each card shows how often it ran and its **last runs** (up to 10), and can be turned off.
+
+![Database automations](assets/guide/database-automation.en.jpg)
 
 ![A database inside a page](assets/guide/page-embed.en.jpg)
 
@@ -449,13 +509,14 @@ Replacing the whole workspace (opening a workspace file, an example, an empty wo
 | Start page | What the start page shows, and its background (kind, speed, random, change automatically) |
 | Appearance | Text size, custom theme colors |
 | This computer | Start MyWorkspace and Chatting with the system, sign in automatically |
-| Sign-in lock · Database · Encryption at rest · Schema · Mail | The company's settings, for the administrator only (shield mark) |
+| Sign-in lock · Database · Encryption at rest · Schema · Mail · AI assistant | The company's settings, for the administrator only (shield mark) |
 
 ![Settings](assets/guide/settings.en.jpg)
 
 - **Sign-in lock**: how long an account waits after 5 failures (10 minutes to 30 days), and releasing locked accounts.
 - **Database**: SQLite (default), MySQL, MariaDB, SQL Server, PostgreSQL. **Test connection** tries a setting without leaving the current one. Stored data is encrypted with AES-256-GCM, and server databases are reached over TLS.
 - **Mail**: the company's mail server, checked with **Send a test**.
+- **AI assistant**: set **Provider** to **Off**, **Claude** or **Ollama (local or in-house)**. Claude uses `claude-opus-5-5` by default; when that model is busy, the service answers with another model instead. Type an **API key**, or leave it empty to use the `ANTHROPIC_API_KEY` environment variable or the `ant auth login` sign-in of the data service's computer. The key stays on the server and is never sent to other people's screens. With Ollama the text never leaves the company; pull the model first, such as `ollama pull llama3.2`. **Try it** checks the setting.
 
 ### Users and the audit log
 

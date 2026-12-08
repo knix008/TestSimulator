@@ -62,6 +62,7 @@ import { releaseNotes } from './domain/releasenotes.js';
 import { reactToPageComment, archiveSpace, archivePage, inArchivedSpace } from './domain/wiki.js';
 import { startDatabase } from './domain/database.js';
 import { dropOnGroup, handleDatabaseAction, handleDatabaseChange, handleDatabaseInput, submitDatabaseModal } from './ui/database.js';
+import { findPageRef, lockPage } from './domain/wiki.js';
 import { addPage, addPersonalSpace, recordPageView, watchSpace, movePageToSpace, addShape, addSpace, attachPage, commentPage, copyPage, deletePageComment, canEditPage, canReadPage, deleteSpace, editPageComment, pageDescendants, resolvePageComment, updateSpace, expandPage, likePage, markEditing, movePage, pageByShare, purgePage, removePageFile, removeShape, restorePage, restoreTrashed, setPageAccess, setPageStatus, shareLink, updatePage, watchPage } from './domain/wiki.js';
 import { addArticle, addCalendar, addToken, addWebhook, authorizationUrl, csvIssueRows, decideApproval, deleteArticle, deleteToken, deleteWebhook, openApproval } from './domain/services.js';
 import { backgroundPace, backgroundSpeed, backgroundTransparency, loadSettings, PANEL_MAX, PANEL_MIN, rememberPath, saveSettings } from './domain/settings.js';
@@ -74,10 +75,10 @@ import {
   removeStatus, removeTransition, saveFilter, setAdmin, setArchived, setCustomField, setMember, setUserActive,
   startSprint, toggleGroupUser, toggleVote, toggleFlag, setBoardCardColor, bulkChange, setWatching, updateFilter, updateComponent, deleteComponent, moveIssue, toggleWatch, transitionGate, updateIssue, updateSprint, updateProject, upgradeWorkspace, userByAccount, workspaceDocument,
 } from './domain/store.js';
-import { toggleTask, writingEmbed, writingExport } from './domain/markdown.js';
+import { pressButton, toggleTask, writingEmbed, writingExport } from './domain/markdown.js';
 import { bindImageEditing, rangeAtPoint, updateMarkdownImage } from './ui/imageedit.js';
 import { fromDateInput, parseDuration, uid } from './domain/util.js';
-import { auditLog, encryptionKey, testConnection } from './platform/data.js';
+import { auditLog, encryptionKey, linkPreview, testConnection } from './platform/data.js';
 import { closeThisWindow, openToolWindow } from './platform/native.js';
 import { PRINT_CONTENT_KEY } from './ui/printwin.js';
 import { refreshSettings, SETTINGS_KEY } from './domain/settings.js';
@@ -110,6 +111,12 @@ import { startBoard } from './ui/startboard.js';
 import { gripIcon } from './icons.js';
 import { bindSlash } from './ui/slash.js';
 import { bindBlockDrag } from './ui/blockdrag.js';
+import { bindRichBlocks, richFormat } from './ui/richblocks.js';
+import { editorPageHtml, pageChip } from './ui/pagechips.js';
+import { publishPage } from './domain/publish.js';
+import { takeWebhooks } from './domain/dbauto.js';
+import { askAssistant, clipWebPage, sendAutomationHook } from './platform/data.js';
+import { ASSIST_TASKS, assistantOn, pagesForQuestion } from './domain/assist.js';
 
 const VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '1.0.0';
 const ERRORS = {
@@ -139,6 +146,21 @@ const ERRORS = {
   'approval-required': ['승인이 필요합니다.', 'This move needs approval.'],
   'space-archived': ['보관한 작업 공간이라 바꿀 수 없습니다. 먼저 되살리세요.', 'The workspace is archived, so it cannot change. Bring it back first.'],
   'url-invalid': ['http 또는 https 주소여야 합니다.', 'Use an http or https address.'],
+  'page-locked': ['잠긴 페이지라 바꿀 수 없습니다. 먼저 잠금을 푸세요.', 'The page is locked. Unlock it first.'],
+  'publish-private': ['초안이나 제한된 페이지는 웹에 게시할 수 없습니다.', 'A draft or a restricted page cannot be published.'],
+  'slug-taken': ['그 주소 이름은 다른 페이지가 쓰고 있습니다.', 'Another page uses that address name.'],
+  'url-private': ['이 컴퓨터나 내부 망의 주소는 읽지 않습니다.', 'Addresses inside this computer or the local network are not read.'],
+  'url-unreachable': ['그 주소의 페이지를 읽지 못했습니다.', 'The page at that address could not be read.'],
+  'clip-not-html': ['그 주소는 웹 페이지가 아니라 가져올 수 없습니다.', 'That address is not a web page, so it cannot be clipped.'],
+  'assist-off': ['AI 도우미가 꺼져 있습니다. 관리자가 설정 → AI 도우미에서 켤 수 있습니다.', 'The AI assistant is off. The administrator can turn it on in Settings → AI assistant.'],
+  'assist-key': ['AI 모델에 연결할 키가 없거나 맞지 않습니다. 관리자가 설정 → AI 도우미에서 API 키를 넣으세요.', 'There is no valid key for the AI model. The administrator can enter an API key in Settings → AI assistant.'],
+  'assist-model': ['설정한 AI 모델을 찾지 못했습니다. 모델 이름을 확인하세요.', 'The AI model in the settings was not found. Check the model name.'],
+  'assist-busy': ['AI 모델이 지금 바쁩니다. 잠시 후 다시 해 보세요.', 'The AI model is busy. Try again in a moment.'],
+  'assist-unreachable': ['AI 모델에 연결하지 못했습니다. 네트워크나 Ollama 주소를 확인하세요.', 'The AI model could not be reached. Check the network or the Ollama address.'],
+  'assist-refused': ['AI 모델이 이 요청에 답하지 않았습니다.', 'The AI model declined this request.'],
+  'assist-failed': ['AI 모델이 답하지 못했습니다.', 'The AI model could not answer.'],
+  'assist-empty': ['먼저 글이나 질문을 넣으세요.', 'Enter some text or a question first.'],
+  'assist-task': ['알 수 없는 AI 작업입니다.', 'Unknown assistant task.'],
   password: ['암호가 맞지 않습니다.', 'That password does not match.'],
   conflict: ['다른 사람이 먼저 저장했습니다. 최신 내용을 다시 열었습니다.', 'Someone else saved first. The latest workspace is open.'],
   'not-registered': ['등록된 사용자가 아닙니다.', 'That account is not registered.'],
@@ -771,6 +793,13 @@ function showWriters(editors) {
 }
 
 let liveRefresh = false;
+// The newest revision the live writer saved on the service (page text written together), and the changes
+// made here since then: before this computer saves, it takes the service's copy and makes them again on it,
+// so a change right after writing (a lock, a publish, a ticked task) is not refused as someone else's.
+let liveAhead = 0;
+let replay = [];
+/** Database automation webhooks waiting for the next save to land ({ url, payload }). */
+const pendingHooks = [];
 
 /** After the server saved a page being written together, the rest of the workspace is brought up to date quietly. */
 async function refreshAfterLive(revision) {
@@ -783,10 +812,25 @@ async function refreshAfterLive(revision) {
     const loaded = await loadWorkspace();
     if (loaded.workspace && Number(loaded.workspace.revision) > (Number(ws.revision) || 0) && !saveTimer && !saving) {
       ws = upgradeWorkspace(loaded.workspace);
+      replay = [];
       paint();
     }
   } catch { /* the next turn tries again */ }
   finally { liveRefresh = false; }
+}
+
+/**
+ * Before a change made from a page being read (a task ticked, a button pressed): waits for this computer's
+ * save in flight, then takes the service's copy when it is newer (the live writer saves page text there), so
+ * the change is not refused as someone else's.
+ */
+async function freshWorkspace() {
+  if (!ui.ready) return;
+  for (let tries = 0; (saveTimer || saving || liveRefresh) && tries < 50; tries += 1) await new Promise((resolve) => setTimeout(resolve, 100));
+  try {
+    const loaded = await loadWorkspace();
+    if (loaded.workspace && Number(loaded.workspace.revision) > (Number(ws.revision) || 0) && !saveTimer && !saving) ws = upgradeWorkspace(loaded.workspace);
+  } catch { /* not reachable now: the save afterwards says so */ }
 }
 
 const liveWriter = createLiveWriter({
@@ -809,13 +853,14 @@ const liveWriter = createLiveWriter({
     } else {
       const doc = document.querySelector('#page-doc');
       if (!doc) return;
-      writeKeepingCaret(doc, renderMarkdown(text, page.attachments || []), text, doc.textContent);
+      writeKeepingCaret(doc, editorPageHtml(ws, text, page.attachments || []), text, doc.textContent);
       ui.pageDraft = { id: page.id, title: document.querySelector('#page-title')?.value ?? page.title, html: doc.innerHTML };
     }
   },
   writeTitle: (title) => { const box = document.querySelector('#page-title'); if (box && document.activeElement !== box) box.value = title; },
   send: livePage,
-  leave: leavePage,
+  // Leaving saves the page on the service at once: what was written there is newer than this copy.
+  leave: (pageId) => leavePage(pageId).then((answer) => { const revision = Number(answer?.revision) || 0; if (revision) { liveAhead = Math.max(liveAhead, revision); refreshAfterLive(revision); } return answer; }),
   report: (turn) => {
     if (!turn.live) {
       // Back to saving here: whatever is in the editor is saved now.
@@ -828,7 +873,7 @@ const liveWriter = createLiveWriter({
     if (page) { page.body = turn.text; page.title = turn.title; }
     setSaveState(turn.error ? message(new Error(turn.error)) : turn.saved ? L('저장됨 · 함께 쓰기', 'Saved · live') : L('저장 중…', 'Saving…'), Boolean(turn.error));
     for (const name of document.querySelectorAll(`.ws-name[data-id="${CSS.escape(turn.pageId)}"] > span:not(.page-mark)`)) name.textContent = turn.title;
-    if (turn.saved) refreshAfterLive(turn.revision);
+    if (turn.saved) { liveAhead = Math.max(liveAhead, Number(turn.revision) || 0); refreshAfterLive(turn.revision); }
   },
 });
 
@@ -946,12 +991,229 @@ function createPageFrom(spaceId, parentId, templateId, linkProject = '') {
   requestAnimationFrame(() => { const title = document.querySelector('#page-title'); title?.focus(); title?.select?.(); });
 }
 
+/** The web clipper in the new-page window: the service reads the address and gives back the article. */
+function fetchClip() {
+  const modal = ui.modal;
+  if (modal?.kind !== 'page-template') return;
+  const url = String(document.querySelector('#clip-url')?.value || '').trim();
+  if (!url) { document.querySelector('#clip-url')?.focus(); return; }
+  const address = /^https?:\/\//i.test(url) ? url : `https://${url}`;
+  Object.assign(modal, { clipUrl: address, clipBusy: true, clipError: '', clip: null });
+  repaintModal();
+  clipWebPage(address, getLanguage() === 'en').then((result) => {
+    if (ui.modal !== modal) return;
+    modal.clip = result;
+  }).catch((error) => {
+    if (ui.modal !== modal) return;
+    modal.clipError = message(error);
+  }).finally(() => {
+    if (ui.modal !== modal) return;
+    modal.clipBusy = false;
+    repaintModal();
+  });
+}
+
+/** A new page from the clipped article (opened to read; it can be edited like any page). */
+function createClipPage(modal) {
+  const clip = modal.clip;
+  if (!clip) return;
+  ui.modal = null;
+  mutate(() => {
+    const page = addPage(ws, {
+      spaceId: modal.spaceId, parentId: modal.parentId || '', projectId: modal.linkProject || '',
+      title: clip.title || clip.url, body: clip.markdown, labels: [L('웹 스크랩', 'web-clip')],
+    }, actor());
+    ui.spaceId = page.spaceId;
+    ui.wsOpen = { ...(ui.wsOpen || {}), [page.spaceId]: true };
+    if (modal.parentId) ui.pageFold = { ...(ui.pageFold || {}), [modal.parentId]: false };
+    ui.articleId = page.id;
+    ui.wikiEdit = false;
+    ui.pageDraft = null;
+    ui.view = 'knowledge';
+  });
+}
+
+// ── The writing assistant (ui/assistant.js) ──
+
+const ASSIST_MARK = 'data-assist-mark';
+
+/** Takes the two empty markers out of the page being written (they only hold the selection's place). */
+function dropAssistMarks(doc = document.querySelector('#page-doc')) {
+  for (const mark of doc?.querySelectorAll(`[${ASSIST_MARK}]`) || []) mark.remove();
+}
+
+/**
+ * Opens the assistant on a page. Writing, it works on the selection (or the whole page): two empty markers
+ * keep the selection's place while the window is open, so the answer can go there afterwards.
+ */
+function openAssistant(pageId, { task = '' } = {}) {
+  const page = (ws.articles || []).find((item) => item.id === pageId);
+  if (!page) return;
+  if (!assistantOn(ws)) { toast(message(new Error('assist-off'))); return; }
+  const doc = document.querySelector('#page-doc');
+  const editing = Boolean(doc && !doc.hidden && doc.dataset.page === pageId && !ui.pageSource);
+  let scope = 'page';
+  let text = '';
+  const selection = window.getSelection();
+  const range = selection?.rangeCount ? selection.getRangeAt(0) : null;
+  if (editing) {
+    dropAssistMarks(doc);
+    if (range && doc.contains(range.commonAncestorContainer)) {
+      if (!range.collapsed) {
+        const box = document.createElement('div');
+        box.append(range.cloneContents());
+        text = htmlToMarkdown(box.innerHTML).trim();
+        if (text) scope = 'selection';
+      }
+      const end = document.createElement('span');
+      end.setAttribute(ASSIST_MARK, 'end');
+      const tail = range.cloneRange();
+      tail.collapse(false);
+      tail.insertNode(end);
+      if (scope === 'selection') {
+        const start = document.createElement('span');
+        start.setAttribute(ASSIST_MARK, 'start');
+        const head = range.cloneRange();
+        head.collapse(true);
+        head.insertNode(start);
+      }
+    }
+    if (scope === 'page') text = currentPageBody();
+    ui.pageDraft = { id: pageId, title: document.querySelector('#page-title')?.value ?? page.title, html: doc.innerHTML };
+  } else {
+    // Reading: the selected words, or the page; the answer can be copied or become a page.
+    const view = document.querySelector('#view .doc-body');
+    const picked = range && view?.contains(range.commonAncestorContainer) ? selection.toString().trim() : '';
+    scope = picked ? 'selection' : 'page';
+    text = picked || page.body || '';
+  }
+  const mayChange = canEditPage(page, actor()) && !page.locked && !page.archived;
+  ui.modal = {
+    kind: 'assistant', pageId, scope, text, task: '', target: getLanguage() === 'en' ? 'ko' : 'en',
+    question: '', request: '', wide: false, busy: false, result: null, error: '',
+    apply: editing ? 'editor' : (mayChange && scope === 'page' ? 'page' : ''), canCreate: mayChange || canEditPage({ ...page, id: '' }, actor()),
+  };
+  paint();
+  if (task === 'draft') requestAnimationFrame(() => document.querySelector('#assist-request')?.focus());
+}
+
+/** Asks the assistant for one task; the window shows the answer when it comes. */
+function runAssist(task) {
+  const modal = ui.modal;
+  if (modal?.kind !== 'assistant' || modal.busy) return;
+  const box = document.querySelector('#modal');
+  modal.question = box?.querySelector('#assist-question')?.value ?? modal.question;
+  modal.request = box?.querySelector('#assist-request')?.value ?? modal.request;
+  modal.wide = Boolean(box?.querySelector('#assist-wide')?.checked);
+  modal.target = box?.querySelector('#assist-target')?.value || modal.target;
+  const page = (ws.articles || []).find((item) => item.id === modal.pageId);
+  const input = { task, language: getLanguage() === 'en' ? 'en' : 'ko', target: modal.target, text: modal.text, question: modal.question, request: modal.request };
+  if (task === 'ask') {
+    const own = { id: page?.id || '', title: page?.title || '', body: modal.text };
+    if (modal.wide) {
+      const readable = (ws.articles || []).filter((item) => !item.trashed && item.id !== own.id && canReadPage(ws, item, actor())).map((item) => ({ id: item.id, title: item.title, body: item.body || '' }));
+      input.pages = pagesForQuestion(modal.question, [own, ...readable], own.id);
+    } else input.pages = [own];
+  }
+  Object.assign(modal, { task, busy: true, error: '', result: null });
+  repaintModal();
+  askAssistant(input).then((result) => {
+    if (ui.modal === modal) modal.result = result;
+  }).catch((error) => {
+    if (ui.modal === modal) modal.error = [message(error), error?.detail].filter(Boolean).join(' · ');
+  }).finally(() => {
+    if (ui.modal !== modal) return;
+    modal.busy = false;
+    repaintModal();
+  });
+}
+
+/** Puts the assistant's answer to use: replace, insert below, a new page, or the clipboard. */
+function applyAssist(how) {
+  const modal = ui.modal;
+  const text = modal?.kind === 'assistant' ? modal.result?.text : '';
+  if (!text) return;
+  const page = (ws.articles || []).find((item) => item.id === modal.pageId);
+  if (how === 'copy') {
+    navigator.clipboard?.writeText(text).then(() => toast(L('복사했습니다.', 'Copied.'))).catch(() => toast(L('복사하지 못했습니다.', 'Could not copy.')));
+    return;
+  }
+  if (how === 'page') {
+    if (!page) return;
+    const task = ASSIST_TASKS.find((item) => item.id === modal.task);
+    const heading = /^#\s+(.+)$/m.exec(text)?.[1]?.trim();
+    ui.modal = null;
+    mutate(() => {
+      const made = addPage(ws, { spaceId: page.spaceId, parentId: canEditPage(page, actor()) ? page.id : '', title: heading || `${page.title} · ${task ? L(task.ko, task.en) : 'AI'}`, body: text }, actor());
+      ui.articleId = made.id;
+      ui.wikiEdit = false;
+      ui.pageDraft = null;
+      ui.view = 'knowledge';
+    });
+    return;
+  }
+  if (modal.apply === 'page' && page) {
+    // Reading a page one may change: the answer replaces it, or goes at its end.
+    ui.modal = null;
+    freshWorkspace().then(() => {
+      const fresh = (ws.articles || []).find((item) => item.id === page.id);
+      if (!fresh) return;
+      mutate(() => updatePage(ws, fresh.id, { body: how === 'replace' ? text : `${String(fresh.body || '').replace(/\s+$/, '')}\n\n${text}` }, actor()));
+    });
+    return;
+  }
+  if (modal.apply !== 'editor') return;
+  ui.modal = null;
+  paint();
+  const doc = document.querySelector('#page-doc');
+  if (!doc) return;
+  const html = editorPageHtml(ws, text, page?.attachments || []);
+  const start = doc.querySelector(`[${ASSIST_MARK}="start"]`);
+  const end = doc.querySelector(`[${ASSIST_MARK}="end"]`);
+  const range = document.createRange();
+  if (how === 'replace' && modal.scope === 'selection' && start && end) {
+    range.setStartAfter(start);
+    range.setEndBefore(end);
+  } else if (how === 'replace' && modal.scope === 'page') {
+    range.selectNodeContents(doc);
+  } else if (how === 'below' && end) {
+    // Under the block the selection ends in.
+    let block = end;
+    while (block.parentElement && block.parentElement !== doc) block = block.parentElement;
+    if (block.parentElement === doc) range.setStartAfter(block); else range.setStartAfter(end);
+    range.collapse(true);
+  } else if (how === 'below' || modal.scope === 'page') {
+    range.selectNodeContents(doc);
+    range.collapse(false);
+  } else {
+    // The markers went with an automatic save: replace the selected text in the Markdown instead.
+    const body = currentPageBody();
+    const at = body.indexOf(modal.text);
+    if (at < 0) { toast(L('바꿀 글을 찾지 못해 아래에 넣었습니다.', 'The text to replace was not found, so the answer went at the end.')); range.selectNodeContents(doc); range.collapse(false); } else {
+      doc.innerHTML = editorPageHtml(ws, body.slice(0, at) + text + body.slice(at + modal.text.length), page?.attachments || []);
+      doc.dispatchEvent(new Event('input', { bubbles: true }));
+      return;
+    }
+  }
+  doc.focus();
+  const selection = window.getSelection();
+  selection.removeAllRanges();
+  selection.addRange(range);
+  document.execCommand('insertHTML', false, html);
+  dropAssistMarks(doc);
+  doc.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
 let linkRange = null;
 
 /** One formatting command on the page being written. */
 function formatPage(format) {
   const doc = document.querySelector('#page-doc');
   if (!doc) return;
+  // The writing assistant, from the slash menu: a draft goes where the caret is.
+  if (format === 'assist') { openAssistant(doc.dataset.page, { task: 'draft' }); return; }
+  // Equations, diagrams, bookmarks, toggle headings and buttons (ui/richblocks.js).
+  if (richFormat(format, doc)) return;
   // A macro line ([[…]]) goes on a line of its own: when the caret sits in words, they split there first
   // (otherwise the browser would join the macro to those words).
   const ownLine = () => {
@@ -1031,11 +1293,14 @@ function formatPage(format) {
     document.execCommand('insertHTML', false, `<p>[[properties]]</p><table><thead><tr><th>${name}</th><th>${value}</th></tr></thead><tbody>${rows.map(([key]) => `<tr><td>${key}</td><td>&nbsp;</td></tr>`).join('')}</tbody></table><p>[[/properties]]</p><p><br></p>`);
     return;
   }
-  if (format === 'pagemacro') {
+  if (format === 'pagemacro' || format === 'pagelink') {
     const sel = getSelection();
     linkRange = sel?.rangeCount ? sel.getRangeAt(0).cloneRange() : null;
     document.querySelector('.doc-page-bar')?.removeAttribute('hidden');
-    document.querySelector('#doc-page-mode')?.focus();
+    // "Link to a page" starts on the link; the include button on including the whole page.
+    const pick = document.querySelector('#doc-page-mode');
+    if (pick) { pick.value = format === 'pagelink' ? 'link' : 'include'; pick.dispatchEvent(new Event('change', { bubbles: true })); }
+    (format === 'pagelink' ? document.querySelector('#doc-page-ref') : pick)?.focus();
     return;
   }
   if (format === 'pagemacro-apply') {
@@ -1049,6 +1314,14 @@ function formatPage(format) {
     doc.focus();
     if (linkRange) { const range = getSelection(); range.removeAllRanges(); range.addRange(linkRange); }
     linkRange = null;
+    if (mode === 'link') {
+      // A link to the page goes in where the caret is, as a chip ([[page:ID]] in the text).
+      const here = (ws.articles || []).find((item) => item.id === doc.dataset.page);
+      const target = findPageRef(ws, clean, here, actor());
+      if (!target) { toast(L('그 페이지를 찾을 수 없습니다.', 'That page is not there.')); return; }
+      document.execCommand('insertHTML', false, `${pageChip(ws, target.id)}&nbsp;`);
+      return;
+    }
     ownLine();
     document.execCommand('insertHTML', false, `<p>[[${mode}:${escapeHtml(clean)}]]</p><p><br></p>`);
     return;
@@ -1086,7 +1359,8 @@ function formatPage(format) {
     if (linkRange) { const range = getSelection(); range.removeAllRanges(); range.addRange(linkRange); }
     linkRange = null;
     ownLine();
-    document.execCommand('insertHTML', false, `<p>[[${choice}]]</p><p><br></p>`);
+    const line = choice.startsWith('database:') ? `${choice}#lv${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}` : choice;
+    document.execCommand('insertHTML', false, `<p>[[${line}]]</p><p><br></p>`);
     return;
   }
   // Page blocks: a task, a panel (its kind chosen again by pressing again), a status label.
@@ -1169,14 +1443,32 @@ function replaceWorkspace(next) {
 
 function scheduleSave() {
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => {
+  saveTimer = setTimeout(async () => {
     saveTimer = 0;
     saving = true;
     const done = () => { saving = false; };
+    // The service is ahead by this computer's own live writing: take its copy and make the changes again on it.
+    if (ui.ready && replay.length && liveAhead > (Number(ws.revision) || 0)) {
+      const changes = replay;
+      replay = [];
+      try {
+        const loaded = await loadWorkspace();
+        if (loaded.workspace && Number(loaded.workspace.revision) > (Number(ws.revision) || 0)) {
+          ws = upgradeWorkspace(loaded.workspace);
+          for (const change of changes) { try { change(); } catch { /* no longer possible on the newer copy */ } }
+          // The webhooks these changes queue are already waiting from the first time they ran.
+          takeWebhooks();
+          paint();
+        }
+      } catch { /* the save below says what went wrong */ }
+    }
+    replay = [];
     saveLocal(ws).catch((error) => fail(error));
     if (!ui.ready) { done(); return; }
+    const hooks = pendingHooks.splice(0, pendingHooks.length);
     saveWorkspace(ws).then((saved) => {
       if (saved?.revision) ws.revision = saved.revision;
+      for (const hook of hooks) sendAutomationHook(hook.url, hook.payload).catch(() => { /* the receiver is not ours to wait on */ });
       if (ws.mail?.password) {
         ws.mail.hasPassword = true;
         ws.mail.password = '';
@@ -1848,10 +2140,14 @@ function mutate(fn) {
     fn();
   } catch (error) {
     ws = snap;
+    takeWebhooks();
     fail(error);
     paint();
     return false;
   }
+  // Webhooks a database automation queued go out once this change is saved.
+  pendingHooks.push(...takeWebhooks());
+  if (liveAhead > (Number(ws.revision) || 0)) replay.push(fn);
   undo.push(snap);
   if (undo.length > 40) undo.shift();
   redo = [];
@@ -2876,6 +3172,29 @@ const dbApi = {
     const end = box.value?.length ?? 0;
     try { box.setSelectionRange(end, end); } catch { /* not a text box */ }
   },
+  toast: (text) => toast(text),
+  // CSV out (with a BOM, so spreadsheet programs read Korean) and in.
+  saveCsv: async (text, filename) => {
+    try {
+      if (isDesktop()) {
+        const path = await chooseSave(filename, ['csv']);
+        if (!path) return;
+        await writeTextFile(path, `\ufeff${text}`);
+      } else download(`\ufeff${text}`, filename, 'text/csv');
+      toast(L('CSV로 내보냈습니다.', 'Exported as CSV.'));
+    } catch (error) { fail(error); }
+  },
+  pickText: () => new Promise((resolve, reject) => {
+    if (isDesktop()) {
+      chooseOpen([{ name: 'CSV', extensions: ['csv', 'txt'] }]).then((path) => (path ? readTextFile(path) : '')).then(resolve, reject);
+      return;
+    }
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = '.csv,.txt,text/csv';
+    input.addEventListener('change', () => { const file = input.files?.[0]; if (file) file.text().then(resolve, reject); else resolve(''); });
+    input.click();
+  }),
 };
 
 /** Before a repaint: lets an open database dialog draw again, and notes the field in use to come back to it. */
@@ -3467,11 +3786,13 @@ function onAction(el) {
     if (name === 'template-group') ui.modal.group = el.dataset.id || 'all';
     else ui.modal.pick = el.dataset.id || 'blank';
     repaintModal();
+    if (ui.modal.pick === 'clip') requestAnimationFrame(() => document.querySelector('#clip-url')?.focus());
     return;
   }
   if (name === 'template-use') {
     const modal = ui.modal;
     if (modal?.kind !== 'page-template') return;
+    if ((el.dataset.id || modal.pick) === 'clip') { createClipPage(modal); return; }
     createPageFrom(modal.spaceId, modal.parentId || '', el.dataset.id || modal.pick || 'blank', modal.linkProject || '');
     return;
   }
@@ -3673,7 +3994,7 @@ function onAction(el) {
     ui.articleId = page.id;
     const markdown = currentPageBody();
     ui.pageSource = !ui.pageSource;
-    ui.pageDraft = { id: page.id, title: document.querySelector('#page-title')?.value ?? page.title, markdown, html: renderMarkdown(markdown, page.attachments || []) };
+    ui.pageDraft = { id: page.id, title: document.querySelector('#page-title')?.value ?? page.title, markdown, html: editorPageHtml(ws, markdown, page.attachments || []) };
     paint();
     return;
   }
@@ -3725,6 +4046,24 @@ function onAction(el) {
   if (name === 'download-file') { downloadStored(el.dataset.file, el.dataset.name, el.dataset.src); return; }
   if (name === 'remove-page-file') { mutate(() => removePageFile(ws, el.dataset.id, el.dataset.file, actor())); return; }
   if (name === 'remove-doc-file') { mutate(() => removeDocumentFile(ws, el.dataset.id, el.dataset.file, actor())); return; }
+  if (name === 'page-lock') {
+    flushPageSave();
+    mutate(() => lockPage(ws, el.dataset.id, el.dataset.on === '1', actor()));
+    if (el.dataset.on === '1') { ui.pageView = 'read'; ui.wikiEdit = false; ui.pageDraft = null; }
+    toast(el.dataset.on === '1' ? L('페이지를 잠갔습니다. 잠금을 풀 때까지 읽기만 합니다.', 'The page is locked. It reads only until it is unlocked.') : L('잠금을 풀었습니다.', 'The page is unlocked.'));
+    paint();
+    return;
+  }
+  if (name === 'page-publish') {
+    const on = el.dataset.on === '1';
+    if (mutate(() => publishPage(ws, el.dataset.id, { on }, actor()))) toast(on ? L('웹에 게시했습니다. 페이지 정보의 주소로 누구나 읽을 수 있습니다.', 'Published. Anyone can read it at the address in the page details.') : L('게시를 멈췄습니다.', 'No longer published.'));
+    return;
+  }
+  if (name === 'publish-copy') {
+    navigator.clipboard?.writeText(el.dataset.url || '').then(() => toast(L('주소를 복사했습니다.', 'Address copied.'))).catch(() => toast(L('복사하지 못했습니다.', 'Could not copy.')));
+    return;
+  }
+  if (name === 'publish-open') { if (/^https?:\/\//i.test(el.dataset.url || '')) openBrowser(el.dataset.url); return; }
   if (name === 'share-link') {
     mutate(() => { ui.shareToken = shareLink(ws, el.dataset.id, actor(), el.dataset.on === '1'); });
     return;
@@ -4005,8 +4344,11 @@ function onAction(el) {
   }
   if (name === 'modal-cancel') {
     if (!ui.loginUser && !ui.ready && ui.modal?.kind !== 'login') { ui.modal = { kind: 'login', next: 'gate' }; paint(); return; }
+    const wasAssist = ui.modal?.kind === 'assistant';
     ui.modal = null;
     paint();
+    // The assistant's place markers are not needed any more.
+    if (wasAssist) dropAssistMarks();
     return;
   }
   if (name === 'confirm-yes') { runConfirmed(); return; }
@@ -4243,6 +4585,44 @@ function onAction(el) {
     return;
   }
   if (name === 'compare-close') { ui.pageCompare = null; paint(); return; }
+  if (name === 'page-assist') { openAssistant(el.dataset.id || ui.articleId); return; }
+  if (name === 'assist-run') { runAssist(el.dataset.id); return; }
+  if (name === 'assist-apply') { applyAssist(el.dataset.id); return; }
+  if (name === 'assist-clear-key') {
+    // The key lives only on the service: this asks it to forget the stored one.
+    if (!isWorkspaceAdmin(ws.users.find((user) => user.id === actor()))) return;
+    ws.assistant = { ...(ws.assistant || {}), apiKey: '', clearKey: true, hasKey: false };
+    scheduleSave();
+    paint();
+    return;
+  }
+  if (name === 'assist-test') {
+    const out = document.querySelector('#assist-test-result');
+    if (out) out.textContent = L('묻는 중…', 'Asking…');
+    // Unsaved settings first, so the service tries what is on the screen.
+    clearTimeout(saveTimer);
+    saveWorkspace(ws).then((saved) => { if (saved?.revision) ws.revision = saved.revision; })
+      .then(() => askAssistant({ task: 'summarize', language: getLanguage() === 'en' ? 'en' : 'ko', text: L('AI 도우미 시험입니다. 이 문장을 한 줄로 요약하세요.', 'This is a test of the AI assistant. Summarize this sentence in one line.') }))
+      .then((result) => { if (out) out.textContent = L(`됩니다 (${result.model}): ${result.text.slice(0, 80)}`, `Works (${result.model}): ${result.text.slice(0, 80)}`); })
+      .catch((error) => { if (out) out.textContent = [message(error), error?.detail].filter(Boolean).join(' · '); });
+    return;
+  }
+  if (name === 'page-button') {
+    // A button block in a page being read: what is inside it goes right under it in the saved page.
+    const pageId = ui.view === 'knowledge' ? ui.articleId : '';
+    if (!pageId || el.disabled) return;
+    el.disabled = true;
+    freshWorkspace().then(() => {
+      const page = (ws.articles || []).find((entry) => entry.id === pageId);
+      if (!page) return;
+      if (!canEditPage(page, actor())) { toast(L('이 페이지를 바꿀 권한이 없습니다.', 'You may not change this page.')); return; }
+      const me = (ws.users || []).find((user) => user.id === actor())?.name || '';
+      const body = pressButton(page.body || '', el.dataset.sig || '', { me });
+      if (body === null) { toast(L('이 버튼은 이 페이지에 넣은 다른 페이지의 것이라 여기서 누를 수 없습니다.', 'This button belongs to a page included here, so it works only on that page.')); return; }
+      mutate(() => updatePage(ws, page.id, { body }, actor()));
+    }).finally(() => { if (el.isConnected) el.disabled = false; });
+    return;
+  }
   if (name === 'insert-mention') {
     // Types "@" where the caret is in the page being written, which brings up the list of people.
     const doc = document.querySelector('#page-doc');
@@ -4797,6 +5177,13 @@ async function refreshSignInLocks(account = '') {
 function onChange(event) {
   const el = event.target;
   if ((el.closest?.('[data-db], .db-record-modal, [data-db-panel-page]') || el.dataset?.dbPropType !== undefined || el.dataset?.dbAddView !== undefined) && handleDatabaseChange(el, dbApi)) return;
+  if (el.dataset.publish) {
+    // A published page's address name, and whether its sub-pages and search engines come along.
+    const field = el.dataset.publish;
+    const value = field === 'slug' ? el.value : el.checked;
+    mutate(() => publishPage(ws, el.dataset.id, { on: true, [field]: value }, actor()));
+    return;
+  }
   if (el.id === 'doc-page-mode') {
     // A properties report is chosen by label; the others by page.
     const report = el.value === 'properties-report';
@@ -5000,6 +5387,23 @@ function onChange(event) {
       paint();
     }
     scheduleSave();
+    return;
+  }
+  if (el.dataset.assistSetting) {
+    // The writing assistant's settings (the administrator's; the service also refuses anyone else's change).
+    if (!isWorkspaceAdmin(ws.users.find((user) => user.id === actor()))) return;
+    const key = el.dataset.assistSetting;
+    ws.assistant = { ...(ws.assistant || {}) };
+    if (key === 'apiKey') {
+      if (!el.value.trim()) return;
+      ws.assistant.apiKey = el.value.trim();
+      ws.assistant.hasKey = true;
+      delete ws.assistant.clearKey;
+      el.value = '';
+    } else ws.assistant[key] = el.value.trim();
+    if (key === 'provider') ws.assistant.model = '';
+    scheduleSave();
+    paint();
     return;
   }
   if (el.dataset.lock) { changeLockWait(el); return; }
@@ -5520,6 +5924,7 @@ function mount() {
     },
   });
   bindBlockDrag();
+  bindRichBlocks({ toast, preview: linkPreview, message });
   // New lines in the editor are paragraphs (not bare divs), so each line is a block of its own.
   try { document.execCommand('defaultParagraphSeparator', false, 'p'); } catch { /* an engine without it keeps divs */ }
   document.body.addEventListener('keydown', (event) => {
@@ -5662,7 +6067,14 @@ function mount() {
     const doc = ui.view === 'documents' && ui.docId ? (ws.documents || []).find((entry) => entry.id === ui.docId) : null;
     if (doc && doc.authorId === actor()) { mutate(() => updateDocument(ws, doc.id, { body: toggleTask(doc.body, index, box.checked) }, actor())); return; }
     const page = !doc && ui.view === 'knowledge' && ui.articleId ? (ws.articles || []).find((entry) => entry.id === ui.articleId) : null;
-    if (page && canEditPage(page, actor())) { mutate(() => updatePage(ws, page.id, { body: toggleTask(page.body, index, box.checked) }, actor())); return; }
+    if (page && canEditPage(page, actor())) {
+      const checked = box.checked;
+      freshWorkspace().then(() => {
+        const fresh = (ws.articles || []).find((entry) => entry.id === page.id);
+        if (fresh) mutate(() => updatePage(ws, fresh.id, { body: toggleTask(fresh.body, index, checked) }, actor()));
+      });
+      return;
+    }
     box.checked = !box.checked;
     item?.classList.toggle('done', box.checked);
     toast(L('이 글을 바꿀 권한이 없습니다.', 'You may not change this text.'));
@@ -5683,6 +6095,9 @@ function mount() {
   document.body.addEventListener('submit', (event) => {
     const server = event.target.closest('#server-form');
     if (server) { event.preventDefault(); connectServer(server); return; }
+    if (event.target.closest('#clip-form')) { event.preventDefault(); fetchClip(); return; }
+    if (event.target.closest('#assist-ask')) { event.preventDefault(); runAssist('ask'); return; }
+    if (event.target.closest('#assist-draft')) { event.preventDefault(); runAssist('draft'); return; }
     const auditForm = event.target.closest('#audit-form');
     if (auditForm) {
       event.preventDefault();

@@ -104,6 +104,12 @@ const ICONS = {
   foldDown: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 14h18"/><path d="M9 7l3 4 3-4"/>',
   foldUp: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 14h18"/><path d="M9 11l3-4 3 4"/>',
   star: '<path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 16.9l-5.2 2.8 1-5.9-4.3-4.1 5.9-.8z"/>',
+  sigma: '<path d="M17 5H6l6 7-6 7h11"/>',
+  diagram: '<rect x="3" y="4" width="7" height="5" rx="1"/><rect x="14" y="15" width="7" height="5" rx="1"/><path d="M6.5 9v4.5a1.5 1.5 0 0 0 1.5 1.5h6"/><path d="M12 13l2 2-2 2"/>',
+  bookmark: '<path d="M7 4h10a1 1 0 0 1 1 1v15l-6-4-6 4V5a1 1 0 0 1 1-1z"/>',
+  pointer: '<rect x="3" y="5" width="13" height="8" rx="2"/><path d="M13 11l7 3-3 1.2-1.2 3z"/>',
+  sparkles: '<path d="M10 3l1.8 4.7L16.5 9.5l-4.7 1.8L10 16l-1.8-4.7L3.5 9.5l4.7-1.8z"/><path d="M18 14l.9 2.1L21 17l-2.1.9L18 20l-.9-2.1L15 17l2.1-.9z"/>',
+  scissors: '<circle cx="6" cy="7" r="3"/><circle cx="6" cy="17" r="3"/><path d="M8.5 8.5L20 18M8.5 15.5L20 6"/>',
 };
 
 const TONES = {
@@ -120,6 +126,7 @@ const TONES = {
   pencil: 'pink', printer: 'purple', database: 'indigo', globe: 'orange', lock: 'amber', book: 'blue', info: 'sky',
   file: 'teal', image: 'pink', phone: 'teal', move: 'red', moon: 'indigo', palette: 'pink', chevronDown: 'slate', layers: 'purple',
   chevronLeft: 'slate', chevronRight: 'slate', panelLeft: 'blue', panelRight: 'teal', panelBottom: 'purple', foldLeft: 'blue', foldRight: 'teal', foldDown: 'purple', foldUp: 'purple', star: 'yellow',
+  sigma: 'indigo', diagram: 'teal', bookmark: 'orange', pointer: 'green', sparkles: 'purple', scissors: 'orange',
 };
 
 /** Bottom-right triangle of dots used to resize a card or the window. */

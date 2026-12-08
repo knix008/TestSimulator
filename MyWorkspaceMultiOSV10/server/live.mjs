@@ -96,7 +96,8 @@ export function createLive(repository, { saveAfter = SAVE_AFTER } = {}) {
       clearTimeout(doc.timer);
       await persist(pageId);
     }
-    return { left: true, saved: doc.savedRev === doc.rev };
+    // The revision tells the writer the workspace moved on, so its next save starts from there.
+    return { left: true, saved: doc.savedRev === doc.rev, revision: repository.cached?.revision || 0 };
   }
 
   /** Saves everything still waiting (when the server stops). */

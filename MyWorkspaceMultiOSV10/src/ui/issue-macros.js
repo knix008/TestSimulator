@@ -3,6 +3,7 @@ import { getLanguage } from '../i18n.js';
 import { findIssueByKey, issueFacts, runListMacro } from '../domain/issue-macros.js';
 import { describeFilter, filterFromText } from '../domain/issue-filter.js';
 import { esc, formatWhen, icon, L, safeColor } from './bits.js';
+import { canReadPage } from '../domain/wiki.js';
 
 const unescape = (text) => String(text).replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 
@@ -43,7 +44,9 @@ function table(ctx, source, page) {
 /** Replaces the macros in a page's rendered HTML with live issue chips and tables. */
 /** A link to a page that a page macro put in (wiki.js expandPage writes [[page:<id>]]). */
 function pageLink(ctx, id) {
-  const page = (ctx.ws.articles || []).find((item) => item.id === id);
+  const found = (ctx.ws.articles || []).find((item) => item.id === id && !item.trashed);
+  // A page the reader may not open shows as missing (its name stays hidden too).
+  const page = found && (!ctx.user || canReadPage(ctx.ws, found, ctx.user.id)) ? found : null;
   if (!page) return `<span class="page-chip missing">${icon('book')}${esc(L('없는 페이지', 'Missing page'))}</span>`;
   return `<button type="button" class="page-chip" data-action="open-article" data-id="${esc(page.id)}" data-space="${esc(page.spaceId || '')}" title="${esc(page.title)}">${icon('book')}<span>${esc(page.title)}</span></button>`;
 }

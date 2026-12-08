@@ -25,6 +25,7 @@ import { avatar, backButton, badge, byId, empty, esc, itemActions, foldBox, form
 import { navLabel } from './chrome.js';
 import { BACKGROUND_INTERVALS, BACKGROUNDS, knownBackground } from './background.js';
 import { databaseConnection, encryptionPanel, schemaPanel, startupOptions } from './start.js';
+import { assistantSettings } from './assistant.js';
 import { approvalBlock, calendarView, documentsView, extensionsView, knowledgeView, openPageOf, openSpaceOf, pageInfoPanel, spaceInfoPanel, laneLabel, mailSettings, plansView, portalView, screenSection, swimlaneOptions } from './extra.js';
 import { searchView } from './search.js';
 import { auditDetail, auditView } from './audit.js';
@@ -1209,6 +1210,7 @@ export const SETTINGS_TABS = [
   { id: 'encryption', glyph: 'key', ko: '저장 데이터 암호화', en: 'Encryption at rest', admin: true },
   { id: 'schema', glyph: 'table', ko: '스키마', en: 'Schema', admin: true },
   { id: 'mail', glyph: 'globe', ko: '메일', en: 'Mail', admin: true },
+  { id: 'assistant', glyph: 'sparkles', ko: 'AI 도우미', en: 'AI assistant', admin: true },
 ];
 
 function settings(ctx) {
@@ -1230,6 +1232,7 @@ function settings(ctx) {
     encryption: () => `<section><h2>${icon('key')}<span>${L('저장 데이터 암호화', 'Encryption at rest')}</span></h2><div class="start-grid">${encryptionPanel(ctx)}</div></section>`,
     schema: () => `<section><h2>${icon('table')}<span>${L('스키마', 'Schema')}</span></h2>${schemaPanel(ctx)}</section>`,
     mail: () => mailSettings(ctx),
+    assistant: () => assistantSettings(ctx),
   }[tab.id]();
   const list = tabs.map((item) => `<button type="button" class="settings-tab${item.id === tab.id ? ' active' : ''}" data-action="settings-tab" data-id="${item.id}" role="tab" aria-selected="${item.id === tab.id ? 'true' : 'false'}">${icon(item.glyph)}<span>${esc(L(item.ko, item.en))}</span>${item.admin ? `<small class="settings-tab-admin" title="${esc(L('관리자 설정', 'Administrator setting'))}">${icon('shield')}</small>` : ''}</button>`).join('');
   const role = admin
@@ -1460,7 +1463,7 @@ function feed(ctx, count) {
 
 /** The icon of a company inbox notice. */
 export function inboxGlyph(item) {
-  return { mention: 'user', filter: 'filter', 'due-soon': 'clock', overdue: 'alert' }[item?.kind] || 'book';
+  return { mention: 'user', filter: 'filter', 'due-soon': 'clock', overdue: 'alert', automation: 'bolt' }[item?.kind] || 'book';
 }
 
 export function activityText(ctx, item) {
@@ -1484,6 +1487,11 @@ export function activityText(ctx, item) {
   if (item.kind === 'document') return L(`${who} 님이 「${key}」 문서를 고쳤습니다`, `${who} updated the document ${key}`);
   if (item.kind === 'due-soon') return L(`${key} 「${item.summary || ''}」 기한이 다가옵니다 (${item.due})`, `${key} "${item.summary || ''}" is due soon (${item.due})`);
   if (item.kind === 'overdue') return L(`${key} 「${item.summary || ''}」 기한이 지났습니다 (${item.due})`, `${key} "${item.summary || ''}" is overdue (${item.due})`);
+  if (item.kind === 'automation') {
+    const by = person(ctx.ws, item.by)?.name || '';
+    const what = item.text || L(`항목 「${item.summary || ''}」`, `record "${item.summary || ''}"`);
+    return L(`「${key}」 자동화${by ? ` (${by})` : ''}: ${what}`, `${key} automation${by ? ` (${by})` : ''}: ${what}`);
+  }
   if (item.kind === 'filter') {
     const count = Number(item.count) || 0;
     const keys = (item.keys || []).slice(0, 5).join(', ');

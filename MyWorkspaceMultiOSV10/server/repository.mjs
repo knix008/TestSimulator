@@ -125,6 +125,14 @@ export class Repository {
     if (ws.mail && typeof ws.mail === 'object' && !ws.mail.password && previous?.mail?.password) {
       ws.mail.password = previous.mail.password;
     }
+    // The writing assistant's key never went to a screen, so a save without it keeps the stored one.
+    if (ws.assistant && typeof ws.assistant === 'object' && !ws.assistant.apiKey && previous?.assistant?.apiKey && !ws.assistant.clearKey) {
+      ws.assistant.apiKey = previous.assistant.apiKey;
+    }
+    if (ws.assistant && typeof ws.assistant === 'object') {
+      delete ws.assistant.clearKey;
+      delete ws.assistant.hasKey;
+    }
     ws.mailOutbox = Array.isArray(ws.mailOutbox) ? ws.mailOutbox : [];
     for (const message of previous?.mailOutbox || []) {
       if (!(ws.mailOutbox || []).some((item) => item.id === message.id)) ws.mailOutbox.unshift(message);

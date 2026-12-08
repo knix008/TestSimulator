@@ -83,6 +83,21 @@ MyWorkspace는 Vite로 묶는 브라우저 화면과 Tauri 2 데스크톱 껍질
 - 편집기 도구는 `ui/slash.js`(`/` 메뉴: 서식 막대와 같은 `formatPage` 명령), `ui/blockdrag.js`(편집기의 맨 위 자식 블록을 손잡이로 옮긴 뒤 `input` 을 보내 초안과 저장이 따라옴), `ui/pagelook.js`(`page.icon`, `page.cover`: 색 띠 이름 또는 페이지 그림 `file:ID`) 입니다. 새 줄은 `<p>` 로 만들어(`defaultParagraphSeparator`) 줄마다 블록이 됩니다.
 - 데이터베이스는 `kind: 'table'` 페이지이고 내용은 `page.db = { props, records, views }` 입니다(`page.views` 는 조회 수라서 이름이 다릅니다). 규칙은 `src/domain/database.js`, 수식은 `src/domain/formula.js`(eval 없는 자체 해석기) 입니다. 롤업과 수식은 저장하지 않고 볼 때 계산하며(`valueOf`), 양쪽 관계는 상대 데이터베이스의 항목에도 씁니다. 예전 표 페이지의 열과 행은 `ensureDatabase` 가 처음 열 때 옮깁니다.
 
+- 그려지는 블록: 수식은 `domain/mathtex.js`(TeX → MathML, 라이브러리 없음), 코드 색은 `domain/syntax.js`(`highlight`, 늘 이스케이프), 다이어그램은 `domain/diagram.js`(```` ```diagram ```` 글 → SVG, 흐름도·순서도·원그래프)입니다. 북마크(`[[bookmark:주소 | 제목 | 설명 | 그림]]`), 토글 제목, 버튼은 `ui/richblocks.js` 가 편집기와 읽기 화면을 맡고, 모두 Markdown 한 줄이나 코드 블록으로 저장되어 되돌리기가 같은 글을 냅니다.
+- 데이터베이스의 템플릿(`db.templates`), 차트·양식 보기(`view.chart`, `view.form`, 열린 양식은 `submitForm` 만 읽는 사람에게 허용), 하위 항목과 의존 관계(짝을 이루는 관계 속성 두 개), CSV는 `src/domain/database.js` 와 `src/domain/dbtools.js` 에 있습니다. 페이지에 넣은 데이터베이스의 필터와 정렬은 그 페이지에 따로 둡니다(`linkedView`).
+- 페이지 잠금(`page.locked`, `wiki.lockPage`)은 서버의 `guardSave` 도 지킵니다. 이 페이지를 가리키는 페이지(`wiki.backlinks`)는 링크 칩 `[[page:ID]]`, 다른 페이지 넣기, 동기화 블록, 데이터베이스 표시를 거꾸로 찾고 읽을 수 있는 것만 돌려줍니다.
+
+## 밖과 닿는 기능
+
+![밖과 닿는 기능: 가져오기, AI 도우미, 자동화, 게시](docs/architecture/services.svg)
+
+화면은 밖의 주소로 직접 요청하지 않습니다. 모두 데이터 서비스를 거칩니다.
+
+- **가져오기와 북마크**: `server/linkpreview.mjs` 의 `readPublic` 이 주소의 모든 단계(리디렉션 포함)를 공개 주소인지 보고, 크기와 시간을 자릅니다. 북마크는 Open Graph만, 가져오기(`clipPage`)는 `src/domain/clip.js` 의 `clipArticle` 로 본문을 찾아(`<article>` → `<main>` → 글이 가장 많은 부모) 메뉴·광고를 빼고 `htmlmd.nodesToMarkdown` 으로 Markdown을 만듭니다.
+- **AI 도우미**: 할 일과 프롬프트는 `src/domain/assist.js`(`ASSIST_TASKS`, `assistPrompt`, 질문에 맞는 페이지 고르기 `pagesForQuestion`), 보내기는 `server/assistant.mjs` 입니다. Claude는 공식 SDK(`@anthropic-ai/sdk`)로 `claude-opus-5-5` 를 부르고, 서버 쪽 대체 모델(`fallbacks: 'default'`)을 켭니다. 키가 없으면 SDK가 데이터 서비스 컴퓨터의 `ANTHROPIC_API_KEY` 나 `ant auth login` 로그인을 씁니다. Ollama는 `{주소}/api/chat` 입니다. 설정(`ws.assistant`)은 관리자 설정이고, `publicWorkspace` 가 키를 빼고 `hasKey` 만 보내며, `repository.mjs` 가 저장할 때 키를 되살립니다.
+- **자동화**: `src/domain/dbauto.js` 의 `runAutomations` 가 `putRecord`·`updateRecord`·`duplicateRecord` 안에서 돕니다. 같은 mutate 안에서 끝나므로 되돌리기와 저장 검사를 그대로 거치고, 한 번 도는 동안의 변경은 다른 자동화를 부르지 않습니다(`running`). 웹훅은 `outbox` 에 쌓였다가 저장이 끝난 뒤 `/api/automation-hook` 으로 갑니다. 서비스는 그 주소가 어떤 자동화에 적혀 있는지 확인합니다.
+- **게시**: `src/domain/publish.js` 가 공개된 페이지만 모아(`publicPages`) 스크립트 없는 HTML을 만들고, 데이터 서비스가 로그인 없이 `GET /p/주소이름` 으로 보냅니다.
+
 ## 데이터 서비스와 스키마
 
 설치본은 데이터 서비스를 직접 띄웁니다. `npm run stage` (`scripts/stage-runtime.mjs`)가 `server/index.mjs`와 DB 드라이버를 esbuild로 `src-tauri/runtime/server.cjs` 하나로 묶고, 실행 중인 `node`를 옆에 복사합니다. `--check`는 빈 폴더에서 그 묶음을 띄워 `admin` 첫 로그인까지 확인합니다. `src-tauri/src/core.rs`는 시작할 때 `runtime/node server.cjs --data <앱 데이터>/data --parent-pid <pid>`를 실행하고, 출력은 `service.log`에 남깁니다. 1481 포트를 이미 다른 서비스가 쓰면 새 사본은 스스로 끝납니다.

@@ -104,6 +104,10 @@ function inline(nodes) {
         break;
       }
       case 'span': {
+        // An equation keeps its TeX on the element ($$…$$ in the text).
+        // A link to another page (a chip in the editor).
+        if (/^[A-Za-z0-9_-]+$/.test(String(node.attrs?.['data-page-link'] || ''))) { out += `[[page:${node.attrs['data-page-link']}]]`; break; }
+        if (node.attrs?.['data-math'] !== undefined) { const tex = String(node.attrs['data-math']).replace(/\$/g, '').replace(/\n/g, ' ').trim(); if (tex) out += `$$${tex}$$`; break; }
         const color = String(node.attrs?.['data-status'] || '');
         if (color) { const label = textOf(node).replace(/[{}|\n]/g, ' ').trim(); if (label) out += `{status:${color}|${label}}`; break; }
         out += inner();
@@ -185,6 +189,24 @@ function blocks(nodes, out) {
     if (node.tag === '#text' || !BLOCK.has(node.tag)) { loose.push(node); continue; }
     flushLoose();
     const tag = node.tag;
+    // What the editor draws from the text (a diagram or an equation under its source) is not text itself.
+    if (node.attrs?.['data-preview'] !== undefined) continue;
+    if (tag === 'div' && node.attrs?.['data-bookmark']) {
+      const field = (name) => String(node.attrs[name] || '').replace(/[|\]\n\r]+/g, ' ').replace(/\s+/g, ' ').trim();
+      const parts = [field('data-bookmark'), field('data-title'), field('data-desc'), field('data-image')];
+      while (parts.length > 1 && !parts[parts.length - 1]) parts.pop();
+      out.push(`[[bookmark:${parts.join(' | ')}]]`);
+      continue;
+    }
+    if (tag === 'div' && node.attrs?.['data-button-block'] !== undefined) {
+      // A button block: the label line, the content it puts in, the closing marker.
+      const labelNode = (node.children || []).find((child) => child.attrs?.['data-button-label'] !== undefined);
+      const label = labelNode ? textOf(labelNode).replace(/[\]\n]+/g, ' ').trim() : '';
+      const inner = [];
+      blocks((node.children || []).filter((child) => child !== labelNode), inner);
+      out.push([`[[button:${label || 'Button'}]]`, ...inner, '[[/button]]'].join('\n\n'));
+      continue;
+    }
     if (/^h[1-6]$/.test(tag)) {
       const text = inline(node.children).replace(/\n+/g, ' ').trim();
       if (text) out.push(`${'#'.repeat(Math.min(6, Number(tag[1])))} ${text}`);
@@ -202,7 +224,8 @@ function blocks(nodes, out) {
       const title = summary ? inline(summary.children).replace(/\n+/g, ' ').trim() : '';
       const inner = [];
       blocks((node.children || []).filter((child) => child !== summary), inner);
-      out.push([`[[toggle]] ${title}`.trimEnd(), ...inner, '[[/toggle]]'].join('\n\n'));
+      const heading = /^[1-3]$/.test(String(node.attrs?.['data-heading'] || '')) ? `:h${node.attrs['data-heading']}` : '';
+      out.push([`[[toggle${heading}]] ${title}`.trimEnd(), ...inner, '[[/toggle]]'].join('\n\n'));
     } else if (tag === 'div' && node.attrs?.['data-columns'] !== undefined) {
       const columns = (node.children || []).filter((child) => child.tag === 'div').map((child) => { const inner = []; blocks(child.children, inner); return inner.join('\n\n'); });
       if (columns.length) out.push(['[[columns]]', columns.join('\n\n[[column]]\n\n'), '[[/columns]]'].filter((part) => part !== '').join('\n\n'));
@@ -217,7 +240,8 @@ function blocks(nodes, out) {
       const text = inner.join('\n').split('\n').filter((line) => line.trim());
       out.push([`> [!${kind}] ${text[0] || ''}`.trimEnd(), ...text.slice(1).map((line) => `> ${line}`)].join('\n'));
     } else if (tag === 'pre') {
-      out.push(`\`\`\`\n${textOf(node).replace(/\n$/, '')}\n\`\`\``);
+      const lang = /^[\w#+-]{1,20}$/.test(String(node.attrs?.['data-lang'] || '')) ? node.attrs['data-lang'] : '';
+      out.push(`\`\`\`${lang}\n${textOf(node).replace(/\n$/, '')}\n\`\`\``);
     } else if (tag === 'hr') {
       out.push('---');
     } else if (tag === 'table') {
@@ -235,7 +259,12 @@ function blocks(nodes, out) {
 
 /** The editor's HTML as Markdown. Blocks are separated by one blank line. */
 export function htmlToMarkdown(html) {
+  return nodesToMarkdown(parseHtml(html).children);
+}
+
+/** Nodes parseHtml() made (perhaps trimmed first, as the web clipper does) as Markdown. */
+export function nodesToMarkdown(nodes) {
   const out = [];
-  blocks(parseHtml(html).children, out);
+  blocks(nodes, out);
   return out.join('\n\n').replace(/\n{3,}/g, '\n\n').trim();
 }

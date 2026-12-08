@@ -9,6 +9,9 @@ import { ensureAdmin, updateProfile, upgradeWorkspace, userByAccount } from '../
 import { checkMessage, inviteMembers, listMessages, listRooms, noticeTarget, openRoom, postFile, postMessage, readFile } from './chat.mjs';
 import { createDatabase, inspectSchema, openEngine, tlsState } from './engine.mjs';
 import { createLive } from './live.mjs';
+import { clipPage, linkPreview, postWebhook } from './linkpreview.mjs';
+import { runAssistant } from './assistant.mjs';
+import { publishedHtml } from '../src/domain/publish.js';
 import { readAudit, workspaceChanges, writeAudit } from './audit.mjs';
 import { guardSave, viewFor } from './guard.mjs';
 import { checkPassword, hashPassword, keyState, openRepository } from './repository.mjs';
@@ -316,6 +319,11 @@ function publicWorkspace(ws) {
     copy.mail.hasPassword = Boolean(copy.mail.password);
     delete copy.mail.password;
   }
+  // The writing assistant's API key stays on this server too.
+  if (copy.assistant && typeof copy.assistant === 'object') {
+    copy.assistant.hasKey = Boolean(copy.assistant.apiKey);
+    delete copy.assistant.apiKey;
+  }
   return copy;
 }
 
@@ -392,6 +400,26 @@ const server = createServer(async (req, res) => {
   const url = new URL(req.url || '/', 'http://127.0.0.1');
   if (req.method === 'OPTIONS') return send(res, 204, {});
   try {
+    // A page published to the web: open to anyone, no session, no scripts (src/domain/publish.js).
+    const published = /^\/p\/([^/]+)(?:\/([A-Za-z0-9_-]+))?\/?$/.exec(url.pathname);
+    if ((req.method === 'GET' || req.method === 'HEAD') && published) {
+      const english = !/^ko\b/i.test(String(req.headers['accept-language'] || ''));
+      let slug = published[1];
+      try { slug = decodeURIComponent(slug); } catch { /* left as it came */ }
+      const result = repository?.cached
+        ? publishedHtml(publicWorkspace(repository.cached), slug, published[2] || '', { english })
+        : { status: 503, html: '<!DOCTYPE html><meta charset="utf-8"><title>503</title><p>Not ready yet. / 아직 준비 중입니다.</p>' };
+      res.writeHead(result.status, {
+        'content-type': 'text/html; charset=utf-8',
+        'cache-control': 'no-cache',
+        'x-content-type-options': 'nosniff',
+        'referrer-policy': 'no-referrer',
+        'access-control-allow-origin': '*',
+        'content-security-policy': "default-src 'none'; img-src * data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+      });
+      res.end(req.method === 'HEAD' ? '' : result.html);
+      return;
+    }
     if (req.method === 'GET' && url.pathname === '/api/status') {
       const saved = savedConfig();
       if (!signedUser(req)) {
@@ -685,6 +713,49 @@ const server = createServer(async (req, res) => {
         return send(res, 502, { error: error?.message || 'mail', detail: error?.detail || error?.message || 'mail' });
       }
       return send(res, 200, { sent: true });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/clip') {
+      // The web clipper: a public page's article as Markdown.
+      if (!sessionOf(req)) return send(res, 401, { error: 'permission' });
+      const body = await readBody(req);
+      try {
+        return send(res, 200, await clipPage(body.url, { english: body.english === true }));
+      } catch (error) {
+        return send(res, 400, { error: error?.message || 'url-unreachable' });
+      }
+    }
+    if (req.method === 'POST' && url.pathname === '/api/automation-hook') {
+      // A database automation's webhook: only to an address some database's automation names, and only public.
+      if (!sessionOf(req)) return send(res, 401, { error: 'permission' });
+      const body = await readBody(req);
+      const target = String(body.url || '').trim();
+      const named = (repository.cached?.articles || []).some((page) => (page.db?.automations || []).some((item) => (item.actions || []).some((action) => action.type === 'webhook' && action.url === target)));
+      if (!named) return send(res, 403, { error: 'permission' });
+      try {
+        return send(res, 200, await postWebhook(target, body.payload));
+      } catch (error) {
+        return send(res, 400, { error: error?.message || 'url-unreachable' });
+      }
+    }
+    if (req.method === 'POST' && url.pathname === '/api/assist') {
+      // The writing assistant: one task, answered by the model the administrator chose.
+      if (!sessionOf(req)) return send(res, 401, { error: 'permission' });
+      const body = await readBody(req);
+      try {
+        return send(res, 200, await runAssistant(repository.cached, body));
+      } catch (error) {
+        const code = String(error?.message || 'assist-failed');
+        return send(res, code.startsWith('assist-') ? 400 : 500, { error: code.startsWith('assist-') ? code : 'assist-failed', detail: String(error?.detail || '').slice(0, 300) });
+      }
+    }
+    if (req.method === 'POST' && url.pathname === '/api/link-preview') {
+      if (!sessionOf(req)) return send(res, 401, { error: 'permission' });
+      const body = await readBody(req);
+      try {
+        return send(res, 200, await linkPreview(body.url));
+      } catch (error) {
+        return send(res, 400, { error: error?.message || 'url-unreachable' });
+      }
     }
     if (req.method === 'POST' && url.pathname === '/api/password') {
       if (!sessionOf(req)) return send(res, 401, { error: 'permission' });

@@ -12,6 +12,7 @@ import { SPACE_TEMPLATES, canEditPage, pagesIn, personalSpaceOf, spacesToMoveInt
 import { releaseNotes } from '../domain/releasenotes.js';
 import { spaceOpen, workspacePageTree } from './extra.js';
 import { templatePicker } from './templates.js';
+import { assistantPanel } from './assistant.js';
 import { formatPicker } from './quality.js';
 import { flag } from './flags.js';
 import { switchDialogBody } from './schedule.js';
@@ -598,6 +599,7 @@ export function renderModal(ctx) {
   if (modal.kind === 'participants') return participantsDialog(ctx, modal);
   if (String(modal.kind).startsWith('db-')) return databaseModal(ctx);
   if (modal.kind === 'page-template') return templatePicker(ctx);
+  if (modal.kind === 'assistant') return assistantPanel(ctx);
   if (modal.kind === 'doc-template') return docTemplatePicker(ctx);
   if (modal.kind === 'doc-link' && ctx.project) return linkPicker(ctx);
   if (modal.kind === 'team') {

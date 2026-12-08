@@ -1,3 +1,8 @@
+import { getLanguage } from '../i18n.js';
+import { renderDiagram } from './diagram.js';
+import { texToMathml } from './mathtex.js';
+import { highlight, languageOf, CODE_LANGUAGES } from './syntax.js';
+
 export function escapeHtml(value) {
   return String(value ?? '')
     .replace(/&/g, '&amp;')
@@ -66,7 +71,24 @@ export const STATUS_COLORS = ['grey', 'blue', 'green', 'yellow', 'red', 'purple'
 /** Kinds of panel (> [!INFO] text). */
 export const PANEL_KINDS = ['info', 'note', 'tip', 'success', 'warning', 'error'];
 
+/** The text of escaped HTML again (the renderer escapes the whole source before reading it). */
+function unescapeHtml(value) {
+  return String(value ?? '').replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+}
+
+/** An equation inside a line ($$…$$): the TeX is kept on the element, so the editor writes it back. */
+function mathInline(tex) {
+  return `<span class="math-inline" data-math="${attr(tex)}" contenteditable="false">${texToMathml(tex)}</span>`;
+}
+
 function inline(source, files) {
+  // Equations first, so the marks below (*, _, `) never touch the TeX inside them.
+  const maths = [];
+  const text = String(source).replace(/\$\$([^$\n]+?)\$\$/g, (_match, tex) => { maths.push(unescapeHtml(tex)); return `\u0000${maths.length - 1}\u0000`; });
+  return marks(text, files).replace(/\u0000(\d+)\u0000/g, (_match, n) => mathInline(maths[Number(n)]));
+}
+
+function marks(source, files) {
   return source
     .replace(/\{status:(grey|blue|green|yellow|red|purple)\|([^}|]{1,40})\}/gi, (_match, color, label) => `<span class="lozenge lz-${color.toLowerCase()}" data-status="${color.toLowerCase()}">${label.trim()}</span>`)
     .replace(/`([^`]+)`/g, '<code>$1</code>')
@@ -138,48 +160,149 @@ function table(rows, files) {
 //   [[toggle]] Title … [[/toggle]]                     a block that folds open (its body under the title)
 //   [[columns]] … [[column]] … [[/columns]]            side-by-side columns
 //   [[synced:ID]] … [[/synced]]                        a synced block: other pages show it by [[synced-ref:ID]]
-const CONTAINER = /^\[\[(toggle|\/toggle|columns|column|\/columns|synced:([A-Za-z0-9_-]+)|\/synced)\]\]\s*(.*)$/;
+//   [[toggle:h2]] Title … [[/toggle]]                  a toggle heading (h1, h2 or h3)
+//   [[button:Label]] … [[/button]]                     a button: pressing it puts what is inside under it
+const CONTAINER = /^\[\[(toggle(?::h([1-3]))?|\/toggle|columns|column|\/columns|synced:([A-Za-z0-9_-]+)|\/synced|button:([^\]]*)|\/button)\]\]\s*(.*)$/;
+
+/** A short, steady signature of a text (which button was pressed, even after the page changed elsewhere). */
+function signature(text) {
+  let hash = 2166136261;
+  for (const ch of String(text)) { hash ^= ch.codePointAt(0); hash = Math.imul(hash, 16777619) >>> 0; }
+  return hash.toString(36);
+}
+
+/** The button blocks of a page's Markdown, outside code: label, the Markdown inside, its lines, a signature. */
+export function buttonBlocks(markdown) {
+  const lines = String(markdown ?? '').replace(/\r\n/g, '\n').split('\n');
+  const out = [];
+  const open = [];
+  let fenced = false;
+  lines.forEach((line, index) => {
+    if (line.trim().startsWith('```')) fenced = !fenced;
+    if (fenced) return;
+    const start = /^\[\[button:([^\]]*)\]\]\s*$/.exec(line.trim());
+    if (start) { open.push({ label: start[1].trim(), start: index }); return; }
+    if (line.trim() === '[[/button]]' && open.length) {
+      const block = open.pop();
+      const body = lines.slice(block.start + 1, index).join('\n').trim();
+      out.push({ ...block, end: index, body, sig: signature(`${block.label}\n${body}`) });
+    }
+  });
+  return out.sort((a, b) => a.start - b.start);
+}
+
+/** What a button puts in, with {{today}}, {{now}} and {{me}} filled in. */
+export function buttonContent(body, fill = {}) {
+  const now = fill.now ? new Date(fill.now) : new Date();
+  const pad = (n) => String(n).padStart(2, '0');
+  const today = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  return String(body || '')
+    .replace(/\{\{today\}\}/g, today)
+    .replace(/\{\{now\}\}/g, `${today} ${pad(now.getHours())}:${pad(now.getMinutes())}`)
+    .replace(/\{\{me\}\}/g, String(fill.me || ''));
+}
+
+/** The Markdown after pressing the button with this signature: its content goes right under it. null: no such button. */
+export function pressButton(markdown, sig, fill = {}) {
+  const block = buttonBlocks(markdown).find((item) => item.sig === sig);
+  if (!block) return null;
+  const content = buttonContent(block.body, fill).trim();
+  if (!content) return null;
+  const lines = String(markdown ?? '').replace(/\r\n/g, '\n').split('\n');
+  lines.splice(block.end + 1, 0, '', content);
+  return lines.join('\n');
+}
 
 /**
- * Markdown → HTML. `options.editing` draws toggles open (the editor shows what is inside them).
+ * Markdown → HTML. `options.editing` draws toggles open (the editor shows what is inside them), code that
+ * draws something (diagrams, equations) as its source with a preview under it, and button blocks as their content.
  */
 export function renderMarkdown(source, files = [], options = {}) {
   const text = String(source ?? '').replace(/\r\n/g, '\n');
-  if (!/^\s*\[\[(toggle|columns|synced:)/m.test(text)) return renderFlat(text, files);
+  if (!/^\s*\[\[(toggle|columns|synced:|button:)/m.test(text)) return renderFlat(text, files, options);
   const root = { kind: 'root', items: [] };
   const stack = [root];
   const top = () => stack[stack.length - 1];
   const target = () => (top().kind === 'columns' ? top().cols[top().cols.length - 1] : top().items);
+  const buttons = new Map(buttonBlocks(text).map((item) => [item.start, item]));
   let fenced = false;
-  for (const line of text.split('\n')) {
+  text.split('\n').forEach((line, index) => {
     if (line.trim().startsWith('```')) fenced = !fenced;
     const marker = fenced ? null : CONTAINER.exec(line.trim());
     if (marker) {
       const word = marker[1];
-      if (word === 'toggle') { const node = { kind: 'toggle', title: marker[3], items: [] }; target().push(node); stack.push(node); continue; }
-      if (word === 'columns') { const node = { kind: 'columns', cols: [[]] }; target().push(node); stack.push(node); continue; }
-      if (word === 'column' && top().kind === 'columns') { top().cols.push([]); continue; }
-      if (marker[2]) { const node = { kind: 'synced', id: marker[2], items: [] }; target().push(node); stack.push(node); continue; }
-      const closes = { '/toggle': 'toggle', '/columns': 'columns', '/synced': 'synced' }[word];
-      if (closes && stack.length > 1 && top().kind === closes) { stack.pop(); continue; }
+      if (/^toggle/.test(word)) { const node = { kind: 'toggle', heading: Number(marker[2]) || 0, title: marker[5], items: [] }; target().push(node); stack.push(node); return; }
+      if (word === 'columns') { const node = { kind: 'columns', cols: [[]] }; target().push(node); stack.push(node); return; }
+      if (word === 'column' && top().kind === 'columns') { top().cols.push([]); return; }
+      if (marker[3]) { const node = { kind: 'synced', id: marker[3], items: [] }; target().push(node); stack.push(node); return; }
+      if (marker[4] !== undefined) { const node = { kind: 'button', label: marker[4].trim(), sig: buttons.get(index)?.sig || '', items: [] }; target().push(node); stack.push(node); return; }
+      const closes = { '/toggle': 'toggle', '/columns': 'columns', '/synced': 'synced', '/button': 'button' }[word];
+      if (closes && stack.length > 1 && top().kind === closes) { stack.pop(); return; }
     }
     const items = target();
     if (typeof items[items.length - 1] === 'string') items[items.length - 1] += `\n${line}`;
     else items.push(line);
-  }
-  const render = (items) => items.map((item) => (typeof item === 'string' ? renderFlat(item, files) : node(item))).join('');
+  });
+  const render = (items) => items.map((item) => (typeof item === 'string' ? renderFlat(item, files, options) : node(item))).join('');
   const node = (item) => {
     if (item.kind === 'toggle') {
       const body = render(item.items) || (options.editing ? '<p><br></p>' : '');
-      return `<details class="toggle" data-toggle="1"${options.editing ? ' open' : ''}><summary>${inline(escapeHtml(item.title || ''), files) || (options.editing ? '<br>' : '')}</summary><div class="toggle-body">${body}</div></details>`;
+      const heading = item.heading ? ` data-heading="${item.heading}"` : '';
+      return `<details class="toggle${item.heading ? ` toggle-h${item.heading}` : ''}" data-toggle="1"${heading}${options.editing ? ' open' : ''}><summary>${inline(escapeHtml(item.title || ''), files) || (options.editing ? '<br>' : '')}</summary><div class="toggle-body">${body}</div></details>`;
     }
     if (item.kind === 'columns') return `<div class="columns" data-columns="${item.cols.length}">${item.cols.map((col) => `<div class="md-column" data-column="1">${render(col) || '<p><br></p>'}</div>`).join('')}</div>`;
+    if (item.kind === 'button') {
+      const label = escapeHtml(item.label || 'Button');
+      // Writing: the label and the content it puts in. Reading: just the button.
+      if (options.editing) return `<div class="button-block" data-button-block="1"><div class="button-block-label" data-button-label="1">${label}</div><div class="button-block-body">${render(item.items) || '<p><br></p>'}</div></div>`;
+      return `<div class="page-button"><button type="button" class="page-button-run" data-action="page-button" data-sig="${escapeHtml(item.sig)}">${label}</button></div>`;
+    }
     return `<div class="synced" data-synced="${escapeHtml(item.id)}">${render(item.items) || '<p><br></p>'}</div>`;
   };
   return render(root.items);
 }
 
-function renderFlat(source, files = []) {
+/** The display name of a code block's language ('' for plain text). */
+function languageName(lang) {
+  if (lang === 'math') return 'TeX';
+  if (lang === 'diagram') return 'Diagram';
+  return CODE_LANGUAGES.find(([id]) => id === lang)?.[1] || '';
+}
+
+/** A fenced code block: equations and diagrams are drawn; other languages are coloured. */
+function codeBlock(rawLang, escapedLines, options) {
+  const code = unescapeHtml(escapedLines.join('\n'));
+  const word = String(rawLang || '').trim().toLowerCase();
+  const lang = ['math', 'latex', 'tex', 'katex', 'equation'].includes(word) ? 'math' : ['diagram', 'mermaid', 'flowchart'].includes(word) ? 'diagram' : languageOf(word);
+  const label = languageName(lang);
+  const head = lang ? ` data-lang="${lang}"${label ? ` data-label="${attr(label)}"` : ''}` : '';
+  const drawing = lang === 'math' ? `<div class="math-block">${texToMathml(code, { display: true })}</div>`
+    : lang === 'diagram' ? `<figure class="diagram">${renderDiagram(code, getLanguage() === 'en')}</figure>` : '';
+  if (drawing && !options.editing) return drawing;
+  const pre = `<pre class="code-block"${head}><code>${lang && !drawing ? highlight(code, lang) : escapeHtml(code)}</code></pre>`;
+  // The editor shows the source to change, with what it draws under it (not part of the text).
+  if (drawing) return `${pre}<div class="code-preview" data-preview="1" contenteditable="false">${drawing}</div>`;
+  return pre;
+}
+
+/** "[[bookmark:URL | title | description | picture]]" → a card that links to the address. */
+export function bookmarkLine(url, title = '', description = '', image = '') {
+  const clean = (text) => String(text || '').replace(/[|\]\n\r]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const parts = [clean(url), clean(title).slice(0, 200), clean(description).slice(0, 400), clean(image)];
+  while (parts.length > 1 && !parts[parts.length - 1]) parts.pop();
+  return `[[bookmark:${parts.join(' | ')}]]`;
+}
+
+function bookmarkCard(escaped) {
+  const [url, title = '', description = '', image = ''] = unescapeHtml(escaped).split(/\s*\|\s*/);
+  const safe = safeUrl(url);
+  if (!safe || !/^https?:/i.test(safe)) return `<p>${escaped}</p>`;
+  const host = safe.replace(/^https?:\/\//i, '').replace(/[/?#].*$/, '');
+  const picture = safeUrl(image) && /^https?:/i.test(image) ? `<span class="bookmark-image"><img src="${attr(image)}" alt="" loading="lazy" referrerpolicy="no-referrer"></span>` : '';
+  return `<div class="bookmark" data-bookmark="${attr(safe)}" data-title="${attr(title)}" data-desc="${attr(description)}" data-image="${attr(picture ? image : '')}" contenteditable="false"><a class="bookmark-link" href="${attr(safe)}" data-external="${attr(safe)}"><span class="bookmark-text"><b class="bookmark-title">${escapeHtml(title || host)}</b>${description ? `<span class="bookmark-desc">${escapeHtml(description)}</span>` : ''}<small class="bookmark-url">${escapeHtml(safe)}</small></span>${picture}</a></div>`;
+}
+
+function renderFlat(source, files = [], options = {}) {
   const lines = escapeHtml(source).replace(/\r\n/g, '\n').split('\n');
   let html = '';
   let list = null;
@@ -212,20 +335,23 @@ function renderFlat(source, files = []) {
   for (const line of lines) {
     if (code) {
       if (line.trim() === '```') {
-        html += `<pre><code>${code.join('\n')}</code></pre>`;
+        html += codeBlock(code.lang, code.lines, options);
         code = null;
-      } else code.push(line);
+      } else code.lines.push(line);
       continue;
     }
     if (line.trim().startsWith('```')) {
       flush();
-      code = [];
+      code = { lang: line.trim().slice(3).trim(), lines: [] };
       continue;
     }
     if (!line.trim()) {
       flush();
       continue;
     }
+    // A bookmark card on its own line.
+    const bookmark = /^\[\[bookmark:(.+)\]\]$/.exec(line.trim());
+    if (bookmark) { flush(); html += bookmarkCard(bookmark[1]); continue; }
     if (line.trim().startsWith('|')) {
       flushParagraph();
       closeList();
@@ -287,7 +413,7 @@ function renderFlat(source, files = []) {
     closeList();
     paragraph.push(line);
   }
-  if (code) html += `<pre><code>${code.join('\n')}</code></pre>`;
+  if (code) html += codeBlock(code.lang, code.lines, options);
   flush();
   return html;
 }

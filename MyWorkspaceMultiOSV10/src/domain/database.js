@@ -10,13 +10,22 @@
 // select → an option id or ''; multi → option ids; person → user ids; date → "YYYY-MM-DD" or '';
 // relation → record ids in the related database. created/creator/updated/updater, formula and rollup are
 // worked out, never stored. (`page.views` is the page's view counter, so the views live in page.db.)
+//
+// Also in page.db: templates [{ id, name, icon, values, body }] and defaultTemplate (new records start from
+// one), subItems { parent, children } and deps { blockedBy, blocking } (pairs of relations to the same
+// database). A page that shows a database inside it keeps its own views of it in page.linkedViews
+// [{ id, source, ...view }]: [[database:SOURCE#ID]] in its text.
+// automations: rules that run when records are added or edited (dbauto.js).
 
-import { canEditPage } from './wiki.js';
+import { canEditPage, canReadPage } from './wiki.js';
+import { changedProps, cleanAutomation, runAutomations } from './dbauto.js';
 import { formulaProps, isEmpty, parseFormula, runFormula, truthy } from './formula.js';
 import { nowIso, uid } from './util.js';
 
 export const PROP_TYPES = ['title', 'text', 'number', 'select', 'multi', 'status', 'date', 'person', 'checkbox', 'url', 'email', 'phone', 'relation', 'rollup', 'formula', 'created', 'creator', 'updated', 'updater'];
-export const VIEW_TYPES = ['table', 'board', 'calendar', 'gallery', 'list', 'timeline'];
+export const VIEW_TYPES = ['table', 'board', 'calendar', 'gallery', 'list', 'timeline', 'chart', 'form'];
+export const CHART_KINDS = ['column', 'bar', 'line', 'pie', 'donut'];
+export const CHART_MEASURES = ['count', 'sum', 'average', 'min', 'max'];
 export const ROLLUP_FNS = ['show', 'count', 'countValues', 'countEmpty', 'countNotEmpty', 'percentChecked', 'sum', 'average', 'min', 'max', 'earliest', 'latest'];
 export const OPTION_COLORS = ['gray', 'brown', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink', 'red'];
 const COMPUTED = new Set(['created', 'creator', 'updated', 'updater', 'formula', 'rollup']);
@@ -55,7 +64,11 @@ function cleanProp(prop) {
       .map((item) => ({ ...item, color: OPTION_COLORS.includes(item.color) ? item.color : 'gray' }));
   }
   if (type === 'formula') clean.formula = String(prop.formula || '');
-  if (type === 'relation') clean.relation = { pageId: String(prop.relation?.pageId || ''), backProp: String(prop.relation?.backProp || '') };
+  if (type === 'relation') {
+    clean.relation = { pageId: String(prop.relation?.pageId || ''), backProp: String(prop.relation?.backProp || '') };
+    // A relation that holds one record at most (a sub-item's parent).
+    if (prop.relation?.limit === 1) clean.relation.limit = 1;
+  }
   if (type === 'rollup') clean.rollup = { relation: String(prop.rollup?.relation || ''), target: String(prop.rollup?.target || ''), fn: ROLLUP_FNS.includes(prop.rollup?.fn) ? prop.rollup.fn : 'count' };
   if (type === 'number') clean.format = ['plain', 'comma', 'percent', 'won', 'dollar'].includes(prop.format) ? prop.format : 'plain';
   return clean;
@@ -75,7 +88,36 @@ function cleanView(view, props) {
     endProp: has(view?.endProp) ? view.endProp : '',
     hidden: (Array.isArray(view?.hidden) ? view.hidden : []).filter(has),
     cover: view?.cover === 'none' ? 'none' : 'body',
+    // A chart: what goes along its axis (x), and what is counted or summed for each (measure of y).
+    chart: {
+      kind: CHART_KINDS.includes(view?.chart?.kind) ? view.chart.kind : 'column',
+      x: has(view?.chart?.x) ? view.chart.x : '',
+      measure: CHART_MEASURES.includes(view?.chart?.measure) ? view.chart.measure : 'count',
+      y: has(view?.chart?.y) ? view.chart.y : '',
+      sort: view?.chart?.sort === 'value' ? 'value' : 'axis',
+    },
+    // A form: open = people who may only read the page may also send it (each sending adds a record).
+    form: { open: Boolean(view?.form?.open), intro: String(view?.form?.intro || '').slice(0, 2000) },
   };
+}
+
+function cleanTemplate(item, props) {
+  const has = (id) => props.some((prop) => prop.id === id && !COMPUTED.has(prop.type));
+  const values = item?.values && typeof item.values === 'object' ? item.values : {};
+  return {
+    id: String(item?.id || uid('tp')),
+    name: String(item?.name || '').trim().slice(0, 80) || 'Template',
+    icon: String(item?.icon || '').slice(0, 8),
+    values: Object.fromEntries(Object.entries(values).filter(([key]) => has(key))),
+    body: String(item?.body || ''),
+  };
+}
+
+/** A pair of relation properties of this database that are still there (sub-items, dependencies), or null. */
+function cleanPair(pair, props, keys) {
+  if (!pair || typeof pair !== 'object') return null;
+  const ok = keys.every((key) => props.some((prop) => prop.id === pair[key] && prop.type === 'relation'));
+  return ok ? Object.fromEntries(keys.map((key) => [key, pair[key]])) : null;
 }
 
 /** Makes sure a table page has a database; an older page's columns and rows become text properties and records. */
@@ -108,6 +150,11 @@ export function ensureDatabase(page) {
   }
   db.views = (Array.isArray(db.views) ? db.views : []).filter((view) => view && typeof view === 'object').map((view) => keep(view, cleanView(view, db.props)));
   if (!db.views.length) db.views.push(cleanView({ name: 'Table', type: 'table' }, db.props));
+  db.templates = (Array.isArray(db.templates) ? db.templates : []).filter((item) => item && typeof item === 'object').map((item) => keep(item, cleanTemplate(item, db.props)));
+  db.defaultTemplate = db.templates.some((item) => item.id === db.defaultTemplate) ? db.defaultTemplate : '';
+  db.subItems = cleanPair(db.subItems, db.props, ['parent', 'children']);
+  db.deps = cleanPair(db.deps, db.props, ['blockedBy', 'blocking']);
+  db.automations = (Array.isArray(db.automations) ? db.automations : []).filter((item) => item && typeof item === 'object').map((item) => keep(item, cleanAutomation(item, db.props)));
   delete page.columns;
   delete page.rows;
   return db;
@@ -117,6 +164,7 @@ function mustTable(ws, pageId, actorId) {
   const page = (ws.articles || []).find((item) => item.id === pageId);
   if (!page || page.kind !== 'table') throw new Error('not-found');
   if (!canEditPage(page, actorId)) throw new Error('permission');
+  if (page.locked) throw new Error('page-locked');
   ensureDatabase(page);
   return page;
 }
@@ -124,6 +172,11 @@ function mustTable(ws, pageId, actorId) {
 function touched(page, actorId) {
   page.updated = nowIso();
   page.lastEditorId = actorId || page.lastEditorId || '';
+}
+
+/** True for properties worked out from others (never stored). */
+export function isComputed(type) {
+  return COMPUTED.has(type);
 }
 
 export function propOf(db, propId) {
@@ -258,7 +311,7 @@ export function moveProp(ws, pageId, propId, toIndex, actorId) {
 // ── Records ──
 
 /** Puts a value in the shape its property keeps; select/multi accept option names and make new options. */
-function cleanValue(prop, value) {
+export function cleanValue(prop, value) {
   switch (prop.type) {
     case 'number': return value === '' || value === null || value === undefined || !Number.isFinite(Number(value)) ? '' : Number(value);
     case 'checkbox': return value === true || value === 'true' || value === 'on' || value === 1;
@@ -272,22 +325,43 @@ function cleanValue(prop, value) {
       const list = Array.isArray(value) ? value : String(value ?? '').split(',');
       return [...new Set(list.map((item) => String(item).trim()).filter(Boolean).map((word) => (prop.options.find((item) => item.id === word) || optionFor(prop, word)).id))];
     }
-    case 'person': case 'relation': return [...new Set((Array.isArray(value) ? value : String(value ?? '').split(',')).map((item) => String(item).trim()).filter(Boolean))];
+    case 'person': case 'relation': {
+      const list = [...new Set((Array.isArray(value) ? value : String(value ?? '').split(',')).map((item) => String(item).trim()).filter(Boolean))];
+      return prop.relation?.limit === 1 ? list.slice(-1) : list;
+    }
     default: return String(value ?? '');
   }
 }
 
-export function addRecord(ws, pageId, values, actorId) {
+/**
+ * A new record. template: a template's id to start from ('' or none: blank); the values given win over it.
+ * A record starts at the end, or right after `after` (a sub-item under its parent).
+ */
+export function addRecord(ws, pageId, values, actorId, { template = '', after = '' } = {}) {
   const page = mustTable(ws, pageId, actorId);
+  return putRecord(ws, page, values, actorId, { template, after });
+}
+
+function putRecord(ws, page, values, actorId, { template = '', after = '' } = {}) {
   const record = { id: uid('rc'), values: {}, body: '', icon: '', createdBy: actorId || '', created: nowIso(), updatedBy: actorId || '', updated: nowIso() };
+  const start = template ? page.db.templates.find((item) => item.id === template) : null;
+  if (template && !start) throw new Error('not-found');
+  if (start) {
+    record.values = structuredClone(start.values);
+    record.body = start.body;
+    record.icon = start.icon;
+  }
   for (const prop of page.db.props) {
     if (COMPUTED.has(prop.type)) continue;
     const given = values?.[prop.id] ?? values?.[prop.name];
     if (given !== undefined) record.values[prop.id] = cleanValue(prop, given);
   }
-  page.db.records.push(record);
+  const at = after ? page.db.records.findIndex((item) => item.id === after) : -1;
+  if (at >= 0) page.db.records.splice(at + 1, 0, record);
+  else page.db.records.push(record);
   syncBack(ws, page, record, actorId);
   touched(page, actorId);
+  runAutomations(ws, page, record, 'added', new Set(), actorId);
   return record;
 }
 
@@ -295,6 +369,7 @@ export function updateRecord(ws, pageId, recordId, patch, actorId) {
   const page = mustTable(ws, pageId, actorId);
   const record = page.db.records.find((item) => item.id === recordId);
   if (!record) throw new Error('not-found');
+  const before = structuredClone(record.values);
   for (const [key, given] of Object.entries(patch?.values || {})) {
     const prop = propOf(page.db, key) || page.db.props.find((item) => item.name === key);
     if (!prop || COMPUTED.has(prop.type)) continue;
@@ -306,6 +381,7 @@ export function updateRecord(ws, pageId, recordId, patch, actorId) {
   record.updated = nowIso();
   syncBack(ws, page, record, actorId);
   touched(page, actorId);
+  runAutomations(ws, page, record, 'edited', changedProps(before, record.values), actorId);
   return record;
 }
 
@@ -318,9 +394,19 @@ function syncBack(ws, page, record, actorId) {
     if (!back || !canEditPage(target, actorId)) continue;
     const linked = new Set(record.values[prop.id] || []);
     for (const other of target.db.records) {
+      if (other === record && target === page) continue;
       const list = Array.isArray(other.values[back.id]) ? other.values[back.id] : [];
       const has = list.includes(record.id);
-      if (linked.has(other.id) && !has) other.values[back.id] = [...list, record.id];
+      if (linked.has(other.id) && !has) {
+        if (back.relation.limit === 1) {
+          // One at most (a sub-item has one parent): the one it had before lets go of it.
+          for (const id of list) {
+            const before = page.db.records.find((item) => item.id === id);
+            if (before && Array.isArray(before.values[prop.id])) before.values[prop.id] = before.values[prop.id].filter((item) => item !== other.id);
+          }
+          other.values[back.id] = [record.id];
+        } else other.values[back.id] = [...list, record.id];
+      }
       if (!linked.has(other.id) && has) other.values[back.id] = list.filter((id) => id !== record.id);
     }
   }
@@ -349,6 +435,7 @@ export function duplicateRecord(ws, pageId, recordId, actorId) {
   const copy = { ...structuredClone(source), id: uid('rc'), createdBy: actorId || '', created: nowIso(), updatedBy: actorId || '', updated: nowIso() };
   page.db.records.splice(page.db.records.indexOf(source) + 1, 0, copy);
   touched(page, actorId);
+  runAutomations(ws, page, copy, 'added', new Set(), actorId);
   return copy;
 }
 
@@ -360,15 +447,20 @@ export function addView(ws, pageId, input, actorId) {
   // A board groups by the first choice property; a calendar or timeline uses the first date.
   if (view.type === 'board' && !view.groupBy) view.groupBy = page.db.props.find((prop) => ['status', 'select'].includes(prop.type))?.id || '';
   if (['calendar', 'timeline'].includes(view.type) && !view.dateProp) view.dateProp = page.db.props.find((prop) => ['date', 'created'].includes(prop.type))?.id || '';
+  // A chart starts grouped by the first choice property, so its first picture already says something.
+  if (view.type === 'chart' && !view.chart.x) view.chart.x = page.db.props.find((prop) => ['status', 'select'].includes(prop.type))?.id || '';
   page.db.views.push(view);
   touched(page, actorId);
   return view;
 }
 
 export function updateView(ws, pageId, viewId, patch, actorId) {
+  const source = tablePage(ws, pageId);
+  if (!source) throw new Error('not-found');
+  // A view of another page (a linked view) changes with that page's permission, not the database's.
+  if (!source.db.views.some((item) => item.id === viewId)) return updateLinkedView(ws, source, viewId, patch, actorId);
   const page = mustTable(ws, pageId, actorId);
   const index = page.db.views.findIndex((item) => item.id === viewId);
-  if (index < 0) throw new Error('not-found');
   // The same object changes, so whoever holds the view sees the change.
   const view = page.db.views[index];
   const clean = cleanView({ ...view, ...patch, id: viewId }, page.db.props);
@@ -376,6 +468,233 @@ export function updateView(ws, pageId, viewId, patch, actorId) {
   Object.assign(view, clean);
   touched(page, actorId);
   return view;
+}
+
+// ── Linked views: a database shown in another page, with that page's own filters, sorts and layout ──
+
+const linkMark = (sourceId, linkId) => `[[database:${sourceId}#${linkId}]]`;
+
+/** The page whose text shows this database through that linked view (the one that keeps it), or null. */
+export function linkHost(ws, sourceId, linkId) {
+  const pages = (ws.articles || []).filter((item) => !item.trashed);
+  return pages.find((item) => (item.linkedViews || []).some((view) => view.id === linkId && view.source === sourceId))
+    || pages.find((item) => String(item.body || '').includes(linkMark(sourceId, linkId)))
+    || null;
+}
+
+/**
+ * The linked view as it is kept, or (before its first change) one like the database's first view.
+ * Its id is the one in the text, so the screen finds it again.
+ */
+export function linkedView(ws, source, linkId, host = null) {
+  ensureDatabase(source);
+  const owner = host || linkHost(ws, source.id, linkId);
+  const kept = (owner?.linkedViews || []).find((view) => view.id === linkId && view.source === source.id);
+  const base = kept || { ...structuredClone(source.db.views[0]), name: source.title };
+  return { ...cleanView({ ...base, id: linkId }, source.db.props), source: source.id, linked: true };
+}
+
+function updateLinkedView(ws, source, linkId, patch, actorId) {
+  const host = linkHost(ws, source.id, linkId);
+  if (!host) throw new Error('not-found');
+  if (!canEditPage(host, actorId)) throw new Error('permission');
+  host.linkedViews = Array.isArray(host.linkedViews) ? host.linkedViews : [];
+  const now = linkedView(ws, source, linkId, host);
+  const clean = { ...cleanView({ ...now, ...patch, id: linkId }, source.db.props), source: source.id };
+  const at = host.linkedViews.findIndex((view) => view.id === linkId && view.source === source.id);
+  if (at >= 0) host.linkedViews[at] = clean;
+  else host.linkedViews.push(clean);
+  touched(host, actorId);
+  return { ...clean, linked: true };
+}
+
+/** A view by id: one of the database's own, or a linked view another page keeps of it. */
+export function findView(ws, page, viewId) {
+  ensureDatabase(page);
+  const own = page.db.views.find((item) => item.id === viewId);
+  if (own) return own;
+  return viewId && linkHost(ws, page.id, viewId) ? linkedView(ws, page, viewId) : null;
+}
+
+// ── Templates: new records start from one (its values, icon and body) ──
+
+/** Keeps a record's values, icon and body as a template (a new one, or over the one named by `templateId`). */
+export function saveTemplate(ws, pageId, recordId, { name = '', templateId = '' } = {}, actorId) {
+  const page = mustTable(ws, pageId, actorId);
+  const record = page.db.records.find((item) => item.id === recordId);
+  if (!record) throw new Error('not-found');
+  const values = Object.fromEntries(Object.entries(structuredClone(record.values)).filter(([key]) => {
+    const prop = propOf(page.db, key);
+    // The title and links to other records stay out: each new record gets its own.
+    return prop && !COMPUTED.has(prop.type) && prop.type !== 'title' && prop.type !== 'relation';
+  }));
+  const fields = { values, body: record.body, icon: record.icon };
+  const old = templateId ? page.db.templates.find((item) => item.id === templateId) : null;
+  if (templateId && !old) throw new Error('not-found');
+  if (old) Object.assign(old, cleanTemplate({ ...old, ...fields, name: name || old.name }, page.db.props));
+  else page.db.templates.push(cleanTemplate({ ...fields, name: name || recordTitle(page, record) || 'Template' }, page.db.props));
+  touched(page, actorId);
+  return old || page.db.templates.at(-1);
+}
+
+export function updateTemplate(ws, pageId, templateId, patch, actorId) {
+  const page = mustTable(ws, pageId, actorId);
+  const template = page.db.templates.find((item) => item.id === templateId);
+  if (!template) throw new Error('not-found');
+  if (patch.name !== undefined) {
+    const name = String(patch.name).trim();
+    if (!name) throw new Error('name-required');
+    template.name = name.slice(0, 80);
+  }
+  if (patch.isDefault !== undefined) page.db.defaultTemplate = patch.isDefault ? template.id : (page.db.defaultTemplate === template.id ? '' : page.db.defaultTemplate);
+  touched(page, actorId);
+  return template;
+}
+
+export function removeTemplate(ws, pageId, templateId, actorId) {
+  const page = mustTable(ws, pageId, actorId);
+  page.db.templates = page.db.templates.filter((item) => item.id !== templateId);
+  if (page.db.defaultTemplate === templateId) page.db.defaultTemplate = '';
+  touched(page, actorId);
+}
+
+// ── Sub-items and dependencies: two relations of the database to itself, kept matched ──
+
+function selfPair(ws, page, [first, second], actorId) {
+  const name = (wanted) => { let out = wanted; for (let n = 2; page.db.props.some((item) => item.name === out); n += 1) out = `${wanted} ${n}`; return out; };
+  const a = cleanProp({ id: uid('pp'), name: name(first.name), type: 'relation', relation: { pageId: page.id, limit: first.limit } });
+  const b = cleanProp({ id: uid('pp'), name: name(second.name), type: 'relation', relation: { pageId: page.id, backProp: a.id, limit: second.limit } });
+  a.relation.backProp = b.id;
+  page.db.props.push(a, b);
+  touched(page, actorId);
+  return [a, b];
+}
+
+/** Records hold sub-items: a "Parent item" (one) and "Sub-items" (many) relation to the same database. */
+export function enableSubItems(ws, pageId, english, actorId) {
+  const page = mustTable(ws, pageId, actorId);
+  if (page.db.subItems) return page.db.subItems;
+  const [parent, children] = selfPair(ws, page, [{ name: english ? 'Parent item' : '상위 항목', limit: 1 }, { name: english ? 'Sub-items' : '하위 항목' }], actorId);
+  page.db.subItems = { parent: parent.id, children: children.id };
+  return page.db.subItems;
+}
+
+/** Records wait on others: "Blocked by" and "Blocking", the same link seen from each end. */
+export function enableDependencies(ws, pageId, english, actorId) {
+  const page = mustTable(ws, pageId, actorId);
+  if (page.db.deps) return page.db.deps;
+  const [blockedBy, blocking] = selfPair(ws, page, [{ name: english ? 'Blocked by' : '선행 항목' }, { name: english ? 'Blocking' : '후행 항목' }], actorId);
+  page.db.deps = { blockedBy: blockedBy.id, blocking: blocking.id };
+  return page.db.deps;
+}
+
+/** Turns sub-items or dependencies off: their two properties (and the links in them) go. */
+export function disablePair(ws, pageId, which, actorId) {
+  const page = mustTable(ws, pageId, actorId);
+  const pair = which === 'subItems' ? page.db.subItems : page.db.deps;
+  if (!pair) return;
+  for (const id of Object.values(pair)) removeProp(ws, pageId, id, actorId);
+  page.db[which] = null;
+}
+
+/** A sub-item's parent (its record id), or ''. */
+export function parentOf(page, record) {
+  const id = page.db.subItems && record.values[page.db.subItems.parent];
+  return Array.isArray(id) ? (id[0] || '') : '';
+}
+
+/**
+ * Records in a table with sub-items: each under its parent, indented. A record whose parent is not among
+ * them (filtered out) stands at the top. folded: parent ids whose sub-items are hidden.
+ */
+export function nestRecords(page, records, folded = new Set()) {
+  if (!page.db.subItems) return records.map((record) => ({ record, depth: 0, kids: 0 }));
+  const shown = new Set(records.map((record) => record.id));
+  const kidsOf = new Map();
+  for (const record of records) {
+    const parent = parentOf(page, record);
+    const key = parent && shown.has(parent) ? parent : '';
+    if (!kidsOf.has(key)) kidsOf.set(key, []);
+    kidsOf.get(key).push(record);
+  }
+  const out = [];
+  const seen = new Set();
+  const walk = (record, depth) => {
+    if (seen.has(record.id)) return;
+    seen.add(record.id);
+    const kids = kidsOf.get(record.id) || [];
+    out.push({ record, depth, kids: kids.length });
+    if (!folded.has(record.id)) for (const kid of kids) walk(kid, depth + 1);
+    else for (const kid of kids) markSeen(kid);
+  };
+  const markSeen = (record) => { if (seen.has(record.id)) return; seen.add(record.id); for (const kid of kidsOf.get(record.id) || []) markSeen(kid); };
+  for (const record of kidsOf.get('') || []) walk(record, 0);
+  // A loop of parents (each under another) still shows, at the top.
+  for (const record of records) if (!seen.has(record.id)) walk(record, 0);
+  return out;
+}
+
+/**
+ * Records that start before something they wait on ends (by the view's start and end dates):
+ * Map of record id → the ids of those blockers. Empty without dependencies or dates.
+ */
+export function dependencyClashes(ws, page, view) {
+  const clashes = new Map();
+  const deps = page.db.deps;
+  const startProp = propOf(page.db, view?.dateProp);
+  if (!deps || !startProp) return clashes;
+  const endProp = propOf(page.db, view.endProp) || startProp;
+  const day = (record, prop) => String(valueOf(ws, page, record, prop) || '').slice(0, 10);
+  for (const record of page.db.records) {
+    const start = day(record, startProp);
+    if (!start) continue;
+    const late = (record.values[deps.blockedBy] || []).filter((id) => {
+      const blocker = page.db.records.find((item) => item.id === id);
+      const end = blocker && (day(blocker, endProp) || day(blocker, startProp));
+      return end && end >= start;
+    });
+    if (late.length) clashes.set(record.id, late);
+  }
+  return clashes;
+}
+
+// ── Forms: a form view adds a record each time it is sent ──
+
+/** The properties a form asks for: those its view shows that a person can fill in (no links to records). */
+export function formProps(page, view) {
+  return page.db.props.filter((prop, index) => (index === 0 || !(view.hidden || []).includes(prop.id)) && !COMPUTED.has(prop.type) && prop.type !== 'relation');
+}
+
+/** Sends a form: editors always may; people who may only read the page may when the form is open. */
+export function submitForm(ws, pageId, viewId, values, actorId) {
+  const page = tablePage(ws, pageId);
+  if (!page) throw new Error('not-found');
+  const view = page.db.views.find((item) => item.id === viewId && item.type === 'form');
+  if (!view) throw new Error('not-found');
+  const editor = canEditPage(page, actorId);
+  if (!editor && !(view.form.open && canReadPage(ws, page, actorId))) throw new Error('permission');
+  const asked = formProps(page, view);
+  const given = Object.fromEntries(asked.filter((prop) => values?.[prop.id] !== undefined).map((prop) => [prop.id, values[prop.id]]));
+  if (!Object.values(given).some((value) => !isEmpty(value) && value !== false)) throw new Error('name-required');
+  return putRecord(ws, page, given, actorId);
+}
+
+/**
+ * True when the only change from `before` to `after` (one database page) is records added through an open
+ * form by that person: the data service lets readers save that much.
+ */
+export function formAdditionOnly(before, after, userId, same = (a, b) => JSON.stringify(a) === JSON.stringify(b)) {
+  if (!before?.db || !after?.db || before.kind !== 'table') return false;
+  const loose = ['updated', 'lastEditorId', 'comments', 'likes', 'watchers', 'viewers', 'views', 'editorId', 'editorAt'];
+  const plain = (page) => ({ ...page, db: { ...page.db, records: [] }, ...Object.fromEntries(loose.map((key) => [key, ''])) });
+  if (!same(plain(before), plain(after))) return false;
+  const old = before.db.records;
+  const now = after.db.records;
+  if (now.length <= old.length || !same(now.slice(0, old.length), old)) return false;
+  const open = (before.db.views || []).filter((view) => view.type === 'form' && view.form?.open);
+  const allowed = new Set(open.flatMap((view) => formProps({ db: before.db }, view).map((prop) => prop.id)));
+  return now.slice(old.length).every((record) => record.createdBy === userId && !record.body && !record.icon
+    && Object.keys(record.values || {}).every((key) => allowed.has(key)));
 }
 
 export function removeView(ws, pageId, viewId, actorId) {
@@ -495,6 +814,11 @@ export function formatNumber(value, format = 'plain') {
 // ── Views at work: filtering, sorting, grouping ──
 
 const DAY = 86400000;
+
+/** True when a record passes one view filter (automation conditions use the same filters). */
+export function recordMatches(ws, page, record, filter, now = Date.now()) {
+  return matches(ws, page, record, filter, now);
+}
 
 function matches(ws, page, record, filter, now) {
   const prop = propOf(page.db, filter.prop);

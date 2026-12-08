@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="560" viewBox="0 0 960 560" font-family="'Malgun Gothic','Apple SD Gothic Neo','Noto Sans KR',system-ui,sans-serif">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#5b6475"/></marker>
+    <style>
+      .t { font-size: 13px; font-weight: 700; fill: #1f2633; }
+      .s { font-size: 12px; fill: #3b4352; }
+      .m { font-size: 11px; fill: #5b6475; font-family: Consolas, 'Cascadia Mono', monospace; }
+      .h { font-size: 14px; font-weight: 700; fill: #1f2633; }
+      .go { stroke: #5b6475; stroke-width: 1.6; fill: none; marker-end: url(#a); }
+      .row { fill: #f6f8fb; stroke: #e3e7ee; }
+    </style>
+  </defs>
+  <rect width="960" height="560" fill="#ffffff"/>
+  <text x="24" y="34" font-size="20" font-weight="700" fill="#1f2633">밖과 닿는 기능: 가져오기, AI 도우미, 자동화, 게시</text>
+  <text x="24" y="56" class="s">밖으로 나가는 요청은 모두 데이터 서비스가 보냅니다. 회사 안이나 이 컴퓨터의 주소는 열지 않고, 키는 서버에만 남습니다.</text>
+
+  <!-- Column heads -->
+  <rect x="24" y="72" width="230" height="30" rx="8" fill="#e8f0fe" stroke="#4c8ef7"/><text x="40" y="92" class="h">화면 (src/app.js)</text>
+  <rect x="300" y="72" width="360" height="30" rx="8" fill="#e6f6ee" stroke="#22a06b"/><text x="316" y="92" class="h">데이터 서비스 (server/)</text>
+  <rect x="706" y="72" width="230" height="30" rx="8" fill="#fff4e0" stroke="#e2a400"/><text x="722" y="92" class="h">밖</text>
+
+  <!-- Row 1: clip -->
+  <rect x="16" y="114" width="928" height="78" rx="10" class="row"/>
+  <rect x="24" y="122" width="230" height="62" rx="8" fill="#ffffff" stroke="#c7ced9"/>
+  <text x="36" y="142" class="t">웹 페이지 가져오기</text><text x="36" y="160" class="m">fetchClip → 미리 보기</text><text x="36" y="176" class="m">createClipPage (web-clip)</text>
+  <rect x="300" y="122" width="360" height="62" rx="8" fill="#ffffff" stroke="#c7ced9"/>
+  <text x="312" y="142" class="m">POST /api/clip → clipPage</text><text x="312" y="160" class="s">readPublic: 공개 주소만 · 3MB · 15초</text><text x="312" y="176" class="s">clipArticle: 본문 찾기 → Markdown (domain/clip.js)</text>
+  <rect x="706" y="130" width="230" height="46" rx="8" fill="#ffffff" stroke="#c7ced9"/><text x="720" y="158" class="t">웹 사이트</text>
+  <path class="go" d="M254 153H298"/><path class="go" d="M660 153H704"/>
+
+  <!-- Row 2: bookmark -->
+  <rect x="16" y="200" width="928" height="62" rx="10" class="row"/>
+  <rect x="24" y="208" width="230" height="46" rx="8" fill="#ffffff" stroke="#c7ced9"/>
+  <text x="36" y="228" class="t">북마크 카드</text><text x="36" y="245" class="m">[[bookmark:주소]]</text>
+  <rect x="300" y="208" width="360" height="46" rx="8" fill="#ffffff" stroke="#c7ced9"/>
+  <text x="312" y="228" class="m">POST /api/link-preview → linkPreview</text><text x="312" y="245" class="s">같은 readPublic, Open Graph 제목·설명·그림</text>
+  <rect x="706" y="208" width="230" height="46" rx="8" fill="#ffffff" stroke="#c7ced9"/><text x="720" y="236" class="t">웹 사이트</text>
+  <path class="go" d="M254 231H298"/><path class="go" d="M660 231H704"/>
+
+  <!-- Row 3: assistant -->
+  <rect x="16" y="270" width="928" height="96" rx="10" class="row"/>
+  <rect x="24" y="278" width="230" height="80" rx="8" fill="#ffffff" stroke="#c7ced9"/>
+  <text x="36" y="298" class="t">AI 도우미</text><text x="36" y="316" class="m">openAssistant → runAssist</text><text x="36" y="332" class="s">고른 글은 표시(span)로 남기고</text><text x="36" y="348" class="m">applyAssist: insertHTML</text>
+  <rect x="300" y="278" width="360" height="80" rx="8" fill="#ffffff" stroke="#c7ced9"/>
+  <text x="312" y="298" class="m">POST /api/assist → runAssistant</text><text x="312" y="316" class="s">assistPrompt: 글은 &lt;document&gt; 안 (지시 아님)</text><text x="312" y="332" class="s">키는 ws.assistant.apiKey (화면엔 hasKey만)</text><text x="312" y="348" class="s">오류는 assist-key · model · busy · unreachable</text>
+  <rect x="706" y="278" width="230" height="36" rx="8" fill="#ffffff" stroke="#c7ced9"/><text x="720" y="301" class="t">Claude API</text><text x="808" y="301" class="m">claude-opus-5-5</text>
+  <rect x="706" y="322" width="230" height="36" rx="8" fill="#ffffff" stroke="#c7ced9"/><text x="720" y="345" class="t">Ollama</text><text x="784" y="345" class="m">/api/chat</text>
+  <path class="go" d="M254 318H298"/><path class="go" d="M660 304H704"/><path class="go" d="M660 336H704"/>
+
+  <!-- Row 4: automations -->
+  <rect x="16" y="374" width="928" height="96" rx="10" class="row"/>
+  <rect x="24" y="382" width="230" height="80" rx="8" fill="#ffffff" stroke="#c7ced9"/>
+  <text x="36" y="402" class="t">자동화</text><text x="36" y="420" class="m">mutate → runAutomations</text><text x="36" y="436" class="s">값·알림·항목은 바로 (dbauto.js)</text><text x="36" y="452" class="s">웹훅은 저장이 끝난 뒤</text>
+  <rect x="300" y="382" width="360" height="80" rx="8" fill="#ffffff" stroke="#c7ced9"/>
+  <text x="312" y="402" class="m">PUT /api/workspace (guardSave)</text><text x="312" y="420" class="m">POST /api/automation-hook → postWebhook</text><text x="312" y="436" class="s">자동화에 적힌 주소만, 공개 주소만</text><text x="312" y="452" class="s">리디렉션은 따라가지 않음</text>
+  <rect x="706" y="400" width="230" height="46" rx="8" fill="#ffffff" stroke="#c7ced9"/><text x="720" y="428" class="t">웹훅 받는 곳</text>
+  <path class="go" d="M254 422H298"/><path class="go" d="M660 423H704"/>
+
+  <!-- Row 5: publish -->
+  <rect x="16" y="478" width="928" height="66" rx="10" class="row"/>
+  <rect x="24" y="486" width="230" height="50" rx="8" fill="#ffffff" stroke="#c7ced9"/>
+  <text x="36" y="506" class="t">웹에 게시</text><text x="36" y="524" class="m">page.publish {slug, children}</text>
+  <rect x="300" y="486" width="360" height="50" rx="8" fill="#ffffff" stroke="#c7ced9"/>
+  <text x="312" y="506" class="m">GET /p/주소이름[/페이지] → publishedHtml</text><text x="312" y="524" class="s">로그인 없음 · 스크립트 없음 · 공개 페이지만</text>
+  <rect x="706" y="490" width="230" height="42" rx="8" fill="#ffffff" stroke="#c7ced9"/><text x="720" y="516" class="t">누구나 (브라우저)</text>
+  <path class="go" d="M254 511H298"/><path class="go" d="M704 511H662"/>
+</svg>

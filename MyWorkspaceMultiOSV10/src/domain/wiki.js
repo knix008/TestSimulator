@@ -77,6 +77,15 @@ function normalize(page) {
   page.shapes = Array.isArray(page.shapes) ? page.shapes : [];
   page.icon = cleanIcon(page.icon);
   page.cover = cleanCover(page.cover);
+  // The views this page keeps of databases it shows ([[database:ID#VIEW]]); database.js cleans each.
+  page.linkedViews = Array.isArray(page.linkedViews) ? page.linkedViews.filter((view) => view && typeof view === 'object' && view.id && view.source) : [];
+  // A locked page keeps who locked it and when; nothing in it changes until someone who may edit unlocks it.
+  if (page.locked && typeof page.locked === 'object') page.locked = { by: String(page.locked.by || ''), at: String(page.locked.at || '') };
+  else delete page.locked;
+  // A page published to the web (publish.js): its address name, and whether its sub-pages go along.
+  if (page.publish && typeof page.publish === 'object' && page.publish.slug) {
+    page.publish = { slug: String(page.publish.slug), children: Boolean(page.publish.children), index: Boolean(page.publish.index), at: String(page.publish.at || ''), by: String(page.publish.by || '') };
+  } else delete page.publish;
   // A table page is a database (database.js); its older columns and rows are carried into it once.
   if (page.kind === 'table') ensureDatabase(page);
   return page;
@@ -406,6 +415,7 @@ function tellMentioned(ws, page, ids, actorId, where) {
 export function updatePage(ws, pageId, patch, actorId, { coalesce = false } = {}) {
   const page = mustPage(ws, pageId);
   if (!canEditPage(page, actorId)) throw new Error('permission');
+  if (page.locked && ['title', 'body', 'icon', 'cover', 'labels', 'restricted', 'published'].some((key) => patch[key] != null)) throw new Error('page-locked');
   if (inArchivedSpace(ws, page)) throw new Error('space-archived');
   const title = patch.title != null ? String(patch.title).trim() : page.title;
   if (!title) throw new Error('name-required');
@@ -803,6 +813,41 @@ export function addRow(ws, pageId, cells, actorId) {
   });
   addRecord(ws, pageId, values, actorId);
   return page;
+}
+
+/** Locks a page against changes by mistake (on) or unlocks it; anyone who may edit it may do either. */
+export function lockPage(ws, pageId, on, actorId) {
+  const page = mustPage(ws, pageId);
+  if (page.trashed) throw new Error('not-found');
+  if (!canEditPage(page, actorId)) throw new Error('permission');
+  if (on) page.locked = { by: actorId || '', at: nowIso() };
+  else delete page.locked;
+  page.updated = nowIso();
+  return page;
+}
+
+/**
+ * The pages that point at this page and that the person may read, newest change first, each with how:
+ * link ([[page:ID]]), include (an include or excerpt macro naming it), database (it shows this database),
+ * synced (it shows a synced block that lives here).
+ */
+export function backlinks(ws, page, userId) {
+  if (!page) return [];
+  const syncedIds = [...String(page.body || '').matchAll(/\[\[synced:([A-Za-z0-9_-]+)\]\]/g)].map((match) => match[1]);
+  const out = [];
+  for (const other of ws.articles || []) {
+    if (other.id === page.id || other.trashed || !canReadPage(ws, other, userId)) continue;
+    const body = String(other.body || '');
+    const kinds = [];
+    if (body.includes(`[[page:${page.id}]]`)) kinds.push('link');
+    for (const match of body.matchAll(/\[\[(?:excerpt-include|include):([^\]]+)\]\]/gi)) {
+      if (findPageRef(ws, match[1], other, userId)?.id === page.id) { kinds.push('include'); break; }
+    }
+    if (page.kind === 'table' && (body.includes(`[[database:${page.id}]]`) || body.includes(`[[database:${page.id}#`))) kinds.push('database');
+    if (syncedIds.some((id) => body.includes(`[[synced-ref:${id}]]`))) kinds.push('synced');
+    if (kinds.length) out.push({ page: other, kinds });
+  }
+  return out.sort((a, b) => String(b.page.updated || '').localeCompare(String(a.page.updated || '')));
 }
 
 export function markEditing(ws, pageId, actorId, editing) {
