@@ -790,8 +790,7 @@ svg .anim-skew { animation-name: md-skew; }
 /* The left panel looks the same in every tab: button rows are grids of equal cells, each button
    with its icon and label on the left; the template categories are equal cells too. */
 #left-panel .upload-actions, #left-panel .lib-fold-all { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin: 0; }
-#left-panel .mine-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin: 0 0 8px; }
-#left-panel .mine-actions > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+#left-panel .mine-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 0 0 8px; }
 #left-panel .upload-actions.stack-actions { grid-template-columns: minmax(0, 1fr); }
 #left-panel .upload-actions > :last-child:nth-child(odd) { grid-column: 1 / -1; }
 #left-panel .upload-actions .button, #left-panel .wide-button, #left-panel .lib-section > .button, #left-panel .lib-section-body > .button { justify-content: flex-start; text-align: left; width: 100%; min-width: 0; }

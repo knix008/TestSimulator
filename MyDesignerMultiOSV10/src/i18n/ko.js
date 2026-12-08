@@ -1283,7 +1283,7 @@ export default {
   "mine.add": "추가",
   "mine.addFiles": "그림 파일 추가…",
   "mine.addFilesTip": "BMP·JPG·GIF·PNG·WebP·AVIF·SVG 그림을 내 항목에 추가",
-  "mine.fromSelection": "선택한 요소",
+  "mine.fromSelection": "선택 항목",
   "mine.addSelection": "선택한 요소를 내 항목에 추가",
   "mine.pasteTip": "클립보드의 그림이나 복사한 요소를 내 항목에 붙여넣기",
   "mine.empty": "자주 쓰는 그림이나 요소를 추가해 두면 어느 디자인에서나 쓸 수 있습니다. 오른쪽 단추 메뉴와 Ctrl+C·X·V 도 됩니다.",
