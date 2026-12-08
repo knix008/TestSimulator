@@ -18,6 +18,9 @@ async function closeFrames(app) {
 
 const noError = async (app, where) => assert.equal(await app.main.eval(`Boolean(document.querySelector('.web-popup-error'))`), false, `${where}: no error popup`);
 
+/** Waits out the 3D screen change (start page ↔ project): while it plays, the live screen is transformed and client points are off. */
+const screenSettled = (app) => app.main.waitFor(`!window.__myumlmaker.screenChange().running && !document.querySelector('.screen-change-host')`, { timeout: 8000, message: 'the screen change ends' }).catch(() => {});
+
 /** The start page with nothing open and the default arrangement. */
 let welcomeWaited = false;
 async function startFresh(app) {
@@ -26,6 +29,7 @@ async function startFresh(app) {
   await closeFrames(app);
   await W(app, `(() => { for (const doc of [...w.state.docs]) a.closeDoc(doc, { force: true }); w.state.settings.startLayout = null; a.showStartPage(true); document.querySelector('.start-scroll').scrollTop = 0; return 1; })()`);
   await sleep(300);
+  await screenSettled(app);
 }
 
 /** The sample project, class diagram open, at 100 %. */
@@ -33,6 +37,7 @@ async function freshSample(app) {
   await closeFrames(app);
   await W(app, `(() => { for (const doc of [...w.state.docs]) a.closeDoc(doc, { force: true }); a.openSampleBuiltin(); a.setCanvasZoom(100); return 1; })()`);
   await sleep(500);
+  await screenSettled(app);
 }
 
 /** A new project from a start page template tile (a real click on the tile); open projects are closed first (no save question). */
@@ -40,6 +45,8 @@ async function fromTemplateTile(app, id) {
   await W(app, `(() => { for (const doc of [...w.state.docs]) a.closeDoc(doc, { force: true }); a.showStartPage(true); return 1; })()`);
   await sleep(300);
   await app.main.click(`[data-start="template"][data-value="${id}"]`);
+  await sleep(100);
+  await screenSettled(app);
 }
 
 /** A new project (empty class diagram) at 100 %. */
@@ -47,6 +54,7 @@ async function freshProject(app, template = 'blank') {
   await closeFrames(app);
   await W(app, `(() => { for (const doc of [...w.state.docs]) a.closeDoc(doc, { force: true }); a.newProject(${JSON.stringify(template)}); a.setCanvasZoom(100); return 1; })()`);
   await sleep(400);
+  await screenSettled(app);
 }
 
 /** The view of the element named `name` on the current diagram: { id, x, y } (client point near the top of its box). */
@@ -88,7 +96,7 @@ export const cases = [
     assert.ok(await W(app, 'api.diagram().ownedViews.length >= 4'));
     await noError(app, 'template');
   } },
-  { group: 'Start page', name: 'card board: 5 cards plus the fixed program card, the 3 header buttons on one row, no overlap, no horizontal overflow', async run(app) {
+  { group: 'Start page', name: 'card board: 6 cards plus the fixed program card, the 3 header buttons on one row, no overlap, no horizontal overflow', async run(app) {
     await startFresh(app);
     const info = await app.main.eval(`(() => {
       const cards = [...document.querySelectorAll('.start-board > .start-card')];
@@ -102,16 +110,43 @@ export const cases = [
         heroFixed: { inBoard: !!document.querySelector('.start-board .start-card.hero'), handle: !!document.querySelector('.start-card.hero [data-card-handle]'), corner: !!document.querySelector('.start-card.hero [data-card-resize]') },
         tools: [...document.querySelectorAll('.start-tools > *')].map((el) => { const r = el.getBoundingClientRect(); return [Math.round(r.top), Math.round(r.height)]; }) };
     })()`);
-    assert.deepEqual(info.ids, ['actions', 'recent', 'templates', 'samples', 'background']);
+    assert.deepEqual(info.ids, ['actions', 'recent', 'templates', 'samples', 'transition', 'background']);
     assert.deepEqual(info.heroFixed, { inBoard: false, handle: false, corner: false }, 'the program card cannot be moved or resized');
     assert.equal(info.tools.length, 3);
     assert.ok(info.tools.every(([top, h]) => top === info.tools[0][0] && h === info.tools[0][1]), `the three top buttons line up: ${JSON.stringify(info.tools)}`);
     assert.equal(info.overlaps, 0, 'no card covers another');
     assert.ok(info.overflow <= 0, `no sideways scrolling (${info.overflow})`);
-    assert.equal(info.handles, 5);
-    assert.equal(info.corners, 5);
+    assert.equal(info.handles, 6);
+    assert.equal(info.corners, 6);
     assert.match(info.translucent, /color\(srgb .* \/ 0.8\)|rgba\(.*0.8\)/, `cards are translucent: ${info.translucent}`);
     assert.ok(info.hero < 180, `the title card is not taller than its content (${info.hero})`);
+  } },
+  { group: 'Start page', name: 'the screen change card sits above the background card: an effect click, speed, curve, depth, back and popup effect apply at once; Settings can hide it', async run(app) {
+    await startFresh(app);
+    const before = await W(app, `JSON.stringify(w.state.settings)`);
+    const place = await app.main.eval(`(() => { const r = (id) => document.querySelector('.start-board [data-card="' + id + '"]')?.getBoundingClientRect(); const fx = r('transition'); const bg = r('background');
+      return { fx: Boolean(fx), above: Boolean(fx && bg && fx.bottom <= bg.top + 1), chips: document.querySelectorAll('[data-card="transition"] [data-start="screen-fx"]').length,
+        selects: [...document.querySelectorAll('[data-card="transition"] select[data-start-fx]')].map((s) => s.dataset.startFx) }; })()`);
+    assert.deepEqual(place, { fx: true, above: true, chips: 15, selects: ['screenTransitionMs', 'screenTransitionEase', 'screenTransitionDepth', 'popupTransition', 'popupTransitionMs'] }, 'the card, above the background, every effect as a button');
+    await app.main.click('[data-card="transition"] [data-start="screen-fx"][data-value="cube"]');
+    await sleep(300);
+    assert.equal(await W(app, 'w.state.settings.screenTransition'), 'cube');
+    assert.equal(await app.main.eval(`document.querySelector('[data-card="transition"] [data-value="cube"]').classList.contains('active')`), true, 'the picked effect is marked');
+    const choose = (key, value) => app.main.eval(`(() => { const s = document.querySelector('[data-card="transition"] select[data-start-fx="${key}"]'); s.value = ${JSON.stringify(String(value))}; s.dispatchEvent(new Event('change', { bubbles: true })); return 1; })()`);
+    await choose('screenTransitionMs', 1100);
+    await choose('screenTransitionEase', 'spring');
+    await choose('screenTransitionDepth', 'far');
+    await choose('popupTransition', 'door');
+    await choose('popupTransitionMs', 600);
+    await app.main.eval(`(() => { const c = document.querySelector('[data-card="transition"] [data-start-fx-back]'); c.checked = !c.checked; c.dispatchEvent(new Event('change', { bubbles: true })); return 1; })()`);
+    await sleep(200);
+    const s = await W(app, `(({ screenTransitionMs, screenTransitionEase, screenTransitionDepth, popupTransition, popupTransitionMs, screenTransitionBack }) => ({ screenTransitionMs, screenTransitionEase, screenTransitionDepth, popupTransition, popupTransitionMs, screenTransitionBack }))(w.state.settings)`);
+    assert.deepEqual(s, { screenTransitionMs: 1100, screenTransitionEase: 'spring', screenTransitionDepth: 'far', popupTransition: 'door', popupTransitionMs: 600, screenTransitionBack: !JSON.parse(before).screenTransitionBack });
+    await W(app, '(w.state.settings.startShowTransition = false, a.showStartPage(true), 1)');
+    await sleep(300);
+    assert.equal(await app.main.eval(`Boolean(document.querySelector('[data-card="transition"]'))`), false, 'Settings › Start page can hide it');
+    await W(app, `(a.updateSettings(${before}, { quiet: true }), w.state.settings.startShowTransition = true, a.showStartPage(true), 1)`);
+    await noError(app, 'screen change card');
   } },
   { group: 'Start page', name: 'text and tiles in the cards are never cut or outside their card (small window too)', async run(app) {
     await startFresh(app);
@@ -287,10 +322,10 @@ export const cases = [
     await startFresh(app);
     await W(app, '(w.state.settings.startShowSamples = false, w.state.settings.startShowBackground = false, a.showStartPage(true), 1)');
     await sleep(300);
-    assert.deepEqual(await app.main.eval(`[...document.querySelectorAll('.start-board > .start-card')].map((c) => c.dataset.card)`), ['actions', 'recent', 'templates']);
+    assert.deepEqual(await app.main.eval(`[...document.querySelectorAll('.start-board > .start-card')].map((c) => c.dataset.card)`), ['actions', 'recent', 'templates', 'transition']);
     await W(app, '(w.state.settings.startShowSamples = true, w.state.settings.startShowBackground = true, a.showStartPage(true), 1)');
     await sleep(300);
-    assert.equal(await app.main.eval(`document.querySelectorAll('.start-board > .start-card').length`), 5);
+    assert.equal(await app.main.eval(`document.querySelectorAll('.start-board > .start-card').length`), 6);
   } },
   { group: 'Auto arrange', name: 'toolbar auto arrange: labelled, arranges the cards on the start page and the nodes on a diagram', async run(app) {
     await startFresh(app);
@@ -643,16 +678,35 @@ export const cases = [
     assert.notEqual(dark, light, 'the diagram changes with the program theme');
     assert.equal(await app.main.eval(`document.documentElement.dataset.mode`), 'dark');
     assert.equal(dark, await app.main.eval(`(() => { const e = document.createElement('i'); e.style.color = getComputedStyle(document.documentElement).getPropertyValue('--chart'); document.body.append(e); const c = getComputedStyle(e).color; e.remove(); return c; })()`), 'the paper is the drawing colour of the theme');
-    // The user's choice: a scheme stays whatever the program theme.
+    // A scheme the user picks holds until the program theme changes; then the diagrams follow the theme again.
     await set({ diagramTheme: 'classic' });
     await sleep(300);
     const white = await shown();
     assert.notEqual(white, dark, 'white paper in a dark program');
-    await set({ theme: 'light' });
+    await set({ theme: 'midnight' });
+    await sleep(400);
+    assert.equal(await W(app, 'w.state.settings.diagramTheme'), 'theme', 'a theme change puts the diagrams back on the theme');
+    assert.equal(await W(app, `JSON.parse(localStorage.getItem('myumlmaker.settings.v1') ?? '{}').diagramTheme ?? 'theme'`), 'theme', 'and it is saved');
+    const midnight = await shown();
+    assert.notEqual(midnight, white, 'the paper took the new theme');
+    assert.notEqual(midnight, dark, 'midnight is not nord');
+    await set({ theme: 'nord', diagramTheme: 'blueprint' });
     await sleep(300);
+    assert.equal(await W(app, 'w.state.settings.diagramTheme'), 'blueprint', 'a scheme picked with the theme stays');
     await set({ theme: 'nord' });
     await sleep(300);
-    assert.equal(await shown(), white, 'and it stays when the theme changes');
+    await set({ diagramTheme: 'blueprint' });
+    await sleep(300);
+    await set({ showGrid: !(await W(app, 'w.state.settings.showGrid')) });
+    await set({ showGrid: !(await W(app, 'w.state.settings.showGrid')) });
+    assert.equal(await W(app, 'w.state.settings.diagramTheme'), 'blueprint', 'other settings leave the scheme alone');
+    await set({ theme: 'nord' });
+    assert.equal(await W(app, 'w.state.settings.diagramTheme'), 'blueprint', 'the same theme again changes nothing');
+    await set({ theme: 'light' });
+    await sleep(300);
+    assert.equal(await W(app, 'w.state.settings.diagramTheme'), 'theme');
+    await set({ theme: 'nord' });
+    await sleep(300);
     // One diagram's own background still wins.
     await set({ diagramTheme: 'theme' });
     await sleep(200);
@@ -903,8 +957,10 @@ export const cases = [
     assert.ok(await W(app, `M.findView(api.diagram(), ${JSON.stringify(edge)}).points.length >= 1`), 'a bend point');
     await W(app, `(a.select([${JSON.stringify(edge)}]), 1)`);
     await sleep(150);
-    const head = await app.main.eval(`(() => { const r = document.querySelector('.canvas-overlay [data-end="head"]').getBoundingClientRect(); return { x: r.left + 5, y: r.top + 5 }; })()`);
+    // The target first: bringing it into view may scroll, and the end handle is measured after that.
     const course = await viewAt(app, '과목');
+    await sleep(150);
+    const head = await app.main.eval(`(() => { const r = document.querySelector('.canvas-overlay [data-end="head"]').getBoundingClientRect(); return { x: r.left + 5, y: r.top + 5 }; })()`);
     await app.main.drag(head, { x: course.x, y: course.y + 10 }, 14);
     await sleep(300);
     const gen = await W(app, `M.elementsWhere(a.activeDoc().project, (e) => e._type === 'UMLGeneralization')[0].target.$ref`);
@@ -1551,8 +1607,9 @@ export const cases = [
       ['recent files', `(() => { w.state.recent = [{ path: 'walk.myuml', title: 'Walk', web: true }]; return 1; })()`],
     ];
     const ran = []; const failed = []; const neverEnabled = [];
-    for (const { id, path } of ids) {
+    for (const [n, { id, path }] of ids.entries()) {
       if (SKIP.has(id)) continue;
+      app.progress?.(`${n + 1}/${ids.length} ${path} › ${id}`);
       let done = false;
       await freshSample(app);
       for (const [label, setup] of states) {
@@ -1575,8 +1632,114 @@ export const cases = [
       }
       if (!done) neverEnabled.push(`${path} › ${id}`);
     }
-    console.log(`      메뉴 항목 ${ran.length}개 실행, 건너뜀 ${[...SKIP].length}개, 어느 상태에서도 꺼져 있음 ${neverEnabled.length}개${neverEnabled.length ? `: ${neverEnabled.join(', ')}` : ''}`);
+    console.log(`      ran ${ran.length} menu items, skipped ${[...SKIP].length}, never enabled ${neverEnabled.length}${neverEnabled.length ? `: ${neverEnabled.join(', ')}` : ''}`);
     assert.deepEqual(failed, [], 'every menu command runs without an error');
     assert.ok(ran.length > 110, `most commands ran (${ran.length})`);
+  } },
+  { group: 'Menus', name: 'no menu shows the same icon twice: menu bar, submenus, context menus of every diagram, toolbar drop-downs and text boxes', async run(app) {
+    await freshSample(app);
+    // Opens all 40 diagrams in one go: more time than one evaluation usually gets.
+    const report = await app.main.eval(`(async () => { const w = window.__myumlmaker; const a = w.actions; const api = w.api; const M = w.domain.M;
+      const host = w.popups; const open = host.open;
+      const panels = []; let where = '';
+      // One panel = one list of items on the screen; a submenu or a grid section is a panel of its own.
+      const collect = (items, path) => {
+        const byIcon = new Map();
+        for (const item of items ?? []) {
+          if (item.separator) continue;
+          if (item.grid) { collect(item.items, path + ' › ' + item.label); continue; }
+          // A row shows colours (swatch), a picture of its shape (preview) or an icon.
+          const look = Array.isArray(item.swatch) ? null : item.preview ? 'shape picture #' + [...item.preview].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) : item.icon;
+          if (look) byIcon.set(look, [...(byIcon.get(look) ?? []), item.label]);
+          if (item.children) collect(item.children, path + ' › ' + item.label);
+        }
+        panels.push({ path, shared: [...byIcon].filter(([, labels]) => labels.length > 1).map(([name, labels]) => name + ' (' + labels.join(' | ') + ')') });
+      };
+      host.open = function (kind, params, options) {
+        if (kind === 'menu') { collect(params.items, where); return Promise.resolve(undefined); }
+        return open.call(this, kind, params, options);
+      };
+      const event = (target = document.body) => ({ clientX: 300, clientY: 300, target, preventDefault() {}, stopPropagation() {} });
+      const menu = (label, fn) => { where = label; try { fn(); } catch (error) { panels.push({ path: label, shared: ['threw ' + error.message] }); } };
+      const allViews = () => { const all = []; const walk = (vs) => { for (const x of vs ?? []) { all.push(x); walk(x.subViews); } }; walk(api.diagram().ownedViews); return all; };
+      try {
+        const tab = a.activeDoc();
+        for (const name of Object.keys(w.menus.MENUS)) menu('menu bar › ' + name, () => a.openMenubarMenu(name));
+        w.state.recentDirs = [{ path: 'C:/one' }, { path: 'C:/two' }, { path: 'C:/three' }];
+        for (const id of ['newFromTemplate', 'recentFolders', 'reverse', 'themeMenu', 'exportMenu']) menu('toolbar › ' + id, () => w.run(id));
+        for (const kind of ['tab', 'tool', 'panel', 'start', 'status', 'default']) menu('context › ' + kind, () => a.contextMenu(event(), kind, { id: tab.id }));
+        const input = document.querySelector('#zoom-value') ?? document.querySelector('input[type="text"], input:not([type])');
+        if (input) menu('context › text box', () => input.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 300, clientY: 300 })));
+        // Every element type of the project in the explorer, and what can be added to it.
+        const types = new Map();
+        for (const e of tab.index.byId.values()) if (!/View$/.test(e._type) && !types.has(e._type)) types.set(e._type, e);
+        for (const [type, e] of types) {
+          menu('explorer › ' + type, () => a.contextMenu(event(), 'element', { id: e._id }));
+          w.state.explorer = [e._id];
+          menu('add element › ' + type, () => w.run('addElement'));
+        }
+        // Every diagram: its canvas, quick add, one node and one line of each view kind, several views.
+        for (const d of M.allDiagrams(tab.project)) {
+          a.openDiagram(d._id);
+          menu(d._type + ' › canvas', () => a.contextMenu(event(), 'canvas', { point: { x: 40, y: 40 } }));
+          menu(d._type + ' › quick add', () => w.run('quickAddHere', { point: { x: 40, y: 40 } }));
+          const seen = new Set(); const views = allViews();
+          for (const v of views) {
+            const key = v._type + ':' + (v.model ? tab.index.get(M.refId(v.model))?._type : '');
+            if (seen.has(key)) continue;
+            seen.add(key);
+            const kind = M.isEdgeView(v) ? 'edge' : 'node';
+            a.select([v._id]);
+            menu(d._type + ' › ' + kind + ' ' + key, () => a.contextMenu(event(), kind, { id: v._id }));
+            if (kind === 'edge') menu(d._type + ' › line style', () => w.run('lineStyleMenu'));
+          }
+          const nodes = views.filter((v) => !M.isEdgeView(v)).slice(0, 3);
+          if (nodes.length > 1) {
+            a.select(nodes.map((v) => v._id));
+            menu(d._type + ' › several', () => a.contextMenu(event(), 'multi'));
+            menu(d._type + ' › align', () => w.run('alignMenu'));
+          }
+          menu(d._type + ' › layout', () => w.run('layoutMenu'));
+          menu(d._type + ' › diagram tab', () => a.contextMenu(event(), 'diagramTab', { id: d._id }));
+          a.select([]);
+        }
+      } finally { host.open = open; w.state.recentDirs = []; }
+      return { panels: panels.length, shared: panels.filter((p) => p.shared.length).map((p) => p.path + ': ' + p.shared.join('; ')) };
+    })()`, 240000);
+    await closeFrames(app);
+    assert.ok(report.panels > 200, `many menus checked (${report.panels})`);
+    const shared = [...new Set(report.shared)];
+    assert.equal(shared.length, 0, `no two items of one menu panel share an icon: ${shared.join(' ¦ ')}`);
+  } },
+  { group: 'Menus', name: 'a long menu item wraps to a second line instead of widening the menu; tools that share an icon show a picture of their shape', async run(app) {
+    await freshSample(app);
+    const long = 'D:/Projects/Customers/Online Shop/Release 2027/Design/Models and diagrams for the payment and delivery services/UML';
+    await W(app, `(w.state.recentDirs = [{ path: ${JSON.stringify(long)} }, { path: 'C:/short' }], w.run('recentFolders'), 1)`);
+    await app.waitFrame('menu', `document.querySelectorAll('.menu-item').length === 2`);
+    await sleep(300);
+    const wrap = await app.frame('menu', `(() => {
+      const [a, b] = [...document.querySelectorAll('.menu-item')];
+      const label = a.querySelector('.menu-label'); const lh = parseFloat(getComputedStyle(label).lineHeight);
+      const panel = document.querySelector('.popup-menu').getBoundingClientRect();
+      return { lines: Math.round(label.getBoundingClientRect().height / lh), clamped: label.scrollHeight > label.clientHeight + 1, tall: a.getBoundingClientRect().height, short: b.getBoundingClientRect().height,
+        panelW: panel.width, inside: panel.right <= window.innerWidth + 1 && panel.bottom <= window.innerHeight + 1, tip: a.title === ${JSON.stringify(long)} };
+    })()`);
+    await app.main.screenshot(path.join(root, 'test-results', 'menu-two-lines.png'));
+    assert.equal(wrap.lines, 2, `two lines: ${JSON.stringify(wrap)}`);
+    assert.ok(wrap.clamped && wrap.tip, `the rest is cut with … and the tooltip has the whole name: ${JSON.stringify(wrap)}`);
+    assert.ok(wrap.tall > wrap.short + 8 && wrap.short <= 32, `the long row grows, the short row stays one line: ${JSON.stringify(wrap)}`);
+    assert.ok(wrap.panelW < 460 && wrap.inside, `the menu stays narrow and inside its window: ${JSON.stringify(wrap)}`);
+    await app.main.key('Escape').catch(() => {});
+    await closeFrames(app);
+    // Quick add on a flowchart: its shapes all have the flowchart icon, so the menu draws each shape.
+    await W(app, `(() => { a.openDiagram(M.allDiagrams(a.activeDoc().project).find((d) => d._type === 'FCFlowchartDiagram')._id); w.run('quickAddHere', { point: { x: 60, y: 60 } }); return 1; })()`);
+    await app.waitFrame('menu', `document.querySelectorAll('.menu-item').length > 5`);
+    await sleep(300);
+    const pictures = await app.frame('menu', `(() => { const p = [...document.querySelectorAll('.menu-preview svg.shape-preview')]; return { count: p.length, sized: p.every((s) => { const r = s.getBoundingClientRect(); return r.width > 12 && r.width <= 20 && r.height > 12 && r.height <= 20; }), drawn: p.every((s) => s.querySelector('rect, path, polygon, ellipse, circle')) }; })()`);
+    await app.main.screenshot(path.join(root, 'test-results', 'menu-shape-pictures.png'));
+    assert.ok(pictures.count >= 10 && pictures.sized && pictures.drawn, `shape pictures: ${JSON.stringify(pictures)}`);
+    await app.main.key('Escape').catch(() => {});
+    await W(app, `(w.state.recentDirs = [], 1)`);
+    await closeFrames(app);
   } },
 ];

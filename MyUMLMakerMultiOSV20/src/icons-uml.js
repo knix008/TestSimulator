@@ -8,6 +8,22 @@ const sheet = (extra = '') => `<path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4"/>
 const arrowLine = (head, dash = false) => `<path d="M4 18L19 6"${dash ? ' stroke-dasharray="2.5 2"' : ''}/>${head}`;
 
 export const UML_ICONS = {
+  // Kinds that draw like a sibling kind: their own icons, so a menu never shows two the same.
+  umlSubmachineState: '<rect x="3" y="6" width="18" height="12" rx="4"/><circle cx="13.5" cy="13.5" r="1.7"/><circle cx="18" cy="13.5" r="1.7"/><path d="M15.2 13.5h1.1"/>',
+  umlComponentInstance: '<rect x="6" y="4" width="15" height="16" rx="1"/><rect x="3" y="7" width="6" height="3"/><rect x="3" y="14" width="6" height="3"/><path d="M11 16h7"/>',
+  umlArtifactInstance: sheet('<path d="M9 16h7"/>'),
+  umlInputPin: '<rect x="9" y="6" width="12" height="12" rx="3"/><rect x="5" y="10" width="4" height="4"/><path d="M1 12h3"/>',
+  umlOutputPin: '<rect x="3" y="6" width="12" height="12" rx="3"/><rect x="15" y="10" width="4" height="4"/><path d="M20 12h3"/>',
+  bpmnBoundary: '<rect x="2" y="3" width="20" height="12" rx="3"/><circle cx="16" cy="16" r="5"/><circle cx="16" cy="16" r="3"/>',
+  wfLinkWidget: '<path d="M3 9h11M3 12.5h8"/><path d="M3 14.5h8" stroke-width="1.2"/><path d="M14.5 16.5l2-2a2.5 2.5 0 0 1 3.5 3.5l-2 2M19 18.5l-2 2a2.5 2.5 0 0 1-3.5-3.5"/>',
+  sysmlReference: '<path d="M4 7h4M6 5v4"/><path d="M11 7h9M4 13h10M4 18h8"/><path d="M15 16h6M18.5 13.5L21 16l-2.5 2.5"/>',
+  sysmlValue: '<path d="M4 7h4M6 5v4"/><path d="M11 7h9M4 13h9"/><path d="M15 15.5h6M15 18.5h6"/>',
+  sysmlFlowProperty: '<path d="M4 7h4M6 5v4"/><path d="M11 7h9M4 13h8"/><path d="M14 17h7M19 15l2 2-2 2M16 15l-2 2 2 2"/>',
+  sysmlPort: '<rect x="4" y="5" width="14" height="14" rx="1"/><rect x="15" y="9" width="6" height="6"/><path d="M16.5 12h3M18.5 11l1 1-1 1"/>',
+  sysmlPart: '<rect x="3" y="4" width="18" height="16" rx="1"/><path d="M3 8h18"/><rect x="7" y="11" width="10" height="5"/>',
+  sysmlConstraintParam: '<rect x="4" y="5" width="14" height="14" rx="4"/><rect x="15" y="9" width="6" height="6"/>',
+  umlSuperclass: '<rect x="5" y="3" width="14" height="7" rx="1"/><path d="M12 10l-3.5 4.5h7z"/><path d="M12 14.5V21"/>',
+  umlCallOperation: '<rect x="3" y="6" width="18" height="12" rx="4"/><path d="M14 10c-1 1.3-1 2.7 0 4M17 10c1 1.3 1 2.7 0 4"/>',
   // ── project, packages
   umlProject: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><rect x="8" y="10" width="8" height="6" rx="1"/><path d="M8 12.5h8"/>',
   umlModel: '<path d="M3 6h7v3H3zM3 9h18v11H3z"/><path d="M12 12l3 5H9z"/>',

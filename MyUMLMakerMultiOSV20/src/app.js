@@ -53,6 +53,7 @@ import { ModelExplorer } from './ui/explorer.js';
 import { datalistsHtml, diagramPropertiesHtml, documentationHtml, propertiesHtml, styleHtml, tagsHtml } from './ui/editors.js';
 import { DiagramView, canvasMeasure } from './views/diagram.js';
 import { createRenderContext, DIAGRAM_THEMES, diagramBounds, fittedSize, layoutDiagram as layoutRender, renderDiagramSvg } from './render/notation.js';
+import { previewRepeated, toolPreview, typePreview } from './render/preview.js';
 import { bytesToBase64, pdfFromJpegs, zip } from './export/files.js';
 import { encodeBmp, encodeTiff, fitWithin, imageFormat, rasterSize, BACKGROUND_IMAGE_MAX } from './export/image-encode.js';
 import { backgroundFieldsOf, backgroundValue, BG_KEYS } from './ui/diagram-background.js';
@@ -71,6 +72,13 @@ const appWindow = desktop ? getCurrentWindow() : null;
 const popups = new PopupHost();
 popups.effect = (kind) => popupOptions(state.settings, kind);
 const prefersDark = () => Boolean(globalThis.matchMedia?.('(prefers-color-scheme: dark)').matches);
+/** Shape pictures in menus: drawn in the language, light or dark like the program. */
+const previewOptions = () => ({ language: lang(), dark: resolveTheme(state.settings.theme, prefersDark(), state.settings.customTheme).dark });
+/** Menu rows of element types: a type whose icon another row shows too gets a picture of its shape. */
+const typeRowsPreviewed = (items, types) => previewRepeated(items, (item) => (types.has(item.id) ? typePreview(types.get(item.id), previewOptions()) : null));
+/** Related elements: the relation's own icon (a subclass and a superclass are both classes). */
+const RELATED_ICONS = { subclass: 'umlGeneralization', superclass: 'umlSuperclass', associated: 'umlAssociation', directed: 'umlDirectedAssociation', aggregated: 'umlAggregation', composited: 'umlComposition', dependent: 'umlDependency', realizedInterface: 'umlInterface', realizingClass: 'umlRealization', includedUseCase: 'umlInclude', extendingUseCase: 'umlExtend', associatedUseCase: 'umlUseCase', associatedActor: 'umlActor' };
+const relatedIcon = (kind) => RELATED_ICONS[kind] ?? TYPES[E.RELATED[kind].type]?.icon ?? 'plus';
 const VERSION = native.BUILD.version;
 const APP_ICON = new URL('../assets/icon-256.png', import.meta.url).href;
 const measure = canvasMeasure();
@@ -698,7 +706,7 @@ function relatedMenu(viewId, anchor) {
   const tab = activeTab();
   const element = tab.index.get(M.refId(viewById(viewId)?.model));
   const kinds = E.relatedFor(element);
-  const items = kinds.map((k) => ({ id: `custom:${k}`, label: t(`related.${k}`), icon: TYPES[E.RELATED[k].type]?.icon ?? 'plus' }));
+  const items = kinds.map((k) => ({ id: `custom:${k}`, label: t(`related.${k}`), icon: relatedIcon(k) }));
   const handlers = Object.fromEntries(kinds.map((k) => [`custom:${k}`, () => addRelated(viewId, k)]));
   return showMenu(items, anchor, 'context', { handlers, header: { icon: 'plus', title: t('quick.related') } });
 }
@@ -982,10 +990,11 @@ function addElementMenu(anchor, ownerId = state.explorer[0] ?? selectedElements(
   const entries = Object.entries(groups);
   const items = []; const handlers = {};
   const leaf = (type) => { handlers[`custom:${type}`] = () => addElementTo(owner._id, type); return { id: `custom:${type}`, label: typeLabel(type, lang()), icon: TYPES[type].icon ?? 'plus' }; };
-  if (types.length <= 18) items.push(...types.map(leaf));
+  const rowTypes = new Map(types.map((type) => [`custom:${type}`, type]));
+  if (types.length <= 18) items.push(...typeRowsPreviewed(types.map(leaf), rowTypes));
   else for (const [group, list] of entries) {
     const key = `add:${group}`;
-    state.dynamicMenus.set(key, { items: list.map(leaf), handlers, header: { icon: 'plus', title: t(`group.${group}`) } });
+    state.dynamicMenus.set(key, { items: typeRowsPreviewed(list.map(leaf), rowTypes), handlers, header: { icon: 'plus', title: t(`group.${group}`) } });
     items.push({ id: `submenu:${key}`, label: t(`group.${group}`), icon: TYPES[list[0]].icon ?? 'plus', submenu: true });
   }
   return showMenu(items, anchor ?? anchorFor('addElement'), 'context', { handlers, header: { icon: 'plus', title: t('action.addElementTo', { name: M.displayName(owner, lang()) || t('explorer.project') }) } });
@@ -1296,7 +1305,7 @@ const commands = {
   minimap: { icon: 'minimap', label: 'action.minimap', checked: () => state.settings.showMinimap, run: () => toggle('showMinimap') },
   quickButtons: { icon: 'quickButtons', label: 'action.quickButtons', checked: () => state.settings.showQuickButtons, run: () => toggle('showQuickButtons') },
   showShadows: { icon: 'shadowAll', label: 'action.showShadows', checked: () => state.settings.showShadow, run: () => toggle('showShadow') },
-  ...Object.fromEntries(['theme', ...DIAGRAM_THEME_IDS].map((id) => [`diagramTheme:${id}`, { icon: 'palette', label: `diagramTheme.${id}`, checked: () => state.settings.diagramTheme === id, run: () => updateSettings({ diagramTheme: id }) }])),
+  ...Object.fromEntries(['theme', ...DIAGRAM_THEME_IDS].map((id) => [`diagramTheme:${id}`, { icon: 'palette', swatch: id === 'theme' ? null : () => diagramThemeSwatch(id), label: `diagramTheme.${id}`, checked: () => state.settings.diagramTheme === id, run: () => updateSettings({ diagramTheme: id }) }])),
   ...Object.fromEntries(LINE_STYLES.map((s) => [`defaultLine:${s}`, { icon: `line${s[0].toUpperCase()}${s.slice(1)}`, label: `lineStyle.${s}`, checked: () => state.settings.defaultLineStyle === s, run: () => updateSettings({ defaultLineStyle: s }) }])),
   presentation: { icon: 'presentation', label: 'action.presentation', key: 'F5', enabled: hasDoc, run: () => startPresentation() },
   leftPanel: { icon: 'panelLeft', label: 'action.toolboxPanel', key: 'Ctrl+Shift+1', checked: () => state.settings.showLeftPanel, run: () => toggle('showLeftPanel') },
@@ -1385,14 +1394,18 @@ function diagramStep(direction) {
 function quickAddMenu(point) {
   const diagram = currentDiagram();
   if (!diagram || !point) return undefined;
-  const items = []; const handlers = {};
-  for (const [, ko, en, tools] of toolboxFor(diagram._type)) {
-    const nodes = tools.filter((tool) => tool.kind === 'node');
+  const items = []; const handlers = {}; const tools = new Map();
+  for (const [, ko, en, groupTools] of toolboxFor(diagram._type)) {
+    const nodes = groupTools.filter((tool) => tool.kind === 'node');
     if (!nodes.length) continue;
     items.push({ separator: true, label: lang() === 'ko' ? ko : en });
-    for (const tool of nodes.slice(0, 14)) { handlers[`custom:${tool.id}`] = () => createNodeAt(tool, { x: point.x, y: point.y, w: 0, h: 0 }); items.push({ id: `custom:${tool.id}`, label: lang() === 'ko' ? tool.ko : tool.en, icon: tool.icon }); }
+    const rows = nodes.slice(0, 14).map((tool) => { handlers[`custom:${tool.id}`] = () => createNodeAt(tool, { x: point.x, y: point.y, w: 0, h: 0 }); return { id: `custom:${tool.id}`, label: lang() === 'ko' ? tool.ko : tool.en, icon: tool.icon }; });
+    for (const tool of nodes.slice(0, 14)) tools.set(`custom:${tool.id}`, tool);
+    items.push(...rows);
   }
   if (items[0]?.separator) items.shift();
+  // One panel: a tool whose icon any other row of it shows too gets a picture of its shape.
+  previewRepeated(items, (row) => (tools.has(row.id) ? toolPreview(diagram._type, tools.get(row.id), previewOptions()) : null));
   const s = toScreenPoint(point);
   return showMenu(items.filter((x) => !x.separator || x.id !== undefined || true).map((x) => (x.separator ? { separator: true } : x)), { x: s.x, y: s.y, flipY: s.y }, 'context', { handlers, header: { icon: 'plus', title: t('action.quickAdd') } });
 }
@@ -1410,20 +1423,22 @@ const SUBMENUS = {
   mindmap: { icon: 'dgMindmap', items: ['mmAddChild', 'mmAddSibling', 'mmToggle', '-', 'mmCollapseAll', 'mmExpandAll', 'mmRelayout'] },
   importFrom: { icon: 'importFile', items: ['importStarUml', 'importXmi', 'importFragment', 'importText', 'reverse'] },
   exportTo: { icon: 'exportFile', items: ['exportImage', 'exportSvg', 'exportPdf', 'exportAllImages', '-', 'exportHtml', 'exportMarkdown', '-', 'exportStarUml', 'exportXmi', 'exportXmiModel', 'exportFragment', 'exportMermaid', 'exportPlantUml'] },
-  zoom: { icon: 'zoomIn', items: ['zoomIn', 'zoomOut', 'zoomReset', '-', 'fitPage', 'zoomSelection'] },
+  zoom: { icon: 'zoomMenu', items: ['zoomIn', 'zoomOut', 'zoomReset', '-', 'fitPage', 'zoomSelection'] },
   show: { icon: 'eye', items: ['grid', 'rulers', 'snapGrid', 'minimap', 'quickButtons', 'showShadows', '-', 'leftPanel', 'rightPanel', 'bottomPanel', 'statusBar'] },
-  diagramTheme: { icon: 'palette', items: ['diagramTheme:theme', '-', 'diagramTheme:classic', 'diagramTheme:pastel', 'diagramTheme:blueprint', 'diagramTheme:dark', '-', 'diagramThemeMore'] },
-  defaultLine: { icon: 'lineRectilinear', items: LINE_STYLES.map((s) => `defaultLine:${s}`) },
-  appearance: { icon: 'palette', items: ['theme', 'themeMenu', 'language', '-', 'shuffleBackground', 'backgroundImage', 'clearBackground'] },
-  font: { icon: 'textTool', items: ['bold', 'italic', 'fontUp', 'fontDown', 'fontColor'] },
-  lineStyle: { icon: 'lineRectilinear', items: [...LINE_STYLES.map((s) => `lineStyle:${s}`), '-', 'clearBends'] },
-  stereotype: { icon: 'stereoLabel', items: ['stereotype:label', 'stereotype:decoration', 'stereotype:icon', 'stereotype:none'] },
+  diagramTheme: { icon: 'design', items: ['diagramTheme:theme', '-', 'diagramTheme:classic', 'diagramTheme:pastel', 'diagramTheme:blueprint', 'diagramTheme:dark', '-', 'diagramThemeMore'] },
+  defaultLine: { icon: 'lineDefault', items: LINE_STYLES.map((s) => `defaultLine:${s}`) },
+  appearance: { icon: 'sparkles', items: ['theme', 'themeMenu', 'language', '-', 'shuffleBackground', 'backgroundImage', 'clearBackground'] },
+  font: { icon: 'font', items: ['bold', 'italic', 'fontUp', 'fontDown', 'fontColor'] },
+  lineStyle: { icon: 'lineStyles', items: [...LINE_STYLES.map((s) => `lineStyle:${s}`), '-', 'clearBends'] },
+  stereotype: { icon: 'umlStereotype', items: ['stereotype:label', 'stereotype:decoration', 'stereotype:icon', 'stereotype:none'] },
   display: { icon: 'eye', items: ['suppressAttributes', 'suppressOperations', 'showVisibility', 'showNamespace', 'showSignature', 'shadow'] },
-  order: { icon: 'bringFront', items: ['bringFront', 'sendBack', 'bringForward', 'sendBackward'] },
-  align: { icon: 'alignCenter', items: ['alignLeft', 'alignCenter', 'alignRight', '-', 'alignTop', 'alignMiddle', 'alignBottom', '-', 'distributeH', 'distributeV', '-', 'sameWidth', 'sameHeight', 'sameSize'] },
-  layout: { icon: 'layout', items: LAYOUT_DIRECTIONS.map((d) => `layout:${d}`) },
+  order: { icon: 'layers', items: ['bringFront', 'sendBack', 'bringForward', 'sendBackward'] },
+  align: { icon: 'autoAlign', items: ['alignLeft', 'alignCenter', 'alignRight', '-', 'alignTop', 'alignMiddle', 'alignBottom', '-', 'distributeH', 'distributeV', '-', 'sameWidth', 'sameHeight', 'sameSize'] },
+  layout: { icon: 'diagram', items: LAYOUT_DIRECTIONS.map((d) => `layout:${d}`) },
   diagrams: { icon: 'dgClass', items: ['addDiagram', 'prevDiagram', 'nextDiagram'] },
 };
+/** The colours of a diagram colour scheme, for its menu item (paper, fill, line, accent). */
+const diagramThemeSwatch = (id) => { const p = DIAGRAM_THEMES[id] ?? DIAGRAM_THEMES.classic; return [p.background, p.fill, p.line, p.accent]; };
 const sub = (key) => ({ sub: key });
 const MENUS = {
   file: ['new', 'newFromTemplate', 'open', 'startPage', 'recent', 'recentFolders', 'clearRecent', '-', 'save', 'saveAs', 'saveTemplate', '-', ...(desktop ? ['dbOpen', 'dbSave', '-'] : []), sub('importFrom'), sub('exportTo'), '-', 'print', 'projectProps', '-', 'closeTab', '-', 'exit'],
@@ -2140,6 +2155,8 @@ async function onStartAction(target) {
     case 'arrange': return startCards?.arrange();
     case 'theme-settings': return popups.open('settings', { tab: 'appearance' });
     case 'start-settings': return popups.open('settings', { tab: 'start' });
+    case 'screen-fx': updateSettings({ screenTransition: value }); return notify('info', t('notice.screenFx', { name: t(`fx.kind.${value}`) }));
+    case 'fx-settings': return popups.open('settings', { tab: 'screenFx' });
     case 'settings': return run('settings');
     case 'language': return run('language');
     case 'about': return run('about');
@@ -2288,6 +2305,13 @@ function updateSettings(patch, { quiet = false } = {}) {
 }
 
 function applySettings(previous = {}) {
+  // A new main theme recolours the diagrams too: a fixed diagram scheme goes back to following the theme
+  // (paper, shapes and lines), unless the same change picked the scheme.
+  if (previous.theme && (state.settings.theme !== previous.theme || (state.settings.theme === CUSTOM && state.settings.customTheme !== previous.customTheme))
+    && state.settings.diagramTheme !== 'theme' && state.settings.diagramTheme === previous.diagramTheme) {
+    state.settings = { ...state.settings, diagramTheme: 'theme' };
+    storeSettings(globalThis.localStorage, state.settings);
+  }
   const s = state.settings;
   const theme = resolveTheme(s.theme, prefersDark(), s.customTheme);
   applyTheme(theme);
@@ -2503,7 +2527,7 @@ function clearRecentAll() {
 
 async function recentFoldersMenu(anchor) {
   const items = state.recentDirs.length
-    ? state.recentDirs.map((item, index) => ({ id: `custom:dir:${index}`, label: item.path, icon: 'folder' }))
+    ? state.recentDirs.map((item, index) => ({ id: `custom:dir:${index}`, label: item.path, icon: index < 10 ? `recentDir${index + 1}` : 'folder' }))
     : [{ id: 'none', label: t('recent.noFolders'), icon: 'info', disabled: true }];
   const handlers = Object.fromEntries(state.recentDirs.map((item, index) => [`custom:dir:${index}`, () => openWithDialog(item.path)]));
   return showMenu(items, anchor ?? anchorBelow(root.querySelector('[data-menu="file"]')), 'context', { handlers, header: { icon: 'recentFolder', title: t('action.recentFolders') } });
@@ -3096,9 +3120,11 @@ async function openCodegen(languageId = null) {
 
 const languageOfFile = (name) => REVERSE_LANGUAGES.find((l) => l.exts.includes(extensionOf(name)))?.id ?? 'java';
 
+/** Each source language its own picture in the reverse engineering menu. */
+const REVERSE_ICONS = { java: 'langJava', csharp: 'langCsharp', cpp: 'langCpp', python: 'langPython', typescript: 'langTypescript', kotlin: 'langKotlin', php: 'langPhp', sql: 'sqlFile' };
 function reverseMenu(anchor) {
   const handlers = {};
-  const items = REVERSE_LANGUAGES.map((l) => { handlers[`custom:${l.id}`] = () => reverseFromDialog(l.id); return { id: `custom:${l.id}`, label: `${l.name} (${l.exts.map((e) => `.${e}`).join(', ')})`, icon: 'reverseCode' }; });
+  const items = REVERSE_LANGUAGES.map((l) => { handlers[`custom:${l.id}`] = () => reverseFromDialog(l.id); return { id: `custom:${l.id}`, label: `${l.name} (${l.exts.map((e) => `.${e}`).join(', ')})`, icon: REVERSE_ICONS[l.id] ?? 'reverseCode' }; });
   if (desktop) { items.push({ separator: true }); handlers['custom:folder'] = () => reverseFolder(); items.push({ id: 'custom:folder', label: t('reverse.folder'), icon: 'folderOpen' }); }
   return showMenu(items, anchor ?? anchorFor('reverse'), 'context', { handlers, header: { icon: 'reverseCode', title: t('action.reverse') } });
 }
@@ -3740,7 +3766,7 @@ function menuItems(ids) {
     id: `submenu:${id.sub}`, label: t(`submenu.${id.sub}`), icon: SUBMENUS[id.sub].icon, submenu: true,
     disabled: !SUBMENUS[id.sub].items.some((item) => item !== '-' && commandEnabled(item)),
   } : {
-    id, label: t(commands[id].label), icon: commands[id].icon, shortcut: commands[id].key ? keyLabel(commands[id].key) : '', disabled: !commandEnabled(id), checked: commands[id].checked?.(),
+    id, label: t(commands[id].label), icon: commands[id].icon, swatch: commands[id].swatch?.() ?? undefined, shortcut: commands[id].key ? keyLabel(commands[id].key) : '', disabled: !commandEnabled(id), checked: commands[id].checked?.(),
   }));
 }
 
@@ -3806,12 +3832,13 @@ function contextMenu(event, kind, payload = {}) {
       const related = E.relatedFor(element);
       if (related.length) {
         const key = `related:${payload.id}`;
-        const leaves = related.map((k) => { handlers[`custom:rel:${k}`] = () => addRelated(payload.id, k); return { id: `custom:rel:${k}`, label: t(`related.${k}`), icon: TYPES[E.RELATED[k].type]?.icon ?? 'plus' }; });
+        const leaves = related.map((k) => { handlers[`custom:rel:${k}`] = () => addRelated(payload.id, k); return { id: `custom:rel:${k}`, label: t(`related.${k}`), icon: relatedIcon(k) }; });
         state.dynamicMenus.set(key, { items: leaves, handlers, header: { icon: 'plus', title: t('quick.related') } });
         items.push({ id: `submenu:${key}`, label: t('quick.related'), icon: 'plus', submenu: true });
       }
       const adds = addableTypes(element).filter((x) => TYPES[x].feature || ['UMLPort', 'UMLPart', 'UMLConstraint'].includes(x));
-      for (const type of adds.slice(0, 8)) { handlers[`custom:add:${type}`] = () => addElementTo(element._id, type); items.push({ id: `custom:add:${type}`, label: t('action.addType', { type: typeLabel(type, lang()) }), icon: TYPES[type].icon }); }
+      const addRows = adds.slice(0, 8).map((type) => { handlers[`custom:add:${type}`] = () => addElementTo(element._id, type); return { id: `custom:add:${type}`, label: t('action.addType', { type: typeLabel(type, lang()) }), icon: TYPES[type].icon }; });
+      items.push(...typeRowsPreviewed(addRows, new Map(adds.slice(0, 8).map((type) => [`custom:add:${type}`, type]))));
       items.push({ separator: true });
     }
     items.push(...menuItems(['cut', 'copy', 'paste', 'duplicate', '-', 'delete', 'deleteFromModel', '-', 'selectInExplorer', ...(kind === 'edge' ? [sub('lineStyle')] : [sub('stereotype'), sub('display'), 'autoResize', 'fitContent']), sub('font'), 'fillColor', 'lineColor', '-', sub('order')]));
@@ -4204,6 +4231,8 @@ function bindEvents() {
     if (target.dataset.viewText) return change('op.edit', (project, diagram) => { const v = M.findView(diagram, target.dataset.viewText); if (v) v.text = target.value; });
     if (target.dataset.viewField) return setViewField(target);
     if ('startToggle' in target.dataset) return updateSettings({ showStartPage: target.checked }, { quiet: true });
+    if (target.dataset.startFx) return updateSettings({ [target.dataset.startFx]: /Ms$/.test(target.dataset.startFx) ? Number(target.value) : target.value }, { quiet: true });
+    if ('startFxBack' in target.dataset) return updateSettings({ screenTransitionBack: target.checked }, { quiet: true });
     if (target.id === 'zoom-value') return setCanvasZoom(parseFloat(target.value) || 100);
     if (target.id === 'zoom-slider') return setCanvasZoom(CANVAS_ZOOM.steps[Number(target.value)]);
     if ('startSpeed' in target.dataset) return updateSettings({ animationSpeed: Number(target.value) }, { quiet: true });
@@ -4305,6 +4334,12 @@ function bindEvents() {
 
   document.addEventListener('keydown', onKeyDown, true);
   document.addEventListener('keyup', (event) => { if (event.key === ' ' && state.view) state.view.spaceDown = false; }, true);
+
+  // The System theme follows the OS light/dark switch live, diagrams included.
+  globalThis.matchMedia?.('(prefers-color-scheme: dark)').addEventListener?.('change', () => {
+    if (state.settings.theme !== SYSTEM) return;
+    applySettings({ ...state.settings, theme: '' });
+  });
 
   window.addEventListener('storage', (event) => {
     if (event.key === STORAGE_KEY) {

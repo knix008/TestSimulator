@@ -17,13 +17,15 @@
                │ invoke (Tauri IPC) / emit · listen              │ localStorage + 메시지
 ┌──────────────▼──────────────────┐         ┌───────────────────▼────────────────────┐
 │ src-tauri/src (Rust)            │         │ 팝업 창 (label "popup-<kind>")           │
-│  lib.rs    명령 · 창 · 패닉 훅   │         │ src/popup.js (23종)                      │
+│  lib.rs    명령 · 창 · 패닉 훅   │         │ src/popup.js (27종)                      │
 │  instance.rs  여러 실행 판별     │         │ settings about confirm error progress    │
 │  files.rs  파일 입출력·진행률    │         │ recent print menu theme welcome image    │
 │  db.rs     DB 저장(sqlx Any)     │         │ database find validation codegen         │
 │  fonts.rs  window_state.rs       │         │ textimport color prompt requirements     │
 │  i18n.rs   (tr! 한/영 메시지)    │         │ tracematrix document baselines compare   │
-└─────────────────────────────────┘         └──────────────────────────────────────────┘
+└─────────────────────────────────┘         │ background diagram iconpicker            │
+                                            │ diagramtheme                             │
+                                            └──────────────────────────────────────────┘
 ```
 
 하나의 번들(`index.html` + `src/main.js`)이 모든 창을 맡습니다. `main.js`는 창 라벨(데스크톱) 또는 `?popup=<kind>` · `?viewer=<kind>`(웹·튜토리얼 프레임)를 보고 `app.js`, `popup.js` 또는 `viewer.js`(문서·동영상 창, 라벨 `doc-<kind>`)를 불러옵니다. 첫 그리기 전에 설치 후 초기화(`resetForNewInstall`), 언어, 테마와 글꼴을 적용해 창이 잘못된 색으로 깜빡이지 않습니다.
@@ -58,7 +60,7 @@
 | `├ templates.js`, `templates-more.js` | 새 프로젝트 템플릿 23종(`TEMPLATES`)과 예제 "Online Shop"(다이어그램 40개, 한/영, 일반 편집 함수로 빌드, `SAMPLE_FILES`). `templates-more.js`는 간트 · WBS · 타임라인 · ArchiMate · 네트워크 · JSON · YAML · EBNF · 정규식 예제, 애자일·UX 모델의 사용자 스토리 맵 · 고객 여정 지도 예제와 그 템플릿 |
 | `├ cloud.js` | AWS · Azure · Google Cloud 서비스 목록과 그룹 종류(타일 색만, 공급자 그림 없음) |
 | `├ settings.js`, `recent.js` | 설정 기본값·검증·저장(localStorage), DB 연결 설정, 설치 후 초기화, 최근 파일·폴더 10개 |
-| `src/render/` | `notation.js`(뷰 상자, 시퀀스 기하, 선 경로와 UML 장식, SVG, `renderDiagramSvg`, `diagramThumbnail`, 다이어그램 색 구성 `DIAGRAM_THEMES`), `shapes.js`(`SHAPES`: `shape`마다 `size`/`draw`/`clip`, 145종 — `shapes-more.js`의 간트 막대·WBS·타임라인·ArchiMate·네트워크·JSON/YAML 나무 표·철도 다이어그램·스토리 맵 카드와 릴리스 띠·고객 여정 단계/행/카드/감정을 합침. 날짜를 따르는 뷰는 `place`가 위치를 정함), `text.js`(이스케이프, 폭 추정, 줄바꿈) |
+| `src/render/` | `notation.js`(뷰 상자, 시퀀스 기하, 선 경로와 UML 장식, SVG, `renderDiagramSvg`, `diagramThumbnail`, 다이어그램 색 구성 `DIAGRAM_THEMES`), `shapes.js`(`SHAPES`: `shape`마다 `size`/`draw`/`clip`, 146종(+ `shapes-stencil.js`의 스텐실 그림 13종 = 159) — `shapes-more.js`의 간트 막대·WBS·타임라인·ArchiMate·네트워크·JSON/YAML 나무 표·철도 다이어그램·스토리 맵 카드와 릴리스 띠·고객 여정 단계/행/카드/감정을 합침. 날짜를 따르는 뷰는 `place`가 위치를 정함), `text.js`(이스케이프, 폭 추정, 줄바꿈) |
 | `src/views/diagram.js` | `DiagramView`: 다이어그램 편집기(마우스 조작 전부, 제자리 편집, 빠른 버튼, 확대·이동, 눈금자·격자, 시뮬레이션 프레임을 `.canvas-sim` 층에 그리는 `drawSimulation`) |
 | `src/ui/` | `explorer.js`(`ModelExplorer`), `editors.js`(속성·스타일·설명·태그와 제약 패널), `startpage.js`(시작 페이지 카드), `startlayout.js`(카드 보드 계산, 순수 함수), `startboard.js`(카드 옮기기·크기 바꾸기), `tutorial.js`(`CHAPTERS` · `STEPS`), `background.js`(움직이는 배경 20종), `simulation.js`(`SimulationController`: BPMN 시뮬레이션 막대 — 재생·한 단계·처음부터·속도·100회 분석·닫기·상태 줄 — 와 흐름을 따라 움직이는 토큰 애니메이션, `bpmnsim.js`를 씀), `dom.js` |
 | `src/print/render.js` | 인쇄용 SVG 용지(맞춤·실제 크기·배율 나눠 찍기, 머리글·바닥글, 테마와 무관한 흰 바탕) |
@@ -80,7 +82,7 @@
 | `src/domain/iconlib.js` | 다이어그램 아이콘 150개(15묶음 × 10)와 내 아이콘(`localStorage`). 파일에는 id와 그림 데이터 URL만 저장(마크업 없음) |
 | `src/domain/stencils.js`, `src/render/shapes-stencil.js` | 스텐실(도형 55 + 말풍선 5 · 이모티콘 240 · 아이콘 · 내 그림)과 입력 도구 13종 — [스텐실과 입력 도구](#스텐실과-입력-도구) |
 | `src/ui/transition.js` | 3D 화면 전환과 팝업 효과 — [화면 전환과 팝업 효과](#화면-전환과-팝업-효과) |
-| `src/render/diagram-themes.js` | 다이어그램 색 구성 40가지(`DIAGRAM_THEMES`, 밝은 20 · 어두운 20) |
+| `src/render/diagram-themes.js` | 다이어그램 색 구성 40가지(`DIAGRAM_THEMES`, 밝은 20 · 어두운 20)와 테마 따르기(`theme`: `applyTheme`이 정한 `appDiagramPalette()`). 프로그램 테마가 바뀌면 `applySettings`가 고정 색 구성을 `theme`으로 되돌리고(같은 변경에서 색 구성을 고른 경우는 제외), `시스템` 테마는 `prefers-color-scheme` 변화에 다시 그립니다 |
 | `src/ui/tooltip.js` | 빠른 툴팁: `title`을 잠시 `data-tip`으로 옮겨 브라우저 툴팁을 막고 0.1초 뒤 상자를 띄움 |
 | `src-tauri/src/printing.rs` | 프린터 목록(`EnumPrintersW`), 바로 인쇄(WebView2 `ICoreWebView2_16.Print`), 시험용 PDF. Windows 외에는 목록이 비어 시스템 창을 씀 |
 | `src/icon-tones.js` | 아이콘마다의 색: 뜻이 있으면 뜻대로(삭제는 빨강), 모델 요소는 이름에서 정해진 색. 색상값은 `styles.css`의 `--tone-*`(밝은·어두운 테마) |
@@ -148,7 +150,7 @@
 ### 7. 코드 생성과 역공학
 
 - **코드 생성**(`codegen/index.js`): 고른 요소(클래스, 패키지, 모델 전체 …) 아래의 분류자마다 파일 하나(C++는 `.h` + `.cpp`)를 만들고 패키지는 폴더와 package/namespace 선언이 됩니다. 언어 모듈은 텍스트만 만들고, 모델에 대해 알아야 할 것(해석된 타입 이름, 상속·실현, 필드가 되는 연관 끝, 반환 매개변수 …)은 공통 컨텍스트가 줍니다. `sql`은 ER 데이터 모델을 DDL로(MySQL/MariaDB · PostgreSQL · SQLite · SQL Server · Oracle, 참조되는 테이블 먼저, 순환 외래 키는 `ALTER TABLE`). 결과는 코드 생성 팝업에서 미리 보고 ZIP으로 저장합니다.
-- **역공학**(`reverse/index.js`, 언어 표 `REVERSE_LANGUAGES`): Java · C# · C++ · Python · TypeScript · SQL(DDL) 소스를 관대한 수제 파서로 읽어 중립 기술(`newDecl`)로 바꾸고, 여기서 패키지·분류자·멤버·일반화·실현을 만듭니다. 파싱한 클래스 타입의 필드는 방향 연관이 됩니다(`associations: false`면 속성으로 남김). 데스크톱은 `list_files`로 폴더 아래 소스를 모읍니다(빌드 폴더 건너뜀, 최대 5000개).
+- **역공학**(`reverse/index.js`, 언어 표 `REVERSE_LANGUAGES`): Java · C# · C++ · Python · TypeScript · Kotlin · PHP · SQL(DDL) 소스를 관대한 수제 파서로 읽어 중립 기술(`newDecl`)로 바꾸고, 여기서 패키지·분류자·멤버·일반화·실현을 만듭니다. 파싱한 클래스 타입의 필드는 방향 연관이 됩니다(`associations: false`면 속성으로 남김). 데스크톱은 `list_files`로 폴더 아래 소스를 모읍니다(빌드 폴더 건너뜀, 최대 5000개).
 - **C++**(`reverse/cpp.js`, `.h .hpp .hh .hxx .cpp .cc .cxx`): 전처리 줄은 같은 길이의 공백으로 지우고(`#include` 대상은 남김) `java.js`의 토크나이저·커서로 읽습니다. 네임스페이스(중첩, `a::b`) → 패키지, `template<…>` 머리, class · struct · union · enum(`enum class`), 접근 구역(`public:` · `protected:` · `private:`, class 기본 private · struct 기본 public), 필드(static, const/constexpr → 읽기 전용, `=`·`{}` 기본값), 메서드(virtual, 순수 가상 `= 0` → 추상, static, const, 기본값 있는 매개변수), 생성자, `/** */`·`///` 문서 주석을 읽고 소멸자·연산자·friend·클래스 밖 메서드 본문은 건너뜁니다. 기반 목록(`bases`)은 일반화·실체화가 되고, 필드 없이 순수 가상 메서드만 있는 클래스는 인터페이스가 됩니다(StarUML C++ 가져오기와 같음). 타입은 `std::vector`·`std::list` 등 컬렉션 → 다중성 `*`(`std::array<T, N>` 포함), 포인터 → `0..1`, `unique_ptr`·`shared_ptr` 같은 스마트 포인터 → 대상 타입 하나로 풉니다.
 
 ## 문서와 실행 취소
@@ -184,7 +186,7 @@
 - **데스크톱**: 팝업은 `open_popup`으로 만드는 OS 창(label `popup-<kind>`, `POPUP_KINDS`에 있는 것만)이며 메인 창에 소유됩니다. 메인 창 밖에 둘 수 있고, 메인 창이 없어지면(`Destroyed` → `exit(0)`) 함께 닫힙니다. 각 팝업은 `POPUPS` 표의 고정 크기이고 내용이 스크롤 없이 들어갑니다(긴 내용은 탭이나 쪽으로 나눔). 그린 뒤 `popup_ready`/`place_popup`으로 보여 빈 창이 깜빡이지 않습니다.
 - **웹과 튜토리얼 중**: 같은 페이지를 `index.html?popup=<kind>` 프레임으로 메인 창 안에 띄우고 메시지를 씁니다(`PopupHost.useFrames`). 튜토리얼은 화면 녹화에 팝업이 찍히도록 데스크톱에서도 프레임을 씁니다(`popups.inline`).
 - 매개변수는 모든 창이 공유하는 `localStorage`의 `myumlmaker.popup.<kind>`로 넘기고, 팝업은 `result`(닫으며 결과) · `action`(열린 채로 메인 창에 요청: 찾기, 최근 파일 열기, 코드 생성 미리 보기, DB 시험·목록 …) · `ready` · `place` · `close` · `hide` · `drag` 메시지로 답합니다.
-- **메뉴**는 `menu` 팝업 하나를 재사용합니다. 시작 후 미리 만들어 두고(prewarm), 내용을 그린 뒤 크기를 재서 모니터 작업 영역 안에 놓습니다(아래 공간이 없으면 위로). 숨겼다가 다시 씁니다(`hide_popup`). 하위 메뉴는 따로 창을 열지 않고 같은 팝업 안의 패널입니다: `app.js`의 `withChildren`이 하위 메뉴 줄(`submenu:*`, 동적 묶음 포함)에 항목 `children`을 붙여 보내면, `popup.js`가 포인터가 그 줄에 머물 때(약 0.12초, 또는 클릭 · `→` · `Enter`) 옆에 패널을 열고(화면 오른쪽 끝이면 왼쪽에) 팝업을 모든 패널이 들어가게 키우며, 같은 패널의 다른 줄로 옮기면 조금 뒤에 닫습니다(`←` · `Esc`는 가장 안쪽부터). 창을 투명하게 만들 수 있는 곳(Windows · Linux · 웹 프레임)에서는 투명한 팝업 안에 패널만 그림자와 함께 보이고, macOS는 불투명한 상자 하나입니다. 테마 목록(`theme`)과 색 고르기(`color`)는 포커스를 잃으면 닫히는 드롭다운 팝업입니다.
+- **메뉴**는 `menu` 팝업 하나를 재사용합니다. 시작 후 미리 만들어 두고(prewarm), 내용을 그린 뒤 크기를 재서 모니터 작업 영역 안에 놓습니다(아래 공간이 없으면 위로). 숨겼다가 다시 씁니다(`hide_popup`). 하위 메뉴는 따로 창을 열지 않고 같은 팝업 안의 패널입니다: `app.js`의 `withChildren`이 하위 메뉴 줄(`submenu:*`, 동적 묶음 포함)에 항목 `children`을 붙여 보내면, `popup.js`가 포인터가 그 줄에 머물 때(약 0.12초, 또는 클릭 · `→` · `Enter`) 옆에 패널을 열고(화면 오른쪽 끝이면 왼쪽에) 팝업을 모든 패널이 들어가게 키우며, 같은 패널의 다른 줄로 옮기면 조금 뒤에 닫습니다(`←` · `Esc`는 가장 안쪽부터). 창을 투명하게 만들 수 있는 곳(Windows · Linux · 웹 프레임)에서는 투명한 팝업 안에 패널만 그림자와 함께 보이고, macOS는 불투명한 상자 하나입니다. 테마 목록(`theme`)과 색 고르기(`color`)는 포커스를 잃으면 닫히는 드롭다운 팝업입니다. 메뉴 줄의 이름은 최대 320 px에서 두 줄로 접히고(`.menu-label`, 넘치면 …, 전체는 툴팁) 줄 높이가 따라 늘어납니다. 한 패널 안에서 같은 아이콘은 두 번 나오지 않습니다: 하위 메뉴 줄은 명령·하위 항목과 다른 아이콘(`SUBMENUS`), 다이어그램 색 구성 명령은 색 견본(`swatch`), 역공학 언어는 `REVERSE_ICONS`, 최근 폴더는 `recentDir1`–`recentDir10`, 관련 요소는 관계 아이콘(`RELATED_ICONS`)을 쓰고, 같은 아이콘을 나누는 도구·타입이 한 패널에 여럿이면 `render/preview.js`(`previewRepeated` · `toolPreview` · `typePreview`)가 그 노드를 작게 그린 SVG를 `preview`로 붙여 아이콘 대신 보여 줍니다(웹 E2E "no menu shows the same icon twice"가 메뉴 막대·하위 메뉴·40개 다이어그램의 모든 오른쪽 클릭 메뉴·툴바 드롭다운을 확인).
 - 설정 팝업이 설정을 바꾸면 `localStorage`의 `storage` 이벤트로 메인 창이 다시 적용합니다.
 
 ## 문서 창
@@ -310,7 +312,7 @@ Node.js는 쓰지 않습니다. UI는 번들러 없이 브라우저가 바로 �
 | 분류 | 내용 |
 |---|---|
 | JS 단위 (`js`) | `test/unit/*.test.js` — 메타모델·모델/뷰 편집, 도구 상자, 렌더링, 레이아웃, 파일 형식과 복구, StarUML/Mermaid/PlantUML/XMI, 새 다이어그램 종류(`newtypes.test.js`, 애자일·UX 포함), 마인드맵(`mindmap.test.js`: 토픽 추가·배치·접기·개요), BPMN 시뮬레이션(`bpmnsim.test.js`: 게이트웨이·합류·교착·반복 한도·시드·여러 번 실행 분석), 요구사항·추적, 기준선·비교, 문서 생성, 코드 생성, 역공학(C++ 포함), 검증, 문서, 설정, 번역 키, 테마, 아이콘, 그림 인코딩 |
-| 기능 비교 (`conformance`) | `test/conformance/*.test.js` — 기능 하나가 테스트 하나인 점검표. `staruml.test.js`: StarUML의 모든 다이어그램 종류와 도구 상자, 모든 도구 그리기·잇기·렌더링, 다이어그램마다 `createNode`/`createEdge`로 그린 작은 다이어그램의 SVG 표기 검사(`canvas.js`: 뷰별 SVG, 글자, 끝 표시 판별), 빠른 편집 파서, 모델 탐색기 조작, 서식 옵션, 자동 레이아웃, 모델 조각, 언어별 코드 생성·역공학, 문서, 검증. `enterprise-architect.test.js`: 구현한 EA 기능 점검표(UML 2.5 · SysML · BPMN · ArchiMate 3 · 데이터 모델링 · 간트/WBS/타임라인 · 네트워크, 요구사항·관계 매트릭스, 기준선·비교·복원, 문서 템플릿·docx·PDF·HTML, XMI(EA · MagicDraw · Papyrus), 코드 엔지니어링, DB 저장, 검색); 없는 기능은 `{ todo }`. `plantuml.test.js`: PlantUML 언어 점검표(종류별 문법, 전처리기, skinparam/테마, 제목 — 가져오기 · 렌더링 · 내보내기 · 다시 가져오기). `cargo xtask test --only conformance`; `todo`는 결과에 "건너뜀 — TODO: 이유"로 나옴 |
+| 기능 비교 (`conformance`) | `test/conformance/*.test.js` — 기능 하나가 테스트 하나인 점검표. `staruml.test.js`: StarUML의 모든 다이어그램 종류와 도구 상자, 모든 도구 그리기·잇기·렌더링, 다이어그램마다 `createNode`/`createEdge`로 그린 작은 다이어그램의 SVG 표기 검사(`canvas.js`: 뷰별 SVG, 글자, 끝 표시 판별), 빠른 편집 파서, 모델 탐색기 조작, 서식 옵션, 자동 레이아웃, 모델 조각, 언어별 코드 생성·역공학, 문서, 검증. `enterprise-architect.test.js`: 구현한 EA 기능 점검표(UML 2.5 · SysML · BPMN · ArchiMate 3 · 데이터 모델링 · 간트/WBS/타임라인 · 네트워크, 요구사항·관계 매트릭스, 기준선·비교·복원, 문서 템플릿·docx·PDF·HTML, XMI(EA · MagicDraw · Papyrus), 코드 엔지니어링, DB 저장, 검색); 없는 기능은 `{ todo }`(지금은 없음). `plantuml.test.js`: PlantUML 언어 점검표(종류별 문법, 전처리기, skinparam/테마, 제목 — 가져오기 · 렌더링 · 내보내기 · 다시 가져오기). `cargo xtask test --only conformance`; `todo`는 결과에 "건너뜀 — TODO: 이유"로 나옴 |
 | 패키징 · 아이콘 · 문서 (`package`) | `test/static/` — 아이콘, 파일 형식 등록, 설치 언어·훅·재설치, 설정 초기화, 문서(`docs.test.js`: HTML·링크·그림·README 빌드 명령·한/영 장 구성·단축키 표·튜토리얼 단계 수와 그림 번호) |
 | Rust 단위 (`rust`) | `cargo test --lib` — 파일 입출력·진행률, 글꼴, 창 위치(여러 복사본이 함께 써도 깨지지 않음), 여러 실행(복사본 세기·창 비켜 열기), DB URL·SQLite |
 | DB 통합 (`db`) | `cargo test --test db_integration` — `test/db.local.json`의 MariaDB/MySQL · SQL Server(없으면 건너뜀), 임시 PostgreSQL 서버 |

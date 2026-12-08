@@ -94,7 +94,7 @@ export const TOOLBOX = {
     ANNOTATIONS,
   ],
   UMLInteractionOverviewDiagram: [
-    ['nodes', '노드', 'Nodes', [N('UMLInitialNode'), N('UMLActivityFinalNode'), N('UMLDecisionNode'), N('UMLMergeNode'), N('UMLForkNode'), N('UMLJoinNode'), N('UMLInteractionUse', { size: { w: 220, h: 60 } }), N('UMLFrameView', { id: 'interactionFrame', ko: '인터랙션 프레임', en: 'Interaction Frame', size: { w: 300, h: 200 } })]],
+    ['nodes', '노드', 'Nodes', [N('UMLInitialNode'), N('UMLActivityFinalNode'), N('UMLDecisionNode'), N('UMLMergeNode'), N('UMLForkNode'), N('UMLJoinNode'), N('UMLInteractionUse', { size: { w: 220, h: 60 } }), N('UMLFrameView', { id: 'interactionFrame', ko: '인터랙션 프레임', en: 'Interaction Frame', icon: 'umlInteraction', size: { w: 300, h: 200 } })]],
     ['relations', '관계', 'Relationships', [E('UMLControlFlow')]],
     ANNOTATIONS,
   ],
@@ -111,7 +111,7 @@ export const TOOLBOX = {
     ANNOTATIONS,
   ],
   UMLActivityDiagram: [
-    ['actions', '액션', 'Actions', [N('UMLAction'), action('callBehavior', '행위 호출', 'Call Behavior', 'umlCallBehavior'), action('callOperation', '오퍼레이션 호출', 'Call Operation', 'umlCallBehavior'), action('sendSignal', '시그널 보내기', 'Send Signal', 'umlSendSignal'), action('acceptSignal', '이벤트 받기', 'Accept Event', 'umlAcceptSignal'), action('acceptTimeEvent', '시간 이벤트', 'Time Event', 'umlTimeEvent'),
+    ['actions', '액션', 'Actions', [N('UMLAction'), action('callBehavior', '행위 호출', 'Call Behavior', 'umlCallBehavior'), action('callOperation', '오퍼레이션 호출', 'Call Operation', 'umlCallOperation'), action('sendSignal', '시그널 보내기', 'Send Signal', 'umlSendSignal'), action('acceptSignal', '이벤트 받기', 'Accept Event', 'umlAcceptSignal'), action('acceptTimeEvent', '시간 이벤트', 'Time Event', 'umlTimeEvent'),
       N('UMLObjectNode'), N('UMLCentralBufferNode'), N('UMLDataStoreNode'), N('UMLInputPin'), N('UMLOutputPin')]],
     ['control', '제어', 'Control', [N('UMLInitialNode'), N('UMLActivityFinalNode'), N('UMLFlowFinalNode'), N('UMLForkNode'), N('UMLJoinNode'), N('UMLDecisionNode'), N('UMLMergeNode')]],
     ['groups', '그룹', 'Groups', [N('UMLActivityPartition', { ko: '수직 파티션', en: 'Vertical Partition', size: { w: 220, h: 420 } }), N('UMLActivityPartition', { id: 'partitionH', ko: '수평 파티션', en: 'Horizontal Partition', attrs: { isVertical: false }, size: { w: 600, h: 160 } }), N('UMLStructuredActivityNode', { size: { w: 260, h: 160 } }), N('UMLExpansionRegion', { size: { w: 260, h: 160 } }), N('UMLInterruptibleActivityRegion', { size: { w: 260, h: 160 } })]],

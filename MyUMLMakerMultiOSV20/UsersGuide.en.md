@@ -38,6 +38,7 @@ The start page shows when no project is open (and from the **Start** button at t
 | **Recent files** · **Recent folders** | The files and folders opened lately. ✕ removes one entry, **Clear all** · **Clear all folders** remove them all. Clicking a folder opens the Open window in that folder |
 | **Sample projects** | [40 sample projects](#the-sample-projects), five in each of eight groups. A click opens one as a new, unsaved project |
 | **Theme** | Tiles for the 20 dark and 20 light themes; a click changes the theme at once. **Theme settings** opens the settings window |
+| **Screen change effect** | Sits above the moving background card. Chips for the 15 effects used when the screen changes (a click applies one at once and shows a notice), speed · motion · depth, **Popup effect** · **Popup speed**, a check box that plays the effect in reverse when going back, and **More settings…** (Settings › Screen change) |
 | **Moving background** | Pick one of 20 animations, **Change moving background** (random), **Background image…**, **Motion speed** (0–300%), **Card opacity** (20–100%), **Random at start**, **Auto change** (Off, every 15 s, 30 s, 1 min, 2 min or 5 min) |
 | Top right | **Show the start page at start-up** check box, **Start page settings**, **Arrange** (the same as **Auto arrange** on the toolbar: it arranges the cards on the start page and the nodes on a diagram) |
 
@@ -97,7 +98,7 @@ Every diagram outside UML (ER, flowchart, data flow, SysML, BPMN, C4, mind map, 
 
 ### Diagram colour schemes
 
-By default diagrams **follow the program theme**: their background and colours match it and change with it (printing and exports use a white background). To change that, **View › Diagram colour scheme › All 40 colour schemes…** offers 20 light and 20 dark schemes. For one diagram's background only, use **Background** in the **Properties** panel. A click applies one to every diagram at once and the window stays open, so you can compare them. **Settings › Diagram** has the same choice.
+By default diagrams **follow the program theme**: their background and colours match it and change with it (printing and exports use a white background). To change that, **View › Diagram colour scheme › All 40 colour schemes…** offers 20 light and 20 dark schemes. For one diagram's background only, use **Background** in the **Properties** panel. A click applies one to every diagram at once and the window stays open, so you can compare them. **Settings › Diagram** has the same choice. A scheme you pick is used until the next time you change the program theme: then the diagrams go back to **following the program theme** and take the new theme's background and colours (the **System** theme also follows the Windows light/dark switch at once). A **Background** given to one diagram stays.
 
 ### The sample projects
 
@@ -240,6 +241,8 @@ From the top there are the menu bar (which is also the title bar: program name �
 ### Menu bar
 
 The **Start** button at the start of the menu bar (`Ctrl+Shift+H`) opens the start page; pressed again, it returns to your diagram. Resting the pointer on an item marked ▸ opens its submenu beside the row, and moving the pointer to another row of the same menu closes it. From the keyboard, `→` or `Enter` opens a submenu and `←` or `Esc` closes the innermost one. Each menu command shows its shortcut, and commands that cannot be used right now are dimmed.
+
+No icon appears twice in one menu. When a menu lists several kinds that share an icon (flowchart symbols, BPMN gateways, wireframe widgets, cloud services and the like, in **Add here** and **Add element**), each row shows a small drawing of its shape instead; the **Diagram colours** menu shows each scheme's colours, the **Reverse engineer** menu has an icon per language and **Recent folders** shows numbered folders. A long name (a long folder path, say) wraps to a second line instead of widening the menu; if it is longer still it ends with … and the tooltip shows all of it.
 
 | Menu | Commands |
 |---|---|
@@ -1062,6 +1065,8 @@ Pressing **Generate** asks for a folder (files in a folder) or a ZIP file name.
 | C++ (.h, .hpp, .hh, .hxx, .cpp, .cc, .cxx) | Namespaces → packages; classes, structs, unions and enumerations (`enum class` too); the `public:` · `protected:` · `private:` sections; fields (static, const → read-only), methods (pure virtual `= 0` → abstract) and constructors; base lists → generalization and realization. A class with only pure virtual methods becomes an interface. Collections such as `std::vector` and `std::array` get multiplicity `*`, pointers `0..1`, and smart pointers (`std::unique_ptr` and so on) become their target type |
 | Python (.py, .pyi) | Module folders, classes, attributes, methods, type hints |
 | TypeScript (.ts, .tsx, .mts, .cts) | Folders, classes, interfaces, enumerations, properties, methods |
+| Kotlin (.kt, .kts) | Packages, classes, interfaces, `object`, `enum class`, `data class`; `val`/`var` parameters of the primary constructor and body properties (`val` → read-only, `const` → static read-only); functions (defaults, `vararg`, `suspend`, `override`, `abstract`), `companion object` (static members), generics, supertype lists (one with a constructor call → generalization, the others → realization), KDoc |
+| PHP (.php) | Namespaces → packages (split on `\`), classes (`abstract`, `final`, `readonly`), interfaces, traits, enums, extends and implements, typed and untyped properties, constructor property promotion, constants (static read-only), methods with parameter types, defaults and return types, PHPDoc descriptions and the `@var`, `@param`, `@return` types |
 | SQL (DDL) (.sql, .ddl) | `CREATE TABLE` → entities, columns, primary keys and foreign key relationships of an ER data model |
 | **A whole folder (language detected)…** | Desktop app: finds all sources in a folder and reads the most common language |
 
@@ -1300,7 +1305,7 @@ Dragging a file onto the window shows the "Drop here to open" hint, and the drop
 | `.myuml` · `.muml` · `.mumlt` · `.mdj` · `.xmi` · `.xml` · `.uml` | Opens as a project (replacing the current one) |
 | `.mfj` | Imports the model fragment |
 | `.mmd` · `.mermaid` · `.puml` · `.plantuml` · `.pu` | Opens the Mermaid / PlantUML import window with its contents |
-| Java · C# · C++ · Python · TypeScript · SQL sources | Reverse engineers them |
+| Java · C# · C++ · Python · TypeScript · Kotlin · PHP · SQL sources | Reverse engineers them |
 | A picture file (PNG · JPEG · GIF · WebP · BMP · SVG and others) | Becomes the program background image |
 
 In the web version, dropping Mermaid or PlantUML text also opens the import window.
@@ -1359,7 +1364,7 @@ In **Settings › Theme** you pick from the dark · light · custom groups. A cu
 
 ![Diagram colours](docs/tutorial/images/63-diagramTheme.jpg)
 
-In **View › Diagram colours** or **Settings › Diagram › Diagram colours** pick the colours of the whole diagram: **Classic (white)** · **Pastel** · **Blueprint** · **Dark**. They are set apart from the program theme, and the same colours are used for picture, SVG and PDF export, printing and presentations. Colours given to a view (its style) win over the diagram colours.
+In **View › Diagram colours** or **Settings › Diagram › Diagram colours** pick the colours of the whole diagram: **Classic (white)** · **Pastel** · **Blueprint** · **Dark**. Changing the program theme puts the diagrams back on the theme; the same colours are used for picture, SVG and PDF export, printing and presentations. Colours given to a view (its style) win over the diagram colours.
 
 ### Language
 
@@ -1377,7 +1382,7 @@ In **Settings › Font** set the **Font** (from the fonts installed on the syste
 
 - **Show the start page at start-up**
 - **Show the welcome window at start** (the same setting as **Show this window at start** in the welcome window)
-- **Show recent files** · **Recent files shown** (1–10) · **Show recent folders** · **Show sample projects** · **Show the moving background picker** · **Show the tutorial banner**
+- **Show recent files** · **Recent files shown** (1–10) · **Show recent folders** · **Show sample projects** · **Show the screen change effect picker** · **Show the moving background picker** · **Show the tutorial banner**
 - **Start page › Open now** opens the start page at once.
 
 **Settings › Background**:

@@ -154,11 +154,8 @@ pub fn run(report: Report, options: &Options) -> Result<()> {
         spin("makensis warnings of the installer script…");
         let start = Instant::now();
         let scratch = util::temp_dir("myumlmaker-nsis-")?;
-        for entry in std::fs::read_dir(&nsis_dir)?.flatten() {
-            if entry.path().is_file() {
-                std::fs::copy(entry.path(), scratch.join(entry.file_name()))?;
-            }
-        }
+        // Tauri's template includes files from subfolders (pageseinstall.nsh …): copy the whole tree.
+        copy_tree(&nsis_dir, &scratch)?;
         let out = util::command(&makensis.to_string_lossy()).args(["-V2".to_string(), scratch.join("installer.nsi").to_string_lossy().into_owned()]).output()?;
         let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
         let warnings: Vec<&str> = text.lines().filter(|l| l.to_lowercase().contains("warning") && (l.contains("hooks.nsh") || l.to_lowercase().contains("mum"))).collect();
@@ -190,5 +187,19 @@ pub fn run(report: Report, options: &Options) -> Result<()> {
         }
         Ok(())
     });
+    Ok(())
+}
+
+/// Copies a folder with its subfolders.
+fn copy_tree(from: &std::path::Path, to: &std::path::Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(to)?;
+    for entry in std::fs::read_dir(from)?.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            copy_tree(&path, &to.join(entry.file_name()))?;
+        } else if path.is_file() {
+            std::fs::copy(&path, to.join(entry.file_name()))?;
+        }
+    }
     Ok(())
 }

@@ -97,7 +97,7 @@ const MEMBER_LISTS = [
   ['attributes', 'UMLAttribute', 'umlAttribute'], ['operations', 'UMLOperation', 'umlOperation'], ['receptions', 'UMLReception', 'umlReception'], ['literals', 'UMLEnumerationLiteral', 'umlLiteral'],
   ['parameters', 'UMLParameter', 'umlParameter'], ['templateParameters', 'UMLTemplateParameter', 'umlTemplateParam'], ['extensionPoints', 'UMLExtensionPoint', 'umlExtensionPoint'], ['slots', 'UMLSlot', 'umlSlot'],
   ['ports', 'UMLPort', 'umlPort'], ['parts', 'UMLPart', 'umlPart'], ['columns', 'ERDColumn', 'erdColumn'], ['operands', 'UMLInteractionOperand', 'umlOperand'], ['timeSegments', 'UMLTimeSegment', 'umlTimeSegment'],
-  ['inputs', 'UMLInputPin', 'umlPin'], ['outputs', 'UMLOutputPin', 'umlPin'], ['regions', 'UMLRegion', 'umlRegion'],
+  ['inputs', 'UMLInputPin', 'umlInputPin'], ['outputs', 'UMLOutputPin', 'umlOutputPin'], ['regions', 'UMLRegion', 'umlRegion'],
 ];
 function membersFor(element) {
   if (isDiagram(element)) return [];

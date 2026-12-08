@@ -73,6 +73,15 @@ const base = {
   zoomIn: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4M8 11h6M11 8v6"/>',
   zoomOut: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4M8 11h6"/>',
   zoomReset: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/><text x="11" y="13.6" font-size="7" text-anchor="middle" fill="currentColor" stroke="none" font-family="sans-serif" font-weight="700">1:1</text>',
+  zoomMenu: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4M8 9h6M11 6v6M8 14h6"/>',
+  // Source languages (reverse engineering): a page with the language's short name.
+  langJava: '<path d="M5 3h10l4 4v14H5z"/><text x="12" y="17.2" font-size="9" text-anchor="middle" fill="currentColor" stroke="none" font-family="sans-serif" font-weight="700">J</text>',
+  langCsharp: '<path d="M5 3h10l4 4v14H5z"/><text x="12" y="17.2" font-size="7.5" text-anchor="middle" fill="currentColor" stroke="none" font-family="sans-serif" font-weight="700">C#</text>',
+  langCpp: '<path d="M5 3h10l4 4v14H5z"/><text x="12" y="17.2" font-size="6.5" text-anchor="middle" fill="currentColor" stroke="none" font-family="sans-serif" font-weight="700">C++</text>',
+  langPython: '<path d="M5 3h10l4 4v14H5z"/><text x="12" y="17.2" font-size="7.5" text-anchor="middle" fill="currentColor" stroke="none" font-family="sans-serif" font-weight="700">Py</text>',
+  langTypescript: '<path d="M5 3h10l4 4v14H5z"/><text x="12" y="17.2" font-size="7.5" text-anchor="middle" fill="currentColor" stroke="none" font-family="sans-serif" font-weight="700">TS</text>',
+  langKotlin: '<path d="M5 3h10l4 4v14H5z"/><text x="12" y="17.2" font-size="7.5" text-anchor="middle" fill="currentColor" stroke="none" font-family="sans-serif" font-weight="700">Kt</text>',
+  langPhp: '<path d="M5 3h10l4 4v14H5z"/><text x="12" y="17.2" font-size="6" text-anchor="middle" fill="currentColor" stroke="none" font-family="sans-serif" font-weight="700">PHP</text>',
   panelLeft: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/>',
   panelRight: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/>',
   statusBar: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 16h18"/>',
@@ -372,7 +381,9 @@ const base = {
 
 /** The icon for a moving background kind (`aurora` → `animAurora`). */
 export const animationIcon = (kind) => `anim${kind[0].toUpperCase()}${kind.slice(1)}`;
-const paths = { ...base, ...UML_ICONS };
+/** Numbered folders 1–10: the recent folders menu, so no two of its rows look the same. */
+const RECENT_DIR_ICONS = Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`recentDir${i + 1}`, `<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><text x="12" y="17" font-size="${i < 9 ? 8.5 : 7}" text-anchor="middle" fill="currentColor" stroke="none" font-family="sans-serif" font-weight="700">${i + 1}</text>`]));
+const paths = { ...base, ...UML_ICONS, ...RECENT_DIR_ICONS };
 
 export const ICON_NAMES = Object.keys(paths);
 export const hasIcon = (name) => Object.hasOwn(paths, name);

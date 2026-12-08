@@ -87,6 +87,7 @@ export function defaultSettings(language = 'ko') {
     startShowFolders: true,
     startShowSamples: true,
     startShowBackground: true,
+    startShowTransition: true,
     startShowTutorialBanner: true,
     startRecentCount: 8,
     // The start page's cards: where the user moved them (null: the default arrangement), and how opaque they are.
@@ -216,7 +217,7 @@ export function normalizeSettings(raw = {}, language) {
   s.autoSaveMinutes = [0, 1, 5, 10, 30].includes(Number(s.autoSaveMinutes)) ? Number(s.autoSaveMinutes) : 0;
   for (const key of ['showStartPage', 'showLeftPanel', 'showRightPanel', 'showBottomPanel', 'showStatusBar', 'restoreSession', 'confirmDelete', 'showTime', 'statusClock', 'showGrid', 'showRulers',
     'showMinimap', 'snapToGrid', 'showShadow', 'showQuickButtons', 'explorerSort', 'toolboxCompact', 'reparentOnDrop', 'autoValidate', 'tutorialOffered', 'showWelcome', 'tutorialDone', 'animationOnStartOnly',
-    'startShowRecent', 'startShowFolders', 'startShowSamples', 'startShowBackground', 'startShowTutorialBanner']) {
+    'startShowRecent', 'startShowFolders', 'startShowSamples', 'startShowBackground', 'startShowTransition', 'startShowTutorialBanner']) {
     s[key] = typeof s[key] === 'boolean' ? s[key] : base[key];
   }
   s.screenTransition = TRANSITION_KINDS.includes(s.screenTransition) ? s.screenTransition : base.screenTransition;

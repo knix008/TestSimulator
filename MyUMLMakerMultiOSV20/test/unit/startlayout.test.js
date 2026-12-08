@@ -112,7 +112,7 @@ test('the settings keep the layout and the opacity, and repair bad values', () =
 
 test('the start page has MyMind\'s parts: cards, handles, corners, launcher and background (no theme card)', () => {
   const page = fs.readFileSync(path.join(root, 'src/ui/startpage.js'), 'utf8');
-  for (const id of ['hero', 'actions', 'recent', 'templates', 'samples', 'background']) assert.match(page, new RegExp(`card\\('${id}'`), `card ${id}`);
+  for (const id of ['hero', 'actions', 'recent', 'templates', 'samples', 'transition', 'background']) assert.match(page, new RegExp(`card\\('${id}'`), `card ${id}`);
   assert.ok(!/card\('theme'/.test(page) && !page.includes('pick-theme'), 'no theme card on the start page');
   assert.match(page, /card\('hero'[^\n]*fixed: true/, 'the program card is fixed (no handle, no corner)');
   const board = fs.readFileSync(path.join(root, 'src/ui/startboard.js'), 'utf8');

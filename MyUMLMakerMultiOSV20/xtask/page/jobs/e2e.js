@@ -12,6 +12,8 @@ async function runCases(cases, context, label, filter) {
     const full = `${testCase.group ?? ''} ${testCase.name}`;
     if (filter && !filter.test(full)) continue;
     emit({ type: 'spin', text: `${label} · ${testCase.group ? `${testCase.group} › ` : ''}${testCase.name}` });
+    // A long case reports where it is (the runner stops a job that says nothing for minutes).
+    context.progress = (text) => emit({ type: 'spin', text: `${label} · ${testCase.name} · ${text}` });
     const start = now();
     try {
       const outcome = await testCase.run(context);

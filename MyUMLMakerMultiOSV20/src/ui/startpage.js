@@ -1,13 +1,15 @@
 // Start page: shown when the app starts (if enabled) and from the Home button. A moving
 // background behind a board of translucent cards that can be moved and resized: what to do
 // (launcher tiles, recent files and folders), what to start from (templates, the 40 sample
-// projects) and the moving background (themes are in the toolbar's theme menu). ui/startboard.js places the cards.
+// projects), the screen change effect and the moving background (themes are in the toolbar's theme menu).
+// ui/startboard.js places the cards.
 import { escapeHtml } from './dom.js';
 import { animationIcon, icon } from '../icons.js';
 import { t, getLanguage } from '../i18n.js';
 import { TEMPLATES } from '../domain/templates.js';
 import { SAMPLE_GROUPS, SAMPLE_PROJECTS } from '../domain/samples/index.js';
 import { ANIMATION_KINDS } from './background.js';
+import { POPUP_SPEEDS, SCREEN_SPEEDS, TRANSITION_DEPTHS, TRANSITION_EASES, TRANSITION_ICONS, TRANSITION_KINDS } from './transition.js';
 import { baseName } from '../domain/format.js';
 import { ANIMATION_INTERVALS } from '../domain/settings.js';
 import { switchFlag } from '../flags.js';
@@ -86,6 +88,29 @@ function backgroundBody(settings) {
     </div>`;
 }
 
+/** The preset nearest to `ms` (a value set in Settings may lie between two presets). */
+const nearestSpeed = (speeds, ms) => speeds.reduce((best, s) => (Math.abs(s[1] - ms) < Math.abs(best[1] - ms) ? s : best), speeds[0])[1];
+
+/** A labelled drop-down of the screen change card, applied at once (data-start-fx = the setting). */
+function fxSelect(key, glyph, label, options, current) {
+  return `<label class="start-interval" title="${escapeHtml(label)}">${icon(glyph)}<span>${escapeHtml(label)}</span><select data-icon="${glyph}" data-start-fx="${key}" aria-label="${escapeHtml(label)}">${options.map(([value, text]) => `<option value="${escapeHtml(String(value))}" ${String(current) === String(value) ? 'selected' : ''}>${escapeHtml(text)}</option>`).join('')}</select></label>`;
+}
+
+/** The screen change card: the effect between the start page and the main screen, its speed, curve and depth, and the popup effect. */
+function transitionBody(settings) {
+  const kinds = TRANSITION_KINDS.map((kind) => [kind, t(`fx.kind.${kind}`)]);
+  return `<div class="anim-chips bg-grid fx-grid" role="radiogroup" aria-label="${escapeHtml(t('fx.kind'))}">${TRANSITION_KINDS.map((kind) => `<button class="anim-chip bg-tile ${settings.screenTransition === kind ? 'active on' : ''}" data-start="screen-fx" data-value="${kind}" role="radio" aria-checked="${settings.screenTransition === kind}" title="${escapeHtml(`${t(`fx.kind.${kind}`)} — ${t(`fx.tip.${kind}`)}`)}">${icon(TRANSITION_ICONS[kind] ?? 'viewSwitch')}<span>${escapeHtml(t(`fx.kind.${kind}`))}</span></button>`).join('')}</div>
+    <div class="start-controls">
+      ${fxSelect('screenTransitionMs', 'speed', t('fx.speed'), SCREEN_SPEEDS.map(([key, ms]) => [ms, t(`fx.speed.${key}`)]), nearestSpeed(SCREEN_SPEEDS, settings.screenTransitionMs))}
+      ${fxSelect('screenTransitionEase', 'routeCurved', t('fx.ease'), TRANSITION_EASES.map((key) => [key, t(`fx.ease.${key}`)]), settings.screenTransitionEase)}
+      ${fxSelect('screenTransitionDepth', 'layers', t('fx.depth'), TRANSITION_DEPTHS.map((key) => [key, t(`fx.depth.${key}`)]), settings.screenTransitionDepth)}
+      <label class="start-check" title="${escapeHtml(t('fx.backTip'))}"><input type="checkbox" data-start-fx-back ${settings.screenTransitionBack ? 'checked' : ''} /><span>${escapeHtml(t('fx.back'))}</span></label>
+      ${fxSelect('popupTransition', 'viewSwitch', t('start.fxPopup'), kinds, settings.popupTransition)}
+      ${fxSelect('popupTransitionMs', 'hourglass', t('start.fxPopupSpeed'), POPUP_SPEEDS.map(([key, ms]) => [ms, t(`fx.speed.${key}`)]), nearestSpeed(POPUP_SPEEDS, settings.popupTransitionMs))}
+      <button class="start-btn" data-start="fx-settings" title="${escapeHtml(t('start.fxMoreTip'))}">${icon('gear')}<span>${escapeHtml(t('start.fxMore'))}</span></button>
+    </div>`;
+}
+
 export function startPageHtml(app) {
   const L = getLanguage();
   const settings = app.settings();
@@ -113,6 +138,7 @@ export function startPageHtml(app) {
     settings.startShowRecent === false && settings.startShowFolders === false ? '' : card('recent', 'recent', t('start.recentCard'), recentBody(app, settings)),
     card('templates', 'fileNew', t('start.new'), templates, { extra: `<span class="start-card-note">${TEMPLATES.length}</span>` }),
     settings.startShowSamples === false ? '' : card('samples', 'samples', t('start.samples'), samplesBody(L), { extra: `<span class="start-card-note">${SAMPLE_PROJECTS.length}</span>` }),
+    settings.startShowTransition === false ? '' : card('transition', 'viewSwitch', t('start.transition'), transitionBody(settings), { extra: `<span class="start-card-note">${escapeHtml(t(`fx.kind.${settings.screenTransition}`))}</span>` }),
     settings.startShowBackground === false ? '' : card('background', 'sparkles', t('start.background'), backgroundBody(settings)),
   ];
   return `

@@ -99,8 +99,8 @@ T('UMLTag', '태그', 'Tag', { group: 'feature', icon: 'tag', fields: [F('kind',
 
 // Instances
 T('UMLObject', '객체', 'Object', { group: 'instance', icon: 'umlObject', shape: 'object', fields: [F('classifier', 'ref'), F('isMultiInstance', 'bool')], compartments: ['slots'] });
-T('UMLComponentInstance', '컴포넌트 인스턴스', 'Component Instance', { group: 'instance', icon: 'umlComponent', shape: 'component', underline: true, fields: [F('classifier', 'ref')], compartments: ['slots'] });
-T('UMLArtifactInstance', '아티팩트 인스턴스', 'Artifact Instance', { group: 'instance', icon: 'umlArtifact', shape: 'artifact', underline: true, fields: [F('classifier', 'ref')], compartments: ['slots'] });
+T('UMLComponentInstance', '컴포넌트 인스턴스', 'Component Instance', { group: 'instance', icon: 'umlComponentInstance', shape: 'component', underline: true, fields: [F('classifier', 'ref')], compartments: ['slots'] });
+T('UMLArtifactInstance', '아티팩트 인스턴스', 'Artifact Instance', { group: 'instance', icon: 'umlArtifactInstance', shape: 'artifact', underline: true, fields: [F('classifier', 'ref')], compartments: ['slots'] });
 T('UMLNodeInstance', '노드 인스턴스', 'Node Instance', { group: 'instance', icon: 'umlNode', shape: 'node3d', underline: true, namespace: true, fields: [F('classifier', 'ref')], compartments: ['slots'] });
 T('UMLPart', '파트', 'Part', { group: 'instance', icon: 'umlPart', shape: 'part', fields: ATTRIBUTE });
 
@@ -148,7 +148,7 @@ T('UMLTimeTick', '시간 눈금', 'Time Tick', { group: 'interaction', icon: 'um
 T('UMLStateMachine', '상태 머신', 'State Machine', { group: 'behavior', icon: 'umlStateMachine', shape: 'frame', namespace: true, fields: [F('isReentrant', 'bool', { def: true })] });
 T('UMLRegion', '영역', 'Region', { group: 'state', icon: 'umlRegion', fields: [] });
 T('UMLState', '상태', 'State', { group: 'state', icon: 'umlState', shape: 'state', container: true, fields: [F('submachine', 'ref'), F('entryActivity', 'string'), F('doActivity', 'string'), F('exitActivity', 'string')] });
-T('UMLSubmachineState', '서브머신 상태', 'Submachine State', { group: 'state', icon: 'umlState', shape: 'state', fields: [F('submachine', 'ref')], submachine: true });
+T('UMLSubmachineState', '서브머신 상태', 'Submachine State', { group: 'state', icon: 'umlSubmachineState', shape: 'state', fields: [F('submachine', 'ref')], submachine: true });
 T('UMLPseudostate', '의사 상태', 'Pseudostate', { group: 'state', icon: 'umlPseudostate', shape: 'pseudostate', fields: [F('kind', 'enum', { options: PSEUDOSTATE_KINDS, def: 'initial' })], nameOutside: true });
 T('UMLFinalState', '종료 상태', 'Final State', { group: 'state', icon: 'umlFinal', shape: 'finalState', fields: [], nameOutside: true });
 T('UMLTransition', '전이', 'Transition', { group: 'state', icon: 'umlTransition', edge: true, ends: 'directed', fields: [...DIRECTED, F('kind', 'enum', { options: TRANSITION_KINDS, def: 'external' }), F('triggers', 'string'), F('guard', 'string'), F('effect', 'string')], arrow: 'open' });
@@ -166,8 +166,8 @@ T('UMLMergeNode', '병합', 'Merge', { group: 'activity', icon: 'umlMerge', shap
 T('UMLObjectNode', '오브젝트 노드', 'Object Node', { group: 'activity', icon: 'umlObjectNode', shape: 'objectNode', fields: [F('type', 'type'), F('upperBound', 'string'), F('ordering', 'enum', { options: ['unordered', 'ordered', 'LIFO', 'FIFO'], def: 'FIFO' }), F('inState', 'string')] });
 T('UMLCentralBufferNode', '중앙 버퍼', 'Central Buffer', { group: 'activity', icon: 'umlObjectNode', shape: 'objectNode', keyword: 'centralBuffer', fields: [F('type', 'type')] });
 T('UMLDataStoreNode', '데이터 저장소', 'Data Store', { group: 'activity', icon: 'umlObjectNode', shape: 'objectNode', keyword: 'datastore', fields: [F('type', 'type')] });
-T('UMLInputPin', '입력 핀', 'Input Pin', { group: 'activity', icon: 'umlPin', shape: 'pin', feature: true, fields: [F('type', 'type'), F('multiplicity', 'multiplicity')], nameOutside: true });
-T('UMLOutputPin', '출력 핀', 'Output Pin', { group: 'activity', icon: 'umlPin', shape: 'pin', feature: true, fields: [F('type', 'type'), F('multiplicity', 'multiplicity')], nameOutside: true });
+T('UMLInputPin', '입력 핀', 'Input Pin', { group: 'activity', icon: 'umlInputPin', shape: 'pin', feature: true, fields: [F('type', 'type'), F('multiplicity', 'multiplicity')], nameOutside: true });
+T('UMLOutputPin', '출력 핀', 'Output Pin', { group: 'activity', icon: 'umlOutputPin', shape: 'pin', feature: true, fields: [F('type', 'type'), F('multiplicity', 'multiplicity')], nameOutside: true });
 T('UMLExpansionRegion', '확장 영역', 'Expansion Region', { group: 'activity', icon: 'umlRegion', shape: 'expansion', container: true, fields: [F('mode', 'enum', { options: ['parallel', 'iterative', 'stream'], def: 'iterative' })] });
 T('UMLStructuredActivityNode', '구조적 노드', 'Structured Node', { group: 'activity', icon: 'umlAction', shape: 'structured', container: true, fields: [] });
 T('UMLInterruptibleActivityRegion', '중단 가능 영역', 'Interruptible Region', { group: 'activity', icon: 'umlRegion', shape: 'interruptible', container: true, fields: [] });
@@ -225,13 +225,13 @@ T('SysMLBlock', '블록', 'Block', { group: 'sysml', icon: 'sysmlBlock', shape: 
 T('SysMLInterfaceBlock', '인터페이스 블록', 'Interface Block', { group: 'sysml', icon: 'sysmlBlock', shape: 'classifier', keyword: 'interfaceBlock', fields: CLASSIFIER, compartments: ['attributes', 'operations', 'ports'] });
 T('SysMLValueType', '값 타입', 'Value Type', { group: 'sysml', icon: 'umlDataType', shape: 'classifier', keyword: 'valueType', fields: [...CLASSIFIER, F('unit', 'string'), F('quantityKind', 'string')], compartments: ['attributes'] });
 T('SysMLConstraintBlock', '제약 블록', 'Constraint Block', { group: 'sysml', icon: 'sysmlConstraint', shape: 'classifier', keyword: 'constraint', fields: [...CLASSIFIER, F('constraint', 'string')], compartments: ['constraints', 'parameters'] });
-T('SysMLPart', '파트 속성', 'Part Property', { group: 'sysml', icon: 'umlPart', shape: 'part', fields: ATTRIBUTE });
-T('SysMLReference', '참조 속성', 'Reference Property', { group: 'sysml', icon: 'umlAttribute', feature: true, fields: ATTRIBUTE });
-T('SysMLValue', '값 속성', 'Value Property', { group: 'sysml', icon: 'umlAttribute', feature: true, fields: ATTRIBUTE });
-T('SysMLPort', '포트', 'Port', { group: 'sysml', icon: 'umlPort', shape: 'port', fields: [...ATTRIBUTE, F('isConjugated', 'bool')] });
-T('SysMLFlowProperty', '흐름 속성', 'Flow Property', { group: 'sysml', icon: 'umlAttribute', feature: true, fields: [...ATTRIBUTE, F('direction', 'enum', { options: ['in', 'out', 'inout'], def: 'inout' })] });
+T('SysMLPart', '파트 속성', 'Part Property', { group: 'sysml', icon: 'sysmlPart', shape: 'part', fields: ATTRIBUTE });
+T('SysMLReference', '참조 속성', 'Reference Property', { group: 'sysml', icon: 'sysmlReference', feature: true, fields: ATTRIBUTE });
+T('SysMLValue', '값 속성', 'Value Property', { group: 'sysml', icon: 'sysmlValue', feature: true, fields: ATTRIBUTE });
+T('SysMLPort', '포트', 'Port', { group: 'sysml', icon: 'sysmlPort', shape: 'port', fields: [...ATTRIBUTE, F('isConjugated', 'bool')] });
+T('SysMLFlowProperty', '흐름 속성', 'Flow Property', { group: 'sysml', icon: 'sysmlFlowProperty', feature: true, fields: [...ATTRIBUTE, F('direction', 'enum', { options: ['in', 'out', 'inout'], def: 'inout' })] });
 T('SysMLConstraintProperty', '제약 속성', 'Constraint Property', { group: 'sysml', icon: 'sysmlConstraint', shape: 'constraintProperty', fields: [F('type', 'ref')] });
-T('SysMLConstraintParameter', '제약 매개변수', 'Constraint Parameter', { group: 'sysml', icon: 'umlParameter', shape: 'port', fields: [F('type', 'type')] });
+T('SysMLConstraintParameter', '제약 매개변수', 'Constraint Parameter', { group: 'sysml', icon: 'sysmlConstraintParam', shape: 'port', fields: [F('type', 'type')] });
 T('SysMLConnector', '연결자', 'Connector', { group: 'sysml', icon: 'umlConnector', edge: true, ends: 'association', fields: [F('type', 'ref')] });
 T('SysMLItemFlow', '아이템 흐름', 'Item Flow', { group: 'sysml', icon: 'umlInfoFlow', edge: true, ends: 'directed', fields: [...DIRECTED, F('itemProperty', 'string')], arrow: 'filled' });
 for (const [type, ko, en, kw] of [['SysMLCopy', '복사', 'Copy', 'copy'], ['SysMLDeriveReqt', '파생', 'Derive', 'deriveReqt'], ['SysMLVerify', '검증', 'Verify', 'verify'], ['SysMLRefine', '정제', 'Refine', 'refine'], ['SysMLSatisfy', '충족', 'Satisfy', 'satisfy'], ['SysMLTrace', '추적', 'Trace', 'trace']]) {
@@ -247,7 +247,7 @@ T('BPMNSubProcess', '하위 프로세스', 'Sub-Process', { group: 'bpmn', icon:
 T('BPMNCallActivity', '호출 활동', 'Call Activity', { group: 'bpmn', icon: 'bpmnTask', shape: 'bpmnCall', fields: [F('calledElement', 'ref')] });
 T('BPMNStartEvent', '시작 이벤트', 'Start Event', { group: 'bpmn', icon: 'bpmnStart', shape: 'bpmnEvent', fields: [F('eventKind', 'enum', { options: BPMN_EVENT_KINDS, def: 'none' }), F('isInterrupting', 'bool', { def: true })], nameOutside: true, event: 'start' });
 T('BPMNIntermediateEvent', '중간 이벤트', 'Intermediate Event', { group: 'bpmn', icon: 'bpmnIntermediate', shape: 'bpmnEvent', fields: [F('eventKind', 'enum', { options: BPMN_EVENT_KINDS, def: 'none' }), F('isThrowing', 'bool')], nameOutside: true, event: 'intermediate' });
-T('BPMNBoundaryEvent', '경계 이벤트', 'Boundary Event', { group: 'bpmn', icon: 'bpmnIntermediate', shape: 'bpmnEvent', fields: [F('eventKind', 'enum', { options: BPMN_EVENT_KINDS, def: 'timer' }), F('attachedToRef', 'ref'), F('cancelActivity', 'bool', { def: true })], nameOutside: true, event: 'boundary' });
+T('BPMNBoundaryEvent', '경계 이벤트', 'Boundary Event', { group: 'bpmn', icon: 'bpmnBoundary', shape: 'bpmnEvent', fields: [F('eventKind', 'enum', { options: BPMN_EVENT_KINDS, def: 'timer' }), F('attachedToRef', 'ref'), F('cancelActivity', 'bool', { def: true })], nameOutside: true, event: 'boundary' });
 T('BPMNEndEvent', '종료 이벤트', 'End Event', { group: 'bpmn', icon: 'bpmnEnd', shape: 'bpmnEvent', fields: [F('eventKind', 'enum', { options: BPMN_EVENT_KINDS, def: 'none' })], nameOutside: true, event: 'end' });
 for (const [type, ko, en, mark] of [['BPMNExclusiveGateway', '배타 게이트웨이', 'Exclusive Gateway', 'x'], ['BPMNParallelGateway', '병렬 게이트웨이', 'Parallel Gateway', '+'], ['BPMNInclusiveGateway', '포괄 게이트웨이', 'Inclusive Gateway', 'o'], ['BPMNEventBasedGateway', '이벤트 기반 게이트웨이', 'Event-Based Gateway', 'e'], ['BPMNComplexGateway', '복합 게이트웨이', 'Complex Gateway', '*']]) {
   T(type, ko, en, { group: 'bpmn', icon: 'bpmnGateway', shape: 'bpmnGateway', mark, fields: [], nameOutside: true });
@@ -294,7 +294,7 @@ const WF = [
   ['WFImage', '그림', 'Image', 'wfImage'], ['WFAvatar', '아바타', 'Avatar', 'wfAvatar'], ['WFList', '목록', 'List', 'wfList'], ['WFTable', '표', 'Table', 'wfTable'], ['WFDivider', '구분선', 'Divider', 'wfDivider'],
   ['WFProgress', '진행 막대', 'Progress', 'wfProgress'], ['WFIcon', '아이콘', 'Icon', 'wfIcon'],
 ];
-for (const [type, ko, en, shape, container] of WF) T(type, ko, en, { group: 'wireframe', icon: 'wfModel', shape, container: Boolean(container), fields: [F('checked', 'bool'), F('disabled', 'bool'), F('items', 'string')] });
+for (const [type, ko, en, shape, container] of WF) T(type, ko, en, { group: 'wireframe', icon: type === 'WFLink' ? 'wfLinkWidget' : 'wfModel', shape, container: Boolean(container), fields: [F('checked', 'bool'), F('disabled', 'bool'), F('items', 'string')] });
 
 // Cloud architecture (AWS, Azure, GCP): groups and services drawn as tiles
 T('CloudModel', '클라우드 모델', 'Cloud Model', { group: 'package', icon: 'cloudModel', namespace: true, fields: [] });

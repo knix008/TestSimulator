@@ -1,4 +1,4 @@
-// Buffer as the tests use it: bytes with text encodings (utf8, base64, latin1, hex, ascii), searching,
+// Buffer as the tests use it: bytes with text encodings (utf8, utf16le, base64, latin1, hex, ascii), searching,
 // comparing and reading / writing integers. A Uint8Array underneath.
 import { fromBase64, toBase64 } from '../host.js';
 
@@ -15,6 +15,13 @@ function bytesOf(text, encoding) {
     case 'hex': {
       const out = new Uint8Array(Math.floor(text.length / 2));
       for (let i = 0; i < out.length; i++) out[i] = Number.parseInt(text.slice(i * 2, i * 2 + 2), 16);
+      return out;
+    }
+    case 'utf16le':
+    case 'ucs2': {
+      const value = String(text);
+      const out = new Uint8Array(value.length * 2);
+      for (let i = 0; i < value.length; i++) { const c = value.charCodeAt(i); out[i * 2] = c & 0xff; out[i * 2 + 1] = c >> 8; }
       return out;
     }
     case 'latin1':
@@ -93,6 +100,12 @@ export class Buffer extends Uint8Array {
         return Array.from(part, (b) => String.fromCharCode(b)).join('');
       case 'ascii':
         return Array.from(part, (b) => String.fromCharCode(b & 0x7f)).join('');
+      case 'utf16le':
+      case 'ucs2': {
+        let text = '';
+        for (let i = 0; i + 1 < part.length; i += 2) text += String.fromCharCode(part[i] | (part[i + 1] << 8));
+        return text;
+      }
       default:
         return decoder.decode(part);
     }

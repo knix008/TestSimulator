@@ -37,11 +37,15 @@ async function closePopups(app) {
   await sleep(200);
 }
 
+/** Waits out the 3D screen change (start page ↔ project): while it plays, the live screen is transformed and client points are off. */
+const screenSettled = (app) => app.main.waitFor(`!window.__myumlmaker.screenChange().running && !document.querySelector('.screen-change-host')`, { timeout: 8000, message: 'the screen change ends' }).catch(() => {});
+
 /** The built-in sample project (eleven diagrams), class diagram open, at 100 %. */
 async function freshSample(app) {
   await closePopups(app);
   await W(app, `(() => { for (const doc of [...w.state.docs]) a.closeDoc(doc, { force: true }); a.openSampleBuiltin(); a.setCanvasZoom(100); a.select([]); return 1; })()`);
   await sleep(500);
+  await screenSettled(app);
 }
 
 /** A new project from a template (blank: an empty class diagram) at 100 %. */
@@ -49,6 +53,7 @@ async function freshProject(app, template = 'blank') {
   await closePopups(app);
   await W(app, `(() => { for (const doc of [...w.state.docs]) a.closeDoc(doc, { force: true }); a.newProject(${JSON.stringify(template)}); a.setCanvasZoom(100); return 1; })()`);
   await sleep(400);
+  await screenSettled(app);
 }
 
 /** The view of the element named `name` on the current diagram: { id, model, x, y, box } (client point near the top of its box). */

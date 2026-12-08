@@ -736,6 +736,11 @@ html.popup-kind-menu, html.popup-kind-menu body { background: var(--surface); }
 .menu-item.danger { color: var(--danger); }
 .menu-icon { display: inline-grid; place-items: center; }
 .menu-icon .icon { width: 17px; height: 17px; }
+.menu-preview .shape-preview { width: 20px; height: 18px; overflow: visible; }
+/* Shrunk ten times, the diagram's 1 px lines would vanish: keep them a crisp line at icon size. */
+.menu-preview .shape-preview :is(rect, path, polygon, polyline, ellipse, circle, line):not([stroke="none"]) { vector-effect: non-scaling-stroke; stroke-width: 1.4px; }
+/* A long name wraps to a second line (then …) instead of stretching the menu; the tooltip has it all. */
+.menu-label { max-width: 320px; min-width: 0; white-space: normal; word-break: keep-all; overflow-wrap: anywhere; line-height: 1.25; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .menu-key { justify-self: end; padding-left: 28px; font-size: 0.82em; opacity: 0.7; }
 .menu-check .icon { width: 15px; height: 15px; }
 .menu-sep { height: 1px; margin: 4px 6px; background: var(--border); }
@@ -804,7 +809,7 @@ select:focus, input:focus, textarea:focus { outline: none; border-color: var(--a
 
 /* Menus and popups. */
 .popup-menu { padding: 6px; }
-.menu-item { border-radius: 7px; height: 30px; }
+.menu-item { border-radius: 7px; height: auto; min-height: 30px; padding-top: 3px; padding-bottom: 3px; }
 .menu-sep { background: var(--hairline); }
 .popup { border-color: var(--hairline); }
 .popup-head { background: var(--surface); border-bottom-color: var(--hairline); padding-top: 9px; padding-bottom: 9px; }
@@ -1842,5 +1847,5 @@ select.dd-select { background-repeat: no-repeat; background-position: 8px center
 .menu-grid-title { display: flex; align-items: center; gap: 6px; padding: 6px 10px 3px; font-size: 0.8em; font-weight: 600; color: var(--muted); }
 .menu-grid-title .icon { width: 14px; height: 14px; }
 .menu-grid { display: grid; grid-template-columns: repeat(var(--menu-cols, 2), minmax(150px, 1fr)); grid-template-rows: repeat(var(--menu-rows, 10), auto); grid-auto-flow: column; column-gap: 4px; }
-.menu-grid .menu-item { height: 26px; }
+.menu-grid .menu-item { height: 26px; min-height: 0; padding-top: 0; padding-bottom: 0; }
 .menu-item .theme-swatch i { width: 7px; height: 14px; }

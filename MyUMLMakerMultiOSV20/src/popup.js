@@ -418,6 +418,7 @@ function settingsStart() {
     row('list', t('settings.startRecentCount'), numberField('startRecentCount', s().startRecentCount, 1, 10, 1, '', t('settings.startRecentCount'))),
     toggle('startShowFolders', t('settings.startShowFolders'), 'recentFolder'),
     toggle('startShowSamples', t('settings.startShowSamples'), 'samples'),
+    toggle('startShowTransition', t('settings.startShowTransition'), 'viewSwitch'),
     toggle('startShowBackground', t('settings.startShowBackground'), 'sparkles'),
     toggle('startShowTutorialBanner', t('settings.startShowTutorialBanner'), 'bulb'),
     row('home', t('settings.startOpen'), button('show-start', t('settings.startOpenButton'), 'home', 'small')),
@@ -860,9 +861,12 @@ function menuPanelHtml(items, level, label) {
     : item.grid ? menuGridHtml(item) : menuItemHtml(item, index))).join('')}</div>`;
 }
 
+/** A shape picture the app drew for a row (render/preview.js): only an <svg> of its own, never other markup. */
+const menuPicture = (item) => (typeof item.preview === 'string' && /^<svg [^>]*class="shape-preview"/.test(item.preview) && !/<script|\son\w+=/i.test(item.preview) ? item.preview : '');
+
 function menuItemHtml(item, index) {
   return `<button class="menu-item ${item.danger ? 'danger' : ''} ${item.submenu ? 'has-sub' : ''}" role="menuitem" data-index="${index}" data-id="${escapeHtml(item.id)}" ${item.submenu ? 'aria-haspopup="menu" aria-expanded="false"' : ''} ${item.disabled ? 'disabled aria-disabled="true"' : ''} title="${escapeHtml(item.label)}">
-        <span class="menu-icon">${Array.isArray(item.swatch) ? `<span class="theme-swatch">${item.swatch.map((color) => `<i style="background:${escapeHtml(color)}"></i>`).join('')}</span>` : icon(item.icon)}</span>
+        <span class="menu-icon ${menuPicture(item) ? 'menu-preview' : ''}">${Array.isArray(item.swatch) ? `<span class="theme-swatch">${item.swatch.map((color) => `<i style="background:${escapeHtml(color)}"></i>`).join('')}</span>` : menuPicture(item) || icon(item.icon)}</span>
         <span class="menu-label">${escapeHtml(item.label)}</span>
         <span class="menu-key">${escapeHtml(item.shortcut ?? '')}</span>
         <span class="menu-check">${item.submenu ? icon('chevronRight') : item.checked ? icon('check') : ''}</span>
