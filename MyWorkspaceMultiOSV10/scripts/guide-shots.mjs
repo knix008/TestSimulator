@@ -115,6 +115,46 @@ const cardColors = (mode) => `const box = document.querySelector('select[data-ch
 const openIssue = (key = '') => `${go('issues').replace(' return true;', '')} const rows = [...document.querySelectorAll('#view [data-action="open-issue"]')]; const pick = ${JSON.stringify(key)} ? rows.find((row) => row.innerText.includes(${JSON.stringify(key)})) || rows[0] : rows[0]; if (!pick) return false; pick.click(); ${wait1}`;
 /** Searches everything for a word. */
 const search = (text) => `document.querySelector('[data-action="open-search"]')?.click(); await new Promise((r) => setTimeout(r, 600)); const box = document.querySelector('#global-search'); if (!box) return false; box.value = ${JSON.stringify(text)}; box.closest('form').requestSubmit(); await new Promise((r) => setTimeout(r, 700)); document.activeElement?.blur?.(); ${wait1}`;
+// Database pages: open (or make) one in the company workspace, type three records into its table, switch views.
+const dbMake = `const pause = (ms) => new Promise((r) => setTimeout(r, ms)); if (document.querySelector('[data-db]')) return true;
+  const space = document.querySelector('#left [data-action="open-workspace"]'); if (!space) return false; space.click(); await pause(900);
+  const make = document.querySelector('[data-action="add-table"]'); if (!make) return false; make.click(); await pause(1200); document.activeElement?.blur?.();
+  for (let i = 0; i < 20 && !document.querySelector('[data-db] [data-action="db-new-record"]'); i += 1) await pause(200);
+  return Boolean(document.querySelector('[data-db] [data-action="db-new-record"]'));`;
+const dbView = (type) => `const glyph = { table: 'table', board: 'board', calendar: 'calendar', gallery: 'image', list: 'list', timeline: 'roadmap' }[${JSON.stringify(type)}];
+  const tab = [...document.querySelectorAll('.db-tab')].find((el) => el.querySelector('[data-icon="' + glyph + '"]')); if (!tab) return false; tab.click(); await new Promise((r) => setTimeout(r, 800)); document.querySelector('[data-db]')?.scrollIntoView({ block: 'start' }); return true;`;
+const dbFill = `const pause = (ms) => new Promise((r) => setTimeout(r, ms)); const en = (document.querySelector('[data-menu="file"]')?.innerText || '').includes('File');
+  const tab = [...document.querySelectorAll('.db-tab')].find((el) => el.querySelector('[data-icon="table"]')); if (tab) { tab.click(); await pause(600); }
+  const rows = () => [...document.querySelectorAll('.db-table tbody tr')];
+  if (rows().length >= 3) return true;
+  const month = new Date().toISOString().slice(0, 8);
+  const items = en ? [['Plan the launch', 1, '05'], ['Write the release notes', 0, '12'], ['Customer interviews', 2, '18']] : [['출시 계획 세우기', 1, '05'], ['릴리스 노트 쓰기', 0, '12'], ['고객 인터뷰', 2, '18']];
+  const set = async (el, value) => { if (!el) return; el.value = value; el.dispatchEvent(new Event('change', { bubbles: true })); await pause(450); };
+  for (const [title, state, day] of items) {
+    document.querySelector('[data-db] [data-action="db-new-record"]').click(); await pause(700);
+    const last = () => rows().at(-1);
+    await set(last().querySelector('.db-in.title'), title);
+    const pick = last().querySelector('td.t-status select'); if (pick) await set(pick, pick.options[state + 1].value);
+    await set(last().querySelector('td.t-date input'), month + day);
+  }
+  document.activeElement?.blur?.(); return rows().length >= 3;`;
+/** Opens a new page in the first workspace, ready to write (its text empty). */
+const pageMake = `const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+  const space = document.querySelector('#left [data-action="open-workspace"]'); if (!space) return false; space.click(); await pause(900);
+  const make = document.querySelector('[data-action="add-page"]'); if (!make) return false; make.click(); await pause(1200);
+  const tpl = document.querySelector('#modal .tpl-card'); if (tpl) { tpl.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); await pause(1200); }
+  return Boolean(document.querySelector('#page-doc[contenteditable="true"]'));`;
+/** Gives the open page an icon and a cover from the look picker. */
+const pageDress = `const pause = (ms) => new Promise((r) => setTimeout(r, ms)); const pick = async (sel) => { const el = document.querySelector(sel); if (el) { el.click(); await pause(600); } return Boolean(el); };
+  if (!await pick('[data-action="page-look"][data-tab="cover"]')) return false; await pick('.look-cover[data-value="ocean"]');
+  await pick('[data-action="page-look"][data-tab="icon"]'); await pick('.look-icon[data-value="🚀"]');
+  return Boolean(document.querySelector('.page-cover') && document.querySelector('.page-icon'));`;
+/** Types into the page editor at its end (each piece through the editor, so its input listeners hear it). */
+const pageType = (text) => `const doc = document.querySelector('#page-doc'); if (!doc) return false; doc.focus();
+  const sel = getSelection(); sel.selectAllChildren(doc); sel.collapseToEnd();
+  for (const ch of ${JSON.stringify(text)}) { if (ch === '\\n') document.execCommand('insertParagraph'); else document.execCommand('insertText', false, ch); }
+  await new Promise((r) => setTimeout(r, 400)); return true;`;
+const pressKey = (key) => `const doc = document.querySelector('#page-doc'); doc?.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(key)}, bubbles: true, cancelable: true })); await new Promise((r) => setTimeout(r, 500)); return true;`;
 const closeAll = `for (let i = 0; i < 3; i += 1) document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); document.body.click(); await new Promise((r) => setTimeout(r, 300)); return true;`;
 
 /** Each picture: how to get there from the open workspace (the board of the shop example). */
@@ -131,6 +171,8 @@ const SHOTS = [
   { id: 'board-colors', steps: [go('board'), cardColors('priority')], after: cardColors('none') },
   // A dashboard gadget with a saved filter's issues: for checking only.
   { id: 'dashboard-filter', check: true, steps: [go('dashboard'), `const box = document.querySelector('select[data-choose="gadget"]'); const option = box && [...box.options].find((item) => item.value.startsWith('filter:')); if (!option) return false; box.value = option.value; box.dispatchEvent(new Event('change', { bubbles: true })); await new Promise((r) => setTimeout(r, 900)); document.querySelector('#view .card-grid > :last-child, #view [data-card]:last-of-type')?.scrollIntoView({ block: 'end' }); return true;`] },
+  // My dashboard with two gadgets added: for checking only.
+  { id: 'my-dashboard', check: true, steps: [go('dashboard'), `const pickOne = async (sel, value) => { const box = document.querySelector(sel); if (!box) return false; box.value = value; box.dispatchEvent(new Event('change', { bubbles: true })); await new Promise((r) => setTimeout(r, 800)); return true; }; if (!(await pickOne('select[data-choose="dashboard-scope"]', 'mine'))) return false; await pickOne('select[data-choose="gadget"]', 'sprint'); const box = document.querySelector('select[data-choose="gadget"]'); const option = [...box.options].find((item) => item.value.startsWith('filter:')); if (option) await pickOne('select[data-choose="gadget"]', option.value); return document.querySelectorAll('#view [data-board^="mydash:"]').length > 0;`] },
   // A new workspace from the software-development template, made in the left panel: for checking only.
   { id: 'space-template', check: true, steps: [`document.querySelector('[data-action="ws-create-start"]')?.click(); await new Promise((r) => setTimeout(r, 500)); const name = document.querySelector('#nav-ws-name'); const kind = document.querySelector('#nav-ws-template'); if (!name || !kind) return false; name.value = 'Template check'; name.dispatchEvent(new Event('input', { bubbles: true })); kind.value = 'software'; kind.dispatchEvent(new Event('input', { bubbles: true })); await new Promise((r) => setTimeout(r, 300)); document.querySelector('[data-action="create-workspace"]').click(); await new Promise((r) => setTimeout(r, 1200)); return true;`] },
   // The chat window with a one-to-one room open: for checking the composer only.
@@ -169,6 +211,34 @@ const SHOTS = [
       const toggle = [...document.querySelectorAll('#left [data-action="toggle-workspace"]')].pop(); if (toggle && !document.querySelector('#left [data-action="open-article"]')) { toggle.click(); await new Promise((r) => setTimeout(r, 700)); }
       const page = document.querySelector('#left [data-action="open-article"]'); if (page) { page.click(); await new Promise((r) => setTimeout(r, 1200)); } document.activeElement?.blur?.(); return Boolean(page);`],
   },
+  // The page editor scrolled to its end: Save and Close under the writing too. For checking only.
+  { id: 'page-save-bottom', check: true, steps: [`const spaces = [...document.querySelectorAll('#left [data-action="open-workspace"]')]; const space = spaces.find((item) => Number(item.querySelector('small')?.innerText || 0) > 0) || spaces[spaces.length - 1]; if (!space) return false; space.click(); await new Promise((r) => setTimeout(r, 900)); const toggle = [...document.querySelectorAll('#left [data-action="toggle-workspace"]')].pop(); if (toggle && !document.querySelector('#left [data-action="open-article"]')) { toggle.click(); await new Promise((r) => setTimeout(r, 700)); } const page = document.querySelector('#left [data-action="open-article"]'); if (!page) return false; page.click(); await new Promise((r) => setTimeout(r, 1200)); document.activeElement?.blur?.(); const bar = document.querySelector('.doc-save-bar'); if (!bar) return false; bar.scrollIntoView({ block: 'center' }); await new Promise((r) => setTimeout(r, 400)); return true;`] },
+  // A database page: made from the workspace home, three records typed in, then its table (and board) view.
+  { id: 'database', steps: [dbMake, dbFill, dbView('table')] },
+  { id: 'database-board', steps: [dbMake, dbFill, dbView('board')] },
+  { id: 'database-measure', check: true, steps: [dbMake, dbFill, dbView('table'), `const box = (sel) => { const el = document.querySelector(sel); if (!el) return sel + ': none'; const r = el.getBoundingClientRect(); return sel + ' x=' + Math.round(r.left) + ' w=' + Math.round(r.width) + ' sw=' + el.scrollWidth; }; return (['.doc-page', '.db', '.db-tools', '.db-table-wrap', '.db-table', '.db-table thead th:nth-child(2)', '.db-table thead th:nth-child(3)'].map(box).join(' | '));`] },
+  { id: 'database-calendar', check: true, steps: [dbMake, dbFill, dbView('calendar')] },
+  { id: 'database-record', check: true, steps: [dbMake, dbFill, dbView('table'), click('.db-table [data-action="db-open-record"]')], after: closeAll },
+  // A page with an icon and a cover, and the "/" menu narrowed to what was typed after the slash.
+  { id: 'page-slash', steps: [pageMake, pageDress, pageType('Weekly plan\n/to')], after: closeAll },
+  { id: 'page-tree-mark', check: true, steps: [pageMake, pageDress, `const row = document.querySelector('#left .ws-row.active .ws-name'); if (!row) return 'no row'; return row.outerHTML.slice(0, 300) + ' || ' + [...row.children].map((el) => el.className.baseVal ?? el.className).map((c, i) => c + ':' + Math.round(row.children[i].getBoundingClientRect().left) + '/' + Math.round(row.children[i].getBoundingClientRect().width)).join(' ');`], after: closeAll },
+  // A database shown inside a page (through the embed bar), read in the page's preview.
+  { id: 'page-embed', steps: [dbMake, dbFill, pageMake, pageType('Team tasks'),
+    `const pause = (ms) => new Promise((r) => setTimeout(r, ms)); const tool = document.querySelector('.doc-toolbar [data-format="embed"]'); if (!tool) return 'no tool'; tool.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true })); await pause(400);
+    const pick = document.querySelector('#doc-embed-choice'); const opt = [...(pick?.options || [])].find((o) => o.value.startsWith('database:')); if (!opt) return 'no database option'; pick.value = opt.value;
+    document.querySelector('.doc-embed-bar [data-format="embed-apply"]').dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true })); await pause(400);
+    document.querySelector('[data-action="save-page"]')?.click(); await pause(900); document.querySelector('[data-action="page-mode"][data-id="read"]')?.click(); await pause(1200);
+    const box = document.querySelector('.db-embed'); box?.scrollIntoView({ block: 'center' }); await pause(300); return box ? 'embedded rows=' + box.querySelectorAll('tbody tr').length : 'not embedded: ' + document.querySelector('.doc-body.reading')?.innerHTML.slice(0, 200);`], after: closeAll },
+  // The "/" menu's choices put the blocks in; a block's grip moves it (checked by the editor's order of blocks).
+  { id: 'page-blocks', check: true, steps: [pageMake, pageType('First line\n/togg'), pressKey('Enter'), pageType('\n/two'), pressKey('Enter'), pageType('\n/callout'), pressKey('Enter'),
+    `const doc = document.querySelector('#page-doc'); const kinds = () => [...doc.children].map((el) => el.tagName.toLowerCase() + (el.className ? '.' + el.className.split(' ')[0] : '')).join(',');
+    const before = kinds(); const first = doc.firstElementChild; const last = doc.querySelector('.columns'); if (!last) return 'no columns: ' + before;
+    const box = last.getBoundingClientRect(); document.dispatchEvent(new MouseEvent('mousemove', { clientX: box.left + 20, clientY: box.top + 5, bubbles: true }));
+    const grip = document.querySelector('.block-grip'); if (!grip || grip.hidden) return 'no grip: ' + before;
+    const dt = new DataTransfer(); grip.dispatchEvent(new DragEvent('dragstart', { dataTransfer: dt, bubbles: true }));
+    const top = first.getBoundingClientRect(); doc.dispatchEvent(new DragEvent('dragover', { dataTransfer: dt, clientX: top.left + 20, clientY: top.top + 2, bubbles: true, cancelable: true }));
+    doc.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, clientX: top.left + 20, clientY: top.top + 2, bubbles: true, cancelable: true })); grip.dispatchEvent(new DragEvent('dragend', { bubbles: true }));
+    await new Promise((r) => setTimeout(r, 300)); return 'before=' + before + ' after=' + kinds() + ' toggle=' + Boolean(doc.querySelector('details.toggle')) + ' panel=' + Boolean(doc.querySelector('[data-panel]'));`], after: closeAll },
   { id: 'documents', steps: [go('documents'), click('[data-action="doc-tab"][data-id="all"]')] },
   { id: 'doc-template', steps: [go('documents'), click('[data-action="new-doc"]')], after: closeAll },
   // A project's Documents & files: links to documents and pages kept elsewhere, and the project's own files.
@@ -259,7 +329,12 @@ try {
         if (item.width) await cdp('Emulation.setDeviceMetricsOverride', { width: item.width, height: item.height || 800, deviceScaleFactor: 1, mobile: false });
         if (item.page) { await openApp(lang, item.page); await wait(1500); for (const step of item.steps || []) ok = (await run(step)) !== false && ok; }
         else {
-          for (const step of item.steps) ok = (await run(step)) !== false && ok;
+          for (const step of item.steps) {
+            const result = await run(step);
+            // A check step may answer with text (measurements): it is printed.
+            if (typeof result === 'string') console.log(dim(`    ${result}`));
+            ok = result !== false && ok;
+          }
         }
         await wait(500);
         await shoot(item.id, lang);

@@ -134,7 +134,52 @@ function table(rows, files) {
 }
 
 /** A small Markdown subset for descriptions, comments and the guides: headings, lists, tables, quotes, code, links, images. */
-export function renderMarkdown(source, files = []) {
+// Container blocks, each marker on its own line:
+//   [[toggle]] Title … [[/toggle]]                     a block that folds open (its body under the title)
+//   [[columns]] … [[column]] … [[/columns]]            side-by-side columns
+//   [[synced:ID]] … [[/synced]]                        a synced block: other pages show it by [[synced-ref:ID]]
+const CONTAINER = /^\[\[(toggle|\/toggle|columns|column|\/columns|synced:([A-Za-z0-9_-]+)|\/synced)\]\]\s*(.*)$/;
+
+/**
+ * Markdown → HTML. `options.editing` draws toggles open (the editor shows what is inside them).
+ */
+export function renderMarkdown(source, files = [], options = {}) {
+  const text = String(source ?? '').replace(/\r\n/g, '\n');
+  if (!/^\s*\[\[(toggle|columns|synced:)/m.test(text)) return renderFlat(text, files);
+  const root = { kind: 'root', items: [] };
+  const stack = [root];
+  const top = () => stack[stack.length - 1];
+  const target = () => (top().kind === 'columns' ? top().cols[top().cols.length - 1] : top().items);
+  let fenced = false;
+  for (const line of text.split('\n')) {
+    if (line.trim().startsWith('```')) fenced = !fenced;
+    const marker = fenced ? null : CONTAINER.exec(line.trim());
+    if (marker) {
+      const word = marker[1];
+      if (word === 'toggle') { const node = { kind: 'toggle', title: marker[3], items: [] }; target().push(node); stack.push(node); continue; }
+      if (word === 'columns') { const node = { kind: 'columns', cols: [[]] }; target().push(node); stack.push(node); continue; }
+      if (word === 'column' && top().kind === 'columns') { top().cols.push([]); continue; }
+      if (marker[2]) { const node = { kind: 'synced', id: marker[2], items: [] }; target().push(node); stack.push(node); continue; }
+      const closes = { '/toggle': 'toggle', '/columns': 'columns', '/synced': 'synced' }[word];
+      if (closes && stack.length > 1 && top().kind === closes) { stack.pop(); continue; }
+    }
+    const items = target();
+    if (typeof items[items.length - 1] === 'string') items[items.length - 1] += `\n${line}`;
+    else items.push(line);
+  }
+  const render = (items) => items.map((item) => (typeof item === 'string' ? renderFlat(item, files) : node(item))).join('');
+  const node = (item) => {
+    if (item.kind === 'toggle') {
+      const body = render(item.items) || (options.editing ? '<p><br></p>' : '');
+      return `<details class="toggle" data-toggle="1"${options.editing ? ' open' : ''}><summary>${inline(escapeHtml(item.title || ''), files) || (options.editing ? '<br>' : '')}</summary><div class="toggle-body">${body}</div></details>`;
+    }
+    if (item.kind === 'columns') return `<div class="columns" data-columns="${item.cols.length}">${item.cols.map((col) => `<div class="md-column" data-column="1">${render(col) || '<p><br></p>'}</div>`).join('')}</div>`;
+    return `<div class="synced" data-synced="${escapeHtml(item.id)}">${render(item.items) || '<p><br></p>'}</div>`;
+  };
+  return render(root.items);
+}
+
+function renderFlat(source, files = []) {
   const lines = escapeHtml(source).replace(/\r\n/g, '\n').split('\n');
   let html = '';
   let list = null;

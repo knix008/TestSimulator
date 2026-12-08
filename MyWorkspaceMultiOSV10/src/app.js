@@ -60,12 +60,14 @@ import { calendarOf, moduleOn } from './domain/services.js';
 import { parseCsvTable, parseXml } from './domain/requirements.js';
 import { releaseNotes } from './domain/releasenotes.js';
 import { reactToPageComment, archiveSpace, archivePage, inArchivedSpace } from './domain/wiki.js';
-import { addColumn, addPage, addPersonalSpace, recordPageView, watchSpace, movePageToSpace, addRow, addShape, addSpace, attachPage, commentPage, copyPage, deletePageComment, canEditPage, canReadPage, deleteSpace, editPageComment, pageDescendants, resolvePageComment, updateSpace, expandPage, likePage, markEditing, movePage, pageByShare, purgePage, removePageFile, removeShape, restorePage, restoreTrashed, setPageAccess, setPageStatus, shareLink, updatePage, watchPage } from './domain/wiki.js';
+import { startDatabase } from './domain/database.js';
+import { dropOnGroup, handleDatabaseAction, handleDatabaseChange, handleDatabaseInput, submitDatabaseModal } from './ui/database.js';
+import { addPage, addPersonalSpace, recordPageView, watchSpace, movePageToSpace, addShape, addSpace, attachPage, commentPage, copyPage, deletePageComment, canEditPage, canReadPage, deleteSpace, editPageComment, pageDescendants, resolvePageComment, updateSpace, expandPage, likePage, markEditing, movePage, pageByShare, purgePage, removePageFile, removeShape, restorePage, restoreTrashed, setPageAccess, setPageStatus, shareLink, updatePage, watchPage } from './domain/wiki.js';
 import { addArticle, addCalendar, addToken, addWebhook, authorizationUrl, csvIssueRows, decideApproval, deleteArticle, deleteToken, deleteWebhook, openApproval } from './domain/services.js';
 import { backgroundPace, backgroundSpeed, backgroundTransparency, loadSettings, PANEL_MAX, PANEL_MIN, rememberPath, saveSettings } from './domain/settings.js';
 import {
   addWebLink, removeWebLink, updateWorklog, reactToComment, renameLabel, projectLabels,
-  addAttachment, addComment, addComponent, addField, addGadget, addGroup, setLogin, addLink, addRule, addStatus, addTransition,
+  addAttachment, addComment, addComponent, addField, addGadget, addMyGadget, removeMyGadget, addGroup, setLogin, addLink, addRule, addStatus, addTransition,
   addUser, addVersion, deleteUser, addWorklog, blankWorkspace, cloneIssue, completeSprint, createIssue, createSprint, deleteComment, ensureAdmin, updateProfile,
   canDeleteProject, deleteFilter, deleteIssue, deleteProject, deleteRule, deleteWorklog, findIssue, markAllRead, markRead, mergeProject, newProject,
   projectDocument, rankIssues, readDocument,   releaseVersion, removeAttachment, removeField, removeGadget, removeLink,
@@ -106,6 +108,8 @@ import { renderStart } from './ui/start.js';
 import { WorkBackground, backgroundColors, knownBackground, nextBackground } from './ui/background.js';
 import { startBoard } from './ui/startboard.js';
 import { gripIcon } from './icons.js';
+import { bindSlash } from './ui/slash.js';
+import { bindBlockDrag } from './ui/blockdrag.js';
 
 const VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '1.0.0';
 const ERRORS = {
@@ -218,6 +222,9 @@ function message(error) {
   const pair = ERRORS[code];
   return pair ? L(pair[0], pair[1]) : code;
 }
+
+/** The board card being dragged in a database view (ui/database.js). */
+let dbDragged = null;
 
 function toast(text) {
   const el = document.querySelector('#toast');
@@ -767,7 +774,10 @@ let liveRefresh = false;
 
 /** After the server saved a page being written together, the rest of the workspace is brought up to date quietly. */
 async function refreshAfterLive(revision) {
-  if (liveRefresh || saveTimer || saving || !revision || revision <= (Number(ws.revision) || 0)) return;
+  if (!revision || revision <= (Number(ws.revision) || 0)) return;
+  // A save of this computer's own change is on its way: look again after it, or the next save would carry an
+  // old revision and be taken for someone else's change.
+  if (saveTimer || saving || liveRefresh) { setTimeout(() => refreshAfterLive(revision), 500); return; }
   liveRefresh = true;
   try {
     const loaded = await loadWorkspace();
@@ -817,7 +827,7 @@ const liveWriter = createLiveWriter({
     const page = (ws.articles || []).find((item) => item.id === turn.pageId);
     if (page) { page.body = turn.text; page.title = turn.title; }
     setSaveState(turn.error ? message(new Error(turn.error)) : turn.saved ? L('저장됨 · 함께 쓰기', 'Saved · live') : L('저장 중…', 'Saving…'), Boolean(turn.error));
-    for (const name of document.querySelectorAll(`.ws-name[data-id="${CSS.escape(turn.pageId)}"] > span`)) name.textContent = turn.title;
+    for (const name of document.querySelectorAll(`.ws-name[data-id="${CSS.escape(turn.pageId)}"] > span:not(.page-mark)`)) name.textContent = turn.title;
     if (turn.saved) refreshAfterLive(turn.revision);
   },
 });
@@ -879,7 +889,7 @@ function flushPageSave() {
   const time = new Date().toLocaleTimeString(getLanguage() === 'en' ? 'en' : 'ko', { hour: '2-digit', minute: '2-digit' });
   setSaveState(L(`저장됨 · ${time}`, `Saved · ${time}`));
   // The page's name in the tree follows its title without a redraw.
-  for (const name of document.querySelectorAll(`.ws-name[data-id="${CSS.escape(pageId)}"] > span, .doc-crumbs .crumb[data-id="${CSS.escape(pageId)}"]`)) name.textContent = page.title;
+  for (const name of document.querySelectorAll(`.ws-name[data-id="${CSS.escape(pageId)}"] > span:not(.page-mark), .doc-crumbs .crumb[data-id="${CSS.escape(pageId)}"]`)) name.textContent = page.title;
   return true;
 }
 
@@ -942,6 +952,14 @@ let linkRange = null;
 function formatPage(format) {
   const doc = document.querySelector('#page-doc');
   if (!doc) return;
+  // A macro line ([[…]]) goes on a line of its own: when the caret sits in words, they split there first
+  // (otherwise the browser would join the macro to those words).
+  const ownLine = () => {
+    const sel = getSelection();
+    let block = sel?.anchorNode || null;
+    while (block && block.parentNode !== doc) block = block.parentNode;
+    if (block && (block.textContent || '').trim()) document.execCommand('insertParagraph');
+  };
   if (format === 'issue-apply') {
     // One issue goes in as a chip where the caret is; a list goes in as its own paragraph.
     const mode = document.querySelector('#doc-issue-mode')?.value || 'one';
@@ -961,7 +979,8 @@ function formatPage(format) {
       const bar = choice.indexOf('|');
       const listKey = bar >= 0 ? choice.slice(0, bar) : '';
       const conditions = (bar >= 0 ? choice.slice(bar + 1) : choice).replace(/[\[\]]/g, '').trim();
-      document.execCommand('insertHTML', false, `<p>[[issues:${listKey || key}${conditions ? ` | ${conditions.replace(/[<>&]/g, (ch) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[ch]))}` : ''}]]</p><p><br></p>`);
+      ownLine();
+    document.execCommand('insertHTML', false, `<p>[[issues:${listKey || key}${conditions ? ` | ${conditions.replace(/[<>&]/g, (ch) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[ch]))}` : ''}]]</p><p><br></p>`);
     }
     return;
   }
@@ -993,6 +1012,7 @@ function formatPage(format) {
     return;
   }
   if (format === 'toc' || format === 'children') {
+    ownLine();
     document.execCommand('insertHTML', false, `<p>[[${format}]]</p>`);
     return;
   }
@@ -1000,12 +1020,14 @@ function formatPage(format) {
   if (format === 'excerpt') {
     // The selected text (or a placeholder) between the excerpt markers.
     const text = escapeHtml(String(getSelection() || '')) || L('다른 페이지에 보일 요약', 'A summary other pages show');
+    ownLine();
     document.execCommand('insertHTML', false, `<p>[[excerpt]]</p><p>${text}</p><p>[[/excerpt]]</p><p><br></p>`);
     return;
   }
   if (format === 'properties') {
     const [name, value] = L(['속성', '값'], ['Property', 'Value']);
     const rows = L([['담당', ''], ['상태', ''], ['기한', '']], [['Owner', ''], ['Status', ''], ['Due', '']]);
+    ownLine();
     document.execCommand('insertHTML', false, `<p>[[properties]]</p><table><thead><tr><th>${name}</th><th>${value}</th></tr></thead><tbody>${rows.map(([key]) => `<tr><td>${key}</td><td>&nbsp;</td></tr>`).join('')}</tbody></table><p>[[/properties]]</p><p><br></p>`);
     return;
   }
@@ -1027,7 +1049,44 @@ function formatPage(format) {
     doc.focus();
     if (linkRange) { const range = getSelection(); range.removeAllRanges(); range.addRange(linkRange); }
     linkRange = null;
+    ownLine();
     document.execCommand('insertHTML', false, `<p>[[${mode}:${escapeHtml(clean)}]]</p><p><br></p>`);
+    return;
+  }
+  // Container blocks (markdown.js): a toggle, two or three columns, a synced block; the embed bar.
+  if (format === 'toggle') {
+    const text = escapeHtml(String(getSelection() || '')) || '<br>';
+    document.execCommand('insertHTML', false, `<details class="toggle" data-toggle="1" open><summary>${L('토글 제목', 'Toggle title')}</summary><div class="toggle-body"><p>${text}</p></div></details><p><br></p>`);
+    return;
+  }
+  if (format === 'columns2' || format === 'columns3') {
+    const count = format === 'columns3' ? 3 : 2;
+    document.execCommand('insertHTML', false, `<div class="columns" data-columns="${count}">${Array.from({ length: count }, (_, at) => `<div class="md-column" data-column="1"><p>${L(`${at + 1}단`, `Column ${at + 1}`)}</p></div>`).join('')}</div><p><br></p>`);
+    return;
+  }
+  if (format === 'synced') {
+    const id = `sb${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+    const text = escapeHtml(String(getSelection() || '')) || L('여러 페이지에 같은 내용으로 보일 글', 'Words that show the same on several pages');
+    document.execCommand('insertHTML', false, `<div class="synced" data-synced="${id}"><p>${text}</p></div><p><br></p>`);
+    toast(L('동기화 블록을 만들었습니다. 다른 페이지에서 "데이터베이스·동기화 블록 넣기"로 이 블록을 넣으세요.', 'Synced block made. Put it in another page with "Insert a database or a synced block".'));
+    return;
+  }
+  if (format === 'embed') {
+    const sel = getSelection();
+    linkRange = sel?.rangeCount ? sel.getRangeAt(0).cloneRange() : null;
+    document.querySelector('.doc-embed-bar')?.removeAttribute('hidden');
+    document.querySelector('#doc-embed-choice')?.focus();
+    return;
+  }
+  if (format === 'embed-apply') {
+    const choice = document.querySelector('#doc-embed-choice')?.value || '';
+    document.querySelector('.doc-embed-bar')?.setAttribute('hidden', '');
+    if (!/^(database|synced-ref):[A-Za-z0-9_-]+$/.test(choice)) return;
+    doc.focus();
+    if (linkRange) { const range = getSelection(); range.removeAllRanges(); range.addRange(linkRange); }
+    linkRange = null;
+    ownLine();
+    document.execCommand('insertHTML', false, `<p>[[${choice}]]</p><p><br></p>`);
     return;
   }
   // Page blocks: a task, a panel (its kind chosen again by pressing again), a status label.
@@ -2801,9 +2860,42 @@ function newExecution(testIds, summary) {
   });
 }
 
+/** What the database screen (ui/database.js) needs from here. A database dialog redraws with each change. */
+const dbApi = {
+  ws: () => ws,
+  ui,
+  actor: () => actor(),
+  canEdit: (page) => canEditPage(page, actor()) && !inArchivedSpace(ws, page),
+  mutate: (fn) => { const held = dbHold(); const ok = mutate(fn); dbRestore(held); return ok; },
+  paint: () => { const held = dbHold(); paint(); dbRestore(held); },
+  repaintModal: () => { const held = dbHold(); paint(); dbRestore(held); },
+  refocus: (selector) => {
+    const box = document.querySelector(selector);
+    if (!box) return;
+    box.focus();
+    const end = box.value?.length ?? 0;
+    try { box.setSelectionRange(end, end); } catch { /* not a text box */ }
+  },
+};
+
+/** Before a repaint: lets an open database dialog draw again, and notes the field in use to come back to it. */
+function dbHold() {
+  const box = document.querySelector('#modal');
+  if (box && String(ui.modal?.kind || '').startsWith('db-')) box.dataset.kind = '';
+  const el = document.activeElement;
+  return el?.dataset?.dbProp ? `[data-db-rec="${el.dataset.dbRec}"][data-db-prop="${el.dataset.dbProp}"]` : '';
+}
+
+function dbRestore(selector) {
+  if (!selector) return;
+  const again = document.querySelector(`#modal ${selector}`) || document.querySelector(selector);
+  if (again && again.tagName !== 'SELECT') again.focus();
+}
+
 function submitModal(form) {
   const modal = ui.modal;
   if (!modal) return;
+  if (submitDatabaseModal(form, dbApi)) return;
   if (modal.kind === 'change-password') { changeMyPassword(form); return; }
   // Export: no undo step, and the planner exports without a project.
   if (modal.kind === 'export-view') {
@@ -3182,8 +3274,9 @@ function runConfirmed() {
 
 function onAction(el) {
   const name = el.dataset.action;
+  if (String(name).startsWith('db-')) { if (ui.pageDirty) flushPageSave(); if (!signedOut(name, el)) handleDatabaseAction(el, dbApi); return; }
   // Leaving the page being written: its repaint is held back only while someone types in it.
-  if (['save-page', 'close-page', 'page-source', 'wiki-edit', 'add-child', 'add-page', 'pick-page-file', 'open-article', 'open-workspace', 'toggle-workspace', 'toggle-page', 'new-workspace'].includes(name) && ['page-doc', 'page-title', 'page-body'].includes(document.activeElement?.id)) document.activeElement.blur();
+  if (['save-page', 'close-page', 'page-source', 'wiki-edit', 'add-child', 'add-page', 'pick-page-file', 'page-look', 'page-set-icon', 'page-set-cover', 'open-article', 'open-workspace', 'toggle-workspace', 'toggle-page', 'new-workspace'].includes(name) && ['page-doc', 'page-title', 'page-body'].includes(document.activeElement?.id)) document.activeElement.blur();
   // Sending or leaving a comment: the comment boxes hold their repaint only while someone types in them.
   if (['search-tab', 'open-hit', 'open-search'].includes(name) && document.activeElement?.id === 'global-search') document.activeElement.blur();
   if (['doc-tab', 'open-doc', 'close-doc', 'save-doc', 'doc-step', 'doc-mode', 'share-doc', 'delete-doc', 'pick-doc-file', 'remove-doc-file', 'go'].includes(name) && ['doc-title', 'doc-body', 'doc-issue'].includes(document.activeElement?.id)) document.activeElement.blur();
@@ -3477,9 +3570,10 @@ function onAction(el) {
   if (name === 'jump') { document.getElementById(el.dataset.target || '')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
   if (name === 'add-blog' || name === 'add-board' || name === 'add-table') {
     const kind = name === 'add-board' ? 'board' : name === 'add-table' ? 'table' : 'blog';
-    const title = kind === 'board' ? L('칠판', 'Board') : kind === 'table' ? L('표', 'Table') : L('새 소식', 'News');
+    const title = kind === 'board' ? L('칠판', 'Board') : kind === 'table' ? L('데이터베이스', 'Database') : L('새 소식', 'News');
     mutate(() => {
       const page = addPage(ws, { spaceId: el.dataset.space || ui.spaceId, kind, title }, actor());
+      if (kind === 'table') startDatabase(ws, page.id, getLanguage() === 'en', actor());
       ui.spaceId = page.spaceId;
       ui.articleId = page.id;
       ui.wikiEdit = kind === 'blog';
@@ -3494,6 +3588,22 @@ function onAction(el) {
       ui.articleId = '';
       ui.view = 'knowledge';
     });
+    return;
+  }
+  // A page's icon and cover (ui/pagelook.js): the picker opens on a tab; choosing saves at once.
+  if (name === 'page-look') {
+    const tab = el.dataset.tab || '';
+    ui.pageLook = tab && !(ui.pageLook?.pageId === el.dataset.id && ui.pageLook.tab === tab && el.classList.contains('page-icon')) ? { pageId: el.dataset.id, tab } : null;
+    paint();
+    if (ui.pageLook?.tab === 'icon') document.querySelector('#page-icon-text')?.focus();
+    return;
+  }
+  if (name === 'page-set-icon' || name === 'page-set-cover') {
+    const value = el.dataset.from ? document.querySelector(`#${el.dataset.from}`)?.value || '' : el.dataset.value || '';
+    if (el.dataset.from && !value.trim()) return;
+    const key = name === 'page-set-icon' ? 'icon' : 'cover';
+    if (mutate(() => updatePage(ws, el.dataset.id, { [key]: value }, actor())) !== false) ui.pageLook = null;
+    paint();
     return;
   }
   if (name === 'open-article') {
@@ -3641,8 +3751,6 @@ function onAction(el) {
   }
   if (name === 'add-shape') { mutate(() => addShape(ws, el.dataset.id, document.querySelector('#shape-text')?.value || '', actor())); return; }
   if (name === 'remove-shape') { mutate(() => removeShape(ws, el.dataset.id, el.dataset.shape, actor())); return; }
-  if (name === 'add-column') { mutate(() => addColumn(ws, el.dataset.id, document.querySelector('#column-name')?.value || '', actor())); return; }
-  if (name === 'add-row') { mutate(() => addRow(ws, el.dataset.id, (document.querySelector('#row-cells')?.value || '').split(','), actor())); return; }
   if (name === 'archive-page') {
     const on = el.dataset.on === '1';
     const id = el.dataset.id;
@@ -4612,7 +4720,11 @@ function onAction(el) {
   if (name === 'report') { if (ui.report !== el.dataset.id) ui.reportGroup = ''; ui.report = el.dataset.id; paint(); return; }
   if (name === 'queue') { ui.queueId = el.dataset.id; paint(); return; }
   if (name === 'epic-filter') { ui.epicId = el.dataset.id || ''; paint(); return; }
-  if (name === 'remove-gadget') { mutate(() => removeGadget(current, el.dataset.id)); return; }
+  if (name === 'remove-gadget') {
+    if (String(el.dataset.board || '').startsWith('mydash:')) mutate(() => removeMyGadget(ws, current.id, actor(), el.dataset.id));
+    else mutate(() => removeGadget(current, el.dataset.id));
+    return;
+  }
   if (name === 'delete-status') { mutate(() => removeStatus(ws, current.id, el.dataset.id, actor())); return; }
   if (name === 'delete-transition') { mutate(() => removeTransition(ws, current.id, el.dataset.id, actor())); return; }
   if (name === 'delete-rule') { mutate(() => deleteRule(ws, current.id, el.dataset.id, actor())); return; }
@@ -4684,6 +4796,7 @@ async function refreshSignInLocks(account = '') {
 
 function onChange(event) {
   const el = event.target;
+  if ((el.closest?.('[data-db], .db-record-modal, [data-db-panel-page]') || el.dataset?.dbPropType !== undefined || el.dataset?.dbAddView !== undefined) && handleDatabaseChange(el, dbApi)) return;
   if (el.id === 'doc-page-mode') {
     // A properties report is chosen by label; the others by page.
     const report = el.value === 'properties-report';
@@ -4897,7 +5010,13 @@ function onChange(event) {
     mutate(() => { current.screen = { create: ['summary', ...fields] }; });
     return;
   }
-  if (el.dataset.choose === 'gadget' && el.value && current) { const [type, filterId] = el.value.split(':'); mutate(() => addGadget(current, type, filterId || '')); return; }
+  if (el.dataset.choose === 'gadget' && el.value && current) {
+    const [type, filterId] = el.value.split(':');
+    if (ui.dashboardScope === 'mine') mutate(() => addMyGadget(ws, current.id, actor(), type, filterId || ''));
+    else mutate(() => addGadget(current, type, filterId || ''));
+    return;
+  }
+  if (el.dataset.choose === 'dashboard-scope') { ui.dashboardScope = el.value === 'mine' ? 'mine' : 'project'; paint(); return; }
   if (el.dataset.bulk === 'status' && el.value && current) {
     const statusId = el.value;
     const ids = [...ui.selected];
@@ -5119,6 +5238,7 @@ function onChange(event) {
 }
 
 function onInput(event) {
+  if (event.target?.closest?.('[data-db], .db-record-modal') && handleDatabaseInput(event.target, dbApi)) return;
   if (event.target?.id === 'nav-ws-name') { ui.wsDraft = event.target.value; return; }
   if (event.target?.id === 'nav-ws-template') { ui.wsTemplate = event.target.value; return; }
   const el = event.target;
@@ -5391,10 +5511,25 @@ function mount() {
     event.preventDefault();
     formatPage(tool.dataset.format);
   });
+  // The editor's "/" menu runs the same commands as its formatting bar; blocks move by their grip.
+  bindSlash({
+    run: (item) => {
+      if (item.format) { formatPage(item.format); return; }
+      const button = document.querySelector(`.doc-toolbar [data-action="${item.action}"]${item.kind ? `[data-kind="${item.kind}"]` : ''}`);
+      if (button) onAction(button);
+    },
+  });
+  bindBlockDrag();
+  // New lines in the editor are paragraphs (not bare divs), so each line is a block of its own.
+  try { document.execCommand('defaultParagraphSeparator', false, 'p'); } catch { /* an engine without it keeps divs */ }
   document.body.addEventListener('keydown', (event) => {
     if (event.target.id === 'nav-ws-name' && event.key === 'Enter') { event.preventDefault(); const button = document.querySelector('[data-action="create-workspace"]'); if (button) onAction(button); return; }
     if (event.target.id === 'nav-ws-name' && event.key === 'Escape') { event.preventDefault(); event.target.blur(); ui.wsCreating = false; ui.wsDraft = ''; paint(); return; }
     if (event.target.id === 'doc-link-url' && event.key === 'Enter') { event.preventDefault(); formatPage('link-apply'); }
+    if (event.target.id === 'page-icon-text' && event.key === 'Enter') { event.preventDefault(); const button = document.querySelector('[data-from="page-icon-text"]'); if (button) onAction(button); return; }
+    if (event.target.closest?.('.look-picker') && event.key === 'Escape') { event.stopPropagation(); ui.pageLook = null; paint(); return; }
+    if (event.target.id === 'doc-embed-choice' && event.key === 'Enter') { event.preventDefault(); formatPage('embed-apply'); }
+    if (event.target.closest?.('.doc-embed-bar') && event.key === 'Escape') { event.stopPropagation(); document.querySelector('.doc-embed-bar')?.setAttribute('hidden', ''); }
     if (event.target.id === 'doc-issue-text' && event.key === 'Enter') { event.preventDefault(); formatPage('issue-apply'); }
     if (event.target.id === 'doc-issue-text' && event.key === 'Escape') { event.stopPropagation(); document.querySelector('.doc-issue-bar')?.setAttribute('hidden', ''); }
     if (event.target.closest?.('.doc-page-bar') && event.key === 'Enter') { event.preventDefault(); formatPage('pagemacro-apply'); }
@@ -5658,6 +5793,33 @@ function mount() {
     const file = event.target.files?.[0];
     event.target.value = '';
     if (file) ingest(await file.text(), null);
+  });
+  // Database boards: a card dragged to another column takes that column's value.
+  document.body.addEventListener('dragstart', (event) => {
+    const card = event.target.closest?.('[data-db-card]');
+    if (!card) return;
+    event.dataTransfer.setData('text/x-db-card', card.dataset.dbCard);
+    event.dataTransfer.effectAllowed = 'move';
+    dbDragged = card;
+    card.classList.add('dragging');
+  });
+  document.body.addEventListener('dragend', () => { dbDragged?.classList.remove('dragging'); dbDragged = null; document.querySelectorAll('.db-col.over').forEach((col) => col.classList.remove('over')); });
+  document.body.addEventListener('dragover', (event) => {
+    const col = dbDragged && event.target.closest?.('[data-db-group]');
+    if (!col) return;
+    event.preventDefault();
+    document.querySelectorAll('.db-col.over').forEach((other) => other !== col && other.classList.remove('over'));
+    col.classList.add('over');
+  });
+  document.body.addEventListener('drop', (event) => {
+    const col = dbDragged && event.target.closest?.('[data-db-group]');
+    if (!col) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const card = dbDragged;
+    dbDragged = null;
+    col.classList.remove('over');
+    if (!signedOut('drop')) dropOnGroup(card, col, dbApi);
   });
   // Files dropped on a page's file area join that page's file list.
   document.body.addEventListener('dragover', (event) => {

@@ -2,9 +2,11 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { setLanguage } from '../../src/i18n.js';
 import { exampleWorkspace } from '../../src/domain/examples.js';
-import { addGadget, bulkChange, cardColorOf, setBoardCardColor, setWatching, upgradeWorkspace } from '../../src/domain/store.js';
+import { addGadget, addMyGadget, bulkChange, cardColorOf, myDashboard, removeMyGadget, saveFilter, setBoardCardColor, setWatching, upgradeWorkspace } from '../../src/domain/store.js';
 import { renderView } from '../../src/ui/pages.js';
 import { SPACE_TEMPLATES, addSpace, pagesIn } from '../../src/domain/wiki.js';
+import { exportFor } from '../../src/domain/export/views.js';
+import { guardSave, viewFor } from '../../server/guard.mjs';
 
 const NOW = Date.parse('2026-12-08T09:00:00Z');
 
@@ -148,5 +150,65 @@ describe('Filter-results gadget', () => {
     project.filters = project.filters.filter((item) => item.id !== filter.id);
     const gone = renderView({ ws, project, user: user('u1'), ui: { view: 'dashboard', screenFind: {} }, settings: { language: 'en' }, now: NOW });
     assert.match(gone, /The filter is gone/);
+  });
+});
+
+describe('Exporting a filtered issue list', () => {
+  test('the export holds the issues the list shows, with the conditions as its subtitle', () => {
+    setLanguage('en');
+    const { ws, project, user } = workspace();
+    const base = { ws, project, user: user('u1'), lang: 'en', now: NOW };
+    const all = exportFor({ ...base, ui: { view: 'issues' } }).blocks[0].rows.length;
+    const bugs = project.issues.filter((issue) => issue.typeId === 'bug').length;
+    assert.ok(bugs > 0 && bugs < all);
+    const doc = exportFor({ ...base, ui: { view: 'issues', issueFilters: { [project.id]: { conditions: { type: ['bug'] } } } } });
+    assert.equal(doc.blocks[0].rows.length, bugs);
+    assert.match(doc.subtitle, /Bug/);
+  });
+});
+
+describe('Personal dashboards', () => {
+  test('each person keeps an own dashboard per project, with private filters, that nobody else sees', () => {
+    setLanguage('en');
+    const { ws, project, user } = workspace();
+    assert.equal(myDashboard(ws, project.id, 'u2'), null);
+    const shared = project.dashboard.length;
+    addMyGadget(ws, project.id, 'u2', 'mine');
+    const filter = saveFilter(ws, project.id, { name: 'My bugs', conditions: { type: ['bug'] } }, 'u2');
+    addMyGadget(ws, project.id, 'u2', 'filter', filter.id);
+    assert.throws(() => addMyGadget(ws, project.id, 'u3', 'filter', filter.id), /not-found/, 'another person cannot use a private filter');
+    assert.throws(() => addMyGadget(ws, project.id, 'u2', 'nonsense'), /not-found/);
+    assert.equal(myDashboard(ws, project.id, 'u2').gadgets.length, 2);
+    assert.equal(project.dashboard.length, shared, 'the project dashboard is untouched');
+
+    const ui = (scope) => ({ view: 'dashboard', dashboardScope: scope, screenFind: {} });
+    const html = renderView({ ws, project, user: user('u2'), ui: ui('mine'), settings: { language: 'en' }, now: NOW });
+    assert.match(html, /Filter results: My bugs/);
+    assert.match(html, /data-board="mydash:/);
+    assert.match(renderView({ ws, project, user: user('u3'), ui: ui('mine'), settings: { language: 'en' }, now: NOW }), /My dashboard has no gadgets/);
+
+    // The data service: u3 never receives u2's dashboard, and a save by u3 cannot drop it.
+    assert.equal(viewFor(ws, 'u3').dashboards.length, 0);
+    const saved = viewFor(ws, 'u3');
+    const next = guardSave(ws, saved, 'u3');
+    assert.equal(next.dashboards.filter((item) => item.userId === 'u2').length, 1);
+
+    removeMyGadget(ws, project.id, 'u2', myDashboard(ws, project.id, 'u2').gadgets[0].id);
+    assert.equal(myDashboard(ws, project.id, 'u2').gadgets.length, 1);
+  });
+});
+
+describe('Page save buttons', () => {
+  test('a page being written has Save at its top and its bottom; a reader sees neither', () => {
+    setLanguage('en');
+    const { ws, user } = workspace();
+    const page = ws.articles.find((item) => item.kind === 'page' && !item.trashed);
+    const ui = { view: 'knowledge', spaceId: page.spaceId, articleId: page.id, screenFind: {} };
+    const writing = renderView({ ws, project: ws.projects[0], user: user(page.authorId || 'u1'), ui, settings: { language: 'en' }, now: NOW });
+    assert.equal((writing.match(/data-action="save-page"/g) || []).length, 2);
+    assert.match(writing, /class="doc-save-bar"/);
+    const preview = renderView({ ws, project: ws.projects[0], user: user(page.authorId || 'u1'), ui: { ...ui, pageView: 'read' }, settings: { language: 'en' }, now: NOW });
+    assert.equal((preview.match(/data-action="save-page"/g) || []).length, 1, 'preview keeps only the top Save');
+    assert.doesNotMatch(preview, /doc-save-bar/);
   });
 });

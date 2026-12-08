@@ -21,6 +21,7 @@ import { methodChecks } from './teams.js';
 import { databaseSettings } from './start.js';
 import { docTemplatePicker } from './extra.js';
 import { linkPicker } from './projectdocs.js';
+import { databaseModal } from './database.js';
 
 function item(action, glyph, label, extra = '', keys = '') {
   return `<button type="button" data-action="${action}" ${extra}>${icon(glyph)}<span>${label}</span>${keys ? `<kbd>${keys}</kbd>` : ''}</button>`;
@@ -595,6 +596,7 @@ export function renderModal(ctx) {
     return `<div class="modal-back"><form class="modal palette">${heading('search', L('이슈로 이동', 'Go to an issue'))}<input id="palette-search" data-palette="search" value="${esc(modal.query || '')}" placeholder="${esc(L('키 또는 요약', 'Key or summary'))}">${paletteItems(ctx, modal.query || '')}</form></div>`;
   }
   if (modal.kind === 'participants') return participantsDialog(ctx, modal);
+  if (String(modal.kind).startsWith('db-')) return databaseModal(ctx);
   if (modal.kind === 'page-template') return templatePicker(ctx);
   if (modal.kind === 'doc-template') return docTemplatePicker(ctx);
   if (modal.kind === 'doc-link' && ctx.project) return linkPicker(ctx);

@@ -92,6 +92,8 @@ function hiddenRules(ws, userId) {
   rules.push({ path: (w) => w.documents, set: (w, list) => { w.documents = list; }, hidden: (doc) => !canSeeDocument(ws, doc, userId) });
   rules.push({ path: (w) => w.inbox, set: (w, list) => { w.inbox = list; }, hidden: (item) => Boolean(item.userId) && item.userId !== userId });
   rules.push({ path: (w) => w.notices, set: (w, list) => { w.notices = list; }, hidden: (item) => Boolean(item.userId) && item.userId !== userId });
+  // Personal dashboards belong to their owner alone.
+  rules.push({ path: (w) => w.dashboards, set: (w, list) => { w.dashboards = list; }, hidden: (item) => item.userId !== userId });
   for (const project of ws.projects || []) {
     const hidden = hiddenIssueIds(ws, project, userId);
     const find = (w) => (w.projects || []).find((item) => item.id === project.id);

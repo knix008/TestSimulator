@@ -15,7 +15,7 @@ import { visibleDocuments } from '../domain/documents.js';
 import { noticeChecked } from '../domain/notices.js';
 import { allowed, isWorkspaceAdmin, orderedProjects, participatesIn, projectAncestors } from '../domain/permissions.js';
 import { canReadPage } from '../domain/wiki.js';
-import { activeSprint, canDeleteProject, cardColorOf, CARD_COLOR_MODES, findIssue, movesFrom, projectLabels, visibleFilters } from '../domain/store.js';
+import { activeSprint, canDeleteProject, cardColorOf, CARD_COLOR_MODES, findIssue, movesFrom, myDashboard, projectLabels, visibleFilters } from '../domain/store.js';
 import { projectMethods, teamOfProject } from '../domain/teams.js';
 import { methodChecks, teamsView, teamView } from './teams.js';
 import { dateInputValue, formatDuration } from '../domain/util.js';
@@ -380,12 +380,16 @@ function dashboard(ctx) {
   const project = ctx.project;
   // Gadgets are cards: move, resize and enlarge them; × removes the gadget (cardgrid.js).
   const gadgetGlyph = { mine: 'user', sprint: 'play', statusPie: 'workflow', priorityPie: 'flag', activity: 'bolt', created: 'plus', filter: 'filter' };
-  const gadgets = project.dashboard || [];
-  const cards = gadgets.length ? cardGrid(ctx, `dashboard:${project.id}`, gadgets.map((gadget) => ({ id: gadget.id, glyph: gadgetGlyph[gadget.type], title: gadgetTitle(ctx, gadget), w: ['statusPie', 'priorityPie'].includes(gadget.type) ? 4 : 6, h: 9, closeAction: 'remove-gadget', body: gadgetBody(ctx, gadget) }))) : '';
+  // Two dashboards: the project's, shared by everyone, and the person's own ("My dashboard").
+  const mine = ctx.ui.dashboardScope === 'mine';
+  const gadgets = mine ? (myDashboard(ctx.ws, project.id, ctx.user?.id)?.gadgets || []) : (project.dashboard || []);
+  const scope = `<select data-choose="dashboard-scope" title="${esc(L('과제 대시보드는 모두가 함께 보고, 내 대시보드는 나만 봅니다.', 'Everyone shares the project dashboard; only you see My dashboard.'))}"><option value="project"${mine ? '' : ' selected'}>${esc(L('과제 대시보드', 'Project dashboard'))}</option><option value="mine"${mine ? ' selected' : ''}>${esc(L('내 대시보드', 'My dashboard'))}</option></select>`;
+  const cards = gadgets.length ? cardGrid(ctx, `${mine ? 'mydash' : 'dashboard'}:${project.id}`, gadgets.map((gadget) => ({ id: gadget.id, glyph: gadgetGlyph[gadget.type], title: gadgetTitle(ctx, gadget), w: ['statusPie', 'priorityPie'].includes(gadget.type) ? 4 : 6, h: 9, closeAction: 'remove-gadget', body: gadgetBody(ctx, gadget) }))) : '';
   // A filter-results gadget is one per saved filter: the choice lists the filters the user can see.
   const filters = visibleFilters(project, ctx.user?.id);
   const choices = `<option value="">${esc(L('가젯 추가', 'Add a gadget'))}</option>${GADGETS.filter((item) => item.id !== 'filter').map((item) => `<option value="${esc(item.id)}">${esc(nameOf(item))}</option>`).join('')}${filters.length ? `<optgroup label="${esc(L('필터 결과', 'Filter results'))}">${filters.map((filter) => `<option value="filter:${esc(filter.id)}">${esc(nameOf(filter))}</option>`).join('')}</optgroup>` : ''}`;
-  return `<div class="page">${pageHead(L('대시보드', 'Dashboard'), `<select data-choose="gadget">${choices}</select>`, 'dashboard')}${cards || empty(L('가젯이 없습니다.', 'There are no gadgets.'))}</div>`;
+  const none = mine ? L('내 대시보드에 가젯이 없습니다. 가젯 추가에서 고르세요.', 'My dashboard has no gadgets. Pick one from Add a gadget.') : L('가젯이 없습니다.', 'There are no gadgets.');
+  return `<div class="page">${pageHead(L('대시보드', 'Dashboard'), `${scope}<select data-choose="gadget">${choices}</select>`, 'dashboard')}${cards || empty(none)}</div>`;
 }
 
 function gadgetTitle(ctx, gadget) {

@@ -4,6 +4,7 @@ import { deliver, inboxPush, setNotice } from './notices.js';
 import { canSeeSpace, companySpace, teamSpace } from './teams.js';
 import { linkingProjects, readableThroughProject } from './links.js';
 import { SPACE_TEMPLATES, spaceTemplateById, templateBody, templateById } from './page-templates.js';
+import { addProp, addRecord, ensureDatabase } from './database.js';
 import { nowIso, uid } from './util.js';
 
 function projectOf(ws, projectId) {
@@ -18,6 +19,39 @@ function homeSpace(ws, projectId) {
   const project = projectOf(ws, projectId);
   const team = project?.teamId ? (ws.teams || []).find((item) => item.id === project.teamId) : null;
   return team ? teamSpace(ws, team) : companySpace(ws);
+}
+
+/** A page's cover: one of these colour bands, or "file:ID" for one of the page's own pictures. */
+export const PAGE_COVERS = {
+  dawn: 'linear-gradient(120deg, #ff9a8b 0%, #ff6a88 55%, #ff99ac 100%)',
+  ocean: 'linear-gradient(120deg, #2193b0 0%, #6dd5ed 100%)',
+  forest: 'linear-gradient(120deg, #134e5e 0%, #71b280 100%)',
+  dusk: 'linear-gradient(120deg, #41295a 0%, #2f0743 100%)',
+  sand: 'linear-gradient(120deg, #f6d365 0%, #fda085 100%)',
+  mint: 'linear-gradient(120deg, #a8edea 0%, #fed6e3 100%)',
+  sky: 'linear-gradient(120deg, #89f7fe 0%, #66a6ff 100%)',
+  slate: 'linear-gradient(120deg, #434343 0%, #8e9eab 100%)',
+  lilac: 'linear-gradient(120deg, #c471f5 0%, #fa71cd 100%)',
+  lime: 'linear-gradient(120deg, #d4fc79 0%, #96e6a1 100%)',
+  ember: 'linear-gradient(120deg, #f12711 0%, #f5af19 100%)',
+  paper: 'linear-gradient(120deg, #fdfbfb 0%, #ebedee 100%)',
+};
+
+/** A page icon: one emoji or a few letters, no markup. */
+export function cleanIcon(value) {
+  const text = String(value || '').replace(/[<>"'&\\\n\r\t]/g, '').trim();
+  if (!text) return '';
+  const parts = typeof Intl !== 'undefined' && Intl.Segmenter ? [...new Intl.Segmenter().segment(text)].map((part) => part.segment) : [...text];
+  return parts.slice(0, 2).join('').slice(0, 16);
+}
+
+/** A page cover: a known colour band, a picture of its own ("file:ID"), or none. */
+export function cleanCover(value, page = null) {
+  const text = String(value || '').trim();
+  if (Object.hasOwn(PAGE_COVERS, text)) return text;
+  const file = /^file:([A-Za-z0-9_-]+)$/.exec(text);
+  if (file && (!page || (page.attachments || []).some((item) => item.id === file[1] && /^image\//.test(item.mime || '')))) return text;
+  return '';
 }
 
 function normalize(page) {
@@ -41,8 +75,10 @@ function normalize(page) {
   page.editorId = page.editorId || '';
   page.editorAt = page.editorAt || '';
   page.shapes = Array.isArray(page.shapes) ? page.shapes : [];
-  page.columns = Array.isArray(page.columns) ? page.columns : [];
-  page.rows = Array.isArray(page.rows) ? page.rows : [];
+  page.icon = cleanIcon(page.icon);
+  page.cover = cleanCover(page.cover);
+  // A table page is a database (database.js); its older columns and rows are carried into it once.
+  if (page.kind === 'table') ensureDatabase(page);
   return page;
 }
 
@@ -389,6 +425,12 @@ export function updatePage(ws, pageId, patch, actorId, { coalesce = false } = {}
     tellMentioned(ws, page, mentionsIn(ws, body).filter((id) => !before.has(id)), actorId, 'page');
   }
   if (patch.published != null) page.published = Boolean(patch.published);
+  if (patch.icon != null) page.icon = cleanIcon(patch.icon);
+  if (patch.cover != null) {
+    const cover = cleanCover(patch.cover, page);
+    if (patch.cover && !cover) throw new Error('cover-unknown');
+    page.cover = cover;
+  }
   if (patch.restricted != null) {
     if (page.authorId !== actorId) throw new Error('permission');
     page.restricted = Boolean(patch.restricted);
@@ -646,7 +688,7 @@ export function copyPage(ws, pageId, actorId, options = {}) {
       labels: [...(source.labels || [])],
       status: 'draft',
     }, actorId);
-    if (source.kind === 'table') { copy.columns = deep(source.columns); copy.rows = deep(source.rows); }
+    if (source.kind === 'table') { copy.db = deep(source.db); ensureDatabase(copy); }
     if (source.kind === 'board') copy.shapes = deep(source.shapes);
     return copy;
   };
@@ -723,6 +765,7 @@ export function removePageFile(ws, pageId, fileId, actorId) {
   const page = mustPage(ws, pageId);
   if (!canEditPage(page, actorId)) throw new Error('permission');
   page.attachments = page.attachments.filter((item) => item.id !== fileId);
+  if (page.cover === `file:${fileId}`) page.cover = '';
 }
 
 export function addShape(ws, pageId, text, actorId) {
@@ -741,24 +784,24 @@ export function removeShape(ws, pageId, shapeId, actorId) {
   page.shapes = page.shapes.filter((item) => item.id !== shapeId);
 }
 
+/** A text property on a database page (see database.js for every kind). */
 export function addColumn(ws, pageId, name, actorId) {
   const page = mustPage(ws, pageId);
   if (page.kind !== 'table' || !canEditPage(page, actorId)) throw new Error('permission');
-  const label = String(name || '').trim();
-  if (!label) throw new Error('name-required');
-  if (page.columns.includes(label)) throw new Error('duplicate-key');
-  page.columns.push(label);
-  page.updated = nowIso();
+  addProp(ws, pageId, { name, type: 'text' }, actorId);
   return page;
 }
 
+/** A record on a database page from cells in property order (or by property name). */
 export function addRow(ws, pageId, cells, actorId) {
   const page = mustPage(ws, pageId);
   if (page.kind !== 'table' || !canEditPage(page, actorId)) throw new Error('permission');
-  const row = {};
-  page.columns.forEach((column, index) => { row[column] = String(cells[index] ?? cells[column] ?? '').trim(); });
-  page.rows.push(row);
-  page.updated = nowIso();
+  const values = {};
+  page.db.props.forEach((prop, index) => {
+    const given = Array.isArray(cells) ? cells[index] : (cells?.[prop.name] ?? cells?.[prop.id]);
+    if (given !== undefined) values[prop.id] = String(given).trim();
+  });
+  addRecord(ws, pageId, values, actorId);
   return page;
 }
 
@@ -838,11 +881,42 @@ export function propertiesReport(ws, label, userId, fromPage = null) {
 
 const tableCell = (text) => String(text ?? '').replace(/\|/g, '\\|').replace(/\n/g, ' ');
 
+/** The original of a synced block: the page that holds [[synced:ID]] … [[/synced]] and the text inside. */
+export function syncedBlock(ws, id, userId = '') {
+  const open = `[[synced:${id}]]`;
+  for (const page of ws.articles || []) {
+    if (page.trashed || !String(page.body || '').includes(open)) continue;
+    if (userId && !canReadPage(ws, page, userId)) continue;
+    const body = String(page.body).replace(/\r\n/g, '\n');
+    const start = body.indexOf(open) + open.length;
+    const end = body.indexOf('[[/synced]]', start);
+    return { page, text: (end < 0 ? body.slice(start) : body.slice(start, end)).trim() };
+  }
+  return null;
+}
+
+/** Every synced block the person can read: its id, its page and its first line (for the insert picker). */
+export function syncedBlocks(ws, userId = '') {
+  const found = [];
+  for (const page of ws.articles || []) {
+    if (page.trashed || (userId && !canReadPage(ws, page, userId))) continue;
+    for (const match of String(page.body || '').matchAll(/\[\[synced:([A-Za-z0-9_-]+)\]\]\s*\n+([^\n]*)/g)) {
+      found.push({ id: match[1], page, first: match[2].replace(/[#*>`[\]]/g, '').trim().slice(0, 60) });
+    }
+  }
+  return found;
+}
+
 export function expandPage(ws, page, userId = '') {
   const source = String(page.body || '').replace(/\r\n/g, '\n');
   const pages = (ws.articles || []).filter((item) => item.spaceId === page.spaceId && !item.trashed);
   const heads = source.split('\n').filter((line) => /^#{1,6}\s+/.test(line)).map((line) => `- ${line.replace(/^#+\s+/, '')}`);
   let body = source.replace(/\[\[toc\]\]/gi, heads.join('\n'));
+  // A synced block's copies show the original as it is now (or a note when the reader cannot see it).
+  body = body.replace(/^\s*\[\[synced-ref:([A-Za-z0-9_-]+)\]\]\s*$/gim, (_match, id) => {
+    const found = syncedBlock(ws, id, userId);
+    return found ? `[[synced:${id}]]\n\n${found.text}\n\n[[/synced]]` : `[[synced-missing:${id}]]`;
+  });
   body = body.replace(/\[\[children\]\]/gi, () => pages.filter((item) => item.parentId === page.id && (!userId || canReadPage(ws, item, userId))).map((item) => `- [[page:${item.id}]]`).join('\n'));
   // Another page's text goes in without its own macros (no page pulls in a page that pulls it in).
   const plain = (text) => String(text || '').replace(/\r\n/g, '\n').replace(/\[\[(?:excerpt-include|include|properties-report):[^\]]*\]\]/gi, '').replace(/\[\[\/?(?:excerpt|properties)\]\]/gi, '');

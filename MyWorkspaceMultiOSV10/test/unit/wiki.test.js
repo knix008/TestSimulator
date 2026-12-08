@@ -82,10 +82,11 @@ describe('Wiki', () => {
     addShape(ws, board.id, 'Idea', 'u1');
     assert.equal(board.shapes[0].text, 'Idea');
     const table = addPage(ws, { spaceId: space.id, kind: 'table', title: 'List' }, 'u1');
-    addColumn(ws, table.id, 'Name', 'u1');
-    addRow(ws, table.id, ['Ada'], 'u1');
-    assert.equal(table.rows[0].Name, 'Ada');
-    assert.throws(() => addColumn(ws, table.id, 'Name', 'u1'), /duplicate-key/);
+    addColumn(ws, table.id, 'City', 'u1');
+    addRow(ws, table.id, ['Ada', 'Seoul'], 'u1');
+    const [name, city] = table.db.props;
+    assert.deepEqual([table.db.records[0].values[name.id], table.db.records[0].values[city.id]], ['Ada', 'Seoul']);
+    assert.throws(() => addColumn(ws, table.id, 'City', 'u1'), /duplicate-key/);
   });
 test('makes a workspace from a name alone and keys it automatically', () => {
     const ws = blankWorkspace();

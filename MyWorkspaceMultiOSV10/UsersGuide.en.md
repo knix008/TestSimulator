@@ -214,6 +214,44 @@ A page opens **ready to write** and **saves itself** (Ctrl+S saves at once). **P
 
 A page you read through a project's link (when you are not one of its workspace's people) opens read-only, with "You read this page through a project's link" at the top.
 
+### Blocks and the / menu
+
+Type `/` on an empty line or before a word to open **Insert a block**. What you type next narrows the list (`/to`, `/toggle`); pick with the arrow keys and Enter, close with Esc. The commands are the same as the format bar's buttons.
+
+![The / menu and a page cover](assets/guide/page-slash.en.jpg)
+
+| Block | What it does |
+|---|---|
+| To-do | Click its box to mark it done; that is saved even from the reading view |
+| Toggle | A block that folds and unfolds when its title is clicked |
+| Callout (panel) | An info, note, tip, warning or error box; press its button again to change the kind |
+| Two columns · Three columns | Columns side by side, each holding any blocks |
+| Synced block | Written once, shown the same on several pages; changing the original changes them all |
+| Linked database or synced block | Puts another database's views, or another page's synced block, into this page |
+| Table of contents · Child pages · Issues · Include a page · Mention · Image · File | The same as the format bar's buttons of that name |
+
+- **Moving blocks**: while writing, a six-dot grip shows to the left of the block under the pointer. Drag it; a blue line shows where the block will land.
+- **Synced blocks**: the format bar's synced block button turns the selected text into one; on another page choose it with **Insert a database or a synced block**. There the original's current text shows (people who cannot see the original get a note).
+
+### Icon and cover
+
+Above the title, **Add icon** picks an emoji (or letters you type) and **Add cover** picks one of 12 colour bands or a picture uploaded to this page. The icon also shows in the page tree on the left and on child page cards. Hover over a cover for **Change cover** and **Remove cover**. A choice is saved at once; only people who may edit the page can change it.
+
+### Databases
+
+**Database** on a workspace's home page makes a page of records (rows) with typed properties (columns). It starts with Name, Status, Tags and Date properties and Table, Board and Calendar views.
+
+![A database's table view](assets/guide/database.en.jpg)
+
+- **Property types**: title, text, number, select, multi-select, status, date, person, checkbox, URL, email, phone, relation, rollup, formula, created time, created by, last edited time and last edited by.
+- **Views**: table, board (grouped by a select, status or person; drag cards between groups), calendar, gallery, list and timeline. Each view keeps its own **filters**, **sorts**, shown **properties**, grouping and date property.
+- **Opening a record**: click a record's title or open button for a window with all its properties and a body of its own.
+- **Relations and rollups**: a relation links records of another database (a two-way relation also shows on the other side). A rollup sums up the linked records' property: count, sum, average, minimum, maximum and more.
+- **Formulas**: compute a value from other properties, such as `prop("Price") * prop("Quantity")`, with functions like `if`, `concat`, `round`, `dateAdd`, `dateBetween` and `formatDate`. Renaming a property renames it in formulas too.
+- **In other pages**: choose a database with **Insert a database or a synced block** while writing; the page then shows its views, changeable there by people who may edit the database.
+
+![A database inside a page](assets/guide/page-embed.en.jpg)
+
 ### Comments, files and writing together
 
 - Write under **Comments** and press Ctrl+Enter; reply to any comment.
@@ -373,7 +411,7 @@ The toolbar's **Chatting** button opens MyWorkspace Chatting: talk with one or m
 
 ## Reviewing the work
 
-**Dashboard**: add or remove gadgets (my issues, activity, sprint, distribution, created vs resolved, filter results). Under **Filter results** in **Add a gadget**, pick a saved filter for a gadget that shows up to eight of its issues; **See all N issues** at its foot applies the filter to the issue list. Move a gadget card with its three lines (≡) and resize it with the triangle of dots in its corner.
+**Dashboard**: add or remove gadgets (my issues, activity, sprint, distribution, created vs resolved, filter results). Under **Filter results** in **Add a gadget**, pick a saved filter for a gadget that shows up to eight of its issues; **See all N issues** at its foot applies the filter to the issue list. The first choice switches between the **Project dashboard** and **My dashboard**: everyone in the project shares the first; the second is yours alone in each project, so its gadgets may use your private filters. Move a gadget card with its three lines (≡) and resize it with the triangle of dots in its corner.
 
 ![The dashboard](assets/guide/dashboard.en.jpg)
 

@@ -137,8 +137,8 @@ describe('Copying a page with the pages under it', () => {
     const partCopy = kids.find((page) => page.title === 'Part');
     assert.deepEqual(ws.articles.filter((page) => page.parentId === partCopy.id).map((page) => page.title), ['Detail']);
     const tableCopy = kids.find((page) => page.title === 'Numbers');
-    assert.equal(tableCopy.rows.length, table.rows.length);
-    assert.notEqual(tableCopy.rows, table.rows, 'rows are copied, not shared');
+    assert.equal(tableCopy.db.records.length, table.db.records.length);
+    assert.notEqual(tableCopy.db.records, table.db.records, 'records are copied, not shared');
     const plain = copyPage(ws, top.id, 'u1');
     assert.equal(plain.title, 'Guide copy');
     assert.equal(ws.articles.filter((page) => page.parentId === plain.id).length, 0);

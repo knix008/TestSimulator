@@ -5,7 +5,7 @@
 // never goes through the live DOM, and anything outside the subset is kept as its text.
 
 const VOID = new Set(['br', 'img', 'hr', 'input', 'meta', 'link', 'col', 'wbr']);
-const BLOCK = new Set(['p', 'div', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'ul', 'ol', 'li', 'blockquote', 'pre', 'table', 'thead', 'tbody', 'tr', 'td', 'th', 'hr', 'section', 'article', 'header', 'footer', 'figure']);
+const BLOCK = new Set(['p', 'div', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'ul', 'ol', 'li', 'blockquote', 'pre', 'table', 'thead', 'tbody', 'tr', 'td', 'th', 'hr', 'section', 'article', 'header', 'footer', 'figure', 'details', 'summary']);
 const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', '#39': "'" };
 
 function decode(text) {
@@ -196,6 +196,20 @@ function blocks(nodes, out) {
       blocks(node.children, inner);
       const text = inner.join('\n').split('\n').filter((line) => line.trim());
       if (text.length) out.push(text.map((line) => `> ${line.replace(/^>\s?/, '')}`).join('\n'));
+    } else if (tag === 'details') {
+      // A toggle: its title line, what is inside, and the closing marker (markdown.js reads them back).
+      const summary = (node.children || []).find((child) => child.tag === 'summary');
+      const title = summary ? inline(summary.children).replace(/\n+/g, ' ').trim() : '';
+      const inner = [];
+      blocks((node.children || []).filter((child) => child !== summary), inner);
+      out.push([`[[toggle]] ${title}`.trimEnd(), ...inner, '[[/toggle]]'].join('\n\n'));
+    } else if (tag === 'div' && node.attrs?.['data-columns'] !== undefined) {
+      const columns = (node.children || []).filter((child) => child.tag === 'div').map((child) => { const inner = []; blocks(child.children, inner); return inner.join('\n\n'); });
+      if (columns.length) out.push(['[[columns]]', columns.join('\n\n[[column]]\n\n'), '[[/columns]]'].filter((part) => part !== '').join('\n\n'));
+    } else if (tag === 'div' && /^[A-Za-z0-9_-]+$/.test(String(node.attrs?.['data-synced'] || ''))) {
+      const inner = [];
+      blocks(node.children, inner);
+      out.push([`[[synced:${node.attrs['data-synced']}]]`, ...inner, '[[/synced]]'].join('\n\n'));
     } else if (tag === 'div' && node.attrs?.['data-panel']) {
       const kind = String(node.attrs['data-panel']).toUpperCase();
       const inner = [];

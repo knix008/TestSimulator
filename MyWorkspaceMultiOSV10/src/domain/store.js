@@ -1,6 +1,6 @@
 import { toggleReactionOn } from './reactions.js';
 import { applyRules } from './automation.js';
-import { boardsFor, defaultFilters, defaultGadgets, defaultQueues, freshCatalog, ROLES } from './catalog.js';
+import { boardsFor, defaultFilters, defaultGadgets, defaultQueues, freshCatalog, GADGETS, ROLES } from './catalog.js';
 import { deliver, setNotice, upgradeNotices } from './notices.js';
 import { wouldCycle } from './dependencies.js';
 import { allowed, isWorkspaceAdmin, rolesOf } from './permissions.js';
@@ -135,6 +135,7 @@ export function upgradeWorkspace(data) {
   ws.users = Array.isArray(ws.users) ? ws.users : [];
   ws.groups = Array.isArray(ws.groups) ? ws.groups : [];
   ws.projects = Array.isArray(ws.projects) ? ws.projects : [];
+  ws.dashboards = Array.isArray(ws.dashboards) ? ws.dashboards.filter((item) => item && item.userId && item.projectId && Array.isArray(item.gadgets)) : [];
   if (!ws.users.length) {
     const admin = { id: uid('u'), name: '관리자', login: 'admin', email: '', active: true, admin: true, passwordHash: ADMIN_PASSWORD };
     ws.users.push(admin);
@@ -347,6 +348,7 @@ export function deleteProject(ws, projectId, actorId) {
   ws.projects = ws.projects.filter((item) => item.id !== project.id);
   const mine = (item) => item?.projectId === project.id;
   if (Array.isArray(ws.approvals)) ws.approvals = ws.approvals.filter((item) => !mine(item));
+  if (Array.isArray(ws.dashboards)) ws.dashboards = ws.dashboards.filter((item) => !mine(item));
   if (Array.isArray(ws.notices)) ws.notices = ws.notices.filter((item) => !(item.scope === 'project' && item.targetId === project.id) && !mine(item));
   if (ws.activeProjectId === project.id) ws.activeProjectId = ws.projects.find((item) => !item.archived)?.id || ws.projects[0]?.id || null;
   return project;
@@ -1067,18 +1069,46 @@ export function cardColorOf(ws, project, issue, mode) {
   return '';
 }
 
-/** Adds a gadget; a filter-results gadget names one of the project's saved filters. */
+/** A new gadget of a known kind; a filter-results gadget names one of the saved filters in `filters`. */
+function makeGadget(type, filterId, filters) {
+  if (!GADGETS.some((item) => item.id === type)) throw new Error('not-found');
+  if (type !== 'filter') return { id: uid('g'), type };
+  if (!(filters || []).some((item) => item.id === filterId)) throw new Error('not-found');
+  return { id: uid('g'), type, filterId };
+}
+
+/** Adds a gadget to the project's dashboard, the one everybody in the project sees. */
 export function addGadget(project, type, filterId = '') {
-  if (type === 'filter') {
-    if (!(project.filters || []).some((item) => item.id === filterId)) throw new Error('not-found');
-    project.dashboard.push({ id: uid('g'), type, filterId });
-    return;
-  }
-  project.dashboard.push({ id: uid('g'), type });
+  project.dashboard.push(makeGadget(type, filterId, project.filters));
 }
 
 export function removeGadget(project, gadgetId) {
   project.dashboard = project.dashboard.filter((item) => item.id !== gadgetId);
+}
+
+/**
+ * A person's own dashboard for one project (ws.dashboards: { id, userId, projectId, gadgets }), or null before
+ * the first gadget. Only its owner sees it (the data service hides the others'); its filter gadgets may use the
+ * owner's private filters.
+ */
+export function myDashboard(ws, projectId, userId) {
+  return (ws.dashboards || []).find((item) => item.userId === userId && item.projectId === projectId) || null;
+}
+
+export function addMyGadget(ws, projectId, userId, type, filterId = '') {
+  const project = mustProject(ws, projectId);
+  if (!userId) throw new Error('permission');
+  const gadget = makeGadget(type, filterId, visibleFilters(project, userId));
+  ws.dashboards = Array.isArray(ws.dashboards) ? ws.dashboards : [];
+  let board = myDashboard(ws, projectId, userId);
+  if (!board) { board = { id: uid('db'), userId, projectId, gadgets: [] }; ws.dashboards.push(board); }
+  board.gadgets.push(gadget);
+  return gadget;
+}
+
+export function removeMyGadget(ws, projectId, userId, gadgetId) {
+  const board = myDashboard(ws, projectId, userId);
+  if (board) board.gadgets = board.gadgets.filter((item) => item.id !== gadgetId);
 }
 
 export function addStatus(ws, projectId, input, actorId) {
