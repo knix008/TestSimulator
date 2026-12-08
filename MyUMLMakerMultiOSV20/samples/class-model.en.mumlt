@@ -1,0 +1,318 @@
+{
+ "format": "myumlmaker",
+ "version": 1,
+ "kind": "template",
+ "saved": "2026-11-07T11:55:10.962Z",
+ "project": {
+  "_type": "Project",
+  "_id": "AAAAAAG13NTyG0AlC4pJEgZv",
+  "name": "New Project",
+  "author": "",
+  "company": "",
+  "copyright": "",
+  "version": "1.0",
+  "documentation": "",
+  "ownedElements": [
+   {
+    "_type": "UMLModel",
+    "_id": "AAAAAAG13NTyG0AP4zWdjY2o",
+    "name": "Model",
+    "visibility": "public",
+    "_parent": {
+     "$ref": "AAAAAAG13NTyG0AlC4pJEgZv"
+    },
+    "ownedElements": [
+     {
+      "_type": "UMLClassDiagram",
+      "_id": "AAAAAAG13NTyG1A9K1rN2FSP",
+      "name": "ClassDiagram1",
+      "defaultDiagram": true,
+      "ownedViews": [
+       {
+        "_type": "UMLClassView",
+        "_id": "AAAAAAG13NTyG1Atat4TLEqZ",
+        "model": {
+         "$ref": "AAAAAAG13NTyG1Amqv1/XXSU"
+        },
+        "left": 60,
+        "top": 60,
+        "width": 0,
+        "height": 0,
+        "_parent": {
+         "$ref": "AAAAAAG13NTyG1A9K1rN2FSP"
+        }
+       },
+       {
+        "_type": "UMLClassView",
+        "_id": "AAAAAAG13NTyG1A+REiB5GCC",
+        "model": {
+         "$ref": "AAAAAAG13NTyG1Au1QxLba/c"
+        },
+        "left": 60,
+        "top": 260,
+        "width": 0,
+        "height": 0,
+        "_parent": {
+         "$ref": "AAAAAAG13NTyG1A9K1rN2FSP"
+        }
+       },
+       {
+        "_type": "UMLClassView",
+        "_id": "AAAAAAG13NTyG1AF+u6wAyZd",
+        "model": {
+         "$ref": "AAAAAAG13NTyG1AdopR1FLiW"
+        },
+        "left": 360,
+        "top": 260,
+        "width": 0,
+        "height": 0,
+        "_parent": {
+         "$ref": "AAAAAAG13NTyG1A9K1rN2FSP"
+        }
+       },
+       {
+        "_type": "UMLGeneralizationView",
+        "_id": "AAAAAAG13NTyG1AFOr4FHf7r",
+        "model": {
+         "$ref": "AAAAAAG13NTyG1AoSLEtoyMB"
+        },
+        "tail": {
+         "$ref": "AAAAAAG13NTyG1A+REiB5GCC"
+        },
+        "head": {
+         "$ref": "AAAAAAG13NTyG1Atat4TLEqZ"
+        },
+        "points": [],
+        "lineStyle": "",
+        "_parent": {
+         "$ref": "AAAAAAG13NTyG1A9K1rN2FSP"
+        }
+       },
+       {
+        "_type": "UMLAssociationView",
+        "_id": "AAAAAAG13NTyG1AUWuuFvDAy",
+        "model": {
+         "$ref": "AAAAAAG13NTyG1AyI+pwBFmN"
+        },
+        "tail": {
+         "$ref": "AAAAAAG13NTyG1A+REiB5GCC"
+        },
+        "head": {
+         "$ref": "AAAAAAG13NTyG1AF+u6wAyZd"
+        },
+        "points": [],
+        "lineStyle": "",
+        "_parent": {
+         "$ref": "AAAAAAG13NTyG1A9K1rN2FSP"
+        }
+       }
+      ],
+      "_parent": {
+       "$ref": "AAAAAAG13NTyG0AP4zWdjY2o"
+      }
+     },
+     {
+      "_type": "UMLClass",
+      "_id": "AAAAAAG13NTyG1Amqv1/XXSU",
+      "name": "Person",
+      "visibility": "public",
+      "isAbstract": true,
+      "isFinalSpecialization": false,
+      "isLeaf": false,
+      "isActive": false,
+      "_parent": {
+       "$ref": "AAAAAAG13NTyG0AP4zWdjY2o"
+      },
+      "attributes": [
+       {
+        "_type": "UMLAttribute",
+        "_id": "AAAAAAG13NTyG1ApamC3Dtwj",
+        "name": "name",
+        "visibility": "private",
+        "type": "String",
+        "multiplicity": "",
+        "defaultValue": "",
+        "isStatic": false,
+        "isDerived": false,
+        "isReadOnly": false,
+        "isOrdered": false,
+        "isUnique": false,
+        "isID": false,
+        "aggregation": "none",
+        "_parent": {
+         "$ref": "AAAAAAG13NTyG1Amqv1/XXSU"
+        }
+       }
+      ],
+      "operations": [
+       {
+        "_type": "UMLOperation",
+        "_id": "AAAAAAG13NTyG1AQGAWdP3a+",
+        "name": "getName",
+        "visibility": "public",
+        "isStatic": false,
+        "isAbstract": false,
+        "isQuery": false,
+        "isLeaf": false,
+        "concurrency": "sequential",
+        "raisedExceptions": "",
+        "specification": "",
+        "_parent": {
+         "$ref": "AAAAAAG13NTyG1Amqv1/XXSU"
+        },
+        "parameters": [
+         {
+          "_type": "UMLParameter",
+          "_id": "AAAAAAG13NTyG1A20Pu36jat",
+          "name": "",
+          "type": "String",
+          "multiplicity": "",
+          "defaultValue": "",
+          "direction": "return",
+          "_parent": {
+           "$ref": "AAAAAAG13NTyG1AQGAWdP3a+"
+          }
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "_type": "UMLClass",
+      "_id": "AAAAAAG13NTyG1Au1QxLba/c",
+      "name": "Student",
+      "visibility": "public",
+      "isAbstract": false,
+      "isFinalSpecialization": false,
+      "isLeaf": false,
+      "isActive": false,
+      "_parent": {
+       "$ref": "AAAAAAG13NTyG0AP4zWdjY2o"
+      },
+      "attributes": [
+       {
+        "_type": "UMLAttribute",
+        "_id": "AAAAAAG13NTyG1AuCzMV3B/A",
+        "name": "studentId",
+        "visibility": "private",
+        "type": "int",
+        "multiplicity": "",
+        "defaultValue": "",
+        "isStatic": false,
+        "isDerived": false,
+        "isReadOnly": false,
+        "isOrdered": false,
+        "isUnique": false,
+        "isID": false,
+        "aggregation": "none",
+        "_parent": {
+         "$ref": "AAAAAAG13NTyG1Au1QxLba/c"
+        }
+       }
+      ],
+      "ownedElements": [
+       {
+        "_type": "UMLGeneralization",
+        "_id": "AAAAAAG13NTyG1AoSLEtoyMB",
+        "name": "",
+        "source": {
+         "$ref": "AAAAAAG13NTyG1Au1QxLba/c"
+        },
+        "target": {
+         "$ref": "AAAAAAG13NTyG1Amqv1/XXSU"
+        },
+        "_parent": {
+         "$ref": "AAAAAAG13NTyG1Au1QxLba/c"
+        }
+       },
+       {
+        "_type": "UMLAssociation",
+        "_id": "AAAAAAG13NTyG1AyI+pwBFmN",
+        "name": "",
+        "visibility": "public",
+        "isDerived": false,
+        "end1": {
+         "_type": "UMLAssociationEnd",
+         "_id": "AAAAAAG13NTyG1A76VSruHwf",
+         "name": "",
+         "visibility": "public",
+         "navigable": "unspecified",
+         "aggregation": "none",
+         "multiplicity": "0..*",
+         "qualifiers": "",
+         "isDerived": false,
+         "isReadOnly": false,
+         "isOrdered": false,
+         "isUnique": false,
+         "reference": {
+          "$ref": "AAAAAAG13NTyG1Au1QxLba/c"
+         },
+         "_parent": {
+          "$ref": "AAAAAAG13NTyG1AyI+pwBFmN"
+         }
+        },
+        "end2": {
+         "_type": "UMLAssociationEnd",
+         "_id": "AAAAAAG13NTyG1ALtplz17N4",
+         "name": "courses",
+         "visibility": "public",
+         "navigable": "unspecified",
+         "aggregation": "none",
+         "multiplicity": "1..*",
+         "qualifiers": "",
+         "isDerived": false,
+         "isReadOnly": false,
+         "isOrdered": false,
+         "isUnique": false,
+         "reference": {
+          "$ref": "AAAAAAG13NTyG1AdopR1FLiW"
+         },
+         "_parent": {
+          "$ref": "AAAAAAG13NTyG1AyI+pwBFmN"
+         }
+        },
+        "_parent": {
+         "$ref": "AAAAAAG13NTyG1Au1QxLba/c"
+        }
+       }
+      ]
+     },
+     {
+      "_type": "UMLClass",
+      "_id": "AAAAAAG13NTyG1AdopR1FLiW",
+      "name": "Course",
+      "visibility": "public",
+      "isAbstract": false,
+      "isFinalSpecialization": false,
+      "isLeaf": false,
+      "isActive": false,
+      "_parent": {
+       "$ref": "AAAAAAG13NTyG0AP4zWdjY2o"
+      },
+      "attributes": [
+       {
+        "_type": "UMLAttribute",
+        "_id": "AAAAAAG13NTyG1AyBHQKnVnA",
+        "name": "title",
+        "visibility": "private",
+        "type": "String",
+        "multiplicity": "",
+        "defaultValue": "",
+        "isStatic": false,
+        "isDerived": false,
+        "isReadOnly": false,
+        "isOrdered": false,
+        "isUnique": false,
+        "isID": false,
+        "aggregation": "none",
+        "_parent": {
+         "$ref": "AAAAAAG13NTyG1AdopR1FLiW"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ }
+}

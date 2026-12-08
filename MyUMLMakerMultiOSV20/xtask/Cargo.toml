@@ -1,0 +1,25 @@
+[package]
+name = "xtask"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "MyUMLMaker's project tool (cargo xtask): development server, web build, installers, samples, documents, icons, tutorial capture, clean-up and the tests. Replaces the former Node.js scripts."
+
+[dependencies]
+anyhow = "1"
+base64 = "0.22"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# The Markdown → HTML converter of the documents uses look-arounds and back-references.
+fancy-regex = "0.14"
+# The web app as a zip (release/MyUMLMaker-Web-<version>.zip).
+zip = { version = "2", default-features = false, features = ["deflate"] }
+# zlib for the page's tests (PNG pictures are checked pixel by pixel).
+flate2 = "1"
+# The icons: assets/*.svg rendered to PNG, the installer pictures.
+resvg = { version = "0.45", default-features = false, features = ["text", "system-fonts", "memmap-fonts", "raster-images"] }
+png = "0.17"
+
+[profile.release]
+opt-level = 1
+debug = false
