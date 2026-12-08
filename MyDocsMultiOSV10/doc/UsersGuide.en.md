@@ -10,7 +10,7 @@ The start page appears when the program opens.
 
 - **Actions** card: new document, open, settings, the guide.
 - **Recent** card: the documents you opened last. Files that no longer exist drop out on their own.
-- **Templates** card: about 20 templates, among them blank, letter, report, résumé, minutes, invoice, flyer and certificate. Choose one and a new document opens from it.
+- **Templates** card: 32 templates: documents such as blank, report, résumé, minutes, invoice, flyer and certificate, six letters and four postcard-size cards (birthday, thank-you, invitation, season's greetings). Each tile shows the template's first page. The templates other than letters and cards come with pictures and tables, ready to change. Choose one and a new document opens from it.
 
 When you choose something on the start page, the window moves in 3D to the editor. While editing, **View → Start page** (or the house button on the toolbar) moves back the other way to the start page.
 
@@ -123,8 +123,8 @@ Bold (Ctrl+B), italic (Ctrl+I), underline (Ctrl+U), strikethrough, superscript, 
 
 - Alignment: left (Ctrl+L), centre (Ctrl+E), right (Ctrl+R) and justify (Ctrl+J).
 - Indent (Ctrl+M) and outdent (Ctrl+Shift+M). Dragging the triangles on the ruler sets the first-line, left and right indents. Snapping to the ruler's marks is on; hold Alt while dragging to turn it off.
-- Line spacing is set in the line spacing field of the format bar. Type a number of lines (0.5 to 5), change it a tenth of a line at a time with − and +, or pick 1, 1.15, 1.5, 2, 2.5 or 3 from the ▾ menu. **As the style** in the menu goes back to the paragraph style's spacing. A paragraph without its own spacing has 1.15 lines.
-- A line is as tall as Word makes it in that font. A Korean font such as Malgun Gothic has taller lines than a Latin one, so the lines in the editor fall where they do in Word and LibreOffice.
+- Line spacing is set in the line spacing field of the format bar. Type a number of lines (0.5 to 5), change it a tenth of a line at a time with ↑ and ↓ in the field, or pick 1, 1.15, 1.5, 2, 2.5 or 3, **Wider** or **Narrower line spacing** from the ▾ menu. **As the style** in the menu goes back to the paragraph style's spacing. A paragraph without its own spacing has 1.15 lines.
+- A line is as tall as Word makes it in that font. A Korean font such as Malgun Gothic has taller lines than a Latin one. A font on this computer that is not in the list is measured the way Word works it out. Where a paragraph mixes fonts, each line is as tall as its tallest font, as in Word. So the lines in the editor fall where they do in Word and LibreOffice.
 - Spacing before and after, shading, borders, start on a new page and right-to-left are on the **Format** tab of the right panel (line spacing is there too).
 
 ### Tab stops
@@ -221,7 +221,7 @@ The left panel’s **Insert** tab (the star button) gathers the insert tools. Th
 | Horizontal line | A divider between paragraphs |
 | Table | Pick rows × columns in the menu's grid, or type the numbers in **Insert table** |
 | Picture | From a file, by drag and drop, or by pasting |
-| Shapes | Rectangle, rounded rectangle, ellipse, triangle, diamond, arrow, star, callout, line, text box |
+| Shapes | 40 shapes in groups: **Basic shapes** (rectangle, rounded and snipped rectangle, ellipse, triangle, right triangle, diamond, parallelogram, trapezoid, pentagon, hexagon, octagon, cross, cylinder, cube, teardrop, heart, moon, lightning, sun, cloud, wave), **Arrows** (right, left, up, down and left-right arrows, chevron, pentagon arrow), **Stars** (4, 5, 6 and 8 points), **Callouts** (rectangular and oval), **Flowchart** (terminator, document, delay) and **Lines and text boxes**. The menu and the Insert tab show a small drawing of each. A new shape goes **in front of the text** at the caret and is selected, so you can drag it or size it by its handles at once. It takes the theme's accent colour, with a line dark enough to stand out on the paper. The text in a shape sits in its middle |
 | Equation | Written in LaTeX in the **equation editor** (below) |
 | Symbol | Symbols such as ©, ®, →, ① |
 | Link (Ctrl+K), bookmark, cross-reference | Jump within the document or out of it |
@@ -256,7 +256,15 @@ The left panel’s **Insert** tab (the star button) gathers the insert tools. Th
 - **Deleting an equation:** select it in the document and press Delete.
 - **Word files:** equations are saved as real Word equations (OMML). Equations made in Word are read back as LaTeX.
 
-Click a picture or shape to show its frame and handles. Drag a handle to resize it. In the right panel you can set:
+![Shapes in the Insert tab, and a shape with its eight handles#small](images/en/shapes.png)
+
+Click a picture or shape to show its frame and **eight handles** (the four corners and the middle of each side). Over a handle the pointer becomes an arrow for the way it drags (↔, ↕, ⤡, ⤢); over the object itself, a move arrow (✥).
+
+- A **corner handle** changes the width and the height together, a **side handle** only that side. The opposite corner or side stays where it is (an object in front of or behind the text moves as much as it grows to the left or up).
+- A picture's corners keep its proportions, a shape's are free; hold **Shift** for the other way round (a picture free, a shape in proportion). For an object in front of or behind the text, **Alt** sizes it from its centre.
+- Each resize is one undo step (Ctrl+Z).
+
+In the right panel you can set:
 
 - the size;
 - the wrapping: in line, left, right or centred;
@@ -265,7 +273,7 @@ Click a picture or shape to show its frame and handles. Drag a handle to resize 
 
 ### Moving and placing pictures, shapes, equations and tables
 
-- **Moving:** drag a picture, shape or equation: a blinking caret shows where it will land, and it goes there when you let go. A text box is dragged by its border. A table is dragged by the **move handle** (✥) that appears at its top-left corner when the pointer is over it; a line shows where it will land, and its caption goes with it. Esc while dragging cancels.
+- **Moving:** a picture, shape or equation in front of or behind the text (a new shape starts in front) goes anywhere on the page when you drag it, or 1 pt at a time with the **arrow keys** once selected (Shift: 10 pt). One in the text shows a blinking caret where it will land as you drag, and goes there when you let go. A text box is typed in when you click inside it, and dragged by its border (where the pointer becomes ✥). A table is dragged by the **move handle** (✥) that appears at its top-left corner when the pointer is over it; a line shows where it will land, and its caption goes with it. Esc while dragging cancels.
 - **Wrap text:** right-click → **Wrap text**: in line with text, square (text wraps around), top and bottom, behind text, in front of text, and where it sits (left, centre, right). Objects behind or in front of the text can be dragged anywhere. A table is either alone on its lines or square (the text goes around it), left, centre or right. The same choices are in the right panel.
 - The right-click menu's **Insert** puts in a table, picture, shape, text box, equation, symbol, caption, table of contents or table of figures at once.
 - Saving as Word (`.docx`) or OpenDocument (`.odt`) keeps the placement. Equations are saved as equations that program can edit, shapes as shapes, and tables the text goes around as tables, and they come back as they were when the file is opened again.

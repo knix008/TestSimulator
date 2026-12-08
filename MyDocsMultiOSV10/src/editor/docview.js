@@ -10,16 +10,20 @@
 // zoom is a transform, so every measurement here is in unzoomed pixels.
 import { escapeHtml } from '../ui/dom.js';
 import { tableEdgeAt, dragTableEdge } from './tableresize.js';
-import { movable, dragPicture, OBJECT_SELECTOR } from './placement.js';
+import { movable, dragPicture, placementOf, OBJECT_SELECTOR } from './placement.js';
 import { dragIntoText, dragTable } from './objectmove.js';
 import { icon } from '../icons.js';
 import { layoutTabs } from './tabs.js';
 import { styleSheetOf } from './styles.js';
 import { wordLine, fitTextLines } from './format.js';
+import { paintShape, paintShapes } from './shapes.js';
 
 export const MM = 96 / 25.4;
 export const PT = 96 / 72;
 export const PAGE_GAP = 24;
+/** The handles round a selected picture or shape: corners and sides (compass points). */
+export const HANDLES = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'];
+const MIN_SIDE = 12;
 
 const FIELDS = ['page', 'pages', 'date', 'time', 'title', 'author', 'filename'];
 
@@ -81,7 +85,7 @@ export class DocView {
           <div class="doc-notes-wrap" hidden><div class="notes-rule" contenteditable="false"></div><div class="doc-notes" contenteditable="true" spellcheck="true"></div></div>
         </div>
         <button type="button" class="table-move-handle" tabindex="-1" hidden>${icon('moveHandle')}</button>
-        <div class="object-frame" hidden><span class="object-handle" data-handle="se"></span><span class="object-handle" data-handle="e"></span><span class="object-handle" data-handle="s"></span></div>
+        <div class="object-frame" hidden>${HANDLES.map((h) => `<span class="object-handle" data-handle="${h}"></span>`).join('')}</div>
       </div></div>`;
     host.appendChild(this.el);
     this.zoomBox = this.el.querySelector('.doc-zoom');
@@ -315,6 +319,8 @@ export class DocView {
     if (!this.doc) return;
     // Lines as tall as Word makes them in the fonts of each paragraph's text.
     fitTextLines(this.el);
+    // Stars, hearts …: their outline drawn behind their text.
+    paintShapes(this.el);
     this.notesWrap.hidden = !this.notes.children.length;
     for (const el of this.flow.querySelectorAll('[data-push]')) el.removeAttribute('data-push');
     for (const el of this.body.querySelectorAll(':scope > [data-sect]')) el.removeAttribute('data-sect');
@@ -660,38 +666,90 @@ export class DocView {
     const stack = this.stack.getBoundingClientRect();
     const z = this.zoom;
     Object.assign(this.frame.style, { left: `${(rect.left - stack.left) / z}px`, top: `${(rect.top - stack.top) / z}px`, width: `${rect.width / z}px`, height: `${rect.height / z}px` });
+    this.frame.classList.toggle('small', rect.width < 30 || rect.height < 30);
   }
 
-  /** Drags a corner of the selected picture or shape: the size changes (Shift: free ratio). */
+  /**
+   * Drags a handle of the selected picture or shape: a corner changes both sides, a side handle
+   * one. The opposite side stays where it is: one behind or in front of the text moves by as much
+   * as it grows to the left or up. A picture's corners keep its proportions, a shape's are free
+   * (Shift: the other way round); Alt: from the centre.
+   */
   startResize(event, handle) {
     const el = this.object;
-    if (!el) return;
+    if (!el || event.button !== 0) return;
     event.preventDefault();
+    event.stopPropagation();
     const rect = el.getBoundingClientRect();
-    const w0 = rect.width / this.zoom;
-    const h0 = rect.height / this.zoom;
+    const z = this.zoom;
+    const w0 = rect.width / z;
+    const h0 = rect.height / z;
     const x0 = event.clientX;
     const y0 = event.clientY;
-    const keep = el.tagName === 'IMG';
+    const start = placementOf(el);
+    const free = movable(el);
+    const corner = handle.length === 2;
+    const picture = el.tagName === 'IMG';
+    const east = handle.includes('e');
+    const west = handle.includes('w');
+    const south = handle.includes('s');
+    const north = handle.includes('n');
+    let moved = false;
+    document.documentElement.classList.add('resizing-object');
+    document.documentElement.dataset.resize = handle;
     const move = (e) => {
-      let w = handle === 's' ? w0 : Math.max(12, w0 + (e.clientX - x0) / this.zoom);
-      let h = handle === 'e' ? h0 : Math.max(12, h0 + (e.clientY - y0) / this.zoom);
-      if (keep && !e.shiftKey && handle === 'se') h = w * (h0 / w0);
-      if (keep && !e.shiftKey && handle === 'e') h = w * (h0 / w0);
-      if (keep && !e.shiftKey && handle === 's') w = h * (w0 / h0);
+      const dx = (e.clientX - x0) / z;
+      const dy = (e.clientY - y0) / z;
+      if (!moved && Math.hypot(dx, dy) * z < 2) return;
+      moved = true;
+      const twice = e.altKey && free ? 2 : 1;
+      let w = east ? w0 + dx * twice : west ? w0 - dx * twice : w0;
+      let h = south ? h0 + dy * twice : north ? h0 - dy * twice : h0;
+      w = Math.max(MIN_SIDE, w);
+      h = Math.max(el.dataset.shape === 'line' ? 1 : MIN_SIDE, h);
+      if (corner && picture !== e.shiftKey && w0 > 0 && h0 > 0) {
+        // Keep the proportions: the side dragged further decides.
+        if (Math.abs(w / w0) > Math.abs(h / h0)) h = Math.max(MIN_SIDE, w * (h0 / w0)); else w = Math.max(MIN_SIDE, h * (w0 / h0));
+      }
       el.style.width = `${(w / PT).toFixed(1)}pt`;
       el.style.height = `${(h / PT).toFixed(1)}pt`;
-      if (el.classList.contains('shape')) { el.dataset.w = (w / PT).toFixed(1); el.dataset.h = (h / PT).toFixed(1); }
+      if (el.classList.contains('shape')) { el.dataset.w = (w / PT).toFixed(1); el.dataset.h = (h / PT).toFixed(1); paintShape(el); }
+      if (free) {
+        // The side held still stays put (from the centre: the centre stays).
+        const x = start.x + (twice === 2 ? (w0 - w) / 2 : west ? w0 - w : 0) / PT;
+        const y = start.y + (twice === 2 ? (h0 - h) / 2 : north ? h0 - h : 0) / PT;
+        el.dataset.x = String(Math.round(x * 100) / 100);
+        el.dataset.y = String(Math.round(y * 100) / 100);
+        el.style.left = `${el.dataset.x}pt`;
+        el.style.top = `${el.dataset.y}pt`;
+      }
       this.placeFrame();
     };
     const up = () => {
       removeEventListener('pointermove', move);
       removeEventListener('pointerup', up);
+      document.documentElement.classList.remove('resizing-object');
+      delete document.documentElement.dataset.resize;
+      if (!moved) return;
       this.layout();
+      this.placeFrame();
       this.hooks.onInput?.(this.body, 'resize');
     };
     addEventListener('pointermove', move);
     addEventListener('pointerup', up);
+  }
+
+  /** Moves the selected object behind or in front of the text by (dx, dy) pt (the arrow keys). */
+  nudgeObject(dx, dy) {
+    const el = this.object;
+    if (!movable(el)) return false;
+    const at = placementOf(el);
+    el.dataset.x = String(Math.round((at.x + dx) * 100) / 100);
+    el.dataset.y = String(Math.round((at.y + dy) * 100) / 100);
+    el.style.left = `${el.dataset.x}pt`;
+    el.style.top = `${el.dataset.y}pt`;
+    this.placeFrame();
+    return true;
   }
 
   // ───────────────────────── events
@@ -751,8 +809,10 @@ export class DocView {
       const object = event.target.closest?.('.doc-body img, .doc-notes img, .doc-body .shape, .doc-body .math, .sheet-part.editing img') ?? this.behindAt(event);
       this.selectObject(object ?? null);
       if (!object || event.button !== 0) return;
-      // A picture, shape or equation behind or in front of the text moves freely with the mouse.
+      // A picture, shape or equation behind or in front of the text moves freely with the mouse
+      // (a text box is typed in: it is taken by its border).
       if (movable(object)) {
+        if (!this.grabbable(object, event)) return;
         dragPicture(event, object, this.zoom, () => { this.layout(); this.hooks.onInput?.(this.body, 'move'); }, () => this.placeFrame());
         return;
       }
@@ -764,9 +824,11 @@ export class DocView {
         dragIntoText(event, object, this.body, () => { this.layout(); this.placeFrame(); this.hooks.onInput?.(this.body, 'move'); });
       }
     });
-    // Over a table's border the pointer becomes a resize arrow.
+    // Over a table's border the pointer becomes a resize arrow; over a text box's border, a move arrow.
     this.body.addEventListener('pointermove', (event) => {
       if (event.buttons) return;
+      const box = event.target.closest?.('.shape[data-shape="textbox"]');
+      if (box) box.classList.toggle('grab-edge', this.grabbable(box, event));
       const edge = event.target.closest?.('table') ? tableEdgeAt(event, this.body) : null;
       this.body.classList.toggle('edge-col', edge?.kind === 'col');
       this.body.classList.toggle('edge-row', edge?.kind === 'row');

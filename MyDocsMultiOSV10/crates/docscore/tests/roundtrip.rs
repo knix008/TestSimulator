@@ -984,6 +984,35 @@ fn shapes_keep_whole_words_in_word_and_libreoffice() {
 }
 
 #[test]
+fn every_shape_kind_survives_word_and_opendocument_files() {
+    // The shapes MyDocs draws its own way go as their own outline, named so they come back as
+    // themselves, in a Word file and an OpenDocument file alike (placed in front of the text too).
+    let shapes: Vec<Inline> = docscore::shapes::PRESETS
+        .iter()
+        .enumerate()
+        .map(|(i, (kind, _, _))| {
+            let place = if i % 2 == 0 { Place::default() } else { Place::new("front", "", 10.0 + i as f32, 20.0, 0.0) };
+            Inline::Shape(Shape { kind: kind.to_string(), width: 72.0, height: 48.0, fill: "#cce0ff".into(), stroke: "#1f3864".into(), stroke_width: 1.0, text: kind.to_string(), place, ..Default::default() })
+        })
+        .collect();
+    assert!(docscore::shapes::PRESETS.iter().all(|(kind, _, _)| docscore::shapes::outline(kind).is_some()), "every preset has an outline");
+    let doc = Document { blocks: vec![Block::Paragraph(Paragraph { style: "p".into(), inlines: shapes, ..Default::default() })], ..Default::default() };
+    for (format, file) in [("docx", "a.docx"), ("odt", "a.odt")] {
+        let bytes = export(&doc, format).unwrap();
+        let back = import(file, &bytes).unwrap();
+        assert_eq!(back.blocks, doc.blocks, "{format}");
+    }
+    let bytes = export(&doc, "docx").unwrap();
+    let xml = String::from_utf8(docscore::util::ZipIn::open(&bytes).unwrap().bytes("word/document.xml").unwrap()).unwrap();
+    assert_eq!(xml.matches("<a:custGeom>").count(), docscore::shapes::PRESETS.len());
+    // A shape of that kind from another program's file (by its preset name).
+    for (kind, odf, ooxml) in docscore::shapes::PRESETS {
+        assert_eq!(docscore::shapes::kind_of_preset(odf), Some(*kind));
+        assert_eq!(docscore::shapes::kind_of_preset(ooxml), Some(*kind));
+    }
+}
+
+#[test]
 fn html_lines_are_as_tall_as_words_in_their_fonts() {
     // The editor and the web page set a line as Word does: line spacing × the font's single line.
     let run = |text: &str, font: &str| Inline::Text(TextRun { text: text.into(), marks: Marks { font: font.into(), ..Default::default() }, ..Default::default() });
@@ -1001,14 +1030,17 @@ fn html_lines_are_as_tall_as_words_in_their_fonts() {
     };
     let html = String::from_utf8(export(&doc, "html").unwrap()).unwrap();
     assert!(html.contains("body { --font-line: 1.73; }"), "the default font, Malgun Gothic");
-    assert!(html.contains("line-height:calc(1.5 * var(--line, 1.15));"));
-    assert!(html.contains("--text-line:1.22;"), "a paragraph all in Calibri");
-    assert!(html.contains("--text-line:max(var(--font-line, 1.15), 1.22);"), "plain text and Calibri");
-    assert!(html.contains("--text-line:1.3;"), "Hangul in Calibri: Word's East Asian fallback");
-    assert!(html.contains("--text-line:max(1.73, 1.15);"), "the tallest of two fonts");
-    assert!(html.contains("--text-line:1.22;--text-font:'Calibri';"), "a paragraph all in one font has its lines in it");
-    assert!(!html.contains("--text-line:max(var(--font-line, 1.15), 1.22);--text-font"), "not with text in the paragraph's own font");
+    assert!(html.contains("--lines:1.5;line-height:calc(1.5 * var(--line, 1.15));"), "a paragraph's own spacing, also for its runs");
+    // Each run in a font of its own has that font's line, so each line is as tall as its tallest
+    // font (Word sets each line); the paragraph's own line is its lowest font's, in that font.
+    assert!(html.contains("[style*=\"--run-line\"] { line-height: calc(var(--lines, 1.15) * var(--run-line)); }"));
+    assert!(html.contains("--text-line:1.22;--text-font:'Calibri';"), "a paragraph all in Calibri has its lines in it");
+    assert!(html.contains("font-family:'Calibri';--run-line:1.22;"), "a run in Calibri");
+    assert!(html.contains("--text-line:1.3;--text-font:'Calibri';"), "Hangul in Calibri: Word's East Asian fallback");
+    assert!(html.contains("--text-line:1.15;--text-font:'Arial';"), "two fonts: the paragraph at the lower one");
+    assert!(html.contains("font-family:'Malgun Gothic';--run-line:1.73;"), "… and the taller run sets its own lines");
     assert!(html.contains("--text-line:1.73;--text-font:'Times New Roman';"), "Hangul in Times New Roman: Word falls back to Malgun Gothic");
+    assert_eq!(html.matches("--text-line:").count(), 4, "text in the style's font keeps the style's line");
     assert_eq!(import("a.html", html.as_bytes()).unwrap().blocks, doc.blocks);
     // Another page's plain line-height: CSS 1.15 is single spacing.
     let other = import("b.html", br#"<p style="line-height:1.74">x</p>"#).unwrap();

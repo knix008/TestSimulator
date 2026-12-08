@@ -2,6 +2,7 @@
 // emoji, icons and shapes, each a click away. Every group folds and unfolds on its header; a search
 // box filters the current kind; a click inserts at the caret (or replaces the selection).
 // Icons go in as small SVG pictures in the colour and size chosen here.
+import { SHAPE_GROUPS, SHAPE_KINDS as KINDS, shapePreview } from '../editor/shapes.js';
 import { escapeHtml } from './dom.js';
 import { icon, ICON_NAMES } from '../icons.js';
 import { t } from '../i18n.js';
@@ -46,10 +47,8 @@ export const EMOJI_GROUPS = [
   ['flags', '🏁🚩🏳🏴🇰🇷🇺🇸🇯🇵🇨🇳🇬🇧🇫🇷🇩🇪🇮🇹🇪🇸🇨🇦🇦🇺🇧🇷🇮🇳🇷🇺🇺🇳'],
 ];
 
-export const SHAPE_KINDS = [
-  ['rect', 'rectTool'], ['roundrect', 'rectTool'], ['ellipse', 'ellipseTool'], ['triangle', 'shapes'], ['diamond', 'shapes'],
-  ['arrow', 'arrowEnd'], ['star', 'shapes'], ['callout', 'comment'], ['line', 'lineTool'], ['textbox', 'textBoxIcon'],
-];
+const SHAPE_GLYPHS = { rect: 'rectTool', roundrect: 'rectTool', ellipse: 'ellipseTool', arrow: 'arrowEnd', callout: 'comment', line: 'lineTool', textbox: 'textBoxIcon' };
+export const SHAPE_KINDS = KINDS.map((kind) => [kind, SHAPE_GLYPHS[kind] ?? 'shapes']);
 
 // The colours an icon can be inserted in.
 export const ICON_COLORS = ['#2f5496', '#1f1f1f', '#c0392b', '#d35400', '#c9a227', '#2e8b57', '#16a085', '#2980b9', '#8e44ad', '#7f8c8d'];
@@ -110,9 +109,13 @@ function iconGrid(query) {
 }
 
 function shapeList(query) {
-  const list = SHAPE_KINDS.filter(([kind]) => matches(query, kind, t(`shape.${kind}`)));
-  if (!list.length) return empty();
-  return group('shapes.all', t('insert.kind.shapes'), list.length, `<div class="insert-shapes">${list.map(([kind, glyph]) => `<button type="button" class="insert-shape" data-insert-shape="${kind}" title="${escapeHtml(t(`shape.${kind}`))}">${shapePreview(kind) || icon(glyph)}<span>${escapeHtml(t(`shape.${kind}`))}</span></button>`).join('')}</div>`, query);
+  const html = SHAPE_GROUPS.map(([id, kinds]) => {
+    const name = t(`shape.group.${id}`);
+    const list = SHAPE_KINDS.filter(([kind]) => kinds.includes(kind) && matches(query, kind, name, t(`shape.${kind}`)));
+    if (!list.length) return '';
+    return group(`shapes.${id}`, name, list.length, `<div class="insert-shapes">${list.map(([kind, glyph]) => `<button type="button" class="insert-shape" data-insert-shape="${kind}" title="${escapeHtml(t(`shape.${kind}`))}">${shapePreview(kind) || icon(glyph)}<span>${escapeHtml(t(`shape.${kind}`))}</span></button>`).join('')}</div>`, query);
+  }).join('');
+  return html || empty();
 }
 
 /** The insert tools: the Insert menu's commands as labelled buttons, by group. */
@@ -129,24 +132,6 @@ function toolList(app, query) {
     }).join('')}</div>`, query);
   }).join('');
   return html || empty();
-}
-
-/** A small drawing of a shape for its button. */
-function shapePreview(kind) {
-  const s = 'fill="#dbe7f8" stroke="#2f5496" stroke-width="1.5"';
-  const body = {
-    rect: `<rect x="3" y="6" width="26" height="18" ${s}/>`,
-    roundrect: `<rect x="3" y="6" width="26" height="18" rx="5" ${s}/>`,
-    ellipse: `<ellipse cx="16" cy="15" rx="13" ry="9" ${s}/>`,
-    triangle: `<path d="M16 4 29 26H3z" ${s}/>`,
-    diamond: `<path d="M16 3 29 15 16 27 3 15z" ${s}/>`,
-    arrow: `<path d="M3 11h16V5l10 10-10 10v-6H3z" ${s}/>`,
-    star: `<path d="m16 3 3.6 7.6 8.4 1-6.2 5.8 1.6 8.2L16 21.6 8.6 25.6l1.6-8.2L4 11.6l8.4-1z" ${s}/>`,
-    callout: `<path d="M3 5h26v15H13l-6 6v-6H3z" ${s}/>`,
-    line: '<path d="M3 15h26" stroke="#404040" stroke-width="2"/>',
-    textbox: '<rect x="3" y="6" width="26" height="18" fill="none" stroke="#2f5496" stroke-width="1.2" stroke-dasharray="3 2"/><path d="M8 12h16M8 17h11" stroke="#2f5496" stroke-width="1.5"/>',
-  }[kind];
-  return body ? `<svg class="shape-preview" viewBox="0 0 32 30" aria-hidden="true">${body}</svg>` : '';
 }
 
 /** The Insert tab's body. */

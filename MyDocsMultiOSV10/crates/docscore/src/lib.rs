@@ -12,6 +12,7 @@ pub mod import;
 pub mod math;
 pub mod mdoc;
 pub mod model;
+pub mod shapes;
 pub mod templates;
 pub mod util;
 

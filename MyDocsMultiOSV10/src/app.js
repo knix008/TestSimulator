@@ -23,6 +23,7 @@ import { specOf, setSpec, specFromBlock } from './editor/styles.js';
 import { useWindows, runInWindow } from './ui/winbridge.js';
 import { objectData, writeData, readClipboard, pasteChoice } from './editor/clipboard.js';
 import { autoFormat } from './editor/autoformat.js';
+import { SHAPE_GROUPS, shapeColors, paintShapes, shapePreview } from './editor/shapes.js';
 import { WRAPS, WRAP_ICONS, TABLE_WRAPS, placementOf, setPlacement, tablePlacementOf, setTablePlacement } from './editor/placement.js';
 import { caretRangeAt } from './editor/objectmove.js';
 import { selectComment } from './editor/review.js';
@@ -234,11 +235,13 @@ function onInput(rootEl, type, event) {
     const list = autoFormat(rootEl, event.data, { autoCorrect: s.autoCorrect, smartQuotes: s.smartQuotes, autoLists: s.autoLists, autoLinks: s.autoLinks, capitalize: s.capitalize });
     if (list) run(list);
   }
+  // Each size or place given to an object with the mouse is an undo step of its own.
+  if (type === 'resize' || type === 'move') { flushTyping(); commit(type); return; }
   clearTimeout(typingTimer);
   typingTimer = setTimeout(() => { typingTimer = 0; commit('typing', { merge: true }); }, 450);
   // The tab shows the dot at once.
   if (!doc.typingDirty) { doc.typingDirty = true; renderTabs(); updateTitle(); }
-  if (type === 'resize' || type === 'check') flushTyping();
+  if (type === 'check') flushTyping();
 }
 
 /** Runs a change to the text as one undo step: fn(root) returns false when nothing changed. */
@@ -748,14 +751,34 @@ function tableGridMenu(anchor) {
   showMenu([...items, 'sep', { label: `${t('cmd.insertTable')}…`, icon: 'table', run: () => insertTableDialog() }, { label: t('cmd.textToTable'), icon: 'csvFile', run: () => run('textToTable') }], anchor);
 }
 
-const SHAPES = ['rect', 'roundrect', 'ellipse', 'triangle', 'diamond', 'arrow', 'star', 'callout', 'line', 'textbox'];
-const shapeIcon = (kind) => (kind === 'textbox' ? 'textBoxIcon' : kind === 'line' ? 'lineTool' : kind === 'ellipse' ? 'ellipseTool' : 'rectTool');
+/** The Shapes menu: a submenu for each group, every shape with its own small drawing. */
+function shapeMenu(disabled = false) {
+  return SHAPE_GROUPS.map(([id, kinds]) => ({ label: t(`shape.group.${id}`), icon: id === 'lines' ? 'lineTool' : id === 'arrows' ? 'arrowEnd' : id === 'callouts' ? 'comment' : 'shapes', items: kinds.map((kind) => ({ label: t(`shape.${kind}`), flag: shapePreview(kind), disabled, run: () => insertShape(kind) })) }));
+}
+/**
+ * A new shape in the theme's colours (a light fill and a line that reads on the paper), in front of
+ * the text where the caret is (as Word puts one): it is dragged anywhere and sized by its handles.
+ */
 function insertShape(kind) {
   const w = kind === 'line' ? 160 : kind === 'textbox' ? 200 : 120;
   const h = kind === 'line' ? 4 : 80;
-  const fill = kind === 'textbox' || kind === 'line' ? '' : '#dbe7f8';
-  const stroke = kind === 'line' ? '#404040' : '#2f5496';
-  edit('shape', () => fmt.insertHtml(`<span class="shape" data-shape="${kind}" data-w="${w}" data-h="${h}" data-fill="${fill}" data-stroke="${stroke}" data-sw="1" data-float="" style="display:inline-block;width:${w}pt;height:${h}pt;background:${fill || 'transparent'};border:1pt solid ${stroke};${kind === 'ellipse' ? 'border-radius:50%;' : kind === 'roundrect' ? 'border-radius:10pt;' : ''}">${kind === 'textbox' ? escapeHtml(t('shape.textboxText')) : ''}</span>&nbsp;`));
+  const doc = activeDoc();
+  const paper = doc?.view?.stack?.style.getPropertyValue('--page-color').trim() || '#ffffff';
+  const colors = shapeColors(getComputedStyle(document.documentElement).getPropertyValue('--accent').trim(), paper);
+  const fill = kind === 'textbox' || kind === 'line' ? '' : colors.fill;
+  const stroke = colors.stroke;
+  const sw = kind === 'line' ? 1.5 : 1;
+  let shape = null;
+  edit('shape', (rootEl) => {
+    fmt.insertHtml(`<span class="shape" data-shape="${kind}" data-w="${w}" data-h="${h}" data-fill="${fill}" data-stroke="${stroke}" data-sw="${sw}" data-float="" data-new-shape="1" style="display:inline-block;width:${w}pt;height:${h}pt;background:${fill || 'transparent'};border:${sw}pt solid ${stroke};${kind === 'ellipse' ? 'border-radius:50%;' : kind === 'roundrect' ? 'border-radius:10pt;' : ''}">${kind === 'textbox' ? escapeHtml(t('shape.textboxText')) : ''}</span>&nbsp;`);
+    shape = rootEl.querySelector('[data-new-shape]');
+    if (!shape) return;
+    delete shape.dataset.newShape;
+    setPlacement(shape, { wrap: 'front' });
+  });
+  if (!doc?.view) return;
+  paintShapes(doc.view.el);
+  if (shape?.isConnected) doc.view.selectObject(shape);
 }
 
 async function insertLink() {
@@ -1648,7 +1671,7 @@ const commands = {
   pageBreak: C('cmd.pageBreak', 'pageBreak', () => edit('pageBreak', (r) => { fmt.insertBlockHtml(r, '<hr class="page-break">'); }), { key: 'Ctrl+Enter', enabled: has }),
   insertTable: C('cmd.insertTable', 'table', (anchor) => (anchor ? tableGridMenu(anchor) : insertTableDialog()), { enabled: has }),
   picture: C('cmd.picture', 'picture', () => insertPicture(), { enabled: has }),
-  shapes: C('cmd.shapes', 'shapes', (anchor) => showMenu(SHAPES.map((kind) => ({ label: t(`shape.${kind}`), icon: shapeIcon(kind), run: () => insertShape(kind) })), anchor ?? toolbarAnchor('shapes')), { enabled: has }),
+  shapes: C('cmd.shapes', 'shapes', (anchor) => showMenu(shapeMenu(), anchor ?? toolbarAnchor('shapes')), { enabled: has }),
   textBox: C('cmd.textBox', 'textBoxIcon', () => insertShape('textbox'), { enabled: has }),
   equation: C('cmd.equation', 'equation', () => insertEquation(), { enabled: has }),
   // The equation editor on the selected equation (or a new one when none is selected).
@@ -1910,7 +1933,7 @@ function menus() {
       ...menuItems(['pageBreak', 'sectionBreak', 'hrule', 'sep']),
       { label: t('cmd.insertTable'), icon: 'table', disabled: !onDoc(), run: () => tableGridMenu(root.querySelector('[data-menu="insert"]')) },
       ...menuItems(['picture']),
-      { label: t('cmd.shapes'), icon: 'shapes', items: SHAPES.map((kind) => ({ label: t(`shape.${kind}`), icon: 'rectTool', disabled: !onDoc(), run: () => insertShape(kind) })) },
+      { label: t('cmd.shapes'), icon: 'shapes', items: shapeMenu(!onDoc()) },
       ...menuItems(['textBox', 'equation', 'editEquation']),
       ...menuItems(['symbol']),
       'sep',
@@ -2640,6 +2663,17 @@ function handleShortcut(event) {
   if (event.key === 'Escape' && reader) { stopReading(); return true; }
   if (event.key === 'Escape' && state.painter) { state.painter = null; root.classList.remove('painting'); return true; }
   if (event.key === 'Escape' && state.focusMode) { toggleFocusMode(); return true; }
+  // The arrow keys move a picture or shape behind or in front of the text (Shift: 10 pt at a time).
+  if (event.key.startsWith('Arrow') && !event.ctrlKey && !event.altKey && !event.metaKey && inEditor && state.object && view().el.contains(state.object)) {
+    const step = event.shiftKey ? 10 : 1;
+    const [dx, dy] = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[event.key];
+    if (view().nudgeObject(dx, dy)) {
+      event.preventDefault();
+      clearTimeout(state.nudgeTimer);
+      state.nudgeTimer = setTimeout(() => { view().layout(); commit('move'); }, 400);
+      return true;
+    }
+  }
   if ((event.key === 'Delete' || event.key === 'Backspace') && inEditor && state.object && view().el.contains(state.object)) {
     const object = state.object;
     edit('delete', () => { object.remove(); view().selectObject(null); });
@@ -2805,7 +2839,7 @@ function wireEvents() {
       // Insert: a table, a picture, a shape, a text box, an equation, a symbol, a table of contents — at the caret.
       items.push('sep', { label: t('menu.insert'), icon: 'iconInsert', items: [
         ...menuItems(['insertTable', 'picture']),
-        { label: t('cmd.shapes'), icon: 'shapes', items: SHAPES.map((kind) => ({ label: t(`shape.${kind}`), icon: shapeIcon(kind), run: () => insertShape(kind) })) },
+        { label: t('cmd.shapes'), icon: 'shapes', items: shapeMenu() },
         ...menuItems(['textBox', 'equation', 'symbol']),
         'sep',
         ...menuItems([...(object || cell ? [] : ['caption']), 'toc', 'figureList', 'updateToc']),

@@ -887,15 +887,15 @@ fn drawn_shape(ctx: &Ctx, node: Node) -> Inline {
             let kind = match geometry {
                 "round-rectangle" | "round-quadrat" => "roundrect",
                 "ellipse" | "circle" => "ellipse",
-                "isosceles-triangle" | "right-triangle" => "triangle",
+                "isosceles-triangle" => "triangle",
                 "diamond" => "diamond",
                 "right-arrow" => "arrow",
                 "star5" => "star",
-                "round-rectangular-callout" | "rectangular-callout" | "round-callout" => "callout",
+                "round-rectangular-callout" | "rectangular-callout" => "callout",
                 "hexagon" => "hexagon",
                 "heart" => "heart",
                 "cloud" => "cloud",
-                _ => "rect",
+                other => crate::shapes::kind_of_preset(other).unwrap_or("rect"),
             };
             (kind, len("width"), len("height"))
         }

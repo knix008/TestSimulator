@@ -174,6 +174,8 @@ select.native-hidden { position: absolute !important; width: 1px !important; hei
 .doc-body, .doc-notes, .sheet-part, .doc-body *, .doc-notes *, .sheet-part * { --line: var(--text-line, var(--font-line, 1.15)); }
 :is(.doc-body, .doc-notes, .sheet-part) :is(p, li, h1, h2, h3, h4, h5, h6, pre, td, th, blockquote, dt, dd, figcaption) { line-height: calc(var(--lines, 1.15) * var(--line, 1.15)); }
 :is(.doc-body, .doc-notes, .sheet-part) [style*="--text-font"] { font-family: var(--text-font), var(--doc-fallback, sans-serif); }
+/* A run in a font of its own sets its own lines (--run-line, its font's): a line is as tall as its tallest font, as Word sets each line. */
+:is(.doc-body, .doc-notes, .sheet-part) [style*="--run-line"] { line-height: calc(var(--lines, 1.15) * var(--run-line)); }
 .doc-notes { --lines: 1; }
 .doc-body { min-height: 1.4em; }
 .doc-body ::selection, .doc-notes ::selection, .sheet-part ::selection { background: color-mix(in srgb, var(--accent) 35%, transparent); }
@@ -282,11 +284,10 @@ select.native-hidden { position: absolute !important; width: 1px !important; hei
 .doc-body .math.object-selected { outline: 1.5px solid var(--accent); outline-offset: 1px; }
 .doc-body .shape { display: inline-block; vertical-align: bottom; box-sizing: border-box; border-style: solid; overflow: hidden; padding: 2pt 4pt; font-size: 10pt; text-align: center; cursor: pointer; }
 .doc-body .shape[data-shape="textbox"] { text-align: left; cursor: text; }
-.doc-body .shape[data-shape="triangle"] { clip-path: polygon(50% 0, 100% 100%, 0 100%); }
-.doc-body .shape[data-shape="diamond"] { clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
-.doc-body .shape[data-shape="arrow"] { clip-path: polygon(0 30%, 65% 30%, 65% 0, 100% 50%, 65% 100%, 65% 70%, 0 70%); }
-.doc-body .shape[data-shape="star"] { clip-path: polygon(50% 0, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%); }
-.doc-body .shape[data-shape="callout"] { clip-path: polygon(0 0, 100% 0, 100% 75%, 40% 75%, 22% 100%, 25% 75%, 0 75%); }
+.doc-body .shape { line-height: 1.2; }
+/* A shape's text sits in its middle, as Word and LibreOffice put it (a text box's starts at the top).
+   Stars, hearts … draw their outline as a picture behind the text (editor/shapes.js). */
+.doc-body .shape:not([data-shape="textbox"]):not([data-shape="line"]) { display: inline-flex !important; align-items: center; justify-content: center; }
 .doc-body .shape[data-shape="line"] { height: 0 !important; border-width: 0 0 1pt !important; padding: 0; }
 .doc-body sup.fn-ref { color: #0563c1; cursor: pointer; font-size: 0.7em; vertical-align: super; line-height: 0; }
 .doc-notes-wrap { margin-top: 18pt; }
@@ -324,9 +325,23 @@ del[data-author] { color: #c62828; text-decoration: line-through; }
 .object-selected { outline: 1.5px solid var(--accent); outline-offset: 1px; }
 .object-frame { position: absolute; z-index: 3; pointer-events: none; border: 1px dashed var(--accent); }
 .object-handle { position: absolute; width: 9px; height: 9px; background: #fff; border: 1.5px solid var(--accent); border-radius: 2px; pointer-events: auto; }
-.object-handle[data-handle="se"] { right: -5px; bottom: -5px; cursor: nwse-resize; }
+.object-handle:hover { background: var(--accent); }
+.object-handle[data-handle="nw"] { left: -5px; top: -5px; cursor: nwse-resize; }
+.object-handle[data-handle="n"] { left: calc(50% - 5px); top: -5px; cursor: ns-resize; }
+.object-handle[data-handle="ne"] { right: -5px; top: -5px; cursor: nesw-resize; }
 .object-handle[data-handle="e"] { right: -5px; top: calc(50% - 5px); cursor: ew-resize; }
+.object-handle[data-handle="se"] { right: -5px; bottom: -5px; cursor: nwse-resize; }
 .object-handle[data-handle="s"] { bottom: -5px; left: calc(50% - 5px); cursor: ns-resize; }
+.object-handle[data-handle="sw"] { left: -5px; bottom: -5px; cursor: nesw-resize; }
+.object-handle[data-handle="w"] { left: -5px; top: calc(50% - 5px); cursor: ew-resize; }
+/* A small object: the side handles would cover the corners. */
+.object-frame.small .object-handle:is([data-handle="n"], [data-handle="e"], [data-handle="s"], [data-handle="w"]) { display: none; }
+/* While a handle is dragged, its arrow stays whatever the pointer is over. */
+html.resizing-object, html.resizing-object * { user-select: none !important; }
+html.resizing-object:is([data-resize="nw"], [data-resize="se"]), html.resizing-object:is([data-resize="nw"], [data-resize="se"]) * { cursor: nwse-resize !important; }
+html.resizing-object:is([data-resize="ne"], [data-resize="sw"]), html.resizing-object:is([data-resize="ne"], [data-resize="sw"]) * { cursor: nesw-resize !important; }
+html.resizing-object:is([data-resize="n"], [data-resize="s"]), html.resizing-object:is([data-resize="n"], [data-resize="s"]) * { cursor: ns-resize !important; }
+html.resizing-object:is([data-resize="e"], [data-resize="w"]), html.resizing-object:is([data-resize="e"], [data-resize="w"]) * { cursor: ew-resize !important; }
 
 /* ───────────────────────── navigator (left) */
 .side-title { display: flex; align-items: center; border-bottom: 1px solid var(--border); flex: none; }
@@ -432,14 +447,13 @@ del[data-author] { color: #c62828; text-decoration: line-through; }
 .template-grid .template-tile > .icon { display: none; }
 .template-grid .template-tile .name { display: block; width: 100%; font-size: 0.86em; font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .template-grid .template-tile .path { display: block; width: 100%; font-size: 0.74em; color: var(--muted); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.template-thumb { order: -1; width: 72px; height: auto; filter: drop-shadow(0 2px 4px var(--shadow)); }
+.template-thumb { order: -1; flex: none; width: 88px; height: 124px; border-radius: 2px; background: #fff; box-shadow: 0 0 0 1px color-mix(in srgb, var(--border) 80%, #8c939e), 0 2px 6px var(--shadow); }
+.template-thumb.landscape { width: 124px; max-width: 100%; height: 88px; margin: 18px 0; object-fit: contain; }
 /* The templates as one flat list: as many tiles to a row as fit, every label kept inside its tile. */
 .template-grid.template-all { grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: 8px; }
 .template-grid .template-tile { min-width: 0; overflow: hidden; }
-.template-grid .template-tile > svg { flex: none; max-width: 100%; }
-.template-grid .template-tile > svg.landscape { margin: 12px 0; }
 .template-grid .template-tile > b, .template-grid .template-tile > small { display: block; width: 100%; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; }
-.template-tile:hover .template-thumb { filter: drop-shadow(0 0 0 var(--accent)) drop-shadow(0 3px 8px var(--shadow)); }
+.template-tile:hover .template-thumb { box-shadow: 0 0 0 2px var(--accent), 0 3px 8px var(--shadow); }
 
 /* ───────────────────────── drop overlay over the pages */
 #center > .drop-overlay { position: absolute; inset: 0; z-index: 5; place-items: center; background: color-mix(in srgb, var(--accent) 12%, transparent); border: 2px dashed var(--accent); pointer-events: none; }
@@ -550,7 +564,10 @@ del[data-author] { color: #c62828; text-decoration: line-through; }
 .insert-shape:hover, .insert-tool:hover:not(:disabled) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--surface)); }
 .insert-tool:disabled { opacity: 0.45; cursor: default; }
 .insert-shape span, .insert-tool span { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.15; overflow-wrap: break-word; }
-.insert-shape .shape-preview { width: 24px; height: 22px; }
+.insert-shape { grid-template-columns: 26px minmax(0, 1fr); }
+.insert-shape .shape-preview { width: 26px; height: 24px; overflow: visible; }
+/* (The previews carry the theme's colours inline: src/editor/shapes.js shapePreview.) */
+.menu-icon .shape-preview { width: 18px; height: 17px; overflow: visible; }
 .insert-tool .icon { width: 18px; height: 18px; justify-self: center; }
 .insert-panel .panel-note { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--muted); font-size: 0.84em; }
 img.inline-icon { display: inline-block; }
@@ -592,7 +609,9 @@ html.moving-object, html.moving-object * { cursor: move !important; user-select:
 /* Pictures placed behind or in front of the text sit by an offset from their paragraph (editor/placement.js). */
 .doc-body, .doc-notes { isolation: isolate; }
 .doc-body :is(p, li, h1, h2, h3, h4, h5, h6, td, th):has([data-wrap="behind"], [data-wrap="front"]) { position: relative; }
-.doc-body :is(img, .shape, .math)[data-wrap="behind"], .doc-body :is(img, .shape, .math)[data-wrap="front"] { cursor: move; }
+/* Over a picture, a shape or an equation the pointer is a move arrow (it can be dragged); in a text
+   box an I-beam, but a move arrow on its border. */
+.doc-body :is(img, .shape:not([data-shape="textbox"]), .math), .doc-notes img, .doc-body .shape[data-shape="textbox"].grab-edge { cursor: move; }
 html.dragging-object, html.dragging-object * { cursor: move !important; user-select: none !important; }
 .insp-tabs { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
 .insp-tabs > .muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }

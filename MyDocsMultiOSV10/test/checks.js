@@ -304,9 +304,41 @@ const checks = [
     const cs = getComputedStyle(p);
     // All of it in Calibri: Calibri's line (1.22 em), not the document font's; Hangul in it falls
     // back to an East Asian font's (1.3 em), as in Word.
+    // Each run sets its own lines (--run-line), so a line is as tall as its tallest run.
     const unit = /[가-힣]/.test(p.textContent) ? 1.3 : 1.22;
-    expect(Math.abs(parseFloat(cs.lineHeight) - parseFloat(cs.fontSize) * 1.15 * unit) < 0.6, () => `line ${cs.lineHeight}, font ${cs.fontSize}, --line ${cs.getPropertyValue('--line')}`);
+    const tallest = Math.max(...[...p.querySelectorAll('[style*="--run-line"]')].map((el) => parseFloat(getComputedStyle(el).lineHeight)), parseFloat(cs.lineHeight));
+    expect(Math.abs(tallest - parseFloat(cs.fontSize) * 1.15 * unit) < 0.6, () => `line ${tallest}, font ${cs.fontSize}, --line ${cs.getPropertyValue('--line')}`);
+    expect(parseFloat(cs.lineHeight) <= tallest + 0.01, () => `the paragraph's own line ${cs.lineHeight} is taller than its runs' ${tallest}`);
     await cmd('undo');
+  }],
+  ['editing › each line as tall as its tallest font, and fonts the table lacks measured', async () => {
+    const a = app();
+    const fmt = await mod('/src/editor/format.js');
+    const v = a.view();
+    // A line in Arial and a line in Malgun Gothic in one paragraph: Word sets each line to its own
+    // font (1.15 em and 1.73 em), not both to the taller.
+    const p = document.createElement('p');
+    p.innerHTML = '<span style="font-family:Arial">Arial line</span><br><span style="font-family:\'Malgun Gothic\'">Malgun line</span>';
+    const one = document.createElement('p');
+    one.innerHTML = '<span style="font-family:Arial">Arial only</span>';
+    v.body.append(one, p);
+    v.layout();
+    await settle();
+    const size = parseFloat(getComputedStyle(p).fontSize);
+    const want = size * 1.15 * (1.15 + 1.73);
+    const height = p.getBoundingClientRect().height;
+    expect(Math.abs(height - want) < 2, () => `two lines ${height.toFixed(1)} px, Word ${want.toFixed(1)} px (--text-line ${p.style.getPropertyValue('--text-line')})`);
+    expect(Math.abs(one.getBoundingClientRect().height - size * 1.15 * 1.15) < 1, () => `Arial line ${one.getBoundingClientRect().height}`);
+    one.remove();
+    p.remove();
+    v.layout();
+    // A font Word cannot find: Cambria's line, as Word sets it.
+    expect(fmt.wordLine('No Such Font Here') === fmt.MISSING_FONT_LINE, () => `missing font ${fmt.wordLine('No Such Font Here')}`);
+    // A font on this computer that the table lacks: measured as Word works it out.
+    for (const font of ['Leelawadee UI', 'Nirmala UI', 'Javanese Text']) {
+      const m = fmt.measuredFont(font.toLowerCase());
+      if (m) expect(m.line > 0.9 && m.line < 2.6 && fmt.wordLine(font) === m.line, () => `${font}: ${JSON.stringify(m)}`);
+    }
   }],
   ['editing › find and replace all', async () => {
     const a = app();
@@ -839,6 +871,158 @@ const checks = [
     expect(second.contains(shape), () => `the shape did not move: ${v.body.innerHTML.slice(0, 200)}`);
     expect(shape.previousSibling?.textContent === 'Second ' && shape.nextSibling?.textContent === 'line here.', () => `landed at: ${second.innerHTML}`);
     expect(app().activeDoc().history.canUndo?.() !== false, 'no undo step');
+  }],
+  ['objects › eight handles size a shape from every side and corner; the pointer shows which way', async () => {
+    const a = app();
+    const v = await setDoc('<p>Alpha beta gamma delta.</p><p>More text here.</p>');
+    caretAt(v.body.querySelector('p'), -1);
+    a.api.insertShape('star');
+    await settle();
+    const shape = v.body.querySelector('.shape[data-shape="star"]');
+    expect(shape?.dataset.wrap === 'front' && v.object === shape, 'the new star is not in front of the text and selected');
+    const handles = [...v.frame.querySelectorAll('.object-handle')];
+    const cursors = Object.fromEntries(handles.map((h) => [h.dataset.handle, getComputedStyle(h).cursor]));
+    const want = { nw: 'nwse-resize', n: 'ns-resize', ne: 'nesw-resize', e: 'ew-resize', se: 'nwse-resize', s: 'ns-resize', sw: 'nesw-resize', w: 'ew-resize' };
+    expect(handles.length === 8 && Object.entries(want).every(([k, c]) => cursors[k] === c), () => `handles: ${JSON.stringify(cursors)}`);
+    expect(getComputedStyle(shape).cursor === 'move', () => `the pointer over a shape: ${getComputedStyle(shape).cursor}`);
+    const z = v.zoom;
+    const PT = 4 / 3;
+    const at = (type, el, x, y, extra = {}) => el.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, button: 0, buttons: type === 'pointerup' ? 0 : 1, clientX: x, clientY: y, pointerId: 1, ...extra }));
+    const drag = (name, dx, dy, extra) => {
+      const h = v.frame.querySelector(`[data-handle="${name}"]`).getBoundingClientRect();
+      const x = h.left + h.width / 2;
+      const y = h.top + h.height / 2;
+      at('pointerdown', v.frame.querySelector(`[data-handle="${name}"]`), x, y, extra);
+      expect(document.documentElement.classList.contains('resizing-object'), 'no resize arrow while dragging a handle');
+      at('pointermove', document.body, x + dx * PT * z, y + dy * PT * z, extra);
+      at('pointerup', document.body, x + dx * PT * z, y + dy * PT * z, extra);
+    };
+    const size = () => [parseFloat(shape.dataset.w), parseFloat(shape.dataset.h), parseFloat(shape.dataset.x), parseFloat(shape.dataset.y)];
+    const box = () => shape.getBoundingClientRect();
+    // The top-left corner: wider and taller, the bottom-right corner stays where it was.
+    let [w0, h0, x0, y0] = size();
+    let r0 = box();
+    drag('nw', -20, -10);
+    await settle();
+    let [w, h, x, y] = size();
+    let r = box();
+    expect(Math.abs(w - w0 - 20) < 0.6 && Math.abs(h - h0 - 10) < 0.6 && Math.abs(x - x0 + 20) < 0.6 && Math.abs(y - y0 + 10) < 0.6, () => `nw: ${[w0, h0, x0, y0]} → ${[w, h, x, y]}`);
+    expect(Math.abs(r.right - r0.right) < 1.5 && Math.abs(r.bottom - r0.bottom) < 1.5, () => `the opposite corner moved: ${r0.right},${r0.bottom} → ${r.right},${r.bottom}`);
+    // A side: only that side.
+    [w0, h0, x0, y0] = size();
+    r0 = box();
+    drag('w', 15, 30);
+    await settle();
+    [w, h, x, y] = size();
+    r = box();
+    expect(Math.abs(w - w0 + 15) < 0.6 && h === h0 && Math.abs(x - x0 - 15) < 0.6 && y === y0 && Math.abs(r.right - r0.right) < 1.5, () => `w: ${[w0, h0, x0, y0]} → ${[w, h, x, y]}`);
+    [w0, h0, x0, y0] = size();
+    drag('s', 40, 12);
+    await settle();
+    [w, h, x, y] = size();
+    expect(w === w0 && Math.abs(h - h0 - 12) < 0.6 && x === x0 && y === y0, () => `s: ${[w0, h0, x0, y0]} → ${[w, h, x, y]}`);
+    // A shape's corner with Shift keeps its proportions.
+    [w0, h0] = size();
+    drag('se', 30, 2, { shiftKey: true });
+    await settle();
+    [w, h] = size();
+    expect(Math.abs(w / h - w0 / h0) < 0.02 && w > w0, () => `se with Shift: ${w0}×${h0} → ${w}×${h}`);
+    expect(!document.documentElement.classList.contains('resizing-object'), 'the resize arrow stayed');
+    expect(v.frame.getBoundingClientRect().width - box().width < 2, 'the frame does not follow the shape');
+    a.undo();
+    await settle();
+    expect(parseFloat(shape.dataset.w) === w0 || parseFloat(v.body.querySelector('.shape').dataset.w) === w0, 'undo did not take the size back');
+  }],
+  ['objects › a shape in front of the text goes anywhere with the mouse or the arrow keys; a text box by its border', async () => {
+    const a = app();
+    const v = await setDoc('<p>Alpha beta gamma delta.</p><p>More text here.</p>');
+    caretAt(v.body.querySelector('p'), -1);
+    a.api.insertShape('pentagon');
+    await settle();
+    const shape = v.body.querySelector('.shape[data-shape="pentagon"]');
+    v.layout();
+    expect(getComputedStyle(shape).backgroundImage.startsWith('url("data:image/svg+xml'), 'the pentagon is not drawn');
+    const at = (type, el, x, y) => el.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, button: 0, buttons: type === 'pointerup' ? 0 : 1, clientX: x, clientY: y, pointerId: 1 }));
+    const PT = 4 / 3;
+    const z = v.zoom;
+    const x0 = parseFloat(shape.dataset.x);
+    const y0 = parseFloat(shape.dataset.y);
+    const r = shape.getBoundingClientRect();
+    at('pointerdown', shape, r.left + r.width / 2, r.top + r.height / 2);
+    expect(document.documentElement.classList.contains('dragging-object'), 'no move arrow while dragging');
+    at('pointermove', document.body, r.left + r.width / 2 + 60 * PT * z, r.top + r.height / 2 + 45 * PT * z);
+    at('pointerup', document.body, r.left + r.width / 2 + 60 * PT * z, r.top + r.height / 2 + 45 * PT * z);
+    await settle();
+    expect(Math.abs(parseFloat(shape.dataset.x) - x0 - 60) < 0.6 && Math.abs(parseFloat(shape.dataset.y) - y0 - 45) < 0.6, () => `moved to ${shape.dataset.x}, ${shape.dataset.y} from ${x0}, ${y0}`);
+    // The arrow keys: 1 pt, with Shift 10 pt.
+    const key = (k, shiftKey = false) => v.body.dispatchEvent(new KeyboardEvent('keydown', { key: k, shiftKey, bubbles: true, cancelable: true }));
+    v.selectObject(shape);
+    const x1 = parseFloat(shape.dataset.x);
+    const y1 = parseFloat(shape.dataset.y);
+    key('ArrowRight');
+    key('ArrowDown', true);
+    expect(Math.abs(parseFloat(shape.dataset.x) - x1 - 1) < 0.01 && Math.abs(parseFloat(shape.dataset.y) - y1 - 10) < 0.01, () => `arrow keys: ${shape.dataset.x}, ${shape.dataset.y} from ${x1}, ${y1}`);
+    // A text box: typed in inside (an I-beam there), taken by its border.
+    caretAt(v.body.querySelectorAll('p')[1], -1);
+    await exec('textBox');
+    const tb = v.body.querySelector('.shape[data-shape="textbox"]');
+    expect(tb.dataset.wrap === 'front', 'the text box is not in front of the text');
+    const t = tb.getBoundingClientRect();
+    tb.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: t.left + t.width / 2, clientY: t.top + t.height / 2 }));
+    expect(getComputedStyle(tb).cursor !== 'move', () => `inside a text box: ${getComputedStyle(tb).cursor}`);
+    tb.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: t.left + 2, clientY: t.top + t.height / 2 }));
+    expect(getComputedStyle(tb).cursor === 'move', () => `on a text box's border: ${getComputedStyle(tb).cursor}`);
+    const bx = parseFloat(tb.dataset.x);
+    at('pointerdown', tb, t.left + t.width / 2, t.top + t.height / 2);
+    at('pointermove', document.body, t.left + t.width / 2 + 40, t.top + t.height / 2);
+    at('pointerup', document.body, t.left + t.width / 2 + 40, t.top + t.height / 2);
+    await settle();
+    expect(parseFloat(tb.dataset.x) === bx, 'a drag inside the text box moved it');
+    at('pointerdown', tb, t.left + 2, t.top + t.height / 2);
+    at('pointermove', document.body, t.left + 42, t.top + t.height / 2);
+    at('pointerup', document.body, t.left + 42, t.top + t.height / 2);
+    await settle();
+    expect(parseFloat(tb.dataset.x) > bx + 20, () => `the text box did not move by its border: ${tb.dataset.x} from ${bx}`);
+  }],
+  ['objects › a picture is sized from every handle: corners keep its proportions, sides stretch it', async () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 40; canvas.height = 20;
+    canvas.getContext('2d').fillRect(0, 0, 40, 20);
+    const v = await setDoc(`<p>Before <img src="${canvas.toDataURL()}" alt="p" style="width:80pt;height:40pt"> after.</p>`);
+    const img = v.body.querySelector('img');
+    const at = (type, el, x, y, extra = {}) => el.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, button: 0, buttons: type === 'pointerup' ? 0 : 1, clientX: x, clientY: y, pointerId: 1, ...extra }));
+    const r0 = img.getBoundingClientRect();
+    at('pointerdown', img, r0.left + 5, r0.top + 5);
+    at('pointerup', document.body, r0.left + 5, r0.top + 5);
+    await settle();
+    expect(v.object === img && v.frame.querySelectorAll('.object-handle').length === 8, 'the picture has no eight handles');
+    expect(getComputedStyle(img).cursor === 'move', () => `the pointer over a picture: ${getComputedStyle(img).cursor}`);
+    const PT = 4 / 3;
+    const z = v.zoom;
+    const drag = (name, dx, dy, extra) => {
+      const handle = v.frame.querySelector(`[data-handle="${name}"]`);
+      const h = handle.getBoundingClientRect();
+      at('pointerdown', handle, h.left + 4, h.top + 4, extra);
+      at('pointermove', document.body, h.left + 4 + dx * PT * z, h.top + 4 + dy * PT * z, extra);
+      at('pointerup', document.body, h.left + 4 + dx * PT * z, h.top + 4 + dy * PT * z, extra);
+    };
+    const size = () => [parseFloat(img.style.width), parseFloat(img.style.height)];
+    drag('ne', 40, 0);
+    await settle();
+    let [w, h] = size();
+    expect(Math.abs(w - 120) < 0.6 && Math.abs(h - 60) < 0.6, () => `ne corner: ${w}×${h} (want 120×60)`);
+    drag('w', 20, 0);
+    await settle();
+    [w, h] = size();
+    expect(Math.abs(w - 100) < 0.6 && Math.abs(h - 60) < 0.6, () => `w side: ${w}×${h} (want 100×60)`);
+    drag('n', 0, -15);
+    await settle();
+    [w, h] = size();
+    expect(Math.abs(w - 100) < 0.6 && Math.abs(h - 75) < 0.6, () => `n side: ${w}×${h} (want 100×75)`);
+    drag('sw', -10, 30, { shiftKey: true });
+    await settle();
+    [w, h] = size();
+    expect(Math.abs(w - 110) < 0.6 && Math.abs(h - 105) < 0.6, () => `sw corner with Shift (free): ${w}×${h} (want 110×105)`);
   }],
   ['objects › a table moves by its handle and takes its caption along', async () => {
     const a = app();
@@ -1724,8 +1908,30 @@ const commandChecks = [
     const v = await setDoc();
     caretAt(v.body.querySelector('p'), -1);
     await exec('shapes');
+    // The shapes come in groups, each shape with a drawing of itself.
+    const groups = [...document.querySelectorAll('.popup-menu .menu-item')].map((b) => b.querySelector('.menu-label')?.textContent.trim());
+    const { SHAPE_GROUPS, SHAPE_KINDS } = await mod('/src/editor/shapes.js');
+    expect(groups.length === SHAPE_GROUPS.length && SHAPE_KINDS.length >= 40, () => `groups ${groups.join(', ')}; ${SHAPE_KINDS.length} shapes`);
+    await menuPick(await tr('shape.group.basic'));
+    expect((await menuItem(await tr('shape.octagon'))).querySelector('.menu-icon .shape-preview path'), 'the octagon has no drawing in the menu');
     await menuPick(await tr('shape.ellipse'));
-    expect(v.body.querySelector('.shape[data-shape="ellipse"]'), 'no ellipse');
+    const ellipse = v.body.querySelector('.shape[data-shape="ellipse"]');
+    expect(ellipse, 'no ellipse');
+    // In front of the text, selected, its handles shown (as Word puts a new shape).
+    expect(ellipse.dataset.wrap === 'front' && v.object === ellipse && !v.frame.hidden, () => `new shape: wrap ${ellipse.dataset.wrap}, selected ${v.object === ellipse}`);
+    // A heart: its outline drawn all the way round behind its text (not a box, not clipped), in
+    // the theme's colours with a line that reads on the paper.
+    caretAt(v.body.querySelector('p'), -1);
+    await exec('shapes');
+    await menuPick(await tr('shape.group.basic'));
+    await menuPick(await tr('shape.heart'));
+    const heart = v.body.querySelector('.shape[data-shape="heart"]');
+    expect(heart, 'no heart');
+    v.layout();
+    const cs = getComputedStyle(heart);
+    expect(cs.backgroundImage.startsWith('url("data:image/svg+xml') && cs.clipPath === 'none' && cs.borderTopColor === 'rgba(0, 0, 0, 0)', () => `heart: ${cs.backgroundImage.slice(0, 40)} clip ${cs.clipPath} border ${cs.borderTopColor}`);
+    const { contrast } = await mod('/src/themes.js');
+    expect(contrast(heart.dataset.stroke, '#ffffff') >= 4.5 && heart.dataset.fill && heart.dataset.fill !== '#ffffff', () => `colours ${heart.dataset.fill} / ${heart.dataset.stroke}`);
   }, WEB],
   ['insert', 'textBox', 'inserts a text box', async () => {
     const v = await setDoc();

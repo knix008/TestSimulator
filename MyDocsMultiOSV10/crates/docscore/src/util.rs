@@ -268,12 +268,42 @@ pub const WORD_LINES: &[(&str, f32)] = &[
     ("돋움", 1.3),
     ("gungsuh", 1.3),
     ("궁서", 1.3),
+    ("candara", 1.22),
+    ("constantia", 1.22),
+    ("corbel", 1.22),
+    ("franklin gothic medium", 1.14),
+    ("gabriola", 1.7),
+    ("impact", 1.22),
+    ("lucida console", 1.0),
+    ("palatino linotype", 1.35),
+    ("trebuchet ms", 1.16),
+    ("comic sans ms", 1.39),
+    ("ink free", 1.24),
+    ("gadugi", 1.33),
+    ("sylfaen", 1.32),
+    ("segoe print", 1.77),
+    ("sitka text", 1.25),
+    ("bahnschrift", 1.2),
+    ("ms gothic", 1.3),
+    ("yu gothic", 1.67),
+    ("simsun", 1.3),
+    ("microsoft yahei", 1.71),
+    ("microsoft jhenghei", 1.73),
+    ("meiryo", 1.95),
+    ("nanumgothic", 1.5),
+    ("nanum gothic", 1.5),
+    ("나눔고딕", 1.5),
+    ("noto sans kr", 1.88),
 ];
 
+/// The line of a font Word cannot find: it sets the text in Cambria, 1.17 em (measured).
+pub const MISSING_FONT_LINE: f32 = 1.17;
+
 /// Word's line for Hangul in a font without it (the East Asian font it falls back to, measured:
-/// Malgun Gothic's for Times New Roman, a 1.3 em one for the others).
+/// Malgun Gothic's for Times New Roman and Chinese and Japanese fonts, a 1.3 em one for the others).
 pub fn hangul_fallback_line(font: &str) -> f32 {
-    if font.trim().trim_matches(|c| c == '\'' || c == '"').eq_ignore_ascii_case("times new roman") {
+    let name = font.trim().trim_matches(|c| c == '\'' || c == '"').to_lowercase();
+    if ["times new roman", "ms gothic", "yu gothic", "microsoft yahei", "microsoft jhenghei", "meiryo"].contains(&name.as_str()) {
         1.73
     } else {
         1.3
@@ -283,7 +313,7 @@ pub fn hangul_fallback_line(font: &str) -> f32 {
 /// A Korean (East Asian) font: Hangul in it is its own.
 pub fn east_asian_font(font: &str) -> bool {
     let name = font.to_lowercase();
-    ["malgun", "맑은", "batang", "바탕", "gulim", "굴림", "dotum", "돋움", "gungsuh", "궁서", "nanum", "나눔", "noto sans kr", "noto serif kr", "cjk", "apple sd gothic"].iter().any(|n| name.contains(n))
+    ["malgun", "맑은", "batang", "바탕", "gulim", "굴림", "dotum", "돋움", "gungsuh", "궁서", "nanum", "나눔", "noto sans kr", "noto serif kr", "cjk", "apple sd gothic", "simsun"].iter().any(|n| name.contains(n))
 }
 
 /// Text with Hangul in it.
@@ -291,11 +321,12 @@ pub fn has_hangul(text: &str) -> bool {
     text.chars().any(|c| matches!(c, '\u{AC00}'..='\u{D7A3}' | '\u{1100}'..='\u{11FF}' | '\u{3130}'..='\u{318F}'))
 }
 
-/// Word's single line of `font` in ems (`""`: the default, Malgun Gothic; unknown: 1.15).
+/// Word's single line of `font` in ems (`""`: the default, Malgun Gothic; a font not in the
+/// table: a missing font's, 1.17; the editor measures those it has, format.js measuredFont).
 pub fn word_line(font: &str) -> f32 {
     let name = font.trim().trim_matches(|c| c == '\'' || c == '"').to_lowercase();
     let name = if name.is_empty() { "malgun gothic".to_string() } else { name };
-    WORD_LINES.iter().find(|(n, _)| *n == name).map_or(1.15, |(_, v)| *v)
+    WORD_LINES.iter().find(|(n, _)| *n == name).map_or(MISSING_FONT_LINE, |(_, v)| *v)
 }
 
 // ───────────────────────── pictures
@@ -673,6 +704,8 @@ mod tests {
         assert_eq!(ours, theirs);
         assert_eq!(word_line(""), 1.73);
         assert_eq!(word_line("'Calibri'"), 1.22);
-        assert_eq!(word_line("Unknown Sans"), 1.15);
+        assert_eq!(word_line("Unknown Sans"), MISSING_FONT_LINE);
+        let js_missing = js.split("export const MISSING_FONT_LINE = ").nth(1).and_then(|rest| rest.split(';').next()).expect("MISSING_FONT_LINE in format.js");
+        assert_eq!(js_missing.trim().parse::<f32>().unwrap(), MISSING_FONT_LINE);
     }
 }

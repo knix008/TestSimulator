@@ -61,7 +61,8 @@ export default {
   'style.h5': '제목 5', 'style.h6': '제목 6', 'style.quote': '인용', 'style.intense': '강한 인용', 'style.code': '코드', 'style.caption': '캡션', 'style.nospacing': '간격 없음',
   // 도형
   'shape.rect': '사각형', 'shape.roundrect': '둥근 사각형', 'shape.ellipse': '타원', 'shape.triangle': '삼각형', 'shape.diamond': '마름모', 'shape.arrow': '화살표',
-  'shape.star': '별', 'shape.callout': '설명선', 'shape.line': '선', 'shape.textbox': '글상자', 'shape.textboxText': '텍스트',
+  'shape.star': '별', 'shape.hexagon': '육각형', 'shape.heart': '하트', 'shape.cloud': '구름', 'shape.callout': '설명선', 'shape.line': '선', 'shape.textbox': '글상자', 'shape.textboxText': '텍스트',
+  'shape.snip': '모서리 잘린 사각형', 'shape.rtriangle': '직각 삼각형', 'shape.parallelogram': '평행 사변형', 'shape.trapezoid': '사다리꼴', 'shape.pentagon': '오각형', 'shape.octagon': '팔각형', 'shape.cross': '십자형', 'shape.can': '원통', 'shape.cube': '정육면체', 'shape.teardrop': '눈물 방울', 'shape.moon': '달', 'shape.lightning': '번개', 'shape.sun': '해', 'shape.wave': '물결', 'shape.leftarrow': '왼쪽 화살표', 'shape.uparrow': '위쪽 화살표', 'shape.downarrow': '아래쪽 화살표', 'shape.leftrightarrow': '양쪽 화살표', 'shape.chevron': '갈매기형', 'shape.homeplate': '오각형 화살표', 'shape.star4': '꼭짓점 4개 별', 'shape.star6': '꼭짓점 6개 별', 'shape.star8': '꼭짓점 8개 별', 'shape.ovalcallout': '타원형 설명선', 'shape.terminator': '순서도: 시작/끝', 'shape.document': '순서도: 문서', 'shape.delay': '순서도: 지연', 'shape.group.basic': '기본 도형', 'shape.group.arrows': '화살표', 'shape.group.stars': '별', 'shape.group.callouts': '설명선', 'shape.group.flowchart': '순서도', 'shape.group.lines': '선·글상자',
   // 필드
   'field.page': '쪽 번호', 'field.pages': '전체 쪽 수', 'field.date': '날짜', 'field.time': '시간', 'field.title': '문서 제목', 'field.author': '작성자', 'field.filename': '파일 이름',
   'field.unit': '단위',

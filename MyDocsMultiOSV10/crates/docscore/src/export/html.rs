@@ -11,6 +11,8 @@ body { isolation: isolate; }
 @property --text-line { syntax: '*'; inherits: false; }
 body, body * { --line: var(--text-line, var(--font-line, 1.15)); }
 :is(p, li, h1, h2, h3, h4, h5, h6, pre, td, th, blockquote, dt, dd, figcaption, .footnotes > div) { line-height: calc(var(--lines, 1.15) * var(--line, 1.15)); }
+/* A run in a font of its own: its line is that font's, so each line is as tall as its tallest font. */
+[style*="--run-line"] { line-height: calc(var(--lines, 1.15) * var(--run-line)); }
 [style*="--text-font"] { font-family: var(--text-font), 'Malgun Gothic', sans-serif; }
 body { font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', 'Segoe UI', sans-serif; font-size: 11pt; --lines: 1.15; line-height: calc(var(--lines) * var(--line, 1.15)); color: #1f1f1f; max-width: 820px; margin: 2rem auto; padding: 0 1.5rem; }
 h1, h2, h3, h4, h5, h6 { --lines: 1.15; margin: 1.1em 0 .45em; }
@@ -33,6 +35,10 @@ table.outer { border: 1px solid #8c8c8c; }
 td > p:last-child, th > p:last-child { margin-bottom: 0; }
 hr.page-break { border: 0; border-top: 1px dashed #bbb; margin: 18pt 0; }
 img { max-width: 100%; }
+.shape { box-sizing: border-box; vertical-align: bottom; overflow: hidden; padding: 2pt 4pt; font-size: 10pt; line-height: 1.2; text-align: center; }
+.shape:not([data-shape="textbox"]):not([data-shape="line"]) { display: inline-flex !important; align-items: center; justify-content: center; }
+.shape[data-shape="textbox"] { text-align: left; }
+.shape[data-shape="line"] { height: 0 !important; border-width: 0 0 1pt !important; padding: 0; }
 .toc p { margin: 0 0 3pt; }
 .toc .l2 { padding-left: 18pt; } .toc .l3 { padding-left: 36pt; } .toc .l4 { padding-left: 54pt; } .toc .l5 { padding-left: 72pt; } .toc .l6 { padding-left: 90pt; }
 .footnotes { border-top: 1px solid #aaa; margin-top: 24pt; padding-top: 6pt; font-size: 9pt; --lines: 1; }
@@ -252,40 +258,36 @@ fn block_html(ctx: &mut Ctx, block: &Block) -> String {
 /// too, not taller where two fonts' baselines meet). The editor works out the same for each
 /// paragraph (src/editor/format.js textLine).
 fn text_line(p: &Paragraph) -> Option<(String, Option<String>)> {
-    let mut units: Vec<f32> = Vec::new();
-    let mut families: Vec<&str> = Vec::new();
-    let mut plain = false;
+    // Each run in a font of its own sets its lines (--run-line, run_html), so a line is as tall as
+    // its tallest font, as Word sets each line. The paragraph's own line (its strut) is then the
+    // lowest of them, in that font, where all its text has fonts of its own; text in the style's
+    // font keeps the style's line (no --text-line).
+    let mut lowest: Option<(f32, &str)> = None;
     for inline in &p.inlines {
         let Inline::Text(run) = inline else { continue };
         if run.text.trim().is_empty() {
             continue;
         }
         if run.marks.font.is_empty() {
-            plain = true;
-            continue;
+            return None;
         }
-        let mut unit = util::word_line(&run.marks.font);
-        if util::has_hangul(&run.text) && !util::east_asian_font(&run.marks.font) {
-            unit = unit.max(util::hangul_fallback_line(&run.marks.font));
-        }
-        if !units.contains(&unit) {
-            units.push(unit);
-        }
-        if !families.contains(&run.marks.font.as_str()) {
-            families.push(&run.marks.font);
+        let unit = run_line(run);
+        if lowest.is_none_or(|(low, _)| unit < low) {
+            lowest = Some((unit, run.marks.font.as_str()));
         }
     }
-    if units.is_empty() {
-        return None;
+    let (unit, font) = lowest?;
+    Some((unit.to_string(), Some(format!("'{}'", font.replace(['\'', '"', ';'], "")))))
+}
+
+/// Word's single line of a run in a font of its own (ems): the font's, or the East Asian font's
+/// that Hangul falls back to where the font has none.
+pub fn run_line(run: &TextRun) -> f32 {
+    let mut unit = util::word_line(&run.marks.font);
+    if util::has_hangul(&run.text) && !util::east_asian_font(&run.marks.font) {
+        unit = unit.max(util::hangul_fallback_line(&run.marks.font));
     }
-    let list = units.iter().map(|u| u.to_string()).collect::<Vec<_>>().join(", ");
-    let line = match (plain, units.len()) {
-        (true, _) => format!("max(var(--font-line, 1.15), {list})"),
-        (false, 1) => list,
-        (false, _) => format!("max({list})"),
-    };
-    let font = (!plain && families.len() == 1).then(|| format!("'{}'", families[0].replace(['\'', '"', ';'], "")));
-    Some((line, font))
+    unit
 }
 
 pub fn paragraph_style(p: &Paragraph) -> String {
@@ -316,7 +318,8 @@ pub fn paragraph_style(p: &Paragraph) -> String {
     }
     if let Some(v) = p.line_height {
         // m of Word's lines in the font (--line, see util::word_line).
-        style.push_str(&format!("line-height:calc({} * var(--line, 1.15));", util::round2(v)));
+        // --lines too: the runs in fonts of their own take their lines from it.
+        style.push_str(&format!("--lines:{0};line-height:calc({0} * var(--line, 1.15));", util::round2(v)));
     }
     if !p.shading.is_empty() {
         style.push_str(&format!("background-color:{};", p.shading));
@@ -474,6 +477,8 @@ pub fn equation_html(tex: &str, place: &Place) -> String {
 
 pub fn shape_html(shape: &Shape) -> String {
     let (place_style, place_data) = place_html(&shape.place);
+    let stroke = if shape.stroke.is_empty() { "#404040" } else { shape.stroke.as_str() };
+    let outline = crate::shapes::background(&shape.kind, shape.width, shape.height, &shape.fill, stroke, shape.stroke_width);
     format!(
         "<span class=\"shape\" data-shape=\"{}\" data-w=\"{}\" data-h=\"{}\" data-fill=\"{}\" data-stroke=\"{}\" data-sw=\"{}\" data-float=\"{}\"{place_data} style=\"display:inline-block;width:{}pt;height:{}pt;background:{};border:{}pt solid {};{}{place_style}\">{}</span>",
         html_escape(&shape.kind),
@@ -485,9 +490,10 @@ pub fn shape_html(shape: &Shape) -> String {
         html_escape(&shape.float),
         shape.width,
         shape.height,
-        if shape.fill.is_empty() { "transparent" } else { &shape.fill },
+        // A drawn outline (star, heart …) is a picture behind the text; the border keeps its room.
+        outline.clone().unwrap_or_else(|| if shape.fill.is_empty() { "transparent".to_string() } else { shape.fill.clone() }),
         shape.stroke_width,
-        if shape.stroke.is_empty() { "#404040" } else { &shape.stroke },
+        if outline.is_some() { "transparent" } else { stroke },
         if shape.kind == "ellipse" { "border-radius:50%;" } else if shape.kind == "roundrect" { "border-radius:10pt;" } else { "" },
         html_escape(&shape.text)
     )
@@ -508,6 +514,9 @@ pub fn run_html(run: &TextRun) -> String {
     }
     if !m.font.is_empty() {
         style.push_str(&format!("font-family:'{}';", m.font.replace('\'', "")));
+        if !run.text.trim().is_empty() {
+            style.push_str(&format!("--run-line:{};", run_line(run)));
+        }
     }
     if m.size > 0.0 {
         style.push_str(&format!("font-size:{}pt;", util::round2(m.size)));

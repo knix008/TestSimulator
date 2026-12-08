@@ -78,8 +78,40 @@ export const scenes = [
     const r = panel.getBoundingClientRect();
     return { x: 0, y: r.top - 4, width: r.right + 4, height: Math.min(r.height + 4, 520) };
   }],
+  ['shapes', 'shapes in the Insert tab, and a shape with its eight handles', async () => {
+    const a = app();
+    document.querySelector('[data-insert-kind="shapes"]')?.click();
+    await sleep(300);
+    const v = a.view();
+    const p = [...v.body.querySelectorAll('p')].find((el) => el.textContent.trim().length > 40) ?? v.body.querySelector('p');
+    p.scrollIntoView({ block: 'center' });
+    const placed = [];
+    for (const [kind, dx, dy] of [['cloud', 20, 0], ['rightarrow', 170, 10], ['star', 300, -6]]) {
+      const range = document.createRange();
+      range.setStart(p.firstChild?.nodeType === 3 ? p.firstChild : p, 0);
+      range.collapse(true);
+      getSelection().removeAllRanges();
+      getSelection().addRange(range);
+      a.api.insertShape(kind === 'rightarrow' ? 'arrow' : kind);
+      await sleep(150);
+      const shape = v.object;
+      if (!shape) continue;
+      shape.dataset.shot = '1';
+      v.nudgeObject(dx, dy);
+      placed.push(shape);
+    }
+    v.layout();
+    if (placed.length) v.selectObject(placed[placed.length - 1]);
+    await sleep(400);
+    const panel = document.querySelector('#left-panel');
+    const page = placed[0]?.getBoundingClientRect();
+    const r = panel.getBoundingClientRect();
+    const right = page ? Math.min(innerWidth, page.left + 560) : r.right + 600;
+    return { x: 0, y: r.top - 4, width: right, height: Math.min(r.height + 4, 560) };
+  }],
   ['table', 'a table and its context menu', async () => {
     app().updateSettings({ leftTab: 'outline' }, { quiet: true });
+    for (const shape of app().view().body.querySelectorAll('[data-shot]')) shape.remove();
     const v = app().view();
     let table = v.body.querySelector('table');
     if (!table) {

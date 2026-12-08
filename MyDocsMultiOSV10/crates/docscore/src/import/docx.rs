@@ -1109,7 +1109,7 @@ fn read_drawing(ctx: &mut Ctx, drawing: Node, out: &mut Vec<Inline>) {
             .join("\n");
         // A shape drawn as its own outline (export/docx.rs drawn_outline) is known by its name.
         let named = child(holder, "docPr").and_then(|d| attr(d, "name")).and_then(|n| n.split(' ').next()).map(str::to_lowercase);
-        let drawn = named.filter(|n| descendant(holder, "custGeom").is_some() && ["triangle", "hexagon", "diamond", "star", "heart", "cloud"].contains(&n.as_str()));
+        let drawn = named.filter(|n| descendant(holder, "custGeom").is_some() && (["triangle", "hexagon", "diamond", "star", "heart", "cloud"].contains(&n.as_str()) || crate::shapes::PRESETS.iter().any(|(k, _, _)| k == n)));
         let geometry = drawn.as_deref().or_else(|| descendant(holder, "prstGeom").and_then(|g| attr(g, "prst"))).unwrap_or("rect");
         // Its own fill and line (a solidFill further down may be the line's colour).
         let sp_pr = descendant(holder, "spPr");
@@ -1133,7 +1133,7 @@ fn read_drawing(ctx: &mut Ctx, drawing: Node, out: &mut Vec<Inline>) {
             "rightArrow" => "arrow",
             "star5" => "star",
             "wedgeRoundRectCallout" | "wedgeRectCallout" => "callout",
-            other => other,
+            other => crate::shapes::kind_of_preset(other).unwrap_or(other),
         };
         out.push(Inline::Shape(Shape {
             kind: kind.to_string(),

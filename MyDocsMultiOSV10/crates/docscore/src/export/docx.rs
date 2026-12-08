@@ -1378,6 +1378,10 @@ fn sources_xml(doc: &Document) -> String {
 /// 21600 grid): Word clips a shape's text to its preset's area, narrow in these shapes ("diam"),
 /// and draws its own heart and cloud unlike LibreOffice.
 fn drawn_outline(kind: &str, h: i64) -> Option<(&'static str, String)> {
+    // The other outlined shapes: MyDocs's own outline, named by its kind, the text over all of it.
+    if let Some((name, _, _)) = crate::shapes::PRESETS.iter().find(|(k, _, _)| *k == kind) {
+        return Some((name, custom_geometry(crate::shapes::outline(kind)?, 0, h)));
+    }
     let (name, preset, path) = match kind {
         // (Their OpenDocument outlines are formulas: here with the presets' own values.)
         "triangle" => ("Triangle", "isosceles-triangle", Some("M 10800 0 L 21600 21600 0 21600 Z N")),
@@ -1393,6 +1397,11 @@ fn drawn_outline(kind: &str, h: i64) -> Option<(&'static str, String)> {
     let path = path.or_else(|| value("draw:enhanced-path"))?;
     let area: Vec<i64> = value("draw:text-areas")?.split_whitespace().filter_map(|n| n.parse().ok()).collect();
     let (t, b) = (h * area.get(1)? / 21600, h * area.get(3)? / 21600);
+    Some((name, custom_geometry(path, t, b)))
+}
+
+/// An outline (M, L, C, Z, N on a 21600 grid) as a:custGeom, its text between `t` and `b` (EMU).
+fn custom_geometry(path: &str, t: i64, b: i64) -> String {
     // M x y / L (x y)+ / C (x1 y1 x2 y2 x y)+ / Z / N, as DrawingML path commands.
     let mut out = String::new();
     let mut command = "";
@@ -1415,7 +1424,7 @@ fn drawn_outline(kind: &str, h: i64) -> Option<(&'static str, String)> {
         }
         command = token;
     }
-    Some((name, format!(r#"<a:custGeom><a:avLst/><a:gdLst/><a:ahLst/><a:cxnLst/><a:rect l="l" t="{t}" r="r" b="{b}"/><a:pathLst><a:path w="21600" h="21600">{out}</a:path></a:pathLst></a:custGeom>"#)))
+    format!(r#"<a:custGeom><a:avLst/><a:gdLst/><a:ahLst/><a:cxnLst/><a:rect l="l" t="{t}" r="r" b="{b}"/><a:pathLst><a:path w="21600" h="21600">{out}</a:path></a:pathLst></a:custGeom>"#)
 }
 
 /// A drawing (picture, shape, text box) in line, or anchored: square or top-and-bottom ones sit by

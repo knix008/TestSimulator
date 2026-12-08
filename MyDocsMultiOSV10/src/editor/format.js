@@ -411,34 +411,125 @@ export const WORD_LINES = {
   돋움: 1.3,
   gungsuh: 1.3,
   궁서: 1.3,
+  'candara': 1.22,
+  'constantia': 1.22,
+  'corbel': 1.22,
+  'franklin gothic medium': 1.14,
+  'gabriola': 1.7,
+  'impact': 1.22,
+  'lucida console': 1,
+  'palatino linotype': 1.35,
+  'trebuchet ms': 1.16,
+  'comic sans ms': 1.39,
+  'ink free': 1.24,
+  'gadugi': 1.33,
+  'sylfaen': 1.32,
+  'segoe print': 1.77,
+  'sitka text': 1.25,
+  'bahnschrift': 1.2,
+  'ms gothic': 1.3,
+  'yu gothic': 1.67,
+  'simsun': 1.3,
+  'microsoft yahei': 1.71,
+  'microsoft jhenghei': 1.73,
+  'meiryo': 1.95,
+  'nanumgothic': 1.5,
+  'nanum gothic': 1.5,
+  '나눔고딕': 1.5,
+  'noto sans kr': 1.88,
 };
 
-/** Word's single line of `font` in ems ('': the default, Malgun Gothic; unknown: 1.15). */
+/** The line of a font Word cannot find: it sets the text in Cambria, 1.17 em (measured). */
+export const MISSING_FONT_LINE = 1.17;
+
+/**
+ * Word's single line of `font` in ems ('': the default, Malgun Gothic): the table, else the font
+ * as this computer has it (measuredLine), else a missing font's.
+ */
 export function wordLine(font) {
   const name = String(font ?? '').trim().replace(/^['"]|['"]$/g, '').toLowerCase() || 'malgun gothic';
-  return WORD_LINES[name] ?? 1.15;
+  return WORD_LINES[name] ?? measuredFont(name)?.line ?? MISSING_FONT_LINE;
 }
 
-/** Word's line for Hangul in a font without it (the East Asian font it falls back to, measured). */
-const HANGUL_FALLBACK_LINES = { 'times new roman': 1.73 };
-const hangulFallbackLine = (name) => HANGUL_FALLBACK_LINES[name] ?? 1.3;
-const EAST_ASIAN = ['malgun', '맑은', 'batang', '바탕', 'gulim', '굴림', 'dotum', '돋움', 'gungsuh', '궁서', 'nanum', '나눔', 'noto sans kr', 'noto serif kr', 'cjk', 'apple sd gothic'];
+/**
+ * A font the table does not have, measured here, as Word works its line out (checked in Word
+ * against 25 fonts): a Latin font's line is its own height with its line gap, which is the page's
+ * `line-height: normal`; an East Asian font's is its height without the gap, a third more (1.3 ×).
+ * Null where the font is not on this computer or there is no page to measure on.
+ */
+const MEASURED = new Map();
+let measureCanvas = null;
+export function measuredFont(name) {
+  if (MEASURED.has(name)) return MEASURED.get(name);
+  let result = null;
+  if (typeof document !== 'undefined' && document.body && name) {
+    measureCanvas ??= document.createElement('canvas').getContext('2d');
+    const c = measureCanvas;
+    const family = `'${name.replace(/'/g, '')}'`;
+    const shape = (font, text) => {
+      c.font = `100px ${font}`;
+      const m = c.measureText(text);
+      return [m.width, m.actualBoundingBoxLeft, m.actualBoundingBoxRight, m.actualBoundingBoxAscent, m.actualBoundingBoxDescent].map((v) => Math.round(v * 10)).join();
+    };
+    const latin = 'mmmmmlliWQ@';
+    const installed = shape(`${family}, monospace`, latin) !== shape('monospace', latin) || shape(`${family}, serif`, latin) !== shape('serif', latin);
+    if (installed) {
+      // A glyph of its own: the same drawn whichever font would stand in for it.
+      const own = (ch) => shape(`${family}, 'Batang'`, ch) === shape(`${family}, 'Malgun Gothic'`, ch) && shape(`${family}, 'Batang'`, ch) === shape(`${family}, 'Gulim'`, ch);
+      const hangul = own('가');
+      const eastAsian = hangul || own('一') || own('あ');
+      let line;
+      if (eastAsian) {
+        c.font = `100px ${family}`;
+        const m = c.measureText('Hg');
+        line = ((m.fontBoundingBoxAscent + m.fontBoundingBoxDescent) / 100) * 1.3;
+      } else {
+        const probe = document.createElement('div');
+        probe.style.cssText = `position:absolute;visibility:hidden;white-space:nowrap;font:100px ${family};line-height:normal`;
+        probe.textContent = 'Hg';
+        document.body.append(probe);
+        line = probe.getBoundingClientRect().height / 100;
+        probe.remove();
+      }
+      if (line > 0.5 && line < 4) result = { line: Math.round(line * 100) / 100, hangul, eastAsian };
+    }
+  }
+  MEASURED.set(name, result);
+  return result;
+}
+
+/**
+ * Word's line for Hangul in a font without it: the East Asian font it falls back to (measured):
+ * Malgun Gothic's for Times New Roman and for Chinese and Japanese fonts, a 1.3 em one for others.
+ */
+const HANGUL_FALLBACK_LINES = { 'times new roman': 1.73, 'ms gothic': 1.73, 'yu gothic': 1.73, 'microsoft yahei': 1.73, 'microsoft jhenghei': 1.73, meiryo: 1.73 };
+const hangulFallbackLine = (name) => HANGUL_FALLBACK_LINES[name] ?? (measuredFont(name)?.eastAsian ? 1.73 : 1.3);
+const EAST_ASIAN = ['malgun', '맑은', 'batang', '바탕', 'gulim', '굴림', 'dotum', '돋움', 'gungsuh', '궁서', 'nanum', '나눔', 'noto sans kr', 'noto serif kr', 'cjk', 'apple sd gothic', 'simsun'];
+/** Hangul in this font is its own (it has the glyphs). */
+const ownHangul = (name) => EAST_ASIAN.some((n) => name.includes(n)) || (!(name in HANGUL_FALLBACK_LINES) && measuredFont(name)?.hangul === true);
 const HANGUL = /[가-힣ᄀ-ᇿ㄰-㆏]/;
 const FONTED = '[style*="font-family"], font[face]';
 
+/** Word's single line of text in `family` (ems): the font's, or Hangul's fallback where it has none. */
+function runLine(family, text) {
+  const name = family.replace(/^['"]|['"]$/g, '').toLowerCase();
+  let unit = wordLine(family);
+  if (HANGUL.test(text) && !ownHangul(name)) unit = Math.max(unit, hangulFallbackLine(name));
+  return unit;
+}
+
 /**
- * The single line of a paragraph whose text has fonts of its own (its --text-line), as Word sets
- * each line: its tallest font's, the style's or document's too where text has none
- * (var(--font-line)), an East Asian font's for Hangul in a Latin one ('': no fonts of its own);
- * and the font of all of its text, if one (its --text-font: the paragraph's own lines are then
- * in that font too, not taller where two fonts' baselines meet). The core works out the same
- * (export/html.rs text_line).
+ * How a paragraph whose text has fonts of its own sets its lines, as Word sets each line to its
+ * tallest font: each such run its font's line (`runs`: element → --run-line), and the paragraph
+ * itself (its strut: --text-line, --text-font) the lowest of them in that font, where all of its
+ * text has fonts of its own; text in the style's font keeps the style's line. The core works out
+ * the same (export/html.rs text_line, run_line).
  */
 export function textLine(block) {
-  if (!block.querySelector(FONTED)) return { line: '', font: '' };
-  const units = new Set();
-  const families = new Set();
+  const runs = new Map();
+  if (!block.querySelector(FONTED)) return { line: '', font: '', runs };
   let plain = false;
+  let lowest = null;
   const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     const text = node.data;
@@ -446,19 +537,20 @@ export function textLine(block) {
     const fonted = node.parentElement?.closest(FONTED);
     if (!fonted || !block.contains(fonted)) { plain = true; continue; }
     const family = (fonted.style.fontFamily || fonted.getAttribute('face') || '').split(',')[0].trim();
-    let unit = wordLine(family);
-    const name = family.replace(/^['"]|['"]$/g, '').toLowerCase();
-    if (HANGUL.test(text) && !EAST_ASIAN.some((n) => name.includes(n))) unit = Math.max(unit, hangulFallbackLine(name));
-    units.add(unit);
-    families.add(family.replace(/^['"]|['"]$/g, ''));
+    const unit = Math.max(runs.get(fonted) ?? 0, runLine(family, text));
+    runs.set(fonted, unit);
+    if (!lowest || unit < lowest.unit) lowest = { unit, family: family.replace(/^['"]|['"]$/g, '') };
   }
-  if (!units.size) return { line: '', font: '' };
-  const list = [...units].join(', ');
-  const line = plain ? `max(var(--font-line, 1.15), ${list})` : units.size === 1 ? list : `max(${list})`;
-  return { line, font: !plain && families.size === 1 ? `'${[...families][0].replace(/'/g, '')}'` : '' };
+  if (plain || !lowest) return { line: '', font: '', runs };
+  return { line: String(lowest.unit), font: `'${lowest.family.replace(/'/g, '')}'`, runs };
 }
 
-/** Each paragraph's --text-line (textLine) brought up to date, in the blocks under `root`. */
+const setVar = (el, name, value) => {
+  if (el.style.getPropertyValue(name).trim() === value) return;
+  if (value) el.style.setProperty(name, value); else el.style.removeProperty(name);
+};
+
+/** Each paragraph's lines (textLine) brought up to date, in the blocks under `root`. */
 export function fitTextLines(root) {
   const blocks = new Set();
   for (const el of root.querySelectorAll(FONTED)) {
@@ -466,13 +558,18 @@ export function fitTextLines(root) {
     if (block && root.contains(block)) blocks.add(block);
   }
   for (const el of root.querySelectorAll('[style*="--text-line"], [style*="--text-font"]')) blocks.add(el);
+  const set = new Set();
   for (const block of blocks) {
-    const { line, font } = textLine(block);
-    for (const [name, value] of [['--text-line', line], ['--text-font', font]]) {
-      if (block.style.getPropertyValue(name).trim() === value) continue;
-      if (value) block.style.setProperty(name, value); else block.style.removeProperty(name);
-    }
+    const { line, font, runs } = textLine(block);
+    setVar(block, '--text-line', line);
+    setVar(block, '--text-font', font);
+    // A paragraph's own spacing as --lines too (older pages have only its line-height), for its runs.
+    const own = /^calc\(\s*([\d.]+)\s*\*/.exec(block.style.lineHeight ?? '');
+    if (own) setVar(block, '--lines', own[1]);
+    for (const [el, unit] of runs) { setVar(el, '--run-line', String(unit)); set.add(el); }
   }
+  // A run no longer in a font of its own (or with no text) loses its line.
+  for (const el of root.querySelectorAll('[style*="--run-line"]')) if (!set.has(el)) el.style.removeProperty('--run-line');
 }
 
 export const MIN_LINE_SPACING = 0.5;
@@ -484,7 +581,11 @@ const lineCss = (multiple) => `calc(${multiple} * var(--line, 1.15))`;
 /** Line spacing as a multiple of Word's single line (1, 1.15, 1.5, 2 …); null: the style's. */
 export function setLineSpacing(root, multiple) {
   const m = multiple ? Math.round(Math.min(MAX_LINE_SPACING, Math.max(MIN_LINE_SPACING, multiple)) * 100) / 100 : null;
-  for (const block of selectedBlocks(root)) block.style.lineHeight = m ? lineCss(m) : '';
+  for (const block of selectedBlocks(root)) {
+    block.style.lineHeight = m ? lineCss(m) : '';
+    // --lines too: runs in fonts of their own take their lines from it (editor.css).
+    if (m) block.style.setProperty('--lines', String(m)); else block.style.removeProperty('--lines');
+  }
 }
 
 /** A block's line spacing: its own, or its style's (--lines, editor.css). */

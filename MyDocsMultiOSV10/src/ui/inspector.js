@@ -14,6 +14,7 @@ import * as tables from '../editor/tables.js';
 import * as review from '../editor/review.js';
 import { PAPERS } from '../domain/settings.js';
 import { PT } from '../editor/docview.js';
+import { SHAPE_KINDS, paintShape } from '../editor/shapes.js';
 import { WRAPS, WRAP_ICONS, placementOf, setPlacement, isObject, tablePlacementOf } from '../editor/placement.js';
 
 const TABS = [['format', 'formatShape'], ['layout', 'pageSetup'], ['document', 'docProps'], ['review', 'trackChanges']];
@@ -84,7 +85,7 @@ function objectSection(app, el) {
   }
   if (el.classList.contains('shape')) {
     return section('shapes', t('insp.shape'), [
-      row('shapes', t('insp.shapeKind'), select('shapeKind', el.dataset.shape, ['rect', 'roundrect', 'ellipse', 'triangle', 'diamond', 'arrow', 'star', 'callout', 'line', 'textbox'].map((k) => [k, t(`shape.${k}`)]), 'shapes')),
+      row('shapes', t('insp.shapeKind'), select('shapeKind', el.dataset.shape, SHAPE_KINDS.map((k) => [k, t(`shape.${k}`)]), 'shapes')),
       row('resetSize', t('insp.width'), num('shapeW', Number(el.dataset.w) || 100, 4, 2000, 1, 'pt')),
       row('resetSize', t('insp.height'), num('shapeH', Number(el.dataset.h) || 60, 1, 2000, 1, 'pt')),
       row('fillColor', t('insp.fill'), color('shapeFill', el.dataset.fill)),
@@ -350,6 +351,7 @@ export function inspectorChange(app, event) {
       if (key === 'shapeSW') { object.dataset.sw = String(n); object.style.borderWidth = pt(n); }
       if (key === 'shapeText') object.textContent = value;
       if (key === 'shapeKind') { object.dataset.shape = value; object.style.borderRadius = value === 'ellipse' ? '50%' : value === 'roundrect' ? '10pt' : ''; }
+      if (object.classList.contains('shape')) paintShape(object);
       if (key === 'mathTex') {
         // Drawn again from the new TeX (the document keeps the TeX; the drawing follows it).
         object.dataset.tex = value;
@@ -478,6 +480,7 @@ export function inspectorClick(app, event) {
     else if ((key === 'shapeFill' || key === 'shapeStroke') && object) {
       app.flushTyping();
       if (key === 'shapeFill') { object.dataset.fill = ''; object.style.background = 'transparent'; } else { object.dataset.stroke = ''; object.style.borderColor = '#404040'; }
+      paintShape(object);
       app.commit('object');
     }
     app.renderRightPanel();

@@ -793,7 +793,10 @@ impl Writer {
                 format!(
                     r#"<draw:custom-shape draw:name="Shape {z}"{at} svg:width="{w}pt" svg:height="{h}pt" draw:z-index="{z}">{text}{}</draw:custom-shape>"#,
                     // The outline itself with the preset's name: some readers draw only the outline.
-                    super::odf_shapes::geometry(geometry).map(String::from).unwrap_or_else(|| format!(r#"<draw:enhanced-geometry svg:viewBox="0 0 21600 21600" draw:type="{geometry}"/>"#))
+                    // (The shapes MyDocs draws its own way go with its outline.)
+                    crate::shapes::odf_geometry(kind)
+                        .or_else(|| super::odf_shapes::geometry(geometry).map(String::from))
+                        .unwrap_or_else(|| format!(r#"<draw:enhanced-geometry svg:viewBox="0 0 21600 21600" draw:type="{geometry}"/>"#))
                 )
             }
         }

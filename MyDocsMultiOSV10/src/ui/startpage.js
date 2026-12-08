@@ -71,29 +71,14 @@ function recentBody(app, settings) {
   return `<h3 class="start-sub">${icon('recent')}<span>${escapeHtml(t('start.recent'))}</span><span class="grow"></span>${recent.length ? `<button class="small-button danger" data-start="clear-recent" title="${escapeHtml(t('recent.clear'))}">${icon('clearHistory')}<span>${escapeHtml(t('recent.clear'))}</span></button>` : ''}</h3><div class="start-list">${rows}</div>`;
 }
 
-const CATEGORY_TONE = { basic: '#4a7bd0', letters: '#2f9e8f', reports: '#6a5acd', business: '#d07a2c', personal: '#c2477a', education: '#3d9a4b', print: '#c9a227' };
-
-/** A small picture of a template's page: paper, a title bar in its colour, lines (columns when it has them). */
+/**
+ * A template's picture: its first page as the editor lays it out (public/templates/<language>/<id>.png,
+ * made by `cargo xtask thumbs`), so each tile shows what the template holds.
+ */
 export function templateThumb(info) {
-  const landscape = info.landscape;
-  const w = landscape ? 84 : 60;
-  const h = landscape ? 60 : 84;
-  const tone = CATEGORY_TONE[info.category] ?? '#4a7bd0';
-  const cols = Math.max(1, info.columns || 1);
-  const pad = 7;
-  const inner = w - pad * 2;
-  const colW = (inner - (cols - 1) * 4) / cols;
-  let lines = '';
-  if (info.id !== 'blank' && info.id !== 'blank-landscape') {
-    lines += `<rect x="${pad}" y="${pad}" width="${inner * 0.7}" height="5" rx="1" fill="${tone}"/>`;
-    for (let c = 0; c < cols; c += 1) {
-      const x = pad + c * (colW + 4);
-      for (let y = pad + 11; y < h - pad; y += 5) lines += `<rect x="${x}" y="${y}" width="${colW * (y % 3 ? 1 : 0.75)}" height="2" rx="1" fill="#b8bec9"/>`;
-    }
-    if (['invoice', 'proposal', 'minutes', 'business-plan'].includes(info.id)) lines += `<rect x="${pad}" y="${h * 0.55}" width="${inner}" height="${h * 0.22}" fill="none" stroke="${tone}" stroke-width="1"/><path d="M${pad} ${h * 0.62}h${inner}M${pad + inner / 2} ${h * 0.55}v${h * 0.22}" stroke="${tone}" stroke-width=".8"/>`;
-    if (info.id === 'certificate') lines += `<rect x="3" y="3" width="${w - 6}" height="${h - 6}" fill="none" stroke="${tone}" stroke-width="1.5"/>`;
-  }
-  return `<svg class="template-thumb${landscape ? ' landscape' : ''}" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" aria-hidden="true"><rect x=".5" y=".5" width="${w - 1}" height="${h - 1}" rx="2" fill="#fff" stroke="#c3c8d0"/>${lines}</svg>`;
+  const language = getLanguage() === 'en' ? 'en' : 'ko';
+  const [w, h] = info.landscape ? [124, 88] : [88, 124];
+  return `<img class="template-thumb${info.landscape ? ' landscape' : ''}" src="templates/${language}/${encodeURIComponent(info.id)}.png" width="${w}" height="${h}" alt="" loading="lazy" decoding="async" draggable="false" />`;
 }
 
 function templatesBody(app) {
