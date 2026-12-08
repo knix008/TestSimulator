@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-mydesigner">
+    <comment>MyDesigner Design</comment>
+    <comment xml:lang="ko">MyDesigner 디자인</comment>
+    <icon name="application-x-mydesigner"/>
+    <glob pattern="*.mdsn"/>
+    <magic priority="60">
+      <match type="string" offset="30" value="mimetypeapplication/x-mydesigner"/>
+    </magic>
+  </mime-type>
+</mime-info>

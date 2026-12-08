@@ -1,0 +1,287 @@
+/* The Settings window: a fixed size (appdialogs.js SETTINGS_SIZE), every tab visible (they share the width and wrap when they must),
+   every pane fits it: nothing scrolls. */
+.settings-dialog .popup-body { padding: 0; display: flex; flex-direction: column; overflow: hidden; }
+.settings-dialog .tabs { display: flex; flex-wrap: wrap; gap: 4px 4px; padding: 8px 12px 0; overflow: visible; }
+.settings-dialog .tabs .tab { flex: 1 1 auto; justify-content: center; display: inline-flex; align-items: center; gap: 6px; min-width: 0; padding: 6px 10px; white-space: nowrap; }
+.settings-dialog .tabs .tab .icon { width: 15px; height: 15px; flex: none; }
+.settings-pane { flex: 1; min-height: 0; overflow: hidden !important; padding: 8px 18px 12px; --label-col: 240px; }
+.settings-pane .row { min-height: 32px; }
+.settings-pane .row-control output { min-width: 46px; text-align: right; color: var(--accent); font-weight: 600; }
+.settings-pane .row-control input[type="range"] { flex: 1; }
+.settings-note { display: flex; gap: 8px; align-items: flex-start; margin: 10px 0 0; font-size: 0.86em; line-height: 1.5; white-space: normal; }
+.settings-note .icon { width: 16px; height: 16px; flex: none; margin-top: 1px; }
+
+/* Appearance: small theme buttons, five to a row */
+.settings-themes h4 { display: flex; align-items: center; gap: 6px; margin: 8px 0 4px; font-size: 0.82em; color: var(--muted); }
+.settings-themes h4 .icon { width: 13px; height: 13px; }
+.mini-themes { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 3px 4px; }
+.mini-themes.top { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 2px; }
+.mini-theme { display: flex; align-items: center; gap: 6px; height: 24px; min-width: 0; padding: 0 7px; border: 1px solid var(--hairline, var(--border)); border-radius: 6px; background: var(--surface); color: var(--text); font-size: 0.84em; cursor: pointer; text-align: left; }
+.mini-theme > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mini-theme .icon { width: 13px; height: 13px; flex: none; }
+.mini-theme:hover { border-color: var(--accent); background: var(--hover); }
+.mini-theme.on { border-color: var(--accent); background: var(--soft-accent, var(--hover)); box-shadow: inset 0 0 0 1px var(--accent); font-weight: 600; }
+.mini-chip { flex: none; display: flex; width: 18px; height: 12px; padding: 1px; gap: 1px; border: 1px solid; border-radius: 3px; overflow: hidden; }
+.mini-chip > i { flex: 1 1 0; border-radius: 1px; }
+
+/* Custom theme tab */
+.settings-pane .custom-head { display: flex; align-items: center; gap: 8px; margin: 2px 0 6px; }
+.custom-state { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 10px; font-size: 0.8em; color: var(--muted); background: var(--surface2); }
+.custom-state.on { color: var(--success); background: color-mix(in srgb, var(--success) 14%, transparent); }
+.custom-state .icon { width: 12px; height: 12px; }
+.settings-pane .custom-colors { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px 12px; padding: 4px 0; border: 0; }
+.settings-pane .custom-color { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; column-gap: 7px; align-items: center; height: 26px; font-size: 0.86em; cursor: pointer; }
+.settings-pane .custom-color input[type="color"] { width: 28px; height: 22px; padding: 0; border: 1px solid var(--border); border-radius: 5px; background: none; cursor: pointer; }
+.settings-pane .custom-color span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.settings-pane .custom-color code { font: 0.8em Consolas, monospace; color: var(--muted); }
+.custom-preview { margin-top: 2px; border: 1px solid; border-radius: 8px; overflow: hidden; font-size: 0.9em; }
+.custom-preview .cp-bar { display: flex; align-items: center; justify-content: space-between; padding: 4px 10px; border-bottom: 1px solid; }
+.custom-preview .cp-accent { padding: 2px 10px; border-radius: 6px; font-size: 0.9em; }
+.custom-preview .cp-body { padding: 6px 10px; }
+.custom-preview .cp-status { padding: 3px 10px; border-top: 1px solid; font-size: 0.85em; }
+
+/* A dialog in a window of its own (dialogwindow.js): the dialog is the window. */
+html.is-dialog-window, html.is-dialog-window body { background: var(--surface); overflow: hidden; }
+html.is-dialog-window #app { display: none; }
+.dialog-overlay.in-window { inset: 0; display: block; background: none; animation: none; }
+.dialog-overlay.in-window > .dialog.popup { width: 100vw !important; max-height: none; border-radius: 0; box-shadow: none; border: 1px solid var(--border); }
+.dialog-overlay.in-window > .dialog.popup:not(.fit) { height: 100vh !important; }
+.dialog-overlay.in-window .popup-head { cursor: default; }
+/* The owner window while a dialog window waits: dimmed, a click brings the dialog forward. */
+.window-wait { position: fixed; inset: 0; z-index: 6000; background: color-mix(in srgb, #000 22%, transparent); animation: fade-in 0.12s ease-out; }
+
+/* The print window */
+.print-dialog .popup-body { padding: 0; overflow: hidden; display: flex; flex-direction: column; }
+.print-layout { flex: 1 1 auto; display: grid; grid-template-columns: 380px minmax(0, 1fr); min-height: 0; }
+.print-setup { display: flex; flex-direction: column; gap: 12px; padding: 10px 14px 14px; border-right: 1px solid var(--hairline, var(--border)); background: var(--panel); overflow-y: auto; scrollbar-width: thin; }
+.print-setup-title { display: flex; align-items: center; gap: 7px; margin: 0 0 8px; font-size: 0.95em; }
+.print-row { display: grid; grid-template-columns: 96px minmax(0, 1fr); align-items: center; gap: 10px; min-height: 36px; border-bottom: 1px solid color-mix(in srgb, var(--border) 38%, transparent); }
+.print-label { display: inline-flex; align-items: center; gap: 7px; color: var(--muted); white-space: nowrap; }
+.print-label .icon { width: 15px; height: 15px; }
+.print-control { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.print-control select { width: 100%; min-width: 0; }
+.print-control input[type="range"] { flex: 1; min-width: 0; }
+.print-control output { min-width: 44px; text-align: right; color: var(--accent); font-weight: 600; }
+.print-control .segmented { width: 100%; display: grid; grid-template-columns: 1fr 1fr; }
+.print-control .segment { justify-content: center; }
+.print-pages { color: var(--accent); }
+.print-note { display: flex; gap: 7px; margin: 10px 0 0; font-size: 0.82em; line-height: 1.5; white-space: normal; }
+.print-note .icon { width: 15px; height: 15px; flex: none; margin-top: 2px; }
+.pw-preview { position: relative; min-width: 0; min-height: 0; overflow: auto; background: color-mix(in srgb, var(--text) 14%, var(--bg)); scrollbar-width: thin; }
+.pw-measure { position: absolute; left: -20000px; top: 0; height: 1px; border: 0; visibility: hidden; pointer-events: none; }
+.pw-stage { display: flex; justify-content: center; padding: 20px; min-height: 100%; box-sizing: border-box; }
+.pw-pages { display: flex; flex-direction: column; align-items: center; gap: 34px; padding-bottom: 20px; }
+.pw-sheet { position: relative; flex: none; margin: 0; background: #fff; box-shadow: 0 4px 18px rgba(0, 0, 0, 0.25); }
+.pw-sheet.skipped { opacity: 0.35; }
+.pw-sheet figcaption { display: none; }
+/* What the page margin boxes print (page number, header, footer), in the sheet's own margins. */
+.pw-mark { position: absolute; display: flex; align-items: center; padding: 0 2px; font: 9pt "Segoe UI", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif; color: #555; white-space: nowrap; overflow: hidden; pointer-events: none; }
+.pw-mark.topLeft, .pw-mark.bottomLeft { justify-content: flex-start; }
+.pw-mark.topCenter, .pw-mark.bottomCenter { justify-content: center; }
+.pw-mark.topRight, .pw-mark.bottomRight { justify-content: flex-end; }
+.pw-clip { position: absolute; overflow: hidden; outline: 1px dashed rgba(80, 120, 200, 0.28); }
+.pw-page { position: absolute; left: 0; border: 0; background: transparent; pointer-events: none; transform-origin: 0 0; }
+.print-section { display: flex; flex-direction: column; min-width: 0; }
+.print-section > h3 { display: flex; align-items: center; gap: 7px; margin: 0 0 2px; padding-bottom: 4px; border-bottom: 1px solid var(--border); font-size: 0.92em; color: var(--accent); }
+.print-section > h3 .icon { width: 15px; height: 15px; }
+.print-row.two .print-control { gap: 4px; }
+.print-x { color: var(--muted); }
+.print-control .stepper { flex: 1 1 0; min-width: 0; display: flex; }
+.print-control .stepper .stepper-value { flex: 1 1 auto; min-width: 0; width: 40px; }
+.print-control input[type="text"]:not(.stepper-value) { width: 100%; min-width: 0; }
+.print-margins { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; padding: 6px 0 4px; }
+.print-margins label { display: flex; flex-direction: column; gap: 3px; min-width: 0; font-size: 0.86em; color: var(--muted); }
+.print-margins .stepper { display: flex; }
+.print-margins .stepper .stepper-value { flex: 1; min-width: 0; width: 40px; }
+.pw-info { flex: none; display: flex; align-items: center; gap: 14px; min-width: 0; padding: 6px 14px; border-top: 1px solid var(--border); background: var(--panel); font-size: 0.9em; }
+.pw-doc { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 300px; font-weight: 600; }
+.pw-doc > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pw-doc .icon { width: 16px; height: 16px; flex: none; color: var(--accent); }
+.pw-paper { color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.print-status { margin-left: auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; color: var(--muted); }
+.print-status.error { color: var(--danger, #d03030); }
+.pw-sheet.gray .pw-page { filter: grayscale(1); }
+
+
+/* One column of controls in every tab: the labels share one width and every select, number field, slider
+   and text field one width, so the controls line up from tab to tab. Switches and button rows start at the
+   same place. */
+.settings-pane { --control-w: 280px; }
+.settings-pane .row-control > .icon-select,
+.settings-pane .row-control > select,
+.settings-pane .row-control > .stepper,
+.settings-pane .row-control > .range-stepper,
+.settings-pane .row-control > input[type="text"] { flex: 0 0 var(--control-w) !important; width: var(--control-w) !important; max-width: var(--control-w) !important; min-width: 0; }
+.settings-pane .row-control > .stepper { display: inline-flex; }
+.settings-pane .row-control > .stepper .stepper-value { flex: 1 1 auto; width: auto !important; }
+.settings-pane .row-control > .icon-select { justify-content: flex-start; }
+.settings-pane .row-control > .icon-select .icon-select-arrow { margin-left: auto; }
+
+/* Custom theme: the dark switch in the heading, then every theme to copy colours from, dark and light. */
+.custom-dark { display: inline-flex; align-items: center; gap: 6px; font-size: 0.88em; cursor: pointer; }
+.custom-dark .icon { width: 14px; height: 14px; color: var(--muted); }
+.copy-themes-title { display: flex; align-items: center; gap: 6px; margin: 4px 0 4px; font-size: 0.82em; font-weight: 600; color: var(--muted); }
+.copy-themes-title .icon { width: 13px; height: 13px; }
+.copy-themes { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px 4px; margin-bottom: 6px; }
+.copy-themes-label { display: flex; align-items: center; gap: 5px; height: 24px; min-width: 0; font-size: 0.82em; color: var(--muted); white-space: nowrap; overflow: hidden; }
+.copy-themes-label .icon { width: 13px; height: 13px; flex: none; }
+
+/* The print setup: one column of labels and one of controls; every select, stepper, field and segment
+   as wide as the column, so they line up. */
+.print-row { grid-template-columns: 136px minmax(0, 1fr); }
+.print-control > .icon-select, .print-control > select, .print-control > .stepper, .print-control > .segmented, .print-control > input[type="text"] { flex: 1 1 auto; width: 100%; min-width: 0; max-width: none; }
+.print-control > .icon-select .icon-select-arrow { margin-left: auto; }
+.print-control > .switch-wrap { margin-right: auto; }
+.print-label > span { overflow: hidden; text-overflow: ellipsis; }
+.print-doc-setup { margin: 4px 0 2px; }
+
+/* One list without group headings, compact enough that the column never needs a scroll bar. */
+.print-setup { gap: 0; padding: 6px 14px 8px; overflow-y: auto; }
+.print-row { min-height: 34px; padding: 1px 0; }
+/* A row that belongs to the one above it (collate under copies, the text of a custom header). */
+.print-row.print-sub .print-label { padding-left: 14px; }
+.print-row.two .print-control { display: flex; gap: 6px; }
+.print-row.two .print-control > .stepper { flex: 1 1 0; width: auto; min-width: 0; }
+.print-row.two .stepper .stepper-value { min-width: 0 !important; width: 100% !important; padding: 0 2px; text-align: center; }
+.print-row.two .print-x { flex: none; color: var(--muted); }
+.print-setup .print-note { margin: 4px 0; }
+
+/* Insert → Symbol: groups on the left, the grid in the middle, the preview and what to insert on the right. */
+.symbol-dialog .popup-body { padding: 0; overflow: hidden; display: flex; }
+.sym-layout { flex: 1 1 auto; display: grid; grid-template-columns: 180px minmax(0, 1fr) 200px; min-height: 0; }
+.sym-nav { display: flex; flex-direction: column; gap: 1px; padding: 8px 6px; overflow-y: auto; scrollbar-width: thin; background: var(--panel); border-right: 1px solid var(--hairline, var(--border)); }
+.sym-nav h4 { display: flex; align-items: center; gap: 6px; margin: 10px 6px 4px; font-size: 0.8em; color: var(--muted); text-transform: none; }
+.sym-nav h4 .icon { width: 13px; height: 13px; }
+.sym-group { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; align-items: center; gap: 6px; height: 28px; padding: 0 8px; border: 0; border-radius: 6px; background: none; color: var(--text); font: inherit; font-size: 0.88em; text-align: left; cursor: pointer; }
+.sym-group > span:nth-child(2) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sym-group .icon { width: 15px; height: 15px; color: var(--accent); }
+.sym-group small { color: var(--muted); font-variant-numeric: tabular-nums; }
+.sym-group:hover { background: var(--hover); }
+.sym-group.on { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); font-weight: 600; }
+.sym-sample { display: grid; place-items: center; font-size: 15px; line-height: 1; }
+.sym-center { display: flex; flex-direction: column; gap: 8px; min-width: 0; min-height: 0; padding: 10px; }
+.sym-search { flex: none; height: 30px; }
+.sym-search input { flex: 1 1 auto; min-width: 0; border: 0; outline: 0; background: transparent; color: inherit; font: inherit; }
+.sym-main { flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
+.sym-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(38px, 1fr)); gap: 4px; }
+.sym-cell { height: 38px; min-width: 0; padding: 0; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); font-size: 20px; line-height: 1; cursor: pointer; font-family: inherit, 'Segoe UI Emoji', 'Apple Color Emoji', 'Noto Color Emoji'; }
+.sym-cell:hover { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--surface)); }
+.sym-cell.on { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent); }
+.sym-side { display: flex; flex-direction: column; gap: 8px; min-height: 0; padding: 10px; background: var(--panel); border-left: 1px solid var(--hairline, var(--border)); }
+.sym-preview { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
+.sym-big { display: grid; place-items: center; width: 100%; height: 88px; font-size: 60px; line-height: 1; font-family: inherit, 'Segoe UI Emoji', 'Apple Color Emoji', 'Noto Color Emoji'; }
+.sym-code { font-size: 0.8em; color: var(--muted); font-variant-numeric: tabular-nums; text-align: center; }
+.sym-side-title { display: flex; align-items: center; gap: 6px; font-size: 0.85em; font-weight: 600; color: var(--muted); }
+.sym-side-title .icon { width: 13px; height: 13px; }
+.sym-picked { min-height: 58px; max-height: 96px; overflow-y: auto; padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); font-size: 20px; line-height: 1.35; word-break: break-all; }
+.sym-picked .muted { font-size: 12px; }
+.sym-side-buttons { display: grid; grid-template-columns: 1fr; gap: 4px; }
+.sym-side-buttons .small-button, .sym-forget { justify-content: center; min-width: 0; }
+.sym-side-buttons .small-button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sym-hint { display: flex; gap: 6px; margin: 0; font-size: 0.8em; color: var(--muted); line-height: 1.4; }
+.sym-hint .icon { flex: none; width: 13px; height: 13px; margin-top: 2px; }
+.sym-forget { margin-top: auto; color: var(--danger); }
+
+/* Insert → Equation: a LaTeX editor that stays open (modeless) — the toolbar across the top, ready-made
+   equations on the left, the TeX and its live drawing on the right. */
+.dialog-overlay.modeless:not(.in-window) { background: none; pointer-events: none; animation: none; }
+.dialog-overlay.modeless:not(.in-window) > .popup { pointer-events: auto; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.28); }
+.equation-dialog .popup-body { padding: 0; overflow: hidden; display: flex; }
+.eq-layout { flex: 1 1 auto; display: grid; grid-template-columns: 220px minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); min-height: 0; }
+.eq-toolbar { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; background: var(--panel); border-bottom: 1px solid var(--hairline, var(--border)); }
+.eq-tabs { display: flex; flex-wrap: wrap; gap: 2px; }
+.eq-tab { height: 26px; padding: 0 11px; border: 0; border-radius: 6px; background: none; color: var(--muted); font: inherit; font-size: 0.86em; cursor: pointer; }
+.eq-tab:hover { background: var(--hover); color: var(--text); }
+.eq-tab.on { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); font-weight: 600; }
+.eq-tools { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 4px; height: 124px; overflow-y: auto; scrollbar-width: thin; }
+.eq-tool { display: grid; place-items: center; min-width: 40px; height: 38px; padding: 0 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); cursor: pointer; }
+.eq-tool:hover { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--surface)); }
+.eq-tool math { font-size: 17px; }
+.eq-tool-face { display: block; line-height: 1; pointer-events: none; }
+.eq-side { display: flex; flex-direction: column; min-height: 0; background: var(--panel); border-right: 1px solid var(--hairline, var(--border)); }
+.eq-side-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; padding: 6px; border-bottom: 1px solid var(--hairline, var(--border)); }
+.eq-side-tab { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 2px; border: 0; border-radius: 6px; background: none; color: var(--muted); font: inherit; font-size: 0.78em; cursor: pointer; }
+.eq-side-tab .icon { width: 16px; height: 16px; }
+.eq-side-tab span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.eq-side-tab:hover { background: var(--hover); color: var(--text); }
+.eq-side-tab.on { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); font-weight: 600; }
+.eq-items { flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: thin; display: flex; flex-direction: column; gap: 4px; padding: 6px; }
+.eq-items .panel-empty { padding: 14px 6px; }
+.eq-item { position: relative; display: flex; flex-direction: column; gap: 3px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); cursor: pointer; }
+.eq-item:hover, .eq-item:focus-visible { border-color: var(--accent); outline: none; }
+.eq-item-name { font-size: 0.78em; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.eq-item-face { display: block; overflow: hidden; white-space: nowrap; font-size: 13px; color: var(--text); pointer-events: none; }
+.eq-item-remove { position: absolute; top: 3px; right: 3px; display: none; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 4px; background: var(--surface); color: var(--muted); cursor: pointer; }
+.eq-item-remove .icon { width: 12px; height: 12px; }
+.eq-item:hover .eq-item-remove { display: grid; }
+.eq-item-remove:hover { color: var(--danger, #e5484d); }
+.eq-main { display: flex; flex-direction: column; gap: 6px; min-width: 0; min-height: 0; padding: 10px 12px; }
+.eq-source-head { display: flex; align-items: center; gap: 4px; min-height: 28px; }
+.eq-source-head .grow { flex: 1 1 auto; }
+.eq-mode { display: inline-flex; align-items: center; gap: 6px; font-size: 0.86em; font-weight: 600; white-space: nowrap; }
+.eq-mode .icon { width: 14px; height: 14px; color: var(--accent); }
+.eq-source { flex: none; height: 92px; resize: none; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); font: 14px/1.5 'Cascadia Mono', Consolas, 'SF Mono', Menlo, monospace; outline: none; }
+.eq-source:focus { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 25%, transparent); }
+.eq-preview-title { display: flex; align-items: center; gap: 6px; font-size: 0.85em; font-weight: 600; color: var(--muted); }
+.eq-preview-title .icon { width: 13px; height: 13px; }
+.eq-preview { flex: 1 1 auto; min-height: 0; overflow: auto; display: grid; place-items: center; padding: 14px; border: 1px solid var(--border); border-radius: 8px; background: #fff; color: #111; }
+.eq-preview math { font-size: 26px; }
+.eq-preview .muted { font-size: 13px; color: #777; }
+.eq-status { display: flex; align-items: center; gap: 6px; min-height: 20px; margin: 0; font-size: 0.82em; color: var(--muted); }
+.eq-status .icon { width: 14px; height: 14px; flex: none; }
+.eq-status span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.eq-status.error { color: var(--danger, #e5484d); }
+.eq-status.done { color: var(--success, #30a46c); }
+math .math-error, .eq-preview .math-error { color: var(--danger, #e5484d); }
+
+/* The Tabs dialog. */
+.tabs-dialog { display: grid; gap: 10px; }
+.tabs-list { max-height: 260px; overflow: auto; }
+.tabs-table { width: 100%; border-collapse: collapse; }
+.tabs-table th { text-align: left; font-weight: 600; font-size: 12px; color: var(--muted); padding: 0 6px 6px; }
+.tabs-table td { padding: 3px 6px; vertical-align: middle; }
+.tabs-table td:last-child { width: 30px; text-align: right; }
+.tabs-table select { width: 100%; }
+.tabs-pos { display: inline-flex; align-items: center; gap: 4px; }
+.tabs-pos input { width: 110px; }
+.tabs-pos .unit { color: var(--muted); font-size: 12px; }
+.tabs-empty { margin: 8px 6px; }
+.tabs-actions { display: flex; gap: 8px; }
+.tabs-note { display: flex; gap: 6px; align-items: flex-start; margin: 0; font-size: 12px; }
+.tabs-note .icon { flex: none; width: 15px; height: 15px; }
+
+/* The Sources dialog: the list on the left, the selected source's fields on the right. */
+.src-dialog { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 14px; height: 100%; min-height: 0; }
+.src-side { display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: 8px; min-height: 0; }
+.src-list { overflow: auto; border: 1px solid var(--border); border-radius: 8px; padding: 4px; min-height: 0; }
+.src-row { display: grid; grid-template-columns: 16px minmax(0, 1fr); grid-template-rows: auto auto; column-gap: 8px; width: 100%; padding: 6px 8px; border: 0; border-radius: 6px; background: none; color: inherit; text-align: left; cursor: pointer; }
+.src-row .icon { width: 16px; height: 16px; grid-row: 1 / 3; align-self: center; color: var(--muted); }
+.src-row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.src-row small { color: var(--muted); font-size: 11px; }
+.src-row:hover { background: var(--hover); }
+.src-row.active { background: var(--soft-accent); }
+.src-actions { display: flex; gap: 8px; }
+.src-form { overflow: auto; min-height: 0; }
+.src-empty { margin: 10px 8px; }
+.src-tag { margin: 8px 0 0; font-size: 12px; }
+
+/* The preview shows one whole sheet at a time (no scroll bar); ‹ › and the wheel turn the sheets. */
+.print-dialog .pw-preview { overflow: hidden; }
+.print-dialog .pw-stage { align-items: center; height: 100%; }
+.print-dialog .pw-pages { padding-bottom: 0; }
+.print-dialog .pw-sheet { display: none; }
+.print-dialog .pw-sheet.current { display: block; }
+.pw-nav { flex: none; display: inline-flex; align-items: center; gap: 4px; }
+.pw-nav .pw-pos { min-width: 64px; text-align: center; font-variant-numeric: tabular-nums; }
+/* Header, footer and page number rows: the alignment as three icon buttons beside the choice. */
+.print-control .segmented.print-align { flex: none; width: auto; display: inline-flex; }
+.print-control .print-align .segment { width: 30px; padding: 0; }
+.print-control .print-align .segment .icon { width: 15px; height: 15px; }
+.print-row.two .print-control > select { flex: 1 1 0; }
+.print-row.two .print-control > select + select { flex: 0 0 78px; }
+.print-row.hf-text .print-control .stepper { flex: 0 0 104px; }
+.print-row.hf-text .print-control > select { flex: 1 1 0; min-width: 0; }
+.print-bold { flex: none; display: inline-grid; place-items: center; width: 30px; height: 30px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface); color: var(--text); cursor: pointer; }
+.print-bold input { position: absolute; opacity: 0; pointer-events: none; width: 0; height: 0; }
+.print-bold.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--surface)); color: var(--accent); }
+.print-bold .icon { width: 15px; height: 15px; }

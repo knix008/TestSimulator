@@ -1,0 +1,13 @@
+[package]
+name = "designcore-wasm"
+description = "MyDesigner core for the web build: designcore compiled to WebAssembly (no wasm-bindgen; a tiny JSON ABI)"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+path = "src/lib.rs"
+
+[dependencies]
+designcore = { path = "../designcore" }

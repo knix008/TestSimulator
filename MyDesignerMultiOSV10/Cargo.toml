@@ -1,0 +1,21 @@
+[workspace]
+resolver = "2"
+members = ["crates/designcore", "crates/designcore-wasm", "src-tauri"]
+exclude = ["xtask"]
+
+[workspace.package]
+version = "1.0.0"
+edition = "2021"
+authors = ["SHKWON <knix008@naver.com>"]
+
+# Installed app: smaller and faster. Debug builds and tests are unaffected.
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
+
+# The web build's core: small download.
+[profile.wasm]
+inherits = "release"
+opt-level = "s"
+panic = "abort"
