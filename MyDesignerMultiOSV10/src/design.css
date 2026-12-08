@@ -812,7 +812,21 @@ svg .anim-skew { animation-name: md-skew; }
 #left-panel .chip-row .chip { width: 100%; min-width: 0; height: 28px; display: inline-flex; align-items: center; justify-content: center; padding: 0 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* left panel: shapes, frames, graphics and stickers share one tile — the basic shapes' size, a 20 px picture */
-#left-panel .lib-grid.compact, #left-panel .lib-grid.icons, #left-panel .lib-grid.emoji-grid { grid-template-columns: repeat(auto-fill, minmax(40px, 1fr)); gap: 4px; }
+#left-panel .lib-grid.compact, #left-panel .lib-grid.icons, #left-panel .lib-grid.emoji-grid, #left-panel .lib-grid.lines, #left-panel .lib-grid.grids { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
+#left-panel .lib-grid.lines > .lib-tile, #left-panel .lib-grid.grids > .lib-tile { aspect-ratio: auto; height: 44px; padding: 4px; }
+#left-panel .lib-grid.lines > .lib-tile > svg, #left-panel .lib-grid.grids > .lib-tile > svg { width: 100%; height: 26px; }
+/* every colour, gradient and pattern button: 8 a row, one size */
+#left-panel .swatches { grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 5px; }
+#left-panel .swatches > .swatch, #left-panel .swatches > .swatch-wrap, #left-panel .swatches > label { width: auto; height: auto; aspect-ratio: 1; min-width: 0; }
 #left-panel .lib-grid.compact > .lib-tile, #left-panel .lib-grid.icons > .lib-tile, #left-panel .lib-grid.emoji-grid > .lib-tile { display: grid; place-items: center; aspect-ratio: auto; width: auto; height: 44px; padding: 0; border-radius: 8px; }
 #left-panel .lib-grid.compact > .lib-tile > svg, #left-panel .lib-grid.icons > .lib-tile > svg, #left-panel .lib-grid.compact > .lib-tile > span > svg { width: 20px; height: 20px; }
 #left-panel .lib-grid.emoji-grid .emoji-glyph { font-size: 19px; line-height: 20px; width: auto; height: 20px; }
+/* tables, charts and more: 4 a row, one size; the table picture shows its cells */
+#left-panel .lib-grid.wide { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+#left-panel .lib-grid.wide > .lib-tile { aspect-ratio: 1; height: auto; padding: 4px 2px; display: grid; grid-template-rows: 1fr auto; place-items: center; gap: 2px; }
+#left-panel .lib-grid.wide > .lib-tile > svg, #left-panel .lib-grid.wide > .lib-tile > .icon { width: 28px; height: 28px; }
+#left-panel .lib-grid.wide > .lib-tile small { font-size: 0.7em; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#left-panel .lib-grid.wide .grad-chip { width: 28px; height: 22px; display: block; border-radius: 6px; }
+#left-panel .lib-grid.wide .grad-chip.round { width: 26px; height: 26px; border-radius: 50%; }
+.table-icon { display: grid; grid-template-columns: repeat(var(--c), 1fr); gap: 1.5px; width: 30px; height: 26px; }
+.table-icon i { display: block; border-radius: 1px; background: color-mix(in srgb, var(--accent) 30%, transparent); }

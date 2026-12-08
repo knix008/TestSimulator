@@ -67,7 +67,7 @@ Fold and unfold the panels from the **View** menu, the buttons at the right end 
 Click an item in the library panel to put it in the middle of the page, or drag it onto the page to put it where you drop it. The search field above finds items.
 
 - **Templates**: a click adds the template's pages to the current design, in the design's size. On an empty page it replaces that page.
-- **Elements**: **My items** at the top (below), 83 shapes (basic shapes, stars and symbols, arrows, callouts, flowchart, math symbols), lines and arrows, picture frames, 10 **photo grids** (2, 3, 4, 6 and 9 cells and layouts with one large cell: frames cover the page, and a picture dropped on a cell fills it), graphic icons, emoji, gradient shapes, tables, charts, QR codes and sticky notes.
+- **Elements**: **My items** at the top (below), 94 shapes (basic shapes, stars and symbols, arrows, callouts, flowchart, math symbols), lines and arrows, picture frames, 12 **photo grids** (2, 3, 4, 6 and 9 cells and layouts with one large cell: frames cover the page, and a picture dropped on a cell fills it), 90 graphic icons, 252 emoji, a gradient box and circle, tables, charts, QR codes and sticky notes. The picture buttons are all one size, six to a row (colours, gradients and patterns eight, tables and charts four), every row full.
 - **My items**: the pictures and elements you use often. **Add** takes BMP, JPG, GIF, PNG, WEBP and AVIF files, **Selected elements** the current selection (several as one item), **Paste** a picture on the clipboard. Click or drag an item to put it on the page; its right-click menu inserts, copies, cuts, renames or deletes it, and Ctrl+C, Ctrl+X and Ctrl+V work too. Every design shares them.
 - **Text**: text boxes (heading, subheading, body, quote, list…) and ready-made text combinations. Below them is the font list, which applies to the selected text.
 - **Uploads**: pictures from files, the camera, the clipboard and web addresses. Click one to put it on the page; its ⋯ menu deletes it or makes it the background.
@@ -94,7 +94,7 @@ The drawing tools at the top of the left panel and in the **Tools** menu work wi
 | Eraser | E | Erases the strokes it passes over |
 | Sticky note | S | Makes a yellow note and starts typing |
 
-**Shapes** (the ▾ beside the rectangle) opens a menu of all 83 shapes as drawing tools. Every tool is also in **Arrange → Tools**. A tool goes back to Select after one use; **View → Keep tool** keeps it.
+**Shapes** (the ▾ beside the rectangle) opens a menu of all 94 shapes as drawing tools. Every tool is also in **Arrange → Tools**. A tool goes back to Select after one use; **View → Keep tool** keeps it.
 
 ### Pictures
 

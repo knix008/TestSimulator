@@ -528,6 +528,7 @@ async function addItem(item, at = null) {
     }
     case 'gradientShape': {
       const s = 360 * k;
+      if (item.round) return addElements([makeElement('shape', { shape: 'ellipse', fill: { type: 'radial', cx: 0.5, cy: 0.5, stops: [[0, '#fde047'], [1, '#f97316']] }, ...placeAt(s, s, at), w: s, h: s })], 'addShape');
       return addElements([makeElement('shape', { shape: 'roundrect', radius: 32 * k, fill: { type: 'linear', angle: 135, stops: [[0, '#6d28d9'], [1, '#db2777']] }, ...placeAt(s, s * 0.7, at), w: s, h: s * 0.7 })], 'addShape');
     }
     case 'line': {

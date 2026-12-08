@@ -84,26 +84,36 @@ export const GRAPHIC_ICONS = {
   briefcase: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M3 13h18"/>',
   health: '<path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/>',
   recycle: '<path d="M7 19H4l3-5M17 19h3l-3-5M12 4l2 3-3 1M7 14l-3-5 4-6h6M17 14l3-5-3-5"/>',
+  bookmark: '<path d="M6 3h12v18l-6-4-6 4z"/>',
+  eye: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+  upload: '<path d="M12 21V9M7 14l5-5 5 5M4 3h16"/>',
+  video: '<rect x="2" y="6" width="14" height="12" rx="2"/><path d="M16 10l6-3v10l-6-3z"/>',
+  folder: '<path d="M3 6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/>',
+  calculator: '<rect x="5" y="2" width="14" height="20" rx="2"/><path d="M8 6h8v3H8zM8 13h.01M12 13h.01M16 13h.01M8 17h.01M12 17h.01M16 17h.01"/>',
+  umbrella: '<path d="M2 12a10 10 0 0 1 20 0z"/><path d="M12 12v7a2 2 0 0 0 4 0"/>',
+  headphones: '<path d="M3 18v-6a9 9 0 0 1 18 0v6"/><rect x="3" y="14" width="4" height="7" rx="1"/><rect x="17" y="14" width="4" height="7" rx="1"/>',
+  planet: '<circle cx="12" cy="12" r="6"/><path d="M4.5 15.5C1 19 2 21 6 19.5c3-1.2 7-4 10-7s5.5-7 4-8.5c-1-1-3 0-5 1.5"/>',
+  feather: '<path d="M20 4c-8 0-14 6-14 14v2h2c8 0 14-6 14-14V4z"/><path d="M4 20L16 8M9 15h6"/>',
 };
 
 export const ICON_GROUPS = {
-  popular: ['star', 'heart', 'check', 'checkCircle', 'sparkle', 'bolt', 'flag', 'bulb', 'target', 'trophy', 'award', 'crown', 'diamond', 'smile', 'thumbsUp', 'quote'],
-  contact: ['phone', 'mail', 'location', 'globe', 'chat', 'send', 'share', 'link', 'user', 'users', 'calendar', 'clock', 'bell', 'info', 'warning', 'download'],
-  business: ['chart', 'trend', 'money', 'cart', 'bag', 'briefcase', 'key', 'lock', 'shield', 'rocket', 'laptop', 'mobile', 'wifi', 'code', 'search', 'pin'],
-  life: ['home', 'coffee', 'food', 'cake', 'gift', 'music', 'camera', 'play', 'book', 'graduation', 'health', 'car', 'plane', 'brush', 'idea', 'arrowRight'],
-  nature: ['leaf', 'tree', 'flower', 'sun', 'moon', 'cloud', 'mountain', 'paw', 'drop', 'snowflake', 'fire', 'wave', 'rainbow', 'recycle', 'plus', 'close'],
+  popular: ['star', 'heart', 'check', 'checkCircle', 'sparkle', 'bolt', 'flag', 'bulb', 'target', 'trophy', 'award', 'crown', 'diamond', 'smile', 'thumbsUp', 'quote', 'bookmark', 'eye'],
+  contact: ['phone', 'mail', 'location', 'globe', 'chat', 'send', 'share', 'link', 'user', 'users', 'calendar', 'clock', 'bell', 'info', 'warning', 'download', 'upload', 'video'],
+  business: ['chart', 'trend', 'money', 'cart', 'bag', 'briefcase', 'key', 'lock', 'shield', 'rocket', 'laptop', 'mobile', 'wifi', 'code', 'search', 'pin', 'folder', 'calculator'],
+  life: ['home', 'coffee', 'food', 'cake', 'gift', 'music', 'camera', 'play', 'book', 'graduation', 'health', 'car', 'plane', 'brush', 'idea', 'arrowRight', 'umbrella', 'headphones'],
+  nature: ['leaf', 'tree', 'flower', 'sun', 'moon', 'cloud', 'mountain', 'paw', 'drop', 'snowflake', 'fire', 'wave', 'rainbow', 'recycle', 'plus', 'close', 'planet', 'feather'],
 };
 
 /** Stickers: emoji by category. */
 export const EMOJI_GROUPS = {
-  smileys: ['😀', '😃', '😄', '😁', '😆', '😅', '🤣', '😂', '🙂', '😉', '😊', '😇', '🥰', '😍', '🤩', '😘', '😋', '😎', '🤓', '🥳', '😏', '😌', '😴', '🤔', '🤗', '🤭', '😮', '😢', '😭', '😡', '🤯', '🥶'],
+  smileys: ['😀', '😃', '😄', '😁', '😆', '😅', '🤣', '😂', '🙂', '😉', '😊', '😇', '🥰', '😍', '🤩', '😘', '😋', '😎', '🤓', '🥳', '😏', '😌', '😴', '🤔', '🤗', '🤭', '😮', '😢', '😭', '😡', '🤯', '🥶', '🤪', '😜', '🙃', '😬'],
   people: ['👍', '👎', '👏', '🙌', '🤝', '🙏', '💪', '✌️', '🤞', '👋', '👌', '☝️', '👀', '🧠', '👶', '🧒', '👩', '👨', '🧓', '👩‍💻', '👨‍🍳', '👩‍🎨', '🧑‍🏫', '🧑‍🚀'],
-  nature: ['🌸', '🌼', '🌻', '🌹', '🌷', '🍀', '🌿', '🌴', '🌵', '🍁', '🍂', '🌈', '☀️', '🌙', '⭐', '🌟', '⚡', '🔥', '❄️', '🌊', '🐶', '🐱', '🐻', '🐼', '🦊', '🐰', '🦁', '🐯', '🐸', '🐧', '🦋', '🐝'],
+  nature: ['🌸', '🌼', '🌻', '🌹', '🌷', '🍀', '🌿', '🌴', '🌵', '🍁', '🍂', '🌈', '☀️', '🌙', '⭐', '🌟', '⚡', '🔥', '❄️', '🌊', '🐶', '🐱', '🐻', '🐼', '🦊', '🐰', '🦁', '🐯', '🐸', '🐧', '🦋', '🐝', '🐨', '🐵', '🐢', '🐬'],
   food: ['🍎', '🍓', '🍒', '🍑', '🍋', '🍉', '🍇', '🥑', '🍕', '🍔', '🍟', '🌮', '🍣', '🍜', '🍝', '🥐', '🍞', '🧁', '🍰', '🎂', '🍩', '🍪', '🍫', '🍦', '☕', '🍵', '🧋', '🍹', '🍷', '🍺'],
-  activity: ['🎉', '🎊', '🎈', '🎁', '🎀', '🏆', '🥇', '🎯', '⚽', '🏀', '⚾', '🎾', '🏐', '🎮', '🎲', '🧩', '🎨', '🎬', '🎤', '🎧', '🎸', '🎹', '🎷', '🎺', '🥁', '📚', '✏️', '🖌️'],
+  activity: ['🎉', '🎊', '🎈', '🎁', '🎀', '🏆', '🥇', '🎯', '⚽', '🏀', '⚾', '🎾', '🏐', '🎮', '🎲', '🧩', '🎨', '🎬', '🎤', '🎧', '🎸', '🎹', '🎷', '🎺', '🥁', '📚', '✏️', '🖌️', '🏓', '🎳'],
   travel: ['🚗', '🚕', '🚌', '🚲', '🛵', '🚀', '✈️', '🚢', '🏠', '🏢', '🏫', '🏥', '🏰', '🗼', '🗽', '⛰️', '🏖️', '🏕️', '🗺️', '🧳', '⛱️', '🎡', '🎢', '🌍'],
-  objects: ['💡', '📱', '💻', '⌚', '📷', '🎥', '📞', '📧', '📦', '📌', '📎', '✂️', '🔑', '🔒', '🛒', '💰', '💳', '📈', '📊', '📅', '⏰', '🔔', '📣', '💬', '❤️', '🧡', '💛', '💚', '💙', '💜', '🖤', '🤍'],
-  symbols: ['✅', '❌', '⭕', '❗', '❓', '💯', '🆕', '🆓', '🔝', '🔥', '✨', '💫', '💥', '💢', '♻️', '⚠️', '➡️', '⬅️', '⬆️', '⬇️', '🔺', '🔻', '🔶', '🔷', '🟥', '🟧', '🟨', '🟩', '🟦', '🟪', '⚫', '⚪'],
+  objects: ['💡', '📱', '💻', '⌚', '📷', '🎥', '📞', '📧', '📦', '📌', '📎', '✂️', '🔑', '🔒', '🛒', '💰', '💳', '📈', '📊', '📅', '⏰', '🔔', '📣', '💬', '❤️', '🧡', '💛', '💚', '💙', '💜', '🖤', '🤍', '🎒', '🧸', '🖊️', '🗂️'],
+  symbols: ['✅', '❌', '⭕', '❗', '❓', '💯', '🆕', '🆓', '🔝', '🔥', '✨', '💫', '💥', '💢', '♻️', '⚠️', '➡️', '⬅️', '⬆️', '⬇️', '🔺', '🔻', '🔶', '🔷', '🟥', '🟧', '🟨', '🟩', '🟦', '🟪', '⚫', '⚪', '🔴', '🟠', '🟡', '🟢'],
 };
 
 /** The Text panel's ready-made styles (sizes for a 1080 px wide design; scaled to the page). */
@@ -140,6 +150,7 @@ export const GRADIENTS = [
   ['#fc466b', '#3f5efb', 90], ['#f7971e', '#ffd200', 90], ['#0f2027', '#2c5364', 160], ['#ee9ca7', '#ffdde1', 90], ['#2193b0', '#6dd5ed', 90],
   ['#c94b4b', '#4b134f', 135], ['#fdfc47', '#24fe41', 135], ['#e0eafc', '#cfdef3', 180], ['#141e30', '#243b55', 180], ['#ff9a9e', '#fad0c4', 45],
   ['#a18cd1', '#fbc2eb', 45], ['#fbc2eb', '#a6c1ee', 0], ['#84fab0', '#8fd3f4', 120], ['#000000', '#434343', 180], ['#ffecd2', '#fcb69f', 135],
+  ['#43cea2', '#185a9d', 135], ['#f857a6', '#ff5858', 90], ['#e1eec3', '#f05053', 45], ['#8e2de2', '#4a00e0', 135],
 ];
 
 /** Background patterns: an SVG tile (a data: URL repeated over the page) in two colours. */

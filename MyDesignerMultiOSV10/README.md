@@ -9,7 +9,7 @@ The desktop app is built on Tauri 2. A Rust core, **designcore**, holds the desi
 - **Start anywhere.** 36 sizes in five groups (social media, presentations, print, video and web, other) or a custom size in px, mm, cm, in or pt. 36 templates, which come in the size of the open design when added to it.
 - **Many kinds of element:**
   - text boxes with presets (heading, subheading, body, quote, list…) and ready-made text combinations;
-  - 83 shapes in six groups (basic, stars and symbols, arrows, callouts, flowchart, math), lines and arrows (straight, elbow, curved, with ends), picture frames in 20 shapes;
+  - 94 shapes in six groups (basic, stars and symbols, arrows, callouts, flowchart, math), lines and arrows (straight, elbow, curved, with ends), picture frames in 24 shapes;
   - icons, emoji, sticky notes;
   - tables, charts (column, bar, stacked, line, area, pie, donut, progress) with data typed in or read from CSV, QR codes;
   - photo grids (10 layouts of frames over the page), videos that play in the slide show, and a background sound for it.

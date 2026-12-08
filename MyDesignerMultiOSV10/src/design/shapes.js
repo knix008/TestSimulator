@@ -136,20 +136,32 @@ export const SHAPES = {
   divide: (w, h) => { const r = Math.min(w, h) * 0.12; const dot = (cy) => `M${f(w / 2 - r)} ${f(cy)}A${f(r)} ${f(r)} 0 1 0 ${f(w / 2 + r)} ${f(cy)}A${f(r)} ${f(r)} 0 1 0 ${f(w / 2 - r)} ${f(cy)}Z`; return `${poly([[0, h * 0.4], [w, h * 0.4], [w, h * 0.6], [0, h * 0.6]])}${dot(h * 0.16)}${dot(h * 0.84)}`; },
   equal: (w, h) => `${poly([[0, h * 0.2], [w, h * 0.2], [w, h * 0.4], [0, h * 0.4]])}${poly([[0, h * 0.6], [w, h * 0.6], [w, h * 0.8], [0, h * 0.8]])}`,
   notEqual: (w, h) => `${poly([[0, h * 0.2], [w, h * 0.2], [w, h * 0.4], [0, h * 0.4]])}${poly([[0, h * 0.6], [w, h * 0.6], [w, h * 0.8], [0, h * 0.8]])}${poly([[w * 0.62, 0], [w * 0.78, 0], [w * 0.38, h], [w * 0.22, h]])}`,
+  // to fill the rows of their groups
+  star10: (w, h) => star(w, h, 10, 0.6),
+  star32: (w, h) => star(w, h, 32, 0.86),
+  clover: (w, h) => { const leaf = (cx, cy) => `M${f(cx - w * 0.2)} ${f(cy)}A${f(w * 0.2)} ${f(h * 0.2)} 0 1 0 ${f(cx + w * 0.2)} ${f(cy)}A${f(w * 0.2)} ${f(h * 0.2)} 0 1 0 ${f(cx - w * 0.2)} ${f(cy)}Z`; return `${leaf(w / 2, h * 0.24)}${leaf(w * 0.76, h / 2)}${leaf(w / 2, h * 0.76)}${leaf(w * 0.24, h / 2)}${poly([[w * 0.38, h * 0.38], [w * 0.62, h * 0.38], [w * 0.62, h * 0.62], [w * 0.38, h * 0.62]])}`; },
+  arrowStriped: (w, h) => `${poly([[0, h * 0.3], [w * 0.06, h * 0.3], [w * 0.06, h * 0.7], [0, h * 0.7]])}${poly([[w * 0.1, h * 0.3], [w * 0.16, h * 0.3], [w * 0.16, h * 0.7], [w * 0.1, h * 0.7]])}${poly([[w * 0.2, h * 0.3], [w * 0.62, h * 0.3], [w * 0.62, 0], [w, h / 2], [w * 0.62, h], [w * 0.62, h * 0.7], [w * 0.2, h * 0.7]])}`,
+  arrowCircle: (w, h) => `M${f(w * 0.1)} ${f(h * 0.6)}A${f(w * 0.4)} ${f(h * 0.4)} 0 1 1 ${f(w * 0.78)} ${f(h * 0.84)}L${f(w * 0.66)} ${f(h * 0.7)}A${f(w * 0.24)} ${f(h * 0.24)} 0 1 0 ${f(w * 0.28)} ${f(h * 0.6)}H${f(w * 0.4)}L${f(w * 0.19)} ${f(h * 0.88)}L0 ${f(h * 0.6)}Z`,
+  chevronLeft: (w, h) => poly([[w, 0], [w * 0.3, 0], [0, h / 2], [w * 0.3, h], [w, h], [w * 0.7, h / 2]]),
+  arrowDiag: (w, h) => poly([[w * 0.42, 0], [w, 0], [w, h * 0.58], [w * 0.8, h * 0.38], [w * 0.22, h * 0.96], [w * 0.04, h * 0.78], [w * 0.62, h * 0.2]]),
+  calloutRound: (w, h) => { const b = h * 0.76; const r = Math.min(w, b) * 0.3; return `M${f(r)} 0H${f(w - r)}A${f(r)} ${f(r)} 0 0 1 ${f(w)} ${f(r)}V${f(b - r)}A${f(r)} ${f(r)} 0 0 1 ${f(w - r)} ${f(b)}H${f(w * 0.6)}L${f(w / 2)} ${f(h)}L${f(w * 0.4)} ${f(b)}H${f(r)}A${f(r)} ${f(r)} 0 0 1 0 ${f(b - r)}V${f(r)}A${f(r)} ${f(r)} 0 0 1 ${f(r)} 0Z`; },
+  merge: (w, h) => poly([[0, 0], [w, 0], [w / 2, h]]),
+  collate: (w, h) => `${poly([[0, 0], [w, 0], [w / 2, h / 2]])}${poly([[w / 2, h / 2], [w, h], [0, h]])}`,
+  storedData: (w, h) => `M${f(w * 0.15)} 0H${f(w)}A${f(w * 0.15)} ${f(h / 2)} 0 0 0 ${f(w)} ${f(h)}H${f(w * 0.15)}A${f(w * 0.15)} ${f(h / 2)} 0 0 1 ${f(w * 0.15)} 0Z`,
 };
 
 /** The Elements panel's shape groups. */
 export const SHAPE_GROUPS = {
   basic: ['rect', 'roundrect', 'pill', 'snipRect', 'snip2', 'ellipse', 'triangle', 'rightTriangle', 'diamond', 'pentagon', 'hexagon', 'heptagon', 'octagon', 'decagon', 'dodecagon', 'parallelogram', 'trapezoid', 'semicircle', 'quarter', 'pie', 'teardrop', 'arch', 'plaque', 'ring', 'squareFrame', 'halfFrame', 'lShape', 'cross', 'cylinder', 'cube'],
-  stars: ['star', 'star3', 'star4', 'star6', 'star7', 'star8', 'star12', 'burst', 'badge', 'sparkle', 'sun', 'flower', 'gear', 'heart', 'moon', 'lightning', 'cloud', 'shield', 'check', 'blob', 'wave'],
-  arrows: ['arrowRight', 'arrowLeft', 'arrowUp', 'arrowDown', 'arrowBoth', 'arrowUpDown', 'arrowQuad', 'arrowNotched', 'arrowPentagon', 'arrowBent', 'arrowUTurn', 'chevron', 'ribbon', 'tag'],
-  callouts: ['speech', 'speechRound', 'thought', 'calloutWedge', 'banner'],
-  flowchart: ['rect', 'roundrect', 'diamond', 'parallelogram', 'document', 'multiDocument', 'predefined', 'manualInput', 'manualOperation', 'cylinder', 'delay', 'offPage', 'display', 'hexagon', 'ellipse'],
+  stars: ['star', 'star3', 'star4', 'star6', 'star7', 'star8', 'star12', 'burst', 'badge', 'sparkle', 'sun', 'flower', 'gear', 'heart', 'moon', 'lightning', 'cloud', 'shield', 'check', 'blob', 'wave', 'star10', 'star32', 'clover'],
+  arrows: ['arrowRight', 'arrowLeft', 'arrowUp', 'arrowDown', 'arrowBoth', 'arrowUpDown', 'arrowQuad', 'arrowNotched', 'arrowPentagon', 'arrowBent', 'arrowUTurn', 'chevron', 'ribbon', 'tag', 'arrowStriped', 'arrowCircle', 'chevronLeft', 'arrowDiag'],
+  callouts: ['speech', 'speechRound', 'thought', 'calloutWedge', 'banner', 'calloutRound'],
+  flowchart: ['rect', 'roundrect', 'diamond', 'parallelogram', 'document', 'multiDocument', 'predefined', 'manualInput', 'manualOperation', 'cylinder', 'delay', 'offPage', 'display', 'hexagon', 'ellipse', 'merge', 'collate', 'storedData'],
   math: ['cross', 'minus', 'multiply', 'divide', 'equal', 'notEqual'],
 };
 
 /** Shapes a frame (picture mask) can take. */
-export const FRAME_SHAPES = ['rect', 'roundrect', 'pill', 'ellipse', 'triangle', 'diamond', 'hexagon', 'octagon', 'star', 'star8', 'badge', 'flower', 'heart', 'blob', 'arch', 'cloud', 'speech', 'semicircle', 'teardrop', 'shield'];
+export const FRAME_SHAPES = ['rect', 'roundrect', 'pill', 'ellipse', 'triangle', 'diamond', 'hexagon', 'octagon', 'star', 'star8', 'badge', 'flower', 'heart', 'blob', 'arch', 'cloud', 'speech', 'semicircle', 'teardrop', 'shield', 'pentagon', 'star6', 'plaque', 'snip2'];
 
 export const shapePath = (id, w, h, radius = 0) => (SHAPES[id] ?? SHAPES.rect)(Math.max(0.01, w), Math.max(0.01, h), radius || 0);
 
