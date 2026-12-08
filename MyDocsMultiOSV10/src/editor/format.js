@@ -385,15 +385,120 @@ export function currentAlign(root) {
   return { start: 'left', end: 'right', center: 'center', justify: 'justify', right: 'right' }[value] ?? 'left';
 }
 
-/** Line spacing as a multiple of single (1, 1.15, 1.5, 2 …). */
-export function setLineSpacing(root, multiple) {
-  for (const block of selectedBlocks(root)) block.style.lineHeight = multiple ? String(Math.round(multiple * 1.15 * 100) / 100) : '';
+/**
+ * Word's single line, in ems of the font, as measured in Word (the core's util::WORD_LINES, the
+ * same table): the font's own height, a third more for an East Asian font. The page's --line.
+ */
+export const WORD_LINES = {
+  'malgun gothic': 1.73,
+  '맑은 고딕': 1.73,
+  'segoe ui': 1.33,
+  arial: 1.15,
+  helvetica: 1.15,
+  calibri: 1.22,
+  cambria: 1.17,
+  georgia: 1.14,
+  'times new roman': 1.15,
+  verdana: 1.22,
+  tahoma: 1.21,
+  consolas: 1.17,
+  'courier new': 1.14,
+  batang: 1.3,
+  바탕: 1.3,
+  gulim: 1.3,
+  굴림: 1.3,
+  dotum: 1.3,
+  돋움: 1.3,
+  gungsuh: 1.3,
+  궁서: 1.3,
+};
+
+/** Word's single line of `font` in ems ('': the default, Malgun Gothic; unknown: 1.15). */
+export function wordLine(font) {
+  const name = String(font ?? '').trim().replace(/^['"]|['"]$/g, '').toLowerCase() || 'malgun gothic';
+  return WORD_LINES[name] ?? 1.15;
 }
 
+/** Word's line for Hangul in a font without it (the East Asian font it falls back to, measured). */
+const HANGUL_FALLBACK_LINES = { 'times new roman': 1.73 };
+const hangulFallbackLine = (name) => HANGUL_FALLBACK_LINES[name] ?? 1.3;
+const EAST_ASIAN = ['malgun', '맑은', 'batang', '바탕', 'gulim', '굴림', 'dotum', '돋움', 'gungsuh', '궁서', 'nanum', '나눔', 'noto sans kr', 'noto serif kr', 'cjk', 'apple sd gothic'];
+const HANGUL = /[가-힣ᄀ-ᇿ㄰-㆏]/;
+const FONTED = '[style*="font-family"], font[face]';
+
+/**
+ * The single line of a paragraph whose text has fonts of its own (its --text-line), as Word sets
+ * each line: its tallest font's, the style's or document's too where text has none
+ * (var(--font-line)), an East Asian font's for Hangul in a Latin one ('': no fonts of its own);
+ * and the font of all of its text, if one (its --text-font: the paragraph's own lines are then
+ * in that font too, not taller where two fonts' baselines meet). The core works out the same
+ * (export/html.rs text_line).
+ */
+export function textLine(block) {
+  if (!block.querySelector(FONTED)) return { line: '', font: '' };
+  const units = new Set();
+  const families = new Set();
+  let plain = false;
+  const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const text = node.data;
+    if (!text.trim()) continue;
+    const fonted = node.parentElement?.closest(FONTED);
+    if (!fonted || !block.contains(fonted)) { plain = true; continue; }
+    const family = (fonted.style.fontFamily || fonted.getAttribute('face') || '').split(',')[0].trim();
+    let unit = wordLine(family);
+    const name = family.replace(/^['"]|['"]$/g, '').toLowerCase();
+    if (HANGUL.test(text) && !EAST_ASIAN.some((n) => name.includes(n))) unit = Math.max(unit, hangulFallbackLine(name));
+    units.add(unit);
+    families.add(family.replace(/^['"]|['"]$/g, ''));
+  }
+  if (!units.size) return { line: '', font: '' };
+  const list = [...units].join(', ');
+  const line = plain ? `max(var(--font-line, 1.15), ${list})` : units.size === 1 ? list : `max(${list})`;
+  return { line, font: !plain && families.size === 1 ? `'${[...families][0].replace(/'/g, '')}'` : '' };
+}
+
+/** Each paragraph's --text-line (textLine) brought up to date, in the blocks under `root`. */
+export function fitTextLines(root) {
+  const blocks = new Set();
+  for (const el of root.querySelectorAll(FONTED)) {
+    const block = el.closest('p, h1, h2, h3, h4, h5, h6, li, pre, td, th, blockquote');
+    if (block && root.contains(block)) blocks.add(block);
+  }
+  for (const el of root.querySelectorAll('[style*="--text-line"], [style*="--text-font"]')) blocks.add(el);
+  for (const block of blocks) {
+    const { line, font } = textLine(block);
+    for (const [name, value] of [['--text-line', line], ['--text-font', font]]) {
+      if (block.style.getPropertyValue(name).trim() === value) continue;
+      if (value) block.style.setProperty(name, value); else block.style.removeProperty(name);
+    }
+  }
+}
+
+export const MIN_LINE_SPACING = 0.5;
+export const MAX_LINE_SPACING = 5;
+
+/** A paragraph's own line spacing as the core writes it: m of Word's lines in the font. */
+const lineCss = (multiple) => `calc(${multiple} * var(--line, 1.15))`;
+
+/** Line spacing as a multiple of Word's single line (1, 1.15, 1.5, 2 …); null: the style's. */
+export function setLineSpacing(root, multiple) {
+  const m = multiple ? Math.round(Math.min(MAX_LINE_SPACING, Math.max(MIN_LINE_SPACING, multiple)) * 100) / 100 : null;
+  for (const block of selectedBlocks(root)) block.style.lineHeight = m ? lineCss(m) : '';
+}
+
+/** A block's line spacing: its own, or its style's (--lines, editor.css). */
+export function lineSpacingOf(block) {
+  const own = /^calc\(\s*([\d.]+)\s*\*/.exec(block.style.lineHeight ?? '');
+  if (own) return Number(own[1]);
+  const lines = parseFloat(getComputedStyle(block).getPropertyValue('--lines'));
+  return Number.isFinite(lines) && lines > 0 ? Math.round(lines * 100) / 100 : 1.15;
+}
+
+/** The line spacing of the paragraph at the caret: its own, or its style's as shown. */
 export function currentLineSpacing(root) {
   const block = selectedBlocks(root)[0];
-  const own = block?.style.lineHeight;
-  return own && !/px|pt|%/.test(own) ? Math.round((Number(own) / 1.15) * 100) / 100 : 1;
+  return block ? lineSpacingOf(block) : 1.15;
 }
 
 /** Space before or after, in points. */

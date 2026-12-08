@@ -4,6 +4,7 @@ pub mod docx;
 pub mod epub;
 pub mod html;
 pub mod markdown;
+pub mod odf_shapes;
 pub mod odt;
 pub mod rtf;
 pub mod text;

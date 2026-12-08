@@ -1724,7 +1724,17 @@ const commands = {
   checklist: C('cmd.checklist', 'listCheck', () => edit('list', (r) => fmt.setList(r, fmt.currentList(r)?.task ? 'none' : 'check')), { enabled: has, checked: () => onDoc() && currentListKind() === 'check' }),
   indent: C('cmd.indent', 'indentMore', () => edit('indent', (r) => fmt.indent(r, 1)), { key: 'Ctrl+M', enabled: has }),
   outdent: C('cmd.outdent', 'indentLess', () => edit('indent', (r) => fmt.indent(r, -1)), { key: 'Ctrl+Shift+M', enabled: has }),
-  lineSpacing: C('cmd.lineSpacing', 'lineSpacing', (anchor) => showMenu(fmt.LINE_SPACINGS.map((n) => ({ label: String(n), checked: onDoc() && Math.abs(fmt.currentLineSpacing(editorRoot()) - n) < 0.01, run: () => edit('lineSpacing', (r) => fmt.setLineSpacing(r, n)) })), anchor ?? toolbarAnchor('lineSpacing')), { enabled: has }),
+  lineSpacing: C('cmd.lineSpacing', 'lineSpacing', (anchor) => showMenu([
+    ...fmt.LINE_SPACINGS.map((n) => ({ label: String(n), checked: onDoc() && Math.abs(fmt.currentLineSpacing(editorRoot()) - n) < 0.01, run: () => edit('lineSpacing', (r) => fmt.setLineSpacing(r, n)) })),
+    'sep',
+    { label: t('cmd.lineSpacingUp'), icon: 'plus', run: () => run('lineSpacingUp') },
+    { label: t('cmd.lineSpacingDown'), icon: 'minus', run: () => run('lineSpacingDown') },
+    'sep',
+    // The paragraph's own spacing off: its style's again.
+    { label: t('lineSpacing.style'), icon: 'styles', run: () => edit('lineSpacing', (r) => fmt.setLineSpacing(r, null)) },
+  ], anchor ?? toolbarAnchor('lineSpacing')), { enabled: has }),
+  lineSpacingUp: C('cmd.lineSpacingUp', 'plus', () => edit('lineSpacing', (r) => fmt.setLineSpacing(r, fmt.currentLineSpacing(r) + 0.1)), { enabled: has }),
+  lineSpacingDown: C('cmd.lineSpacingDown', 'minus', () => edit('lineSpacing', (r) => fmt.setLineSpacing(r, fmt.currentLineSpacing(r) - 0.1)), { enabled: has }),
   styleNormal: C('style.p', 'paragraphMark', () => edit('style', (r) => fmt.applyBlockStyle(r, 'p')), { key: 'Ctrl+Shift+N', enabled: has }),
   styleH1: C('style.h1', 'heading', () => edit('style', (r) => fmt.applyBlockStyle(r, 'h1')), { key: 'Ctrl+Alt+1', enabled: has }),
   styleH2: C('style.h2', 'heading', () => edit('style', (r) => fmt.applyBlockStyle(r, 'h2')), { key: 'Ctrl+Alt+2', enabled: has }),
@@ -1914,7 +1924,7 @@ function menus() {
       'sep',
       { label: t('submenu.font'), icon: 'font', items: menuItems(['bold', 'italic', 'underline', 'strike', 'sep', 'superscript', 'subscript', 'smallCaps', 'allCaps', 'sep', 'fontGrow', 'fontShrink', 'sep', 'textColor', 'highlight']) },
       { label: t('submenu.case'), icon: 'caseChange', items: menuItems(['caseUpper', 'caseLower', 'caseTitle', 'caseSentence']) },
-      { label: t('submenu.paragraph'), icon: 'paragraphMark', items: menuItems(['alignLeft', 'alignCenter', 'alignRight', 'alignJustify', 'sep', 'indent', 'outdent', 'lineSpacing', 'tabs', 'sep', 'dropCap', 'keepNext', 'hyphenate']) },
+      { label: t('submenu.paragraph'), icon: 'paragraphMark', items: menuItems(['alignLeft', 'alignCenter', 'alignRight', 'alignJustify', 'sep', 'indent', 'outdent', 'lineSpacing', 'lineSpacingUp', 'lineSpacingDown', 'tabs', 'sep', 'dropCap', 'keepNext', 'hyphenate']) },
       { label: t('submenu.lists'), icon: 'listBullet', items: menuItems(['bullets', 'numbering', 'checklist']) },
       'sep',
       { label: t('submenu.page'), icon: 'pageSetup', items: [
@@ -2130,6 +2140,11 @@ function renderFormatbar() {
           <span class="stepper-unit" aria-hidden="true">pt</span>
           <button class="tool-button stepper-button-tool" data-command="fontGrow" title="${escapeHtml(commandTip('fontGrow'))}" aria-label="${escapeHtml(t('cmd.fontGrow'))}">${icon('plus')}</button>
         </span>
+        <span class="stepper fb-line split-button" title="${escapeHtml(t('tip.lineSpacing'))}">
+          <span class="stepper-icon" aria-hidden="true">${icon('lineSpacing')}</span>
+          <input class="stepper-value" id="fb-line" type="text" inputmode="decimal" value="1.15" aria-label="${escapeHtml(t('tip.lineSpacing'))}" />
+          <button class="tool-button split-arrow" data-command="lineSpacing" data-menu-only="1" title="${escapeHtml(t('cmd.lineSpacing'))}" aria-label="${escapeHtml(t('cmd.lineSpacing'))}" aria-haspopup="true">${icon('chevronDown')}</button>
+        </span>
       </div>
       <span class="tool-sep" aria-hidden="true"></span>
       ${group(['bold', 'italic', 'underline', 'strike', 'superscript', 'subscript'])}
@@ -2138,7 +2153,7 @@ function renderFormatbar() {
       <span class="tool-sep" aria-hidden="true"></span>
       ${group(['alignLeft', 'alignCenter', 'alignRight', 'alignJustify'])}
       <span class="tool-sep" aria-hidden="true"></span>
-      ${group(['bullets', 'numbering', 'checklist', 'outdent', 'indent', 'lineSpacing'])}
+      ${group(['bullets', 'numbering', 'checklist', 'outdent', 'indent'])}
       <span class="tool-sep" aria-hidden="true"></span>
       ${group(['showMarks', 'wordCount'])}
     </div>
@@ -2186,6 +2201,8 @@ function renderFormatState() {
     if (extra) { extra.value = marks.font; extra.textContent = marks.font; extra.dataset.font = marks.font; setSelect(fontSel, marks.font); }
   }
   if (document.activeElement !== size) size.value = String(marks.size);
+  const line = bar.querySelector('#fb-line');
+  if (line && document.activeElement !== line) line.value = String(fmt.currentLineSpacing(r));
   renderToolbarState();
 }
 
@@ -2692,6 +2709,7 @@ function wireEvents() {
     if (el.id === 'fb-style') { edit('style', (r) => fmt.applyBlockStyle(r, el.value)); return; }
     if (el.id === 'fb-font') { const value = el.value === t('font.default') ? '' : el.value; edit('font', () => fmt.setFont(value || view().doc.look?.font || state.settings.docFont || 'Malgun Gothic')); return; }
     if (el.id === 'fb-size') { const n = parseFloat(el.value); if (n > 0) edit('fontSize', (r) => fmt.setFontSize(r, Math.min(400, n))); return; }
+    if (el.id === 'fb-line') { const n = parseFloat(el.value.replace(',', '.')); if (n > 0) edit('lineSpacing', (r) => fmt.setLineSpacing(r, n)); else renderFormatState(); return; }
     if (root.querySelector('#right-panel')?.contains(el)) { inspectorChange(appApi, event); return; }
     if (root.querySelector('#left-panel')?.contains(el)) navigatorInput(appApi, event);
   });
@@ -2705,7 +2723,9 @@ function wireEvents() {
   });
   root.addEventListener('keydown', (event) => {
     const el = event.target;
-    if ((el.id === 'zoom-value' || el.id === 'fb-size') && event.key === 'Enter') { event.preventDefault(); el.dispatchEvent(new Event('change', { bubbles: true })); editorRoot(); }
+    // The line spacing field: ↑ / ↓ a tenth of a line.
+    if (el.id === 'fb-line' && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) { event.preventDefault(); run(event.key === 'ArrowUp' ? 'lineSpacingUp' : 'lineSpacingDown'); const r = lastRange && fmt.editableRoot(lastRange.startContainer); if (r) el.value = String(fmt.currentLineSpacing(r)); }
+    if ((el.id === 'zoom-value' || el.id === 'fb-size' || el.id === 'fb-line') && event.key === 'Enter') { event.preventDefault(); el.dispatchEvent(new Event('change', { bubbles: true })); editorRoot(); }
     if (el.matches?.('[data-find="query"]') && event.key === 'Enter') { event.preventDefault(); findStep(event.shiftKey ? -1 : 1); }
     if (el.matches?.('[data-find="replace"]') && event.key === 'Enter') { event.preventDefault(); replaceOne(); }
   });

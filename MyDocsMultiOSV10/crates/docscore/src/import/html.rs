@@ -812,6 +812,10 @@ fn apply_spacing(p: &mut Paragraph, style: &[(String, String)]) {
             "text-indent" => p.indent_first = util::parse_length(v).map(util::round2).unwrap_or(0.0),
             "margin-top" => p.space_before = util::parse_length(v).map(util::round2),
             "margin-bottom" => p.space_after = util::parse_length(v).map(util::round2),
+            // MyDocs's own: calc(m * var(--line, …)), m lines (export/html.rs).
+            "line-height" if v.trim_start().starts_with("calc(") => {
+                p.line_height = v.trim_start()[5..].split('*').next().and_then(|n| n.trim().parse::<f32>().ok()).filter(|n| *n > 0.2 && *n < 6.0).map(util::round2);
+            }
             "line-height" => {
                 p.line_height = v
                     .trim_end_matches('%')

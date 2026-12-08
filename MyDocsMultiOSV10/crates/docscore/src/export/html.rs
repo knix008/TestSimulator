@@ -8,21 +8,25 @@ use crate::util::{self, html_escape};
 pub const CSS: &str = r#"
 :is(p, li, h1, h2, h3, h4, h5, h6, td, th):has([data-wrap="behind"], [data-wrap="front"]) { position: relative; }
 body { isolation: isolate; }
-body { font-family: 'Segoe UI', 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif; font-size: 11pt; line-height: 1.45; color: #1f1f1f; max-width: 820px; margin: 2rem auto; padding: 0 1.5rem; }
-h1, h2, h3, h4, h5, h6 { line-height: 1.25; margin: 1.1em 0 .45em; }
+@property --text-line { syntax: '*'; inherits: false; }
+body, body * { --line: var(--text-line, var(--font-line, 1.15)); }
+:is(p, li, h1, h2, h3, h4, h5, h6, pre, td, th, blockquote, dt, dd, figcaption, .footnotes > div) { line-height: calc(var(--lines, 1.15) * var(--line, 1.15)); }
+[style*="--text-font"] { font-family: var(--text-font), 'Malgun Gothic', sans-serif; }
+body { font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', 'Segoe UI', sans-serif; font-size: 11pt; --lines: 1.15; line-height: calc(var(--lines) * var(--line, 1.15)); color: #1f1f1f; max-width: 820px; margin: 2rem auto; padding: 0 1.5rem; }
+h1, h2, h3, h4, h5, h6 { --lines: 1.15; margin: 1.1em 0 .45em; }
 h1 { font-size: 20pt; color: #1f3864; } h2 { font-size: 16pt; color: #2f5496; } h3 { font-size: 13pt; color: #1f3864; }
 h4 { font-size: 12pt; font-style: italic; } h5 { font-size: 11pt; color: #2f5496; } h6 { font-size: 11pt; color: #595959; }
 p { margin: 0 0 8pt; }
-.title { font-size: 28pt; font-weight: 300; margin-bottom: 4pt; letter-spacing: -.5pt; }
+.title { font-size: 28pt; font-weight: 300; margin-bottom: 4pt; letter-spacing: -.5pt; --lines: 1; }
 .subtitle { font-size: 15pt; color: #5a5a5a; margin-bottom: 14pt; }
 .quote { font-style: italic; color: #404040; margin: 10pt 36pt; text-align: center; }
 .intense { font-style: italic; color: #2f5496; border-top: 1px solid #2f5496; border-bottom: 1px solid #2f5496; padding: 8pt 0; margin: 14pt 54pt; text-align: center; }
-.code { font-family: Consolas, 'D2Coding', Menlo, monospace; font-size: 10pt; background: #f4f4f4; margin: 0; padding: 0 6pt; white-space: pre-wrap; }
+.code { font-family: Consolas, 'D2Coding', Menlo, monospace; font-size: 10pt; --font-line: 1.17; --lines: 1; background: #f4f4f4; margin: 0; padding: 0 6pt; white-space: pre-wrap; }
 .caption { font-size: 9pt; color: #44546a; font-style: italic; }
 .nospacing { margin: 0; }
 code { font-family: Consolas, 'D2Coding', Menlo, monospace; background: #f2f2f2; padding: 0 2px; }
 table { border-collapse: collapse; margin: 6pt 0 10pt; }
-td, th { padding: 3pt 6pt; vertical-align: top; }
+td, th { padding: 3pt 6pt; vertical-align: top; --lines: 1; }
 table.grid td, table.grid th { border: 1px solid #8c8c8c; }
 table.horizontal td, table.horizontal th { border-bottom: 1px solid #8c8c8c; }
 table.outer { border: 1px solid #8c8c8c; }
@@ -31,7 +35,7 @@ hr.page-break { border: 0; border-top: 1px dashed #bbb; margin: 18pt 0; }
 img { max-width: 100%; }
 .toc p { margin: 0 0 3pt; }
 .toc .l2 { padding-left: 18pt; } .toc .l3 { padding-left: 36pt; } .toc .l4 { padding-left: 54pt; } .toc .l5 { padding-left: 72pt; } .toc .l6 { padding-left: 90pt; }
-.footnotes { border-top: 1px solid #aaa; margin-top: 24pt; padding-top: 6pt; font-size: 9pt; }
+.footnotes { border-top: 1px solid #aaa; margin-top: 24pt; padding-top: 6pt; font-size: 9pt; --lines: 1; }
 ins[data-author] { color: #2e7d32; } del[data-author] { color: #c62828; }
 span[data-comment] { background: #fff2b3; }
 ul.task-list { list-style: none; padding-left: 1.2em; }
@@ -86,6 +90,8 @@ pub fn write(doc: &Document, standalone: bool) -> String {
         }
     }
     let mut css = CSS.to_string();
+    // Lines as Word sets them in the document's font (util::word_line).
+    css.push_str(&format!("body {{ --font-line: {}; }}", util::word_line(&doc.look.font)));
     if !doc.look.font.is_empty() {
         css.push_str(&format!("body {{ font-family: '{}', sans-serif; }}", doc.look.font.replace('\'', "")));
     }
@@ -239,8 +245,57 @@ fn block_html(ctx: &mut Ctx, block: &Block) -> String {
     }
 }
 
+/// The single line of a paragraph whose text has fonts of its own, as Word sets each line: its
+/// tallest font's (util::word_line), the style's or document's too where text has none
+/// (var(--font-line)), and an East Asian font's for Hangul in a Latin one. None: no fonts of its own.
+/// With it the font of all of its text, if one (the paragraph's own lines are then in that font
+/// too, not taller where two fonts' baselines meet). The editor works out the same for each
+/// paragraph (src/editor/format.js textLine).
+fn text_line(p: &Paragraph) -> Option<(String, Option<String>)> {
+    let mut units: Vec<f32> = Vec::new();
+    let mut families: Vec<&str> = Vec::new();
+    let mut plain = false;
+    for inline in &p.inlines {
+        let Inline::Text(run) = inline else { continue };
+        if run.text.trim().is_empty() {
+            continue;
+        }
+        if run.marks.font.is_empty() {
+            plain = true;
+            continue;
+        }
+        let mut unit = util::word_line(&run.marks.font);
+        if util::has_hangul(&run.text) && !util::east_asian_font(&run.marks.font) {
+            unit = unit.max(util::hangul_fallback_line(&run.marks.font));
+        }
+        if !units.contains(&unit) {
+            units.push(unit);
+        }
+        if !families.contains(&run.marks.font.as_str()) {
+            families.push(&run.marks.font);
+        }
+    }
+    if units.is_empty() {
+        return None;
+    }
+    let list = units.iter().map(|u| u.to_string()).collect::<Vec<_>>().join(", ");
+    let line = match (plain, units.len()) {
+        (true, _) => format!("max(var(--font-line, 1.15), {list})"),
+        (false, 1) => list,
+        (false, _) => format!("max({list})"),
+    };
+    let font = (!plain && families.len() == 1).then(|| format!("'{}'", families[0].replace(['\'', '"', ';'], "")));
+    Some((line, font))
+}
+
 pub fn paragraph_style(p: &Paragraph) -> String {
     let mut style = String::new();
+    if let Some((line, font)) = text_line(p) {
+        style.push_str(&format!("--text-line:{line};"));
+        if let Some(font) = font {
+            style.push_str(&format!("--text-font:{font};"));
+        }
+    }
     if !p.align.is_empty() {
         style.push_str(&format!("text-align:{};", p.align));
     }
@@ -260,7 +315,8 @@ pub fn paragraph_style(p: &Paragraph) -> String {
         style.push_str(&format!("margin-bottom:{}pt;", util::round2(v)));
     }
     if let Some(v) = p.line_height {
-        style.push_str(&format!("line-height:{};", util::round2(v * 1.15)));
+        // m of Word's lines in the font (--line, see util::word_line).
+        style.push_str(&format!("line-height:calc({} * var(--line, 1.15));", util::round2(v)));
     }
     if !p.shading.is_empty() {
         style.push_str(&format!("background-color:{};", p.shading));

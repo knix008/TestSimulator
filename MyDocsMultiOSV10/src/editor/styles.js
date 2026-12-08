@@ -3,7 +3,7 @@
 // underline, align, spaceBefore, spaceAfter, lineHeight }], the core's StyleSpec); the view turns
 // them into a style sheet of its own. The same rules are in the core (StyleSpec::selector / css),
 // for the HTML it writes. The rules are not !important: a paragraph's own formatting still wins.
-import { ownStyle } from './format.js';
+import { ownStyle, wordLine, lineSpacingOf } from './format.js';
 
 /** The paragraphs of a style in the editor's markup. */
 export function selectorOf(id) {
@@ -18,7 +18,8 @@ const safeFont = (v) => String(v).replace(/['";{}\\]/g, '');
 /** The CSS declarations of a changed style. */
 export function cssOf(spec) {
   const out = [];
-  if (spec.font) out.push(`font-family: '${safeFont(spec.font)}', var(--doc-fallback, sans-serif)`);
+  // (Its lines as Word sets them in its font.)
+  if (spec.font) out.push(`font-family: '${safeFont(spec.font)}', var(--doc-fallback, sans-serif)`, `--font-line: ${wordLine(spec.font)}`);
   if (spec.size > 0) out.push(`font-size: ${spec.size}pt`);
   if (hex(spec.color)) out.push(`color: ${spec.color}`);
   if (spec.bold != null) out.push(`font-weight: ${spec.bold ? 'bold' : 'normal'}`);
@@ -27,7 +28,8 @@ export function cssOf(spec) {
   if (['left', 'center', 'right', 'justify'].includes(spec.align)) out.push(`text-align: ${spec.align}`);
   if (spec.spaceBefore != null) out.push(`margin-top: ${spec.spaceBefore}pt`);
   if (spec.spaceAfter != null) out.push(`margin-bottom: ${spec.spaceAfter}pt`);
-  if (spec.lineHeight != null) out.push(`line-height: ${spec.lineHeight}`);
+  // m of Word's lines in the font: each block's line height is --lines × --line (editor.css).
+  if (spec.lineHeight != null) out.push(`--lines: ${spec.lineHeight}`);
   return out.join('; ');
 }
 
@@ -70,7 +72,8 @@ export function specFromBlock(block, id) {
   const own = ownStyle(block);
   const pt = (px) => Math.round((parseFloat(px) * 72 / 96) * 10) / 10;
   const family = cs.fontFamily.split(',')[0].trim().replace(/^['"]|['"]$/g, '');
-  const lineHeight = parseFloat(bs.lineHeight) && parseFloat(bs.fontSize) ? Math.round((parseFloat(bs.lineHeight) / parseFloat(bs.fontSize)) * 100) / 100 : null;
+  // As a multiple of Word's line in the font (what Word and the core call line spacing).
+  const lineHeight = lineSpacingOf(block);
   return {
     id,
     font: family && !family.startsWith('var(') ? family : '',

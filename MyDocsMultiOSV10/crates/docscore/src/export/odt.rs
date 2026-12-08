@@ -19,8 +19,29 @@ struct Writer {
     picture_by_src: HashMap<String, String>,
     frames: u32,
     tables: u32,
+    /// Graphic styles of frames and shapes (by their properties).
+    graphic_styles: Vec<String>,
+    graphic_by_key: HashMap<String, String>,
+    /// Embedded formula objects: (name, MathML content.xml).
+    objects: Vec<(String, String)>,
+    /// Frames holding tables the text goes around: anchored at the start of the next paragraph.
+    pending: String,
+    /// How deep in table cells the paragraphs being written are.
+    in_cell: u32,
+    /// The size of the text (pt): equations are set at it.
+    font_size: f32,
     /// text:changed-region elements (tracked insertions and deletions).
     changes: Vec<String>,
+}
+
+/// The space above and below a paragraph of a style of styles.xml (pt).
+fn inherited_spacing(style: &str) -> (f32, f32) {
+    match style {
+        s if s.starts_with("Heading") => (12.0, 4.0),
+        "Table_20_Contents" => (0.0, 0.0),
+        "No_20_Spacing" | "Preformatted_20_Text" => (0.0, 0.0),
+        _ => (0.0, 8.0),
+    }
 }
 
 fn parent_style(style: &str) -> &'static str {
@@ -43,7 +64,7 @@ fn parent_style(style: &str) -> &'static str {
 }
 
 pub fn write(doc: &Document) -> util::Result<Vec<u8>> {
-    let mut w = Writer::default();
+    let mut w = Writer { font_size: if doc.look.font_size > 0.0 { doc.look.font_size } else { 11.0 }, ..Default::default() };
     let mut body = String::new();
     w.blocks(doc, &mut body, &doc.blocks);
     let mut header = String::new();
@@ -52,26 +73,57 @@ pub fn write(doc: &Document) -> util::Result<Vec<u8>> {
     w.blocks(doc, &mut footer, &doc.footer);
 
     let tracked = if w.changes.is_empty() { String::new() } else { format!("<text:tracked-changes>{}</text:tracked-changes>", w.changes.join("")) };
-    let automatic = format!("{}{}{}{}", w.para_styles.join(""), w.text_styles.join(""), w.list_styles.join(""), w.table_styles.join(""));
+    let automatic = format!("{}{}{}{}{}", w.para_styles.join(""), w.text_styles.join(""), w.list_styles.join(""), w.table_styles.join(""), w.graphic_styles.join(""));
     let content = format!(
-        r#"<?xml version="1.0" encoding="UTF-8"?><office:document-content {NS}><office:automatic-styles><style:style style:name="PageBreak" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties fo:break-before="page"/></style:style><style:style style:name="fr1" style:family="graphic"><style:graphic-properties style:wrap="none" style:vertical-pos="top" style:vertical-rel="baseline"/></style:style><style:style style:name="frL" style:family="graphic"><style:graphic-properties style:wrap="right" style:horizontal-pos="left" style:horizontal-rel="paragraph"/></style:style><style:style style:name="frR" style:family="graphic"><style:graphic-properties style:wrap="left" style:horizontal-pos="right" style:horizontal-rel="paragraph"/></style:style>{automatic}</office:automatic-styles><office:body><office:text>{tracked}{body}</office:text></office:body></office:document-content>"#
+        r#"<?xml version="1.0" encoding="UTF-8"?><office:document-content {NS}><office:automatic-styles><style:style style:name="PageBreak" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties fo:break-before="page"/></style:style>{automatic}</office:automatic-styles><office:body><office:text>{tracked}{body}</office:text></office:body></office:document-content>"#
     );
     let mut zip = ZipOut::new();
     zip.add("mimetype", b"application/vnd.oasis.opendocument.text", true)?;
-    let mut manifest = String::from(r#"<?xml version="1.0" encoding="UTF-8"?><manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" manifest:version="1.3"><manifest:file-entry manifest:full-path="/" manifest:media-type="application/vnd.oasis.opendocument.text"/><manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml"/><manifest:file-entry manifest:full-path="styles.xml" manifest:media-type="text/xml"/><manifest:file-entry manifest:full-path="meta.xml" manifest:media-type="text/xml"/>"#);
+    let mut manifest = String::from(r#"<?xml version="1.0" encoding="UTF-8"?><manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" manifest:version="1.3"><manifest:file-entry manifest:full-path="/" manifest:media-type="application/vnd.oasis.opendocument.text"/><manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml"/><manifest:file-entry manifest:full-path="styles.xml" manifest:media-type="text/xml"/><manifest:file-entry manifest:full-path="meta.xml" manifest:media-type="text/xml"/><manifest:file-entry manifest:full-path="settings.xml" manifest:media-type="text/xml"/>"#);
     for (name, bytes) in &w.pictures {
         let mime = util::image_mime(bytes, name);
         manifest.push_str(&format!(r#"<manifest:file-entry manifest:full-path="Pictures/{name}" manifest:media-type="{mime}"/>"#));
+    }
+    for (name, _) in &w.objects {
+        manifest.push_str(&format!(r#"<manifest:file-entry manifest:full-path="{name}/" manifest:version="1.3" manifest:media-type="application/vnd.oasis.opendocument.formula"/><manifest:file-entry manifest:full-path="{name}/content.xml" manifest:media-type="text/xml"/><manifest:file-entry manifest:full-path="{name}/settings.xml" manifest:media-type="text/xml"/>"#));
     }
     manifest.push_str("</manifest:manifest>");
     zip.add_text("META-INF/manifest.xml", &manifest)?;
     zip.add_text("content.xml", &content)?;
     zip.add_text("styles.xml", &styles_xml(doc, &header, &footer))?;
     zip.add_text("meta.xml", &meta_xml(doc))?;
+    // Lines as Word sets them: an East Asian font's line (Malgun Gothic, the default) is about a third
+    // taller in Word than its plain font height, which LibreOffice uses unless told. And objects
+    // placed as today's LibreOffice places them: a file without the setting gets the former way,
+    // which puts a float on a paragraph above the space after the paragraph before it.
+    zip.add_text("settings.xml", r#"<?xml version="1.0" encoding="UTF-8"?><office:document-settings xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:config="urn:oasis:names:tc:opendocument:xmlns:config:1.0" xmlns:ooo="http://openoffice.org/2004/office" office:version="1.3"><office:settings><config:config-item-set config:name="ooo:configuration-settings"><config:config-item config:name="MsWordCompGridMetrics" config:type="boolean">true</config:config-item><config:config-item config:name="UseFormerObjectPositioning" config:type="boolean">false</config:config-item></config:config-item-set></office:settings></office:document-settings>"#)?;
     for (name, bytes) in &w.pictures {
         zip.add(&format!("Pictures/{name}"), bytes, false)?;
     }
+    let settings = formula_settings(w.font_size);
+    for (name, math) in &w.objects {
+        zip.add_text(&format!("{name}/content.xml"), math)?;
+        zip.add_text(&format!("{name}/settings.xml"), &settings)?;
+    }
     zip.finish()
+}
+
+/// A formula's own settings, as Word sets equations: Cambria Math (variables in italic) at the size of
+/// the text, no margins. LibreOffice takes its formula fonts only from here (not from the MathML), and
+/// only with the ooo namespace declared.
+fn formula_settings(size: f32) -> String {
+    let font = "Cambria Math";
+    let mut items = format!(r#"<config:config-item config:name="BaseFontHeight" config:type="short">{}</config:config-item>"#, size.round().max(1.0) as i32);
+    for name in ["FontNameVariables", "FontNameFunctions", "FontNameNumbers", "FontNameText", "FontNameMath", "CustomFontNameSerif"] {
+        items.push_str(&format!(r#"<config:config-item config:name="{name}" config:type="string">{font}</config:config-item>"#));
+    }
+    for (name, on) in [("FontVariablesIsItalic", true), ("FontFunctionsIsItalic", false), ("FontNumbersIsItalic", false), ("FontTextIsItalic", false)] {
+        items.push_str(&format!(r#"<config:config-item config:name="{name}" config:type="boolean">{on}</config:config-item>"#));
+    }
+    for name in ["LeftMargin", "RightMargin", "TopMargin", "BottomMargin"] {
+        items.push_str(&format!(r#"<config:config-item config:name="{name}" config:type="short">0</config:config-item>"#));
+    }
+    format!(r#"<?xml version="1.0" encoding="UTF-8"?><office:document-settings xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:config="urn:oasis:names:tc:opendocument:xmlns:config:1.0" xmlns:ooo="http://openoffice.org/2004/office" office:version="1.3"><office:settings><config:config-item-set config:name="ooo:configuration-settings">{items}</config:config-item-set></office:settings></office:document-settings>"#)
 }
 
 fn meta_xml(doc: &Document) -> String {
@@ -98,13 +150,15 @@ fn styles_xml(doc: &Document, header: &str, footer: &str) -> String {
         r#"<style:default-style style:family="paragraph"><style:paragraph-properties fo:margin-bottom="8pt" fo:line-height="115%"/><style:text-properties style:font-name="{f}" fo:font-family="'{f}'" style:font-family-asian="'{f}'" fo:font-size="{size}pt" style:font-size-asian="{size}pt"/></style:default-style><style:style style:name="Standard" style:family="paragraph" style:class="text"/><style:style style:name="Heading" style:family="paragraph" style:parent-style-name="Standard" style:next-style-name="Standard"><style:paragraph-properties fo:margin-top="12pt" fo:margin-bottom="4pt" fo:keep-with-next="always"/></style:style>"#,
         f = esc(font)
     );
+    // The kinds of frame (each frame's own style says the rest).
+    styles.push_str(r#"<style:style style:name="Graphics" style:family="graphic"/><style:style style:name="Frame" style:family="graphic"/><style:style style:name="Formula" style:family="graphic"/>"#);
     styles.push_str(&heading(1, 20, "#1f3864"));
     styles.push_str(&heading(2, 16, "#2f5496"));
     styles.push_str(&heading(3, 14, "#1f3864"));
     styles.push_str(&heading(4, 12, "#2f5496"));
     styles.push_str(&heading(5, 11, "#2f5496"));
     styles.push_str(&heading(6, 11, "#595959"));
-    styles.push_str(r##"<style:style style:name="Title" style:family="paragraph" style:parent-style-name="Standard" style:next-style-name="Standard"><style:text-properties fo:font-size="28pt"/></style:style><style:style style:name="Subtitle" style:family="paragraph" style:parent-style-name="Standard" style:next-style-name="Standard"><style:text-properties fo:font-size="15pt" fo:color="#595959"/></style:style><style:style style:name="Quotations" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties fo:margin-left="36pt" fo:margin-right="36pt" fo:text-align="center"/><style:text-properties fo:font-style="italic" fo:color="#404040"/></style:style><style:style style:name="Intense_20_Quote" style:display-name="Intense Quote" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties fo:margin-left="54pt" fo:margin-right="54pt" fo:text-align="center" fo:border-top="0.5pt solid #2f5496" fo:border-bottom="0.5pt solid #2f5496" fo:padding="6pt"/><style:text-properties fo:font-style="italic" fo:color="#2f5496"/></style:style><style:style style:name="Preformatted_20_Text" style:display-name="Preformatted Text" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties fo:margin-bottom="0pt" fo:background-color="#f4f4f4"/><style:text-properties style:font-name="Consolas" fo:font-family="Consolas" fo:font-size="10pt"/></style:style><style:style style:name="Caption" style:family="paragraph" style:parent-style-name="Standard"><style:text-properties fo:font-size="9pt" fo:font-style="italic" fo:color="#44546a"/></style:style><style:style style:name="No_20_Spacing" style:display-name="No Spacing" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties fo:margin-bottom="0pt"/></style:style><style:style style:name="Header" style:family="paragraph" style:parent-style-name="Standard"/><style:style style:name="Footer" style:family="paragraph" style:parent-style-name="Standard"/>"##);
+    styles.push_str(r##"<style:style style:name="Title" style:family="paragraph" style:parent-style-name="Standard" style:next-style-name="Standard"><style:text-properties fo:font-size="28pt"/></style:style><style:style style:name="Subtitle" style:family="paragraph" style:parent-style-name="Standard" style:next-style-name="Standard"><style:text-properties fo:font-size="15pt" fo:color="#595959"/></style:style><style:style style:name="Quotations" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties fo:margin-left="36pt" fo:margin-right="36pt" fo:text-align="center"/><style:text-properties fo:font-style="italic" fo:color="#404040"/></style:style><style:style style:name="Intense_20_Quote" style:display-name="Intense Quote" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties fo:margin-left="54pt" fo:margin-right="54pt" fo:text-align="center" fo:border-top="0.5pt solid #2f5496" fo:border-bottom="0.5pt solid #2f5496" fo:padding="6pt"/><style:text-properties fo:font-style="italic" fo:color="#2f5496"/></style:style><style:style style:name="Preformatted_20_Text" style:display-name="Preformatted Text" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties fo:margin-bottom="0pt" fo:background-color="#f4f4f4"/><style:text-properties style:font-name="Consolas" fo:font-family="Consolas" fo:font-size="10pt"/></style:style><style:style style:name="Caption" style:family="paragraph" style:parent-style-name="Standard"><style:text-properties fo:font-size="9pt" fo:font-style="italic" fo:color="#44546a"/></style:style><style:style style:name="No_20_Spacing" style:display-name="No Spacing" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties fo:margin-bottom="0pt"/></style:style><style:style style:name="Header" style:family="paragraph" style:parent-style-name="Standard"/><style:style style:name="Table_20_Contents" style:display-name="Table Contents" style:family="paragraph" style:parent-style-name="Standard" style:class="extra"><style:paragraph-properties fo:margin-top="0pt" fo:margin-bottom="0pt" fo:line-height="100%"/></style:style><style:style style:name="Footer" style:family="paragraph" style:parent-style-name="Standard"/>"##);
     let border = if doc.look.page_border.is_empty() { String::new() } else { format!(r#" fo:border="{}" fo:padding="12pt""#, esc(&doc.look.page_border)) };
     let background = if doc.look.page_color.is_empty() { String::new() } else { format!(r#" fo:background-color="{}""#, doc.look.page_color) };
     let columns = if p.columns > 1 { format!(r#"<style:columns fo:column-count="{}" fo:column-gap="{}mm"/>"#, p.columns, p.column_gap) } else { String::new() };
@@ -189,7 +243,11 @@ impl Writer {
     }
 
     fn para_style(&mut self, p: &Paragraph) -> String {
-        let parent = parent_style(&p.style);
+        // Text in a table cell: no space after, single lines (as in a Word table).
+        let parent = match parent_style(&p.style) {
+            "Standard" if self.in_cell > 0 => "Table_20_Contents",
+            other => other,
+        };
         let mut props = String::new();
         if !p.align.is_empty() {
             props.push_str(&format!(r#" fo:text-align="{}""#, if p.align == "left" { "start" } else if p.align == "right" { "end" } else { &p.align }));
@@ -203,11 +261,10 @@ impl Writer {
         if p.indent_first != 0.0 {
             props.push_str(&format!(r#" fo:text-indent="{}pt""#, util::round2(p.indent_first)));
         }
-        if let Some(v) = p.space_before {
-            props.push_str(&format!(r#" fo:margin-top="{}pt""#, util::round2(v)));
-        }
-        if let Some(v) = p.space_after {
-            props.push_str(&format!(r#" fo:margin-bottom="{}pt""#, util::round2(v)));
+        // Both or neither: given one, LibreOffice takes the other from the default style, not the parent.
+        if p.space_before.is_some() || p.space_after.is_some() {
+            let (above, below) = inherited_spacing(parent);
+            props.push_str(&format!(r#" fo:margin-top="{}pt" fo:margin-bottom="{}pt""#, util::round2(p.space_before.unwrap_or(above)), util::round2(p.space_after.unwrap_or(below))));
         }
         if let Some(v) = p.line_height {
             props.push_str(&format!(r#" fo:line-height="{}%""#, (v * 100.0).round()));
@@ -278,7 +335,20 @@ impl Writer {
     fn blocks(&mut self, doc: &Document, out: &mut String, blocks: &[Block]) {
         let mut index = 0;
         while index < blocks.len() {
+            // A table the text goes around waits for the next paragraph: anything else first gets a paragraph of its own.
+            if !matches!(&blocks[index], Block::Paragraph(_)) && !self.pending.is_empty() {
+                let pending = std::mem::take(&mut self.pending);
+                out.push_str(&format!(r#"<text:p text:style-name="Standard">{pending}</text:p>"#));
+            }
             match &blocks[index] {
+                Block::Table(t) if t.wrap == "square" => {
+                    // (The paragraphs in its cells must not take the frames waiting before it.)
+                    let waiting = std::mem::take(&mut self.pending);
+                    let mut table = String::new();
+                    self.table(doc, &mut table, t);
+                    let frame = self.table_frame(doc, t, &table);
+                    self.pending = waiting + &frame;
+                }
                 Block::Paragraph(p) if p.list.is_some() => {
                     // A run of list items: one text:list, nested by level.
                     // A top-level item of another kind (bullets → numbers → check boxes) starts a new list.
@@ -314,6 +384,10 @@ impl Writer {
                 }
             }
             index += 1;
+        }
+        if !self.pending.is_empty() {
+            let pending = std::mem::take(&mut self.pending);
+            out.push_str(&format!(r#"<text:p text:style-name="Standard">{pending}</text:p>"#));
         }
     }
 
@@ -365,12 +439,93 @@ impl Writer {
     }
 
     fn paragraph(&mut self, doc: &Document, out: &mut String, p: &Paragraph) {
+        if p.heading_level().is_none() && p.inlines.iter().any(|i| matches!(i, Inline::Equation { place, .. } if place.wrap == "topBottom")) {
+            self.equation_lines(doc, out, p);
+            return;
+        }
         let style = self.para_style(p);
-        let content = self.inlines(doc, &p.inlines);
+        let pending = std::mem::take(&mut self.pending);
+        let content = format!("{pending}{}", self.inlines(doc, &p.inlines));
         if let Some(level) = p.heading_level() {
             out.push_str(&format!(r#"<text:h text:style-name="{style}" text:outline-level="{level}">{content}</text:h>"#));
         } else {
             out.push_str(&format!(r#"<text:p text:style-name="{style}">{content}</text:p>"#));
+        }
+    }
+
+    /// A paragraph with display equations, as Word shows it: each equation alone on its line, aligned as
+    /// it is. A line can only be aligned on its own as a paragraph, so the pieces are paragraphs with
+    /// no space between them (Word and LibreOffice both make an equation alone in its paragraph a
+    /// display equation); the equation's name says which pieces are one paragraph, for reading back.
+    fn equation_lines(&mut self, doc: &Document, out: &mut String, p: &Paragraph) {
+        enum Piece<'a> {
+            Text(Vec<Inline>),
+            Equation(&'a str, &'a Place),
+        }
+        let mut pieces = Vec::new();
+        let mut text = Vec::new();
+        for inline in &p.inlines {
+            match inline {
+                Inline::Equation { tex, place } if place.wrap == "topBottom" => {
+                    if !text.is_empty() {
+                        pieces.push(Piece::Text(std::mem::take(&mut text)));
+                    }
+                    pieces.push(Piece::Equation(tex, place));
+                }
+                other => text.push(other.clone()),
+            }
+        }
+        if !text.is_empty() {
+            pieces.push(Piece::Text(text));
+        }
+        let count = pieces.len();
+        // Only equations: no line says how the paragraph itself is aligned, so the first one's name does.
+        let only_equations = pieces.iter().all(|piece| matches!(piece, Piece::Equation(..)));
+        for (i, piece) in pieces.into_iter().enumerate() {
+            let (before, after) = (i > 0, i + 1 < count);
+            let mut q = Paragraph { inlines: Vec::new(), ..p.clone() };
+            if before {
+                // A line further down the paragraph: no space above it, no first-line indent.
+                q.space_before = Some(0.0);
+                q.indent_first = 0.0;
+                q.page_break_before = false;
+            }
+            if after {
+                q.space_after = Some(0.0);
+            }
+            let content = match piece {
+                Piece::Text(inlines) => self.inlines(doc, &inlines),
+                Piece::Equation(tex, place) => {
+                    q.align = match place.align.as_str() {
+                        "left" => "left",
+                        "right" => "right",
+                        _ => "center",
+                    }
+                    .into();
+                    let mut mark = String::from(" (display");
+                    mark.push_str(match (before, after) {
+                        (true, true) => ", text before and after",
+                        (true, false) => ", text before",
+                        (false, true) => ", text after",
+                        _ => "",
+                    });
+                    if (place.dist - 6.0).abs() > 0.05 {
+                        mark.push_str(&format!(", space {}pt", util::round2(place.dist.max(0.0))));
+                    }
+                    let shown = match q.align.as_str() {
+                        "left" => "",
+                        other => other,
+                    };
+                    if only_equations && i == 0 && p.align != shown {
+                        mark.push_str(&format!(", paragraph {}", if p.align.is_empty() { "default" } else { &p.align }));
+                    }
+                    mark.push(')');
+                    self.equation(tex, &Place::default(), &mark)
+                }
+            };
+            let pending = if i == 0 { std::mem::take(&mut self.pending) } else { String::new() };
+            let style = self.para_style(&q);
+            out.push_str(&format!(r#"<text:p text:style-name="{style}">{pending}{content}</text:p>"#));
         }
     }
 
@@ -389,7 +544,7 @@ impl Writer {
         let mut out = String::new();
         // The comment whose range is open.
         let mut open: Option<String> = None;
-        for inline in list {
+        for (index, inline) in list.iter().enumerate() {
             let comment = match inline {
                 Inline::Text(run) if !run.marks.comment.is_empty() => doc.comments.iter().find(|c| c.id == run.marks.comment),
                 _ => None,
@@ -445,16 +600,15 @@ impl Writer {
                 Inline::Image(image) => {
                     let Some(name) = self.picture(&image.src) else { continue };
                     self.frames += 1;
-                    let (style, anchor) = match image.float.as_str() {
-                        "left" => ("frL", "paragraph"),
-                        "right" => ("frR", "paragraph"),
-                        _ => ("fr1", "as-char"),
-                    };
+                    let (wrap, align) = image.placement();
+                    let place = Place::new(wrap, align, image.x, image.y, image.dist);
                     let w = if image.width > 0.0 { image.width } else { 200.0 };
                     let h = if image.height > 0.0 { image.height } else { 150.0 };
+                    let at = self.placed(&place, "", "Graphics");
                     out.push_str(&format!(
-                        r#"<draw:frame draw:style-name="{style}" draw:name="{}" text:anchor-type="{anchor}" svg:width="{w}pt" svg:height="{h}pt" draw:z-index="{}"><draw:image xlink:href="Pictures/{name}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/><svg:desc>{}</svg:desc></draw:frame>"#,
-                        if image.alt.is_empty() { format!("Image{}", self.frames) } else { esc(&image.alt) },
+                        // (Numbered names keep the order of objects at one place in the text, for reading back.)
+                        r#"<draw:frame draw:name="Image {}"{at} svg:width="{w}pt" svg:height="{h}pt" draw:z-index="{}"><draw:image xlink:href="Pictures/{name}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/><svg:desc>{}</svg:desc></draw:frame>"#,
+                        self.frames,
                         self.frames,
                         esc(&image.alt)
                     ));
@@ -483,14 +637,179 @@ impl Writer {
                     "filename" => "<text:file-name/>",
                     _ => "",
                 }),
-                Inline::Equation { tex, .. } => out.push_str(&esc(tex)),
-                Inline::Shape(shape) => out.push_str(&esc(&shape.text)),
+                Inline::Equation { tex, place } => {
+                    // A display equation hangs below the text before it, the text after it goes on below
+                    // it: a line break starts that text on a line of its own (MyDocs drops it when reading).
+                    let display = place.wrap == "topBottom";
+                    let frame = self.equation(tex, place, "");
+                    out.push_str(&frame);
+                    if display && index + 1 < list.len() {
+                        out.push_str("<text:line-break/>");
+                    }
+                }
+                Inline::Shape(shape) => {
+                    let xml = self.shape(doc, shape);
+                    out.push_str(&xml);
+                }
             }
         }
         if let Some(name) = open.take() {
             out.push_str(&format!(r#"<office:annotation-end office:name="{}"/>"#, esc(&name)));
         }
         out
+    }
+
+    /// Where a frame or shape sits: its graphic style and anchor (and its offset when it is placed by
+    /// one) as attributes. `extra`: more graphic properties (fill, line). `equation`: an equation in
+    /// line sits on the middle of the text; on its own lines it is anchored at its place in the text.
+    fn placed(&mut self, place: &Place, extra: &str, family: &str) -> String {
+        let equation = family == "Formula";
+        let dist = util::round2(place.dist.max(0.0));
+        let margins = format!(r#" fo:margin-left="{dist}pt" fo:margin-right="{dist}pt" fo:margin-top="{dist}pt" fo:margin-bottom="{dist}pt""#);
+        let align = match place.align.as_str() {
+            "center" => "center",
+            "right" => "right",
+            _ => "left",
+        };
+        let mut offset = String::new();
+        let (anchor, props) = match place.wrap.as_str() {
+            "square" => {
+                offset = format!(r#" svg:y="{}pt""#, util::round2(place.y));
+                // No distance on the side of the column edge: Word puts it on the edge.
+                let margins = if align == "right" { margins.replace(&format!(r#"fo:margin-right="{dist}pt""#), r#"fo:margin-right="0pt""#) } else { margins.replace(&format!(r#"fo:margin-left="{dist}pt""#), r#"fo:margin-left="0pt""#) };
+                ("char", format!(r#" style:wrap="parallel" style:number-wrapped-paragraphs="no-limit" style:horizontal-pos="{}" style:horizontal-rel="paragraph" style:vertical-pos="from-top" style:vertical-rel="paragraph"{margins}"#, if align == "right" { "right" } else { "left" }))
+            }
+            "topBottom" if equation => ("char", format!(r#" style:wrap="none" style:horizontal-pos="{align}" style:horizontal-rel="paragraph" style:vertical-pos="below" style:vertical-rel="char"{margins}"#)),
+            "topBottom" => {
+                offset = format!(r#" svg:y="{}pt""#, util::round2(place.y));
+                ("char", format!(r#" style:wrap="none" style:horizontal-pos="{align}" style:horizontal-rel="paragraph" style:vertical-pos="from-top" style:vertical-rel="paragraph"{margins}"#))
+            }
+            "behind" | "front" => {
+                offset = format!(r#" svg:x="{}pt" svg:y="{}pt""#, util::round2(place.x), util::round2(place.y));
+                (
+                    "char",
+                    format!(
+                        r#" style:wrap="run-through" style:run-through="{}" style:horizontal-pos="from-left" style:horizontal-rel="paragraph" style:vertical-pos="from-top" style:vertical-rel="paragraph"{margins}"#,
+                        if place.wrap == "behind" { "background" } else { "foreground" }
+                    ),
+                )
+            }
+            _ if equation => ("as-char", r#" style:vertical-pos="middle" style:vertical-rel="text""#.to_string()),
+            _ => ("as-char", r#" style:vertical-pos="top" style:vertical-rel="baseline""#.to_string()),
+        };
+        let key = format!("{family}|{props}{extra}");
+        // A frame's kind is its parent style: LibreOffice reads a text frame without one as a drawing (and drops a table in it).
+        let parent = if family.is_empty() { String::new() } else { format!(r#" style:parent-style-name="{family}""#) };
+        let name = match self.graphic_by_key.get(&key) {
+            Some(name) => name.clone(),
+            None => {
+                let name = format!("fr{}", self.graphic_styles.len() + 1);
+                self.graphic_styles.push(format!(r#"<style:style style:name="{name}" style:family="graphic"{parent}><style:graphic-properties{props}{extra}/></style:style>"#));
+                self.graphic_by_key.insert(key, name.clone());
+                name
+            }
+        };
+        format!(r#" draw:style-name="{name}" text:anchor-type="{anchor}"{offset}"#)
+    }
+
+    /// An equation: an embedded formula object (MathML, with its TeX kept for reading back) in a frame
+    /// placed as the equation is. `mark`: what its name says besides its number (a display line).
+    fn equation(&mut self, tex: &str, place: &Place, mark: &str) -> String {
+        self.frames += 1;
+        let z = self.frames;
+        let n = self.objects.len() + 1;
+        let name = format!("Object {n}");
+        let display = place.wrap == "topBottom" || !mark.is_empty();
+        self.objects.push((name.clone(), format!(r#"<?xml version="1.0" encoding="UTF-8"?>{}"#, crate::math::to_odf_mathml(tex, display, self.font_size))));
+        let floating = matches!(place.wrap.as_str(), "square" | "behind" | "front");
+        // No size: the formula is laid out at its own size (a size given here stretches it to fit).
+        let in_line = Place::default();
+        let at = self.placed(if floating { &in_line } else { place }, "", "Formula");
+        let formula = format!(
+            r#"<draw:frame draw:name="Equation {z}{}"{at} draw:z-index="{z}"><draw:object xlink:href="./{name}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/><svg:desc>{}</svg:desc></draw:frame>"#,
+            esc(mark),
+            esc(tex)
+        );
+        if !floating {
+            return formula;
+        }
+        // An equation is text, as in Word: to float it goes into a text frame of its own, as large as
+        // it is (Word reading the file puts any formula frame in the line).
+        let at = self.placed(place, r#" draw:fill="none" fo:border="none" fo:padding="0pt""#, "Frame");
+        let line = self.para_style(&Paragraph { style: "p".into(), space_before: Some(0.0), space_after: Some(0.0), line_height: Some(1.0), ..Default::default() });
+        format!(r#"<draw:frame draw:name="Equation box {z}"{at} draw:z-index="{z}"><draw:text-box fo:min-height="1pt" fo:min-width="1pt"><text:p text:style-name="{line}">{formula}</text:p></draw:text-box></draw:frame>"#)
+    }
+
+    /// A shape: a drawn shape (a text box is a text frame, a line a line), placed as it is.
+    fn shape(&mut self, _doc: &Document, shape: &Shape) -> String {
+        self.frames += 1;
+        let z = self.frames;
+        let w = util::round2(shape.width.max(12.0));
+        let h = util::round2(shape.height.max(12.0));
+        // An older shape with only a left / right float: square on that side.
+        let place = if shape.place.is_inline() && (shape.float == "left" || shape.float == "right") { Place::new("square", &shape.float, 0.0, 0.0, 6.0) } else { shape.place.clone() };
+        let fill = if shape.fill.is_empty() { r#" draw:fill="none""#.to_string() } else { format!(r#" draw:fill="solid" draw:fill-color="{}""#, esc(&shape.fill)) };
+        let lined = !shape.stroke.is_empty() && shape.stroke_width > 0.0;
+        let stroke = if lined { format!(r#" draw:stroke="solid" svg:stroke-color="{}" svg:stroke-width="{}pt""#, esc(&shape.stroke), util::round2(shape.stroke_width)) } else { r#" draw:stroke="none""#.to_string() };
+        let center = self.para_style(&Paragraph { style: "p".into(), align: "center".into(), space_before: Some(0.0), space_after: Some(0.0), line_height: Some(1.0), ..Default::default() });
+        let text: String = shape.text.split('\n').map(|line| format!(r#"<text:p text:style-name="{center}">{}</text:p>"#, spaces(&esc(line)))).collect();
+        match shape.kind.as_str() {
+            "textbox" => {
+                // A text frame: its fill and border are a frame's.
+                let background = if shape.fill.is_empty() { String::new() } else { format!(r#" fo:background-color="{}""#, esc(&shape.fill)) };
+                let border = if lined { format!(r#" fo:border="{}pt solid {}""#, util::round2(shape.stroke_width), esc(&shape.stroke)) } else { r#" fo:border="none""#.to_string() };
+                // (The border is also given as a drawn line, for readers that draw frames that way.)
+                // Word's 3pt margins at the sides; none above and below, where LibreOffice would cut
+                // a last line that Word still shows (its lines are as tall as Word's, see settings.xml).
+                let at = self.placed(&place, &format!(r#"{fill}{stroke}{background}{border} fo:padding-left="3pt" fo:padding-right="3pt" fo:padding-top="0pt" fo:padding-bottom="0pt" draw:textarea-vertical-align="middle""#), "Frame");
+                format!(r#"<draw:frame draw:name="Text box {z}"{at} svg:width="{w}pt" svg:height="{h}pt" draw:z-index="{z}"><draw:text-box>{text}</draw:text-box></draw:frame>"#)
+            }
+            "line" => {
+                // A line has no frame: its ends say where it is.
+                let at = self.placed(&place, &stroke, "");
+                let at = at.split(" svg:").next().unwrap_or(&at).to_string();
+                let (x, y) = if place.is_inline() { (0.0, 0.0) } else { (util::round2(place.x), util::round2(place.y)) };
+                let (w, h) = (util::round2(shape.width.max(0.0)), util::round2(shape.height.max(0.0)));
+                format!(r#"<draw:line draw:name="Line {z}"{at} svg:x1="{x}pt" svg:y1="{y}pt" svg:x2="{}pt" svg:y2="{}pt" draw:z-index="{z}">{text}</draw:line>"#, util::round2(x + w), util::round2(y + h))
+            }
+            kind => {
+                let geometry = match kind {
+                    "roundrect" => "round-rectangle",
+                    "ellipse" => "ellipse",
+                    "triangle" => "isosceles-triangle",
+                    "diamond" => "diamond",
+                    "arrow" => "right-arrow",
+                    "star" => "star5",
+                    "callout" => "round-rectangular-callout",
+                    "hexagon" => "hexagon",
+                    "heart" => "heart",
+                    "cloud" => "cloud",
+                    _ => "rectangle",
+                };
+                // The shape keeps its size (LibreOffice otherwise shrinks a shape with text to its text),
+                // and a long text wraps in it, with no padding, as Word wraps it (LibreOffice would
+                // run it out of the shape on one line).
+                let at = self.placed(&place, &format!(r#"{fill}{stroke} draw:textarea-vertical-align="middle" draw:auto-grow-height="false" draw:auto-grow-width="false" fo:wrap-option="wrap" fo:padding-top="0pt" fo:padding-bottom="0pt" fo:padding-left="0pt" fo:padding-right="0pt""#), "");
+                format!(
+                    r#"<draw:custom-shape draw:name="Shape {z}"{at} svg:width="{w}pt" svg:height="{h}pt" draw:z-index="{z}">{text}{}</draw:custom-shape>"#,
+                    // The outline itself with the preset's name: some readers draw only the outline.
+                    super::odf_shapes::geometry(geometry).map(String::from).unwrap_or_else(|| format!(r#"<draw:enhanced-geometry svg:viewBox="0 0 21600 21600" draw:type="{geometry}"/>"#))
+                )
+            }
+        }
+    }
+
+    /// A table the text goes around: in a frame of its own, on its side of the text column.
+    fn table_frame(&mut self, doc: &Document, t: &Table, table: &str) -> String {
+        self.frames += 1;
+        let place = Place::new("square", if t.align == "right" { "right" } else { "left" }, 0.0, 0.0, t.dist);
+        let at = self.placed(&place, r#" draw:fill="none" fo:border="none" fo:padding="0pt""#, "Frame");
+        format!(
+            r#"<draw:frame draw:name="Table frame {}"{at} svg:width="{}pt" draw:z-index="{}"><draw:text-box fo:min-height="12pt">{table}</draw:text-box></draw:frame>"#,
+            self.frames,
+            util::round2(table_width(doc, t)),
+            self.frames
+        )
     }
 
     fn table(&mut self, doc: &Document, out: &mut String, t: &Table) {
@@ -560,7 +879,9 @@ impl Writer {
                     }
                 }
                 let mut inner = String::new();
+                self.in_cell += 1;
                 self.blocks(doc, &mut inner, &cell.blocks);
+                self.in_cell -= 1;
                 if inner.is_empty() {
                     inner.push_str("<text:p/>");
                 }
@@ -621,3 +942,11 @@ fn change_date(date: &str) -> String {
     let d = if date.is_empty() { "2024-01-01T00:00:00" } else { date };
     d.trim_end_matches('Z').to_string()
 }
+
+/// A table's width (pt): its columns, or the text column shared out.
+fn table_width(doc: &Document, t: &Table) -> f32 {
+    let columns = t.rows.iter().map(|r| r.cells.iter().map(|c| c.colspan.max(1) as usize).sum::<usize>()).max().unwrap_or(1).max(1);
+    let text_width = util::mm_to_pt(doc.page.width - doc.page.margin_left - doc.page.margin_right);
+    (0..columns).map(|c| t.widths.get(c).copied().filter(|w| *w > 0.0).unwrap_or(text_width / columns as f32)).sum()
+}
+

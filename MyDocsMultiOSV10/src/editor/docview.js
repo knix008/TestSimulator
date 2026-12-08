@@ -15,6 +15,7 @@ import { dragIntoText, dragTable } from './objectmove.js';
 import { icon } from '../icons.js';
 import { layoutTabs } from './tabs.js';
 import { styleSheetOf } from './styles.js';
+import { wordLine, fitTextLines } from './format.js';
 
 export const MM = 96 / 25.4;
 export const PT = 96 / 72;
@@ -207,6 +208,8 @@ export class DocView {
     const size = look.fontSize || this.hooks.settings?.().docFontSize || 11;
     this.stack.style.setProperty('--doc-font', font ? `'${font.replace(/'/g, '')}', var(--doc-fallback)` : 'var(--doc-fallback)');
     this.stack.style.setProperty('--doc-size', `${size}pt`);
+    // Lines as Word sets them in this font (a third taller in an East Asian one): format.js WORD_LINES.
+    this.stack.style.setProperty('--font-line', String(wordLine(font)));
     this.stack.style.setProperty('--page-color', look.pageColor || '#ffffff');
     this.stack.classList.toggle('line-numbers', Boolean(look.lineNumbers));
     // Hyphenation follows the language of the document (the browser's dictionaries).
@@ -310,6 +313,8 @@ export class DocView {
   /** Lays the text out on pages and draws the paper. */
   layout() {
     if (!this.doc) return;
+    // Lines as tall as Word makes them in the fonts of each paragraph's text.
+    fitTextLines(this.el);
     this.notesWrap.hidden = !this.notes.children.length;
     for (const el of this.flow.querySelectorAll('[data-push]')) el.removeAttribute('data-push');
     for (const el of this.body.querySelectorAll(':scope > [data-sect]')) el.removeAttribute('data-sect');

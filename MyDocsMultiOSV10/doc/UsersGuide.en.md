@@ -123,7 +123,9 @@ Bold (Ctrl+B), italic (Ctrl+I), underline (Ctrl+U), strikethrough, superscript, 
 
 - Alignment: left (Ctrl+L), centre (Ctrl+E), right (Ctrl+R) and justify (Ctrl+J).
 - Indent (Ctrl+M) and outdent (Ctrl+Shift+M). Dragging the triangles on the ruler sets the first-line, left and right indents. Snapping to the ruler's marks is on; hold Alt while dragging to turn it off.
-- Line spacing, spacing before and after, shading, borders, start on a new page and right-to-left are on the **Format** tab of the right panel.
+- Line spacing is set in the line spacing field of the format bar. Type a number of lines (0.5 to 5), change it a tenth of a line at a time with − and +, or pick 1, 1.15, 1.5, 2, 2.5 or 3 from the ▾ menu. **As the style** in the menu goes back to the paragraph style's spacing. A paragraph without its own spacing has 1.15 lines.
+- A line is as tall as Word makes it in that font. A Korean font such as Malgun Gothic has taller lines than a Latin one, so the lines in the editor fall where they do in Word and LibreOffice.
+- Spacing before and after, shading, borders, start on a new page and right-to-left are on the **Format** tab of the right panel (line spacing is there too).
 
 ### Tab stops
 
@@ -266,6 +268,7 @@ Click a picture or shape to show its frame and handles. Drag a handle to resize 
 - **Moving:** drag a picture, shape or equation: a blinking caret shows where it will land, and it goes there when you let go. A text box is dragged by its border. A table is dragged by the **move handle** (✥) that appears at its top-left corner when the pointer is over it; a line shows where it will land, and its caption goes with it. Esc while dragging cancels.
 - **Wrap text:** right-click → **Wrap text**: in line with text, square (text wraps around), top and bottom, behind text, in front of text, and where it sits (left, centre, right). Objects behind or in front of the text can be dragged anywhere. A table is either alone on its lines or square (the text goes around it), left, centre or right. The same choices are in the right panel.
 - The right-click menu's **Insert** puts in a table, picture, shape, text box, equation, symbol, caption, table of contents or table of figures at once.
+- Saving as Word (`.docx`) or OpenDocument (`.odt`) keeps the placement. Equations are saved as equations that program can edit, shapes as shapes, and tables the text goes around as tables, and they come back as they were when the file is opened again.
 
 ## Tables
 

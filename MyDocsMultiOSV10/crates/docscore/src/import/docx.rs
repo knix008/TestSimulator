@@ -1107,8 +1107,24 @@ fn read_drawing(ctx: &mut Ctx, drawing: Node, out: &mut Vec<Inline>) {
             .filter_map(|b| if let Block::Paragraph(p) = b { Some(p.plain()) } else { None })
             .collect::<Vec<_>>()
             .join("\n");
-        let geometry = descendant(holder, "prstGeom").and_then(|g| attr(g, "prst")).unwrap_or("rect");
-        let fill = descendant(holder, "solidFill").and_then(|f| descendant(f, "srgbClr")).and_then(|c| attr(c, "val")).map(util::normalize_color).unwrap_or_default();
+        // A shape drawn as its own outline (export/docx.rs drawn_outline) is known by its name.
+        let named = child(holder, "docPr").and_then(|d| attr(d, "name")).and_then(|n| n.split(' ').next()).map(str::to_lowercase);
+        let drawn = named.filter(|n| descendant(holder, "custGeom").is_some() && ["triangle", "hexagon", "diamond", "star", "heart", "cloud"].contains(&n.as_str()));
+        let geometry = drawn.as_deref().or_else(|| descendant(holder, "prstGeom").and_then(|g| attr(g, "prst"))).unwrap_or("rect");
+        // Its own fill and line (a solidFill further down may be the line's colour).
+        let sp_pr = descendant(holder, "spPr");
+        let color = |n: Option<Node>| n.and_then(|f| descendant(f, "srgbClr")).and_then(|c| attr(c, "val")).map(util::normalize_color).unwrap_or_default();
+        let fill = color(sp_pr.and_then(|s| child(s, "solidFill")));
+        let (stroke, stroke_width) = match sp_pr.and_then(|s| child(s, "ln")) {
+            Some(ln) if child(ln, "noFill").is_some() => (String::new(), 0.0),
+            Some(ln) => {
+                let width = attr(ln, "w").and_then(|w| w.parse::<f64>().ok()).map(|w| util::round2(util::emu_to_pt(w))).unwrap_or(0.75);
+                let c = color(child(ln, "solidFill"));
+                (if c.is_empty() { "#000000".to_string() } else { c }, width)
+            }
+            // No line given: Word's own (dark blue-grey, 1pt).
+            None => ("#404040".to_string(), 1.0),
+        };
         // Word's preset shapes under MyDocs's names (what export/docx.rs writes for each).
         let text_box = descendant(holder, "cNvSpPr").and_then(|n| attr(n, "txBox")).is_some_and(|v| v == "1" || v == "true");
         let kind = match geometry {
@@ -1124,8 +1140,8 @@ fn read_drawing(ctx: &mut Ctx, drawing: Node, out: &mut Vec<Inline>) {
             width,
             height,
             fill,
-            stroke: "#404040".into(),
-            stroke_width: 1.0,
+            stroke,
+            stroke_width,
             text,
             place,
             ..Default::default()
@@ -1427,7 +1443,7 @@ fn read_sources(ctx: &mut Ctx, doc: &mut Document) {
 
 /// The line breaks that set a display equation off from the text around it (Word needs them to show
 /// it alone on its line; in MyDocs its placement does that): one before it and one after it go.
-fn without_display_breaks(inlines: Vec<Inline>) -> Vec<Inline> {
+pub(super) fn without_display_breaks(inlines: Vec<Inline>) -> Vec<Inline> {
     let display = |i: Option<&Inline>| matches!(i, Some(Inline::Equation { place, .. }) if place.wrap == "topBottom");
     let mut out: Vec<Inline> = Vec::with_capacity(inlines.len());
     for (i, inline) in inlines.iter().enumerate() {

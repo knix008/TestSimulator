@@ -243,6 +243,61 @@ pub fn round2(value: f32) -> f32 {
     (value * 100.0).round() / 100.0
 }
 
+/// Word's single line, in ems of the font, measured in Word: the font's own height, and a third
+/// more for an East Asian font (Malgun Gothic 1.73, where 1.15 em was assumed for every font).
+/// A line spacing of m is m of these. The editor has the same table (src/editor/format.js).
+pub const WORD_LINES: &[(&str, f32)] = &[
+    ("malgun gothic", 1.73),
+    ("맑은 고딕", 1.73),
+    ("segoe ui", 1.33),
+    ("arial", 1.15),
+    ("helvetica", 1.15),
+    ("calibri", 1.22),
+    ("cambria", 1.17),
+    ("georgia", 1.14),
+    ("times new roman", 1.15),
+    ("verdana", 1.22),
+    ("tahoma", 1.21),
+    ("consolas", 1.17),
+    ("courier new", 1.14),
+    ("batang", 1.3),
+    ("바탕", 1.3),
+    ("gulim", 1.3),
+    ("굴림", 1.3),
+    ("dotum", 1.3),
+    ("돋움", 1.3),
+    ("gungsuh", 1.3),
+    ("궁서", 1.3),
+];
+
+/// Word's line for Hangul in a font without it (the East Asian font it falls back to, measured:
+/// Malgun Gothic's for Times New Roman, a 1.3 em one for the others).
+pub fn hangul_fallback_line(font: &str) -> f32 {
+    if font.trim().trim_matches(|c| c == '\'' || c == '"').eq_ignore_ascii_case("times new roman") {
+        1.73
+    } else {
+        1.3
+    }
+}
+
+/// A Korean (East Asian) font: Hangul in it is its own.
+pub fn east_asian_font(font: &str) -> bool {
+    let name = font.to_lowercase();
+    ["malgun", "맑은", "batang", "바탕", "gulim", "굴림", "dotum", "돋움", "gungsuh", "궁서", "nanum", "나눔", "noto sans kr", "noto serif kr", "cjk", "apple sd gothic"].iter().any(|n| name.contains(n))
+}
+
+/// Text with Hangul in it.
+pub fn has_hangul(text: &str) -> bool {
+    text.chars().any(|c| matches!(c, '\u{AC00}'..='\u{D7A3}' | '\u{1100}'..='\u{11FF}' | '\u{3130}'..='\u{318F}'))
+}
+
+/// Word's single line of `font` in ems (`""`: the default, Malgun Gothic; unknown: 1.15).
+pub fn word_line(font: &str) -> f32 {
+    let name = font.trim().trim_matches(|c| c == '\'' || c == '"').to_lowercase();
+    let name = if name.is_empty() { "malgun gothic".to_string() } else { name };
+    WORD_LINES.iter().find(|(n, _)| *n == name).map_or(1.15, |(_, v)| *v)
+}
+
 // ───────────────────────── pictures
 
 pub fn image_mime(bytes: &[u8], name: &str) -> &'static str {
@@ -599,5 +654,25 @@ mod tests {
         assert_eq!(list_marker("upper-roman", true, 4), "IV.");
         assert_eq!(list_marker("lower-alpha", true, 28), "ab.");
         assert_eq!(list_marker("disc", false, 1), "•");
+    }
+
+    #[test]
+    fn word_lines_are_the_editors() {
+        // The editor's table (src/editor/format.js WORD_LINES) is this one: the page and the
+        // exported web page set lines alike.
+        let js = include_str!("../../../src/editor/format.js");
+        let table = js.split("export const WORD_LINES = {").nth(1).and_then(|rest| rest.split("};").next()).expect("WORD_LINES in format.js");
+        let mut theirs: Vec<(String, f32)> = table
+            .lines()
+            .filter_map(|line| line.trim().trim_end_matches(',').split_once(':'))
+            .map(|(name, value)| (name.trim().trim_matches('\'').to_string(), value.trim().parse::<f32>().unwrap()))
+            .collect();
+        let mut ours: Vec<(String, f32)> = WORD_LINES.iter().map(|(n, v)| (n.to_string(), *v)).collect();
+        theirs.sort_by(|a, b| a.0.cmp(&b.0));
+        ours.sort_by(|a, b| a.0.cmp(&b.0));
+        assert_eq!(ours, theirs);
+        assert_eq!(word_line(""), 1.73);
+        assert_eq!(word_line("'Calibri'"), 1.22);
+        assert_eq!(word_line("Unknown Sans"), 1.15);
     }
 }

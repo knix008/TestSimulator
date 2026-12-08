@@ -42,7 +42,7 @@ export default {
   'settings.tab.typing': '입력',
   'cmd.smallCaps': '작은 대문자', 'cmd.allCaps': '모두 대문자', 'cmd.textColor': '글자 색', 'cmd.highlight': '형광펜', 'cmd.clearFormat': '서식 지우기',
   'cmd.fontGrow': '글자 크게', 'cmd.fontShrink': '글자 작게', 'cmd.alignLeft': '왼쪽 맞춤', 'cmd.alignCenter': '가운데 맞춤', 'cmd.alignRight': '오른쪽 맞춤', 'cmd.alignJustify': '양쪽 맞춤',
-  'cmd.lineSpacing': '줄 간격', 'cmd.indent': '들여쓰기', 'cmd.outdent': '내어쓰기', 'cmd.bullets': '글머리 기호 목록', 'cmd.numbering': '번호 매기기 목록', 'cmd.checklist': '확인 목록',
+  'cmd.lineSpacing': '줄 간격', 'cmd.lineSpacingUp': '줄 간격 넓게', 'cmd.lineSpacingDown': '줄 간격 좁게', 'lineSpacing.style': '스타일대로', 'cmd.indent': '들여쓰기', 'cmd.outdent': '내어쓰기', 'cmd.bullets': '글머리 기호 목록', 'cmd.numbering': '번호 매기기 목록', 'cmd.checklist': '확인 목록',
   // 표
   'cmd.rowAbove': '위에 행 삽입', 'cmd.rowBelow': '아래에 행 삽입', 'cmd.colLeft': '왼쪽에 열 삽입', 'cmd.colRight': '오른쪽에 열 삽입',
   'cmd.deleteRow': '행 삭제', 'cmd.deleteCol': '열 삭제', 'cmd.deleteTable': '표 삭제', 'cmd.mergeRight': '오른쪽 셀과 병합', 'cmd.mergeDown': '아래 셀과 병합',
@@ -114,7 +114,7 @@ export default {
   // 상태 표시줄과 도움말
   'status.words': '{n} 단어', 'status.page': '{total} 쪽 중 {n} 쪽', 'status.editingPart': '편집 중: {part}', 'status.trackOn': '추적 중', 'status.trackOff': '추적 안 함', 'status.spellOn': '맞춤법', 'status.spellOff': '맞춤법 끔',
   'tip.foldPanel': '패널 접기', 'tip.tabsLeft': '왼쪽 탭 보기', 'tip.tabsRight': '오른쪽 탭 보기', 'tip.unfoldPanel': '패널 펴기', 'tip.font': '글꼴', 'tip.format': '파일 형식', 'tip.paragraphStyle': '문단 스타일', 'tip.tableGrid': '표 크기 고르기',
-  'tip.zoom': '확대/축소 (%)', 'tip.textColor': '글자 색 고르기', 'tip.highlight': '형광펜 색 고르기', 'tip.fontSize': '글자 크기 (pt)',
+  'tip.zoom': '확대/축소 (%)', 'tip.textColor': '글자 색 고르기', 'tip.highlight': '형광펜 색 고르기', 'tip.fontSize': '글자 크기 (pt)', 'tip.lineSpacing': '줄 간격 (줄 수)',
   'drop.hint': '파일을 놓으면 열고, 그림을 놓으면 텍스트에 넣습니다',
   // 눈금자
   'ruler.marginLeft': '왼쪽 여백', 'ruler.marginRight': '오른쪽 여백', 'ruler.firstIndent': '첫 줄 들여쓰기', 'ruler.leftIndent': '왼쪽 들여쓰기', 'ruler.rightIndent': '오른쪽 들여쓰기',

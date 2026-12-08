@@ -273,8 +273,9 @@ pub(crate) fn styles_xml(doc: &Document) -> String {
             level - 1
         )
     };
+    // Lines 1.15 apart, as in the editor, the OpenDocument file and the web page.
     let mut out = format!(
-        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="{f}" w:eastAsia="{f}" w:hAnsi="{f}" w:cs="{f}"/><w:sz w:val="{size}"/><w:szCs w:val="{size}"/><w:lang w:val="en-US" w:eastAsia="ko-KR"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="160" w:line="259" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>"#,
+        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="{f}" w:eastAsia="{f}" w:hAnsi="{f}" w:cs="{f}"/><w:sz w:val="{size}"/><w:szCs w:val="{size}"/><w:lang w:val="en-US" w:eastAsia="ko-KR"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="160" w:line="276" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>"#,
         f = esc(font)
     );
     out.push_str(r#"<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style>"#);
@@ -943,12 +944,24 @@ impl Writer<'_> {
         } else {
             format!(r#"<a:ln w="{}"><a:solidFill><a:srgbClr val="{}"/></a:solidFill></a:ln>"#, util::pt_to_emu(shape.stroke_width), util::ooxml_color(&shape.stroke))
         };
-        let text: String = shape.text.split('\n').map(|line| format!(r#"<w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:t xml:space="preserve">{}</w:t></w:r></w:p>"#, esc(line))).collect();
-        let doc_pr = format!(r#"<wp:docPr id="{id}" name="Shape {id}"/><wp:cNvGraphicFramePr/>"#);
+        // The text as MyDocs (and the OpenDocument file) has it: single lines, no space around them
+        // (Word's 1.15 lines put a second line out of a small shape).
+        let text: String = shape.text.split('\n').map(|line| format!(r#"<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/><w:jc w:val="center"/></w:pPr><w:r><w:t xml:space="preserve">{}</w:t></w:r></w:p>"#, esc(line))).collect();
+        // A shape whose preset keeps its text in a narrow middle (diamond, triangle, star, ...) goes
+        // as its own outline with a text area the shape's full width: Word clips the text to the
+        // preset's area ("iamon"), where the OpenDocument reader lets a word run past it.
+        let drawn = drawn_outline(&shape.kind, h);
+        let name = drawn.as_ref().map_or("Shape", |d| d.0);
+        let geometry = drawn.map_or_else(|| format!(r#"<a:prstGeom prst="{prst}"><a:avLst/></a:prstGeom>"#), |d| d.1);
+        let doc_pr = format!(r#"<wp:docPr id="{id}" name="{name} {id}"/><wp:cNvGraphicFramePr/>"#);
         // A text box is a rectangle marked as one (as Word marks its own).
         let txbox = if shape.kind == "textbox" { r#" txBox="1""# } else { "" };
+        // Word's own margins (7.2pt a side) leave a word no room in a small shape: Word breaks it and
+        // pushes lines out. A text box has a frame's 3pt padding; a drawn shape none, its words whole.
+        // (Not wrap="none": Word shrinks an in-line shape to such text.)
+        let body = if shape.kind == "textbox" { r#"<wps:bodyPr lIns="38100" tIns="38100" rIns="38100" bIns="38100" anchor="ctr"><a:noAutofit/></wps:bodyPr>"# } else { r#"<wps:bodyPr wrap="square" lIns="0" tIns="0" rIns="0" bIns="0" anchor="ctr"><a:noAutofit/></wps:bodyPr>"# };
         let graphic = format!(
-            r#"<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:wsp><wps:cNvSpPr{txbox}/><wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="{w}" cy="{h}"/></a:xfrm><a:prstGeom prst="{prst}"><a:avLst/></a:prstGeom>{fill}{line}</wps:spPr><wps:txbx><w:txbxContent>{text}</w:txbxContent></wps:txbx><wps:bodyPr anchor="ctr"/></wps:wsp></a:graphicData></a:graphic>"#
+            r#"<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:wsp><wps:cNvSpPr{txbox}/><wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="{w}" cy="{h}"/></a:xfrm>{geometry}{fill}{line}</wps:spPr><wps:txbx><w:txbxContent>{text}</w:txbxContent></wps:txbx>{body}</wps:wsp></a:graphicData></a:graphic>"#
         );
         // An older shape with only a left / right float: square on that side.
         let place = if shape.place.is_inline() && (shape.float == "left" || shape.float == "right") { Place::new("square", &shape.float, 0.0, 0.0, 6.0) } else { shape.place.clone() };
@@ -1358,6 +1371,51 @@ fn sources_xml(doc: &Document) -> String {
     }
     out.push_str("</b:Sources>");
     out
+}
+
+/// The shapes written as their own outline: (Word's name for it, which import/docx.rs reads back,
+/// and the a:custGeom). Outline and text area are the OpenDocument ones (export/odf_shapes.rs, on a
+/// 21600 grid): Word clips a shape's text to its preset's area, narrow in these shapes ("diam"),
+/// and draws its own heart and cloud unlike LibreOffice.
+fn drawn_outline(kind: &str, h: i64) -> Option<(&'static str, String)> {
+    let (name, preset, path) = match kind {
+        // (Their OpenDocument outlines are formulas: here with the presets' own values.)
+        "triangle" => ("Triangle", "isosceles-triangle", Some("M 10800 0 L 21600 21600 0 21600 Z N")),
+        "hexagon" => ("Hexagon", "hexagon", Some("M 5400 0 L 16200 0 21600 10800 16200 21600 5400 21600 0 10800 Z N")),
+        "diamond" => ("Diamond", "diamond", None),
+        "star" => ("Star", "star5", None),
+        "heart" => ("Heart", "heart", None),
+        "cloud" => ("Cloud", "cloud", None),
+        _ => return None,
+    };
+    let geometry = super::odf_shapes::geometry(preset)?;
+    let value = |key: &str| geometry.split(&format!(r#"{key}=""#)).nth(1).and_then(|rest| rest.split('"').next());
+    let path = path.or_else(|| value("draw:enhanced-path"))?;
+    let area: Vec<i64> = value("draw:text-areas")?.split_whitespace().filter_map(|n| n.parse().ok()).collect();
+    let (t, b) = (h * area.get(1)? / 21600, h * area.get(3)? / 21600);
+    // M x y / L (x y)+ / C (x1 y1 x2 y2 x y)+ / Z / N, as DrawingML path commands.
+    let mut out = String::new();
+    let mut command = "";
+    let mut numbers: Vec<&str> = Vec::new();
+    for token in path.split_whitespace().chain(["N"]) {
+        if !token.chars().all(|c| c.is_ascii_alphabetic()) {
+            numbers.push(token);
+            continue;
+        }
+        let points: Vec<String> = numbers.chunks(2).filter(|p| p.len() == 2).map(|p| format!(r#"<a:pt x="{}" y="{}"/>"#, p[0], p[1])).collect();
+        match command {
+            "M" => points.iter().take(1).for_each(|p| out.push_str(&format!("<a:moveTo>{p}</a:moveTo>"))),
+            "L" => points.iter().for_each(|p| out.push_str(&format!("<a:lnTo>{p}</a:lnTo>"))),
+            "C" => points.chunks(3).filter(|c| c.len() == 3).for_each(|c| out.push_str(&format!("<a:cubicBezTo>{}</a:cubicBezTo>", c.concat()))),
+            _ => {}
+        }
+        numbers.clear();
+        if token == "Z" {
+            out.push_str("<a:close/>");
+        }
+        command = token;
+    }
+    Some((name, format!(r#"<a:custGeom><a:avLst/><a:gdLst/><a:ahLst/><a:cxnLst/><a:rect l="l" t="{t}" r="r" b="{b}"/><a:pathLst><a:path w="21600" h="21600">{out}</a:path></a:pathLst></a:custGeom>"#)))
 }
 
 /// A drawing (picture, shape, text box) in line, or anchored: square or top-and-bottom ones sit by

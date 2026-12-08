@@ -129,6 +129,8 @@ impl StyleSpec {
         let mut out = String::new();
         if !self.font.is_empty() {
             out.push_str(&format!("font-family: '{}', sans-serif; ", self.font.replace(['\'', '"', ';', '{', '}'], "")));
+            // Its lines as Word sets them in its font (util::word_line).
+            out.push_str(&format!("--font-line: {}; ", crate::util::word_line(&self.font)));
         }
         if self.size > 0.0 {
             out.push_str(&format!("font-size: {}pt; ", self.size));
@@ -155,7 +157,8 @@ impl StyleSpec {
             out.push_str(&format!("margin-bottom: {v}pt; "));
         }
         if let Some(v) = self.line_height {
-            out.push_str(&format!("line-height: {v}; "));
+            // Each block's line height is --lines × --line (export/html.rs).
+            out.push_str(&format!("--lines: {v}; "));
         }
         out.trim_end().to_string()
     }

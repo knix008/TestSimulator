@@ -653,6 +653,7 @@ fn placement_of_shapes_equations_and_tables_survives_the_editor() {
     let parts = docscore::editor::to_editor(&doc);
     check(&docscore::editor::from_editor(Document::default(), &parts), "editor");
     check(&import("a.docx", &export(&doc, "docx").unwrap()).unwrap(), "docx");
+    check(&import("a.odt", &export(&doc, "odt").unwrap()).unwrap(), "odt");
     // An in-line object writes no placement at all (older files stay as they were).
     assert!(!docscore::editor::to_editor(&Document { blocks: vec![Block::Paragraph(Paragraph { inlines: vec![Inline::Equation { tex: "b".into(), place: Place::default() }], ..Default::default() })], ..Default::default() }).body.contains("data-wrap"));
 }
@@ -662,21 +663,355 @@ fn floating_equations_survive_word() {
     // Square, behind and in front of the text: in a text box of their own; on their own lines: a display equation.
     for (wrap, align) in [("square", "right"), ("behind", ""), ("front", ""), ("topBottom", "left"), ("topBottom", "center")] {
         let place = Place::new(wrap, align, if wrap == "behind" || wrap == "front" { 30.0 } else { 0.0 }, if wrap == "behind" || wrap == "front" { 6.0 } else { 0.0 }, 6.0);
-        let equation = Inline::Equation { tex: r"rac{a}{b}".into(), place };
+        let equation = Inline::Equation { tex: r"\frac{a}{b}".into(), place };
         let doc = Document { blocks: vec![Block::Paragraph(Paragraph { inlines: vec![Inline::Text(TextRun { text: "before".into(), ..Default::default() }), equation.clone(), Inline::Text(TextRun { text: "after".into(), ..Default::default() })], ..Default::default() })], ..Default::default() };
-        let bytes = export(&doc, "docx").unwrap();
-        let back = import("a.docx", &bytes).unwrap();
-        let Block::Paragraph(p) = &back.blocks[0] else { panic!("no paragraph") };
-        assert!(p.inlines.contains(&equation), "{wrap} {align}: {:?}", p.inlines);
-        assert!(p.plain().contains("after"), "{wrap}: the text after it is lost");
-        // No line breaks added around it (Word's display equation needs them; reading drops them).
-        assert!(!p.inlines.iter().any(|i| matches!(i, Inline::Break)), "{wrap}: extra line breaks {:?}", p.inlines);
-        // Saved again, the same.
-        assert_eq!(import("b.docx", &export(&back, "docx").unwrap()).unwrap().blocks[0], back.blocks[0], "{wrap}: not stable");
+        for format in ["docx", "odt"] {
+            let bytes = export(&doc, format).unwrap();
+            let back = import(&format!("a.{format}"), &bytes).unwrap();
+            let Block::Paragraph(p) = &back.blocks[0] else { panic!("no paragraph") };
+            assert!(p.inlines.contains(&equation), "{format} {wrap} {align}: {:?}", p.inlines);
+            assert!(p.plain().contains("after"), "{format} {wrap}: the text after it is lost");
+            // No line breaks added around it (a display equation needs them in the file; reading drops them).
+            assert!(!p.inlines.iter().any(|i| matches!(i, Inline::Break)), "{format} {wrap}: extra line breaks {:?}", p.inlines);
+            // Saved again, the same.
+            assert_eq!(import(&format!("b.{format}"), &export(&back, format).unwrap()).unwrap().blocks[0], back.blocks[0], "{format} {wrap}: not stable");
+        }
     }
     // A display equation from Word itself (no MyDocs comment) is read as an equation on its own lines.
     let mut doc = Document::default();
     doc.blocks.push(Block::Paragraph(Paragraph { inlines: vec![Inline::Equation { tex: "x".into(), place: Place::new("topBottom", "center", 0.0, 0.0, 0.0) }], ..Default::default() }));
     let xml = String::from_utf8(docscore::util::ZipIn::open(&export(&doc, "docx").unwrap()).unwrap().bytes("word/document.xml").unwrap()).unwrap();
     assert!(xml.contains("<m:oMathPara>") && xml.contains(r#"<m:jc m:val="center"/>"#), "no display equation in the Word file");
+}
+
+#[test]
+fn odt_equations_are_formula_objects() {
+    let tex = r"\sum_{i=1}^{n} x_i";
+    let doc = Document { blocks: vec![Block::Paragraph(Paragraph { inlines: vec![Inline::Text(TextRun { text: "sum ".into(), ..Default::default() }), Inline::Equation { tex: tex.into(), place: Place::default() }], ..Default::default() })], ..Default::default() };
+    let bytes = export(&doc, "odt").unwrap();
+    let mut zip = docscore::util::ZipIn::open(&bytes).unwrap();
+    let content = zip.text("content.xml").unwrap();
+    assert!(content.contains(r#"<draw:object xlink:href="./Object 1""#) && content.contains(r#"text:anchor-type="as-char""#), "no formula object: {content}");
+    let math = zip.text("Object 1/content.xml").expect("no formula content");
+    assert!(math.contains("<math xmlns=\"http://www.w3.org/1998/Math/MathML\"") && math.contains("<munderover>") && math.contains("∑"), "{math}");
+    let manifest = zip.text("META-INF/manifest.xml").unwrap();
+    assert!(manifest.contains(r#"manifest:full-path="Object 1/" manifest:version="1.3" manifest:media-type="application/vnd.oasis.opendocument.formula""#), "{manifest}");
+    // Read back: the TeX as typed.
+    let back = import("a.odt", &bytes).unwrap();
+    let Block::Paragraph(p) = &back.blocks[0] else { panic!() };
+    assert!(p.inlines.contains(&Inline::Equation { tex: tex.into(), place: Place::default() }), "{:?}", p.inlines);
+    // A formula saved by another office suite (its own annotation, no TeX): the same equation from the MathML.
+    let theirs = content.replace("./Object 1", "./Object 7");
+    let their_math = r#"<?xml version="1.0" encoding="UTF-8"?><math:math xmlns:math="http://www.w3.org/1998/Math/MathML" display="block"><math:semantics><math:mrow><math:mfrac><math:mi>a</math:mi><math:mi>b</math:mi></math:mfrac></math:mrow><math:annotation math:encoding="StarMath 5.0">{a} over {b}</math:annotation></math:semantics></math:math>"#;
+    let mut out = docscore::util::ZipOut::new();
+    out.add("mimetype", b"application/vnd.oasis.opendocument.text", true).unwrap();
+    out.add_text("content.xml", &theirs).unwrap();
+    out.add_text("Object 7/content.xml", their_math).unwrap();
+    let back = import("b.odt", &out.finish().unwrap()).unwrap();
+    let Block::Paragraph(p) = &back.blocks[0] else { panic!() };
+    assert!(p.inlines.iter().any(|i| matches!(i, Inline::Equation { tex, .. } if tex == r"\frac{a}{b}")), "{:?}", p.inlines);
+}
+
+#[test]
+fn odt_keeps_shapes_pictures_and_tables_placed() {
+    let png = format!("data:image/png;base64,{}", "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==");
+    let mut square = Image { src: png.clone(), width: 40.0, height: 30.0, dist: 7.0, ..Default::default() };
+    square.set_placement("square", "right");
+    let mut behind = Image { src: png.clone(), width: 20.0, height: 20.0, x: 15.0, y: 3.0, dist: 0.0, ..Default::default() };
+    behind.set_placement("behind", "");
+    let inline = Image { src: png, width: 10.0, height: 10.0, ..Default::default() };
+    let shapes = [
+        Shape { kind: "textbox".into(), width: 90.0, height: 30.0, fill: "#ffeecc".into(), stroke: "#336699".into(), stroke_width: 1.5, text: "box\nline two".into(), place: Place::new("square", "left", 0.0, 0.0, 6.0), ..Default::default() },
+        Shape { kind: "star".into(), width: 40.0, height: 40.0, fill: "#ff0000".into(), stroke: String::new(), stroke_width: 0.0, text: "★".into(), place: Place::new("front", "", 50.0, 10.0, 0.0), ..Default::default() },
+        Shape { kind: "line".into(), width: 100.0, height: 0.0, stroke: "#000000".into(), stroke_width: 2.0, ..Default::default() },
+        Shape { kind: "arrow".into(), width: 60.0, height: 20.0, fill: "#00ff00".into(), stroke: "#000000".into(), stroke_width: 1.0, place: Place::new("topBottom", "center", 0.0, 0.0, 4.0), ..Default::default() },
+    ];
+    let mut inlines = vec![Inline::Image(square.clone()), Inline::Image(behind.clone()), Inline::Image(inline.clone())];
+    inlines.extend(shapes.iter().cloned().map(Inline::Shape));
+    inlines.push(Inline::text("text"));
+    let cell = || Cell { blocks: vec![Block::Paragraph(Paragraph::text("p", "x"))], colspan: 1, rowspan: 1, ..Default::default() };
+    let table = |align: &str, wrap: &str| Block::Table(Table { rows: vec![Row { cells: vec![cell(), cell()], height: 0.0 }], widths: vec![60.0, 60.0], borders: "grid".into(), align: align.into(), wrap: wrap.into(), dist: if wrap.is_empty() { 0.0 } else { 9.0 }, ..Default::default() });
+    let doc = Document {
+        blocks: vec![
+            Block::Paragraph(Paragraph { inlines, ..Default::default() }),
+            table("left", "square"),
+            Block::Paragraph(Paragraph::text("p", "around the table")),
+            table("center", ""),
+            table("right", "square"),
+        ],
+        ..Default::default()
+    };
+    let bytes = export(&doc, "odt").unwrap();
+    let back = import("a.odt", &bytes).unwrap();
+    let Block::Paragraph(p) = &back.blocks[0] else { panic!("{:?}", back.blocks[0]) };
+    let images: Vec<&Image> = p.inlines.iter().filter_map(|i| if let Inline::Image(m) = i { Some(m) } else { None }).collect();
+    assert_eq!(images.len(), 3);
+    assert_eq!((images[0].placement(), images[0].dist), (("square", "right"), 7.0));
+    assert_eq!((images[1].placement(), images[1].x, images[1].y), (("behind", ""), 15.0, 3.0));
+    assert_eq!(images[2].placement(), ("inline", ""));
+    let got: Vec<&Shape> = p.inlines.iter().filter_map(|i| if let Inline::Shape(s) = i { Some(s) } else { None }).collect();
+    assert_eq!(got.len(), shapes.len(), "{:?}", p.inlines);
+    for (got, want) in got.iter().zip(&shapes) {
+        assert_eq!(**got, *want, "shape {}", want.kind);
+    }
+    assert!(p.plain().contains("text"));
+    // The tables: in the order they were, placed as they were, the paragraph between them kept.
+    let kinds: Vec<String> = back.blocks.iter().map(|b| match b {
+        Block::Table(t) => format!("table {} {} {}", t.align, t.wrap, t.dist),
+        Block::Paragraph(p) => format!("p {}", p.plain()),
+        _ => "other".into(),
+    }).collect();
+    assert_eq!(kinds[1..], ["table left square 9", "p around the table", "table center  0", "table right square 9"], "{kinds:?}");
+    // Saved again, the same.
+    assert_eq!(import("b.odt", &export(&back, "odt").unwrap()).unwrap().blocks, back.blocks);
+
+    // What LibreOffice and Word need to show it as MyDocs does (each was seen to go wrong without it).
+    let content = docscore::util::ZipIn::open(&bytes).unwrap().text("content.xml").unwrap();
+    // A text frame (a text box, a table the text goes around) is a Frame: without it LibreOffice reads a
+    // drawing and drops the table in it; a picture is a Graphics.
+    for name in ["Text box", "Table frame"] {
+        let at = content.find(&format!(r#"draw:name="{name}"#)).unwrap_or_else(|| panic!("no {name}"));
+        let style = content[at..].split(r#"draw:style-name=""#).nth(1).unwrap().split('"').next().unwrap();
+        assert!(content.contains(&format!(r#"style:name="{style}" style:family="graphic" style:parent-style-name="Frame""#)), "{name}: not a frame");
+    }
+    assert!(content.contains(r#"style:parent-style-name="Graphics""#));
+    // A drawn shape keeps its size (LibreOffice shrinks it to its text) and carries its outline (Word
+    // reading OpenDocument draws a preset only from its outline).
+    assert!(content.contains(r#"draw:auto-grow-height="false" draw:auto-grow-width="false""#));
+    assert!(content.contains(r#"draw:type="star5""#) && content.contains("draw:enhanced-path=\"M 10797 0"), "no star outline");
+    // Text in a table cell: no space after (as in a Word table).
+    assert!(content.contains(r#"style:parent-style-name="Table_20_Contents""#) || content.contains(r#"<text:p text:style-name="Table_20_Contents">"#), "cells without the table text style");
+}
+
+#[test]
+fn odt_equations_are_laid_out_as_word_does() {
+    let display = Inline::Equation { tex: r"\frac{a}{b}".into(), place: Place::new("topBottom", "center", 0.0, 0.0, 6.0) };
+    let doc = Document {
+        look: Look { font_size: 11.0, ..Default::default() },
+        blocks: vec![Block::Paragraph(Paragraph { inlines: vec![Inline::text("before"), display.clone(), Inline::text("after")], ..Default::default() })],
+        ..Default::default()
+    };
+    let bytes = export(&doc, "odt").unwrap();
+    let mut zip = docscore::util::ZipIn::open(&bytes).unwrap();
+    let content = zip.text("content.xml").unwrap();
+    // No size of its own: a size given stretches the formula to it; the formula is laid out at its size.
+    let frame = &content[content.find(r#"draw:name="Equation 1"#).unwrap()..];
+    let frame = &frame[..frame.find('>').unwrap()];
+    assert!(!frame.contains("svg:width") && !frame.contains("svg:height"), "{frame}");
+    // Alone on its line, as Word makes a display equation: a paragraph of its own, aligned, with no
+    // space around it; its name says the text before and after it is the same paragraph.
+    assert!(frame.contains(r#"draw:name="Equation 1 (display, text before and after)""#) && frame.contains(r#"text:anchor-type="as-char""#), "{frame}");
+    assert!(content.contains(r#"fo:text-align="center" fo:margin-top="0pt" fo:margin-bottom="0pt""#), "{content}");
+    assert!(content.contains("before</text:p><text:p") && content.contains("</draw:frame></text:p><text:p"), "{content}");
+    // Set in Cambria Math at the size of the text, as Word sets equations.
+    let math = zip.text("Object 1/content.xml").unwrap();
+    assert!(math.contains(r#"<mstyle mathsize="11pt" fontfamily="Cambria Math">"#), "{math}");
+    assert!(content.contains(r#"style:parent-style-name="Formula""#));
+    // And it comes back as it was: one paragraph.
+    let back = import("a.odt", &bytes).unwrap();
+    assert_eq!(back.blocks.len(), 1);
+    let Block::Paragraph(p) = &back.blocks[0] else { panic!() };
+    assert_eq!(p.inlines, vec![Inline::text("before"), display, Inline::text("after")]);
+}
+
+/// An .odt with its parts changed as another office suite saving it would change them.
+fn odt_changed(bytes: &[u8], change: impl Fn(&str, String) -> String) -> Vec<u8> {
+    let mut zip = docscore::util::ZipIn::open(bytes).unwrap();
+    let mut out = docscore::util::ZipOut::new();
+    for name in zip.names() {
+        let data = zip.bytes(&name).unwrap();
+        if name.ends_with(".xml") {
+            out.add_text(&name, &change(&name, String::from_utf8(data).unwrap())).unwrap();
+        } else {
+            out.add(&name, &data, name == "mimetype").unwrap();
+        }
+    }
+    out.finish().unwrap()
+}
+
+#[test]
+fn odt_display_equations_come_back_as_one_paragraph() {
+    let eq = |tex: &str, align: &str, dist: f32| Inline::Equation { tex: tex.into(), place: Place::new("topBottom", align, 0.0, 0.0, dist) };
+    let p = |inlines: Vec<Inline>| Paragraph { style: "p".into(), inlines, ..Default::default() };
+    let cell = |blocks: Vec<Block>| Cell { blocks, colspan: 1, rowspan: 1, ..Default::default() };
+    let doc = Document {
+        look: Look { font_size: 11.0, ..Default::default() },
+        blocks: vec![
+            // Starting with an equation, indented and spaced: the paragraph keeps all of it.
+            Block::Paragraph(Paragraph { align: "justify".into(), indent_first: 18.0, space_before: Some(12.0), space_after: Some(14.0), ..p(vec![eq(r"\int_0^1 x\,dx", "center", 6.0), Inline::text("after")]) }),
+            // Two in a row, then text; another distance; aligned left and right.
+            Block::Paragraph(p(vec![Inline::text("a"), eq("x", "left", 10.0), eq("y", "right", 6.0), Inline::text("b")])),
+            // Only an equation, the paragraph aligned its own way.
+            Block::Paragraph(Paragraph { align: "right".into(), ..p(vec![eq(r"\binom{n}{k}", "center", 6.0)]) }),
+            // In a list and in a table cell.
+            Block::Paragraph(Paragraph { list: Some(ListInfo { ordered: true, level: 0, format: "decimal".into(), start: 1, checked: None }), ..p(vec![Inline::text("item "), eq(r"\frac{1}{2}", "center", 6.0), Inline::text("more")]) }),
+            Block::Table(Table { rows: vec![Row { cells: vec![cell(vec![Block::Paragraph(p(vec![Inline::text("c"), eq("z", "center", 6.0), Inline::text("d")]))])], height: 0.0 }], widths: vec![100.0], borders: "grid".into(), ..Default::default() }),
+        ],
+        ..Default::default()
+    };
+    let bytes = export(&doc, "odt").unwrap();
+    let back = import("a.odt", &bytes).unwrap();
+    assert_eq!(back.blocks, doc.blocks);
+    // Saved by another office suite: lengths in cm, every paragraph style's spacing written out,
+    // automatic styles named anew.
+    let resaved = odt_changed(&bytes, |name, xml| {
+        if name != "content.xml" {
+            return xml;
+        }
+        xml.replace(r#"fo:margin-top="12pt""#, r#"fo:margin-top="0.423cm""#).replace(r#"fo:margin-bottom="0pt"/>"#, r#"fo:margin-bottom="0cm"/>"#)
+    });
+    assert_eq!(import("b.odt", &resaved).unwrap().blocks, doc.blocks);
+}
+
+#[test]
+fn odt_equations_float_in_frames_and_keep_their_tex() {
+    let eq = |tex: &str, wrap: &str| Inline::Equation { tex: tex.into(), place: Place::new(wrap, if wrap == "square" { "right" } else { "" }, if wrap == "square" { 0.0 } else { 20.0 }, 5.0, if wrap == "square" { 6.0 } else { 0.0 }) };
+    let place = |wrap: &str| Place::new(wrap, if wrap == "square" { "right" } else { "" }, if wrap == "square" { 0.0 } else { 20.0 }, 5.0, if wrap == "square" { 6.0 } else { 0.0 });
+    let doc = Document {
+        look: Look { font_size: 11.0, ..Default::default() },
+        blocks: vec![Block::Paragraph(Paragraph { style: "p".into(), inlines: vec![eq(r"\sum_{i=1}^{n} i", "square"), eq(r"\sqrt{2}", "behind"), eq(r"x\,y", "front"), Inline::text("text")], ..Default::default() })],
+        ..Default::default()
+    };
+    let bytes = export(&doc, "odt").unwrap();
+    let mut zip = docscore::util::ZipIn::open(&bytes).unwrap();
+    let content = zip.text("content.xml").unwrap();
+    // As Word has it: a text frame of its own, the formula in its line.
+    assert!(content.contains(r#"<draw:frame draw:name="Equation box 1""#) && content.contains(r#"<draw:text-box fo:min-height="1pt" fo:min-width="1pt">"#), "{content}");
+    assert_eq!(content.matches(r#"text:anchor-type="as-char""#).count(), 3, "{content}");
+    // LibreOffice takes formula fonts only from the formula's settings, with the ooo namespace declared.
+    let settings = zip.text("Object 1/settings.xml").unwrap();
+    assert!(settings.contains(r#"xmlns:ooo="http://openoffice.org/2004/office""#) && settings.contains(r#"config:name="FontNameVariables" config:type="string">Cambria Math"#) && settings.contains(r#"config:name="BaseFontHeight" config:type="short">11"#), "{settings}");
+    assert!(zip.text("META-INF/manifest.xml").unwrap().contains(r#"manifest:full-path="Object 1/settings.xml""#));
+    let want: Vec<(String, Place)> = vec![(r"\sum_{i=1}^{n} i".into(), place("square")), (r"\sqrt{2}".into(), place("behind")), (r"x\,y".into(), place("front"))];
+    let got = |bytes: &[u8]| -> Vec<(String, Place)> {
+        let back = import("a.odt", bytes).unwrap();
+        let Block::Paragraph(p) = &back.blocks[0] else { panic!() };
+        p.inlines.iter().filter_map(|i| if let Inline::Equation { tex, place } = i { Some((tex.clone(), place.clone())) } else { None }).collect()
+    };
+    assert_eq!(got(&bytes), want);
+    // Another office suite writes its own MathML (no TeX annotation): the TeX in the description is
+    // kept while the formula says the same…
+    let theirs = |math: &str| {
+        let math = math.to_string();
+        odt_changed(&bytes, move |name, xml| if name == "Object 1/content.xml" { math.clone() } else { xml })
+    };
+    let same = r#"<?xml version="1.0" encoding="UTF-8"?><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><munderover><mo stretchy="false">∑</mo><mrow><mi>i</mi><mo>=</mo><mn>1</mn></mrow><mi>n</mi></munderover><mi>i</mi></mrow><annotation encoding="StarMath 5.0">sum from{i=1} to{n} i</annotation></semantics></math>"#;
+    assert_eq!(got(&theirs(same))[0].0, r"\sum_{i=1}^{n} i");
+    // … and the formula as changed there once it says something else.
+    let changed = same.replace("<mi>i</mi></mrow><annotation", "<mi>k</mi></mrow><annotation");
+    assert_eq!(got(&theirs(&changed))[0].0, r"\sum _{i=1}^nk");
+}
+
+#[test]
+fn odt_keeps_objects_in_order_names_and_widths() {
+    let png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==".to_string();
+    let mut picture = Image { src: png.clone(), width: 20.0, height: 20.0, dist: 6.0, ..Default::default() };
+    picture.set_placement("square", "left");
+    let unnamed = Image { src: png, width: 10.0, height: 10.0, ..Default::default() };
+    let shape = Shape { kind: "cloud".into(), width: 60.0, height: 40.0, fill: "#ffffff".into(), stroke: "#000000".into(), stroke_width: 1.0, text: "c".into(), place: Place::new("square", "left", 0.0, 0.0, 6.0), ..Default::default() };
+    let text_box = Shape { kind: "textbox".into(), width: 60.0, height: 40.0, text: "t".into(), place: Place::new("square", "right", 0.0, 0.0, 6.0), ..Default::default() };
+    let doc = Document {
+        blocks: vec![
+            Block::Paragraph(Paragraph { style: "p".into(), inlines: vec![Inline::text("before "), Inline::Shape(shape.clone()), Inline::Shape(text_box.clone()), Inline::text(" after "), Inline::Image(Image { alt: "a picture".into(), ..picture.clone() }), Inline::Image(unnamed.clone())], space_before: Some(10.0), ..Default::default() }),
+            Block::Table(Table { rows: vec![Row { cells: vec![Cell { blocks: vec![Block::Paragraph(Paragraph::text("p", "x"))], colspan: 1, rowspan: 1, ..Default::default() }; 2], height: 0.0 }], widths: vec![70.0, 130.0], borders: "grid".into(), ..Default::default() }),
+        ],
+        ..Default::default()
+    };
+    let bytes = export(&doc, "odt").unwrap();
+    let content = docscore::util::ZipIn::open(&bytes).unwrap().text("content.xml").unwrap();
+    // Anchored at their place in the text; a cloud's outline written out; no distance on the column
+    // edge's side; both margins given (LibreOffice otherwise takes the other one from the default style).
+    assert!(!content.contains(r#"text:anchor-type="paragraph""#), "{content}");
+    assert!(content.contains(r#"draw:type="cloud" draw:enhanced-path="M "#), "{content}");
+    assert!(content.contains(r#"fo:margin-left="0pt" fo:margin-right="6pt""#), "{content}");
+    assert!(content.contains(r#"fo:margin-top="10pt" fo:margin-bottom="8pt""#), "{content}");
+    assert_eq!(import("a.odt", &bytes).unwrap().blocks, doc.blocks);
+    // Another office suite writes text frames first at one place: the order comes back from the names.
+    let swapped = odt_changed(&bytes, |name, xml| {
+        if name != "content.xml" {
+            return xml;
+        }
+        let start = xml.find("<draw:custom-shape").unwrap();
+        let mid = xml.find("</draw:custom-shape>").unwrap() + "</draw:custom-shape>".len();
+        let end = mid + xml[mid..].find("</draw:frame>").unwrap() + "</draw:frame>".len();
+        format!("{}{}{}{}", &xml[..start], &xml[mid..end], &xml[start..mid], &xml[end..])
+    });
+    assert_eq!(import("b.odt", &swapped).unwrap().blocks, doc.blocks);
+}
+
+#[test]
+fn shapes_keep_whole_words_in_word_and_libreoffice() {
+    // Word clips a shape's text to the preset's text area and breaks words at its own margins
+    // ("diam", "hexago"): the narrow ones go as their own outline, the text without margins.
+    // LibreOffice runs a long text out of a shape on one line unless told to wrap it.
+    let kinds = ["star", "arrow", "hexagon", "heart", "cloud", "callout", "diamond", "triangle", "roundrect", "rect", "ellipse"];
+    let shapes: Vec<Inline> = kinds
+        .iter()
+        .map(|kind| Inline::Shape(Shape { kind: kind.to_string(), width: 60.0, height: 40.0, fill: "#cce0ff".into(), stroke: "#1f3864".into(), stroke_width: 1.0, text: kind.to_string(), ..Default::default() }))
+        .chain([Inline::Shape(Shape { kind: "textbox".into(), width: 90.0, height: 40.0, fill: String::new(), stroke: String::new(), stroke_width: 0.0, text: "text box\nline two".into(), place: Place::new("square", "right", 0.0, 0.0, 6.0), ..Default::default() })])
+        .collect();
+    let doc = Document { blocks: vec![Block::Paragraph(Paragraph { style: "p".into(), inlines: shapes, ..Default::default() })], ..Default::default() };
+    let bytes = export(&doc, "docx").unwrap();
+    let xml = String::from_utf8(docscore::util::ZipIn::open(&bytes).unwrap().bytes("word/document.xml").unwrap()).unwrap();
+    for name in ["Diamond", "Triangle", "Star", "Hexagon", "Heart", "Cloud"] {
+        assert!(xml.contains(&format!(r#"name="{name} "#)), "{name} drawn as its own outline");
+    }
+    assert_eq!(xml.matches("<a:custGeom>").count(), 6);
+    assert_eq!(xml.matches(r#"<a:rect l="l" t="0" r="r" b="508000"/>"#).count(), 4, "diamond, hexagon, heart and cloud: the full box");
+    assert!(!xml.contains(r#"wrap="none""#), "Word shrinks an in-line shape whose text does not wrap");
+    assert!(xml.contains(r#"<wps:bodyPr wrap="square" lIns="0" tIns="0" rIns="0" bIns="0" anchor="ctr">"#));
+    assert!(xml.contains(r#"<w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/><w:jc w:val="center"/>"#));
+    let back = import("a.docx", &bytes).unwrap();
+    assert_eq!(back.blocks, doc.blocks);
+    // Lines 1.15 apart in Word too, as in the editor and the OpenDocument file.
+    let styles = String::from_utf8(docscore::util::ZipIn::open(&bytes).unwrap().bytes("word/styles.xml").unwrap()).unwrap();
+    assert!(styles.contains(r#"<w:pPrDefault><w:pPr><w:spacing w:after="160" w:line="276" w:lineRule="auto"/>"#));
+
+    let bytes = export(&doc, "odt").unwrap();
+    let mut zip = docscore::util::ZipIn::open(&bytes).unwrap();
+    let content = String::from_utf8(zip.bytes("content.xml").unwrap()).unwrap();
+    let shape_styles = content.matches(r#"draw:auto-grow-width="false""#).count();
+    assert!(shape_styles > 0);
+    assert_eq!(content.matches(r#"draw:auto-grow-width="false" fo:wrap-option="wrap" fo:padding-top="0pt" fo:padding-bottom="0pt" fo:padding-left="0pt" fo:padding-right="0pt""#).count(), shape_styles, "every drawn shape wraps its text");
+    assert!(content.contains(r#"draw:type="diamond""#) && !content.contains("5400 5400 16200 16200"), "the diamond's text area is its full width");
+    assert!(content.contains(r#"fo:padding-left="3pt" fo:padding-right="3pt" fo:padding-top="0pt" fo:padding-bottom="0pt""#), "a text box's two lines fit");
+    // Word's line heights and today's object positions in LibreOffice.
+    let settings = String::from_utf8(zip.bytes("settings.xml").unwrap()).unwrap();
+    assert!(settings.contains(r#"config:name="MsWordCompGridMetrics" config:type="boolean">true<"#));
+    assert!(settings.contains(r#"config:name="UseFormerObjectPositioning" config:type="boolean">false<"#));
+    assert!(String::from_utf8(zip.bytes("META-INF/manifest.xml").unwrap()).unwrap().contains(r#"full-path="settings.xml""#));
+    assert_eq!(import("a.odt", &bytes).unwrap().blocks, doc.blocks);
+}
+
+#[test]
+fn html_lines_are_as_tall_as_words_in_their_fonts() {
+    // The editor and the web page set a line as Word does: line spacing × the font's single line.
+    let run = |text: &str, font: &str| Inline::Text(TextRun { text: text.into(), marks: Marks { font: font.into(), ..Default::default() }, ..Default::default() });
+    let para = |inlines: Vec<Inline>, line_height: Option<f32>| Block::Paragraph(Paragraph { style: "p".into(), inlines, line_height, ..Default::default() });
+    let doc = Document {
+        blocks: vec![
+            para(vec![run("plain", "")], Some(1.5)),
+            para(vec![run("all Calibri", "Calibri")], None),
+            para(vec![run("plain and ", ""), run("Calibri", "Calibri")], None),
+            para(vec![run("한글 in Calibri", "Calibri")], None),
+            para(vec![run("Malgun ", "Malgun Gothic"), run("Arial", "Arial")], None),
+            para(vec![run("한글 in Times", "Times New Roman")], None),
+        ],
+        ..Default::default()
+    };
+    let html = String::from_utf8(export(&doc, "html").unwrap()).unwrap();
+    assert!(html.contains("body { --font-line: 1.73; }"), "the default font, Malgun Gothic");
+    assert!(html.contains("line-height:calc(1.5 * var(--line, 1.15));"));
+    assert!(html.contains("--text-line:1.22;"), "a paragraph all in Calibri");
+    assert!(html.contains("--text-line:max(var(--font-line, 1.15), 1.22);"), "plain text and Calibri");
+    assert!(html.contains("--text-line:1.3;"), "Hangul in Calibri: Word's East Asian fallback");
+    assert!(html.contains("--text-line:max(1.73, 1.15);"), "the tallest of two fonts");
+    assert!(html.contains("--text-line:1.22;--text-font:'Calibri';"), "a paragraph all in one font has its lines in it");
+    assert!(!html.contains("--text-line:max(var(--font-line, 1.15), 1.22);--text-font"), "not with text in the paragraph's own font");
+    assert!(html.contains("--text-line:1.73;--text-font:'Times New Roman';"), "Hangul in Times New Roman: Word falls back to Malgun Gothic");
+    assert_eq!(import("a.html", html.as_bytes()).unwrap().blocks, doc.blocks);
+    // Another page's plain line-height: CSS 1.15 is single spacing.
+    let other = import("b.html", br#"<p style="line-height:1.74">x</p>"#).unwrap();
+    let Block::Paragraph(p) = &other.blocks[0] else { panic!() };
+    assert_eq!(p.line_height, Some(1.51));
 }

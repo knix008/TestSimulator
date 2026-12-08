@@ -42,7 +42,7 @@ export default {
   'settings.tab.typing': 'Typing',
   'cmd.smallCaps': 'Small caps', 'cmd.allCaps': 'All caps', 'cmd.textColor': 'Text colour', 'cmd.highlight': 'Highlight', 'cmd.clearFormat': 'Clear formatting',
   'cmd.fontGrow': 'Larger text', 'cmd.fontShrink': 'Smaller text', 'cmd.alignLeft': 'Align left', 'cmd.alignCenter': 'Centre', 'cmd.alignRight': 'Align right', 'cmd.alignJustify': 'Justify',
-  'cmd.lineSpacing': 'Line spacing', 'cmd.indent': 'Increase indent', 'cmd.outdent': 'Decrease indent', 'cmd.bullets': 'Bulleted list', 'cmd.numbering': 'Numbered list', 'cmd.checklist': 'Checklist',
+  'cmd.lineSpacing': 'Line spacing', 'cmd.lineSpacingUp': 'Wider line spacing', 'cmd.lineSpacingDown': 'Narrower line spacing', 'lineSpacing.style': 'As the style', 'cmd.indent': 'Increase indent', 'cmd.outdent': 'Decrease indent', 'cmd.bullets': 'Bulleted list', 'cmd.numbering': 'Numbered list', 'cmd.checklist': 'Checklist',
   // table
   'cmd.rowAbove': 'Insert row above', 'cmd.rowBelow': 'Insert row below', 'cmd.colLeft': 'Insert column left', 'cmd.colRight': 'Insert column right',
   'cmd.deleteRow': 'Delete row', 'cmd.deleteCol': 'Delete column', 'cmd.deleteTable': 'Delete table', 'cmd.mergeRight': 'Merge with the cell on the right', 'cmd.mergeDown': 'Merge with the cell below',
@@ -114,7 +114,7 @@ export default {
   // status bar and tips
   'status.words': '{n} words', 'status.page': 'Page {n} of {total}', 'status.editingPart': 'Editing: {part}', 'status.trackOn': 'Tracking', 'status.trackOff': 'Not tracking', 'status.spellOn': 'Spelling', 'status.spellOff': 'No spelling',
   'tip.foldPanel': 'Fold the panel', 'tip.tabsLeft': 'Tabs to the left', 'tip.tabsRight': 'Tabs to the right', 'tip.unfoldPanel': 'Unfold the panel', 'tip.font': 'Font', 'tip.format': 'File format', 'tip.paragraphStyle': 'Paragraph style', 'tip.tableGrid': 'Pick the table size',
-  'tip.zoom': 'Zoom (%)', 'tip.textColor': 'Text colours', 'tip.highlight': 'Highlight colours', 'tip.fontSize': 'Font size (pt)',
+  'tip.zoom': 'Zoom (%)', 'tip.textColor': 'Text colours', 'tip.highlight': 'Highlight colours', 'tip.fontSize': 'Font size (pt)', 'tip.lineSpacing': 'Line spacing (lines)',
   'drop.hint': 'Drop files to open them, or pictures to put them in the text',
   // ruler
   'ruler.marginLeft': 'Left margin', 'ruler.marginRight': 'Right margin', 'ruler.firstIndent': 'First-line indent', 'ruler.leftIndent': 'Left indent', 'ruler.rightIndent': 'Right indent',

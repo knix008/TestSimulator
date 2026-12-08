@@ -1070,6 +1070,282 @@ fn matrix_rows(m: roxmltree::Node) -> String {
         .join(" \\\\ ")
 }
 
+// ───────────────────────── MathML for OpenDocument formulas
+
+/// The equation as an OpenDocument formula's MathML: the MathML with the TeX kept as an annotation
+/// (read back as it was typed; LibreOffice keeps the MathML and writes its own annotation instead).
+/// `size` (pt, 0 = the office suite's own): set in Cambria Math at that size, as Word sets equations.
+pub fn to_odf_mathml(tex: &str, display: bool, size: f32) -> String {
+    let mut inner = String::new();
+    write_mathml(&parse(tex), &mut inner);
+    // As office suites read it: a function name of several letters is upright anyway (LibreOffice
+    // makes its limits upright too when told so), and a fraction without a bar is a stack (it draws
+    // the bar).
+    let mut inner = stacks_for_unbarred_fractions(&inner.replace(r#"<mi mathvariant="normal" movablelimits="true">"#, r#"<mi movablelimits="true">"#));
+    if inner.is_empty() {
+        inner.push_str("<mrow></mrow>");
+    }
+    format!(
+        "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"{}\"><semantics>{}<mrow>{inner}</mrow>{}<annotation encoding=\"TeX\">{}</annotation></semantics></math>",
+        if display { "block" } else { "inline" },
+        if size > 0.0 { format!("<mstyle mathsize=\"{}pt\" fontfamily=\"Cambria Math\">", (size * 100.0).round() / 100.0) } else { String::new() },
+        if size > 0.0 { "</mstyle>" } else { "" },
+        esc(tex)
+    )
+}
+
+/// `<mfrac linethickness="0">a b</mfrac>` as a one-column table: a, b.
+fn stacks_for_unbarred_fractions(xml: &str) -> String {
+    const OPEN: &str = r#"<mfrac linethickness="0">"#;
+    let Some(at) = xml.find(OPEN) else { return xml.to_string() };
+    // The end of the element starting at `from`.
+    let element_end = |from: usize| -> Option<usize> {
+        let mut depth = 0i32;
+        let mut i = from;
+        while i < xml.len() {
+            let rest = &xml[i..];
+            if !rest.starts_with('<') {
+                i += rest.find('<').unwrap_or(rest.len());
+                continue;
+            }
+            let close = rest.find('>')? + 1;
+            let tag = &rest[..close];
+            if tag.starts_with("</") {
+                depth -= 1;
+            } else if !tag.ends_with("/>") {
+                depth += 1;
+            }
+            i += close;
+            if depth == 0 {
+                return Some(i);
+            }
+        }
+        None
+    };
+    let first = at + OPEN.len();
+    let (Some(second), Some(end)) = (element_end(first), element_end(at)) else { return xml.to_string() };
+    let Some(second_end) = element_end(second) else { return xml.to_string() };
+    let top = &xml[first..second];
+    let bottom = &xml[second..second_end];
+    let rest = stacks_for_unbarred_fractions(&xml[end..]);
+    let inside = stacks_for_unbarred_fractions(&format!("<mtable><mtr><mtd>{top}</mtd></mtr><mtr><mtd>{bottom}</mtd></mtr></mtable>"));
+    format!("{}{inside}{rest}", &xml[..at])
+}
+
+/// Whether TeX says the same formula as the TeX read back from MathML another program wrote (it
+/// spaces and groups the formula its own way): the typed TeX goes through MathML the same way.
+pub fn same_formula(typed: &str, read: &str) -> bool {
+    let xml = to_odf_mathml(typed, false, 0.0);
+    let Ok(doc) = roxmltree::Document::parse(&xml) else { return false };
+    let Some(math) = doc.descendants().find(|n| n.tag_name().name() == "math") else { return false };
+    // (Without the TeX annotation: the formula as its MathML says it.)
+    let mine = mml_kids(math).into_iter().find(|n| n.tag_name().name() == "semantics").and_then(|s| mml_kids(s).into_iter().next()).map(mathml_to_tex).unwrap_or_default();
+    let canonical = |tex: &str| {
+        let mut s = tex.to_string();
+        // (Spacing, bracket sizing and upright letters: others write those their own way.)
+        for space in [r"\qquad", r"\quad", r"\,", r"\;", r"\:", r"\!", r"\ ", "~", r"\left", r"\right", r"\mathrm"] {
+            s = s.replace(space, "");
+        }
+        s.chars().filter(|c| !c.is_whitespace() && *c != '{' && *c != '}').collect::<String>()
+    };
+    !mine.is_empty() && canonical(&mine) == canonical(read)
+}
+
+/// MathML (a `math` element or any part of one, as a roxmltree node) back into TeX. A TeX annotation
+/// wins: it is the equation as it was typed.
+pub fn mathml_to_tex(node: roxmltree::Node) -> String {
+    if let Some(tex) = node
+        .descendants()
+        .find(|n| n.tag_name().name() == "annotation" && n.attributes().any(|a| a.name() == "encoding" && matches!(a.value(), "TeX" | "application/x-tex" | "LaTeX")))
+        .and_then(|n| n.text())
+    {
+        return tex.trim().to_string();
+    }
+    if let Some(alt) = node.attributes().find(|a| a.name() == "alttext").map(|a| a.value().trim().to_string()).filter(|a| !a.is_empty()) {
+        return alt;
+    }
+    mml_children(node).trim().to_string()
+}
+
+fn mml_kids<'a, 'i>(node: roxmltree::Node<'a, 'i>) -> Vec<roxmltree::Node<'a, 'i>> {
+    node.children().filter(|n| n.is_element() && !matches!(n.tag_name().name(), "annotation" | "annotation-xml")).collect()
+}
+
+fn mml_attr<'a>(node: roxmltree::Node<'a, '_>, name: &str) -> Option<&'a str> {
+    node.attributes().find(|a| a.name() == name).map(|a| a.value())
+}
+
+fn mml_children(node: roxmltree::Node) -> String {
+    let kids = mml_kids(node);
+    // A fenced row: \left … \right (a matrix inside: its environment).
+    if kids.len() >= 2 {
+        let fence = |n: &roxmltree::Node| n.tag_name().name() == "mo" && (mml_attr(*n, "fence") == Some("true") || mml_attr(*n, "stretchy") == Some("true"));
+        let (first, last) = (kids[0], kids[kids.len() - 1]);
+        let open_fence = fence(&first) && mml_attr(first, "form") != Some("postfix");
+        let close_fence = fence(&last) && mml_attr(last, "form") != Some("prefix");
+        if open_fence || close_fence {
+            let open = if open_fence { first.text().unwrap_or("").trim().to_string() } else { String::new() };
+            let close = if close_fence { last.text().unwrap_or("").trim().to_string() } else { String::new() };
+            let from = usize::from(open_fence);
+            let to = kids.len() - usize::from(close_fence);
+            let mut inner = kids[from..to].to_vec();
+            // (A row of one thing between the brackets is that thing: LibreOffice writes one.)
+            while inner.len() == 1 && inner[0].tag_name().name() == "mrow" && mml_kids(inner[0]).len() == 1 {
+                inner = mml_kids(inner[0]);
+            }
+            let inner = &inner[..];
+            if inner.len() == 1 && inner[0].tag_name().name() == "mtable" {
+                let env = match (open.as_str(), close.as_str()) {
+                    ("(", ")") => "pmatrix",
+                    ("[", "]") => "bmatrix",
+                    ("{", "}") => "Bmatrix",
+                    ("|", "|") => "vmatrix",
+                    ("‖", "‖") => "Vmatrix",
+                    ("{", "") => "cases",
+                    _ => "",
+                };
+                // Two cells stacked in parentheses: how MyDocs writes \binom for office suites.
+                let cells: Vec<Vec<roxmltree::Node>> = mml_kids(inner[0]).into_iter().map(mml_kids).collect();
+                if env == "pmatrix" && cells.len() == 2 && cells.iter().all(|row| row.len() == 1) {
+                    return format!("\\binom{{{}}}{{{}}}", mml_children(cells[0][0]), mml_children(cells[1][0]));
+                }
+                if !env.is_empty() {
+                    return format!("\\begin{{{env}}}{}\\end{{{env}}}", mml_rows(inner[0]));
+                }
+            }
+            // A fraction without a bar in parentheses: \binom.
+            if open == "(" && close == ")" && inner.len() == 1 && inner[0].tag_name().name() == "mfrac" && mml_element(inner[0]).starts_with("\\binom") {
+                return mml_element(inner[0]);
+            }
+            let body: String = inner.iter().map(|n| mml_element(*n)).collect();
+            return format!("\\left{}{}\\right{}", delim_tex(&open, true), body, delim_tex(&close, false));
+        }
+    }
+    kids.iter().map(|n| mml_element(*n)).collect()
+}
+
+fn mml_rows(table: roxmltree::Node) -> String {
+    mml_kids(table)
+        .into_iter()
+        .filter(|n| matches!(n.tag_name().name(), "mtr" | "mlabeledtr"))
+        .map(|row| mml_kids(row).into_iter().filter(|n| n.tag_name().name() == "mtd").map(|c| mml_children(c).trim().to_string()).collect::<Vec<_>>().join(" & "))
+        .collect::<Vec<_>>()
+        .join(" \\\\ ")
+}
+
+/// A script base or argument: one TeX token as it is, more in braces.
+fn mml_group(s: String) -> String {
+    let t = s.trim();
+    let command = t.starts_with('\\') && t.len() > 1 && t[1..].chars().all(|c| c.is_ascii_alphabetic());
+    if command {
+        format!("{t} ")
+    } else {
+        group(t.to_string())
+    }
+}
+
+fn mml_arg(node: Option<roxmltree::Node>) -> String {
+    node.map(mml_element).unwrap_or_default()
+}
+
+fn mml_element(node: roxmltree::Node) -> String {
+    let kids = mml_kids(node);
+    let arg = |i: usize| mml_arg(kids.get(i).copied());
+    let text = || node.text().unwrap_or("").trim().to_string();
+    match node.tag_name().name() {
+        "mi" => {
+            let s = text();
+            if s.chars().count() > 1 {
+                if function(&s).is_some() {
+                    return format!("\\{s} ");
+                }
+                return format!("\\mathrm{{{s}}}");
+            }
+            let upright = mml_attr(node, "mathvariant") == Some("normal");
+            let t = text_tex(&s);
+            if upright && s.chars().all(|c| c.is_ascii_alphabetic()) { format!("\\mathrm{{{t}}}") } else { t }
+        }
+        "mn" => text(),
+        "mo" => {
+            let s = text();
+            match s.as_str() {
+                "{" => "\\{".into(),
+                "}" => "\\}".into(),
+                _ => match ["sum", "prod", "coprod", "bigcup", "bigcap", "bigoplus", "bigotimes", "int", "iint", "iiint", "oint"].iter().find(|n| large(n).map(|(s, _)| s) == Some(s.as_str())) {
+                    Some(name) => format!("\\{name} "),
+                    None => text_tex(&s),
+                },
+            }
+        }
+        "mtext" | "ms" => {
+            let s = node.text().unwrap_or("").replace('\u{a0}', " ");
+            if s.trim().is_empty() { "\\ ".into() } else { format!("\\text{{{s}}}") }
+        }
+        "mspace" => {
+            let em = mml_attr(node, "width").and_then(|w| w.trim_end_matches("em").parse::<f32>().ok()).unwrap_or(0.17);
+            if em >= 1.8 {
+                "\\qquad ".into()
+            } else if em >= 0.9 {
+                "\\quad ".into()
+            } else if em >= 0.3 {
+                "\\ ".into()
+            } else if em >= 0.25 {
+                "\\; ".into()
+            } else if em >= 0.2 {
+                "\\: ".into()
+            } else if em < 0.0 {
+                "\\! ".into()
+            } else {
+                "\\, ".into()
+            }
+        }
+        "mfrac" => {
+            let thin = mml_attr(node, "linethickness").is_some_and(|t| t.trim_start_matches('0').trim_start_matches('.').trim_start_matches('0').is_empty() || t == "0px" || t == "0pt");
+            if thin { format!("\\binom{{{}}}{{{}}}", arg(0), arg(1)) } else { format!("\\frac{{{}}}{{{}}}", arg(0), arg(1)) }
+        }
+        "msqrt" => format!("\\sqrt{{{}}}", mml_children(node)),
+        "mroot" => format!("\\sqrt[{}]{{{}}}", arg(1), arg(0)),
+        "msub" => format!("{}_{}", mml_group(arg(0)), mml_group(arg(1))),
+        "msup" => format!("{}^{}", mml_group(arg(0)), mml_group(arg(1))),
+        "msubsup" => format!("{}_{}^{}", mml_group(arg(0)), mml_group(arg(1)), mml_group(arg(2))),
+        "mover" | "munder" => {
+            let over = node.tag_name().name() == "mover";
+            let mark = kids.get(1).filter(|n| n.tag_name().name() == "mo").and_then(|n| n.text()).map(|t| t.trim().to_string());
+            let accent = match (mark.as_deref(), over) {
+                (Some("^" | "\u{302}" | "ˆ"), true) => Some("hat"),
+                (Some("‾" | "¯" | "_" | "\u{305}"), true) => Some("overline"),
+                (Some("‾" | "¯" | "_" | "\u{332}"), false) => Some("underline"),
+                (Some("→" | "\u{20d7}"), true) => Some("vec"),
+                (Some("←"), true) => Some("overleftarrow"),
+                (Some("˙" | "\u{307}"), true) => Some("dot"),
+                (Some("¨" | "\u{308}"), true) => Some("ddot"),
+                (Some("~" | "˜" | "\u{303}"), true) => Some("tilde"),
+                (Some("ˇ" | "\u{30c}"), true) => Some("check"),
+                (Some("˘" | "\u{306}"), true) => Some("breve"),
+                (Some("´"), true) => Some("acute"),
+                (Some("`"), true) => Some("grave"),
+                (Some("⏞"), true) => Some("overbrace"),
+                (Some("⏟"), false) => Some("underbrace"),
+                _ => None,
+            };
+            match accent {
+                Some(cmd) => format!("\\{cmd}{{{}}}", arg(0)),
+                None => format!("{}{}{}", mml_group(arg(0)), if over { "^" } else { "_" }, mml_group(arg(1))),
+            }
+        }
+        "munderover" => format!("{}_{}^{}", mml_group(arg(0)), mml_group(arg(1)), mml_group(arg(2))),
+        "mtable" => format!("\\begin{{matrix}}{}\\end{{matrix}}", mml_rows(node)),
+        "mfenced" => {
+            let open = mml_attr(node, "open").unwrap_or("(");
+            let close = mml_attr(node, "close").unwrap_or(")");
+            let body = kids.iter().map(|n| mml_element(*n)).collect::<Vec<_>>().join(", ");
+            format!("\\left{}{}\\right{}", delim_tex(open, true), body, delim_tex(close, false))
+        }
+        "none" | "mprescripts" | "mphantom" => String::new(),
+        _ => mml_children(node),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1101,6 +1377,38 @@ mod tests {
             let back = omml_to_tex(doc.root_element());
             // The same tree: written again it gives the same MathML.
             let tree = |t: &str| { let m = to_mathml(t, false); m[m.find('>').unwrap()..].to_string() };
+            assert_eq!(tree(&back), tree(tex), "{tex} → {back}");
+        }
+    }
+
+    #[test]
+    fn odf_mathml_comes_back_as_the_same_tex() {
+        let tree = |t: &str| {
+            let m = to_mathml(t, false);
+            m[m.find('>').unwrap()..].to_string()
+        };
+        for tex in [
+            r"\frac{a}{b}",
+            r"x^{2}",
+            r"\sqrt{x+1}",
+            r"\sqrt[3]{x}",
+            r"\sum_{i=1}^{n} i",
+            r"\alpha +\beta \le \gamma",
+            r"\begin{pmatrix}a & b \\ c & d\end{pmatrix}",
+            r"\left( \frac{a}{b} \right)^2",
+            r"\lim_{x \to 0} \frac{\sin x}{x}",
+            r"\vec{v} + \hat{x} + \overline{z}",
+            r"\binom{n}{k}",
+            r"\text{if } x_1",
+        ] {
+            // With the TeX annotation: exactly as typed.
+            let odf = to_odf_mathml(tex, false, 11.0);
+            let doc = roxmltree::Document::parse(&odf).unwrap();
+            assert_eq!(mathml_to_tex(doc.root_element()), tex);
+            // Without it (LibreOffice writes its own annotation): the same equation from the MathML.
+            let bare = odf.replace(&odf[odf.find("<annotation").unwrap()..odf.find("</semantics>").unwrap()], "");
+            let doc = roxmltree::Document::parse(&bare).unwrap();
+            let back = mathml_to_tex(doc.root_element());
             assert_eq!(tree(&back), tree(tex), "{tex} → {back}");
         }
     }

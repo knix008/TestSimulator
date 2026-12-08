@@ -255,6 +255,59 @@ const checks = [
     expect(Math.abs(parseFloat(cs.fontSize) - 20 * 96 / 72) < 1, () => `font size ${cs.fontSize}`);
     expect(cs.color === 'rgb(192, 0, 0)', () => `colour ${cs.color}`);
   }],
+  ['editing › line spacing from the format bar, lines as tall as Word\'s', async () => {
+    const a = app();
+    const fmt = await mod('/src/editor/format.js');
+    const v = a.view();
+    const p = [...v.body.querySelectorAll('p')].find((el) => !el.style.lineHeight && el.textContent.trim());
+    expect(p, 'no plain paragraph');
+    caretAt(p, 1);
+    await settle();
+    const field = document.querySelector('#fb-line');
+    expect(field && !field.disabled, 'no line spacing field in the format bar');
+    // No spacing of its own: 1.15 of Word's lines in the document's font (Malgun Gothic: 1.73 em).
+    const cs = getComputedStyle(p);
+    const unit = parseFloat(cs.getPropertyValue('--line'));
+    const font = getComputedStyle(v.body).fontFamily.split(',')[0];
+    expect(Math.abs(unit - fmt.wordLine(font)) < 0.001, () => `--line ${unit} for ${font}`);
+    expect(Math.abs(parseFloat(cs.lineHeight) - parseFloat(cs.fontSize) * 1.15 * unit) < 0.6, () => `line ${cs.lineHeight}, font ${cs.fontSize}, unit ${unit}`);
+    expect(field.value === '1.15', () => `the field shows ${field.value}`);
+    // Typed in the field: that many lines, as the core keeps them.
+    field.value = '1.8';
+    field.dispatchEvent(new Event('change', { bubbles: true }));
+    await settle();
+    caretAt(p, 1);
+    expect(Math.abs(fmt.currentLineSpacing(v.body) - 1.8) < 0.001 && /^calc\(1\.8 \*/.test(p.style.lineHeight), () => `spacing ${fmt.currentLineSpacing(v.body)}, css ${p.style.lineHeight}`);
+    expect(Math.abs(parseFloat(getComputedStyle(p).lineHeight) - parseFloat(cs.fontSize) * 1.8 * unit) < 0.6, () => `line ${getComputedStyle(p).lineHeight}`);
+    // ↑ in the field: a tenth of a line more, shown in the field.
+    field.focus();
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true }));
+    await settle();
+    caretAt(p, 1);
+    expect(Math.abs(fmt.currentLineSpacing(v.body) - 1.9) < 0.001 && field.value === '1.9', () => `spacing ${fmt.currentLineSpacing(v.body)}, field ${field.value}`);
+    a.edit('lineSpacing', (r) => fmt.setLineSpacing(r, null));
+  }],
+  ['editing › a paragraph in another font has that font\'s lines', async () => {
+    const a = app();
+    const fmt = await mod('/src/editor/format.js');
+    const v = a.view();
+    const p = [...v.body.querySelectorAll('p')].find((el) => !el.style.lineHeight && el.textContent.trim().length > 3 && !el.querySelector('[style*="font-family"]'));
+    expect(p, 'no plain paragraph');
+    const range = document.createRange();
+    range.selectNodeContents(p);
+    getSelection().removeAllRanges();
+    getSelection().addRange(range);
+    document.dispatchEvent(new Event('selectionchange'));
+    a.edit('font', () => fmt.setFont('Calibri'));
+    await settle();
+    a.view().layout();
+    const cs = getComputedStyle(p);
+    // All of it in Calibri: Calibri's line (1.22 em), not the document font's; Hangul in it falls
+    // back to an East Asian font's (1.3 em), as in Word.
+    const unit = /[가-힣]/.test(p.textContent) ? 1.3 : 1.22;
+    expect(Math.abs(parseFloat(cs.lineHeight) - parseFloat(cs.fontSize) * 1.15 * unit) < 0.6, () => `line ${cs.lineHeight}, font ${cs.fontSize}, --line ${cs.getPropertyValue('--line')}`);
+    await cmd('undo');
+  }],
   ['editing › find and replace all', async () => {
     const a = app();
     const v = a.view();
@@ -2068,7 +2121,30 @@ const commandChecks = [
     await menuPick('2');
     caretAt(v.body.querySelector('p'), 2);
     expect(Math.abs(fmt.currentLineSpacing(v.body) - 2) < 0.01, () => `spacing ${fmt.currentLineSpacing(v.body)}`);
+    // "As the style" takes the paragraph's own spacing off.
+    await exec('lineSpacing');
+    await menuPick(await tr('lineSpacing.style'));
+    const p = v.body.querySelector('p');
+    expect(!p.style.lineHeight, () => `own spacing left: ${p.style.lineHeight}`);
   }, WEB],
+  ['paragraph', 'lineSpacingUp', 'widens the line spacing by a tenth of a line', async () => {
+    const v = await setDoc();
+    const fmt = await mod('/src/editor/format.js');
+    caretAt(v.body.querySelector('p'), 2);
+    const before = fmt.currentLineSpacing(v.body);
+    await exec('lineSpacingUp');
+    caretAt(v.body.querySelector('p'), 2);
+    expect(Math.abs(fmt.currentLineSpacing(v.body) - (before + 0.1)) < 0.011, () => `spacing ${fmt.currentLineSpacing(v.body)} (was ${before})`);
+  }],
+  ['paragraph', 'lineSpacingDown', 'narrows the line spacing by a tenth of a line', async () => {
+    const v = await setDoc();
+    const fmt = await mod('/src/editor/format.js');
+    caretAt(v.body.querySelector('p'), 2);
+    const before = fmt.currentLineSpacing(v.body);
+    await exec('lineSpacingDown');
+    caretAt(v.body.querySelector('p'), 2);
+    expect(Math.abs(fmt.currentLineSpacing(v.body) - (before - 0.1)) < 0.011, () => `spacing ${fmt.currentLineSpacing(v.body)} (was ${before})`);
+  }],
   ...[['styleNormal', 'p', ''], ['styleH1', 'h1', ''], ['styleH2', 'h2', ''], ['styleH3', 'h3', ''], ['styleTitle', 'p', 'title'], ['styleQuote', 'p', 'quote'], ['styleCode', 'p', 'code']].map(([id, tag, cls]) => ['paragraph', id, `gives the paragraph the ${cls || tag} style`, async () => {
     const v = await setDoc('<h2>Alpha beta gamma</h2><p>Other</p>');
     caretAt(v.body.firstElementChild, 2);
