@@ -90,11 +90,11 @@ export const cases = [
       return { ids: cards.map((c) => c.dataset.card), overlaps, overflow: scroll.scrollWidth - scroll.clientWidth,
         templates: document.querySelectorAll('[data-start="template"]').length, samples: document.querySelectorAll('[data-start="sample"]').length,
         hero: Boolean(document.querySelector('.start-card.hero')), tutorial: Boolean(document.querySelector('[data-start="tutorial"]')),
-        docs: ['guide', 'tutorial-doc', 'tutorial-video'].every((k) => document.querySelector('[data-start="' + k + '"]')) };
+        docs: ['guide', 'tutorial-doc'].every((k) => document.querySelector('[data-start="' + k + '"]')) };
     })()`);
     assert.deepEqual(info.ids, ['actions', 'recent', 'templates', 'samples', 'transition', 'background']);
     assert.equal(info.templates, await W(app, 'w.templates.length'));
-    assert.equal(info.samples, 8);
+    assert.equal(info.samples, 48);
     assert.ok(info.hero && info.tutorial && info.docs, JSON.stringify(info));
     assert.equal(info.overlaps, 0, 'no card covers another');
     assert.ok(info.overflow <= 0, `no sideways scrolling (${info.overflow})`);
@@ -116,7 +116,7 @@ export const cases = [
   } },
   { group: 'Start page', name: 'every sample opens with frames, styles, variables and components and draws without error', async run(app) {
     const ids = await W(app, 'w.samples.map((x) => x.id)');
-    assert.equal(ids.length, 8);
+    assert.equal(ids.length, 48);
     for (const id of ids) {
       await startFresh(app);
       await app.main.click(`[data-start="sample"][data-value="${id}"]`);
@@ -348,6 +348,7 @@ export const cases = [
     await freshDesign(app);
     const ref = await W(app, `a.createLayer('RECTANGLE', { x: 100, y: 100, width: 80, height: 80 })`);
     await W(app, '(a.select([]), 1)');
+    await W(app, `(a.showLeftTab('layers'), 1)`);
     await sleep(150);
     await app.main.click(`.dz-layer[data-layer="${ref}"]`);
     await sleep(100);
@@ -495,7 +496,7 @@ export const cases = [
   // ───────────────────────── menus and commands
   { group: 'Menus', name: 'every menu command that needs no file chooser runs on the sample without error', async run(app) {
     // Opening or saving files asks the browser for a file; exit and the help windows leave the page.
-    const skip = new Set(['open', 'importDesign', 'importSvg', 'importImages', 'save', 'saveAs', 'saveAll', 'saveTemplate', 'exportImage', 'exportSvg', 'exportPdf', 'exportLayers', 'exportAllFrames', 'exportCss', 'exportHtml', 'exportTokens', 'exit', 'closeTab', 'closeAll', 'new', 'newFromTemplate', 'startPage', 'recent', 'recentFolders', 'clearRecent', 'print', 'libraries', 'tutorial', 'tutorialDoc', 'tutorialVideo', 'userGuide', 'backgroundImage', 'copyAsPng', 'copyAsSvg', 'copyAsCss', 'cut', 'copy', 'paste', 'pasteHere', 'rename', 'saveVersion', 'play', 'language', 'theme', 'themeMenu']);
+    const skip = new Set(['open', 'importDesign', 'importSvg', 'importImages', 'save', 'saveAs', 'saveAll', 'saveTemplate', 'exportImage', 'exportSvg', 'exportPdf', 'exportLayers', 'exportAllFrames', 'exportCss', 'exportHtml', 'exportTokens', 'exit', 'closeTab', 'closeAll', 'new', 'newFromTemplate', 'startPage', 'recent', 'recentFolders', 'clearRecent', 'print', 'libraries', 'tutorial', 'tutorialDoc', 'userGuide', 'backgroundImage', 'copyAsPng', 'copyAsSvg', 'copyAsCss', 'cut', 'copy', 'paste', 'pasteHere', 'rename', 'saveVersion', 'play', 'language', 'theme', 'themeMenu']);
     const ids = await W(app, `(() => { const out = []; const add = (x) => { if (typeof x === 'string' && x !== '-') out.push(x); else if (x?.sub) (w.menus.SUBMENUS[x.sub]?.items ?? []).forEach(add); }; Object.values(w.menus.MENUS).forEach((list) => list.forEach(add)); return [...new Set(out)]; })()`);
     assert.ok(ids.length > 100, `${ids.length} commands`);
     for (const id of ids.filter((x) => !skip.has(x))) {

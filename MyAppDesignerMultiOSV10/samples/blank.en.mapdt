@@ -1,11 +1,11 @@
 {
  "format": "myappdesigner",
  "version": 1,
- "id": "dmxfsl2q706k2hp",
+ "id": "dmxfu4yvb07nmew",
  "name": "New design",
  "pages": [
   {
-   "id": "pmxfsl2q706k3za",
+   "id": "pmxfu4yvb07nn1w",
    "name": "Page 1",
    "background": "#F5F5F5",
    "children": [],
@@ -27,8 +27,8 @@
  "versions": [],
  "libraries": [],
  "meta": {
-  "created": "2026-12-09T07:13:52.399Z",
-  "modified": "2026-12-09T07:13:52.399Z",
+  "created": "2026-12-09T07:57:20.135Z",
+  "modified": "2026-12-09T07:57:20.135Z",
   "template": true
  }
 }

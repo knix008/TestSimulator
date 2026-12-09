@@ -1,16 +1,16 @@
 {
  "format": "myappdesigner",
  "version": 1,
- "id": "dmxfsl2ox06a1mo",
+ "id": "dmxfu4yu7078uok",
  "name": "Social media set",
  "pages": [
   {
-   "id": "pmxfsl2ox06a38h",
+   "id": "pmxfu4yu7078wjr",
    "name": "Posts",
    "background": "#F5F5F5",
    "children": [
     {
-     "id": "mxfsl2ox06a85x",
+     "id": "mxfu4yu70791md",
      "type": "FRAME",
      "name": "Square 1080",
      "x": 0,
@@ -74,7 +74,7 @@
      "layoutGrids": [],
      "children": [
       {
-       "id": "mxfsl2ox06a44r",
+       "id": "mxfu4yu7078xcy",
        "type": "TEXT",
        "name": "Winter sale",
        "x": 100,
@@ -133,7 +133,7 @@
        "spans": []
       },
       {
-       "id": "mxfsl2ox06a5qi",
+       "id": "mxfu4yu7078yic",
        "type": "TEXT",
        "name": "30% off everything",
        "x": 100,
@@ -192,8 +192,8 @@
        "spans": []
       },
       {
-       "id": "mxfsl2ox06a7qe",
-       "type": "FRAME",
+       "id": "mxfu4yu707902g",
+       "type": "COMPONENT",
        "name": "Dates",
        "x": 100,
        "y": 840,
@@ -244,7 +244,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfsl2ox06a6eb",
+         "id": "mxfu4yu7078znh",
          "type": "TEXT",
          "name": "20 – 31 December",
          "x": 0,
@@ -302,15 +302,17 @@
          "maxLines": 0,
          "spans": [],
          "styleIds": {
-          "text": "smxfsl2ox06aor5"
+          "text": "smxfu4yu7079h6w"
          }
         }
-       ]
+       ],
+       "description": "",
+       "propertyDefs": {}
       }
      ]
     },
     {
-     "id": "mxfsl2ox06aeyw",
+     "id": "mxfu4yu70797b9",
      "type": "FRAME",
      "name": "Story 1080×1920",
      "x": 1200,
@@ -362,7 +364,7 @@
      "layoutGrids": [],
      "children": [
       {
-       "id": "mxfsl2ox06a9jv",
+       "id": "mxfu4yu70792qd",
        "type": "RECTANGLE",
        "name": "Photo",
        "x": 0,
@@ -412,7 +414,7 @@
        "cornerRadius": 0
       },
       {
-       "id": "mxfsl2ox06aa9r",
+       "id": "mxfu4yu70793gc",
        "type": "TEXT",
        "name": "New collection",
        "x": 80,
@@ -471,7 +473,7 @@
        "spans": []
       },
       {
-       "id": "mxfsl2ox06ab2n",
+       "id": "mxfu4yu70794v2",
        "type": "TEXT",
        "name": "Have a look now",
        "x": 80,
@@ -530,7 +532,7 @@
        "spans": []
       },
       {
-       "id": "mxfsl2ox06adeo",
+       "id": "mxfu4yu70796ve",
        "type": "FRAME",
        "name": "Swipe up",
        "x": 340,
@@ -582,7 +584,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfsl2ox06acs6",
+         "id": "mxfu4yu70795fe",
          "type": "TEXT",
          "name": "Shop now ↑",
          "x": 0,
@@ -640,10 +642,10 @@
          "maxLines": 0,
          "spans": [],
          "styleIds": {
-          "text": "smxfsl2ox06aor5"
+          "text": "smxfu4yu7079h6w"
          },
          "bound": {
-          "fills.0": "vmxfsl2ox06axs2"
+          "fills.0": "vmxfu4yu7079qp2"
          }
         }
        ]
@@ -651,7 +653,7 @@
      ]
     },
     {
-     "id": "mxfsl2ox06aics",
+     "id": "mxfu4yu7079bgc",
      "type": "FRAME",
      "name": "Banner 1500×500",
      "x": 0,
@@ -703,7 +705,7 @@
      "layoutGrids": [],
      "children": [
       {
-       "id": "mxfsl2ox06afri",
+       "id": "mxfu4yu70798zk",
        "type": "RECTANGLE",
        "name": "Band",
        "x": 0,
@@ -753,7 +755,7 @@
        "cornerRadius": 0
       },
       {
-       "id": "mxfsl2ox06ag56",
+       "id": "mxfu4yu70799b8",
        "type": "TEXT",
        "name": "Design tips every week",
        "x": 760,
@@ -811,11 +813,11 @@
        "maxLines": 0,
        "spans": [],
        "bound": {
-        "fills.0": "vmxfsl2ox06axs2"
+        "fills.0": "vmxfu4yu7079qp2"
        }
       },
       {
-       "id": "mxfsl2ox06ahit",
+       "id": "mxfu4yu7079ayr",
        "type": "TEXT",
        "name": "@studio",
        "x": 760,
@@ -873,20 +875,20 @@
        "maxLines": 0,
        "spans": [],
        "styleIds": {
-        "fill": "smxfsl2ox06amyy"
+        "fill": "smxfu4yu7079frs"
        }
       }
      ],
      "bound": {
-      "fills.0": "vmxfsl2ox06aw6h"
+      "fills.0": "vmxfu4yu7079p63"
      }
     }
    ],
    "flows": [
     {
-     "id": "fmxfsl2ox06b5hc",
+     "id": "fmxfu4yu7079zct",
      "name": "Posts",
-     "startId": "mxfsl2ox06a85x",
+     "startId": "mxfu4yu70791md",
      "description": ""
     }
    ],
@@ -899,8 +901,8 @@
  ],
  "images": {},
  "styles": {
-  "smxfsl2ox06ajgp": {
-   "id": "smxfsl2ox06ajgp",
+  "smxfu4yu7079c0v": {
+   "id": "smxfu4yu7079c0v",
    "type": "paint",
    "name": "Brand/Primary",
    "description": "",
@@ -913,8 +915,8 @@
     }
    ]
   },
-  "smxfsl2ox06akt1": {
-   "id": "smxfsl2ox06akt1",
+  "smxfu4yu7079d11": {
+   "id": "smxfu4yu7079d11",
    "type": "paint",
    "name": "Brand/Accent",
    "description": "",
@@ -927,8 +929,8 @@
     }
    ]
   },
-  "smxfsl2ox06al6m": {
-   "id": "smxfsl2ox06al6m",
+  "smxfu4yu7079egi": {
+   "id": "smxfu4yu7079egi",
    "type": "paint",
    "name": "Text/Primary",
    "description": "",
@@ -941,8 +943,8 @@
     }
    ]
   },
-  "smxfsl2ox06amyy": {
-   "id": "smxfsl2ox06amyy",
+  "smxfu4yu7079frs": {
+   "id": "smxfu4yu7079frs",
    "type": "paint",
    "name": "Text/Secondary",
    "description": "",
@@ -955,8 +957,8 @@
     }
    ]
   },
-  "smxfsl2ox06ankq": {
-   "id": "smxfsl2ox06ankq",
+  "smxfu4yu7079gkz": {
+   "id": "smxfu4yu7079gkz",
    "type": "paint",
    "name": "Surface/Background",
    "description": "",
@@ -969,8 +971,8 @@
     }
    ]
   },
-  "smxfsl2ox06aor5": {
-   "id": "smxfsl2ox06aor5",
+  "smxfu4yu7079h6w": {
+   "id": "smxfu4yu7079h6w",
    "type": "text",
    "name": "Heading/H1",
    "description": "",
@@ -992,8 +994,8 @@
     "textDecoration": "none"
    }
   },
-  "smxfsl2ox06apxn": {
-   "id": "smxfsl2ox06apxn",
+  "smxfu4yu7079ih9": {
+   "id": "smxfu4yu7079ih9",
    "type": "text",
    "name": "Heading/H2",
    "description": "",
@@ -1015,8 +1017,8 @@
     "textDecoration": "none"
    }
   },
-  "smxfsl2ox06aqtp": {
-   "id": "smxfsl2ox06aqtp",
+  "smxfu4yu7079jfi": {
+   "id": "smxfu4yu7079jfi",
    "type": "text",
    "name": "Body/Regular",
    "description": "",
@@ -1038,8 +1040,8 @@
     "textDecoration": "none"
    }
   },
-  "smxfsl2ox06argn": {
-   "id": "smxfsl2ox06argn",
+  "smxfu4yu7079k04": {
+   "id": "smxfu4yu7079k04",
    "type": "effect",
    "name": "Shadow/Card",
    "description": "",
@@ -1056,8 +1058,8 @@
     }
    ]
   },
-  "smxfsl2ox06astr": {
-   "id": "smxfsl2ox06astr",
+  "smxfu4yu7079lxt": {
+   "id": "smxfu4yu7079lxt",
    "type": "grid",
    "name": "Grid/12 columns",
    "description": "",
@@ -1077,101 +1079,101 @@
  "variables": {
   "collections": [
    {
-    "id": "cmxfsl2ox06avae",
+    "id": "cmxfu4yu7079o1t",
     "name": "Theme",
     "modes": [
      {
-      "id": "mmxfsl2ox06atgt",
+      "id": "mmxfu4yu7079mtx",
       "name": "Light"
      },
      {
-      "id": "mmxfsl2ox06aunu",
+      "id": "mmxfu4yu7079na8",
       "name": "Dark"
      }
     ],
-    "defaultModeId": "mmxfsl2ox06atgt"
+    "defaultModeId": "mmxfu4yu7079mtx"
    },
    {
-    "id": "cmxfsl2ox06b3nq",
+    "id": "cmxfu4yu7079w2e",
     "name": "Spacing",
     "modes": [
      {
-      "id": "mmxfsl2ox06b1hy",
+      "id": "mmxfu4yu7079uv4",
       "name": "Mobile"
      },
      {
-      "id": "mmxfsl2ox06b2h1",
+      "id": "mmxfu4yu7079vty",
       "name": "Desktop"
      }
     ],
-    "defaultModeId": "mmxfsl2ox06b1hy"
+    "defaultModeId": "mmxfu4yu7079uv4"
    }
   ],
   "vars": {
-   "vmxfsl2ox06aw6h": {
-    "id": "vmxfsl2ox06aw6h",
+   "vmxfu4yu7079p63": {
+    "id": "vmxfu4yu7079p63",
     "name": "color/background",
-    "collectionId": "cmxfsl2ox06avae",
+    "collectionId": "cmxfu4yu7079o1t",
     "type": "color",
     "description": "",
     "values": {
-     "mmxfsl2ox06atgt": "#FFFFFF",
-     "mmxfsl2ox06aunu": "#121212"
+     "mmxfu4yu7079mtx": "#FFFFFF",
+     "mmxfu4yu7079na8": "#121212"
     }
    },
-   "vmxfsl2ox06axs2": {
-    "id": "vmxfsl2ox06axs2",
+   "vmxfu4yu7079qp2": {
+    "id": "vmxfu4yu7079qp2",
     "name": "color/foreground",
-    "collectionId": "cmxfsl2ox06avae",
+    "collectionId": "cmxfu4yu7079o1t",
     "type": "color",
     "description": "",
     "values": {
-     "mmxfsl2ox06atgt": "#1E1E1E",
-     "mmxfsl2ox06aunu": "#F2F2F2"
+     "mmxfu4yu7079mtx": "#1E1E1E",
+     "mmxfu4yu7079na8": "#F2F2F2"
     }
    },
-   "vmxfsl2ox06ayhg": {
-    "id": "vmxfsl2ox06ayhg",
+   "vmxfu4yu7079r3e": {
+    "id": "vmxfu4yu7079r3e",
     "name": "color/primary",
-    "collectionId": "cmxfsl2ox06avae",
+    "collectionId": "cmxfu4yu7079o1t",
     "type": "color",
     "description": "",
     "values": {
-     "mmxfsl2ox06atgt": "#E2459A",
-     "mmxfsl2ox06aunu": "#E2459A"
+     "mmxfu4yu7079mtx": "#E2459A",
+     "mmxfu4yu7079na8": "#E2459A"
     }
    },
-   "vmxfsl2ox06azz4": {
-    "id": "vmxfsl2ox06azz4",
+   "vmxfu4yu7079sad": {
+    "id": "vmxfu4yu7079sad",
     "name": "radius/card",
-    "collectionId": "cmxfsl2ox06avae",
+    "collectionId": "cmxfu4yu7079o1t",
     "type": "number",
     "description": "",
     "values": {
-     "mmxfsl2ox06atgt": 16,
-     "mmxfsl2ox06aunu": 16
+     "mmxfu4yu7079mtx": 16,
+     "mmxfu4yu7079na8": 16
     }
    },
-   "vmxfsl2ox06b0gy": {
-    "id": "vmxfsl2ox06b0gy",
+   "vmxfu4yu7079ttf": {
+    "id": "vmxfu4yu7079ttf",
     "name": "spacing/medium",
-    "collectionId": "cmxfsl2ox06avae",
+    "collectionId": "cmxfu4yu7079o1t",
     "type": "number",
     "description": "",
     "values": {
-     "mmxfsl2ox06atgt": 16,
-     "mmxfsl2ox06aunu": 16
+     "mmxfu4yu7079mtx": 16,
+     "mmxfu4yu7079na8": 16
     }
    },
-   "vmxfsl2ox06b4gu": {
-    "id": "vmxfsl2ox06b4gu",
+   "vmxfu4yu7079x4c": {
+    "id": "vmxfu4yu7079x4c",
     "name": "space/page",
-    "collectionId": "cmxfsl2ox06b3nq",
+    "collectionId": "cmxfu4yu7079w2e",
     "type": "number",
     "description": "",
     "values": {
-     "mmxfsl2ox06b1hy": 16,
-     "mmxfsl2ox06b2h1": 80
+     "mmxfu4yu7079uv4": 16,
+     "mmxfu4yu7079vty": 80
     }
    }
   }
@@ -1180,7 +1182,7 @@
  "versions": [],
  "libraries": [],
  "meta": {
-  "created": "2026-12-09T07:13:52.353Z",
-  "modified": "2026-12-09T07:13:52.353Z"
+  "created": "2026-12-09T07:57:20.095Z",
+  "modified": "2026-12-09T07:57:20.095Z"
  }
 }

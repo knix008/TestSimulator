@@ -1,6 +1,6 @@
 // Sample designs of the start page: finished files to look at and play (prototype flows included).
 import { createComponent, createInstance } from '../design/components.js';
-import { childrenOf, walk } from '../design/model.js';
+import { childrenOf, components, walk } from '../design/model.js';
 import { addFlow, createInteraction, topFrames } from '../design/prototype.js';
 import { createCollection, createVariable } from '../design/variables.js';
 import { buildTemplate } from './templates.js';
@@ -25,7 +25,7 @@ const FIRST_SAMPLES = [
   { id: 'onboarding', group: 'more', icon: 'interaction', ko: ['온보딩 프로토타입', '스마트 애니메이트 3단계'], en: ['Onboarding prototype', 'Three steps with smart animate'] },
 ];
 
-/** The 40 samples, grouped as the start page shows them (samples-more.js holds the later 32). */
+/** The 48 samples (12 in each group), grouped as the start page shows them (samples-more.js holds the later 40). */
 export const SAMPLE_PROJECTS = SAMPLE_GROUPS.flatMap((g) => [...FIRST_SAMPLES, ...MORE_SAMPLE_PROJECTS].filter((s) => s.group === g.id));
 
 const words = (language) => (ko, en) => (language === 'ko' ? ko : en);
@@ -89,6 +89,27 @@ function furnish(doc, { primary = C.blue, accent = C.pink, dark = false, parts =
   }
   for (const name of parts) componentize(doc, name);
   componentizeRepeats(doc, language === 'ko' ? '항목' : 'Item');
+  if (!components(doc).length) componentizeAny(doc);
+}
+
+/**
+ * Every sample has at least one component: when nothing repeats three times, two matching siblings
+ * become a component and an instance, else the first part inside a screen becomes a component.
+ */
+function componentizeAny(doc) {
+  let pair = null;
+  walk(doc, (n) => {
+    if (pair) return;
+    const kids = childrenOf(n).filter((c) => c.type === 'FRAME' && childrenOf(c).length >= 2 && !c.interactions?.length);
+    const groups = new Map();
+    for (const c of kids) { const k = shape({ ...c, name: '' }); groups.set(k, [...(groups.get(k) ?? []), c]); }
+    const twins = [...groups.values()].find((list) => list.length >= 2);
+    if (twins) pair = { list: twins, parent: n };
+  });
+  if (pair) { toInstances(doc, pair.list, pair.list.map(() => pair.parent), pair.list[0].name.replace(/\s*\d+$/, '')); return; }
+  let single = null;
+  walk(doc, (n, parent) => { if (!single && parent && n.type === 'FRAME' && childrenOf(n).length && !n.interactions?.length) single = n; });
+  if (single) createComponent(doc, [single.id]);
 }
 
 /** The styles and variables brandStyles made, looked up by their names (null when a sample has others). */
@@ -131,7 +152,9 @@ function toInstances(doc, nodes, parents, componentName = null) {
   const main = createComponent(doc, [nodes[0].id]);
   if (!main) return;
   if (componentName) main.name = componentName;
-  const fields = ['name', 'characters', 'fills', 'strokes', 'fontWeight', 'visible', 'width', 'height'];
+  // Everything in which a twin's insides can differ from the main component's (place, corners, shadows …),
+  // so that the instances look exactly like the layers they replace.
+  const fields = ['name', 'characters', 'fills', 'strokes', 'strokeWeight', 'fontWeight', 'fontSize', 'visible', 'opacity', 'cornerRadius', 'effects', 'rotation', 'width', 'height', 'x', 'y'];
   for (let i = 1; i < nodes.length; i += 1) {
     const twin = nodes[i];
     const inst = createInstance(doc, main.id, { name: twin.name, x: twin.x, y: twin.y, width: twin.width, height: twin.height });
@@ -148,7 +171,7 @@ function toInstances(doc, nodes, parents, componentName = null) {
     };
     childrenOf(main).forEach((c, j) => diff(c, childrenOf(twin)[j]));
     const rootPatch = {};
-    for (const f of ['fills', 'strokes']) if (JSON.stringify(main[f]) !== JSON.stringify(twin[f])) rootPatch[f] = twin[f];
+    for (const f of ['fills', 'strokes', 'strokeWeight', 'opacity', 'cornerRadius', 'effects']) if (JSON.stringify(main[f]) !== JSON.stringify(twin[f])) rootPatch[f] = twin[f];
     if (twin.name !== main.name) rootPatch.name = twin.name;
     if (Object.keys(rootPatch).length) inst.overrides[''] = rootPatch;
     for (const key of ['constraints', 'layoutSizingH', 'layoutSizingV', 'layoutPositioning', 'interactions']) if (twin[key] !== undefined) inst[key] = twin[key];

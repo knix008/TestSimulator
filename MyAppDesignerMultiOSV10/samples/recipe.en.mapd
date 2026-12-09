@@ -1,16 +1,16 @@
 {
  "format": "myappdesigner",
  "version": 1,
- "id": "dmxfsl2h703zr7z",
+ "id": "dmxfu4yhz04jjbr",
  "name": "Recipes",
  "pages": [
   {
-   "id": "pmxfsl2h703ztk8",
+   "id": "pmxfu4yhz04jl1g",
    "name": "Recipes",
    "background": "#F5F5F5",
    "children": [
     {
-     "id": "mxfsl2h7040fng",
+     "id": "mxfu4yhz04k7dx",
      "type": "FRAME",
      "name": "Recipes",
      "x": 0,
@@ -62,7 +62,7 @@
      "layoutGrids": [],
      "children": [
       {
-       "id": "mxfsl2h7040etz",
+       "id": "mxfu4yhz04k6xs",
        "type": "FRAME",
        "name": "Status bar",
        "x": 0,
@@ -107,7 +107,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfsl2h7040b5m",
+         "id": "mxfu4yhz04k3z2",
          "type": "TEXT",
          "name": "Time",
          "x": 24,
@@ -165,11 +165,11 @@
          "maxLines": 0,
          "spans": [],
          "bound": {
-          "fills.0": "vmxfsl2h8041oos"
+          "fills.0": "vmxfu4yhz04lgac"
          }
         },
         {
-         "id": "mxfsl2h7040c7q",
+         "id": "mxfu4yhz04k43c",
          "type": "RECTANGLE",
          "name": "Battery",
          "x": 347,
@@ -207,7 +207,7 @@
          "cornerRadius": 3
         },
         {
-         "id": "mxfsl2h7040da0",
+         "id": "mxfu4yhz04k5h0",
          "type": "RECTANGLE",
          "name": "Signal",
          "x": 313,
@@ -247,7 +247,7 @@
        ]
       },
       {
-       "id": "mxfsl2h703zu1v",
+       "id": "mxfu4yhz04jmyt",
        "type": "TEXT",
        "name": "What's cooking?",
        "x": 24,
@@ -305,11 +305,11 @@
        "maxLines": 0,
        "spans": [],
        "bound": {
-        "fills.0": "vmxfsl2h8041oos"
+        "fills.0": "vmxfu4yhz04lgac"
        }
       },
       {
-       "id": "mxfsl2h703zyu2",
+       "id": "mxfu4yhz04jq84",
        "type": "FRAME",
        "name": "Tomato pasta",
        "x": 24,
@@ -356,7 +356,7 @@
        "exports": [],
        "interactions": [
         {
-         "id": "imxfsl2h70418xi",
+         "id": "imxfu4yhz04l0zz",
          "trigger": {
           "type": "click",
           "delay": 0,
@@ -365,7 +365,7 @@
          "actions": [
           {
            "type": "navigate",
-           "destinationId": "mxfsl2h70417n5",
+           "destinationId": "mxfu4yhz04kzo5",
            "transition": {
             "type": "smartAnimate",
             "direction": "left",
@@ -394,7 +394,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfsl2h703zv6m",
+         "id": "mxfu4yhz04jngy",
          "type": "RECTANGLE",
          "name": "Picture",
          "x": 0,
@@ -444,7 +444,7 @@
          "cornerRadius": 0
         },
         {
-         "id": "mxfsl2h703zw67",
+         "id": "mxfu4yhz04jorm",
          "type": "TEXT",
          "name": "Title",
          "x": 16,
@@ -502,11 +502,11 @@
          "maxLines": 0,
          "spans": [],
          "bound": {
-          "fills.0": "vmxfsl2h8041oos"
+          "fills.0": "vmxfu4yhz04lgac"
          }
         },
         {
-         "id": "mxfsl2h703zxp7",
+         "id": "mxfu4yhz04jpzt",
          "type": "TEXT",
          "name": "Caption",
          "x": 16,
@@ -564,16 +564,16 @@
          "maxLines": 0,
          "spans": [],
          "styleIds": {
-          "fill": "smxfsl2h8041dim"
+          "fill": "smxfu4yhz04l5f8"
          }
         }
        ],
        "styleIds": {
-        "effect": "smxfsl2h8041i3j"
+        "effect": "smxfu4yhz04layt"
        }
       },
       {
-       "id": "mxfsl2h70402du",
+       "id": "mxfu4yhz04juoq",
        "type": "FRAME",
        "name": "Salmon bowl",
        "x": 204,
@@ -636,7 +636,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfsl2h703zz2i",
+         "id": "mxfu4yhz04jrgm",
          "type": "RECTANGLE",
          "name": "Picture",
          "x": 0,
@@ -686,7 +686,7 @@
          "cornerRadius": 0
         },
         {
-         "id": "mxfsl2h70400h0",
+         "id": "mxfu4yhz04jsmo",
          "type": "TEXT",
          "name": "Title",
          "x": 16,
@@ -744,11 +744,11 @@
          "maxLines": 0,
          "spans": [],
          "bound": {
-          "fills.0": "vmxfsl2h8041oos"
+          "fills.0": "vmxfu4yhz04lgac"
          }
         },
         {
-         "id": "mxfsl2h7040152",
+         "id": "mxfu4yhz04jt1a",
          "type": "TEXT",
          "name": "Caption",
          "x": 16,
@@ -806,16 +806,16 @@
          "maxLines": 0,
          "spans": [],
          "styleIds": {
-          "fill": "smxfsl2h8041dim"
+          "fill": "smxfu4yhz04l5f8"
          }
         }
        ],
        "styleIds": {
-        "effect": "smxfsl2h8041i3j"
+        "effect": "smxfu4yhz04layt"
        }
       },
       {
-       "id": "mxfsl2h704067d",
+       "id": "mxfu4yhz04jy08",
        "type": "FRAME",
        "name": "Veggie curry",
        "x": 24,
@@ -878,7 +878,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfsl2h70403ua",
+         "id": "mxfu4yhz04jv40",
          "type": "RECTANGLE",
          "name": "Picture",
          "x": 0,
@@ -928,7 +928,7 @@
          "cornerRadius": 0
         },
         {
-         "id": "mxfsl2h70404s1",
+         "id": "mxfu4yhz04jw4y",
          "type": "TEXT",
          "name": "Title",
          "x": 16,
@@ -986,11 +986,11 @@
          "maxLines": 0,
          "spans": [],
          "bound": {
-          "fills.0": "vmxfsl2h8041oos"
+          "fills.0": "vmxfu4yhz04lgac"
          }
         },
         {
-         "id": "mxfsl2h70405m9",
+         "id": "mxfu4yhz04jxxo",
          "type": "TEXT",
          "name": "Caption",
          "x": 16,
@@ -1048,16 +1048,16 @@
          "maxLines": 0,
          "spans": [],
          "styleIds": {
-          "fill": "smxfsl2h8041dim"
+          "fill": "smxfu4yhz04l5f8"
          }
         }
        ],
        "styleIds": {
-        "effect": "smxfsl2h8041i3j"
+        "effect": "smxfu4yhz04layt"
        }
       },
       {
-       "id": "mxfsl2h7040ans",
+       "id": "mxfu4yhz04k2wk",
        "type": "FRAME",
        "name": "Pancakes",
        "x": 204,
@@ -1120,7 +1120,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfsl2h704072x",
+         "id": "mxfu4yhz04jzaa",
          "type": "RECTANGLE",
          "name": "Picture",
          "x": 0,
@@ -1170,7 +1170,7 @@
          "cornerRadius": 0
         },
         {
-         "id": "mxfsl2h70408og",
+         "id": "mxfu4yhz04k0g3",
          "type": "TEXT",
          "name": "Title",
          "x": 16,
@@ -1228,11 +1228,11 @@
          "maxLines": 0,
          "spans": [],
          "bound": {
-          "fills.0": "vmxfsl2h8041oos"
+          "fills.0": "vmxfu4yhz04lgac"
          }
         },
         {
-         "id": "mxfsl2h704090m",
+         "id": "mxfu4yhz04k13h",
          "type": "TEXT",
          "name": "Caption",
          "x": 16,
@@ -1290,21 +1290,21 @@
          "maxLines": 0,
          "spans": [],
          "styleIds": {
-          "fill": "smxfsl2h8041dim"
+          "fill": "smxfu4yhz04l5f8"
          }
         }
        ],
        "styleIds": {
-        "effect": "smxfsl2h8041i3j"
+        "effect": "smxfu4yhz04layt"
        }
       }
      ],
      "bound": {
-      "fills.0": "vmxfsl2h8041n3g"
+      "fills.0": "vmxfu4yhz04lfix"
      }
     },
     {
-     "id": "mxfsl2h70417n5",
+     "id": "mxfu4yhz04kzo5",
      "type": "FRAME",
      "name": "Tomato pasta",
      "x": 473,
@@ -1356,7 +1356,7 @@
      "layoutGrids": [],
      "children": [
       {
-       "id": "mxfsl2h704169e",
+       "id": "mxfu4yhz04kyox",
        "type": "FRAME",
        "name": "Status bar",
        "x": 0,
@@ -1401,7 +1401,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfsl2h70413cj",
+         "id": "mxfu4yhz04kvwn",
          "type": "TEXT",
          "name": "Time",
          "x": 24,
@@ -1459,11 +1459,11 @@
          "maxLines": 0,
          "spans": [],
          "bound": {
-          "fills.0": "vmxfsl2h8041oos"
+          "fills.0": "vmxfu4yhz04lgac"
          }
         },
         {
-         "id": "mxfsl2h70414kz",
+         "id": "mxfu4yhz04kw5p",
          "type": "RECTANGLE",
          "name": "Battery",
          "x": 347,
@@ -1501,7 +1501,7 @@
          "cornerRadius": 3
         },
         {
-         "id": "mxfsl2h70415st",
+         "id": "mxfu4yhz04kxfq",
          "type": "RECTANGLE",
          "name": "Signal",
          "x": 313,
@@ -1541,7 +1541,7 @@
        ]
       },
       {
-       "id": "mxfsl2h7040gmy",
+       "id": "mxfu4yhz04k8p4",
        "type": "RECTANGLE",
        "name": "Photo",
        "x": 0,
@@ -1591,7 +1591,7 @@
        "cornerRadius": 0
       },
       {
-       "id": "mxfsl2h7040khm",
+       "id": "mxfu4yhz04kced",
        "type": "FRAME",
        "name": "Back",
        "x": 16,
@@ -1627,7 +1627,7 @@
        "exports": [],
        "interactions": [
         {
-         "id": "imxfsl2h7040lmw",
+         "id": "imxfu4yhz04kdl4",
          "trigger": {
           "type": "click",
           "delay": 0,
@@ -1665,7 +1665,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfsl2h7040jfq",
+         "id": "mxfu4yhz04kbjo",
          "type": "FRAME",
          "name": "Icon",
          "x": 8,
@@ -1710,7 +1710,7 @@
          "layoutGrids": [],
          "children": [
           {
-           "id": "mxfsl2h7040hwt",
+           "id": "mxfu4yhz04k9nk",
            "type": "RECTANGLE",
            "name": "Shape",
            "x": 2.88,
@@ -1748,7 +1748,7 @@
            "cornerRadius": 5.28
           },
           {
-           "id": "mxfsl2h7040i5w",
+           "id": "mxfu4yhz04kawq",
            "type": "ELLIPSE",
            "name": "Dot",
            "x": 9.120000000000001,
@@ -1794,7 +1794,7 @@
        ]
       },
       {
-       "id": "mxfsl2h7040mgh",
+       "id": "mxfu4yhz04kebu",
        "type": "TEXT",
        "name": "Tomato pasta",
        "x": 24,
@@ -1852,11 +1852,11 @@
        "maxLines": 0,
        "spans": [],
        "bound": {
-        "fills.0": "vmxfsl2h8041oos"
+        "fills.0": "vmxfu4yhz04lgac"
        }
       },
       {
-       "id": "mxfsl2h7040ohc",
+       "id": "mxfu4yhz04kgnf",
        "type": "FRAME",
        "name": "25 min",
        "x": 24,
@@ -1908,7 +1908,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfsl2h7040ns2",
+         "id": "mxfu4yhz04kf4i",
          "type": "TEXT",
          "name": "Label",
          "x": 0,
@@ -1971,7 +1971,7 @@
        "layoutSizingV": "hug"
       },
       {
-       "id": "mxfsl2h7040qgr",
+       "id": "mxfu4yhz04ki0u",
        "type": "FRAME",
        "name": "Serves 2",
        "x": 120,
@@ -2023,7 +2023,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfsl2h7040ph2",
+         "id": "mxfu4yhz04khin",
          "type": "TEXT",
          "name": "Label",
          "x": 0,
@@ -2086,7 +2086,7 @@
        "layoutSizingV": "hug"
       },
       {
-       "id": "mxfsl2h7040sqc",
+       "id": "mxfu4yhz04kkce",
        "type": "FRAME",
        "name": "Easy",
        "x": 216,
@@ -2138,7 +2138,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfsl2h7040rj8",
+         "id": "mxfu4yhz04kjk0",
          "type": "TEXT",
          "name": "Label",
          "x": 0,
@@ -2201,7 +2201,7 @@
        "layoutSizingV": "hug"
       },
       {
-       "id": "mxfsl2h7040tes",
+       "id": "mxfu4yhz04kl4g",
        "type": "TEXT",
        "name": "Method",
        "x": 24,
@@ -2259,11 +2259,11 @@
        "maxLines": 0,
        "spans": [],
        "bound": {
-        "fills.0": "vmxfsl2h8041oos"
+        "fills.0": "vmxfu4yhz04lgac"
        }
       },
       {
-       "id": "mxfsl2h7040w6x",
+       "id": "mxfu4yhz04kof3",
        "type": "COMPONENT",
        "name": "Step",
        "x": 24,
@@ -2315,7 +2315,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfsl2h7040uzk",
+         "id": "mxfu4yhz04kmmp",
          "type": "ELLIPSE",
          "name": "Number",
          "x": 0,
@@ -2356,11 +2356,11 @@
           "inner": 0
          },
          "styleIds": {
-          "fill": "smxfsl2h8041aj8"
+          "fill": "smxfu4yhz04l2yd"
          }
         },
         {
-         "id": "mxfsl2h7040vu8",
+         "id": "mxfu4yhz04knqy",
          "type": "TEXT",
          "name": "Text",
          "x": 0,
@@ -2418,7 +2418,7 @@
          "maxLines": 0,
          "spans": [],
          "bound": {
-          "fills.0": "vmxfsl2h8041oos"
+          "fills.0": "vmxfu4yhz04lgac"
          }
         }
        ],
@@ -2428,7 +2428,7 @@
        "propertyDefs": {}
       },
       {
-       "id": "mxfsl2h8041x5b",
+       "id": "mxfu4yhz04lpuq",
        "type": "INSTANCE",
        "name": "Step 2",
        "x": 24,
@@ -2456,9 +2456,9 @@
        },
        "exports": [],
        "interactions": [],
-       "mainId": "mxfsl2h7040w6x",
+       "mainId": "mxfu4yhz04kof3",
        "overrides": {
-        "mxfsl2h7040vu8": {
+        "mxfu4yhz04knqy": {
          "characters": "Fry the garlic and tomatoes."
         },
         "": {
@@ -2470,7 +2470,7 @@
        "layoutSizingV": "fixed"
       },
       {
-       "id": "mxfsl2h8041y0h",
+       "id": "mxfu4yhz04lq14",
        "type": "INSTANCE",
        "name": "Step 3",
        "x": 24,
@@ -2498,9 +2498,9 @@
        },
        "exports": [],
        "interactions": [],
-       "mainId": "mxfsl2h7040w6x",
+       "mainId": "mxfu4yhz04kof3",
        "overrides": {
-        "mxfsl2h7040vu8": {
+        "mxfu4yhz04knqy": {
          "characters": "Toss the pasta in the sauce and add basil."
         },
         "": {
@@ -2513,15 +2513,15 @@
       }
      ],
      "bound": {
-      "fills.0": "vmxfsl2h8041n3g"
+      "fills.0": "vmxfu4yhz04lfix"
      }
     }
    ],
    "flows": [
     {
-     "id": "fmxfsl2h70419w2",
+     "id": "fmxfu4yhz04l153",
      "name": "Cook",
-     "startId": "mxfsl2h7040fng",
+     "startId": "mxfu4yhz04k7dx",
      "description": ""
     }
    ],
@@ -2534,8 +2534,8 @@
  ],
  "images": {},
  "styles": {
-  "smxfsl2h8041aj8": {
-   "id": "smxfsl2h8041aj8",
+  "smxfu4yhz04l2yd": {
+   "id": "smxfu4yhz04l2yd",
    "type": "paint",
    "name": "Brand/Primary",
    "description": "",
@@ -2548,8 +2548,8 @@
     }
    ]
   },
-  "smxfsl2h8041b1i": {
-   "id": "smxfsl2h8041b1i",
+  "smxfu4yhz04l3i1": {
+   "id": "smxfu4yhz04l3i1",
    "type": "paint",
    "name": "Brand/Accent",
    "description": "",
@@ -2562,8 +2562,8 @@
     }
    ]
   },
-  "smxfsl2h8041cs5": {
-   "id": "smxfsl2h8041cs5",
+  "smxfu4yhz04l4zj": {
+   "id": "smxfu4yhz04l4zj",
    "type": "paint",
    "name": "Text/Primary",
    "description": "",
@@ -2576,8 +2576,8 @@
     }
    ]
   },
-  "smxfsl2h8041dim": {
-   "id": "smxfsl2h8041dim",
+  "smxfu4yhz04l5f8": {
+   "id": "smxfu4yhz04l5f8",
    "type": "paint",
    "name": "Text/Secondary",
    "description": "",
@@ -2590,8 +2590,8 @@
     }
    ]
   },
-  "smxfsl2h8041eil": {
-   "id": "smxfsl2h8041eil",
+  "smxfu4yhz04l6ok": {
+   "id": "smxfu4yhz04l6ok",
    "type": "paint",
    "name": "Surface/Background",
    "description": "",
@@ -2604,8 +2604,8 @@
     }
    ]
   },
-  "smxfsl2h8041fqv": {
-   "id": "smxfsl2h8041fqv",
+  "smxfu4yhz04l7lh": {
+   "id": "smxfu4yhz04l7lh",
    "type": "text",
    "name": "Heading/H1",
    "description": "",
@@ -2627,8 +2627,8 @@
     "textDecoration": "none"
    }
   },
-  "smxfsl2h8041gi7": {
-   "id": "smxfsl2h8041gi7",
+  "smxfu4yhz04l8cz": {
+   "id": "smxfu4yhz04l8cz",
    "type": "text",
    "name": "Heading/H2",
    "description": "",
@@ -2650,8 +2650,8 @@
     "textDecoration": "none"
    }
   },
-  "smxfsl2h8041h3p": {
-   "id": "smxfsl2h8041h3p",
+  "smxfu4yhz04l96y": {
+   "id": "smxfu4yhz04l96y",
    "type": "text",
    "name": "Body/Regular",
    "description": "",
@@ -2673,8 +2673,8 @@
     "textDecoration": "none"
    }
   },
-  "smxfsl2h8041i3j": {
-   "id": "smxfsl2h8041i3j",
+  "smxfu4yhz04layt": {
+   "id": "smxfu4yhz04layt",
    "type": "effect",
    "name": "Shadow/Card",
    "description": "",
@@ -2691,8 +2691,8 @@
     }
    ]
   },
-  "smxfsl2h8041jdx": {
-   "id": "smxfsl2h8041jdx",
+  "smxfu4yhz04lb2m": {
+   "id": "smxfu4yhz04lb2m",
    "type": "grid",
    "name": "Grid/12 columns",
    "description": "",
@@ -2712,101 +2712,101 @@
  "variables": {
   "collections": [
    {
-    "id": "cmxfsl2h8041mq9",
+    "id": "cmxfu4yhz04let7",
     "name": "Theme",
     "modes": [
      {
-      "id": "mmxfsl2h8041kf0",
+      "id": "mmxfu4yhz04lcng",
       "name": "Light"
      },
      {
-      "id": "mmxfsl2h8041lm2",
+      "id": "mmxfu4yhz04ld2l",
       "name": "Dark"
      }
     ],
-    "defaultModeId": "mmxfsl2h8041kf0"
+    "defaultModeId": "mmxfu4yhz04lcng"
    },
    {
-    "id": "cmxfsl2h8041uxp",
+    "id": "cmxfu4yhz04lmmh",
     "name": "Spacing",
     "modes": [
      {
-      "id": "mmxfsl2h8041sfj",
+      "id": "mmxfu4yhz04lkwo",
       "name": "Mobile"
      },
      {
-      "id": "mmxfsl2h8041tgh",
+      "id": "mmxfu4yhz04llo1",
       "name": "Desktop"
      }
     ],
-    "defaultModeId": "mmxfsl2h8041sfj"
+    "defaultModeId": "mmxfu4yhz04lkwo"
    }
   ],
   "vars": {
-   "vmxfsl2h8041n3g": {
-    "id": "vmxfsl2h8041n3g",
+   "vmxfu4yhz04lfix": {
+    "id": "vmxfu4yhz04lfix",
     "name": "color/background",
-    "collectionId": "cmxfsl2h8041mq9",
+    "collectionId": "cmxfu4yhz04let7",
     "type": "color",
     "description": "",
     "values": {
-     "mmxfsl2h8041kf0": "#FFFFFF",
-     "mmxfsl2h8041lm2": "#121212"
+     "mmxfu4yhz04lcng": "#FFFFFF",
+     "mmxfu4yhz04ld2l": "#121212"
     }
    },
-   "vmxfsl2h8041oos": {
-    "id": "vmxfsl2h8041oos",
+   "vmxfu4yhz04lgac": {
+    "id": "vmxfu4yhz04lgac",
     "name": "color/foreground",
-    "collectionId": "cmxfsl2h8041mq9",
+    "collectionId": "cmxfu4yhz04let7",
     "type": "color",
     "description": "",
     "values": {
-     "mmxfsl2h8041kf0": "#1E1E1E",
-     "mmxfsl2h8041lm2": "#F2F2F2"
+     "mmxfu4yhz04lcng": "#1E1E1E",
+     "mmxfu4yhz04ld2l": "#F2F2F2"
     }
    },
-   "vmxfsl2h8041ppa": {
-    "id": "vmxfsl2h8041ppa",
+   "vmxfu4yhz04lhlq": {
+    "id": "vmxfu4yhz04lhlq",
     "name": "color/primary",
-    "collectionId": "cmxfsl2h8041mq9",
+    "collectionId": "cmxfu4yhz04let7",
     "type": "color",
     "description": "",
     "values": {
-     "mmxfsl2h8041kf0": "#FF7A45",
-     "mmxfsl2h8041lm2": "#FF7A45"
+     "mmxfu4yhz04lcng": "#FF7A45",
+     "mmxfu4yhz04ld2l": "#FF7A45"
     }
    },
-   "vmxfsl2h8041qpf": {
-    "id": "vmxfsl2h8041qpf",
+   "vmxfu4yhz04li8a": {
+    "id": "vmxfu4yhz04li8a",
     "name": "radius/card",
-    "collectionId": "cmxfsl2h8041mq9",
+    "collectionId": "cmxfu4yhz04let7",
     "type": "number",
     "description": "",
     "values": {
-     "mmxfsl2h8041kf0": 16,
-     "mmxfsl2h8041lm2": 16
+     "mmxfu4yhz04lcng": 16,
+     "mmxfu4yhz04ld2l": 16
     }
    },
-   "vmxfsl2h8041rzm": {
-    "id": "vmxfsl2h8041rzm",
+   "vmxfu4yhz04lj8w": {
+    "id": "vmxfu4yhz04lj8w",
     "name": "spacing/medium",
-    "collectionId": "cmxfsl2h8041mq9",
+    "collectionId": "cmxfu4yhz04let7",
     "type": "number",
     "description": "",
     "values": {
-     "mmxfsl2h8041kf0": 16,
-     "mmxfsl2h8041lm2": 16
+     "mmxfu4yhz04lcng": 16,
+     "mmxfu4yhz04ld2l": 16
     }
    },
-   "vmxfsl2h8041v53": {
-    "id": "vmxfsl2h8041v53",
+   "vmxfu4yhz04ln5o": {
+    "id": "vmxfu4yhz04ln5o",
     "name": "space/page",
-    "collectionId": "cmxfsl2h8041uxp",
+    "collectionId": "cmxfu4yhz04lmmh",
     "type": "number",
     "description": "",
     "values": {
-     "mmxfsl2h8041sfj": 16,
-     "mmxfsl2h8041tgh": 80
+     "mmxfu4yhz04lkwo": 16,
+     "mmxfu4yhz04llo1": 80
     }
    }
   }
@@ -2815,7 +2815,7 @@
  "versions": [],
  "libraries": [],
  "meta": {
-  "created": "2026-12-09T07:13:52.075Z",
-  "modified": "2026-12-09T07:13:52.076Z"
+  "created": "2026-12-09T07:57:19.655Z",
+  "modified": "2026-12-09T07:57:19.655Z"
  }
 }

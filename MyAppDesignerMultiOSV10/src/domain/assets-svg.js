@@ -42,12 +42,16 @@ export const SVG_ARROWS = [
   ['zigzag', 'Zigzag arrow', '지그재그 화살표', arrow('M4 50 L30 14 L52 46 L84 10 M66 10 H84 V28')],
   ['circular', 'Circular arrow', '순환 화살표', svg(100, 100, '<path d="M82 50 A32 32 0 1 1 72 26 M74 6 V28 H52" fill="none" stroke="#1E1E1E" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>')],
   ['elbow', 'Elbow connector', '꺾인 연결선', arrow('M6 8 H50 V52 H90 M76 40 L90 52 L76 64')],
-  ['dashed', 'Dashed arrow', '점선 화살표', svg(100, 60, '<path d="M6 30 H90" fill="none" stroke="#1E1E1E" stroke-width="4" stroke-dasharray="8 6"/><path d="M74 14 L92 30 L74 46" fill="none" stroke="#1E1E1E" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>')],
+  ['dashedHead', 'Dashed arrow', '점선 화살표', svg(100, 60, '<path d="M6 30 H90" fill="none" stroke="#1E1E1E" stroke-width="4" stroke-dasharray="8 6"/><path d="M74 14 L92 30 L74 46" fill="none" stroke="#1E1E1E" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>')],
   ['block', 'Block arrow', '블록 화살표', solidArrow('M4 20 H60 V4 L96 30 L60 56 V40 H4 Z')],
   ['blockBoth', 'Block double arrow', '양방향 블록 화살표', solidArrow('M4 30 L30 4 V18 H70 V4 L96 30 L70 56 V42 H30 V56 Z', '#7B4DFF')],
   ['chevron', 'Chevron', '셰브론', solidArrow('M4 4 H66 L96 30 L66 56 H4 L34 30 Z', '#1FAA6B')],
   ['pentArrow', 'Process step', '프로세스 단계', solidArrow('M4 4 H74 L96 30 L74 56 H4 Z', '#FF7A45')],
   ['triangleRight', 'Play triangle', '재생 삼각형', solidArrow('M30 4 L82 30 L30 56 Z', '#E5484D')],
+  ['upRight', 'Arrow up right', '오른쪽 위 화살표', svg(100, 100, '<path d="M14 86 L86 14 M44 14 H86 V56" fill="none" stroke="#1E1E1E" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>')],
+  ['downRight', 'Arrow down right', '오른쪽 아래 화살표', svg(100, 100, '<path d="M14 14 L86 86 M86 44 V86 H44" fill="none" stroke="#1E1E1E" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>')],
+  ['blockUp', 'Block arrow up', '위쪽 블록 화살표', svg(60, 100, '<path d="M30 4 L56 40 H40 V96 H20 V40 H4 Z" fill="#12A4B5"/>')],
+  ['swap', 'Swap arrows', '교환 화살표', arrow('M8 18 H90 M74 4 L90 18 L74 32 M92 44 H10 M26 30 L10 44 L26 58')],
 ];
 
 export const SVG_ILLUSTRATIONS = [

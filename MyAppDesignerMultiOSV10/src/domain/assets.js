@@ -50,7 +50,9 @@ const ICON_SKIP = /^(anim|recentDir)/;
 const iconSvg = (name, color = '#1E1E1E') => `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${iconMarkup(name).replace(/currentColor/g, color)}</svg>`;
 const words = (id) => id.replace(/([a-z])([A-Z0-9])/g, '$1 $2').replace(/^./, (c) => c.toUpperCase());
 let iconCache = null;
-const ICONS = () => (iconCache ??= ICON_NAMES.filter((n) => !ICON_SKIP.test(n) && !iconMarkup(n).includes('<text')).map((n) => ({ id: `icon:${n}`, name: words(n), ko: words(n), svg: iconSvg(n), icon: true })));
+// Whole rows of the six-column icon grid (insertpanel ASSET_COLUMNS): the last few icons are left out.
+const ICONS = () => (iconCache ??= ((list) => list.slice(0, list.length - (list.length % 6)))(ICON_NAMES.filter((n) => !ICON_SKIP.test(n) && !iconMarkup(n).includes('<text')))
+  .map((n) => ({ id: `icon:${n}`, name: words(n), ko: words(n), svg: iconSvg(n), icon: true })));
 
 // ───────── emoji: one text layer each
 
@@ -62,6 +64,7 @@ const EMOJI = [
   ['☀️', 'Sun', '해'], ['🌙', 'Moon', '달'], ['🌧️', 'Rain', '비'], ['❄️', 'Snow', '눈'], ['🌈', 'Rainbow', '무지개'], ['🌸', 'Blossom', '꽃'], ['🌳', 'Tree', '나무'], ['🍀', 'Clover', '클로버'],
   ['🍕', 'Pizza', '피자'], ['☕', 'Coffee', '커피'], ['🍎', 'Apple', '사과'], ['🍔', 'Burger', '버거'], ['🐶', 'Dog', '강아지'], ['🐱', 'Cat', '고양이'], ['🐼', 'Panda', '판다'], ['🦄', 'Unicorn', '유니콘'],
   ['✅', 'Done', '완료'], ['❌', 'Cross', '취소'], ['⚠️', 'Warning', '경고'], ['❓', 'Question', '물음표'], ['🔒', 'Locked', '잠금'], ['🔔', 'Bell', '종'], ['📅', 'Calendar', '달력'], ['⏰', 'Alarm', '알람'],
+  ['😊', 'Blush', '미소'], ['🤩', 'Star-struck', '감탄'], ['🎂', 'Cake', '케이크'], ['✈️', 'Plane', '비행기'],
 ];
 const EMOJIS = EMOJI.map(([ch, name, ko], i) => node(`emoji:${i}`, name, ko, () => text(ch, 0, 0, { size: 48, name: `${name} emoji`, font: 'Segoe UI Emoji' })));
 
@@ -125,6 +128,10 @@ const UI = [
   node('ui:steps', 'Steps', '단계 표시', () => hstack('Steps', [1, 2, 3].flatMap((n, i) => [frame(`Step ${n}`, 0, 0, 28, 28, { fill: n <= 2 ? C.blue : C.soft, radius: 14, layout: 'horizontal', align: 'center', counter: 'center' }, [text(String(n), 0, 0, { size: 13, weight: 700, color: n <= 2 ? C.white : C.grey, name: 'Number' })]), i < 2 ? rect('Bar', 0, 0, 48, 3, n < 2 ? C.blue : '#D0D3D9', { radius: 2 }) : null]).filter(Boolean), { gap: 6 })),
   node('ui:rating', 'Rating', '별점', () => hstack('Rating', Array.from({ length: 5 }, (_, i) => star(`Star ${i + 1}`, 0, 0, 22, 22, i < 4 ? C.yellow : '#D0D3D9')), { gap: 4 })),
   node('ui:divider', 'Divider', '구분선', () => line('Divider', 0, 0, 320, C.line)),
+  node('ui:accordion', 'Accordion', '접는 목록', () => vstack('Accordion', 320, [['Shipping', true], ['Returns', false], ['Warranty', false]].map(([l, open]) => fillW(frame(l, 0, 0, 288, open ? 72 : 36, { fill: null, layout: 'vertical', gap: 6, layoutSizingV: 'hug' }, [
+    fillW(frame('Header', 0, 0, 288, 24, { fill: null, layout: 'horizontal', align: 'spaceBetween', counter: 'center' }, [text(l, 0, 0, { size: 14, weight: 600, name: 'Title' }), text(open ? '−' : '+', 0, 0, { size: 16, color: C.grey, name: 'Icon' })])),
+    ...(open ? [fillW(text('Free delivery on orders over $50.', 0, 0, { size: 13, color: C.dim, w: 288, name: 'Text' }))] : []),
+  ]))), { gap: 10 })),
   node('ui:skeleton', 'Skeleton', '로딩 자리', () => vstack('Skeleton', 280, [rect('Line', 0, 0, 248, 14, '#E8EAEE', { radius: 7 }), rect('Line', 0, 0, 200, 14, '#E8EAEE', { radius: 7 }), rect('Line', 0, 0, 140, 14, '#E8EAEE', { radius: 7 })], { gap: 10 })),
 ];
 
@@ -140,6 +147,15 @@ const MOBILE = [
   node('mobile:list', 'Settings list', '설정 목록', () => frame('Settings list', 0, 0, 393, 200, { fill: C.white, layout: 'vertical', gap: 0, layoutSizingV: 'hug' }, ['Notifications', 'Privacy', 'Appearance', 'Help'].map((l) => fillW(frame(l, 0, 0, 393, 50, { fill: C.white, stroke: null, layout: 'horizontal', pad: { t: 0, r: 20, b: 0, l: 20 }, align: 'spaceBetween', counter: 'center' }, [text(l, 0, 0, { size: 16, name: 'Label' }), text('›', 0, 0, { size: 18, color: C.grey, name: 'Chevron' })]))))),
   node('mobile:sheet', 'Bottom sheet', '바텀 시트', () => frame('Bottom sheet', 0, 0, 393, 260, { fill: C.white, radius: 20, shadow: true, layout: 'vertical', gap: 14, pad: { t: 10, r: 20, b: 24, l: 20 }, counter: 'center' }, [rect('Grabber', 0, 0, 40, 5, '#D0D3D9', { radius: 3 }), text('Share to', 0, 0, { size: 18, weight: 700, name: 'Title' }), hstack('Targets', ['Mail', 'Chat', 'Copy', 'More'].map((l, i) => frame(l, 0, 0, 64, 80, { fill: null, layout: 'vertical', gap: 6, counter: 'center' }, [ellipse('Icon', 0, 0, 52, 52, [C.blue, C.green, C.orange, C.grey][i]), text(l, 0, 0, { size: 12, name: 'Label' })])), { gap: 18 })])),
   node('mobile:keyboard', 'Keyboard', '키보드', () => frame('Keyboard', 0, 0, 393, 216, { fill: '#D1D4DA', layout: 'vertical', gap: 10, pad: { t: 10, r: 4, b: 10, l: 4 } }, ['QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM'].map((row) => fillW(frame(`Row ${row[0]}`, 0, 0, 385, 42, { fill: null, layout: 'horizontal', gap: 6, align: 'center' }, [...row].map((k) => frame(k, 0, 0, 33, 42, { fill: C.white, radius: 5, layout: 'horizontal', align: 'center', counter: 'center' }, [text(k, 0, 0, { size: 18, name: 'Key' })]))))))),
+  node('mobile:chatBubbles', 'Chat bubbles', '대화 말풍선', () => frame('Chat bubbles', 0, 0, 393, 180, { fill: C.white, layout: 'vertical', gap: 10, pad: 16, layoutSizingV: 'hug' }, [
+    frame('Incoming', 0, 0, 220, 40, { fill: C.soft, radius: 18, layout: 'horizontal', pad: { t: 10, r: 14, b: 10, l: 14 }, layoutSizingH: 'hug', layoutSizingV: 'hug' }, [text('Are we still on for lunch?', 0, 0, { size: 14, name: 'Text' })]),
+    fillW(frame('Outgoing row', 0, 0, 361, 40, { fill: null, layout: 'horizontal', align: 'max', layoutSizingV: 'hug' }, [frame('Outgoing', 0, 0, 180, 40, { fill: C.blue, radius: 18, layout: 'horizontal', pad: { t: 10, r: 14, b: 10, l: 14 }, layoutSizingH: 'hug', layoutSizingV: 'hug' }, [text('Yes! See you at 12', 0, 0, { size: 14, color: C.white, name: 'Text' })])])),
+    frame('Incoming', 0, 0, 120, 40, { fill: C.soft, radius: 18, layout: 'horizontal', pad: { t: 10, r: 14, b: 10, l: 14 }, layoutSizingH: 'hug', layoutSizingV: 'hug' }, [text('Great 👍', 0, 0, { size: 14, name: 'Text' })]),
+  ])),
+  node('mobile:actionSheet', 'Action sheet', '동작 시트', () => frame('Action sheet', 0, 0, 393, 230, { fill: '#F2F3F5', layout: 'vertical', gap: 8, pad: 10, layoutSizingV: 'hug' }, [
+    fillW(frame('Actions', 0, 0, 373, 150, { fill: C.white, radius: 14, layout: 'vertical', gap: 0, layoutSizingV: 'hug' }, ['Share', 'Copy link', 'Delete'].map((l, i) => fillW(frame(l, 0, 0, 373, 50, { fill: null, layout: 'horizontal', align: 'center', counter: 'center' }, [text(l, 0, 0, { size: 17, color: i === 2 ? C.red : C.blue, name: 'Label' })]))))),
+    fillW(frame('Cancel', 0, 0, 373, 54, { fill: C.white, radius: 14, layout: 'horizontal', align: 'center', counter: 'center' }, [text('Cancel', 0, 0, { size: 17, weight: 700, color: C.blue, name: 'Label' })])),
+  ])),
   node('mobile:onboarding', 'Onboarding', '온보딩', () => frame('Onboarding', 0, 0, 393, 360, { fill: C.white, layout: 'vertical', gap: 16, pad: 28, counter: 'center' }, [ellipse('Picture', 0, 0, 160, 160, gradient(C.blue, C.violet)), text('Plan your week', 0, 0, { size: 24, weight: 800, name: 'Title' }), text('Everything in one place.', 0, 0, { size: 15, color: C.grey, name: 'Text' }), hstack('Dots', [ellipse('Dot', 0, 0, 8, 8, C.blue), ellipse('Dot', 0, 0, 8, 8, '#D0D3D9'), ellipse('Dot', 0, 0, 8, 8, '#D0D3D9')])])),
 ];
 
@@ -155,6 +171,11 @@ const WEB = [
   node('web:form', 'Sign-up form', '가입 양식', () => vstack('Sign-up form', 360, [text('Create an account', 0, 0, { size: 22, weight: 800, name: 'Title' }), fillW(input('Name', 0, 0, 312)), fillW(input('Email', 0, 0, 312)), fillW(input('Password', 0, 0, 312)), fillW(button('Sign up', 0, 0, { name: 'Submit' }))], { pad: 24, radius: 16, shadow: true, stroke: null })),
   node('web:table', 'Table', '표', () => frame('Table', 0, 0, 560, 200, { fill: C.white, stroke: C.line, radius: 8, layout: 'vertical', gap: 0, layoutSizingV: 'hug' }, [['Name', 'Role', 'Status'], ['Ana', 'Designer', 'Active'], ['Ben', 'Engineer', 'Away'], ['Cho', 'Manager', 'Active']].map((cells, r) => fillW(frame(`Row ${r + 1}`, 0, 0, 560, 44, { fill: r === 0 ? C.soft : C.white, layout: 'horizontal', gap: 0, pad: { t: 0, r: 16, b: 0, l: 16 }, counter: 'center' }, cells.map((c) => sized(text(c, 0, 0, { size: 14, weight: r === 0 ? 700 : 400, w: 176, name: c }), { layoutSizingH: 'fill' }))))))),
   node('web:footer', 'Footer', '바닥글', () => frame('Footer', 0, 0, 1200, 160, { fill: C.ink, layout: 'horizontal', gap: 80, pad: 40 }, [text('Brand', 0, 0, { size: 20, weight: 800, color: C.white, name: 'Logo' }), ...[['Product', 'Features', 'Pricing'], ['Company', 'About', 'Careers'], ['Help', 'Docs', 'Contact']].map(([h, ...ls]) => frame(h, 0, 0, 140, 80, { fill: null, layout: 'vertical', gap: 8, layoutSizingV: 'hug' }, [text(h, 0, 0, { size: 14, weight: 700, color: C.white, name: 'Heading' }), ...ls.map((l) => text(l, 0, 0, { size: 13, color: '#A8ADB7', name: l }))]))])),
+  node('web:faq', 'FAQ', '자주 묻는 질문', () => vstack('FAQ', 640, [text('Frequently asked questions', 0, 0, { size: 24, weight: 800, name: 'Title' }), ...[['Can I cancel any time?', 'Yes. Your plan stays active until the end of the month.'], ['Is there a free plan?', 'Yes, for up to three projects.']].map(([q, a]) => fillW(frame(q, 0, 0, 608, 60, { fill: null, layout: 'vertical', gap: 4, layoutSizingV: 'hug' }, [text(q, 0, 0, { size: 16, weight: 700, name: 'Question' }), fillW(text(a, 0, 0, { size: 14, color: C.dim, w: 608, name: 'Answer' }))])))], { gap: 18, pad: 24 })),
+  node('web:newsletter', 'Newsletter sign-up', '뉴스레터 신청', () => frame('Newsletter sign-up', 0, 0, 900, 140, { fill: C.soft, radius: 16, layout: 'horizontal', gap: 24, pad: 32, align: 'spaceBetween', counter: 'center' }, [
+    frame('Text', 0, 0, 380, 60, { fill: null, layout: 'vertical', gap: 6, layoutSizingV: 'hug' }, [text('Stay in the loop', 0, 0, { size: 22, weight: 800, name: 'Title' }), text('One email a month. No spam.', 0, 0, { size: 14, color: C.dim, name: 'Text' })]),
+    hstack('Form', [input('you@example.com', 0, 0, 260), button('Subscribe', 0, 0, { name: 'Subscribe button' })], { gap: 10 }),
+  ])),
   node('web:stats', 'Stats row', '통계 줄', () => frame('Stats row', 0, 0, 900, 120, { fill: C.white, layout: 'horizontal', gap: 24, pad: 24 }, [['12k', 'Teams'], ['98%', 'Happy users'], ['4.9', 'Rating']].map(([v, l]) => sized(frame(l, 0, 0, 260, 72, { fill: null, layout: 'vertical', gap: 4, counter: 'center' }, [text(v, 0, 0, { size: 34, weight: 800, color: C.blue, name: 'Value' }), text(l, 0, 0, { size: 14, color: C.grey, name: 'Label' })]), { layoutSizingH: 'fill' })))),
 ];
 
@@ -182,6 +203,13 @@ const CHARTS = [
   node('chart:sparkline', 'Sparkline', '스파크라인', () => polyline('Sparkline', [0.3, 0.6, 0.4, 0.8, 0.5, 0.7, 0.95], C.green, 120, 36)),
   node('chart:kpi', 'KPI card', 'KPI 카드', () => vstack('KPI card', 220, [text('Revenue', 0, 0, { size: 13, color: C.grey, name: 'Label' }), text('$48,200', 0, 0, { size: 28, weight: 800, name: 'Value' }), text('▲ 12% this month', 0, 0, { size: 13, weight: 600, color: C.green, name: 'Change' }), polyline('Sparkline', [0.3, 0.5, 0.4, 0.7, 0.6, 0.9], C.green, 188, 36)], { gap: 6, pad: 16, radius: 12, shadow: true, stroke: null })),
   node('chart:progressList', 'Progress list', '진행 목록', () => vstack('Progress list', 260, [['Design', 0.8, C.blue], ['Build', 0.5, C.orange], ['Test', 0.3, C.green]].map(([l, v, c]) => fillW(frame(l, 0, 0, 228, 34, { fill: null, layout: 'vertical', gap: 6, layoutSizingV: 'hug' }, [text(l, 0, 0, { size: 13, weight: 600, name: 'Label' }), fillW(frame('Bar', 0, 0, 228, 8, { fill: '#E3E5E8', radius: 4 }, [rect('Value', 0, 0, Math.round(228 * v), 8, c, { radius: 4 })]))]))), { pad: 16 })),
+  node('chart:stacked', 'Stacked bars', '누적 막대', () => frame('Stacked bars', 0, 0, 280, 160, { fill: C.white, radius: 8, clip: false }, [line('Axis', 0, 160, 280, C.line), ...[[0.4, 0.3], [0.5, 0.35], [0.3, 0.25], [0.6, 0.3], [0.45, 0.4]].flatMap(([a, b], i) => [
+    rect(`Bar A${i + 1}`, i * 56 + 12, Math.round(160 - a * 160), 32, Math.round(a * 160), C.blue, { radius: 2 }),
+    rect(`Bar B${i + 1}`, i * 56 + 12, Math.round(160 - (a + b) * 160), 32, Math.round(b * 160), C.teal, { radius: 2 }),
+  ])])),
+  node('chart:scatter', 'Scatter plot', '분산형 차트', () => frame('Scatter plot', 0, 0, 280, 160, { fill: C.white, radius: 8, clip: false }, [line('Axis', 0, 160, 280, C.line),
+    ...[[20, 120], [48, 100], [70, 110], [96, 80], [120, 86], [150, 60], [172, 70], [200, 44], [226, 52], [252, 24]].map(([x, y], i) => ellipse(`Point ${i + 1}`, x, y, 12, 12, i % 3 === 0 ? C.orange : C.violet)),
+  ])),
   node('chart:gauge', 'Gauge', '게이지', () => frame('Gauge', 0, 0, 180, 100, { fill: null, clip: true }, [ellipse('Track', 0, 0, 180, 180, '#E3E5E8', { arc: { start: 180, sweep: 180, inner: 0.7 } }), ellipse('Value', 0, 0, 180, 180, C.teal, { arc: { start: 180, sweep: 120, inner: 0.7 } }), text('67', 60, 58, { size: 26, weight: 800, w: 60, align: 'center', name: 'Value label' })])),
 ];
 
@@ -255,6 +283,8 @@ const PAL = [
   ['earth', 'Earth', '흙', ['#3E2723', '#6D4C41', '#A1887F', '#D7CCC8', '#EFEBE9']],
   ['pastel', 'Pastel', '파스텔', ['#FFD6E0', '#FFEFCF', '#D4F6E1', '#D6E9FF', '#E9DCFF']],
   ['status', 'Status colours', '상태 색', ['#1FAA6B', '#2F6BFF', '#FFC53D', '#FF7A45', '#E5484D']],
+  ['neon', 'Neon', '네온', ['#0D0221', '#FF2A6D', '#05D9E8', '#D1F7FF', '#FDF500']],
+  ['coffee', 'Coffee', '커피', ['#2C1810', '#6F4E37', '#A67B5B', '#D2B48C', '#F5E6D3']],
 ];
 const PALETTES = PAL.map(([id, name, ko, colors]) => node(`palette:${id}`, name, ko, () => frame(name, 0, 0, 5 * 56 + 4 * 8, 76, { fill: null, layout: 'horizontal', gap: 8, layoutSizingH: 'hug', layoutSizingV: 'hug' }, colors.map((c) => frame(c, 0, 0, 56, 76, { fill: null, layout: 'vertical', gap: 4 }, [rect('Swatch', 0, 0, 56, 56, c, { radius: 8 }), text(c, 0, 0, { size: 10, color: C.dim, name: 'Hex' })])))));
 

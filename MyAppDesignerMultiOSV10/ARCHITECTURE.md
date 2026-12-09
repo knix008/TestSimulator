@@ -34,10 +34,10 @@ MyAppDesigner가 어떻게 짜여 있는지 정리한 문서입니다. 사용법
 | `src/commands.js` | 모든 명령(아이콘 · 이름 · 바로 가기 키 · 실행 조건 · 동작), 메뉴(`MENUS` · `SUBMENUS`), 도구 모음, 바로 가기 표(`SHORTCUTS` · `PLAIN_SHORTCUTS`) |
 | `src/files.js` | 새 디자인 · 열기(.mapd · .mapdt · .fig · SVG · 그림) · 저장 · 가져오기 · 내보내기 · 인쇄 항목 · 라이브러리 · 자동 저장 |
 | `src/popup.js` | 팝업 창의 내용: 설정, 정보, 확인, 오류, 진행, 최근 파일, 인쇄 미리 보기, 메뉴, 테마, 색, 환영, 그림 내보내기, 찾기, 이름 입력, 라이브러리, 새 파일 |
-| `src/viewer.js` | 문서 창(사용 설명서 · 튜토리얼 문서)과 동영상 창 |
+| `src/viewer.js` | 문서 창(사용 설명서 · 튜토리얼 문서) |
 | `src/design/` | 디자인 엔진(아래). DOM 없이 도는 순수 모듈이 대부분이라 단위 시험이 그대로 부름 |
 | `src/editor/` | 편집기: `document.js`(열린 파일 · 실행 취소), `canvas.js`(캔버스 · 포인터 동작 · 도구), `ops.js`(편집 연산), `actions.js`(패널 컨트롤), `panels.js`(오른쪽 패널 HTML), `insertpanel.js`(왼쪽 도구 · 삽입 탭), `bottompanel.js`(아래 패널 목록), `player.js`(프로토타입 실행기) |
-| `src/domain/` | 설정, 최근 파일, 템플릿, 예제, 삽입 에셋(`assets.js` · `assets-svg.js`: 14분류 659개), 라이브러리 저장소, 실행 취소 기록, 경로, 도움말 문서, 문서를 코드로 만드는 도구(`build.js`) |
+| `src/domain/` | 설정, 최근 파일, 템플릿, 예제(네 묶음에 12개씩 48개; `furnish`가 스타일 · 변수 · 컴포넌트를 붙임), 삽입 에셋(`assets.js` · `assets-svg.js`: 14분류 681개), 라이브러리 저장소, 실행 취소 기록, 경로, 도움말 문서, 문서를 코드로 만드는 도구(`build.js`) |
 | `src/ui/` | 시작 페이지(카드 보드), 움직이는 배경, 3D 화면 전환, 튜토리얼, 툴팁, 아이콘 드롭다운 |
 | `src/platform/` | 플랫폼 경계(`native.js`), 팝업 창(`popups.js`), Tauri API(`tauriapi.js`), IndexedDB(`idb.js`) |
 | `src/export/`, `src/print/` | 그림 형식 인코더 · ZIP · PDF, 인쇄 쪽 배치 |
@@ -47,7 +47,7 @@ MyAppDesigner가 어떻게 짜여 있는지 정리한 문서입니다. 사용법
 | `src-tauri/` | Tauri 앱(`src/lib.rs` 명령, `files.rs`, `fonts.rs`, `printing.rs`, `window_state.rs`, `instance.rs`, `i18n.rs`), 아이콘, 설치 프로그램 훅, Linux MIME, macOS `Info.plist` |
 | `xtask/` | 프로젝트 도구(Rust)와 작업 페이지(`xtask/page/`: 시험 · 예제 · 튜토리얼을 헤드리스 브라우저에서 돌림) |
 | `samples/` | 예제 `.mapd`와 템플릿 `.mapdt`(한국어 · 영어, `cargo xtask samples`가 만듦) |
-| `docs/` | 문서 HTML(`cargo xtask docs`), 튜토리얼 그림 · 문서, 그림, 동영상 |
+| `docs/` | 문서 HTML(`cargo xtask docs`), 튜토리얼 그림 · 문서, 그림 |
 | `assets/` | 아이콘 원본 SVG(`cargo xtask icons`) |
 | `test/` | 단위(`unit`) · 정적(`static`) · E2E(`e2e`) · 설치 프로그램(`installer`) 시험 |
 
@@ -109,7 +109,7 @@ MyAppDesigner가 어떻게 짜여 있는지 정리한 문서입니다. 사용법
 - **문서와 실행 취소** (`document.js`, `domain/history.js`): 열린 파일 하나 = 문서 + 실행 취소 기록(스냅샷, 300단계) + 저장 위치 + 페이지별 확대 · 스크롤. 모든 변경은 `apply()`(core의 `change(label, fn)`)를 거쳐 한 단계로 기록되고, 열 때 자동 레이아웃을 한 번 맞춥니다(`settle`).
 - **캔버스** (`canvas.js`): 현재 페이지를 그리고 포인터 동작을 모두 처리합니다 — 선택(클릭 · Shift · 깊이 선택 · 상자), 스마트 안내선으로 옮기기, 크기 · 회전, 도형 · 프레임 · 섹션 · 슬라이스 · 텍스트 그리기, 펜 · 연필, 점 편집, 모서리 반지름 손잡이, 프로토타입 연결 끌기, 댓글, 눈금자 · 안내선 · 격자, 확대 · 이동. 그림은 SVG 한 장(내용)과 겹친 SVG(선택 · 손잡이 · 치수)로 나뉘어, 손잡이만 바뀔 때 내용을 다시 그리지 않습니다.
 - **연산과 패널** (`ops.js`, `actions.js`, `panels.js`): 연산은 한 단계 변경이고, 패널 컨트롤은 `data-set="필드 경로"`(값) · `data-act="동작"`(단추)로 `actions.js`에 갑니다. 값은 선택한 레이어에(인스턴스 안이면 덮어쓰기로), 페이지 · 스타일 · 변수 · 컴포넌트에 들어갑니다. 숫자 칸은 계산식(`evalNumber`)을 받습니다.
-- **왼쪽 패널** (`insertpanel.js`): [도구 · 삽입] 탭은 도구 타일(선택 · 화면 · 도형 · 그리기 · 글자 · 편집), 컴포넌트, 최근 항목, 에셋 14분류(검색 · 접기 · 끌어 놓기)를, [레이어] 탭은 페이지와 레이어 나무를 보여 줍니다. 격자는 `fitGrids`가 빈 칸 없이 줄을 채웁니다.
+- **왼쪽 패널** (`insertpanel.js`): [도구 · 삽입] 탭은 도구 타일(선택 · 화면 · 도형 · 그리기 · 글자 · 편집), 컴포넌트, 최근 항목, 에셋 14분류(검색 · 접기 · 끌어 놓기)를, [레이어] 탭은 페이지와 레이어 나무를 보여 줍니다. 타일은 종류마다 한 크기와 한 줄 개수(`TOOL_COLUMNS` · `ASSET_COLUMNS`: 아이콘 6, 그림 4, 이름 붙은 기기 3)이고 모든 묶음이 줄을 꽉 채웁니다(`insertpanel.test.js`가 확인). 개수가 바뀌는 컴포넌트 · 최근 항목 · 검색 결과만 `fitGrids`가 마지막 줄을 넓혀 채웁니다.
 - **아래 패널** (`bottompanel.js`): 변수 · 스타일 · 컴포넌트 · 프로토타입 · 검사 · 찾기 · 코드 · 내보내기 · 기록 목록. 바꾸는 일은 오른쪽 패널이 맡고, 행을 누르면 그 레이어나 오른쪽 탭으로 갑니다.
 - **그룹 편집** (`canvas.js`): 그룹 · 프레임을 두 번 누르면 그 안을 편집하며 캔버스 위에 브레드크럼이 보입니다(Esc로 나옴). 오른쪽 패널의 그룹 내용 칸은 자식 모두의 칠 · 선 · 글자를 한꺼번에 바꿉니다.
 - **문맥 메뉴** (`app.js`): 캔버스 · 레이어(하나/여럿) · 도구 타일 · 에셋 · 왼쪽 · 오른쪽 · 아래 패널마다 다른 항목을 같은 `menu` 팝업으로 보여 줍니다.
@@ -125,11 +125,10 @@ MyAppDesigner가 어떻게 짜여 있는지 정리한 문서입니다. 사용법
 
 ## 문서 창
 
-사용 설명서 · 튜토리얼 문서 · 튜토리얼 동영상은 각자의 창에서 열립니다(`src/viewer.js`, 순수 함수는 `src/domain/helpdocs.js`).
+사용 설명서 · 튜토리얼 문서는 각자의 창에서 열립니다(`src/viewer.js`, 순수 함수는 `src/domain/helpdocs.js`).
 
-- **데스크톱**: `open_doc_window`(lib.rs, `DOC_KINDS`)가 `doc-guide` · `doc-tutorial` · `doc-video` 보통 창(시스템 제목 표시줄, 크기 조절)을 만들고, 이미 있으면 앞으로 가져옵니다. 위치 · 크기는 `window-state.doc-<kind>.json`에 기억합니다.
+- **데스크톱**: `open_doc_window`(lib.rs, `DOC_KINDS`)가 `doc-guide` · `doc-tutorial` 보통 창(시스템 제목 표시줄, 크기 조절)을 만들고, 이미 있으면 앞으로 가져옵니다. 위치 · 크기는 `window-state.doc-<kind>.json`에 기억합니다.
 - **문서**: `docs/<문서>(.en).html`을 프레임에 띄우고 앱 테마 색을 넣습니다. 장 목록, 한국어/English, 찾기(`Ctrl+F`), 인쇄, 브라우저로 열기.
-- **동영상**: `tutorial_video`가 설치된 `docs/video/MyAppDesigner-Tutorial.mp4`(개발 중에는 소스 폴더의 것)를 asset 프로토콜 범위에 넣고 장 목록 `.json`과 함께 돌려줍니다. 속도 · 전체 화면 · 장 눈금. 파일이 없으면 만드는 방법을 알려 줍니다.
 - **웹**: `index.html?viewer=<kind>&lang=<ko|en>`을 이름 붙은 새 탭으로 엽니다.
 
 ## 플랫폼 경계
@@ -143,7 +142,7 @@ MyAppDesigner가 어떻게 짜여 있는지 정리한 문서입니다. 사용법
 | 배경 이미지 | `import_background`로 데이터 폴더에 복사, asset 프로토콜(`allow_background`, `remove_background`) | IndexedDB |
 | 글꼴 목록 | `list_fonts` | `queryLocalFonts`(허락될 때), 아니면 후보 글꼴 검사 |
 | 클립보드 | `clipboard_write`, `clipboard_read` | `navigator.clipboard` |
-| 문서 · 링크 열기 | `open_document`, `open_external`, `open_doc_window`, `tutorial_video` | 새 탭 |
+| 문서 · 링크 열기 | `open_document`, `open_external`, `open_doc_window` | 새 탭 |
 | 시작 파일 | `startup_files`(명령줄의 `.mapd` · `.mapdt` · `.fig` · `.svg`) | 없음 |
 | 인쇄 | `print_window`(OS 인쇄 창), `list_printers` · `print_direct`(Windows: 고른 프린터로 바로) | `window.print` |
 | 언어 · 정보 | `set_language`(백엔드 메시지 `tr!`), `app_info` | 빌드 상수 |
@@ -197,12 +196,12 @@ Rust 패닉 훅이 메시지 · 위치 · 백트레이스를 데이터 폴더의
 |---|---|
 | `cargo xtask start` | 빈 포트에 소스를 그대로 내보내는 서버를 띄우고 `cargo tauri dev`(새로 고침하면 고친 코드 반영) |
 | `cargo xtask serve [--dist] [--open]` | 소스 또는 `dist/`를 브라우저로 |
-| `cargo xtask web [--with-video]` | `dist/`: `index.html`, `src/`, 아이콘, `docs/`의 HTML과 그림(동영상은 `--with-video`일 때만), `buildinfo.js` |
+| `cargo xtask web` | `dist/`: `index.html`, `src/`, 아이콘, `docs/`의 HTML과 그림, `buildinfo.js` |
 | `cargo xtask build <win\|mac\|linux\|web\|all>` | `cargo tauri build` 후 설치 파일을 `release/`와 루트에 복사 |
 | `cargo xtask docs` | `docs.rs`: 의존성 없는 Markdown → HTML 변환기(목차, 밝은/어두운 색) |
 | `cargo xtask icons` | `pictures.rs`: `assets/*.svg`를 resvg로 그려 앱 · 문서 아이콘과 설치 프로그램 그림 |
 | `cargo xtask samples` | 작업 페이지가 `SAMPLE_PROJECTS` · `TEMPLATES`로 `samples/`를 다시 만듦(낡은 파일은 지움) |
-| `cargo xtask tutorial <docs\|video\|check>` | 디버그 앱으로 튜토리얼을 돌려 `docs/tutorial/images/NN-<id>.jpg` · `README*.md`, 또는 ffmpeg 동영상과 장 목록 |
+| `cargo xtask tutorial <docs\|video\|check>` | 디버그 앱으로 튜토리얼을 돌려 `docs/tutorial/images/NN-<id>.jpg` · `README*.md`, 또는 ffmpeg 동영상(프로젝트 폴더의 `MyAppDesigner-Tutorial.mp4`, 프로그램에는 들어가지 않음) |
 | `cargo xtask clean [--all] [--dry-run]` | 산출물 지우기 |
 
 시험 · 예제 · 튜토리얼은 JavaScript 작업으로, `runner.rs`가 헤드리스 Edge/Chrome에서 `xtask/page/runner.html?job=…`을 열어 돌립니다. 페이지는 `host.rs`의 `/__host/` 호출(127.0.0.1, xtask가 도는 동안만)로 파일 · 프로그램 · 포트를 쓰고, `xtask/page/node/*`가 그 위에 `node:fs` · `node:test` 같은 이름을 주어 시험 파일을 그대로 씁니다.
@@ -231,7 +230,7 @@ Rust 패닉 훅이 메시지 · 위치 · 백트레이스를 데이터 폴더의
 |---|---|
 | `window.__myappdesigner` | 메인 창: `state`, `t`, `commands`, `run(id)`, `popups`, `app`, `menus`, `actions`(새 디자인 · 열기 · 저장 · 선택 · 레이어 만들기 · 편집 연산 · 탭 · 패널 · 프로토타입 실행 · 튜토리얼 …), `components(doc)`, `tutorial()`, `player()`, `screenChange()` |
 | `window.__myappdesignerPopup` | 팝업 창: `kind`, `state`, `render`, `close` … |
-| `window.__myappdesignerViewer` | 문서 · 동영상 창: `kind`, `state`, `runFind`, `goChapter`, `switchLanguage`, `seek`, `chapters()` |
+| `window.__myappdesignerViewer` | 문서 창: `kind`, `state`, `runFind`, `goChapter`, `switchLanguage`, `setFontSize`, `chapters()` |
 | `window.__myappdesignerPrintHook` | 있으면 OS 인쇄 대신 인쇄 레이아웃을 넘겨받음 |
 | `globalThis.__MYAPPDESIGNER_NO_WELCOME`, URL `?nowelcome` | 첫 실행 환영 창 생략 |
 
@@ -246,6 +245,5 @@ Rust 패닉 훅이 메시지 · 위치 · 백트레이스를 데이터 폴더의
 | `MYAPPDESIGNER_IO_DELAY_MS` | 파일 청크마다 지연 — 진행 팝업 확인용 |
 | `MYAPPDESIGNER_TEST_COMMANDS` | 시험용 명령 허용(심각한 오류 팝업 확인) |
 | `MYAPPDESIGNER_OPEN_LOG` · `MYAPPDESIGNER_NO_OPEN` | 문서 · 링크를 여는 대신 기록 / 열지 않음 |
-| `MYAPPDESIGNER_TUTORIAL_VIDEO` | 튜토리얼 동영상 대신 쓸 경로 |
 
 WebView2의 CDP 포트와 사용자 데이터 폴더는 `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`, `WEBVIEW2_USER_DATA_FOLDER`로 시험마다 따로 잡아 사용자의 설정 · 최근 기록을 건드리지 않습니다.

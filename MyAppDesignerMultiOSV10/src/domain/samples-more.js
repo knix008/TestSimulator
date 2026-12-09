@@ -1,4 +1,4 @@
-// More sample designs of the start page (samples.js lists them with the first eight): mobile apps,
+// More sample designs of the start page (samples.js lists them with the first eight; 12 in each group): mobile apps,
 // web pages, design-system pages and other kinds of work, each finished enough to look at and, where
 // it has screens that follow one another, to play as a prototype.
 import { createInteraction } from '../design/prototype.js';
@@ -32,6 +32,12 @@ export const MORE_SAMPLE_PROJECTS = [
   { id: 'navKit', group: 'systems', icon: 'menu', ko: ['내비게이션', '탭·브레드크럼·페이지 번호·사이드바'], en: ['Navigation', 'Tabs, breadcrumbs, paging, sidebar'] },
   { id: 'iconSet', group: 'systems', icon: 'animIcons', ko: ['아이콘 세트', '24 px 격자의 아이콘'], en: ['Icon set', 'Icons on a 24 px grid'] },
   { id: 'feedbackKit', group: 'systems', icon: 'warning', ko: ['알림과 피드백', '배너·토스트·대화상자·배지'], en: ['Alerts and feedback', 'Banners, toasts, dialogs, badges'] },
+  { id: 'buttonKit', group: 'systems', icon: 'cornerRadius', ko: ['버튼 세트', '종류·크기·상태·아이콘 버튼'], en: ['Button set', 'Kinds, sizes, states, icon buttons'] },
+  { id: 'cardKit', group: 'systems', icon: 'layout', ko: ['카드', '상품·프로필·통계·글 카드'], en: ['Cards', 'Product, profile, stat and article cards'] },
+  { id: 'dataKit', group: 'systems', icon: 'table', ko: ['표와 목록', '상태 태그가 있는 표·목록·페이지 번호'], en: ['Tables and lists', 'A table with status tags, a list, paging'] },
+  { id: 'chartKit', group: 'systems', icon: 'chartBar', ko: ['차트 모음', '막대·꺾은선·도넛·지표 카드'], en: ['Chart kit', 'Bar, line, donut and KPI cards'] },
+  { id: 'spacingKit', group: 'systems', icon: 'spacing', ko: ['간격과 그림자', '간격 단계·모서리·그림자 높이'], en: ['Spacing and shadows', 'Spacing scale, radius, elevation'] },
+  { id: 'avatarKit', group: 'systems', icon: 'user', ko: ['아바타와 배지', '크기·상태 표시·묶음·칩'], en: ['Avatars and badges', 'Sizes, presence, groups, chips'] },
   // More
   { id: 'watch', group: 'more', icon: 'deviceWatch', ko: ['스마트워치', '시계 화면과 심박'], en: ['Smartwatch', 'Watch face and heart rate'] },
   { id: 'reader', group: 'more', icon: 'deviceTablet', ko: ['태블릿 리더', '책장과 읽기 화면'], en: ['Tablet reader', 'Bookshelf and reading'] },
@@ -42,6 +48,8 @@ export const MORE_SAMPLE_PROJECTS = [
   { id: 'newsletter', group: 'more', icon: 'htmlFile', ko: ['뉴스레터', '600 px 메일 본문'], en: ['Newsletter', 'A 600 px email'] },
   { id: 'modalFlow', group: 'more', icon: 'interaction', ko: ['대화상자 프로토타입', '오버레이 열기·바꾸기·닫기'], en: ['Dialog prototype', 'Open, swap and close overlays'] },
   { id: 'tvApp', group: 'more', icon: 'deviceDesktop', ko: ['TV 앱', '10피트 화면의 콘텐츠 줄'], en: ['TV app', 'Content rows on a 10-foot screen'] },
+  { id: 'poster', group: 'more', icon: 'print', ko: ['행사 포스터', 'A4 포스터와 가로 배너'], en: ['Event poster', 'An A4 poster and a wide banner'] },
+  { id: 'desktopApp', group: 'more', icon: 'panelLeft', ko: ['데스크톱 앱', '파일 관리자 창과 새 폴더 대화상자'], en: ['Desktop app', 'A file manager window and a dialog'] },
 ];
 
 /** Brand colours of each sample (furnish in samples.js makes styles and variables from them). */
@@ -78,6 +86,14 @@ export const MORE_FURNISH = {
   newsletter: { primary: C.teal, accent: C.orange },
   modalFlow: { primary: C.blue, accent: C.red },
   tvApp: { primary: C.red, accent: C.violet, dark: true },
+  buttonKit: { primary: C.blue, accent: C.red },
+  cardKit: { primary: C.blue, accent: C.violet },
+  dataKit: { primary: C.blue, accent: C.green },
+  chartKit: { primary: C.blue, accent: C.violet },
+  spacingKit: { primary: C.violet, accent: C.blue },
+  avatarKit: { primary: C.violet, accent: C.green },
+  poster: { primary: C.violet, accent: C.pink, dark: true },
+  desktopApp: { primary: C.blue, accent: C.violet },
 };
 
 // ── small shared parts ───────────────────────────────────────────────────────────────────────
@@ -730,5 +746,160 @@ export const MORE_SAMPLES = {
     link(home.children[4].children[1], detail, 'dissolve');
     flow(page, home, L('둘러보기', 'Browse'));
     return [home, detail];
+  }]]),
+
+  buttonKit: (L) => documentWith('Buttons', [[L('버튼', 'Buttons'), () => {
+    const kinds = [[L('기본', 'Primary'), C.blue, C.white, null], [L('보조', 'Secondary'), C.white, C.blue, C.blue], [L('텍스트', 'Ghost'), null, C.blue, null], [L('위험', 'Danger'), C.red, C.white, null]];
+    const sizes = [['S', 13, { t: 6, r: 12, b: 6, l: 12 }], ['M', 15, { t: 10, r: 18, b: 10, l: 18 }], ['L', 17, { t: 14, r: 24, b: 14, l: 24 }]];
+    const states = [[L('기본', 'Default'), 1], [L('누름', 'Pressed'), 0.8], [L('비활성', 'Disabled'), 0.4]];
+    return [board(L('버튼 세트', 'Button set'), [
+      text(L('종류 × 크기', 'Kinds × sizes'), 0, -60, { size: 24, weight: 800 }),
+      ...sizes.map(([s], c) => text(s, 160 + c * 170, -20, { size: 13, weight: 700, color: C.grey, name: `Size ${s}` })),
+      ...kinds.flatMap(([label, fill, color, stroke], r) => [
+        text(label, 0, 18 + r * 70, { size: 14, color: C.dim, name: 'Kind' }),
+        ...sizes.map(([s, size, pad], c) => button(L('버튼', 'Button'), 160 + c * 170, r * 70 + (3 - c) * 4, { fill, color, stroke, size, pad, name: `${label}/${s}` })),
+      ]),
+      text(L('상태', 'States'), 0, 330, { size: 24, weight: 800 }),
+      ...states.map(([label, opacity], i) => ({ ...button(label, i * 170, 390, { fill: C.blue, name: `State/${label}` }), opacity })),
+      text(L('아이콘 버튼', 'Icon buttons'), 600, 330, { size: 24, weight: 800 }),
+      ...[C.blue, C.soft, C.ink].map((fill, i) => frame(`${L('아이콘 버튼', 'Icon button')} ${i + 1}`, 600 + i * 64, 390, 48, 48, { fill, radius: 24 }, [glyph('Icon', 12, 12, 24, fill === C.soft ? C.ink : C.white)])),
+      frame(L('불러오는 중', 'Loading'), 820, 390, 150, 44, { fill: C.blue, radius: 8 }, [ellipse('Spinner', 18, 12, 20, 20, null, { strokes: [solid(C.white)], strokeWeight: 3, arc: { start: 0, sweep: 270, inner: 0 } }), text(L('저장 중…', 'Saving…'), 50, 12, { size: 15, weight: 600, color: C.white, name: 'Label' })]),
+    ])];
+  }]]),
+
+  cardKit: (L) => documentWith('Cards', [[L('카드', 'Cards'), () => {
+    const product = (name, price, x, from, to) => frame(name, x, 0, 240, 320, { fill: C.white, radius: 16, shadow: true }, [
+      picture('Picture', 0, 0, 240, 180, from, to, 0), text(name, 16, 196, { size: 17, weight: 700, name: 'Title' }), text(price, 16, 226, { size: 15, color: C.dim, name: 'Price' }),
+      button(L('담기', 'Add'), 16, 262, { fill: C.blue, size: 14, pad: { t: 8, r: 16, b: 8, l: 16 }, name: 'Add' }),
+    ]);
+    const stat = (label, value, change, x, good) => frame(label, x, 380, 240, 120, { fill: C.white, radius: 16, stroke: C.line }, [
+      text(label, 20, 20, { size: 14, color: C.grey, name: 'Label' }), text(value, 20, 44, { size: 30, weight: 800, name: 'Value' }),
+      text(change, 20, 86, { size: 13, weight: 700, color: good ? C.green : C.red, name: 'Change' }),
+    ]);
+    return [board(L('카드', 'Cards'), [
+      text(L('상품 카드', 'Product cards'), 0, -60, { size: 24, weight: 800 }),
+      product(L('운동화', 'Sneakers'), '₩89,000', 0, C.orange, C.yellow), product(L('헤드폰', 'Headphones'), '₩159,000', 270, C.violet, C.pink), product(L('배낭', 'Backpack'), '₩64,000', 540, C.teal, C.green),
+      frame(L('프로필 카드', 'Profile card'), 840, 0, 280, 320, { fill: C.white, radius: 16, shadow: true }, [
+        picture('Cover', 0, 0, 280, 90, C.blue, C.violet, 0), avatar('Avatar', 100, 50, 80), text(L('김하늘', 'Sky Kim'), 0, 144, { size: 19, weight: 800, w: 280, align: 'center', name: 'Name' }),
+        text(L('프로덕트 디자이너', 'Product designer'), 0, 174, { size: 14, color: C.grey, w: 280, align: 'center', name: 'Role' }),
+        button(L('팔로우', 'Follow'), 96, 240, { fill: C.blue, name: 'Follow' }),
+      ]),
+      stat(L('매출', 'Revenue'), '₩4.8M', L('▲ 12% 지난달보다', '▲ 12% vs last month'), 0, true), stat(L('주문', 'Orders'), '1,284', L('▲ 8%', '▲ 8%'), 270, true), stat(L('반품', 'Returns'), '36', L('▼ 3%', '▼ 3%'), 540, false),
+      frame(L('글 카드', 'Article card'), 840, 380, 280, 120, { fill: C.white, radius: 16, stroke: C.line }, [picture('Thumb', 16, 16, 88, 88, C.pink, C.orange, 10), text(L('새 기능 소개', 'What is new'), 120, 22, { size: 16, weight: 700, name: 'Title' }), text(L('5분 읽기', '5 min read'), 120, 52, { size: 13, color: C.grey, name: 'Meta' })]),
+    ])];
+  }]]),
+
+  dataKit: (L) => documentWith('Data', [[L('표와 목록', 'Tables and lists'), () => {
+    const cols = [[L('이름', 'Name'), 220], [L('역할', 'Role'), 180], [L('상태', 'Status'), 140], [L('최근 접속', 'Last seen'), 160]];
+    const people = [[L('안나', 'Anna'), L('디자이너', 'Designer'), 'active'], [L('벤', 'Ben'), L('개발자', 'Engineer'), 'away'], [L('클로이', 'Chloe'), L('기획자', 'Product'), 'active'], [L('대니', 'Danny'), L('마케터', 'Marketing'), 'off'], [L('에바', 'Eva'), L('개발자', 'Engineer'), 'active']];
+    const tagOf = { active: [L('활동 중', 'Active'), '#E6F6EE', C.green], away: [L('자리 비움', 'Away'), '#FFF6DD', '#C98A00'], off: [L('꺼짐', 'Offline'), C.soft, C.grey] };
+    const xs = cols.reduce((list, [, w], i) => [...list, i ? list[i - 1] + cols[i - 1][1] : 0], []);
+    const tableRow = ([name, role, state], r) => frame(`${L('행', 'Row')} ${r + 1}`, 0, 48 + r * 56, 700, 56, { fill: r % 2 ? C.soft : C.white }, [
+      avatar('Avatar', 16, 14, 28), text(name, 54, 18, { size: 15, weight: 600, name: 'Name' }), text(role, xs[1] + 16, 18, { size: 15, color: C.dim, name: 'Role' }),
+      frame('Status', xs[2] + 16, 15, 90, 26, { fill: tagOf[state][1], radius: 13 }, [text(tagOf[state][0], 0, 5, { size: 12, weight: 700, color: tagOf[state][2], w: 90, align: 'center', name: 'Label' })]),
+      text(L(`${r + 1}시간 전`, `${r + 1} h ago`), xs[3] + 16, 18, { size: 14, color: C.grey, name: 'Seen' }),
+    ]);
+    return [board(L('표와 목록', 'Tables and lists'), [
+      text(L('표', 'Table'), 0, -60, { size: 24, weight: 800 }),
+      frame(L('표', 'Table'), 0, 0, 700, 48 + people.length * 56, { fill: C.white, radius: 12, stroke: C.line }, [
+        frame(L('머리글', 'Header'), 0, 0, 700, 48, { fill: '#EEF2FF' }, cols.map(([label], i) => text(label, xs[i] + 16, 15, { size: 13, weight: 700, color: C.blue, name: label }))),
+        ...people.map(tableRow),
+      ]),
+      frame(L('페이지 번호', 'Pagination'), 0, 380, 300, 36, { fill: null, layout: 'horizontal', gap: 6 }, ['‹', '1', '2', '3', '›'].map((p, i) => frame(`Page ${p}`, 0, 0, 36, 36, { fill: i === 1 ? C.blue : C.white, radius: 8, stroke: i === 1 ? null : C.line }, [text(p, 0, 9, { size: 14, weight: 600, color: i === 1 ? C.white : C.ink, w: 36, align: 'center', name: 'Label' })]))),
+      text(L('목록', 'List'), 780, -60, { size: 24, weight: 800 }),
+      ...[[L('받은 파일', 'Received files'), L('3개 새로 옴', '3 new'), '12'], [L('공유 폴더', 'Shared folders'), L('팀 5명', '5 people'), '8'], [L('휴지통', 'Trash'), L('30일 뒤 지움', 'Emptied after 30 days'), '4'], [L('보관함', 'Archive'), L('지난해', 'Last year'), '120']].map(([title, caption, value], i) => row(title, caption, value, 780, i * 76, 360, { fill: C.soft })),
+    ])];
+  }]]),
+
+  chartKit: (L) => documentWith('Charts', [[L('차트', 'Charts'), () => {
+    const panel = (title, x, y, w, h, children) => frame(title, x, y, w, h, { fill: C.white, radius: 16, stroke: C.line }, [text(title, 20, 18, { size: 16, weight: 700, name: 'Title' }), ...children]);
+    const points = [40, 64, 52, 80, 70, 96, 88];
+    const lineChart = points.flatMap((v, i) => [ellipse(`Point ${i + 1}`, 24 + i * 56 - 5, 190 - v - 5, 10, 10, C.violet), ...(i ? [rect(`Segment ${i}`, 24 + (i - 1) * 56, 190 - (points[i - 1] + v) / 2, 56, 2, C.violet, { rotation: -Math.atan2(v - points[i - 1], 56) * 180 / Math.PI })] : [])]);
+    const slices = [[0, 160, C.blue], [160, 110, C.orange], [270, 90, C.green]];
+    return [board(L('차트', 'Charts'), [
+      text(L('차트 모음', 'Chart kit'), 0, -60, { size: 24, weight: 800 }),
+      panel(L('막대 차트', 'Bar chart'), 0, 0, 400, 240, [bars('Bars', 20, 56, 360, 160, [30, 52, 41, 66, 58, 80, 72], C.blue)]),
+      panel(L('꺾은선 차트', 'Line chart'), 430, 0, 400, 240, [frame('Plot', 0, 30, 400, 200, { fill: null, clip: false }, lineChart)]),
+      panel(L('도넛 차트', 'Donut chart'), 860, 0, 300, 240, [...slices.map(([start, sweep, color], i) => ellipse(`Slice ${i + 1}`, 80, 56, 160, 160, color, { arc: { start, sweep, inner: 0.6 } })), text('64%', 80, 122, { size: 24, weight: 800, w: 160, align: 'center', name: 'Value' })]),
+      ...[[L('방문', 'Visits'), '24.1K', C.blue, 0.72], [L('가입', 'Sign-ups'), '1,920', C.violet, 0.48], [L('전환율', 'Conversion'), '7.9%', C.green, 0.79]].map(([label, value, color, p], i) => panel(label, i * 390, 270, 370, 130, [
+        text(value, 20, 46, { size: 28, weight: 800, name: 'Value' }), rect('Track', 20, 96, 330, 8, C.soft, { radius: 4 }), rect('Progress', 20, 96, Math.round(330 * p), 8, color, { radius: 4 }),
+      ])),
+    ])];
+  }]]),
+
+  spacingKit: (L) => documentWith('Spacing', [[L('간격과 그림자', 'Spacing and shadows'), () => {
+    const space = [4, 8, 12, 16, 24, 32, 48, 64];
+    const radii = [0, 4, 8, 12, 16, 24, 999];
+    const shadows = [[0, 0, 0], [1, 2, 0.08], [2, 8, 0.1], [3, 16, 0.12], [4, 28, 0.16]];
+    return [board(L('간격과 그림자', 'Spacing and shadows'), [
+      text(L('간격 단계', 'Spacing scale'), 0, -60, { size: 24, weight: 800 }),
+      ...space.flatMap((s, i) => [rect(`space/${s}`, i * 100, 64 - s, s, s, C.violet, { radius: 2, opacity: 0.85 }), text(`${s}`, i * 100, 76, { size: 14, weight: 700, name: `space/${s} value` }), text(`${s / 4}×`, i * 100, 94, { size: 12, color: C.grey, name: `space/${s} step` })]),
+      text(L('모서리', 'Corner radius'), 0, 170, { size: 24, weight: 800 }),
+      ...radii.flatMap((r, i) => [rect(`radius/${r === 999 ? 'full' : r}`, i * 110, 230, 80, 80, '#EDE6FF', { radius: Math.min(r, 40), stroke: C.violet }), text(r === 999 ? 'full' : `${r}`, i * 110, 322, { size: 14, weight: 700, name: `radius/${r === 999 ? 'full' : r} value` })]),
+      text(L('그림자 높이', 'Elevation'), 0, 400, { size: 24, weight: 800 }),
+      ...shadows.map(([level, blur, opacity], i) => frame(`elevation/${level}`, i * 180, 460, 150, 100, { fill: C.white, radius: 12, stroke: level ? null : C.line, effects: level ? [{ type: 'dropShadow', color: '#000000', opacity, x: 0, y: level * 2, blur, spread: 0, visible: true }] : [] }, [
+        text(`${L('높이', 'Level')} ${level}`, 16, 16, { size: 15, weight: 700, name: 'Label' }), text(level ? `blur ${blur}` : L('그림자 없음', 'No shadow'), 16, 44, { size: 13, color: C.grey, name: 'Spec' }),
+      ])),
+    ])];
+  }]]),
+
+  avatarKit: (L) => documentWith('People', [[L('아바타와 배지', 'Avatars and badges'), () => {
+    const sizes = [24, 32, 40, 56, 72, 96];
+    const pairs = [[C.violet, C.pink], [C.blue, C.teal], [C.orange, C.yellow], [C.green, C.teal]];
+    const presence = [[L('온라인', 'Online'), C.green], [L('자리 비움', 'Away'), C.yellow], [L('방해 금지', 'Busy'), C.red], [L('오프라인', 'Offline'), C.grey]];
+    return [board(L('아바타와 배지', 'Avatars and badges'), [
+      text(L('아바타 크기', 'Avatar sizes'), 0, -60, { size: 24, weight: 800 }),
+      ...sizes.flatMap((s, i) => { const x = sizes.slice(0, i).reduce((a, b) => a + b + 28, 0); return [avatar(`avatar/${s}`, x, 96 - s, s, ...pairs[i % 4]), text(`${s}`, x, 104, { size: 12, color: C.grey, w: s, align: 'center', name: `avatar/${s} size` })]; }),
+      text(L('상태 표시', 'Presence'), 0, 170, { size: 24, weight: 800 }),
+      ...presence.map(([label, color], i) => frame(label, i * 150, 230, 130, 80, { fill: null, clip: false }, [avatar('Avatar', 0, 0, 56, ...pairs[i]), ellipse('Dot', 40, 40, 16, 16, color, { strokes: [solid(C.white)], strokeWeight: 3 }), text(label, 68, 18, { size: 14, weight: 600, name: 'Label' })])),
+      text(L('아바타 묶음', 'Avatar group'), 0, 340, { size: 24, weight: 800 }),
+      frame(L('아바타 묶음', 'Avatar group'), 0, 400, 240, 48, { fill: null, clip: false }, [...pairs.map((p, i) => ({ ...avatar(`Avatar ${i + 1}`, i * 34, 0, 48, ...p), strokes: [solid(C.white)], strokeWeight: 3 })), frame('More', 4 * 34, 0, 48, 48, { fill: C.soft, radius: 24 }, [text('+5', 0, 14, { size: 15, weight: 700, color: C.dim, w: 48, align: 'center', name: 'Label' })])]),
+      text(L('배지와 칩', 'Badges and chips'), 640, 170, { size: 24, weight: 800 }),
+      ...[['3', C.red], ['12', C.blue], ['99+', C.violet], [L('새', 'New'), C.green]].map(([label, color], i) => chip(label, 640 + i * 84, 230, { fill: color, color: C.white, name: `${L('배지', 'Badge')} ${i + 1}` })),
+      ...[L('디자인', 'Design'), L('개발', 'Code'), L('기획', 'Product'), L('마케팅', 'Marketing')].map((label, i) => chip(label, 640 + (i % 2) * 130, 290 + Math.floor(i / 2) * 48, { fill: i === 0 ? '#EAF0FF' : C.soft, color: i === 0 ? C.blue : C.ink, name: `${L('칩', 'Chip')} ${label}` })),
+    ])];
+  }]]),
+
+  poster: (L) => documentWith('Poster', [[L('포스터', 'Poster'), () => {
+    const w = 595; const h = 842;
+    const poster = frame(L('행사 포스터 (A4)', 'Event poster (A4)'), 0, 0, w, h, { fill: '#14112B' }, [
+      ellipse('Glow', -120, -80, 520, 520, gradient(C.violet, '#14112B', 135), { opacity: 0.9 }),
+      ellipse('Glow 2', 300, 420, 420, 420, gradient(C.pink, '#14112B', 315), { opacity: 0.7 }),
+      text(L('디자인 위크 2027', 'DESIGN WEEK 2027'), 48, 64, { size: 15, weight: 700, color: '#B9A8FF', letterSpacing: { unit: 'percent', value: 12 }, name: 'Overline' }),
+      text(L('모양이\n생각을\n바꾼다', 'Shapes\nchange\nminds'), 48, 120, { size: 84, weight: 800, color: C.white, lineHeight: 105, name: 'Title' }),
+      text(L('3일 동안 40개의 강연과 워크숍', '40 talks and workshops over three days'), 48, 470, { size: 20, color: '#E6E1FF', w: 420, name: 'Subtitle' }),
+      frame(L('일정', 'Dates'), 48, 560, 499, 120, { fill: null }, [[L('날짜', 'Dates'), L('5월 14–16일', '14–16 May')], [L('장소', 'Venue'), L('서울 디자인센터', 'Design Centre, Seoul')], [L('입장', 'Entry'), L('무료 · 사전 등록', 'Free · register first')]].flatMap(([k, v], i) => [text(k, 0, i * 40, { size: 13, color: '#9C93C9', name: 'Key' }), text(v, 110, i * 40 - 2, { size: 17, weight: 600, color: C.white, name: 'Value' })])),
+      line('Rule', 48, 720, 499, '#3B3466'),
+      text('designweek.example', 48, 752, { size: 15, weight: 600, color: '#B9A8FF', name: 'Link' }),
+      frame('QR', 467, 732, 80, 80, { fill: C.white, radius: 8 }, [0, 1, 2, 3, 4, 5, 6, 7, 8].map((i) => rect(`Cell ${i + 1}`, 10 + (i % 3) * 21, 10 + Math.floor(i / 3) * 21, 18, 18, (i * 5) % 3 ? C.ink : C.white))),
+    ]);
+    const banner = frame(L('가로 배너', 'Wide banner'), w + 80, 0, 1200, 400, { fill: '#14112B' }, [
+      ellipse('Glow', 760, -200, 640, 640, gradient(C.violet, '#14112B', 135), { opacity: 0.9 }),
+      text(L('디자인 위크 2027', 'DESIGN WEEK 2027'), 64, 72, { size: 16, weight: 700, color: '#B9A8FF', name: 'Overline' }),
+      text(L('모양이 생각을 바꾼다', 'Shapes change minds'), 64, 120, { size: 64, weight: 800, color: C.white, name: 'Title' }),
+      text(L('5월 14–16일 · 서울 디자인센터', '14–16 May · Design Centre, Seoul'), 64, 220, { size: 22, color: '#E6E1FF', name: 'Subtitle' }),
+      button(L('사전 등록', 'Register'), 64, 290, { fill: C.violet, size: 17, name: 'Register' }),
+    ]);
+    return [poster, banner];
+  }]]),
+
+  desktopApp: (L) => documentWith('Desktop', [[L('데스크톱 앱', 'Desktop app'), (doc, page) => {
+    const w = 1280; const h = 800;
+    const files = [[L('기획서.pdf', 'Plan.pdf'), '2.4 MB', C.red], [L('로고.svg', 'Logo.svg'), '18 KB', C.orange], [L('화면 시안.mapd', 'Screens.mapd'), '6.1 MB', C.violet], [L('예산.xlsx', 'Budget.xlsx'), '84 KB', C.green], [L('회의록.docx', 'Notes.docx'), '32 KB', C.blue]];
+    const win = frame(L('파일 관리자', 'File manager'), 0, 0, w, h, { fill: C.white, radius: 12, shadow: true }, [
+      frame(L('제목 표시줄', 'Title bar'), 0, 0, w, 40, { fill: '#F0F1F4' }, [text(L('파일', 'Files'), 16, 11, { size: 14, weight: 700, name: 'Title' }), ...['—', '▢', '✕'].map((g, i) => text(g, w - 120 + i * 40, 10, { size: 14, color: C.dim, w: 40, align: 'center', name: `Window ${i + 1}` }))]),
+      frame(L('사이드바', 'Sidebar'), 0, 40, 220, h - 40, { fill: '#F7F7FA' }, [L('최근', 'Recent'), L('문서', 'Documents'), L('그림', 'Pictures'), L('다운로드', 'Downloads'), L('휴지통', 'Trash')].map((label, i) => frame(label, 12, 16 + i * 40, 196, 34, { fill: i === 1 ? '#E4ECFF' : null, radius: 8 }, [glyph('Icon', 10, 7, 20, i === 1 ? C.blue : C.dim), text(label, 40, 8, { size: 14, weight: i === 1 ? 700 : 400, color: i === 1 ? C.blue : C.ink, name: 'Label' })]))),
+      frame(L('도구 막대', 'Toolbar'), 220, 40, w - 220, 56, { fill: C.white, stroke: C.line }, [text(L('문서', 'Documents'), 24, 16, { size: 20, weight: 800, name: 'Folder' }), input(L('검색', 'Search'), w - 220 - 420, 8, 240), button(L('새 폴더', 'New folder'), w - 220 - 160, 8, { fill: C.blue, name: 'New folder' })]),
+      ...files.map(([name, size, color], i) => frame(name, 236, 112 + i * 56, w - 252, 48, { fill: i === 2 ? '#F1ECFF' : null, radius: 8 }, [rect('Type', 12, 10, 28, 28, color, { radius: 6, opacity: 0.85 }), text(name, 56, 14, { size: 15, weight: 600, name: 'Name' }), text(size, w - 252 - 180, 14, { size: 14, color: C.grey, name: 'Size' })])),
+    ]);
+    const dialog = frame(L('새 폴더', 'New folder'), w + 120, 200, 420, 220, { fill: C.white, radius: 14, shadow: true }, [
+      text(L('새 폴더', 'New folder'), 24, 24, { size: 20, weight: 800, name: 'Title' }),
+      input(L('폴더 이름', 'Folder name'), 24, 70, 372),
+      closeOverlay(button(L('취소', 'Cancel'), 196, 156, { fill: C.soft, color: C.ink, name: 'Cancel' })),
+      closeOverlay(button(L('만들기', 'Create'), 300, 156, { fill: C.blue, name: 'Create' })),
+    ]);
+    openOverlay(win.children[2].children.find((n) => n.name === 'New folder'), dialog);
+    flow(page, win, L('새 폴더 만들기', 'Make a folder'));
+    return [win, dialog];
   }]]),
 };

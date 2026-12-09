@@ -241,7 +241,7 @@ export class CanvasView {
   /**
    * The dot grid behind the design (View › Grid): dots every `gridSize` page pixels, doubled while
    * they would crowd closer than 12 screen pixels and halved (down to 1 px) while they would spread
-   * wider than 48, so it reads the same at any zoom. Every 4th dot is a darker, larger major dot.
+   * wider than 48, so it reads the same at any zoom. Every 4th dot is a slightly darker, larger major dot.
    */
   renderGrid() {
     const style = this.viewport.style;
@@ -251,10 +251,11 @@ export class CanvasView {
     const dark = isDarkColor(this.page.background ?? '#F5F5F5');
     const strength = Math.max(0, Math.min(100, settings.gridStrength ?? 60)) / 100;
     const ink = dark ? '255,255,255' : '0,0,0';
-    const minor = (0.12 + strength * 0.38).toFixed(3);
-    const major = Math.min(1, 0.2 + strength * 0.6).toFixed(3);
+    // Very faint by default (60 % → barely visible dots); 100 % is still a pale grey, never a dark pattern.
+    const minor = (0.012 + strength * 0.05).toFixed(3);
+    const major = (0.025 + strength * 0.085).toFixed(3);
     const s = grid.screen; const big = s * 4;
-    const r = Math.min(1.6, 0.9 + s / 60); const R = r + 0.7;
+    const r = Math.min(1.1, 0.6 + s / 80); const R = r + 0.4;
     const c = this.cam;
     const at = (size) => `${(((c.x % size) + size) % size) - size / 2}px ${(((c.y % size) + size) % size) - size / 2}px`;
     style.backgroundImage = `radial-gradient(circle, rgba(${ink},${major}) ${R}px, transparent ${R + 0.8}px), radial-gradient(circle, rgba(${ink},${minor}) ${r}px, transparent ${r + 0.8}px)`;

@@ -159,9 +159,9 @@ async function waitFile(file, tries = 60) {
   return fs.readFileSync(file);
 }
 
-// ───────────────────────── document windows (user's guide, tutorial document, tutorial video)
+// ───────────────────────── document windows (user's guide, tutorial document)
 
-const DOC_LABELS = ['doc-guide', 'doc-tutorial', 'doc-video'];
+const DOC_LABELS = ['doc-guide', 'doc-tutorial'];
 
 async function closeDocWindows(app) {
   await app.main.eval(`Promise.all(${JSON.stringify(DOC_LABELS)}.map((label) => window.__TAURI_INTERNALS__.invoke('plugin:window|destroy', { label }).catch(() => 1))).then(() => 1)`).catch(() => {});
@@ -171,7 +171,7 @@ async function closeDocWindows(app) {
 /** The page of the document window of `kind` once it is drawn (its chapters listed) and `ready` holds. */
 async function docWindow(app, kind, ready = 'true', timeout = 20000) {
   const end = Date.now() + timeout;
-  const drawn = kind === 'video' ? 'true' : `document.querySelectorAll('[data-viewer-chapter] option').length > 5 && Boolean(document.querySelector('.viewer-frame')?.contentDocument?.querySelector('h1'))`;
+  const drawn = `document.querySelectorAll('[data-viewer-chapter] option').length > 5 && Boolean(document.querySelector('.viewer-frame')?.contentDocument?.querySelector('h1'))`;
   let last;
   while (Date.now() < end) {
     const target = await waitTarget(app.port, (item) => item.title === `doc-${kind}`, Math.max(1000, end - Date.now()));
@@ -225,11 +225,11 @@ export const cases = [
     await W(app, '(a.showStartPage(true), 1)');
     await screenSettled(app);
     await sleep(300);
-    const info = await app.main.eval(`({ shown: !document.querySelector('#start-page').hidden, templates: document.querySelectorAll('[data-start="template"]').length, samples: document.querySelectorAll('[data-start="sample"]').length, help: ['tutorial', 'tutorial-doc', 'guide', 'tutorial-video'].every((x) => document.querySelector('.start-hero [data-start="' + x + '"]')), version: document.querySelector('.start-hero h1').textContent, left: getComputedStyle(document.querySelector('#left-panel')).display })`);
+    const info = await app.main.eval(`({ shown: !document.querySelector('#start-page').hidden, templates: document.querySelectorAll('[data-start="template"]').length, samples: document.querySelectorAll('[data-start="sample"]').length, help: ['tutorial', 'tutorial-doc', 'guide'].every((x) => document.querySelector('.start-hero [data-start="' + x + '"]')), version: document.querySelector('.start-hero h1').textContent, left: getComputedStyle(document.querySelector('#left-panel')).display })`);
     assert.ok(info.shown, 'start page shown');
     assert.equal(info.templates, 10);
-    assert.equal(info.samples, 8);
-    assert.ok(info.help, 'tutorial, its document, the guide and the video from the start page');
+    assert.equal(info.samples, 48);
+    assert.ok(info.help, 'tutorial, its document and the guide from the start page');
     assert.match(info.version, new RegExp(VERSION.replace(/\./g, '\\.')));
     assert.equal(info.left, 'none', 'the side panels are hidden on the start page');
   } },
@@ -456,6 +456,9 @@ export const cases = [
     assert.ok(onLayer.ids.includes('copy') || onLayer.ids.includes('duplicate'), onLayer.ids.join(','));
     const empty = await contextMenuAt(app, await clientOf(app, 600, 500), 'canvas');
     assert.ok(empty.ids.length >= 3, empty.ids.join(','));
+    // The left panel opens on Tools & insert: the layer list is the second tab.
+    await W(app, `(a.showLeftTab('layers'), 1)`);
+    await sleep(300);
     const row = await app.main.center(`.dz-layer[data-layer="${ref}"]`);
     const onRow = await contextMenuAt(app, row, 'layer list');
     assert.ok(onRow.ids.length >= 3, onRow.ids.join(','));
@@ -585,6 +588,8 @@ export const cases = [
       await page.click('[data-action="image-apply"]');
       page.close();
       const bytes = await waitFile(file);
+      // The window closes after the export: open the next one only once it has gone.
+      for (let i = 0; i < 50 && await app.hasPopup('image'); i++) await sleep(100);
       const [from, to, text] = magic[format];
       assert.equal(bytes.subarray(from, to).toString('latin1'), text, `${format} signature`);
     }

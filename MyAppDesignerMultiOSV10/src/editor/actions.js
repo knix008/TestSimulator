@@ -351,10 +351,12 @@ const ACT = {
     if (now) { folded.delete(arg); open.add(arg); } else { folded.add(arg); open.delete(arg); }
     app.updateSettings({ insertFolded: [...folded], insertOpen: [...open] }, { quiet: true }); app.renderLeft();
   },
-  foldInsertGroups: () => {
+  // arg 'fold' folds every group, 'open' opens every group; without one it toggles (fold when any is open).
+  foldInsertGroups: (arg) => {
     const all = ['tools', 'components', 'recent', ...ASSET_GROUPS.map((g) => g.id)];
     const anyOpen = all.some((id) => !((state.settings.insertOpen ?? []).includes(id) ? false : (state.settings.insertFolded ?? []).includes(id) || FOLDED_BY_DEFAULT.includes(id)));
-    app.updateSettings(anyOpen ? { insertFolded: all, insertOpen: [] } : { insertFolded: [], insertOpen: all }, { quiet: true }); app.renderLeft();
+    const fold = arg === 'fold' ? true : arg === 'open' ? false : anyOpen;
+    app.updateSettings(fold ? { insertFolded: all, insertOpen: [] } : { insertFolded: [], insertOpen: all }, { quiet: true }); app.renderLeft();
   },
   removeLibrary: (arg) => app.disableLibrary?.(arg),
   libraries: () => app.openLibraries?.(),

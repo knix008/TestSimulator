@@ -1,16 +1,16 @@
 {
  "format": "myappdesigner",
  "version": 1,
- "id": "dmxfsl2ei03f3i6",
+ "id": "dmxfu4ygq03yvkp",
  "name": "발표 슬라이드",
  "pages": [
   {
-   "id": "pmxfsl2ei03f5k3",
+   "id": "pmxfu4ygq03yx1x",
    "name": "슬라이드",
    "background": "#F5F5F5",
    "children": [
     {
-     "id": "mxfsl2ej03f8pg",
+     "id": "mxfu4ygq03z0ax",
      "type": "FRAME",
      "name": "슬라이드 1",
      "x": 0,
@@ -58,7 +58,7 @@
      "exports": [],
      "interactions": [
       {
-       "id": "imxfsl2ej03fhzo",
+       "id": "imxfu4ygq03z9ci",
        "trigger": {
         "type": "click",
         "delay": 0,
@@ -67,7 +67,7 @@
        "actions": [
         {
          "type": "navigate",
-         "destinationId": "mxfsl2ej03fcur",
+         "destinationId": "mxfu4ygq03z46l",
          "transition": {
           "type": "push",
           "direction": "left",
@@ -96,7 +96,7 @@
      "layoutGrids": [],
      "children": [
       {
-       "id": "mxfsl2ej03f6hp",
+       "id": "mxfu4ygq03yyyf",
        "type": "TEXT",
        "name": "Title",
        "x": 160,
@@ -155,7 +155,7 @@
        "spans": []
       },
       {
-       "id": "mxfsl2ej03f7hu",
+       "id": "mxfu4ygq03yz8p",
        "type": "TEXT",
        "name": "Subtitle",
        "x": 160,
@@ -216,7 +216,7 @@
      ]
     },
     {
-     "id": "mxfsl2ej03fcur",
+     "id": "mxfu4ygq03z46l",
      "type": "FRAME",
      "name": "슬라이드 2",
      "x": 2020,
@@ -252,7 +252,7 @@
      "exports": [],
      "interactions": [
       {
-       "id": "imxfsl2ej03fiwx",
+       "id": "imxfu4ygq03za0c",
        "trigger": {
         "type": "click",
         "delay": 0,
@@ -261,7 +261,7 @@
        "actions": [
         {
          "type": "navigate",
-         "destinationId": "mxfsl2ej03fgx0",
+         "destinationId": "mxfu4ygq03z8yq",
          "transition": {
           "type": "push",
           "direction": "left",
@@ -290,7 +290,7 @@
      "layoutGrids": [],
      "children": [
       {
-       "id": "mxfsl2ej03f9hm",
+       "id": "mxfu4ygq03z19v",
        "type": "TEXT",
        "name": "Title",
        "x": 160,
@@ -349,7 +349,7 @@
        "spans": []
       },
       {
-       "id": "mxfsl2ej03faax",
+       "id": "mxfu4ygq03z2z6",
        "type": "TEXT",
        "name": "Subtitle",
        "x": 160,
@@ -408,7 +408,7 @@
        "spans": []
       },
       {
-       "id": "mxfsl2ej03fble",
+       "id": "mxfu4ygq03z3qx",
        "type": "RECTANGLE",
        "name": "Visual",
        "x": 160,
@@ -460,7 +460,7 @@
      ]
     },
     {
-     "id": "mxfsl2ej03fgx0",
+     "id": "mxfu4ygq03z8yq",
      "type": "FRAME",
      "name": "슬라이드 3",
      "x": 4040,
@@ -496,7 +496,7 @@
      "exports": [],
      "interactions": [
       {
-       "id": "imxfsl2ej03fjob",
+       "id": "imxfu4ygq03zbo2",
        "trigger": {
         "type": "click",
         "delay": 0,
@@ -505,7 +505,7 @@
        "actions": [
         {
          "type": "navigate",
-         "destinationId": "mxfsl2ej03f8pg",
+         "destinationId": "mxfu4ygq03z0ax",
          "transition": {
           "type": "dissolve",
           "direction": "left",
@@ -534,7 +534,7 @@
      "layoutGrids": [],
      "children": [
       {
-       "id": "mxfsl2ej03fd62",
+       "id": "mxfu4ygq03z57v",
        "type": "TEXT",
        "name": "Title",
        "x": 160,
@@ -593,7 +593,7 @@
        "spans": []
       },
       {
-       "id": "mxfsl2ej03fel4",
+       "id": "mxfu4ygq03z614",
        "type": "TEXT",
        "name": "Subtitle",
        "x": 160,
@@ -652,7 +652,7 @@
        "spans": []
       },
       {
-       "id": "mxfsl2ej03ffc2",
+       "id": "mxfu4ygq03z700",
        "type": "RECTANGLE",
        "name": "Visual",
        "x": 160,
@@ -706,9 +706,9 @@
    ],
    "flows": [
     {
-     "id": "fmxfsl2ej03fkpn",
+     "id": "fmxfu4ygq03zc3m",
      "name": "발표",
-     "startId": "mxfsl2ej03f8pg",
+     "startId": "mxfu4ygq03z0ax",
      "description": ""
     }
    ],
@@ -729,8 +729,8 @@
  "versions": [],
  "libraries": [],
  "meta": {
-  "created": "2026-12-09T07:13:51.978Z",
-  "modified": "2026-12-09T07:13:51.979Z",
+  "created": "2026-12-09T07:57:19.610Z",
+  "modified": "2026-12-09T07:57:19.610Z",
   "template": true
  }
 }

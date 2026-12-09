@@ -246,6 +246,11 @@ export function openPlayer(host, options) {
     const transition = state.transition;
     if (state.url?.href) (options.openUrl ?? ((href) => window.open(href, '_blank', 'noopener')))(state.url.href, state.url.newTab);
     if (transition?.scrollTo) { scrollToLayer(transition.scrollTo); return; }
+    if (state.screen !== before.screen || state.overlays.length !== before.overlays.length) {
+      // A field being typed in or an open list belongs to the screen that is going away.
+      closeMenu();
+      if (editor) { const field = editor.el; editor = null; field.remove(); }
+    }
     if (state.screen !== before.screen) for (const timer of timers.splice(0)) clearTimeout(timer);
     draw();
     if (transition?.changeVariant && transition.type === 'smartAnimate') animate(prevMarkup, prevRoot, transition);

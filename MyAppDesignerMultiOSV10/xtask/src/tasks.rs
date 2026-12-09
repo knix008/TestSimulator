@@ -30,7 +30,7 @@ pub fn start(extra: &[String]) -> Result<()> {
 /// `cargo xtask serve [--dist] [--open]`: the web app in your browser (sources, or the built dist/).
 pub fn serve_web(dist: bool, open: bool) -> Result<()> {
     let site = if dist {
-        web::build(false)?;
+        web::build()?;
         Site::Folder(root().join("dist"))
     } else {
         Site::Sources { tests: false }
@@ -178,7 +178,7 @@ pub fn build(target: &str) -> Result<()> {
     std::fs::create_dir_all(&release)?;
     for t in wanted {
         if t == "web" {
-            web::build(false)?;
+            web::build()?;
             let zip = release.join(format!("{NAME}-Web-{version}.zip"));
             web::zip(&root().join("dist"), &zip)?;
             std::fs::copy(&zip, root().join(zip.file_name().unwrap()))?;

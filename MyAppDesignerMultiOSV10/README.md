@@ -7,7 +7,7 @@ Windows · macOS · Linux · 웹에서 쓰는 UI 디자인 프로그램입니다
 - 버전: 1.0.0
 - 사용법: [UsersGuide.md](UsersGuide.md) (English: [UsersGuide.en.md](UsersGuide.en.md))
 - 구조: [ARCHITECTURE.md](ARCHITECTURE.md)
-- 튜토리얼 문서: `cargo xtask tutorial docs`가 만드는 `docs/tutorial/README.md`. 튜토리얼 동영상은 `cargo xtask tutorial video`로 `docs/video/MyAppDesigner-Tutorial.mp4`(+ 장 목록 `.json`)를 만듭니다. 앱에서는 시작 화면의 **사용 설명서 · 튜토리얼 문서 · 튜토리얼 동영상** 단추나 **도움말** 메뉴로 엽니다.
+- 튜토리얼 문서: `cargo xtask tutorial docs`가 만드는 `docs/tutorial/README.md`. 튜토리얼 동영상은 `cargo xtask tutorial video`가 프로젝트 폴더에 `MyAppDesigner-Tutorial.mp4`로 만들며, 프로그램(설치 파일 · 메뉴)에는 들어가지 않습니다. 앱에서는 시작 화면의 **사용 설명서 · 튜토리얼 문서** 단추나 **도움말** 메뉴로 엽니다.
 
 ## 주요 기능
 
@@ -15,7 +15,7 @@ Windows · macOS · Linux · 웹에서 쓰는 UI 디자인 프로그램입니다
 
 - 무한 캔버스, 한 파일에 여러 페이지, 레이어 나무(끌어서 순서 · 넣기, 잠금 · 숨기기, 검색)
 - 도구 28가지: 이동 · 크기 조정 · 프레임(기기 크기 미리 설정) · 화면 · 핫스폿 · 섹션 · 슬라이스 · 사각형 · 선 · 화살표 · 타원 · 다각형 · 별 · 말풍선 · 펜 · 연필 · 붓 · 형광펜 · 텍스트 · 메모지 · 표 · 주석 · 스포이트 · 측정 · 지우개 · 손 · 댓글 · 그림 배치
-- 왼쪽 **도구 · 삽입** 탭: 도구 타일, 컴포넌트, 최근 항목, 에셋 14분류 659개(도형 · 화살표 · UI · 모바일 · 웹 · 차트 · 기기 · 글자 · 그림 · 배경 · 색 묶음 · 로고 · 이모지 · 아이콘), 검색 · 끌어 놓기
+- 왼쪽 **도구 · 삽입** 탭: 도구 타일, 컴포넌트, 최근 항목, 에셋 14분류 681개(도형 · 화살표 · UI · 모바일 · 웹 · 차트 · 기기 · 글자 · 그림 · 배경 · 색 묶음 · 로고 · 이모지 · 아이콘), 검색 · 끌어 놓기
 - 아래 패널: 변수 · 스타일 · 컴포넌트 · 프로토타입 · 검사(접근성 · 끊긴 연결) · 찾기 · 코드 · 내보내기 · 기록
 - 그룹 편집(브레드크럼, 그룹 내용 한꺼번에 바꾸기), 캔버스 · 레이어 · 패널마다 문맥 메뉴, 축척 막대 · 거의 무한 확대
 - 벡터 경로 점 편집, 불리언 연산(합치기 · 빼기 · 교차 · 제외), 평면화, 선을 윤곽으로, 마스크, 뒤집기, 그룹, 선택을 프레임으로
@@ -57,9 +57,9 @@ Windows · macOS · Linux · 웹에서 쓰는 UI 디자인 프로그램입니다
 
 ### 화면과 사용 편의
 
-- 시작 페이지(옮기고 크기를 바꾸는 카드), 템플릿 10가지, 예제 디자인 40가지(컴포넌트 · 스타일 · 변수 · 프로토타입 포함)
+- 시작 페이지(옮기고 크기를 바꾸는 카드), 템플릿 10가지, 예제 디자인 48가지(네 묶음에 12개씩)(컴포넌트 · 스타일 · 변수 · 프로토타입 포함)
 - 밝은 테마 20 · 어두운 테마 20 · 사용자 정의 테마, 한국어 · English(국기 단추), 움직이는 배경 24가지, 3D 화면 전환과 팝업 효과
-- 42단계 튜토리얼(자동 재생, 장 목록), 문서 창(사용 설명서 · 튜토리얼 문서 · 동영상)
+- 42단계 튜토리얼(자동 재생, 장 목록), 문서 창(사용 설명서 · 튜토리얼 문서)
 - 고정 크기 설정 창, 바로 가기 키 목록, 독립된 팝업 창, 여러 개 동시 실행, 창 위치 기억
 
 ## 빠른 시작
@@ -101,7 +101,7 @@ cargo xtask clean --all    # 위 + src-tauri/target/ · release/ · 루트 설�
 
 `clean`에 `--dry-run`을 붙이면 지우지 않고 지울 목록만 보여 줍니다.
 
-Tauri는 교차 빌드를 하지 않으므로 각 OS 설치 파일은 그 OS에서 만듭니다. 설치 파일에는 사용 설명서(HTML, 한국어 · 영어), 튜토리얼 문서와 그림, 튜토리얼 동영상(`docs/video/`, 만들어 두었을 때), 예제와 템플릿이 함께 들어갑니다.
+Tauri는 교차 빌드를 하지 않으므로 각 OS 설치 파일은 그 OS에서 만듭니다. 설치 파일에는 사용 설명서(HTML, 한국어 · 영어), 튜토리얼 문서와 그림, 예제와 템플릿이 함께 들어갑니다.
 
 ### Windows 설치 프로그램
 
@@ -132,11 +132,11 @@ cargo xtask test --installer             # 설치 파일 빌드 · 검사까지
 
 ```bash
 cargo xtask tutorial docs    # 튜토리얼 단계마다 화면을 캡처 → docs/tutorial/README.md (+ README.en.md), docs/tutorial/images/, 이어서 HTML
-cargo xtask tutorial video   # 튜토리얼 자동 재생을 녹화 → docs/video/MyAppDesigner-Tutorial.mp4 + .json (ffmpeg 필요)
+cargo xtask tutorial video   # 튜토리얼 자동 재생을 녹화 → MyAppDesigner-Tutorial.mp4 (프로젝트 폴더, ffmpeg 필요)
 cargo xtask tutorial check   # 튜토리얼 단계를 실제 앱에서 끝까지 돌려 보기만
 ```
 
-그림은 `docs/tutorial/images/NN-<단계 id>.jpg`(NN = 튜토리얼 단계 순서)로 저장되고, 사용 설명서도 이 그림을 씁니다. 동영상은 ffmpeg(PATH, `FFMPEG=경로`, 또는 Chocolatey)로 만들고, 웹 빌드에는 `cargo xtask web --with-video`일 때만 넣습니다.
+그림은 `docs/tutorial/images/NN-<단계 id>.jpg`(NN = 튜토리얼 단계 순서)로 저장되고, 사용 설명서도 이 그림을 씁니다. 동영상은 ffmpeg(PATH, `FFMPEG=경로`, 또는 Chocolatey)로 만들며 프로젝트 폴더에만 놓입니다. 설치 파일 · 웹 빌드 · 메뉴에는 들어가지 않습니다.
 
 ## 저장소에 넣지 않는 것
 
@@ -171,12 +171,12 @@ SHKWON (knix008@naver.com)
 
 **MyAppDesigner** is a UI design program for Windows, macOS, Linux and the web: design app and web screens on an infinite canvas, build design systems with auto layout, components and variants, styles and variables, run clickable prototypes, and hand developers the measurements and code (CSS, SwiftUI, Compose, Tailwind). It opens `.fig` design files from other design tools. The UI is plain JavaScript (ES modules, no bundler) with a Tauri 2/Rust backend; building, testing and the documents are all `cargo xtask`, in Rust — **no Node.js**.
 
-- **Canvas and drawing** — infinite canvas, many pages per file, a layer tree (drag to reorder and nest, lock, hide, search); 28 tools (Move, Scale, Frame with device presets, Screen, Hotspot, Section, Slice, Rectangle, Line, Arrow, Ellipse, Polygon, Star, Speech bubble, Pen, Pencil, Brush, Highlighter, Text, Sticky note, Table, Annotation, Eyedropper, Measure, Eraser, Hand, Comment, Place image); a Tools & insert tab with 659 assets in 14 groups; a bottom panel of lists (variables, styles, components, prototype, checks, find, code, export, log); group editing with a breadcrumb; context menus everywhere; a scale bar and near-endless zoom; vector point editing, boolean operations, flatten, outline stroke, masks; rulers, guides, layout grids, pixel grid, outline mode, snapping, distances, align, distribute and tidy up; find and replace.
+- **Canvas and drawing** — infinite canvas, many pages per file, a layer tree (drag to reorder and nest, lock, hide, search); 28 tools (Move, Scale, Frame with device presets, Screen, Hotspot, Section, Slice, Rectangle, Line, Arrow, Ellipse, Polygon, Star, Speech bubble, Pen, Pencil, Brush, Highlighter, Text, Sticky note, Table, Annotation, Eyedropper, Measure, Eraser, Hand, Comment, Place image); a Tools & insert tab with 681 assets in 14 groups; a bottom panel of lists (variables, styles, components, prototype, checks, find, code, export, log); group editing with a breadcrumb; context menus everywhere; a scale bar and near-endless zoom; vector point editing, boolean operations, flatten, outline stroke, masks; rulers, guides, layout grids, pixel grid, outline mode, snapping, distances, align, distribute and tidy up; find and replace.
 - **Styling** — several fills and strokes (solid, linear, radial, angular and diamond gradients, images with adjustments), stroke position, dashes, 8 line ends, joins, independent corners, arcs, polygons and stars; drop and inner shadows, layer and background blur, 16 blend modes; every installed font with per-letter styling, line height, letter and paragraph spacing, case, lists and truncation.
 - **Layout and design systems** — auto layout (direction, wrap, gaps, padding, alignment, hug and fill, min and max, absolute position), constraints, components and instances with overrides, variants and component properties, colour, text, effect and grid styles, variables with collections, modes and aliases, design token export, libraries.
 - **Prototyping and handoff** — 16 triggers (swipes and value changes too), 10 actions, 8 transitions including smart animate, 11 easings, overlays, overflow scrolling, flows, a presentation view in device frames with working controls (fields, checkboxes, switches, sliders, tabs, radios, drop-downs bound to variables), drag scrolling and swipes; comments and version history; the Inspect tab with measurements, contrast and CSS, SwiftUI, Compose and Tailwind code.
 - **Files** — `.mapd` designs and `.mapdt` templates (JSON), autosave, recent files and folders, `.fig` design files, SVG import, picture placing; export to PNG, JPEG, WebP, BMP, TIFF, SVG and PDF, per-layer export settings, CSS and HTML code, design tokens; printing with a preview.
-- **UI** — a start page of movable cards, 10 templates, 40 sample designs, 20 light + 20 dark + custom themes, Korean and English, 24 moving backgrounds, 3D screen changes and popup effects, a 42-step tutorial, document windows, a fixed-size settings window, separate popup windows, several copies at once.
+- **UI** — a start page of movable cards, 10 templates, 48 sample designs (12 in each group), 20 light + 20 dark + custom themes, Korean and English, 24 moving backgrounds, 3D screen changes and popup effects, a 42-step tutorial, document windows, a fixed-size settings window, separate popup windows, several copies at once.
 
 Needs Rust 1.80+ (stable), and for installers the Tauri CLI (`cargo install tauri-cli`) plus each OS's Tauri prerequisites. No Node.js or npm.
 
@@ -193,7 +193,7 @@ cargo xtask docs                   # the Markdown guides → docs/*.html
 cargo xtask samples                # the samples and templates in samples/
 cargo xtask icons                  # assets/*.svg → every icon and installer picture
 cargo xtask tutorial docs          # tutorial pictures and documents
-cargo xtask tutorial video         # the tutorial video (ffmpeg)
+cargo xtask tutorial video         # the tutorial video → MyAppDesigner-Tutorial.mp4 in the project folder (ffmpeg)
 cargo xtask clean                  # build and test output (--all also the Rust build folders and installers, --dry-run lists)
 ```
 

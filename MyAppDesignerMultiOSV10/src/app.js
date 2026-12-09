@@ -444,8 +444,8 @@ function renderTabs() {
     </div></div>
     <button class="tab-add" data-command="new" title="${h(commandTip('new'))}" aria-label="${h(t('action.new'))}">${icon('plus')}</button>
     <div class="tab-nav">
-      <button class="tab-scroll" data-tab-scroll="-1" title="${h(t('tabs.left'))}" aria-label="${h(t('tabs.left'))}">${icon('chevronLeft')}</button>
-      <button class="tab-scroll" data-tab-scroll="1" title="${h(t('tabs.right'))}" aria-label="${h(t('tabs.right'))}">${icon('chevronRight')}</button>
+      <button class="tab-scroll" data-tab-step="-1" title="${h(t('tabs.previous'))} (Ctrl+Shift+Tab)" aria-label="${h(t('tabs.previous'))}">${icon('chevronLeft')}</button>
+      <button class="tab-scroll" data-tab-step="1" title="${h(t('tabs.next'))} (Ctrl+Tab)" aria-label="${h(t('tabs.next'))}">${icon('chevronRight')}</button>
     </div>`;
   const strip = tabs.querySelector('.tab-strip');
   strip.scrollLeft = scroll;
@@ -462,15 +462,20 @@ function updateTabNav() {
   const strip = tabs?.querySelector('.tab-strip');
   if (!strip) return;
   tabs.classList.toggle('overflow', strip.scrollWidth > strip.clientWidth + 1);
+  // ‹ › move to the previous / next design (always shown; off at the first / last tab).
   const [left, right] = tabs.querySelectorAll('.tab-scroll');
-  left.disabled = strip.scrollLeft <= 0;
-  right.disabled = strip.scrollLeft + strip.clientWidth >= strip.scrollWidth - 1;
+  const i = state.docs.findIndex((d) => d.id === state.active);
+  left.disabled = i <= 0;
+  right.disabled = i < 0 || i >= state.docs.length - 1;
 }
 
-function cycleTab(step) {
+/** The previous (-1) or next (1) design tab; Ctrl+Tab wraps round, the ‹ › buttons stop at the ends. */
+function cycleTab(step, { wrap = true } = {}) {
   if (state.docs.length < 2) return;
   const i = state.docs.findIndex((d) => d.id === state.active);
-  activate(state.docs[(i + step + state.docs.length) % state.docs.length].id);
+  const next = wrap ? (i + step + state.docs.length) % state.docs.length : i + step;
+  if (next < 0 || next >= state.docs.length) return;
+  activate(state.docs[next].id);
 }
 
 // ───────────────────────── panels
@@ -818,7 +823,6 @@ async function onStartAction(target) {
     case 'tutorial': return startTutorial();
     case 'guide': return openDocWindow('guide');
     case 'tutorial-doc': return openDocWindow('tutorial');
-    case 'tutorial-video': return openDocWindow('video');
     case 'animation': updateSettings({ animation: value, backgroundKind: 'animated' }); return notify('info', t('notice.animation', { name: t(`animation.${value}`) }));
     case 'shuffle': return shuffleBackground();
     case 'background-image': return chooseBackground();
@@ -1168,7 +1172,8 @@ function contextMenu(event, kind, payload = {}) {
     const handlers = {
       'custom:insert': () => ops.insertAsset(item.id),
       'custom:fold': () => runAct({ dataset: { act: 'toggleInsertGroup', arg: group } }),
-      'custom:foldAll': () => runAct({ dataset: { act: 'foldInsertGroups' } }),
+      'custom:foldAll': () => runAct({ dataset: { act: 'foldInsertGroups', arg: 'fold' } }),
+      'custom:openAll': () => runAct({ dataset: { act: 'foldInsertGroups', arg: 'open' } }),
       'custom:clearRecent': () => { updateSettings({ recentAssets: [] }, { quiet: true }); renderLeft(); },
       'custom:copyName': () => native.clipboardWrite(getLanguage() === 'ko' ? item.ko : item.name).catch(() => {}),
     };
@@ -1177,20 +1182,22 @@ function contextMenu(event, kind, payload = {}) {
       { id: 'custom:copyName', label: t('context.copyName'), icon: 'copy' },
       { separator: true },
       { id: 'custom:fold', label: t('insert.fold'), icon: 'chevronDown' },
-      { id: 'custom:foldAll', label: t('insert.foldAll'), icon: 'collapseAll' },
+      { id: 'custom:foldAll', label: t('insert.foldAllTip'), icon: 'collapseAll' },
+      { id: 'custom:openAll', label: t('insert.openAllTip'), icon: 'expandAll' },
       ...(group === 'recent' ? [{ id: 'custom:clearRecent', label: t('context.clearRecent'), icon: 'clearHistory' }] : []),
     ], anchor, 'context', { handlers, header: { icon: 'insertPanel', title: getLanguage() === 'ko' ? item.ko : item.name } });
   }
   if (kind === 'leftPanel') {
     const insertTab = state.settings.leftTab !== 'layers';
     const handlers = {
-      'custom:foldAll': () => runAct({ dataset: { act: 'foldInsertGroups' } }),
+      'custom:foldAll': () => runAct({ dataset: { act: 'foldInsertGroups', arg: 'fold' } }),
+      'custom:openAll': () => runAct({ dataset: { act: 'foldInsertGroups', arg: 'open' } }),
       'custom:clearSearch': () => { state.insertQuery = ''; state.layerQuery = ''; renderLeft(); },
       'custom:collapseLayers': () => runAct({ dataset: { act: 'collapseLayers' } }),
     };
     return showMenu([
       ...(insertTab
-        ? [{ id: 'custom:foldAll', label: t('insert.foldAll'), icon: 'collapseAll' }, ...menuItems(['libraries'])]
+        ? [{ id: 'custom:foldAll', label: t('insert.foldAllTip'), icon: 'collapseAll' }, { id: 'custom:openAll', label: t('insert.openAllTip'), icon: 'expandAll' }, ...menuItems(['libraries'])]
         : [...menuItems(['selectAll', 'selectNone', '-', 'addPage']), { id: 'custom:collapseLayers', label: t('context.collapseLayers'), icon: 'collapseAll' }]),
       { id: 'custom:clearSearch', label: t('context.clearSearch'), icon: 'search' },
       { separator: true }, ...menuItems(['insertTab', 'layersTab', '-', 'leftPanel', sub('panels')]),
@@ -1349,7 +1356,7 @@ function closePlayer() {
   if (state.player) { const p = state.player; state.player = null; p.close(); }
 }
 
-// ───────────────────────── document windows (guide, tutorial document, video)
+// ───────────────────────── document windows (guide, tutorial document)
 
 async function openDocWindow(kind) {
   const info = DOC_KINDS[kind];
@@ -1426,8 +1433,8 @@ function bindEvents() {
     if (docClose) { event.stopPropagation(); return closeDoc(state.docs.find((d) => d.id === docClose.dataset.docClose)); }
     const docTab = target.closest('[data-doc-tab]');
     if (docTab) { if (docTab.dataset.docTab !== state.active || state.showStart) activate(docTab.dataset.docTab); return undefined; }
-    const scroll = target.closest('[data-tab-scroll]');
-    if (scroll) { const strip = root.querySelector('.tab-strip'); strip.scrollBy({ left: Number(scroll.dataset.tabScroll) * Math.max(160, strip.clientWidth * 0.6) }); setTimeout(updateTabNav, 50); return undefined; }
+    const step = target.closest('[data-tab-step]');
+    if (step) { if (!step.disabled) cycleTab(Number(step.dataset.tabStep), { wrap: false }); return undefined; }
     const leftTab = target.closest('[data-left-tab]');
     if (leftTab) return showLeftTab(leftTab.dataset.leftTab);
     const rightTab = target.closest('[data-right-tab]');

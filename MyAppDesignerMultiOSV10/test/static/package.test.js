@@ -242,7 +242,7 @@ test('installer hooks: one installation only (an old one removed completely), th
 
 test('the documents and samples are installed with the program', () => {
   const resources = conf.bundle.resources;
-  for (const doc of ['docs/UsersGuide.html', 'docs/UsersGuide.en.html', 'docs/Tutorial.html', 'docs/Tutorial.en.html', 'docs/tutorial/images/', 'docs/images/', 'docs/video/', 'samples/']) {
+  for (const doc of ['docs/UsersGuide.html', 'docs/UsersGuide.en.html', 'docs/Tutorial.html', 'docs/Tutorial.en.html', 'docs/tutorial/images/', 'docs/images/', 'samples/']) {
     assert.ok(Object.values(resources).includes(doc), `${doc} is installed`);
   }
   // The Markdown copies duplicated the HTML guide and linked to files that are not installed.
@@ -258,8 +258,6 @@ test('every help entry opens an installed document, and the installed documents 
   const helpdocs = read('src/domain/helpdocs.js').toString();
   const opened = [...helpdocs.matchAll(/file: '(\w+)'/g)].flatMap(([, file]) => [`${file}.html`, `${file}.en.html`]);
   assert.ok(opened.length >= 4, `documents opened by the app: ${opened.join(', ')}`);
-  const video = /export const VIDEO_FILE = '([^']+)'/.exec(helpdocs)?.[1];
-  assert.ok(video && isInstalled(`docs/${video}`), `the tutorial video (docs/${video}) is in an installed folder`);
   for (const name of opened) assert.ok(isInstalled(`docs/${name}`), `docs/${name} (opened from Help) is installed`);
   // Links and pictures inside the installed pages.
   for (const page of installed.filter((dst) => dst.startsWith('docs/') && dst.endsWith('.html'))) {
@@ -348,31 +346,31 @@ test('every popup the app opens is allowed by the backend (POPUP_KINDS)', () => 
   assert.deepEqual(kinds.filter((kind) => !allowed.includes(`"${kind}"`)), [], 'popups the desktop backend would refuse to open');
 });
 
-test('document and video windows: allowed kinds, capabilities, installed video folder, asset access', () => {
+test('document windows: allowed kinds, capabilities; the tutorial video stays out of the program', () => {
   const lib = read('src-tauri/src/lib.rs').toString();
   const kinds = /const DOC_KINDS: &\[&str\] = &\[([^\]]*)\];/.exec(lib)?.[1] ?? '';
-  for (const kind of ['guide', 'tutorial', 'video']) assert.ok(kinds.includes(`"${kind}"`), `the backend opens the ${kind} window`);
+  for (const kind of ['guide', 'tutorial']) assert.ok(kinds.includes(`"${kind}"`), `the backend opens the ${kind} window`);
+  assert.ok(!kinds.includes('"video"'), 'no video window');
   const helpdocs = read('src/domain/helpdocs.js').toString();
   for (const [, kind] of /export const DOC_KINDS = \{([\s\S]*?)\n\};/.exec(helpdocs)[1].matchAll(/^ {2}(\w+):/gm)) assert.ok(kinds.includes(`"${kind}"`), `${kind}: the page's kinds match the backend's`);
   assert.match(lib, /format!\("doc-\{kind\}"\)/, 'windows are labelled doc-<kind>');
   assert.match(lib, /fn open_doc_window[\s\S]{0,900}get_webview_window\(&label\)[\s\S]{0,200}set_focus\(\)/, 'choosing a document again brings its window back');
   assert.match(lib, /fn open_doc_window[\s\S]{0,2500}\.decorations\(true\)[\s\S]{0,200}\.resizable\(true\)[\s\S]{0,60}\.maximizable\(true\)/, 'an ordinary resizable window with the system title bar');
-  assert.match(lib, /open_doc_window,\s*tutorial_video,/, 'commands registered');
+  assert.match(lib, /generate_handler!\[[\s\S]*open_doc_window,/, 'command registered');
+  assert.doesNotMatch(lib, /tutorial_video/, 'no video command');
   // Closing the main window ends the app, and every other window with it.
   assert.match(lib, /main\.on_window_event[\s\S]{0,120}WindowEvent::Destroyed[\s\S]{0,60}handle\.exit\(0\)/);
   const capability = json('src-tauri/capabilities/default.json');
   for (const label of ['main', 'popup-*', 'doc-*']) assert.ok(capability.windows.includes(label), `capability covers ${label}`);
-  for (const permission of ['core:window:allow-set-title', 'core:window:allow-set-theme', 'core:window:allow-set-fullscreen', 'core:window:allow-set-focus']) assert.ok(capability.permissions.includes(permission), permission);
-  // docs/video/ is installed and exists without the video (a fresh checkout builds), the video itself stays out of git.
-  assert.equal(conf.bundle.resources['../docs/video/'], 'docs/video/');
-  assert.ok(fs.existsSync(path.join(root, 'docs', 'video', '.gitkeep')), 'docs/video/.gitkeep keeps the folder');
-  // The tutorial video (docs/video/MyAppDesigner-Tutorial.mp4) is committed with the project; a checkout without it still builds.
-  assert.ok(conf.app.security.assetProtocol.enable && conf.app.security.assetProtocol.scope.includes('$RESOURCE/docs/video/**'), 'the player may load the installed video');
-  assert.match(lib, /fn tutorial_video[\s\S]{0,600}asset_protocol_scope\(\)\.allow_file/, 'and the one found in the source tree (dev)');
-  // The video goes into the web build only on request.
-  assert.match(read('xtask/src/main.rs').toString(), /--with-video/);
+  for (const permission of ['core:window:allow-set-title', 'core:window:allow-set-theme', 'core:window:allow-set-focus']) assert.ok(capability.permissions.includes(permission), permission);
+  // The tutorial video is not installed, not in the web build, and nothing in the program opens it:
+  // cargo xtask tutorial video writes MyAppDesigner-Tutorial.mp4 into the project folder only.
+  assert.ok(!Object.keys(conf.bundle.resources).some((source) => /video/i.test(source)), 'no video folder in the installer');
+  assert.ok(!conf.app.security.assetProtocol.scope.some((scope) => /video/i.test(scope)), 'no asset access to a video');
+  assert.doesNotMatch(read('xtask/src/main.rs').toString(), /--with-video/);
+  for (const file of ['src/commands.js', 'src/ui/startpage.js', 'src/viewer.js', 'src/domain/helpdocs.js']) assert.doesNotMatch(read(file).toString(), /tutorialVideo|tutorial-video|<video/, `${file}: no tutorial video entry`);
   const capture = read('xtask/page/jobs/tutorial.js').toString();
-  assert.match(capture, /'docs', 'video'[\s\S]{0,200}MyAppDesigner-Tutorial\.mp4/);
+  assert.match(capture, /path\.join\(root, 'MyAppDesigner-Tutorial\.mp4'\)/, 'the video is written to the project folder');
   assert.match(capture, /'-pix_fmt', 'yuv420p', '-movflags', '\+faststart'/);
 });
 

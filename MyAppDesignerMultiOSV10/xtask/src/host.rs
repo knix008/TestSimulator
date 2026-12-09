@@ -366,10 +366,26 @@ fn fetch(v: &Value) -> Value {
     if let Err(e) = stream.write_all(request.as_bytes()) {
         return err("ECONNRESET", format!("fetch failed: {e}"));
     }
+    // Read until the answer is complete (Content-Length, or the last chunk), not until the server closes:
+    // the DevTools server of WebView2 keeps the connection open, and waiting for the read timeout made
+    // every /json/list take 10 s.
     let mut raw = Vec::new();
-    if let Err(e) = stream.read_to_end(&mut raw) {
-        if raw.is_empty() {
-            return err("ETIMEDOUT", format!("fetch failed: {e}"));
+    let mut buf = [0u8; 16 * 1024];
+    loop {
+        match stream.read(&mut buf) {
+            Ok(0) => break,
+            Ok(n) => {
+                raw.extend_from_slice(&buf[..n]);
+                if response_complete(&raw) {
+                    break;
+                }
+            }
+            Err(e) => {
+                if raw.is_empty() {
+                    return err("ETIMEDOUT", format!("fetch failed: {e}"));
+                }
+                break;
+            }
         }
     }
     let text = String::from_utf8_lossy(&raw).into_owned();
@@ -379,6 +395,21 @@ fn fetch(v: &Value) -> Value {
     let body = if chunked { dechunk(body) } else { body.to_string() };
     let content_type = head.lines().find_map(|l| l.split_once(':').filter(|(k, _)| k.eq_ignore_ascii_case("content-type")).map(|(_, v)| v.trim().to_string())).unwrap_or_default();
     json!({ "status": status, "body": body, "contentType": content_type })
+}
+
+/// Whether `raw` holds a whole HTTP answer: the head, then Content-Length bytes or the closing chunk.
+/// An answer with neither (read to the end) is complete only when the server closes.
+fn response_complete(raw: &[u8]) -> bool {
+    let Some(end) = raw.windows(4).position(|w| w == b"\r\n\r\n") else { return false };
+    let head = String::from_utf8_lossy(&raw[..end]).to_ascii_lowercase();
+    let body = &raw[end + 4..];
+    if let Some(len) = head.lines().find_map(|l| l.strip_prefix("content-length:")).and_then(|v| v.trim().parse::<usize>().ok()) {
+        return body.len() >= len;
+    }
+    if head.lines().any(|l| l.starts_with("transfer-encoding:") && l.contains("chunked")) {
+        return body.ends_with(b"0\r\n\r\n");
+    }
+    false
 }
 
 fn dechunk(body: &str) -> String {
@@ -458,5 +489,21 @@ pub fn handle(what: &str, body: &[u8], events: &Events) -> Value {
             json!({})
         }
         other => err("EINVAL", format!("unknown host call {other}")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::response_complete;
+
+    #[test]
+    fn answers_end_without_waiting_for_the_server_to_close() {
+        assert!(!response_complete(b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\n"));
+        assert!(!response_complete(b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nabc"));
+        assert!(response_complete(b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nabcde"));
+        assert!(response_complete(b"HTTP/1.1 200 OK\r\ncontent-length:0\r\n\r\n"));
+        assert!(!response_complete(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n3\r\nabc\r\n"));
+        assert!(response_complete(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n3\r\nabc\r\n0\r\n\r\n"));
+        assert!(!response_complete(b"HTTP/1.1 200 OK\r\n\r\nno length: read until the server closes"));
     }
 }

@@ -6,7 +6,7 @@
 //   e2e&suite=web|desktop|tutorial          the end-to-end cases (test/e2e/)
 //   hooks                                   the installer hooks against a fake installation (test/installer/)
 //   samples                                 the sample designs and templates → samples/
-//   tutorial&mode=docs|video|check          the tutorial in the real app → pictures + documents, the video
+//   tutorial&mode=docs|video|check          the tutorial in the real app → pictures + documents, MyAppDesigner-Tutorial.mp4
 //
 // &filter=<regex> keeps only the tests (or cases) whose "group name" matches. Results, log lines and
 // progress go to xtask as they happen (emit); the job ends with { type: 'done' }.

@@ -187,7 +187,6 @@ export const commands = {
   tutorial: { icon: 'tutorial', label: 'action.tutorial', key: 'F11', run: () => app.startTutorial() },
   userGuide: { icon: 'userGuide', label: 'action.userGuide', run: () => app.openDocWindow('guide') },
   tutorialDoc: { icon: 'tutorialDoc', label: 'action.tutorialDoc', run: () => app.openDocWindow('tutorial') },
-  tutorialVideo: { icon: 'tutorialVideo', label: 'action.tutorialVideo', run: () => app.openDocWindow('video') },
   shortcuts: { icon: 'keyboard', label: 'action.shortcuts', key: 'Ctrl+Shift+?', run: () => popups.open('settings', { tab: 'shortcuts' }) },
   settings: { icon: 'gear', label: 'action.settings', key: 'Ctrl+,', run: () => popups.open('settings', { tab: 'general' }) },
   about: { icon: 'info', label: 'action.about', key: 'F1', run: () => popups.open('about') },
@@ -248,7 +247,7 @@ export const MENUS = {
   object: ['group', 'ungroup', 'frameSelection', '-', 'autoLayout', 'removeAutoLayout', '-', sub('component'), 'mask', sub('boolean'), '-', sub('flip'), 'lock', 'hide', '-', sub('order'), sub('align')],
   text: [sub('textStyle'), sub('textAlign'), sub('textList'), '-', 'fontUp', 'fontDown'],
   prototype: ['play', '-', 'prototypeTab', 'addInteraction', 'addFlow', 'showAllLinks', '-', 'addComment', 'commentsTab'],
-  help: ['tutorial', 'tutorialDoc', 'tutorialVideo', 'userGuide', 'shortcuts', '-', 'welcome', 'settings', 'about'],
+  help: ['tutorial', 'tutorialDoc', 'userGuide', 'shortcuts', '-', 'welcome', 'settings', 'about'],
 };
 export const MENU_ICONS = { file: 'file', edit: 'edit', view: 'eye', object: 'frameLayer', text: 'textTool', prototype: 'prototypePanel', help: 'question' };
 

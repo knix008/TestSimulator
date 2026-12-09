@@ -1,16 +1,16 @@
 {
  "format": "myappdesigner",
  "version": 1,
- "id": "dmxfsl2nk060tp2",
+ "id": "dmxfu4ysi06kpe0",
  "name": "Alerts and feedback",
  "pages": [
   {
-   "id": "pmxfsl2nk060vaq",
+   "id": "pmxfu4ysi06krhu",
    "name": "Feedback",
    "background": "#F5F5F5",
    "children": [
     {
-     "id": "mxfsl2nk06235i",
+     "id": "mxfu4ysi06lzic",
      "type": "FRAME",
      "name": "Feedback",
      "x": 0,
@@ -62,7 +62,7 @@
      "layoutGrids": [],
      "children": [
       {
-       "id": "mxfsl2nk06158s",
+       "id": "mxfu4ysi06l178",
        "type": "TEXT",
        "name": "Banners",
        "x": 40,
@@ -120,11 +120,11 @@
        "maxLines": 0,
        "spans": [],
        "bound": {
-        "fills.0": "vmxfsl2nk062kdx"
+        "fills.0": "vmxfu4ysi06mgeh"
        }
       },
       {
-       "id": "mxfsl2nk061ava",
+       "id": "mxfu4ysi06l618",
        "type": "COMPONENT",
        "name": "Item",
        "x": 40,
@@ -183,7 +183,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfsl2nk0618sr",
+         "id": "mxfu4ysi06l471",
          "type": "FRAME",
          "name": "Icon",
          "x": 0,
@@ -228,7 +228,7 @@
          "layoutGrids": [],
          "children": [
           {
-           "id": "mxfsl2nk0616y6",
+           "id": "mxfu4ysi06l257",
            "type": "RECTANGLE",
            "name": "Shape",
            "x": 2.88,
@@ -266,7 +266,7 @@
            "cornerRadius": 5.28
           },
           {
-           "id": "mxfsl2nk06171s",
+           "id": "mxfu4ysi06l3mh",
            "type": "ELLIPSE",
            "name": "Dot",
            "x": 9.120000000000001,
@@ -307,13 +307,13 @@
             "inner": 0
            },
            "styleIds": {
-            "fill": "smxfsl2nk0626s9"
+            "fill": "smxfu4ysi06m24o"
            }
           }
          ]
         },
         {
-         "id": "mxfsl2nk0619ig",
+         "id": "mxfu4ysi06l5dp",
          "type": "TEXT",
          "name": "Message",
          "x": 0,
@@ -371,7 +371,7 @@
          "maxLines": 0,
          "spans": [],
          "bound": {
-          "fills.0": "vmxfsl2nk062kdx"
+          "fills.0": "vmxfu4ysi06mgeh"
          }
         }
        ],
@@ -381,7 +381,7 @@
        "propertyDefs": {}
       },
       {
-       "id": "mxfsl2nk062tol",
+       "id": "mxfu4ysi06mp71",
        "type": "INSTANCE",
        "name": "Banner / success",
        "x": 40,
@@ -409,9 +409,9 @@
        },
        "exports": [],
        "interactions": [],
-       "mainId": "mxfsl2nk061ava",
+       "mainId": "mxfu4ysi06l618",
        "overrides": {
-        "mxfsl2nk0616y6": {
+        "mxfu4ysi06l257": {
          "strokes": [
           {
            "type": "solid",
@@ -421,7 +421,7 @@
           }
          ]
         },
-        "mxfsl2nk06171s": {
+        "mxfu4ysi06l3mh": {
          "fills": [
           {
            "type": "solid",
@@ -432,7 +432,7 @@
          ],
          "styleIds": {}
         },
-        "mxfsl2nk0619ig": {
+        "mxfu4ysi06l5dp": {
          "characters": "Saved."
         },
         "": {
@@ -460,7 +460,7 @@
        "layoutSizingV": "fixed"
       },
       {
-       "id": "mxfsl2nk062u4n",
+       "id": "mxfu4ysi06mqyn",
        "type": "INSTANCE",
        "name": "Banner / warning",
        "x": 40,
@@ -488,9 +488,9 @@
        },
        "exports": [],
        "interactions": [],
-       "mainId": "mxfsl2nk061ava",
+       "mainId": "mxfu4ysi06l618",
        "overrides": {
-        "mxfsl2nk0616y6": {
+        "mxfu4ysi06l257": {
          "strokes": [
           {
            "type": "solid",
@@ -500,7 +500,7 @@
           }
          ]
         },
-        "mxfsl2nk06171s": {
+        "mxfu4ysi06l3mh": {
          "fills": [
           {
            "type": "solid",
@@ -511,7 +511,7 @@
          ],
          "styleIds": {}
         },
-        "mxfsl2nk0619ig": {
+        "mxfu4ysi06l5dp": {
          "characters": "Storage is almost full."
         },
         "": {
@@ -539,7 +539,7 @@
        "layoutSizingV": "fixed"
       },
       {
-       "id": "mxfsl2nk062v4f",
+       "id": "mxfu4ysj06mr5y",
        "type": "INSTANCE",
        "name": "Banner / error",
        "x": 40,
@@ -567,9 +567,9 @@
        },
        "exports": [],
        "interactions": [],
-       "mainId": "mxfsl2nk061ava",
+       "mainId": "mxfu4ysi06l618",
        "overrides": {
-        "mxfsl2nk0616y6": {
+        "mxfu4ysi06l257": {
          "strokes": [
           {
            "type": "solid",
@@ -579,7 +579,7 @@
           }
          ]
         },
-        "mxfsl2nk06171s": {
+        "mxfu4ysi06l3mh": {
          "fills": [
           {
            "type": "solid",
@@ -589,10 +589,10 @@
           }
          ],
          "styleIds": {
-          "fill": "smxfsl2nk0627ls"
+          "fill": "smxfu4ysi06m31u"
          }
         },
-        "mxfsl2nk0619ig": {
+        "mxfu4ysi06l5dp": {
          "characters": "Connection lost."
         },
         "": {
@@ -620,7 +620,7 @@
        "layoutSizingV": "fixed"
       },
       {
-       "id": "mxfsl2nk061qhl",
+       "id": "mxfu4ysi06lmtj",
        "type": "TEXT",
        "name": "Toast and badges",
        "x": 40,
@@ -678,11 +678,11 @@
        "maxLines": 0,
        "spans": [],
        "bound": {
-        "fills.0": "vmxfsl2nk062kdx"
+        "fills.0": "vmxfu4ysi06mgeh"
        }
       },
       {
-       "id": "mxfsl2nk061tqk",
+       "id": "mxfu4ysi06lpg8",
        "type": "FRAME",
        "name": "Toast",
        "x": 40,
@@ -734,7 +734,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfsl2nk061ru7",
+         "id": "mxfu4ysi06ln3l",
          "type": "TEXT",
          "name": "Link copied",
          "x": 20,
@@ -793,7 +793,7 @@
          "spans": []
         },
         {
-         "id": "mxfsl2nk061spt",
+         "id": "mxfu4ysi06lo7a",
          "type": "TEXT",
          "name": "Undo",
          "x": 260,
@@ -854,7 +854,7 @@
        ]
       },
       {
-       "id": "mxfsl2nk061vds",
+       "id": "mxfu4ysi06lrmc",
        "type": "FRAME",
        "name": "Badge 1",
        "x": 40,
@@ -906,7 +906,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfsl2nk061urc",
+         "id": "mxfu4ysi06lqj6",
          "type": "TEXT",
          "name": "Label",
          "x": 0,
@@ -968,11 +968,11 @@
        "layoutSizingH": "hug",
        "layoutSizingV": "hug",
        "styleIds": {
-        "fill": "smxfsl2nk0627ls"
+        "fill": "smxfu4ysi06m31u"
        }
       },
       {
-       "id": "mxfsl2nk061xai",
+       "id": "mxfu4ysi06ltkx",
        "type": "FRAME",
        "name": "Badge 2",
        "x": 130,
@@ -1024,7 +1024,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfsl2nk061wia",
+         "id": "mxfu4ysi06ls0f",
          "type": "TEXT",
          "name": "Label",
          "x": 0,
@@ -1086,11 +1086,11 @@
        "layoutSizingH": "hug",
        "layoutSizingV": "hug",
        "styleIds": {
-        "fill": "smxfsl2nk0626s9"
+        "fill": "smxfu4ysi06m24o"
        }
       },
       {
-       "id": "mxfsl2nk061zd9",
+       "id": "mxfu4ysi06lvg0",
        "type": "FRAME",
        "name": "Badge 3",
        "x": 220,
@@ -1142,7 +1142,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfsl2nk061y51",
+         "id": "mxfu4ysi06lu8e",
          "type": "TEXT",
          "name": "Label",
          "x": 0,
@@ -1205,7 +1205,7 @@
        "layoutSizingV": "hug"
       },
       {
-       "id": "mxfsl2nk0620ep",
+       "id": "mxfu4ysi06lwqg",
        "type": "TEXT",
        "name": "Dialog",
        "x": 40,
@@ -1263,11 +1263,11 @@
        "maxLines": 0,
        "spans": [],
        "bound": {
-        "fills.0": "vmxfsl2nk062kdx"
+        "fills.0": "vmxfu4ysi06mgeh"
        }
       },
       {
-       "id": "mxfsl2nk0622hl",
+       "id": "mxfu4ysi06lyq6",
        "type": "FRAME",
        "name": "Open dialog",
        "x": 40,
@@ -1303,7 +1303,7 @@
        "exports": [],
        "interactions": [
         {
-         "id": "imxfsl2nk0624dg",
+         "id": "imxfu4ysi06m0vb",
          "trigger": {
           "type": "click",
           "delay": 0,
@@ -1312,7 +1312,7 @@
          "actions": [
           {
            "type": "openOverlay",
-           "destinationId": "mxfsl2nk0614d1",
+           "destinationId": "mxfu4ysi06l03n",
            "transition": {
             "type": "dissolve",
             "direction": "up",
@@ -1346,7 +1346,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfsl2nk062157",
+         "id": "mxfu4ysi06lxbz",
          "type": "TEXT",
          "name": "Label",
          "x": 0,
@@ -1408,16 +1408,16 @@
        "layoutSizingH": "hug",
        "layoutSizingV": "hug",
        "styleIds": {
-        "fill": "smxfsl2nk0627ls"
+        "fill": "smxfu4ysi06m31u"
        }
       }
      ],
      "bound": {
-      "fills.0": "vmxfsl2nk062j5o"
+      "fills.0": "vmxfu4ysi06mfkp"
      }
     },
     {
-     "id": "mxfsl2nk0614d1",
+     "id": "mxfu4ysi06l03n",
      "type": "FRAME",
      "name": "Dialog",
      "x": 700,
@@ -1480,7 +1480,7 @@
      "layoutGrids": [],
      "children": [
       {
-       "id": "mxfsl2nk060w32",
+       "id": "mxfu4ysi06ksrw",
        "type": "TEXT",
        "name": "Delete this project?",
        "x": 28,
@@ -1538,11 +1538,11 @@
        "maxLines": 0,
        "spans": [],
        "bound": {
-        "fills.0": "vmxfsl2nk062kdx"
+        "fills.0": "vmxfu4ysi06mgeh"
        }
       },
       {
-       "id": "mxfsl2nk060x96",
+       "id": "mxfu4ysi06ktxm",
        "type": "TEXT",
        "name": "Deleted projects stay in the trash for 3",
        "x": 28,
@@ -1600,11 +1600,11 @@
        "maxLines": 0,
        "spans": [],
        "styleIds": {
-        "fill": "smxfsl2nk062999"
+        "fill": "smxfu4ysi06m52h"
        }
       },
       {
-       "id": "mxfsl2nk060z31",
+       "id": "mxfu4ysi06kvlt",
        "type": "FRAME",
        "name": "Cancel",
        "x": 180,
@@ -1640,7 +1640,7 @@
        "exports": [],
        "interactions": [
         {
-         "id": "imxfsl2nk06100y",
+         "id": "imxfu4ysi06kwbm",
          "trigger": {
           "type": "click",
           "delay": 0,
@@ -1678,7 +1678,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfsl2nk060y9x",
+         "id": "mxfu4ysi06kuww",
          "type": "TEXT",
          "name": "Label",
          "x": 0,
@@ -1736,7 +1736,7 @@
          "maxLines": 0,
          "spans": [],
          "bound": {
-          "fills.0": "vmxfsl2nk062kdx"
+          "fills.0": "vmxfu4ysi06mgeh"
          }
         }
        ],
@@ -1744,7 +1744,7 @@
        "layoutSizingV": "hug"
       },
       {
-       "id": "mxfsl2nk0612mq",
+       "id": "mxfu4ysi06kyuh",
        "type": "FRAME",
        "name": "Delete",
        "x": 290,
@@ -1780,7 +1780,7 @@
        "exports": [],
        "interactions": [
         {
-         "id": "imxfsl2nk0613l1",
+         "id": "imxfu4ysi06kzx2",
          "trigger": {
           "type": "click",
           "delay": 0,
@@ -1818,7 +1818,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfsl2nk0611dc",
+         "id": "mxfu4ysi06kxxv",
          "type": "TEXT",
          "name": "Label",
          "x": 0,
@@ -1880,23 +1880,23 @@
        "layoutSizingH": "hug",
        "layoutSizingV": "hug",
        "styleIds": {
-        "fill": "smxfsl2nk0627ls"
+        "fill": "smxfu4ysi06m31u"
        }
       }
      ],
      "bound": {
-      "fills.0": "vmxfsl2nk062j5o"
+      "fills.0": "vmxfu4ysi06mfkp"
      },
      "styleIds": {
-      "effect": "smxfsl2nk062eke"
+      "effect": "smxfu4ysi06maqm"
      }
     }
    ],
    "flows": [
     {
-     "id": "fmxfsl2nk0625uo",
+     "id": "fmxfu4ysi06m1ns",
      "name": "Open the dialog",
-     "startId": "mxfsl2nk06235i",
+     "startId": "mxfu4ysi06lzic",
      "description": ""
     }
    ],
@@ -1909,8 +1909,8 @@
  ],
  "images": {},
  "styles": {
-  "smxfsl2nk0626s9": {
-   "id": "smxfsl2nk0626s9",
+  "smxfu4ysi06m24o": {
+   "id": "smxfu4ysi06m24o",
    "type": "paint",
    "name": "Brand/Primary",
    "description": "",
@@ -1923,8 +1923,8 @@
     }
    ]
   },
-  "smxfsl2nk0627ls": {
-   "id": "smxfsl2nk0627ls",
+  "smxfu4ysi06m31u": {
+   "id": "smxfu4ysi06m31u",
    "type": "paint",
    "name": "Brand/Accent",
    "description": "",
@@ -1937,8 +1937,8 @@
     }
    ]
   },
-  "smxfsl2nk0628hn": {
-   "id": "smxfsl2nk0628hn",
+  "smxfu4ysi06m4tc": {
+   "id": "smxfu4ysi06m4tc",
    "type": "paint",
    "name": "Text/Primary",
    "description": "",
@@ -1951,8 +1951,8 @@
     }
    ]
   },
-  "smxfsl2nk062999": {
-   "id": "smxfsl2nk062999",
+  "smxfu4ysi06m52h": {
+   "id": "smxfu4ysi06m52h",
    "type": "paint",
    "name": "Text/Secondary",
    "description": "",
@@ -1965,8 +1965,8 @@
     }
    ]
   },
-  "smxfsl2nk062a9w": {
-   "id": "smxfsl2nk062a9w",
+  "smxfu4ysi06m63b": {
+   "id": "smxfu4ysi06m63b",
    "type": "paint",
    "name": "Surface/Background",
    "description": "",
@@ -1979,8 +1979,8 @@
     }
    ]
   },
-  "smxfsl2nk062bsc": {
-   "id": "smxfsl2nk062bsc",
+  "smxfu4ysi06m7in": {
+   "id": "smxfu4ysi06m7in",
    "type": "text",
    "name": "Heading/H1",
    "description": "",
@@ -2002,8 +2002,8 @@
     "textDecoration": "none"
    }
   },
-  "smxfsl2nk062clg": {
-   "id": "smxfsl2nk062clg",
+  "smxfu4ysi06m8vk": {
+   "id": "smxfu4ysi06m8vk",
    "type": "text",
    "name": "Heading/H2",
    "description": "",
@@ -2025,8 +2025,8 @@
     "textDecoration": "none"
    }
   },
-  "smxfsl2nk062dfr": {
-   "id": "smxfsl2nk062dfr",
+  "smxfu4ysi06m9zn": {
+   "id": "smxfu4ysi06m9zn",
    "type": "text",
    "name": "Body/Regular",
    "description": "",
@@ -2048,8 +2048,8 @@
     "textDecoration": "none"
    }
   },
-  "smxfsl2nk062eke": {
-   "id": "smxfsl2nk062eke",
+  "smxfu4ysi06maqm": {
+   "id": "smxfu4ysi06maqm",
    "type": "effect",
    "name": "Shadow/Card",
    "description": "",
@@ -2066,8 +2066,8 @@
     }
    ]
   },
-  "smxfsl2nk062fsa": {
-   "id": "smxfsl2nk062fsa",
+  "smxfu4ysi06mbud": {
+   "id": "smxfu4ysi06mbud",
    "type": "grid",
    "name": "Grid/12 columns",
    "description": "",
@@ -2087,101 +2087,101 @@
  "variables": {
   "collections": [
    {
-    "id": "cmxfsl2nk062ivq",
+    "id": "cmxfu4ysi06mel6",
     "name": "Theme",
     "modes": [
      {
-      "id": "mmxfsl2nk062gma",
+      "id": "mmxfu4ysi06mcsk",
       "name": "Light"
      },
      {
-      "id": "mmxfsl2nk062h1o",
+      "id": "mmxfu4ysi06mdf7",
       "name": "Dark"
      }
     ],
-    "defaultModeId": "mmxfsl2nk062gma"
+    "defaultModeId": "mmxfu4ysi06mcsk"
    },
    {
-    "id": "cmxfsl2nk062qsw",
+    "id": "cmxfu4ysi06mmqo",
     "name": "Spacing",
     "modes": [
      {
-      "id": "mmxfsl2nk062ovz",
+      "id": "mmxfu4ysi06mki9",
       "name": "Mobile"
      },
      {
-      "id": "mmxfsl2nk062pcp",
+      "id": "mmxfu4ysi06mlm2",
       "name": "Desktop"
      }
     ],
-    "defaultModeId": "mmxfsl2nk062ovz"
+    "defaultModeId": "mmxfu4ysi06mki9"
    }
   ],
   "vars": {
-   "vmxfsl2nk062j5o": {
-    "id": "vmxfsl2nk062j5o",
+   "vmxfu4ysi06mfkp": {
+    "id": "vmxfu4ysi06mfkp",
     "name": "color/background",
-    "collectionId": "cmxfsl2nk062ivq",
+    "collectionId": "cmxfu4ysi06mel6",
     "type": "color",
     "description": "",
     "values": {
-     "mmxfsl2nk062gma": "#FFFFFF",
-     "mmxfsl2nk062h1o": "#121212"
+     "mmxfu4ysi06mcsk": "#FFFFFF",
+     "mmxfu4ysi06mdf7": "#121212"
     }
    },
-   "vmxfsl2nk062kdx": {
-    "id": "vmxfsl2nk062kdx",
+   "vmxfu4ysi06mgeh": {
+    "id": "vmxfu4ysi06mgeh",
     "name": "color/foreground",
-    "collectionId": "cmxfsl2nk062ivq",
+    "collectionId": "cmxfu4ysi06mel6",
     "type": "color",
     "description": "",
     "values": {
-     "mmxfsl2nk062gma": "#1E1E1E",
-     "mmxfsl2nk062h1o": "#F2F2F2"
+     "mmxfu4ysi06mcsk": "#1E1E1E",
+     "mmxfu4ysi06mdf7": "#F2F2F2"
     }
    },
-   "vmxfsl2nk062ly9": {
-    "id": "vmxfsl2nk062ly9",
+   "vmxfu4ysi06mhw8": {
+    "id": "vmxfu4ysi06mhw8",
     "name": "color/primary",
-    "collectionId": "cmxfsl2nk062ivq",
+    "collectionId": "cmxfu4ysi06mel6",
     "type": "color",
     "description": "",
     "values": {
-     "mmxfsl2nk062gma": "#2F6BFF",
-     "mmxfsl2nk062h1o": "#2F6BFF"
+     "mmxfu4ysi06mcsk": "#2F6BFF",
+     "mmxfu4ysi06mdf7": "#2F6BFF"
     }
    },
-   "vmxfsl2nk062mno": {
-    "id": "vmxfsl2nk062mno",
+   "vmxfu4ysi06miv4": {
+    "id": "vmxfu4ysi06miv4",
     "name": "radius/card",
-    "collectionId": "cmxfsl2nk062ivq",
+    "collectionId": "cmxfu4ysi06mel6",
     "type": "number",
     "description": "",
     "values": {
-     "mmxfsl2nk062gma": 16,
-     "mmxfsl2nk062h1o": 16
+     "mmxfu4ysi06mcsk": 16,
+     "mmxfu4ysi06mdf7": 16
     }
    },
-   "vmxfsl2nk062ny7": {
-    "id": "vmxfsl2nk062ny7",
+   "vmxfu4ysi06mj6u": {
+    "id": "vmxfu4ysi06mj6u",
     "name": "spacing/medium",
-    "collectionId": "cmxfsl2nk062ivq",
+    "collectionId": "cmxfu4ysi06mel6",
     "type": "number",
     "description": "",
     "values": {
-     "mmxfsl2nk062gma": 16,
-     "mmxfsl2nk062h1o": 16
+     "mmxfu4ysi06mcsk": 16,
+     "mmxfu4ysi06mdf7": 16
     }
    },
-   "vmxfsl2nk062r1c": {
-    "id": "vmxfsl2nk062r1c",
+   "vmxfu4ysi06mn5w": {
+    "id": "vmxfu4ysi06mn5w",
     "name": "space/page",
-    "collectionId": "cmxfsl2nk062qsw",
+    "collectionId": "cmxfu4ysi06mmqo",
     "type": "number",
     "description": "",
     "values": {
-     "mmxfsl2nk062ovz": 16,
-     "mmxfsl2nk062pcp": 80
+     "mmxfu4ysi06mki9": 16,
+     "mmxfu4ysi06mlm2": 80
     }
    }
   }
@@ -2190,7 +2190,7 @@
  "versions": [],
  "libraries": [],
  "meta": {
-  "created": "2026-12-09T07:13:52.304Z",
-  "modified": "2026-12-09T07:13:52.304Z"
+  "created": "2026-12-09T07:57:20.034Z",
+  "modified": "2026-12-09T07:57:20.035Z"
  }
 }

@@ -1,16 +1,16 @@
 {
  "format": "myappdesigner",
  "version": 1,
- "id": "dmxfsl2ea03eca0",
+ "id": "dmxfu4ygl03y42v",
  "name": "프로토타입 흐름",
  "pages": [
   {
-   "id": "pmxfsl2ea03eeqa",
+   "id": "pmxfu4ygl03y60v",
    "name": "흐름",
    "background": "#F5F5F5",
    "children": [
     {
-     "id": "mxfsl2ea03eqbu",
+     "id": "mxfu4ygm03yikb",
      "type": "FRAME",
      "name": "로그인",
      "x": 0,
@@ -62,7 +62,7 @@
      "layoutGrids": [],
      "children": [
       {
-       "id": "mxfsl2ea03ei2j",
+       "id": "mxfu4ygm03ya6o",
        "type": "FRAME",
        "name": "Status bar",
        "x": 0,
@@ -107,7 +107,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfsl2ea03efvz",
+         "id": "mxfu4ygm03y7w2",
          "type": "TEXT",
          "name": "Time",
          "x": 24,
@@ -166,7 +166,7 @@
          "spans": []
         },
         {
-         "id": "mxfsl2ea03eg6i",
+         "id": "mxfu4ygm03y8j1",
          "type": "RECTANGLE",
          "name": "Battery",
          "x": 347,
@@ -204,7 +204,7 @@
          "cornerRadius": 3
         },
         {
-         "id": "mxfsl2ea03ehu1",
+         "id": "mxfu4ygm03y9js",
          "type": "RECTANGLE",
          "name": "Signal",
          "x": 313,
@@ -244,7 +244,7 @@
        ]
       },
       {
-       "id": "mxfsl2ea03ejf2",
+       "id": "mxfu4ygm03ybec",
        "type": "TEXT",
        "name": "다시 오셨네요",
        "x": 24,
@@ -303,7 +303,7 @@
        "spans": []
       },
       {
-       "id": "mxfsl2ea03eleu",
+       "id": "mxfu4ygm03ydz9",
        "type": "FRAME",
        "name": "Input",
        "x": 24,
@@ -362,7 +362,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfsl2ea03ekz8",
+         "id": "mxfu4ygm03ycgy",
          "type": "TEXT",
          "name": "Placeholder",
          "x": 0,
@@ -429,7 +429,7 @@
        "layoutSizingV": "fixed"
       },
       {
-       "id": "mxfsl2ea03envn",
+       "id": "mxfu4ygm03yfl5",
        "type": "FRAME",
        "name": "Input",
        "x": 24,
@@ -488,7 +488,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfsl2ea03em7d",
+         "id": "mxfu4ygm03ye08",
          "type": "TEXT",
          "name": "Placeholder",
          "x": 0,
@@ -555,7 +555,7 @@
        "layoutSizingV": "fixed"
       },
       {
-       "id": "mxfsl2ea03epfr",
+       "id": "mxfu4ygm03yh9j",
        "type": "FRAME",
        "name": "Sign in",
        "x": 24,
@@ -591,7 +591,7 @@
        "exports": [],
        "interactions": [
         {
-         "id": "imxfsl2ea03f0gi",
+         "id": "imxfu4ygm03ysiy",
          "trigger": {
           "type": "click",
           "delay": 0,
@@ -600,7 +600,7 @@
          "actions": [
           {
            "type": "navigate",
-           "destinationId": "mxfsl2ea03ez1n",
+           "destinationId": "mxfu4ygm03yrqn",
            "transition": {
             "type": "push",
             "direction": "left",
@@ -629,7 +629,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfsl2ea03eoh7",
+         "id": "mxfu4ygm03ygvi",
          "type": "TEXT",
          "name": "Label",
          "x": 0,
@@ -694,7 +694,7 @@
      ]
     },
     {
-     "id": "mxfsl2ea03ez1n",
+     "id": "mxfu4ygm03yrqn",
      "type": "FRAME",
      "name": "환영",
      "x": 513,
@@ -758,7 +758,7 @@
      "layoutGrids": [],
      "children": [
       {
-       "id": "mxfsl2ea03eusy",
+       "id": "mxfu4ygm03ym1e",
        "type": "FRAME",
        "name": "Status bar",
        "x": 0,
@@ -803,7 +803,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfsl2ea03ergg",
+         "id": "mxfu4ygm03yj2s",
          "type": "TEXT",
          "name": "Time",
          "x": 24,
@@ -862,7 +862,7 @@
          "spans": []
         },
         {
-         "id": "mxfsl2ea03esw5",
+         "id": "mxfu4ygm03yk0h",
          "type": "RECTANGLE",
          "name": "Battery",
          "x": 347,
@@ -900,7 +900,7 @@
          "cornerRadius": 3
         },
         {
-         "id": "mxfsl2ea03etp2",
+         "id": "mxfu4ygm03ylls",
          "type": "RECTANGLE",
          "name": "Signal",
          "x": 313,
@@ -940,7 +940,7 @@
        ]
       },
       {
-       "id": "mxfsl2ea03evss",
+       "id": "mxfu4ygm03yn4l",
        "type": "TEXT",
        "name": "🎉",
        "x": 0,
@@ -999,7 +999,7 @@
        "spans": []
       },
       {
-       "id": "mxfsl2ea03ewc2",
+       "id": "mxfu4ygm03yod4",
        "type": "TEXT",
        "name": "환영합니다!",
        "x": 0,
@@ -1058,7 +1058,7 @@
        "spans": []
       },
       {
-       "id": "mxfsl2ea03ey23",
+       "id": "mxfu4ygm03yqqt",
        "type": "FRAME",
        "name": "Back",
        "x": 120,
@@ -1094,7 +1094,7 @@
        "exports": [],
        "interactions": [
         {
-         "id": "imxfsl2ea03f1j7",
+         "id": "imxfu4ygm03ytwe",
          "trigger": {
           "type": "click",
           "delay": 0,
@@ -1132,7 +1132,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfsl2ea03exx2",
+         "id": "mxfu4ygm03yple",
          "type": "TEXT",
          "name": "Label",
          "x": 0,
@@ -1199,9 +1199,9 @@
    ],
    "flows": [
     {
-     "id": "fmxfsl2ea03f2y2",
+     "id": "fmxfu4ygm03yuyt",
      "name": "로그인 흐름",
-     "startId": "mxfsl2ea03eqbu",
+     "startId": "mxfu4ygm03yikb",
      "description": ""
     }
    ],
@@ -1222,8 +1222,8 @@
  "versions": [],
  "libraries": [],
  "meta": {
-  "created": "2026-12-09T07:13:51.970Z",
-  "modified": "2026-12-09T07:13:51.970Z",
+  "created": "2026-12-09T07:57:19.605Z",
+  "modified": "2026-12-09T07:57:19.606Z",
   "template": true
  }
 }

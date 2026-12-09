@@ -1,16 +1,16 @@
 {
  "format": "myappdesigner",
  "version": 1,
- "id": "dmxfsl2s706vhat",
+ "id": "dmxfu4ywj07z1gg",
  "name": "Social post",
  "pages": [
   {
-   "id": "pmxfsl2s706vj6a",
+   "id": "pmxfu4ywj07z3ld",
    "name": "Posts",
    "background": "#F5F5F5",
    "children": [
     {
-     "id": "mxfsl2s706vp1u",
+     "id": "mxfu4ywj07z9sb",
      "type": "FRAME",
      "name": "Instagram post",
      "x": 0,
@@ -74,7 +74,7 @@
      "layoutGrids": [],
      "children": [
       {
-       "id": "mxfsl2s706vka5",
+       "id": "mxfu4ywj07z4t4",
        "type": "TEXT",
        "name": "Summer sale",
        "x": 80,
@@ -133,7 +133,7 @@
        "spans": []
       },
       {
-       "id": "mxfsl2s706vlrw",
+       "id": "mxfu4ywj07z5n9",
        "type": "TEXT",
        "name": "30% off everything",
        "x": 80,
@@ -192,7 +192,7 @@
        "spans": []
       },
       {
-       "id": "mxfsl2s706vmwz",
+       "id": "mxfu4ywj07z65t",
        "type": "ELLIPSE",
        "name": "Sun",
        "x": 640,
@@ -234,7 +234,7 @@
        }
       },
       {
-       "id": "mxfsl2s706vo90",
+       "id": "mxfu4ywj07z8pw",
        "type": "FRAME",
        "name": "Button",
        "x": 80,
@@ -286,7 +286,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfsl2s706vncy",
+         "id": "mxfu4ywj07z7zi",
          "type": "TEXT",
          "name": "Label",
          "x": 0,
@@ -351,7 +351,7 @@
      ]
     },
     {
-     "id": "mxfsl2s706vs41",
+     "id": "mxfu4ywj07zcof",
      "type": "FRAME",
      "name": "Story",
      "x": 1180,
@@ -415,7 +415,7 @@
      "layoutGrids": [],
      "children": [
       {
-       "id": "mxfsl2s706vqt2",
+       "id": "mxfu4ywj07zap2",
        "type": "TEXT",
        "name": "Coming soon",
        "x": 0,
@@ -474,7 +474,7 @@
        "spans": []
       },
       {
-       "id": "mxfsl2s706vrg6",
+       "id": "mxfu4ywj07zbz0",
        "type": "LINE",
        "name": "Rule",
        "x": 340,
@@ -532,8 +532,8 @@
  "versions": [],
  "libraries": [],
  "meta": {
-  "created": "2026-12-09T07:13:52.471Z",
-  "modified": "2026-12-09T07:13:52.472Z",
+  "created": "2026-12-09T07:57:20.179Z",
+  "modified": "2026-12-09T07:57:20.179Z",
   "template": true
  }
 }

@@ -235,7 +235,7 @@ fn run_rust(report: Report, _: &Options) -> Result<()> {
 fn run_web(report: Report, options: &Options) -> Result<()> {
     spin("web build (cargo xtask web → dist/)…");
     let start = Instant::now();
-    match web::build_quiet(false) {
+    match web::build_quiet() {
         Ok(_) => report(TestResult::pass("build", "web build (cargo xtask web → dist/)", start.elapsed().as_secs_f64() * 1000.0)),
         Err(e) => {
             report(TestResult::fail("build", "web build (cargo xtask web → dist/)", start.elapsed().as_secs_f64() * 1000.0, &format!("{e:#}")));
@@ -258,7 +258,7 @@ pub fn desktop_app(progress: &mut dyn FnMut(&str)) -> Result<PathBuf> {
     let target_dir = root().join("src-tauri").join("target").join("e2e");
     tasks::stop_copies_here(&target_dir);
     progress("web build for the app (dist/)…");
-    web::build_quiet(false)?;
+    web::build_quiet()?;
     let config = root().join("src-tauri").join("target").join("e2e-config.json");
     std::fs::create_dir_all(config.parent().unwrap())?;
     std::fs::write(&config, serde_json::json!({ "build": { "beforeBuildCommand": "" } }).to_string())?;

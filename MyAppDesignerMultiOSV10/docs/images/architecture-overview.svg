@@ -35,7 +35,7 @@
 <text x="634" y="304" text-anchor="start" font-family="'Cascadia Mono', Consolas, 'SF Mono', Menlo, monospace" font-size="12" fill="#2F6BFF">src/popup.js · src/viewer.js</text>
 <text x="634" y="323" text-anchor="start" font-size="13" fill="#374151">설정 · 색 · 메뉴 · 확인 · 오류 · 진행 ·</text>
 <text x="634" y="341" text-anchor="start" font-size="13" fill="#374151">내보내기 · 찾기 · 라이브러리 …</text>
-<text x="634" y="359" text-anchor="start" font-size="13" fill="#374151">사용 설명서 · 튜토리얼 · 동영상</text>
+<text x="634" y="359" text-anchor="start" font-size="13" fill="#374151">사용 설명서 · 튜토리얼 문서</text>
 <rect x="48" y="400" width="400" height="140" rx="12" fill="#EAF2FF" stroke="#2F6BFF" stroke-width="1.6"/>
 <text x="62" y="424" text-anchor="start" font-size="15" font-weight="700" fill="#1D4ED8">편집기</text>
 <text x="62" y="442" text-anchor="start" font-family="'Cascadia Mono', Consolas, 'SF Mono', Menlo, monospace" font-size="12" fill="#2F6BFF">src/editor/</text>

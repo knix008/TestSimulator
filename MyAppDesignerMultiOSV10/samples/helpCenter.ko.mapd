@@ -1,16 +1,16 @@
 {
  "format": "myappdesigner",
  "version": 1,
- "id": "dmxfsl22001cfmr",
+ "id": "dmxfu4yao01cieu",
  "name": "도움말 센터",
  "pages": [
   {
-   "id": "pmxfsl22001chax",
+   "id": "pmxfu4yao01cktk",
    "name": "도움말",
    "background": "#F5F5F5",
    "children": [
     {
-     "id": "mxfsl22101dx07",
+     "id": "mxfu4yao01e0li",
      "type": "FRAME",
      "name": "도움말 센터",
      "x": 0,
@@ -62,7 +62,7 @@
      "layoutGrids": [],
      "children": [
       {
-       "id": "mxfsl22001clvw",
+       "id": "mxfu4yao01cooq",
        "type": "FRAME",
        "name": "검색 영역",
        "x": 0,
@@ -126,7 +126,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfsl22001ci0q",
+         "id": "mxfu4yao01cl6l",
          "type": "TEXT",
          "name": "무엇을 도와드릴까요?",
          "x": 0,
@@ -185,7 +185,7 @@
          "spans": []
         },
         {
-         "id": "mxfsl22001ckcn",
+         "id": "mxfu4yao01cnk0",
          "type": "FRAME",
          "name": "Search",
          "x": 420,
@@ -244,7 +244,7 @@
          "layoutGrids": [],
          "children": [
           {
-           "id": "mxfsl22001cjr5",
+           "id": "mxfu4yao01cmkq",
            "type": "TEXT",
            "name": "Placeholder",
            "x": 0,
@@ -302,7 +302,7 @@
            "maxLines": 0,
            "spans": [],
            "styleIds": {
-            "fill": "smxfsl22101e101"
+            "fill": "smxfu4yao01e4d8"
            }
           }
          ],
@@ -316,7 +316,7 @@
        ]
       },
       {
-       "id": "mxfsl22101csji",
+       "id": "mxfu4yao01cvj0",
        "type": "COMPONENT",
        "name": "항목",
        "x": 120,
@@ -375,7 +375,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfsl22101cpaa",
+         "id": "mxfu4yao01cs8d",
          "type": "FRAME",
          "name": "Mark",
          "x": 28,
@@ -427,7 +427,7 @@
          "layoutGrids": [],
          "children": [
           {
-           "id": "mxfsl22101co7h",
+           "id": "mxfu4yao01crup",
            "type": "FRAME",
            "name": "Icon",
            "x": 12,
@@ -472,7 +472,7 @@
            "layoutGrids": [],
            "children": [
             {
-             "id": "mxfsl22101cmfs",
+             "id": "mxfu4yao01cpca",
              "type": "RECTANGLE",
              "name": "Shape",
              "x": 2.88,
@@ -510,7 +510,7 @@
              "cornerRadius": 5.28
             },
             {
-             "id": "mxfsl22101cng0",
+             "id": "mxfu4yao01cqo8",
              "type": "ELLIPSE",
              "name": "Dot",
              "x": 9.120000000000001,
@@ -551,7 +551,7 @@
               "inner": 0
              },
              "styleIds": {
-              "fill": "smxfsl22101dyx3"
+              "fill": "smxfu4yao01e1le"
              }
             }
            ]
@@ -559,7 +559,7 @@
          ]
         },
         {
-         "id": "mxfsl22101cquv",
+         "id": "mxfu4yao01ctfx",
          "type": "TEXT",
          "name": "Title",
          "x": 28,
@@ -617,11 +617,11 @@
          "maxLines": 0,
          "spans": [],
          "bound": {
-          "fills.0": "vmxfsl22101ecog"
+          "fills.0": "vmxfu4yao01efhc"
          }
         },
         {
-         "id": "mxfsl22101cra6",
+         "id": "mxfu4yao01cuqo",
          "type": "TEXT",
          "name": "Caption",
          "x": 28,
@@ -679,7 +679,7 @@
          "maxLines": 0,
          "spans": [],
          "styleIds": {
-          "fill": "smxfsl22101e101"
+          "fill": "smxfu4yao01e4d8"
          }
         }
        ],
@@ -687,7 +687,7 @@
        "propertyDefs": {}
       },
       {
-       "id": "mxfsl22101el9w",
+       "id": "mxfu4yao01eove",
        "type": "INSTANCE",
        "name": "결제",
        "x": 528,
@@ -715,12 +715,12 @@
        },
        "exports": [],
        "interactions": [],
-       "mainId": "mxfsl22101csji",
+       "mainId": "mxfu4yao01cvj0",
        "overrides": {
-        "mxfsl22101cquv": {
+        "mxfu4yao01ctfx": {
          "characters": "결제"
         },
-        "mxfsl22101cra6": {
+        "mxfu4yao01cuqo": {
          "characters": "요금제·영수증·환불"
         },
         "": {
@@ -730,7 +730,7 @@
        "propValues": {}
       },
       {
-       "id": "mxfsl22101emze",
+       "id": "mxfu4yao01epgp",
        "type": "INSTANCE",
        "name": "팀",
        "x": 936,
@@ -758,12 +758,12 @@
        },
        "exports": [],
        "interactions": [],
-       "mainId": "mxfsl22101csji",
+       "mainId": "mxfu4yao01cvj0",
        "overrides": {
-        "mxfsl22101cquv": {
+        "mxfu4yao01ctfx": {
          "characters": "팀"
         },
-        "mxfsl22101cra6": {
+        "mxfu4yao01cuqo": {
          "characters": "초대와 권한"
         },
         "": {
@@ -773,7 +773,7 @@
        "propValues": {}
       },
       {
-       "id": "mxfsl22101enro",
+       "id": "mxfu4yao01eq1a",
        "type": "INSTANCE",
        "name": "파일",
        "x": 120,
@@ -801,12 +801,12 @@
        },
        "exports": [],
        "interactions": [],
-       "mainId": "mxfsl22101csji",
+       "mainId": "mxfu4yao01cvj0",
        "overrides": {
-        "mxfsl22101cquv": {
+        "mxfu4yao01ctfx": {
          "characters": "파일"
         },
-        "mxfsl22101cra6": {
+        "mxfu4yao01cuqo": {
          "characters": "가져오기와 내보내기"
         },
         "": {
@@ -816,7 +816,7 @@
        "propValues": {}
       },
       {
-       "id": "mxfsl22101eo79",
+       "id": "mxfu4yao01erym",
        "type": "INSTANCE",
        "name": "보안",
        "x": 528,
@@ -844,12 +844,12 @@
        },
        "exports": [],
        "interactions": [],
-       "mainId": "mxfsl22101csji",
+       "mainId": "mxfu4yao01cvj0",
        "overrides": {
-        "mxfsl22101cquv": {
+        "mxfu4yao01ctfx": {
          "characters": "보안"
         },
-        "mxfsl22101cra6": {
+        "mxfu4yao01cuqo": {
          "characters": "2단계 인증과 로그인"
         },
         "": {
@@ -859,7 +859,7 @@
        "propValues": {}
       },
       {
-       "id": "mxfsl22101ep8i",
+       "id": "mxfu4yao01esyq",
        "type": "INSTANCE",
        "name": "문제 해결",
        "x": 936,
@@ -887,12 +887,12 @@
        },
        "exports": [],
        "interactions": [],
-       "mainId": "mxfsl22101csji",
+       "mainId": "mxfu4yao01cvj0",
        "overrides": {
-        "mxfsl22101cquv": {
+        "mxfu4yao01ctfx": {
          "characters": "문제 해결"
         },
-        "mxfsl22101cra6": {
+        "mxfu4yao01cuqo": {
          "characters": "자주 생기는 문제"
         },
         "": {
@@ -902,7 +902,7 @@
        "propValues": {}
       },
       {
-       "id": "mxfsl22101dwzh",
+       "id": "mxfu4yao01dzie",
        "type": "FRAME",
        "name": "문의",
        "x": 120,
@@ -954,7 +954,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfsl22101dsqg",
+         "id": "mxfu4yao01dvi3",
          "type": "TEXT",
          "name": "답을 찾지 못했나요?",
          "x": 48,
@@ -1012,11 +1012,11 @@
          "maxLines": 0,
          "spans": [],
          "bound": {
-          "fills.0": "vmxfsl22101ecog"
+          "fills.0": "vmxfu4yao01efhc"
          }
         },
         {
-         "id": "mxfsl22101dtc3",
+         "id": "mxfu4yao01dwmm",
          "type": "TEXT",
          "name": "평일 9시–18시에 답해 드려요.",
          "x": 48,
@@ -1074,12 +1074,12 @@
          "maxLines": 0,
          "spans": [],
          "styleIds": {
-          "text": "smxfsl22101e5zj",
-          "fill": "smxfsl22101e101"
+          "text": "smxfu4yao01e8bk",
+          "fill": "smxfu4yao01e4d8"
          }
         },
         {
-         "id": "mxfsl22101dvjm",
+         "id": "mxfu4yao01dyqj",
          "type": "FRAME",
          "name": "Contact us",
          "x": 1000,
@@ -1131,7 +1131,7 @@
          "layoutGrids": [],
          "children": [
           {
-           "id": "mxfsl22101du7j",
+           "id": "mxfu4yao01dxr2",
            "type": "TEXT",
            "name": "Label",
            "x": 0,
@@ -1193,22 +1193,22 @@
          "layoutSizingH": "hug",
          "layoutSizingV": "hug",
          "styleIds": {
-          "fill": "smxfsl22101dyx3"
+          "fill": "smxfu4yao01e1le"
          }
         }
        ]
       }
      ],
      "bound": {
-      "fills.0": "vmxfsl22101eb08"
+      "fills.0": "vmxfu4yao01eebo"
      }
     }
    ],
    "flows": [
     {
-     "id": "fmxfsl22101eqfy",
+     "id": "fmxfu4yao01et1g",
      "name": "도움말",
-     "startId": "mxfsl22101dx07",
+     "startId": "mxfu4yao01e0li",
      "description": ""
     }
    ],
@@ -1221,8 +1221,8 @@
  ],
  "images": {},
  "styles": {
-  "smxfsl22101dyx3": {
-   "id": "smxfsl22101dyx3",
+  "smxfu4yao01e1le": {
+   "id": "smxfu4yao01e1le",
    "type": "paint",
    "name": "Brand/Primary",
    "description": "",
@@ -1235,8 +1235,8 @@
     }
    ]
   },
-  "smxfsl22101dz3a": {
-   "id": "smxfsl22101dz3a",
+  "smxfu4yao01e2ql": {
+   "id": "smxfu4yao01e2ql",
    "type": "paint",
    "name": "Brand/Accent",
    "description": "",
@@ -1249,8 +1249,8 @@
     }
    ]
   },
-  "smxfsl22101e0wk": {
-   "id": "smxfsl22101e0wk",
+  "smxfu4yao01e3kj": {
+   "id": "smxfu4yao01e3kj",
    "type": "paint",
    "name": "Text/Primary",
    "description": "",
@@ -1263,8 +1263,8 @@
     }
    ]
   },
-  "smxfsl22101e101": {
-   "id": "smxfsl22101e101",
+  "smxfu4yao01e4d8": {
+   "id": "smxfu4yao01e4d8",
    "type": "paint",
    "name": "Text/Secondary",
    "description": "",
@@ -1277,8 +1277,8 @@
     }
    ]
   },
-  "smxfsl22101e2d6": {
-   "id": "smxfsl22101e2d6",
+  "smxfu4yao01e502": {
+   "id": "smxfu4yao01e502",
    "type": "paint",
    "name": "Surface/Background",
    "description": "",
@@ -1291,8 +1291,8 @@
     }
    ]
   },
-  "smxfsl22101e38v": {
-   "id": "smxfsl22101e38v",
+  "smxfu4yao01e678": {
+   "id": "smxfu4yao01e678",
    "type": "text",
    "name": "Heading/H1",
    "description": "",
@@ -1314,8 +1314,8 @@
     "textDecoration": "none"
    }
   },
-  "smxfsl22101e4uc": {
-   "id": "smxfsl22101e4uc",
+  "smxfu4yao01e76n": {
+   "id": "smxfu4yao01e76n",
    "type": "text",
    "name": "Heading/H2",
    "description": "",
@@ -1337,8 +1337,8 @@
     "textDecoration": "none"
    }
   },
-  "smxfsl22101e5zj": {
-   "id": "smxfsl22101e5zj",
+  "smxfu4yao01e8bk": {
+   "id": "smxfu4yao01e8bk",
    "type": "text",
    "name": "Body/Regular",
    "description": "",
@@ -1360,8 +1360,8 @@
     "textDecoration": "none"
    }
   },
-  "smxfsl22101e6p5": {
-   "id": "smxfsl22101e6p5",
+  "smxfu4yao01e9o9": {
+   "id": "smxfu4yao01e9o9",
    "type": "effect",
    "name": "Shadow/Card",
    "description": "",
@@ -1378,8 +1378,8 @@
     }
    ]
   },
-  "smxfsl22101e728": {
-   "id": "smxfsl22101e728",
+  "smxfu4yao01ea2l": {
+   "id": "smxfu4yao01ea2l",
    "type": "grid",
    "name": "Grid/12 columns",
    "description": "",
@@ -1399,101 +1399,101 @@
  "variables": {
   "collections": [
    {
-    "id": "cmxfsl22101eax4",
+    "id": "cmxfu4yao01edpl",
     "name": "Theme",
     "modes": [
      {
-      "id": "mmxfsl22101e8eh",
+      "id": "mmxfu4yao01ebrz",
       "name": "Light"
      },
      {
-      "id": "mmxfsl22101e9tc",
+      "id": "mmxfu4yao01ecxx",
       "name": "Dark"
      }
     ],
-    "defaultModeId": "mmxfsl22101e8eh"
+    "defaultModeId": "mmxfu4yao01ebrz"
    },
    {
-    "id": "cmxfsl22101eiui",
+    "id": "cmxfu4yao01eljg",
     "name": "Spacing",
     "modes": [
      {
-      "id": "mmxfsl22101eguw",
+      "id": "mmxfu4yao01ej87",
       "name": "Mobile"
      },
      {
-      "id": "mmxfsl22101ehap",
+      "id": "mmxfu4yao01ekek",
       "name": "Desktop"
      }
     ],
-    "defaultModeId": "mmxfsl22101eguw"
+    "defaultModeId": "mmxfu4yao01ej87"
    }
   ],
   "vars": {
-   "vmxfsl22101eb08": {
-    "id": "vmxfsl22101eb08",
+   "vmxfu4yao01eebo": {
+    "id": "vmxfu4yao01eebo",
     "name": "color/background",
-    "collectionId": "cmxfsl22101eax4",
+    "collectionId": "cmxfu4yao01edpl",
     "type": "color",
     "description": "",
     "values": {
-     "mmxfsl22101e8eh": "#FFFFFF",
-     "mmxfsl22101e9tc": "#121212"
+     "mmxfu4yao01ebrz": "#FFFFFF",
+     "mmxfu4yao01ecxx": "#121212"
     }
    },
-   "vmxfsl22101ecog": {
-    "id": "vmxfsl22101ecog",
+   "vmxfu4yao01efhc": {
+    "id": "vmxfu4yao01efhc",
     "name": "color/foreground",
-    "collectionId": "cmxfsl22101eax4",
+    "collectionId": "cmxfu4yao01edpl",
     "type": "color",
     "description": "",
     "values": {
-     "mmxfsl22101e8eh": "#1E1E1E",
-     "mmxfsl22101e9tc": "#F2F2F2"
+     "mmxfu4yao01ebrz": "#1E1E1E",
+     "mmxfu4yao01ecxx": "#F2F2F2"
     }
    },
-   "vmxfsl22101edpo": {
-    "id": "vmxfsl22101edpo",
+   "vmxfu4yao01egrt": {
+    "id": "vmxfu4yao01egrt",
     "name": "color/primary",
-    "collectionId": "cmxfsl22101eax4",
+    "collectionId": "cmxfu4yao01edpl",
     "type": "color",
     "description": "",
     "values": {
-     "mmxfsl22101e8eh": "#12A4B5",
-     "mmxfsl22101e9tc": "#12A4B5"
+     "mmxfu4yao01ebrz": "#12A4B5",
+     "mmxfu4yao01ecxx": "#12A4B5"
     }
    },
-   "vmxfsl22101eetg": {
-    "id": "vmxfsl22101eetg",
+   "vmxfu4yao01ehtt": {
+    "id": "vmxfu4yao01ehtt",
     "name": "radius/card",
-    "collectionId": "cmxfsl22101eax4",
+    "collectionId": "cmxfu4yao01edpl",
     "type": "number",
     "description": "",
     "values": {
-     "mmxfsl22101e8eh": 16,
-     "mmxfsl22101e9tc": 16
+     "mmxfu4yao01ebrz": 16,
+     "mmxfu4yao01ecxx": 16
     }
    },
-   "vmxfsl22101efj5": {
-    "id": "vmxfsl22101efj5",
+   "vmxfu4yao01eivr": {
+    "id": "vmxfu4yao01eivr",
     "name": "spacing/medium",
-    "collectionId": "cmxfsl22101eax4",
+    "collectionId": "cmxfu4yao01edpl",
     "type": "number",
     "description": "",
     "values": {
-     "mmxfsl22101e8eh": 16,
-     "mmxfsl22101e9tc": 16
+     "mmxfu4yao01ebrz": 16,
+     "mmxfu4yao01ecxx": 16
     }
    },
-   "vmxfsl22101ej5u": {
-    "id": "vmxfsl22101ej5u",
+   "vmxfu4yao01emi2": {
+    "id": "vmxfu4yao01emi2",
     "name": "space/page",
-    "collectionId": "cmxfsl22101eiui",
+    "collectionId": "cmxfu4yao01eljg",
     "type": "number",
     "description": "",
     "values": {
-     "mmxfsl22101eguw": 16,
-     "mmxfsl22101ehap": 80
+     "mmxfu4yao01ej87": 16,
+     "mmxfu4yao01ekek": 80
     }
    }
   }
@@ -1502,7 +1502,7 @@
  "versions": [],
  "libraries": [],
  "meta": {
-  "created": "2026-12-09T07:13:51.528Z",
-  "modified": "2026-12-09T07:13:51.529Z"
+  "created": "2026-12-09T07:57:19.392Z",
+  "modified": "2026-12-09T07:57:19.393Z"
  }
 }

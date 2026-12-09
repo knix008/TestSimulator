@@ -1,16 +1,16 @@
 {
  "format": "myappdesigner",
  "version": 1,
- "id": "dmxfsl2rq06u8kl",
+ "id": "dmxfu4ywb07xsrv",
  "name": "Prototype flow",
  "pages": [
   {
-   "id": "pmxfsl2rq06ua9h",
+   "id": "pmxfu4ywb07xu4m",
    "name": "Flow",
    "background": "#F5F5F5",
    "children": [
     {
-     "id": "mxfsl2rr06umfk",
+     "id": "mxfu4ywb07y64f",
      "type": "FRAME",
      "name": "Sign in",
      "x": 0,
@@ -62,7 +62,7 @@
      "layoutGrids": [],
      "children": [
       {
-       "id": "mxfsl2rq06uehh",
+       "id": "mxfu4ywb07xy2i",
        "type": "FRAME",
        "name": "Status bar",
        "x": 0,
@@ -107,7 +107,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfsl2rq06ubx1",
+         "id": "mxfu4ywb07xv2u",
          "type": "TEXT",
          "name": "Time",
          "x": 24,
@@ -166,7 +166,7 @@
          "spans": []
         },
         {
-         "id": "mxfsl2rq06ucrf",
+         "id": "mxfu4ywb07xwla",
          "type": "RECTANGLE",
          "name": "Battery",
          "x": 347,
@@ -204,7 +204,7 @@
          "cornerRadius": 3
         },
         {
-         "id": "mxfsl2rq06ud71",
+         "id": "mxfu4ywb07xxa2",
          "type": "RECTANGLE",
          "name": "Signal",
          "x": 313,
@@ -244,7 +244,7 @@
        ]
       },
       {
-       "id": "mxfsl2rq06ufz2",
+       "id": "mxfu4ywb07xzag",
        "type": "TEXT",
        "name": "Welcome back",
        "x": 24,
@@ -303,7 +303,7 @@
        "spans": []
       },
       {
-       "id": "mxfsl2rr06uhpo",
+       "id": "mxfu4ywb07y17d",
        "type": "FRAME",
        "name": "Input",
        "x": 24,
@@ -362,7 +362,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfsl2rq06ug7p",
+         "id": "mxfu4ywb07y0t2",
          "type": "TEXT",
          "name": "Placeholder",
          "x": 0,
@@ -429,7 +429,7 @@
        "layoutSizingV": "fixed"
       },
       {
-       "id": "mxfsl2rr06ujcm",
+       "id": "mxfu4ywb07y3og",
        "type": "FRAME",
        "name": "Input",
        "x": 24,
@@ -488,7 +488,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfsl2rr06uiz7",
+         "id": "mxfu4ywb07y2ay",
          "type": "TEXT",
          "name": "Placeholder",
          "x": 0,
@@ -555,7 +555,7 @@
        "layoutSizingV": "fixed"
       },
       {
-       "id": "mxfsl2rr06ul9g",
+       "id": "mxfu4ywb07y5zi",
        "type": "FRAME",
        "name": "Sign in",
        "x": 24,
@@ -591,7 +591,7 @@
        "exports": [],
        "interactions": [
         {
-         "id": "imxfsl2rr06uwxn",
+         "id": "imxfu4ywb07yg8t",
          "trigger": {
           "type": "click",
           "delay": 0,
@@ -600,7 +600,7 @@
          "actions": [
           {
            "type": "navigate",
-           "destinationId": "mxfsl2rr06uvpc",
+           "destinationId": "mxfu4ywb07yf0p",
            "transition": {
             "type": "push",
             "direction": "left",
@@ -629,7 +629,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfsl2rr06uk0h",
+         "id": "mxfu4ywb07y4a0",
          "type": "TEXT",
          "name": "Label",
          "x": 0,
@@ -694,7 +694,7 @@
      ]
     },
     {
-     "id": "mxfsl2rr06uvpc",
+     "id": "mxfu4ywb07yf0p",
      "type": "FRAME",
      "name": "Welcome",
      "x": 513,
@@ -758,7 +758,7 @@
      "layoutGrids": [],
      "children": [
       {
-       "id": "mxfsl2rr06uqoi",
+       "id": "mxfu4ywb07ya09",
        "type": "FRAME",
        "name": "Status bar",
        "x": 0,
@@ -803,7 +803,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfsl2rr06uni5",
+         "id": "mxfu4ywb07y7pb",
          "type": "TEXT",
          "name": "Time",
          "x": 24,
@@ -862,7 +862,7 @@
          "spans": []
         },
         {
-         "id": "mxfsl2rr06uog9",
+         "id": "mxfu4ywb07y8pd",
          "type": "RECTANGLE",
          "name": "Battery",
          "x": 347,
@@ -900,7 +900,7 @@
          "cornerRadius": 3
         },
         {
-         "id": "mxfsl2rr06upvd",
+         "id": "mxfu4ywb07y9ct",
          "type": "RECTANGLE",
          "name": "Signal",
          "x": 313,
@@ -940,7 +940,7 @@
        ]
       },
       {
-       "id": "mxfsl2rr06urae",
+       "id": "mxfu4ywb07ybdh",
        "type": "TEXT",
        "name": "🎉",
        "x": 0,
@@ -999,7 +999,7 @@
        "spans": []
       },
       {
-       "id": "mxfsl2rr06us84",
+       "id": "mxfu4ywb07yct4",
        "type": "TEXT",
        "name": "You are in!",
        "x": 0,
@@ -1058,7 +1058,7 @@
        "spans": []
       },
       {
-       "id": "mxfsl2rr06uuyq",
+       "id": "mxfu4ywb07yeum",
        "type": "FRAME",
        "name": "Back",
        "x": 120,
@@ -1094,7 +1094,7 @@
        "exports": [],
        "interactions": [
         {
-         "id": "imxfsl2rr06uxq5",
+         "id": "imxfu4ywb07yhdz",
          "trigger": {
           "type": "click",
           "delay": 0,
@@ -1132,7 +1132,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfsl2rr06utu7",
+         "id": "mxfu4ywb07ydrj",
          "type": "TEXT",
          "name": "Label",
          "x": 0,
@@ -1199,9 +1199,9 @@
    ],
    "flows": [
     {
-     "id": "fmxfsl2rr06uysn",
+     "id": "fmxfu4ywb07yisa",
      "name": "Sign-in flow",
-     "startId": "mxfsl2rr06umfk",
+     "startId": "mxfu4ywb07y64f",
      "description": ""
     }
    ],
@@ -1222,8 +1222,8 @@
  "versions": [],
  "libraries": [],
  "meta": {
-  "created": "2026-12-09T07:13:52.454Z",
-  "modified": "2026-12-09T07:13:52.455Z",
+  "created": "2026-12-09T07:57:20.171Z",
+  "modified": "2026-12-09T07:57:20.171Z",
   "template": true
  }
 }

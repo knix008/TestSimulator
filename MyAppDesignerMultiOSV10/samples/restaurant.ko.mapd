@@ -1,16 +1,16 @@
 {
  "format": "myappdesigner",
  "version": 1,
- "id": "dmxfsl22n01k24z",
+ "id": "dmxfu4yb801k5vv",
  "name": "레스토랑",
  "pages": [
   {
-   "id": "pmxfsl22n01k40k",
+   "id": "pmxfu4yb801k74a",
    "name": "레스토랑",
    "background": "#F5F5F5",
    "children": [
     {
-     "id": "mxfsl22n01l3pk",
+     "id": "mxfu4yb801l6v5",
      "type": "FRAME",
      "name": "홈",
      "x": 0,
@@ -62,7 +62,7 @@
      "layoutGrids": [],
      "children": [
       {
-       "id": "mxfsl22n01kbj4",
+       "id": "mxfu4yb801ke0s",
        "type": "FRAME",
        "name": "Header",
        "x": 0,
@@ -114,7 +114,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfsl22n01k58l",
+         "id": "mxfu4yb801k8de",
          "type": "TEXT",
          "name": "Brand",
          "x": 120,
@@ -172,11 +172,11 @@
          "maxLines": 0,
          "spans": [],
          "bound": {
-          "fills.0": "vmxfsl22n01maf4"
+          "fills.0": "vmxfu4yb801md56"
          }
         },
         {
-         "id": "mxfsl22n01k6ws",
+         "id": "mxfu4yb801k904",
          "type": "TEXT",
          "name": "Link 1",
          "x": 560,
@@ -234,11 +234,11 @@
          "maxLines": 0,
          "spans": [],
          "bound": {
-          "fills.0": "vmxfsl22n01maf4"
+          "fills.0": "vmxfu4yb801md56"
          }
         },
         {
-         "id": "mxfsl22n01k7np",
+         "id": "mxfu4yb801kab3",
          "type": "TEXT",
          "name": "Link 2",
          "x": 680,
@@ -296,11 +296,11 @@
          "maxLines": 0,
          "spans": [],
          "bound": {
-          "fills.0": "vmxfsl22n01maf4"
+          "fills.0": "vmxfu4yb801md56"
          }
         },
         {
-         "id": "mxfsl22n01k8yh",
+         "id": "mxfu4yb801kb3f",
          "type": "TEXT",
          "name": "Link 3",
          "x": 800,
@@ -358,11 +358,11 @@
          "maxLines": 0,
          "spans": [],
          "bound": {
-          "fills.0": "vmxfsl22n01maf4"
+          "fills.0": "vmxfu4yb801md56"
          }
         },
         {
-         "id": "mxfsl22n01ka8j",
+         "id": "mxfu4yb801kd9x",
          "type": "FRAME",
          "name": "Call to action",
          "x": 1200,
@@ -398,7 +398,7 @@
          "exports": [],
          "interactions": [
           {
-           "id": "imxfsl22n01luc6",
+           "id": "imxfu4yb801lxdr",
            "trigger": {
             "type": "click",
             "delay": 0,
@@ -407,7 +407,7 @@
            "actions": [
             {
              "type": "openOverlay",
-             "destinationId": "mxfsl22n01lt6t",
+             "destinationId": "mxfu4yb801lwls",
              "transition": {
               "type": "dissolve",
               "direction": "up",
@@ -441,7 +441,7 @@
          "layoutGrids": [],
          "children": [
           {
-           "id": "mxfsl22n01k9id",
+           "id": "mxfu4yb801kc0e",
            "type": "TEXT",
            "name": "Label",
            "x": 0,
@@ -503,13 +503,13 @@
          "layoutSizingH": "hug",
          "layoutSizingV": "hug",
          "styleIds": {
-          "fill": "smxfsl22n01lwf3"
+          "fill": "smxfu4yb801lzge"
          }
         }
        ]
       },
       {
-       "id": "mxfsl22n01kcpd",
+       "id": "mxfu4yb801kfiy",
        "type": "RECTANGLE",
        "name": "Hero",
        "x": 120,
@@ -559,7 +559,7 @@
        "cornerRadius": 24
       },
       {
-       "id": "mxfsl22n01kdls",
+       "id": "mxfu4yb801kg9v",
        "type": "TEXT",
        "name": "제철 재료로 만드는 이탈리아 가정식",
        "x": 180,
@@ -618,7 +618,7 @@
        "spans": []
       },
       {
-       "id": "mxfsl22n01ke79",
+       "id": "mxfu4yb801kh64",
        "type": "TEXT",
        "name": "메뉴",
        "x": 120,
@@ -676,11 +676,11 @@
        "maxLines": 0,
        "spans": [],
        "bound": {
-        "fills.0": "vmxfsl22n01maf4"
+        "fills.0": "vmxfu4yb801md56"
        }
       },
       {
-       "id": "mxfsl22n01kjdt",
+       "id": "mxfu4yb801kmrw",
        "type": "COMPONENT",
        "name": "항목",
        "x": 120,
@@ -732,7 +732,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfsl22n01kfn6",
+         "id": "mxfu4yb801ki88",
          "type": "RECTANGLE",
          "name": "Photo",
          "x": 12,
@@ -782,7 +782,7 @@
          "cornerRadius": 10
         },
         {
-         "id": "mxfsl22n01kg8s",
+         "id": "mxfu4yb801kjwg",
          "type": "TEXT",
          "name": "Name",
          "x": 104,
@@ -840,11 +840,11 @@
          "maxLines": 0,
          "spans": [],
          "bound": {
-          "fills.0": "vmxfsl22n01maf4"
+          "fills.0": "vmxfu4yb801md56"
          }
         },
         {
-         "id": "mxfsl22n01khce",
+         "id": "mxfu4yb801kk1y",
          "type": "TEXT",
          "name": "Price",
          "x": 104,
@@ -902,11 +902,11 @@
          "maxLines": 0,
          "spans": [],
          "styleIds": {
-          "fill": "smxfsl22n01lzxc"
+          "fill": "smxfu4yb801m2oa"
          }
         },
         {
-         "id": "mxfsl22n01ki9c",
+         "id": "mxfu4yb801klln",
          "type": "STAR",
          "name": "Favourite",
          "x": 540,
@@ -945,7 +945,7 @@
          "innerRadius": 0.38,
          "cornerRadius": 0,
          "styleIds": {
-          "fill": "smxfsl22n01lxt1"
+          "fill": "smxfu4yb801m05f"
          }
         }
        ],
@@ -953,7 +953,7 @@
        "propertyDefs": {}
       },
       {
-       "id": "mxfsl22n01mjqp",
+       "id": "mxfu4yb801mm9l",
        "type": "INSTANCE",
        "name": "구운 문어",
        "x": 732,
@@ -981,12 +981,12 @@
        },
        "exports": [],
        "interactions": [],
-       "mainId": "mxfsl22n01kjdt",
+       "mainId": "mxfu4yb801kmrw",
        "overrides": {
-        "mxfsl22n01kg8s": {
+        "mxfu4yb801kjwg": {
          "characters": "구운 문어"
         },
-        "mxfsl22n01khce": {
+        "mxfu4yb801kk1y": {
          "characters": "32,000원"
         },
         "": {
@@ -996,7 +996,7 @@
        "propValues": {}
       },
       {
-       "id": "mxfsl22n01mkp1",
+       "id": "mxfu4yb801mnke",
        "type": "INSTANCE",
        "name": "제철 샐러드",
        "x": 120,
@@ -1024,12 +1024,12 @@
        },
        "exports": [],
        "interactions": [],
-       "mainId": "mxfsl22n01kjdt",
+       "mainId": "mxfu4yb801kmrw",
        "overrides": {
-        "mxfsl22n01kg8s": {
+        "mxfu4yb801kjwg": {
          "characters": "제철 샐러드"
         },
-        "mxfsl22n01khce": {
+        "mxfu4yb801kk1y": {
          "characters": "16,000원"
         },
         "": {
@@ -1039,7 +1039,7 @@
        "propValues": {}
       },
       {
-       "id": "mxfsl22n01mlot",
+       "id": "mxfu4yb801mo68",
        "type": "INSTANCE",
        "name": "티라미수",
        "x": 732,
@@ -1067,12 +1067,12 @@
        },
        "exports": [],
        "interactions": [],
-       "mainId": "mxfsl22n01kjdt",
+       "mainId": "mxfu4yb801kmrw",
        "overrides": {
-        "mxfsl22n01kg8s": {
+        "mxfu4yb801kjwg": {
          "characters": "티라미수"
         },
-        "mxfsl22n01khce": {
+        "mxfu4yb801kk1y": {
          "characters": "12,000원"
         },
         "": {
@@ -1082,7 +1082,7 @@
        "propValues": {}
       },
       {
-       "id": "mxfsl22n01l2qk",
+       "id": "mxfu4yb801l5b3",
        "type": "FRAME",
        "name": "찾아오는 길",
        "x": 120,
@@ -1134,7 +1134,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfsl22n01kzul",
+         "id": "mxfu4yb801l2ba",
          "type": "RECTANGLE",
          "name": "Map",
          "x": 600,
@@ -1172,7 +1172,7 @@
          "cornerRadius": 20
         },
         {
-         "id": "mxfsl22n01l0lh",
+         "id": "mxfu4yb801l3u3",
          "type": "TEXT",
          "name": "찾아오는 길",
          "x": 48,
@@ -1230,11 +1230,11 @@
          "maxLines": 0,
          "spans": [],
          "bound": {
-          "fills.0": "vmxfsl22n01maf4"
+          "fills.0": "vmxfu4yb801md56"
          }
         },
         {
-         "id": "mxfsl22n01l1t6",
+         "id": "mxfu4yb801l447",
          "type": "TEXT",
          "name": "서울시 종로구 북촌로 12\n화–일 12:00–22:00",
          "x": 48,
@@ -1297,7 +1297,7 @@
      ]
     },
     {
-     "id": "mxfsl22n01lt6t",
+     "id": "mxfu4yb801lwls",
      "type": "FRAME",
      "name": "예약",
      "x": 1560,
@@ -1360,7 +1360,7 @@
      "layoutGrids": [],
      "children": [
       {
-       "id": "mxfsl22n01l4yd",
+       "id": "mxfu4yb801l7jj",
        "type": "TEXT",
        "name": "테이블 예약",
        "x": 32,
@@ -1418,11 +1418,11 @@
        "maxLines": 0,
        "spans": [],
        "bound": {
-        "fills.0": "vmxfsl22n01maf4"
+        "fills.0": "vmxfu4yb801md56"
        }
       },
       {
-       "id": "mxfsl22n01l5f4",
+       "id": "mxfu4yb801l8el",
        "type": "TEXT",
        "name": "날짜",
        "x": 32,
@@ -1480,11 +1480,11 @@
        "maxLines": 0,
        "spans": [],
        "bound": {
-        "fills.0": "vmxfsl22n01maf4"
+        "fills.0": "vmxfu4yb801md56"
        }
       },
       {
-       "id": "mxfsl22n01l7ss",
+       "id": "mxfu4yb801latj",
        "type": "FRAME",
        "name": "Date",
        "x": 32,
@@ -1543,7 +1543,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfsl22n01l6ks",
+         "id": "mxfu4yb801l9h6",
          "type": "TEXT",
          "name": "Placeholder",
          "x": 0,
@@ -1601,7 +1601,7 @@
          "maxLines": 0,
          "spans": [],
          "styleIds": {
-          "fill": "smxfsl22n01lzxc"
+          "fill": "smxfu4yb801m2oa"
          }
         }
        ],
@@ -1613,7 +1613,7 @@
        "layoutSizingV": "fixed"
       },
       {
-       "id": "mxfsl22n01l8a8",
+       "id": "mxfu4yb801lbu3",
        "type": "TEXT",
        "name": "인원",
        "x": 32,
@@ -1671,11 +1671,11 @@
        "maxLines": 0,
        "spans": [],
        "bound": {
-        "fills.0": "vmxfsl22n01maf4"
+        "fills.0": "vmxfu4yb801md56"
        }
       },
       {
-       "id": "mxfsl22n01la4x",
+       "id": "mxfu4yb801ldsy",
        "type": "FRAME",
        "name": "2",
        "x": 32,
@@ -1727,7 +1727,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfsl22n01l9by",
+         "id": "mxfu4yb801lcde",
          "type": "TEXT",
          "name": "Label",
          "x": 0,
@@ -1789,11 +1789,11 @@
        "layoutSizingH": "hug",
        "layoutSizingV": "hug",
        "styleIds": {
-        "fill": "smxfsl22n01lwf3"
+        "fill": "smxfu4yb801lzge"
        }
       },
       {
-       "id": "mxfsl22n01lc8b",
+       "id": "mxfu4yb801lfw4",
        "type": "FRAME",
        "name": "3",
        "x": 104,
@@ -1845,7 +1845,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfsl22n01lbuz",
+         "id": "mxfu4yb801leok",
          "type": "TEXT",
          "name": "Label",
          "x": 0,
@@ -1903,7 +1903,7 @@
          "maxLines": 0,
          "spans": [],
          "bound": {
-          "fills.0": "vmxfsl22n01maf4"
+          "fills.0": "vmxfu4yb801md56"
          }
         }
        ],
@@ -1911,7 +1911,7 @@
        "layoutSizingV": "hug"
       },
       {
-       "id": "mxfsl22n01ledb",
+       "id": "mxfu4yb801lhw3",
        "type": "FRAME",
        "name": "4",
        "x": 176,
@@ -1963,7 +1963,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfsl22n01ld1d",
+         "id": "mxfu4yb801lgde",
          "type": "TEXT",
          "name": "Label",
          "x": 0,
@@ -2021,7 +2021,7 @@
          "maxLines": 0,
          "spans": [],
          "bound": {
-          "fills.0": "vmxfsl22n01maf4"
+          "fills.0": "vmxfu4yb801md56"
          }
         }
        ],
@@ -2029,7 +2029,7 @@
        "layoutSizingV": "hug"
       },
       {
-       "id": "mxfsl22n01lgtj",
+       "id": "mxfu4yb801ljkh",
        "type": "FRAME",
        "name": "5+",
        "x": 248,
@@ -2081,7 +2081,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfsl22n01lft4",
+         "id": "mxfu4yb801lizq",
          "type": "TEXT",
          "name": "Label",
          "x": 0,
@@ -2139,7 +2139,7 @@
          "maxLines": 0,
          "spans": [],
          "bound": {
-          "fills.0": "vmxfsl22n01maf4"
+          "fills.0": "vmxfu4yb801md56"
          }
         }
        ],
@@ -2147,7 +2147,7 @@
        "layoutSizingV": "hug"
       },
       {
-       "id": "mxfsl22n01lhnp",
+       "id": "mxfu4yb801lk4t",
        "type": "TEXT",
        "name": "시간",
        "x": 32,
@@ -2205,11 +2205,11 @@
        "maxLines": 0,
        "spans": [],
        "bound": {
-        "fills.0": "vmxfsl22n01maf4"
+        "fills.0": "vmxfu4yb801md56"
        }
       },
       {
-       "id": "mxfsl22n01ljx8",
+       "id": "mxfu4yb801lmnn",
        "type": "FRAME",
        "name": "18:00",
        "x": 32,
@@ -2261,7 +2261,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfsl22n01linq",
+         "id": "mxfu4yb801llm8",
          "type": "TEXT",
          "name": "Label",
          "x": 0,
@@ -2319,7 +2319,7 @@
          "maxLines": 0,
          "spans": [],
          "bound": {
-          "fills.0": "vmxfsl22n01maf4"
+          "fills.0": "vmxfu4yb801md56"
          }
         }
        ],
@@ -2327,7 +2327,7 @@
        "layoutSizingV": "hug"
       },
       {
-       "id": "mxfsl22n01ll81",
+       "id": "mxfu4yb801lo7a",
        "type": "FRAME",
        "name": "18:30",
        "x": 132,
@@ -2379,7 +2379,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfsl22n01lkwe",
+         "id": "mxfu4yb801lnhe",
          "type": "TEXT",
          "name": "Label",
          "x": 0,
@@ -2437,7 +2437,7 @@
          "maxLines": 0,
          "spans": [],
          "bound": {
-          "fills.0": "vmxfsl22n01maf4"
+          "fills.0": "vmxfu4yb801md56"
          }
         }
        ],
@@ -2445,7 +2445,7 @@
        "layoutSizingV": "hug"
       },
       {
-       "id": "mxfsl22n01ln4i",
+       "id": "mxfu4yb801lqk8",
        "type": "FRAME",
        "name": "19:00",
        "x": 232,
@@ -2497,7 +2497,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfsl22n01lm13",
+         "id": "mxfu4yb801lpho",
          "type": "TEXT",
          "name": "Label",
          "x": 0,
@@ -2559,11 +2559,11 @@
        "layoutSizingH": "hug",
        "layoutSizingV": "hug",
        "styleIds": {
-        "fill": "smxfsl22n01lwf3"
+        "fill": "smxfu4yb801lzge"
        }
       },
       {
-       "id": "mxfsl22n01lp2f",
+       "id": "mxfu4yb801ls5n",
        "type": "FRAME",
        "name": "19:30",
        "x": 332,
@@ -2615,7 +2615,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfsl22n01lo02",
+         "id": "mxfu4yb801lrxi",
          "type": "TEXT",
          "name": "Label",
          "x": 0,
@@ -2673,7 +2673,7 @@
          "maxLines": 0,
          "spans": [],
          "bound": {
-          "fills.0": "vmxfsl22n01maf4"
+          "fills.0": "vmxfu4yb801md56"
          }
         }
        ],
@@ -2681,7 +2681,7 @@
        "layoutSizingV": "hug"
       },
       {
-       "id": "mxfsl22n01lra7",
+       "id": "mxfu4yb801luyi",
        "type": "FRAME",
        "name": "Confirm",
        "x": 32,
@@ -2717,7 +2717,7 @@
        "exports": [],
        "interactions": [
         {
-         "id": "imxfsl22n01ls27",
+         "id": "imxfu4yb801lvxf",
          "trigger": {
           "type": "click",
           "delay": 0,
@@ -2755,7 +2755,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfsl22n01lqe1",
+         "id": "mxfu4yb801lt6l",
          "type": "TEXT",
          "name": "Label",
          "x": 0,
@@ -2817,23 +2817,23 @@
        "layoutSizingH": "hug",
        "layoutSizingV": "hug",
        "styleIds": {
-        "fill": "smxfsl22n01lwf3"
+        "fill": "smxfu4yb801lzge"
        }
       }
      ],
      "bound": {
-      "fills.0": "vmxfsl22n01m9hv"
+      "fills.0": "vmxfu4yb801mcc4"
      },
      "styleIds": {
-      "effect": "smxfsl22n01m4q8"
+      "effect": "smxfu4yb801m7k5"
      }
     }
    ],
    "flows": [
     {
-     "id": "fmxfsl22n01lvbs",
+     "id": "fmxfu4yb801lyoh",
      "name": "예약하기",
-     "startId": "mxfsl22n01l3pk",
+     "startId": "mxfu4yb801l6v5",
      "description": ""
     }
    ],
@@ -2846,8 +2846,8 @@
  ],
  "images": {},
  "styles": {
-  "smxfsl22n01lwf3": {
-   "id": "smxfsl22n01lwf3",
+  "smxfu4yb801lzge": {
+   "id": "smxfu4yb801lzge",
    "type": "paint",
    "name": "Brand/Primary",
    "description": "",
@@ -2860,8 +2860,8 @@
     }
    ]
   },
-  "smxfsl22n01lxt1": {
-   "id": "smxfsl22n01lxt1",
+  "smxfu4yb801m05f": {
+   "id": "smxfu4yb801m05f",
    "type": "paint",
    "name": "Brand/Accent",
    "description": "",
@@ -2874,8 +2874,8 @@
     }
    ]
   },
-  "smxfsl22n01lymh": {
-   "id": "smxfsl22n01lymh",
+  "smxfu4yb801m1mi": {
+   "id": "smxfu4yb801m1mi",
    "type": "paint",
    "name": "Text/Primary",
    "description": "",
@@ -2888,8 +2888,8 @@
     }
    ]
   },
-  "smxfsl22n01lzxc": {
-   "id": "smxfsl22n01lzxc",
+  "smxfu4yb801m2oa": {
+   "id": "smxfu4yb801m2oa",
    "type": "paint",
    "name": "Text/Secondary",
    "description": "",
@@ -2902,8 +2902,8 @@
     }
    ]
   },
-  "smxfsl22n01m0wi": {
-   "id": "smxfsl22n01m0wi",
+  "smxfu4yb801m3up": {
+   "id": "smxfu4yb801m3up",
    "type": "paint",
    "name": "Surface/Background",
    "description": "",
@@ -2916,8 +2916,8 @@
     }
    ]
   },
-  "smxfsl22n01m1vx": {
-   "id": "smxfsl22n01m1vx",
+  "smxfu4yb801m4jg": {
+   "id": "smxfu4yb801m4jg",
    "type": "text",
    "name": "Heading/H1",
    "description": "",
@@ -2939,8 +2939,8 @@
     "textDecoration": "none"
    }
   },
-  "smxfsl22n01m2po": {
-   "id": "smxfsl22n01m2po",
+  "smxfu4yb801m54n": {
+   "id": "smxfu4yb801m54n",
    "type": "text",
    "name": "Heading/H2",
    "description": "",
@@ -2962,8 +2962,8 @@
     "textDecoration": "none"
    }
   },
-  "smxfsl22n01m3qj": {
-   "id": "smxfsl22n01m3qj",
+  "smxfu4yb801m6r2": {
+   "id": "smxfu4yb801m6r2",
    "type": "text",
    "name": "Body/Regular",
    "description": "",
@@ -2985,8 +2985,8 @@
     "textDecoration": "none"
    }
   },
-  "smxfsl22n01m4q8": {
-   "id": "smxfsl22n01m4q8",
+  "smxfu4yb801m7k5": {
+   "id": "smxfu4yb801m7k5",
    "type": "effect",
    "name": "Shadow/Card",
    "description": "",
@@ -3003,8 +3003,8 @@
     }
    ]
   },
-  "smxfsl22n01m548": {
-   "id": "smxfsl22n01m548",
+  "smxfu4yb801m8zy": {
+   "id": "smxfu4yb801m8zy",
    "type": "grid",
    "name": "Grid/12 columns",
    "description": "",
@@ -3024,101 +3024,101 @@
  "variables": {
   "collections": [
    {
-    "id": "cmxfsl22n01m82v",
+    "id": "cmxfu4yb801mb6i",
     "name": "Theme",
     "modes": [
      {
-      "id": "mmxfsl22n01m6fm",
+      "id": "mmxfu4yb801m97x",
       "name": "Light"
      },
      {
-      "id": "mmxfsl22n01m7z4",
+      "id": "mmxfu4yb801maiv",
       "name": "Dark"
      }
     ],
-    "defaultModeId": "mmxfsl22n01m6fm"
+    "defaultModeId": "mmxfu4yb801m97x"
    },
    {
-    "id": "cmxfsl22n01mgzd",
+    "id": "cmxfu4yb801mjzm",
     "name": "Spacing",
     "modes": [
      {
-      "id": "mmxfsl22n01me5d",
+      "id": "mmxfu4yb801mhi2",
       "name": "Mobile"
      },
      {
-      "id": "mmxfsl22n01mfcv",
+      "id": "mmxfu4yb801mi8d",
       "name": "Desktop"
      }
     ],
-    "defaultModeId": "mmxfsl22n01me5d"
+    "defaultModeId": "mmxfu4yb801mhi2"
    }
   ],
   "vars": {
-   "vmxfsl22n01m9hv": {
-    "id": "vmxfsl22n01m9hv",
+   "vmxfu4yb801mcc4": {
+    "id": "vmxfu4yb801mcc4",
     "name": "color/background",
-    "collectionId": "cmxfsl22n01m82v",
+    "collectionId": "cmxfu4yb801mb6i",
     "type": "color",
     "description": "",
     "values": {
-     "mmxfsl22n01m6fm": "#FFFFFF",
-     "mmxfsl22n01m7z4": "#121212"
+     "mmxfu4yb801m97x": "#FFFFFF",
+     "mmxfu4yb801maiv": "#121212"
     }
    },
-   "vmxfsl22n01maf4": {
-    "id": "vmxfsl22n01maf4",
+   "vmxfu4yb801md56": {
+    "id": "vmxfu4yb801md56",
     "name": "color/foreground",
-    "collectionId": "cmxfsl22n01m82v",
+    "collectionId": "cmxfu4yb801mb6i",
     "type": "color",
     "description": "",
     "values": {
-     "mmxfsl22n01m6fm": "#1E1E1E",
-     "mmxfsl22n01m7z4": "#F2F2F2"
+     "mmxfu4yb801m97x": "#1E1E1E",
+     "mmxfu4yb801maiv": "#F2F2F2"
     }
    },
-   "vmxfsl22n01mbjt": {
-    "id": "vmxfsl22n01mbjt",
+   "vmxfu4yb801me8c": {
+    "id": "vmxfu4yb801me8c",
     "name": "color/primary",
-    "collectionId": "cmxfsl22n01m82v",
+    "collectionId": "cmxfu4yb801mb6i",
     "type": "color",
     "description": "",
     "values": {
-     "mmxfsl22n01m6fm": "#B0413E",
-     "mmxfsl22n01m7z4": "#B0413E"
+     "mmxfu4yb801m97x": "#B0413E",
+     "mmxfu4yb801maiv": "#B0413E"
     }
    },
-   "vmxfsl22n01mcs3": {
-    "id": "vmxfsl22n01mcs3",
+   "vmxfu4yb801mfnq": {
+    "id": "vmxfu4yb801mfnq",
     "name": "radius/card",
-    "collectionId": "cmxfsl22n01m82v",
+    "collectionId": "cmxfu4yb801mb6i",
     "type": "number",
     "description": "",
     "values": {
-     "mmxfsl22n01m6fm": 16,
-     "mmxfsl22n01m7z4": 16
+     "mmxfu4yb801m97x": 16,
+     "mmxfu4yb801maiv": 16
     }
    },
-   "vmxfsl22n01mds1": {
-    "id": "vmxfsl22n01mds1",
+   "vmxfu4yb801mg8l": {
+    "id": "vmxfu4yb801mg8l",
     "name": "spacing/medium",
-    "collectionId": "cmxfsl22n01m82v",
+    "collectionId": "cmxfu4yb801mb6i",
     "type": "number",
     "description": "",
     "values": {
-     "mmxfsl22n01m6fm": 16,
-     "mmxfsl22n01m7z4": 16
+     "mmxfu4yb801m97x": 16,
+     "mmxfu4yb801maiv": 16
     }
    },
-   "vmxfsl22n01mh6r": {
-    "id": "vmxfsl22n01mh6r",
+   "vmxfu4yb801mkld": {
+    "id": "vmxfu4yb801mkld",
     "name": "space/page",
-    "collectionId": "cmxfsl22n01mgzd",
+    "collectionId": "cmxfu4yb801mjzm",
     "type": "number",
     "description": "",
     "values": {
-     "mmxfsl22n01me5d": 16,
-     "mmxfsl22n01mfcv": 80
+     "mmxfu4yb801mhi2": 16,
+     "mmxfu4yb801mi8d": 80
     }
    }
   }
@@ -3127,7 +3127,7 @@
  "versions": [],
  "libraries": [],
  "meta": {
-  "created": "2026-12-09T07:13:51.551Z",
-  "modified": "2026-12-09T07:13:51.552Z"
+  "created": "2026-12-09T07:57:19.412Z",
+  "modified": "2026-12-09T07:57:19.413Z"
  }
 }

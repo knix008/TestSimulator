@@ -1,16 +1,16 @@
 {
  "format": "myappdesigner",
  "version": 1,
- "id": "dmxfsl2eq03fldt",
+ "id": "dmxfu4ygt03zdt6",
  "name": "소셜 게시물",
  "pages": [
   {
-   "id": "pmxfsl2eq03fnid",
+   "id": "pmxfu4ygt03zf21",
    "name": "게시물",
    "background": "#F5F5F5",
    "children": [
     {
-     "id": "mxfsl2eq03ftbe",
+     "id": "mxfu4ygt03zlix",
      "type": "FRAME",
      "name": "Instagram post",
      "x": 0,
@@ -74,7 +74,7 @@
      "layoutGrids": [],
      "children": [
       {
-       "id": "mxfsl2eq03focf",
+       "id": "mxfu4ygt03zg4v",
        "type": "TEXT",
        "name": "여름 세일",
        "x": 80,
@@ -133,7 +133,7 @@
        "spans": []
       },
       {
-       "id": "mxfsl2eq03fpat",
+       "id": "mxfu4ygt03zhpm",
        "type": "TEXT",
        "name": "모든 상품 30% 할인",
        "x": 80,
@@ -192,7 +192,7 @@
        "spans": []
       },
       {
-       "id": "mxfsl2eq03fqud",
+       "id": "mxfu4ygt03zirx",
        "type": "ELLIPSE",
        "name": "Sun",
        "x": 640,
@@ -234,7 +234,7 @@
        }
       },
       {
-       "id": "mxfsl2eq03fsn5",
+       "id": "mxfu4ygt03zks5",
        "type": "FRAME",
        "name": "Button",
        "x": 80,
@@ -286,7 +286,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfsl2eq03fro7",
+         "id": "mxfu4ygt03zj8y",
          "type": "TEXT",
          "name": "Label",
          "x": 0,
@@ -351,7 +351,7 @@
      ]
     },
     {
-     "id": "mxfsl2eq03fw7g",
+     "id": "mxfu4ygt03zot9",
      "type": "FRAME",
      "name": "Story",
      "x": 1180,
@@ -415,7 +415,7 @@
      "layoutGrids": [],
      "children": [
       {
-       "id": "mxfsl2eq03fumq",
+       "id": "mxfu4ygt03zmj9",
        "type": "TEXT",
        "name": "곧 공개",
        "x": 0,
@@ -474,7 +474,7 @@
        "spans": []
       },
       {
-       "id": "mxfsl2eq03fvbj",
+       "id": "mxfu4ygt03znsp",
        "type": "LINE",
        "name": "Rule",
        "x": 340,
@@ -532,8 +532,8 @@
  "versions": [],
  "libraries": [],
  "meta": {
-  "created": "2026-12-09T07:13:51.986Z",
-  "modified": "2026-12-09T07:13:51.986Z",
+  "created": "2026-12-09T07:57:19.613Z",
+  "modified": "2026-12-09T07:57:19.614Z",
   "template": true
  }
 }

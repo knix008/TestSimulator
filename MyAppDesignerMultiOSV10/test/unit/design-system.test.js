@@ -8,7 +8,7 @@ import * as C from '../../src/design/components.js';
 import * as S from '../../src/design/styles.js';
 import * as V from '../../src/design/variables.js';
 import { resolvePage, indexResolved } from '../../src/design/resolve.js';
-import { SAMPLE_PROJECTS, buildSample, isDarkSample } from '../../src/domain/samples.js';
+import { SAMPLE_GROUPS, SAMPLE_PROJECTS, buildSample, isDarkSample } from '../../src/domain/samples.js';
 import { TEMPLATES, buildTemplate } from '../../src/domain/templates.js';
 import { parse, serialize } from '../../src/design/format.js';
 
@@ -232,6 +232,13 @@ test('the samples show components, shared styles and variables', () => {
     assert.ok(styled > 0, `${id}: layers use the styles`);
     if (!isDarkSample(id)) assert.ok(bound > 0, `${id}: layers use the variables`);
   }
+  for (const { id } of SAMPLE_PROJECTS) for (const language of ['ko', 'en']) assert.ok(M.components(buildSample(id, language)).length >= 1, `${id}/${language}: has a component`);
   const withParts = SAMPLE_PROJECTS.filter(({ id }) => (M.statistics(buildSample(id, 'en')).byType.INSTANCE ?? 0) > 0).map((s) => s.id);
   for (const id of ['travel', 'banking', 'landing', 'admin', 'shop', 'kit']) assert.ok(withParts.includes(id), `${id} has instances of components`);
+});
+
+test('the start page shows the same number of samples in every group (12), each id once', () => {
+  assert.deepEqual(SAMPLE_GROUPS.map((g) => SAMPLE_PROJECTS.filter((s) => s.group === g.id).length), SAMPLE_GROUPS.map(() => 12));
+  assert.equal(SAMPLE_PROJECTS.length, 12 * SAMPLE_GROUPS.length);
+  assert.equal(new Set(SAMPLE_PROJECTS.map((s) => s.id)).size, SAMPLE_PROJECTS.length);
 });

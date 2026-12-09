@@ -36,11 +36,11 @@ This is what you see when no design is open (or after the **house** button at th
 
 | Card | Contents |
 |---|---|
-| Top | Program name and version, the line "Design app and web screens, prototype them and hand them off.", buttons for the user's guide, the tutorial document and the tutorial video |
+| Top | Program name and version, the line "Design app and web screens, prototype them and hand them off.", buttons for the user's guide and the tutorial document |
 | **Quick actions** | New design, Open, Import a design file (.fig), Import SVG, Start from pictures, Tutorial, Theme, Language, Settings, About, Exit |
 | **New** | The 10 templates ([templates](#a-new-design-from-a-template)) |
 | **Recent files** · **Recent folders** | Files and folders opened lately. ✕ removes one, **Clear all** removes them all |
-| **Sample designs** | The [8 sample designs](#sample-designs). Each opens as a new, unsaved design |
+| **Sample designs** | The [48 sample designs](#sample-designs) (12 in each of four groups). Each opens as a new, unsaved design |
 | **Moving background** | 24 background animations, a random pick (dice), a background picture, motion speed, automatic change |
 | **Screen change effect** | The 3D effect when the screen changes, with speed, motion and depth, and the popup effect |
 
@@ -73,16 +73,14 @@ To keep a design of your own as a template, use **File › Save as template…**
 
 The samples are finished designs with components, styles, variables and prototype links. Open one to see how it is built.
 
-| Sample | Contents |
+There are 48 samples, 12 in each of four groups.
+
+| Group | Samples |
 |---|---|
-| **Travel app** | Home, detail and profile with a flow. The status bar and tab bar are components |
-| **Fitness tracker** | Rings and a workout list (dark screens) |
-| **Mobile banking** | Balance, transfer and history screens |
-| **Landing page** | Header, hero and features |
-| **Admin dashboard** | Stat cards and a chart |
-| **Online shop** | Products and a cart |
-| **UI kit** | Button variants, cards, instances, variables |
-| **Onboarding prototype** | Three steps with smart animate |
+| **Mobile apps** | Travel app · Fitness tracker · Mobile banking · Music player · Food delivery · Messenger · Weather · Recipes · Meditation · To-do list · Social feed · Ride hailing |
+| **Web** | Landing page · Admin dashboard · Online shop · Blog · Pricing page · Sign in and sign up · Portfolio · Help centre · Mail · Kanban board · Restaurant · Real estate |
+| **Design systems** | UI kit · Colour and type · Form controls · Navigation · Icon set · Alerts and feedback · Button set · Cards · Tables and lists · Chart kit · Spacing and shadows · Avatars and badges |
+| **More** | Onboarding prototype · Smartwatch · Tablet reader · Slide deck · Social media set · App store shots · Wireflow · Newsletter · Dialog prototype · TV app · Event poster · Desktop app |
 
 The `samples` folder of the installation holds the same samples as `.mapd` files (`travel.ko.mapd` · `travel.en.mapd` …) and the templates as `.mapdt` files.
 
@@ -200,7 +198,7 @@ The mouse wheel scrolls up and down (`Shift`: sideways), and `Ctrl`+wheel zooms 
 | Measure | `M` | Shows the distance and angle between the two points you drag |
 | Eraser | `E` | Deletes the layers you drag over |
 
-The **Tools & insert** tab on the left (`Alt+1`) has every tool as tiles in groups (select, screens, shapes, draw, text, edit). **Add screen** (the same size, right of the last one) and **Duplicate screen** are there too.
+The **Tools & insert** tab on the left (`Alt+1`) has 66 tools and common commands as small icon tiles, six to a row, in groups (select and view, screens and flows, shapes and drawing, text, notes and import, edit the selection, align and order). Hover a tile for its name and shortcut. **Add screen** (the same size, right of the last one) and **Duplicate screen** are there too.
 
 After drawing a shape the Move tool comes back. Double-click a tool button to keep that tool. Pictures are placed with **File › Import › Place images…** (`Ctrl+Shift+K`) or by dropping files on the canvas.
 
@@ -315,7 +313,7 @@ Add a **Layout grid** to a frame to see **columns, rows or a grid**. Columns and
 
 ![Assets](docs/tutorial/images/27-assets.jpg)
 
-The **Tools & insert** tab on the left shows, under the tools, the **components** of this file and of the libraries in use, **recent items**, and the **assets** (659) in groups, with pictures. The search box finds tools, components and assets together; click a group's head to fold it. Click a tile to place it in the middle of the view, or drag it to where it should go.
+The **Tools & insert** tab on the left shows, under the tools, the **components** of this file and of the libraries in use, **recent items**, and the **assets** (681) in groups, with pictures. The search box finds tools, components and assets together; click a group's head to fold it. Click a tile to place it in the middle of the view, or drag it to where it should go. Shapes, arrows, emoji and icons are small tiles like the tools, six to a row; UI, mobile, web, charts, text, pictures, backgrounds, palettes and logos are picture tiles, four to a row; devices show their name, three to a row; every group fills its rows. Hover a tile for its name.
 
 | Group | For example |
 |---|---|
@@ -323,7 +321,7 @@ The **Tools & insert** tab on the left shows, under the tools, the **components*
 | UI · Mobile · Web | Button, field, switch, checkbox, card, status bar, tab bar, navigation, pricing … |
 | Charts · Devices · Text | Bar, line and donut charts; phone, tablet and laptop frames; heading, body and quote sets |
 | Pictures · Backgrounds · Palettes | Illustrations, patterns, gradient backgrounds, colour swatches |
-| Logos · Emoji · Icons | Made-up logos, faces, 367 line icons |
+| Logos · Emoji · Icons | Made-up logos, faces, 372 line icons |
 
 Styles are listed and applied in the bottom panel's **Styles** tab.
 
@@ -542,7 +540,9 @@ On macOS use `Cmd` in place of `Ctrl`. The same list is in **Help › Keyboard s
 | `Shift+2` | Zoom to selection |
 | `PageUp` | Previous page |
 | `PageDown` | Next page |
+| `Shift+G` | Grid |
 | `Shift+R` | Rulers |
+| `Shift+B` | Scale bar |
 | `Ctrl+Shift+4` | Layout grids |
 | `Ctrl+'` | Pixel grid |
 | `Ctrl+Shift+3` | Outline mode |
@@ -664,7 +664,9 @@ On macOS use `Cmd` in place of `Ctrl`. The same list is in **Help › Keyboard s
 
 **Help › Tutorial** (`F11`) opens a sample design and guides you through the program in 42 steps. Each step outlines the part of the screen it is about and explains it in a bubble. Move with the **Next** and **Previous** buttons or the arrow keys, and jump to a chapter (start, canvas, drawing, styling, layout, components, prototype, files, customizing, help) from the chapter list. **Auto play** moves through the steps by itself. `Esc` ends the tour.
 
-The same tour with pictures is in **Help › Tutorial document**, and as a video in **Help › Tutorial video**.
+The same tour with pictures is in **Help › Tutorial document**.
+
+The bar at the top of the user's guide and tutorial document windows has the chapter list, **text size** (− 16px +, 10…32 px, `Ctrl+=` · `Ctrl+-` · `Ctrl+0`), find (`Ctrl+F`), 한국어 · English, print and open in the browser. The text size you pick stays for the next document window.
 
 ![The user's guide](docs/tutorial/images/41-tutorialDoc.jpg)
 

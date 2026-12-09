@@ -39,7 +39,7 @@ test('the web build copies the documents from docs/ (no second copy in the sourc
   for (const name of PAGES) assert.ok(web.includes(`"${name}"`), `xtask/src/web.rs copies ${name}`);
   assert.match(web, /"tutorial"\)\.join\("images"\)/, 'and the tutorial pictures');
   assert.match(web, /copy_dir\(&docs\.join\("images"\)/, 'and the guide pictures');
-  assert.match(web, /if with_video \{[\s\S]{0,200}"video"/, 'and the video only with --with-video');
+  assert.doesNotMatch(web, /video/i, 'the tutorial video is not part of the web build');
 });
 
 /** Relative href / src values of a page (no web addresses, mail links or anchors). */
