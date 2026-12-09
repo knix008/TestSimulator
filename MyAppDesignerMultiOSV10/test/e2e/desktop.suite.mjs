@@ -750,46 +750,6 @@ export const cases = [
     await closePopups(app);
   } },
 
-  { group: 'Insert', name: 'TEMPSHOTS panels', async run(app) {
-    const dir = process.env.MYAPPDESIGNER_SHOTS;
-    await freshSample(app);
-    await W(app, `(() => { a.updateSettings({ showBottomPanel: true, bottomTab: 'code', leftTab: 'insert', insertOpen: ['ui', 'text', 'charts', 'mobile'], insertFolded: [] }); const f = view().resolved.find((n) => n.type === 'FRAME'); a.select([f._ref]); return 1; })()`);
-    for (const lang of ['ko', 'en']) {
-      await W(app, `(a.updateSettings({ language: '${lang}' }), 1)`);
-      for (const tab of ['design', 'prototype', 'inspect', 'variables', 'comments', 'history']) {
-        await W(app, `(a.showRightTab('${tab}'), 1)`);
-        await sleep(400);
-        await app.main.screenshot(path.join(dir, `right-${lang}-${tab}.png`));
-      }
-    }
-    const report = {};
-    for (const lang of ['ko', 'en']) {
-      await W(app, `(a.updateSettings({ language: '${lang}' }), 1)`);
-      for (const tab of ['design', 'prototype', 'inspect', 'variables', 'comments', 'history']) {
-        await W(app, `(a.showRightTab('${tab}'), 1)`);
-        await sleep(300);
-        report[`${lang}-${tab}`] = await app.main.eval(`(() => {
-          const body = document.querySelector('.dz-right-body'); const b = body.getBoundingClientRect();
-          const lefts = {}; const cut = []; const over = [];
-          for (const e of body.querySelectorAll('*')) {
-            const r = e.getBoundingClientRect(); if (!r.width || !r.height) continue;
-            const own = [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) || ['INPUT', 'SELECT', 'BUTTON'].includes(e.tagName) || e.matches('svg.icon');
-            if (!own) continue;
-            if (e.closest('button') && e.tagName !== 'BUTTON') continue;
-            const key = Math.round(r.left - b.left); (lefts[key] ??= []).push((e.className?.baseVal ?? e.className) || e.tagName);
-            if (r.right > b.right - body.offsetWidth + body.clientWidth + 0.5) over.push([e.tagName, String(e.className?.baseVal ?? e.className), (e.textContent || e.value || '').trim().slice(0, 20)]);
-            const cs = getComputedStyle(e);
-            if (e.scrollWidth > e.clientWidth + 1 && cs.overflowX !== 'visible' && e.clientWidth) cut.push([e.tagName, String(e.className?.baseVal ?? e.className), (e.textContent || e.value || '').trim().slice(0, 20)]);
-            if (e.tagName === 'INPUT' && e.scrollWidth > e.clientWidth + 1) cut.push(['INPUT', e.value]);
-          }
-          return { lefts: Object.fromEntries(Object.entries(lefts).map(([k, v]) => [k, [...new Set(v)].slice(0, 6)])), over, cut: cut.slice(0, 20) };
-        })()`);
-      }
-    }
-    fs.writeFileSync(path.join(dir, 'right-report.json'), JSON.stringify(report, null, 1));
-    await W(app, `(a.updateSettings({ language: 'ko' }), 1)`);
-    for (const g of ['ui', 'text', 'charts', 'mobile']) { await app.main.eval(`(document.querySelector('[data-insert-group="${g}"]').scrollIntoView(), 1)`); await sleep(300); await app.main.screenshot(path.join(dir, `insert-${g}.png`)); }
-  } },
   // ───────────────────────── the user's palettes
   { group: 'Insert', name: 'my palettes: the palette window starts from the selection\'s colours, saves a named palette; it shows in the insert panel, inserts as swatches and is in the colour picker', async run(app) {
     await freshSample(app);
