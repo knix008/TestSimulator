@@ -146,17 +146,18 @@ function pane(tab, s) {
     case 'transition': {
       // Every kind as a chip (a click plays it in the preview), then its time, ease and depth.
       const chips = TRANSITIONS.map((kind) => `<button type="button" class="anim-chip ${s.transition === kind ? 'active' : ''}" data-pick-transition="${kind}" role="radio" aria-checked="${s.transition === kind}" title="${escapeHtml(t(`transition.${kind}Tip`))}">${icon(TRANSITION_ICONS[kind])}<span>${escapeHtml(t(`transition.${kind}`))}</span></button>`).join('');
-      return [
-        `<div class="settings-transition"><div class="transition-chips" role="radiogroup" aria-label="${escapeHtml(t('settings.transition'))}">${chips}</div>
-          <div class="transition-side">${previewHtml({ start: t('transition.faceStart'), editor: t('transition.faceEditor') })}
-          <button type="button" class="button" data-transition-preview title="${escapeHtml(t('transition.previewTip'))}">${icon('play')}<span>${escapeHtml(t('transition.preview'))}</span></button></div></div>`,
+      // The kinds across the whole width; under them the time, ease and depth beside the preview.
+      return `<div class="transition-chips settings-transition-chips" role="radiogroup" aria-label="${escapeHtml(t('settings.transition'))}">${chips}</div>
+        <div class="settings-transition"><div class="settings-transition-rows">${[
         row('speed', t('settings.transitionSpeed'), speedButtonsHtml(s.transitionMs, 'data-pick-speed', t, escapeHtml), t('settings.transitionSpeedTip')),
         row('clock', t('settings.transitionMs'), number('transitionMs', s.transitionMs, 200, 2000, 50, 'ms')),
         row('routeCurved', t('settings.transitionEase'), select('transitionEase', s.transitionEase, TRANSITION_EASES.map((v) => [v, t(`ease.${v}`)]))),
         row('layers', t('settings.transitionDepth'), select('transitionDepth', s.transitionDepth, TRANSITION_DEPTHS.map((v) => [v, t(`depth.${v}`)]))),
         row('home', t('settings.transitionBack'), toggle('transitionBack', s.transitionBack)),
         row('launcher', t('settings.startShowTransition'), toggle('startShowTransition', s.startShowTransition), t('settings.startShowTransitionTip')),
-      ].join('');
+      ].join('')}</div>
+          <div class="transition-side">${previewHtml({ start: t('transition.faceStart'), editor: t('transition.faceEditor') })}
+          <button type="button" class="button" data-transition-preview title="${escapeHtml(t('transition.previewTip'))}">${icon('play')}<span>${escapeHtml(t('transition.preview'))}</span></button></div></div>`;
     }
     case 'ai': return aiPane(s);
     case 'start': return [

@@ -51,6 +51,7 @@ function actionsBody(L) {
     ['open', 'folderOpen', t('cmd.open'), t('start.tipOpen')],
     ['camera', 'picture', t('cmd.camera'), t('start.tipCamera')],
     ['paste-new', 'paste', t('start.pasteNew'), t('start.tipPasteNew')],
+    ['picture-new', 'imageFormat', t('start.pictureNew'), t('start.tipPictureNew')],
     ['tutorial', 'tutorial', t('cmd.tutorial'), t('start.tipTutorial')],
     ['guide', 'userGuide', t('cmd.userGuide'), t('tip.userGuide')],
     ['shortcuts', 'keyboard', t('cmd.shortcuts'), t('start.tipShortcuts')],

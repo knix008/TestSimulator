@@ -14,10 +14,17 @@ export const ANIMATIONS = [
 /** Units shown for page sizes. */
 export const UNITS = ['px', 'mm', 'cm', 'in', 'pt'];
 // Most used first: the pages, then what goes on them.
-export const LEFT_TABS = ['tools', 'elements', 'text', 'templates', 'uploads', 'draw', 'background', 'layers', 'brand'];
+// (No separate Elements tab: the Tools tab holds the whole library — shapes to charts — under the tools.)
+export const LEFT_TABS = ['tools', 'text', 'templates', 'uploads', 'draw', 'background', 'layers', 'brand'];
+/**
+ * Side panel widths (px). The left panel opens at its narrowest (240 beside its 50 px tab rail, 290 in
+ * all); the right panel is never narrower than that whole left panel (rail included).
+ */
+// The right panel's narrowest is the left panel's narrowest with its rail (50 + 240): the two match.
+export const PANEL_WIDTH = { left: 240, min: 240, max: 560, rail: 50, rightMin: 290, right: 290 };
 export const RIGHT_TABS = ['props', 'animate', 'design'];
 // The screen change between the start page and the editor (ui/transition.js plays them).
-export const TRANSITIONS = ['flip', 'flipUp', 'cube', 'cubeUp', 'carousel', 'door', 'swing', 'page', 'fold', 'zoom', 'tilt', 'spin', 'slide', 'random', 'none'];
+export const TRANSITIONS = ['flip', 'flipUp', 'cube', 'cubeUp', 'carousel', 'door', 'swing', 'page', 'fold', 'zoom', 'tilt', 'spin', 'slide', 'rise', 'drop', 'iris', 'wipe', 'twist', 'blur', 'random', 'none'];
 export const TRANSITION_EASES = ['smooth', 'soft', 'snappy', 'spring', 'linear'];
 export const TRANSITION_DEPTHS = ['near', 'normal', 'far'];
 export const EXPORT_FORMATS = ['png', 'jpg', 'webp', 'pdf', 'pptx', 'svg', 'html', 'webm', 'gif', 'mdsn', 'json'];
@@ -67,8 +74,8 @@ export const DEFAULTS = Object.freeze({
   // Categories of the library that are folded (their keys, e.g. 'shape:arrows', 'emoji:food').
   libFolded: [],
   rightTab: 'props',
-  leftWidth: 320,
-  rightWidth: 300,
+  leftWidth: PANEL_WIDTH.left,
+  rightWidth: PANEL_WIDTH.right,
   bottomOpen: true,
   bottomTab: 'pages',
   bottomHeight: 172,
@@ -154,8 +161,8 @@ export function normalizeSettings(raw) {
     leftTab: oneOf(r.leftTab, LEFT_TABS, d.leftTab),
     libFolded: Array.isArray(r.libFolded) ? [...new Set(r.libFolded.filter((k) => typeof k === 'string' && k.length < 80))].slice(0, 200) : [...d.libFolded],
     rightTab: oneOf(r.rightTab, RIGHT_TABS, d.rightTab),
-    leftWidth: number(r.leftWidth, d.leftWidth, 240, 560),
-    rightWidth: number(r.rightWidth, d.rightWidth, 240, 560),
+    leftWidth: number(r.leftWidth, d.leftWidth, PANEL_WIDTH.min, PANEL_WIDTH.max),
+    rightWidth: number(r.rightWidth, d.rightWidth, PANEL_WIDTH.rightMin, PANEL_WIDTH.max),
     bottomOpen: bool(r.bottomOpen, d.bottomOpen),
     bottomTab: ['pages', 'notes', 'history', 'comments'].includes(r.bottomTab) ? r.bottomTab : d.bottomTab,
     // 132 was the old default (no head row): it becomes the new one.

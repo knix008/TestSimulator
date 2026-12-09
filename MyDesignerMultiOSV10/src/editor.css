@@ -27,7 +27,7 @@
 #workspace.transition-door > .transition-layer.leaving, #workspace.transition-zoom > .transition-layer.leaving.leaving { z-index: 3; }
 #workspace.transition-swing > .transition-layer.leaving, #workspace.transition-page > .transition-layer.leaving,
 #workspace.transition-tilt > .transition-layer.leaving, #workspace.transition-spin > .transition-layer.leaving { z-index: 3; }
-#workspace.transition-slide > .transition-layer.coming { z-index: 3; }
+#workspace.transition-slide > .transition-layer.coming, #workspace.transition-rise > .transition-layer.coming { z-index: 3; }
 
 /* The small preview of a screen change (the start page's card and Settings → Screen change). */
 .transition-preview { position: relative; flex: none; width: 176px; height: 112px; border-radius: 10px; overflow: hidden;
@@ -52,8 +52,10 @@
 .transition-controls label { display: inline-flex; align-items: center; gap: 6px; }
 .transition-controls input[type=range] { width: 150px; }
 .transition-controls output { min-width: 52px; color: var(--accent); font-weight: 600; }
-.settings-transition { display: flex; gap: 16px; align-items: flex-start; margin-bottom: 10px; }
-.settings-transition .transition-chips { flex: 1; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.settings-transition { display: flex; gap: 16px; align-items: flex-start; }
+.settings-transition-chips { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; margin-bottom: 12px; }
+.settings-transition-chips .anim-chip { font-size: 12px; padding: 0 2px 0 5px; }
+.settings-transition-rows { flex: 1; min-width: 0; }
 .settings-transition .transition-side { display: flex; flex-direction: column; gap: 8px; }
 #workspace.transition-stage .side-panel, #workspace.transition-stage .design-view { overflow: hidden !important; }
 

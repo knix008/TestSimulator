@@ -97,8 +97,8 @@ function mineSection(app) {
   return foldSection(app, 'mine', t('mine.title'), body, 'star', list.length);
 }
 
-/** The Elements tab; with `toolsOnly`, the Tools tab's part: shapes, lines, frames, icons and emoji by category. */
-function elementsTab(app, toolsOnly = false) {
+/** The library under the Tools tab: shapes, lines, frames, grids, icons, emoji, tables, charts and more, by category. */
+function elementsTab(app) {
   const shapeTiles = (ids) => ids.filter((id) => matches(app, id, t(`shape.${id}`))).map((id) => tile({ kind: 'shape', shape: id }, shapeIcon(id, { size: 20 }), t(`shape.${id}`), 'shape-tile')).join('');
   const groups = Object.entries(SHAPE_GROUPS).map(([group, ids]) => { const tiles = shapeTiles(ids); return tiles ? foldSection(app, `shape:${group}`, t(`shapegroup.${group}`), `<div class="lib-grid compact">${tiles}</div>`, 'shapes', tileCount(tiles)) : ''; }).join('');
   const lines = matches(app, t('elements.lines'), 'line', 'arrow') ? foldSection(app, 'lines', t('elements.lines'), `<div class="lib-grid lines">${LINE_PRESETS.map((p, i) => tile({ kind: 'line', preset: i }, lineSvg(p), t('elements.lineN', { n: i + 1 }), 'line-tile')).join('')}</div>`, 'lineTool', LINE_PRESETS.length) : '';
@@ -118,14 +118,10 @@ function elementsTab(app, toolsOnly = false) {
   ].join('');
   const mine = mineSection(app);
   const toolKeys = ['mine', ...Object.keys(SHAPE_GROUPS).map((g) => `shape:${g}`), 'lines', 'frames', 'grids', ...Object.keys(ICON_GROUPS).map((g) => `icon:${g}`), ...Object.keys(EMOJI_GROUPS).map((g) => `emoji:${g}`)];
-  const allKeys = toolsOnly ? toolKeys : [...toolKeys, 'tables', 'charts', 'more'];
-  const foldAll = `<div class="lib-fold-all" data-fold-keys="${escapeHtml(allKeys.join(' '))}"><button type="button" class="chip" data-fold-all="fold">${icon('chevronUp')}<span>${escapeHtml(t('panel.foldAll'))}</span></button><button type="button" class="chip" data-fold-all="unfold">${icon('chevronDown')}<span>${escapeHtml(t('panel.unfoldAll'))}</span></button></div>`;
-  const hatch = '<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><pattern id="frame-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#c7cdd8"/><rect width="3" height="6" fill="#aeb6c4"/></pattern></defs></svg>';
-  const framesHtml = frames ? foldSection(app, 'frames', t('elements.frames'), `<div class="lib-grid compact">${frames}</div>`, 'picture', tileCount(frames)) : '';
+  const allKeys = [...toolKeys, 'tables', 'charts', 'more'];
   // Photo grids: frames that fill the page in rows and columns (a collage; pictures dropped on them fill them).
   const gridIds = Object.keys(PHOTO_GRIDS).filter((id) => matches(app, t('elements.grids'), 'grid', t(`grid.${id}`)));
   const grids = gridIds.length ? foldSection(app, 'grids', t('elements.grids'), `<div class="lib-grid grids">${gridIds.map((id) => tile({ kind: 'grid', grid: id }, gridPreview(id), `${t('elements.grid')} · ${t(`grid.${id}`)}`, 'grid-tile')).join('')}</div>`, 'columns', gridIds.length) : '';
-  if (toolsOnly) return `${foldAll}${hatch}${mine}${groups}${lines}${framesHtml}${grids}${graphics}${stickers}`;
   return `${search(app, t('panel.searchElements'))}
     <div class="lib-fold-all" data-fold-keys="${escapeHtml(allKeys.join(' '))}"><button type="button" class="chip" data-fold-all="fold">${icon('chevronUp')}<span>${escapeHtml(t('panel.foldAll'))}</span></button><button type="button" class="chip" data-fold-all="unfold">${icon('chevronDown')}<span>${escapeHtml(t('panel.unfoldAll'))}</span></button></div>
     <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><pattern id="frame-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#c7cdd8"/><rect width="3" height="6" fill="#aeb6c4"/></pattern></defs></svg>
@@ -267,7 +263,7 @@ function layersTab(app) {
     }).join('') : `<li class="lib-empty">${escapeHtml(t('layers.empty'))}</li>`}</ol>`;
 }
 
-const TABS = { tools: (app) => elementsTab(app, true), templates: templatesTab, elements: elementsTab, text: textTab, uploads: uploadsTab, draw: drawTab, background: backgroundTab, brand: brandTab, layers: layersTab };
+const TABS = { tools: (app) => elementsTab(app), templates: templatesTab, text: textTab, uploads: uploadsTab, draw: drawTab, background: backgroundTab, brand: brandTab, layers: layersTab };
 
 export function renderSidePanel(app, host) {
   const tab = app.settings().leftTab;

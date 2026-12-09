@@ -11,6 +11,7 @@ If you are new, start with **Help → Tutorial**. Its five short lessons point a
 The start page appears when the app starts. Each card holds one kind of task.
 
 - **New design**: opens the size dialog.
+- **Shortcuts**: new design, open, camera, pasted picture, **New design from a picture** (choose picture files and get a new design with them in it), tutorial, user's guide, shortcut keys, language, settings, about and exit — 12, every row full.
 - **Sizes**: 36 sizes in five groups (social media, presentations, print, video and screens, other), such as Instagram post, story, presentation (16:9), A4, poster, business card and YouTube thumbnail. A click opens an empty design of that size.
 - **Templates**: 36 finished designs as small picture buttons, every row full. A click opens the template as a new design.
 - **Recent designs** and **Open**: designs you saved before.
@@ -24,7 +25,7 @@ Cards can be dragged to other places and resized, and the layout is kept. **Arra
 
 Choose the movement between the start page and the editor on the start page's **Screen change** card or in **Settings → Screen change**.
 
-- 13 kinds: flip, flip up, cube, cube up, carousel, door, swing, page turn, fold, zoom through, tilt back, spin away and slide.
+- 19 kinds: flip, flip up, cube, cube up, carousel, door, swing, page turn, fold, zoom through, tilt back, spin away, slide, rise, drop, iris, wipe, twist and focus.
 - **Random** picks a different kind each time; **None** switches at once.
 - You can also set the speed (very slow to very fast) and the exact duration, the speed curve, the depth, and whether it plays when going back to the start page. A small preview plays as soon as you choose.
 
@@ -39,14 +40,14 @@ Drop a file on the window to open it. While a design is open, a dropped picture 
 - **Menu bar**: File, Edit, Insert, Arrange, Tools, View, Present, Help.
 - **Toolbar**: file commands (new, open, save, print, export), undo, cut/copy/paste, insert (text, picture, camera, table, chart, QR code, frame), group/duplicate/delete, bring to front/send to back, find, zoom and fit, rulers and grid, page/present/tutorial, the theme and the language.
 - **Tabs** (top of the centre): one per open design; ● marks unsaved changes. The **‹ ›** buttons at the right end of the tab row go to the previous and next design (Ctrl+Shift+Tab / Ctrl+Tab), and **+** makes a new design.
-- **Library panel** (left, right under the toolbar): the panel's title bar at the top, with the red button at its right end that folds and unfolds the panel. The rail's first tab, **Tools**, holds the **Tools** box with its own title bar (select, hand, text, sticky note, rectangle, rounded rectangle, ellipse, triangle, star, every shape ▾, line, arrow, picture frame, pen, marker, highlighter, eraser; the title bar shows the current tool) and, under it, the shapes, lines, frames, icons and emoji by category. The tabs come most used first: Tools, Elements, Text, Templates, Uploads, Draw, Background, Layers and Brand. Pages are handled in the bottom panel's **page strip**. In Tools and **Elements**, each category (shapes, lines, frames, icons, emoji, tables, charts) folds and unfolds by its title, which shows how many items it has; **Fold all / Unfold all** do every category at once, and while you search every category is open.
+- **Library panel** (left, right under the toolbar): the panel's title bar at the top, with the red button at its right end that folds and unfolds the panel. The rail's first tab, **Tools**, holds the **Tools** box with its own title bar (select, hand, text, sticky note, rectangle, rounded rectangle, ellipse, triangle, star, every shape ▾, line, arrow, picture frame, pen, marker, highlighter, eraser; the title bar shows the current tool) and, under it, the whole library by category (shapes, lines, frames, photo grids, icons, emoji, tables, charts and more); the former Elements tab is part of Tools now. The tabs come most used first: Tools, Text, Templates, Uploads, Draw, Background, Layers and Brand. Pages are handled in the bottom panel's **page strip**. In Tools, each category (shapes, lines, frames, icons, emoji, tables, charts) folds and unfolds by its title, which shows how many items it has; **Fold all / Unfold all** do every category at once, and while you search every category is open.
 - **Design area** (centre): the pages one under the other. The small buttons over each page copy, delete or hide it, or add a page.
 - **Context bar** (under the tabs): what you change most often on the selection — colour, font, size, alignment, effects.
 - **Properties panel** (right, right under the toolbar): the Properties, Animate, Page and Design tabs.
 - **Page strip** (bottom): a top row with its name and page count, and Present and fold at the right end; under it **‹** the pages **›** side by side (**›** always at the right end). Click a page to go to it, drag to reorder, and its bin button deletes it. Drag its top edge to make it taller or shorter. The tabs on the top row switch between the **Page strip**, **Speaker notes** (type the current page's notes right there), **History** (every change so far; a click goes back to that step) and **Comments** (see "Comments" below).
 - **Status bar**: the page, the number of elements and the zoom.
 
-Fold and unfold the panels from the **View** menu, the buttons at the right end of the toolbar, or each panel's red fold button. A folded panel does not disappear: the right panel becomes a narrow bar with each tab's icon and name, and the page strip a bar with its name and page count; a click unfolds it on that tab. The **‹ ›** buttons at both ends of the page strip (as tall as the pages) and the mouse wheel move through many pages. Items in the panels line up on the left.
+Fold and unfold the panels from the **View** menu, the buttons at the right end of the toolbar, or each panel's red fold button. A folded panel does not disappear: the right panel becomes a narrow bar with each tab's icon and name, and the page strip a bar with its name and page count; a click unfolds it on that tab. The **‹ ›** buttons at both ends of the page strip (as tall as the pages) and the mouse wheel move through many pages. Items in the panels line up on the left. When the app starts, the left panel opens at its narrowest. The left and right panels are widened on their own by dragging their borders; only their narrowest widths are the same. The right panel's tabs are plain buttons: only the chosen one is coloured.
 
 **View → Show rulers** and **Show grid** (also on the toolbar): the rulers number the design in its unit (px, mm, cm, in, pt) at a step that suits the zoom, mark where the pointer is with a red line, and shade the page's extent. The grid shows as dots over the page joined by faint dashed lines; its spacing is **Settings → Editing → Grid spacing**, doubled when zoomed far out so the dots do not crowd.
 
@@ -62,12 +63,12 @@ Fold and unfold the panels from the **View** menu, the buttons at the right end 
 
 ### The library panel
 
-![The Elements tab](images/en/elements.png)
+![The library in the Tools tab](images/en/elements.png)
 
 Click an item in the library panel to put it in the middle of the page, or drag it onto the page to put it where you drop it. The search field above finds items.
 
 - **Templates**: a click adds the template's pages to the current design, in the design's size. On an empty page it replaces that page.
-- **Elements**: **My items** at the top (below), 94 shapes (basic shapes, stars and symbols, arrows, callouts, flowchart, math symbols), lines and arrows, picture frames, 12 **photo grids** (2, 3, 4, 6 and 9 cells and layouts with one large cell: frames cover the page, and a picture dropped on a cell fills it), 90 graphic icons, 252 emoji, a gradient box and circle, tables, charts, QR codes and sticky notes. The picture buttons are all one size, six to a row (colours, gradients and patterns eight, tables and charts four), every row full.
+- **Tools** (the library below the tools): **My items** at the top (below), 94 shapes (basic shapes, stars and symbols, arrows, callouts, flowchart, math symbols), lines and arrows, picture frames, 12 **photo grids** (2, 3, 4, 6 and 9 cells and layouts with one large cell: frames cover the page, and a picture dropped on a cell fills it), 90 graphic icons, 252 emoji, a gradient box and circle, tables, charts, QR codes and sticky notes. The picture buttons are all one size, six to a row (colours, gradients and patterns eight, tables and charts four), every row full.
 - **My items**: the pictures and elements you use often. **Add** takes BMP, JPG, GIF, PNG, WEBP and AVIF files, **Selected elements** the current selection (several as one item), **Paste** a picture on the clipboard. Click or drag an item to put it on the page; its right-click menu inserts, copies, cuts, renames or deletes it, and Ctrl+C, Ctrl+X and Ctrl+V work too. Every design shares them.
 - **Text**: text boxes (heading, subheading, body, quote, list…) and ready-made text combinations. Below them is the font list, which applies to the selected text.
 - **Uploads**: pictures from files, the camera, the clipboard and web addresses. Click one to put it on the page; its ⋯ menu deletes it or makes it the background.

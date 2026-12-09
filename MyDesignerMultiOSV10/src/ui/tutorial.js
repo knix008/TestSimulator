@@ -25,7 +25,7 @@ export const LESSONS = [
   {
     id: 'elements', icon: 'shapes',
     steps: [
-      { id: 'elementsTab', target: '[data-left-tab="elements"]', ensure: 'design', check: (a) => a.settings().leftTab === 'elements' && a.settings().leftOpen, show: (a) => a.updateSettings({ leftTab: 'elements', leftOpen: true }, { quiet: true }) },
+      { id: 'elementsTab', target: '[data-left-tab="tools"]', ensure: 'design', check: (a) => a.settings().leftTab === 'tools' && a.settings().leftOpen, show: (a) => a.updateSettings({ leftTab: 'tools', leftOpen: true }, { quiet: true }) },
       { id: 'addShape', target: '#left-panel .shape-tile', check: (a, s) => a.count('shape') > s.shapes, show: (a) => a.addItem({ kind: 'shape', shape: 'star' }) },
       { id: 'resize', target: '.design-view .sel-handle.h-se', check: (a, s) => a.selectedResized(s), show: (a) => a.scaleSelection(1.3) },
       { id: 'rotate', target: '.design-view .sel-rotate', check: (a) => (a.selected()[0]?.rot ?? 0) !== 0, show: (a) => a.setProp('rot', 15) },
@@ -43,7 +43,7 @@ export const LESSONS = [
       { id: 'addPicture', target: '#left-panel .upload-actions', check: (a, s) => a.count('image') > s.images || a.count('frame', true) > s.filledFrames, show: (a) => a.addSamplePicture() },
       { id: 'filter', target: '#right-panel .filter-grid', check: (a) => ['image', 'frame'].includes(a.selected()[0]?.type) && (a.selected()[0].filter ?? 'none') !== 'none', show: (a) => a.setProp('filter', 'vivid') },
       { id: 'crop', target: '#right-panel [data-action="crop"]', check: (a) => a.cropping() || a.cropped(), show: (a) => a.run('crop') },
-      { id: 'frame', target: '[data-left-tab="elements"]', check: (a, s) => a.count('frame') > s.frames, show: (a) => a.addItem({ kind: 'frame', shape: 'ellipse' }) },
+      { id: 'frame', target: '[data-left-tab="tools"]', check: (a, s) => a.count('frame') > s.frames, show: (a) => a.addItem({ kind: 'frame', shape: 'ellipse' }) },
       { id: 'done', target: null },
     ],
   },

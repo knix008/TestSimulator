@@ -38,7 +38,7 @@ import { icon, MISSING_ICONS } from './icons.js';
 import { switchFlag } from './flags.js';
 import { t, getLanguage, setLanguage, MISSING_TEXT } from './i18n.js';
 import { applyFont, applyTheme, resolveTheme, customFrom } from './themes.js';
-import { loadSettings, storeSettings, ANIMATIONS as START_ANIMATIONS, loadRecent, storeRecent, withRecent } from './domain/settings.js';
+import { PANEL_WIDTH, loadSettings, storeSettings, ANIMATIONS as START_ANIMATIONS, loadRecent, storeRecent, withRecent } from './domain/settings.js';
 import { listUploads, addUpload, removeUpload, loadBrand, storeBrand } from './domain/store.js';
 import * as native from './platform/native.js';
 import { tauriApi } from './platform/tauriapi.js';
@@ -53,9 +53,13 @@ root.classList.toggle('native-caption', nativeCaption);
 const prefersDark = () => Boolean(globalThis.matchMedia?.('(prefers-color-scheme: dark)').matches);
 const store = globalThis.localStorage;
 const CLIP_MARK = 'mydesigner-elements:';
+/** The start page's grids with no half-empty last row: shortcuts and screen changes. */
+const START_FULL_ROWS = '.start-actions, .transition-chips';
 
 const state = {
-  settings: loadSettings(store),
+  // The left panel opens at its narrowest at every start; the right one keeps its own width (the two
+  // splitters move on their own, only their narrowest widths are the same).
+  settings: { ...loadSettings(store), leftWidth: PANEL_WIDTH.min },
   docs: [],
   activeId: null,
   showStart: true,
@@ -695,6 +699,14 @@ async function uploadPictures() {
     } catch (error) { notify('error', `${t('notice.pictureFailed')} ${error?.message ?? ''}`); }
   }
   if (files.length) { notify('success', t('notice.uploaded', { n: files.length })); renderLeftPanel(); }
+}
+
+/** The start page's "new design from a picture": the files are chosen first, so cancelling makes nothing. */
+async function pictureNew(files = null) {
+  const list = files ?? await native.chooseFiles([{ name: t('filter.pictures'), extensions: ['png', 'jpg', 'jpeg', 'gif', 'bmp', 'webp', 'avif', 'svg'] }]);
+  if (!list.length) return;
+  await newDesign();
+  await insertPictureFiles(list);
 }
 
 async function cameraPicture() {
@@ -2973,9 +2985,10 @@ function renderStartPage() {
     onSave: (layout) => { state.settings.startLayout = layout; storeSettings(store, state.settings); },
   });
   startRows?.disconnect();
-  fitFullRows(host);
-  startRows = globalThis.ResizeObserver ? new ResizeObserver(() => fitFullRows(host)) : null;
-  for (const grid of host.querySelectorAll('[data-full-rows]')) startRows?.observe(grid);
+  const startFull = () => { fitFullRows(host); fillRows(host, START_FULL_ROWS); };
+  startFull();
+  startRows = globalThis.ResizeObserver ? new ResizeObserver(startFull) : null;
+  for (const grid of host.querySelectorAll(`[data-full-rows], ${START_FULL_ROWS}`)) startRows?.observe(grid);
   host.querySelector('.start-scroll').scrollTop = scrollTop;
   const bg = host.querySelector('.start-bg');
   applyStartBgOpacity();
@@ -3095,6 +3108,7 @@ async function onStartAction(target) {
     case 'tutorial': return tutorialPicker();
     case 'camera': return cameraPicture();
     case 'paste-new': await newDesign(); return pasteFromClipboard();
+    case 'picture-new': return pictureNew();
     case 'open-recent': return openRecent(value);
     case 'remove-recent': state.recent = state.recent.filter((item) => !samePath(item.path, value)); storeRecent(store, state.recent); return renderStartPage();
     case 'clear-recent': state.recent = []; storeRecent(store, []); notify('success', t('notice.recentCleared')); return renderStartPage();
@@ -3465,7 +3479,7 @@ function startSplit(event, which) {
   document.body.classList.add('splitting');
   const move = (e) => {
     const dx = e.clientX - startX;
-    const width = Math.min(560, Math.max(240, start + (which === 'left' ? dx : -dx)));
+    const width = Math.min(PANEL_WIDTH.max, Math.max(which === 'left' ? PANEL_WIDTH.min : PANEL_WIDTH.rightMin, start + (which === 'left' ? dx : -dx)));
     state.settings[key] = width;
     root.style.setProperty(which === 'left' ? '--left-width' : '--right-width', `${width}px`);
   };
@@ -3567,7 +3581,7 @@ async function offerTutorial() {
 }
 
 // Tests drive the app through this (smoke runs in a real window).
-globalThis.__mydesigner = { state, commands, run, openFile, newDesign, newFromTemplate, useTemplate, saveDocument, activeDoc, view, design, commit, undo, redo, showStartPage, showEditor, updateSettings, transitionRunning, addItem, addText, addPicture, setProp, setBackground, pageCommand, exportDesign, exportFlow, api: appApi, beginLesson, stopTutorial, offerTutorial, aiWrite, aiRewrite, translateDesign, bulkCreate, applyStylePreset, tidySelection, addCommentFlow, goComment, resolveComment, deleteComment, openCommentsOf, insertVideo, chooseAudio, removeAudio, mineAction, mineFromElements, pasteMine, copyMine, addMineFiles, pagePicks, setPagePicks, deletePages, elementLabel, graphicSvg, layoutText, bounds, findElement, missingIcons: () => [...MISSING_ICONS], missingText: () => [...MISSING_TEXT] };
+globalThis.__mydesigner = { state, commands, run, openFile, newDesign, newFromTemplate, useTemplate, saveDocument, activeDoc, view, design, commit, undo, redo, showStartPage, showEditor, pictureNew, updateSettings, transitionRunning, addItem, addText, addPicture, setProp, setBackground, pageCommand, exportDesign, exportFlow, api: appApi, beginLesson, stopTutorial, offerTutorial, aiWrite, aiRewrite, translateDesign, bulkCreate, applyStylePreset, tidySelection, addCommentFlow, goComment, resolveComment, deleteComment, openCommentsOf, insertVideo, chooseAudio, removeAudio, mineAction, mineFromElements, pasteMine, copyMine, addMineFiles, pagePicks, setPagePicks, deletePages, elementLabel, graphicSvg, layoutText, bounds, findElement, missingIcons: () => [...MISSING_ICONS], missingText: () => [...MISSING_TEXT] };
 
 boot().catch((error) => {
   console.error(error);

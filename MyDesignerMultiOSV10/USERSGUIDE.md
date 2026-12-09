@@ -24,7 +24,7 @@ To try MyDesigner without building anything, double-click `run-web.cmd` (or run 
 
 ## Changing the screen change
 
-The movement between the start page and the editor is yours to choose, on the start page's **Screen change** card or in **Settings → Screen change**. There are 13 kinds (flip, cube, carousel, door, swing, page turn, fold, zoom through, tilt back, spin away, slide and the "up" versions of flip and cube), plus **Random** and **None**. You can also set the speed, the speed curve, the depth and whether it plays when going back to the start page.
+The movement between the start page and the editor is yours to choose, on the start page's **Screen change** card or in **Settings → Screen change**. There are 19 kinds (flip, cube, carousel, door, swing, page turn, fold, zoom through, tilt back, spin away, slide, rise, drop, iris, wipe, twist, focus and the "up" versions of flip and cube), plus **Random** and **None**. You can also set the speed, the speed curve, the depth and whether it plays when going back to the start page.
 
 ## Getting help
 

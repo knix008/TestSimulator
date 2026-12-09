@@ -251,6 +251,9 @@ const checks = [
     expect(document.querySelectorAll('#start-page [data-start="preset"]').length >= 30, 'fewer than 30 sizes');
     expect(document.querySelectorAll('#start-page [data-start="template"]').length >= 20, 'fewer than 20 templates');
     expect(document.querySelectorAll('#start-page [data-start="lesson"]').length === 5, 'not 5 lessons');
+    const { PANEL_WIDTH } = await mod('/src/domain/settings.js');
+    expect(PANEL_WIDTH.rightMin === PANEL_WIDTH.rail + PANEL_WIDTH.min, 'the narrowest right panel is not as wide as the narrowest left panel');
+    expect(a.state.settings.leftWidth === PANEL_WIDTH.min, () => `the left panel starts at ${a.state.settings.leftWidth}`);
   }],
   ['start page › every moving background (a design tool at work) draws in the theme without errors', async () => {
     const { AnimatedBackground, ANIMATION_KINDS } = await import(new URL('/src/ui/background.js', location.origin).href);
@@ -294,6 +297,82 @@ const checks = [
     card.click();
     await until(() => !a.transitionRunning() && a.design()?.pages.length > 1, 6000, 'the template');
     expect(a.design().width === 1920, 'not a 16:9 design');
+  }],
+  ['start page › the shortcuts and screen changes fill whole rows; a picture file makes a new design', async () => {
+    const a = app();
+    if (!a.state.showStart) await a.showStartPage();
+    await until(() => !a.transitionRunning() && !document.querySelector('#start-page').hidden, 6000, 'the start page');
+    const tiles = [...document.querySelectorAll('#start-page .start-actions > [data-start]')];
+    expect(tiles.length === 12, `${tiles.length} shortcuts`);
+    const rowsFull = (grid) => { const g = grid.getBoundingClientRect(); const last = [...grid.children].at(-1).getBoundingClientRect(); return Math.abs(last.right - g.right) < 2; };
+    expect(rowsFull(document.querySelector('#start-page .start-actions')), 'the last row of shortcuts is not full');
+    const chips = document.querySelector('#start-page .transition-chips');
+    if (chips) expect(rowsFull(chips), 'the last row of screen changes is not full');
+    expect(tiles.some((b) => b.dataset.start === 'picture-new' && b.querySelector('.icon') && b.querySelector('b').textContent.trim()), 'no picture shortcut');
+    const before = a.state.docs.length;
+    await a.pictureNew([{ file: await pngFile('start.png'), path: 'start.png' }]);
+    await until(() => !a.transitionRunning() && a.state.docs.length === before + 1, 6000, 'the new design');
+    expect(a.design().pages[0].elements.some((e) => e.type === 'image'), 'the picture is not in the new design');
+  }],
+  ['start page › every screen change has a name, an icon and a movement that plays in the preview', async () => {
+    const tr2 = await mod('/src/ui/transition.js');
+    const { TRANSITIONS } = await mod('/src/domain/settings.js');
+    expect(TRANSITIONS.length === 21 && tr2.TRANSITION_KINDS.join() === TRANSITIONS.join(), () => `${TRANSITIONS.length} kinds`);
+    const box = document.createElement('div');
+    box.style.cssText = 'position:fixed;left:0;top:0;width:280px;height:180px;z-index:-1';
+    box.innerHTML = tr2.previewHtml();
+    document.body.append(box);
+    const bad = [];
+    try {
+      for (const kind of TRANSITIONS) {
+        const name = await tr(`transition.${kind}`);
+        if (!name || name === `transition.${kind}`) bad.push(`${kind} has no name`);
+        if (!(await tr(`transition.${kind}Tip`)) || (await tr(`transition.${kind}Tip`)) === `transition.${kind}Tip`) bad.push(`${kind} has no tip`);
+        if (!tr2.TRANSITION_ICONS[kind]) bad.push(`${kind} has no icon`);
+        if (kind === 'random' || kind === 'none') continue;
+        const done = tr2.playPreview(box.firstElementChild, { kind, duration: 60 });
+        await until(() => box.firstElementChild.dataset.playing === kind || !tr2.previewRunning(box.firstElementChild), 1000, `${kind} starts`);
+        if (box.firstElementChild.dataset.playing !== kind) bad.push(`${kind} does not play`);
+        await done;
+      }
+    } finally { box.remove(); }
+    expect(!bad.length, () => bad.join('; '));
+  }],
+  ['right panel › the tabs are plain buttons: the chosen one is marked by colour, with no lines above or below', async () => {
+    await fresh();
+    app().updateSettings({ rightOpen: true }, { quiet: true });
+    const strip = await until(() => document.querySelector('#right-panel .prop-tabs'), 3000, 'the tabs');
+    const cs = getComputedStyle(strip);
+    expect(cs.borderBottomStyle === 'none' && cs.borderTopStyle === 'none', 'the tab row has a line');
+    const on = strip.querySelector('.tab.active');
+    const c = getComputedStyle(on);
+    expect(c.boxShadow === 'none' && c.borderTopStyle === 'none' && c.borderBottomStyle === 'none', () => `the chosen tab has lines: ${c.boxShadow} ${c.borderTop} ${c.borderBottom}`);
+    expect(c.backgroundColor !== getComputedStyle(strip.querySelector('.tab:not(.active)')).backgroundColor, 'the chosen tab is not coloured');
+  }],
+  ['settings › the Screen change tab fits its window: every kind in full rows, no name cut, every row in sight', async () => {
+    const { openSettings } = await mod('/src/ui/appdialogs.js');
+    openSettings(app().api, 'transition');
+    const pane = await until(() => document.querySelector('.settings-dialog .settings-transition-chips') && document.querySelector('.settings-dialog .settings-pane'), 3000, 'the settings');
+    try {
+      const chips = pane.querySelector('.settings-transition-chips');
+      const cut = [...chips.querySelectorAll('.anim-chip span')].filter((b) => b.scrollWidth > b.clientWidth + 1).map((b) => b.textContent);
+      expect(!cut.length, () => `cut: ${cut.join(', ')}`);
+      const last = [...chips.children].at(-1).getBoundingClientRect();
+      expect(Math.abs(last.right - chips.getBoundingClientRect().right) < 2, 'the last row of kinds is not full');
+      const bottom = Math.max(...[...pane.querySelectorAll('.row, .transition-side')].map((e) => e.getBoundingClientRect().bottom));
+      expect(bottom <= pane.getBoundingClientRect().bottom + 1, () => `the tab ends at ${Math.round(bottom)}, below the window (${Math.round(pane.getBoundingClientRect().bottom)})`);
+    } finally { document.querySelector('.settings-dialog [data-dialog-button="close"]')?.click(); await settle(); }
+  }, { web: true }],
+  ['brand › the style buttons are big enough to read: 12 px names, none cut, every row full', async () => {
+    await fresh();
+    app().updateSettings({ leftOpen: true, leftTab: 'brand' }, { quiet: true });
+    const grid = await until(() => document.querySelector('#left-panel .style-grid'), 3000, 'the styles');
+    await settle();
+    const tiles = [...grid.children];
+    expect(parseFloat(getComputedStyle(tiles[0]).fontSize) >= 12, () => `names are ${getComputedStyle(tiles[0]).fontSize}`);
+    const cut = tiles.filter((b) => { const n = b.querySelector('span'); return n.scrollWidth > n.clientWidth; }).map((b) => b.textContent.trim());
+    expect(!cut.length, () => `cut: ${cut.join(', ')}`);
+    expect(Math.abs(tiles.at(-1).getBoundingClientRect().right - grid.getBoundingClientRect().right) < 2, 'the last row is not full');
   }],
   ['templates › every template builds a design with elements on every page', async () => {
     const a = app();
@@ -487,10 +566,10 @@ const checks = [
     const a = app();
     await fresh();
     const order = [...document.querySelectorAll('#left-panel .rail-tab')].map((b) => b.dataset.leftTab);
-    expect(order[0] === 'tools' && order[1] === 'elements' && !order.includes('pages'), () => `rail order ${order.join(',')}`);
+    expect(order[0] === 'tools' && !order.includes('elements') && !order.includes('pages'), () => `rail order ${order.join(',')}`);
     const right = [...document.querySelectorAll('#right-panel [data-right-tab]')].map((b) => b.dataset.rightTab);
     expect(!right.includes('page') && right.includes('props'), () => `right tabs ${right.join(',')}`);
-    a.updateSettings({ leftOpen: true, leftTab: 'elements', libFolded: [] }, { quiet: true });
+    a.updateSettings({ leftOpen: true, leftTab: 'tools', libFolded: [] }, { quiet: true });
     a.state.panelSearch = '';
     await until(() => document.querySelector('#left-panel [data-section-fold="shape:basic"]'), 3000, 'no foldable category');
     const keys = [...document.querySelectorAll('#left-panel [data-section-fold]')].map((b) => b.dataset.sectionFold);
@@ -525,16 +604,16 @@ const checks = [
     for (const id of ids) await app().addItem({ kind: 'shape', shape: id });
     await settle();
     expect(app().api.count('shape') === ids.length, () => `${app().api.count('shape')} of ${ids.length} on the page`);
-    await leftTab('elements');
+    await leftTab('tools');
     expect(leftPanel().querySelectorAll('.lib-tile.shape-tile').length >= ids.length, 'the panel does not list every shape');
   }],
   ['library › each left tab shows its content and the search filters it', async () => {
     await fresh();
-    for (const tab of ['templates', 'elements', 'text', 'uploads', 'draw', 'background', 'brand', 'layers', 'pages']) {
+    for (const tab of ['templates', 'tools', 'text', 'uploads', 'draw', 'background', 'brand', 'layers', 'pages']) {
       await leftTab(tab);
       expect(leftPanel().querySelector('.lib-body').children.length, `the ${tab} tab is empty`);
     }
-    await leftTab('elements');
+    await leftTab('tools');
     const all = leftPanel().querySelectorAll('.lib-tile').length;
     app().state.panelSearch = await tr('shape.heart');
     app().api.renderLeft();
@@ -545,7 +624,7 @@ const checks = [
   }],
   ['library › a tile dropped on the page adds its element there', async () => {
     await fresh();
-    await leftTab('elements');
+    await leftTab('tools');
     const tile = leftPanel().querySelector('.lib-tile[data-item]');
     const data = new DataTransfer();
     tile.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: data }));
@@ -912,7 +991,7 @@ const checks = [
     await settle();
     labels = await menuOn('#left-panel [data-layer]');
     expect(labels.includes(await tr('cmd.bringFront')) && labels.includes(await tr('layers.lock')), () => `layer menu: ${labels}`);
-    a.updateSettings({ leftTab: 'elements' }, { quiet: true });
+    a.updateSettings({ leftTab: 'tools' }, { quiet: true });
     await settle();
     labels = await menuOn('#left-panel [data-item]');
     expect(labels.includes(await tr('lib.insert')), () => `item menu: ${labels}`);
@@ -1433,7 +1512,7 @@ const checks = [
     await fresh();
     a.updateSettings({ language: 'en' });
     await settle();
-    for (const tab of ['templates', 'elements', 'text', 'uploads', 'draw', 'background', 'brand', 'layers', 'pages']) await leftTab(tab);
+    for (const tab of ['templates', 'tools', 'text', 'uploads', 'draw', 'background', 'brand', 'layers', 'pages']) await leftTab(tab);
     await add({ kind: 'shape', shape: 'star' });
     for (const tab of ['props', 'animate', 'page', 'design']) await rightTab(tab);
     await a.showStartPage();
