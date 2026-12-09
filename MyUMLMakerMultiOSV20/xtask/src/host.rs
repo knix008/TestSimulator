@@ -366,10 +366,25 @@ fn fetch(v: &Value) -> Value {
     if let Err(e) = stream.write_all(request.as_bytes()) {
         return err("ECONNRESET", format!("fetch failed: {e}"));
     }
+    // Read until the response is complete, not until the socket closes: WebView2's DevTools server
+    // ignores "Connection: close" and keeps it open, so read_to_end waited out the full timeout
+    // (10 s for every /json/list — most of the desktop E2E time).
     let mut raw = Vec::new();
-    if let Err(e) = stream.read_to_end(&mut raw) {
-        if raw.is_empty() {
-            return err("ETIMEDOUT", format!("fetch failed: {e}"));
+    let mut chunk = [0u8; 16 * 1024];
+    loop {
+        if response_complete(&raw) {
+            break;
+        }
+        match stream.read(&mut chunk) {
+            Ok(0) => break,
+            Ok(n) => raw.extend_from_slice(&chunk[..n]),
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(e) => {
+                if raw.is_empty() {
+                    return err("ETIMEDOUT", format!("fetch failed: {e}"));
+                }
+                break;
+            }
         }
     }
     let text = String::from_utf8_lossy(&raw).into_owned();
@@ -379,6 +394,26 @@ fn fetch(v: &Value) -> Value {
     let body = if chunked { dechunk(body) } else { body.to_string() };
     let content_type = head.lines().find_map(|l| l.split_once(':').filter(|(k, _)| k.eq_ignore_ascii_case("content-type")).map(|(_, v)| v.trim().to_string())).unwrap_or_default();
     json!({ "status": status, "body": body, "contentType": content_type })
+}
+
+/// True once `raw` holds a whole HTTP response: headers plus Content-Length bytes, or a chunked body
+/// up to its last (zero-size) chunk. Without either, the body ends when the server closes.
+fn response_complete(raw: &[u8]) -> bool {
+    let Some(end) = raw.windows(4).position(|w| w == b"\r\n\r\n") else { return false };
+    let head = String::from_utf8_lossy(&raw[..end]).to_ascii_lowercase();
+    let body = &raw[end + 4..];
+    let status: u16 = head.split_whitespace().nth(1).and_then(|c| c.parse().ok()).unwrap_or(0);
+    if matches!(status, 101 | 204 | 304) || (100..200).contains(&status) {
+        return true;
+    }
+    let header = |name: &str| head.lines().find_map(|l| l.split_once(':').filter(|(k, _)| k.trim() == name).map(|(_, v)| v.trim().to_string()));
+    if header("transfer-encoding").is_some_and(|v| v.contains("chunked")) {
+        return body == b"0\r\n\r\n" || body.ends_with(b"\r\n0\r\n\r\n");
+    }
+    match header("content-length").and_then(|v| v.parse::<usize>().ok()) {
+        Some(n) => body.len() >= n,
+        None => false,
+    }
 }
 
 fn dechunk(body: &str) -> String {

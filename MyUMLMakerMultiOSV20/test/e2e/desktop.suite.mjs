@@ -105,6 +105,8 @@ async function expectPopupWindow(app, page, kind, { resizable = false } = {}) {
   const head = await page.eval(`(() => { if (${kind === 'menu'}) { const m = document.querySelector('.popup-menu'); return m ? { icon: true, text: m.getAttribute('aria-label') || '', drag: true } : null; } const h = document.querySelector('.popup-head h2'); return h ? { icon: Boolean(h.querySelector('svg')), text: h.textContent.trim(), drag: Boolean(document.querySelector('[data-window-drag]')) } : null; })()`);
   assert.ok(head?.icon && head.text, `${kind}: header has an icon and a title (${JSON.stringify(head)})`);
   assert.ok(head.drag, `${kind}: can be moved by its title bar`);
+  // Measured mid-show the popup is still scaled/folded and can report scroll bars: wait for its show effect to end.
+  await page.waitFor(`!window.__myumlmakerPopup?.showing?.()`, { timeout: 3000 }).catch(() => {});
   assert.deepEqual(await page.eval(POPUP_SCROLL_CHECK), [], `${kind}: no scroll bars inside the popup`);
   let windows = [];
   let popup;
@@ -334,7 +336,8 @@ async function addDiagramWithPicker(app, type, { name = '', from = '#tabs .tab-a
   try {
     await page.waitFor(`Boolean(document.querySelector('.dg-card'))`, { timeout: 5000 });
     await clickOn(page, `[data-action="picker-group"][data-value="${group}"]`);
-    await sleep(150);
+    // The group's cards are drawn after the click: wait for the card instead of a fixed pause.
+    await page.waitFor(`Boolean(document.querySelector('[data-action="picker-type"][data-value="${type}"]'))`, { timeout: 3000 }).catch(() => {});
     await clickOn(page, `[data-action="picker-type"][data-value="${type}"]`);
     if (name) { await clickOn(page, '[data-draft="name"]'); await page.type(name); }
     await clickOn(page, '[data-action="picker-create"]');
@@ -440,7 +443,10 @@ async function drawDiagramType(app, type) {
   if (mode) {
     await app.main.key('Escape');
     // Near the top of the view (its name), which is on screen also for big frames.
-    const p = await W(app, `(() => { const v = api.view; v.reveal(${JSON.stringify(first)}); const b = v.boxOf(${JSON.stringify(first)}); const r = v.stage.getBoundingClientRect(); const q = v.toStage({ x: b.x + Math.min(b.w / 2, 70), y: b.y + Math.min(b.h / 2, 14) }); return { x: r.left + q.x, y: r.top + q.y }; })()`);
+    const nameAt = () => W(app, `(() => { const v = api.view; v.reveal(${JSON.stringify(first)}); const b = v.boxOf(${JSON.stringify(first)}); const r = v.stage.getBoundingClientRect(); const q = v.toStage({ x: b.x + Math.min(b.w / 2, 70), y: b.y + Math.min(b.h / 2, 14) }); return { x: r.left + q.x, y: r.top + q.y }; })()`);
+    // reveal() may scroll: click only once the point stays put.
+    let p = await nameAt();
+    for (let i = 0; i < 10; i++) { await sleep(80); const q = await nameAt(); if (Math.abs(q.x - p.x) < 1 && Math.abs(q.y - p.y) < 1) break; p = q; }
     await app.main.realClick(p.x, p.y, { clickCount: 2 });
     await app.main.waitFor(`Boolean(document.querySelector('.text-editor'))`, { timeout: 3000, message: `${type}: a double click opens the in-place editor (${mode})` });
     await app.main.eval(`(() => { const e = document.querySelector('.text-editor'); const end = e.value.indexOf('\\n'); e.setSelectionRange(0, end < 0 ? e.value.length : end); return 1; })()`);
@@ -2160,7 +2166,8 @@ for($i=1;$i -le 10;$i++){[void][M]::SetCursorPos($p.X+12*$i,$p.Y+8*$i);Start-Sle
     assert.match(await page.eval(`document.querySelector('.baseline-row b').textContent`), /기준선 E2E/);
     await clickOn(page, '[data-action="close"]');
     page.close();
-    await sleep(300);
+    // The hiding window still catches clicks (and the menu reopening it would attach to it).
+    await popupGone(app, 'baselines');
     // Rename a class with the quick edit (real double click, first line only).
     const v = await viewAt(app, 'Customer');
     await app.main.realClick(v.x, v.y, { clickCount: 2 });
@@ -2280,6 +2287,8 @@ for($i=1;$i -le 10;$i++){[void][M]::SetCursorPos($p.X+12*$i,$p.Y+8*$i);Start-Sle
   { group: 'New features', name: 'PlantUML import window: all 21 examples of the drop-down (11 UML + Gantt, WBS, chronology, ArchiMate, nwdiag, JSON, YAML, EBNF, regex, Salt) + typed text, warnings in a popup (real mouse)', async run(app) {
     await freshProject(app);
     const importText = async (pick) => {
+      // The last import window may still be going away: attaching to it gives "window closed".
+      await popupGone(app, 'textimport');
       await W(app, `(w.run('importText'), 1)`);
       const page = await app.popup('textimport');
       await clickOn(page, '[data-draft-segment="format"][data-value="plantuml"]');
@@ -2293,7 +2302,7 @@ for($i=1;$i -le 10;$i++){[void][M]::SetCursorPos($p.X+12*$i,$p.Y+8*$i);Start-Sle
       await sleep(250);
       return W(app, 'api.diagram()._type');
     };
-    const kinds = await (async () => { await W(app, `(w.run('importText'), 1)`); const page = await app.popup('textimport'); await clickOn(page, '[data-draft-segment="format"][data-value="plantuml"]'); await sleep(200); const list = await page.eval(`[...document.querySelectorAll('select[data-text-sample] option')].map((o) => o.value).filter(Boolean)`); await clickOn(page, '[data-action="close"]'); page.close(); await sleep(300); return list; })();
+    const kinds = await (async () => { await W(app, `(w.run('importText'), 1)`); const page = await app.popup('textimport'); await clickOn(page, '[data-draft-segment="format"][data-value="plantuml"]'); await sleep(200); const list = await page.eval(`[...document.querySelectorAll('select[data-text-sample] option')].map((o) => o.value).filter(Boolean)`); await clickOn(page, '[data-action="close"]'); page.close(); await popupGone(app, 'textimport'); return list; })();
     assert.ok(kinds.length >= 21, `21 PlantUML examples in the dropdown ${JSON.stringify(kinds)}`);
     const got = {};
     for (const kind of kinds) got[kind] = await importText((page) => pickSample(page, kind));
@@ -2306,6 +2315,7 @@ for($i=1;$i -le 10;$i++){[void][M]::SetCursorPos($p.X+12*$i,$p.Y+8*$i);Start-Sle
     const expect = { class: 'UMLClassDiagram', sequence: 'UMLSequenceDiagram', usecase: 'UMLUseCaseDiagram', activity: 'UMLActivityDiagram', state: 'UMLStatechartDiagram', component: 'UMLComponentDiagram', deployment: 'UMLDeploymentDiagram', timing: 'UMLTimingDiagram', er: 'ERDDiagram', mindmap: 'MMMindmapDiagram', object: 'UMLObjectDiagram', gantt: 'GanttDiagram', wbs: 'WBSDiagram', chronology: 'TimelineDiagram', archimate: 'ArchiMateDiagram', nwdiag: 'NetworkDiagram', json: 'JSONDiagram', yaml: 'YAMLDiagram', ebnf: 'EBNFDiagram', regex: 'RegexDiagram', salt: 'WFWireframeDiagram', wbs2: 'WBSDiagram', json2: 'JSONDiagram', mindmap2: 'MMMindmapDiagram' };
     for (const [kind, type] of Object.entries(expect)) if (got[kind]) assert.equal(got[kind], type, `${kind} → ${type} ${JSON.stringify(got)}`);
     // Something the importer does not read is listed in a warnings popup (not dropped silently).
+    await popupGone(app, 'textimport');
     await W(app, `(w.run('importText'), 1)`);
     const page = await app.popup('textimport');
     await clickOn(page, '[data-draft-segment="format"][data-value="plantuml"]');
@@ -2862,7 +2872,9 @@ for($i=1;$i -le 10;$i++){[void][M]::SetCursorPos($p.X+12*$i,$p.Y+8*$i);Start-Sle
     const page = await menuWindow(app, since);
     assert.deepEqual((await page.eval(`window.__myumlmakerPopup.played()`)).at(-1), { kind: 'fold', duration: 220, clear: true }, 'the kind set for menus, capped at 220 ms');
     // menuWindow returns 250 ms after the items appeared: a menu's effect (at most 220 ms) is over by then, a popup's (1000 ms) would not be.
-    assert.equal(await page.eval(`window.__myumlmakerPopup.showing()`), false, 'the menu effect is already over');
+    // A little slack for a busy machine (the effect can start a frame or two after the items), still far below 1000 ms.
+    const over = await page.waitFor(`!window.__myumlmakerPopup.showing()`, { timeout: 300 }).then(() => true, () => false);
+    assert.equal(over, true, 'the menu effect is already over');
     assert.equal(await page.eval(`document.querySelector('.popup-menu').getAnimations().length`), 0);
     assert.ok(await page.eval(`document.querySelectorAll('.popup-menu .menu-item').length`) > 3, 'items there');
     await page.key('Escape');
