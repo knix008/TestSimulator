@@ -616,7 +616,7 @@ export default {
   'fx.tip.carousel': "커다란 바퀴를 따라 나란히 돕니다",
   'fx.tip.cube': "정육면체의 두 면처럼 옆으로 돕니다",
   'fx.tip.cubeUp': "정육면체가 위로 돕니다",
-  'fx.tip.door': "왼쪽 모서리를 축으로 문처럼 열립니다",
+  'fx.tip.door': "오른쪽 모서리를 축으로 문처럼 열리고 닫힙니다",
   'fx.tip.drop': "아래로 떨어져 사라지고 새 화면이 위에서 떨어져 내려앉습니다",
   'fx.tip.flip': "카드처럼 옆으로 뒤집힙니다",
   'fx.tip.flipUp': "카드를 위아래로 뒤집습니다",

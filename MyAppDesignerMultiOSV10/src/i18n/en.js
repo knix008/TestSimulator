@@ -616,7 +616,7 @@ export default {
   'fx.tip.carousel': "Both ride round a large wheel",
   'fx.tip.cube': "Two faces of a cube turning sideways",
   'fx.tip.cubeUp': "The cube turns upwards",
-  'fx.tip.door': "Swings open on its left edge like a door",
+  'fx.tip.door': "Swings on its right edge like a door",
   'fx.tip.drop': "Drops away below while the new one falls in from above and settles",
   'fx.tip.flip': "Turns over sideways like a card",
   'fx.tip.flipUp': "The card turns over top to bottom",

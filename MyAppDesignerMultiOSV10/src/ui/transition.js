@@ -10,13 +10,14 @@
 // The kinds:
 //   flip     — turns over sideways like a card            flipUp   — the same card turned top to bottom
 //   cube     — faces of a cube turning a quarter sideways  cubeUp   — the cube turns a quarter upwards
-//   carousel — both ride round a large wheel               door     — swings open on its left edge
+//   carousel — both ride round a large wheel               door     — swings on a hinge at its right edge
 //   swing    — swings down from its top edge like a sign   page     — turned like a book page
 //   fold     — folds down like a page                      zoom     — flies past the viewer / rises from the depth
 //   tilt     — tips back and drops away                    spin     — spins away into the distance
 //   slide    — slides sideways with depth                  drop     — sinks away below, the new one falls in from above
 //   random   — another kind each time                      none     — no movement
-// back: the screen change the other way (to the start page). The ease (speed curve) and the depth
+// Every kind moves its own way (none two alike), and nothing is turned past edge-on while it should be
+// seen (the back faces are hidden: a popup turned 100° is simply not there). back: the screen change the other way (to the start page). The ease (speed curve) and the depth
 // (how near the viewer stands) are settings too. The system's reduced-motion setting is not consulted:
 // the movement is a choice made in Settings (WebView2 reports "reduce" whenever Windows' animation
 // effects are off).
@@ -90,25 +91,34 @@ export function screenFrames(kind, back = false, p = PERSPECTIVE.normal, z = 1) 
       [{ transform: 'translateX(0) translateZ(0) rotateY(0deg)', opacity: 1 }, { transform: `translateX(${-55 * s}%) translateZ(${d(-700)}) rotateY(${-60 * s}deg)`, opacity: 0.85, offset: 0.5 }, { transform: `translateX(${-110 * s}%) translateZ(${d(-300)}) rotateY(${-90 * s}deg)`, opacity: 0 }],
       [{ transform: `translateX(${110 * s}%) translateZ(${d(-300)}) rotateY(${90 * s}deg)`, opacity: 0 }, { transform: `translateX(${55 * s}%) translateZ(${d(-700)}) rotateY(${60 * s}deg)`, opacity: 0.85, offset: 0.5 }, { transform: 'translateX(0) translateZ(0) rotateY(0deg)', opacity: 1 }],
     );
+    // The old screen swings away on a hinge at its right edge, like a door opening into the room; the new
+    // one waits behind it, in the dark, and comes forward into the light.
     case 'door': return pair(
-      [{ transform: 'rotateY(0deg)', transformOrigin: '0% 50%', opacity: 1 }, { transform: 'rotateY(-105deg)', transformOrigin: '0% 50%', opacity: 0.2 }],
-      [{ transform: `translateZ(${d(-260)})`, opacity: 0.4, filter: 'brightness(.7)' }, { transform: 'translateZ(0)', opacity: 1, filter: 'brightness(1)' }],
+      [{ transform: 'rotateY(0deg)', transformOrigin: '100% 50%', opacity: 1, filter: 'brightness(1)' }, { transform: 'rotateY(-62deg)', transformOrigin: '100% 50%', opacity: 1, filter: 'brightness(.7)', offset: 0.6 }, { transform: 'rotateY(-88deg)', transformOrigin: '100% 50%', opacity: 0, filter: 'brightness(.45)' }],
+      [{ transform: `translateZ(${d(-140)})`, opacity: 1, filter: 'brightness(.45)' }, { transform: 'translateZ(0)', opacity: 1, filter: 'brightness(1)' }],
     );
+    // A sign hanging from its top edge: the old screen swings up and back, the new one is behind it.
     case 'swing': return pair(
-      [{ transform: 'rotateX(0deg)', transformOrigin: '50% 0%', opacity: 1 }, { transform: 'rotateX(100deg)', transformOrigin: '50% 0%', opacity: 0.15 }],
-      [{ transform: `translateZ(${d(-320)}) translateY(6%)`, opacity: 0.3, filter: 'brightness(.7)' }, { transform: 'translateZ(0) translateY(0)', opacity: 1, filter: 'brightness(1)' }],
+      [{ transform: 'rotateX(0deg)', transformOrigin: '50% 0%', opacity: 1, filter: 'brightness(1)' }, { transform: 'rotateX(-55deg)', transformOrigin: '50% 0%', opacity: 1, filter: 'brightness(.75)', offset: 0.55 }, { transform: 'rotateX(-88deg)', transformOrigin: '50% 0%', opacity: 0, filter: 'brightness(.5)' }],
+      [{ transform: `translateZ(${d(-180)}) translateY(4%)`, opacity: 1, filter: 'brightness(.5)' }, { transform: 'translateZ(0) translateY(0)', opacity: 1, filter: 'brightness(1)' }],
     );
+    // A book page: turned on the spine at the left (right going back), bending as it goes and darkening;
+    // the next page lies under it.
     case 'page': return pair(
-      [{ transform: 'rotateY(0deg) skewY(0deg)', transformOrigin: back ? '100% 50%' : '0% 50%', opacity: 1, filter: 'brightness(1)' }, { transform: `rotateY(${back ? 120 : -120}deg) skewY(${back ? -4 : 4}deg)`, transformOrigin: back ? '100% 50%' : '0% 50%', opacity: 0, filter: 'brightness(.55)' }],
-      [{ transform: 'scale(.96)', opacity: 0.5, filter: 'brightness(.75)' }, { transform: 'scale(1)', opacity: 1, filter: 'brightness(1)' }],
+      [{ transform: 'rotateY(0deg) skewY(0deg) scaleX(1)', transformOrigin: back ? '100% 50%' : '0% 50%', opacity: 1, filter: 'brightness(1)' }, { transform: `rotateY(${back ? -50 : 50}deg) skewY(${back ? 7 : -7}deg) scaleX(.94)`, transformOrigin: back ? '100% 50%' : '0% 50%', opacity: 1, filter: 'brightness(.7)', offset: 0.55 }, { transform: `rotateY(${back ? -88 : 88}deg) skewY(${back ? 3 : -3}deg) scaleX(.9)`, transformOrigin: back ? '100% 50%' : '0% 50%', opacity: 0, filter: 'brightness(.35)' }],
+      [{ transform: 'scale(.97)', opacity: 1, filter: 'brightness(.6)' }, { transform: 'scale(1)', opacity: 1, filter: 'brightness(1)' }],
     );
+    // Folded away and unfolded: the old screen folds down flat on its bottom edge; the new one unfolds
+    // from its top edge (both turning away from the viewer, never growing past the window).
     case 'fold': return pair(
-      [{ transform: 'rotateX(0deg)', transformOrigin: '50% 100%', opacity: 1 }, { transform: 'rotateX(-92deg)', transformOrigin: '50% 100%', opacity: 0.3 }],
-      [{ transform: 'rotateX(92deg)', transformOrigin: '50% 0%', opacity: 0.3 }, { transform: 'rotateX(0deg)', transformOrigin: '50% 0%', opacity: 1 }],
+      [{ transform: 'rotateX(0deg)', transformOrigin: '50% 100%', opacity: 1, filter: 'brightness(1)' }, { transform: 'rotateX(88deg)', transformOrigin: '50% 100%', opacity: 0.6, filter: 'brightness(.5)' }],
+      [{ transform: 'rotateX(-88deg)', transformOrigin: '50% 0%', opacity: 1, filter: 'brightness(.5)' }, { transform: 'rotateX(0deg)', transformOrigin: '50% 0%', opacity: 1, filter: 'brightness(1)' }],
     );
+    // Flying past the viewer (going back: sinking away): the old screen is gone by the middle, the new one,
+    // opaque, comes up out of the depth (or down from in front) behind it — never the two mixed half and half.
     case 'zoom': return pair(
-      [{ transform: 'translateZ(0)', opacity: 1 }, { transform: `translateZ(${d(back ? -600 : 420)})`, opacity: 0 }],
-      [{ transform: `translateZ(${d(back ? 420 : -600)})`, opacity: 0 }, { transform: 'translateZ(0)', opacity: 1 }],
+      [{ transform: 'translateZ(0)', opacity: 1 }, { transform: `translateZ(${d(back ? -300 : 260)})`, opacity: 0, offset: 0.5 }, { transform: `translateZ(${d(back ? -600 : 420)})`, opacity: 0 }],
+      [{ transform: `translateZ(${d(back ? 420 : -600)})`, opacity: 0 }, { transform: `translateZ(${d(back ? 200 : -300)})`, opacity: 1, offset: 0.4 }, { transform: 'translateZ(0)', opacity: 1 }],
     );
     case 'tilt': return pair(
       [{ transform: 'rotateX(0deg) translateY(0) translateZ(0)', transformOrigin: '50% 100%', opacity: 1 }, { transform: `rotateX(55deg) translateY(30%) translateZ(${d(-400)})`, transformOrigin: '50% 100%', opacity: 0 }],
@@ -125,7 +135,7 @@ export function screenFrames(kind, back = false, p = PERSPECTIVE.normal, z = 1) 
     // The leaving screen tips forward and sinks below; the new one falls in from above, overshoots a little and settles.
     case 'drop': return pair(
       [{ transform: 'rotateX(0deg) translateY(0) translateZ(0)', transformOrigin: '50% 100%', opacity: 1, filter: 'brightness(1)' }, { transform: `rotateX(${-28 * s}deg) translateY(${105 * s}%) translateZ(${d(-350)})`, transformOrigin: '50% 100%', opacity: 0, filter: 'brightness(.6)' }],
-      [{ transform: `rotateX(${22 * s}deg) translateY(${-105 * s}%) translateZ(${d(-250)})`, transformOrigin: '50% 0%', opacity: 0.3 }, { transform: `rotateX(${-4 * s}deg) translateY(${3 * s}%) translateZ(0)`, transformOrigin: '50% 0%', opacity: 1, offset: 0.72 }, { transform: 'rotateX(0deg) translateY(0) translateZ(0)', transformOrigin: '50% 0%', opacity: 1 }],
+      [{ transform: `rotateX(${22 * s}deg) translateY(${-105 * s}%) translateZ(${d(-250)})`, transformOrigin: '50% 0%', opacity: 0 }, { transform: `rotateX(${14 * s}deg) translateY(${-60 * s}%) translateZ(${d(-150)})`, transformOrigin: '50% 0%', opacity: 1, offset: 0.3 }, { transform: `rotateX(${-4 * s}deg) translateY(${3 * s}%) translateZ(0)`, transformOrigin: '50% 0%', opacity: 1, offset: 0.72 }, { transform: 'rotateX(0deg) translateY(0) translateZ(0)', transformOrigin: '50% 0%', opacity: 1 }],
     );
     default: return null;
   }
@@ -142,21 +152,36 @@ export function popupFrames(kind, p = PERSPECTIVE.normal, z = 1) {
   const d = (px) => `${Math.round(px * z)}px`;
   const P = `perspective(${Math.round(p * z)}px)`;
   const T = (list) => list.map((f) => ({ ...f, transform: `${P} ${f.transform}` }));
+  // A turn about an axis behind the popup (r px back): the popup sweeps along the face of a cube or a wheel.
+  const around = (axis, deg, r) => `translateZ(${d(-r)}) rotate${axis}(${deg}deg) translateZ(${d(r)})`;
   switch (kind) {
-    case 'flip': return T([{ transform: 'rotateY(-90deg) scale(.9)', opacity: 0 }, { transform: 'rotateY(-35deg) scale(.96)', opacity: 1, offset: 0.45 }, { transform: 'rotateY(0deg) scale(1)', opacity: 1 }]);
-    case 'flipUp': return T([{ transform: 'rotateX(90deg) scale(.9)', opacity: 0 }, { transform: 'rotateX(35deg) scale(.96)', opacity: 1, offset: 0.45 }, { transform: 'rotateX(0deg) scale(1)', opacity: 1 }]);
-    case 'cube': return T([{ transform: 'rotateY(90deg)', transformOrigin: '0% 50%', opacity: 0, filter: 'brightness(.6)' }, { transform: 'rotateY(0deg)', transformOrigin: '0% 50%', opacity: 1, filter: 'brightness(1)' }]);
-    case 'cubeUp': return T([{ transform: 'rotateX(-90deg)', transformOrigin: '50% 100%', opacity: 0, filter: 'brightness(.6)' }, { transform: 'rotateX(0deg)', transformOrigin: '50% 100%', opacity: 1, filter: 'brightness(1)' }]);
-    case 'carousel': return T([{ transform: `translateX(60%) translateZ(${d(-500)}) rotateY(70deg)`, opacity: 0 }, { transform: `translateX(20%) translateZ(${d(-250)}) rotateY(30deg)`, opacity: 0.9, offset: 0.5 }, { transform: 'translateX(0) translateZ(0) rotateY(0deg)', opacity: 1 }]);
-    case 'door': return T([{ transform: 'rotateY(-100deg)', transformOrigin: '0% 50%', opacity: 0 }, { transform: 'rotateY(0deg)', transformOrigin: '0% 50%', opacity: 1 }]);
-    case 'swing': return T([{ transform: 'rotateX(-100deg)', transformOrigin: '50% 0%', opacity: 0 }, { transform: 'rotateX(12deg)', transformOrigin: '50% 0%', opacity: 1, offset: 0.7 }, { transform: 'rotateX(0deg)', transformOrigin: '50% 0%', opacity: 1 }]);
-    case 'page': return T([{ transform: 'rotateY(120deg) skewY(-4deg)', transformOrigin: '0% 50%', opacity: 0, filter: 'brightness(.55)' }, { transform: 'rotateY(0deg) skewY(0deg)', transformOrigin: '0% 50%', opacity: 1, filter: 'brightness(1)' }]);
-    case 'fold': return T([{ transform: 'rotateX(92deg)', transformOrigin: '50% 0%', opacity: 0.2 }, { transform: 'rotateX(0deg)', transformOrigin: '50% 0%', opacity: 1 }]);
+    // A card turned over about its middle.
+    case 'flip': return T([{ transform: 'rotateY(-88deg) scale(.9)', opacity: 0 }, { transform: 'rotateY(-35deg) scale(.96)', opacity: 1, offset: 0.45 }, { transform: 'rotateY(0deg) scale(1)', opacity: 1 }]);
+    case 'flipUp': return T([{ transform: 'rotateX(88deg) scale(.9)', opacity: 0 }, { transform: 'rotateX(35deg) scale(.96)', opacity: 1, offset: 0.45 }, { transform: 'rotateX(0deg) scale(1)', opacity: 1 }]);
+    // A cube's face turning to the front from the right (from below), darker while it is still turned.
+    case 'cube': return T([{ transform: around('Y', 88, 220), opacity: 0.4, filter: 'brightness(.5)' }, { transform: around('Y', 0, 220), opacity: 1, filter: 'brightness(1)' }]);
+    case 'cubeUp': return T([{ transform: around('X', -88, 160), opacity: 0.4, filter: 'brightness(.5)' }, { transform: around('X', 0, 160), opacity: 1, filter: 'brightness(1)' }]);
+    // Riding round a large wheel: a wide, shallow arc in from the left, small and far at first (the cube
+    // comes from the right, close and large).
+    case 'carousel': return T([{ transform: `${around('Y', -40, 700)} scale(.75)`, opacity: 0 }, { transform: `${around('Y', -14, 700)} scale(.9)`, opacity: 1, offset: 0.55 }, { transform: `${around('Y', 0, 700)} scale(1)`, opacity: 1 }]);
+    // A door on a hinge at the right edge swinging shut, past its frame a little, then settling.
+    case 'door': return T([{ transform: 'rotateY(-85deg)', transformOrigin: '100% 50%', opacity: 0.3, filter: 'brightness(.6)' }, { transform: 'rotateY(9deg)', transformOrigin: '100% 50%', opacity: 1, filter: 'brightness(1)', offset: 0.7 }, { transform: 'rotateY(-3deg)', transformOrigin: '100% 50%', opacity: 1, offset: 0.86 }, { transform: 'rotateY(0deg)', transformOrigin: '100% 50%', opacity: 1 }]);
+    // A sign hanging from its top edge: swings down, back and forth, and comes to rest.
+    case 'swing': return T([{ transform: 'rotateX(-85deg)', transformOrigin: '50% 0%', opacity: 0.3 }, { transform: 'rotateX(22deg)', transformOrigin: '50% 0%', opacity: 1, offset: 0.45 }, { transform: 'rotateX(-10deg)', transformOrigin: '50% 0%', opacity: 1, offset: 0.7 }, { transform: 'rotateX(4deg)', transformOrigin: '50% 0%', opacity: 1, offset: 0.87 }, { transform: 'rotateX(0deg)', transformOrigin: '50% 0%', opacity: 1 }]);
+    // A book page turned down onto the pile from the spine at the left, bent while it moves, lit as it lands.
+    case 'page': return T([{ transform: 'rotateY(85deg) skewY(-8deg) scaleX(.9)', transformOrigin: '0% 50%', opacity: 0.3, filter: 'brightness(.35)' }, { transform: 'rotateY(40deg) skewY(-5deg) scaleX(.95)', transformOrigin: '0% 50%', opacity: 1, filter: 'brightness(.7)', offset: 0.5 }, { transform: 'rotateY(0deg) skewY(0deg) scaleX(1)', transformOrigin: '0% 50%', opacity: 1, filter: 'brightness(1)' }]);
+    // Unfolded upwards from its bottom edge, like a flap raised up, a little past upright and back.
+    case 'fold': return T([{ transform: 'rotateX(85deg)', transformOrigin: '50% 100%', opacity: 0.3, filter: 'brightness(.5)' }, { transform: 'rotateX(-7deg)', transformOrigin: '50% 100%', opacity: 1, filter: 'brightness(1)', offset: 0.75 }, { transform: 'rotateX(0deg)', transformOrigin: '50% 100%', opacity: 1 }]);
+    // Rising from the depth straight at the viewer.
     case 'zoom': return T([{ transform: `translateZ(${d(-600)})`, opacity: 0 }, { transform: 'translateZ(0)', opacity: 1 }]);
-    case 'tilt': return T([{ transform: `rotateX(-35deg) translateY(-12%) translateZ(${d(-300)})`, transformOrigin: '50% 0%', opacity: 0 }, { transform: 'rotateX(0deg) translateY(0) translateZ(0)', transformOrigin: '50% 0%', opacity: 1 }]);
+    // Tipped on a slant (about a diagonal axis) and set upright.
+    case 'tilt': return T([{ transform: `rotate3d(1, -1, 0, 70deg) scale(.85)`, opacity: 0 }, { transform: 'rotate3d(1, -1, 0, 25deg) scale(.96)', opacity: 1, offset: 0.5 }, { transform: 'rotate3d(1, -1, 0, 0deg) scale(1)', opacity: 1 }]);
+    // Spinning in from far away.
     case 'spin': return T([{ transform: `rotateZ(160deg) translateZ(${d(-1400)})`, opacity: 0 }, { transform: 'rotateZ(0deg) translateZ(0)', opacity: 1 }]);
-    case 'slide': return T([{ transform: `translateX(70%) translateZ(${d(-400)}) rotateY(-25deg)`, opacity: 0 }, { transform: 'translateX(0) translateZ(0) rotateY(0deg)', opacity: 1 }]);
-    case 'drop': return T([{ transform: `rotateX(22deg) translateY(-45%) translateZ(${d(-200)})`, transformOrigin: '50% 0%', opacity: 0 }, { transform: 'rotateX(-4deg) translateY(2%) translateZ(0)', transformOrigin: '50% 0%', opacity: 1, offset: 0.7 }, { transform: 'rotateX(0deg) translateY(0) translateZ(0)', transformOrigin: '50% 0%', opacity: 1 }]);
+    // Sliding in from the right, flat to the viewer, and coming to a stop.
+    case 'slide': return T([{ transform: 'translateX(45%)', opacity: 0 }, { transform: 'translateX(-2%)', opacity: 1, offset: 0.75 }, { transform: 'translateX(0)', opacity: 1 }]);
+    // Falling in from above and bouncing twice before it rests.
+    case 'drop': return T([{ transform: 'translateY(-40%) rotateX(14deg)', transformOrigin: '50% 0%', opacity: 0 }, { transform: 'translateY(3%) rotateX(0deg)', transformOrigin: '50% 0%', opacity: 1, offset: 0.55 }, { transform: 'translateY(-1.5%)', transformOrigin: '50% 0%', opacity: 1, offset: 0.75 }, { transform: 'translateY(0.6%)', transformOrigin: '50% 0%', opacity: 1, offset: 0.9 }, { transform: 'translateY(0)', transformOrigin: '50% 0%', opacity: 1 }]);
     default: return null;
   }
 }

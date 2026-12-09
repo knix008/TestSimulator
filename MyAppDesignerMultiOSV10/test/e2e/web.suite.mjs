@@ -530,7 +530,11 @@ export const cases = [
     const skip = new Set(['open', 'importDesign', 'importSvg', 'importImages', 'save', 'saveAs', 'saveAll', 'saveTemplate', 'exportImage', 'exportSvg', 'exportPdf', 'exportLayers', 'exportAllFrames', 'exportCss', 'exportHtml', 'exportTokens', 'exit', 'closeTab', 'closeAll', 'new', 'newFromTemplate', 'startPage', 'recent', 'recentFolders', 'clearRecent', 'print', 'libraries', 'tutorial', 'tutorialDoc', 'userGuide', 'backgroundImage', 'copyAsPng', 'copyAsSvg', 'copyAsCss', 'cut', 'copy', 'paste', 'pasteHere', 'rename', 'saveVersion', 'play', 'language', 'theme', 'themeMenu']);
     const ids = await W(app, `(() => { const out = []; const add = (x) => { if (typeof x === 'string' && x !== '-') out.push(x); else if (x?.sub) (w.menus.SUBMENUS[x.sub]?.items ?? []).forEach(add); }; Object.values(w.menus.MENUS).forEach((list) => list.forEach(add)); return [...new Set(out)]; })()`);
     assert.ok(ids.length > 100, `${ids.length} commands`);
-    for (const id of ids.filter((x) => !skip.has(x))) {
+    const todo = ids.filter((x) => !skip.has(x));
+    let done = 0;
+    for (const id of todo) {
+      // Over a hundred commands, each on a fresh sample: minutes. Each one is reported, so the runner sees it is alive.
+      app.progress?.(`${++done}/${todo.length} · ${id}`);
       await freshSample(app);
       await W(app, `(() => { const f = view().resolved.find((n) => n.type === 'FRAME'); const kids = (f.children ?? []).slice(0, 2).map((c) => c._ref); a.select(kids.length ? kids : [f._ref]); return 1; })()`);
       // Not awaited: a command that opens a popup waits for its answer.

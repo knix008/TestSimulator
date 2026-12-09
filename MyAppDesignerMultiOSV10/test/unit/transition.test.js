@@ -10,7 +10,40 @@ import ko from '../../src/i18n/ko.js';
 import en from '../../src/i18n/en.js';
 import { hasIcon } from '../../src/icons.js';
 
-const IDENTITY = /^perspective\(\d+px\) (rotate[XYZ]\(0deg\)|translateZ\(0\)|translateX\(0\) translateZ\(0\) rotateY\(0deg\)|rotate[XY]\(0deg\) (scale\(1\)|skewY\(0deg\))|rotateX\(0deg\) translateY\(0\) translateZ\(0\)|rotateZ\(0deg\) translateZ\(0\)|translateZ\(0\) translateY\(0\)|scale\(1\))$/;
+/**
+ * Whether a keyframe's transform (after its perspective) leaves the element exactly in place: its functions
+ * multiplied out as 4×4 matrices give the identity (so `translateZ(-r) rotateY(0deg) translateZ(r)` counts).
+ */
+function inPlace(transform) {
+  const match = /^perspective\(\d+px\) (.*)$/.exec(transform ?? '');
+  if (!match) return false;
+  const mul = (a, b) => a.map((row, i) => row.map((_, j) => row.reduce((sum, _v, k) => sum + a[i][k] * b[k][j], 0)));
+  const id = () => [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]];
+  const rad = (v) => (parseFloat(v) * Math.PI) / 180;
+  const len = (v) => { if (/%$/.test(v) && parseFloat(v) !== 0) return NaN; return parseFloat(v); };
+  let m = id();
+  for (const [, name, args] of match[1].matchAll(/(\w+)\(([^)]*)\)/g)) {
+    const v = args.split(',').map((x) => x.trim());
+    const t = id();
+    const c = (deg) => Math.cos(rad(deg)); const s = (deg) => Math.sin(rad(deg));
+    if (name === 'translateX') t[0][3] = len(v[0]);
+    else if (name === 'translateY') t[1][3] = len(v[0]);
+    else if (name === 'translateZ') t[2][3] = len(v[0]);
+    else if (name === 'scale') { t[0][0] = parseFloat(v[0]); t[1][1] = parseFloat(v[1] ?? v[0]); }
+    else if (name === 'scaleX') t[0][0] = parseFloat(v[0]);
+    else if (name === 'scaleY') t[1][1] = parseFloat(v[0]);
+    else if (name === 'rotateX') { t[1][1] = c(v[0]); t[1][2] = -s(v[0]); t[2][1] = s(v[0]); t[2][2] = c(v[0]); }
+    else if (name === 'rotateY') { t[0][0] = c(v[0]); t[0][2] = s(v[0]); t[2][0] = -s(v[0]); t[2][2] = c(v[0]); }
+    else if (name === 'rotateZ' || name === 'rotate') { t[0][0] = c(v[0]); t[0][1] = -s(v[0]); t[1][0] = s(v[0]); t[1][1] = c(v[0]); }
+    else if (name === 'rotate3d') { if (parseFloat(v[3]) !== 0) return false; }
+    else if (name === 'skewY') t[1][0] = Math.tan(rad(v[0]));
+    else if (name === 'skewX') t[0][1] = Math.tan(rad(v[0]));
+    else return false;
+    m = mul(m, t);
+  }
+  return m.every((row, i) => row.every((x, j) => Math.abs(x - (i === j ? 1 : 0)) < 1e-9));
+}
+
 const last = (frames) => frames[frames.length - 1];
 const first = (frames) => frames[0];
 
@@ -52,8 +85,8 @@ for (const kind of ['flip', 'flipUp', 'cube', 'cubeUp', 'carousel', 'door', 'swi
       const pair = T.screenFrames(kind, back);
       assert.ok(Array.isArray(pair) && pair.length === 2, 'leaving and coming keyframes');
       const [leaving, coming] = pair;
-      assert.match(first(leaving).transform, IDENTITY, `${back ? 'back' : 'forward'}: the leaving screen starts in place (${first(leaving).transform})`);
-      assert.match(last(coming).transform, IDENTITY, `${back ? 'back' : 'forward'}: the coming screen ends in place (${last(coming).transform})`);
+      assert.ok(inPlace(first(leaving).transform), `${back ? 'back' : 'forward'}: the leaving screen starts in place (${first(leaving).transform})`);
+      assert.ok(inPlace(last(coming).transform), `${back ? 'back' : 'forward'}: the coming screen ends in place (${last(coming).transform})`);
       assert.notEqual(last(coming).opacity, 0, 'and is visible at the end');
       for (const frame of [...leaving, ...coming]) assert.match(frame.transform, /^perspective\(1600px\) /, 'every frame carries the perspective');
       for (const frames of pair) for (const frame of frames) if ('offset' in frame) assert.ok(frame.offset > 0 && frame.offset < 1);
@@ -62,8 +95,8 @@ for (const kind of ['flip', 'flipUp', 'cube', 'cubeUp', 'carousel', 'door', 'swi
   test(`popup show "${kind}": comes in from out of place and ends exactly in place, fully visible`, () => {
     const frames = T.popupFrames(kind);
     assert.ok(frames.length >= 2);
-    assert.doesNotMatch(first(frames).transform, IDENTITY, 'starts out of place');
-    assert.match(last(frames).transform, IDENTITY, `ends in place (${last(frames).transform})`);
+    assert.ok(!inPlace(first(frames).transform), 'starts out of place');
+    assert.ok(inPlace(last(frames).transform), `ends in place (${last(frames).transform})`);
     assert.equal(last(frames).opacity, 1);
     assert.ok(Number(first(frames).opacity ?? 1) < 1, 'starts (partly) transparent');
   });
@@ -241,11 +274,26 @@ test('popup close: every kind leaves the way it came (the show movement backward
   assert.equal(T.exitFrames('none'), null);
 });
 
+test('no effect turns a popup or a screen past edge-on while it is meant to be seen (its back face is hidden: it would vanish)', () => {
+  const turns = (frame) => [...String(frame.transform).matchAll(/rotate([XY])\((-?[\d.]+)deg\)/g)].map((m) => Math.abs(Number(m[2])));
+  for (const kind of T.TRANSITION_MOVES) {
+    for (const frame of T.popupFrames(kind)) for (const deg of turns(frame)) assert.ok(deg <= 90, `popup ${kind}: ${frame.transform}`);
+    for (const back of [false, true]) {
+      const [leaving, coming] = T.screenFrames(kind, back);
+      // The arriving screen and the leaving one while still opaque stay short of 90° (flip and flipUp turn
+      // the whole card over on purpose: their faces swap at the middle, each fading on its far side).
+      if (kind === 'flip' || kind === 'flipUp') continue;
+      for (const frame of coming) for (const deg of turns(frame)) assert.ok(deg <= 90, `screen ${kind}${back ? ' back' : ''} (coming): ${frame.transform}`);
+      for (const frame of leaving) if (Number(frame.opacity ?? 1) > 0) for (const deg of turns(frame)) assert.ok(deg <= 90, `screen ${kind}${back ? ' back' : ''} (leaving): ${frame.transform}`);
+    }
+  }
+});
+
 test('playPopup exit: the element stays at the last frame (the window goes right after), clearPopupEffect starts it clean', async () => {
   const box = screen('<div style="width:200px;height:120px">popup</div>').firstElementChild;
   assert.equal(await T.playPopup(box, { kind: 'fold', duration: 60, exit: true }), 'fold');
   assert.equal(box.dataset.popupHide, 'fold');
-  assert.equal(getComputedStyle(box).opacity, '0.2', 'held at the end of the movement');
+  assert.equal(getComputedStyle(box).opacity, String(T.popupFrames('fold')[0].opacity), 'held at the end of the movement (where the show began)');
   T.clearPopupEffect(box);
   assert.equal(box.getAnimations().length, 0);
   assert.equal(getComputedStyle(box).opacity, '1', 'back in place for the next show');
