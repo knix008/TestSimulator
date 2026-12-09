@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="792" viewBox="0 0 1280 792" font-family="'Segoe UI', 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', system-ui, sans-serif">
+<defs><marker id="head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/></marker><marker id="tail" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/></marker></defs>
+<rect width="1280" height="792" fill="#FFFFFF"/>
+<text x="32" y="44" font-size="22" font-weight="800" fill="#111827">3. 편집 창 — 어디에 무엇이 있고 무엇이 처리하나</text>
+<text x="32" y="70" font-size="14" fill="#6B7280">패널 HTML의 data-act · data-set · data-command가 하는 일을 정하고, 문맥 메뉴와 팝업은 별도 창(데스크톱) 또는 프레임(웹)입니다.</text>
+<rect x="32" y="92" width="900" height="676" rx="14" fill="#FFFFFF" stroke="#9AA1AC" stroke-width="1.6"/>
+<rect x="32" y="92" width="900" height="40" rx="14" fill="#F4F5F7" stroke="#9AA1AC" stroke-width="1.6"/>
+<text x="46" y="116" text-anchor="start" font-size="13" font-weight="700" fill="#374151">메뉴 막대(제목 표시줄) · 디자인 탭 — commands.js MENUS · SUBMENUS</text>
+<rect x="32" y="132" width="900" height="44" rx="0" fill="#F4F5F7" stroke="#9AA1AC" stroke-width="1.6"/>
+<text x="46" y="156" text-anchor="start" font-size="13" font-weight="700" fill="#374151">도구 모음 — 도구 그룹(이동 · 프레임 · 도형 · 펜 · 메모 …) · 재생 · 확대</text>
+<rect x="32" y="176" width="230" height="452" rx="0" fill="#EAF2FF" stroke="#2F6BFF" stroke-width="1.6"/>
+<text x="46" y="200" text-anchor="start" font-size="15" font-weight="700" fill="#1D4ED8">왼쪽 패널</text>
+<text x="46" y="218" text-anchor="start" font-size="13" fill="#374151">[도구 · 삽입] 탭</text>
+<text x="46" y="236" text-anchor="start" font-size="13" fill="#374151">• 도구 타일 (TOOLS 28개 —</text>
+<text x="46" y="254" text-anchor="start" font-size="13" fill="#374151">  화면 · 핫스폿 · 말풍선 · 붓 ·</text>
+<text x="46" y="272" text-anchor="start" font-size="13" fill="#374151">  스포이트 · 측정 · 지우개 …)</text>
+<text x="46" y="290" text-anchor="start" font-size="13" fill="#374151">• 컴포넌트 · 최근 항목</text>
+<text x="46" y="308" text-anchor="start" font-size="13" fill="#374151">• 에셋 14분류 659개</text>
+<text x="46" y="326" text-anchor="start" font-size="13" fill="#374151">  (끌어 놓기 · 클릭 삽입)</text>
+<text x="46" y="344" text-anchor="start" font-size="13" fill="#374151">[레이어] 탭</text>
+<text x="46" y="362" text-anchor="start" font-size="13" fill="#374151">• 페이지 · 레이어 나무</text>
+<text x="46" y="380" text-anchor="start" font-size="13" fill="#374151"></text>
+<text x="46" y="398" text-anchor="start" font-size="13" fill="#374151">insertpanel.js</text>
+<text x="46" y="416" text-anchor="start" font-size="13" fill="#374151">domain/assets.js</text>
+<text x="46" y="434" text-anchor="start" font-size="13" fill="#374151">panels.js layersHtml</text>
+<rect x="262" y="176" width="440" height="452" rx="0" fill="#FFFFFF" stroke="#C9CED6" stroke-width="1.6"/>
+<text x="276" y="200" text-anchor="start" font-size="15" font-weight="700" fill="#1F2937">캔버스 — canvas.js</text>
+<text x="276" y="218" text-anchor="start" font-size="13" fill="#374151">내용 SVG + 겹친 SVG(선택 · 손잡이 · 치수)</text>
+<text x="276" y="236" text-anchor="start" font-size="13" fill="#374151">• 선택 · 깊이 선택 · 상자 선택</text>
+<text x="276" y="254" text-anchor="start" font-size="13" fill="#374151">• 옮기기(스마트 안내선) · 크기 · 회전</text>
+<text x="276" y="272" text-anchor="start" font-size="13" fill="#374151">• 도형 · 프레임 · 프리셋 · 텍스트 그리기</text>
+<text x="276" y="290" text-anchor="start" font-size="13" fill="#374151">• 펜 · 연필 · 붓 · 형광펜, 점 편집</text>
+<text x="276" y="308" text-anchor="start" font-size="13" fill="#374151">• 측정선 · 지우개 · 스포이트</text>
+<text x="276" y="326" text-anchor="start" font-size="13" fill="#374151">• 그룹 편집: 두 번 클릭 → 브레드크럼</text>
+<text x="276" y="344" text-anchor="start" font-size="13" fill="#374151">• 프로토타입 연결 끌기 · 댓글</text>
+<text x="276" y="362" text-anchor="start" font-size="13" fill="#374151">• 눈금자 · 빨간 포인터 표시 · 격자</text>
+<text x="276" y="380" text-anchor="start" font-size="13" fill="#374151">• 거의 무한 확대 · 축척 막대</text>
+<text x="276" y="398" text-anchor="start" font-size="13" fill="#374151"></text>
+<text x="276" y="416" text-anchor="start" font-size="13" fill="#374151">포인터 → api.createLayer / moveBy …</text>
+<text x="276" y="434" text-anchor="start" font-size="13" fill="#374151">→ ops.js → change()</text>
+<rect x="702" y="176" width="230" height="452" rx="0" fill="#F2ECFF" stroke="#7B4DFF" stroke-width="1.6"/>
+<text x="716" y="200" text-anchor="start" font-size="15" font-weight="700" fill="#5B21B6">오른쪽 패널 — 속성과 변경</text>
+<text x="716" y="218" text-anchor="start" font-size="13" fill="#374151">탭: 디자인 · 프로토타입 · 검사 ·</text>
+<text x="716" y="236" text-anchor="start" font-size="13" fill="#374151">변수 · 댓글 · 기록</text>
+<text x="716" y="254" text-anchor="start" font-size="13" fill="#374151">• 위치 · 크기 · 자동 레이아웃</text>
+<text x="716" y="272" text-anchor="start" font-size="13" fill="#374151">• 칠 · 선 · 효과 · 텍스트</text>
+<text x="716" y="290" text-anchor="start" font-size="13" fill="#374151">• 그룹 내용(자식 한꺼번에)</text>
+<text x="716" y="308" text-anchor="start" font-size="13" fill="#374151">• 컴포넌트 속성 · 변형</text>
+<text x="716" y="326" text-anchor="start" font-size="13" fill="#374151">• 상호작용 · 동작 방식(컨트롤)</text>
+<text x="716" y="344" text-anchor="start" font-size="13" fill="#374151">• 변수 표 · 모드</text>
+<text x="716" y="362" text-anchor="start" font-size="13" fill="#374151"></text>
+<text x="716" y="380" text-anchor="start" font-size="13" fill="#374151">panels.js → HTML</text>
+<text x="716" y="398" text-anchor="start" font-size="13" fill="#374151">data-set → setFromControl</text>
+<text x="716" y="416" text-anchor="start" font-size="13" fill="#374151">data-act → actions.js ACT</text>
+<rect x="32" y="628" width="900" height="104" rx="0" fill="#FDEBF3" stroke="#D6407F" stroke-width="1.6"/>
+<text x="46" y="652" text-anchor="start" font-size="15" font-weight="700" fill="#9D174D">아래 패널 — 목록과 찾기 (bottompanel.js)</text>
+<text x="46" y="670" text-anchor="start" font-size="13" fill="#374151">변수 · 스타일 · 컴포넌트 · 프로토타입(흐름 ▶ · 화면 추가) · 검사(checks.js) · 찾기 · 코드 · 내보내기 · 기록</text>
+<text x="46" y="688" text-anchor="start" font-size="13" fill="#374151">행을 누르면 그 레이어로 가거나 오른쪽 패널의 해당 탭이 열립니다. 바꾸는 일은 오른쪽 패널이 맡습니다.</text>
+<rect x="32" y="732" width="900" height="36" rx="14" fill="#F4F5F7" stroke="#9AA1AC" stroke-width="1.6"/>
+<text x="46" y="756" text-anchor="start" font-size="13" font-weight="700" fill="#374151">상태 표시줄 — 알림 · 선택 · 도구 · 테마 · 언어 · 확대 · 시계 · 크기 조절 그립</text>
+<rect x="970" y="96" width="280" height="150" rx="12" fill="#FFF4E3" stroke="#E07B00" stroke-width="1.6"/>
+<text x="984" y="120" text-anchor="start" font-size="15" font-weight="700" fill="#9A4D00">명령</text>
+<text x="984" y="138" text-anchor="start" font-size="13" fill="#374151">data-command="id" → run(id)</text>
+<text x="984" y="156" text-anchor="start" font-size="13" fill="#374151">commands.js의 표 하나:</text>
+<text x="984" y="174" text-anchor="start" font-size="13" fill="#374151">{ icon, label, key, enabled,</text>
+<text x="984" y="192" text-anchor="start" font-size="13" fill="#374151">  checked, run }</text>
+<text x="984" y="210" text-anchor="start" font-size="13" fill="#374151">메뉴 · 도구 모음 · 단축키 ·</text>
+<text x="984" y="228" text-anchor="start" font-size="13" fill="#374151">문맥 메뉴가 모두 같은 표</text>
+<rect x="970" y="262" width="280" height="150" rx="12" fill="#FFF4E3" stroke="#E07B00" stroke-width="1.6"/>
+<text x="984" y="286" text-anchor="start" font-size="15" font-weight="700" fill="#9A4D00">문맥 메뉴 (오른쪽 클릭)</text>
+<text x="984" y="304" text-anchor="start" font-size="13" fill="#374151">캔버스 · 레이어 · 여러 레이어 ·</text>
+<text x="984" y="322" text-anchor="start" font-size="13" fill="#374151">도구 타일 · 에셋 · 왼쪽 · 오른쪽 ·</text>
+<text x="984" y="340" text-anchor="start" font-size="13" fill="#374151">아래 패널마다 다른 항목</text>
+<text x="984" y="358" text-anchor="start" font-size="13" fill="#374151">showMenu(items, …, "context")</text>
+<text x="984" y="376" text-anchor="start" font-size="13" fill="#374151">→ menu 팝업 하나를 다시 씀</text>
+<rect x="970" y="428" width="280" height="150" rx="12" fill="#E7F7EE" stroke="#1F9D55" stroke-width="1.6"/>
+<text x="984" y="452" text-anchor="start" font-size="15" font-weight="700" fill="#166534">팝업 (OS 창 / 웹은 프레임)</text>
+<text x="984" y="470" text-anchor="start" font-size="13" fill="#374151">설정 · 색 고르기 · 테마 · 확인 ·</text>
+<text x="984" y="488" text-anchor="start" font-size="13" fill="#374151">오류 · 진행 · 그림 내보내기 · 찾기</text>
+<text x="984" y="506" text-anchor="start" font-size="13" fill="#374151">localStorage로 매개변수 전달,</text>
+<text x="984" y="524" text-anchor="start" font-size="13" fill="#374151">result · action · close 메시지로 답</text>
+<text x="984" y="542" text-anchor="start" font-size="13" fill="#374151">src/popup.js · platform/popups.js</text>
+<rect x="970" y="594" width="280" height="174" rx="12" fill="#F2ECFF" stroke="#7B4DFF" stroke-width="1.6"/>
+<text x="984" y="618" text-anchor="start" font-size="15" font-weight="700" fill="#5B21B6">프로토타입 실행기</text>
+<text x="984" y="636" text-anchor="start" font-size="13" fill="#374151">재생(Ctrl+Alt+Enter) → player.js가</text>
+<text x="984" y="654" text-anchor="start" font-size="13" fill="#374151">캔버스 위에 덮임</text>
+<text x="984" y="672" text-anchor="start" font-size="13" fill="#374151">기기 틀 · 흐름 · 처음부터 · 뒤로</text>
+<text x="984" y="690" text-anchor="start" font-size="13" fill="#374151">화면 · 오버레이 · 전환 · 스마트</text>
+<text x="984" y="708" text-anchor="start" font-size="13" fill="#374151">애니메이트, 동작하는 컨트롤</text>
+<text x="984" y="726" text-anchor="start" font-size="13" fill="#374151">(4번 그림)</text>
+<path d="M932,170 L968,170" fill="none" stroke="#6B7280" stroke-width="1.8" stroke-dasharray="5 5" marker-end="url(#head)"/>
+<path d="M932,330 L968,330" fill="none" stroke="#6B7280" stroke-width="1.8" stroke-dasharray="5 5" marker-end="url(#head)"/>
+<path d="M932,500 L968,500" fill="none" stroke="#6B7280" stroke-width="1.8" stroke-dasharray="5 5" marker-end="url(#head)"/>
+<path d="M932,680 L968,680" fill="none" stroke="#6B7280" stroke-width="1.8" stroke-dasharray="5 5" marker-end="url(#head)"/>
+</svg>

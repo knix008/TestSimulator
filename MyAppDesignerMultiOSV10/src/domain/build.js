@@ -92,7 +92,7 @@ export function button(label, x, y, { fill = C.blue, color = C.white, radius = 8
 }
 
 /** A text field: a frame with a placeholder. */
-export const input = (placeholder, x, y, w, { name = 'Input' } = {}) => frame(name, x, y, w, 44, { fill: C.white, radius: 8, stroke: C.line, layout: 'horizontal', pad: { t: 12, r: 14, b: 12, l: 14 }, counter: 'center' }, [text(placeholder, 0, 0, { size: 15, color: C.grey, name: 'Placeholder' })]);
+export const input = (placeholder, x, y, w, { name = 'Input', password = /^•+$/.test(placeholder) } = {}) => frame(name, x, y, w, 44, { fill: C.white, radius: 8, stroke: C.line, layout: 'horizontal', pad: { t: 12, r: 14, b: 12, l: 14 }, counter: 'center', control: { kind: 'input', placeholder, ...(password ? { password: true } : {}) } }, [text(placeholder, 0, 0, { size: 15, color: C.grey, name: 'Placeholder' })]);
 
 /** A status bar of a phone screen. */
 export const statusBar = (w, dark = false) => frame('Status bar', 0, 0, w, 44, { fill: null }, [
@@ -104,7 +104,7 @@ export const statusBar = (w, dark = false) => frame('Status bar', 0, 0, w, 44, {
 /** A tab bar with labelled glyphs. */
 export function tabBar(w, labels, active = 0, y = 0) {
   const step = w / labels.length;
-  return frame('Tab bar', 0, y, w, 84, { fill: C.white, stroke: C.line }, labels.map((label, i) => frame(`Tab ${label}`, Math.round(i * step), 8, Math.round(step), 60, { fill: null }, [
+  return frame('Tab bar', 0, y, w, 84, { fill: C.white, stroke: C.line, control: { kind: 'tabs', value: active } }, labels.map((label, i) => frame(`Tab ${label}`, Math.round(i * step), 8, Math.round(step), 60, { fill: null }, [
     glyph('Icon', Math.round(step / 2 - 12), 4, 24, i === active ? C.blue : C.grey),
     text(label, 0, 34, { size: 11, weight: i === active ? 600 : 400, color: i === active ? C.blue : C.grey, w: Math.round(step), align: 'center', name: 'Label' }),
   ])));

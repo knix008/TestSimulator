@@ -1,16 +1,16 @@
 {
  "format": "myappdesigner",
  "version": 1,
- "id": "dmxfqvo0605b1nx",
+ "id": "dmxfsl2mq05bq5v",
  "name": "Form controls",
  "pages": [
   {
-   "id": "pmxfqvo0605b3td",
+   "id": "pmxfsl2mq05bsrq",
    "name": "Forms",
    "background": "#F5F5F5",
    "children": [
     {
-     "id": "mxfqvo0605cus4",
+     "id": "mxfsl2mq05dk5g",
      "type": "FRAME",
      "name": "Form controls",
      "x": 0,
@@ -62,7 +62,7 @@
      "layoutGrids": [],
      "children": [
       {
-       "id": "mxfqvo0605b43c",
+       "id": "mxfsl2mq05bthr",
        "type": "TEXT",
        "name": "Text fields",
        "x": 64,
@@ -120,11 +120,11 @@
        "maxLines": 0,
        "spans": [],
        "bound": {
-        "fills.0": "vmxfqvo0605d97i"
+        "fills.0": "vmxfsl2mq05dzxc"
        }
       },
       {
-       "id": "mxfqvo0605b82f",
+       "id": "mxfsl2mq05bxqp",
        "type": "COMPONENT",
        "name": "Item",
        "x": 64,
@@ -169,7 +169,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfqvo0605b5ir",
+         "id": "mxfsl2mq05buz5",
          "type": "TEXT",
          "name": "Label",
          "x": 0,
@@ -227,11 +227,11 @@
          "maxLines": 0,
          "spans": [],
          "bound": {
-          "fills.0": "vmxfqvo0605d97i"
+          "fills.0": "vmxfsl2mq05dzxc"
          }
         },
         {
-         "id": "mxfqvo0605b78f",
+         "id": "mxfsl2mq05bw4t",
          "type": "FRAME",
          "name": "Input",
          "x": 0,
@@ -290,7 +290,7 @@
          "layoutGrids": [],
          "children": [
           {
-           "id": "mxfqvo0605b6bu",
+           "id": "mxfsl2mq05bvxv",
            "type": "TEXT",
            "name": "Placeholder",
            "x": 0,
@@ -348,10 +348,14 @@
            "maxLines": 0,
            "spans": [],
            "styleIds": {
-            "fill": "smxfqvo0605cyvu"
+            "fill": "smxfsl2mq05dodr"
            }
           }
          ],
+         "control": {
+          "kind": "input",
+          "placeholder": "name@example.com"
+         },
          "layoutSizingH": "fixed",
          "layoutSizingV": "fixed"
         }
@@ -360,7 +364,7 @@
        "propertyDefs": {}
       },
       {
-       "id": "mxfqvo0605di88",
+       "id": "mxfsl2mq05e8qy",
        "type": "INSTANCE",
        "name": "Field / focus",
        "x": 64,
@@ -388,12 +392,12 @@
        },
        "exports": [],
        "interactions": [],
-       "mainId": "mxfqvo0605b82f",
+       "mainId": "mxfsl2mq05bxqp",
        "overrides": {
-        "mxfqvo0605b5ir": {
+        "mxfsl2mq05buz5": {
          "characters": "Email (Focus)"
         },
-        "mxfqvo0605b78f": {
+        "mxfsl2mq05bw4t": {
          "strokes": [
           {
            "type": "solid",
@@ -410,7 +414,7 @@
        "propValues": {}
       },
       {
-       "id": "mxfqvo0605bhoo",
+       "id": "mxfsl2mq05c608",
        "type": "FRAME",
        "name": "Field / error",
        "x": 64,
@@ -455,7 +459,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfqvo0605bdue",
+         "id": "mxfsl2mq05c27f",
          "type": "TEXT",
          "name": "Label",
          "x": 0,
@@ -513,11 +517,11 @@
          "maxLines": 0,
          "spans": [],
          "bound": {
-          "fills.0": "vmxfqvo0605d97i"
+          "fills.0": "vmxfsl2mq05dzxc"
          }
         },
         {
-         "id": "mxfqvo0605bfl1",
+         "id": "mxfsl2mq05c4my",
          "type": "FRAME",
          "name": "Input",
          "x": 0,
@@ -576,7 +580,7 @@
          "layoutGrids": [],
          "children": [
           {
-           "id": "mxfqvo0605bel7",
+           "id": "mxfsl2mq05c3q9",
            "type": "TEXT",
            "name": "Placeholder",
            "x": 0,
@@ -634,15 +638,19 @@
            "maxLines": 0,
            "spans": [],
            "styleIds": {
-            "fill": "smxfqvo0605cyvu"
+            "fill": "smxfsl2mq05dodr"
            }
           }
          ],
+         "control": {
+          "kind": "input",
+          "placeholder": "name@example.com"
+         },
          "layoutSizingH": "fixed",
          "layoutSizingV": "fixed"
         },
         {
-         "id": "mxfqvo0605bgad",
+         "id": "mxfsl2mq05c5k1",
          "type": "TEXT",
          "name": "Help",
          "x": 0,
@@ -703,7 +711,7 @@
        ]
       },
       {
-       "id": "mxfqvo0605djpd",
+       "id": "mxfsl2mq05e9ff",
        "type": "INSTANCE",
        "name": "Field / disabled",
        "x": 64,
@@ -731,12 +739,12 @@
        },
        "exports": [],
        "interactions": [],
-       "mainId": "mxfqvo0605b82f",
+       "mainId": "mxfsl2mq05bxqp",
        "overrides": {
-        "mxfqvo0605b5ir": {
+        "mxfsl2mq05buz5": {
          "characters": "Email (Disabled)"
         },
-        "mxfqvo0605b78f": {
+        "mxfsl2mq05bw4t": {
          "fills": [
           {
            "type": "solid",
@@ -753,7 +761,7 @@
        "propValues": {}
       },
       {
-       "id": "mxfqvo0605bmxc",
+       "id": "mxfsl2mq05cbwk",
        "type": "TEXT",
        "name": "Selection",
        "x": 544,
@@ -811,11 +819,11 @@
        "maxLines": 0,
        "spans": [],
        "bound": {
-        "fills.0": "vmxfqvo0605d97i"
+        "fills.0": "vmxfsl2mq05dzxc"
        }
       },
       {
-       "id": "mxfqvo0605bp8y",
+       "id": "mxfsl2mq05cfrz",
        "type": "COMPONENT",
        "name": "Item",
        "x": 544,
@@ -860,8 +868,8 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfqvo0605bnsi",
-         "type": "RECTANGLE",
+         "id": "mxfsl2mq05cd4d",
+         "type": "FRAME",
          "name": "Box",
          "x": 0,
          "y": 0,
@@ -895,13 +903,88 @@
          },
          "exports": [],
          "interactions": [],
+         "clipsContent": true,
          "cornerRadius": 5,
+         "layoutMode": "none",
+         "itemSpacing": 10,
+         "counterAxisSpacing": 10,
+         "padding": {
+          "t": 10,
+          "r": 10,
+          "b": 10,
+          "l": 10
+         },
+         "primaryAxisAlign": "min",
+         "counterAxisAlign": "min",
+         "layoutWrap": false,
+         "layoutGrids": [],
+         "children": [
+          {
+           "id": "mxfsl2mq05ccts",
+           "type": "TEXT",
+           "name": "Check",
+           "x": 0,
+           "y": 1,
+           "width": 20,
+           "height": 18,
+           "visible": true,
+           "locked": false,
+           "opacity": 1,
+           "blendMode": "normal",
+           "rotation": 0,
+           "flipX": false,
+           "flipY": false,
+           "fills": [
+            {
+             "type": "solid",
+             "color": "#FFFFFF",
+             "opacity": 1,
+             "visible": true
+            }
+           ],
+           "strokes": [],
+           "strokeWeight": 1,
+           "strokeAlign": "inside",
+           "strokeDashes": [],
+           "strokeCap": "none",
+           "strokeJoin": "miter",
+           "effects": [],
+           "constraints": {
+            "h": "left",
+            "v": "top"
+           },
+           "exports": [],
+           "interactions": [],
+           "characters": "✓",
+           "fontFamily": "Inter",
+           "fontSize": 14,
+           "fontWeight": 800,
+           "italic": false,
+           "lineHeight": {
+            "unit": "auto",
+            "value": 0
+           },
+           "letterSpacing": {
+            "unit": "px",
+            "value": 0
+           },
+           "paragraphSpacing": 0,
+           "textAlignH": "center",
+           "textAlignV": "top",
+           "textAutoResize": "height",
+           "textDecoration": "none",
+           "textCase": "original",
+           "listStyle": "none",
+           "maxLines": 0,
+           "spans": []
+          }
+         ],
          "styleIds": {
-          "fill": "smxfqvo0605cva1"
+          "fill": "smxfsl2mq05dl4b"
          }
         },
         {
-         "id": "mxfqvo0605bobn",
+         "id": "mxfsl2mq05ce60",
          "type": "TEXT",
          "name": "Label",
          "x": 0,
@@ -959,17 +1042,22 @@
          "maxLines": 0,
          "spans": [],
          "bound": {
-          "fills.0": "vmxfqvo0605d97i"
+          "fills.0": "vmxfsl2mq05dzxc"
          }
         }
        ],
+       "control": {
+        "kind": "toggle",
+        "onColor": "#2F6BFF",
+        "offColor": "#FFFFFF"
+       },
        "layoutSizingH": "fixed",
        "layoutSizingV": "fixed",
        "description": "",
        "propertyDefs": {}
       },
       {
-       "id": "mxfqvo0605dlux",
+       "id": "mxfsl2mq05ebpd",
        "type": "INSTANCE",
        "name": "Accept the terms",
        "x": 544,
@@ -997,9 +1085,9 @@
        },
        "exports": [],
        "interactions": [],
-       "mainId": "mxfqvo0605bp8y",
+       "mainId": "mxfsl2mq05cfrz",
        "overrides": {
-        "mxfqvo0605bnsi": {
+        "mxfsl2mq05cd4d": {
          "fills": [
           {
            "type": "solid",
@@ -1018,7 +1106,10 @@
          ],
          "styleIds": {}
         },
-        "mxfqvo0605bobn": {
+        "mxfsl2mq05ccts": {
+         "visible": false
+        },
+        "mxfsl2mq05ce60": {
          "characters": "Accept the terms"
         },
         "": {
@@ -1030,7 +1121,7 @@
        "layoutSizingV": "fixed"
       },
       {
-       "id": "mxfqvo0605dmjg",
+       "id": "mxfsl2mq05ec8n",
        "type": "INSTANCE",
        "name": "Private account",
        "x": 544,
@@ -1058,9 +1149,9 @@
        },
        "exports": [],
        "interactions": [],
-       "mainId": "mxfqvo0605bp8y",
+       "mainId": "mxfsl2mq05cfrz",
        "overrides": {
-        "mxfqvo0605bobn": {
+        "mxfsl2mq05ce60": {
          "characters": "Private account"
         },
         "": {
@@ -1072,13 +1163,13 @@
        "layoutSizingV": "fixed"
       },
       {
-       "id": "mxfqvo0605byz3",
-       "type": "COMPONENT",
-       "name": "Radio",
+       "id": "mxfsl2mq05d0a5",
+       "type": "FRAME",
+       "name": "Radio group",
        "x": 544,
        "y": 274,
        "width": 220,
-       "height": 24,
+       "height": 104,
        "visible": true,
        "locked": false,
        "opacity": 1,
@@ -1102,28 +1193,28 @@
        "interactions": [],
        "clipsContent": true,
        "cornerRadius": 0,
-       "layoutMode": "horizontal",
+       "layoutMode": "none",
        "itemSpacing": 10,
        "counterAxisSpacing": 10,
        "padding": {
-        "t": 0,
-        "r": 0,
-        "b": 0,
-        "l": 0
+        "t": 10,
+        "r": 10,
+        "b": 10,
+        "l": 10
        },
        "primaryAxisAlign": "min",
-       "counterAxisAlign": "center",
+       "counterAxisAlign": "min",
        "layoutWrap": false,
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfqvo0605bwjd",
-         "type": "ELLIPSE",
-         "name": "Circle",
+         "id": "mxfsl2mq05crcu",
+         "type": "COMPONENT",
+         "name": "Radio",
          "x": 0,
          "y": 0,
-         "width": 20,
-         "height": 20,
+         "width": 220,
+         "height": 24,
          "visible": true,
          "locked": false,
          "opacity": 1,
@@ -1131,63 +1222,7 @@
          "rotation": 0,
          "flipX": false,
          "flipY": false,
-         "fills": [
-          {
-           "type": "solid",
-           "color": "#FFFFFF",
-           "opacity": 1,
-           "visible": true
-          }
-         ],
-         "strokes": [
-          {
-           "type": "solid",
-           "color": "#2F6BFF",
-           "opacity": 1,
-           "visible": true
-          }
-         ],
-         "strokeWeight": 6,
-         "strokeAlign": "inside",
-         "strokeDashes": [],
-         "strokeCap": "none",
-         "strokeJoin": "miter",
-         "effects": [],
-         "constraints": {
-          "h": "left",
-          "v": "top"
-         },
-         "exports": [],
-         "interactions": [],
-         "arc": {
-          "start": 0,
-          "sweep": 360,
-          "inner": 0
-         }
-        },
-        {
-         "id": "mxfqvo0605bxc5",
-         "type": "TEXT",
-         "name": "Label",
-         "x": 0,
-         "y": 0,
-         "width": 42,
-         "height": 20,
-         "visible": true,
-         "locked": false,
-         "opacity": 1,
-         "blendMode": "normal",
-         "rotation": 0,
-         "flipX": false,
-         "flipY": false,
-         "fills": [
-          {
-           "type": "solid",
-           "color": "#1E1E1E",
-           "opacity": 1,
-           "visible": true
-          }
-         ],
+         "fills": [],
          "strokes": [],
          "strokeWeight": 1,
          "strokeAlign": "inside",
@@ -1201,144 +1236,296 @@
          },
          "exports": [],
          "interactions": [],
-         "characters": "Daily",
-         "fontFamily": "Inter",
-         "fontSize": 15,
-         "fontWeight": 400,
-         "italic": false,
-         "lineHeight": {
-          "unit": "auto",
-          "value": 0
+         "clipsContent": true,
+         "cornerRadius": 0,
+         "layoutMode": "none",
+         "itemSpacing": 10,
+         "counterAxisSpacing": 10,
+         "padding": {
+          "t": 10,
+          "r": 10,
+          "b": 10,
+          "l": 10
          },
-         "letterSpacing": {
-          "unit": "px",
-          "value": 0
+         "primaryAxisAlign": "min",
+         "counterAxisAlign": "min",
+         "layoutWrap": false,
+         "layoutGrids": [],
+         "children": [
+          {
+           "id": "mxfsl2mq05co89",
+           "type": "ELLIPSE",
+           "name": "Circle",
+           "x": 0,
+           "y": 2,
+           "width": 20,
+           "height": 20,
+           "visible": true,
+           "locked": false,
+           "opacity": 1,
+           "blendMode": "normal",
+           "rotation": 0,
+           "flipX": false,
+           "flipY": false,
+           "fills": [
+            {
+             "type": "solid",
+             "color": "#FFFFFF",
+             "opacity": 1,
+             "visible": true
+            }
+           ],
+           "strokes": [
+            {
+             "type": "solid",
+             "color": "#2F6BFF",
+             "opacity": 1,
+             "visible": true
+            }
+           ],
+           "strokeWeight": 1.5,
+           "strokeAlign": "inside",
+           "strokeDashes": [],
+           "strokeCap": "none",
+           "strokeJoin": "miter",
+           "effects": [],
+           "constraints": {
+            "h": "left",
+            "v": "top"
+           },
+           "exports": [],
+           "interactions": [],
+           "arc": {
+            "start": 0,
+            "sweep": 360,
+            "inner": 0
+           }
+          },
+          {
+           "id": "mxfsl2mq05cpr2",
+           "type": "ELLIPSE",
+           "name": "Dot",
+           "x": 5,
+           "y": 7,
+           "width": 10,
+           "height": 10,
+           "visible": true,
+           "locked": false,
+           "opacity": 1,
+           "blendMode": "normal",
+           "rotation": 0,
+           "flipX": false,
+           "flipY": false,
+           "fills": [
+            {
+             "type": "solid",
+             "color": "#2F6BFF",
+             "opacity": 1,
+             "visible": true
+            }
+           ],
+           "strokes": [],
+           "strokeWeight": 1,
+           "strokeAlign": "inside",
+           "strokeDashes": [],
+           "strokeCap": "none",
+           "strokeJoin": "miter",
+           "effects": [],
+           "constraints": {
+            "h": "left",
+            "v": "top"
+           },
+           "exports": [],
+           "interactions": [],
+           "arc": {
+            "start": 0,
+            "sweep": 360,
+            "inner": 0
+           },
+           "styleIds": {
+            "fill": "smxfsl2mq05dl4b"
+           }
+          },
+          {
+           "id": "mxfsl2mq05cq8s",
+           "type": "TEXT",
+           "name": "Label",
+           "x": 30,
+           "y": 2,
+           "width": 42,
+           "height": 20,
+           "visible": true,
+           "locked": false,
+           "opacity": 1,
+           "blendMode": "normal",
+           "rotation": 0,
+           "flipX": false,
+           "flipY": false,
+           "fills": [
+            {
+             "type": "solid",
+             "color": "#1E1E1E",
+             "opacity": 1,
+             "visible": true
+            }
+           ],
+           "strokes": [],
+           "strokeWeight": 1,
+           "strokeAlign": "inside",
+           "strokeDashes": [],
+           "strokeCap": "none",
+           "strokeJoin": "miter",
+           "effects": [],
+           "constraints": {
+            "h": "left",
+            "v": "top"
+           },
+           "exports": [],
+           "interactions": [],
+           "characters": "Daily",
+           "fontFamily": "Inter",
+           "fontSize": 15,
+           "fontWeight": 400,
+           "italic": false,
+           "lineHeight": {
+            "unit": "auto",
+            "value": 0
+           },
+           "letterSpacing": {
+            "unit": "px",
+            "value": 0
+           },
+           "paragraphSpacing": 0,
+           "textAlignH": "left",
+           "textAlignV": "top",
+           "textAutoResize": "width",
+           "textDecoration": "none",
+           "textCase": "original",
+           "listStyle": "none",
+           "maxLines": 0,
+           "spans": [],
+           "bound": {
+            "fills.0": "vmxfsl2mq05dzxc"
+           }
+          }
+         ],
+         "description": "",
+         "propertyDefs": {}
+        },
+        {
+         "id": "mxfsl2mq05ee74",
+         "type": "INSTANCE",
+         "name": "Radio 2",
+         "x": 0,
+         "y": 40,
+         "width": 220,
+         "height": 24,
+         "visible": true,
+         "locked": false,
+         "opacity": 1,
+         "blendMode": "normal",
+         "rotation": 0,
+         "flipX": false,
+         "flipY": false,
+         "fills": [],
+         "strokes": [],
+         "strokeWeight": 1,
+         "strokeAlign": "inside",
+         "strokeDashes": [],
+         "strokeCap": "none",
+         "strokeJoin": "miter",
+         "effects": [],
+         "constraints": {
+          "h": "left",
+          "v": "top"
          },
-         "paragraphSpacing": 0,
-         "textAlignH": "left",
-         "textAlignV": "top",
-         "textAutoResize": "width",
-         "textDecoration": "none",
-         "textCase": "original",
-         "listStyle": "none",
-         "maxLines": 0,
-         "spans": [],
-         "bound": {
-          "fills.0": "vmxfqvo0605d97i"
-         }
+         "exports": [],
+         "interactions": [],
+         "mainId": "mxfsl2mq05crcu",
+         "overrides": {
+          "mxfsl2mq05co89": {
+           "strokes": [
+            {
+             "type": "solid",
+             "color": "#8A8F98",
+             "opacity": 1,
+             "visible": true
+            }
+           ]
+          },
+          "mxfsl2mq05cpr2": {
+           "visible": false
+          },
+          "mxfsl2mq05cq8s": {
+           "characters": "Weekly"
+          },
+          "": {
+           "name": "Radio 2"
+          }
+         },
+         "propValues": {}
+        },
+        {
+         "id": "mxfsl2mq05efup",
+         "type": "INSTANCE",
+         "name": "Radio 3",
+         "x": 0,
+         "y": 80,
+         "width": 220,
+         "height": 24,
+         "visible": true,
+         "locked": false,
+         "opacity": 1,
+         "blendMode": "normal",
+         "rotation": 0,
+         "flipX": false,
+         "flipY": false,
+         "fills": [],
+         "strokes": [],
+         "strokeWeight": 1,
+         "strokeAlign": "inside",
+         "strokeDashes": [],
+         "strokeCap": "none",
+         "strokeJoin": "miter",
+         "effects": [],
+         "constraints": {
+          "h": "left",
+          "v": "top"
+         },
+         "exports": [],
+         "interactions": [],
+         "mainId": "mxfsl2mq05crcu",
+         "overrides": {
+          "mxfsl2mq05co89": {
+           "strokes": [
+            {
+             "type": "solid",
+             "color": "#8A8F98",
+             "opacity": 1,
+             "visible": true
+            }
+           ]
+          },
+          "mxfsl2mq05cpr2": {
+           "visible": false
+          },
+          "mxfsl2mq05cq8s": {
+           "characters": "Monthly"
+          },
+          "": {
+           "name": "Radio 3"
+          }
+         },
+         "propValues": {}
         }
        ],
-       "layoutSizingH": "fixed",
-       "layoutSizingV": "fixed",
-       "description": "",
-       "propertyDefs": {}
+       "control": {
+        "kind": "tabs",
+        "value": 0
+       }
       },
       {
-       "id": "mxfqvo0605doef",
-       "type": "INSTANCE",
-       "name": "Radio 2",
-       "x": 544,
-       "y": 314,
-       "width": 220,
-       "height": 24,
-       "visible": true,
-       "locked": false,
-       "opacity": 1,
-       "blendMode": "normal",
-       "rotation": 0,
-       "flipX": false,
-       "flipY": false,
-       "fills": [],
-       "strokes": [],
-       "strokeWeight": 1,
-       "strokeAlign": "inside",
-       "strokeDashes": [],
-       "strokeCap": "none",
-       "strokeJoin": "miter",
-       "effects": [],
-       "constraints": {
-        "h": "left",
-        "v": "top"
-       },
-       "exports": [],
-       "interactions": [],
-       "mainId": "mxfqvo0605byz3",
-       "overrides": {
-        "mxfqvo0605bwjd": {
-         "strokes": [
-          {
-           "type": "solid",
-           "color": "#8A8F98",
-           "opacity": 1,
-           "visible": true
-          }
-         ]
-        },
-        "mxfqvo0605bxc5": {
-         "characters": "Weekly"
-        },
-        "": {
-         "name": "Radio 2"
-        }
-       },
-       "propValues": {},
-       "layoutSizingH": "fixed",
-       "layoutSizingV": "fixed"
-      },
-      {
-       "id": "mxfqvo0605dpvo",
-       "type": "INSTANCE",
-       "name": "Radio 3",
-       "x": 544,
-       "y": 354,
-       "width": 220,
-       "height": 24,
-       "visible": true,
-       "locked": false,
-       "opacity": 1,
-       "blendMode": "normal",
-       "rotation": 0,
-       "flipX": false,
-       "flipY": false,
-       "fills": [],
-       "strokes": [],
-       "strokeWeight": 1,
-       "strokeAlign": "inside",
-       "strokeDashes": [],
-       "strokeCap": "none",
-       "strokeJoin": "miter",
-       "effects": [],
-       "constraints": {
-        "h": "left",
-        "v": "top"
-       },
-       "exports": [],
-       "interactions": [],
-       "mainId": "mxfqvo0605byz3",
-       "overrides": {
-        "mxfqvo0605bwjd": {
-         "strokes": [
-          {
-           "type": "solid",
-           "color": "#8A8F98",
-           "opacity": 1,
-           "visible": true
-          }
-         ]
-        },
-        "mxfqvo0605bxc5": {
-         "characters": "Monthly"
-        },
-        "": {
-         "name": "Radio 3"
-        }
-       },
-       "propValues": {},
-       "layoutSizingH": "fixed",
-       "layoutSizingV": "fixed"
-      },
-      {
-       "id": "mxfqvo0605c858",
+       "id": "mxfsl2mq05d4qk",
        "type": "FRAME",
        "name": "Notifications",
        "x": 544,
@@ -1383,7 +1570,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfqvo0605c5r1",
+         "id": "mxfsl2mq05d1mx",
          "type": "TEXT",
          "name": "Notifications",
          "x": 0,
@@ -1441,11 +1628,11 @@
          "maxLines": 0,
          "spans": [],
          "bound": {
-          "fills.0": "vmxfqvo0605d97i"
+          "fills.0": "vmxfsl2mq05dzxc"
          }
         },
         {
-         "id": "mxfqvo0605c72y",
+         "id": "mxfsl2mq05d3sz",
          "type": "FRAME",
          "name": "Switch",
          "x": 200,
@@ -1497,7 +1684,7 @@
          "layoutGrids": [],
          "children": [
           {
-           "id": "mxfqvo0605c63p",
+           "id": "mxfsl2mq05d2fx",
            "type": "ELLIPSE",
            "name": "Knob",
            "x": 24,
@@ -1539,14 +1726,19 @@
            }
           }
          ],
+         "control": {
+          "kind": "toggle",
+          "onColor": "#2F6BFF",
+          "offColor": "#E3E5E8"
+         },
          "styleIds": {
-          "fill": "smxfqvo0605cva1"
+          "fill": "smxfsl2mq05dl4b"
          }
         }
        ]
       },
       {
-       "id": "mxfqvo0605cc94",
+       "id": "mxfsl2mq05d8lm",
        "type": "FRAME",
        "name": "Dark theme",
        "x": 544,
@@ -1591,7 +1783,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfqvo0605c9l0",
+         "id": "mxfsl2mq05d5xa",
          "type": "TEXT",
          "name": "Dark theme",
          "x": 0,
@@ -1649,11 +1841,11 @@
          "maxLines": 0,
          "spans": [],
          "bound": {
-          "fills.0": "vmxfqvo0605d97i"
+          "fills.0": "vmxfsl2mq05dzxc"
          }
         },
         {
-         "id": "mxfqvo0605cbv5",
+         "id": "mxfsl2mq05d7ug",
          "type": "FRAME",
          "name": "Switch",
          "x": 200,
@@ -1705,7 +1897,7 @@
          "layoutGrids": [],
          "children": [
           {
-           "id": "mxfqvo0605capv",
+           "id": "mxfsl2mq05d6vt",
            "type": "ELLIPSE",
            "name": "Knob",
            "x": 4,
@@ -1746,12 +1938,17 @@
             "inner": 0
            }
           }
-         ]
+         ],
+         "control": {
+          "kind": "toggle",
+          "onColor": "#2F6BFF",
+          "offColor": "#E3E5E8"
+         }
         }
        ]
       },
       {
-       "id": "mxfqvo0605cdgu",
+       "id": "mxfsl2mq05d99q",
        "type": "TEXT",
        "name": "Select",
        "x": 904,
@@ -1809,11 +2006,11 @@
        "maxLines": 0,
        "spans": [],
        "bound": {
-        "fills.0": "vmxfqvo0605d97i"
+        "fills.0": "vmxfsl2mq05dzxc"
        }
       },
       {
-       "id": "mxfqvo0605cih7",
+       "id": "mxfsl2mq05de3w",
        "type": "FRAME",
        "name": "Select",
        "x": 904,
@@ -1872,7 +2069,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfqvo0605cevt",
+         "id": "mxfsl2mq05dahl",
          "type": "TEXT",
          "name": "United Kingdom",
          "x": 14,
@@ -1930,11 +2127,11 @@
          "maxLines": 0,
          "spans": [],
          "bound": {
-          "fills.0": "vmxfqvo0605d97i"
+          "fills.0": "vmxfsl2mq05dzxc"
          }
         },
         {
-         "id": "mxfqvo0605chlq",
+         "id": "mxfsl2mq05ddp2",
          "type": "FRAME",
          "name": "Chevron",
          "x": 264,
@@ -1979,7 +2176,7 @@
          "layoutGrids": [],
          "children": [
           {
-           "id": "mxfqvo0605cf37",
+           "id": "mxfsl2mq05dbel",
            "type": "RECTANGLE",
            "name": "Shape",
            "x": 2.88,
@@ -2017,7 +2214,7 @@
            "cornerRadius": 5.28
           },
           {
-           "id": "mxfqvo0605cgqg",
+           "id": "mxfsl2mq05dc7g",
            "type": "ELLIPSE",
            "name": "Dot",
            "x": 9.120000000000001,
@@ -2060,413 +2257,18 @@
           }
          ]
         }
-       ]
-      },
-      {
-       "id": "mxfqvo0605cpgx",
-       "type": "FRAME",
-       "name": "Options",
-       "x": 904,
-       "y": 176,
-       "width": 300,
-       "height": 152,
-       "visible": true,
-       "locked": false,
-       "opacity": 1,
-       "blendMode": "normal",
-       "rotation": 0,
-       "flipX": false,
-       "flipY": false,
-       "fills": [
-        {
-         "type": "solid",
-         "color": "#FFFFFF",
-         "opacity": 1,
-         "visible": true
-        }
        ],
-       "strokes": [],
-       "strokeWeight": 1,
-       "strokeAlign": "inside",
-       "strokeDashes": [],
-       "strokeCap": "none",
-       "strokeJoin": "miter",
-       "effects": [
-        {
-         "type": "dropShadow",
-         "color": "#000000",
-         "opacity": 0.12,
-         "x": 0,
-         "y": 4,
-         "blur": 16,
-         "spread": 0,
-         "visible": true
-        }
-       ],
-       "constraints": {
-        "h": "left",
-        "v": "top"
-       },
-       "exports": [],
-       "interactions": [],
-       "clipsContent": true,
-       "cornerRadius": 8,
-       "layoutMode": "none",
-       "itemSpacing": 10,
-       "counterAxisSpacing": 10,
-       "padding": {
-        "t": 10,
-        "r": 10,
-        "b": 10,
-        "l": 10
-       },
-       "primaryAxisAlign": "min",
-       "counterAxisAlign": "min",
-       "layoutWrap": false,
-       "layoutGrids": [],
-       "children": [
-        {
-         "id": "mxfqvo0605ckyu",
-         "type": "FRAME",
-         "name": "United Kingdom",
-         "x": 4,
-         "y": 4,
-         "width": 292,
-         "height": 44,
-         "visible": true,
-         "locked": false,
-         "opacity": 1,
-         "blendMode": "normal",
-         "rotation": 0,
-         "flipX": false,
-         "flipY": false,
-         "fills": [
-          {
-           "type": "solid",
-           "color": "#EAF0FF",
-           "opacity": 1,
-           "visible": true
-          }
-         ],
-         "strokes": [],
-         "strokeWeight": 1,
-         "strokeAlign": "inside",
-         "strokeDashes": [],
-         "strokeCap": "none",
-         "strokeJoin": "miter",
-         "effects": [],
-         "constraints": {
-          "h": "left",
-          "v": "top"
-         },
-         "exports": [],
-         "interactions": [],
-         "clipsContent": true,
-         "cornerRadius": 6,
-         "layoutMode": "none",
-         "itemSpacing": 10,
-         "counterAxisSpacing": 10,
-         "padding": {
-          "t": 10,
-          "r": 10,
-          "b": 10,
-          "l": 10
-         },
-         "primaryAxisAlign": "min",
-         "counterAxisAlign": "min",
-         "layoutWrap": false,
-         "layoutGrids": [],
-         "children": [
-          {
-           "id": "mxfqvo0605cj77",
-           "type": "TEXT",
-           "name": "United Kingdom",
-           "x": 12,
-           "y": 12,
-           "width": 118,
-           "height": 20,
-           "visible": true,
-           "locked": false,
-           "opacity": 1,
-           "blendMode": "normal",
-           "rotation": 0,
-           "flipX": false,
-           "flipY": false,
-           "fills": [
-            {
-             "type": "solid",
-             "color": "#2F6BFF",
-             "opacity": 1,
-             "visible": true
-            }
-           ],
-           "strokes": [],
-           "strokeWeight": 1,
-           "strokeAlign": "inside",
-           "strokeDashes": [],
-           "strokeCap": "none",
-           "strokeJoin": "miter",
-           "effects": [],
-           "constraints": {
-            "h": "left",
-            "v": "top"
-           },
-           "exports": [],
-           "interactions": [],
-           "characters": "United Kingdom",
-           "fontFamily": "Inter",
-           "fontSize": 15,
-           "fontWeight": 400,
-           "italic": false,
-           "lineHeight": {
-            "unit": "auto",
-            "value": 0
-           },
-           "letterSpacing": {
-            "unit": "px",
-            "value": 0
-           },
-           "paragraphSpacing": 0,
-           "textAlignH": "left",
-           "textAlignV": "top",
-           "textAutoResize": "width",
-           "textDecoration": "none",
-           "textCase": "original",
-           "listStyle": "none",
-           "maxLines": 0,
-           "spans": []
-          }
-         ]
-        },
-        {
-         "id": "mxfqvo0605cmkd",
-         "type": "FRAME",
-         "name": "Ireland",
-         "x": 4,
-         "y": 52,
-         "width": 292,
-         "height": 44,
-         "visible": true,
-         "locked": false,
-         "opacity": 1,
-         "blendMode": "normal",
-         "rotation": 0,
-         "flipX": false,
-         "flipY": false,
-         "fills": [],
-         "strokes": [],
-         "strokeWeight": 1,
-         "strokeAlign": "inside",
-         "strokeDashes": [],
-         "strokeCap": "none",
-         "strokeJoin": "miter",
-         "effects": [],
-         "constraints": {
-          "h": "left",
-          "v": "top"
-         },
-         "exports": [],
-         "interactions": [],
-         "clipsContent": true,
-         "cornerRadius": 6,
-         "layoutMode": "none",
-         "itemSpacing": 10,
-         "counterAxisSpacing": 10,
-         "padding": {
-          "t": 10,
-          "r": 10,
-          "b": 10,
-          "l": 10
-         },
-         "primaryAxisAlign": "min",
-         "counterAxisAlign": "min",
-         "layoutWrap": false,
-         "layoutGrids": [],
-         "children": [
-          {
-           "id": "mxfqvo0605clvt",
-           "type": "TEXT",
-           "name": "Ireland",
-           "x": 12,
-           "y": 12,
-           "width": 59,
-           "height": 20,
-           "visible": true,
-           "locked": false,
-           "opacity": 1,
-           "blendMode": "normal",
-           "rotation": 0,
-           "flipX": false,
-           "flipY": false,
-           "fills": [
-            {
-             "type": "solid",
-             "color": "#1E1E1E",
-             "opacity": 1,
-             "visible": true
-            }
-           ],
-           "strokes": [],
-           "strokeWeight": 1,
-           "strokeAlign": "inside",
-           "strokeDashes": [],
-           "strokeCap": "none",
-           "strokeJoin": "miter",
-           "effects": [],
-           "constraints": {
-            "h": "left",
-            "v": "top"
-           },
-           "exports": [],
-           "interactions": [],
-           "characters": "Ireland",
-           "fontFamily": "Inter",
-           "fontSize": 15,
-           "fontWeight": 400,
-           "italic": false,
-           "lineHeight": {
-            "unit": "auto",
-            "value": 0
-           },
-           "letterSpacing": {
-            "unit": "px",
-            "value": 0
-           },
-           "paragraphSpacing": 0,
-           "textAlignH": "left",
-           "textAlignV": "top",
-           "textAutoResize": "width",
-           "textDecoration": "none",
-           "textCase": "original",
-           "listStyle": "none",
-           "maxLines": 0,
-           "spans": [],
-           "bound": {
-            "fills.0": "vmxfqvo0605d97i"
-           }
-          }
-         ]
-        },
-        {
-         "id": "mxfqvo0605coqf",
-         "type": "FRAME",
-         "name": "United States",
-         "x": 4,
-         "y": 100,
-         "width": 292,
-         "height": 44,
-         "visible": true,
-         "locked": false,
-         "opacity": 1,
-         "blendMode": "normal",
-         "rotation": 0,
-         "flipX": false,
-         "flipY": false,
-         "fills": [],
-         "strokes": [],
-         "strokeWeight": 1,
-         "strokeAlign": "inside",
-         "strokeDashes": [],
-         "strokeCap": "none",
-         "strokeJoin": "miter",
-         "effects": [],
-         "constraints": {
-          "h": "left",
-          "v": "top"
-         },
-         "exports": [],
-         "interactions": [],
-         "clipsContent": true,
-         "cornerRadius": 6,
-         "layoutMode": "none",
-         "itemSpacing": 10,
-         "counterAxisSpacing": 10,
-         "padding": {
-          "t": 10,
-          "r": 10,
-          "b": 10,
-          "l": 10
-         },
-         "primaryAxisAlign": "min",
-         "counterAxisAlign": "min",
-         "layoutWrap": false,
-         "layoutGrids": [],
-         "children": [
-          {
-           "id": "mxfqvo0605cn6x",
-           "type": "TEXT",
-           "name": "United States",
-           "x": 12,
-           "y": 12,
-           "width": 109,
-           "height": 20,
-           "visible": true,
-           "locked": false,
-           "opacity": 1,
-           "blendMode": "normal",
-           "rotation": 0,
-           "flipX": false,
-           "flipY": false,
-           "fills": [
-            {
-             "type": "solid",
-             "color": "#1E1E1E",
-             "opacity": 1,
-             "visible": true
-            }
-           ],
-           "strokes": [],
-           "strokeWeight": 1,
-           "strokeAlign": "inside",
-           "strokeDashes": [],
-           "strokeCap": "none",
-           "strokeJoin": "miter",
-           "effects": [],
-           "constraints": {
-            "h": "left",
-            "v": "top"
-           },
-           "exports": [],
-           "interactions": [],
-           "characters": "United States",
-           "fontFamily": "Inter",
-           "fontSize": 15,
-           "fontWeight": 400,
-           "italic": false,
-           "lineHeight": {
-            "unit": "auto",
-            "value": 0
-           },
-           "letterSpacing": {
-            "unit": "px",
-            "value": 0
-           },
-           "paragraphSpacing": 0,
-           "textAlignH": "left",
-           "textAlignV": "top",
-           "textAutoResize": "width",
-           "textDecoration": "none",
-           "textCase": "original",
-           "listStyle": "none",
-           "maxLines": 0,
-           "spans": [],
-           "bound": {
-            "fills.0": "vmxfqvo0605d97i"
-           }
-          }
-         ]
-        }
-       ],
-       "styleIds": {
-        "effect": "smxfqvo0605d3k7"
+       "control": {
+        "kind": "dropdown",
+        "options": "United Kingdom, Ireland, United States"
        }
       },
       {
-       "id": "mxfqvo0605cqh3",
+       "id": "mxfsl2mq05df8f",
        "type": "TEXT",
        "name": "Slider",
        "x": 904,
-       "y": 384,
+       "y": 224,
        "width": 81,
        "height": 31,
        "visible": true,
@@ -2520,95 +2322,16 @@
        "maxLines": 0,
        "spans": [],
        "bound": {
-        "fills.0": "vmxfqvo0605d97i"
+        "fills.0": "vmxfsl2mq05dzxc"
        }
       },
       {
-       "id": "mxfqvo0605crc2",
-       "type": "RECTANGLE",
-       "name": "Track",
+       "id": "mxfsl2mq05djtn",
+       "type": "FRAME",
+       "name": "Slider",
        "x": 904,
-       "y": 444,
+       "y": 275,
        "width": 300,
-       "height": 6,
-       "visible": true,
-       "locked": false,
-       "opacity": 1,
-       "blendMode": "normal",
-       "rotation": 0,
-       "flipX": false,
-       "flipY": false,
-       "fills": [
-        {
-         "type": "solid",
-         "color": "#E3E5E8",
-         "opacity": 1,
-         "visible": true
-        }
-       ],
-       "strokes": [],
-       "strokeWeight": 1,
-       "strokeAlign": "inside",
-       "strokeDashes": [],
-       "strokeCap": "none",
-       "strokeJoin": "miter",
-       "effects": [],
-       "constraints": {
-        "h": "left",
-        "v": "top"
-       },
-       "exports": [],
-       "interactions": [],
-       "cornerRadius": 3
-      },
-      {
-       "id": "mxfqvo0605csz3",
-       "type": "RECTANGLE",
-       "name": "Value",
-       "x": 904,
-       "y": 444,
-       "width": 180,
-       "height": 6,
-       "visible": true,
-       "locked": false,
-       "opacity": 1,
-       "blendMode": "normal",
-       "rotation": 0,
-       "flipX": false,
-       "flipY": false,
-       "fills": [
-        {
-         "type": "solid",
-         "color": "#2F6BFF",
-         "opacity": 1,
-         "visible": true
-        }
-       ],
-       "strokes": [],
-       "strokeWeight": 1,
-       "strokeAlign": "inside",
-       "strokeDashes": [],
-       "strokeCap": "none",
-       "strokeJoin": "miter",
-       "effects": [],
-       "constraints": {
-        "h": "left",
-        "v": "top"
-       },
-       "exports": [],
-       "interactions": [],
-       "cornerRadius": 3,
-       "styleIds": {
-        "fill": "smxfqvo0605cva1"
-       }
-      },
-      {
-       "id": "mxfqvo0605ct3i",
-       "type": "ELLIPSE",
-       "name": "Thumb",
-       "x": 1072,
-       "y": 435,
-       "width": 24,
        "height": 24,
        "visible": true,
        "locked": false,
@@ -2617,23 +2340,9 @@
        "rotation": 0,
        "flipX": false,
        "flipY": false,
-       "fills": [
-        {
-         "type": "solid",
-         "color": "#FFFFFF",
-         "opacity": 1,
-         "visible": true
-        }
-       ],
-       "strokes": [
-        {
-         "type": "solid",
-         "color": "#2F6BFF",
-         "opacity": 1,
-         "visible": true
-        }
-       ],
-       "strokeWeight": 2,
+       "fills": [],
+       "strokes": [],
+       "strokeWeight": 1,
        "strokeAlign": "inside",
        "strokeDashes": [],
        "strokeCap": "none",
@@ -2645,23 +2354,170 @@
        },
        "exports": [],
        "interactions": [],
-       "arc": {
-        "start": 0,
-        "sweep": 360,
-        "inner": 0
+       "clipsContent": false,
+       "cornerRadius": 0,
+       "layoutMode": "none",
+       "itemSpacing": 10,
+       "counterAxisSpacing": 10,
+       "padding": {
+        "t": 10,
+        "r": 10,
+        "b": 10,
+        "l": 10
+       },
+       "primaryAxisAlign": "min",
+       "counterAxisAlign": "min",
+       "layoutWrap": false,
+       "layoutGrids": [],
+       "children": [
+        {
+         "id": "mxfsl2mq05dglb",
+         "type": "RECTANGLE",
+         "name": "Track",
+         "x": 0,
+         "y": 9,
+         "width": 300,
+         "height": 6,
+         "visible": true,
+         "locked": false,
+         "opacity": 1,
+         "blendMode": "normal",
+         "rotation": 0,
+         "flipX": false,
+         "flipY": false,
+         "fills": [
+          {
+           "type": "solid",
+           "color": "#E3E5E8",
+           "opacity": 1,
+           "visible": true
+          }
+         ],
+         "strokes": [],
+         "strokeWeight": 1,
+         "strokeAlign": "inside",
+         "strokeDashes": [],
+         "strokeCap": "none",
+         "strokeJoin": "miter",
+         "effects": [],
+         "constraints": {
+          "h": "left",
+          "v": "top"
+         },
+         "exports": [],
+         "interactions": [],
+         "cornerRadius": 3
+        },
+        {
+         "id": "mxfsl2mq05dhdo",
+         "type": "RECTANGLE",
+         "name": "Fill",
+         "x": 0,
+         "y": 9,
+         "width": 180,
+         "height": 6,
+         "visible": true,
+         "locked": false,
+         "opacity": 1,
+         "blendMode": "normal",
+         "rotation": 0,
+         "flipX": false,
+         "flipY": false,
+         "fills": [
+          {
+           "type": "solid",
+           "color": "#2F6BFF",
+           "opacity": 1,
+           "visible": true
+          }
+         ],
+         "strokes": [],
+         "strokeWeight": 1,
+         "strokeAlign": "inside",
+         "strokeDashes": [],
+         "strokeCap": "none",
+         "strokeJoin": "miter",
+         "effects": [],
+         "constraints": {
+          "h": "left",
+          "v": "top"
+         },
+         "exports": [],
+         "interactions": [],
+         "cornerRadius": 3,
+         "styleIds": {
+          "fill": "smxfsl2mq05dl4b"
+         }
+        },
+        {
+         "id": "mxfsl2mq05diu7",
+         "type": "ELLIPSE",
+         "name": "Thumb",
+         "x": 166,
+         "y": 0,
+         "width": 24,
+         "height": 24,
+         "visible": true,
+         "locked": false,
+         "opacity": 1,
+         "blendMode": "normal",
+         "rotation": 0,
+         "flipX": false,
+         "flipY": false,
+         "fills": [
+          {
+           "type": "solid",
+           "color": "#FFFFFF",
+           "opacity": 1,
+           "visible": true
+          }
+         ],
+         "strokes": [
+          {
+           "type": "solid",
+           "color": "#2F6BFF",
+           "opacity": 1,
+           "visible": true
+          }
+         ],
+         "strokeWeight": 2,
+         "strokeAlign": "inside",
+         "strokeDashes": [],
+         "strokeCap": "none",
+         "strokeJoin": "miter",
+         "effects": [],
+         "constraints": {
+          "h": "left",
+          "v": "top"
+         },
+         "exports": [],
+         "interactions": [],
+         "arc": {
+          "start": 0,
+          "sweep": 360,
+          "inner": 0
+         }
+        }
+       ],
+       "control": {
+        "kind": "slider",
+        "min": 0,
+        "max": 100,
+        "step": 1,
+        "value": 60
        }
       }
      ],
      "bound": {
-      "fills.0": "vmxfqvo0605d8fy"
+      "fills.0": "vmxfsl2mq05dyy0"
      }
     }
    ],
    "flows": [
     {
-     "id": "fmxfqvo0605dqwr",
+     "id": "fmxfsl2mq05egzm",
      "name": "Forms",
-     "startId": "mxfqvo0605cus4",
+     "startId": "mxfsl2mq05dk5g",
      "description": ""
     }
    ],
@@ -2674,8 +2530,8 @@
  ],
  "images": {},
  "styles": {
-  "smxfqvo0605cva1": {
-   "id": "smxfqvo0605cva1",
+  "smxfsl2mq05dl4b": {
+   "id": "smxfsl2mq05dl4b",
    "type": "paint",
    "name": "Brand/Primary",
    "description": "",
@@ -2688,8 +2544,8 @@
     }
    ]
   },
-  "smxfqvo0605cw1m": {
-   "id": "smxfqvo0605cw1m",
+  "smxfsl2mq05dmbf": {
+   "id": "smxfsl2mq05dmbf",
    "type": "paint",
    "name": "Brand/Accent",
    "description": "",
@@ -2702,8 +2558,8 @@
     }
    ]
   },
-  "smxfqvo0605cxo6": {
-   "id": "smxfqvo0605cxo6",
+  "smxfsl2mq05dnv8": {
+   "id": "smxfsl2mq05dnv8",
    "type": "paint",
    "name": "Text/Primary",
    "description": "",
@@ -2716,8 +2572,8 @@
     }
    ]
   },
-  "smxfqvo0605cyvu": {
-   "id": "smxfqvo0605cyvu",
+  "smxfsl2mq05dodr": {
+   "id": "smxfsl2mq05dodr",
    "type": "paint",
    "name": "Text/Secondary",
    "description": "",
@@ -2730,8 +2586,8 @@
     }
    ]
   },
-  "smxfqvo0605czhm": {
-   "id": "smxfqvo0605czhm",
+  "smxfsl2mq05dp5z": {
+   "id": "smxfsl2mq05dp5z",
    "type": "paint",
    "name": "Surface/Background",
    "description": "",
@@ -2744,8 +2600,8 @@
     }
    ]
   },
-  "smxfqvo0605d0uj": {
-   "id": "smxfqvo0605d0uj",
+  "smxfsl2mq05dqjc": {
+   "id": "smxfsl2mq05dqjc",
    "type": "text",
    "name": "Heading/H1",
    "description": "",
@@ -2767,8 +2623,8 @@
     "textDecoration": "none"
    }
   },
-  "smxfqvo0605d1g7": {
-   "id": "smxfqvo0605d1g7",
+  "smxfsl2mq05drib": {
+   "id": "smxfsl2mq05drib",
    "type": "text",
    "name": "Heading/H2",
    "description": "",
@@ -2790,8 +2646,8 @@
     "textDecoration": "none"
    }
   },
-  "smxfqvo0605d24b": {
-   "id": "smxfqvo0605d24b",
+  "smxfsl2mq05dsc2": {
+   "id": "smxfsl2mq05dsc2",
    "type": "text",
    "name": "Body/Regular",
    "description": "",
@@ -2813,8 +2669,8 @@
     "textDecoration": "none"
    }
   },
-  "smxfqvo0605d3k7": {
-   "id": "smxfqvo0605d3k7",
+  "smxfsl2mq05dtpa": {
+   "id": "smxfsl2mq05dtpa",
    "type": "effect",
    "name": "Shadow/Card",
    "description": "",
@@ -2831,8 +2687,8 @@
     }
    ]
   },
-  "smxfqvo0605d4tg": {
-   "id": "smxfqvo0605d4tg",
+  "smxfsl2mq05durw": {
+   "id": "smxfsl2mq05durw",
    "type": "grid",
    "name": "Grid/12 columns",
    "description": "",
@@ -2852,101 +2708,101 @@
  "variables": {
   "collections": [
    {
-    "id": "cmxfqvo0605d7qd",
+    "id": "cmxfsl2mq05dxfm",
     "name": "Theme",
     "modes": [
      {
-      "id": "mmxfqvo0605d5cd",
+      "id": "mmxfsl2mq05dvh4",
       "name": "Light"
      },
      {
-      "id": "mmxfqvo0605d6iz",
+      "id": "mmxfsl2mq05dwip",
       "name": "Dark"
      }
     ],
-    "defaultModeId": "mmxfqvo0605d5cd"
+    "defaultModeId": "mmxfsl2mq05dvh4"
    },
    {
-    "id": "cmxfqvo0605dfji",
+    "id": "cmxfsl2mq05e5co",
     "name": "Spacing",
     "modes": [
      {
-      "id": "mmxfqvo0605ddm8",
+      "id": "mmxfsl2mq05e3xy",
       "name": "Mobile"
      },
      {
-      "id": "mmxfqvo0605de6l",
+      "id": "mmxfsl2mq05e4g8",
       "name": "Desktop"
      }
     ],
-    "defaultModeId": "mmxfqvo0605ddm8"
+    "defaultModeId": "mmxfsl2mq05e3xy"
    }
   ],
   "vars": {
-   "vmxfqvo0605d8fy": {
-    "id": "vmxfqvo0605d8fy",
+   "vmxfsl2mq05dyy0": {
+    "id": "vmxfsl2mq05dyy0",
     "name": "color/background",
-    "collectionId": "cmxfqvo0605d7qd",
+    "collectionId": "cmxfsl2mq05dxfm",
     "type": "color",
     "description": "",
     "values": {
-     "mmxfqvo0605d5cd": "#FFFFFF",
-     "mmxfqvo0605d6iz": "#121212"
+     "mmxfsl2mq05dvh4": "#FFFFFF",
+     "mmxfsl2mq05dwip": "#121212"
     }
    },
-   "vmxfqvo0605d97i": {
-    "id": "vmxfqvo0605d97i",
+   "vmxfsl2mq05dzxc": {
+    "id": "vmxfsl2mq05dzxc",
     "name": "color/foreground",
-    "collectionId": "cmxfqvo0605d7qd",
+    "collectionId": "cmxfsl2mq05dxfm",
     "type": "color",
     "description": "",
     "values": {
-     "mmxfqvo0605d5cd": "#1E1E1E",
-     "mmxfqvo0605d6iz": "#F2F2F2"
+     "mmxfsl2mq05dvh4": "#1E1E1E",
+     "mmxfsl2mq05dwip": "#F2F2F2"
     }
    },
-   "vmxfqvo0605dar1": {
-    "id": "vmxfqvo0605dar1",
+   "vmxfsl2mq05e0x6": {
+    "id": "vmxfsl2mq05e0x6",
     "name": "color/primary",
-    "collectionId": "cmxfqvo0605d7qd",
+    "collectionId": "cmxfsl2mq05dxfm",
     "type": "color",
     "description": "",
     "values": {
-     "mmxfqvo0605d5cd": "#2F6BFF",
-     "mmxfqvo0605d6iz": "#2F6BFF"
+     "mmxfsl2mq05dvh4": "#2F6BFF",
+     "mmxfsl2mq05dwip": "#2F6BFF"
     }
    },
-   "vmxfqvo0605dbxn": {
-    "id": "vmxfqvo0605dbxn",
+   "vmxfsl2mq05e1ux": {
+    "id": "vmxfsl2mq05e1ux",
     "name": "radius/card",
-    "collectionId": "cmxfqvo0605d7qd",
+    "collectionId": "cmxfsl2mq05dxfm",
     "type": "number",
     "description": "",
     "values": {
-     "mmxfqvo0605d5cd": 16,
-     "mmxfqvo0605d6iz": 16
+     "mmxfsl2mq05dvh4": 16,
+     "mmxfsl2mq05dwip": 16
     }
    },
-   "vmxfqvo0605dchj": {
-    "id": "vmxfqvo0605dchj",
+   "vmxfsl2mq05e2xq": {
+    "id": "vmxfsl2mq05e2xq",
     "name": "spacing/medium",
-    "collectionId": "cmxfqvo0605d7qd",
+    "collectionId": "cmxfsl2mq05dxfm",
     "type": "number",
     "description": "",
     "values": {
-     "mmxfqvo0605d5cd": 16,
-     "mmxfqvo0605d6iz": 16
+     "mmxfsl2mq05dvh4": 16,
+     "mmxfsl2mq05dwip": 16
     }
    },
-   "vmxfqvo0605dgym": {
-    "id": "vmxfqvo0605dgym",
+   "vmxfsl2mq05e6rd": {
+    "id": "vmxfsl2mq05e6rd",
     "name": "space/page",
-    "collectionId": "cmxfqvo0605dfji",
+    "collectionId": "cmxfsl2mq05e5co",
     "type": "number",
     "description": "",
     "values": {
-     "mmxfqvo0605ddm8": 16,
-     "mmxfqvo0605de6l": 80
+     "mmxfsl2mq05e3xy": 16,
+     "mmxfsl2mq05e4g8": 80
     }
    }
   }
@@ -2955,7 +2811,7 @@
  "versions": [],
  "libraries": [],
  "meta": {
-  "created": "2026-12-09T06:26:07.302Z",
-  "modified": "2026-12-09T06:26:07.303Z"
+  "created": "2026-12-09T07:13:52.274Z",
+  "modified": "2026-12-09T07:13:52.275Z"
  }
 }

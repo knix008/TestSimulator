@@ -98,6 +98,7 @@ export class CanvasView {
           <div class="design-labels"></div>
           <textarea class="text-editor" spellcheck="false" hidden></textarea>
         </div>
+        <nav class="canvas-breadcrumb" hidden></nav>
         <div class="scale-bar" hidden><span class="scale-bar-zoom"></span><span class="scale-bar-line"><i></i></span><span class="scale-bar-length"></span></div>
       </div>
     </div>`;
@@ -123,6 +124,13 @@ export class CanvasView {
     this.markX = this.host.querySelector('.ruler-mark-x');
     this.markY = this.host.querySelector('.ruler-mark-y');
     this.scaleBar = this.host.querySelector('.scale-bar');
+    this.crumbs = this.host.querySelector('.canvas-breadcrumb');
+    this.crumbs.addEventListener('pointerdown', (e) => e.stopPropagation());
+    this.crumbs.addEventListener('click', (e) => {
+      const item = e.target.closest('[data-crumb]');
+      if (item) { const ref = item.dataset.crumb; this.groupEdit = ref ? this.index.get(ref)?._parent?._ref ?? null : null; this.api.select(ref ? [ref] : []); return; }
+      if (e.target.closest('[data-crumb-exit]')) this.leaveGroup();
+    });
     this.scaleBar.addEventListener('pointerdown', (e) => this.dragScaleBar(e));
     this.scaleBar.addEventListener('dblclick', (e) => { e.stopPropagation(); this.api.updateSettings?.({ scaleBarPos: null }, { quiet: true }); this.renderScaleBar(); });
     // The red pointer marks on the rulers follow the mouse everywhere (also while dragging or drawing).
@@ -441,6 +449,10 @@ export class CanvasView {
       out += `<rect x="${Math.min(a.x, b.x)}" y="${Math.min(a.y, b.y)}" width="${Math.abs(b.x - a.x)}" height="${Math.abs(b.y - a.y)}" fill="rgba(13,153,255,0.08)" stroke="${accent}" stroke-width="1"/>`;
     }
     if (this.drawing?.preview) out += this.drawing.preview();
+    // The group being edited: a dashed outline (Esc or the breadcrumb leaves it).
+    const editing = this.groupEdit ? this.index.get(this.groupEdit) : null;
+    if (editing?._box) { const a = this.toScreen(editing._box); out += `<rect class="group-edit-outline" x="${a.x - 3}" y="${a.y - 3}" width="${editing._box.width * this.zoom + 6}" height="${editing._box.height * this.zoom + 6}" fill="none" stroke="#9747FF" stroke-width="1.2" stroke-dasharray="5 4" rx="3"/>`; }
+    this.renderBreadcrumb();
     if (this.measureLine) out += this.measurePreview(this.measureLine.a, this.measureLine.b);
     if (mode === 'prototype') out += this.prototypeOverlay(sel);
     if (this.api.settings().showComments !== false) out += this.commentPins();
@@ -630,6 +642,10 @@ export class CanvasView {
     const chain = [];
     for (let n = this.index.get(deepest); n; n = n._parent) chain.unshift(n);
     let at = 0;
+    if (!context && this.groupEdit) {
+      if (chain.some((n) => n._ref === this.groupEdit)) context = this.groupEdit;
+      else { this.groupEdit = null; this.renderBreadcrumb(); }
+    }
     if (context) {
       const i = chain.findIndex((n) => n._ref === context);
       if (i >= 0 && i < chain.length - 1) at = i + 1;
@@ -1207,6 +1223,35 @@ export class CanvasView {
     window.addEventListener('pointerup', up, true);
   }
 
+  // ───────────────────────── group editing: breadcrumb
+
+  /** The path of the selected layer (page › frame › group › layer); shown while a nested layer is selected. */
+  renderBreadcrumb() {
+    if (!this.crumbs) return;
+    const n = this.selection.length === 1 ? this.index.get(this.selection[0]) : null;
+    const chain = [];
+    for (let at = n; at; at = at._parent) chain.unshift(at);
+    if (!n || (chain.length < 2 && !this.groupEdit)) { if (!this.crumbs.hidden) { this.crumbs.hidden = true; this.crumbs.innerHTML = ''; } return; }
+    const key = `${chain.map((c) => c._ref).join('>')}|${this.groupEdit ?? ''}`;
+    if (this.crumbs.dataset.key === key && !this.crumbs.hidden) return;
+    this.crumbs.dataset.key = key;
+    const t = this.api.t;
+    const items = [`<button class="crumb page" data-crumb="" title="${escapeHtml(t('group.selectNone'))}">${escapeHtml(this.page.name)}</button>`,
+      ...chain.map((c, i) => `<span class="crumb-sep">›</span><button class="crumb ${i === chain.length - 1 ? 'current' : ''} ${c._ref === this.groupEdit ? 'editing' : ''}" data-crumb="${escapeHtml(c._ref)}" title="${escapeHtml(c.name)}">${escapeHtml(c.name)}</button>`)];
+    if (this.groupEdit) items.push(`<button class="crumb-exit" data-crumb-exit title="${escapeHtml(t('group.leaveTip'))}">${escapeHtml(t('group.leave'))}</button>`);
+    this.crumbs.innerHTML = items.join('');
+    this.crumbs.hidden = false;
+  }
+
+  /** Leaves the group being edited: the group itself is selected. */
+  leaveGroup() {
+    const ref = this.groupEdit;
+    this.groupEdit = null;
+    this.api.select(ref ? [ref] : []);
+    this.renderOverlay();
+    return Boolean(ref);
+  }
+
   // ───────────────────────── measure and eraser tools
 
   /** The measure tool: drag a ruler line; its length and angle stay shown until the next click. */
@@ -1474,6 +1519,7 @@ export class CanvasView {
     if (current && (current.children?.length) && deepest) {
       const inner = this.pickRef(deepest, { context: current._ref });
       if (inner && inner !== current._ref) {
+        this.groupEdit = current._ref;
         this.api.select([inner]);
         const n = this.index.get(inner);
         if (n?.type === 'TEXT' && inner === deepest) this.startText(inner);

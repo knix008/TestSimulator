@@ -108,6 +108,9 @@ export const DESIGN_ICONS = {
   logList: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>',
   screenAdd: '<rect x="3" y="2.5" width="10" height="19" rx="2"/><path d="M18 9v6M15 12h6"/>',
   screenDuplicate: '<rect x="3" y="4" width="8" height="16" rx="1.8"/><rect x="13" y="4" width="8" height="16" rx="1.8" stroke-dasharray="2.5 2"/>',
+  controlKind: '<rect x="2.5" y="7" width="19" height="10" rx="5"/><circle cx="16.5" cy="12" r="3"/>',
+  controlSlider: '<path d="M3 12h18"/><circle cx="9" cy="12" r="2.6"/><path d="M3 12h3.4" stroke-width="3"/>',
+  controlTabs: '<path d="M3 20V9h6V5h6v4h6v11z"/><path d="M9 9h6"/>',
   // ── panels and modes
   layersPanel: '<path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5" opacity="0.7"/>',
   assetsPanel: '<rect x="3" y="3" width="8" height="8" rx="1.5"/><path d="M17 3l4 4-4 4-4-4z"/><circle cx="7" cy="17" r="4"/><rect x="13" y="13" width="8" height="8" rx="1.5"/>',

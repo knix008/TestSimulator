@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="684" viewBox="0 0 1280 684" font-family="'Segoe UI', 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', system-ui, sans-serif">
+<defs><marker id="head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/></marker><marker id="tail" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/></marker></defs>
+<rect width="1280" height="684" fill="#FFFFFF"/>
+<text x="32" y="44" font-size="22" font-weight="800" fill="#111827">2. 문서가 그려지기까지 — 저장된 문서 → 펼치기 → 그릴 레이어 → SVG</text>
+<text x="32" y="70" font-size="14" fill="#6B7280">저장된 문서를 그대로 그리지 않습니다. resolve.js가 스타일 · 변수 · 컴포넌트 · 레이아웃을 풀어 복사본을 만들고, 모든 화면이 그 복사본을 그립니다.</text>
+<rect x="32" y="100" width="250" height="64" rx="12" fill="#FDEBF3" stroke="#D6407F" stroke-width="1.6"/>
+<text x="46" y="124" text-anchor="start" font-size="15" font-weight="700" fill="#9D174D">.mapd · .mapdt</text>
+<text x="46" y="142" text-anchor="start" font-size="13" fill="#374151">format.js: 읽기 · 쓰기 · 고치기</text>
+<rect x="32" y="178" width="250" height="64" rx="12" fill="#FDEBF3" stroke="#D6407F" stroke-width="1.6"/>
+<text x="46" y="202" text-anchor="start" font-size="15" font-weight="700" fill="#9D174D">.fig 파일</text>
+<text x="46" y="220" text-anchor="start" font-size="13" fill="#374151">kiwi.js(zstd · deflate) → import-fig.js</text>
+<rect x="32" y="256" width="250" height="64" rx="12" fill="#FDEBF3" stroke="#D6407F" stroke-width="1.6"/>
+<text x="46" y="280" text-anchor="start" font-size="15" font-weight="700" fill="#9D174D">SVG · 그림 · 붙여넣기</text>
+<text x="46" y="298" text-anchor="start" font-size="13" fill="#374151">svgimport.js · files.js</text>
+<rect x="32" y="334" width="250" height="64" rx="12" fill="#FDEBF3" stroke="#D6407F" stroke-width="1.6"/>
+<text x="46" y="358" text-anchor="start" font-size="15" font-weight="700" fill="#9D174D">예제 · 템플릿 · 에셋</text>
+<text x="46" y="376" text-anchor="start" font-size="13" fill="#374151">domain/samples.js · build.js · assets.js</text>
+<path d="M282,132 L330,250" fill="none" stroke="#6B7280" stroke-width="1.8" marker-end="url(#head)"/>
+<path d="M282,210 L330,250" fill="none" stroke="#6B7280" stroke-width="1.8" marker-end="url(#head)"/>
+<path d="M282,288 L330,250" fill="none" stroke="#6B7280" stroke-width="1.8" marker-end="url(#head)"/>
+<path d="M282,366 L330,250" fill="none" stroke="#6B7280" stroke-width="1.8" marker-end="url(#head)"/>
+<rect x="334" y="166" width="250" height="172" rx="12" fill="#F4F5F7" stroke="#9AA1AC" stroke-width="1.6"/>
+<text x="348" y="190" text-anchor="start" font-size="15" font-weight="700" fill="#374151">저장된 문서 (평범한 JSON)</text>
+<text x="348" y="208" text-anchor="start" font-family="'Cascadia Mono', Consolas, 'SF Mono', Menlo, monospace" font-size="12" fill="#9AA1AC">design/model.js</text>
+<text x="348" y="227" text-anchor="start" font-size="13" fill="#374151">pages → 레이어 나무</text>
+<text x="348" y="245" text-anchor="start" font-size="13" fill="#374151">images · styles · variables</text>
+<text x="348" y="263" text-anchor="start" font-size="13" fill="#374151">components · flows · comments</text>
+<text x="348" y="281" text-anchor="start" font-size="13" fill="#374151">versions · libraries</text>
+<text x="348" y="299" text-anchor="start" font-size="13" fill="#374151">레이어: fills · strokes · effects,</text>
+<text x="348" y="317" text-anchor="start" font-size="13" fill="#374151">styleIds · bound · interactions · control</text>
+<path d="M584,250 L632,250" fill="none" stroke="#6B7280" stroke-width="1.8" marker-end="url(#head)"/>
+<rect x="636" y="120" width="300" height="262" rx="12" fill="#F2ECFF" stroke="#7B4DFF" stroke-width="1.6"/>
+<text x="650" y="144" text-anchor="start" font-size="15" font-weight="700" fill="#5B21B6">펼치기 resolve.js</text>
+<text x="650" y="162" text-anchor="start" font-size="13" fill="#374151">1. 스타일 값 넣기 (styles.js)</text>
+<text x="650" y="180" text-anchor="start" font-size="13" fill="#374151">2. 연결된 변수 값 — 모드는 가까운</text>
+<text x="650" y="198" text-anchor="start" font-size="13" fill="#374151">    프레임 → 페이지 → 기본 (variables.js)</text>
+<text x="650" y="216" text-anchor="start" font-size="13" fill="#374151">3. 컴포넌트 속성 값</text>
+<text x="650" y="234" text-anchor="start" font-size="13" fill="#374151">4. 인스턴스를 메인에서 펼치고</text>
+<text x="650" y="252" text-anchor="start" font-size="13" fill="#374151">    덮어쓰기를 얹음 (중첩도 같은 방식)</text>
+<text x="650" y="270" text-anchor="start" font-size="13" fill="#374151">5. 글자 다시 재기 (text.js)</text>
+<text x="650" y="288" text-anchor="start" font-size="13" fill="#374151">6. 자동 레이아웃 · 제약 조건</text>
+<text x="650" y="306" text-anchor="start" font-size="13" fill="#374151">    (layout.js)</text>
+<text x="650" y="324" text-anchor="start" font-size="13" fill="#374151">프로토타입은 실행 중 변수 값 ·</text>
+<text x="650" y="342" text-anchor="start" font-size="13" fill="#374151">바뀐 변형도 넣음</text>
+<path d="M936,250 L984,250" fill="none" stroke="#6B7280" stroke-width="1.8" marker-end="url(#head)"/>
+<rect x="988" y="176" width="260" height="150" rx="12" fill="#F2ECFF" stroke="#7B4DFF" stroke-width="1.6"/>
+<text x="1002" y="200" text-anchor="start" font-size="15" font-weight="700" fill="#5B21B6">그릴 레이어</text>
+<text x="1002" y="218" text-anchor="start" font-family="'Cascadia Mono', Consolas, 'SF Mono', Menlo, monospace" font-size="12" fill="#7B4DFF">resolvePage · resolveSubtree</text>
+<text x="1002" y="237" text-anchor="start" font-size="13" fill="#374151">저장된 문서의 복사본 +</text>
+<text x="1002" y="255" text-anchor="start" font-size="13" fill="#374151">_ref  선택 · 편집 참조</text>
+<text x="1002" y="273" text-anchor="start" font-size="13" fill="#374151">      (인스턴스 안: 인스턴스;레이어)</text>
+<text x="1002" y="291" text-anchor="start" font-size="13" fill="#374151">_box  페이지 위 실제 상자</text>
+<text x="1002" y="309" text-anchor="start" font-size="13" fill="#374151">_parent  부모</text>
+<path d="M1118,326 L1118,400" fill="none" stroke="#6B7280" stroke-width="1.8" marker-end="url(#head)"/>
+<rect x="940" y="404" width="308" height="88" rx="12" fill="#F2ECFF" stroke="#7B4DFF" stroke-width="1.6"/>
+<text x="954" y="428" text-anchor="start" font-size="15" font-weight="700" fill="#5B21B6">render.js → SVG</text>
+<text x="954" y="446" text-anchor="start" font-size="13" fill="#374151">칠(단색 · 그라디언트 · 그림) · 선 · 효과</text>
+<text x="954" y="464" text-anchor="start" font-size="13" fill="#374151">마스크 · 불리언 · 텍스트 · 잘라 내기</text>
+<path d="M1094,492 L1094,540 M147,540 L1135,540" fill="none" stroke="#6B7280" stroke-width="1.8"/>
+<rect x="32" y="590" width="230" height="64" rx="12" fill="#EAF2FF" stroke="#2F6BFF" stroke-width="1.6"/>
+<text x="46" y="614" text-anchor="start" font-size="15" font-weight="700" fill="#1D4ED8">캔버스</text>
+<text x="46" y="632" text-anchor="start" font-size="13" fill="#374151">editor/canvas.js</text>
+<path d="M147,540 L147,586" fill="none" stroke="#6B7280" stroke-width="1.8" marker-end="url(#head)"/>
+<rect x="279" y="590" width="230" height="64" rx="12" fill="#EAF2FF" stroke="#2F6BFF" stroke-width="1.6"/>
+<text x="293" y="614" text-anchor="start" font-size="15" font-weight="700" fill="#1D4ED8">프로토타입 실행기</text>
+<text x="293" y="632" text-anchor="start" font-size="13" fill="#374151">editor/player.js</text>
+<path d="M394,540 L394,586" fill="none" stroke="#6B7280" stroke-width="1.8" marker-end="url(#head)"/>
+<rect x="526" y="590" width="230" height="64" rx="12" fill="#EAF2FF" stroke="#2F6BFF" stroke-width="1.6"/>
+<text x="540" y="614" text-anchor="start" font-size="15" font-weight="700" fill="#1D4ED8">내보내기</text>
+<text x="540" y="632" text-anchor="start" font-size="13" fill="#374151">PNG · JPG · WebP · SVG · PDF</text>
+<path d="M641,540 L641,586" fill="none" stroke="#6B7280" stroke-width="1.8" marker-end="url(#head)"/>
+<rect x="773" y="590" width="230" height="64" rx="12" fill="#EAF2FF" stroke="#2F6BFF" stroke-width="1.6"/>
+<text x="787" y="614" text-anchor="start" font-size="15" font-weight="700" fill="#1D4ED8">인쇄</text>
+<text x="787" y="632" text-anchor="start" font-size="13" fill="#374151">print/ 쪽 배치</text>
+<path d="M888,540 L888,586" fill="none" stroke="#6B7280" stroke-width="1.8" marker-end="url(#head)"/>
+<rect x="1020" y="590" width="230" height="64" rx="12" fill="#EAF2FF" stroke="#2F6BFF" stroke-width="1.6"/>
+<text x="1034" y="614" text-anchor="start" font-size="15" font-weight="700" fill="#1D4ED8">썸네일 · 검사 · 코드</text>
+<text x="1034" y="632" text-anchor="start" font-size="13" fill="#374151">삽입 탭 · checks.js · inspect.js</text>
+<path d="M1135,540 L1135,586" fill="none" stroke="#6B7280" stroke-width="1.8" marker-end="url(#head)"/>
+<rect x="32" y="430" width="250" height="70" rx="12" fill="#EAF2FF" stroke="#2F6BFF" stroke-width="1.6"/>
+<text x="46" y="454" text-anchor="start" font-size="15" font-weight="700" fill="#1D4ED8">사람의 입력</text>
+<text x="46" y="472" text-anchor="start" font-size="13" fill="#374151">포인터 · 키 · 패널 컨트롤 · 메뉴</text>
+<path d="M282,465 L330,465" fill="none" stroke="#6B7280" stroke-width="1.8" marker-end="url(#head)"/>
+<rect x="334" y="422" width="250" height="86" rx="12" fill="#EAF2FF" stroke="#2F6BFF" stroke-width="1.6"/>
+<text x="348" y="446" text-anchor="start" font-size="15" font-weight="700" fill="#1D4ED8">편집 연산</text>
+<text x="348" y="464" text-anchor="start" font-size="13" fill="#374151">ops.js · actions.js</text>
+<text x="348" y="482" text-anchor="start" font-size="13" fill="#374151">change(label, fn) = 실행 취소 한 단계</text>
+<text x="348" y="500" text-anchor="start" font-size="13" fill="#374151">(history.js 스냅샷, 300단계)</text>
+<path d="M459,422 L459,338" fill="none" stroke="#6B7280" stroke-width="1.8" marker-end="url(#head)"/>
+<text x="466" y="392" font-size="12" fill="#6B7280" paint-order="stroke" stroke="#FFFFFF" stroke-width="4" stroke-linejoin="round">문서를 바꿈</text>
+</svg>

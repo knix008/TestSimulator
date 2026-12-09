@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="716" viewBox="0 0 1280 716" font-family="'Segoe UI', 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', system-ui, sans-serif">
+<defs><marker id="head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/></marker><marker id="tail" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/></marker></defs>
+<rect width="1280" height="716" fill="#FFFFFF"/>
+<text x="32" y="44" font-size="22" font-weight="800" fill="#111827">4. 프로토타입 실행기 — 사람이 실제로 눌러 보는 동작</text>
+<text x="32" y="70" font-size="14" fill="#6B7280">프로토타입 탭에서 정한 상호작용과 동작 방식(컨트롤)을 player.js가 실행합니다. 상태는 prototype.js의 순수한 상태 기계가 들고, 그릴 때마다 다시 펼칩니다.</text>
+<rect x="32" y="96" width="360" height="236" rx="12" fill="#EAF2FF" stroke="#2F6BFF" stroke-width="1.6"/>
+<text x="46" y="120" text-anchor="start" font-size="15" font-weight="700" fill="#1D4ED8">편집: 오른쪽 패널 › 프로토타입 탭</text>
+<text x="46" y="138" text-anchor="start" font-size="13" fill="#374151">• 흐름 시작점 · 기기 · 배경</text>
+<text x="46" y="156" text-anchor="start" font-size="13" fill="#374151">• 스크롤(가로 · 세로 · 모두)</text>
+<text x="46" y="174" text-anchor="start" font-size="13" fill="#374151">• 동작 방식 = 컨트롤</text>
+<text x="46" y="192" text-anchor="start" font-size="13" fill="#374151">   입력란 · 켜고 끄기 · 슬라이더 ·</text>
+<text x="46" y="210" text-anchor="start" font-size="13" fill="#374151">   탭 · 드롭다운 (+ 담을 변수)</text>
+<text x="46" y="228" text-anchor="start" font-size="13" fill="#374151">• 상호작용 = 트리거 + 동작 + 전환</text>
+<text x="46" y="246" text-anchor="start" font-size="13" fill="#374151">   트리거 16: 클릭 · 끌기 · 밀기 4방향 ·</text>
+<text x="46" y="264" text-anchor="start" font-size="13" fill="#374151">   키 · 시간이 지나면 · 값이 바뀌면 …</text>
+<text x="46" y="282" text-anchor="start" font-size="13" fill="#374151">   동작 10: 이동 · 뒤로 · 오버레이 ·</text>
+<text x="46" y="300" text-anchor="start" font-size="13" fill="#374151">   변수 설정 · 조건(맞으면/아니면) …</text>
+<path d="M392,214 L440,214" fill="none" stroke="#6B7280" stroke-width="1.8" marker-end="url(#head)"/>
+<text x="398" y="204" font-size="12" fill="#6B7280" paint-order="stroke" stroke="#FFFFFF" stroke-width="4" stroke-linejoin="round">재생</text>
+<rect x="444" y="96" width="380" height="236" rx="12" fill="#FFFFFF" stroke="#C9CED6" stroke-width="1.6"/>
+<text x="458" y="120" text-anchor="start" font-size="15" font-weight="700" fill="#1F2937">사람의 입력 (player.js)</text>
+<text x="458" y="138" text-anchor="start" font-size="13" fill="#374151">클릭 · 두 번 클릭 · 누르고 있기</text>
+<text x="458" y="156" text-anchor="start" font-size="13" fill="#374151">마우스 올리기 · 들어가기 · 나가기</text>
+<text x="458" y="174" text-anchor="start" font-size="13" fill="#374151">끌기 → 스크롤(손가락처럼) / 밀기</text>
+<text x="458" y="192" text-anchor="start" font-size="13" fill="#374151">휠 → 스크롤 프레임</text>
+<text x="458" y="210" text-anchor="start" font-size="13" fill="#374151">키 → keyDown 트리거</text>
+<text x="458" y="228" text-anchor="start" font-size="13" fill="#374151">입력란: 실제 &lt;input&gt;이 글자 레이어 위에</text>
+<text x="458" y="246" text-anchor="start" font-size="13" fill="#374151">슬라이더: 끄는 동안 값이 따라감</text>
+<text x="458" y="264" text-anchor="start" font-size="13" fill="#374151">드롭다운: 화면 안 목록</text>
+<text x="458" y="282" text-anchor="start" font-size="13" fill="#374151">Esc 닫기 · R 처음부터 · Backspace 뒤로</text>
+<path d="M634,332 L634,380" fill="none" stroke="#6B7280" stroke-width="1.8" marker-end="url(#head)"/>
+<rect x="444" y="384" width="380" height="132" rx="12" fill="#F2ECFF" stroke="#7B4DFF" stroke-width="1.6"/>
+<text x="458" y="408" text-anchor="start" font-size="15" font-weight="700" fill="#5B21B6">무엇을 할지</text>
+<text x="458" y="426" text-anchor="start" font-size="13" fill="#374151">컨트롤이면 controls.js</text>
+<text x="458" y="444" text-anchor="start" font-size="13" fill="#374151">  setControlValue → 값 · 변수 · 변형</text>
+<text x="458" y="462" text-anchor="start" font-size="13" fill="#374151">  그리고 "값이 바뀌면" 상호작용</text>
+<text x="458" y="480" text-anchor="start" font-size="13" fill="#374151">아니면 interactionsFor(체인, 트리거)</text>
+<text x="458" y="498" text-anchor="start" font-size="13" fill="#374151">  → 레이어부터 조상까지 찾음</text>
+<path d="M824,450 L872,450" fill="none" stroke="#6B7280" stroke-width="1.8" marker-end="url(#head)"/>
+<rect x="876" y="96" width="372" height="420" rx="12" fill="#F2ECFF" stroke="#7B4DFF" stroke-width="1.6"/>
+<text x="890" y="120" text-anchor="start" font-size="15" font-weight="700" fill="#5B21B6">상태 기계 — prototype.js</text>
+<text x="890" y="138" text-anchor="start" font-size="13" fill="#374151">createPlayer → runActions(상태, 동작)</text>
+<text x="890" y="156" text-anchor="start" font-size="13" fill="#374151"></text>
+<text x="890" y="174" text-anchor="start" font-size="13" fill="#374151">{</text>
+<text x="890" y="192" text-anchor="start" font-size="13" fill="#374151">  screen     지금 화면</text>
+<text x="890" y="210" text-anchor="start" font-size="13" fill="#374151">  history    뒤로 기록</text>
+<text x="890" y="228" text-anchor="start" font-size="13" fill="#374151">  overlays   열린 오버레이 · 위치</text>
+<text x="890" y="246" text-anchor="start" font-size="13" fill="#374151">  runtime    변수 값 (식: {Count} + 1)</text>
+<text x="890" y="264" text-anchor="start" font-size="13" fill="#374151">  variants   바뀐 변형 (인스턴스별)</text>
+<text x="890" y="282" text-anchor="start" font-size="13" fill="#374151">  scroll     스크롤 위치</text>
+<text x="890" y="300" text-anchor="start" font-size="13" fill="#374151">  controls   컨트롤 값</text>
+<text x="890" y="318" text-anchor="start" font-size="13" fill="#374151">  transition 다음 전환</text>
+<text x="890" y="336" text-anchor="start" font-size="13" fill="#374151">}</text>
+<text x="890" y="354" text-anchor="start" font-size="13" fill="#374151"></text>
+<text x="890" y="372" text-anchor="start" font-size="13" fill="#374151">조건 동작은 evaluateExpression</text>
+<text x="890" y="390" text-anchor="start" font-size="13" fill="#374151">(사칙연산 · 비교 · &amp;&amp; || ! · 괄호)</text>
+<path d="M1062,516 L1062,560 L834,560" fill="none" stroke="#6B7280" stroke-width="1.8" marker-end="url(#head)"/>
+<rect x="444" y="548" width="386" height="144" rx="12" fill="#F2ECFF" stroke="#7B4DFF" stroke-width="1.6"/>
+<text x="458" y="572" text-anchor="start" font-size="15" font-weight="700" fill="#5B21B6">다시 그리기</text>
+<text x="458" y="590" text-anchor="start" font-size="13" fill="#374151">resolveSubtree(실행 중 변수 · 변형)</text>
+<text x="458" y="608" text-anchor="start" font-size="13" fill="#374151">→ applyControls (글자 · 손잡이 · 채움 ·</text>
+<text x="458" y="626" text-anchor="start" font-size="13" fill="#374151">   선택된 탭과 패널 · 고른 항목)</text>
+<text x="458" y="644" text-anchor="start" font-size="13" fill="#374151">→ render.js SVG → 기기 틀 안 화면</text>
+<text x="458" y="662" text-anchor="start" font-size="13" fill="#374151">→ 전환 · 스마트 애니메이트(같은 이름</text>
+<text x="458" y="680" text-anchor="start" font-size="13" fill="#374151">   레이어를 두 화면 사이에서 옮김)</text>
+<path d="M444,660 L418,660 L418,300 L442,300" fill="none" stroke="#6B7280" stroke-width="1.8" marker-end="url(#head)"/>
+<text x="348" y="484" font-size="12" fill="#6B7280" paint-order="stroke" stroke="#FFFFFF" stroke-width="4" stroke-linejoin="round">다음 입력</text>
+<rect x="32" y="360" width="240" height="190" rx="12" fill="#F4F5F7" stroke="#9AA1AC" stroke-width="1.6"/>
+<text x="46" y="384" text-anchor="start" font-size="15" font-weight="700" fill="#374151">시간 · 키</text>
+<text x="46" y="402" text-anchor="start" font-size="13" fill="#374151">시간이 지나면(afterDelay):</text>
+<text x="46" y="420" text-anchor="start" font-size="13" fill="#374151">화면이 바뀌면 타이머를</text>
+<text x="46" y="438" text-anchor="start" font-size="13" fill="#374151">다시 잡음</text>
+<text x="46" y="456" text-anchor="start" font-size="13" fill="#374151"></text>
+<text x="46" y="474" text-anchor="start" font-size="13" fill="#374151">키 누르기: 화면 전체에서</text>
+<text x="46" y="492" text-anchor="start" font-size="13" fill="#374151">트리거를 찾음</text>
+<rect x="32" y="572" width="240" height="120" rx="12" fill="#F4F5F7" stroke="#9AA1AC" stroke-width="1.6"/>
+<text x="46" y="596" text-anchor="start" font-size="15" font-weight="700" fill="#374151">확인 (시험)</text>
+<text x="46" y="614" text-anchor="start" font-size="13" fill="#374151">test/unit/design-controls ·</text>
+<text x="46" y="632" text-anchor="start" font-size="13" fill="#374151">design-prototype.test.js</text>
+<text x="46" y="650" text-anchor="start" font-size="13" fill="#374151">+ 실제 창에서 클릭 · 끌기 ·</text>
+<text x="46" y="668" text-anchor="start" font-size="13" fill="#374151">입력으로 확인</text>
+</svg>

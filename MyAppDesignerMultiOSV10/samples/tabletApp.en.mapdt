@@ -1,16 +1,16 @@
 {
  "format": "myappdesigner",
  "version": 1,
- "id": "dmxfqvo2e06pn8f",
+ "id": "dmxfsl2r306qhzp",
  "name": "Tablet app",
  "pages": [
   {
-   "id": "pmxfqvo2e06pp1l",
+   "id": "pmxfsl2r306qj7f",
    "name": "Screens",
    "background": "#F5F5F5",
    "children": [
     {
-     "id": "mxfqvo2e06qdze",
+     "id": "mxfsl2r306r71d",
      "type": "FRAME",
      "name": "Reader",
      "x": 0,
@@ -62,7 +62,7 @@
      "layoutGrids": [],
      "children": [
       {
-       "id": "mxfqvo2e06ptow",
+       "id": "mxfsl2r306qnro",
        "type": "FRAME",
        "name": "Status bar",
        "x": 0,
@@ -107,7 +107,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfqvo2e06pqy6",
+         "id": "mxfsl2r306qkbc",
          "type": "TEXT",
          "name": "Time",
          "x": 24,
@@ -166,7 +166,7 @@
          "spans": []
         },
         {
-         "id": "mxfqvo2e06prpm",
+         "id": "mxfsl2r306ql6y",
          "type": "RECTANGLE",
          "name": "Battery",
          "x": 788,
@@ -204,7 +204,7 @@
          "cornerRadius": 3
         },
         {
-         "id": "mxfqvo2e06psof",
+         "id": "mxfsl2r306qm3p",
          "type": "RECTANGLE",
          "name": "Signal",
          "x": 754,
@@ -244,7 +244,7 @@
        ]
       },
       {
-       "id": "mxfqvo2e06puhl",
+       "id": "mxfsl2r306qorj",
        "type": "TEXT",
        "name": "Library",
        "x": 40,
@@ -303,7 +303,7 @@
        "spans": []
       },
       {
-       "id": "mxfqvo2e06pxy7",
+       "id": "mxfsl2r306qr6l",
        "type": "FRAME",
        "name": "Book 1",
        "x": 40,
@@ -348,7 +348,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfqvo2e06pv14",
+         "id": "mxfsl2r306qpnq",
          "type": "RECTANGLE",
          "name": "Cover",
          "x": 0,
@@ -398,7 +398,7 @@
          "cornerRadius": 12
         },
         {
-         "id": "mxfqvo2e06pw91",
+         "id": "mxfsl2r306qqcs",
          "type": "TEXT",
          "name": "Book 1",
          "x": 0,
@@ -459,7 +459,7 @@
        ]
       },
       {
-       "id": "mxfqvo2e06q0on",
+       "id": "mxfsl2r306qujd",
        "type": "FRAME",
        "name": "Book 2",
        "x": 296,
@@ -504,7 +504,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfqvo2e06pykd",
+         "id": "mxfsl2r306qsvz",
          "type": "RECTANGLE",
          "name": "Cover",
          "x": 0,
@@ -554,7 +554,7 @@
          "cornerRadius": 12
         },
         {
-         "id": "mxfqvo2e06pzt3",
+         "id": "mxfsl2r306qttz",
          "type": "TEXT",
          "name": "Book 2",
          "x": 0,
@@ -615,7 +615,7 @@
        ]
       },
       {
-       "id": "mxfqvo2e06q3dt",
+       "id": "mxfsl2r306qxj6",
        "type": "FRAME",
        "name": "Book 3",
        "x": 552,
@@ -660,7 +660,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfqvo2e06q1ab",
+         "id": "mxfsl2r306qvtn",
          "type": "RECTANGLE",
          "name": "Cover",
          "x": 0,
@@ -710,7 +710,7 @@
          "cornerRadius": 12
         },
         {
-         "id": "mxfqvo2e06q2qz",
+         "id": "mxfsl2r306qwj2",
          "type": "TEXT",
          "name": "Book 3",
          "x": 0,
@@ -771,7 +771,7 @@
        ]
       },
       {
-       "id": "mxfqvo2e06q6de",
+       "id": "mxfsl2r306r01a",
        "type": "FRAME",
        "name": "Book 4",
        "x": 40,
@@ -816,7 +816,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfqvo2e06q4h0",
+         "id": "mxfsl2r306qycy",
          "type": "RECTANGLE",
          "name": "Cover",
          "x": 0,
@@ -866,7 +866,7 @@
          "cornerRadius": 12
         },
         {
-         "id": "mxfqvo2e06q5yv",
+         "id": "mxfsl2r306qzji",
          "type": "TEXT",
          "name": "Book 4",
          "x": 0,
@@ -927,7 +927,7 @@
        ]
       },
       {
-       "id": "mxfqvo2e06q9s6",
+       "id": "mxfsl2r306r39u",
        "type": "FRAME",
        "name": "Book 5",
        "x": 296,
@@ -972,7 +972,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfqvo2e06q7kz",
+         "id": "mxfsl2r306r1fo",
          "type": "RECTANGLE",
          "name": "Cover",
          "x": 0,
@@ -1022,7 +1022,7 @@
          "cornerRadius": 12
         },
         {
-         "id": "mxfqvo2e06q8y4",
+         "id": "mxfsl2r306r255",
          "type": "TEXT",
          "name": "Book 5",
          "x": 0,
@@ -1083,7 +1083,7 @@
        ]
       },
       {
-       "id": "mxfqvo2e06qcs3",
+       "id": "mxfsl2r306r699",
        "type": "FRAME",
        "name": "Book 6",
        "x": 552,
@@ -1128,7 +1128,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfqvo2e06qaid",
+         "id": "mxfsl2r306r4bz",
          "type": "RECTANGLE",
          "name": "Cover",
          "x": 0,
@@ -1178,7 +1178,7 @@
          "cornerRadius": 12
         },
         {
-         "id": "mxfqvo2e06qban",
+         "id": "mxfsl2r306r5il",
          "type": "TEXT",
          "name": "Book 6",
          "x": 0,
@@ -1259,8 +1259,8 @@
  "versions": [],
  "libraries": [],
  "meta": {
-  "created": "2026-12-09T06:26:07.382Z",
-  "modified": "2026-12-09T06:26:07.382Z",
+  "created": "2026-12-09T07:13:52.431Z",
+  "modified": "2026-12-09T07:13:52.431Z",
   "template": true
  }
 }

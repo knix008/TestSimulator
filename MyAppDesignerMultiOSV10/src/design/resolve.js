@@ -14,7 +14,7 @@ import { estimateMeasure } from './text.js';
 /** Fields an override may change (everything visual; never ids, children or the main component link of the root). */
 export const OVERRIDABLE = new Set(['name', 'visible', 'opacity', 'blendMode', 'fills', 'strokes', 'strokeWeight', 'strokeAlign', 'strokeDashes', 'effects', 'cornerRadius', 'cornerRadii',
   'characters', 'fontFamily', 'fontSize', 'fontWeight', 'italic', 'lineHeight', 'letterSpacing', 'textAlignH', 'textAlignV', 'textDecoration', 'textCase', 'spans', 'styleIds', 'bound',
-  'mainId', 'propValues', 'interactions', 'layoutMode', 'itemSpacing', 'padding', 'primaryAxisAlign', 'counterAxisAlign', 'layoutSizingH', 'layoutSizingV', 'width', 'height', 'x', 'y', 'rotation', 'exports', 'isMask', 'clipsContent']);
+  'mainId', 'propValues', 'interactions', 'control', 'layoutMode', 'itemSpacing', 'padding', 'primaryAxisAlign', 'counterAxisAlign', 'layoutSizingH', 'layoutSizingV', 'width', 'height', 'x', 'y', 'rotation', 'exports', 'isMask', 'clipsContent']);
 
 const MAX_DEPTH = 12;
 const TEXT_FIT_KEYS = ['characters', 'fontFamily', 'fontSize', 'fontWeight', 'letterSpacing', 'lineHeight', 'textCase', 'spans', 'styleIds'];
@@ -143,6 +143,7 @@ function resolveInstance(inst, ctx, state) {
   if (rootPatch.opacity !== undefined) sized.opacity = rootPatch.opacity;
   if (rootPatch.visible !== undefined) sized.visible = rootPatch.visible;
   if (inst.interactions?.length) sized.interactions = clone(inst.interactions);
+  if (inst.control) sized.control = clone(inst.control);
   const width = inst.width ?? main.width;
   const height = inst.height ?? main.height;
   if (hasAutoLayout(sized)) {

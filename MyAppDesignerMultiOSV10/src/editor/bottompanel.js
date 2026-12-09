@@ -26,7 +26,7 @@ const LEVEL_LABELS = { error: 'bottom.level.error', warning: 'bottom.level.warni
 const TYPE_ICONS = { color: 'styleColor', number: 'percent', string: 'textLayer', boolean: 'check' };
 
 const empty = (t, key) => `<p class="panel-hint">${icon('info')}<span>${h(t(key))}</span></p>`;
-const row = (cells, attrs = '') => `<tr ${attrs}>${cells.map((c) => `<td>${c}</td>`).join('')}</tr>`;
+const row = (cells, attrs = '') => `<tr ${attrs}>${cells.map((c) => `<td${String(c).startsWith('<button') ? ' class="actions"' : ''}>${c}</td>`).join('')}</tr>`;
 const table = (heads, rows, cls = '') => `<table class="dz-list-table ${cls}"><thead><tr>${heads.map((x) => `<th>${x}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table>`;
 const goto = (ref, pageId) => `data-act="gotoLayer" data-arg="${h(ref)}" data-page="${h(pageId ?? '')}"`;
 const editBtn = (t, act, arg, title = 'bottom.editRight') => `<button class="icon-button" data-act="${act}" data-arg="${h(arg)}" title="${h(t(title))}">${icon('edit', 'icon tiny')}</button>`;

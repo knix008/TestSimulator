@@ -1426,6 +1426,14 @@ button.dz-section-title:hover { background: var(--hover); }
 .dz-player-empty { display: flex; flex-direction: column; align-items: center; gap: 12px; color: #aaa; }
 .dz-player-empty .icon { width: 40px; height: 40px; opacity: 0.5; }
 .dz-player [data-hot] { cursor: pointer; }
+/* Working controls in the player: the field being typed in and a drop-down's list */
+.dz-player .dz-player-input, .dz-player .dz-player-input:focus { position: absolute; z-index: 5; box-sizing: border-box; min-height: 0 !important; margin: 0; padding: 0 !important; border: none !important; border-radius: 0 !important; outline: none !important; box-shadow: none !important; background: transparent !important; caret-color: #0D99FF; appearance: none; } /* over the general input look, which is more specific */
+.dz-player .dz-player-input::placeholder { color: inherit; opacity: 0.45; }
+.dz-player-menu { position: absolute; z-index: 6; display: flex; flex-direction: column; padding: 4px; border-radius: 10px; background: #fff; color: #1d1d1f; box-shadow: 0 8px 28px rgba(0, 0, 0, 0.22), 0 0 0 1px rgba(0, 0, 0, 0.08); font: 14px/1.2 system-ui, sans-serif; }
+.dz-player-menu button { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 12px 0 8px; border: none; border-radius: 6px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; white-space: nowrap; }
+.dz-player-menu button:hover { background: #eef5ff; }
+.dz-player-menu button.selected { font-weight: 600; }
+.dz-player-menu .icon { width: 14px; height: 14px; flex: none; color: #0D99FF; }
 .dz-player .dz-hotspot-flash { fill: rgba(13, 153, 255, 0.25); stroke: #0D99FF; stroke-width: 2; pointer-events: none; }
 
 /* Bottom panel: tabs of lists (changes go to the right panel) */
@@ -1443,8 +1451,8 @@ button.dz-section-title:hover { background: var(--hover); }
 .dz-list-table td { padding: 4px 8px; height: 30px; border-bottom: 1px solid color-mix(in srgb, var(--border) 55%, transparent); vertical-align: middle; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 360px; }
 .dz-list-table td > * { vertical-align: middle; }
 .dz-list-table td .icon.tiny { margin-right: 6px; }
-.dz-list-table td:last-child { text-align: right; }
-.dz-list-table td:last-child .icon-button { display: inline-flex; }
+.dz-list-table td.actions { width: 1%; text-align: right; }
+.dz-list-table td.actions .icon-button { display: inline-flex; }
 .dz-list-table tr[data-act] { cursor: pointer; }
 .dz-list-table tr[data-act]:hover td { background: var(--hover); }
 .dz-list-table code { font-size: 0.92em; }
@@ -1465,3 +1473,18 @@ button.dz-section-title:hover { background: var(--hover); }
 #right-panel .dz-vars { flex-direction: column; }
 #right-panel .dz-var-cols { width: auto; border-right: 0; border-bottom: 1px solid var(--border); }
 #right-panel .dz-var-table { padding: 6px; overflow-x: auto; }
+#right-panel .dz-var-table td:first-child { min-width: 140px; }
+#right-panel .dz-var-table td:first-child input { min-width: 110px; }
+#right-panel .dz-var-color input[type="text"] { width: 76px; min-width: 76px; }
+
+/* Group editing: breadcrumb over the canvas */
+.canvas-breadcrumb { position: absolute; left: 34px; top: 30px; z-index: 6; display: flex; align-items: center; gap: 2px; max-width: calc(100% - 60px); padding: 3px 6px; border: 1px solid var(--border); border-radius: 8px; background: color-mix(in srgb, var(--surface) 92%, transparent); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08); font-size: 12px; overflow: hidden; }
+.canvas-breadcrumb[hidden] { display: none; }
+.canvas-breadcrumb .crumb { flex: 0 1 auto; min-width: 0; max-width: 160px; height: 22px; padding: 0 6px; border: 0; border-radius: 5px; background: none; color: var(--muted); font: inherit; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+.canvas-breadcrumb .crumb:hover { background: var(--hover); color: var(--text); }
+.canvas-breadcrumb .crumb.current { color: var(--text); font-weight: 600; }
+.canvas-breadcrumb .crumb.editing { color: #9747FF; font-weight: 600; }
+.canvas-breadcrumb .crumb-sep { color: var(--muted); }
+.canvas-breadcrumb .crumb-exit { flex: none; margin-left: 6px; height: 22px; padding: 0 8px; border: 1px solid #9747FF; border-radius: 5px; background: color-mix(in srgb, #9747FF 12%, transparent); color: #9747FF; font: inherit; font-weight: 600; cursor: pointer; }
+.dz-group-color { flex: 1; }
+.dz-group-color .dz-swatch-mini { margin: 0 2px 0 0; }

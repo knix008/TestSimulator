@@ -1,16 +1,16 @@
 {
  "format": "myappdesigner",
  "version": 1,
- "id": "dmxfqvnv6032b85",
+ "id": "dmxfsl2d0032qyh",
  "name": "TV 앱",
  "pages": [
   {
-   "id": "pmxfqvnv6032dpd",
+   "id": "pmxfsl2d0032sal",
    "name": "TV",
    "background": "#F5F5F5",
    "children": [
     {
-     "id": "mxfqvnv6032te7",
+     "id": "mxfsl2d00338hl",
      "type": "FRAME",
      "name": "홈",
      "x": 0,
@@ -62,7 +62,7 @@
      "layoutGrids": [],
      "children": [
       {
-       "id": "mxfqvnv6032ewd",
+       "id": "mxfsl2d0032ty9",
        "type": "RECTANGLE",
        "name": "Hero",
        "x": 0,
@@ -112,7 +112,7 @@
        "cornerRadius": 0
       },
       {
-       "id": "mxfqvnv6032fmu",
+       "id": "mxfsl2d0032uyr",
        "type": "TEXT",
        "name": "밤의 도시",
        "x": 96,
@@ -171,7 +171,7 @@
        "spans": []
       },
       {
-       "id": "mxfqvnv6032grz",
+       "id": "mxfsl2d0032vao",
        "type": "TEXT",
        "name": "새 시즌 · 매주 금요일",
        "x": 96,
@@ -230,7 +230,7 @@
        "spans": []
       },
       {
-       "id": "mxfqvnv6032i2a",
+       "id": "mxfsl2d0032xye",
        "type": "FRAME",
        "name": "Play",
        "x": 96,
@@ -282,7 +282,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfqvnv6032hvc",
+         "id": "mxfsl2d0032w9k",
          "type": "TEXT",
          "name": "Label",
          "x": 0,
@@ -345,7 +345,7 @@
        "layoutSizingV": "hug"
       },
       {
-       "id": "mxfqvnv6032sy9",
+       "id": "mxfsl2d00337mm",
        "type": "FRAME",
        "name": "이어 보기",
        "x": 96,
@@ -390,7 +390,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfqvnv6032jjg",
+         "id": "mxfsl2d0032yu8",
          "type": "TEXT",
          "name": "Label",
          "x": 0,
@@ -449,7 +449,7 @@
          "spans": []
         },
         {
-         "id": "mxfqvnv6032l0g",
+         "id": "mxfsl2d003305n",
          "type": "FRAME",
          "name": "밤의 도시",
          "x": 0,
@@ -504,7 +504,7 @@
          "exports": [],
          "interactions": [
           {
-           "id": "imxfqvnv6033332",
+           "id": "imxfsl2d1033i27",
            "trigger": {
             "type": "click",
             "delay": 0,
@@ -513,7 +513,7 @@
            "actions": [
             {
              "type": "navigate",
-             "destinationId": "mxfqvnv60332sp",
+             "destinationId": "mxfsl2d1033hzm",
              "transition": {
               "type": "dissolve",
               "direction": "left",
@@ -542,7 +542,7 @@
          "layoutGrids": [],
          "children": [
           {
-           "id": "mxfqvnv6032k7f",
+           "id": "mxfsl2d0032zcb",
            "type": "TEXT",
            "name": "Title",
            "x": 20,
@@ -603,7 +603,7 @@
          ]
         },
         {
-         "id": "mxfqvnv6032nm5",
+         "id": "mxfsl2d00332rv",
          "type": "FRAME",
          "name": "산으로",
          "x": 430,
@@ -667,7 +667,7 @@
          "layoutGrids": [],
          "children": [
           {
-           "id": "mxfqvnv6032mvh",
+           "id": "mxfsl2d00331sh",
            "type": "TEXT",
            "name": "Title",
            "x": 20,
@@ -728,7 +728,7 @@
          ]
         },
         {
-         "id": "mxfqvnv6032pjp",
+         "id": "mxfsl2d003344f",
          "type": "FRAME",
          "name": "우주 정거장",
          "x": 860,
@@ -792,7 +792,7 @@
          "layoutGrids": [],
          "children": [
           {
-           "id": "mxfqvnv6032o0m",
+           "id": "mxfsl2d003339q",
            "type": "TEXT",
            "name": "Title",
            "x": 20,
@@ -853,7 +853,7 @@
          ]
         },
         {
-         "id": "mxfqvnv6032r6l",
+         "id": "mxfsl2d00336t4",
          "type": "FRAME",
          "name": "요리 여행",
          "x": 1290,
@@ -917,7 +917,7 @@
          "layoutGrids": [],
          "children": [
           {
-           "id": "mxfqvnv6032qmb",
+           "id": "mxfsl2d003355b",
            "type": "TEXT",
            "name": "Title",
            "x": 20,
@@ -982,7 +982,7 @@
      ]
     },
     {
-     "id": "mxfqvnv60332sp",
+     "id": "mxfsl2d1033hzm",
      "type": "FRAME",
      "name": "상세",
      "x": 0,
@@ -1034,7 +1034,7 @@
      "layoutGrids": [],
      "children": [
       {
-       "id": "mxfqvnv6032u51",
+       "id": "mxfsl2d003392g",
        "type": "RECTANGLE",
        "name": "Backdrop",
        "x": 800,
@@ -1084,7 +1084,7 @@
        "cornerRadius": 0
       },
       {
-       "id": "mxfqvnv6032vay",
+       "id": "mxfsl2d0033a1k",
        "type": "TEXT",
        "name": "Back",
        "x": 96,
@@ -1120,7 +1120,7 @@
        "exports": [],
        "interactions": [
         {
-         "id": "imxfqvnv6032w2p",
+         "id": "imxfsl2d1033bey",
          "trigger": {
           "type": "click",
           "delay": 0,
@@ -1164,11 +1164,11 @@
        "maxLines": 0,
        "spans": [],
        "styleIds": {
-        "fill": "smxfqvnv603381o"
+        "fill": "smxfsl2d1033naa"
        }
       },
       {
-       "id": "mxfqvnv6032xra",
+       "id": "mxfsl2d1033c4g",
        "type": "TEXT",
        "name": "밤의 도시",
        "x": 96,
@@ -1227,7 +1227,7 @@
        "spans": []
       },
       {
-       "id": "mxfqvnv6032yiy",
+       "id": "mxfsl2d1033dkp",
        "type": "TEXT",
        "name": "시즌 2 · 8화 · 15세",
        "x": 96,
@@ -1285,11 +1285,11 @@
        "maxLines": 0,
        "spans": [],
        "styleIds": {
-        "fill": "smxfqvnv603381o"
+        "fill": "smxfsl2d1033naa"
        }
       },
       {
-       "id": "mxfqvnv6032zk7",
+       "id": "mxfsl2d1033eap",
        "type": "TEXT",
        "name": "불빛이 꺼지지 않는 도시에서 벌어지는 여덟 개의 밤 이야기.",
        "x": 96,
@@ -1348,7 +1348,7 @@
        "spans": []
       },
       {
-       "id": "mxfqvnv60331ae",
+       "id": "mxfsl2d1033gn7",
        "type": "FRAME",
        "name": "Resume",
        "x": 96,
@@ -1400,7 +1400,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfqvnv60330l7",
+         "id": "mxfsl2d1033fdi",
          "type": "TEXT",
          "name": "Label",
          "x": 0,
@@ -1467,9 +1467,9 @@
    ],
    "flows": [
     {
-     "id": "fmxfqvnv60334nt",
+     "id": "fmxfsl2d1033jaj",
      "name": "둘러보기",
-     "startId": "mxfqvnv6032te7",
+     "startId": "mxfsl2d00338hl",
      "description": ""
     }
    ],
@@ -1482,8 +1482,8 @@
  ],
  "images": {},
  "styles": {
-  "smxfqvnv60335gg": {
-   "id": "smxfqvnv60335gg",
+  "smxfsl2d1033kk0": {
+   "id": "smxfsl2d1033kk0",
    "type": "paint",
    "name": "Brand/Primary",
    "description": "",
@@ -1496,8 +1496,8 @@
     }
    ]
   },
-  "smxfqvnv603368o": {
-   "id": "smxfqvnv603368o",
+  "smxfsl2d1033lrf": {
+   "id": "smxfsl2d1033lrf",
    "type": "paint",
    "name": "Brand/Accent",
    "description": "",
@@ -1510,8 +1510,8 @@
     }
    ]
   },
-  "smxfqvnv60337i2": {
-   "id": "smxfqvnv60337i2",
+  "smxfsl2d1033mo1": {
+   "id": "smxfsl2d1033mo1",
    "type": "paint",
    "name": "Text/Primary",
    "description": "",
@@ -1524,8 +1524,8 @@
     }
    ]
   },
-  "smxfqvnv603381o": {
-   "id": "smxfqvnv603381o",
+  "smxfsl2d1033naa": {
+   "id": "smxfsl2d1033naa",
    "type": "paint",
    "name": "Text/Secondary",
    "description": "",
@@ -1538,8 +1538,8 @@
     }
    ]
   },
-  "smxfqvnv60339cc": {
-   "id": "smxfqvnv60339cc",
+  "smxfsl2d1033oxc": {
+   "id": "smxfsl2d1033oxc",
    "type": "paint",
    "name": "Surface/Background",
    "description": "",
@@ -1552,8 +1552,8 @@
     }
    ]
   },
-  "smxfqvnv6033a0q": {
-   "id": "smxfqvnv6033a0q",
+  "smxfsl2d1033ppm": {
+   "id": "smxfsl2d1033ppm",
    "type": "text",
    "name": "Heading/H1",
    "description": "",
@@ -1575,8 +1575,8 @@
     "textDecoration": "none"
    }
   },
-  "smxfqvnv6033b95": {
-   "id": "smxfqvnv6033b95",
+  "smxfsl2d1033q2m": {
+   "id": "smxfsl2d1033q2m",
    "type": "text",
    "name": "Heading/H2",
    "description": "",
@@ -1598,8 +1598,8 @@
     "textDecoration": "none"
    }
   },
-  "smxfqvnv6033c9p": {
-   "id": "smxfqvnv6033c9p",
+  "smxfsl2d1033r6l": {
+   "id": "smxfsl2d1033r6l",
    "type": "text",
    "name": "Body/Regular",
    "description": "",
@@ -1621,8 +1621,8 @@
     "textDecoration": "none"
    }
   },
-  "smxfqvnv6033dvr": {
-   "id": "smxfqvnv6033dvr",
+  "smxfsl2d1033sge": {
+   "id": "smxfsl2d1033sge",
    "type": "effect",
    "name": "Shadow/Card",
    "description": "",
@@ -1639,8 +1639,8 @@
     }
    ]
   },
-  "smxfqvnv6033eyu": {
-   "id": "smxfqvnv6033eyu",
+  "smxfsl2d1033tzx": {
+   "id": "smxfsl2d1033tzx",
    "type": "grid",
    "name": "Grid/12 columns",
    "description": "",
@@ -1660,101 +1660,101 @@
  "variables": {
   "collections": [
    {
-    "id": "cmxfqvnv6033huh",
+    "id": "cmxfsl2d1033wtj",
     "name": "Theme",
     "modes": [
      {
-      "id": "mmxfqvnv6033ffr",
+      "id": "mmxfsl2d1033usq",
       "name": "Light"
      },
      {
-      "id": "mmxfqvnv6033gxu",
+      "id": "mmxfsl2d1033vmu",
       "name": "Dark"
      }
     ],
-    "defaultModeId": "mmxfqvnv6033ffr"
+    "defaultModeId": "mmxfsl2d1033usq"
    },
    {
-    "id": "cmxfqvnv6033pb7",
+    "id": "cmxfsl2d103444m",
     "name": "Spacing",
     "modes": [
      {
-      "id": "mmxfqvnv6033n5i",
+      "id": "mmxfsl2d10342re",
       "name": "Mobile"
      },
      {
-      "id": "mmxfqvnv6033o8w",
+      "id": "mmxfsl2d10343id",
       "name": "Desktop"
      }
     ],
-    "defaultModeId": "mmxfqvnv6033n5i"
+    "defaultModeId": "mmxfsl2d10342re"
    }
   ],
   "vars": {
-   "vmxfqvnv6033ixr": {
-    "id": "vmxfqvnv6033ixr",
+   "vmxfsl2d1033x0f": {
+    "id": "vmxfsl2d1033x0f",
     "name": "color/background",
-    "collectionId": "cmxfqvnv6033huh",
+    "collectionId": "cmxfsl2d1033wtj",
     "type": "color",
     "description": "",
     "values": {
-     "mmxfqvnv6033ffr": "#FFFFFF",
-     "mmxfqvnv6033gxu": "#121212"
+     "mmxfsl2d1033usq": "#FFFFFF",
+     "mmxfsl2d1033vmu": "#121212"
     }
    },
-   "vmxfqvnv6033jrw": {
-    "id": "vmxfqvnv6033jrw",
+   "vmxfsl2d1033ye6": {
+    "id": "vmxfsl2d1033ye6",
     "name": "color/foreground",
-    "collectionId": "cmxfqvnv6033huh",
+    "collectionId": "cmxfsl2d1033wtj",
     "type": "color",
     "description": "",
     "values": {
-     "mmxfqvnv6033ffr": "#1E1E1E",
-     "mmxfqvnv6033gxu": "#F2F2F2"
+     "mmxfsl2d1033usq": "#1E1E1E",
+     "mmxfsl2d1033vmu": "#F2F2F2"
     }
    },
-   "vmxfqvnv6033k8o": {
-    "id": "vmxfqvnv6033k8o",
+   "vmxfsl2d1033z6t": {
+    "id": "vmxfsl2d1033z6t",
     "name": "color/primary",
-    "collectionId": "cmxfqvnv6033huh",
+    "collectionId": "cmxfsl2d1033wtj",
     "type": "color",
     "description": "",
     "values": {
-     "mmxfqvnv6033ffr": "#E5484D",
-     "mmxfqvnv6033gxu": "#E5484D"
+     "mmxfsl2d1033usq": "#E5484D",
+     "mmxfsl2d1033vmu": "#E5484D"
     }
    },
-   "vmxfqvnv6033lue": {
-    "id": "vmxfqvnv6033lue",
+   "vmxfsl2d10340u1": {
+    "id": "vmxfsl2d10340u1",
     "name": "radius/card",
-    "collectionId": "cmxfqvnv6033huh",
+    "collectionId": "cmxfsl2d1033wtj",
     "type": "number",
     "description": "",
     "values": {
-     "mmxfqvnv6033ffr": 16,
-     "mmxfqvnv6033gxu": 16
+     "mmxfsl2d1033usq": 16,
+     "mmxfsl2d1033vmu": 16
     }
    },
-   "vmxfqvnv6033m1y": {
-    "id": "vmxfqvnv6033m1y",
+   "vmxfsl2d10341a1": {
+    "id": "vmxfsl2d10341a1",
     "name": "spacing/medium",
-    "collectionId": "cmxfqvnv6033huh",
+    "collectionId": "cmxfsl2d1033wtj",
     "type": "number",
     "description": "",
     "values": {
-     "mmxfqvnv6033ffr": 16,
-     "mmxfqvnv6033gxu": 16
+     "mmxfsl2d1033usq": 16,
+     "mmxfsl2d1033vmu": 16
     }
    },
-   "vmxfqvnv6033q6o": {
-    "id": "vmxfqvnv6033q6o",
+   "vmxfsl2d10345k5": {
+    "id": "vmxfsl2d10345k5",
     "name": "space/page",
-    "collectionId": "cmxfqvnv6033pb7",
+    "collectionId": "cmxfsl2d103444m",
     "type": "number",
     "description": "",
     "values": {
-     "mmxfqvnv6033n5i": 16,
-     "mmxfqvnv6033o8w": 80
+     "mmxfsl2d10342re": 16,
+     "mmxfsl2d10343id": 80
     }
    }
   }
@@ -1763,7 +1763,7 @@
  "versions": [],
  "libraries": [],
  "meta": {
-  "created": "2026-12-09T06:26:07.122Z",
-  "modified": "2026-12-09T06:26:07.122Z"
+  "created": "2026-12-09T07:13:51.924Z",
+  "modified": "2026-12-09T07:13:51.925Z"
  }
 }

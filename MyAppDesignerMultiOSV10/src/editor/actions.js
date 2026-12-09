@@ -12,6 +12,7 @@ import { createStyle, styleFromNode, setNodeStyle, detachStyle, deleteStyle, gro
 import { addMode, createCollection, createVariable, deleteVariable, removeMode, resolveVariable, variablesIn } from '../design/variables.js';
 import { addFlow, createInteraction } from '../design/prototype.js';
 import { FOLDED_BY_DEFAULT } from './insertpanel.js';
+import { groupLeaves } from './panels.js';
 import { ASSET_GROUPS } from '../domain/assets.js';
 import { addProperty, removeProperty, bindProperty, propertyOwner, setVariant, swapInstance, addVariant, pushOverridesToMain } from '../design/components.js';
 import { codeFor, htmlFor } from '../design/inspect.js';
@@ -76,6 +77,40 @@ export function evalNumber(text) {
 // ───────────────────────── writing to the selection
 
 /** Sets a field path on every selected layer (stored layers directly, insides of instances as overrides). */
+/** One field of every layer inside the selected groups (right panel › Group contents). */
+function setOnGroupContents(key, value) {
+  const kids = groupLeaves(selNodes());
+  if (!kids?.length || value === null) return;
+  const isText = (n) => n.type === 'TEXT';
+  const isShape = (n) => !isText(n) && n.type !== 'LINE' && n.type !== 'ARROW';
+  const plan = {
+    fill: [isShape, () => ({ fills: [solid(value)] })],
+    stroke: [() => true, (n) => ({ strokes: [solid(value)], strokeWeight: n.strokes?.length ? n.strokeWeight : 1 })],
+    strokeWeight: [(n) => (n.strokes ?? []).length > 0, () => ({ strokeWeight: value })],
+    textColor: [isText, () => ({ fills: [solid(value)] })],
+    fontSize: [isText, () => ({ fontSize: value })],
+    fontFamily: [isText, () => ({ fontFamily: String(value) })],
+    cornerRadius: [(n) => isShape(n) && 'cornerRadius' in n, () => ({ cornerRadius: value })],
+  }[key];
+  if (!plan) return;
+  const [which, patchOf] = plan;
+  // A style the layer uses would hide the new value: the slot is detached.
+  const slot = { fill: 'fill', textColor: 'fill', stroke: 'stroke', strokeWeight: null, fontSize: 'text', fontFamily: 'text', cornerRadius: null }[key];
+  change('op.groupContents', (d) => {
+    for (const n of kids.filter(which)) {
+      const patch = patchOf(n);
+      if (slot && n.styleIds?.[slot]) { const ids = { ...n.styleIds }; delete ids[slot]; patch.styleIds = ids; }
+      // So would a variable bound to the field (fills.0 → colour variable).
+      const fields = Object.keys(patch);
+      const boundKeys = Object.keys(n.bound ?? {}).filter((k) => fields.some((f) => k === f || k.startsWith(`${f}.`)));
+      if (boundKeys.length) { const b = { ...n.bound }; for (const k of boundKeys) delete b[k]; patch.bound = b; }
+      if (splitRef(n._ref).inInstance) { setOverride(d, n._ref, patch); continue; }
+      const node = findNode(d, n._ref);
+      if (node) Object.assign(node, patch);
+    }
+  });
+}
+
 export function setOnSelection(path, value, { label = 'op.property', live = false } = {}) {
   const refs = selRefs();
   if (!refs.length) return;
@@ -226,6 +261,7 @@ export function setFromControl(input, { live = false } = {}) {
     change('op.property', (d) => { const n = findNode(d, selRefs()[0]); if (n) n.description = value; });
     return;
   }
+  if (path.startsWith('children:')) { setOnGroupContents(path.slice(9), value); return; }
   if (path === 'name') { if (String(value).trim()) setOnSelection('name', String(value).trim(), { label: 'op.rename' }); else app.renderRight?.(); return; }
   setOnSelection(path, value, { live });
 }
@@ -459,7 +495,7 @@ const ACT = {
     tab.commit(t('op.pageBackground'), before);
     app.afterChange();
   },
-  openVariables: () => { app.updateSettings({ showBottomPanel: true }); },
+  openVariables: () => app.showRightTab?.('variables'),
   protoBackground: async (arg, el) => {
     const result = await pickPaint(solid(activeTab().page.prototype?.background ?? '#1E1E1E'), { anchor: anchorBelow(el), types: ['solid'], styleType: null });
     if (!result?.paint || result.cancel) return;

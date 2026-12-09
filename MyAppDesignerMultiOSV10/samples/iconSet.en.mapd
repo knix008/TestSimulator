@@ -1,16 +1,16 @@
 {
  "format": "myappdesigner",
  "version": 1,
- "id": "dmxfqvo0g05h3hv",
+ "id": "dmxfsl2n805ht1l",
  "name": "Icon set",
  "pages": [
   {
-   "id": "pmxfqvo0g05h5i3",
+   "id": "pmxfsl2n805hvvj",
    "name": "Icons",
    "background": "#F5F5F5",
    "children": [
     {
-     "id": "mxfqvo0h05zfzp",
+     "id": "mxfsl2na0605hr",
      "type": "FRAME",
      "name": "Icon set",
      "x": 0,
@@ -62,7 +62,7 @@
      "layoutGrids": [],
      "children": [
       {
-       "id": "mxfqvo0g05h6az",
+       "id": "mxfsl2n805hwh3",
        "type": "TEXT",
        "name": "Icon set · 24 px · 2 px stroke",
        "x": 64,
@@ -120,11 +120,11 @@
        "maxLines": 0,
        "spans": [],
        "bound": {
-        "fills.0": "vmxfqvo0h05zuk5"
+        "fills.0": "vmxfsl2na060ko4"
        }
       },
       {
-       "id": "mxfqvo0g05ibg0",
+       "id": "mxfsl2n905j1rt",
        "type": "FRAME",
        "name": "icon/home",
        "x": 64,
@@ -169,7 +169,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfqvo0g05i9zr",
+         "id": "mxfsl2n905iz2c",
          "type": "FRAME",
          "name": "Grid",
          "x": 24,
@@ -221,7 +221,7 @@
          "layoutGrids": [],
          "children": [
           {
-           "id": "mxfqvo0g05i8zl",
+           "id": "mxfsl2n905iy5y",
            "type": "FRAME",
            "name": "Glyph",
            "x": 12,
@@ -266,7 +266,7 @@
            "layoutGrids": [],
            "children": [
             {
-             "id": "mxfqvo0g05h7bj",
+             "id": "mxfsl2n805hxvz",
              "type": "RECTANGLE",
              "name": "Body",
              "x": 5,
@@ -304,7 +304,7 @@
              "cornerRadius": 1
             },
             {
-             "id": "mxfqvo0g05h8v3",
+             "id": "mxfsl2n805hyq5",
              "type": "LINE",
              "name": "Roof L",
              "x": 3,
@@ -342,7 +342,7 @@
              "weight": 2
             },
             {
-             "id": "mxfqvo0g05h922",
+             "id": "mxfsl2n805hzsy",
              "type": "LINE",
              "name": "Roof R",
              "x": 11,
@@ -384,7 +384,7 @@
          ]
         },
         {
-         "id": "mxfqvo0g05iae0",
+         "id": "mxfsl2n905j0mx",
          "type": "TEXT",
          "name": "Name",
          "x": 0,
@@ -445,7 +445,7 @@
        ]
       },
       {
-       "id": "mxfqvo0g05jgx6",
+       "id": "mxfsl2n905k6en",
        "type": "FRAME",
        "name": "icon/search",
        "x": 184,
@@ -490,7 +490,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfqvo0g05jeub",
+         "id": "mxfsl2n905k46w",
          "type": "FRAME",
          "name": "Grid",
          "x": 24,
@@ -542,7 +542,7 @@
          "layoutGrids": [],
          "children": [
           {
-           "id": "mxfqvo0g05jdm7",
+           "id": "mxfsl2n905k3lx",
            "type": "FRAME",
            "name": "Glyph",
            "x": 12,
@@ -587,7 +587,7 @@
            "layoutGrids": [],
            "children": [
             {
-             "id": "mxfqvo0g05ifg3",
+             "id": "mxfsl2n905j5a2",
              "type": "ELLIPSE",
              "name": "Lens",
              "x": 3,
@@ -629,7 +629,7 @@
              }
             },
             {
-             "id": "mxfqvo0g05ig6b",
+             "id": "mxfsl2n905j63m",
              "type": "LINE",
              "name": "Handle",
              "x": 14,
@@ -671,7 +671,7 @@
          ]
         },
         {
-         "id": "mxfqvo0g05jfvz",
+         "id": "mxfsl2n905k5gr",
          "type": "TEXT",
          "name": "Name",
          "x": 0,
@@ -732,7 +732,7 @@
        ]
       },
       {
-       "id": "mxfqvo0g05kl68",
+       "id": "mxfsl2n905lbnb",
        "type": "FRAME",
        "name": "icon/user",
        "x": 304,
@@ -777,7 +777,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfqvo0g05kjtn",
+         "id": "mxfsl2n905l90c",
          "type": "FRAME",
          "name": "Grid",
          "x": 24,
@@ -829,7 +829,7 @@
          "layoutGrids": [],
          "children": [
           {
-           "id": "mxfqvo0g05kipz",
+           "id": "mxfsl2n905l82f",
            "type": "FRAME",
            "name": "Glyph",
            "x": 12,
@@ -874,7 +874,7 @@
            "layoutGrids": [],
            "children": [
             {
-             "id": "mxfqvo0g05jmeq",
+             "id": "mxfsl2n905kcwg",
              "type": "ELLIPSE",
              "name": "Head",
              "x": 8,
@@ -916,7 +916,7 @@
              }
             },
             {
-             "id": "mxfqvo0g05jnxd",
+             "id": "mxfsl2n905kd6h",
              "type": "RECTANGLE",
              "name": "Body",
              "x": 4,
@@ -958,7 +958,7 @@
          ]
         },
         {
-         "id": "mxfqvo0g05kkhu",
+         "id": "mxfsl2n905la46",
          "type": "TEXT",
          "name": "Name",
          "x": 0,
@@ -1019,7 +1019,7 @@
        ]
       },
       {
-       "id": "mxfqvo0g05lq3k",
+       "id": "mxfsl2n905mg7x",
        "type": "FRAME",
        "name": "icon/heart",
        "x": 424,
@@ -1064,7 +1064,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfqvo0g05lov4",
+         "id": "mxfsl2n905mea2",
          "type": "FRAME",
          "name": "Grid",
          "x": 24,
@@ -1116,7 +1116,7 @@
          "layoutGrids": [],
          "children": [
           {
-           "id": "mxfqvo0g05lnji",
+           "id": "mxfsl2n905md83",
            "type": "FRAME",
            "name": "Glyph",
            "x": 12,
@@ -1161,7 +1161,7 @@
            "layoutGrids": [],
            "children": [
             {
-             "id": "mxfqvo0g05ktf6",
+             "id": "mxfsl2n905ljm8",
              "type": "STAR",
              "name": "Heart",
              "x": 3,
@@ -1205,7 +1205,7 @@
          ]
         },
         {
-         "id": "mxfqvo0g05lp8e",
+         "id": "mxfsl2n905mf3c",
          "type": "TEXT",
          "name": "Name",
          "x": 0,
@@ -1266,7 +1266,7 @@
        ]
       },
       {
-       "id": "mxfqvo0h05mvuy",
+       "id": "mxfsl2n905nl47",
        "type": "FRAME",
        "name": "icon/star",
        "x": 544,
@@ -1311,7 +1311,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfqvo0h05mteo",
+         "id": "mxfsl2n905nj5c",
          "type": "FRAME",
          "name": "Grid",
          "x": 24,
@@ -1363,7 +1363,7 @@
          "layoutGrids": [],
          "children": [
           {
-           "id": "mxfqvo0h05ms3n",
+           "id": "mxfsl2n905ni8l",
            "type": "FRAME",
            "name": "Glyph",
            "x": 12,
@@ -1408,7 +1408,7 @@
            "layoutGrids": [],
            "children": [
             {
-             "id": "mxfqvo0g05lzgr",
+             "id": "mxfsl2n905mpnl",
              "type": "STAR",
              "name": "Star",
              "x": 2,
@@ -1452,7 +1452,7 @@
          ]
         },
         {
-         "id": "mxfqvo0h05mutz",
+         "id": "mxfsl2n905nk61",
          "type": "TEXT",
          "name": "Name",
          "x": 0,
@@ -1513,7 +1513,7 @@
        ]
       },
       {
-       "id": "mxfqvo0h05o0vz",
+       "id": "mxfsl2n905oq42",
        "type": "FRAME",
        "name": "icon/bell",
        "x": 664,
@@ -1558,7 +1558,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfqvo0h05nyut",
+         "id": "mxfsl2n905oo56",
          "type": "FRAME",
          "name": "Grid",
          "x": 24,
@@ -1610,7 +1610,7 @@
          "layoutGrids": [],
          "children": [
           {
-           "id": "mxfqvo0h05nxtu",
+           "id": "mxfsl2n905on07",
            "type": "FRAME",
            "name": "Glyph",
            "x": 12,
@@ -1655,7 +1655,7 @@
            "layoutGrids": [],
            "children": [
             {
-             "id": "mxfqvo0h05n5gl",
+             "id": "mxfsl2n905nvyb",
              "type": "RECTANGLE",
              "name": "Bell",
              "x": 5,
@@ -1693,7 +1693,7 @@
              "cornerRadius": 7
             },
             {
-             "id": "mxfqvo0h05n61j",
+             "id": "mxfsl2n905nwj2",
              "type": "LINE",
              "name": "Base",
              "x": 3,
@@ -1731,7 +1731,7 @@
              "weight": 2
             },
             {
-             "id": "mxfqvo0h05n7y5",
+             "id": "mxfsl2n905nxfy",
              "type": "ELLIPSE",
              "name": "Clapper",
              "x": 10,
@@ -1772,7 +1772,7 @@
               "inner": 0
              },
              "styleIds": {
-              "fill": "smxfqvo0h05zg0y"
+              "fill": "smxfsl2na0606jy"
              }
             }
            ]
@@ -1780,7 +1780,7 @@
          ]
         },
         {
-         "id": "mxfqvo0h05nzhi",
+         "id": "mxfsl2n905opu9",
          "type": "TEXT",
          "name": "Name",
          "x": 0,
@@ -1841,7 +1841,7 @@
        ]
       },
       {
-       "id": "mxfqvo0h05p5c0",
+       "id": "mxfsl2n905pv0c",
        "type": "FRAME",
        "name": "icon/mail",
        "x": 784,
@@ -1886,7 +1886,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfqvo0h05p39f",
+         "id": "mxfsl2n905ptsn",
          "type": "FRAME",
          "name": "Grid",
          "x": 24,
@@ -1938,7 +1938,7 @@
          "layoutGrids": [],
          "children": [
           {
-           "id": "mxfqvo0h05p2sa",
+           "id": "mxfsl2n905psj1",
            "type": "FRAME",
            "name": "Glyph",
            "x": 12,
@@ -1983,7 +1983,7 @@
            "layoutGrids": [],
            "children": [
             {
-             "id": "mxfqvo0h05od49",
+             "id": "mxfsl2n905p3pj",
              "type": "RECTANGLE",
              "name": "Envelope",
              "x": 2,
@@ -2021,7 +2021,7 @@
              "cornerRadius": 2
             },
             {
-             "id": "mxfqvo0h05oejl",
+             "id": "mxfsl2n905p4ww",
              "type": "LINE",
              "name": "Flap L",
              "x": 3,
@@ -2059,7 +2059,7 @@
              "weight": 2
             },
             {
-             "id": "mxfqvo0h05of98",
+             "id": "mxfsl2n905p5tq",
              "type": "LINE",
              "name": "Flap R",
              "x": 12,
@@ -2101,7 +2101,7 @@
          ]
         },
         {
-         "id": "mxfqvo0h05p4k9",
+         "id": "mxfsl2n905pu9p",
          "type": "TEXT",
          "name": "Name",
          "x": 0,
@@ -2162,7 +2162,7 @@
        ]
       },
       {
-       "id": "mxfqvo0h05qauc",
+       "id": "mxfsl2n905r0qj",
        "type": "FRAME",
        "name": "icon/camera",
        "x": 904,
@@ -2207,7 +2207,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfqvo0h05q84v",
+         "id": "mxfsl2n905qyv0",
          "type": "FRAME",
          "name": "Grid",
          "x": 24,
@@ -2259,7 +2259,7 @@
          "layoutGrids": [],
          "children": [
           {
-           "id": "mxfqvo0h05q7ds",
+           "id": "mxfsl2n905qxew",
            "type": "FRAME",
            "name": "Glyph",
            "x": 12,
@@ -2304,7 +2304,7 @@
            "layoutGrids": [],
            "children": [
             {
-             "id": "mxfqvo0h05pl25",
+             "id": "mxfsl2n905qbgl",
              "type": "RECTANGLE",
              "name": "Body",
              "x": 2,
@@ -2342,7 +2342,7 @@
              "cornerRadius": 3
             },
             {
-             "id": "mxfqvo0h05pm6y",
+             "id": "mxfsl2n905qcuj",
              "type": "ELLIPSE",
              "name": "Lens",
              "x": 8,
@@ -2388,7 +2388,7 @@
          ]
         },
         {
-         "id": "mxfqvo0h05q98a",
+         "id": "mxfsl2n905qzid",
          "type": "TEXT",
          "name": "Name",
          "x": 0,
@@ -2449,7 +2449,7 @@
        ]
       },
       {
-       "id": "mxfqvo0h05rfwr",
+       "id": "mxfsl2n905s5ol",
        "type": "FRAME",
        "name": "icon/calendar",
        "x": 64,
@@ -2494,7 +2494,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfqvo0h05rds8",
+         "id": "mxfsl2n905s3hi",
          "type": "FRAME",
          "name": "Grid",
          "x": 24,
@@ -2546,7 +2546,7 @@
          "layoutGrids": [],
          "children": [
           {
-           "id": "mxfqvo0h05rcuo",
+           "id": "mxfsl2n905s219",
            "type": "FRAME",
            "name": "Glyph",
            "x": 12,
@@ -2591,7 +2591,7 @@
            "layoutGrids": [],
            "children": [
             {
-             "id": "mxfqvo0h05qspe",
+             "id": "mxfsl2n905rikr",
              "type": "RECTANGLE",
              "name": "Page",
              "x": 3,
@@ -2629,7 +2629,7 @@
              "cornerRadius": 2
             },
             {
-             "id": "mxfqvo0h05qts4",
+             "id": "mxfsl2n905rj3p",
              "type": "LINE",
              "name": "Top",
              "x": 3,
@@ -2667,7 +2667,7 @@
              "weight": 2
             },
             {
-             "id": "mxfqvo0h05qu5p",
+             "id": "mxfsl2n905rkxk",
              "type": "RECTANGLE",
              "name": "Ring L",
              "x": 7,
@@ -2704,11 +2704,11 @@
              "interactions": [],
              "cornerRadius": 0,
              "styleIds": {
-              "fill": "smxfqvo0h05zg0y"
+              "fill": "smxfsl2na0606jy"
              }
             },
             {
-             "id": "mxfqvo0h05qvui",
+             "id": "mxfsl2n905rlj2",
              "type": "RECTANGLE",
              "name": "Ring R",
              "x": 15,
@@ -2745,7 +2745,7 @@
              "interactions": [],
              "cornerRadius": 0,
              "styleIds": {
-              "fill": "smxfqvo0h05zg0y"
+              "fill": "smxfsl2na0606jy"
              }
             }
            ]
@@ -2753,7 +2753,7 @@
          ]
         },
         {
-         "id": "mxfqvo0h05rexe",
+         "id": "mxfsl2n905s4cl",
          "type": "TEXT",
          "name": "Name",
          "x": 0,
@@ -2814,7 +2814,7 @@
        ]
       },
       {
-       "id": "mxfqvo0h05skwm",
+       "id": "mxfsl2n905tatu",
        "type": "FRAME",
        "name": "icon/clock",
        "x": 184,
@@ -2859,7 +2859,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfqvo0h05silr",
+         "id": "mxfsl2n905t8wa",
          "type": "FRAME",
          "name": "Grid",
          "x": 24,
@@ -2911,7 +2911,7 @@
          "layoutGrids": [],
          "children": [
           {
-           "id": "mxfqvo0h05sh9h",
+           "id": "mxfsl2n905t7nv",
            "type": "FRAME",
            "name": "Glyph",
            "x": 12,
@@ -2956,7 +2956,7 @@
            "layoutGrids": [],
            "children": [
             {
-             "id": "mxfqvo0h05s10j",
+             "id": "mxfsl2n905srl2",
              "type": "ELLIPSE",
              "name": "Face",
              "x": 2,
@@ -2998,7 +2998,7 @@
              }
             },
             {
-             "id": "mxfqvo0h05s2v2",
+             "id": "mxfsl2n905ssog",
              "type": "RECTANGLE",
              "name": "Hour",
              "x": 11,
@@ -3035,11 +3035,11 @@
              "interactions": [],
              "cornerRadius": 0,
              "styleIds": {
-              "fill": "smxfqvo0h05zg0y"
+              "fill": "smxfsl2na0606jy"
              }
             },
             {
-             "id": "mxfqvo0h05s3p6",
+             "id": "mxfsl2n905st6f",
              "type": "RECTANGLE",
              "name": "Minute",
              "x": 11,
@@ -3076,7 +3076,7 @@
              "interactions": [],
              "cornerRadius": 0,
              "styleIds": {
-              "fill": "smxfqvo0h05zg0y"
+              "fill": "smxfsl2na0606jy"
              }
             }
            ]
@@ -3084,7 +3084,7 @@
          ]
         },
         {
-         "id": "mxfqvo0h05sj96",
+         "id": "mxfsl2n905t9tt",
          "type": "TEXT",
          "name": "Name",
          "x": 0,
@@ -3145,7 +3145,7 @@
        ]
       },
       {
-       "id": "mxfqvo0h05tplf",
+       "id": "mxfsl2n905ufgc",
        "type": "FRAME",
        "name": "icon/cart",
        "x": 304,
@@ -3190,7 +3190,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfqvo0h05tny6",
+         "id": "mxfsl2n905udiq",
          "type": "FRAME",
          "name": "Grid",
          "x": 24,
@@ -3242,7 +3242,7 @@
          "layoutGrids": [],
          "children": [
           {
-           "id": "mxfqvo0h05tmxw",
+           "id": "mxfsl2n905ucp0",
            "type": "FRAME",
            "name": "Glyph",
            "x": 12,
@@ -3287,7 +3287,7 @@
            "layoutGrids": [],
            "children": [
             {
-             "id": "mxfqvo0h05t9vr",
+             "id": "mxfsl2n905tziv",
              "type": "RECTANGLE",
              "name": "Basket",
              "x": 5,
@@ -3325,7 +3325,7 @@
              "cornerRadius": 2
             },
             {
-             "id": "mxfqvo0h05taka",
+             "id": "mxfsl2n905u0eq",
              "type": "ELLIPSE",
              "name": "Wheel L",
              "x": 7,
@@ -3366,11 +3366,11 @@
               "inner": 0
              },
              "styleIds": {
-              "fill": "smxfqvo0h05zg0y"
+              "fill": "smxfsl2na0606jy"
              }
             },
             {
-             "id": "mxfqvo0h05tb1p",
+             "id": "mxfsl2n905u1yn",
              "type": "ELLIPSE",
              "name": "Wheel R",
              "x": 16,
@@ -3411,7 +3411,7 @@
               "inner": 0
              },
              "styleIds": {
-              "fill": "smxfqvo0h05zg0y"
+              "fill": "smxfsl2na0606jy"
              }
             }
            ]
@@ -3419,7 +3419,7 @@
          ]
         },
         {
-         "id": "mxfqvo0h05to7o",
+         "id": "mxfsl2n905ue75",
          "type": "TEXT",
          "name": "Name",
          "x": 0,
@@ -3480,7 +3480,7 @@
        ]
       },
       {
-       "id": "mxfqvo0h05uumi",
+       "id": "mxfsl2n905vks0",
        "type": "FRAME",
        "name": "icon/gear",
        "x": 424,
@@ -3525,7 +3525,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfqvo0h05usff",
+         "id": "mxfsl2n905vi3n",
          "type": "FRAME",
          "name": "Grid",
          "x": 24,
@@ -3577,7 +3577,7 @@
          "layoutGrids": [],
          "children": [
           {
-           "id": "mxfqvo0h05urou",
+           "id": "mxfsl2n905vhro",
            "type": "FRAME",
            "name": "Glyph",
            "x": 12,
@@ -3622,7 +3622,7 @@
            "layoutGrids": [],
            "children": [
             {
-             "id": "mxfqvo0h05uhkh",
+             "id": "mxfsl2n905v7qj",
              "type": "STAR",
              "name": "Gear",
              "x": 2,
@@ -3662,7 +3662,7 @@
              "cornerRadius": 0
             },
             {
-             "id": "mxfqvo0h05uieg",
+             "id": "mxfsl2n905v8ul",
              "type": "ELLIPSE",
              "name": "Hub",
              "x": 9,
@@ -3708,7 +3708,7 @@
          ]
         },
         {
-         "id": "mxfqvo0h05utu2",
+         "id": "mxfsl2n905vj34",
          "type": "TEXT",
          "name": "Name",
          "x": 0,
@@ -3769,7 +3769,7 @@
        ]
       },
       {
-       "id": "mxfqvo0h05vzec",
+       "id": "mxfsl2n905wp4m",
        "type": "FRAME",
        "name": "icon/lock",
        "x": 544,
@@ -3814,7 +3814,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfqvo0h05vxdt",
+         "id": "mxfsl2n905wnsk",
          "type": "FRAME",
          "name": "Grid",
          "x": 24,
@@ -3866,7 +3866,7 @@
          "layoutGrids": [],
          "children": [
           {
-           "id": "mxfqvo0h05vwn9",
+           "id": "mxfsl2n905wmfj",
            "type": "FRAME",
            "name": "Glyph",
            "x": 12,
@@ -3911,7 +3911,7 @@
            "layoutGrids": [],
            "children": [
             {
-             "id": "mxfqvo0h05vo7a",
+             "id": "mxfsl2n905weer",
              "type": "RECTANGLE",
              "name": "Body",
              "x": 4,
@@ -3949,7 +3949,7 @@
              "cornerRadius": 2
             },
             {
-             "id": "mxfqvo0h05vpvc",
+             "id": "mxfsl2n905wfdx",
              "type": "RECTANGLE",
              "name": "Shackle",
              "x": 7,
@@ -3991,7 +3991,7 @@
          ]
         },
         {
-         "id": "mxfqvo0h05vyga",
+         "id": "mxfsl2n905word",
          "type": "TEXT",
          "name": "Name",
          "x": 0,
@@ -4052,7 +4052,7 @@
        ]
       },
       {
-       "id": "mxfqvo0h05x4hy",
+       "id": "mxfsl2n905xulv",
        "type": "FRAME",
        "name": "icon/map",
        "x": 664,
@@ -4097,7 +4097,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfqvo0h05x2te",
+         "id": "mxfsl2n905xsdt",
          "type": "FRAME",
          "name": "Grid",
          "x": 24,
@@ -4149,7 +4149,7 @@
          "layoutGrids": [],
          "children": [
           {
-           "id": "mxfqvo0h05x1tl",
+           "id": "mxfsl2n905xrll",
            "type": "FRAME",
            "name": "Glyph",
            "x": 12,
@@ -4194,7 +4194,7 @@
            "layoutGrids": [],
            "children": [
             {
-             "id": "mxfqvo0h05wvx4",
+             "id": "mxfsl2n905xlxm",
              "type": "RECTANGLE",
              "name": "Paper",
              "x": 3,
@@ -4232,7 +4232,7 @@
              "cornerRadius": 1
             },
             {
-             "id": "mxfqvo0h05wwzv",
+             "id": "mxfsl2n905xmao",
              "type": "LINE",
              "name": "Fold 1",
              "x": 9,
@@ -4270,7 +4270,7 @@
              "weight": 2
             },
             {
-             "id": "mxfqvo0h05wxlu",
+             "id": "mxfsl2n905xn9i",
              "type": "LINE",
              "name": "Fold 2",
              "x": 15,
@@ -4312,7 +4312,7 @@
          ]
         },
         {
-         "id": "mxfqvo0h05x3ua",
+         "id": "mxfsl2n905xtv4",
          "type": "TEXT",
          "name": "Name",
          "x": 0,
@@ -4373,7 +4373,7 @@
        ]
       },
       {
-       "id": "mxfqvo0h05y96y",
+       "id": "mxfsl2n905yz18",
        "type": "FRAME",
        "name": "icon/play",
        "x": 784,
@@ -4418,7 +4418,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfqvo0h05y76t",
+         "id": "mxfsl2n905yx5e",
          "type": "FRAME",
          "name": "Grid",
          "x": 24,
@@ -4470,7 +4470,7 @@
          "layoutGrids": [],
          "children": [
           {
-           "id": "mxfqvo0h05y61v",
+           "id": "mxfsl2n905ywfx",
            "type": "FRAME",
            "name": "Glyph",
            "x": 12,
@@ -4515,7 +4515,7 @@
            "layoutGrids": [],
            "children": [
             {
-             "id": "mxfqvo0h05y3kl",
+             "id": "mxfsl2n905ytie",
              "type": "STAR",
              "name": "Play",
              "x": 5,
@@ -4559,7 +4559,7 @@
          ]
         },
         {
-         "id": "mxfqvo0h05y894",
+         "id": "mxfsl2n905yyc1",
          "type": "TEXT",
          "name": "Name",
          "x": 0,
@@ -4620,7 +4620,7 @@
        ]
       },
       {
-       "id": "mxfqvo0h05ze9u",
+       "id": "mxfsl2na0604ij",
        "type": "FRAME",
        "name": "icon/plus",
        "x": 904,
@@ -4665,7 +4665,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfqvo0h05zcs0",
+         "id": "mxfsl2na06028c",
          "type": "FRAME",
          "name": "Grid",
          "x": 24,
@@ -4717,7 +4717,7 @@
          "layoutGrids": [],
          "children": [
           {
-           "id": "mxfqvo0h05zb2n",
+           "id": "mxfsl2na06012r",
            "type": "FRAME",
            "name": "Glyph",
            "x": 12,
@@ -4762,7 +4762,7 @@
            "layoutGrids": [],
            "children": [
             {
-             "id": "mxfqvo0h05z91m",
+             "id": "mxfsl2na05zzeh",
              "type": "RECTANGLE",
              "name": "Bar H",
              "x": 4,
@@ -4799,11 +4799,11 @@
              "interactions": [],
              "cornerRadius": 0,
              "styleIds": {
-              "fill": "smxfqvo0h05zg0y"
+              "fill": "smxfsl2na0606jy"
              }
             },
             {
-             "id": "mxfqvo0h05za2b",
+             "id": "mxfsl2na06004t",
              "type": "RECTANGLE",
              "name": "Bar V",
              "x": 11,
@@ -4840,7 +4840,7 @@
              "interactions": [],
              "cornerRadius": 0,
              "styleIds": {
-              "fill": "smxfqvo0h05zg0y"
+              "fill": "smxfsl2na0606jy"
              }
             }
            ]
@@ -4848,7 +4848,7 @@
          ]
         },
         {
-         "id": "mxfqvo0h05zd8s",
+         "id": "mxfsl2na060315",
          "type": "TEXT",
          "name": "Name",
          "x": 0,
@@ -4910,15 +4910,15 @@
       }
      ],
      "bound": {
-      "fills.0": "vmxfqvo0h05ztnc"
+      "fills.0": "vmxfsl2na060j1m"
      }
     }
    ],
    "flows": [
     {
-     "id": "fmxfqvo0h0602f3",
+     "id": "fmxfsl2na060saq",
      "name": "Icons",
-     "startId": "mxfqvo0h05zfzp",
+     "startId": "mxfsl2na0605hr",
      "description": ""
     }
    ],
@@ -4931,8 +4931,8 @@
  ],
  "images": {},
  "styles": {
-  "smxfqvo0h05zg0y": {
-   "id": "smxfqvo0h05zg0y",
+  "smxfsl2na0606jy": {
+   "id": "smxfsl2na0606jy",
    "type": "paint",
    "name": "Brand/Primary",
    "description": "",
@@ -4945,8 +4945,8 @@
     }
    ]
   },
-  "smxfqvo0h05zh9h": {
-   "id": "smxfqvo0h05zh9h",
+  "smxfsl2na06077w": {
+   "id": "smxfsl2na06077w",
    "type": "paint",
    "name": "Brand/Accent",
    "description": "",
@@ -4959,8 +4959,8 @@
     }
    ]
   },
-  "smxfqvo0h05ziyc": {
-   "id": "smxfqvo0h05ziyc",
+  "smxfsl2na0608cz": {
+   "id": "smxfsl2na0608cz",
    "type": "paint",
    "name": "Text/Primary",
    "description": "",
@@ -4973,8 +4973,8 @@
     }
    ]
   },
-  "smxfqvo0h05zj2y": {
-   "id": "smxfqvo0h05zj2y",
+  "smxfsl2na0609s0": {
+   "id": "smxfsl2na0609s0",
    "type": "paint",
    "name": "Text/Secondary",
    "description": "",
@@ -4987,8 +4987,8 @@
     }
    ]
   },
-  "smxfqvo0h05zk78": {
-   "id": "smxfqvo0h05zk78",
+  "smxfsl2na060a7y": {
+   "id": "smxfsl2na060a7y",
    "type": "paint",
    "name": "Surface/Background",
    "description": "",
@@ -5001,8 +5001,8 @@
     }
    ]
   },
-  "smxfqvo0h05zl1g": {
-   "id": "smxfqvo0h05zl1g",
+  "smxfsl2na060bw7": {
+   "id": "smxfsl2na060bw7",
    "type": "text",
    "name": "Heading/H1",
    "description": "",
@@ -5024,8 +5024,8 @@
     "textDecoration": "none"
    }
   },
-  "smxfqvo0h05zmle": {
-   "id": "smxfqvo0h05zmle",
+  "smxfsl2na060cmf": {
+   "id": "smxfsl2na060cmf",
    "type": "text",
    "name": "Heading/H2",
    "description": "",
@@ -5047,8 +5047,8 @@
     "textDecoration": "none"
    }
   },
-  "smxfqvo0h05zn3m": {
-   "id": "smxfqvo0h05zn3m",
+  "smxfsl2na060d4s": {
+   "id": "smxfsl2na060d4s",
    "type": "text",
    "name": "Body/Regular",
    "description": "",
@@ -5070,8 +5070,8 @@
     "textDecoration": "none"
    }
   },
-  "smxfqvo0h05zozk": {
-   "id": "smxfqvo0h05zozk",
+  "smxfsl2na060e9o": {
+   "id": "smxfsl2na060e9o",
    "type": "effect",
    "name": "Shadow/Card",
    "description": "",
@@ -5088,8 +5088,8 @@
     }
    ]
   },
-  "smxfqvo0h05zp3g": {
-   "id": "smxfqvo0h05zp3g",
+  "smxfsl2na060fp7": {
+   "id": "smxfsl2na060fp7",
    "type": "grid",
    "name": "Grid/12 columns",
    "description": "",
@@ -5109,101 +5109,101 @@
  "variables": {
   "collections": [
    {
-    "id": "cmxfqvo0h05zs8i",
+    "id": "cmxfsl2na060i0g",
     "name": "Theme",
     "modes": [
      {
-      "id": "mmxfqvo0h05zqxh",
+      "id": "mmxfsl2na060gqt",
       "name": "Light"
      },
      {
-      "id": "mmxfqvo0h05zr5a",
+      "id": "mmxfsl2na060h64",
       "name": "Dark"
      }
     ],
-    "defaultModeId": "mmxfqvo0h05zqxh"
+    "defaultModeId": "mmxfsl2na060gqt"
    },
    {
-    "id": "cmxfqvo0h0600dc",
+    "id": "cmxfsl2na060q16",
     "name": "Spacing",
     "modes": [
      {
-      "id": "mmxfqvo0h05zy19",
+      "id": "mmxfsl2na060oop",
       "name": "Mobile"
      },
      {
-      "id": "mmxfqvo0h05zzb4",
+      "id": "mmxfsl2na060p98",
       "name": "Desktop"
      }
     ],
-    "defaultModeId": "mmxfqvo0h05zy19"
+    "defaultModeId": "mmxfsl2na060oop"
    }
   ],
   "vars": {
-   "vmxfqvo0h05ztnc": {
-    "id": "vmxfqvo0h05ztnc",
+   "vmxfsl2na060j1m": {
+    "id": "vmxfsl2na060j1m",
     "name": "color/background",
-    "collectionId": "cmxfqvo0h05zs8i",
+    "collectionId": "cmxfsl2na060i0g",
     "type": "color",
     "description": "",
     "values": {
-     "mmxfqvo0h05zqxh": "#FFFFFF",
-     "mmxfqvo0h05zr5a": "#121212"
+     "mmxfsl2na060gqt": "#FFFFFF",
+     "mmxfsl2na060h64": "#121212"
     }
    },
-   "vmxfqvo0h05zuk5": {
-    "id": "vmxfqvo0h05zuk5",
+   "vmxfsl2na060ko4": {
+    "id": "vmxfsl2na060ko4",
     "name": "color/foreground",
-    "collectionId": "cmxfqvo0h05zs8i",
+    "collectionId": "cmxfsl2na060i0g",
     "type": "color",
     "description": "",
     "values": {
-     "mmxfqvo0h05zqxh": "#1E1E1E",
-     "mmxfqvo0h05zr5a": "#F2F2F2"
+     "mmxfsl2na060gqt": "#1E1E1E",
+     "mmxfsl2na060h64": "#F2F2F2"
     }
    },
-   "vmxfqvo0h05zvs4": {
-    "id": "vmxfqvo0h05zvs4",
+   "vmxfsl2na060lmf": {
+    "id": "vmxfsl2na060lmf",
     "name": "color/primary",
-    "collectionId": "cmxfqvo0h05zs8i",
+    "collectionId": "cmxfsl2na060i0g",
     "type": "color",
     "description": "",
     "values": {
-     "mmxfqvo0h05zqxh": "#1E1E1E",
-     "mmxfqvo0h05zr5a": "#1E1E1E"
+     "mmxfsl2na060gqt": "#1E1E1E",
+     "mmxfsl2na060h64": "#1E1E1E"
     }
    },
-   "vmxfqvo0h05zwp6": {
-    "id": "vmxfqvo0h05zwp6",
+   "vmxfsl2na060mtl": {
+    "id": "vmxfsl2na060mtl",
     "name": "radius/card",
-    "collectionId": "cmxfqvo0h05zs8i",
+    "collectionId": "cmxfsl2na060i0g",
     "type": "number",
     "description": "",
     "values": {
-     "mmxfqvo0h05zqxh": 16,
-     "mmxfqvo0h05zr5a": 16
+     "mmxfsl2na060gqt": 16,
+     "mmxfsl2na060h64": 16
     }
    },
-   "vmxfqvo0h05zxel": {
-    "id": "vmxfqvo0h05zxel",
+   "vmxfsl2na060ntg": {
+    "id": "vmxfsl2na060ntg",
     "name": "spacing/medium",
-    "collectionId": "cmxfqvo0h05zs8i",
+    "collectionId": "cmxfsl2na060i0g",
     "type": "number",
     "description": "",
     "values": {
-     "mmxfqvo0h05zqxh": 16,
-     "mmxfqvo0h05zr5a": 16
+     "mmxfsl2na060gqt": 16,
+     "mmxfsl2na060h64": 16
     }
    },
-   "vmxfqvo0h0601ht": {
-    "id": "vmxfqvo0h0601ht",
+   "vmxfsl2na060rj0": {
+    "id": "vmxfsl2na060rj0",
     "name": "space/page",
-    "collectionId": "cmxfqvo0h0600dc",
+    "collectionId": "cmxfsl2na060q16",
     "type": "number",
     "description": "",
     "values": {
-     "mmxfqvo0h05zy19": 16,
-     "mmxfqvo0h05zzb4": 80
+     "mmxfsl2na060oop": 16,
+     "mmxfsl2na060p98": 80
     }
    }
   }
@@ -5212,7 +5212,7 @@
  "versions": [],
  "libraries": [],
  "meta": {
-  "created": "2026-12-09T06:26:07.312Z",
-  "modified": "2026-12-09T06:26:07.314Z"
+  "created": "2026-12-09T07:13:52.292Z",
+  "modified": "2026-12-09T07:13:52.294Z"
  }
 }

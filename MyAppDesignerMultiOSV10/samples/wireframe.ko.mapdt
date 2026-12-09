@@ -1,16 +1,16 @@
 {
  "format": "myappdesigner",
  "version": 1,
- "id": "dmxfqvnvw03axmx",
+ "id": "dmxfsl2dz03bc4g",
  "name": "와이어프레임",
  "pages": [
   {
-   "id": "pmxfqvnvw03azzd",
+   "id": "pmxfsl2dz03bewf",
    "name": "와이어프레임",
    "background": "#F5F5F5",
    "children": [
     {
-     "id": "mxfqvnvw03b70h",
+     "id": "mxfsl2dz03bmje",
      "type": "FRAME",
      "name": "시작",
      "x": 0,
@@ -69,7 +69,7 @@
      "layoutGrids": [],
      "children": [
       {
-       "id": "mxfqvnvw03b0dl",
+       "id": "mxfsl2dz03bfez",
        "type": "RECTANGLE",
        "name": "Header",
        "x": 16,
@@ -114,7 +114,7 @@
        "cornerRadius": 4
       },
       {
-       "id": "mxfqvnvw03b1nc",
+       "id": "mxfsl2dz03bg63",
        "type": "RECTANGLE",
        "name": "Hero",
        "x": 16,
@@ -159,7 +159,7 @@
        "cornerRadius": 4
       },
       {
-       "id": "mxfqvnvw03b25e",
+       "id": "mxfsl2dz03bh9n",
        "type": "RECTANGLE",
        "name": "Row 1",
        "x": 16,
@@ -204,7 +204,7 @@
        "cornerRadius": 4
       },
       {
-       "id": "mxfqvnvw03b3iz",
+       "id": "mxfsl2dz03bi36",
        "type": "RECTANGLE",
        "name": "Row 2",
        "x": 16,
@@ -249,7 +249,7 @@
        "cornerRadius": 4
       },
       {
-       "id": "mxfqvnvw03b43y",
+       "id": "mxfsl2dz03bj9k",
        "type": "RECTANGLE",
        "name": "Row 3",
        "x": 16,
@@ -294,7 +294,7 @@
        "cornerRadius": 4
       },
       {
-       "id": "mxfqvnvw03b5uz",
+       "id": "mxfsl2dz03bk7h",
        "type": "RECTANGLE",
        "name": "Button",
        "x": 16,
@@ -339,7 +339,7 @@
        "cornerRadius": 4
       },
       {
-       "id": "mxfqvnvw03b6hh",
+       "id": "mxfsl2dz03blgb",
        "type": "TEXT",
        "name": "시작",
        "x": 16,
@@ -400,7 +400,7 @@
      ]
     },
     {
-     "id": "mxfqvnvw03bf9i",
+     "id": "mxfsl2dz03bums",
      "type": "FRAME",
      "name": "목록",
      "x": 455,
@@ -459,7 +459,7 @@
      "layoutGrids": [],
      "children": [
       {
-       "id": "mxfqvnvw03b8ix",
+       "id": "mxfsl2dz03bnwz",
        "type": "RECTANGLE",
        "name": "Header",
        "x": 16,
@@ -504,7 +504,7 @@
        "cornerRadius": 4
       },
       {
-       "id": "mxfqvnvw03b97e",
+       "id": "mxfsl2dz03boor",
        "type": "RECTANGLE",
        "name": "Hero",
        "x": 16,
@@ -549,7 +549,7 @@
        "cornerRadius": 4
       },
       {
-       "id": "mxfqvnvw03bagv",
+       "id": "mxfsl2dz03bpl6",
        "type": "RECTANGLE",
        "name": "Row 1",
        "x": 16,
@@ -594,7 +594,7 @@
        "cornerRadius": 4
       },
       {
-       "id": "mxfqvnvw03bby9",
+       "id": "mxfsl2dz03bqxu",
        "type": "RECTANGLE",
        "name": "Row 2",
        "x": 16,
@@ -639,7 +639,7 @@
        "cornerRadius": 4
       },
       {
-       "id": "mxfqvnvw03bc5i",
+       "id": "mxfsl2dz03bry7",
        "type": "RECTANGLE",
        "name": "Row 3",
        "x": 16,
@@ -684,7 +684,7 @@
        "cornerRadius": 4
       },
       {
-       "id": "mxfqvnvw03bdrk",
+       "id": "mxfsl2dz03bs2g",
        "type": "RECTANGLE",
        "name": "Button",
        "x": 16,
@@ -729,7 +729,7 @@
        "cornerRadius": 4
       },
       {
-       "id": "mxfqvnvw03beqx",
+       "id": "mxfsl2dz03btrl",
        "type": "TEXT",
        "name": "목록",
        "x": 16,
@@ -790,7 +790,7 @@
      ]
     },
     {
-     "id": "mxfqvnvw03bna6",
+     "id": "mxfsl2dz03c285",
      "type": "FRAME",
      "name": "상세",
      "x": 910,
@@ -849,7 +849,7 @@
      "layoutGrids": [],
      "children": [
       {
-       "id": "mxfqvnvw03bgop",
+       "id": "mxfsl2dz03bvku",
        "type": "RECTANGLE",
        "name": "Header",
        "x": 16,
@@ -894,7 +894,7 @@
        "cornerRadius": 4
       },
       {
-       "id": "mxfqvnvw03bhnl",
+       "id": "mxfsl2dz03bwyz",
        "type": "RECTANGLE",
        "name": "Hero",
        "x": 16,
@@ -939,7 +939,7 @@
        "cornerRadius": 4
       },
       {
-       "id": "mxfqvnvw03biyf",
+       "id": "mxfsl2dz03bxue",
        "type": "RECTANGLE",
        "name": "Row 1",
        "x": 16,
@@ -984,7 +984,7 @@
        "cornerRadius": 4
       },
       {
-       "id": "mxfqvnvw03bj4r",
+       "id": "mxfsl2dz03byrj",
        "type": "RECTANGLE",
        "name": "Row 2",
        "x": 16,
@@ -1029,7 +1029,7 @@
        "cornerRadius": 4
       },
       {
-       "id": "mxfqvnvw03bkdb",
+       "id": "mxfsl2dz03bzkl",
        "type": "RECTANGLE",
        "name": "Row 3",
        "x": 16,
@@ -1074,7 +1074,7 @@
        "cornerRadius": 4
       },
       {
-       "id": "mxfqvnvw03bl4m",
+       "id": "mxfsl2dz03c0pe",
        "type": "RECTANGLE",
        "name": "Button",
        "x": 16,
@@ -1119,7 +1119,7 @@
        "cornerRadius": 4
       },
       {
-       "id": "mxfqvnvw03bm8g",
+       "id": "mxfsl2dz03c1em",
        "type": "TEXT",
        "name": "상세",
        "x": 16,
@@ -1198,8 +1198,8 @@
  "versions": [],
  "libraries": [],
  "meta": {
-  "created": "2026-12-09T06:26:07.148Z",
-  "modified": "2026-12-09T06:26:07.148Z",
+  "created": "2026-12-09T07:13:51.959Z",
+  "modified": "2026-12-09T07:13:51.959Z",
   "template": true
  }
 }

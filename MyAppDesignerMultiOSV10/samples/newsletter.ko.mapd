@@ -1,16 +1,16 @@
 {
  "format": "myappdesigner",
  "version": 1,
- "id": "dmxfqvnuw02ya45",
+ "id": "dmxfsl25m02ypw3",
  "name": "뉴스레터",
  "pages": [
   {
-   "id": "pmxfqvnuw02yc0v",
+   "id": "pmxfsl25m02yry3",
    "name": "메일",
    "background": "#F5F5F5",
    "children": [
     {
-     "id": "mxfqvnuw02z6wn",
+     "id": "mxfsl25m02zlgl",
      "type": "FRAME",
      "name": "뉴스레터",
      "x": 0,
@@ -62,7 +62,7 @@
      "layoutGrids": [],
      "children": [
       {
-       "id": "mxfqvnuw02yfmt",
+       "id": "mxfsl25m02yu4y",
        "type": "FRAME",
        "name": "머리",
        "x": 0,
@@ -114,7 +114,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfqvnuw02ydmh",
+         "id": "mxfsl25m02ys4h",
          "type": "TEXT",
          "name": "Weekly Studio",
          "x": 40,
@@ -172,11 +172,11 @@
          "maxLines": 0,
          "spans": [],
          "bound": {
-          "fills.0": "vmxfqvnuw02zly5"
+          "fills.0": "vmxfsl25m03003h"
          }
         },
         {
-         "id": "mxfqvnuw02yeq1",
+         "id": "mxfsl25m02ytog",
          "type": "TEXT",
          "name": "12월 2주",
          "x": 450,
@@ -234,13 +234,13 @@
          "maxLines": 0,
          "spans": [],
          "styleIds": {
-          "fill": "smxfqvnuw02za8m"
+          "fill": "smxfsl25m02zpwt"
          }
         }
        ]
       },
       {
-       "id": "mxfqvnuw02yljp",
+       "id": "mxfsl25m02z0wp",
        "type": "FRAME",
        "name": "대표 이야기",
        "x": 0,
@@ -292,7 +292,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfqvnuw02ygaq",
+         "id": "mxfsl25m02yvdb",
          "type": "RECTANGLE",
          "name": "Hero",
          "x": 40,
@@ -342,7 +342,7 @@
          "cornerRadius": 14
         },
         {
-         "id": "mxfqvnuw02yhnk",
+         "id": "mxfsl25m02ywil",
          "type": "TEXT",
          "name": "올해의 디자인 트렌드 다섯 가지",
          "x": 40,
@@ -400,11 +400,11 @@
          "maxLines": 0,
          "spans": [],
          "bound": {
-          "fills.0": "vmxfqvnuw02zly5"
+          "fills.0": "vmxfsl25m03003h"
          }
         },
         {
-         "id": "mxfqvnuw02yihh",
+         "id": "mxfsl25m02yxyo",
          "type": "TEXT",
          "name": "부드러운 3D, 굵은 글꼴, 그리고 다시 돌아온 그라데이션까지.",
          "x": 40,
@@ -462,11 +462,11 @@
          "maxLines": 0,
          "spans": [],
          "styleIds": {
-          "text": "smxfqvnuw02zecx"
+          "text": "smxfsl25m02zt7j"
          }
         },
         {
-         "id": "mxfqvnuw02yky5",
+         "id": "mxfsl25m02yzqb",
          "type": "FRAME",
          "name": "Read",
          "x": 40,
@@ -518,7 +518,7 @@
          "layoutGrids": [],
          "children": [
           {
-           "id": "mxfqvnuw02yjh1",
+           "id": "mxfsl25m02yyfc",
            "type": "TEXT",
            "name": "Label",
            "x": 0,
@@ -580,13 +580,13 @@
          "layoutSizingH": "hug",
          "layoutSizingV": "hug",
          "styleIds": {
-          "fill": "smxfqvnuw02z7bw"
+          "fill": "smxfsl25m02zmey"
          }
         }
        ]
       },
       {
-       "id": "mxfqvnuw02ymqa",
+       "id": "mxfsl25m02z11s",
        "type": "RECTANGLE",
        "name": "Gap 1",
        "x": 0,
@@ -624,7 +624,7 @@
        "cornerRadius": 0
       },
       {
-       "id": "mxfqvnuw02yrzg",
+       "id": "mxfsl25m02z6nf",
        "type": "COMPONENT",
        "name": "항목",
        "x": 0,
@@ -676,7 +676,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfqvnuw02yn19",
+         "id": "mxfsl25m02z24m",
          "type": "RECTANGLE",
          "name": "Picture",
          "x": 40,
@@ -726,7 +726,7 @@
          "cornerRadius": 10
         },
         {
-         "id": "mxfqvnuw02yonq",
+         "id": "mxfsl25m02z3d0",
          "type": "TEXT",
          "name": "Title",
          "x": 264,
@@ -784,11 +784,11 @@
          "maxLines": 0,
          "spans": [],
          "bound": {
-          "fills.0": "vmxfqvnuw02zly5"
+          "fills.0": "vmxfsl25m03003h"
          }
         },
         {
-         "id": "mxfqvnuw02yp7u",
+         "id": "mxfsl25m02z4zw",
          "type": "TEXT",
          "name": "Body",
          "x": 264,
@@ -847,7 +847,7 @@
          "spans": []
         },
         {
-         "id": "mxfqvnuw02yqxr",
+         "id": "mxfsl25m02z5ih",
          "type": "TEXT",
          "name": "Link",
          "x": 264,
@@ -910,7 +910,7 @@
        "propertyDefs": {}
       },
       {
-       "id": "mxfqvnuw02zu22",
+       "id": "mxfsl25m0309qu",
        "type": "INSTANCE",
        "name": "컴포넌트 이름 짓기",
        "x": 0,
@@ -938,9 +938,9 @@
        },
        "exports": [],
        "interactions": [],
-       "mainId": "mxfqvnuw02yrzg",
+       "mainId": "mxfsl25m02z6nf",
        "overrides": {
-        "mxfqvnuw02yn19": {
+        "mxfsl25m02z24m": {
          "fills": [
           {
            "type": "linear",
@@ -962,10 +962,10 @@
           }
          ]
         },
-        "mxfqvnuw02yonq": {
+        "mxfsl25m02z3d0": {
          "characters": "컴포넌트 이름 짓기"
         },
-        "mxfqvnuw02yp7u": {
+        "mxfsl25m02z4zw": {
          "characters": "찾기 쉬운 이름의 세 가지 규칙."
         },
         "": {
@@ -975,7 +975,7 @@
        "propValues": {}
       },
       {
-       "id": "mxfqvnuw02zvkx",
+       "id": "mxfsl25m030ae8",
        "type": "INSTANCE",
        "name": "이번 주의 작업",
        "x": 0,
@@ -1003,9 +1003,9 @@
        },
        "exports": [],
        "interactions": [],
-       "mainId": "mxfqvnuw02yrzg",
+       "mainId": "mxfsl25m02z6nf",
        "overrides": {
-        "mxfqvnuw02yn19": {
+        "mxfsl25m02z24m": {
          "fills": [
           {
            "type": "linear",
@@ -1027,10 +1027,10 @@
           }
          ]
         },
-        "mxfqvnuw02yonq": {
+        "mxfsl25m02z3d0": {
          "characters": "이번 주의 작업"
         },
-        "mxfqvnuw02yp7u": {
+        "mxfsl25m02z4zw": {
          "characters": "독자가 보내 준 날씨 앱 시안."
         },
         "": {
@@ -1040,7 +1040,7 @@
        "propValues": {}
       },
       {
-       "id": "mxfqvnuw02z5ae",
+       "id": "mxfsl25m02zkwu",
        "type": "FRAME",
        "name": "바닥글",
        "x": 0,
@@ -1092,7 +1092,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfqvnuw02z2vk",
+         "id": "mxfsl25m02zhih",
          "type": "TEXT",
          "name": "Weekly Studio",
          "x": 0,
@@ -1151,7 +1151,7 @@
          "spans": []
         },
         {
-         "id": "mxfqvnuw02z3gy",
+         "id": "mxfsl25m02ziao",
          "type": "TEXT",
          "name": "이 메일을 그만 받으려면 구독을 해지하세요.",
          "x": 0,
@@ -1209,11 +1209,11 @@
          "maxLines": 0,
          "spans": [],
          "styleIds": {
-          "fill": "smxfqvnuw02za8m"
+          "fill": "smxfsl25m02zpwt"
          }
         },
         {
-         "id": "mxfqvnuw02z4lh",
+         "id": "mxfsl25m02zj2e",
          "type": "TEXT",
          "name": "서울시 중구 세종대로 110",
          "x": 0,
@@ -1271,7 +1271,7 @@
          "maxLines": 0,
          "spans": [],
          "styleIds": {
-          "fill": "smxfqvnuw02za8m"
+          "fill": "smxfsl25m02zpwt"
          }
         }
        ]
@@ -1281,9 +1281,9 @@
    ],
    "flows": [
     {
-     "id": "fmxfqvnuw02zw58",
+     "id": "fmxfsl25m030brl",
      "name": "메일",
-     "startId": "mxfqvnuw02z6wn",
+     "startId": "mxfsl25m02zlgl",
      "description": ""
     }
    ],
@@ -1296,8 +1296,8 @@
  ],
  "images": {},
  "styles": {
-  "smxfqvnuw02z7bw": {
-   "id": "smxfqvnuw02z7bw",
+  "smxfsl25m02zmey": {
+   "id": "smxfsl25m02zmey",
    "type": "paint",
    "name": "Brand/Primary",
    "description": "",
@@ -1310,8 +1310,8 @@
     }
    ]
   },
-  "smxfqvnuw02z86a": {
-   "id": "smxfqvnuw02z86a",
+  "smxfsl25m02znbc": {
+   "id": "smxfsl25m02znbc",
    "type": "paint",
    "name": "Brand/Accent",
    "description": "",
@@ -1324,8 +1324,8 @@
     }
    ]
   },
-  "smxfqvnuw02z91s": {
-   "id": "smxfqvnuw02z91s",
+  "smxfsl25m02zo4f": {
+   "id": "smxfsl25m02zo4f",
    "type": "paint",
    "name": "Text/Primary",
    "description": "",
@@ -1338,8 +1338,8 @@
     }
    ]
   },
-  "smxfqvnuw02za8m": {
-   "id": "smxfqvnuw02za8m",
+  "smxfsl25m02zpwt": {
+   "id": "smxfsl25m02zpwt",
    "type": "paint",
    "name": "Text/Secondary",
    "description": "",
@@ -1352,8 +1352,8 @@
     }
    ]
   },
-  "smxfqvnuw02zbhy": {
-   "id": "smxfqvnuw02zbhy",
+  "smxfsl25m02zq78": {
+   "id": "smxfsl25m02zq78",
    "type": "paint",
    "name": "Surface/Background",
    "description": "",
@@ -1366,8 +1366,8 @@
     }
    ]
   },
-  "smxfqvnuw02zcp7": {
-   "id": "smxfqvnuw02zcp7",
+  "smxfsl25m02zril": {
+   "id": "smxfsl25m02zril",
    "type": "text",
    "name": "Heading/H1",
    "description": "",
@@ -1389,8 +1389,8 @@
     "textDecoration": "none"
    }
   },
-  "smxfqvnuw02zdfo": {
-   "id": "smxfqvnuw02zdfo",
+  "smxfsl25m02zsx3": {
+   "id": "smxfsl25m02zsx3",
    "type": "text",
    "name": "Heading/H2",
    "description": "",
@@ -1412,8 +1412,8 @@
     "textDecoration": "none"
    }
   },
-  "smxfqvnuw02zecx": {
-   "id": "smxfqvnuw02zecx",
+  "smxfsl25m02zt7j": {
+   "id": "smxfsl25m02zt7j",
    "type": "text",
    "name": "Body/Regular",
    "description": "",
@@ -1435,8 +1435,8 @@
     "textDecoration": "none"
    }
   },
-  "smxfqvnuw02zfqd": {
-   "id": "smxfqvnuw02zfqd",
+  "smxfsl25m02zuqn": {
+   "id": "smxfsl25m02zuqn",
    "type": "effect",
    "name": "Shadow/Card",
    "description": "",
@@ -1453,8 +1453,8 @@
     }
    ]
   },
-  "smxfqvnuw02zgpf": {
-   "id": "smxfqvnuw02zgpf",
+  "smxfsl25m02zvrm": {
+   "id": "smxfsl25m02zvrm",
    "type": "grid",
    "name": "Grid/12 columns",
    "description": "",
@@ -1474,101 +1474,101 @@
  "variables": {
   "collections": [
    {
-    "id": "cmxfqvnuw02zjnl",
+    "id": "cmxfsl25m02zyif",
     "name": "Theme",
     "modes": [
      {
-      "id": "mmxfqvnuw02zh6w",
+      "id": "mmxfsl25m02zwxu",
       "name": "Light"
      },
      {
-      "id": "mmxfqvnuw02zizh",
+      "id": "mmxfsl25m02zxgh",
       "name": "Dark"
      }
     ],
-    "defaultModeId": "mmxfqvnuw02zh6w"
+    "defaultModeId": "mmxfsl25m02zwxu"
    },
    {
-    "id": "cmxfqvnuw02zrdu",
+    "id": "cmxfsl25m0306oz",
     "name": "Spacing",
     "modes": [
      {
-      "id": "mmxfqvnuw02zpr7",
+      "id": "mmxfsl25m0304rk",
       "name": "Mobile"
      },
      {
-      "id": "mmxfqvnuw02zq1e",
+      "id": "mmxfsl25m030515",
       "name": "Desktop"
      }
     ],
-    "defaultModeId": "mmxfqvnuw02zpr7"
+    "defaultModeId": "mmxfsl25m0304rk"
    }
   ],
   "vars": {
-   "vmxfqvnuw02zkup": {
-    "id": "vmxfqvnuw02zkup",
+   "vmxfsl25m02zz2s": {
+    "id": "vmxfsl25m02zz2s",
     "name": "color/background",
-    "collectionId": "cmxfqvnuw02zjnl",
+    "collectionId": "cmxfsl25m02zyif",
     "type": "color",
     "description": "",
     "values": {
-     "mmxfqvnuw02zh6w": "#FFFFFF",
-     "mmxfqvnuw02zizh": "#121212"
+     "mmxfsl25m02zwxu": "#FFFFFF",
+     "mmxfsl25m02zxgh": "#121212"
     }
    },
-   "vmxfqvnuw02zly5": {
-    "id": "vmxfqvnuw02zly5",
+   "vmxfsl25m03003h": {
+    "id": "vmxfsl25m03003h",
     "name": "color/foreground",
-    "collectionId": "cmxfqvnuw02zjnl",
+    "collectionId": "cmxfsl25m02zyif",
     "type": "color",
     "description": "",
     "values": {
-     "mmxfqvnuw02zh6w": "#1E1E1E",
-     "mmxfqvnuw02zizh": "#F2F2F2"
+     "mmxfsl25m02zwxu": "#1E1E1E",
+     "mmxfsl25m02zxgh": "#F2F2F2"
     }
    },
-   "vmxfqvnuw02zmj7": {
-    "id": "vmxfqvnuw02zmj7",
+   "vmxfsl25m03014w": {
+    "id": "vmxfsl25m03014w",
     "name": "color/primary",
-    "collectionId": "cmxfqvnuw02zjnl",
+    "collectionId": "cmxfsl25m02zyif",
     "type": "color",
     "description": "",
     "values": {
-     "mmxfqvnuw02zh6w": "#12A4B5",
-     "mmxfqvnuw02zizh": "#12A4B5"
+     "mmxfsl25m02zwxu": "#12A4B5",
+     "mmxfsl25m02zxgh": "#12A4B5"
     }
    },
-   "vmxfqvnuw02zn5p": {
-    "id": "vmxfqvnuw02zn5p",
+   "vmxfsl25m03025p": {
+    "id": "vmxfsl25m03025p",
     "name": "radius/card",
-    "collectionId": "cmxfqvnuw02zjnl",
+    "collectionId": "cmxfsl25m02zyif",
     "type": "number",
     "description": "",
     "values": {
-     "mmxfqvnuw02zh6w": 16,
-     "mmxfqvnuw02zizh": 16
+     "mmxfsl25m02zwxu": 16,
+     "mmxfsl25m02zxgh": 16
     }
    },
-   "vmxfqvnuw02zojg": {
-    "id": "vmxfqvnuw02zojg",
+   "vmxfsl25m03031s": {
+    "id": "vmxfsl25m03031s",
     "name": "spacing/medium",
-    "collectionId": "cmxfqvnuw02zjnl",
+    "collectionId": "cmxfsl25m02zyif",
     "type": "number",
     "description": "",
     "values": {
-     "mmxfqvnuw02zh6w": 16,
-     "mmxfqvnuw02zizh": 16
+     "mmxfsl25m02zwxu": 16,
+     "mmxfsl25m02zxgh": 16
     }
    },
-   "vmxfqvnuw02zsv7": {
-    "id": "vmxfqvnuw02zsv7",
+   "vmxfsl25m0307wc": {
+    "id": "vmxfsl25m0307wc",
     "name": "space/page",
-    "collectionId": "cmxfqvnuw02zrdu",
+    "collectionId": "cmxfsl25m0306oz",
     "type": "number",
     "description": "",
     "values": {
-     "mmxfqvnuw02zpr7": 16,
-     "mmxfqvnuw02zq1e": 80
+     "mmxfsl25m0304rk": 16,
+     "mmxfsl25m030515": 80
     }
    }
   }
@@ -1577,7 +1577,7 @@
  "versions": [],
  "libraries": [],
  "meta": {
-  "created": "2026-12-09T06:26:07.112Z",
-  "modified": "2026-12-09T06:26:07.112Z"
+  "created": "2026-12-09T07:13:51.658Z",
+  "modified": "2026-12-09T07:13:51.658Z"
  }
 }

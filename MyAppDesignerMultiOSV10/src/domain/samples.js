@@ -1,7 +1,8 @@
 // Sample designs of the start page: finished files to look at and play (prototype flows included).
 import { createComponent, createInstance } from '../design/components.js';
 import { childrenOf, walk } from '../design/model.js';
-import { addFlow, topFrames } from '../design/prototype.js';
+import { addFlow, createInteraction, topFrames } from '../design/prototype.js';
+import { createCollection, createVariable } from '../design/variables.js';
 import { buildTemplate } from './templates.js';
 import { MORE_FURNISH, MORE_SAMPLE_PROJECTS, MORE_SAMPLES } from './samples-more.js';
 import { C, back, brandStyles, button, buttonSet, component, documentWith, ellipse, flow, frame, glyph, gradient, input, link, rect, star, statusBar, tabBar, text } from './build.js';
@@ -186,7 +187,13 @@ const SAMPLES = {
       ...[[L('커피', 'Coffee'), '-₩5,500'], [L('월급', 'Salary'), '+₩3,200,000'], [L('택시', 'Taxi'), '-₩12,300']].map(([label, value], i) => frame(label, 24, 460 + i * 64, w - 48, 56, { fill: C.white, radius: 12, layout: 'horizontal', gap: 12, pad: { t: 12, r: 16, b: 12, l: 16 }, counter: 'center', align: 'spaceBetween' }, [text(label, 0, 0, { size: 16 }), text(value, 0, 0, { size: 16, weight: 700, color: value.startsWith('+') ? C.green : C.ink })])),
       tabBar(w, [L('홈', 'Home'), L('이체', 'Pay'), L('카드', 'Cards'), L('더보기', 'More')], 0, h - 84),
     ]);
-    const send = frame(L('보내기', 'Send'), w + 80, 0, w, h, { fill: C.white }, [statusBar(w), frame('Back', 16, 52, 40, 40, { fill: C.soft, radius: 20 }, [glyph('Icon', 8, 8, 24, C.ink)]), text(L('얼마를 보낼까요?', 'How much?'), 24, 120, { size: 26, weight: 800 }), text('₩50,000', 24, 170, { size: 48, weight: 800, color: C.blue }), input(L('받는 사람', 'Recipient'), 24, 260, w - 48), button(L('보내기', 'Send'), 24, h - 88)]);
+    // The amount is a variable: the slider sets it and the big number shows it.
+    const transfer = createCollection(doc, L('송금', 'Transfer'));
+    const amount = createVariable(doc, transfer.id, L('금액', 'amount'), 'number', 50000);
+    const send = frame(L('보내기', 'Send'), w + 80, 0, w, h, { fill: C.white }, [statusBar(w), frame('Back', 16, 52, 40, 40, { fill: C.soft, radius: 20 }, [glyph('Icon', 8, 8, 24, C.ink)]), text(L('얼마를 보낼까요?', 'How much?'), 24, 120, { size: 26, weight: 800 }),
+      text('₩', 24, 170, { size: 48, weight: 800, color: C.blue, name: 'Currency' }), text('50000', 72, 170, { size: 48, weight: 800, color: C.blue, name: L('금액', 'Amount'), bound: { characters: amount.id } }),
+      frame(L('금액 슬라이더', 'Amount slider'), 24, 250, w - 48, 24, { fill: null, clip: false, control: { kind: 'slider', min: 0, max: 500000, step: 10000, variableId: amount.id } }, [rect('Track', 0, 9, w - 48, 6, C.line, { radius: 3 }), rect('Fill', 0, 9, 32, 6, C.blue, { radius: 3 }), ellipse('Thumb', 16, 0, 24, 24, C.white, { strokes: [{ type: 'solid', color: C.blue, opacity: 1, visible: true }], strokeWeight: 2 })]),
+      input(L('받는 사람', 'Recipient'), 24, 300, w - 48), button(L('보내기', 'Send'), 24, h - 88)]);
     link(home.children[3], send); back(send.children[1]);
     flow(page, home, L('송금', 'Transfer'));
     return [home, send];
@@ -240,6 +247,12 @@ const SAMPLES = {
     ]);
     const steps = [step(0), step(1), step(2)];
     link(steps[0].children[4], steps[1]); link(steps[1].children[4], steps[2]); link(steps[2].children[4], steps[0], 'dissolve');
+    // Swipe like a phone: left for the next step, right to go back.
+    const push = (direction) => ({ type: 'push', direction, easing: 'easeOut', duration: 300 });
+    steps.forEach((s, i) => {
+      if (i < 2) s.interactions = [...(s.interactions ?? []), createInteraction('swipeLeft', { type: 'navigate', destinationId: steps[i + 1].id, transition: push('left') })];
+      if (i > 0) s.interactions = [...(s.interactions ?? []), createInteraction('swipeRight', { type: 'back', transition: push('right') })];
+    });
     flow(page, steps[0], L('온보딩', 'Onboarding'));
     return steps;
   }]]),

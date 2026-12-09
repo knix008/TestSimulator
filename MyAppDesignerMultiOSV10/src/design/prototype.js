@@ -5,7 +5,7 @@ import { childrenOf, findNode, FRAME_LIKE, locate, newId, pageById, variantProps
 import { evaluateCondition, resolveVariable, variableById } from './variables.js';
 import { findParentSet } from './resolve.js';
 
-export const TRIGGERS = ['click', 'doubleClick', 'drag', 'hover', 'press', 'mouseEnter', 'mouseLeave', 'mouseDown', 'mouseUp', 'keyDown', 'afterDelay'];
+export const TRIGGERS = ['click', 'doubleClick', 'drag', 'hover', 'press', 'mouseEnter', 'mouseLeave', 'mouseDown', 'mouseUp', 'keyDown', 'afterDelay', 'swipeLeft', 'swipeRight', 'swipeUp', 'swipeDown', 'change'];
 export const ACTIONS = ['navigate', 'changeTo', 'back', 'scrollTo', 'openOverlay', 'swapOverlay', 'closeOverlay', 'openUrl', 'setVariable', 'conditional'];
 export const TRANSITIONS = ['instant', 'dissolve', 'smartAnimate', 'moveIn', 'moveOut', 'push', 'slideIn', 'slideOut'];
 export const DIRECTIONS = ['left', 'right', 'top', 'bottom'];
@@ -150,7 +150,7 @@ export function createPlayer(doc, pageId, startId = null) {
   const page = pageById(doc, pageId) ?? doc.pages[0];
   const frames = topFrames(page);
   const start = startId ?? page.flows?.[0]?.startId ?? frames[0]?.id ?? null;
-  return { pageId: page.id, screen: start, history: [], overlays: [], runtime: {}, variants: {}, scroll: {}, hover: null, pressed: null, transition: null, url: null };
+  return { pageId: page.id, screen: start, history: [], overlays: [], runtime: {}, variants: {}, scroll: {}, controls: {}, hover: null, pressed: null, transition: null, url: null };
 }
 
 /**
@@ -159,14 +159,15 @@ export function createPlayer(doc, pageId, startId = null) {
  * `sourceRef` is the resolved layer that triggered it (for Change to on instances).
  */
 export function runActions(doc, state, actions, sourceRef = null, modes = {}) {
-  let next = { ...state, history: [...state.history], overlays: [...state.overlays], runtime: { ...state.runtime }, variants: { ...state.variants }, scroll: { ...state.scroll }, transition: null, url: null };
+  let next = { ...state, history: [...state.history], overlays: [...state.overlays], runtime: { ...state.runtime }, variants: { ...state.variants }, scroll: { ...state.scroll }, controls: { ...(state.controls ?? {}) }, transition: null, url: null };
   for (const action of actions ?? []) next = runAction(doc, next, action, sourceRef, modes);
   return next;
 }
 
 function runAction(doc, state, action, sourceRef, modes) {
   const transition = { ...defaultTransition(), ...(action.transition ?? {}) };
-  switch (action.type) {
+  // Then / else steps picked in the panel are just a destination: they navigate.
+  switch (action.type ?? (action.destinationId ? 'navigate' : '')) {
     case 'navigate': {
       if (!action.destinationId || !findNode(doc, action.destinationId)) return state;
       if (state.overlays.length) state.overlays = [];

@@ -13,6 +13,7 @@ import { ACTIONS, DEVICES, EASINGS, OVERLAY_POSITIONS, TRANSITIONS, TRIGGERS, DI
 import { CODE_LANGUAGES, codeFor, cssProperties } from '../design/inspect.js';
 import { instanceProperties, instanceVariantChoices } from '../design/components.js';
 import { splitRef } from '../design/resolve.js';
+import { CONTROL_KINDS, panelCandidates } from '../design/controls.js';
 
 export const LAYER_ICONS = {
   FRAME: 'frameLayer', GROUP: 'groupLayer', SECTION: 'sectionLayer', COMPONENT: 'componentLayer', COMPONENT_SET: 'componentSetLayer', INSTANCE: 'instanceLayer',
@@ -45,6 +46,37 @@ const section = (t, id, glyph, title, body, { actions = '', collapsed = false, e
     <header class="dz-section-head"><button class="dz-section-title" data-act="toggleSection" data-arg="${h(id)}" title="${h(title)}">${icon(glyph, 'icon tiny')}<span>${h(title)}</span></button><span class="dz-section-actions">${actions}</span></header>
     ${collapsed || empty ? '' : `<div class="dz-section-body">${body}</div>`}
   </section>`;
+
+/** The layers inside the selected groups (not the groups or frames themselves), or null when no group is selected. */
+export function groupLeaves(sel) {
+  if (!sel.some((n) => n.type === 'GROUP' || n.type === 'BOOLEAN')) return null;
+  const out = [];
+  const visit = (n) => { if (n.children?.length && (n.type === 'GROUP' || n.type === 'BOOLEAN' || FRAME_LIKE.has(n.type))) { if (FRAME_LIKE.has(n.type) && n.type !== 'SECTION') out.push(n); n.children.forEach(visit); } else out.push(n); };
+  for (const n of sel) visit(n);
+  return out;
+}
+
+/** Fill, text and stroke of the layers in a group, edited together. */
+function groupContentsHtml(t, kids) {
+  const solidHex = (n, list) => { const p = (n[list] ?? []).find((x) => x.visible !== false && x.type === 'solid'); return p ? toHex(p.color).replace('#', '') : null; };
+  const common = (values) => { const vals = values.filter((x) => x !== null && x !== undefined); return vals.length && vals.every((x) => String(x) === String(vals[0])) ? vals[0] : null; };
+  const shapes = kids.filter((n) => n.type !== 'TEXT' && n.type !== 'LINE' && n.type !== 'ARROW');
+  const texts = kids.filter((n) => n.type === 'TEXT');
+  const fill = common(shapes.map((n) => solidHex(n, 'fills')));
+  const stroke = common(kids.map((n) => solidHex(n, 'strokes')));
+  const weight = common(kids.filter((n) => n.strokes?.length).map((n) => n.strokeWeight));
+  const textColor = common(texts.map((n) => solidHex(n, 'fills')));
+  const size = common(texts.map((n) => n.fontSize));
+  const family = common(texts.map((n) => n.fontFamily));
+  const radius = common(shapes.filter((n) => 'cornerRadius' in n).map((n) => n.cornerRadius));
+  const hex = (path, value, label) => `<label class="dz-field with-icon dz-group-color" title="${h(label)}"><span class="dz-swatch-mini" style="background:${value ? `#${h(value)}` : 'transparent'}"></span><input type="text" data-set="${h(path)}" data-type="color" value="${h(value ?? '')}" placeholder="${h(t('design.mixed'))}" aria-label="${h(label)}"/></label>`;
+  return `<p class="dz-hint">${icon('info', 'icon tiny')} ${h(t('group.contentsHint'))}</p>
+    ${shapes.length ? `<div class="dz-row"><span class="dz-label">${h(t('group.fill'))}</span>${hex('children:fill', fill, t('group.fill'))}</div>
+    <div class="dz-row"><span class="dz-label">${h(t('design.radius'))}</span>${field(t, '', 'children:cornerRadius', radius, { glyph: 'cornerRadius', mixed: radius === null, title: t('design.radius'), min: 0 })}</div>` : ''}
+    <div class="dz-row"><span class="dz-label">${h(t('group.stroke'))}</span>${hex('children:stroke', stroke, t('group.stroke'))}${field(t, '', 'children:strokeWeight', weight, { glyph: 'lineWeight', mixed: weight === null, title: t('group.strokeWeight'), min: 0 })}</div>
+    ${texts.length ? `<div class="dz-row"><span class="dz-label">${h(t('group.textColor'))}</span>${hex('children:textColor', textColor, t('group.textColor'))}${field(t, '', 'children:fontSize', size, { glyph: 'font', mixed: size === null, title: t('text.size'), min: 1 })}</div>
+    <div class="dz-row"><span class="dz-label">${h(t('text.font'))}</span><input class="dz-font" type="text" data-set="children:fontFamily" data-type="text" value="${h(family ?? '')}" placeholder="${h(t('design.mixed'))}" aria-label="${h(t('text.font'))}"/></div>` : ''}`;
+}
 
 /** A paint row: swatch, hex (or kind), opacity, eye, remove. */
 function paintRow(t, listPath, paint, i, images) {
@@ -288,6 +320,9 @@ export function designHtml(api, sel, resolvedIndex) {
   // Layer: blend, opacity, mask.
   out.push(sec('layer', 'layersPanel', t('design.layer'), `<div class="dz-grid2">${select('blendMode', v('blendMode') ?? 'normal', [['passThrough', t('blend.passThrough')], ...BLEND_MODES.map((b) => [b, t(`blend.${b}`)])], { title: t('design.blend'), icon: 'opacity' })}${field(t, '', 'opacity', Math.round((v('opacity') ?? 1) * 100), { glyph: 'opacity', type: 'percent', suffix: '%', mixed: !same('opacity'), title: t('design.opacity'), bind: { field: 'opacity', vtype: 'number', bound: bound('opacity') } })}</div>
     ${sel.length === 1 && first.isMask ? `<div class="dz-row">${icon('maskLayer', 'icon tiny')}<span>${h(t('design.isMask'))}</span>${select('maskType', first.maskType ?? 'alpha', [['alpha', t('mask.alpha')], ['vector', t('mask.vector')], ['luminance', t('mask.luminance')]])}</div>` : ''}`));
+  // Group contents: change every layer inside the selected groups at once (Mixed when they differ).
+  const groupKids = groupLeaves(sel);
+  if (groupKids) out.push(sec('groupContents', 'groupLayer', t('group.contents', { count: groupKids.length }), groupContentsHtml(t, groupKids)));
   // Text.
   if (all((n) => n.type === 'TEXT')) out.push(sec('text', 'textLayer', t('design.text'), textHtml(api, sel, v, same), { actions: styleButton(api, 'text', first) }));
   // Fill.
@@ -453,9 +488,37 @@ export function prototypeHtml(api, sel) {
   if (FRAME_LIKE.has(n.type)) {
     out.push(section(t, 'scroll', 'autoLayoutV', t('proto.scrolling'), `<div class="dz-row">${select('overflowDirection', n.overflowDirection ?? 'none', [['none', t('scroll.none')], ['horizontal', t('scroll.horizontal')], ['vertical', t('scroll.vertical')], ['both', t('scroll.both')]], { title: t('proto.overflow') })}</div>`));
   }
+  out.push(section(t, 'control', 'controlKind', t('protoControl.title'), controlHtml(api, n, doc)));
   const interactions = n.interactions ?? [];
   out.push(section(t, 'interactions', 'interaction', t('proto.interactions'), interactions.map((it, i) => interactionHtml(api, it, i, frameOptions, doc)).join('') || `<p class="dz-hint">${h(t('proto.noInteractions'))}</p>`, { actions: iconToggle(t, 'addInteraction', 'plus', t('proto.add')) }));
   return out.join('');
+}
+
+const CONTROL_LABELS = { none: 'protoControl.kind.none', input: 'protoControl.kind.input', toggle: 'protoControl.kind.toggle', slider: 'protoControl.kind.slider', tabs: 'protoControl.kind.tabs', dropdown: 'protoControl.kind.dropdown' };
+const CONTROL_HINTS = { none: 'protoControl.hint.none', input: 'protoControl.hint.input', toggle: 'protoControl.hint.toggle', slider: 'protoControl.hint.slider', tabs: 'protoControl.hint.tabs', dropdown: 'protoControl.hint.dropdown' };
+const CONTROL_ICONS = { none: 'close', input: 'textBox', toggle: 'controlKind', slider: 'controlSlider', tabs: 'controlTabs', dropdown: 'chevronDown' };
+
+/** "This layer works as …": the kind of control the player makes of it, and its settings. */
+function controlHtml(api, n, doc) {
+  const { t } = api;
+  const c = n.control ?? {};
+  const kind = CONTROL_KINDS.includes(c.kind) ? c.kind : 'none';
+  // Only variables that can hold the control's value: text, on/off or a number.
+  const fits = { input: ['string'], dropdown: ['string'], toggle: ['boolean'], slider: ['number'], tabs: ['number', 'string'] }[kind] ?? [];
+  const vars = Object.values(doc.variables?.vars ?? {}).filter((v) => fits.includes(v.type) || v.id === c.variableId);
+  let screen = n;
+  while (screen._parent && screen._parent.type !== 'SECTION') screen = screen._parent;
+  const rows = [`<div class="dz-row">${select('control.kind', kind, CONTROL_KINDS.map((k) => [k, t(CONTROL_LABELS[k]), CONTROL_ICONS[k]]), { title: t('protoControl.kind'), icon: 'controlKind' })}</div>`];
+  if (kind !== 'none') rows.push(`<div class="dz-row">${select('control.variableId', c.variableId ?? '', [['', t('protoControl.noVariable')], ...vars.map((v) => [v.id, v.name, 'variableBind'])], { title: t('protoControl.variable'), icon: 'variableBind' })}</div>`);
+  if (kind === 'input') {
+    rows.push(`<div class="dz-row">${field(t, t('protoControl.placeholder'), 'control.placeholder', c.placeholder ?? '', { type: 'text' })}</div>`);
+    rows.push(`<div class="dz-row dz-check"><label><input type="checkbox" data-set="control.password" data-type="bool" ${c.password ? 'checked' : ''}/>${h(t('protoControl.password'))}</label></div>`);
+  }
+  if (kind === 'slider') rows.push(`<div class="dz-grid3">${field(t, t('protoControl.min'), 'control.min', c.min ?? 0)}${field(t, t('protoControl.max'), 'control.max', c.max ?? 100)}${field(t, t('protoControl.step'), 'control.step', c.step ?? 1, { min: 0 })}</div>`);
+  if (kind === 'tabs') rows.push(`<div class="dz-row">${select('control.panelsId', c.panelsId ?? '', [['', t('protoControl.noPanels')], ...panelCandidates(doc, screen._ref ?? screen.id, n.id).map((x) => [x.id, x.name, 'frameLayer'])], { title: t('protoControl.panels'), icon: 'frameLayer' })}</div>`);
+  if (kind === 'dropdown') rows.push(`<div class="dz-row">${field(t, t('protoControl.options'), 'control.options', c.options ?? '', { type: 'text', title: t('protoControl.optionsHint') })}</div>`);
+  rows.push(`<p class="dz-hint">${icon('info', 'icon tiny')} ${h(t(CONTROL_HINTS[kind]))}</p>`);
+  return rows.join('');
 }
 
 function interactionHtml(api, it, i, frameOptions, doc) {
@@ -473,7 +536,7 @@ function interactionHtml(api, it, i, frameOptions, doc) {
     ${a.type === 'changeTo' ? `<div class="dz-row">${select(`interactions.${i}.actions.0.destinationId`, a.destinationId ?? '', [['', t('proto.none')], ...api.variantsFor(api.selection()[0]).map((v) => [v.id, v.name])], { title: t('proto.variant') })}</div>` : ''}
     ${a.type === 'openUrl' ? `<div class="dz-row"><input type="text" data-set="interactions.${i}.actions.0.url" data-type="text" value="${h(a.url ?? '')}" placeholder="https://"/></div>` : ''}
     ${a.type === 'setVariable' ? `<div class="dz-row">${select(`interactions.${i}.actions.0.variableId`, a.variableId ?? '', [['', t('proto.none')], ...vars.map((vv) => [vv.id, vv.name])], { title: t('proto.variable') })}</div><div class="dz-row"><input type="text" data-set="interactions.${i}.actions.0.value" data-type="text" value="${h(a.value ?? '')}" placeholder="${h(t('proto.expression'))}"/></div>` : ''}
-    ${a.type === 'conditional' ? `<div class="dz-row"><input type="text" data-set="interactions.${i}.actions.0.condition" data-type="text" value="${h(typeof a.condition === 'string' ? a.condition : '')}" placeholder="${h(t('proto.condition'))}"/></div><p class="dz-hint">${h(t('proto.conditionHint'))}</p>` : ''}
+    ${a.type === 'conditional' ? `<div class="dz-row"><input type="text" data-set="interactions.${i}.actions.0.condition" data-type="text" value="${h(typeof a.condition === 'string' ? a.condition : '')}" placeholder="${h(t('proto.condition'))}"/></div><div class="dz-row">${select(`interactions.${i}.actions.0.then.0.destinationId`, a.then?.[0]?.destinationId ?? '', frameOptions, { title: t('proto.thenGo'), icon: 'check' })}</div><div class="dz-row">${select(`interactions.${i}.actions.0.else.0.destinationId`, a.else?.[0]?.destinationId ?? '', frameOptions, { title: t('proto.elseGo'), icon: 'close' })}</div><p class="dz-hint">${h(t('proto.conditionHint'))}</p>` : ''}
     ${a.type === 'openOverlay' || a.type === 'swapOverlay' ? `<div class="dz-row">${select(`interactions.${i}.actions.0.overlay.position`, a.overlay?.position ?? 'center', OVERLAY_POSITIONS.map((p) => [p, t(`overlay.${p}`)]), { title: t('proto.overlayPosition') })}</div><div class="dz-row dz-check"><label><input type="checkbox" data-set="interactions.${i}.actions.0.overlay.closeOnOutside" data-type="bool" ${a.overlay?.closeOnOutside !== false ? 'checked' : ''}/>${h(t('proto.closeOutside'))}</label></div>` : ''}
     ${['navigate', 'openOverlay', 'swapOverlay', 'back', 'changeTo', 'scrollTo', 'closeOverlay'].includes(a.type) ? `<div class="dz-row">${select(`interactions.${i}.actions.0.transition.type`, tr.type ?? 'instant', TRANSITIONS.map((x) => [x, t(`transition.${x}`)]), { title: t('proto.animation') })}</div>
       ${tr.type && tr.type !== 'instant' ? `<div class="dz-grid2">${['moveIn', 'moveOut', 'push', 'slideIn', 'slideOut'].includes(tr.type) ? select(`interactions.${i}.actions.0.transition.direction`, tr.direction ?? 'left', DIRECTIONS.map((d) => [d, t(`direction.${d}`)]), { title: t('proto.direction') }) : ''}${select(`interactions.${i}.actions.0.transition.easing`, tr.easing ?? 'easeOut', EASINGS.map((x) => [x, t(`easing.${x}`)]), { title: t('proto.easing') })}${field(t, 'ms', `interactions.${i}.actions.0.transition.duration`, tr.duration ?? 300, { min: 0, title: t('proto.duration') })}</div>` : ''}` : ''}

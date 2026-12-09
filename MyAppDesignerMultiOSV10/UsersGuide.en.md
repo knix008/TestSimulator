@@ -94,15 +94,31 @@ The `samples` folder of the installation holds the same samples as `.mapd` files
 |---|---|
 | Menu bar | House button, the menus (File · Edit · View · Object · Text · Prototype · Help), the open design tabs, panel toggles, window buttons. The menu bar is the title bar: drag it to move the window |
 | Toolbar | New · Open · Save · Export · Print, Undo · Redo, the drawing tools, Boolean · Component · Mask · Auto layout, Align · Zoom, Present. On the right: Tutorial · Theme · Language · Settings · About |
-| Left panel | The **Layers** tab (pages and the layer tree) and the **Assets** tab (components, styles, libraries) |
+| Left panel | The **Tools & insert** tab (drawing tools, components, recent items, assets in 14 groups) and the **Layers** tab (pages and the layer tree) |
 | Canvas | The infinite canvas where frames and layers are drawn and edited |
-| Right panel | The **Design** · **Prototype** · **Inspect** · **Comments** · **History** tabs |
-| Bottom panel | The **Variables** panel (`Ctrl+J`) |
+| Right panel | The **Design** · **Prototype** · **Inspect** · **Variables** · **Comments** · **History** tabs. Properties are always seen and changed in the right panel |
+| Bottom panel | List tabs (`Ctrl+J`): **Variables**, **Styles**, **Components**, **Prototype**, **Checks**, **Find**, **Code**, **Export** and **Log** |
 | Status bar | The selected layer, pointer position, zoom, current tool, clock |
 
 Toolbar buttons show an icon and a name. The small arrow beside a button opens the other tools or choices of its group. Hovering over a button shows its name, shortcut and description at once.
 
-Drag a panel's edge to change its width or height, and fold it with the button in its header or with `Ctrl+\` (left), `Ctrl+Shift+\` (right) and `Ctrl+J` (bottom). The window's size and place and the panel sizes are the same at the next start.
+Drag a panel's edge to change its width or height, and fold it with the button in its header or with `Ctrl+\` (left), `Ctrl+Shift+\` (right) and `Ctrl+J` (bottom). The **scale bar** at the bottom of the canvas shows how many pixels its bar spans at the current zoom, and the rulers mark the pointer with red ticks. The window's size and place and the panel sizes are the same at the next start.
+
+The **bottom panel** lists the whole file. Clicking a row goes to that layer or opens the matching tab of the right panel; changes are made in the right panel.
+
+| Tab | Shows |
+|---|---|
+| Variables | Collections and the values per mode. Click a row to edit it in the right **Variables** tab |
+| Styles | Colour, text, effect and grid styles, applied to the selection |
+| Components | Picture, variant set, page and instance count, insert on the canvas |
+| Prototype | Flows (▶ plays one), add a screen, and a table of all interactions |
+| Checks | Small text, low contrast, empty text, hidden layers, default names, empty frames, missing pictures, layers off screen, broken links, unreachable screens |
+| Find | Layer names and text on all pages |
+| Code | CSS, SwiftUI, Compose and Tailwind for the selection, with copy |
+| Export | Layers with export settings |
+| Log | Notices and undo steps |
+
+**Right-click** for a context menu that fits the place: the canvas (add here, recent items, paste, view), one or several layers (align, order, select, group, component, text), tool tiles and assets, and the left, right and bottom panels.
 
 Open designs sit side by side as tabs in the menu bar. Click a tab, or press `Ctrl+Tab` for the next one. A tab with unsaved changes is marked as modified, and closing it asks whether to save.
 
@@ -133,6 +149,7 @@ Each kind of layer (frame, group, section, rectangle, ellipse, vector, text, pic
 ![Selecting](docs/tutorial/images/09-select.jpg)
 
 - A click selects a layer inside the top frames. A double-click goes one level into a group or frame, edits the letters of a text and the points of a vector.
+- **Editing a group**: inside a group or frame its border shows as a dashed purple line and a **breadcrumb** (page › screen › group …) appears over the canvas. Clicks then pick layers inside it; click a name in the breadcrumb to go to that level, and **Done** or `Esc` to leave. With a group selected, **Group contents** in the Design tab changes the fill, corners, stroke, text colour, size and font of all its layers at once.
 - `Shift`+click adds to and removes from the selection; dragging on empty canvas draws a selection box.
 - `Enter` selects the children, `Shift+Enter` the parent, and `Esc` clears the selection.
 - **Edit › Select › Select matching layers** (`Ctrl+Alt+A`) selects every layer of the same kind and look on the page.
@@ -174,6 +191,16 @@ The mouse wheel scrolls up and down (`Shift`: sideways), and `Ctrl`+wheel zooms 
 | Text | `T` | Text |
 | Hand | `H` | Pans the canvas |
 | Comment | `C` | Adds a comment on the canvas |
+| Screen | `D` | A phone-size screen with a status bar (a click gives 393×852). Starts a flow when there is none |
+| Hotspot | | An invisible place to click (for prototype links) |
+| Speech bubble | | A vector bubble with a tail |
+| Sticky note · Table · Annotation | `N` | A yellow note, a 3×4 table, a note with an arrow |
+| Brush · Highlighter | `B` | A thick freehand line, a see-through yellow line |
+| Eyedropper | `I` | Fills the selection with the colour of the clicked layer (copies its colour code when nothing is selected) |
+| Measure | `M` | Shows the distance and angle between the two points you drag |
+| Eraser | `E` | Deletes the layers you drag over |
+
+The **Tools & insert** tab on the left (`Alt+1`) has every tool as tiles in groups (select, screens, shapes, draw, text, edit). **Add screen** (the same size, right of the last one) and **Duplicate screen** are there too.
 
 After drawing a shape the Move tool comes back. Double-click a tool button to keep that tool. Pictures are placed with **File › Import › Place images…** (`Ctrl+Shift+K`) or by dropping files on the canvas.
 
@@ -278,7 +305,7 @@ Add a **Layout grid** to a frame to see **columns, rows or a grid**. Columns and
 
 ![Components](docs/tutorial/images/26-components.jpg)
 
-**Create component** (`Ctrl+Alt+K`) turns the selection into a reusable main component. Copy the main component, or drag it from the Assets tab, to place an **instance**; change the main component and every instance follows at once.
+**Create component** (`Ctrl+Alt+K`) turns the selection into a reusable main component. Copy the main component, or drag it from the Tools & insert tab, to place an **instance**; change the main component and every instance follows at once.
 
 - **Combine as variants** puts several components into one component set; `property=value` pairs in their names (such as `Size=Large, State=Pressed`) become the variant properties.
 - **Component properties**: text, visible (true/false) and instance swap properties are changed right on the instances.
@@ -288,7 +315,17 @@ Add a **Layout grid** to a frame to see **columns, rows or a grid**. Columns and
 
 ![Assets](docs/tutorial/images/27-assets.jpg)
 
-The **Assets** tab on the left shows the components of this file and of the libraries in use, with pictures. Search them and drag one onto the canvas to place an instance. The colour, text, effect and grid styles are in the same tab.
+The **Tools & insert** tab on the left shows, under the tools, the **components** of this file and of the libraries in use, **recent items**, and the **assets** (659) in groups, with pictures. The search box finds tools, components and assets together; click a group's head to fold it. Click a tile to place it in the middle of the view, or drag it to where it should go.
+
+| Group | For example |
+|---|---|
+| Shapes · Arrows | Heart, cloud, shield, ribbon, speech bubble, curved arrow … |
+| UI · Mobile · Web | Button, field, switch, checkbox, card, status bar, tab bar, navigation, pricing … |
+| Charts · Devices · Text | Bar, line and donut charts; phone, tablet and laptop frames; heading, body and quote sets |
+| Pictures · Backgrounds · Palettes | Illustrations, patterns, gradient backgrounds, colour swatches |
+| Logos · Emoji · Icons | Made-up logos, faces, 367 line icons |
+
+Styles are listed and applied in the bottom panel's **Styles** tab.
 
 ### Instances and variants
 
@@ -312,16 +349,17 @@ Styles keep colour, text, effect and grid values under a name. The style button 
 
 ![Variables](docs/tutorial/images/22-variables.jpg)
 
-In the Variables panel (`Ctrl+J`) create a **collection** and put **colour, number, string and boolean** variables in it. Add **modes** to a collection (light and dark, or Korean and English) and each variable gets a value per mode; a value can also point to another variable (an alias).
+In the right **Variables** tab create a **collection** and put **colour, number, string and boolean** variables in it. Add **modes** to a collection (light and dark, or Korean and English) and each variable gets a value per mode; a value can also point to another variable (an alias).
 
 - The variable button beside a box of the Design panel binds a variable to the fill colour, size, corners, gaps, opacity, text, visibility and more.
 - Choose a mode for a frame or page and the values inside it switch to that mode (light and dark screens at once).
-- The prototype actions **Set variable** and **Conditional** change variables for prototypes with state.
+- The prototype actions **Set variable** and **Conditional**, and working controls (fields, switches, sliders …), change variables for prototypes with state.
+- The bottom panel's **Variables** tab lists every variable.
 - **File › Export › Export design tokens…** saves the variables as JSON design tokens per mode.
 
 ### Libraries
 
-In **File › Libraries…** **publish** the current file as a library, and other files can use its components, styles and variables. Turn on **Use in this file** for a library in the list and it appears in the Assets tab; **Add a design file…** adds a `.mapd` or `.fig` file from disk as a library. Publishing a library again replaces its contents in the list.
+In **File › Libraries…** **publish** the current file as a library, and other files can use its components, styles and variables. Turn on **Use in this file** for a library in the list and it appears in the Tools & insert tab; **Add a design file…** adds a `.mapd` or `.fig` file from disk as a library. Publishing a library again replaces its contents in the list.
 
 ## Prototyping
 
@@ -333,11 +371,25 @@ In the **Prototype** tab on the right (`Alt+9`) select a layer and click **Add i
 
 | Item | Choices |
 |---|---|
-| Trigger | On click · On double click · On drag · While hovering · While pressing · Mouse enter · Mouse leave · Mouse down · Mouse up · Key press · After delay |
+| Trigger | On click · On double click · On drag · While hovering · While pressing · Mouse enter · Mouse leave · Mouse down · Mouse up · Key press · After delay · Swipe left, right, up, down · Value changes (controls) |
 | Action | Navigate · Open overlay · Swap overlay · Close overlay · Back · Scroll to · Open link · Change to (variant) · Set variable · Conditional |
 | Animation | Instant · Dissolve · Smart animate · Move in · Move out · Push · Slide in · Slide out, with direction, duration and easing (linear, ease in and out, bouncy …) |
 
-An overlay has a position (center, top, bottom, the corners, or where it is drawn), closing when clicking outside, and a background. A frame scrolls inside with **Overflow scrolling** (horizontal, vertical or both), and **Smart animate** moves layers of the same name smoothly from one screen to the next.
+A **Conditional** action picks a screen for when its expression (`{count} > 3`) is true and one for when it is not. An overlay has a position (center, top, bottom, the corners, or where it is drawn), closing when clicking outside, and a background. A frame scrolls inside with **Overflow scrolling** (horizontal, vertical or both), and **Smart animate** moves layers of the same name smoothly from one screen to the next.
+
+### Working controls
+
+Select a layer and pick a kind under **Works as** in the Prototype tab, and people can really use that layer when the prototype runs. No code is written.
+
+| Kind | When it runs | How it is built |
+|---|---|---|
+| Text field | Click and type (`Enter` ends). The **hint** shows while it is empty; **password** hides the letters | Its first text layer shows what is typed |
+| Toggle | Each click switches on ↔ off (checkbox, switch) | A child named `knob` slides; `on` and `check` show only when on, `off` only when off; `box`, `track` or the layer itself takes the on colour. Instances with an on/off variant switch variants |
+| Slider | Drag to change the value (**min, max, step**) | `knob` moves, `fill` grows, and a text named `value` shows the number |
+| Tabs | Clicking a child selects it (tab bar, segmented control, radio group) | The tab drawn as chosen lends its look to the chosen one and `indicator` moves under it. Pick **panels that follow the tabs** to show one child of that layer per tab |
+| Drop-down | Click to open its **items** (separated by commas); the choice is shown | Its first text layer shows the choice |
+
+Pick a variable under **keeps its value in** and the control's value goes into that variable: text bound to it changes at once and conditions use it. A **Value changes** interaction on the control runs each time the value changes. Try it in the samples **Form controls**, **Mobile banking** (the amount slider on the Send screen), **Navigation** and **Onboarding** (swipe through the steps).
 
 ### Flows and presenting
 
@@ -347,7 +399,7 @@ A **flow** is the frame a prototype starts from. Select a frame and click **Add 
 
 ![Flows](docs/tutorial/images/31-flows.jpg)
 
-**Present prototype** (`Ctrl+Alt+Enter`) runs the prototype in a device frame (iPhone 15, iPhone SE, Android, iPad, Desktop, Laptop, Watch, or no frame). Click through it as a user would; switch the flow and the device at the top. `R` restarts, `Backspace` goes back and `Esc` closes. Clicking where nothing reacts makes the places that do flash briefly.
+**Present prototype** (`Ctrl+Alt+Enter`) runs the prototype in a device frame (iPhone 15, iPhone SE, Android, iPad, Desktop, Laptop, Watch, or no frame). Click, type, drag and swipe through it as a user would; switch the flow and the device at the top. Scrolling frames move with the wheel or by dragging, like a finger. The ▶ next to a flow in the bottom panel's **Prototype** tab plays that flow. `R` restarts, `Backspace` goes back and `Esc` closes. Clicking where nothing reacts makes the places that do flash briefly.
 
 ### Comments
 
@@ -468,6 +520,12 @@ On macOS use `Cmd` in place of `Ctrl`. The same list is in **Help › Keyboard s
 | `T` | Text |
 | `H` | Hand |
 | `C` | Comment |
+| `D` | Screen |
+| `N` | Sticky note |
+| `B` | Brush |
+| `I` | Eyedropper |
+| `M` | Measure |
+| `E` | Eraser |
 | `Double-click a tool` | Keep the tool after drawing |
 
 ### Canvas
@@ -585,9 +643,9 @@ On macOS use `Cmd` in place of `Ctrl`. The same list is in **Help › Keyboard s
 | `Ctrl+Alt+Enter` | Present prototype |
 | `Ctrl+\` | Left panel |
 | `Ctrl+Shift+\` | Right panel |
-| `Ctrl+J` | Variables panel |
-| `Alt+1` | Layers |
-| `Alt+2` | Assets |
+| `Ctrl+J` | Bottom panel |
+| `Alt+1` | Tools & insert |
+| `Alt+2` | Layers |
 | `Alt+8` | Design |
 | `Alt+9` | Prototype |
 | `Alt+0` | Inspect |

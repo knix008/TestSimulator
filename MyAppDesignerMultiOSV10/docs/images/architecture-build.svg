@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="704" viewBox="0 0 1280 704" font-family="'Segoe UI', 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', system-ui, sans-serif">
+<defs><marker id="head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/></marker><marker id="tail" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/></marker></defs>
+<rect width="1280" height="704" fill="#FFFFFF"/>
+<text x="32" y="44" font-size="22" font-weight="800" fill="#111827">5. 빌드와 시험 — 모두 cargo xtask (Rust)</text>
+<text x="32" y="70" font-size="14" fill="#6B7280">필요한 것은 Rust뿐입니다(설치 파일에는 Tauri CLI와 OS 준비물). 시험의 JavaScript는 헤드리스 브라우저 안에서 돌고, 파일 · 프로그램은 xtask가 대신 다룹니다.</text>
+<rect x="470" y="96" width="340" height="92" rx="12" fill="#FFF4E3" stroke="#E07B00" stroke-width="1.6"/>
+<text x="640.0" y="120" text-anchor="middle" font-size="17" font-weight="700" fill="#9A4D00">cargo xtask …</text>
+<text x="640.0" y="138" text-anchor="middle" font-size="13" fill="#374151">xtask/src/main.rs — 프로젝트 도구</text>
+<text x="640.0" y="156" text-anchor="middle" font-size="13" fill="#374151">(.cargo/config.toml의 별칭)</text>
+<rect x="32" y="236" width="216" height="84" rx="12" fill="#E7F7EE" stroke="#1F9D55" stroke-width="1.6"/>
+<text x="46" y="260" text-anchor="start" font-size="14" font-weight="700" fill="#166534">start · serve</text>
+<text x="46" y="278" text-anchor="start" font-size="13" fill="#374151">빈 포트 서버(IPv4 · IPv6 확인)</text>
+<text x="46" y="296" text-anchor="start" font-size="13" fill="#374151">+ cargo tauri dev / 브라우저</text>
+<path d="M640,188 L140,232" fill="none" stroke="#6B7280" stroke-width="1.8" marker-end="url(#head)"/>
+<rect x="282" y="236" width="216" height="84" rx="12" fill="#E7F7EE" stroke="#1F9D55" stroke-width="1.6"/>
+<text x="296" y="260" text-anchor="start" font-size="14" font-weight="700" fill="#166534">web</text>
+<text x="296" y="278" text-anchor="start" font-size="13" fill="#374151">dist/: index.html · src/ ·</text>
+<text x="296" y="296" text-anchor="start" font-size="13" fill="#374151">아이콘 · docs/ · buildinfo.js</text>
+<path d="M640,188 L390,232" fill="none" stroke="#6B7280" stroke-width="1.8" marker-end="url(#head)"/>
+<rect x="532" y="236" width="216" height="84" rx="12" fill="#E7F7EE" stroke="#1F9D55" stroke-width="1.6"/>
+<text x="546" y="260" text-anchor="start" font-size="14" font-weight="700" fill="#166534">build &lt;대상&gt;</text>
+<text x="546" y="278" text-anchor="start" font-size="13" fill="#374151">win · mac · linux · web · all</text>
+<text x="546" y="296" text-anchor="start" font-size="13" fill="#374151">cargo tauri build → 설치 파일</text>
+<path d="M640,188 L640,232" fill="none" stroke="#6B7280" stroke-width="1.8" marker-end="url(#head)"/>
+<rect x="782" y="236" width="216" height="84" rx="12" fill="#FDEBF3" stroke="#D6407F" stroke-width="1.6"/>
+<text x="796" y="260" text-anchor="start" font-size="14" font-weight="700" fill="#9D174D">docs · icons</text>
+<text x="796" y="278" text-anchor="start" font-size="13" fill="#374151">Markdown → docs/*.html (docs.rs)</text>
+<text x="796" y="296" text-anchor="start" font-size="13" fill="#374151">assets/*.svg → 아이콘(resvg)</text>
+<path d="M640,188 L890,232" fill="none" stroke="#6B7280" stroke-width="1.8" marker-end="url(#head)"/>
+<rect x="1032" y="236" width="216" height="84" rx="12" fill="#FDEBF3" stroke="#D6407F" stroke-width="1.6"/>
+<text x="1046" y="260" text-anchor="start" font-size="14" font-weight="700" fill="#9D174D">samples · tutorial</text>
+<text x="1046" y="278" text-anchor="start" font-size="13" fill="#374151">samples/*.mapd · *.mapdt</text>
+<text x="1046" y="296" text-anchor="start" font-size="13" fill="#374151">튜토리얼 그림 · 동영상</text>
+<path d="M640,188 L1140,232" fill="none" stroke="#6B7280" stroke-width="1.8" marker-end="url(#head)"/>
+<rect x="32" y="380" width="1216" height="52" rx="12" fill="#FFF4E3" stroke="#E07B00" stroke-width="1.6"/>
+<text x="46" y="404" text-anchor="start" font-size="14" font-weight="700" fill="#9A4D00">cargo xtask test [--quick] [--only …] [--skip …] [--filter 글자] [--installer]  →  test-results/results.json · report.txt (영어 · 색 · 정렬된 표 · 실패 이유 한 줄)</text>
+<rect x="32" y="456" width="190" height="96" rx="12" fill="#F4F5F7" stroke="#9AA1AC" stroke-width="1.6"/>
+<text x="46" y="480" text-anchor="start" font-size="14" font-weight="700" fill="#374151">단위</text>
+<text x="46" y="498" text-anchor="start" font-family="'Cascadia Mono', Consolas, 'SF Mono', Menlo, monospace" font-size="12" fill="#9AA1AC">js</text>
+<text x="46" y="517" text-anchor="start" font-size="13" fill="#374151">test/unit/*.test.js</text>
+<text x="46" y="535" text-anchor="start" font-size="13" fill="#374151">디자인 엔진 · i18n · 아이콘 …</text>
+<rect x="237" y="456" width="190" height="96" rx="12" fill="#F4F5F7" stroke="#9AA1AC" stroke-width="1.6"/>
+<text x="251" y="480" text-anchor="start" font-size="14" font-weight="700" fill="#374151">정적 검사</text>
+<text x="251" y="498" text-anchor="start" font-family="'Cascadia Mono', Consolas, 'SF Mono', Menlo, monospace" font-size="12" fill="#9AA1AC">package</text>
+<text x="251" y="517" text-anchor="start" font-size="13" fill="#374151">test/static/ — 문서 · 이름 ·</text>
+<text x="251" y="535" text-anchor="start" font-size="13" fill="#374151">설치 언어 · 파일 형식</text>
+<rect x="442" y="456" width="190" height="96" rx="12" fill="#F4F5F7" stroke="#9AA1AC" stroke-width="1.6"/>
+<text x="456" y="480" text-anchor="start" font-size="14" font-weight="700" fill="#374151">Rust 단위</text>
+<text x="456" y="498" text-anchor="start" font-family="'Cascadia Mono', Consolas, 'SF Mono', Menlo, monospace" font-size="12" fill="#9AA1AC">rust</text>
+<text x="456" y="517" text-anchor="start" font-size="13" fill="#374151">cargo test</text>
+<text x="456" y="535" text-anchor="start" font-size="13" fill="#374151">src-tauri · xtask</text>
+<rect x="647" y="456" width="190" height="96" rx="12" fill="#F4F5F7" stroke="#9AA1AC" stroke-width="1.6"/>
+<text x="661" y="480" text-anchor="start" font-size="14" font-weight="700" fill="#374151">E2E 웹</text>
+<text x="661" y="498" text-anchor="start" font-family="'Cascadia Mono', Consolas, 'SF Mono', Menlo, monospace" font-size="12" fill="#9AA1AC">web</text>
+<text x="661" y="517" text-anchor="start" font-size="13" fill="#374151">웹 빌드를 헤드리스</text>
+<text x="661" y="535" text-anchor="start" font-size="13" fill="#374151">Edge/Chrome으로 조작</text>
+<rect x="852" y="456" width="190" height="96" rx="12" fill="#F4F5F7" stroke="#9AA1AC" stroke-width="1.6"/>
+<text x="866" y="480" text-anchor="start" font-size="14" font-weight="700" fill="#374151">E2E 데스크톱</text>
+<text x="866" y="498" text-anchor="start" font-family="'Cascadia Mono', Consolas, 'SF Mono', Menlo, monospace" font-size="12" fill="#9AA1AC">desktop</text>
+<text x="866" y="517" text-anchor="start" font-size="13" fill="#374151">실제 앱 + WebView2 CDP</text>
+<text x="866" y="535" text-anchor="start" font-size="13" fill="#374151">+ Win32</text>
+<rect x="1057" y="456" width="190" height="96" rx="12" fill="#F4F5F7" stroke="#9AA1AC" stroke-width="1.6"/>
+<text x="1071" y="480" text-anchor="start" font-size="14" font-weight="700" fill="#374151">튜토리얼</text>
+<text x="1071" y="498" text-anchor="start" font-family="'Cascadia Mono', Consolas, 'SF Mono', Menlo, monospace" font-size="12" fill="#9AA1AC">tutorial</text>
+<text x="1071" y="517" text-anchor="start" font-size="13" fill="#374151">모든 단계가 대상</text>
+<text x="1071" y="535" text-anchor="start" font-size="13" fill="#374151">요소를 보여 주는지</text>
+<rect x="32" y="580" width="560" height="100" rx="12" fill="#FFFFFF" stroke="#C9CED6" stroke-width="1.6"/>
+<text x="46" y="604" text-anchor="start" font-size="15" font-weight="700" fill="#1F2937">헤드리스 브라우저 안의 시험</text>
+<text x="46" y="622" text-anchor="start" font-size="13" fill="#374151">runner.rs → Edge/Chrome → xtask/page/runner.html?job=…</text>
+<text x="46" y="640" text-anchor="start" font-size="13" fill="#374151">xtask/page/node/* 가 node:fs · node:test 같은 이름을 흉내 내어</text>
+<text x="46" y="658" text-anchor="start" font-size="13" fill="#374151">시험 파일을 그대로 씀 (Node.js 설치 없음)</text>
+<path d="M596,640 L680,640" fill="none" stroke="#6B7280" stroke-width="1.8" marker-end="url(#head)" marker-start="url(#tail)"/>
+<text x="612" y="630" font-size="12" fill="#6B7280" paint-order="stroke" stroke="#FFFFFF" stroke-width="4" stroke-linejoin="round">/__host/</text>
+<rect x="684" y="580" width="564" height="100" rx="12" fill="#FFF4E3" stroke="#E07B00" stroke-width="1.6"/>
+<text x="698" y="604" text-anchor="start" font-size="15" font-weight="700" fill="#9A4D00">host.rs — 이 컴퓨터의 일을 대신</text>
+<text x="698" y="622" text-anchor="start" font-size="13" fill="#374151">파일 읽기 · 쓰기 · 프로그램 실행(앱 · cargo) · 빈 포트 ·</text>
+<text x="698" y="640" text-anchor="start" font-size="13" fill="#374151">xtask가 도는 동안만 시험 · 튜토리얼 서버가 답함</text>
+<text x="698" y="658" text-anchor="start" font-size="13" fill="#374151">E2E는 별도 WebView2 프로필(사용자 설정을 건드리지 않음)</text>
+</svg>

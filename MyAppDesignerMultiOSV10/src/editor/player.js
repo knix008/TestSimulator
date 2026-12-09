@@ -1,10 +1,13 @@
 // The prototype player: shows a page's frames as screens inside a device frame and runs their
 // interactions (prototype.js decides what happens, this module draws it). Navigation, back,
 // overlays, scrolling frames with fixed layers, variables, changed variants, smart animate and
-// the other transitions, hotspot hints, flows, restart and Esc to close.
+// the other transitions, hotspot hints, flows, restart and Esc to close. Layers made into controls
+// (controls.js) really work: type in fields, flip toggles, drag sliders, pick tabs and drop-down
+// items. Dragging scrolls a scrolling frame like a finger; quick drags are swipes.
 import {
   createPlayer, DEVICES, ease, interactionsFor, matchLayers, overlayPosition, runActions, topFrames, tweenLayer,
 } from '../design/prototype.js';
+import { applyControls, controlInChain, controlOf, controlOptions, controlValue, firstText, setControlValue, sliderValueAt, tabItems, typedColor } from '../design/controls.js';
 import { findNode, pageById } from '../design/model.js';
 import { resolveSubtree } from '../design/resolve.js';
 import { createContext, esc, renderNode } from '../design/render.js';
@@ -30,6 +33,11 @@ export function openPlayer(host, options) {
   let animating = null;
   let drag = null;
   let lastClick = 0;
+  let editor = null; // the text field being typed in: { ref, el }
+  let slider = null; // the slider being dragged: { ref }
+  let menu = null; // the open drop-down list element
+  let viewScale = 1;
+  let redrawing = false; // the field is taken out and put back while the screen redraws
 
   const el = document.createElement('div');
   el.className = 'dz-player';
@@ -70,8 +78,8 @@ export function openPlayer(host, options) {
     const node = findNode(doc, id);
     if (!node) return null;
     const r = resolveSubtree(doc, page, node, { measure, runtime: state.runtime, variants: state.variants, modes: {} });
-    // Screens are drawn at their own origin.
-    return { ...r, x: 0, y: 0, rotation: 0, flipX: false, flipY: false };
+    // Screens are drawn at their own origin, their controls the way their values say.
+    return applyControls(doc, { ...r, x: 0, y: 0, rotation: 0, flipX: false, flipY: false }, state, { editing: editor?.ref ?? null });
   };
 
   /** Scroll offsets applied to scrolling frames (children move, fixed layers stay). */
@@ -107,6 +115,11 @@ export function openPlayer(host, options) {
   };
 
   function draw() {
+    redrawing = true;
+    try { drawScreen(); } finally { redrawing = false; }
+  }
+
+  function drawScreen() {
     const root = resolveFrame(state.screen);
     el.querySelector('.dz-player-title b').textContent = root?.name ?? t('player.noScreens');
     if (!root) { screenEl.innerHTML = `<div class="dz-player-empty">${esc(t('player.noScreens'))}</div>`; current = null; return; }
@@ -126,6 +139,7 @@ export function openPlayer(host, options) {
     screenEl.style.width = `${size.width}px`;
     screenEl.style.height = `${size.height}px`;
     current = { root, index: indexOf(root), overlays };
+    if (editor) { screenEl.append(editor.el); editor.el.focus({ preventScroll: true }); }
     layout();
     statusEl.textContent = `${root.name} · ${Math.round(root.width)}×${Math.round(root.height)}${state.overlays.length ? ` · ${t('player.overlays')} ${state.overlays.length}` : ''}`;
     scheduleDelays();
@@ -140,7 +154,8 @@ export function openPlayer(host, options) {
     const pad = d ? 24 : 0;
     const avail = stage.getBoundingClientRect();
     const scale = fit ? Math.min(1, (avail.width - 48) / (sw + pad), (avail.height - 48) / (sh + pad)) : 1;
-    frameEl.style.transform = `scale(${Math.max(0.05, scale)})`;
+    viewScale = Math.max(0.05, scale);
+    frameEl.style.transform = `scale(${viewScale})`;
   }
 
   // ───────────── transitions
@@ -296,7 +311,7 @@ export function openPlayer(host, options) {
     el.classList.remove('show-hotspots');
     if (!current) return;
     for (const [ref, { node }] of current.index) {
-      if (!node.interactions?.length) continue;
+      if (!node.interactions?.length && !controlOf(node)) continue;
       const g = screenEl.querySelector(`[data-ref="${CSS.escape(ref)}"]`);
       g?.classList.add('dz-hotspot');
     }
@@ -305,26 +320,202 @@ export function openPlayer(host, options) {
     setTimeout(() => el.classList.remove('show-hotspots'), 700);
   }
 
+  // ───────────── working controls
+
+  /** A layer's box inside the screen (unscaled px), from its drawn element. */
+  const boxOf = (ref) => {
+    const g = screenEl.querySelector(`[data-ref="${CSS.escape(ref)}"]`);
+    if (!g) return null;
+    const r = g.getBoundingClientRect(); const s = screenEl.getBoundingClientRect();
+    const k = s.width / (screenEl.offsetWidth || 1) || 1;
+    return { x: (r.left - s.left) / k, y: (r.top - s.top) / k, width: r.width / k, height: r.height / k, k };
+  };
+
+  function setControl(node, value) {
+    state = setControlValue(doc, state, node, value);
+    draw();
+    const found = interactionsFor([node], 'change');
+    if (found) for (const it of found.interactions) perform(it.actions, node._ref);
+  }
+
+  /** A click on a control: flips a toggle, picks a tab, opens a field or a drop-down. True when handled. */
+  function clickControl(chain) {
+    const hit = controlInChain(chain);
+    if (!hit) return false;
+    const { node, index } = hit;
+    const control = controlOf(node);
+    switch (control.kind) {
+      case 'toggle': setControl(node, !controlValue(doc, node, state)); return true;
+      case 'tabs': {
+        const item = chain[index + 1];
+        const i = item ? tabItems(node).findIndex((c) => c._ref === item._ref) : -1;
+        if (i >= 0) setControl(node, i);
+        return true;
+      }
+      case 'input': openEditor(node); return true;
+      case 'dropdown': openMenu(node); return true;
+      default: return false;
+    }
+  }
+
+  function openEditor(node) {
+    closeMenu();
+    if (editor?.ref === node._ref) return;
+    closeEditor();
+    const box = boxOf(node._ref);
+    const text = firstText(node);
+    const tbox = text ? boxOf(text._ref) : null;
+    if (!box) return;
+    const input = document.createElement('input');
+    input.type = node.control.password ? 'password' : 'text';
+    input.className = 'dz-player-input';
+    input.value = String(controlValue(doc, node, state) ?? '');
+    input.placeholder = node.control.placeholder ?? '';
+    const left = tbox && tbox.width ? tbox.x : box.x + 8;
+    const fill = text?.fills?.find((p) => p.type === 'solid' && p.visible !== false);
+    Object.assign(input.style, {
+      left: `${left}px`, top: `${box.y}px`, width: `${Math.max(20, box.x + box.width - left - 4)}px`, height: `${box.height}px`,
+      fontSize: `${text?.fontSize ?? 14}px`, fontFamily: text?.fontFamily ? `"${text.fontFamily}", system-ui, sans-serif` : '', fontWeight: String(text?.fontWeight ?? 400),
+      color: node.control.placeholder !== undefined && (text?.characters === node.control.placeholder || input.value) ? typedColor(node.control) : fill ? fill.color : '#111111', textAlign: text?.textAlignH === 'center' ? 'center' : text?.textAlignH === 'right' ? 'right' : 'left',
+    });
+    const ref = node._ref;
+    input.addEventListener('input', () => {
+      const entry = current?.index.get(ref);
+      if (!entry) return;
+      const caret = [input.selectionStart, input.selectionEnd];
+      state = setControlValue(doc, state, entry.node, input.value);
+      draw();
+      input.setSelectionRange(caret[0], caret[1]);
+    });
+    input.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' || event.key === 'Escape' || event.key === 'Tab') { event.preventDefault(); closeEditor(true); }
+    });
+    input.addEventListener('blur', () => { if (editor?.el === input && !redrawing) closeEditor(true); });
+    input.addEventListener('pointerdown', (event) => event.stopPropagation());
+    input.addEventListener('pointerup', (event) => event.stopPropagation());
+    editor = { ref, el: input };
+    draw();
+    input.select();
+  }
+
+  function closeEditor(changed = false) {
+    if (!editor) return;
+    const { ref, el: input } = editor;
+    editor = null;
+    input.remove();
+    draw();
+    const entry = current?.index.get(ref);
+    if (changed && entry) { const found = interactionsFor([entry.node], 'change'); if (found) for (const it of found.interactions) perform(it.actions, ref); }
+    el.focus({ preventScroll: true });
+  }
+
+  function openMenu(node) {
+    closeMenu();
+    const box = boxOf(node._ref);
+    if (!box) return;
+    const value = String(controlValue(doc, node, state) ?? '');
+    const options = controlOptions(node.control);
+    menu = document.createElement('div');
+    menu.className = 'dz-player-menu';
+    menu.innerHTML = (options.length ? options : [value]).map((o) => `<button type="button" class="${o === value ? 'selected' : ''}" data-option="${esc(o)}">${o === value ? icon('check', 'icon tiny') : '<span class="icon tiny"></span>'}<span>${esc(o)}</span></button>`).join('');
+    const below = box.y + box.height + 4;
+    Object.assign(menu.style, { left: `${box.x}px`, top: `${below}px`, minWidth: `${box.width}px` });
+    const ref = node._ref;
+    menu.addEventListener('pointerdown', (event) => event.stopPropagation());
+    menu.addEventListener('pointerup', (event) => {
+      event.stopPropagation();
+      const pick = event.target.closest('[data-option]')?.dataset.option;
+      if (pick === undefined) return;
+      closeMenu();
+      const entry = current?.index.get(ref);
+      if (entry) setControl(entry.node, pick);
+    });
+    screenEl.append(menu);
+    // Keep the list on the screen: open upward when it would fall off the bottom.
+    const h = menu.offsetHeight; const sh = screenEl.offsetHeight;
+    if (below + h > sh && box.y - h - 4 >= 0) menu.style.top = `${box.y - h - 4}px`;
+  }
+
+  function closeMenu() { menu?.remove(); menu = null; }
+
+  function slideTo(ref, clientX) {
+    const entry = current?.index.get(ref);
+    const box = boxOf(ref);
+    if (!entry || !box) return;
+    const node = entry.node;
+    const knob = (node.children ?? []).find((c) => /^(knob|thumb|handle|노브|손잡이)/i.test(c.name ?? ''));
+    const kw = knob?.width ?? 0;
+    const s = screenEl.getBoundingClientRect();
+    const x = (clientX - s.left) / box.k - box.x;
+    const fraction = (x - kw / 2) / Math.max(1, node.width - kw);
+    const value = sliderValueAt(node.control, fraction);
+    if (value !== controlValue(doc, node, state)) { state = setControlValue(doc, state, node, value); draw(); }
+  }
+
+  /** Scrolls the nearest scrolling frame in a chain by a delta; true when something moved. */
+  function scrollChain(chain, dx, dy) {
+    const all = chain.length ? chain : current ? [current.root] : [];
+    for (let i = all.length - 1; i >= 0; i--) {
+      const n = all[i];
+      const dir = n.overflowDirection;
+      if (!dir || dir === 'none') continue;
+      const content = contentSize(n);
+      const maxX = Math.max(0, content.width - n.width); const maxY = Math.max(0, content.height - n.height);
+      if (!maxX && !maxY) continue;
+      const off = state.scroll[n._ref] ?? { x: 0, y: 0 };
+      const next = { x: dir === 'vertical' ? 0 : clamp(off.x + dx, 0, maxX), y: dir === 'horizontal' ? 0 : clamp(off.y + dy, 0, maxY) };
+      if (next.x === off.x && next.y === off.y) continue;
+      state = { ...state, scroll: { ...state.scroll, [n._ref]: next } };
+      draw();
+      return true;
+    }
+    return false;
+  }
+
   // ───────────── events
 
   screenEl.addEventListener('pointerdown', (event) => {
-    drag = { x: event.clientX, y: event.clientY, target: event.target, fired: false };
-    trigger(event.target, 'mouseDown');
+    if (menu && !event.target.closest?.('.dz-player-menu')) closeMenu();
     const { chain } = chainAt(event.target);
+    const hit = controlInChain(chain);
+    if (hit && controlOf(hit.node).kind === 'slider') {
+      slider = { ref: hit.node._ref };
+      screenEl.setPointerCapture?.(event.pointerId);
+      slideTo(slider.ref, event.clientX);
+      return;
+    }
+    drag = { x: event.clientX, y: event.clientY, lastX: event.clientX, lastY: event.clientY, time: performance.now(), target: event.target, chain, fired: false, scrolled: false };
+    trigger(event.target, 'mouseDown');
     const found = interactionsFor(chain, 'press');
     if (found) { pressSnapshot = state; for (const it of found.interactions) perform(it.actions, nearestInstanceRef(chain, found.layer)); }
   });
   screenEl.addEventListener('pointermove', (event) => {
+    if (slider) { slideTo(slider.ref, event.clientX); return; }
     if (drag && !drag.fired && Math.hypot(event.clientX - drag.x, event.clientY - drag.y) > 6) {
       drag.fired = trigger(drag.target, 'drag') || 'none';
     }
+    // Without a drag interaction, dragging scrolls like a finger.
+    if (drag?.fired === 'none') {
+      const dx = (drag.lastX - event.clientX) / viewScale; const dy = (drag.lastY - event.clientY) / viewScale;
+      if (scrollChain(drag.chain, dx, dy)) drag.scrolled = true;
+    }
+    if (drag) { drag.lastX = event.clientX; drag.lastY = event.clientY; }
   });
   screenEl.addEventListener('pointerup', (event) => {
+    if (slider) {
+      const entry = current?.index.get(slider.ref);
+      slider = null;
+      if (entry) { const found = interactionsFor([entry.node], 'change'); if (found) for (const it of found.interactions) perform(it.actions, entry.node._ref); }
+      return;
+    }
     trigger(event.target, 'mouseUp');
     if (pressSnapshot) { const snap = pressSnapshot; pressSnapshot = null; state = { ...state, variants: snap.variants, overlays: snap.overlays, screen: snap.screen, history: snap.history }; draw(); }
     const dragged = drag?.fired;
+    const swipe = drag ? swipeOf(drag, event) : null;
+    const scrolled = drag?.scrolled;
     drag = null;
-    if (dragged) return;
+    if (swipe && trigger(swipe.target, swipe.type)) return;
+    if (dragged || scrolled) return;
     const now = performance.now();
     const backdrop = event.target.closest?.('.dz-player-backdrop');
     if (backdrop) {
@@ -334,7 +525,8 @@ export function openPlayer(host, options) {
     }
     if (now - lastClick < 320 && trigger(event.target, 'doubleClick')) { lastClick = 0; return; }
     lastClick = now;
-    if (!trigger(event.target, 'click')) flashHotspots();
+    const handled = clickControl(chainAt(event.target).chain);
+    if (!trigger(event.target, 'click') && !handled) flashHotspots();
   });
   let hoverRef = null;
   screenEl.addEventListener('pointerover', (event) => {
@@ -364,28 +556,24 @@ export function openPlayer(host, options) {
   }
   screenEl.addEventListener('wheel', (event) => {
     if (!current) return;
+    closeMenu();
     const { chain } = chainAt(event.target);
-    const all = chain.length ? chain : [current.root];
-    for (let i = all.length - 1; i >= 0; i--) {
-      const n = all[i];
-      const dir = n.overflowDirection;
-      if (!dir || dir === 'none') continue;
-      const content = contentSize(n);
-      const maxX = Math.max(0, content.width - n.width); const maxY = Math.max(0, content.height - n.height);
-      if (!maxX && !maxY) continue;
-      const off = state.scroll[n._ref] ?? { x: 0, y: 0 };
-      const dx = dir === 'vertical' ? 0 : (event.shiftKey ? event.deltaY : event.deltaX);
-      const dy = dir === 'horizontal' ? 0 : (event.shiftKey ? 0 : event.deltaY);
-      const next = { x: clamp(off.x + dx, 0, maxX), y: clamp(off.y + dy, 0, maxY) };
-      if (next.x === off.x && next.y === off.y) continue;
-      event.preventDefault();
-      state = { ...state, scroll: { ...state.scroll, [n._ref]: next } };
-      draw();
-      return;
-    }
+    const dx = event.shiftKey ? event.deltaY : event.deltaX;
+    const dy = event.shiftKey ? 0 : event.deltaY;
+    if (scrollChain(chain, dx, dy)) event.preventDefault();
   }, { passive: false });
 
+  /** A quick, long enough drag is a swipe (left, right, up or down). */
+  function swipeOf(d, event) {
+    const dx = event.clientX - d.x; const dy = event.clientY - d.y;
+    if (performance.now() - d.time > 700 || Math.hypot(dx, dy) / viewScale < 40) return null;
+    const type = Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 'swipeLeft' : 'swipeRight') : (dy < 0 ? 'swipeUp' : 'swipeDown');
+    return { type, target: d.target };
+  }
+
   const onKey = (event) => {
+    if (editor && event.target === editor.el) return; // the field takes its own keys
+    if (menu && event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeMenu(); return; }
     if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); return; }
     if (event.target?.tagName === 'SELECT') return;
     if (current && trigger(screenEl.querySelector('[data-layer="screen"] [data-ref]') ?? screenEl, 'keyDown', event.key)) { event.preventDefault(); event.stopPropagation(); return; }
@@ -408,6 +596,8 @@ export function openPlayer(host, options) {
   deviceSel.addEventListener('change', () => { device = deviceSel.value; draw(); });
 
   function restart() {
+    closeMenu();
+    if (editor) { editor.el.remove(); editor = null; }
     state = createPlayer(doc, page.id, flowSel.value || startId);
     draw();
   }
@@ -427,7 +617,10 @@ export function openPlayer(host, options) {
     close,
     element: el,
     state: () => state,
-    click: (ref) => { const g = screenEl.querySelector(`[data-ref="${CSS.escape(ref)}"]`); return g ? trigger(g, 'click') : false; },
+    click: (ref) => { const g = screenEl.querySelector(`[data-ref="${CSS.escape(ref)}"]`); return g ? clickControl(chainAt(g).chain) || trigger(g, 'click') : false; },
+    /** Sets a control's value as if someone used it (for tests). */
+    setControl: (ref, value) => { const entry = current?.index.get(ref); if (entry && controlOf(entry.node)) setControl(entry.node, value); },
+    controlValue: (ref) => { const entry = current?.index.get(ref); return entry ? controlValue(doc, entry.node, state) : undefined; },
     restart,
   };
 }

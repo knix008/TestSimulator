@@ -143,11 +143,11 @@ const board = (name, children, pad = 64) => {
 };
 
 /** A switch (on or off). */
-const toggle = (name, x, y, on, color = C.blue) => frame(name, x, y, 52, 32, { fill: on ? color : C.line, radius: 16 }, [ellipse('Knob', on ? 24 : 4, 4, 24, 24, C.white)]);
+const toggle = (name, x, y, on, color = C.blue) => frame(name, x, y, 52, 32, { fill: on ? color : C.line, radius: 16, control: { kind: 'toggle', onColor: color, offColor: C.line } }, [ellipse('Knob', on ? 24 : 4, 4, 24, 24, C.white)]);
 
 /** A checkbox with a label. */
-const checkbox = (label, x, y, on, color = C.blue) => frame(label, x, y, 220, 24, { fill: null, layout: 'horizontal', gap: 10, counter: 'center' }, [
-  rect('Box', 0, 0, 20, 20, on ? color : C.white, { radius: 5, stroke: on ? null : C.grey }),
+const checkbox = (label, x, y, on, color = C.blue) => frame(label, x, y, 220, 24, { fill: null, layout: 'horizontal', gap: 10, counter: 'center', control: { kind: 'toggle', onColor: color, offColor: C.white } }, [
+  frame('Box', 0, 0, 20, 20, { fill: on ? color : C.white, radius: 5, stroke: on ? null : C.grey }, [text('✓', 0, 1, { size: 14, weight: 800, color: C.white, w: 20, align: 'center', name: 'Check', visible: on })]),
   text(label, 0, 0, { size: 15, name: 'Label' }),
 ]);
 
@@ -496,19 +496,18 @@ export const MORE_SAMPLES = {
   }]]),
 
   formKit: (L) => documentWith('Forms', [[L('폼', 'Forms'), () => {
-    const field = (label, ph, y, state) => frame(`${L('입력란', 'Field')} / ${state}`, 0, y, 360, 96, { fill: null }, [text(label, 0, 0, { size: 14, weight: 600, name: 'Label' }), frame('Input', 0, 24, 360, 44, { fill: state === 'disabled' ? C.soft : C.white, radius: 8, stroke: state === 'error' ? C.red : state === 'focus' ? C.blue : C.line, strokeWeight: state === 'focus' ? 2 : 1, layout: 'horizontal', pad: { t: 12, r: 14, b: 12, l: 14 }, counter: 'center' }, [text(ph, 0, 0, { size: 15, color: C.grey, name: 'Placeholder' })]), state === 'error' ? text(L('올바른 이메일을 넣어 주세요', 'Enter a valid email'), 0, 74, { size: 12, color: C.red, name: 'Help' }) : null]);
+    const field = (label, ph, y, state) => frame(`${L('입력란', 'Field')} / ${state}`, 0, y, 360, 96, { fill: null }, [text(label, 0, 0, { size: 14, weight: 600, name: 'Label' }), frame('Input', 0, 24, 360, 44, { fill: state === 'disabled' ? C.soft : C.white, radius: 8, stroke: state === 'error' ? C.red : state === 'focus' ? C.blue : C.line, strokeWeight: state === 'focus' ? 2 : 1, layout: 'horizontal', pad: { t: 12, r: 14, b: 12, l: 14 }, counter: 'center', ...(state === 'disabled' ? {} : { control: { kind: 'input', placeholder: ph } }) }, [text(ph, 0, 0, { size: 15, color: C.grey, name: 'Placeholder' })]), state === 'error' ? text(L('올바른 이메일을 넣어 주세요', 'Enter a valid email'), 0, 74, { size: 12, color: C.red, name: 'Help' }) : null]);
     return [board(L('폼 컨트롤', 'Form controls'), [
       text(L('입력란', 'Text fields'), 0, -60, { size: 24, weight: 800 }),
       ...[['default', L('기본', 'Default')], ['focus', L('포커스', 'Focus')], ['error', L('오류', 'Error')], ['disabled', L('비활성', 'Disabled')]].map(([s, label], i) => field(`${L('이메일', 'Email')} (${label})`, 'name@example.com', i * 110, s)),
       text(L('선택 컨트롤', 'Selection'), 480, -60, { size: 24, weight: 800 }),
       ...[[L('뉴스레터 받기', 'Get the newsletter'), true], [L('약관 동의', 'Accept the terms'), false], [L('비공개 계정', 'Private account'), true]].map(([label, on], i) => checkbox(label, 480, i * 40, on)),
-      ...[0, 1, 2].map((i) => frame(`${L('라디오', 'Radio')} ${i + 1}`, 480, 150 + i * 40, 220, 24, { fill: null, layout: 'horizontal', gap: 10, counter: 'center' }, [ellipse('Circle', 0, 0, 20, 20, C.white, { strokes: [solid(i === 0 ? C.blue : C.grey)], strokeWeight: i === 0 ? 6 : 1.5 }), text([L('매일', 'Daily'), L('매주', 'Weekly'), L('매달', 'Monthly')][i], 0, 0, { size: 15, name: 'Label' })])),
+      frame(L('라디오 그룹', 'Radio group'), 480, 150, 220, 104, { fill: null, control: { kind: 'tabs', value: 0 } }, [0, 1, 2].map((i) => frame(`${L('라디오', 'Radio')} ${i + 1}`, 0, i * 40, 220, 24, { fill: null }, [ellipse('Circle', 0, 2, 20, 20, C.white, { strokes: [solid(i === 0 ? C.blue : C.grey)], strokeWeight: 1.5 }), ellipse('Dot', 5, 7, 10, 10, C.blue, { visible: i === 0 }), text([L('매일', 'Daily'), L('매주', 'Weekly'), L('매달', 'Monthly')][i], 30, 2, { size: 15, name: 'Label' })]))),
       ...[[L('알림', 'Notifications'), true], [L('어두운 테마', 'Dark theme'), false]].map(([label, on], i) => frame(label, 480, 290 + i * 48, 260, 32, { fill: null }, [text(label, 0, 6, { size: 15 }), toggle('Switch', 200, 0, on)])),
       text(L('드롭다운', 'Select'), 840, -60, { size: 24, weight: 800 }),
-      frame(L('선택', 'Select'), 840, 0, 300, 44, { fill: C.white, radius: 8, stroke: C.line }, [text(L('대한민국', 'United Kingdom'), 14, 12, { size: 15 }), glyph('Chevron', 264, 10, 24)]),
-      frame(L('목록', 'Options'), 840, 52, 300, 152, { fill: C.white, radius: 8, shadow: true }, [L('대한민국', 'United Kingdom'), L('일본', 'Ireland'), L('미국', 'United States')].map((o, i) => frame(o, 4, 4 + i * 48, 292, 44, { fill: i === 0 ? '#EAF0FF' : null, radius: 6 }, [text(o, 12, 12, { size: 15, color: i === 0 ? C.blue : C.ink })]))),
-      text(L('슬라이더', 'Slider'), 840, 260, { size: 24, weight: 800 }),
-      rect('Track', 840, 320, 300, 6, C.line, { radius: 3 }), rect('Value', 840, 320, 180, 6, C.blue, { radius: 3 }), ellipse('Thumb', 1008, 311, 24, 24, C.white, { strokes: [solid(C.blue)], strokeWeight: 2 }),
+      frame(L('선택', 'Select'), 840, 0, 300, 44, { fill: C.white, radius: 8, stroke: C.line, control: { kind: 'dropdown', options: [L('대한민국', 'United Kingdom'), L('일본', 'Ireland'), L('미국', 'United States')].join(', ') } }, [text(L('대한민국', 'United Kingdom'), 14, 12, { size: 15 }), glyph('Chevron', 264, 10, 24)]),
+      text(L('슬라이더', 'Slider'), 840, 100, { size: 24, weight: 800 }),
+      frame(L('슬라이더', 'Slider'), 840, 151, 300, 24, { fill: null, clip: false, control: { kind: 'slider', min: 0, max: 100, step: 1, value: 60 } }, [rect('Track', 0, 9, 300, 6, C.line, { radius: 3 }), rect('Fill', 0, 9, 180, 6, C.blue, { radius: 3 }), ellipse('Thumb', 166, 0, 24, 24, C.white, { strokes: [solid(C.blue)], strokeWeight: 2 })]),
     ])];
   }]]),
 
@@ -516,8 +515,8 @@ export const MORE_SAMPLES = {
     const tabs = [L('개요', 'Overview'), L('활동', 'Activity'), L('설정', 'Settings')];
     return [board(L('내비게이션', 'Navigation'), [
       text(L('탭', 'Tabs'), 0, -60, { size: 24, weight: 800 }),
-      frame(L('탭', 'Tabs'), 0, 0, 480, 48, { fill: C.white, stroke: C.line }, tabs.map((label, i) => frame(label, i * 140, 0, 140, 48, { fill: null }, [text(label, 0, 14, { size: 15, weight: i === 0 ? 700 : 400, color: i === 0 ? C.violet : C.grey, w: 140, align: 'center', name: 'Label' }), i === 0 ? rect('Indicator', 20, 45, 100, 3, C.violet, { radius: 2 }) : null]))),
-      frame(L('세그먼트', 'Segmented'), 0, 90, 360, 40, { fill: C.soft, radius: 10 }, [L('일', 'Day'), L('주', 'Week'), L('월', 'Month')].map((label, i) => frame(label, 4 + i * 118, 4, 116, 32, { fill: i === 1 ? C.white : null, radius: 8, shadow: i === 1 }, [text(label, 0, 7, { size: 14, weight: 600, w: 116, align: 'center' })]))),
+      frame(L('탭', 'Tabs'), 0, 0, 480, 48, { fill: C.white, stroke: C.line, control: { kind: 'tabs', value: 0 } }, [...tabs.map((label, i) => frame(label, i * 140, 0, 140, 48, { fill: null }, [text(label, 0, 14, { size: 15, weight: i === 0 ? 700 : 400, color: i === 0 ? C.violet : C.grey, w: 140, align: 'center', name: 'Label' })])), rect('Indicator', 20, 45, 100, 3, C.violet, { radius: 2 })]),
+      frame(L('세그먼트', 'Segmented'), 0, 90, 360, 40, { fill: C.soft, radius: 10, control: { kind: 'tabs', value: 1 } }, [L('일', 'Day'), L('주', 'Week'), L('월', 'Month')].map((label, i) => frame(label, 4 + i * 118, 4, 116, 32, { fill: i === 1 ? C.white : null, radius: 8, shadow: i === 1 }, [text(label, 0, 7, { size: 14, weight: 600, w: 116, align: 'center' })]))),
       text(L('브레드크럼', 'Breadcrumbs'), 0, 180, { size: 24, weight: 800 }),
       text(L('홈  /  프로젝트  /  웹사이트 개편  /  디자인', 'Home  /  Projects  /  Website refresh  /  Design'), 0, 230, { size: 15, color: C.dim }),
       text(L('페이지 번호', 'Pagination'), 0, 290, { size: 24, weight: 800 }),

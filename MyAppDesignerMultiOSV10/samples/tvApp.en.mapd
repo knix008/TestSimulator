@@ -1,16 +1,16 @@
 {
  "format": "myappdesigner",
  "version": 1,
- "id": "dmxfqvo1r06hsim",
+ "id": "dmxfsl2q006imda",
  "name": "TV app",
  "pages": [
   {
-   "id": "pmxfqvo1r06hu75",
+   "id": "pmxfsl2q006iodf",
    "name": "TV",
    "background": "#F5F5F5",
    "children": [
     {
-     "id": "mxfqvo1r06iaz8",
+     "id": "mxfsl2q006j4n6",
      "type": "FRAME",
      "name": "Home",
      "x": 0,
@@ -62,7 +62,7 @@
      "layoutGrids": [],
      "children": [
       {
-       "id": "mxfqvo1r06hvxt",
+       "id": "mxfsl2q006ipp6",
        "type": "RECTANGLE",
        "name": "Hero",
        "x": 0,
@@ -112,7 +112,7 @@
        "cornerRadius": 0
       },
       {
-       "id": "mxfqvo1r06hw4d",
+       "id": "mxfsl2q006iqgt",
        "type": "TEXT",
        "name": "City at Night",
        "x": 96,
@@ -171,7 +171,7 @@
        "spans": []
       },
       {
-       "id": "mxfqvo1r06hxxn",
+       "id": "mxfsl2q006irrg",
        "type": "TEXT",
        "name": "New season · Fridays",
        "x": 96,
@@ -230,7 +230,7 @@
        "spans": []
       },
       {
-       "id": "mxfqvo1r06hzit",
+       "id": "mxfsl2q006itbn",
        "type": "FRAME",
        "name": "Play",
        "x": 96,
@@ -282,7 +282,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfqvo1r06hyd7",
+         "id": "mxfsl2q006is13",
          "type": "TEXT",
          "name": "Label",
          "x": 0,
@@ -345,7 +345,7 @@
        "layoutSizingV": "hug"
       },
       {
-       "id": "mxfqvo1r06i9fr",
+       "id": "mxfsl2q006j3a0",
        "type": "FRAME",
        "name": "Continue watching",
        "x": 96,
@@ -390,7 +390,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfqvo1r06i0rv",
+         "id": "mxfsl2q006iuh7",
          "type": "TEXT",
          "name": "Label",
          "x": 0,
@@ -449,7 +449,7 @@
          "spans": []
         },
         {
-         "id": "mxfqvo1r06i2lg",
+         "id": "mxfsl2q006iw3r",
          "type": "FRAME",
          "name": "City at Night",
          "x": 0,
@@ -504,7 +504,7 @@
          "exports": [],
          "interactions": [
           {
-           "id": "imxfqvo1r06ikxc",
+           "id": "imxfsl2q006jewa",
            "trigger": {
             "type": "click",
             "delay": 0,
@@ -513,7 +513,7 @@
            "actions": [
             {
              "type": "navigate",
-             "destinationId": "mxfqvo1r06ijzj",
+             "destinationId": "mxfsl2q006jdoi",
              "transition": {
               "type": "dissolve",
               "direction": "left",
@@ -542,7 +542,7 @@
          "layoutGrids": [],
          "children": [
           {
-           "id": "mxfqvo1r06i1xo",
+           "id": "mxfsl2q006iv0z",
            "type": "TEXT",
            "name": "Title",
            "x": 20,
@@ -603,7 +603,7 @@
          ]
         },
         {
-         "id": "mxfqvo1r06i4v9",
+         "id": "mxfsl2q006iyoc",
          "type": "FRAME",
          "name": "To the Hills",
          "x": 430,
@@ -667,7 +667,7 @@
          "layoutGrids": [],
          "children": [
           {
-           "id": "mxfqvo1r06i3zq",
+           "id": "mxfsl2q006ix8f",
            "type": "TEXT",
            "name": "Title",
            "x": 20,
@@ -728,7 +728,7 @@
          ]
         },
         {
-         "id": "mxfqvo1r06i6yy",
+         "id": "mxfsl2q006j0rv",
          "type": "FRAME",
          "name": "Orbit",
          "x": 860,
@@ -792,7 +792,7 @@
          "layoutGrids": [],
          "children": [
           {
-           "id": "mxfqvo1r06i59e",
+           "id": "mxfsl2q006iz8i",
            "type": "TEXT",
            "name": "Title",
            "x": 20,
@@ -853,7 +853,7 @@
          ]
         },
         {
-         "id": "mxfqvo1r06i84o",
+         "id": "mxfsl2q006j2r9",
          "type": "FRAME",
          "name": "Food Trip",
          "x": 1290,
@@ -917,7 +917,7 @@
          "layoutGrids": [],
          "children": [
           {
-           "id": "mxfqvo1r06i767",
+           "id": "mxfsl2q006j148",
            "type": "TEXT",
            "name": "Title",
            "x": 20,
@@ -982,7 +982,7 @@
      ]
     },
     {
-     "id": "mxfqvo1r06ijzj",
+     "id": "mxfsl2q006jdoi",
      "type": "FRAME",
      "name": "Detail",
      "x": 0,
@@ -1034,7 +1034,7 @@
      "layoutGrids": [],
      "children": [
       {
-       "id": "mxfqvo1r06ib1l",
+       "id": "mxfsl2q006j5z1",
        "type": "RECTANGLE",
        "name": "Backdrop",
        "x": 800,
@@ -1084,7 +1084,7 @@
        "cornerRadius": 0
       },
       {
-       "id": "mxfqvo1r06ict2",
+       "id": "mxfsl2q006j64e",
        "type": "TEXT",
        "name": "Back",
        "x": 96,
@@ -1120,7 +1120,7 @@
        "exports": [],
        "interactions": [
         {
-         "id": "imxfqvo1r06idq0",
+         "id": "imxfsl2q006j7px",
          "trigger": {
           "type": "click",
           "delay": 0,
@@ -1164,11 +1164,11 @@
        "maxLines": 0,
        "spans": [],
        "styleIds": {
-        "fill": "smxfqvo1r06ip28"
+        "fill": "smxfsl2q006jjhk"
        }
       },
       {
-       "id": "mxfqvo1r06iels",
+       "id": "mxfsl2q006j8bd",
        "type": "TEXT",
        "name": "City at Night",
        "x": 96,
@@ -1227,7 +1227,7 @@
        "spans": []
       },
       {
-       "id": "mxfqvo1r06ifd8",
+       "id": "mxfsl2q006j91b",
        "type": "TEXT",
        "name": "Season 2 · 8 episodes · 15",
        "x": 96,
@@ -1285,11 +1285,11 @@
        "maxLines": 0,
        "spans": [],
        "styleIds": {
-        "fill": "smxfqvo1r06ip28"
+        "fill": "smxfsl2q006jjhk"
        }
       },
       {
-       "id": "mxfqvo1r06igyh",
+       "id": "mxfsl2q006ja5p",
        "type": "TEXT",
        "name": "Eight stories from a city where the ligh",
        "x": 96,
@@ -1348,7 +1348,7 @@
        "spans": []
       },
       {
-       "id": "mxfqvo1r06ii28",
+       "id": "mxfsl2q006jc1a",
        "type": "FRAME",
        "name": "Resume",
        "x": 96,
@@ -1400,7 +1400,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfqvo1r06ih80",
+         "id": "mxfsl2q006jbia",
          "type": "TEXT",
          "name": "Label",
          "x": 0,
@@ -1467,9 +1467,9 @@
    ],
    "flows": [
     {
-     "id": "fmxfqvo1r06ilrp",
+     "id": "fmxfsl2q006jftl",
      "name": "Browse",
-     "startId": "mxfqvo1r06iaz8",
+     "startId": "mxfsl2q006j4n6",
      "description": ""
     }
    ],
@@ -1482,8 +1482,8 @@
  ],
  "images": {},
  "styles": {
-  "smxfqvo1r06imsh": {
-   "id": "smxfqvo1r06imsh",
+  "smxfsl2q006jg9a": {
+   "id": "smxfsl2q006jg9a",
    "type": "paint",
    "name": "Brand/Primary",
    "description": "",
@@ -1496,8 +1496,8 @@
     }
    ]
   },
-  "smxfqvo1r06in4q": {
-   "id": "smxfqvo1r06in4q",
+  "smxfsl2q006jhqz": {
+   "id": "smxfsl2q006jhqz",
    "type": "paint",
    "name": "Brand/Accent",
    "description": "",
@@ -1510,8 +1510,8 @@
     }
    ]
   },
-  "smxfqvo1r06ioq9": {
-   "id": "smxfqvo1r06ioq9",
+  "smxfsl2q006jiq6": {
+   "id": "smxfsl2q006jiq6",
    "type": "paint",
    "name": "Text/Primary",
    "description": "",
@@ -1524,8 +1524,8 @@
     }
    ]
   },
-  "smxfqvo1r06ip28": {
-   "id": "smxfqvo1r06ip28",
+  "smxfsl2q006jjhk": {
+   "id": "smxfsl2q006jjhk",
    "type": "paint",
    "name": "Text/Secondary",
    "description": "",
@@ -1538,8 +1538,8 @@
     }
    ]
   },
-  "smxfqvo1r06iqsi": {
-   "id": "smxfqvo1r06iqsi",
+  "smxfsl2q006jk3m": {
+   "id": "smxfsl2q006jk3m",
    "type": "paint",
    "name": "Surface/Background",
    "description": "",
@@ -1552,8 +1552,8 @@
     }
    ]
   },
-  "smxfqvo1r06irh2": {
-   "id": "smxfqvo1r06irh2",
+  "smxfsl2q006jlz8": {
+   "id": "smxfsl2q006jlz8",
    "type": "text",
    "name": "Heading/H1",
    "description": "",
@@ -1575,8 +1575,8 @@
     "textDecoration": "none"
    }
   },
-  "smxfqvo1r06ise6": {
-   "id": "smxfqvo1r06ise6",
+  "smxfsl2q006jmpr": {
+   "id": "smxfsl2q006jmpr",
    "type": "text",
    "name": "Heading/H2",
    "description": "",
@@ -1598,8 +1598,8 @@
     "textDecoration": "none"
    }
   },
-  "smxfqvo1r06it5d": {
-   "id": "smxfqvo1r06it5d",
+  "smxfsl2q006jnw4": {
+   "id": "smxfsl2q006jnw4",
    "type": "text",
    "name": "Body/Regular",
    "description": "",
@@ -1621,8 +1621,8 @@
     "textDecoration": "none"
    }
   },
-  "smxfqvo1r06iu78": {
-   "id": "smxfqvo1r06iu78",
+  "smxfsl2q006job6": {
+   "id": "smxfsl2q006job6",
    "type": "effect",
    "name": "Shadow/Card",
    "description": "",
@@ -1639,8 +1639,8 @@
     }
    ]
   },
-  "smxfqvo1r06ivjp": {
-   "id": "smxfqvo1r06ivjp",
+  "smxfsl2q006jpxj": {
+   "id": "smxfsl2q006jpxj",
    "type": "grid",
    "name": "Grid/12 columns",
    "description": "",
@@ -1660,101 +1660,101 @@
  "variables": {
   "collections": [
    {
-    "id": "cmxfqvo1r06iyel",
+    "id": "cmxfsl2q006jsyf",
     "name": "Theme",
     "modes": [
      {
-      "id": "mmxfqvo1r06iw5o",
+      "id": "mmxfsl2q006jqz5",
       "name": "Light"
      },
      {
-      "id": "mmxfqvo1r06ixq5",
+      "id": "mmxfsl2q006jrxj",
       "name": "Dark"
      }
     ],
-    "defaultModeId": "mmxfqvo1r06iw5o"
+    "defaultModeId": "mmxfsl2q006jqz5"
    },
    {
-    "id": "cmxfqvo1r06j6dc",
+    "id": "cmxfsl2q006k0de",
     "name": "Spacing",
     "modes": [
      {
-      "id": "mmxfqvo1r06j441",
+      "id": "mmxfsl2q006jyfr",
       "name": "Mobile"
      },
      {
-      "id": "mmxfqvo1r06j5k5",
+      "id": "mmxfsl2q006jz3c",
       "name": "Desktop"
      }
     ],
-    "defaultModeId": "mmxfqvo1r06j441"
+    "defaultModeId": "mmxfsl2q006jyfr"
    }
   ],
   "vars": {
-   "vmxfqvo1r06izqb": {
-    "id": "vmxfqvo1r06izqb",
+   "vmxfsl2q006jtr1": {
+    "id": "vmxfsl2q006jtr1",
     "name": "color/background",
-    "collectionId": "cmxfqvo1r06iyel",
+    "collectionId": "cmxfsl2q006jsyf",
     "type": "color",
     "description": "",
     "values": {
-     "mmxfqvo1r06iw5o": "#FFFFFF",
-     "mmxfqvo1r06ixq5": "#121212"
+     "mmxfsl2q006jqz5": "#FFFFFF",
+     "mmxfsl2q006jrxj": "#121212"
     }
    },
-   "vmxfqvo1r06j0lx": {
-    "id": "vmxfqvo1r06j0lx",
+   "vmxfsl2q006junv": {
+    "id": "vmxfsl2q006junv",
     "name": "color/foreground",
-    "collectionId": "cmxfqvo1r06iyel",
+    "collectionId": "cmxfsl2q006jsyf",
     "type": "color",
     "description": "",
     "values": {
-     "mmxfqvo1r06iw5o": "#1E1E1E",
-     "mmxfqvo1r06ixq5": "#F2F2F2"
+     "mmxfsl2q006jqz5": "#1E1E1E",
+     "mmxfsl2q006jrxj": "#F2F2F2"
     }
    },
-   "vmxfqvo1r06j1rq": {
-    "id": "vmxfqvo1r06j1rq",
+   "vmxfsl2q006jvmw": {
+    "id": "vmxfsl2q006jvmw",
     "name": "color/primary",
-    "collectionId": "cmxfqvo1r06iyel",
+    "collectionId": "cmxfsl2q006jsyf",
     "type": "color",
     "description": "",
     "values": {
-     "mmxfqvo1r06iw5o": "#E5484D",
-     "mmxfqvo1r06ixq5": "#E5484D"
+     "mmxfsl2q006jqz5": "#E5484D",
+     "mmxfsl2q006jrxj": "#E5484D"
     }
    },
-   "vmxfqvo1r06j2pm": {
-    "id": "vmxfqvo1r06j2pm",
+   "vmxfsl2q006jwmw": {
+    "id": "vmxfsl2q006jwmw",
     "name": "radius/card",
-    "collectionId": "cmxfqvo1r06iyel",
+    "collectionId": "cmxfsl2q006jsyf",
     "type": "number",
     "description": "",
     "values": {
-     "mmxfqvo1r06iw5o": 16,
-     "mmxfqvo1r06ixq5": 16
+     "mmxfsl2q006jqz5": 16,
+     "mmxfsl2q006jrxj": 16
     }
    },
-   "vmxfqvo1r06j3ym": {
-    "id": "vmxfqvo1r06j3ym",
+   "vmxfsl2q006jxdg": {
+    "id": "vmxfsl2q006jxdg",
     "name": "spacing/medium",
-    "collectionId": "cmxfqvo1r06iyel",
+    "collectionId": "cmxfsl2q006jsyf",
     "type": "number",
     "description": "",
     "values": {
-     "mmxfqvo1r06iw5o": 16,
-     "mmxfqvo1r06ixq5": 16
+     "mmxfsl2q006jqz5": 16,
+     "mmxfsl2q006jrxj": 16
     }
    },
-   "vmxfqvo1r06j7mv": {
-    "id": "vmxfqvo1r06j7mv",
+   "vmxfsl2q006k1v7": {
+    "id": "vmxfsl2q006k1v7",
     "name": "space/page",
-    "collectionId": "cmxfqvo1r06j6dc",
+    "collectionId": "cmxfsl2q006k0de",
     "type": "number",
     "description": "",
     "values": {
-     "mmxfqvo1r06j441": 16,
-     "mmxfqvo1r06j5k5": 80
+     "mmxfsl2q006jyfr": 16,
+     "mmxfsl2q006jz3c": 80
     }
    }
   }
@@ -1763,7 +1763,7 @@
  "versions": [],
  "libraries": [],
  "meta": {
-  "created": "2026-12-09T06:26:07.359Z",
-  "modified": "2026-12-09T06:26:07.359Z"
+  "created": "2026-12-09T07:13:52.392Z",
+  "modified": "2026-12-09T07:13:52.392Z"
  }
 }

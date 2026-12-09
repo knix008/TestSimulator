@@ -1,16 +1,16 @@
 {
  "format": "myappdesigner",
  "version": 1,
- "id": "dmxfqvo2406ma5i",
+ "id": "dmxfsl2qm06n44b",
  "name": "Website",
  "pages": [
   {
-   "id": "pmxfqvo2406mcv2",
+   "id": "pmxfsl2qm06n6oa",
    "name": "Desktop",
    "background": "#F5F5F5",
    "children": [
     {
-     "id": "mxfqvo2506n9hm",
+     "id": "mxfsl2qn06o30j",
      "type": "FRAME",
      "name": "Landing page",
      "x": 0,
@@ -72,7 +72,7 @@
      ],
      "children": [
       {
-       "id": "mxfqvo2406mkr8",
+       "id": "mxfsl2qm06ne3y",
        "type": "FRAME",
        "name": "Header",
        "x": 0,
@@ -131,7 +131,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfqvo2406mdes",
+         "id": "mxfsl2qm06n7nv",
          "type": "TEXT",
          "name": "Logo",
          "x": 120,
@@ -190,7 +190,7 @@
          "spans": []
         },
         {
-         "id": "mxfqvo2406mejh",
+         "id": "mxfsl2qm06n8pr",
          "type": "TEXT",
          "name": "Product",
          "x": 760,
@@ -249,7 +249,7 @@
          "spans": []
         },
         {
-         "id": "mxfqvo2406mf8r",
+         "id": "mxfsl2qm06n98l",
          "type": "TEXT",
          "name": "Pricing",
          "x": 870,
@@ -308,7 +308,7 @@
          "spans": []
         },
         {
-         "id": "mxfqvo2406mgxb",
+         "id": "mxfsl2qm06nau8",
          "type": "TEXT",
          "name": "Blog",
          "x": 980,
@@ -367,7 +367,7 @@
          "spans": []
         },
         {
-         "id": "mxfqvo2406mh96",
+         "id": "mxfsl2qm06nb7d",
          "type": "TEXT",
          "name": "Company",
          "x": 1090,
@@ -426,7 +426,7 @@
          "spans": []
         },
         {
-         "id": "mxfqvo2406mjvi",
+         "id": "mxfsl2qm06nd8g",
          "type": "FRAME",
          "name": "CTA",
          "x": 1190,
@@ -478,7 +478,7 @@
          "layoutGrids": [],
          "children": [
           {
-           "id": "mxfqvo2406mie8",
+           "id": "mxfsl2qm06nc0e",
            "type": "TEXT",
            "name": "Label",
            "x": 0,
@@ -543,7 +543,7 @@
        ]
       },
       {
-       "id": "mxfqvo2406msfr",
+       "id": "mxfsl2qm06nmvs",
        "type": "FRAME",
        "name": "Hero",
        "x": 0,
@@ -607,7 +607,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfqvo2406mlim",
+         "id": "mxfsl2qm06nfv0",
          "type": "TEXT",
          "name": "Headline",
          "x": 120,
@@ -666,7 +666,7 @@
          "spans": []
         },
         {
-         "id": "mxfqvo2406mmre",
+         "id": "mxfsl2qm06ng3a",
          "type": "TEXT",
          "name": "Subhead",
          "x": 120,
@@ -725,7 +725,7 @@
          "spans": []
         },
         {
-         "id": "mxfqvo2406morp",
+         "id": "mxfsl2qm06niim",
          "type": "FRAME",
          "name": "Primary CTA",
          "x": 120,
@@ -777,7 +777,7 @@
          "layoutGrids": [],
          "children": [
           {
-           "id": "mxfqvo2406mnra",
+           "id": "mxfsl2qm06nh5t",
            "type": "TEXT",
            "name": "Label",
            "x": 0,
@@ -840,7 +840,7 @@
          "layoutSizingV": "hug"
         },
         {
-         "id": "mxfqvo2406mqmv",
+         "id": "mxfsl2qm06nksp",
          "type": "FRAME",
          "name": "Secondary CTA",
          "x": 300,
@@ -899,7 +899,7 @@
          "layoutGrids": [],
          "children": [
           {
-           "id": "mxfqvo2406mp6d",
+           "id": "mxfsl2qm06nj20",
            "type": "TEXT",
            "name": "Label",
            "x": 0,
@@ -962,7 +962,7 @@
          "layoutSizingV": "hug"
         },
         {
-         "id": "mxfqvo2406mrxs",
+         "id": "mxfsl2qm06nlup",
          "type": "RECTANGLE",
          "name": "Product shot",
          "x": 800,
@@ -1014,7 +1014,7 @@
        ]
       },
       {
-       "id": "mxfqvo2506n6xf",
+       "id": "mxfsl2qn06o0zo",
        "type": "FRAME",
        "name": "Features",
        "x": 0,
@@ -1066,7 +1066,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfqvo2406mtxz",
+         "id": "mxfsl2qn06nneo",
          "type": "TEXT",
          "name": "Title",
          "x": 0,
@@ -1125,7 +1125,7 @@
          "spans": []
         },
         {
-         "id": "mxfqvo2406mxpv",
+         "id": "mxfsl2qn06nrem",
          "type": "FRAME",
          "name": "Design",
          "x": 120,
@@ -1177,7 +1177,7 @@
          "layoutGrids": [],
          "children": [
           {
-           "id": "mxfqvo2406mu6o",
+           "id": "mxfsl2qn06nolk",
            "type": "RECTANGLE",
            "name": "Icon",
            "x": 32,
@@ -1215,7 +1215,7 @@
            "cornerRadius": 14
           },
           {
-           "id": "mxfqvo2406mvdo",
+           "id": "mxfsl2qn06npeu",
            "type": "TEXT",
            "name": "Title",
            "x": 32,
@@ -1274,7 +1274,7 @@
            "spans": []
           },
           {
-           "id": "mxfqvo2406mwbm",
+           "id": "mxfsl2qn06nq0q",
            "type": "TEXT",
            "name": "Body",
            "x": 32,
@@ -1335,7 +1335,7 @@
          ]
         },
         {
-         "id": "mxfqvo2406n1ly",
+         "id": "mxfsl2qn06nvc0",
          "type": "FRAME",
          "name": "Prototype",
          "x": 532,
@@ -1387,7 +1387,7 @@
          "layoutGrids": [],
          "children": [
           {
-           "id": "mxfqvo2406myeq",
+           "id": "mxfsl2qn06nsud",
            "type": "RECTANGLE",
            "name": "Icon",
            "x": 32,
@@ -1425,7 +1425,7 @@
            "cornerRadius": 14
           },
           {
-           "id": "mxfqvo2406mzb3",
+           "id": "mxfsl2qn06ntab",
            "type": "TEXT",
            "name": "Title",
            "x": 32,
@@ -1484,7 +1484,7 @@
            "spans": []
           },
           {
-           "id": "mxfqvo2406n0wi",
+           "id": "mxfsl2qn06nups",
            "type": "TEXT",
            "name": "Body",
            "x": 32,
@@ -1545,7 +1545,7 @@
          ]
         },
         {
-         "id": "mxfqvo2506n57k",
+         "id": "mxfsl2qn06nzfx",
          "type": "FRAME",
          "name": "Hand-off",
          "x": 944,
@@ -1597,7 +1597,7 @@
          "layoutGrids": [],
          "children": [
           {
-           "id": "mxfqvo2406n2ag",
+           "id": "mxfsl2qn06nwdh",
            "type": "RECTANGLE",
            "name": "Icon",
            "x": 32,
@@ -1635,7 +1635,7 @@
            "cornerRadius": 14
           },
           {
-           "id": "mxfqvo2406n3g7",
+           "id": "mxfsl2qn06nxbp",
            "type": "TEXT",
            "name": "Title",
            "x": 32,
@@ -1694,7 +1694,7 @@
            "spans": []
           },
           {
-           "id": "mxfqvo2406n4uh",
+           "id": "mxfsl2qn06ny0q",
            "type": "TEXT",
            "name": "Body",
            "x": 32,
@@ -1757,7 +1757,7 @@
        ]
       },
       {
-       "id": "mxfqvo2506n8om",
+       "id": "mxfsl2qn06o2y9",
        "type": "FRAME",
        "name": "Footer",
        "x": 0,
@@ -1809,7 +1809,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfqvo2506n7s1",
+         "id": "mxfsl2qn06o1jg",
          "type": "TEXT",
          "name": "Copyright",
          "x": 120,
@@ -1890,8 +1890,8 @@
  "versions": [],
  "libraries": [],
  "meta": {
-  "created": "2026-12-09T06:26:07.372Z",
-  "modified": "2026-12-09T06:26:07.373Z",
+  "created": "2026-12-09T07:13:52.414Z",
+  "modified": "2026-12-09T07:13:52.415Z",
   "template": true
  }
 }

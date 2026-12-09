@@ -1,0 +1,102 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="860" viewBox="0 0 1280 860" font-family="'Segoe UI', 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', system-ui, sans-serif">
+<defs><marker id="head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/></marker><marker id="tail" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/></marker></defs>
+<rect width="1280" height="860" fill="#FFFFFF"/>
+<text x="32" y="44" font-size="22" font-weight="800" fill="#111827">1. 한눈에 — 같은 UI가 데스크톱과 웹에서 돕니다</text>
+<text x="32" y="70" font-size="14" fill="#6B7280">번들러 없는 JavaScript ES 모듈 UI + Tauri 2(Rust) 데스크톱 호스트 + Rust 프로젝트 도구(cargo xtask). Node.js는 쓰지 않습니다.</text>
+<rect x="40" y="96" width="430" height="86" rx="12" fill="#E7F7EE" stroke="#1F9D55" stroke-width="1.6"/>
+<text x="54" y="120" text-anchor="start" font-size="15" font-weight="700" fill="#166534">Windows · macOS · Linux 데스크톱 앱</text>
+<text x="54" y="138" text-anchor="start" font-size="13" fill="#374151">Tauri 2 창(WebView2 · WKWebView · WebKitGTK)</text>
+<text x="54" y="156" text-anchor="start" font-size="13" fill="#374151">설치 파일: NSIS · MSI / dmg / deb · rpm · AppImage</text>
+<rect x="500" y="96" width="400" height="86" rx="12" fill="#E7F7EE" stroke="#1F9D55" stroke-width="1.6"/>
+<text x="514" y="120" text-anchor="start" font-size="15" font-weight="700" fill="#166534">웹 브라우저</text>
+<text x="514" y="138" text-anchor="start" font-size="13" fill="#374151">cargo xtask web → dist/ (정적 파일)</text>
+<text x="514" y="156" text-anchor="start" font-size="13" fill="#374151">Edge · Chrome · Safari · Firefox</text>
+<path d="M255,182 L255,222" fill="none" stroke="#6B7280" stroke-width="1.8" marker-end="url(#head)"/>
+<text x="262" y="208" font-size="12" fill="#6B7280" paint-order="stroke" stroke="#FFFFFF" stroke-width="4" stroke-linejoin="round">같은 index.html</text>
+<path d="M700,182 L700,222" fill="none" stroke="#6B7280" stroke-width="1.8" marker-end="url(#head)"/>
+<text x="707" y="208" font-size="12" fill="#6B7280" paint-order="stroke" stroke="#FFFFFF" stroke-width="4" stroke-linejoin="round">같은 index.html</text>
+<rect x="28" y="226" width="900" height="470" rx="16" fill="#EAF2FF" fill-opacity="0.45" stroke="#2F6BFF" stroke-width="1.4" stroke-dasharray="7 5"/>
+<text x="44" y="250" font-size="14" font-weight="700" fill="#1D4ED8">UI — index.html → src/main.js (메인 창 · ?popup=&lt;kind&gt; 팝업 · ?viewer=&lt;kind&gt; 문서 창)</text>
+<rect x="48" y="262" width="270" height="120" rx="12" fill="#EAF2FF" stroke="#2F6BFF" stroke-width="1.6"/>
+<text x="62" y="286" text-anchor="start" font-size="15" font-weight="700" fill="#1D4ED8">메인 창</text>
+<text x="62" y="304" text-anchor="start" font-family="'Cascadia Mono', Consolas, 'SF Mono', Menlo, monospace" font-size="12" fill="#2F6BFF">src/app.js</text>
+<text x="62" y="323" text-anchor="start" font-size="13" fill="#374151">메뉴 막대 · 도구 모음 · 디자인 탭</text>
+<text x="62" y="341" text-anchor="start" font-size="13" fill="#374151">왼쪽(도구·삽입 / 레이어) · 오른쪽 ·</text>
+<text x="62" y="359" text-anchor="start" font-size="13" fill="#374151">아래 패널, 캔버스, 상태 표시줄,</text>
+<text x="62" y="377" text-anchor="start" font-size="13" fill="#374151">시작 페이지 · 배경 · 튜토리얼</text>
+<rect x="334" y="262" width="270" height="120" rx="12" fill="#EAF2FF" stroke="#2F6BFF" stroke-width="1.6"/>
+<text x="348" y="286" text-anchor="start" font-size="15" font-weight="700" fill="#1D4ED8">명령과 공유 상태</text>
+<text x="348" y="304" text-anchor="start" font-family="'Cascadia Mono', Consolas, 'SF Mono', Menlo, monospace" font-size="12" fill="#2F6BFF">src/commands.js · src/core.js</text>
+<text x="348" y="323" text-anchor="start" font-size="13" fill="#374151">명령 표(아이콘·이름·키·조건·동작),</text>
+<text x="348" y="341" text-anchor="start" font-size="13" fill="#374151">메뉴 · 바로 가기 / state · 선택 ·</text>
+<text x="348" y="359" text-anchor="start" font-size="13" fill="#374151">change(한 단계) · 알림 · 오류</text>
+<rect x="620" y="262" width="290" height="120" rx="12" fill="#EAF2FF" stroke="#2F6BFF" stroke-width="1.6"/>
+<text x="634" y="286" text-anchor="start" font-size="15" font-weight="700" fill="#1D4ED8">팝업 · 문서 창</text>
+<text x="634" y="304" text-anchor="start" font-family="'Cascadia Mono', Consolas, 'SF Mono', Menlo, monospace" font-size="12" fill="#2F6BFF">src/popup.js · src/viewer.js</text>
+<text x="634" y="323" text-anchor="start" font-size="13" fill="#374151">설정 · 색 · 메뉴 · 확인 · 오류 · 진행 ·</text>
+<text x="634" y="341" text-anchor="start" font-size="13" fill="#374151">내보내기 · 찾기 · 라이브러리 …</text>
+<text x="634" y="359" text-anchor="start" font-size="13" fill="#374151">사용 설명서 · 튜토리얼 · 동영상</text>
+<rect x="48" y="400" width="400" height="140" rx="12" fill="#EAF2FF" stroke="#2F6BFF" stroke-width="1.6"/>
+<text x="62" y="424" text-anchor="start" font-size="15" font-weight="700" fill="#1D4ED8">편집기</text>
+<text x="62" y="442" text-anchor="start" font-family="'Cascadia Mono', Consolas, 'SF Mono', Menlo, monospace" font-size="12" fill="#2F6BFF">src/editor/</text>
+<text x="62" y="461" text-anchor="start" font-size="13" fill="#374151">canvas: 선택 · 그리기 · 펜 · 측정 · 지우개 · 그룹 편집</text>
+<text x="62" y="479" text-anchor="start" font-size="13" fill="#374151">ops · actions: 편집 연산과 패널 컨트롤</text>
+<text x="62" y="497" text-anchor="start" font-size="13" fill="#374151">panels · insertpanel · bottompanel: 패널 HTML</text>
+<text x="62" y="515" text-anchor="start" font-size="13" fill="#374151">player: 프로토타입 실행기</text>
+<text x="62" y="533" text-anchor="start" font-size="13" fill="#374151">document: 열린 파일 + 실행 취소</text>
+<rect x="464" y="400" width="446" height="140" rx="12" fill="#F2ECFF" stroke="#7B4DFF" stroke-width="1.6"/>
+<text x="478" y="424" text-anchor="start" font-size="15" font-weight="700" fill="#5B21B6">디자인 엔진 (DOM 없는 순수 모듈)</text>
+<text x="478" y="442" text-anchor="start" font-family="'Cascadia Mono', Consolas, 'SF Mono', Menlo, monospace" font-size="12" fill="#7B4DFF">src/design/</text>
+<text x="478" y="461" text-anchor="start" font-size="13" fill="#374151">model · format · resolve · layout · text · render</text>
+<text x="478" y="479" text-anchor="start" font-size="13" fill="#374151">geometry · paint · boolean · components · styles</text>
+<text x="478" y="497" text-anchor="start" font-size="13" fill="#374151">variables · prototype · controls · checks · inspect</text>
+<text x="478" y="515" text-anchor="start" font-size="13" fill="#374151">kiwi · import-fig · svgimport (.fig · SVG 가져오기)</text>
+<rect x="48" y="558" width="400" height="120" rx="12" fill="#F4F5F7" stroke="#9AA1AC" stroke-width="1.6"/>
+<text x="62" y="582" text-anchor="start" font-size="15" font-weight="700" fill="#374151">도메인 · 화면 꾸밈</text>
+<text x="62" y="600" text-anchor="start" font-family="'Cascadia Mono', Consolas, 'SF Mono', Menlo, monospace" font-size="12" fill="#9AA1AC">src/domain/ · src/ui/</text>
+<text x="62" y="619" text-anchor="start" font-size="13" fill="#374151">설정 · 최근 파일 · 템플릿 · 예제 40개 · 에셋 659개</text>
+<text x="62" y="637" text-anchor="start" font-size="13" fill="#374151">실행 취소 기록 · 도움말 문서 · build.js</text>
+<text x="62" y="655" text-anchor="start" font-size="13" fill="#374151">시작 페이지 카드 · 3D 배경 · 화면 전환 · 툴팁</text>
+<rect x="464" y="558" width="446" height="120" rx="12" fill="#E7F7EE" stroke="#1F9D55" stroke-width="1.6"/>
+<text x="478" y="582" text-anchor="start" font-size="15" font-weight="700" fill="#166534">플랫폼 경계 — 여기만 플랫폼을 압니다</text>
+<text x="478" y="600" text-anchor="start" font-family="'Cascadia Mono', Consolas, 'SF Mono', Menlo, monospace" font-size="12" fill="#1F9D55">src/platform/native.js · popups.js</text>
+<text x="478" y="619" text-anchor="start" font-size="13" fill="#374151">파일 · 대화 상자 · 글꼴 · 클립보드 · 인쇄 ·</text>
+<text x="478" y="637" text-anchor="start" font-size="13" fill="#374151">팝업 창 · 문서 창 · 창 위치 · 여러 실행</text>
+<text x="478" y="655" text-anchor="start" font-size="13" fill="#374151">(i18n · icons · export · print는 공용 모듈)</text>
+<path d="M560,678 L560,730" fill="none" stroke="#6B7280" stroke-width="1.8" marker-end="url(#head)"/>
+<text x="568" y="712" font-size="12" fill="#6B7280" paint-order="stroke" stroke="#FFFFFF" stroke-width="4" stroke-linejoin="round">데스크톱</text>
+<path d="M820,678 L820,730" fill="none" stroke="#6B7280" stroke-width="1.8" marker-end="url(#head)"/>
+<text x="828" y="712" font-size="12" fill="#6B7280" paint-order="stroke" stroke="#FFFFFF" stroke-width="4" stroke-linejoin="round">웹</text>
+<rect x="330" y="734" width="410" height="108" rx="12" fill="#E7F7EE" stroke="#1F9D55" stroke-width="1.6"/>
+<text x="344" y="758" text-anchor="start" font-size="15" font-weight="700" fill="#166534">Tauri 명령 (Rust)</text>
+<text x="344" y="776" text-anchor="start" font-family="'Cascadia Mono', Consolas, 'SF Mono', Menlo, monospace" font-size="12" fill="#1F9D55">src-tauri/src/lib.rs …</text>
+<text x="344" y="795" text-anchor="start" font-size="13" fill="#374151">read/write_*_file(1 MiB 청크 진행률) · list_fonts ·</text>
+<text x="344" y="813" text-anchor="start" font-size="13" fill="#374151">clipboard_* · open_popup · open_doc_window ·</text>
+<text x="344" y="831" text-anchor="start" font-size="13" fill="#374151">print_window · window_state · instance</text>
+<rect x="760" y="734" width="330" height="108" rx="12" fill="#E7F7EE" stroke="#1F9D55" stroke-width="1.6"/>
+<text x="774" y="758" text-anchor="start" font-size="15" font-weight="700" fill="#166534">브라우저 API</text>
+<text x="774" y="776" text-anchor="start" font-size="13" fill="#374151">File System Access · IndexedDB ·</text>
+<text x="774" y="794" text-anchor="start" font-size="13" fill="#374151">queryLocalFonts · navigator.clipboard ·</text>
+<text x="774" y="812" text-anchor="start" font-size="13" fill="#374151">window.print · 새 탭</text>
+<rect x="952" y="226" width="300" height="470" rx="12" fill="#FFF4E3" stroke="#E07B00" stroke-width="1.6"/>
+<text x="966" y="250" text-anchor="start" font-size="15" font-weight="700" fill="#9A4D00">프로젝트 도구 (Rust)</text>
+<text x="966" y="268" text-anchor="start" font-family="'Cascadia Mono', Consolas, 'SF Mono', Menlo, monospace" font-size="12" fill="#E07B00">xtask/</text>
+<text x="966" y="287" text-anchor="start" font-size="13" fill="#374151">cargo xtask start  개발 실행</text>
+<text x="966" y="305" text-anchor="start" font-size="13" fill="#374151">cargo xtask serve  브라우저로</text>
+<text x="966" y="323" text-anchor="start" font-size="13" fill="#374151">cargo xtask web    웹 빌드 dist/</text>
+<text x="966" y="341" text-anchor="start" font-size="13" fill="#374151">cargo xtask build  설치 파일</text>
+<text x="966" y="359" text-anchor="start" font-size="13" fill="#374151">cargo xtask docs   문서 HTML</text>
+<text x="966" y="377" text-anchor="start" font-size="13" fill="#374151">cargo xtask icons  아이콘</text>
+<text x="966" y="395" text-anchor="start" font-size="13" fill="#374151">cargo xtask samples 예제 파일</text>
+<text x="966" y="413" text-anchor="start" font-size="13" fill="#374151">cargo xtask tutorial 그림 · 동영상</text>
+<text x="966" y="431" text-anchor="start" font-size="13" fill="#374151">cargo xtask test   모든 시험</text>
+<text x="966" y="449" text-anchor="start" font-size="13" fill="#374151"></text>
+<text x="966" y="467" text-anchor="start" font-size="13" fill="#374151">시험 · 예제 · 튜토리얼은 헤드리스</text>
+<text x="966" y="485" text-anchor="start" font-size="13" fill="#374151">Edge/Chrome에서 JavaScript로 돌고,</text>
+<text x="966" y="503" text-anchor="start" font-size="13" fill="#374151">파일 · 프로그램은 xtask가 대신</text>
+<text x="966" y="521" text-anchor="start" font-size="13" fill="#374151">처리합니다(/__host/).</text>
+<text x="966" y="539" text-anchor="start" font-size="13" fill="#374151"></text>
+<text x="966" y="557" text-anchor="start" font-size="13" fill="#374151">필요한 것: Rust(+ Tauri CLI, OS 준비물)</text>
+<text x="966" y="575" text-anchor="start" font-size="13" fill="#374151">Node.js · npm: 필요 없음</text>
+<path d="M952,460 L930,460" fill="none" stroke="#6B7280" stroke-width="1.8" stroke-dasharray="5 5" marker-end="url(#head)"/>
+</svg>

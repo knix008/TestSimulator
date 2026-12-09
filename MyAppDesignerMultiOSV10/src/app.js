@@ -1818,6 +1818,8 @@ function onKeyDown(event) {
     if (canvas?.vectorEdit) { canvas.stopVectorEdit(); return; }
     if (canvas?.drawing && state.tool === 'pen') { canvas.finishPen(); return; }
     if (state.tool !== 'move') { setTool('move'); return; }
+    if (canvas?.measureLine) { canvas.measureLine = null; canvas.renderOverlay(); return; }
+    if (canvas?.groupEdit && (!state.selection.length || state.selection.includes(canvas.groupEdit) || selNodes().every((n) => n._parent?._ref === canvas.groupEdit))) { canvas.leaveGroup(); return; }
     if (state.selection.length) { const parents = selNodes().map((n) => n._parent).filter(Boolean); ops.select(parents.length ? [parents[0]._ref] : []); }
     return;
   }

@@ -14,7 +14,10 @@ Windows · macOS · Linux · 웹에서 쓰는 UI 디자인 프로그램입니다
 ### 캔버스와 그리기
 
 - 무한 캔버스, 한 파일에 여러 페이지, 레이어 나무(끌어서 순서 · 넣기, 잠금 · 숨기기, 검색)
-- 도구: 이동 · 크기 조정 · 프레임(기기 크기 미리 설정) · 섹션 · 슬라이스 · 사각형 · 선 · 화살표 · 타원 · 다각형 · 별 · 펜 · 연필 · 텍스트 · 손 · 댓글 · 그림 배치
+- 도구 28가지: 이동 · 크기 조정 · 프레임(기기 크기 미리 설정) · 화면 · 핫스폿 · 섹션 · 슬라이스 · 사각형 · 선 · 화살표 · 타원 · 다각형 · 별 · 말풍선 · 펜 · 연필 · 붓 · 형광펜 · 텍스트 · 메모지 · 표 · 주석 · 스포이트 · 측정 · 지우개 · 손 · 댓글 · 그림 배치
+- 왼쪽 **도구 · 삽입** 탭: 도구 타일, 컴포넌트, 최근 항목, 에셋 14분류 659개(도형 · 화살표 · UI · 모바일 · 웹 · 차트 · 기기 · 글자 · 그림 · 배경 · 색 묶음 · 로고 · 이모지 · 아이콘), 검색 · 끌어 놓기
+- 아래 패널: 변수 · 스타일 · 컴포넌트 · 프로토타입 · 검사(접근성 · 끊긴 연결) · 찾기 · 코드 · 내보내기 · 기록
+- 그룹 편집(브레드크럼, 그룹 내용 한꺼번에 바꾸기), 캔버스 · 레이어 · 패널마다 문맥 메뉴, 축척 막대 · 거의 무한 확대
 - 벡터 경로 점 편집, 불리언 연산(합치기 · 빼기 · 교차 · 제외), 평면화, 선을 윤곽으로, 마스크, 뒤집기, 그룹, 선택을 프레임으로
 - 눈금자 · 안내선 · 레이아웃 그리드(열 · 행 · 격자) · 픽셀 격자 · 윤곽선 보기, 개체 · 픽셀 맞춤, 거리 표시, 정렬 · 분배 · 가지런히 정리
 - 찾기와 바꾸기(레이어 이름 · 텍스트 내용, 모든 페이지), 같은 종류 레이어 선택
@@ -37,9 +40,10 @@ Windows · macOS · Linux · 웹에서 쓰는 UI 디자인 프로그램입니다
 
 ### 프로토타입과 넘기기
 
-- 상호작용: 트리거 11가지, 동작 10가지(이동 · 오버레이 열기 · 바꾸기 · 닫기 · 뒤로 · 스크롤 · 링크 · 변형 바꾸기 · 변수 설정 · 조건), 전환 8가지(스마트 애니메이트 포함), 이징 11가지
+- 상호작용: 트리거 16가지(밀기 4방향 · 값이 바뀌면 포함), 동작 10가지(이동 · 오버레이 열기 · 바꾸기 · 닫기 · 뒤로 · 스크롤 · 링크 · 변형 바꾸기 · 변수 설정 · 조건), 전환 8가지(스마트 애니메이트 포함), 이징 11가지
 - 오버레이 위치 · 배경 · 바깥 클릭으로 닫기, 넘치는 부분 스크롤, 흐름(시작 지점)
 - 기기 틀 안에서 프로토타입 실행(iPhone · Android · iPad · 데스크톱 · 노트북 · 시계)
+- 동작하는 컨트롤: 입력란 · 체크 상자 · 스위치 · 슬라이더 · 탭 · 라디오 · 드롭다운을 실행 중에 실제로 입력 · 조작(변수에 연결), 끌어서 스크롤 · 밀기
 - 댓글(답글 · 해결), 버전 기록(저장 · 되돌리기 · 복제)
 - 검사 탭: 치수 · 색 · 글꼴 · 명암비, CSS · SwiftUI · Compose · Tailwind 코드, HTML · SVG 복사
 
@@ -53,7 +57,7 @@ Windows · macOS · Linux · 웹에서 쓰는 UI 디자인 프로그램입니다
 
 ### 화면과 사용 편의
 
-- 시작 페이지(옮기고 크기를 바꾸는 카드), 템플릿 10가지, 예제 디자인 8가지(컴포넌트 · 스타일 · 변수 · 프로토타입 포함)
+- 시작 페이지(옮기고 크기를 바꾸는 카드), 템플릿 10가지, 예제 디자인 40가지(컴포넌트 · 스타일 · 변수 · 프로토타입 포함)
 - 밝은 테마 20 · 어두운 테마 20 · 사용자 정의 테마, 한국어 · English(국기 단추), 움직이는 배경 24가지, 3D 화면 전환과 팝업 효과
 - 42단계 튜토리얼(자동 재생, 장 목록), 문서 창(사용 설명서 · 튜토리얼 문서 · 동영상)
 - 고정 크기 설정 창, 바로 가기 키 목록, 독립된 팝업 창, 여러 개 동시 실행, 창 위치 기억
@@ -167,12 +171,12 @@ SHKWON (knix008@naver.com)
 
 **MyAppDesigner** is a UI design program for Windows, macOS, Linux and the web: design app and web screens on an infinite canvas, build design systems with auto layout, components and variants, styles and variables, run clickable prototypes, and hand developers the measurements and code (CSS, SwiftUI, Compose, Tailwind). It opens `.fig` design files from other design tools. The UI is plain JavaScript (ES modules, no bundler) with a Tauri 2/Rust backend; building, testing and the documents are all `cargo xtask`, in Rust — **no Node.js**.
 
-- **Canvas and drawing** — infinite canvas, many pages per file, a layer tree (drag to reorder and nest, lock, hide, search); Move, Scale, Frame (device presets), Section, Slice, Rectangle, Line, Arrow, Ellipse, Polygon, Star, Pen, Pencil, Text, Hand, Comment and Place image; vector point editing, boolean operations, flatten, outline stroke, masks; rulers, guides, layout grids, pixel grid, outline mode, snapping, distances, align, distribute and tidy up; find and replace.
+- **Canvas and drawing** — infinite canvas, many pages per file, a layer tree (drag to reorder and nest, lock, hide, search); 28 tools (Move, Scale, Frame with device presets, Screen, Hotspot, Section, Slice, Rectangle, Line, Arrow, Ellipse, Polygon, Star, Speech bubble, Pen, Pencil, Brush, Highlighter, Text, Sticky note, Table, Annotation, Eyedropper, Measure, Eraser, Hand, Comment, Place image); a Tools & insert tab with 659 assets in 14 groups; a bottom panel of lists (variables, styles, components, prototype, checks, find, code, export, log); group editing with a breadcrumb; context menus everywhere; a scale bar and near-endless zoom; vector point editing, boolean operations, flatten, outline stroke, masks; rulers, guides, layout grids, pixel grid, outline mode, snapping, distances, align, distribute and tidy up; find and replace.
 - **Styling** — several fills and strokes (solid, linear, radial, angular and diamond gradients, images with adjustments), stroke position, dashes, 8 line ends, joins, independent corners, arcs, polygons and stars; drop and inner shadows, layer and background blur, 16 blend modes; every installed font with per-letter styling, line height, letter and paragraph spacing, case, lists and truncation.
 - **Layout and design systems** — auto layout (direction, wrap, gaps, padding, alignment, hug and fill, min and max, absolute position), constraints, components and instances with overrides, variants and component properties, colour, text, effect and grid styles, variables with collections, modes and aliases, design token export, libraries.
-- **Prototyping and handoff** — 11 triggers, 10 actions, 8 transitions including smart animate, 11 easings, overlays, overflow scrolling, flows, a presentation view in device frames; comments and version history; the Inspect tab with measurements, contrast and CSS, SwiftUI, Compose and Tailwind code.
+- **Prototyping and handoff** — 16 triggers (swipes and value changes too), 10 actions, 8 transitions including smart animate, 11 easings, overlays, overflow scrolling, flows, a presentation view in device frames with working controls (fields, checkboxes, switches, sliders, tabs, radios, drop-downs bound to variables), drag scrolling and swipes; comments and version history; the Inspect tab with measurements, contrast and CSS, SwiftUI, Compose and Tailwind code.
 - **Files** — `.mapd` designs and `.mapdt` templates (JSON), autosave, recent files and folders, `.fig` design files, SVG import, picture placing; export to PNG, JPEG, WebP, BMP, TIFF, SVG and PDF, per-layer export settings, CSS and HTML code, design tokens; printing with a preview.
-- **UI** — a start page of movable cards, 10 templates, 8 sample designs, 20 light + 20 dark + custom themes, Korean and English, 24 moving backgrounds, 3D screen changes and popup effects, a 42-step tutorial, document windows, a fixed-size settings window, separate popup windows, several copies at once.
+- **UI** — a start page of movable cards, 10 templates, 40 sample designs, 20 light + 20 dark + custom themes, Korean and English, 24 moving backgrounds, 3D screen changes and popup effects, a 42-step tutorial, document windows, a fixed-size settings window, separate popup windows, several copies at once.
 
 Needs Rust 1.80+ (stable), and for installers the Tauri CLI (`cargo install tauri-cli`) plus each OS's Tauri prerequisites. No Node.js or npm.
 
