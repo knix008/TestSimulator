@@ -14,14 +14,20 @@ import { createContext, esc, renderNode } from '../design/render.js';
 import { estimateMeasure } from '../design/text.js';
 import { icon } from '../icons.js';
 
+/** The channel between the main window and the player window (src/playerwin.js). */
+export const PLAYER_CHANNEL = 'myappdesigner-player';
+
 /**
  * Opens the player over `host` (an element). Options: doc, pageId, startId, t (translator),
- * measure, onClose, openUrl(href). Returns { close, state() } for tests.
+ * measure, onClose, openUrl(href), windowed (in a window of its own: a resize grip in the status bar),
+ * onGrip(event) (a press on that grip), onNeed(width) (the narrowest the bar can be: every item, icons only).
+ * Returns { close, state(), setDoc(doc), relabel() … }.
  */
 export function openPlayer(host, options) {
-  const { doc, t } = options;
+  const { t } = options;
+  let { doc } = options;
   const measure = options.measure ?? estimateMeasure;
-  const page = pageById(doc, options.pageId) ?? doc.pages[0];
+  let page = pageById(doc, options.pageId) ?? doc.pages[0];
   const proto = page.prototype ?? {};
   let device = proto.device ?? 'none';
   let fit = true;
@@ -37,10 +43,13 @@ export function openPlayer(host, options) {
   let slider = null; // the slider being dragged: { ref }
   let menu = null; // the open drop-down list element
   let viewScale = 1;
+  let lastNeed = 0; // the bar's icons-only width last reported (onNeed)
   let redrawing = false; // the field is taken out and put back while the screen redraws
 
   const el = document.createElement('div');
-  el.className = 'dz-player';
+  // In a window of its own the player takes the app's look (theme colours, status bar and resize grip of the
+  // main window); inside the main window (the tutorial) it covers it in dark.
+  el.className = `dz-player${options.windowed ? ' windowed' : ''}`;
   el.tabIndex = -1;
   el.innerHTML = `
     <div class="dz-player-bar">
@@ -56,15 +65,22 @@ export function openPlayer(host, options) {
       <button type="button" class="dz-player-btn dz-player-close" data-pact="close" title="${esc(t('player.close'))} (Esc)">${icon('close')}<span>${esc(t('player.close'))}</span></button>
     </div>
     <div class="dz-player-stage"><div class="dz-player-device-frame"><div class="dz-player-screen"></div></div></div>
-    <div class="dz-player-status"></div>`;
+    <footer class="dz-player-status" role="status">
+      <span class="status-item dz-player-status-main">${icon('frameLayer')}<span></span></span>
+      <span class="status-item" data-status="device">${icon('device')}<span></span></span>
+      <span class="status-item" data-status="zoom" title="${esc(t('player.zoom'))}">${icon('zoomIn')}<span></span></span>
+    </footer>
+    ${options.windowed ? `<div class="resize-grip${options.onGrip ? '' : ' static'}" data-player-grip title="${esc(t('tip.resize'))}" aria-label="${esc(t('tip.resize'))}" role="separator">${icon('grip')}</div>` : ''}`;
   host.append(el);
   const screenEl = el.querySelector('.dz-player-screen');
   const frameEl = el.querySelector('.dz-player-device-frame');
   const stage = el.querySelector('.dz-player-stage');
   const flowSel = el.querySelector('.dz-player-flow');
   const deviceSel = el.querySelector('.dz-player-device');
-  const statusEl = el.querySelector('.dz-player-status');
-  stage.style.background = proto.background ?? '';
+  const statusEl = el.querySelector('.dz-player-status-main > span');
+  el.querySelector('[data-player-grip]')?.addEventListener('mousedown', (event) => { if (event.button === 0) { event.preventDefault(); options.onGrip?.(event); } });
+  // The prototype's own background; in a window of its own, else the page's canvas colour (as in the editor).
+  stage.style.background = proto.background ?? (options.windowed ? page.background ?? '' : '');
   deviceSel.value = device in DEVICES ? device : 'none';
   const flows = page.flows ?? [];
   flowSel.innerHTML = flows.length
@@ -142,7 +158,21 @@ export function openPlayer(host, options) {
     if (editor) { screenEl.append(editor.el); editor.el.focus({ preventScroll: true }); }
     layout();
     statusEl.textContent = `${root.name} · ${Math.round(root.width)}×${Math.round(root.height)}${state.overlays.length ? ` · ${t('player.overlays')} ${state.overlays.length}` : ''}`;
+    const d = DEVICES[device];
+    el.querySelector('[data-status="device"] > span').textContent = d ? `${d.name} · ${d.width}×${d.height}` : t('player.noDevice');
     scheduleDelays();
+  }
+
+  /** The width the bar needs to show all its items as they are drawn now (the stretching gap counts nothing). */
+  function barNeed(bar) {
+    const style = getComputedStyle(bar);
+    const items = [...bar.children].filter((child) => !child.classList.contains('dz-player-gap') && getComputedStyle(child).display !== 'none');
+    const widths = items.reduce((sum, child) => {
+      const own = getComputedStyle(child);
+      return sum + child.getBoundingClientRect().width + (parseFloat(own.marginLeft) || 0) + (parseFloat(own.marginRight) || 0);
+    }, 0);
+    const gap = parseFloat(style.columnGap) || 0;
+    return Math.ceil(widths + gap * Math.max(0, items.length - 1) + (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0));
   }
 
   function layout() {
@@ -156,6 +186,16 @@ export function openPlayer(host, options) {
     const scale = fit ? Math.min(1, (avail.width - 48) / (sw + pad), (avail.height - 48) / (sh + pad)) : 1;
     viewScale = Math.max(0.05, scale);
     frameEl.style.transform = `scale(${viewScale})`;
+    // The bar never wraps or cuts its buttons: too narrow for the labels, it shows the icons only, and the
+    // icons-only width is the narrowest the window may get (onNeed: the player window sets its minimum).
+    const bar = el.querySelector('.dz-player-bar');
+    el.classList.remove('compact');
+    const full = barNeed(bar);
+    el.classList.add('compact');
+    const least = barNeed(bar);
+    el.classList.toggle('compact', full > bar.clientWidth + 1);
+    if (least !== lastNeed) { lastNeed = least; options.onNeed?.(least); }
+    el.querySelector('[data-status="zoom"] > span').textContent = `${Math.round(viewScale * 100)}%`;
   }
 
   // ───────────── transitions
@@ -616,10 +656,47 @@ export function openPlayer(host, options) {
     options.onClose?.();
   }
 
+  /** A newer version of the design (edited in the main window): drawn at once, where the player is. */
+  function setDoc(next) {
+    if (!next?.pages?.length) return;
+    doc = next;
+    page = pageById(doc, page.id) ?? doc.pages[0];
+    if (!findNode(doc, state.screen)) { restart(); return; }
+    state = { ...state, overlays: state.overlays.filter((ov) => findNode(doc, ov.frameId)), history: state.history.filter((id) => findNode(doc, id)) };
+    draw();
+  }
+
+  /** The texts in the language now chosen (the main window's language changed): the place in the prototype stays. */
+  function relabel() {
+    const label = (selector, key, extra = '') => {
+      const node = el.querySelector(selector);
+      if (!node) return;
+      node.title = `${t(key)}${extra}`;
+      if (node.matches('[data-player-grip]')) node.setAttribute('aria-label', t(key));
+      const text = node.matches('button') ? node.querySelector(':scope > span') : null;
+      if (text) text.textContent = t(key);
+    };
+    label('.dz-player-flow', 'player.flow');
+    label('.dz-player-device', 'player.device');
+    label('[data-pact="back"]', 'player.back');
+    label('[data-pact="restart"]', 'player.restart', ' (R)');
+    label('[data-pact="fit"]', 'player.fit');
+    label('[data-pact="close"]', 'player.close', ' (Esc)');
+    label('[data-status="zoom"]', 'player.zoom');
+    label('[data-player-grip]', 'tip.resize');
+    const none = deviceSel.querySelector('option[value="none"]');
+    if (none) none.textContent = t('player.noDevice');
+    deviceSel.value = deviceSel.value; // the closed list's text follows
+    lastNeed = 0; // the labels' widths changed: the minimum is measured again
+    draw();
+  }
+
   draw();
   el.focus();
   return {
     close,
+    setDoc,
+    relabel,
     element: el,
     state: () => state,
     click: (ref) => { const g = screenEl.querySelector(`[data-ref="${CSS.escape(ref)}"]`); return g ? clickControl(chainAt(g).chain) || trigger(g, 'click') : false; },

@@ -27,10 +27,13 @@ const search = new URLSearchParams(location.search);
 const framed = search.get('popup');
 // Documents: OS windows "doc-<kind>" (desktop), index.html?viewer=<kind> (browser tab, tutorial frame).
 const viewer = search.get('viewer');
-const label = framed ? `popup-${framed}` : viewer ? `doc-${viewer}` : window.__TAURI_INTERNALS__?.metadata?.currentWindow?.label ?? 'main';
+// The prototype player: the OS window "player" (desktop), index.html?player=1 (browser window).
+const label = framed ? `popup-${framed}` : viewer ? `doc-${viewer}` : search.has('player') ? 'player' : window.__TAURI_INTERNALS__?.metadata?.currentWindow?.label ?? 'main';
 
 if (label.startsWith('doc-')) {
   import('./viewer.js');
+} else if (label === 'player') {
+  import('./playerwin.js');
 } else if (label.startsWith('popup-')) {
   document.documentElement.classList.add('is-popup');
   import('./popup.js');

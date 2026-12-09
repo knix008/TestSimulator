@@ -517,6 +517,7 @@ export default {
   'error.log': "Log file",
   'error.open': "The file could not be opened",
   'error.openUrl': "Could not open the link.",
+  'error.playerWindow': "The player window could not be opened",
   'error.print': "Could not print",
   'error.render': "Could not draw the picture.",
   'error.save': "Could not save",
@@ -591,6 +592,7 @@ export default {
   'fx.popup.menu': "Menus",
   'fx.popup.newfile': "New design",
   'fx.popup.palette': "Palette",
+  'fx.popup.player': "Prototype player window",
   'fx.popup.print': "Print",
   'fx.popup.progress': "Progress",
   'fx.popup.prompt': "Prompt",
@@ -955,6 +957,7 @@ export default {
   'panel.variables': "Variables",
   // ── player
   'player.back': "Back",
+  'player.blocked': "The browser blocked the player window. Allow pop-ups for this site.",
   'player.close': "Close (Esc)",
   'player.device': "Device",
   'player.fit': "Fit to window",
@@ -963,6 +966,9 @@ export default {
   'player.noScreens': "This page has no frames to present. Draw a frame first.",
   'player.overlays': "Overlays",
   'player.restart': "Restart (R)",
+  'player.waiting': "Waiting for a design… Press Play in the main window.",
+  'player.windowTitle': "{name} — Prototype",
+  'player.zoom': "Zoom",
   // ── presetGroup
   'presetGroup.Desktop': "Desktop",
   'presetGroup.Paper': "Paper",

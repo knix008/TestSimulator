@@ -371,7 +371,8 @@ function settingsScreenFx() {
 
 /** The popups listed in Settings › Popups, each with its own kind (the menus included). */
 // Menus have no show effect (they open at once), so Settings › Popups does not list them.
-const FX_POPUPS = Object.keys(POPUPS).filter((name) => name !== 'menu');
+// The popup windows and the player window (playerwin.js) each may have their own effect.
+const FX_POPUPS = [...Object.keys(POPUPS).filter((name) => name !== 'menu'), 'player'];
 
 function settingsPopupFx() {
   const own = s().popupTransitionKinds ?? {};

@@ -168,6 +168,35 @@ async function closeDocWindows(app) {
   await sleep(400);
 }
 
+/** The page of the separate player window once its player is drawn. */
+async function playerWindow(app, timeout = 20000) {
+  const end = Date.now() + timeout;
+  let last;
+  while (Date.now() < end) {
+    const target = await waitTarget(app.port, (item) => item.title === 'player', Math.max(1000, end - Date.now()));
+    const page = await new Page(target).open().catch((error) => { last = error; return null; });
+    if (!page) { await sleep(200); continue; }
+    try {
+      await page.waitFor(`Boolean(window.__myappdesignerPlayer?.player()?.state().screen && document.querySelector('.dz-player.windowed .dz-player-status'))`, { timeout: Math.max(1000, end - Date.now()), message: 'the player window is drawn' });
+      return page;
+    } catch (error) { last = error; page.close(); await sleep(200); }
+  }
+  throw last ?? new Error('the player window did not open');
+}
+
+/** True once no player window is left. */
+async function playerGone(app, timeout = 5000) {
+  const end = Date.now() + timeout;
+  while (Date.now() < end) {
+    const targets = await (await fetch(`http://127.0.0.1:${app.port}/json/list`)).json();
+    if (!targets.some((item) => item.title === 'player')) return true;
+    await sleep(150);
+  }
+  return false;
+}
+
+const P = (page, expression) => page.eval(`(() => { const p = window.__myappdesignerPlayer.player(); return ${expression}; })()`);
+
 /** The page of the document window of `kind` once it is drawn (its chapters listed) and `ready` holds. */
 async function docWindow(app, kind, ready = 'true', timeout = 20000) {
   const end = Date.now() + timeout;
@@ -544,18 +573,33 @@ export const cases = [
     assert.equal(text?.characters, '안녕하세요 designer');
     await noErrorPopup(app, 'text');
   } },
-  { group: 'Canvas', name: 'presenting the travel sample in the desktop window: a hotspot goes to another screen, Esc closes', async run(app) {
+  { group: 'Canvas', name: 'presenting the travel sample in its own window: a hotspot goes to another screen, Esc closes', async run(app) {
     await freshSample(app);
     await W(app, '(a.playPrototype(), 1)');
-    await app.main.waitFor(`Boolean(document.querySelector('.dz-player') && window.__myappdesigner.player())`, { message: 'the player opens' });
-    await sleep(400);
-    const first = await W(app, 'w.player().state().screen');
-    const moved = await W(app, `(() => { const p = w.player(); for (const el of document.querySelectorAll('.dz-player [data-ref]')) { p.click(el.dataset.ref); if (p.state().screen !== ${JSON.stringify(first)}) return true; } return false; })()`);
-    assert.ok(moved, 'a hotspot leads to another screen');
-    await sleep(500);
-    await app.main.key('Escape');
-    await sleep(300);
-    assert.equal(await W(app, 'Boolean(w.player())'), false, 'Esc closes');
+    const page = await playerWindow(app);
+    try {
+      assert.equal(await app.main.eval(`Boolean(document.querySelector('.dz-player'))`), false, 'nothing is drawn over the editor');
+      const first = await P(page, 'p.state().screen');
+      const moved = await P(page, `(() => { for (const el of document.querySelectorAll('.dz-player [data-ref]')) { p.click(el.dataset.ref); if (p.state().screen !== ${JSON.stringify(first)}) return true; } return false; })()`);
+      assert.ok(moved, 'a hotspot leads to another screen');
+      await sleep(600);
+      assert.ok(await page.eval(`Boolean(document.querySelector('.dz-player [data-player-grip]'))`), 'the window has a resize grip');
+      // Made as small as it goes, every button (window, bar) and the status bar still show, uncut.
+      const cut = `(() => { const out = []; for (const b of document.querySelectorAll('.dz-player-bar > :not(.dz-player-gap), [data-window], .resize-grip, .dz-player-status .status-item')) { const r = b.getBoundingClientRect(); if (r.width < 4 || r.right > innerWidth + 0.5 || r.left < -0.5 || r.bottom > innerHeight + 0.5) out.push(b.className || b.dataset.window); } return { out, page: document.documentElement.scrollWidth - innerWidth }; })()`;
+      await page.eval(`(window.__TAURI__.window.getCurrentWindow().setSize(new window.__TAURI__.dpi.LogicalSize(200, 150)), 1)`);
+      await sleep(1200);
+      assert.deepEqual(await page.eval(cut), { out: [], page: 0 }, 'nothing is cut at the smallest size');
+      // The main window's language and theme carry over.
+      const look = await W(app, '({ language: s.settings.language, theme: s.settings.theme })');
+      await W(app, `(a.updateSettings({ language: 'en', theme: 'dark' }), 1)`);
+      await page.waitFor(`document.querySelector('[data-pact="back"]').title === 'Back'`, { timeout: 5000, message: 'the player follows the language' });
+      assert.equal(await page.eval(`getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()`), await app.main.eval(`getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()`), 'the player follows the theme');
+      await sleep(600);
+      assert.deepEqual(await page.eval(cut), { out: [], page: 0 }, 'nothing is cut in English either');
+      await W(app, `(a.updateSettings(${JSON.stringify(look)}), 1)`);
+      await page.key('Escape');
+    } finally { page.close(); }
+    assert.ok(await playerGone(app), 'Esc closes the player window');
     await noErrorPopup(app, 'player');
   } },
 

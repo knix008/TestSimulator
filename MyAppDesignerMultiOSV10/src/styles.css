@@ -1445,14 +1445,45 @@ button.dz-section-title:hover { background: var(--hover); }
 
 /* ───────────────────────── prototype player (editor/player.js) */
 .dz-player { position: fixed; inset: 0; z-index: 900; display: flex; flex-direction: column; background: #1E1E1E; color: #eee; outline: none; }
-.dz-player-bar { flex: none; display: flex; align-items: center; gap: 6px; height: 44px; padding: 0 10px; background: #2C2C2C; border-bottom: 1px solid #3a3a3a; }
+.dz-player-bar { flex: none; display: flex; align-items: center; gap: 6px; height: 44px; padding: 0 10px; background: #2C2C2C; border-bottom: 1px solid #3a3a3a; overflow: hidden; }
 .dz-player-title { font-weight: 600; margin-right: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 30%; }
-.dz-player-flow, .dz-player-device { height: 28px; max-width: 200px; background: #383838; color: #eee; border: 1px solid #4a4a4a; border-radius: 6px; }
+.dz-player-flow, .dz-player-device { height: 28px; max-width: 200px; background-color: #383838; color: #eee; border: 1px solid #4a4a4a; border-radius: 6px; }
 .dz-player-gap { flex: 1; }
-.dz-player-status { color: #aaa; font-size: 0.88em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* The status bar under the stage (screen and its size, device, zoom), made like the main window's. */
+.dz-player-status { flex: none; display: flex; align-items: center; gap: 2px; min-height: 26px; padding: 2px 26px 2px 6px; background: #2C2C2C; border-top: 1px solid #3a3a3a; color: #aaa; font-size: 0.8em; white-space: nowrap; overflow: hidden; }
+.dz-player-status .status-item { border-right-color: #444; font-variant-numeric: tabular-nums; }
+.dz-player-status .dz-player-status-main { flex: 1 1 auto; min-width: 60px; overflow: hidden; }
+.dz-player-status .dz-player-status-main > span { overflow: hidden; text-overflow: ellipsis; }
+
+/* ── the player in a window of its own (src/playerwin.js): the main window's look and theme */
+html.is-player-window #app:not(:empty) { grid-template-rows: auto 1fr; min-width: 0; }
+/* The show effect (as the popup windows'): the window is clear around the page while it turns in. */
+html.is-player-window, html.is-player-window body { background: var(--bg); }
+html.is-player-window.popup-showing, html.is-player-window.popup-showing body { background: transparent; overflow: hidden; }
+html.is-player-window.popup-showing #app { background: var(--bg); backface-visibility: hidden; }
+.player-host { position: relative; min-height: 0; display: flex; }
+/* The title row never pushes the window buttons out: the design's name gives way first ("…"); the window's
+   minimum (playerwin.js updateMinimum) keeps the brand, a bit of the name and the buttons. */
+html.is-player-window #menubar { min-width: 0; overflow: hidden; }
+.app-brand-project.player-project { flex: 0 1 auto; width: auto; max-width: 420px; min-width: 0; }
+html.is-player-window .window-controls { flex: none; }
+.dz-player.windowed { position: relative; inset: auto; z-index: auto; flex: 1; min-width: 0; background: var(--bg); color: var(--text); }
+.dz-player.windowed .dz-player-bar { background: var(--toolbar); border-bottom-color: var(--border); }
+.dz-player.windowed .dz-player-btn { color: var(--text); }
+.dz-player.windowed .dz-player-btn:hover { background: var(--hover); }
+.dz-player.windowed .dz-player-flow, .dz-player.windowed .dz-player-device { background-color: var(--surface); color: var(--text); border-color: var(--border); }
+.dz-player.windowed .dz-player-stage { background: var(--panel); }
+.dz-player.windowed .dz-player-status { background: var(--status); border-top-color: var(--border); color: var(--muted); }
+.dz-player.windowed .dz-player-status .status-item { border-right-color: var(--border); }
+.dz-player.windowed .dz-player-empty { color: var(--muted); }
 .dz-player-btn { display: inline-flex; align-items: center; justify-content: center; gap: 4px; height: 30px; min-width: 30px; padding: 0 8px; border: 0; border-radius: 6px; background: none; color: #eee; cursor: pointer; font: inherit; }
 .dz-player-btn:hover { background: #3d3d3d; }
 .dz-player-btn:disabled { opacity: 0.4; cursor: default; }
+.dz-player-btn, .dz-player-flow, .dz-player-device { flex: none; white-space: nowrap; }
+/* A narrow player: the buttons show their icons only (the name stays in the tooltip), the screen name moves to the status bar only. */
+.dz-player.compact .dz-player-btn > span, .dz-player.compact .dz-player-title b { display: none; }
+.dz-player.compact .dz-player-btn { padding: 0 6px; }
+.dz-player.compact .dz-player-flow, .dz-player.compact .dz-player-device { max-width: 140px; }
 .dz-player-btn .icon { width: 16px; height: 16px; color: inherit; }
 .dz-player-close:hover { background: #c42b1c; }
 /* One track the size of the stage: the screen is scaled (transform) but keeps its full layout size, and an

@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { sleep } from './cdp.mjs';
+import { Page, sleep, waitTarget } from './cdp.mjs';
 import { root } from './harness.mjs';
 import { ALIGN_CHECK } from './align-check.mjs';
 
@@ -13,6 +13,35 @@ const VERSION = /^version = "([^"]+)"/m.exec(fs.readFileSync(path.join(root, 'sr
 /** Runs an expression in the main page with w (the hook), a (actions), s (state), tab() and view(). */
 const W = (app, expression) => app.main.eval(`(() => { const w = window.__myappdesigner; const a = w.actions; const s = w.state; const tab = () => s.docs.find((d) => d.id === s.active) ?? null; const view = () => s.view; return ${expression}; })()`);
 const FRAME_SCROLL_CHECK = `[...document.querySelectorAll('*')].filter((e) => { const s = getComputedStyle(e); return ['auto', 'scroll'].includes(s.overflowY) && e.scrollHeight > e.clientHeight + 1 && !['SELECT', 'TEXTAREA', 'PRE'].includes(e.tagName) && !e.closest('[data-scrolls], .result-list, .print-preview, .preview'); }).map((e) => e.className || e.tagName)`;
+
+/** The page of the separate player window once its player is drawn. */
+async function playerWindow(app, timeout = 20000) {
+  const end = Date.now() + timeout;
+  let last;
+  while (Date.now() < end) {
+    const target = await waitTarget(app.port, (item) => item.title === 'player', Math.max(1000, end - Date.now()));
+    const page = await new Page(target).open().catch((error) => { last = error; return null; });
+    if (!page) { await sleep(200); continue; }
+    try {
+      await page.waitFor(`Boolean(window.__myappdesignerPlayer?.player()?.state().screen && document.querySelector('.dz-player.windowed .dz-player-status'))`, { timeout: Math.max(1000, end - Date.now()), message: 'the player window is drawn' });
+      return page;
+    } catch (error) { last = error; page.close(); await sleep(200); }
+  }
+  throw last ?? new Error('the player window did not open');
+}
+
+/** True once no player window is left. */
+async function playerGone(app, timeout = 5000) {
+  const end = Date.now() + timeout;
+  while (Date.now() < end) {
+    const targets = await (await fetch(`http://127.0.0.1:${app.port}/json/list`)).json();
+    if (!targets.some((item) => item.title === 'player')) return true;
+    await sleep(150);
+  }
+  return false;
+}
+
+const P = (page, expression) => page.eval(`(() => { const p = window.__myappdesignerPlayer.player(); return ${expression}; })()`);
 
 async function closeFrames(app) {
   await app.main.eval(`window.__myappdesigner.popups.closeAll().then(() => 1)`).catch(() => {});
@@ -397,18 +426,20 @@ export const cases = [
   { group: 'Prototype', name: 'presenting the travel sample: a click on a hotspot goes to another screen, Back returns, Esc closes', async run(app) {
     await freshSample(app);
     await W(app, '(a.playPrototype(), 1)');
-    await app.main.waitFor(`Boolean(document.querySelector('.dz-player') && window.__myappdesigner.player())`, { message: 'the player opens' });
-    await sleep(400);
-    const first = await W(app, 'w.player().state().screen');
-    const moved = await W(app, `(() => { const p = w.player(); for (const el of document.querySelectorAll('.dz-player [data-ref]')) { p.click(el.dataset.ref); if (p.state().screen !== ${JSON.stringify(first)}) return true; } return false; })()`);
-    assert.ok(moved, 'a hotspot leads to another screen');
-    await sleep(600);
-    await app.main.click('.dz-player [data-pact="back"]');
-    await sleep(600);
-    assert.equal(await W(app, 'w.player().state().screen'), first, 'Back returns');
-    await app.main.key('Escape');
-    await sleep(300);
-    assert.equal(await W(app, 'Boolean(w.player())'), false, 'Esc closes');
+    const page = await playerWindow(app);
+    try {
+      assert.equal(await app.main.eval(`Boolean(document.querySelector('.dz-player'))`), false, 'nothing is drawn over the editor');
+      const first = await P(page, 'p.state().screen');
+      const moved = await P(page, `(() => { for (const el of document.querySelectorAll('.dz-player [data-ref]')) { p.click(el.dataset.ref); if (p.state().screen !== ${JSON.stringify(first)}) return true; } return false; })()`);
+      assert.ok(moved, 'a hotspot leads to another screen');
+      await sleep(600);
+      await page.click('.dz-player [data-pact="back"]');
+      await sleep(600);
+      assert.equal(await P(page, 'p.state().screen'), first, 'Back returns');
+      assert.ok(await page.eval(`Boolean(document.querySelector('.dz-player [data-player-grip]'))`), 'the window has a resize grip');
+      await page.key('Escape');
+    } finally { page.close(); }
+    assert.ok(await playerGone(app), 'Esc closes the player window');
     await noError(app, 'player');
   } },
 

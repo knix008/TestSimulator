@@ -12,7 +12,7 @@ import * as ops from './editor/ops.js';
 import * as files from './files.js';
 import { runAct, setFromControl } from './editor/actions.js';
 import { CanvasView, PRESET_SIZES, TOOLS } from './editor/canvas.js';
-import { openPlayer } from './editor/player.js';
+import { openPlayer, PLAYER_CHANNEL } from './editor/player.js';
 import { commentsHtml, designHtml, layerIcon, historyHtml, inspectHtml, layersHtml, pagesHtml, prototypeHtml, variablesHtml } from './editor/panels.js';
 import { insertHtml } from './editor/insertpanel.js';
 import { BOTTOM_TAB_LIST, bottomHtml, bottomMenuIds } from './editor/bottompanel.js';
@@ -22,7 +22,7 @@ import { findNode, locate, components, clone } from './design/model.js';
 import { splitRef, setOverride, resolveSubtree } from './design/resolve.js';
 import { layerSvg } from './design/render.js';
 import { propertyOwner } from './design/components.js';
-import { changeTargets, addFlow, createInteraction } from './design/prototype.js';
+import { changeTargets, addFlow, createInteraction, topFrames } from './design/prototype.js';
 import { cssCode } from './design/inspect.js';
 import { parse as parseDesign, saveVersion, serialize as serializeDesign } from './design/format.js';
 import { SAMPLE_PROJECTS } from './domain/samples.js';
@@ -80,6 +80,7 @@ async function closeDoc(tab, { force = false } = {}) {
   const index = state.docs.indexOf(tab);
   if (index < 0) return true;
   state.docs.splice(index, 1);
+  if (playerWindow?.docId === tab.id) closePlayerWindow();
   if (state.active === tab.id) {
     const next = state.docs[Math.min(index, state.docs.length - 1)];
     state.active = next?.id ?? null;
@@ -232,6 +233,7 @@ function afterChange() {
   renderToolbarState();
   renderTitleProject();
   if (state.player) state.player.refresh?.();
+  updatePlayerWindow();
 }
 
 /** During a gesture (move, resize …): the canvas is already drawn; the side panels follow at most once a frame. */
@@ -1026,6 +1028,8 @@ function applySettings(previous = {}) {
   if (s.autoSaveMinutes !== previous.autoSaveMinutes) files.scheduleAutoSave();
   renderAll();
   updateMinimumWidth();
+  // The player window takes the same theme, font and language.
+  if (playerWindow) playerChannel?.postMessage({ type: 'look' });
 }
 
 /** Texts drawn once with the shell (splitter tips, panel names) follow the language. */
@@ -1366,13 +1370,77 @@ function addInteractionToSelection() {
 
 // ───────────────────────── prototype player
 
+// The player runs in a window of its own (src/playerwin.js: an OS window on the desktop, a browser window
+// on the web), sized and moved apart from the editor; it gets the design over PLAYER_CHANNEL and follows
+// edits made here while it shows. While the tutorial runs it shows inside this window (so a recording of
+// this window shows it).
+
+const playerChannel = typeof BroadcastChannel === 'function' ? new BroadcastChannel(PLAYER_CHANNEL) : null;
+/** What the player window shows: { docId, show } (show: the last "show" message), or null. */
+let playerWindow = null;
+playerChannel?.addEventListener('message', (event) => {
+  const message = event.data ?? {};
+  if (message.type === 'request' && playerWindow) playerChannel.postMessage(playerWindow.show);
+  else if (message.type === 'closed') { playerWindow = null; renderToolbarState(); }
+});
+
+let playerUpdate = null;
+/** An edit of the design the player window shows: sent once the editing pauses a moment. */
+function updatePlayerWindow() {
+  if (!playerWindow || !playerChannel) return;
+  clearTimeout(playerUpdate);
+  playerUpdate = setTimeout(() => {
+    const tab = state.docs.find((d) => d.id === playerWindow?.docId);
+    if (!tab) return;
+    const doc = serializeDesign(tab.doc);
+    playerWindow.show = { ...playerWindow.show, doc };
+    playerChannel.postMessage({ type: 'update', doc });
+  }, 300);
+}
+
+function closePlayerWindow() {
+  if (!playerWindow) return;
+  playerWindow = null;
+  playerChannel?.postMessage({ type: 'close' });
+  renderToolbarState();
+}
+
+/** A size for a new player window that shows the screen whole, within the monitor. */
+function playerWindowSize(tab, start) {
+  const frame = (start && findNode(tab.doc, String(start).split('/').pop())) ?? topFrames(tab.page)[0];
+  const availW = globalThis.screen?.availWidth ?? 1600; const availH = globalThis.screen?.availHeight ?? 1000;
+  const w = Math.max(640, Math.min(availW * 0.9, (frame?.width ?? 1200) + 96));
+  const h = Math.max(480, Math.min(availH * 0.9, (frame?.height ?? 800) + 44 + 26 + 96));
+  return { width: Math.round(w), height: Math.round(h) };
+}
+
 function playPrototype(startId = null) {
   const tab = activeTab();
   if (!tab) return;
   state.view?.finishText?.();
   closePlayer();
   const sel = selNodes();
+  // A flow of the Prototype tab: its starting screen.
+  if (startId && typeof startId === 'object') startId = (tab.page.flows ?? []).find((f) => f.id === startId.flowId)?.startId ?? null;
   const start = startId ?? (sel.length ? (() => { let n = sel[0]; while (n._parent && n._parent.type !== 'SECTION') n = n._parent; return n._ref; })() : null);
+  if (!popups.inline && playerChannel) {
+    const name = docName(tab);
+    playerWindow = { docId: tab.id, show: { type: 'show', doc: serializeDesign(tab.doc), pageId: tab.page.id, startId: start, name } };
+    playerChannel.postMessage(playerWindow.show);
+    const size = playerWindowSize(tab, start);
+    if (desktop) {
+      const dark = resolveTheme(state.settings.theme, prefersDark(), state.settings.customTheme).dark;
+      native.invoke('open_player_window', { title: t('player.windowTitle', { name }), width: size.width, height: size.height, dark })
+        .catch((error) => { playerWindow = null; showError('error.playerWindow', error); });
+    } else {
+      const left = Math.round((globalThis.screenX ?? 0) + Math.max(0, ((globalThis.outerWidth ?? size.width) - size.width) / 2));
+      const top = Math.round((globalThis.screenY ?? 0) + Math.max(0, ((globalThis.outerHeight ?? size.height) - size.height) / 2));
+      const opened = globalThis.open(`${location.pathname}?player=1`, 'myappdesigner-player', `popup,width=${size.width},height=${size.height},left=${left},top=${top}`);
+      if (opened) opened.focus?.(); else { playerWindow = null; notify('error', t('player.blocked')); }
+    }
+    renderToolbarState();
+    return;
+  }
   const host = root.querySelector('#player-host');
   state.player = openPlayer(host, {
     doc: tab.doc, pageId: tab.page.id, startId: start, t, measure,

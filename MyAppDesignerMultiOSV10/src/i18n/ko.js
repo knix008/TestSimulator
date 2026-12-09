@@ -517,6 +517,7 @@ export default {
   'error.log': "기록 파일",
   'error.open': "파일을 열 수 없습니다",
   'error.openUrl': "링크를 열지 못했습니다.",
+  'error.playerWindow': "플레이 창을 열 수 없습니다",
   'error.print': "인쇄할 수 없습니다",
   'error.render': "그림을 그리지 못했습니다.",
   'error.save': "저장할 수 없습니다",
@@ -591,6 +592,7 @@ export default {
   'fx.popup.menu': "메뉴",
   'fx.popup.newfile': "새 디자인",
   'fx.popup.palette': "팔레트",
+  'fx.popup.player': "프로토타입 실행 창",
   'fx.popup.print': "인쇄",
   'fx.popup.progress': "진행",
   'fx.popup.prompt': "입력",
@@ -955,6 +957,7 @@ export default {
   'panel.variables': "변수",
   // ── player
   'player.back': "뒤로",
+  'player.blocked': "브라우저가 플레이 창을 막았습니다. 이 사이트의 팝업을 허용해 주세요.",
   'player.close': "닫기(Esc)",
   'player.device': "기기",
   'player.fit': "창에 맞추기",
@@ -963,6 +966,9 @@ export default {
   'player.noScreens': "이 페이지에는 재생할 프레임이 없습니다. 먼저 프레임을 그리세요.",
   'player.overlays': "오버레이",
   'player.restart': "처음부터(R)",
+  'player.waiting': "디자인을 기다리는 중… 메인 창에서 재생을 누르세요.",
+  'player.windowTitle': "{name} — 프로토타입",
+  'player.zoom': "배율",
   // ── presetGroup
   'presetGroup.Desktop': "데스크톱",
   'presetGroup.Paper': "용지",

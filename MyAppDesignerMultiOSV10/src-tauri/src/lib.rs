@@ -322,6 +322,69 @@ async fn open_doc_window(app: AppHandle, kind: String, title: String, width: f64
     Ok(())
 }
 
+/// The prototype player's window (label `player`, src/playerwin.js): frameless like the main window (the page
+/// draws the title row with the window buttons, the status bar and the resize grip; the system shadow keeps
+/// the edges resizable) with its own taskbar button, moved and sized on its own; its place and size are
+/// remembered (window-state.player.json). Asked again while open, it comes to the front (the page then gets
+/// the new design over its channel). The app ends with the main window anyway.
+#[tauri::command]
+async fn open_player_window(app: AppHandle, title: String, width: f64, height: f64, dark: Option<bool>) -> Result<(), String> {
+    static CREATING: Mutex<()> = Mutex::new(());
+    let _guard = CREATING.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let label = "player";
+    if let Some(window) = app.get_webview_window(label) {
+        let _ = window.set_title(&title);
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+        return Ok(());
+    }
+    let state_path = window_state::state_file(&app).map(|path| path.with_file_name(format!("window-state.{label}.json")));
+    let placement = state_path.as_deref().and_then(|path| window_state::saved_placement(&app, path));
+    let builder = WebviewWindowBuilder::new(&app, label, WebviewUrl::App("index.html".into()))
+        .title(title)
+        .decorations(false)
+        .shadow(true)
+        .resizable(true)
+        .maximizable(true)
+        .minimizable(true)
+        .min_inner_size(480.0, 360.0)
+        .theme(dark.map(|dark| if dark { tauri::Theme::Dark } else { tauri::Theme::Light }))
+        .visible(false)
+        .additional_browser_args(BROWSER_ARGS);
+    // Transparent and without the system shadow at first, as a popup window: the show effect (playerwin.js,
+    // Settings › Popups) turns the window itself; the page gives it its shadow back once in place.
+    #[cfg(not(target_os = "macos"))]
+    let builder = builder.transparent(true).shadow(false);
+    let builder = match placement {
+        Some((state, scale)) => builder
+            .position(f64::from(state.x) / scale, f64::from(state.y) / scale)
+            .inner_size(f64::from(state.width) / scale, f64::from(state.height) / scale)
+            .maximized(state.maximized),
+        None => builder.inner_size(width.clamp(480.0, 4000.0), height.clamp(360.0, 3000.0)).center(),
+    };
+    let window = builder.build().map_err(|error| error.to_string())?;
+    if let Some(path) = state_path {
+        window_state::track(&window, path);
+    }
+    // Its page sets the minimum (every button of its bars shows); held against Snap and SetWindowPos too.
+    let held = window.clone();
+    window.on_window_event(move |event| {
+        if let tauri::WindowEvent::Resized(_) = event {
+            hold_min_size(&held);
+        }
+    });
+    // Shown by the page once drawn (popup_ready); if the page never says so, shown anyway.
+    let late = window.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_secs(4));
+        if !late.is_visible().unwrap_or(true) {
+            let _ = late.show();
+        }
+    });
+    Ok(())
+}
+
 /// Opens a web address or a file with the system (shape hyperlinks).
 #[tauri::command]
 async fn open_external(target: String) -> Result<(), String> {
@@ -468,19 +531,33 @@ fn window_drag(window: WebviewWindow, edge: Option<String>) -> Result<(), String
     }
 }
 
-/// The page's smallest size (logical px), set by the page from its measured title row and toolbar.
-static MIN_PAGE_SIZE: Mutex<Option<(f64, f64)>> = Mutex::new(None);
-/// The frameless window's invisible resize border (outer − inner, logical px), last seen while not maximized.
-static FRAME_EXTRA: Mutex<(f64, f64)> = Mutex::new((0.0, 0.0));
+/// Each window's smallest page size (logical px) by label, set by its page from its measured title row and
+/// tool bar (the main window, the player window).
+static MIN_PAGE_SIZE: Mutex<Vec<(String, (f64, f64))>> = Mutex::new(Vec::new());
+/// Each frameless window's invisible resize border (outer − inner, logical px) by label, last seen while
+/// not maximized.
+static FRAME_EXTRA: Mutex<Vec<(String, (f64, f64))>> = Mutex::new(Vec::new());
 
-/// Sets the main window's minimum to the page's measured need. On a frameless Windows window the
+fn by_label(list: &Mutex<Vec<(String, (f64, f64))>>, label: &str) -> Option<(f64, f64)> {
+    list.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).iter().find(|(name, _)| name == label).map(|(_, value)| *value)
+}
+
+fn set_by_label(list: &Mutex<Vec<(String, (f64, f64))>>, label: &str, value: (f64, f64)) {
+    let mut list = list.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    match list.iter_mut().find(|(name, _)| name == label) {
+        Some(entry) => entry.1 = value,
+        None => list.push((label.to_string(), value)),
+    }
+}
+
+/// Sets the calling window's minimum to its page's measured need. On a frameless Windows window the
 /// OS minimum binds the OUTER rect (with the invisible 8 px borders), so the border is added:
 /// otherwise an edge drag stops 16 px under the need and the window jumps back (the flicker).
 #[tauri::command]
 fn window_min_size(window: WebviewWindow, width: f64, height: f64) -> Result<(), String> {
     let width = width.max(1.0);
     let height = height.max(1.0);
-    *MIN_PAGE_SIZE.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some((width, height));
+    set_by_label(&MIN_PAGE_SIZE, window.label(), (width, height));
     let (extra_w, extra_h) = frame_extra(&window);
     window
         .set_min_size(Some(tauri::LogicalSize::new(width + extra_w, height + extra_h)))
@@ -490,22 +567,23 @@ fn window_min_size(window: WebviewWindow, width: f64, height: f64) -> Result<(),
 }
 
 fn frame_extra(window: &WebviewWindow) -> (f64, f64) {
-    let mut stored = FRAME_EXTRA.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     if !window.is_maximized().unwrap_or(false) && !window.is_minimized().unwrap_or(false) {
         if let (Ok(outer), Ok(inner), Ok(scale)) = (window.outer_size(), window.inner_size(), window.scale_factor()) {
-            *stored = (
+            let extra = (
                 f64::from(outer.width.saturating_sub(inner.width)) / scale,
                 f64::from(outer.height.saturating_sub(inner.height)) / scale,
             );
+            set_by_label(&FRAME_EXTRA, window.label(), extra);
+            return extra;
         }
     }
-    *stored
+    by_label(&FRAME_EXTRA, window.label()).unwrap_or((0.0, 0.0))
 }
 
 /// Grows the window back to the minimum when something other than an edge drag (Snap, SetWindowPos,
 /// a smaller saved size) made it smaller; the OS minimum alone does not hold those.
 fn hold_min_size(window: &WebviewWindow) {
-    let Some((min_w, min_h)) = *MIN_PAGE_SIZE.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) else { return };
+    let Some((min_w, min_h)) = by_label(&MIN_PAGE_SIZE, window.label()) else { return };
     if window.is_maximized().unwrap_or(false) || window.is_minimized().unwrap_or(false) || window.is_fullscreen().unwrap_or(false) {
         return;
     }
@@ -778,6 +856,7 @@ pub fn run() {
             open_doc_window,
             open_external,
             open_popup,
+            open_player_window,
             popup_ready,
             window_drag,
             window_min_size,

@@ -70,7 +70,7 @@ async function usedKeys() {
   each('fx.depth.', transition.TRANSITION_DEPTHS);
   each('fx.speed.', transition.SCREEN_SPEEDS.map(([id]) => id));
   const { POPUPS } = await import('../../src/platform/popups.js');
-  each('fx.popup.', Object.keys(POPUPS));
+  each('fx.popup.', [...Object.keys(POPUPS), 'player']); // the player window has a popup effect too
   const themes = await import('../../src/themes.js');
   each('colorKey.', themes.CUSTOM_KEYS);
   const proto = await import('../../src/design/prototype.js');
