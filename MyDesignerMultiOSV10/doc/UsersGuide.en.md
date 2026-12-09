@@ -47,7 +47,7 @@ Drop a file on the window to open it. While a design is open, a dropped picture 
 - **Page strip** (bottom): a top row with its name and page count, and Present and fold at the right end; under it **‹** the pages **›** side by side (**›** always at the right end). Click a page to go to it, drag to reorder, and its bin button deletes it. Drag its top edge to make it taller or shorter. The tabs on the top row switch between the **Page strip**, **Speaker notes** (type the current page's notes right there), **History** (every change so far; a click goes back to that step) and **Comments** (see "Comments" below).
 - **Status bar**: the page, the number of elements and the zoom.
 
-Fold and unfold the panels from the **View** menu, the buttons at the right end of the toolbar, or each panel's red fold button. A folded panel does not disappear: the right panel becomes a narrow bar with each tab's icon and name, and the page strip a bar with its name and page count; a click unfolds it on that tab. The **‹ ›** buttons at both ends of the page strip (as tall as the pages) and the mouse wheel move through many pages. Items in the panels line up on the left. When the app starts, the left panel opens at its narrowest. The left and right panels are widened on their own by dragging their borders; only their narrowest widths are the same. The right panel's tabs are plain buttons: only the chosen one is coloured.
+Fold and unfold the panels from the **View** menu, the buttons at the right end of the toolbar, or each panel's red fold button. A folded panel does not disappear: the right panel becomes a narrow bar with each tab's icon and name, and the page strip a bar with its name and page count; a click unfolds it on that tab. The **‹ ›** buttons at both ends of the page strip (as tall as the pages) and the mouse wheel move through many pages. Items in the panels line up on the left. When the app starts, the left panel opens at its narrowest. The left and right panels are widened on their own by dragging their borders; only their narrowest widths are the same. Like the left panel, the right panel has a title bar (**Properties and design**) with the red fold button at its right end. Its tabs are plain buttons: only the chosen one is coloured.
 
 **View → Show rulers** and **Show grid** (also on the toolbar): the rulers number the design in its unit (px, mm, cm, in, pt) at a step that suits the zoom, mark where the pointer is with a red line, and shade the page's extent. The grid shows as dots over the page joined by faint dashed lines; its spacing is **Settings → Editing → Grid spacing**, doubled when zoomed far out so the dots do not crowd.
 
@@ -72,7 +72,7 @@ Click an item in the library panel to put it in the middle of the page, or drag 
 - **My items**: the pictures and elements you use often. **Add** takes BMP, JPG, GIF, PNG, WEBP and AVIF files, **Selected elements** the current selection (several as one item), **Paste** a picture on the clipboard. Click or drag an item to put it on the page; its right-click menu inserts, copies, cuts, renames or deletes it, and Ctrl+C, Ctrl+X and Ctrl+V work too. Every design shares them.
 - **Text**: text boxes (heading, subheading, body, quote, list…) and ready-made text combinations. Below them is the font list, which applies to the selected text.
 - **Uploads**: pictures from files, the camera, the clipboard and web addresses. Click one to put it on the page; its ⋯ menu deletes it or makes it the background.
-- **Draw**: the pen, marker, highlighter and eraser, with colour and width.
+- **Draw**: pen, pencil, marker, highlighter, calligraphy, watercolour, crayon, spray, neon, dashed, straight line and eraser — icon buttons whose name and description are in the tooltip. Pick a colour from the swatches, or any colour with its opacity from the last, rainbow button (custom), and set the width.
 - **Background**: the page background (see "Page backgrounds").
 - **Brand**: brand colours, heading and body fonts, logos (see "The brand kit").
 - **Layers**: the page's elements, top first. The eye hides one, the padlock locks it, and dragging changes the order.
@@ -89,6 +89,7 @@ The drawing tools at the top of the left panel and in the **Tools** menu work wi
 | Text | T | Makes a text box as wide as you drag and starts typing |
 | Rectangle / Rounded rectangle / Ellipse | R / U / C | Makes a shape the size you drag. Shift makes it square or round |
 | Triangle / Star | Y / K | Makes a triangle or a star the size you drag |
+| Diamond / Hexagon / Heart / Speech bubble | G / X / O / B | Makes a diamond, hexagon, heart or speech bubble the size you drag |
 | Line / Arrow | L / A | Draws a line or an arrow in the direction you drag |
 | Picture frame | F | Makes an empty picture frame the size you drag; drop a picture on it to fill it |
 | Draw / Marker / Highlighter | D / M / I | Draws freehand. A pen's pressure changes the width |
@@ -108,7 +109,7 @@ The drawing tools at the top of the left panel and in the **Tools** menu work wi
 
 ### Tables, charts and QR codes
 
-- **Tables**: double-click a cell to type; Tab goes to the next cell. In the properties panel, add and delete rows and columns and change the header row, colours and borders. **Fill from CSV** pastes CSV into the table.
+- **Tables**: the toolbar's **Table** button (or the **Custom** tile among the left panel's tables) opens a grid of cells. Drag or move over it to choose columns × rows; release or click to add a table of that size (the arrow keys and Enter work too). Double-click a cell to type; Tab goes to the next cell. In the properties panel, add and delete rows and columns and change the header row, colours and borders. **Fill from CSV** pastes CSV into the table.
 - **Charts**: column, bar, stacked, line, area, pie, donut and progress. Edit the names and values of the categories and series in the properties panel, or paste them all at once with **Data from CSV**.
 - **QR codes**: type an address or text in the properties panel and the code changes at once. Also set the error correction level (L, M, Q, H), the code colour and the background colour.
 
@@ -360,6 +361,7 @@ At start, a welcome popup says in a few lines what MyDesigner does and offers th
 | Ctrl+], Ctrl+[, Ctrl+Shift+], Ctrl+Shift+[ | Forward, backward, to front, to back |
 | Enter | Edit text |
 | V, H, T, R, U, C, Y, K | Select, hand, text, rectangle, rounded rectangle, ellipse, triangle, star |
+| G, X, O, B | Diamond, hexagon, heart, speech bubble |
 | L, A, F, D, M, I, E, S | Line, arrow, picture frame, draw, marker, highlighter, eraser, sticky note |
 | Arrows, Shift+arrows | Move a little, move more |
 | Ctrl+Enter | Add page |

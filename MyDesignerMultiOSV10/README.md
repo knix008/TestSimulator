@@ -14,7 +14,7 @@ The desktop app is built on Tauri 2. A Rust core, **designcore**, holds the desi
   - tables, charts (column, bar, stacked, line, area, pie, donut, progress) with data typed in or read from CSV, QR codes;
   - photo grids (10 layouts of frames over the page), videos that play in the slide show, and a background sound for it.
 - **Many ways in:**
-  - 16 tools for the mouse, pen and touch: select, hand, text, rectangle, rounded rectangle, ellipse, triangle, star, line, arrow, picture frame, pen, marker, highlighter, eraser and sticky note, in a dock at the top of the left panel (a pen's pressure changes the stroke's width);
+  - 20 tools for the mouse, pen and touch: select, hand, text, rectangle, rounded rectangle, ellipse, triangle, star, diamond, hexagon, heart, speech bubble, line, arrow, picture frame, pen, marker, highlighter, eraser and sticky note, in a dock at the top of the left panel (a pen's pressure changes the stroke's width);
   - drag from the library panel onto the page; drag files from the desktop onto the window;
   - pictures from a file, the camera, a web address or the clipboard; an Uploads library keeps them;
   - **My items**: your own pictures (BMP, JPG, GIF, PNG, WEBP, AVIF) and elements, with copy, cut and paste through the clipboard and a right-click menu;

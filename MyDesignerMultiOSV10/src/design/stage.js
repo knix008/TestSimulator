@@ -6,6 +6,7 @@
 // which makes the undo step.
 import { pageSvg, linePath, curvedHeight, tableHeight } from './render.js';
 import { layoutText, textHeight, fontStack } from './textlayout.js';
+import { widthOf, strokeLook, brushShape, brushPoints } from './brushes.js';
 import { makeElement, findElement, bounds, unionBounds, hitTest, moveBy, setBox, rotatePoint, overlaps, syncLineBox, uid, clone } from './model.js';
 
 const HANDLE_CURSORS = { nw: 'nwse-resize', se: 'nwse-resize', ne: 'nesw-resize', sw: 'nesw-resize', n: 'ns-resize', s: 'ns-resize', e: 'ew-resize', w: 'ew-resize' };
@@ -1002,10 +1003,13 @@ export class DesignView {
     const path = document.createElementNS(svgNS, 'path');
     path.setAttribute('fill', 'none');
     path.setAttribute('stroke', opts.color);
-    path.setAttribute('stroke-width', String(opts.size));
-    path.setAttribute('stroke-linecap', 'round');
+    // The brush's own look while drawing (its first layer).
+    const look = strokeLook(opts.brush, widthOf(opts.brush, opts.size))[0];
+    path.setAttribute('stroke-width', String(look.width));
+    path.setAttribute('stroke-linecap', look.cap ?? 'round');
     path.setAttribute('stroke-linejoin', 'round');
-    if (opts.brush === 'highlighter') path.setAttribute('opacity', '0.45');
+    if (look.opacity < 1) path.setAttribute('opacity', String(look.opacity));
+    if (look.dash) path.setAttribute('stroke-dasharray', look.dash);
     preview.append(path);
     overlay.append(preview);
     const id = e.pointerId;
@@ -1018,7 +1022,7 @@ export class DesignView {
         const last = pts[pts.length - 1];
         if (Math.hypot(p.x - last[0], p.y - last[1]) * z >= 1.2) pts.push([p.x, p.y, c.pressure || 0.5]);
       }
-      path.setAttribute('d', smoothPath(pts));
+      path.setAttribute('d', smoothPath(brushPoints(opts.brush, pts)));
     };
     const onUp = (ev) => {
       if (ev.pointerId !== id) return;
@@ -1333,8 +1337,11 @@ export function smoothPath(pts) {
 }
 
 /** A finished stroke as a draw element. A pen with pressure makes an outline whose width follows it. */
-export function drawElement(pts, { color, size, brush }, pressure) {
-  const pad = size;
+export function drawElement(drawn, { color, size, brush }, pressure) {
+  const pts = brushPoints(brush, drawn);
+  const width = widthOf(brush, size);
+  // Room for the widest look of the brush (neon's glow, the spray's cloud).
+  const pad = Math.max(size, width * 1.4);
   const xs = pts.map((p) => p[0]);
   const ys = pts.map((p) => p[1]);
   const x = Math.min(...xs) - pad;
@@ -1342,7 +1349,6 @@ export function drawElement(pts, { color, size, brush }, pressure) {
   const w = Math.max(...xs) - x + pad;
   const h = Math.max(...ys) - y + pad;
   const local = pts.map(([px, py, pr]) => [px - x, py - y, pr]);
-  const width = brush === 'marker' ? size * 1.6 : brush === 'highlighter' ? size * 3 : size;
   if (brush === 'pen' && pressure && local.length > 2) {
     const left = [];
     const right = [];
@@ -1359,6 +1365,8 @@ export function drawElement(pts, { color, size, brush }, pressure) {
     const ring = [...left, ...right.reverse()];
     return makeElement('draw', { x, y, w, h, vw: w, vh: h, d: `${smoothPath(ring)}Z`, color, size: width, brush, mode: 'fill' });
   }
+  const shape = brushShape(brush, local, width);
+  if (shape) return makeElement('draw', { x, y, w, h, vw: w, vh: h, d: shape, color, size: width, brush, mode: 'fill' });
   return makeElement('draw', { x, y, w, h, vw: w, vh: h, d: smoothPath(local), color, size: width, brush, mode: 'stroke' });
 }
 

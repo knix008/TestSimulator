@@ -9,6 +9,7 @@ import { LEFT_TABS } from '../domain/settings.js';
 import { SHAPE_GROUPS, FRAME_SHAPES, shapeIcon } from '../design/shapes.js';
 import { GRAPHIC_ICONS, ICON_GROUPS, EMOJI_GROUPS, TEXT_PRESETS, TEXT_COMBOS, SWATCHES, GRADIENTS, PATTERNS, patternTile, LINE_PRESETS } from '../design/library.js';
 import { CHART_KINDS } from '../design/charts.js';
+import { BRUSHES, BRUSH_ICONS } from '../design/brushes.js';
 import { pageSvg } from '../design/render.js';
 import { openColorPopover } from './colorpop.js';
 import { bounds } from '../design/model.js';
@@ -108,7 +109,7 @@ function elementsTab(app) {
     return tiles ? foldSection(app, `icon:${group}`, `${t('elements.graphics')} · ${t(`icongroup.${group}`)}`, `<div class="lib-grid icons">${tiles}</div>`, 'star', tileCount(tiles)) : '';
   }).join('');
   const stickers = Object.entries(EMOJI_GROUPS).map(([group, chars]) => (matches(app, t('elements.stickers'), t(`emojigroup.${group}`), 'emoji') ? foldSection(app, `emoji:${group}`, `${t('elements.stickers')} · ${t(`emojigroup.${group}`)}`, `<div class="lib-grid emoji-grid">${chars.map((c) => tile({ kind: 'emoji', char: c }, `<span class="emoji-glyph">${c}</span>`, c, 'emoji-tile')).join('')}</div>`, 'emoji', chars.length) : '')).join('');
-  const tables = matches(app, t('elements.tables'), 'table') ? foldSection(app, 'tables', t('elements.tables'), `<div class="lib-grid wide">${[[2, 2], [3, 3], [4, 3], [4, 4], [3, 5], [5, 4], [6, 3], [2, 6]].map(([c, r]) => tile({ kind: 'table', cols: c, rows: r }, `<span class="table-icon" style="--c:${c};--r:${r}">${'<i></i>'.repeat(c * r)}</span><small>${c} × ${r}</small>`, t('elements.tableN', { c, r }), 'table-tile')).join('')}</div>`, 'table', 8) : '';
+  const tables = matches(app, t('elements.tables'), 'table') ? foldSection(app, 'tables', t('elements.tables'), `<div class="lib-grid wide">${[[2, 2], [3, 3], [4, 3], [4, 4], [3, 5], [5, 4], [6, 3]].map(([c, r]) => tile({ kind: 'table', cols: c, rows: r }, `<span class="table-icon" style="--c:${c};--r:${r}">${'<i></i>'.repeat(c * r)}</span><small>${c} × ${r}</small>`, t('elements.tableN', { c, r }), 'table-tile')).join('')}<button type="button" class="lib-tile table-tile table-custom" data-table-custom title="${escapeHtml(t('tablePick.customTip'))}" aria-label="${escapeHtml(t('tablePick.custom'))}"><span class="table-icon" style="--c:3;--r:3">${'<i></i>'.repeat(9)}</span><small>${escapeHtml(t('tablePick.custom'))}</small></button></div>`, 'table', 8) : '';
   const charts = CHART_KINDS.filter((k) => matches(app, t('elements.charts'), t(`chart.${k}`))).map((k) => tile({ kind: 'chart', chart: k }, `${chartSvgIcon(k)}<small>${escapeHtml(t(`chart.${k}`))}</small>`, t(`chart.${k}`), 'chart-tile')).join('');
   const extra = [
     matches(app, t('elements.qr'), 'qr') ? tile({ kind: 'qr' }, `${icon('qr')}<small>${escapeHtml(t('elements.qr'))}</small>`, t('elements.qr'), 'chart-tile') : '',
@@ -156,10 +157,10 @@ function uploadsTab(app) {
 function drawTab(app) {
   const s = app.settings();
   const tool = app.tool();
-  const brushes = [['pen', 'pencil'], ['marker', 'brush'], ['highlighter', 'highlight']];
-  return `<div class="draw-tools" role="radiogroup">${brushes.map(([id, glyph]) => `<button type="button" class="draw-tool ${tool === 'draw' && s.brush === id ? 'on' : ''}" data-brush="${id}" role="radio" aria-checked="${tool === 'draw' && s.brush === id}">${icon(glyph)}<span>${escapeHtml(t(`brush.${id}`))}</span></button>`).join('')}
-      <button type="button" class="draw-tool ${tool === 'eraser' ? 'on' : ''}" data-brush="eraser" role="radio" aria-checked="${tool === 'eraser'}">${icon('clear')}<span>${escapeHtml(t('brush.eraser'))}</span></button></div>
-    ${section(t('draw.color'), `<div class="swatches">${SWATCHES.map((c) => `<button type="button" class="swatch ${c === s.penColor ? 'on' : ''}" data-pen-color="${c}" style="--c:${c}" title="${c}" aria-label="${c}"></button>`).join('')}<label class="swatch custom" title="${escapeHtml(t('color.custom'))}"><input type="color" data-pen-color-input value="${s.penColor}"/></label></div>`, 'textColor')}
+  // Icon buttons, the name and what the brush does in the tooltip; the eraser ends the last row.
+  const button = (id, on) => `<button type="button" class="draw-tool ${on ? 'on' : ''}" data-brush="${id}" role="radio" aria-checked="${on}" title="${escapeHtml(`${t(`brush.${id}`)} — ${t(`brush.${id}Tip`)}`)}" aria-label="${escapeHtml(t(`brush.${id}`))}">${icon(BRUSH_ICONS[id])}</button>`;
+  return `<div class="draw-tools" role="radiogroup" aria-label="${escapeHtml(t('draw.tools'))}">${BRUSHES.map((id) => button(id, tool === 'draw' && s.brush === id)).join('')}${button('eraser', tool === 'eraser')}</div>
+    ${section(t('draw.color'), `<div class="swatches">${SWATCHES.map((c) => `<button type="button" class="swatch ${c === s.penColor ? 'on' : ''}" data-pen-color="${c}" style="--c:${c}" title="${c}" aria-label="${c}"></button>`).join('')}<button type="button" class="swatch custom ${SWATCHES.includes(s.penColor) ? '' : 'on'}" data-pen-color-custom title="${escapeHtml(`${t('color.custom')} — ${s.penColor}`)}" aria-label="${escapeHtml(t('color.custom'))}"></button></div>`, 'textColor')}
     ${section(t('draw.size'), `<div class="range-row"><input type="range" min="1" max="80" step="1" value="${s.penSize}" data-pen-size aria-label="${escapeHtml(t('draw.size'))}"/><output>${s.penSize}</output></div><div class="pen-preview"><span style="width:${Math.min(80, s.penSize)}px;height:${Math.min(80, s.penSize)}px;background:${s.penColor};opacity:${s.brush === 'highlighter' ? 0.45 : 1}"></span></div>`, 'lineWeight')}
     ${tool === 'draw' || tool === 'eraser' ? `<button type="button" class="button wide-button" data-panel-action="stopDrawing">${icon('pointer')}<span>${escapeHtml(t('draw.stop'))}</span></button>` : ''}`;
 }
@@ -325,6 +326,8 @@ export function sidePanelClick(app, event) {
     else { app.updateSettings({ brush: brush.dataset.brush }, { quiet: true }); app.setTool('draw'); }
     return true;
   }
+  if (el.closest('[data-pen-color-custom]')) { app.penColorPopover(el.closest('[data-pen-color-custom]')); return true; }
+  if (el.closest('[data-table-custom]')) { app.tablePicker(el.closest('[data-table-custom]')); return true; }
   const pen = el.closest('[data-pen-color]');
   if (pen) { app.updateSettings({ penColor: pen.dataset.penColor }, { quiet: true }); app.setTool('draw'); return true; }
   const bgColor = el.closest('[data-bg-color]');
@@ -396,7 +399,6 @@ export function sidePanelInput(app, event, live) {
   }
   if (el.matches('[data-style-part]')) { if (!live) { app.state.styleParts = { ...(app.state.styleParts ?? { colors: true, fonts: true }), [el.dataset.stylePart]: el.checked }; app.renderLeft(); } return true; }
   if (el.matches('[data-pen-size]')) { el.nextElementSibling.textContent = el.value; if (!live) app.updateSettings({ penSize: Number(el.value) }, { quiet: true }); return true; }
-  if (el.matches('[data-pen-color-input]')) { if (!live) { app.updateSettings({ penColor: el.value }, { quiet: true }); app.setTool('draw'); } return true; }
   if (el.matches('[data-bg-color-input]')) { app.setBackground({ color: el.value, gradient: null }, { live }); return true; }
   // The gradient's numbers: angle, size, centre and the place of each stop.
   const g = app.page()?.background?.gradient;

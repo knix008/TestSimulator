@@ -18,6 +18,7 @@ import { Presenter } from './design/present.js';
 import { renderSidePanel, sidePanelClick, sidePanelInput, sidePanelDragStart, sidePanelDrop, miniPage, graphicSvg, elementLabel } from './ui/sidepanel.js';
 import { renderProps } from './ui/props.js';
 import { openColorPopover, closeColorPopover } from './ui/colorpop.js';
+import { openTablePicker } from './ui/tablepick.js';
 import { newDesignDialog, resizeDialog, exportDialog, cameraDialog } from './ui/designdialogs.js';
 import { startLesson, stopTutorial, tutorialRunning, lessonListHtml, LESSONS } from './ui/tutorial.js';
 import { play, playPreview, transitionRunning } from './ui/transition.js';
@@ -707,6 +708,18 @@ async function pictureNew(files = null) {
   if (!list.length) return;
   await newDesign();
   await insertPictureFiles(list);
+}
+
+/** The pen's colour in the colour editor (any colour, with its opacity): the format bar and the Draw tab. */
+function penColorPopover(anchor) {
+  openColorPopover(anchor, { value: state.settings.penColor, brand: state.brand.colors, design: appApi.designColors(), onPick: (c, live) => { if (c && !live) { updateSettings({ penColor: c }, { quiet: true }); appApi.setTool('draw'); } } });
+}
+
+/** The table size picker (toolbar, Insert menu, the left panel's Custom tile): drag or move over the
+ * grid for columns × rows; the table goes on the page at that size. */
+function tablePicker(anchor) {
+  const at = anchor?.isConnected ? anchor : toolbarAnchor('table');
+  return openTablePicker(at, (cols, rows) => { if (!onDoc()) ensureDesign().then(() => addItem({ kind: 'table', cols, rows })); else addItem({ kind: 'table', cols, rows }); });
 }
 
 async function cameraPicture() {
@@ -1896,11 +1909,15 @@ const commands = {
   toolRoundRect: C('tool.roundRect', 'roundRectTool', tool('shape:roundrect'), { key: 'U', enabled: has, checked: isTool('shape:roundrect') }),
   toolTriangle: C('tool.triangle', 'triangleTool', tool('shape:triangle'), { key: 'Y', enabled: has, checked: isTool('shape:triangle') }),
   toolStar: C('tool.star', 'starTool', tool('shape:star'), { key: 'K', enabled: has, checked: isTool('shape:star') }),
+  toolDiamond: C('tool.diamond', 'diamondTool', tool('shape:diamond'), { key: 'G', enabled: has, checked: isTool('shape:diamond') }),
+  toolHexagon: C('tool.hexagon', 'hexagonTool', tool('shape:hexagon'), { key: 'X', enabled: has, checked: isTool('shape:hexagon') }),
+  toolHeart: C('tool.heart', 'heartTool', tool('shape:heart'), { key: 'O', enabled: has, checked: isTool('shape:heart') }),
+  toolSpeech: C('tool.speech', 'speechTool', tool('shape:speech'), { key: 'B', enabled: has, checked: isTool('shape:speech') }),
   toolArrow: C('tool.arrow', 'arrowTool', tool('arrow'), { key: 'A', enabled: has, checked: isTool('arrow') }),
   toolFrame: C('tool.frame', 'frameTool', tool('frame'), { key: 'F', enabled: has, checked: isTool('frame') }),
   toolMarker: C('tool.marker', 'markerTool', brushTool('marker'), { key: 'M', enabled: has, checked: () => isTool('draw')() && state.settings.brush === 'marker' }),
   toolHighlighter: C('tool.highlighter', 'highlighterTool', brushTool('highlighter'), { key: 'I', enabled: has, checked: () => isTool('draw')() && state.settings.brush === 'highlighter' }),
-  shapes: C('cmd.shapes', 'shapes', (anchor) => shapesToolMenu(anchor), { enabled: has, checked: () => onDoc() && view()?.tool.startsWith('shape:') && !['shape:rect', 'shape:roundrect', 'shape:ellipse', 'shape:triangle', 'shape:star'].includes(view().tool) }),
+  shapes: C('cmd.shapes', 'shapes', (anchor) => shapesToolMenu(anchor), { enabled: has, checked: () => onDoc() && view()?.tool.startsWith('shape:') && !['shape:rect', 'shape:roundrect', 'shape:ellipse', 'shape:triangle', 'shape:star', 'shape:diamond', 'shape:hexagon', 'shape:heart', 'shape:speech'].includes(view().tool) }),
   // insert
   addText: C('cmd.addText', 'textTool', () => addText('body'), { enabled: () => true }),
   addHeading: C('cmd.addHeading', 'heading', () => addText('heading')),
@@ -1919,7 +1936,7 @@ const commands = {
   picture: C('cmd.picture', 'picture', () => choosePictures(), { key: 'Ctrl+Shift+P' }),
   camera: C('cmd.camera', 'photoCamera', () => cameraPicture()),
   pictureUrl: C('cmd.pictureUrl', 'link', () => pictureFromUrl()),
-  table: C('cmd.table', 'table', () => addItem({ kind: 'table', cols: 3, rows: 3 })),
+  table: C('cmd.table', 'table', (anchor) => tablePicker(anchor)),
   chart: C('cmd.chart', 'chartIcon', () => addItem({ kind: 'chart', chart: 'column' })),
   qr: C('cmd.qr', 'qr', () => addItem({ kind: 'qr' })),
   frame: C('cmd.frame', 'picture', () => addItem({ kind: 'frame', shape: 'rect' })),
@@ -1962,7 +1979,7 @@ const commands = {
 
 function shapesToolMenu(anchor) {
   const items = Object.entries(SHAPE_GROUPS).map(([group, ids]) => ({ label: t(`shapegroup.${group}`), icon: 'shapes', items: ids.map((id) => ({ label: t(`shape.${id}`), icon: 'shapes', checked: view()?.tool === `shape:${id}`, run: () => view()?.setTool(`shape:${id}`) })) }));
-  showMenu([...menuItems(['toolRect', 'toolRoundRect', 'toolEllipse', 'toolTriangle', 'toolStar', 'sep']), ...items, 'sep', ...menuItems(['toolLine', 'toolArrow', 'toolFrame'])], anchor ?? toolbarAnchor('shapes'));
+  showMenu([...menuItems(['toolRect', 'toolRoundRect', 'toolEllipse', 'toolTriangle', 'toolStar', 'toolDiamond', 'toolHexagon', 'toolHeart', 'toolSpeech', 'sep']), ...items, 'sep', ...menuItems(['toolLine', 'toolArrow', 'toolFrame'])], anchor ?? toolbarAnchor('shapes'));
 }
 
 function commandEnabled(id) {
@@ -2022,7 +2039,7 @@ function menus() {
       ...menuItems(['bringFront', 'bringForward', 'sendBackward', 'sendBack', 'sep']),
       { label: t('submenu.align'), icon: 'alignCenter', items: menuItems(['alignLeft', 'alignCenter', 'alignRight', 'sep', 'alignTop', 'alignMiddle', 'alignBottom', 'sep', 'distributeH', 'distributeV']) },
       ...menuItems(['tidyUp', 'sep', 'group', 'ungroup', 'sep', 'flipH', 'flipV', 'rotateRight', 'rotateLeft', 'sep', 'lock', 'sep']),
-      { label: t('menu.tools'), icon: 'pointer', items: menuItems(['toolSelect', 'toolHand', 'toolText', 'toolRect', 'toolRoundRect', 'toolEllipse', 'toolTriangle', 'toolStar', 'toolLine', 'toolArrow', 'toolFrame', 'toolDraw', 'toolMarker', 'toolHighlighter', 'toolEraser', 'toolSticky']) },
+      { label: t('menu.tools'), icon: 'pointer', items: menuItems(['toolSelect', 'toolHand', 'toolText', 'toolRect', 'toolRoundRect', 'toolEllipse', 'toolTriangle', 'toolStar', 'toolDiamond', 'toolHexagon', 'toolHeart', 'toolSpeech', 'toolLine', 'toolArrow', 'toolFrame', 'toolDraw', 'toolMarker', 'toolHighlighter', 'toolEraser', 'toolSticky']) },
     ],
     view: [
       { label: t('submenu.zoom'), icon: 'zoomIn', items: menuItems(['zoomIn', 'zoomOut', 'zoom100', 'zoomFit']) },
@@ -2574,7 +2591,7 @@ const TOOLBAR = [
   ['addPage', 'present', 'tutorial'],
 ];
 /** The drawing tools live in a dock at the top of the left panel; 'shapes' opens the menu of every shape. */
-const TOOL_DOCK = ['toolSelect', 'toolHand', 'toolText', 'toolSticky', 'toolRect', 'toolRoundRect', 'toolEllipse', 'toolTriangle', 'toolStar', 'shapes', 'toolLine', 'toolArrow', 'toolFrame', 'toolDraw', 'toolMarker', 'toolHighlighter', 'toolEraser'];
+const TOOL_DOCK = ['toolSelect', 'toolHand', 'toolText', 'toolSticky', 'toolRect', 'toolRoundRect', 'toolEllipse', 'toolTriangle', 'toolStar', 'toolDiamond', 'toolHexagon', 'toolHeart', 'toolSpeech', 'shapes', 'toolLine', 'toolArrow', 'toolFrame', 'toolDraw', 'toolMarker', 'toolHighlighter', 'toolEraser'];
 
 function toolDockHtml() {
   const current = TOOL_DOCK.find((id) => id !== 'shapes' && commands[id].checked?.()) ?? (commands.shapes.checked?.() ? 'shapes' : null);
@@ -2762,6 +2779,8 @@ const appApi = {
   designColorUses: () => (design() ? colorUsesOf(design()) : []),
   renderLeft: () => renderLeftPanel(),
   pagePicks: () => pagePicks(),
+  penColorPopover: (anchor) => penColorPopover(anchor),
+  tablePicker: (anchor) => tablePicker(anchor),
   mineAction: (action, id) => mineAction(action, id),
   pickPage: (i, event) => pickPage(i, event),
   deletePageAt: (i) => deletePageAt(i),
@@ -2945,7 +2964,7 @@ function renderStatus() {
     `<span class="status-item" title="${escapeHtml(t('tip.pageStatus'))}">${icon('pagesPanel')}<span>${escapeHtml(t('status.page', { n: v.current + 1, total: d.pages.length }))}</span></span>`,
     `<button class="status-item" data-command="resize" title="${escapeHtml(commandTip('resize'))}">${icon('paperSize')}<span>${escapeHtml(`${Math.round(d.width)} × ${Math.round(d.height)} px`)}</span></button>`,
     `<span class="status-item" data-status-sel hidden>${icon('pointer')}<span></span></span>`,
-    `<span class="status-item">${icon(commands[{ select: 'toolSelect', hand: 'toolHand', text: 'toolText', line: 'toolLine', arrow: 'toolArrow', frame: 'toolFrame', draw: 'toolDraw', eraser: 'toolEraser', sticky: 'toolSticky', 'shape:triangle': 'toolTriangle', 'shape:star': 'toolStar', 'shape:roundrect': 'toolRoundRect', 'shape:ellipse': 'toolEllipse' }[v.tool] ?? 'toolRect'].icon)}<span>${escapeHtml(v.tool.startsWith('shape:') ? t(`shape.${v.tool.slice(6)}`) : t(`tool.${v.tool}`))}</span></span>`,
+    `<span class="status-item">${icon(commands[{ select: 'toolSelect', hand: 'toolHand', text: 'toolText', line: 'toolLine', arrow: 'toolArrow', frame: 'toolFrame', draw: 'toolDraw', eraser: 'toolEraser', sticky: 'toolSticky', 'shape:triangle': 'toolTriangle', 'shape:star': 'toolStar', 'shape:diamond': 'toolDiamond', 'shape:hexagon': 'toolHexagon', 'shape:heart': 'toolHeart', 'shape:speech': 'toolSpeech', 'shape:roundrect': 'toolRoundRect', 'shape:ellipse': 'toolEllipse' }[v.tool] ?? 'toolRect'].icon)}<span>${escapeHtml(v.tool.startsWith('shape:') ? t(`shape.${v.tool.slice(6)}`) : t(`tool.${v.tool}`))}</span></span>`,
     isDirty(doc) ? `<span class="status-item modified">${icon('edit')}<span>${escapeHtml(t('status.modified'))}</span></span>` : '',
   ].join('') : `<span class="status-item">${icon('home')}<span>${escapeHtml(t('status.start'))}</span></span>`;
   const right = doc ? `<span class="grow"></span>
@@ -3254,7 +3273,7 @@ function wireEvents() {
       const brush = target.closest('[data-brush-pick]');
       if (brush) { updateSettings({ brush: brush.dataset.brushPick }, { quiet: true }); appApi.setTool('draw'); return; }
       const pen = target.closest('[data-pen-pick]');
-      if (pen) { openColorPopover(pen, { value: state.settings.penColor, brand: state.brand.colors, design: appApi.designColors(), onPick: (c, live) => { if (c && !live) { updateSettings({ penColor: c }, { quiet: true }); appApi.setTool('draw'); } } }); return; }
+      if (pen) { penColorPopover(pen); return; }
       const panelOpen = target.closest('[data-panel-open]');
       if (panelOpen) { updateSettings({ leftOpen: true, leftTab: panelOpen.dataset.panelOpen }, { quiet: true }); return; }
       const tabOpen = target.closest('[data-tab-open]');

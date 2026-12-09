@@ -363,16 +363,62 @@ const checks = [
       expect(bottom <= pane.getBoundingClientRect().bottom + 1, () => `the tab ends at ${Math.round(bottom)}, below the window (${Math.round(pane.getBoundingClientRect().bottom)})`);
     } finally { document.querySelector('.settings-dialog [data-dialog-button="close"]')?.click(); await settle(); }
   }, { web: true }],
-  ['brand › the style buttons are big enough to read: 12 px names, none cut, every row full', async () => {
+  ['brand › the style buttons name their style in the size of the category titles, none cut, every row full', async () => {
     await fresh();
     app().updateSettings({ leftOpen: true, leftTab: 'brand' }, { quiet: true });
     const grid = await until(() => document.querySelector('#left-panel .style-grid'), 3000, 'the styles');
     await settle();
     const tiles = [...grid.children];
-    expect(parseFloat(getComputedStyle(tiles[0]).fontSize) >= 12, () => `names are ${getComputedStyle(tiles[0]).fontSize}`);
+    const title = getComputedStyle(grid.closest('.lib-section').querySelector('h3')).fontSize;
+    expect(getComputedStyle(tiles[0]).fontSize === title, () => `names are ${getComputedStyle(tiles[0]).fontSize}, the category titles ${title}`);
     const cut = tiles.filter((b) => { const n = b.querySelector('span'); return n.scrollWidth > n.clientWidth; }).map((b) => b.textContent.trim());
     expect(!cut.length, () => `cut: ${cut.join(', ')}`);
     expect(Math.abs(tiles.at(-1).getBoundingClientRect().right - grid.getBoundingClientRect().right) < 2, 'the last row is not full');
+  }],
+  ['draw › every brush draws its own look; the tab shows icon buttons in full rows and a custom colour', async () => {
+    await fresh();
+    const a = app();
+    const { BRUSHES, BRUSH_ICONS } = await mod('/src/design/brushes.js');
+    const { drawElement } = await mod('/src/design/stage.js');
+    const { pageSvg } = await mod('/src/design/render.js');
+    expect(BRUSHES.length + 1 === 12, () => `${BRUSHES.length} brushes and the eraser do not make two rows of 6`);
+    const looks = new Set();
+    for (const b of BRUSHES) {
+      const pts = Array.from({ length: 20 }, (_, k) => [100 + k * 15, 300 + Math.sin(k / 2) * 30, 0.5]);
+      const el = drawElement(pts, { color: '#123456', size: 10, brush: b }, false);
+      expect(el.type === 'draw' && el.d && el.w > 0 && el.h > 0, `${b} makes no stroke`);
+      const svg = pageSvg(a.design(), { ...a.view().page, elements: [el] });
+      expect(svg.includes('#123456'), `${b} is not drawn in its colour`);
+      looks.add(`${el.mode} ${el.size} ${(svg.match(/<path/g) ?? []).length} ${/dasharray/.test(svg)} ${/opacity/.test(svg)} ${/[CQ]/.test(el.d)}`);
+      expect(BRUSH_ICONS[b] && (await tr(`brush.${b}`)) !== `brush.${b}` && (await tr(`brush.${b}Tip`)) !== `brush.${b}Tip`, `${b} has no icon, name or tip`);
+    }
+    expect(looks.size === BRUSHES.length, () => `only ${looks.size} different looks for ${BRUSHES.length} brushes`);
+    const straight = drawElement([[0, 0, 0.5], [50, 80, 0.5], [100, 0, 0.5]], { color: '#000', size: 4, brush: 'straight' }, false);
+    expect(!/[CQ]/.test(straight.d), 'the straight line bends');
+    a.updateSettings({ leftOpen: true, leftTab: 'draw' }, { quiet: true });
+    const tools = await until(() => document.querySelector('#left-panel .draw-tools'), 3000, 'the draw tab');
+    const buttons = [...tools.children];
+    expect(buttons.length === 12 && buttons.every((b) => b.title && b.querySelector('.icon') && !b.querySelector('span')), 'the tools are not icon buttons with tooltips');
+    expect(Math.abs(buttons.at(-1).getBoundingClientRect().right - tools.getBoundingClientRect().right) < 2, 'the last row of tools is not full');
+    tools.querySelector('[data-brush="neon"]').click();
+    await settle();
+    expect(a.api.tool() === 'draw' && a.state.settings.brush === 'neon', 'a brush button does not choose it');
+    document.querySelector('#left-panel [data-pen-color-custom]').click();
+    await until(() => document.querySelector('.color-pop, [class*="color-pop"]'), 2000, 'the custom colour does not open the colour editor');
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await settle();
+  }],
+  ['library › the tables end in a Custom tile, in full rows, that opens the size grid', async () => {
+    await fresh();
+    app().updateSettings({ leftOpen: true, leftTab: 'tools' }, { quiet: true });
+    const tile = await until(() => document.querySelector('#left-panel [data-table-custom]'), 3000, 'no custom table tile');
+    const grid = tile.parentElement;
+    expect(Math.abs(grid.lastElementChild.getBoundingClientRect().right - grid.getBoundingClientRect().right) < 2, 'the last row of tables is not full');
+    tile.click();
+    await until(() => document.querySelector('.table-pick [data-table-grid]'), 2000, 'the size grid does not open');
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await settle();
+    expect(!document.querySelector('.table-pick'), 'Escape does not close the size grid');
   }],
   ['templates › every template builds a design with elements on every page', async () => {
     const a = app();
@@ -509,7 +555,7 @@ const checks = [
     await until(() => document.querySelector('#left-panel .tool-dock'), 3000, 'no tool dock');
     expect(document.querySelector('#left-panel .left-titlebar .panel-fold[data-panel-action="closeLeft"]'), 'no fold button in the left title bar');
     const dock = document.querySelector('#left-panel .tool-dock');
-    const tools = { toolSelect: 'select', toolHand: 'hand', toolText: 'text', toolSticky: 'sticky', toolRect: 'shape:rect', toolRoundRect: 'shape:roundrect', toolEllipse: 'shape:ellipse', toolTriangle: 'shape:triangle', toolStar: 'shape:star', toolLine: 'line', toolArrow: 'arrow', toolFrame: 'frame', toolDraw: 'draw', toolEraser: 'eraser' };
+    const tools = { toolSelect: 'select', toolHand: 'hand', toolText: 'text', toolSticky: 'sticky', toolRect: 'shape:rect', toolRoundRect: 'shape:roundrect', toolEllipse: 'shape:ellipse', toolTriangle: 'shape:triangle', toolStar: 'shape:star', toolDiamond: 'shape:diamond', toolHexagon: 'shape:hexagon', toolHeart: 'shape:heart', toolSpeech: 'shape:speech', toolLine: 'line', toolArrow: 'arrow', toolFrame: 'frame', toolDraw: 'draw', toolEraser: 'eraser' };
     for (const [id, tool] of Object.entries(tools)) {
       const button = dock.ownerDocument.querySelector(`#left-panel .tool-dock [data-command="${id}"]`);
       expect(button, `no ${id} in the dock`);
@@ -1127,6 +1173,7 @@ const checks = [
     await fresh();
     if (app().state.settings.rightOpen) await exec('rightPanel');
     await settle();
+    expect(document.querySelector('#right-panel .right-titlebar .panel-fold[aria-expanded="false"]'), 'no unfold button in the folded title bar');
     const rail = document.querySelector('#right-panel .right-rail');
     expect(rail && rail.getBoundingClientRect().width >= 40, 'the folded right panel is gone');
     const tabs = [...rail.querySelectorAll('[data-right-tab]')];
@@ -1136,6 +1183,14 @@ const checks = [
     tabs.find((b) => b.dataset.rightTab === 'design').click();
     await settle();
     expect(app().state.settings.rightOpen && app().state.settings.rightTab === 'design', 'a tab does not open the panel on it');
+    const bar = document.querySelector('#right-panel .right-titlebar');
+    expect(bar && bar.querySelector('h2 .icon') && bar.textContent.trim() === await tr('panel.rightTitle'), 'the right panel has no title bar with its icon and name');
+    const fold = bar.querySelector('.panel-fold');
+    expect(fold && fold.getBoundingClientRect().right > bar.getBoundingClientRect().right - 12, 'the fold button is not at the right end of the title bar');
+    expect(Math.abs(bar.getBoundingClientRect().height - document.querySelector('#left-panel .left-titlebar').getBoundingClientRect().height) < 1, 'the two title bars differ in height');
+    fold.click();
+    await settle();
+    expect(!app().state.settings.rightOpen, 'the fold button does not fold the panel');
   }],
   ['view › the rulers number the design at a step that suits the zoom and mark the pointer in red; the grid draws its dots', async () => {
     await fresh();
@@ -2048,6 +2103,10 @@ const commandChecks = [
   ['tools', 'toolRoundRect', 'chooses the rounded rectangle', toolCheck('toolRoundRect', 'shape:roundrect')],
   ['tools', 'toolTriangle', 'chooses the triangle', toolCheck('toolTriangle', 'shape:triangle')],
   ['tools', 'toolStar', 'chooses the star', toolCheck('toolStar', 'shape:star')],
+  ['tools', 'toolDiamond', 'chooses the diamond', toolCheck('toolDiamond', 'shape:diamond')],
+  ['tools', 'toolHexagon', 'chooses the hexagon', toolCheck('toolHexagon', 'shape:hexagon')],
+  ['tools', 'toolHeart', 'chooses the heart', toolCheck('toolHeart', 'shape:heart')],
+  ['tools', 'toolSpeech', 'chooses the speech bubble', toolCheck('toolSpeech', 'shape:speech')],
   ['tools', 'toolArrow', 'chooses the arrow', toolCheck('toolArrow', 'arrow')],
   ['tools', 'toolFrame', 'chooses the picture frame', toolCheck('toolFrame', 'frame')],
   ['tools', 'toolMarker', 'chooses the pen with the marker', async () => { const before = app().state.settings.brush; await toolCheck('toolMarker', 'draw')(); expect(app().state.settings.brush === 'marker', 'not the marker'); app().updateSettings({ brush: before }, { quiet: true }); }],
@@ -2161,7 +2220,25 @@ const commandChecks = [
     await withForm('pictureUrl', { url });
     await until(() => app().api.count('image') === 1, 4000, 'the picture');
   }, WEB],
-  ['insert', 'table', 'adds a 3 × 3 table', addCheck('table', 'table')],
+  ['insert', 'table', 'opens the size grid; a drag over it adds a table of that size', async () => {
+    await fresh();
+    const a = app();
+    const before = a.api.count('table');
+    await exec('table', document.querySelector('#toolbar [data-command="table"]'));
+    const grid = await until(() => document.querySelector('.table-pick [data-table-grid]'), 2000, 'no size grid');
+    const cell = (c, r) => grid.querySelector(`[data-c="${c}"][data-r="${r}"]`).getBoundingClientRect();
+    const at = (c, r) => ({ clientX: cell(c, r).left + 5, clientY: cell(c, r).top + 5, bubbles: true, pointerId: 1 });
+    grid.querySelector('[data-c="1"][data-r="1"]').dispatchEvent(new PointerEvent('pointerdown', at(1, 1)));
+    grid.dispatchEvent(new PointerEvent('pointermove', at(5, 3)));
+    expect(grid.querySelectorAll('.on').length === 15, () => `${grid.querySelectorAll('.on').length} cells marked for 5 × 3`);
+    expect(document.querySelector('.table-pick-size').textContent.includes('5 × 3'), 'the size is not shown');
+    grid.querySelector('[data-c="5"][data-r="3"]').dispatchEvent(new PointerEvent('pointerup', at(5, 3)));
+    await settle();
+    expect(!document.querySelector('.table-pick'), 'the grid stays open');
+    expect(a.api.count('table') === before + 1, 'no table added');
+    const el = a.api.selected()[0];
+    expect(el?.type === 'table' && el.rows.length === 3 && el.rows[0].length === 5, () => `the table is ${el?.rows?.[0]?.length} × ${el?.rows?.length}`);
+  }],
   ['insert', 'chart', 'adds a chart', addCheck('chart', 'chart')],
   ['insert', 'qr', 'adds a QR code', addCheck('qr', 'qr')],
   ['insert', 'frame', 'adds a picture frame', addCheck('frame', 'frame')],

@@ -12,7 +12,10 @@
 /* Folded, the right panel is a rail of its tabs (icon and name), like the left one. */
 #app.right-closed #right-panel { display: flex !important; padding: 0; overflow: hidden; }
 .side-rail.right-rail { width: 100%; height: 100%; border-right: 0; border-left: 1px solid var(--border); align-items: stretch; }
-.right-rail .panel-fold { align-self: center; margin: 2px 0 6px; }
+#app.right-closed #right-panel { flex-direction: column; }
+#app.right-closed .right-titlebar { justify-content: center; padding: 0; }
+#app.right-closed .right-titlebar h2 { display: none; }
+.side-rail.right-rail { height: auto; flex: 1; min-height: 0; }
 #app.left-closed #editor-grid > .panel-split[data-split="left"] { display: none; }
 #app.right-closed #editor-grid > .panel-split[data-split="right"] { display: none; }
 #design-host { flex: 1; position: relative; min-height: 0; min-width: 0; display: flex; }
@@ -169,7 +172,9 @@
 .upload-pic:hover { outline: 2px solid var(--accent); }
 .upload-menu { position: absolute; right: 4px; top: 4px; width: 26px; height: 26px; border-radius: 7px; background: rgba(255, 255, 255, 0.9) !important; opacity: 0; }
 .upload-tile:hover .upload-menu, .upload-menu:focus { opacity: 1; }
-.draw-tools { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.draw-tools { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+/* Icon only: the name and what the brush does are in the tooltip. */
+.draw-tools .draw-tool { padding: 8px 0; aspect-ratio: 1; justify-content: center; }
 .draw-tool { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 2px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); font: inherit; font-size: 0.78em; cursor: pointer; }
 .draw-tool .icon { width: 22px; height: 22px; }
 .draw-tool:hover { border-color: var(--accent); }
@@ -211,10 +216,9 @@
 
 /* ───────────────────────── properties panel */
 #right-panel { display: flex; flex-direction: column; min-width: 0; padding: 0; overflow: hidden; }
-.prop-tabs { display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)) auto; gap: 4px !important; padding: 6px 6px 4px !important; border: 0 !important; box-shadow: none !important; background: none !important; flex: none; }
+.prop-tabs { display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px !important; padding: 6px 6px 4px !important; border: 0 !important; box-shadow: none !important; background: none !important; flex: none; }
 .prop-tabs .tab { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; height: auto !important; padding: 6px 2px !important; border-radius: 0 !important; border: 0; border-bottom: 2px solid transparent !important; font-size: 0.74em; }
 .prop-tabs .tab span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.prop-tabs .panel-fold { align-self: center; margin: 0 4px; }
 .strip-head .panel-fold, .lib-head .panel-fold { flex: none; }
 /* The chosen tab is marked by colour only, like a pressed button (no lines above or below). */
 .prop-tabs .tab { margin: 0; border: 0 !important; border-radius: 8px !important; box-shadow: none !important; outline: none; }
@@ -646,6 +650,13 @@ svg .anim-skew { animation-name: md-skew; }
 .color-button.empty .color-chip > i { background: linear-gradient(135deg, transparent 45%, #ef4444 45% 55%, transparent 55%); }
 /* The colour editor at the top of the chooser: the colour now (and before), then R, G, B and Alpha. */
 .color-pop { width: 300px; }
+/* The table size picker: cells mark columns × rows from the top-left corner. */
+.table-pick { position: fixed; z-index: 120; padding: 10px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--text); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.25); user-select: none; touch-action: none; }
+.table-pick h4 { display: flex; align-items: center; gap: 6px; margin: 0 0 8px; font-size: 0.84em; font-weight: 700; }
+.table-pick h4 .icon { width: 15px; height: 15px; }
+.table-pick-grid { display: grid; grid-template-columns: repeat(var(--cols), 18px); gap: 3px; }
+.table-pick-grid > i { width: 18px; height: 18px; border: 1px solid var(--border); border-radius: 3px; background: var(--bg); cursor: pointer; }
+.table-pick-grid > i.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 28%, var(--surface)); }
 .color-edit { display: flex; flex-direction: column; gap: 5px; padding-bottom: 8px; margin-bottom: 4px; border-bottom: 1px solid var(--border); }
 .color-now { display: flex; align-items: center; gap: 10px; }
 .color-chip.big { width: 44px; height: 44px; border-radius: 9px; }
@@ -782,7 +793,7 @@ svg .anim-skew { animation-name: md-skew; }
 .style-parts { display: flex; gap: 14px; margin: 2px 0 8px; font-size: 0.86em; }
 .style-parts label { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
 .style-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(60px, 1fr)); gap: 6px; }
-.style-tile { min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 5px 4px 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); font: inherit; font-size: 12px; line-height: 1.25; cursor: pointer; }
+.style-tile { min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 5px 4px 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); font: inherit; font-size: 0.84em; line-height: 1.25; cursor: pointer; }
 .style-tile span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .style-tile svg { width: 100%; height: auto; display: block; }
 .style-tile:hover:not(:disabled) { border-color: var(--accent); }

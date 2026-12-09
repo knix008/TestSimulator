@@ -25,7 +25,7 @@ const TABS = [
 // Fonts offered for new text ('' = the platform's default Korean/Latin sans-serif).
 const DOC_FONTS = ['', 'Malgun Gothic', 'Noto Sans KR', 'Nanum Gothic', 'Nanum Myeongjo', 'Batang', 'Gulim', 'Dotum', 'Apple SD Gothic Neo', 'Arial', 'Georgia', 'Impact', 'Times New Roman', 'Trebuchet MS', 'Verdana', 'Segoe UI', 'Consolas'];
 const EXPORT_DEFAULTS = ['png', 'jpg', 'webp', 'pdf', 'pptx', 'svg', 'gif', 'webm'];
-const BRUSHES = ['pen', 'marker', 'highlighter'];
+import { BRUSHES } from '../design/brushes.js';
 
 // The theme whose colours were last copied into the custom theme (marked in the custom tab's list).
 let copiedTheme = '';

@@ -1,6 +1,7 @@
 // Preferences: one object in localStorage ("mydesigner.settings"), always read through normalizeSettings
 // so a missing, old or broken value falls back to its default.
 import { THEME_IDS, normalizeCustom } from '../themes.js';
+import { BRUSHES } from '../design/brushes.js';
 import { AI_DEFAULTS, normalizeAi } from './ai.js';
 
 export const STORAGE_KEY = 'mydesigner.settings';
@@ -150,7 +151,7 @@ export function normalizeSettings(raw) {
     gridSize: number(r.gridSize, d.gridSize, 4, 200),
     penSize: number(r.penSize, d.penSize, 1, 120),
     penColor: color(r.penColor, d.penColor),
-    brush: oneOf(r.brush, ['pen', 'marker', 'highlighter'], d.brush),
+    brush: oneOf(r.brush, BRUSHES, d.brush),
     exportFormat: oneOf(r.exportFormat, EXPORT_FORMATS, d.exportFormat),
     exportScale: number(r.exportScale, d.exportScale, 0.25, 4),
     exportQuality: number(r.exportQuality, d.exportQuality, 30, 100),

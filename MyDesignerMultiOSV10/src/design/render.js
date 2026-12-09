@@ -6,6 +6,7 @@ import { layoutText, fontStack, cased } from './textlayout.js';
 import { chartSvg } from './charts.js';
 import { GRAPHIC_ICONS, FILTERS, patternTile } from './library.js';
 import { isGradient } from './model.js';
+import { strokeLook, lookAttrs } from './brushes.js';
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
@@ -277,9 +278,9 @@ function lineSvg(el, defs) {
 function drawSvg(el) {
   const sx = el.w / (el.vw || 1);
   const sy = el.h / (el.vh || 1);
-  const highlighter = el.brush === 'highlighter';
+  // A line brush may draw more than one path (neon's glow and core, crayon's three lines).
   const inner = el.mode === 'stroke'
-    ? `<path d="${esc(el.d)}" fill="none" stroke="${esc(el.color)}" stroke-width="${r2(el.size)}" stroke-linecap="${highlighter ? 'square' : 'round'}" stroke-linejoin="round" vector-effect="non-scaling-stroke"${highlighter ? ' opacity="0.45"' : ''}/>`
+    ? strokeLook(el.brush, el.size).map((layer) => `<path d="${esc(el.d)}" fill="none" ${lookAttrs(layer, esc(el.color))} vector-effect="non-scaling-stroke"/>`).join('')
     : `<path d="${esc(el.d)}" fill="${esc(el.color)}"/>`;
   return `<g transform="scale(${r2(sx * 1000) / 1000} ${r2(sy * 1000) / 1000})">${inner}</g>`;
 }

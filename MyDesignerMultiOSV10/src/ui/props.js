@@ -290,16 +290,22 @@ function designTab(app) {
 
 const TABS = { props: propsTab, animate: animateTab, design: designTab };
 
+/** The right panel's title bar, like the left one's: its icon and name, and the fold button at its right end. */
+function titleBar(open) {
+  const tip = t(open ? 'panel.foldRight' : 'panel.unfoldRight');
+  return `<header class="left-titlebar right-titlebar"><h2>${icon('panelRight')}<span>${escapeHtml(t('panel.rightTitle'))}</span></h2><button type="button" class="icon-button panel-fold" data-command="rightPanel" title="${escapeHtml(tip)}" aria-label="${escapeHtml(tip)}" aria-expanded="${open}">${icon(open ? 'panelFoldRight' : 'panelFoldLeft')}</button></header>`;
+}
+
 export function renderProps(app, host) {
   const tab = app.settings().rightTab;
   // Folded: a rail of the tabs (icon and name); a tab opens the panel on it.
   if (!app.settings().rightOpen) {
-    host.innerHTML = `<nav class="side-rail right-rail" aria-label="${escapeHtml(t('panel.right'))}"><button type="button" class="icon-button panel-fold" data-command="rightPanel" title="${escapeHtml(t('panel.unfoldRight'))}" aria-label="${escapeHtml(t('panel.unfoldRight'))}" aria-expanded="false">${icon('panelFoldLeft')}</button>${RIGHT_TABS.map((id) => `<button type="button" class="rail-tab ${id === tab ? 'on' : ''}" data-right-tab="${id}" title="${escapeHtml(t(`props.tab.${id}`))}">${icon(TAB_ICONS[id])}<span>${escapeHtml(t(`props.tab.${id}`))}</span></button>`).join('')}</nav>`;
+    host.innerHTML = `${titleBar(false)}<nav class="side-rail right-rail" aria-label="${escapeHtml(t('panel.right'))}">${RIGHT_TABS.map((id) => `<button type="button" class="rail-tab ${id === tab ? 'on' : ''}" data-right-tab="${id}" title="${escapeHtml(t(`props.tab.${id}`))}">${icon(TAB_ICONS[id])}<span>${escapeHtml(t(`props.tab.${id}`))}</span></button>`).join('')}</nav>`;
     return;
   }
   const scroll = host.querySelector('.prop-scroll')?.scrollTop ?? 0;
   const openGroups = new Map([...host.querySelectorAll('.prop-group')].map((d) => [d.querySelector('summary span')?.textContent, d.open]));
-  host.innerHTML = `<div class="tabs prop-tabs" role="tablist">${RIGHT_TABS.map((id) => `<button type="button" class="tab ${id === tab ? 'active' : ''}" data-right-tab="${id}" role="tab" aria-selected="${id === tab}" title="${escapeHtml(t(`props.tab.${id}`))}">${icon(TAB_ICONS[id])}<span>${escapeHtml(t(`props.tab.${id}`))}</span></button>`).join('')}<button type="button" class="icon-button panel-fold" data-command="rightPanel" title="${escapeHtml(t('panel.close'))}" aria-label="${escapeHtml(t('panel.close'))}">${icon('panelFoldRight')}</button></div>
+  host.innerHTML = `${titleBar(true)}<div class="tabs prop-tabs" role="tablist">${RIGHT_TABS.map((id) => `<button type="button" class="tab ${id === tab ? 'active' : ''}" data-right-tab="${id}" role="tab" aria-selected="${id === tab}" title="${escapeHtml(t(`props.tab.${id}`))}">${icon(TAB_ICONS[id])}<span>${escapeHtml(t(`props.tab.${id}`))}</span></button>`).join('')}</div>
     <div class="prop-scroll">${app.design() ? TABS[tab](app) : `<p class="lib-note">${icon('info')}<span>${escapeHtml(t('props.noDesign'))}</span></p>`}</div>`;
   for (const d of host.querySelectorAll('.prop-group')) {
     const was = openGroups.get(d.querySelector('summary span')?.textContent);
