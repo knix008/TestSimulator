@@ -20,6 +20,18 @@ import { icon } from '../icons.js';
 /** The line on the rulers that follows the pointer: solid red on every theme, two pixels wide. */
 export const RULER_POINTER_COLOR = '#e5191c';
 
+/** The least room between two numbers on a ruler (screen px): any closer and they crowd. */
+export const RULER_LABEL_MIN_PX = 100;
+/**
+ * How many grid steps apart the ruler numbers are: every major line (5 steps), or every 2, 4, 8 … majors,
+ * until they stand at least RULER_LABEL_MIN_PX apart on the screen. `minor` = grid step (page units), `z` = zoom.
+ */
+export function rulerLabelEvery(minor, z) {
+  let every = 5;
+  while (every * minor * z < RULER_LABEL_MIN_PX && every < 1e6) every *= 2;
+  return every;
+}
+
 const PAD_SCREENS = 1.5;
 const MAX_STAGE = 4_000_000;
 const HANDLE = 8;
@@ -374,8 +386,7 @@ export class DiagramView {
     const minor = this.gridStep();
     // Ticks on the grid lines (counted in minor steps, so fractional page steps stay exact);
     // numbers every major line, or every 2/4/… majors when they would crowd.
-    let labelEvery = 5;
-    while (labelEvery * minor * z < 50) labelEvery *= 2;
+    const labelEvery = rulerLabelEvery(minor, z);
     const tickEvery = minor * z >= 4 ? 1 : 5;
     const css = getComputedStyle(this.root);
     const ink = css.getPropertyValue('--muted').trim() || '#6b7280';
