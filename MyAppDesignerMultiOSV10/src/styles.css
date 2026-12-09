@@ -760,7 +760,7 @@ html.popup-kind-color body, html.popup-kind-color #app { background: var(--surfa
 .paint-types { display: flex; flex: none; }
 .paint-types .segment { flex: 1; justify-content: center; padding: 4px 0; }
 .paint-types .segment.active { background: var(--accent); color: var(--accent-text); }
-.paint-sv { position: relative; flex: none; height: 168px; border-radius: 6px; cursor: crosshair; touch-action: none;
+.paint-sv { position: relative; flex: none; height: 148px; border-radius: 6px; cursor: crosshair; touch-action: none;
   background: linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, hsl(var(--hue, 0) 100% 50%)); }
 .paint-sv-knob { position: absolute; width: 12px; height: 12px; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45); transform: translate(-50%, -50%); pointer-events: none; }
 .paint-hue, .paint-alpha { -webkit-appearance: none; appearance: none; flex: none; width: 100%; height: 12px; margin: 2px 0; border-radius: 6px; cursor: pointer; }
@@ -784,7 +784,7 @@ html.popup-kind-color body, html.popup-kind-color #app { background: var(--surfa
 .paint-image-preview { height: 130px; border-radius: 6px; border: 1px solid var(--border); background: center / cover no-repeat; display: grid; place-items: center; color: var(--muted); }
 .paint-slider { display: grid; grid-template-columns: 76px minmax(0, 1fr); align-items: center; gap: 6px; font-size: 0.85em; }
 .paint-slider input { width: 100%; }
-.paint-styles { display: flex; flex-direction: column; gap: 1px; max-height: 92px; overflow-y: auto; flex: none; }
+.paint-styles { display: flex; flex-direction: column; gap: 1px; max-height: 76px; overflow-y: auto; flex: none; }
 .paint-style { display: flex; align-items: center; gap: 7px; padding: 3px 4px; border: 0; border-radius: 6px; background: none; color: var(--text); text-align: left; cursor: pointer; font: inherit; font-size: 0.9em; }
 .paint-style:hover { background: var(--hover); }
 .paint-style i { flex: none; width: 18px; height: 18px; border-radius: 4px; box-shadow: inset 0 0 0 1px var(--border); }
@@ -792,7 +792,7 @@ html.popup-kind-color body, html.popup-kind-color #app { background: var(--surfa
 .color-grid8 { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 6px 4px; justify-items: center; flex: none; }
 .paint-picker .color-foot { margin-top: auto; }
 /* The colour picker's "My palettes": one row of swatches per palette, the list scrolls when long. */
-.paint-palettes { display: flex; flex-direction: column; gap: 4px; max-height: 96px; overflow-y: auto; }
+.paint-palettes { display: flex; flex-direction: column; gap: 4px; max-height: 76px; overflow-y: auto; }
 .paint-palette { display: flex; flex-wrap: wrap; gap: 4px; }
 
 /* The palette window: name, a strip of the colours, each colour with its picker and hex code, the selection's colours. */
@@ -1475,6 +1475,9 @@ button.dz-section-title:hover { background: var(--hover); }
 /* Bottom panel: tabs of lists (changes go to the right panel) */
 #bottom-panel .bottom-tabs { overflow-x: auto; scrollbar-width: none; }
 #bottom-panel .bottom-tabs .dz-tab { flex: none; }
+/* Bottom panel › Code: the languages as tabs like the panel's (underlined when chosen). */
+#bottom-panel .dz-code-tabs { display: flex; align-self: stretch; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+#bottom-panel .dz-code-tabs .dz-tab { flex: none; height: 28px; }
 .dz-bottom-list { padding: 4px 10px 10px; }
 .dz-bottom-list > .dz-subhead { padding: 4px 0 6px; gap: 8px; }
 .dz-bottom-list .search-box.grow { flex: 1; max-width: 460px; margin: 0; }

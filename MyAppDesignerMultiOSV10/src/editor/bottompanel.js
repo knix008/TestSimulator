@@ -133,7 +133,8 @@ function codeTab(api) {
   const { t } = api;
   const sel = api.selNodes();
   const lang = api.settings().codeLanguage ?? 'css';
-  const langs = `<div class="segmented small">${CODE_LANGUAGES.map((l) => `<button class="${l === lang ? 'active' : ''}" data-act="codeLanguage" data-arg="${l}">${h(t(`code.${l}`))}</button>`).join('')}</div>`;
+  // The languages as tabs, drawn like the panel's own tabs.
+  const langs = `<div class="dz-code-tabs" role="tablist">${CODE_LANGUAGES.map((l) => `<button class="dz-tab ${l === lang ? 'active' : ''}" data-act="codeLanguage" data-arg="${l}" role="tab" aria-selected="${l === lang}" title="${h(t(`code.${l}`))}"><span>${h(t(`code.${l}`))}</span></button>`).join('')}</div>`;
   if (!sel.length) return `<div class="dz-subhead">${langs}</div>${empty(t, 'inspect.select')}`;
   const code = sel.slice(0, 8).map((n) => codeFor(n, lang)).join('\n\n');
   return `<div class="dz-subhead">${langs}<span class="grow"></span><button class="button small" data-act="copyCode">${icon('copy', 'icon tiny')}<span>${h(t('bottom.copyCode'))}</span></button></div>

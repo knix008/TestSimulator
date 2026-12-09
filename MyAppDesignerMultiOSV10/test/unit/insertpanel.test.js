@@ -16,8 +16,9 @@ test('insert panel: every tool group holds whole rows of the same number of tile
 });
 
 test('insert panel: every library group holds whole rows of its kind of tile', () => {
+  assert.deepEqual(ASSET_GROUPS.filter((g) => g.custom).map((g) => g.id), ['myPalettes'], 'only My palettes holds any number (they are the user own)');
   assert.deepEqual(ASSET_COLUMNS, { icon: TOOL_COLUMNS, picture: 5, named: 4 });
-  for (const group of ASSET_GROUPS) {
+  for (const group of ASSET_GROUPS.filter((g) => !g.custom)) {
     const kind = assetKind(group.id);
     const items = groupItems(group);
     assert.ok(items.length >= 40, `${group.id}: ${items.length} items (at least 40 in every group)`);
@@ -35,7 +36,7 @@ test('insert panel: every library item has a unique id and both names, and build
     (n.children ?? []).forEach((c, i) => finite(c, `${path} › ${c.name ?? i}`));
   };
   const ids = new Set();
-  for (const group of ASSET_GROUPS) {
+  for (const group of ASSET_GROUPS.filter((g) => !g.custom)) {
     for (const item of groupItems(group)) {
       assert.ok(!ids.has(item.id), `${item.id} is listed twice`);
       ids.add(item.id);

@@ -29,7 +29,7 @@ export const POPUPS = {
   welcome: { width: 640, height: 470 },
   image: { width: 680, height: 380 },
   find: { width: 760, height: 560 },
-  color: { width: 288, height: 560 },
+  color: { width: 288, height: 640 },
   prompt: { width: 520, height: 230 },
   palette: { width: 560, height: 420 },
   libraries: { width: 760, height: 500 },
