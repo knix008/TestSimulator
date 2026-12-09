@@ -12,7 +12,8 @@ import { buildMoreSamples, buildMoreTemplate } from './templates-more.js';
 
 /** id, diagram type, icon */
 export const TEMPLATES = [
-  ['blank', 'UMLClassDiagram', 'fileNew'], ['classModel', 'UMLClassDiagram', 'dgClass'], ['useCase', 'UMLUseCaseDiagram', 'dgUseCase'], ['sequence', 'UMLSequenceDiagram', 'dgSequence'],
+  ['blank', 'UMLClassDiagram', 'fileNew'], ['classModel', 'UMLClassDiagram', 'dgClass'], ['objects', 'UMLObjectDiagram', 'dgObject'], ['useCase', 'UMLUseCaseDiagram', 'dgUseCase'], ['sequence', 'UMLSequenceDiagram', 'dgSequence'],
+  ['communication', 'UMLCommunicationDiagram', 'dgCommunication'],
   ['stateMachine', 'UMLStatechartDiagram', 'dgState'], ['activity', 'UMLActivityDiagram', 'dgActivity'], ['component', 'UMLComponentDiagram', 'dgComponent'], ['deployment', 'UMLDeploymentDiagram', 'dgDeployment'],
   ['erd', 'ERDDiagram', 'dgErd'], ['flowchart', 'FCFlowchartDiagram', 'dgFlowchart'], ['dfd', 'DFDDiagram', 'dgDfd'], ['sysml', 'SysMLRequirementDiagram', 'dgRequirement'],
   ['bpmn', 'BPMNDiagram', 'dgBpmn'], ['c4', 'C4Diagram', 'dgC4'], ['mindmap', 'MMMindmapDiagram', 'dgMindmap'], ['wireframe', 'WFWireframeDiagram', 'dgWireframe'], ['aws', 'AWSDiagram', 'dgAws'],
@@ -96,6 +97,34 @@ export function buildTemplate(id, { language = 'ko', diagramType = 'UMLClassDiag
       member(project, course, 'UMLAttribute', { name: 'title', type: 'String', visibility: 'private' });
       p.edge('UMLGeneralization', 'student', 'person');
       p.edge('UMLAssociation', 'student', 'course', { end1: { multiplicity: '0..*' }, end2: { multiplicity: '1..*', name: 'courses' } });
+      break;
+    }
+    case 'objects': {
+      // The classes live in the model (not drawn); the objects name them and fill their slots.
+      const cls = (name, attrs) => { const c = addElement(project, model._id, 'UMLClass', { name }); for (const [a, type] of attrs) member(project, c, 'UMLAttribute', { name: a, type, visibility: 'private' }); return c; };
+      const customer = cls(L(language, '고객', 'Customer'), [['id', 'int'], ['name', 'String']]);
+      const order = cls(L(language, '주문', 'Order'), [['id', 'int'], ['status', 'String']]);
+      const object = (key, name, owner, x, y, slots) => {
+        const o = p.node(key, 'UMLObject', x, y, { name, classifier: ref(owner) });
+        for (const [feature, value] of slots) member(project, o, 'UMLSlot', { definingFeature: ref(owner.attributes.find((a) => a.name === feature)), value });
+        return o;
+      };
+      object('kim', 'kim', customer, 60, 60, [['id', '7'], ['name', L(language, '"김민수"', '"Kim Minsu"')]]);
+      object('o1', 'order1001', order, 360, 40, [['id', '1001'], ['status', 'PAID']]);
+      object('o2', 'order1002', order, 360, 220, [['id', '1002'], ['status', 'NEW']]);
+      p.edge('UMLLink', 'kim', 'o1', { end2: { name: 'orders' } });
+      p.edge('UMLLink', 'kim', 'o2', { end2: { name: 'orders' } });
+      break;
+    }
+    case 'communication': {
+      p.node('user', 'actorLifeline', 40, 60, { name: L(language, '사용자', 'user') });
+      p.node('ui', 'UMLLifeline', 300, 60, { name: 'ui' });
+      p.node('svc', 'UMLLifeline', 300, 260, { name: L(language, '주문서비스', 'orderService') });
+      p.node('db', 'UMLLifeline', 600, 260, { name: L(language, '저장소', 'repository') });
+      const say = (connector, name, sort = 'synchCall') => { addCommunicationMessage(project, connector, { forward: true, sort, language }).name = name; };
+      say(p.edge('UMLConnector', 'user', 'ui'), 'order()');
+      say(p.edge('UMLConnector', 'ui', 'svc'), 'placeOrder(cart)');
+      say(p.edge('UMLConnector', 'svc', 'db'), 'save(order)');
       break;
     }
     case 'useCase': {

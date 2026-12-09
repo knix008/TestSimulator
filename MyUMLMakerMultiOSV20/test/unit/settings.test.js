@@ -42,19 +42,40 @@ test('normalizeSettings fills gaps and keeps the language consistent', () => {
 });
 
 test('normalizeSettings clamps every number', () => {
-  const low = S.normalizeSettings({ fontSize: 1, zoom: 5, animationSpeed: -10, backgroundOpacity: -1, leftWidth: 0, rightWidth: 0, rowHeight: 1 }, 'ko');
-  assert.deepEqual([low.fontSize, low.zoom, low.animationSpeed, low.backgroundOpacity, low.leftWidth, low.rightWidth, low.rowHeight], [S.FONT_SIZE.min, S.ZOOM.min, 0, 0, S.PANEL_MIN.left, S.PANEL_MIN.right, 20]);
-  const high = S.normalizeSettings({ fontSize: 99, zoom: 900, animationSpeed: 1000, backgroundOpacity: 500, leftWidth: 5000, rightWidth: 5000, rowHeight: 99 }, 'ko');
-  assert.deepEqual([high.fontSize, high.zoom, high.animationSpeed, high.backgroundOpacity, high.leftWidth, high.rightWidth, high.rowHeight], [S.FONT_SIZE.max, S.ZOOM.max, 300, 100, 600, 600, 44]);
+  const low = S.normalizeSettings({ fontSize: 1, zoom: 5, motionSpeed: -10, backgroundOpacity: -1, leftWidth: 0, rightWidth: 0, rowHeight: 1 }, 'ko');
+  assert.deepEqual([low.fontSize, low.zoom, low.motionSpeed, low.backgroundOpacity, low.leftWidth, low.rightWidth, low.rowHeight], [S.FONT_SIZE.min, S.ZOOM.min, 0, 0, S.PANEL_MIN.left, S.PANEL_MIN.right, 20]);
+  const high = S.normalizeSettings({ fontSize: 99, zoom: 900, motionSpeed: 1000, backgroundOpacity: 500, leftWidth: 5000, rightWidth: 5000, rowHeight: 99 }, 'ko');
+  assert.deepEqual([high.fontSize, high.zoom, high.motionSpeed, high.backgroundOpacity, high.leftWidth, high.rightWidth, high.rowHeight], [S.FONT_SIZE.max, S.ZOOM.max, 100, 100, 600, 600, 44]);
+  // The side panels keep their own widths.
+  const sides = S.normalizeSettings({ leftWidth: 320, rightWidth: 450 });
+  assert.deepEqual([sides.leftWidth, sides.rightWidth], [320, 450]);
+  // Motion speed: 100 % is the fastest (three times the design pace); an old 0–300 % value is read as a third.
+  assert.equal(S.defaultSettings('ko').motionSpeed, 33);
+  assert.equal(S.motionFactor(100), 3);
+  assert.equal(S.motionFactor(0), 0);
+  assert.ok(Math.abs(S.motionFactor(33) - 0.99) < 1e-9);
+  assert.equal(S.normalizeSettings({ animationSpeed: 300 }).motionSpeed, 100);
+  assert.equal(S.normalizeSettings({ animationSpeed: 150 }).motionSpeed, 50);
+  assert.equal(S.normalizeSettings({ animationSpeed: 150, motionSpeed: 20 }).motionSpeed, 20, 'the new value wins');
+  assert.equal('animationSpeed' in S.normalizeSettings({ animationSpeed: 90 }), false, 'the old key is dropped');
   const junk = S.normalizeSettings({ fontSize: 'big', zoom: 'x', rowHeight: NaN }, 'ko');
   const base = S.defaultSettings('ko');
   assert.deepEqual([junk.fontSize, junk.zoom, junk.rowHeight], [base.fontSize, 100, 26]);
 });
 
+test('moving backgrounds: every one is a diagram; a saved old one becomes the nearest new one', () => {
+  assert.equal(S.ANIMATIONS.length, 23);
+  assert.equal(S.defaultSettings('ko').animation, 'classes');
+  assert.equal(S.normalizeSettings({ animation: 'aurora' }).animation, 'classes');
+  assert.equal(S.normalizeSettings({ animation: 'nodes' }).animation, 'deployment');
+  assert.equal(S.normalizeSettings({ animation: 'gantt' }).animation, 'gantt');
+  for (const old of ['waves', 'particles', 'constellation', 'bubbles', 'gridflow', 'starfield', 'rain', 'snow', 'fireflies', 'ripples', 'hexagons', 'orbits', 'lava', 'spiral', 'confetti', 'ribbons']) assert.ok(S.ANIMATIONS.includes(S.normalizeSettings({ animation: old }).animation), old);
+});
+
 test('normalizeSettings repairs choices, booleans and text', () => {
   const base = S.defaultSettings('ko');
   const bad = S.normalizeSettings({
-    theme: 'nope', fontWeight: 450, fontStyle: 'wavy', backgroundKind: 'video', animation: 'gantt', backgroundFit: 'zoom', gridSize: 7, defaultLineStyle: 'zigzag', diagramTheme: 'nosuch',
+    theme: 'nope', fontWeight: 450, fontStyle: 'wavy', backgroundKind: 'video', animation: 'fireworks', backgroundFit: 'zoom', gridSize: 7, defaultLineStyle: 'zigzag', diagramTheme: 'nosuch',
     diagramFontSize: 99, defaultPaper: 'A9', defaultOrientation: 'sideways', explorerHeight: 2, autoSaveMinutes: 3, codegenOptions: 'x', fontFamily: 12, backgroundImage: 7, lastDirectory: '', showGrid: 'yes',
   }, 'ko');
   assert.deepEqual(
@@ -272,6 +293,7 @@ test('the bottom (Problems) panel: shown by default, height kept within its limi
   assert.equal(base.showBottomPanel, true);
   assert.ok(base.bottomHeight >= S.PANEL_MIN.bottom);
   assert.equal(S.PANEL_MIN.bottom, 90);
+  assert.equal(S.PANEL_MIN.left, S.PANEL_MIN.right, 'the left and right panels have the same minimum width');
   assert.ok(S.BOTTOM_MAX_SHARE > 0 && S.BOTTOM_MAX_SHARE <= 0.6);
   assert.equal(S.normalizeSettings({ bottomHeight: 10 }, 'ko').bottomHeight, S.PANEL_MIN.bottom);
   assert.equal(S.normalizeSettings({ bottomHeight: 'tall' }, 'ko').bottomHeight, base.bottomHeight);

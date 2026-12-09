@@ -14,8 +14,8 @@ const IDENTITY = /^perspective\(\d+px\) (rotate[XYZ]\(0deg\)|translateZ\(0\)|tra
 const last = (frames) => frames[frames.length - 1];
 const first = (frames) => frames[0];
 
-test('kinds: 13 movements plus random and none, each with its own existing icon', () => {
-  assert.equal(T.TRANSITION_MOVES.length, 13);
+test('kinds: 14 movements plus random and none, each with its own existing icon', () => {
+  assert.equal(T.TRANSITION_MOVES.length, 14);
   assert.deepEqual(T.TRANSITION_KINDS, [...T.TRANSITION_MOVES, 'random', 'none']);
   assert.deepEqual(Object.keys(T.TRANSITION_ICONS).sort(), [...T.TRANSITION_KINDS].sort());
   assert.equal(new Set(Object.values(T.TRANSITION_ICONS)).size, T.TRANSITION_KINDS.length, 'every kind has a different icon');
@@ -46,7 +46,7 @@ test('resolveKind: random never repeats the kind before, an unknown kind falls b
   assert.equal(T.resolveKind(undefined), 'flip');
 });
 
-for (const kind of ['flip', 'flipUp', 'cube', 'cubeUp', 'carousel', 'door', 'swing', 'page', 'fold', 'zoom', 'tilt', 'spin', 'slide']) {
+for (const kind of ['flip', 'flipUp', 'cube', 'cubeUp', 'carousel', 'door', 'swing', 'page', 'fold', 'zoom', 'tilt', 'spin', 'slide', 'drop']) {
   test(`screen change "${kind}": the screen leaves from its place, the new one ends exactly in place, both ways`, () => {
     for (const back of [false, true]) {
       const pair = T.screenFrames(kind, back);
@@ -77,6 +77,7 @@ test('none: no keyframes; depth and scale change the perspective and the distanc
   assert.match(first(T.screenFrames('zoom', false, T.PERSPECTIVE.far)[0]).transform, /^perspective\(2600px\)/);
   assert.match(last(T.screenFrames('zoom', false, 1600, 0.1)[0]).transform, /perspective\(160px\) translateZ\(42px\)/, 'the preview scales the depth');
   assert.equal(T.comingInFront('slide'), true);
+  assert.equal(T.comingInFront('drop'), true);
   assert.equal(T.comingInFront('door'), false);
 });
 

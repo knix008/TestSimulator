@@ -131,6 +131,8 @@ export async function chooseSavePath(defaultPath, types = ['myuml']) {
 }
 
 export async function chooseFolder(defaultPath) {
+  const picked = testPick('__myumlmakerFolderPicks');
+  if (picked) return picked.value;
   const result = await openDialog({ multiple: false, directory: true, defaultPath: defaultPath ?? undefined });
   return Array.isArray(result) ? result[0] ?? null : result ?? null;
 }

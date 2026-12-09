@@ -27,10 +27,25 @@ export const BOTTOM_MAX_SHARE = 0.6;
 export const BACKGROUND_KINDS = ['animated', 'image', 'none'];
 /** Choices for the start page's automatic background change (seconds; 0 = off). */
 export const ANIMATION_INTERVALS = [0, 15, 30, 60, 120, 300];
+/**
+ * Motion speed of the moving backgrounds, 0–100 %: 100 % is the fastest (three times the pace the
+ * backgrounds were designed at). Settings from before kept 0–300 % in `animationSpeed`; they are read
+ * once as a third of that, so the backgrounds keep the pace they had.
+ */
+export const MOTION_SPEED = { min: 0, max: 100, def: 33, full: 3 };
+/** The pace factor the backgrounds run at for a motion speed setting. */
+export const motionFactor = (percent) => (Math.min(MOTION_SPEED.max, Math.max(MOTION_SPEED.min, Number(percent) || 0)) / 100) * MOTION_SPEED.full;
 export const ANIMATIONS = [
-  'aurora', 'waves', 'particles', 'constellation', 'bubbles', 'gridflow', 'flowchart', 'starfield', 'rain', 'snow',
-  'fireflies', 'ripples', 'coderain', 'hexagons', 'orbits', 'lava', 'spiral', 'confetti', 'nodes', 'ribbons',
+  'classes', 'objects', 'packages', 'components', 'deployment', 'usecases', 'sequence', 'states',
+  'activity', 'flowchart', 'erd', 'bpmn', 'mindmap', 'gantt', 'timing', 'tree',
+  'dataflow', 'layers', 'blueprint', 'editor', 'circuit', 'shapes', 'coderain',
 ];
+/** The moving backgrounds before they were all diagrams: a saved choice is read as the nearest new one. */
+const LEGACY_ANIMATIONS = {
+  aurora: 'classes', waves: 'timing', particles: 'shapes', constellation: 'objects', bubbles: 'usecases', gridflow: 'blueprint', starfield: 'circuit',
+  rain: 'coderain', snow: 'shapes', fireflies: 'dataflow', ripples: 'states', hexagons: 'packages', orbits: 'states', lava: 'layers', spiral: 'mindmap',
+  confetti: 'shapes', nodes: 'deployment', ribbons: 'timing', tunnel: 'editor', meteors: 'circuit',
+};
 export const BACKGROUND_FITS = ['cover', 'contain', 'tile', 'center', 'stretch'];
 export const DATE_FORMATS = ['iso', 'ko', 'us', 'eu'];
 export const LINE_STYLES = ['rectilinear', 'oblique', 'roundRect', 'curve'];
@@ -72,8 +87,8 @@ export function defaultSettings(language = 'ko') {
     fontStyle: 'normal',
     zoom: 100,
     backgroundKind: 'animated',
-    animation: 'aurora',
-    animationSpeed: 100,
+    animation: 'classes',
+    motionSpeed: MOTION_SPEED.def,
     animationRandom: true,
     animationInterval: 30,
     animationOnStartOnly: false,
@@ -182,8 +197,10 @@ export function normalizeSettings(raw = {}, language) {
   s.fontStyle = FONT_STYLES.includes(s.fontStyle) ? s.fontStyle : base.fontStyle;
   s.zoom = clamp(s.zoom, ZOOM.min, ZOOM.max, 100);
   s.backgroundKind = BACKGROUND_KINDS.includes(s.backgroundKind) ? s.backgroundKind : base.backgroundKind;
-  s.animation = ANIMATIONS.includes(s.animation) ? s.animation : base.animation;
-  s.animationSpeed = clamp(s.animationSpeed, 0, 300, 100);
+  s.animation = ANIMATIONS.includes(s.animation) ? s.animation : LEGACY_ANIMATIONS[s.animation] ?? base.animation;
+  if (raw?.motionSpeed === undefined && raw?.animationSpeed !== undefined) s.motionSpeed = clamp(Number(raw.animationSpeed) / 3, MOTION_SPEED.min, MOTION_SPEED.max, MOTION_SPEED.def);
+  delete s.animationSpeed;
+  s.motionSpeed = clamp(s.motionSpeed, MOTION_SPEED.min, MOTION_SPEED.max, MOTION_SPEED.def);
   s.animationRandom = s.animationRandom !== false;
   // Seconds between automatic changes on the start page; 0 = never.
   s.animationInterval = ANIMATION_INTERVALS.includes(Number(s.animationInterval)) ? Number(s.animationInterval) : base.animationInterval;
@@ -192,8 +209,7 @@ export function normalizeSettings(raw = {}, language) {
   s.backgroundImage = typeof s.backgroundImage === 'string' && s.backgroundImage ? s.backgroundImage : null;
   s.lastDirectory = typeof s.lastDirectory === 'string' && s.lastDirectory ? s.lastDirectory : null;
   s.leftWidth = clamp(s.leftWidth, PANEL_MIN.left, PANEL_MAX, base.leftWidth);
-  // The right panel is as wide as the left one.
-  s.rightWidth = s.leftWidth;
+  s.rightWidth = clamp(s.rightWidth, PANEL_MIN.right, PANEL_MAX, base.rightWidth);
   s.bottomHeight = clamp(s.bottomHeight, PANEL_MIN.bottom, 2000, base.bottomHeight);
   s.dateFormat = DATE_FORMATS.includes(s.dateFormat) ? s.dateFormat : base.dateFormat;
   s.rowHeight = clamp(s.rowHeight, 20, 44, 26);

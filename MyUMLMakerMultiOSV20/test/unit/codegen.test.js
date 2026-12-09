@@ -6,7 +6,7 @@
 // from ER data models in every dialect.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { CODE_LANGUAGES, DEFAULT_CODEGEN_OPTIONS, generateCode, isMany, isOptional, SQL_DIALECTS } from '../../src/domain/codegen/index.js';
+import { CODE_LANGUAGES, codegenFolderName, DEFAULT_CODEGEN_OPTIONS, generateCode, isMany, isOptional, SQL_DIALECTS } from '../../src/domain/codegen/index.js';
 import { addElement, createProject, ref } from '../../src/domain/model.js';
 
 /** shop::model { Entity (abstract), Order : Entity, Priced; Item; Status }, shop { Priced, Box<T> }. */
@@ -343,4 +343,13 @@ test('SQL: a foreign key cycle is added with ALTER TABLE; an entity alone gives 
   assert.equal(one.length, 1);
   assert.match(one[0].content, /CREATE TABLE a /);
   assert.doesNotMatch(one[0].content, /CREATE TABLE b /);
+});
+
+test('the output folder: the project name by default, one safe folder name, never empty', () => {
+  assert.equal(codegenFolderName('온라인 쇼핑몰'), '온라인 쇼핑몰', 'any language');
+  assert.equal(codegenFolderName('Shop: v2/api'), 'Shop_ v2_api', 'no path separators or refused characters');
+  assert.equal(codegenFolderName('  ..hidden.. '), 'hidden', 'no leading or trailing dots and spaces');
+  assert.equal(codegenFolderName('', 'Project'), 'Project', 'empty → the fallback (project name)');
+  assert.equal(codegenFolderName('..', '  '), 'generated', 'nothing usable → "generated"');
+  assert.equal(codegenFolderName('x'.repeat(300)).length, 100, 'at most 100 characters');
 });

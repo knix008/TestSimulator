@@ -11,7 +11,7 @@ import { SAMPLE_GROUPS, SAMPLE_PROJECTS } from '../domain/samples/index.js';
 import { ANIMATION_KINDS } from './background.js';
 import { POPUP_SPEEDS, SCREEN_SPEEDS, TRANSITION_DEPTHS, TRANSITION_EASES, TRANSITION_ICONS, TRANSITION_KINDS } from './transition.js';
 import { baseName } from '../domain/format.js';
-import { ANIMATION_INTERVALS } from '../domain/settings.js';
+import { ANIMATION_INTERVALS, MOTION_SPEED } from '../domain/settings.js';
 import { switchFlag } from '../flags.js';
 
 const appIcon = new URL('../../assets/icon-256.png', import.meta.url).href;
@@ -37,6 +37,7 @@ function actionsBody(L) {
   const items = [
     ['open', 'folderOpen', t('action.open'), t('start.tipOpen')],
     ['import', 'starUml', t('action.importStarUml'), t('start.tipImport')],
+    ['import-xmi', 'xmiImport', t('start.importXmi'), t('start.tipImportXmi')],
     ['reverse', 'reverseCode', t('action.reverse'), t('start.tipReverse')],
     ['textImport', 'mermaid', t('action.importText'), t('start.tipText')],
     ['tutorial', 'tutorial', t('start.tutorialStart'), t('start.tipTutorial')],
@@ -81,7 +82,7 @@ function backgroundBody(settings) {
     <div class="start-controls">
       <button class="start-btn" data-start="shuffle" title="${escapeHtml(t('action.shuffleBackground'))}">${icon('dice')}<span>${escapeHtml(t('action.shuffleBackground'))}</span></button>
       <button class="start-btn" data-start="background-image" title="${escapeHtml(t('action.backgroundImage'))}">${icon('imageBg')}<span>${escapeHtml(t('action.backgroundImage'))}</span></button>
-      <label class="start-speed" title="${escapeHtml(t('settings.animationSpeed'))}">${icon('speed')}<span>${escapeHtml(t('settings.animationSpeed'))}</span><input type="range" min="0" max="300" step="10" value="${settings.animationSpeed}" data-start-speed /><output>${settings.animationSpeed}%</output></label>
+      <label class="start-speed" title="${escapeHtml(t('settings.animationSpeed'))}">${icon('speed')}<span>${escapeHtml(t('settings.animationSpeed'))}</span><input type="range" min="${MOTION_SPEED.min}" max="${MOTION_SPEED.max}" step="1" value="${settings.motionSpeed}" data-start-speed /><output>${settings.motionSpeed}%</output></label>
       <label class="start-speed" title="${escapeHtml(t('start.cardOpacity'))}">${icon('opacity')}<span>${escapeHtml(t('start.cardOpacity'))}</span><input type="range" min="20" max="100" step="5" value="${settings.startCardOpacity}" data-start-opacity /><output>${settings.startCardOpacity}%</output></label>
       <label class="start-check" title="${escapeHtml(t('tip.bgRandom'))}"><input type="checkbox" data-start-random ${settings.animationRandom ? 'checked' : ''} /><span>${escapeHtml(t('start.bgRandom'))}</span></label>
       <label class="start-interval" title="${escapeHtml(t('tip.bgInterval'))}">${icon('clock')}<span>${escapeHtml(t('start.bgInterval'))}</span><select data-icon="clock" data-start-interval aria-label="${escapeHtml(t('start.bgInterval'))}">${ANIMATION_INTERVALS.map((n) => `<option value="${n}" ${settings.animationInterval === n ? 'selected' : ''}>${escapeHtml(intervalLabel(n))}</option>`).join('')}</select></label>

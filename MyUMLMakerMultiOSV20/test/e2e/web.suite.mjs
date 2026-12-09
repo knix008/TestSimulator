@@ -129,7 +129,7 @@ export const cases = [
     const place = await app.main.eval(`(() => { const r = (id) => document.querySelector('.start-board [data-card="' + id + '"]')?.getBoundingClientRect(); const fx = r('transition'); const bg = r('background');
       return { fx: Boolean(fx), above: Boolean(fx && bg && fx.bottom <= bg.top + 1), chips: document.querySelectorAll('[data-card="transition"] [data-start="screen-fx"]').length,
         selects: [...document.querySelectorAll('[data-card="transition"] select[data-start-fx]')].map((s) => s.dataset.startFx) }; })()`);
-    assert.deepEqual(place, { fx: true, above: true, chips: 15, selects: ['screenTransitionMs', 'screenTransitionEase', 'screenTransitionDepth', 'popupTransition', 'popupTransitionMs'] }, 'the card, above the background, every effect as a button');
+    assert.deepEqual(place, { fx: true, above: true, chips: 16, selects: ['screenTransitionMs', 'screenTransitionEase', 'screenTransitionDepth', 'popupTransition', 'popupTransitionMs'] }, 'the card, above the background, every effect as a button');
     await app.main.click('[data-card="transition"] [data-start="screen-fx"][data-value="cube"]');
     await sleep(300);
     assert.equal(await W(app, 'w.state.settings.screenTransition'), 'cube');
@@ -285,14 +285,14 @@ export const cases = [
     await app.main.realClick(handle.x, handle.y);
     await sleep(200);
     assert.equal(await W(app, 'JSON.stringify(w.state.settings.startLayout)'), layout, 'a click on the handle moves nothing');
-    await app.main.eval(`document.querySelector('[data-start="animation"][data-value="nodes"]').click(), 1`);
+    await app.main.eval(`document.querySelector('[data-start="animation"][data-value="deployment"]').click(), 1`);
     await sleep(300);
     assert.ok(await app.main.eval(`document.querySelector('.start-scroll').scrollTop > 400`), 'choosing a background does not jump to the top');
   } },
   { group: 'Start page', name: 'shortcut tiles: language, settings, theme settings, start page settings, about and exit all work', async run(app) {
     await startFresh(app);
     const tiles = await app.main.eval(`[...document.querySelectorAll('.start-actions [data-start]')].map((b) => b.dataset.start)`);
-    assert.deepEqual(tiles, ['open', 'import', 'reverse', 'textImport', 'tutorial', 'theme-settings', 'language', 'settings', 'start-settings', 'about', 'exit']);
+    assert.deepEqual(tiles, ['open', 'import', 'import-xmi', 'reverse', 'textImport', 'tutorial', 'theme-settings', 'language', 'settings', 'start-settings', 'about', 'exit']);
     assert.ok(await app.main.eval(`[...document.querySelectorAll('.start-actions .start-tile')].every((b) => b.title && b.querySelector('b').textContent && b.querySelector('small').textContent && b.querySelector('svg'))`), 'each has a picture, name, description and tooltip');
     for (const [start, kind, tab] of [['settings', 'settings', 'general'], ['theme-settings', 'settings', 'appearance'], ['start-settings', 'settings', 'start'], ['about', 'about', null]]) {
       await startFresh(app);
@@ -1230,8 +1230,8 @@ export const cases = [
       await W(app, `(w.popups.open('settings', { tab: 'screenFx' }), 1)`);
       await app.waitFrame('settings', `document.querySelector('.fx-kinds')`);
       assert.deepEqual(await app.frame('settings', FRAME_SCROLL_CHECK), [], `${language} screen change: no scroll bars`);
-      assert.equal(await app.frame('settings', `document.querySelectorAll('.fx-kind').length`), 15, 'every kind');
-      assert.equal(await app.frame('settings', `document.querySelectorAll('.fx-kind svg.icon').length`), 15, 'each with its icon');
+      assert.equal(await app.frame('settings', `document.querySelectorAll('.fx-kind').length`), 16, 'every kind');
+      assert.equal(await app.frame('settings', `document.querySelectorAll('.fx-kind svg.icon').length`), 16, 'each with its icon');
       const cut = await app.frame('settings', `[...document.querySelectorAll('.fx-kind span, .segment, .row-label span')].filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent)`);
       assert.deepEqual(cut, [], `${language}: no cut labels`);
       await app.frame('settings', `(document.querySelector('.fx-kind[data-value="carousel"]').click(), 1)`);
@@ -1299,9 +1299,26 @@ export const cases = [
     await W(app, `(w.run('generateCode'), 1)`);
     await app.waitFrame('codegen', `document.querySelector('.code-preview')?.textContent.includes('class ')`);
     assert.match(await app.frame('codegen', `document.querySelector('.code-preview').textContent`), /public (abstract )?class \S+/);
+    assert.equal(await app.frame('codegen', `document.querySelector('[data-draft-text="folder"]')?.value`), await W(app, 'a.activeDoc().project.name'), 'the output folder is named after the project');
     await app.frame('codegen', `(() => { const s = document.querySelector('[data-draft-select="language"]'); s.value = 'python'; s.dispatchEvent(new Event('change', { bubbles: true })); return 1; })()`);
     await app.waitFrame('codegen', `/^class \\S+/m.test(document.querySelector('.code-preview')?.textContent ?? '')`);
     await closeFrames(app);
+  } },
+  { group: 'Model tools', name: 'Tools menu follows the diagram: code generation on class-like diagrams, SQL DDL on ER diagrams, BPMN simulation on BPMN only', async run(app) {
+    await freshProject(app, 'classModel');
+    const state = async (type) => {
+      await W(app, `(a.openDiagramType(${JSON.stringify(type)}), 1)`);
+      await sleep(150);
+      return W(app, `['generateCode', 'generateDdl', 'bpmnSimulate', 'generateDocument', 'validate'].map((id) => w.menus.enabled(id))`);
+    };
+    assert.deepEqual(await state('UMLClassDiagram'), [true, false, false, true, true], 'class diagram: code yes, DDL no');
+    assert.deepEqual(await state('ERDDiagram'), [false, true, false, true, true], 'ER diagram: DDL yes, code no');
+    assert.deepEqual(await state('BPMNDiagram'), [false, false, true, true, true], 'BPMN: simulation only');
+    assert.deepEqual(await state('MMMindmapDiagram'), [false, false, false, true, true], 'mind map: neither');
+    assert.ok(await W(app, `document.querySelector('#toolbar [data-command="generateCode"]').disabled`), 'the toolbar button is off too');
+    await W(app, `(a.openDiagramType('UMLClassDiagram'), 1)`);
+    await sleep(150);
+    assert.equal(await W(app, `document.querySelector('#toolbar [data-command="generateCode"]').disabled`), false, 'and on again on a class diagram');
   } },
   { group: 'Model tools', name: 'reverse engineering: Java source → classes, inheritance, associations and a diagram', async run(app) {
     await freshProject(app);

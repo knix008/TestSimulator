@@ -854,6 +854,8 @@ html.menu-glass .popup-menu { box-shadow: 0 6px 18px -4px var(--shadow), 0 1px 3
 .tabs-strip { display: flex; gap: 2px; flex: 1; min-width: 0; overflow: hidden; }
 .tabs .tab { flex: none; white-space: nowrap; }
 .tabs-nav { display: inline-flex; align-items: center; gap: 2px; flex: none; align-self: center; padding-left: 6px; border-left: 1px solid var(--hairline); }
+/* Popup tabs that all fit (the usual case) need no "<" ">": they show only while the strip overflows. */
+.tabs:not(.overflow) .tabs-nav { display: none; }
 .tabs-scroll { display: inline-grid; place-items: center; width: 26px; height: 28px; border: 0; border-radius: 7px; background: none; color: var(--muted); cursor: pointer; }
 .tabs-scroll .icon { width: 14px; height: 14px; }
 .tabs-scroll:hover:not(:disabled) { background: var(--hover); color: var(--text); }
@@ -1180,7 +1182,7 @@ html.popup-kind-color body, html.popup-kind-color #app { background: var(--surfa
 .settings-page > .fx-hint, .settings-page > .fx-top, .settings-page > .fx-each, .settings-page > .fx-popups { grid-column: 1 / -1; }
 .fx-hint { margin: 0 0 6px; font-size: 0.88em; }
 .fx-top { display: flex; gap: 16px; align-items: flex-start; margin-bottom: 6px; }
-.fx-kinds { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; }
+.fx-kinds { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
 .fx-kind { display: flex; align-items: center; gap: 6px; min-width: 0; height: 30px; padding: 0 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; font-size: 0.9em; cursor: pointer; }
 .fx-kind span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fx-kind .icon { flex: none; width: 16px; height: 16px; }

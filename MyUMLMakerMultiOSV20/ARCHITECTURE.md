@@ -57,12 +57,12 @@
 | `├ interop/` | `staruml.js`(`.mdj` 프로젝트·`.mfj` 조각 읽기/쓰기), `mermaid.js`(Mermaid ↔ 모델, 공용 중간 표현과 층 배치), `plantuml.js`(PlantUML ↔ 모델: 모든 UML 다이어그램과 마인드맵, 전처리기 `preprocessPlantUml`), `plantuml-more.js`(`@startgantt` · `@startwbs` · `@startchronology` · ArchiMate · `@startnwdiag` · `@startjson` · `@startyaml` · `@startebnf` · `@startregex` · `@startsalt`, `plantuml.js`가 먼저 물어봄), `xmi.js`(XMI 2.x 읽기·쓰기), `xml.js`(작은 XML 파서·작성기) |
 | `├ format.js` | `.myuml`/`.mumlt` 직렬화·파싱·복구(`normalizeProject`, 예전 `.muml`도 프로젝트 파일로 읽음), 파일 이름 판별(`isStarUmlFileName`, `isXmiFileName`, `isFragmentFileName`, `isSourceFileName` …). 기준선은 `.myuml`에만 저장(템플릿에서는 뺌) |
 | `├ document.js`, `history.js` | 열린 프로젝트 하나(한 번에 하나만 열림): 경로, 변경 여부, 색인 캐시, 최근에 연 다이어그램 순서(`view.open`)와 다이어그램별 확대·스크롤, 스냅샷 실행 취소 |
-| `├ templates.js`, `templates-more.js` | 새 프로젝트 템플릿 23종(`TEMPLATES`)과 예제 "Online Shop"(다이어그램 40개, 한/영, 일반 편집 함수로 빌드, `SAMPLE_FILES`). `templates-more.js`는 간트 · WBS · 타임라인 · ArchiMate · 네트워크 · JSON · YAML · EBNF · 정규식 예제, 애자일·UX 모델의 사용자 스토리 맵 · 고객 여정 지도 예제와 그 템플릿 |
+| `├ templates.js`, `templates-more.js` | 새 프로젝트 템플릿 25종(`TEMPLATES`)과 예제 "Online Shop"(다이어그램 40개, 한/영, 일반 편집 함수로 빌드, `SAMPLE_FILES`). `templates-more.js`는 간트 · WBS · 타임라인 · ArchiMate · 네트워크 · JSON · YAML · EBNF · 정규식 예제, 애자일·UX 모델의 사용자 스토리 맵 · 고객 여정 지도 예제와 그 템플릿 |
 | `├ cloud.js` | AWS · Azure · Google Cloud 서비스 목록과 그룹 종류(타일 색만, 공급자 그림 없음) |
 | `├ settings.js`, `recent.js` | 설정 기본값·검증·저장(localStorage), DB 연결 설정, 설치 후 초기화, 최근 파일·폴더 10개 |
 | `src/render/` | `notation.js`(뷰 상자, 시퀀스 기하, 선 경로와 UML 장식, SVG, `renderDiagramSvg`, `diagramThumbnail`, 다이어그램 색 구성 `DIAGRAM_THEMES`), `shapes.js`(`SHAPES`: `shape`마다 `size`/`draw`/`clip`, 146종(+ `shapes-stencil.js`의 스텐실 그림 13종 = 159) — `shapes-more.js`의 간트 막대·WBS·타임라인·ArchiMate·네트워크·JSON/YAML 나무 표·철도 다이어그램·스토리 맵 카드와 릴리스 띠·고객 여정 단계/행/카드/감정을 합침. 날짜를 따르는 뷰는 `place`가 위치를 정함), `text.js`(이스케이프, 폭 추정, 줄바꿈) |
 | `src/views/diagram.js` | `DiagramView`: 다이어그램 편집기(마우스 조작 전부, 제자리 편집, 빠른 버튼, 확대·이동, 눈금자·격자, 시뮬레이션 프레임을 `.canvas-sim` 층에 그리는 `drawSimulation`) |
-| `src/ui/` | `explorer.js`(`ModelExplorer`), `editors.js`(속성·스타일·설명·태그와 제약 패널), `startpage.js`(시작 페이지 카드), `startlayout.js`(카드 보드 계산, 순수 함수), `startboard.js`(카드 옮기기·크기 바꾸기), `tutorial.js`(`CHAPTERS` · `STEPS`), `background.js`(움직이는 배경 20종), `simulation.js`(`SimulationController`: BPMN 시뮬레이션 막대 — 재생·한 단계·처음부터·속도·100회 분석·닫기·상태 줄 — 와 흐름을 따라 움직이는 토큰 애니메이션, `bpmnsim.js`를 씀), `dom.js` |
+| `src/ui/` | `explorer.js`(`ModelExplorer`), `editors.js`(속성·스타일·설명·태그와 제약 패널), `startpage.js`(시작 페이지 카드), `startlayout.js`(카드 보드 계산, 순수 함수), `startboard.js`(카드 옮기기·크기 바꾸기), `tutorial.js`(`CHAPTERS` · `STEPS`), `background.js`(움직이는 배경 23종 — 모두 다이어그램: 떠다니는 격자 `drift`, 화살촉 `head`, 글자 대신 막대 `bar`), `simulation.js`(`SimulationController`: BPMN 시뮬레이션 막대 — 재생·한 단계·처음부터·속도·100회 분석·닫기·상태 줄 — 와 흐름을 따라 움직이는 토큰 애니메이션, `bpmnsim.js`를 씀), `dom.js` |
 | `src/print/render.js` | 인쇄용 SVG 용지(맞춤·실제 크기·배율 나눠 찍기, 머리글·바닥글, 테마와 무관한 흰 바탕) |
 | `src/export/` | `image-encode.js`(BMP·TIFF 인코더, 그림 크기 제한), `files.js`(ZIP 작성기, base64, JPEG 쪽 → PDF), `docx.js`(Word 작성기: 스타일, 열 때 갱신되는 목차 필드, 표, PNG 그림, 쪽 번호), `report-pdf.js`(문서 블록 → A4 SVG 쪽, 앱이 JPEG로 그려 PDF로 묶음) |
 | `src/platform/native.js`, `idb.js` | 플랫폼 경계: 데스크톱은 Rust 명령, 웹은 브라우저 API(File System Access · 내려받기 · IndexedDB) |
@@ -270,7 +270,7 @@ Rust 패닉 훅이 메시지·위치·스레드·백트레이스를 데이터 �
 
 ## 화면 전환과 팝업 효과
 
-`src/ui/transition.js`: 효과 13가지(`TRANSITION_MOVES`) + `random` · `none`, 속도 곡선 5(`EASING`), 원근 3(`PERSPECTIVE`), 속도 단계(화면 250–1800 ms, 팝업 150–900 ms). 시작 화면 ↔ 편집 화면은 두 화면을 3D 무대에 올려 CSS 변환으로 바꿉니다. 팝업은 데스크톱에서 OS 창이므로 효과를 **창 자체**에 줍니다: 팝업 창은 투명 창(`lib.rs`의 `transparent(true)`)이라 페이지가 곧 창의 모습이고, 효과가 도는 동안 시스템 그림자를 끄고(`setShadow(false)`) 페이지 전체에 `playPopup`(Web Animations)을 걸어 창이 뜨고, 닫을 때는 같은 움직임을 거꾸로(`exitFrames`) 돌린 뒤 창을 숨깁니다. 웹과 튜토리얼에서는 호스트 페이지(`platform/popups.js`)가 프레임에 겁니다. 설정은 `screenTransition*`(종류 · ms · 곡선 · 원근 · 돌아갈 때)와 `popupTransition*`, 팝업 종류별 덮어쓰기 `popupTransitionKinds`이고, 설정 창의 미리 보기는 같은 함수를 작은 상자에서 돌립니다.
+`src/ui/transition.js`: 효과 14가지(`TRANSITION_MOVES`) + `random` · `none`, 속도 곡선 5(`EASING`), 원근 3(`PERSPECTIVE`), 속도 단계(화면 250–1800 ms, 팝업 150–900 ms). 시작 화면 ↔ 편집 화면은 두 화면을 3D 무대에 올려 CSS 변환으로 바꿉니다. 팝업은 데스크톱에서 OS 창이므로 효과를 **창 자체**에 줍니다: 팝업 창은 투명 창(`lib.rs`의 `transparent(true)`)이라 페이지가 곧 창의 모습이고, 효과가 도는 동안 시스템 그림자를 끄고(`setShadow(false)`) 페이지 전체에 `playPopup`(Web Animations)을 걸어 창이 뜨고, 닫을 때는 같은 움직임을 거꾸로(`exitFrames`) 돌린 뒤 창을 숨깁니다. 웹과 튜토리얼에서는 호스트 페이지(`platform/popups.js`)가 프레임에 겁니다. 설정은 `screenTransition*`(종류 · ms · 곡선 · 원근 · 돌아갈 때)와 `popupTransition*`, 팝업 종류별 덮어쓰기 `popupTransitionKinds`이고, 설정 창의 미리 보기는 같은 함수를 작은 상자에서 돌립니다.
 
 ## 빌드와 도구
 

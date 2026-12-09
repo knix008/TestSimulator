@@ -478,7 +478,7 @@ export const cases = [
     assert.equal(await W(app, 'w.state.settings.showWelcome'), false, 'no welcome at the next start');
     assert.equal(await W(app, 'w.state.settings.tutorialOffered'), true, 'offered once');
     assert.equal(await W(app, 'Boolean(w.tutorial()?.state().active)'), false, 'no tutorial started');
-    // Help › Welcome window opens it again, with the box as it was left.
+    // Not in the Help menu any more; Settings › Start page turns it back on. Opened again, the box is as it was left.
     await W(app, "(w.run('welcome'), 1)");
     const again = await app.popup('welcome');
     assert.equal(await again.eval(`document.querySelector('[data-toggle="showWelcome"]').checked`), false);
@@ -493,7 +493,7 @@ export const cases = [
     const templates = await W(app, 'w.domain.TEMPLATES.length');
     const info = await app.main.eval(`({ shown: !document.querySelector('#start-page').hidden, templates: document.querySelectorAll('.template-tile').length, tutorial: Boolean(document.querySelector('.start-hero [data-start="tutorial"]')), banner: Boolean(document.querySelector('.start-banner')), recent: Boolean(document.querySelector('.start-card.recent')), samples: [...document.querySelectorAll('[data-start="sample"]')].map((b) => b.dataset.value), help: ['tutorial-doc', 'guide', 'tutorial-video'].every((x) => document.querySelector('.start-hero [data-start="' + x + '"]')), left: getComputedStyle(document.querySelector('#left-panel')).display, version: document.querySelector('.start-hero h1').textContent })`);
     assert.ok(info.shown, 'start page shown');
-    assert.equal(templates, 23, 'MyUMLMaker has 23 templates');
+    assert.equal(templates, 25, 'MyUMLMaker has 25 templates');
     assert.equal(info.templates, templates, 'a tile per template');
     assert.ok(info.tutorial && info.banner && info.recent && info.help, JSON.stringify(info));
     assert.equal(info.samples.length, 40, 'the 40 sample projects');
@@ -858,7 +858,7 @@ for($i=1;$i -le 10;$i++){[void][M]::SetCursorPos($p.X+12*$i,$p.Y+8*$i);Start-Sle
     assert.deepEqual(clipped, [], 'all labels fit at the minimum width');
     await W(app, `(a.updateSettings({ leftWidth: 300 }), 1)`);
   } },
-  { group: 'Window', name: 'left and right panels share one width (either splitter moves both), the right content is not cut at the minimum width, fold buttons look like red toolbar buttons', async run(app) {
+  { group: 'Window', name: 'left and right panels each have their own width (a splitter moves only its panel), the right content is not cut at the minimum width, fold buttons look like red toolbar buttons', async run(app) {
     await freshSample(app);
     await W(app, `(a.updateSettings({ showLeftPanel: true, showRightPanel: true }), 1)`);
     await sleep(300);
@@ -869,7 +869,8 @@ for($i=1;$i -le 10;$i++){[void][M]::SetCursorPos($p.X+12*$i,$p.Y+8*$i);Start-Sle
     await app.main.drag(split, { x: split.x - 90, y: split.y });
     await sleep(300);
     const [left2, right2] = await widths();
-    assert.ok(right2 > right + 50 && Math.abs(left2 - right2) <= 1, `the right splitter widens both: ${left2} / ${right2}`);
+    assert.ok(right2 > right + 50 && Math.abs(left2 - left) <= 1, `the right splitter widens the right panel only: ${left2} / ${right2}`);
+    assert.equal(await W(app, 'w.state.settings.rightWidth') > await W(app, 'w.state.settings.leftWidth'), true, 'the right width is saved on its own');
     await W(app, `(a.updateSettings({ leftWidth: 300, rightWidth: 300 }), 1)`);
     await sleep(300);
     [left, right] = await widths();
@@ -1838,8 +1839,10 @@ for($i=1;$i -le 10;$i++){[void][M]::SetCursorPos($p.X+12*$i,$p.Y+8*$i);Start-Sle
     assert.deepEqual(await page.eval(CLIP_CHECK), [], `${kind}: nothing cut off`);
     const tabs = await page.eval(`[...document.querySelectorAll('.tabs .tab[data-value]')].map((t) => t.dataset.value)`);
     if (tabs.length) {
-      const nav = await page.eval(`(() => { const n = document.querySelector('.tabs .tabs-nav'); if (!n) return null; const r = n.getBoundingClientRect(); return { right: document.querySelector('.tabs').getBoundingClientRect().right - r.right, buttons: n.querySelectorAll('.tabs-scroll').length, scrollbar: document.querySelector('.tabs-strip').offsetHeight - document.querySelector('.tabs-strip').clientHeight }; })()`);
-      assert.ok(nav && nav.buttons === 2 && nav.right < 16 && nav.scrollbar === 0, `${kind}: < > at the right end of the tabs ${JSON.stringify(nav)}`);
+      const nav = await page.eval(`(() => { const n = document.querySelector('.tabs .tabs-nav'); if (!n) return null; const r = n.getBoundingClientRect(); const strip = document.querySelector('.tabs-strip'); return { overflow: strip.scrollWidth > strip.clientWidth + 1, shown: getComputedStyle(n).display !== 'none', right: document.querySelector('.tabs').getBoundingClientRect().right - r.right, buttons: n.querySelectorAll('.tabs-scroll').length, scrollbar: strip.offsetHeight - strip.clientHeight }; })()`);
+      assert.ok(nav && nav.scrollbar === 0, `${kind}: no scroll bar on the tabs ${JSON.stringify(nav)}`);
+      if (nav.overflow) assert.ok(nav.shown && nav.buttons === 2 && nav.right < 16, `${kind}: tabs that do not fit get < > at the right end ${JSON.stringify(nav)}`);
+      else assert.equal(nav.shown, false, `${kind}: every tab fits, so no < > ${JSON.stringify(nav)}`);
     }
     for (const tab of tabs) {
       await page.eval(`document.querySelector('.tabs .tab[data-value="${tab}"]').click(); 1`);
@@ -2378,7 +2381,10 @@ for($i=1;$i -le 10;$i++){[void][M]::SetCursorPos($p.X+12*$i,$p.Y+8*$i);Start-Sle
     assert.match(await page.eval(`document.querySelector('.code-preview').textContent`), /public (abstract )?class \S+/);
     await page.eval(`(() => { const s = document.querySelector('[data-draft-select="language"]'); s.value = 'python'; s.dispatchEvent(new Event('change', { bubbles: true })); return 1; })()`);
     await page.waitFor(`/^class \\S+/m.test(document.querySelector('.code-preview')?.textContent ?? '')`);
+    const projectName = await W(app, 'a.activeDoc().project.name');
+    assert.equal(await page.eval(`document.querySelector('[data-draft-text="folder"]').value`), projectName, 'the folder is named after the project at first');
     await page.click('[data-draft-segment="target"][data-value="zip"]');
+    await page.eval(`(() => { const i = document.querySelector('[data-draft-text="folder"]'); i.value = 'shop-code'; i.dispatchEvent(new Event('change', { bubbles: true })); return 1; })()`);
     const file = path.join(tempDir('codegen'), 'code.zip');
     await W(app, `(window.__myumlmakerSavePicks = [${JSON.stringify(file)}], 1)`);
     await page.click('[data-action="codegen-apply"]');
@@ -2386,6 +2392,23 @@ for($i=1;$i -le 10;$i++){[void][M]::SetCursorPos($p.X+12*$i,$p.Y+8*$i);Start-Sle
     const bytes = await waitFile(file);
     assert.equal(bytes.subarray(0, 2).toString('latin1'), 'PK', 'a ZIP');
     assert.ok(bytes.includes(Buffer.from('.py')), 'with Python files');
+    assert.ok(bytes.includes(Buffer.from('shop-code/')), 'inside the folder the user named');
+    // Files in a folder: a folder of that name is made inside the chosen one (the project name when left as is).
+    await closePopups(app);
+    const parent = tempDir('codegen-folder');
+    await W(app, `(window.__myumlmakerFolderPicks = [${JSON.stringify(parent)}], 1)`);
+    await app.main.click('#toolbar [data-command="generateCode"]');
+    const again = await app.popup('codegen');
+    await again.waitFor(`document.querySelector('.code-preview')?.textContent.trim().length > 0`);
+    await again.click('[data-draft-segment="target"][data-value="folder"]');
+    await again.click('[data-action="codegen-apply"]');
+    again.close();
+    const made = path.join(parent, projectName.replace(/[\\/:*?"<>|]/g, '_'));
+    for (let i = 0; i < 40 && !fs.existsSync(made); i++) await sleep(150);
+    assert.ok(fs.existsSync(made) && fs.statSync(made).isDirectory(), `the folder "${projectName}" is made`);
+    await sleep(500);
+    const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(dir, e.name)) : [e.name]));
+    assert.ok(walk(made).some((n) => n.endsWith('.py')), 'the files are inside it');
     assert.equal(await W(app, 'w.state.settings.codegenLanguage'), 'python', 'the language is remembered');
     await W(app, `(a.updateSettings({ codegenLanguage: 'java' }), 1)`);
   } },
@@ -3159,7 +3182,7 @@ for($i=1;$i -le 10;$i++){[void][M]::SetCursorPos($p.X+12*$i,$p.Y+8*$i);Start-Sle
       return { menu, ids, place };
     };
     let { menu, ids, place } = await openHelp();
-    assert.deepEqual(ids, ['welcome', 'tutorial', 'tutorialDoc', 'tutorialVideo', 'userGuide', 'shortcuts', 'settings', 'about'], 'the Help menu items');
+    assert.deepEqual(ids, ['tutorial', 'tutorialDoc', 'tutorialVideo', 'userGuide', 'shortcuts', 'settings', 'about'], 'the Help menu items (no welcome window: it opens by itself on the start page)');
     const button = await app.main.eval(`(() => { const r = document.querySelector('[data-start="help-menu"]').getBoundingClientRect(); return { bottom: window.screenY + r.bottom }; })()`);
     assert.ok(place.y >= button.bottom - 40, `the menu opens below the button ${JSON.stringify({ place, button })}`);
     const opened = [];

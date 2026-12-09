@@ -14,14 +14,14 @@
 //   swing    — swings down from its top edge like a sign   page     — turned like a book page
 //   fold     — folds down like a page                      zoom     — flies past the viewer / rises from the depth
 //   tilt     — tips back and drops away                    spin     — spins away into the distance
-//   slide    — slides sideways with depth                  random   — another kind each time
-//   none     — no movement
+//   slide    — slides sideways with depth                  drop     — sinks away below, the new one falls in from above
+//   random   — another kind each time                      none     — no movement
 // back: the screen change the other way (to the start page). The ease (speed curve) and the depth
 // (how near the viewer stands) are settings too. The system's reduced-motion setting is not consulted:
 // the movement is a choice made in Settings (WebView2 reports "reduce" whenever Windows' animation
 // effects are off).
 
-export const TRANSITION_MOVES = ['flip', 'flipUp', 'cube', 'cubeUp', 'carousel', 'door', 'swing', 'page', 'fold', 'zoom', 'tilt', 'spin', 'slide'];
+export const TRANSITION_MOVES = ['flip', 'flipUp', 'cube', 'cubeUp', 'carousel', 'door', 'swing', 'page', 'fold', 'zoom', 'tilt', 'spin', 'slide', 'drop'];
 export const TRANSITION_KINDS = [...TRANSITION_MOVES, 'random', 'none'];
 export const TRANSITION_EASES = ['smooth', 'soft', 'snappy', 'spring', 'linear'];
 export const TRANSITION_DEPTHS = ['near', 'normal', 'far'];
@@ -36,7 +36,7 @@ export const POPUP_DEFAULT = 'default';
 /** The icon of each kind (the pickers in Settings). */
 export const TRANSITION_ICONS = {
   flip: 'flipH', flipUp: 'flipV', cube: 'container', cubeUp: 'stBlocks', carousel: 'refresh', door: 'exit', swing: 'pageBreaks',
-  page: 'pageNext', fold: 'viewPages', zoom: 'zoomIn', tilt: 'rotateLeft', spin: 'rotateRight', slide: 'chevronRight', random: 'dice', none: 'stop',
+  page: 'pageNext', fold: 'viewPages', zoom: 'zoomIn', tilt: 'rotateLeft', spin: 'rotateRight', slide: 'chevronRight', drop: 'chevronDown', random: 'dice', none: 'stop',
 };
 
 export const EASING = {
@@ -122,12 +122,17 @@ export function screenFrames(kind, back = false, p = PERSPECTIVE.normal, z = 1) 
       [{ transform: 'translateX(0) translateZ(0) rotateY(0deg)', opacity: 1 }, { transform: `translateX(${-30 * s}%) translateZ(${d(-500)}) rotateY(${25 * s}deg)`, opacity: 0.6, offset: 0.45 }, { transform: `translateX(${-80 * s}%) translateZ(${d(-700)}) rotateY(${35 * s}deg)`, opacity: 0 }],
       [{ transform: `translateX(${100 * s}%) translateZ(0) rotateY(0deg)`, opacity: 1 }, { transform: 'translateX(0) translateZ(0) rotateY(0deg)', opacity: 1 }],
     );
+    // The leaving screen tips forward and sinks below; the new one falls in from above, overshoots a little and settles.
+    case 'drop': return pair(
+      [{ transform: 'rotateX(0deg) translateY(0) translateZ(0)', transformOrigin: '50% 100%', opacity: 1, filter: 'brightness(1)' }, { transform: `rotateX(${-28 * s}deg) translateY(${105 * s}%) translateZ(${d(-350)})`, transformOrigin: '50% 100%', opacity: 0, filter: 'brightness(.6)' }],
+      [{ transform: `rotateX(${22 * s}deg) translateY(${-105 * s}%) translateZ(${d(-250)})`, transformOrigin: '50% 0%', opacity: 0.3 }, { transform: `rotateX(${-4 * s}deg) translateY(${3 * s}%) translateZ(0)`, transformOrigin: '50% 0%', opacity: 1, offset: 0.72 }, { transform: 'rotateX(0deg) translateY(0) translateZ(0)', transformOrigin: '50% 0%', opacity: 1 }],
+    );
     default: return null;
   }
 }
 
 /** Which layer is drawn in front during a screen change: the one leaving, except where the arriving one slides over it. */
-export const comingInFront = (kind) => kind === 'slide';
+export const comingInFront = (kind) => kind === 'slide' || kind === 'drop';
 
 /**
  * The keyframes of one popup appearing (a single element, the arriving half of the screen change
@@ -151,6 +156,7 @@ export function popupFrames(kind, p = PERSPECTIVE.normal, z = 1) {
     case 'tilt': return T([{ transform: `rotateX(-35deg) translateY(-12%) translateZ(${d(-300)})`, transformOrigin: '50% 0%', opacity: 0 }, { transform: 'rotateX(0deg) translateY(0) translateZ(0)', transformOrigin: '50% 0%', opacity: 1 }]);
     case 'spin': return T([{ transform: `rotateZ(160deg) translateZ(${d(-1400)})`, opacity: 0 }, { transform: 'rotateZ(0deg) translateZ(0)', opacity: 1 }]);
     case 'slide': return T([{ transform: `translateX(70%) translateZ(${d(-400)}) rotateY(-25deg)`, opacity: 0 }, { transform: 'translateX(0) translateZ(0) rotateY(0deg)', opacity: 1 }]);
+    case 'drop': return T([{ transform: `rotateX(22deg) translateY(-45%) translateZ(${d(-200)})`, transformOrigin: '50% 0%', opacity: 0 }, { transform: 'rotateX(-4deg) translateY(2%) translateZ(0)', transformOrigin: '50% 0%', opacity: 1, offset: 0.7 }, { transform: 'rotateX(0deg) translateY(0) translateZ(0)', transformOrigin: '50% 0%', opacity: 1 }]);
     default: return null;
   }
 }

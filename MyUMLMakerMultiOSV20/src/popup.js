@@ -5,7 +5,7 @@
 import { getCurrentWindow, LogicalSize } from './platform/tauriapi.js';
 import { loadRecent, loadRecentDirs, MAX_RECENT, removeRecent, storeRecent, storeRecentDirs } from './domain/recent.js';
 import {
-  ANIMATIONS, BACKGROUND_FITS, BACKGROUND_KINDS, defaultSettings, FONT_SIZE, FONT_STYLES, FONT_WEIGHTS, loadSettings, PRINT_KEY,
+  ANIMATIONS, MOTION_SPEED, BACKGROUND_FITS, BACKGROUND_KINDS, defaultSettings, FONT_SIZE, FONT_STYLES, FONT_WEIGHTS, loadSettings, PRINT_KEY,
   RECENT_DIRS_KEY, RECENT_KEY, STORAGE_KEY, storeSettings, ZOOM, GRID_SIZES, LINE_STYLES, DIAGRAM_THEME_IDS,
   DB_KINDS, DB_NAMES, dbPortOf, dbProblems, usesDbServer,
 } from './domain/settings.js';
@@ -210,7 +210,8 @@ const segmented = (key, options, current, attr = 'data-setting') => `<span class
 
 const select = (attrName, key, options, current, label, extra = '') => `<select ${attrName}="${key}" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}" ${extra}>${options.map(([value, text, glyph]) => `<option value="${escapeHtml(value)}"${glyph ? ` data-icon="${glyph}"` : ''} ${String(current) === String(value) ? 'selected' : ''}>${escapeHtml(text)}</option>`).join('')}</select>`;
 
-// Tabs scroll inside their strip; "<" ">" at the right end move it (no scroll bar).
+// Tabs scroll inside their strip; "<" ">" at the right end move it (no scroll bar). They show only when
+// the tabs do not all fit (the .overflow class, set by updateTabsNav).
 const tabsHtml = (list, current, actionName = 'tab') => `<nav class="tabs" role="tablist"><div class="tabs-strip">${list.map(([id, glyph, label]) => `
   <button class="tab ${current === id ? 'active' : ''}" role="tab" aria-selected="${current === id}" data-action="${actionName}" data-value="${id}" title="${escapeHtml(label)}">${icon(glyph)}<span>${escapeHtml(label)}</span></button>`).join('')}</div>
   <span class="tabs-nav">
@@ -538,7 +539,7 @@ function settingsBackground() {
     row('layers', t('settings.bgKind'), segmented('backgroundKind', BACKGROUND_KINDS.map((k) => [k, t(`bgKind.${k}`)]), s().backgroundKind)),
     row('sparkles', t('settings.animation'), select('data-select', 'animation', ANIMATIONS.map((a) => [a, t(`animation.${a}`)]), s().animation, t('settings.animation'), 'data-icon-prefix="anim"')
       + button('shuffle-background', t('action.shuffleBackground'), 'dice', 'small'), t('settings.animation'), 'full'),
-    row('speed', t('settings.animationSpeed'), numberField('animationSpeed', s().animationSpeed, 0, 300, 10, '%', t('settings.animationSpeed'))),
+    row('speed', t('settings.animationSpeed'), numberField('motionSpeed', s().motionSpeed, MOTION_SPEED.min, MOTION_SPEED.max, 5, '%', t('settings.animationSpeed'))),
     toggle('animationRandom', t('settings.bgRandom'), 'dice'),
     row('clock', t('settings.bgInterval'), select('data-select', 'animationInterval', ANIMATION_INTERVALS.map((n) => [n, intervalLabel(n)]), s().animationInterval, t('settings.bgInterval'))),
     toggle('animationOnStartOnly', t('settings.animationOnStartOnly'), 'home'),
@@ -1504,7 +1505,7 @@ function renderCodegen() {
   const p = P();
   if (!state.draft) {
     const language = p.language ?? 'java';
-    state.draft = { language, scope: p.root ? 'selection' : 'all', target: p.desktop ? 'folder' : 'zip', options: { ...(p.defaults?.[language] ?? {}), ...(p.options?.[language] ?? {}) }, preview: null };
+    state.draft = { language, scope: p.root ? 'selection' : 'all', target: p.desktop ? 'folder' : 'zip', folder: p.folder ?? '', options: { ...(p.defaults?.[language] ?? {}), ...(p.options?.[language] ?? {}) }, preview: null };
     action('codegen-preview', { language, options: state.draft.options, scope: state.draft.scope, rootId: p.root?.id });
   }
   const d = state.draft;
@@ -1527,6 +1528,7 @@ function renderCodegen() {
         ${row('generateCode', t('codegen.language'), select('data-draft-select', 'language', (p.languages ?? []).map((l) => [l.id, l.name]), d.language, t('codegen.language')))}
         ${row('umlPackage', t('codegen.scope'), segmented('scope', [['all', t('codegen.scopeAll')], ...(p.root ? [['selection', p.root.name]] : [])], d.scope, 'data-draft-segment'))}
         ${p.desktop ? row('folderOpen', t('codegen.target'), segmented('target', [['folder', t('codegen.targetFolder')], ['zip', t('codegen.targetZip')]], d.target, 'data-draft-segment')) : ''}
+        ${row('folder', t('codegen.folder'), `<input type="text" data-draft-text="folder" maxlength="100" value="${escapeHtml(d.folder)}" placeholder="${escapeHtml(p.folder ?? '')}" title="${escapeHtml(t('codegen.folderTip'))}" aria-label="${escapeHtml(t('codegen.folder'))}" />`)}
         ${optionRows}
       </div>
       <div class="codegen-preview">
@@ -2011,7 +2013,7 @@ root.addEventListener('click', async (event) => {
     }
     case 'trace-copy':
       try { await copyText(matrixTsv(state.traceMatrix)); return action('notice', { kind: 'success', text: t('trace.copied') }); } catch (error) { return action('notice', { kind: 'error', text: `${t('error.copyFailed')}: ${native.errorText(error)}` }); }
-    case 'codegen-apply': return close({ language: d.language, scope: d.scope, target: d.target, options: d.options });
+    case 'codegen-apply': return close({ language: d.language, scope: d.scope, target: d.target, folder: (root.querySelector('[data-draft-text="folder"]')?.value ?? d.folder).trim() || P().folder, options: d.options });
     case 'text-sample': d.text = TEXT_SAMPLES[d.format][value]; return render();
     case 'text-apply': return close({ format: d.format, text: d.text });
     case 'prompt-apply': return close({ value: d.value });
@@ -2068,6 +2070,7 @@ root.addEventListener('change', (event) => {
     if (kind === 'codegen' && key === 'language') { const p = P(); d.options = { ...(p.defaults?.[d.language] ?? {}), ...(p.options?.[d.language] ?? {}) }; d.preview = null; state.previewIndex = 0; codegenPreview(); }
     return render();
   }
+  if (target.dataset.draftText) { d[target.dataset.draftText] = target.value; return undefined; }
   if (target.dataset.draftOption) { const key = target.dataset.draftOption; d.options[key] = target.type === 'number' ? Number(target.value) : target.value; codegenPreview(); return undefined; }
   if ('previewFile' in target.dataset) { state.previewIndex = Number(target.value); return render(); }
   if (target.dataset.settingText) return update({ [target.dataset.settingText]: target.value.trim() });

@@ -51,6 +51,16 @@ const GENERATORS = { java, csharp, cpp, python, typescript, kotlin, php };
 
 /** Classifier types that get a source file. */
 export const GENERATED_TYPES = ['UMLClass', 'UMLInterface', 'UMLEnumeration', 'UMLDataType', 'UMLSignal'];
+
+/**
+ * The folder the generated files go into (made inside the chosen folder, or the top folder of the ZIP):
+ * one name, no path separators or characters a file system refuses, no leading/trailing dots or spaces.
+ * An empty result falls back to `fallback`, then to "generated".
+ */
+export function codegenFolderName(name, fallback = '') {
+  const clean = (text) => String(text ?? '').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').replace(/^[\s.]+|[\s.]+$/g, '').slice(0, 100);
+  return clean(name) || clean(fallback) || 'generated';
+}
 /** Owners that map to a package / namespace / folder. */
 const PACKAGE_TYPES = ['UMLPackage', 'UMLSubsystem'];
 

@@ -43,7 +43,7 @@ export const STEPS = [
   { id: 'recent', chapter: 'start', target: '.start-card.recent', run: (a) => a.start() },
   { id: 'background', chapter: 'start', target: '.start-card.background', dwell: 7000, async run(a) {
     await a.start();
-    for (const kind of ['waves', 'nodes', 'aurora']) { a.app.updateSettings({ animation: kind, backgroundKind: 'animated' }); await sleep(1300); }
+    for (const kind of ['sequence', 'states', 'classes']) { a.app.updateSettings({ animation: kind, backgroundKind: 'animated' }); await sleep(1300); }
   } },
   // ── the model
   { id: 'sample', chapter: 'model', target: '#workspace', run: (a) => a.sample() },

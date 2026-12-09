@@ -20,7 +20,7 @@ At start the **Welcome to MyUMLMaker** window opens. It explains that the tutori
 | **Open the sample** | Opens the "Online Shop" sample project |
 | **Later** | Closes the window. The tutorial is always at **Help › Tutorial** (`F11`) |
 
-Turn off **Show this window at start** at its bottom and it no longer opens at start. **Help › Welcome window** opens it any time, and **Settings › Start page › Show the welcome window at start** turns it on again. You can run several MyUMLMaker desktop apps at once: every start opens one more window (see [Running several windows](#running-several-windows)).
+The welcome window opens over the start page only (not when the last project comes back at start). Turn off **Show this window at start** at its bottom and it no longer opens at start; **Settings › Start page › Show the welcome window at start** turns it on again. You can run several MyUMLMaker desktop apps at once: every start opens one more window (see [Running several windows](#running-several-windows)).
 
 ### Installation language
 
@@ -33,13 +33,13 @@ The start page shows when no project is open (and from the **Start** button at t
 | Area | Contents |
 |---|---|
 | Top | Program name and version, the line "Model UML and software diagrams, generate code and publish documentation.", three document buttons — **User's guide** · **Tutorial document** · **Tutorial video** (each opens its own window, see [Document windows](#document-windows)) —, a **Help** button (the tutorial, the tutorial document, the tutorial video, the user's guide, the shortcut list, settings and About) and **Start the tutorial**. Until the tutorial has been finished, a "New here?" banner with a **Start** button shows too |
-| **Quick actions** | Tiles with a picture, name and description: **Open…**, **Open StarUML project (.mdj)…**, **Reverse engineer (code → model)**, **Import Mermaid / PlantUML…**, **Start the tutorial**, **Theme settings**, the language switch (a flag), **Settings…**, **Start page settings**, **About…**, **Exit** |
-| **New** | 23 template tiles |
+| **Quick actions** | Tiles with a picture, name and description: **Open…**, **Open StarUML project (.mdj)…**, **Import XMI**, **Reverse engineer (code → model)**, **Import Mermaid / PlantUML…**, **Start the tutorial**, **Theme settings**, the language switch (a flag), **Settings…**, **Start page settings**, **About…**, **Exit** |
+| **New** | 25 template tiles (object and communication diagrams among them) |
 | **Recent files** · **Recent folders** | The files and folders opened lately. ✕ removes one entry, **Clear all** · **Clear all folders** remove them all. Clicking a folder opens the Open window in that folder |
 | **Sample projects** | [40 sample projects](#the-sample-projects), five in each of eight groups. A click opens one as a new, unsaved project |
 | **Theme** | Tiles for the 20 dark and 20 light themes; a click changes the theme at once. **Theme settings** opens the settings window |
-| **Screen change effect** | Sits above the moving background card. Chips for the 15 effects used when the screen changes (a click applies one at once and shows a notice), speed · motion · depth, **Popup effect** · **Popup speed**, a check box that plays the effect in reverse when going back, and **More settings…** (Settings › Screen change) |
-| **Moving background** | Pick one of 20 animations, **Change moving background** (random), **Background image…**, **Motion speed** (0–300%), **Card opacity** (20–100%), **Random at start**, **Auto change** (Off, every 15 s, 30 s, 1 min, 2 min or 5 min) |
+| **Screen change effect** | Sits above the moving background card. Chips for the 16 effects used when the screen changes (a click applies one at once and shows a notice), speed · motion · depth, **Popup effect** · **Popup speed**, a check box that plays the effect in reverse when going back, and **More settings…** (Settings › Screen change) |
+| **Moving background** | Pick one of 23 diagram animations, **Change moving background** (random), **Background image…**, **Motion speed** (0–100%, 100% = fastest), **Card opacity** (20–100%), **Random at start**, **Auto change** (Off, every 15 s, 30 s, 1 min, 2 min or 5 min) |
 | Top right | **Show the start page at start-up** check box, **Start page settings**, **Arrange** (the same as **Auto arrange** on the toolbar: it arranges the cards on the start page and the nodes on a diagram) |
 
 Every area is a translucent card over the moving background. Drag the handle at a card's top left to move it (the other cards make room) and its bottom right corner to resize it (what no longer fits scrolls inside the card). A double click on the corner fits the card to its content again, and **Arrange** puts all cards back in their first arrangement. The arrangement and the opacity are kept for the next start.
@@ -1032,17 +1032,18 @@ The **Filter model** box above the Model Explorer is a lighter way that narrows 
 
 ![Code generation](docs/tutorial/images/48-codegen.jpg)
 
-**Tools › Generate code…** (`Ctrl+Shift+G`) opens the **Generate code** window. As you choose the settings on the left, the files to be made and their contents show at once on the right ("N files").
+**Tools › Generate code…** (`Ctrl+Shift+G`) opens the **Generate code** window. As you choose the settings on the left, the files to be made and their contents show at once on the right ("N files"). The **Tools** menu and the toolbar turn on only what fits the diagram being drawn: **Generate code…** works on diagrams that draw classes and interfaces (class, package, component and the like), **Generate SQL DDL…** on ER diagrams and **Simulate BPMN process** on BPMN diagrams; on other diagrams they are greyed out. Right-clicking an element in the Model Explorer still generates its code from any diagram.
 
 | Item | Contents |
 |---|---|
 | **Language** | Java · C# · C++ · Python · TypeScript · Kotlin · PHP · SQL (DDL) |
 | **Scope** | **Whole project**, or the element (package, class and so on) selected in the Model Explorer or on the diagram |
 | **Output** | Desktop app: **Files in a folder** or **One ZIP file**. The web version makes a ZIP |
+| **Folder name** | The folder that holds the generated files. The project name by default; you can change it |
 | Language options | **Indent spaces** · **Indent with tabs** · **Header comment** · **Header text** · **Documentation as comments** · **Getters and setters** (Java, C#, PHP) · **Collection type** (List · std::vector · list · array) · **TODO comments** · **Type hints** (Python, PHP) · **#pragma once** (C++) |
 | SQL options | **SQL dialect** (MySQL / MariaDB · PostgreSQL · SQLite · SQL Server · Oracle) · **DROP TABLE first** · **Quote identifiers** · **Foreign key constraints** |
 
-Pressing **Generate** asks for a folder (files in a folder) or a ZIP file name.
+Pressing **Generate** asks for a folder (files in a folder) or a ZIP file name. A folder with the **Folder name** is made inside the chosen folder and the files go into it (in a ZIP it is the top folder). Characters a folder name cannot hold (`\ / : * ? " < > |`) become `_`, and an empty name means the project name.
 
 - Each class, interface, enumeration, data type and signal becomes one file (two for C++: `.h` and `.cpp`).
 - Packages become folders, with the package or namespace declaration of the language.
@@ -1390,8 +1391,8 @@ In **Settings › Font** set the **Font** (from the fonts installed on the syste
 | Item | Contents |
 |---|---|
 | **Background** | Moving · Image · None |
-| **Moving background** | Aurora · Waves · Particles · Constellation · Bubbles · Flowing grid · Flowchart · Star field · Rain · Snow · Fireflies · Ripples · Code rain · Hexagons · Orbits · Lava lamp · Spiral galaxy · Confetti · Node network · Ribbons, and **Change moving background** |
-| **Motion speed** | 0–300% |
+| **Moving background** | All of them are diagrams this program draws: Class diagram · Objects · Packages · Components · Deployment nodes · Use cases · Sequence diagram · State machine · Activity · Flowchart · ER diagram · BPMN process · Mind map · Gantt chart · Timing · Work breakdown tree · Data flow · Architecture layers · Blueprint · Editing canvas · Routed connectors · Falling shapes · Code rain, and **Change moving background** |
+| **Motion speed** | 0–100% (100% is the fastest) |
 | **Random background at start** · **Start page background changes** | A different background on every start, and changing it on the start page at the chosen interval |
 | **Moving background on the start page only** | When on, no moving background is drawn behind the work area |
 | **Background image** | **Choose…** · **Remove**. Images of any size can be used, and dropping a picture file on the window also makes it the background |
@@ -1412,7 +1413,7 @@ In **Settings › Font** set the **Font** (from the fonts installed on the syste
 
 Opening a project from the start page, or going back with the **Start** button, changes the two screens in 3D. Popup windows (settings, confirmation, error, menus, find …) move in 3D as they open and close too — the **window itself** moves, not only what is inside it, and it leaves the opposite way.
 
-There are 13 effects: Card flip · Flip up · Cube · Cube up · Carousel · Door · Swing · Page turn · Fold · Zoom · Tilt · Spin · Slide, plus **Random** (another each time) and **None** (no movement).
+There are 14 effects: Card flip · Flip up · Cube · Cube up · Carousel · Door · Swing · Page turn · Fold · Zoom · Tilt · Spin · Slide · Drop, plus **Random** (another each time) and **None** (no movement).
 
 ![Settings › Screen change](docs/images/settings-screen-change.en.png)
 
@@ -1555,7 +1556,6 @@ In presentation mode these keys work:
 
 | Command | What it does |
 |---|---|
-| **Welcome window** | Opens the welcome window of the start again (see [First start](#first-start)) |
 | **Tutorial** (`F11`) | Starts the 71 steps tutorial (see [Tutorial](#tutorial)) |
 | **Tutorial document** | Opens a document of every tutorial step with its picture in its own window ([Document windows](#document-windows)) |
 | **Tutorial video** | Plays a recording of the whole tutorial in its own window ([Tutorial video](#tutorial-video)) |

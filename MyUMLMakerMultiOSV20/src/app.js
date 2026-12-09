@@ -19,7 +19,7 @@ import * as MM from './domain/mindmap.js';
 import { SimulationController } from './ui/simulation.js';
 import { layoutDiagram as autoLayout, LAYOUT_DIRECTIONS } from './domain/layout.js';
 import { parseAttribute, parseNameWithStereotype, parseOperation, attributeText, operationText, isMultiplicity } from './domain/labels.js';
-import { CODE_LANGUAGES, DEFAULT_CODEGEN_OPTIONS, generateCode, SQL_DIALECTS } from './domain/codegen/index.js';
+import { CODE_LANGUAGES, codegenFolderName, DEFAULT_CODEGEN_OPTIONS, GENERATED_TYPES, generateCode, SQL_DIALECTS } from './domain/codegen/index.js';
 import { DEFAULT_REVERSE_OPTIONS, REVERSE_LANGUAGES, reverseEngineer } from './domain/reverse/index.js';
 import { exportFragment, exportMdj, importFragment, importMdj } from './domain/interop/staruml.js';
 import { exportXmi, readXmi } from './domain/interop/xmi.js';
@@ -31,7 +31,7 @@ import { countProblems, filterProblems, groupProblems, problemField, problemRows
 import * as Tr from './domain/trace.js';
 import { addRecent, loadRecent, loadRecentDirs, removeRecent, storeRecent, storeRecentDirs } from './domain/recent.js';
 import {
-  loadSettings, PANEL_MIN, PANEL_MAX, BOTTOM_MAX_SHARE, PRINT_KEY, RECENT_DIRS_KEY, RECENT_KEY, SESSION_KEY, STORAGE_KEY, storeSettings, ZOOM, CANVAS_ZOOM, zoomStep, dbConfig, dbDescribe, dbProblems, ANIMATIONS, LINE_STYLES, DIAGRAM_THEME_IDS,
+  loadSettings, PANEL_MIN, PANEL_MAX, BOTTOM_MAX_SHARE, PRINT_KEY, RECENT_DIRS_KEY, RECENT_KEY, SESSION_KEY, STORAGE_KEY, storeSettings, ZOOM, CANVAS_ZOOM, zoomStep, dbConfig, dbDescribe, dbProblems, ANIMATIONS, motionFactor, LINE_STYLES, DIAGRAM_THEME_IDS,
 } from './domain/settings.js';
 import { switchFlag } from './flags.js';
 import { getLanguage, setLanguage, t } from './i18n.js';
@@ -99,6 +99,7 @@ const state = {
   info: null,
   openMenu: null,
   lastMenuClose: { name: null, at: 0 },
+  /** The menu bar menu last opened by resting the pointer on it (a click right after keeps it open). */
   quitting: false,
   untitled: 0,
   dropActive: false,
@@ -1122,6 +1123,14 @@ function updateView() {
 /** BPMN simulation on the canvas (Tools › Simulate process). */
 const simulation = new SimulationController({ t, view: () => state.view, project: () => activeTab()?.project, diagram: () => (state.showStart ? null : currentDiagram()), notify: (kind, text) => notify(kind, text) });
 const isBpmn = () => hasDiagram() && currentDiagram()?._type === 'BPMNDiagram';
+/** Whether the diagram being drawn can hold one of these element types (its toolbox has a tool for it). */
+const diagramDraws = (types) => {
+  const diagram = hasDiagram() && !state.showStart ? currentDiagram() : null;
+  return Boolean(diagram) && toolboxFor(diagram._type).some(([, , , tools]) => tools.some((tool) => types.includes(tool.type)));
+};
+/** Tools › Generate code works on classes, interfaces …; Tools › SQL DDL on ER entities: only on diagrams that draw them. */
+const canGenerateCode = () => diagramDraws(GENERATED_TYPES);
+const canGenerateDdl = () => diagramDraws(['ERDEntity']);
 
 function renderView() {
   const host = root.querySelector('#view-host');
@@ -1248,9 +1257,9 @@ const commands = {
   statistics: { icon: 'statistics', label: 'action.statistics', enabled: hasDoc, run: () => showStatistics() },
   // tools
   ...Object.fromEntries(['pointer'].map((id) => [`tool:${id}`, { icon: 'pointer', label: 'tool.pointer', key: 'Ctrl+1', checked: () => !state.tool, run: () => setTool(null) }])),
-  generateCode: { icon: 'generateCode', label: 'action.generateCode', key: 'Ctrl+Shift+G', enabled: hasDoc, run: () => openCodegen() },
+  generateCode: { icon: 'generateCode', label: 'action.generateCode', key: 'Ctrl+Shift+G', enabled: canGenerateCode, run: () => openCodegen() },
   reverse: { icon: 'reverseCode', label: 'action.reverse', key: 'Ctrl+Shift+R', run: (context) => reverseMenu(context?.anchor) },
-  generateDdl: { icon: 'sqlFile', label: 'action.generateDdl', enabled: hasDoc, run: () => openCodegen('sql') },
+  generateDdl: { icon: 'sqlFile', label: 'action.generateDdl', enabled: canGenerateDdl, run: () => openCodegen('sql') },
   // format
   fillColor: { icon: 'fillColor', label: 'action.fillColor', enabled: () => selectedNodeViews().length > 0, run: (context) => pickColor('fillColor', context?.anchor) },
   lineColor: { icon: 'lineColor', label: 'action.lineColor', enabled: hasSelection, run: (context) => pickColor('lineColor', context?.anchor) },
@@ -1448,7 +1457,7 @@ const MENUS = {
   format: [sub('font'), 'fillColor', 'lineColor', '-', sub('lineStyle'), sub('stereotype'), sub('display'), '-', 'autoResize', 'fitContent', '-', 'diagramBackground'],
   arrange: [sub('order'), sub('align'), '-', 'autoArrange', 'layoutMenu', sub('layout'), sub('mindmap')],
   tools: ['generateCode', 'generateDdl', 'generateDocument', 'reverse', '-', 'validate', 'bpmnSimulate', '-', 'settings'],
-  help: ['welcome', 'tutorial', 'tutorialDoc', 'tutorialVideo', 'userGuide', 'shortcuts', '-', 'settings', 'about'],
+  help: ['tutorial', 'tutorialDoc', 'tutorialVideo', 'userGuide', 'shortcuts', '-', 'settings', 'about'],
 };
 const MENU_ICONS = { file: 'file', edit: 'edit', model: 'umlModel', view: 'eye', format: 'formatShape', arrange: 'bringFront', tools: 'tools', help: 'question' };
 
@@ -2121,7 +2130,7 @@ function renderStartPage() {
   host.querySelector('.start-scroll').scrollTop = scrollTop;
   const canvas = host.querySelector('.start-bg');
   startBackground?.destroy();
-  startBackground = new AnimatedBackground(canvas, { colors: backgroundColors, speed: () => state.settings.animationSpeed / 100, kind: state.settings.animation, vivid: true });
+  startBackground = new AnimatedBackground(canvas, { colors: backgroundColors, speed: () => motionFactor(state.settings.motionSpeed), kind: state.settings.animation, vivid: true });
   if (state.settings.backgroundKind === 'animated') startBackground.start();
   else startBackground.draw();
   canvas.classList.toggle('static', state.settings.backgroundKind !== 'animated');
@@ -2143,6 +2152,7 @@ async function onStartAction(target) {
     case 'template': return newProjectAsk(value);
     case 'open': return openWithDialog();
     case 'import': return openWithDialog(null, 'mdj');
+    case 'import-xmi': return openWithDialog(null, 'xmi');
     case 'reverse': return reverseMenu(anchorBelow(target));
     case 'textImport': return openTextImport();
     case 'open-recent': return openRecent(value);
@@ -2193,8 +2203,8 @@ function updateBackgroundState() {
   const s = state.settings;
   const layer = root.querySelector('.app-bg');
   if (!layer) return;
-  if (!appBackground) appBackground = new AnimatedBackground(layer.querySelector('.anim-bg'), { colors: backgroundColors, speed: () => s.animationSpeed / 100, kind: s.animation });
-  appBackground.speed = () => state.settings.animationSpeed / 100;
+  if (!appBackground) appBackground = new AnimatedBackground(layer.querySelector('.anim-bg'), { colors: backgroundColors, speed: () => motionFactor(s.motionSpeed), kind: s.animation });
+  appBackground.speed = () => motionFactor(state.settings.motionSpeed);
   appBackground.setKind(s.animation);
   if (startBackground && startBackground.kind !== s.animation) startBackgroundChangedAt = Date.now();
   startBackground?.setKind(s.animation);
@@ -2242,7 +2252,7 @@ function tickStartBackground() {
 }
 
 function shuffleBackground() {
-  const next = (startBackground ?? appBackground)?.shuffle() ?? 'aurora';
+  const next = (startBackground ?? appBackground)?.shuffle() ?? ANIMATIONS[0];
   updateSettings({ animation: next, backgroundKind: 'animated' });
   notify('info', t('notice.animation', { name: t(`animation.${next}`) }));
 }
@@ -3092,7 +3102,10 @@ async function openCodegen(languageId = null) {
   if (!tab) return;
   const rootElement = state.explorer.map((id) => tab.index.get(id))[0] ?? selectedElements()[0] ?? null;
   const s = state.settings;
+  // The files go into a folder of their own, named after the project unless the user changes it.
+  const projectFolder = codegenFolderName(tab.project.name, safeName(tab));
   const result = await popups.open('codegen', {
+    folder: projectFolder,
     languages: CODE_LANGUAGES, dialects: SQL_DIALECTS, language: languageId ?? s.codegenLanguage, defaults: DEFAULT_CODEGEN_OPTIONS, options: s.codegenOptions,
     root: rootElement && rootElement._type !== 'Project' ? { id: rootElement._id, name: M.qualifiedName(tab.project, rootElement._id, tab.index) || rootElement.name, type: typeLabel(rootElement._type, lang()) } : null, desktop,
   });
@@ -3101,17 +3114,19 @@ async function openCodegen(languageId = null) {
   try {
     const files = generateCode(tab.project, result.scope === 'selection' && rootElement ? rootElement._id : '', result.language, result.options);
     if (!files.length) { notify('info', t('notice.noCode')); return; }
+    const sub = codegenFolderName(result.folder, projectFolder);
     if (desktop && result.target !== 'zip') {
-      const folder = await native.chooseFolder(state.settings.lastDirectory);
-      if (!folder) return;
+      const parent = await native.chooseFolder(state.settings.lastDirectory);
+      if (!parent) return;
+      const folder = `${parent.replace(/[\\/]+$/, '')}/${sub}`;
       await withProgress('progress.codegen', folder, async (op, report) => {
         for (const [i, file] of files.entries()) { report?.({ done: i, total: files.length }); await native.writeTextFile(`${folder}/${file.path}`, file.content, op); }
       });
-      rememberDirectory(folder);
+      rememberDirectory(parent);
       notify('success', t('notice.codeGenerated', { count: files.length, where: folder }));
       if (result.openFolder) native.openExternal(folder).catch(() => {});
     } else {
-      await saveExport(`${safeName(tab)}-${result.language}.zip`, 'zip', zip(files.map((f) => ({ name: f.path, data: f.content }))));
+      await saveExport(`${sub}-${result.language}.zip`, 'zip', zip(files.map((f) => ({ name: `${sub}/${f.path}`, data: f.content }))));
     }
   } catch (error) {
     showError('error.codegen', error);
@@ -3811,6 +3826,9 @@ async function showMenu(items, anchor, name = 'context', context = {}) {
   return run(id, context);
 }
 
+/** How long the pointer rests on a menu bar menu before it opens by itself (ms). */
+const MENU_HOVER_MS = 140;
+
 function openMenubarMenu(name) {
   const element = root.querySelector(`[data-menu="${name}"]`);
   if (!element) return;
@@ -4058,6 +4076,7 @@ function bindEvents() {
     if (menu) {
       const name = menu.dataset.menu;
       if (state.lastMenuClose.name === name && Date.now() - state.lastMenuClose.at < 300) return undefined;
+      if (state.openMenu === name) return undefined;
       return openMenubarMenu(name);
     }
     // A toggle: from a project to the start page, and back. With nothing open the start page stays.
@@ -4235,7 +4254,7 @@ function bindEvents() {
     if ('startFxBack' in target.dataset) return updateSettings({ screenTransitionBack: target.checked }, { quiet: true });
     if (target.id === 'zoom-value') return setCanvasZoom(parseFloat(target.value) || 100);
     if (target.id === 'zoom-slider') return setCanvasZoom(CANVAS_ZOOM.steps[Number(target.value)]);
-    if ('startSpeed' in target.dataset) return updateSettings({ animationSpeed: Number(target.value) }, { quiet: true });
+    if ('startSpeed' in target.dataset) return updateSettings({ motionSpeed: Number(target.value) }, { quiet: true });
     if ('startOpacity' in target.dataset) return updateSettings({ startCardOpacity: Number(target.value) }, { quiet: true });
     if ('startRandom' in target.dataset) return updateSettings({ animationRandom: target.checked }, { quiet: true });
     if ('startInterval' in target.dataset) { startBackgroundChangedAt = Date.now(); return updateSettings({ animationInterval: Number(target.value) }, { quiet: true }); }
@@ -4268,7 +4287,7 @@ function bindEvents() {
         input?.setSelectionRange(pos, pos);
       }, 150);
     }
-    if ('startSpeed' in target.dataset) { target.parentElement.querySelector('output').textContent = `${target.value}%`; state.settings.animationSpeed = Number(target.value); }
+    if ('startSpeed' in target.dataset) { target.parentElement.querySelector('output').textContent = `${target.value}%`; state.settings.motionSpeed = Number(target.value); }
     if ('startOpacity' in target.dataset) { target.parentElement.querySelector('output').textContent = `${target.value}%`; root.querySelector('.start-inner')?.style.setProperty('--start-card-alpha', `${target.value}%`); }
   });
 
@@ -4296,21 +4315,51 @@ function bindEvents() {
     const side = splitter.dataset.split;
     if ((side === 'left' && !state.settings.showLeftPanel) || (side === 'right' && !state.settings.showRightPanel)) return;
     event.preventDefault();
-    // One width for both side panels: either splitter resizes both.
-    const startWidth = state.settings.leftWidth;
-    const minimum = Math.max(PANEL_MIN.left, PANEL_MIN.right);
+    // Each splitter resizes its own panel only.
+    const key = side === 'left' ? 'leftWidth' : 'rightWidth';
+    const startWidth = state.settings[key];
+    const minimum = PANEL_MIN[side];
     pointerDrag(event, {
       cursor: 'col-resize',
       move: (dx) => {
         const width = Math.max(minimum, Math.min(PANEL_MAX, startWidth + (side === 'left' ? dx : -dx)));
-        root.style.setProperty('--left-width', `${width}px`);
-        root.style.setProperty('--right-width', `${width}px`);
-        state.settings.leftWidth = width;
-        state.settings.rightWidth = width;
+        root.style.setProperty(side === 'left' ? '--left-width' : '--right-width', `${width}px`);
+        state.settings[key] = width;
       },
-      end: (e, moved) => { if (moved) updateSettings({ leftWidth: state.settings.leftWidth, rightWidth: state.settings.leftWidth }, { quiet: true }); },
+      end: (e, moved) => { if (moved) updateSettings({ [key]: state.settings[key] }, { quiet: true }); },
     });
   }));
+
+  // Resting the pointer on a menu bar menu shows its items: at once when another menu is already open
+  // (moving along the bar switches menus), after a short pause otherwise (so passing over does not open one).
+  // Only a pointer that really moves counts: the mouseover a window sends when it gets the pointer back
+  // (a menu window just closed under a resting pointer) must not open the menu again.
+  let hoverTimer = 0;
+  let hoverName = null;
+  let lastPoint = null;
+  const menubar = root.querySelector('#menubar');
+  const cancelHover = () => { clearTimeout(hoverTimer); hoverTimer = 0; hoverName = null; };
+  menubar?.addEventListener('mousemove', (event) => {
+    const moved = !lastPoint || lastPoint.x !== event.screenX || lastPoint.y !== event.screenY;
+    lastPoint = { x: event.screenX, y: event.screenY };
+    const item = event.target.closest?.('[data-menu]');
+    if (!item) return cancelHover();
+    const name = item.dataset.menu;
+    if (!moved || hoverName === name || state.openMenu === name || state.presenting) return;
+    cancelHover();
+    if (Date.now() - state.lastMenuClose.at < 400) return;
+    const open = () => {
+      hoverTimer = 0;
+      if (!item.isConnected || state.openMenu === name || hoverName !== name) return;
+      if (Date.now() - state.lastMenuClose.at < 400) return;
+      openMenubarMenu(name);
+    };
+    hoverName = name;
+    if (MENUS[state.openMenu]) open();
+    else hoverTimer = setTimeout(open, MENU_HOVER_MS);
+  });
+  menubar?.addEventListener('mouseleave', () => { cancelHover(); lastPoint = null; });
+  menubar?.addEventListener('mousedown', cancelHover);
 
   // The menu bar row is the title bar: its empty parts move the window, a double click maximizes.
   // (window_drag in lib.rs starts the system move / size loop from where the cursor is.)
@@ -4735,11 +4784,12 @@ async function start() {
     await appWindow.setFocus();
     setTimeout(() => popups.prewarm('menu'), 400);
   }
-  // The welcome popup at every start until its "Show at start" box (or Settings › Start page) is turned off.
-  if (state.settings.showWelcome && !globalThis.__MYUMLMAKER_NO_WELCOME && !new URLSearchParams(location.search).has('nowelcome')) setTimeout(openWelcome, 600);
+  // The welcome popup at every start until its "Show at start" box (or Settings › Start page) is turned off,
+  // and only over the start page (not over a project the last session brought back).
+  if (state.settings.showWelcome && (state.showStart || !activeTab()) && !globalThis.__MYUMLMAKER_NO_WELCOME && !new URLSearchParams(location.search).has('nowelcome')) setTimeout(openWelcome, 600);
 }
 
-/** The welcome popup (at start, and Help › Welcome): tutorial, sample, or later. */
+/** The welcome popup (at start, over the start page): tutorial, sample, or later. */
 async function openWelcome() {
   updateSettings({ tutorialOffered: true }, { quiet: true });
   const result = await popups.open('welcome', {});
