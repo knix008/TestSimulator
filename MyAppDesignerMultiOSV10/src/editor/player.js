@@ -23,6 +23,9 @@ export const PLAYER_CHANNEL = 'myappdesigner-player';
  * onGrip(event) (a press on that grip), onNeed(width) (the narrowest the bar can be: every item, icons only).
  * Returns { close, state(), setDoc(doc), relabel() … }.
  */
+/** A new page's prototype background (design/model.js). */
+const DEFAULT_STAGE = '#1E1E1E';
+
 export function openPlayer(host, options) {
   const { t } = options;
   let { doc } = options;
@@ -30,7 +33,9 @@ export function openPlayer(host, options) {
   let page = pageById(doc, options.pageId) ?? doc.pages[0];
   const proto = page.prototype ?? {};
   let device = proto.device ?? 'none';
-  let fit = true;
+  // Fit to the window, or the actual size with scroll bars where the screen is larger than the window (the
+  // player window starts at the actual size: made smaller, it shows scroll bars instead of shrinking the screen).
+  let fit = !options.windowed;
   let state = createPlayer(doc, page.id, options.startId ?? null);
   const startId = state.screen;
   let hoverSnapshot = null;
@@ -79,8 +84,15 @@ export function openPlayer(host, options) {
   const deviceSel = el.querySelector('.dz-player-device');
   const statusEl = el.querySelector('.dz-player-status-main > span');
   el.querySelector('[data-player-grip]')?.addEventListener('mousedown', (event) => { if (event.button === 0) { event.preventDefault(); options.onGrip?.(event); } });
-  // The prototype's own background; in a window of its own, else the page's canvas colour (as in the editor).
-  stage.style.background = proto.background ?? (options.windowed ? page.background ?? '' : '');
+  // In a window of its own the stage takes the theme's colour (styles.css), unless the prototype was given a
+  // background of its own (the default dark one counts as none there); over the main window, the prototype's
+  // background as set.
+  const stageBackground = () => {
+    const own = (page.prototype ?? {}).background;
+    if (!options.windowed) return own ?? '';
+    return own && own.toUpperCase() !== DEFAULT_STAGE ? own : '';
+  };
+  stage.style.background = stageBackground();
   deviceSel.value = device in DEVICES ? device : 'none';
   const flows = page.flows ?? [];
   flowSel.innerHTML = flows.length
@@ -186,6 +198,8 @@ export function openPlayer(host, options) {
     const scale = fit ? Math.min(1, (avail.width - 48) / (sw + pad), (avail.height - 48) / (sh + pad)) : 1;
     viewScale = Math.max(0.05, scale);
     frameEl.style.transform = `scale(${viewScale})`;
+    stage.classList.toggle('actual', !fit);
+    el.querySelector('[data-pact="fit"]')?.classList.toggle('active', fit);
     // The bar never wraps or cuts its buttons: too narrow for the labels, it shows the icons only, and the
     // icons-only width is the narrowest the window may get (onNeed: the player window sets its minimum).
     const bar = el.querySelector('.dz-player-bar');
@@ -635,7 +649,7 @@ export function openPlayer(host, options) {
     if (act === 'close') close();
     else if (act === 'restart') restart();
     else if (act === 'back') perform([{ type: 'back' }], null);
-    else if (act === 'fit') { fit = !fit; el.querySelector('[data-pact="fit"]').classList.toggle('active', !fit); layout(); }
+    else if (act === 'fit') { fit = !fit; layout(); }
   });
   flowSel.addEventListener('change', () => { state = createPlayer(doc, page.id, flowSel.value); draw(); });
   deviceSel.addEventListener('change', () => { device = deviceSel.value; draw(); });
@@ -661,6 +675,7 @@ export function openPlayer(host, options) {
     if (!next?.pages?.length) return;
     doc = next;
     page = pageById(doc, page.id) ?? doc.pages[0];
+    stage.style.background = stageBackground();
     if (!findNode(doc, state.screen)) { restart(); return; }
     state = { ...state, overlays: state.overlays.filter((ov) => findNode(doc, ov.frameId)), history: state.history.filter((id) => findNode(doc, id)) };
     draw();

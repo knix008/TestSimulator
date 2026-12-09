@@ -1,7 +1,7 @@
 // Platform boundary. The desktop app (Tauri) calls the Rust backend; the web
 // build uses browser APIs (File System Access when available, downloads
 // otherwise, IndexedDB for large data). Everything platform-specific is here.
-import { convertFileSrc, emitTo as tauriEmitTo, getCurrentWindow, invoke as tauriInvoke, listen as tauriListen, openDialog, saveDialog } from './tauriapi.js';
+import { convertFileSrc, emitTo as tauriEmitTo, getCurrentWebviewWindow, getCurrentWindow, invoke as tauriInvoke, listen as tauriListen, openDialog, saveDialog } from './tauriapi.js';
 import { t } from '../i18n.js';
 import { idbDelete, idbGet, idbSet } from './idb.js';
 
@@ -48,6 +48,16 @@ export const instanceInfo = () => (isDesktop() ? invoke('instance_info') : Promi
 export async function listen(event, handler) {
   if (!isDesktop()) return () => {};
   return tauriListen(event, (message) => handler(message.payload));
+}
+
+/**
+ * Listens for the events sent to THIS window only (emit_to / emitTo with its label, and events sent to
+ * all). The global listen() above also gets what is sent to any other window: a popup listening that way
+ * for "popup-refresh" refreshed (and replayed its show effect) whenever any other popup was opened.
+ */
+export async function listenHere(event, handler) {
+  if (!isDesktop()) return () => {};
+  return getCurrentWebviewWindow().listen(event, (message) => handler(message.payload));
 }
 
 export const emitTo = (target, event, payload) => (isDesktop() ? tauriEmitTo(target, event, payload) : Promise.resolve());

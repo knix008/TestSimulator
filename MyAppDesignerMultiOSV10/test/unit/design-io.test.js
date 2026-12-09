@@ -2,7 +2,7 @@
 // the way the design tool writes them), SVG import, versions, comments, find and replace.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { figCanvas, node, sampleNodes, solidPaint, zipArchive } from './figfile.js';
+import { exampleNodes, figCanvas, node, sampleNodes, solidPaint, zipArchive } from './figfile.js';
 import { importDesignFile, isDesignArchive, placement } from '../../src/design/import-fig.js';
 import { canvasKind } from '../../src/design/kiwi.js';
 import * as M from '../../src/design/model.js';
@@ -147,4 +147,18 @@ test('find and replace in layer names and text', () => {
   assert.equal(F.findLayers(doc, 'Trip', { caseSensitive: true }).length, 1);
   assert.equal(F.replaceText(doc, 'trip', 'journey'), 1);
   assert.equal(doc.pages[0].children[0].characters, 'Book a journey');
+});
+
+test('the example design files of samples/ (example.ko.fig, example.en.fig) import whole, in their language', async () => {
+  for (const [language, pages, title, button] of [['ko', ['화면', '부품'], '다시 오신 걸 환영해요', '로그인'], ['en', ['Screens', 'Parts'], 'Welcome back', 'Sign in']]) {
+    const { doc } = await importDesignFile(await figCanvas(exampleNodes(language)));
+    assert.deepEqual(doc.pages.map((p) => p.name), pages);
+    const index = indexResolved(resolvePage(doc, doc.pages[0], {}));
+    const texts = [...index.values()].filter((n) => n.type === 'TEXT').map((n) => n.characters);
+    assert.ok(texts.includes(title), texts.join(' | '));
+    const instances = [...index.values()].filter((n) => n.type === 'INSTANCE');
+    assert.equal(instances.length, 4);
+    assert.equal(instances[0].children?.[0]?.characters, button, 'the instance keeps its text override');
+    assert.equal(doc.variables?.collections?.[0]?.modes?.length, 2);
+  }
 });

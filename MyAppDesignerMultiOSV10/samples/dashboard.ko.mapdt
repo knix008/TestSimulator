@@ -1,16 +1,16 @@
 {
  "format": "myappdesigner",
  "version": 1,
- "id": "dmxfu4yfz03s0b9",
+ "id": "dmxg4sn3v047c76",
  "name": "대시보드",
  "pages": [
   {
-   "id": "pmxfu4yfz03s2s0",
+   "id": "pmxg4sn3v047ek4",
    "name": "대시보드",
    "background": "#F5F5F5",
    "children": [
     {
-     "id": "mxfu4yg003uc4z",
+     "id": "mxg4sn3w049oyg",
      "type": "FRAME",
      "name": "관리자",
      "x": 0,
@@ -62,7 +62,7 @@
      "layoutGrids": [],
      "children": [
       {
-       "id": "mxfu4yg003t5ws",
+       "id": "mxg4sn3w048hoi",
        "type": "FRAME",
        "name": "Sidebar",
        "x": 0,
@@ -114,7 +114,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfu4yg003sff0",
+         "id": "mxg4sn3v047rl1",
          "type": "TEXT",
          "name": "Brand",
          "x": 32,
@@ -173,7 +173,7 @@
          "spans": []
         },
         {
-         "id": "mxfu4yg003sk2r",
+         "id": "mxg4sn3w047wa1",
          "type": "FRAME",
          "name": "개요",
          "x": 16,
@@ -225,7 +225,7 @@
          "layoutGrids": [],
          "children": [
           {
-           "id": "mxfu4yg003si4f",
+           "id": "mxg4sn3w047uc6",
            "type": "FRAME",
            "name": "Icon",
            "x": 0,
@@ -270,7 +270,7 @@
            "layoutGrids": [],
            "children": [
             {
-             "id": "mxfu4yg003sg00",
+             "id": "mxg4sn3w047s38",
              "type": "RECTANGLE",
              "name": "Shape",
              "x": 2.6399999999999997,
@@ -308,7 +308,7 @@
              "cornerRadius": 4.84
             },
             {
-             "id": "mxfu4yg003shtb",
+             "id": "mxg4sn3w047tei",
              "type": "ELLIPSE",
              "name": "Dot",
              "x": 8.36,
@@ -352,7 +352,7 @@
            ]
           },
           {
-           "id": "mxfu4yg003sjhf",
+           "id": "mxg4sn3w047vee",
            "type": "TEXT",
            "name": "개요",
            "x": 0,
@@ -415,7 +415,7 @@
          "layoutSizingV": "fixed"
         },
         {
-         "id": "mxfu4yg003spf3",
+         "id": "mxg4sn3w04813x",
          "type": "FRAME",
          "name": "주문",
          "x": 16,
@@ -460,7 +460,7 @@
          "layoutGrids": [],
          "children": [
           {
-           "id": "mxfu4yg003sns2",
+           "id": "mxg4sn3w047zzo",
            "type": "FRAME",
            "name": "Icon",
            "x": 0,
@@ -505,7 +505,7 @@
            "layoutGrids": [],
            "children": [
             {
-             "id": "mxfu4yg003slb0",
+             "id": "mxg4sn3w047xeo",
              "type": "RECTANGLE",
              "name": "Shape",
              "x": 2.6399999999999997,
@@ -543,7 +543,7 @@
              "cornerRadius": 4.84
             },
             {
-             "id": "mxfu4yg003smku",
+             "id": "mxg4sn3w047y02",
              "type": "ELLIPSE",
              "name": "Dot",
              "x": 8.36,
@@ -587,7 +587,7 @@
            ]
           },
           {
-           "id": "mxfu4yg003soze",
+           "id": "mxg4sn3w04808w",
            "type": "TEXT",
            "name": "주문",
            "x": 0,
@@ -650,7 +650,7 @@
          "layoutSizingV": "fixed"
         },
         {
-         "id": "mxfu4yg003su44",
+         "id": "mxg4sn3w0486sc",
          "type": "FRAME",
          "name": "고객",
          "x": 16,
@@ -695,7 +695,7 @@
          "layoutGrids": [],
          "children": [
           {
-           "id": "mxfu4yg003ssqy",
+           "id": "mxg4sn3w0484sh",
            "type": "FRAME",
            "name": "Icon",
            "x": 0,
@@ -740,7 +740,7 @@
            "layoutGrids": [],
            "children": [
             {
-             "id": "mxfu4yg003sqo7",
+             "id": "mxg4sn3w04820g",
              "type": "RECTANGLE",
              "name": "Shape",
              "x": 2.6399999999999997,
@@ -778,7 +778,7 @@
              "cornerRadius": 4.84
             },
             {
-             "id": "mxfu4yg003sred",
+             "id": "mxg4sn3w0483zx",
              "type": "ELLIPSE",
              "name": "Dot",
              "x": 8.36,
@@ -822,7 +822,7 @@
            ]
           },
           {
-           "id": "mxfu4yg003stsj",
+           "id": "mxg4sn3w04859p",
            "type": "TEXT",
            "name": "고객",
            "x": 0,
@@ -885,7 +885,7 @@
          "layoutSizingV": "fixed"
         },
         {
-         "id": "mxfu4yg003szwc",
+         "id": "mxg4sn3w048b9t",
          "type": "FRAME",
          "name": "보고서",
          "x": 16,
@@ -930,7 +930,7 @@
          "layoutGrids": [],
          "children": [
           {
-           "id": "mxfu4yg003sxha",
+           "id": "mxg4sn3w048972",
            "type": "FRAME",
            "name": "Icon",
            "x": 0,
@@ -975,7 +975,7 @@
            "layoutGrids": [],
            "children": [
             {
-             "id": "mxfu4yg003svoj",
+             "id": "mxg4sn3w0487a1",
              "type": "RECTANGLE",
              "name": "Shape",
              "x": 2.6399999999999997,
@@ -1013,7 +1013,7 @@
              "cornerRadius": 4.84
             },
             {
-             "id": "mxfu4yg003swx0",
+             "id": "mxg4sn3w04886i",
              "type": "ELLIPSE",
              "name": "Dot",
              "x": 8.36,
@@ -1057,7 +1057,7 @@
            ]
           },
           {
-           "id": "mxfu4yg003sy3z",
+           "id": "mxg4sn3w048amc",
            "type": "TEXT",
            "name": "보고서",
            "x": 0,
@@ -1120,7 +1120,7 @@
          "layoutSizingV": "fixed"
         },
         {
-         "id": "mxfu4yg003t42r",
+         "id": "mxg4sn3w048g4t",
          "type": "FRAME",
          "name": "설정",
          "x": 16,
@@ -1165,7 +1165,7 @@
          "layoutGrids": [],
          "children": [
           {
-           "id": "mxfu4yg003t2yc",
+           "id": "mxg4sn3w048eki",
            "type": "FRAME",
            "name": "Icon",
            "x": 0,
@@ -1210,7 +1210,7 @@
            "layoutGrids": [],
            "children": [
             {
-             "id": "mxfu4yg003t0wa",
+             "id": "mxg4sn3w048cu4",
              "type": "RECTANGLE",
              "name": "Shape",
              "x": 2.6399999999999997,
@@ -1248,7 +1248,7 @@
              "cornerRadius": 4.84
             },
             {
-             "id": "mxfu4yg003t1kf",
+             "id": "mxg4sn3w048dq0",
              "type": "ELLIPSE",
              "name": "Dot",
              "x": 8.36,
@@ -1292,7 +1292,7 @@
            ]
           },
           {
-           "id": "mxfu4yg003t34m",
+           "id": "mxg4sn3w048f1q",
            "type": "TEXT",
            "name": "설정",
            "x": 0,
@@ -1357,7 +1357,7 @@
        ]
       },
       {
-       "id": "mxfu4yg003t6ny",
+       "id": "mxg4sn3w048igb",
        "type": "TEXT",
        "name": "Title",
        "x": 280,
@@ -1416,7 +1416,7 @@
        "spans": []
       },
       {
-       "id": "mxfu4yg003tax1",
+       "id": "mxg4sn3w048mjy",
        "type": "FRAME",
        "name": "매출",
        "x": 280,
@@ -1479,7 +1479,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfu4yg003t7a9",
+         "id": "mxg4sn3w048jnz",
          "type": "TEXT",
          "name": "매출",
          "x": 20,
@@ -1538,7 +1538,7 @@
          "spans": []
         },
         {
-         "id": "mxfu4yg003t866",
+         "id": "mxg4sn3w048kum",
          "type": "TEXT",
          "name": "₩12.4M",
          "x": 20,
@@ -1597,7 +1597,7 @@
          "spans": []
         },
         {
-         "id": "mxfu4yg003t9j1",
+         "id": "mxg4sn3w048l4f",
          "type": "RECTANGLE",
          "name": "Trend",
          "x": 180,
@@ -1637,7 +1637,7 @@
        ]
       },
       {
-       "id": "mxfu4yg003tejm",
+       "id": "mxg4sn3w048qc8",
        "type": "FRAME",
        "name": "주문",
        "x": 560,
@@ -1700,7 +1700,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfu4yg003tb0j",
+         "id": "mxg4sn3w048nbc",
          "type": "TEXT",
          "name": "주문",
          "x": 20,
@@ -1759,7 +1759,7 @@
          "spans": []
         },
         {
-         "id": "mxfu4yg003tctg",
+         "id": "mxg4sn3w048of7",
          "type": "TEXT",
          "name": "1,284",
          "x": 20,
@@ -1818,7 +1818,7 @@
          "spans": []
         },
         {
-         "id": "mxfu4yg003tdnz",
+         "id": "mxg4sn3w048pv2",
          "type": "RECTANGLE",
          "name": "Trend",
          "x": 180,
@@ -1858,7 +1858,7 @@
        ]
       },
       {
-       "id": "mxfu4yg003tiqv",
+       "id": "mxg4sn3w048uqn",
        "type": "FRAME",
        "name": "방문자",
        "x": 840,
@@ -1921,7 +1921,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfu4yg003tf9v",
+         "id": "mxg4sn3w048rmq",
          "type": "TEXT",
          "name": "방문자",
          "x": 20,
@@ -1980,7 +1980,7 @@
          "spans": []
         },
         {
-         "id": "mxfu4yg003tgk6",
+         "id": "mxg4sn3w048siu",
          "type": "TEXT",
          "name": "48.2K",
          "x": 20,
@@ -2039,7 +2039,7 @@
          "spans": []
         },
         {
-         "id": "mxfu4yg003th0k",
+         "id": "mxg4sn3w048tqs",
          "type": "RECTANGLE",
          "name": "Trend",
          "x": 180,
@@ -2079,7 +2079,7 @@
        ]
       },
       {
-       "id": "mxfu4yg003tm9a",
+       "id": "mxg4sn3w048yza",
        "type": "FRAME",
        "name": "전환율",
        "x": 1120,
@@ -2142,7 +2142,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfu4yg003tj6b",
+         "id": "mxg4sn3w048vme",
          "type": "TEXT",
          "name": "전환율",
          "x": 20,
@@ -2201,7 +2201,7 @@
          "spans": []
         },
         {
-         "id": "mxfu4yg003tkxz",
+         "id": "mxg4sn3w048wxg",
          "type": "TEXT",
          "name": "3.6%",
          "x": 20,
@@ -2260,7 +2260,7 @@
          "spans": []
         },
         {
-         "id": "mxfu4yg003tlfu",
+         "id": "mxg4sn3w048xud",
          "type": "RECTANGLE",
          "name": "Trend",
          "x": 180,
@@ -2300,7 +2300,7 @@
        ]
       },
       {
-       "id": "mxfu4yg003tpo5",
+       "id": "mxg4sn3w0491ga",
        "type": "FRAME",
        "name": "월별 매출",
        "x": 280,
@@ -2363,7 +2363,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfu4yg003tnt4",
+         "id": "mxg4sn3w048z4y",
          "type": "TEXT",
          "name": "월별 매출",
          "x": 24,
@@ -2422,7 +2422,7 @@
          "spans": []
         },
         {
-         "id": "mxfu4yg003top4",
+         "id": "mxg4sn3w0490bs",
          "type": "FRAME",
          "name": "Chart",
          "x": 0,
@@ -2467,7 +2467,7 @@
          "layoutGrids": [],
          "children": [
           {
-           "id": "mxfu4yfz03s322",
+           "id": "mxg4sn3v047fmj",
            "type": "RECTANGLE",
            "name": "Bar 1",
            "x": 40,
@@ -2505,7 +2505,7 @@
            "cornerRadius": 6
           },
           {
-           "id": "mxfu4yfz03s4lh",
+           "id": "mxg4sn3v047g45",
            "type": "RECTANGLE",
            "name": "Bar 2",
            "x": 104,
@@ -2543,7 +2543,7 @@
            "cornerRadius": 6
           },
           {
-           "id": "mxfu4yfz03s5uq",
+           "id": "mxg4sn3v047hpl",
            "type": "RECTANGLE",
            "name": "Bar 3",
            "x": 168,
@@ -2581,7 +2581,7 @@
            "cornerRadius": 6
           },
           {
-           "id": "mxfu4yg003s613",
+           "id": "mxg4sn3v047i3o",
            "type": "RECTANGLE",
            "name": "Bar 4",
            "x": 232,
@@ -2619,7 +2619,7 @@
            "cornerRadius": 6
           },
           {
-           "id": "mxfu4yg003s7lb",
+           "id": "mxg4sn3v047j17",
            "type": "RECTANGLE",
            "name": "Bar 5",
            "x": 296,
@@ -2657,7 +2657,7 @@
            "cornerRadius": 6
           },
           {
-           "id": "mxfu4yg003s8nu",
+           "id": "mxg4sn3v047kbr",
            "type": "RECTANGLE",
            "name": "Bar 6",
            "x": 360,
@@ -2695,7 +2695,7 @@
            "cornerRadius": 6
           },
           {
-           "id": "mxfu4yg003s99o",
+           "id": "mxg4sn3v047let",
            "type": "RECTANGLE",
            "name": "Bar 7",
            "x": 424,
@@ -2733,7 +2733,7 @@
            "cornerRadius": 6
           },
           {
-           "id": "mxfu4yg003sant",
+           "id": "mxg4sn3v047mwb",
            "type": "RECTANGLE",
            "name": "Bar 8",
            "x": 488,
@@ -2771,7 +2771,7 @@
            "cornerRadius": 6
           },
           {
-           "id": "mxfu4yg003sbvd",
+           "id": "mxg4sn3v047nkn",
            "type": "RECTANGLE",
            "name": "Bar 9",
            "x": 552,
@@ -2809,7 +2809,7 @@
            "cornerRadius": 6
           },
           {
-           "id": "mxfu4yg003scwd",
+           "id": "mxg4sn3v047oxi",
            "type": "RECTANGLE",
            "name": "Bar 10",
            "x": 616,
@@ -2847,7 +2847,7 @@
            "cornerRadius": 6
           },
           {
-           "id": "mxfu4yg003sd6b",
+           "id": "mxg4sn3v047pcn",
            "type": "RECTANGLE",
            "name": "Bar 11",
            "x": 680,
@@ -2885,7 +2885,7 @@
            "cornerRadius": 6
           },
           {
-           "id": "mxfu4yg003se6w",
+           "id": "mxg4sn3v047qhl",
            "type": "RECTANGLE",
            "name": "Bar 12",
            "x": 744,
@@ -2927,7 +2927,7 @@
        ]
       },
       {
-       "id": "mxfu4yg003ubfb",
+       "id": "mxg4sn3w049ntr",
        "type": "FRAME",
        "name": "최근 주문",
        "x": 1120,
@@ -2990,7 +2990,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfu4yg003tqwv",
+         "id": "mxg4sn3w0492o5",
          "type": "TEXT",
          "name": "최근 주문",
          "x": 20,
@@ -3049,7 +3049,7 @@
          "spans": []
         },
         {
-         "id": "mxfu4yg003tuhn",
+         "id": "mxg4sn3w0496kx",
          "type": "FRAME",
          "name": "Order 1",
          "x": 20,
@@ -3094,7 +3094,7 @@
          "layoutGrids": [],
          "children": [
           {
-           "id": "mxfu4yg003trh2",
+           "id": "mxg4sn3w0493ll",
            "type": "ELLIPSE",
            "name": "Avatar",
            "x": 0,
@@ -3148,7 +3148,7 @@
            }
           },
           {
-           "id": "mxfu4yg003tsw4",
+           "id": "mxg4sn3w0494t6",
            "type": "TEXT",
            "name": "#1012",
            "x": 52,
@@ -3207,7 +3207,7 @@
            "spans": []
           },
           {
-           "id": "mxfu4yg003ttnr",
+           "id": "mxg4sn3w04956a",
            "type": "TEXT",
            "name": "결제 완료",
            "x": 52,
@@ -3268,7 +3268,7 @@
          ]
         },
         {
-         "id": "mxfu4yg003tyjp",
+         "id": "mxg4sn3w049aub",
          "type": "FRAME",
          "name": "Order 2",
          "x": 20,
@@ -3313,7 +3313,7 @@
          "layoutGrids": [],
          "children": [
           {
-           "id": "mxfu4yg003tv76",
+           "id": "mxg4sn3w0497fe",
            "type": "ELLIPSE",
            "name": "Avatar",
            "x": 0,
@@ -3367,7 +3367,7 @@
            }
           },
           {
-           "id": "mxfu4yg003tw9v",
+           "id": "mxg4sn3w04982s",
            "type": "TEXT",
            "name": "#1022",
            "x": 52,
@@ -3426,7 +3426,7 @@
            "spans": []
           },
           {
-           "id": "mxfu4yg003tx4n",
+           "id": "mxg4sn3w049951",
            "type": "TEXT",
            "name": "결제 완료",
            "x": 52,
@@ -3487,7 +3487,7 @@
          ]
         },
         {
-         "id": "mxfu4yg003u291",
+         "id": "mxg4sn3w049e9p",
          "type": "FRAME",
          "name": "Order 3",
          "x": 20,
@@ -3532,7 +3532,7 @@
          "layoutGrids": [],
          "children": [
           {
-           "id": "mxfu4yg003tz24",
+           "id": "mxg4sn3w049btj",
            "type": "ELLIPSE",
            "name": "Avatar",
            "x": 0,
@@ -3586,7 +3586,7 @@
            }
           },
           {
-           "id": "mxfu4yg003u0sw",
+           "id": "mxg4sn3w049ciu",
            "type": "TEXT",
            "name": "#1032",
            "x": 52,
@@ -3645,7 +3645,7 @@
            "spans": []
           },
           {
-           "id": "mxfu4yg003u1lx",
+           "id": "mxg4sn3w049d72",
            "type": "TEXT",
            "name": "결제 완료",
            "x": 52,
@@ -3706,7 +3706,7 @@
          ]
         },
         {
-         "id": "mxfu4yg003u6m8",
+         "id": "mxg4sn3w049ide",
          "type": "FRAME",
          "name": "Order 4",
          "x": 20,
@@ -3751,7 +3751,7 @@
          "layoutGrids": [],
          "children": [
           {
-           "id": "mxfu4yg003u3ld",
+           "id": "mxg4sn3w049fdc",
            "type": "ELLIPSE",
            "name": "Avatar",
            "x": 0,
@@ -3805,7 +3805,7 @@
            }
           },
           {
-           "id": "mxfu4yg003u40v",
+           "id": "mxg4sn3w049go4",
            "type": "TEXT",
            "name": "#1042",
            "x": 52,
@@ -3864,7 +3864,7 @@
            "spans": []
           },
           {
-           "id": "mxfu4yg003u56g",
+           "id": "mxg4sn3w049hco",
            "type": "TEXT",
            "name": "결제 완료",
            "x": 52,
@@ -3925,7 +3925,7 @@
          ]
         },
         {
-         "id": "mxfu4yg003uag9",
+         "id": "mxg4sn3w049m2d",
          "type": "FRAME",
          "name": "Order 5",
          "x": 20,
@@ -3970,7 +3970,7 @@
          "layoutGrids": [],
          "children": [
           {
-           "id": "mxfu4yg003u7t6",
+           "id": "mxg4sn3w049jz6",
            "type": "ELLIPSE",
            "name": "Avatar",
            "x": 0,
@@ -4024,7 +4024,7 @@
            }
           },
           {
-           "id": "mxfu4yg003u8ya",
+           "id": "mxg4sn3w049kz7",
            "type": "TEXT",
            "name": "#1052",
            "x": 52,
@@ -4083,7 +4083,7 @@
            "spans": []
           },
           {
-           "id": "mxfu4yg003u9k6",
+           "id": "mxg4sn3w049ln6",
            "type": "TEXT",
            "name": "결제 완료",
            "x": 52,
@@ -4166,8 +4166,8 @@
  "versions": [],
  "libraries": [],
  "meta": {
-  "created": "2026-12-09T07:57:19.583Z",
-  "modified": "2026-12-09T07:57:19.584Z",
+  "created": "2026-12-09T12:55:40.795Z",
+  "modified": "2026-12-09T12:55:40.796Z",
   "template": true
  }
 }

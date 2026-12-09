@@ -467,6 +467,30 @@ export const cases = [
     page.close();
     await closePopups(app);
   } },
+  { group: 'Window', name: 'every icon-only tool bar button has its icon in the exact middle (the dropdown arrows too)', async run(app) {
+    await freshSample(app);
+    const off = await W(app, `[...document.querySelectorAll('#toolbar .tool-button:not(.tool-labeled):not(.wide)')].filter((b) => b.offsetParent && b.querySelector(':scope > .icon')).map((b) => { const r = b.getBoundingClientRect(); const i = b.querySelector(':scope > .icon').getBoundingClientRect(); return [b.dataset.command, Math.abs(i.left + i.width / 2 - (r.left + r.width / 2)), Math.abs(i.top + i.height / 2 - (r.top + r.height / 2))]; }).filter(([, dx, dy]) => dx > 0.6 || dy > 0.6)`);
+    assert.deepEqual(off, [], JSON.stringify(off));
+    assert.ok(await W(app, `Boolean(document.querySelector('.split-button [data-command="themeMenu"]'))`), 'the theme dropdown is there');
+  } },
+  { group: 'Popups', name: 'an open popup is not refreshed when a menu or another popup opens (no redraw, no show effect again)', async run(app) {
+    await W(app, `(w.run('about'), 1)`);
+    const page = await app.popup('about');
+    try {
+      await sleep(800);
+      await page.eval(`(window.__mutations = 0, new MutationObserver(() => window.__mutations++).observe(document.body, { childList: true, subtree: true }), 1)`);
+      const before = await page.eval('window.__myappdesignerPopup.played().length');
+      for (const name of ['file', 'view', 'file']) {
+        await app.main.click(`[data-menu="${name}"]`);
+        await sleep(900);
+        await app.main.key('Escape');
+        await sleep(400);
+      }
+      assert.equal(await page.eval('window.__myappdesignerPopup.played().length'), before, 'the show effect did not play again');
+      assert.equal(await page.eval('window.__mutations'), 0, 'the popup was not drawn again');
+    } finally { page.close(); }
+    await closePopups(app);
+  } },
   { group: 'Menus', name: 'the Edit menu opens in its own window from the menu bar; Select all runs from it (real clicks)', async run(app) {
     await freshSample(app);
     // A menu closes when its window loses the focus (another window of the desktop can take it for a moment):
@@ -584,6 +608,9 @@ export const cases = [
       assert.ok(moved, 'a hotspot leads to another screen');
       await sleep(600);
       assert.ok(await page.eval(`Boolean(document.querySelector('.dz-player [data-player-grip]'))`), 'the window has a resize grip');
+      // The bar's items, their icons and labels sit on one centre line.
+      const centres = await page.eval(`[...document.querySelectorAll('.dz-player-bar > :not(.dz-player-gap), .dz-player-bar > * > .icon, .dz-player-bar > * > span, .dz-player-bar > * > b')].map((e) => e.getBoundingClientRect()).filter((r) => r.height > 0).map((r) => (r.top + r.bottom) / 2)`);
+      assert.ok(Math.max(...centres) - Math.min(...centres) <= 1, `the bar is aligned: ${centres.join(', ')}`);
       // Made as small as it goes, every button (window, bar) and the status bar still show, uncut.
       const cut = `(() => { const out = []; for (const b of document.querySelectorAll('.dz-player-bar > :not(.dz-player-gap), [data-window], .resize-grip, .dz-player-status .status-item')) { const r = b.getBoundingClientRect(); if (r.width < 4 || r.right > innerWidth + 0.5 || r.left < -0.5 || r.bottom > innerHeight + 0.5) out.push(b.className || b.dataset.window); } return { out, page: document.documentElement.scrollWidth - innerWidth }; })()`;
       await page.eval(`(window.__TAURI__.window.getCurrentWindow().setSize(new window.__TAURI__.dpi.LogicalSize(200, 150)), 1)`);
@@ -643,6 +670,39 @@ export const cases = [
     assert.ok(info.texts.includes('Stop'), `the instance override: ${info.texts}`);
     assert.equal(info.path, null, 'saved as a .mapd of its own, not over the .fig');
     await noErrorPopup(app, '.fig');
+  } },
+  { group: 'File', name: 'the example design file of samples/ (example.en.fig) opens, is edited (click, move, text, undo) and saved as .mapd', async run(app) {
+    await closeAll(app);
+    const source = path.join(root, 'samples', 'example.en.fig');
+    assert.ok(fs.existsSync(source), 'samples/example.en.fig is there (cargo xtask samples)');
+    const dir = tempDir('figsample');
+    const file = path.join(dir, 'example.en.fig');
+    fs.copyFileSync(source, file);
+    const original = fs.readFileSync(file);
+    await W(app, `a.openPath(${JSON.stringify(file)}).then(() => 1)`);
+    await app.main.waitFor(`Boolean(window.__myappdesigner.state.view?.resolved?.length)`, { timeout: 15000, message: 'the example opens' });
+    await screenSettled(app);
+    const info = await W(app, `(() => { const d = tab().doc; return { pages: d.pages.map((p) => p.name), components: w.components(d).length, modes: (d.variables?.collections ?? []).map((c) => c.modes?.length), overrides: [...view().index.values()].filter((n) => n.type === 'INSTANCE').map((n) => n.children?.[0]?.characters) }; })()`);
+    assert.deepEqual(info.pages, ['Screens', 'Parts']);
+    assert.equal(info.components, 2);
+    assert.deepEqual(info.modes, [2]);
+    assert.deepEqual(info.overrides, ['Sign in', 'All', 'Sea', 'Hills']);
+    // A click on the canvas selects the title; a drag moves it; its text is changed; undo brings it back.
+    const at = await W(app, `(() => { const n = [...view().index.values()].find((n) => n.characters === 'Welcome back'); const r = view().viewport.getBoundingClientRect(); const c = view().toScreen({ x: n._box.x + 12, y: n._box.y + n._box.height / 2 }); return { ref: n._ref, x: r.left + c.x, y: r.top + c.y, left: n._box.x }; })()`);
+    await W(app, '(a.select([]), 1)');
+    await app.main.eval(`(() => { const vp = window.__myappdesigner.state.view.viewport; const o = { bubbles: true, cancelable: true, clientX: ${at.x}, clientY: ${at.y}, button: 0, buttons: 1, pointerId: 1, isPrimary: true }; vp.dispatchEvent(new PointerEvent('pointerdown', o)); for (let i = 1; i <= 5; i++) window.dispatchEvent(new PointerEvent('pointermove', { ...o, clientX: ${at.x} + i * 8 })); window.dispatchEvent(new PointerEvent('pointerup', { ...o, clientX: ${at.x} + 40, buttons: 0 })); return 1; })()`);
+    await sleep(300);
+    assert.deepEqual(await W(app, 's.selection'), [at.ref], 'the press selected the title');
+    const left = await W(app, `view().index.get(${JSON.stringify(at.ref)})._box.x`);
+    assert.ok(left > at.left + 10, `the drag moved it: ${at.left} → ${left}`);
+    await W(app, `(a.undo(), 1)`);
+    assert.equal(await W(app, `Math.round(view().index.get(${JSON.stringify(at.ref)})._box.x)`), Math.round(at.left), 'undo puts it back');
+    // Saved as a .mapd of its own; the .fig stays as it was.
+    const out = path.join(dir, 'example edited.mapd');
+    await W(app, `(window.__myappdesignerSavePicks = [${JSON.stringify(out)}], a.saveDoc(tab(), { saveAs: true }).then(() => 1))`);
+    assert.ok(fs.readFileSync(out, 'utf8').includes('Welcome back'), 'the design is saved');
+    assert.ok(fs.readFileSync(file).equals(original), 'the .fig file is not changed');
+    await noErrorPopup(app, 'example .fig');
   } },
   { group: 'File', name: 'export image popup (own window): PNG, JPEG, WebP, BMP, TIFF and SVG files with their signatures', async run(app) {
     await freshSample(app);

@@ -1,11 +1,11 @@
 {
  "format": "myappdesigner",
  "version": 1,
- "id": "dmxfu4yfj03nyvf",
+ "id": "dmxg4sn3e043ayu",
  "name": "새 디자인",
  "pages": [
   {
-   "id": "pmxfu4yfj03nzyj",
+   "id": "pmxg4sn3e043b9c",
    "name": "페이지 1",
    "background": "#F5F5F5",
    "children": [],
@@ -27,8 +27,8 @@
  "versions": [],
  "libraries": [],
  "meta": {
-  "created": "2026-12-09T07:57:19.567Z",
-  "modified": "2026-12-09T07:57:19.567Z",
+  "created": "2026-12-09T12:55:40.778Z",
+  "modified": "2026-12-09T12:55:40.778Z",
   "template": true
  }
 }

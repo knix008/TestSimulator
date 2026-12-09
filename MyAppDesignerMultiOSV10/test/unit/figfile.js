@@ -218,3 +218,72 @@ export function sampleNodes() {
     }),
   ];
 }
+
+/**
+ * The example design file of samples/ (cargo xtask samples → example.<language>.fig): a sign-in screen and a
+ * home screen with auto layout, cards, chips and a tab bar, a parts page with two components used as
+ * instances (one with a text override), and a colour variable set with light and dark modes.
+ */
+export function exampleNodes(language = 'en') {
+  const ko = language === 'ko';
+  const L = (k, e) => (ko ? k : e);
+  const font = (style = 'Regular') => ({ family: 'Inter', style, postscript: '' });
+  const text = (id, parent, pos, characters, { size = 15, style = 'Regular', color = '#1E1E1E', ...rest } = {}) =>
+    node(id, parent, pos, 'TEXT', { name: characters, w: rest.w ?? Math.ceil(Math.max(40, [...characters].reduce((sum, ch) => sum + (/[\u1100-\u11ff\uac00-\ud7af]/.test(ch) ? 1.05 : 0.62), 0) * size + 8)), h: rest.h ?? Math.round(size * 1.35), fontSize: size, fontName: font(style), textData: { characters }, fillPaints: [solidPaint(color)], ...rest });
+  const gradient = (from, to) => [{ type: 'GRADIENT_LINEAR', opacity: 1, visible: true, stops: [{ color: rgb(from), position: 0 }, { color: rgb(to), position: 1 }], transform: matrix() }];
+  const instance = (id, parent, pos, name, symbol, x, y, w, h, overrides = []) => node(id, parent, pos, 'INSTANCE', { name, x, y, w, h, symbolData: { symbolID: guid(symbol), symbolOverrides: overrides } });
+  const label = (symbolText, characters) => [{ guidPath: { guids: [guid(symbolText)] }, textData: { characters } }];
+  return [
+    node(0, null, '', 'DOCUMENT', { name: 'Document' }),
+    node(1, 0, 'a', 'CANVAS', { name: L('화면', 'Screens') }),
+    node(2, 0, 'b', 'CANVAS', { name: L('부품', 'Parts') }),
+
+    // ── sign in
+    node(10, 1, 'a', 'FRAME', { name: L('로그인', 'Sign in'), x: 0, y: 0, w: 390, h: 844, fillPaints: [solidPaint('#FFFFFF')], prototypeStartingPoint: { name: L('시작', 'Start'), description: '' } }),
+    node(11, 10, 'a', 'ELLIPSE', { name: L('로고', 'Logo'), x: 163, y: 96, w: 64, h: 64, fillPaints: gradient('#2F6BFF', '#8A5CF6') }),
+    text(12, 10, 'b', L('다시 오신 걸 환영해요', 'Welcome back'), { size: 28, style: 'Bold', x: 24, y: 192, w: 342 }),
+    text(13, 10, 'c', L('계정에 로그인해 여행을 이어 가세요.', 'Sign in to pick up your trips.'), { size: 15, color: '#6B7280', x: 24, y: 236, w: 342 }),
+    node(14, 10, 'd', 'ROUNDED_RECTANGLE', { name: L('이메일 칸', 'Email field'), x: 24, y: 300, w: 342, h: 52, cornerRadius: 12, fillPaints: [solidPaint('#F7F8FA')], strokePaints: [solidPaint('#D9DFEA')], strokeWeight: 1 }),
+    text(15, 10, 'e', L('이메일', 'Email'), { color: '#9AA3B2', x: 40, y: 316 }),
+    node(16, 10, 'f', 'ROUNDED_RECTANGLE', { name: L('비밀번호 칸', 'Password field'), x: 24, y: 368, w: 342, h: 52, cornerRadius: 12, fillPaints: [solidPaint('#F7F8FA')], strokePaints: [solidPaint('#D9DFEA')], strokeWeight: 1 }),
+    text(17, 10, 'g', L('비밀번호', 'Password'), { color: '#9AA3B2', x: 40, y: 384 }),
+    instance(18, 10, 'h', L('로그인 버튼', 'Sign in button'), 30, 24, 452, 342, 52, label(31, L('로그인', 'Sign in'))),
+    text(19, 10, 'i', L('계정 만들기', 'Create an account'), { color: '#2F6BFF', style: 'Bold', x: 24, y: 532, w: 342 }),
+
+    // ── home
+    node(50, 1, 'b', 'FRAME', { name: L('홈', 'Home'), x: 450, y: 0, w: 390, h: 844, fillPaints: [solidPaint('#F4F6FB')] }),
+    text(51, 50, 'a', L('안녕하세요', 'Hello'), { color: '#6B7280', x: 24, y: 64 }),
+    text(52, 50, 'b', L('오늘의 추천', 'Picked for today'), { size: 26, style: 'Bold', x: 24, y: 88, w: 342 }),
+    node(53, 50, 'c', 'FRAME', { name: L('칩', 'Chips'), x: 24, y: 140, w: 342, h: 36, stackMode: 'HORIZONTAL', stackSpacing: 8, fillPaints: [] }),
+    instance(54, 53, 'a', L('칩 전체', 'Chip all'), 33, 0, 0, 72, 32, label(34, L('전체', 'All'))),
+    instance(55, 53, 'b', L('칩 바다', 'Chip sea'), 33, 0, 0, 72, 32, label(34, L('바다', 'Sea'))),
+    instance(56, 53, 'c', L('칩 산', 'Chip hills'), 33, 0, 0, 72, 32, label(34, L('산', 'Hills'))),
+    node(57, 50, 'd', 'FRAME', { name: L('카드 목록', 'Cards'), x: 24, y: 196, w: 342, h: 520, stackMode: 'VERTICAL', stackSpacing: 16, fillPaints: [] }),
+    node(58, 57, 'a', 'FRAME', { name: L('카드 1', 'Card 1'), w: 342, h: 240, cornerRadius: 16, fillPaints: [solidPaint('#FFFFFF')] }),
+    node(59, 58, 'a', 'ROUNDED_RECTANGLE', { name: L('사진', 'Photo'), x: 0, y: 0, w: 342, h: 150, cornerRadius: 16, fillPaints: gradient('#2F6BFF', '#BFD3FF') }),
+    text(60, 58, 'b', L('바다 여행', 'Seaside trip'), { size: 18, style: 'Bold', x: 16, y: 166, w: 300 }),
+    text(61, 58, 'c', L('3박 4일 · 부산', '4 days · Busan'), { size: 13, color: '#6B7280', x: 16, y: 196, w: 300 }),
+    node(62, 57, 'b', 'FRAME', { name: L('카드 2', 'Card 2'), w: 342, h: 240, cornerRadius: 16, fillPaints: [solidPaint('#FFFFFF')] }),
+    node(63, 62, 'a', 'ROUNDED_RECTANGLE', { name: L('사진', 'Photo'), x: 0, y: 0, w: 342, h: 150, cornerRadius: 16, fillPaints: gradient('#1FAA6B', '#C9F2DF') }),
+    text(64, 62, 'b', L('산책 코스', 'Forest walk'), { size: 18, style: 'Bold', x: 16, y: 166, w: 300 }),
+    text(65, 62, 'c', L('2시간 · 서울', '2 hours · Seoul'), { size: 13, color: '#6B7280', x: 16, y: 196, w: 300 }),
+    node(66, 50, 'e', 'FRAME', { name: L('탭 막대', 'Tab bar'), x: 0, y: 764, w: 390, h: 80, stackMode: 'HORIZONTAL', stackSpacing: 64, stackPadding: 28, fillPaints: [solidPaint('#FFFFFF')], strokePaints: [solidPaint('#E5E7EB')], strokeWeight: 1 }),
+    node(67, 66, 'a', 'ELLIPSE', { name: L('홈 탭', 'Home tab'), w: 24, h: 24, fillPaints: [solidPaint('#2F6BFF')] }),
+    node(68, 66, 'b', 'ELLIPSE', { name: L('찾기 탭', 'Search tab'), w: 24, h: 24, fillPaints: [solidPaint('#C4CAD4')] }),
+    node(69, 66, 'c', 'STAR', { name: L('저장 탭', 'Saved tab'), w: 24, h: 24, count: 5, fillPaints: [solidPaint('#C4CAD4')] }),
+    node(70, 66, 'd', 'ELLIPSE', { name: L('나 탭', 'Me tab'), w: 24, h: 24, fillPaints: [solidPaint('#C4CAD4')] }),
+
+    // ── parts: the components
+    node(30, 2, 'a', 'SYMBOL', { name: L('버튼', 'Button'), x: 0, y: 0, w: 342, h: 52, cornerRadius: 12, fillPaints: [solidPaint('#2F6BFF')] }),
+    text(31, 30, 'a', L('버튼', 'Button'), { color: '#FFFFFF', style: 'Bold', x: 24, y: 15, w: 294 }),
+    node(33, 2, 'b', 'SYMBOL', { name: L('칩', 'Chip'), x: 0, y: 100, w: 72, h: 32, cornerRadius: 16, fillPaints: [solidPaint('#FFFFFF')], strokePaints: [solidPaint('#D9DFEA')], strokeWeight: 1 }),
+    text(34, 33, 'a', L('칩', 'Chip'), { size: 13, x: 16, y: 7, w: 40 }),
+
+    // ── colour variables, light and dark
+    node(40, 0, 'c', 'VARIABLE_SET', { name: L('테마', 'Theme'), variableSetModes: [{ id: guid(41), name: L('라이트', 'Light') }, { id: guid(42), name: L('다크', 'Dark') }] }),
+    ...[[43, 'color/bg', '#FFFFFF', '#121212'], [44, 'color/text', '#1E1E1E', '#F2F2F2'], [45, 'color/primary', '#2F6BFF', '#6C9BFF']].map(([id, name, light, dark], i) => node(id, 40, String.fromCharCode(97 + i), 'VARIABLE', {
+      name, variableSetID: { guid: guid(40) }, variableResolvedType: 'COLOR',
+      variableDataValues: { entries: [{ modeID: guid(41), variableData: { value: { colorValue: rgb(light) } } }, { modeID: guid(42), variableData: { value: { colorValue: rgb(dark) } } }] },
+    })),
+  ];
+}

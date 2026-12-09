@@ -1,16 +1,16 @@
 {
  "format": "myappdesigner",
  "version": 1,
- "id": "dmxfu4ytx0752hl",
+ "id": "dmxg4snbm07xjjk",
  "name": "Tablet reader",
  "pages": [
   {
-   "id": "pmxfu4ytx075451",
+   "id": "pmxg4snbm07xlw3",
    "name": "Reader",
    "background": "#F5F5F5",
    "children": [
     {
-     "id": "mxfu4ytx075u1x",
+     "id": "mxg4snbn07ybb8",
      "type": "FRAME",
      "name": "Bookshelf",
      "x": 0,
@@ -44,7 +44,29 @@
       "v": "top"
      },
      "exports": [],
-     "interactions": [],
+     "interactions": [
+      {
+       "id": "imxg4snbn07zirx",
+       "trigger": {
+        "type": "swipeLeft",
+        "delay": 0,
+        "key": ""
+       },
+       "actions": [
+        {
+         "type": "navigate",
+         "destinationId": "mxg4snbn07yi7o",
+         "transition": {
+          "type": "push",
+          "direction": "left",
+          "easing": "easeOut",
+          "duration": 300
+         },
+         "resetScroll": true
+        }
+       ]
+      }
+     ],
      "clipsContent": true,
      "cornerRadius": 0,
      "layoutMode": "none",
@@ -62,7 +84,7 @@
      "layoutGrids": [],
      "children": [
       {
-       "id": "mxfu4ytx0755rq",
+       "id": "mxg4snbm07xmtp",
        "type": "TEXT",
        "name": "My books",
        "x": 48,
@@ -120,11 +142,11 @@
        "maxLines": 0,
        "spans": [],
        "bound": {
-        "fills.0": "vmxfu4ytx076i6h"
+        "fills.0": "vmxg4snbn07yzdy"
        }
       },
       {
-       "id": "mxfu4ytx075br4",
+       "id": "mxg4snbn07xssu",
        "type": "FRAME",
        "name": "Reading now",
        "x": 48,
@@ -171,7 +193,7 @@
        "exports": [],
        "interactions": [
         {
-         "id": "imxfu4ytx0762kj",
+         "id": "imxg4snbn07yjag",
          "trigger": {
           "type": "click",
           "delay": 0,
@@ -180,7 +202,7 @@
          "actions": [
           {
            "type": "navigate",
-           "destinationId": "mxfu4ytx0761ox",
+           "destinationId": "mxg4snbn07yi7o",
            "transition": {
             "type": "dissolve",
             "direction": "left",
@@ -209,7 +231,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfu4ytx0756ax",
+         "id": "mxg4snbn07xnxy",
          "type": "RECTANGLE",
          "name": "Cover",
          "x": 20,
@@ -259,7 +281,7 @@
          "cornerRadius": 6
         },
         {
-         "id": "mxfu4ytx07574v",
+         "id": "mxg4snbn07xoqp",
          "type": "TEXT",
          "name": "Song of the Sea",
          "x": 128,
@@ -317,11 +339,11 @@
          "maxLines": 0,
          "spans": [],
          "bound": {
-          "fills.0": "vmxfu4ytx076i6h"
+          "fills.0": "vmxg4snbn07yzdy"
          }
         },
         {
-         "id": "mxfu4ytx0758bp",
+         "id": "mxg4snbn07xpb7",
          "type": "TEXT",
          "name": "42% · 2 h left",
          "x": 128,
@@ -379,11 +401,11 @@
          "maxLines": 0,
          "spans": [],
          "styleIds": {
-          "fill": "smxfu4ytx0767lj"
+          "fill": "smxg4snbn07yoi3"
          }
         },
         {
-         "id": "mxfu4ytx0759j6",
+         "id": "mxg4snbn07xqls",
          "type": "RECTANGLE",
          "name": "Track",
          "x": 128,
@@ -421,7 +443,7 @@
          "cornerRadius": 3
         },
         {
-         "id": "mxfu4ytx075aaw",
+         "id": "mxg4snbn07xrvj",
          "type": "RECTANGLE",
          "name": "Progress",
          "x": 128,
@@ -458,16 +480,16 @@
          "interactions": [],
          "cornerRadius": 3,
          "styleIds": {
-          "fill": "smxfu4ytx076411"
+          "fill": "smxg4snbn07yl7t"
          }
         }
        ],
        "styleIds": {
-        "effect": "smxfu4ytx076c4e"
+        "effect": "smxg4snbn07ytlr"
        }
       },
       {
-       "id": "mxfu4ytx075e9h",
+       "id": "mxg4snbn07xvvd",
        "type": "COMPONENT",
        "name": "Item",
        "x": 48,
@@ -512,7 +534,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfu4ytx075cn9",
+         "id": "mxg4snbn07xtrz",
          "type": "RECTANGLE",
          "name": "Cover",
          "x": 0,
@@ -562,7 +584,7 @@
          "cornerRadius": 8
         },
         {
-         "id": "mxfu4ytx075da2",
+         "id": "mxg4snbn07xusl",
          "type": "TEXT",
          "name": "Title",
          "x": 0,
@@ -620,7 +642,7 @@
          "maxLines": 0,
          "spans": [],
          "bound": {
-          "fills.0": "vmxfu4ytx076i6h"
+          "fills.0": "vmxg4snbn07yzdy"
          }
         }
        ],
@@ -628,7 +650,7 @@
        "propertyDefs": {}
       },
       {
-       "id": "mxfu4ytx076rgx",
+       "id": "mxg4snbn07z8q4",
        "type": "INSTANCE",
        "name": "Winter Wood",
        "x": 204,
@@ -655,10 +677,32 @@
         "v": "top"
        },
        "exports": [],
-       "interactions": [],
-       "mainId": "mxfu4ytx075e9h",
+       "interactions": [
+        {
+         "id": "imxg4snbn07zd03",
+         "trigger": {
+          "type": "click",
+          "delay": 0,
+          "key": ""
+         },
+         "actions": [
+          {
+           "type": "navigate",
+           "destinationId": "mxg4snbn07yi7o",
+           "transition": {
+            "type": "moveIn",
+            "direction": "left",
+            "easing": "easeOut",
+            "duration": 300
+           },
+           "resetScroll": true
+          }
+         ]
+        }
+       ],
+       "mainId": "mxg4snbn07xvvd",
        "overrides": {
-        "mxfu4ytx075cn9": {
+        "mxg4snbn07xtrz": {
          "fills": [
           {
            "type": "linear",
@@ -680,7 +724,7 @@
           }
          ]
         },
-        "mxfu4ytx075da2": {
+        "mxg4snbn07xusl": {
          "characters": "Winter Wood"
         },
         "": {
@@ -690,7 +734,7 @@
        "propValues": {}
       },
       {
-       "id": "mxfu4ytx076sao",
+       "id": "mxg4snbn07z9bk",
        "type": "INSTANCE",
        "name": "The Old Map",
        "x": 360,
@@ -717,10 +761,32 @@
         "v": "top"
        },
        "exports": [],
-       "interactions": [],
-       "mainId": "mxfu4ytx075e9h",
+       "interactions": [
+        {
+         "id": "imxg4snbn07ze98",
+         "trigger": {
+          "type": "click",
+          "delay": 0,
+          "key": ""
+         },
+         "actions": [
+          {
+           "type": "navigate",
+           "destinationId": "mxg4snbn07yi7o",
+           "transition": {
+            "type": "moveIn",
+            "direction": "left",
+            "easing": "easeOut",
+            "duration": 300
+           },
+           "resetScroll": true
+          }
+         ]
+        }
+       ],
+       "mainId": "mxg4snbn07xvvd",
        "overrides": {
-        "mxfu4ytx075cn9": {
+        "mxg4snbn07xtrz": {
          "fills": [
           {
            "type": "linear",
@@ -742,7 +808,7 @@
           }
          ]
         },
-        "mxfu4ytx075da2": {
+        "mxg4snbn07xusl": {
          "characters": "The Old Map"
         },
         "": {
@@ -752,7 +818,7 @@
        "propValues": {}
       },
       {
-       "id": "mxfu4ytx076tsx",
+       "id": "mxg4snbn07zawb",
        "type": "INSTANCE",
        "name": "Counting Stars",
        "x": 516,
@@ -779,10 +845,32 @@
         "v": "top"
        },
        "exports": [],
-       "interactions": [],
-       "mainId": "mxfu4ytx075e9h",
+       "interactions": [
+        {
+         "id": "imxg4snbn07zfo1",
+         "trigger": {
+          "type": "click",
+          "delay": 0,
+          "key": ""
+         },
+         "actions": [
+          {
+           "type": "navigate",
+           "destinationId": "mxg4snbn07yi7o",
+           "transition": {
+            "type": "moveIn",
+            "direction": "left",
+            "easing": "easeOut",
+            "duration": 300
+           },
+           "resetScroll": true
+          }
+         ]
+        }
+       ],
+       "mainId": "mxg4snbn07xvvd",
        "overrides": {
-        "mxfu4ytx075cn9": {
+        "mxg4snbn07xtrz": {
          "fills": [
           {
            "type": "linear",
@@ -804,7 +892,7 @@
           }
          ]
         },
-        "mxfu4ytx075da2": {
+        "mxg4snbn07xusl": {
          "characters": "Counting Stars"
         },
         "": {
@@ -814,7 +902,7 @@
        "propValues": {}
       },
       {
-       "id": "mxfu4ytx076umv",
+       "id": "mxg4snbn07zbj0",
        "type": "INSTANCE",
        "name": "A Small Garden",
        "x": 672,
@@ -841,10 +929,32 @@
         "v": "top"
        },
        "exports": [],
-       "interactions": [],
-       "mainId": "mxfu4ytx075e9h",
+       "interactions": [
+        {
+         "id": "imxg4snbn07zghd",
+         "trigger": {
+          "type": "click",
+          "delay": 0,
+          "key": ""
+         },
+         "actions": [
+          {
+           "type": "navigate",
+           "destinationId": "mxg4snbn07yi7o",
+           "transition": {
+            "type": "moveIn",
+            "direction": "left",
+            "easing": "easeOut",
+            "duration": 300
+           },
+           "resetScroll": true
+          }
+         ]
+        }
+       ],
+       "mainId": "mxg4snbn07xvvd",
        "overrides": {
-        "mxfu4ytx075cn9": {
+        "mxg4snbn07xtrz": {
          "fills": [
           {
            "type": "linear",
@@ -866,7 +976,7 @@
           }
          ]
         },
-        "mxfu4ytx075da2": {
+        "mxg4snbn07xusl": {
          "characters": "A Small Garden"
         },
         "": {
@@ -876,7 +986,7 @@
        "propValues": {}
       },
       {
-       "id": "mxfu4ytx076v2f",
+       "id": "mxg4snbn07zcto",
        "type": "INSTANCE",
        "name": "The Red Lighthouse",
        "x": 828,
@@ -903,10 +1013,32 @@
         "v": "top"
        },
        "exports": [],
-       "interactions": [],
-       "mainId": "mxfu4ytx075e9h",
+       "interactions": [
+        {
+         "id": "imxg4snbn07zhho",
+         "trigger": {
+          "type": "click",
+          "delay": 0,
+          "key": ""
+         },
+         "actions": [
+          {
+           "type": "navigate",
+           "destinationId": "mxg4snbn07yi7o",
+           "transition": {
+            "type": "moveIn",
+            "direction": "left",
+            "easing": "easeOut",
+            "duration": 300
+           },
+           "resetScroll": true
+          }
+         ]
+        }
+       ],
+       "mainId": "mxg4snbn07xvvd",
        "overrides": {
-        "mxfu4ytx075cn9": {
+        "mxg4snbn07xtrz": {
          "fills": [
           {
            "type": "linear",
@@ -928,7 +1060,7 @@
           }
          ]
         },
-        "mxfu4ytx075da2": {
+        "mxg4snbn07xusl": {
          "characters": "The Red Lighthouse"
         },
         "": {
@@ -940,7 +1072,7 @@
      ]
     },
     {
-     "id": "mxfu4ytx0761ox",
+     "id": "mxg4snbn07yi7o",
      "type": "FRAME",
      "name": "Reading",
      "x": 1104,
@@ -974,7 +1106,29 @@
       "v": "top"
      },
      "exports": [],
-     "interactions": [],
+     "interactions": [
+      {
+       "id": "imxg4snbn07zjiq",
+       "trigger": {
+        "type": "swipeRight",
+        "delay": 0,
+        "key": ""
+       },
+       "actions": [
+        {
+         "type": "back",
+         "destinationId": null,
+         "transition": {
+          "type": "push",
+          "direction": "right",
+          "easing": "easeOut",
+          "duration": 300
+         },
+         "resetScroll": true
+        }
+       ]
+      }
+     ],
      "clipsContent": true,
      "cornerRadius": 0,
      "layoutMode": "none",
@@ -992,7 +1146,7 @@
      "layoutGrids": [],
      "children": [
       {
-       "id": "mxfu4ytx075vge",
+       "id": "mxg4snbn07yczd",
        "type": "TEXT",
        "name": "Back",
        "x": 32,
@@ -1028,7 +1182,7 @@
        "exports": [],
        "interactions": [
         {
-         "id": "imxfu4ytx075wg9",
+         "id": "imxg4snbn07ydqg",
          "trigger": {
           "type": "click",
           "delay": 0,
@@ -1073,7 +1227,7 @@
        "spans": []
       },
       {
-       "id": "mxfu4ytx075xvg",
+       "id": "mxg4snbn07yejt",
        "type": "TEXT",
        "name": "Chapter 1 · The harbour town",
        "x": 0,
@@ -1131,11 +1285,11 @@
        "maxLines": 0,
        "spans": [],
        "styleIds": {
-        "fill": "smxfu4ytx0767lj"
+        "fill": "smxg4snbn07yoi3"
        }
       },
       {
-       "id": "mxfu4ytx075y7a",
+       "id": "mxg4snbn07yf58",
        "type": "TEXT",
        "name": "Every morning the fog covered the town. ",
        "x": 112,
@@ -1193,11 +1347,11 @@
        "maxLines": 0,
        "spans": [],
        "bound": {
-        "fills.0": "vmxfu4ytx076i6h"
+        "fills.0": "vmxg4snbn07yzdy"
        }
       },
       {
-       "id": "mxfu4ytx075zmw",
+       "id": "mxg4snbn07ygjo",
        "type": "TEXT",
        "name": "Grandmother sat at the window and unfold",
        "x": 552,
@@ -1255,11 +1409,11 @@
        "maxLines": 0,
        "spans": [],
        "bound": {
-        "fills.0": "vmxfu4ytx076i6h"
+        "fills.0": "vmxg4snbn07yzdy"
        }
       },
       {
-       "id": "mxfu4ytx07600y",
+       "id": "mxg4snbn07yh5y",
        "type": "TEXT",
        "name": "12 / 284",
        "x": 0,
@@ -1317,7 +1471,7 @@
        "maxLines": 0,
        "spans": [],
        "styleIds": {
-        "fill": "smxfu4ytx0767lj"
+        "fill": "smxg4snbn07yoi3"
        }
       }
      ]
@@ -1325,9 +1479,9 @@
    ],
    "flows": [
     {
-     "id": "fmxfu4ytx07634r",
+     "id": "fmxg4snbn07yk5y",
      "name": "Read",
-     "startId": "mxfu4ytx075u1x",
+     "startId": "mxg4snbn07ybb8",
      "description": ""
     }
    ],
@@ -1340,8 +1494,8 @@
  ],
  "images": {},
  "styles": {
-  "smxfu4ytx076411": {
-   "id": "smxfu4ytx076411",
+  "smxg4snbn07yl7t": {
+   "id": "smxg4snbn07yl7t",
    "type": "paint",
    "name": "Brand/Primary",
    "description": "",
@@ -1354,8 +1508,8 @@
     }
    ]
   },
-  "smxfu4ytx0765p0": {
-   "id": "smxfu4ytx0765p0",
+  "smxg4snbn07ymnz": {
+   "id": "smxg4snbn07ymnz",
    "type": "paint",
    "name": "Brand/Accent",
    "description": "",
@@ -1368,8 +1522,8 @@
     }
    ]
   },
-  "smxfu4ytx0766pb": {
-   "id": "smxfu4ytx0766pb",
+  "smxg4snbn07ynqo": {
+   "id": "smxg4snbn07ynqo",
    "type": "paint",
    "name": "Text/Primary",
    "description": "",
@@ -1382,8 +1536,8 @@
     }
    ]
   },
-  "smxfu4ytx0767lj": {
-   "id": "smxfu4ytx0767lj",
+  "smxg4snbn07yoi3": {
+   "id": "smxg4snbn07yoi3",
    "type": "paint",
    "name": "Text/Secondary",
    "description": "",
@@ -1396,8 +1550,8 @@
     }
    ]
   },
-  "smxfu4ytx0768qe": {
-   "id": "smxfu4ytx0768qe",
+  "smxg4snbn07yp8z": {
+   "id": "smxg4snbn07yp8z",
    "type": "paint",
    "name": "Surface/Background",
    "description": "",
@@ -1410,8 +1564,8 @@
     }
    ]
   },
-  "smxfu4ytx0769bq": {
-   "id": "smxfu4ytx0769bq",
+  "smxg4snbn07yqlh": {
+   "id": "smxg4snbn07yqlh",
    "type": "text",
    "name": "Heading/H1",
    "description": "",
@@ -1433,8 +1587,8 @@
     "textDecoration": "none"
    }
   },
-  "smxfu4ytx076afa": {
-   "id": "smxfu4ytx076afa",
+  "smxg4snbn07yroq": {
+   "id": "smxg4snbn07yroq",
    "type": "text",
    "name": "Heading/H2",
    "description": "",
@@ -1456,8 +1610,8 @@
     "textDecoration": "none"
    }
   },
-  "smxfu4ytx076bkn": {
-   "id": "smxfu4ytx076bkn",
+  "smxg4snbn07yssz": {
+   "id": "smxg4snbn07yssz",
    "type": "text",
    "name": "Body/Regular",
    "description": "",
@@ -1479,8 +1633,8 @@
     "textDecoration": "none"
    }
   },
-  "smxfu4ytx076c4e": {
-   "id": "smxfu4ytx076c4e",
+  "smxg4snbn07ytlr": {
+   "id": "smxg4snbn07ytlr",
    "type": "effect",
    "name": "Shadow/Card",
    "description": "",
@@ -1497,8 +1651,8 @@
     }
    ]
   },
-  "smxfu4ytx076dl4": {
-   "id": "smxfu4ytx076dl4",
+  "smxg4snbn07yu1o": {
+   "id": "smxg4snbn07yu1o",
    "type": "grid",
    "name": "Grid/12 columns",
    "description": "",
@@ -1518,101 +1672,101 @@
  "variables": {
   "collections": [
    {
-    "id": "cmxfu4ytx076gu0",
+    "id": "cmxg4snbn07yx2k",
     "name": "Theme",
     "modes": [
      {
-      "id": "mmxfu4ytx076ejf",
+      "id": "mmxg4snbn07yvri",
       "name": "Light"
      },
      {
-      "id": "mmxfu4ytx076f7t",
+      "id": "mmxg4snbn07ywqz",
       "name": "Dark"
      }
     ],
-    "defaultModeId": "mmxfu4ytx076ejf"
+    "defaultModeId": "mmxg4snbn07yvri"
    },
    {
-    "id": "cmxfu4ytx076o8h",
+    "id": "cmxg4snbn07z5r2",
     "name": "Spacing",
     "modes": [
      {
-      "id": "mmxfu4ytx076mu6",
+      "id": "mmxg4snbn07z399",
       "name": "Mobile"
      },
      {
-      "id": "mmxfu4ytx076n5n",
+      "id": "mmxg4snbn07z4ww",
       "name": "Desktop"
      }
     ],
-    "defaultModeId": "mmxfu4ytx076mu6"
+    "defaultModeId": "mmxg4snbn07z399"
    }
   ],
   "vars": {
-   "vmxfu4ytx076hru": {
-    "id": "vmxfu4ytx076hru",
+   "vmxg4snbn07yyg2": {
+    "id": "vmxg4snbn07yyg2",
     "name": "color/background",
-    "collectionId": "cmxfu4ytx076gu0",
+    "collectionId": "cmxg4snbn07yx2k",
     "type": "color",
     "description": "",
     "values": {
-     "mmxfu4ytx076ejf": "#FFFFFF",
-     "mmxfu4ytx076f7t": "#121212"
+     "mmxg4snbn07yvri": "#FFFFFF",
+     "mmxg4snbn07ywqz": "#121212"
     }
    },
-   "vmxfu4ytx076i6h": {
-    "id": "vmxfu4ytx076i6h",
+   "vmxg4snbn07yzdy": {
+    "id": "vmxg4snbn07yzdy",
     "name": "color/foreground",
-    "collectionId": "cmxfu4ytx076gu0",
+    "collectionId": "cmxg4snbn07yx2k",
     "type": "color",
     "description": "",
     "values": {
-     "mmxfu4ytx076ejf": "#1E1E1E",
-     "mmxfu4ytx076f7t": "#F2F2F2"
+     "mmxg4snbn07yvri": "#1E1E1E",
+     "mmxg4snbn07ywqz": "#F2F2F2"
     }
    },
-   "vmxfu4ytx076jw4": {
-    "id": "vmxfu4ytx076jw4",
+   "vmxg4snbn07z04t": {
+    "id": "vmxg4snbn07z04t",
     "name": "color/primary",
-    "collectionId": "cmxfu4ytx076gu0",
+    "collectionId": "cmxg4snbn07yx2k",
     "type": "color",
     "description": "",
     "values": {
-     "mmxfu4ytx076ejf": "#8A5A2B",
-     "mmxfu4ytx076f7t": "#8A5A2B"
+     "mmxg4snbn07yvri": "#8A5A2B",
+     "mmxg4snbn07ywqz": "#8A5A2B"
     }
    },
-   "vmxfu4ytx076k88": {
-    "id": "vmxfu4ytx076k88",
+   "vmxg4snbn07z17s": {
+    "id": "vmxg4snbn07z17s",
     "name": "radius/card",
-    "collectionId": "cmxfu4ytx076gu0",
+    "collectionId": "cmxg4snbn07yx2k",
     "type": "number",
     "description": "",
     "values": {
-     "mmxfu4ytx076ejf": 16,
-     "mmxfu4ytx076f7t": 16
+     "mmxg4snbn07yvri": 16,
+     "mmxg4snbn07ywqz": 16
     }
    },
-   "vmxfu4ytx076l2e": {
-    "id": "vmxfu4ytx076l2e",
+   "vmxg4snbn07z23h": {
+    "id": "vmxg4snbn07z23h",
     "name": "spacing/medium",
-    "collectionId": "cmxfu4ytx076gu0",
+    "collectionId": "cmxg4snbn07yx2k",
     "type": "number",
     "description": "",
     "values": {
-     "mmxfu4ytx076ejf": 16,
-     "mmxfu4ytx076f7t": 16
+     "mmxg4snbn07yvri": 16,
+     "mmxg4snbn07ywqz": 16
     }
    },
-   "vmxfu4ytx076piw": {
-    "id": "vmxfu4ytx076piw",
+   "vmxg4snbn07z65p": {
+    "id": "vmxg4snbn07z65p",
     "name": "space/page",
-    "collectionId": "cmxfu4ytx076o8h",
+    "collectionId": "cmxg4snbn07z5r2",
     "type": "number",
     "description": "",
     "values": {
-     "mmxfu4ytx076mu6": 16,
-     "mmxfu4ytx076n5n": 80
+     "mmxg4snbn07z399": 16,
+     "mmxg4snbn07z4ww": 80
     }
    }
   }
@@ -1621,7 +1775,7 @@
  "versions": [],
  "libraries": [],
  "meta": {
-  "created": "2026-12-09T07:57:20.085Z",
-  "modified": "2026-12-09T07:57:20.085Z"
+  "created": "2026-12-09T12:55:41.074Z",
+  "modified": "2026-12-09T12:55:41.075Z"
  }
 }

@@ -1,16 +1,16 @@
 {
  "format": "myappdesigner",
  "version": 1,
- "id": "dmxfu4yg603udsf",
+ "id": "dmxg4sn42049p5k",
  "name": "태블릿 앱",
  "pages": [
   {
-   "id": "pmxfu4yg603ufav",
+   "id": "pmxg4sn42049rjf",
    "name": "화면",
    "background": "#F5F5F5",
    "children": [
     {
-     "id": "mxfu4yg603v3h1",
+     "id": "mxg4sn4204af68",
      "type": "FRAME",
      "name": "읽기",
      "x": 0,
@@ -62,7 +62,7 @@
      "layoutGrids": [],
      "children": [
       {
-       "id": "mxfu4yg603ujgq",
+       "id": "mxg4sn42049vgu",
        "type": "FRAME",
        "name": "Status bar",
        "x": 0,
@@ -107,7 +107,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfu4yg603ugfr",
+         "id": "mxg4sn42049s72",
          "type": "TEXT",
          "name": "Time",
          "x": 24,
@@ -166,7 +166,7 @@
          "spans": []
         },
         {
-         "id": "mxfu4yg603uh1g",
+         "id": "mxg4sn42049t3y",
          "type": "RECTANGLE",
          "name": "Battery",
          "x": 788,
@@ -204,7 +204,7 @@
          "cornerRadius": 3
         },
         {
-         "id": "mxfu4yg603ui5q",
+         "id": "mxg4sn42049uof",
          "type": "RECTANGLE",
          "name": "Signal",
          "x": 754,
@@ -244,7 +244,7 @@
        ]
       },
       {
-       "id": "mxfu4yg603ukvw",
+       "id": "mxg4sn42049w04",
        "type": "TEXT",
        "name": "서재",
        "x": 40,
@@ -303,7 +303,7 @@
        "spans": []
       },
       {
-       "id": "mxfu4yg603un2z",
+       "id": "mxg4sn42049z3s",
        "type": "FRAME",
        "name": "Book 1",
        "x": 40,
@@ -348,7 +348,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfu4yg603ulkm",
+         "id": "mxg4sn42049xut",
          "type": "RECTANGLE",
          "name": "Cover",
          "x": 0,
@@ -398,7 +398,7 @@
          "cornerRadius": 12
         },
         {
-         "id": "mxfu4yg603um60",
+         "id": "mxg4sn42049y6y",
          "type": "TEXT",
          "name": "책 1",
          "x": 0,
@@ -459,7 +459,7 @@
        ]
       },
       {
-       "id": "mxfu4yg603uqkz",
+       "id": "mxg4sn4204a2ls",
        "type": "FRAME",
        "name": "Book 2",
        "x": 296,
@@ -504,7 +504,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfu4yg603uo3p",
+         "id": "mxg4sn4204a0qr",
          "type": "RECTANGLE",
          "name": "Cover",
          "x": 0,
@@ -554,7 +554,7 @@
          "cornerRadius": 12
         },
         {
-         "id": "mxfu4yg603upi0",
+         "id": "mxg4sn4204a1cb",
          "type": "TEXT",
          "name": "책 2",
          "x": 0,
@@ -615,7 +615,7 @@
        ]
       },
       {
-       "id": "mxfu4yg603ut90",
+       "id": "mxg4sn4204a5ow",
        "type": "FRAME",
        "name": "Book 3",
        "x": 552,
@@ -660,7 +660,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfu4yg603urvr",
+         "id": "mxg4sn4204a3d5",
          "type": "RECTANGLE",
          "name": "Cover",
          "x": 0,
@@ -710,7 +710,7 @@
          "cornerRadius": 12
         },
         {
-         "id": "mxfu4yg603us8d",
+         "id": "mxg4sn4204a4yt",
          "type": "TEXT",
          "name": "책 3",
          "x": 0,
@@ -771,7 +771,7 @@
        ]
       },
       {
-       "id": "mxfu4yg603uwm8",
+       "id": "mxg4sn4204a8ik",
        "type": "FRAME",
        "name": "Book 4",
        "x": 40,
@@ -816,7 +816,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfu4yg603uun7",
+         "id": "mxg4sn4204a6gc",
          "type": "RECTANGLE",
          "name": "Cover",
          "x": 0,
@@ -866,7 +866,7 @@
          "cornerRadius": 12
         },
         {
-         "id": "mxfu4yg603uvfv",
+         "id": "mxg4sn4204a7d5",
          "type": "TEXT",
          "name": "책 4",
          "x": 0,
@@ -927,7 +927,7 @@
        ]
       },
       {
-       "id": "mxfu4yg603uzeq",
+       "id": "mxg4sn4204abss",
        "type": "FRAME",
        "name": "Book 5",
        "x": 296,
@@ -972,7 +972,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfu4yg603uxfp",
+         "id": "mxg4sn4204a9ll",
          "type": "RECTANGLE",
          "name": "Cover",
          "x": 0,
@@ -1022,7 +1022,7 @@
          "cornerRadius": 12
         },
         {
-         "id": "mxfu4yg603uycw",
+         "id": "mxg4sn4204aaf8",
          "type": "TEXT",
          "name": "책 5",
          "x": 0,
@@ -1083,7 +1083,7 @@
        ]
       },
       {
-       "id": "mxfu4yg603v29y",
+       "id": "mxg4sn4204aeak",
        "type": "FRAME",
        "name": "Book 6",
        "x": 552,
@@ -1128,7 +1128,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfu4yg603v0g2",
+         "id": "mxg4sn4204acjq",
          "type": "RECTANGLE",
          "name": "Cover",
          "x": 0,
@@ -1178,7 +1178,7 @@
          "cornerRadius": 12
         },
         {
-         "id": "mxfu4yg603v15i",
+         "id": "mxg4sn4204advh",
          "type": "TEXT",
          "name": "책 6",
          "x": 0,
@@ -1259,8 +1259,8 @@
  "versions": [],
  "libraries": [],
  "meta": {
-  "created": "2026-12-09T07:57:19.590Z",
-  "modified": "2026-12-09T07:57:19.591Z",
+  "created": "2026-12-09T12:55:40.802Z",
+  "modified": "2026-12-09T12:55:40.802Z",
   "template": true
  }
 }

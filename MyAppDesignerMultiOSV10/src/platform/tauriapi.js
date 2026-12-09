@@ -17,6 +17,7 @@ export const listen = (event, handler) => api('event').listen(event, handler);
 export const emitTo = (target, event, payload) => api('event').emitTo(target, event, payload);
 export const getCurrentWindow = () => api('window').getCurrentWindow();
 export const getCurrentWebview = () => api('webview').getCurrentWebview();
+export const getCurrentWebviewWindow = () => api('webviewWindow').getCurrentWebviewWindow();
 export const openDialog = (options) => api('dialog').open(options);
 export const saveDialog = (options) => api('dialog').save(options);
 

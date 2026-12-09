@@ -10,7 +10,7 @@
 // Opening parameters go through localStorage (`myappdesigner.popup.<kind>`), which
 // every window of the app shares. Popups answer with messages:
 //   { kind, type: 'result' | 'action' | 'ready' | 'place' | 'close' | 'hide' | 'drag', data }
-import { emitTo, invoke, isDesktop, listen } from './native.js';
+import { emitTo, invoke, isDesktop, listen, listenHere } from './native.js';
 import { playPopup } from '../ui/transition.js';
 
 /** Logical size of each popup, measured to fit its content (Korean and English, full lists) without scrolling
@@ -73,7 +73,8 @@ export class PopupHost {
 
   async init() {
     if (isDesktop()) {
-      await listen('popup-message', (message) => this.receive(message, false));
+      // What the popups send to this window only: the messages it sends to its popups are not its own answers.
+      await listenHere('popup-message', (message) => this.receive(message, false));
       await listen('popup-hidden', (kind) => { if (!this.reopenedSinceResult(kind)) this.settle(kind, null); });
     }
     window.addEventListener('message', (event) => {

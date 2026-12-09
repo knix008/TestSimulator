@@ -1,16 +1,16 @@
 {
  "format": "myappdesigner",
  "version": 1,
- "id": "dmxfu4yh4043kat",
+ "id": "dmxg4sn5204j9j6",
  "name": "Fitness tracker",
  "pages": [
   {
-   "id": "pmxfu4yh4043ma6",
+   "id": "pmxg4sn5204jb09",
    "name": "Screens",
    "background": "#F5F5F5",
    "children": [
     {
-     "id": "mxfu4yh40447ii",
+     "id": "mxg4sn5204jwk4",
      "type": "FRAME",
      "name": "Today",
      "x": 0,
@@ -44,7 +44,29 @@
       "v": "top"
      },
      "exports": [],
-     "interactions": [],
+     "interactions": [
+      {
+       "id": "imxg4sn5304l1yk",
+       "trigger": {
+        "type": "swipeLeft",
+        "delay": 0,
+        "key": ""
+       },
+       "actions": [
+        {
+         "type": "navigate",
+         "destinationId": "mxg4sn5204k78k",
+         "transition": {
+          "type": "push",
+          "direction": "left",
+          "easing": "easeOut",
+          "duration": 300
+         },
+         "resetScroll": true
+        }
+       ]
+      }
+     ],
      "clipsContent": true,
      "cornerRadius": 0,
      "layoutMode": "none",
@@ -62,7 +84,7 @@
      "layoutGrids": [],
      "children": [
       {
-       "id": "mxfu4yh4043qha",
+       "id": "mxg4sn5204jfiz",
        "type": "COMPONENT",
        "name": "Status bar",
        "x": 0,
@@ -107,7 +129,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfu4yh4043n6c",
+         "id": "mxg4sn5204jckm",
          "type": "TEXT",
          "name": "Time",
          "x": 24,
@@ -166,7 +188,7 @@
          "spans": []
         },
         {
-         "id": "mxfu4yh4043ob1",
+         "id": "mxg4sn5204jdl8",
          "type": "RECTANGLE",
          "name": "Battery",
          "x": 347,
@@ -204,7 +226,7 @@
          "cornerRadius": 3
         },
         {
-         "id": "mxfu4yh4043p3b",
+         "id": "mxg4sn5204jeoq",
          "type": "RECTANGLE",
          "name": "Signal",
          "x": 313,
@@ -246,7 +268,7 @@
        "propertyDefs": {}
       },
       {
-       "id": "mxfu4yh4043rum",
+       "id": "mxg4sn5204jgwe",
        "type": "TEXT",
        "name": "Activity",
        "x": 24,
@@ -305,7 +327,7 @@
        "spans": []
       },
       {
-       "id": "mxfu4yh4043sns",
+       "id": "mxg4sn5204jh9b",
        "type": "ELLIPSE",
        "name": "Move",
        "x": 66,
@@ -347,7 +369,7 @@
        }
       },
       {
-       "id": "mxfu4yh4043tls",
+       "id": "mxg4sn5204jina",
        "type": "ELLIPSE",
        "name": "Exercise",
        "x": 96,
@@ -389,7 +411,7 @@
        }
       },
       {
-       "id": "mxfu4yh4043usk",
+       "id": "mxg4sn5204jjba",
        "type": "ELLIPSE",
        "name": "Stand",
        "x": 126,
@@ -431,7 +453,7 @@
        }
       },
       {
-       "id": "mxfu4yh4043yny",
+       "id": "mxg4sn5204jnhs",
        "type": "FRAME",
        "name": "Walk",
        "x": 24,
@@ -465,7 +487,29 @@
         "v": "top"
        },
        "exports": [],
-       "interactions": [],
+       "interactions": [
+        {
+         "id": "imxg4sn5304kzxn",
+         "trigger": {
+          "type": "click",
+          "delay": 0,
+          "key": ""
+         },
+         "actions": [
+          {
+           "type": "navigate",
+           "destinationId": "mxg4sn5204k78k",
+           "transition": {
+            "type": "dissolve",
+            "direction": "left",
+            "easing": "easeOut",
+            "duration": 200
+           },
+           "resetScroll": true
+          }
+         ]
+        }
+       ],
        "clipsContent": true,
        "cornerRadius": 16,
        "layoutMode": "horizontal",
@@ -483,7 +527,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfu4yh4043vna",
+         "id": "mxg4sn5204jkka",
          "type": "RECTANGLE",
          "name": "Badge",
          "x": 0,
@@ -520,11 +564,11 @@
          "interactions": [],
          "cornerRadius": 12,
          "styleIds": {
-          "fill": "smxfu4yh4044nfm"
+          "fill": "smxg4sn5304kc00"
          }
         },
         {
-         "id": "mxfu4yh4043wca",
+         "id": "mxg4sn5204jlu0",
          "type": "TEXT",
          "name": "Walk",
          "x": 0,
@@ -583,7 +627,7 @@
          "spans": []
         },
         {
-         "id": "mxfu4yh4043xhv",
+         "id": "mxg4sn5204jmjq",
          "type": "TEXT",
          "name": "5.2 km",
          "x": 0,
@@ -646,7 +690,7 @@
        "layoutSizingV": "fixed"
       },
       {
-       "id": "mxfu4yh404426b",
+       "id": "mxg4sn5204jrq7",
        "type": "FRAME",
        "name": "Run",
        "x": 24,
@@ -682,7 +726,7 @@
        "exports": [],
        "interactions": [
         {
-         "id": "imxfu4yh4044juk",
+         "id": "imxg4sn5204k8hl",
          "trigger": {
           "type": "click",
           "delay": 0,
@@ -691,7 +735,7 @@
          "actions": [
           {
            "type": "navigate",
-           "destinationId": "mxfu4yh4044ihn",
+           "destinationId": "mxg4sn5204k78k",
            "transition": {
             "type": "smartAnimate",
             "direction": "left",
@@ -720,7 +764,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfu4yh4043z89",
+         "id": "mxg4sn5204jods",
          "type": "RECTANGLE",
          "name": "Badge",
          "x": 0,
@@ -757,11 +801,11 @@
          "interactions": [],
          "cornerRadius": 12,
          "styleIds": {
-          "fill": "smxfu4yh4044mfw"
+          "fill": "smxg4sn5304kbi2"
          }
         },
         {
-         "id": "mxfu4yh40440x0",
+         "id": "mxg4sn5204jpyn",
          "type": "TEXT",
          "name": "Run",
          "x": 0,
@@ -820,7 +864,7 @@
          "spans": []
         },
         {
-         "id": "mxfu4yh404413f",
+         "id": "mxg4sn5204jqh3",
          "type": "TEXT",
          "name": "3.1 km",
          "x": 0,
@@ -883,7 +927,7 @@
        "layoutSizingV": "fixed"
       },
       {
-       "id": "mxfu4yh40446rq",
+       "id": "mxg4sn5204jvyx",
        "type": "FRAME",
        "name": "Yoga",
        "x": 24,
@@ -917,7 +961,29 @@
         "v": "top"
        },
        "exports": [],
-       "interactions": [],
+       "interactions": [
+        {
+         "id": "imxg4sn5304l059",
+         "trigger": {
+          "type": "click",
+          "delay": 0,
+          "key": ""
+         },
+         "actions": [
+          {
+           "type": "navigate",
+           "destinationId": "mxg4sn5204k78k",
+           "transition": {
+            "type": "dissolve",
+            "direction": "left",
+            "easing": "easeOut",
+            "duration": 200
+           },
+           "resetScroll": true
+          }
+         ]
+        }
+       ],
        "clipsContent": true,
        "cornerRadius": 16,
        "layoutMode": "horizontal",
@@ -935,7 +1001,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfu4yh4044372",
+         "id": "mxg4sn5204js66",
          "type": "RECTANGLE",
          "name": "Badge",
          "x": 0,
@@ -973,7 +1039,7 @@
          "cornerRadius": 12
         },
         {
-         "id": "mxfu4yh40444j1",
+         "id": "mxg4sn5204jtbt",
          "type": "TEXT",
          "name": "Yoga",
          "x": 0,
@@ -1032,7 +1098,7 @@
          "spans": []
         },
         {
-         "id": "mxfu4yh404451v",
+         "id": "mxg4sn5204ju7a",
          "type": "TEXT",
          "name": "30 min",
          "x": 0,
@@ -1097,7 +1163,7 @@
      ]
     },
     {
-     "id": "mxfu4yh4044ihn",
+     "id": "mxg4sn5204k78k",
      "type": "FRAME",
      "name": "Run",
      "x": 473,
@@ -1131,7 +1197,29 @@
       "v": "top"
      },
      "exports": [],
-     "interactions": [],
+     "interactions": [
+      {
+       "id": "imxg4sn5304l3ec",
+       "trigger": {
+        "type": "swipeRight",
+        "delay": 0,
+        "key": ""
+       },
+       "actions": [
+        {
+         "type": "back",
+         "destinationId": null,
+         "transition": {
+          "type": "push",
+          "direction": "right",
+          "easing": "easeOut",
+          "duration": 300
+         },
+         "resetScroll": true
+        }
+       ]
+      }
+     ],
      "clipsContent": true,
      "cornerRadius": 0,
      "layoutMode": "none",
@@ -1149,7 +1237,7 @@
      "layoutGrids": [],
      "children": [
       {
-       "id": "mxfu4yh4045927",
+       "id": "mxg4sn5304ky04",
        "type": "INSTANCE",
        "name": "Status bar",
        "x": 0,
@@ -1176,13 +1264,35 @@
         "v": "top"
        },
        "exports": [],
-       "interactions": [],
-       "mainId": "mxfu4yh4043qha",
+       "interactions": [
+        {
+         "id": "imxg4sn5304l2rk",
+         "trigger": {
+          "type": "click",
+          "delay": 0,
+          "key": ""
+         },
+         "actions": [
+          {
+           "type": "navigate",
+           "destinationId": "mxg4sn5204jwk4",
+           "transition": {
+            "type": "moveIn",
+            "direction": "left",
+            "easing": "easeOut",
+            "duration": 300
+           },
+           "resetScroll": true
+          }
+         ]
+        }
+       ],
+       "mainId": "mxg4sn5204jfiz",
        "overrides": {},
        "propValues": {}
       },
       {
-       "id": "mxfu4yh4044fqh",
+       "id": "mxg4sn5204k4vo",
        "type": "FRAME",
        "name": "Back",
        "x": 16,
@@ -1218,7 +1328,7 @@
        "exports": [],
        "interactions": [
         {
-         "id": "imxfu4yh4044k3i",
+         "id": "imxg4sn5204k9vp",
          "trigger": {
           "type": "click",
           "delay": 0,
@@ -1256,7 +1366,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfu4yh4044egp",
+         "id": "mxg4sn5204k311",
          "type": "FRAME",
          "name": "Icon",
          "x": 8,
@@ -1301,7 +1411,7 @@
          "layoutGrids": [],
          "children": [
           {
-           "id": "mxfu4yh4044czo",
+           "id": "mxg4sn5204k16j",
            "type": "RECTANGLE",
            "name": "Shape",
            "x": 2.88,
@@ -1339,7 +1449,7 @@
            "cornerRadius": 5.28
           },
           {
-           "id": "mxfu4yh4044d4p",
+           "id": "mxg4sn5204k2w4",
            "type": "ELLIPSE",
            "name": "Dot",
            "x": 9.120000000000001,
@@ -1385,7 +1495,7 @@
        ]
       },
       {
-       "id": "mxfu4yh4044gyb",
+       "id": "mxg4sn5204k5ty",
        "type": "TEXT",
        "name": "3.1 km",
        "x": 24,
@@ -1444,7 +1554,7 @@
        "spans": []
       },
       {
-       "id": "mxfu4yh4044hlw",
+       "id": "mxg4sn5204k6tj",
        "type": "RECTANGLE",
        "name": "Map",
        "x": 24,
@@ -1498,9 +1608,9 @@
    ],
    "flows": [
     {
-     "id": "fmxfu4yh4044ljz",
+     "id": "fmxg4sn5204ka75",
      "name": "Workout",
-     "startId": "mxfu4yh40447ii",
+     "startId": "mxg4sn5204jwk4",
      "description": ""
     }
    ],
@@ -1513,8 +1623,8 @@
  ],
  "images": {},
  "styles": {
-  "smxfu4yh4044mfw": {
-   "id": "smxfu4yh4044mfw",
+  "smxg4sn5304kbi2": {
+   "id": "smxg4sn5304kbi2",
    "type": "paint",
    "name": "Brand/Primary",
    "description": "",
@@ -1527,8 +1637,8 @@
     }
    ]
   },
-  "smxfu4yh4044nfm": {
-   "id": "smxfu4yh4044nfm",
+  "smxg4sn5304kc00": {
+   "id": "smxg4sn5304kc00",
    "type": "paint",
    "name": "Brand/Accent",
    "description": "",
@@ -1541,8 +1651,8 @@
     }
    ]
   },
-  "smxfu4yh4044ork": {
-   "id": "smxfu4yh4044ork",
+  "smxg4sn5304kdpw": {
+   "id": "smxg4sn5304kdpw",
    "type": "paint",
    "name": "Text/Primary",
    "description": "",
@@ -1555,8 +1665,8 @@
     }
    ]
   },
-  "smxfu4yh4044p8b": {
-   "id": "smxfu4yh4044p8b",
+  "smxg4sn5304keso": {
+   "id": "smxg4sn5304keso",
    "type": "paint",
    "name": "Text/Secondary",
    "description": "",
@@ -1569,8 +1679,8 @@
     }
    ]
   },
-  "smxfu4yh4044q0d": {
-   "id": "smxfu4yh4044q0d",
+  "smxg4sn5304kfsd": {
+   "id": "smxg4sn5304kfsd",
    "type": "paint",
    "name": "Surface/Background",
    "description": "",
@@ -1583,8 +1693,8 @@
     }
    ]
   },
-  "smxfu4yh4044r03": {
-   "id": "smxfu4yh4044r03",
+  "smxg4sn5304kg2p": {
+   "id": "smxg4sn5304kg2p",
    "type": "text",
    "name": "Heading/H1",
    "description": "",
@@ -1606,8 +1716,8 @@
     "textDecoration": "none"
    }
   },
-  "smxfu4yh4044syd": {
-   "id": "smxfu4yh4044syd",
+  "smxg4sn5304khjr": {
+   "id": "smxg4sn5304khjr",
    "type": "text",
    "name": "Heading/H2",
    "description": "",
@@ -1629,8 +1739,8 @@
     "textDecoration": "none"
    }
   },
-  "smxfu4yh4044tyi": {
-   "id": "smxfu4yh4044tyi",
+  "smxg4sn5304kizp": {
+   "id": "smxg4sn5304kizp",
    "type": "text",
    "name": "Body/Regular",
    "description": "",
@@ -1652,8 +1762,8 @@
     "textDecoration": "none"
    }
   },
-  "smxfu4yh4044ulr": {
-   "id": "smxfu4yh4044ulr",
+  "smxg4sn5304kjyl": {
+   "id": "smxg4sn5304kjyl",
    "type": "effect",
    "name": "Shadow/Card",
    "description": "",
@@ -1670,8 +1780,8 @@
     }
    ]
   },
-  "smxfu4yh4044ve3": {
-   "id": "smxfu4yh4044ve3",
+  "smxg4sn5304kk81": {
+   "id": "smxg4sn5304kk81",
    "type": "grid",
    "name": "Grid/12 columns",
    "description": "",
@@ -1691,101 +1801,101 @@
  "variables": {
   "collections": [
    {
-    "id": "cmxfu4yh4044y5b",
+    "id": "cmxg4sn5304kne6",
     "name": "Theme",
     "modes": [
      {
-      "id": "mmxfu4yh4044w5i",
+      "id": "mmxg4sn5304klxb",
       "name": "Light"
      },
      {
-      "id": "mmxfu4yh4044xh0",
+      "id": "mmxg4sn5304kmud",
       "name": "Dark"
      }
     ],
-    "defaultModeId": "mmxfu4yh4044w5i"
+    "defaultModeId": "mmxg4sn5304klxb"
    },
    {
-    "id": "cmxfu4yh404567c",
+    "id": "cmxg4sn5304kvt1",
     "name": "Spacing",
     "modes": [
      {
-      "id": "mmxfu4yh404549j",
+      "id": "mmxg4sn5304kt93",
       "name": "Mobile"
      },
      {
-      "id": "mmxfu4yh404558d",
+      "id": "mmxg4sn5304kueh",
       "name": "Desktop"
      }
     ],
-    "defaultModeId": "mmxfu4yh404549j"
+    "defaultModeId": "mmxg4sn5304kt93"
    }
   ],
   "vars": {
-   "vmxfu4yh4044z4n": {
-    "id": "vmxfu4yh4044z4n",
+   "vmxg4sn5304kobs": {
+    "id": "vmxg4sn5304kobs",
     "name": "color/background",
-    "collectionId": "cmxfu4yh4044y5b",
+    "collectionId": "cmxg4sn5304kne6",
     "type": "color",
     "description": "",
     "values": {
-     "mmxfu4yh4044w5i": "#FFFFFF",
-     "mmxfu4yh4044xh0": "#121212"
+     "mmxg4sn5304klxb": "#FFFFFF",
+     "mmxg4sn5304kmud": "#121212"
     }
    },
-   "vmxfu4yh40450we": {
-    "id": "vmxfu4yh40450we",
+   "vmxg4sn5304kp44": {
+    "id": "vmxg4sn5304kp44",
     "name": "color/foreground",
-    "collectionId": "cmxfu4yh4044y5b",
+    "collectionId": "cmxg4sn5304kne6",
     "type": "color",
     "description": "",
     "values": {
-     "mmxfu4yh4044w5i": "#1E1E1E",
-     "mmxfu4yh4044xh0": "#F2F2F2"
+     "mmxg4sn5304klxb": "#1E1E1E",
+     "mmxg4sn5304kmud": "#F2F2F2"
     }
    },
-   "vmxfu4yh40451vw": {
-    "id": "vmxfu4yh40451vw",
+   "vmxg4sn5304kqro": {
+    "id": "vmxg4sn5304kqro",
     "name": "color/primary",
-    "collectionId": "cmxfu4yh4044y5b",
+    "collectionId": "cmxg4sn5304kne6",
     "type": "color",
     "description": "",
     "values": {
-     "mmxfu4yh4044w5i": "#E2459A",
-     "mmxfu4yh4044xh0": "#E2459A"
+     "mmxg4sn5304klxb": "#E2459A",
+     "mmxg4sn5304kmud": "#E2459A"
     }
    },
-   "vmxfu4yh404529m": {
-    "id": "vmxfu4yh404529m",
+   "vmxg4sn5304kryh": {
+    "id": "vmxg4sn5304kryh",
     "name": "radius/card",
-    "collectionId": "cmxfu4yh4044y5b",
+    "collectionId": "cmxg4sn5304kne6",
     "type": "number",
     "description": "",
     "values": {
-     "mmxfu4yh4044w5i": 16,
-     "mmxfu4yh4044xh0": 16
+     "mmxg4sn5304klxb": 16,
+     "mmxg4sn5304kmud": 16
     }
    },
-   "vmxfu4yh404530z": {
-    "id": "vmxfu4yh404530z",
+   "vmxg4sn5304ksvc": {
+    "id": "vmxg4sn5304ksvc",
     "name": "spacing/medium",
-    "collectionId": "cmxfu4yh4044y5b",
+    "collectionId": "cmxg4sn5304kne6",
     "type": "number",
     "description": "",
     "values": {
-     "mmxfu4yh4044w5i": 16,
-     "mmxfu4yh4044xh0": 16
+     "mmxg4sn5304klxb": 16,
+     "mmxg4sn5304kmud": 16
     }
    },
-   "vmxfu4yh40457ry": {
-    "id": "vmxfu4yh40457ry",
+   "vmxg4sn5304kwab": {
+    "id": "vmxg4sn5304kwab",
     "name": "space/page",
-    "collectionId": "cmxfu4yh404567c",
+    "collectionId": "cmxg4sn5304kvt1",
     "type": "number",
     "description": "",
     "values": {
-     "mmxfu4yh404549j": 16,
-     "mmxfu4yh404558d": 80
+     "mmxg4sn5304kt93": 16,
+     "mmxg4sn5304kueh": 80
     }
    }
   }
@@ -1794,7 +1904,7 @@
  "versions": [],
  "libraries": [],
  "meta": {
-  "created": "2026-12-09T07:57:19.624Z",
-  "modified": "2026-12-09T07:57:19.625Z"
+  "created": "2026-12-09T12:55:40.838Z",
+  "modified": "2026-12-09T12:55:40.839Z"
  }
 }

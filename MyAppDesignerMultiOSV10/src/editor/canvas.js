@@ -98,6 +98,8 @@ export class CanvasView {
           <div class="design-labels"></div>
           <textarea class="text-editor" spellcheck="false" hidden></textarea>
         </div>
+        <div class="canvas-sbar canvas-sbar-h" data-sbar="x" hidden><i></i></div>
+        <div class="canvas-sbar canvas-sbar-v" data-sbar="y" hidden><i></i></div>
         <nav class="canvas-breadcrumb" hidden></nav>
         <div class="scale-bar" hidden><span class="scale-bar-zoom"></span><span class="scale-bar-line"><i></i></span><span class="scale-bar-length"></span></div>
       </div>
@@ -132,12 +134,13 @@ export class CanvasView {
       if (e.target.closest('[data-crumb-exit]')) this.leaveGroup();
     });
     this.scaleBar.addEventListener('pointerdown', (e) => this.dragScaleBar(e));
+    for (const bar of this.host.querySelectorAll('[data-sbar]')) bar.addEventListener('pointerdown', (e) => this.scrollbarDown(e, bar.dataset.sbar));
     this.scaleBar.addEventListener('dblclick', (e) => { e.stopPropagation(); this.api.updateSettings?.({ scaleBarPos: null }, { quiet: true }); this.renderScaleBar(); });
     // The red pointer marks on the rulers follow the mouse everywhere (also while dragging or drawing).
     this.onWindowMove = (e) => this.trackPointer(e);
     window.addEventListener('pointermove', this.onWindowMove, true);
     this.viewport.addEventListener('pointerleave', () => { if (!this.dragging && !this.drawing) this.hidePointerMarks(); });
-    this.resizeObserver = new ResizeObserver(() => { this.renderRulers(); this.renderOverlay(); this.renderScaleBar(); });
+    this.resizeObserver = new ResizeObserver(() => { this.renderRulers(); this.renderOverlay(); this.renderScaleBar(); this.renderScrollbars(); });
     this.resizeObserver.observe(this.viewport);
   }
 
@@ -181,7 +184,7 @@ export class CanvasView {
     const at = center ?? { x: r.width / 2, y: r.height / 2 };
     const px = (at.x - c.x) / c.zoom; const py = (at.y - c.y) / c.zoom;
     this.cam = { zoom: z, x: at.x - px * z, y: at.y - py * z };
-    this.render();
+    this.render({ quick: true });
     this.api.zoomChanged?.();
   }
 
@@ -225,17 +228,123 @@ export class CanvasView {
       const { body, defs } = renderPage(this.doc, this.resolved, { measure: this.api.measure, outline: settings.outlineMode, zoom: this.zoom, showHidden: false });
       this.drawn = { body, defs };
       this.drawnZoom = this.zoom;
+      this.svgDrawn = null; // the SVG must take the new drawing
+      this.contentBox = unionBoxes(this.resolved.filter((n) => n.visible !== false).map(visualBox));
     }
     if (this.pendingFit) { this.pendingFit = false; const box = unionBoxes(this.resolved.map(visualBox)); if (box) { this.fitBoxQuiet(box); } }
     const c = this.cam;
     this.viewport.style.backgroundColor = this.page.background ?? '#F5F5F5';
     this.renderGrid();
-    this.svg.innerHTML = `<defs>${this.drawn.defs}</defs><g class="world" transform="matrix(${c.zoom} 0 0 ${c.zoom} ${c.x} ${c.y})">${this.drawn.body}${settings.showLayoutGrids ? this.layoutGridsSvg() : ''}${this.pixelGridSvg()}</g>`;
+    const world = `matrix(${c.zoom} 0 0 ${c.zoom} ${c.x} ${c.y})`;
+    const extra = `${settings.showLayoutGrids ? this.layoutGridsSvg() : ''}${this.pixelGridSvg()}`;
+    // A camera move (pan, zoom) only moves the drawing already there: parsing the whole page again for every
+    // mouse or wheel event made panning, zooming and dragging lag behind the pointer.
+    const worldEl = this.svgDrawn === this.drawn ? this.svg.querySelector(':scope > g.world') : null;
+    if (worldEl) {
+      worldEl.setAttribute('transform', world);
+      const extraEl = worldEl.querySelector(':scope > g.world-extra');
+      if (extraEl && extraEl.dataset.html !== extra) { extraEl.innerHTML = extra; extraEl.dataset.html = extra; }
+    } else {
+      this.svg.innerHTML = `<defs>${this.drawn.defs}</defs><g class="world" transform="${world}">${this.drawn.body}<g class="world-extra">${extra}</g></g>`;
+      const extraEl = this.svg.querySelector(':scope > g.world > g.world-extra');
+      if (extraEl) extraEl.dataset.html = extra;
+      this.svgDrawn = this.drawn;
+    }
+    // Lines' hit areas are drawn for the zoom: after zooming has settled, drawn once more for the new zoom.
+    clearTimeout(this.rezoomTimer);
+    if (this.drawnZoom !== this.zoom) this.rezoomTimer = setTimeout(() => { if (this.tab && this.drawnZoom !== this.zoom && !this.dragging) { this.resolvedRev = null; this.render(); } }, 180);
     this.view.classList.toggle('no-rulers', !settings.showRulers);
     this.renderLabels();
     this.renderOverlay();
     this.renderRulers();
     this.renderScaleBar();
+    this.renderScrollbars();
+  }
+
+  // ───────────────────────── scroll bars
+
+  /**
+   * The scroll range on one axis, in screen pixels: the design (with a margin where it runs out of view)
+   * together with what is in view. null when the whole design is in view on that axis (no scroll bar).
+   */
+  scrollRange(axis) {
+    const box = this.contentBox;
+    const r = this.viewport.getBoundingClientRect();
+    const size = axis === 'x' ? r.width : r.height;
+    if (!box || !(size > 0)) return null;
+    const c = this.cam;
+    const from = (axis === 'x' ? box.x : box.y) * c.zoom + (axis === 'x' ? c.x : c.y);
+    const to = from + (axis === 'x' ? box.width : box.height) * c.zoom;
+    if (from >= -0.5 && to <= size + 0.5) return null;
+    const margin = Math.min(80, size / 4);
+    const lo = from < 0 ? from - margin : 0;
+    const hi = to > size ? to + margin : size;
+    return { lo, hi, size };
+  }
+
+  /** The scroll bars: shown by themselves while part of the design is out of view (zoomed in, panned away). */
+  renderScrollbars() {
+    if (!this.tab) return;
+    const ranges = { x: this.scrollRange('x'), y: this.scrollRange('y') };
+    for (const bar of this.host.querySelectorAll('[data-sbar]')) {
+      const axis = bar.dataset.sbar;
+      const range = ranges[axis];
+      bar.hidden = !range;
+      if (!range) continue;
+      const other = ranges[axis === 'x' ? 'y' : 'x'];
+      // Both shown: each stops short of the corner the other one needs.
+      bar.style[axis === 'x' ? 'right' : 'bottom'] = other ? '12px' : '0px';
+      const track = Math.max(1, range.size - (other ? 12 : 0) - 4);
+      const length = Math.max(24, Math.min(track, (range.size / (range.hi - range.lo)) * track));
+      const at = range.hi - range.lo - range.size > 0 ? (-range.lo / (range.hi - range.lo - range.size)) * (track - length) : 0;
+      const thumb = bar.firstElementChild;
+      thumb.style[axis === 'x' ? 'width' : 'height'] = `${length}px`;
+      thumb.style[axis === 'x' ? 'left' : 'top'] = `${2 + Math.max(0, Math.min(track - length, at))}px`;
+      bar.dataset.track = String(track);
+      bar.dataset.length = String(length);
+    }
+  }
+
+  /** A press on a scroll bar: dragging the thumb scrolls the view; a press beside it pages towards it. */
+  scrollbarDown(event, axis) {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const range = this.scrollRange(axis);
+    if (!range) return;
+    const bar = event.currentTarget;
+    const thumb = bar.firstElementChild;
+    const key = axis === 'x' ? 'x' : 'y';
+    if (event.target !== thumb) {
+      const t = thumb.getBoundingClientRect();
+      const before = axis === 'x' ? event.clientX < t.left : event.clientY < t.top;
+      this.panBy(axis === 'x' ? (before ? 1 : -1) * range.size * 0.8 : 0, axis === 'y' ? (before ? 1 : -1) * range.size * 0.8 : 0);
+      return;
+    }
+    const track = Number(bar.dataset.track) || 1;
+    const length = Number(bar.dataset.length) || 1;
+    const perPixel = (range.hi - range.lo - range.size) / Math.max(1, track - length);
+    const start = { pointer: axis === 'x' ? event.clientX : event.clientY, cam: this.cam[key] };
+    bar.classList.add('dragging');
+    let frame = 0;
+    let last = start.pointer;
+    const move = (e) => {
+      last = axis === 'x' ? e.clientX : e.clientY;
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        this.cam = { ...this.cam, [key]: start.cam - (last - start.pointer) * perPixel };
+        this.render({ quick: true });
+      });
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', move, true);
+      window.removeEventListener('pointerup', up, true);
+      bar.classList.remove('dragging');
+      this.renderRulers();
+    };
+    window.addEventListener('pointermove', move, true);
+    window.addEventListener('pointerup', up, true);
   }
 
   /**
@@ -798,6 +907,15 @@ export class CanvasView {
     let ids = movable.map((n) => n._ref);
     const startBox = unionBoxes(movable.map((n) => n._box));
     let moved = false;
+    // Pointer events come faster than frames: the layers move (and the page is drawn) once a frame, to the
+    // latest pointer place; the release applies what is still waiting first.
+    let waiting = null;
+    let frame = 0;
+    const later = (e) => {
+      waiting = e;
+      if (!frame) frame = requestAnimationFrame(() => { frame = 0; const next = waiting; waiting = null; if (next) move(next); });
+    };
+    const flush = () => { if (frame) cancelAnimationFrame(frame); frame = 0; const next = waiting; waiting = null; if (next) move(next); };
     const move = (e) => {
       const p = this.toPage(e.clientX, e.clientY);
       let dx = p.x - start.x; let dy = p.y - start.y;
@@ -827,8 +945,9 @@ export class CanvasView {
       this.api.liveChange?.();
     };
     const up = (e) => {
-      window.removeEventListener('pointermove', move, true);
+      window.removeEventListener('pointermove', later, true);
       window.removeEventListener('pointerup', up, true);
+      flush();
       this.dragging = null;
       this.guides = [];
       if (!moved) { if (onClick) onClick(); else this.renderOverlay(); return; }
@@ -838,7 +957,7 @@ export class CanvasView {
       this.api.afterChange();
       this.api.select(ids.map((id) => id));
     };
-    window.addEventListener('pointermove', move, true);
+    window.addEventListener('pointermove', later, true);
     window.addEventListener('pointerup', up, true);
   }
 
@@ -1586,8 +1705,12 @@ export class CanvasView {
     event.preventDefault();
     const r = this.viewport.getBoundingClientRect();
     if (event.ctrlKey || event.metaKey) {
+      // Wheel steps come faster than frames: they add up and the canvas is drawn once a frame.
       const factor = Math.exp(-event.deltaY * (event.deltaMode === 1 ? 0.05 : 0.0025));
-      this.zoomTo(this.zoom * factor, { x: event.clientX - r.left, y: event.clientY - r.top });
+      const at = { x: event.clientX - r.left, y: event.clientY - r.top };
+      if (this.wheelZoom) { this.wheelZoom.factor *= factor; this.wheelZoom.at = at; return; }
+      this.wheelZoom = { factor, at };
+      requestAnimationFrame(() => { const z = this.wheelZoom; this.wheelZoom = null; if (z) this.zoomTo(this.zoom * z.factor, z.at); });
       return;
     }
     const k = event.deltaMode === 1 ? 20 : 1;

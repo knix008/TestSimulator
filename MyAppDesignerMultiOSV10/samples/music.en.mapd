@@ -1,16 +1,16 @@
 {
  "format": "myappdesigner",
  "version": 1,
- "id": "dmxfu4yhe048786",
+ "id": "dmxg4sn5g04ob85",
  "name": "Music player",
  "pages": [
   {
-   "id": "pmxfu4yhe0489rr",
+   "id": "pmxg4sn5g04odu5",
    "name": "Screens",
    "background": "#F5F5F5",
    "children": [
     {
-     "id": "mxfu4yhe049p0x",
+     "id": "mxg4sn5g04ptvz",
      "type": "FRAME",
      "name": "Library",
      "x": 0,
@@ -44,7 +44,29 @@
       "v": "top"
      },
      "exports": [],
-     "interactions": [],
+     "interactions": [
+      {
+       "id": "imxg4sn5g04rczf",
+       "trigger": {
+        "type": "swipeLeft",
+        "delay": 0,
+        "key": ""
+       },
+       "actions": [
+        {
+         "type": "navigate",
+         "destinationId": "mxg4sn5g04qe96",
+         "transition": {
+          "type": "push",
+          "direction": "left",
+          "easing": "easeOut",
+          "duration": 300
+         },
+         "resetScroll": true
+        }
+       ]
+      }
+     ],
      "clipsContent": true,
      "cornerRadius": 0,
      "layoutMode": "none",
@@ -62,7 +84,7 @@
      "layoutGrids": [],
      "children": [
       {
-       "id": "mxfu4yhe049o77",
+       "id": "mxg4sn5g04psua",
        "type": "FRAME",
        "name": "Status bar",
        "x": 0,
@@ -107,7 +129,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfu4yhe049lto",
+         "id": "mxg4sn5g04pp5g",
          "type": "TEXT",
          "name": "Time",
          "x": 24,
@@ -166,7 +188,7 @@
          "spans": []
         },
         {
-         "id": "mxfu4yhe049m56",
+         "id": "mxg4sn5g04pqrx",
          "type": "RECTANGLE",
          "name": "Battery",
          "x": 347,
@@ -204,7 +226,7 @@
          "cornerRadius": 3
         },
         {
-         "id": "mxfu4yhe049n63",
+         "id": "mxg4sn5g04pr5l",
          "type": "RECTANGLE",
          "name": "Signal",
          "x": 313,
@@ -244,7 +266,7 @@
        ]
       },
       {
-       "id": "mxfu4yhe048a5s",
+       "id": "mxg4sn5g04oe3x",
        "type": "TEXT",
        "name": "Library",
        "x": 24,
@@ -303,7 +325,7 @@
        "spans": []
       },
       {
-       "id": "mxfu4yhe048fom",
+       "id": "mxg4sn5g04ojtp",
        "type": "FRAME",
        "name": "Featured album",
        "x": 24,
@@ -349,7 +371,29 @@
         "v": "top"
        },
        "exports": [],
-       "interactions": [],
+       "interactions": [
+        {
+         "id": "imxg4sn5g04r7on",
+         "trigger": {
+          "type": "click",
+          "delay": 0,
+          "key": ""
+         },
+         "actions": [
+          {
+           "type": "navigate",
+           "destinationId": "mxg4sn5g04qe96",
+           "transition": {
+            "type": "moveIn",
+            "direction": "left",
+            "easing": "easeOut",
+            "duration": 300
+           },
+           "resetScroll": true
+          }
+         ]
+        }
+       ],
        "clipsContent": true,
        "cornerRadius": 20,
        "layoutMode": "none",
@@ -367,7 +411,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfu4yhe048bdl",
+         "id": "mxg4sn5g04ofm8",
          "type": "TEXT",
          "name": "This week",
          "x": 20,
@@ -426,7 +470,7 @@
          "spans": []
         },
         {
-         "id": "mxfu4yhe048c01",
+         "id": "mxg4sn5g04og04",
          "type": "TEXT",
          "name": "Lumen — Afterglow",
          "x": 20,
@@ -485,7 +529,7 @@
          "spans": []
         },
         {
-         "id": "mxfu4yhe048em8",
+         "id": "mxg4sn5g04oing",
          "type": "FRAME",
          "name": "Play",
          "x": 20,
@@ -519,7 +563,29 @@
           "v": "top"
          },
          "exports": [],
-         "interactions": [],
+         "interactions": [
+          {
+           "id": "imxg4sn5g04r8gh",
+           "trigger": {
+            "type": "click",
+            "delay": 0,
+            "key": ""
+           },
+           "actions": [
+            {
+             "type": "navigate",
+             "destinationId": "mxg4sn5g04qe96",
+             "transition": {
+              "type": "dissolve",
+              "direction": "left",
+              "easing": "easeOut",
+              "duration": 200
+             },
+             "resetScroll": true
+            }
+           ]
+          }
+         ],
          "clipsContent": true,
          "cornerRadius": 8,
          "layoutMode": "horizontal",
@@ -537,7 +603,7 @@
          "layoutGrids": [],
          "children": [
           {
-           "id": "mxfu4yhe048dgv",
+           "id": "mxg4sn5g04ohfs",
            "type": "TEXT",
            "name": "Label",
            "x": 0,
@@ -602,7 +668,7 @@
        ]
       },
       {
-       "id": "mxfu4yhe048gba",
+       "id": "mxg4sn5g04okyh",
        "type": "TEXT",
        "name": "Recently played",
        "x": 24,
@@ -661,7 +727,7 @@
        "spans": []
       },
       {
-       "id": "mxfu4yhe048p6d",
+       "id": "mxg4sn5g04otk3",
        "type": "COMPONENT",
        "name": "Item",
        "x": 24,
@@ -713,7 +779,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfu4yhe048kew",
+         "id": "mxg4sn5g04oofb",
          "type": "FRAME",
          "name": "Mark",
          "x": 0,
@@ -765,7 +831,7 @@
          "layoutGrids": [],
          "children": [
           {
-           "id": "mxfu4yhe048jbd",
+           "id": "mxg4sn5g04on90",
            "type": "FRAME",
            "name": "Icon",
            "x": 8,
@@ -810,7 +876,7 @@
            "layoutGrids": [],
            "children": [
             {
-             "id": "mxfu4yhe048hw3",
+             "id": "mxg4sn5g04olvv",
              "type": "RECTANGLE",
              "name": "Shape",
              "x": 2.88,
@@ -848,7 +914,7 @@
              "cornerRadius": 5.28
             },
             {
-             "id": "mxfu4yhe048iex",
+             "id": "mxg4sn5g04omqx",
              "type": "ELLIPSE",
              "name": "Dot",
              "x": 9.120000000000001,
@@ -893,11 +959,11 @@
           }
          ],
          "styleIds": {
-          "fill": "smxfu4yhe04adgv"
+          "fill": "smxg4sn5g04qhig"
          }
         },
         {
-         "id": "mxfu4yhe048noo",
+         "id": "mxg4sn5g04ordl",
          "type": "FRAME",
          "name": "Texts",
          "x": 0,
@@ -942,7 +1008,7 @@
          "layoutGrids": [],
          "children": [
           {
-           "id": "mxfu4yhe048l0l",
+           "id": "mxg4sn5g04opyz",
            "type": "TEXT",
            "name": "Title",
            "x": 0,
@@ -1001,7 +1067,7 @@
            "spans": []
           },
           {
-           "id": "mxfu4yhe048miv",
+           "id": "mxg4sn5g04oqds",
            "type": "TEXT",
            "name": "Caption",
            "x": 0,
@@ -1059,7 +1125,7 @@
            "maxLines": 0,
            "spans": [],
            "styleIds": {
-            "fill": "smxfu4yhe04agqi"
+            "fill": "smxg4sn5g04qkjq"
            }
           }
          ],
@@ -1067,7 +1133,7 @@
          "layoutSizingV": "fixed"
         },
         {
-         "id": "mxfu4yhe048o0p",
+         "id": "mxg4sn5g04osrc",
          "type": "TEXT",
          "name": "Value",
          "x": 0,
@@ -1132,7 +1198,7 @@
        "propertyDefs": {}
       },
       {
-       "id": "mxfu4yhe04b0d9",
+       "id": "mxg4sn5g04r4qk",
        "type": "INSTANCE",
        "name": "Waves",
        "x": 24,
@@ -1159,10 +1225,32 @@
         "v": "top"
        },
        "exports": [],
-       "interactions": [],
-       "mainId": "mxfu4yhe048p6d",
+       "interactions": [
+        {
+         "id": "imxg4sn5g04r9xq",
+         "trigger": {
+          "type": "click",
+          "delay": 0,
+          "key": ""
+         },
+         "actions": [
+          {
+           "type": "navigate",
+           "destinationId": "mxg4sn5g04qe96",
+           "transition": {
+            "type": "moveIn",
+            "direction": "left",
+            "easing": "easeOut",
+            "duration": 300
+           },
+           "resetScroll": true
+          }
+         ]
+        }
+       ],
+       "mainId": "mxg4sn5g04otk3",
        "overrides": {
-        "mxfu4yhe048kew": {
+        "mxg4sn5g04oofb": {
          "fills": [
           {
            "type": "solid",
@@ -1172,16 +1260,16 @@
           }
          ],
          "styleIds": {
-          "fill": "smxfu4yhe04aexx"
+          "fill": "smxg4sn5g04qig3"
          }
         },
-        "mxfu4yhe048l0l": {
+        "mxg4sn5g04opyz": {
          "characters": "Waves"
         },
-        "mxfu4yhe048miv": {
+        "mxg4sn5g04oqds": {
          "characters": "Coastline"
         },
-        "mxfu4yhe048o0p": {
+        "mxg4sn5g04osrc": {
          "characters": "4:05"
         },
         "": {
@@ -1193,7 +1281,7 @@
        "layoutSizingV": "fixed"
       },
       {
-       "id": "mxfu4yhe04b1j0",
+       "id": "mxg4sn5g04r5ip",
        "type": "INSTANCE",
        "name": "Dawn train",
        "x": 24,
@@ -1220,10 +1308,32 @@
         "v": "top"
        },
        "exports": [],
-       "interactions": [],
-       "mainId": "mxfu4yhe048p6d",
+       "interactions": [
+        {
+         "id": "imxg4sn5g04ra7s",
+         "trigger": {
+          "type": "click",
+          "delay": 0,
+          "key": ""
+         },
+         "actions": [
+          {
+           "type": "navigate",
+           "destinationId": "mxg4sn5g04qe96",
+           "transition": {
+            "type": "moveIn",
+            "direction": "left",
+            "easing": "easeOut",
+            "duration": 300
+           },
+           "resetScroll": true
+          }
+         ]
+        }
+       ],
+       "mainId": "mxg4sn5g04otk3",
        "overrides": {
-        "mxfu4yhe048kew": {
+        "mxg4sn5g04oofb": {
          "fills": [
           {
            "type": "solid",
@@ -1234,13 +1344,13 @@
          ],
          "styleIds": {}
         },
-        "mxfu4yhe048l0l": {
+        "mxg4sn5g04opyz": {
          "characters": "Dawn train"
         },
-        "mxfu4yhe048miv": {
+        "mxg4sn5g04oqds": {
          "characters": "Northbound"
         },
-        "mxfu4yhe048o0p": {
+        "mxg4sn5g04osrc": {
          "characters": "3:18"
         },
         "": {
@@ -1252,7 +1362,7 @@
        "layoutSizingV": "fixed"
       },
       {
-       "id": "mxfu4yhe04b2yr",
+       "id": "mxg4sn5g04r655",
        "type": "INSTANCE",
        "name": "Summer ends",
        "x": 24,
@@ -1279,10 +1389,32 @@
         "v": "top"
        },
        "exports": [],
-       "interactions": [],
-       "mainId": "mxfu4yhe048p6d",
+       "interactions": [
+        {
+         "id": "imxg4sn5g04rb34",
+         "trigger": {
+          "type": "click",
+          "delay": 0,
+          "key": ""
+         },
+         "actions": [
+          {
+           "type": "navigate",
+           "destinationId": "mxg4sn5g04qe96",
+           "transition": {
+            "type": "moveIn",
+            "direction": "left",
+            "easing": "easeOut",
+            "duration": 300
+           },
+           "resetScroll": true
+          }
+         ]
+        }
+       ],
+       "mainId": "mxg4sn5g04otk3",
        "overrides": {
-        "mxfu4yhe048kew": {
+        "mxg4sn5g04oofb": {
          "fills": [
           {
            "type": "solid",
@@ -1293,10 +1425,10 @@
          ],
          "styleIds": {}
         },
-        "mxfu4yhe048l0l": {
+        "mxg4sn5g04opyz": {
          "characters": "Summer ends"
         },
-        "mxfu4yhe048o0p": {
+        "mxg4sn5g04osrc": {
          "characters": "2:57"
         },
         "": {
@@ -1308,7 +1440,7 @@
        "layoutSizingV": "fixed"
       },
       {
-       "id": "mxfu4yhe049kba",
+       "id": "mxg4sn5g04pokc",
        "type": "FRAME",
        "name": "Mini player",
        "x": 12,
@@ -1344,7 +1476,7 @@
        "exports": [],
        "interactions": [
         {
-         "id": "imxfu4yhe04ab79",
+         "id": "imxg4sn5g04qfdm",
          "trigger": {
           "type": "click",
           "delay": 0,
@@ -1353,7 +1485,7 @@
          "actions": [
           {
            "type": "navigate",
-           "destinationId": "mxfu4yhe04aais",
+           "destinationId": "mxg4sn5g04qe96",
            "transition": {
             "type": "moveIn",
             "direction": "up",
@@ -1382,7 +1514,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfu4yhe049h46",
+         "id": "mxg4sn5g04ply1",
          "type": "RECTANGLE",
          "name": "Cover",
          "x": 10,
@@ -1432,7 +1564,7 @@
          "cornerRadius": 8
         },
         {
-         "id": "mxfu4yhe049iea",
+         "id": "mxg4sn5g04pmy8",
          "type": "TEXT",
          "name": "Night walk",
          "x": 66,
@@ -1491,7 +1623,7 @@
          "spans": []
         },
         {
-         "id": "mxfu4yhe049joy",
+         "id": "mxg4sn5g04pn77",
          "type": "ELLIPSE",
          "name": "Play",
          "x": 317,
@@ -1537,7 +1669,7 @@
      ]
     },
     {
-     "id": "mxfu4yhe04aais",
+     "id": "mxg4sn5g04qe96",
      "type": "FRAME",
      "name": "Now playing",
      "x": 473,
@@ -1571,7 +1703,29 @@
       "v": "top"
      },
      "exports": [],
-     "interactions": [],
+     "interactions": [
+      {
+       "id": "imxg4sn5g04rdb6",
+       "trigger": {
+        "type": "swipeRight",
+        "delay": 0,
+        "key": ""
+       },
+       "actions": [
+        {
+         "type": "back",
+         "destinationId": null,
+         "transition": {
+          "type": "push",
+          "direction": "right",
+          "easing": "easeOut",
+          "duration": 300
+         },
+         "resetScroll": true
+        }
+       ]
+      }
+     ],
      "clipsContent": true,
      "cornerRadius": 0,
      "layoutMode": "none",
@@ -1589,7 +1743,7 @@
      "layoutGrids": [],
      "children": [
       {
-       "id": "mxfu4yhe04a9tj",
+       "id": "mxg4sn5g04qd6q",
        "type": "FRAME",
        "name": "Status bar",
        "x": 0,
@@ -1634,7 +1788,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfu4yhe04a63c",
+         "id": "mxg4sn5g04qab0",
          "type": "TEXT",
          "name": "Time",
          "x": 24,
@@ -1693,7 +1847,7 @@
          "spans": []
         },
         {
-         "id": "mxfu4yhe04a75n",
+         "id": "mxg4sn5g04qbh4",
          "type": "RECTANGLE",
          "name": "Battery",
          "x": 347,
@@ -1731,7 +1885,7 @@
          "cornerRadius": 3
         },
         {
-         "id": "mxfu4yhe04a8em",
+         "id": "mxg4sn5g04qcfp",
          "type": "RECTANGLE",
          "name": "Signal",
          "x": 313,
@@ -1771,7 +1925,7 @@
        ]
       },
       {
-       "id": "mxfu4yhe049tnz",
+       "id": "mxg4sn5g04pxhv",
        "type": "FRAME",
        "name": "Back",
        "x": 16,
@@ -1807,7 +1961,7 @@
        "exports": [],
        "interactions": [
         {
-         "id": "imxfu4yhe049uy5",
+         "id": "imxg4sn5g04pylt",
          "trigger": {
           "type": "click",
           "delay": 0,
@@ -1845,7 +1999,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfu4yhe049s3e",
+         "id": "mxg4sn5g04pw71",
          "type": "FRAME",
          "name": "Icon",
          "x": 8,
@@ -1890,7 +2044,7 @@
          "layoutGrids": [],
          "children": [
           {
-           "id": "mxfu4yhe049qyg",
+           "id": "mxg4sn5g04pu2e",
            "type": "RECTANGLE",
            "name": "Shape",
            "x": 2.88,
@@ -1928,7 +2082,7 @@
            "cornerRadius": 5.28
           },
           {
-           "id": "mxfu4yhe049rkm",
+           "id": "mxg4sn5g04pvtv",
            "type": "ELLIPSE",
            "name": "Dot",
            "x": 9.120000000000001,
@@ -1974,7 +2128,7 @@
        ]
       },
       {
-       "id": "mxfu4yhe049v5a",
+       "id": "mxg4sn5g04pzkb",
        "type": "RECTANGLE",
        "name": "Cover",
        "x": 40,
@@ -2024,7 +2178,7 @@
        "cornerRadius": 24
       },
       {
-       "id": "mxfu4yhe049wa5",
+       "id": "mxg4sn5g04q0hf",
        "type": "TEXT",
        "name": "Night walk",
        "x": 40,
@@ -2083,7 +2237,7 @@
        "spans": []
       },
       {
-       "id": "mxfu4yhe049x5p",
+       "id": "mxg4sn5g04q1tu",
        "type": "TEXT",
        "name": "Lumen",
        "x": 40,
@@ -2141,11 +2295,11 @@
        "maxLines": 0,
        "spans": [],
        "styleIds": {
-        "fill": "smxfu4yhe04agqi"
+        "fill": "smxg4sn5g04qkjq"
        }
       },
       {
-       "id": "mxfu4yhe049yc9",
+       "id": "mxg4sn5g04q2bo",
        "type": "RECTANGLE",
        "name": "Track",
        "x": 40,
@@ -2183,7 +2337,7 @@
        "cornerRadius": 2
       },
       {
-       "id": "mxfu4yhe049zu6",
+       "id": "mxg4sn5g04q3wb",
        "type": "RECTANGLE",
        "name": "Progress",
        "x": 40,
@@ -2220,11 +2374,11 @@
        "interactions": [],
        "cornerRadius": 2,
        "styleIds": {
-        "fill": "smxfu4yhe04adgv"
+        "fill": "smxg4sn5g04qhig"
        }
       },
       {
-       "id": "mxfu4yhe04a0a6",
+       "id": "mxg4sn5g04q44i",
        "type": "ELLIPSE",
        "name": "Thumb",
        "x": 172,
@@ -2266,7 +2420,7 @@
        }
       },
       {
-       "id": "mxfu4yhe04a1v5",
+       "id": "mxg4sn5g04q546",
        "type": "TEXT",
        "name": "1:24",
        "x": 40,
@@ -2324,11 +2478,11 @@
        "maxLines": 0,
        "spans": [],
        "styleIds": {
-        "fill": "smxfu4yhe04agqi"
+        "fill": "smxg4sn5g04qkjq"
        }
       },
       {
-       "id": "mxfu4yhe04a2i8",
+       "id": "mxg4sn5g04q60d",
        "type": "TEXT",
        "name": "3:42",
        "x": 321,
@@ -2386,11 +2540,11 @@
        "maxLines": 0,
        "spans": [],
        "styleIds": {
-        "fill": "smxfu4yhe04agqi"
+        "fill": "smxg4sn5g04qkjq"
        }
       },
       {
-       "id": "mxfu4yhe04a348",
+       "id": "mxg4sn5g04q7mw",
        "type": "ELLIPSE",
        "name": "Previous",
        "x": 80,
@@ -2432,7 +2586,7 @@
        }
       },
       {
-       "id": "mxfu4yhe04a4dh",
+       "id": "mxg4sn5g04q83x",
        "type": "ELLIPSE",
        "name": "Play",
        "x": 156.5,
@@ -2473,11 +2627,11 @@
         "inner": 0
        },
        "styleIds": {
-        "fill": "smxfu4yhe04adgv"
+        "fill": "smxg4sn5g04qhig"
        }
       },
       {
-       "id": "mxfu4yhe04a5bq",
+       "id": "mxg4sn5g04q96g",
        "type": "ELLIPSE",
        "name": "Next",
        "x": 265,
@@ -2523,9 +2677,9 @@
    ],
    "flows": [
     {
-     "id": "fmxfu4yhe04acuj",
+     "id": "fmxg4sn5g04qg39",
      "name": "Listen",
-     "startId": "mxfu4yhe049p0x",
+     "startId": "mxg4sn5g04ptvz",
      "description": ""
     }
    ],
@@ -2538,8 +2692,8 @@
  ],
  "images": {},
  "styles": {
-  "smxfu4yhe04adgv": {
-   "id": "smxfu4yhe04adgv",
+  "smxg4sn5g04qhig": {
+   "id": "smxg4sn5g04qhig",
    "type": "paint",
    "name": "Brand/Primary",
    "description": "",
@@ -2552,8 +2706,8 @@
     }
    ]
   },
-  "smxfu4yhe04aexx": {
-   "id": "smxfu4yhe04aexx",
+  "smxg4sn5g04qig3": {
+   "id": "smxg4sn5g04qig3",
    "type": "paint",
    "name": "Brand/Accent",
    "description": "",
@@ -2566,8 +2720,8 @@
     }
    ]
   },
-  "smxfu4yhe04af2k": {
-   "id": "smxfu4yhe04af2k",
+  "smxg4sn5g04qjn3": {
+   "id": "smxg4sn5g04qjn3",
    "type": "paint",
    "name": "Text/Primary",
    "description": "",
@@ -2580,8 +2734,8 @@
     }
    ]
   },
-  "smxfu4yhe04agqi": {
-   "id": "smxfu4yhe04agqi",
+  "smxg4sn5g04qkjq": {
+   "id": "smxg4sn5g04qkjq",
    "type": "paint",
    "name": "Text/Secondary",
    "description": "",
@@ -2594,8 +2748,8 @@
     }
    ]
   },
-  "smxfu4yhe04aho8": {
-   "id": "smxfu4yhe04aho8",
+  "smxg4sn5g04qlpt": {
+   "id": "smxg4sn5g04qlpt",
    "type": "paint",
    "name": "Surface/Background",
    "description": "",
@@ -2608,8 +2762,8 @@
     }
    ]
   },
-  "smxfu4yhe04aiqe": {
-   "id": "smxfu4yhe04aiqe",
+  "smxg4sn5g04qmb8": {
+   "id": "smxg4sn5g04qmb8",
    "type": "text",
    "name": "Heading/H1",
    "description": "",
@@ -2631,8 +2785,8 @@
     "textDecoration": "none"
    }
   },
-  "smxfu4yhe04aj4k": {
-   "id": "smxfu4yhe04aj4k",
+  "smxg4sn5g04qnir": {
+   "id": "smxg4sn5g04qnir",
    "type": "text",
    "name": "Heading/H2",
    "description": "",
@@ -2654,8 +2808,8 @@
     "textDecoration": "none"
    }
   },
-  "smxfu4yhe04akdc": {
-   "id": "smxfu4yhe04akdc",
+  "smxg4sn5g04qoyb": {
+   "id": "smxg4sn5g04qoyb",
    "type": "text",
    "name": "Body/Regular",
    "description": "",
@@ -2677,8 +2831,8 @@
     "textDecoration": "none"
    }
   },
-  "smxfu4yhe04algi": {
-   "id": "smxfu4yhe04algi",
+  "smxg4sn5g04qpk8": {
+   "id": "smxg4sn5g04qpk8",
    "type": "effect",
    "name": "Shadow/Card",
    "description": "",
@@ -2695,8 +2849,8 @@
     }
    ]
   },
-  "smxfu4yhe04amgt": {
-   "id": "smxfu4yhe04amgt",
+  "smxg4sn5g04qqdv": {
+   "id": "smxg4sn5g04qqdv",
    "type": "grid",
    "name": "Grid/12 columns",
    "description": "",
@@ -2716,101 +2870,101 @@
  "variables": {
   "collections": [
    {
-    "id": "cmxfu4yhe04apmy",
+    "id": "cmxg4sn5g04qtgo",
     "name": "Theme",
     "modes": [
      {
-      "id": "mmxfu4yhe04an6y",
+      "id": "mmxg4sn5g04qrqs",
       "name": "Light"
      },
      {
-      "id": "mmxfu4yhe04aozw",
+      "id": "mmxg4sn5g04qsd3",
       "name": "Dark"
      }
     ],
-    "defaultModeId": "mmxfu4yhe04an6y"
+    "defaultModeId": "mmxg4sn5g04qrqs"
    },
    {
-    "id": "cmxfu4yhe04axj0",
+    "id": "cmxg4sn5g04r18y",
     "name": "Spacing",
     "modes": [
      {
-      "id": "mmxfu4yhe04avsl",
+      "id": "mmxg4sn5g04qzpo",
       "name": "Mobile"
      },
      {
-      "id": "mmxfu4yhe04awm6",
+      "id": "mmxg4sn5g04r0qr",
       "name": "Desktop"
      }
     ],
-    "defaultModeId": "mmxfu4yhe04avsl"
+    "defaultModeId": "mmxg4sn5g04qzpo"
    }
   ],
   "vars": {
-   "vmxfu4yhe04aqx7": {
-    "id": "vmxfu4yhe04aqx7",
+   "vmxg4sn5g04qui0": {
+    "id": "vmxg4sn5g04qui0",
     "name": "color/background",
-    "collectionId": "cmxfu4yhe04apmy",
+    "collectionId": "cmxg4sn5g04qtgo",
     "type": "color",
     "description": "",
     "values": {
-     "mmxfu4yhe04an6y": "#FFFFFF",
-     "mmxfu4yhe04aozw": "#121212"
+     "mmxg4sn5g04qrqs": "#FFFFFF",
+     "mmxg4sn5g04qsd3": "#121212"
     }
    },
-   "vmxfu4yhe04ar7l": {
-    "id": "vmxfu4yhe04ar7l",
+   "vmxg4sn5g04qvbm": {
+    "id": "vmxg4sn5g04qvbm",
     "name": "color/foreground",
-    "collectionId": "cmxfu4yhe04apmy",
+    "collectionId": "cmxg4sn5g04qtgo",
     "type": "color",
     "description": "",
     "values": {
-     "mmxfu4yhe04an6y": "#1E1E1E",
-     "mmxfu4yhe04aozw": "#F2F2F2"
+     "mmxg4sn5g04qrqs": "#1E1E1E",
+     "mmxg4sn5g04qsd3": "#F2F2F2"
     }
    },
-   "vmxfu4yhe04as9q": {
-    "id": "vmxfu4yhe04as9q",
+   "vmxg4sn5g04qw4b": {
+    "id": "vmxg4sn5g04qw4b",
     "name": "color/primary",
-    "collectionId": "cmxfu4yhe04apmy",
+    "collectionId": "cmxg4sn5g04qtgo",
     "type": "color",
     "description": "",
     "values": {
-     "mmxfu4yhe04an6y": "#E2459A",
-     "mmxfu4yhe04aozw": "#E2459A"
+     "mmxg4sn5g04qrqs": "#E2459A",
+     "mmxg4sn5g04qsd3": "#E2459A"
     }
    },
-   "vmxfu4yhe04at1o": {
-    "id": "vmxfu4yhe04at1o",
+   "vmxg4sn5g04qxng": {
+    "id": "vmxg4sn5g04qxng",
     "name": "radius/card",
-    "collectionId": "cmxfu4yhe04apmy",
+    "collectionId": "cmxg4sn5g04qtgo",
     "type": "number",
     "description": "",
     "values": {
-     "mmxfu4yhe04an6y": 16,
-     "mmxfu4yhe04aozw": 16
+     "mmxg4sn5g04qrqs": 16,
+     "mmxg4sn5g04qsd3": 16
     }
    },
-   "vmxfu4yhe04au15": {
-    "id": "vmxfu4yhe04au15",
+   "vmxg4sn5g04qyfq": {
+    "id": "vmxg4sn5g04qyfq",
     "name": "spacing/medium",
-    "collectionId": "cmxfu4yhe04apmy",
+    "collectionId": "cmxg4sn5g04qtgo",
     "type": "number",
     "description": "",
     "values": {
-     "mmxfu4yhe04an6y": 16,
-     "mmxfu4yhe04aozw": 16
+     "mmxg4sn5g04qrqs": 16,
+     "mmxg4sn5g04qsd3": 16
     }
    },
-   "vmxfu4yhe04ayk8": {
-    "id": "vmxfu4yhe04ayk8",
+   "vmxg4sn5g04r2t4": {
+    "id": "vmxg4sn5g04r2t4",
     "name": "space/page",
-    "collectionId": "cmxfu4yhe04axj0",
+    "collectionId": "cmxg4sn5g04r18y",
     "type": "number",
     "description": "",
     "values": {
-     "mmxfu4yhe04avsl": 16,
-     "mmxfu4yhe04awm6": 80
+     "mmxg4sn5g04qzpo": 16,
+     "mmxg4sn5g04r0qr": 80
     }
    }
   }
@@ -2819,7 +2973,7 @@
  "versions": [],
  "libraries": [],
  "meta": {
-  "created": "2026-12-09T07:57:19.634Z",
-  "modified": "2026-12-09T07:57:19.635Z"
+  "created": "2026-12-09T12:55:40.852Z",
+  "modified": "2026-12-09T12:55:40.853Z"
  }
 }

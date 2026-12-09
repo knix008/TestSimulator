@@ -1,16 +1,16 @@
 {
  "format": "myappdesigner",
  "version": 1,
- "id": "dmxfu4yw107uspt",
+ "id": "dmxg4sndt08pge2",
  "name": "Wireframe",
  "pages": [
   {
-   "id": "pmxfu4yw107uugb",
+   "id": "pmxg4sndt08pini",
    "name": "Wireframes",
    "background": "#F5F5F5",
    "children": [
     {
-     "id": "mxfu4yw107v27x",
+     "id": "mxg4sndt08pq8b",
      "type": "FRAME",
      "name": "Start",
      "x": 0,
@@ -69,7 +69,7 @@
      "layoutGrids": [],
      "children": [
       {
-       "id": "mxfu4yw107uvuz",
+       "id": "mxg4sndt08pjru",
        "type": "RECTANGLE",
        "name": "Header",
        "x": 16,
@@ -114,7 +114,7 @@
        "cornerRadius": 4
       },
       {
-       "id": "mxfu4yw107uwsr",
+       "id": "mxg4sndt08pk4n",
        "type": "RECTANGLE",
        "name": "Hero",
        "x": 16,
@@ -159,7 +159,7 @@
        "cornerRadius": 4
       },
       {
-       "id": "mxfu4yw107uxpk",
+       "id": "mxg4sndt08plfe",
        "type": "RECTANGLE",
        "name": "Row 1",
        "x": 16,
@@ -204,7 +204,7 @@
        "cornerRadius": 4
       },
       {
-       "id": "mxfu4yw107uywp",
+       "id": "mxg4sndt08pmxf",
        "type": "RECTANGLE",
        "name": "Row 2",
        "x": 16,
@@ -249,7 +249,7 @@
        "cornerRadius": 4
       },
       {
-       "id": "mxfu4yw107uztd",
+       "id": "mxg4sndt08pnuh",
        "type": "RECTANGLE",
        "name": "Row 3",
        "x": 16,
@@ -294,7 +294,7 @@
        "cornerRadius": 4
       },
       {
-       "id": "mxfu4yw107v0qt",
+       "id": "mxg4sndt08po3j",
        "type": "RECTANGLE",
        "name": "Button",
        "x": 16,
@@ -339,7 +339,7 @@
        "cornerRadius": 4
       },
       {
-       "id": "mxfu4yw107v1je",
+       "id": "mxg4sndt08ppwd",
        "type": "TEXT",
        "name": "Start",
        "x": 16,
@@ -400,7 +400,7 @@
      ]
     },
     {
-     "id": "mxfu4yw107vaiu",
+     "id": "mxg4sndt08py9k",
      "type": "FRAME",
      "name": "List",
      "x": 455,
@@ -459,7 +459,7 @@
      "layoutGrids": [],
      "children": [
       {
-       "id": "mxfu4yw107v3xp",
+       "id": "mxg4sndt08prw5",
        "type": "RECTANGLE",
        "name": "Header",
        "x": 16,
@@ -504,7 +504,7 @@
        "cornerRadius": 4
       },
       {
-       "id": "mxfu4yw107v48i",
+       "id": "mxg4sndt08psvl",
        "type": "RECTANGLE",
        "name": "Hero",
        "x": 16,
@@ -549,7 +549,7 @@
        "cornerRadius": 4
       },
       {
-       "id": "mxfu4yw107v562",
+       "id": "mxg4sndt08ptdd",
        "type": "RECTANGLE",
        "name": "Row 1",
        "x": 16,
@@ -594,7 +594,7 @@
        "cornerRadius": 4
       },
       {
-       "id": "mxfu4yw107v6oy",
+       "id": "mxg4sndt08pueg",
        "type": "RECTANGLE",
        "name": "Row 2",
        "x": 16,
@@ -639,7 +639,7 @@
        "cornerRadius": 4
       },
       {
-       "id": "mxfu4yw107v7p7",
+       "id": "mxg4sndt08pvh3",
        "type": "RECTANGLE",
        "name": "Row 3",
        "x": 16,
@@ -684,7 +684,7 @@
        "cornerRadius": 4
       },
       {
-       "id": "mxfu4yw107v8r8",
+       "id": "mxg4sndt08pw5e",
        "type": "RECTANGLE",
        "name": "Button",
        "x": 16,
@@ -729,7 +729,7 @@
        "cornerRadius": 4
       },
       {
-       "id": "mxfu4yw107v99y",
+       "id": "mxg4sndt08px1e",
        "type": "TEXT",
        "name": "List",
        "x": 16,
@@ -790,7 +790,7 @@
      ]
     },
     {
-     "id": "mxfu4yw107vi05",
+     "id": "mxg4sndt08q6vc",
      "type": "FRAME",
      "name": "Detail",
      "x": 910,
@@ -849,7 +849,7 @@
      "layoutGrids": [],
      "children": [
       {
-       "id": "mxfu4yw107vb2v",
+       "id": "mxg4sndt08pze8",
        "type": "RECTANGLE",
        "name": "Header",
        "x": 16,
@@ -894,7 +894,7 @@
        "cornerRadius": 4
       },
       {
-       "id": "mxfu4yw107vc46",
+       "id": "mxg4sndt08q0eg",
        "type": "RECTANGLE",
        "name": "Hero",
        "x": 16,
@@ -939,7 +939,7 @@
        "cornerRadius": 4
       },
       {
-       "id": "mxfu4yw107vdyx",
+       "id": "mxg4sndt08q18q",
        "type": "RECTANGLE",
        "name": "Row 1",
        "x": 16,
@@ -984,7 +984,7 @@
        "cornerRadius": 4
       },
       {
-       "id": "mxfu4yw107veod",
+       "id": "mxg4sndt08q2fq",
        "type": "RECTANGLE",
        "name": "Row 2",
        "x": 16,
@@ -1029,7 +1029,7 @@
        "cornerRadius": 4
       },
       {
-       "id": "mxfu4yw107vfqf",
+       "id": "mxg4sndt08q3au",
        "type": "RECTANGLE",
        "name": "Row 3",
        "x": 16,
@@ -1074,7 +1074,7 @@
        "cornerRadius": 4
       },
       {
-       "id": "mxfu4yw107vgn8",
+       "id": "mxg4sndt08q47a",
        "type": "RECTANGLE",
        "name": "Button",
        "x": 16,
@@ -1119,7 +1119,7 @@
        "cornerRadius": 4
       },
       {
-       "id": "mxfu4yw107vhh4",
+       "id": "mxg4sndt08q5gl",
        "type": "TEXT",
        "name": "Detail",
        "x": 16,
@@ -1198,8 +1198,8 @@
  "versions": [],
  "libraries": [],
  "meta": {
-  "created": "2026-12-09T07:57:20.161Z",
-  "modified": "2026-12-09T07:57:20.161Z",
+  "created": "2026-12-09T12:55:41.153Z",
+  "modified": "2026-12-09T12:55:41.153Z",
   "template": true
  }
 }

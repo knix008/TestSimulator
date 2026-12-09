@@ -159,7 +159,7 @@ Drag the handles of a selection to resize it, drag just outside a corner to rota
 
 ![Zoom](docs/tutorial/images/10-zoom.jpg)
 
-The mouse wheel scrolls up and down (`Shift`: sideways), and `Ctrl`+wheel zooms around the pointer. Hold `Space` and drag, or drag with the middle button, to pan. In the toolbar's zoom box use the − and + buttons or type a percentage. `Shift+0` is 100 %, `Shift+1` fits everything and `Shift+2` fits the selection.
+The mouse wheel scrolls up and down (`Shift`: sideways), and `Ctrl`+wheel zooms around the pointer. Hold `Space` and drag, or drag with the middle button, to pan. In the toolbar's zoom box use the − and + buttons or type a percentage. `Shift+0` is 100 %, `Shift+1` fits everything and `Shift+2` fits the selection. When zooming or panning puts part of the design out of view, **scroll bars** appear by themselves at the bottom and right of the canvas: drag the thumb to move, or click beside it to move a screen at a time.
 
 ### Rulers, guides, grids and snapping
 
@@ -401,7 +401,7 @@ A **flow** is the frame a prototype starts from. Select a frame and click **Add 
 
 **Present prototype** (`Ctrl+Alt+Enter`) runs the prototype in a device frame (iPhone 15, iPhone SE, Android, iPad, Desktop, Laptop, Watch, or no frame). Click, type, drag and swipe through it as a user would; switch the flow and the device at the top. Scrolling frames move with the wheel or by dragging, like a finger. The ▶ next to a flow in the bottom panel's **Prototype** tab plays that flow. `R` restarts, `Backspace` goes back and `Esc` closes. Clicking where nothing reacts makes the places that do flash briefly.
 
-The prototype runs in a **separate player window**. It has the main window's theme and title row (minimize, maximize, close) and no system title bar: drag the title row to move it and double-click it to maximize. Drag an edge or the **resize grip** at the bottom right to resize it; the screen scales to fit, and in a narrow window the buttons at the top show only their icons, and the window never gets smaller than it takes to show every button (minimize, maximize and close included). The **status bar** at the bottom shows the current screen's name and size, the device and the zoom. Edits made to the design while it runs show in the player at once, on the same screen. Changing the language or the theme in the main window changes the player window at once. Like a popup window, it opens and closes with the popup effect, which can be chosen for it alone under **Prototype player window** in **Settings › Popups**. The window keeps its position and size for the next run.
+The prototype runs in a **separate player window**. It has the main window's theme and title row (minimize, maximize, close) and no system title bar: drag the title row to move it and double-click it to maximize. Drag an edge or the **resize grip** at the bottom right to resize it. The player opens at the actual size (100 %); when the window is smaller than the screen, **scroll bars** appear by themselves. **Fit to window** (shown pressed while on) shrinks the screen to the window instead. The stage takes the theme's colour, unless a background was chosen in the prototype settings. In a narrow window the buttons at the top show only their icons, and the window never gets smaller than it takes to show every button (minimize, maximize and close included). The **status bar** at the bottom shows the current screen's name and size, the device and the zoom. Edits made to the design while it runs show in the player at once, on the same screen. Changing the language or the theme in the main window changes the player window at once. Like a popup window, it opens and closes with the popup effect, which can be chosen for it alone under **Prototype player window** in **Settings › Popups**. The window keeps its position and size for the next run.
 
 ### Comments
 
@@ -433,7 +433,9 @@ A design is saved as one `.mapd` file with its pages, layers, pictures, styles, 
 
 ![Design files](docs/tutorial/images/33-designFiles.jpg)
 
-Open `.fig` design files saved by other design tools with **Open…** or **File › Import › Import design file (.fig)…**. Pages, frames, groups, sections, shapes, vectors, text with mixed styles, components and variants, instances with their overrides, pictures, gradients, effects, layout grids, auto layout, constraints, export settings, prototype links and flows, styles and variables (collections, modes, aliases) are carried over. Anything without a counterpart here is left out. The imported design is new and untitled; save it as `.mapd`.
+Open `.fig` design files saved by other design tools with **Open…** or **File › Import › Import design file (.fig)…**. Pages, frames, groups, sections, shapes, vectors, text with mixed styles, components and variants, instances with their overrides, pictures, gradients, effects, layout grids, auto layout, constraints, export settings, prototype links and flows, styles and variables (collections, modes, aliases) are carried over. Anything without a counterpart here is left out. The imported design is new and untitled; save it as `.mapd`. The original `.fig` file is not changed.
+
+The `samples` folder installed with the program has example design files, `example.en.fig` (English) and `example.ko.fig` (Korean). They hold a sign-in screen and a home screen (auto layout, cards, chips, a tab bar), Button and Chip components with instances that override their text, and colour variables with light and dark modes, to open, edit and save.
 
 ### SVG and pictures
 

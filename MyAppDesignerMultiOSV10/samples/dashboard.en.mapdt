@@ -1,16 +1,16 @@
 {
  "format": "myappdesigner",
  "version": 1,
- "id": "dmxfu4yvr07roin",
+ "id": "dmxg4sndh08mc9r",
  "name": "Dashboard",
  "pages": [
   {
-   "id": "pmxfu4yvr07rqx4",
+   "id": "pmxg4sndh08me1q",
    "name": "Dashboard",
    "background": "#F5F5F5",
    "children": [
     {
-     "id": "mxfu4yvr07u01d",
+     "id": "mxg4sndh08oo95",
      "type": "FRAME",
      "name": "Admin",
      "x": 0,
@@ -62,7 +62,7 @@
      "layoutGrids": [],
      "children": [
       {
-       "id": "mxfu4yvr07st26",
+       "id": "mxg4sndh08nh36",
        "type": "FRAME",
        "name": "Sidebar",
        "x": 0,
@@ -114,7 +114,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfu4yvr07s3dc",
+         "id": "mxg4sndh08mrtv",
          "type": "TEXT",
          "name": "Brand",
          "x": 32,
@@ -173,7 +173,7 @@
          "spans": []
         },
         {
-         "id": "mxfu4yvr07s8lt",
+         "id": "mxg4sndh08mw9f",
          "type": "FRAME",
          "name": "Overview",
          "x": 16,
@@ -225,7 +225,7 @@
          "layoutGrids": [],
          "children": [
           {
-           "id": "mxfu4yvr07s6c4",
+           "id": "mxg4sndh08muvn",
            "type": "FRAME",
            "name": "Icon",
            "x": 0,
@@ -270,7 +270,7 @@
            "layoutGrids": [],
            "children": [
             {
-             "id": "mxfu4yvr07s4qs",
+             "id": "mxg4sndh08msjq",
              "type": "RECTANGLE",
              "name": "Shape",
              "x": 2.6399999999999997,
@@ -308,7 +308,7 @@
              "cornerRadius": 4.84
             },
             {
-             "id": "mxfu4yvr07s5xr",
+             "id": "mxg4sndh08mtrx",
              "type": "ELLIPSE",
              "name": "Dot",
              "x": 8.36,
@@ -352,7 +352,7 @@
            ]
           },
           {
-           "id": "mxfu4yvr07s76w",
+           "id": "mxg4sndh08mvtt",
            "type": "TEXT",
            "name": "Overview",
            "x": 0,
@@ -415,7 +415,7 @@
          "layoutSizingV": "fixed"
         },
         {
-         "id": "mxfu4yvr07sdeb",
+         "id": "mxg4sndh08n17h",
          "type": "FRAME",
          "name": "Orders",
          "x": 16,
@@ -460,7 +460,7 @@
          "layoutGrids": [],
          "children": [
           {
-           "id": "mxfu4yvr07sbvb",
+           "id": "mxg4sndh08mzoh",
            "type": "FRAME",
            "name": "Icon",
            "x": 0,
@@ -505,7 +505,7 @@
            "layoutGrids": [],
            "children": [
             {
-             "id": "mxfu4yvr07s9x3",
+             "id": "mxg4sndh08mxtn",
              "type": "RECTANGLE",
              "name": "Shape",
              "x": 2.6399999999999997,
@@ -543,7 +543,7 @@
              "cornerRadius": 4.84
             },
             {
-             "id": "mxfu4yvr07sagx",
+             "id": "mxg4sndh08myuj",
              "type": "ELLIPSE",
              "name": "Dot",
              "x": 8.36,
@@ -587,7 +587,7 @@
            ]
           },
           {
-           "id": "mxfu4yvr07sc5g",
+           "id": "mxg4sndh08n0re",
            "type": "TEXT",
            "name": "Orders",
            "x": 0,
@@ -650,7 +650,7 @@
          "layoutSizingV": "fixed"
         },
         {
-         "id": "mxfu4yvr07sijf",
+         "id": "mxg4sndh08n6el",
          "type": "FRAME",
          "name": "Customers",
          "x": 16,
@@ -695,7 +695,7 @@
          "layoutGrids": [],
          "children": [
           {
-           "id": "mxfu4yvr07sgh6",
+           "id": "mxg4sndh08n4nt",
            "type": "FRAME",
            "name": "Icon",
            "x": 0,
@@ -740,7 +740,7 @@
            "layoutGrids": [],
            "children": [
             {
-             "id": "mxfu4yvr07sew0",
+             "id": "mxg4sndh08n2qk",
              "type": "RECTANGLE",
              "name": "Shape",
              "x": 2.6399999999999997,
@@ -778,7 +778,7 @@
              "cornerRadius": 4.84
             },
             {
-             "id": "mxfu4yvr07sfq9",
+             "id": "mxg4sndh08n3ec",
              "type": "ELLIPSE",
              "name": "Dot",
              "x": 8.36,
@@ -822,7 +822,7 @@
            ]
           },
           {
-           "id": "mxfu4yvr07shxn",
+           "id": "mxg4sndh08n5r7",
            "type": "TEXT",
            "name": "Customers",
            "x": 0,
@@ -885,7 +885,7 @@
          "layoutSizingV": "fixed"
         },
         {
-         "id": "mxfu4yvr07sn0b",
+         "id": "mxg4sndh08nbw3",
          "type": "FRAME",
          "name": "Reports",
          "x": 16,
@@ -930,7 +930,7 @@
          "layoutGrids": [],
          "children": [
           {
-           "id": "mxfu4yvr07sl9z",
+           "id": "mxg4sndh08n9cs",
            "type": "FRAME",
            "name": "Icon",
            "x": 0,
@@ -975,7 +975,7 @@
            "layoutGrids": [],
            "children": [
             {
-             "id": "mxfu4yvr07sjfe",
+             "id": "mxg4sndh08n7p2",
              "type": "RECTANGLE",
              "name": "Shape",
              "x": 2.6399999999999997,
@@ -1013,7 +1013,7 @@
              "cornerRadius": 4.84
             },
             {
-             "id": "mxfu4yvr07ske8",
+             "id": "mxg4sndh08n89g",
              "type": "ELLIPSE",
              "name": "Dot",
              "x": 8.36,
@@ -1057,7 +1057,7 @@
            ]
           },
           {
-           "id": "mxfu4yvr07sm0g",
+           "id": "mxg4sndh08na0l",
            "type": "TEXT",
            "name": "Reports",
            "x": 0,
@@ -1120,7 +1120,7 @@
          "layoutSizingV": "fixed"
         },
         {
-         "id": "mxfu4yvr07sst6",
+         "id": "mxg4sndh08ng7j",
          "type": "FRAME",
          "name": "Settings",
          "x": 16,
@@ -1165,7 +1165,7 @@
          "layoutGrids": [],
          "children": [
           {
-           "id": "mxfu4yvr07sqqi",
+           "id": "mxg4sndh08ne6n",
            "type": "FRAME",
            "name": "Icon",
            "x": 0,
@@ -1210,7 +1210,7 @@
            "layoutGrids": [],
            "children": [
             {
-             "id": "mxfu4yvr07soqn",
+             "id": "mxg4sndh08nczj",
              "type": "RECTANGLE",
              "name": "Shape",
              "x": 2.6399999999999997,
@@ -1248,7 +1248,7 @@
              "cornerRadius": 4.84
             },
             {
-             "id": "mxfu4yvr07spyu",
+             "id": "mxg4sndh08ndx4",
              "type": "ELLIPSE",
              "name": "Dot",
              "x": 8.36,
@@ -1292,7 +1292,7 @@
            ]
           },
           {
-           "id": "mxfu4yvr07sr1w",
+           "id": "mxg4sndh08nfzm",
            "type": "TEXT",
            "name": "Settings",
            "x": 0,
@@ -1357,7 +1357,7 @@
        ]
       },
       {
-       "id": "mxfu4yvr07susb",
+       "id": "mxg4sndh08nit4",
        "type": "TEXT",
        "name": "Title",
        "x": 280,
@@ -1416,7 +1416,7 @@
        "spans": []
       },
       {
-       "id": "mxfu4yvr07sy1j",
+       "id": "mxg4sndh08nm7t",
        "type": "FRAME",
        "name": "Revenue",
        "x": 280,
@@ -1479,7 +1479,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfu4yvr07svyp",
+         "id": "mxg4sndh08nj3c",
          "type": "TEXT",
          "name": "Revenue",
          "x": 20,
@@ -1538,7 +1538,7 @@
          "spans": []
         },
         {
-         "id": "mxfu4yvr07sw0z",
+         "id": "mxg4sndh08nkyk",
          "type": "TEXT",
          "name": "₩12.4M",
          "x": 20,
@@ -1597,7 +1597,7 @@
          "spans": []
         },
         {
-         "id": "mxfu4yvr07sxjf",
+         "id": "mxg4sndh08nlg5",
          "type": "RECTANGLE",
          "name": "Trend",
          "x": 180,
@@ -1637,7 +1637,7 @@
        ]
       },
       {
-       "id": "mxfu4yvr07t2oz",
+       "id": "mxg4sndh08nqhk",
        "type": "FRAME",
        "name": "Orders",
        "x": 560,
@@ -1700,7 +1700,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfu4yvr07szx1",
+         "id": "mxg4sndh08nnx8",
          "type": "TEXT",
          "name": "Orders",
          "x": 20,
@@ -1759,7 +1759,7 @@
          "spans": []
         },
         {
-         "id": "mxfu4yvr07t0b8",
+         "id": "mxg4sndh08novo",
          "type": "TEXT",
          "name": "1,284",
          "x": 20,
@@ -1818,7 +1818,7 @@
          "spans": []
         },
         {
-         "id": "mxfu4yvr07t1sf",
+         "id": "mxg4sndh08np1d",
          "type": "RECTANGLE",
          "name": "Trend",
          "x": 180,
@@ -1858,7 +1858,7 @@
        ]
       },
       {
-       "id": "mxfu4yvr07t6bh",
+       "id": "mxg4sndh08nu2v",
        "type": "FRAME",
        "name": "Visitors",
        "x": 840,
@@ -1921,7 +1921,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfu4yvr07t3bx",
+         "id": "mxg4sndh08nrd6",
          "type": "TEXT",
          "name": "Visitors",
          "x": 20,
@@ -1980,7 +1980,7 @@
          "spans": []
         },
         {
-         "id": "mxfu4yvr07t4yd",
+         "id": "mxg4sndh08nsjm",
          "type": "TEXT",
          "name": "48.2K",
          "x": 20,
@@ -2039,7 +2039,7 @@
          "spans": []
         },
         {
-         "id": "mxfu4yvr07t5s9",
+         "id": "mxg4sndh08nt8y",
          "type": "RECTANGLE",
          "name": "Trend",
          "x": 180,
@@ -2079,7 +2079,7 @@
        ]
       },
       {
-       "id": "mxfu4yvr07tais",
+       "id": "mxg4sndh08nymg",
        "type": "FRAME",
        "name": "Conversion",
        "x": 1120,
@@ -2142,7 +2142,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfu4yvr07t7jk",
+         "id": "mxg4sndh08nvg2",
          "type": "TEXT",
          "name": "Conversion",
          "x": 20,
@@ -2201,7 +2201,7 @@
          "spans": []
         },
         {
-         "id": "mxfu4yvr07t8qw",
+         "id": "mxg4sndh08nwf5",
          "type": "TEXT",
          "name": "3.6%",
          "x": 20,
@@ -2260,7 +2260,7 @@
          "spans": []
         },
         {
-         "id": "mxfu4yvr07t9qd",
+         "id": "mxg4sndh08nxh6",
          "type": "RECTANGLE",
          "name": "Trend",
          "x": 180,
@@ -2300,7 +2300,7 @@
        ]
       },
       {
-       "id": "mxfu4yvr07tddr",
+       "id": "mxg4sndh08o11w",
        "type": "FRAME",
        "name": "Monthly revenue",
        "x": 280,
@@ -2363,7 +2363,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfu4yvr07tbr1",
+         "id": "mxg4sndh08nz6x",
          "type": "TEXT",
          "name": "Monthly revenue",
          "x": 24,
@@ -2422,7 +2422,7 @@
          "spans": []
         },
         {
-         "id": "mxfu4yvr07tc4k",
+         "id": "mxg4sndh08o0om",
          "type": "FRAME",
          "name": "Chart",
          "x": 0,
@@ -2467,7 +2467,7 @@
          "layoutGrids": [],
          "children": [
           {
-           "id": "mxfu4yvr07rrqx",
+           "id": "mxg4sndh08mf3t",
            "type": "RECTANGLE",
            "name": "Bar 1",
            "x": 40,
@@ -2505,7 +2505,7 @@
            "cornerRadius": 6
           },
           {
-           "id": "mxfu4yvr07rsme",
+           "id": "mxg4sndh08mgxo",
            "type": "RECTANGLE",
            "name": "Bar 2",
            "x": 104,
@@ -2543,7 +2543,7 @@
            "cornerRadius": 6
           },
           {
-           "id": "mxfu4yvr07rtq0",
+           "id": "mxg4sndh08mhh2",
            "type": "RECTANGLE",
            "name": "Bar 3",
            "x": 168,
@@ -2581,7 +2581,7 @@
            "cornerRadius": 6
           },
           {
-           "id": "mxfu4yvr07rufg",
+           "id": "mxg4sndh08miof",
            "type": "RECTANGLE",
            "name": "Bar 4",
            "x": 232,
@@ -2619,7 +2619,7 @@
            "cornerRadius": 6
           },
           {
-           "id": "mxfu4yvr07rv10",
+           "id": "mxg4sndh08mjzh",
            "type": "RECTANGLE",
            "name": "Bar 5",
            "x": 296,
@@ -2657,7 +2657,7 @@
            "cornerRadius": 6
           },
           {
-           "id": "mxfu4yvr07rwzz",
+           "id": "mxg4sndh08mk9x",
            "type": "RECTANGLE",
            "name": "Bar 6",
            "x": 360,
@@ -2695,7 +2695,7 @@
            "cornerRadius": 6
           },
           {
-           "id": "mxfu4yvr07rxss",
+           "id": "mxg4sndh08mlh2",
            "type": "RECTANGLE",
            "name": "Bar 7",
            "x": 424,
@@ -2733,7 +2733,7 @@
            "cornerRadius": 6
           },
           {
-           "id": "mxfu4yvr07ry2t",
+           "id": "mxg4sndh08mm7w",
            "type": "RECTANGLE",
            "name": "Bar 8",
            "x": 488,
@@ -2771,7 +2771,7 @@
            "cornerRadius": 6
           },
           {
-           "id": "mxfu4yvr07rzor",
+           "id": "mxg4sndh08mn98",
            "type": "RECTANGLE",
            "name": "Bar 9",
            "x": 552,
@@ -2809,7 +2809,7 @@
            "cornerRadius": 6
           },
           {
-           "id": "mxfu4yvr07s0s7",
+           "id": "mxg4sndh08mo70",
            "type": "RECTANGLE",
            "name": "Bar 10",
            "x": 616,
@@ -2847,7 +2847,7 @@
            "cornerRadius": 6
           },
           {
-           "id": "mxfu4yvr07s1vg",
+           "id": "mxg4sndh08mp08",
            "type": "RECTANGLE",
            "name": "Bar 11",
            "x": 680,
@@ -2885,7 +2885,7 @@
            "cornerRadius": 6
           },
           {
-           "id": "mxfu4yvr07s2ic",
+           "id": "mxg4sndh08mqt9",
            "type": "RECTANGLE",
            "name": "Bar 12",
            "x": 744,
@@ -2927,7 +2927,7 @@
        ]
       },
       {
-       "id": "mxfu4yvr07tzf9",
+       "id": "mxg4sndh08onss",
        "type": "FRAME",
        "name": "Recent orders",
        "x": 1120,
@@ -2990,7 +2990,7 @@
        "layoutGrids": [],
        "children": [
         {
-         "id": "mxfu4yvr07tenp",
+         "id": "mxg4sndh08o2oe",
          "type": "TEXT",
          "name": "Recent orders",
          "x": 20,
@@ -3049,7 +3049,7 @@
          "spans": []
         },
         {
-         "id": "mxfu4yvr07ti1e",
+         "id": "mxg4sndh08o6kl",
          "type": "FRAME",
          "name": "Order 1",
          "x": 20,
@@ -3094,7 +3094,7 @@
          "layoutGrids": [],
          "children": [
           {
-           "id": "mxfu4yvr07tfdz",
+           "id": "mxg4sndh08o3j5",
            "type": "ELLIPSE",
            "name": "Avatar",
            "x": 0,
@@ -3148,7 +3148,7 @@
            }
           },
           {
-           "id": "mxfu4yvr07tgo9",
+           "id": "mxg4sndh08o4t6",
            "type": "TEXT",
            "name": "#1012",
            "x": 52,
@@ -3207,7 +3207,7 @@
            "spans": []
           },
           {
-           "id": "mxfu4yvr07thbl",
+           "id": "mxg4sndh08o5na",
            "type": "TEXT",
            "name": "Paid",
            "x": 52,
@@ -3268,7 +3268,7 @@
          ]
         },
         {
-         "id": "mxfu4yvr07tmiq",
+         "id": "mxg4sndh08oaop",
          "type": "FRAME",
          "name": "Order 2",
          "x": 20,
@@ -3313,7 +3313,7 @@
          "layoutGrids": [],
          "children": [
           {
-           "id": "mxfu4yvr07tjl4",
+           "id": "mxg4sndh08o7ry",
            "type": "ELLIPSE",
            "name": "Avatar",
            "x": 0,
@@ -3367,7 +3367,7 @@
            }
           },
           {
-           "id": "mxfu4yvr07tkmt",
+           "id": "mxg4sndh08o8hg",
            "type": "TEXT",
            "name": "#1022",
            "x": 52,
@@ -3426,7 +3426,7 @@
            "spans": []
           },
           {
-           "id": "mxfu4yvr07tl6h",
+           "id": "mxg4sndh08o9vi",
            "type": "TEXT",
            "name": "Paid",
            "x": 52,
@@ -3487,7 +3487,7 @@
          ]
         },
         {
-         "id": "mxfu4yvr07tqc2",
+         "id": "mxg4sndh08oedm",
          "type": "FRAME",
          "name": "Order 3",
          "x": 20,
@@ -3532,7 +3532,7 @@
          "layoutGrids": [],
          "children": [
           {
-           "id": "mxfu4yvr07tns5",
+           "id": "mxg4sndh08obv7",
            "type": "ELLIPSE",
            "name": "Avatar",
            "x": 0,
@@ -3586,7 +3586,7 @@
            }
           },
           {
-           "id": "mxfu4yvr07tojn",
+           "id": "mxg4sndh08ocdl",
            "type": "TEXT",
            "name": "#1032",
            "x": 52,
@@ -3645,7 +3645,7 @@
            "spans": []
           },
           {
-           "id": "mxfu4yvr07tpcf",
+           "id": "mxg4sndh08od6f",
            "type": "TEXT",
            "name": "Paid",
            "x": 52,
@@ -3706,7 +3706,7 @@
          ]
         },
         {
-         "id": "mxfu4yvr07tufd",
+         "id": "mxg4sndh08oiyl",
          "type": "FRAME",
          "name": "Order 4",
          "x": 20,
@@ -3751,7 +3751,7 @@
          "layoutGrids": [],
          "children": [
           {
-           "id": "mxfu4yvr07trcb",
+           "id": "mxg4sndh08of0j",
            "type": "ELLIPSE",
            "name": "Avatar",
            "x": 0,
@@ -3805,7 +3805,7 @@
            }
           },
           {
-           "id": "mxfu4yvr07tss0",
+           "id": "mxg4sndh08ogtd",
            "type": "TEXT",
            "name": "#1042",
            "x": 52,
@@ -3864,7 +3864,7 @@
            "spans": []
           },
           {
-           "id": "mxfu4yvr07tt7h",
+           "id": "mxg4sndh08oh35",
            "type": "TEXT",
            "name": "Paid",
            "x": 52,
@@ -3925,7 +3925,7 @@
          ]
         },
         {
-         "id": "mxfu4yvr07tyjt",
+         "id": "mxg4sndh08om9z",
          "type": "FRAME",
          "name": "Order 5",
          "x": 20,
@@ -3970,7 +3970,7 @@
          "layoutGrids": [],
          "children": [
           {
-           "id": "mxfu4yvr07tvfl",
+           "id": "mxg4sndh08ojef",
            "type": "ELLIPSE",
            "name": "Avatar",
            "x": 0,
@@ -4024,7 +4024,7 @@
            }
           },
           {
-           "id": "mxfu4yvr07tw9f",
+           "id": "mxg4sndh08ok49",
            "type": "TEXT",
            "name": "#1052",
            "x": 52,
@@ -4083,7 +4083,7 @@
            "spans": []
           },
           {
-           "id": "mxfu4yvr07txqx",
+           "id": "mxg4sndh08olgc",
            "type": "TEXT",
            "name": "Paid",
            "x": 52,
@@ -4166,8 +4166,8 @@
  "versions": [],
  "libraries": [],
  "meta": {
-  "created": "2026-12-09T07:57:20.151Z",
-  "modified": "2026-12-09T07:57:20.151Z",
+  "created": "2026-12-09T12:55:41.141Z",
+  "modified": "2026-12-09T12:55:41.142Z",
   "template": true
  }
 }

@@ -72,7 +72,9 @@ html.is-popup #app { min-width: 0; display: block; }
 .tool-group { display: inline-flex; gap: 1px; align-items: center; }
 .tool-sep { width: 1px; height: 22px; background: var(--border); margin: 0 3px; flex: none; }
 .tool-button {
-  width: 30px; height: 30px; display: inline-grid; place-items: center; flex: none;
+  /* No padding (the browser's 1px 6px left the 30 px button too narrow for its icon, which then sat off centre):
+     the icon is in the exact middle; buttons with a label set their own padding. */
+  width: 30px; height: 30px; display: inline-grid; place-items: center; flex: none; padding: 0;
   border: 1px solid transparent; border-radius: 7px; background: none; cursor: pointer; color: var(--text);
 }
 .tool-button.wide { width: auto; display: inline-flex; gap: 5px; padding: 0 7px; }
@@ -86,7 +88,7 @@ html.is-popup #app { min-width: 0; display: block; }
 
 .split-button { display: inline-flex; align-items: center; }
 .split-button .tool-button:first-child:not(.wide) { border-top-right-radius: 0; border-bottom-right-radius: 0; }
-.split-button .split-arrow { width: 16px; border-top-left-radius: 0; border-bottom-left-radius: 0; }
+.split-button .split-arrow { width: 16px; min-width: 16px; padding: 0; border-top-left-radius: 0; border-bottom-left-radius: 0; }
 .split-button .split-arrow .icon { width: 12px; height: 12px; }
 
 /* number steppers: [−] value [+] */
@@ -733,6 +735,18 @@ html.is-viewer #app, html.is-viewer #app:not(:empty) { display: block; min-width
 .scale-bar-line i { position: absolute; left: 50%; bottom: 0; height: 4px; border-left: 1px solid currentColor; }
 .scale-bar-length { color: var(--muted); font-variant-numeric: tabular-nums; }
 .canvas-scroll { grid-area: 2 / 2; overflow: hidden; position: relative; outline: none; touch-action: none; }
+/* The canvas scroll bars (editor/canvas.js renderScrollbars): over the canvas's bottom and right edges, shown
+   only while part of the design is out of view; the thumb is the part in view. */
+.canvas-sbar { grid-area: 2 / 2; position: absolute; z-index: 5; }
+.canvas-sbar[hidden] { display: none; }
+.canvas-sbar-h { left: 0; right: 0; bottom: 0; height: 12px; }
+.canvas-sbar-v { top: 0; bottom: 0; right: 0; width: 12px; }
+.canvas-sbar > i { position: absolute; display: block; border-radius: 6px; background: color-mix(in srgb, var(--muted) 45%, transparent); transition: background-color 0.12s; }
+.canvas-sbar-h > i { top: 3px; height: 6px; }
+.canvas-sbar-v > i { left: 3px; width: 6px; }
+.canvas-sbar:hover > i, .canvas-sbar.dragging > i { background: color-mix(in srgb, var(--muted) 75%, transparent); }
+.canvas-sbar-h:hover > i, .canvas-sbar-h.dragging > i { top: 2px; height: 8px; }
+.canvas-sbar-v:hover > i, .canvas-sbar-v.dragging > i { left: 2px; width: 8px; }
 .text-editor {
   position: absolute; z-index: 5; resize: none; overflow: hidden; padding: 0; margin: 0; line-height: 1.2;
   border: 1px solid var(--canvas-accent, #0D99FF) !important; border-radius: 0 !important; background: transparent !important; color: transparent; caret-color: var(--canvas-accent, #0D99FF);
@@ -1446,7 +1460,12 @@ button.dz-section-title:hover { background: var(--hover); }
 /* ───────────────────────── prototype player (editor/player.js) */
 .dz-player { position: fixed; inset: 0; z-index: 900; display: flex; flex-direction: column; background: #1E1E1E; color: #eee; outline: none; }
 .dz-player-bar { flex: none; display: flex; align-items: center; gap: 6px; height: 44px; padding: 0 10px; background: #2C2C2C; border-bottom: 1px solid #3a3a3a; overflow: hidden; }
-.dz-player-title { font-weight: 600; margin-right: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 30%; }
+.dz-player-title { display: inline-flex; align-items: center; gap: 5px; height: 30px; font-weight: 600; margin-right: 8px; white-space: nowrap; overflow: hidden; max-width: 30%; min-width: 0; }
+/* Every item of the bar sits on one centre line: icons and texts inside the items too. */
+.dz-player-title .icon { flex: none; width: 16px; height: 16px; }
+.dz-player-title b { min-width: 0; overflow: hidden; text-overflow: ellipsis; line-height: 1.2; }
+.dz-player-btn > span { line-height: 1.2; }
+.dz-player-flow, .dz-player-device { line-height: 1.2; }
 .dz-player-flow, .dz-player-device { height: 28px; max-width: 200px; background-color: #383838; color: #eee; border: 1px solid #4a4a4a; border-radius: 6px; }
 .dz-player-gap { flex: 1; }
 /* The status bar under the stage (screen and its size, device, zoom), made like the main window's. */
@@ -1472,7 +1491,8 @@ html.is-player-window .window-controls { flex: none; }
 .dz-player.windowed .dz-player-btn { color: var(--text); }
 .dz-player.windowed .dz-player-btn:hover { background: var(--hover); }
 .dz-player.windowed .dz-player-flow, .dz-player.windowed .dz-player-device { background-color: var(--surface); color: var(--text); border-color: var(--border); }
-.dz-player.windowed .dz-player-stage { background: var(--panel); }
+/* The stage in the theme's background colour (a prototype background chosen in the design overrides it, player.js). */
+.dz-player.windowed .dz-player-stage { background: var(--bg); }
 .dz-player.windowed .dz-player-status { background: var(--status); border-top-color: var(--border); color: var(--muted); }
 .dz-player.windowed .dz-player-status .status-item { border-right-color: var(--border); }
 .dz-player.windowed .dz-player-empty { color: var(--muted); }
@@ -1489,6 +1509,10 @@ html.is-player-window .window-controls { flex: none; }
 /* One track the size of the stage: the screen is scaled (transform) but keeps its full layout size, and an
    auto track that grew to it put a tall screen's middle far below the stage's middle (cut off at the bottom). */
 .dz-player-stage { position: relative; flex: 1; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; overflow: hidden; }
+/* The actual size (Fit off): scroll bars appear by themselves where the screen is larger than the stage; a
+   screen larger than the stage starts at its top left corner (safe), a smaller one stays in the middle. */
+.dz-player-stage.actual { overflow: auto; place-items: safe center; padding: 24px; }
+.dz-player-btn.active { background: color-mix(in srgb, var(--accent, #0D99FF) 22%, transparent); }
 .dz-player-device-frame { position: relative; transform-origin: center center; border-radius: var(--device-radius, 0); box-shadow: 0 0 0 var(--device-bezel, 0) #0b0b0b, 0 0 0 calc(var(--device-bezel, 0) + 1px) #444, 0 20px 60px rgba(0, 0, 0, 0.6); }
 .dz-player-screen { position: relative; overflow: hidden; border-radius: var(--device-radius, 0); background: #fff; }
 .dz-player-layer { position: absolute; inset: 0; overflow: hidden; }

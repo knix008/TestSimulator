@@ -1,16 +1,16 @@
 {
  "format": "myappdesigner",
  "version": 1,
- "id": "dmxfu4ywf07yjk4",
+ "id": "dmxg4sne708t7o6",
  "name": "Presentation",
  "pages": [
   {
-   "id": "pmxfu4ywf07ylry",
+   "id": "pmxg4sne708t9rh",
    "name": "Slides",
    "background": "#F5F5F5",
    "children": [
     {
-     "id": "mxfu4ywf07yobz",
+     "id": "mxg4sne708tcg2",
      "type": "FRAME",
      "name": "Slide 1",
      "x": 0,
@@ -58,7 +58,7 @@
      "exports": [],
      "interactions": [
       {
-       "id": "imxfu4ywf07yxnp",
+       "id": "imxg4sne708tlg6",
        "trigger": {
         "type": "click",
         "delay": 0,
@@ -67,7 +67,7 @@
        "actions": [
         {
          "type": "navigate",
-         "destinationId": "mxfu4ywf07ys2f",
+         "destinationId": "mxg4sne708tg4y",
          "transition": {
           "type": "push",
           "direction": "left",
@@ -96,7 +96,7 @@
      "layoutGrids": [],
      "children": [
       {
-       "id": "mxfu4ywf07ymtu",
+       "id": "mxg4sne708taaa",
        "type": "TEXT",
        "name": "Title",
        "x": 160,
@@ -155,7 +155,7 @@
        "spans": []
       },
       {
-       "id": "mxfu4ywf07yn9t",
+       "id": "mxg4sne708tb78",
        "type": "TEXT",
        "name": "Subtitle",
        "x": 160,
@@ -216,7 +216,7 @@
      ]
     },
     {
-     "id": "mxfu4ywf07ys2f",
+     "id": "mxg4sne708tg4y",
      "type": "FRAME",
      "name": "Slide 2",
      "x": 2020,
@@ -252,7 +252,7 @@
      "exports": [],
      "interactions": [
       {
-       "id": "imxfu4ywf07yyme",
+       "id": "imxg4sne708tmxi",
        "trigger": {
         "type": "click",
         "delay": 0,
@@ -261,7 +261,7 @@
        "actions": [
         {
          "type": "navigate",
-         "destinationId": "mxfu4ywf07yw1f",
+         "destinationId": "mxg4sne708tkav",
          "transition": {
           "type": "push",
           "direction": "left",
@@ -290,7 +290,7 @@
      "layoutGrids": [],
      "children": [
       {
-       "id": "mxfu4ywf07ypuu",
+       "id": "mxg4sne708tdb9",
        "type": "TEXT",
        "name": "Title",
        "x": 160,
@@ -349,7 +349,7 @@
        "spans": []
       },
       {
-       "id": "mxfu4ywf07yqj3",
+       "id": "mxg4sne708te19",
        "type": "TEXT",
        "name": "Subtitle",
        "x": 160,
@@ -408,7 +408,7 @@
        "spans": []
       },
       {
-       "id": "mxfu4ywf07yrbj",
+       "id": "mxg4sne708tfvy",
        "type": "RECTANGLE",
        "name": "Visual",
        "x": 160,
@@ -460,7 +460,7 @@
      ]
     },
     {
-     "id": "mxfu4ywf07yw1f",
+     "id": "mxg4sne708tkav",
      "type": "FRAME",
      "name": "Slide 3",
      "x": 4040,
@@ -496,7 +496,7 @@
      "exports": [],
      "interactions": [
       {
-       "id": "imxfu4ywf07yzvn",
+       "id": "imxg4sne708tn3r",
        "trigger": {
         "type": "click",
         "delay": 0,
@@ -505,7 +505,7 @@
        "actions": [
         {
          "type": "navigate",
-         "destinationId": "mxfu4ywf07yobz",
+         "destinationId": "mxg4sne708tcg2",
          "transition": {
           "type": "dissolve",
           "direction": "left",
@@ -534,7 +534,7 @@
      "layoutGrids": [],
      "children": [
       {
-       "id": "mxfu4ywf07ytcf",
+       "id": "mxg4sne708th3u",
        "type": "TEXT",
        "name": "Title",
        "x": 160,
@@ -593,7 +593,7 @@
        "spans": []
       },
       {
-       "id": "mxfu4ywf07yuh9",
+       "id": "mxg4sne708tisx",
        "type": "TEXT",
        "name": "Subtitle",
        "x": 160,
@@ -652,7 +652,7 @@
        "spans": []
       },
       {
-       "id": "mxfu4ywf07yvcq",
+       "id": "mxg4sne708tjdk",
        "type": "RECTANGLE",
        "name": "Visual",
        "x": 160,
@@ -706,9 +706,9 @@
    ],
    "flows": [
     {
-     "id": "fmxfu4ywf07z064",
+     "id": "fmxg4sne708topu",
      "name": "Presentation",
-     "startId": "mxfu4ywf07yobz",
+     "startId": "mxg4sne708tcg2",
      "description": ""
     }
    ],
@@ -729,8 +729,8 @@
  "versions": [],
  "libraries": [],
  "meta": {
-  "created": "2026-12-09T07:57:20.175Z",
-  "modified": "2026-12-09T07:57:20.175Z",
+  "created": "2026-12-09T12:55:41.167Z",
+  "modified": "2026-12-09T12:55:41.167Z",
   "template": true
  }
 }

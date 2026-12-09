@@ -1902,8 +1902,9 @@ function refresh() {
 }
 
 if (desktop) {
-  native.listen('popup-message', onHostMessage);
-  native.listen('popup-refresh', () => refresh());
+  // Only what is sent to this window (another popup opened again must not refresh this one).
+  native.listenHere('popup-message', onHostMessage);
+  native.listenHere('popup-refresh', (which) => { if (!which || which === kind) refresh(); });
   if (kind === 'progress') {
     native.listen('io-progress', (progress) => {
       if (progress.op !== state.params.op) return;
