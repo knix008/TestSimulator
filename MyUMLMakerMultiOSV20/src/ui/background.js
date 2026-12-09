@@ -1,7 +1,7 @@
 // Moving backgrounds for the start page and (faintly) behind the views. Every one of them is made of
 // the things this program draws — the list is ANIMATIONS in settings: class diagrams, objects, use
 // cases, a sequence diagram, a state machine, activity lanes, a flowchart, ER tables, components,
-// packages, deployment nodes, a mind map, a Gantt chart, a BPMN pool, a timing diagram, a work
+// packages, deployment nodes, a mind map, a Gantt chart, a BPMN pool, a timing diagram, a Git branch graph, a work
 // breakdown tree, a blueprint being drafted, routed connectors, falling stencil shapes, code rain,
 // the editing canvas itself, architecture layers and a data flow diagram. Names are drawn as short
 // bars (never words), so the pictures read the same in every language. Colours follow the theme.
@@ -1063,6 +1063,128 @@ export class AnimatedBackground {
     c.fillStyle = rgba(colors.text, 0.55);
     bar(c, cx - 55 * u, cy, 110 * u, 8 * u);
     c.lineCap = 'butt';
+  }
+
+  /**
+   * A Git branch graph: commits flow left along the main and develop lines; feature branches split off
+   * develop, gain a few commits and merge back; now and then develop is merged into main and tagged.
+   */
+  gitgraph(c, w, h, time, colors, u) {
+    const lanes = Math.max(4, Math.min(7, Math.floor((h - 80 * u) / (110 * u)) + 1));
+    const lh = Math.min(130 * u, (h - 120 * u) / (lanes - 1));
+    const top = (h - (lanes - 1) * lh) / 2;
+    const label = 130 * u;
+    const seg = 74 * u;
+    const off = time * 26 * u;
+    const first = Math.floor(off / seg) - 16;
+    const last = Math.floor((off + w) / seg) + 2;
+    const xOf = (k) => label + k * seg - off;
+    const yOf = (l) => top + l * lh;
+    const hues = [colors.accent, colors.accent2 ?? colors.accent, colors.danger ?? colors.accent, colors.text];
+    const hueOf = (l) => hues[l % hues.length];
+    const lw = this.lw(w);
+    const dot = 7 * u * SIZE;
+    const curve = (x1, y1, x2, y2) => {
+      c.beginPath();
+      c.moveTo(x1, y1);
+      c.bezierCurveTo(x1 + (x2 - x1) * 0.55, y1, x2 - (x2 - x1) * 0.55, y2, x2, y2);
+      c.stroke();
+    };
+    const commit = (x, y, hue, merge = false) => {
+      if (x < label - dot || x > w + dot) return;
+      c.fillStyle = colors.bg;
+      c.beginPath(); c.arc(x, y, dot * (merge ? 1.35 : 1), 0, Math.PI * 2); c.fill();
+      c.fillStyle = rgba(hue, merge ? 0.25 : 0.55);
+      c.strokeStyle = rgba(hue, 0.75);
+      c.lineWidth = lw * 1.6;
+      c.beginPath(); c.arc(x, y, dot * (merge ? 1.35 : 1), 0, Math.PI * 2); c.fill(); c.stroke();
+      if (merge) { c.fillStyle = rgba(hue, 0.75); c.beginPath(); c.arc(x, y, dot * 0.5, 0, Math.PI * 2); c.fill(); }
+    };
+    // Feature branch of lane `l` (2 and below) in round `n`: splits off develop at slot s, merges back at slot e.
+    const period = 13;
+    const branch = (l, n) => {
+      const s = n * period + Math.floor(hash(l, n, 1) * 4) + ((l * 3) % 5);
+      return { s, e: s + 3 + Math.floor(hash(l, n, 2) * 4), on: hash(l, n, 4) > 0.2 };
+    };
+    const releases = (k) => k % 9 === 4;
+
+    // The graph stays right of the branch names.
+    c.save();
+    c.beginPath(); c.rect(label, 0, w - label, h); c.clip();
+    // The main and develop lines run across the whole picture.
+    for (const l of [0, 1]) {
+      c.strokeStyle = rgba(hueOf(l), 0.5);
+      c.lineWidth = lw * 2.2;
+      c.beginPath(); c.moveTo(label, yOf(l)); c.lineTo(w, yOf(l)); c.stroke();
+    }
+    // Releases: develop merged into main, with a tag above the merge commit.
+    c.lineWidth = lw * 2.2;
+    for (let k = first; k <= last; k++) {
+      if (!releases(k)) continue;
+      c.strokeStyle = rgba(hueOf(1), 0.5);
+      curve(xOf(k - 1), yOf(1), xOf(k), yOf(0));
+    }
+    // Feature branches.
+    const features = [];
+    for (let l = 2; l < lanes; l++) {
+      for (let n = Math.floor(first / period) - 1; n <= Math.floor(last / period) + 1; n++) {
+        const b = branch(l, n);
+        if (!b.on || xOf(b.e) < label - seg || xOf(b.s) > w + seg) continue;
+        features.push({ l, ...b });
+        const hue = hueOf(l);
+        c.strokeStyle = rgba(hue, 0.5);
+        c.lineWidth = lw * 2;
+        curve(xOf(b.s), yOf(1), xOf(b.s + 1), yOf(l));
+        c.beginPath(); c.moveTo(xOf(b.s + 1), yOf(l)); c.lineTo(xOf(b.e - 1), yOf(l)); c.stroke();
+        curve(xOf(b.e - 1), yOf(l), xOf(b.e), yOf(1));
+      }
+    }
+    // Commits: every slot of a feature branch, most slots of develop, the releases on main.
+    for (let k = first; k <= last; k++) {
+      if (releases(k)) {
+        commit(xOf(k), yOf(0), hueOf(0), true);
+        const x = xOf(k);
+        if (x > label) {
+          c.fillStyle = rgba(hueOf(0), 0.18);
+          c.strokeStyle = rgba(hueOf(0), 0.55);
+          c.lineWidth = lw;
+          c.beginPath();
+          c.moveTo(x - 4 * u, yOf(0) - 22 * u);
+          c.lineTo(x + 4 * u, yOf(0) - 14 * u - dot);
+          c.lineTo(x + 50 * u, yOf(0) - 14 * u - dot);
+          c.lineTo(x + 50 * u, yOf(0) - 30 * u - dot);
+          c.lineTo(x + 4 * u, yOf(0) - 30 * u - dot);
+          c.closePath(); c.fill(); c.stroke();
+          c.fillStyle = rgba(colors.text, 0.45);
+          bar(c, x + 12 * u, yOf(0) - 22 * u - dot, 30 * u, 4 * u);
+        }
+      } else if (hash(0, k, 9) < 0.18) commit(xOf(k), yOf(0), hueOf(0));
+      const merged = features.some((b) => b.e === k);
+      if (merged) commit(xOf(k), yOf(1), hueOf(1), true);
+      else if (features.some((b) => b.s === k) || hash(1, k, 9) < 0.55) commit(xOf(k), yOf(1), hueOf(1));
+    }
+    for (const b of features) {
+      for (let k = b.s + 1; k <= b.e - 1; k++) {
+        commit(xOf(k), yOf(b.l), hueOf(b.l));
+        // The commit message as a short bar under the dot.
+        const x = xOf(k);
+        if (x > label && x < w) { c.fillStyle = rgba(colors.text, 0.2); bar(c, x - 16 * u, yOf(b.l) + dot + 12 * u, (20 + hash(b.l, k, 7) * 14) * u, 3 * u); }
+      }
+    }
+    // A change travelling down develop faster than the graph scrolls (the CI build of the newest commit).
+    token(c, label + ((time * 0.09) % 1) * (w - label), yOf(1), 4 * u * SIZE, hueOf(1));
+    c.restore();
+    // Branch names on the left, as in a Git client.
+    for (let l = 0; l < lanes; l++) {
+      const y = yOf(l);
+      if (l >= 2 && !features.some((b) => b.l === l && xOf(b.s) <= label + seg * 0.5 && xOf(b.e) >= label)) continue;
+      c.fillStyle = rgba(hueOf(l), 0.16);
+      c.strokeStyle = rgba(hueOf(l), 0.5);
+      c.lineWidth = lw;
+      c.beginPath(); rr(c, 14 * u, y - 13 * u, label - 30 * u, 26 * u, 13 * u); c.fill(); c.stroke();
+      c.fillStyle = rgba(colors.text, 0.45);
+      bar(c, 28 * u, y, (l < 2 ? 46 : 62) * u, 5 * u);
+    }
   }
 
   /** A Gantt chart: task bars sliding along their rows past the "today" line, linked by dependencies. */

@@ -167,6 +167,7 @@ export default {
   'animation.shapes': "떨어지는 도형",
   'animation.states': "상태 머신",
   'animation.timing': "타이밍",
+  'animation.gitgraph': "Git 브랜치 그래프",
   'animation.tree': "작업 분해 구조",
   'animation.usecases': "유스케이스",
   // ── bgKind

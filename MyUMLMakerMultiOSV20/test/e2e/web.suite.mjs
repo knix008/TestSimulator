@@ -395,7 +395,7 @@ export const cases = [
       await sleep(80);
     }
   } },
-  { group: 'Ruler', name: 'the mouse position line is a red dashed line in every theme', async run(app) {
+  { group: 'Ruler', name: 'the mouse position line is a solid red line, two pixels wide, in every theme', async run(app) {
     await startFresh(app); // waits for the welcome popup when a run starts here: it would cover the canvas
     await freshSample(app);
     await W(app, '(a.updateSettings({ showRulers: true }), 1)');
@@ -409,8 +409,8 @@ export const cases = [
       await app.main.mouse('mouseMoved', box.x + 13, box.y + 9, { button: 'none' });
       await sleep(250);
       const [h, v] = await red();
-      // A solid line would fill the ruler's 20 px; dashes 2 on, 2 off fill half of it.
-      assert.ok(h >= 8 && h <= 12 && v >= 8 && v <= 12, `${theme}: a red dotted line on both rulers (${h}, ${v})`);
+      // Solid and two pixels wide: it fills the ruler's 20 px in two columns (rows) of pure red.
+      assert.ok(h >= 38 && h <= 42 && v >= 38 && v <= 42, `${theme}: a solid red line on both rulers (${h}, ${v})`);
     }
     await W(app, `(a.updateSettings({ theme: 'light' }), 1)`);
     await sleep(200);
@@ -1586,7 +1586,7 @@ export const cases = [
     }
     await W(app, `(w.tutorial().stop(), 1)`);
     await sleep(500);
-    assert.deepEqual(missing, [], 'every step outlines its target');
+    assert.deepEqual(missing, [], `every step outlines its target (missing: ${missing.join(', ')})`);
     assert.ok(!outside.length, `the outline never runs past an edge of the window: ${outside.join(' · ')}`);
     await noError(app, 'tutorial');
   } },
@@ -1713,8 +1713,27 @@ export const cases = [
       if (!done) neverEnabled.push(`${path} › ${id}`);
     }
     console.log(`      ran ${ran.length} menu items, skipped ${[...SKIP].length}, never enabled ${neverEnabled.length}${neverEnabled.length ? `: ${neverEnabled.join(', ')}` : ''}`);
-    assert.deepEqual(failed, [], 'every menu command runs without an error');
+    assert.deepEqual(failed, [], `every menu command runs without an error: ${failed.join(' · ')}`);
     assert.ok(ran.length > 110, `most commands ran (${ran.length})`);
+  } },
+  { group: 'Menus', name: 'resting the pointer on a menu bar menu opens it; the first event after the pointer enters (a window appearing under it) does not', async run(app) {
+    await closeFrames(app);
+    if (!(await W(app, 'Boolean(a.activeDoc()) && !w.state.showStart'))) await freshSample(app);
+    const move = (name, x) => W(app, `(() => { const el = document.querySelector('[data-menu="${name}"]'); const r = el.getBoundingClientRect(); el.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: r.left + 5, clientY: r.top + 5, screenX: ${x}, screenY: 40 })); return 1; })()`);
+    const leave = () => W(app, `(document.querySelector('#menubar').dispatchEvent(new MouseEvent('mouseleave')), 1)`);
+    await leave();
+    await move('edit', 300);
+    await sleep(400);
+    assert.equal(await W(app, 'w.state.openMenu'), null, 'the first event only notes where the pointer is');
+    await move('edit', 300);
+    await sleep(400);
+    assert.equal(await W(app, 'w.state.openMenu'), null, 'an event without movement opens nothing');
+    await move('edit', 306);
+    await app.main.waitFor(`window.__myumlmaker.state.openMenu === 'edit'`, { timeout: 3000 });
+    await move('view', 380);
+    await app.main.waitFor(`window.__myumlmaker.state.openMenu === 'view'`, { timeout: 3000 });
+    await leave();
+    await closeFrames(app);
   } },
   { group: 'Menus', name: 'no menu shows the same icon twice: menu bar, submenus, context menus of every diagram, toolbar drop-downs and text boxes', async run(app) {
     await freshSample(app);

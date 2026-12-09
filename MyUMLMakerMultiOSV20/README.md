@@ -65,7 +65,7 @@ Windows · macOS · Linux · 웹에서 쓰는 UML 모델링 프로그램입니�
 
 - **테마** — 다크 20 · 라이트 20 · 사용자 정의 · 시스템 설정, **다이어그램 색 구성** 4가지(클래식 · 파스텔 · 청사진 · 어두운). 테마를 바꾸면 다이어그램 배경·색도 새 테마를 따릅니다
 - **한국어/영어** — 툴바의 국기 버튼, 백엔드 메시지까지 전환
-- **시작 페이지** — 옮기고 크기를 바꾸는 카드 보드: 바로 가기, 템플릿, 최근 파일·폴더, **예제 프로젝트 40개**, 테마 40가지, **화면 전환 효과**(16가지·속도·팝업 효과), **움직이는 배경 23가지**(모두 다이어그램)
+- **시작 페이지** — 옮기고 크기를 바꾸는 카드 보드: 바로 가기, 템플릿, 최근 파일·폴더, **예제 프로젝트 40개**, 테마 40가지, **화면 전환 효과**(16가지·속도·팝업 효과), **움직이는 배경 24가지**(모두 다이어그램)
 - **컬러 아이콘·빠른 툴팁** — 모든 아이콘이 고유한 색을 갖고, 설명은 약 0.1초 만에 뜹니다
 - **메뉴** — 한 메뉴 안에 같은 아이콘이 두 번 나오지 않음(같은 아이콘을 쓰는 순서도 기호·게이트웨이·위젯 등은 도형을 작게 그려 보여 줌, 색 구성은 색 견본). 긴 이름은 메뉴를 넓히지 않고 두 줄로 나뉨(넘치면 …, 전체는 툴팁)
 - **다이어그램 아이콘** — UML 외 모든 다이어그램에 기본 아이콘 240개(15묶음 × 16)와 내 아이콘을 넣습니다. 아이콘 창은 묶음마다 한 줄에 16개씩 두 단으로 모두 한 화면에 보여 줍니다
@@ -227,7 +227,7 @@ SHKWON (knix008@naver.com)
 - **Diagram icons** — 150 built-in icons in 15 groups plus your own; the icon window shows them all at once, a row of ten per group in two columns.
 - **Menus** — no icon appears twice in one menu (kinds that share an icon, such as flowchart symbols, gateways or widgets, show a small drawing of their shape; colour schemes show their colours), and a long name wraps to a second line instead of widening the menu (… past that, the whole name in the tooltip).
 - **3D screen changes and popup effects** — 14 3D effects (card flip, cube, carousel, door, page turn, fold, zoom …, plus random and none) when the start page and the editor swap and when popup windows open and close; a popup's effect moves **the window itself**, not only its content. Settings › **Screen change** and **Popups** choose the effect, speed (very slow to very fast, or milliseconds), easing and depth, per popup if you like, with a preview.
-- **UI** — 20 dark + 20 light + custom themes, 4 diagram colour schemes (changing the theme puts the diagram background and colours back on the new theme), Korean/English with a flag button, start page with a screen change effect card (16 effects) and 23 moving backgrounds (all of them diagrams), a 71-step tutorial, persisted settings, separate popup windows (▸ submenus open beside their row when the pointer rests on it; `→` / `Enter` open, `←` / `Esc` close), error popups; several copies may run at once (each start opens its own window, offset from the others; only the first restores the last session).
+- **UI** — 20 dark + 20 light + custom themes, 4 diagram colour schemes (changing the theme puts the diagram background and colours back on the new theme), Korean/English with a flag button, start page with a screen change effect card (16 effects) and 24 moving backgrounds (all of them diagrams), a 71-step tutorial, persisted settings, separate popup windows (▸ submenus open beside their row when the pointer rests on it; `→` / `Enter` open, `←` / `Esc` close), error popups; several copies may run at once (each start opens its own window, offset from the others; only the first restores the last session).
 
 Needs Rust 1.80+ (stable), and for installers the Tauri CLI (`cargo install tauri-cli`) plus each OS's Tauri prerequisites. No Node.js or npm.
 

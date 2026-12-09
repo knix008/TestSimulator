@@ -167,6 +167,7 @@ export default {
   'animation.shapes': "Falling shapes",
   'animation.states': "State machine",
   'animation.timing': "Timing",
+  'animation.gitgraph': "Git branch graph",
   'animation.tree': "Work breakdown tree",
   'animation.usecases': "Use cases",
   // ── bgKind

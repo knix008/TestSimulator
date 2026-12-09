@@ -115,7 +115,11 @@ async function expectPopupWindow(app, page, kind, { resizable = false } = {}) {
   }
   const main = windows.find((w) => w.owner === 0);
   assert.ok(main, 'main window found');
-  assert.ok(popup, `${kind}: its own OS window "${head.text} — ${TITLE}" (${JSON.stringify(windows.map((w) => w.title))})`);
+  if (!popup) {
+    // Say what there is: every window of the app with its title, visibility, owner and place.
+    const all = (await app.windowInfo()).filter((w) => w.owner !== 0 || w.title).map((w) => `${JSON.stringify(w.title)} ${w.visible ? 'visible' : 'hidden'} owner=${w.owner} at ${w.left},${w.top} ${w.right - w.left}x${w.bottom - w.top}`);
+    assert.fail(`${kind}: its own OS window "${head.text} — ${TITLE}" — windows: ${all.join(' · ')}`);
+  }
   assert.equal(popup.owner, main.handle, `${kind}: owned by the main window (closes with it)`);
   if (!resizable) assert.equal(popup.style & WS_THICKFRAME, 0, `${kind}: fixed size`);
   return { main, popup };
@@ -1101,10 +1105,10 @@ for($i=1;$i -le 10;$i++){[void][M]::SetCursorPos($p.X+12*$i,$p.Y+8*$i);Start-Sle
     assert.equal(await W(app, 'w.state.settings.showRulers'), true, 'and on again');
     await noErrorPopup(app, 'rulers');
   } },
-  { group: 'Projects and tabs', name: 'grid: grows with the zoom, one step (×5) finer/coarser outside 0.5×–2.5×, a darker line every 5 cells, snapping follows (real keyboard and Ctrl+wheel)', async run(app) {
+  { group: 'Projects and tabs', name: 'grid: grows with the zoom, one step (×5) finer/coarser outside 0.5×–2.5×, a darker line every 5 cells, all faint, snapping follows (real keyboard and Ctrl+wheel)', async run(app) {
     await freshSample(app);
     await W(app, `(a.updateSettings({ showGrid: true, snapToGrid: true, gridSize: 10 }), 1)`);
-    const measure = () => app.main.eval(`(() => { const p = document.querySelector('#view-host pattern#grid-pattern'); const api = window.__myumlmaker.api; const zoom = window.__myumlmaker.actions.activeDoc().view.zoom[api.diagram()._id] ?? 100; const cell = api.view.gridStep(); const paths = [...p.querySelectorAll('path')]; return { zoom, cell, screen: Math.round(cell * zoom) / 100, width: Number(p.getAttribute('width')), snap: api.view.snap(13), darker: paths.length > 1 && paths[0].getAttribute('stroke') !== paths.at(-1).getAttribute('stroke') }; })()`);
+    const measure = () => app.main.eval(`(() => { const p = document.querySelector('#view-host pattern#grid-pattern'); const api = window.__myumlmaker.api; const zoom = window.__myumlmaker.actions.activeDoc().view.zoom[api.diagram()._id] ?? 100; const cell = api.view.gridStep(); const paths = [...p.querySelectorAll('path')]; return { zoom, cell, screen: Math.round(cell * zoom) / 100, width: Number(p.getAttribute('width')), snap: api.view.snap(13), darker: paths.length > 1 && paths[0].getAttribute('stroke') !== paths.at(-1).getAttribute('stroke'), faint: paths.every((x) => Number(x.getAttribute('stroke-opacity')) < 1 && Number(x.getAttribute('stroke-width')) * zoom / 100 <= 1.01) }; })()`);
     const at = {};
     for (const zoom of [40, 50, 60, 100, 200, 240, 260]) {
       // The zoom box in the toolbar, typed into like a user does.
@@ -1116,6 +1120,7 @@ for($i=1;$i -le 10;$i++){[void][M]::SetCursorPos($p.X+12*$i,$p.Y+8*$i);Start-Sle
       at[zoom] = await measure();
       assert.equal(at[zoom].zoom, zoom, `zoom ${zoom} % from the zoom box`);
       assert.ok(at[zoom].width === at[zoom].cell * 5 && at[zoom].darker, `a darker line every 5 cells ${JSON.stringify(at[zoom])}`);
+      assert.ok(at[zoom].faint, `the lines are faint: one pixel, see-through ${JSON.stringify(at[zoom])}`);
       assert.equal(at[zoom].snap, Math.round(13 / at[zoom].cell) * at[zoom].cell, `snapping follows the cell ${JSON.stringify(at[zoom])}`);
     }
     const cells = Object.fromEntries(Object.entries(at).map(([z, m]) => [z, m.cell]));
@@ -1702,6 +1707,8 @@ for($i=1;$i -le 10;$i++){[void][M]::SetCursorPos($p.X+12*$i,$p.Y+8*$i);Start-Sle
     const menu = await menuWindow(app, since);
     try {
       const row = await menu.center('[data-id^="submenu:related"]');
+      // A real pointer arrives at the row by moving (a menu opening under a resting pointer opens nothing).
+      await menu.mouse('mouseMoved', row.x - 30, row.y, { button: 'none' });
       await menu.mouse('mouseMoved', row.x, row.y, { button: 'none' });
       await menu.waitFor(`Boolean(document.querySelector('.popup-menu[data-level="1"] [data-id="custom:rel:childNode"]'))`, { timeout: 3000 });
       await sleep(200);
@@ -2869,6 +2876,8 @@ for($i=1;$i -le 10;$i++){[void][M]::SetCursorPos($p.X+12*$i,$p.Y+8*$i);Start-Sle
     const page = await app.popup('settings');
     const tabs = await page.eval(`[...document.querySelectorAll('.tabs [data-action="tab"]')].map((t) => t.dataset.value)`);
     assert.deepEqual(tabs, ['general', 'start', 'appearance', 'font', 'background', 'screenFx', 'popupFx', 'diagram', 'database', 'recent', 'shortcuts']);
+    const shown = await page.waitFor(`document.querySelector('[data-theme-section]') ? 'ok' : null`, { timeout: 8000 }).catch(async () => page.eval(`document.querySelector('.settings-page')?.className + ' | active ' + document.querySelector('.tabs .tab.active')?.dataset.value + ' | ' + document.querySelector('.settings-page')?.innerText.slice(0, 120)`) + ' | opened ' + await W(app, 'JSON.stringify(w.popups.opened.map((o) => o.kind))') + ' | notices ' + await W(app, `document.querySelector('#statusbar .status-notice')?.textContent`));
+    assert.equal(shown, 'ok', `the appearance page shows the themes (${shown})`);
     // Every theme on one page: no sub-tabs, sections System · Dark 20 · Light 20 · Custom.
     const look = await page.eval(`({ subTabs: document.querySelectorAll('[data-theme-group]').length, sections: [...document.querySelectorAll('[data-theme-section]')].map((x) => x.dataset.themeSection), dark: document.querySelectorAll('[data-theme-section="dark"] .theme-row').length, light: document.querySelectorAll('[data-theme-section="light"] .theme-row').length, custom: document.querySelectorAll('[data-theme-section="custom"] [data-custom-color]').length })`);
     assert.equal(look.subTabs, 0, 'no sub-tabs');

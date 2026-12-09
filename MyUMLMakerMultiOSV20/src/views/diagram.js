@@ -17,7 +17,7 @@ import { relatedFor } from '../domain/edit.js';
 import { escapeHtml, frameThrottle } from '../ui/dom.js';
 import { icon } from '../icons.js';
 
-/** The line on the rulers that follows the pointer: red on every theme. */
+/** The line on the rulers that follows the pointer: solid red on every theme, two pixels wide. */
 export const RULER_POINTER_COLOR = '#e5191c';
 
 const PAD_SCREENS = 1.5;
@@ -27,6 +27,8 @@ const NS = 'http://www.w3.org/2000/svg';
 const n = (v) => Math.round(v * 100) / 100;
 const clone = (value) => JSON.parse(JSON.stringify(value));
 const HANDLE_POINTS = [[0, 0], [0.5, 0], [1, 0], [1, 0.5], [1, 1], [0.5, 1], [0, 1], [0, 0.5]];
+/** How strongly the grid lines are drawn (stroke opacity): a faint guide, never louder than the diagram. */
+const GRID_OPACITY = { minor: 0.6, major: 0.45 };
 const CURSORS = ['nwse-resize', 'ns-resize', 'nesw-resize', 'ew-resize', 'nwse-resize', 'ns-resize', 'nesw-resize', 'ew-resize'];
 const inBox = (b, p, pad = 0) => p.x >= b.x - pad && p.x <= b.x + b.w + pad && p.y >= b.y - pad && p.y <= b.y + b.h + pad;
 const union = (list) => {
@@ -296,7 +298,7 @@ export class DiagramView {
     this.scrollPageTo({ x: Math.min(0, b.w ? b.x - 20 : 0), y: Math.min(0, b.h ? b.y - 20 : 0) }, 0, 0);
   }
 
-  /** Grid lines: a thin line every grid step and a darker one every 5 steps (each major square is 5 × 5).
+  /** Grid lines: a thin line every grid step and a darker one every 5 steps (each major square is 5 × 5), both faint.
    * The grid zooms with the diagram and is redrawn a level finer or coarser past a threshold (gridStep). */
   drawGrid() {
     const s = this.app.settings();
@@ -317,9 +319,10 @@ export class DiagramView {
     const px = 1 / z; // one screen pixel in page units
     let lines = '';
     for (let k = 1; k < 5; k++) lines += `M${n(k * minor)} 0V${n(major)}M0 ${n(k * minor)}H${n(major)}`;
-    const minorPath = lines ? `<path d="${lines}" stroke="${minorColor}" stroke-width="${n(px)}" fill="none"/>` : '';
+    // Faint on purpose: the grid is a guide behind the diagram and must not stand out.
+    const minorPath = lines ? `<path d="${lines}" stroke="${minorColor}" stroke-width="${n(px)}" stroke-opacity="${GRID_OPACITY.minor}" fill="none"/>` : '';
     const w = this.world;
-    this.gridLayer.innerHTML = `<defs><pattern id="grid-pattern" width="${n(major)}" height="${n(major)}" patternUnits="userSpaceOnUse" x="0" y="0">${minorPath}<path d="M0 0V${n(major)}M0 0H${n(major)}" stroke="${majorColor}" stroke-width="${n(px * 1.5)}" fill="none"/></pattern></defs><rect x="${n(w.x)}" y="${n(w.y)}" width="${n(w.w)}" height="${n(w.h)}" fill="url(#grid-pattern)" pointer-events="none"/>`;
+    this.gridLayer.innerHTML = `<defs><pattern id="grid-pattern" width="${n(major)}" height="${n(major)}" patternUnits="userSpaceOnUse" x="0" y="0">${minorPath}<path d="M0 0V${n(major)}M0 0H${n(major)}" stroke="${majorColor}" stroke-width="${n(px)}" stroke-opacity="${GRID_OPACITY.major}" fill="none"/></pattern></defs><rect x="${n(w.x)}" y="${n(w.y)}" width="${n(w.w)}" height="${n(w.h)}" fill="url(#grid-pattern)" pointer-events="none"/>`;
   }
 
   /** The visible part of the page (page units). */
@@ -410,11 +413,13 @@ export class DiagramView {
         else { c.save(); c.translate(2, at + 3); c.rotate(-Math.PI / 2); c.textAlign = 'right'; c.fillText(text, 0, 0); c.restore(); }
       }
       if (pointer) {
-        const at = Math.round(((horizontal ? pointer.x : pointer.y) - start) * z) + 0.5;
-        c.strokeStyle = RULER_POINTER_COLOR; c.setLineDash([2, 2]); c.beginPath();
+        // Two pixels on whole pixel edges: crisp, never blurred into a pale line.
+        const at = Math.round(((horizontal ? pointer.x : pointer.y) - start) * z);
+        c.save();
+        c.strokeStyle = RULER_POINTER_COLOR; c.lineWidth = 2; c.setLineDash([]); c.beginPath();
         if (horizontal) { c.moveTo(at, 0); c.lineTo(at, thick); } else { c.moveTo(0, at); c.lineTo(thick, at); }
         c.stroke();
-        c.setLineDash([]);
+        c.restore();
       }
       c.strokeStyle = css.getPropertyValue('--border').trim() || '#d0d4da';
       c.beginPath();

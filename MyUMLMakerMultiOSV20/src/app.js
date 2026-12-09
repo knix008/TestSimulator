@@ -4332,15 +4332,16 @@ function bindEvents() {
 
   // Resting the pointer on a menu bar menu shows its items: at once when another menu is already open
   // (moving along the bar switches menus), after a short pause otherwise (so passing over does not open one).
-  // Only a pointer that really moves counts: the mouseover a window sends when it gets the pointer back
-  // (a menu window just closed under a resting pointer) must not open the menu again.
+  // Only a pointer that really moves counts: the events a window sends when it appears under a resting
+  // pointer, or gets it back from a menu window that just closed, must not open a menu. The first event
+  // after the pointer enters the menu bar only notes where it is.
   let hoverTimer = 0;
   let hoverName = null;
   let lastPoint = null;
   const menubar = root.querySelector('#menubar');
   const cancelHover = () => { clearTimeout(hoverTimer); hoverTimer = 0; hoverName = null; };
   menubar?.addEventListener('mousemove', (event) => {
-    const moved = !lastPoint || lastPoint.x !== event.screenX || lastPoint.y !== event.screenY;
+    const moved = Boolean(lastPoint) && (lastPoint.x !== event.screenX || lastPoint.y !== event.screenY);
     lastPoint = { x: event.screenX, y: event.screenY };
     const item = event.target.closest?.('[data-menu]');
     if (!item) return cancelHover();

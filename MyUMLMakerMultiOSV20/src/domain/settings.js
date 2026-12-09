@@ -37,7 +37,7 @@ export const MOTION_SPEED = { min: 0, max: 100, def: 33, full: 3 };
 export const motionFactor = (percent) => (Math.min(MOTION_SPEED.max, Math.max(MOTION_SPEED.min, Number(percent) || 0)) / 100) * MOTION_SPEED.full;
 export const ANIMATIONS = [
   'classes', 'objects', 'packages', 'components', 'deployment', 'usecases', 'sequence', 'states',
-  'activity', 'flowchart', 'erd', 'bpmn', 'mindmap', 'gantt', 'timing', 'tree',
+  'activity', 'flowchart', 'erd', 'bpmn', 'mindmap', 'gantt', 'timing', 'gitgraph', 'tree',
   'dataflow', 'layers', 'blueprint', 'editor', 'circuit', 'shapes', 'coderain',
 ];
 /** The moving backgrounds before they were all diagrams: a saved choice is read as the nearest new one. */

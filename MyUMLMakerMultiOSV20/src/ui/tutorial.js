@@ -144,7 +144,7 @@ export const STEPS = [
     await sleep(1200);
   } },
   { id: 'find', chapter: 'tools', target: '.web-popup-find', async run(a) { await a.sample(); a.popup(() => a.app.run('find'), 'find'); } },
-  { id: 'codegen', chapter: 'tools', target: '.web-popup-codegen', dwell: 7000, async run(a) { await a.sample(); a.app.selectElements([a.element('domain')._id]); a.popup(() => a.app.run('generateCode'), 'codegen'); } },
+  { id: 'codegen', chapter: 'tools', target: '.web-popup-codegen', dwell: 7000, async run(a) { await a.sample(); a.diagram('UMLClassDiagram'); a.app.selectElements([a.element('domain')._id]); a.popup(() => a.app.run('generateCode'), 'codegen'); } },
   { id: 'requirements', chapter: 'tools', target: '.web-popup-requirements', dwell: 7000, async run(a) { await a.sample(); a.popup(() => a.app.run('requirements'), 'requirements'); } },
   { id: 'traceMatrix', chapter: 'tools', target: '.web-popup-tracematrix', dwell: 7000, async run(a) { await a.sample(); a.popup(() => a.app.run('traceMatrix'), 'tracematrix'); } },
   { id: 'baselines', chapter: 'tools', target: '.web-popup-baselines', async run(a) { await a.sample(); a.popup(() => a.app.run('baselines'), 'baselines'); } },

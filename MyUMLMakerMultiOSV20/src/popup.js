@@ -938,6 +938,8 @@ function renderMenu() {
   placeMenuWindow(anchor.x - MENU_MARGIN, anchor.y - MENU_MARGIN, main.w + 2 * MENU_MARGIN, main.h + 2 * MENU_MARGIN, anchor.flipY != null ? anchor.flipY + MENU_MARGIN : null);
   showEffect(main.el);
   menuOpen = true;
+  menuPointer = null;
+  menuHoverRow = undefined;
 }
 
 const panelLevel = (element) => Number(element?.closest('.popup-menu')?.dataset.level ?? 0);
@@ -1028,8 +1030,22 @@ function closeInnermostSubmenu() {
 
 // The pointer resting on a group row opens it; resting on another row of that panel closes the
 // open group (later, so that a diagonal move into the submenu does not close it on the way).
-root.addEventListener('pointerover', (event) => {
+// Only a pointer that really moves counts: a menu that opens under a resting pointer gets pointer
+// events without any movement, and must not open the group under it by itself. The first event after
+// the menu opens only notes where the pointer is; after that a row counts when the pointer reaches it.
+let menuPointer = null;
+let menuHoverRow;
+root.addEventListener('pointermove', (event) => {
   if (kind !== 'menu' || !menuOpen) return;
+  const moved = Boolean(menuPointer) && (menuPointer.x !== event.screenX || menuPointer.y !== event.screenY);
+  menuPointer = { x: event.screenX, y: event.screenY };
+  if (!moved) return;
+  const row = event.target.closest('.menu-item') ?? event.target.closest('.popup-menu');
+  if (row === menuHoverRow) return;
+  menuHoverRow = row;
+  hoverMenuRow(event);
+});
+function hoverMenuRow(event) {
   const panel = event.target.closest('.popup-menu');
   if (!panel) return;
   clearTimeout(menuTimer);
@@ -1041,7 +1057,7 @@ root.addEventListener('pointerover', (event) => {
   } else if (menuPanels.length > level + 1) {
     menuTimer = setTimeout(() => closeSubmenus(level + 1), MENU_CLOSE_DELAY);
   }
-});
+}
 
 // A click on the empty space around the panels closes the menu, as a click outside it does.
 root.addEventListener('pointerdown', (event) => {

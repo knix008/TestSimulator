@@ -64,7 +64,7 @@ test('normalizeSettings clamps every number', () => {
 });
 
 test('moving backgrounds: every one is a diagram; a saved old one becomes the nearest new one', () => {
-  assert.equal(S.ANIMATIONS.length, 23);
+  assert.equal(S.ANIMATIONS.length, 24);
   assert.equal(S.defaultSettings('ko').animation, 'classes');
   assert.equal(S.normalizeSettings({ animation: 'aurora' }).animation, 'classes');
   assert.equal(S.normalizeSettings({ animation: 'nodes' }).animation, 'deployment');
