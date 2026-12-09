@@ -1,0 +1,1266 @@
+{
+ "format": "myappdesigner",
+ "version": 1,
+ "id": "dmxfqvnvs03a6de",
+ "name": "태블릿 앱",
+ "pages": [
+  {
+   "id": "pmxfqvnvs03a8pe",
+   "name": "화면",
+   "background": "#F5F5F5",
+   "children": [
+    {
+     "id": "mxfqvnvs03aw2q",
+     "type": "FRAME",
+     "name": "읽기",
+     "x": 0,
+     "y": 0,
+     "width": 834,
+     "height": 1194,
+     "visible": true,
+     "locked": false,
+     "opacity": 1,
+     "blendMode": "normal",
+     "rotation": 0,
+     "flipX": false,
+     "flipY": false,
+     "fills": [
+      {
+       "type": "solid",
+       "color": "#FFFFFF",
+       "opacity": 1,
+       "visible": true
+      }
+     ],
+     "strokes": [],
+     "strokeWeight": 1,
+     "strokeAlign": "inside",
+     "strokeDashes": [],
+     "strokeCap": "none",
+     "strokeJoin": "miter",
+     "effects": [],
+     "constraints": {
+      "h": "left",
+      "v": "top"
+     },
+     "exports": [],
+     "interactions": [],
+     "clipsContent": true,
+     "cornerRadius": 0,
+     "layoutMode": "none",
+     "itemSpacing": 10,
+     "counterAxisSpacing": 10,
+     "padding": {
+      "t": 10,
+      "r": 10,
+      "b": 10,
+      "l": 10
+     },
+     "primaryAxisAlign": "min",
+     "counterAxisAlign": "min",
+     "layoutWrap": false,
+     "layoutGrids": [],
+     "children": [
+      {
+       "id": "mxfqvnvs03acy5",
+       "type": "FRAME",
+       "name": "Status bar",
+       "x": 0,
+       "y": 0,
+       "width": 834,
+       "height": 44,
+       "visible": true,
+       "locked": false,
+       "opacity": 1,
+       "blendMode": "normal",
+       "rotation": 0,
+       "flipX": false,
+       "flipY": false,
+       "fills": [],
+       "strokes": [],
+       "strokeWeight": 1,
+       "strokeAlign": "inside",
+       "strokeDashes": [],
+       "strokeCap": "none",
+       "strokeJoin": "miter",
+       "effects": [],
+       "constraints": {
+        "h": "left",
+        "v": "top"
+       },
+       "exports": [],
+       "interactions": [],
+       "clipsContent": true,
+       "cornerRadius": 0,
+       "layoutMode": "none",
+       "itemSpacing": 10,
+       "counterAxisSpacing": 10,
+       "padding": {
+        "t": 10,
+        "r": 10,
+        "b": 10,
+        "l": 10
+       },
+       "primaryAxisAlign": "min",
+       "counterAxisAlign": "min",
+       "layoutWrap": false,
+       "layoutGrids": [],
+       "children": [
+        {
+         "id": "mxfqvnvs03a9cj",
+         "type": "TEXT",
+         "name": "Time",
+         "x": 24,
+         "y": 13,
+         "width": 34,
+         "height": 20,
+         "visible": true,
+         "locked": false,
+         "opacity": 1,
+         "blendMode": "normal",
+         "rotation": 0,
+         "flipX": false,
+         "flipY": false,
+         "fills": [
+          {
+           "type": "solid",
+           "color": "#1E1E1E",
+           "opacity": 1,
+           "visible": true
+          }
+         ],
+         "strokes": [],
+         "strokeWeight": 1,
+         "strokeAlign": "inside",
+         "strokeDashes": [],
+         "strokeCap": "none",
+         "strokeJoin": "miter",
+         "effects": [],
+         "constraints": {
+          "h": "left",
+          "v": "top"
+         },
+         "exports": [],
+         "interactions": [],
+         "characters": "9:41",
+         "fontFamily": "Inter",
+         "fontSize": 15,
+         "fontWeight": 600,
+         "italic": false,
+         "lineHeight": {
+          "unit": "auto",
+          "value": 0
+         },
+         "letterSpacing": {
+          "unit": "px",
+          "value": 0
+         },
+         "paragraphSpacing": 0,
+         "textAlignH": "left",
+         "textAlignV": "top",
+         "textAutoResize": "width",
+         "textDecoration": "none",
+         "textCase": "original",
+         "listStyle": "none",
+         "maxLines": 0,
+         "spans": []
+        },
+        {
+         "id": "mxfqvnvs03aave",
+         "type": "RECTANGLE",
+         "name": "Battery",
+         "x": 788,
+         "y": 17,
+         "width": 24,
+         "height": 11,
+         "visible": true,
+         "locked": false,
+         "opacity": 1,
+         "blendMode": "normal",
+         "rotation": 0,
+         "flipX": false,
+         "flipY": false,
+         "fills": [
+          {
+           "type": "solid",
+           "color": "#1E1E1E",
+           "opacity": 1,
+           "visible": true
+          }
+         ],
+         "strokes": [],
+         "strokeWeight": 1,
+         "strokeAlign": "inside",
+         "strokeDashes": [],
+         "strokeCap": "none",
+         "strokeJoin": "miter",
+         "effects": [],
+         "constraints": {
+          "h": "left",
+          "v": "top"
+         },
+         "exports": [],
+         "interactions": [],
+         "cornerRadius": 3
+        },
+        {
+         "id": "mxfqvnvs03abg7",
+         "type": "RECTANGLE",
+         "name": "Signal",
+         "x": 754,
+         "y": 17,
+         "width": 18,
+         "height": 11,
+         "visible": true,
+         "locked": false,
+         "opacity": 1,
+         "blendMode": "normal",
+         "rotation": 0,
+         "flipX": false,
+         "flipY": false,
+         "fills": [
+          {
+           "type": "solid",
+           "color": "#1E1E1E",
+           "opacity": 1,
+           "visible": true
+          }
+         ],
+         "strokes": [],
+         "strokeWeight": 1,
+         "strokeAlign": "inside",
+         "strokeDashes": [],
+         "strokeCap": "none",
+         "strokeJoin": "miter",
+         "effects": [],
+         "constraints": {
+          "h": "left",
+          "v": "top"
+         },
+         "exports": [],
+         "interactions": [],
+         "cornerRadius": 2
+        }
+       ]
+      },
+      {
+       "id": "mxfqvnvs03adpk",
+       "type": "TEXT",
+       "name": "서재",
+       "x": 40,
+       "y": 70,
+       "width": 38,
+       "height": 44,
+       "visible": true,
+       "locked": false,
+       "opacity": 1,
+       "blendMode": "normal",
+       "rotation": 0,
+       "flipX": false,
+       "flipY": false,
+       "fills": [
+        {
+         "type": "solid",
+         "color": "#1E1E1E",
+         "opacity": 1,
+         "visible": true
+        }
+       ],
+       "strokes": [],
+       "strokeWeight": 1,
+       "strokeAlign": "inside",
+       "strokeDashes": [],
+       "strokeCap": "none",
+       "strokeJoin": "miter",
+       "effects": [],
+       "constraints": {
+        "h": "left",
+        "v": "top"
+       },
+       "exports": [],
+       "interactions": [],
+       "characters": "서재",
+       "fontFamily": "Inter",
+       "fontSize": 34,
+       "fontWeight": 800,
+       "italic": false,
+       "lineHeight": {
+        "unit": "auto",
+        "value": 0
+       },
+       "letterSpacing": {
+        "unit": "px",
+        "value": 0
+       },
+       "paragraphSpacing": 0,
+       "textAlignH": "left",
+       "textAlignV": "top",
+       "textAutoResize": "width",
+       "textDecoration": "none",
+       "textCase": "original",
+       "listStyle": "none",
+       "maxLines": 0,
+       "spans": []
+      },
+      {
+       "id": "mxfqvnvs03aggc",
+       "type": "FRAME",
+       "name": "Book 1",
+       "x": 40,
+       "y": 150,
+       "width": 228,
+       "height": 360,
+       "visible": true,
+       "locked": false,
+       "opacity": 1,
+       "blendMode": "normal",
+       "rotation": 0,
+       "flipX": false,
+       "flipY": false,
+       "fills": [],
+       "strokes": [],
+       "strokeWeight": 1,
+       "strokeAlign": "inside",
+       "strokeDashes": [],
+       "strokeCap": "none",
+       "strokeJoin": "miter",
+       "effects": [],
+       "constraints": {
+        "h": "left",
+        "v": "top"
+       },
+       "exports": [],
+       "interactions": [],
+       "clipsContent": true,
+       "cornerRadius": 0,
+       "layoutMode": "none",
+       "itemSpacing": 10,
+       "counterAxisSpacing": 10,
+       "padding": {
+        "t": 10,
+        "r": 10,
+        "b": 10,
+        "l": 10
+       },
+       "primaryAxisAlign": "min",
+       "counterAxisAlign": "min",
+       "layoutWrap": false,
+       "layoutGrids": [],
+       "children": [
+        {
+         "id": "mxfqvnvs03ae49",
+         "type": "RECTANGLE",
+         "name": "Cover",
+         "x": 0,
+         "y": 0,
+         "width": 228,
+         "height": 300,
+         "visible": true,
+         "locked": false,
+         "opacity": 1,
+         "blendMode": "normal",
+         "rotation": 0,
+         "flipX": false,
+         "flipY": false,
+         "fills": [
+          {
+           "type": "linear",
+           "angle": 160,
+           "stops": [
+            {
+             "position": 0,
+             "color": "#2F6BFF",
+             "opacity": 1
+            },
+            {
+             "position": 1,
+             "color": "#FFFFFF",
+             "opacity": 1
+            }
+           ],
+           "opacity": 1,
+           "visible": true
+          }
+         ],
+         "strokes": [],
+         "strokeWeight": 1,
+         "strokeAlign": "inside",
+         "strokeDashes": [],
+         "strokeCap": "none",
+         "strokeJoin": "miter",
+         "effects": [],
+         "constraints": {
+          "h": "left",
+          "v": "top"
+         },
+         "exports": [],
+         "interactions": [],
+         "cornerRadius": 12
+        },
+        {
+         "id": "mxfqvnvs03afkc",
+         "type": "TEXT",
+         "name": "책 1",
+         "x": 0,
+         "y": 316,
+         "width": 29,
+         "height": 22,
+         "visible": true,
+         "locked": false,
+         "opacity": 1,
+         "blendMode": "normal",
+         "rotation": 0,
+         "flipX": false,
+         "flipY": false,
+         "fills": [
+          {
+           "type": "solid",
+           "color": "#1E1E1E",
+           "opacity": 1,
+           "visible": true
+          }
+         ],
+         "strokes": [],
+         "strokeWeight": 1,
+         "strokeAlign": "inside",
+         "strokeDashes": [],
+         "strokeCap": "none",
+         "strokeJoin": "miter",
+         "effects": [],
+         "constraints": {
+          "h": "left",
+          "v": "top"
+         },
+         "exports": [],
+         "interactions": [],
+         "characters": "책 1",
+         "fontFamily": "Inter",
+         "fontSize": 17,
+         "fontWeight": 700,
+         "italic": false,
+         "lineHeight": {
+          "unit": "auto",
+          "value": 0
+         },
+         "letterSpacing": {
+          "unit": "px",
+          "value": 0
+         },
+         "paragraphSpacing": 0,
+         "textAlignH": "left",
+         "textAlignV": "top",
+         "textAutoResize": "width",
+         "textDecoration": "none",
+         "textCase": "original",
+         "listStyle": "none",
+         "maxLines": 0,
+         "spans": []
+        }
+       ]
+      },
+      {
+       "id": "mxfqvnvs03ajnl",
+       "type": "FRAME",
+       "name": "Book 2",
+       "x": 296,
+       "y": 150,
+       "width": 228,
+       "height": 360,
+       "visible": true,
+       "locked": false,
+       "opacity": 1,
+       "blendMode": "normal",
+       "rotation": 0,
+       "flipX": false,
+       "flipY": false,
+       "fills": [],
+       "strokes": [],
+       "strokeWeight": 1,
+       "strokeAlign": "inside",
+       "strokeDashes": [],
+       "strokeCap": "none",
+       "strokeJoin": "miter",
+       "effects": [],
+       "constraints": {
+        "h": "left",
+        "v": "top"
+       },
+       "exports": [],
+       "interactions": [],
+       "clipsContent": true,
+       "cornerRadius": 0,
+       "layoutMode": "none",
+       "itemSpacing": 10,
+       "counterAxisSpacing": 10,
+       "padding": {
+        "t": 10,
+        "r": 10,
+        "b": 10,
+        "l": 10
+       },
+       "primaryAxisAlign": "min",
+       "counterAxisAlign": "min",
+       "layoutWrap": false,
+       "layoutGrids": [],
+       "children": [
+        {
+         "id": "mxfqvnvs03ahdy",
+         "type": "RECTANGLE",
+         "name": "Cover",
+         "x": 0,
+         "y": 0,
+         "width": 228,
+         "height": 300,
+         "visible": true,
+         "locked": false,
+         "opacity": 1,
+         "blendMode": "normal",
+         "rotation": 0,
+         "flipX": false,
+         "flipY": false,
+         "fills": [
+          {
+           "type": "linear",
+           "angle": 160,
+           "stops": [
+            {
+             "position": 0,
+             "color": "#E2459A",
+             "opacity": 1
+            },
+            {
+             "position": 1,
+             "color": "#FFFFFF",
+             "opacity": 1
+            }
+           ],
+           "opacity": 1,
+           "visible": true
+          }
+         ],
+         "strokes": [],
+         "strokeWeight": 1,
+         "strokeAlign": "inside",
+         "strokeDashes": [],
+         "strokeCap": "none",
+         "strokeJoin": "miter",
+         "effects": [],
+         "constraints": {
+          "h": "left",
+          "v": "top"
+         },
+         "exports": [],
+         "interactions": [],
+         "cornerRadius": 12
+        },
+        {
+         "id": "mxfqvnvs03aif4",
+         "type": "TEXT",
+         "name": "책 2",
+         "x": 0,
+         "y": 316,
+         "width": 29,
+         "height": 22,
+         "visible": true,
+         "locked": false,
+         "opacity": 1,
+         "blendMode": "normal",
+         "rotation": 0,
+         "flipX": false,
+         "flipY": false,
+         "fills": [
+          {
+           "type": "solid",
+           "color": "#1E1E1E",
+           "opacity": 1,
+           "visible": true
+          }
+         ],
+         "strokes": [],
+         "strokeWeight": 1,
+         "strokeAlign": "inside",
+         "strokeDashes": [],
+         "strokeCap": "none",
+         "strokeJoin": "miter",
+         "effects": [],
+         "constraints": {
+          "h": "left",
+          "v": "top"
+         },
+         "exports": [],
+         "interactions": [],
+         "characters": "책 2",
+         "fontFamily": "Inter",
+         "fontSize": 17,
+         "fontWeight": 700,
+         "italic": false,
+         "lineHeight": {
+          "unit": "auto",
+          "value": 0
+         },
+         "letterSpacing": {
+          "unit": "px",
+          "value": 0
+         },
+         "paragraphSpacing": 0,
+         "textAlignH": "left",
+         "textAlignV": "top",
+         "textAutoResize": "width",
+         "textDecoration": "none",
+         "textCase": "original",
+         "listStyle": "none",
+         "maxLines": 0,
+         "spans": []
+        }
+       ]
+      },
+      {
+       "id": "mxfqvnvs03amzo",
+       "type": "FRAME",
+       "name": "Book 3",
+       "x": 552,
+       "y": 150,
+       "width": 228,
+       "height": 360,
+       "visible": true,
+       "locked": false,
+       "opacity": 1,
+       "blendMode": "normal",
+       "rotation": 0,
+       "flipX": false,
+       "flipY": false,
+       "fills": [],
+       "strokes": [],
+       "strokeWeight": 1,
+       "strokeAlign": "inside",
+       "strokeDashes": [],
+       "strokeCap": "none",
+       "strokeJoin": "miter",
+       "effects": [],
+       "constraints": {
+        "h": "left",
+        "v": "top"
+       },
+       "exports": [],
+       "interactions": [],
+       "clipsContent": true,
+       "cornerRadius": 0,
+       "layoutMode": "none",
+       "itemSpacing": 10,
+       "counterAxisSpacing": 10,
+       "padding": {
+        "t": 10,
+        "r": 10,
+        "b": 10,
+        "l": 10
+       },
+       "primaryAxisAlign": "min",
+       "counterAxisAlign": "min",
+       "layoutWrap": false,
+       "layoutGrids": [],
+       "children": [
+        {
+         "id": "mxfqvnvs03ak3p",
+         "type": "RECTANGLE",
+         "name": "Cover",
+         "x": 0,
+         "y": 0,
+         "width": 228,
+         "height": 300,
+         "visible": true,
+         "locked": false,
+         "opacity": 1,
+         "blendMode": "normal",
+         "rotation": 0,
+         "flipX": false,
+         "flipY": false,
+         "fills": [
+          {
+           "type": "linear",
+           "angle": 160,
+           "stops": [
+            {
+             "position": 0,
+             "color": "#1FAA6B",
+             "opacity": 1
+            },
+            {
+             "position": 1,
+             "color": "#FFFFFF",
+             "opacity": 1
+            }
+           ],
+           "opacity": 1,
+           "visible": true
+          }
+         ],
+         "strokes": [],
+         "strokeWeight": 1,
+         "strokeAlign": "inside",
+         "strokeDashes": [],
+         "strokeCap": "none",
+         "strokeJoin": "miter",
+         "effects": [],
+         "constraints": {
+          "h": "left",
+          "v": "top"
+         },
+         "exports": [],
+         "interactions": [],
+         "cornerRadius": 12
+        },
+        {
+         "id": "mxfqvnvs03altb",
+         "type": "TEXT",
+         "name": "책 3",
+         "x": 0,
+         "y": 316,
+         "width": 29,
+         "height": 22,
+         "visible": true,
+         "locked": false,
+         "opacity": 1,
+         "blendMode": "normal",
+         "rotation": 0,
+         "flipX": false,
+         "flipY": false,
+         "fills": [
+          {
+           "type": "solid",
+           "color": "#1E1E1E",
+           "opacity": 1,
+           "visible": true
+          }
+         ],
+         "strokes": [],
+         "strokeWeight": 1,
+         "strokeAlign": "inside",
+         "strokeDashes": [],
+         "strokeCap": "none",
+         "strokeJoin": "miter",
+         "effects": [],
+         "constraints": {
+          "h": "left",
+          "v": "top"
+         },
+         "exports": [],
+         "interactions": [],
+         "characters": "책 3",
+         "fontFamily": "Inter",
+         "fontSize": 17,
+         "fontWeight": 700,
+         "italic": false,
+         "lineHeight": {
+          "unit": "auto",
+          "value": 0
+         },
+         "letterSpacing": {
+          "unit": "px",
+          "value": 0
+         },
+         "paragraphSpacing": 0,
+         "textAlignH": "left",
+         "textAlignV": "top",
+         "textAutoResize": "width",
+         "textDecoration": "none",
+         "textCase": "original",
+         "listStyle": "none",
+         "maxLines": 0,
+         "spans": []
+        }
+       ]
+      },
+      {
+       "id": "mxfqvnvs03apfu",
+       "type": "FRAME",
+       "name": "Book 4",
+       "x": 40,
+       "y": 550,
+       "width": 228,
+       "height": 360,
+       "visible": true,
+       "locked": false,
+       "opacity": 1,
+       "blendMode": "normal",
+       "rotation": 0,
+       "flipX": false,
+       "flipY": false,
+       "fills": [],
+       "strokes": [],
+       "strokeWeight": 1,
+       "strokeAlign": "inside",
+       "strokeDashes": [],
+       "strokeCap": "none",
+       "strokeJoin": "miter",
+       "effects": [],
+       "constraints": {
+        "h": "left",
+        "v": "top"
+       },
+       "exports": [],
+       "interactions": [],
+       "clipsContent": true,
+       "cornerRadius": 0,
+       "layoutMode": "none",
+       "itemSpacing": 10,
+       "counterAxisSpacing": 10,
+       "padding": {
+        "t": 10,
+        "r": 10,
+        "b": 10,
+        "l": 10
+       },
+       "primaryAxisAlign": "min",
+       "counterAxisAlign": "min",
+       "layoutWrap": false,
+       "layoutGrids": [],
+       "children": [
+        {
+         "id": "mxfqvnvs03anvs",
+         "type": "RECTANGLE",
+         "name": "Cover",
+         "x": 0,
+         "y": 0,
+         "width": 228,
+         "height": 300,
+         "visible": true,
+         "locked": false,
+         "opacity": 1,
+         "blendMode": "normal",
+         "rotation": 0,
+         "flipX": false,
+         "flipY": false,
+         "fills": [
+          {
+           "type": "linear",
+           "angle": 160,
+           "stops": [
+            {
+             "position": 0,
+             "color": "#FF7A45",
+             "opacity": 1
+            },
+            {
+             "position": 1,
+             "color": "#FFFFFF",
+             "opacity": 1
+            }
+           ],
+           "opacity": 1,
+           "visible": true
+          }
+         ],
+         "strokes": [],
+         "strokeWeight": 1,
+         "strokeAlign": "inside",
+         "strokeDashes": [],
+         "strokeCap": "none",
+         "strokeJoin": "miter",
+         "effects": [],
+         "constraints": {
+          "h": "left",
+          "v": "top"
+         },
+         "exports": [],
+         "interactions": [],
+         "cornerRadius": 12
+        },
+        {
+         "id": "mxfqvnvs03aoit",
+         "type": "TEXT",
+         "name": "책 4",
+         "x": 0,
+         "y": 316,
+         "width": 29,
+         "height": 22,
+         "visible": true,
+         "locked": false,
+         "opacity": 1,
+         "blendMode": "normal",
+         "rotation": 0,
+         "flipX": false,
+         "flipY": false,
+         "fills": [
+          {
+           "type": "solid",
+           "color": "#1E1E1E",
+           "opacity": 1,
+           "visible": true
+          }
+         ],
+         "strokes": [],
+         "strokeWeight": 1,
+         "strokeAlign": "inside",
+         "strokeDashes": [],
+         "strokeCap": "none",
+         "strokeJoin": "miter",
+         "effects": [],
+         "constraints": {
+          "h": "left",
+          "v": "top"
+         },
+         "exports": [],
+         "interactions": [],
+         "characters": "책 4",
+         "fontFamily": "Inter",
+         "fontSize": 17,
+         "fontWeight": 700,
+         "italic": false,
+         "lineHeight": {
+          "unit": "auto",
+          "value": 0
+         },
+         "letterSpacing": {
+          "unit": "px",
+          "value": 0
+         },
+         "paragraphSpacing": 0,
+         "textAlignH": "left",
+         "textAlignV": "top",
+         "textAutoResize": "width",
+         "textDecoration": "none",
+         "textCase": "original",
+         "listStyle": "none",
+         "maxLines": 0,
+         "spans": []
+        }
+       ]
+      },
+      {
+       "id": "mxfqvnvs03astd",
+       "type": "FRAME",
+       "name": "Book 5",
+       "x": 296,
+       "y": 550,
+       "width": 228,
+       "height": 360,
+       "visible": true,
+       "locked": false,
+       "opacity": 1,
+       "blendMode": "normal",
+       "rotation": 0,
+       "flipX": false,
+       "flipY": false,
+       "fills": [],
+       "strokes": [],
+       "strokeWeight": 1,
+       "strokeAlign": "inside",
+       "strokeDashes": [],
+       "strokeCap": "none",
+       "strokeJoin": "miter",
+       "effects": [],
+       "constraints": {
+        "h": "left",
+        "v": "top"
+       },
+       "exports": [],
+       "interactions": [],
+       "clipsContent": true,
+       "cornerRadius": 0,
+       "layoutMode": "none",
+       "itemSpacing": 10,
+       "counterAxisSpacing": 10,
+       "padding": {
+        "t": 10,
+        "r": 10,
+        "b": 10,
+        "l": 10
+       },
+       "primaryAxisAlign": "min",
+       "counterAxisAlign": "min",
+       "layoutWrap": false,
+       "layoutGrids": [],
+       "children": [
+        {
+         "id": "mxfqvnvs03aq8y",
+         "type": "RECTANGLE",
+         "name": "Cover",
+         "x": 0,
+         "y": 0,
+         "width": 228,
+         "height": 300,
+         "visible": true,
+         "locked": false,
+         "opacity": 1,
+         "blendMode": "normal",
+         "rotation": 0,
+         "flipX": false,
+         "flipY": false,
+         "fills": [
+          {
+           "type": "linear",
+           "angle": 160,
+           "stops": [
+            {
+             "position": 0,
+             "color": "#7B4DFF",
+             "opacity": 1
+            },
+            {
+             "position": 1,
+             "color": "#FFFFFF",
+             "opacity": 1
+            }
+           ],
+           "opacity": 1,
+           "visible": true
+          }
+         ],
+         "strokes": [],
+         "strokeWeight": 1,
+         "strokeAlign": "inside",
+         "strokeDashes": [],
+         "strokeCap": "none",
+         "strokeJoin": "miter",
+         "effects": [],
+         "constraints": {
+          "h": "left",
+          "v": "top"
+         },
+         "exports": [],
+         "interactions": [],
+         "cornerRadius": 12
+        },
+        {
+         "id": "mxfqvnvs03ar65",
+         "type": "TEXT",
+         "name": "책 5",
+         "x": 0,
+         "y": 316,
+         "width": 29,
+         "height": 22,
+         "visible": true,
+         "locked": false,
+         "opacity": 1,
+         "blendMode": "normal",
+         "rotation": 0,
+         "flipX": false,
+         "flipY": false,
+         "fills": [
+          {
+           "type": "solid",
+           "color": "#1E1E1E",
+           "opacity": 1,
+           "visible": true
+          }
+         ],
+         "strokes": [],
+         "strokeWeight": 1,
+         "strokeAlign": "inside",
+         "strokeDashes": [],
+         "strokeCap": "none",
+         "strokeJoin": "miter",
+         "effects": [],
+         "constraints": {
+          "h": "left",
+          "v": "top"
+         },
+         "exports": [],
+         "interactions": [],
+         "characters": "책 5",
+         "fontFamily": "Inter",
+         "fontSize": 17,
+         "fontWeight": 700,
+         "italic": false,
+         "lineHeight": {
+          "unit": "auto",
+          "value": 0
+         },
+         "letterSpacing": {
+          "unit": "px",
+          "value": 0
+         },
+         "paragraphSpacing": 0,
+         "textAlignH": "left",
+         "textAlignV": "top",
+         "textAutoResize": "width",
+         "textDecoration": "none",
+         "textCase": "original",
+         "listStyle": "none",
+         "maxLines": 0,
+         "spans": []
+        }
+       ]
+      },
+      {
+       "id": "mxfqvnvs03av5n",
+       "type": "FRAME",
+       "name": "Book 6",
+       "x": 552,
+       "y": 550,
+       "width": 228,
+       "height": 360,
+       "visible": true,
+       "locked": false,
+       "opacity": 1,
+       "blendMode": "normal",
+       "rotation": 0,
+       "flipX": false,
+       "flipY": false,
+       "fills": [],
+       "strokes": [],
+       "strokeWeight": 1,
+       "strokeAlign": "inside",
+       "strokeDashes": [],
+       "strokeCap": "none",
+       "strokeJoin": "miter",
+       "effects": [],
+       "constraints": {
+        "h": "left",
+        "v": "top"
+       },
+       "exports": [],
+       "interactions": [],
+       "clipsContent": true,
+       "cornerRadius": 0,
+       "layoutMode": "none",
+       "itemSpacing": 10,
+       "counterAxisSpacing": 10,
+       "padding": {
+        "t": 10,
+        "r": 10,
+        "b": 10,
+        "l": 10
+       },
+       "primaryAxisAlign": "min",
+       "counterAxisAlign": "min",
+       "layoutWrap": false,
+       "layoutGrids": [],
+       "children": [
+        {
+         "id": "mxfqvnvs03aty3",
+         "type": "RECTANGLE",
+         "name": "Cover",
+         "x": 0,
+         "y": 0,
+         "width": 228,
+         "height": 300,
+         "visible": true,
+         "locked": false,
+         "opacity": 1,
+         "blendMode": "normal",
+         "rotation": 0,
+         "flipX": false,
+         "flipY": false,
+         "fills": [
+          {
+           "type": "linear",
+           "angle": 160,
+           "stops": [
+            {
+             "position": 0,
+             "color": "#12A4B5",
+             "opacity": 1
+            },
+            {
+             "position": 1,
+             "color": "#FFFFFF",
+             "opacity": 1
+            }
+           ],
+           "opacity": 1,
+           "visible": true
+          }
+         ],
+         "strokes": [],
+         "strokeWeight": 1,
+         "strokeAlign": "inside",
+         "strokeDashes": [],
+         "strokeCap": "none",
+         "strokeJoin": "miter",
+         "effects": [],
+         "constraints": {
+          "h": "left",
+          "v": "top"
+         },
+         "exports": [],
+         "interactions": [],
+         "cornerRadius": 12
+        },
+        {
+         "id": "mxfqvnvs03auex",
+         "type": "TEXT",
+         "name": "책 6",
+         "x": 0,
+         "y": 316,
+         "width": 29,
+         "height": 22,
+         "visible": true,
+         "locked": false,
+         "opacity": 1,
+         "blendMode": "normal",
+         "rotation": 0,
+         "flipX": false,
+         "flipY": false,
+         "fills": [
+          {
+           "type": "solid",
+           "color": "#1E1E1E",
+           "opacity": 1,
+           "visible": true
+          }
+         ],
+         "strokes": [],
+         "strokeWeight": 1,
+         "strokeAlign": "inside",
+         "strokeDashes": [],
+         "strokeCap": "none",
+         "strokeJoin": "miter",
+         "effects": [],
+         "constraints": {
+          "h": "left",
+          "v": "top"
+         },
+         "exports": [],
+         "interactions": [],
+         "characters": "책 6",
+         "fontFamily": "Inter",
+         "fontSize": 17,
+         "fontWeight": 700,
+         "italic": false,
+         "lineHeight": {
+          "unit": "auto",
+          "value": 0
+         },
+         "letterSpacing": {
+          "unit": "px",
+          "value": 0
+         },
+         "paragraphSpacing": 0,
+         "textAlignH": "left",
+         "textAlignV": "top",
+         "textAutoResize": "width",
+         "textDecoration": "none",
+         "textCase": "original",
+         "listStyle": "none",
+         "maxLines": 0,
+         "spans": []
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "flows": [],
+   "guides": [],
+   "prototype": {
+    "device": "none",
+    "background": "#1E1E1E"
+   }
+  }
+ ],
+ "images": {},
+ "styles": {},
+ "variables": {
+  "collections": [],
+  "vars": {}
+ },
+ "comments": [],
+ "versions": [],
+ "libraries": [],
+ "meta": {
+  "created": "2026-12-09T06:26:07.144Z",
+  "modified": "2026-12-09T06:26:07.144Z",
+  "template": true
+ }
+}

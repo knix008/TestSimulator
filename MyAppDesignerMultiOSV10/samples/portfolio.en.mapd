@@ -1,0 +1,1380 @@
+{
+ "format": "myappdesigner",
+ "version": 1,
+ "id": "dmxfqvnz504pyk8",
+ "name": "Portfolio",
+ "pages": [
+  {
+   "id": "pmxfqvnz504q0iw",
+   "name": "Portfolio",
+   "background": "#F5F5F5",
+   "children": [
+    {
+     "id": "mxfqvnz504qsbx",
+     "type": "FRAME",
+     "name": "Work",
+     "x": 0,
+     "y": 0,
+     "width": 1440,
+     "height": 1500,
+     "visible": true,
+     "locked": false,
+     "opacity": 1,
+     "blendMode": "normal",
+     "rotation": 0,
+     "flipX": false,
+     "flipY": false,
+     "fills": [
+      {
+       "type": "solid",
+       "color": "#FAFAF7",
+       "opacity": 1,
+       "visible": true
+      }
+     ],
+     "strokes": [],
+     "strokeWeight": 1,
+     "strokeAlign": "inside",
+     "strokeDashes": [],
+     "strokeCap": "none",
+     "strokeJoin": "miter",
+     "effects": [],
+     "constraints": {
+      "h": "left",
+      "v": "top"
+     },
+     "exports": [],
+     "interactions": [],
+     "clipsContent": true,
+     "cornerRadius": 0,
+     "layoutMode": "none",
+     "itemSpacing": 10,
+     "counterAxisSpacing": 10,
+     "padding": {
+      "t": 10,
+      "r": 10,
+      "b": 10,
+      "l": 10
+     },
+     "primaryAxisAlign": "min",
+     "counterAxisAlign": "min",
+     "layoutWrap": false,
+     "layoutGrids": [],
+     "children": [
+      {
+       "id": "mxfqvnz504q5y7",
+       "type": "FRAME",
+       "name": "Header",
+       "x": 0,
+       "y": 0,
+       "width": 1440,
+       "height": 80,
+       "visible": true,
+       "locked": false,
+       "opacity": 1,
+       "blendMode": "normal",
+       "rotation": 0,
+       "flipX": false,
+       "flipY": false,
+       "fills": [
+        {
+         "type": "solid",
+         "color": "#FAFAF7",
+         "opacity": 1,
+         "visible": true
+        }
+       ],
+       "strokes": [],
+       "strokeWeight": 1,
+       "strokeAlign": "inside",
+       "strokeDashes": [],
+       "strokeCap": "none",
+       "strokeJoin": "miter",
+       "effects": [],
+       "constraints": {
+        "h": "left",
+        "v": "top"
+       },
+       "exports": [],
+       "interactions": [],
+       "clipsContent": true,
+       "cornerRadius": 0,
+       "layoutMode": "none",
+       "itemSpacing": 10,
+       "counterAxisSpacing": 10,
+       "padding": {
+        "t": 10,
+        "r": 10,
+        "b": 10,
+        "l": 10
+       },
+       "primaryAxisAlign": "min",
+       "counterAxisAlign": "min",
+       "layoutWrap": false,
+       "layoutGrids": [],
+       "children": [
+        {
+         "id": "mxfqvnz504q1u3",
+         "type": "TEXT",
+         "name": "Brand",
+         "x": 120,
+         "y": 24,
+         "width": 94,
+         "height": 31,
+         "visible": true,
+         "locked": false,
+         "opacity": 1,
+         "blendMode": "normal",
+         "rotation": 0,
+         "flipX": false,
+         "flipY": false,
+         "fills": [
+          {
+           "type": "solid",
+           "color": "#1E1E1E",
+           "opacity": 1,
+           "visible": true
+          }
+         ],
+         "strokes": [],
+         "strokeWeight": 1,
+         "strokeAlign": "inside",
+         "strokeDashes": [],
+         "strokeCap": "none",
+         "strokeJoin": "miter",
+         "effects": [],
+         "constraints": {
+          "h": "left",
+          "v": "top"
+         },
+         "exports": [],
+         "interactions": [],
+         "characters": "Sky Kim",
+         "fontFamily": "Inter",
+         "fontSize": 24,
+         "fontWeight": 800,
+         "italic": false,
+         "lineHeight": {
+          "unit": "auto",
+          "value": 0
+         },
+         "letterSpacing": {
+          "unit": "px",
+          "value": 0
+         },
+         "paragraphSpacing": 0,
+         "textAlignH": "left",
+         "textAlignV": "top",
+         "textAutoResize": "width",
+         "textDecoration": "none",
+         "textCase": "original",
+         "listStyle": "none",
+         "maxLines": 0,
+         "spans": [],
+         "bound": {
+          "fills.0": "vmxfqvnz504r7fe"
+         }
+        },
+        {
+         "id": "mxfqvnz504q2kf",
+         "type": "TEXT",
+         "name": "Link 1",
+         "x": 560,
+         "y": 30,
+         "width": 34,
+         "height": 20,
+         "visible": true,
+         "locked": false,
+         "opacity": 1,
+         "blendMode": "normal",
+         "rotation": 0,
+         "flipX": false,
+         "flipY": false,
+         "fills": [
+          {
+           "type": "solid",
+           "color": "#1E1E1E",
+           "opacity": 1,
+           "visible": true
+          }
+         ],
+         "strokes": [],
+         "strokeWeight": 1,
+         "strokeAlign": "inside",
+         "strokeDashes": [],
+         "strokeCap": "none",
+         "strokeJoin": "miter",
+         "effects": [],
+         "constraints": {
+          "h": "left",
+          "v": "top"
+         },
+         "exports": [],
+         "interactions": [],
+         "characters": "Work",
+         "fontFamily": "Inter",
+         "fontSize": 15,
+         "fontWeight": 500,
+         "italic": false,
+         "lineHeight": {
+          "unit": "auto",
+          "value": 0
+         },
+         "letterSpacing": {
+          "unit": "px",
+          "value": 0
+         },
+         "paragraphSpacing": 0,
+         "textAlignH": "left",
+         "textAlignV": "top",
+         "textAutoResize": "width",
+         "textDecoration": "none",
+         "textCase": "original",
+         "listStyle": "none",
+         "maxLines": 0,
+         "spans": [],
+         "bound": {
+          "fills.0": "vmxfqvnz504r7fe"
+         }
+        },
+        {
+         "id": "mxfqvnz504q3jx",
+         "type": "TEXT",
+         "name": "Link 2",
+         "x": 680,
+         "y": 30,
+         "width": 42,
+         "height": 20,
+         "visible": true,
+         "locked": false,
+         "opacity": 1,
+         "blendMode": "normal",
+         "rotation": 0,
+         "flipX": false,
+         "flipY": false,
+         "fills": [
+          {
+           "type": "solid",
+           "color": "#1E1E1E",
+           "opacity": 1,
+           "visible": true
+          }
+         ],
+         "strokes": [],
+         "strokeWeight": 1,
+         "strokeAlign": "inside",
+         "strokeDashes": [],
+         "strokeCap": "none",
+         "strokeJoin": "miter",
+         "effects": [],
+         "constraints": {
+          "h": "left",
+          "v": "top"
+         },
+         "exports": [],
+         "interactions": [],
+         "characters": "About",
+         "fontFamily": "Inter",
+         "fontSize": 15,
+         "fontWeight": 500,
+         "italic": false,
+         "lineHeight": {
+          "unit": "auto",
+          "value": 0
+         },
+         "letterSpacing": {
+          "unit": "px",
+          "value": 0
+         },
+         "paragraphSpacing": 0,
+         "textAlignH": "left",
+         "textAlignV": "top",
+         "textAutoResize": "width",
+         "textDecoration": "none",
+         "textCase": "original",
+         "listStyle": "none",
+         "maxLines": 0,
+         "spans": [],
+         "bound": {
+          "fills.0": "vmxfqvnz504r7fe"
+         }
+        },
+        {
+         "id": "mxfqvnz504q4zw",
+         "type": "TEXT",
+         "name": "Link 3",
+         "x": 800,
+         "y": 30,
+         "width": 59,
+         "height": 20,
+         "visible": true,
+         "locked": false,
+         "opacity": 1,
+         "blendMode": "normal",
+         "rotation": 0,
+         "flipX": false,
+         "flipY": false,
+         "fills": [
+          {
+           "type": "solid",
+           "color": "#1E1E1E",
+           "opacity": 1,
+           "visible": true
+          }
+         ],
+         "strokes": [],
+         "strokeWeight": 1,
+         "strokeAlign": "inside",
+         "strokeDashes": [],
+         "strokeCap": "none",
+         "strokeJoin": "miter",
+         "effects": [],
+         "constraints": {
+          "h": "left",
+          "v": "top"
+         },
+         "exports": [],
+         "interactions": [],
+         "characters": "Contact",
+         "fontFamily": "Inter",
+         "fontSize": 15,
+         "fontWeight": 500,
+         "italic": false,
+         "lineHeight": {
+          "unit": "auto",
+          "value": 0
+         },
+         "letterSpacing": {
+          "unit": "px",
+          "value": 0
+         },
+         "paragraphSpacing": 0,
+         "textAlignH": "left",
+         "textAlignV": "top",
+         "textAutoResize": "width",
+         "textDecoration": "none",
+         "textCase": "original",
+         "listStyle": "none",
+         "maxLines": 0,
+         "spans": [],
+         "bound": {
+          "fills.0": "vmxfqvnz504r7fe"
+         }
+        }
+       ]
+      },
+      {
+       "id": "mxfqvnz504q6t0",
+       "type": "TEXT",
+       "name": "I'm Sky, a product designer.\nI make scre",
+       "x": 120,
+       "y": 160,
+       "width": 1000,
+       "height": 135,
+       "visible": true,
+       "locked": false,
+       "opacity": 1,
+       "blendMode": "normal",
+       "rotation": 0,
+       "flipX": false,
+       "flipY": false,
+       "fills": [
+        {
+         "type": "solid",
+         "color": "#1E1E1E",
+         "opacity": 1,
+         "visible": true
+        }
+       ],
+       "strokes": [],
+       "strokeWeight": 1,
+       "strokeAlign": "inside",
+       "strokeDashes": [],
+       "strokeCap": "none",
+       "strokeJoin": "miter",
+       "effects": [],
+       "constraints": {
+        "h": "left",
+        "v": "top"
+       },
+       "exports": [],
+       "interactions": [],
+       "characters": "I'm Sky, a product designer.\nI make screens that are easy to use.",
+       "fontFamily": "Inter",
+       "fontSize": 52,
+       "fontWeight": 800,
+       "italic": false,
+       "lineHeight": {
+        "unit": "percent",
+        "value": 120
+       },
+       "letterSpacing": {
+        "unit": "px",
+        "value": 0
+       },
+       "paragraphSpacing": 0,
+       "textAlignH": "left",
+       "textAlignV": "top",
+       "textAutoResize": "height",
+       "textDecoration": "none",
+       "textCase": "original",
+       "listStyle": "none",
+       "maxLines": 0,
+       "spans": [],
+       "bound": {
+        "fills.0": "vmxfqvnz504r7fe"
+       }
+      },
+      {
+       "id": "mxfqvnz504q7w6",
+       "type": "TEXT",
+       "name": "Recent work",
+       "x": 120,
+       "y": 320,
+       "width": 148,
+       "height": 31,
+       "visible": true,
+       "locked": false,
+       "opacity": 1,
+       "blendMode": "normal",
+       "rotation": 0,
+       "flipX": false,
+       "flipY": false,
+       "fills": [
+        {
+         "type": "solid",
+         "color": "#1E1E1E",
+         "opacity": 1,
+         "visible": true
+        }
+       ],
+       "strokes": [],
+       "strokeWeight": 1,
+       "strokeAlign": "inside",
+       "strokeDashes": [],
+       "strokeCap": "none",
+       "strokeJoin": "miter",
+       "effects": [],
+       "constraints": {
+        "h": "left",
+        "v": "top"
+       },
+       "exports": [],
+       "interactions": [],
+       "characters": "Recent work",
+       "fontFamily": "Inter",
+       "fontSize": 24,
+       "fontWeight": 700,
+       "italic": false,
+       "lineHeight": {
+        "unit": "auto",
+        "value": 0
+       },
+       "letterSpacing": {
+        "unit": "px",
+        "value": 0
+       },
+       "paragraphSpacing": 0,
+       "textAlignH": "left",
+       "textAlignV": "top",
+       "textAutoResize": "width",
+       "textDecoration": "none",
+       "textCase": "original",
+       "listStyle": "none",
+       "maxLines": 0,
+       "spans": [],
+       "styleIds": {
+        "text": "smxfqvnz504qz18"
+       },
+       "bound": {
+        "fills.0": "vmxfqvnz504r7fe"
+       }
+      },
+      {
+       "id": "mxfqvnz504qa88",
+       "type": "COMPONENT",
+       "name": "Item",
+       "x": 120,
+       "y": 380,
+       "width": 588,
+       "height": 316,
+       "visible": true,
+       "locked": false,
+       "opacity": 1,
+       "blendMode": "normal",
+       "rotation": 0,
+       "flipX": false,
+       "flipY": false,
+       "fills": [],
+       "strokes": [],
+       "strokeWeight": 1,
+       "strokeAlign": "inside",
+       "strokeDashes": [],
+       "strokeCap": "none",
+       "strokeJoin": "miter",
+       "effects": [],
+       "constraints": {
+        "h": "left",
+        "v": "top"
+       },
+       "exports": [],
+       "interactions": [],
+       "clipsContent": true,
+       "cornerRadius": 0,
+       "layoutMode": "none",
+       "itemSpacing": 10,
+       "counterAxisSpacing": 10,
+       "padding": {
+        "t": 10,
+        "r": 10,
+        "b": 10,
+        "l": 10
+       },
+       "primaryAxisAlign": "min",
+       "counterAxisAlign": "min",
+       "layoutWrap": false,
+       "layoutGrids": [],
+       "children": [
+        {
+         "id": "mxfqvnz504q885",
+         "type": "RECTANGLE",
+         "name": "Picture",
+         "x": 0,
+         "y": 0,
+         "width": 588,
+         "height": 260,
+         "visible": true,
+         "locked": false,
+         "opacity": 1,
+         "blendMode": "normal",
+         "rotation": 0,
+         "flipX": false,
+         "flipY": false,
+         "fills": [
+          {
+           "type": "linear",
+           "angle": 150,
+           "stops": [
+            {
+             "position": 0,
+             "color": "#2F6BFF",
+             "opacity": 1
+            },
+            {
+             "position": 1,
+             "color": "#FFFFFF",
+             "opacity": 1
+            }
+           ],
+           "opacity": 1,
+           "visible": true
+          }
+         ],
+         "strokes": [],
+         "strokeWeight": 1,
+         "strokeAlign": "inside",
+         "strokeDashes": [],
+         "strokeCap": "none",
+         "strokeJoin": "miter",
+         "effects": [],
+         "constraints": {
+          "h": "left",
+          "v": "top"
+         },
+         "exports": [],
+         "interactions": [],
+         "cornerRadius": 16
+        },
+        {
+         "id": "mxfqvnz504q9li",
+         "type": "TEXT",
+         "name": "Title",
+         "x": 0,
+         "y": 280,
+         "width": 202,
+         "height": 23,
+         "visible": true,
+         "locked": false,
+         "opacity": 1,
+         "blendMode": "normal",
+         "rotation": 0,
+         "flipX": false,
+         "flipY": false,
+         "fills": [
+          {
+           "type": "solid",
+           "color": "#1E1E1E",
+           "opacity": 1,
+           "visible": true
+          }
+         ],
+         "strokes": [],
+         "strokeWeight": 1,
+         "strokeAlign": "inside",
+         "strokeDashes": [],
+         "strokeCap": "none",
+         "strokeJoin": "miter",
+         "effects": [],
+         "constraints": {
+          "h": "left",
+          "v": "top"
+         },
+         "exports": [],
+         "interactions": [],
+         "characters": "Banking app redesign",
+         "fontFamily": "Inter",
+         "fontSize": 18,
+         "fontWeight": 700,
+         "italic": false,
+         "lineHeight": {
+          "unit": "auto",
+          "value": 0
+         },
+         "letterSpacing": {
+          "unit": "px",
+          "value": 0
+         },
+         "paragraphSpacing": 0,
+         "textAlignH": "left",
+         "textAlignV": "top",
+         "textAutoResize": "width",
+         "textDecoration": "none",
+         "textCase": "original",
+         "listStyle": "none",
+         "maxLines": 0,
+         "spans": [],
+         "bound": {
+          "fills.0": "vmxfqvnz504r7fe"
+         }
+        }
+       ],
+       "description": "",
+       "propertyDefs": {}
+      },
+      {
+       "id": "mxfqvnz604rgmh",
+       "type": "INSTANCE",
+       "name": "Café branding",
+       "x": 732,
+       "y": 380,
+       "width": 588,
+       "height": 316,
+       "visible": true,
+       "locked": false,
+       "opacity": 1,
+       "blendMode": "normal",
+       "rotation": 0,
+       "flipX": false,
+       "flipY": false,
+       "fills": [],
+       "strokes": [],
+       "strokeWeight": 1,
+       "strokeAlign": "inside",
+       "strokeDashes": [],
+       "strokeCap": "none",
+       "strokeJoin": "miter",
+       "effects": [],
+       "constraints": {
+        "h": "left",
+        "v": "top"
+       },
+       "exports": [],
+       "interactions": [],
+       "mainId": "mxfqvnz504qa88",
+       "overrides": {
+        "mxfqvnz504q885": {
+         "fills": [
+          {
+           "type": "linear",
+           "angle": 150,
+           "stops": [
+            {
+             "position": 0,
+             "color": "#FF7A45",
+             "opacity": 1
+            },
+            {
+             "position": 1,
+             "color": "#FFFFFF",
+             "opacity": 1
+            }
+           ],
+           "opacity": 1,
+           "visible": true
+          }
+         ]
+        },
+        "mxfqvnz504q9li": {
+         "characters": "Café branding"
+        },
+        "": {
+         "name": "Café branding"
+        }
+       },
+       "propValues": {}
+      },
+      {
+       "id": "mxfqvnz604rh2w",
+       "type": "INSTANCE",
+       "name": "Travel website",
+       "x": 120,
+       "y": 720,
+       "width": 588,
+       "height": 316,
+       "visible": true,
+       "locked": false,
+       "opacity": 1,
+       "blendMode": "normal",
+       "rotation": 0,
+       "flipX": false,
+       "flipY": false,
+       "fills": [],
+       "strokes": [],
+       "strokeWeight": 1,
+       "strokeAlign": "inside",
+       "strokeDashes": [],
+       "strokeCap": "none",
+       "strokeJoin": "miter",
+       "effects": [],
+       "constraints": {
+        "h": "left",
+        "v": "top"
+       },
+       "exports": [],
+       "interactions": [],
+       "mainId": "mxfqvnz504qa88",
+       "overrides": {
+        "mxfqvnz504q885": {
+         "fills": [
+          {
+           "type": "linear",
+           "angle": 150,
+           "stops": [
+            {
+             "position": 0,
+             "color": "#12A4B5",
+             "opacity": 1
+            },
+            {
+             "position": 1,
+             "color": "#FFFFFF",
+             "opacity": 1
+            }
+           ],
+           "opacity": 1,
+           "visible": true
+          }
+         ]
+        },
+        "mxfqvnz504q9li": {
+         "characters": "Travel website"
+        },
+        "": {
+         "name": "Travel website"
+        }
+       },
+       "propValues": {}
+      },
+      {
+       "id": "mxfqvnz604riyt",
+       "type": "INSTANCE",
+       "name": "Fitness app",
+       "x": 732,
+       "y": 720,
+       "width": 588,
+       "height": 316,
+       "visible": true,
+       "locked": false,
+       "opacity": 1,
+       "blendMode": "normal",
+       "rotation": 0,
+       "flipX": false,
+       "flipY": false,
+       "fills": [],
+       "strokes": [],
+       "strokeWeight": 1,
+       "strokeAlign": "inside",
+       "strokeDashes": [],
+       "strokeCap": "none",
+       "strokeJoin": "miter",
+       "effects": [],
+       "constraints": {
+        "h": "left",
+        "v": "top"
+       },
+       "exports": [],
+       "interactions": [],
+       "mainId": "mxfqvnz504qa88",
+       "overrides": {
+        "mxfqvnz504q885": {
+         "fills": [
+          {
+           "type": "linear",
+           "angle": 150,
+           "stops": [
+            {
+             "position": 0,
+             "color": "#E2459A",
+             "opacity": 1
+            },
+            {
+             "position": 1,
+             "color": "#FFFFFF",
+             "opacity": 1
+            }
+           ],
+           "opacity": 1,
+           "visible": true
+          }
+         ]
+        },
+        "mxfqvnz504q9li": {
+         "characters": "Fitness app"
+        },
+        "": {
+         "name": "Fitness app"
+        }
+       },
+       "propValues": {}
+      },
+      {
+       "id": "mxfqvnz604rj0d",
+       "type": "INSTANCE",
+       "name": "Exhibition poster",
+       "x": 120,
+       "y": 1060,
+       "width": 588,
+       "height": 316,
+       "visible": true,
+       "locked": false,
+       "opacity": 1,
+       "blendMode": "normal",
+       "rotation": 0,
+       "flipX": false,
+       "flipY": false,
+       "fills": [],
+       "strokes": [],
+       "strokeWeight": 1,
+       "strokeAlign": "inside",
+       "strokeDashes": [],
+       "strokeCap": "none",
+       "strokeJoin": "miter",
+       "effects": [],
+       "constraints": {
+        "h": "left",
+        "v": "top"
+       },
+       "exports": [],
+       "interactions": [],
+       "mainId": "mxfqvnz504qa88",
+       "overrides": {
+        "mxfqvnz504q885": {
+         "fills": [
+          {
+           "type": "linear",
+           "angle": 150,
+           "stops": [
+            {
+             "position": 0,
+             "color": "#7B4DFF",
+             "opacity": 1
+            },
+            {
+             "position": 1,
+             "color": "#FFFFFF",
+             "opacity": 1
+            }
+           ],
+           "opacity": 1,
+           "visible": true
+          }
+         ]
+        },
+        "mxfqvnz504q9li": {
+         "characters": "Exhibition poster"
+        },
+        "": {
+         "name": "Exhibition poster"
+        }
+       },
+       "propValues": {}
+      },
+      {
+       "id": "mxfqvnz604rkde",
+       "type": "INSTANCE",
+       "name": "Icon set",
+       "x": 732,
+       "y": 1060,
+       "width": 588,
+       "height": 316,
+       "visible": true,
+       "locked": false,
+       "opacity": 1,
+       "blendMode": "normal",
+       "rotation": 0,
+       "flipX": false,
+       "flipY": false,
+       "fills": [],
+       "strokes": [],
+       "strokeWeight": 1,
+       "strokeAlign": "inside",
+       "strokeDashes": [],
+       "strokeCap": "none",
+       "strokeJoin": "miter",
+       "effects": [],
+       "constraints": {
+        "h": "left",
+        "v": "top"
+       },
+       "exports": [],
+       "interactions": [],
+       "mainId": "mxfqvnz504qa88",
+       "overrides": {
+        "mxfqvnz504q885": {
+         "fills": [
+          {
+           "type": "linear",
+           "angle": 150,
+           "stops": [
+            {
+             "position": 0,
+             "color": "#1FAA6B",
+             "opacity": 1
+            },
+            {
+             "position": 1,
+             "color": "#FFFFFF",
+             "opacity": 1
+            }
+           ],
+           "opacity": 1,
+           "visible": true
+          }
+         ]
+        },
+        "mxfqvnz504q9li": {
+         "characters": "Icon set"
+        },
+        "": {
+         "name": "Icon set"
+        }
+       },
+       "propValues": {}
+      },
+      {
+       "id": "mxfqvnz504qq44",
+       "type": "FRAME",
+       "name": "Contact",
+       "x": 120,
+       "y": 1420,
+       "width": 1200,
+       "height": 1,
+       "visible": true,
+       "locked": false,
+       "opacity": 1,
+       "blendMode": "normal",
+       "rotation": 0,
+       "flipX": false,
+       "flipY": false,
+       "fills": [
+        {
+         "type": "solid",
+         "color": "#E3E5E8",
+         "opacity": 1,
+         "visible": true
+        }
+       ],
+       "strokes": [],
+       "strokeWeight": 1,
+       "strokeAlign": "inside",
+       "strokeDashes": [],
+       "strokeCap": "none",
+       "strokeJoin": "miter",
+       "effects": [],
+       "constraints": {
+        "h": "left",
+        "v": "top"
+       },
+       "exports": [],
+       "interactions": [],
+       "clipsContent": true,
+       "cornerRadius": 0,
+       "layoutMode": "none",
+       "itemSpacing": 10,
+       "counterAxisSpacing": 10,
+       "padding": {
+        "t": 10,
+        "r": 10,
+        "b": 10,
+        "l": 10
+       },
+       "primaryAxisAlign": "min",
+       "counterAxisAlign": "min",
+       "layoutWrap": false,
+       "layoutGrids": [],
+       "children": []
+      },
+      {
+       "id": "mxfqvnz504qr3u",
+       "type": "TEXT",
+       "name": "hello@example.com",
+       "x": 120,
+       "y": 1440,
+       "width": 171,
+       "height": 23,
+       "visible": true,
+       "locked": false,
+       "opacity": 1,
+       "blendMode": "normal",
+       "rotation": 0,
+       "flipX": false,
+       "flipY": false,
+       "fills": [
+        {
+         "type": "solid",
+         "color": "#FF7A45",
+         "opacity": 1,
+         "visible": true
+        }
+       ],
+       "strokes": [],
+       "strokeWeight": 1,
+       "strokeAlign": "inside",
+       "strokeDashes": [],
+       "strokeCap": "none",
+       "strokeJoin": "miter",
+       "effects": [],
+       "constraints": {
+        "h": "left",
+        "v": "top"
+       },
+       "exports": [],
+       "interactions": [],
+       "characters": "hello@example.com",
+       "fontFamily": "Inter",
+       "fontSize": 18,
+       "fontWeight": 600,
+       "italic": false,
+       "lineHeight": {
+        "unit": "auto",
+        "value": 0
+       },
+       "letterSpacing": {
+        "unit": "px",
+        "value": 0
+       },
+       "paragraphSpacing": 0,
+       "textAlignH": "left",
+       "textAlignV": "top",
+       "textAutoResize": "width",
+       "textDecoration": "none",
+       "textCase": "original",
+       "listStyle": "none",
+       "maxLines": 0,
+       "spans": []
+      }
+     ]
+    }
+   ],
+   "flows": [
+    {
+     "id": "fmxfqvnz604rlzf",
+     "name": "Portfolio",
+     "startId": "mxfqvnz504qsbx",
+     "description": ""
+    }
+   ],
+   "guides": [],
+   "prototype": {
+    "device": "none",
+    "background": "#1E1E1E"
+   }
+  }
+ ],
+ "images": {},
+ "styles": {
+  "smxfqvnz504qtyb": {
+   "id": "smxfqvnz504qtyb",
+   "type": "paint",
+   "name": "Brand/Primary",
+   "description": "",
+   "value": [
+    {
+     "type": "solid",
+     "color": "#1E1E1E",
+     "opacity": 1,
+     "visible": true
+    }
+   ]
+  },
+  "smxfqvnz504qu72": {
+   "id": "smxfqvnz504qu72",
+   "type": "paint",
+   "name": "Brand/Accent",
+   "description": "",
+   "value": [
+    {
+     "type": "solid",
+     "color": "#FF7A45",
+     "opacity": 1,
+     "visible": true
+    }
+   ]
+  },
+  "smxfqvnz504qvq1": {
+   "id": "smxfqvnz504qvq1",
+   "type": "paint",
+   "name": "Text/Primary",
+   "description": "",
+   "value": [
+    {
+     "type": "solid",
+     "color": "#1E1E1E",
+     "opacity": 1,
+     "visible": true
+    }
+   ]
+  },
+  "smxfqvnz504qwjq": {
+   "id": "smxfqvnz504qwjq",
+   "type": "paint",
+   "name": "Text/Secondary",
+   "description": "",
+   "value": [
+    {
+     "type": "solid",
+     "color": "#8A8F98",
+     "opacity": 1,
+     "visible": true
+    }
+   ]
+  },
+  "smxfqvnz504qxue": {
+   "id": "smxfqvnz504qxue",
+   "type": "paint",
+   "name": "Surface/Background",
+   "description": "",
+   "value": [
+    {
+     "type": "solid",
+     "color": "#FFFFFF",
+     "opacity": 1,
+     "visible": true
+    }
+   ]
+  },
+  "smxfqvnz504qyeb": {
+   "id": "smxfqvnz504qyeb",
+   "type": "text",
+   "name": "Heading/H1",
+   "description": "",
+   "value": {
+    "fontFamily": "Inter",
+    "fontSize": 40,
+    "fontWeight": 700,
+    "italic": false,
+    "lineHeight": {
+     "unit": "percent",
+     "value": 120
+    },
+    "letterSpacing": {
+     "unit": "percent",
+     "value": -2
+    },
+    "paragraphSpacing": 0,
+    "textCase": "original",
+    "textDecoration": "none"
+   }
+  },
+  "smxfqvnz504qz18": {
+   "id": "smxfqvnz504qz18",
+   "type": "text",
+   "name": "Heading/H2",
+   "description": "",
+   "value": {
+    "fontFamily": "Inter",
+    "fontSize": 24,
+    "fontWeight": 700,
+    "italic": false,
+    "lineHeight": {
+     "unit": "percent",
+     "value": 130
+    },
+    "letterSpacing": {
+     "unit": "px",
+     "value": 0
+    },
+    "paragraphSpacing": 0,
+    "textCase": "original",
+    "textDecoration": "none"
+   }
+  },
+  "smxfqvnz504r0m9": {
+   "id": "smxfqvnz504r0m9",
+   "type": "text",
+   "name": "Body/Regular",
+   "description": "",
+   "value": {
+    "fontFamily": "Inter",
+    "fontSize": 16,
+    "fontWeight": 400,
+    "italic": false,
+    "lineHeight": {
+     "unit": "percent",
+     "value": 150
+    },
+    "letterSpacing": {
+     "unit": "px",
+     "value": 0
+    },
+    "paragraphSpacing": 0,
+    "textCase": "original",
+    "textDecoration": "none"
+   }
+  },
+  "smxfqvnz504r1cf": {
+   "id": "smxfqvnz504r1cf",
+   "type": "effect",
+   "name": "Shadow/Card",
+   "description": "",
+   "value": [
+    {
+     "type": "dropShadow",
+     "color": "#000000",
+     "opacity": 0.12,
+     "x": 0,
+     "y": 4,
+     "blur": 16,
+     "spread": 0,
+     "visible": true
+    }
+   ]
+  },
+  "smxfqvnz504r2jx": {
+   "id": "smxfqvnz504r2jx",
+   "type": "grid",
+   "name": "Grid/12 columns",
+   "description": "",
+   "value": [
+    {
+     "pattern": "columns",
+     "count": 12,
+     "gutter": 24,
+     "margin": 80,
+     "align": "stretch",
+     "color": "#FF000019",
+     "visible": true
+    }
+   ]
+  }
+ },
+ "variables": {
+  "collections": [
+   {
+    "id": "cmxfqvnz504r5k5",
+    "name": "Theme",
+    "modes": [
+     {
+      "id": "mmxfqvnz504r3af",
+      "name": "Light"
+     },
+     {
+      "id": "mmxfqvnz504r4ov",
+      "name": "Dark"
+     }
+    ],
+    "defaultModeId": "mmxfqvnz504r3af"
+   },
+   {
+    "id": "cmxfqvnz504rd7d",
+    "name": "Spacing",
+    "modes": [
+     {
+      "id": "mmxfqvnz504rbla",
+      "name": "Mobile"
+     },
+     {
+      "id": "mmxfqvnz504rc6e",
+      "name": "Desktop"
+     }
+    ],
+    "defaultModeId": "mmxfqvnz504rbla"
+   }
+  ],
+  "vars": {
+   "vmxfqvnz504r68v": {
+    "id": "vmxfqvnz504r68v",
+    "name": "color/background",
+    "collectionId": "cmxfqvnz504r5k5",
+    "type": "color",
+    "description": "",
+    "values": {
+     "mmxfqvnz504r3af": "#FFFFFF",
+     "mmxfqvnz504r4ov": "#121212"
+    }
+   },
+   "vmxfqvnz504r7fe": {
+    "id": "vmxfqvnz504r7fe",
+    "name": "color/foreground",
+    "collectionId": "cmxfqvnz504r5k5",
+    "type": "color",
+    "description": "",
+    "values": {
+     "mmxfqvnz504r3af": "#1E1E1E",
+     "mmxfqvnz504r4ov": "#F2F2F2"
+    }
+   },
+   "vmxfqvnz504r86j": {
+    "id": "vmxfqvnz504r86j",
+    "name": "color/primary",
+    "collectionId": "cmxfqvnz504r5k5",
+    "type": "color",
+    "description": "",
+    "values": {
+     "mmxfqvnz504r3af": "#1E1E1E",
+     "mmxfqvnz504r4ov": "#1E1E1E"
+    }
+   },
+   "vmxfqvnz504r9db": {
+    "id": "vmxfqvnz504r9db",
+    "name": "radius/card",
+    "collectionId": "cmxfqvnz504r5k5",
+    "type": "number",
+    "description": "",
+    "values": {
+     "mmxfqvnz504r3af": 16,
+     "mmxfqvnz504r4ov": 16
+    }
+   },
+   "vmxfqvnz504rait": {
+    "id": "vmxfqvnz504rait",
+    "name": "spacing/medium",
+    "collectionId": "cmxfqvnz504r5k5",
+    "type": "number",
+    "description": "",
+    "values": {
+     "mmxfqvnz504r3af": 16,
+     "mmxfqvnz504r4ov": 16
+    }
+   },
+   "vmxfqvnz504reik": {
+    "id": "vmxfqvnz504reik",
+    "name": "space/page",
+    "collectionId": "cmxfqvnz504rd7d",
+    "type": "number",
+    "description": "",
+    "values": {
+     "mmxfqvnz504rbla": 16,
+     "mmxfqvnz504rc6e": 80
+    }
+   }
+  }
+ },
+ "comments": [],
+ "versions": [],
+ "libraries": [],
+ "meta": {
+  "created": "2026-12-09T06:26:07.265Z",
+  "modified": "2026-12-09T06:26:07.266Z"
+ }
+}

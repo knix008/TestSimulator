@@ -1,0 +1,4695 @@
+{
+ "format": "myappdesigner",
+ "version": 1,
+ "id": "dmxfqvny8048mf8",
+ "name": "Ride hailing",
+ "pages": [
+  {
+   "id": "pmxfqvny8048o2n",
+   "name": "Ride",
+   "background": "#F5F5F5",
+   "children": [
+    {
+     "id": "mxfqvny8049n3d",
+     "type": "FRAME",
+     "name": "Where to",
+     "x": 0,
+     "y": 0,
+     "width": 393,
+     "height": 852,
+     "visible": true,
+     "locked": false,
+     "opacity": 1,
+     "blendMode": "normal",
+     "rotation": 0,
+     "flipX": false,
+     "flipY": false,
+     "fills": [
+      {
+       "type": "solid",
+       "color": "#FFFFFF",
+       "opacity": 1,
+       "visible": true
+      }
+     ],
+     "strokes": [],
+     "strokeWeight": 1,
+     "strokeAlign": "inside",
+     "strokeDashes": [],
+     "strokeCap": "none",
+     "strokeJoin": "miter",
+     "effects": [],
+     "constraints": {
+      "h": "left",
+      "v": "top"
+     },
+     "exports": [],
+     "interactions": [],
+     "clipsContent": true,
+     "cornerRadius": 0,
+     "layoutMode": "none",
+     "itemSpacing": 10,
+     "counterAxisSpacing": 10,
+     "padding": {
+      "t": 10,
+      "r": 10,
+      "b": 10,
+      "l": 10
+     },
+     "primaryAxisAlign": "min",
+     "counterAxisAlign": "min",
+     "layoutWrap": false,
+     "layoutGrids": [],
+     "children": [
+      {
+       "id": "mxfqvny8048q3e",
+       "type": "RECTANGLE",
+       "name": "Map",
+       "x": 0,
+       "y": 0,
+       "width": 393,
+       "height": 852,
+       "visible": true,
+       "locked": false,
+       "opacity": 1,
+       "blendMode": "normal",
+       "rotation": 0,
+       "flipX": false,
+       "flipY": false,
+       "fills": [
+        {
+         "type": "solid",
+         "color": "#E8ECEF",
+         "opacity": 1,
+         "visible": true
+        }
+       ],
+       "strokes": [],
+       "strokeWeight": 1,
+       "strokeAlign": "inside",
+       "strokeDashes": [],
+       "strokeCap": "none",
+       "strokeJoin": "miter",
+       "effects": [],
+       "constraints": {
+        "h": "left",
+        "v": "top"
+       },
+       "exports": [],
+       "interactions": [],
+       "cornerRadius": 0
+      },
+      {
+       "id": "mxfqvny8048rtu",
+       "type": "RECTANGLE",
+       "name": "Road 1",
+       "x": 0,
+       "y": 120,
+       "width": 393,
+       "height": 18,
+       "visible": true,
+       "locked": false,
+       "opacity": 1,
+       "blendMode": "normal",
+       "rotation": 0,
+       "flipX": false,
+       "flipY": false,
+       "fills": [
+        {
+         "type": "solid",
+         "color": "#FFFFFF",
+         "opacity": 1,
+         "visible": true
+        }
+       ],
+       "strokes": [],
+       "strokeWeight": 1,
+       "strokeAlign": "inside",
+       "strokeDashes": [],
+       "strokeCap": "none",
+       "strokeJoin": "miter",
+       "effects": [],
+       "constraints": {
+        "h": "left",
+        "v": "top"
+       },
+       "exports": [],
+       "interactions": [],
+       "cornerRadius": 0
+      },
+      {
+       "id": "mxfqvny8048s9h",
+       "type": "RECTANGLE",
+       "name": "Road 2",
+       "x": 0,
+       "y": 300,
+       "width": 393,
+       "height": 18,
+       "visible": true,
+       "locked": false,
+       "opacity": 1,
+       "blendMode": "normal",
+       "rotation": 0,
+       "flipX": false,
+       "flipY": false,
+       "fills": [
+        {
+         "type": "solid",
+         "color": "#FFFFFF",
+         "opacity": 1,
+         "visible": true
+        }
+       ],
+       "strokes": [],
+       "strokeWeight": 1,
+       "strokeAlign": "inside",
+       "strokeDashes": [],
+       "strokeCap": "none",
+       "strokeJoin": "miter",
+       "effects": [],
+       "constraints": {
+        "h": "left",
+        "v": "top"
+       },
+       "exports": [],
+       "interactions": [],
+       "cornerRadius": 0
+      },
+      {
+       "id": "mxfqvny8048tof",
+       "type": "RECTANGLE",
+       "name": "Road 3",
+       "x": 0,
+       "y": 520,
+       "width": 393,
+       "height": 18,
+       "visible": true,
+       "locked": false,
+       "opacity": 1,
+       "blendMode": "normal",
+       "rotation": 0,
+       "flipX": false,
+       "flipY": false,
+       "fills": [
+        {
+         "type": "solid",
+         "color": "#FFFFFF",
+         "opacity": 1,
+         "visible": true
+        }
+       ],
+       "strokes": [],
+       "strokeWeight": 1,
+       "strokeAlign": "inside",
+       "strokeDashes": [],
+       "strokeCap": "none",
+       "strokeJoin": "miter",
+       "effects": [],
+       "constraints": {
+        "h": "left",
+        "v": "top"
+       },
+       "exports": [],
+       "interactions": [],
+       "cornerRadius": 0
+      },
+      {
+       "id": "mxfqvny8048ur2",
+       "type": "RECTANGLE",
+       "name": "Avenue 1",
+       "x": 80,
+       "y": 0,
+       "width": 18,
+       "height": 852,
+       "visible": true,
+       "locked": false,
+       "opacity": 1,
+       "blendMode": "normal",
+       "rotation": 0,
+       "flipX": false,
+       "flipY": false,
+       "fills": [
+        {
+         "type": "solid",
+         "color": "#FFFFFF",
+         "opacity": 1,
+         "visible": true
+        }
+       ],
+       "strokes": [],
+       "strokeWeight": 1,
+       "strokeAlign": "inside",
+       "strokeDashes": [],
+       "strokeCap": "none",
+       "strokeJoin": "miter",
+       "effects": [],
+       "constraints": {
+        "h": "left",
+        "v": "top"
+       },
+       "exports": [],
+       "interactions": [],
+       "cornerRadius": 0
+      },
+      {
+       "id": "mxfqvny8048v2o",
+       "type": "RECTANGLE",
+       "name": "Avenue 2",
+       "x": 260,
+       "y": 0,
+       "width": 18,
+       "height": 852,
+       "visible": true,
+       "locked": false,
+       "opacity": 1,
+       "blendMode": "normal",
+       "rotation": 0,
+       "flipX": false,
+       "flipY": false,
+       "fills": [
+        {
+         "type": "solid",
+         "color": "#FFFFFF",
+         "opacity": 1,
+         "visible": true
+        }
+       ],
+       "strokes": [],
+       "strokeWeight": 1,
+       "strokeAlign": "inside",
+       "strokeDashes": [],
+       "strokeCap": "none",
+       "strokeJoin": "miter",
+       "effects": [],
+       "constraints": {
+        "h": "left",
+        "v": "top"
+       },
+       "exports": [],
+       "interactions": [],
+       "cornerRadius": 0
+      },
+      {
+       "id": "mxfqvny8048wpb",
+       "type": "RECTANGLE",
+       "name": "Park",
+       "x": 120,
+       "y": 160,
+       "width": 120,
+       "height": 120,
+       "visible": true,
+       "locked": false,
+       "opacity": 1,
+       "blendMode": "normal",
+       "rotation": 0,
+       "flipX": false,
+       "flipY": false,
+       "fills": [
+        {
+         "type": "solid",
+         "color": "#CDE8D4",
+         "opacity": 1,
+         "visible": true
+        }
+       ],
+       "strokes": [],
+       "strokeWeight": 1,
+       "strokeAlign": "inside",
+       "strokeDashes": [],
+       "strokeCap": "none",
+       "strokeJoin": "miter",
+       "effects": [],
+       "constraints": {
+        "h": "left",
+        "v": "top"
+       },
+       "exports": [],
+       "interactions": [],
+       "cornerRadius": 12
+      },
+      {
+       "id": "mxfqvny8048pww",
+       "type": "ELLIPSE",
+       "name": "You",
+       "x": 180,
+       "y": 400,
+       "width": 24,
+       "height": 24,
+       "visible": true,
+       "locked": false,
+       "opacity": 1,
+       "blendMode": "normal",
+       "rotation": 0,
+       "flipX": false,
+       "flipY": false,
+       "fills": [
+        {
+         "type": "solid",
+         "color": "#2F6BFF",
+         "opacity": 1,
+         "visible": true
+        }
+       ],
+       "strokes": [],
+       "strokeWeight": 1,
+       "strokeAlign": "inside",
+       "strokeDashes": [],
+       "strokeCap": "none",
+       "strokeJoin": "miter",
+       "effects": [],
+       "constraints": {
+        "h": "left",
+        "v": "top"
+       },
+       "exports": [],
+       "interactions": [],
+       "arc": {
+        "start": 0,
+        "sweep": 360,
+        "inner": 0
+       }
+      },
+      {
+       "id": "mxfqvny804901l",
+       "type": "FRAME",
+       "name": "Status bar",
+       "x": 0,
+       "y": 0,
+       "width": 393,
+       "height": 44,
+       "visible": true,
+       "locked": false,
+       "opacity": 1,
+       "blendMode": "normal",
+       "rotation": 0,
+       "flipX": false,
+       "flipY": false,
+       "fills": [],
+       "strokes": [],
+       "strokeWeight": 1,
+       "strokeAlign": "inside",
+       "strokeDashes": [],
+       "strokeCap": "none",
+       "strokeJoin": "miter",
+       "effects": [],
+       "constraints": {
+        "h": "left",
+        "v": "top"
+       },
+       "exports": [],
+       "interactions": [],
+       "clipsContent": true,
+       "cornerRadius": 0,
+       "layoutMode": "none",
+       "itemSpacing": 10,
+       "counterAxisSpacing": 10,
+       "padding": {
+        "t": 10,
+        "r": 10,
+        "b": 10,
+        "l": 10
+       },
+       "primaryAxisAlign": "min",
+       "counterAxisAlign": "min",
+       "layoutWrap": false,
+       "layoutGrids": [],
+       "children": [
+        {
+         "id": "mxfqvny8048xyz",
+         "type": "TEXT",
+         "name": "Time",
+         "x": 24,
+         "y": 13,
+         "width": 34,
+         "height": 20,
+         "visible": true,
+         "locked": false,
+         "opacity": 1,
+         "blendMode": "normal",
+         "rotation": 0,
+         "flipX": false,
+         "flipY": false,
+         "fills": [
+          {
+           "type": "solid",
+           "color": "#1E1E1E",
+           "opacity": 1,
+           "visible": true
+          }
+         ],
+         "strokes": [],
+         "strokeWeight": 1,
+         "strokeAlign": "inside",
+         "strokeDashes": [],
+         "strokeCap": "none",
+         "strokeJoin": "miter",
+         "effects": [],
+         "constraints": {
+          "h": "left",
+          "v": "top"
+         },
+         "exports": [],
+         "interactions": [],
+         "characters": "9:41",
+         "fontFamily": "Inter",
+         "fontSize": 15,
+         "fontWeight": 600,
+         "italic": false,
+         "lineHeight": {
+          "unit": "auto",
+          "value": 0
+         },
+         "letterSpacing": {
+          "unit": "px",
+          "value": 0
+         },
+         "paragraphSpacing": 0,
+         "textAlignH": "left",
+         "textAlignV": "top",
+         "textAutoResize": "width",
+         "textDecoration": "none",
+         "textCase": "original",
+         "listStyle": "none",
+         "maxLines": 0,
+         "spans": [],
+         "bound": {
+          "fills.0": "vmxfqvny804c30q"
+         }
+        },
+        {
+         "id": "mxfqvny8048yp0",
+         "type": "RECTANGLE",
+         "name": "Battery",
+         "x": 347,
+         "y": 17,
+         "width": 24,
+         "height": 11,
+         "visible": true,
+         "locked": false,
+         "opacity": 1,
+         "blendMode": "normal",
+         "rotation": 0,
+         "flipX": false,
+         "flipY": false,
+         "fills": [
+          {
+           "type": "solid",
+           "color": "#1E1E1E",
+           "opacity": 1,
+           "visible": true
+          }
+         ],
+         "strokes": [],
+         "strokeWeight": 1,
+         "strokeAlign": "inside",
+         "strokeDashes": [],
+         "strokeCap": "none",
+         "strokeJoin": "miter",
+         "effects": [],
+         "constraints": {
+          "h": "left",
+          "v": "top"
+         },
+         "exports": [],
+         "interactions": [],
+         "cornerRadius": 3,
+         "styleIds": {
+          "fill": "smxfqvny804bpst"
+         }
+        },
+        {
+         "id": "mxfqvny8048zpl",
+         "type": "RECTANGLE",
+         "name": "Signal",
+         "x": 313,
+         "y": 17,
+         "width": 18,
+         "height": 11,
+         "visible": true,
+         "locked": false,
+         "opacity": 1,
+         "blendMode": "normal",
+         "rotation": 0,
+         "flipX": false,
+         "flipY": false,
+         "fills": [
+          {
+           "type": "solid",
+           "color": "#1E1E1E",
+           "opacity": 1,
+           "visible": true
+          }
+         ],
+         "strokes": [],
+         "strokeWeight": 1,
+         "strokeAlign": "inside",
+         "strokeDashes": [],
+         "strokeCap": "none",
+         "strokeJoin": "miter",
+         "effects": [],
+         "constraints": {
+          "h": "left",
+          "v": "top"
+         },
+         "exports": [],
+         "interactions": [],
+         "cornerRadius": 2,
+         "styleIds": {
+          "fill": "smxfqvny804bpst"
+         }
+        }
+       ]
+      },
+      {
+       "id": "mxfqvny8049mtm",
+       "type": "FRAME",
+       "name": "Destination sheet",
+       "x": 0,
+       "y": 552,
+       "width": 393,
+       "height": 300,
+       "visible": true,
+       "locked": false,
+       "opacity": 1,
+       "blendMode": "normal",
+       "rotation": 0,
+       "flipX": false,
+       "flipY": false,
+       "fills": [
+        {
+         "type": "solid",
+         "color": "#FFFFFF",
+         "opacity": 1,
+         "visible": true
+        }
+       ],
+       "strokes": [],
+       "strokeWeight": 1,
+       "strokeAlign": "inside",
+       "strokeDashes": [],
+       "strokeCap": "none",
+       "strokeJoin": "miter",
+       "effects": [
+        {
+         "type": "dropShadow",
+         "color": "#000000",
+         "opacity": 0.12,
+         "x": 0,
+         "y": 4,
+         "blur": 16,
+         "spread": 0,
+         "visible": true
+        }
+       ],
+       "constraints": {
+        "h": "left",
+        "v": "top"
+       },
+       "exports": [],
+       "interactions": [],
+       "clipsContent": true,
+       "cornerRadius": 24,
+       "layoutMode": "none",
+       "itemSpacing": 10,
+       "counterAxisSpacing": 10,
+       "padding": {
+        "t": 10,
+        "r": 10,
+        "b": 10,
+        "l": 10
+       },
+       "primaryAxisAlign": "min",
+       "counterAxisAlign": "min",
+       "layoutWrap": false,
+       "layoutGrids": [],
+       "children": [
+        {
+         "id": "mxfqvny80491u3",
+         "type": "TEXT",
+         "name": "Where to?",
+         "x": 24,
+         "y": 28,
+         "width": 121,
+         "height": 31,
+         "visible": true,
+         "locked": false,
+         "opacity": 1,
+         "blendMode": "normal",
+         "rotation": 0,
+         "flipX": false,
+         "flipY": false,
+         "fills": [
+          {
+           "type": "solid",
+           "color": "#1E1E1E",
+           "opacity": 1,
+           "visible": true
+          }
+         ],
+         "strokes": [],
+         "strokeWeight": 1,
+         "strokeAlign": "inside",
+         "strokeDashes": [],
+         "strokeCap": "none",
+         "strokeJoin": "miter",
+         "effects": [],
+         "constraints": {
+          "h": "left",
+          "v": "top"
+         },
+         "exports": [],
+         "interactions": [],
+         "characters": "Where to?",
+         "fontFamily": "Inter",
+         "fontSize": 24,
+         "fontWeight": 800,
+         "italic": false,
+         "lineHeight": {
+          "unit": "auto",
+          "value": 0
+         },
+         "letterSpacing": {
+          "unit": "px",
+          "value": 0
+         },
+         "paragraphSpacing": 0,
+         "textAlignH": "left",
+         "textAlignV": "top",
+         "textAutoResize": "width",
+         "textDecoration": "none",
+         "textCase": "original",
+         "listStyle": "none",
+         "maxLines": 0,
+         "spans": [],
+         "bound": {
+          "fills.0": "vmxfqvny804c30q"
+         }
+        },
+        {
+         "id": "mxfqvny80493hs",
+         "type": "FRAME",
+         "name": "Input",
+         "x": 24,
+         "y": 76,
+         "width": 345,
+         "height": 44,
+         "visible": true,
+         "locked": false,
+         "opacity": 1,
+         "blendMode": "normal",
+         "rotation": 0,
+         "flipX": false,
+         "flipY": false,
+         "fills": [
+          {
+           "type": "solid",
+           "color": "#FFFFFF",
+           "opacity": 1,
+           "visible": true
+          }
+         ],
+         "strokes": [
+          {
+           "type": "solid",
+           "color": "#E3E5E8",
+           "opacity": 1,
+           "visible": true
+          }
+         ],
+         "strokeWeight": 1,
+         "strokeAlign": "inside",
+         "strokeDashes": [],
+         "strokeCap": "none",
+         "strokeJoin": "miter",
+         "effects": [],
+         "constraints": {
+          "h": "left",
+          "v": "top"
+         },
+         "exports": [],
+         "interactions": [],
+         "clipsContent": true,
+         "cornerRadius": 8,
+         "layoutMode": "horizontal",
+         "itemSpacing": 10,
+         "counterAxisSpacing": 10,
+         "padding": {
+          "t": 12,
+          "r": 14,
+          "b": 12,
+          "l": 14
+         },
+         "primaryAxisAlign": "min",
+         "counterAxisAlign": "center",
+         "layoutWrap": false,
+         "layoutGrids": [],
+         "children": [
+          {
+           "id": "mxfqvny80492m0",
+           "type": "TEXT",
+           "name": "Placeholder",
+           "x": 0,
+           "y": 0,
+           "width": 160,
+           "height": 20,
+           "visible": true,
+           "locked": false,
+           "opacity": 1,
+           "blendMode": "normal",
+           "rotation": 0,
+           "flipX": false,
+           "flipY": false,
+           "fills": [
+            {
+             "type": "solid",
+             "color": "#8A8F98",
+             "opacity": 1,
+             "visible": true
+            }
+           ],
+           "strokes": [],
+           "strokeWeight": 1,
+           "strokeAlign": "inside",
+           "strokeDashes": [],
+           "strokeCap": "none",
+           "strokeJoin": "miter",
+           "effects": [],
+           "constraints": {
+            "h": "left",
+            "v": "top"
+           },
+           "exports": [],
+           "interactions": [],
+           "characters": "Enter a destination",
+           "fontFamily": "Inter",
+           "fontSize": 15,
+           "fontWeight": 400,
+           "italic": false,
+           "lineHeight": {
+            "unit": "auto",
+            "value": 0
+           },
+           "letterSpacing": {
+            "unit": "px",
+            "value": 0
+           },
+           "paragraphSpacing": 0,
+           "textAlignH": "left",
+           "textAlignV": "top",
+           "textAutoResize": "width",
+           "textDecoration": "none",
+           "textCase": "original",
+           "listStyle": "none",
+           "maxLines": 0,
+           "spans": [],
+           "styleIds": {
+            "fill": "smxfqvny804bsuo"
+           }
+          }
+         ],
+         "layoutSizingH": "fixed",
+         "layoutSizingV": "fixed"
+        },
+        {
+         "id": "mxfqvny8049c1b",
+         "type": "FRAME",
+         "name": "Work",
+         "x": 24,
+         "y": 140,
+         "width": 345,
+         "height": 64,
+         "visible": true,
+         "locked": false,
+         "opacity": 1,
+         "blendMode": "normal",
+         "rotation": 0,
+         "flipX": false,
+         "flipY": false,
+         "fills": [
+          {
+           "type": "solid",
+           "color": "#F4F5F7",
+           "opacity": 1,
+           "visible": true
+          }
+         ],
+         "strokes": [],
+         "strokeWeight": 1,
+         "strokeAlign": "inside",
+         "strokeDashes": [],
+         "strokeCap": "none",
+         "strokeJoin": "miter",
+         "effects": [],
+         "constraints": {
+          "h": "left",
+          "v": "top"
+         },
+         "exports": [],
+         "interactions": [
+          {
+           "id": "imxfqvny804bl1z",
+           "trigger": {
+            "type": "click",
+            "delay": 0,
+            "key": ""
+           },
+           "actions": [
+            {
+             "type": "navigate",
+             "destinationId": "mxfqvny804azrx",
+             "transition": {
+              "type": "smartAnimate",
+              "direction": "left",
+              "easing": "easeOut",
+              "duration": 300
+             },
+             "resetScroll": true
+            }
+           ]
+          }
+         ],
+         "clipsContent": true,
+         "cornerRadius": 12,
+         "layoutMode": "horizontal",
+         "itemSpacing": 12,
+         "counterAxisSpacing": 10,
+         "padding": {
+          "t": 10,
+          "r": 16,
+          "b": 10,
+          "l": 16
+         },
+         "primaryAxisAlign": "min",
+         "counterAxisAlign": "center",
+         "layoutWrap": false,
+         "layoutGrids": [],
+         "children": [
+          {
+           "id": "mxfqvny804970w",
+           "type": "FRAME",
+           "name": "Mark",
+           "x": 0,
+           "y": 0,
+           "width": 40,
+           "height": 40,
+           "visible": true,
+           "locked": false,
+           "opacity": 0.9,
+           "blendMode": "normal",
+           "rotation": 0,
+           "flipX": false,
+           "flipY": false,
+           "fills": [
+            {
+             "type": "solid",
+             "color": "#1E1E1E",
+             "opacity": 1,
+             "visible": true
+            }
+           ],
+           "strokes": [],
+           "strokeWeight": 1,
+           "strokeAlign": "inside",
+           "strokeDashes": [],
+           "strokeCap": "none",
+           "strokeJoin": "miter",
+           "effects": [],
+           "constraints": {
+            "h": "left",
+            "v": "top"
+           },
+           "exports": [],
+           "interactions": [],
+           "clipsContent": true,
+           "cornerRadius": 12,
+           "layoutMode": "none",
+           "itemSpacing": 10,
+           "counterAxisSpacing": 10,
+           "padding": {
+            "t": 10,
+            "r": 10,
+            "b": 10,
+            "l": 10
+           },
+           "primaryAxisAlign": "min",
+           "counterAxisAlign": "min",
+           "layoutWrap": false,
+           "layoutGrids": [],
+           "children": [
+            {
+             "id": "mxfqvny80496e8",
+             "type": "FRAME",
+             "name": "Icon",
+             "x": 8,
+             "y": 8,
+             "width": 24,
+             "height": 24,
+             "visible": true,
+             "locked": false,
+             "opacity": 1,
+             "blendMode": "normal",
+             "rotation": 0,
+             "flipX": false,
+             "flipY": false,
+             "fills": [],
+             "strokes": [],
+             "strokeWeight": 1,
+             "strokeAlign": "inside",
+             "strokeDashes": [],
+             "strokeCap": "none",
+             "strokeJoin": "miter",
+             "effects": [],
+             "constraints": {
+              "h": "left",
+              "v": "top"
+             },
+             "exports": [],
+             "interactions": [],
+             "clipsContent": false,
+             "cornerRadius": 0,
+             "layoutMode": "none",
+             "itemSpacing": 10,
+             "counterAxisSpacing": 10,
+             "padding": {
+              "t": 10,
+              "r": 10,
+              "b": 10,
+              "l": 10
+             },
+             "primaryAxisAlign": "min",
+             "counterAxisAlign": "min",
+             "layoutWrap": false,
+             "layoutGrids": [],
+             "children": [
+              {
+               "id": "mxfqvny80494un",
+               "type": "RECTANGLE",
+               "name": "Shape",
+               "x": 2.88,
+               "y": 2.88,
+               "width": 18.240000000000002,
+               "height": 18.240000000000002,
+               "visible": true,
+               "locked": false,
+               "opacity": 1,
+               "blendMode": "normal",
+               "rotation": 0,
+               "flipX": false,
+               "flipY": false,
+               "fills": [],
+               "strokes": [
+                {
+                 "type": "solid",
+                 "color": "#FFFFFF",
+                 "opacity": 1,
+                 "visible": true
+                }
+               ],
+               "strokeWeight": 2,
+               "strokeAlign": "inside",
+               "strokeDashes": [],
+               "strokeCap": "none",
+               "strokeJoin": "miter",
+               "effects": [],
+               "constraints": {
+                "h": "left",
+                "v": "top"
+               },
+               "exports": [],
+               "interactions": [],
+               "cornerRadius": 5.28
+              },
+              {
+               "id": "mxfqvny80495th",
+               "type": "ELLIPSE",
+               "name": "Dot",
+               "x": 9.120000000000001,
+               "y": 9.120000000000001,
+               "width": 5.76,
+               "height": 5.76,
+               "visible": true,
+               "locked": false,
+               "opacity": 1,
+               "blendMode": "normal",
+               "rotation": 0,
+               "flipX": false,
+               "flipY": false,
+               "fills": [
+                {
+                 "type": "solid",
+                 "color": "#FFFFFF",
+                 "opacity": 1,
+                 "visible": true
+                }
+               ],
+               "strokes": [],
+               "strokeWeight": 1,
+               "strokeAlign": "inside",
+               "strokeDashes": [],
+               "strokeCap": "none",
+               "strokeJoin": "miter",
+               "effects": [],
+               "constraints": {
+                "h": "left",
+                "v": "top"
+               },
+               "exports": [],
+               "interactions": [],
+               "arc": {
+                "start": 0,
+                "sweep": 360,
+                "inner": 0
+               }
+              }
+             ]
+            }
+           ],
+           "styleIds": {
+            "fill": "smxfqvny804bpst"
+           }
+          },
+          {
+           "id": "mxfqvny8049af6",
+           "type": "FRAME",
+           "name": "Texts",
+           "x": 0,
+           "y": 0,
+           "width": 185,
+           "height": 40,
+           "visible": true,
+           "locked": false,
+           "opacity": 1,
+           "blendMode": "normal",
+           "rotation": 0,
+           "flipX": false,
+           "flipY": false,
+           "fills": [],
+           "strokes": [],
+           "strokeWeight": 1,
+           "strokeAlign": "inside",
+           "strokeDashes": [],
+           "strokeCap": "none",
+           "strokeJoin": "miter",
+           "effects": [],
+           "constraints": {
+            "h": "left",
+            "v": "top"
+           },
+           "exports": [],
+           "interactions": [],
+           "clipsContent": true,
+           "cornerRadius": 0,
+           "layoutMode": "vertical",
+           "itemSpacing": 2,
+           "counterAxisSpacing": 10,
+           "padding": {
+            "t": 0,
+            "r": 0,
+            "b": 0,
+            "l": 0
+           },
+           "primaryAxisAlign": "min",
+           "counterAxisAlign": "min",
+           "layoutWrap": false,
+           "layoutGrids": [],
+           "children": [
+            {
+             "id": "mxfqvny80498vy",
+             "type": "TEXT",
+             "name": "Title",
+             "x": 0,
+             "y": 0,
+             "width": 36,
+             "height": 21,
+             "visible": true,
+             "locked": false,
+             "opacity": 1,
+             "blendMode": "normal",
+             "rotation": 0,
+             "flipX": false,
+             "flipY": false,
+             "fills": [
+              {
+               "type": "solid",
+               "color": "#1E1E1E",
+               "opacity": 1,
+               "visible": true
+              }
+             ],
+             "strokes": [],
+             "strokeWeight": 1,
+             "strokeAlign": "inside",
+             "strokeDashes": [],
+             "strokeCap": "none",
+             "strokeJoin": "miter",
+             "effects": [],
+             "constraints": {
+              "h": "left",
+              "v": "top"
+             },
+             "exports": [],
+             "interactions": [],
+             "characters": "Work",
+             "fontFamily": "Inter",
+             "fontSize": 16,
+             "fontWeight": 600,
+             "italic": false,
+             "lineHeight": {
+              "unit": "auto",
+              "value": 0
+             },
+             "letterSpacing": {
+              "unit": "px",
+              "value": 0
+             },
+             "paragraphSpacing": 0,
+             "textAlignH": "left",
+             "textAlignV": "top",
+             "textAutoResize": "width",
+             "textDecoration": "none",
+             "textCase": "original",
+             "listStyle": "none",
+             "maxLines": 0,
+             "spans": [],
+             "bound": {
+              "fills.0": "vmxfqvny804c30q"
+             }
+            },
+            {
+             "id": "mxfqvny80499cm",
+             "type": "TEXT",
+             "name": "Caption",
+             "x": 0,
+             "y": 0,
+             "width": 109,
+             "height": 17,
+             "visible": true,
+             "locked": false,
+             "opacity": 1,
+             "blendMode": "normal",
+             "rotation": 0,
+             "flipX": false,
+             "flipY": false,
+             "fills": [
+              {
+               "type": "solid",
+               "color": "#8A8F98",
+               "opacity": 1,
+               "visible": true
+              }
+             ],
+             "strokes": [],
+             "strokeWeight": 1,
+             "strokeAlign": "inside",
+             "strokeDashes": [],
+             "strokeCap": "none",
+             "strokeJoin": "miter",
+             "effects": [],
+             "constraints": {
+              "h": "left",
+              "v": "top"
+             },
+             "exports": [],
+             "interactions": [],
+             "characters": "110 King Street",
+             "fontFamily": "Inter",
+             "fontSize": 13,
+             "fontWeight": 400,
+             "italic": false,
+             "lineHeight": {
+              "unit": "auto",
+              "value": 0
+             },
+             "letterSpacing": {
+              "unit": "px",
+              "value": 0
+             },
+             "paragraphSpacing": 0,
+             "textAlignH": "left",
+             "textAlignV": "top",
+             "textAutoResize": "width",
+             "textDecoration": "none",
+             "textCase": "original",
+             "listStyle": "none",
+             "maxLines": 0,
+             "spans": [],
+             "styleIds": {
+              "fill": "smxfqvny804bsuo"
+             }
+            }
+           ],
+           "layoutSizingH": "fill",
+           "layoutSizingV": "fixed"
+          },
+          {
+           "id": "mxfqvny8049bi1",
+           "type": "TEXT",
+           "name": "Value",
+           "x": 0,
+           "y": 0,
+           "width": 50,
+           "height": 20,
+           "visible": true,
+           "locked": false,
+           "opacity": 1,
+           "blendMode": "normal",
+           "rotation": 0,
+           "flipX": false,
+           "flipY": false,
+           "fills": [
+            {
+             "type": "solid",
+             "color": "#1E1E1E",
+             "opacity": 1,
+             "visible": true
+            }
+           ],
+           "strokes": [],
+           "strokeWeight": 1,
+           "strokeAlign": "inside",
+           "strokeDashes": [],
+           "strokeCap": "none",
+           "strokeJoin": "miter",
+           "effects": [],
+           "constraints": {
+            "h": "left",
+            "v": "top"
+           },
+           "exports": [],
+           "interactions": [],
+           "characters": "12 min",
+           "fontFamily": "Inter",
+           "fontSize": 15,
+           "fontWeight": 600,
+           "italic": false,
+           "lineHeight": {
+            "unit": "auto",
+            "value": 0
+           },
+           "letterSpacing": {
+            "unit": "px",
+            "value": 0
+           },
+           "paragraphSpacing": 0,
+           "textAlignH": "left",
+           "textAlignV": "top",
+           "textAutoResize": "width",
+           "textDecoration": "none",
+           "textCase": "original",
+           "listStyle": "none",
+           "maxLines": 0,
+           "spans": [],
+           "bound": {
+            "fills.0": "vmxfqvny804c30q"
+           }
+          }
+         ],
+         "layoutSizingH": "fixed",
+         "layoutSizingV": "fixed"
+        },
+        {
+         "id": "mxfqvny8049lj8",
+         "type": "FRAME",
+         "name": "Home",
+         "x": 24,
+         "y": 214,
+         "width": 345,
+         "height": 64,
+         "visible": true,
+         "locked": false,
+         "opacity": 1,
+         "blendMode": "normal",
+         "rotation": 0,
+         "flipX": false,
+         "flipY": false,
+         "fills": [
+          {
+           "type": "solid",
+           "color": "#F4F5F7",
+           "opacity": 1,
+           "visible": true
+          }
+         ],
+         "strokes": [],
+         "strokeWeight": 1,
+         "strokeAlign": "inside",
+         "strokeDashes": [],
+         "strokeCap": "none",
+         "strokeJoin": "miter",
+         "effects": [],
+         "constraints": {
+          "h": "left",
+          "v": "top"
+         },
+         "exports": [],
+         "interactions": [],
+         "clipsContent": true,
+         "cornerRadius": 12,
+         "layoutMode": "horizontal",
+         "itemSpacing": 12,
+         "counterAxisSpacing": 10,
+         "padding": {
+          "t": 10,
+          "r": 16,
+          "b": 10,
+          "l": 16
+         },
+         "primaryAxisAlign": "min",
+         "counterAxisAlign": "center",
+         "layoutWrap": false,
+         "layoutGrids": [],
+         "children": [
+          {
+           "id": "mxfqvny8049g65",
+           "type": "FRAME",
+           "name": "Mark",
+           "x": 0,
+           "y": 0,
+           "width": 40,
+           "height": 40,
+           "visible": true,
+           "locked": false,
+           "opacity": 0.9,
+           "blendMode": "normal",
+           "rotation": 0,
+           "flipX": false,
+           "flipY": false,
+           "fills": [
+            {
+             "type": "solid",
+             "color": "#1E1E1E",
+             "opacity": 1,
+             "visible": true
+            }
+           ],
+           "strokes": [],
+           "strokeWeight": 1,
+           "strokeAlign": "inside",
+           "strokeDashes": [],
+           "strokeCap": "none",
+           "strokeJoin": "miter",
+           "effects": [],
+           "constraints": {
+            "h": "left",
+            "v": "top"
+           },
+           "exports": [],
+           "interactions": [],
+           "clipsContent": true,
+           "cornerRadius": 12,
+           "layoutMode": "none",
+           "itemSpacing": 10,
+           "counterAxisSpacing": 10,
+           "padding": {
+            "t": 10,
+            "r": 10,
+            "b": 10,
+            "l": 10
+           },
+           "primaryAxisAlign": "min",
+           "counterAxisAlign": "min",
+           "layoutWrap": false,
+           "layoutGrids": [],
+           "children": [
+            {
+             "id": "mxfqvny8049f3z",
+             "type": "FRAME",
+             "name": "Icon",
+             "x": 8,
+             "y": 8,
+             "width": 24,
+             "height": 24,
+             "visible": true,
+             "locked": false,
+             "opacity": 1,
+             "blendMode": "normal",
+             "rotation": 0,
+             "flipX": false,
+             "flipY": false,
+             "fills": [],
+             "strokes": [],
+             "strokeWeight": 1,
+             "strokeAlign": "inside",
+             "strokeDashes": [],
+             "strokeCap": "none",
+             "strokeJoin": "miter",
+             "effects": [],
+             "constraints": {
+              "h": "left",
+              "v": "top"
+             },
+             "exports": [],
+             "interactions": [],
+             "clipsContent": false,
+             "cornerRadius": 0,
+             "layoutMode": "none",
+             "itemSpacing": 10,
+             "counterAxisSpacing": 10,
+             "padding": {
+              "t": 10,
+              "r": 10,
+              "b": 10,
+              "l": 10
+             },
+             "primaryAxisAlign": "min",
+             "counterAxisAlign": "min",
+             "layoutWrap": false,
+             "layoutGrids": [],
+             "children": [
+              {
+               "id": "mxfqvny8049dyn",
+               "type": "RECTANGLE",
+               "name": "Shape",
+               "x": 2.88,
+               "y": 2.88,
+               "width": 18.240000000000002,
+               "height": 18.240000000000002,
+               "visible": true,
+               "locked": false,
+               "opacity": 1,
+               "blendMode": "normal",
+               "rotation": 0,
+               "flipX": false,
+               "flipY": false,
+               "fills": [],
+               "strokes": [
+                {
+                 "type": "solid",
+                 "color": "#FFFFFF",
+                 "opacity": 1,
+                 "visible": true
+                }
+               ],
+               "strokeWeight": 2,
+               "strokeAlign": "inside",
+               "strokeDashes": [],
+               "strokeCap": "none",
+               "strokeJoin": "miter",
+               "effects": [],
+               "constraints": {
+                "h": "left",
+                "v": "top"
+               },
+               "exports": [],
+               "interactions": [],
+               "cornerRadius": 5.28
+              },
+              {
+               "id": "mxfqvny8049e25",
+               "type": "ELLIPSE",
+               "name": "Dot",
+               "x": 9.120000000000001,
+               "y": 9.120000000000001,
+               "width": 5.76,
+               "height": 5.76,
+               "visible": true,
+               "locked": false,
+               "opacity": 1,
+               "blendMode": "normal",
+               "rotation": 0,
+               "flipX": false,
+               "flipY": false,
+               "fills": [
+                {
+                 "type": "solid",
+                 "color": "#FFFFFF",
+                 "opacity": 1,
+                 "visible": true
+                }
+               ],
+               "strokes": [],
+               "strokeWeight": 1,
+               "strokeAlign": "inside",
+               "strokeDashes": [],
+               "strokeCap": "none",
+               "strokeJoin": "miter",
+               "effects": [],
+               "constraints": {
+                "h": "left",
+                "v": "top"
+               },
+               "exports": [],
+               "interactions": [],
+               "arc": {
+                "start": 0,
+                "sweep": 360,
+                "inner": 0
+               }
+              }
+             ]
+            }
+           ],
+           "styleIds": {
+            "fill": "smxfqvny804bpst"
+           }
+          },
+          {
+           "id": "mxfqvny8049jpr",
+           "type": "FRAME",
+           "name": "Texts",
+           "x": 0,
+           "y": 0,
+           "width": 185,
+           "height": 40,
+           "visible": true,
+           "locked": false,
+           "opacity": 1,
+           "blendMode": "normal",
+           "rotation": 0,
+           "flipX": false,
+           "flipY": false,
+           "fills": [],
+           "strokes": [],
+           "strokeWeight": 1,
+           "strokeAlign": "inside",
+           "strokeDashes": [],
+           "strokeCap": "none",
+           "strokeJoin": "miter",
+           "effects": [],
+           "constraints": {
+            "h": "left",
+            "v": "top"
+           },
+           "exports": [],
+           "interactions": [],
+           "clipsContent": true,
+           "cornerRadius": 0,
+           "layoutMode": "vertical",
+           "itemSpacing": 2,
+           "counterAxisSpacing": 10,
+           "padding": {
+            "t": 0,
+            "r": 0,
+            "b": 0,
+            "l": 0
+           },
+           "primaryAxisAlign": "min",
+           "counterAxisAlign": "min",
+           "layoutWrap": false,
+           "layoutGrids": [],
+           "children": [
+            {
+             "id": "mxfqvny8049he0",
+             "type": "TEXT",
+             "name": "Title",
+             "x": 0,
+             "y": 0,
+             "width": 36,
+             "height": 21,
+             "visible": true,
+             "locked": false,
+             "opacity": 1,
+             "blendMode": "normal",
+             "rotation": 0,
+             "flipX": false,
+             "flipY": false,
+             "fills": [
+              {
+               "type": "solid",
+               "color": "#1E1E1E",
+               "opacity": 1,
+               "visible": true
+              }
+             ],
+             "strokes": [],
+             "strokeWeight": 1,
+             "strokeAlign": "inside",
+             "strokeDashes": [],
+             "strokeCap": "none",
+             "strokeJoin": "miter",
+             "effects": [],
+             "constraints": {
+              "h": "left",
+              "v": "top"
+             },
+             "exports": [],
+             "interactions": [],
+             "characters": "Home",
+             "fontFamily": "Inter",
+             "fontSize": 16,
+             "fontWeight": 600,
+             "italic": false,
+             "lineHeight": {
+              "unit": "auto",
+              "value": 0
+             },
+             "letterSpacing": {
+              "unit": "px",
+              "value": 0
+             },
+             "paragraphSpacing": 0,
+             "textAlignH": "left",
+             "textAlignV": "top",
+             "textAutoResize": "width",
+             "textDecoration": "none",
+             "textCase": "original",
+             "listStyle": "none",
+             "maxLines": 0,
+             "spans": [],
+             "bound": {
+              "fills.0": "vmxfqvny804c30q"
+             }
+            },
+            {
+             "id": "mxfqvny8049icr",
+             "type": "TEXT",
+             "name": "Caption",
+             "x": 0,
+             "y": 0,
+             "width": 95,
+             "height": 17,
+             "visible": true,
+             "locked": false,
+             "opacity": 1,
+             "blendMode": "normal",
+             "rotation": 0,
+             "flipX": false,
+             "flipY": false,
+             "fills": [
+              {
+               "type": "solid",
+               "color": "#8A8F98",
+               "opacity": 1,
+               "visible": true
+              }
+             ],
+             "strokes": [],
+             "strokeWeight": 1,
+             "strokeAlign": "inside",
+             "strokeDashes": [],
+             "strokeCap": "none",
+             "strokeJoin": "miter",
+             "effects": [],
+             "constraints": {
+              "h": "left",
+              "v": "top"
+             },
+             "exports": [],
+             "interactions": [],
+             "characters": "25 River Road",
+             "fontFamily": "Inter",
+             "fontSize": 13,
+             "fontWeight": 400,
+             "italic": false,
+             "lineHeight": {
+              "unit": "auto",
+              "value": 0
+             },
+             "letterSpacing": {
+              "unit": "px",
+              "value": 0
+             },
+             "paragraphSpacing": 0,
+             "textAlignH": "left",
+             "textAlignV": "top",
+             "textAutoResize": "width",
+             "textDecoration": "none",
+             "textCase": "original",
+             "listStyle": "none",
+             "maxLines": 0,
+             "spans": [],
+             "styleIds": {
+              "fill": "smxfqvny804bsuo"
+             }
+            }
+           ],
+           "layoutSizingH": "fill",
+           "layoutSizingV": "fixed"
+          },
+          {
+           "id": "mxfqvny8049kpu",
+           "type": "TEXT",
+           "name": "Value",
+           "x": 0,
+           "y": 0,
+           "width": 50,
+           "height": 20,
+           "visible": true,
+           "locked": false,
+           "opacity": 1,
+           "blendMode": "normal",
+           "rotation": 0,
+           "flipX": false,
+           "flipY": false,
+           "fills": [
+            {
+             "type": "solid",
+             "color": "#1E1E1E",
+             "opacity": 1,
+             "visible": true
+            }
+           ],
+           "strokes": [],
+           "strokeWeight": 1,
+           "strokeAlign": "inside",
+           "strokeDashes": [],
+           "strokeCap": "none",
+           "strokeJoin": "miter",
+           "effects": [],
+           "constraints": {
+            "h": "left",
+            "v": "top"
+           },
+           "exports": [],
+           "interactions": [],
+           "characters": "18 min",
+           "fontFamily": "Inter",
+           "fontSize": 15,
+           "fontWeight": 600,
+           "italic": false,
+           "lineHeight": {
+            "unit": "auto",
+            "value": 0
+           },
+           "letterSpacing": {
+            "unit": "px",
+            "value": 0
+           },
+           "paragraphSpacing": 0,
+           "textAlignH": "left",
+           "textAlignV": "top",
+           "textAutoResize": "width",
+           "textDecoration": "none",
+           "textCase": "original",
+           "listStyle": "none",
+           "maxLines": 0,
+           "spans": [],
+           "bound": {
+            "fills.0": "vmxfqvny804c30q"
+           }
+          }
+         ],
+         "layoutSizingH": "fixed",
+         "layoutSizingV": "fixed"
+        }
+       ],
+       "styleIds": {
+        "effect": "smxfqvny804bxjb"
+       }
+      }
+     ],
+     "bound": {
+      "fills.0": "vmxfqvny804c2et"
+     }
+    },
+    {
+     "id": "mxfqvny804azrx",
+     "type": "FRAME",
+     "name": "Choose a ride",
+     "x": 473,
+     "y": 0,
+     "width": 393,
+     "height": 852,
+     "visible": true,
+     "locked": false,
+     "opacity": 1,
+     "blendMode": "normal",
+     "rotation": 0,
+     "flipX": false,
+     "flipY": false,
+     "fills": [
+      {
+       "type": "solid",
+       "color": "#FFFFFF",
+       "opacity": 1,
+       "visible": true
+      }
+     ],
+     "strokes": [],
+     "strokeWeight": 1,
+     "strokeAlign": "inside",
+     "strokeDashes": [],
+     "strokeCap": "none",
+     "strokeJoin": "miter",
+     "effects": [],
+     "constraints": {
+      "h": "left",
+      "v": "top"
+     },
+     "exports": [],
+     "interactions": [],
+     "clipsContent": true,
+     "cornerRadius": 0,
+     "layoutMode": "none",
+     "itemSpacing": 10,
+     "counterAxisSpacing": 10,
+     "padding": {
+      "t": 10,
+      "r": 10,
+      "b": 10,
+      "l": 10
+     },
+     "primaryAxisAlign": "min",
+     "counterAxisAlign": "min",
+     "layoutWrap": false,
+     "layoutGrids": [],
+     "children": [
+      {
+       "id": "mxfqvny8049pp6",
+       "type": "RECTANGLE",
+       "name": "Map",
+       "x": 0,
+       "y": 0,
+       "width": 393,
+       "height": 852,
+       "visible": true,
+       "locked": false,
+       "opacity": 1,
+       "blendMode": "normal",
+       "rotation": 0,
+       "flipX": false,
+       "flipY": false,
+       "fills": [
+        {
+         "type": "solid",
+         "color": "#E8ECEF",
+         "opacity": 1,
+         "visible": true
+        }
+       ],
+       "strokes": [],
+       "strokeWeight": 1,
+       "strokeAlign": "inside",
+       "strokeDashes": [],
+       "strokeCap": "none",
+       "strokeJoin": "miter",
+       "effects": [],
+       "constraints": {
+        "h": "left",
+        "v": "top"
+       },
+       "exports": [],
+       "interactions": [],
+       "cornerRadius": 0
+      },
+      {
+       "id": "mxfqvny8049qj0",
+       "type": "RECTANGLE",
+       "name": "Road 1",
+       "x": 0,
+       "y": 120,
+       "width": 393,
+       "height": 18,
+       "visible": true,
+       "locked": false,
+       "opacity": 1,
+       "blendMode": "normal",
+       "rotation": 0,
+       "flipX": false,
+       "flipY": false,
+       "fills": [
+        {
+         "type": "solid",
+         "color": "#FFFFFF",
+         "opacity": 1,
+         "visible": true
+        }
+       ],
+       "strokes": [],
+       "strokeWeight": 1,
+       "strokeAlign": "inside",
+       "strokeDashes": [],
+       "strokeCap": "none",
+       "strokeJoin": "miter",
+       "effects": [],
+       "constraints": {
+        "h": "left",
+        "v": "top"
+       },
+       "exports": [],
+       "interactions": [],
+       "cornerRadius": 0
+      },
+      {
+       "id": "mxfqvny8049rym",
+       "type": "RECTANGLE",
+       "name": "Road 2",
+       "x": 0,
+       "y": 300,
+       "width": 393,
+       "height": 18,
+       "visible": true,
+       "locked": false,
+       "opacity": 1,
+       "blendMode": "normal",
+       "rotation": 0,
+       "flipX": false,
+       "flipY": false,
+       "fills": [
+        {
+         "type": "solid",
+         "color": "#FFFFFF",
+         "opacity": 1,
+         "visible": true
+        }
+       ],
+       "strokes": [],
+       "strokeWeight": 1,
+       "strokeAlign": "inside",
+       "strokeDashes": [],
+       "strokeCap": "none",
+       "strokeJoin": "miter",
+       "effects": [],
+       "constraints": {
+        "h": "left",
+        "v": "top"
+       },
+       "exports": [],
+       "interactions": [],
+       "cornerRadius": 0
+      },
+      {
+       "id": "mxfqvny8049sav",
+       "type": "RECTANGLE",
+       "name": "Road 3",
+       "x": 0,
+       "y": 520,
+       "width": 393,
+       "height": 18,
+       "visible": true,
+       "locked": false,
+       "opacity": 1,
+       "blendMode": "normal",
+       "rotation": 0,
+       "flipX": false,
+       "flipY": false,
+       "fills": [
+        {
+         "type": "solid",
+         "color": "#FFFFFF",
+         "opacity": 1,
+         "visible": true
+        }
+       ],
+       "strokes": [],
+       "strokeWeight": 1,
+       "strokeAlign": "inside",
+       "strokeDashes": [],
+       "strokeCap": "none",
+       "strokeJoin": "miter",
+       "effects": [],
+       "constraints": {
+        "h": "left",
+        "v": "top"
+       },
+       "exports": [],
+       "interactions": [],
+       "cornerRadius": 0
+      },
+      {
+       "id": "mxfqvny8049t4p",
+       "type": "RECTANGLE",
+       "name": "Avenue 1",
+       "x": 80,
+       "y": 0,
+       "width": 18,
+       "height": 852,
+       "visible": true,
+       "locked": false,
+       "opacity": 1,
+       "blendMode": "normal",
+       "rotation": 0,
+       "flipX": false,
+       "flipY": false,
+       "fills": [
+        {
+         "type": "solid",
+         "color": "#FFFFFF",
+         "opacity": 1,
+         "visible": true
+        }
+       ],
+       "strokes": [],
+       "strokeWeight": 1,
+       "strokeAlign": "inside",
+       "strokeDashes": [],
+       "strokeCap": "none",
+       "strokeJoin": "miter",
+       "effects": [],
+       "constraints": {
+        "h": "left",
+        "v": "top"
+       },
+       "exports": [],
+       "interactions": [],
+       "cornerRadius": 0
+      },
+      {
+       "id": "mxfqvny8049usb",
+       "type": "RECTANGLE",
+       "name": "Avenue 2",
+       "x": 260,
+       "y": 0,
+       "width": 18,
+       "height": 852,
+       "visible": true,
+       "locked": false,
+       "opacity": 1,
+       "blendMode": "normal",
+       "rotation": 0,
+       "flipX": false,
+       "flipY": false,
+       "fills": [
+        {
+         "type": "solid",
+         "color": "#FFFFFF",
+         "opacity": 1,
+         "visible": true
+        }
+       ],
+       "strokes": [],
+       "strokeWeight": 1,
+       "strokeAlign": "inside",
+       "strokeDashes": [],
+       "strokeCap": "none",
+       "strokeJoin": "miter",
+       "effects": [],
+       "constraints": {
+        "h": "left",
+        "v": "top"
+       },
+       "exports": [],
+       "interactions": [],
+       "cornerRadius": 0
+      },
+      {
+       "id": "mxfqvny8049va2",
+       "type": "RECTANGLE",
+       "name": "Park",
+       "x": 120,
+       "y": 160,
+       "width": 120,
+       "height": 120,
+       "visible": true,
+       "locked": false,
+       "opacity": 1,
+       "blendMode": "normal",
+       "rotation": 0,
+       "flipX": false,
+       "flipY": false,
+       "fills": [
+        {
+         "type": "solid",
+         "color": "#CDE8D4",
+         "opacity": 1,
+         "visible": true
+        }
+       ],
+       "strokes": [],
+       "strokeWeight": 1,
+       "strokeAlign": "inside",
+       "strokeDashes": [],
+       "strokeCap": "none",
+       "strokeJoin": "miter",
+       "effects": [],
+       "constraints": {
+        "h": "left",
+        "v": "top"
+       },
+       "exports": [],
+       "interactions": [],
+       "cornerRadius": 12
+      },
+      {
+       "id": "mxfqvny8049our",
+       "type": "LINE",
+       "name": "Route",
+       "x": 100,
+       "y": 400,
+       "width": 180,
+       "height": 0,
+       "visible": true,
+       "locked": false,
+       "opacity": 1,
+       "blendMode": "normal",
+       "rotation": -30,
+       "flipX": false,
+       "flipY": false,
+       "fills": [],
+       "strokes": [
+        {
+         "type": "solid",
+         "color": "#1E1E1E",
+         "opacity": 1,
+         "visible": true
+        }
+       ],
+       "strokeWeight": 5,
+       "strokeAlign": "center",
+       "strokeDashes": [],
+       "strokeCap": "none",
+       "strokeJoin": "miter",
+       "effects": [],
+       "constraints": {
+        "h": "left",
+        "v": "top"
+       },
+       "exports": [],
+       "interactions": [],
+       "weight": 5
+      },
+      {
+       "id": "mxfqvny8049zyn",
+       "type": "FRAME",
+       "name": "Status bar",
+       "x": 0,
+       "y": 0,
+       "width": 393,
+       "height": 44,
+       "visible": true,
+       "locked": false,
+       "opacity": 1,
+       "blendMode": "normal",
+       "rotation": 0,
+       "flipX": false,
+       "flipY": false,
+       "fills": [],
+       "strokes": [],
+       "strokeWeight": 1,
+       "strokeAlign": "inside",
+       "strokeDashes": [],
+       "strokeCap": "none",
+       "strokeJoin": "miter",
+       "effects": [],
+       "constraints": {
+        "h": "left",
+        "v": "top"
+       },
+       "exports": [],
+       "interactions": [],
+       "clipsContent": true,
+       "cornerRadius": 0,
+       "layoutMode": "none",
+       "itemSpacing": 10,
+       "counterAxisSpacing": 10,
+       "padding": {
+        "t": 10,
+        "r": 10,
+        "b": 10,
+        "l": 10
+       },
+       "primaryAxisAlign": "min",
+       "counterAxisAlign": "min",
+       "layoutWrap": false,
+       "layoutGrids": [],
+       "children": [
+        {
+         "id": "mxfqvny8049wq7",
+         "type": "TEXT",
+         "name": "Time",
+         "x": 24,
+         "y": 13,
+         "width": 34,
+         "height": 20,
+         "visible": true,
+         "locked": false,
+         "opacity": 1,
+         "blendMode": "normal",
+         "rotation": 0,
+         "flipX": false,
+         "flipY": false,
+         "fills": [
+          {
+           "type": "solid",
+           "color": "#1E1E1E",
+           "opacity": 1,
+           "visible": true
+          }
+         ],
+         "strokes": [],
+         "strokeWeight": 1,
+         "strokeAlign": "inside",
+         "strokeDashes": [],
+         "strokeCap": "none",
+         "strokeJoin": "miter",
+         "effects": [],
+         "constraints": {
+          "h": "left",
+          "v": "top"
+         },
+         "exports": [],
+         "interactions": [],
+         "characters": "9:41",
+         "fontFamily": "Inter",
+         "fontSize": 15,
+         "fontWeight": 600,
+         "italic": false,
+         "lineHeight": {
+          "unit": "auto",
+          "value": 0
+         },
+         "letterSpacing": {
+          "unit": "px",
+          "value": 0
+         },
+         "paragraphSpacing": 0,
+         "textAlignH": "left",
+         "textAlignV": "top",
+         "textAutoResize": "width",
+         "textDecoration": "none",
+         "textCase": "original",
+         "listStyle": "none",
+         "maxLines": 0,
+         "spans": [],
+         "bound": {
+          "fills.0": "vmxfqvny804c30q"
+         }
+        },
+        {
+         "id": "mxfqvny8049x8t",
+         "type": "RECTANGLE",
+         "name": "Battery",
+         "x": 347,
+         "y": 17,
+         "width": 24,
+         "height": 11,
+         "visible": true,
+         "locked": false,
+         "opacity": 1,
+         "blendMode": "normal",
+         "rotation": 0,
+         "flipX": false,
+         "flipY": false,
+         "fills": [
+          {
+           "type": "solid",
+           "color": "#1E1E1E",
+           "opacity": 1,
+           "visible": true
+          }
+         ],
+         "strokes": [],
+         "strokeWeight": 1,
+         "strokeAlign": "inside",
+         "strokeDashes": [],
+         "strokeCap": "none",
+         "strokeJoin": "miter",
+         "effects": [],
+         "constraints": {
+          "h": "left",
+          "v": "top"
+         },
+         "exports": [],
+         "interactions": [],
+         "cornerRadius": 3,
+         "styleIds": {
+          "fill": "smxfqvny804bpst"
+         }
+        },
+        {
+         "id": "mxfqvny8049y5r",
+         "type": "RECTANGLE",
+         "name": "Signal",
+         "x": 313,
+         "y": 17,
+         "width": 18,
+         "height": 11,
+         "visible": true,
+         "locked": false,
+         "opacity": 1,
+         "blendMode": "normal",
+         "rotation": 0,
+         "flipX": false,
+         "flipY": false,
+         "fills": [
+          {
+           "type": "solid",
+           "color": "#1E1E1E",
+           "opacity": 1,
+           "visible": true
+          }
+         ],
+         "strokes": [],
+         "strokeWeight": 1,
+         "strokeAlign": "inside",
+         "strokeDashes": [],
+         "strokeCap": "none",
+         "strokeJoin": "miter",
+         "effects": [],
+         "constraints": {
+          "h": "left",
+          "v": "top"
+         },
+         "exports": [],
+         "interactions": [],
+         "cornerRadius": 2,
+         "styleIds": {
+          "fill": "smxfqvny804bpst"
+         }
+        }
+       ]
+      },
+      {
+       "id": "mxfqvny804a3fq",
+       "type": "FRAME",
+       "name": "Back",
+       "x": 16,
+       "y": 52,
+       "width": 40,
+       "height": 40,
+       "visible": true,
+       "locked": false,
+       "opacity": 1,
+       "blendMode": "normal",
+       "rotation": 0,
+       "flipX": false,
+       "flipY": false,
+       "fills": [
+        {
+         "type": "solid",
+         "color": "#FFFFFF",
+         "opacity": 1,
+         "visible": true
+        }
+       ],
+       "strokes": [],
+       "strokeWeight": 1,
+       "strokeAlign": "inside",
+       "strokeDashes": [],
+       "strokeCap": "none",
+       "strokeJoin": "miter",
+       "effects": [],
+       "constraints": {
+        "h": "left",
+        "v": "top"
+       },
+       "exports": [],
+       "interactions": [
+        {
+         "id": "imxfqvny804a4gd",
+         "trigger": {
+          "type": "click",
+          "delay": 0,
+          "key": ""
+         },
+         "actions": [
+          {
+           "type": "back",
+           "destinationId": null,
+           "transition": {
+            "type": "smartAnimate",
+            "direction": "right",
+            "easing": "easeOut",
+            "duration": 300
+           },
+           "resetScroll": true
+          }
+         ]
+        }
+       ],
+       "clipsContent": true,
+       "cornerRadius": 20,
+       "layoutMode": "none",
+       "itemSpacing": 10,
+       "counterAxisSpacing": 10,
+       "padding": {
+        "t": 10,
+        "r": 10,
+        "b": 10,
+        "l": 10
+       },
+       "primaryAxisAlign": "min",
+       "counterAxisAlign": "min",
+       "layoutWrap": false,
+       "layoutGrids": [],
+       "children": [
+        {
+         "id": "mxfqvny804a2of",
+         "type": "FRAME",
+         "name": "Icon",
+         "x": 8,
+         "y": 8,
+         "width": 24,
+         "height": 24,
+         "visible": true,
+         "locked": false,
+         "opacity": 1,
+         "blendMode": "normal",
+         "rotation": 0,
+         "flipX": false,
+         "flipY": false,
+         "fills": [],
+         "strokes": [],
+         "strokeWeight": 1,
+         "strokeAlign": "inside",
+         "strokeDashes": [],
+         "strokeCap": "none",
+         "strokeJoin": "miter",
+         "effects": [],
+         "constraints": {
+          "h": "left",
+          "v": "top"
+         },
+         "exports": [],
+         "interactions": [],
+         "clipsContent": false,
+         "cornerRadius": 0,
+         "layoutMode": "none",
+         "itemSpacing": 10,
+         "counterAxisSpacing": 10,
+         "padding": {
+          "t": 10,
+          "r": 10,
+          "b": 10,
+          "l": 10
+         },
+         "primaryAxisAlign": "min",
+         "counterAxisAlign": "min",
+         "layoutWrap": false,
+         "layoutGrids": [],
+         "children": [
+          {
+           "id": "mxfqvny804a0e9",
+           "type": "RECTANGLE",
+           "name": "Shape",
+           "x": 2.88,
+           "y": 2.88,
+           "width": 18.240000000000002,
+           "height": 18.240000000000002,
+           "visible": true,
+           "locked": false,
+           "opacity": 1,
+           "blendMode": "normal",
+           "rotation": 0,
+           "flipX": false,
+           "flipY": false,
+           "fills": [],
+           "strokes": [
+            {
+             "type": "solid",
+             "color": "#1E1E1E",
+             "opacity": 1,
+             "visible": true
+            }
+           ],
+           "strokeWeight": 2,
+           "strokeAlign": "inside",
+           "strokeDashes": [],
+           "strokeCap": "none",
+           "strokeJoin": "miter",
+           "effects": [],
+           "constraints": {
+            "h": "left",
+            "v": "top"
+           },
+           "exports": [],
+           "interactions": [],
+           "cornerRadius": 5.28
+          },
+          {
+           "id": "mxfqvny804a16o",
+           "type": "ELLIPSE",
+           "name": "Dot",
+           "x": 9.120000000000001,
+           "y": 9.120000000000001,
+           "width": 5.76,
+           "height": 5.76,
+           "visible": true,
+           "locked": false,
+           "opacity": 1,
+           "blendMode": "normal",
+           "rotation": 0,
+           "flipX": false,
+           "flipY": false,
+           "fills": [
+            {
+             "type": "solid",
+             "color": "#1E1E1E",
+             "opacity": 1,
+             "visible": true
+            }
+           ],
+           "strokes": [],
+           "strokeWeight": 1,
+           "strokeAlign": "inside",
+           "strokeDashes": [],
+           "strokeCap": "none",
+           "strokeJoin": "miter",
+           "effects": [],
+           "constraints": {
+            "h": "left",
+            "v": "top"
+           },
+           "exports": [],
+           "interactions": [],
+           "arc": {
+            "start": 0,
+            "sweep": 360,
+            "inner": 0
+           },
+           "styleIds": {
+            "fill": "smxfqvny804bpst"
+           }
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": "mxfqvny804ay7t",
+       "type": "FRAME",
+       "name": "Ride sheet",
+       "x": 0,
+       "y": 492,
+       "width": 393,
+       "height": 360,
+       "visible": true,
+       "locked": false,
+       "opacity": 1,
+       "blendMode": "normal",
+       "rotation": 0,
+       "flipX": false,
+       "flipY": false,
+       "fills": [
+        {
+         "type": "solid",
+         "color": "#FFFFFF",
+         "opacity": 1,
+         "visible": true
+        }
+       ],
+       "strokes": [],
+       "strokeWeight": 1,
+       "strokeAlign": "inside",
+       "strokeDashes": [],
+       "strokeCap": "none",
+       "strokeJoin": "miter",
+       "effects": [
+        {
+         "type": "dropShadow",
+         "color": "#000000",
+         "opacity": 0.12,
+         "x": 0,
+         "y": 4,
+         "blur": 16,
+         "spread": 0,
+         "visible": true
+        }
+       ],
+       "constraints": {
+        "h": "left",
+        "v": "top"
+       },
+       "exports": [],
+       "interactions": [],
+       "clipsContent": true,
+       "cornerRadius": 24,
+       "layoutMode": "none",
+       "itemSpacing": 10,
+       "counterAxisSpacing": 10,
+       "padding": {
+        "t": 10,
+        "r": 10,
+        "b": 10,
+        "l": 10
+       },
+       "primaryAxisAlign": "min",
+       "counterAxisAlign": "min",
+       "layoutWrap": false,
+       "layoutGrids": [],
+       "children": [
+        {
+         "id": "mxfqvny804ade1",
+         "type": "COMPONENT",
+         "name": "Item",
+         "x": 16,
+         "y": 20,
+         "width": 361,
+         "height": 64,
+         "visible": true,
+         "locked": false,
+         "opacity": 1,
+         "blendMode": "normal",
+         "rotation": 0,
+         "flipX": false,
+         "flipY": false,
+         "fills": [
+          {
+           "type": "solid",
+           "color": "#F4F5F7",
+           "opacity": 1,
+           "visible": true
+          }
+         ],
+         "strokes": [],
+         "strokeWeight": 1,
+         "strokeAlign": "inside",
+         "strokeDashes": [],
+         "strokeCap": "none",
+         "strokeJoin": "miter",
+         "effects": [],
+         "constraints": {
+          "h": "left",
+          "v": "top"
+         },
+         "exports": [],
+         "interactions": [],
+         "clipsContent": true,
+         "cornerRadius": 12,
+         "layoutMode": "horizontal",
+         "itemSpacing": 12,
+         "counterAxisSpacing": 10,
+         "padding": {
+          "t": 10,
+          "r": 16,
+          "b": 10,
+          "l": 16
+         },
+         "primaryAxisAlign": "min",
+         "counterAxisAlign": "center",
+         "layoutWrap": false,
+         "layoutGrids": [],
+         "children": [
+          {
+           "id": "mxfqvny804a8vp",
+           "type": "FRAME",
+           "name": "Mark",
+           "x": 0,
+           "y": 0,
+           "width": 40,
+           "height": 40,
+           "visible": true,
+           "locked": false,
+           "opacity": 0.9,
+           "blendMode": "normal",
+           "rotation": 0,
+           "flipX": false,
+           "flipY": false,
+           "fills": [
+            {
+             "type": "solid",
+             "color": "#1E1E1E",
+             "opacity": 1,
+             "visible": true
+            }
+           ],
+           "strokes": [],
+           "strokeWeight": 1,
+           "strokeAlign": "inside",
+           "strokeDashes": [],
+           "strokeCap": "none",
+           "strokeJoin": "miter",
+           "effects": [],
+           "constraints": {
+            "h": "left",
+            "v": "top"
+           },
+           "exports": [],
+           "interactions": [],
+           "clipsContent": true,
+           "cornerRadius": 12,
+           "layoutMode": "none",
+           "itemSpacing": 10,
+           "counterAxisSpacing": 10,
+           "padding": {
+            "t": 10,
+            "r": 10,
+            "b": 10,
+            "l": 10
+           },
+           "primaryAxisAlign": "min",
+           "counterAxisAlign": "min",
+           "layoutWrap": false,
+           "layoutGrids": [],
+           "children": [
+            {
+             "id": "mxfqvny804a71h",
+             "type": "FRAME",
+             "name": "Icon",
+             "x": 8,
+             "y": 8,
+             "width": 24,
+             "height": 24,
+             "visible": true,
+             "locked": false,
+             "opacity": 1,
+             "blendMode": "normal",
+             "rotation": 0,
+             "flipX": false,
+             "flipY": false,
+             "fills": [],
+             "strokes": [],
+             "strokeWeight": 1,
+             "strokeAlign": "inside",
+             "strokeDashes": [],
+             "strokeCap": "none",
+             "strokeJoin": "miter",
+             "effects": [],
+             "constraints": {
+              "h": "left",
+              "v": "top"
+             },
+             "exports": [],
+             "interactions": [],
+             "clipsContent": false,
+             "cornerRadius": 0,
+             "layoutMode": "none",
+             "itemSpacing": 10,
+             "counterAxisSpacing": 10,
+             "padding": {
+              "t": 10,
+              "r": 10,
+              "b": 10,
+              "l": 10
+             },
+             "primaryAxisAlign": "min",
+             "counterAxisAlign": "min",
+             "layoutWrap": false,
+             "layoutGrids": [],
+             "children": [
+              {
+               "id": "mxfqvny804a50o",
+               "type": "RECTANGLE",
+               "name": "Shape",
+               "x": 2.88,
+               "y": 2.88,
+               "width": 18.240000000000002,
+               "height": 18.240000000000002,
+               "visible": true,
+               "locked": false,
+               "opacity": 1,
+               "blendMode": "normal",
+               "rotation": 0,
+               "flipX": false,
+               "flipY": false,
+               "fills": [],
+               "strokes": [
+                {
+                 "type": "solid",
+                 "color": "#FFFFFF",
+                 "opacity": 1,
+                 "visible": true
+                }
+               ],
+               "strokeWeight": 2,
+               "strokeAlign": "inside",
+               "strokeDashes": [],
+               "strokeCap": "none",
+               "strokeJoin": "miter",
+               "effects": [],
+               "constraints": {
+                "h": "left",
+                "v": "top"
+               },
+               "exports": [],
+               "interactions": [],
+               "cornerRadius": 5.28
+              },
+              {
+               "id": "mxfqvny804a642",
+               "type": "ELLIPSE",
+               "name": "Dot",
+               "x": 9.120000000000001,
+               "y": 9.120000000000001,
+               "width": 5.76,
+               "height": 5.76,
+               "visible": true,
+               "locked": false,
+               "opacity": 1,
+               "blendMode": "normal",
+               "rotation": 0,
+               "flipX": false,
+               "flipY": false,
+               "fills": [
+                {
+                 "type": "solid",
+                 "color": "#FFFFFF",
+                 "opacity": 1,
+                 "visible": true
+                }
+               ],
+               "strokes": [],
+               "strokeWeight": 1,
+               "strokeAlign": "inside",
+               "strokeDashes": [],
+               "strokeCap": "none",
+               "strokeJoin": "miter",
+               "effects": [],
+               "constraints": {
+                "h": "left",
+                "v": "top"
+               },
+               "exports": [],
+               "interactions": [],
+               "arc": {
+                "start": 0,
+                "sweep": 360,
+                "inner": 0
+               }
+              }
+             ]
+            }
+           ],
+           "styleIds": {
+            "fill": "smxfqvny804bpst"
+           }
+          },
+          {
+           "id": "mxfqvny804abyu",
+           "type": "FRAME",
+           "name": "Texts",
+           "x": 0,
+           "y": 0,
+           "width": 201,
+           "height": 40,
+           "visible": true,
+           "locked": false,
+           "opacity": 1,
+           "blendMode": "normal",
+           "rotation": 0,
+           "flipX": false,
+           "flipY": false,
+           "fills": [],
+           "strokes": [],
+           "strokeWeight": 1,
+           "strokeAlign": "inside",
+           "strokeDashes": [],
+           "strokeCap": "none",
+           "strokeJoin": "miter",
+           "effects": [],
+           "constraints": {
+            "h": "left",
+            "v": "top"
+           },
+           "exports": [],
+           "interactions": [],
+           "clipsContent": true,
+           "cornerRadius": 0,
+           "layoutMode": "vertical",
+           "itemSpacing": 2,
+           "counterAxisSpacing": 10,
+           "padding": {
+            "t": 0,
+            "r": 0,
+            "b": 0,
+            "l": 0
+           },
+           "primaryAxisAlign": "min",
+           "counterAxisAlign": "min",
+           "layoutWrap": false,
+           "layoutGrids": [],
+           "children": [
+            {
+             "id": "mxfqvny804a9r8",
+             "type": "TEXT",
+             "name": "Title",
+             "x": 0,
+             "y": 0,
+             "width": 72,
+             "height": 21,
+             "visible": true,
+             "locked": false,
+             "opacity": 1,
+             "blendMode": "normal",
+             "rotation": 0,
+             "flipX": false,
+             "flipY": false,
+             "fills": [
+              {
+               "type": "solid",
+               "color": "#1E1E1E",
+               "opacity": 1,
+               "visible": true
+              }
+             ],
+             "strokes": [],
+             "strokeWeight": 1,
+             "strokeAlign": "inside",
+             "strokeDashes": [],
+             "strokeCap": "none",
+             "strokeJoin": "miter",
+             "effects": [],
+             "constraints": {
+              "h": "left",
+              "v": "top"
+             },
+             "exports": [],
+             "interactions": [],
+             "characters": "Standard",
+             "fontFamily": "Inter",
+             "fontSize": 16,
+             "fontWeight": 600,
+             "italic": false,
+             "lineHeight": {
+              "unit": "auto",
+              "value": 0
+             },
+             "letterSpacing": {
+              "unit": "px",
+              "value": 0
+             },
+             "paragraphSpacing": 0,
+             "textAlignH": "left",
+             "textAlignV": "top",
+             "textAutoResize": "width",
+             "textDecoration": "none",
+             "textCase": "original",
+             "listStyle": "none",
+             "maxLines": 0,
+             "spans": [],
+             "bound": {
+              "fills.0": "vmxfqvny804c30q"
+             }
+            },
+            {
+             "id": "mxfqvny804aatq",
+             "type": "TEXT",
+             "name": "Caption",
+             "x": 0,
+             "y": 0,
+             "width": 109,
+             "height": 17,
+             "visible": true,
+             "locked": false,
+             "opacity": 1,
+             "blendMode": "normal",
+             "rotation": 0,
+             "flipX": false,
+             "flipY": false,
+             "fills": [
+              {
+               "type": "solid",
+               "color": "#8A8F98",
+               "opacity": 1,
+               "visible": true
+              }
+             ],
+             "strokes": [],
+             "strokeWeight": 1,
+             "strokeAlign": "inside",
+             "strokeDashes": [],
+             "strokeCap": "none",
+             "strokeJoin": "miter",
+             "effects": [],
+             "constraints": {
+              "h": "left",
+              "v": "top"
+             },
+             "exports": [],
+             "interactions": [],
+             "characters": "4 seats · 3 min",
+             "fontFamily": "Inter",
+             "fontSize": 13,
+             "fontWeight": 400,
+             "italic": false,
+             "lineHeight": {
+              "unit": "auto",
+              "value": 0
+             },
+             "letterSpacing": {
+              "unit": "px",
+              "value": 0
+             },
+             "paragraphSpacing": 0,
+             "textAlignH": "left",
+             "textAlignV": "top",
+             "textAutoResize": "width",
+             "textDecoration": "none",
+             "textCase": "original",
+             "listStyle": "none",
+             "maxLines": 0,
+             "spans": [],
+             "styleIds": {
+              "fill": "smxfqvny804bsuo"
+             }
+            }
+           ],
+           "layoutSizingH": "fill",
+           "layoutSizingV": "fixed"
+          },
+          {
+           "id": "mxfqvny804acwj",
+           "type": "TEXT",
+           "name": "Value",
+           "x": 0,
+           "y": 0,
+           "width": 50,
+           "height": 20,
+           "visible": true,
+           "locked": false,
+           "opacity": 1,
+           "blendMode": "normal",
+           "rotation": 0,
+           "flipX": false,
+           "flipY": false,
+           "fills": [
+            {
+             "type": "solid",
+             "color": "#1E1E1E",
+             "opacity": 1,
+             "visible": true
+            }
+           ],
+           "strokes": [],
+           "strokeWeight": 1,
+           "strokeAlign": "inside",
+           "strokeDashes": [],
+           "strokeCap": "none",
+           "strokeJoin": "miter",
+           "effects": [],
+           "constraints": {
+            "h": "left",
+            "v": "top"
+           },
+           "exports": [],
+           "interactions": [],
+           "characters": "£12.40",
+           "fontFamily": "Inter",
+           "fontSize": 15,
+           "fontWeight": 600,
+           "italic": false,
+           "lineHeight": {
+            "unit": "auto",
+            "value": 0
+           },
+           "letterSpacing": {
+            "unit": "px",
+            "value": 0
+           },
+           "paragraphSpacing": 0,
+           "textAlignH": "left",
+           "textAlignV": "top",
+           "textAutoResize": "width",
+           "textDecoration": "none",
+           "textCase": "original",
+           "listStyle": "none",
+           "maxLines": 0,
+           "spans": [],
+           "bound": {
+            "fills.0": "vmxfqvny804c30q"
+           }
+          }
+         ],
+         "layoutSizingH": "fixed",
+         "layoutSizingV": "fixed",
+         "description": "",
+         "propertyDefs": {}
+        },
+        {
+         "id": "mxfqvny804ccoj",
+         "type": "INSTANCE",
+         "name": "XL",
+         "x": 16,
+         "y": 96,
+         "width": 361,
+         "height": 64,
+         "visible": true,
+         "locked": false,
+         "opacity": 1,
+         "blendMode": "normal",
+         "rotation": 0,
+         "flipX": false,
+         "flipY": false,
+         "fills": [],
+         "strokes": [],
+         "strokeWeight": 1,
+         "strokeAlign": "inside",
+         "strokeDashes": [],
+         "strokeCap": "none",
+         "strokeJoin": "miter",
+         "effects": [],
+         "constraints": {
+          "h": "left",
+          "v": "top"
+         },
+         "exports": [],
+         "interactions": [],
+         "mainId": "mxfqvny804ade1",
+         "overrides": {
+          "mxfqvny804a9r8": {
+           "characters": "XL"
+          },
+          "mxfqvny804aatq": {
+           "characters": "6 seats · 6 min"
+          },
+          "mxfqvny804acwj": {
+           "characters": "£17.80"
+          },
+          "": {
+           "fills": [
+            {
+             "type": "solid",
+             "color": "#FFFFFF",
+             "opacity": 1,
+             "visible": true
+            }
+           ],
+           "name": "XL"
+          }
+         },
+         "propValues": {},
+         "layoutSizingH": "fixed",
+         "layoutSizingV": "fixed"
+        },
+        {
+         "id": "mxfqvny804cdk6",
+         "type": "INSTANCE",
+         "name": "Premium",
+         "x": 16,
+         "y": 172,
+         "width": 361,
+         "height": 64,
+         "visible": true,
+         "locked": false,
+         "opacity": 1,
+         "blendMode": "normal",
+         "rotation": 0,
+         "flipX": false,
+         "flipY": false,
+         "fills": [],
+         "strokes": [],
+         "strokeWeight": 1,
+         "strokeAlign": "inside",
+         "strokeDashes": [],
+         "strokeCap": "none",
+         "strokeJoin": "miter",
+         "effects": [],
+         "constraints": {
+          "h": "left",
+          "v": "top"
+         },
+         "exports": [],
+         "interactions": [],
+         "mainId": "mxfqvny804ade1",
+         "overrides": {
+          "mxfqvny804a9r8": {
+           "characters": "Premium"
+          },
+          "mxfqvny804aatq": {
+           "characters": "4 seats · 8 min"
+          },
+          "mxfqvny804acwj": {
+           "characters": "£24.00"
+          },
+          "": {
+           "fills": [
+            {
+             "type": "solid",
+             "color": "#FFFFFF",
+             "opacity": 1,
+             "visible": true
+            }
+           ],
+           "name": "Premium"
+          }
+         },
+         "propValues": {},
+         "layoutSizingH": "fixed",
+         "layoutSizingV": "fixed"
+        },
+        {
+         "id": "mxfqvny804axv3",
+         "type": "FRAME",
+         "name": "Confirm",
+         "x": 16,
+         "y": 270,
+         "width": 120,
+         "height": 40,
+         "visible": true,
+         "locked": false,
+         "opacity": 1,
+         "blendMode": "normal",
+         "rotation": 0,
+         "flipX": false,
+         "flipY": false,
+         "fills": [
+          {
+           "type": "solid",
+           "color": "#1E1E1E",
+           "opacity": 1,
+           "visible": true
+          }
+         ],
+         "strokes": [],
+         "strokeWeight": 1,
+         "strokeAlign": "inside",
+         "strokeDashes": [],
+         "strokeCap": "none",
+         "strokeJoin": "miter",
+         "effects": [],
+         "constraints": {
+          "h": "left",
+          "v": "top"
+         },
+         "exports": [],
+         "interactions": [
+          {
+           "id": "imxfqvny804bm44",
+           "trigger": {
+            "type": "click",
+            "delay": 0,
+            "key": ""
+           },
+           "actions": [
+            {
+             "type": "navigate",
+             "destinationId": "mxfqvny804bkyr",
+             "transition": {
+              "type": "dissolve",
+              "direction": "left",
+              "easing": "easeOut",
+              "duration": 300
+             },
+             "resetScroll": true
+            }
+           ]
+          }
+         ],
+         "clipsContent": true,
+         "cornerRadius": 8,
+         "layoutMode": "horizontal",
+         "itemSpacing": 8,
+         "counterAxisSpacing": 10,
+         "padding": {
+          "t": 10,
+          "r": 18,
+          "b": 10,
+          "l": 18
+         },
+         "primaryAxisAlign": "center",
+         "counterAxisAlign": "center",
+         "layoutWrap": false,
+         "layoutGrids": [],
+         "children": [
+          {
+           "id": "mxfqvny804awam",
+           "type": "TEXT",
+           "name": "Label",
+           "x": 0,
+           "y": 0,
+           "width": 134,
+           "height": 20,
+           "visible": true,
+           "locked": false,
+           "opacity": 1,
+           "blendMode": "normal",
+           "rotation": 0,
+           "flipX": false,
+           "flipY": false,
+           "fills": [
+            {
+             "type": "solid",
+             "color": "#FFFFFF",
+             "opacity": 1,
+             "visible": true
+            }
+           ],
+           "strokes": [],
+           "strokeWeight": 1,
+           "strokeAlign": "inside",
+           "strokeDashes": [],
+           "strokeCap": "none",
+           "strokeJoin": "miter",
+           "effects": [],
+           "constraints": {
+            "h": "left",
+            "v": "top"
+           },
+           "exports": [],
+           "interactions": [],
+           "characters": "Confirm Standard",
+           "fontFamily": "Inter",
+           "fontSize": 15,
+           "fontWeight": 600,
+           "italic": false,
+           "lineHeight": {
+            "unit": "auto",
+            "value": 0
+           },
+           "letterSpacing": {
+            "unit": "px",
+            "value": 0
+           },
+           "paragraphSpacing": 0,
+           "textAlignH": "left",
+           "textAlignV": "top",
+           "textAutoResize": "width",
+           "textDecoration": "none",
+           "textCase": "original",
+           "listStyle": "none",
+           "maxLines": 0,
+           "spans": []
+          }
+         ],
+         "layoutSizingH": "hug",
+         "layoutSizingV": "hug",
+         "styleIds": {
+          "fill": "smxfqvny804bpst"
+         }
+        }
+       ],
+       "styleIds": {
+        "effect": "smxfqvny804bxjb"
+       }
+      }
+     ],
+     "bound": {
+      "fills.0": "vmxfqvny804c2et"
+     }
+    },
+    {
+     "id": "mxfqvny804bkyr",
+     "type": "FRAME",
+     "name": "Driver coming",
+     "x": 946,
+     "y": 0,
+     "width": 393,
+     "height": 852,
+     "visible": true,
+     "locked": false,
+     "opacity": 1,
+     "blendMode": "normal",
+     "rotation": 0,
+     "flipX": false,
+     "flipY": false,
+     "fills": [
+      {
+       "type": "solid",
+       "color": "#FFFFFF",
+       "opacity": 1,
+       "visible": true
+      }
+     ],
+     "strokes": [],
+     "strokeWeight": 1,
+     "strokeAlign": "inside",
+     "strokeDashes": [],
+     "strokeCap": "none",
+     "strokeJoin": "miter",
+     "effects": [],
+     "constraints": {
+      "h": "left",
+      "v": "top"
+     },
+     "exports": [],
+     "interactions": [],
+     "clipsContent": true,
+     "cornerRadius": 0,
+     "layoutMode": "none",
+     "itemSpacing": 10,
+     "counterAxisSpacing": 10,
+     "padding": {
+      "t": 10,
+      "r": 10,
+      "b": 10,
+      "l": 10
+     },
+     "primaryAxisAlign": "min",
+     "counterAxisAlign": "min",
+     "layoutWrap": false,
+     "layoutGrids": [],
+     "children": [
+      {
+       "id": "mxfqvny804b2tk",
+       "type": "RECTANGLE",
+       "name": "Map",
+       "x": 0,
+       "y": 0,
+       "width": 393,
+       "height": 852,
+       "visible": true,
+       "locked": false,
+       "opacity": 1,
+       "blendMode": "normal",
+       "rotation": 0,
+       "flipX": false,
+       "flipY": false,
+       "fills": [
+        {
+         "type": "solid",
+         "color": "#E8ECEF",
+         "opacity": 1,
+         "visible": true
+        }
+       ],
+       "strokes": [],
+       "strokeWeight": 1,
+       "strokeAlign": "inside",
+       "strokeDashes": [],
+       "strokeCap": "none",
+       "strokeJoin": "miter",
+       "effects": [],
+       "constraints": {
+        "h": "left",
+        "v": "top"
+       },
+       "exports": [],
+       "interactions": [],
+       "cornerRadius": 0
+      },
+      {
+       "id": "mxfqvny804b3rn",
+       "type": "RECTANGLE",
+       "name": "Road 1",
+       "x": 0,
+       "y": 120,
+       "width": 393,
+       "height": 18,
+       "visible": true,
+       "locked": false,
+       "opacity": 1,
+       "blendMode": "normal",
+       "rotation": 0,
+       "flipX": false,
+       "flipY": false,
+       "fills": [
+        {
+         "type": "solid",
+         "color": "#FFFFFF",
+         "opacity": 1,
+         "visible": true
+        }
+       ],
+       "strokes": [],
+       "strokeWeight": 1,
+       "strokeAlign": "inside",
+       "strokeDashes": [],
+       "strokeCap": "none",
+       "strokeJoin": "miter",
+       "effects": [],
+       "constraints": {
+        "h": "left",
+        "v": "top"
+       },
+       "exports": [],
+       "interactions": [],
+       "cornerRadius": 0
+      },
+      {
+       "id": "mxfqvny804b4rl",
+       "type": "RECTANGLE",
+       "name": "Road 2",
+       "x": 0,
+       "y": 300,
+       "width": 393,
+       "height": 18,
+       "visible": true,
+       "locked": false,
+       "opacity": 1,
+       "blendMode": "normal",
+       "rotation": 0,
+       "flipX": false,
+       "flipY": false,
+       "fills": [
+        {
+         "type": "solid",
+         "color": "#FFFFFF",
+         "opacity": 1,
+         "visible": true
+        }
+       ],
+       "strokes": [],
+       "strokeWeight": 1,
+       "strokeAlign": "inside",
+       "strokeDashes": [],
+       "strokeCap": "none",
+       "strokeJoin": "miter",
+       "effects": [],
+       "constraints": {
+        "h": "left",
+        "v": "top"
+       },
+       "exports": [],
+       "interactions": [],
+       "cornerRadius": 0
+      },
+      {
+       "id": "mxfqvny804b5is",
+       "type": "RECTANGLE",
+       "name": "Road 3",
+       "x": 0,
+       "y": 520,
+       "width": 393,
+       "height": 18,
+       "visible": true,
+       "locked": false,
+       "opacity": 1,
+       "blendMode": "normal",
+       "rotation": 0,
+       "flipX": false,
+       "flipY": false,
+       "fills": [
+        {
+         "type": "solid",
+         "color": "#FFFFFF",
+         "opacity": 1,
+         "visible": true
+        }
+       ],
+       "strokes": [],
+       "strokeWeight": 1,
+       "strokeAlign": "inside",
+       "strokeDashes": [],
+       "strokeCap": "none",
+       "strokeJoin": "miter",
+       "effects": [],
+       "constraints": {
+        "h": "left",
+        "v": "top"
+       },
+       "exports": [],
+       "interactions": [],
+       "cornerRadius": 0
+      },
+      {
+       "id": "mxfqvny804b6xx",
+       "type": "RECTANGLE",
+       "name": "Avenue 1",
+       "x": 80,
+       "y": 0,
+       "width": 18,
+       "height": 852,
+       "visible": true,
+       "locked": false,
+       "opacity": 1,
+       "blendMode": "normal",
+       "rotation": 0,
+       "flipX": false,
+       "flipY": false,
+       "fills": [
+        {
+         "type": "solid",
+         "color": "#FFFFFF",
+         "opacity": 1,
+         "visible": true
+        }
+       ],
+       "strokes": [],
+       "strokeWeight": 1,
+       "strokeAlign": "inside",
+       "strokeDashes": [],
+       "strokeCap": "none",
+       "strokeJoin": "miter",
+       "effects": [],
+       "constraints": {
+        "h": "left",
+        "v": "top"
+       },
+       "exports": [],
+       "interactions": [],
+       "cornerRadius": 0
+      },
+      {
+       "id": "mxfqvny804b708",
+       "type": "RECTANGLE",
+       "name": "Avenue 2",
+       "x": 260,
+       "y": 0,
+       "width": 18,
+       "height": 852,
+       "visible": true,
+       "locked": false,
+       "opacity": 1,
+       "blendMode": "normal",
+       "rotation": 0,
+       "flipX": false,
+       "flipY": false,
+       "fills": [
+        {
+         "type": "solid",
+         "color": "#FFFFFF",
+         "opacity": 1,
+         "visible": true
+        }
+       ],
+       "strokes": [],
+       "strokeWeight": 1,
+       "strokeAlign": "inside",
+       "strokeDashes": [],
+       "strokeCap": "none",
+       "strokeJoin": "miter",
+       "effects": [],
+       "constraints": {
+        "h": "left",
+        "v": "top"
+       },
+       "exports": [],
+       "interactions": [],
+       "cornerRadius": 0
+      },
+      {
+       "id": "mxfqvny804b8yz",
+       "type": "RECTANGLE",
+       "name": "Park",
+       "x": 120,
+       "y": 160,
+       "width": 120,
+       "height": 120,
+       "visible": true,
+       "locked": false,
+       "opacity": 1,
+       "blendMode": "normal",
+       "rotation": 0,
+       "flipX": false,
+       "flipY": false,
+       "fills": [
+        {
+         "type": "solid",
+         "color": "#CDE8D4",
+         "opacity": 1,
+         "visible": true
+        }
+       ],
+       "strokes": [],
+       "strokeWeight": 1,
+       "strokeAlign": "inside",
+       "strokeDashes": [],
+       "strokeCap": "none",
+       "strokeJoin": "miter",
+       "effects": [],
+       "constraints": {
+        "h": "left",
+        "v": "top"
+       },
+       "exports": [],
+       "interactions": [],
+       "cornerRadius": 12
+      },
+      {
+       "id": "mxfqvny804b0zs",
+       "type": "ELLIPSE",
+       "name": "Car",
+       "x": 90,
+       "y": 290,
+       "width": 28,
+       "height": 28,
+       "visible": true,
+       "locked": false,
+       "opacity": 1,
+       "blendMode": "normal",
+       "rotation": 0,
+       "flipX": false,
+       "flipY": false,
+       "fills": [
+        {
+         "type": "solid",
+         "color": "#1FAA6B",
+         "opacity": 1,
+         "visible": true
+        }
+       ],
+       "strokes": [],
+       "strokeWeight": 1,
+       "strokeAlign": "inside",
+       "strokeDashes": [],
+       "strokeCap": "none",
+       "strokeJoin": "miter",
+       "effects": [],
+       "constraints": {
+        "h": "left",
+        "v": "top"
+       },
+       "exports": [],
+       "interactions": [],
+       "arc": {
+        "start": 0,
+        "sweep": 360,
+        "inner": 0
+       },
+       "styleIds": {
+        "fill": "smxfqvny804bqp4"
+       }
+      },
+      {
+       "id": "mxfqvny804b1xc",
+       "type": "ELLIPSE",
+       "name": "You",
+       "x": 180,
+       "y": 400,
+       "width": 24,
+       "height": 24,
+       "visible": true,
+       "locked": false,
+       "opacity": 1,
+       "blendMode": "normal",
+       "rotation": 0,
+       "flipX": false,
+       "flipY": false,
+       "fills": [
+        {
+         "type": "solid",
+         "color": "#2F6BFF",
+         "opacity": 1,
+         "visible": true
+        }
+       ],
+       "strokes": [],
+       "strokeWeight": 1,
+       "strokeAlign": "inside",
+       "strokeDashes": [],
+       "strokeCap": "none",
+       "strokeJoin": "miter",
+       "effects": [],
+       "constraints": {
+        "h": "left",
+        "v": "top"
+       },
+       "exports": [],
+       "interactions": [],
+       "arc": {
+        "start": 0,
+        "sweep": 360,
+        "inner": 0
+       }
+      },
+      {
+       "id": "mxfqvny804bcp0",
+       "type": "FRAME",
+       "name": "Status bar",
+       "x": 0,
+       "y": 0,
+       "width": 393,
+       "height": 44,
+       "visible": true,
+       "locked": false,
+       "opacity": 1,
+       "blendMode": "normal",
+       "rotation": 0,
+       "flipX": false,
+       "flipY": false,
+       "fills": [],
+       "strokes": [],
+       "strokeWeight": 1,
+       "strokeAlign": "inside",
+       "strokeDashes": [],
+       "strokeCap": "none",
+       "strokeJoin": "miter",
+       "effects": [],
+       "constraints": {
+        "h": "left",
+        "v": "top"
+       },
+       "exports": [],
+       "interactions": [],
+       "clipsContent": true,
+       "cornerRadius": 0,
+       "layoutMode": "none",
+       "itemSpacing": 10,
+       "counterAxisSpacing": 10,
+       "padding": {
+        "t": 10,
+        "r": 10,
+        "b": 10,
+        "l": 10
+       },
+       "primaryAxisAlign": "min",
+       "counterAxisAlign": "min",
+       "layoutWrap": false,
+       "layoutGrids": [],
+       "children": [
+        {
+         "id": "mxfqvny804b9d5",
+         "type": "TEXT",
+         "name": "Time",
+         "x": 24,
+         "y": 13,
+         "width": 34,
+         "height": 20,
+         "visible": true,
+         "locked": false,
+         "opacity": 1,
+         "blendMode": "normal",
+         "rotation": 0,
+         "flipX": false,
+         "flipY": false,
+         "fills": [
+          {
+           "type": "solid",
+           "color": "#1E1E1E",
+           "opacity": 1,
+           "visible": true
+          }
+         ],
+         "strokes": [],
+         "strokeWeight": 1,
+         "strokeAlign": "inside",
+         "strokeDashes": [],
+         "strokeCap": "none",
+         "strokeJoin": "miter",
+         "effects": [],
+         "constraints": {
+          "h": "left",
+          "v": "top"
+         },
+         "exports": [],
+         "interactions": [],
+         "characters": "9:41",
+         "fontFamily": "Inter",
+         "fontSize": 15,
+         "fontWeight": 600,
+         "italic": false,
+         "lineHeight": {
+          "unit": "auto",
+          "value": 0
+         },
+         "letterSpacing": {
+          "unit": "px",
+          "value": 0
+         },
+         "paragraphSpacing": 0,
+         "textAlignH": "left",
+         "textAlignV": "top",
+         "textAutoResize": "width",
+         "textDecoration": "none",
+         "textCase": "original",
+         "listStyle": "none",
+         "maxLines": 0,
+         "spans": [],
+         "bound": {
+          "fills.0": "vmxfqvny804c30q"
+         }
+        },
+        {
+         "id": "mxfqvny804ba1d",
+         "type": "RECTANGLE",
+         "name": "Battery",
+         "x": 347,
+         "y": 17,
+         "width": 24,
+         "height": 11,
+         "visible": true,
+         "locked": false,
+         "opacity": 1,
+         "blendMode": "normal",
+         "rotation": 0,
+         "flipX": false,
+         "flipY": false,
+         "fills": [
+          {
+           "type": "solid",
+           "color": "#1E1E1E",
+           "opacity": 1,
+           "visible": true
+          }
+         ],
+         "strokes": [],
+         "strokeWeight": 1,
+         "strokeAlign": "inside",
+         "strokeDashes": [],
+         "strokeCap": "none",
+         "strokeJoin": "miter",
+         "effects": [],
+         "constraints": {
+          "h": "left",
+          "v": "top"
+         },
+         "exports": [],
+         "interactions": [],
+         "cornerRadius": 3,
+         "styleIds": {
+          "fill": "smxfqvny804bpst"
+         }
+        },
+        {
+         "id": "mxfqvny804bb8d",
+         "type": "RECTANGLE",
+         "name": "Signal",
+         "x": 313,
+         "y": 17,
+         "width": 18,
+         "height": 11,
+         "visible": true,
+         "locked": false,
+         "opacity": 1,
+         "blendMode": "normal",
+         "rotation": 0,
+         "flipX": false,
+         "flipY": false,
+         "fills": [
+          {
+           "type": "solid",
+           "color": "#1E1E1E",
+           "opacity": 1,
+           "visible": true
+          }
+         ],
+         "strokes": [],
+         "strokeWeight": 1,
+         "strokeAlign": "inside",
+         "strokeDashes": [],
+         "strokeCap": "none",
+         "strokeJoin": "miter",
+         "effects": [],
+         "constraints": {
+          "h": "left",
+          "v": "top"
+         },
+         "exports": [],
+         "interactions": [],
+         "cornerRadius": 2,
+         "styleIds": {
+          "fill": "smxfqvny804bpst"
+         }
+        }
+       ]
+      },
+      {
+       "id": "mxfqvny804bjkw",
+       "type": "FRAME",
+       "name": "Driver card",
+       "x": 16,
+       "y": 632,
+       "width": 361,
+       "height": 190,
+       "visible": true,
+       "locked": false,
+       "opacity": 1,
+       "blendMode": "normal",
+       "rotation": 0,
+       "flipX": false,
+       "flipY": false,
+       "fills": [
+        {
+         "type": "solid",
+         "color": "#FFFFFF",
+         "opacity": 1,
+         "visible": true
+        }
+       ],
+       "strokes": [],
+       "strokeWeight": 1,
+       "strokeAlign": "inside",
+       "strokeDashes": [],
+       "strokeCap": "none",
+       "strokeJoin": "miter",
+       "effects": [
+        {
+         "type": "dropShadow",
+         "color": "#000000",
+         "opacity": 0.12,
+         "x": 0,
+         "y": 4,
+         "blur": 16,
+         "spread": 0,
+         "visible": true
+        }
+       ],
+       "constraints": {
+        "h": "left",
+        "v": "top"
+       },
+       "exports": [],
+       "interactions": [],
+       "clipsContent": true,
+       "cornerRadius": 20,
+       "layoutMode": "none",
+       "itemSpacing": 10,
+       "counterAxisSpacing": 10,
+       "padding": {
+        "t": 10,
+        "r": 10,
+        "b": 10,
+        "l": 10
+       },
+       "primaryAxisAlign": "min",
+       "counterAxisAlign": "min",
+       "layoutWrap": false,
+       "layoutGrids": [],
+       "children": [
+        {
+         "id": "mxfqvny804bd2q",
+         "type": "ELLIPSE",
+         "name": "Driver",
+         "x": 20,
+         "y": 20,
+         "width": 56,
+         "height": 56,
+         "visible": true,
+         "locked": false,
+         "opacity": 1,
+         "blendMode": "normal",
+         "rotation": 0,
+         "flipX": false,
+         "flipY": false,
+         "fills": [
+          {
+           "type": "linear",
+           "angle": 135,
+           "stops": [
+            {
+             "position": 0,
+             "color": "#1FAA6B",
+             "opacity": 1
+            },
+            {
+             "position": 1,
+             "color": "#12A4B5",
+             "opacity": 1
+            }
+           ],
+           "opacity": 1,
+           "visible": true
+          }
+         ],
+         "strokes": [],
+         "strokeWeight": 1,
+         "strokeAlign": "inside",
+         "strokeDashes": [],
+         "strokeCap": "none",
+         "strokeJoin": "miter",
+         "effects": [],
+         "constraints": {
+          "h": "left",
+          "v": "top"
+         },
+         "exports": [],
+         "interactions": [],
+         "arc": {
+          "start": 0,
+          "sweep": 360,
+          "inner": 0
+         }
+        },
+        {
+         "id": "mxfqvny804beyo",
+         "type": "TEXT",
+         "name": "Sam · ★ 4.9",
+         "x": 92,
+         "y": 28,
+         "width": 105,
+         "height": 22,
+         "visible": true,
+         "locked": false,
+         "opacity": 1,
+         "blendMode": "normal",
+         "rotation": 0,
+         "flipX": false,
+         "flipY": false,
+         "fills": [
+          {
+           "type": "solid",
+           "color": "#1E1E1E",
+           "opacity": 1,
+           "visible": true
+          }
+         ],
+         "strokes": [],
+         "strokeWeight": 1,
+         "strokeAlign": "inside",
+         "strokeDashes": [],
+         "strokeCap": "none",
+         "strokeJoin": "miter",
+         "effects": [],
+         "constraints": {
+          "h": "left",
+          "v": "top"
+         },
+         "exports": [],
+         "interactions": [],
+         "characters": "Sam · ★ 4.9",
+         "fontFamily": "Inter",
+         "fontSize": 17,
+         "fontWeight": 700,
+         "italic": false,
+         "lineHeight": {
+          "unit": "auto",
+          "value": 0
+         },
+         "letterSpacing": {
+          "unit": "px",
+          "value": 0
+         },
+         "paragraphSpacing": 0,
+         "textAlignH": "left",
+         "textAlignV": "top",
+         "textAutoResize": "width",
+         "textDecoration": "none",
+         "textCase": "original",
+         "listStyle": "none",
+         "maxLines": 0,
+         "spans": [],
+         "bound": {
+          "fills.0": "vmxfqvny804c30q"
+         }
+        },
+        {
+         "id": "mxfqvny804bf08",
+         "type": "TEXT",
+         "name": "White Prius · AB12 CDE",
+         "x": 92,
+         "y": 56,
+         "width": 172,
+         "height": 18,
+         "visible": true,
+         "locked": false,
+         "opacity": 1,
+         "blendMode": "normal",
+         "rotation": 0,
+         "flipX": false,
+         "flipY": false,
+         "fills": [
+          {
+           "type": "solid",
+           "color": "#8A8F98",
+           "opacity": 1,
+           "visible": true
+          }
+         ],
+         "strokes": [],
+         "strokeWeight": 1,
+         "strokeAlign": "inside",
+         "strokeDashes": [],
+         "strokeCap": "none",
+         "strokeJoin": "miter",
+         "effects": [],
+         "constraints": {
+          "h": "left",
+          "v": "top"
+         },
+         "exports": [],
+         "interactions": [],
+         "characters": "White Prius · AB12 CDE",
+         "fontFamily": "Inter",
+         "fontSize": 14,
+         "fontWeight": 400,
+         "italic": false,
+         "lineHeight": {
+          "unit": "auto",
+          "value": 0
+         },
+         "letterSpacing": {
+          "unit": "px",
+          "value": 0
+         },
+         "paragraphSpacing": 0,
+         "textAlignH": "left",
+         "textAlignV": "top",
+         "textAutoResize": "width",
+         "textDecoration": "none",
+         "textCase": "original",
+         "listStyle": "none",
+         "maxLines": 0,
+         "spans": [],
+         "styleIds": {
+          "fill": "smxfqvny804bsuo"
+         }
+        },
+        {
+         "id": "mxfqvny804bgb6",
+         "type": "TEXT",
+         "name": "Arriving in 3 min",
+         "x": 20,
+         "y": 100,
+         "width": 209,
+         "height": 29,
+         "visible": true,
+         "locked": false,
+         "opacity": 1,
+         "blendMode": "normal",
+         "rotation": 0,
+         "flipX": false,
+         "flipY": false,
+         "fills": [
+          {
+           "type": "solid",
+           "color": "#1FAA6B",
+           "opacity": 1,
+           "visible": true
+          }
+         ],
+         "strokes": [],
+         "strokeWeight": 1,
+         "strokeAlign": "inside",
+         "strokeDashes": [],
+         "strokeCap": "none",
+         "strokeJoin": "miter",
+         "effects": [],
+         "constraints": {
+          "h": "left",
+          "v": "top"
+         },
+         "exports": [],
+         "interactions": [],
+         "characters": "Arriving in 3 min",
+         "fontFamily": "Inter",
+         "fontSize": 22,
+         "fontWeight": 800,
+         "italic": false,
+         "lineHeight": {
+          "unit": "auto",
+          "value": 0
+         },
+         "letterSpacing": {
+          "unit": "px",
+          "value": 0
+         },
+         "paragraphSpacing": 0,
+         "textAlignH": "left",
+         "textAlignV": "top",
+         "textAutoResize": "width",
+         "textDecoration": "none",
+         "textCase": "original",
+         "listStyle": "none",
+         "maxLines": 0,
+         "spans": []
+        },
+        {
+         "id": "mxfqvny804bimp",
+         "type": "FRAME",
+         "name": "Cancel",
+         "x": 20,
+         "y": 136,
+         "width": 120,
+         "height": 40,
+         "visible": true,
+         "locked": false,
+         "opacity": 1,
+         "blendMode": "normal",
+         "rotation": 0,
+         "flipX": false,
+         "flipY": false,
+         "fills": [
+          {
+           "type": "solid",
+           "color": "#F4F5F7",
+           "opacity": 1,
+           "visible": true
+          }
+         ],
+         "strokes": [],
+         "strokeWeight": 1,
+         "strokeAlign": "inside",
+         "strokeDashes": [],
+         "strokeCap": "none",
+         "strokeJoin": "miter",
+         "effects": [],
+         "constraints": {
+          "h": "left",
+          "v": "top"
+         },
+         "exports": [],
+         "interactions": [
+          {
+           "id": "imxfqvny804bn1s",
+           "trigger": {
+            "type": "click",
+            "delay": 0,
+            "key": ""
+           },
+           "actions": [
+            {
+             "type": "navigate",
+             "destinationId": "mxfqvny8049n3d",
+             "transition": {
+              "type": "dissolve",
+              "direction": "left",
+              "easing": "easeOut",
+              "duration": 300
+             },
+             "resetScroll": true
+            }
+           ]
+          }
+         ],
+         "clipsContent": true,
+         "cornerRadius": 8,
+         "layoutMode": "horizontal",
+         "itemSpacing": 8,
+         "counterAxisSpacing": 10,
+         "padding": {
+          "t": 10,
+          "r": 18,
+          "b": 10,
+          "l": 18
+         },
+         "primaryAxisAlign": "center",
+         "counterAxisAlign": "center",
+         "layoutWrap": false,
+         "layoutGrids": [],
+         "children": [
+          {
+           "id": "mxfqvny804bh0h",
+           "type": "TEXT",
+           "name": "Label",
+           "x": 0,
+           "y": 0,
+           "width": 50,
+           "height": 20,
+           "visible": true,
+           "locked": false,
+           "opacity": 1,
+           "blendMode": "normal",
+           "rotation": 0,
+           "flipX": false,
+           "flipY": false,
+           "fills": [
+            {
+             "type": "solid",
+             "color": "#E5484D",
+             "opacity": 1,
+             "visible": true
+            }
+           ],
+           "strokes": [],
+           "strokeWeight": 1,
+           "strokeAlign": "inside",
+           "strokeDashes": [],
+           "strokeCap": "none",
+           "strokeJoin": "miter",
+           "effects": [],
+           "constraints": {
+            "h": "left",
+            "v": "top"
+           },
+           "exports": [],
+           "interactions": [],
+           "characters": "Cancel",
+           "fontFamily": "Inter",
+           "fontSize": 15,
+           "fontWeight": 600,
+           "italic": false,
+           "lineHeight": {
+            "unit": "auto",
+            "value": 0
+           },
+           "letterSpacing": {
+            "unit": "px",
+            "value": 0
+           },
+           "paragraphSpacing": 0,
+           "textAlignH": "left",
+           "textAlignV": "top",
+           "textAutoResize": "width",
+           "textDecoration": "none",
+           "textCase": "original",
+           "listStyle": "none",
+           "maxLines": 0,
+           "spans": []
+          }
+         ],
+         "layoutSizingH": "hug",
+         "layoutSizingV": "hug"
+        }
+       ],
+       "styleIds": {
+        "effect": "smxfqvny804bxjb"
+       }
+      }
+     ],
+     "bound": {
+      "fills.0": "vmxfqvny804c2et"
+     }
+    }
+   ],
+   "flows": [
+    {
+     "id": "fmxfqvny804boli",
+     "name": "Book a ride",
+     "startId": "mxfqvny8049n3d",
+     "description": ""
+    }
+   ],
+   "guides": [],
+   "prototype": {
+    "device": "none",
+    "background": "#1E1E1E"
+   }
+  }
+ ],
+ "images": {},
+ "styles": {
+  "smxfqvny804bpst": {
+   "id": "smxfqvny804bpst",
+   "type": "paint",
+   "name": "Brand/Primary",
+   "description": "",
+   "value": [
+    {
+     "type": "solid",
+     "color": "#1E1E1E",
+     "opacity": 1,
+     "visible": true
+    }
+   ]
+  },
+  "smxfqvny804bqp4": {
+   "id": "smxfqvny804bqp4",
+   "type": "paint",
+   "name": "Brand/Accent",
+   "description": "",
+   "value": [
+    {
+     "type": "solid",
+     "color": "#1FAA6B",
+     "opacity": 1,
+     "visible": true
+    }
+   ]
+  },
+  "smxfqvny804brxz": {
+   "id": "smxfqvny804brxz",
+   "type": "paint",
+   "name": "Text/Primary",
+   "description": "",
+   "value": [
+    {
+     "type": "solid",
+     "color": "#1E1E1E",
+     "opacity": 1,
+     "visible": true
+    }
+   ]
+  },
+  "smxfqvny804bsuo": {
+   "id": "smxfqvny804bsuo",
+   "type": "paint",
+   "name": "Text/Secondary",
+   "description": "",
+   "value": [
+    {
+     "type": "solid",
+     "color": "#8A8F98",
+     "opacity": 1,
+     "visible": true
+    }
+   ]
+  },
+  "smxfqvny804bttt": {
+   "id": "smxfqvny804bttt",
+   "type": "paint",
+   "name": "Surface/Background",
+   "description": "",
+   "value": [
+    {
+     "type": "solid",
+     "color": "#FFFFFF",
+     "opacity": 1,
+     "visible": true
+    }
+   ]
+  },
+  "smxfqvny804bu1n": {
+   "id": "smxfqvny804bu1n",
+   "type": "text",
+   "name": "Heading/H1",
+   "description": "",
+   "value": {
+    "fontFamily": "Inter",
+    "fontSize": 40,
+    "fontWeight": 700,
+    "italic": false,
+    "lineHeight": {
+     "unit": "percent",
+     "value": 120
+    },
+    "letterSpacing": {
+     "unit": "percent",
+     "value": -2
+    },
+    "paragraphSpacing": 0,
+    "textCase": "original",
+    "textDecoration": "none"
+   }
+  },
+  "smxfqvny804bvhv": {
+   "id": "smxfqvny804bvhv",
+   "type": "text",
+   "name": "Heading/H2",
+   "description": "",
+   "value": {
+    "fontFamily": "Inter",
+    "fontSize": 24,
+    "fontWeight": 700,
+    "italic": false,
+    "lineHeight": {
+     "unit": "percent",
+     "value": 130
+    },
+    "letterSpacing": {
+     "unit": "px",
+     "value": 0
+    },
+    "paragraphSpacing": 0,
+    "textCase": "original",
+    "textDecoration": "none"
+   }
+  },
+  "smxfqvny804bwzq": {
+   "id": "smxfqvny804bwzq",
+   "type": "text",
+   "name": "Body/Regular",
+   "description": "",
+   "value": {
+    "fontFamily": "Inter",
+    "fontSize": 16,
+    "fontWeight": 400,
+    "italic": false,
+    "lineHeight": {
+     "unit": "percent",
+     "value": 150
+    },
+    "letterSpacing": {
+     "unit": "px",
+     "value": 0
+    },
+    "paragraphSpacing": 0,
+    "textCase": "original",
+    "textDecoration": "none"
+   }
+  },
+  "smxfqvny804bxjb": {
+   "id": "smxfqvny804bxjb",
+   "type": "effect",
+   "name": "Shadow/Card",
+   "description": "",
+   "value": [
+    {
+     "type": "dropShadow",
+     "color": "#000000",
+     "opacity": 0.12,
+     "x": 0,
+     "y": 4,
+     "blur": 16,
+     "spread": 0,
+     "visible": true
+    }
+   ]
+  },
+  "smxfqvny804by9e": {
+   "id": "smxfqvny804by9e",
+   "type": "grid",
+   "name": "Grid/12 columns",
+   "description": "",
+   "value": [
+    {
+     "pattern": "columns",
+     "count": 12,
+     "gutter": 24,
+     "margin": 80,
+     "align": "stretch",
+     "color": "#FF000019",
+     "visible": true
+    }
+   ]
+  }
+ },
+ "variables": {
+  "collections": [
+   {
+    "id": "cmxfqvny804c1u7",
+    "name": "Theme",
+    "modes": [
+     {
+      "id": "mmxfqvny804bzwo",
+      "name": "Light"
+     },
+     {
+      "id": "mmxfqvny804c0up",
+      "name": "Dark"
+     }
+    ],
+    "defaultModeId": "mmxfqvny804bzwo"
+   },
+   {
+    "id": "cmxfqvny804c9t1",
+    "name": "Spacing",
+    "modes": [
+     {
+      "id": "mmxfqvny804c7pe",
+      "name": "Mobile"
+     },
+     {
+      "id": "mmxfqvny804c86b",
+      "name": "Desktop"
+     }
+    ],
+    "defaultModeId": "mmxfqvny804c7pe"
+   }
+  ],
+  "vars": {
+   "vmxfqvny804c2et": {
+    "id": "vmxfqvny804c2et",
+    "name": "color/background",
+    "collectionId": "cmxfqvny804c1u7",
+    "type": "color",
+    "description": "",
+    "values": {
+     "mmxfqvny804bzwo": "#FFFFFF",
+     "mmxfqvny804c0up": "#121212"
+    }
+   },
+   "vmxfqvny804c30q": {
+    "id": "vmxfqvny804c30q",
+    "name": "color/foreground",
+    "collectionId": "cmxfqvny804c1u7",
+    "type": "color",
+    "description": "",
+    "values": {
+     "mmxfqvny804bzwo": "#1E1E1E",
+     "mmxfqvny804c0up": "#F2F2F2"
+    }
+   },
+   "vmxfqvny804c4aa": {
+    "id": "vmxfqvny804c4aa",
+    "name": "color/primary",
+    "collectionId": "cmxfqvny804c1u7",
+    "type": "color",
+    "description": "",
+    "values": {
+     "mmxfqvny804bzwo": "#1E1E1E",
+     "mmxfqvny804c0up": "#1E1E1E"
+    }
+   },
+   "vmxfqvny804c55q": {
+    "id": "vmxfqvny804c55q",
+    "name": "radius/card",
+    "collectionId": "cmxfqvny804c1u7",
+    "type": "number",
+    "description": "",
+    "values": {
+     "mmxfqvny804bzwo": 16,
+     "mmxfqvny804c0up": 16
+    }
+   },
+   "vmxfqvny804c68w": {
+    "id": "vmxfqvny804c68w",
+    "name": "spacing/medium",
+    "collectionId": "cmxfqvny804c1u7",
+    "type": "number",
+    "description": "",
+    "values": {
+     "mmxfqvny804bzwo": 16,
+     "mmxfqvny804c0up": 16
+    }
+   },
+   "vmxfqvny804calx": {
+    "id": "vmxfqvny804calx",
+    "name": "space/page",
+    "collectionId": "cmxfqvny804c9t1",
+    "type": "number",
+    "description": "",
+    "values": {
+     "mmxfqvny804c7pe": 16,
+     "mmxfqvny804c86b": 80
+    }
+   }
+  }
+ },
+ "comments": [],
+ "versions": [],
+ "libraries": [],
+ "meta": {
+  "created": "2026-12-09T06:26:07.232Z",
+  "modified": "2026-12-09T06:26:07.233Z"
+ }
+}

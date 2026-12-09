@@ -1,0 +1,1627 @@
+{
+ "format": "myappdesigner",
+ "version": 1,
+ "id": "dmxfqvnu502pyiz",
+ "name": "태블릿 리더",
+ "pages": [
+  {
+   "id": "pmxfqvnu502q0y0",
+   "name": "리더",
+   "background": "#F5F5F5",
+   "children": [
+    {
+     "id": "mxfqvnu502qqyk",
+     "type": "FRAME",
+     "name": "책장",
+     "x": 0,
+     "y": 0,
+     "width": 1024,
+     "height": 768,
+     "visible": true,
+     "locked": false,
+     "opacity": 1,
+     "blendMode": "normal",
+     "rotation": 0,
+     "flipX": false,
+     "flipY": false,
+     "fills": [
+      {
+       "type": "solid",
+       "color": "#FBF7F1",
+       "opacity": 1,
+       "visible": true
+      }
+     ],
+     "strokes": [],
+     "strokeWeight": 1,
+     "strokeAlign": "inside",
+     "strokeDashes": [],
+     "strokeCap": "none",
+     "strokeJoin": "miter",
+     "effects": [],
+     "constraints": {
+      "h": "left",
+      "v": "top"
+     },
+     "exports": [],
+     "interactions": [],
+     "clipsContent": true,
+     "cornerRadius": 0,
+     "layoutMode": "none",
+     "itemSpacing": 10,
+     "counterAxisSpacing": 10,
+     "padding": {
+      "t": 10,
+      "r": 10,
+      "b": 10,
+      "l": 10
+     },
+     "primaryAxisAlign": "min",
+     "counterAxisAlign": "min",
+     "layoutWrap": false,
+     "layoutGrids": [],
+     "children": [
+      {
+       "id": "mxfqvnu502q1qo",
+       "type": "TEXT",
+       "name": "내 책장",
+       "x": 48,
+       "y": 48,
+       "width": 76,
+       "height": 44,
+       "visible": true,
+       "locked": false,
+       "opacity": 1,
+       "blendMode": "normal",
+       "rotation": 0,
+       "flipX": false,
+       "flipY": false,
+       "fills": [
+        {
+         "type": "solid",
+         "color": "#1E1E1E",
+         "opacity": 1,
+         "visible": true
+        }
+       ],
+       "strokes": [],
+       "strokeWeight": 1,
+       "strokeAlign": "inside",
+       "strokeDashes": [],
+       "strokeCap": "none",
+       "strokeJoin": "miter",
+       "effects": [],
+       "constraints": {
+        "h": "left",
+        "v": "top"
+       },
+       "exports": [],
+       "interactions": [],
+       "characters": "내 책장",
+       "fontFamily": "Inter",
+       "fontSize": 34,
+       "fontWeight": 800,
+       "italic": false,
+       "lineHeight": {
+        "unit": "auto",
+        "value": 0
+       },
+       "letterSpacing": {
+        "unit": "px",
+        "value": 0
+       },
+       "paragraphSpacing": 0,
+       "textAlignH": "left",
+       "textAlignV": "top",
+       "textAutoResize": "width",
+       "textDecoration": "none",
+       "textCase": "original",
+       "listStyle": "none",
+       "maxLines": 0,
+       "spans": [],
+       "bound": {
+        "fills.0": "vmxfqvnu502reea"
+       }
+      },
+      {
+       "id": "mxfqvnu502q7nc",
+       "type": "FRAME",
+       "name": "읽는 중",
+       "x": 48,
+       "y": 110,
+       "width": 928,
+       "height": 150,
+       "visible": true,
+       "locked": false,
+       "opacity": 1,
+       "blendMode": "normal",
+       "rotation": 0,
+       "flipX": false,
+       "flipY": false,
+       "fills": [
+        {
+         "type": "solid",
+         "color": "#FFFFFF",
+         "opacity": 1,
+         "visible": true
+        }
+       ],
+       "strokes": [],
+       "strokeWeight": 1,
+       "strokeAlign": "inside",
+       "strokeDashes": [],
+       "strokeCap": "none",
+       "strokeJoin": "miter",
+       "effects": [
+        {
+         "type": "dropShadow",
+         "color": "#000000",
+         "opacity": 0.12,
+         "x": 0,
+         "y": 4,
+         "blur": 16,
+         "spread": 0,
+         "visible": true
+        }
+       ],
+       "constraints": {
+        "h": "left",
+        "v": "top"
+       },
+       "exports": [],
+       "interactions": [
+        {
+         "id": "imxfqvnu502qycs",
+         "trigger": {
+          "type": "click",
+          "delay": 0,
+          "key": ""
+         },
+         "actions": [
+          {
+           "type": "navigate",
+           "destinationId": "mxfqvnu502qx4p",
+           "transition": {
+            "type": "dissolve",
+            "direction": "left",
+            "easing": "easeOut",
+            "duration": 300
+           },
+           "resetScroll": true
+          }
+         ]
+        }
+       ],
+       "clipsContent": true,
+       "cornerRadius": 18,
+       "layoutMode": "none",
+       "itemSpacing": 10,
+       "counterAxisSpacing": 10,
+       "padding": {
+        "t": 10,
+        "r": 10,
+        "b": 10,
+        "l": 10
+       },
+       "primaryAxisAlign": "min",
+       "counterAxisAlign": "min",
+       "layoutWrap": false,
+       "layoutGrids": [],
+       "children": [
+        {
+         "id": "mxfqvnu502q2zt",
+         "type": "RECTANGLE",
+         "name": "Cover",
+         "x": 20,
+         "y": 15,
+         "width": 84,
+         "height": 120,
+         "visible": true,
+         "locked": false,
+         "opacity": 1,
+         "blendMode": "normal",
+         "rotation": 0,
+         "flipX": false,
+         "flipY": false,
+         "fills": [
+          {
+           "type": "linear",
+           "angle": 150,
+           "stops": [
+            {
+             "position": 0,
+             "color": "#2F6BFF",
+             "opacity": 1
+            },
+            {
+             "position": 1,
+             "color": "#12A4B5",
+             "opacity": 1
+            }
+           ],
+           "opacity": 1,
+           "visible": true
+          }
+         ],
+         "strokes": [],
+         "strokeWeight": 1,
+         "strokeAlign": "inside",
+         "strokeDashes": [],
+         "strokeCap": "none",
+         "strokeJoin": "miter",
+         "effects": [],
+         "constraints": {
+          "h": "left",
+          "v": "top"
+         },
+         "exports": [],
+         "interactions": [],
+         "cornerRadius": 6
+        },
+        {
+         "id": "mxfqvnu502q38d",
+         "type": "TEXT",
+         "name": "바다의 노래",
+         "x": 128,
+         "y": 30,
+         "width": 74,
+         "height": 29,
+         "visible": true,
+         "locked": false,
+         "opacity": 1,
+         "blendMode": "normal",
+         "rotation": 0,
+         "flipX": false,
+         "flipY": false,
+         "fills": [
+          {
+           "type": "solid",
+           "color": "#1E1E1E",
+           "opacity": 1,
+           "visible": true
+          }
+         ],
+         "strokes": [],
+         "strokeWeight": 1,
+         "strokeAlign": "inside",
+         "strokeDashes": [],
+         "strokeCap": "none",
+         "strokeJoin": "miter",
+         "effects": [],
+         "constraints": {
+          "h": "left",
+          "v": "top"
+         },
+         "exports": [],
+         "interactions": [],
+         "characters": "바다의 노래",
+         "fontFamily": "Inter",
+         "fontSize": 22,
+         "fontWeight": 700,
+         "italic": false,
+         "lineHeight": {
+          "unit": "auto",
+          "value": 0
+         },
+         "letterSpacing": {
+          "unit": "px",
+          "value": 0
+         },
+         "paragraphSpacing": 0,
+         "textAlignH": "left",
+         "textAlignV": "top",
+         "textAutoResize": "width",
+         "textDecoration": "none",
+         "textCase": "original",
+         "listStyle": "none",
+         "maxLines": 0,
+         "spans": [],
+         "bound": {
+          "fills.0": "vmxfqvnu502reea"
+         }
+        },
+        {
+         "id": "mxfqvnu502q4ll",
+         "type": "TEXT",
+         "name": "42% · 남은 시간 2시간",
+         "x": 128,
+         "y": 66,
+         "width": 126,
+         "height": 20,
+         "visible": true,
+         "locked": false,
+         "opacity": 1,
+         "blendMode": "normal",
+         "rotation": 0,
+         "flipX": false,
+         "flipY": false,
+         "fills": [
+          {
+           "type": "solid",
+           "color": "#8A8F98",
+           "opacity": 1,
+           "visible": true
+          }
+         ],
+         "strokes": [],
+         "strokeWeight": 1,
+         "strokeAlign": "inside",
+         "strokeDashes": [],
+         "strokeCap": "none",
+         "strokeJoin": "miter",
+         "effects": [],
+         "constraints": {
+          "h": "left",
+          "v": "top"
+         },
+         "exports": [],
+         "interactions": [],
+         "characters": "42% · 남은 시간 2시간",
+         "fontFamily": "Inter",
+         "fontSize": 15,
+         "fontWeight": 400,
+         "italic": false,
+         "lineHeight": {
+          "unit": "auto",
+          "value": 0
+         },
+         "letterSpacing": {
+          "unit": "px",
+          "value": 0
+         },
+         "paragraphSpacing": 0,
+         "textAlignH": "left",
+         "textAlignV": "top",
+         "textAutoResize": "width",
+         "textDecoration": "none",
+         "textCase": "original",
+         "listStyle": "none",
+         "maxLines": 0,
+         "spans": [],
+         "styleIds": {
+          "fill": "smxfqvnu502r376"
+         }
+        },
+        {
+         "id": "mxfqvnu502q5w5",
+         "type": "RECTANGLE",
+         "name": "Track",
+         "x": 128,
+         "y": 100,
+         "width": 400,
+         "height": 6,
+         "visible": true,
+         "locked": false,
+         "opacity": 1,
+         "blendMode": "normal",
+         "rotation": 0,
+         "flipX": false,
+         "flipY": false,
+         "fills": [
+          {
+           "type": "solid",
+           "color": "#F4F5F7",
+           "opacity": 1,
+           "visible": true
+          }
+         ],
+         "strokes": [],
+         "strokeWeight": 1,
+         "strokeAlign": "inside",
+         "strokeDashes": [],
+         "strokeCap": "none",
+         "strokeJoin": "miter",
+         "effects": [],
+         "constraints": {
+          "h": "left",
+          "v": "top"
+         },
+         "exports": [],
+         "interactions": [],
+         "cornerRadius": 3
+        },
+        {
+         "id": "mxfqvnu502q6ks",
+         "type": "RECTANGLE",
+         "name": "Progress",
+         "x": 128,
+         "y": 100,
+         "width": 168,
+         "height": 6,
+         "visible": true,
+         "locked": false,
+         "opacity": 1,
+         "blendMode": "normal",
+         "rotation": 0,
+         "flipX": false,
+         "flipY": false,
+         "fills": [
+          {
+           "type": "solid",
+           "color": "#8A5A2B",
+           "opacity": 1,
+           "visible": true
+          }
+         ],
+         "strokes": [],
+         "strokeWeight": 1,
+         "strokeAlign": "inside",
+         "strokeDashes": [],
+         "strokeCap": "none",
+         "strokeJoin": "miter",
+         "effects": [],
+         "constraints": {
+          "h": "left",
+          "v": "top"
+         },
+         "exports": [],
+         "interactions": [],
+         "cornerRadius": 3,
+         "styleIds": {
+          "fill": "smxfqvnu502r09d"
+         }
+        }
+       ],
+       "styleIds": {
+        "effect": "smxfqvnu502r81p"
+       }
+      },
+      {
+       "id": "mxfqvnu502qauv",
+       "type": "COMPONENT",
+       "name": "항목",
+       "x": 48,
+       "y": 300,
+       "width": 140,
+       "height": 260,
+       "visible": true,
+       "locked": false,
+       "opacity": 1,
+       "blendMode": "normal",
+       "rotation": 0,
+       "flipX": false,
+       "flipY": false,
+       "fills": [],
+       "strokes": [],
+       "strokeWeight": 1,
+       "strokeAlign": "inside",
+       "strokeDashes": [],
+       "strokeCap": "none",
+       "strokeJoin": "miter",
+       "effects": [],
+       "constraints": {
+        "h": "left",
+        "v": "top"
+       },
+       "exports": [],
+       "interactions": [],
+       "clipsContent": true,
+       "cornerRadius": 0,
+       "layoutMode": "none",
+       "itemSpacing": 10,
+       "counterAxisSpacing": 10,
+       "padding": {
+        "t": 10,
+        "r": 10,
+        "b": 10,
+        "l": 10
+       },
+       "primaryAxisAlign": "min",
+       "counterAxisAlign": "min",
+       "layoutWrap": false,
+       "layoutGrids": [],
+       "children": [
+        {
+         "id": "mxfqvnu502q83c",
+         "type": "RECTANGLE",
+         "name": "Cover",
+         "x": 0,
+         "y": 0,
+         "width": 140,
+         "height": 200,
+         "visible": true,
+         "locked": false,
+         "opacity": 1,
+         "blendMode": "normal",
+         "rotation": 0,
+         "flipX": false,
+         "flipY": false,
+         "fills": [
+          {
+           "type": "linear",
+           "angle": 150,
+           "stops": [
+            {
+             "position": 0,
+             "color": "#2F6BFF",
+             "opacity": 1
+            },
+            {
+             "position": 1,
+             "color": "#FFFFFF",
+             "opacity": 1
+            }
+           ],
+           "opacity": 1,
+           "visible": true
+          }
+         ],
+         "strokes": [],
+         "strokeWeight": 1,
+         "strokeAlign": "inside",
+         "strokeDashes": [],
+         "strokeCap": "none",
+         "strokeJoin": "miter",
+         "effects": [],
+         "constraints": {
+          "h": "left",
+          "v": "top"
+         },
+         "exports": [],
+         "interactions": [],
+         "cornerRadius": 8
+        },
+        {
+         "id": "mxfqvnu502q9nu",
+         "type": "TEXT",
+         "name": "Title",
+         "x": 0,
+         "y": 212,
+         "width": 140,
+         "height": 18,
+         "visible": true,
+         "locked": false,
+         "opacity": 1,
+         "blendMode": "normal",
+         "rotation": 0,
+         "flipX": false,
+         "flipY": false,
+         "fills": [
+          {
+           "type": "solid",
+           "color": "#1E1E1E",
+           "opacity": 1,
+           "visible": true
+          }
+         ],
+         "strokes": [],
+         "strokeWeight": 1,
+         "strokeAlign": "inside",
+         "strokeDashes": [],
+         "strokeCap": "none",
+         "strokeJoin": "miter",
+         "effects": [],
+         "constraints": {
+          "h": "left",
+          "v": "top"
+         },
+         "exports": [],
+         "interactions": [],
+         "characters": "바다의 노래",
+         "fontFamily": "Inter",
+         "fontSize": 14,
+         "fontWeight": 600,
+         "italic": false,
+         "lineHeight": {
+          "unit": "auto",
+          "value": 0
+         },
+         "letterSpacing": {
+          "unit": "px",
+          "value": 0
+         },
+         "paragraphSpacing": 0,
+         "textAlignH": "left",
+         "textAlignV": "top",
+         "textAutoResize": "height",
+         "textDecoration": "none",
+         "textCase": "original",
+         "listStyle": "none",
+         "maxLines": 0,
+         "spans": [],
+         "bound": {
+          "fills.0": "vmxfqvnu502reea"
+         }
+        }
+       ],
+       "description": "",
+       "propertyDefs": {}
+      },
+      {
+       "id": "mxfqvnu502rnxr",
+       "type": "INSTANCE",
+       "name": "겨울 숲",
+       "x": 204,
+       "y": 300,
+       "width": 140,
+       "height": 260,
+       "visible": true,
+       "locked": false,
+       "opacity": 1,
+       "blendMode": "normal",
+       "rotation": 0,
+       "flipX": false,
+       "flipY": false,
+       "fills": [],
+       "strokes": [],
+       "strokeWeight": 1,
+       "strokeAlign": "inside",
+       "strokeDashes": [],
+       "strokeCap": "none",
+       "strokeJoin": "miter",
+       "effects": [],
+       "constraints": {
+        "h": "left",
+        "v": "top"
+       },
+       "exports": [],
+       "interactions": [],
+       "mainId": "mxfqvnu502qauv",
+       "overrides": {
+        "mxfqvnu502q83c": {
+         "fills": [
+          {
+           "type": "linear",
+           "angle": 150,
+           "stops": [
+            {
+             "position": 0,
+             "color": "#12A4B5",
+             "opacity": 1
+            },
+            {
+             "position": 1,
+             "color": "#FFFFFF",
+             "opacity": 1
+            }
+           ],
+           "opacity": 1,
+           "visible": true
+          }
+         ]
+        },
+        "mxfqvnu502q9nu": {
+         "characters": "겨울 숲"
+        },
+        "": {
+         "name": "겨울 숲"
+        }
+       },
+       "propValues": {}
+      },
+      {
+       "id": "mxfqvnu502royi",
+       "type": "INSTANCE",
+       "name": "오래된 지도",
+       "x": 360,
+       "y": 300,
+       "width": 140,
+       "height": 260,
+       "visible": true,
+       "locked": false,
+       "opacity": 1,
+       "blendMode": "normal",
+       "rotation": 0,
+       "flipX": false,
+       "flipY": false,
+       "fills": [],
+       "strokes": [],
+       "strokeWeight": 1,
+       "strokeAlign": "inside",
+       "strokeDashes": [],
+       "strokeCap": "none",
+       "strokeJoin": "miter",
+       "effects": [],
+       "constraints": {
+        "h": "left",
+        "v": "top"
+       },
+       "exports": [],
+       "interactions": [],
+       "mainId": "mxfqvnu502qauv",
+       "overrides": {
+        "mxfqvnu502q83c": {
+         "fills": [
+          {
+           "type": "linear",
+           "angle": 150,
+           "stops": [
+            {
+             "position": 0,
+             "color": "#8A5A2B",
+             "opacity": 1
+            },
+            {
+             "position": 1,
+             "color": "#FFFFFF",
+             "opacity": 1
+            }
+           ],
+           "opacity": 1,
+           "visible": true
+          }
+         ]
+        },
+        "mxfqvnu502q9nu": {
+         "characters": "오래된 지도"
+        },
+        "": {
+         "name": "오래된 지도"
+        }
+       },
+       "propValues": {}
+      },
+      {
+       "id": "mxfqvnu502rp3p",
+       "type": "INSTANCE",
+       "name": "별을 세는 밤",
+       "x": 516,
+       "y": 300,
+       "width": 140,
+       "height": 260,
+       "visible": true,
+       "locked": false,
+       "opacity": 1,
+       "blendMode": "normal",
+       "rotation": 0,
+       "flipX": false,
+       "flipY": false,
+       "fills": [],
+       "strokes": [],
+       "strokeWeight": 1,
+       "strokeAlign": "inside",
+       "strokeDashes": [],
+       "strokeCap": "none",
+       "strokeJoin": "miter",
+       "effects": [],
+       "constraints": {
+        "h": "left",
+        "v": "top"
+       },
+       "exports": [],
+       "interactions": [],
+       "mainId": "mxfqvnu502qauv",
+       "overrides": {
+        "mxfqvnu502q83c": {
+         "fills": [
+          {
+           "type": "linear",
+           "angle": 150,
+           "stops": [
+            {
+             "position": 0,
+             "color": "#7B4DFF",
+             "opacity": 1
+            },
+            {
+             "position": 1,
+             "color": "#FFFFFF",
+             "opacity": 1
+            }
+           ],
+           "opacity": 1,
+           "visible": true
+          }
+         ]
+        },
+        "mxfqvnu502q9nu": {
+         "characters": "별을 세는 밤"
+        },
+        "": {
+         "name": "별을 세는 밤"
+        }
+       },
+       "propValues": {}
+      },
+      {
+       "id": "mxfqvnu502rqog",
+       "type": "INSTANCE",
+       "name": "작은 정원",
+       "x": 672,
+       "y": 300,
+       "width": 140,
+       "height": 260,
+       "visible": true,
+       "locked": false,
+       "opacity": 1,
+       "blendMode": "normal",
+       "rotation": 0,
+       "flipX": false,
+       "flipY": false,
+       "fills": [],
+       "strokes": [],
+       "strokeWeight": 1,
+       "strokeAlign": "inside",
+       "strokeDashes": [],
+       "strokeCap": "none",
+       "strokeJoin": "miter",
+       "effects": [],
+       "constraints": {
+        "h": "left",
+        "v": "top"
+       },
+       "exports": [],
+       "interactions": [],
+       "mainId": "mxfqvnu502qauv",
+       "overrides": {
+        "mxfqvnu502q83c": {
+         "fills": [
+          {
+           "type": "linear",
+           "angle": 150,
+           "stops": [
+            {
+             "position": 0,
+             "color": "#1FAA6B",
+             "opacity": 1
+            },
+            {
+             "position": 1,
+             "color": "#FFFFFF",
+             "opacity": 1
+            }
+           ],
+           "opacity": 1,
+           "visible": true
+          }
+         ]
+        },
+        "mxfqvnu502q9nu": {
+         "characters": "작은 정원"
+        },
+        "": {
+         "name": "작은 정원"
+        }
+       },
+       "propValues": {}
+      },
+      {
+       "id": "mxfqvnu502rrx9",
+       "type": "INSTANCE",
+       "name": "붉은 등대",
+       "x": 828,
+       "y": 300,
+       "width": 140,
+       "height": 260,
+       "visible": true,
+       "locked": false,
+       "opacity": 1,
+       "blendMode": "normal",
+       "rotation": 0,
+       "flipX": false,
+       "flipY": false,
+       "fills": [],
+       "strokes": [],
+       "strokeWeight": 1,
+       "strokeAlign": "inside",
+       "strokeDashes": [],
+       "strokeCap": "none",
+       "strokeJoin": "miter",
+       "effects": [],
+       "constraints": {
+        "h": "left",
+        "v": "top"
+       },
+       "exports": [],
+       "interactions": [],
+       "mainId": "mxfqvnu502qauv",
+       "overrides": {
+        "mxfqvnu502q83c": {
+         "fills": [
+          {
+           "type": "linear",
+           "angle": 150,
+           "stops": [
+            {
+             "position": 0,
+             "color": "#E5484D",
+             "opacity": 1
+            },
+            {
+             "position": 1,
+             "color": "#FFFFFF",
+             "opacity": 1
+            }
+           ],
+           "opacity": 1,
+           "visible": true
+          }
+         ]
+        },
+        "mxfqvnu502q9nu": {
+         "characters": "붉은 등대"
+        },
+        "": {
+         "name": "붉은 등대"
+        }
+       },
+       "propValues": {}
+      }
+     ]
+    },
+    {
+     "id": "mxfqvnu502qx4p",
+     "type": "FRAME",
+     "name": "읽기",
+     "x": 1104,
+     "y": 0,
+     "width": 1024,
+     "height": 768,
+     "visible": true,
+     "locked": false,
+     "opacity": 1,
+     "blendMode": "normal",
+     "rotation": 0,
+     "flipX": false,
+     "flipY": false,
+     "fills": [
+      {
+       "type": "solid",
+       "color": "#FBF7F1",
+       "opacity": 1,
+       "visible": true
+      }
+     ],
+     "strokes": [],
+     "strokeWeight": 1,
+     "strokeAlign": "inside",
+     "strokeDashes": [],
+     "strokeCap": "none",
+     "strokeJoin": "miter",
+     "effects": [],
+     "constraints": {
+      "h": "left",
+      "v": "top"
+     },
+     "exports": [],
+     "interactions": [],
+     "clipsContent": true,
+     "cornerRadius": 0,
+     "layoutMode": "none",
+     "itemSpacing": 10,
+     "counterAxisSpacing": 10,
+     "padding": {
+      "t": 10,
+      "r": 10,
+      "b": 10,
+      "l": 10
+     },
+     "primaryAxisAlign": "min",
+     "counterAxisAlign": "min",
+     "layoutWrap": false,
+     "layoutGrids": [],
+     "children": [
+      {
+       "id": "mxfqvnu502qrlz",
+       "type": "TEXT",
+       "name": "Back",
+       "x": 32,
+       "y": 28,
+       "width": 34,
+       "height": 20,
+       "visible": true,
+       "locked": false,
+       "opacity": 1,
+       "blendMode": "normal",
+       "rotation": 0,
+       "flipX": false,
+       "flipY": false,
+       "fills": [
+        {
+         "type": "solid",
+         "color": "#8A5A2B",
+         "opacity": 1,
+         "visible": true
+        }
+       ],
+       "strokes": [],
+       "strokeWeight": 1,
+       "strokeAlign": "inside",
+       "strokeDashes": [],
+       "strokeCap": "none",
+       "strokeJoin": "miter",
+       "effects": [],
+       "constraints": {
+        "h": "left",
+        "v": "top"
+       },
+       "exports": [],
+       "interactions": [
+        {
+         "id": "imxfqvnu502qsdq",
+         "trigger": {
+          "type": "click",
+          "delay": 0,
+          "key": ""
+         },
+         "actions": [
+          {
+           "type": "back",
+           "destinationId": null,
+           "transition": {
+            "type": "smartAnimate",
+            "direction": "right",
+            "easing": "easeOut",
+            "duration": 300
+           },
+           "resetScroll": true
+          }
+         ]
+        }
+       ],
+       "characters": "‹ 책장",
+       "fontFamily": "Inter",
+       "fontSize": 15,
+       "fontWeight": 400,
+       "italic": false,
+       "lineHeight": {
+        "unit": "auto",
+        "value": 0
+       },
+       "letterSpacing": {
+        "unit": "px",
+        "value": 0
+       },
+       "paragraphSpacing": 0,
+       "textAlignH": "left",
+       "textAlignV": "top",
+       "textAutoResize": "width",
+       "textDecoration": "none",
+       "textCase": "original",
+       "listStyle": "none",
+       "maxLines": 0,
+       "spans": []
+      },
+      {
+       "id": "mxfqvnu502qtn2",
+       "type": "TEXT",
+       "name": "1장 · 바닷가 마을",
+       "x": 0,
+       "y": 90,
+       "width": 1024,
+       "height": 20,
+       "visible": true,
+       "locked": false,
+       "opacity": 1,
+       "blendMode": "normal",
+       "rotation": 0,
+       "flipX": false,
+       "flipY": false,
+       "fills": [
+        {
+         "type": "solid",
+         "color": "#8A8F98",
+         "opacity": 1,
+         "visible": true
+        }
+       ],
+       "strokes": [],
+       "strokeWeight": 1,
+       "strokeAlign": "inside",
+       "strokeDashes": [],
+       "strokeCap": "none",
+       "strokeJoin": "miter",
+       "effects": [],
+       "constraints": {
+        "h": "left",
+        "v": "top"
+       },
+       "exports": [],
+       "interactions": [],
+       "characters": "1장 · 바닷가 마을",
+       "fontFamily": "Inter",
+       "fontSize": 15,
+       "fontWeight": 400,
+       "italic": false,
+       "lineHeight": {
+        "unit": "auto",
+        "value": 0
+       },
+       "letterSpacing": {
+        "unit": "px",
+        "value": 0
+       },
+       "paragraphSpacing": 0,
+       "textAlignH": "center",
+       "textAlignV": "top",
+       "textAutoResize": "height",
+       "textDecoration": "none",
+       "textCase": "original",
+       "listStyle": "none",
+       "maxLines": 0,
+       "spans": [],
+       "styleIds": {
+        "fill": "smxfqvnu502r376"
+       }
+      },
+      {
+       "id": "mxfqvnu502qu53",
+       "type": "TEXT",
+       "name": "아침마다 안개가 마을을 덮었다. 사람들은 등대 불빛을 따라 부두로 나갔고",
+       "x": 112,
+       "y": 150,
+       "width": 360,
+       "height": 29,
+       "visible": true,
+       "locked": false,
+       "opacity": 1,
+       "blendMode": "normal",
+       "rotation": 0,
+       "flipX": false,
+       "flipY": false,
+       "fills": [
+        {
+         "type": "solid",
+         "color": "#1E1E1E",
+         "opacity": 1,
+         "visible": true
+        }
+       ],
+       "strokes": [],
+       "strokeWeight": 1,
+       "strokeAlign": "inside",
+       "strokeDashes": [],
+       "strokeCap": "none",
+       "strokeJoin": "miter",
+       "effects": [],
+       "constraints": {
+        "h": "left",
+        "v": "top"
+       },
+       "exports": [],
+       "interactions": [],
+       "characters": "아침마다 안개가 마을을 덮었다. 사람들은 등대 불빛을 따라 부두로 나갔고, 아이들은 젖은 돌계단을 뛰어 내려갔다. 그날 아침, 바다는 유난히 조용했다.",
+       "fontFamily": "Georgia",
+       "fontSize": 22,
+       "fontWeight": 400,
+       "italic": false,
+       "lineHeight": {
+        "unit": "percent",
+        "value": 180
+       },
+       "letterSpacing": {
+        "unit": "px",
+        "value": 0
+       },
+       "paragraphSpacing": 0,
+       "textAlignH": "left",
+       "textAlignV": "top",
+       "textAutoResize": "height",
+       "textDecoration": "none",
+       "textCase": "original",
+       "listStyle": "none",
+       "maxLines": 0,
+       "spans": [],
+       "bound": {
+        "fills.0": "vmxfqvnu502reea"
+       }
+      },
+      {
+       "id": "mxfqvnu502qvjv",
+       "type": "TEXT",
+       "name": "할머니는 창가에 앉아 오래된 지도를 펼쳤다. 지도 한쪽 구석에는 아무도 ",
+       "x": 552,
+       "y": 150,
+       "width": 360,
+       "height": 29,
+       "visible": true,
+       "locked": false,
+       "opacity": 1,
+       "blendMode": "normal",
+       "rotation": 0,
+       "flipX": false,
+       "flipY": false,
+       "fills": [
+        {
+         "type": "solid",
+         "color": "#1E1E1E",
+         "opacity": 1,
+         "visible": true
+        }
+       ],
+       "strokes": [],
+       "strokeWeight": 1,
+       "strokeAlign": "inside",
+       "strokeDashes": [],
+       "strokeCap": "none",
+       "strokeJoin": "miter",
+       "effects": [],
+       "constraints": {
+        "h": "left",
+        "v": "top"
+       },
+       "exports": [],
+       "interactions": [],
+       "characters": "할머니는 창가에 앉아 오래된 지도를 펼쳤다. 지도 한쪽 구석에는 아무도 가 보지 못한 섬이 그려져 있었다.",
+       "fontFamily": "Georgia",
+       "fontSize": 22,
+       "fontWeight": 400,
+       "italic": false,
+       "lineHeight": {
+        "unit": "percent",
+        "value": 180
+       },
+       "letterSpacing": {
+        "unit": "px",
+        "value": 0
+       },
+       "paragraphSpacing": 0,
+       "textAlignH": "left",
+       "textAlignV": "top",
+       "textAutoResize": "height",
+       "textDecoration": "none",
+       "textCase": "original",
+       "listStyle": "none",
+       "maxLines": 0,
+       "spans": [],
+       "bound": {
+        "fills.0": "vmxfqvnu502reea"
+       }
+      },
+      {
+       "id": "mxfqvnu502qwqo",
+       "type": "TEXT",
+       "name": "12 / 284",
+       "x": 0,
+       "y": 720,
+       "width": 1024,
+       "height": 17,
+       "visible": true,
+       "locked": false,
+       "opacity": 1,
+       "blendMode": "normal",
+       "rotation": 0,
+       "flipX": false,
+       "flipY": false,
+       "fills": [
+        {
+         "type": "solid",
+         "color": "#8A8F98",
+         "opacity": 1,
+         "visible": true
+        }
+       ],
+       "strokes": [],
+       "strokeWeight": 1,
+       "strokeAlign": "inside",
+       "strokeDashes": [],
+       "strokeCap": "none",
+       "strokeJoin": "miter",
+       "effects": [],
+       "constraints": {
+        "h": "left",
+        "v": "top"
+       },
+       "exports": [],
+       "interactions": [],
+       "characters": "12 / 284",
+       "fontFamily": "Inter",
+       "fontSize": 13,
+       "fontWeight": 400,
+       "italic": false,
+       "lineHeight": {
+        "unit": "auto",
+        "value": 0
+       },
+       "letterSpacing": {
+        "unit": "px",
+        "value": 0
+       },
+       "paragraphSpacing": 0,
+       "textAlignH": "center",
+       "textAlignV": "top",
+       "textAutoResize": "height",
+       "textDecoration": "none",
+       "textCase": "original",
+       "listStyle": "none",
+       "maxLines": 0,
+       "spans": [],
+       "styleIds": {
+        "fill": "smxfqvnu502r376"
+       }
+      }
+     ]
+    }
+   ],
+   "flows": [
+    {
+     "id": "fmxfqvnu502qzbn",
+     "name": "읽기",
+     "startId": "mxfqvnu502qqyk",
+     "description": ""
+    }
+   ],
+   "guides": [],
+   "prototype": {
+    "device": "none",
+    "background": "#1E1E1E"
+   }
+  }
+ ],
+ "images": {},
+ "styles": {
+  "smxfqvnu502r09d": {
+   "id": "smxfqvnu502r09d",
+   "type": "paint",
+   "name": "Brand/Primary",
+   "description": "",
+   "value": [
+    {
+     "type": "solid",
+     "color": "#8A5A2B",
+     "opacity": 1,
+     "visible": true
+    }
+   ]
+  },
+  "smxfqvnu502r14m": {
+   "id": "smxfqvnu502r14m",
+   "type": "paint",
+   "name": "Brand/Accent",
+   "description": "",
+   "value": [
+    {
+     "type": "solid",
+     "color": "#FF7A45",
+     "opacity": 1,
+     "visible": true
+    }
+   ]
+  },
+  "smxfqvnu502r29t": {
+   "id": "smxfqvnu502r29t",
+   "type": "paint",
+   "name": "Text/Primary",
+   "description": "",
+   "value": [
+    {
+     "type": "solid",
+     "color": "#1E1E1E",
+     "opacity": 1,
+     "visible": true
+    }
+   ]
+  },
+  "smxfqvnu502r376": {
+   "id": "smxfqvnu502r376",
+   "type": "paint",
+   "name": "Text/Secondary",
+   "description": "",
+   "value": [
+    {
+     "type": "solid",
+     "color": "#8A8F98",
+     "opacity": 1,
+     "visible": true
+    }
+   ]
+  },
+  "smxfqvnu502r4hl": {
+   "id": "smxfqvnu502r4hl",
+   "type": "paint",
+   "name": "Surface/Background",
+   "description": "",
+   "value": [
+    {
+     "type": "solid",
+     "color": "#FFFFFF",
+     "opacity": 1,
+     "visible": true
+    }
+   ]
+  },
+  "smxfqvnu502r5to": {
+   "id": "smxfqvnu502r5to",
+   "type": "text",
+   "name": "Heading/H1",
+   "description": "",
+   "value": {
+    "fontFamily": "Inter",
+    "fontSize": 40,
+    "fontWeight": 700,
+    "italic": false,
+    "lineHeight": {
+     "unit": "percent",
+     "value": 120
+    },
+    "letterSpacing": {
+     "unit": "percent",
+     "value": -2
+    },
+    "paragraphSpacing": 0,
+    "textCase": "original",
+    "textDecoration": "none"
+   }
+  },
+  "smxfqvnu502r6fs": {
+   "id": "smxfqvnu502r6fs",
+   "type": "text",
+   "name": "Heading/H2",
+   "description": "",
+   "value": {
+    "fontFamily": "Inter",
+    "fontSize": 24,
+    "fontWeight": 700,
+    "italic": false,
+    "lineHeight": {
+     "unit": "percent",
+     "value": 130
+    },
+    "letterSpacing": {
+     "unit": "px",
+     "value": 0
+    },
+    "paragraphSpacing": 0,
+    "textCase": "original",
+    "textDecoration": "none"
+   }
+  },
+  "smxfqvnu502r78p": {
+   "id": "smxfqvnu502r78p",
+   "type": "text",
+   "name": "Body/Regular",
+   "description": "",
+   "value": {
+    "fontFamily": "Inter",
+    "fontSize": 16,
+    "fontWeight": 400,
+    "italic": false,
+    "lineHeight": {
+     "unit": "percent",
+     "value": 150
+    },
+    "letterSpacing": {
+     "unit": "px",
+     "value": 0
+    },
+    "paragraphSpacing": 0,
+    "textCase": "original",
+    "textDecoration": "none"
+   }
+  },
+  "smxfqvnu502r81p": {
+   "id": "smxfqvnu502r81p",
+   "type": "effect",
+   "name": "Shadow/Card",
+   "description": "",
+   "value": [
+    {
+     "type": "dropShadow",
+     "color": "#000000",
+     "opacity": 0.12,
+     "x": 0,
+     "y": 4,
+     "blur": 16,
+     "spread": 0,
+     "visible": true
+    }
+   ]
+  },
+  "smxfqvnu502r9df": {
+   "id": "smxfqvnu502r9df",
+   "type": "grid",
+   "name": "Grid/12 columns",
+   "description": "",
+   "value": [
+    {
+     "pattern": "columns",
+     "count": 12,
+     "gutter": 24,
+     "margin": 80,
+     "align": "stretch",
+     "color": "#FF000019",
+     "visible": true
+    }
+   ]
+  }
+ },
+ "variables": {
+  "collections": [
+   {
+    "id": "cmxfqvnu502rcpp",
+    "name": "Theme",
+    "modes": [
+     {
+      "id": "mmxfqvnu502rair",
+      "name": "Light"
+     },
+     {
+      "id": "mmxfqvnu502rboh",
+      "name": "Dark"
+     }
+    ],
+    "defaultModeId": "mmxfqvnu502rair"
+   },
+   {
+    "id": "cmxfqvnu502rk18",
+    "name": "Spacing",
+    "modes": [
+     {
+      "id": "mmxfqvnu502ri75",
+      "name": "Mobile"
+     },
+     {
+      "id": "mmxfqvnu502rj4b",
+      "name": "Desktop"
+     }
+    ],
+    "defaultModeId": "mmxfqvnu502ri75"
+   }
+  ],
+  "vars": {
+   "vmxfqvnu502rdu0": {
+    "id": "vmxfqvnu502rdu0",
+    "name": "color/background",
+    "collectionId": "cmxfqvnu502rcpp",
+    "type": "color",
+    "description": "",
+    "values": {
+     "mmxfqvnu502rair": "#FFFFFF",
+     "mmxfqvnu502rboh": "#121212"
+    }
+   },
+   "vmxfqvnu502reea": {
+    "id": "vmxfqvnu502reea",
+    "name": "color/foreground",
+    "collectionId": "cmxfqvnu502rcpp",
+    "type": "color",
+    "description": "",
+    "values": {
+     "mmxfqvnu502rair": "#1E1E1E",
+     "mmxfqvnu502rboh": "#F2F2F2"
+    }
+   },
+   "vmxfqvnu502rf0c": {
+    "id": "vmxfqvnu502rf0c",
+    "name": "color/primary",
+    "collectionId": "cmxfqvnu502rcpp",
+    "type": "color",
+    "description": "",
+    "values": {
+     "mmxfqvnu502rair": "#8A5A2B",
+     "mmxfqvnu502rboh": "#8A5A2B"
+    }
+   },
+   "vmxfqvnu502rgyr": {
+    "id": "vmxfqvnu502rgyr",
+    "name": "radius/card",
+    "collectionId": "cmxfqvnu502rcpp",
+    "type": "number",
+    "description": "",
+    "values": {
+     "mmxfqvnu502rair": 16,
+     "mmxfqvnu502rboh": 16
+    }
+   },
+   "vmxfqvnu502rhzf": {
+    "id": "vmxfqvnu502rhzf",
+    "name": "spacing/medium",
+    "collectionId": "cmxfqvnu502rcpp",
+    "type": "number",
+    "description": "",
+    "values": {
+     "mmxfqvnu502rair": 16,
+     "mmxfqvnu502rboh": 16
+    }
+   },
+   "vmxfqvnu502rlll": {
+    "id": "vmxfqvnu502rlll",
+    "name": "space/page",
+    "collectionId": "cmxfqvnu502rk18",
+    "type": "number",
+    "description": "",
+    "values": {
+     "mmxfqvnu502ri75": 16,
+     "mmxfqvnu502rj4b": 80
+    }
+   }
+  }
+ },
+ "comments": [],
+ "versions": [],
+ "libraries": [],
+ "meta": {
+  "created": "2026-12-09T06:26:07.085Z",
+  "modified": "2026-12-09T06:26:07.085Z"
+ }
+}

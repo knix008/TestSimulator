@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- .mapd design file icon: a raised 3D page with a folded corner and an app screen being designed. -->
+  <defs>
+    <linearGradient id="face" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="0.55" stop-color="#f6e6ff"/>
+      <stop offset="1" stop-color="#c79ae6"/>
+    </linearGradient>
+    <linearGradient id="side" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#8a3fbf"/><stop offset="1" stop-color="#4a1670"/>
+    </linearGradient>
+    <linearGradient id="fold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ecd3ff"/><stop offset="1" stop-color="#a76bd6"/>
+    </linearGradient>
+    <filter id="shadow" x="-30%" y="-300%" width="160%" height="700%"><feGaussianBlur stdDeviation="22"/></filter>
+    <filter id="barShadow" x="-20%" y="-40%" width="140%" height="200%"><feDropShadow dx="0" dy="5" stdDeviation="5" flood-color="#2e0b4a" flood-opacity="0.4"/></filter>
+    <radialGradient id="glow" cx="0.18" cy="0.12" r="0.6">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="1"/>
+      <stop offset="0.35" stop-color="#ffffff" stop-opacity="0.5"/>
+      <stop offset="0.75" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="shade" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0.45" stop-color="#2e0b4a" stop-opacity="0"/>
+      <stop offset="1" stop-color="#2e0b4a" stop-opacity="0.5"/>
+    </linearGradient>
+    <radialGradient id="spark" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+    <clipPath id="pageClip"><path d="M192 160a48 48 0 0 1 48-48h400l192 192v560a48 48 0 0 1-48 48H240a48 48 0 0 1-48-48z"/></clipPath>
+  </defs>
+  <ellipse cx="512" cy="950" rx="330" ry="30" fill="#2e0b4a" opacity="0.45" filter="url(#shadow)"/>
+  <path d="M192 196a48 48 0 0 1 48-48h400l192 192v560a48 48 0 0 1-48 48H240a48 48 0 0 1-48-48z" fill="url(#side)" transform="translate(0 -36)"/>
+  <g clip-path="url(#pageClip)">
+    <rect x="192" y="112" width="640" height="800" fill="url(#face)"/>
+    <!-- an app screen laid out on the page: header, hero, two cards, a button -->
+    <g filter="url(#barShadow)">
+      <rect x="352" y="250" width="320" height="480" rx="40" fill="#ffffff"/>
+    </g>
+    <rect x="352" y="250" width="320" height="150" rx="40" fill="#b44bff"/>
+    <rect x="352" y="340" width="320" height="60" fill="#b44bff"/>
+    <rect x="384" y="300" width="140" height="22" rx="11" fill="#ffffff"/>
+    <rect x="384" y="338" width="90" height="16" rx="8" fill="#ffffff" opacity="0.75"/>
+    <rect x="384" y="430" width="120" height="110" rx="18" fill="#2fe0b0"/>
+    <rect x="520" y="430" width="120" height="110" rx="18" fill="#ffd166"/>
+    <rect x="384" y="566" width="256" height="14" rx="7" fill="#d4d6ee"/>
+    <rect x="384" y="594" width="190" height="14" rx="7" fill="#d4d6ee"/>
+    <rect x="384" y="640" width="256" height="56" rx="28" fill="#ff7a45"/>
+    <!-- selection on the button -->
+    <rect x="376" y="632" width="272" height="72" fill="none" stroke="#1f8bff" stroke-width="6"/>
+    <g fill="#ffffff" stroke="#1f8bff" stroke-width="5"><rect x="366" y="622" width="20" height="20"/><rect x="638" y="622" width="20" height="20"/><rect x="366" y="694" width="20" height="20"/><rect x="638" y="694" width="20" height="20"/></g>
+    <rect x="192" y="112" width="640" height="800" fill="url(#shade)"/>
+    <rect x="192" y="112" width="640" height="800" fill="url(#glow)"/>
+  </g>
+  <!-- folded corner -->
+  <path d="M640 112v144a48 48 0 0 0 48 48h144z" fill="url(#fold)"/>
+  <path d="M640 112v144a48 48 0 0 0 48 48h144" fill="none" stroke="#ffffff" stroke-opacity="0.6" stroke-width="6"/>
+  <!-- file type label -->
+  <rect x="232" y="776" width="250" height="76" rx="22" fill="#7a2fb0"/>
+  <text x="357" y="830" font-family="Segoe UI, Arial, sans-serif" font-size="48" font-weight="800" fill="#ffffff" text-anchor="middle">MAPD</text>
+  <circle cx="262" cy="186" r="62" fill="url(#spark)" opacity="0.95"/>
+  <path d="M262 122l10 52 52 10-52 10-10 52-10-52-52-10 52-10z" fill="#ffffff"/>
+</svg>

@@ -1,0 +1,32 @@
+# Build output (cargo xtask)
+dist/
+src-tauri/target/
+src-tauri/gen/
+xtask/target/
+
+# Installers (cargo xtask build win / mac / linux / web / all)
+release/
+/MyAppDesigner-*.exe
+/MyAppDesigner-*.msi
+/MyAppDesigner-*.dmg
+/MyAppDesigner-*.deb
+/MyAppDesigner-*.rpm
+/MyAppDesigner-*.AppImage
+/MyAppDesigner-*.zip
+
+# Videos (cargo xtask tutorial video → MyAppDesigner-Tutorial.mp4)
+#*.mp4
+
+# Test runs (cargo xtask test)
+test-results/
+*.log
+
+# Editors and OS files
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.claude/
+*.swp
+.DS_Store
+Thumbs.db
+desktop.ini

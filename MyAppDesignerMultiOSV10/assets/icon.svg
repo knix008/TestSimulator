@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- MyAppDesigner app icon, kept simple: a raised 3D tile (violet to coral) with one
+       selected frame — its outline and four corner handles — and the pointer at its corner.
+       The tile sits in the exact centre (112…912 both ways); the border is transparent. -->
+  <defs>
+    <linearGradient id="face" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#9b5cff"/>
+      <stop offset="0.55" stop-color="#e2459a"/>
+      <stop offset="1" stop-color="#ff7a45"/>
+    </linearGradient>
+    <linearGradient id="side" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#4f1f8c"/>
+      <stop offset="0.5" stop-color="#7d1a52"/>
+      <stop offset="1" stop-color="#8a3518"/>
+    </linearGradient>
+    <linearGradient id="bevel" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffe3f6" stop-opacity="0.55"/>
+      <stop offset="0.35" stop-color="#ffffff" stop-opacity="0.06"/>
+      <stop offset="1" stop-color="#3a0a2a" stop-opacity="0.55"/>
+    </linearGradient>
+    <linearGradient id="gloss" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.2"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.22" cy="0.2" r="0.62">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.62"/>
+      <stop offset="0.45" stop-color="#ffffff" stop-opacity="0.18"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="shadow" x="-30%" y="-300%" width="160%" height="700%">
+      <feGaussianBlur stdDeviation="22"/>
+    </filter>
+    <filter id="drop" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="0" dy="12" stdDeviation="12" flood-color="#3a0a2a" flood-opacity="0.45"/>
+    </filter>
+    <clipPath id="faceClip"><rect x="112" y="112" width="800" height="760" rx="170"/></clipPath>
+  </defs>
+
+  <ellipse cx="512" cy="950" rx="380" ry="34" fill="#2a0620" opacity="0.5" filter="url(#shadow)"/>
+  <rect x="112" y="152" width="800" height="760" rx="170" fill="url(#side)"/>
+  <rect x="112" y="112" width="800" height="760" rx="170" fill="url(#face)"/>
+  <g clip-path="url(#faceClip)">
+    <rect x="112" y="112" width="800" height="760" fill="url(#glow)"/>
+    <path d="M112 112h800v250C700 300 324 300 112 362z" fill="url(#gloss)"/>
+  </g>
+  <g filter="url(#drop)">
+    <!-- the selected frame, centred on the face (112…912 × 112…872) -->
+    <rect x="297" y="292" width="430" height="400" rx="20" fill="#ffffff" fill-opacity="0.16" stroke="#ffffff" stroke-width="30"/>
+    <!-- corner handles -->
+    <g fill="#ffffff">
+      <rect x="257" y="252" width="80" height="80" rx="14"/>
+      <rect x="687" y="252" width="80" height="80" rx="14"/>
+      <rect x="257" y="652" width="80" height="80" rx="14"/>
+    </g>
+    <!-- the pointer over the last corner (small, its tip just inside the corner) -->
+    <path transform="translate(690 650) scale(0.62) translate(-640 -590)" d="M640 590v226l62-60 46 104 56-26-46-102 88-4z" fill="#1b1b2e" stroke="#ffffff" stroke-width="32" stroke-linejoin="round"/>
+  </g>
+  <rect x="120" y="120" width="784" height="744" rx="163" fill="none" stroke="url(#bevel)" stroke-width="16"/>
+</svg>

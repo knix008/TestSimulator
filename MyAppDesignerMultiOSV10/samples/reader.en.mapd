@@ -1,0 +1,1627 @@
+{
+ "format": "myappdesigner",
+ "version": 1,
+ "id": "dmxfqvo0z065f0w",
+ "name": "Tablet reader",
+ "pages": [
+  {
+   "id": "pmxfqvo0z065hxv",
+   "name": "Reader",
+   "background": "#F5F5F5",
+   "children": [
+    {
+     "id": "mxfqvo0z0667y2",
+     "type": "FRAME",
+     "name": "Bookshelf",
+     "x": 0,
+     "y": 0,
+     "width": 1024,
+     "height": 768,
+     "visible": true,
+     "locked": false,
+     "opacity": 1,
+     "blendMode": "normal",
+     "rotation": 0,
+     "flipX": false,
+     "flipY": false,
+     "fills": [
+      {
+       "type": "solid",
+       "color": "#FBF7F1",
+       "opacity": 1,
+       "visible": true
+      }
+     ],
+     "strokes": [],
+     "strokeWeight": 1,
+     "strokeAlign": "inside",
+     "strokeDashes": [],
+     "strokeCap": "none",
+     "strokeJoin": "miter",
+     "effects": [],
+     "constraints": {
+      "h": "left",
+      "v": "top"
+     },
+     "exports": [],
+     "interactions": [],
+     "clipsContent": true,
+     "cornerRadius": 0,
+     "layoutMode": "none",
+     "itemSpacing": 10,
+     "counterAxisSpacing": 10,
+     "padding": {
+      "t": 10,
+      "r": 10,
+      "b": 10,
+      "l": 10
+     },
+     "primaryAxisAlign": "min",
+     "counterAxisAlign": "min",
+     "layoutWrap": false,
+     "layoutGrids": [],
+     "children": [
+      {
+       "id": "mxfqvo0z065iuv",
+       "type": "TEXT",
+       "name": "My books",
+       "x": 48,
+       "y": 48,
+       "width": 152,
+       "height": 44,
+       "visible": true,
+       "locked": false,
+       "opacity": 1,
+       "blendMode": "normal",
+       "rotation": 0,
+       "flipX": false,
+       "flipY": false,
+       "fills": [
+        {
+         "type": "solid",
+         "color": "#1E1E1E",
+         "opacity": 1,
+         "visible": true
+        }
+       ],
+       "strokes": [],
+       "strokeWeight": 1,
+       "strokeAlign": "inside",
+       "strokeDashes": [],
+       "strokeCap": "none",
+       "strokeJoin": "miter",
+       "effects": [],
+       "constraints": {
+        "h": "left",
+        "v": "top"
+       },
+       "exports": [],
+       "interactions": [],
+       "characters": "My books",
+       "fontFamily": "Inter",
+       "fontSize": 34,
+       "fontWeight": 800,
+       "italic": false,
+       "lineHeight": {
+        "unit": "auto",
+        "value": 0
+       },
+       "letterSpacing": {
+        "unit": "px",
+        "value": 0
+       },
+       "paragraphSpacing": 0,
+       "textAlignH": "left",
+       "textAlignV": "top",
+       "textAutoResize": "width",
+       "textDecoration": "none",
+       "textCase": "original",
+       "listStyle": "none",
+       "maxLines": 0,
+       "spans": [],
+       "bound": {
+        "fills.0": "vmxfqvo0z066vm2"
+       }
+      },
+      {
+       "id": "mxfqvo0z065omu",
+       "type": "FRAME",
+       "name": "Reading now",
+       "x": 48,
+       "y": 110,
+       "width": 928,
+       "height": 150,
+       "visible": true,
+       "locked": false,
+       "opacity": 1,
+       "blendMode": "normal",
+       "rotation": 0,
+       "flipX": false,
+       "flipY": false,
+       "fills": [
+        {
+         "type": "solid",
+         "color": "#FFFFFF",
+         "opacity": 1,
+         "visible": true
+        }
+       ],
+       "strokes": [],
+       "strokeWeight": 1,
+       "strokeAlign": "inside",
+       "strokeDashes": [],
+       "strokeCap": "none",
+       "strokeJoin": "miter",
+       "effects": [
+        {
+         "type": "dropShadow",
+         "color": "#000000",
+         "opacity": 0.12,
+         "x": 0,
+         "y": 4,
+         "blur": 16,
+         "spread": 0,
+         "visible": true
+        }
+       ],
+       "constraints": {
+        "h": "left",
+        "v": "top"
+       },
+       "exports": [],
+       "interactions": [
+        {
+         "id": "imxfqvo0z066frn",
+         "trigger": {
+          "type": "click",
+          "delay": 0,
+          "key": ""
+         },
+         "actions": [
+          {
+           "type": "navigate",
+           "destinationId": "mxfqvo0z066e6g",
+           "transition": {
+            "type": "dissolve",
+            "direction": "left",
+            "easing": "easeOut",
+            "duration": 300
+           },
+           "resetScroll": true
+          }
+         ]
+        }
+       ],
+       "clipsContent": true,
+       "cornerRadius": 18,
+       "layoutMode": "none",
+       "itemSpacing": 10,
+       "counterAxisSpacing": 10,
+       "padding": {
+        "t": 10,
+        "r": 10,
+        "b": 10,
+        "l": 10
+       },
+       "primaryAxisAlign": "min",
+       "counterAxisAlign": "min",
+       "layoutWrap": false,
+       "layoutGrids": [],
+       "children": [
+        {
+         "id": "mxfqvo0z065jb7",
+         "type": "RECTANGLE",
+         "name": "Cover",
+         "x": 20,
+         "y": 15,
+         "width": 84,
+         "height": 120,
+         "visible": true,
+         "locked": false,
+         "opacity": 1,
+         "blendMode": "normal",
+         "rotation": 0,
+         "flipX": false,
+         "flipY": false,
+         "fills": [
+          {
+           "type": "linear",
+           "angle": 150,
+           "stops": [
+            {
+             "position": 0,
+             "color": "#2F6BFF",
+             "opacity": 1
+            },
+            {
+             "position": 1,
+             "color": "#12A4B5",
+             "opacity": 1
+            }
+           ],
+           "opacity": 1,
+           "visible": true
+          }
+         ],
+         "strokes": [],
+         "strokeWeight": 1,
+         "strokeAlign": "inside",
+         "strokeDashes": [],
+         "strokeCap": "none",
+         "strokeJoin": "miter",
+         "effects": [],
+         "constraints": {
+          "h": "left",
+          "v": "top"
+         },
+         "exports": [],
+         "interactions": [],
+         "cornerRadius": 6
+        },
+        {
+         "id": "mxfqvo0z065ks0",
+         "type": "TEXT",
+         "name": "Song of the Sea",
+         "x": 128,
+         "y": 30,
+         "width": 185,
+         "height": 29,
+         "visible": true,
+         "locked": false,
+         "opacity": 1,
+         "blendMode": "normal",
+         "rotation": 0,
+         "flipX": false,
+         "flipY": false,
+         "fills": [
+          {
+           "type": "solid",
+           "color": "#1E1E1E",
+           "opacity": 1,
+           "visible": true
+          }
+         ],
+         "strokes": [],
+         "strokeWeight": 1,
+         "strokeAlign": "inside",
+         "strokeDashes": [],
+         "strokeCap": "none",
+         "strokeJoin": "miter",
+         "effects": [],
+         "constraints": {
+          "h": "left",
+          "v": "top"
+         },
+         "exports": [],
+         "interactions": [],
+         "characters": "Song of the Sea",
+         "fontFamily": "Inter",
+         "fontSize": 22,
+         "fontWeight": 700,
+         "italic": false,
+         "lineHeight": {
+          "unit": "auto",
+          "value": 0
+         },
+         "letterSpacing": {
+          "unit": "px",
+          "value": 0
+         },
+         "paragraphSpacing": 0,
+         "textAlignH": "left",
+         "textAlignV": "top",
+         "textAutoResize": "width",
+         "textDecoration": "none",
+         "textCase": "original",
+         "listStyle": "none",
+         "maxLines": 0,
+         "spans": [],
+         "bound": {
+          "fills.0": "vmxfqvo0z066vm2"
+         }
+        },
+        {
+         "id": "mxfqvo0z065l24",
+         "type": "TEXT",
+         "name": "42% · 2 h left",
+         "x": 128,
+         "y": 66,
+         "width": 118,
+         "height": 20,
+         "visible": true,
+         "locked": false,
+         "opacity": 1,
+         "blendMode": "normal",
+         "rotation": 0,
+         "flipX": false,
+         "flipY": false,
+         "fills": [
+          {
+           "type": "solid",
+           "color": "#8A8F98",
+           "opacity": 1,
+           "visible": true
+          }
+         ],
+         "strokes": [],
+         "strokeWeight": 1,
+         "strokeAlign": "inside",
+         "strokeDashes": [],
+         "strokeCap": "none",
+         "strokeJoin": "miter",
+         "effects": [],
+         "constraints": {
+          "h": "left",
+          "v": "top"
+         },
+         "exports": [],
+         "interactions": [],
+         "characters": "42% · 2 h left",
+         "fontFamily": "Inter",
+         "fontSize": 15,
+         "fontWeight": 400,
+         "italic": false,
+         "lineHeight": {
+          "unit": "auto",
+          "value": 0
+         },
+         "letterSpacing": {
+          "unit": "px",
+          "value": 0
+         },
+         "paragraphSpacing": 0,
+         "textAlignH": "left",
+         "textAlignV": "top",
+         "textAutoResize": "width",
+         "textDecoration": "none",
+         "textCase": "original",
+         "listStyle": "none",
+         "maxLines": 0,
+         "spans": [],
+         "styleIds": {
+          "fill": "smxfqvo0z066k7z"
+         }
+        },
+        {
+         "id": "mxfqvo0z065mx0",
+         "type": "RECTANGLE",
+         "name": "Track",
+         "x": 128,
+         "y": 100,
+         "width": 400,
+         "height": 6,
+         "visible": true,
+         "locked": false,
+         "opacity": 1,
+         "blendMode": "normal",
+         "rotation": 0,
+         "flipX": false,
+         "flipY": false,
+         "fills": [
+          {
+           "type": "solid",
+           "color": "#F4F5F7",
+           "opacity": 1,
+           "visible": true
+          }
+         ],
+         "strokes": [],
+         "strokeWeight": 1,
+         "strokeAlign": "inside",
+         "strokeDashes": [],
+         "strokeCap": "none",
+         "strokeJoin": "miter",
+         "effects": [],
+         "constraints": {
+          "h": "left",
+          "v": "top"
+         },
+         "exports": [],
+         "interactions": [],
+         "cornerRadius": 3
+        },
+        {
+         "id": "mxfqvo0z065ntr",
+         "type": "RECTANGLE",
+         "name": "Progress",
+         "x": 128,
+         "y": 100,
+         "width": 168,
+         "height": 6,
+         "visible": true,
+         "locked": false,
+         "opacity": 1,
+         "blendMode": "normal",
+         "rotation": 0,
+         "flipX": false,
+         "flipY": false,
+         "fills": [
+          {
+           "type": "solid",
+           "color": "#8A5A2B",
+           "opacity": 1,
+           "visible": true
+          }
+         ],
+         "strokes": [],
+         "strokeWeight": 1,
+         "strokeAlign": "inside",
+         "strokeDashes": [],
+         "strokeCap": "none",
+         "strokeJoin": "miter",
+         "effects": [],
+         "constraints": {
+          "h": "left",
+          "v": "top"
+         },
+         "exports": [],
+         "interactions": [],
+         "cornerRadius": 3,
+         "styleIds": {
+          "fill": "smxfqvo0z066hn0"
+         }
+        }
+       ],
+       "styleIds": {
+        "effect": "smxfqvo0z066pcq"
+       }
+      },
+      {
+       "id": "mxfqvo0z065rte",
+       "type": "COMPONENT",
+       "name": "Item",
+       "x": 48,
+       "y": 300,
+       "width": 140,
+       "height": 260,
+       "visible": true,
+       "locked": false,
+       "opacity": 1,
+       "blendMode": "normal",
+       "rotation": 0,
+       "flipX": false,
+       "flipY": false,
+       "fills": [],
+       "strokes": [],
+       "strokeWeight": 1,
+       "strokeAlign": "inside",
+       "strokeDashes": [],
+       "strokeCap": "none",
+       "strokeJoin": "miter",
+       "effects": [],
+       "constraints": {
+        "h": "left",
+        "v": "top"
+       },
+       "exports": [],
+       "interactions": [],
+       "clipsContent": true,
+       "cornerRadius": 0,
+       "layoutMode": "none",
+       "itemSpacing": 10,
+       "counterAxisSpacing": 10,
+       "padding": {
+        "t": 10,
+        "r": 10,
+        "b": 10,
+        "l": 10
+       },
+       "primaryAxisAlign": "min",
+       "counterAxisAlign": "min",
+       "layoutWrap": false,
+       "layoutGrids": [],
+       "children": [
+        {
+         "id": "mxfqvo0z065p92",
+         "type": "RECTANGLE",
+         "name": "Cover",
+         "x": 0,
+         "y": 0,
+         "width": 140,
+         "height": 200,
+         "visible": true,
+         "locked": false,
+         "opacity": 1,
+         "blendMode": "normal",
+         "rotation": 0,
+         "flipX": false,
+         "flipY": false,
+         "fills": [
+          {
+           "type": "linear",
+           "angle": 150,
+           "stops": [
+            {
+             "position": 0,
+             "color": "#2F6BFF",
+             "opacity": 1
+            },
+            {
+             "position": 1,
+             "color": "#FFFFFF",
+             "opacity": 1
+            }
+           ],
+           "opacity": 1,
+           "visible": true
+          }
+         ],
+         "strokes": [],
+         "strokeWeight": 1,
+         "strokeAlign": "inside",
+         "strokeDashes": [],
+         "strokeCap": "none",
+         "strokeJoin": "miter",
+         "effects": [],
+         "constraints": {
+          "h": "left",
+          "v": "top"
+         },
+         "exports": [],
+         "interactions": [],
+         "cornerRadius": 8
+        },
+        {
+         "id": "mxfqvo0z065qyc",
+         "type": "TEXT",
+         "name": "Title",
+         "x": 0,
+         "y": 212,
+         "width": 140,
+         "height": 18,
+         "visible": true,
+         "locked": false,
+         "opacity": 1,
+         "blendMode": "normal",
+         "rotation": 0,
+         "flipX": false,
+         "flipY": false,
+         "fills": [
+          {
+           "type": "solid",
+           "color": "#1E1E1E",
+           "opacity": 1,
+           "visible": true
+          }
+         ],
+         "strokes": [],
+         "strokeWeight": 1,
+         "strokeAlign": "inside",
+         "strokeDashes": [],
+         "strokeCap": "none",
+         "strokeJoin": "miter",
+         "effects": [],
+         "constraints": {
+          "h": "left",
+          "v": "top"
+         },
+         "exports": [],
+         "interactions": [],
+         "characters": "Song of the Sea",
+         "fontFamily": "Inter",
+         "fontSize": 14,
+         "fontWeight": 600,
+         "italic": false,
+         "lineHeight": {
+          "unit": "auto",
+          "value": 0
+         },
+         "letterSpacing": {
+          "unit": "px",
+          "value": 0
+         },
+         "paragraphSpacing": 0,
+         "textAlignH": "left",
+         "textAlignV": "top",
+         "textAutoResize": "height",
+         "textDecoration": "none",
+         "textCase": "original",
+         "listStyle": "none",
+         "maxLines": 0,
+         "spans": [],
+         "bound": {
+          "fills.0": "vmxfqvo0z066vm2"
+         }
+        }
+       ],
+       "description": "",
+       "propertyDefs": {}
+      },
+      {
+       "id": "mxfqvo0z0674yl",
+       "type": "INSTANCE",
+       "name": "Winter Wood",
+       "x": 204,
+       "y": 300,
+       "width": 140,
+       "height": 260,
+       "visible": true,
+       "locked": false,
+       "opacity": 1,
+       "blendMode": "normal",
+       "rotation": 0,
+       "flipX": false,
+       "flipY": false,
+       "fills": [],
+       "strokes": [],
+       "strokeWeight": 1,
+       "strokeAlign": "inside",
+       "strokeDashes": [],
+       "strokeCap": "none",
+       "strokeJoin": "miter",
+       "effects": [],
+       "constraints": {
+        "h": "left",
+        "v": "top"
+       },
+       "exports": [],
+       "interactions": [],
+       "mainId": "mxfqvo0z065rte",
+       "overrides": {
+        "mxfqvo0z065p92": {
+         "fills": [
+          {
+           "type": "linear",
+           "angle": 150,
+           "stops": [
+            {
+             "position": 0,
+             "color": "#12A4B5",
+             "opacity": 1
+            },
+            {
+             "position": 1,
+             "color": "#FFFFFF",
+             "opacity": 1
+            }
+           ],
+           "opacity": 1,
+           "visible": true
+          }
+         ]
+        },
+        "mxfqvo0z065qyc": {
+         "characters": "Winter Wood"
+        },
+        "": {
+         "name": "Winter Wood"
+        }
+       },
+       "propValues": {}
+      },
+      {
+       "id": "mxfqvo0z06754o",
+       "type": "INSTANCE",
+       "name": "The Old Map",
+       "x": 360,
+       "y": 300,
+       "width": 140,
+       "height": 260,
+       "visible": true,
+       "locked": false,
+       "opacity": 1,
+       "blendMode": "normal",
+       "rotation": 0,
+       "flipX": false,
+       "flipY": false,
+       "fills": [],
+       "strokes": [],
+       "strokeWeight": 1,
+       "strokeAlign": "inside",
+       "strokeDashes": [],
+       "strokeCap": "none",
+       "strokeJoin": "miter",
+       "effects": [],
+       "constraints": {
+        "h": "left",
+        "v": "top"
+       },
+       "exports": [],
+       "interactions": [],
+       "mainId": "mxfqvo0z065rte",
+       "overrides": {
+        "mxfqvo0z065p92": {
+         "fills": [
+          {
+           "type": "linear",
+           "angle": 150,
+           "stops": [
+            {
+             "position": 0,
+             "color": "#8A5A2B",
+             "opacity": 1
+            },
+            {
+             "position": 1,
+             "color": "#FFFFFF",
+             "opacity": 1
+            }
+           ],
+           "opacity": 1,
+           "visible": true
+          }
+         ]
+        },
+        "mxfqvo0z065qyc": {
+         "characters": "The Old Map"
+        },
+        "": {
+         "name": "The Old Map"
+        }
+       },
+       "propValues": {}
+      },
+      {
+       "id": "mxfqvo0z0676tk",
+       "type": "INSTANCE",
+       "name": "Counting Stars",
+       "x": 516,
+       "y": 300,
+       "width": 140,
+       "height": 260,
+       "visible": true,
+       "locked": false,
+       "opacity": 1,
+       "blendMode": "normal",
+       "rotation": 0,
+       "flipX": false,
+       "flipY": false,
+       "fills": [],
+       "strokes": [],
+       "strokeWeight": 1,
+       "strokeAlign": "inside",
+       "strokeDashes": [],
+       "strokeCap": "none",
+       "strokeJoin": "miter",
+       "effects": [],
+       "constraints": {
+        "h": "left",
+        "v": "top"
+       },
+       "exports": [],
+       "interactions": [],
+       "mainId": "mxfqvo0z065rte",
+       "overrides": {
+        "mxfqvo0z065p92": {
+         "fills": [
+          {
+           "type": "linear",
+           "angle": 150,
+           "stops": [
+            {
+             "position": 0,
+             "color": "#7B4DFF",
+             "opacity": 1
+            },
+            {
+             "position": 1,
+             "color": "#FFFFFF",
+             "opacity": 1
+            }
+           ],
+           "opacity": 1,
+           "visible": true
+          }
+         ]
+        },
+        "mxfqvo0z065qyc": {
+         "characters": "Counting Stars"
+        },
+        "": {
+         "name": "Counting Stars"
+        }
+       },
+       "propValues": {}
+      },
+      {
+       "id": "mxfqvo0z0677x0",
+       "type": "INSTANCE",
+       "name": "A Small Garden",
+       "x": 672,
+       "y": 300,
+       "width": 140,
+       "height": 260,
+       "visible": true,
+       "locked": false,
+       "opacity": 1,
+       "blendMode": "normal",
+       "rotation": 0,
+       "flipX": false,
+       "flipY": false,
+       "fills": [],
+       "strokes": [],
+       "strokeWeight": 1,
+       "strokeAlign": "inside",
+       "strokeDashes": [],
+       "strokeCap": "none",
+       "strokeJoin": "miter",
+       "effects": [],
+       "constraints": {
+        "h": "left",
+        "v": "top"
+       },
+       "exports": [],
+       "interactions": [],
+       "mainId": "mxfqvo0z065rte",
+       "overrides": {
+        "mxfqvo0z065p92": {
+         "fills": [
+          {
+           "type": "linear",
+           "angle": 150,
+           "stops": [
+            {
+             "position": 0,
+             "color": "#1FAA6B",
+             "opacity": 1
+            },
+            {
+             "position": 1,
+             "color": "#FFFFFF",
+             "opacity": 1
+            }
+           ],
+           "opacity": 1,
+           "visible": true
+          }
+         ]
+        },
+        "mxfqvo0z065qyc": {
+         "characters": "A Small Garden"
+        },
+        "": {
+         "name": "A Small Garden"
+        }
+       },
+       "propValues": {}
+      },
+      {
+       "id": "mxfqvo0z0678hw",
+       "type": "INSTANCE",
+       "name": "The Red Lighthouse",
+       "x": 828,
+       "y": 300,
+       "width": 140,
+       "height": 260,
+       "visible": true,
+       "locked": false,
+       "opacity": 1,
+       "blendMode": "normal",
+       "rotation": 0,
+       "flipX": false,
+       "flipY": false,
+       "fills": [],
+       "strokes": [],
+       "strokeWeight": 1,
+       "strokeAlign": "inside",
+       "strokeDashes": [],
+       "strokeCap": "none",
+       "strokeJoin": "miter",
+       "effects": [],
+       "constraints": {
+        "h": "left",
+        "v": "top"
+       },
+       "exports": [],
+       "interactions": [],
+       "mainId": "mxfqvo0z065rte",
+       "overrides": {
+        "mxfqvo0z065p92": {
+         "fills": [
+          {
+           "type": "linear",
+           "angle": 150,
+           "stops": [
+            {
+             "position": 0,
+             "color": "#E5484D",
+             "opacity": 1
+            },
+            {
+             "position": 1,
+             "color": "#FFFFFF",
+             "opacity": 1
+            }
+           ],
+           "opacity": 1,
+           "visible": true
+          }
+         ]
+        },
+        "mxfqvo0z065qyc": {
+         "characters": "The Red Lighthouse"
+        },
+        "": {
+         "name": "The Red Lighthouse"
+        }
+       },
+       "propValues": {}
+      }
+     ]
+    },
+    {
+     "id": "mxfqvo0z066e6g",
+     "type": "FRAME",
+     "name": "Reading",
+     "x": 1104,
+     "y": 0,
+     "width": 1024,
+     "height": 768,
+     "visible": true,
+     "locked": false,
+     "opacity": 1,
+     "blendMode": "normal",
+     "rotation": 0,
+     "flipX": false,
+     "flipY": false,
+     "fills": [
+      {
+       "type": "solid",
+       "color": "#FBF7F1",
+       "opacity": 1,
+       "visible": true
+      }
+     ],
+     "strokes": [],
+     "strokeWeight": 1,
+     "strokeAlign": "inside",
+     "strokeDashes": [],
+     "strokeCap": "none",
+     "strokeJoin": "miter",
+     "effects": [],
+     "constraints": {
+      "h": "left",
+      "v": "top"
+     },
+     "exports": [],
+     "interactions": [],
+     "clipsContent": true,
+     "cornerRadius": 0,
+     "layoutMode": "none",
+     "itemSpacing": 10,
+     "counterAxisSpacing": 10,
+     "padding": {
+      "t": 10,
+      "r": 10,
+      "b": 10,
+      "l": 10
+     },
+     "primaryAxisAlign": "min",
+     "counterAxisAlign": "min",
+     "layoutWrap": false,
+     "layoutGrids": [],
+     "children": [
+      {
+       "id": "mxfqvo0z0668vs",
+       "type": "TEXT",
+       "name": "Back",
+       "x": 32,
+       "y": 28,
+       "width": 76,
+       "height": 20,
+       "visible": true,
+       "locked": false,
+       "opacity": 1,
+       "blendMode": "normal",
+       "rotation": 0,
+       "flipX": false,
+       "flipY": false,
+       "fills": [
+        {
+         "type": "solid",
+         "color": "#8A5A2B",
+         "opacity": 1,
+         "visible": true
+        }
+       ],
+       "strokes": [],
+       "strokeWeight": 1,
+       "strokeAlign": "inside",
+       "strokeDashes": [],
+       "strokeCap": "none",
+       "strokeJoin": "miter",
+       "effects": [],
+       "constraints": {
+        "h": "left",
+        "v": "top"
+       },
+       "exports": [],
+       "interactions": [
+        {
+         "id": "imxfqvo0z0669b6",
+         "trigger": {
+          "type": "click",
+          "delay": 0,
+          "key": ""
+         },
+         "actions": [
+          {
+           "type": "back",
+           "destinationId": null,
+           "transition": {
+            "type": "smartAnimate",
+            "direction": "right",
+            "easing": "easeOut",
+            "duration": 300
+           },
+           "resetScroll": true
+          }
+         ]
+        }
+       ],
+       "characters": "‹ Library",
+       "fontFamily": "Inter",
+       "fontSize": 15,
+       "fontWeight": 400,
+       "italic": false,
+       "lineHeight": {
+        "unit": "auto",
+        "value": 0
+       },
+       "letterSpacing": {
+        "unit": "px",
+        "value": 0
+       },
+       "paragraphSpacing": 0,
+       "textAlignH": "left",
+       "textAlignV": "top",
+       "textAutoResize": "width",
+       "textDecoration": "none",
+       "textCase": "original",
+       "listStyle": "none",
+       "maxLines": 0,
+       "spans": []
+      },
+      {
+       "id": "mxfqvo0z066aay",
+       "type": "TEXT",
+       "name": "Chapter 1 · The harbour town",
+       "x": 0,
+       "y": 90,
+       "width": 1024,
+       "height": 20,
+       "visible": true,
+       "locked": false,
+       "opacity": 1,
+       "blendMode": "normal",
+       "rotation": 0,
+       "flipX": false,
+       "flipY": false,
+       "fills": [
+        {
+         "type": "solid",
+         "color": "#8A8F98",
+         "opacity": 1,
+         "visible": true
+        }
+       ],
+       "strokes": [],
+       "strokeWeight": 1,
+       "strokeAlign": "inside",
+       "strokeDashes": [],
+       "strokeCap": "none",
+       "strokeJoin": "miter",
+       "effects": [],
+       "constraints": {
+        "h": "left",
+        "v": "top"
+       },
+       "exports": [],
+       "interactions": [],
+       "characters": "Chapter 1 · The harbour town",
+       "fontFamily": "Inter",
+       "fontSize": 15,
+       "fontWeight": 400,
+       "italic": false,
+       "lineHeight": {
+        "unit": "auto",
+        "value": 0
+       },
+       "letterSpacing": {
+        "unit": "px",
+        "value": 0
+       },
+       "paragraphSpacing": 0,
+       "textAlignH": "center",
+       "textAlignV": "top",
+       "textAutoResize": "height",
+       "textDecoration": "none",
+       "textCase": "original",
+       "listStyle": "none",
+       "maxLines": 0,
+       "spans": [],
+       "styleIds": {
+        "fill": "smxfqvo0z066k7z"
+       }
+      },
+      {
+       "id": "mxfqvo0z066bbx",
+       "type": "TEXT",
+       "name": "Every morning the fog covered the town. ",
+       "x": 112,
+       "y": 150,
+       "width": 360,
+       "height": 29,
+       "visible": true,
+       "locked": false,
+       "opacity": 1,
+       "blendMode": "normal",
+       "rotation": 0,
+       "flipX": false,
+       "flipY": false,
+       "fills": [
+        {
+         "type": "solid",
+         "color": "#1E1E1E",
+         "opacity": 1,
+         "visible": true
+        }
+       ],
+       "strokes": [],
+       "strokeWeight": 1,
+       "strokeAlign": "inside",
+       "strokeDashes": [],
+       "strokeCap": "none",
+       "strokeJoin": "miter",
+       "effects": [],
+       "constraints": {
+        "h": "left",
+        "v": "top"
+       },
+       "exports": [],
+       "interactions": [],
+       "characters": "Every morning the fog covered the town. People followed the lighthouse down to the harbour, and the children ran down the wet stone steps. That morning, the sea was unusually quiet.",
+       "fontFamily": "Georgia",
+       "fontSize": 22,
+       "fontWeight": 400,
+       "italic": false,
+       "lineHeight": {
+        "unit": "percent",
+        "value": 180
+       },
+       "letterSpacing": {
+        "unit": "px",
+        "value": 0
+       },
+       "paragraphSpacing": 0,
+       "textAlignH": "left",
+       "textAlignV": "top",
+       "textAutoResize": "height",
+       "textDecoration": "none",
+       "textCase": "original",
+       "listStyle": "none",
+       "maxLines": 0,
+       "spans": [],
+       "bound": {
+        "fills.0": "vmxfqvo0z066vm2"
+       }
+      },
+      {
+       "id": "mxfqvo0z066co9",
+       "type": "TEXT",
+       "name": "Grandmother sat at the window and unfold",
+       "x": 552,
+       "y": 150,
+       "width": 360,
+       "height": 29,
+       "visible": true,
+       "locked": false,
+       "opacity": 1,
+       "blendMode": "normal",
+       "rotation": 0,
+       "flipX": false,
+       "flipY": false,
+       "fills": [
+        {
+         "type": "solid",
+         "color": "#1E1E1E",
+         "opacity": 1,
+         "visible": true
+        }
+       ],
+       "strokes": [],
+       "strokeWeight": 1,
+       "strokeAlign": "inside",
+       "strokeDashes": [],
+       "strokeCap": "none",
+       "strokeJoin": "miter",
+       "effects": [],
+       "constraints": {
+        "h": "left",
+        "v": "top"
+       },
+       "exports": [],
+       "interactions": [],
+       "characters": "Grandmother sat at the window and unfolded an old map. In one corner was an island nobody had ever visited.",
+       "fontFamily": "Georgia",
+       "fontSize": 22,
+       "fontWeight": 400,
+       "italic": false,
+       "lineHeight": {
+        "unit": "percent",
+        "value": 180
+       },
+       "letterSpacing": {
+        "unit": "px",
+        "value": 0
+       },
+       "paragraphSpacing": 0,
+       "textAlignH": "left",
+       "textAlignV": "top",
+       "textAutoResize": "height",
+       "textDecoration": "none",
+       "textCase": "original",
+       "listStyle": "none",
+       "maxLines": 0,
+       "spans": [],
+       "bound": {
+        "fills.0": "vmxfqvo0z066vm2"
+       }
+      },
+      {
+       "id": "mxfqvo0z066d4r",
+       "type": "TEXT",
+       "name": "12 / 284",
+       "x": 0,
+       "y": 720,
+       "width": 1024,
+       "height": 17,
+       "visible": true,
+       "locked": false,
+       "opacity": 1,
+       "blendMode": "normal",
+       "rotation": 0,
+       "flipX": false,
+       "flipY": false,
+       "fills": [
+        {
+         "type": "solid",
+         "color": "#8A8F98",
+         "opacity": 1,
+         "visible": true
+        }
+       ],
+       "strokes": [],
+       "strokeWeight": 1,
+       "strokeAlign": "inside",
+       "strokeDashes": [],
+       "strokeCap": "none",
+       "strokeJoin": "miter",
+       "effects": [],
+       "constraints": {
+        "h": "left",
+        "v": "top"
+       },
+       "exports": [],
+       "interactions": [],
+       "characters": "12 / 284",
+       "fontFamily": "Inter",
+       "fontSize": 13,
+       "fontWeight": 400,
+       "italic": false,
+       "lineHeight": {
+        "unit": "auto",
+        "value": 0
+       },
+       "letterSpacing": {
+        "unit": "px",
+        "value": 0
+       },
+       "paragraphSpacing": 0,
+       "textAlignH": "center",
+       "textAlignV": "top",
+       "textAutoResize": "height",
+       "textDecoration": "none",
+       "textCase": "original",
+       "listStyle": "none",
+       "maxLines": 0,
+       "spans": [],
+       "styleIds": {
+        "fill": "smxfqvo0z066k7z"
+       }
+      }
+     ]
+    }
+   ],
+   "flows": [
+    {
+     "id": "fmxfqvo0z066g9t",
+     "name": "Read",
+     "startId": "mxfqvo0z0667y2",
+     "description": ""
+    }
+   ],
+   "guides": [],
+   "prototype": {
+    "device": "none",
+    "background": "#1E1E1E"
+   }
+  }
+ ],
+ "images": {},
+ "styles": {
+  "smxfqvo0z066hn0": {
+   "id": "smxfqvo0z066hn0",
+   "type": "paint",
+   "name": "Brand/Primary",
+   "description": "",
+   "value": [
+    {
+     "type": "solid",
+     "color": "#8A5A2B",
+     "opacity": 1,
+     "visible": true
+    }
+   ]
+  },
+  "smxfqvo0z066izl": {
+   "id": "smxfqvo0z066izl",
+   "type": "paint",
+   "name": "Brand/Accent",
+   "description": "",
+   "value": [
+    {
+     "type": "solid",
+     "color": "#FF7A45",
+     "opacity": 1,
+     "visible": true
+    }
+   ]
+  },
+  "smxfqvo0z066jf2": {
+   "id": "smxfqvo0z066jf2",
+   "type": "paint",
+   "name": "Text/Primary",
+   "description": "",
+   "value": [
+    {
+     "type": "solid",
+     "color": "#1E1E1E",
+     "opacity": 1,
+     "visible": true
+    }
+   ]
+  },
+  "smxfqvo0z066k7z": {
+   "id": "smxfqvo0z066k7z",
+   "type": "paint",
+   "name": "Text/Secondary",
+   "description": "",
+   "value": [
+    {
+     "type": "solid",
+     "color": "#8A8F98",
+     "opacity": 1,
+     "visible": true
+    }
+   ]
+  },
+  "smxfqvo0z066lgb": {
+   "id": "smxfqvo0z066lgb",
+   "type": "paint",
+   "name": "Surface/Background",
+   "description": "",
+   "value": [
+    {
+     "type": "solid",
+     "color": "#FFFFFF",
+     "opacity": 1,
+     "visible": true
+    }
+   ]
+  },
+  "smxfqvo0z066mze": {
+   "id": "smxfqvo0z066mze",
+   "type": "text",
+   "name": "Heading/H1",
+   "description": "",
+   "value": {
+    "fontFamily": "Inter",
+    "fontSize": 40,
+    "fontWeight": 700,
+    "italic": false,
+    "lineHeight": {
+     "unit": "percent",
+     "value": 120
+    },
+    "letterSpacing": {
+     "unit": "percent",
+     "value": -2
+    },
+    "paragraphSpacing": 0,
+    "textCase": "original",
+    "textDecoration": "none"
+   }
+  },
+  "smxfqvo0z066npc": {
+   "id": "smxfqvo0z066npc",
+   "type": "text",
+   "name": "Heading/H2",
+   "description": "",
+   "value": {
+    "fontFamily": "Inter",
+    "fontSize": 24,
+    "fontWeight": 700,
+    "italic": false,
+    "lineHeight": {
+     "unit": "percent",
+     "value": 130
+    },
+    "letterSpacing": {
+     "unit": "px",
+     "value": 0
+    },
+    "paragraphSpacing": 0,
+    "textCase": "original",
+    "textDecoration": "none"
+   }
+  },
+  "smxfqvo0z066o0z": {
+   "id": "smxfqvo0z066o0z",
+   "type": "text",
+   "name": "Body/Regular",
+   "description": "",
+   "value": {
+    "fontFamily": "Inter",
+    "fontSize": 16,
+    "fontWeight": 400,
+    "italic": false,
+    "lineHeight": {
+     "unit": "percent",
+     "value": 150
+    },
+    "letterSpacing": {
+     "unit": "px",
+     "value": 0
+    },
+    "paragraphSpacing": 0,
+    "textCase": "original",
+    "textDecoration": "none"
+   }
+  },
+  "smxfqvo0z066pcq": {
+   "id": "smxfqvo0z066pcq",
+   "type": "effect",
+   "name": "Shadow/Card",
+   "description": "",
+   "value": [
+    {
+     "type": "dropShadow",
+     "color": "#000000",
+     "opacity": 0.12,
+     "x": 0,
+     "y": 4,
+     "blur": 16,
+     "spread": 0,
+     "visible": true
+    }
+   ]
+  },
+  "smxfqvo0z066qar": {
+   "id": "smxfqvo0z066qar",
+   "type": "grid",
+   "name": "Grid/12 columns",
+   "description": "",
+   "value": [
+    {
+     "pattern": "columns",
+     "count": 12,
+     "gutter": 24,
+     "margin": 80,
+     "align": "stretch",
+     "color": "#FF000019",
+     "visible": true
+    }
+   ]
+  }
+ },
+ "variables": {
+  "collections": [
+   {
+    "id": "cmxfqvo0z066tdh",
+    "name": "Theme",
+    "modes": [
+     {
+      "id": "mmxfqvo0z066r85",
+      "name": "Light"
+     },
+     {
+      "id": "mmxfqvo0z066sa4",
+      "name": "Dark"
+     }
+    ],
+    "defaultModeId": "mmxfqvo0z066r85"
+   },
+   {
+    "id": "cmxfqvo0z0671qu",
+    "name": "Spacing",
+    "modes": [
+     {
+      "id": "mmxfqvo0z066zo5",
+      "name": "Mobile"
+     },
+     {
+      "id": "mmxfqvo0z0670s1",
+      "name": "Desktop"
+     }
+    ],
+    "defaultModeId": "mmxfqvo0z066zo5"
+   }
+  ],
+  "vars": {
+   "vmxfqvo0z066u4s": {
+    "id": "vmxfqvo0z066u4s",
+    "name": "color/background",
+    "collectionId": "cmxfqvo0z066tdh",
+    "type": "color",
+    "description": "",
+    "values": {
+     "mmxfqvo0z066r85": "#FFFFFF",
+     "mmxfqvo0z066sa4": "#121212"
+    }
+   },
+   "vmxfqvo0z066vm2": {
+    "id": "vmxfqvo0z066vm2",
+    "name": "color/foreground",
+    "collectionId": "cmxfqvo0z066tdh",
+    "type": "color",
+    "description": "",
+    "values": {
+     "mmxfqvo0z066r85": "#1E1E1E",
+     "mmxfqvo0z066sa4": "#F2F2F2"
+    }
+   },
+   "vmxfqvo0z066wbs": {
+    "id": "vmxfqvo0z066wbs",
+    "name": "color/primary",
+    "collectionId": "cmxfqvo0z066tdh",
+    "type": "color",
+    "description": "",
+    "values": {
+     "mmxfqvo0z066r85": "#8A5A2B",
+     "mmxfqvo0z066sa4": "#8A5A2B"
+    }
+   },
+   "vmxfqvo0z066x8n": {
+    "id": "vmxfqvo0z066x8n",
+    "name": "radius/card",
+    "collectionId": "cmxfqvo0z066tdh",
+    "type": "number",
+    "description": "",
+    "values": {
+     "mmxfqvo0z066r85": 16,
+     "mmxfqvo0z066sa4": 16
+    }
+   },
+   "vmxfqvo0z066y4w": {
+    "id": "vmxfqvo0z066y4w",
+    "name": "spacing/medium",
+    "collectionId": "cmxfqvo0z066tdh",
+    "type": "number",
+    "description": "",
+    "values": {
+     "mmxfqvo0z066r85": 16,
+     "mmxfqvo0z066sa4": 16
+    }
+   },
+   "vmxfqvo0z0672r3": {
+    "id": "vmxfqvo0z0672r3",
+    "name": "space/page",
+    "collectionId": "cmxfqvo0z0671qu",
+    "type": "number",
+    "description": "",
+    "values": {
+     "mmxfqvo0z066zo5": 16,
+     "mmxfqvo0z0670s1": 80
+    }
+   }
+  }
+ },
+ "comments": [],
+ "versions": [],
+ "libraries": [],
+ "meta": {
+  "created": "2026-12-09T06:26:07.331Z",
+  "modified": "2026-12-09T06:26:07.331Z"
+ }
+}

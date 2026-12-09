@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="generator" content="MyAppDesigner cargo xtask docs" />
+<title>MyAppDesigner tutorial</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #f7f8fa; --surface: #ffffff; --text: #1d2330; --muted: #5d6677; --border: #dde2ea;
+  --accent: #2f6fde; --accent-soft: #e8f0fe; --code-bg: #f1f3f7; --row-alt: #f8fafc; --shadow: 0 1px 3px rgba(20, 30, 50, .08);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #14171d; --surface: #1b1f27; --text: #e3e7ee; --muted: #9aa4b5; --border: #2e3440;
+    --accent: #6ea8ff; --accent-soft: #1f2b40; --code-bg: #242a35; --row-alt: #1f242d; --shadow: 0 1px 3px rgba(0, 0, 0, .4);
+  }
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0; background: var(--bg); color: var(--text); line-height: 1.7; font-size: 16px;
+  font-family: "Pretendard", "Segoe UI", "Malgun Gothic", "맑은 고딕", "Apple SD Gothic Neo", "Noto Sans KR", "Noto Sans CJK KR", system-ui, sans-serif;
+  word-break: keep-all; overflow-wrap: anywhere;
+}
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+.topbar {
+  position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 12px; padding: 10px 24px;
+  background: var(--surface); border-bottom: 1px solid var(--border); box-shadow: var(--shadow);
+}
+.topbar .brand { font-weight: 700; color: var(--text); }
+.topbar .grow { flex: 1; }
+.topbar .lang { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--border); border-radius: 999px; padding: 2px 12px; font-size: 14px; }
+.topbar .lang .flag { width: 20px; height: 13px; border-radius: 2px; box-shadow: 0 0 0 1px var(--border); }
+.layout { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 32px; max-width: 1320px; margin: 0 auto; padding: 24px; }
+nav.toc { position: sticky; top: 64px; align-self: start; max-height: calc(100vh - 88px); overflow: auto; font-size: 14px; padding: 12px 8px 12px 0; }
+nav.toc .toc-title { font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; font-size: 12px; margin: 0 0 8px 10px; }
+nav.toc ul { list-style: none; margin: 0; padding: 0; }
+nav.toc li a { display: block; padding: 3px 10px; border-left: 2px solid transparent; color: var(--text); border-radius: 0 6px 6px 0; }
+nav.toc li a:hover { background: var(--accent-soft); text-decoration: none; }
+nav.toc li.h3 a { padding-left: 24px; color: var(--muted); font-size: 13px; }
+main { min-width: 0; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 32px 44px 48px; box-shadow: var(--shadow); }
+h1, h2, h3, h4 { line-height: 1.3; scroll-margin-top: 72px; }
+h1 { font-size: 2em; margin: 0 0 .6em; }
+h2 { font-size: 1.5em; margin: 2em 0 .6em; padding-bottom: .3em; border-bottom: 1px solid var(--border); }
+h3 { font-size: 1.2em; margin: 1.6em 0 .5em; }
+h4 { font-size: 1.05em; margin: 1.4em 0 .4em; }
+.anchor { opacity: 0; margin-left: 6px; font-weight: 400; color: var(--muted); }
+h2:hover .anchor, h3:hover .anchor { opacity: 1; }
+img { max-width: 100%; height: auto; border: 1px solid var(--border); border-radius: 8px; box-shadow: var(--shadow); display: block; margin: 12px 0; }
+.table-wrap { overflow-x: auto; margin: 14px 0; }
+table { border-collapse: collapse; width: 100%; font-size: 15px; }
+th, td { border: 1px solid var(--border); padding: 7px 11px; text-align: left; vertical-align: top; }
+th { background: var(--accent-soft); font-weight: 600; }
+tbody tr:nth-child(even) td { background: var(--row-alt); }
+code { font-family: "Cascadia Code", Consolas, "D2Coding", "Courier New", monospace; font-size: .9em; background: var(--code-bg); border-radius: 4px; padding: 1px 5px; }
+pre { background: var(--code-bg); border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; overflow-x: auto; line-height: 1.5; }
+pre code { background: none; padding: 0; font-size: 14px; }
+blockquote { margin: 14px 0; padding: 8px 16px; border-left: 4px solid var(--accent); background: var(--accent-soft); border-radius: 0 8px 8px 0; color: var(--text); }
+blockquote p { margin: 6px 0; }
+hr { border: 0; border-top: 1px solid var(--border); margin: 28px 0; }
+ul, ol { padding-left: 1.6em; }
+li { margin: 3px 0; }
+li > ul, li > ol { margin: 4px 0; }
+footer { color: var(--muted); font-size: 13px; text-align: center; padding: 24px; }
+@media (max-width: 900px) {
+  .layout { grid-template-columns: 1fr; padding: 12px; gap: 12px; }
+  nav.toc { position: static; max-height: none; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 12px; }
+  main { padding: 20px 18px 32px; border-radius: 10px; }
+  .topbar { padding: 10px 14px; }
+}
+@media print {
+  .topbar, nav.toc { display: none; }
+  .layout { display: block; padding: 0; }
+  main { border: 0; box-shadow: none; padding: 0; }
+}
+</style>
+</head>
+<body>
+<header class="topbar"><span class="brand">MyAppDesigner <small>v1.0.0</small></span><span class="grow"></span><a class="lang" href="Tutorial.html" hreflang="ko"><svg class="flag" viewBox="-36 -24 72 48" aria-hidden="true">
+  <rect x="-36" y="-24" width="72" height="48" fill="#fff"/>
+  <g transform="rotate(-56.31)">
+    <g id="flag-kr-bars"><path id="flag-kr-bar" d="M-6-25H6M-6-22H6M-6-19H6" stroke="#000" stroke-width="2"/><use href="#flag-kr-bar" y="44"/></g>
+    <path d="M0 17v10" stroke="#fff"/>
+    <circle r="12" fill="#cd2e3a"/>
+    <path d="M0-12A6 6 0 0 0 0 0a6 6 0 0 1 0 12 12 12 0 0 1 0-24z" fill="#0047a0"/>
+  </g>
+  <g transform="rotate(-123.69)">
+    <use href="#flag-kr-bars"/>
+    <path d="M0-23.5v3M0 17v3.5M0 23.5v3" stroke="#fff"/>
+  </g>
+</svg><span>한국어</span></a></header>
+<div class="layout">
+<nav class="toc" aria-label="Contents"><p class="toc-title">Contents</p><ul><li class="h2"><a href="#running-the-tutorial">Running the tutorial</a></li><li class="h2"><a href="#contents">Contents</a></li><li class="h2"><a href="#1-getting-started">1. Getting started</a></li><li class="h3"><a href="#1-welcome-to-myappdesigner">1. Welcome to MyAppDesigner</a></li><li class="h3"><a href="#2-the-start-page">2. The start page</a></li><li class="h3"><a href="#3-templates">3. Templates</a></li><li class="h3"><a href="#4-sample-designs">4. Sample designs</a></li><li class="h3"><a href="#5-a-moving-background">5. A moving background</a></li><li class="h2"><a href="#2-the-canvas">2. The canvas</a></li><li class="h3"><a href="#6-a-design-file">6. A design file</a></li><li class="h3"><a href="#7-pages">7. Pages</a></li><li class="h3"><a href="#8-layers">8. Layers</a></li><li class="h3"><a href="#9-selecting">9. Selecting</a></li><li class="h3"><a href="#10-zoom">10. Zoom</a></li><li class="h3"><a href="#11-rulers-grids-and-guides">11. Rulers, grids and guides</a></li><li class="h2"><a href="#3-drawing">3. Drawing</a></li><li class="h3"><a href="#12-the-toolbar">12. The toolbar</a></li><li class="h3"><a href="#13-shapes">13. Shapes</a></li><li class="h3"><a href="#14-drawing-a-shape">14. Drawing a shape</a></li><li class="h3"><a href="#15-text">15. Text</a></li><li class="h3"><a href="#16-pen-and-pencil">16. Pen and pencil</a></li><li class="h3"><a href="#17-boolean-operations">17. Boolean operations</a></li><li class="h2"><a href="#4-design-properties">4. Design properties</a></li><li class="h3"><a href="#18-fill-and-stroke">18. Fill and stroke</a></li><li class="h3"><a href="#19-effects">19. Effects</a></li><li class="h3"><a href="#20-typography">20. Typography</a></li><li class="h3"><a href="#21-styles">21. Styles</a></li><li class="h3"><a href="#22-variables">22. Variables</a></li><li class="h2"><a href="#5-layout">5. Layout</a></li><li class="h3"><a href="#23-auto-layout">23. Auto layout</a></li><li class="h3"><a href="#24-constraints">24. Constraints</a></li><li class="h3"><a href="#25-align-and-distribute">25. Align and distribute</a></li><li class="h2"><a href="#6-components">6. Components</a></li><li class="h3"><a href="#26-components">26. Components</a></li><li class="h3"><a href="#27-assets">27. Assets</a></li><li class="h3"><a href="#28-instances-and-variants">28. Instances and variants</a></li><li class="h2"><a href="#7-prototyping">7. Prototyping</a></li><li class="h3"><a href="#29-prototype">29. Prototype</a></li><li class="h3"><a href="#30-presenting">30. Presenting</a></li><li class="h3"><a href="#31-flows">31. Flows</a></li><li class="h2"><a href="#8-files-and-export">8. Files and export</a></li><li class="h3"><a href="#32-the-file-menu">32. The File menu</a></li><li class="h3"><a href="#33-design-files">33. Design files</a></li><li class="h3"><a href="#34-export">34. Export</a></li><li class="h3"><a href="#35-printing">35. Printing</a></li><li class="h2"><a href="#9-customizing">9. Customizing</a></li><li class="h3"><a href="#36-themes">36. Themes</a></li><li class="h3"><a href="#37-settings">37. Settings</a></li><li class="h3"><a href="#38-language">38. Language</a></li><li class="h2"><a href="#10-help">10. Help</a></li><li class="h3"><a href="#39-keyboard-shortcuts">39. Keyboard shortcuts</a></li><li class="h3"><a href="#40-about">40. About</a></li><li class="h3"><a href="#41-the-user-guide">41. The user guide</a></li><li class="h3"><a href="#42-you-are-ready">42. You are ready</a></li></ul></nav>
+<main>
+<h1 id="myappdesigner-tutorial">MyAppDesigner tutorial</h1>
+<p>This document follows the in-app <strong>Tutorial</strong> step by step, with a screenshot of each step taken from the real app (<code>cargo xtask tutorial docs</code> makes them again).</p>
+<h2 id="running-the-tutorial">Running the tutorial <a class="anchor" href="#running-the-tutorial" aria-hidden="true">#</a></h2>
+<ul><li><strong>Start page › Start tutorial</strong>, the <strong>Tutorial</strong> toolbar button, <strong>Help › Tutorial</strong> or <strong>F11</strong>.</li><li>In the card: <strong>Next / Previous</strong> one step at a time, <strong>Auto play</strong> to the end, the chapter list to jump to a chapter, <strong>✕</strong> or <strong>Esc</strong> to stop at any time.</li><li>The tutorial works only in its own sample tab. Your open drawings are not changed, and the theme, language and view settings it changes are put back when it ends.</li><li>A recording of the whole tour: <strong>Start page › Tutorial video</strong> or <strong>Help › Tutorial video</strong> plays it in its own window (chapter marks, speed, full screen). The file is <code>docs/video/MyAppDesigner-Tutorial.mp4</code>, made with <code>cargo xtask tutorial video</code>.</li></ul>
+<h2 id="contents">Contents <a class="anchor" href="#contents" aria-hidden="true">#</a></h2>
+<ol><li><a href="#1-getting-started">Getting started</a></li><li><a href="#2-the-canvas">The canvas</a></li><li><a href="#3-drawing">Drawing</a></li><li><a href="#4-design-properties">Design properties</a></li><li><a href="#5-layout">Layout</a></li><li><a href="#6-components">Components</a></li><li><a href="#7-prototyping">Prototyping</a></li><li><a href="#8-files-and-export">Files and export</a></li><li><a href="#9-customizing">Customizing</a></li><li><a href="#10-help">Help</a></li></ol>
+<h2 id="1-getting-started">1. Getting started <a class="anchor" href="#1-getting-started" aria-hidden="true">#</a></h2>
+<h3 id="1-welcome-to-myappdesigner">1. Welcome to MyAppDesigner <a class="anchor" href="#1-welcome-to-myappdesigner" aria-hidden="true">#</a></h3>
+<p>Design screens for apps and websites, turn them into clickable prototypes and hand them to developers — on Windows, macOS, Linux and in the browser. This tour shows each part in turn; use Next or the arrow keys.</p>
+<p><img src="tutorial/images/01-welcome.jpg" alt="Welcome to MyAppDesigner" loading="lazy" /></p>
+<h3 id="2-the-start-page">2. The start page <a class="anchor" href="#2-the-start-page" aria-hidden="true">#</a></h3>
+<p>The house button brings back this start page at any time. Your open designs stay open in their tabs.</p>
+<p><img src="tutorial/images/02-home.jpg" alt="The start page" loading="lazy" /></p>
+<h3 id="3-templates">3. Templates <a class="anchor" href="#3-templates" aria-hidden="true">#</a></h3>
+<p>Start from a template: a mobile app, a website, a dashboard, a design system and more. Each one opens as a new, untitled design.</p>
+<p><img src="tutorial/images/03-templates.jpg" alt="Templates" loading="lazy" /></p>
+<h3 id="4-sample-designs">4. Sample designs <a class="anchor" href="#4-sample-designs" aria-hidden="true">#</a></h3>
+<p>Finished sample designs with components, styles, variables and prototype links — open one to see how it is built.</p>
+<p><img src="tutorial/images/04-samples.jpg" alt="Sample designs" loading="lazy" /></p>
+<h3 id="5-a-moving-background">5. A moving background <a class="anchor" href="#5-a-moving-background" aria-hidden="true">#</a></h3>
+<p>Choose one of 24 animated backgrounds, a picture of your own, or none. The dice picks one at random.</p>
+<p><img src="tutorial/images/05-background.jpg" alt="A moving background" loading="lazy" /></p>
+<h2 id="2-the-canvas">2. The canvas <a class="anchor" href="#2-the-canvas" aria-hidden="true">#</a></h2>
+<h3 id="6-a-design-file">6. A design file <a class="anchor" href="#6-a-design-file" aria-hidden="true">#</a></h3>
+<p>This is a sample design. Frames are the screens; everything inside them is a layer. Scroll to pan, Ctrl+scroll to zoom, hold Space and drag to move around.</p>
+<p><img src="tutorial/images/06-sample.jpg" alt="A design file" loading="lazy" /></p>
+<h3 id="7-pages">7. Pages <a class="anchor" href="#7-pages" aria-hidden="true">#</a></h3>
+<p>A file can have many pages — for example one for screens, one for components and one for explorations. Right-click a page to rename, duplicate or delete it.</p>
+<p><img src="tutorial/images/07-pages.jpg" alt="Pages" loading="lazy" /></p>
+<h3 id="8-layers">8. Layers <a class="anchor" href="#8-layers" aria-hidden="true">#</a></h3>
+<p>Every frame, group, shape and text is listed here, top to bottom as they are stacked. Drag rows to reorder or nest them; use the lock and eye buttons on the right.</p>
+<p><img src="tutorial/images/08-layers.jpg" alt="Layers" loading="lazy" /></p>
+<h3 id="9-selecting">9. Selecting <a class="anchor" href="#9-selecting" aria-hidden="true">#</a></h3>
+<p>Click a layer to select it; double-click to go inside a group or frame. Shift adds to the selection and dragging on empty canvas draws a selection box. The Design panel shows what is selected.</p>
+<p><img src="tutorial/images/09-select.jpg" alt="Selecting" loading="lazy" /></p>
+<h3 id="10-zoom">10. Zoom <a class="anchor" href="#10-zoom" aria-hidden="true">#</a></h3>
+<p>Zoom in and out with − and +, type a percentage, or press Shift+1 to fit everything and Shift+2 to fit the selection.</p>
+<p><img src="tutorial/images/10-zoom.jpg" alt="Zoom" loading="lazy" /></p>
+<h3 id="11-rulers-grids-and-guides">11. Rulers, grids and guides <a class="anchor" href="#11-rulers-grids-and-guides" aria-hidden="true">#</a></h3>
+<p>Rulers (Shift+R) show coordinates; drag from a ruler to add a guide. Layout grids (Ctrl+Shift+4) show the columns of a frame, and the pixel grid appears when you zoom in far.</p>
+<p><img src="tutorial/images/11-rulers.jpg" alt="Rulers, grids and guides" loading="lazy" /></p>
+<h2 id="3-drawing">3. Drawing <a class="anchor" href="#3-drawing" aria-hidden="true">#</a></h2>
+<h3 id="12-the-toolbar">12. The toolbar <a class="anchor" href="#12-the-toolbar" aria-hidden="true">#</a></h3>
+<p>Move (V), Frame (F), shapes (R, O, L), Pen (P), Text (T), Hand (H) and Comment (C). The small arrow next to a tool opens its group.</p>
+<p><img src="tutorial/images/12-tools.jpg" alt="The toolbar" loading="lazy" /></p>
+<h3 id="13-shapes">13. Shapes <a class="anchor" href="#13-shapes" aria-hidden="true">#</a></h3>
+<p>Rectangle, line, arrow, ellipse, polygon and star. Hold Shift while dragging for squares, circles and straight angles; Alt draws from the center.</p>
+<p><img src="tutorial/images/13-shapes.jpg" alt="Shapes" loading="lazy" /></p>
+<h3 id="14-drawing-a-shape">14. Drawing a shape <a class="anchor" href="#14-drawing-a-shape" aria-hidden="true">#</a></h3>
+<p>Drag on the canvas to draw. Afterwards drag the handles to resize, drag just outside a corner to rotate, and drag the small dots inside to round the corners.</p>
+<p><img src="tutorial/images/14-drawRect.jpg" alt="Drawing a shape" loading="lazy" /></p>
+<h3 id="15-text">15. Text <a class="anchor" href="#15-text" aria-hidden="true">#</a></h3>
+<p>Click to type a line that grows as you type, or drag a box for a paragraph. Ctrl+B, Ctrl+I and Ctrl+U style the selected words.</p>
+<p><img src="tutorial/images/15-text.jpg" alt="Text" loading="lazy" /></p>
+<h3 id="16-pen-and-pencil">16. Pen and pencil <a class="anchor" href="#16-pen-and-pencil" aria-hidden="true">#</a></h3>
+<p>Click to place points and drag to bend the curve; click the first point to close the path. Double-click any vector to edit its points. The pencil draws freehand.</p>
+<p><img src="tutorial/images/16-pen.jpg" alt="Pen and pencil" loading="lazy" /></p>
+<h3 id="17-boolean-operations">17. Boolean operations <a class="anchor" href="#17-boolean-operations" aria-hidden="true">#</a></h3>
+<p>Select two or more shapes and combine them: union, subtract, intersect or exclude. The result stays editable until you flatten it.</p>
+<p><img src="tutorial/images/17-boolean.jpg" alt="Boolean operations" loading="lazy" /></p>
+<h2 id="4-design-properties">4. Design properties <a class="anchor" href="#4-design-properties" aria-hidden="true">#</a></h2>
+<h3 id="18-fill-and-stroke">18. Fill and stroke <a class="anchor" href="#18-fill-and-stroke" aria-hidden="true">#</a></h3>
+<p>Layers can have several fills and strokes: solid colors, linear, radial, angular and diamond gradients, and pictures. Click a swatch to open the color picker.</p>
+<p><img src="tutorial/images/18-fill.jpg" alt="Fill and stroke" loading="lazy" /></p>
+<h3 id="19-effects">19. Effects <a class="anchor" href="#19-effects" aria-hidden="true">#</a></h3>
+<p>Add drop shadows, inner shadows, layer blur and background blur. Effects can be saved as styles and reused.</p>
+<p><img src="tutorial/images/19-effects.jpg" alt="Effects" loading="lazy" /></p>
+<h3 id="20-typography">20. Typography <a class="anchor" href="#20-typography" aria-hidden="true">#</a></h3>
+<p>Font, weight, size, line height, letter spacing, alignment, case, decoration and lists — every installed font can be used.</p>
+<p><img src="tutorial/images/20-typography.jpg" alt="Typography" loading="lazy" /></p>
+<h3 id="21-styles">21. Styles <a class="anchor" href="#21-styles" aria-hidden="true">#</a></h3>
+<p>Color, text, effect and grid styles keep a design consistent: change the style once and every layer using it follows.</p>
+<p><img src="tutorial/images/21-styles.jpg" alt="Styles" loading="lazy" /></p>
+<h3 id="22-variables">22. Variables <a class="anchor" href="#22-variables" aria-hidden="true">#</a></h3>
+<p>Variables hold colors, numbers, text and true/false values, with modes such as light and dark. Bind them to properties and switch modes per frame.</p>
+<p><img src="tutorial/images/22-variables.jpg" alt="Variables" loading="lazy" /></p>
+<h2 id="5-layout">5. Layout <a class="anchor" href="#5-layout" aria-hidden="true">#</a></h2>
+<h3 id="23-auto-layout">23. Auto layout <a class="anchor" href="#23-auto-layout" aria-hidden="true">#</a></h3>
+<p>Auto layout (Shift+A) arranges children in a row or column with gaps and padding, and frames grow with their content — ideal for buttons, lists and cards.</p>
+<p><img src="tutorial/images/23-autoLayout.jpg" alt="Auto layout" loading="lazy" /></p>
+<h3 id="24-constraints">24. Constraints <a class="anchor" href="#24-constraints" aria-hidden="true">#</a></h3>
+<p>Constraints decide what a layer does when its frame is resized: stick to an edge, stretch, stay centered or scale.</p>
+<p><img src="tutorial/images/24-constraints.jpg" alt="Constraints" loading="lazy" /></p>
+<h3 id="25-align-and-distribute">25. Align and distribute <a class="anchor" href="#25-align-and-distribute" aria-hidden="true">#</a></h3>
+<p>Line up the selected layers, spread them evenly, or tidy them into a neat grid.</p>
+<p><img src="tutorial/images/25-align.jpg" alt="Align and distribute" loading="lazy" /></p>
+<h2 id="6-components">6. Components <a class="anchor" href="#6-components" aria-hidden="true">#</a></h2>
+<h3 id="26-components">26. Components <a class="anchor" href="#26-components" aria-hidden="true">#</a></h3>
+<p>Turn a layer into a component (Ctrl+Alt+K) and reuse it everywhere. Change the main component and all its instances update.</p>
+<p><img src="tutorial/images/26-components.jpg" alt="Components" loading="lazy" /></p>
+<h3 id="27-assets">27. Assets <a class="anchor" href="#27-assets" aria-hidden="true">#</a></h3>
+<p>The Assets tab lists the components of this file and of the libraries you use. Drag one onto the canvas to place an instance.</p>
+<p><img src="tutorial/images/27-assets.jpg" alt="Assets" loading="lazy" /></p>
+<h3 id="28-instances-and-variants">28. Instances and variants <a class="anchor" href="#28-instances-and-variants" aria-hidden="true">#</a></h3>
+<p>An instance can override text, colors and visibility, swap to another component, or switch variants such as size and state. Reset brings back the original.</p>
+<p><img src="tutorial/images/28-instances.jpg" alt="Instances and variants" loading="lazy" /></p>
+<h2 id="7-prototyping">7. Prototyping <a class="anchor" href="#7-prototyping" aria-hidden="true">#</a></h2>
+<h3 id="29-prototype">29. Prototype <a class="anchor" href="#29-prototype" aria-hidden="true">#</a></h3>
+<p>Connect layers to frames with interactions: on click navigate, open an overlay, scroll, change a variant or set a variable, with animated transitions.</p>
+<p><img src="tutorial/images/29-prototypeTab.jpg" alt="Prototype" loading="lazy" /></p>
+<h3 id="30-presenting">30. Presenting <a class="anchor" href="#30-presenting" aria-hidden="true">#</a></h3>
+<p>The prototype runs in a device frame. Click through it as a user would; R restarts, Backspace goes back and Esc closes.</p>
+<p><img src="tutorial/images/30-play.jpg" alt="Presenting" loading="lazy" /></p>
+<h3 id="31-flows">31. Flows <a class="anchor" href="#31-flows" aria-hidden="true">#</a></h3>
+<p>A flow is a starting frame for presenting. A page can have several flows — one per task — and Play starts the one you choose.</p>
+<p><img src="tutorial/images/31-flows.jpg" alt="Flows" loading="lazy" /></p>
+<h2 id="8-files-and-export">8. Files and export <a class="anchor" href="#8-files-and-export" aria-hidden="true">#</a></h2>
+<h3 id="32-the-file-menu">32. The File menu <a class="anchor" href="#32-the-file-menu" aria-hidden="true">#</a></h3>
+<p>New, open, save, recent files, templates, import and export are all in the File menu.</p>
+<p><img src="tutorial/images/32-fileMenu.jpg" alt="The File menu" loading="lazy" /></p>
+<h3 id="33-design-files">33. Design files <a class="anchor" href="#33-design-files" aria-hidden="true">#</a></h3>
+<p>Designs are saved as .mapd files. Design files (.fig) from other design tools open too, as well as SVG drawings and pictures.</p>
+<p><img src="tutorial/images/33-designFiles.jpg" alt="Design files" loading="lazy" /></p>
+<h3 id="34-export">34. Export <a class="anchor" href="#34-export" aria-hidden="true">#</a></h3>
+<p>Export layers and frames as PNG, JPG, WebP, SVG or PDF at any scale, or copy CSS, SwiftUI, Compose and Tailwind code from the Inspect tab.</p>
+<p><img src="tutorial/images/34-export.jpg" alt="Export" loading="lazy" /></p>
+<h3 id="35-printing">35. Printing <a class="anchor" href="#35-printing" aria-hidden="true">#</a></h3>
+<p>Print frames or pages with a preview: paper size, orientation, margins and fit.</p>
+<p><img src="tutorial/images/35-print.jpg" alt="Printing" loading="lazy" /></p>
+<h2 id="9-customizing">9. Customizing <a class="anchor" href="#9-customizing" aria-hidden="true">#</a></h2>
+<h3 id="36-themes">36. Themes <a class="anchor" href="#36-themes" aria-hidden="true">#</a></h3>
+<p>Choose one of 40 light and dark themes, follow the system, or make your own colors. The button cycles through themes at random.</p>
+<p><img src="tutorial/images/36-theme.jpg" alt="Themes" loading="lazy" /></p>
+<h3 id="37-settings">37. Settings <a class="anchor" href="#37-settings" aria-hidden="true">#</a></h3>
+<p>Font, size, canvas, nudge distance, autosave, screen transitions and more.</p>
+<p><img src="tutorial/images/37-settings.jpg" alt="Settings" loading="lazy" /></p>
+<h3 id="38-language">38. Language <a class="anchor" href="#38-language" aria-hidden="true">#</a></h3>
+<p>The flag button of the toolbar (Ctrl+Alt+Shift+L) switches between Korean and English at any time. Menus, panels and help change at once.</p>
+<p><img src="tutorial/images/38-language.jpg" alt="Language" loading="lazy" /></p>
+<h2 id="10-help">10. Help <a class="anchor" href="#10-help" aria-hidden="true">#</a></h2>
+<h3 id="39-keyboard-shortcuts">39. Keyboard shortcuts <a class="anchor" href="#39-keyboard-shortcuts" aria-hidden="true">#</a></h3>
+<p>Every shortcut is listed here. Most single letters pick a tool.</p>
+<p><img src="tutorial/images/39-shortcuts.jpg" alt="Keyboard shortcuts" loading="lazy" /></p>
+<h3 id="40-about">40. About <a class="anchor" href="#40-about" aria-hidden="true">#</a></h3>
+<p>The About window shows the program&#39;s version and build date and the platform it runs on (Windows, macOS, Linux or the web).</p>
+<p><img src="tutorial/images/40-about.jpg" alt="About" loading="lazy" /></p>
+<h3 id="41-the-user-guide">41. The user guide <a class="anchor" href="#41-the-user-guide" aria-hidden="true">#</a></h3>
+<p>The user guide explains every feature with pictures. Open it from the Help menu.</p>
+<p><img src="tutorial/images/41-tutorialDoc.jpg" alt="The user guide" loading="lazy" /></p>
+<h3 id="42-you-are-ready">42. You are ready <a class="anchor" href="#42-you-are-ready" aria-hidden="true">#</a></h3>
+<p>That is the tour. Start it again from Help → Tutorial whenever you like. Happy designing!</p>
+<p><img src="tutorial/images/42-finish.jpg" alt="You are ready" loading="lazy" /></p>
+</main>
+</div>
+<footer>MyAppDesigner v1.0.0 · © SHKWON (knix008@naver.com)</footer>
+</body>
+</html>

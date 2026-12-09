@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-myappdesigner">
+    <comment>MyAppDesigner Project</comment>
+    <comment xml:lang="ko">MyAppDesigner 프로젝트</comment>
+    <icon name="application-x-myappdesigner"/>
+    <glob pattern="*.mapd"/>
+  </mime-type>
+  <mime-type type="application/x-myappdesigner-template">
+    <comment>MyAppDesigner Project Template</comment>
+    <comment xml:lang="ko">MyAppDesigner 프로젝트 템플릿</comment>
+    <icon name="application-x-myappdesigner-template"/>
+    <glob pattern="*.mapdt"/>
+  </mime-type>
+</mime-info>

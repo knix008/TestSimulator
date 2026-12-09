@@ -1,0 +1,126 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "MyAppDesigner",
+  "mainBinaryName": "MyAppDesigner",
+  "identifier": "com.shkwon.myappdesigner",
+  "build": {
+    "beforeDevCommand": "",
+    "devUrl": "http://127.0.0.1:1450",
+    "beforeBuildCommand": "cargo xtask web",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [],
+    "withGlobalTauri": true,
+    "security": {
+      "csp": null,
+      "assetProtocol": {
+        "enable": true,
+        "scope": [
+          "$APPDATA/**",
+          "$APPLOCALDATA/**",
+          "$APPCONFIG/**",
+          "$RESOURCE/docs/video/**"
+        ]
+      }
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "publisher": "SHKWON",
+    "copyright": "Copyright (c) SHKWON (knix008@naver.com)",
+    "category": "GraphicsAndDesign",
+    "shortDescription": "Interface and app design",
+    "longDescription": "Design apps and websites: frames, vector shapes and the pen, text, images, auto layout and constraints, components with variants and properties, styles and variables with modes, prototypes with interactions and smart animation, comments, version history, inspect code (CSS, SwiftUI, Compose), plugins, and PNG / JPEG / SVG / PDF export.",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "resources": {
+      "icons/project.ico": "project.ico",
+      "icons/project.icns": "project.icns",
+      "icons/project.png": "project.png",
+      "icons/template.ico": "template.ico",
+      "icons/template.icns": "template.icns",
+      "icons/template.png": "template.png",
+      "../docs/UsersGuide.html": "docs/UsersGuide.html",
+      "../docs/UsersGuide.en.html": "docs/UsersGuide.en.html",
+      "../docs/Tutorial.html": "docs/Tutorial.html",
+      "../docs/Tutorial.en.html": "docs/Tutorial.en.html",
+      "../docs/tutorial/images/": "docs/tutorial/images/",
+      "../docs/images/": "docs/images/",
+      "../docs/video/": "docs/video/",
+      "../samples/": "samples/"
+    },
+    "fileAssociations": [
+      {
+        "ext": [
+          "mapd"
+        ],
+        "name": "MyAppDesigner.Design",
+        "description": "MyAppDesigner Design File",
+        "mimeType": "application/x-myappdesigner",
+        "role": "Editor"
+      },
+      {
+        "ext": [
+          "mapdt"
+        ],
+        "name": "MyAppDesigner.Template",
+        "description": "MyAppDesigner Design Template",
+        "mimeType": "application/x-myappdesigner-template",
+        "role": "Editor"
+      }
+    ],
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": [
+          "Korean",
+          "English"
+        ],
+        "displayLanguageSelector": true,
+        "installerIcon": "icons/icon.ico",
+        "headerImage": "windows/installerHeader.bmp",
+        "sidebarImage": "windows/installerSidebar.bmp",
+        "installerHooks": "windows/hooks.nsh",
+        "startMenuFolder": "MyAppDesigner"
+      }
+    },
+    "macOS": {
+      "minimumSystemVersion": "11.0"
+    },
+    "linux": {
+      "deb": {
+        "depends": [
+          "libwebkit2gtk-4.1-0",
+          "libgtk-3-0"
+        ],
+        "files": {
+          "/usr/share/mime/packages/myappdesigner.xml": "linux/myappdesigner.xml",
+          "/usr/share/icons/hicolor/256x256/mimetypes/application-x-myappdesigner.png": "icons/project.png",
+          "/usr/share/icons/hicolor/256x256/mimetypes/application-x-myappdesigner-template.png": "icons/template.png"
+        },
+        "postInstallScript": "linux/postinst.sh",
+        "postRemoveScript": "linux/postrm.sh"
+      },
+      "rpm": {
+        "depends": [
+          "webkit2gtk4.1",
+          "gtk3"
+        ],
+        "files": {
+          "/usr/share/mime/packages/myappdesigner.xml": "linux/myappdesigner.xml",
+          "/usr/share/icons/hicolor/256x256/mimetypes/application-x-myappdesigner.png": "icons/project.png",
+          "/usr/share/icons/hicolor/256x256/mimetypes/application-x-myappdesigner-template.png": "icons/template.png"
+        },
+        "postInstallScript": "linux/postinst.sh",
+        "postRemoveScript": "linux/postrm.sh"
+      }
+    }
+  }
+}

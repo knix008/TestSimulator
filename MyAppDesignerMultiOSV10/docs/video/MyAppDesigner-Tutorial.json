@@ -1,0 +1,470 @@
+{
+  "version": 1,
+  "video": "MyAppDesigner-Tutorial.mp4",
+  "width": 1440,
+  "height": 900,
+  "duration": 34.97,
+  "recorded": "2026-12-09T06:14:41.628Z",
+  "chapters": [
+    {
+      "id": "start",
+      "start": 0.53,
+      "title": {
+        "ko": "시작하기",
+        "en": "Getting started"
+      }
+    },
+    {
+      "id": "canvas",
+      "start": 32.31,
+      "title": {
+        "ko": "캔버스",
+        "en": "The canvas"
+      }
+    },
+    {
+      "id": "draw",
+      "start": 64.37,
+      "title": {
+        "ko": "그리기",
+        "en": "Drawing"
+      }
+    },
+    {
+      "id": "design",
+      "start": 94.52,
+      "title": {
+        "ko": "디자인 속성",
+        "en": "Design properties"
+      }
+    },
+    {
+      "id": "layout",
+      "start": 120.05,
+      "title": {
+        "ko": "레이아웃",
+        "en": "Layout"
+      }
+    },
+    {
+      "id": "components",
+      "start": 136.12,
+      "title": {
+        "ko": "컴포넌트",
+        "en": "Components"
+      }
+    },
+    {
+      "id": "prototype",
+      "start": 150.36,
+      "title": {
+        "ko": "프로토타입",
+        "en": "Prototyping"
+      }
+    },
+    {
+      "id": "files",
+      "start": 169.16,
+      "title": {
+        "ko": "파일과 내보내기",
+        "en": "Files and export"
+      }
+    },
+    {
+      "id": "customize",
+      "start": 189.84,
+      "title": {
+        "ko": "사용자 설정",
+        "en": "Customizing"
+      }
+    },
+    {
+      "id": "help",
+      "start": 208.56,
+      "title": {
+        "ko": "도움말",
+        "en": "Help"
+      }
+    }
+  ],
+  "steps": [
+    {
+      "id": "welcome",
+      "chapter": "start",
+      "start": 0.53,
+      "title": {
+        "ko": "MyAppDesigner에 오신 것을 환영합니다",
+        "en": "Welcome to MyAppDesigner"
+      }
+    },
+    {
+      "id": "home",
+      "chapter": "start",
+      "start": 5.37,
+      "title": {
+        "ko": "시작 화면",
+        "en": "The start page"
+      }
+    },
+    {
+      "id": "templates",
+      "chapter": "start",
+      "start": 11,
+      "title": {
+        "ko": "템플릿",
+        "en": "Templates"
+      }
+    },
+    {
+      "id": "samples",
+      "chapter": "start",
+      "start": 15.8,
+      "title": {
+        "ko": "예제 디자인",
+        "en": "Sample designs"
+      }
+    },
+    {
+      "id": "background",
+      "chapter": "start",
+      "start": 20.64,
+      "title": {
+        "ko": "움직이는 배경",
+        "en": "A moving background"
+      }
+    },
+    {
+      "id": "sample",
+      "chapter": "canvas",
+      "start": 32.31,
+      "title": {
+        "ko": "디자인 파일",
+        "en": "A design file"
+      }
+    },
+    {
+      "id": "pages",
+      "chapter": "canvas",
+      "start": 37.05,
+      "title": {
+        "ko": "페이지",
+        "en": "Pages"
+      }
+    },
+    {
+      "id": "layers",
+      "chapter": "canvas",
+      "start": 41.76,
+      "title": {
+        "ko": "레이어",
+        "en": "Layers"
+      }
+    },
+    {
+      "id": "select",
+      "chapter": "canvas",
+      "start": 48.32,
+      "title": {
+        "ko": "선택",
+        "en": "Selecting"
+      }
+    },
+    {
+      "id": "zoom",
+      "chapter": "canvas",
+      "start": 54.89,
+      "title": {
+        "ko": "확대/축소",
+        "en": "Zoom"
+      }
+    },
+    {
+      "id": "rulers",
+      "chapter": "canvas",
+      "start": 59.6,
+      "title": {
+        "ko": "눈금자, 그리드, 안내선",
+        "en": "Rulers, grids and guides"
+      }
+    },
+    {
+      "id": "tools",
+      "chapter": "draw",
+      "start": 64.37,
+      "title": {
+        "ko": "도구 모음",
+        "en": "The toolbar"
+      }
+    },
+    {
+      "id": "shapes",
+      "chapter": "draw",
+      "start": 69.08,
+      "title": {
+        "ko": "도형",
+        "en": "Shapes"
+      }
+    },
+    {
+      "id": "drawRect",
+      "chapter": "draw",
+      "start": 73.8,
+      "title": {
+        "ko": "도형 그리기",
+        "en": "Drawing a shape"
+      }
+    },
+    {
+      "id": "text",
+      "chapter": "draw",
+      "start": 80.37,
+      "title": {
+        "ko": "텍스트",
+        "en": "Text"
+      }
+    },
+    {
+      "id": "pen",
+      "chapter": "draw",
+      "start": 85.08,
+      "title": {
+        "ko": "펜과 연필",
+        "en": "Pen and pencil"
+      }
+    },
+    {
+      "id": "boolean",
+      "chapter": "draw",
+      "start": 89.8,
+      "title": {
+        "ko": "불리언 연산",
+        "en": "Boolean operations"
+      }
+    },
+    {
+      "id": "fill",
+      "chapter": "design",
+      "start": 94.52,
+      "title": {
+        "ko": "채우기와 선",
+        "en": "Fill and stroke"
+      }
+    },
+    {
+      "id": "effects",
+      "chapter": "design",
+      "start": 101.04,
+      "title": {
+        "ko": "효과",
+        "en": "Effects"
+      }
+    },
+    {
+      "id": "typography",
+      "chapter": "design",
+      "start": 105.8,
+      "title": {
+        "ko": "타이포그래피",
+        "en": "Typography"
+      }
+    },
+    {
+      "id": "styles",
+      "chapter": "design",
+      "start": 110.57,
+      "title": {
+        "ko": "스타일",
+        "en": "Styles"
+      }
+    },
+    {
+      "id": "variables",
+      "chapter": "design",
+      "start": 115.28,
+      "title": {
+        "ko": "변수",
+        "en": "Variables"
+      }
+    },
+    {
+      "id": "autoLayout",
+      "chapter": "layout",
+      "start": 120.05,
+      "title": {
+        "ko": "자동 레이아웃",
+        "en": "Auto layout"
+      }
+    },
+    {
+      "id": "constraints",
+      "chapter": "layout",
+      "start": 126.65,
+      "title": {
+        "ko": "제약",
+        "en": "Constraints"
+      }
+    },
+    {
+      "id": "align",
+      "chapter": "layout",
+      "start": 131.37,
+      "title": {
+        "ko": "정렬과 분배",
+        "en": "Align and distribute"
+      }
+    },
+    {
+      "id": "components",
+      "chapter": "components",
+      "start": 136.12,
+      "title": {
+        "ko": "컴포넌트",
+        "en": "Components"
+      }
+    },
+    {
+      "id": "assets",
+      "chapter": "components",
+      "start": 140.88,
+      "title": {
+        "ko": "에셋",
+        "en": "Assets"
+      }
+    },
+    {
+      "id": "instances",
+      "chapter": "components",
+      "start": 145.61,
+      "title": {
+        "ko": "인스턴스와 변형",
+        "en": "Instances and variants"
+      }
+    },
+    {
+      "id": "prototypeTab",
+      "chapter": "prototype",
+      "start": 150.36,
+      "title": {
+        "ko": "프로토타입",
+        "en": "Prototype"
+      }
+    },
+    {
+      "id": "play",
+      "chapter": "prototype",
+      "start": 156.88,
+      "title": {
+        "ko": "재생",
+        "en": "Presenting"
+      }
+    },
+    {
+      "id": "flows",
+      "chapter": "prototype",
+      "start": 164.4,
+      "title": {
+        "ko": "흐름",
+        "en": "Flows"
+      }
+    },
+    {
+      "id": "fileMenu",
+      "chapter": "files",
+      "start": 169.16,
+      "title": {
+        "ko": "파일 메뉴",
+        "en": "The File menu"
+      }
+    },
+    {
+      "id": "designFiles",
+      "chapter": "files",
+      "start": 173.88,
+      "title": {
+        "ko": "디자인 파일",
+        "en": "Design files"
+      }
+    },
+    {
+      "id": "export",
+      "chapter": "files",
+      "start": 180.4,
+      "title": {
+        "ko": "내보내기",
+        "en": "Export"
+      }
+    },
+    {
+      "id": "print",
+      "chapter": "files",
+      "start": 185.12,
+      "title": {
+        "ko": "인쇄",
+        "en": "Printing"
+      }
+    },
+    {
+      "id": "theme",
+      "chapter": "customize",
+      "start": 189.84,
+      "title": {
+        "ko": "테마",
+        "en": "Themes"
+      }
+    },
+    {
+      "id": "settings",
+      "chapter": "customize",
+      "start": 199.13,
+      "title": {
+        "ko": "설정",
+        "en": "Settings"
+      }
+    },
+    {
+      "id": "language",
+      "chapter": "customize",
+      "start": 203.84,
+      "title": {
+        "ko": "언어",
+        "en": "Language"
+      }
+    },
+    {
+      "id": "shortcuts",
+      "chapter": "help",
+      "start": 208.56,
+      "title": {
+        "ko": "단축키",
+        "en": "Keyboard shortcuts"
+      }
+    },
+    {
+      "id": "about",
+      "chapter": "help",
+      "start": 213.33,
+      "title": {
+        "ko": "정보",
+        "en": "About"
+      }
+    },
+    {
+      "id": "tutorialDoc",
+      "chapter": "help",
+      "start": 218.04,
+      "title": {
+        "ko": "사용 설명서",
+        "en": "The user guide"
+      }
+    },
+    {
+      "id": "finish",
+      "chapter": "help",
+      "start": 225.99,
+      "title": {
+        "ko": "준비 완료",
+        "en": "You are ready"
+      }
+    }
+  ]
+}
