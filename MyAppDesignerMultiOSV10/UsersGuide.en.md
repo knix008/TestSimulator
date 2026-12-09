@@ -240,7 +240,7 @@ Select two or more shapes and choose **Union · Subtract · Intersect · Exclude
 
 ### The Design panel
 
-The **Design** tab on the right shows the properties of the selection in parts: layer (position, size, rotation, corners), auto layout, constraints and resizing, layer (opacity, blend mode, mask), text, fill, stroke, effects, layout grid and export. With several layers selected you change their common properties at once, and differing values show as **Mixed**. Number boxes change with the − and + buttons and the up and down arrow keys, and take sums such as `10+5`. With nothing selected the panel shows the page background, the document colours and the local styles and variables.
+The **Design** tab on the right shows the properties of the selection in parts: layer (position, size, rotation, corners), auto layout, constraints and resizing, layer (opacity, blend mode, mask), text, fill, stroke, effects, layout grid and export. With several layers selected you change their common properties at once, and differing values show as **Mixed**. Besides typing, number boxes change when you drag their label (or icon) sideways, with the ▲▼ buttons that show on hover, with the mouse wheel over the box you are editing, and with the up and down arrow keys (`Shift`: ten times), and they take sums such as `10+5`. A colour's swatch opens the colour picker (eyedropper, document colours, My palettes). With nothing selected the panel shows the page background, the document colours and the local styles and variables.
 
 ### Fill and stroke
 
@@ -313,7 +313,9 @@ Add a **Layout grid** to a frame to see **columns, rows or a grid**. Columns and
 
 ![Assets](docs/tutorial/images/27-assets.jpg)
 
-The **Tools & insert** tab on the left shows, under the tools, the **components** of this file and of the libraries in use, **recent items**, and the **assets** (681) in groups, with pictures. The search box finds tools, components and assets together; click a group's head to fold it. Click a tile to place it in the middle of the view, or drag it to where it should go. Shapes, arrows, emoji and icons are small tiles like the tools, six to a row; UI, mobile, web, charts, text, pictures, backgrounds, palettes and logos are picture tiles, four to a row; devices show their name, three to a row; every group fills its rows. Hover a tile for its name.
+The **Tools & insert** tab on the left shows, under the tools, the **components** of this file and of the libraries in use, **recent items**, and the **assets** (933, at least 40 in every group) in groups, with pictures. The search box finds tools, components and assets together; click a group's head to fold it. Click a tile to place it in the middle of the view, or drag it to where it should go. Shapes, arrows, emoji and icons are small tiles like the tools, eight to a row; UI, mobile, web, charts, text, pictures, backgrounds, palettes and logos are picture tiles, five to a row; devices show their name, four to a row; every group fills its rows. Hover a tile for its name. **Fold all** and **Open all** beside the search box fold or open every group at once.
+
+**My palettes** holds colour sets of your own. **New palette** opens the palette window; opened with layers selected, it starts with their colours. Give it a name, pick colours (colour box or HEX) or add the selection's colours, and save: it appears as a tile, inserts like the other palettes, and is offered under **My palettes** in the colour picker. Right-click its tile to edit or delete it. Palettes are kept in the settings and stay through a reinstall.
 
 | Group | For example |
 |---|---|
@@ -321,7 +323,7 @@ The **Tools & insert** tab on the left shows, under the tools, the **components*
 | UI · Mobile · Web | Button, field, switch, checkbox, card, status bar, tab bar, navigation, pricing … |
 | Charts · Devices · Text | Bar, line and donut charts; phone, tablet and laptop frames; heading, body and quote sets |
 | Pictures · Backgrounds · Palettes | Illustrations, patterns, gradient backgrounds, colour swatches |
-| Logos · Emoji · Icons | Made-up logos, faces, 372 line icons |
+| Logos · Emoji · Icons | Made-up logos, faces, 384 line icons |
 
 Styles are listed and applied in the bottom panel's **Styles** tab.
 

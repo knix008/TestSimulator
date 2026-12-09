@@ -38,7 +38,7 @@ function actionsBody(L) {
     ['new', 'fileNew', t('action.new'), t('start.tipNew')],
     ['open', 'folderOpen', t('action.open'), t('start.tipOpen')],
     ['import-fig', 'importDesign', t('action.importDesign'), t('start.tipImportDesign')],
-    ['import-svg', 'svgFile', t('action.importSvg'), t('start.tipImportSvg')],
+    ['import-svg', 'svgImport', t('action.importSvg'), t('start.tipImportSvg')],
     ['import-images', 'imageLayer', t('action.importImages'), t('start.tipImportImages')],
     ['tutorial', 'tutorial', t('start.tutorialStart'), t('start.tipTutorial')],
     ['theme-settings', 'palette', t('start.themeSettings'), t('start.tipTheme')],

@@ -301,7 +301,7 @@ const PALETTES = PAL.map(([id, name, ko, colors]) => node(`palette:${id}`, name,
 // The user's own palettes (settings.customPalettes, domain/palettes.js), set by the app when the settings change.
 let customPalettes = [];
 /** The user's palettes as library items (`mypalette:<id>`). */
-export const customPaletteItems = () => customPalettes.map((p) => node(`${PALETTE_PREFIX}${p.id}`, p.name || p.colors.join(' '), p.name || p.colors.join(' '), () => paletteNode(p.name || 'Palette', p.colors)));
+export const customPaletteItems = () => customPalettes.map((p) => ({ ...node(`${PALETTE_PREFIX}${p.id}`, p.name || p.colors.join(' '), p.name || p.colors.join(' '), () => paletteNode(p.name || 'Palette', p.colors)), key: p.colors.join() }));
 export function useCustomPalettes(list) { customPalettes = Array.isArray(list) ? list : []; }
 
 const LOGOS = [...SVG_LOGOS, ...MORE_SVG_LOGOS].map(drawing('logo'));
@@ -321,7 +321,7 @@ export const ASSET_GROUPS = [
   { id: 'text', icon: 'textTool', items: [...TEXT, ...MORE.text] },
   { id: 'pictures', icon: 'imageTool', items: [...PICTURES, ...MORE.pictures] },
   { id: 'backgrounds', icon: 'imageBg', items: BACKGROUNDS },
-  { id: 'palettes', icon: 'palette', items: PALETTES },
+  { id: 'palettes', icon: 'colorSwatches', items: PALETTES },
   { id: 'myPalettes', icon: 'paletteMine', items: customPaletteItems, custom: true },
   { id: 'logos', icon: 'logoMark', items: LOGOS },
   { id: 'emoji', icon: 'emojiFace', items: EMOJIS },

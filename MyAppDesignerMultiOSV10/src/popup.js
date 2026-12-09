@@ -1430,7 +1430,7 @@ function renderPaint() {
       <label class="paint-num"><input type="text" data-paint-num="alpha" value="${Math.round(alpha * 100)}" /><span>%</span></label>
       ${'EyeDropper' in globalThis ? `<button class="icon-button" data-action="paint-eyedropper" title="${escapeHtml(t('paint.eyedropper'))}">${icon('eyedropper')}</button>` : ''}</div>`;
   root.innerHTML = `<div class="paint-picker" role="dialog" aria-label="${escapeHtml(p.title ?? t('paint.title'))}">
-    <div class="color-head" data-window-drag data-drag-region>${icon('palette')}<b>${escapeHtml(p.title ?? t('paint.title'))}</b><span class="grow"></span><button class="icon-button" data-action="close" title="${escapeHtml(t('common.close'))}">${icon('close')}</button></div>
+    <div class="color-head" data-window-drag data-drag-region>${icon('colorWheel')}<b>${escapeHtml(p.title ?? t('paint.title'))}</b><span class="grow"></span><button class="icon-button" data-action="close" title="${escapeHtml(t('common.close'))}">${icon('close')}</button></div>
     ${types.length > 1 ? `<div class="segmented small paint-types">${types.map((ty) => `<button class="segment ${paint.type === ty ? 'active' : ''}" data-paint-type="${ty}" title="${escapeHtml(t(`paint.${ty}`))}">${icon(PAINT_ICONS[ty])}</button>`).join('')}</div>` : ''}
     ${stopsBar}${picker}
     ${(p.styles ?? []).length ? `<small class="muted">${escapeHtml(t('paint.styles'))}</small><div class="paint-styles">${p.styles.map((st) => `<button class="paint-style" data-paint-style="${escapeHtml(st.id)}" title="${escapeHtml(st.name)}"><i style="background:${escapeHtml(st.css)}"></i><span>${escapeHtml(st.name)}</span></button>`).join('')}</div>` : ''}

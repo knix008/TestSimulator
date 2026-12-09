@@ -37,7 +37,7 @@ MyAppDesigner가 어떻게 짜여 있는지 정리한 문서입니다. 사용법
 | `src/viewer.js` | 문서 창(사용 설명서 · 튜토리얼 문서) |
 | `src/design/` | 디자인 엔진(아래). DOM 없이 도는 순수 모듈이 대부분이라 단위 시험이 그대로 부름 |
 | `src/editor/` | 편집기: `document.js`(열린 파일 · 실행 취소), `canvas.js`(캔버스 · 포인터 동작 · 도구), `ops.js`(편집 연산), `actions.js`(패널 컨트롤), `panels.js`(오른쪽 패널 HTML), `insertpanel.js`(왼쪽 도구 · 삽입 탭), `bottompanel.js`(아래 패널 목록), `player.js`(프로토타입 실행기) |
-| `src/domain/` | 설정, 최근 파일, 템플릿, 예제(네 묶음에 12개씩 48개; `furnish`가 스타일 · 변수 · 컴포넌트를 붙임), 삽입 에셋(`assets.js` · `assets-svg.js`: 14분류 681개), 라이브러리 저장소, 실행 취소 기록, 경로, 도움말 문서, 문서를 코드로 만드는 도구(`build.js`) |
+| `src/domain/` | 설정, 최근 파일, 템플릿, 예제(네 묶음에 12개씩 48개; `furnish`가 스타일 · 변수 · 컴포넌트를 붙임), 삽입 에셋(`assets.js` · `assets-svg.js` · `assets-more.js`: 14분류 933개, 분류마다 40개 이상; 사용자 팔레트는 `palettes.js` · 설정 `customPalettes`), 라이브러리 저장소, 실행 취소 기록, 경로, 도움말 문서, 문서를 코드로 만드는 도구(`build.js`) |
 | `src/ui/` | 시작 페이지(카드 보드), 움직이는 배경, 3D 화면 전환, 튜토리얼, 툴팁, 아이콘 드롭다운 |
 | `src/platform/` | 플랫폼 경계(`native.js`), 팝업 창(`popups.js`), Tauri API(`tauriapi.js`), IndexedDB(`idb.js`) |
 | `src/export/`, `src/print/` | 그림 형식 인코더 · ZIP · PDF, 인쇄 쪽 배치 |

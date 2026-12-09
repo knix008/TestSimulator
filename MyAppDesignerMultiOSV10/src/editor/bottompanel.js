@@ -13,7 +13,7 @@ import { runChecks } from '../design/checks.js';
 
 /** The tabs: id, icon and the literal label key. */
 export const BOTTOM_TAB_LIST = [
-  ['variables', 'variableBind', 'bottom.variables'], ['styles', 'styleColor', 'bottom.styles'], ['components', 'componentLayer', 'bottom.components'],
+  ['variables', 'variables', 'bottom.variables'], ['styles', 'styleColor', 'bottom.styles'], ['components', 'componentLayer', 'bottom.components'],
   ['prototype', 'prototypePanel', 'bottom.prototype'], ['checks', 'checkList', 'bottom.checks'], ['find', 'search', 'bottom.find'],
   ['code', 'inspectPanel', 'bottom.code'], ['export', 'exportFile', 'bottom.export'], ['log', 'logList', 'bottom.log'],
 ];

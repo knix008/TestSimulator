@@ -513,19 +513,27 @@ const panelsApi = {
 };
 
 const assetThumbs = new Map();
-/** The picture of an insert-library item built from layers (cached: it never changes). */
+/**
+ * The picture of an insert-library item built from layers (cached; the user's palettes by their content too).
+ * Very wide or very tall items fill the tile's short side and are cut at the far end, so a page section or a
+ * line of text stays readable in a small tile instead of shrinking to a sliver.
+ */
 function assetThumb(item) {
   const tab = activeTab();
   if (!tab) return '';
-  if (assetThumbs.has(item.id)) return assetThumbs.get(item.id);
+  const key = `${item.id}|${item.key ?? ''}`;
+  if (assetThumbs.has(key)) return assetThumbs.get(key);
   let out = '';
   try {
     const node = layoutAll(item.build(), measure);
     const resolved = resolveSubtree(tab.doc, tab.page, { ...node, x: 0, y: 0, rotation: 0 }, { measure });
     const { svg } = layerSvg(tab.doc, resolved, { contentBox: true, measure });
-    out = svg.replace('<svg ', '<svg preserveAspectRatio="xMidYMid meet" class="dz-thumb-svg" ').replace(/ width="[\d.]+" height="[\d.]+"/, ' width="100%" height="100%"');
+    const box = /viewBox="[-\d.]+ [-\d.]+ ([\d.]+) ([\d.]+)"/.exec(svg);
+    const aspect = box ? Number(box[1]) / Math.max(1, Number(box[2])) : 1;
+    const fit = aspect > 2.6 ? 'xMinYMid slice' : aspect < 0.4 ? 'xMidYMin slice' : 'xMidYMid meet';
+    out = svg.replace('<svg ', `<svg preserveAspectRatio="${fit}" class="dz-thumb-svg" `).replace(/ width="[\d.]+" height="[\d.]+"/, ' width="100%" height="100%"');
   } catch { out = icon('insertPanel'); }
-  assetThumbs.set(item.id, out);
+  assetThumbs.set(key, out);
   return out;
 }
 
@@ -634,7 +642,7 @@ function renderRight() {
       default: body = designHtml(panelsApi, sel, state.view?.index ?? new Map());
     }
   }
-  panel.innerHTML = `${header}<div class="dz-right-body dz-${tabId}">${body}</div>`;
+  panel.innerHTML = `${header}<div class="dz-right-body right-${tabId}">${body}</div>`;
   panel.querySelector('.dz-right-body').scrollTop = scroll;
 }
 
@@ -977,6 +985,19 @@ async function removeBackground() {
 }
 
 // ───────────────────────── settings, theme
+
+const isNumberField = (input) => input?.dataset?.type === 'num' || input?.dataset?.type === 'percent';
+/** Steps a number field by its step (Shift ×10), kept in 0–100 for percents, and applies it. */
+function stepField(input, direction, big = false) {
+  const step = (Number(input.dataset.step) || 1) * (big ? 10 : 1) * direction;
+  const current = parseFloat(String(input.value).replace(',', '.')) || 0;
+  let value = Math.round((current + step) * 100) / 100;
+  if (input.dataset.type === 'percent') value = Math.max(0, Math.min(100, value));
+  if (input.dataset.min !== undefined) value = Math.max(Number(input.dataset.min), value);
+  if (input.dataset.max !== undefined) value = Math.min(Number(input.dataset.max), value);
+  input.value = String(value);
+  setFromControl(input);
+}
 
 function updateSettings(patch, { quiet = false } = {}) {
   const previous = state.settings;
@@ -1552,16 +1573,28 @@ function bindEvents() {
     if (target.dataset?.set && target.tagName === 'INPUT' && target.type === 'text') {
       if (event.key === 'Enter') { event.preventDefault(); setFromControl(target); target.blur(); return; }
       // Arrow keys step number fields (Shift ×10).
-      if ((event.key === 'ArrowUp' || event.key === 'ArrowDown') && (target.dataset.type === 'num' || target.dataset.type === 'percent')) {
+      if ((event.key === 'ArrowUp' || event.key === 'ArrowDown') && isNumberField(target)) {
         event.preventDefault();
-        const step = (Number(target.dataset.step) || 1) * (event.shiftKey ? 10 : 1) * (event.key === 'ArrowUp' ? 1 : -1);
-        const current = parseFloat(String(target.value).replace(',', '.')) || 0;
-        target.value = String(Math.round((current + step) * 100) / 100);
-        setFromControl(target);
+        stepField(target, event.key === 'ArrowUp' ? 1 : -1, event.shiftKey);
       }
     }
     if (target.dataset?.reply !== undefined && event.key === 'Enter') { event.preventDefault(); const btn = target.parentElement.querySelector('[data-act="sendReply"]'); if (btn) runAct(btn); }
   });
+
+  // Number fields, besides typing and the arrow keys: the ▲▼ buttons (Shift ×10) and the mouse wheel over the field being edited.
+  root.addEventListener('click', (event) => {
+    const spin = event.target.closest?.('.dz-spin [data-spin]');
+    const input = spin?.closest('.dz-field')?.querySelector('input[data-set]');
+    if (!input || !isNumberField(input)) return;
+    event.preventDefault();
+    stepField(input, Number(spin.dataset.spin), event.shiftKey);
+  });
+  root.addEventListener('wheel', (event) => {
+    const input = event.target.closest?.('.dz-field')?.querySelector('input[data-set]');
+    if (!input || !isNumberField(input) || document.activeElement !== input || !event.deltaY) return;
+    event.preventDefault();
+    stepField(input, event.deltaY < 0 ? 1 : -1, event.shiftKey);
+  }, { passive: false });
 
   // Number fields: drag the label (or its icon) sideways to change the value; one undo step.
   root.addEventListener('pointerdown', (event) => {
