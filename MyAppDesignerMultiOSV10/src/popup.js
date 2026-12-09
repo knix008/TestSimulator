@@ -22,11 +22,13 @@ import {
   clearPopupEffect, playPopup, playPreview, popupOptions, POPUP_DEFAULT, POPUP_MS, POPUP_SPEEDS, previewHtml, SCREEN_MS, SCREEN_SPEEDS, screenOptions,
   TRANSITION_DEPTHS, TRANSITION_EASES, TRANSITION_ICONS, TRANSITION_KINDS,
 } from './ui/transition.js';
-import { defaultPrintOptions, FITS, MARGINS, PAPERS, RANGES, renderPrintSheets } from './print/render.js';
+import { defaultPrintOptions, FITS, MARGINS, PAPERS, RANGES, renderDocSheets, renderPrintSheets, sheetGeometry } from './print/render.js';
+import { DOC_SCOPE, documentParts, splitBlocks } from './print/docprint.js';
 import { intervalLabel } from './ui/startpage.js';
 import { IMAGE_FORMATS, IMAGE_SCALES, imageFormat, rasterSize } from './export/image-encode.js';
 import { colorAt, convertPaint, hsbToRgb, IMAGE_FILTERS, paintCss, parseColor, rgbToHsb, SCALE_MODES, toHex } from './design/paint.js';
 import { FRAME_PRESETS } from './design/prototype.js';
+import { MAX_COLORS, paletteColor } from './domain/palettes.js';
 const desktop = native.isDesktop();
 const appWindow = desktop ? getCurrentWindow() : null;
 const kind = new URLSearchParams(location.search).get('popup') ?? (desktop ? appWindow.label.replace(/^popup-/, '') : 'settings');
@@ -42,7 +44,8 @@ const appIcon = new URL('../assets/icon-256.png', import.meta.url).href;
 // ───────────────────────── bridge to the main window
 
 function send(type, data) {
-  if (desktop) return native.emitTo('main', 'popup-message', { kind, type, data }).catch(() => {});
+  // The window that opened this popup (the main window, or a document window for its print window).
+  if (desktop) return native.emitTo(popupParams(kind).host || 'main', 'popup-message', { kind, type, data }).catch(() => {});
   globalThis.parent?.postMessage({ myappdesigner: true, kind, type, data }, location.origin);
   return Promise.resolve();
 }
@@ -254,8 +257,8 @@ function render() {
   try {
     ({
       settings: renderSettings, about: renderAbout, confirm: renderConfirm, error: renderError, progress: renderProgress, recent: renderRecent,
-      print: renderPrint, menu: renderMenu, theme: renderThemePicker, welcome: renderWelcome, image: renderImage,
-      find: renderFind, color: renderPaint, prompt: renderPrompt, libraries: renderLibraries, newfile: renderNewFile,
+      print: renderPrint, docprint: renderPrint, menu: renderMenu, theme: renderThemePicker, welcome: renderWelcome, image: renderImage,
+      find: renderFind, color: renderPaint, prompt: renderPrompt, palette: renderPalette, libraries: renderLibraries, newfile: renderNewFile,
     })[kind]?.();
     alignRows();
     updateTabsNav();
@@ -1020,19 +1023,86 @@ root.addEventListener('pointerdown', (event) => {
 
 // ───────────────────────── print preview
 
+/** The print window of a design ('print') or of a help document ('docprint', opened by its window). */
+const isPrint = kind === 'print' || kind === 'docprint';
+const isDocPrint = kind === 'docprint';
+/** Paper settings of documents are kept apart from those of designs (portrait by default). */
+const DOC_PRINT_KEY = 'myappdesigner.print.document';
+
 /** The drawings to print come from the main window by message (pictures make them too big for the parameters). */
 function printItems() {
+  if (isDocPrint) return [];
   if (!state.printItems) { state.printItems = []; if (!state.printAsked) { state.printAsked = true; action('print-request'); } }
   return state.printItems;
 }
 
 function printSetup() {
-  if (!state.print) state.print = { ...defaultPrintOptions(), ...(P().setup ?? {}), range: 'all' };
+  if (!state.print) {
+    let saved = {};
+    if (isDocPrint) { try { saved = JSON.parse(globalThis.localStorage?.getItem(DOC_PRINT_KEY) ?? '{}') ?? {}; } catch { saved = {}; } }
+    state.print = isDocPrint ? { ...defaultPrintOptions(), orientation: 'portrait', fit: 'actual', ...saved, range: 'all' } : { ...defaultPrintOptions(), ...(P().setup ?? {}), range: 'all' };
+  }
   return state.print;
 }
 
 function printLayout() {
+  if (isDocPrint) return docLayout();
   return renderPrintSheets(printItems(), printSetup(), { title: P().title ?? '', currentPageId: P().currentPageId, language: L(), t });
+}
+
+// A help document: fetched once, laid out in a hidden column as wide as the paper's printable area,
+// then split between its blocks into sheets (print/docprint.js).
+async function loadPrintDocument() {
+  const url = P().doc?.url;
+  if (!url || (state.docSource?.url === url && !state.docSource.error)) return;
+  state.docSource = { url, loading: true };
+  try {
+    const html = await (await fetch(url)).text();
+    const parts = documentParts(html, new URL(url, location.href).href);
+    let measure = document.querySelector('#doc-measure');
+    if (!measure) {
+      measure = document.createElement('div');
+      measure.id = 'doc-measure';
+      measure.setAttribute('aria-hidden', 'true');
+      measure.style.cssText = 'position:fixed;left:-20000px;top:0;visibility:hidden;pointer-events:none;';
+      document.body.append(measure);
+    }
+    measure.innerHTML = `<style>${parts.css}</style><div class="${DOC_SCOPE}"><main>${parts.content}</main></div>`;
+    // Pictures change the heights: wait for them (a picture that does not load counts as loaded).
+    await Promise.all([...measure.querySelectorAll('img')].map((img) => (img.complete ? null : new Promise((resolve) => { img.onload = resolve; img.onerror = resolve; setTimeout(resolve, 8000); }))));
+    await document.fonts?.ready;
+    state.docSource = { url, css: parts.css, title: P().doc?.title || parts.title, measure };
+  } catch (error) {
+    state.docSource = { url, error: native.errorText?.(error) ?? String(error) };
+  }
+  if (kind === 'docprint') render();
+}
+
+function docLayout() {
+  const options = printSetup();
+  const g = sheetGeometry(options);
+  const src = state.docSource;
+  if (!src?.measure || src.url !== P().doc?.url) {
+    if (!src || (src.url !== P().doc?.url)) loadPrintDocument();
+    return { pages: [], count: 0, total: 0, paper: g.paper };
+  }
+  const zoom = options.fit === 'percent' ? Math.max(0.1, (Number(options.scale) || 100) / 100) : 1;
+  const width = g.area.w / zoom;
+  const height = g.area.h / zoom;
+  const box = src.measure.querySelector(`.${DOC_SCOPE}`);
+  box.style.width = `${width}px`;
+  box.style.setProperty('--doc-sheet-height', `${Math.floor(height - 8)}px`);
+  const main = box.querySelector('main');
+  const children = [...main.children];
+  const base = main.getBoundingClientRect().top;
+  const blocks = children.map((el, i) => {
+    const r = el.getBoundingClientRect();
+    const next = children[i + 1]?.getBoundingClientRect().top;
+    return { top: r.top - base, bottom: Math.max(r.bottom, next ?? r.bottom) - base };
+  });
+  const ranges = splitBlocks(blocks, height, (i) => /^H[1-4]$/.test(children[i].tagName));
+  const sheets = ranges.map(([a, b]) => children.slice(a, b + 1).map((el) => el.outerHTML).join(''));
+  return renderDocSheets(sheets, options, { css: src.css, width, zoom, title: src.title, language: L(), t });
 }
 
 function renderPrint() {
@@ -1043,7 +1113,7 @@ function renderPrint() {
   const page = layout.pages[state.page];
   const sel = (key, values, label) => select('data-print', key, values, options[key], label);
   const check = (key, label, glyph) => row(glyph, label, `<label class="switch-wrap" title="${escapeHtml(label)}"><input type="checkbox" data-print-toggle="${key}" ${options[key] ? 'checked' : ''} aria-label="${escapeHtml(label)}" /><span class="switch" aria-hidden="true"></span></label>`);
-  const count = printItems().length;
+  const count = isDocPrint ? layout.total ?? layout.count : printItems().length;
   // The printers are asked for once; until then, and without any, the system dialog prints.
   if (!state.printers) {
     state.printers = { printers: [], defaultPrinter: '' };
@@ -1061,9 +1131,9 @@ function renderPrint() {
           printers.length ? row('duplicate', t('print.copies'), numberField('print:copies', options.copies, 1, 99, 1, '', t('print.copies'))) : '',
         ])}
         ${section('list', t('print.tabRange'), [
-          ...RANGES.map((range) => `<label class="row radio-row" title="${escapeHtml(t(`print.range.${range}`))}"><input type="radio" name="range" data-print-range="${range}" ${options.range === range ? 'checked' : ''} /><span>${icon({ all: 'selectAll', current: 'eye', custom: 'filter' }[range])}${escapeHtml(t(`print.range.${range}`))}</span></label>`),
-          row('list', t('print.pages'), `${numberField('print:from', Math.min(options.from, count), 1, Math.max(1, count), 1, '', t('print.from'))}<span>–</span>${numberField('print:to', Math.min(options.to, count), 1, Math.max(1, count), 1, '', t('print.to'))}`),
-          row('info', t('print.summary'), `<span class="muted">${escapeHtml(t('print.summaryText', { pages: count, sheets: layout.count }))}</span>`),
+          ...RANGES.filter((range) => !isDocPrint || range !== 'current').map((range) => `<label class="row radio-row" title="${escapeHtml(t(`print.range.${range}`))}"><input type="radio" name="range" data-print-range="${range}" ${options.range === range ? 'checked' : ''} /><span>${icon({ all: 'selectAll', current: 'eye', custom: 'filter' }[range])}${escapeHtml(t(`print.range.${range}`))}</span></label>`),
+          row('list', t(isDocPrint ? 'print.docPages' : 'print.pages'), `${numberField('print:from', Math.min(options.from, count), 1, Math.max(1, count), 1, '', t('print.from'))}<span>–</span>${numberField('print:to', Math.min(options.to, count), 1, Math.max(1, count), 1, '', t('print.to'))}`),
+          row('info', t('print.summary'), `<span class="muted">${escapeHtml(t(isDocPrint ? 'print.docSummary' : 'print.summaryText', { pages: count, sheets: layout.count }))}</span>`),
         ])}
         ${section('notes', t('print.tabHeader'), [
           check('header', t('print.header'), 'notes'),
@@ -1085,7 +1155,7 @@ function renderPrint() {
         </div>
       </div>
       <div class="print-preview" id="print-preview">
-        ${page ? `<div class="preview-stage">${page.svg}</div>` : `<div class="preview-empty">${icon('info')}<span>${escapeHtml(t('print.empty'))}</span></div>`}
+        ${page ? `<div class="preview-stage">${page.svg}</div>` : `<div class="preview-empty">${icon('info')}<span>${escapeHtml(isDocPrint && state.docSource?.loading ? t('print.loadingDoc') : isDocPrint && state.docSource?.error ? t('print.docError', { message: state.docSource.error }) : t('print.empty'))}</span></div>`}
       </div>
     </div>
     <div class="print-sheet" aria-hidden="true">${layout.pages.map((item) => `<div class="print-page">${item.svg}</div>`).join('')}</div>`,
@@ -1125,7 +1195,7 @@ function changePrint(patch) {
   state.print = { ...printSetup(), ...patch };
   const { range, from, to, ...setup } = state.print;
   void range; void from; void to;
-  try { globalThis.localStorage?.setItem(PRINT_KEY, JSON.stringify(setup)); } catch { /* ignore */ }
+  try { globalThis.localStorage?.setItem(isDocPrint ? DOC_PRINT_KEY : PRINT_KEY, JSON.stringify(setup)); } catch { /* ignore */ }
   render();
 }
 
@@ -1187,6 +1257,79 @@ function renderPrompt() {
   input?.focus();
   input?.select();
   ready();
+}
+
+// ───────────────────────── the user's palette: a name and its colours (from a picker, typed, or the selection's)
+
+function paletteDraft() {
+  if (!state.draft) {
+    const p = P().palette;
+    state.draft = { id: p?.id ?? null, name: p?.name ?? '', colors: [...(p?.colors ?? [])] };
+    if (!p && !state.draft.colors.length) state.draft.colors = (P().selection ?? []).slice(0, MAX_COLORS);
+  }
+  return state.draft;
+}
+
+function renderPalette() {
+  const p = P();
+  const d = paletteDraft();
+  const full = d.colors.length >= MAX_COLORS;
+  const colors = d.colors.map((c, i) => `<span class="palette-color" data-palette-index="${i}">
+      <input type="color" data-palette-pick="${i}" value="${escapeHtml(c.toLowerCase())}" aria-label="${escapeHtml(t('palette.color', { n: i + 1 }))}" title="${escapeHtml(t('palette.color', { n: i + 1 }))}" />
+      <input type="text" class="palette-hex" data-palette-hex="${i}" value="${escapeHtml(c)}" maxlength="7" spellcheck="false" aria-label="HEX" />
+      <button class="icon-button" data-action="palette-remove" data-value="${i}" title="${escapeHtml(t('palette.removeColor'))}">${icon('close')}</button></span>`).join('');
+  const selection = (p.selection ?? []).filter((c) => !d.colors.includes(c));
+  root.innerHTML = frame({
+    glyph: 'paletteMine', title: t(p.palette ? 'palette.edit' : 'palette.new'),
+    body: `<div class="editor palette-editor">
+      ${row('edit', t('palette.name'), `<input type="text" data-draft="name" value="${escapeHtml(d.name)}" maxlength="40" placeholder="${escapeHtml(t('palette.namePlaceholder'))}" />`)}
+      <div class="palette-strip" aria-hidden="true">${d.colors.map((c) => `<i style="background:${escapeHtml(c)}"></i>`).join('') || `<span class="muted">${escapeHtml(t('palette.empty'))}</span>`}</div>
+      <div class="palette-colors">${colors}
+        <button class="button small" data-action="palette-add" ${full ? 'disabled' : ''} title="${escapeHtml(t('palette.addColor'))}">${icon('plus')}<span>${escapeHtml(t('palette.addColor'))}</span></button></div>
+      ${selection.length ? `<div class="palette-selection"><small class="muted">${icon('paletteFromSelection', 'icon tiny')}<span>${escapeHtml(t('palette.fromSelection'))}</span></small>
+        <div class="palette-swatches">${selection.map((c) => `<button class="swatch" data-action="palette-take" data-value="${escapeHtml(c)}" style="--swatch:${escapeHtml(c)}" title="${escapeHtml(c)}" ${full ? 'disabled' : ''}></button>`).join('')}
+          <button class="small-button" data-action="palette-take-all" ${full ? 'disabled' : ''}>${icon('paletteFromSelection')}<span>${escapeHtml(t('palette.takeAll'))}</span></button></div></div>` : ''}
+      <small class="muted">${escapeHtml(t('palette.limit', { n: MAX_COLORS }))}</small>
+    </div>`,
+    foot: `${p.palette ? button('palette-delete', t('palette.delete'), 'trash', 'danger') : ''}<span class="grow"></span>${button('close', t('common.cancel'), 'close')}${button('palette-save', t('palette.save'), 'check', 'primary', '', d.colors.length ? '' : 'disabled')}`,
+  });
+  fitHeight();
+  if (!p.palette) root.querySelector('[data-draft="name"]')?.focus();
+  ready();
+}
+
+function paletteAction(name, value) {
+  const d = paletteDraft();
+  switch (name) {
+    case 'palette-add': if (d.colors.length < MAX_COLORS) d.colors.push(d.colors.at(-1) ?? '#2F6BFF'); return render();
+    case 'palette-remove': d.colors.splice(Number(value), 1); return render();
+    case 'palette-take': if (d.colors.length < MAX_COLORS && !d.colors.includes(value)) d.colors.push(value); return render();
+    case 'palette-take-all': for (const c of P().selection ?? []) if (d.colors.length < MAX_COLORS && !d.colors.includes(c)) d.colors.push(c); return render();
+    case 'palette-save': return d.colors.length ? close({ palette: { id: d.id, name: d.name.trim(), colors: d.colors } }) : undefined;
+    case 'palette-delete': return close({ remove: d.id });
+    default: return undefined;
+  }
+}
+
+if (kind === 'palette') {
+  root.addEventListener('input', (event) => {
+    const i = event.target.dataset.palettePick;
+    if (i === undefined || !state.draft) return;
+    const c = paletteColor(event.target.value);
+    if (!c) return;
+    state.draft.colors[Number(i)] = c;
+    const hex = root.querySelector(`[data-palette-hex="${i}"]`);
+    if (hex) hex.value = c;
+    const strip = root.querySelectorAll('.palette-strip i')[Number(i)];
+    if (strip) strip.style.background = c;
+  });
+  root.addEventListener('change', (event) => {
+    const i = event.target.dataset.paletteHex ?? event.target.dataset.palettePick;
+    if (i === undefined || !state.draft) return;
+    const c = paletteColor(event.target.value);
+    if (c) state.draft.colors[Number(i)] = c;
+    render();
+  });
 }
 
 // ───────────────────────── settings › canvas
@@ -1293,6 +1436,7 @@ function renderPaint() {
     ${(p.styles ?? []).length ? `<small class="muted">${escapeHtml(t('paint.styles'))}</small><div class="paint-styles">${p.styles.map((st) => `<button class="paint-style" data-paint-style="${escapeHtml(st.id)}" title="${escapeHtml(st.name)}"><i style="background:${escapeHtml(st.css)}"></i><span>${escapeHtml(st.name)}</span></button>`).join('')}</div>` : ''}
     ${(p.variables ?? []).length ? `<small class="muted">${escapeHtml(t('paint.variables'))}</small><div class="color-grid8">${p.variables.map((v) => `<button class="swatch" data-paint-variable="${escapeHtml(v.id)}" style="--swatch:${escapeHtml(v.color)}" title="${escapeHtml(v.name)}"></button>`).join('')}</div>` : ''}
     ${(p.colors ?? []).length && paint.type !== 'image' ? `<small class="muted">${escapeHtml(t('paint.documentColors'))}</small><div class="color-grid8">${p.colors.slice(0, 16).map((c) => swatch(c)).join('')}</div>` : ''}
+    ${(p.palettes ?? []).length && paint.type !== 'image' ? `<small class="muted">${escapeHtml(t('paint.myPalettes'))}</small><div class="paint-palettes">${p.palettes.map((pal) => `<div class="paint-palette" title="${escapeHtml(pal.name || '')}">${pal.colors.map((c) => swatch(c)).join('')}</div>`).join('')}</div>` : ''}
     <div class="color-foot"><button class="small-button" data-action="paint-revert">${icon('undo')}<span>${escapeHtml(t('paint.revert'))}</span></button><span class="grow"></span><button class="button small primary" data-action="paint-done">${icon('check')}<span>${escapeHtml(t('common.done'))}</span></button></div>
   </div>`;
   ready();
@@ -1521,6 +1665,7 @@ root.addEventListener('click', async (event) => {
   if (target.dataset.printSegment) return changePrint({ [target.dataset.printSegment]: target.dataset.value });
   const value = target.dataset.value;
   if (String(target.dataset.action ?? '').startsWith('paint-')) return paintAction(target.dataset.action);
+  if (String(target.dataset.action ?? '').startsWith('palette-')) return paletteAction(target.dataset.action, value);
   switch (target.dataset.action) {
     case 'close':
       if (kind === 'menu') return chooseMenu(null);
@@ -1621,10 +1766,10 @@ document.addEventListener('keydown', (event) => {
     if (event.key === 'ArrowRight' && document.activeElement?.classList.contains('has-sub')) { event.preventDefault(); chooseMenu(document.activeElement.dataset.id, document.activeElement); }
     if (event.key === 'ArrowLeft') { event.preventDefault(); closeInnermostSubmenu(); }
   }
-  if (kind === 'print' && event.key === 'PageDown') { state.page += 1; render(); }
-  if (kind === 'print' && event.key === 'PageUp') { state.page -= 1; render(); }
+  if (isPrint && event.key === 'PageDown') { state.page += 1; render(); }
+  if (isPrint && event.key === 'PageUp') { state.page -= 1; render(); }
   if (event.key === 'Enter' && event.target.matches?.('input[type="text"]') && !event.target.matches('.stepper-value')) {
-    const primary = { find: 'find-run', prompt: 'prompt-apply', newfile: 'newfile-create' }[kind];
+    const primary = { find: 'find-run', prompt: 'prompt-apply', newfile: 'newfile-create', palette: 'palette-save' }[kind];
     if (primary) {
       event.preventDefault();
       event.target.dispatchEvent(new Event('change', { bubbles: true }));
@@ -1768,7 +1913,7 @@ if (desktop) {
     if (event.origin === location.origin && event.data?.myappdesignerHost) onHostMessage(event.data);
   });
 }
-window.addEventListener('resize', () => { if (kind === 'print') fitPreview(); });
+window.addEventListener('resize', () => { if (isPrint) fitPreview(); });
 
 applyLook();
 render();

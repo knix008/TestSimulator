@@ -3,6 +3,7 @@
 // again on the next start.
 import { normalizeCustom, THEME_IDS } from '../themes.js';
 import { POPUP_DEFAULT, POPUP_MS, SCREEN_MS, TRANSITION_DEPTHS, TRANSITION_EASES, TRANSITION_KINDS } from '../ui/transition.js';
+import { cleanPalettes } from './palettes.js';
 
 export const STORAGE_KEY = 'myappdesigner.settings.v1';
 export const RECENT_KEY = 'myappdesigner.recent.v1';
@@ -152,6 +153,7 @@ export function defaultSettings(language = 'ko') {
     insertFolded: [],
     insertOpen: [],
     recentAssets: [],
+    customPalettes: [],
     rightTab: 'design',
     pagesCollapsed: false,
     codeLanguage: 'css',
@@ -221,6 +223,7 @@ export function normalizeSettings(raw = {}, language) {
   s.insertFolded = ids(s.insertFolded, 40);
   s.insertOpen = ids(s.insertOpen, 40);
   s.recentAssets = ids(s.recentAssets, 16);
+  s.customPalettes = cleanPalettes(s.customPalettes);
   s.authorName = typeof s.authorName === 'string' ? s.authorName.slice(0, 60) : '';
   s.autoSaveMinutes = [0, 1, 5, 10, 30].includes(Number(s.autoSaveMinutes)) ? Number(s.autoSaveMinutes) : 0;
   for (const key of ['showStartPage', 'showLeftPanel', 'showRightPanel', 'showBottomPanel', 'showStatusBar', 'restoreSession', 'confirmDelete', 'showTime', 'statusClock', 'showRulers', 'showGrid', 'snapToGrid', 'showScaleBar',
@@ -277,8 +280,8 @@ export function zoomStep(value, direction) {
 export const INSTALL_RESET_KEY = 'myappdesigner.installReset';
 /** Stored lists that are the user's own data, kept by a new installation. */
 const KEEP_KEYS = [RECENT_KEY, RECENT_DIRS_KEY, SESSION_KEY];
-/** Settings that are the user's data rather than preferences: author name, background image, tutorial history. */
-const KEEP_SETTINGS = ['authorName', 'backgroundImage', 'backgroundName', 'lastDirectory', 'tutorialOffered', 'tutorialDone'];
+/** Settings that are the user's data rather than preferences: author name, background image, tutorial history, own palettes. */
+const KEEP_SETTINGS = ['authorName', 'backgroundImage', 'backgroundName', 'lastDirectory', 'tutorialOffered', 'tutorialDone', 'customPalettes'];
 
 /**
  * After the installer ran (it hands over `token`): every preference goes back to its default —

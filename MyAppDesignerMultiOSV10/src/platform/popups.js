@@ -2,7 +2,7 @@
 // print preview, menus, themes, colours, export as picture, find and replace, libraries …).
 //
 // Desktop: each popup is its own OS window (label "popup-<kind>") owned by the
-// main window — it can sit outside the main window, is moved on its own, and
+// window that opened it (the main window; a document window for its print window) — it can sit outside the main window, is moved on its own, and
 // closes with the main window (lib.rs). Web: the same popup page runs in a
 // floating frame inside the page. While the tutorial runs, the desktop app also
 // uses frames so that a screen recording of the main window shows the popups.
@@ -23,6 +23,7 @@ export const POPUPS = {
   progress: { width: 480, height: 180 },
   recent: { width: 800, height: 510 },
   print: { width: 1240, height: 760 },
+  docprint: { width: 1240, height: 760 },
   menu: { width: 300, height: 200 },
   theme: { width: 620, height: 680 },
   welcome: { width: 640, height: 470 },
@@ -30,11 +31,15 @@ export const POPUPS = {
   find: { width: 760, height: 560 },
   color: { width: 288, height: 560 },
   prompt: { width: 520, height: 230 },
+  palette: { width: 560, height: 420 },
   libraries: { width: 760, height: 500 },
   newfile: { width: 900, height: 600 },
 };
 
 export const popupKey = (kind) => `myappdesigner.popup.${kind}`;
+
+/** Popups that only other windows than the main window open (the document windows' print window). */
+export const FOREIGN = ['docprint'];
 
 export function popupParams(kind) {
   try {
@@ -44,8 +49,13 @@ export function popupParams(kind) {
   }
 }
 
+/** The label of this window (desktop): "main", "doc-guide" … */
+const ownLabel = () => globalThis.__TAURI_INTERNALS__?.metadata?.currentWindow?.label ?? 'main';
+
 export class PopupHost {
-  constructor() {
+  /** `kinds`: the popups this window opens (null: all but those other windows open, see FOREIGN). */
+  constructor({ kinds = null } = {}) {
+    this.kinds = kinds;
     this.actions = new Map();
     this.pending = new Map();
     this.frames = new Map();
@@ -97,6 +107,8 @@ export class PopupHost {
   }
 
   receive({ kind, type, data }, fromFrame) {
+    // Events reach every window: answers of popups another window opened are not ours.
+    if (this.kinds ? !this.kinds.includes(kind) : FOREIGN.includes(kind)) return;
     if (type === 'result') {
       this.answeredAt = { ...this.answeredAt, [kind]: this.openCount?.[kind] ?? 0 };
       this.settle(kind, data ?? null);
@@ -115,7 +127,7 @@ export class PopupHost {
   open(kind, params = {}, { anchor = null } = {}) {
     const size = POPUPS[kind];
     try {
-      globalThis.localStorage?.setItem(popupKey(kind), JSON.stringify({ ...params, anchor, at: Date.now() }));
+      globalThis.localStorage?.setItem(popupKey(kind), JSON.stringify({ ...params, anchor, host: ownLabel(), at: Date.now() }));
     } catch { /* the popup falls back to its defaults */ }
     this.settle(kind, null);
     this.openCount = { ...this.openCount, [kind]: (this.openCount?.[kind] ?? 0) + 1 };
@@ -124,7 +136,7 @@ export class PopupHost {
     if (!this.useFrames) {
       const x = anchor ? anchor.x : window.screenX + (window.outerWidth - size.width) / 2;
       const y = anchor ? anchor.y : window.screenY + Math.max(40, (window.outerHeight - size.height) / 2);
-      invoke('open_popup', { kind, x: Math.round(x), y: Math.round(y), width: size.width, height: size.height, show: true })
+      invoke('open_popup', { kind, x: Math.round(x), y: Math.round(y), width: size.width, height: size.height, show: true, owner: ownLabel() })
         .catch((error) => { this.settle(kind, null); this.actions.get('error')?.(error); });
     } else {
       this.openFrame(kind, anchor);
@@ -162,7 +174,8 @@ export class PopupHost {
   }
 
   closeAll() {
-    return Promise.all(Object.keys(POPUPS).map((kind) => (kind === 'menu' ? this.hideMenu() : this.close(kind))));
+    const kinds = this.kinds ?? Object.keys(POPUPS).filter((kind) => !FOREIGN.includes(kind));
+    return Promise.all(kinds.map((kind) => (kind === 'menu' ? this.hideMenu() : this.close(kind))));
   }
 
   hideMenu() {

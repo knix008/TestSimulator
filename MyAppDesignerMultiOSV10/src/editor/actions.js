@@ -14,6 +14,7 @@ import { addFlow, createInteraction } from '../design/prototype.js';
 import { FOLDED_BY_DEFAULT } from './insertpanel.js';
 import { groupLeaves } from './panels.js';
 import { ASSET_GROUPS } from '../domain/assets.js';
+import { layerColors, PALETTE_PREFIX, removePalette, savePalette } from '../domain/palettes.js';
 import { addProperty, removeProperty, bindProperty, propertyOwner, setVariant, swapInstance, addVariant, pushOverridesToMain } from '../design/components.js';
 import { codeFor, htmlFor } from '../design/inspect.js';
 import { layerSvg } from '../design/render.js';
@@ -266,6 +267,22 @@ export function setFromControl(input, { live = false } = {}) {
   setOnSelection(path, value, { live });
 }
 
+// ───────────────────────── the user's palettes
+
+/** Opens the palette window for a new palette (id null: the selection's colours to start from) or one of the user's own. */
+async function editPalette(id) {
+  const list = state.settings.customPalettes ?? [];
+  const palette = id ? list.find((p) => p.id === id) ?? null : null;
+  if (id && !palette) return;
+  const result = await popups.open('palette', { palette, selection: layerColors(selNodes()) });
+  if (!result) return;
+  const next = result.remove ? removePalette(list, result.remove) : result.palette ? savePalette(list, result.palette) : null;
+  if (!next) return;
+  app.updateSettings({ customPalettes: next }, { quiet: true });
+  if (!state.settings.insertOpen?.includes('myPalettes')) app.updateSettings({ insertOpen: [...(state.settings.insertOpen ?? []), 'myPalettes'], insertFolded: (state.settings.insertFolded ?? []).filter((g) => g !== 'myPalettes') }, { quiet: true });
+  app.renderLeft();
+}
+
 // ───────────────────────── paints (picker popup)
 
 /** Opens the paint picker for a fill / stroke / effect colour / page background / variable; resolves to the result. */
@@ -276,7 +293,8 @@ export async function pickPaint(paint, { title = t('paint.title'), anchor = null
   const imageSrc = paint?.type === 'image' ? d?.images?.[paint.imageId]?.src ?? null : null;
   const stopLive = popups.on('paint-live', (data) => onLive?.(data.paint));
   try {
-    return await popups.open('color', { paint: clone(paint), title, types, styles, variables: colorVars, colors: documentColors(d, 16), imageSrc }, { anchor });
+    const palettes = (state.settings.customPalettes ?? []).map((p) => ({ name: p.name, colors: p.colors }));
+    return await popups.open('color', { paint: clone(paint), title, types, styles, variables: colorVars, colors: documentColors(d, 16), palettes, imageSrc }, { anchor });
   } finally { stopLive?.(); }
 }
 
@@ -357,6 +375,17 @@ const ACT = {
     const anyOpen = all.some((id) => !((state.settings.insertOpen ?? []).includes(id) ? false : (state.settings.insertFolded ?? []).includes(id) || FOLDED_BY_DEFAULT.includes(id)));
     const fold = arg === 'fold' ? true : arg === 'open' ? false : anyOpen;
     app.updateSettings(fold ? { insertFolded: all, insertOpen: [] } : { insertFolded: [], insertOpen: all }, { quiet: true }); app.renderLeft();
+  },
+  // the user's own palettes (My palettes): made and changed in the palette window
+  newPalette: () => editPalette(null),
+  editPalette: (arg) => editPalette(String(arg ?? '').replace(PALETTE_PREFIX, '')),
+  deletePalette: async (arg) => {
+    const id = String(arg ?? '').replace(PALETTE_PREFIX, '');
+    const palette = (state.settings.customPalettes ?? []).find((p) => p.id === id);
+    if (!palette) return;
+    if (state.settings.confirmDelete && (await ask({ title: t('palette.delete'), message: t('palette.deleteConfirm', { name: palette.name || palette.colors.join(' ') }), buttons: [['delete', t('common.delete'), 'danger'], ['cancel', t('common.cancel')]] })) !== 'delete') return;
+    app.updateSettings({ customPalettes: removePalette(state.settings.customPalettes, id) }, { quiet: true });
+    app.renderLeft();
   },
   removeLibrary: (arg) => app.disableLibrary?.(arg),
   libraries: () => app.openLibraries?.(),

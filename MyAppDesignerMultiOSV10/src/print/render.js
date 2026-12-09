@@ -29,7 +29,8 @@ export function selectItems(items, options, currentPageId = null) {
 }
 
 /** Sheets to print: { pages: [{ svg, width, height, pageName }], count, paper }. */
-export function renderPrintSheets(items, options, { title = '', currentPageId = null, language = 'ko', t = (key) => key, now = new Date() } = {}) {
+/** A sheet's size and printable area (CSS pixels) for these options; `paper` in millimetres as laid out. */
+export function sheetGeometry(options) {
   const o = { ...defaultPrintOptions(), ...options };
   const paper = PAPERS[o.paper] ?? PAPERS.A4;
   const landscape = o.orientation === 'landscape';
@@ -39,6 +40,42 @@ export function renderPrintSheets(items, options, { title = '', currentPageId = 
   const headH = o.header ? 26 : 0;
   const footH = o.footer ? 22 : 0;
   const area = { x: margin, y: margin + headH, w: W - margin * 2, h: H - margin * 2 - headH - footH };
+  return { o, W, H, margin, headH, footH, area, paper: { width: landscape ? paper.height : paper.width, height: landscape ? paper.width : paper.height } };
+}
+
+/** The header (title left, `right` text right) and the footer (footer text, sheet n of total) of a sheet. */
+function sheetFrame(g, { title, right, n, total, t, tile = '' }) {
+  const { o, W, H, margin, headH, footH } = g;
+  const header = o.header ? `<text x="${margin}" y="${margin + 14}" font-size="12" font-weight="700" fill="#111">${esc(o.headerText || title)}</text><text x="${W - margin}" y="${margin + 14}" font-size="11" fill="#555" text-anchor="end">${esc(right)}</text><line x1="${margin}" y1="${margin + headH - 6}" x2="${W - margin}" y2="${margin + headH - 6}" stroke="#bbb"/>` : '';
+  const footer = o.footer ? `<line x1="${margin}" y1="${H - margin - footH + 4}" x2="${W - margin}" y2="${H - margin - footH + 4}" stroke="#ddd"/><text x="${margin}" y="${H - margin - 4}" font-size="10" fill="#777">${esc(o.footerText || 'MyAppDesigner')}</text><text x="${W - margin}" y="${H - margin - 4}" font-size="10" fill="#777" text-anchor="end">${esc(t('print.sheetOf', { n, total }))}${tile ? ` (${esc(tile)})` : ''}</text>` : '';
+  return { header, footer };
+}
+
+const sheetOpen = (W, H) => `<svg xmlns="http://www.w3.org/2000/svg" width="${Math.round(W)}" height="${Math.round(H)}" viewBox="0 0 ${W.toFixed(2)} ${H.toFixed(2)}" font-family="${esc(FONT)}"><rect width="100%" height="100%" fill="#ffffff"/>`;
+
+/**
+ * Sheets of a help document: `sheets` are the HTML of each sheet's part of the document, laid out
+ * `width` px wide and drawn at `zoom` (the scale); `css` is the document's CSS (scoped, docprint.js).
+ */
+export function renderDocSheets(sheets, options, { css = '', scope = 'mapd-doc', width, zoom = 1, title = '', language = 'ko', t = (key) => key, now = new Date() } = {}) {
+  const g = sheetGeometry(options);
+  const { o, W, H, area } = g;
+  const date = now.toLocaleDateString(language === 'en' ? 'en-US' : 'ko-KR');
+  const from = o.range === 'custom' ? Math.max(1, Math.round(Number(o.from) || 1)) : 1;
+  const to = o.range === 'custom' ? Math.max(from, Math.round(Number(o.to) || from)) : sheets.length;
+  const chosen = sheets.slice(from - 1, to);
+  const pages = chosen.map((html, index) => {
+    const { header, footer } = sheetFrame(g, { title, right: date, n: index + 1, total: chosen.length, t });
+    const style = index === 0 ? `<style>${css}</style>` : '';
+    const body = `<foreignObject x="${area.x.toFixed(2)}" y="${area.y.toFixed(2)}" width="${area.w.toFixed(2)}" height="${area.h.toFixed(2)}"><div xmlns="http://www.w3.org/1999/xhtml" class="${scope}" style="width:${(width ?? area.w / zoom).toFixed(2)}px;zoom:${zoom}">${style}<main>${html}</main></div></foreignObject>`;
+    return { svg: `${sheetOpen(W, H)}${header}${body}${footer}</svg>`, width: W, height: H, pageName: title };
+  });
+  return { pages, count: pages.length, total: sheets.length, paper: g.paper };
+}
+
+export function renderPrintSheets(items, options, { title = '', currentPageId = null, language = 'ko', t = (key) => key, now = new Date() } = {}) {
+  const g = sheetGeometry(options);
+  const { o, W, H, area } = g;
   const date = now.toLocaleDateString(language === 'en' ? 'en-US' : 'ko-KR');
   const sheets = [];
   for (const item of selectItems(items, o, currentPageId)) {
@@ -69,11 +106,10 @@ export function renderPrintSheets(items, options, { title = '', currentPageId = 
   }
   const count = sheets.length;
   const pages = sheets.map(({ item, tile, x, y, inner }, index) => {
-    const header = o.header ? `<text x="${margin}" y="${margin + 14}" font-size="12" font-weight="700" fill="#111">${esc(o.headerText || title)}</text><text x="${W - margin}" y="${margin + 14}" font-size="11" fill="#555" text-anchor="end">${esc(`${item.name} · ${date}`)}</text><line x1="${margin}" y1="${margin + headH - 6}" x2="${W - margin}" y2="${margin + headH - 6}" stroke="#bbb"/>` : '';
-    const footer = o.footer ? `<line x1="${margin}" y1="${H - margin - footH + 4}" x2="${W - margin}" y2="${H - margin - footH + 4}" stroke="#ddd"/><text x="${margin}" y="${H - margin - 4}" font-size="10" fill="#777">${esc(o.footerText || 'MyAppDesigner')}</text><text x="${W - margin}" y="${H - margin - 4}" font-size="10" fill="#777" text-anchor="end">${esc(t('print.sheetOf', { n: index + 1, total: count }))}${tile.tile ? ` (${esc(tile.tile)})` : ''}</text>` : '';
+    const { header, footer } = sheetFrame(g, { title, right: `${item.name} · ${date}`, n: index + 1, total: count, t, tile: tile.tile });
     const backdrop = o.background && item.background ? `<rect x="${x.toFixed(2)}" y="${y.toFixed(2)}" width="${tile.w.toFixed(2)}" height="${tile.h.toFixed(2)}" fill="${esc(item.background)}"/>` : '';
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${Math.round(W)}" height="${Math.round(H)}" viewBox="0 0 ${W.toFixed(2)} ${H.toFixed(2)}" font-family="${esc(FONT)}"><rect width="100%" height="100%" fill="#ffffff"/>${header}${backdrop}<svg x="${x.toFixed(2)}" y="${y.toFixed(2)}" width="${tile.w.toFixed(2)}" height="${tile.h.toFixed(2)}" viewBox="${tile.vx.toFixed(2)} ${tile.vy.toFixed(2)} ${tile.vw.toFixed(2)} ${tile.vh.toFixed(2)}" preserveAspectRatio="xMidYMid meet" overflow="hidden">${inner}</svg>${footer}</svg>`;
+    const svg = `${sheetOpen(W, H)}${header}${backdrop}<svg x="${x.toFixed(2)}" y="${y.toFixed(2)}" width="${tile.w.toFixed(2)}" height="${tile.h.toFixed(2)}" viewBox="${tile.vx.toFixed(2)} ${tile.vy.toFixed(2)} ${tile.vw.toFixed(2)} ${tile.vh.toFixed(2)}" preserveAspectRatio="xMidYMid meet" overflow="hidden">${inner}</svg>${footer}</svg>`;
     return { svg, width: W, height: H, pageName: item.name };
   });
-  return { pages, count, paper: { width: landscape ? paper.height : paper.width, height: landscape ? paper.width : paper.height } };
+  return { pages, count, paper: g.paper };
 }

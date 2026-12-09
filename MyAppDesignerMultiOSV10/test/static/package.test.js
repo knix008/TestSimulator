@@ -332,9 +332,10 @@ test('build commands for every OS and the web; the installer is copied to the pr
   }
 });
 
-test('popups close with the main window (owned windows, exit on destroy), fixed size', () => {
+test('popups close with the window that opened them (owned windows: the main one, a document window for its print window), exit on destroy, fixed size', () => {
   const lib = read('src-tauri/src/lib.rs').toString();
-  assert.match(lib, /builder\.parent\(&main\)/);
+  assert.match(lib, /owner\.as_deref\(\)\.and_then\(\|o\| app\.get_webview_window\(o\)\)\.or_else\(\|\| app\.get_webview_window\("main"\)\)[\s\S]{0,120}builder\.parent\(&parent\)/);
+  assert.match(read('src/platform/popups.js').toString(), /invoke\('open_popup', \{[^}]*owner: ownLabel\(\) \}\)/, 'the page says which window opens it');
   assert.match(lib, /WindowEvent::Destroyed[\s\S]{0,60}handle\.exit\(0\)/);
   assert.match(lib, /\.resizable\(false\)/, 'popups have a fixed size');
 });

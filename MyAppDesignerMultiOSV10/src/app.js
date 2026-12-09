@@ -16,7 +16,7 @@ import { openPlayer } from './editor/player.js';
 import { commentsHtml, designHtml, layerIcon, historyHtml, inspectHtml, layersHtml, pagesHtml, prototypeHtml, variablesHtml } from './editor/panels.js';
 import { insertHtml } from './editor/insertpanel.js';
 import { BOTTOM_TAB_LIST, bottomHtml, bottomMenuIds } from './editor/bottompanel.js';
-import { assetById } from './domain/assets.js';
+import { assetById, useCustomPalettes } from './domain/assets.js';
 import { layoutAll } from './design/layout.js';
 import { findNode, locate, components, clone } from './design/model.js';
 import { splitRef, setOverride, resolveSubtree } from './design/resolve.js';
@@ -740,6 +740,8 @@ function beginScreenChange(target) {
 }
 
 function finishScreenChange(screen) {
+  // The welcome window belongs to the start page: it closes when a design takes the screen.
+  if (screen !== 'start' && popups.isOpen('welcome')) popups.close('welcome');
   const capture = screenCapture;
   screenCapture = null;
   const from = shownScreen;
@@ -980,12 +982,14 @@ function updateSettings(patch, { quiet = false } = {}) {
   const previous = state.settings;
   state.settings = { ...state.settings, ...patch };
   storeSettings(globalThis.localStorage, state.settings);
+  useCustomPalettes(state.settings.customPalettes);
   if (quiet) return;
   applySettings(previous);
 }
 
 function applySettings(previous = {}) {
   const s = state.settings;
+  useCustomPalettes(s.customPalettes);
   const theme = resolveTheme(s.theme, prefersDark(), s.customTheme);
   applyTheme(theme);
   applyFont(s);
@@ -1176,10 +1180,15 @@ function contextMenu(event, kind, payload = {}) {
       'custom:openAll': () => runAct({ dataset: { act: 'foldInsertGroups', arg: 'open' } }),
       'custom:clearRecent': () => { updateSettings({ recentAssets: [] }, { quiet: true }); renderLeft(); },
       'custom:copyName': () => native.clipboardWrite(getLanguage() === 'ko' ? item.ko : item.name).catch(() => {}),
+      'custom:editPalette': () => runAct({ dataset: { act: 'editPalette', arg: item.id } }),
+      'custom:deletePalette': () => runAct({ dataset: { act: 'deletePalette', arg: item.id } }),
+      'custom:newPalette': () => runAct({ dataset: { act: 'newPalette' } }),
     };
+    const mine = group === 'myPalettes';
     return showMenu([
       { id: 'custom:insert', label: t('context.insertMiddle'), icon: 'insertPanel' },
       { id: 'custom:copyName', label: t('context.copyName'), icon: 'copy' },
+      ...(mine ? [{ separator: true }, { id: 'custom:editPalette', label: t('palette.edit'), icon: 'edit' }, { id: 'custom:deletePalette', label: t('palette.delete'), icon: 'trash' }, { id: 'custom:newPalette', label: t('palette.new'), icon: 'paletteNew' }] : []),
       { separator: true },
       { id: 'custom:fold', label: t('insert.fold'), icon: 'chevronDown' },
       { id: 'custom:foldAll', label: t('insert.foldAllTip'), icon: 'collapseAll' },
@@ -1898,7 +1907,18 @@ async function startTutorial(options = {}) {
   await tutorial.start(options);
 }
 
-async function openWelcome() {
+/** Whether the welcome window has shown by itself in this run (it does so once, on the start page). */
+let welcomeShown = false;
+
+/**
+ * The welcome window, on the start page only. `auto` (after the start, settings.showWelcome): once per run and
+ * only while the start page is up; asked for from the Help menu it brings the start page first.
+ */
+async function openWelcome({ auto = false } = {}) {
+  const onStart = () => state.showStart || !activeTab();
+  if (auto && (welcomeShown || !onStart())) return;
+  welcomeShown = true;
+  if (!onStart()) showStartPage(true);
   updateSettings({ tutorialOffered: true }, { quiet: true });
   const result = await popups.open('welcome', {});
   if (result?.choice === 'tutorial') startTutorial();
@@ -2002,7 +2022,7 @@ async function start() {
     await appWindow.setFocus();
     setTimeout(() => popups.prewarm('menu'), 400);
   }
-  if (state.settings.showWelcome && (state.showStart || !activeTab()) && !globalThis.__MYAPPDESIGNER_NO_WELCOME && !new URLSearchParams(location.search).has('nowelcome')) setTimeout(openWelcome, 600);
+  if (state.settings.showWelcome && (state.showStart || !activeTab()) && !globalThis.__MYAPPDESIGNER_NO_WELCOME && !new URLSearchParams(location.search).has('nowelcome')) setTimeout(() => openWelcome({ auto: true }), 600);
 }
 
 // Test hook: the end-to-end suites drive the app through this (no effect on normal use).
@@ -2014,7 +2034,7 @@ window.__myappdesigner = {
   run,
   app,
   menus: { MENUS, SUBMENUS, enabled: (id) => commandEnabled(id) },
-  actions: { ...ops, ...files, activate, closeDoc, confirmExit, undo, redo, setTool, setCanvasZoom, updateSettings, showStartPage, contextMenu, openMenubarMenu, playPrototype, closePlayer, startTutorial, openDocWindow, closeDocFrames, showLeftTab, showRightTab, copyProperties, pasteProperties, runAct, setFromControl },
+  actions: { ...ops, ...files, activate, closeDoc, confirmExit, undo, redo, setTool, setCanvasZoom, updateSettings, showStartPage, contextMenu, openMenubarMenu, playPrototype, closePlayer, startTutorial, openWelcome, openDocWindow, closeDocFrames, showLeftTab, showRightTab, copyProperties, pasteProperties, runAct, setFromControl },
   templates: TEMPLATES,
   samples: SAMPLE_PROJECTS,
   format: { serialize: serializeDesign, parse: parseDesign },

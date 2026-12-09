@@ -11,25 +11,25 @@ import { ASSET_GROUPS, assetById, groupItems, searchAssets } from '../domain/ass
 
 /** The tool tiles, in groups: tool ids (tool:…) or command ids. */
 // Every group holds a multiple of TOOL_COLUMNS tiles, so each row of every group is full and alike.
-export const TOOL_COLUMNS = 6;
+export const TOOL_COLUMNS = 8;
 export const INSERT_TOOLS = [
-  ['select', ['tool:move', 'tool:scale', 'tool:hand', 'tool:comment', 'tool:eyedropper', 'tool:measure', 'tool:eraser', 'selectAll', 'selectMatching', 'zoomFit', 'zoomSelection', 'rulers']],
-  ['screens', ['tool:screen', 'tool:frame', 'tool:section', 'tool:slice', 'tool:hotspot', 'addScreen', 'duplicateScreen', 'addPage', 'addFlow', 'addInteraction', 'play', 'showAllLinks']],
-  ['shapes', ['tool:rect', 'tool:ellipse', 'tool:line', 'tool:arrow', 'tool:polygon', 'tool:star', 'tool:bubble', 'tool:image', 'tool:pen', 'tool:pencil', 'tool:brush', 'tool:highlighter']],
-  ['text', ['tool:text', 'tool:sticky', 'tool:table', 'tool:annotation', 'importSvg', 'importDesign']],
-  ['edit', ['group', 'frameSelection', 'autoLayout', 'createComponent', 'mask', 'boolean:union', 'boolean:subtract', 'flatten', 'outlineStroke', 'flipH', 'flipV', 'tidyUp']],
-  ['arrange', ['alignLeft', 'alignCenter', 'alignRight', 'alignTop', 'alignMiddle', 'alignBottom', 'distributeH', 'distributeV', 'bringFront', 'bringForward', 'sendBackward', 'sendBack']],
+  ['select', ['tool:move', 'tool:scale', 'tool:hand', 'tool:comment', 'tool:eyedropper', 'tool:measure', 'tool:eraser', 'selectAll', 'selectMatching', 'selectNone', 'selectParent', 'zoomIn', 'zoomOut', 'zoomFit', 'zoomSelection', 'rulers']],
+  ['screens', ['tool:screen', 'tool:frame', 'tool:section', 'tool:slice', 'tool:hotspot', 'addScreen', 'duplicateScreen', 'addPage', 'prevPage', 'nextPage', 'addFlow', 'addInteraction', 'play', 'showAllLinks', 'frameLabels', 'layoutGrids']],
+  ['shapes', ['tool:rect', 'tool:ellipse', 'tool:line', 'tool:arrow', 'tool:polygon', 'tool:star', 'tool:bubble', 'tool:image', 'tool:pen', 'tool:pencil', 'tool:brush', 'tool:highlighter', 'importImages', 'boolean:intersect', 'boolean:exclude', 'copyAsSvg']],
+  ['text', ['tool:text', 'tool:sticky', 'tool:table', 'tool:annotation', 'importSvg', 'importDesign', 'bold', 'italic', 'underline', 'strikethrough', 'textLeft', 'textCenter', 'textRight', 'bulletList', 'numberList', 'upperCase']],
+  ['edit', ['group', 'ungroup', 'frameSelection', 'autoLayout', 'removeAutoLayout', 'createComponent', 'combineVariants', 'detachInstance', 'mask', 'boolean:union', 'boolean:subtract', 'flatten', 'outlineStroke', 'flipH', 'flipV', 'tidyUp']],
+  ['arrange', ['alignLeft', 'alignCenter', 'alignRight', 'alignTop', 'alignMiddle', 'alignBottom', 'distributeH', 'distributeV', 'bringFront', 'bringForward', 'sendBackward', 'sendBack', 'duplicate', 'delete', 'lock', 'hide']],
 ];
 
 /** The titles of the tool groups and the library groups (literal keys, so the i18n test finds them). */
 const TOOL_GROUP_TITLES = { select: 'insert.toolGroup.select', screens: 'insert.toolGroup.screens', shapes: 'insert.toolGroup.shapes', text: 'insert.toolGroup.text', edit: 'insert.toolGroup.edit', arrange: 'insert.toolGroup.arrange' };
 export const GROUP_TITLES = {
   shapes: 'insert.group.shapes', arrows: 'insert.group.arrows', ui: 'insert.group.ui', mobile: 'insert.group.mobile', web: 'insert.group.web', charts: 'insert.group.charts', devices: 'insert.group.devices',
-  text: 'insert.group.text', pictures: 'insert.group.pictures', backgrounds: 'insert.group.backgrounds', palettes: 'insert.group.palettes', logos: 'insert.group.logos', emoji: 'insert.group.emoji', icons: 'insert.group.icons',
+  text: 'insert.group.text', pictures: 'insert.group.pictures', backgrounds: 'insert.group.backgrounds', palettes: 'insert.group.palettes', myPalettes: 'insert.group.myPalettes', logos: 'insert.group.logos', emoji: 'insert.group.emoji', icons: 'insert.group.icons',
 };
 
-/** Library tiles per row, by kind: icon tiles (6, like the tools), picture tiles (4), named tiles (3). */
-export const ASSET_COLUMNS = { icon: 6, picture: 4, named: 3 };
+/** Library tiles per row, by kind: icon tiles (8, like the tools), picture tiles (5), named tiles (4). */
+export const ASSET_COLUMNS = { icon: 8, picture: 5, named: 4 };
 export const assetKind = (groupId) => (['shapes', 'arrows', 'emoji', 'icons'].includes(groupId) ? 'icon' : groupId === 'devices' ? 'named' : 'picture');
 
 /** Groups folded until opened (the long ones). */
@@ -103,8 +103,10 @@ export function insertHtml(api) {
   for (const g of groups) {
     const items = searching ? g.items : groupItems(g);
     const kind = assetKind(g.id);
-    out.push(groupHtml(api, g.id, g.icon, t(GROUP_TITLES[g.id]), items.length,
-      assetGrid(kind, items.map((item) => assetTile(api, item, kind)).join(''), searching), { searching }));
+    const grid = items.length ? assetGrid(kind, items.map((item) => assetTile(api, item, kind)).join(''), searching || g.custom) : '';
+    // The user's own palettes: any number (a [data-fill] grid), a hint while there are none, and the button that makes one.
+    const body = g.custom ? `${grid || `<p class="panel-hint">${icon('info')}<span>${h(t('palette.none'))}</span></p>`}<div class="dz-insert-actions"><button class="button small" data-act="newPalette">${icon('paletteNew', 'icon tiny')}<span>${h(t('palette.new'))}</span></button></div>` : grid;
+    out.push(groupHtml(api, g.id, g.icon, t(GROUP_TITLES[g.id]), items.length, body, { searching }));
   }
   if (searching && !out.length) out.push(`<p class="panel-hint">${icon('info')}<span>${h(t('insert.noResults'))}</span></p>`);
 

@@ -221,6 +221,35 @@ export const cases = [
     assert.equal(await W(app, 's.settings.showWelcome'), false, 'no welcome at the next start');
     assert.equal(await W(app, 'Boolean(w.tutorial()?.state().active)'), false, 'no tutorial started');
   } },
+  { group: 'First start', name: 'welcome window: only on the start page (closes when a design opens), shown by itself once per run', async run(app) {
+    await closeAll(app);
+    await W(app, '(a.showStartPage(true), 1)');
+    await screenSettled(app);
+    await W(app, '(a.openWelcome(), 1)');
+    (await app.popup('welcome')).close();
+    // A design takes the screen: the welcome window goes.
+    await W(app, "(a.openSample('travel'), 1)");
+    await screenSettled(app);
+    await app.main.waitFor(`!window.__myappdesigner.popups.isOpen('welcome')`, { timeout: 5000, message: 'the welcome window closes with the start page' });
+    for (let i = 0; i < 30 && await app.hasPopup('welcome'); i++) await sleep(100);
+    assert.equal(await app.hasPopup('welcome'), false, 'no welcome window over a design');
+    // Back on the start page: it does not come by itself again in this run.
+    await closeAll(app);
+    await W(app, '(a.showStartPage(true), 1)');
+    await screenSettled(app);
+    await W(app, '(a.openWelcome({ auto: true }), 1)');
+    await sleep(800);
+    assert.equal(await app.hasPopup('welcome'), false, 'shown once per run');
+    // Asked for over a design (Help menu): the start page comes first.
+    await W(app, "(a.openSample('travel'), 1)");
+    await screenSettled(app);
+    await W(app, '(a.openWelcome(), 1)');
+    const page = await app.popup('welcome');
+    assert.equal(await W(app, 's.showStart'), true, 'the start page is up under the welcome window');
+    await clickOn(page, '[data-value="later"]');
+    page.close();
+    await closePopups(app);
+  } },
   { group: 'First start', name: 'start page: templates, samples, help buttons and the version; side panels hidden', async run(app) {
     await W(app, '(a.showStartPage(true), 1)');
     await screenSettled(app);
@@ -721,6 +750,55 @@ export const cases = [
     await closePopups(app);
   } },
 
+  // ───────────────────────── the user's palettes
+  { group: 'Insert', name: 'my palettes: the palette window starts from the selection\'s colours, saves a named palette; it shows in the insert panel, inserts as swatches and is in the colour picker', async run(app) {
+    await freshSample(app);
+    await W(app, `(() => { a.updateSettings({ customPalettes: [], leftTab: 'insert', confirmDelete: false }); const f = view().resolved.find((n) => n.type === 'FRAME'); a.select([f._ref]); return 1; })()`);
+    await sleep(300);
+    const shots = process.env.MYAPPDESIGNER_SHOTS;
+    await app.main.waitFor(`Boolean(document.querySelector('[data-insert-group="myPalettes"] [data-act="newPalette"]'))`, { message: 'My palettes shows its New palette button' });
+    await app.main.eval(`(document.querySelector('[data-act="newPalette"]').click(), 1)`);
+    const page = await app.popup('palette');
+    await expectPopupWindow(app, page, 'palette');
+    const start = await page.eval(`document.querySelectorAll('.palette-color').length`);
+    assert.ok(start >= 2, `the selection's colours to start from (${start})`);
+    await page.click('[data-draft="name"]');
+    await page.type('Travel colours');
+    await page.click('[data-action="palette-add"]');
+    await sleep(150);
+    assert.equal(await page.eval(`document.querySelectorAll('.palette-color').length`), start + 1, 'a colour added');
+    assert.deepEqual(await page.eval(POPUP_SCROLL_CHECK), [], 'nothing scrolls in the palette window');
+    if (shots) await page.screenshot(path.join(shots, 'palette-window.png'));
+    await page.click('[data-action="palette-save"]');
+    page.close();
+    const saved = await app.main.waitFor(`(() => { const list = window.__myappdesigner.state.settings.customPalettes ?? []; return list.length ? list : null; })()`, { message: 'the palette is saved in the settings' });
+    assert.equal(saved.length, 1);
+    assert.equal(saved[0].name, 'Travel colours');
+    assert.equal(saved[0].colors.length, start + 1);
+    assert.ok(saved[0].colors.every((c) => /^#[0-9A-F]{6}$/.test(c)), saved[0].colors.join(' '));
+    // The insert panel's tile, and what it inserts: a row of swatches named after the palette.
+    const tile = `[data-insert-group="myPalettes"] .dz-asset[data-arg="mypalette:${saved[0].id}"]`;
+    await app.main.waitFor(`Boolean(document.querySelector('${tile}'))`, { message: 'the palette tile' });
+    if (shots) { await app.main.eval(`(document.querySelector('${tile}').scrollIntoView({ block: 'center' }), 1)`); await sleep(200); await app.main.screenshot(path.join(shots, 'palette-panel.png')); }
+    await app.main.eval(`(document.querySelector('${tile}').click(), 1)`);
+    const inserted = await app.main.waitFor(`(() => { const s = window.__myappdesigner.state; const n = s.selection.length === 1 ? s.view.index.get(s.selection[0]) : null; return n?.name?.startsWith('Travel colours') ? n.children.length : 0; })()`, { message: 'the palette is inserted' });
+    assert.equal(inserted, start + 1, 'one swatch per colour');
+    // The colour picker lists the palette under "My palettes".
+    await W(app, `(() => { const f = view().resolved.find((n) => n.type === 'FRAME' && !n.name.startsWith('Travel colours') && (n.fills ?? []).length); a.select([f._ref]); return 1; })()`);
+    await sleep(300);
+    await app.main.eval(`(document.querySelector('[data-act="editPaint"]').click(), 1)`);
+    const target = await waitTarget(app.port, (item) => item.title === 'popup-color', 10000);
+    const picker = await new Page(target).open();
+    const swatches = await picker.waitFor(`document.querySelectorAll('.paint-palette .swatch').length`, { message: 'the colour picker shows My palettes' });
+    assert.equal(swatches, start + 1);
+    if (shots) await picker.screenshot(path.join(shots, 'palette-picker.png'));
+    await picker.eval(`(document.querySelector('[data-action="close"]').click(), 1)`).catch(() => {});
+    picker.close();
+    await closePopups(app);
+    await W(app, `(a.updateSettings({ customPalettes: [], confirmDelete: true }), 1)`);
+    await noErrorPopup(app, 'palettes');
+  } },
+
   // ───────────────────────── help
   { group: 'Help', name: "user's guide: its own window (title, h1, chapters, English, one window on a second press)", async run(app) {
     await closeDocWindows(app);
@@ -743,6 +821,42 @@ export const cases = [
     page.close();
     await closeDocWindows(app);
     await noErrorPopup(app, 'guide window');
+  } },
+  { group: 'Help', name: "printing the user's guide: the program's print window, owned by the guide window (the main window stays behind); sheets with the text, a PDF page per sheet", async run(app) {
+    await closeDocWindows(app);
+    await W(app, `(a.openDocWindow('guide'), 1)`);
+    const page = await docWindow(app, 'guide');
+    await clickOn(page, '[data-viewer="print"]');
+    const print = await app.popup('docprint', 20000);
+    await print.waitFor('window.__myappdesignerPopup.printLayout().count > 5', { timeout: 20000, message: 'the guide laid out on sheets' });
+    const printTitle = await W(app, `w.t('print.title')`);
+    const guideTitle = `MyAppDesigner — ${await W(app, `w.t('action.userGuide')`)}`;
+    assert.equal(await print.eval(`document.querySelector('.popup-head h2').textContent.trim()`), printTitle, 'the title of the print window');
+    const sheet = await print.eval(`(() => { const f = document.querySelector('#print-preview foreignObject'); return { text: f?.textContent.trim().length ?? 0, h1: Boolean(f?.querySelector('h1')) }; })()`);
+    assert.ok(sheet.text > 200 && sheet.h1, `the first sheet holds the guide's text ${JSON.stringify(sheet)}`);
+    let windows = [];
+    let popup;
+    for (let i = 0; i < 20 && !popup; i++) {
+      if (i) await sleep(150);
+      windows = await app.windowInfo();
+      popup = windows.find((w) => w.visible && w.title === `${printTitle} — ${TITLE}`);
+    }
+    const guide = windows.find((w) => w.visible && w.title === guideTitle);
+    const main = windows.find((w) => w.owner === 0 && w.title === TITLE);
+    assert.ok(popup && guide && main, `windows: ${windows.filter((w) => w.visible).map((w) => w.title).join(' · ')}`);
+    assert.equal(popup.owner, guide.handle, 'owned by the guide window, not the main window');
+    assert.equal(main.foreground, false, 'the main window did not come to the front');
+    const pdf = path.join(os.tmpdir(), `myappdesigner-docprint-test-${process.pid}.pdf`);
+    const layout = await print.eval('(() => { const l = window.__myappdesignerPopup.printLayout(); return { count: l.count, paper: l.paper }; })()');
+    await print.eval(`window.__TAURI_INTERNALS__.invoke('print_pages_to_pdf', { job: { printer: '', copies: 1, widthMm: ${layout.paper.width}, heightMm: ${layout.paper.height} }, path: ${JSON.stringify(pdf)} }).then(() => 1)`, 60000);
+    const bytes = fs.readFileSync(pdf);
+    fs.rmSync(pdf);
+    const pages = (bytes.toString('latin1').match(/\/Type\s*\/Page[^s]/g) ?? []).length;
+    assert.equal(pages, layout.count, `one PDF page per sheet (${pages}/${layout.count})`);
+    print.close();
+    page.close();
+    await closeDocWindows(app);
+    await noErrorPopup(app, 'document print');
   } },
   { group: 'Help', name: 'tutorial document: its own window with a picture per step', async run(app) {
     await closeDocWindows(app);

@@ -753,6 +753,60 @@ html.is-viewer #app, html.is-viewer #app:not(:empty) { display: block; min-width
 .color-foot label { position: relative; }
 .color-foot input[type="color"] { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
 html.popup-kind-color body, html.popup-kind-color #app { background: var(--surface); }
+/* The colour picker (popup kind "color", 288 px wide): saturation/brightness square, hue and alpha bars, hex and
+   alpha fields, gradient stops, styles, variables, document colours, the user's palettes. */
+.paint-picker { display: flex; flex-direction: column; gap: 7px; height: 100vh; box-sizing: border-box; padding: 10px 12px; overflow: hidden; background: var(--surface); color: var(--text); }
+.paint-picker > small.muted { margin-top: 2px; font-size: 0.8em; }
+.paint-types { display: flex; flex: none; }
+.paint-types .segment { flex: 1; justify-content: center; padding: 4px 0; }
+.paint-types .segment.active { background: var(--accent); color: var(--accent-text); }
+.paint-sv { position: relative; flex: none; height: 168px; border-radius: 6px; cursor: crosshair; touch-action: none;
+  background: linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, hsl(var(--hue, 0) 100% 50%)); }
+.paint-sv-knob { position: absolute; width: 12px; height: 12px; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45); transform: translate(-50%, -50%); pointer-events: none; }
+.paint-hue, .paint-alpha { -webkit-appearance: none; appearance: none; flex: none; width: 100%; height: 12px; margin: 2px 0; border-radius: 6px; cursor: pointer; }
+.paint-hue { background: linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); }
+.paint-alpha { background: linear-gradient(to right, transparent, var(--swatch)), repeating-conic-gradient(#ccc 0 25%, #fff 0 50%) 0 0 / 8px 8px; }
+.paint-hue::-webkit-slider-thumb, .paint-alpha::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; border-radius: 50%; background: #fff; border: 1px solid rgba(0, 0, 0, 0.35); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3); }
+.paint-row { display: flex; flex: none; align-items: center; gap: 6px; }
+.paint-row .segment { flex: 1; justify-content: center; border: 1px solid var(--border); border-radius: 6px; padding: 3px 4px; }
+.paint-row .segment.active { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+.paint-hex-label { font-size: 0.78em; color: var(--muted); }
+.paint-hex { flex: 1; min-width: 0; font-family: Consolas, monospace; text-transform: uppercase; }
+.paint-num { display: inline-flex; align-items: center; gap: 2px; }
+.paint-num input { width: 44px; text-align: right; }
+.paint-num .icon { width: 14px; height: 14px; color: var(--muted); }
+.paint-stops { display: flex; flex-direction: column; gap: 6px; flex: none; }
+.paint-stop-bar { position: relative; height: 16px; margin: 4px 7px 2px; border-radius: 4px; box-shadow: inset 0 0 0 1px var(--border); }
+.paint-stop { position: absolute; top: -3px; width: 14px; height: 22px; padding: 0; transform: translateX(-50%); border-radius: 4px; border: 2px solid #fff; background: var(--swatch); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45); cursor: ew-resize; }
+.paint-stop.active { box-shadow: 0 0 0 2px var(--accent); }
+.paint-stop-row { display: flex; align-items: center; gap: 6px; }
+.paint-image { display: flex; flex-direction: column; gap: 6px; flex: none; }
+.paint-image-preview { height: 130px; border-radius: 6px; border: 1px solid var(--border); background: center / cover no-repeat; display: grid; place-items: center; color: var(--muted); }
+.paint-slider { display: grid; grid-template-columns: 76px minmax(0, 1fr); align-items: center; gap: 6px; font-size: 0.85em; }
+.paint-slider input { width: 100%; }
+.paint-styles { display: flex; flex-direction: column; gap: 1px; max-height: 92px; overflow-y: auto; flex: none; }
+.paint-style { display: flex; align-items: center; gap: 7px; padding: 3px 4px; border: 0; border-radius: 6px; background: none; color: var(--text); text-align: left; cursor: pointer; font: inherit; font-size: 0.9em; }
+.paint-style:hover { background: var(--hover); }
+.paint-style i { flex: none; width: 18px; height: 18px; border-radius: 4px; box-shadow: inset 0 0 0 1px var(--border); }
+.paint-style span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.color-grid8 { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 6px 4px; justify-items: center; flex: none; }
+.paint-picker .color-foot { margin-top: auto; }
+/* The colour picker's "My palettes": one row of swatches per palette, the list scrolls when long. */
+.paint-palettes { display: flex; flex-direction: column; gap: 4px; max-height: 96px; overflow-y: auto; }
+.paint-palette { display: flex; flex-wrap: wrap; gap: 4px; }
+
+/* The palette window: name, a strip of the colours, each colour with its picker and hex code, the selection's colours. */
+.palette-editor { display: flex; flex-direction: column; gap: 10px; }
+.palette-strip { display: flex; height: 34px; border-radius: 8px; overflow: hidden; border: 1px solid var(--border); align-items: center; justify-content: center; }
+.palette-strip i { flex: 1; align-self: stretch; }
+.palette-colors { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; align-items: center; }
+.palette-color { display: flex; align-items: center; gap: 4px; min-width: 0; padding: 2px 2px 2px 4px; border: 1px solid var(--border); border-radius: 8px; }
+.palette-color input[type="color"] { flex: none; width: 26px; height: 24px; padding: 0; border: none; background: none; cursor: pointer; }
+.palette-color .palette-hex { flex: 1; min-width: 0; width: 100%; font-family: var(--mono-font, Consolas, monospace); font-size: 0.9em; }
+.palette-color .icon-button { flex: none; width: 22px; height: 22px; }
+.palette-selection { display: flex; flex-direction: column; gap: 4px; }
+.palette-selection small { display: flex; align-items: center; gap: 4px; }
+.palette-swatches { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
 
 /* Settings: short rows side by side in two columns; notes, samples and wide controls take the full width. */
 .settings-general, .settings-start, .settings-background, .settings-drawing, .settings-defaults, .settings-font { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 28px; align-content: start; }
@@ -1203,7 +1257,7 @@ button.dz-section-title:hover { background: var(--hover); }
 /* The same number of tiles in every row of every tool group (TOOL_COLUMNS), small square-ish tiles */
 .dz-tool-grid { display: grid; grid-template-columns: repeat(var(--tool-columns, 6), minmax(0, 1fr)); gap: 2px; padding: 2px 4px 4px; }
 /* Icon-only square tiles (the name is in the tooltip), like the library tiles of MyDesigner */
-.dz-tool-tile { position: relative; display: grid; place-items: center; min-width: 0; height: 34px; padding: 0; border: 1px solid transparent; border-radius: 7px; background: color-mix(in srgb, var(--surface) 60%, var(--bg)); color: var(--text); font: inherit; cursor: pointer; }
+.dz-tool-tile { position: relative; display: grid; place-items: center; min-width: 0; height: 30px; padding: 0; border: 1px solid transparent; border-radius: 7px; background: color-mix(in srgb, var(--surface) 60%, var(--bg)); color: var(--text); font: inherit; cursor: pointer; }
 .dz-tool-tile .icon { width: 18px; height: 18px; }
 .dz-tool-tile span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .dz-tool-tile:hover { border-color: var(--border); background: var(--hover); }
@@ -1214,14 +1268,14 @@ button.dz-section-title:hover { background: var(--hover); }
 .dz-insert .dz-asset-grid { grid-template-columns: repeat(var(--asset-columns, 4), minmax(0, 1fr)); gap: 2px; padding: 2px 4px 4px; }
 .dz-insert .dz-asset { padding: 2px; border-color: transparent; border-radius: 7px; background: color-mix(in srgb, var(--surface) 60%, var(--bg)); gap: 2px; }
 .dz-insert .dz-asset:hover { border-color: var(--accent); background: var(--hover); }
-.dz-insert .dz-asset-thumb { height: 40px; padding: 3px; background: none; }
+.dz-insert .dz-asset-thumb { height: 34px; padding: 1px; background: none; }
 .dz-insert .dz-asset-thumb > svg { width: 100%; height: 100%; }
-.dz-insert .dz-asset.kind-icon { height: 34px; padding: 4px; cursor: pointer; }
+.dz-insert .dz-asset.kind-icon { height: 30px; padding: 3px; cursor: pointer; }
 .dz-insert .dz-asset.kind-icon .dz-asset-thumb { height: 100%; padding: 1px; }
 .dz-insert .dz-asset.kind-icon svg { width: 20px; height: 20px; }
 .dz-insert .dz-asset.kind-icon .dz-thumb-svg { width: 100%; height: 100%; }
-.dz-insert .dz-asset.kind-named .dz-asset-thumb { height: 30px; }
-.dz-insert .dz-asset.kind-named .dz-asset-name { font-size: 0.74em; color: var(--muted); }
+.dz-insert .dz-asset.kind-named .dz-asset-thumb { height: 26px; }
+.dz-insert .dz-asset.kind-named .dz-asset-name { font-size: 0.68em; color: var(--muted); line-height: 1.2; }
 .dz-insert-actions { display: flex; justify-content: flex-end; padding: 0 4px 4px; }
 .measure-line text { font-variant-numeric: tabular-nums; }
 .dz-style-row { display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 4px 0 8px; border-radius: 6px; }

@@ -6,8 +6,10 @@ import { C, button, ellipse, frame, gradient, input, line, rect, star, statusBar
 import { createNode, solid } from '../design/model.js';
 import { parsePathD } from '../design/geometry.js';
 import { FRAME_PRESETS } from '../design/prototype.js';
+import { PALETTE_PREFIX } from './palettes.js';
 import { ICON_NAMES, iconMarkup } from '../icons.js';
 import { SVG_ARROWS, SVG_ILLUSTRATIONS, SVG_LOGOS, SVG_PATTERNS, SVG_SHAPES } from './assets-svg.js';
+import { MORE_EMOJI, MORE_GRADIENTS, MORE_PALETTES, MORE_SVG_ARROWS, MORE_SVG_LOGOS, MORE_SVG_PATTERNS, MORE_SVG_SHAPES, moreLayerAssets } from './assets-more.js';
 
 const node = (id, name, ko, build) => ({ id, name, ko, build });
 const drawing = (prefix) => ([id, name, ko, svg]) => ({ id: `${prefix}:${id}`, name, ko, svg });
@@ -34,6 +36,7 @@ const SHAPES = [
   node('shape:line', 'Line', '선', () => line('Line', 0, 0, 160, C.ink, { weight: 2 })),
   node('shape:dashed', 'Dashed line', '점선', () => line('Dashed line', 0, 0, 160, C.ink, { weight: 2, strokeDashes: [8, 6] })),
   ...SVG_SHAPES.map(drawing('shape')),
+  ...MORE_SVG_SHAPES.map(drawing('shape')),
 ];
 
 const ARROWS = [
@@ -42,6 +45,7 @@ const ARROWS = [
   node('arrow:dot', 'Dot connector', '점 연결선', () => createNode('LINE', { name: 'Dot connector', width: 160, height: 0, strokes: [solid(C.blue)], strokeWeight: 2, startCap: 'circle', endCap: 'circle' })),
   node('arrow:dashed', 'Dashed connector', '점선 연결선', () => createNode('ARROW', { name: 'Dashed connector', width: 160, height: 0, strokes: [solid(C.grey)], strokeWeight: 2, strokeDashes: [6, 5] })),
   ...SVG_ARROWS.map(drawing('arrow')),
+  ...MORE_SVG_ARROWS.map(drawing('arrow')),
 ];
 
 // ───────── icons: the app's own stroke icons, as vector layers
@@ -51,7 +55,7 @@ const iconSvg = (name, color = '#1E1E1E') => `<svg xmlns="http://www.w3.org/2000
 const words = (id) => id.replace(/([a-z])([A-Z0-9])/g, '$1 $2').replace(/^./, (c) => c.toUpperCase());
 let iconCache = null;
 // Whole rows of the six-column icon grid (insertpanel ASSET_COLUMNS): the last few icons are left out.
-const ICONS = () => (iconCache ??= ((list) => list.slice(0, list.length - (list.length % 6)))(ICON_NAMES.filter((n) => !ICON_SKIP.test(n) && !iconMarkup(n).includes('<text')))
+const ICONS = () => (iconCache ??= ((list) => list.slice(0, list.length - (list.length % 8)))(ICON_NAMES.filter((n) => !ICON_SKIP.test(n) && !iconMarkup(n).includes('<text')))
   .map((n) => ({ id: `icon:${n}`, name: words(n), ko: words(n), svg: iconSvg(n), icon: true })));
 
 // ───────── emoji: one text layer each
@@ -65,6 +69,7 @@ const EMOJI = [
   ['🍕', 'Pizza', '피자'], ['☕', 'Coffee', '커피'], ['🍎', 'Apple', '사과'], ['🍔', 'Burger', '버거'], ['🐶', 'Dog', '강아지'], ['🐱', 'Cat', '고양이'], ['🐼', 'Panda', '판다'], ['🦄', 'Unicorn', '유니콘'],
   ['✅', 'Done', '완료'], ['❌', 'Cross', '취소'], ['⚠️', 'Warning', '경고'], ['❓', 'Question', '물음표'], ['🔒', 'Locked', '잠금'], ['🔔', 'Bell', '종'], ['📅', 'Calendar', '달력'], ['⏰', 'Alarm', '알람'],
   ['😊', 'Blush', '미소'], ['🤩', 'Star-struck', '감탄'], ['🎂', 'Cake', '케이크'], ['✈️', 'Plane', '비행기'],
+  ...MORE_EMOJI,
 ];
 const EMOJIS = EMOJI.map(([ch, name, ko], i) => node(`emoji:${i}`, name, ko, () => text(ch, 0, 0, { size: 48, name: `${name} emoji`, font: 'Segoe UI Emoji' })));
 
@@ -225,10 +230,12 @@ const DEVICES = FRAME_PRESETS.filter((g) => ['Phone', 'Tablet', 'Desktop', 'Watc
 const BG = [
   ['sky', 'Sky', '하늘', '#6FB1FC', '#C2E3FF'], ['sunset', 'Sunset', '노을', '#FF7A45', '#FFC53D'], ['grape', 'Grape', '포도', '#7B4DFF', '#E2459A'], ['ocean', 'Ocean', '바다', '#12A4B5', '#2F6BFF'],
   ['mint', 'Mint', '민트', '#A8F0D1', '#E8FFF5'], ['night', 'Night', '밤', '#0F172A', '#334155'], ['peach', 'Peach', '복숭아', '#FFD3C4', '#FFF1EA'], ['forest', 'Forest', '숲', '#1FAA6B', '#0B5D3B'],
+  ...MORE_GRADIENTS,
 ];
 const BACKGROUNDS = [
   ...BG.map(([id, name, ko, a, b]) => node(`bg:${id}`, `${name} gradient`, `${ko} 그러데이션`, () => rect(`${name} gradient`, 0, 0, 400, 300, gradient(a, b, 160)))),
   ...SVG_PATTERNS.map(drawing('bg')),
+  ...MORE_SVG_PATTERNS.map(drawing('bg')),
 ];
 
 // ───────── pictures: placeholders to drop a real picture onto
@@ -285,24 +292,37 @@ const PAL = [
   ['status', 'Status colours', '상태 색', ['#1FAA6B', '#2F6BFF', '#FFC53D', '#FF7A45', '#E5484D']],
   ['neon', 'Neon', '네온', ['#0D0221', '#FF2A6D', '#05D9E8', '#D1F7FF', '#FDF500']],
   ['coffee', 'Coffee', '커피', ['#2C1810', '#6F4E37', '#A67B5B', '#D2B48C', '#F5E6D3']],
+  ...MORE_PALETTES,
 ];
-const PALETTES = PAL.map(([id, name, ko, colors]) => node(`palette:${id}`, name, ko, () => frame(name, 0, 0, 5 * 56 + 4 * 8, 76, { fill: null, layout: 'horizontal', gap: 8, layoutSizingH: 'hug', layoutSizingV: 'hug' }, colors.map((c) => frame(c, 0, 0, 56, 76, { fill: null, layout: 'vertical', gap: 4 }, [rect('Swatch', 0, 0, 56, 56, c, { radius: 8 }), text(c, 0, 0, { size: 10, color: C.dim, name: 'Hex' })])))));
+/** A palette as layers: a row of swatches, each with its hex code under it. */
+export const paletteNode = (name, colors) => frame(name, 0, 0, colors.length * 56 + (colors.length - 1) * 8, 76, { fill: null, layout: 'horizontal', gap: 8, layoutSizingH: 'hug', layoutSizingV: 'hug' }, colors.map((c) => frame(c, 0, 0, 56, 76, { fill: null, layout: 'vertical', gap: 4 }, [rect('Swatch', 0, 0, 56, 56, c, { radius: 8 }), text(c, 0, 0, { size: 10, color: C.dim, name: 'Hex' })])));
+const PALETTES = PAL.map(([id, name, ko, colors]) => node(`palette:${id}`, name, ko, () => paletteNode(name, colors)));
 
-const LOGOS = SVG_LOGOS.map(drawing('logo'));
+// The user's own palettes (settings.customPalettes, domain/palettes.js), set by the app when the settings change.
+let customPalettes = [];
+/** The user's palettes as library items (`mypalette:<id>`). */
+export const customPaletteItems = () => customPalettes.map((p) => node(`${PALETTE_PREFIX}${p.id}`, p.name || p.colors.join(' '), p.name || p.colors.join(' '), () => paletteNode(p.name || 'Palette', p.colors)));
+export function useCustomPalettes(list) { customPalettes = Array.isArray(list) ? list : []; }
 
-/** The groups of the insert library, in panel order: { id, icon, items } (`items` may be a function, built when first shown). */
+const LOGOS = [...SVG_LOGOS, ...MORE_SVG_LOGOS].map(drawing('logo'));
+
+// The second half of the layer pieces (assets-more.js), made with the same builders.
+const MORE = moreLayerAssets({ node, C, button, ellipse, frame, gradient, input, line, rect, star, text, createNode, solid, chip, toggle, avatar, vstack, hstack, fillW, bars, polyline, placeholder });
+
+/** The groups of the insert library, in panel order: { id, icon, items, custom } (`items` may be a function, built when first shown; `custom`: the user's own items, any number). */
 export const ASSET_GROUPS = [
   { id: 'shapes', icon: 'shapesGroup', items: SHAPES },
   { id: 'arrows', icon: 'arrowTool', items: ARROWS },
-  { id: 'ui', icon: 'uiKit', items: UI },
-  { id: 'mobile', icon: 'devicePhone', items: MOBILE },
-  { id: 'web', icon: 'deviceDesktop', items: WEB },
-  { id: 'charts', icon: 'chartBar', items: CHARTS },
+  { id: 'ui', icon: 'uiKit', items: [...UI, ...MORE.ui] },
+  { id: 'mobile', icon: 'devicePhone', items: [...MOBILE, ...MORE.mobile] },
+  { id: 'web', icon: 'deviceDesktop', items: [...WEB, ...MORE.web] },
+  { id: 'charts', icon: 'chartBar', items: [...CHARTS, ...MORE.charts] },
   { id: 'devices', icon: 'device', items: DEVICES },
-  { id: 'text', icon: 'textTool', items: TEXT },
-  { id: 'pictures', icon: 'imageTool', items: PICTURES },
+  { id: 'text', icon: 'textTool', items: [...TEXT, ...MORE.text] },
+  { id: 'pictures', icon: 'imageTool', items: [...PICTURES, ...MORE.pictures] },
   { id: 'backgrounds', icon: 'imageBg', items: BACKGROUNDS },
   { id: 'palettes', icon: 'palette', items: PALETTES },
+  { id: 'myPalettes', icon: 'paletteMine', items: customPaletteItems, custom: true },
   { id: 'logos', icon: 'logoMark', items: LOGOS },
   { id: 'emoji', icon: 'emojiFace', items: EMOJIS },
   { id: 'icons', icon: 'iconSet', items: ICONS },
@@ -313,6 +333,7 @@ export const groupItems = (group) => (typeof group.items === 'function' ? group.
 let byId = null;
 /** The item with this id (`shape.heart`, `icon.save` …), or null. */
 export function assetById(id) {
+  if (String(id).startsWith(PALETTE_PREFIX)) return customPaletteItems().find((item) => item.id === id) ?? null;
   if (!byId) byId = new Map(ASSET_GROUPS.flatMap((g) => groupItems(g).map((item) => [item.id, item])));
   return byId.get(id) ?? null;
 }

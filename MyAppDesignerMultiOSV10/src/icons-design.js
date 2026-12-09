@@ -163,6 +163,9 @@ export const DESIGN_ICONS = {
   sizeTool: '<rect x="4" y="4" width="16" height="16" rx="1" stroke-dasharray="2.5 2"/><path d="M8 12h8M8 12l2-2M8 12l2 2M16 12l-2-2M16 12l-2 2"/>',
   collapseAll: '<path d="M7 4l5 5 5-5M7 20l5-5 5 5"/><path d="M4 12h16" opacity="0.5"/>',
   expandAll: '<path d="M7 9l5-5 5 5M7 15l5 5 5-5"/><path d="M4 12h16" opacity="0.5"/>',
+  paletteMine: '<rect x="3" y="3" width="18" height="10" rx="2"/><path d="M9 3v10M15 3v10"/><path d="M12 21.5l-3.1-2.9a1.9 1.9 0 0 1 3.1-2.3 1.9 1.9 0 0 1 3.1 2.3z"/>',
+  paletteNew: '<rect x="3" y="3" width="18" height="10" rx="2"/><path d="M9 3v10M15 3v10M12 15.5v6M9 18.5h6"/>',
+  paletteFromSelection: '<rect x="3" y="3" width="11" height="11" rx="1" stroke-dasharray="2.5 2"/><rect x="10" y="14" width="11" height="7" rx="1.5"/><path d="M13.7 14v7M17.3 14v7"/>',
   // ── selection and clipboard
   selectChildren: '<rect x="3" y="3" width="18" height="18" rx="1.5" stroke-dasharray="2.5 2"/><rect x="7" y="7" width="4" height="4" rx="0.6"/><rect x="13" y="13" width="4" height="4" rx="0.6"/>',
   selectParent: '<rect x="3" y="3" width="18" height="18" rx="1.5"/><rect x="9" y="11" width="6" height="6" rx="0.8" stroke-dasharray="2 1.5"/><path d="M12 9V5.5M10 7.5l2-2 2 2"/>',

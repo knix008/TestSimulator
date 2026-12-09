@@ -19,6 +19,7 @@ import { icon } from './icons.js';
 import { bindSteppers, stepperHtml } from './stepper.js';
 import { languageFlag } from './flags.js';
 import * as native from './platform/native.js';
+import { PopupHost } from './platform/popups.js';
 import { applyFont, applyTheme, resolveTheme } from './themes.js';
 
 const params = new URLSearchParams(location.search);
@@ -281,8 +282,17 @@ function focusFind() {
   input.select();
 }
 
-function printDoc() {
-  frame()?.contentWindow?.print();
+// Print: the program's print window (paper, margins, header and footer, preview, printers), owned by this
+// window so that the main window stays where it is; on the web a frame in this tab.
+const popups = new PopupHost({ kinds: ['docprint', 'error'] });
+let popupsReady = null;
+
+async function printDoc() {
+  popupsReady ??= popups.init().then(() => {
+    popups.on('report-error', (data) => popups.open('error', { title: t(data.titleKey ?? 'error.print'), message: data.message ?? '', detail: data.detail ?? '', context: data.context ?? 'print', time: new Date().toLocaleString() }));
+  });
+  await popupsReady;
+  popups.open('docprint', { doc: { url: docUrl(kind, state.lang), title: docWindowTitle(t(info.title)) } });
 }
 
 async function openExternal() {
@@ -362,7 +372,7 @@ window.addEventListener('storage', (event) => {
 
 globalThis.matchMedia?.('(prefers-color-scheme: dark)').addEventListener?.('change', () => { applyLook(); styleDoc(); });
 
-window.__myappdesignerViewer = { kind, state, runFind, goChapter, switchLanguage, setFontSize, chapters: () => state.chapters };
+window.__myappdesignerViewer = { kind, state, runFind, goChapter, switchLanguage, setFontSize, printDoc, chapters: () => state.chapters };
 
 applyLook();
 render();

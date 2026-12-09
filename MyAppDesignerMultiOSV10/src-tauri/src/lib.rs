@@ -17,8 +17,8 @@ const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreen
 /// Popup windows. Each is an OS window of its own (label `popup-<kind>`), owned
 /// by the main window: it can sit outside the main window and closes with it.
 const POPUP_KINDS: &[&str] = &[
-    "settings", "about", "confirm", "error", "progress", "recent", "print", "menu", "theme", "welcome", "image", "find", "color", "prompt",
-    "libraries", "newfile",
+    "settings", "about", "confirm", "error", "progress", "recent", "print", "menu", "theme", "welcome", "image", "find", "color", "prompt", "palette",
+    "libraries", "newfile", "docprint",
 ];
 
 #[derive(Default)]
@@ -335,8 +335,10 @@ async fn open_external(target: String) -> Result<(), String> {
 /// Opens a popup window at (x, y) logical screen pixels, or brings it back.
 /// It is shown by `popup_ready` / `place_popup` once drawn, so it never flashes
 /// empty. Async: creating a window from a synchronous command deadlocks on Windows.
+/// `owner`: the window it belongs to (default the main window). A document window owns its own print
+/// window, so printing a document does not bring the main window to the front.
 #[tauri::command]
-async fn open_popup(app: AppHandle, kind: String, x: f64, y: f64, width: f64, height: f64, show: Option<bool>) -> Result<(), String> {
+async fn open_popup(app: AppHandle, kind: String, x: f64, y: f64, width: f64, height: f64, show: Option<bool>, owner: Option<String>) -> Result<(), String> {
     if !POPUP_KINDS.contains(&kind.as_str()) {
         return Err(format!("unknown popup {kind}"));
     }
@@ -345,6 +347,29 @@ async fn open_popup(app: AppHandle, kind: String, x: f64, y: f64, width: f64, he
     static CREATING: Mutex<()> = Mutex::new(());
     let _guard = CREATING.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     let label = format!("popup-{kind}");
+    let owner = owner.filter(|o| o != "main" && app.get_webview_window(o).is_some());
+    // A window's owner cannot change: a popup asked for by another window than the one that owns it is
+    // made anew (the document print window, opened from the guide and then from the tutorial document).
+    static OWNERS: Mutex<Vec<(String, String)>> = Mutex::new(Vec::new());
+    let wanted = owner.clone().unwrap_or_else(|| "main".into());
+    let had = {
+        let mut owners = OWNERS.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let had = owners.iter().find(|(k, _)| *k == label).map(|(_, o)| o.clone());
+        owners.retain(|(k, _)| *k != label);
+        owners.push((label.clone(), wanted.clone()));
+        had
+    };
+    if let Some(window) = app.get_webview_window(&label) {
+        if had.is_some_and(|o| o != wanted) {
+            let _ = window.destroy();
+            for _ in 0..100 {
+                if app.get_webview_window(&label).is_none() {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+        }
+    }
     if let Some(window) = app.get_webview_window(&label) {
         let _ = window.set_size(tauri::LogicalSize::new(width, height));
         let _ = window.set_position(tauri::LogicalPosition::new(x, y));
@@ -384,8 +409,8 @@ async fn open_popup(app: AppHandle, kind: String, x: f64, y: f64, width: f64, he
         // window its shadow back once it is in place (and takes it away again before it closes).
         builder = builder.transparent(true).shadow(false);
     }
-    if let Some(main) = app.get_webview_window("main") {
-        builder = builder.parent(&main).map_err(|error| error.to_string())?;
+    if let Some(parent) = owner.as_deref().and_then(|o| app.get_webview_window(o)).or_else(|| app.get_webview_window("main")) {
+        builder = builder.parent(&parent).map_err(|error| error.to_string())?;
     }
     builder.build().map_err(|error| error.to_string())?;
     Ok(())
