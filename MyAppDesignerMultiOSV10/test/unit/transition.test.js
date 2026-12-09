@@ -122,11 +122,11 @@ test('each popup its own kind: kept when known, "default" and unknown values dro
   assert.equal(T.popupOptions(s, 'unknown').kind, 'flip');
 });
 
-test('menus open fast: their show effect lasts at most 220 ms', () => {
-  const s = normalizeSettings({ popupTransitionMs: 900 });
-  assert.equal(T.popupOptions(s, 'menu').duration, 220);
+test('menus open the ordinary way, without the show effect of popup windows', () => {
+  const s = normalizeSettings({ popupTransitionMs: 900, popupTransition: 'flip', popupTransitionKinds: { menu: 'cube' } });
+  assert.equal(T.popupOptions(s, 'menu').kind, 'none');
+  assert.equal(T.popupOptions(s, 'about').kind, 'flip');
   assert.equal(T.popupOptions(s, 'about').duration, 900);
-  assert.equal(T.popupOptions(normalizeSettings({ popupTransitionMs: 150 }), 'menu').duration, 150);
 });
 
 test('every popup has a name for Settings › Popups in both languages', () => {

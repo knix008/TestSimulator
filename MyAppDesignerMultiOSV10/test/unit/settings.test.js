@@ -30,7 +30,7 @@ test('defaults per language', () => {
   assert.ok(ko.showRulers && ko.showLayoutGrids && ko.pixelGrid && ko.snapToPixel && ko.snapToObjects && ko.showFrameLabels && ko.showComments && ko.reparentOnDrop);
   assert.equal(ko.outlineMode, false);
   assert.deepEqual([ko.nudge, ko.bigNudge], [1, 10], 'arrow keys move 1 px, with Shift 10 px');
-  assert.deepEqual([ko.leftTab, ko.rightTab, ko.codeLanguage], ['insert', 'design', 'css']);
+  assert.deepEqual([ko.leftTab, ko.rightTab, ko.codeLanguage], ['layers', 'design', 'css']);
 });
 
 test('normalizeSettings fills gaps and keeps the language consistent', () => {
@@ -79,7 +79,7 @@ test('normalizeSettings repairs choices, booleans and text', () => {
   }, 'ko');
   assert.deepEqual(
     [bad.theme, bad.fontWeight, bad.fontStyle, bad.backgroundKind, bad.animation, bad.backgroundFit, bad.nudge, bad.bigNudge, bad.codeLanguage, bad.rightTab, bad.leftTab, bad.autoSaveMinutes, bad.fontFamily, bad.backgroundImage, bad.lastDirectory, bad.showRulers, bad.authorName.length],
-    [base.theme, base.fontWeight, base.fontStyle, base.backgroundKind, base.animation, base.backgroundFit, 1, 10, 'css', 'design', 'insert', 0, '', null, null, true, 60],
+    [base.theme, base.fontWeight, base.fontStyle, base.backgroundKind, base.animation, base.backgroundFit, 1, 10, 'css', 'design', 'layers', 0, '', null, null, true, 60],
   );
   const good = S.normalizeSettings({
     theme: THEME_IDS[3], fontWeight: 600, nudge: 0.5, bigNudge: 8, codeLanguage: 'swiftui', rightTab: 'inspect', leftTab: 'layers',
@@ -273,8 +273,10 @@ test('the first start after the installer opens in the language chosen there', (
 });
 
 test('the old Assets tab opens as Tools & insert; library lists are cleaned', () => {
-  const s = S.normalizeSettings({ leftTab: 'assets', insertFolded: ['icons', 3, 'icons'], recentAssets: Array.from({ length: 30 }, (_, i) => `shape.${i}`) });
+  const s = S.normalizeSettings({ leftTabV: 2, leftTab: 'assets', insertFolded: ['icons', 3, 'icons'], recentAssets: Array.from({ length: 30 }, (_, i) => `shape.${i}`) });
   assert.equal(s.leftTab, 'insert');
   assert.deepEqual(s.insertFolded, ['icons']);
+  assert.equal(S.normalizeSettings({ leftTab: 'insert' }).leftTab, 'layers', 'a tab kept from before version 2 opens on Layers once');
+  assert.equal(S.normalizeSettings({ leftTabV: 2, leftTab: 'insert' }).leftTab, 'insert', 'then the chosen tab stays');
   assert.equal(s.recentAssets.length, 16);
 });

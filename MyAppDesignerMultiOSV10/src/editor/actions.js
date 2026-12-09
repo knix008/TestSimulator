@@ -511,6 +511,27 @@ const ACT = {
       for (const ref of selRefs()) { const n = findNode(d, ref); if (n) visit(n); }
     });
   },
+  // Document colours (Design tab with nothing selected): one colour changed everywhere in the file — fills,
+  // strokes and gradient stops on every page, each keeping its own transparency.
+  replaceDocColor: async (color, el) => {
+    const from = toHex(color);
+    const result = await pickPaint(solid(from), { anchor: anchorBelow(el), types: ['solid'], styleType: null });
+    if (!result?.paint || result.cancel) return;
+    const to = toHex(result.paint.color);
+    if (to === from) return;
+    const recolor = (value) => (value && toHex(value) === from ? `${to}${toHex(value, true).slice(7)}` : value);
+    change('op.paint', (d) => {
+      const visit = (n) => {
+        for (const p of [...(n.fills ?? []), ...(n.strokes ?? [])]) {
+          if (!p) continue;
+          if (p.type === 'solid') p.color = recolor(p.color);
+          for (const stop of p.stops ?? []) stop.color = recolor(stop.color);
+        }
+        for (const c of n.children ?? []) visit(c);
+      };
+      for (const page of d.pages ?? []) for (const n of page.children ?? []) visit(n);
+    });
+  },
   addExport: () => setListOnSelection('exports', (items) => [...items, { format: 'png', scale: items.length ? 2 : 1, suffix: items.length ? '@2x' : '' }]),
   removeExport: (i) => setListOnSelection('exports', (items) => items.filter((_, k) => k !== Number(i))),
   exportLayers: () => app.exportLayers?.(),

@@ -8,7 +8,7 @@ import * as P from '../../src/design/prototype.js';
 import * as I from '../../src/design/inspect.js';
 import * as V from '../../src/design/variables.js';
 import { resolvePage, indexResolved } from '../../src/design/resolve.js';
-import { buildSample } from '../../src/domain/samples.js';
+import { buildSample, SAMPLE_PROJECTS } from '../../src/domain/samples.js';
 
 const screen = (name, x) => M.createNode('FRAME', { name, x, y: 0, width: 390, height: 844 });
 
@@ -140,4 +140,32 @@ test('inspect: distances between two layers', () => {
   const m = I.measureBetween({ x: 0, y: 0, width: 100, height: 50 }, { x: 150, y: 80, width: 20, height: 20 });
   const values = JSON.stringify(m);
   assert.ok(values.includes('50') && values.includes('30'), `50 px across, 30 px down (${values})`);
+});
+
+test('every sample can be played: presses go somewhere on every page, and every target exists', () => {
+  for (const { id } of SAMPLE_PROJECTS) {
+    for (const language of ['ko', 'en']) {
+      const doc = buildSample(id, language);
+      let clicks = 0;
+      M.walk(doc, (n) => {
+        for (const it of n.interactions ?? []) {
+          if (it.trigger?.type === 'click') clicks += 1;
+          for (const a of it.actions ?? []) if (a.destinationId) assert.ok(M.findNode(doc, a.destinationId), `${id}/${language}: ${n.name} points to a layer that exists`);
+        }
+      });
+      assert.ok(clicks >= 2, `${id}/${language}: parts answer a click (${clicks})`);
+      // A sample with one screen opens the notice overlay, which its Close button closes.
+      for (const page of doc.pages) {
+        const screens = P.topFrames(page);
+        let player = P.createPlayer(doc, page.id);
+        const start = M.findNode(doc, player.screen);
+        let pressed = null;
+        M.walk(start, (n) => { if (!pressed && n !== start && n.interactions?.some((it) => it.trigger?.type === 'click' && it.actions[0]?.type !== 'back')) pressed = n; });
+        if (!pressed) continue;
+        player = P.runActions(doc, player, pressed.interactions.find((it) => it.trigger.type === 'click' && it.actions[0]?.type !== 'back').actions, pressed.id);
+        assert.ok(player.screen !== start.id || player.overlays.length || player.transition?.scrollTo || player.url, `${id}/${language}: a press on ${pressed.name} changes what is shown`);
+        assert.ok(screens.length >= 1);
+      }
+    }
+  }
 });

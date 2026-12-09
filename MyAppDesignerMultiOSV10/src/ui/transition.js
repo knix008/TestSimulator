@@ -181,14 +181,15 @@ export function screenOptions(settings = {}, back = false) {
 
 /** The show effect of popup `popupKind` as Settings › Popups has it (its own kind, else the one for all popups). */
 export function popupOptions(settings = {}, popupKind = '') {
+  // Menus (menu bar, context menus, submenus) open the ordinary way, at once: the show effect is for popup windows.
+  if (popupKind === 'menu') return { kind: 'none', duration: 0, ease: 'snappy', depth: 'normal' };
   const own = settings.popupTransitionKinds?.[popupKind];
   const all = TRANSITION_KINDS.includes(settings.popupTransition) ? settings.popupTransition : 'zoom';
   const kind = own && own !== POPUP_DEFAULT && TRANSITION_KINDS.includes(own) ? own : all;
-  // Menus open often and must feel instant: at most 220 ms.
   const duration = clampMs(settings.popupTransitionMs, POPUP_MS, 380);
   return {
     kind,
-    duration: popupKind === 'menu' ? Math.min(220, duration) : duration,
+    duration,
     ease: TRANSITION_EASES.includes(settings.popupTransitionEase) ? settings.popupTransitionEase : 'snappy',
     depth: TRANSITION_DEPTHS.includes(settings.popupTransitionDepth) ? settings.popupTransitionDepth : 'normal',
   };

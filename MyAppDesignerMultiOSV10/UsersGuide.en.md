@@ -71,7 +71,7 @@ To keep a design of your own as a template, use **File › Save as template…**
 
 ![Sample designs](docs/tutorial/images/04-samples.jpg)
 
-The samples are finished designs with components, styles, variables and prototype links. Open one to see how it is built.
+The samples are finished designs with components, styles, variables and prototype links. Open one to see how it is built. Every sample can be played at once with **Play** (`Ctrl+Alt+Enter`): buttons, cards, list rows and tabs go to another screen or open an overlay, back and close icons go back, and swiping a screen left or right goes to the next or previous one. A sample with one screen opens the **Notice (prototype)** frame beside it as an overlay.
 
 There are 48 samples, 12 in each of four groups.
 
@@ -92,7 +92,7 @@ The `samples` folder of the installation holds the same samples as `.mapd` files
 |---|---|
 | Menu bar | House button, the menus (File · Edit · View · Object · Text · Prototype · Help), the open design tabs, panel toggles, window buttons. The menu bar is the title bar: drag it to move the window |
 | Toolbar | New · Open · Save · Export · Print, Undo · Redo, the drawing tools, Boolean · Component · Mask · Auto layout, Align · Zoom, Present. On the right: Tutorial · Theme · Language · Settings · About |
-| Left panel | The **Tools & insert** tab (drawing tools, components, recent items, assets in 14 groups) and the **Layers** tab (pages and the layer tree) |
+| Left panel | The **Layers** tab (pages and the layer tree, open at first) and the **Tools & insert** tab (drawing tools, components, recent items, assets in 14 groups) |
 | Canvas | The infinite canvas where frames and layers are drawn and edited |
 | Right panel | The **Design** · **Prototype** · **Inspect** · **Variables** · **Comments** · **History** tabs. Properties are always seen and changed in the right panel |
 | Bottom panel | List tabs (`Ctrl+J`): **Variables**, **Styles**, **Components**, **Prototype**, **Checks**, **Find**, **Code**, **Export** and **Log** |
@@ -146,7 +146,7 @@ Each kind of layer (frame, group, section, rectangle, ellipse, vector, text, pic
 
 ![Selecting](docs/tutorial/images/09-select.jpg)
 
-- A click selects a layer inside the top frames. A double-click goes one level into a group or frame, edits the letters of a text and the points of a vector.
+- A click selects the layer under the pointer, even inside groups and frames. `Ctrl`+click selects the frame or group it is in, and `Ctrl`+click again one level further out. With a frame or group selected, dragging inside it moves the whole frame or group, and a click without a drag selects the layer inside. A double-click edits the letters of a text and the points of a vector. To pick the outer frames and groups first as before, turn off *A click on the canvas selects the layer under the pointer* in **Settings › Canvas** (then a double-click goes one level in and `Ctrl`+click picks the innermost layer).
 - **Editing a group**: inside a group or frame its border shows as a dashed purple line and a **breadcrumb** (page › screen › group …) appears over the canvas. Clicks then pick layers inside it; click a name in the breadcrumb to go to that level, and **Done** or `Esc` to leave. With a group selected, **Group contents** in the Design tab changes the fill, corners, stroke, text colour, size and font of all its layers at once.
 - `Shift`+click adds to and removes from the selection; dragging on empty canvas draws a selection box.
 - `Enter` selects the children, `Shift+Enter` the parent, and `Esc` clears the selection.
@@ -198,7 +198,7 @@ The mouse wheel scrolls up and down (`Shift`: sideways), and `Ctrl`+wheel zooms 
 | Measure | `M` | Shows the distance and angle between the two points you drag |
 | Eraser | `E` | Deletes the layers you drag over |
 
-The **Tools & insert** tab on the left (`Alt+1`) has 66 tools and common commands as small icon tiles, six to a row, in groups (select and view, screens and flows, shapes and drawing, text, notes and import, edit the selection, align and order). Hover a tile for its name and shortcut. **Add screen** (the same size, right of the last one) and **Duplicate screen** are there too.
+The **Tools & insert** tab on the left (`Alt+2`) has 66 tools and common commands as small icon tiles, six to a row, in groups (select and view, screens and flows, shapes and drawing, text, notes and import, edit the selection, align and order). Hover a tile for its name and shortcut. **Add screen** (the same size, right of the last one) and **Duplicate screen** are there too.
 
 After drawing a shape the Move tool comes back. Double-click a tool button to keep that tool. Pictures are placed with **File › Import › Place images…** (`Ctrl+Shift+K`) or by dropping files on the canvas.
 
@@ -240,7 +240,7 @@ Select two or more shapes and choose **Union · Subtract · Intersect · Exclude
 
 ### The Design panel
 
-The **Design** tab on the right shows the properties of the selection in parts: layer (position, size, rotation, corners), auto layout, constraints and resizing, layer (opacity, blend mode, mask), text, fill, stroke, effects, layout grid and export. With several layers selected you change their common properties at once, and differing values show as **Mixed**. Besides typing, number boxes change when you drag their label (or icon) sideways, with the ▲▼ buttons that show on hover, with the mouse wheel over the box you are editing, and with the up and down arrow keys (`Shift`: ten times), and they take sums such as `10+5`. A colour's swatch opens the colour picker (eyedropper, document colours, My palettes). With nothing selected the panel shows the page background, the document colours and the local styles and variables.
+The **Design** tab on the right shows the properties of the selection in parts: layer (position, size, rotation, corners), auto layout, constraints and resizing, layer (opacity, blend mode, mask), text, fill, stroke, effects, layout grid and export. With several layers selected you change their common properties at once, and differing values show as **Mixed**. Besides typing, number boxes change when you drag their label (or icon) sideways, with the ▲▼ buttons that show on hover, with the mouse wheel over the box you are editing, and with the up and down arrow keys (`Shift`: ten times), and they take sums such as `10+5`. A colour's swatch opens the colour picker (eyedropper, document colours, My palettes). With nothing selected the panel shows the page background, the document colours and the local styles and variables. **Document colours** shows the colours the file uses as swatches in rows; click one to open the colour picker, and the colour you pick replaces that colour everywhere on every page (fills, strokes and gradients, each keeping its transparency).
 
 ### Fill and stroke
 
@@ -496,7 +496,7 @@ The flag button of the toolbar (`Ctrl+Alt+Shift+L`) switches between Korean and 
 
 ### Moving backgrounds and screen changes
 
-Behind the start page and the canvas runs one of 24 background animations on design themes (wireframes, components, prototype, typography, palette, Bézier curves, devices, flows …). **View › Appearance › Change moving background** (`Ctrl+Shift+B`) picks one at random, **Background image…** uses a picture of your own, and **Turn background off** stops it. Changing between the start page and a design plays a 3D transition, and popup windows open with an effect too. Both can be turned off in **Settings**.
+Behind the start page and the canvas runs one of 24 background animations on design themes (wireframes, components, prototype, typography, palette, Bézier curves, devices, flows …). **View › Appearance › Change moving background** (`Ctrl+Shift+B`) picks one at random, **Background image…** uses a picture of your own, and **Turn background off** stops it. Changing between the start page and a design plays a 3D transition, and popup windows open with an effect too (menus open at once, without it). Both can be turned off in **Settings**.
 
 ## Keyboard shortcuts
 
@@ -646,8 +646,8 @@ On macOS use `Cmd` in place of `Ctrl`. The same list is in **Help › Keyboard s
 | `Ctrl+\` | Left panel |
 | `Ctrl+Shift+\` | Right panel |
 | `Ctrl+J` | Bottom panel |
-| `Alt+1` | Tools & insert |
-| `Alt+2` | Layers |
+| `Alt+1` | Layers |
+| `Alt+2` | Tools & insert |
 | `Alt+8` | Design |
 | `Alt+9` | Prototype |
 | `Alt+0` | Inspect |

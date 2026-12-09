@@ -51,7 +51,7 @@ export const BIG_NUDGES = [5, 8, 10, 20, 50];
 export const CODE_LANGUAGE_IDS = ['css', 'swiftui', 'compose', 'tailwind'];
 export const RIGHT_TABS = ['design', 'prototype', 'inspect', 'variables', 'comments', 'history'];
 export const BOTTOM_TABS = ['variables', 'styles', 'components', 'prototype', 'checks', 'find', 'code', 'export', 'log'];
-export const LEFT_TABS = ['insert', 'layers'];
+export const LEFT_TABS = ['layers', 'insert'];
 
 /**
  * The first start after the installer: the program opens in the language chosen there, also when
@@ -148,7 +148,8 @@ export function defaultSettings(language = 'ko') {
     showResolvedComments: false,
     nudge: 1,
     bigNudge: 10,
-    leftTab: 'insert',
+    leftTab: 'layers',
+    leftTabV: 2,
     bottomTab: 'variables',
     insertFolded: [],
     insertOpen: [],
@@ -159,6 +160,7 @@ export function defaultSettings(language = 'ko') {
     codeLanguage: 'css',
     authorName: '',
     reparentOnDrop: true,
+    deepSelect: true,
     bottomHeight: 220,
     autoSaveMinutes: 0,
     rowHeight: 26,
@@ -219,6 +221,9 @@ export function normalizeSettings(raw = {}, language) {
   s.rightTab = RIGHT_TABS.includes(s.rightTab) ? s.rightTab : base.rightTab;
   s.bottomTab = BOTTOM_TABS.includes(s.bottomTab) ? s.bottomTab : base.bottomTab;
   s.leftTab = s.leftTab === 'assets' ? 'insert' : LEFT_TABS.includes(s.leftTab) ? s.leftTab : base.leftTab;
+  // Version 2 opens on Layers (Layers is now the first tab): a tab kept from before goes to Layers once.
+  if (raw && typeof raw === 'object' && raw.leftTabV !== 2) s.leftTab = 'layers';
+  s.leftTabV = 2;
   const ids = (v, max) => (Array.isArray(v) ? [...new Set(v.filter((x) => typeof x === 'string' && x.length <= 80))].slice(0, max) : []);
   s.insertFolded = ids(s.insertFolded, 40);
   s.insertOpen = ids(s.insertOpen, 40);
@@ -227,7 +232,7 @@ export function normalizeSettings(raw = {}, language) {
   s.authorName = typeof s.authorName === 'string' ? s.authorName.slice(0, 60) : '';
   s.autoSaveMinutes = [0, 1, 5, 10, 30].includes(Number(s.autoSaveMinutes)) ? Number(s.autoSaveMinutes) : 0;
   for (const key of ['showStartPage', 'showLeftPanel', 'showRightPanel', 'showBottomPanel', 'showStatusBar', 'restoreSession', 'confirmDelete', 'showTime', 'statusClock', 'showRulers', 'showGrid', 'snapToGrid', 'showScaleBar',
-    'showLayoutGrids', 'pixelGrid', 'snapToPixel', 'snapToObjects', 'outlineMode', 'showFrameLabels', 'showComments', 'showAllLinks', 'showResolvedComments', 'pagesCollapsed', 'reparentOnDrop',
+    'showLayoutGrids', 'pixelGrid', 'snapToPixel', 'snapToObjects', 'outlineMode', 'showFrameLabels', 'showComments', 'showAllLinks', 'showResolvedComments', 'pagesCollapsed', 'reparentOnDrop', 'deepSelect',
     'tutorialOffered', 'showWelcome', 'tutorialDone', 'animationOnStartOnly',
     'startShowRecent', 'startShowFolders', 'startShowSamples', 'startShowBackground', 'startShowTransition', 'startShowTutorialBanner']) {
     s[key] = typeof s[key] === 'boolean' ? s[key] : base[key];

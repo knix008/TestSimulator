@@ -578,7 +578,7 @@ function deferIfTyping(host, again) {
 
 /** Tools on the folded left panel's rail. */
 const RAIL_TOOLS = ['move', 'hand', 'screen', 'frame', 'rect', 'ellipse', 'line', 'pen', 'pencil', 'text', 'sticky', 'eyedropper', 'measure', 'comment'];
-const LEFT_TABS = [['insert', 'insertPanel'], ['layers', 'layersPanel']];
+const LEFT_TABS = [['layers', 'layersPanel'], ['insert', 'insertPanel']];
 const RIGHT_TABS = [['design', 'designPanel'], ['prototype', 'prototypePanel'], ['inspect', 'inspectPanel'], ['variables', 'variables'], ['comments', 'comment'], ['history', 'history']];
 
 function renderLeft() {
@@ -596,7 +596,7 @@ function renderLeft() {
   const list = panel.querySelector('.dz-layer-list, .dz-insert');
   const scroll = list?.scrollTop ?? 0;
   if (deferIfTyping(panel, renderLeft)) return;
-  const tabId = state.settings.leftTab === 'layers' ? 'layers' : 'insert';
+  const tabId = state.settings.leftTab === 'insert' ? 'insert' : 'layers';
   const tab = activeTab();
   const header = `<div class="panel-header dz-panel-tabs" role="tablist">${LEFT_TABS.map(([id, glyph]) => `<button class="dz-tab ${tabId === id ? 'active' : ''}" data-left-tab="${id}" role="tab" aria-selected="${tabId === id}" title="${h(t(`panel.${id}`))}">${icon(glyph)}<span>${h(t(`panel.${id}`))}</span></button>`).join('')}
     <span class="grow"></span><button class="icon-button panel-fold" data-command="leftPanel" title="${h(t('panel.collapseLeft'))}" aria-label="${h(t('panel.collapseLeft'))}">${icon('panelLeft')}</button></div>`;
@@ -1173,7 +1173,7 @@ function contextMenu(event, kind, payload = {}) {
       ...menuItems(['paste', 'pasteHere', 'selectAll', '-']),
       dynamicSubmenu('addHere', t('context.addHere'), 'insertPanel', here.map((tool) => ({ id: `custom:here:${tool}`, label: t(`tool.${tool}`), icon: TOOLS[tool].icon })), handlers),
       ...(recent.length ? [dynamicSubmenu('recentHere', t('context.recentHere'), 'recent', recent.map((item) => ({ id: `custom:asset:${item.id}`, label: getLanguage() === 'ko' ? item.ko : item.name, icon: 'insertPanel' })), handlers)] : []),
-      ...menuItems(['-', sub('zoom'), sub('show'), sub('pages'), '-', 'addComment', 'addFlow', 'play', '-', 'insertTab', 'layersTab', '-', 'exportAllFrames', 'exportSvg']),
+      ...menuItems(['-', sub('zoom'), sub('show'), sub('pages'), '-', 'addComment', 'addFlow', 'play', '-', 'layersTab', 'insertTab', '-', 'exportAllFrames', 'exportSvg']),
     ], anchor, 'context', { point: at, handlers, header: { icon: 'pagesPanel', title: tab?.page?.name ?? '' } });
   }
   if (kind === 'insertTool') {
@@ -1230,7 +1230,7 @@ function contextMenu(event, kind, payload = {}) {
         ? [{ id: 'custom:foldAll', label: t('insert.foldAllTip'), icon: 'collapseAll' }, { id: 'custom:openAll', label: t('insert.openAllTip'), icon: 'expandAll' }, ...menuItems(['libraries'])]
         : [...menuItems(['selectAll', 'selectNone', '-', 'addPage']), { id: 'custom:collapseLayers', label: t('context.collapseLayers'), icon: 'collapseAll' }]),
       { id: 'custom:clearSearch', label: t('context.clearSearch'), icon: 'search' },
-      { separator: true }, ...menuItems(['insertTab', 'layersTab', '-', 'leftPanel', sub('panels')]),
+      { separator: true }, ...menuItems(['layersTab', 'insertTab', '-', 'leftPanel', sub('panels')]),
     ], anchor, 'context', { handlers, header: { icon: insertTab ? 'insertPanel' : 'layersPanel', title: t(insertTab ? 'panel.insert' : 'panel.layers') } });
   }
   if (kind === 'rightPanel') {

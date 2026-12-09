@@ -104,8 +104,8 @@ export const commands = {
   rightPanel: { icon: 'panelRight', label: 'action.rightPanel', key: 'Ctrl+Shift+\\', checked: () => state.settings.showRightPanel, run: () => toggle('showRightPanel') },
   bottomPanel: { icon: 'panelBottom', label: 'action.bottomPanel', key: 'Ctrl+J', checked: () => state.settings.showBottomPanel, run: () => toggle('showBottomPanel') },
   statusBar: { icon: 'statusBar', label: 'action.statusBar', checked: () => state.settings.showStatusBar, run: () => toggle('showStatusBar') },
-  insertTab: { icon: 'insertPanel', label: 'action.insertTab', key: 'Alt+1', checked: () => state.settings.leftTab !== 'layers', run: () => app.showLeftTab('insert') },
-  layersTab: { icon: 'layersPanel', label: 'action.layersTab', key: 'Alt+2', checked: () => state.settings.leftTab === 'layers', run: () => app.showLeftTab('layers') },
+  insertTab: { icon: 'insertPanel', label: 'action.insertTab', key: 'Alt+2', checked: () => state.settings.leftTab === 'insert', run: () => app.showLeftTab('insert') },
+  layersTab: { icon: 'layersPanel', label: 'action.layersTab', key: 'Alt+1', checked: () => state.settings.leftTab !== 'insert', run: () => app.showLeftTab('layers') },
   designTab: { icon: 'designPanel', label: 'action.designTab', key: 'Alt+8', checked: () => state.settings.rightTab === 'design', run: () => app.showRightTab('design') },
   prototypeTab: { icon: 'prototypePanel', label: 'action.prototypeTab', key: 'Alt+9', checked: () => state.settings.rightTab === 'prototype', run: () => app.showRightTab('prototype') },
   inspectTab: { icon: 'inspectPanel', label: 'action.inspectTab', key: 'Alt+0', checked: () => state.settings.rightTab === 'inspect', run: () => app.showRightTab('inspect') },
@@ -224,7 +224,7 @@ export const SUBMENUS = {
   select: { icon: 'selectAll', items: ['selectAll', 'selectNone', 'selectChildren', 'selectParent', 'selectMatching'] },
   zoom: { icon: 'zoomMenu', items: ['zoomIn', 'zoomOut', 'zoomReset', '-', 'zoomFit', 'zoomSelection'] },
   show: { icon: 'eye', items: ['grid', 'rulers', 'scaleBar', 'layoutGrids', 'pixelGrid', 'outlineMode', 'frameLabels', 'showComments', 'showAllLinks', '-', 'snapGrid', 'snapPixel', 'snapObjects'] },
-  panels: { icon: 'panelLeft', items: ['leftPanel', 'rightPanel', 'bottomPanel', 'statusBar', '-', 'insertTab', 'layersTab', '-', 'designTab', 'prototypeTab', 'inspectTab', 'variablesTab', 'commentsTab', 'historyTab'] },
+  panels: { icon: 'panelLeft', items: ['leftPanel', 'rightPanel', 'bottomPanel', 'statusBar', '-', 'layersTab', 'insertTab', '-', 'designTab', 'prototypeTab', 'inspectTab', 'variablesTab', 'commentsTab', 'historyTab'] },
   pages: { icon: 'pagesPanel', items: ['prevPage', 'nextPage', 'addPage', '-', 'addScreen', 'duplicateScreen'] },
   appearance: { icon: 'sparkles', items: ['theme', 'themeMenu', 'language', '-', 'shuffleBackground', 'backgroundImage', 'clearBackground'] },
   boolean: { icon: 'booleanUnion', items: ['boolean:union', 'boolean:subtract', 'boolean:intersect', 'boolean:exclude', '-', 'flatten', 'outlineStroke'] },
@@ -323,7 +323,7 @@ export const PLAIN_SHORTCUTS = [
   ['0', true, false, 'zoomReset'], [')', true, false, 'zoomReset'], ['1', true, false, 'zoomFit'], ['!', true, false, 'zoomFit'], ['2', true, false, 'zoomSelection'], ['@', true, false, 'zoomSelection'],
   ['r', true, false, 'rulers'], ['g', true, false, 'grid'], ['b', true, false, 'scaleBar'], ['a', true, false, 'autoLayout'], ['a', true, true, 'removeAutoLayout'], ['h', true, false, 'flipH'], ['v', true, false, 'flipV'], ['c', true, false, 'showComments'],
   ['a', false, true, 'alignLeft'], ['h', false, true, 'alignCenter'], ['d', false, true, 'alignRight'], ['w', false, true, 'alignTop'], ['v', false, true, 'alignMiddle'], ['s', false, true, 'alignBottom'],
-  ['h', true, true, 'distributeH'], ['v', true, true, 'distributeV'], ['1', false, true, 'insertTab'], ['2', false, true, 'layersTab'], ['8', false, true, 'designTab'], ['9', false, true, 'prototypeTab'], ['0', false, true, 'inspectTab'],
+  ['h', true, true, 'distributeH'], ['v', true, true, 'distributeV'], ['1', false, true, 'layersTab'], ['2', false, true, 'insertTab'], ['8', false, true, 'designTab'], ['9', false, true, 'prototypeTab'], ['0', false, true, 'inspectTab'],
   ['pageup', false, false, 'prevPage'], ['pagedown', false, false, 'nextPage'], ['f1', false, false, 'about'], ['f11', false, false, 'tutorial'],
 ];
 

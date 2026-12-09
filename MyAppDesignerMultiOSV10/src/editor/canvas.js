@@ -637,7 +637,7 @@ export class CanvasView {
    * The layer a click selects: children of top-level frames and sections are picked directly; groups,
    * nested frames and instances are entered with a double click (or Ctrl/⌘ for the deepest layer).
    */
-  pickRef(deepest, { deep = false, context = null } = {}) {
+  pickRef(deepest, { deep = false, context = null, levelOfSelection = true } = {}) {
     if (!deepest) return null;
     if (deep) return deepest;
     const chain = [];
@@ -651,7 +651,7 @@ export class CanvasView {
       const i = chain.findIndex((n) => n._ref === context);
       if (i >= 0 && i < chain.length - 1) at = i + 1;
       else if (i === chain.length - 1) return context;
-    } else {
+    } else if (levelOfSelection) {
       // Sibling of the current selection: stay at that level.
       const selParents = new Set(this.selection.map((ref) => this.index.get(ref)?._parent?._ref).filter(Boolean));
       const j = chain.findIndex((n) => selParents.has(n._ref));
@@ -662,11 +662,48 @@ export class CanvasView {
     return chain[at]._ref;
   }
 
+  /** Whether a click selects the layer under the pointer itself (Settings › deepSelect, on by default). */
+  deepSelectOn() {
+    return this.api.settings()?.deepSelect !== false;
+  }
+
+  /**
+   * The layer a click on the canvas selects. With deepSelect: the layer under the pointer itself, so every
+   * element is picked on the canvas like in the layer tree; Ctrl / ⌘ picks its frame or group (pickRef).
+   * Without: frames and groups first, Ctrl / ⌘ for the deepest layer.
+   */
+  clickRef(deepest, event) {
+    const mod = event.ctrlKey || event.metaKey;
+    if (!this.deepSelectOn()) return this.pickRef(deepest, { deep: mod });
+    if (!deepest || !mod) return deepest;
+    // Ctrl / ⌘: the frame or group the layer is in (one level up from what is selected inside it).
+    const selected = this.selection.length === 1 ? this.selection[0] : null;
+    let ref = this.pickRef(deepest, { context: this.groupEdit, levelOfSelection: false });
+    if (ref === deepest || ref === selected) {
+      const inside = selected && this.isInside(deepest, selected) ? selected : deepest;
+      ref = this.index.get(inside)?._parent?._ref ?? ref;
+    }
+    return ref;
+  }
+
+  /** Whether `ref` is `holder` or a layer inside it. */
+  isInside(ref, holder) {
+    for (let n = this.index.get(ref); n; n = n._parent) if (n._ref === holder) return true;
+    return false;
+  }
+
+  /** The selected layer that `ref` is inside of (or null). */
+  selectedAncestor(ref) {
+    const selected = new Set(this.selection);
+    for (let n = this.index.get(ref)?._parent; n; n = n._parent) if (selected.has(n._ref)) return n._ref;
+    return null;
+  }
+
   onHover(event) {
     if (this.dragging || this.drawing) return;
     if (event.target.closest?.('.handle, .rotate-zone, .edge-handle')) return;
     const deepest = this.deepestRefAt(event);
-    const ref = this.pickRef(deepest, { deep: event.ctrlKey || event.metaKey });
+    const ref = this.clickRef(deepest, event);
     const p = this.toPage(event.clientX, event.clientY);
     this.api.pointerAt?.(p);
     let measures = null;
@@ -714,7 +751,7 @@ export class CanvasView {
     const rotateZone = event.target.closest?.('[data-rotate]');
     if (rotateZone) return this.rotateGesture(event);
     const deepest = this.deepestRefAt(event);
-    const ref = this.pickRef(deepest, { deep: event.ctrlKey || event.metaKey });
+    const ref = this.clickRef(deepest, event);
     if (!ref) return this.marqueeGesture(event);
     return this.pressLayer(event, ref);
   }
@@ -738,15 +775,24 @@ export class CanvasView {
       this.api.select(selection);
       return undefined;
     }
-    if (!selection.includes(ref)) { selection = [ref]; this.api.select(selection); }
+    if (!selection.includes(ref)) {
+      // Inside a selected frame or group: a drag still moves what is selected, a click selects the layer.
+      if (this.deepSelectOn() && this.selectedAncestor(ref)) return this.moveGesture(event, selection, () => this.api.select([ref]));
+      selection = [ref];
+      this.api.select(selection);
+    }
     return this.moveGesture(event, selection);
   }
 
-  /** Moves the selected layers with smart guides; Alt at the start duplicates them; Shift locks an axis. */
-  moveGesture(event, refs) {
+  /** Moves the selected layers with smart guides; Alt at the start duplicates them; Shift locks an axis.
+   * `onClick`: what a press without a drag does. */
+  moveGesture(event, refs, onClick = null) {
     const start = this.toPage(event.clientX, event.clientY);
     const movable = refs.map((ref) => this.index.get(ref)).filter((n) => n && !n.locked && !splitRef(n._ref).inInstance);
-    if (!movable.length) return;
+    if (!movable.length) {
+      if (onClick) window.addEventListener('pointerup', () => onClick(), { once: true, capture: true });
+      return;
+    }
     let before = null;
     let originals = null;
     let ids = movable.map((n) => n._ref);
@@ -785,7 +831,7 @@ export class CanvasView {
       window.removeEventListener('pointerup', up, true);
       this.dragging = null;
       this.guides = [];
-      if (!moved) { this.renderOverlay(); return; }
+      if (!moved) { if (onClick) onClick(); else this.renderOverlay(); return; }
       // Dropped into another frame (or out of one): the layers change parent, staying where they are.
       this.api.reparentOnDrop?.(ids, this.toPage(e.clientX, e.clientY));
       this.tab.commit(this.api.t('op.move'), before);
@@ -1556,7 +1602,9 @@ export class CanvasView {
     event.stopPropagation();
     if (this.textEdit) return;
     const deepest = this.deepestRefAt(event);
-    const ref = this.pickRef(deepest, { deep: event.ctrlKey || event.metaKey });
+    let ref = this.clickRef(deepest, event);
+    // Inside a selected frame or group: the menu is for what is selected.
+    if (ref && this.deepSelectOn() && !this.selection.includes(ref)) ref = this.selectedAncestor(ref) ?? ref;
     if (ref && !this.selection.includes(ref)) this.api.select([ref]);
     this.api.contextMenu(event, ref ? 'layer' : 'canvas', { point: this.toPage(event.clientX, event.clientY) });
   }

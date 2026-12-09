@@ -370,7 +370,8 @@ function settingsScreenFx() {
 }
 
 /** The popups listed in Settings › Popups, each with its own kind (the menus included). */
-const FX_POPUPS = Object.keys(POPUPS);
+// Menus have no show effect (they open at once), so Settings › Popups does not list them.
+const FX_POPUPS = Object.keys(POPUPS).filter((name) => name !== 'menu');
 
 function settingsPopupFx() {
   const own = s().popupTransitionKinds ?? {};
@@ -616,7 +617,7 @@ export const SHORTCUT_LIST = [
   ['Ctrl+Tab', 'tabs.next'],
   ['Ctrl+N', 'action.new'], ['Ctrl+O', 'action.open'], ['Ctrl+S', 'action.save'], ['Ctrl+Shift+S', 'action.saveAs'], ['Ctrl+Alt+S', 'action.saveAll'],
   ['Ctrl+Shift+K', 'action.importImages'], ['Ctrl+Shift+E', 'action.exportImage'], ['Ctrl+P', 'action.print'], ['Ctrl+W', 'action.closeTab'], ['Ctrl+Alt+Enter', 'action.play'],
-  ['Ctrl+\\', 'action.leftPanel'], ['Ctrl+Shift+\\', 'action.rightPanel'], ['Ctrl+J', 'action.bottomPanel'], ['Alt+1', 'action.insertTab'], ['Alt+2', 'action.layersTab'],
+  ['Ctrl+\\', 'action.leftPanel'], ['Ctrl+Shift+\\', 'action.rightPanel'], ['Ctrl+J', 'action.bottomPanel'], ['Alt+1', 'action.layersTab'], ['Alt+2', 'action.insertTab'],
   ['Alt+8', 'action.designTab'], ['Alt+9', 'action.prototypeTab'], ['Alt+0', 'action.inspectTab'], ['Ctrl+Alt+H', 'action.startPage'], ['Ctrl+Alt+Shift+L', 'action.language'],
   ['Ctrl+Shift+B', 'action.shuffleBackground'], ['Ctrl+,', 'action.settings'], ['Ctrl+Shift+?', 'action.shortcuts'], ['F11', 'action.tutorial'], ['F1', 'action.about'],
   ['Alt+F4', 'action.exit'],
@@ -1350,6 +1351,7 @@ function settingsCanvas() {
     toggle('showFrameLabels', t('settings.frameLabels'), 'frameLayer'),
     toggle('showComments', t('action.showComments'), 'comment'),
     toggle('reparentOnDrop', t('settings.reparentOnDrop'), 'frameLayer'),
+    toggle('deepSelect', t('settings.deepSelect'), 'select'),
     row('move', t('settings.nudge'), segmented('nudge', NUDGES.map((n) => [String(n), `${n}px`]), String(s().nudge))),
     row('move', t('settings.bigNudge'), segmented('bigNudge', BIG_NUDGES.map((n) => [String(n), `${n}px`]), String(s().bigNudge))),
     row('code', t('settings.codeLanguage'), segmented('codeLanguage', CODE_LANGUAGE_IDS.map((id) => [id, t(`code.${id}`)]), s().codeLanguage)),

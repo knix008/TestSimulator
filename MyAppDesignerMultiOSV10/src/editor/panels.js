@@ -449,7 +449,7 @@ function pageDesignHtml(api, sec) {
   const page = tab.page;
   const doc = tab.doc;
   const stats = statistics(doc);
-  const colors = documentColors(doc, 18);
+  const colors = documentColors(doc, 40);
   const styleGroups = ['paint', 'text', 'effect', 'grid'].map((type) => ({ type, styles: groupedStyles(doc, type).flatMap((g) => g.styles) }));
   const collections = doc.variables?.collections ?? [];
   return [
@@ -457,7 +457,7 @@ function pageDesignHtml(api, sec) {
       ${collections.length ? collections.map((c) => `<div class="dz-row"><span class="dz-label">${icon('variables', 'icon tiny')}${h(c.name)}</span>${select(`pageMode:${c.id}`, page.variableModes?.[c.id] ?? c.defaultModeId, c.modes.map((m) => [m.id, m.name]), { title: t('variables.mode') })}</div>`).join('') : ''}`),
     sec('localVars', 'variables', t('design.localVariables'), `<button class="button small wide" data-act="openVariables">${icon('variables', 'icon tiny')}<span>${h(t('variables.open', { count: Object.keys(doc.variables?.vars ?? {}).length }))}</span></button>`),
     sec('localStyles', 'styleColor', t('design.localStyles'), styleGroups.map(({ type, styles }) => `<div class="dz-subtitle">${h(t(`styles.${type}`))} <span class="count">${styles.length}</span><button class="icon-button" data-act="newStyle" data-arg="${type}" title="${h(t('styles.new'))}">${icon('plus', 'icon tiny')}</button></div>${styles.map((s) => `<div class="dz-style-row" title="${h(s.description || s.name)}">${styleSwatch(s)}<span>${h(s.name)}</span><button class="icon-button" data-act="editStyle" data-arg="${h(s.id)}" title="${h(t('styles.edit'))}">${icon('edit', 'icon tiny')}</button><button class="icon-button" data-act="deleteStyle" data-arg="${h(s.id)}" title="${h(t('styles.delete'))}">${icon('trash', 'icon tiny')}</button></div>`).join('')}`).join('')),
-    colors.length ? sec('docColors', 'colorSwatches', t('design.documentColors'), `<div class="dz-colors">${colors.map((c) => `<span class="dz-swatch big" style="background:${h(c)}" title="${h(c)}"></span>`).join('')}</div>`) : '',
+    colors.length ? sec('docColors', 'colorSwatches', t('design.documentColors'), `<div class="dz-colors">${colors.map((c) => `<button class="dz-swatch big" data-act="replaceDocColor" data-arg="${h(c)}" style="background:${h(c)}" title="${h(t('design.docColorEdit', { color: c.toUpperCase() }))}" aria-label="${h(c)}"></button>`).join('')}</div><div class="dz-hint">${h(t('design.docColorsHint'))}</div>`) : '',
     sec('stats', 'info', t('design.statistics'), `<div class="dz-stats">${[['pages', stats.pages], ['layers', stats.layers], ['components', stats.byType.COMPONENT ?? 0], ['instances', stats.byType.INSTANCE ?? 0], ['styles', stats.styles], ['variables', stats.variables], ['images', stats.images], ['comments', stats.comments]].map(([k, val]) => `<span>${h(t(`stats.${k}`))}</span><b>${val}</b>`).join('')}</div>`),
   ].join('');
 }

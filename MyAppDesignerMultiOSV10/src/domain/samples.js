@@ -4,6 +4,7 @@ import { childrenOf, components, walk } from '../design/model.js';
 import { addFlow, createInteraction, topFrames } from '../design/prototype.js';
 import { createCollection, createVariable } from '../design/variables.js';
 import { buildTemplate } from './templates.js';
+import { makePlayable } from './playable.js';
 import { MORE_FURNISH, MORE_SAMPLE_PROJECTS, MORE_SAMPLES } from './samples-more.js';
 import { C, back, brandStyles, button, buttonSet, component, documentWith, ellipse, flow, frame, glyph, gradient, input, link, rect, star, statusBar, tabBar, text } from './build.js';
 
@@ -38,6 +39,8 @@ export function buildSample(id, language = 'ko', { plain = false } = {}) {
   const doc = (SAMPLES[id] ?? (() => buildTemplate('blank', { language })))(L, language);
   doc.name = info[language === 'ko' ? 'ko' : 'en'][0];
   if (!plain) furnish(doc, FURNISH[id] ?? {}, language);
+  // Every sample can be played: buttons, cards, rows, tabs and back icons answer a press (playable.js).
+  if (!plain) makePlayable(doc, L);
   // Every page can be played: a page without a flow starts one at its first screen.
   for (const page of doc.pages) { const first = topFrames(page)[0]; if (first && !page.flows?.length) addFlow(page, first.id, page.name); }
   return doc;

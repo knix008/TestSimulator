@@ -1359,7 +1359,9 @@ button.dz-section-title:hover { background: var(--hover); }
 .dz-export-row .dz-select { flex: 1; }
 .dz-style-ref { display: flex; align-items: center; gap: 6px; min-height: 28px; padding: 0 4px 0 6px; border-radius: 6px; background: color-mix(in srgb, var(--text) 5%, var(--surface)); }
 .dz-style-ref > span:not(.dz-style-swatch) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dz-colors { display: flex; flex-direction: column; gap: 4px; }
+.dz-colors { display: grid; grid-template-columns: repeat(auto-fill, minmax(24px, 1fr)); gap: 6px; }
+.dz-colors .dz-swatch.big { width: 100%; height: auto; aspect-ratio: 1; min-height: 24px; border-radius: 5px; }
+.dz-colors .dz-swatch.big:hover { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 22%, transparent), 0 0 0 2px var(--accent); }
 .dz-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
 .dz-stats { display: grid; grid-template-columns: repeat(4, auto minmax(0, 1fr)); align-items: center; gap: 4px 6px; padding: 6px 8px; border-radius: 6px; background: color-mix(in srgb, var(--text) 5%, var(--surface)); font-size: 0.92em; }
 .dz-stats span { color: var(--muted); }
@@ -1453,7 +1455,9 @@ button.dz-section-title:hover { background: var(--hover); }
 .dz-player-btn:disabled { opacity: 0.4; cursor: default; }
 .dz-player-btn .icon { width: 16px; height: 16px; color: inherit; }
 .dz-player-close:hover { background: #c42b1c; }
-.dz-player-stage { position: relative; flex: 1; min-height: 0; display: grid; place-items: center; overflow: hidden; }
+/* One track the size of the stage: the screen is scaled (transform) but keeps its full layout size, and an
+   auto track that grew to it put a tall screen's middle far below the stage's middle (cut off at the bottom). */
+.dz-player-stage { position: relative; flex: 1; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; overflow: hidden; }
 .dz-player-device-frame { position: relative; transform-origin: center center; border-radius: var(--device-radius, 0); box-shadow: 0 0 0 var(--device-bezel, 0) #0b0b0b, 0 0 0 calc(var(--device-bezel, 0) + 1px) #444, 0 20px 60px rgba(0, 0, 0, 0.6); }
 .dz-player-screen { position: relative; overflow: hidden; border-radius: var(--device-radius, 0); background: #fff; }
 .dz-player-layer { position: absolute; inset: 0; overflow: hidden; }
