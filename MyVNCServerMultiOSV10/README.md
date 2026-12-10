@@ -39,6 +39,17 @@ Documents: [User's guide](doc/UsersGuide.en.md) · [Tutorial](doc/Tutorial.en.md
 
 You need Rust (stable), `cargo install tauri-cli --version ^2`, Node.js 18+ (tests only) and Edge or Chrome (browser tests and pictures). On Linux you also need the WebKitGTK and X11 development packages (`libwebkit2gtk-4.1-dev libxtst-dev libxrandr-dev libxfixes-dev`).
 
+Scripts in this folder (`.cmd` on Windows, `.sh` on macOS and Linux):
+
+```
+run.cmd   [--test-pattern]          # the desktop app from the sources   (./run.sh)
+run.cmd   server [--test-pattern]   # the window-less server + admin console in the browser
+build.cmd [web]                     # installer + window-less server, or the web zip   (./build.sh)
+clean.cmd                           # back to the sources: target, dist, test-results, built files   (./clean.sh)
+```
+
+The same with `cargo xtask`:
+
 ```
 cargo xtask start                 # the desktop app from the sources
 cargo xtask start --test-pattern  # … sharing a test picture instead of the screen

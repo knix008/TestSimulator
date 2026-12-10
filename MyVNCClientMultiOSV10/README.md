@@ -46,6 +46,17 @@ You need:
 
 On Linux you also need the WebKitGTK development package (`libwebkit2gtk-4.1-dev`).
 
+Scripts in this folder (`.cmd` on Windows, `.sh` on macOS and Linux):
+
+```
+run.cmd                       # the desktop app from the sources   (./run.sh)
+run.cmd web [--port N]        # the web edition with a test server to connect to (needs Node.js)
+build.cmd [web|all]           # the installer, the web edition's zip, or both   (./build.sh)
+clean.cmd                     # back to the sources: target, dist, test-results, built files   (./clean.sh)
+```
+
+The same with `cargo xtask`:
+
 ```
 cargo xtask start                 # the desktop app from the sources
 cargo xtask serve                 # the web edition on http://localhost:5810/ with a test server to connect to
