@@ -11,7 +11,8 @@ export const ANIMATION_INTERVALS = [0, 15, 30, 60, 120, 300];
 export const MOTION_SPEED = { min: 0, max: 100, def: 33, full: 3 };
 export const motionFactor = (percent) => (Math.min(MOTION_SPEED.max, Math.max(MOTION_SPEED.min, Number(percent) || 0)) / 100) * MOTION_SPEED.full;
 /** The moving backgrounds this app uses (ui/background.js draws them). */
-export const ANIMATIONS = ['circuit', 'dataflow', 'deployment', 'layers', 'blueprint', 'shapes', 'coderain', 'editor', 'timing', 'gitgraph', 'tree', 'components'];
+export const ANIMATIONS = ['circuit', 'dataflow', 'deployment', 'layers', 'blueprint', 'shapes', 'coderain', 'editor', 'timing', 'gitgraph', 'tree', 'components',
+  'network', 'tiles', 'radar', 'windows', 'waves', 'stars'];
 export const PREVIEW_RATES = [0, 1, 2, 5, 10];
 
 export function defaultSettings(language = 'ko') {

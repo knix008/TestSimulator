@@ -138,11 +138,6 @@ kbd { display: inline-block; padding: 1px 7px; border: 1px solid var(--border); 
 .chat-input .button { height: 30px; }
 .popup-kind-chat .popup-body { display: flex; flex-direction: column; }
 
-.start-controls { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 8px; align-items: center; }
-.start-controls > * { min-width: 0; height: 30px; }
-.start-controls .start-interval select { flex: 1; min-width: 0; height: 28px; }
-.start-controls .start-speed { margin: 0; }
-.start-controls .start-check { display: inline-flex; align-items: center; gap: 6px; }
 .fx-grid, .bg-grid { grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); }
 
 

@@ -73,19 +73,24 @@ const nearest = (speeds, ms) => speeds.reduce((best, s) => (Math.abs(s[1] - ms) 
 function transitionBody(settings) {
   return `<div class="anim-chips bg-grid fx-grid" role="radiogroup" aria-label="${h(t('fx.kind'))}">${TRANSITION_KINDS.map((kind) => `<button class="anim-chip bg-tile ${settings.screenTransition === kind ? 'active on' : ''}" data-start="screen-fx" data-value="${kind}" role="radio" aria-checked="${settings.screenTransition === kind}" title="${h(`${t(`fx.kind.${kind}`)} — ${t(`fx.tip.${kind}`)}`)}">${icon(TRANSITION_ICONS[kind] ?? 'viewSwitch')}<span>${h(t(`fx.kind.${kind}`))}</span></button>`).join('')}</div>
     <div class="start-controls">
-      <label class="start-interval" title="${h(t('fx.speed'))}">${icon('speed')}<span>${h(t('fx.speed'))}</span><select data-icon="speed" data-start-fx="screenTransitionMs" aria-label="${h(t('fx.speed'))}">${SCREEN_SPEEDS.map(([key, ms]) => `<option value="${ms}" ${nearest(SCREEN_SPEEDS, settings.screenTransitionMs) === ms ? 'selected' : ''}>${h(t(`fx.speed.${key}`))}</option>`).join('')}</select></label>
+      <label class="start-field" title="${h(t('fx.speed'))}">${icon('speed')}<span>${h(t('fx.speed'))}</span><select data-icon="speed" data-start-fx="screenTransitionMs" aria-label="${h(t('fx.speed'))}">${SCREEN_SPEEDS.map(([key, ms]) => `<option value="${ms}" ${nearest(SCREEN_SPEEDS, settings.screenTransitionMs) === ms ? 'selected' : ''}>${h(t(`fx.speed.${key}`))}</option>`).join('')}</select></label>
       <label class="start-check" title="${h(t('fx.backTip'))}"><input type="checkbox" data-start-fx-back ${settings.screenTransitionBack ? 'checked' : ''} /><span>${h(t('fx.back'))}</span></label>
       <button class="start-btn" data-start="effects" title="${h(t('start.fxMoreTip'))}">${icon('gear')}<span>${h(t('start.fxMore'))}</span></button>
     </div>`;
 }
 
+/** One slider row: icon, name, the slider and its value, the names of all rows the same width. */
+const slider = (glyph, label, tip, attr, { min, max, step, value }) => `<label class="start-field start-range wide" title="${h(tip)}">${icon(glyph)}<span>${h(label)}</span><input type="range" min="${min}" max="${max}" step="${step}" value="${value}" ${attr} aria-label="${h(label)}" /><output>${value}%</output></label>`;
+
 function backgroundBody(settings) {
+  const interval = (n) => (n ? (n < 60 ? t('start.everySeconds', { n }) : t('start.everyMinutes', { n: n / 60 })) : t('start.never'));
   return `<div class="anim-chips bg-grid" role="radiogroup">${ANIMATIONS.map((kind) => `<button class="anim-chip bg-tile ${settings.animation === kind && settings.backgroundKind === 'animated' ? 'active on' : ''}" data-start="animation" data-value="${kind}" role="radio" aria-checked="${settings.animation === kind}" title="${h(t(`animation.${kind}`))}">${icon(animationIcon(kind))}<span>${h(t(`animation.${kind}`))}</span></button>`).join('')}</div>
     <div class="start-controls">
       <button class="start-btn" data-start="shuffle" title="${h(t('action.shuffleBackground'))}">${icon('dice')}<span>${h(t('action.shuffleBackground'))}</span></button>
-      <label class="start-speed" title="${h(t('pref.motionSpeed'))}">${icon('speed')}<span>${h(t('pref.motionSpeed'))}</span><input type="range" min="${MOTION_SPEED.min}" max="${MOTION_SPEED.max}" step="1" value="${settings.motionSpeed}" data-start-speed /><output>${settings.motionSpeed}%</output></label>
       <label class="start-check" title="${h(t('pref.animationRandom'))}"><input type="checkbox" data-start-random ${settings.animationRandom ? 'checked' : ''} /><span>${h(t('pref.animationRandom'))}</span></label>
-      <label class="start-interval" title="${h(t('pref.animationInterval'))}">${icon('clock')}<span>${h(t('pref.animationInterval'))}</span><select data-icon="clock" data-start-interval aria-label="${h(t('pref.animationInterval'))}">${ANIMATION_INTERVALS.map((n) => `<option value="${n}" ${settings.animationInterval === n ? 'selected' : ''}>${h(n ? (n < 60 ? t('start.everySeconds', { n }) : t('start.everyMinutes', { n: n / 60 })) : t('start.never'))}</option>`).join('')}</select></label>
+      <label class="start-field" title="${h(t('pref.animationInterval'))}">${icon('clock')}<span>${h(t('pref.animationInterval'))}</span><select data-icon="clock" data-start-interval aria-label="${h(t('pref.animationInterval'))}" ${settings.animationRandom ? '' : 'disabled'}>${ANIMATION_INTERVALS.map((n) => `<option value="${n}" ${settings.animationInterval === n ? 'selected' : ''}>${h(interval(n))}</option>`).join('')}</select></label>
+      ${slider('speed', t('pref.motionSpeed'), t('pref.motionSpeed'), 'data-start-speed', { min: MOTION_SPEED.min, max: MOTION_SPEED.max, step: 1, value: settings.motionSpeed })}
+      ${slider('opacity', t('start.bgOpacity'), t('start.bgOpacityTip'), 'data-start-opacity', { min: 0, max: 60, step: 2, value: settings.backgroundOpacity })}
     </div>`;
 }
 

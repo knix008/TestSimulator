@@ -1734,8 +1734,11 @@ select.dd-select { background-repeat: no-repeat; background-position: 8px center
 
 .start-card.bare { justify-content: center; padding: 14px 20px; border-radius: 16px; }
 .start-hero { display: flex; }
-.start-card-hero > .card-body { display: flex; flex-wrap: wrap; align-items: center; gap: 18px; row-gap: 12px; }
-.start-hero-text { flex: 1 1 260px; min-width: 0; }
+/* The program card: icon and name on the left edge, its buttons on the right edge, on one line while they fit. */
+.start-card-hero > .card-body { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 18px; row-gap: 12px; align-self: stretch; width: 100%; box-sizing: border-box; }
+.start-card-hero .start-icon { flex: none; }
+.start-hero-text { flex: 1 1 220px; min-width: 0; text-align: left; }
+.start-card-hero .start-hero-actions { flex: none; margin-left: auto; justify-content: flex-end; }
 .start-hero-text h1 { display: flex; align-items: baseline; gap: 10px; margin: 0; font-size: 1.9em; line-height: 1.2; }
 .start-hero-text p { margin: 4px 0 0; color: var(--muted); line-height: 1.5; }
 
@@ -1770,16 +1773,29 @@ select.dd-select { background-repeat: no-repeat; background-position: 8px center
 .bg-tile:focus-visible { outline: 2px solid var(--accent); }
 .bg-tile.on, .anim-chip.active { border: 2px solid var(--accent); padding: 0 8px; background: var(--soft-accent, var(--hover)); color: var(--text); font-weight: 600; box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 25%, transparent); }
 
-/* The controls under the chips sit on the chips' own columns: each takes two, all 30px high, so their
-   left edges line up with the chips above and nothing is left alone on a line. */
-.start-controls { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 8px 5px; align-items: center; margin-top: 10px; font-size: 0.92em; }
+/* The controls under the chips: a six-column grid with a line above it. Buttons, switches and lists take
+   a third of a row each, the sliders half a row each; every item is 30px high with its icon and name at
+   the left, so the rows line up as columns. A narrow card stacks them two (then one) to a row. */
+.start-controls { container-type: inline-size; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px 10px; align-items: center; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--hairline, var(--border)); font-size: 0.92em; }
 .start-controls > * { grid-column: span 2; box-sizing: border-box; min-width: 0; height: 30px; margin: 0; }
+.start-controls > .wide { grid-column: span 3; }
 .start-controls > .start-btn { justify-content: flex-start; }
-.start-controls > .start-interval, .start-controls > .start-speed { display: flex; align-items: center; gap: 6px; }
-.start-controls > .start-interval > span, .start-controls > .start-speed > span { flex: none; white-space: nowrap; }
-.start-controls > .start-interval select { flex: 1; min-width: 0; height: 30px; box-sizing: border-box; }
-.start-controls .start-speed input { flex: 1; min-width: 40px; }
-.start-controls > .start-check { padding-left: 2px; }
+.start-controls > .start-btn > span, .start-controls > .start-check > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.start-controls > .start-check { display: flex; align-items: center; gap: 7px; padding: 0 10px; border: 1px solid transparent; }
+.start-controls > .start-field { display: flex; align-items: center; gap: 7px; }
+.start-controls > .start-field > .icon { flex: none; width: 15px; height: 15px; color: var(--muted); }
+.start-controls > .start-field > span { flex: none; white-space: nowrap; }
+.start-controls > .start-field > select { flex: 1; min-width: 0; height: 30px; box-sizing: border-box; padding-top: 2px; padding-bottom: 2px; }
+.start-controls > .start-field > select:disabled { opacity: 0.55; }
+.start-controls > .start-range > span { width: 7.5em; overflow: hidden; text-overflow: ellipsis; }
+.start-controls > .start-range > input { flex: 1; min-width: 40px; margin: 0; }
+.start-controls > .start-range > output { flex: none; min-width: 3.2em; text-align: right; color: var(--accent); font-weight: 600; font-variant-numeric: tabular-nums; }
+@container (max-width: 620px) {
+  .start-controls > *, .start-controls > .wide { grid-column: span 3; }
+}
+@container (max-width: 380px) {
+  .start-controls > *, .start-controls > .wide { grid-column: span 6; }
+}
 .start-foot { background: color-mix(in srgb, var(--surface) var(--start-card-alpha), transparent); }
 .start-foot > .icon { width: 15px; height: 15px; }
 

@@ -9,7 +9,7 @@ import { switchFlag } from './flags.js';
 import { getLanguage, setLanguage, t, formatBytes } from './i18n.js';
 import { icon } from './icons.js';
 import { applyFont, applyTheme, CUSTOM, DARK_THEMES, LIGHT_THEMES, randomThemeId, resolveTheme, SYSTEM, themeName } from './themes.js';
-import { defaultSettings, formatAddress, loadSettings, motionFactor, normalizeOptions, normalizeSettings, normalizeView, parseAddress, PANEL_MAX, PANEL_MIN, storeSettings, BOTTOM_MAX_SHARE, ZOOM_STEPS, DEFAULT_PORT } from './settings.js';
+import { ANIMATIONS, defaultSettings, formatAddress, loadSettings, motionFactor, normalizeOptions, normalizeSettings, normalizeView, parseAddress, PANEL_MAX, PANEL_MIN, storeSettings, BOTTOM_MAX_SHARE, ZOOM_STEPS, DEFAULT_PORT } from './settings.js';
 import { escapeHtml, isMac, keyLabel, pointerDrag } from './ui/dom.js';
 import { AnimatedBackground } from './ui/background.js';
 import { startBoard } from './ui/startboard.js';
@@ -711,7 +711,7 @@ async function exitApp() {
 }
 
 function shuffleBackground() {
-  const kinds = ['circuit', 'dataflow', 'deployment', 'layers', 'blueprint', 'shapes', 'coderain', 'editor', 'timing', 'gitgraph', 'tree', 'components'].filter((k) => k !== state.settings.animation);
+  const kinds = ANIMATIONS.filter((k) => k !== state.settings.animation);
   updateSettings({ animation: kinds[Math.floor(Math.random() * kinds.length)], backgroundKind: 'animated' });
 }
 
@@ -1635,6 +1635,12 @@ function bindEvents() {
       event.target.nextElementSibling.textContent = `${event.target.value}%`;
       state.settings.motionSpeed = Number(event.target.value);
       storeSettings(state.settings);
+    }
+    if (event.target.matches('[data-start-opacity]')) {
+      event.target.nextElementSibling.textContent = `${event.target.value}%`;
+      state.settings.backgroundOpacity = Number(event.target.value);
+      storeSettings(state.settings);
+      updateBackgroundState();
     }
   });
   root.addEventListener('keydown', (event) => {

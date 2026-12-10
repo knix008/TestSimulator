@@ -77,4 +77,14 @@ export const VNC_ICONS = {
   addressBook: '<path d="M6 3h12a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M4 7h2M4 12h2M4 17h2"/><circle cx="12.5" cy="10" r="2.5"/><path d="M8.5 17a4 4 0 0 1 8 0"/>',
   sessionOptions: '<rect x="2" y="4" width="14" height="10" rx="1.5"/><path d="M6 18h6M9 14v4"/><circle cx="18.5" cy="15.5" r="2.2"/><path d="M18.5 11.5v1.8M18.5 17.7v1.8M14.5 15.5h1.8M20.7 15.5h1.8"/>',
   pin: '<path d="M9 3h6l-1 6 4 3v2H6v-2l4-3z"/><path d="M12 14v7"/>',
+  // ── screen change effects
+  fxShuffle: '<rect x="2.5" y="6" width="11" height="14" rx="1.5" transform="rotate(-10 8 13)"/><rect x="10.5" y="4" width="11" height="14" rx="1.5" transform="rotate(10 16 11)"/><path d="M9 2.5h6M13 1l2 1.5-2 1.5"/>',
+  fxIris: '<circle cx="12" cy="12" r="9.5"/><circle cx="12" cy="12" r="3.5"/><path d="M12 2.5l3.2 6.4M21 9.2l-6.6 1.6M18.5 19l-3.8-5.2M7.6 20.5l2.3-5.9M2.7 10.5l6.1 2.2M5.2 5.2l5 4"/>',
+  // ── moving backgrounds (start page chips): anim + the ANIMATIONS name, capitalised
+  animNetwork: '<rect x="1.5" y="3" width="7" height="5" rx="1"/><path d="M5 8v1.5"/><rect x="15.5" y="3" width="7" height="5" rx="1"/><path d="M19 8v1.5"/><rect x="8.5" y="15" width="7" height="5" rx="1"/><path d="M12 20v1.5"/><path d="M5 9.5L12 15M19 9.5L12 15M8.5 5.5h7"/><circle cx="8.5" cy="12.2" r="1.3" fill="currentColor"/>',
+  animTiles: '<rect x="2.5" y="2.5" width="19" height="19" rx="1.5"/><path d="M2.5 8.8h19M2.5 15.2h19M8.8 2.5v19M15.2 2.5v19" opacity="0.4"/><rect x="8.8" y="8.8" width="12.7" height="6.4" fill="currentColor" opacity="0.35"/><rect x="2.5" y="15.2" width="6.3" height="6.3" fill="currentColor" opacity="0.6"/>',
+  animRadar: '<circle cx="12" cy="12" r="9.5"/><circle cx="12" cy="12" r="5.5" opacity="0.55"/><path d="M12 12l6.7-6.7"/><path d="M12 2.5A9.5 9.5 0 0 1 18.7 5.3L12 12z" fill="currentColor" opacity="0.3" stroke="none"/><circle cx="8" cy="15" r="1.2" fill="currentColor"/><circle cx="15.5" cy="8.5" r="1.2" fill="currentColor"/>',
+  animWindows: '<rect x="2" y="3" width="13" height="10" rx="1.2"/><path d="M2 6h13"/><rect x="9" y="10" width="13" height="10" rx="1.2" fill="var(--surface, #fff)"/><path d="M9 13h13M12 16h7M12 18h4"/><path d="M19 11.5h.01M20.5 11.5h.01"/>',
+  animWaves: '<path d="M1.5 8c2.5-4 5-4 7 0s4.5 4 7 0 4.5-4 7 0"/><path d="M1.5 14c2.5-4 5-4 7 0s4.5 4 7 0 4.5-4 7 0" opacity="0.65"/><path d="M1.5 20c2.5-3 5-3 7 0s4.5 3 7 0 4.5-3 7 0" opacity="0.35"/>',
+  animStars: '<path d="M12 3l1.6 4.4L18 9l-4.4 1.6L12 15l-1.6-4.4L6 9l4.4-1.6z"/><path d="M19 15l.8 2.2 2.2.8-2.2.8L19 21l-.8-2.2-2.2-.8 2.2-.8z"/><circle cx="4" cy="18" r="1" fill="currentColor"/><circle cx="20" cy="4" r="0.8" fill="currentColor"/><circle cx="5" cy="4.5" r="0.8" fill="currentColor"/>',
 };

@@ -12,7 +12,8 @@ export const ANIMATION_INTERVALS = [0, 15, 30, 60, 120, 300];
 export const MOTION_SPEED = { min: 0, max: 100, def: 33, full: 3 };
 export const motionFactor = (percent) => (Math.min(MOTION_SPEED.max, Math.max(MOTION_SPEED.min, Number(percent) || 0)) / 100) * MOTION_SPEED.full;
 /** The moving backgrounds this app uses (ui/background.js draws them). */
-export const ANIMATIONS = ['circuit', 'dataflow', 'deployment', 'layers', 'blueprint', 'shapes', 'coderain', 'editor', 'timing', 'gitgraph', 'tree', 'components'];
+export const ANIMATIONS = ['circuit', 'dataflow', 'deployment', 'layers', 'blueprint', 'shapes', 'coderain', 'editor', 'timing', 'gitgraph', 'tree', 'components',
+  'network', 'tiles', 'radar', 'windows', 'waves', 'stars'];
 /** How a remote screen fits the window: the whole screen in the window, pixel for pixel, or a zoom. */
 export const SCALE_MODES = ['fit', 'actual', 'zoom'];
 export const ZOOM_STEPS = [25, 33, 50, 67, 75, 90, 100, 110, 125, 150, 175, 200, 300, 400];

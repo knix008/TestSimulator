@@ -1,7 +1,8 @@
 // Moving backgrounds for the start page and (faintly) behind the pages: routed connectors, data flowing
 // between nodes, deployment nodes, architecture layers, a blueprint being drafted, falling shapes, code
 // rain, an editing canvas, signal timing, a branch graph, a tree and components — the things a remote
-// desktop carries. The kinds in use are ANIMATIONS in settings.js. Names are drawn as short bars (never
+// desktop carries — and the remote desktop itself: a network of computers, screen tiles being updated,
+// a radar finding computers, floating windows, signal waves and a starfield. The kinds in use are ANIMATIONS in settings.js. Names are drawn as short bars (never
 // words), so the pictures read the same in every language. Colours follow the theme. The animation
 // pauses while the window is hidden; `frames` counts drawn frames (tests use it).
 import { ANIMATIONS } from '../settings.js';
@@ -180,7 +181,7 @@ export class AnimatedBackground {
 
   seed() {
     const r = rand(this.kind.length * 9973 + 7);
-    const count = { flowchart: 30, shapes: 46, coderain: 34, usecases: 9 }[this.kind] ?? 0;
+    const count = { flowchart: 30, shapes: 46, coderain: 34, usecases: 9, radar: 30, windows: 13, stars: 260 }[this.kind] ?? 0;
     this.items = Array.from({ length: count }, () => ({ x: r(), y: r(), z: r(), s: r(), v: r(), h: r() }));
     // Routed connectors: right-angle walks across a 32 × 18 grid, in grid units (scaled when drawn).
     this.routes = this.kind === 'circuit' ? Array.from({ length: 18 }, () => {
@@ -1653,5 +1654,275 @@ export class AnimatedBackground {
         bar(c, n.x - 38 * u, n.y, 90 * u, 5 * u);
       }
     }
+  }
+
+  // ───────────────────────── remote desktop
+
+  /** Computers and servers on a drifting network, packets running along the links both ways. */
+  network(c, w, h, time, colors, u) {
+    const { list, at } = drift(w, h, time, { cw: 250 * u, ch: 200 * u, vx: 8 * u, vy: 3 * u });
+    const nodes = list.filter((n) => n.r > 0.22);
+    const links = [];
+    c.lineWidth = this.lw(w);
+    c.strokeStyle = rgba(colors.accent, 0.16);
+    c.beginPath();
+    for (const n of nodes) {
+      for (const [dx, dy, k] of [[1, 0, 1], [0, 1, 2], [1, 1, 3], [1, -1, 4]]) {
+        const m = at(n.gx + dx, n.gy + dy);
+        if (!m || m.r <= 0.22 || hash(n.gx, n.gy, k + 10) > (k > 2 ? 0.3 : 0.65)) continue;
+        c.moveTo(n.x, n.y);
+        c.lineTo(m.x, m.y);
+        links.push([n, m, k]);
+      }
+    }
+    c.stroke();
+    for (const [a, b, k] of links) {
+      const r = hash(a.gx, a.gy, k + 20);
+      const f = (time * (0.18 + r * 0.2) + r) % 1;
+      const p = r < 0.5 ? f : 1 - f;
+      token(c, a.x + (b.x - a.x) * p, a.y + (b.y - a.y) * p, 2.6 * u * SIZE, r > 0.85 ? colors.danger ?? colors.accent : colors.accent);
+    }
+    for (const n of nodes) {
+      const server = n.r > 0.82;
+      const live = 0.5 + 0.5 * Math.sin(time * 1.4 + n.r * 20);
+      c.lineWidth = this.lw(w);
+      if (server) {
+        // A server tower: three drive bays and their lights.
+        const bw = 30 * u;
+        const bh = 48 * u;
+        c.fillStyle = rgba(colors.bg, 0.9);
+        c.strokeStyle = rgba(colors.accent, 0.4);
+        c.beginPath(); rr(c, n.x - bw / 2, n.y - bh / 2, bw, bh, 3 * u); c.fill(); c.stroke();
+        for (let i = 0; i < 3; i++) {
+          const y = n.y - bh / 2 + (9 + i * 12) * u;
+          c.fillStyle = rgba(colors.text, 0.2);
+          bar(c, n.x - bw / 2 + 5 * u, y, 13 * u, 3 * u);
+          c.fillStyle = rgba(colors.accent, 0.25 + 0.5 * (hash(n.gx, n.gy, i + Math.floor(time * 3)) > 0.5 ? 1 : 0));
+          c.fillRect(n.x + bw / 2 - 8 * u, y - 1.5 * u, 3 * u, 3 * u);
+        }
+      } else {
+        // A monitor on its stand, the shared screen lit by the viewer.
+        const mw = 54 * u;
+        const mh = 36 * u;
+        c.fillStyle = rgba(colors.bg, 0.9);
+        c.strokeStyle = rgba(colors.accent, 0.4);
+        c.beginPath(); rr(c, n.x - mw / 2, n.y - mh / 2, mw, mh, 3 * u); c.fill(); c.stroke();
+        c.fillStyle = rgba(colors.accent, 0.05 + 0.1 * live);
+        c.fillRect(n.x - mw / 2 + 4 * u, n.y - mh / 2 + 4 * u, mw - 8 * u, mh - 8 * u);
+        c.fillStyle = rgba(colors.text, 0.22);
+        bar(c, n.x - mw / 2 + 8 * u, n.y - 6 * u, (16 + n.r * 18) * u, 3 * u);
+        bar(c, n.x - mw / 2 + 8 * u, n.y + 2 * u, (10 + hash(n.gx, n.gy, 5) * 22) * u, 3 * u);
+        c.beginPath();
+        c.moveTo(n.x, n.y + mh / 2); c.lineTo(n.x, n.y + mh / 2 + 7 * u);
+        c.moveTo(n.x - 11 * u, n.y + mh / 2 + 7 * u); c.lineTo(n.x + 11 * u, n.y + mh / 2 + 7 * u);
+        c.stroke();
+      }
+    }
+  }
+
+  /** A remote screen being updated: rectangles of tiles light up where the picture changed, then fade. */
+  tiles(c, w, h, time, colors, u) {
+    const s = 44 * u;
+    const cols = Math.ceil(w / s);
+    const rows = Math.ceil(h / s);
+    c.lineWidth = this.lw(w);
+    c.strokeStyle = rgba(colors.text, 0.05);
+    c.beginPath();
+    for (let x = 0; x <= cols; x++) { c.moveTo(x * s, 0); c.lineTo(x * s, h); }
+    for (let y = 0; y <= rows; y++) { c.moveTo(0, y * s); c.lineTo(w, y * s); }
+    c.stroke();
+    const period = 0.8;
+    const now = time / period;
+    const AGE = 5;
+    for (let back = AGE - 1; back >= 0; back--) {
+      const round = Math.floor(now) - back;
+      const fade = Math.max(0, 1 - (now - round) / AGE);
+      for (let k = 0; k < 4; k++) {
+        const rw = 1 + Math.floor(hash(round, k, 3) * 6);
+        const rh = 1 + Math.floor(hash(round, k, 4) * 4);
+        const x = Math.floor(hash(round, k, 1) * cols) * s;
+        const y = Math.floor(hash(round, k, 2) * rows) * s;
+        const hue = hash(round, k, 5) > 0.85 ? colors.danger ?? colors.accent : colors.accent;
+        c.fillStyle = rgba(hue, 0.12 * fade);
+        c.fillRect(x + 1, y + 1, rw * s - 2, rh * s - 2);
+        c.strokeStyle = rgba(hue, 0.42 * fade);
+        c.strokeRect(x + 1, y + 1, rw * s - 2, rh * s - 2);
+        // Inside: the sub-rectangles of a tiled encoding.
+        c.fillStyle = rgba(hue, 0.22 * fade);
+        for (let i = 0; i < rw * rh; i++) {
+          if (hash(round, k * 31 + i, 6) > 0.45) continue;
+          const tx = x + (i % rw) * s;
+          const ty = y + Math.floor(i / rw) * s;
+          const a = hash(round, i, 7);
+          c.fillRect(tx + (4 + a * 12) * u, ty + (4 + hash(i, round, 8) * 14) * u, (8 + a * 16) * u, (6 + hash(round, i, 9) * 12) * u);
+        }
+      }
+    }
+    // The scan line of the next update, top to bottom.
+    const y = ((time * 0.09) % 1) * h;
+    const grad = c.createLinearGradient(0, y - 60 * u, 0, y);
+    grad.addColorStop(0, rgba(colors.accent, 0));
+    grad.addColorStop(1, rgba(colors.accent, 0.12));
+    c.fillStyle = grad;
+    c.fillRect(0, y - 60 * u, w, 60 * u);
+  }
+
+  /** A radar sweeping for computers on the network: each blip glows when the beam passes and fades. */
+  radar(c, w, h, time, colors, u) {
+    const cx = w * 0.5;
+    const cy = h * 0.55;
+    const R = Math.hypot(w, h) * 0.52;
+    const ring = 110 * u;
+    c.lineWidth = this.lw(w);
+    c.strokeStyle = rgba(colors.accent, 0.12);
+    c.beginPath();
+    for (let r = ring; r < R; r += ring) { c.moveTo(cx + r, cy); c.arc(cx, cy, r, 0, Math.PI * 2); }
+    for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; c.moveTo(cx, cy); c.lineTo(cx + Math.cos(a) * R, cy + Math.sin(a) * R); }
+    c.stroke();
+    const sweep = (time * 0.7) % (Math.PI * 2);
+    // The beam: a fan of thin wedges, brightest at its leading edge.
+    for (let i = 0; i < 28; i++) {
+      const a0 = sweep - (i + 1) * 0.035;
+      c.fillStyle = rgba(colors.accent, 0.11 * (1 - i / 28));
+      c.beginPath(); c.moveTo(cx, cy); c.arc(cx, cy, R, a0, a0 + 0.036); c.closePath(); c.fill();
+    }
+    c.strokeStyle = rgba(colors.accent, 0.5);
+    c.beginPath(); c.moveTo(cx, cy); c.lineTo(cx + Math.cos(sweep) * R, cy + Math.sin(sweep) * R); c.stroke();
+    for (const p of this.items) {
+      const a = p.x * Math.PI * 2 + Math.sin(time * 0.05 + p.h * 9) * 0.05;
+      const r = (0.12 + p.y * 0.85) * R * 0.75;
+      const x = cx + Math.cos(a) * r;
+      const y = cy + Math.sin(a) * r;
+      const since = ((sweep - a) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
+      const glow = Math.max(0, 1 - since / (Math.PI * 1.4));
+      if (glow <= 0.02) continue;
+      const hue = p.z > 0.85 ? colors.danger ?? colors.accent : colors.accent;
+      token(c, x, y, (2.2 + p.s * 2.5) * u * SIZE * (0.6 + glow * 0.4), hue);
+      if (glow > 0.6 && p.v > 0.4) {
+        // A short name bar next to a fresh blip.
+        c.fillStyle = rgba(colors.text, 0.3 * glow);
+        bar(c, x + 9 * u, y - 7 * u, (18 + p.v * 26) * u, 3 * u);
+        bar(c, x + 9 * u, y, (10 + p.h * 18) * u, 3 * u);
+      }
+    }
+  }
+
+  /** Desktop windows floating by at different depths: the near ones larger, faster and brighter. */
+  windows(c, w, h, time, colors, u) {
+    const list = [...this.items].sort((a, b) => a.z - b.z);
+    for (const p of list) {
+      const depth = 0.45 + p.z * 0.75;
+      const ww = (170 + p.s * 150) * u * depth;
+      const wh = ww * (0.58 + p.h * 0.2);
+      const x = (((p.x + time * (0.004 + p.z * 0.012)) % 1.4) - 0.2) * w;
+      const y = p.y * h * 0.9 + Math.sin(time * 0.3 + p.h * 9) * 10 * u;
+      const a = 0.4 + p.z * 0.6;
+      const t = 18 * u * depth;
+      c.lineWidth = this.lw(w);
+      c.fillStyle = rgba(colors.bg, 0.92);
+      c.strokeStyle = rgba(colors.accent, 0.3 * a);
+      c.beginPath(); rr(c, x, y, ww, wh, 5 * u * depth); c.fill();
+      c.fillStyle = rgba(colors.accent, 0.04 * a);
+      c.fill(); c.stroke();
+      // The title bar: a name and the three buttons.
+      c.fillStyle = rgba(colors.accent, 0.16 * a);
+      c.beginPath(); rr(c, x, y, ww, t, 5 * u * depth); c.fill();
+      c.fillStyle = rgba(colors.text, 0.3 * a);
+      bar(c, x + 10 * u * depth, y + t / 2, (30 + p.v * 50) * u * depth, 3.5 * u * depth);
+      for (let i = 0; i < 3; i++) {
+        c.fillStyle = rgba(i === 0 ? colors.danger ?? colors.accent : colors.text, (i === 0 ? 0.5 : 0.25) * a);
+        c.beginPath(); c.arc(x + ww - (10 + i * 12) * u * depth, y + t / 2, 3 * u * depth, 0, Math.PI * 2); c.fill();
+      }
+      const bx = x + 10 * u * depth;
+      const by = y + t + 10 * u * depth;
+      const bw = ww - 20 * u * depth;
+      const bh = wh - t - 20 * u * depth;
+      const kind = Math.floor(p.v * 3);
+      if (kind === 0) {
+        // Text: lines, one typed out as time goes on.
+        c.fillStyle = rgba(colors.text, 0.2 * a);
+        const lines = Math.max(1, Math.floor(bh / (12 * u * depth)));
+        for (let i = 0; i < lines; i++) {
+          const full = (0.35 + hash(i, p.h * 100) * 0.6) * bw;
+          const typed = i === lines - 1 ? full * ((time * 0.4 + p.s) % 1) : full;
+          bar(c, bx, by + i * 12 * u * depth, typed, 3 * u * depth);
+        }
+      } else if (kind === 1) {
+        // A chart: bars that rise and fall.
+        const n = 7;
+        const gap = bw / n;
+        c.fillStyle = rgba(colors.accent, 0.3 * a);
+        for (let i = 0; i < n; i++) {
+          const v = 0.25 + 0.7 * (0.5 + 0.5 * Math.sin(time * 0.8 + i * 1.3 + p.h * 9));
+          c.fillRect(bx + i * gap + gap * 0.2, by + bh * (1 - v), gap * 0.6, bh * v);
+        }
+      } else {
+        // Files: a grid of icons, one selected.
+        const cols = Math.max(1, Math.floor(bw / (34 * u * depth)));
+        const rows = Math.max(1, Math.floor(bh / (30 * u * depth)));
+        const pick = Math.floor(time * 0.7 + p.s * 10) % (cols * rows);
+        for (let i = 0; i < cols * rows; i++) {
+          const ix = bx + (i % cols) * 34 * u * depth;
+          const iy = by + Math.floor(i / cols) * 30 * u * depth;
+          c.fillStyle = rgba(colors.accent, (i === pick ? 0.45 : 0.18) * a);
+          c.fillRect(ix + 6 * u * depth, iy, 16 * u * depth, 13 * u * depth);
+          c.fillStyle = rgba(colors.text, 0.18 * a);
+          bar(c, ix + 4 * u * depth, iy + 19 * u * depth, 20 * u * depth, 2.5 * u * depth);
+        }
+      }
+    }
+  }
+
+  /** Signal waves: layers of a carrier rolling across, samples riding on the brightest one. */
+  waves(c, w, h, time, colors, u) {
+    const layers = 7;
+    const step = Math.max(4, 8 * u);
+    c.lineWidth = this.lw(w) * 1.5;
+    for (let i = 0; i < layers; i++) {
+      const y0 = h * (0.14 + (i / (layers - 1)) * 0.76);
+      const A = (18 + (i % 3) * 14) * u;
+      const k = (0.004 + (i % 4) * 0.0012) / u;
+      const v = 0.5 + i * 0.13;
+      const phase = i * 1.7;
+      const yAt = (x) => y0 + A * Math.sin(x * k + time * v + phase) + A * 0.35 * Math.sin(x * k * 2.7 - time * 0.9 + i);
+      const hue = i === 3 ? colors.danger ?? colors.accent : colors.accent;
+      c.beginPath();
+      for (let x = 0; x <= w + step; x += step) c[x ? 'lineTo' : 'moveTo'](x, yAt(x));
+      c.strokeStyle = rgba(hue, 0.1 + (i % 3) * 0.06);
+      c.stroke();
+      c.lineTo(w, h); c.lineTo(0, h); c.closePath();
+      c.fillStyle = rgba(hue, 0.018);
+      c.fill();
+      if (i % 2 === 0) {
+        // The samples: dots riding the wave from left to right.
+        for (let j = 0; j < 6; j++) {
+          const x = (((time * (0.05 + i * 0.01) + j / 6 + i * 0.13) % 1) * (w + 40 * u)) - 20 * u;
+          token(c, x, yAt(x), 2.4 * u * SIZE, hue);
+        }
+      }
+    }
+  }
+
+  /** Flying through a field of stars, each one leaving a short streak. */
+  stars(c, w, h, time, colors, u) {
+    const cx = w / 2;
+    const cy = h / 2;
+    const f = Math.max(w, h) * 0.32;
+    const project = (p, z) => [cx + (p.x * 2 - 1) / z * f, cy + (p.y * 2 - 1) / z * f];
+    c.lineCap = 'round';
+    for (const p of this.items) {
+      const z = (((p.z - time * (0.05 + p.v * 0.04)) % 1) + 1) % 1 * 0.96 + 0.04;
+      const [x, y] = project(p, z);
+      if (x < -20 || y < -20 || x > w + 20 || y > h + 20) continue;
+      const [tx, ty] = project(p, Math.min(1, z + 0.05));
+      const near = 1 - z;
+      const hue = p.h > 0.9 ? colors.danger ?? colors.accent : p.h > 0.55 ? colors.text : colors.accent;
+      c.strokeStyle = rgba(hue, 0.5 * near * near);
+      c.lineWidth = Math.max(1, (0.5 + near * 2.6) * u * SIZE);
+      c.beginPath(); c.moveTo(tx, ty); c.lineTo(x, y); c.stroke();
+      c.fillStyle = rgba(hue, 0.25 + 0.6 * near * near);
+      c.beginPath(); c.arc(x, y, (0.6 + near * 2.4) * u * SIZE, 0, Math.PI * 2); c.fill();
+    }
+    c.lineCap = 'butt';
   }
 }

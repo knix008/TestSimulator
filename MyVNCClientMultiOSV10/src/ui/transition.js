@@ -15,13 +15,15 @@
 //   fold     — folds down like a page                      zoom     — flies past the viewer / rises from the depth
 //   tilt     — tips back and drops away                    spin     — spins away into the distance
 //   slide    — slides sideways with depth                  drop     — sinks away below, the new one falls in from above
+//   shuffle  — the two part like cards being shuffled and change places, the new one ending on top
+//   iris     — the new screen opens from the centre in a growing circle while the old one sinks back
 //   random   — another kind each time                      none     — no movement
 // back: the screen change the other way (to the start page). The ease (speed curve) and the depth
 // (how near the viewer stands) are settings too. The system's reduced-motion setting is not consulted:
 // the movement is a choice made in Settings (WebView2 reports "reduce" whenever Windows' animation
 // effects are off).
 
-export const TRANSITION_MOVES = ['flip', 'flipUp', 'cube', 'cubeUp', 'carousel', 'door', 'swing', 'page', 'fold', 'zoom', 'tilt', 'spin', 'slide', 'drop'];
+export const TRANSITION_MOVES = ['flip', 'flipUp', 'cube', 'cubeUp', 'carousel', 'door', 'swing', 'page', 'fold', 'zoom', 'tilt', 'spin', 'slide', 'drop', 'shuffle', 'iris'];
 export const TRANSITION_KINDS = [...TRANSITION_MOVES, 'random', 'none'];
 export const TRANSITION_EASES = ['smooth', 'soft', 'snappy', 'spring', 'linear'];
 export const TRANSITION_DEPTHS = ['near', 'normal', 'far'];
@@ -36,7 +38,7 @@ export const POPUP_DEFAULT = 'default';
 /** The icon of each kind (the pickers in Settings). */
 export const TRANSITION_ICONS = {
   flip: 'flipH', flipUp: 'flipV', cube: 'container', cubeUp: 'stBlocks', carousel: 'refresh', door: 'exit', swing: 'pageBreaks',
-  page: 'pageNext', fold: 'viewPages', zoom: 'zoomIn', tilt: 'rotateLeft', spin: 'rotateRight', slide: 'chevronRight', drop: 'chevronDown', random: 'dice', none: 'stop',
+  page: 'pageNext', fold: 'viewPages', zoom: 'zoomIn', tilt: 'rotateLeft', spin: 'rotateRight', slide: 'chevronRight', drop: 'chevronDown', shuffle: 'fxShuffle', iris: 'fxIris', random: 'dice', none: 'stop',
 };
 
 export const EASING = {
@@ -127,12 +129,23 @@ export function screenFrames(kind, back = false, p = PERSPECTIVE.normal, z = 1) 
       [{ transform: 'rotateX(0deg) translateY(0) translateZ(0)', transformOrigin: '50% 100%', opacity: 1, filter: 'brightness(1)' }, { transform: `rotateX(${-28 * s}deg) translateY(${105 * s}%) translateZ(${d(-350)})`, transformOrigin: '50% 100%', opacity: 0, filter: 'brightness(.6)' }],
       [{ transform: `rotateX(${22 * s}deg) translateY(${-105 * s}%) translateZ(${d(-250)})`, transformOrigin: '50% 0%', opacity: 0.3 }, { transform: `rotateX(${-4 * s}deg) translateY(${3 * s}%) translateZ(0)`, transformOrigin: '50% 0%', opacity: 1, offset: 0.72 }, { transform: 'rotateX(0deg) translateY(0) translateZ(0)', transformOrigin: '50% 0%', opacity: 1 }],
     );
+    // Two cards of a deck: they part to either side, the old one slips behind and the new one comes back on top.
+    case 'shuffle': return pair(
+      [{ transform: 'translateX(0) translateZ(0) rotateY(0deg) rotateZ(0deg)', opacity: 1, filter: 'brightness(1)' }, { transform: `translateX(${-58 * s}%) translateZ(${d(-260)}) rotateY(${22 * s}deg) rotateZ(${-4 * s}deg)`, opacity: 1, filter: 'brightness(.85)', offset: 0.5 }, { transform: `translateX(0) translateZ(${d(-700)}) rotateY(0deg) rotateZ(0deg)`, opacity: 0, filter: 'brightness(.5)' }],
+      [{ transform: `translateX(0) translateZ(${d(-700)}) rotateY(0deg) rotateZ(0deg)`, opacity: 0, filter: 'brightness(.5)' }, { transform: `translateX(${58 * s}%) translateZ(${d(-260)}) rotateY(${-22 * s}deg) rotateZ(${4 * s}deg)`, opacity: 1, filter: 'brightness(.85)', offset: 0.5 }, { transform: 'translateX(0) translateZ(0) rotateY(0deg) rotateZ(0deg)', opacity: 1, filter: 'brightness(1)' }],
+    );
+    // A camera's iris: the new screen opens in a circle from the centre while the old one sinks into the
+    // depth. The way back opens the same way; only the small twist turns the other way.
+    case 'iris': return pair(
+      [{ transform: 'translateZ(0) scale(1)', opacity: 1, filter: 'brightness(1)' }, { transform: `translateZ(${d(-380)}) scale(.96)`, opacity: 0.35, filter: 'brightness(.55)' }],
+      [{ transform: `translateZ(${d(160)}) rotateZ(${-8 * s}deg)`, clipPath: 'circle(0% at 50% 50%)', opacity: 1 }, { transform: `translateZ(${d(40)}) rotateZ(${-2 * s}deg)`, clipPath: 'circle(48% at 50% 50%)', opacity: 1, offset: 0.6 }, { transform: 'translateZ(0) rotateZ(0deg)', clipPath: 'circle(75% at 50% 50%)', opacity: 1 }],
+    );
     default: return null;
   }
 }
 
 /** Which layer is drawn in front during a screen change: the one leaving, except where the arriving one slides over it. */
-export const comingInFront = (kind) => kind === 'slide' || kind === 'drop';
+export const comingInFront = (kind) => kind === 'slide' || kind === 'drop' || kind === 'shuffle' || kind === 'iris';
 
 /**
  * The keyframes of one popup appearing (a single element, the arriving half of the screen change
@@ -157,6 +170,8 @@ export function popupFrames(kind, p = PERSPECTIVE.normal, z = 1) {
     case 'spin': return T([{ transform: `rotateZ(160deg) translateZ(${d(-1400)})`, opacity: 0 }, { transform: 'rotateZ(0deg) translateZ(0)', opacity: 1 }]);
     case 'slide': return T([{ transform: `translateX(70%) translateZ(${d(-400)}) rotateY(-25deg)`, opacity: 0 }, { transform: 'translateX(0) translateZ(0) rotateY(0deg)', opacity: 1 }]);
     case 'drop': return T([{ transform: `rotateX(22deg) translateY(-45%) translateZ(${d(-200)})`, transformOrigin: '50% 0%', opacity: 0 }, { transform: 'rotateX(-4deg) translateY(2%) translateZ(0)', transformOrigin: '50% 0%', opacity: 1, offset: 0.7 }, { transform: 'rotateX(0deg) translateY(0) translateZ(0)', transformOrigin: '50% 0%', opacity: 1 }]);
+    case 'shuffle': return T([{ transform: `translateX(0) translateZ(${d(-500)}) rotateZ(0deg)`, opacity: 0 }, { transform: `translateX(38%) translateZ(${d(-200)}) rotateY(-18deg) rotateZ(4deg)`, opacity: 1, offset: 0.5 }, { transform: 'translateX(0) translateZ(0) rotateY(0deg) rotateZ(0deg)', opacity: 1 }]);
+    case 'iris': return T([{ transform: `translateZ(${d(120)}) rotateZ(-8deg)`, clipPath: 'circle(0% at 50% 50%)', opacity: 1 }, { transform: 'translateZ(0) rotateZ(0deg)', clipPath: 'circle(75% at 50% 50%)', opacity: 1 }]);
     default: return null;
   }
 }

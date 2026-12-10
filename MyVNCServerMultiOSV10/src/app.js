@@ -9,7 +9,7 @@ import { getLanguage, setLanguage, t, formatBytes } from './i18n.js';
 import { icon } from './icons.js';
 import { bindSteppers } from './stepper.js';
 import { applyFont, applyTheme, CUSTOM, DARK_THEMES, LIGHT_THEMES, randomThemeId, resolveTheme, SYSTEM, themeName } from './themes.js';
-import { defaultSettings, loadSettings, motionFactor, normalizeSettings, PANEL_MAX, PANEL_MIN, storeSettings, BOTTOM_MAX_SHARE } from './settings.js';
+import { ANIMATIONS, defaultSettings, loadSettings, motionFactor, normalizeSettings, PANEL_MAX, PANEL_MIN, storeSettings, BOTTOM_MAX_SHARE } from './settings.js';
 import { escapeHtml, isMac, keyLabel, pointerDrag } from './ui/dom.js';
 import { AnimatedBackground } from './ui/background.js';
 import { startBoard } from './ui/startboard.js';
@@ -388,7 +388,7 @@ function goPage(id) {
 }
 
 function shuffleBackground() {
-  const kinds = ['circuit', 'dataflow', 'deployment', 'layers', 'blueprint', 'shapes', 'coderain', 'editor', 'timing', 'gitgraph', 'tree', 'components'].filter((k) => k !== state.settings.animation);
+  const kinds = ANIMATIONS.filter((k) => k !== state.settings.animation);
   updateSettings({ animation: kinds[Math.floor(Math.random() * kinds.length)], backgroundKind: 'animated' });
 }
 
@@ -1220,6 +1220,12 @@ function bindEvents() {
       event.target.nextElementSibling.textContent = `${event.target.value}%`;
       state.settings.motionSpeed = Number(event.target.value);
       storeSettings(state.settings);
+    }
+    if (event.target.matches('[data-start-opacity]')) {
+      event.target.nextElementSibling.textContent = `${event.target.value}%`;
+      state.settings.backgroundOpacity = Number(event.target.value);
+      storeSettings(state.settings);
+      updateBackgroundState();
     }
   });
   root.addEventListener('keydown', (event) => {
