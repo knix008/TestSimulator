@@ -1,0 +1,71 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "MyVNCServer",
+  "mainBinaryName": "MyVNCServer",
+  "version": "1.0.0",
+  "identifier": "com.shkwon.myvncserver",
+  "build": {
+    "beforeBuildCommand": "cargo xtask web",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [],
+    "withGlobalTauri": true,
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "publisher": "SHKWON",
+    "copyright": "Copyright (c) SHKWON (knix008@naver.com)",
+    "category": "Utility",
+    "shortDescription": "VNC server for remote desktop access",
+    "longDescription": "Shares this computer's screen over the RFB (VNC) protocol 3.3/3.7/3.8: VNC password, users with permissions, TLS (VeNCrypt), RSA-AES and Tight security; Raw, CopyRect, RRE, CoRRE, Hextile, Zlib, Tight with JPEG, ZRLE and TRLE encodings; access rules, connection queries, view-only, clipboard, file transfer, text chat, reverse connections, several displays or a part of the screen, a browser viewer and a browser admin console.",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": [
+          "Korean",
+          "English"
+        ],
+        "displayLanguageSelector": true,
+        "installerIcon": "icons/icon.ico",
+        "headerImage": "windows/installerHeader.bmp",
+        "sidebarImage": "windows/installerSidebar.bmp",
+        "startMenuFolder": "MyVNCServer"
+      }
+    },
+    "macOS": {
+      "minimumSystemVersion": "11.0"
+    },
+    "linux": {
+      "deb": {
+        "depends": [
+          "libwebkit2gtk-4.1-0",
+          "libgtk-3-0",
+          "libxtst6",
+          "libxrandr2",
+          "libxfixes3"
+        ]
+      },
+      "rpm": {
+        "depends": [
+          "webkit2gtk4.1",
+          "gtk3",
+          "libXtst",
+          "libXrandr",
+          "libXfixes"
+        ]
+      }
+    }
+  }
+}

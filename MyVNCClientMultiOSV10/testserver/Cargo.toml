@@ -1,0 +1,10 @@
+[package]
+name = "vnc-test-server"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+publish = false
+description = "A VNC server with a moving test picture, for trying the viewer without a real desktop"
+
+[dependencies]
+myvnc-core = { path = "../../MyVNCServerMultiOSV10/core" }

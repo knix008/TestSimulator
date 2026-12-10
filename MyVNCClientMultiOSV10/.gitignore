@@ -1,0 +1,14 @@
+/target
+/dist
+/release
+/test-results
+*.exe
+*.msi
+*.dmg
+*.deb
+*.rpm
+*.AppImage
+*.zip
+/buildinfo.js
+/src-tauri/gen
+//release-notes

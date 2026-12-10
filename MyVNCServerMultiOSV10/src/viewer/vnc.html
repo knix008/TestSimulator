@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MyVNCServer · Web Viewer</title>
+  <link rel="icon" href="/assets/icon-256.png">
+  <link rel="stylesheet" href="/src/viewer/viewer.css">
+  <script src="/buildinfo.js"></script>
+  <script type="module" src="/src/viewer/viewer.js"></script>
+</head>
+<body>
+  <header class="bar" id="bar">
+    <div class="brand"><img src="/assets/icon-256.png" alt=""><b>MyVNCServer</b><span id="title" class="title"></span></div>
+    <div class="tools" id="tools"></div>
+  </header>
+  <main id="stage" class="stage">
+    <canvas id="screen" tabindex="0"></canvas>
+    <div id="overlay" class="overlay"></div>
+  </main>
+  <aside id="chat" class="chat" hidden>
+    <div class="chat-head"><b data-t="chat">Chat</b><button type="button" class="x" data-act="chat-close" aria-label="Close">×</button></div>
+    <div class="chat-log" id="chatLog"></div>
+    <form class="chat-input" id="chatForm"><input id="chatText" autocomplete="off"><button type="submit" data-t="send">Send</button></form>
+  </aside>
+  <aside id="files" class="files" hidden>
+    <div class="chat-head"><b data-t="files">Files</b><button type="button" class="x" data-act="files-close" aria-label="Close">×</button></div>
+    <div class="files-tools" id="filesTools"></div>
+    <div class="files-path" id="filesPath"></div>
+    <div class="files-list" id="filesList"></div>
+    <div class="files-foot" id="filesFoot"></div>
+    <input type="file" id="filesPick" multiple hidden>
+  </aside>
+  <footer class="status" id="status"></footer>
+</body>
+</html>

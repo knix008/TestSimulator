@@ -1,0 +1,14 @@
+[package]
+name = "myvncserver"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+description = "MyVNCServer without a window: for servers and Linux machines; managed from a browser (admin console on the web port)"
+
+[[bin]]
+name = "myvncserver"
+path = "src/main.rs"
+
+[dependencies]
+myvnc-core = { path = "../core" }
+serde_json = "1"

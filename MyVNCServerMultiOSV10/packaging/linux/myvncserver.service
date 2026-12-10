@@ -1,0 +1,19 @@
+# The window-less server as a system service (Linux, X11).
+# Copy to /etc/systemd/system/, put settings in /etc/myvncserver/config.json, then:
+#   sudo systemctl daemon-reload && sudo systemctl enable --now myvncserver
+# The X display to share must be reachable: set DISPLAY and XAUTHORITY for the session you share.
+[Unit]
+Description=MyVNCServer (VNC server, window-less)
+After=network-online.target graphical.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+Environment=DISPLAY=:0
+# Environment=XAUTHORITY=/home/USER/.Xauthority
+ExecStart=/usr/bin/myvncserver --config /etc/myvncserver/config.json
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=graphical.target

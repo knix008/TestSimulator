@@ -1,0 +1,28 @@
+[package]
+name = "myvncclient-core"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+description = "MyVNCClient engine: the RFB (VNC) client with every standard encoding and security type, file transfer, chat, the address book and listening mode"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+flate2 = "1"
+des = "0.8"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+rsa = "0.9"
+aes = "0.8"
+eax = "0.5"
+sha1 = "0.10"
+sha2 = "0.10"
+rand = "0.8"
+dirs = "6"
+base64 = "0.22"
+jpeg-decoder = "0.3"
+jpeg-encoder = "0.6"
+png = "0.17"
+
+[dev-dependencies]
+myvnc-core = { path = "../../MyVNCServerMultiOSV10/core" }
+tempfile = "3"

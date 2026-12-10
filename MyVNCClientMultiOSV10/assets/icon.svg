@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- MyVNCClient app icon: a raised 3D violet tile with a monitor showing a faraway screen —
+       an arrow comes in from the top right. The tile sits in the centre (112…912 both ways);
+       the border is transparent. -->
+  <defs>
+    <linearGradient id="face" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#8b7cf6"/>
+      <stop offset="0.55" stop-color="#5b48d9"/>
+      <stop offset="1" stop-color="#3a2a9c"/>
+    </linearGradient>
+    <radialGradient id="faceLight" cx="0.5" cy="0.08" r="0.75">
+      <stop offset="0" stop-color="#e2dcff" stop-opacity="0.45"/>
+      <stop offset="1" stop-color="#e2dcff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="side" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2a1d78"/>
+      <stop offset="1" stop-color="#170f4a"/>
+    </linearGradient>
+    <linearGradient id="bevel" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#efeaff" stop-opacity="0.55"/>
+      <stop offset="0.35" stop-color="#ffffff" stop-opacity="0.08"/>
+      <stop offset="1" stop-color="#120a3a" stop-opacity="0.65"/>
+    </linearGradient>
+    <linearGradient id="innerShade" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0.6" stop-color="#120a3a" stop-opacity="0"/>
+      <stop offset="1" stop-color="#120a3a" stop-opacity="0.45"/>
+    </linearGradient>
+    <linearGradient id="screen" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1d3b8f"/>
+      <stop offset="1" stop-color="#0d1c4f"/>
+    </linearGradient>
+    <linearGradient id="bezel" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#d7e6ee"/>
+    </linearGradient>
+    <linearGradient id="wave" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#ffd25a"/>
+      <stop offset="1" stop-color="#ff8a3d"/>
+    </linearGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="150%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="14"/>
+      <feOffset dy="16"/>
+      <feComponentTransfer><feFuncA type="linear" slope="0.45"/></feComponentTransfer>
+      <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <!-- tile: side, face, light, rim, inner shade -->
+  <rect x="112" y="136" width="800" height="776" rx="176" fill="url(#side)"/>
+  <rect x="112" y="112" width="800" height="760" rx="176" fill="url(#face)"/>
+  <rect x="112" y="112" width="800" height="760" rx="176" fill="url(#faceLight)"/>
+  <rect x="118" y="118" width="788" height="748" rx="170" fill="none" stroke="url(#bevel)" stroke-width="12"/>
+  <rect x="112" y="112" width="800" height="760" rx="176" fill="url(#innerShade)"/>
+  <!-- monitor -->
+  <g filter="url(#shadow)">
+    <rect x="214" y="300" width="500" height="340" rx="38" fill="url(#bezel)"/>
+    <rect x="246" y="332" width="436" height="262" rx="18" fill="url(#screen)"/>
+    <!-- shared desktop: windows on the screen -->
+    <rect x="274" y="358" width="200" height="120" rx="10" fill="#4f8cff"/>
+    <rect x="274" y="358" width="200" height="24" rx="10" fill="#9cc0ff"/>
+    <rect x="496" y="420" width="160" height="148" rx="10" fill="#2fc6a8"/>
+    <rect x="496" y="420" width="160" height="24" rx="10" fill="#9af0dd"/>
+    <rect x="274" y="500" width="200" height="16" rx="8" fill="#7891d8"/>
+    <rect x="274" y="530" width="140" height="16" rx="8" fill="#7891d8"/>
+    <!-- pointer -->
+    <path d="M590 470 l0 92 l24 -22 l18 40 l18 -8 l-18 -40 l32 -2 z" fill="#ffffff" stroke="#0d1c4f" stroke-width="8" stroke-linejoin="round"/>
+    <!-- stand -->
+    <path d="M410 640 h108 l18 70 h-144 z" fill="#d7e6ee"/>
+    <rect x="352" y="704" width="224" height="34" rx="17" fill="#ffffff"/>
+  </g>
+  <!-- the connection coming in -->
+  <g filter="url(#shadow)">
+    <path d="M868 150 L742 276" fill="none" stroke="url(#wave)" stroke-width="44" stroke-linecap="round"/>
+    <path d="M700 196 L700 318 L822 318 Z" fill="url(#wave)" stroke="url(#wave)" stroke-width="22" stroke-linejoin="round"/>
+  </g>
+</svg>

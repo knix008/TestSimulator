@@ -1,0 +1,761 @@
+{
+  "at": "2026-11-14T19:15:48.889Z",
+  "passed": 94,
+  "failed": 0,
+  "skipped": 0,
+  "ms": 331,
+  "rows": [
+    {
+      "feature": "Sample workspace",
+      "name": "an empty query returns every issue ordered by rank",
+      "ok": true,
+      "skipped": false,
+      "ms": 1.7858,
+      "error": ""
+    },
+    {
+      "feature": "Sample workspace",
+      "name": "types, status, labels and text match in both languages",
+      "ok": true,
+      "skipped": false,
+      "ms": 2.8865,
+      "error": ""
+    },
+    {
+      "feature": "Sample workspace",
+      "name": "and, or, not and parentheses",
+      "ok": true,
+      "skipped": false,
+      "ms": 0.7325,
+      "error": ""
+    },
+    {
+      "feature": "Sample workspace",
+      "name": "current user, empty assignee, open sprint and priority order",
+      "ok": true,
+      "skipped": false,
+      "ms": 8.7899,
+      "error": ""
+    },
+    {
+      "feature": "Sample workspace",
+      "name": "relative dates and the service time limit",
+      "ok": true,
+      "skipped": false,
+      "ms": 0.404,
+      "error": ""
+    },
+    {
+      "feature": "Sample workspace",
+      "name": "a viewer cannot create, and comments reach watchers",
+      "ok": true,
+      "skipped": false,
+      "ms": 0.9933,
+      "error": ""
+    },
+    {
+      "feature": "Sample workspace",
+      "name": "completing a sprint returns unfinished work to the backlog",
+      "ok": true,
+      "skipped": false,
+      "ms": 0.8023,
+      "error": ""
+    },
+    {
+      "feature": "Sample workspace",
+      "name": "burndown, velocity and status history",
+      "ok": true,
+      "skipped": false,
+      "ms": 0.6906,
+      "error": ""
+    },
+    {
+      "feature": "Sample workspace",
+      "name": "markdown escapes markup and csv carries a header",
+      "ok": true,
+      "skipped": false,
+      "ms": 7.5887,
+      "error": ""
+    },
+    {
+      "feature": "Sample workspace",
+      "name": "a document without the workspace mark is rejected",
+      "ok": true,
+      "skipped": false,
+      "ms": 0.3771,
+      "error": ""
+    },
+    {
+      "feature": "Sample workspace",
+      "name": "a transition records history",
+      "ok": true,
+      "skipped": false,
+      "ms": 0.8532,
+      "error": ""
+    },
+    {
+      "feature": "Projects",
+      "name": "rejects a key that is not 2 to 10 capital letters",
+      "ok": true,
+      "skipped": false,
+      "ms": 1.5208,
+      "error": ""
+    },
+    {
+      "feature": "Projects",
+      "name": "rejects a duplicate project key",
+      "ok": true,
+      "skipped": false,
+      "ms": 0.2701,
+      "error": ""
+    },
+    {
+      "feature": "Projects",
+      "name": "a software project opens with scrum and kanban boards and a planned sprint",
+      "ok": true,
+      "skipped": false,
+      "ms": 0.6739,
+      "error": ""
+    },
+    {
+      "feature": "Projects",
+      "name": "a service project has queues and no scrum board",
+      "ok": true,
+      "skipped": false,
+      "ms": 0.2958,
+      "error": ""
+    },
+    {
+      "feature": "Projects",
+      "name": "a business project is kanban only",
+      "ok": true,
+      "skipped": false,
+      "ms": 0.2329,
+      "error": ""
+    },
+    {
+      "feature": "Projects",
+      "name": "archiving blocks new issues and unarchiving restores them",
+      "ok": true,
+      "skipped": false,
+      "ms": 0.7258,
+      "error": ""
+    },
+    {
+      "feature": "Projects",
+      "name": "renames a project and refuses an empty name",
+      "ok": true,
+      "skipped": false,
+      "ms": 0.34,
+      "error": ""
+    },
+    {
+      "feature": "Issues",
+      "name": "requires a summary and a parent for a sub-task",
+      "ok": true,
+      "skipped": false,
+      "ms": 0.4308,
+      "error": ""
+    },
+    {
+      "feature": "Issues",
+      "name": "creates every issue type",
+      "ok": true,
+      "skipped": false,
+      "ms": 0.9138,
+      "error": ""
+    },
+    {
+      "feature": "Issues",
+      "name": "fills a resolution when work is done and clears it when reopened",
+      "ok": true,
+      "skipped": false,
+      "ms": 1.8491,
+      "error": ""
+    },
+    {
+      "feature": "Issues",
+      "name": "clones an issue and links the copy",
+      "ok": true,
+      "skipped": false,
+      "ms": 0.8973,
+      "error": ""
+    },
+    {
+      "feature": "Issues",
+      "name": "deletes an issue together with its sub-tasks",
+      "ok": true,
+      "skipped": false,
+      "ms": 0.5321,
+      "error": ""
+    },
+    {
+      "feature": "Issues",
+      "name": "stores a custom field value",
+      "ok": true,
+      "skipped": false,
+      "ms": 0.4076,
+      "error": ""
+    },
+    {
+      "feature": "Issues",
+      "name": "ranks cards inside one column",
+      "ok": true,
+      "skipped": false,
+      "ms": 0.2503,
+      "error": ""
+    },
+    {
+      "feature": "Workflow",
+      "name": "blocks a move that the workflow does not allow",
+      "ok": true,
+      "skipped": false,
+      "ms": 0.3218,
+      "error": ""
+    },
+    {
+      "feature": "Workflow",
+      "name": "allows a named shortcut from to-do to done",
+      "ok": true,
+      "skipped": false,
+      "ms": 0.2086,
+      "error": ""
+    },
+    {
+      "feature": "Workflow",
+      "name": "adds a status and refuses to remove one that issues use",
+      "ok": true,
+      "skipped": false,
+      "ms": 0.3188,
+      "error": ""
+    },
+    {
+      "feature": "Workflow",
+      "name": "adds and removes a transition",
+      "ok": true,
+      "skipped": false,
+      "ms": 0.2107,
+      "error": ""
+    },
+    {
+      "feature": "Permissions",
+      "name": "a viewer cannot create an issue",
+      "ok": true,
+      "skipped": false,
+      "ms": 0.433,
+      "error": ""
+    },
+    {
+      "feature": "Permissions",
+      "name": "a tester cannot assign and a customer cannot move status",
+      "ok": true,
+      "skipped": false,
+      "ms": 0.3003,
+      "error": ""
+    },
+    {
+      "feature": "Permissions",
+      "name": "a developer can create, edit, and move",
+      "ok": true,
+      "skipped": false,
+      "ms": 0.2566,
+      "error": ""
+    },
+    {
+      "feature": "Permissions",
+      "name": "the lead stays an administrator without a member row",
+      "ok": true,
+      "skipped": false,
+      "ms": 0.1737,
+      "error": ""
+    },
+    {
+      "feature": "Permissions",
+      "name": "an inactive person cannot browse",
+      "ok": true,
+      "skipped": false,
+      "ms": 0.2351,
+      "error": ""
+    },
+    {
+      "feature": "Collaboration",
+      "name": "rejects an empty comment and notifies a mentioned person",
+      "ok": true,
+      "skipped": false,
+      "ms": 0.3989,
+      "error": ""
+    },
+    {
+      "feature": "Collaboration",
+      "name": "a work log reduces the remaining estimate",
+      "ok": true,
+      "skipped": false,
+      "ms": 0.3131,
+      "error": ""
+    },
+    {
+      "feature": "Collaboration",
+      "name": "reads hours, days, and Korean units as minutes",
+      "ok": true,
+      "skipped": false,
+      "ms": 0.2677,
+      "error": ""
+    },
+    {
+      "feature": "Collaboration",
+      "name": "rejects a link to the same issue and stores both directions",
+      "ok": true,
+      "skipped": false,
+      "ms": 0.4211,
+      "error": ""
+    },
+    {
+      "feature": "Collaboration",
+      "name": "rejects an attachment over 700KB and toggles a watcher",
+      "ok": true,
+      "skipped": false,
+      "ms": 0.4443,
+      "error": ""
+    },
+    {
+      "feature": "Sprints",
+      "name": "refuses a sprint whose end is before its start",
+      "ok": true,
+      "skipped": false,
+      "ms": 0.2931,
+      "error": ""
+    },
+    {
+      "feature": "Sprints",
+      "name": "starts one sprint and refuses a second active sprint on the same board",
+      "ok": true,
+      "skipped": false,
+      "ms": 0.7543,
+      "error": ""
+    },
+    {
+      "feature": "Sprints",
+      "name": "sends unfinished to-do issues back to the backlog",
+      "ok": true,
+      "skipped": false,
+      "ms": 0.4847,
+      "error": ""
+    },
+    {
+      "feature": "Sprints",
+      "name": "moves unfinished issues into the next sprint",
+      "ok": true,
+      "skipped": false,
+      "ms": 0.2593,
+      "error": ""
+    },
+    {
+      "feature": "Planning",
+      "name": "releases and unreleases a version",
+      "ok": true,
+      "skipped": false,
+      "ms": 0.7499,
+      "error": ""
+    },
+    {
+      "feature": "Planning",
+      "name": "saves and deletes a group membership",
+      "ok": true,
+      "skipped": false,
+      "ms": 0.3258,
+      "error": ""
+    },
+    {
+      "feature": "Planning",
+      "name": "saves the current query as a filter",
+      "ok": true,
+      "skipped": false,
+      "ms": 0.2491,
+      "error": ""
+    },
+    {
+      "feature": "Planning",
+      "name": "adds and removes a dashboard gadget",
+      "ok": true,
+      "skipped": false,
+      "ms": 0.1894,
+      "error": ""
+    },
+    {
+      "feature": "Automation",
+      "name": "assigns a bug when a create rule says so",
+      "ok": true,
+      "skipped": false,
+      "ms": 0.2882,
+      "error": ""
+    },
+    {
+      "feature": "Automation",
+      "name": "adds a label when work moves to done",
+      "ok": true,
+      "skipped": false,
+      "ms": 0.2115,
+      "error": ""
+    },
+    {
+      "feature": "Query language",
+      "name": "matches Korean field names, lists, and exclusion",
+      "ok": true,
+      "skipped": false,
+      "ms": 3.6186,
+      "error": ""
+    },
+    {
+      "feature": "Query language",
+      "name": "orders by key and rejects a broken query",
+      "ok": true,
+      "skipped": false,
+      "ms": 11.0593,
+      "error": ""
+    },
+    {
+      "feature": "Query language",
+      "name": "currentUser and openSprints follow the active sprint",
+      "ok": true,
+      "skipped": false,
+      "ms": 1.3036,
+      "error": ""
+    },
+    {
+      "feature": "Reports",
+      "name": "builds a 14-day flow and an 8-week created chart",
+      "ok": true,
+      "skipped": false,
+      "ms": 1.7382,
+      "error": ""
+    },
+    {
+      "feature": "Reports",
+      "name": "groups a pie and sums logged time",
+      "ok": true,
+      "skipped": false,
+      "ms": 0.8679,
+      "error": ""
+    },
+    {
+      "feature": "Reports",
+      "name": "reports sprint points without counting sub-tasks twice",
+      "ok": true,
+      "skipped": false,
+      "ms": 0.7148,
+      "error": ""
+    },
+    {
+      "feature": "Reports",
+      "name": "flags an unassigned sprint issue, a breached limit, and a blocked issue",
+      "ok": true,
+      "skipped": false,
+      "ms": 0.7727,
+      "error": ""
+    },
+    {
+      "feature": "Markdown",
+      "name": "renders headings, lists, and tables",
+      "ok": true,
+      "skipped": false,
+      "ms": 1.2357,
+      "error": ""
+    },
+    {
+      "feature": "Markdown",
+      "name": "keeps http links and drops other links",
+      "ok": true,
+      "skipped": false,
+      "ms": 0.3097,
+      "error": ""
+    },
+    {
+      "feature": "Markdown",
+      "name": "escapes raw markup",
+      "ok": true,
+      "skipped": false,
+      "ms": 0.1165,
+      "error": ""
+    },
+    {
+      "feature": "Export",
+      "name": "writes a spreadsheet file with a header and quoted commas",
+      "ok": true,
+      "skipped": false,
+      "ms": 7.3902,
+      "error": ""
+    },
+    {
+      "feature": "Export",
+      "name": "writes a markdown table of issues",
+      "ok": true,
+      "skipped": false,
+      "ms": 0.4543,
+      "error": ""
+    },
+    {
+      "feature": "Documents",
+      "name": "round-trips a workspace file",
+      "ok": true,
+      "skipped": false,
+      "ms": 0.3504,
+      "error": ""
+    },
+    {
+      "feature": "Documents",
+      "name": "round-trips one project and merges it into another workspace",
+      "ok": true,
+      "skipped": false,
+      "ms": 0.504,
+      "error": ""
+    },
+    {
+      "feature": "Documents",
+      "name": "rejects a file that is not a workspace",
+      "ok": true,
+      "skipped": false,
+      "ms": 0.1095,
+      "error": ""
+    },
+    {
+      "feature": "Themes",
+      "name": "ships 20 light themes and 20 dark themes",
+      "ok": true,
+      "skipped": false,
+      "ms": 0.0734,
+      "error": ""
+    },
+    {
+      "feature": "Themes",
+      "name": "follows the system appearance",
+      "ok": true,
+      "skipped": false,
+      "ms": 0.0845,
+      "error": ""
+    },
+    {
+      "feature": "Themes",
+      "name": "builds a custom palette from the current theme",
+      "ok": true,
+      "skipped": false,
+      "ms": 0.3043,
+      "error": ""
+    },
+    {
+      "feature": "Themes",
+      "name": "defaults to Korean and a 13px font",
+      "ok": true,
+      "skipped": false,
+      "ms": 0.0496,
+      "error": ""
+    },
+    {
+      "feature": "Language",
+      "name": "switches every label between Korean and English",
+      "ok": true,
+      "skipped": false,
+      "ms": 0.0764,
+      "error": ""
+    },
+    {
+      "feature": "Screens",
+      "name": "renders the home screen",
+      "ok": true,
+      "skipped": false,
+      "ms": 1.4759,
+      "error": ""
+    },
+    {
+      "feature": "Screens",
+      "name": "renders the board screen",
+      "ok": true,
+      "skipped": false,
+      "ms": 1.3118,
+      "error": ""
+    },
+    {
+      "feature": "Screens",
+      "name": "renders the backlog screen",
+      "ok": true,
+      "skipped": false,
+      "ms": 1.2614,
+      "error": ""
+    },
+    {
+      "feature": "Screens",
+      "name": "renders the roadmap screen",
+      "ok": true,
+      "skipped": false,
+      "ms": 0.5312,
+      "error": ""
+    },
+    {
+      "feature": "Screens",
+      "name": "renders the issues screen",
+      "ok": true,
+      "skipped": false,
+      "ms": 0.7398,
+      "error": ""
+    },
+    {
+      "feature": "Screens",
+      "name": "renders the dashboard screen",
+      "ok": true,
+      "skipped": false,
+      "ms": 1.7227,
+      "error": ""
+    },
+    {
+      "feature": "Screens",
+      "name": "renders the reports screen",
+      "ok": true,
+      "skipped": false,
+      "ms": 1.1085,
+      "error": ""
+    },
+    {
+      "feature": "Screens",
+      "name": "renders the releases screen",
+      "ok": true,
+      "skipped": false,
+      "ms": 0.7546,
+      "error": ""
+    },
+    {
+      "feature": "Screens",
+      "name": "renders the components screen",
+      "ok": true,
+      "skipped": false,
+      "ms": 0.6571,
+      "error": ""
+    },
+    {
+      "feature": "Screens",
+      "name": "renders the filters screen",
+      "ok": true,
+      "skipped": false,
+      "ms": 0.5814,
+      "error": ""
+    },
+    {
+      "feature": "Screens",
+      "name": "renders the people screen",
+      "ok": true,
+      "skipped": false,
+      "ms": 0.9339,
+      "error": ""
+    },
+    {
+      "feature": "Screens",
+      "name": "renders the health screen",
+      "ok": true,
+      "skipped": false,
+      "ms": 0.7825,
+      "error": ""
+    },
+    {
+      "feature": "Screens",
+      "name": "renders the notifications screen",
+      "ok": true,
+      "skipped": false,
+      "ms": 0.5581,
+      "error": ""
+    },
+    {
+      "feature": "Screens",
+      "name": "renders the settings screen",
+      "ok": true,
+      "skipped": false,
+      "ms": 0.6034,
+      "error": ""
+    },
+    {
+      "feature": "Screens",
+      "name": "renders the queues screen",
+      "ok": true,
+      "skipped": false,
+      "ms": 0.6623,
+      "error": ""
+    },
+    {
+      "feature": "Screens",
+      "name": "renders the help screen",
+      "ok": true,
+      "skipped": false,
+      "ms": 0.8841,
+      "error": ""
+    },
+    {
+      "feature": "Screens",
+      "name": "renders the issue screen",
+      "ok": true,
+      "skipped": false,
+      "ms": 0.6115,
+      "error": ""
+    },
+    {
+      "feature": "Screens",
+      "name": "shows the property panel beside an issue and hides it on the home screen",
+      "ok": true,
+      "skipped": false,
+      "ms": 1.3272,
+      "error": ""
+    },
+    {
+      "feature": "Screens",
+      "name": "renders the menu bar, toolbar, and new-project dialog",
+      "ok": true,
+      "skipped": false,
+      "ms": 1.0552,
+      "error": ""
+    },
+    {
+      "feature": "Desktop shell",
+      "name": "saved place must be on a connected monitor",
+      "ok": true,
+      "skipped": false,
+      "ms": 0.0079,
+      "error": ""
+    },
+    {
+      "feature": "Desktop shell",
+      "name": "round trip and startup filter",
+      "ok": true,
+      "skipped": false,
+      "ms": 17.168,
+      "error": ""
+    },
+    {
+      "feature": "Desktop shell",
+      "name": "the language of the installation is read once",
+      "ok": true,
+      "skipped": false,
+      "ms": 17.621100000000002,
+      "error": ""
+    },
+    {
+      "feature": "Desktop shell",
+      "name": "a new installation resets the window place once",
+      "ok": true,
+      "skipped": false,
+      "ms": 17.9572,
+      "error": ""
+    },
+    {
+      "feature": "Desktop shell",
+      "name": "round trips through the file",
+      "ok": true,
+      "skipped": false,
+      "ms": 19.7604,
+      "error": ""
+    },
+    {
+      "feature": "Desktop shell",
+      "name": "copies saving at the same time never leave a broken file",
+      "ok": true,
+      "skipped": false,
+      "ms": 166.9174,
+      "error": ""
+    }
+  ]
+}

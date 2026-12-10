@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The window-less server as a launch agent (macOS): it runs in the signed-in user's session, where
+     screen recording and accessibility permission can be given to it.
+     Copy to ~/Library/LaunchAgents/, then: launchctl load ~/Library/LaunchAgents/com.shkwon.myvncserver.plist -->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.shkwon.myvncserver</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/local/bin/myvncserver</string>
+  </array>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>StandardErrorPath</key><string>/tmp/myvncserver.log</string>
+</dict>
+</plist>

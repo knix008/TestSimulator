@@ -1,0 +1,20 @@
+[workspace]
+resolver = "2"
+members = ["core", "server", "src-tauri", "xtask"]
+
+[workspace.package]
+version = "1.0.0"
+edition = "2021"
+authors = ["SHKWON <knix008@naver.com>"]
+
+# Installed programs: smaller and faster. Debug builds and tests are unaffected.
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
+
+# Encoders and the screen comparison run in every frame: keep them fast in tests and debug runs too.
+[profile.dev.package."*"]
+opt-level = 2
+[profile.dev.package.myvnc-core]
+opt-level = 2
