@@ -1,0 +1,5 @@
+# `cargo xtask <command>` runs the project's own tool (xtask/, Rust): the development server, the web
+# build, installers, documents, icons, the screens of the documents, clean-up and the tests.
+# Run it from this folder. There is no Node.js, npm or package.json in this project.
+[alias]
+xtask = "run --quiet --release --manifest-path xtask/Cargo.toml --"

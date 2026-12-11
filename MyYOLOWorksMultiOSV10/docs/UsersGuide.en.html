@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="generator" content="MyYOLOWorks cargo xtask docs" />
+<title>MyYOLOWorks User&#39;s Guide</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #f7f8fa; --surface: #ffffff; --text: #1d2330; --muted: #5d6677; --border: #dde2ea;
+  --accent: #2f6fde; --accent-soft: #e8f0fe; --code-bg: #f1f3f7; --row-alt: #f8fafc; --shadow: 0 1px 3px rgba(20, 30, 50, .08);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #14171d; --surface: #1b1f27; --text: #e3e7ee; --muted: #9aa4b5; --border: #2e3440;
+    --accent: #6ea8ff; --accent-soft: #1f2b40; --code-bg: #242a35; --row-alt: #1f242d; --shadow: 0 1px 3px rgba(0, 0, 0, .4);
+  }
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0; background: var(--bg); color: var(--text); line-height: 1.7; font-size: 16px;
+  font-family: "Pretendard", "Segoe UI", "Malgun Gothic", "맑은 고딕", "Apple SD Gothic Neo", "Noto Sans KR", "Noto Sans CJK KR", system-ui, sans-serif;
+  word-break: keep-all; overflow-wrap: break-word;
+}
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+.topbar {
+  position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 12px; padding: 10px 24px;
+  background: var(--surface); border-bottom: 1px solid var(--border); box-shadow: var(--shadow);
+}
+.topbar .brand { font-weight: 700; color: var(--text); }
+.topbar .grow { flex: 1; }
+.topbar .lang { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--border); border-radius: 999px; padding: 2px 12px; font-size: 14px; }
+.topbar .lang .flag { width: 20px; height: 13px; border-radius: 2px; box-shadow: 0 0 0 1px var(--border); }
+.layout { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 32px; max-width: 1320px; margin: 0 auto; padding: 24px; }
+nav.toc { position: sticky; top: 64px; align-self: start; max-height: calc(100vh - 88px); overflow: auto; font-size: 14px; padding: 12px 8px 12px 0; }
+nav.toc .toc-title { font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; font-size: 12px; margin: 0 0 8px 10px; }
+nav.toc ul { list-style: none; margin: 0; padding: 0; }
+nav.toc li a { display: block; padding: 3px 10px; border-left: 2px solid transparent; color: var(--text); border-radius: 0 6px 6px 0; }
+nav.toc li a:hover { background: var(--accent-soft); text-decoration: none; }
+nav.toc li.h3 a { padding-left: 24px; color: var(--muted); font-size: 13px; }
+main { min-width: 0; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 32px 44px 48px; box-shadow: var(--shadow); }
+h1, h2, h3, h4 { line-height: 1.3; scroll-margin-top: 72px; }
+h1 { font-size: 2em; margin: 0 0 .6em; }
+h2 { font-size: 1.5em; margin: 2em 0 .6em; padding-bottom: .3em; border-bottom: 1px solid var(--border); }
+h3 { font-size: 1.2em; margin: 1.6em 0 .5em; }
+h4 { font-size: 1.05em; margin: 1.4em 0 .4em; }
+.anchor { opacity: 0; margin-left: 6px; font-weight: 400; color: var(--muted); }
+h2:hover .anchor, h3:hover .anchor { opacity: 1; }
+img { max-width: 100%; height: auto; border: 1px solid var(--border); border-radius: 8px; box-shadow: var(--shadow); display: block; margin: 12px 0; }
+.table-wrap { overflow-x: auto; margin: 14px 0; }
+table { border-collapse: collapse; width: 100%; font-size: 15px; }
+th, td { border: 1px solid var(--border); padding: 7px 11px; text-align: left; vertical-align: top; }
+th { background: var(--accent-soft); font-weight: 600; }
+tbody tr:nth-child(even) td { background: var(--row-alt); }
+code { font-family: "Cascadia Code", Consolas, "D2Coding", "Courier New", monospace; font-size: .9em; background: var(--code-bg); border-radius: 4px; padding: 1px 5px; }
+pre { background: var(--code-bg); border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; overflow-x: auto; line-height: 1.5; }
+pre code { background: none; padding: 0; font-size: 14px; }
+blockquote { margin: 14px 0; padding: 8px 16px; border-left: 4px solid var(--accent); background: var(--accent-soft); border-radius: 0 8px 8px 0; color: var(--text); }
+blockquote p { margin: 6px 0; }
+hr { border: 0; border-top: 1px solid var(--border); margin: 28px 0; }
+ul, ol { padding-left: 1.6em; }
+li { margin: 3px 0; }
+li > ul, li > ol { margin: 4px 0; }
+footer { color: var(--muted); font-size: 13px; text-align: center; padding: 24px; }
+@media (max-width: 900px) {
+  .layout { grid-template-columns: 1fr; padding: 12px; gap: 12px; }
+  nav.toc { position: static; max-height: none; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 12px; }
+  main { padding: 20px 18px 32px; border-radius: 10px; }
+  .topbar { padding: 10px 14px; }
+}
+@media print {
+  .topbar, nav.toc { display: none; }
+  .layout { display: block; padding: 0; }
+  main { border: 0; box-shadow: none; padding: 0; }
+}
+</style>
+</head>
+<body>
+<header class="topbar"><span class="brand">MyYOLOWorks <small>v1.0.0</small></span><span class="grow"></span><a class="lang" href="UsersGuide.html" hreflang="ko"><svg class="flag" viewBox="-36 -24 72 48" aria-hidden="true">
+  <rect x="-36" y="-24" width="72" height="48" fill="#fff"/>
+  <g transform="rotate(-56.31)">
+    <g id="flag-kr-bars"><path id="flag-kr-bar" d="M-6-25H6M-6-22H6M-6-19H6" stroke="#000" stroke-width="2"/><use href="#flag-kr-bar" y="44"/></g>
+    <path d="M0 17v10" stroke="#fff"/>
+    <circle r="12" fill="#cd2e3a"/>
+    <path d="M0-12A6 6 0 0 0 0 0a6 6 0 0 1 0 12 12 12 0 0 1 0-24z" fill="#0047a0"/>
+  </g>
+  <g transform="rotate(-123.69)">
+    <use href="#flag-kr-bars"/>
+    <path d="M0-23.5v3M0 17v3.5M0 23.5v3" stroke="#fff"/>
+  </g>
+</svg><span>한국어</span></a></header>
+<div class="layout">
+<nav class="toc" aria-label="Contents"><p class="toc-title">Contents</p><ul><li class="h2"><a href="#getting-started">Getting started</a></li><li class="h3"><a href="#installation">Installation</a></li><li class="h3"><a href="#first-start">First start</a></li><li class="h3"><a href="#the-start-page">The start page</a></li><li class="h3"><a href="#the-window">The window</a></li><li class="h2"><a href="#models">Models</a></li><li class="h3"><a href="#built-in-models-and-choosing-a-model">Built-in models and choosing a model</a></li><li class="h3"><a href="#supported-models">Supported models</a></li><li class="h3"><a href="#model-information">Model information</a></li><li class="h3"><a href="#inference-backend">Inference backend</a></li><li class="h2"><a href="#finding-objects-in-pictures">Finding objects in pictures</a></li><li class="h3"><a href="#opening-a-picture">Opening a picture</a></li><li class="h3"><a href="#reading-the-results">Reading the results</a></li><li class="h3"><a href="#results-per-task">Results per task</a></li><li class="h3"><a href="#parameters">Parameters</a></li><li class="h3"><a href="#saving-and-printing-results">Saving and printing results</a></li><li class="h2"><a href="#videos-and-the-camera">Videos and the camera</a></li><li class="h2"><a href="#many-pictures-at-once">Many pictures at once</a></li><li class="h2"><a href="#datasets">Datasets</a></li><li class="h2"><a href="#validation-map">Validation (mAP)</a></li><li class="h2"><a href="#benchmark">Benchmark</a></li><li class="h2"><a href="#comparing-two-models">Comparing two models</a></li><li class="h2"><a href="#training">Training</a></li><li class="h2"><a href="#export">Export</a></li><li class="h2"><a href="#installing-packages-desktop-app">Installing packages (desktop app)</a></li><li class="h2"><a href="#managing-models-and-datasets">Managing models and datasets</a></li><li class="h2"><a href="#settings">Settings</a></li><li class="h2"><a href="#the-document-window">The document window</a></li><li class="h2"><a href="#web-and-desktop-app">Web and desktop app</a></li><li class="h2"><a href="#shortcuts">Shortcuts</a></li><li class="h2"><a href="#troubleshooting">Troubleshooting</a></li></ul></nav>
+<main>
+<h1 id="myyoloworks-users-guide">MyYOLOWorks User&#39;s Guide</h1>
+<p>MyYOLOWorks is a program for trying out YOLO models. With YOLOv8, YOLOv9, YOLOv10, YOLO11, YOLO12 and YOLO26 models it runs <strong>object detection, instance segmentation, pose estimation, classification and oriented boxes</strong> on pictures, picture folders, videos and the camera. It also tracks and counts objects in videos, measures accuracy (mAP) on a dataset, times backends and models, compares two models side by side, trains models and exports them to other formats. The desktop app (Windows, macOS, Linux) and the web version show the same screens.</p>
+<p>Models run inside the program in ONNX format, so everything works right after installation. Training, model downloads, export to other formats and Ultralytics-style validation use Python, PyTorch and Ultralytics, which the desktop app installs by itself (<strong>Settings › Packages</strong>).</p>
+<p>This guide follows the order in which you do things. Menu and button names are written exactly as the program shows them (for example, <strong>Model › Choose a model</strong> is &quot;Choose a model&quot; in the &quot;Model&quot; menu). Shortcuts are given for Windows and Linux; on macOS use <code>Cmd</code> instead of <code>Ctrl</code>. If you are new, follow the <a href="Tutorial.en.html">tutorial</a> first.</p>
+<blockquote><p>한국어판: <a href="UsersGuide.html">사용 설명서</a></p></blockquote>
+<h2 id="getting-started">Getting started <a class="anchor" href="#getting-started" aria-hidden="true">#</a></h2>
+<h3 id="installation">Installation <a class="anchor" href="#installation" aria-hidden="true">#</a></h3>
+<div class="table-wrap"><table><thead><tr><th>Platform</th><th>Installer</th><th>Notes</th></tr></thead><tbody><tr><td>Windows</td><td><code>MyYOLOWorks-Setup-&lt;version&gt;.exe</code></td><td>Choose the installer language (한국어 or English) and where shortcuts go</td></tr><tr><td>macOS</td><td><code>MyYOLOWorks-&lt;version&gt;.dmg</code></td><td>The first time you open the camera view, macOS asks for camera access</td></tr><tr><td>Linux</td><td><code>.deb</code> · <code>.rpm</code> · <code>.AppImage</code></td><td></td></tr><tr><td>Web</td><td><code>MyYOLOWorks-Web-&lt;version&gt;.zip</code></td><td>Unzip it and put it on any web server</td></tr></tbody></table></div>
+<p>If an earlier MyYOLOWorks is installed, the Windows installer asks whether to remove it completely and install again. It then asks whether to delete the earlier user data: settings, recent files, installed packages, downloaded models and datasets, training and validation results, and window positions. Choose <strong>No</strong> to keep that data; only the preferences go back to their defaults.</p>
+<h3 id="first-start">First start <a class="anchor" href="#first-start" aria-hidden="true">#</a></h3>
+<p>At the first start the <strong>Welcome to MyYOLOWorks</strong> window opens. <strong>Run a demo</strong> shows a detection demo with a built-in model right away, and <strong>Open the tutorial</strong> opens the tutorial document. Turn off <strong>Show this window at start</strong> at the bottom of the window and it no longer appears; you can turn it back on in <strong>Settings › Start page</strong>.</p>
+<p><img src="images/en/02-welcome.png" alt="The welcome window" loading="lazy" /></p>
+<h3 id="the-start-page">The start page <a class="anchor" href="#the-start-page" aria-hidden="true">#</a></h3>
+<p>Besides the program card (User&#39;s guide, Tutorial document, the Help menu and <strong>Try it now</strong>), the start page has these cards:</p>
+<div class="table-wrap"><table><thead><tr><th>Card</th><th>What it does</th></tr></thead><tbody><tr><td><strong>Quick actions</strong></td><td>Open pictures, a video, the camera, a folder, a dataset or a model</td></tr><tr><td><strong>Recent files</strong></td><td>Pictures, videos, models and folders opened recently. The button at the right of a row removes it from the list</td></tr><tr><td><strong>Task demos</strong></td><td>One-click demos: detection, segmentation, pose, classification, oriented boxes, an NMS model, video tracking, the camera, validation and the benchmark</td></tr><tr><td><strong>YOLO versions</strong></td><td>The six versions from YOLOv8 to YOLO26. Click one to open the model list of that version</td></tr><tr><td><strong>Screen change effect</strong> · <strong>Moving background</strong></td><td>The 3D effect when the screen changes, and the start page background</td></tr></tbody></table></div>
+<p>Drag a card by its title row to move it, and drag its corner to resize it. Choose which cards appear in <strong>Settings › Start page</strong>. To come back to the start page, use the <strong>Start</strong> button at the left of the menu bar or <strong>File › Start page</strong> (<code>Ctrl+Shift+H</code>).</p>
+<p><img src="images/en/01-start.png" alt="The start page" loading="lazy" /></p>
+<h3 id="the-window">The window <a class="anchor" href="#the-window" aria-hidden="true">#</a></h3>
+<div class="table-wrap"><table><thead><tr><th>Area</th><th>Contents</th></tr></thead><tbody><tr><td>Menu bar</td><td>The <strong>File · View · Model · Tools · Help</strong> menus. At the right end, the left, right and bottom panel buttons</td></tr><tr><td>Toolbar</td><td>Frequent commands. It is never cut off, even in a narrow window</td></tr><tr><td>View tabs</td><td><strong>Picture · Video · Batch · Dataset · Validate · Train · Benchmark · Compare · Export · Model</strong> (<code>Alt+1</code> to <code>Alt+9</code>)</td></tr><tr><td>Left panel</td><td><strong>Model</strong> (the current model and choosing one) · <strong>Parameters</strong> (thresholds and display) · <strong>Classes</strong> (which classes to find)</td></tr><tr><td>Right panel</td><td><strong>Results</strong> (the objects found) · <strong>Statistics</strong> (counts per class, score distribution) · <strong>Info</strong> (the picture and the timing)</td></tr><tr><td>Bottom panel</td><td><strong>Log</strong>: what happened. <strong>Copy the log</strong> · <strong>Clear the log</strong></td></tr><tr><td>Status bar</td><td>Notices, the current model, the backend, progress</td></tr></tbody></table></div>
+<h2 id="models">Models <a class="anchor" href="#models" aria-hidden="true">#</a></h2>
+<h3 id="built-in-models-and-choosing-a-model">Built-in models and choosing a model <a class="anchor" href="#built-in-models-and-choosing-a-model" aria-hidden="true">#</a></h3>
+<p>The program includes YOLO26n models for all five tasks (detection, segmentation, pose, classification, oriented boxes) and the YOLO11n detection model. <strong>Model › Choose a model</strong> (or the model button in the toolbar, or the model name in the status bar) shows the built-in models, the installed models and recent model files in one menu.</p>
+<p><img src="images/en/10-models-menu.png" alt="The Choose a model menu" loading="lazy" /></p>
+<p><strong>Model › Open a model file…</strong> (<code>Ctrl+M</code>) opens an ONNX file (<code>.onnx</code>) directly. In the desktop app, opening PyTorch weights (<code>.pt</code>) converts them to ONNX first. On the web, a model you open stays in the browser&#39;s storage and loads again from <strong>My models (this browser)</strong> in <strong>Settings › Models</strong>.</p>
+<h3 id="supported-models">Supported models <a class="anchor" href="#supported-models" aria-hidden="true">#</a></h3>
+<div class="table-wrap"><table><thead><tr><th>Version</th><th>Tasks</th><th>Output</th></tr></thead><tbody><tr><td>YOLOv8</td><td>Detection · segmentation · pose · classification · oriented boxes</td><td>Needs NMS</td></tr><tr><td>YOLOv9</td><td>Detection · segmentation</td><td>Needs NMS</td></tr><tr><td>YOLOv10</td><td>Detection</td><td>No NMS (end-to-end)</td></tr><tr><td>YOLO11</td><td>Detection · segmentation · pose · classification · oriented boxes</td><td>Needs NMS</td></tr><tr><td>YOLO12</td><td>Detection · segmentation · pose · classification · oriented boxes</td><td>Needs NMS</td></tr><tr><td>YOLO26</td><td>Detection · segmentation · pose · classification · oriented boxes</td><td>No NMS (end-to-end)</td></tr></tbody></table></div>
+<p>The program reads the metadata and the output shapes of a model file and works out the task and the output layout by itself. For models that need NMS it runs NMS with the IoU threshold from <strong>Parameters</strong>; end-to-end models&#39; results are used as they are.</p>
+<h3 id="model-information">Model information <a class="anchor" href="#model-information" aria-hidden="true">#</a></h3>
+<p>The <strong>Model</strong> view shows the current model&#39;s task, version, input size, output layout, class names, the names, shapes and types of its inputs and outputs, its operator types and its metadata. <strong>Copy the information</strong> copies all of it as text.</p>
+<p><img src="images/en/09-model.png" alt="Model information" loading="lazy" /></p>
+<h3 id="inference-backend">Inference backend <a class="anchor" href="#inference-backend" aria-hidden="true">#</a></h3>
+<p>In <strong>Model › Inference backend</strong>, choose among WebAssembly (CPU), WebGPU, WebGL and WebNN, whichever this computer can use. If the chosen backend cannot load the model, the program runs it on WebAssembly and the status bar says <strong>Running on another backend</strong>. The <strong>Benchmark</strong> view measures which one is faster.</p>
+<h2 id="finding-objects-in-pictures">Finding objects in pictures <a class="anchor" href="#finding-objects-in-pictures" aria-hidden="true">#</a></h2>
+<h3 id="opening-a-picture">Opening a picture <a class="anchor" href="#opening-a-picture" aria-hidden="true">#</a></h3>
+<p>Open a picture with <strong>File › Open pictures…</strong> (<code>Ctrl+O</code>), by dropping it on the window, or with <strong>Paste a picture</strong> (<code>Ctrl+V</code>). With <strong>Run on open</strong> turned on, the model runs as soon as the picture opens; otherwise press <strong>Run</strong> (<code>F5</code>). Zoom with the mouse wheel and drag to move the picture (<strong>Fit to window</strong> <code>Ctrl+0</code>, <strong>Actual size (100%)</strong> <code>Ctrl+1</code>).</p>
+<p><img src="images/en/03-detect.png" alt="Object detection" loading="lazy" /></p>
+<h3 id="reading-the-results">Reading the results <a class="anchor" href="#reading-the-results" aria-hidden="true">#</a></h3>
+<p><strong>Results</strong> in the right panel lists the objects found, best score first. Click a row to highlight the object in the picture, or click an object in the picture to select its row. <strong>Statistics</strong> shows the counts per class and the score distribution; <strong>Info</strong> shows the picture size and the preprocessing, inference and postprocessing times. The <strong>Log</strong> panel at the bottom adds a line for every run.</p>
+<p><img src="images/en/04-results.png" alt="The result list and the log" loading="lazy" /></p>
+<h3 id="results-per-task">Results per task <a class="anchor" href="#results-per-task" aria-hidden="true">#</a></h3>
+<div class="table-wrap"><table><thead><tr><th>Task</th><th>Drawn on the picture</th><th>Result list</th></tr></thead><tbody><tr><td>Detection</td><td>Boxes and labels</td><td>Class, score, box size</td></tr><tr><td>Segmentation</td><td>Boxes and object-shaped masks</td><td>Class, score, box size</td></tr><tr><td>Pose</td><td>Person boxes, 17 keypoints and the skeleton</td><td>Visible keypoints</td></tr><tr><td>Classification</td><td>Bars of the top 5 classes</td><td>Class and probability</td></tr><tr><td>Oriented boxes</td><td>Rotated boxes</td><td>Class, score, angle</td></tr></tbody></table></div>
+<p><img src="images/en/05-segment.png" alt="Instance segmentation" loading="lazy" /></p>
+<p><img src="images/en/06-pose.png" alt="Pose estimation" loading="lazy" /></p>
+<p><img src="images/en/07-classify.png" alt="Classification" loading="lazy" /></p>
+<p><img src="images/en/08-obb.png" alt="Oriented boxes" loading="lazy" /></p>
+<h3 id="parameters">Parameters <a class="anchor" href="#parameters" aria-hidden="true">#</a></h3>
+<p><strong>Parameters</strong> in the left panel adjusts the results. With <strong>Run again on change</strong> turned on, changing a value runs the model again at once.</p>
+<div class="table-wrap"><table><thead><tr><th>Setting</th><th>Meaning</th></tr></thead><tbody><tr><td><strong>Confidence threshold</strong></td><td>Objects scoring lower are dropped (default 0.25)</td></tr><tr><td><strong>IoU threshold (NMS)</strong></td><td>Boxes of the same class that overlap this much are reduced to one (default 0.7)</td></tr><tr><td><strong>Max objects</strong></td><td>The most objects kept for one picture</td></tr><tr><td><strong>Class-agnostic NMS</strong></td><td>Overlapping boxes are reduced to one even when their classes differ</td></tr><tr><td><strong>Show</strong></td><td>Turns boxes, labels, scores, masks, keypoints, the skeleton, track numbers and trails on or off</td></tr><tr><td><strong>Line width</strong> · <strong>Label size</strong> · <strong>Mask opacity</strong> · <strong>Keypoint threshold</strong></td><td>How the drawing looks</td></tr></tbody></table></div>
+<p>The <strong>Classes</strong> tab lets you pick the classes to find and hide the rest.</p>
+<h3 id="saving-and-printing-results">Saving and printing results <a class="anchor" href="#saving-and-printing-results" aria-hidden="true">#</a></h3>
+<p><strong>File › Export</strong> saves the results as <strong>Result picture (PNG)</strong>, <strong>JSON (all results)</strong>, <strong>CSV (table)</strong>, <strong>YOLO labels (.txt)</strong> or <strong>COCO JSON</strong>. <strong>Copy the results (JSON)</strong> (<code>Ctrl+Shift+C</code>) copies them to the clipboard. <strong>File › Print…</strong> (<code>Ctrl+P</code>) opens a separate print window where you choose the printer and the paper, look at the preview and print.</p>
+<p><img src="images/en/24-print.png" alt="The print window" loading="lazy" /></p>
+<h2 id="videos-and-the-camera">Videos and the camera <a class="anchor" href="#videos-and-the-camera" aria-hidden="true">#</a></h2>
+<p>The <strong>Video</strong> view takes the inputs below. While a video plays, the model runs on every frame (or as many frames as it can keep up with).</p>
+<div class="table-wrap"><table><thead><tr><th>Button</th><th>Input</th><th>Web</th><th>Desktop app</th></tr></thead><tbody><tr><td><strong>Open a video</strong> (<code>Ctrl+Shift+O</code>)</td><td>MP4, WebM, MOV, MKV, M4V, OGV files</td><td>○</td><td>○</td></tr><tr><td></td><td>AVI, WMV, FLV, MPG, TS, M2TS, 3GP, VOB, MXF and more</td><td></td><td>○ (decoder)</td></tr><tr><td><strong>Web address</strong></td><td>A video file on the web (<code>https://…/clip.mp4</code>)</td><td>○ ¹</td><td>○</td></tr><tr><td></td><td>An IP camera&#39;s MJPEG stream (<code>http://camera/video.mjpg</code>)</td><td>○ ¹</td><td>○</td></tr><tr><td></td><td>A camera&#39;s still-picture address (<code>…/snapshot.jpg</code>, read again and again)</td><td>○ ¹</td><td>○</td></tr><tr><td></td><td>HLS (<code>….m3u8</code>) and DASH (<code>….mpd</code>) broadcasts</td><td>when the browser plays them</td><td>○ (decoder)</td></tr><tr><td></td><td>RTSP, RTMP, UDP, SRT and RTP streams (<code>rtsp://camera:554/stream1</code>)</td><td></td><td>○ (decoder)</td></tr><tr><td><strong>Camera</strong></td><td>A camera on the computer (you pick one when there are several)</td><td>○</td><td>○</td></tr><tr><td><strong>Screen</strong></td><td>The whole screen or one window (the system asks which)</td><td>○</td><td>○</td></tr></tbody></table></div>
+<p>¹ On the web the site or camera has to let other pages read it. The desktop app reads through its own built-in server, so it has no such limit.</p>
+<p>The <strong>decoder</strong> reads the formats and streams the desktop app cannot play, with Python, and hands over the frames. It comes with Python and Ultralytics from <strong>Settings › Packages</strong>. The address window remembers the last 10 addresses and offers them in a list. An address without a scheme such as <code>http://</code> opens as <code>https://</code>.</p>
+<ul><li><strong>Object tracking (video)</strong>: the same object keeps the same number from frame to frame, and its trail is drawn. The tracking threshold and how many frames a lost object is kept are set in <strong>Parameters</strong>.</li><li><strong>Count line</strong>: draw a line on the video and the objects crossing it are counted per direction (in and out).</li><li><strong>Zone</strong>: draw a polygon and the number of objects inside it is shown per class.</li><li><strong>Reset the counts</strong> sets the numbers back to 0; <strong>Save this frame</strong> saves the current frame as a picture.</li></ul>
+<p><img src="images/en/11-video.png" alt="The video view" loading="lazy" /></p>
+<h2 id="many-pictures-at-once">Many pictures at once <a class="anchor" href="#many-pictures-at-once" aria-hidden="true">#</a></h2>
+<p>The <strong>Batch</strong> view processes several pictures or a whole folder one after another. Fill the list with <strong>Add pictures</strong>, <strong>Add a folder</strong> or <strong>Sample pictures</strong>, then press <strong>Run all</strong>. Each picture shows the objects found and the time, and the top of the view sums up <strong>Pictures</strong>, <strong>Objects found</strong>, <strong>Mean time</strong> and <strong>Errors</strong>. Click a picture to open it in the picture view. <strong>Export the results</strong> saves all the results as CSV, JSON, YOLO labels or COCO JSON.</p>
+<p><img src="images/en/12-batch.png" alt="Batch" loading="lazy" /></p>
+<h2 id="datasets">Datasets <a class="anchor" href="#datasets" aria-hidden="true">#</a></h2>
+<p>The <strong>Dataset</strong> view browses a YOLO-format dataset (<code>data.yaml</code> with <code>images/</code> and <code>labels/</code> folders, or class folders for classification). The program includes coco8, coco8-seg, coco8-pose, dota8 and imagenet10, and in the desktop app <strong>Settings › Datasets</strong> downloads larger ones such as coco128 and medical, signature, wildlife and crack datasets. Open your own dataset with <strong>Open a folder…</strong>.</p>
+<p>The ground-truth labels are drawn on each picture, and a bar chart shows the count of each class. <strong>Validate on it</strong> and <strong>Train on it</strong> go to those views with this dataset already chosen.</p>
+<p><img src="images/en/13-dataset.png" alt="Dataset" loading="lazy" /></p>
+<h2 id="validation-map">Validation (mAP) <a class="anchor" href="#validation-map" aria-hidden="true">#</a></h2>
+<p>The <strong>Validate</strong> view runs the current model on a dataset and measures its accuracy. Choose the dataset and the split (train or val) and press <strong>Validate</strong>.</p>
+<ul><li><strong>Engine</strong>: <strong>In the program (ONNX)</strong> computes everything in this program (the web version too). <strong>Ultralytics (Python)</strong> computes it with Ultralytics in the desktop app and shows both results side by side.</li><li>Results: precision (P), recall (R), mAP50 and mAP50-95 (for segmentation also on masks, for pose also on keypoint OKS), plus the <strong>Per class</strong>, <strong>Confusion matrix</strong>, <strong>Curves</strong> (precision-recall and per-confidence curves) and <strong>Per picture</strong> tabs.</li><li><strong>Save as CSV</strong> saves the per-class results.</li></ul>
+<p><img src="images/en/14-validate.png" alt="Validation results" loading="lazy" /></p>
+<h2 id="benchmark">Benchmark <a class="anchor" href="#benchmark" aria-hidden="true">#</a></h2>
+<p>The <strong>Benchmark</strong> view measures preprocessing, inference and postprocessing times (ms) and frames per second for each combination of model and backend. Choose the models and backends, set the <strong>Warm-up runs</strong> and <strong>Runs</strong>, then press <strong>Start</strong>. The results appear as a table and a bar chart. Backends this computer cannot use are marked <strong>Not available on this computer</strong>.</p>
+<p><img src="images/en/15-benchmark.png" alt="Benchmark" loading="lazy" /></p>
+<h2 id="comparing-two-models">Comparing two models <a class="anchor" href="#comparing-two-models" aria-hidden="true">#</a></h2>
+<p>The <strong>Compare</strong> view runs the current model (A) and <strong>Model B</strong> on the current picture and draws them side by side. Below are the objects each model found, <strong>Found by both</strong>, <strong>Only A</strong> and <strong>Only B</strong>, the <strong>Mean IoU</strong> and each model&#39;s time. For example, compare YOLO26n (no NMS) with YOLO11n (needs NMS) on the same picture.</p>
+<p><img src="images/en/16-compare.png" alt="Comparing two models" loading="lazy" /></p>
+<h2 id="training">Training <a class="anchor" href="#training" aria-hidden="true">#</a></h2>
+<p>The <strong>Train</strong> view trains a model with Ultralytics in the desktop app. When packages are missing, the <strong>Packages needed</strong> button takes you to <strong>Settings › Packages</strong>.</p>
+<div class="table-wrap"><table><thead><tr><th>Setting</th><th>Meaning</th></tr></thead><tbody><tr><td><strong>Starting model</strong></td><td>The model to start from (pretrained weights). With <strong>Train from scratch</strong> only its structure is used, without the weights</td></tr><tr><td><strong>Dataset</strong></td><td>A built-in or installed dataset, or your own <code>data.yaml</code></td></tr><tr><td><strong>Epochs</strong> · <strong>Batch size</strong> · <strong>Image size</strong></td><td>How long and how large</td></tr><tr><td><strong>Device</strong></td><td>Automatic, CPU or GPU</td></tr><tr><td><strong>Optimizer</strong> · <strong>Learning rate</strong> · <strong>Early-stop patience</strong></td><td>How it learns</td></tr><tr><td><strong>Mosaic augmentation</strong> · <strong>Left-right flip</strong> · <strong>Cache pictures in memory</strong> · <strong>Mixed precision (AMP)</strong></td><td>Augmentation and speed</td></tr><tr><td><strong>Export to ONNX when done</strong></td><td>Converts the best weights to ONNX at the end</td></tr></tbody></table></div>
+<p>Press <strong>Start training</strong>: the losses and mAP of every epoch are drawn as charts, with the time left. <strong>Stop</strong> stops at any time. When it is done, <strong>Load and try</strong> loads the trained model right away, and <strong>Open the result folder</strong> opens the folder with the weights and the charts.</p>
+<p><img src="images/en/17-train.png" alt="Training" loading="lazy" /></p>
+<h2 id="export">Export <a class="anchor" href="#export" aria-hidden="true">#</a></h2>
+<p>The <strong>Export</strong> view in the desktop app converts a PyTorch model (<code>.pt</code>) to another format: ONNX, TorchScript, OpenVINO, TFLite, TF SavedModel, CoreML, NCNN or TensorRT. Pick the <strong>Source model</strong> from the list or with <strong>Choose a .pt file…</strong>, set the <strong>Format</strong>, the image size, <strong>FP16 (half precision)</strong>, <strong>Dynamic input size</strong>, <strong>Simplify the graph</strong>, the <strong>ONNX opset</strong> and <strong>Include NMS</strong>, then press <strong>Export</strong>. A model exported to ONNX can be loaded at once.</p>
+<p><img src="images/en/18-export.png" alt="Export" loading="lazy" /></p>
+<h2 id="installing-packages-desktop-app">Installing packages (desktop app) <a class="anchor" href="#installing-packages-desktop-app" aria-hidden="true">#</a></h2>
+<p>Training, export, Ultralytics validation and model downloads need a Python environment. In <strong>Tools › Install and manage packages…</strong> or <strong>Settings › Packages</strong>, install these one by one or all together with <strong>Install all</strong>.</p>
+<div class="table-wrap"><table><thead><tr><th>Package</th><th>Contents</th></tr></thead><tbody><tr><td><strong>Python 3.12</strong></td><td>The program&#39;s own Python (installed in your user folder; the system is not changed)</td></tr><tr><td><strong>PyTorch</strong></td><td>In <strong>PyTorch build</strong>, choose CPU (about 250 MB), CUDA 12.6 or 12.8 (NVIDIA GPUs) or the macOS default (MPS). If there is a GPU, its name is shown</td></tr><tr><td><strong>Ultralytics</strong></td><td>The YOLO training, validation and export library, with the ONNX tools</td></tr></tbody></table></div>
+<p>Each row has <strong>Install</strong>, <strong>Reinstall</strong> and <strong>Remove</strong>, with the progress and the downloaded size below it. An installation can be stopped at any time. Switch <strong>Python</strong> to <strong>My own</strong> to use a Python you already have. With <strong>Install when needed without asking</strong> turned on, missing packages are installed when you start training or another job that needs them.</p>
+<p><img src="images/en/19-packages.png" alt="Settings › Packages" loading="lazy" /></p>
+<h2 id="managing-models-and-datasets">Managing models and datasets <a class="anchor" href="#managing-models-and-datasets" aria-hidden="true">#</a></h2>
+<p><strong>Settings › Models</strong> shows every official model from YOLOv8 to YOLO26, filtered by version and task. <strong>Install</strong> downloads the weights and converts them to ONNX; <strong>Weights only</strong> downloads just the weights. Installed models can be loaded with <strong>Load</strong>, reinstalled with <strong>Reinstall</strong> and removed with <strong>Remove</strong>. Downloaded files are checked with SHA-256. On the web, the page shows the built-in models and the models you opened, and <strong>Keep offline</strong> stores the models and the engine files in the browser so they work without the internet.</p>
+<p><img src="images/en/20-models.png" alt="Settings › Models" loading="lazy" /></p>
+<p><strong>Settings › Datasets</strong> shows the built-in datasets and the ones you can download (size, pictures, classes), with <strong>Download</strong>, <strong>Reinstall</strong>, <strong>Remove</strong> and <strong>Open the folder</strong>.</p>
+<p><img src="images/en/21-datasets.png" alt="Settings › Datasets" loading="lazy" /></p>
+<h2 id="settings">Settings <a class="anchor" href="#settings" aria-hidden="true">#</a></h2>
+<p>The tabs of <strong>Tools › Settings…</strong> (<code>Ctrl+,</code>):</p>
+<div class="table-wrap"><table><thead><tr><th>Tab</th><th>Contents</th></tr></thead><tbody><tr><td><strong>General</strong></td><td>Language, asking before removing, the status bar clock, loading the last model again</td></tr><tr><td><strong>Start page</strong></td><td>Showing the start page and the welcome window at start, which cards appear, how many recent files</td></tr><tr><td><strong>Theme</strong></td><td>Light and dark themes and your own theme</td></tr><tr><td><strong>Font</strong></td><td>Font, size, weight and style</td></tr><tr><td><strong>Background</strong></td><td>The moving background, a background picture and how it fits, opacity</td></tr><tr><td><strong>Screen change</strong> · <strong>Popups</strong></td><td>The 3D screen change effect, the effect when a popup opens, and their speed</td></tr><tr><td><strong>Inference</strong></td><td>Backend, running again on change, class-agnostic NMS, what is shown, object tracking</td></tr><tr><td><strong>Packages</strong> · <strong>Models</strong> · <strong>Datasets</strong></td><td>See the chapters above</td></tr><tr><td><strong>Recent</strong></td><td>The recent files and folders</td></tr><tr><td><strong>Shortcuts</strong></td><td>Every shortcut</td></tr></tbody></table></div>
+<p><img src="images/en/22-inference.png" alt="Settings › Inference" loading="lazy" /></p>
+<p><img src="images/en/23-appearance.png" alt="Settings › Theme" loading="lazy" /></p>
+<p>You can also change the language with the flag button in the toolbar or <strong>Switch language</strong> (<code>Ctrl+Shift+L</code>).</p>
+<h2 id="the-document-window">The document window <a class="anchor" href="#the-document-window" aria-hidden="true">#</a></h2>
+<p><strong>Help › User&#39;s guide</strong> (<code>F1</code>) and the <strong>Tutorial document</strong> each open in a window of their own. The bar at the top of the window has:</p>
+<div class="table-wrap"><table><thead><tr><th>Item</th><th>What it does</th></tr></thead><tbody><tr><td><strong>Go to chapter</strong></td><td>Jumps to the chosen chapter</td></tr><tr><td><strong>Find in document</strong></td><td>Finds and highlights a word (<code>Ctrl+F</code>, next <code>Enter</code>, previous <code>Shift+Enter</code>)</td></tr><tr><td><strong>Text size</strong></td><td>Makes the text smaller or larger, from 70% to 200% (<code>Ctrl+-</code> · <code>Ctrl++</code>). Click the number in the middle to go back to 100%</td></tr><tr><td>한국어 · English</td><td>Changes the document&#39;s language</td></tr><tr><td><strong>Print</strong></td><td>Opens the program&#39;s print window, a separate window (<code>Ctrl+P</code>)</td></tr><tr><td><strong>Open in browser</strong></td><td>Opens the same document in your web browser</td></tr></tbody></table></div>
+<p><img src="images/en/25-guide.png" alt="The document window" loading="lazy" /></p>
+<p><strong>Print</strong> opens the same separate print window as printing a result, with the guide laid out on pages of the chosen paper. Choose the printer and copies, the paper, orientation and margins, the <strong>Scale</strong>, the header and footer and their text, then print. Pictures and tables are never cut between pages, and a heading stays on the page with what follows it.</p>
+<p><img src="images/en/26-guide-print.png" alt="Printing the guide" loading="lazy" /></p>
+<h2 id="web-and-desktop-app">Web and desktop app <a class="anchor" href="#web-and-desktop-app" aria-hidden="true">#</a></h2>
+<div class="table-wrap"><table><thead><tr><th>Feature</th><th>Web</th><th>Desktop app</th></tr></thead><tbody><tr><td>Pictures, folders, videos, camera, screen, the five tasks, tracking and counting</td><td>○</td><td>○</td></tr><tr><td>Videos, MJPEG and still pictures from a web address</td><td>○ (sites that allow it)</td><td>○</td></tr><tr><td>RTSP, RTMP, UDP, SRT, HLS; AVI, WMV, FLV and more</td><td></td><td>○ (decoder)</td></tr><tr><td>Batch, datasets, validation (in the program), benchmark, compare</td><td>○</td><td>○</td></tr><tr><td>Opening your own ONNX models</td><td>○ (kept in the browser)</td><td>○</td></tr><tr><td>Opening <code>.pt</code> models, downloading models</td><td></td><td>○</td></tr><tr><td>Training, export, Ultralytics validation</td><td></td><td>○</td></tr><tr><td>Installing packages automatically</td><td></td><td>○</td></tr><tr><td>Popup windows</td><td>Windows inside the page</td><td>Separate OS windows</td></tr></tbody></table></div>
+<p>The desktop app can run several times at once; each start opens one more window.</p>
+<h2 id="shortcuts">Shortcuts <a class="anchor" href="#shortcuts" aria-hidden="true">#</a></h2>
+<div class="table-wrap"><table><thead><tr><th>Shortcut</th><th>Command</th></tr></thead><tbody><tr><td><code>Ctrl+O</code></td><td>Open pictures</td></tr><tr><td><code>Ctrl+Shift+O</code></td><td>Open a video</td></tr><tr><td><code>Ctrl+M</code></td><td>Open a model file</td></tr><tr><td><code>Ctrl+R</code></td><td>Recent files</td></tr><tr><td><code>Ctrl+S</code></td><td>Save the result picture (PNG)</td></tr><tr><td><code>Ctrl+P</code></td><td>Print</td></tr><tr><td><code>Ctrl+Shift+C</code></td><td>Copy the results (JSON)</td></tr><tr><td><code>F5</code></td><td>Run</td></tr><tr><td><code>Ctrl+=</code> · <code>Ctrl++</code></td><td>Zoom in</td></tr><tr><td><code>Ctrl+-</code></td><td>Zoom out</td></tr><tr><td><code>Ctrl+0</code></td><td>Fit to window</td></tr><tr><td><code>Ctrl+1</code></td><td>Actual size (100%)</td></tr><tr><td><code>Ctrl+,</code></td><td>Settings</td></tr><tr><td><code>Ctrl+Shift+L</code></td><td>Switch language</td></tr><tr><td><code>Ctrl+Shift+1</code></td><td>Left panel</td></tr><tr><td><code>Ctrl+Shift+2</code></td><td>Right panel</td></tr><tr><td><code>Ctrl+J</code></td><td>Log panel</td></tr><tr><td><code>Ctrl+Shift+H</code></td><td>Start page</td></tr><tr><td><code>Ctrl+Shift+B</code></td><td>Change moving background</td></tr><tr><td><code>F1</code></td><td>User&#39;s guide</td></tr><tr><td><code>Alt+1</code> to <code>Alt+9</code></td><td>The Picture, Video, Batch, Dataset, Validate, Train, Benchmark, Compare and Export views</td></tr><tr><td><code>Ctrl+Q</code></td><td>Exit</td></tr></tbody></table></div>
+<h2 id="troubleshooting">Troubleshooting <a class="anchor" href="#troubleshooting" aria-hidden="true">#</a></h2>
+<div class="table-wrap"><table><thead><tr><th>Problem</th><th>What to do</th></tr></thead><tbody><tr><td>The model finds nothing</td><td>Lower the <strong>Confidence threshold</strong>, and check in the <strong>Classes</strong> tab that the classes are not turned off</td></tr><tr><td>Several overlapping boxes</td><td>Lower the <strong>IoU threshold (NMS)</strong> (for models that need NMS)</td></tr><tr><td>Slow</td><td>Compare the backends in the <strong>Benchmark</strong> view and choose the fastest. For training on the desktop, use the CUDA build of PyTorch</td></tr><tr><td>WebGPU cannot be chosen</td><td>This computer or browser does not support it. The model runs on WebAssembly</td></tr><tr><td>The train button asks for packages</td><td>Press <strong>Install all</strong> in <strong>Settings › Packages</strong></td></tr><tr><td>A package installation fails</td><td>Check the internet connection, press <strong>Check again</strong>, then <strong>Reinstall</strong>. The log panel has the details</td></tr><tr><td>The camera shows nothing</td><td>Check that no other program is using the camera and that camera access is allowed</td></tr><tr><td>A web address &quot;does not let other pages read&quot;</td><td>The site blocks reading from other pages. Open it in the desktop app</td></tr><tr><td>An RTSP address does not open</td><td>Check the address, the port, and the user name and password (<code>rtsp://name:password@camera/…</code>). It gives up after 15 seconds without an answer</td></tr><tr><td>&quot;has to be read by the decoder&quot;</td><td>Install Python and Ultralytics in <strong>Settings › Packages</strong></td></tr></tbody></table></div>
+</main>
+</div>
+<footer>MyYOLOWorks v1.0.0 · © SHKWON (knix008@naver.com)</footer>
+</body>
+</html>

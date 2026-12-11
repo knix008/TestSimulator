@@ -1490,21 +1490,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "image2text"
-version = "2.0.0"
-dependencies = [
- "base64 0.22.1",
- "fontdb",
- "serde",
- "serde_json",
- "tauri",
- "tauri-build",
- "tauri-plugin-dialog",
- "webview2-com",
- "windows",
-]
-
-[[package]]
 name = "indexmap"
 version = "1.9.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1898,6 +1883,21 @@ dependencies = [
  "serde",
  "thiserror 2.0.21",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "myimage2text"
+version = "2.0.0"
+dependencies = [
+ "base64 0.22.1",
+ "fontdb",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-dialog",
+ "webview2-com",
+ "windows",
 ]
 
 [[package]]

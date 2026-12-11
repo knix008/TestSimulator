@@ -44,7 +44,7 @@ function stampBuildInfo() {
 
 function buildInfoPlugin() {
   return {
-    name: 'image2text-build-info',
+    name: 'myimage2text-build-info',
     buildStart: stampBuildInfo,
     configureServer: stampBuildInfo,
   };

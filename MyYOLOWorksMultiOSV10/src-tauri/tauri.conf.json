@@ -1,0 +1,87 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "MyYOLOWorks",
+  "mainBinaryName": "MyYOLOWorks",
+  "identifier": "com.shkwon.myyoloworks",
+  "build": {
+    "beforeDevCommand": "",
+    "devUrl": "http://127.0.0.1:1450",
+    "beforeBuildCommand": "cargo xtask web --desktop",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [],
+    "withGlobalTauri": true,
+    "security": {
+      "csp": null,
+      "assetProtocol": {
+        "enable": true,
+        "scope": [
+          "$APPDATA/**",
+          "$APPLOCALDATA/**",
+          "$APPCONFIG/**",
+          "$RESOURCE/docs/video/**"
+        ]
+      }
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "publisher": "SHKWON",
+    "copyright": "Copyright (c) SHKWON (knix008@naver.com)",
+    "category": "DeveloperTool",
+    "shortDescription": "YOLO model test bench",
+    "longDescription": "Try YOLOv8, YOLOv9, YOLOv10, YOLO11, YOLO12 and YOLO26 models on pictures, folders, videos and the camera: detection, instance segmentation, pose, classification and oriented boxes, with tracking and counting, validation (mAP, confusion matrix), benchmarks, model comparison, training and export. Runs ONNX models in the app; installs Python, PyTorch and Ultralytics by itself for training and export.",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "resources": {
+      "../docs/UsersGuide.html": "docs/UsersGuide.html",
+      "../docs/UsersGuide.en.html": "docs/UsersGuide.en.html",
+      "../docs/Tutorial.html": "docs/Tutorial.html",
+      "../docs/Tutorial.en.html": "docs/Tutorial.en.html",
+      "../docs/images/": "docs/images/",
+      "../models/": "models/",
+      "../samples/": "samples/",
+      "../catalog/": "catalog/",
+      "../python/": "python/"
+    },
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": [
+          "Korean",
+          "English"
+        ],
+        "displayLanguageSelector": true,
+        "installerIcon": "icons/icon.ico",
+        "headerImage": "windows/installerHeader.bmp",
+        "sidebarImage": "windows/installerSidebar.bmp",
+        "installerHooks": "windows/hooks.nsh",
+        "startMenuFolder": "MyYOLOWorks"
+      }
+    },
+    "macOS": {
+      "minimumSystemVersion": "11.0"
+    },
+    "linux": {
+      "deb": {
+        "depends": [
+          "libwebkit2gtk-4.1-0",
+          "libgtk-3-0"
+        ]
+      },
+      "rpm": {
+        "depends": [
+          "webkit2gtk4.1",
+          "gtk3"
+        ]
+      }
+    }
+  }
+}

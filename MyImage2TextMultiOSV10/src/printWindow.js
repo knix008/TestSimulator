@@ -261,7 +261,7 @@ export function createPrintWindow({ dialog, getOptions, setOptions, sourceUrlOf,
       // The page number is always there; the date only when "date" is on.
       const number = `${index + 1} / ${pages.length}`;
       const footRect = plan.footer ?? { x: plan.margins.left, y: plan.page.h - Math.max(4, plan.margins.bottom * 0.7) - 5, w: area.w, h: 5 };
-      band('sheet-footer doc-footer', footRect, plan.footer ? `${date} · Image2Text · ${number}` : number);
+      band('sheet-footer doc-footer', footRect, plan.footer ? `${date} · MyImage2Text · ${number}` : number);
       return sheet;
     });
   }
@@ -320,7 +320,7 @@ export function createPrintWindow({ dialog, getOptions, setOptions, sourceUrlOf,
     if (plan.title) band('sheet-title', plan.title, titleOf(result));
     if (plan.footer) {
       const date = new Intl.DateTimeFormat(getLanguage() === 'en' ? 'en-CA' : 'ko-KR', { dateStyle: 'long' }).format(new Date());
-      band('sheet-footer', plan.footer, `${date} · Image2Text`);
+      band('sheet-footer', plan.footer, `${date} · MyImage2Text`);
     }
     for (const item of plan.boxes) {
       const img = document.createElement('img');

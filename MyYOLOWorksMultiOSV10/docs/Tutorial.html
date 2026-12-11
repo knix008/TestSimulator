@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="generator" content="MyYOLOWorks cargo xtask docs" />
+<title>MyYOLOWorks 튜토리얼</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #f7f8fa; --surface: #ffffff; --text: #1d2330; --muted: #5d6677; --border: #dde2ea;
+  --accent: #2f6fde; --accent-soft: #e8f0fe; --code-bg: #f1f3f7; --row-alt: #f8fafc; --shadow: 0 1px 3px rgba(20, 30, 50, .08);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #14171d; --surface: #1b1f27; --text: #e3e7ee; --muted: #9aa4b5; --border: #2e3440;
+    --accent: #6ea8ff; --accent-soft: #1f2b40; --code-bg: #242a35; --row-alt: #1f242d; --shadow: 0 1px 3px rgba(0, 0, 0, .4);
+  }
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0; background: var(--bg); color: var(--text); line-height: 1.7; font-size: 16px;
+  font-family: "Pretendard", "Segoe UI", "Malgun Gothic", "맑은 고딕", "Apple SD Gothic Neo", "Noto Sans KR", "Noto Sans CJK KR", system-ui, sans-serif;
+  word-break: keep-all; overflow-wrap: break-word;
+}
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+.topbar {
+  position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 12px; padding: 10px 24px;
+  background: var(--surface); border-bottom: 1px solid var(--border); box-shadow: var(--shadow);
+}
+.topbar .brand { font-weight: 700; color: var(--text); }
+.topbar .grow { flex: 1; }
+.topbar .lang { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--border); border-radius: 999px; padding: 2px 12px; font-size: 14px; }
+.topbar .lang .flag { width: 20px; height: 13px; border-radius: 2px; box-shadow: 0 0 0 1px var(--border); }
+.layout { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 32px; max-width: 1320px; margin: 0 auto; padding: 24px; }
+nav.toc { position: sticky; top: 64px; align-self: start; max-height: calc(100vh - 88px); overflow: auto; font-size: 14px; padding: 12px 8px 12px 0; }
+nav.toc .toc-title { font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; font-size: 12px; margin: 0 0 8px 10px; }
+nav.toc ul { list-style: none; margin: 0; padding: 0; }
+nav.toc li a { display: block; padding: 3px 10px; border-left: 2px solid transparent; color: var(--text); border-radius: 0 6px 6px 0; }
+nav.toc li a:hover { background: var(--accent-soft); text-decoration: none; }
+nav.toc li.h3 a { padding-left: 24px; color: var(--muted); font-size: 13px; }
+main { min-width: 0; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 32px 44px 48px; box-shadow: var(--shadow); }
+h1, h2, h3, h4 { line-height: 1.3; scroll-margin-top: 72px; }
+h1 { font-size: 2em; margin: 0 0 .6em; }
+h2 { font-size: 1.5em; margin: 2em 0 .6em; padding-bottom: .3em; border-bottom: 1px solid var(--border); }
+h3 { font-size: 1.2em; margin: 1.6em 0 .5em; }
+h4 { font-size: 1.05em; margin: 1.4em 0 .4em; }
+.anchor { opacity: 0; margin-left: 6px; font-weight: 400; color: var(--muted); }
+h2:hover .anchor, h3:hover .anchor { opacity: 1; }
+img { max-width: 100%; height: auto; border: 1px solid var(--border); border-radius: 8px; box-shadow: var(--shadow); display: block; margin: 12px 0; }
+.table-wrap { overflow-x: auto; margin: 14px 0; }
+table { border-collapse: collapse; width: 100%; font-size: 15px; }
+th, td { border: 1px solid var(--border); padding: 7px 11px; text-align: left; vertical-align: top; }
+th { background: var(--accent-soft); font-weight: 600; }
+tbody tr:nth-child(even) td { background: var(--row-alt); }
+code { font-family: "Cascadia Code", Consolas, "D2Coding", "Courier New", monospace; font-size: .9em; background: var(--code-bg); border-radius: 4px; padding: 1px 5px; }
+pre { background: var(--code-bg); border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; overflow-x: auto; line-height: 1.5; }
+pre code { background: none; padding: 0; font-size: 14px; }
+blockquote { margin: 14px 0; padding: 8px 16px; border-left: 4px solid var(--accent); background: var(--accent-soft); border-radius: 0 8px 8px 0; color: var(--text); }
+blockquote p { margin: 6px 0; }
+hr { border: 0; border-top: 1px solid var(--border); margin: 28px 0; }
+ul, ol { padding-left: 1.6em; }
+li { margin: 3px 0; }
+li > ul, li > ol { margin: 4px 0; }
+footer { color: var(--muted); font-size: 13px; text-align: center; padding: 24px; }
+@media (max-width: 900px) {
+  .layout { grid-template-columns: 1fr; padding: 12px; gap: 12px; }
+  nav.toc { position: static; max-height: none; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 12px; }
+  main { padding: 20px 18px 32px; border-radius: 10px; }
+  .topbar { padding: 10px 14px; }
+}
+@media print {
+  .topbar, nav.toc { display: none; }
+  .layout { display: block; padding: 0; }
+  main { border: 0; box-shadow: none; padding: 0; }
+}
+</style>
+</head>
+<body>
+<header class="topbar"><span class="brand">MyYOLOWorks <small>v1.0.0</small></span><span class="grow"></span><a class="lang" href="Tutorial.en.html" hreflang="en"><svg class="flag" viewBox="0 0 60 30" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+  <clipPath id="flag-uk-clip"><path d="M0 0v30h60V0z"/></clipPath>
+  <clipPath id="flag-uk-diag"><path d="M30 15h30v15zv15H0zH0V0zV0h30z"/></clipPath>
+  <g clip-path="url(#flag-uk-clip)">
+    <path d="M0 0v30h60V0z" fill="#012169"/>
+    <path d="M0 0l60 30m0-30L0 30" stroke="#fff" stroke-width="6"/>
+    <path d="M0 0l60 30m0-30L0 30" clip-path="url(#flag-uk-diag)" stroke="#C8102E" stroke-width="4"/>
+    <path d="M30 0v30M0 15h60" stroke="#fff" stroke-width="10"/>
+    <path d="M30 0v30M0 15h60" stroke="#C8102E" stroke-width="6"/>
+  </g>
+</svg><span>English</span></a></header>
+<div class="layout">
+<nav class="toc" aria-label="목차"><p class="toc-title">목차</p><ul><li class="h2"><a href="#1단계--첫-실행">1단계 — 첫 실행</a></li><li class="h2"><a href="#2단계--객체-검출-결과-읽기">2단계 — 객체 검출 결과 읽기</a></li><li class="h2"><a href="#3단계--다섯-가지-작업">3단계 — 다섯 가지 작업</a></li><li class="h2"><a href="#4단계--모델-바꾸고-살펴보기">4단계 — 모델 바꾸고 살펴보기</a></li><li class="h2"><a href="#5단계--동영상에서-추적하고-세기">5단계 — 동영상에서 추적하고 세기</a></li><li class="h2"><a href="#6단계--여러-장-한꺼번에">6단계 — 여러 장 한꺼번에</a></li><li class="h2"><a href="#7단계--데이터셋과-정확도map">7단계 — 데이터셋과 정확도(mAP)</a></li><li class="h2"><a href="#8단계--속도-재기와-두-모델-비교">8단계 — 속도 재기와 두 모델 비교</a></li><li class="h2"><a href="#9단계--패키지-설치-데스크톱-앱">9단계 — 패키지 설치 (데스크톱 앱)</a></li><li class="h2"><a href="#10단계--학습">10단계 — 학습</a></li><li class="h2"><a href="#11단계--내보내기">11단계 — 내보내기</a></li><li class="h2"><a href="#다음으로">다음으로</a></li></ul></nav>
+<main>
+<h1 id="myyoloworks-튜토리얼">MyYOLOWorks 튜토리얼</h1>
+<p>이 튜토리얼은 30분쯤 걸립니다. 내장 모델로 사진에서 객체를 찾는 것부터 시작해, 다섯 가지 작업을 모두 해 보고, 동영상과 여러 장을 처리하고, 정확도를 재고, 두 모델을 비교한 뒤, 마지막으로 직접 모델을 학습시킵니다. 각 단계의 메뉴 · 단추 이름은 화면에 보이는 그대로 적었습니다. 자세한 설명은 <a href="UsersGuide.html">사용 설명서</a>에 있습니다.</p>
+<blockquote><p>English version: <a href="Tutorial.en.html">Tutorial</a></p></blockquote>
+<h2 id="1단계--첫-실행">1단계 — 첫 실행 <a class="anchor" href="#1단계--첫-실행" aria-hidden="true">#</a></h2>
+<ol><li>MyYOLOWorks를 실행하면 <strong>MyYOLOWorks에 오신 것을 환영합니다</strong> 창이 뜹니다.</li><li><strong>예제 실행</strong>을 누르세요. 내장 YOLO26n 모델이 버스 사진에서 사람과 버스를 찾습니다.</li></ol>
+<p><img src="images/ko/02-welcome.png" alt="환영 창" loading="lazy" /></p>
+<p>환영 창을 닫았다면 시작 페이지의 <strong>바로 해 보기</strong>를 눌러도 같은 예제가 실행됩니다. 시작 페이지의 <strong>작업 예제</strong> 카드에는 모든 작업의 예제가 한 번에 실행되는 타일이 있습니다.</p>
+<p><img src="images/ko/01-start.png" alt="시작 페이지" loading="lazy" /></p>
+<h2 id="2단계--객체-검출-결과-읽기">2단계 — 객체 검출 결과 읽기 <a class="anchor" href="#2단계--객체-검출-결과-읽기" aria-hidden="true">#</a></h2>
+<ol><li>사진에 상자와 라벨(클래스 이름과 점수)이 그려집니다.</li><li>오른쪽 <strong>결과</strong> 탭에서 행을 하나 누르면 사진에서 그 객체가 강조됩니다.</li><li>아래 <strong>로그</strong> 패널에 모델 이름, 찾은 객체 수, 걸린 시간이 남습니다.</li><li>왼쪽 <strong>매개변수</strong> 탭에서 <strong>신뢰도 임계값</strong>을 0.5로 올려 보세요. 점수가 낮은 객체가 사라집니다.</li></ol>
+<p><img src="images/ko/03-detect.png" alt="객체 검출" loading="lazy" /></p>
+<p><img src="images/ko/04-results.png" alt="결과와 로그" loading="lazy" /></p>
+<h2 id="3단계--다섯-가지-작업">3단계 — 다섯 가지 작업 <a class="anchor" href="#3단계--다섯-가지-작업" aria-hidden="true">#</a></h2>
+<p>시작 페이지(<strong>시작</strong> 단추)로 돌아가 <strong>작업 예제</strong>에서 차례로 눌러 보세요. 모델과 사진이 함께 바뀝니다.</p>
+<div class="table-wrap"><table><thead><tr><th>예제</th><th>보이는 것</th></tr></thead><tbody><tr><td><strong>분할</strong></td><td>객체 모양대로 칠한 마스크</td></tr><tr><td><strong>자세</strong></td><td>사람마다 관절 17개와 뼈대</td></tr><tr><td><strong>분류</strong></td><td>사진 전체에 대한 상위 5개 클래스</td></tr><tr><td><strong>회전 상자</strong></td><td>항공 사진의 배 · 차량을 감싸는 기울어진 상자</td></tr></tbody></table></div>
+<p><img src="images/ko/05-segment.png" alt="분할" loading="lazy" /></p>
+<p><img src="images/ko/06-pose.png" alt="자세" loading="lazy" /></p>
+<p><img src="images/ko/07-classify.png" alt="분류" loading="lazy" /></p>
+<p><img src="images/ko/08-obb.png" alt="회전 상자" loading="lazy" /></p>
+<h2 id="4단계--모델-바꾸고-살펴보기">4단계 — 모델 바꾸고 살펴보기 <a class="anchor" href="#4단계--모델-바꾸고-살펴보기" aria-hidden="true">#</a></h2>
+<ol><li><strong>모델 › 모델 고르기</strong>를 열고 내장 모델 가운데 <strong>YOLO11n</strong>을 고르세요. YOLO11은 NMS가 필요한 모델이라 <strong>매개변수</strong>의 IoU 임계값이 적용됩니다.</li><li>보기 탭에서 <strong>모델 정보</strong>를 열면 입력 크기, 출력 모양, 클래스 이름, 메타데이터를 볼 수 있습니다.</li></ol>
+<p><img src="images/ko/10-models-menu.png" alt="모델 고르기" loading="lazy" /></p>
+<p><img src="images/ko/09-model.png" alt="모델 정보" loading="lazy" /></p>
+<h2 id="5단계--동영상에서-추적하고-세기">5단계 — 동영상에서 추적하고 세기 <a class="anchor" href="#5단계--동영상에서-추적하고-세기" aria-hidden="true">#</a></h2>
+<ol><li>시작 페이지의 <strong>작업 예제</strong>에서 <strong>동영상 추적</strong>을 누르세요. 예제 동영상이 재생되며 객체마다 번호가 붙습니다.</li><li>동영상 위 도구 줄에서 <strong>통과 선</strong>을 누르고 화면에 선을 그리세요. 선을 지나간 객체가 방향별로 세어집니다.</li><li><strong>세기 초기화</strong>로 숫자를 0으로 돌립니다.</li><li>다른 입력도 해 보세요. <strong>웹 주소</strong>에 IP 카메라나 동영상 주소(<code>https://…/clip.mp4</code>, <code>http://카메라/video.mjpg</code>, 데스크톱 앱에서는 <code>rtsp://카메라:554/stream1</code>도)를 넣거나, <strong>화면</strong>으로 화면이나 창 하나를 검출합니다.</li></ol>
+<p><img src="images/ko/11-video.png" alt="동영상 추적" loading="lazy" /></p>
+<h2 id="6단계--여러-장-한꺼번에">6단계 — 여러 장 한꺼번에 <a class="anchor" href="#6단계--여러-장-한꺼번에" aria-hidden="true">#</a></h2>
+<ol><li><strong>여러 장</strong> 탭을 엽니다.</li><li><strong>예제 사진</strong>을 누른 뒤 <strong>모두 실행</strong>을 누르세요.</li><li>위쪽에 사진 수, 찾은 객체 수, 평균 시간이 나옵니다. <strong>결과 내보내기</strong>로 CSV나 COCO JSON으로 저장할 수 있습니다.</li></ol>
+<p><img src="images/ko/12-batch.png" alt="여러 장" loading="lazy" /></p>
+<h2 id="7단계--데이터셋과-정확도map">7단계 — 데이터셋과 정확도(mAP) <a class="anchor" href="#7단계--데이터셋과-정확도map" aria-hidden="true">#</a></h2>
+<ol><li><strong>데이터셋</strong> 탭에서 내장 데이터셋 <strong>coco8</strong>을 고르면 정답 라벨이 그려진 사진들과 클래스별 개수가 나옵니다.</li><li><strong>이 데이터로 검증</strong>을 누르면 <strong>검증</strong> 탭으로 갑니다.</li><li><strong>검증 실행</strong>을 누르세요. 몇 초 뒤 mAP50, mAP50-95와 클래스별 결과, 혼동 행렬이 나옵니다.</li></ol>
+<p><img src="images/ko/13-dataset.png" alt="데이터셋" loading="lazy" /></p>
+<p><img src="images/ko/14-validate.png" alt="검증" loading="lazy" /></p>
+<h2 id="8단계--속도-재기와-두-모델-비교">8단계 — 속도 재기와 두 모델 비교 <a class="anchor" href="#8단계--속도-재기와-두-모델-비교" aria-hidden="true">#</a></h2>
+<ol><li><strong>속도</strong> 탭에서 모델과 백엔드를 고르고 <strong>측정 시작</strong>을 누르세요. 백엔드마다 추론 시간과 초당 프레임이 막대로 나옵니다.</li><li><strong>비교</strong> 탭에서 <strong>모델 B</strong>로 YOLO11n을 고르세요. 같은 사진에서 YOLO26n(A)과 YOLO11n(B)의 결과가 나란히 그려지고, 둘 다 찾은 객체와 한쪽만 찾은 객체가 집계됩니다.</li></ol>
+<p><img src="images/ko/15-benchmark.png" alt="속도" loading="lazy" /></p>
+<p><img src="images/ko/16-compare.png" alt="비교" loading="lazy" /></p>
+<h2 id="9단계--패키지-설치-데스크톱-앱">9단계 — 패키지 설치 (데스크톱 앱) <a class="anchor" href="#9단계--패키지-설치-데스크톱-앱" aria-hidden="true">#</a></h2>
+<p>학습과 내보내기에는 Python · PyTorch · Ultralytics가 필요합니다.</p>
+<ol><li><strong>도구 › 패키지 설치·관리…</strong>를 엽니다.</li><li><strong>PyTorch 빌드</strong>를 고릅니다. NVIDIA GPU가 있으면 CUDA, 없으면 CPU를 고르세요.</li><li><strong>모두 설치</strong>를 누르세요. 진행 상황이 각 행 아래에 나오며, 언제든 멈출 수 있습니다.</li></ol>
+<p><img src="images/ko/19-packages.png" alt="패키지" loading="lazy" /></p>
+<h2 id="10단계--학습">10단계 — 학습 <a class="anchor" href="#10단계--학습" aria-hidden="true">#</a></h2>
+<ol><li><strong>학습</strong> 탭을 엽니다.</li><li><strong>시작 모델</strong>은 YOLO26n, <strong>데이터셋</strong>은 coco8, <strong>에포크 수</strong>는 10으로 두세요.</li><li><strong>학습 시작</strong>을 누르면 에포크마다 손실과 mAP 그래프가 그려집니다.</li><li>끝나면 <strong>불러와서 시험</strong>을 눌러 학습한 모델로 사진을 돌려 보세요.</li></ol>
+<p><img src="images/ko/17-train.png" alt="학습" loading="lazy" /></p>
+<h2 id="11단계--내보내기">11단계 — 내보내기 <a class="anchor" href="#11단계--내보내기" aria-hidden="true">#</a></h2>
+<ol><li><strong>내보내기</strong> 탭에서 <strong>원본 모델</strong>로 방금 학습한 모델이나 설치한 <code>.pt</code> 모델을 고릅니다.</li><li><strong>형식</strong>으로 ONNX · TorchScript · OpenVINO · TFLite 등을 고르고 <strong>내보내기</strong>를 누르세요.</li></ol>
+<p><img src="images/ko/18-export.png" alt="내보내기" loading="lazy" /></p>
+<h2 id="다음으로">다음으로 <a class="anchor" href="#다음으로" aria-hidden="true">#</a></h2>
+<ul><li><strong>설정 › 모델</strong>에서 YOLOv8부터 YOLO26까지 다른 모델을 내려받아 비교해 보세요.</li><li><strong>설정 › 추론</strong>에서 기본 백엔드와 표시 항목을 정할 수 있습니다.</li><li>결과를 인쇄하려면 <strong>파일 › 인쇄…</strong>를 쓰세요. 이 튜토리얼과 사용 설명서도 창 위쪽의 <strong>인쇄</strong>로 뽑을 수 있습니다.</li></ul>
+<p><img src="images/ko/20-models.png" alt="설정 › 모델" loading="lazy" /></p>
+</main>
+</div>
+<footer>MyYOLOWorks v1.0.0 · © SHKWON (knix008@naver.com)</footer>
+</body>
+</html>

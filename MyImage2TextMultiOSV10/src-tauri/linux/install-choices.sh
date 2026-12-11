@@ -27,15 +27,15 @@ done
 
 script_dir=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
 if [ -z "$appimage" ]; then
-  for candidate in "$script_dir"/Image2Text-*.AppImage "$script_dir"/*.AppImage; do
+  for candidate in "$script_dir"/MyImage2Text-*.AppImage "$script_dir"/*.AppImage; do
     if [ -f "$candidate" ]; then
       appimage=$candidate
       break
     fi
   done
 fi
-if [ -z "$icon" ] && [ -f "$script_dir/image2text.png" ]; then
-  icon="$script_dir/image2text.png"
+if [ -z "$icon" ] && [ -f "$script_dir/myimage2text.png" ]; then
+  icon="$script_dir/myimage2text.png"
 fi
 if [ -z "$mode" ]; then
   if [ -n "$appimage" ]; then
@@ -97,7 +97,7 @@ ask() {
 
   picks=""
   if command -v zenity >/dev/null 2>&1 && { [ -n "${DISPLAY:-}" ] || [ -n "${WAYLAND_DISPLAY:-}" ]; }; then
-    chosen=$(as_user zenity --list --radiolist --title="Image2Text" \
+    chosen=$(as_user zenity --list --radiolist --title="MyImage2Text" \
       --text="Choose the installation language. / 설치 언어를 선택하세요." \
       --column="" --column="Language" \
       $([ "$lang_code" = "en" ] && printf 'TRUE' || printf 'FALSE') "English" \
@@ -120,13 +120,13 @@ ask() {
       desktop_label="Create a Desktop shortcut"
       menu_label="Create a Start Menu shortcut"
     fi
-    picks=$(as_user zenity --list --checklist --title="Image2Text" --text="$prompt" \
+    picks=$(as_user zenity --list --checklist --title="MyImage2Text" --text="$prompt" \
       --column="" --column="Shortcut" \
       TRUE "$desktop_label" \
       TRUE "$menu_label" \
       --height=220 --separator="|") || picks="cancel"
   elif command -v whiptail >/dev/null 2>&1 && [ -t 0 ]; then
-    chosen=$(whiptail --title "Image2Text" --radiolist "Choose the installation language. / 설치 언어를 선택하세요." 12 70 2 \
+    chosen=$(whiptail --title "MyImage2Text" --radiolist "Choose the installation language. / 설치 언어를 선택하세요." 12 70 2 \
       "en" "English" $([ "$lang_code" = "en" ] && printf 'ON' || printf 'OFF') \
       "ko" "한국어" $([ "$lang_code" = "ko" ] && printf 'ON' || printf 'OFF') \
       3>&1 1>&2 2>&3) || chosen="cancel"
@@ -142,7 +142,7 @@ ask() {
       desktop_label="Create a Desktop shortcut"
       menu_label="Create a Start Menu shortcut"
     fi
-    picks=$(whiptail --title "Image2Text" --checklist "$prompt" 12 70 2 \
+    picks=$(whiptail --title "MyImage2Text" --checklist "$prompt" 12 70 2 \
       "desktop" "$desktop_label" ON \
       "menu" "$menu_label" ON \
       3>&1 1>&2 2>&3) || picks="cancel"
@@ -174,8 +174,8 @@ write_language() {
 
 menu_file() {
   for candidate in \
-    /usr/share/applications/image2text.desktop \
-    /usr/share/applications/Image2Text.desktop \
+    /usr/share/applications/myimage2text.desktop \
+    /usr/share/applications/MyImage2Text.desktop \
     /usr/share/applications/com.image2text.desktop.desktop \
     /usr/share/applications/com.image2text.app.desktop
   do
@@ -184,7 +184,7 @@ menu_file() {
       return 0
     fi
   done
-  find /usr/share/applications -maxdepth 1 \( -name '*image2text*.desktop' -o -name '*Image2Text*.desktop' \) 2>/dev/null | head -n 1
+  find /usr/share/applications -maxdepth 1 \( -name '*myimage2text*.desktop' -o -name '*MyImage2Text*.desktop' \) 2>/dev/null | head -n 1
 }
 
 place_desktop_file() {
@@ -201,16 +201,16 @@ place_desktop_file() {
 ask
 
 if [ "$mode" = "system" ]; then
-  write_language /etc/image2text/install-language
+  write_language /etc/myimage2text/install-language
   found=$(menu_file || true)
   if [ -n "$found" ]; then
-    mkdir -p /usr/lib/image2text
-    cp "$found" /usr/lib/image2text/image2text.desktop
+    mkdir -p /usr/lib/myimage2text
+    cp "$found" /usr/lib/myimage2text/myimage2text.desktop
   fi
-  stored=/usr/lib/image2text/image2text.desktop
+  stored=/usr/lib/myimage2text/myimage2text.desktop
   if [ "$want_menu" = "1" ] && [ -f "$stored" ] && [ -z "$found" ]; then
-    cp "$stored" /usr/share/applications/Image2Text.desktop
-    found=/usr/share/applications/Image2Text.desktop
+    cp "$stored" /usr/share/applications/MyImage2Text.desktop
+    found=/usr/share/applications/MyImage2Text.desktop
   fi
   if [ "$want_menu" != "1" ] && [ -n "$found" ]; then
     rm -f "$found"
@@ -220,9 +220,9 @@ if [ "$mode" = "system" ]; then
     desk=$(desktop_dir "$home")
     if [ "$want_desktop" = "1" ]; then
       mkdir -p "$desk"
-      place_desktop_file "$stored" "$desk/Image2Text.desktop"
+      place_desktop_file "$stored" "$desk/MyImage2Text.desktop"
     else
-      rm -f "$desk/Image2Text.desktop" "$home/Desktop/Image2Text.desktop"
+      rm -f "$desk/MyImage2Text.desktop" "$home/Desktop/MyImage2Text.desktop"
     fi
   fi
   command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database /usr/share/applications >/dev/null 2>&1 || true
@@ -234,7 +234,7 @@ if [ ! -f "$appimage" ]; then
   exit 1
 fi
 if [ ! -f "$icon" ]; then
-  echo "image2text.png 아이콘을 찾지 못했습니다." >&2
+  echo "myimage2text.png 아이콘을 찾지 못했습니다." >&2
   exit 1
 fi
 
@@ -243,22 +243,22 @@ if [ -z "$home" ]; then
   echo "홈 디렉터리를 찾지 못했습니다." >&2
   exit 1
 fi
-install_dir="$home/.local/opt/image2text"
+install_dir="$home/.local/opt/myimage2text"
 icon_dir="$home/.local/share/icons/hicolor/256x256/apps"
-mkdir -p "$install_dir" "$icon_dir" "$home/.local/share/applications" "$home/.config/image2text"
-cp "$appimage" "$install_dir/Image2Text.AppImage"
-chmod 755 "$install_dir/Image2Text.AppImage"
-cp "$icon" "$icon_dir/image2text.png"
-write_language "$home/.config/image2text/install-language"
+mkdir -p "$install_dir" "$icon_dir" "$home/.local/share/applications" "$home/.config/myimage2text"
+cp "$appimage" "$install_dir/MyImage2Text.AppImage"
+chmod 755 "$install_dir/MyImage2Text.AppImage"
+cp "$icon" "$icon_dir/myimage2text.png"
+write_language "$home/.config/myimage2text/install-language"
 
-desktop_body="$home/.local/share/applications/Image2Text.desktop"
+desktop_body="$home/.local/share/applications/MyImage2Text.desktop"
 cat > "$desktop_body" <<EOF
 [Desktop Entry]
 Type=Application
-Name=Image2Text
+Name=MyImage2Text
 Comment=이미지를 텍스트로 바꿉니다
-Exec="$install_dir/Image2Text.AppImage"
-Icon=$icon_dir/image2text.png
+Exec="$install_dir/MyImage2Text.AppImage"
+Icon=$icon_dir/myimage2text.png
 Terminal=false
 Categories=Utility;
 EOF
@@ -270,21 +270,21 @@ fi
 desk=$(desktop_dir "$home")
 if [ "$want_desktop" = "1" ]; then
   mkdir -p "$desk"
-  cp "$home/.local/share/applications/Image2Text.desktop" "$desk/Image2Text.desktop" 2>/dev/null || cat > "$desk/Image2Text.desktop" <<EOF
+  cp "$home/.local/share/applications/MyImage2Text.desktop" "$desk/MyImage2Text.desktop" 2>/dev/null || cat > "$desk/MyImage2Text.desktop" <<EOF
 [Desktop Entry]
 Type=Application
-Name=Image2Text
+Name=MyImage2Text
 Comment=이미지를 텍스트로 바꿉니다
-Exec="$install_dir/Image2Text.AppImage"
-Icon=$icon_dir/image2text.png
+Exec="$install_dir/MyImage2Text.AppImage"
+Icon=$icon_dir/myimage2text.png
 Terminal=false
 Categories=Utility;
 EOF
-  chmod 644 "$desk/Image2Text.desktop"
+  chmod 644 "$desk/MyImage2Text.desktop"
 else
-  rm -f "$desk/Image2Text.desktop" "$home/Desktop/Image2Text.desktop"
+  rm -f "$desk/MyImage2Text.desktop" "$home/Desktop/MyImage2Text.desktop"
 fi
 
 command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database "$home/.local/share/applications" >/dev/null 2>&1 || true
 command -v gtk-update-icon-cache >/dev/null 2>&1 && gtk-update-icon-cache -f -t "$home/.local/share/icons/hicolor" >/dev/null 2>&1 || true
-echo "Image2Text를 설치했습니다. 언어: $lang_code"
+echo "MyImage2Text를 설치했습니다. 언어: $lang_code"

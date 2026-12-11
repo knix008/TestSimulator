@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="generator" content="MyYOLOWorks cargo xtask docs" />
+<title>MyYOLOWorks Tutorial</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #f7f8fa; --surface: #ffffff; --text: #1d2330; --muted: #5d6677; --border: #dde2ea;
+  --accent: #2f6fde; --accent-soft: #e8f0fe; --code-bg: #f1f3f7; --row-alt: #f8fafc; --shadow: 0 1px 3px rgba(20, 30, 50, .08);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #14171d; --surface: #1b1f27; --text: #e3e7ee; --muted: #9aa4b5; --border: #2e3440;
+    --accent: #6ea8ff; --accent-soft: #1f2b40; --code-bg: #242a35; --row-alt: #1f242d; --shadow: 0 1px 3px rgba(0, 0, 0, .4);
+  }
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0; background: var(--bg); color: var(--text); line-height: 1.7; font-size: 16px;
+  font-family: "Pretendard", "Segoe UI", "Malgun Gothic", "맑은 고딕", "Apple SD Gothic Neo", "Noto Sans KR", "Noto Sans CJK KR", system-ui, sans-serif;
+  word-break: keep-all; overflow-wrap: break-word;
+}
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+.topbar {
+  position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 12px; padding: 10px 24px;
+  background: var(--surface); border-bottom: 1px solid var(--border); box-shadow: var(--shadow);
+}
+.topbar .brand { font-weight: 700; color: var(--text); }
+.topbar .grow { flex: 1; }
+.topbar .lang { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--border); border-radius: 999px; padding: 2px 12px; font-size: 14px; }
+.topbar .lang .flag { width: 20px; height: 13px; border-radius: 2px; box-shadow: 0 0 0 1px var(--border); }
+.layout { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 32px; max-width: 1320px; margin: 0 auto; padding: 24px; }
+nav.toc { position: sticky; top: 64px; align-self: start; max-height: calc(100vh - 88px); overflow: auto; font-size: 14px; padding: 12px 8px 12px 0; }
+nav.toc .toc-title { font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; font-size: 12px; margin: 0 0 8px 10px; }
+nav.toc ul { list-style: none; margin: 0; padding: 0; }
+nav.toc li a { display: block; padding: 3px 10px; border-left: 2px solid transparent; color: var(--text); border-radius: 0 6px 6px 0; }
+nav.toc li a:hover { background: var(--accent-soft); text-decoration: none; }
+nav.toc li.h3 a { padding-left: 24px; color: var(--muted); font-size: 13px; }
+main { min-width: 0; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 32px 44px 48px; box-shadow: var(--shadow); }
+h1, h2, h3, h4 { line-height: 1.3; scroll-margin-top: 72px; }
+h1 { font-size: 2em; margin: 0 0 .6em; }
+h2 { font-size: 1.5em; margin: 2em 0 .6em; padding-bottom: .3em; border-bottom: 1px solid var(--border); }
+h3 { font-size: 1.2em; margin: 1.6em 0 .5em; }
+h4 { font-size: 1.05em; margin: 1.4em 0 .4em; }
+.anchor { opacity: 0; margin-left: 6px; font-weight: 400; color: var(--muted); }
+h2:hover .anchor, h3:hover .anchor { opacity: 1; }
+img { max-width: 100%; height: auto; border: 1px solid var(--border); border-radius: 8px; box-shadow: var(--shadow); display: block; margin: 12px 0; }
+.table-wrap { overflow-x: auto; margin: 14px 0; }
+table { border-collapse: collapse; width: 100%; font-size: 15px; }
+th, td { border: 1px solid var(--border); padding: 7px 11px; text-align: left; vertical-align: top; }
+th { background: var(--accent-soft); font-weight: 600; }
+tbody tr:nth-child(even) td { background: var(--row-alt); }
+code { font-family: "Cascadia Code", Consolas, "D2Coding", "Courier New", monospace; font-size: .9em; background: var(--code-bg); border-radius: 4px; padding: 1px 5px; }
+pre { background: var(--code-bg); border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; overflow-x: auto; line-height: 1.5; }
+pre code { background: none; padding: 0; font-size: 14px; }
+blockquote { margin: 14px 0; padding: 8px 16px; border-left: 4px solid var(--accent); background: var(--accent-soft); border-radius: 0 8px 8px 0; color: var(--text); }
+blockquote p { margin: 6px 0; }
+hr { border: 0; border-top: 1px solid var(--border); margin: 28px 0; }
+ul, ol { padding-left: 1.6em; }
+li { margin: 3px 0; }
+li > ul, li > ol { margin: 4px 0; }
+footer { color: var(--muted); font-size: 13px; text-align: center; padding: 24px; }
+@media (max-width: 900px) {
+  .layout { grid-template-columns: 1fr; padding: 12px; gap: 12px; }
+  nav.toc { position: static; max-height: none; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 12px; }
+  main { padding: 20px 18px 32px; border-radius: 10px; }
+  .topbar { padding: 10px 14px; }
+}
+@media print {
+  .topbar, nav.toc { display: none; }
+  .layout { display: block; padding: 0; }
+  main { border: 0; box-shadow: none; padding: 0; }
+}
+</style>
+</head>
+<body>
+<header class="topbar"><span class="brand">MyYOLOWorks <small>v1.0.0</small></span><span class="grow"></span><a class="lang" href="Tutorial.html" hreflang="ko"><svg class="flag" viewBox="-36 -24 72 48" aria-hidden="true">
+  <rect x="-36" y="-24" width="72" height="48" fill="#fff"/>
+  <g transform="rotate(-56.31)">
+    <g id="flag-kr-bars"><path id="flag-kr-bar" d="M-6-25H6M-6-22H6M-6-19H6" stroke="#000" stroke-width="2"/><use href="#flag-kr-bar" y="44"/></g>
+    <path d="M0 17v10" stroke="#fff"/>
+    <circle r="12" fill="#cd2e3a"/>
+    <path d="M0-12A6 6 0 0 0 0 0a6 6 0 0 1 0 12 12 12 0 0 1 0-24z" fill="#0047a0"/>
+  </g>
+  <g transform="rotate(-123.69)">
+    <use href="#flag-kr-bars"/>
+    <path d="M0-23.5v3M0 17v3.5M0 23.5v3" stroke="#fff"/>
+  </g>
+</svg><span>한국어</span></a></header>
+<div class="layout">
+<nav class="toc" aria-label="Contents"><p class="toc-title">Contents</p><ul><li class="h2"><a href="#step-1--first-start">Step 1 — First start</a></li><li class="h2"><a href="#step-2--reading-a-detection-result">Step 2 — Reading a detection result</a></li><li class="h2"><a href="#step-3--the-five-tasks">Step 3 — The five tasks</a></li><li class="h2"><a href="#step-4--changing-and-inspecting-the-model">Step 4 — Changing and inspecting the model</a></li><li class="h2"><a href="#step-5--tracking-and-counting-in-a-video">Step 5 — Tracking and counting in a video</a></li><li class="h2"><a href="#step-6--many-pictures-at-once">Step 6 — Many pictures at once</a></li><li class="h2"><a href="#step-7--a-dataset-and-accuracy-map">Step 7 — A dataset and accuracy (mAP)</a></li><li class="h2"><a href="#step-8--timing-and-comparing-two-models">Step 8 — Timing and comparing two models</a></li><li class="h2"><a href="#step-9--installing-packages-desktop-app">Step 9 — Installing packages (desktop app)</a></li><li class="h2"><a href="#step-10--training">Step 10 — Training</a></li><li class="h2"><a href="#step-11--export">Step 11 — Export</a></li><li class="h2"><a href="#what-next">What next</a></li></ul></nav>
+<main>
+<h1 id="myyoloworks-tutorial">MyYOLOWorks Tutorial</h1>
+<p>This tutorial takes about 30 minutes. It starts by finding objects in a picture with a built-in model, then tries all five tasks, processes a video and a batch of pictures, measures accuracy, compares two models and finally trains a model of your own. Menu and button names are written exactly as the program shows them. The <a href="UsersGuide.en.html">User&#39;s guide</a> has the details.</p>
+<blockquote><p>한국어판: <a href="Tutorial.html">튜토리얼</a></p></blockquote>
+<h2 id="step-1--first-start">Step 1 — First start <a class="anchor" href="#step-1--first-start" aria-hidden="true">#</a></h2>
+<ol><li>Start MyYOLOWorks. The <strong>Welcome to MyYOLOWorks</strong> window opens.</li><li>Press <strong>Run a demo</strong>. The built-in YOLO26n model finds the people and the bus in a bus picture.</li></ol>
+<p><img src="images/en/02-welcome.png" alt="The welcome window" loading="lazy" /></p>
+<p>If you closed the welcome window, <strong>Try it now</strong> on the start page runs the same demo. The <strong>Task demos</strong> card on the start page has a one-click demo for every task.</p>
+<p><img src="images/en/01-start.png" alt="The start page" loading="lazy" /></p>
+<h2 id="step-2--reading-a-detection-result">Step 2 — Reading a detection result <a class="anchor" href="#step-2--reading-a-detection-result" aria-hidden="true">#</a></h2>
+<ol><li>Boxes and labels (the class name and the score) are drawn on the picture.</li><li>Click a row in the <strong>Results</strong> tab on the right: the object is highlighted in the picture.</li><li>The <strong>Log</strong> panel at the bottom records the model, the number of objects and the time taken.</li><li>In the <strong>Parameters</strong> tab on the left, raise the <strong>Confidence threshold</strong> to 0.5. Objects with low scores disappear.</li></ol>
+<p><img src="images/en/03-detect.png" alt="Object detection" loading="lazy" /></p>
+<p><img src="images/en/04-results.png" alt="Results and the log" loading="lazy" /></p>
+<h2 id="step-3--the-five-tasks">Step 3 — The five tasks <a class="anchor" href="#step-3--the-five-tasks" aria-hidden="true">#</a></h2>
+<p>Go back to the start page (the <strong>Start</strong> button) and try the <strong>Task demos</strong> one after another. The model and the picture change together.</p>
+<div class="table-wrap"><table><thead><tr><th>Demo</th><th>What you see</th></tr></thead><tbody><tr><td><strong>Segmentation</strong></td><td>A mask painted in the shape of each object</td></tr><tr><td><strong>Pose</strong></td><td>17 keypoints and the skeleton of each person</td></tr><tr><td><strong>Classification</strong></td><td>The top 5 classes for the whole picture</td></tr><tr><td><strong>Oriented boxes</strong></td><td>Rotated boxes around ships and vehicles in an aerial picture</td></tr></tbody></table></div>
+<p><img src="images/en/05-segment.png" alt="Segmentation" loading="lazy" /></p>
+<p><img src="images/en/06-pose.png" alt="Pose" loading="lazy" /></p>
+<p><img src="images/en/07-classify.png" alt="Classification" loading="lazy" /></p>
+<p><img src="images/en/08-obb.png" alt="Oriented boxes" loading="lazy" /></p>
+<h2 id="step-4--changing-and-inspecting-the-model">Step 4 — Changing and inspecting the model <a class="anchor" href="#step-4--changing-and-inspecting-the-model" aria-hidden="true">#</a></h2>
+<ol><li>Open <strong>Model › Choose a model</strong> and pick <strong>YOLO11n</strong> among the built-in models. YOLO11 needs NMS, so the IoU threshold in <strong>Parameters</strong> applies.</li><li>Open the <strong>Model</strong> view tab to see the input size, the output shapes, the class names and the metadata.</li></ol>
+<p><img src="images/en/10-models-menu.png" alt="Choose a model" loading="lazy" /></p>
+<p><img src="images/en/09-model.png" alt="Model information" loading="lazy" /></p>
+<h2 id="step-5--tracking-and-counting-in-a-video">Step 5 — Tracking and counting in a video <a class="anchor" href="#step-5--tracking-and-counting-in-a-video" aria-hidden="true">#</a></h2>
+<ol><li>Press <strong>Video tracking</strong> in the <strong>Task demos</strong> on the start page. The sample video plays and each object gets a number.</li><li>In the tool row above the video, press <strong>Count line</strong> and draw a line on the video. Objects crossing it are counted per direction.</li><li><strong>Reset the counts</strong> sets the numbers back to 0.</li><li>Try the other inputs: put an IP camera or video address in <strong>Web address</strong> (<code>https://…/clip.mp4</code>, <code>http://camera/video.mjpg</code>, and in the desktop app <code>rtsp://camera:554/stream1</code> too), or detect on the whole screen or one window with <strong>Screen</strong>.</li></ol>
+<p><img src="images/en/11-video.png" alt="Video tracking" loading="lazy" /></p>
+<h2 id="step-6--many-pictures-at-once">Step 6 — Many pictures at once <a class="anchor" href="#step-6--many-pictures-at-once" aria-hidden="true">#</a></h2>
+<ol><li>Open the <strong>Batch</strong> tab.</li><li>Press <strong>Sample pictures</strong>, then <strong>Run all</strong>.</li><li>The top shows the pictures, the objects found and the mean time. <strong>Export the results</strong> saves them as CSV or COCO JSON.</li></ol>
+<p><img src="images/en/12-batch.png" alt="Batch" loading="lazy" /></p>
+<h2 id="step-7--a-dataset-and-accuracy-map">Step 7 — A dataset and accuracy (mAP) <a class="anchor" href="#step-7--a-dataset-and-accuracy-map" aria-hidden="true">#</a></h2>
+<ol><li>In the <strong>Dataset</strong> tab, choose the built-in <strong>coco8</strong> dataset: its pictures appear with the ground-truth labels and the count of each class.</li><li>Press <strong>Validate on it</strong> to go to the <strong>Validate</strong> tab.</li><li>Press <strong>Validate</strong>. After a few seconds, mAP50, mAP50-95, the per-class results and the confusion matrix appear.</li></ol>
+<p><img src="images/en/13-dataset.png" alt="Dataset" loading="lazy" /></p>
+<p><img src="images/en/14-validate.png" alt="Validation" loading="lazy" /></p>
+<h2 id="step-8--timing-and-comparing-two-models">Step 8 — Timing and comparing two models <a class="anchor" href="#step-8--timing-and-comparing-two-models" aria-hidden="true">#</a></h2>
+<ol><li>In the <strong>Benchmark</strong> tab, choose models and backends and press <strong>Start</strong>. Bars show the inference time and frames per second of each backend.</li><li>In the <strong>Compare</strong> tab, choose YOLO11n as <strong>Model B</strong>. YOLO26n (A) and YOLO11n (B) are drawn side by side on the same picture, with the objects found by both and by only one of them.</li></ol>
+<p><img src="images/en/15-benchmark.png" alt="Benchmark" loading="lazy" /></p>
+<p><img src="images/en/16-compare.png" alt="Compare" loading="lazy" /></p>
+<h2 id="step-9--installing-packages-desktop-app">Step 9 — Installing packages (desktop app) <a class="anchor" href="#step-9--installing-packages-desktop-app" aria-hidden="true">#</a></h2>
+<p>Training and export need Python, PyTorch and Ultralytics.</p>
+<ol><li>Open <strong>Tools › Install and manage packages…</strong>.</li><li>Choose the <strong>PyTorch build</strong>: CUDA if you have an NVIDIA GPU, otherwise CPU.</li><li>Press <strong>Install all</strong>. The progress appears under each row, and you can stop at any time.</li></ol>
+<p><img src="images/en/19-packages.png" alt="Packages" loading="lazy" /></p>
+<h2 id="step-10--training">Step 10 — Training <a class="anchor" href="#step-10--training" aria-hidden="true">#</a></h2>
+<ol><li>Open the <strong>Train</strong> tab.</li><li>Leave the <strong>Starting model</strong> at YOLO26n and the <strong>Dataset</strong> at coco8, and set <strong>Epochs</strong> to 10.</li><li>Press <strong>Start training</strong>. The losses and mAP are charted for every epoch.</li><li>When it is done, press <strong>Load and try</strong> to run the trained model on a picture.</li></ol>
+<p><img src="images/en/17-train.png" alt="Training" loading="lazy" /></p>
+<h2 id="step-11--export">Step 11 — Export <a class="anchor" href="#step-11--export" aria-hidden="true">#</a></h2>
+<ol><li>In the <strong>Export</strong> tab, choose the model you just trained or an installed <code>.pt</code> model as the <strong>Source model</strong>.</li><li>Choose a <strong>Format</strong> such as ONNX, TorchScript, OpenVINO or TFLite and press <strong>Export</strong>.</li></ol>
+<p><img src="images/en/18-export.png" alt="Export" loading="lazy" /></p>
+<h2 id="what-next">What next <a class="anchor" href="#what-next" aria-hidden="true">#</a></h2>
+<ul><li>Download other models from YOLOv8 to YOLO26 in <strong>Settings › Models</strong> and compare them.</li><li><strong>Settings › Inference</strong> sets the default backend and what is shown.</li><li>To print a result, use <strong>File › Print…</strong>. This tutorial and the user&#39;s guide print from the <strong>Print</strong> button at the top of their window.</li></ul>
+<p><img src="images/en/20-models.png" alt="Settings › Models" loading="lazy" /></p>
+</main>
+</div>
+<footer>MyYOLOWorks v1.0.0 · © SHKWON (knix008@naver.com)</footer>
+</body>
+</html>

@@ -1,0 +1,8 @@
+path: brain-tumor # dataset root dir
+train: images/train # train images (relative to 'path') 893 images
+val: images/val # val images (relative to 'path') 223 images
+
+names:
+  0: negative
+  1: positive
+

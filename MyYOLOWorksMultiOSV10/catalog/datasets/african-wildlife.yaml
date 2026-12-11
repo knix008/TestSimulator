@@ -1,0 +1,11 @@
+path: african-wildlife # dataset root dir
+train: images/train # train images (relative to 'path') 1052 images
+val: images/val # val images (relative to 'path') 225 images
+test: images/test # test images (relative to 'path') 227 images
+
+names:
+  0: buffalo
+  1: elephant
+  2: rhino
+  3: zebra
+

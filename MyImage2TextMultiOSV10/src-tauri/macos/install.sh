@@ -1,13 +1,13 @@
 #!/bin/bash
-# Installs Image2Text.app from the same folder (the disk image).
+# Installs MyImage2Text.app from the same folder (the disk image).
 # The user picks English or Korean, then chooses a Desktop alias and a Dock
 # shortcut. On macOS the Dock is the Start menu shortcut.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
-app="$here/Image2Text.app"
+app="$here/MyImage2Text.app"
 if [[ ! -d "$app" ]]; then
-  echo "Image2Text.app 을 이 설치 스크립트와 같은 폴더에서 찾지 못했습니다." >&2
+  echo "MyImage2Text.app 을 이 설치 스크립트와 같은 폴더에서 찾지 못했습니다." >&2
   exit 1
 fi
 
@@ -17,7 +17,7 @@ case "${LANG:-}" in
 esac
 
 language=$(osascript <<APPLESCRIPT
-set picked to choose from list {"English", "한국어"} with title "Image2Text" with prompt "Choose the installation language.
+set picked to choose from list {"English", "한국어"} with title "MyImage2Text" with prompt "Choose the installation language.
 설치 언어를 선택하세요." default items {"${default_item}"}
 if picked is false then
   return "cancel"
@@ -44,7 +44,7 @@ else
 fi
 
 picks=$(osascript <<APPLESCRIPT
-set picked to choose from list {"${desktop_label}", "${menu_label}"} with title "Image2Text" with prompt "${prompt}" default items {"${desktop_label}", "${menu_label}"} with multiple selections allowed
+set picked to choose from list {"${desktop_label}", "${menu_label}"} with title "MyImage2Text" with prompt "${prompt}" default items {"${desktop_label}", "${menu_label}"} with multiple selections allowed
 if picked is false then
   return "cancel"
 end if
@@ -62,7 +62,7 @@ if [[ "$picks" != "cancel" ]]; then
   [[ "$picks" == *"시작"* || "$picks" == *"Start"* ]] && want_menu=1
 fi
 
-dest="$HOME/Applications/Image2Text.app"
+dest="$HOME/Applications/MyImage2Text.app"
 mkdir -p "$HOME/Applications"
 rm -rf "$dest"
 cp -R "$app" "$dest"
@@ -75,10 +75,10 @@ mkdir -p "$dest/Contents/Resources"
 printf '%s\n' "$code" > "$dest/Contents/Resources/install-language.txt"
 
 if [[ "$want_desktop" == "1" ]]; then
-  rm -f "$HOME/Desktop/Image2Text" "$HOME/Desktop/Image2Text.app"
+  rm -f "$HOME/Desktop/MyImage2Text" "$HOME/Desktop/MyImage2Text.app"
   osascript -e "tell application \"Finder\" to make alias file to POSIX file \"$dest\" at POSIX file \"$HOME/Desktop\"" >/dev/null
 else
-  rm -f "$HOME/Desktop/Image2Text" "$HOME/Desktop/Image2Text.app" "$HOME/Desktop/Image2Text alias"
+  rm -f "$HOME/Desktop/MyImage2Text" "$HOME/Desktop/MyImage2Text.app" "$HOME/Desktop/MyImage2Text alias"
 fi
 
 if [[ "$want_menu" == "1" ]]; then
@@ -86,4 +86,4 @@ if [[ "$want_menu" == "1" ]]; then
   killall Dock >/dev/null 2>&1 || true
 fi
 
-echo "Image2Text를 설치했습니다. 언어: $code"
+echo "MyImage2Text를 설치했습니다. 언어: $code"

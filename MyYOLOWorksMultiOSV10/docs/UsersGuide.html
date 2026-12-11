@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="generator" content="MyYOLOWorks cargo xtask docs" />
+<title>MyYOLOWorks 사용 설명서</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #f7f8fa; --surface: #ffffff; --text: #1d2330; --muted: #5d6677; --border: #dde2ea;
+  --accent: #2f6fde; --accent-soft: #e8f0fe; --code-bg: #f1f3f7; --row-alt: #f8fafc; --shadow: 0 1px 3px rgba(20, 30, 50, .08);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #14171d; --surface: #1b1f27; --text: #e3e7ee; --muted: #9aa4b5; --border: #2e3440;
+    --accent: #6ea8ff; --accent-soft: #1f2b40; --code-bg: #242a35; --row-alt: #1f242d; --shadow: 0 1px 3px rgba(0, 0, 0, .4);
+  }
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0; background: var(--bg); color: var(--text); line-height: 1.7; font-size: 16px;
+  font-family: "Pretendard", "Segoe UI", "Malgun Gothic", "맑은 고딕", "Apple SD Gothic Neo", "Noto Sans KR", "Noto Sans CJK KR", system-ui, sans-serif;
+  word-break: keep-all; overflow-wrap: break-word;
+}
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+.topbar {
+  position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 12px; padding: 10px 24px;
+  background: var(--surface); border-bottom: 1px solid var(--border); box-shadow: var(--shadow);
+}
+.topbar .brand { font-weight: 700; color: var(--text); }
+.topbar .grow { flex: 1; }
+.topbar .lang { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--border); border-radius: 999px; padding: 2px 12px; font-size: 14px; }
+.topbar .lang .flag { width: 20px; height: 13px; border-radius: 2px; box-shadow: 0 0 0 1px var(--border); }
+.layout { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 32px; max-width: 1320px; margin: 0 auto; padding: 24px; }
+nav.toc { position: sticky; top: 64px; align-self: start; max-height: calc(100vh - 88px); overflow: auto; font-size: 14px; padding: 12px 8px 12px 0; }
+nav.toc .toc-title { font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; font-size: 12px; margin: 0 0 8px 10px; }
+nav.toc ul { list-style: none; margin: 0; padding: 0; }
+nav.toc li a { display: block; padding: 3px 10px; border-left: 2px solid transparent; color: var(--text); border-radius: 0 6px 6px 0; }
+nav.toc li a:hover { background: var(--accent-soft); text-decoration: none; }
+nav.toc li.h3 a { padding-left: 24px; color: var(--muted); font-size: 13px; }
+main { min-width: 0; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 32px 44px 48px; box-shadow: var(--shadow); }
+h1, h2, h3, h4 { line-height: 1.3; scroll-margin-top: 72px; }
+h1 { font-size: 2em; margin: 0 0 .6em; }
+h2 { font-size: 1.5em; margin: 2em 0 .6em; padding-bottom: .3em; border-bottom: 1px solid var(--border); }
+h3 { font-size: 1.2em; margin: 1.6em 0 .5em; }
+h4 { font-size: 1.05em; margin: 1.4em 0 .4em; }
+.anchor { opacity: 0; margin-left: 6px; font-weight: 400; color: var(--muted); }
+h2:hover .anchor, h3:hover .anchor { opacity: 1; }
+img { max-width: 100%; height: auto; border: 1px solid var(--border); border-radius: 8px; box-shadow: var(--shadow); display: block; margin: 12px 0; }
+.table-wrap { overflow-x: auto; margin: 14px 0; }
+table { border-collapse: collapse; width: 100%; font-size: 15px; }
+th, td { border: 1px solid var(--border); padding: 7px 11px; text-align: left; vertical-align: top; }
+th { background: var(--accent-soft); font-weight: 600; }
+tbody tr:nth-child(even) td { background: var(--row-alt); }
+code { font-family: "Cascadia Code", Consolas, "D2Coding", "Courier New", monospace; font-size: .9em; background: var(--code-bg); border-radius: 4px; padding: 1px 5px; }
+pre { background: var(--code-bg); border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; overflow-x: auto; line-height: 1.5; }
+pre code { background: none; padding: 0; font-size: 14px; }
+blockquote { margin: 14px 0; padding: 8px 16px; border-left: 4px solid var(--accent); background: var(--accent-soft); border-radius: 0 8px 8px 0; color: var(--text); }
+blockquote p { margin: 6px 0; }
+hr { border: 0; border-top: 1px solid var(--border); margin: 28px 0; }
+ul, ol { padding-left: 1.6em; }
+li { margin: 3px 0; }
+li > ul, li > ol { margin: 4px 0; }
+footer { color: var(--muted); font-size: 13px; text-align: center; padding: 24px; }
+@media (max-width: 900px) {
+  .layout { grid-template-columns: 1fr; padding: 12px; gap: 12px; }
+  nav.toc { position: static; max-height: none; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 12px; }
+  main { padding: 20px 18px 32px; border-radius: 10px; }
+  .topbar { padding: 10px 14px; }
+}
+@media print {
+  .topbar, nav.toc { display: none; }
+  .layout { display: block; padding: 0; }
+  main { border: 0; box-shadow: none; padding: 0; }
+}
+</style>
+</head>
+<body>
+<header class="topbar"><span class="brand">MyYOLOWorks <small>v1.0.0</small></span><span class="grow"></span><a class="lang" href="UsersGuide.en.html" hreflang="en"><svg class="flag" viewBox="0 0 60 30" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+  <clipPath id="flag-uk-clip"><path d="M0 0v30h60V0z"/></clipPath>
+  <clipPath id="flag-uk-diag"><path d="M30 15h30v15zv15H0zH0V0zV0h30z"/></clipPath>
+  <g clip-path="url(#flag-uk-clip)">
+    <path d="M0 0v30h60V0z" fill="#012169"/>
+    <path d="M0 0l60 30m0-30L0 30" stroke="#fff" stroke-width="6"/>
+    <path d="M0 0l60 30m0-30L0 30" clip-path="url(#flag-uk-diag)" stroke="#C8102E" stroke-width="4"/>
+    <path d="M30 0v30M0 15h60" stroke="#fff" stroke-width="10"/>
+    <path d="M30 0v30M0 15h60" stroke="#C8102E" stroke-width="6"/>
+  </g>
+</svg><span>English</span></a></header>
+<div class="layout">
+<nav class="toc" aria-label="목차"><p class="toc-title">목차</p><ul><li class="h2"><a href="#시작하기">시작하기</a></li><li class="h3"><a href="#설치">설치</a></li><li class="h3"><a href="#처음-실행">처음 실행</a></li><li class="h3"><a href="#시작-페이지">시작 페이지</a></li><li class="h3"><a href="#화면-구성">화면 구성</a></li><li class="h2"><a href="#모델">모델</a></li><li class="h3"><a href="#내장-모델과-모델-고르기">내장 모델과 모델 고르기</a></li><li class="h3"><a href="#지원하는-모델">지원하는 모델</a></li><li class="h3"><a href="#모델-정보">모델 정보</a></li><li class="h3"><a href="#추론-백엔드">추론 백엔드</a></li><li class="h2"><a href="#사진에서-찾기">사진에서 찾기</a></li><li class="h3"><a href="#사진-열기">사진 열기</a></li><li class="h3"><a href="#결과-보기">결과 보기</a></li><li class="h3"><a href="#작업별-결과">작업별 결과</a></li><li class="h3"><a href="#매개변수">매개변수</a></li><li class="h3"><a href="#결과-저장과-인쇄">결과 저장과 인쇄</a></li><li class="h2"><a href="#동영상과-카메라">동영상과 카메라</a></li><li class="h2"><a href="#여러-장-한꺼번에">여러 장 한꺼번에</a></li><li class="h2"><a href="#데이터셋">데이터셋</a></li><li class="h2"><a href="#검증-map">검증 (mAP)</a></li><li class="h2"><a href="#속도-비교">속도 비교</a></li><li class="h2"><a href="#두-모델-비교">두 모델 비교</a></li><li class="h2"><a href="#학습">학습</a></li><li class="h2"><a href="#내보내기">내보내기</a></li><li class="h2"><a href="#패키지-설치-데스크톱-앱">패키지 설치 (데스크톱 앱)</a></li><li class="h2"><a href="#모델과-데이터셋-관리">모델과 데이터셋 관리</a></li><li class="h2"><a href="#설정">설정</a></li><li class="h2"><a href="#설명서-창">설명서 창</a></li><li class="h2"><a href="#웹과-데스크톱-앱">웹과 데스크톱 앱</a></li><li class="h2"><a href="#단축키">단축키</a></li><li class="h2"><a href="#문제-해결">문제 해결</a></li></ul></nav>
+<main>
+<h1 id="myyoloworks-사용-설명서">MyYOLOWorks 사용 설명서</h1>
+<p>MyYOLOWorks는 YOLO 모델을 시험해 보는 프로그램입니다. YOLOv8 · YOLOv9 · YOLOv10 · YOLO11 · YOLO12 · YOLO26 모델로 사진 · 사진 폴더 · 동영상 · 카메라에서 <strong>객체 검출, 인스턴스 분할, 자세 추정, 분류, 회전 상자</strong>를 실행하고, 동영상에서 객체를 추적하고 세고, 데이터셋으로 정확도(mAP)를 검증하고, 백엔드와 모델의 속도를 재고, 두 모델을 나란히 비교하고, 직접 학습시키고, 다른 형식으로 내보낼 수 있습니다. Windows · macOS · Linux 데스크톱 앱과 웹 브라우저에서 같은 화면으로 동작합니다.</p>
+<p>모델은 프로그램 안에서 ONNX 형식으로 실행되므로 설치 직후 바로 쓸 수 있습니다. 학습 · 모델 내려받기 · 다른 형식으로 내보내기 · Ultralytics 방식 검증은 데스크톱 앱이 Python · PyTorch · Ultralytics를 스스로 설치해서 합니다(<strong>설정 › 패키지</strong>).</p>
+<p>이 설명서는 하는 일 순서로 정리되어 있습니다. 화면의 메뉴 · 단추 이름은 프로그램에 표시되는 이름 그대로 적었습니다(예: <strong>모델 › 모델 고르기</strong>는 &quot;모델&quot; 메뉴의 &quot;모델 고르기&quot;). 단축키는 Windows · Linux 기준이며 macOS에서는 <code>Ctrl</code> 대신 <code>Cmd</code>를 씁니다. 처음이라면 <a href="Tutorial.html">튜토리얼</a>을 먼저 따라 해 보세요.</p>
+<blockquote><p>English version: <a href="UsersGuide.en.html">User&#39;s Guide</a></p></blockquote>
+<h2 id="시작하기">시작하기 <a class="anchor" href="#시작하기" aria-hidden="true">#</a></h2>
+<h3 id="설치">설치 <a class="anchor" href="#설치" aria-hidden="true">#</a></h3>
+<div class="table-wrap"><table><thead><tr><th>환경</th><th>설치 파일</th><th>메모</th></tr></thead><tbody><tr><td>Windows</td><td><code>MyYOLOWorks-Setup-&lt;버전&gt;.exe</code></td><td>설치 언어(한국어 · English)를 고르고, 바로가기 위치를 정합니다</td></tr><tr><td>macOS</td><td><code>MyYOLOWorks-&lt;버전&gt;.dmg</code></td><td>카메라 보기를 처음 열 때 카메라 사용 허락을 묻습니다</td></tr><tr><td>Linux</td><td><code>.deb</code> · <code>.rpm</code> · <code>.AppImage</code></td><td></td></tr><tr><td>웹</td><td><code>MyYOLOWorks-Web-&lt;버전&gt;.zip</code></td><td>압축을 풀어 아무 웹 서버에나 올리면 됩니다</td></tr></tbody></table></div>
+<p>Windows 설치 프로그램은 이전에 설치한 MyYOLOWorks가 있으면 완전히 지우고 다시 설치할지 묻고, 이어서 이전 사용자 데이터(설정, 최근 파일, 설치한 패키지, 내려받은 모델 · 데이터셋, 학습 · 검증 결과, 창 위치)를 지울지 묻습니다. <strong>아니오</strong>를 고르면 데이터는 그대로 두고 환경 설정만 기본값으로 돌아갑니다.</p>
+<h3 id="처음-실행">처음 실행 <a class="anchor" href="#처음-실행" aria-hidden="true">#</a></h3>
+<p>처음 실행하면 <strong>MyYOLOWorks에 오신 것을 환영합니다</strong> 창이 뜹니다. <strong>예제 실행</strong>은 내장 모델로 객체 검출 예제를 바로 보여 주고, <strong>튜토리얼 열기</strong>는 튜토리얼 문서를 엽니다. 창 아래의 <strong>시작할 때 이 창 보이기</strong>를 끄면 다음부터는 뜨지 않으며, <strong>설정 › 시작 화면</strong>에서 다시 켤 수 있습니다.</p>
+<p><img src="images/ko/02-welcome.png" alt="환영 창" loading="lazy" /></p>
+<h3 id="시작-페이지">시작 페이지 <a class="anchor" href="#시작-페이지" aria-hidden="true">#</a></h3>
+<p>시작 페이지에는 프로그램 카드(사용 설명서 · 튜토리얼 문서 · 도움말 메뉴 · <strong>바로 해 보기</strong>)와 함께 다음 카드가 있습니다.</p>
+<div class="table-wrap"><table><thead><tr><th>카드</th><th>하는 일</th></tr></thead><tbody><tr><td><strong>바로 가기</strong></td><td>사진 · 동영상 · 카메라 · 폴더 · 데이터셋 · 모델 열기</td></tr><tr><td><strong>최근 파일</strong></td><td>최근에 연 사진 · 동영상 · 모델 · 폴더. 행 오른쪽 단추로 목록에서 지웁니다</td></tr><tr><td><strong>작업 예제</strong></td><td>검출 · 분할 · 자세 · 분류 · 회전 상자 · NMS 모델 · 동영상 추적 · 카메라 · 검증 · 속도 비교를 한 번에 실행</td></tr><tr><td><strong>YOLO 버전</strong></td><td>YOLOv8부터 YOLO26까지 여섯 버전. 누르면 그 버전의 모델 목록이 열립니다</td></tr><tr><td><strong>화면 전환 효과</strong> · <strong>움직이는 배경</strong></td><td>화면이 바뀔 때의 3D 효과와 시작 페이지 배경</td></tr></tbody></table></div>
+<p>카드는 제목 줄을 끌어 옮기고 모서리를 끌어 크기를 바꿀 수 있습니다. 어떤 카드를 보일지는 <strong>설정 › 시작 화면</strong>에서 고릅니다. 시작 페이지로 돌아가려면 메뉴 줄 왼쪽의 <strong>시작</strong> 단추나 <strong>파일 › 시작 페이지</strong>(<code>Ctrl+Shift+H</code>)를 씁니다.</p>
+<p><img src="images/ko/01-start.png" alt="시작 페이지" loading="lazy" /></p>
+<h3 id="화면-구성">화면 구성 <a class="anchor" href="#화면-구성" aria-hidden="true">#</a></h3>
+<div class="table-wrap"><table><thead><tr><th>영역</th><th>내용</th></tr></thead><tbody><tr><td>메뉴 줄</td><td><strong>파일 · 보기 · 모델 · 도구 · 도움말</strong> 메뉴. 오른쪽 끝에 왼쪽 · 오른쪽 · 아래 패널 단추</td></tr><tr><td>툴바</td><td>자주 쓰는 명령. 창이 좁아도 잘리지 않습니다</td></tr><tr><td>보기 탭</td><td><strong>사진 · 동영상 · 여러 장 · 데이터셋 · 검증 · 학습 · 속도 · 비교 · 내보내기 · 모델 정보</strong> (<code>Alt+1</code>~<code>Alt+9</code>)</td></tr><tr><td>왼쪽 패널</td><td><strong>모델</strong>(지금 모델과 고르기) · <strong>매개변수</strong>(임계값 · 표시) · <strong>클래스</strong>(찾을 클래스 고르기)</td></tr><tr><td>오른쪽 패널</td><td><strong>결과</strong>(찾은 객체 목록) · <strong>통계</strong>(클래스별 개수 · 점수 분포) · <strong>정보</strong>(사진과 시간)</td></tr><tr><td>아래 패널</td><td><strong>로그</strong>: 실행 기록. <strong>로그 복사</strong> · <strong>로그 지우기</strong></td></tr><tr><td>상태 표시줄</td><td>알림, 지금 모델, 백엔드, 진행 상황</td></tr></tbody></table></div>
+<h2 id="모델">모델 <a class="anchor" href="#모델" aria-hidden="true">#</a></h2>
+<h3 id="내장-모델과-모델-고르기">내장 모델과 모델 고르기 <a class="anchor" href="#내장-모델과-모델-고르기" aria-hidden="true">#</a></h3>
+<p>프로그램에는 YOLO26n의 다섯 작업(검출 · 분할 · 자세 · 분류 · 회전 상자) 모델과 YOLO11n 검출 모델이 들어 있습니다. <strong>모델 › 모델 고르기</strong>(또는 툴바의 모델 단추, 상태 표시줄의 모델 이름)는 내장 모델, 설치한 모델, 최근 모델 파일을 한 메뉴로 보여 줍니다.</p>
+<p><img src="images/ko/10-models-menu.png" alt="모델 고르기 메뉴" loading="lazy" /></p>
+<p><strong>모델 › 모델 파일 열기…</strong>(<code>Ctrl+M</code>)로 ONNX 파일(<code>.onnx</code>)을 직접 열 수 있습니다. 데스크톱 앱에서는 PyTorch 가중치(<code>.pt</code>)를 열면 ONNX로 바꿔서 엽니다. 웹에서는 연 모델이 브라우저 저장소에 남아 <strong>설정 › 모델</strong>의 <strong>내 모델 (이 브라우저)</strong>에서 다시 불러옵니다.</p>
+<h3 id="지원하는-모델">지원하는 모델 <a class="anchor" href="#지원하는-모델" aria-hidden="true">#</a></h3>
+<div class="table-wrap"><table><thead><tr><th>버전</th><th>작업</th><th>출력 형식</th></tr></thead><tbody><tr><td>YOLOv8</td><td>검출 · 분할 · 자세 · 분류 · 회전 상자</td><td>NMS 필요</td></tr><tr><td>YOLOv9</td><td>검출 · 분할</td><td>NMS 필요</td></tr><tr><td>YOLOv10</td><td>검출</td><td>NMS 없음(end-to-end)</td></tr><tr><td>YOLO11</td><td>검출 · 분할 · 자세 · 분류 · 회전 상자</td><td>NMS 필요</td></tr><tr><td>YOLO12</td><td>검출 · 분할 · 자세 · 분류 · 회전 상자</td><td>NMS 필요</td></tr><tr><td>YOLO26</td><td>검출 · 분할 · 자세 · 분류 · 회전 상자</td><td>NMS 없음(end-to-end)</td></tr></tbody></table></div>
+<p>프로그램은 모델 파일의 메타데이터와 출력 모양을 읽어 작업과 출력 형식을 스스로 알아냅니다. NMS가 필요한 모델에는 <strong>매개변수</strong>의 IoU 임계값으로 NMS를 하고, end-to-end 모델은 결과를 그대로 씁니다.</p>
+<h3 id="모델-정보">모델 정보 <a class="anchor" href="#모델-정보" aria-hidden="true">#</a></h3>
+<p><strong>모델 정보</strong> 보기는 지금 모델의 작업, 버전, 입력 크기, 출력 형식, 클래스 이름, 입력과 출력의 이름 · 모양 · 자료형, 연산 종류, 메타데이터를 보여 줍니다. <strong>정보 복사</strong>는 이 내용을 텍스트로 복사합니다.</p>
+<p><img src="images/ko/09-model.png" alt="모델 정보" loading="lazy" /></p>
+<h3 id="추론-백엔드">추론 백엔드 <a class="anchor" href="#추론-백엔드" aria-hidden="true">#</a></h3>
+<p><strong>모델 › 추론 백엔드</strong>에서 WebAssembly(CPU), WebGPU, WebGL, WebNN 가운데 이 컴퓨터에서 쓸 수 있는 것을 고릅니다. 고른 백엔드로 모델을 불러오지 못하면 WebAssembly로 실행하고 상태 표시줄에 <strong>다른 백엔드로 실행 중</strong>이라고 알립니다. 어느 것이 빠른지는 <strong>속도</strong> 보기로 잴 수 있습니다.</p>
+<h2 id="사진에서-찾기">사진에서 찾기 <a class="anchor" href="#사진에서-찾기" aria-hidden="true">#</a></h2>
+<h3 id="사진-열기">사진 열기 <a class="anchor" href="#사진-열기" aria-hidden="true">#</a></h3>
+<p><strong>파일 › 사진 열기…</strong>(<code>Ctrl+O</code>), 사진 끌어다 놓기, <strong>클립보드 사진 붙여넣기</strong>(<code>Ctrl+V</code>) 가운데 편한 방법으로 사진을 엽니다. <strong>열면 바로 실행</strong>이 켜져 있으면 열자마자 모델이 실행되고, 꺼져 있으면 <strong>실행</strong>(<code>F5</code>)을 누릅니다. 사진은 마우스 휠로 확대 · 축소하고 끌어서 옮깁니다(<strong>창에 맞추기</strong> <code>Ctrl+0</code>, <strong>실제 크기 (100%)</strong> <code>Ctrl+1</code>).</p>
+<p><img src="images/ko/03-detect.png" alt="객체 검출" loading="lazy" /></p>
+<h3 id="결과-보기">결과 보기 <a class="anchor" href="#결과-보기" aria-hidden="true">#</a></h3>
+<p>오른쪽 패널의 <strong>결과</strong>에는 찾은 객체가 점수 순서로 나옵니다. 행을 누르면 사진에서 그 객체가 강조되고, 사진에서 객체를 누르면 목록의 행이 골라집니다. <strong>통계</strong>는 클래스별 개수와 점수 분포를, <strong>정보</strong>는 사진 크기와 전처리 · 추론 · 후처리 시간을 보여 줍니다. 아래 <strong>로그</strong> 패널에 실행할 때마다 한 줄씩 기록이 남습니다.</p>
+<p><img src="images/ko/04-results.png" alt="결과 목록과 로그" loading="lazy" /></p>
+<h3 id="작업별-결과">작업별 결과 <a class="anchor" href="#작업별-결과" aria-hidden="true">#</a></h3>
+<div class="table-wrap"><table><thead><tr><th>작업</th><th>사진에 그리는 것</th><th>결과 목록</th></tr></thead><tbody><tr><td>검출</td><td>상자와 라벨</td><td>클래스, 점수, 상자 크기</td></tr><tr><td>분할</td><td>상자와 객체 모양 마스크</td><td>클래스, 점수, 상자 크기</td></tr><tr><td>자세</td><td>사람 상자, 관절 17개와 뼈대</td><td>보이는 관절 수</td></tr><tr><td>분류</td><td>상위 5개 클래스 막대</td><td>클래스와 확률</td></tr><tr><td>회전 상자</td><td>기울어진 상자</td><td>클래스, 점수, 각도</td></tr></tbody></table></div>
+<p><img src="images/ko/05-segment.png" alt="인스턴스 분할" loading="lazy" /></p>
+<p><img src="images/ko/06-pose.png" alt="자세 추정" loading="lazy" /></p>
+<p><img src="images/ko/07-classify.png" alt="분류" loading="lazy" /></p>
+<p><img src="images/ko/08-obb.png" alt="회전 상자" loading="lazy" /></p>
+<h3 id="매개변수">매개변수 <a class="anchor" href="#매개변수" aria-hidden="true">#</a></h3>
+<p>왼쪽 패널의 <strong>매개변수</strong>에서 결과를 조절합니다. <strong>바꾸면 바로 다시 실행</strong>이 켜져 있으면 값을 바꾸는 즉시 다시 실행합니다.</p>
+<div class="table-wrap"><table><thead><tr><th>항목</th><th>뜻</th></tr></thead><tbody><tr><td><strong>신뢰도 임계값</strong></td><td>이 점수보다 낮은 객체는 버립니다 (기본 0.25)</td></tr><tr><td><strong>IoU 임계값 (NMS)</strong></td><td>이만큼 겹치는 같은 클래스 상자는 하나만 남깁니다 (기본 0.7)</td></tr><tr><td><strong>최대 객체 수</strong></td><td>한 사진에서 남길 최대 객체 수</td></tr><tr><td><strong>클래스 무관 NMS</strong></td><td>클래스가 달라도 겹치면 하나만 남깁니다</td></tr><tr><td><strong>표시</strong></td><td>상자 · 라벨 · 점수 · 마스크 · 관절 · 뼈대 · 추적 번호 · 이동 경로를 켜고 끕니다</td></tr><tr><td><strong>선 굵기</strong> · <strong>라벨 글자 크기</strong> · <strong>마스크 불투명도</strong> · <strong>관절 표시 임계값</strong></td><td>그림 모양</td></tr></tbody></table></div>
+<p><strong>클래스</strong> 탭에서는 찾을 클래스만 골라 나머지를 숨길 수 있습니다.</p>
+<h3 id="결과-저장과-인쇄">결과 저장과 인쇄 <a class="anchor" href="#결과-저장과-인쇄" aria-hidden="true">#</a></h3>
+<p><strong>파일 › 내보내기</strong>에서 결과를 <strong>결과 사진 (PNG)</strong>, <strong>JSON (결과 전체)</strong>, <strong>CSV (표)</strong>, <strong>YOLO 라벨 (.txt)</strong>, <strong>COCO JSON</strong> 형식으로 저장합니다. <strong>결과 복사 (JSON)</strong>(<code>Ctrl+Shift+C</code>)은 클립보드로 복사합니다. <strong>파일 › 인쇄…</strong>(<code>Ctrl+P</code>)는 독립된 인쇄 창을 열어 프린터와 용지를 고르고 미리 본 뒤 인쇄합니다.</p>
+<p><img src="images/ko/24-print.png" alt="인쇄 창" loading="lazy" /></p>
+<h2 id="동영상과-카메라">동영상과 카메라 <a class="anchor" href="#동영상과-카메라" aria-hidden="true">#</a></h2>
+<p><strong>동영상</strong> 보기는 아래 입력을 받습니다. 재생하는 동안 모든 프레임(또는 처리할 수 있는 만큼)에 모델을 실행합니다.</p>
+<div class="table-wrap"><table><thead><tr><th>단추</th><th>입력</th><th>웹</th><th>데스크톱 앱</th></tr></thead><tbody><tr><td><strong>동영상 열기</strong> (<code>Ctrl+Shift+O</code>)</td><td>MP4 · WebM · MOV · MKV · M4V · OGV 파일</td><td>○</td><td>○</td></tr><tr><td></td><td>AVI · WMV · FLV · MPG · TS · M2TS · 3GP · VOB · MXF 등</td><td></td><td>○ (디코더)</td></tr><tr><td><strong>웹 주소</strong></td><td>웹의 동영상 파일 (<code>https://…/clip.mp4</code>)</td><td>○ ¹</td><td>○</td></tr><tr><td></td><td>IP 카메라의 MJPEG 스트림 (<code>http://카메라/video.mjpg</code>)</td><td>○ ¹</td><td>○</td></tr><tr><td></td><td>카메라의 정지 사진 주소 (<code>…/snapshot.jpg</code>, 계속 다시 읽음)</td><td>○ ¹</td><td>○</td></tr><tr><td></td><td>HLS (<code>….m3u8</code>) · DASH (<code>….mpd</code>) 방송</td><td>브라우저가 지원할 때</td><td>○ (디코더)</td></tr><tr><td></td><td>RTSP · RTMP · UDP · SRT · RTP 스트림 (<code>rtsp://카메라:554/stream1</code>)</td><td></td><td>○ (디코더)</td></tr><tr><td><strong>카메라</strong></td><td>컴퓨터에 연결된 카메라 (여러 대면 고름)</td><td>○</td><td>○</td></tr><tr><td><strong>화면</strong></td><td>화면 전체나 창 하나 (시스템이 무엇을 보낼지 묻습니다)</td><td>○</td><td>○</td></tr></tbody></table></div>
+<p>¹ 웹에서는 사이트나 카메라가 다른 페이지가 읽는 것을 허용해야 합니다. 데스크톱 앱은 프로그램 안의 서버를 거쳐 읽으므로 그런 제한이 없습니다.</p>
+<p><strong>디코더</strong>는 데스크톱 앱이 재생할 수 없는 형식과 스트림을 Python으로 읽어 프레임을 넘겨 줍니다. <strong>설정 › 패키지</strong>에서 Python과 Ultralytics를 설치하면 함께 준비됩니다. 웹 주소 창은 최근에 연 주소 10개를 기억해 목록으로 보여 줍니다. 주소에 <code>http://</code> 같은 앞부분이 없으면 <code>https://</code>로 엽니다.</p>
+<ul><li><strong>객체 추적 (동영상)</strong>: 프레임 사이에서 같은 객체에 같은 번호를 붙이고 이동 경로를 그립니다. 추적 임계값과 잃어버린 객체를 유지할 프레임 수는 <strong>매개변수</strong>에서 정합니다.</li><li><strong>통과 선</strong>: 화면에 선을 그리면 선을 지나간 객체를 방향별(들어옴 · 나감)로 셉니다.</li><li><strong>구역</strong>: 다각형 구역을 그리면 구역 안의 객체 수를 클래스별로 보여 줍니다.</li><li><strong>세기 초기화</strong>로 숫자를 0으로 되돌리고, <strong>지금 프레임 저장</strong>으로 지금 프레임을 사진으로 저장합니다.</li></ul>
+<p><img src="images/ko/11-video.png" alt="동영상 보기" loading="lazy" /></p>
+<h2 id="여러-장-한꺼번에">여러 장 한꺼번에 <a class="anchor" href="#여러-장-한꺼번에" aria-hidden="true">#</a></h2>
+<p><strong>여러 장</strong> 보기는 사진 여러 장이나 폴더 하나를 차례로 처리합니다. <strong>사진 추가</strong>, <strong>폴더 추가</strong>, <strong>예제 사진</strong>으로 목록을 채우고 <strong>모두 실행</strong>을 누릅니다. 사진마다 찾은 객체 수와 시간이 나오고, 위쪽에 <strong>사진</strong> · <strong>찾은 객체</strong> · <strong>평균 시간</strong> · <strong>오류</strong>가 모입니다. 사진을 누르면 사진 보기에서 엽니다. <strong>결과 내보내기</strong>로 모든 결과를 CSV · JSON · YOLO 라벨 · COCO JSON으로 저장합니다.</p>
+<p><img src="images/ko/12-batch.png" alt="여러 장" loading="lazy" /></p>
+<h2 id="데이터셋">데이터셋 <a class="anchor" href="#데이터셋" aria-hidden="true">#</a></h2>
+<p><strong>데이터셋</strong> 보기는 YOLO 형식 데이터셋(<code>data.yaml</code>과 <code>images/</code> · <code>labels/</code> 폴더, 또는 분류용 클래스 폴더)을 살펴봅니다. 프로그램에는 coco8 · coco8-seg · coco8-pose · dota8 · imagenet10이 들어 있고, 데스크톱 앱은 <strong>설정 › 데이터셋</strong>에서 coco128 · 의료 · 서명 · 야생 동물 · 균열 등 더 큰 데이터셋을 내려받습니다. <strong>폴더 열기…</strong>로 내 데이터셋을 엽니다.</p>
+<p>사진마다 정답 라벨이 그려지고, 클래스별 개수 막대가 나옵니다. <strong>이 데이터로 검증</strong>과 <strong>이 데이터로 학습</strong>은 이 데이터셋을 골라 놓은 채 해당 보기로 갑니다.</p>
+<p><img src="images/ko/13-dataset.png" alt="데이터셋" loading="lazy" /></p>
+<h2 id="검증-map">검증 (mAP) <a class="anchor" href="#검증-map" aria-hidden="true">#</a></h2>
+<p><strong>검증</strong> 보기는 지금 모델을 데이터셋에 돌려 정확도를 잽니다. 데이터셋과 나눔(train · val)을 고르고 <strong>검증 실행</strong>을 누릅니다.</p>
+<ul><li><strong>계산 방법</strong>: <strong>프로그램 안 (ONNX)</strong>은 이 프로그램이 직접 계산합니다(웹에서도 됨). <strong>Ultralytics (Python)</strong>은 데스크톱 앱에서 Ultralytics로 계산해 결과를 나란히 보여 줍니다.</li><li>결과: 정밀도(P), 재현율(R), mAP50, mAP50-95(분할은 마스크, 자세는 관절 OKS 기준 값도), 그리고 <strong>클래스별</strong>, <strong>혼동 행렬</strong>, <strong>곡선</strong>(정밀도-재현율 곡선, 신뢰도별 곡선), <strong>사진별</strong> 탭.</li><li><strong>CSV로 저장</strong>으로 클래스별 결과를 저장합니다.</li></ul>
+<p><img src="images/ko/14-validate.png" alt="검증 결과" loading="lazy" /></p>
+<h2 id="속도-비교">속도 비교 <a class="anchor" href="#속도-비교" aria-hidden="true">#</a></h2>
+<p><strong>속도</strong> 보기는 모델과 백엔드 조합마다 전처리 · 추론 · 후처리 시간(ms)과 초당 프레임을 잽니다. 모델과 백엔드를 고르고, <strong>준비 실행</strong>과 <strong>반복 횟수</strong>를 정한 뒤 <strong>측정 시작</strong>을 누릅니다. 결과는 표와 막대 그래프로 나옵니다. 이 컴퓨터에서 쓸 수 없는 백엔드는 <strong>이 컴퓨터에서 쓸 수 없음</strong>으로 표시됩니다.</p>
+<p><img src="images/ko/15-benchmark.png" alt="속도 비교" loading="lazy" /></p>
+<h2 id="두-모델-비교">두 모델 비교 <a class="anchor" href="#두-모델-비교" aria-hidden="true">#</a></h2>
+<p><strong>비교</strong> 보기는 지금 사진에 지금 모델(A)과 <strong>모델 B</strong>를 함께 돌려 나란히 그립니다. 아래에 두 모델이 찾은 객체 수, <strong>둘 다 찾음</strong> · <strong>A만 찾음</strong> · <strong>B만 찾음</strong>, <strong>평균 IoU</strong>, 각 모델의 시간이 나옵니다. 예를 들어 YOLO26n(NMS 없음)과 YOLO11n(NMS 필요)을 같은 사진에서 비교할 수 있습니다.</p>
+<p><img src="images/ko/16-compare.png" alt="두 모델 비교" loading="lazy" /></p>
+<h2 id="학습">학습 <a class="anchor" href="#학습" aria-hidden="true">#</a></h2>
+<p><strong>학습</strong> 보기는 데스크톱 앱에서 Ultralytics로 모델을 학습시킵니다. 필요한 패키지가 없으면 <strong>패키지 설치 필요</strong> 단추가 <strong>설정 › 패키지</strong>로 안내합니다.</p>
+<div class="table-wrap"><table><thead><tr><th>항목</th><th>뜻</th></tr></thead><tbody><tr><td><strong>시작 모델</strong></td><td>시작할 모델(사전 학습 가중치). <strong>처음부터 학습</strong>을 켜면 가중치 없이 구조만 씁니다</td></tr><tr><td><strong>데이터셋</strong></td><td>내장 · 설치한 데이터셋 또는 내 <code>data.yaml</code></td></tr><tr><td><strong>에포크 수</strong> · <strong>배치 크기</strong> · <strong>사진 크기</strong></td><td>학습 길이와 크기</td></tr><tr><td><strong>장치</strong></td><td>자동 · CPU · GPU</td></tr><tr><td><strong>최적화 방법</strong> · <strong>학습률</strong> · <strong>조기 종료 인내</strong></td><td>학습 방식</td></tr><tr><td><strong>모자이크 증강</strong> · <strong>좌우 뒤집기 확률</strong> · <strong>사진을 메모리에 캐시</strong> · <strong>혼합 정밀도 (AMP)</strong></td><td>증강과 속도</td></tr><tr><td><strong>끝나면 ONNX로 내보내기</strong></td><td>다 끝나면 가장 좋은 가중치를 ONNX로 바꿉니다</td></tr></tbody></table></div>
+<p><strong>학습 시작</strong>을 누르면 에포크마다 손실과 mAP가 그래프로 그려지고, 남은 시간이 나옵니다. <strong>멈추기</strong>로 언제든 멈출 수 있습니다. 끝나면 <strong>불러와서 시험</strong>으로 학습한 모델을 바로 불러오고, <strong>결과 폴더 열기</strong>로 가중치와 그래프가 있는 폴더를 엽니다.</p>
+<p><img src="images/ko/17-train.png" alt="학습" loading="lazy" /></p>
+<h2 id="내보내기">내보내기 <a class="anchor" href="#내보내기" aria-hidden="true">#</a></h2>
+<p><strong>내보내기</strong> 보기는 데스크톱 앱에서 PyTorch 모델(<code>.pt</code>)을 다른 형식으로 바꿉니다: ONNX, TorchScript, OpenVINO, TFLite, TF SavedModel, CoreML, NCNN, TensorRT. <strong>원본 모델</strong>을 목록에서 고르거나 <strong>.pt 파일 고르기…</strong>로 고르고, <strong>형식</strong>과 사진 크기, <strong>FP16 (반정밀도)</strong>, <strong>가변 입력 크기</strong>, <strong>그래프 단순화</strong>, <strong>ONNX opset</strong>, <strong>NMS 포함</strong>을 정한 뒤 <strong>내보내기</strong>를 누릅니다. ONNX로 내보낸 모델은 바로 불러올 수 있습니다.</p>
+<p><img src="images/ko/18-export.png" alt="내보내기" loading="lazy" /></p>
+<h2 id="패키지-설치-데스크톱-앱">패키지 설치 (데스크톱 앱) <a class="anchor" href="#패키지-설치-데스크톱-앱" aria-hidden="true">#</a></h2>
+<p>학습 · 내보내기 · Ultralytics 검증 · 모델 내려받기에는 Python 환경이 필요합니다. <strong>도구 › 패키지 설치·관리…</strong> 또는 <strong>설정 › 패키지</strong>에서 다음을 하나씩 또는 <strong>모두 설치</strong>로 설치합니다.</p>
+<div class="table-wrap"><table><thead><tr><th>패키지</th><th>내용</th></tr></thead><tbody><tr><td><strong>Python 3.12</strong></td><td>프로그램 전용 Python(사용자 폴더에 설치, 시스템을 바꾸지 않음)</td></tr><tr><td><strong>PyTorch</strong></td><td><strong>PyTorch 빌드</strong>에서 CPU(약 250 MB), CUDA 12.6 · 12.8(NVIDIA GPU), macOS 기본(MPS) 가운데 고릅니다. GPU가 있으면 이름이 보입니다</td></tr><tr><td><strong>Ultralytics</strong></td><td>YOLO 학습 · 검증 · 내보내기 라이브러리와 ONNX 도구</td></tr></tbody></table></div>
+<p>각 행에서 <strong>설치</strong>, <strong>다시 설치</strong>, <strong>지우기</strong>를 할 수 있고, 진행 상황과 내려받은 크기가 행 아래에 나옵니다. 설치는 언제든 멈출 수 있습니다. <strong>Python</strong>을 <strong>직접 지정</strong>으로 바꾸면 이미 있는 Python을 씁니다. <strong>필요할 때 묻지 않고 설치</strong>를 켜 두면 학습 등을 시작할 때 없는 패키지를 알아서 설치합니다.</p>
+<p><img src="images/ko/19-packages.png" alt="설정 › 패키지" loading="lazy" /></p>
+<h2 id="모델과-데이터셋-관리">모델과 데이터셋 관리 <a class="anchor" href="#모델과-데이터셋-관리" aria-hidden="true">#</a></h2>
+<p><strong>설정 › 모델</strong>은 YOLOv8부터 YOLO26까지 모든 공식 모델을 버전과 작업으로 걸러 보여 줍니다. <strong>설치</strong>는 가중치를 내려받아 ONNX로 바꾸고, <strong>.pt만 받기</strong>는 가중치만 받습니다. 설치한 모델은 <strong>불러오기</strong>, <strong>다시 설치</strong>, <strong>지우기</strong>를 할 수 있습니다. 내려받은 파일은 SHA-256으로 확인합니다. 웹에서는 내장 모델과 직접 연 모델을 보여 주고, <strong>오프라인으로 보관</strong>으로 모델과 엔진 파일을 브라우저에 저장해 인터넷 없이 씁니다.</p>
+<p><img src="images/ko/20-models.png" alt="설정 › 모델" loading="lazy" /></p>
+<p><strong>설정 › 데이터셋</strong>은 내장 데이터셋과 내려받을 수 있는 데이터셋(크기 · 사진 수 · 클래스 수)을 보여 주고 <strong>내려받기</strong>, <strong>다시 설치</strong>, <strong>지우기</strong>, <strong>폴더 열기</strong>를 합니다.</p>
+<p><img src="images/ko/21-datasets.png" alt="설정 › 데이터셋" loading="lazy" /></p>
+<h2 id="설정">설정 <a class="anchor" href="#설정" aria-hidden="true">#</a></h2>
+<p><strong>도구 › 설정…</strong>(<code>Ctrl+,</code>)의 탭:</p>
+<div class="table-wrap"><table><thead><tr><th>탭</th><th>내용</th></tr></thead><tbody><tr><td><strong>일반</strong></td><td>언어, 지우기 전에 묻기, 상태 표시줄 시계, 지난번 모델 다시 불러오기</td></tr><tr><td><strong>시작 화면</strong></td><td>시작할 때 시작 페이지 · 안내 창 표시, 카드별 표시, 최근 파일 수</td></tr><tr><td><strong>테마</strong></td><td>라이트 · 다크 테마와 사용자 정의 테마</td></tr><tr><td><strong>글꼴</strong></td><td>글꼴, 크기, 굵기, 스타일</td></tr><tr><td><strong>배경</strong></td><td>움직이는 배경, 배경 이미지와 맞춤 방식, 불투명도</td></tr><tr><td><strong>화면 전환</strong> · <strong>팝업 창</strong></td><td>3D 화면 전환 효과와 팝업 창이 열리는 효과, 속도</td></tr><tr><td><strong>추론</strong></td><td>백엔드, 바꾸면 바로 다시 실행, 클래스 무관 NMS, 표시 항목, 객체 추적</td></tr><tr><td><strong>패키지</strong> · <strong>모델</strong> · <strong>데이터셋</strong></td><td>위 장들 참고</td></tr><tr><td><strong>최근 기록</strong></td><td>최근 파일과 폴더 목록</td></tr><tr><td><strong>단축키</strong></td><td>모든 단축키</td></tr></tbody></table></div>
+<p><img src="images/ko/22-inference.png" alt="설정 › 추론" loading="lazy" /></p>
+<p><img src="images/ko/23-appearance.png" alt="설정 › 테마" loading="lazy" /></p>
+<p>언어는 툴바의 국기 단추나 <strong>언어 전환</strong>(<code>Ctrl+Shift+L</code>)으로도 바꿉니다.</p>
+<h2 id="설명서-창">설명서 창 <a class="anchor" href="#설명서-창" aria-hidden="true">#</a></h2>
+<p><strong>도움말 › 사용 설명서</strong>(<code>F1</code>)와 <strong>튜토리얼 문서</strong>는 각각 독립된 창으로 열립니다. 창 위쪽 막대에 다음이 있습니다.</p>
+<div class="table-wrap"><table><thead><tr><th>항목</th><th>하는 일</th></tr></thead><tbody><tr><td><strong>장으로 이동</strong></td><td>고른 장으로 바로 갑니다</td></tr><tr><td><strong>문서에서 찾기</strong></td><td>낱말을 찾아 강조합니다 (<code>Ctrl+F</code>, 다음 <code>Enter</code> · 이전 <code>Shift+Enter</code>)</td></tr><tr><td><strong>글자 크기</strong></td><td>70%부터 200%까지 글자를 줄이고 키웁니다 (<code>Ctrl+-</code> · <code>Ctrl++</code>). 가운데 숫자를 누르면 100%로 돌아갑니다</td></tr><tr><td>한국어 · English</td><td>문서 언어를 바꿉니다</td></tr><tr><td><strong>인쇄</strong></td><td>프로그램의 인쇄 창을 따로 엽니다 (<code>Ctrl+P</code>)</td></tr><tr><td><strong>브라우저로 열기</strong></td><td>같은 문서를 웹 브라우저에서 엽니다</td></tr></tbody></table></div>
+<p><img src="images/ko/25-guide.png" alt="설명서 창" loading="lazy" /></p>
+<p><strong>인쇄</strong>를 누르면 사진 결과 인쇄와 같은 독립된 인쇄 창이 열리고, 설명서가 용지 크기에 맞게 여러 쪽으로 나뉘어 미리 보입니다. 프린터와 매수, 용지 · 방향 · 여백, <strong>배율</strong>, 머리글 · 바닥글과 그 문구를 고른 뒤 인쇄합니다. 그림과 표는 쪽 사이에서 잘리지 않고, 제목은 뒤 내용과 같은 쪽에 놓입니다.</p>
+<p><img src="images/ko/26-guide-print.png" alt="설명서 인쇄" loading="lazy" /></p>
+<h2 id="웹과-데스크톱-앱">웹과 데스크톱 앱 <a class="anchor" href="#웹과-데스크톱-앱" aria-hidden="true">#</a></h2>
+<div class="table-wrap"><table><thead><tr><th>기능</th><th>웹</th><th>데스크톱 앱</th></tr></thead><tbody><tr><td>사진 · 폴더 · 동영상 · 카메라 · 화면, 다섯 작업, 추적 · 세기</td><td>○</td><td>○</td></tr><tr><td>웹 주소의 동영상 · MJPEG · 정지 사진</td><td>○ (허용한 사이트)</td><td>○</td></tr><tr><td>RTSP · RTMP · UDP · SRT · HLS, AVI · WMV · FLV 등</td><td></td><td>○ (디코더)</td></tr><tr><td>여러 장, 데이터셋, 검증(프로그램 안), 속도, 비교</td><td>○</td><td>○</td></tr><tr><td>내 ONNX 모델 열기</td><td>○ (브라우저에 저장)</td><td>○</td></tr><tr><td><code>.pt</code> 모델 열기, 모델 내려받기</td><td></td><td>○</td></tr><tr><td>학습, 내보내기, Ultralytics 검증</td><td></td><td>○</td></tr><tr><td>패키지 자동 설치</td><td></td><td>○</td></tr><tr><td>팝업 창</td><td>페이지 안 창</td><td>독립된 OS 창</td></tr></tbody></table></div>
+<p>데스크톱 앱은 여러 개를 함께 실행할 수 있습니다. 실행할 때마다 창이 하나씩 열립니다.</p>
+<h2 id="단축키">단축키 <a class="anchor" href="#단축키" aria-hidden="true">#</a></h2>
+<div class="table-wrap"><table><thead><tr><th>단축키</th><th>명령</th></tr></thead><tbody><tr><td><code>Ctrl+O</code></td><td>사진 열기</td></tr><tr><td><code>Ctrl+Shift+O</code></td><td>동영상 열기</td></tr><tr><td><code>Ctrl+M</code></td><td>모델 파일 열기</td></tr><tr><td><code>Ctrl+R</code></td><td>최근 파일</td></tr><tr><td><code>Ctrl+S</code></td><td>결과 사진 저장 (PNG)</td></tr><tr><td><code>Ctrl+P</code></td><td>인쇄</td></tr><tr><td><code>Ctrl+Shift+C</code></td><td>결과 복사 (JSON)</td></tr><tr><td><code>F5</code></td><td>실행</td></tr><tr><td><code>Ctrl+=</code> · <code>Ctrl++</code></td><td>확대</td></tr><tr><td><code>Ctrl+-</code></td><td>축소</td></tr><tr><td><code>Ctrl+0</code></td><td>창에 맞추기</td></tr><tr><td><code>Ctrl+1</code></td><td>실제 크기 (100%)</td></tr><tr><td><code>Ctrl+,</code></td><td>설정</td></tr><tr><td><code>Ctrl+Shift+L</code></td><td>언어 전환</td></tr><tr><td><code>Ctrl+Shift+1</code></td><td>왼쪽 패널</td></tr><tr><td><code>Ctrl+Shift+2</code></td><td>오른쪽 패널</td></tr><tr><td><code>Ctrl+J</code></td><td>로그 패널</td></tr><tr><td><code>Ctrl+Shift+H</code></td><td>시작 페이지</td></tr><tr><td><code>Ctrl+Shift+B</code></td><td>움직이는 배경 바꾸기</td></tr><tr><td><code>F1</code></td><td>사용 설명서</td></tr><tr><td><code>Alt+1</code> ~ <code>Alt+9</code></td><td>사진 · 동영상 · 여러 장 · 데이터셋 · 검증 · 학습 · 속도 · 비교 · 내보내기 보기</td></tr><tr><td><code>Ctrl+Q</code></td><td>끝내기</td></tr></tbody></table></div>
+<h2 id="문제-해결">문제 해결 <a class="anchor" href="#문제-해결" aria-hidden="true">#</a></h2>
+<div class="table-wrap"><table><thead><tr><th>증상</th><th>해결</th></tr></thead><tbody><tr><td>모델이 아무것도 찾지 못함</td><td><strong>신뢰도 임계값</strong>을 낮추고, <strong>클래스</strong> 탭에서 클래스가 꺼져 있지 않은지 봅니다</td></tr><tr><td>겹친 상자가 여러 개</td><td><strong>IoU 임계값 (NMS)</strong>을 낮춥니다(NMS가 필요한 모델)</td></tr><tr><td>느림</td><td><strong>속도</strong> 보기로 백엔드를 비교하고 빠른 것을 고릅니다. 데스크톱의 학습에는 CUDA용 PyTorch를 씁니다</td></tr><tr><td>WebGPU를 고를 수 없음</td><td>이 컴퓨터나 브라우저가 지원하지 않습니다. WebAssembly로 실행됩니다</td></tr><tr><td>학습 단추가 패키지를 요구함</td><td><strong>설정 › 패키지</strong>에서 <strong>모두 설치</strong>를 누릅니다</td></tr><tr><td>패키지 설치가 실패함</td><td>인터넷 연결을 확인하고 <strong>다시 확인</strong> 후 <strong>다시 설치</strong>를 누릅니다. 로그 패널에 자세한 내용이 남습니다</td></tr><tr><td>카메라가 보이지 않음</td><td>다른 프로그램이 카메라를 쓰고 있지 않은지, 카메라 사용을 허락했는지 확인합니다</td></tr><tr><td>웹 주소가 &quot;허용하지 않습니다&quot;라고 함</td><td>그 사이트가 다른 페이지의 읽기를 막고 있습니다. 데스크톱 앱에서 엽니다</td></tr><tr><td>RTSP 주소가 열리지 않음</td><td>주소 · 포트 · 사용자 이름과 암호(<code>rtsp://이름:암호@카메라/…</code>)를 확인합니다. 15초 안에 응답이 없으면 포기합니다</td></tr><tr><td>&quot;디코더로 읽어야 합니다&quot;</td><td><strong>설정 › 패키지</strong>에서 Python과 Ultralytics를 설치합니다</td></tr></tbody></table></div>
+</main>
+</div>
+<footer>MyYOLOWorks v1.0.0 · © SHKWON (knix008@naver.com)</footer>
+</body>
+</html>

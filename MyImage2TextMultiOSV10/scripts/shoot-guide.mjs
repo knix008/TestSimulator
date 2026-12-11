@@ -396,7 +396,7 @@ async function checkGuideTools(page, lang) {
     const { data } = await page.send('Page.captureScreenshot', { format: 'jpeg', quality: 85 });
     writeFileSync(join(process.env.SHOTS_EXTRA, `${lang}-guide-print.jpg`), Buffer.from(data, 'base64'));
   }
-  if (preview.over.length || !preview.hidden || preview.empty || !/^Image2Text (사용 설명서|User Guide)$/.test(preview.subject)) throw new Error(`guide print preview: ${JSON.stringify(preview)}`);
+  if (preview.over.length || !preview.hidden || preview.empty || !/^MyImage2Text (사용 설명서|User Guide)$/.test(preview.subject)) throw new Error(`guide print preview: ${JSON.stringify(preview)}`);
   await page.click('#print-go');
   await waitFor(() => page.eval('!document.querySelector("#print-dialog").open'), 'guide print sent');
   await page.send('Emulation.setEmulatedMedia', { media: 'print' });
@@ -421,7 +421,7 @@ async function main() {
   vite.stdout.on('data', (chunk) => { viteLog += chunk; });
   vite.stderr.on('data', (chunk) => { viteLog += chunk; });
   const base = `http://localhost:${port}/`;
-  const profile = mkdtempSync(join(os.tmpdir(), 'image2text-shots-'));
+  const profile = mkdtempSync(join(os.tmpdir(), 'myimage2text-shots-'));
   const debugPort = await freePort(9400);
   let browser;
   try {

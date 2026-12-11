@@ -1,0 +1,124 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- MyYOLOWorks app icon: a raised 3D blue tile with a picture on it and two
+       detection boxes (a person and a car), each with its label tab, and a
+       scan line across the picture. The tile sits in the exact centre
+       (112…912 both ways); the border is transparent. Lit softly from above
+       (no bright top-left corner): a thick extruded side, a top light band,
+       an inner shadow at the bottom. -->
+  <defs>
+    <!-- face: deep blue, a little lighter at the top centre, darker at the bottom -->
+    <linearGradient id="face" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3d7bff"/>
+      <stop offset="0.55" stop-color="#1f4fd6"/>
+      <stop offset="1" stop-color="#102c8c"/>
+    </linearGradient>
+    <radialGradient id="faceLight" cx="0.5" cy="0.08" r="0.75">
+      <stop offset="0" stop-color="#9cc0ff" stop-opacity="0.45"/>
+      <stop offset="1" stop-color="#9cc0ff" stop-opacity="0"/>
+    </radialGradient>
+    <!-- extruded side: the tile's thickness -->
+    <linearGradient id="side" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0d2370"/>
+      <stop offset="1" stop-color="#061340"/>
+    </linearGradient>
+    <linearGradient id="sideShine" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#000000" stop-opacity="0.25"/>
+      <stop offset="0.5" stop-color="#7fa8ff" stop-opacity="0.22"/>
+      <stop offset="1" stop-color="#000000" stop-opacity="0.3"/>
+    </linearGradient>
+    <!-- rim: a soft light top edge, dark at the bottom -->
+    <linearGradient id="bevel" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#d4e3ff" stop-opacity="0.55"/>
+      <stop offset="0.35" stop-color="#ffffff" stop-opacity="0.08"/>
+      <stop offset="1" stop-color="#050f38" stop-opacity="0.65"/>
+    </linearGradient>
+    <!-- inner shadow along the bottom of the face -->
+    <linearGradient id="innerShade" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0.6" stop-color="#050f38" stop-opacity="0"/>
+      <stop offset="1" stop-color="#050f38" stop-opacity="0.45"/>
+    </linearGradient>
+    <linearGradient id="gloss" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.22"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <!-- the picture: sky above, a street below -->
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#bfe3ff"/><stop offset="1" stop-color="#eaf6ff"/>
+    </linearGradient>
+    <linearGradient id="ground" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#7d8aa6"/><stop offset="1" stop-color="#55607a"/>
+    </linearGradient>
+    <linearGradient id="car" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffd166"/><stop offset="1" stop-color="#f4a21a"/>
+    </linearGradient>
+    <linearGradient id="scan" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#00f0c8" stop-opacity="0"/>
+      <stop offset="0.85" stop-color="#00f0c8" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#00f0c8" stop-opacity="0.9"/>
+    </linearGradient>
+    <filter id="shadow" x="-30%" y="-300%" width="160%" height="700%">
+      <feGaussianBlur stdDeviation="22"/>
+    </filter>
+    <filter id="lift" x="-20%" y="-20%" width="140%" height="150%">
+      <feDropShadow dx="0" dy="9" stdDeviation="8" flood-color="#050f38" flood-opacity="0.55"/>
+    </filter>
+    <clipPath id="faceClip"><rect x="112" y="112" width="800" height="760" rx="170"/></clipPath>
+    <clipPath id="photoClip"><rect x="190" y="200" width="644" height="600" rx="44"/></clipPath>
+  </defs>
+
+  <!-- soft shadow on the ground (inside the transparent border) -->
+  <ellipse cx="512" cy="950" rx="380" ry="34" fill="#050a30" opacity="0.5" filter="url(#shadow)"/>
+  <!-- extruded side: the tile's thickness (tile spans y 112…912, centred) -->
+  <rect x="112" y="152" width="800" height="760" rx="170" fill="url(#side)"/>
+  <rect x="112" y="152" width="800" height="760" rx="170" fill="url(#sideShine)"/>
+  <!-- face -->
+  <rect x="112" y="112" width="800" height="760" rx="170" fill="url(#face)"/>
+  <rect x="112" y="112" width="800" height="760" rx="170" fill="url(#faceLight)"/>
+  <g clip-path="url(#faceClip)">
+    <!-- the picture, lifted off the face -->
+    <g filter="url(#lift)">
+      <rect x="190" y="200" width="644" height="600" rx="44" fill="url(#sky)"/>
+    </g>
+    <g clip-path="url(#photoClip)">
+      <rect x="190" y="580" width="644" height="220" fill="url(#ground)"/>
+      <path d="M190 690h644" stroke="#ffffff" stroke-opacity="0.55" stroke-width="10" stroke-dasharray="46 34"/>
+      <!-- a building in the back -->
+      <rect x="560" y="300" width="230" height="280" rx="10" fill="#9fb4d8"/>
+      <g fill="#ffffff" opacity="0.7">
+        <rect x="590" y="330" width="44" height="44" rx="6"/><rect x="654" y="330" width="44" height="44" rx="6"/><rect x="718" y="330" width="44" height="44" rx="6"/>
+        <rect x="590" y="396" width="44" height="44" rx="6"/><rect x="654" y="396" width="44" height="44" rx="6"/><rect x="718" y="396" width="44" height="44" rx="6"/>
+      </g>
+      <!-- a person -->
+      <circle cx="330" cy="398" r="40" fill="#2b3550"/>
+      <path d="M272 470q58-40 116 0v190h-116z" fill="#2b3550"/>
+      <path d="M284 660h36v92h-36zM340 660h36v92h-36z" fill="#2b3550"/>
+      <!-- a car -->
+      <path d="M498 650l38-70h196l44 70h24v92h-326v-92z" fill="url(#car)"/>
+      <path d="M552 594h70v52h-96zM640 594h82l32 52h-114z" fill="#d6f1ff" opacity="0.9"/>
+      <circle cx="566" cy="744" r="32" fill="#1b2236"/><circle cx="730" cy="744" r="32" fill="#1b2236"/>
+      <circle cx="566" cy="744" r="12" fill="#c9d3e6"/><circle cx="730" cy="744" r="12" fill="#c9d3e6"/>
+      <!-- the scan line sweeping down -->
+      <rect x="190" y="470" width="644" height="70" fill="url(#scan)"/>
+    </g>
+    <!-- detection boxes with their label tabs -->
+    <g fill="none" stroke-width="16" stroke-linejoin="round">
+      <rect x="244" y="330" width="172" height="440" rx="10" stroke="#ff3d8b"/>
+      <rect x="480" y="556" width="318" height="230" rx="10" stroke="#00e0b8"/>
+    </g>
+    <g filter="url(#lift)">
+      <rect x="236" y="262" width="150" height="62" rx="12" fill="#ff3d8b"/>
+      <rect x="472" y="488" width="150" height="62" rx="12" fill="#00e0b8"/>
+    </g>
+    <g fill="#ffffff">
+      <rect x="258" y="284" width="68" height="18" rx="9"/><rect x="336" y="284" width="30" height="18" rx="9" opacity="0.75"/>
+    </g>
+    <g fill="#063b33">
+      <rect x="494" y="510" width="68" height="18" rx="9"/><rect x="572" y="510" width="30" height="18" rx="9" opacity="0.75"/>
+    </g>
+    <!-- a soft light band across the top (even, not a bright corner) and the inner shadow at the bottom -->
+    <path d="M112 112h800v250C700 300 324 300 112 362z" fill="url(#gloss)"/>
+    <rect x="112" y="112" width="800" height="760" fill="url(#innerShade)"/>
+  </g>
+  <!-- bevel rim: soft light top, dark bottom -->
+  <rect x="120" y="120" width="784" height="744" rx="163" fill="none" stroke="url(#bevel)" stroke-width="16"/>
+</svg>

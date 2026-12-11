@@ -495,7 +495,7 @@ const en = {
   colorTitlebar: 'Status bar',
   resetAll: 'Reset all settings',
   settingsTitle: 'Settings',
-  aboutTitle: 'About Image2Text',
+  aboutTitle: 'About MyImage2Text',
   aboutVersion: 'Version',
   aboutAuthor: 'Author',
   aboutLicense: 'License',

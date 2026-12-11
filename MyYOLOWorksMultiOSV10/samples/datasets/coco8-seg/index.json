@@ -1,0 +1,20 @@
+{
+"files": [
+"images/train/000000000009.jpg",
+"images/train/000000000025.jpg",
+"images/train/000000000030.jpg",
+"images/train/000000000034.jpg",
+"images/val/000000000036.jpg",
+"images/val/000000000042.jpg",
+"images/val/000000000049.jpg",
+"images/val/000000000061.jpg",
+"labels/train/000000000009.txt",
+"labels/train/000000000025.txt",
+"labels/train/000000000030.txt",
+"labels/train/000000000034.txt",
+"labels/val/000000000036.txt",
+"labels/val/000000000042.txt",
+"labels/val/000000000049.txt",
+"labels/val/000000000061.txt"
+]
+}
