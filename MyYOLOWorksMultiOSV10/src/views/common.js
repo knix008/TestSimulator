@@ -6,6 +6,11 @@ import { t } from '../i18n.js';
 /** A button of a view's bar: data-act names what it does. */
 export const actButton = (act, glyph, label, { tip = '', primary = false, disabled = false, pressed = null, value = '', cls = '', labeled = true } = {}) => `<button type="button" class="view-button ${primary ? 'primary' : ''} ${pressed ? 'active' : ''} ${cls}" data-act="${act}" ${value !== '' ? `data-value="${escapeHtml(String(value))}"` : ''} title="${escapeHtml(tip || label)}" aria-label="${escapeHtml(label)}" ${pressed !== null ? `aria-pressed="${Boolean(pressed)}"` : ''} ${disabled ? 'disabled' : ''}>${icon(glyph)}${labeled ? `<span>${escapeHtml(label)}</span>` : ''}</button>`;
 
+/** A button of a view's bar that opens a short list of related choices (the view's act opens it). */
+export const menuButton = (act, glyph, label, options = {}) => actButton(act, glyph, label, { ...options, cls: `${options.cls ?? ''} has-menu` })
+  .replace('<button ', '<button aria-haspopup="true" ')
+  .replace(/<\/button>$/, `${icon('chevronDown', 'icon tiny')}</button>`);
+
 /** The bar on top of a view: groups of buttons, separated. */
 export const viewBar = (groups, right = '') => `<div class="view-bar">${groups.filter(Boolean).map((g) => `<div class="view-group">${g}</div>`).join('<span class="view-sep" aria-hidden="true"></span>')}<span class="grow"></span>${right}</div>`;
 

@@ -8,6 +8,8 @@ import { getCurrentWebview, getCurrentWindow } from './platform/tauriapi.js';
 import { addRecent, loadRecent, loadRecentDirs, removeRecent, storeRecent, storeRecentDirs } from './domain/recent.js';
 import {
   ANIMATIONS, BACKEND_IDS, loadSettings, motionFactor, PANEL_MAX, PANEL_MIN, BOTTOM_MAX_SHARE, RECENT_DIRS_KEY, RECENT_KEY, STORAGE_KEY, storeSettings, VIEWS, ZOOM, zoomStep, defaultSettings,
+  FIT_ICONS,
+  FIT_MODES,
 } from './domain/settings.js';
 import { switchFlag } from './flags.js';
 import { dateTimeText, getLanguage, later, setLanguage, t, timeText } from './i18n.js';
@@ -20,13 +22,13 @@ import { AnimatedBackground } from './ui/background.js';
 import { startPageHtml } from './ui/startpage.js';
 import { startBoard } from './ui/startboard.js';
 import { captureScreen, dropCapture, playScreen, popupOptions, screenChanging, screenOptions } from './ui/transition.js';
-import { leftPanelHtml, logPanelHtml, rightPanelHtml, SHOW_TOGGLES, taskIcon } from './ui/panels.js';
+import { leftPanelHtml, logFoldedHtml, logPanelHtml, panelRailHtml, rightPanelHtml, SHOW_TOGGLES, taskIcon } from './ui/panels.js';
 import { docPrintParams } from './ui/docprint.js';
 import { availableBackends as engineBackends, runtimeThreads, YoloEngine } from './yolo/engine.js';
 import { BUNDLED_MODELS, DATASETS, datasetById, FAMILY_LABELS, formatBytes, MODELS, modelById, PYTHON_BUILDS, pythonBuildUrl, RUNTIME_PACKAGES, TORCH_VARIANTS, ULTRALYTICS_VERSION } from './yolo/catalog.js';
 import { classColor, drawLabels } from './yolo/draw.js';
 import { isImageName, isVideoName } from './yolo/dataset.js';
-import { baseName, bundledModelRef, bundledDataset, extensionOf, fileListDataset, folderDataset, readBytes, sampleImageRefs } from './yolo/source.js';
+import { baseName, bundledModelRef, bundledDataset, extensionOf, fileListDataset, folderDataset, readBytes, sampleImageRefs, sampleVideoRefs } from './yolo/source.js';
 import { resultRecord, toJson } from './yolo/formats.js';
 import { DOC_KINDS, docWindowTitle } from './domain/helpdocs.js';
 import { ImageView } from './views/image.js';
@@ -208,7 +210,7 @@ function loadInto(target, ref, name = ref.name ?? 'model.onnx') {
   });
 }
 
-async function loadModel(ref, { quiet = false } = {}) {
+async function loadModel(ref, { quiet = false, forRun = false } = {}) {
   state.loadingModel = true;
   renderLeft();
   renderToolbarState();
@@ -221,7 +223,9 @@ async function loadModel(ref, { quiet = false } = {}) {
     updateSettings({ lastModel: ref.store ?? null }, { quiet: true });
     state.current = null;
     state.history = [];
-    for (const view of Object.values(state.views)) view.modelChanged?.(model);
+    // Loaded for a run that is starting (no model yet): the views keep going. Otherwise a new model
+    // takes the old results away and waits for Run.
+    if (!forRun) for (const view of Object.values(state.views)) view.modelChanged?.(model);
     detectBackends();
     return engine;
   } catch (error) {
@@ -270,7 +274,7 @@ async function ensureModel({ quiet = false } = {}) {
   const remembered = choices.find((c) => c.key === currentModelKey());
   const choice = remembered ?? choices.find((c) => c.key === 'bundled:yolo26n');
   if (!choice) { if (!quiet) notify('info', t('notice.noModel')); return null; }
-  return loadModel(choice.ref, { quiet: true });
+  return loadModel(choice.ref, { quiet: true, forRun: true });
 }
 
 async function loadModelKey(key) {
@@ -861,6 +865,19 @@ function mountView() {
   host.dataset.view = id;
   state.view = view;
   view.mount(host);
+  fitChanged();
+  watchViewState(host);
+}
+
+// The toolbar's Run, Stop and Export follow what the view in front is doing (a batch starting, a video
+// opened): its bar is drawn again then, and the toolbar is brought up to date with it.
+const viewStateChanged = frameThrottle(() => renderToolbarState());
+function watchViewState(host) {
+  if (state.viewWatch?.host === host) return;
+  state.viewWatch?.observer.disconnect();
+  const observer = new MutationObserver(viewStateChanged);
+  observer.observe(host, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled', 'aria-pressed'] });
+  state.viewWatch = { host, observer };
 }
 
 function unmountView() {
@@ -875,6 +892,29 @@ function exportMenu(anchorEl, run, { png = true } = {}) {
   const kinds = [['json', 'jsonFile'], ['csv', 'csvFile'], ['yolo', 'labelFile'], ['coco', 'cocoFile'], ...(png ? [['png', 'exportImage']] : [])];
   const handlers = Object.fromEntries(kinds.map(([k]) => [`custom:export:${k}`, () => run(k)]));
   return showMenu(kinds.map(([k, glyph]) => ({ id: `custom:export:${k}`, label: t(`export.kind.${k}`), icon: glyph })), anchorBelow(anchorEl), 'context', { handlers, header: { icon: 'exportFile', title: t('image.export') } });
+}
+
+/** A dropdown of a view's bar: items { id, label, icon, checked?, disabled?, run } or '-'; opened under `anchorEl`. */
+function dropMenu(anchorEl, header, items) {
+  const handlers = {};
+  const shown = items.map((item) => {
+    if (item === '-') return { separator: true };
+    handlers[`custom:drop:${item.id}`] = item.run;
+    return { id: `custom:drop:${item.id}`, label: item.label, icon: item.icon, checked: item.checked, disabled: item.disabled };
+  });
+  return showMenu(shown, anchorBelow(anchorEl), 'context', { handlers, header });
+}
+
+/** Open, in the view in front: what that view works on. */
+function openHere() {
+  const view = state.showStart ? null : state.settings.view;
+  if (view === 'video') return state.views.video.act('open');
+  if (view === 'batch') return state.views.batch.act('addFiles');
+  if (view === 'validate') return state.views.validate.act('openDataset');
+  if (view === 'dataset') return run('openDataset');
+  if (view === 'model' || view === 'export') return run('openModel');
+  if (view === 'compare') return state.views.compare.act('open');
+  return run('openImage');
 }
 
 /** A choice from a short list (cameras): a menu under the pointer's last place; resolves with the id or null. */
@@ -897,6 +937,25 @@ function zoomChanged(percent) {
 }
 
 function setPictureZoom(percent) { state.view?.zoom?.(percent); }
+
+// How the picture fills its view: Picture and Compare share one choice (pictureFit), Video has its own
+// (videoFit, also on its bar). Choosing one shows the picture that way at once.
+const fitKey = () => state.view?.fitKey ?? 'pictureFit';
+const currentFit = () => state.settings[fitKey()] ?? 'contain';
+
+function setFitMode(mode) {
+  if (!FIT_MODES.includes(mode)) return;
+  updateSettings({ [fitKey()]: mode }, { quiet: true });
+  state.view?.applyFit?.();
+  fitChanged();
+}
+
+/** The fit button shows the fit in use. */
+function fitChanged() {
+  const button = root.querySelector('#toolbar [data-command="zoomFit"]');
+  if (button) button.innerHTML = icon(FIT_ICONS[currentFit()]);
+  renderToolbarState();
+}
 const viewZoom = () => state.view?.zoomPercent?.() ?? state.zoom;
 
 function setUiZoom(value) {
@@ -918,7 +977,7 @@ const resultShown = () => !state.showStart && Boolean(state.view?.hasResult?.())
 const pictureView = () => !state.showStart && ['image', 'video', 'compare'].includes(state.settings.view);
 
 const commands = {
-  openImage: { icon: 'picture', label: 'action.openImage', key: 'Ctrl+O', run: async () => { const [ref] = await pickImages({ multiple: false }); if (ref) await openPicture(ref); } },
+  openImage: { icon: 'picture', label: 'action.openImage', run: async () => { const [ref] = await pickImages({ multiple: false }); if (ref) await openPicture(ref); } },
   openVideo: { icon: 'video', label: 'action.openVideo', key: 'Ctrl+Shift+O', run: async () => { const ref = await pickVideo(); if (ref) { showView('video'); await state.views.video.openRef(ref); } } },
   openCamera: { icon: 'camera', label: 'action.openCamera', run: async () => { showView('video'); await state.views.video.chooseCamera(); } },
   openFolder: { icon: 'folderOpen', label: 'action.openFolder', run: async () => { const refs = await pickImageFolder(); if (refs.length) { showView('batch'); state.views.batch.add(refs); } } },
@@ -931,12 +990,19 @@ const commands = {
   exportCsv: { icon: 'csvFile', label: 'export.kind.csv', enabled: () => hasPicture(), run: () => state.views.image.exportAs('csv') },
   exportYolo: { icon: 'labelFile', label: 'export.kind.yolo', enabled: () => hasPicture(), run: () => state.views.image.exportAs('yolo') },
   exportCoco: { icon: 'cocoFile', label: 'export.kind.coco', enabled: () => hasPicture(), run: () => state.views.image.exportAs('coco') },
-  exportMenu: { icon: 'exportFile', label: 'action.exportMenu', enabled: () => hasPicture(), run: (context) => showMenu(menuItems(SUBMENUS.exportTo.items), context?.anchor ?? anchorFor('exportMenu'), 'context', { header: { icon: 'exportFile', title: t('submenu.exportTo') } }) },
+  // The toolbar's Open: what the view in front opens (a picture, a video, a dataset, a model), and the
+  // list of everything that can be opened beside it.
+  openHere: { icon: 'folderOpen', label: 'action.open', key: 'Ctrl+O', run: () => openHere() },
+  openMenu: { icon: 'folderOpen', label: 'action.openMenu', run: (context) => showMenu(menuItems(SUBMENUS.open.items), context?.anchor ?? anchorFor('openMenu'), 'context', { header: { icon: 'folderOpen', title: t('submenu.open') } }) },
+  openAddress: { icon: 'globe', label: 'action.openAddress', run: async () => { showView('video'); await state.views.video.act('address'); } },
+  openScreen: { icon: 'desktopApp', label: 'action.openScreen', run: async () => { showView('video'); await state.views.video.act('screen'); } },
+  // Stops what the view in front is doing: a batch, a validation, a benchmark, training, an export, a video.
+  stop: { icon: 'stop', label: 'action.stop', enabled: () => !state.showStart && Boolean(state.view?.canStop?.()), run: async () => { await state.view?.act?.('stop'); renderToolbarState(); } },
+  exportMenu: { icon: 'exportFile', label: 'action.exportMenu', enabled: () => (state.view?.exportable ? state.view.exportable() : hasPicture()), run: (context) => state.view?.exportFrom ? state.view.exportFrom(root.querySelector('#toolbar [data-command="exportMenu"]') ?? root.querySelector('#toolbar')) : showMenu(menuItems(SUBMENUS.exportTo.items), context?.anchor ?? anchorFor('exportMenu'), 'context', { header: { icon: 'exportFile', title: t('submenu.exportTo') } }) },
   print: { icon: 'print', label: 'action.print', key: 'Ctrl+P', enabled: () => hasPicture(), run: () => openPrint() },
   exit: { icon: 'exit', label: 'action.exit', key: 'Ctrl+Q', run: () => requestExit() },
   run: { icon: 'play', label: 'action.run', key: 'F5', enabled: () => !state.showStart, run: () => runCurrent() },
   clearResult: { icon: 'undo', label: 'action.clearResult', key: 'Shift+F5', enabled: () => resultShown(), run: () => { state.view?.clearResult?.(); renderToolbarState(); } },
-  autoRun: { icon: 'autoRun', label: 'action.autoRun', checked: () => state.settings.autoRun, run: () => toggle('autoRun') },
   copyResults: { icon: 'copy', label: 'action.copyResults', key: 'Ctrl+Shift+C', enabled: () => Boolean(state.current), run: async () => { const c = state.current; await copyText(toJson([resultRecord(c.name, c.result, c.geometry, c.timing, engine.name)])); notify('success', t('notice.copied')); } },
   pasteImage: { icon: 'paste', label: 'action.pasteImage', key: 'Ctrl+V', run: async () => { showView('image'); await state.views.image.pasteImage(); } },
   resetParams: { icon: 'refresh', label: 'params.reset', run: () => { const d = defaultSettings(); updateSettings({ conf: d.conf, iou: d.iou, maxDet: d.maxDet, agnostic: d.agnostic }); } },
@@ -948,6 +1014,7 @@ const commands = {
   zoomIn: { icon: 'zoomIn', label: 'action.zoomIn', key: 'Ctrl+=', enabled: () => pictureView(), run: () => setPictureZoom(zoomStep(viewZoom(), 1)) },
   zoomOut: { icon: 'zoomOut', label: 'action.zoomOut', key: 'Ctrl+-', enabled: () => pictureView(), run: () => setPictureZoom(zoomStep(viewZoom(), -1)) },
   zoomFit: { icon: 'fitPage', label: 'action.zoomFit', key: 'Ctrl+0', enabled: () => pictureView(), run: () => setPictureZoom(0) },
+  fitMenu: { icon: 'fitPage', label: 'action.fitMenu', enabled: () => pictureView(), run: (context) => showMenu(menuItems(SUBMENUS.fit.items), context?.anchor ?? anchorFor('fitMenu'), 'context', { header: { icon: 'fitPage', title: t('submenu.fit') } }) },
   zoomActual: { icon: 'zoomReset', label: 'action.zoomActual', key: 'Ctrl+1', enabled: () => pictureView(), run: () => setPictureZoom(100) },
   leftPanel: { icon: 'panelLeft', label: 'action.leftPanel', key: 'Ctrl+Shift+1', checked: () => state.settings.showLeftPanel, run: () => toggle('showLeftPanel') },
   rightPanel: { icon: 'panelRight', label: 'action.rightPanel', key: 'Ctrl+Shift+2', checked: () => state.settings.showRightPanel, run: () => toggle('showRightPanel') },
@@ -967,6 +1034,9 @@ const commands = {
   shortcuts: { icon: 'keyboard', label: 'action.shortcuts', run: () => openSettings('shortcuts') },
   about: { icon: 'info', label: 'action.about', run: () => popups.open('about', { info: state.info, runtime: state.runtime, backends: state.backends, env: pythonState().summary }) },
 };
+for (const s of sampleImageRefs()) commands[`samplePicture:${s.name}`] = { icon: 'picture', label: '', text: s.name, run: () => openPicture(s) };
+for (const s of sampleVideoRefs()) commands[`sampleVideo:${s.id}`] = { icon: 'video', label: `video.sample.${s.id}`, run: async () => { showView('video'); await state.views.video.act('sample', { dataset: { value: s.id } }); } };
+for (const mode of FIT_MODES) commands[`fit:${mode}`] = { icon: FIT_ICONS[mode], label: `fit.${mode}`, enabled: () => pictureView(), checked: () => pictureView() && currentFit() === mode, run: () => setFitMode(mode) };
 for (const id of VIEWS) commands[`view:${id}`] = { icon: VIEW_DEFS[id].icon, label: `view.${id}`, checked: () => !state.showStart && state.settings.view === id, run: () => showView(id) };
 VIEWS.forEach((id, i) => { if (i < 9) commands[`view:${id}`].key = `Alt+${i + 1}`; });
 for (const b of BACKEND_IDS) commands[`backend:${b}`] = { icon: 'chip', label: `backend.${b}`, enabled: () => !state.backends || state.backends.includes(b), checked: () => state.settings.backend === b, run: () => setBackend(b) };
@@ -979,7 +1049,8 @@ function commandEnabled(id) {
 function commandTip(id) {
   const c = commands[id];
   if (!c) return id;
-  const label = t(c.label);
+  if (c.text) return c.text;
+  const label = id === 'zoomFit' ? `${t(c.label)}: ${t(`fit.${currentFit()}`)}` : t(c.label);
   return c.key ? `${label} (${keyLabel(c.key)})` : label;
 }
 
@@ -998,7 +1069,7 @@ async function runCurrent() {
   const view = state.view;
   if (view?.act) {
     if (view instanceof ImageView || view instanceof CompareView) await view.run();
-    else if (view instanceof VideoView) await view.act(view.video.paused ? 'play' : 'pause');
+    else if (view instanceof VideoView) await (!view.detecting ? view.start() : view.act(view.video.paused ? 'play' : 'pause'));
     else if (view instanceof BatchView) await view.run();
     else if (view instanceof ValidateView) await view.run();
     else if (view instanceof BenchmarkView) await view.run();
@@ -1038,29 +1109,35 @@ const SUBMENUS = {
   exportTo: { icon: 'exportFile', items: ['saveResultImage', 'exportJson', 'exportCsv', 'exportYolo', 'exportCoco'] },
   views: { icon: 'launcher', items: VIEWS.map((id) => `view:${id}`) },
   zoom: { icon: 'zoomMenu', items: ['zoomIn', 'zoomOut', 'zoomFit', 'zoomActual'] },
+  fit: { icon: 'fitPage', items: FIT_MODES.map((mode) => `fit:${mode}`) },
+  open: { icon: 'folderOpen', items: ['openImage', 'pasteImage', 'openFolder', '-', 'openVideo', 'openAddress', 'openCamera', 'openScreen', '-', 'openDataset', 'openModel', '-', { sub: 'samplePictures' }, { sub: 'sampleVideos' }, '-', 'recent'] },
+  samplePictures: { icon: 'picture', items: sampleImageRefs().map((s) => `samplePicture:${s.name}`) },
+  sampleVideos: { icon: 'video', items: sampleVideoRefs().map((s) => `sampleVideo:${s.id}`) },
   panels: { icon: 'panelLeft', items: ['leftPanel', 'rightPanel', 'bottomPanel', 'statusBar'] },
   backend: { icon: 'chip', items: BACKEND_IDS.map((b) => `backend:${b}`) },
   appearance: { icon: 'sparkles', items: ['theme', 'themeMenu', 'language', '-', 'shuffleBackground', 'backgroundImage', 'clearBackground'] },
 };
 const sub = (key) => ({ sub: key });
 const MENUS = {
-  file: ['openImage', 'openVideo', 'openCamera', 'openFolder', 'openDataset', '-', 'recent', 'startPage', '-', sub('exportTo'), 'copyResults', 'print', '-', 'exit'],
-  view: [sub('views'), '-', 'clearResult', '-', sub('zoom'), sub('panels'), '-', sub('appearance')],
-  model: ['run', 'autoRun', '-', 'modelMenu', 'openModel', 'view:model', '-', sub('backend'), '-', 'view:compare', 'view:benchmark'],
+  file: ['openImage', 'pasteImage', 'openFolder', '-', 'openVideo', 'openAddress', 'openCamera', 'openScreen', '-', 'openDataset', 'openModel', sub('samplePictures'), sub('sampleVideos'), '-', 'recent', 'startPage', '-', sub('exportTo'), 'copyResults', 'print', '-', 'exit'],
+  view: [sub('views'), '-', 'clearResult', '-', sub('zoom'), sub('fit'), sub('panels'), '-', sub('appearance')],
+  model: ['run', 'stop', 'clearResult', '-', 'modelMenu', 'openModel', 'view:model', '-', sub('backend'), '-', 'view:compare', 'view:benchmark'],
   tools: ['view:dataset', 'view:validate', 'view:train', 'view:export', '-', 'packages', 'manageModels', 'manageDatasets', '-', 'settings'],
   help: ['userGuide', 'tutorialDoc', 'shortcuts', '-', 'settings', 'about'],
 };
 const MENU_ICONS = { file: 'file', view: 'eye', model: 'model', tools: 'tools', help: 'question' };
 
 const TOOLBAR = [
-  ['openImage', 'openVideo', 'openCamera', 'openFolder'],
+  ['openSplit'],
   ['modelSplit', 'backendMenu'],
-  ['run', 'clearResult', 'autoRun'],
-  ['zoom', 'zoomFit'],
+  ['run', 'stop', 'clearResult'],
+  ['zoom', 'fitSplit'],
   ['exportMenu', 'copyResults', 'print'],
   ['view:validate', 'view:train', 'view:benchmark'],
 ];
 const TITLE_PANEL_TOGGLES = ['leftPanel', 'bottomPanel', 'rightPanel'];
+// The title bar's panel buttons show whether the panel is there (its part filled) or folded away.
+const panelToggleIcon = (id) => `${commands[id].icon}${commands[id].checked() ? 'Shown' : 'Folded'}`;
 const TOOLBAR_RIGHT = ['themeSplit', 'language', 'settings', 'about'];
 
 function renderShell() {
@@ -1094,7 +1171,7 @@ function renderMenubar() {
   const home = `<button class="menubar-item menubar-home ${onStart ? 'current' : ''}" data-home title="${escapeHtml(t('tip.home'))}" aria-label="${escapeHtml(t('menu.home'))}" aria-pressed="${onStart}">${icon('home')}<span>${escapeHtml(t('menu.home'))}</span></button><span class="menubar-sep" aria-hidden="true"></span>`;
   const brand = `<div class="app-brand" data-window-drag title="${escapeHtml(`MyYOLOWorks v${VERSION}`)}"><img class="app-brand-icon" src="${APP_ICON}" alt="" data-window-drag /><span class="app-brand-name" data-window-drag>MyYOLOWorks</span><span class="app-brand-version" data-window-drag>v${escapeHtml(VERSION)}</span></div>`;
   const project = `<span class="app-brand-project ${modelName() ? '' : 'empty'}" data-window-drag title="${escapeHtml(modelName())}"><span class="app-brand-project-name" data-window-drag>${escapeHtml(modelName())}</span></span>`;
-  const panels = `<div class="title-panel-toggles" role="group" aria-label="${escapeHtml(t('menu.view'))}">${TITLE_PANEL_TOGGLES.map((id) => `<button class="tool-button title-toggle" data-command="${id}" title="${escapeHtml(commandTip(id))}" aria-label="${escapeHtml(t(commands[id].label))}">${icon(commands[id].icon)}</button>`).join('')}</div>`;
+  const panels = `<div class="title-panel-toggles" role="group" aria-label="${escapeHtml(t('menu.view'))}">${TITLE_PANEL_TOGGLES.map((id) => `<button class="tool-button title-toggle" data-command="${id}" title="${escapeHtml(commandTip(id))}" aria-label="${escapeHtml(t(commands[id].label))}">${icon(panelToggleIcon(id))}</button>`).join('')}</div>`;
   const button = (id, glyph, key) => `<button class="window-button ${id === 'close' ? 'close' : ''}" data-window="${id}" title="${escapeHtml(t(key))}" aria-label="${escapeHtml(t(key))}">${icon(glyph)}</button>`;
   const controls = desktop ? `<div class="window-controls">${button('minimize', 'winMinimize', 'window.minimize')}${state.maximized ? button('maximize', 'winRestore', 'window.restore') : button('maximize', 'winMaximize', 'window.maximize')}${button('close', 'winClose', 'window.close')}</div>` : '';
   menubar.innerHTML = brand + home + Object.keys(MENUS).map((name) => `
@@ -1144,6 +1221,9 @@ function renderToolbar() {
     // The model in use, by name: a click opens the list of models.
     if (id === 'modelSplit') return `<button class="tool-button tool-labeled model-button" data-command="modelMenu" title="${escapeHtml(commandTip('modelMenu'))}" aria-label="${escapeHtml(t('action.modelMenu'))}" aria-haspopup="true">${icon('model')}<span data-model-name>${escapeHtml(modelName() || t('model.none'))}</span>${icon('chevronDown', 'icon tiny')}</button>`;
     if (id === 'run') return `<button class="tool-button tool-labeled primary-tool" data-command="run" title="${escapeHtml(commandTip('run'))}" aria-label="${escapeHtml(t('action.run'))}">${icon('play')}<span>${escapeHtml(t('action.run'))}</span></button>`;
+    // The fit in use (a click shows the picture that way again) and the list of fits.
+    if (id === 'openSplit') return `<span class="split-button"><button class="tool-button tool-labeled" data-command="openHere" title="${escapeHtml(commandTip('openHere'))}" aria-label="${escapeHtml(t('action.open'))}">${icon('folderOpen')}<span>${escapeHtml(t('action.open'))}</span></button><button class="tool-button split-arrow" data-command="openMenu" title="${escapeHtml(commandTip('openMenu'))}" aria-label="${escapeHtml(t('action.openMenu'))}" aria-haspopup="true">${icon('chevronDown')}</button></span>`;
+    if (id === 'fitSplit') return `<span class="split-button">${plain('zoomFit').replace(icon('fitPage'), icon(FIT_ICONS[currentFit()]))}<button class="tool-button split-arrow" data-command="fitMenu" title="${escapeHtml(commandTip('fitMenu'))}" aria-label="${escapeHtml(t('action.fitMenu'))}" aria-haspopup="true">${icon('chevronDown')}</button></span>`;
     if (id === 'themeSplit') return `<span class="split-button">${plain('theme')}<button class="tool-button split-arrow" data-command="themeMenu" title="${escapeHtml(commandTip('themeMenu'))}" aria-label="${escapeHtml(t('action.themeChoose'))}" aria-haspopup="true">${icon('chevronDown')}</button></span>`;
     return plain(id);
   };
@@ -1164,6 +1244,10 @@ function renderToolbarState() {
     const checked = commands[id]?.checked?.();
     element.classList.toggle('active', Boolean(checked));
     if (checked !== undefined) element.setAttribute('aria-pressed', String(Boolean(checked)));
+  }
+  for (const button of root.querySelectorAll('.title-toggle[data-command]')) {
+    const glyph = panelToggleIcon(button.dataset.command);
+    if (button.dataset.glyph !== glyph) { button.dataset.glyph = glyph; button.innerHTML = icon(glyph); }
   }
   const name = root.querySelector('[data-model-name]');
   if (name) name.textContent = state.loadingModel ? t('model.loading') : modelName() || t('model.none');
@@ -1240,7 +1324,8 @@ function panelContext() {
 
 function renderLeft() {
   const panel = root.querySelector('#left-panel');
-  if (!panel || !state.settings.showLeftPanel) return;
+  if (!panel) return;
+  if (!state.settings.showLeftPanel) { panel.innerHTML = panelRailHtml('left', state.settings.leftTab); return; }
   const scroll = panel.querySelector('.panel-body')?.scrollTop ?? 0;
   const search = document.activeElement?.id === 'class-search' ? document.activeElement.selectionStart : null;
   panel.innerHTML = leftPanelHtml(panelContext());
@@ -1251,7 +1336,8 @@ function renderLeft() {
 
 function renderRight() {
   const panel = root.querySelector('#right-panel');
-  if (!panel || !state.settings.showRightPanel) return;
+  if (!panel) return;
+  if (!state.settings.showRightPanel) { panel.innerHTML = panelRailHtml('right', state.settings.rightTab); return; }
   const scroll = panel.querySelector('.panel-body')?.scrollTop ?? 0;
   panel.innerHTML = rightPanelHtml(panelContext());
   const body = panel.querySelector('.panel-body');
@@ -1260,7 +1346,8 @@ function renderRight() {
 
 function renderLog() {
   const panel = root.querySelector('#bottom-panel');
-  if (!panel || !state.settings.showBottomPanel) return;
+  if (!panel) return;
+  if (!state.settings.showBottomPanel) { panel.innerHTML = logFoldedHtml(state.log); return; }
   const list = panel.querySelector('#log-list');
   const atEnd = !list || list.scrollTop + list.clientHeight >= list.scrollHeight - 8;
   panel.innerHTML = logPanelHtml(state.log);
@@ -1744,7 +1831,7 @@ function menuItems(ids) {
     id: `submenu:${id.sub}`, label: t(`submenu.${id.sub}`), icon: SUBMENUS[id.sub].icon, submenu: true,
     disabled: !SUBMENUS[id.sub].items.some((item) => item !== '-' && commandEnabled(item)),
   } : {
-    id, label: t(commands[id].label), icon: commands[id].icon, shortcut: commands[id].key ? keyLabel(commands[id].key) : '', disabled: !commandEnabled(id), checked: commands[id].checked?.(),
+    id, label: commands[id].text ?? t(commands[id].label), icon: commands[id].icon, shortcut: commands[id].key ? keyLabel(commands[id].key) : '', disabled: !commandEnabled(id), checked: commands[id].checked?.(),
   }));
 }
 
@@ -1797,7 +1884,7 @@ function openMenubarMenu(name) {
 function contextMenu(event, kind) {
   const point = toScreen(event.clientX, event.clientY);
   const anchor = { x: point.x + 1, y: point.y + 1, flipY: point.y };
-  if (kind === 'picture') return showMenu(menuItems(['run', 'clearResult', 'autoRun', '-', 'zoomIn', 'zoomOut', 'zoomFit', 'zoomActual', '-', sub('exportTo'), 'copyResults', 'print']), anchor, 'context', { header: { icon: 'picture', title: t(`view.${state.settings.view}`) } });
+  if (kind === 'picture') return showMenu(menuItems(['run', 'clearResult', '-', 'zoomIn', 'zoomOut', 'zoomFit', 'zoomActual', sub('fit'), '-', sub('exportTo'), 'copyResults', 'print']), anchor, 'context', { header: { icon: 'picture', title: t(`view.${state.settings.view}`) } });
   if (kind === 'start') return showMenu(menuItems(['openImage', 'openVideo', 'openModel', 'recent', '-', 'shuffleBackground', 'backgroundImage', '-', 'settings', 'about']), anchor, 'context', { header: { icon: 'home', title: t('action.startPage') } });
   if (kind === 'status') return showMenu(menuItems(['statusBar', '-', 'modelMenu', 'backendMenu', '-', 'theme', 'language']), anchor, 'context', { header: { icon: 'statusBar', title: t('action.statusBar') } });
   if (kind === 'tab') return showMenu(menuItems(SUBMENUS.views.items), anchor, 'context', { header: { icon: 'launcher', title: t('submenu.views') } });
@@ -1866,7 +1953,7 @@ function bindEvents() {
     const command = target.closest('[data-command]');
     if (command && !command.disabled) {
       const id = command.dataset.command;
-      const dropdown = ['themeMenu', 'exportMenu', 'modelMenu', 'backendMenu'].includes(id);
+      const dropdown = ['themeMenu', 'exportMenu', 'modelMenu', 'backendMenu', 'fitMenu', 'openMenu'].includes(id);
       // The arrow of a dropdown that is open closes it, as the menu bar does. Opened again, the menu window
       // still on the screen was resized and moved before its new items were drawn: it flickered.
       if (dropdown && state.menuButton === id && (state.openMenu || Date.now() - state.lastMenuClose.at < 300)) {
@@ -1884,6 +1971,9 @@ function bindEvents() {
     const panelTab = target.closest('[data-panel-tab]');
     if (panelTab) {
       const [side, id] = panelTab.dataset.panelTab.split(':');
+      // A tab of a folded panel's rail unfolds the panel on that tab.
+      const shown = side === 'left' ? 'showLeftPanel' : 'showRightPanel';
+      if (!state.settings[shown]) return updateSettings({ [side === 'left' ? 'leftTab' : 'rightTab']: id, [shown]: true });
       updateSettings({ [side === 'left' ? 'leftTab' : 'rightTab']: id }, { quiet: true });
       return side === 'left' ? renderLeft() : renderRight();
     }
@@ -2106,7 +2196,7 @@ function bindEvents() {
 }
 
 const SHORTCUTS = [
-  ['o', false, 'openImage'], ['o', true, 'openVideo'], ['m', false, 'openModel'], ['r', false, 'recent'], ['s', false, 'saveResultImage'], ['p', false, 'print'],
+  ['o', false, 'openHere'], ['o', true, 'openVideo'], ['m', false, 'openModel'], ['r', false, 'recent'], ['s', false, 'saveResultImage'], ['p', false, 'print'],
   ['c', true, 'copyResults'], ['=', false, 'zoomIn'], ['+', false, 'zoomIn'], ['-', false, 'zoomOut'], ['0', false, 'zoomFit'], ['1', false, 'zoomActual'],
   [',', false, 'settings'], ['l', true, 'language'], ['!', true, 'leftPanel'], ['1', true, 'leftPanel'], ['@', true, 'rightPanel'], ['2', true, 'rightPanel'],
   ['j', false, 'bottomPanel'], ['q', false, 'exit'], ['h', true, 'startPage'], ['b', true, 'shuffleBackground'],
@@ -2232,6 +2322,7 @@ const appApi = {
   drawTopClasses,
   setCurrent,
   zoomChanged,
+  fitChanged,
   pointerAt,
   showView,
   openPicture,
@@ -2251,6 +2342,7 @@ const appApi = {
   copyText,
   openFolder,
   exportMenu,
+  dropMenu,
   chooseFrom,
   pythonState,
   ensurePython,
@@ -2345,7 +2437,7 @@ window.__myyoloworks = {
   api: appApi,
   views: () => state.views,
   debug: () => ({ openMenu: state.openMenu, showStart: state.showStart, view: state.settings.view, focus: document.activeElement?.outerHTML?.slice(0, 80) ?? null, pending: [...popups.pending.keys()] }),
-  actions: { showView, showStartPage, openPicture, loadModel, loadModelKey, startDemo, updateSettings, openSettings, setPictureZoom, showMenu, openMenubarMenu, contextMenu, withProgress, refreshEnv, ensureModel, openDataset, setBackend },
+  actions: { showView, showStartPage, openPicture, openPaths, openRecent, loadModel, loadModelKey, startDemo, updateSettings, openSettings, setPictureZoom, showMenu, openMenubarMenu, contextMenu, withProgress, refreshEnv, ensureModel, openDataset, setBackend },
   screenChange: () => ({ running: screenChanging(), shown: shownScreen }),
   catalog: { MODELS, DATASETS, BUNDLED_MODELS, pythonBuildUrl },
   animationIcon,

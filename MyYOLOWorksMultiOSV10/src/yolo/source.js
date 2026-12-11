@@ -6,7 +6,7 @@
 // Every picture becomes an ImageBitmap; every video a blob: URL (same origin, so the canvas stays readable).
 import * as native from '../platform/native.js';
 import { describeDataYaml, isImageName, labelPathOf } from './dataset.js';
-import { BUNDLED_MODELS, datasetById, SAMPLE_IMAGES } from './catalog.js';
+import { BUNDLED_MODELS, datasetById, SAMPLE_IMAGES, SAMPLE_VIDEOS } from './catalog.js';
 
 const ROOT = new URL('../../', import.meta.url);
 export const bundledUrl = (relative) => new URL(relative, ROOT).href;
@@ -74,6 +74,7 @@ export const refName = (ref) => ref.name ?? (ref.kind === 'file' ? ref.file.name
 // ───────────────────────── sample pictures and models
 
 export const sampleImageRefs = () => SAMPLE_IMAGES.map((s) => ({ kind: 'bundled', path: `samples/images/${s.file}`, name: s.file, tasks: s.tasks }));
+export const sampleVideoRefs = () => SAMPLE_VIDEOS.map((s) => ({ kind: 'bundled', path: `samples/videos/${s.file}`, name: s.file, id: s.id }));
 export const bundledModelRef = (id) => {
   const m = BUNDLED_MODELS.find((b) => b.id === id);
   return m ? { kind: 'bundled', path: `models/${m.file}`, name: m.file } : null;

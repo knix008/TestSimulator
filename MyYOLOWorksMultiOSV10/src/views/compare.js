@@ -7,7 +7,7 @@ import { drawResult } from '../yolo/draw.js';
 import { YoloEngine } from '../yolo/engine.js';
 import { iou } from '../yolo/postprocess.js';
 import { loadBitmap, refName, sampleImageRefs } from '../yolo/source.js';
-import { actButton, emptyState, metricCards, ms, viewBar } from './common.js';
+import { actButton, emptyState, menuButton, metricCards, ms, viewBar } from './common.js';
 import { PictureCanvas } from './picture.js';
 
 export class CompareView {
@@ -32,6 +32,7 @@ export class CompareView {
     host.innerHTML = `${this.barHtml()}<div class="compare-stage"><div class="compare-side"><div class="compare-head" data-head="a"></div><div class="view-stage" data-stage="a"></div></div><div class="compare-side"><div class="compare-head" data-head="b"></div><div class="view-stage" data-stage="b"></div></div></div><div class="view-foot compare-foot" data-foot></div>`;
     this.canvasA = new PictureCanvas(host.querySelector('[data-stage="a"]'), (ctx) => this.paint(ctx, this.outA), { pointer: (p) => this.app.pointerAt(p) });
     this.canvasB = new PictureCanvas(host.querySelector('[data-stage="b"]'), (ctx) => this.paint(ctx, this.outB), { pointer: (p) => this.app.pointerAt(p) });
+    this.applyFit();
     if (this.bitmap) { this.canvasA.setSize(this.bitmap.width, this.bitmap.height); this.canvasB.setSize(this.bitmap.width, this.bitmap.height); }
     this.renderHeads();
     if (this.bitmap) return;
@@ -50,11 +51,9 @@ export class CompareView {
 
   barHtml() {
     const choices = this.app.modelChoices();
-    const samples = sampleImageRefs().map((s) => actButton('sample', 'picture', s.name, { value: s.name, labeled: false, cls: 'sample-button' })).join('');
     return viewBar([
-      actButton('open', 'folderOpen', t('image.open')) + samples,
+      menuButton('samplesMenu', 'picture', t('image.samplesMenu'), { tip: t('image.samplesMenuTip') }),
       `<label class="inline-select" title="${escapeHtml(t('compare.modelBTip'))}"><span>${escapeHtml(t('compare.modelB'))}</span><select data-compare-model data-icon="model">${choices.map((c) => `<option value="${escapeHtml(c.key)}" ${c.key === this.keyB ? 'selected' : ''}>${escapeHtml(c.label)}</option>`).join('')}</select></label>`,
-      actButton('run', 'play', t('compare.run'), { primary: true, disabled: !this.bitmap }),
     ], `<span class="view-note">${escapeHtml(this.name)}</span>`);
   }
 
@@ -108,7 +107,12 @@ export class CompareView {
     this.canvasB?.setSize(this.bitmap.width, this.bitmap.height);
     const bar = this.host?.querySelector('.view-bar');
     if (bar) bar.outerHTML = this.barHtml();
-    await this.run();
+    // Opening never runs the models: the Run button does.
+    this.outA = null;
+    this.outB = null;
+    this.canvasA?.redraw();
+    this.canvasB?.redraw();
+    this.renderHeads();
   }
 
   async run() {
@@ -156,12 +160,13 @@ export class CompareView {
     if (act === 'open') { const [ref] = await this.app.pickImages({ multiple: false }); if (ref) await this.show(ref); }
     else if (act === 'sample') await this.show(sampleImageRefs().find((s) => s.name === el.dataset.value));
     else if (act === 'run') await this.run();
+    else if (act === 'samplesMenu') this.app.dropMenu(el, { icon: 'picture', title: t('image.samplesMenu') }, sampleImageRefs().map((s) => ({ id: s.name, label: s.name, icon: 'picture', checked: this.name === s.name, run: () => this.show(s) })));
   }
 
   // While the view is not shown nothing runs (that would load model B for nothing): it runs again
   // when the view is opened.
   settingsChanged(keys) {
-    const rerun = keys.some((k) => ['conf', 'iou', 'maxDet', 'agnostic'].includes(k)) && this.bitmap;
+    const rerun = keys.some((k) => ['conf', 'iou', 'maxDet', 'agnostic'].includes(k)) && this.bitmap && this.hasResult() && this.app.settings().autoRun;
     if (rerun && !this.host) { this.stale = true; this.rerun = true; }
     else if (rerun) this.run();
     else { this.canvasA?.redraw(); this.canvasB?.redraw(); }
@@ -186,4 +191,10 @@ export class CompareView {
     this.app.setCurrent(null);
   }
   drop(refs) { if (refs[0]) this.show(refs[0]); }
+
+  /** Zoom and fit act on both sides alike (Settings: pictureFit, as in Picture). */
+  zoom(percent) { this.canvasA?.setZoom(percent); this.canvasB?.setZoom(percent); }
+  zoomPercent() { return this.canvasA?.percent() ?? 100; }
+  get fitKey() { return 'pictureFit'; }
+  applyFit() { for (const c of [this.canvasA, this.canvasB]) c?.setFit(this.app.settings().pictureFit); }
 }

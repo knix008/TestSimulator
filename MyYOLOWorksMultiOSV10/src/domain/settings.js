@@ -15,6 +15,9 @@ export const FONT_STYLES = ['normal', 'italic'];
 export const FONT_SIZE = { min: 9, max: 28 };
 export const ZOOM = { min: 50, max: 200, step: 10 };
 /** Picture zoom in percent (toolbar, status bar, Ctrl+wheel); 0 = fit to the view. */
+// How a picture or a video frame fills its view (Settings: pictureFit, videoFit), with the icon each is shown with.
+export const FIT_MODES = ['contain', 'width', 'height', 'cover', 'stretch', 'actual'];
+export const FIT_ICONS = { contain: 'fitPage', width: 'fitWidth', height: 'fitHeight', cover: 'fullscreen', stretch: 'stretch', actual: 'zoomReset' };
 export const CANVAS_ZOOM = { min: 5, max: 1600, steps: [5, 10, 15, 20, 25, 33, 50, 67, 75, 100, 125, 150, 200, 300, 400, 600, 800, 1200, 1600] };
 /** Narrowest side panels that still show all of their content. */
 /** The left and right panels always have the same width (one value, either splitter changes both). */
@@ -165,6 +168,9 @@ export function defaultSettings(language = 'ko') {
     trackLow: 0.1,
     trackBuffer: 30,
     videoEveryFrame: false,
+    /** How a video fills its view: contain (all of it, proportions kept), cover, stretch, actual (100%). */
+    videoFit: 'contain',
+    pictureFit: 'contain',
     cameraId: '',
     // The web or stream addresses opened last in the Video view (newest first).
     videoAddresses: [],
@@ -313,6 +319,8 @@ export function normalizeSettings(raw = {}, language) {
     'exportHalf', 'exportDynamic', 'exportSimplify', 'exportNms']) {
     s[key] = typeof s[key] === 'boolean' ? s[key] : base[key];
   }
+  s.videoFit = FIT_MODES.includes(s.videoFit) ? s.videoFit : base.videoFit;
+  s.pictureFit = FIT_MODES.includes(s.pictureFit) ? s.pictureFit : base.pictureFit;
   s.screenTransition = TRANSITION_KINDS.includes(s.screenTransition) ? s.screenTransition : base.screenTransition;
   s.screenTransitionMs = clamp(s.screenTransitionMs, SCREEN_MS.min, SCREEN_MS.max, base.screenTransitionMs);
   s.screenTransitionEase = TRANSITION_EASES.includes(s.screenTransitionEase) ? s.screenTransitionEase : base.screenTransitionEase;

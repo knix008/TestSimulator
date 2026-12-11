@@ -88,7 +88,7 @@ export const STEPS = [
     await app.main.eval(`(document.querySelector('#view-host [data-act="clear"]')?.click(), 1)`);
     await app.main.click('#view-host [data-act="addSamples"]');
     await sleep(400);
-    await app.main.click('#view-host [data-act="run"]');
+    await app.main.click('#toolbar [data-command="run"]');
     await app.main.waitFor(`document.querySelectorAll('#view-host .batch-item.done').length >= 3`, { timeout: 120000 });
     await sleep(600);
     return 'main';
@@ -103,21 +103,21 @@ export const STEPS = [
   { id: 'validate', async run(app) {
     await demo(app, 'detect');
     await view(app, 'validate');
-    await app.main.click('#view-host [data-act="run"]');
-    await app.main.waitFor(`!document.querySelector('#view-host [data-act="stop"]') && document.querySelectorAll('#view-host .metric-card').length > 0`, { timeout: 180000 });
+    await app.main.click('#toolbar [data-command="run"]');
+    await app.main.waitFor(`!document.querySelector('#toolbar [data-command="stop"]:not([disabled])') && document.querySelectorAll('#view-host .metric-card').length > 0`, { timeout: 180000 });
     await sleep(800);
     return 'main';
   } },
   { id: 'benchmark', async run(app) {
     await view(app, 'benchmark');
-    await app.main.click('#view-host [data-act="run"]');
-    await app.main.waitFor(`!document.querySelector('#view-host [data-act="stop"]') && Boolean(document.querySelector('#view-host .data-table tbody tr'))`, { timeout: 240000 });
+    await app.main.click('#toolbar [data-command="run"]');
+    await app.main.waitFor(`!document.querySelector('#toolbar [data-command="stop"]:not([disabled])') && Boolean(document.querySelector('#view-host .data-table tbody tr'))`, { timeout: 240000 });
     await sleep(800);
     return 'main';
   } },
   { id: 'compare', async run(app) {
     await view(app, 'compare');
-    await app.main.click('#view-host [data-act="run"]');
+    await app.main.click('#toolbar [data-command="run"]');
     await app.main.waitFor(`!window.__myyoloworks.state.busy && document.querySelectorAll('#view-host .compare-stage canvas').length >= 2`, { timeout: 120000 });
     await sleep(1500);
     return 'main';

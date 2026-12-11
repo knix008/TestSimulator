@@ -29,7 +29,6 @@ export class ExportView {
     const s = this.app.settings();
     const fromFile = Boolean(s.exportSource);
     const bar = viewBar([
-      this.running ? actButton('stop', 'stop', t('export.stop'), { primary: true }) : actButton('run', 'play', t('export.run'), { primary: true }),
       actButton('chooseFile', 'folderOpen', t('export.chooseFile'), { disabled: this.running }),
     ], `<span class="view-note">${escapeHtml(this.status)}</span>`);
     const source = fromFile
@@ -87,4 +86,7 @@ export class ExportView {
   settingsChanged(keys) { if (keys.includes('exportSource')) this.render(); }
   modelChanged() {}
   pythonChanged() { if (!this.running) this.render(); }
+
+  /** Run and Stop are on the toolbar. */
+  canStop() { return this.running; }
 }

@@ -222,7 +222,12 @@ export const PANEL_CHECK = `(() => {
     if (!visible(viewTab) || !visible(tab)) continue;
     if (Math.abs(box(viewTab).height - box(tab).height) > 0.5) out.push(panel.id + ': its tabs are ' + box(tab).height + 'px high, the view tabs ' + box(viewTab).height + 'px');
     if (Math.abs(box(viewBar).height - box(bar).height) > 0.5) out.push(panel.id + ': its tab bar is ' + box(bar).height + 'px high, the view tab bar ' + box(viewBar).height + 'px');
-    if (Math.abs(box(viewBar).bottom - box(bar).bottom) > 0.5) out.push(panel.id + ': its tab bar ends ' + (box(bar).bottom - box(viewBar).bottom).toFixed(1) + 'px off the view tab bar');
+    // A panel with a title bar: the title bar lines up with the view tab bar, the tabs right below it.
+    const title = panel.querySelector(':scope > .panel-title-bar');
+    const level = title && visible(title) ? title : bar;
+    if (Math.abs(box(viewBar).height - box(level).height) > 0.5) out.push(panel.id + ': its title bar is ' + box(level).height + 'px high, the view tab bar ' + box(viewBar).height + 'px');
+    if (Math.abs(box(viewBar).bottom - box(level).bottom) > 0.5) out.push(panel.id + ': its ' + (title ? 'title bar' : 'tab bar') + ' ends ' + (box(level).bottom - box(viewBar).bottom).toFixed(1) + 'px off the view tab bar');
+    if (title && Math.abs(box(title).bottom - box(bar).top) > 0.5) out.push(panel.id + ': its tabs are not right below its title bar');
   }
   const head = document.querySelector('#bottom-panel .bottom-head');
   if (visible(head)) {

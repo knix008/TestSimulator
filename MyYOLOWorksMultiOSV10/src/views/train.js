@@ -102,7 +102,6 @@ export class TrainView {
     if (!this.app.desktop) { this.host.innerHTML = `<div class="view-scroll">${desktopOnly(t('view.train'))}</div>`; return; }
     const env = this.app.pythonState();
     const bar = viewBar([
-      this.running ? actButton('stop', 'stop', t('train.stop'), { primary: true }) : actButton('start', 'play', t('train.start'), { primary: true, tip: t('train.startTip') }),
       actButton('packages', 'package', env.ready ? t('train.envReady') : t('train.envMissing'), { tip: t('train.envTip'), cls: env.ready ? '' : 'warn' }),
       actButton('reset', 'refresh', t('train.resetForm'), { disabled: this.running, labeled: false }),
     ], `<span class="view-note">${escapeHtml(env.summary ?? '')}</span>`);
@@ -175,4 +174,7 @@ export class TrainView {
   settingsChanged(keys) { if (keys.some((k) => k.startsWith('train'))) { /* the form already shows the value */ } }
   modelChanged() {}
   pythonChanged() { if (!this.running) this.render(); }
+
+  /** Start (Run) and Stop are on the toolbar. */
+  canStop() { return this.running; }
 }

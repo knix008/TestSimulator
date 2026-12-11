@@ -7,12 +7,13 @@ import { escapeHtml } from '../ui/dom.js';
 import { later, t } from '../i18n.js';
 import { drawResult } from '../yolo/draw.js';
 import { LineCounter, Tracker, zoneCounts } from '../yolo/tracker.js';
-import { readBlob, refName } from '../yolo/source.js';
+import { readBlob, refName, sampleVideoRefs } from '../yolo/source.js';
 import { mediaUrl } from '../platform/native.js';
 import { PLAYABLE_VIDEO } from '../yolo/dataset.js';
 import { FeedError, FrameFeed } from '../yolo/feed.js';
-import { actButton, emptyState, viewBar } from './common.js';
+import { actButton, emptyState, menuButton, viewBar } from './common.js';
 import { PictureCanvas } from './picture.js';
+
 
 export class VideoView {
   constructor(app) {
@@ -32,6 +33,8 @@ export class VideoView {
     this.kind = '';
     this.name = '';
     this.output = null;
+    /** The model runs on the frames only after Run (opening a source shows it, nothing more). */
+    this.detecting = false;
     this.tracks = [];
     this.tracker = new Tracker();
     this.line = null;
@@ -44,8 +47,15 @@ export class VideoView {
     this.times = [];
     this.fps = 0;
     this.cameras = [];
-    this.video.addEventListener('loadedmetadata', () => { this.canvas?.setSize(this.video.videoWidth, this.video.videoHeight); this.refreshBar(); });
+    this.video.addEventListener('loadedmetadata', () => { this.fitCanvas(); this.refreshBar(); });
+    // A stream that changes its frame size (a camera, a feed) is fitted again at its new size.
+    this.video.addEventListener('resize', () => { if (this.canvas && (this.canvas.width !== this.video.videoWidth || this.canvas.height !== this.video.videoHeight)) this.fitCanvas(); });
     this.video.addEventListener('ended', () => this.refreshBar());
+    // Opened (not run, not playing), the video still shows where it stands: its first frame, or the frame a
+    // seek or a step lands on. The frame loop stops while paused, and its one drawing may come before the
+    // frame is decoded (a file streamed from the disk): drawn again when the frame is there.
+    const still = () => { if (this.canvas && this.video.paused && this.video.videoWidth) this.canvas.draw(); };
+    for (const type of ['loadeddata', 'canplay', 'seeked']) this.video.addEventListener(type, still);
   }
 
   mount(host) {
@@ -57,7 +67,7 @@ export class VideoView {
       pointer: (p) => this.app.pointerAt(p),
       toolDone: (kind, points) => this.toolDone(kind, points),
     });
-    if (this.video.videoWidth) this.canvas.setSize(this.video.videoWidth, this.video.videoHeight);
+    this.fitCanvas();
     this.renderEmpty();
     this.renderFoot();
     if (this.hasSource() && !this.video.paused) this.loop();
@@ -71,23 +81,41 @@ export class VideoView {
     this.host = null;
   }
 
+  /** The frame's size and the chosen way of showing it (Settings: videoFit). */
+  fitCanvas() {
+    if (!this.canvas) return;
+    this.canvas.setFit(this.app.settings().videoFit);
+    if (this.video.videoWidth) this.canvas.setSize(this.video.videoWidth, this.video.videoHeight);
+  }
+
+  /** The toolbar's fit button: the frame shown the chosen way again, the bar's list showing it. */
+  get fitKey() { return 'videoFit'; }
+  applyFit() {
+    this.fitCanvas();
+    const select = this.host?.querySelector('[data-video-fit]');
+    if (select) select.value = this.app.settings().videoFit;
+  }
+
+  change(target) {
+    if (!('videoFit' in target.dataset)) return false;
+    this.app.update({ videoFit: target.value }, { quiet: true });
+    this.fitCanvas();
+    this.app.fitChanged?.();
+    return true;
+  }
+
   hasSource() { return Boolean(this.url || this.streamedUrl || this.stream || this.remote); }
 
   barHtml() {
     const playing = this.hasSource() && !this.video.paused;
     const s = this.app.settings();
+    // Opening (file, address, camera, screen), Run, Stop, Before the run and the fit are on the toolbar;
+    // the bar keeps the player and the counting.
     return viewBar([
-      actButton('open', 'folderOpen', t('video.open'), { tip: t('video.openTip') })
-        + actButton('address', 'globe', t('video.address'), { tip: t('video.addressTip'), pressed: this.kind === 'address' })
-        + actButton('camera', 'camera', t('video.camera'), { tip: t('video.cameraTip'), pressed: this.kind === 'camera' })
-        + actButton('screen', 'desktopApp', t('video.screen'), { tip: t('video.screenTip'), pressed: this.kind === 'screen' }),
-      actButton(playing ? 'pause' : 'play', playing ? 'pause' : 'play', playing ? t('video.pause') : t('video.play'), { primary: !playing, disabled: !this.hasSource() })
-        + actButton('step', 'stepForward', t('video.step'), { disabled: !this.hasSource() || playing, labeled: false })
-        + actButton('stop', 'stop', t('video.stop'), { disabled: !this.hasSource(), labeled: false }),
+      actButton(playing ? 'pause' : 'play', playing ? 'pause' : 'play', playing ? t('video.pause') : t('video.play'), { disabled: !this.hasSource(), labeled: false })
+        + actButton('step', 'stepForward', t('video.step'), { disabled: !this.hasSource() || playing, labeled: false }),
       actButton('tracking', 'tracks', t('video.tracking'), { pressed: s.tracking, tip: t('video.trackingTip') })
-        + actButton('line', 'countLine', t('video.line'), { pressed: Boolean(this.line), tip: t('video.lineTip') })
-        + actButton('zone', 'countZone', t('video.zone'), { pressed: Boolean(this.zone), tip: t('video.zoneTip') })
-        + actButton('resetCounts', 'refresh', t('video.reset'), { labeled: false, disabled: !this.line && !this.zone }),
+        + menuButton('countMenu', this.zone && !this.line ? 'countZone' : 'countLine', t('video.countMenu'), { pressed: Boolean(this.line || this.zone), tip: t('video.countMenuTip') }),
       actButton('snapshot', 'exportImage', t('video.snapshot'), { disabled: !this.hasSource(), labeled: false }),
     ], `<span class="view-note">${escapeHtml(this.name)}</span>`);
   }
@@ -100,7 +128,8 @@ export class VideoView {
   renderEmpty() {
     this.stage.querySelector('.empty-state')?.remove();
     if (this.hasSource()) return;
-    this.stage.insertAdjacentHTML('beforeend', emptyState('video', t('video.emptyTitle'), t('video.emptyText'), actButton('open', 'folderOpen', t('video.open'), { primary: true }) + actButton('address', 'globe', t('video.address')) + actButton('camera', 'camera', t('video.camera')) + actButton('screen', 'desktopApp', t('video.screen'))));
+    this.stage.insertAdjacentHTML('beforeend', emptyState('video', t('video.emptyTitle'), t('video.emptyText'), actButton('open', 'folderOpen', t('video.open'), { primary: true }) + actButton('address', 'globe', t('video.address')) + actButton('camera', 'camera', t('video.camera')) + actButton('screen', 'desktopApp', t('video.screen'))
+      + `<div class="empty-samples"><span class="muted">${escapeHtml(t('video.samples'))}</span>${sampleVideoRefs().map((r) => actButton('sample', 'video', t(`video.sample.${r.id}`), { value: r.id })).join('')}</div>`));
   }
 
   renderFoot() {
@@ -131,17 +160,19 @@ export class VideoView {
     const name = refName(ref);
     const extension = String(name).split('.').pop().toLowerCase();
     // AVI, WMV, FLV, MPEG-TS … : the page's player cannot, the desktop decoder can (without reading the whole file first).
-    if (this.app.desktop && ref.path && !PLAYABLE_VIDEO.includes(extension)) return this.openDecoded(ref.path, name);
+    // A sample is in the program (read whole, it is small); a path is a file on the computer.
+    const onDisk = ref.kind === 'path';
+    if (this.app.desktop && onDisk && !PLAYABLE_VIDEO.includes(extension)) return this.openDecoded(ref.path, name);
     // A file on the computer is streamed from the disk (a long video never sits in memory whole);
     // otherwise (the web, a dropped file) the page's own copy is played.
-    const streamed = this.app.desktop && ref.path ? await mediaUrl(ref.path) : null;
+    const streamed = this.app.desktop && onDisk ? await mediaUrl(ref.path) : null;
     if (streamed) this.streamedUrl = streamed;
     else this.url = URL.createObjectURL(await readBlob(ref));
     this.video.srcObject = null;
     this.video.src = streamed ?? this.url;
     if (!await this.whenReady()) {
       this.closeSource();
-      if (this.app.desktop && ref.path) return this.openDecoded(ref.path, name);
+      if (this.app.desktop && onDisk) return this.openDecoded(ref.path, name);
       this.app.error('error.videoOpen', new Error(t('video.unsupported')));
       this.renderEmpty();
       this.refreshBar();
@@ -150,7 +181,6 @@ export class VideoView {
     this.name = name;
     this.kind = 'file';
     this.resetRun();
-    await this.video.play().catch(() => {});
     this.app.log(later('log.video', { name: this.name }));
     this.afterSource();
     return undefined;
@@ -263,7 +293,6 @@ export class VideoView {
     this.name = name;
     this.kind = 'address';
     this.resetRun();
-    await this.video.play().catch(() => {});
     this.app.log(later('log.videoAddress', { name }));
     this.afterSource();
     return true;
@@ -373,10 +402,20 @@ export class VideoView {
     this.renderEmpty();
     this.refreshBar();
     this.loop();
+    this.showFirstFrame();
+  }
+
+  /** A paused file shows its first frame once the player has put it on the screen. */
+  showFirstFrame() {
+    const v = this.video;
+    if (!this.canvas || !v.paused || v.srcObject) return;
+    v.requestVideoFrameCallback?.(() => this.canvas?.draw());
+    for (const wait of [50, 250, 800]) setTimeout(() => { if (v.paused && v.videoWidth) this.canvas?.draw(); }, wait);
   }
 
   closeSource() {
     this.running = false;
+    this.detecting = false;
     this.video.pause();
     this.feed?.stop();
     this.feed = null;
@@ -411,7 +450,7 @@ export class VideoView {
       if (!this.running || !this.canvas) return;
       // After each frame the model rests a quarter of the time that frame took: a video never keeps
       // the processor fully busy (other programs stay quick, the computer stays cool).
-      if (!this.busy && this.video.readyState >= 2 && !this.video.paused && performance.now() >= (this.restUntil ?? 0)) this.process();
+      if (this.detecting && !this.busy && this.video.readyState >= 2 && !this.video.paused && performance.now() >= (this.restUntil ?? 0)) this.process();
       this.canvas.draw();
       if (this.frames % 5 === 0) this.renderFoot();
       if (this.video.paused) { this.running = false; this.renderFoot(); return; }
@@ -483,9 +522,33 @@ export class VideoView {
   }
 
   settingsChanged() { this.canvas?.redraw(); this.refreshBar(); }
-  modelChanged() { this.resetRun(); }
+  /** A new model never runs by itself: what the old one found goes, Run starts the new one. */
+  modelChanged() { this.clearResult(); }
 
-  async act(act) {
+  hasResult() { return this.detecting || Boolean(this.output); }
+
+  /** Run: the model reads the frames from now on (a file plays). */
+  async start() {
+    if (!this.hasSource()) return;
+    this.detecting = true;
+    await this.video.play().catch(() => {});
+    this.refreshBar();
+    this.loop();
+  }
+
+  /** Back to before the run: no more detection, nothing drawn on the frames; a file stops where it is. */
+  clearResult() {
+    if (!this.hasResult()) return;
+    this.detecting = false;
+    if (this.kind === 'file' || (this.kind === 'address' && this.remote)) this.video.pause();
+    this.resetRun();
+    this.app.setCurrent(null);
+    this.canvas?.redraw();
+    this.refreshBar();
+    this.renderFoot();
+  }
+
+  async act(act, el) {
     if (act === 'open') {
       const ref = await this.app.pickVideo();
       if (ref) await this.openRef(ref);
@@ -497,6 +560,11 @@ export class VideoView {
     } else if (act === 'screen') {
       if (this.kind === 'screen') { this.closeSource(); this.name = ''; this.renderEmpty(); this.refreshBar(); return; }
       await this.openScreen();
+    } else if (act === 'sample') {
+      const ref = sampleVideoRefs().find((r) => r.id === el?.dataset.value);
+      if (ref) await this.openRef(ref);
+    } else if (act === 'run') {
+      await this.start();
     } else if (act === 'play') {
       await this.video.play().catch(() => {});
       this.refreshBar();
@@ -517,6 +585,13 @@ export class VideoView {
       this.renderEmpty();
       this.refreshBar();
       this.canvas?.redraw();
+    } else if (act === 'countMenu') {
+      this.app.dropMenu(el, { icon: 'countLine', title: t('video.countMenu') }, [
+        { id: 'line', label: t('video.line'), icon: 'countLine', checked: Boolean(this.line), run: () => this.act('line') },
+        { id: 'zone', label: t('video.zone'), icon: 'countZone', checked: Boolean(this.zone), run: () => this.act('zone') },
+        '-',
+        { id: 'reset', label: t('video.reset'), icon: 'refresh', disabled: !this.line && !this.zone, run: () => this.act('resetCounts') },
+      ]);
     } else if (act === 'tracking') {
       this.app.update({ tracking: !this.app.settings().tracking });
       this.resetRun();
@@ -561,4 +636,9 @@ export class VideoView {
     if (key === ' ' && this.hasSource()) { this.act(this.video.paused ? 'play' : 'pause'); return true; }
     return false;
   }
+
+  // The toolbar's Stop (closes the video) and Export (the frame as a picture) act here.
+  canStop() { return this.hasSource(); }
+  exportable() { return this.hasSource(); }
+  exportFrom() { return this.act('snapshot'); }
 }

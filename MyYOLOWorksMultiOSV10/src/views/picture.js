@@ -1,7 +1,13 @@
-// A picture on a canvas: fitted to the view or at a zoom (percent), moved by dragging, the wheel with
-// Ctrl zooms around the pointer. `paint(ctx)` draws in the picture's own pixels (the frame, then the
+// A picture on a canvas: fitted to the view or at a zoom (percent), moved by dragging when zoomed, the
+// wheel zooms around the pointer. Fitted, it follows the view's size; `fit` says how (FIT_MODES): 'contain'
+// (all of it, its proportions kept), 'width' / 'height' (its width or height fills the view, proportions kept),
+// 'cover' (the view filled, proportions kept, the edges cut), 'stretch' (the view filled, proportions not kept:
+// only when chosen), 'actual' (one picture pixel per CSS pixel). `paint(ctx)` draws in the picture's own pixels (the frame, then the
 // detections over it). Optional tools: drawing a counting line (two points) or a zone (a polygon).
-import { CANVAS_ZOOM } from '../domain/settings.js';
+import { CANVAS_ZOOM, FIT_MODES } from '../domain/settings.js';
+
+// Where a fit leaves the picture bigger than the view: dragging moves it.
+const PANNED = new Set(['width', 'height', 'cover', 'actual']);
 
 export class PictureCanvas {
   /**
@@ -16,6 +22,7 @@ export class PictureCanvas {
     this.width = 0;
     this.height = 0;
     this.zoom = 0; // 0 = fit
+    this.fit = 'contain';
     this.pan = { x: 0, y: 0 };
     this.tool = null; // { kind: 'line' | 'zone', points: [] }
     this.canvas = document.createElement('canvas');
@@ -23,10 +30,12 @@ export class PictureCanvas {
     host.append(this.canvas);
     this.ctx = this.canvas.getContext('2d');
     this.pending = false;
-    this.observer = new ResizeObserver(() => this.redraw());
+    // Drawn in the observer (after the layout, before the screen shows it): a redraw on the next frame let
+    // the old buffer be stretched to the new size for a frame or two (a panel opening squeezed the picture).
+    this.observer = new ResizeObserver(() => this.draw());
     this.observer.observe(host);
     this.onWheel = (event) => {
-      if (!this.width || !(event.ctrlKey || event.metaKey)) return;
+      if (!this.width) return;
       event.preventDefault();
       const steps = CANVAS_ZOOM.steps;
       const current = this.percent();
@@ -47,24 +56,42 @@ export class PictureCanvas {
     this.canvas.remove();
   }
 
-  /** The picture's size; a new size fits the view again. */
+  /** A new picture (or video source): fitted to the view again. */
   setSize(width, height) {
-    if (width === this.width && height === this.height) return this.redraw();
     this.width = width;
     this.height = height;
+    this.zoom = 0;
     this.pan = { x: 0, y: 0 };
-    return this.redraw();
+    this.draw();
+    this.events.zoomChanged?.(this.percent());
   }
 
-  /** The scale the picture is drawn at (CSS pixels per picture pixel). */
-  scale() {
-    if (!this.width) return 1;
-    if (this.zoom) return this.zoom / 100;
+  /** How a fitted picture fills the view (one of FIT_MODES); choosing one fits again. */
+  setFit(fit) {
+    this.fit = FIT_MODES.includes(fit) ? fit : 'contain';
+    this.zoom = 0;
+    this.pan = { x: 0, y: 0 };
+    this.draw();
+    this.events.zoomChanged?.(this.percent());
+  }
+
+  /** The scales the picture is drawn at (CSS pixels per picture pixel), across and down: the same unless stretched. */
+  scales() {
+    if (!this.width) return { x: 1, y: 1 };
+    if (this.zoom) return { x: this.zoom / 100, y: this.zoom / 100 };
+    if (this.fit === 'actual') return { x: 1, y: 1 };
     const box = this.host.getBoundingClientRect();
     // A hidden view (the start page in front of it) has no size to fit into: keep the last fit.
-    if (box.width <= 16 || box.height <= 16) return this.lastFit ?? 1;
-    return this.lastFit = Math.max(0.01, Math.min((box.width - 16) / this.width, (box.height - 16) / this.height));
+    if (box.width <= 16 || box.height <= 16) return this.lastFit ?? { x: 1, y: 1 };
+    const margin = this.fit === 'contain' ? 16 : 0;
+    const sx = Math.max(0.01, (box.width - margin) / this.width);
+    const sy = Math.max(0.01, (box.height - margin) / this.height);
+    const both = this.fit === 'cover' ? Math.max(sx, sy) : this.fit === 'width' ? sx : this.fit === 'height' ? sy : Math.min(sx, sy);
+    return this.lastFit = this.fit === 'stretch' ? { x: sx, y: sy } : { x: both, y: both };
   }
+
+  /** The scale across (the zoom shown). */
+  scale() { return this.scales().x; }
 
   percent() { return Math.round(this.scale() * 100); }
 
@@ -79,9 +106,9 @@ export class PictureCanvas {
     const before = this.toPicture(cx, cy);
     this.zoom = Math.max(CANVAS_ZOOM.min, Math.min(CANVAS_ZOOM.max, percent));
     const o = this.origin();
-    const s = this.scale();
-    this.pan.x += cx - (o.x + before.x * s);
-    this.pan.y += cy - (o.y + before.y * s);
+    const s = this.scales();
+    this.pan.x += cx - (o.x + before.x * s.x);
+    this.pan.y += cy - (o.y + before.y * s.y);
     this.redraw();
     this.events.zoomChanged?.(this.percent());
   }
@@ -89,14 +116,14 @@ export class PictureCanvas {
   /** Where the picture's top-left corner is in the view (CSS px). */
   origin() {
     const box = this.host.getBoundingClientRect();
-    const s = this.scale();
-    return { x: (box.width - this.width * s) / 2 + this.pan.x, y: (box.height - this.height * s) / 2 + this.pan.y };
+    const s = this.scales();
+    return { x: (box.width - this.width * s.x) / 2 + this.pan.x, y: (box.height - this.height * s.y) / 2 + this.pan.y };
   }
 
   toPicture(x, y) {
     const o = this.origin();
-    const s = this.scale();
-    return { x: (x - o.x) / s, y: (y - o.y) / s };
+    const s = this.scales();
+    return { x: (x - o.x) / s.x, y: (y - o.y) / s.y };
   }
 
   redraw() {
@@ -122,12 +149,12 @@ export class PictureCanvas {
     c.setTransform(1, 0, 0, 1, 0, 0);
     c.clearRect(0, 0, w, h);
     if (!this.width) return;
-    const s = this.scale();
+    const s = this.scales();
     const o = this.origin();
-    c.setTransform(ratio * s, 0, 0, ratio * s, ratio * o.x, ratio * o.y);
-    c.imageSmoothingEnabled = s < 2;
+    c.setTransform(ratio * s.x, 0, 0, ratio * s.y, ratio * o.x, ratio * o.y);
+    c.imageSmoothingEnabled = Math.min(s.x, s.y) < 2;
     this.paint(c, this.width, this.height);
-    if (this.tool?.points.length) this.drawTool(c, s);
+    if (this.tool?.points.length) this.drawTool(c, Math.min(s.x, s.y));
   }
 
   drawTool(c, s) {
@@ -181,11 +208,12 @@ export class PictureCanvas {
       if (this.tool.kind === 'line' && this.tool.points.length === 2) return this.finishTool();
       return this.redraw();
     }
+    // Fitted, the whole picture is in view (or, filling it, cut evenly): nothing to move; zoom in first.
+    if (!this.zoom && !PANNED.has(this.fit)) return undefined;
     const start = { x: event.clientX, y: event.clientY, pan: { ...this.pan } };
     this.canvas.setPointerCapture(event.pointerId);
     this.canvas.classList.add('panning');
     const move = (e) => {
-      if (!this.zoom) this.zoom = this.percent();
       this.pan = { x: start.pan.x + e.clientX - start.x, y: start.pan.y + e.clientY - start.y };
       this.redraw();
     };

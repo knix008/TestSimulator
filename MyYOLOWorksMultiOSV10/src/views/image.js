@@ -6,7 +6,7 @@ import { later, t } from '../i18n.js';
 import { drawResult } from '../yolo/draw.js';
 import { resultRecord, toCoco, toCsv, toJson, toYoloLabels } from '../yolo/formats.js';
 import { loadBitmap, refName, sampleImageRefs, stripExtension } from '../yolo/source.js';
-import { actButton, emptyState, viewBar } from './common.js';
+import { actButton, emptyState, menuButton, viewBar } from './common.js';
 import { PictureCanvas } from './picture.js';
 
 export class ImageView {
@@ -29,6 +29,7 @@ export class ImageView {
       zoomChanged: (p) => this.app.zoomChanged(p),
       pointer: (p) => this.app.pointerAt(p),
     });
+    this.canvas.setFit(this.app.settings().pictureFit);
     this.renderEmpty();
     if (this.bitmap) this.canvas.setSize(this.bitmap.width, this.bitmap.height);
   }
@@ -40,12 +41,9 @@ export class ImageView {
   }
 
   barHtml() {
-    const samples = sampleImageRefs().map((s) => actButton('sample', 'picture', s.name, { value: s.name, tip: t('image.sampleTip', { name: s.name }), labeled: false, cls: 'sample-button' })).join('');
+    // Opening, Run, Before the run, export and fit are on the toolbar: the bar keeps the sample pictures.
     return viewBar([
-      actButton('open', 'folderOpen', t('image.open'), { tip: t('image.openTip') }) + actButton('paste', 'paste', t('image.paste'), { tip: t('image.pasteTip') }),
-      `<span class="view-label">${escapeHtml(t('image.samples'))}</span>${samples}`,
-      actButton('run', 'play', t('image.run'), { primary: true, tip: t('image.runTip'), disabled: !this.bitmap }),
-      actButton('saveImage', 'exportImage', t('image.saveImage'), { disabled: !this.output, labeled: false }) + actButton('exportMenu', 'exportFile', t('image.export'), { disabled: !this.output, tip: t('image.exportTip') }),
+      menuButton('samplesMenu', 'picture', t('image.samplesMenu'), { tip: t('image.samplesMenuTip') }),
     ], `<span class="view-note" data-note>${escapeHtml(this.name)}</span>`);
   }
 
@@ -84,7 +82,8 @@ export class ImageView {
       }
       this.refreshBar();
       this.app.log(later('log.picture', { name: this.name, w: this.bitmap.width, h: this.bitmap.height }));
-      if (run ?? this.app.settings().autoRun) await this.run();
+      // Opening never runs the model: the Run button does (a demo asks for its run).
+      if (run) await this.run();
     } catch (error) {
       this.app.error('error.picture', error);
     }
@@ -121,7 +120,7 @@ export class ImageView {
 
   /** The settings changed (thresholds, what is drawn): runs again or redraws. */
   settingsChanged(keys) {
-    if (keys.some((k) => ['conf', 'iou', 'maxDet', 'agnostic', 'classFilter'].includes(k)) && this.output) this.run();
+    if (keys.some((k) => ['conf', 'iou', 'maxDet', 'agnostic', 'classFilter'].includes(k)) && this.output && this.app.settings().autoRun) this.run();
     else this.canvas?.redraw();
   }
 
@@ -169,6 +168,8 @@ export class ImageView {
     } else if (act === 'sample') {
       const ref = sampleImageRefs().find((s) => s.name === el.dataset.value) ?? sampleImageRefs()[0];
       await this.show(ref);
+    } else if (act === 'samplesMenu') {
+      this.app.dropMenu(el, { icon: 'picture', title: t('image.samplesMenu') }, sampleImageRefs().map((s) => ({ id: s.name, label: s.name, icon: 'picture', checked: this.name === s.name, run: () => this.show(s) })));
     } else if (act === 'paste') {
       await this.pasteImage();
     } else if (act === 'run') {
@@ -198,4 +199,8 @@ export class ImageView {
 
   zoom(percent) { this.canvas?.setZoom(percent); }
   zoomPercent() { return this.canvas?.percent() ?? 100; }
+
+  /** The toolbar's fit button (Settings: pictureFit): the picture shown that way again. */
+  get fitKey() { return 'pictureFit'; }
+  applyFit() { this.canvas?.setFit(this.app.settings().pictureFit); }
 }

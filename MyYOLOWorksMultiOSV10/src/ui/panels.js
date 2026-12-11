@@ -12,6 +12,29 @@ import { barChart, sparkline } from './charts.js';
 const TASK_ICONS = { detect: 'taskDetect', segment: 'taskSegment', pose: 'taskPose', classify: 'taskClassify', obb: 'taskObb' };
 export const taskIcon = (task) => TASK_ICONS[task] ?? 'model';
 
+/** The side panels: their title, icon, tabs, and the command that folds and unfolds them. */
+const SIDES = {
+  left: { title: 'panel.leftTitle', glyph: 'panelLeft', command: 'leftPanel', tabs: [['model', 'model'], ['params', 'sliders'], ['classes', 'tag']], fold: 'chevronLeft', unfold: 'chevronRight' },
+  right: { title: 'panel.rightTitle', glyph: 'panelRight', command: 'rightPanel', tabs: [['results', 'list'], ['stats', 'chart'], ['info', 'info']], fold: 'chevronRight', unfold: 'chevronLeft' },
+};
+
+/** A fold / unfold button of a panel: a toolbar button (same shape, size and icon size), its icon red. */
+const foldButton = (command, glyph, label, cls = '') => `<button type="button" class="tool-button panel-fold ${cls}" data-command="${command}" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}">${icon(glyph)}</button>`;
+
+/** The title bar of a side panel: its icon, its name, and Fold. */
+const panelHeader = (side) => {
+  const d = SIDES[side];
+  return `<div class="panel-header panel-title-bar" data-panel-title="${side}">${icon(d.glyph)}<span>${escapeHtml(t(d.title))}</span>${foldButton(d.command, d.fold, t('panel.fold'))}</div>`;
+};
+
+/** A folded side panel: a narrow rail with Unfold, the panel's icon and its tabs (a tab unfolds the panel on it). */
+export function panelRailHtml(side, current) {
+  const d = SIDES[side];
+  return `<div class="panel-rail" data-panel-rail="${side}">${foldButton(d.command, d.unfold, t('panel.unfold'), 'rail-fold')}
+    <div class="rail-title" title="${escapeHtml(t(d.title))}">${icon(d.glyph)}<span>${escapeHtml(t(d.title))}</span></div>
+    ${d.tabs.map(([id, glyph]) => `<button type="button" class="rail-button ${current === id ? 'active' : ''}" data-panel-tab="${side}:${id}" title="${escapeHtml(t(`panel.${id}`))}" aria-label="${escapeHtml(t(`panel.${id}`))}">${icon(glyph)}<span class="rail-label">${escapeHtml(t(`panel.${id}`))}</span></button>`).join('')}</div>`;
+}
+
 const tabs = (side, list, current) => `<div class="panel-tabs" role="tablist">${list.map(([id, glyph]) => `<button type="button" role="tab" class="panel-tab ${current === id ? 'active' : ''}" data-panel-tab="${side}:${id}" aria-selected="${current === id}" title="${escapeHtml(t(`panel.${id}`))}">${icon(glyph)}<span>${escapeHtml(t(`panel.${id}`))}</span></button>`).join('')}</div>`;
 
 const slider = (key, label, value, { min, max, step, digits = 2, glyph = 'filter', tip = '' }) => `<label class="param-row" title="${escapeHtml(tip || label)}"><span class="param-label">${icon(glyph)}<span>${escapeHtml(label)}</span></span><input type="range" data-setting="${key}" min="${min}" max="${max}" step="${step}" value="${value}" /><output>${Number(value).toFixed(digits)}</output></label>`;
@@ -34,7 +57,7 @@ export function leftPanelHtml(ctx) {
   if (tab === 'model') body = modelTab(ctx);
   else if (tab === 'params') body = paramsTab(s, ctx);
   else body = classesTab(ctx);
-  return `${tabs('left', [['model', 'model'], ['params', 'sliders'], ['classes', 'tag']], tab)}<div class="panel-body">${body}</div>`;
+  return `${panelHeader('left')}${tabs('left', SIDES.left.tabs, tab)}<div class="panel-body">${body}</div>`;
 }
 
 function modelTab(ctx) {
@@ -111,7 +134,7 @@ export function rightPanelHtml(ctx) {
   if (tab === 'results') body = resultsTab(ctx);
   else if (tab === 'stats') body = statsTab(ctx);
   else body = infoTab(ctx);
-  return `${tabs('right', [['results', 'list'], ['stats', 'chart'], ['info', 'info']], tab)}<div class="panel-body">${body}</div>`;
+  return `${panelHeader('right')}${tabs('right', SIDES.right.tabs, tab)}<div class="panel-body">${body}</div>`;
 }
 
 function resultsTab(ctx) {
@@ -160,11 +183,16 @@ function infoTab(ctx) {
 
 // ───────────────────────── bottom
 
+/** The log panel folded: its title bar only, with Unfold. */
+export function logFoldedHtml(entries) {
+  return `<div class="bottom-head folded"><h3>${icon('log')}<span>${escapeHtml(t('panel.log'))}</span><small>${entries.length}</small></h3><span class="grow"></span>${foldButton('bottomPanel', 'chevronUp', t('panel.unfold'))}</div>`;
+}
+
 export function logPanelHtml(entries) {
   const rows = entries.slice(-400).map((e) => `<div class="log-row ${e.kind}"><time>${escapeHtml(e.time)}</time>${icon(e.kind === 'error' ? 'error' : e.kind === 'warn' ? 'warning' : e.kind === 'success' ? 'check' : 'info')}<span>${escapeHtml(e.text)}</span></div>`).join('');
   return `<div class="bottom-head"><h3>${icon('log')}<span>${escapeHtml(t('panel.log'))}</span><small>${entries.length}</small></h3><span class="grow"></span>
     <button type="button" class="small-button" data-command="copyLog" title="${escapeHtml(t('action.copyLog'))}">${icon('copy')}<span>${escapeHtml(t('action.copyLog'))}</span></button>
     <button type="button" class="small-button" data-command="clearLog" title="${escapeHtml(t('action.clearLog'))}">${icon('trash')}<span>${escapeHtml(t('action.clearLog'))}</span></button>
-    <button type="button" class="icon-button" data-command="bottomPanel" title="${escapeHtml(t('action.bottomPanel'))}" aria-label="${escapeHtml(t('action.bottomPanel'))}">${icon('close')}</button></div>
+    ${foldButton('bottomPanel', 'chevronDown', t('panel.fold'))}</div>
     <div class="log-list" id="log-list">${rows || `<div class="panel-empty">${escapeHtml(t('log.empty'))}</div>`}</div>`;
 }

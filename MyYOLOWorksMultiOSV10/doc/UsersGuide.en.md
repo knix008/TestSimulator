@@ -48,12 +48,29 @@ Drag a card by its title row to move it, and drag its corner to resize it. Choos
 | Area | Contents |
 | --- | --- |
 | Menu bar | The **File · View · Model · Tools · Help** menus. At the right end, the left, right and bottom panel buttons |
-| Toolbar | Frequent commands. It is never cut off, even in a narrow window |
+| Toolbar | The commands every view shares. It is never cut off, even in a narrow window (table below) |
 | View tabs | **Picture · Video · Batch · Dataset · Validate · Train · Benchmark · Compare · Export · Model** (`Alt+1` to `Alt+9`) |
 | Left panel | **Model** (the current model and choosing one) · **Parameters** (thresholds and display) · **Classes** (which classes to find) |
 | Right panel | **Results** (the objects found) · **Statistics** (counts per class, score distribution) · **Info** (the picture and the timing) |
 | Bottom panel | **Log**: what happened. **Copy the log** · **Clear the log** |
 | Status bar | Notices, the current model, the backend, progress |
+
+The toolbar holds the commands used in every view; a view's own bar keeps only the buttons that view alone has. A button with an arrow (▾) opens a list of related choices.
+
+| Toolbar button | What it does |
+| --- | --- |
+| **Open** ▾ | Opens what the view in front works on (a picture, a video, pictures for Batch, a dataset, a model; `Ctrl+O`). The arrow's list offers a picture, paste, a picture folder, a video, a web address, a camera, screen capture, a dataset, a model file, the sample pictures, the sample videos and recent items |
+| **Model** ▾ · backend ▾ | Chooses the model and the inference backend |
+| **Run** · **Stop** · **Before the run** | Starts, stops and clears the work of the view in front (detection, Batch, Validate, Benchmark, Train, Export) |
+| Zoom · **Fit** ▾ | The scale of pictures and videos and how they fit |
+| **Export** · copy · print | Saves the result of the view in front (a picture's result formats, Batch's table, Validate's CSV, the video's current frame) |
+
+| View | Buttons left on its bar |
+| --- | --- |
+| Picture · Compare | **Sample pictures** ▾ (Compare also chooses model B) |
+| Video | Play · pause · one frame, **Tracking**, **Count** ▾ (draw a line · draw a zone · reset the counts), save the current frame |
+| Batch | **Add** ▾ (picture files · a folder · the sample pictures), clear the list |
+| Benchmark · Train · Export | Their own settings buttons (Run and Stop are on the toolbar) |
 
 ## Models
 
@@ -92,7 +109,18 @@ In **Model › Inference backend**, choose among WebAssembly (CPU), WebGPU, WebG
 
 ### Opening a picture
 
-Open a picture with **File › Open pictures…** (`Ctrl+O`), by dropping it on the window, or with **Paste a picture** (`Ctrl+V`). With **Run on open** turned on, the model runs as soon as the picture opens; otherwise press **Run** (`F5`). Changing or loading a model never runs it by itself: the previous result is cleared, and **Run** runs the new model. To clear the result and go back to the plain picture, press **Before the run** (`Shift+F5`) on the toolbar or in the **View** menu. Zoom with the mouse wheel and drag to move the picture (**Fit to window** `Ctrl+0`, **Actual size (100%)** `Ctrl+1`).
+Open a picture with **Open** on the toolbar (`Ctrl+O`) or **File › Open pictures…**, by dropping it on the window, or with **Paste a picture** (`Ctrl+V`). Opening a picture never runs the model: press **Run** (`F5`). Changing or loading a model never runs it by itself: the previous result is cleared, and **Run** runs the new model. To clear the result and go back to the plain picture, press **Before the run** (`Shift+F5`) on the toolbar or in the **View** menu. A picture is shown in its own proportions, fitted to the window, and fitted again when the window or a panel changes size. Choose how it is fitted with the arrow beside the **Fit** button on the toolbar (or **View › Fit**, or the picture's right-click menu).
+
+| Fit | What you see |
+|---|---|
+| **Fit to the view (proportions kept)** | The default. All of the picture, in its own proportions, inside the window |
+| **Fit the width** | The picture is as wide as the window; drag to see what goes past the top or bottom |
+| **Fit the height** | The picture is as tall as the window; drag to see what goes past the sides |
+| **Fill the view** | Fills the window in its own proportions; the edges are cut |
+| **Stretch** | Fills the window exactly, proportions not kept |
+| **Actual size (100%)** | One picture pixel to one screen pixel |
+
+The **Fit** button shows the icon of the fit in use; pressing it (`Ctrl+0`) drops the zoom and the move and shows the picture that way again. The choice is kept, for new pictures and for the **Compare** view too. Zoom with the mouse wheel, and drag to move it once zoomed in (**Actual size (100%)** `Ctrl+1`).
 
 ![Object detection](images/en/03-detect.png)
 
@@ -143,9 +171,11 @@ The **Classes** tab lets you pick the classes to find and hide the rest. **Selec
 
 ## Videos and the camera
 
-The **Video** view takes the inputs below. While a video plays, the model runs on every frame (or as many frames as it can keep up with).
+The **Video** view takes the inputs below. Opening a video only shows it (a file stops on its first frame); the model does not run. Press **Run** on the toolbar (`F5`): while the video plays, the model runs on every frame (or as many frames as it can keep up with). **Before the run** (`Shift+F5`) stops the detection and clears the results. **Show** on the bar, or the **Fit** arrow on the toolbar, chooses how the video fills the view: the same six ways as pictures (fit to the view, fit the width, fit the height, fill, stretch, actual size). The video's choice is kept apart from the pictures'. The mouse wheel zooms. Try it at once with the **Sample videos** (a highway at 1080p, people walking in a snowstorm, two cats playing, an upright bird) on the empty view.
 
-| Button | Input | Web | Desktop app |
+Choose it in the toolbar's **Open** ▾ list (or the **File** menu).
+
+| Item | Input | Web | Desktop app |
 | --- | --- | --- | --- |
 | **Open a video** (`Ctrl+Shift+O`) | MP4, WebM, MOV, MKV, M4V, OGV files | ○ | ○ |
 | | AVI, WMV, FLV, MPG, TS, M2TS, 3GP, VOB, MXF and more | | ○ (decoder) |
@@ -314,7 +344,7 @@ The desktop app can run several times at once; each start opens one more window.
 
 | Shortcut | Command |
 | --- | --- |
-| `Ctrl+O` | Open pictures |
+| `Ctrl+O` | Open (what the view in front works on) |
 | `Ctrl+Shift+O` | Open a video |
 | `Ctrl+M` | Open a model file |
 | `Ctrl+R` | Recent files |
@@ -325,7 +355,7 @@ The desktop app can run several times at once; each start opens one more window.
 | `Shift+F5` | Before the run |
 | `Ctrl+=` · `Ctrl++` | Zoom in |
 | `Ctrl+-` | Zoom out |
-| `Ctrl+0` | Fit to window |
+| `Ctrl+0` | Fit again |
 | `Ctrl+1` | Actual size (100%) |
 | `Ctrl+,` | Settings |
 | `Ctrl+Shift+L` | Switch language |

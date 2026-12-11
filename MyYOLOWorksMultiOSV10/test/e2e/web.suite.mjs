@@ -159,8 +159,8 @@ export const cases = [
   { group: 'Views', name: 'validation on the bundled coco8: mAP50 > 0.5, confusion matrix and curves', async run(app) {
     await demo(app, 'detect');
     await showView(app, 'validate');
-    await click(app, '#view-host [data-act="run"]');
-    await app.main.waitFor(`!document.querySelector('#view-host [data-act="stop"]') && document.querySelectorAll('#view-host .metric-card').length > 0`, { timeout: 180000, message: 'validation ends' });
+    await click(app, '#toolbar [data-command="run"]');
+    await app.main.waitFor(`!document.querySelector('#toolbar [data-command="stop"]:not([disabled])') && document.querySelectorAll('#view-host .metric-card').length > 0`, { timeout: 180000, message: 'validation ends' });
     const info = await app.main.eval(`(() => {
       const cards = [...document.querySelectorAll('#view-host .metric-card')].map((c) => c.innerText.replace(/\\s+/g, ' '));
       return { cards, charts: document.querySelectorAll('#view-host figure.chart, #view-host canvas').length };
@@ -175,8 +175,8 @@ export const cases = [
   { group: 'Views', name: 'benchmark: a timing table for the loaded model', async run(app) {
     await demo(app, 'detect');
     await showView(app, 'benchmark');
-    await click(app, '#view-host [data-act="run"]');
-    await app.main.waitFor(`!document.querySelector('#view-host [data-act="stop"]') && Boolean(document.querySelector('#view-host .data-table tbody tr'))`, { timeout: 240000, message: 'the benchmark ends' });
+    await click(app, '#toolbar [data-command="run"]');
+    await app.main.waitFor(`!document.querySelector('#toolbar [data-command="stop"]:not([disabled])') && Boolean(document.querySelector('#view-host .data-table tbody tr'))`, { timeout: 240000, message: 'the benchmark ends' });
     assert.ok(await app.main.eval(`document.querySelectorAll('#view-host .data-table tbody tr').length`) >= 1);
     await sleep(300);
     assert.deepEqual(await app.main.eval(VIEW_CHECK), [], 'the results line up');
@@ -188,27 +188,26 @@ export const cases = [
     await click(app, '#view-host [data-act="clear"]').catch(() => {});
     await click(app, '#view-host [data-act="addSamples"]');
     await sleep(500);
-    await click(app, '#view-host [data-act="run"]');
+    await click(app, '#toolbar [data-command="run"]');
     await app.main.waitFor(`document.querySelectorAll('#view-host .batch-item.done').length >= 3`, { timeout: 120000, message: 'three pictures done' });
     await noError(app, 'batch');
   } },
   { group: 'Views', name: 'compare: two models side by side on the current picture', async run(app) {
     await demo(app, 'detect');
     await showView(app, 'compare');
-    await click(app, '#view-host [data-act="run"]');
+    await click(app, '#toolbar [data-command="run"]');
     await app.main.waitFor(`document.querySelectorAll('#view-host .compare-foot .metric, #view-host .compare-foot [data-metric], #view-host .compare-stage canvas').length >= 2 && !window.__myyoloworks.state.busy`, { timeout: 120000, message: 'both sides drawn' });
     await sleep(500);
     assert.deepEqual(await layoutProblems(app, 'compare'), []);
     await noError(app, 'compare');
   } },
-  { group: 'Views', name: 'loading a model never runs it: the old result goes, the Run button runs the new model', async run(app) {
+  { group: 'Views', name: 'loading a model or opening a picture never runs it: only the Run button does; Before the run clears the result', async run(app) {
     await demo(app, 'detect');
-    assert.equal(await W(app, `w.state.settings.autoRun`), true, 'Run on open is on (the default)');
     await W(app, `a.loadModelKey('bundled:yolo11n').then(() => 1)`);
     await app.main.waitFor(`window.__myyoloworks.engine.name === 'yolo11n.onnx' && !window.__myyoloworks.state.loadingModel`, { timeout: 60000, message: 'YOLO11n is loaded' });
     await sleep(1500);
     assert.equal(await results(app), null, 'no result after loading: the old model\'s result is gone and nothing ran');
-    await click(app, '#view-host [data-act="run"]');
+    await click(app, '#toolbar [data-command="run"]');
     await app.main.waitFor(`(window.__myyoloworks.views().image?.output?.result?.detections?.length ?? 0) > 0 && !window.__myyoloworks.state.busy`, { timeout: 60000, message: 'Run shows the new model\'s result' });
     // Before the run: the toolbar button takes the result away; the View menu has the same item.
     const button = '#toolbar [data-command="clearResult"]';
@@ -218,6 +217,10 @@ export const cases = [
     await sleep(300);
     assert.equal(await results(app), null, 'the result is gone: the picture as before the run');
     assert.equal(await app.main.eval(`document.querySelector('${button}').disabled`), true, 'nothing more to take away');
+    // Opening a picture does not run the model either.
+    await W(app, `a.openPicture(w.views().image.ref).then(() => 1)`);
+    await sleep(1500);
+    assert.equal(await results(app), null, 'a picture just opened has no result until Run');
     await noError(app, 'model load');
   } },
   { group: 'Views', name: 'dataset: the bundled coco8 with its labels', async run(app) {
@@ -234,7 +237,11 @@ export const cases = [
     const media = await startMediaServer();
     const errorText = () => app.main.eval(`(() => { const f = document.querySelector('.web-popup-error iframe'); return f ? f.contentDocument?.body?.innerText ?? '' : ''; })()`);
     try {
-      await W(app, `(w.views().video.openAddress(${JSON.stringify(media.url('/mjpeg?cors=1'))}), 1)`);
+      await W(app, `w.views().video.openAddress(${JSON.stringify(media.url('/mjpeg?cors=1'))}).then(() => 1)`);
+      // Opened, shown, and nothing detected until Run.
+      await sleep(1500);
+      assert.deepEqual(await W(app, `(() => { const v = w.views().video; return { kind: v.kind, frames: v.frames, output: Boolean(v.output) }; })()`), { kind: 'address', frames: 0, output: false }, 'opening a stream does not run the model');
+      await W(app, `w.views().video.start().then(() => 1)`);
       await app.main.waitFor(`(() => { const v = window.__myyoloworks.views().video; return v.kind === 'address' && v.feed?.kind === 'mjpeg' && v.frames >= 3 && (v.output?.result?.detections?.length ?? 0) > 0; })()`, { timeout: 60000, message: 'frames from the camera are detected' });
       await W(app, `(w.views().video.act('stop'), 1)`);
       await noError(app, 'MJPEG camera');
@@ -250,11 +257,12 @@ export const cases = [
       await media.close();
     }
   } },
-  { group: 'Video', name: 'the Video view offers a file, a web address, a camera and the screen', async run(app) {
+  { group: 'Video', name: "the toolbar's Open list offers a file, a web address, a camera and the screen", async run(app) {
     await showView(app, 'video');
-    const acts = await app.main.eval(`[...document.querySelectorAll('#view-host .view-bar [data-act]')].map((b) => b.dataset.act)`);
-    for (const act of ['open', 'address', 'camera', 'screen']) assert.ok(acts.includes(act), act);
-    await click(app, '#view-host .view-bar [data-act="address"]');
+    const items = await app.main.eval(`window.__myyoloworks.menus.SUBMENUS.open.items.filter((i) => typeof i === 'string')`);
+    for (const id of ['openVideo', 'openAddress', 'openCamera', 'openScreen']) assert.ok(items.includes(id), id);
+    assert.ok(await app.main.eval(`Boolean(document.querySelector('#toolbar [data-command="openMenu"]'))`), 'the Open list arrow is on the toolbar');
+    await app.main.eval(`(window.__myyoloworks.run('openAddress'), 1)`);
     await app.main.waitFor(`Boolean(document.querySelector('.web-popup-prompt iframe')?.contentDocument?.querySelector('input[type=text]'))`, { timeout: 8000, message: 'the address prompt' });
     assert.ok(await app.main.eval(`Boolean(document.querySelector('.web-popup-prompt iframe').contentDocument.querySelector('datalist option'))`), 'the last addresses are offered');
     await closeFrames(app);

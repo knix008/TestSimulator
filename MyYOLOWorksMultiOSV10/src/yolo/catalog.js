@@ -44,6 +44,14 @@ export const SAMPLE_IMAGES = [
   { file: 'aerial.jpg', tasks: ['obb'] },
 ];
 
+/** Sample videos (samples/videos/): real highway traffic (1920×1080), a shorter 1280×720 part and an upright 9:16 part of it. */
+export const SAMPLE_VIDEOS = [
+  { file: 'highway-traffic.mp4', id: 'highway' },
+  { file: 'people-snow.mp4', id: 'snow' },
+  { file: 'cats-playing.mp4', id: 'cats' },
+  { file: 'bird-portrait.mp4', id: 'bird' },
+];
+
 /**
  * Datasets. `bundled`: in samples/datasets/ (web and desktop). Others download (desktop) from the
  * Ultralytics release; their data.yaml comes from catalog/datasets/.
