@@ -48,6 +48,7 @@ export default {
   'action.recent': "최근 파일…",
   'action.rightPanel': "오른쪽 패널",
   'action.run': "실행",
+  'action.clearResult': "실행 전으로",
   'action.saveResultImage': "결과 사진 저장 (PNG)…",
   'action.selectText': "모두 선택",
   'action.settings': "설정…",

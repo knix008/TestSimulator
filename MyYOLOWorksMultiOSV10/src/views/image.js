@@ -125,8 +125,19 @@ export class ImageView {
     else this.canvas?.redraw();
   }
 
-  modelChanged() {
-    if (this.bitmap && this.app.settings().autoRun) this.run();
+  /** A new model never runs by itself (only the Run button does): the old model's result is taken away. */
+  modelChanged() { this.clearResult(); }
+
+  hasResult() { return Boolean(this.output); }
+
+  /** Back to before the run: the picture as it is, without the result. */
+  clearResult() {
+    if (!this.output) return;
+    this.output = null;
+    this.highlight = -1;
+    this.app.setCurrent(null);
+    this.canvas?.redraw();
+    this.refreshBar();
   }
 
   setHighlight(index) {

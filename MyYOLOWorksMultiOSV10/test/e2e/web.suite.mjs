@@ -201,6 +201,25 @@ export const cases = [
     assert.deepEqual(await layoutProblems(app, 'compare'), []);
     await noError(app, 'compare');
   } },
+  { group: 'Views', name: 'loading a model never runs it: the old result goes, the Run button runs the new model', async run(app) {
+    await demo(app, 'detect');
+    assert.equal(await W(app, `w.state.settings.autoRun`), true, 'Run on open is on (the default)');
+    await W(app, `a.loadModelKey('bundled:yolo11n').then(() => 1)`);
+    await app.main.waitFor(`window.__myyoloworks.engine.name === 'yolo11n.onnx' && !window.__myyoloworks.state.loadingModel`, { timeout: 60000, message: 'YOLO11n is loaded' });
+    await sleep(1500);
+    assert.equal(await results(app), null, 'no result after loading: the old model\'s result is gone and nothing ran');
+    await click(app, '#view-host [data-act="run"]');
+    await app.main.waitFor(`(window.__myyoloworks.views().image?.output?.result?.detections?.length ?? 0) > 0 && !window.__myyoloworks.state.busy`, { timeout: 60000, message: 'Run shows the new model\'s result' });
+    // Before the run: the toolbar button takes the result away; the View menu has the same item.
+    const button = '#toolbar [data-command="clearResult"]';
+    assert.equal(await app.main.eval(`document.querySelector('${button}')?.disabled`), false, 'the toolbar button is there and on with a result');
+    assert.ok(await W(app, `w.menus.MENUS.view.includes('clearResult') && w.menus.enabled('clearResult')`), 'the View menu has Before the run');
+    await app.main.click(button);
+    await sleep(300);
+    assert.equal(await results(app), null, 'the result is gone: the picture as before the run');
+    assert.equal(await app.main.eval(`document.querySelector('${button}').disabled`), true, 'nothing more to take away');
+    await noError(app, 'model load');
+  } },
   { group: 'Views', name: 'dataset: the bundled coco8 with its labels', async run(app) {
     await showView(app, 'dataset');
     await app.main.eval(`(() => { const s = document.querySelector('#view-host [data-setting="datasetPick"]'); s.value = 'coco8'; s.dispatchEvent(new Event('change', { bubbles: true })); return 1; })()`);

@@ -136,6 +136,8 @@ export class PopupHost {
 
   /** Sends a message to an open popup. */
   post(kind, message) {
+    // `to`: every window hears an event sent to one (Tauri); the popup keeps the messages addressed to it.
+    message = { ...message, to: kind };
     const frame = this.frames.get(kind);
     if (frame) {
       frame.querySelector('iframe')?.contentWindow?.postMessage({ myyoloworksHost: true, ...message }, location.origin);
@@ -160,6 +162,9 @@ export class PopupHost {
   }
 
   hideMenu() {
+    // The menu's page learns it is closed (else, still "open", its blur handler could take the focus back
+    // and show the hidden window again). `at` names this menu: a newer one opened meanwhile stays.
+    this.post('menu', { type: 'menu-closed', at: popupParams('menu').at });
     this.settle('menu', null);
     if (this.frames.has('menu')) { this.removeFrame('menu'); return Promise.resolve(); }
     return isDesktop() ? invoke('hide_popup', { kind: 'menu' }).catch(() => {}) : Promise.resolve();

@@ -92,7 +92,7 @@ In **Model › Inference backend**, choose among WebAssembly (CPU), WebGPU, WebG
 
 ### Opening a picture
 
-Open a picture with **File › Open pictures…** (`Ctrl+O`), by dropping it on the window, or with **Paste a picture** (`Ctrl+V`). With **Run on open** turned on, the model runs as soon as the picture opens; otherwise press **Run** (`F5`). Zoom with the mouse wheel and drag to move the picture (**Fit to window** `Ctrl+0`, **Actual size (100%)** `Ctrl+1`).
+Open a picture with **File › Open pictures…** (`Ctrl+O`), by dropping it on the window, or with **Paste a picture** (`Ctrl+V`). With **Run on open** turned on, the model runs as soon as the picture opens; otherwise press **Run** (`F5`). Changing or loading a model never runs it by itself: the previous result is cleared, and **Run** runs the new model. To clear the result and go back to the plain picture, press **Before the run** (`Shift+F5`) on the toolbar or in the **View** menu. Zoom with the mouse wheel and drag to move the picture (**Fit to window** `Ctrl+0`, **Actual size (100%)** `Ctrl+1`).
 
 ![Object detection](images/en/03-detect.png)
 
@@ -322,6 +322,7 @@ The desktop app can run several times at once; each start opens one more window.
 | `Ctrl+P` | Print |
 | `Ctrl+Shift+C` | Copy the results (JSON) |
 | `F5` | Run |
+| `Shift+F5` | Before the run |
 | `Ctrl+=` · `Ctrl++` | Zoom in |
 | `Ctrl+-` | Zoom out |
 | `Ctrl+0` | Fit to window |

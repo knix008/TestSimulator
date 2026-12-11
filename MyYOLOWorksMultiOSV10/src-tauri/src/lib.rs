@@ -385,8 +385,14 @@ async fn open_popup(app: AppHandle, kind: String, x: f64, y: f64, width: f64, he
     let _guard = CREATING.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     let label = format!("popup-{kind}");
     if let Some(window) = app.get_webview_window(&label) {
-        let _ = window.set_size(tauri::LogicalSize::new(width, height));
-        let _ = window.set_position(tauri::LogicalPosition::new(x, y));
+        // A menu still on the screen (another menu opening in its place) keeps its size and place until
+        // its page has drawn the new items and placed itself (place_popup): sized and moved first, the old
+        // items were seen shrunk to the default size at the unclamped anchor for a moment.
+        let keep = kind == "menu" && window.is_visible().unwrap_or(false);
+        if !keep {
+            let _ = window.set_size(tauri::LogicalSize::new(width, height));
+            let _ = window.set_position(tauri::LogicalPosition::new(x, y));
+        }
         let _ = app.emit_to(label.as_str(), "popup-refresh", kind.clone());
         if show.unwrap_or(true) && kind != "menu" {
             let _ = window.show();

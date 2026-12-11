@@ -247,6 +247,45 @@ export const cases = [
     }
     await noErrors(app, 'menus');
   } },
+  { group: 'Popups', name: 'a dropdown arrow pressed again closes its menu, never redrawn in place', async run(app) {
+    await startPage(app);
+    await closePopups(app);
+    // The menu window's visibility, size and place, sampled every few ms from the main window.
+    const watch = `(() => { const inv = window.__TAURI_INTERNALS__.invoke; window.__menuWatch = []; const t0 = performance.now(); let last = '';
+      const go = async () => { try { const [v, s, p] = await Promise.all([inv('plugin:window|is_visible', { label: 'popup-menu' }), inv('plugin:window|outer_size', { label: 'popup-menu' }), inv('plugin:window|outer_position', { label: 'popup-menu' })]);
+        const k = (v ? 'shown ' : 'hidden ') + s.width + 'x' + s.height + '@' + p.x + ',' + p.y; if (k !== last) { last = k; window.__menuWatch.push(k); } } catch { /* not there yet */ }
+        if (performance.now() - t0 < 1200) setTimeout(go, 2); }; go(); return 1; })()`;
+    const arrow = '.split-button [data-command="themeMenu"]';
+    await app.main.click(arrow);
+    await app.main.waitFor(`window.__myyoloworks.state.openMenu === 'theme'`, { timeout: 5000, message: 'the theme menu opens' });
+    await sleep(400);
+    await app.main.eval(watch);
+    await app.main.click(arrow);
+    await sleep(1300);
+    const seen = await app.main.eval('window.__menuWatch');
+    assert.equal(await W(app, `w.state.openMenu`), null, 'the menu is closed');
+    assert.equal(seen.at(-1)?.startsWith('hidden'), true, `the menu window ends hidden: ${seen.join(' → ')}`);
+    assert.equal(seen.filter((k) => k.startsWith('shown')).length, 1, `the menu is not shown again or redrawn at another size or place: ${seen.join(' → ')}`);
+    await noErrors(app, 'dropdown toggle');
+  } },
+  { group: 'Popups', name: 'opening a menu leaves the other popups as they are (not redrawn)', async run(app) {
+    await startPage(app);
+    await closePopups(app);
+    await W(app, `(w.commands.about.run(), 1)`);
+    const about = await app.popup('about');
+    await about.waitFor(`Boolean(document.querySelector('.popup'))`, { timeout: 8000 });
+    await sleep(600);
+    await about.eval(`(window.__renders = 0, new MutationObserver(() => window.__renders++).observe(document.body, { childList: true, subtree: true }), document.querySelector('.popup').dataset.mark = '1', 1)`);
+    await app.main.click('.split-button [data-command="themeMenu"]');
+    await app.main.waitFor(`window.__myyoloworks.state.openMenu === 'theme'`, { timeout: 5000, message: 'the theme menu opens' });
+    await sleep(600);
+    assert.equal(await about.eval(`document.querySelector('.popup')?.dataset.mark ?? null`), '1', 'the About popup is the same page, not drawn again');
+    assert.equal(await about.eval('window.__renders'), 0, 'nothing in the About popup changed');
+    about.close();
+    await closePopups(app);
+    await popupGone(app, 'about');
+    await noErrors(app, 'menu beside a popup');
+  } },
   { group: 'Popups', name: 'About: version, ONNX Runtime and author', async run(app) {
     await W(app, `(w.commands.about.run(), 1)`);
     const popup = await app.popup('about');

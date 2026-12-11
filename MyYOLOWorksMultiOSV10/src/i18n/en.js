@@ -48,6 +48,7 @@ export default {
   'action.recent': "Recent files…",
   'action.rightPanel': "Right panel",
   'action.run': "Run",
+  'action.clearResult': "Before the run",
   'action.saveResultImage': "Save the result picture (PNG)…",
   'action.selectText': "Select all",
   'action.settings': "Settings…",

@@ -24,7 +24,8 @@ export class CompareView {
 
   mount(host) {
     this.host = host;
-    if (this.stale && this.bitmap) { this.stale = false; this.outA = null; this.outB = null; setTimeout(() => this.run(), 0); }
+    if (this.stale && this.bitmap) { this.stale = false; this.outA = null; this.outB = null; if (this.rerun) setTimeout(() => this.run(), 0); }
+    this.rerun = false;
     const choices = this.app.modelChoices();
     this.keyB ??= this.app.settings().compareModel ? choices.find((c) => c.key === this.app.modelKey(this.app.settings().compareModel))?.key ?? null : null;
     this.keyB ??= choices.find((c) => c.key !== this.app.currentModelKey() && c.task === this.app.engine()?.model?.task)?.key ?? choices[0]?.key ?? null;
@@ -144,9 +145,10 @@ export class CompareView {
     this.keyB = target.value;
     const choice = this.app.modelChoices().find((c) => c.key === this.keyB);
     if (choice) this.app.update({ compareModel: choice.ref.store }, { quiet: true });
+    // Model B is loaded by the Run button, not by picking it.
     this.outB = null;
+    this.canvasB?.redraw();
     this.renderHeads();
-    this.run();
     return true;
   }
 
@@ -160,15 +162,28 @@ export class CompareView {
   // when the view is opened.
   settingsChanged(keys) {
     const rerun = keys.some((k) => ['conf', 'iou', 'maxDet', 'agnostic'].includes(k)) && this.bitmap;
-    if (rerun && !this.host) this.stale = true;
+    if (rerun && !this.host) { this.stale = true; this.rerun = true; }
     else if (rerun) this.run();
     else { this.canvasA?.redraw(); this.canvasB?.redraw(); }
   }
 
+  /** A new model never runs by itself (only the Run button does): the results of the old one go. */
   modelChanged() {
-    if (this.bitmap && !this.host) this.stale = true;
-    else if (this.bitmap) this.run();
-    else this.renderHeads();
+    if (this.bitmap && !this.host) { this.stale = true; return; }
+    this.clearResult();
+  }
+
+  hasResult() { return Boolean(this.outA || this.outB); }
+
+  /** Back to before the run: both pictures without results. */
+  clearResult() {
+    if (!this.outA && !this.outB) return;
+    this.outA = null;
+    this.outB = null;
+    this.canvasA?.redraw();
+    this.canvasB?.redraw();
+    this.renderHeads();
+    this.app.setCurrent(null);
   }
   drop(refs) { if (refs[0]) this.show(refs[0]); }
 }

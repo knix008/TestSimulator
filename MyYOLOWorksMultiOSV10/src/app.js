@@ -80,6 +80,8 @@ const state = {
   busy: false,
   openMenu: null,
   lastMenuClose: { name: null, at: 0 },
+  menuButton: null,
+  nextMenuButton: null,
   maximized: false,
   minWidth: 0,
   quitting: false,
@@ -911,6 +913,8 @@ function pointerAt(p) {
 
 const toggle = (key) => updateSettings({ [key]: !state.settings[key] });
 const hasPicture = () => !state.showStart && Boolean(state.views.image?.output) && state.settings.view === 'image';
+/** The current view shows a result of a run (the picture and compare views can go back to before it). */
+const resultShown = () => !state.showStart && Boolean(state.view?.hasResult?.());
 const pictureView = () => !state.showStart && ['image', 'video', 'compare'].includes(state.settings.view);
 
 const commands = {
@@ -931,6 +935,7 @@ const commands = {
   print: { icon: 'print', label: 'action.print', key: 'Ctrl+P', enabled: () => hasPicture(), run: () => openPrint() },
   exit: { icon: 'exit', label: 'action.exit', key: 'Ctrl+Q', run: () => requestExit() },
   run: { icon: 'play', label: 'action.run', key: 'F5', enabled: () => !state.showStart, run: () => runCurrent() },
+  clearResult: { icon: 'undo', label: 'action.clearResult', key: 'Shift+F5', enabled: () => resultShown(), run: () => { state.view?.clearResult?.(); renderToolbarState(); } },
   autoRun: { icon: 'autoRun', label: 'action.autoRun', checked: () => state.settings.autoRun, run: () => toggle('autoRun') },
   copyResults: { icon: 'copy', label: 'action.copyResults', key: 'Ctrl+Shift+C', enabled: () => Boolean(state.current), run: async () => { const c = state.current; await copyText(toJson([resultRecord(c.name, c.result, c.geometry, c.timing, engine.name)])); notify('success', t('notice.copied')); } },
   pasteImage: { icon: 'paste', label: 'action.pasteImage', key: 'Ctrl+V', run: async () => { showView('image'); await state.views.image.pasteImage(); } },
@@ -1040,7 +1045,7 @@ const SUBMENUS = {
 const sub = (key) => ({ sub: key });
 const MENUS = {
   file: ['openImage', 'openVideo', 'openCamera', 'openFolder', 'openDataset', '-', 'recent', 'startPage', '-', sub('exportTo'), 'copyResults', 'print', '-', 'exit'],
-  view: [sub('views'), '-', sub('zoom'), sub('panels'), '-', sub('appearance')],
+  view: [sub('views'), '-', 'clearResult', '-', sub('zoom'), sub('panels'), '-', sub('appearance')],
   model: ['run', 'autoRun', '-', 'modelMenu', 'openModel', 'view:model', '-', sub('backend'), '-', 'view:compare', 'view:benchmark'],
   tools: ['view:dataset', 'view:validate', 'view:train', 'view:export', '-', 'packages', 'manageModels', 'manageDatasets', '-', 'settings'],
   help: ['userGuide', 'tutorialDoc', 'shortcuts', '-', 'settings', 'about'],
@@ -1050,7 +1055,7 @@ const MENU_ICONS = { file: 'file', view: 'eye', model: 'model', tools: 'tools', 
 const TOOLBAR = [
   ['openImage', 'openVideo', 'openCamera', 'openFolder'],
   ['modelSplit', 'backendMenu'],
-  ['run', 'autoRun'],
+  ['run', 'clearResult', 'autoRun'],
   ['zoom', 'zoomFit'],
   ['exportMenu', 'copyResults', 'print'],
   ['view:validate', 'view:train', 'view:benchmark'],
@@ -1756,6 +1761,9 @@ function withChildren(items, handlers, depth = 0) {
 
 async function showMenu(items, anchor, name = 'context', context = {}) {
   state.openMenu = name;
+  // The dropdown arrow that opened this menu (none for the menu bar, a right-click or a submenu).
+  state.menuButton = state.nextMenuButton ?? null;
+  state.nextMenuButton = null;
   renderMenubar();
   const header = context.header ?? (MENUS[name] ? { icon: MENU_ICONS[name], title: t(`menu.${name}`) } : { icon: 'model', title: 'MyYOLOWorks' });
   context = { ...context, handlers: { ...context.handlers } };
@@ -1789,7 +1797,7 @@ function openMenubarMenu(name) {
 function contextMenu(event, kind) {
   const point = toScreen(event.clientX, event.clientY);
   const anchor = { x: point.x + 1, y: point.y + 1, flipY: point.y };
-  if (kind === 'picture') return showMenu(menuItems(['run', 'autoRun', '-', 'zoomIn', 'zoomOut', 'zoomFit', 'zoomActual', '-', sub('exportTo'), 'copyResults', 'print']), anchor, 'context', { header: { icon: 'picture', title: t(`view.${state.settings.view}`) } });
+  if (kind === 'picture') return showMenu(menuItems(['run', 'clearResult', 'autoRun', '-', 'zoomIn', 'zoomOut', 'zoomFit', 'zoomActual', '-', sub('exportTo'), 'copyResults', 'print']), anchor, 'context', { header: { icon: 'picture', title: t(`view.${state.settings.view}`) } });
   if (kind === 'start') return showMenu(menuItems(['openImage', 'openVideo', 'openModel', 'recent', '-', 'shuffleBackground', 'backgroundImage', '-', 'settings', 'about']), anchor, 'context', { header: { icon: 'home', title: t('action.startPage') } });
   if (kind === 'status') return showMenu(menuItems(['statusBar', '-', 'modelMenu', 'backendMenu', '-', 'theme', 'language']), anchor, 'context', { header: { icon: 'statusBar', title: t('action.statusBar') } });
   if (kind === 'tab') return showMenu(menuItems(SUBMENUS.views.items), anchor, 'context', { header: { icon: 'launcher', title: t('submenu.views') } });
@@ -1858,7 +1866,15 @@ function bindEvents() {
     const command = target.closest('[data-command]');
     if (command && !command.disabled) {
       const id = command.dataset.command;
-      const anchor = ['themeMenu', 'exportMenu', 'modelMenu', 'backendMenu'].includes(id) ? anchorBelow(command.closest('.split-button') ?? command) : undefined;
+      const dropdown = ['themeMenu', 'exportMenu', 'modelMenu', 'backendMenu'].includes(id);
+      // The arrow of a dropdown that is open closes it, as the menu bar does. Opened again, the menu window
+      // still on the screen was resized and moved before its new items were drawn: it flickered.
+      if (dropdown && state.menuButton === id && (state.openMenu || Date.now() - state.lastMenuClose.at < 300)) {
+        if (state.openMenu) popups.hideMenu();
+        return undefined;
+      }
+      if (dropdown) state.nextMenuButton = id;
+      const anchor = dropdown ? anchorBelow(command.closest('.split-button') ?? command) : undefined;
       return run(id, { anchor });
     }
     const windowControl = target.closest('[data-window]');
@@ -2099,7 +2115,7 @@ const SHORTCUTS = [
 /** The shortcut list (Settings › Shortcuts shows it). */
 const SHORTCUT_LIST = () => [
   ...SHORTCUTS.filter(([, , id], i) => SHORTCUTS.findIndex(([, , other]) => other === id) === i).map(([key, shift, id]) => ({ id, keys: keyLabel(`Ctrl+${shift ? 'Shift+' : ''}${key.toUpperCase()}`) })),
-  { id: 'run', keys: 'F5' }, { id: 'userGuide', keys: 'F1' }, ...VIEWS.slice(0, 9).map((id, i) => ({ id: `view:${id}`, keys: keyLabel(`Alt+${i + 1}`) })),
+  { id: 'run', keys: 'F5' }, { id: 'clearResult', keys: keyLabel('Shift+F5') }, { id: 'userGuide', keys: 'F1' }, ...VIEWS.slice(0, 9).map((id, i) => ({ id: `view:${id}`, keys: keyLabel(`Alt+${i + 1}`) })),
 ];
 
 function onKeyDown(event) {
@@ -2119,7 +2135,7 @@ function onKeyDown(event) {
     return;
   }
   if (key === 'f1') { event.preventDefault(); run('userGuide'); return; }
-  if (key === 'f5') { event.preventDefault(); run('run'); return; }
+  if (key === 'f5') { event.preventDefault(); run(event.shiftKey ? 'clearResult' : 'run'); return; }
   if (editing) {
     if (key === 'escape') event.target.blur();
     return;
