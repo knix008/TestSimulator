@@ -409,7 +409,9 @@ export class VideoView {
     this.running = true;
     const tick = async () => {
       if (!this.running || !this.canvas) return;
-      if (!this.busy && this.video.readyState >= 2 && !this.video.paused) this.process();
+      // After each frame the model rests a quarter of the time that frame took: a video never keeps
+      // the processor fully busy (other programs stay quick, the computer stays cool).
+      if (!this.busy && this.video.readyState >= 2 && !this.video.paused && performance.now() >= (this.restUntil ?? 0)) this.process();
       this.canvas.draw();
       if (this.frames % 5 === 0) this.renderFoot();
       if (this.video.paused) { this.running = false; this.renderFoot(); return; }
@@ -423,6 +425,7 @@ export class VideoView {
     const engine = await this.app.ensureModel({ quiet: true });
     if (!engine || this.busy) return;
     this.busy = true;
+    const started = performance.now();
     const everyFrame = this.app.settings().videoEveryFrame && !this.stream;
     if (everyFrame) this.video.pause();
     try {
@@ -458,6 +461,7 @@ export class VideoView {
       this.app.error('error.inference', error);
     } finally {
       this.busy = false;
+      this.restUntil = performance.now() + (performance.now() - started) * 0.25;
       if (everyFrame && this.hasSource() && this.running) {
         this.video.currentTime = Math.min(this.video.duration || 0, this.video.currentTime + 1 / 30);
         this.video.play().catch(() => {});

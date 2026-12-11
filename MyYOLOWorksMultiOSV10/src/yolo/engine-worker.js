@@ -2,6 +2,8 @@
 // thread, so a run never stalls the window. WebAssembly memory only grows while its instance lives:
 // ending this worker is the one way to give a model's memory back, and engine.js does that on every
 // model switch and when a view lets go of its model.
+import { readOnnxInfo } from './onnxmeta.js';
+
 let ort = null;
 let session = null;
 
@@ -82,6 +84,8 @@ async function run({ input, dims, inputName, inputType, outputNames }) {
 
 const handlers = {
   async load(message) {
+    // The model's description is read here too: a big file would hold up the window for seconds.
+    const info = readOnnxInfo(message.bytes);
     stage('runtime');
     await runtime(message);
     stage('session');
@@ -104,12 +108,7 @@ const handlers = {
       }
     }
     if (!session) throw lastError ?? new Error('the model could not be loaded');
-    if (message.warmup) {
-      stage('warmup');
-      const [h, w] = message.warmup.imgsz;
-      await run({ ...message.warmup, input: new Float32Array(3 * h * w), dims: [1, 3, h, w] });
-    }
-    return { backend: used, runtime: ort.env.versions?.web ?? '' };
+    return { info, backend: used, runtime: ort.env.versions?.web ?? '' };
   },
   async run(message) {
     if (!session) throw new Error('no model loaded');

@@ -3,7 +3,6 @@
 // One engine holds one model, in its own worker (engine-worker.js); the comparison view uses two.
 // Nothing is started until a model is loaded, and switching models ends the old worker, so the
 // memory of the previous model goes back to the system (WebAssembly memory never shrinks otherwise).
-import { readOnnxInfo } from './onnxmeta.js';
 import { describeModel } from './models.js';
 import { prepareInput } from './preprocess.js';
 import { decode } from './postprocess.js';
@@ -110,17 +109,22 @@ export class YoloEngine {
    */
   async load(data, { name = 'model.onnx', backend = 'wasm', onStage = null, warmup = false } = {}) {
     const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
-    const info = readOnnxInfo(bytes);
-    const model = describeModel(info, name);
     return this.exclusive(async () => {
       onStage?.('release');
       this.#release();
       const worker = new RuntimeWorker(onStage);
+      let info;
+      let model;
       try {
-        const answer = await worker.call('load', {
-          bytes, backend, ortUrl: ORT_URL, ortDir: ORT_DIR, threads: runtimeThreads(),
-          warmup: warmup && !model.dynamic ? { imgsz: model.imgsz, inputName: model.inputName, inputType: model.inputType, outputNames: model.outputNames } : null,
-        });
+        const answer = await worker.call('load', { bytes, backend, ortUrl: ORT_URL, ortDir: ORT_DIR, threads: runtimeThreads() });
+        info = answer.info;
+        model = describeModel(info, name);
+        if (warmup && !model.dynamic) {
+          onStage?.('warmup');
+          const [h, w] = model.imgsz;
+          const input = new Float32Array(3 * h * w);
+          await worker.call('run', { input, dims: [1, 3, h, w], inputName: model.inputName, inputType: model.inputType, outputNames: model.outputNames }, [input.buffer]);
+        }
         worker.onStage = null;
         this.worker = worker;
         this.backend = answer.backend;
