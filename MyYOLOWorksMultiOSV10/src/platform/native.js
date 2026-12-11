@@ -72,7 +72,7 @@ export const SAVE_TYPES = {
 /** The open dialog's filters for each kind of file this program reads. */
 export const OPEN_FILTERS = {
   image: [{ name: 'Images (*.jpg, *.png, *.bmp, *.webp, *.tif)', extensions: ['jpg', 'jpeg', 'png', 'bmp', 'webp', 'gif', 'avif', 'tif', 'tiff'] }],
-  video: [{ name: 'Videos (*.mp4, *.webm, *.mov, *.mkv, *.avi)', extensions: ['mp4', 'webm', 'mov', 'mkv', 'avi', 'm4v', 'ogv'] }],
+  video: [{ name: 'Videos (*.mp4, *.webm, *.mov, *.mkv, *.avi, *.wmv, *.flv, *.mpg, *.ts …)', extensions: ['mp4', 'webm', 'mov', 'mkv', 'avi', 'm4v', 'ogv', 'wmv', 'asf', 'flv', 'mpg', 'mpeg', 'm2v', 'ts', 'mts', 'm2ts', '3gp', '3g2', 'vob', 'mxf', 'divx', 'f4v'] }],
   model: [{ name: 'YOLO models (*.onnx, *.pt)', extensions: ['onnx', 'pt'] }, { name: 'ONNX (*.onnx)', extensions: ['onnx'] }, { name: 'PyTorch (*.pt)', extensions: ['pt'] }],
   weights: [{ name: 'PyTorch (*.pt)', extensions: ['pt'] }],
 };
@@ -125,6 +125,8 @@ export async function writeBinaryFile(path, bytes, op = null) {
 }
 
 export const openDocument = (name) => (isDesktop() ? invoke('open_document', { name }) : Promise.resolve(globalThis.open(`./docs/${name}`, '_blank')));
+/** The desktop's local video server (stream.rs): { port, token }; null on the web. */
+export const streamServer = (pythonPath) => (isDesktop() ? invoke('stream_server', { pythonPath: pythonPath || null }) : Promise.resolve(null));
 export const openExternal = (target) => (isDesktop() ? invoke('open_external', { target }) : Promise.resolve(globalThis.open(target, '_blank', 'noopener')));
 
 // ───────────────────────── files (web)

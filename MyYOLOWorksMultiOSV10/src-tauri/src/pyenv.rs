@@ -758,6 +758,33 @@ pub fn job_start(app: AppHandle, id: String, mut job: Value, custom: Option<Stri
     Ok(())
 }
 
+/// Python ready to run one of the program's own scripts (python/<script>), with the same environment as the
+/// jobs. Errors when there is no Python yet (Settings › Packages installs it).
+pub fn script_command(app: &AppHandle, script: &str, custom: Option<&str>) -> Result<Command, String> {
+    let root = packages_dir(app)?;
+    let exe = python_exe(&root, custom);
+    if !exe.is_file() {
+        return Err(tr!("Python이 설치되어 있지 않습니다", "Python is not installed"));
+    }
+    let path = resources_dir(app).join("python").join(script);
+    if !path.is_file() {
+        return Err(tr!("프로그램 파일이 없습니다: {}", "A program file is missing: {}", path.display()));
+    }
+    let mut command = python_command(&exe, &root);
+    command.arg("-u").arg(path);
+    Ok(command)
+}
+
+/// Keeps a helper process (the stream decoder) in the job list, so it stops with the program.
+pub fn track_process(id: &str, pid: u32) {
+    lock_jobs().push((id.to_string(), pid));
+}
+
+/// Takes a helper process off the job list (it ended).
+pub fn untrack_process(id: &str) {
+    lock_jobs().retain(|(job, _)| job != id);
+}
+
 fn lock_jobs() -> std::sync::MutexGuard<'static, Vec<(String, u32)>> {
     JOBS.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }

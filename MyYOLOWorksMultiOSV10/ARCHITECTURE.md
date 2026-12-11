@@ -20,6 +20,7 @@
 │  pyenv.rs   Python 환경 · 작업 ·     │      │ settings about confirm error         │
 │             모델 · 데이터셋 내려받기 │      │ progress recent print menu           │
 │  files.rs   파일 입출력 · 진행률     │      │ welcome prompt                       │
+│  stream.rs  동영상 주소 중계 · 디코더│
 │  printing.rs fonts.rs window_state.rs│      └──────────────────────────────────────┘
 │  instance.rs i18n.rs                │
 └──────────────┬──────────────────────┘
@@ -50,14 +51,14 @@
 
 | 경로 | 역할 |
 | --- | --- |
-| `src/yolo/` | 추론과 결과: `engine` · `preprocess` · `postprocess` · `models` · `onnxmeta` · `draw` · `metrics` · `tracker` · `dataset`(data.yaml · 라벨) · `formats`(JSON · CSV · YOLO · COCO) · `source`(파일 · 내장 자원 읽기) · `catalog`(내려받기 목록, `catalog-data.js`는 공식 릴리스에서 만든 크기 · SHA-256) |
+| `src/yolo/` | 추론과 결과: `engine` · `preprocess` · `postprocess` · `models` · `onnxmeta` · `draw` · `metrics` · `tracker` · `dataset`(data.yaml · 라벨) · `formats`(JSON · CSV · YOLO · COCO) · `source`(파일 · 내장 자원 읽기) · `feed`(MJPEG · 정지 사진 주소를 캔버스 스트림으로) · `catalog`(내려받기 목록, `catalog-data.js`는 공식 릴리스에서 만든 크기 · SHA-256) |
 | `src/views/` | 작업 보기. `picture.js`는 확대 · 이동하는 캔버스, `common.js`는 보기 위 단추 줄과 양식 행 |
 | `src/ui/` | 패널 HTML, 시작 페이지(카드 보드 `startlayout` · `startboard`), 차트(SVG), 배경, 화면 전환, 드롭다운, 툴팁 |
 | `src/domain/` | 설정(`settings.js`, localStorage), 최근 파일, 도움말 문서 |
 | `src/platform/` | `native.js`(데스크톱이면 Tauri 명령, 웹이면 브라우저 API), `popups.js`(데스크톱은 OS 창, 웹은 페이지 안 창), `idb.js`(웹의 내 모델 저장) |
 | `src/i18n/` | `ko.js` · `en.js` (키와 `{자리}`가 같은지 단위 시험이 확인) |
 | `src-tauri/` | Tauri 2 백엔드. `tauri.conf.json`의 `beforeBuildCommand`는 `cargo xtask web --desktop` |
-| `python/` | `yoloworks_worker.py`: 작업 하나를 받아 Ultralytics로 실행하고 진행 · 에포크 · 결과를 JSON 줄로 알림 |
+| `python/` | `yoloworks_worker.py`: 작업 하나를 받아 Ultralytics로 실행하고 진행 · 에포크 · 결과를 JSON 줄로 알림. `yoloworks_decode.py`: 페이지가 재생하지 못하는 동영상 · 스트림을 OpenCV로 읽어 JPEG 프레임(길이 4바이트 + 데이터)을 stdout으로 보냄 |
 | `models/` · `samples/` · `catalog/` | 내장 모델(YOLO26n 다섯 작업, YOLO11n), 예제 사진 · 동영상 · 데이터셋. 데스크톱은 설치 폴더의 자원으로(`read_resource`), 웹은 `dist/`에 복사 |
 | `vendor/ort/` | ONNX Runtime Web (MIT) |
 | `doc/` | 설명서 · 튜토리얼 원본(한 · 영)과 `images/<언어>/` 그림. `cargo xtask docs`가 `docs/*.html`로 만들어 앱에 넣음 |
@@ -76,6 +77,19 @@
 | `runs/` · `config/` | 학습 · 검증 결과, Ultralytics 설정 |
 
 무엇을 받을지(주소 · SHA-256 · PyTorch 인덱스)는 페이지의 `catalog.js`가 정해 명령 인자로 넘기므로 둘이 어긋나지 않습니다. 진행은 `pkg-progress`, 작업은 `job-event` 이벤트로 알립니다. 시험은 `MYYOLOWORKS_PACKAGES_DIR`로 임시 폴더를 써서 사용자의 패키지를 건드리지 않습니다.
+
+## 동영상 입력
+
+동영상 보기는 파일 · 웹 주소 · 카메라 · 화면을 받습니다. 프레임으로 오는 입력(MJPEG, 정지 사진, 디코더)은 `yolo/feed.js`가 fetch로 읽어 캔버스에 그리고, 캔버스의 `captureStream()`을 `<video>`에 카메라처럼 넣습니다. 그래서 추적 · 세기 · 프레임 저장은 입력과 관계없이 같은 길을 갑니다.
+
+데스크톱에서는 `stream.rs`가 127.0.0.1의 임의 포트에 작은 서버를 띄웁니다. 주소마다 실행 때마다 새로 만든 토큰이 있어야 답합니다.
+
+| 경로 | 하는 일 |
+| --- | --- |
+| `/proxy?url=` | 웹 주소를 대신 읽어 `Access-Control-Allow-Origin`을 붙여 돌려줌 (Range 지원). 다른 페이지를 허용하지 않는 카메라 · 사이트도 읽힘 |
+| `/decode?src=` | `python/yoloworks_decode.py`를 실행해 그 프레임을 MJPEG(`multipart/x-mixed-replace`)로 보냄. RTSP · RTMP · UDP · SRT · HLS · DASH와 AVI · WMV · FLV 등. 페이지가 읽기를 멈추면 디코더를 끝냄 |
+
+웹 주소는 먼저 프레임(MJPEG · 사진)인지 보고, 아니면 `<video>`로 재생해 보고, 그래도 안 되면(데스크톱) 디코더로 넘깁니다. 디코더 프로세스는 작업 목록에 올라가 프로그램이 끝날 때 함께 끝납니다.
 
 ## 시험
 

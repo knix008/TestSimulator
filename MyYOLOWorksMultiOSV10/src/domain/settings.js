@@ -165,6 +165,8 @@ export function defaultSettings(language = 'ko') {
     trackBuffer: 30,
     videoEveryFrame: false,
     cameraId: '',
+    // The web or stream addresses opened last in the Video view (newest first).
+    videoAddresses: [],
     // ── the model used last ({ source: 'bundled' | 'file' | 'installed' | 'web', id, path, name })
     lastModel: null,
     compareModel: null,
@@ -272,6 +274,7 @@ export function normalizeSettings(raw = {}, language) {
   s.trackLow = clampFloat(s.trackLow, 0.01, 0.9, base.trackLow);
   s.trackBuffer = clamp(s.trackBuffer, 1, 300, base.trackBuffer);
   s.cameraId = typeof s.cameraId === 'string' ? s.cameraId : '';
+  s.videoAddresses = Array.isArray(s.videoAddresses) ? s.videoAddresses.filter((a) => typeof a === 'string' && a.trim()).map((a) => a.trim().slice(0, 2000)).slice(0, 10) : [];
   s.lastModel = modelRef(s.lastModel);
   s.compareModel = modelRef(s.compareModel);
   s.modelFilterFamily = typeof s.modelFilterFamily === 'string' ? s.modelFilterFamily : 'all';

@@ -15,6 +15,9 @@ export const taskIcon = (task) => TASK_ICONS[task] ?? 'model';
 const tabs = (side, list, current) => `<div class="panel-tabs" role="tablist">${list.map(([id, glyph]) => `<button type="button" role="tab" class="panel-tab ${current === id ? 'active' : ''}" data-panel-tab="${side}:${id}" aria-selected="${current === id}" title="${escapeHtml(t(`panel.${id}`))}">${icon(glyph)}<span>${escapeHtml(t(`panel.${id}`))}</span></button>`).join('')}</div>`;
 
 const slider = (key, label, value, { min, max, step, digits = 2, glyph = 'filter', tip = '' }) => `<label class="param-row" title="${escapeHtml(tip || label)}"><span class="param-label">${icon(glyph)}<span>${escapeHtml(label)}</span></span><input type="range" data-setting="${key}" min="${min}" max="${max}" step="${step}" value="${value}" /><output>${Number(value).toFixed(digits)}</output></label>`;
+// A switch on its own row: label | switch, the switch on the same line as the section's sliders and fields.
+const toggleRow = (key, label, checked, glyph = 'eye', tip = '') => `<label class="param-row param-toggle" title="${escapeHtml(tip || label)}"><span class="param-label">${icon(glyph)}<span>${escapeHtml(label)}</span></span><input type="checkbox" class="switch" data-setting="${key}" ${checked ? 'checked' : ''} aria-label="${escapeHtml(label)}" /></label>`;
+// A switch in the two-column grid of what is drawn.
 const toggle = (key, label, checked, glyph = 'eye', tip = '') => `<label class="param-check" title="${escapeHtml(tip || label)}">${icon(glyph)}<span>${escapeHtml(label)}</span><input type="checkbox" class="switch" data-setting="${key}" ${checked ? 'checked' : ''} /></label>`;
 const section = (glyph, title, body, extra = '') => `<section class="panel-section"><h3>${icon(glyph)}<span>${escapeHtml(title)}</span><span class="grow"></span>${extra}</h3>${body}</section>`;
 
@@ -57,8 +60,8 @@ function paramsTab(s, ctx) {
     slider('conf', t('params.conf'), s.conf, { min: 0.01, max: 0.99, step: 0.01, glyph: 'percent', tip: t('params.confTip') }),
     slider('iou', t('params.iou'), s.iou, { min: 0.05, max: 0.95, step: 0.05, glyph: 'layers', tip: t('params.iouTip') }),
     `<label class="param-row" title="${escapeHtml(t('params.maxDetTip'))}"><span class="param-label">${icon('list')}<span>${escapeHtml(t('params.maxDet'))}</span></span><input type="number" class="num-input" data-setting="maxDet" value="${s.maxDet}" min="1" max="1000" /></label>`,
-    toggle('agnostic', t('params.agnostic'), s.agnostic, 'merge', t('params.agnosticTip')),
-    toggle('autoRun', t('params.autoRun'), s.autoRun, 'play', t('params.autoRunTip')),
+    toggleRow('agnostic', t('params.agnostic'), s.agnostic, 'merge', t('params.agnosticTip')),
+    toggleRow('autoRun', t('params.autoRun'), s.autoRun, 'play', t('params.autoRunTip')),
   ].join(''), `<button type="button" class="icon-button" data-command="resetParams" title="${escapeHtml(t('params.reset'))}" aria-label="${escapeHtml(t('params.reset'))}">${icon('refresh')}</button>`);
   const show = section('eye', t('params.show'), `<div class="toggle-grid">${[
     ['showBoxes', 'rectTool'], ['showLabels', 'tag'], ['showScores', 'percent'], ['showMasks', 'taskSegment'], ['showKeypoints', 'taskPose'], ['showSkeleton', 'skeleton'], ['showTracks', 'tracks'], ['showTrails', 'trail'], ['showTruth', 'truth'],
@@ -69,11 +72,11 @@ function paramsTab(s, ctx) {
     slider('labelSize', t('params.labelSize'), s.labelSize, { min: 0, max: 64, step: 2, digits: 0, glyph: 'font', tip: t('params.autoTip') }),
   ].join('')}`);
   const track = section('tracks', t('params.tracking'), [
-    toggle('tracking', t('params.trackingOn'), s.tracking, 'tracks'),
+    toggleRow('tracking', t('params.trackingOn'), s.tracking, 'tracks'),
     slider('trackHigh', t('params.trackHigh'), s.trackHigh, { min: 0.05, max: 0.95, step: 0.05, glyph: 'percent', tip: t('params.trackHighTip') }),
     slider('trackLow', t('params.trackLow'), s.trackLow, { min: 0.01, max: 0.9, step: 0.01, glyph: 'percent', tip: t('params.trackLowTip') }),
     `<label class="param-row" title="${escapeHtml(t('params.trackBufferTip'))}"><span class="param-label">${icon('hourglass')}<span>${escapeHtml(t('params.trackBuffer'))}</span></span><input type="number" class="num-input" data-setting="trackBuffer" value="${s.trackBuffer}" min="1" max="300" /></label>`,
-    toggle('videoEveryFrame', t('params.everyFrame'), s.videoEveryFrame, 'stepForward', t('params.everyFrameTip')),
+    toggleRow('videoEveryFrame', t('params.everyFrame'), s.videoEveryFrame, 'stepForward', t('params.everyFrameTip')),
   ].join(''));
   void ctx;
   return detect + show + track;
@@ -93,7 +96,7 @@ function classesTab(ctx) {
       <button type="button" class="small-button" data-class-all="found" title="${escapeHtml(t('classes.foundTip'))}">${icon('filter')}<span>${escapeHtml(t('classes.found'))}</span></button>
     </div>
     <p class="panel-note">${escapeHtml(all ? t('classes.noteAll', { n: names.length }) : t('classes.noteSome', { n: filter.size, total: names.length }))}</p>
-    <div class="class-list">${rows.slice(0, 1000).map((r) => `<label class="class-row" title="${r.i}: ${escapeHtml(r.name)}"><input type="checkbox" data-class-toggle="${r.i}" ${all || filter.has(r.i) ? 'checked' : ''} /><i class="swatch" style="background:${classColor(r.i)}"></i><span class="class-name">${escapeHtml(r.name)}</span><small>${r.i}</small>${found[r.i] ? `<b class="count-badge">${found[r.i]}</b>` : ''}</label>`).join('')}</div>`;
+    <div class="class-list">${rows.slice(0, 1000).map((r) => `<label class="class-row" title="${r.i}: ${escapeHtml(r.name)}"><input type="checkbox" data-class-toggle="${r.i}" ${all || filter.has(r.i) ? 'checked' : ''} /><i class="swatch" style="background:${classColor(r.i)}"></i><span class="class-name">${escapeHtml(r.name)}</span><small>${r.i}</small><span class="count-cell">${found[r.i] ? `<b class="count-badge">${found[r.i]}</b>` : ''}</span></label>`).join('')}</div>`;
 }
 
 // ───────────────────────── right
@@ -119,13 +122,16 @@ function resultsTab(ctx) {
   return section('list', t('results.objects', { n: dets.length }), dets.length ? `<div class="result-list">${rows}</div>` : `<div class="panel-empty">${escapeHtml(t('results.nothing'))}</div>`, `<button type="button" class="icon-button" data-command="copyResults" title="${escapeHtml(t('action.copyResults'))}" aria-label="${escapeHtml(t('action.copyResults'))}">${icon('copy')}</button>`);
 }
 
+/** Every chart of the Statistics tab has the same label column: the bars of all three start on one line. */
+const STATS_LABEL = 96;
+
 function statsTab(ctx) {
   const cur = ctx.current;
   if (!cur) return `<div class="panel-empty">${icon('chart')}<span>${escapeHtml(t('results.none'))}</span></div>`;
   const tm = cur.timing;
   const timing = section('clock', t('stats.timing'), `${barChart([
     { label: t('stats.pre'), value: tm.pre, color: '#0BDBEB' }, { label: t('stats.infer'), value: tm.infer, color: '#FF6FDD' }, { label: t('stats.post'), value: tm.post, color: '#00DFB7' },
-  ], { unit: ' ms', labelWidth: 90, width: 300 })}<p class="panel-note">${escapeHtml(t('stats.total', { ms: tm.total.toFixed(1), fps: (1000 / Math.max(0.001, tm.total)).toFixed(1) }))}</p>${ctx.history.length > 1 ? `<div class="spark-row">${sparkline(ctx.history, { width: 260, height: 28 })}</div>` : ''}`);
+  ], { unit: ' ms', labelWidth: STATS_LABEL, width: 300 })}<p class="panel-note">${escapeHtml(t('stats.total', { ms: tm.total.toFixed(1), fps: (1000 / Math.max(0.001, tm.total)).toFixed(1) }))}</p>${ctx.history.length > 1 ? `<div class="spark-row">${sparkline(ctx.history, { width: 260, height: 28 })}</div>` : ''}`);
   if (cur.result.task === 'classify') return timing;
   const counts = {};
   for (const d of cur.result.detections) counts[d.cls] = (counts[d.cls] ?? 0) + 1;
@@ -133,8 +139,8 @@ function statsTab(ctx) {
   const scores = cur.result.detections.map((d) => d.score);
   const bins = new Array(10).fill(0);
   for (const s of scores) bins[Math.min(9, Math.floor(s * 10))] += 1;
-  return section('chart', t('stats.perClass'), items.length ? barChart(items, { labelWidth: 100, width: 300 }) : `<div class="panel-empty">${escapeHtml(t('results.nothing'))}</div>`)
-    + section('percent', t('stats.scores'), barChart(bins.map((v, i) => ({ label: `${(i / 10).toFixed(1)}–${((i + 1) / 10).toFixed(1)}`, value: v })).reverse(), { labelWidth: 70, width: 300 }))
+  return section('chart', t('stats.perClass'), items.length ? barChart(items, { labelWidth: STATS_LABEL, width: 300 }) : `<div class="panel-empty">${escapeHtml(t('results.nothing'))}</div>`)
+    + section('percent', t('stats.scores'), barChart(bins.map((v, i) => ({ label: `${(i / 10).toFixed(1)}–${((i + 1) / 10).toFixed(1)}`, value: v })).reverse(), { labelWidth: STATS_LABEL, width: 300 }))
     + timing;
 }
 

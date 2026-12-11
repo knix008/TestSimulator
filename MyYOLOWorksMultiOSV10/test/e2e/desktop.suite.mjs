@@ -6,10 +6,11 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { sleep } from './cdp.mjs';
+import { Page, sleep, waitTarget } from './cdp.mjs';
 import { root } from './harness.mjs';
-import { ALIGN_CHECK, LINE_CHECK } from './align-check.mjs';
+import { ALIGN_BAR, ALIGN_CHECK, LINE_CHECK, PANEL_CHECK, VIEW_CHECK } from './align-check.mjs';
 import { CLIP_CHECK } from './clip-check.mjs';
+import { makeAvi, startMediaServer } from './media-server.mjs';
 
 const VERSION = /^version = "([^"]+)"/m.exec(fs.readFileSync(path.join(root, 'src-tauri', 'Cargo.toml'), 'utf8'))[1];
 const TITLE = `MyYOLOWorks v${VERSION}`;
@@ -87,7 +88,7 @@ export const cases = [
     await noErrors(app, id);
   } })),
 
-  { group: 'Views', name: 'every view opens from its tab without errors or clipped content', async run(app) {
+  { group: 'Views', name: 'every view opens from its tab without errors or clipped content, its content aligned', async run(app) {
     await demo(app, 'detect');
     const problems = [];
     for (const id of VIEWS) {
@@ -96,6 +97,7 @@ export const cases = [
       await settled(app);
       await sleep(300);
       problems.push(...await layoutProblems(app.main, id));
+      problems.push(...(await app.main.eval(VIEW_CHECK)).map((x) => `${id}: ${x}`));
       await noErrors(app, id);
     }
     assert.deepEqual(problems, []);
@@ -106,6 +108,7 @@ export const cases = [
     assert.ok(info.start, 'Start training');
     assert.match(info.packages, /warn/, 'the packages button warns');
     assert.ok(info.form >= 8, `training options: ${info.form}`);
+    assert.deepEqual(await app.main.eval(VIEW_CHECK), [], 'the training form lines up');
     await app.main.click('#view-host [data-act="packages"]');
     const settings = await app.popup('settings');
     await settings.waitFor(`Boolean(document.querySelector('.tab.active[data-value="packages"]'))`, { timeout: 8000 });
@@ -121,7 +124,69 @@ export const cases = [
     const cards = await app.main.eval(`[...document.querySelectorAll('#view-host .metric-card')].map((c) => c.innerText.replace(/\\s+/g, ' '))`);
     const map50 = cards.map((c) => /mAP50\s+([\d.]+)/.exec(c)?.[1]).find(Boolean);
     assert.ok(Number(map50) > 0.5, `mAP50 ${map50}`);
+    await sleep(300);
+    assert.deepEqual(await app.main.eval(VIEW_CHECK), [], 'the results line up');
     await noErrors(app, 'validate');
+  } },
+
+  { group: 'Video', name: 'a web address: an MJPEG camera that allows no other pages, read through the program\'s own server', async run(app) {
+    await demo(app, 'detect');
+    await showView(app, 'video');
+    const media = await startMediaServer();
+    try {
+      await W(app, `(w.views().video.openAddress(${JSON.stringify(media.url('/mjpeg'))}), 1)`);
+      await app.main.waitFor(`(() => { const v = window.__myyoloworks.views().video; return v.kind === 'address' && v.feed?.kind === 'mjpeg' && v.frames >= 3 && (v.output?.result?.detections?.length ?? 0) > 0; })()`, { timeout: 60000, message: 'frames from the camera are detected' });
+      assert.ok(await app.main.eval(`Boolean(document.querySelector('#view-host [data-act="address"][aria-pressed="true"], #view-host [data-act="address"].active, #view-host [data-act="address"].pressed'))`), 'the Web address button shows it is on');
+      assert.equal((await W(app, 'w.state.settings.videoAddresses'))[0], media.url('/mjpeg'), 'the address is remembered');
+      await W(app, `(w.views().video.openAddress(${JSON.stringify(media.url('/snap.jpg'))}), 1)`);
+      await app.main.waitFor(`(() => { const v = window.__myyoloworks.views().video; return v.feed?.kind === 'snapshot' && v.feed.frames >= 2 && v.frames >= 1; })()`, { timeout: 30000, message: 'a snapshot camera is read again and again' });
+      await W(app, `(w.views().video.act('stop'), 1)`);
+      await noErrors(app, 'video address');
+    } finally {
+      await media.close();
+    }
+  } },
+  { group: 'Video', name: 'an AVI file (the page cannot play it) through the decoder (Python with OpenCV)', async run(app) {
+    const avi = makeAvi();
+    if (!avi) return { skipped: true };
+    try {
+      await demo(app, 'detect');
+      await W(app, `(a.updateSettings({ pythonMode: 'custom', pythonPath: ${JSON.stringify(avi.python)} }), 1)`);
+      await showView(app, 'video');
+      await W(app, `(w.views().video.openRef({ kind: 'path', path: ${JSON.stringify(avi.path)}, name: 'moving bus.avi' }), 1)`);
+      await app.main.waitFor(`(() => { const v = window.__myyoloworks.views().video; return v.kind === 'file' && v.feed?.kind === 'mjpeg' && v.frames >= 3 && (v.output?.result?.detections?.length ?? 0) > 0; })()`, { timeout: 90000, message: 'the decoded frames are detected' });
+      assert.equal(await W(app, 'w.views().video.video.videoWidth'), 640, 'the frames have the video\'s size');
+      await W(app, `(w.views().video.act('stop'), 1)`);
+      await noErrors(app, 'decoded video');
+    } finally {
+      await W(app, `(a.updateSettings({ pythonMode: 'managed', pythonPath: '' }), 1)`).catch(() => {});
+      fs.rmSync(avi.dir, { recursive: true, force: true });
+    }
+    return undefined;
+  } },
+  { group: 'Video', name: 'an RTSP address without Python: says to install the packages', async run(app) {
+    await showView(app, 'video');
+    await W(app, `(w.views().video.openAddress('rtsp://127.0.0.1:9/none'), 1)`);
+    const error = await app.popup('error');
+    await error.waitFor(`/Python/.test(document.body.innerText)`, { timeout: 15000, message: 'the error names what to install' });
+    error.close();
+    await closePopups(app);
+    await popupGone(app, 'error');
+    assert.equal(await W(app, 'w.views().video.hasSource()'), false, 'nothing is left open');
+    app.main.errors.splice(0);
+  } },
+
+  { group: 'Panels', name: 'left, right and bottom panels: every tab lined up, the tabs stay put, nothing cut off', async run(app) {
+    await demo(app, 'detect');
+    const problems = [];
+    for (const [left, right] of [['model', 'results'], ['params', 'stats'], ['classes', 'info']]) {
+      await W(app, `(a.updateSettings({ leftTab: '${left}', rightTab: '${right}', showLeftPanel: true, showRightPanel: true, showBottomPanel: true }), 1)`);
+      await sleep(400);
+      for (const p of await app.main.eval(PANEL_CHECK)) problems.push(`${left}/${right}: ${p}`);
+      problems.push(...(await layoutProblems(app.main, `${left}/${right}`)).filter((p) => /panel/.test(p)));
+    }
+    assert.deepEqual([...new Set(problems)], [], 'the panels line up');
+    await noErrors(app, 'panels');
   } },
 
   { group: 'Popups', name: 'Settings is its own window: every tab lines up and nothing is cut off', async run(app) {
@@ -210,5 +275,58 @@ export const cases = [
       assert.ok(found, `the ${name} window`);
     }
     await noErrors(app, 'documents');
+  } },
+
+  { group: 'Documents', name: 'the tutorial window shows all its pictures, and its top bar is on one line', async run(app) {
+    await W(app, `(w.commands.tutorialDoc.run(), 1)`);
+    const doc = await new Page(await waitTarget(app.port, (x) => x.title === 'doc-tutorial', 20000)).open();
+    try {
+      await doc.waitFor(`Boolean(document.querySelector('.viewer-frame')?.contentDocument?.querySelector('main h2')) && [...document.querySelector('.viewer-frame').contentDocument.images].every((i) => i.complete)`, { timeout: 20000, message: 'the tutorial and its pictures' });
+      const pictures = await doc.eval(`(() => { const imgs = [...document.querySelector('.viewer-frame').contentDocument.images]; return { count: imgs.length, broken: imgs.filter((i) => !(i.naturalWidth > 100)).map((i) => i.getAttribute('src')) }; })()`);
+      assert.ok(pictures.count >= 15, `the tutorial has its pictures (${pictures.count})`);
+      assert.deepEqual(pictures.broken, [], 'every picture of the tutorial loads');
+      assert.deepEqual(await doc.eval(ALIGN_BAR), [], 'the top bar lines up');
+      const spread = await doc.eval(`(() => { const mids = [...document.querySelector('.viewer-bar').children].filter((e) => e.getClientRects().length && !e.classList.contains('grow')).map((e) => { const r = e.getBoundingClientRect(); return r.top + r.height / 2; }); return Math.max(...mids) - Math.min(...mids); })()`);
+      assert.ok(spread < 3, `the top bar is one line (centres ${spread.toFixed(1)}px apart)`);
+    } finally {
+      await doc.eval(`(window.__TAURI_INTERNALS__.invoke('plugin:window|close', { label: 'doc-tutorial' }).catch(() => 1), 1)`).catch(() => {});
+      doc.close();
+    }
+  } },
+
+  { group: 'Documents', name: 'the guide window: text size, language and print at the top, pictures, and print in its own window', async run(app) {
+    await W(app, `(w.commands.userGuide.run(), 1)`);
+    const doc = await new Page(await waitTarget(app.port, (x) => x.title === 'doc-guide', 20000)).open();
+    try {
+      await doc.waitFor(`Boolean(window.__myyoloworksViewer && document.querySelector('.viewer-frame')?.contentDocument?.querySelector('main h2'))`, { timeout: 20000, message: 'the guide is shown' });
+      const bar = await doc.eval(`(() => { const b = document.querySelector('.viewer-bar'); return { font: Boolean(b.querySelector('.viewer-font [data-viewer="font-larger"]')), langs: b.querySelectorAll('[data-viewer="lang"]').length, print: Boolean(b.querySelector('[data-viewer="print"]')) }; })()`);
+      assert.deepEqual(bar, { font: true, langs: 2, print: true }, 'text size, both languages and print in the top bar');
+      assert.deepEqual(await doc.eval(ALIGN_BAR), [], 'the top bar lines up');
+      // Pictures: every one is there and loaded without scrolling to it.
+      await doc.waitFor(`[...document.querySelector('.viewer-frame').contentDocument.images].every((i) => i.complete)`, { timeout: 20000, message: 'the pictures load' });
+      const pictures = await doc.eval(`(() => { const imgs = [...document.querySelector('.viewer-frame').contentDocument.images]; return { count: imgs.length, broken: imgs.filter((i) => !(i.naturalWidth > 100)).map((i) => i.getAttribute('src')) }; })()`);
+      assert.ok(pictures.count >= 20, `the guide has its pictures (${pictures.count})`);
+      assert.deepEqual(pictures.broken, [], 'every picture of the guide loads');
+      const before = await doc.eval(`window.__myyoloworksViewer.state.fontScale`);
+      await doc.eval(`(document.querySelector('[data-viewer="font-larger"]').click(), 1)`);
+      await sleep(200);
+      assert.equal(await doc.eval(`window.__myyoloworksViewer.state.fontScale`), Math.min(200, before + 10), 'larger text');
+      assert.match(await doc.eval(`document.querySelector('.viewer-frame').contentDocument.getElementById('myyoloworks-viewer-style').textContent`), /main \{ zoom: /, 'the page follows the text size');
+      await doc.eval(`(document.querySelector('[data-viewer="font-reset"]').click(), 1)`);
+      // Print: the program's print window (an OS window of its own) with the guide on several sheets.
+      await doc.eval(`(document.querySelector('[data-viewer="print"]').click(), 1)`);
+      const print = await app.popup('print', 20000);
+      await print.waitFor(`document.querySelectorAll('.preview-stage .print-page-html').length === 1 && document.querySelectorAll('.print-sheet .print-page-html').length > 3`, { timeout: 40000, message: 'the guide laid out on sheets' });
+      assert.deepEqual(await print.eval(ALIGN_CHECK), [], 'the print window lines up');
+      const sheet = await print.eval(`(async () => { const s = document.querySelector('.preview-stage .print-page-html .sheet-content').shadowRoot; const img = s.querySelector('img'); if (img && !img.complete) await new Promise((r) => { img.onload = img.onerror = r; }); return { text: s.textContent.length, img: s.querySelectorAll('img').length }; })()`);
+      assert.ok(sheet.text > 200, 'the first sheet shows the guide');
+      await closePopups(app);
+      print.close();
+      await popupGone(app, 'print');
+    } finally {
+      await doc.eval(`(window.__TAURI_INTERNALS__.invoke('plugin:window|close', { label: 'doc-guide' }).catch(() => 1), 1)`).catch(() => {});
+      doc.close();
+    }
+    await noErrors(app, 'guide print');
   } },
 ];

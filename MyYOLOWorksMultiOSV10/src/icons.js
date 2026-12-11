@@ -230,6 +230,8 @@ const base = {
   valignBottom: '<path d="M4 20h16"/><rect x="8" y="11" width="8" height="6" rx="1"/><path d="M12 4v7"/>',
   fontUp: '<path d="M3 20l5-14h1l5 14M5 15h7"/><path d="M18 11V5M15 8l3-3 3 3"/>',
   fontDown: '<path d="M3 20l5-14h1l5 14M5 15h7"/><path d="M18 5v6M15 8l3 3 3-3"/>',
+  textSmaller: '<path d="M3 19L8 6h1l5 13M5 15h7"/><path d="M16 12h6"/>',
+  textLarger: '<path d="M2 21L8 4h1.5l6 17M4.5 15h9"/><path d="M16 8h6M19 5v6"/>',
   textColor: '<path d="M6 16l5-12h2l5 12M8 11.5h8"/><path d="M4 20h16" stroke-width="3"/>',
   shadow: '<rect x="3" y="3" width="12" height="12" rx="2"/><path d="M15 7h4a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2v-4" fill="currentColor" fill-opacity=".35"/>',
   quickStyle: '<rect x="3" y="4" width="8" height="7" rx="1.5" fill="currentColor" fill-opacity=".5"/><rect x="13" y="4" width="8" height="7" rx="1.5"/><rect x="3" y="13" width="8" height="7" rx="1.5" stroke-dasharray="2 1.5"/><rect x="13" y="13" width="8" height="7" rx="1.5" fill="currentColor"/>',

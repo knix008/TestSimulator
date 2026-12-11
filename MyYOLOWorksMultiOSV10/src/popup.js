@@ -24,6 +24,8 @@ import {
 import { intervalLabel } from './ui/startpage.js';
 import { BUNDLED_MODELS, DATASETS, FAMILY_LABELS, formatBytes as sizeText, MODELS, TORCH_VARIANTS, ULTRALYTICS_VERSION } from './yolo/catalog.js';
 import { taskIcon } from './ui/panels.js';
+import { layoutHtmlPages, makeHtmlSheet, splitDocument } from './print/html.js';
+import { defaultPrintOptions, MARGINS, MM, paperOf } from './print/paper.js';
 const desktop = native.isDesktop();
 const appWindow = desktop ? getCurrentWindow() : null;
 const kind = new URLSearchParams(location.search).get('popup') ?? (desktop ? appWindow.label.replace(/^popup-/, '') : 'settings');
@@ -137,7 +139,9 @@ const P = () => state.params;
 const L = () => getLanguage();
 
 function applyLook() {
-  setLanguage(s().language);
+  // A window opened for something in one language (printing an English guide) speaks that language.
+  const own = state.params?.uiLanguage;
+  setLanguage(own === 'ko' || own === 'en' ? own : s().language);
   applyTheme(resolveTheme(s().theme, prefersDark(), s().customTheme));
   applyFont(s());
 }
@@ -1164,10 +1168,11 @@ root.addEventListener('pointerdown', (event) => {
 
 function renderPrompt() {
   const p = P();
+  const suggestions = Array.isArray(p.suggestions) ? p.suggestions.filter((v) => typeof v === 'string').slice(0, 10) : [];
   if (!state.draft) state.draft = { value: p.value ?? '' };
   root.innerHTML = frame({
     glyph: p.icon ?? 'edit', title: p.title ?? '',
-    body: `<div class="editor">${row(p.icon ?? 'edit', p.label ?? '', `<input type="text" data-draft="value" value="${escapeHtml(state.draft.value)}" aria-label="${escapeHtml(p.label ?? '')}" />`)}</div>`,
+    body: `<div class="editor">${row(p.icon ?? 'edit', p.label ?? '', `<input type="text" data-draft="value" value="${escapeHtml(state.draft.value)}" aria-label="${escapeHtml(p.label ?? '')}"${p.placeholder ? ` placeholder="${escapeHtml(p.placeholder)}"` : ''}${suggestions.length ? ' list="prompt-suggestions"' : ''} spellcheck="false" />`)}${suggestions.length ? `<datalist id="prompt-suggestions">${suggestions.map((v) => `<option value="${escapeHtml(v)}"></option>`).join('')}</datalist>` : ''}</div>`,
     foot: `<span class="grow"></span>${button('close', t('common.cancel'), 'close')}${button('prompt-apply', t('common.ok'), 'check', 'primary')}`,
   });
   fitHeight();
@@ -1177,21 +1182,51 @@ function renderPrompt() {
   ready();
 }
 
-// ───────────────────────── print (the picture with its results, on paper sheets)
+// ───────────────────────── print
+// Two kinds of job, previewed here and printed from this window's own page (never the main window, never
+// the browser's print dialog when the system has printers): the picture with its results as SVG sheets,
+// or a document ({ html }: the user's guide, the tutorial) laid out on sheets of HTML (print/html.js).
 
-const PAPER_MM = { A3: [297, 420], A4: [210, 297], A5: [148, 210], B4: [250, 353], B5: [176, 250], Letter: [215.9, 279.4], Legal: [215.9, 355.6], Tabloid: [279.4, 431.8] };
-const PRINT_MARGINS = { narrow: 6, normal: 12, wide: 20 };
-const PX_PER_MM = 96 / 25.4;
+const PX_PER_MM = MM;
 const svgText = (value) => escapeHtml(value);
+/** A document (HTML) job rather than a picture with results. */
+const isHtmlPrint = () => typeof P().html === 'string';
+/** Documents keep their own page setup apart from the results'. */
+const printKey = () => (isHtmlPrint() ? `${PRINT_KEY}.doc` : PRINT_KEY);
+/** Options that change where a document's sheets break. */
+const HTML_LAYOUT_KEYS = ['paper', 'orientation', 'margin', 'scale', 'header', 'footer'];
 
 function printSetup() {
   if (!state.print) {
     let saved = {};
-    try { saved = JSON.parse(globalThis.localStorage?.getItem(PRINT_KEY) ?? '{}') ?? {}; } catch { /* defaults */ }
-    state.print = { paper: 'A4', orientation: 'portrait', margin: 'normal', header: true, table: true, footer: true, title: '', printer: '', copies: 1, ...saved };
+    try { saved = JSON.parse(globalThis.localStorage?.getItem(printKey()) ?? '{}') ?? {}; } catch { /* defaults */ }
+    if (typeof saved.title === 'string' && saved.headerText == null) saved.headerText = saved.title;
+    state.print = { ...defaultPrintOptions(), ...saved };
     if (!PAPERS.includes(state.print.paper)) state.print.paper = 'A4';
+    if (!(state.print.margin in MARGINS)) state.print.margin = 'normal';
+    state.print.scale = Math.min(200, Math.max(30, Number(state.print.scale) || 100));
   }
   return state.print;
+}
+
+let htmlWork = 0;
+/** Lays the document out on sheets (options changed); a layout still in flight for older options is dropped. */
+async function relayoutHtml() {
+  const work = ++htmlWork;
+  state.htmlLayout = null;
+  state.htmlBusy = true;
+  try {
+    state.printDoc ??= splitDocument(P().html);
+    const layout = await layoutHtmlPages(state.printDoc, printSetup());
+    if (work !== htmlWork) return;
+    state.htmlLayout = layout;
+  } catch (error) {
+    if (work !== htmlWork) return;
+    state.htmlLayout = { pages: [], count: 0, paper: paperOf(printSetup()) };
+    action('report-error', { titleKey: 'error.print', message: native.errorText(error), context: 'print layout' });
+  }
+  state.htmlBusy = false;
+  render();
 }
 
 /** The rows of the result table: [header, ...rows]. */
@@ -1204,14 +1239,19 @@ function printRows(record) {
   return [head, (record.objects ?? []).map((o, i) => [i + 1, o.name, `${(o.confidence * 100).toFixed(1)}%`, o.box.x1, o.box.y1, o.box.x2, o.box.y2, ...(track ? [o.track ?? ''] : [])])];
 }
 
-/** Sheets as SVG (millimetre units): the picture and summary on the first, the table across as many as it needs. */
 function printLayout() {
+  if (isHtmlPrint()) return state.htmlLayout ?? { pages: [], count: 0, paper: paperOf(printSetup()) };
+  return resultSheets();
+}
+
+/** Result sheets as SVG (millimetre units): the picture and summary on the first, the table across as many as it needs. */
+function resultSheets() {
   const o = printSetup();
   const p = P();
   const rec = p.record ?? null;
-  const [pw, ph] = PAPER_MM[o.paper] ?? PAPER_MM.A4;
-  const [w, h] = o.orientation === 'landscape' ? [ph, pw] : [pw, ph];
-  const m = PRINT_MARGINS[o.margin] ?? 12;
+  const { width: w, height: h } = paperOf(o);
+  // Text never sits on the paper's very edge, even without margins.
+  const m = Math.max(4, MARGINS[o.margin] ?? 12);
   const inner = { x: m, y: m, w: w - 2 * m, h: h - 2 * m };
   const [head, rows] = o.table ? printRows(rec) : [[], []];
   const rowH = 6;
@@ -1223,7 +1263,7 @@ function printLayout() {
   const bottom = inner.y + inner.h - footerH;
   begin();
   if (o.header) {
-    const title = o.title || rec?.image || 'MyYOLOWorks';
+    const title = o.headerText || rec?.image || 'MyYOLOWorks';
     page.push(`<text x="${inner.x}" y="${y + 6}" font-size="6" font-weight="700">${svgText(title)}</text>`);
     page.push(`<text x="${inner.x + inner.w}" y="${y + 6}" font-size="3.4" text-anchor="end" fill="#555">${svgText([p.model, rec?.task ? t(`task.${rec.task}`) : ''].filter(Boolean).join(' · '))}</text>`);
     page.push(`<line x1="${inner.x}" y1="${y + 9}" x2="${inner.x + inner.w}" y2="${y + 9}" stroke="#999" stroke-width=".3"/>`);
@@ -1260,56 +1300,69 @@ function printLayout() {
     });
   }
   const total = pages.length;
+  const footer = (i) => `<text x="${inner.x}" y="${h - m + 1}" font-size="3" fill="#777">${svgText(o.footerText || 'MyYOLOWorks')}</text><text x="${inner.x + inner.w}" y="${h - m + 1}" font-size="3" text-anchor="end" fill="#777">${svgText(t('print.sheetOf', { n: i + 1, total }))}</text>`;
   return {
     paper: { width: w, height: h },
     count: total,
     pages: pages.map((items, i) => ({
-      svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${(w * PX_PER_MM).toFixed(1)}" height="${(h * PX_PER_MM).toFixed(1)}" viewBox="0 0 ${w} ${h}" font-family="sans-serif" fill="#111"><rect width="${w}" height="${h}" fill="#fff"/>${items.join('')}${o.footer ? `<text x="${w / 2}" y="${h - m + 1}" font-size="3" text-anchor="middle" fill="#777">${svgText(`MyYOLOWorks · ${i + 1} / ${total}`)}</text>` : ''}</svg>`,
+      svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${(w * PX_PER_MM).toFixed(1)}" height="${(h * PX_PER_MM).toFixed(1)}" viewBox="0 0 ${w} ${h}" font-family="sans-serif" fill="#111"><rect width="${w}" height="${h}" fill="#fff"/>${items.join('')}${o.footer ? footer(i) : ''}</svg>`,
     })),
   };
 }
 
 function renderPrint() {
   const o = printSetup();
+  const p = P();
+  const html = isHtmlPrint();
+  if (html && !state.htmlLayout && !state.htmlBusy) relayoutHtml();
   const layout = printLayout();
+  const loading = html && !state.htmlLayout;
   state.page = Math.max(0, Math.min(state.page, layout.pages.length - 1));
   const page = layout.pages[state.page];
+  const meta = { title: p.title ?? '', date: new Date().toLocaleDateString(L() === 'en' ? 'en-US' : 'ko-KR'), pageLabel: (n, total) => t('print.sheetOf', { n, total }) };
   const check = (key, label, glyph) => row(glyph, label, `<label class="switch-wrap" title="${escapeHtml(label)}"><input type="checkbox" data-print-toggle="${key}" ${o[key] ? 'checked' : ''} aria-label="${escapeHtml(label)}" /><span class="switch" aria-hidden="true"></span></label>`);
+  const text = (key, label, placeholder) => row('edit', label, `<input type="text" data-print-text="${key}" value="${escapeHtml(o[key] ?? '')}" placeholder="${escapeHtml(placeholder)}" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}" />`);
+  // The printers are asked for once; until then, and without any, the system dialog prints.
   if (!state.printers) {
     state.printers = { printers: [], defaultPrinter: '' };
     native.listPrinters().then((list) => { state.printers = list; if (list.printers.length) render(); }).catch(() => {});
   }
   const { printers, defaultPrinter } = state.printers;
   const section = (glyph, title, rows) => `<section class="print-section"><h3>${icon(glyph)}<span>${escapeHtml(title)}</span></h3>${rows.join('')}</section>`;
+  const empty = loading ? t('print.laying') : t(html ? 'print.emptyDoc' : 'print.empty');
   root.innerHTML = frame({
     glyph: 'print', title: t('print.title'),
     body: `<div class="print-view">
       <div class="print-options">
         <div class="print-column">
         ${section('print', t('print.printer'), [
-          printers.length ? row('print', t('print.printer'), select('data-print', 'printer', [['', t('print.defaultPrinter', { name: defaultPrinter || '-' }), 'print'], ...printers.map((name) => [name, name, 'print'])], printers.includes(o.printer) ? o.printer : '', t('print.printer'))) : row('info', '', `<span class="muted">${escapeHtml(t('print.systemDialog'))}</span>`),
+          // The section is already titled "Printer": the list comes without a second "Printer" label.
+          printers.length ? `<div class="row print-printer-row" title="${escapeHtml(t('print.printer'))}"><span class="row-control">${select('data-print', 'printer', [['', t('print.defaultPrinter', { name: defaultPrinter || '-' }), 'print'], ...printers.map((name) => [name, name, 'print'])], printers.includes(o.printer) ? o.printer : '', t('print.printer'))}</span></div>` : row('info', '', `<span class="muted">${escapeHtml(t('print.systemDialog'))}</span>`),
           printers.length ? row('copy', t('print.copies'), numberField('print:copies', o.copies, 1, 99, 1, '', t('print.copies'))) : '',
+          row('info', t('print.summary'), `<span class="muted" id="print-summary">${escapeHtml(loading ? t('print.laying') : t('print.sheets', { n: layout.count }))}</span>`),
         ])}
         ${section('pageSetup', t('print.tabPage'), [
           row('file', t('print.paper'), select('data-print', 'paper', PAPERS.map((paper) => [paper, paper]), o.paper, t('print.paper'))),
           row('pageSetup', t('print.orientation'), segmented('orientation', [['portrait', t('print.portrait')], ['landscape', t('print.landscape')]], o.orientation, 'data-print-segment')),
-          row('fitPage', t('print.margin'), segmented('margin', Object.keys(PRINT_MARGINS).map((key) => [key, t(`print.margin.${key}`)]), o.margin, 'data-print-segment')),
+          row('fitPage', t('print.margin'), segmented('margin', Object.keys(MARGINS).map((key) => [key, t(`print.margin.${key}`)]), o.margin, 'data-print-segment')),
+          html ? row('zoomIn', t('print.scale'), numberField('print:scale', o.scale, 30, 200, 10, '%', t('print.scale'))) : '',
         ])}
         ${section('notes', t('print.contents'), [
           check('header', t('print.header'), 'notes'),
-          row('edit', t('print.headerText'), `<input type="text" data-print-text="title" value="${escapeHtml(o.title)}" placeholder="${escapeHtml(P().record?.image ?? '')}" title="${escapeHtml(t('print.headerText'))}" />`),
-          check('table', t('print.table'), 'csvFile'),
+          text('headerText', t('print.headerText'), html ? (p.title ?? '') : (p.record?.image ?? 'MyYOLOWorks')),
+          html ? '' : check('table', t('print.table'), 'csvFile'),
           check('footer', t('print.footer'), 'pageSetup'),
+          text('footerText', t('print.footerText'), 'MyYOLOWorks'),
         ])}
         </div>
       </div>
       <div class="print-preview" id="print-preview">
-        ${page ? `<div class="preview-stage">${page.svg}</div>` : `<div class="preview-empty">${icon('info')}<span>${escapeHtml(t('print.empty'))}</span></div>`}
+        ${page ? `<div class="preview-stage">${html ? '' : page.svg}</div>` : `<div class="preview-empty">${icon(loading ? 'hourglass' : 'info')}<span>${escapeHtml(empty)}</span></div>`}
       </div>
     </div>
-    <div class="print-sheet" aria-hidden="true">${layout.pages.map((item) => `<div class="print-page">${item.svg}</div>`).join('')}</div>`,
+    <div class="print-sheet" aria-hidden="true">${html ? '' : layout.pages.map((item) => `<div class="print-page">${item.svg}</div>`).join('')}</div>`,
     foot: `<button class="icon-button" data-action="page" data-value="-1" title="${escapeHtml(t('print.prev'))}" aria-label="${escapeHtml(t('print.prev'))}" ${state.page <= 0 ? 'disabled' : ''}>${icon('chevronLeft')}</button>
-      <span class="page-number" id="page-number">${escapeHtml(t('print.page', { n: state.page + 1, total: layout.count }))}</span>
+      <span class="page-number" id="page-number">${escapeHtml(t('print.page', { n: layout.count ? state.page + 1 : 0, total: layout.count }))}</span>
       <button class="icon-button" data-action="page" data-value="1" title="${escapeHtml(t('print.next'))}" aria-label="${escapeHtml(t('print.next'))}" ${state.page >= layout.count - 1 ? 'disabled' : ''}>${icon('chevronRight')}</button>
       <span class="grow"></span>
       <button class="button primary" data-action="print" title="${escapeHtml(t('print.print'))}" ${layout.count ? '' : 'disabled'}>${icon('print')}<span>${escapeHtml(t('print.print'))}</span></button>
@@ -1320,6 +1373,14 @@ function renderPrint() {
   // A hair under the paper's height: a sheet exactly as tall as the page can round over it and print an empty page.
   style.textContent = `@page { size: ${layout.paper.width}mm ${layout.paper.height}mm; margin: 0; }
 @media print { .print-sheet .print-page { width: ${layout.paper.width}mm; height: ${layout.paper.height - 0.5}mm; } .print-sheet .print-page svg { width: 100%; height: 100%; } }`;
+  if (html && layout.count) {
+    // The sheets of a document are elements (each with the document in a shadow root), not markup.
+    const stage = root.querySelector('.preview-stage');
+    stage.dataset.width = String(layout.paper.width * PX_PER_MM);
+    stage.dataset.height = String(layout.paper.height * PX_PER_MM);
+    stage.append(makeHtmlSheet(layout, state.page, o, meta));
+    root.querySelector('.print-sheet').append(...layout.pages.map((_, index) => makeHtmlSheet(layout, index, o, meta)));
+  }
   fitPreview();
   ready();
 }
@@ -1328,10 +1389,10 @@ function fitPreview() {
   const area = root.querySelector('#print-preview');
   const stage = area?.querySelector('.preview-stage');
   const svg = stage?.querySelector('svg');
-  if (!svg) return;
+  if (!stage || (!svg && !stage.dataset.width)) return;
   const box = area.getBoundingClientRect();
-  const w = Number(svg.getAttribute('width'));
-  const h = Number(svg.getAttribute('height'));
+  const w = Number(stage.dataset.width ?? svg.getAttribute('width'));
+  const h = Number(stage.dataset.height ?? svg.getAttribute('height'));
   const scale = Math.min((box.width - 24) / w, (box.height - 24) / h);
   stage.style.transform = `scale(${scale})`;
   stage.style.width = `${w}px`;
@@ -1341,14 +1402,19 @@ function fitPreview() {
 }
 
 function changePrint(patch) {
-  state.print = { ...printSetup(), ...patch };
-  try { globalThis.localStorage?.setItem(PRINT_KEY, JSON.stringify(state.print)); } catch { /* not kept */ }
+  const before = printSetup();
+  if ('scale' in patch) patch.scale = Math.min(200, Math.max(30, Number(patch.scale) || 100));
+  state.print = { ...before, ...patch };
+  try { globalThis.localStorage?.setItem(printKey(), JSON.stringify(state.print)); } catch { /* not kept */ }
+  // A document is laid out again only when the sheets' size or the header and footer strips change.
+  if (isHtmlPrint() && HTML_LAYOUT_KEYS.some((key) => key in patch && patch[key] !== before[key])) { htmlWork++; state.htmlLayout = null; state.htmlBusy = false; }
   render();
 }
 
 async function doPrint() {
   try {
     const layout = printLayout();
+    if (!layout.count) return;
     const o = printSetup();
     const job = { printer: state.printers?.printers.includes(o.printer) ? o.printer : '', copies: o.copies ?? 1, widthMm: layout.paper.width, heightMm: layout.paper.height };
     if (window.__myyoloworksPrintHook) window.__myyoloworksPrintHook(layout, job);
@@ -1359,6 +1425,7 @@ async function doPrint() {
     action('report-error', { titleKey: 'error.print', message: native.errorText(error), context: 'print' });
   }
 }
+
 // ───────────────────────── events
 
 root.addEventListener('click', async (event) => {
@@ -1586,6 +1653,10 @@ function refresh() {
   state.pager = {};
   state.draft = null;
   state.print = null;
+  state.printDoc = null;
+  state.htmlLayout = null;
+  state.htmlBusy = false;
+  htmlWork++;
   applyLook();
   render();
   revealThemeGroup();

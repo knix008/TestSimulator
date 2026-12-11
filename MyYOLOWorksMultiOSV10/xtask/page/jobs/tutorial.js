@@ -37,6 +37,8 @@ export async function run(mode) {
         }
         if (mode !== 'docs') { if (target !== 'main') target.close(); continue; }
         const page = target === 'main' ? app.main : target;
+        // A tooltip left by where the mouse happens to rest is not part of the screen being shown.
+        await page.eval(`(() => { let s = document.getElementById('capture-no-tooltips'); if (!s) { s = document.createElement('style'); s.id = 'capture-no-tooltips'; s.textContent = '.app-tooltip { display: none !important; }'; document.head.append(s); } return 1; })()`).catch(() => {});
         // A capture can come back empty while the page is busy (a popup loading): try again.
         let shot = null;
         for (let attempt = 0; attempt < 5 && !shot?.result?.data; attempt++) {

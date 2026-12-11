@@ -12,6 +12,7 @@
 //!   cargo xtask clean [--all] [--dry-run]   what builds and tests leave behind
 mod docs;
 mod host;
+mod media;
 mod pictures;
 mod report;
 mod runner;

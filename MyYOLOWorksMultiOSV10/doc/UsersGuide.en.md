@@ -6,7 +6,7 @@ Models run inside the program in ONNX format, so everything works right after in
 
 This guide follows the order in which you do things. Menu and button names are written exactly as the program shows them (for example, **Model › Choose a model** is "Choose a model" in the "Model" menu). Shortcuts are given for Windows and Linux; on macOS use `Cmd` instead of `Ctrl`. If you are new, follow the [tutorial](Tutorial.en.md) first.
 
-> 한국어판: [UsersGuide.md](UsersGuide.md)
+> 한국어판: [사용 설명서](UsersGuide.md)
 
 ## Getting started
 
@@ -143,7 +143,23 @@ The **Classes** tab lets you pick the classes to find and hide the rest.
 
 ## Videos and the camera
 
-In the **Video** view, open a video with **File › Open a video…** (`Ctrl+Shift+O`) or use the camera with **Camera**. While it plays, the model runs on every frame (or as many frames as it can keep up with).
+The **Video** view takes the inputs below. While a video plays, the model runs on every frame (or as many frames as it can keep up with).
+
+| Button | Input | Web | Desktop app |
+| --- | --- | --- | --- |
+| **Open a video** (`Ctrl+Shift+O`) | MP4, WebM, MOV, MKV, M4V, OGV files | ○ | ○ |
+| | AVI, WMV, FLV, MPG, TS, M2TS, 3GP, VOB, MXF and more | | ○ (decoder) |
+| **Web address** | A video file on the web (`https://…/clip.mp4`) | ○ ¹ | ○ |
+| | An IP camera's MJPEG stream (`http://camera/video.mjpg`) | ○ ¹ | ○ |
+| | A camera's still-picture address (`…/snapshot.jpg`, read again and again) | ○ ¹ | ○ |
+| | HLS (`….m3u8`) and DASH (`….mpd`) broadcasts | when the browser plays them | ○ (decoder) |
+| | RTSP, RTMP, UDP, SRT and RTP streams (`rtsp://camera:554/stream1`) | | ○ (decoder) |
+| **Camera** | A camera on the computer (you pick one when there are several) | ○ | ○ |
+| **Screen** | The whole screen or one window (the system asks which) | ○ | ○ |
+
+¹ On the web the site or camera has to let other pages read it. The desktop app reads through its own built-in server, so it has no such limit.
+
+The **decoder** reads the formats and streams the desktop app cannot play, with Python, and hands over the frames. It comes with Python and Ultralytics from **Settings › Packages**. The address window remembers the last 10 addresses and offers them in a list. An address without a scheme such as `http://` opens as `https://`.
 
 - **Object tracking (video)**: the same object keeps the same number from frame to frame, and its trail is drawn. The tracking threshold and how many frames a lost object is kept are set in **Parameters**.
 - **Count line**: draw a line on the video and the objects crossing it are counted per direction (in and out).
@@ -259,11 +275,32 @@ The tabs of **Tools › Settings…** (`Ctrl+,`):
 
 You can also change the language with the flag button in the toolbar or **Switch language** (`Ctrl+Shift+L`).
 
+## The document window
+
+**Help › User's guide** (`F1`) and the **Tutorial document** each open in a window of their own. The bar at the top of the window has:
+
+| Item | What it does |
+| --- | --- |
+| **Go to chapter** | Jumps to the chosen chapter |
+| **Find in document** | Finds and highlights a word (`Ctrl+F`, next `Enter`, previous `Shift+Enter`) |
+| **Text size** | Makes the text smaller or larger, from 70% to 200% (`Ctrl+-` · `Ctrl++`). Click the number in the middle to go back to 100% |
+| 한국어 · English | Changes the document's language |
+| **Print** | Opens the program's print window, a separate window (`Ctrl+P`) |
+| **Open in browser** | Opens the same document in your web browser |
+
+![The document window](images/en/25-guide.png)
+
+**Print** opens the same separate print window as printing a result, with the guide laid out on pages of the chosen paper. Choose the printer and copies, the paper, orientation and margins, the **Scale**, the header and footer and their text, then print. Pictures and tables are never cut between pages, and a heading stays on the page with what follows it.
+
+![Printing the guide](images/en/26-guide-print.png)
+
 ## Web and desktop app
 
 | Feature | Web | Desktop app |
 | --- | --- | --- |
-| Pictures, folders, videos, camera, the five tasks, tracking and counting | ○ | ○ |
+| Pictures, folders, videos, camera, screen, the five tasks, tracking and counting | ○ | ○ |
+| Videos, MJPEG and still pictures from a web address | ○ (sites that allow it) | ○ |
+| RTSP, RTMP, UDP, SRT, HLS; AVI, WMV, FLV and more | | ○ (decoder) |
 | Batch, datasets, validation (in the program), benchmark, compare | ○ | ○ |
 | Opening your own ONNX models | ○ (kept in the browser) | ○ |
 | Opening `.pt` models, downloading models | | ○ |
@@ -311,3 +348,6 @@ The desktop app can run several times at once; each start opens one more window.
 | The train button asks for packages | Press **Install all** in **Settings › Packages** |
 | A package installation fails | Check the internet connection, press **Check again**, then **Reinstall**. The log panel has the details |
 | The camera shows nothing | Check that no other program is using the camera and that camera access is allowed |
+| A web address "does not let other pages read" | The site blocks reading from other pages. Open it in the desktop app |
+| An RTSP address does not open | Check the address, the port, and the user name and password (`rtsp://name:password@camera/…`). It gives up after 15 seconds without an answer |
+| "has to be read by the decoder" | Install Python and Ultralytics in **Settings › Packages** |

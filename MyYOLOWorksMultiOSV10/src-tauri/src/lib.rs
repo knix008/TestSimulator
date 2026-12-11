@@ -4,6 +4,7 @@ pub mod i18n;
 pub mod instance;
 pub mod printing;
 pub mod pyenv;
+pub mod stream;
 pub mod window_state;
 
 use serde::Serialize;
@@ -761,6 +762,12 @@ fn job_cancel(id: String) {
     pyenv::job_cancel(&id);
 }
 
+/// The local video server (stream.rs): its port and the token its addresses carry.
+#[tauri::command]
+fn stream_server(app: AppHandle, python_path: Option<String>) -> Result<stream::ServerInfo, String> {
+    stream::start(&app, python_path)
+}
+
 pub fn run() {
     // Any number of copies may run; each opens its own window. Only the first one restores the
     // previous session, and later ones open their window offset (instance.rs).
@@ -846,6 +853,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             app_info,
+            stream_server,
             set_language,
             startup_files,
             instance_info,

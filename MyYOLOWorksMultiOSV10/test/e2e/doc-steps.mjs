@@ -4,7 +4,7 @@
 // any error, so the documents never describe a screen that no longer works.
 //
 // Each step drives the app and returns what to capture: 'main' (the main window) or a popup page.
-import { sleep } from './cdp.mjs';
+import { Page, sleep, waitTarget } from './cdp.mjs';
 
 const W = (app, expression) => app.main.eval(`(() => { const w = window.__myyoloworks; const a = w.actions; return ${expression}; })()`);
 const settled = (app) => app.main.waitFor(`!window.__myyoloworks.screenChange().running && !document.querySelector('.screen-change-host')`, { timeout: 8000 }).catch(() => {});
@@ -21,6 +21,20 @@ async function demo(app, id) {
   await settled(app);
   await sleep(700);
   return 'main';
+}
+
+/** Closes the user's guide window if it is open (it keeps its language otherwise). */
+async function closeGuide(app) {
+  await app.main.eval(`window.__TAURI_INTERNALS__.invoke('plugin:window|close', { label: 'doc-guide' }).then(() => 1, () => 1)`).catch(() => {});
+  await sleep(500);
+}
+
+/** The user's guide window, opened from the Help menu's command, once its page is shown. */
+async function guideWindow(app) {
+  await W(app, `(w.commands.userGuide.run(), 1)`);
+  const page = await new Page(await waitTarget(app.port, (x) => x.title === 'doc-guide', 20000)).open();
+  await page.waitFor(`Boolean(window.__myyoloworksViewer && document.querySelector('.viewer-frame')?.contentDocument?.querySelector('main h2'))`, { timeout: 20000, message: 'the guide is shown' });
+  return page;
 }
 
 async function settings(app, tab, ready = 'true') {
@@ -123,11 +137,31 @@ export const STEPS = [
     await sleep(600);
     return popup;
   } },
+  { id: 'guide', async run(app) {
+    await closePopups(app);
+    await closeGuide(app);
+    const page = await guideWindow(app);
+    await sleep(1200);
+    return page;
+  } },
+  { id: 'guide-print', async run(app) {
+    await closePopups(app);
+    const guide = await guideWindow(app);
+    // Pictures load before the print window measures where the sheets break.
+    await guide.eval(`(document.querySelector('[data-viewer="print"]').click(), 1)`);
+    guide.close();
+    const popup = await app.popup('print', 20000);
+    await popup.waitFor(`document.querySelectorAll('.print-sheet .print-page-html').length > 3 && document.querySelectorAll('.preview-stage .print-page-html').length === 1`, { timeout: 60000, message: 'the guide laid out on sheets' });
+    await popup.eval(`(async () => { const s = document.querySelector('.preview-stage .sheet-content').shadowRoot; await Promise.all([...s.querySelectorAll('img')].map((i) => i.complete ? 1 : new Promise((r) => { i.onload = i.onerror = r; }))); return 1; })()`);
+    await sleep(800);
+    return popup;
+  } },
 ];
 
 /** Gets the app ready for a run of the steps in one language: the window size the pictures use. */
 export async function prepare(app, language, width = 1440, height = 900) {
   await closePopups(app);
+  await closeGuide(app);
   await W(app, `(a.updateSettings({ language: '${language}', theme: 'light', showLeftPanel: true, showRightPanel: true, showBottomPanel: true, showStatusBar: true, showWelcome: false }), 1)`);
   await app.main.eval(`window.__TAURI_INTERNALS__.invoke('plugin:window|set_size', { label: 'main', value: { Logical: { width: ${width}, height: ${height} } } }).then(() => 1)`);
   await app.main.eval(`window.__TAURI_INTERNALS__.invoke('plugin:window|center', { label: 'main' }).then(() => 1, () => 1)`);

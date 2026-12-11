@@ -1,4 +1,5 @@
-// The Video view: a video file or a camera through the model frame after frame, with tracking
+// The Video view: a video file, a web or stream address, a camera or the screen through the model frame
+// after frame, with tracking
 // (track numbers and trails), a counting line (in / out) and a zone (how many are inside now).
 // While the model works on one frame the video keeps playing; the next frame taken is the newest
 // one ("every frame" instead pauses the video for each frame, for exact results on slow machines).
@@ -7,6 +8,8 @@ import { later, t } from '../i18n.js';
 import { drawResult } from '../yolo/draw.js';
 import { LineCounter, Tracker, zoneCounts } from '../yolo/tracker.js';
 import { readBlob, refName } from '../yolo/source.js';
+import { PLAYABLE_VIDEO } from '../yolo/dataset.js';
+import { FeedError, FrameFeed } from '../yolo/feed.js';
 import { actButton, emptyState, viewBar } from './common.js';
 import { PictureCanvas } from './picture.js';
 
@@ -20,6 +23,12 @@ export class VideoView {
     this.video.crossOrigin = 'anonymous';
     this.url = null;
     this.stream = null;
+    /** A web video played by the <video> itself (its address, through the desktop's server when there is one). */
+    this.remote = null;
+    /** Frames read with fetch (an MJPEG stream, a snapshot camera, the desktop decoder): yolo/feed.js. */
+    this.feed = null;
+    /** What is playing: file, address, camera, screen ('' for nothing). */
+    this.kind = '';
     this.name = '';
     this.output = null;
     this.tracks = [];
@@ -61,13 +70,16 @@ export class VideoView {
     this.host = null;
   }
 
-  hasSource() { return Boolean(this.url || this.stream); }
+  hasSource() { return Boolean(this.url || this.stream || this.remote); }
 
   barHtml() {
     const playing = this.hasSource() && !this.video.paused;
     const s = this.app.settings();
     return viewBar([
-      actButton('open', 'folderOpen', t('video.open'), { tip: t('video.openTip') }) + actButton('camera', 'camera', t('video.camera'), { tip: t('video.cameraTip'), pressed: Boolean(this.stream) }),
+      actButton('open', 'folderOpen', t('video.open'), { tip: t('video.openTip') })
+        + actButton('address', 'globe', t('video.address'), { tip: t('video.addressTip'), pressed: this.kind === 'address' })
+        + actButton('camera', 'camera', t('video.camera'), { tip: t('video.cameraTip'), pressed: this.kind === 'camera' })
+        + actButton('screen', 'desktopApp', t('video.screen'), { tip: t('video.screenTip'), pressed: this.kind === 'screen' }),
       actButton(playing ? 'pause' : 'play', playing ? 'pause' : 'play', playing ? t('video.pause') : t('video.play'), { primary: !playing, disabled: !this.hasSource() })
         + actButton('step', 'stepForward', t('video.step'), { disabled: !this.hasSource() || playing, labeled: false })
         + actButton('stop', 'stop', t('video.stop'), { disabled: !this.hasSource(), labeled: false }),
@@ -87,7 +99,7 @@ export class VideoView {
   renderEmpty() {
     this.stage.querySelector('.empty-state')?.remove();
     if (this.hasSource()) return;
-    this.stage.insertAdjacentHTML('beforeend', emptyState('video', t('video.emptyTitle'), t('video.emptyText'), actButton('open', 'folderOpen', t('video.open'), { primary: true }) + actButton('camera', 'camera', t('video.camera'))));
+    this.stage.insertAdjacentHTML('beforeend', emptyState('video', t('video.emptyTitle'), t('video.emptyText'), actButton('open', 'folderOpen', t('video.open'), { primary: true }) + actButton('address', 'globe', t('video.address')) + actButton('camera', 'camera', t('video.camera')) + actButton('screen', 'desktopApp', t('video.screen'))));
   }
 
   renderFoot() {
@@ -115,14 +127,220 @@ export class VideoView {
 
   async openRef(ref) {
     this.closeSource();
+    const name = refName(ref);
+    const extension = String(name).split('.').pop().toLowerCase();
+    // AVI, WMV, FLV, MPEG-TS … : the page's player cannot, the desktop decoder can (without reading the whole file first).
+    if (this.app.desktop && ref.path && !PLAYABLE_VIDEO.includes(extension)) return this.openDecoded(ref.path, name);
     const blob = await readBlob(ref);
     this.url = URL.createObjectURL(blob);
     this.video.srcObject = null;
     this.video.src = this.url;
-    this.name = refName(ref);
+    if (!await this.whenReady()) {
+      this.closeSource();
+      if (this.app.desktop && ref.path) return this.openDecoded(ref.path, name);
+      this.app.error('error.videoOpen', new Error(t('video.unsupported')));
+      this.renderEmpty();
+      this.refreshBar();
+      return undefined;
+    }
+    this.name = name;
+    this.kind = 'file';
     this.resetRun();
     await this.video.play().catch(() => {});
     this.app.log(later('log.video', { name: this.name }));
+    this.afterSource();
+    return undefined;
+  }
+
+  /** Resolves true once the <video> has a frame, false on an error or after `timeout` ms without one. */
+  whenReady(timeout = 20000) {
+    return new Promise((resolve) => {
+      if (this.video.readyState >= 2) { resolve(true); return; }
+      let timer = 0;
+      const done = (ok) => {
+        clearTimeout(timer);
+        this.video.removeEventListener('loadeddata', onData);
+        this.video.removeEventListener('error', onError);
+        resolve(ok);
+      };
+      const onData = () => done(true);
+      const onError = () => done(false);
+      timer = setTimeout(() => done(this.video.readyState >= 2), timeout);
+      this.video.addEventListener('loadeddata', onData);
+      this.video.addEventListener('error', onError);
+    });
+  }
+
+  /** The desktop's local video server: http://127.0.0.1:port and its token. */
+  async server() {
+    const info = await this.app.streamServer();
+    if (!info?.port) throw new FeedError('NEEDS_DESKTOP', '');
+    return { base: `http://127.0.0.1:${info.port}`, token: info.token };
+  }
+
+  /** A file or address through the desktop decoder (python/yoloworks_decode.py), as an MJPEG stream. */
+  async openDecoded(source, name) {
+    this.connecting(name);
+    try {
+      const { base, token } = await this.server();
+      await this.openFeed(`${base}/decode?t=${token}&src=${encodeURIComponent(source)}&loop=1`, name, 'file');
+      this.app.log(later('log.videoDecoded', { name }));
+    } catch (error) {
+      this.failed(error);
+    }
+  }
+
+  /** Asks for an address (the last ones are offered) and opens it. */
+  async askAddress() {
+    const recent = this.app.settings().videoAddresses ?? [];
+    const value = await this.app.askText({ title: t('video.addressTitle'), label: t('video.addressLabel'), icon: 'globe', value: recent[0] ?? '', suggestions: recent, placeholder: 'https://… · rtsp://… · …/stream.m3u8' });
+    if (value?.trim()) await this.openAddress(value);
+  }
+
+  /**
+   * A web or stream address. On the desktop a web address goes through the local server (so any site
+   * or camera can be read): frames (MJPEG, a still picture) or a video the player plays; anything else —
+   * RTSP, RTMP, UDP, SRT, HLS, DASH, other formats — through the decoder. On the web: frames or a video the
+   * browser plays, when the site allows other pages to read it.
+   */
+  async openAddress(raw) {
+    let address = String(raw ?? '').trim();
+    if (!address) return;
+    if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(address)) address = `https://${address}`;
+    const recent = [address, ...(this.app.settings().videoAddresses ?? []).filter((a) => a !== address)].slice(0, 10);
+    this.app.update({ videoAddresses: recent }, { quiet: true });
+    this.closeSource();
+    this.connecting(address);
+    const web = /^https?:\/\//i.test(address);
+    const manifest = /\.(m3u8|mpd)(\?|#|$)/i.test(address);
+    try {
+      if (this.app.desktop) {
+        const { base, token } = await this.server();
+        if (web && !manifest) {
+          const proxied = `${base}/proxy?t=${token}&url=${encodeURIComponent(address)}`;
+          if (await this.tryFeed(proxied, address)) return;
+          if (await this.playUrl(proxied, address)) return;
+        }
+        await this.openFeed(`${base}/decode?t=${token}&src=${encodeURIComponent(address)}&loop=1`, address, 'address');
+        this.app.log(later('log.videoDecoded', { name: address }));
+        return;
+      }
+      if (!web) throw new FeedError('NEEDS_DESKTOP', address);
+      if (!manifest && await this.tryFeed(address, address)) return;
+      if (await this.playUrl(address, address)) return;
+      throw new FeedError('UNSUPPORTED', address);
+    } catch (error) {
+      this.failed(error);
+    }
+  }
+
+  /** Frames from `url` if it gives frames; false if it is a video file instead (NOT_FRAMES). */
+  async tryFeed(url, name) {
+    try {
+      await this.openFeed(url, name, 'address');
+      this.app.log(later('log.videoAddress', { name }));
+      return true;
+    } catch (error) {
+      if (error instanceof FeedError && error.code === 'NOT_FRAMES') return false;
+      throw error;
+    }
+  }
+
+  /** A video the <video> plays from `src` (it must allow being read: crossOrigin). */
+  async playUrl(src, name) {
+    this.video.srcObject = null;
+    this.video.src = src;
+    if (!await this.whenReady()) {
+      this.video.removeAttribute('src');
+      this.video.load();
+      return false;
+    }
+    this.remote = src;
+    this.name = name;
+    this.kind = 'address';
+    this.resetRun();
+    await this.video.play().catch(() => {});
+    this.app.log(later('log.videoAddress', { name }));
+    this.afterSource();
+    return true;
+  }
+
+  async openFeed(url, name, kind) {
+    const feed = new FrameFeed(url, { onEnd: () => this.feedEnded(feed) });
+    await feed.start();
+    this.feed = feed;
+    this.stream = feed.stream;
+    this.video.srcObject = feed.stream;
+    this.name = name;
+    this.kind = kind;
+    this.resetRun();
+    await this.video.play().catch(() => {});
+    this.afterSource();
+  }
+
+  feedEnded(feed) {
+    if (this.feed !== feed) return;
+    this.app.log(later('log.videoEnded', { name: this.name }));
+    this.video.pause();
+    this.refreshBar();
+    this.renderFoot();
+  }
+
+  /** "Connecting: …" in the status bar while an address or the decoder starts. */
+  connecting(name) {
+    this.name = name;
+    this.app.progressStatus(t('video.connecting', { name }));
+    this.app.busy(true);
+    this.refreshBar();
+  }
+
+  /** The reason an address or file did not open, in words. */
+  explain(error) {
+    if (error instanceof FeedError) {
+      const words = {
+        NO_PYTHON: t('video.needPackages'), NO_OPENCV: t('video.needPackages'), NEEDS_DESKTOP: t('video.needsDesktop'),
+        OPEN_FAILED: t('video.openFailed', { detail: error.message === 'OPEN_FAILED' ? this.name : error.message }), NO_FRAMES: t('video.noFrames'),
+        TIMEOUT: t('video.timeout'), UNSUPPORTED: t('video.unsupported'), NOT_FRAMES: t('video.unsupported'),
+      };
+      return new Error(words[error.code] ?? error.message);
+    }
+    // fetch() refused by the site (no Access-Control-Allow-Origin) or no network.
+    if (error instanceof TypeError && !this.app.desktop) return new Error(t('video.cors'));
+    return error;
+  }
+
+  failed(error) {
+    this.closeSource();
+    this.name = '';
+    this.app.busy(false);
+    this.app.progressStatus('');
+    this.renderEmpty();
+    this.refreshBar();
+    this.app.error('error.videoOpen', this.explain(error));
+  }
+
+  /** The screen or a window (the system asks which). */
+  async openScreen() {
+    if (!navigator.mediaDevices?.getDisplayMedia) { this.app.error('error.screen', new Error(t('video.screenUnsupported'))); return; }
+    this.closeSource();
+    try {
+      this.stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 30 } }, audio: false });
+    } catch (error) {
+      this.stream = null;
+      this.renderEmpty();
+      this.refreshBar();
+      if (error?.name !== 'NotAllowedError' && error?.name !== 'AbortError') this.app.error('error.screen', error);
+      return;
+    }
+    const track = this.stream.getVideoTracks()[0];
+    // Ended from the system's own "stop sharing" bar.
+    track?.addEventListener('ended', () => { if (this.kind === 'screen') this.act('stop'); });
+    this.video.srcObject = this.stream;
+    this.name = track?.label || t('video.screen');
+    this.kind = 'screen';
+    this.resetRun();
+    await this.video.play().catch(() => {});
+    this.app.log(later('log.screen', { name: this.name }));
     this.afterSource();
   }
 
@@ -138,6 +356,7 @@ export class VideoView {
     this.video.srcObject = this.stream;
     const track = this.stream.getVideoTracks()[0];
     this.name = track?.label || t('video.camera');
+    this.kind = 'camera';
     this.resetRun();
     await this.video.play().catch(() => {});
     this.app.log(later('log.camera', { name: this.name }));
@@ -145,6 +364,8 @@ export class VideoView {
   }
 
   afterSource() {
+    this.app.busy(false);
+    this.app.progressStatus('');
     this.renderEmpty();
     this.refreshBar();
     this.loop();
@@ -153,8 +374,12 @@ export class VideoView {
   closeSource() {
     this.running = false;
     this.video.pause();
+    this.feed?.stop();
+    this.feed = null;
     if (this.stream) for (const tr of this.stream.getTracks()) tr.stop();
     this.stream = null;
+    this.remote = null;
+    this.kind = '';
     this.video.srcObject = null;
     if (this.url) URL.revokeObjectURL(this.url);
     this.url = null;
@@ -253,9 +478,14 @@ export class VideoView {
     if (act === 'open') {
       const ref = await this.app.pickVideo();
       if (ref) await this.openRef(ref);
+    } else if (act === 'address') {
+      await this.askAddress();
     } else if (act === 'camera') {
-      if (this.stream) { this.closeSource(); this.name = ''; this.renderEmpty(); this.refreshBar(); return; }
+      if (this.kind === 'camera') { this.closeSource(); this.name = ''; this.renderEmpty(); this.refreshBar(); return; }
       await this.chooseCamera();
+    } else if (act === 'screen') {
+      if (this.kind === 'screen') { this.closeSource(); this.name = ''; this.renderEmpty(); this.refreshBar(); return; }
+      await this.openScreen();
     } else if (act === 'play') {
       await this.video.play().catch(() => {});
       this.refreshBar();

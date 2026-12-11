@@ -134,3 +134,219 @@ export const LINE_CHECK = `(() => {
   }
   return out;
 })()`;
+
+// Runs inside the main window; returns a list of alignment problems in the side and bottom panels:
+//  - tabs: one row, same height and top; they stay put when the tab's content scrolls;
+//  - parameter rows (label | slider | value, label | field, label | switch): every control starts on one
+//    vertical line, values and fields end on one line, label and control share a vertical centre, and no
+//    label is cut off;
+//  - the switches of the "Show" grid: one line per column;
+//  - class and result rows: numbers, badges, scores and sizes end on one line;
+//  - key | value lists: values end on one line; Statistics charts: bars start on one line;
+//  - buttons in one bar (the log panel's head, the class tools): same height and top.
+export const PANEL_CHECK = `(() => {
+  const out = [];
+  const visible = (e) => e && e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden';
+  const box = (e) => e.getBoundingClientRect();
+  const mid = (r) => r.top + r.height / 2;
+  const name = (e) => (e.title || e.textContent || e.className || e.tagName).trim().replace(/\\s+/g, ' ').slice(0, 28);
+  const spread = (values) => values.length ? Math.max(...values) - Math.min(...values) : 0;
+  const same = (where, what, els, edge) => {
+    const list = els.filter(visible);
+    const values = list.map((e) => box(e)[edge]);
+    const d = spread(values);
+    if (d > 1.5) out.push(where + ': ' + what + ' ' + edge + ' edges differ by ' + d.toFixed(1) + 'px (' + list.map(name).slice(0, 3).join(', ') + ')');
+  };
+  for (const panel of document.querySelectorAll('#left-panel, #right-panel')) {
+    if (!visible(panel)) continue;
+    const where = panel.id;
+    const tabs = [...panel.querySelectorAll('.panel-tab')].filter(visible);
+    same(where, 'tabs', tabs, 'top');
+    if (spread(tabs.map((t) => box(t).height)) > 1) out.push(where + ': tabs of different heights');
+    const body = panel.querySelector('.panel-body');
+    if (body && tabs.length) {
+      if (body.contains(tabs[0])) out.push(where + ': the tabs scroll with the content');
+      const top = box(tabs[0]).top;
+      const before = body.scrollTop;
+      body.scrollTop = 120;
+      if (Math.abs(box(tabs[0]).top - top) > 0.5) out.push(where + ': the tabs move when the content scrolls');
+      body.scrollTop = before;
+    }
+    const rows = [...panel.querySelectorAll('.param-row')].filter(visible);
+    const controls = rows.map((r) => [...r.children].find((c) => c.matches('input, select, .num-input'))).filter(Boolean);
+    same(where, 'parameter controls', controls, 'left');
+    same(where, 'parameter values and fields', rows.map((r) => r.querySelector(':scope > output, :scope > .num-input')).filter(Boolean), 'right');
+    for (const r of rows) {
+      const label = r.querySelector(':scope > .param-label');
+      const control = [...r.children].find((c) => c.matches('input, select'));
+      if (label && control && Math.abs(mid(box(label)) - mid(box(control))) > 2) out.push(where + ': "' + name(label) + '" is not centred on its control');
+      const text = label?.querySelector(':scope > span');
+      if (text && text.scrollHeight > text.clientHeight + 1) out.push(where + ': the label "' + name(text) + '" is cut off');
+    }
+    for (const grid of panel.querySelectorAll('.toggle-grid')) {
+      const switches = [...grid.querySelectorAll('input.switch')].filter(visible);
+      const columns = new Map();
+      for (const s of switches) {
+        const cell = s.closest('.param-check');
+        const key = Math.round(box(cell).left);
+        columns.set(key, [...(columns.get(key) ?? []), s]);
+      }
+      for (const list of columns.values()) same(where, 'switches of a column', list, 'left');
+    }
+    same(where, 'class numbers', [...panel.querySelectorAll('.class-row small')], 'right');
+    same(where, 'class count cells', [...panel.querySelectorAll('.class-row .count-cell')], 'right');
+    same(where, 'result scores', [...panel.querySelectorAll('.result-row .result-score')], 'right');
+    same(where, 'result sizes', [...panel.querySelectorAll('.result-row .result-box')], 'right');
+    for (const dl of panel.querySelectorAll('dl.kv')) same(where, 'values', [...dl.querySelectorAll('dd')], 'right');
+    const bars = [...panel.querySelectorAll('figure.chart.bars svg')].map((svg) => svg.querySelector('rect')).filter(Boolean);
+    same(where, 'chart bars', bars, 'left');
+    const tools = panel.querySelector('.class-tools');
+    if (tools) { const items = [...tools.children].filter(visible); same(where, 'class tools', items, 'top'); same(where, 'class tools', items, 'bottom'); }
+  }
+  // The view tabs in the middle and the side panels' tabs: one height, their bars one height and one bottom line.
+  const viewBar = document.querySelector('#tabs');
+  const viewTab = document.querySelector('#tabs .tab');
+  for (const panel of document.querySelectorAll('#left-panel, #right-panel')) {
+    const bar = panel.querySelector('.panel-tabs');
+    const tab = panel.querySelector('.panel-tab');
+    if (!visible(viewTab) || !visible(tab)) continue;
+    if (Math.abs(box(viewTab).height - box(tab).height) > 0.5) out.push(panel.id + ': its tabs are ' + box(tab).height + 'px high, the view tabs ' + box(viewTab).height + 'px');
+    if (Math.abs(box(viewBar).height - box(bar).height) > 0.5) out.push(panel.id + ': its tab bar is ' + box(bar).height + 'px high, the view tab bar ' + box(viewBar).height + 'px');
+    if (Math.abs(box(viewBar).bottom - box(bar).bottom) > 0.5) out.push(panel.id + ': its tab bar ends ' + (box(bar).bottom - box(viewBar).bottom).toFixed(1) + 'px off the view tab bar');
+  }
+  const head = document.querySelector('#bottom-panel .bottom-head');
+  if (visible(head)) {
+    const buttons = [...head.querySelectorAll('button')].filter(visible);
+    same('bottom panel', 'buttons', buttons, 'top');
+    same('bottom panel', 'buttons', buttons, 'bottom');
+    const title = head.querySelector('h3');
+    if (title && buttons[0] && Math.abs(mid(box(title)) - mid(box(buttons[0]))) > 2) out.push('bottom panel: the title is not centred on the buttons');
+  }
+  return out;
+})()`;
+
+// Runs inside a document window: the top bar's items (chapters, find, text size, languages, print, open in
+// browser) share one vertical centre and the framed ones one height; nothing in the bar is cut off.
+export const ALIGN_BAR = `(() => {
+  const out = [];
+  const bar = document.querySelector('.viewer-bar');
+  if (!bar) return ['no top bar'];
+  const visible = (e) => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden';
+  const box = (e) => e.getBoundingClientRect();
+  const mid = (r) => r.top + r.height / 2;
+  const items = [...bar.children].filter((e) => visible(e) && !e.classList.contains('grow'));
+  const rows = new Map();
+  for (const e of items) { const key = Math.round(mid(box(e)) / 12); rows.set(key, [...(rows.get(key) ?? []), e]); }
+  for (const list of rows.values()) {
+    const mids = list.map((e) => mid(box(e)));
+    const d = Math.max(...mids) - Math.min(...mids);
+    if (d > 1.5) out.push('top bar: items off centre by ' + d.toFixed(1) + 'px');
+    const framed = list.filter((e) => e.matches('.button, select, .viewer-find, .viewer-font, .segmented'));
+    const heights = framed.map((e) => Math.round(box(e).height));
+    if (new Set(heights).size > 1) out.push('top bar: framed items of heights ' + [...new Set(heights)].join('/'));
+  }
+  for (const e of bar.querySelectorAll('button span, .viewer-title span')) if (e.scrollWidth > e.clientWidth + 1) out.push('top bar: "' + e.textContent.trim() + '" is cut off');
+  return out;
+})()`;
+
+// Runs in the main window: the work view in the middle. The bar's items share one centre and the framed
+// ones one height; in a form every label sits on its control's centre, the controls of a column start on one
+// line and the wide ones (lists, text and number fields, sliders, paths) end on one line; a row of number
+// cards is one row of equal cards; nothing in a form label or a card is cut off.
+export const VIEW_CHECK = `(() => {
+  const out = [];
+  const host = document.querySelector('#view-host');
+  if (!host) return ['no view'];
+  const visible = (e) => e && e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden';
+  const box = (e) => e.getBoundingClientRect();
+  const mid = (r) => r.top + r.height / 2;
+  const name = (e) => (e.title || e.textContent || e.className || e.tagName).trim().replace(/\\s+/g, ' ').slice(0, 28);
+  const spread = (values) => values.length ? Math.max(...values) - Math.min(...values) : 0;
+  const same = (what, els, edge) => {
+    const list = els.filter(visible);
+    const d = spread(list.map((e) => box(e)[edge]));
+    if (d > 1.5) out.push(what + ': ' + edge + ' edges differ by ' + d.toFixed(1) + 'px (' + list.map(name).slice(0, 3).join(', ') + ')');
+  };
+  for (const bar of host.querySelectorAll('.view-bar')) {
+    if (!visible(bar)) continue;
+    const framed = [...bar.querySelectorAll('.view-button, select, .segmented, input[type=text], input[type=number]')].filter(visible);
+    const units = [...new Set(framed.map((e) => e.closest('.segmented') ?? e))].filter(visible);
+    const mids = units.map((e) => mid(box(e)));
+    if (spread(mids) > 1.5) out.push('view bar: items off centre by ' + spread(mids).toFixed(1) + 'px');
+    const heights = [...new Set(units.map((e) => Math.round(box(e).height)))];
+    if (heights.length > 1) out.push('view bar: framed items of heights ' + heights.join('/'));
+    for (const e of bar.querySelectorAll('.view-button span')) if (e.getClientRects().length && e.scrollWidth > e.clientWidth + 1) out.push('view bar: "' + e.textContent.trim() + '" is cut off');
+    if (bar.scrollWidth > bar.clientWidth + 1) out.push('view bar: cut off by ' + (bar.scrollWidth - bar.clientWidth) + 'px');
+    const right = box(bar).right;
+    for (const b of bar.querySelectorAll('.view-button, select, .segmented')) if (visible(b) && box(b).right > right + 1) out.push('view bar: "' + name(b) + '" is outside the bar');
+  }
+  const strip = document.querySelector('#tabs .tab-strip');
+  if (visible(strip)) {
+    if (strip.scrollWidth > strip.clientWidth + 1) out.push('view tabs: cut off by ' + (strip.scrollWidth - strip.clientWidth) + 'px');
+    for (const tab of strip.querySelectorAll('.tab')) if (box(tab).right > box(strip).right + 1) out.push('view tabs: "' + name(tab) + '" is outside');
+  }
+  const WIDE = ':scope > select, :scope > input[type=text], :scope > .num-input, :scope > .range-pair, :scope > .path-field';
+  const columns = new Map();
+  for (const row of host.querySelectorAll('.form-row')) {
+    if (!visible(row) || row.closest('.form-strip, .inline-form, .view-bar')) continue;
+    const label = row.querySelector(':scope > .form-label');
+    const control = row.querySelector(':scope > .form-control');
+    if (!label || !control) continue;
+    const first = [...control.children].find(visible);
+    if (first && Math.abs(mid(box(label)) - mid(box(first))) > 2) out.push('form: "' + name(label) + '" is not centred on its control');
+    const text = label.querySelector(':scope > span');
+    if (text && text.scrollWidth > text.clientWidth + 1) out.push('form: the label "' + name(text) + '" is cut off');
+    const key = row.parentElement;
+    const list = columns.get(key) ?? new Map();
+    const left = Math.round(box(row).left / 8);
+    list.set(left, [...(list.get(left) ?? []), row]);
+    columns.set(key, list);
+  }
+  for (const byLeft of columns.values()) for (const rows of byLeft.values()) {
+    same('form controls', rows.map((r) => [...r.querySelector(':scope > .form-control').children].find(visible)).filter(Boolean), 'left');
+    same('form fields', rows.map((r) => r.querySelector(':scope > .form-control')?.querySelector(WIDE)).filter(Boolean), 'right');
+  }
+  for (const cards of host.querySelectorAll('.metric-cards')) {
+    const list = [...cards.querySelectorAll(':scope > .metric-card')].filter(visible);
+    if (!list.length) continue;
+    const rows = new Map();
+    for (const c of list) { const k = Math.round(box(c).top / 10); rows.set(k, [...(rows.get(k) ?? []), c]); }
+    for (const row of rows.values()) { same('number cards', row, 'top'); same('number cards', row, 'bottom'); same('card labels', row.map((c) => c.firstElementChild), 'top'); }
+    const counts = [...rows.values()].map((r) => r.length);
+    if (Math.max(...counts) - Math.min(...counts) > 1) out.push('number cards: rows of ' + counts.join(' + ') + ' cards');
+    if (spread(list.map((c) => box(c).width)) > 1.5) out.push('number cards: of different widths');
+    const lefts = new Map();
+    for (const row of rows.values()) row.forEach((c, i) => lefts.set(i, [...(lefts.get(i) ?? []), c]));
+    for (const col of lefts.values()) same('number cards of a column', col, 'left');
+    for (const c of list) for (const s of c.querySelectorAll('span, b')) if (s.scrollWidth > s.clientWidth + 1) out.push('number cards: "' + s.textContent.trim() + '" is cut off');
+  }
+  for (const grid of host.querySelectorAll('.chart-grid')) {
+    const items = [...grid.children].filter(visible);
+    const rows = new Map();
+    for (const e of items) { const k = Math.round(box(e).top / 20); rows.set(k, [...(rows.get(k) ?? []), e]); }
+    for (const list of rows.values()) { same('charts', list, 'top'); same('charts', list, 'bottom'); }
+  }
+  for (const line of host.querySelectorAll('.progress-line')) {
+    const bar = line.querySelector('.progress-bar');
+    const scroll = line.closest('.view-scroll');
+    if (visible(bar) && scroll && box(bar).width < box(line).width - 2) out.push('progress: the bar is not the full width');
+  }
+  return out;
+})()`;
+
+// Runs in the main window: every icon-only button of the toolbar (the theme's arrow included) has its icon
+// or flag in its middle, both ways.
+export const ICON_CENTER = `(() => {
+  const out = [];
+  for (const b of document.querySelectorAll('#toolbar .tool-button:not(.wide)')) {
+    if (!b.getClientRects().length || b.textContent.trim()) continue;
+    const i = b.querySelector(':scope > svg, :scope > .icon, :scope > .flag, :scope > img');
+    if (!i) continue;
+    const r = b.getBoundingClientRect();
+    const k = i.getBoundingClientRect();
+    const dx = (k.left + k.width / 2) - (r.left + r.width / 2);
+    const dy = (k.top + k.height / 2) - (r.top + r.height / 2);
+    if (Math.abs(dx) > 1 || Math.abs(dy) > 1) out.push((b.dataset.command || b.title || 'button') + ': icon off centre by ' + dx.toFixed(1) + ', ' + dy.toFixed(1) + ' px');
+  }
+  return out;
+})()`;

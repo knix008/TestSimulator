@@ -1,7 +1,7 @@
 // The start page's cards on screen: each card takes its cell, fit cards take the height of
 // their content, the handle moves a card (a see-through copy follows the pointer), the corner
 // resizes it, a double click on the corner fits it again. The arrangement goes to the settings.
-import { autoArrange, cardsOf, COLS, GAP, layoutValue, compact, fillGaps, place, ROW, rowsFor } from './startlayout.js';
+import { autoArrange, cardsOf, COLS, GAP, layoutValue, compact, fillGaps, MIN_CARD, place, ROW, rowsFor } from './startlayout.js';
 
 export const START_CARD_SPAN = { actions: 2, recent: 1, demos: 3, models: 3, transition: 3, background: 3 };
 
@@ -63,12 +63,12 @@ export function startBoard(host, { saved, onSave, reduced = false }) {
   function measure() {
     const next = {};
     for (const card of host.querySelectorAll(':scope > .start-card.fit')) next[card.dataset.card] = rowsFor(naturalHeight(card));
-    // Growing always applies; shrinking by a single row does not, so a card whose height
+    // Growing always applies; shrinking by a row or two (a few px) does not, so a card whose height
     // depends on where compaction put it cannot flip between two heights.
     const time = performance.now();
     if (time - burst.at > 1000) burst = { at: time, n: 0 };
     if (burst.n > 12) return;
-    const changed = Object.keys(next).filter((key) => measured[key] === undefined || next[key] > measured[key] || measured[key] - next[key] > 1);
+    const changed = Object.keys(next).filter((key) => measured[key] === undefined || next[key] > measured[key] || measured[key] - next[key] > 2);
     if (!changed.length) return;
     burst.n += 1;
     for (const key of changed) measured[key] = next[key];
@@ -180,7 +180,7 @@ export function startBoard(host, { saved, onSave, reduced = false }) {
     follow((moved) => {
       autoScroll(moved);
       const w = Math.max(1, Math.min(COLS - cell.col, Math.round((rect.width + moved.clientX - startX + GAP) / (size + GAP))));
-      const h = Math.max(4, Math.round((rect.height + moved.clientY - startY + GAP) / ROW));
+      const h = Math.max(rowsFor(MIN_CARD), Math.round((rect.height + moved.clientY - startY + GAP) / ROW));
       if (w !== target.w || h !== target.h) {
         target = { w, h };
         pending = place(saved0, id, { ...target, fit: false });

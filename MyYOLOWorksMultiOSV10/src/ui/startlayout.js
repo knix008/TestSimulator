@@ -1,11 +1,14 @@
 // The start page's card board: three columns, cards snapped to rows, never overlapping.
 // Pure: the DOM side is ui/startboard.js. The saved form lives in settings.startLayout.
 export const COLS = 3;
-export const ROW = 20;
+// Rows are 2 px so a card that fits its content ends right under it (no blank strip below the content).
+export const ROW = 2;
 export const GAP = 14;
 // Raised when the default arrangement changes: an older saved one starts over once.
-// 2: the screen change card came in above the background card.
-export const LAYOUT_VERSION = 1;
+// 2: rows of 2 px (were 20 px), so saved heights in rows mean something else.
+export const LAYOUT_VERSION = 2;
+/** The smallest card a resize may leave (px), and the height of a card not measured yet. */
+export const MIN_CARD = 60;
 
 const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
 
@@ -75,7 +78,7 @@ export function compact(cards) {
 }
 
 /** The board from the saved layout (or the default), for these cards; fit cards take their measured heights. */
-export function cardsOf(saved, ids, defaultSpan, measured = {}, fallbackRows = 8) {
+export function cardsOf(saved, ids, defaultSpan, measured = {}, fallbackRows = rowsFor(146)) {
   const rows = (id) => measured[id] || fallbackRows;
   let cards;
   if (saved && typeof saved === 'object' && saved.version === LAYOUT_VERSION && saved.cards && typeof saved.cards === 'object') {
@@ -98,7 +101,7 @@ export function cardsOf(saved, ids, defaultSpan, measured = {}, fallbackRows = 8
 export const place = (cards, id, target) => compact(resolve({ ...cards, [id]: { ...cards[id], ...target } }, id));
 
 /** The default arrangement. */
-export const autoArrange = (ids, defaultSpan, measured = {}, fallbackRows = 8) => compact(pack([...ids], (id) => defaultSpan[id] || 1, (id) => measured[id] || fallbackRows));
+export const autoArrange = (ids, defaultSpan, measured = {}, fallbackRows = rowsFor(146)) => compact(pack([...ids], (id) => defaultSpan[id] || 1, (id) => measured[id] || fallbackRows));
 
 /** The form saved in the settings. */
 export function layoutValue(cards) {

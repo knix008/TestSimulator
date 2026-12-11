@@ -482,6 +482,10 @@ pub fn handle(what: &str, body: &[u8], events: &Events) -> Value {
                 Err(e) => err("EADDRINUSE", e),
             },
         },
+        "media" => match crate::media::start() {
+            Ok(port) => json!({ "port": port }),
+            Err(e) => err("EADDRINUSE", e),
+        },
         "serve" => match serve::start(Site::Folder(path_of(&v, "path")), 0, None) {
             Ok(server) => json!({ "url": server.url, "port": server.port }),
             Err(e) => err("EADDRINUSE", e),

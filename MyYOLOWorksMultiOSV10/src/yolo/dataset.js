@@ -4,7 +4,9 @@
 import { rboxCorners } from './postprocess.js';
 
 export const IMAGE_EXTENSIONS = ['jpg', 'jpeg', 'png', 'bmp', 'webp', 'gif', 'avif', 'tif', 'tiff'];
-export const VIDEO_EXTENSIONS = ['mp4', 'webm', 'mov', 'mkv', 'avi', 'm4v', 'ogv'];
+export const VIDEO_EXTENSIONS = ['mp4', 'webm', 'mov', 'mkv', 'avi', 'm4v', 'ogv', 'wmv', 'asf', 'flv', 'mpg', 'mpeg', 'm2v', 'ts', 'mts', 'm2ts', '3gp', '3g2', 'vob', 'mxf', 'divx', 'f4v'];
+/** Video files a web page's own player plays (the others go through the desktop decoder). */
+export const PLAYABLE_VIDEO = ['mp4', 'webm', 'mov', 'm4v', 'ogv', 'mkv'];
 export const isImageName = (name) => IMAGE_EXTENSIONS.includes(String(name).split('.').pop().toLowerCase());
 export const isVideoName = (name) => VIDEO_EXTENSIONS.includes(String(name).split('.').pop().toLowerCase());
 

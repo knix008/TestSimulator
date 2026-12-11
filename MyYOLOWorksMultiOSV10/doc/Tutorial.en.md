@@ -2,7 +2,7 @@
 
 This tutorial takes about 30 minutes. It starts by finding objects in a picture with a built-in model, then tries all five tasks, processes a video and a batch of pictures, measures accuracy, compares two models and finally trains a model of your own. Menu and button names are written exactly as the program shows them. The [User's guide](UsersGuide.en.md) has the details.
 
-> 한국어판: [Tutorial.md](Tutorial.md)
+> 한국어판: [튜토리얼](Tutorial.md)
 
 ## Step 1 — First start
 
@@ -59,6 +59,7 @@ Go back to the start page (the **Start** button) and try the **Task demos** one 
 1. Press **Video tracking** in the **Task demos** on the start page. The sample video plays and each object gets a number.
 2. In the tool row above the video, press **Count line** and draw a line on the video. Objects crossing it are counted per direction.
 3. **Reset the counts** sets the numbers back to 0.
+4. Try the other inputs: put an IP camera or video address in **Web address** (`https://…/clip.mp4`, `http://camera/video.mjpg`, and in the desktop app `rtsp://camera:554/stream1` too), or detect on the whole screen or one window with **Screen**.
 
 ![Video tracking](images/en/11-video.png)
 
@@ -119,6 +120,6 @@ Training and export need Python, PyTorch and Ultralytics.
 
 - Download other models from YOLOv8 to YOLO26 in **Settings › Models** and compare them.
 - **Settings › Inference** sets the default backend and what is shown.
-- To print a result, use **File › Print…**.
+- To print a result, use **File › Print…**. This tutorial and the user's guide print from the **Print** button at the top of their window.
 
 ![Settings › Models](images/en/20-models.png)

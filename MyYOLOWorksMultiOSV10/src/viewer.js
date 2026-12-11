@@ -38,12 +38,18 @@ const prefersDark = () => Boolean(globalThis.matchMedia?.('(prefers-color-scheme
 const storageGet = (key) => { try { return globalThis.localStorage?.getItem(key) ?? null; } catch { return null; } };
 const storageSet = (key, value) => { try { globalThis.localStorage?.setItem(key, value); } catch { /* not kept */ } };
 
+const FONT_KEY = 'myyoloworks.viewer.fontScale';
+const FONT_MIN = 70;
+const FONT_MAX = 200;
+const clampFont = (value) => Math.min(FONT_MAX, Math.max(FONT_MIN, Math.round(value / 10) * 10));
+
 let settings = loadSettings(globalThis.localStorage);
 const state = {
   lang: params.get('lang') === 'en' || params.get('lang') === 'ko' ? params.get('lang') : settings.language === 'en' ? 'en' : 'ko',
   chapters: [],
   find: { query: '', ranges: [], index: -1 },
   video: { src: null, missing: false, error: null, data: null, speed: Number(storageGet('myyoloworks.video.speed')) || 1 },
+  fontScale: clampFont(Number(storageGet(FONT_KEY)) || 100),
 };
 
 document.documentElement.classList.add('is-viewer', `viewer-kind-${kind}`);
@@ -96,10 +102,30 @@ function barHtml() {
     <span class="viewer-find" title="${escapeHtml(t('reader.find'))}">${icon('search')}<input type="search" data-viewer-find value="${escapeHtml(q)}" placeholder="${escapeHtml(t('reader.findPlaceholder'))}" aria-label="${escapeHtml(t('reader.find'))}" spellcheck="false" /><output data-find-count>${escapeHtml(findCountText())}</output>
       <button class="icon-button" data-viewer="find-prev" title="${escapeHtml(t('reader.findPrev'))}" aria-label="${escapeHtml(t('reader.findPrev'))}">${icon('chevronUp')}</button>
       <button class="icon-button" data-viewer="find-next" title="${escapeHtml(t('reader.findNext'))}" aria-label="${escapeHtml(t('reader.findNext'))}">${icon('chevronDown')}</button></span>
+    ${fontControl()}
     ${languages}
     <button class="button" data-viewer="print" title="${escapeHtml(t('reader.printTip'))}">${icon('print')}<span>${escapeHtml(t('reader.print'))}</span></button>
     <button class="button" data-viewer="external" title="${escapeHtml(t('reader.externalTip'))}">${icon('readerExternal')}<span>${escapeHtml(t('reader.external'))}</span></button>
     ${close}`;
+}
+
+/** Text size: smaller / the size in percent (a click puts it back to 100 %) / larger. */
+function fontControl() {
+  const n = state.fontScale;
+  return `<span class="viewer-font" role="group" title="${escapeHtml(t('reader.fontSize'))}" aria-label="${escapeHtml(t('reader.fontSize'))}">
+      <button class="icon-button" data-viewer="font-smaller" title="${escapeHtml(t('reader.fontSmaller'))}" aria-label="${escapeHtml(t('reader.fontSmaller'))}" ${n <= FONT_MIN ? 'disabled' : ''}>${icon('textSmaller')}</button>
+      <button class="viewer-font-value" data-viewer="font-reset" title="${escapeHtml(t('reader.fontReset'))}" aria-label="${escapeHtml(t('reader.fontReset'))}">${n}%</button>
+      <button class="icon-button" data-viewer="font-larger" title="${escapeHtml(t('reader.fontLarger'))}" aria-label="${escapeHtml(t('reader.fontLarger'))}" ${n >= FONT_MAX ? 'disabled' : ''}>${icon('textLarger')}</button>
+    </span>`;
+}
+
+function setFontScale(value) {
+  const next = clampFont(value);
+  if (next === state.fontScale) return;
+  state.fontScale = next;
+  storageSet(FONT_KEY, String(next));
+  styleDoc();
+  renderBar();
 }
 
 function chapterOptions() {
@@ -148,6 +174,7 @@ function docCss() {
   --shadow: 0 1px 3px ${v('--shadow', 'rgba(0,0,0,.12)')}; color-scheme: ${theme().dark ? 'dark' : 'light'};
 }
 html:root body { font-family: ${v('--font-family', 'system-ui, sans-serif')}; }
+main { zoom: ${(state.fontScale / 100).toFixed(2)}; }
 .topbar { display: none !important; }
 nav.toc { top: 16px !important; max-height: calc(100vh - 32px) !important; }
 h1, h2, h3, h4 { scroll-margin-top: 16px !important; }
@@ -173,6 +200,9 @@ function onDocLoad() {
   const win = frame()?.contentWindow;
   if (!doc || !win) return;
   styleDoc();
+  // Every picture loads now: a "lazy" one only loads when scrolled near, and a jump to a chapter
+  // (or a fast scroll) would show empty frames for a moment.
+  for (const img of doc.images) img.loading = 'eager';
   // A link inside the page to the other language version keeps the switch right.
   const href = String(win.location.href);
   if (/\.en\.html(?:$|[?#])/.test(href)) state.lang = 'en'; else if (/\.html(?:$|[?#])/.test(href)) state.lang = 'ko';
@@ -286,8 +316,24 @@ function focusFind() {
   input.select();
 }
 
-function printDoc() {
-  frame()?.contentWindow?.print();
+/**
+ * Print (button, Ctrl+P): the program's own print window (printer, paper, margins, preview; it prints
+ * directly), never the browser's print dialog. The main window opens it for its document windows and for
+ * this page shown as a frame there (tutorial); a browser tab of its own (web) opens it here, as a frame.
+ */
+let ownPopups = null;
+async function printDoc() {
+  const request = { action: 'doc-print', doc: kind, lang: state.lang };
+  if (inFrame) { toHost('action', request); return; }
+  if (osWindow) { native.emitTo('main', 'popup-message', { kind: `doc-${kind}`, type: 'action', data: request }).catch(() => {}); return; }
+  try {
+    const [{ PopupHost }, { docPrintParams }] = await Promise.all([import('./platform/popups.js'), import('./ui/docprint.js')]);
+    if (!ownPopups) { ownPopups = new PopupHost(); await ownPopups.init(); }
+    const params = await docPrintParams(kind, state.lang);
+    if (params) ownPopups.open('print', params);
+  } catch (error) {
+    console.error(error);
+  }
 }
 
 async function openExternal() {
@@ -431,6 +477,9 @@ function onKey(event) {
   if (kind !== 'video') {
     if (ctrl && key.toLowerCase() === 'f') { event.preventDefault(); focusFind(); return; }
     if (ctrl && key.toLowerCase() === 'p') { event.preventDefault(); printDoc(); return; }
+    if (ctrl && (key === '+' || key === '=')) { event.preventDefault(); setFontScale(state.fontScale + 10); return; }
+    if (ctrl && key === '-') { event.preventDefault(); setFontScale(state.fontScale - 10); return; }
+    if (ctrl && key === '0') { event.preventDefault(); setFontScale(100); return; }
     if (key === 'F3') { event.preventDefault(); runFind(state.find.query, true, event.shiftKey); return; }
     return;
   }
@@ -460,6 +509,9 @@ root.addEventListener('click', (event) => {
     case 'find-next': runFind(root.querySelector('[data-viewer-find]')?.value ?? '', true, false); break;
     case 'find-prev': runFind(root.querySelector('[data-viewer-find]')?.value ?? '', true, true); break;
     case 'print': printDoc(); break;
+    case 'font-smaller': setFontScale(state.fontScale - 10); break;
+    case 'font-larger': setFontScale(state.fontScale + 10); break;
+    case 'font-reset': setFontScale(100); break;
     case 'external': openExternal(); break;
     case 'fullscreen': toggleFullscreen(); break;
     case 'close': toHost('close'); break;
@@ -507,7 +559,7 @@ window.addEventListener('storage', (event) => {
 
 globalThis.matchMedia?.('(prefers-color-scheme: dark)').addEventListener?.('change', () => { applyLook(); styleDoc(); });
 
-window.__myyoloworksViewer = { kind, state, runFind, goChapter, switchLanguage, seek, chapters: () => state.chapters };
+window.__myyoloworksViewer = { kind, state, runFind, goChapter, switchLanguage, seek, setFontScale, printDoc, chapters: () => state.chapters };
 
 applyLook();
 render();

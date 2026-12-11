@@ -21,6 +21,7 @@ import { startPageHtml } from './ui/startpage.js';
 import { startBoard } from './ui/startboard.js';
 import { captureScreen, dropCapture, playScreen, popupOptions, screenChanging, screenOptions } from './ui/transition.js';
 import { leftPanelHtml, logPanelHtml, rightPanelHtml, taskIcon } from './ui/panels.js';
+import { docPrintParams } from './ui/docprint.js';
 import { availableBackends as engineBackends, runtimeVersion, YoloEngine } from './yolo/engine.js';
 import { BUNDLED_MODELS, DATASETS, datasetById, FAMILY_LABELS, formatBytes, MODELS, modelById, PYTHON_BUILDS, pythonBuildUrl, RUNTIME_PACKAGES, TORCH_VARIANTS, ULTRALYTICS_VERSION } from './yolo/catalog.js';
 import { classColor, drawLabels } from './yolo/draw.js';
@@ -38,6 +39,7 @@ import { BenchmarkView } from './views/benchmark.js';
 import { CompareView } from './views/compare.js';
 import { ExportView } from './views/export.js';
 import { ModelView } from './views/model.js';
+import { watchCards } from './ui/cardfit.js';
 
 const root = document.querySelector('#app');
 const desktop = native.isDesktop();
@@ -1545,6 +1547,8 @@ function applySettings(previous = {}) {
   if (changed.includes('pythonMode') || changed.includes('pythonPath')) refreshEnv();
   renderAll();
   updateMinimumWidth();
+  // A font or its size changes the labels' widths without giving the bars new elements.
+  state.fitter?.refit();
 }
 
 function randomTheme() {
@@ -1633,6 +1637,12 @@ function openPrint() {
 }
 
 // ───────────────────────── confirmation & exit
+
+/** A line of text from the prompt window ({ title, label, value, icon }); null when cancelled. */
+async function askText(params) {
+  const result = await popups.open('prompt', params);
+  return typeof result?.value === 'string' ? result.value : null;
+}
 
 async function ask(params) {
   const result = await popups.open('confirm', params);
@@ -2086,6 +2096,13 @@ function bindPopupActions() {
   popups.on('open-settings', (data) => openSettings(data.tab ?? 'general', { themeGroup: data.themeGroup }));
   popups.on('show-start', () => showStartPage(true));
   popups.on('open-doc', (data) => openDocWindow(data.doc === 'guide' ? 'guide' : 'tutorial'));
+  // Print from a document window (user's guide, tutorial): this program's print window, not the browser's dialog.
+  popups.on('doc-print', async (data) => {
+    try {
+      const params = await docPrintParams(data.doc === 'tutorial' ? 'tutorial' : 'guide', data.lang === 'en' ? 'en' : 'ko');
+      if (params) popups.open('print', params);
+    } catch (error) { showError('error.print', error); }
+  });
   popups.on('env-request', () => { postEnv(); refreshEnv(); });
   popups.on('env-install', (data) => envStep('install', data.step ?? 'all'));
   popups.on('env-remove', (data) => envStep('remove', data.step));
@@ -2157,6 +2174,8 @@ const appApi = {
   openPicture,
   pickImages,
   pickVideo,
+  askText,
+  streamServer: () => native.streamServer(state.settings.pythonMode === 'custom' ? state.settings.pythonPath : null),
   pickImageFolder,
   pickDataset,
   datasetChoices,
@@ -2187,6 +2206,8 @@ async function start() {
   renderShell();
   bindEvents();
   bindPopupActions();
+  state.fitter = watchCards(root);
+  document.fonts?.ready.then(() => state.fitter.refit()).catch(() => {});
   await popups.init();
   state.info = await native.appInfo().catch(() => null);
   if (state.settings.animationRandom) updateSettings({ animation: randomAnimation(state.settings.animation) }, { quiet: true });
