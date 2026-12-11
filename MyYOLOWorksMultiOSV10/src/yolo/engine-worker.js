@@ -39,12 +39,27 @@ function fromHalf(values) {
 
 const stage = (name) => postMessage({ type: 'stage', stage: name });
 
+const GLUE = 'ort-wasm-simd-threaded.jsep.mjs';
+const WASM = 'ort-wasm-simd-threaded.jsep.wasm';
+
 async function runtime({ ortUrl, ortDir, threads }) {
   if (!ort) {
     ort = await import(ortUrl);
-    ort.env.wasm.wasmPaths = ortDir;
     ort.env.wasm.numThreads = threads;
     ort.env.logLevel = 'error';
+    if (threads > 1) {
+      // The runtime's threads are workers started from this worker. In the desktop app a worker
+      // started by a worker cannot load its script from the program's files (the request never
+      // reaches the program), so they would wait forever: they get in-memory copies instead.
+      const [glue, wasm] = await Promise.all([
+        fetch(new URL(GLUE, ortDir)).then((r) => r.text()),
+        fetch(new URL(WASM, ortDir)).then((r) => r.arrayBuffer()),
+      ]);
+      ort.env.wasm.wasmPaths = { mjs: URL.createObjectURL(new Blob([glue], { type: 'text/javascript' })), wasm: new URL(WASM, ortDir).href };
+      ort.env.wasm.wasmBinary = wasm;
+    } else {
+      ort.env.wasm.wasmPaths = ortDir;
+    }
   }
   return ort;
 }

@@ -215,6 +215,13 @@ fn allow_background(app: AppHandle, path: PathBuf) -> bool {
     path.is_file() && app.asset_protocol_scope().allow_file(&path).is_ok()
 }
 
+/// Lets the page play a video the user chose straight from the disk: the player reads the parts it
+/// needs (range requests) instead of the whole file being copied into the page first.
+#[tauri::command]
+fn allow_media(app: AppHandle, path: PathBuf) -> bool {
+    path.is_file() && app.asset_protocol_scope().allow_file(&path).is_ok()
+}
+
 static FONTS: OnceLock<Vec<String>> = OnceLock::new();
 
 #[tauri::command]
@@ -865,6 +872,7 @@ pub fn run() {
             import_background,
             remove_background,
             allow_background,
+            allow_media,
             list_fonts,
             clipboard_write,
             clipboard_read,
