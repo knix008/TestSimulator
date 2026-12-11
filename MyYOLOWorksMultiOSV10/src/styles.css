@@ -2102,7 +2102,13 @@ line.chart-grid { stroke: color-mix(in srgb, var(--border) 80%, transparent); st
 .toggle-grid .param-check { grid-template-columns: 15px minmax(0, 1fr) auto; }
 .toggle-grid input.switch { width: 30px; height: 17px; background: radial-gradient(circle at 8.5px 50%, #fff 0 6px, transparent 6.5px) no-repeat, var(--border); }
 .toggle-grid input.switch:checked { background: radial-gradient(circle at 21.5px 50%, #fff 0 6px, transparent 6.5px) no-repeat, var(--accent); }
-.class-tools { position: sticky; top: 0; z-index: 1; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 5px; padding: 8px 10px 4px; background: var(--panel); }
+.class-tools { position: sticky; top: 0; z-index: 1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; padding: 8px 10px 4px; background: var(--panel); }
+.class-tools input[type="search"] { grid-column: 1 / -1; }
+.class-tools .small-button, .select-tools .small-button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-width: 0; white-space: nowrap; }
+.class-tools .small-button > span, .select-tools .small-button > span { overflow: hidden; text-overflow: ellipsis; }
+/* Select all · Deselect all under a group of switches: two equal buttons. */
+.select-tools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; margin: 6px 0 4px; }
+.select-tools .small-button { height: 26px; }
 .class-tools input { min-width: 0; height: 26px; }
 .class-tools .small-button { height: 26px; }
 .class-list { display: flex; flex-direction: column; padding: 0 6px 10px; }

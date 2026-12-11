@@ -20,7 +20,7 @@ import { AnimatedBackground } from './ui/background.js';
 import { startPageHtml } from './ui/startpage.js';
 import { startBoard } from './ui/startboard.js';
 import { captureScreen, dropCapture, playScreen, popupOptions, screenChanging, screenOptions } from './ui/transition.js';
-import { leftPanelHtml, logPanelHtml, rightPanelHtml, taskIcon } from './ui/panels.js';
+import { leftPanelHtml, logPanelHtml, rightPanelHtml, SHOW_TOGGLES, taskIcon } from './ui/panels.js';
 import { docPrintParams } from './ui/docprint.js';
 import { availableBackends as engineBackends, runtimeVersion, YoloEngine } from './yolo/engine.js';
 import { BUNDLED_MODELS, DATASETS, datasetById, FAMILY_LABELS, formatBytes, MODELS, modelById, PYTHON_BUILDS, pythonBuildUrl, RUNTIME_PACKAGES, TORCH_VARIANTS, ULTRALYTICS_VERSION } from './yolo/catalog.js';
@@ -908,7 +908,7 @@ const commands = {
   statusBar: { icon: 'statusBar', label: 'action.statusBar', checked: () => state.settings.showStatusBar, run: () => toggle('showStatusBar') },
   copyLog: { icon: 'copy', label: 'action.copyLog', run: async () => { await copyText(state.log.map((e) => `${e.time} ${e.kind.toUpperCase()} ${e.text}`).join('\n')); notify('success', t('notice.copied')); } },
   clearLog: { icon: 'trash', label: 'action.clearLog', run: () => { state.log = []; renderLog(); } },
-  theme: { icon: 'dice', label: 'action.themeRandom', run: () => randomTheme() },
+  theme: { icon: 'palette', label: 'action.themeRandom', run: () => randomTheme() },
   themeMenu: { icon: 'palette', label: 'action.themeChoose', run: (context) => openThemePicker(context?.anchor) },
   language: { icon: 'globe', label: 'action.language', key: 'Ctrl+Shift+L', run: () => updateSettings({ language: getLanguage() === 'ko' ? 'en' : 'ko' }) },
   shuffleBackground: { icon: 'dice', label: 'action.shuffleBackground', key: 'Ctrl+Shift+B', run: () => shuffleBackground() },
@@ -1839,9 +1839,12 @@ function bindEvents() {
       state.views.image?.setHighlight?.(state.highlight);
       return renderRight();
     }
+    const showAll = target.closest('[data-show-all]');
+    if (showAll) return updateSettings(Object.fromEntries(SHOW_TOGGLES.map(([key]) => [key, showAll.dataset.showAll === 'on'])));
     const classAll = target.closest('[data-class-all]');
     if (classAll) {
       if (classAll.dataset.classAll === 'on') state.classFilter = null;
+      else if (classAll.dataset.classAll === 'off') state.classFilter = new Set();
       else {
         const found = new Set([...(state.current?.result?.detections ?? []).map((d) => d.cls), ...(state.current?.result?.top ?? []).map((x) => x.cls)]);
         state.classFilter = found.size ? found : null;

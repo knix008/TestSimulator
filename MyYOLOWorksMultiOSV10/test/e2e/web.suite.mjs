@@ -262,6 +262,31 @@ export const cases = [
     assert.ok(await app.main.eval(`['#left-panel', '#right-panel'].every((s) => document.querySelector(s)?.getClientRects().length)`), 'the panels are back');
   } },
 
+  { group: 'Panels', name: 'left panel lists: Select all and Deselect all for the classes and for the drawing switches', async run(app) {
+    await demo(app, 'detect');
+    const count = () => W(app, 'w.views().image?.output?.result?.detections?.length ?? 0');
+    const before = await count();
+    assert.ok(before > 0, 'the demo finds something');
+    await click(app, '[data-panel-tab="left:classes"]');
+    await sleep(200);
+    for (const act of ['on', 'off', 'found']) assert.ok(await app.main.eval(`Boolean(document.querySelector('#left-panel [data-class-all="${act}"]'))`), `class button ${act}`);
+    await click(app, '#left-panel [data-class-all="off"]');
+    await app.main.waitFor(`(window.__myyoloworks.views().image?.output?.result?.detections?.length ?? -1) === 0`, { timeout: 20000, message: 'Deselect all leaves no class' });
+    assert.equal(await app.main.eval(`document.querySelectorAll('#left-panel [data-class-toggle]:checked').length`), 0, 'every class box is clear');
+    await click(app, '#left-panel [data-class-all="on"]');
+    await app.main.waitFor(`(window.__myyoloworks.views().image?.output?.result?.detections?.length ?? 0) === ${before}`, { timeout: 20000, message: 'Select all brings every class back' });
+    assert.equal(await app.main.eval(`document.querySelectorAll('#left-panel [data-class-toggle]:not(:checked)').length`), 0, 'every class box is ticked');
+    await click(app, '[data-panel-tab="left:params"]');
+    await sleep(200);
+    const switches = `[...document.querySelectorAll('#left-panel .toggle-grid input.switch')]`;
+    await click(app, '#left-panel [data-show-all="off"]');
+    await app.main.waitFor(`${switches}.every((x) => !x.checked)`, { timeout: 5000, message: 'Deselect all turns every switch off' });
+    await click(app, '#left-panel [data-show-all="on"]');
+    await app.main.waitFor(`${switches}.length >= 9 && ${switches}.every((x) => x.checked)`, { timeout: 5000, message: 'Select all turns every switch on' });
+    assert.deepEqual(await app.main.eval(PANEL_CHECK), [], 'the buttons line up');
+    await noError(app, 'select buttons');
+  } },
+
   { group: 'Documents', name: 'the guide: text size, language and print at the top, and print in the program\'s print window', async run(app) {
     // The guide as a frame in the main page (as the tutorial shows it): its print goes to the main page.
     await app.main.eval(`(() => { const f = document.createElement('iframe'); f.id = 'test-guide'; f.src = 'index.html?viewer=guide'; f.style.cssText = 'position:fixed;left:0;top:0;width:1100px;height:700px;z-index:9999;border:0'; document.body.append(f); return 1; })()`);
