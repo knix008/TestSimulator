@@ -382,8 +382,9 @@ body.dragging-rows, body.dragging-rows * { cursor: grabbing !important; }
 .report-none { display: flex; align-items: center; gap: 6px; padding: 16px; }
 
 /* ───────────────────────── start page */
-.start-bg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-#start-page.with-image .start-scroll { background: var(--start-image) center / cover no-repeat; }
+.start-bg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; opacity: var(--start-bg-alpha, 1); }
+#start-page.with-image::before { content: ''; position: absolute; inset: 0; background: var(--start-image) center / cover no-repeat; opacity: var(--start-bg-alpha, 1); pointer-events: none; }
+#start-page.with-image .start-bg { visibility: hidden; }
 .start-scroll { position: absolute; inset: 0; overflow: auto; }
 .start-inner { max-width: 1240px; margin: 0 auto; padding: 22px 26px 18px; display: flex; flex-direction: column; gap: 14px; }
 .start-hero { display: flex; align-items: center; gap: 18px; padding: 16px 20px; border-radius: 16px; background: color-mix(in srgb, var(--surface) 74%, transparent); border: 1px solid var(--border); backdrop-filter: blur(6px); box-shadow: 0 10px 30px var(--shadow); }

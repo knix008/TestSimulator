@@ -22,7 +22,7 @@ import { startBoard } from './ui/startboard.js';
 import { captureScreen, dropCapture, playScreen, popupOptions, screenChanging, screenOptions } from './ui/transition.js';
 import { leftPanelHtml, logPanelHtml, rightPanelHtml, SHOW_TOGGLES, taskIcon } from './ui/panels.js';
 import { docPrintParams } from './ui/docprint.js';
-import { availableBackends as engineBackends, runtimeVersion, YoloEngine } from './yolo/engine.js';
+import { availableBackends as engineBackends, runtimeThreads, YoloEngine } from './yolo/engine.js';
 import { BUNDLED_MODELS, DATASETS, datasetById, FAMILY_LABELS, formatBytes, MODELS, modelById, PYTHON_BUILDS, pythonBuildUrl, RUNTIME_PACKAGES, TORCH_VARIANTS, ULTRALYTICS_VERSION } from './yolo/catalog.js';
 import { classColor, drawLabels } from './yolo/draw.js';
 import { isImageName, isVideoName } from './yolo/dataset.js';
@@ -188,21 +188,39 @@ async function modelBytes(ref) {
 }
 
 /** Loads a model (a choice's ref) into the engine and tells every view. */
+// Only one model is held at a time: loading another ends the previous one's worker, which gives its
+// memory back. A progress window shows each step when the switch takes more than a moment.
+const LOAD_STEPS = { read: 0.05, release: 0.25, runtime: 0.35, session: 0.6, warmup: 0.85 };
+/** Reads a model (a choice's ref) and loads it into `target` (an engine), with the progress window. */
+function loadInto(target, ref, name = ref.name ?? 'model.onnx') {
+  const backend = state.settings.backend;
+  return withProgress('progress.model', name, async (op, report) => {
+    const step = (stage) => report({ fraction: LOAD_STEPS[stage], text: t(`progress.model.${stage}`, { backend: t(`backend.${backend}`) }) });
+    step('read');
+    const bytes = await modelBytes(ref);
+    const t0 = performance.now();
+    const loaded = await target.load(bytes, { name, backend, onStage: step, warmup: true });
+    report({ fraction: 1, text: t('progress.model.done') });
+    log(later('log.model', { name: target.name, task: () => t(`task.${loaded.task}`), ms: Math.round(performance.now() - t0), backend: ((b) => () => t(`backend.${b}`))(target.backend) }), 'success');
+    return loaded;
+  });
+}
+
 async function loadModel(ref, { quiet = false } = {}) {
   state.loadingModel = true;
   renderLeft();
+  renderToolbarState();
   try {
-    const bytes = await withProgress('progress.model', ref.name ?? '', () => modelBytes(ref));
-    const t0 = performance.now();
-    const model = await engine.load(bytes, { name: ref.name ?? 'model.onnx', backend: state.settings.backend });
-    log(later('log.model', { name: engine.name, task: () => t(`task.${model.task}`), ms: Math.round(performance.now() - t0), backend: ((b) => () => t(`backend.${b}`))(engine.backend) }), 'success');
+    const model = await loadInto(engine, ref);
+    state.runtime = engine.runtime || state.runtime;
     if (engine.fellBack) notify('info', t('notice.fellBack', { backend: t(`backend.${state.settings.backend}`) }));
     else if (!quiet) notify('success', t('notice.modelLoaded', { name: engine.name }));
     state.classFilter = null;
     updateSettings({ lastModel: ref.store ?? null }, { quiet: true });
     state.current = null;
     state.history = [];
-    for (const view of Object.values(state.views)) view.modelChanged?.();
+    for (const view of Object.values(state.views)) view.modelChanged?.(model);
+    detectBackends();
     return engine;
   } catch (error) {
     showError('error.model', error, ref.name ?? '');
@@ -213,6 +231,30 @@ async function loadModel(ref, { quiet = false } = {}) {
     renderStatus();
     renderToolbarState();
   }
+}
+
+/** The model's name for the bars: the loaded one, else the one that loads when first needed. */
+function modelName() {
+  if (engine.loaded) return engine.name;
+  const choices = modelChoices();
+  const choice = choices.find((c) => c.key === currentModelKey()) ?? choices.find((c) => c.key === 'bundled:yolo26n');
+  return choice?.ref.name ?? '';
+}
+
+/**
+ * Which backends this browser has. Asking for a GPU adapter starts the GPU's machinery, so it is
+ * asked only once a model is in use, or when a list of backends is shown.
+ */
+let backendsAsked = null;
+function detectBackends() {
+  backendsAsked ??= engineBackends().then((list) => {
+    state.backends = list;
+    log(later('log.backends', { list: () => list.map((b) => t(`backend.${b}`)).join(', ') }));
+    renderLeft();
+    renderToolbarState();
+    return list;
+  }).catch(() => null);
+  return backendsAsked;
 }
 
 /** The engine with a model in it: the remembered one, else the bundled YOLO26n. */
@@ -1046,7 +1088,7 @@ function renderMenubar() {
   const onStart = state.showStart;
   const home = `<button class="menubar-item menubar-home ${onStart ? 'current' : ''}" data-home title="${escapeHtml(t('tip.home'))}" aria-label="${escapeHtml(t('menu.home'))}" aria-pressed="${onStart}">${icon('home')}<span>${escapeHtml(t('menu.home'))}</span></button><span class="menubar-sep" aria-hidden="true"></span>`;
   const brand = `<div class="app-brand" data-window-drag title="${escapeHtml(`MyYOLOWorks v${VERSION}`)}"><img class="app-brand-icon" src="${APP_ICON}" alt="" data-window-drag /><span class="app-brand-name" data-window-drag>MyYOLOWorks</span><span class="app-brand-version" data-window-drag>v${escapeHtml(VERSION)}</span></div>`;
-  const project = `<span class="app-brand-project ${engine.loaded ? '' : 'empty'}" data-window-drag title="${escapeHtml(engine.loaded ? engine.name : '')}"><span class="app-brand-project-name" data-window-drag>${escapeHtml(engine.loaded ? engine.name : '')}</span></span>`;
+  const project = `<span class="app-brand-project ${modelName() ? '' : 'empty'}" data-window-drag title="${escapeHtml(modelName())}"><span class="app-brand-project-name" data-window-drag>${escapeHtml(modelName())}</span></span>`;
   const panels = `<div class="title-panel-toggles" role="group" aria-label="${escapeHtml(t('menu.view'))}">${TITLE_PANEL_TOGGLES.map((id) => `<button class="tool-button title-toggle" data-command="${id}" title="${escapeHtml(commandTip(id))}" aria-label="${escapeHtml(t(commands[id].label))}">${icon(commands[id].icon)}</button>`).join('')}</div>`;
   const button = (id, glyph, key) => `<button class="window-button ${id === 'close' ? 'close' : ''}" data-window="${id}" title="${escapeHtml(t(key))}" aria-label="${escapeHtml(t(key))}">${icon(glyph)}</button>`;
   const controls = desktop ? `<div class="window-controls">${button('minimize', 'winMinimize', 'window.minimize')}${state.maximized ? button('maximize', 'winRestore', 'window.restore') : button('maximize', 'winMaximize', 'window.maximize')}${button('close', 'winClose', 'window.close')}</div>` : '';
@@ -1095,7 +1137,7 @@ function renderToolbar() {
       </span>`;
     }
     // The model in use, by name: a click opens the list of models.
-    if (id === 'modelSplit') return `<button class="tool-button tool-labeled model-button" data-command="modelMenu" title="${escapeHtml(commandTip('modelMenu'))}" aria-label="${escapeHtml(t('action.modelMenu'))}" aria-haspopup="true">${icon('model')}<span data-model-name>${escapeHtml(engine.loaded ? engine.name : t('model.none'))}</span>${icon('chevronDown', 'icon tiny')}</button>`;
+    if (id === 'modelSplit') return `<button class="tool-button tool-labeled model-button" data-command="modelMenu" title="${escapeHtml(commandTip('modelMenu'))}" aria-label="${escapeHtml(t('action.modelMenu'))}" aria-haspopup="true">${icon('model')}<span data-model-name>${escapeHtml(modelName() || t('model.none'))}</span>${icon('chevronDown', 'icon tiny')}</button>`;
     if (id === 'run') return `<button class="tool-button tool-labeled primary-tool" data-command="run" title="${escapeHtml(commandTip('run'))}" aria-label="${escapeHtml(t('action.run'))}">${icon('play')}<span>${escapeHtml(t('action.run'))}</span></button>`;
     if (id === 'themeSplit') return `<span class="split-button">${plain('theme')}<button class="tool-button split-arrow" data-command="themeMenu" title="${escapeHtml(commandTip('themeMenu'))}" aria-label="${escapeHtml(t('action.themeChoose'))}" aria-haspopup="true">${icon('chevronDown')}</button></span>`;
     return plain(id);
@@ -1119,7 +1161,7 @@ function renderToolbarState() {
     if (checked !== undefined) element.setAttribute('aria-pressed', String(Boolean(checked)));
   }
   const name = root.querySelector('[data-model-name]');
-  if (name) name.textContent = engine.loaded ? engine.name : state.loadingModel ? t('model.loading') : t('model.none');
+  if (name) name.textContent = state.loadingModel ? t('model.loading') : modelName() || t('model.none');
   const zoom = root.querySelector('#zoom-value');
   if (zoom && document.activeElement !== zoom) zoom.value = `${viewZoom()}%`;
 }
@@ -1185,7 +1227,7 @@ function panelContext() {
     names: engine.loaded ? engine.model.names : [],
     runtime: state.runtime,
     platform: state.info ? (state.info.web ? 'web' : `${state.info.os} / ${state.info.arch}`) : desktop ? 'desktop' : 'web',
-    threads: globalThis.crossOriginIsolated ? (navigator.hardwareConcurrency ?? 1) : 1,
+    threads: runtimeThreads(),
     isolated: Boolean(globalThis.crossOriginIsolated),
     python: pythonState().summary,
   };
@@ -1238,7 +1280,7 @@ function renderStatus() {
   const items = [];
   items.push(`<span class="status-notice ${notice?.kind ?? ''}" title="${escapeHtml(notice?.text ?? t('status.ready'))}">${icon(notice?.kind === 'error' ? 'error' : notice?.kind === 'success' ? 'check' : 'info')}<span>${escapeHtml(notice?.text ?? (state.progressText || t('status.ready')))}</span></span>`);
   if (state.busy || state.job) items.push(`<span class="status-item busy" title="${escapeHtml(t('status.busy'))}">${icon('hourglass')}<span>${escapeHtml(state.job ? t(`job.${state.job.kind}`) : t('status.busy'))}</span></span>`);
-  items.push(`<button class="status-item" data-command="modelMenu" title="${escapeHtml(t('status.modelTip'))}">${icon(engine.loaded ? taskIcon(engine.model.task) : 'model')}<span>${escapeHtml(engine.loaded ? engine.name : t('model.none'))}</span></button>`);
+  items.push(`<button class="status-item" data-command="modelMenu" title="${escapeHtml(t('status.modelTip'))}">${icon(engine.loaded ? taskIcon(engine.model.task) : 'model')}<span>${escapeHtml(modelName() || t('model.none'))}</span></button>`);
   items.push(`<button class="status-item" data-command="backendMenu" title="${escapeHtml(t('status.backendTip'))}">${icon('chip')}<span>${escapeHtml(t(`backend.${engine.loaded ? engine.backend : s.backend}`))}</span></button>`);
   const c = state.current;
   if (c && !state.showStart) {
@@ -1285,7 +1327,7 @@ function renderAll() {
   renderTabs();
   const start = root.querySelector('#start-page');
   start.hidden = !state.showStart;
-  if (state.showStart) { unmountView(); renderStartPage(); } else { startCards?.destroy(); startCards = null; startBackground?.destroy(); startBackground = null; start.innerHTML = ''; mountView(); }
+  if (state.showStart) { unmountView(); renderStartPage(); } else { startCards?.destroy(); startCards = null; startBackground?.destroy(); startBackground = null; start.innerHTML = ''; mountView(); closeWelcome(); }
   renderPanels();
   renderLog();
   renderStatus();
@@ -1335,7 +1377,8 @@ function renderStartPage() {
   startBackground = new AnimatedBackground(canvas, { colors: backgroundColors, speed: () => motionFactor(state.settings.motionSpeed), kind: state.settings.animation, vivid: true });
   if (state.settings.backgroundKind === 'animated') startBackground.start(); else startBackground.draw();
   canvas.classList.toggle('static', state.settings.backgroundKind !== 'animated');
-  host.querySelector('.start-scroll').style.setProperty('--start-image', state.backgroundUrl && state.settings.backgroundKind === 'image' ? `url("${state.backgroundUrl}")` : 'none');
+  host.style.setProperty('--start-bg-alpha', String(state.settings.startBackgroundOpacity / 100));
+  host.style.setProperty('--start-image', state.backgroundUrl && state.settings.backgroundKind === 'image' ? `url("${state.backgroundUrl}")` : 'none');
   host.classList.toggle('with-image', Boolean(state.backgroundUrl) && state.settings.backgroundKind === 'image');
 }
 
@@ -1898,7 +1941,7 @@ function bindEvents() {
     if ('startFxBack' in target.dataset) return updateSettings({ screenTransitionBack: target.checked }, { quiet: true });
     if (target.id === 'zoom-value') return setPictureZoom(parseFloat(target.value) || 100);
     if ('startSpeed' in target.dataset) return updateSettings({ motionSpeed: Number(target.value) }, { quiet: true });
-    if ('startOpacity' in target.dataset) return updateSettings({ startCardOpacity: Number(target.value) }, { quiet: true });
+    if ('startOpacity' in target.dataset) return updateSettings({ startBackgroundOpacity: Number(target.value) }, { quiet: true });
     if ('startRandom' in target.dataset) return updateSettings({ animationRandom: target.checked }, { quiet: true });
     if ('startInterval' in target.dataset) { startBackgroundChangedAt = Date.now(); return updateSettings({ animationInterval: Number(target.value) }, { quiet: true }); }
     return undefined;
@@ -1915,7 +1958,7 @@ function bindEvents() {
       bindEvents.searchTimer = setTimeout(() => { state.classQuery = target.value; renderLeft(); }, 150);
     }
     if ('startSpeed' in target.dataset) { target.parentElement.querySelector('output').textContent = `${target.value}%`; state.settings.motionSpeed = Number(target.value); }
-    if ('startOpacity' in target.dataset) { target.parentElement.querySelector('output').textContent = `${target.value}%`; root.querySelector('.start-inner')?.style.setProperty('--start-card-alpha', `${target.value}%`); }
+    if ('startOpacity' in target.dataset) { target.parentElement.querySelector('output').textContent = `${target.value}%`; root.querySelector('#start-page')?.style.setProperty('--start-bg-alpha', String(target.value / 100)); }
   });
 
   root.addEventListener('keydown', (event) => {
@@ -2164,8 +2207,9 @@ const appApi = {
   modelKey,
   currentModelKey,
   modelBytes,
+  loadInto,
   currentModelPath,
-  availableBackends: async () => state.backends ?? (state.backends = await engineBackends()),
+  availableBackends: async () => state.backends ?? (await detectBackends()) ?? BACKEND_IDS,
   predictOptions,
   drawOptions,
   drawTruth,
@@ -2221,8 +2265,6 @@ async function start() {
   applySettings({});
   await loadBackground();
   log(later('log.start', { version: state.info?.version ?? VERSION, platform: desktop ? `${state.info?.os ?? ''} ${state.info?.arch ?? ''}` : 'web' }));
-  engineBackends().then((list) => { state.backends = list; log(later('log.backends', { list: () => list.map((b) => t(`backend.${b}`)).join(', ') })); renderLeft(); renderToolbarState(); }).catch(() => {});
-  runtimeVersion().then((v) => { state.runtime = v; }).catch(() => {});
 
   if (desktop) {
     appWindow.onCloseRequested(async (event) => {
@@ -2258,12 +2300,18 @@ async function start() {
     await appWindow.setFocus();
     setTimeout(() => popups.prewarm('menu'), 400);
   }
-  // The model is loaded in the background, so the first picture runs at once.
-  setTimeout(() => ensureModel({ quiet: true }), 300);
+  // No model is loaded yet: the first run loads the remembered one (with a progress window), so
+  // starting the program costs neither the runtime's memory nor its start-up work.
   if (state.settings.showWelcome && state.showStart && !globalThis.__MYYOLOWORKS_NO_WELCOME && !new URLSearchParams(location.search).has('nowelcome')) setTimeout(openWelcome, 600);
 }
 
+/** The welcome window belongs to the start page: leaving the page closes it. */
+function closeWelcome() {
+  if (popups.isOpen('welcome')) popups.close('welcome');
+}
+
 async function openWelcome() {
+  if (!state.showStart) return;
   const result = await popups.open('welcome', {});
   if (result?.choice === 'demo') startDemo('detect');
   else if (result?.choice === 'guide') openDocWindow('tutorial');

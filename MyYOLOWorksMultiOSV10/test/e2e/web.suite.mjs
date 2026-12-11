@@ -37,6 +37,8 @@ const DEMO_MODEL = { detect: 'yolo26n.onnx', segment: 'yolo26n-seg.onnx', pose: 
 /** Starts a demo from its start page tile (a real click) and waits for its model's result. */
 async function demo(app, id) {
   await startPage(app);
+  // The previous result must not count: the same demo again shows the same kind of result.
+  await W(app, `(w.views().image && (w.views().image.output = null), 1)`);
   await app.main.click(`.start-card [data-start="demo"][data-value="${id}"]`);
   await app.main.waitFor(`(() => { const w = window.__myyoloworks; const r = w.views().image?.output?.result; return r?.task === '${DEMO_TASK[id]}' && w.engine.name === '${DEMO_MODEL[id]}' && !w.state.busy && !w.state.showStart; })()`, { timeout: 90000, message: `the ${id} demo shows a result` });
   await settled(app);

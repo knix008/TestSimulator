@@ -24,6 +24,7 @@ export class CompareView {
 
   mount(host) {
     this.host = host;
+    if (this.stale && this.bitmap) { this.stale = false; this.outA = null; this.outB = null; setTimeout(() => this.run(), 0); }
     const choices = this.app.modelChoices();
     this.keyB ??= this.app.settings().compareModel ? choices.find((c) => c.key === this.app.modelKey(this.app.settings().compareModel))?.key ?? null : null;
     this.keyB ??= choices.find((c) => c.key !== this.app.currentModelKey() && c.task === this.app.engine()?.model?.task)?.key ?? choices[0]?.key ?? null;
@@ -42,6 +43,8 @@ export class CompareView {
     this.canvasA?.destroy();
     this.canvasB?.destroy();
     this.host = null;
+    // Model B is only needed here: leaving the view gives its memory back.
+    if (!this.busy) this.engineB.dispose();
   }
 
   barHtml() {
@@ -117,7 +120,7 @@ export class CompareView {
     this.app.busy(true);
     try {
       if (this.engineB.name !== choice.label || !this.engineB.loaded || this.engineB.backend !== this.app.settings().backend) {
-        await this.engineB.load(await this.app.modelBytes(choice.ref), { name: choice.label, backend: this.app.settings().backend });
+        await this.app.loadInto(this.engineB, choice.ref, choice.label);
       }
       const options = this.app.predictOptions();
       this.outA = await engineA.predict(this.bitmap, options);
@@ -131,6 +134,8 @@ export class CompareView {
     } finally {
       this.busy = false;
       this.app.busy(false);
+      // Left while it ran: let model B go now.
+      if (!this.host) this.engineB.dispose();
     }
   }
 
@@ -151,7 +156,19 @@ export class CompareView {
     else if (act === 'run') await this.run();
   }
 
-  settingsChanged(keys) { if (keys.some((k) => ['conf', 'iou', 'maxDet', 'agnostic'].includes(k)) && this.bitmap) this.run(); else { this.canvasA?.redraw(); this.canvasB?.redraw(); } }
-  modelChanged() { if (this.bitmap) this.run(); else this.renderHeads(); }
+  // While the view is not shown nothing runs (that would load model B for nothing): it runs again
+  // when the view is opened.
+  settingsChanged(keys) {
+    const rerun = keys.some((k) => ['conf', 'iou', 'maxDet', 'agnostic'].includes(k)) && this.bitmap;
+    if (rerun && !this.host) this.stale = true;
+    else if (rerun) this.run();
+    else { this.canvasA?.redraw(); this.canvasB?.redraw(); }
+  }
+
+  modelChanged() {
+    if (this.bitmap && !this.host) this.stale = true;
+    else if (this.bitmap) this.run();
+    else this.renderHeads();
+  }
   drop(refs) { if (refs[0]) this.show(refs[0]); }
 }

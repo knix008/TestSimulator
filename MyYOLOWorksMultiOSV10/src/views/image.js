@@ -91,22 +91,32 @@ export class ImageView {
   }
 
   async run() {
-    if (!this.bitmap || this.busy) return;
-    const engine = await this.app.ensureModel();
-    if (!engine) return;
+    if (!this.bitmap) return;
+    // A run asked for during another (a new picture, a new model) follows it, so the result shown
+    // is always the latest picture's with the latest model.
+    if (this.busy) { this.again = true; return; }
     this.busy = true;
+    this.again = false;
+    const engine = await this.app.ensureModel();
+    if (!engine) { this.busy = false; return; }
     this.app.busy(true);
     try {
-      this.output = await engine.predict(this.bitmap, this.app.predictOptions());
-      this.app.setCurrent({ name: this.name, ...this.output, size: [this.bitmap.width, this.bitmap.height], model: engine.model, engineName: engine.name, backend: engine.backend });
-      this.canvas?.redraw();
-      this.refreshBar();
+      const bitmap = this.bitmap;
+      const output = await engine.predict(bitmap, this.app.predictOptions());
+      if (bitmap !== this.bitmap) this.again = true;
+      else {
+        this.output = output;
+        this.app.setCurrent({ name: this.name, ...this.output, size: [this.bitmap.width, this.bitmap.height], model: engine.model, engineName: engine.name, backend: engine.backend });
+        this.canvas?.redraw();
+        this.refreshBar();
+      }
     } catch (error) {
       this.app.error('error.inference', error);
     } finally {
       this.busy = false;
       this.app.busy(false);
     }
+    if (this.again) { this.again = false; await this.run(); }
   }
 
   /** The settings changed (thresholds, what is drawn): runs again or redraws. */
