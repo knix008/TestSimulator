@@ -130,10 +130,10 @@ Open a picture with **File › Open pictures…** (`Ctrl+O`), by dropping it on 
 | **IoU threshold (NMS)** | Boxes of the same class that overlap this much are reduced to one (default 0.7) |
 | **Max objects** | The most objects kept for one picture |
 | **Class-agnostic NMS** | Overlapping boxes are reduced to one even when their classes differ |
-| **Show** | Turns boxes, labels, scores, masks, keypoints, the skeleton, track numbers and trails on or off |
+| **Show** | Turns boxes, labels, scores, masks, keypoints, the skeleton, track numbers, trails and the ground truth on or off. **Select all** and **Deselect all** below turn them all on or off at once |
 | **Line width** · **Label size** · **Mask opacity** · **Keypoint threshold** | How the drawing looks |
 
-The **Classes** tab lets you pick the classes to find and hide the rest.
+The **Classes** tab lets you pick the classes to find and hide the rest. **Select all** turns every class on; **Deselect all** turns them all off so you can turn on just the ones you need. **Found only** keeps the classes found in the current picture.
 
 ### Saving and printing results
 

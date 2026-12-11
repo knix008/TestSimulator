@@ -200,8 +200,18 @@ export const PANEL_CHECK = `(() => {
     for (const dl of panel.querySelectorAll('dl.kv')) same(where, 'values', [...dl.querySelectorAll('dd')], 'right');
     const bars = [...panel.querySelectorAll('figure.chart.bars svg')].map((svg) => svg.querySelector('rect')).filter(Boolean);
     same(where, 'chart bars', bars, 'left');
-    const tools = panel.querySelector('.class-tools');
-    if (tools) { const items = [...tools.children].filter(visible); same(where, 'class tools', items, 'top'); same(where, 'class tools', items, 'bottom'); }
+    // Select all · Deselect all (· Found only): one row of equal buttons under the list's search box.
+    for (const tools of panel.querySelectorAll('.class-tools, .select-tools')) {
+      const buttons = [...tools.querySelectorAll(':scope > button')].filter(visible);
+      if (!buttons.length) continue;
+      same(where, 'select buttons', buttons, 'top');
+      same(where, 'select buttons', buttons, 'bottom');
+      if (spread(buttons.map((b) => box(b).width)) > 1.5) out.push(where + ': select buttons of different widths');
+      for (const b of buttons) { const label = b.querySelector('span'); if (label && label.scrollWidth > label.clientWidth + 1) out.push(where + ': "' + name(b) + '" is cut off'); }
+      const search = tools.querySelector('input[type=search]');
+      if (search && Math.abs(box(search).left - box(buttons[0]).left) > 1.5) out.push(where + ': the search box and the buttons start apart');
+      if (search && Math.abs(box(search).right - box(buttons[buttons.length - 1]).right) > 1.5) out.push(where + ': the search box and the buttons end apart');
+    }
   }
   // The view tabs in the middle and the side panels' tabs: one height, their bars one height and one bottom line.
   const viewBar = document.querySelector('#tabs');

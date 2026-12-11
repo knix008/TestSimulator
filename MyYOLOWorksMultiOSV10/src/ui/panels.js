@@ -16,6 +16,10 @@ const tabs = (side, list, current) => `<div class="panel-tabs" role="tablist">${
 
 const slider = (key, label, value, { min, max, step, digits = 2, glyph = 'filter', tip = '' }) => `<label class="param-row" title="${escapeHtml(tip || label)}"><span class="param-label">${icon(glyph)}<span>${escapeHtml(label)}</span></span><input type="range" data-setting="${key}" min="${min}" max="${max}" step="${step}" value="${value}" /><output>${Number(value).toFixed(digits)}</output></label>`;
 // A switch on its own row: label | switch, the switch on the same line as the section's sliders and fields.
+/** The drawing switches of Parameters › Show (setting, icon); "Select all" and "Deselect all" set them together. */
+export const SHOW_TOGGLES = [
+  ['showBoxes', 'rectTool'], ['showLabels', 'tag'], ['showScores', 'percent'], ['showMasks', 'taskSegment'], ['showKeypoints', 'taskPose'], ['showSkeleton', 'skeleton'], ['showTracks', 'tracks'], ['showTrails', 'trail'], ['showTruth', 'truth'],
+];
 const toggleRow = (key, label, checked, glyph = 'eye', tip = '') => `<label class="param-row param-toggle" title="${escapeHtml(tip || label)}"><span class="param-label">${icon(glyph)}<span>${escapeHtml(label)}</span></span><input type="checkbox" class="switch" data-setting="${key}" ${checked ? 'checked' : ''} aria-label="${escapeHtml(label)}" /></label>`;
 // A switch in the two-column grid of what is drawn.
 const toggle = (key, label, checked, glyph = 'eye', tip = '') => `<label class="param-check" title="${escapeHtml(tip || label)}">${icon(glyph)}<span>${escapeHtml(label)}</span><input type="checkbox" class="switch" data-setting="${key}" ${checked ? 'checked' : ''} /></label>`;
@@ -63,9 +67,8 @@ function paramsTab(s, ctx) {
     toggleRow('agnostic', t('params.agnostic'), s.agnostic, 'merge', t('params.agnosticTip')),
     toggleRow('autoRun', t('params.autoRun'), s.autoRun, 'play', t('params.autoRunTip')),
   ].join(''), `<button type="button" class="icon-button" data-command="resetParams" title="${escapeHtml(t('params.reset'))}" aria-label="${escapeHtml(t('params.reset'))}">${icon('refresh')}</button>`);
-  const show = section('eye', t('params.show'), `<div class="toggle-grid">${[
-    ['showBoxes', 'rectTool'], ['showLabels', 'tag'], ['showScores', 'percent'], ['showMasks', 'taskSegment'], ['showKeypoints', 'taskPose'], ['showSkeleton', 'skeleton'], ['showTracks', 'tracks'], ['showTrails', 'trail'], ['showTruth', 'truth'],
-  ].map(([key, glyph]) => toggle(key, t(`params.${key}`), s[key], glyph)).join('')}</div>${[
+  const show = section('eye', t('params.show'), `<div class="toggle-grid">${SHOW_TOGGLES.map(([key, glyph]) => toggle(key, t(`params.${key}`), s[key], glyph)).join('')}</div>
+    <div class="select-tools"><button type="button" class="small-button" data-show-all="on" title="${escapeHtml(t('params.showAllTip'))}">${icon('check')}<span>${escapeHtml(t('common.selectAll'))}</span></button><button type="button" class="small-button" data-show-all="off" title="${escapeHtml(t('params.showNoneTip'))}">${icon('close')}<span>${escapeHtml(t('common.deselectAll'))}</span></button></div>${[
     slider('maskOpacity', t('params.maskOpacity'), s.maskOpacity, { min: 0, max: 100, step: 5, digits: 0, glyph: 'opacity' }),
     slider('kptThreshold', t('params.kptThreshold'), s.kptThreshold, { min: 0, max: 1, step: 0.05, glyph: 'taskPose' }),
     slider('lineWidth', t('params.lineWidth'), s.lineWidth, { min: 0, max: 20, step: 1, digits: 0, glyph: 'lineWeight', tip: t('params.autoTip') }),
@@ -93,6 +96,7 @@ function classesTab(ctx) {
   return `<div class="class-tools">
       <input type="search" id="class-search" placeholder="${escapeHtml(t('classes.search'))}" value="${escapeHtml(ctx.classQuery ?? '')}" aria-label="${escapeHtml(t('classes.search'))}" />
       <button type="button" class="small-button" data-class-all="on" title="${escapeHtml(t('classes.allTip'))}">${icon('check')}<span>${escapeHtml(t('classes.all'))}</span></button>
+      <button type="button" class="small-button" data-class-all="off" title="${escapeHtml(t('classes.noneTip'))}">${icon('close')}<span>${escapeHtml(t('classes.none'))}</span></button>
       <button type="button" class="small-button" data-class-all="found" title="${escapeHtml(t('classes.foundTip'))}">${icon('filter')}<span>${escapeHtml(t('classes.found'))}</span></button>
     </div>
     <p class="panel-note">${escapeHtml(all ? t('classes.noteAll', { n: names.length }) : t('classes.noteSome', { n: filter.size, total: names.length }))}</p>

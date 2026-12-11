@@ -119,7 +119,8 @@ export function decodeClassify(output, model, { topK = 5 } = {}) {
  */
 function candidates(output, model, opt) {
   const { task, layout, nc } = model;
-  const allowed = opt.classes && opt.classes.length ? new Set(opt.classes) : null;
+  // null: every class; a list (empty after "Deselect all"): only those.
+  const allowed = Array.isArray(opt.classes) ? new Set(opt.classes) : null;
   const d = output.data;
   const out = [];
   if (layout === 'end2end') {
