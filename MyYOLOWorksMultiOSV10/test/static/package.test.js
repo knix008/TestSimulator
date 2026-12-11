@@ -1,7 +1,8 @@
 // Packaging checks without building: icons (3D look, transparent border, glowing
-// top-left, centred), the .myuml / .mumlt document icons and their registration,
-// installer languages, data/reinstall hooks, docs in the installer, title bar,
-// several copies at once, the build commands and the double-click scripts.
+// top-left, centred), no file types of its own, installer languages, the
+// data/reinstall hooks, documents, models, samples and the Python worker in the
+// installer, where the page finds the bundled models, title bar, several copies
+// at once, the build commands and the double-click scripts.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -131,23 +132,15 @@ test('app icon: 3D tile, transparent border, glowing top-left, in the exact cent
   }
 });
 
-test('document icons (.myuml project, .mumlt template): same style, their own pictures, centred', () => {
+test('ICO and ICNS files carry every size the systems need', () => {
+  const sizes = icoSizes('src-tauri/icons/icon.ico');
+  for (const size of [16, 32, 48, 256]) assert.ok(sizes.includes(size), `icon.ico has ${size}px (${sizes})`);
+  assert.equal(read('src-tauri/icons/icon.icns').subarray(0, 4).toString(), 'icns');
+  // The old document icons of the program this one was made from are gone.
   for (const name of ['project', 'template']) {
-    const image = checkIcon(`assets/${name}.png`);
-    const box = opaqueBox(image);
-    assert.ok(Math.abs((box.left + box.right) / 2 - 0.5) < 0.02, `${name}: centred horizontally`);
-    assert.notDeepEqual(read(`assets/${name}.png`), read('assets/icon.png'));
-    assert.equal(decodePng(read(`src-tauri/icons/${name}.png`)).width, 256);
+    for (const ext of ['png', 'svg']) assert.ok(!fs.existsSync(path.join(root, 'assets', `${name}.${ext}`)), `assets/${name}.${ext} is gone`);
+    for (const ext of ['png', 'ico', 'icns']) assert.ok(!fs.existsSync(path.join(root, 'src-tauri', 'icons', `${name}.${ext}`)), `src-tauri/icons/${name}.${ext} is gone`);
   }
-  assert.notDeepEqual(read('assets/project.png'), read('assets/template.png'));
-});
-
-test('ICO files carry every size Windows needs', () => {
-  for (const file of ['src-tauri/icons/icon.ico', 'src-tauri/icons/project.ico', 'src-tauri/icons/template.ico']) {
-    const sizes = icoSizes(file);
-    for (const size of [16, 32, 48, 256]) assert.ok(sizes.includes(size), `${file} has ${size}px (${sizes})`);
-  }
-  for (const file of ['src-tauri/icons/icon.icns', 'src-tauri/icons/project.icns', 'src-tauri/icons/template.icns']) assert.equal(read(file).subarray(0, 4).toString(), 'icns');
 });
 
 test('installer, program and running window all use the same icon', () => {
@@ -159,23 +152,13 @@ test('installer, program and running window all use the same icon', () => {
   for (const bmp of ['installerHeader.bmp', 'installerSidebar.bmp']) assert.equal(read(`src-tauri/windows/${bmp}`).subarray(0, 2).toString(), 'BM');
 });
 
-for (const [ext, name, iconName, mime] of [['myuml', 'MyYOLOWorks.Project', 'project', 'application-x-myyoloworks'], ['mumlt', 'MyYOLOWorks.Template', 'template', 'application-x-myyoloworks-template']]) {
-  test(`.${ext} is registered with its own icon on every OS`, () => {
-    const association = conf.bundle.fileAssociations.find((item) => item.ext.includes(ext));
-    assert.ok(association, 'file association');
-    assert.equal(association.name, name);
-    assert.ok(conf.bundle.resources[`icons/${iconName}.ico`], `${iconName}.ico installed`);
-    const hooks = read('src-tauri/windows/hooks.nsh').toString();
-    assert.ok(hooks.includes(`Software\\Classes\\${name}\\DefaultIcon" "" "$INSTDIR\\${iconName}.ico"`), 'Windows: DefaultIcon');
-    const plist = read('src-tauri/Info.plist').toString();
-    assert.match(plist, new RegExp(`<string>${ext}</string>`));
-    assert.match(plist, new RegExp(`CFBundleTypeIconFile</key>\\s*<string>${iconName}\\.icns</string>`), 'macOS: document icon');
-    const xml = read('src-tauri/linux/myyoloworks.xml').toString();
-    assert.match(xml, new RegExp(`glob pattern="\\*\\.${ext}"`));
-    assert.equal(conf.bundle.linux.deb.files[`/usr/share/icons/hicolor/256x256/mimetypes/${mime}.png`], `icons/${iconName}.png`, 'Linux: mime icon');
-    assert.equal(conf.bundle.linux.rpm.files[`/usr/share/icons/hicolor/256x256/mimetypes/${mime}.png`], `icons/${iconName}.png`);
-  });
-}
+test('no file types of its own; macOS asks for the camera with a reason', () => {
+  assert.equal(conf.bundle.fileAssociations, undefined, 'no file associations');
+  const plist = read('src-tauri/Info.plist').toString();
+  assert.doesNotMatch(plist, /CFBundleDocumentTypes|myuml|mumlt/);
+  assert.match(plist, /<key>NSCameraUsageDescription<\/key>\s*<string>[^<]{20,}<\/string>/);
+  assert.doesNotMatch(read('src-tauri/windows/hooks.nsh').toString(), /Software\\Classes\\MyYOLOWorks\./, 'no document classes in the registry');
+});
 
 test('installer languages: Korean and English, user selectable', () => {
   const nsis = conf.bundle.windows.nsis;
@@ -208,7 +191,8 @@ test('installer hooks: one installation only (an old one removed completely), th
   // Asked before the first page (MUI GUI init), in the installer language.
   assert.match(hooks, /!define MUI_CUSTOMFUNCTION_GUIINIT MumGuiInit/);
   for (const lang of ['1042', '1033']) for (const name of ['MumAskReinstall', 'MumAskData', 'MumRunning', 'MumShortcutDesktop', 'MumShortcutStartMenu']) assert.match(hooks, new RegExp(`LangString ${name} ${lang} "`), `${name} for ${lang}`);
-  assert.ok(hooks.includes('LangString MumAskData 1042 "이전에 사용하던 사용자 데이터(설정, 최근 파일·폴더, 열린 프로젝트 목록, 데이터베이스 연결, 배경 그림, 튜토리얼 기록, 창 위치)를 삭제할까요?'), 'the Korean question');
+  assert.ok(hooks.includes('LangString MumAskData 1042 "이전에 사용하던 사용자 데이터(설정, 최근 파일·폴더, 설치한 패키지(Python·PyTorch·Ultralytics), 내려받은 모델·데이터셋, 학습·검증 결과, 배경 그림, 창 위치)를 삭제할까요?'), 'the Korean question names the packages, models and results');
+  assert.ok(hooks.includes('Delete the user data from earlier use (settings, recent files and folders, the installed packages (Python, PyTorch, Ultralytics), downloaded models and datasets, training and validation results'), 'the English question too');
   assert.ok(hooks.includes('완전히 삭제하고 다시 설치할까요?'), 'the Korean reinstall question');
   const gui = fn('MumGuiInit');
   // First: remove the earlier program and install again? (No stops the installation.) Then: delete the user data?
@@ -240,34 +224,49 @@ test('installer hooks: one installation only (an old one removed completely), th
   assert.match(post, /FileOpen \$R9 "\$APPDATA\\\$\{BUNDLEID\}\\install-reset" w/, 'marker for the app: reset the preferences');
 });
 
-test('the documents and samples are installed with the program', () => {
+test('the documents, models, samples, datasets and the Python worker are installed with the program', () => {
   const resources = conf.bundle.resources;
-  for (const doc of ['docs/UsersGuide.html', 'docs/UsersGuide.en.html', 'docs/Tutorial.html', 'docs/Tutorial.en.html', 'docs/tutorial/images/', 'docs/images/', 'docs/video/', 'samples/']) {
-    assert.ok(Object.values(resources).includes(doc), `${doc} is installed`);
+  for (const dst of ['docs/UsersGuide.html', 'docs/UsersGuide.en.html', 'docs/Tutorial.html', 'docs/Tutorial.en.html', 'docs/images/', 'models/', 'samples/', 'catalog/', 'python/']) {
+    assert.ok(Object.values(resources).includes(dst), `${dst} is installed`);
   }
-  // The Markdown copies duplicated the HTML guide and linked to files that are not installed.
-  for (const doc of ['docs/UsersGuide.md', 'docs/README.md']) assert.ok(!Object.values(resources).includes(doc), `${doc} is not installed (the HTML pages are the documents)`);
   for (const source of Object.keys(resources)) assert.ok(fs.existsSync(path.join(root, 'src-tauri', source)), `${source} exists`);
+  for (const file of ['models/yolo26n.onnx', 'models/yolo26n-seg.onnx', 'models/yolo26n-pose.onnx', 'models/yolo26n-cls.onnx', 'models/yolo26n-obb.onnx', 'models/yolo11n.onnx', 'samples/images/bus.jpg', 'samples/datasets/coco8/data.yaml', 'python/yoloworks_worker.py']) {
+    assert.ok(fs.existsSync(path.join(root, file)), `${file} exists`);
+  }
+  // The Markdown sources stay out: the HTML pages are the documents.
+  for (const doc of ['doc/UsersGuide.md', 'doc/Tutorial.md']) assert.ok(!Object.keys(resources).some((src) => src.includes(doc)), `${doc} is not installed`);
   assert.match(read('src-tauri/windows/hooks.nsh').toString(), /CreateShortCut .*UsersGuide\.html/, 'Start-menu shortcut to the guide');
+});
+
+test('the page reads the bundled models from the resource folder on the desktop and from dist/ on the web', () => {
+  assert.equal(conf.build.beforeBuildCommand, 'cargo xtask web --desktop', 'the desktop page leaves models/ and samples/ to the resources');
+  const web = read('xtask/src/web.rs').toString();
+  assert.match(web, /copy_dir\(&root\.join\("vendor"\)/, 'the runtime (vendor/ort) is in every build');
+  assert.match(web, /if !desktop \{\s*for dir in \["models", "samples", "catalog"\]/, 'the web build carries the models and samples');
+  const lib = read('src-tauri/src/lib.rs').toString();
+  assert.match(lib, /fn read_resource\(app: AppHandle, rel: String\)/);
+  assert.match(lib, /\["models", "samples", "catalog"\]\.contains\(&parts\[0\]\)/, 'only the program\'s own folders');
+  assert.match(lib, /\*p != "\.\."/, 'no way out of them');
+  assert.match(lib, /read_resource,/, 'registered');
+  assert.match(read('src/yolo/source.js').toString(), /native\.invoke\('read_resource', \{ rel \}\)/);
+  for (const file of ['ort.all.min.mjs', 'ort-wasm-simd-threaded.jsep.mjs', 'ort-wasm-simd-threaded.jsep.wasm', 'LICENSE']) assert.ok(fs.existsSync(path.join(root, 'vendor', 'ort', file)), `vendor/ort/${file}`);
+  assert.match(read('vendor/ort/LICENSE').toString(), /MIT License[\s\S]*Microsoft/, 'the runtime\'s licence travels with it');
 });
 
 test('every help entry opens an installed document, and the installed documents link only to installed files', () => {
   const installed = Object.values(conf.bundle.resources).map((dst) => dst.replace(/\/$/, ''));
   const isInstalled = (target) => installed.some((dst) => target === dst || target.startsWith(`${dst}/`));
-  // Documents the app opens in its document windows (src/domain/helpdocs.js DOC_KINDS): user's guide and tutorial (ko/en).
   const helpdocs = read('src/domain/helpdocs.js').toString();
   const opened = [...helpdocs.matchAll(/file: '(\w+)'/g)].flatMap(([, file]) => [`${file}.html`, `${file}.en.html`]);
   assert.ok(opened.length >= 4, `documents opened by the app: ${opened.join(', ')}`);
-  const video = /export const VIDEO_FILE = '([^']+)'/.exec(helpdocs)?.[1];
-  assert.ok(video && isInstalled(`docs/${video}`), `the tutorial video (docs/${video}) is in an installed folder`);
   for (const name of opened) assert.ok(isInstalled(`docs/${name}`), `docs/${name} (opened from Help) is installed`);
-  // Links and pictures inside the installed pages.
   for (const page of installed.filter((dst) => dst.startsWith('docs/') && dst.endsWith('.html'))) {
     const html = fs.readFileSync(path.join(root, page)).toString();
     for (const match of html.matchAll(/\s(?:href|src)="([^"#][^"]*)"/g)) {
       if (/^[a-z][a-z0-9+.-]*:|^\/\//i.test(match[1])) continue;
       const target = path.posix.normalize(`docs/${decodeURI(match[1].split('#')[0])}`);
       assert.ok(isInstalled(target), `${page} links to ${target}, which is not installed`);
+      assert.ok(fs.existsSync(path.join(root, target)), `${page} links to ${target}, which does not exist`);
     }
   }
 });
@@ -277,7 +276,7 @@ test('title bar: program name and version', () => {
   assert.match(lib, /format!\("MyYOLOWorks v\{\}", info\.version\)/);
   // One version, in src-tauri/Cargo.toml: Tauri takes it from there, cargo xtask writes it into buildinfo.js for the page.
   assert.equal(conf.version, undefined, 'tauri.conf.json has no version of its own');
-  assert.equal(cargoVersion, '1.0.2');
+  assert.equal(cargoVersion, '1.0.0');
   assert.equal(conf.productName, 'MyYOLOWorks');
   assert.match(read('xtask/src/util.rs').toString(), /pub fn version\(\)[\s\S]{0,200}Cargo\.toml/, 'xtask reads the version from Cargo.toml');
   assert.match(read('src/platform/native.js').toString(), /__MYYOLOWORKS_BUILD__/, 'the page reads it from buildinfo.js');
@@ -295,10 +294,6 @@ test('a second start opens a second window (several copies may run)', () => {
   assert.doesNotMatch(instance, /이미 실행 중|already running/);
   // Every webview uses the same browser arguments, so all copies share one WebView2 profile.
   assert.equal([...lib.matchAll(/additional_browser_args\(([^)]*)\)/g)].filter((m) => m[1] !== 'BROWSER_ARGS').length, 0, 'every builder uses BROWSER_ARGS');
-  const app = read('src/app.js').toString();
-  assert.match(app, /async function restoreSession\(\) \{[\s\S]{0,300}state\.instance && !state\.instance\.first\) return;/, 'only the first copy restores the session');
-  assert.match(app, /function persistSession\(\) \{[\s\S]{0,300}state\.instance && !state\.instance\.first\) return;/, 'a later copy does not overwrite it');
-  assert.match(app, /addRecent\(loadRecent\(globalThis\.localStorage\), entry\)/, 'recent files are re-read before adding (another window may have added some)');
   // The window place file is replaced atomically, with a temporary file per process.
   assert.match(read('src-tauri/src/window_state.rs').toString(), /std::process::id\(\)[\s\S]{0,200}std::fs::rename\(&temporary, path\)/);
 });
@@ -337,43 +332,28 @@ test('build commands for every OS and the web; the installer is copied to the pr
 test('popups close with the main window (owned windows, exit on destroy), fixed size', () => {
   const lib = read('src-tauri/src/lib.rs').toString();
   assert.match(lib, /builder\.parent\(&main\)/);
-  assert.match(lib, /WindowEvent::Destroyed[\s\S]{0,60}handle\.exit\(0\)/);
+  assert.match(lib, /WindowEvent::Destroyed => \{\s*pyenv::cancel\(\);\s*pyenv::cancel_all_jobs\(\);\s*handle\.exit\(0\)/, 'closing the main window stops installs and jobs, then ends the app');
   assert.match(lib, /\.resizable\(false\)/, 'popups have a fixed size');
 });
 
 test('every popup the app opens is allowed by the backend (POPUP_KINDS)', () => {
   const kinds = [...read('src/platform/popups.js').toString().matchAll(/^ {2}(\w+): \{ width/gm)].map((m) => m[1]);
   const allowed = /const POPUP_KINDS: &\[&str\] = &\[([\s\S]*?)\];/.exec(read('src-tauri/src/lib.rs').toString())?.[1] ?? '';
-  assert.ok(kinds.length > 15, 'popup sizes found');
+  assert.ok(kinds.length >= 8, `popup sizes found (${kinds.join(', ')})`);
   assert.deepEqual(kinds.filter((kind) => !allowed.includes(`"${kind}"`)), [], 'popups the desktop backend would refuse to open');
 });
 
-test('document and video windows: allowed kinds, capabilities, installed video folder, asset access', () => {
+test('document windows: allowed kinds, capabilities', () => {
   const lib = read('src-tauri/src/lib.rs').toString();
   const kinds = /const DOC_KINDS: &\[&str\] = &\[([^\]]*)\];/.exec(lib)?.[1] ?? '';
-  for (const kind of ['guide', 'tutorial', 'video']) assert.ok(kinds.includes(`"${kind}"`), `the backend opens the ${kind} window`);
+  for (const kind of ['guide', 'tutorial']) assert.ok(kinds.includes(`"${kind}"`), `the backend opens the ${kind} window`);
   const helpdocs = read('src/domain/helpdocs.js').toString();
   for (const [, kind] of /export const DOC_KINDS = \{([\s\S]*?)\n\};/.exec(helpdocs)[1].matchAll(/^ {2}(\w+):/gm)) assert.ok(kinds.includes(`"${kind}"`), `${kind}: the page's kinds match the backend's`);
   assert.match(lib, /format!\("doc-\{kind\}"\)/, 'windows are labelled doc-<kind>');
   assert.match(lib, /fn open_doc_window[\s\S]{0,900}get_webview_window\(&label\)[\s\S]{0,200}set_focus\(\)/, 'choosing a document again brings its window back');
-  assert.match(lib, /fn open_doc_window[\s\S]{0,2500}\.decorations\(true\)[\s\S]{0,200}\.resizable\(true\)[\s\S]{0,60}\.maximizable\(true\)/, 'an ordinary resizable window with the system title bar');
-  assert.match(lib, /open_doc_window,\s*tutorial_video,/, 'commands registered');
-  // Closing the main window ends the app, and every other window with it.
-  assert.match(lib, /main\.on_window_event[\s\S]{0,120}WindowEvent::Destroyed[\s\S]{0,60}handle\.exit\(0\)/);
   const capability = json('src-tauri/capabilities/default.json');
   for (const label of ['main', 'popup-*', 'doc-*']) assert.ok(capability.windows.includes(label), `capability covers ${label}`);
-  for (const permission of ['core:window:allow-set-title', 'core:window:allow-set-theme', 'core:window:allow-set-fullscreen', 'core:window:allow-set-focus']) assert.ok(capability.permissions.includes(permission), permission);
-  // docs/video/ is installed and exists without the video (a fresh checkout builds), the video itself stays out of git.
-  assert.equal(conf.bundle.resources['../docs/video/'], 'docs/video/');
-  assert.ok(fs.existsSync(path.join(root, 'docs', 'video', '.gitkeep')), 'docs/video/.gitkeep keeps the folder');
-  // The tutorial video (docs/video/MyYOLOWorks-Tutorial.mp4) is committed with the project; a checkout without it still builds.
-  assert.ok(conf.app.security.assetProtocol.enable && conf.app.security.assetProtocol.scope.includes('$RESOURCE/docs/video/**'), 'the player may load the installed video');
-  assert.match(lib, /fn tutorial_video[\s\S]{0,600}asset_protocol_scope\(\)\.allow_file/, 'and the one found in the source tree (dev)');
-  // The video goes into the web build only on request.
-  assert.match(read('xtask/src/main.rs').toString(), /--with-video/);
-  const capture = read('xtask/page/jobs/tutorial.js').toString();
-  assert.match(capture, /'docs', 'video'[\s\S]{0,200}MyYOLOWorks-Tutorial\.mp4/);
-  assert.match(capture, /'-pix_fmt', 'yuv420p', '-movflags', '\+faststart'/);
+  for (const permission of ['core:window:allow-set-title', 'core:window:allow-set-theme', 'core:window:allow-set-focus']) assert.ok(capability.permissions.includes(permission), permission);
 });
 
 test('author is shown in the About window', () => {

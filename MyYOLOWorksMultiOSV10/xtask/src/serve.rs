@@ -45,7 +45,7 @@ fn mime(path: &Path) -> &'static str {
         "webm" => "video/webm",
         "wasm" => "application/wasm",
         "woff2" => "font/woff2",
-        "txt" | "myuml" | "mumlt" | "mdj" | "mfj" | "puml" | "mmd" => "text/plain; charset=utf-8",
+        "txt" | "yaml" | "yml" => "text/plain; charset=utf-8",
         _ => "application/octet-stream",
     }
 }
@@ -86,7 +86,7 @@ fn percent_decode(s: &str) -> String {
 
 /// What the development site holds at the top: these come from the project folder, everything else
 /// from public/.
-const SOURCE_TOPS: [&str; 5] = ["index.html", "src", "assets", "docs", "samples"];
+const SOURCE_TOPS: [&str; 8] = ["index.html", "src", "assets", "docs", "samples", "models", "catalog", "vendor"];
 
 fn respond(stream: &mut TcpStream, status: &str, kind: &str, body: &[u8], head: bool) {
     let header = format!("HTTP/1.1 {status}\r\nContent-Type: {kind}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nAccept-Ranges: none\r\nConnection: close\r\n\r\n", body.len());

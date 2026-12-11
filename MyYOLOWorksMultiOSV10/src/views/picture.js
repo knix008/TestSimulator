@@ -61,7 +61,9 @@ export class PictureCanvas {
     if (!this.width) return 1;
     if (this.zoom) return this.zoom / 100;
     const box = this.host.getBoundingClientRect();
-    return Math.max(0.01, Math.min((box.width - 16) / this.width, (box.height - 16) / this.height));
+    // A hidden view (the start page in front of it) has no size to fit into: keep the last fit.
+    if (box.width <= 16 || box.height <= 16) return this.lastFit ?? 1;
+    return this.lastFit = Math.max(0.01, Math.min((box.width - 16) / this.width, (box.height - 16) / this.height));
   }
 
   percent() { return Math.round(this.scale() * 100); }

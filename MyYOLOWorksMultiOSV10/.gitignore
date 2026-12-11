@@ -31,5 +31,5 @@ Thumbs.db
 desktop.ini
 
 
-# Local database servers for the integration tests (credentials stay on this machine)
-test/db.local.json
+# Tool state of editor helpers
+.github/modernize/

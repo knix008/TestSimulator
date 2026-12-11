@@ -169,54 +169,74 @@ function extras(output, cand, count) {
 }
 
 /**
- * The mask of one detection on the prototype grid: sigmoid(coefficients · prototypes), cut to its box
- * (in grid cells). Kept as 0–255 for drawing; `maskAt` reads it back in picture coordinates.
+ * The mask of one detection on the prototype grid, made the way Ultralytics' process_mask does:
+ * logits = coefficients · prototypes; the cells outside the box (crop_mask, on the grid) set to 0; later
+ * upsampled bilinearly and kept where > 0. The logits of the box's cells (one cell of zeros around them)
+ * are kept for that; `data` (0–255, sigmoid) is for drawing.
  */
 function decodeMask(protos, coefs, box, model) {
   const [, nm, mh, mw] = protos.dims;
   const [ih, iw] = model.imgsz;
   const sx = mw / iw;
   const sy = mh / ih;
-  const x0 = Math.max(0, Math.floor(box[0] * sx));
-  const y0 = Math.max(0, Math.floor(box[1] * sy));
-  const x1 = Math.min(mw, Math.ceil(box[2] * sx));
-  const y1 = Math.min(mh, Math.ceil(box[3] * sy));
+  const [bx1, by1, bx2, by2] = [box[0] * sx, box[1] * sy, box[2] * sx, box[3] * sy];
+  // crop_mask keeps cell c where bx1 <= c < bx2; one cell more on every side reads as 0.
+  const x0 = Math.max(0, Math.ceil(bx1) - 1);
+  const y0 = Math.max(0, Math.ceil(by1) - 1);
+  const x1 = Math.min(mw, Math.ceil(bx2) + 1);
+  const y1 = Math.min(mh, Math.ceil(by2) + 1);
   const w = Math.max(0, x1 - x0);
   const h = Math.max(0, y1 - y0);
+  const logits = new Float32Array(w * h);
   const data = new Uint8ClampedArray(w * h);
   const plane = mh * mw;
   const p = protos.data;
   for (let y = 0; y < h; y += 1) {
+    const gy = y0 + y;
+    if (gy < by1 || gy >= by2) continue;
     for (let x = 0; x < w; x += 1) {
-      const idx = (y0 + y) * mw + (x0 + x);
+      const gx = x0 + x;
+      if (gx < bx1 || gx >= bx2) continue;
+      const idx = gy * mw + gx;
       let s = 0;
       for (let k = 0; k < nm; k += 1) s += coefs[k] * p[k * plane + idx];
+      logits[y * w + x] = s;
       data[y * w + x] = Math.round(sigmoid(s) * 255);
     }
   }
-  return { x0, y0, w, h, gridW: mw, gridH: mh, scaleX: sx, scaleY: sy, inputBox: box.slice(), data };
+  return { x0, y0, w, h, gridW: mw, gridH: mh, scaleX: sx, scaleY: sy, inputBox: box.slice(), data, logits };
 }
 
-/** Mask value (0–1) at a point of the model input, bilinear over the grid like Ultralytics' upsampling; 0 outside the box. */
+/**
+ * Mask value (0–1) at a point of the model input: the logits upsampled bilinearly (align_corners=False,
+ * clamped at the grid's edges) like Ultralytics, then the sigmoid; > 0.5 is the object.
+ */
 export function maskValueAtInput(mask, ix, iy) {
-  const b = mask.inputBox;
-  if (ix < b[0] || ix >= b[2] || iy < b[1] || iy >= b[3]) return 0;
-  const gx = (ix + 0.5) * mask.scaleX - 0.5 - mask.x0;
-  const gy = (iy + 0.5) * mask.scaleY - 0.5 - mask.y0;
+  const gx = (ix + 0.5) * mask.scaleX - 0.5;
+  const gy = (iy + 0.5) * mask.scaleY - 0.5;
   const x0 = Math.floor(gx);
   const y0 = Math.floor(gy);
   const fx = gx - x0;
   const fy = gy - y0;
-  const at = (x, y) => (x < 0 || y < 0 || x >= mask.w || y >= mask.h ? 0 : mask.data[y * mask.w + x] / 255);
-  return (at(x0, y0) * (1 - fx) + at(x0 + 1, y0) * fx) * (1 - fy) + (at(x0, y0 + 1) * (1 - fx) + at(x0 + 1, y0 + 1) * fx) * fy;
+  const at = (x, y) => {
+    const lx = Math.min(mask.gridW - 1, Math.max(0, x)) - mask.x0;
+    const ly = Math.min(mask.gridH - 1, Math.max(0, y)) - mask.y0;
+    return lx < 0 || ly < 0 || lx >= mask.w || ly >= mask.h ? 0 : mask.logits[ly * mask.w + lx];
+  };
+  const v = (at(x0, y0) * (1 - fx) + at(x0 + 1, y0) * fx) * (1 - fy) + (at(x0, y0 + 1) * (1 - fx) + at(x0 + 1, y0 + 1) * fx) * fy;
+  return v === 0 ? 0 : sigmoid(v);
 }
 
-/** Pixels of the mask in the model input (what Ultralytics counts in Results.masks). */
+/** Pixels of the mask in the model input (what Ultralytics counts in Results.masks.data). */
 export function maskAreaInput(mask, threshold = 0.5) {
   let n = 0;
-  const b = mask.inputBox;
-  for (let y = Math.max(0, Math.floor(b[1])); y < Math.ceil(b[3]); y += 1) {
-    for (let x = Math.max(0, Math.floor(b[0])); x < Math.ceil(b[2]); x += 1) if (maskValueAtInput(mask, x, y) > threshold) n += 1;
+  // The kept cells (with their ring of zeros) in input pixels: nothing outside can be above 0.
+  const left = Math.max(0, Math.floor(mask.x0 / mask.scaleX));
+  const top = Math.max(0, Math.floor(mask.y0 / mask.scaleY));
+  const right = Math.ceil((mask.x0 + mask.w) / mask.scaleX);
+  const bottom = Math.ceil((mask.y0 + mask.h) / mask.scaleY);
+  for (let y = top; y < bottom; y += 1) {
+    for (let x = left; x < right; x += 1) if (maskValueAtInput(mask, x, y) > threshold) n += 1;
   }
   return n;
 }

@@ -4,8 +4,9 @@
 //
 // - The app is the one `cargo xtask test` builds (the page inside it, like the
 //   installed app): MYYOLOWORKS_E2E_EXE, else src-tauri/target/e2e/debug.
-// - The app runs with its own WebView2 profile, config and data folders, so the
-//   user's settings, recent files and any installed MyYOLOWorks are untouched.
+// - The app runs with its own WebView2 profile, config, data and packages folders, so
+//   the user's settings, recent files, installed packages (Python, PyTorch,
+//   Ultralytics), models and any installed MyYOLOWorks are untouched.
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
@@ -47,7 +48,8 @@ export class App {
     this.profile = path.join(this.work, 'profile');
     this.config = path.join(this.work, 'config');
     this.data = path.join(this.work, 'data');
-    for (const dir of [this.files, this.profile, this.config, this.data]) fs.mkdirSync(dir, { recursive: true });
+    this.packages = path.join(this.work, 'packages');
+    for (const dir of [this.files, this.profile, this.config, this.data, this.packages]) fs.mkdirSync(dir, { recursive: true });
     await this.launch();
     return this;
   }
@@ -63,6 +65,7 @@ export class App {
       MYYOLOWORKS_MULTI: '1',
       MYYOLOWORKS_CONFIG_DIR: this.config,
       MYYOLOWORKS_DATA_DIR: this.data,
+      MYYOLOWORKS_PACKAGES_DIR: this.packages,
       MYYOLOWORKS_IO_DELAY_MS: String(this.ioDelay),
       WEBVIEW2_USER_DATA_FOLDER: this.profile,
       // remote-allow-origins: the DevTools connection comes from a page (the test runner), not a program.

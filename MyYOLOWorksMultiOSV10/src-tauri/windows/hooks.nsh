@@ -103,10 +103,10 @@ LangString MumShortcutDesktop 1042 "바탕 화면에 바로가기 만들기"
 LangString MumShortcutDesktop 1033 "Create a shortcut on the desktop"
 LangString MumShortcutStartMenu 1042 "시작 메뉴에 바로가기 만들기 (사용 설명서 포함)"
 LangString MumShortcutStartMenu 1033 "Create shortcuts in the Start menu (with the user's guide)"
-LangString MumAskData 1042 "이전에 사용하던 사용자 데이터(설정, 최근 파일·폴더, 열린 프로젝트 목록, 데이터베이스 연결, 배경 그림, 튜토리얼 기록, 창 위치)를 삭제할까요?$\n$\n예: 사용자 데이터를 모두 지우고 처음 설치한 상태로 시작합니다.$\n아니오: 사용자 데이터를 그대로 둡니다. 다음 실행 때 환경 설정만 기본값으로 돌아갑니다.$\n취소: 설치를 그만둡니다."
-LangString MumAskData 1033 "Delete the user data from earlier use (settings, recent files and folders, the list of open projects, database connection, background pictures, tutorial history, window position)?$\n$\nYes: delete all user data and start as a fresh installation.$\nNo: keep the user data. Only the preferences go back to their defaults at the next start.$\nCancel: stop the installation."
-LangString MumRunning 1042 "MyYOLOWorks 가 실행 중입니다 (창 $R9개). 설치하려면 모두 닫아야 합니다.$\n저장하지 않은 변경 내용은 사라집니다.$\n$\n확인: MyYOLOWorks 를 닫고 계속합니다.$\n취소: 설치를 그만둡니다."
-LangString MumRunning 1033 "MyYOLOWorks is running ($R9 window(s)). All of them must be closed to install.$\nUnsaved changes are lost.$\n$\nOK: close MyYOLOWorks and continue.$\nCancel: stop the installation."
+LangString MumAskData 1042 "이전에 사용하던 사용자 데이터(설정, 최근 파일·폴더, 설치한 패키지(Python·PyTorch·Ultralytics), 내려받은 모델·데이터셋, 학습·검증 결과, 배경 그림, 창 위치)를 삭제할까요?$\n$\n예: 사용자 데이터를 모두 지우고 처음 설치한 상태로 시작합니다. 패키지는 설정 › 패키지에서 다시 설치할 수 있습니다.$\n아니오: 사용자 데이터를 그대로 둡니다. 다음 실행 때 환경 설정만 기본값으로 돌아갑니다.$\n취소: 설치를 그만둡니다."
+LangString MumAskData 1033 "Delete the user data from earlier use (settings, recent files and folders, the installed packages (Python, PyTorch, Ultralytics), downloaded models and datasets, training and validation results, background pictures, window position)?$\n$\nYes: delete all user data and start as a fresh installation. The packages can be installed again in Settings › Packages.$\nNo: keep the user data. Only the preferences go back to their defaults at the next start.$\nCancel: stop the installation."
+LangString MumRunning 1042 "MyYOLOWorks 가 실행 중입니다 (창 $R9개). 설치하려면 모두 닫아야 합니다.$\n진행 중인 학습·검증·내보내기 작업은 멈춥니다.$\n$\n확인: MyYOLOWorks 를 닫고 계속합니다.$\n취소: 설치를 그만둡니다."
+LangString MumRunning 1033 "MyYOLOWorks is running ($R9 window(s)). All of them must be closed to install.$\nTraining, validation and export jobs that are running stop.$\n$\nOK: close MyYOLOWorks and continue.$\nCancel: stop the installation."
 
 ; 1 = delete the user data after installing. Deleting cannot be undone, so the default is 0.
 Var MumWipe

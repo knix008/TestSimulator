@@ -1,9 +1,6 @@
-//! `cargo xtask icons`: the icons rendered (resvg) into everything the build needs —
+//! `cargo xtask icons`: the app icon rendered (resvg) into everything the build needs —
 //!   assets/icon.svg     → assets/icon.png (1024²), public/icon.png (web favicon), src-tauri/icons/*
 //!                         (cargo tauri icon), assets/icon.ico / icon.icns / icon-256.png
-//!   assets/project.svg  → assets/project.png, src-tauri/icons/project.png (256²), project.ico, project.icns
-//!                         (the .myuml project document icon)
-//!   assets/template.svg → the same for template.* (the .mumlt template icon)
 //!   installer pictures  → src-tauri/windows/installerHeader.bmp (150×57), installerSidebar.bmp (164×314)
 use crate::util::{self, root};
 use anyhow::{anyhow, Context, Result};
@@ -113,11 +110,11 @@ pub fn icons() -> Result<()> {
     };
     let sidebar = {
         let back = r##"<svg xmlns="http://www.w3.org/2000/svg" width="164" height="314">
-  <defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="164" y2="314"><stop offset="0" stop-color="#8fb0ff"/><stop offset="1" stop-color="#2a2b9c"/></linearGradient></defs>
+  <defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="164" y2="314"><stop offset="0" stop-color="#8fc1ff"/><stop offset="1" stop-color="#123a9c"/></linearGradient></defs>
   <rect width="164" height="314" fill="url(#g)"/>
   <g font-family="Segoe UI, sans-serif" text-anchor="middle" fill="#ffffff">
     <text x="82" y="186" font-size="19" font-weight="bold">MyYOLOWorks</text>
-    <text x="82" y="208" font-size="12" fill-opacity="0.85">UML modelling</text>
+    <text x="82" y="208" font-size="12" fill-opacity="0.85">YOLO test bench</text>
     <text x="82" y="290" font-size="12" fill-opacity="0.85">SHKWON</text>
   </g>
 </svg>"##;
@@ -140,18 +137,6 @@ pub fn icons() -> Result<()> {
     std::fs::copy(icons.join("icon.icns"), assets.join("icon.icns"))?;
     std::fs::copy(icons.join("128x128@2x.png"), assets.join("icon-256.png"))?;
 
-    // File-type icons: tauri icon into a scratch folder, then keep .ico / .icns / 256 px PNG.
-    for name in ["project", "template"] {
-        let svg = std::fs::read_to_string(assets.join(format!("{name}.svg")))?;
-        let source = assets.join(format!("{name}.png"));
-        std::fs::write(&source, png(&render(&svg, 1024, 1024, &opt)?)?)?;
-        let scratch = util::temp_dir(&format!("myyoloworks-{name}-icon-"))?;
-        tauri_icon(&source, Some(&scratch))?;
-        std::fs::copy(scratch.join("icon.ico"), icons.join(format!("{name}.ico")))?;
-        std::fs::copy(scratch.join("icon.icns"), icons.join(format!("{name}.icns")))?;
-        std::fs::write(icons.join(format!("{name}.png")), png(&render(&svg, 256, 256, &opt)?)?)?;
-        let _ = std::fs::remove_dir_all(&scratch);
-    }
-    println!("assets/icon.png·project.png·template.png, icon.ico·icns·256, src-tauri/icons/* (project.*, template.*), public/icon.png and the installer BMPs are written");
+    println!("assets/icon.png, icon.ico·icns·256, src-tauri/icons/*, public/icon.png and the installer BMPs are written");
     Ok(())
 }

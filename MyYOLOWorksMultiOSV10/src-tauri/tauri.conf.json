@@ -6,7 +6,7 @@
   "build": {
     "beforeDevCommand": "",
     "devUrl": "http://127.0.0.1:1450",
-    "beforeBuildCommand": "cargo xtask web",
+    "beforeBuildCommand": "cargo xtask web --desktop",
     "frontendDist": "../dist"
   },
   "app": {

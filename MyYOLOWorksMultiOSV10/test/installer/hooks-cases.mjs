@@ -120,7 +120,7 @@ export async function runHookCases(check) {
       expect(calls().includes(`/S /UPDATE _?=${old}`), `uninstaller calls: ${calls()}`);
       expect(!fs.existsSync(old) && !registered(), 'old folder and registration removed');
       expect(dataKept(), 'user data kept');
-      expect(r.ask.startsWith('이전에 사용하던 사용자 데이터(설정, 최근 파일·폴더, 열린 프로젝트 목록, 데이터베이스 연결, 배경 그림, 튜토리얼 기록, 창 위치)를 삭제할까요?'), `Korean question: ${r.ask}`);
+      expect(r.ask.startsWith('이전에 사용하던 사용자 데이터(설정, 최근 파일·폴더, 설치한 패키지(Python·PyTorch·Ultralytics), 내려받은 모델·데이터셋, 학습·검증 결과, 배경 그림, 창 위치)를 삭제할까요?'), `Korean question: ${r.ask}`);
     });
     await check('훅: 데이터만 있음, 예 → %APPDATA%·%LOCALAPPDATA% 데이터 폴더 삭제', () => {
       setup({ data: true });

@@ -30,7 +30,7 @@ pub fn start(extra: &[String]) -> Result<()> {
 /// `cargo xtask serve [--dist] [--open]`: the web app in your browser (sources, or the built dist/).
 pub fn serve_web(dist: bool, open: bool) -> Result<()> {
     let site = if dist {
-        web::build(false)?;
+        web::build(false, false)?;
         Site::Folder(root().join("dist"))
     } else {
         Site::Sources { tests: false }
@@ -65,22 +65,16 @@ fn finish(done: Value) -> Result<()> {
     Ok(())
 }
 
-/// `cargo xtask samples`: the sample projects (made by the app's own model code in a headless
-/// browser) → samples/ (also bundled with the desktop app).
-pub fn samples() -> Result<()> {
-    let done = runner::run("samples", "", Limits::default(), &mut show)?;
-    finish(done)
-}
-
-/// `cargo xtask tutorial <docs|video|check>`: the tutorial in the real desktop app (built first).
+/// `cargo xtask tutorial <docs|check>`: the screens of the user's guide and the tutorial in the real
+/// desktop app (built first) → doc/images/ko and doc/images/en, then the HTML pages.
 pub fn tutorial(mode: &str) -> Result<()> {
-    if !["docs", "video", "check"].contains(&mode) {
-        bail!("cargo xtask tutorial <docs|video|check>");
+    if !["docs", "check"].contains(&mode) {
+        bail!("cargo xtask tutorial <docs|check>");
     }
     let exe = crate::test::desktop_app(&mut |text| crate::spinner::spin(text))?;
     std::env::set_var("MYYOLOWORKS_E2E_EXE", &exe);
-    // The video job is silent while it records the whole tour on auto play.
-    let limits = Limits { start: Duration::from_secs(60), quiet: Duration::from_secs(45 * 60) };
+    // Validation and the benchmark run inside one step for a minute or two.
+    let limits = Limits { start: Duration::from_secs(60), quiet: Duration::from_secs(6 * 60) };
     let done = runner::run("tutorial", &format!("&mode={mode}"), limits, &mut show)?;
     finish(done)?;
     if mode == "docs" {
@@ -178,7 +172,7 @@ pub fn build(target: &str) -> Result<()> {
     std::fs::create_dir_all(&release)?;
     for t in wanted {
         if t == "web" {
-            web::build(false)?;
+            web::build(false, false)?;
             let zip = release.join(format!("{NAME}-Web-{version}.zip"));
             web::zip(&root().join("dist"), &zip)?;
             std::fs::copy(&zip, root().join(zip.file_name().unwrap()))?;

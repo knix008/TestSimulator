@@ -2,7 +2,7 @@
 // (WebAssembly, WebGPU, WebGL, WebNN): warm-up runs, then timed runs on the same picture; the mean
 // preparation, inference and decoding times, the frames per second and the slowest / fastest run.
 import { escapeHtml } from '../ui/dom.js';
-import { t } from '../i18n.js';
+import { later, t } from '../i18n.js';
 import { BACKENDS, YoloEngine } from '../yolo/engine.js';
 import { loadBitmap, sampleImageRefs } from '../yolo/source.js';
 import { barChart } from '../ui/charts.js';
@@ -92,7 +92,7 @@ export class BenchmarkView {
             }
             const mean = (k) => times.reduce((sum, x) => sum + x[k], 0) / Math.max(1, times.length);
             Object.assign(row, { pre: mean('pre'), infer: mean('infer'), post: mean('post'), min: Math.min(...times.map((x) => x.total)), max: Math.max(...times.map((x) => x.total)), fps: 1000 / mean('total') });
-            this.app.log(t('log.bench', { model: choice.label, backend: t(`backend.${row.used}`), fps: row.fps.toFixed(1), ms: mean('infer').toFixed(1) }));
+            this.app.log(later('log.bench', { model: choice.label, backend: () => t(`backend.${row.used}`), fps: row.fps.toFixed(1), ms: mean('infer').toFixed(1) }));
           } catch (error) {
             row.error = error?.message ?? String(error);
             this.app.log(`${choice.label} / ${backend}: ${row.error}`, 'error');

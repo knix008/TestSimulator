@@ -692,6 +692,20 @@ async fn read_binary(path: PathBuf) -> Result<tauri::ipc::Response, String> {
     Ok(tauri::ipc::Response::new(bytes))
 }
 
+/// A file the program ships (models/, samples/, catalog/) by its path relative to the program. On the
+/// desktop these stay in the resource folder, where Python reads them too, instead of in the page's files.
+#[tauri::command]
+async fn read_resource(app: AppHandle, rel: String) -> Result<tauri::ipc::Response, String> {
+    let parts: Vec<&str> = rel.split(['/', '\\']).collect();
+    let safe = parts.len() > 1 && ["models", "samples", "catalog"].contains(&parts[0]) && parts.iter().all(|p| !p.is_empty() && *p != "." && *p != ".." && !p.contains(':'));
+    if !safe {
+        return Err(tr!("프로그램 파일이 아닙니다: {rel}", "Not a file of the program: {rel}"));
+    }
+    let path = pyenv::resources_dir(&app).join(parts.iter().collect::<std::path::PathBuf>());
+    let bytes = blocking(move || std::fs::read(&path).map_err(|error| tr!("파일을 읽을 수 없습니다 ({}): {error}", "The file could not be read ({}): {error}", path.display()))).await?;
+    Ok(tauri::ipc::Response::new(bytes))
+}
+
 #[tauri::command]
 async fn env_status(app: AppHandle, python_path: Option<String>) -> Result<serde_json::Value, String> {
     blocking(move || pyenv::status(&app, python_path)).await
@@ -865,6 +879,7 @@ pub fn run() {
             quit_app,
             raise_test_panic,
             read_binary,
+            read_resource,
             env_status,
             env_install,
             env_remove,

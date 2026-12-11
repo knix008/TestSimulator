@@ -13,12 +13,23 @@ export function setLanguage(value) {
 
 export const getLanguage = () => language;
 
+// Times and dates follow the program's language, not the system's.
+const LOCALES = { ko: 'ko-KR', en: 'en-US' };
+export const timeText = (date, seconds = false) => date.toLocaleTimeString(LOCALES[language], { hour: '2-digit', minute: '2-digit', ...(seconds ? { second: '2-digit' } : {}) });
+export const dateTimeText = (date) => date.toLocaleString(LOCALES[language]);
+
 export function t(key, params = null, fallback = undefined) {
   let text = DICTIONARIES[language][key] ?? DICTIONARIES.ko[key];
   if (text == null) return fallback ?? key;
   if (params) text = text.replace(/\{(\w+)\}/g, (match, name) => (params[name] ?? match));
   return text;
 }
+
+/**
+ * A text written later, in whatever language is current then: the parameters are taken now,
+ * and a parameter that is a function (a nested translation) is called when the text is made.
+ */
+export const later = (key, params = null) => () => t(key, params && Object.fromEntries(Object.entries(params).map(([k, v]) => [k, typeof v === 'function' ? v() : v])));
 
 export function formatBytes(bytes) {
   const value = Number(bytes) || 0;

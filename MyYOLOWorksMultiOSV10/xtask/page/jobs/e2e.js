@@ -1,5 +1,5 @@
 // The end-to-end cases (test/e2e/*.suite.mjs) against the web build in a headless browser or the
-// real desktop app, and the tutorial check: every step of the in-app tutorial in the desktop app.
+// real desktop app, and the documents check: every screen of the guide and the tutorial in the desktop app.
 // xtask has built what they need before (dist/ for web, the app for desktop and tutorial).
 import { emit } from '../host.js';
 import { describeError } from '../node/test.js';
@@ -69,9 +69,10 @@ async function runDesktop(filter) {
   await app.stop();
 }
 
-/** Every tutorial step in the real desktop app; a step fails on a page error or an error popup. */
+/** Every screen of the user's guide and the tutorial (test/e2e/doc-steps.mjs) in the real desktop app; a step fails on a page error or an error popup. */
 async function runTutorial(filter) {
   const { App } = await import('/test/e2e/harness.mjs');
+  const { STEPS, prepare, closePopups } = await import('/test/e2e/doc-steps.mjs');
   const app = new App();
   emit({ type: 'spin', text: 'starting the app…' });
   try {
@@ -82,32 +83,25 @@ async function runTutorial(filter) {
     return;
   }
   try {
-    const P = 'window.__myyoloworks';
-    await app.main.eval(`${P}.popups.closeAll().then(() => 1)`);
-    const steps = await app.main.eval(`(async () => (await import('/src/ui/tutorial.js')).STEPS.map((s) => ({ id: s.id, chapter: s.chapter })))()`);
-    await app.main.eval(`${P}.actions.startTutorial(); 1`);
-    for (let i = 0; i < steps.length; i++) {
+    await prepare(app, 'ko');
+    for (let i = 0; i < STEPS.length; i++) {
+      const step = STEPS[i];
+      const name = `${String(i + 1).padStart(2, '0')} ${step.id}`;
+      if (filter && !filter.test(`documents ${name}`)) continue;
+      emit({ type: 'spin', text: `documents ${i + 1}/${STEPS.length} · ${step.id}` });
       const start = now();
-      const name = `${String(i + 1).padStart(2, '0')} ${steps[i].id}`;
-      emit({ type: 'spin', text: `tutorial ${i + 1}/${steps.length} · ${steps[i].id}` });
       app.main.errors.length = 0;
       try {
-        if (i > 0) await app.main.eval(`${P}.tutorial().next(); 1`);
-        // active too: before the tour has started, its state already reads "step 0, not busy".
-        await app.main.waitFor(`${P}.tutorial().state().active && ${P}.tutorial().state().index === ${i} && !${P}.tutorial().state().busy`, { timeout: 30000 });
-        const target = await app.main.waitFor(`Boolean(document.querySelector('.tour-outline'))`, { timeout: 3000 }).then(() => true, () => false);
-        const popupError = await app.main.eval(`(() => { const f = document.querySelector('.web-popup-error iframe'); return f?.contentDocument?.querySelector('#error-detail')?.value ?? ''; })()`);
+        const target = await step.run(app);
+        if (target !== 'main') target.close();
+        if (await app.hasPopup('error')) throw new Error('an error popup');
         if (app.main.errors.length) throw new Error(app.main.errors.join('\n'));
-        if (popupError) throw new Error(popupError);
-        if (!filter || filter.test(`${steps[i].chapter} ${name}`)) result(steps[i].chapter, `${name}${target ? '' : ' (nothing outlined)'}`, target, now() - start, { error: target ? null : 'the step outlines nothing' });
+        result('documents', name, true, now() - start);
       } catch (error) {
-        result(steps[i].chapter, name, false, now() - start, { error: describeError(error) });
+        result('documents', name, false, now() - start, { error: describeError(error) });
+        await closePopups(app).catch(() => {});
       }
     }
-    const end = now();
-    await app.main.eval(`${P}.tutorial().stop().then(() => 1)`);
-    const restored = await app.main.eval(`${P}.state.settings.tutorialDone === true && !document.querySelector('#tutorial-layer.active') && !${P}.popups.inline`);
-    result('cleanup', 'afterwards the settings and the screen are as before (tutorial tab closed, popups OS windows again)', restored, now() - end, { error: restored ? null : 'not restored' });
   } finally {
     await app.stop();
   }

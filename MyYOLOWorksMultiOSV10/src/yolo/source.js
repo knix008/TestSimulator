@@ -1,5 +1,6 @@
 // Where pictures, videos, models and datasets come from, the same way on the web and on the desktop:
-//   bundled   files that ship with the program (models/, samples/), read with fetch;
+//   bundled   files that ship with the program (models/, samples/): on the web read with fetch, on the
+//             desktop from the program's resource folder (the same files Python uses; not in the page's own files);
 //   path      a file on the computer (desktop): read through the Rust side as raw bytes (no base64);
 //   file      a File the browser handed over (file input, drag and drop, a picked folder).
 // Every picture becomes an ImageBitmap; every video a blob: URL (same origin, so the canvas stays readable).
@@ -20,6 +21,13 @@ async function fetchBytes(url) {
   return new Uint8Array(await response.arrayBuffer());
 }
 
+/** A file the program ships (models/…, samples/…), by its path relative to the program. */
+async function bundledBytes(rel) {
+  if (!native.isDesktop()) return fetchBytes(bundledUrl(rel));
+  const data = await native.invoke('read_resource', { rel });
+  return data instanceof Uint8Array ? data : new Uint8Array(data);
+}
+
 /** The bytes of a file on the computer (desktop). */
 export async function readPath(path) {
   const data = await native.invoke('read_binary', { path });
@@ -32,7 +40,7 @@ export const readPathText = (path) => native.invoke('read_text_file', { path, op
 export async function readBytes(ref) {
   if (ref.kind === 'file') return new Uint8Array(await ref.file.arrayBuffer());
   if (ref.kind === 'path') return readPath(ref.path);
-  if (ref.kind === 'bundled') return fetchBytes(bundledUrl(ref.path));
+  if (ref.kind === 'bundled') return bundledBytes(ref.path);
   if (ref.kind === 'url') return fetchBytes(ref.url);
   if (ref.kind === 'bytes') return ref.bytes;
   throw new Error(`unknown source ${ref.kind}`);
@@ -119,8 +127,8 @@ export class Dataset {
 /** A bundled dataset (samples/datasets/<id>/, listed by its index.json). */
 export async function bundledDataset(id) {
   const base = `samples/datasets/${id}/`;
-  const list = JSON.parse(new TextDecoder().decode(await fetchBytes(bundledUrl(`${base}index.json`))));
-  const yamlText = new TextDecoder().decode(await fetchBytes(bundledUrl(`${base}data.yaml`)));
+  const list = JSON.parse(new TextDecoder().decode(await bundledBytes(`${base}index.json`)));
+  const yamlText = new TextDecoder().decode(await bundledBytes(`${base}data.yaml`));
   const files = list.files.map((rel) => ({ rel, ref: { kind: 'bundled', path: `${base}${rel}`, name: baseName(rel) } }));
   return new Dataset({ id, name: id, yamlText, files });
 }

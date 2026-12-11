@@ -29,7 +29,6 @@ export async function main(params) {
     if (job === 'folder') await runFolder(params.get('folder'), filterText);
     else if (job === 'e2e') await (await import('./jobs/e2e.js')).run(params.get('suite'), filter);
     else if (job === 'hooks') await (await import('./jobs/hooks.js')).run();
-    else if (job === 'samples') await (await import('./jobs/samples.js')).run();
     else if (job === 'tutorial') await (await import('./jobs/tutorial.js')).run(params.get('mode') || 'docs');
     else throw new Error(`unknown job ${job}`);
     emit({ type: 'done' });

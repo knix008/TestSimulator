@@ -2,7 +2,7 @@
 // the result is drawn over it (boxes, masks, keypoints, rotated boxes, or the top-5 classes) and
 // listed in the right panel. The result can be saved as a picture, JSON, CSV, YOLO labels or COCO.
 import { escapeHtml } from '../ui/dom.js';
-import { t } from '../i18n.js';
+import { later, t } from '../i18n.js';
 import { drawResult } from '../yolo/draw.js';
 import { resultRecord, toCoco, toCsv, toJson, toYoloLabels } from '../yolo/formats.js';
 import { loadBitmap, refName, sampleImageRefs, stripExtension } from '../yolo/source.js';
@@ -83,7 +83,7 @@ export class ImageView {
         this.renderEmpty();
       }
       this.refreshBar();
-      this.app.log(t('log.picture', { name: this.name, w: this.bitmap.width, h: this.bitmap.height }));
+      this.app.log(later('log.picture', { name: this.name, w: this.bitmap.width, h: this.bitmap.height }));
       if (run ?? this.app.settings().autoRun) await this.run();
     } catch (error) {
       this.app.error('error.picture', error);

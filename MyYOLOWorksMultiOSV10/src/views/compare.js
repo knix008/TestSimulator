@@ -32,7 +32,10 @@ export class CompareView {
     this.canvasB = new PictureCanvas(host.querySelector('[data-stage="b"]'), (ctx) => this.paint(ctx, this.outB), { pointer: (p) => this.app.pointerAt(p) });
     if (this.bitmap) { this.canvasA.setSize(this.bitmap.width, this.bitmap.height); this.canvasB.setSize(this.bitmap.width, this.bitmap.height); }
     this.renderHeads();
-    if (!this.bitmap) host.querySelector('[data-stage="a"]').insertAdjacentHTML('beforeend', emptyState('compare', t('compare.emptyTitle'), t('compare.emptyText')));
+    if (this.bitmap) return;
+    const ref = this.app.currentPictureRef();
+    if (ref) { this.show(ref).catch((error) => this.app.error('error.picture', error)); return; }
+    host.querySelector('[data-stage="a"]').insertAdjacentHTML('beforeend', emptyState('compare', t('compare.emptyTitle'), t('compare.emptyText')));
   }
 
   unmount() {

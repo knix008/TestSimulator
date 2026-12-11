@@ -8,7 +8,7 @@ import {
   ANIMATIONS, ANIMATION_INTERVALS, BACKEND_IDS, BACKGROUND_FITS, BACKGROUND_KINDS, defaultSettings, FONT_SIZE, FONT_STYLES, FONT_WEIGHTS, loadSettings,
   MOTION_SPEED, PAPERS, PRINT_KEY, RECENT_DIRS_KEY, RECENT_KEY, STORAGE_KEY, storeSettings, TORCH_VARIANT_IDS, ZOOM,
 } from './domain/settings.js';
-import { getLanguage, setLanguage, t } from './i18n.js';
+import { dateTimeText, getLanguage, setLanguage, t } from './i18n.js';
 import { icon } from './icons.js';
 import * as native from './platform/native.js';
 import { POPUPS, popupParams } from './platform/popups.js';
@@ -316,7 +316,8 @@ function renderSettings() {
   const playing = root.querySelector('.transition-preview[data-playing]');
   root.innerHTML = frame({
     glyph: 'gear', title: t('settings.title'), tabs: tabsHtml(SETTINGS_TABS.map(([id, glyph, key]) => [id, glyph, t(key)]), state.tab),
-    body: `<div class="settings-page settings-${state.tab}">${body}</div>`,
+    // The web's Models page (bundled, own and the whole library) is the one that scrolls.
+    body: `<div class="settings-page settings-${state.tab}" ${state.tab === 'models' && !desktop ? 'data-scrolls="models"' : ''}>${body}</div>`,
     foot: `${button('reset-settings', t('settings.reset'), 'refresh')}<span class="grow"></span>${button('close', t('common.done'), 'check', 'primary')}`,
   });
   const fresh = root.querySelector('.transition-preview');
@@ -670,7 +671,33 @@ function settingsModelsWeb() {
       <div class="env-actions">${button('model-load', t('env.load'), 'play', `small ${current === `web:${name}` ? 'primary' : ''}`, `web:${name}`)}${button('model-forget', t('env.forget'), 'trash', 'small danger', name)}</div></div>`).join('');
   return `<div class="env-head">${icon('download', 'icon big')}<div class="env-head-text"><b>${escapeHtml(t('env.offlineTitle'))}</b><span class="muted">${escapeHtml(t('env.offlineText'))}</span></div><span class="grow"></span>${button('model-cache', t('env.keepOffline'), 'download', 'small primary')}</div>
     <h3 class="section-title">${icon('package')}<span>${escapeHtml(t('env.bundledModels'))}</span></h3><div class="model-list">${bundled}</div>
-    <h3 class="section-title">${icon('model')}<span>${escapeHtml(t('env.ownModels'))}</span></h3><div class="model-list">${own || `<div class="row empty">${icon('info')}<span>${escapeHtml(t('env.noOwnModels'))}</span></div>`}</div>`;
+    <h3 class="section-title">${icon('model')}<span>${escapeHtml(t('env.ownModels'))}</span></h3><div class="model-list">${own || `<div class="row empty">${icon('info')}<span>${escapeHtml(t('env.noOwnModels'))}</span></div>`}</div>
+    ${modelCatalogueWeb()}`;
+}
+
+/** The web: every model of the library (YOLOv8 … YOLO26), filtered like the desktop list; the desktop app installs them. */
+function modelCatalogueWeb() {
+  const family = MODEL_FAMILIES.includes(s().modelFilterFamily) ? s().modelFilterFamily : 'all';
+  const task = MODEL_TASKS.includes(s().modelFilterTask) ? s().modelFilterTask : 'all';
+  const list = MODELS.filter((m) => (family === 'all' || m.family === family) && (task === 'all' || m.task === task));
+  const [page, pager] = paged(`models-${family}-${task}`, list, 8);
+  const rows = page.map((m) => `<div class="model-row" title="${escapeHtml(`${m.label} — ${m.url}`)}">
+      ${icon(taskIcon(m.task), 'icon big')}
+      <div class="model-name"><b>${escapeHtml(m.label)}</b><small class="muted">${escapeHtml(`${FAMILY_LABELS[m.family]} · ${t(`task.${m.task}`)} · ${m.imgsz} px${m.end2end ? ` · ${t('env.end2end')}` : ''}`)}</small></div>
+      <span class="model-size muted">${escapeHtml(sizeText(m.bytes))}</span>
+      <span class="model-state">${badge('muted', t('env.desktopOnly'), 'desktopApp')}</span>
+      <div class="env-actions"></div>
+    </div>`).join('');
+  const families = MODEL_FAMILIES.map((f) => [f, f === 'all' ? t('common.all') : FAMILY_LABELS[f]]);
+  const tasks = MODEL_TASKS.map((x) => [x, x === 'all' ? t('common.all') : t(`task.${x}`), x === 'all' ? '' : taskIcon(x)]);
+  return `<h3 class="section-title model-catalogue">${icon('model')}<span>${escapeHtml(t('env.catalogue'))}</span></h3>
+    <p class="muted env-note">${icon('info')}${escapeHtml(t('env.catalogueWeb'))}</p>
+    <div class="model-filters">
+      ${row('model', t('env.family'), segmented('modelFilterFamily', families, family), t('env.family'), 'full')}
+      ${row('filter', t('env.task'), segmented('modelFilterTask', tasks, task), t('env.task'), 'full')}
+    </div>
+    <div class="model-list">${rows || `<div class="row empty">${icon('info')}<span>${escapeHtml(t('env.noModels'))}</span></div>`}</div>
+    <div class="row model-foot"><span class="muted">${escapeHtml(t('env.modelCount', { shown: list.length, total: MODELS.length, installed: 0 }))}</span><span class="grow"></span>${pager}</div>`;
 }
 
 function settingsDatasets() {
@@ -743,7 +770,7 @@ function settingsShortcuts() {
 async function renderAbout() {
   if (!state.info) state.info = await native.appInfo().catch((error) => ({ name: 'MyYOLOWorks', version: VERSION, error: native.errorText(error) }));
   const info = state.info;
-  const date = info.buildDate ? new Date(info.buildDate).toLocaleString() : '-';
+  const date = info.buildDate ? dateTimeText(new Date(info.buildDate)) : '-';
   const build = [
     ['info', t('about.version'), `${info.version}`],
     ['clock', t('about.buildDate'), date],
@@ -1550,6 +1577,7 @@ function refresh() {
   state.params = popupParams(kind);
   state.settings = loadSettings(globalThis.localStorage);
   state.tab = state.params.tab ?? 'general';
+  state.themeGroup = state.params.themeGroup ?? null;
   state.status = state.params.status ?? null;
   state.envAsked = false;
   state.copied = false;
@@ -1564,8 +1592,14 @@ function refresh() {
   reshow();
 }
 
-/** Opened for one theme group (the theme menu's "Custom theme settings…"): show that section of Appearance. */
+/**
+ * Opened for one theme group (the theme menu's "Custom theme settings…"): show that section of Appearance.
+ * Opened from a family tile of the start page on the web: show the model library (below the bundled models).
+ */
 function revealThemeGroup() {
+  if (kind === 'settings' && !desktop && state.tab === 'models' && state.params?.family) {
+    requestAnimationFrame(() => root.querySelector('.model-catalogue')?.scrollIntoView({ block: 'start' }));
+  }
   if (kind !== 'settings' || !state.themeGroup) return;
   const group = state.themeGroup;
   state.themeGroup = null;

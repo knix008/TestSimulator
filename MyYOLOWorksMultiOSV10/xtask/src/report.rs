@@ -56,7 +56,6 @@ pub mod c {
     pub fn inverse_blue(t: &str) -> String { paint("97;44", t) }
     pub fn inverse_gray(t: &str) -> String { paint("30;47", t) }
     pub fn orange(t: &str) -> String { paint("38;5;208", t) }
-    pub fn purple(t: &str) -> String { paint("38;5;141", t) }
 }
 
 pub type Tint = fn(&str) -> String;

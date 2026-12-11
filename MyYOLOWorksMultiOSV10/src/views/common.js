@@ -9,8 +9,12 @@ export const actButton = (act, glyph, label, { tip = '', primary = false, disabl
 /** The bar on top of a view: groups of buttons, separated. */
 export const viewBar = (groups, right = '') => `<div class="view-bar">${groups.filter(Boolean).map((g) => `<div class="view-group">${g}</div>`).join('<span class="view-sep" aria-hidden="true"></span>')}<span class="grow"></span>${right}</div>`;
 
-/** A labelled form row: the label on the left column, the control on the right. */
-export const formRow = (glyph, label, control, tip = '') => `<label class="form-row" title="${escapeHtml(tip || label)}"><span class="form-label">${icon(glyph)}<span>${escapeHtml(label)}</span></span><span class="form-control">${control}</span></label>`;
+/** A labelled form row: the label on the left column, the control on the right. A drop-down with no
+ *  icon of its own shows the row's (instead of the drop-down's plain dot). */
+export const formRow = (glyph, label, control, tip = '') => {
+  const shown = /^<select (?![^>]*data-icon=)/.test(control) ? control.replace('<select ', `<select data-icon="${glyph}" `) : control;
+  return `<label class="form-row" title="${escapeHtml(tip || label)}"><span class="form-label">${icon(glyph)}<span>${escapeHtml(label)}</span></span><span class="form-control">${shown}</span></label>`;
+};
 
 export const numberInput = (key, value, { min = 0, max = 100, step = 1, width = '' } = {}) => `<input type="number" class="num-input" data-setting="${key}" value="${escapeHtml(String(value))}" min="${min}" max="${max}" step="${step}" ${width ? `style="width:${width}"` : ''} />`;
 

@@ -74,7 +74,9 @@ export class WebApp {
 
   async stop() {
     this.main?.close();
-    this.browser?.kill();
+    // Headless Edge leaves its child processes behind when only the parent is killed: end the whole tree.
+    if (this.browser?.pid && process.platform === 'win32') spawn('taskkill', ['/PID', String(this.browser.pid), '/T', '/F'], { stdio: 'ignore' });
+    else this.browser?.kill();
     await sleep(500);
     try { fs.rmSync(this.profile, { recursive: true, force: true }); } catch { /* still in use */ }
   }

@@ -11,8 +11,8 @@ export function letterboxGeometry(srcW, srcH, dstW, dstH) {
   const h = Math.round(srcH * r);
   const dw = (dstW - w) / 2;
   const dh = (dstH - h) / 2;
-  const left = Math.round(dw - 0.1);
-  const top = Math.round(dh - 0.1);
+  const left = Math.round(dw - 0.1) || 0; // never -0
+  const top = Math.round(dh - 0.1) || 0;
   return { kind: 'letterbox', r, w, h, left, top, srcW, srcH, dstW, dstH };
 }
 
@@ -23,7 +23,7 @@ export function centerCropGeometry(srcW, srcH, dstW, dstH) {
   const w = srcW === short ? size : Math.trunc((size * srcW) / short);
   const h = srcH === short ? size : Math.trunc((size * srcH) / short);
   const r = w / srcW;
-  return { kind: 'crop', r, w, h, left: -Math.round((w - dstW) / 2), top: -Math.round((h - dstH) / 2), srcW, srcH, dstW, dstH };
+  return { kind: 'crop', r, w, h, left: -Math.round((w - dstW) / 2) || 0, top: -Math.round((h - dstH) / 2) || 0, srcW, srcH, dstW, dstH };
 }
 
 /**
@@ -67,6 +67,63 @@ export function resampleRgba(src, sw, sh, dw, dh) {
   const fin = pass(mid, dw, sh, dw, dh, false);
   const out = new Uint8ClampedArray(dw * dh * 4);
   for (let i = 0; i < out.length; i += 1) out[i] = Math.round(fin[i]);
+  return out;
+}
+
+/**
+ * Bilinear resize exactly as OpenCV's INTER_LINEAR on 8-bit pictures (Ultralytics' letterbox):
+ * half-pixel centres, edges clamped, 11-bit fixed-point weights and OpenCV's rounding. No antialiasing,
+ * so a picture shrunk a lot reads only the four nearest pixels, like OpenCV. RGBA in, RGBA out.
+ */
+export function resizeLinear(src, sw, sh, dw, dh) {
+  const axis = (inLen, outLen) => {
+    const scale = inLen / outLen;
+    const index = new Int32Array(outLen);
+    const weight = new Int32Array(outLen * 2);
+    for (let o = 0; o < outLen; o += 1) {
+      let f = (o + 0.5) * scale - 0.5;
+      let i = Math.floor(f);
+      f -= i;
+      if (i < 0) { i = 0; f = 0; }
+      if (i >= inLen - 1) { i = inLen - 1; f = 0; }
+      const w0 = Math.round((1 - f) * 2048);
+      index[o] = i;
+      weight[o * 2] = w0;
+      weight[o * 2 + 1] = 2048 - w0;
+    }
+    return { index, weight };
+  };
+  const xs = axis(sw, dw);
+  const ys = axis(sh, dh);
+  // One row resized across (×2048), for the source rows the output needs.
+  const rowCache = new Map();
+  const row = (sy) => {
+    let r = rowCache.get(sy);
+    if (r) return r;
+    r = new Int32Array(dw * 4);
+    const base = sy * sw * 4;
+    for (let x = 0; x < dw; x += 1) {
+      const i = xs.index[x];
+      const a = base + i * 4;
+      const b = base + Math.min(sw - 1, i + 1) * 4;
+      const w0 = xs.weight[x * 2];
+      const w1 = xs.weight[x * 2 + 1];
+      for (let c = 0; c < 4; c += 1) r[x * 4 + c] = src[a + c] * w0 + src[b + c] * w1;
+    }
+    if (rowCache.size > 4) rowCache.delete(rowCache.keys().next().value);
+    rowCache.set(sy, r);
+    return r;
+  };
+  const out = new Uint8ClampedArray(dw * dh * 4);
+  for (let y = 0; y < dh; y += 1) {
+    const i = ys.index[y];
+    const r0 = row(i);
+    const r1 = row(Math.min(sh - 1, i + 1));
+    const b0 = ys.weight[y * 2];
+    const b1 = ys.weight[y * 2 + 1];
+    const o = y * dw * 4;
+    for (let k = 0; k < dw * 4; k += 1) out[o + k] = (((b0 * (r0[k] >> 4)) >> 16) + ((b1 * (r1[k] >> 4)) >> 16) + 2) >> 2;
+  }
   return out;
 }
 
@@ -129,14 +186,20 @@ export function prepareInput(source, model) {
     return { data: rgbaToChw(crop, dstW, dstH), geometry };
   }
   const geometry = letterboxGeometry(srcW, srcH, dstW, dstH);
-  if (!scratch || scratch.width !== dstW || scratch.height !== dstH) scratch = makeCanvas(dstW, dstH);
+  // The picture's own pixels (huge ones first brought down to 8192 px by the browser), resized like OpenCV.
+  const k = Math.min(1, 8192 / Math.max(srcW, srcH));
+  const fw = Math.max(1, Math.round(srcW * k));
+  const fh = Math.max(1, Math.round(srcH * k));
+  if (!scratch || scratch.width !== fw || scratch.height !== fh) scratch = makeCanvas(fw, fh);
   const ctx = scratch.getContext('2d', { willReadFrequently: true });
-  ctx.imageSmoothingEnabled = true;
-  ctx.imageSmoothingQuality = 'high';
-  ctx.fillStyle = 'rgb(114,114,114)';
-  ctx.fillRect(0, 0, dstW, dstH);
-  ctx.drawImage(source, geometry.left, geometry.top, geometry.w, geometry.h);
-  const pixels = ctx.getImageData(0, 0, dstW, dstH).data;
+  ctx.drawImage(source, 0, 0, fw, fh);
+  const resized = resizeLinear(ctx.getImageData(0, 0, fw, fh).data, fw, fh, geometry.w, geometry.h);
+  const pixels = new Uint8ClampedArray(dstW * dstH * 4).fill(114);
+  for (let y = 0; y < geometry.h; y += 1) {
+    const ty = y + geometry.top;
+    if (ty < 0 || ty >= dstH) continue;
+    pixels.set(resized.subarray(y * geometry.w * 4, (y + 1) * geometry.w * 4), (ty * dstW + geometry.left) * 4);
+  }
   return { data: rgbaToChw(pixels, dstW, dstH), geometry };
 }
 

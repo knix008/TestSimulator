@@ -2,7 +2,8 @@
 // curves, precision–recall), bars (speed, class counts) and a heat grid (confusion matrix).
 import { escapeHtml } from './dom.js';
 
-const fmt = (v) => (Math.abs(v) >= 100 ? v.toFixed(0) : Math.abs(v) >= 10 ? v.toFixed(1) : Math.abs(v) >= 1 ? v.toFixed(2) : v.toFixed(3));
+/** A number in at most four significant places, no trailing zeros (0.2, 22.2, 0.58, 170). */
+const fmt = (v) => String(Number(Math.abs(v) >= 100 ? v.toFixed(0) : Math.abs(v) >= 10 ? v.toFixed(1) : Math.abs(v) >= 1 ? v.toFixed(2) : v.toFixed(3)));
 
 /** Round step for an axis that shows about `count` ticks between lo and hi. */
 function ticks(lo, hi, count = 5) {
@@ -65,7 +66,8 @@ export function barChart(items, options = {}) {
       <rect x="${labelW}" y="${y + 3}" width="${w.toFixed(1)}" height="${row - 8}" rx="3" fill="${item.color ?? 'var(--accent)'}"><title>${escapeHtml(`${item.label}: ${fmt(item.value)}${options.unit ?? ''}`)}</title></rect>
       <text x="${labelW + w + 5}" y="${y + 14}" class="chart-value">${escapeHtml(`${fmt(item.value)}${options.unit ?? ''}${item.note ? ` ${item.note}` : ''}`)}</text>`;
   }).join('');
-  return `<figure class="chart"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${escapeHtml(options.title ?? '')}">${bars}</svg></figure>`;
+  // Never drawn larger than a quarter over its own size: the labels keep a reading size in a wide view.
+  return `<figure class="chart bars" style="max-width:${Math.round(W * 1.25)}px"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${escapeHtml(options.title ?? '')}">${bars}</svg></figure>`;
 }
 
 /**

@@ -1,21 +1,25 @@
 //! The web build (dist/): the sources copied as they are — the browser loads ES modules itself, so
-//! nothing is bundled — plus buildinfo.js and the documents. The desktop app carries dist/ inside
-//! (tauri.conf.json build.frontendDist), the web app is dist/ on any static web server.
+//! nothing is bundled — plus the runtime (vendor/ort), buildinfo.js and the documents. The desktop app
+//! carries dist/ inside (tauri.conf.json build.frontendDist), the web app is dist/ on any static web server.
+//! The bundled models, sample pictures and datasets (models/, samples/, catalog/) go into the web build
+//! only: the desktop app reads them from its resource folder (tauri.conf.json bundle.resources), where
+//! Python finds them too, so the installer does not carry them twice.
 use crate::util::{self, root};
 use anyhow::{Context, Result};
 use std::io::Write;
 use std::path::Path;
 
-/// dist/: index.html, src/, assets/icon-256.png, public/ (icon.png), docs/ (the four HTML pages, the
-/// guides' pictures in docs/images/ and the tutorial pictures; with `with_video` also docs/video/) and buildinfo.js.
-pub fn build(with_video: bool) -> Result<()> {
-    let n = build_quiet(with_video)?;
-    println!("[web] dist/: {n} files{}", if with_video { " (with the tutorial video)" } else { " (the tutorial video only with --with-video)" });
+/// dist/: index.html, src/, vendor/ort/, assets/icon-256.png, public/ (icon.png), docs/ (the four HTML
+/// pages, the guides' pictures in docs/images/ and the tutorial pictures; with `with_video` also
+/// docs/video/), buildinfo.js and, unless `desktop`, models/, samples/ and catalog/.
+pub fn build(with_video: bool, desktop: bool) -> Result<()> {
+    let n = build_quiet(with_video, desktop)?;
+    println!("[web] dist/: {n} files{}{}", if with_video { " (with the tutorial video)" } else { " (the tutorial video only with --with-video)" }, if desktop { ", for the desktop app" } else { "" });
     Ok(())
 }
 
 /// As build(), saying nothing (the test runner draws its own lines); the number of files.
-pub fn build_quiet(with_video: bool) -> Result<usize> {
+pub fn build_quiet(with_video: bool, desktop: bool) -> Result<usize> {
     let root = root();
     let dist = root.join("dist");
     if dist.exists() {
@@ -27,6 +31,12 @@ pub fn build_quiet(with_video: bool) -> Result<usize> {
     std::fs::copy(root.join("index.html"), dist.join("index.html"))?;
     n += 1;
     n += util::copy_dir(&root.join("src"), &dist.join("src"), &none)?;
+    n += util::copy_dir(&root.join("vendor"), &dist.join("vendor"), &none)?;
+    if !desktop {
+        for dir in ["models", "samples", "catalog"] {
+            n += util::copy_dir(&root.join(dir), &dist.join(dir), &none)?;
+        }
+    }
     std::fs::create_dir_all(dist.join("assets"))?;
     std::fs::copy(root.join("assets").join("icon-256.png"), dist.join("assets").join("icon-256.png"))?;
     n += 1;

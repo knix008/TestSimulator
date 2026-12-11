@@ -4,7 +4,7 @@
 // confusion matrix; classification gives top-1 / top-5. The desktop program can also let Ultralytics
 // itself (Python) validate the same model, for comparison.
 import { escapeHtml } from '../ui/dom.js';
-import { t } from '../i18n.js';
+import { later, t } from '../i18n.js';
 import { classColor } from '../yolo/draw.js';
 import { maskValueAtInput } from '../yolo/postprocess.js';
 import { parseLabels, rasterizePolygon, taskFromLabels } from '../yolo/dataset.js';
@@ -148,7 +148,7 @@ export class ValidateView {
     const firstLabel = images.map((im) => dataset.labelOf(im.rel)).find(Boolean);
     const dataTask = dataset.yaml.task || (firstLabel ? taskFromLabels(await readText(firstLabel), dataset.yaml.kptShape) : 'classify');
     if (dataTask !== model.task) return this.app.notify('error', t('validate.taskMismatch', { data: t(`task.${dataTask}`), model: t(`task.${model.task}`) }));
-    if (model.task !== 'classify' && model.names.length && names.length && !names.every((n, i) => sameName(n, model.names[i] ?? ''))) this.app.log(t('validate.namesDiffer'), 'warn');
+    if (model.task !== 'classify' && model.names.length && names.length && !names.every((n, i) => sameName(n, model.names[i] ?? ''))) this.app.log(later('validate.namesDiffer'), 'warn');
     this.running = true;
     this.stopping = false;
     this.summary = null;
@@ -195,8 +195,8 @@ export class ValidateView {
       }
       this.summary = { ...validator.summary(), speed: time / Math.max(1, validator.images) };
       this.app.log(this.summary.task === 'classify'
-        ? t('log.validateClassify', { top1: pct(this.summary.top1), top5: pct(this.summary.top5), n: this.summary.images })
-        : t('log.validate', { map50: f3(this.summary.box.map50), map: f3(this.summary.box.map), n: this.summary.images }));
+        ? later('log.validateClassify', { top1: pct(this.summary.top1), top5: pct(this.summary.top5), n: this.summary.images })
+        : later('log.validate', { map50: f3(this.summary.box.map50), map: f3(this.summary.box.map), n: this.summary.images }));
     } catch (error) {
       this.app.error('error.validate', error);
     } finally {

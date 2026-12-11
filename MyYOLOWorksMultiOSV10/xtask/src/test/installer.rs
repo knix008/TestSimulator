@@ -68,23 +68,13 @@ pub fn run(report: Report, options: &Options) -> Result<()> {
         }
         Ok(())
     });
-    check(report, g, "file types registered: .myuml / .mumlt", || {
-        for part in ["APP_ASSOCIATE \"myuml\" \"MyYOLOWorks.Project\"", "APP_ASSOCIATE \"mumlt\" \"MyYOLOWorks.Template\""] {
-            if !nsi.contains(part) {
-                bail!("{part}");
-            }
+    check(report, g, "no file types registered (the program opens pictures, videos and models; it owns no file type)", || {
+        if nsi.contains("APP_ASSOCIATE") {
+            bail!("APP_ASSOCIATE in the installer");
         }
         Ok(())
     });
-    check(report, g, "document icon files installed (project.ico, template.ico)", || {
-        for part in ["\"/oname=project.ico\"", "\"/oname=template.ico\""] {
-            if !nsi.contains(part) {
-                bail!("{part}");
-            }
-        }
-        Ok(())
-    });
-    check(report, g, "installer hooks: old installation removed · user data question · settings reset · document icons · guide shortcut", || {
+    check(report, g, "installer hooks: old installation removed · user data question · settings reset · guide shortcut", || {
         let include_line = nsi.lines().find(|l| l.starts_with("!include \"") && l.ends_with("hooks.nsh\"")).ok_or_else(|| anyhow::anyhow!("hooks.nsh not included"))?;
         let hooks_path = include_line.trim_start_matches("!include \"").trim_end_matches('"');
         for part in ["!insertmacro NSIS_HOOK_PREINSTALL", "!insertmacro NSIS_HOOK_POSTINSTALL", "!insertmacro NSIS_HOOK_POSTUNINSTALL"] {
@@ -169,8 +159,8 @@ pub fn run(report: Report, options: &Options) -> Result<()> {
     } else {
         report(TestResult::fail(g, "makensis is found (it comes with the first Tauri NSIS build)", 0.0, "no makensis.exe"));
     }
-    check(report, g, "documents included: user's guide · tutorial · sample drawings", || {
-        for part in ["UsersGuide.html", "UsersGuide.en.html", "Tutorial.html", "Tutorial.en.html", "online-shop.ko.myuml"] {
+    check(report, g, "documents, models and samples included: user's guide · tutorial · ONNX models · sample pictures and datasets · Python worker", || {
+        for part in ["UsersGuide.html", "UsersGuide.en.html", "Tutorial.html", "Tutorial.en.html", "yolo26n.onnx", "yolo11n.onnx", "bus.jpg", "coco8", "yoloworks_worker.py"] {
             if !nsi.contains(part) {
                 bail!("{part} is not in the installer");
             }

@@ -3,7 +3,7 @@
 // exported as JSON, CSV, COCO or a ZIP of YOLO label files. A click opens a picture in the Image view.
 import { escapeHtml } from '../ui/dom.js';
 import { icon } from '../icons.js';
-import { t } from '../i18n.js';
+import { later, t } from '../i18n.js';
 import { drawResult } from '../yolo/draw.js';
 import { resultRecord, toCoco, toCsv, toJson, toYoloLabels } from '../yolo/formats.js';
 import { loadBitmap, refName, sampleImageRefs, stripExtension } from '../yolo/source.js';
@@ -117,7 +117,7 @@ export class BatchView {
     }
     this.running = false;
     this.app.progressStatus('');
-    this.app.log(t('log.batch', { n: count, s: ((performance.now() - started) / 1000).toFixed(1) }));
+    this.app.log(later('log.batch', { n: count, s: ((performance.now() - started) / 1000).toFixed(1) }));
     this.render();
   }
 

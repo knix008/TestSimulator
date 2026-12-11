@@ -1,12 +1,13 @@
 //! `cargo xtask docs`: the Markdown documents as standalone HTML pages.
 //!
-//!   UsersGuide.md              → docs/UsersGuide.html
-//!   UsersGuide.en.md           → docs/UsersGuide.en.html
-//!   docs/tutorial/README.md    → docs/Tutorial.html     (placeholder until `cargo xtask tutorial docs`)
-//!   docs/tutorial/README.en.md → docs/Tutorial.en.html
+//!   doc/UsersGuide.md     → docs/UsersGuide.html
+//!   doc/UsersGuide.en.md  → docs/UsersGuide.en.html
+//!   doc/Tutorial.md       → docs/Tutorial.html
+//!   doc/Tutorial.en.md    → docs/Tutorial.en.html
+//!   doc/images/           → docs/images/ (the pictures, made by `cargo xtask tutorial docs`)
 //!
-//! The web build (`cargo xtask web`) copies the pages and docs/tutorial/images/ into dist/docs/; the
-//! installer carries them as resources.
+//! doc/ holds what people write; docs/ what is installed. The web build (`cargo xtask web`) copies the
+//! pages and docs/images/ into dist/docs/; the installer carries them as resources.
 //!
 //! A small Markdown converter of its own (headings, paragraphs, nested lists, tables, fenced code,
 //! blockquotes, rules, images, links, inline code, bold, italic) with a table of contents from the
@@ -28,10 +29,10 @@ struct PageInfo {
 }
 
 const PAGES: [PageInfo; 4] = [
-    PageInfo { input: "UsersGuide.md", output: "UsersGuide.html", lang: "ko", other: "UsersGuide.en.html", other_label: "English", title: "MyYOLOWorks 사용 설명서" },
-    PageInfo { input: "UsersGuide.en.md", output: "UsersGuide.en.html", lang: "en", other: "UsersGuide.html", other_label: "한국어", title: "MyYOLOWorks User's Guide" },
-    PageInfo { input: "docs/tutorial/README.md", output: "Tutorial.html", lang: "ko", other: "Tutorial.en.html", other_label: "English", title: "MyYOLOWorks 튜토리얼" },
-    PageInfo { input: "docs/tutorial/README.en.md", output: "Tutorial.en.html", lang: "en", other: "Tutorial.html", other_label: "한국어", title: "MyYOLOWorks Tutorial" },
+    PageInfo { input: "doc/UsersGuide.md", output: "UsersGuide.html", lang: "ko", other: "UsersGuide.en.html", other_label: "English", title: "MyYOLOWorks 사용 설명서" },
+    PageInfo { input: "doc/UsersGuide.en.md", output: "UsersGuide.en.html", lang: "en", other: "UsersGuide.html", other_label: "한국어", title: "MyYOLOWorks User's Guide" },
+    PageInfo { input: "doc/Tutorial.md", output: "Tutorial.html", lang: "ko", other: "Tutorial.en.html", other_label: "English", title: "MyYOLOWorks 튜토리얼" },
+    PageInfo { input: "doc/Tutorial.en.md", output: "Tutorial.en.html", lang: "en", other: "Tutorial.html", other_label: "한국어", title: "MyYOLOWorks Tutorial" },
 ];
 
 fn re(pattern: &str) -> Regex {
@@ -193,7 +194,7 @@ struct Ctx<'a> {
 }
 
 /// A relative link or picture path of the Markdown file rewritten so it works from docs/:
-/// docs/tutorial/images/… → tutorial/images/…, other Markdown documents → their HTML page.
+/// doc/images/… → images/… (copied there), other Markdown documents → their HTML page.
 fn rewrite_url(url: &str, ctx: &Ctx) -> String {
     if url.is_empty() || is_match(&EXTERNAL, url) {
         return url.to_string();
@@ -209,6 +210,11 @@ fn rewrite_url(url: &str, ctx: &Ctx) -> String {
     let resolved = match page {
         Some(html) => ctx.docs_dir.join(html),
         None => absolute,
+    };
+    let pictures = lexical(&root().join("doc").join("images"));
+    let resolved = match resolved.strip_prefix(&pictures) {
+        Ok(rest) => ctx.docs_dir.join("images").join(rest),
+        Err(_) => resolved,
     };
     let rel = relative(ctx.docs_dir, &resolved);
     encode_uri(&rel) + &if hash.is_empty() { String::new() } else { format!("#{hash}") }
@@ -577,9 +583,9 @@ fn page(info: &PageInfo, title: &str, html: &str, toc: &[(usize, String, String)
 
 fn placeholder(info: &PageInfo) -> String {
     if info.lang == "ko" {
-        format!("# {}\n\n튜토리얼 문서는 아직 만들어지지 않았습니다.\n\n`cargo xtask tutorial docs`를 실행하면 튜토리얼의 각 단계를 캡처해 이 문서(`docs/tutorial/README.md`)와 그림을 만들고 이 페이지도 다시 만듭니다.\n\n사용법은 [사용 설명서](../../UsersGuide.md)를 보세요.\n", info.title)
+        format!("# {}\n\n이 문서는 아직 없습니다 (`{}`).\n", info.title, info.input)
     } else {
-        format!("# {}\n\nThe tutorial document has not been generated yet.\n\nRun `cargo xtask tutorial docs` to capture every tutorial step into this document (`docs/tutorial/README.en.md`) and its pictures; it rebuilds this page too.\n\nSee the [User's guide](../../UsersGuide.en.md) for how to use MyYOLOWorks.\n", info.title)
+        format!("# {}\n\nThis document does not exist yet (`{}`).\n", info.title, info.input)
     }
 }
 
@@ -589,6 +595,13 @@ pub fn build() -> Result<Vec<PathBuf>> {
     let docs_dir = root.join("docs");
     std::fs::create_dir_all(&docs_dir)?;
     let version = util::version()?;
+    // The pictures: doc/images/ → docs/images/ (stale ones go).
+    let pictures = docs_dir.join("images");
+    if pictures.exists() {
+        std::fs::remove_dir_all(&pictures).context("removing docs/images/")?;
+    }
+    let copied = util::copy_dir(&root.join("doc").join("images"), &pictures, &|_: &Path| false)?;
+    println!("  docs/images/  ({copied} pictures) ← doc/images/");
     let md_to_html: Vec<(PathBuf, &'static str)> = PAGES.iter().map(|p| (lexical(&root.join(p.input)), p.output)).collect();
     let mut written = Vec::new();
     for info in &PAGES {
@@ -625,6 +638,7 @@ mod tests {
         assert_eq!(html("snake_case_name stays"), "<p>snake_case_name stays</p>");
         assert_eq!(html("[link](https://example.com \"t\")"), "<p><a href=\"https://example.com\" title=\"t\">link</a></p>");
         assert_eq!(html("![pic](docs/tutorial/images/01-a.jpg)"), "<p><img src=\"tutorial/images/01-a.jpg\" alt=\"pic\" loading=\"lazy\" /></p>");
+        assert_eq!(html("![pic](doc/images/ko/01-start.png)"), "<p><img src=\"images/ko/01-start.png\" alt=\"pic\" loading=\"lazy\" /></p>");
     }
 
     #[test]

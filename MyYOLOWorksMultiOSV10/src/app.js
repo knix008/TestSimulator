@@ -10,7 +10,7 @@ import {
   ANIMATIONS, BACKEND_IDS, loadSettings, motionFactor, PANEL_MAX, PANEL_MIN, BOTTOM_MAX_SHARE, RECENT_DIRS_KEY, RECENT_KEY, STORAGE_KEY, storeSettings, VIEWS, ZOOM, zoomStep, defaultSettings,
 } from './domain/settings.js';
 import { switchFlag } from './flags.js';
-import { getLanguage, setLanguage, t } from './i18n.js';
+import { dateTimeText, getLanguage, later, setLanguage, t, timeText } from './i18n.js';
 import { animationIcon, icon } from './icons.js';
 import * as native from './platform/native.js';
 import { PopupHost } from './platform/popups.js';
@@ -112,9 +112,15 @@ function notify(kind, text) {
   noticeTimer = setTimeout(() => { state.notice = null; renderStatus(); }, kind === 'error' ? 12000 : 6000);
 }
 
+// `text` may be a function: the entry is then written again in the current language each time
+// the log is shown, so switching the language translates the lines already there.
 function log(text, kind = 'info') {
-  const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-  state.log.push({ time, text: String(text), kind });
+  const at = new Date();
+  state.log.push({
+    kind,
+    get time() { return timeText(at, true); },
+    get text() { return String(typeof text === 'function' ? text() : text); },
+  });
   if (state.log.length > 2000) state.log.splice(0, state.log.length - 2000);
   renderLog();
 }
@@ -133,7 +139,7 @@ function showError(titleKey, error, context = '') {
   log(`${t(titleKey)}: ${message}`, 'error');
   const info = state.info;
   return popups.open('error', {
-    title: t(titleKey), message, detail: detail ?? '', context, time: new Date().toLocaleString(),
+    title: t(titleKey), message, detail: detail ?? '', context, time: dateTimeText(new Date()),
     app: info ? `${info.name} ${info.version} (${info.web ? 'web' : `${info.os}/${info.arch}`}, ${info.commit})` : `MyYOLOWorks ${VERSION}`,
   });
 }
@@ -187,7 +193,7 @@ async function loadModel(ref, { quiet = false } = {}) {
     const bytes = await withProgress('progress.model', ref.name ?? '', () => modelBytes(ref));
     const t0 = performance.now();
     const model = await engine.load(bytes, { name: ref.name ?? 'model.onnx', backend: state.settings.backend });
-    log(t('log.model', { name: engine.name, task: t(`task.${model.task}`), ms: Math.round(performance.now() - t0), backend: t(`backend.${engine.backend}`) }), 'success');
+    log(later('log.model', { name: engine.name, task: () => t(`task.${model.task}`), ms: Math.round(performance.now() - t0), backend: ((b) => () => t(`backend.${b}`))(engine.backend) }), 'success');
     if (engine.fellBack) notify('info', t('notice.fellBack', { backend: t(`backend.${state.settings.backend}`) }));
     else if (!quiet) notify('success', t('notice.modelLoaded', { name: engine.name }));
     state.classFilter = null;
@@ -321,8 +327,8 @@ function setCurrent(current, { quiet = false } = {}) {
     if (state.history.length > 60) state.history.shift();
   }
   if (current && !current.video) log(current.result.task === 'classify'
-    ? t('log.classified', { name: current.name, top: current.result.top[0]?.name ?? '', score: (current.result.top[0]?.score ?? 0).toFixed(3), ms: current.timing.total.toFixed(1) })
-    : t('log.detected', { name: current.name, n: current.result.detections.length, ms: current.timing.total.toFixed(1) }));
+    ? later('log.classified', { name: current.name, top: current.result.top[0]?.name ?? '', score: (current.result.top[0]?.score ?? 0).toFixed(3), ms: current.timing.total.toFixed(1) })
+    : later('log.detected', { name: current.name, n: current.result.detections.length, ms: current.timing.total.toFixed(1) }));
   if (quiet) return;
   renderRight();
   if (state.settings.leftTab === 'classes') renderLeft();
@@ -404,7 +410,7 @@ async function envStep(action, step, extra = {}) {
         else await native.invoke('env_install', { step, op: pop, plan: installPlan(), ...extra });
       } finally { stop(); }
     }, { cancel: () => native.invoke('env_cancel', {}).catch(() => {}) });
-    log(t(action === 'remove' ? 'log.removed' : 'log.installed', { name: label }), 'success');
+    log(later(action === 'remove' ? 'log.removed' : 'log.installed', { name: label }), 'success');
     return true;
   } catch (error) {
     if (!/cancel/i.test(native.errorText(error))) showError(action === 'remove' ? 'error.remove' : 'error.install', error, label);
@@ -425,7 +431,7 @@ async function ensurePython() {
     if (choice === 'settings') { openSettings('packages'); return false; }
     if (choice !== 'install') return false;
   }
-  log(t('log.autoInstall'));
+  log(later('log.autoInstall'));
   return envStep('install', 'all');
 }
 
@@ -437,7 +443,7 @@ async function ensureWeights(id) {
   if (!m) { notify('error', t('error.unknownModel', { id })); return null; }
   try {
     const path = await withProgress('progress.download', m.label, (op) => native.invoke('model_download', { id: m.id, url: m.url, sha256: m.sha256, bytes: m.bytes, op }), { cancel: () => native.invoke('env_cancel', {}).catch(() => {}) });
-    log(t('log.downloaded', { name: m.label, size: formatBytes(m.bytes) }), 'success');
+    log(later('log.downloaded', { name: m.label, size: formatBytes(m.bytes) }), 'success');
     await refreshEnv();
     return path;
   } catch (error) {
@@ -455,7 +461,7 @@ async function installModel(id, { load = false } = {}) {
   if (!(await ensurePython())) return false;
   try {
     const result = await pythonJob({ kind: 'export', model: pt, format: 'onnx', imgsz: m.imgsz, simplify: true, into_models: true });
-    log(t('log.converted', { name: m.label }), 'success');
+    log(later('log.converted', { name: m.label }), 'success');
     await refreshEnv();
     if (load && result?.path) await loadModel({ kind: 'path', path: result.path, name: baseName(result.path), store: { source: 'installed', id, path: result.path } });
     return true;
@@ -468,7 +474,7 @@ async function installModel(id, { load = false } = {}) {
 async function removeModel(id) {
   try {
     await native.invoke('model_remove', { id });
-    log(t('log.removed', { name: modelById(id)?.label ?? id }));
+    log(later('log.removed', { name: modelById(id)?.label ?? id }));
   } catch (error) { showError('error.remove', error, id); }
   await refreshEnv();
 }
@@ -478,7 +484,7 @@ async function installDataset(id) {
   if (!d || d.bundled) return null;
   try {
     const dir = await withProgress('progress.download', id, (op) => native.invoke('dataset_download', { id, url: d.url, sha256: d.sha256, bytes: d.bytes, op }), { cancel: () => native.invoke('env_cancel', {}).catch(() => {}) });
-    log(t('log.downloaded', { name: id, size: formatBytes(d.bytes) }), 'success');
+    log(later('log.downloaded', { name: id, size: formatBytes(d.bytes) }), 'success');
     await refreshEnv();
     return dir;
   } catch (error) {
@@ -488,7 +494,7 @@ async function installDataset(id) {
 }
 
 async function removeDataset(id) {
-  try { await native.invoke('dataset_remove', { id }); log(t('log.removed', { name: id })); } catch (error) { showError('error.remove', error, id); }
+  try { await native.invoke('dataset_remove', { id }); log(later('log.removed', { name: id })); } catch (error) { showError('error.remove', error, id); }
   await refreshEnv();
 }
 
@@ -502,7 +508,7 @@ async function pythonJob(job, onEvent = (_event) => {}) {
   const id = `job-${newId()}`;
   state.job = { id, kind: job.kind };
   renderStatus();
-  log(t('log.jobStart', { kind: t(`job.${job.kind}`) }));
+  log(later('log.jobStart', { kind: () => t(`job.${job.kind}`) }));
   return new Promise((resolve, reject) => {
     let stop = null;
     const finish = () => { stop?.(); state.job = null; state.progressText = ''; renderStatus(); postEnv(); };
@@ -511,9 +517,9 @@ async function pythonJob(job, onEvent = (_event) => {}) {
       if (ev.type === 'log') { log(ev.text, ev.level ?? 'info'); return; }
       if (ev.type === 'progress') { state.progressText = ev.text ?? ''; renderStatus(); }
       if (ev.type === 'epoch') { state.progressText = t('train.epochDone', { n: ev.epoch, total: ev.epochs }); renderStatus(); }
-      if (ev.type === 'result') { finish(); log(t('log.jobDone', { kind: t(`job.${job.kind}`) }), 'success'); resolve(ev.result ?? {}); return; }
+      if (ev.type === 'result') { finish(); log(later('log.jobDone', { kind: () => t(`job.${job.kind}`) }), 'success'); resolve(ev.result ?? {}); return; }
       if (ev.type === 'error') { finish(); reject(Object.assign(new Error(ev.message ?? 'error'), { detail: ev.detail ?? '' })); return; }
-      if (ev.type === 'cancelled') { finish(); log(t('log.jobCancelled', { kind: t(`job.${job.kind}`) }), 'warn'); reject(Object.assign(new Error(t('log.jobCancelled', { kind: t(`job.${job.kind}`) })), { cancelled: true })); return; }
+      if (ev.type === 'cancelled') { finish(); log(later('log.jobCancelled', { kind: () => t(`job.${job.kind}`) }), 'warn'); reject(Object.assign(new Error(t('log.jobCancelled', { kind: t(`job.${job.kind}`) })), { cancelled: true })); return; }
       onEvent(ev);
     }).then((unlisten) => {
       stop = unlisten;
@@ -561,7 +567,7 @@ async function pickDataset() {
       ds = await fileListDataset(files);
     }
     state.userDatasets.set(ds.id, ds);
-    log(t('log.dataset', { name: ds.name, n: ds.files.length }));
+    log(later('log.dataset', { name: ds.name, n: ds.files.length }));
     return ds;
   } catch (error) {
     showError('error.dataset', error);
@@ -1244,7 +1250,7 @@ function renderStatus() {
   }
   items.push(`<span class="status-item" title="${escapeHtml(t('status.theme', { name: themeName(s.theme, getLanguage()) }))}">${icon('palette')}<span>${escapeHtml(themeName(s.theme, getLanguage()))}</span></span>`);
   items.push(`<span class="status-item" title="${escapeHtml(t('status.language'))}">${icon('globe')}<span>${escapeHtml(t('status.language'))}</span></span>`);
-  if (s.statusClock) items.push(`<span class="status-item clock" title="${escapeHtml(t('status.clock'))}">${icon('clock')}<span id="status-clock">${escapeHtml(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))}</span></span>`);
+  if (s.statusClock) items.push(`<span class="status-item clock" title="${escapeHtml(t('status.clock'))}">${icon('clock')}<span id="status-clock">${escapeHtml(timeText(new Date()))}</span></span>`);
   bar.innerHTML = items.join('');
 }
 
@@ -1345,7 +1351,7 @@ async function onStartAction(target) {
     case 'view': return showView(value);
     case 'command': return run(value);
     case 'demo': return startDemo(value);
-    case 'family': return openSettings('models', { family: value });
+    case 'family': updateSettings({ modelFilterFamily: value, modelFilterTask: 'all' }); return openSettings('models', { family: value });
     case 'open-recent': return openRecent(value);
     case 'remove-recent': state.recent = removeRecent(state.recent, value); storeRecent(globalThis.localStorage, state.recent); return renderStartPage();
     case 'clear-recent': state.recent = []; storeRecent(globalThis.localStorage, []); notify('success', t('notice.recentCleared')); return renderStartPage();
@@ -2023,7 +2029,7 @@ function bindEvents() {
 
   setInterval(() => {
     const clock = root.querySelector('#status-clock');
-    if (clock) clock.textContent = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    if (clock) clock.textContent = timeText(new Date());
   }, 15000);
 }
 
@@ -2129,6 +2135,8 @@ const appApi = {
   busy: setBusy,
   progressStatus,
   engine: () => engine,
+  /** The picture of the Picture view (other views start from it). */
+  currentPictureRef: () => state.views.image?.ref ?? null,
   ensureModel,
   loadModelPath,
   openModelFile,
@@ -2188,8 +2196,8 @@ async function start() {
   state.showStart = state.settings.showStartPage;
   applySettings({});
   await loadBackground();
-  log(t('log.start', { version: state.info?.version ?? VERSION, platform: desktop ? `${state.info?.os ?? ''} ${state.info?.arch ?? ''}` : 'web' }));
-  engineBackends().then((list) => { state.backends = list; log(t('log.backends', { list: list.map((b) => t(`backend.${b}`)).join(', ') })); renderLeft(); renderToolbarState(); }).catch(() => {});
+  log(later('log.start', { version: state.info?.version ?? VERSION, platform: desktop ? `${state.info?.os ?? ''} ${state.info?.arch ?? ''}` : 'web' }));
+  engineBackends().then((list) => { state.backends = list; log(later('log.backends', { list: () => list.map((b) => t(`backend.${b}`)).join(', ') })); renderLeft(); renderToolbarState(); }).catch(() => {});
   runtimeVersion().then((v) => { state.runtime = v; }).catch(() => {});
 
   if (desktop) {

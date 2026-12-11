@@ -28,7 +28,7 @@ export function loadRuntime() {
 
 export const runtimeVersion = async () => (await loadRuntime()).env.versions?.web ?? '';
 
-/** Which backends this browser can use (WebAssembly always). */
+/** The backends this browser can use, in BACKENDS order (WebAssembly always). */
 export async function availableBackends() {
   const out = { wasm: typeof WebAssembly === 'object', webgpu: false, webgl: false, webnn: false };
   try { out.webgpu = Boolean(await navigator.gpu?.requestAdapter?.()); } catch { /* none */ }
@@ -37,7 +37,7 @@ export async function availableBackends() {
     out.webgl = Boolean(c.getContext('webgl2'));
   } catch { /* none */ }
   out.webnn = Boolean(navigator.ml?.createContext);
-  return out;
+  return BACKENDS.filter((b) => out[b]);
 }
 
 // float16 tensors: the browser's Float16Array where it exists, otherwise bit conversion.
@@ -74,6 +74,16 @@ function fromHalf(values) {
 
 const now = () => (globalThis.performance?.now?.() ?? Date.now());
 
+// The runtime's WebAssembly instance is shared by every session: creating, running and releasing
+// sessions at the same time (a model switch during a run, the comparison view's two engines)
+// ends in "Session mismatch". Every call into the runtime waits its turn here.
+let turn = Promise.resolve();
+function exclusive(task) {
+  const run = turn.then(task, task);
+  turn = run.catch(() => {});
+  return run;
+}
+
 export class YoloEngine {
   constructor() {
     this.session = null;
@@ -95,41 +105,51 @@ export class YoloEngine {
     const info = readOnnxInfo(bytes);
     const model = describeModel(info, name);
     const ort = await loadRuntime();
-    await this.dispose();
-    const tryBackends = backend === 'wasm' ? ['wasm'] : [backend, 'wasm'];
-    let lastError = null;
-    for (const ep of tryBackends) {
-      try {
-        this.session = await ort.InferenceSession.create(bytes, { executionProviders: [ep], graphOptimizationLevel: 'all' });
-        this.backend = ep;
-        break;
-      } catch (error) {
-        lastError = error;
+    return exclusive(async () => {
+      await this.#release();
+      const tryBackends = backend === 'wasm' ? ['wasm'] : [backend, 'wasm'];
+      let lastError = null;
+      for (const ep of tryBackends) {
+        try {
+          this.session = await ort.InferenceSession.create(bytes, { executionProviders: [ep], graphOptimizationLevel: 'all', logSeverityLevel: 3 });
+          this.backend = ep;
+          break;
+        } catch (error) {
+          lastError = error;
+        }
       }
-    }
-    if (!this.session) throw lastError ?? new Error('the model could not be loaded');
-    this.fellBack = this.backend !== backend;
-    this.info = info;
-    this.model = model;
-    this.name = name;
-    this.bytes = bytes.length;
-    return model;
+      if (!this.session) throw lastError ?? new Error('the model could not be loaded');
+      this.fellBack = this.backend !== backend;
+      this.info = info;
+      this.model = model;
+      this.name = name;
+      this.bytes = bytes.length;
+      return model;
+    });
   }
 
-  async dispose() {
+  dispose() { return exclusive(() => this.#release()); }
+
+  async #release() {
     const s = this.session;
     this.session = null;
     if (s) await s.release?.().catch?.(() => {});
   }
 
   /** Runs the model on a prepared input (Float32 CHW); returns plain outputs in output order. */
-  async infer(input) {
+  async infer(input, model = this.model) {
     const ort = await loadRuntime();
-    const m = this.model;
-    const dims = [1, 3, m.imgsz[0], m.imgsz[1]];
-    const half = m.inputType === 'float16';
-    const tensor = new ort.Tensor(half ? 'float16' : 'float32', half ? toHalf(input) : input, dims);
-    const result = await this.session.run({ [m.inputName]: tensor });
+    const { result, m } = await exclusive(async () => {
+      if (!this.session) throw new Error('no model loaded');
+      const m = this.model;
+      // Another model was loaded while this input waited: it was prepared for the old one.
+      if (m !== model) return { result: null, m };
+      const dims = [1, 3, m.imgsz[0], m.imgsz[1]];
+      const half = m.inputType === 'float16';
+      const tensor = new ort.Tensor(half ? 'float16' : 'float32', half ? toHalf(input) : input, dims);
+      return { result: await this.session.run({ [m.inputName]: tensor }), m };
+    });
+    if (!result) return null;
     return m.outputNames.map((name) => {
       const t = result[name];
       const data = t.type === 'float16' ? fromHalf(t.data) : t.data instanceof Float32Array ? t.data : Float32Array.from(t.data);
@@ -144,14 +164,19 @@ export class YoloEngine {
    * @returns {{ result, geometry, timing: { pre, infer, post, total } }}
    */
   async predict(source, options = {}) {
-    if (!this.session) throw new Error('no model loaded');
-    const t0 = now();
-    const { data, geometry } = prepareInput(source, this.model);
-    const t1 = now();
-    const outputs = await this.infer(data);
-    const t2 = now();
-    const result = decode(outputs, this.model, geometry, options);
-    const t3 = now();
-    return { result, geometry, timing: { pre: t1 - t0, infer: t2 - t1, post: t3 - t2, total: t3 - t0 } };
+    for (let attempt = 0; ; attempt++) {
+      if (!this.session) throw new Error('no model loaded');
+      const model = this.model;
+      const t0 = now();
+      const { data, geometry } = prepareInput(source, model);
+      const t1 = now();
+      const outputs = await this.infer(data, model);
+      if (!outputs && attempt < 3) continue;
+      if (!outputs) throw new Error('the model changed during the run');
+      const t2 = now();
+      const result = decode(outputs, model, geometry, options);
+      const t3 = now();
+      return { result, geometry, timing: { pre: t1 - t0, infer: t2 - t1, post: t3 - t2, total: t3 - t0 } };
+    }
   }
 }

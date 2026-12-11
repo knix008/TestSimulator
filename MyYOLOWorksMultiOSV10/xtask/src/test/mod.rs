@@ -3,15 +3,14 @@
 //!   cargo xtask test                            all categories (the installer build excluded)
 //!   cargo xtask test --only js,rust             just those (comma separated)
 //!   cargo xtask test --skip desktop             everything except those
-//!   cargo xtask test --quick                    js · conformance · package · rust (no app window)
+//!   cargo xtask test --quick                    js · package · rust (no app window)
 //!   cargo xtask test --installer                also build the Windows installer and check it
 //!   cargo xtask test --only desktop --filter popup   only tests / cases whose "group name" matches (regex)
 //!
-//! Categories: js · conformance · package (the JavaScript tests of test/unit, test/conformance and
-//! test/static in a headless browser) · rust (cargo test: src-tauri and xtask) · db (real database
-//! servers, test/db.local.json) · web (the web build in a headless Edge / Chrome) · desktop and
-//! tutorial (the real app on Windows) · installer (opt-in). test-results/results.json and report.txt
-//! keep the run.
+//! Categories: js · package (the JavaScript tests of test/unit and test/static in a headless browser,
+//! where the YOLO engine runs the bundled ONNX models) · rust (cargo test: src-tauri and xtask) · web
+//! (the web build in a headless Edge / Chrome) · desktop and tutorial (the real app on Windows) ·
+//! installer (opt-in). test-results/results.json and report.txt keep the run.
 mod installer;
 
 use crate::report::{self, c, line, TestResult, Tint};
@@ -43,14 +42,12 @@ struct Category {
 
 fn categories() -> Vec<Category> {
     vec![
-        Category { id: "js", title: "JS unit tests", subtitle: "metamodel · model/view editing · toolbox · rendering · layout · file format · StarUML/Mermaid/PlantUML · code generation · reverse engineering · validation · documents · translations · icons", tint: c::cyan, run: |r, o| run_folder("unit", r, o), opt_in: false },
-        Category { id: "conformance", title: "Conformance", subtitle: "StarUML · Enterprise Architect · PlantUML: their diagrams and features one by one", tint: c::purple, run: |r, o| run_folder("conformance", r, o), opt_in: false },
-        Category { id: "package", title: "Packaging · icons · documents", subtitle: "3D icons · file types · installer languages · user data question · old installation removed · several copies · documents included", tint: c::magenta, run: run_package, opt_in: false },
-        Category { id: "rust", title: "Rust unit tests", subtitle: "src-tauri (file I/O and progress · fonts · window positions · several copies) and xtask (server, documents, report)", tint: c::orange, run: run_rust, opt_in: false },
-        Category { id: "db", title: "Database integration", subtitle: "real MariaDB/MySQL · SQL Server (test/db.local.json) · a temporary PostgreSQL server · save/read/list/delete projects", tint: c::green, run: run_db, opt_in: false },
+        Category { id: "js", title: "JS unit tests", subtitle: "letterbox · output layouts (classic, end-to-end, classify) · NMS · masks · keypoints · OBB · ONNX metadata · metrics (mAP, confusion) · tracking · datasets · catalog · the bundled models against Ultralytics · translations · icons", tint: c::cyan, run: |r, o| run_folder("unit", r, o), opt_in: false },
+        Category { id: "package", title: "Packaging · icons · documents", subtitle: "3D icon · installer languages · user data and packages question · old installation removed · several copies · documents included · ONNX Runtime files", tint: c::magenta, run: run_package, opt_in: false },
+        Category { id: "rust", title: "Rust unit tests", subtitle: "src-tauri (file I/O · downloads and checksums · Python environment plan · jobs · fonts · window positions · several copies) and xtask (server, documents, report)", tint: c::orange, run: run_rust, opt_in: false },
         Category { id: "web", title: "E2E · web", subtitle: "the web build driven in a headless Edge / Chrome (DevTools protocol)", tint: c::blue, run: run_web, opt_in: false },
-        Category { id: "desktop", title: "E2E · desktop", subtitle: "the real app: menus · toolbar · popups · diagrams · Model Explorer · files · printing · settings (DevTools protocol + Win32)", tint: c::yellow, run: run_desktop, opt_in: false },
-        Category { id: "tutorial", title: "Tutorial", subtitle: "every step of the tutorial in the real app (no errors)", tint: c::cyan, run: run_tutorial, opt_in: false },
+        Category { id: "desktop", title: "E2E · desktop", subtitle: "the real app: menus · toolbar · popups as windows · every view · side panels · files · printing · settings and packages (DevTools protocol + Win32)", tint: c::yellow, run: run_desktop, opt_in: false },
+        Category { id: "tutorial", title: "Tutorial", subtitle: "every screen of the user's guide and the tutorial, in the real app (no errors)", tint: c::cyan, run: run_tutorial, opt_in: false },
         Category { id: "installer", title: "Installer", subtitle: "cargo xtask build win → the NSIS installer checked · the installer hooks run against a fake installation", tint: c::orange, run: installer::run, opt_in: true },
     ]
 }
@@ -98,7 +95,7 @@ fn run_folder(folder: &str, report: Report, options: &Options) -> Result<()> {
 
 /// The static checks read the generated documents: make them when the Markdown is newer.
 fn run_package(report: Report, options: &Options) -> Result<()> {
-    let newest_md = ["UsersGuide.md", "UsersGuide.en.md", "docs/tutorial/README.md", "docs/tutorial/README.en.md", "src-tauri/Cargo.toml"].iter().filter_map(|f| root().join(f).metadata().and_then(|m| m.modified()).ok()).max();
+    let newest_md = ["doc/UsersGuide.md", "doc/UsersGuide.en.md", "doc/Tutorial.md", "doc/Tutorial.en.md", "src-tauri/Cargo.toml"].iter().filter_map(|f| root().join(f).metadata().and_then(|m| m.modified()).ok()).max();
     let oldest_html = ["UsersGuide.html", "UsersGuide.en.html", "Tutorial.html", "Tutorial.en.html"].iter().map(|f| root().join("docs").join(f).metadata().and_then(|m| m.modified()).ok()).min().flatten();
     if oldest_html.is_none() || newest_md > oldest_html {
         spin("making the document pages (cargo xtask docs)…");
@@ -235,34 +232,10 @@ fn run_rust(report: Report, _: &Options) -> Result<()> {
     Ok(())
 }
 
-/// Database servers for the "db" category: test/db.local.json, overridden by the environment.
-fn db_env() -> Vec<(String, String)> {
-    let mut env = Vec::new();
-    if let Ok(text) = std::fs::read_to_string(root().join("test").join("db.local.json")) {
-        if let Ok(local) = serde_json::from_str::<Value>(&text) {
-            for (key, var) in [("mysql", "MYYOLOWORKS_TEST_MYSQL_URL"), ("postgres", "MYYOLOWORKS_TEST_POSTGRES_URL"), ("mssql", "MYYOLOWORKS_TEST_MSSQL_URL")] {
-                if let Some(url) = local.get(key).and_then(Value::as_str) {
-                    env.push((var.to_string(), url.to_string()));
-                }
-            }
-        }
-    }
-    env
-}
-
-/// --nocapture: a test without its server prints "SKIP: …" and is listed as skipped.
-fn run_db(report: Report, _: &Options) -> Result<()> {
-    cargo_test(&["test", "--manifest-path", "src-tauri/Cargo.toml", "--test", "db_integration"], "db", &db_env(), true, &mut |mut r: TestResult| {
-        r.group = r.group.replace("db › ", "");
-        report(r)
-    })?;
-    Ok(())
-}
-
 fn run_web(report: Report, options: &Options) -> Result<()> {
     spin("web build (cargo xtask web → dist/)…");
     let start = Instant::now();
-    match web::build_quiet(false) {
+    match web::build_quiet(false, false) {
         Ok(_) => report(TestResult::pass("build", "web build (cargo xtask web → dist/)", start.elapsed().as_secs_f64() * 1000.0)),
         Err(e) => {
             report(TestResult::fail("build", "web build (cargo xtask web → dist/)", start.elapsed().as_secs_f64() * 1000.0, &format!("{e:#}")));
@@ -285,7 +258,7 @@ pub fn desktop_app(progress: &mut dyn FnMut(&str)) -> Result<PathBuf> {
     let target_dir = root().join("src-tauri").join("target").join("e2e");
     tasks::stop_copies_here(&target_dir);
     progress("web build for the app (dist/)…");
-    web::build_quiet(false)?;
+    web::build_quiet(false, true)?;
     let config = root().join("src-tauri").join("target").join("e2e-config.json");
     std::fs::create_dir_all(config.parent().unwrap())?;
     std::fs::write(&config, serde_json::json!({ "build": { "beforeBuildCommand": "" } }).to_string())?;
@@ -373,7 +346,7 @@ pub fn main(args: &[String]) -> Result<()> {
     let installer = args.iter().any(|a| a == "--installer");
     let mut selected: Vec<&str> = all.iter().filter(|c| !c.opt_in || installer).map(|c| c.id).collect();
     if args.iter().any(|a| a == "--quick") {
-        selected = vec!["js", "conformance", "package", "rust"];
+        selected = vec!["js", "package", "rust"];
     }
     if let Some(only) = list("only") {
         let unknown: Vec<&String> = only.iter().filter(|o| !all.iter().any(|c| c.id == o.as_str())).collect();

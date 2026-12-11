@@ -3,7 +3,7 @@
 // While the model works on one frame the video keeps playing; the next frame taken is the newest
 // one ("every frame" instead pauses the video for each frame, for exact results on slow machines).
 import { escapeHtml } from '../ui/dom.js';
-import { t } from '../i18n.js';
+import { later, t } from '../i18n.js';
 import { drawResult } from '../yolo/draw.js';
 import { LineCounter, Tracker, zoneCounts } from '../yolo/tracker.js';
 import { readBlob, refName } from '../yolo/source.js';
@@ -122,7 +122,7 @@ export class VideoView {
     this.name = refName(ref);
     this.resetRun();
     await this.video.play().catch(() => {});
-    this.app.log(t('log.video', { name: this.name }));
+    this.app.log(later('log.video', { name: this.name }));
     this.afterSource();
   }
 
@@ -140,7 +140,7 @@ export class VideoView {
     this.name = track?.label || t('video.camera');
     this.resetRun();
     await this.video.play().catch(() => {});
-    this.app.log(t('log.camera', { name: this.name }));
+    this.app.log(later('log.camera', { name: this.name }));
     this.afterSource();
   }
 
@@ -215,7 +215,7 @@ export class VideoView {
         this.tracker.o = { ...this.tracker.o, high: s.trackHigh, low: s.trackLow, buffer: s.trackBuffer };
         this.tracks = this.tracker.step(output.result.detections);
         if (this.counter) {
-          for (const ev of this.counter.step(this.tracks)) this.app.log(t('log.crossing', { id: ev.id, name: ev.name, dir: t(`video.${ev.dir}`) }));
+          for (const ev of this.counter.step(this.tracks)) this.app.log(later('log.crossing', { id: ev.id, name: ev.name, dir: () => t(`video.${ev.dir}`) }));
         }
       } else this.tracks = [];
       this.zoneNow = this.zone && output.result.detections ? zoneCounts(output.result.detections, this.zone) : null;
