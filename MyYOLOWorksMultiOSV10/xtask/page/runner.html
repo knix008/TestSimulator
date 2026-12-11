@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>MyYOLOWorks · xtask</title>
+    <!--
+      The page `cargo xtask` opens in a headless browser to run JavaScript jobs: the tests (unit,
+      conformance, static, web and desktop E2E, tutorial, installer hooks), the sample projects and the
+      tutorial capture. runner.html?job=<name>&… — see runner.js. The test modules import Node-style
+      names (node:test, node:fs …); this import map gives them xtask's own versions (xtask/page/node/),
+      which reach this computer through the xtask server. No Node.js is involved.
+    -->
+    <script type="importmap">
+      {
+        "imports": {
+          "node:test": "/__xtask/node/test.js",
+          "node:assert": "/__xtask/node/assert.js",
+          "node:assert/strict": "/__xtask/node/assert.js",
+          "node:fs": "/__xtask/node/fs.js",
+          "node:path": "/__xtask/node/path.js",
+          "node:url": "/__xtask/node/url.js",
+          "node:os": "/__xtask/node/os.js",
+          "node:child_process": "/__xtask/node/child_process.js",
+          "node:net": "/__xtask/node/net.js",
+          "node:zlib": "/__xtask/node/zlib.js",
+          "node:events": "/__xtask/node/events.js",
+          "node:buffer": "/__xtask/node/buffer.js",
+          "node:process": "/__xtask/node/process.js"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <pre id="log"></pre>
+    <script type="module">
+      const done = (error) => {
+        const request = new XMLHttpRequest();
+        request.open('POST', '/__host/event', false);
+        request.send(JSON.stringify({ type: 'done', error }));
+      };
+      try {
+        await import('/__xtask/node/process.js');
+        const { main } = await import('/__xtask/runner.js');
+        await main(new URLSearchParams(location.search));
+      } catch (error) {
+        const text = String(error?.stack ?? error);
+        document.querySelector('#log').textContent = text;
+        if (window.parent !== window) window.parent.postMessage({ kind: 'file-done', error: text }, '*');
+        else done(text);
+      }
+    </script>
+  </body>
+</html>

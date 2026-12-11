@@ -1,0 +1,7 @@
+path: signature # dataset root dir
+train: images/train # train images (relative to 'path') 143 images
+val: images/val # val images (relative to 'path') 35 images
+
+names:
+  0: signature
+

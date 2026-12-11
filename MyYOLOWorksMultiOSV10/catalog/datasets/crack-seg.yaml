@@ -1,0 +1,8 @@
+path: crack-seg # dataset root dir
+train: images/train # train images (relative to 'path') 3717 images
+val: images/val # val images (relative to 'path') 112 images
+test: images/test # test images (relative to 'path') 200 images
+
+names:
+  0: crack
+

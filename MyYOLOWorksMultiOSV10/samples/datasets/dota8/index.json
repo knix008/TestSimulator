@@ -1,0 +1,20 @@
+{
+"files": [
+"images/train/P0861__1024__0___1648.jpg",
+"images/train/P1053__1024__0___90.jpg",
+"images/train/P1142__1024__0___824.jpg",
+"images/train/P1161__1024__3296___1648.jpg",
+"images/val/P1470__1024__3296___1648.jpg",
+"images/val/P1571__1024__2976___0.jpg",
+"images/val/P1580__1024__824___824.jpg",
+"images/val/P1724__1024__0___824.jpg",
+"labels/train/P0861__1024__0___1648.txt",
+"labels/train/P1053__1024__0___90.txt",
+"labels/train/P1142__1024__0___824.txt",
+"labels/train/P1161__1024__3296___1648.txt",
+"labels/val/P1470__1024__3296___1648.txt",
+"labels/val/P1571__1024__2976___0.txt",
+"labels/val/P1580__1024__824___824.txt",
+"labels/val/P1724__1024__0___824.txt"
+]
+}

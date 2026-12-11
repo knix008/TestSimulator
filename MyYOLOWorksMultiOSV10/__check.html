@@ -1,0 +1,34 @@
+<!doctype html><meta charset="utf-8"><body><pre id="out">running</pre>
+<script type="module">
+import { YoloEngine } from './src/yolo/engine.js';
+import { iou, maskAreaInput } from './src/yolo/postprocess.js';
+const golden = await (await fetch('./test/fixtures/golden.json')).json();
+const lines = [];
+const img = async (n) => { const i = new Image(); i.src = `./samples/images/${n}`; await i.decode(); return i; };
+for (const key of Object.keys(golden)) {
+  const [m, n] = key.split('/');
+  const e = new YoloEngine();
+  const t0 = performance.now();
+  await e.load(await (await fetch(`./models/${m}.onnx`)).arrayBuffer(), { name: `${m}.onnx` });
+  const { result, timing } = await e.predict(await img(n), { conf: 0.25, iou: 0.7 });
+  const g = golden[key];
+  let s = `${key} task=${e.model.task} layout=${e.model.layout} ms=${timing.total.toFixed(0)} `;
+  if (result.top) s += `top5=${result.top.map(t=>t.cls+':'+t.score.toFixed(3)).join(',')} gold=${g.top5.map((c,i)=>c+':'+g.top5conf[i]).join(',')}`;
+  else {
+    s += `n=${result.detections.length} gold=${(g.cls||[]).length} `;
+    const gb = g.boxes ?? [];
+    s += result.detections.map((d, i) => {
+      const k = d.cls + ':' + d.score.toFixed(2);
+      if (g.obb) { const o=g.obb[i]; return k + ` obb=${[d.obb.cx,d.obb.cy,d.obb.w,d.obb.h,d.obb.angle].map(v=>v.toFixed(1))} g=${o} gc=${g.cls[i]}:${g.conf[i]}`; }
+      const best = Math.max(0, ...gb.map((b) => iou(b, d.box)));
+      let x = `${k} iou=${best.toFixed(3)}`;
+      if (d.mask) x += ` area=${maskAreaInput(d.mask)} g=${g.maskArea?.[i]}`;
+      if (d.keypoints && g.kpts) x += ` kp0=${d.keypoints[0].map(v=>v.toFixed(1))} g=${g.kpts[i][0]}`;
+      return x;
+    }).join(' | ');
+    s += ` || gold ${g.cls.map((c,i)=>c+':'+g.conf[i]).join(',')}`;
+  }
+  lines.push(s);
+}
+document.querySelector('#out').textContent = 'DONE\n' + lines.join('\n');
+</script>
