@@ -133,7 +133,7 @@ export default async function* reporter(source) {
   };
 
   const rule = '─'.repeat(2 + W.index + 2 + W.name + 1 + W.time);
-  yield `\n${paint('1;97;46', '  Image2Text tests  ')} ${dim(new Date().toLocaleString())}\n`;
+  yield `\n${paint('1;97;46', '  MyImage2Text tests  ')} ${dim(new Date().toLocaleString())}\n`;
   yield `${dim(rule)}\n`;
   yield `${dim(`   ${padStart('#', W.index)}  ${padEnd('Test', W.name)} ${padStart('Time', W.time)}`)}\n`;
 

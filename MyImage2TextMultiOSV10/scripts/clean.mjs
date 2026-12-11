@@ -29,7 +29,7 @@ export function cleanTargets(root = rootDir, { all = false } = {}) {
     ['.vite', 'Vite cache'],
   ];
   // Installers and the web zip that build:* copies to the project root, and stray logs (all git-ignored).
-  const rootFile = /^Image2Text-.*\.(exe|msi|dmg|deb|rpm|AppImage|zip)$|-linux-setup\.sh$|^image2text\.png$|\.log$/i;
+  const rootFile = /^MyImage2Text-.*\.(exe|msi|dmg|deb|rpm|AppImage|zip)$|-linux-setup\.sh$|^myimage2text\.png$|\.log$/i;
   for (const name of readdirSync(root)) {
     if (rootFile.test(name) && statSync(join(root, name)).isFile()) {
       targets.push([name, name.endsWith('.log') ? 'log file' : 'installer copied to the project root']);

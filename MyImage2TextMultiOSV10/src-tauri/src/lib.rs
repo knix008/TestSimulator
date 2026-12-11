@@ -270,16 +270,16 @@ fn install_language_candidates() -> Vec<PathBuf> {
     if let Some(home) = std::env::var_os("HOME") {
         paths.push(PathBuf::from(&home).join("Library/Application Support/com.image2text.desktop/install-language.txt"));
         paths.push(PathBuf::from(&home).join("Library/Application Support/com.image2text.app/install-language.txt"));
-        paths.push(PathBuf::from(home).join(".config/image2text/install-language"));
+        paths.push(PathBuf::from(home).join(".config/myimage2text/install-language"));
     }
     #[cfg(target_os = "linux")]
     {
-        paths.push(PathBuf::from("/etc/image2text/install-language"));
+        paths.push(PathBuf::from("/etc/myimage2text/install-language"));
         if let Some(home) = std::env::var_os("HOME") {
             let config = std::env::var_os("XDG_CONFIG_HOME")
                 .map(PathBuf::from)
                 .unwrap_or_else(|| PathBuf::from(&home).join(".config"));
-            paths.push(config.join("image2text/install-language"));
+            paths.push(config.join("myimage2text/install-language"));
         }
     }
     paths
@@ -398,5 +398,5 @@ pub fn run() {
             Ok(())
         })
         .run(tauri::generate_context!())
-        .expect("Image2Text를 실행하지 못했습니다.");
+        .expect("MyImage2Text를 실행하지 못했습니다.");
 }

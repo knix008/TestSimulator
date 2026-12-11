@@ -1,4 +1,4 @@
-/* Image2Text — workflow layout. :root is the midnight fallback; a theme overrides these tokens. */
+/* MyImage2Text — workflow layout. :root is the midnight fallback; a theme overrides these tokens. */
 
 :root {
   --bg: #12161c;

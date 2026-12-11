@@ -1,8 +1,8 @@
-// Builds Image2Text for one target. Every output goes to release/; only the one
+// Builds MyImage2Text for one target. Every output goes to release/; only the one
 // installer for this machine is copied to the project root.
 //
-//   node scripts/build.mjs web       → Image2Text-<version>-web.zip
-//   node scripts/build.mjs windows   → Image2Text-Setup-<version>.exe
+//   node scripts/build.mjs web       → MyImage2Text-<version>-web.zip
+//   node scripts/build.mjs windows   → MyImage2Text-Setup-<version>.exe
 //   node scripts/build.mjs linux     → deb, rpm, AppImage, and a setup script (root: deb or rpm)
 //   node scripts/build.mjs macos     → dmg with the app and the install command
 //
@@ -16,14 +16,14 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const { version } = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
-const product = 'Image2Text';
+const product = 'MyImage2Text';
 const host = { win32: 'windows', darwin: 'macos', linux: 'linux' }[process.platform];
 const bundles = {
   windows: ['nsis'],
   macos: ['app', 'dmg'],
   linux: ['deb', 'rpm', 'appimage'],
 };
-const ROOT_INSTALLER = /(-Setup-.*\.exe|-setup\.exe|\.msi|\.dmg|\.deb|\.rpm|\.AppImage|-linux-setup\.sh)$|^image2text\.png$/i;
+const ROOT_INSTALLER = /(-Setup-.*\.exe|-setup\.exe|\.msi|\.dmg|\.deb|\.rpm|\.AppImage|-linux-setup\.sh)$|^myimage2text\.png$/i;
 
 const requested = process.argv[2];
 if (!requested || !['web', 'windows', 'linux', 'macos'].includes(requested)) {
@@ -71,7 +71,7 @@ function buildDesktop(target) {
   if (icons.status !== 0) process.exit(icons.status ?? 1);
 
   if (process.platform === 'win32') {
-    const script = `Get-Process -Name 'image2text' -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith('${root.replace(/'/g, "''")}', 'OrdinalIgnoreCase') } | Stop-Process -Force`;
+    const script = `Get-Process -Name 'myimage2text' -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith('${root.replace(/'/g, "''")}', 'OrdinalIgnoreCase') } | Stop-Process -Force`;
     spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { stdio: 'ignore' });
   }
 
@@ -165,7 +165,7 @@ function copyLinuxSetup() {
   const scriptName = `${product}-${version}-linux-setup.sh`;
   const icon = path.join(root, 'src-tauri', 'icons', '128x128@2x.png');
   fs.copyFileSync(path.join(root, 'src-tauri', 'linux', 'install-choices.sh'), path.join(release, scriptName));
-  if (fs.existsSync(icon)) fs.copyFileSync(icon, path.join(release, 'image2text.png'));
+  if (fs.existsSync(icon)) fs.copyFileSync(icon, path.join(release, 'myimage2text.png'));
   console.log(`AppImage 설치 스크립트: release/${scriptName}`);
 }
 
@@ -173,9 +173,9 @@ function wrapMacInstaller() {
   const bundle = path.join(bundleRoot(), 'macos');
   const app = path.join(bundle, `${product}.app`);
   if (!fs.existsSync(app)) return;
-  const stage = fs.mkdtempSync(path.join(os.tmpdir(), 'image2text-dmg-'));
+  const stage = fs.mkdtempSync(path.join(os.tmpdir(), 'myimage2text-dmg-'));
   fs.cpSync(app, path.join(stage, `${product}.app`), { recursive: true });
-  const command = path.join(stage, 'Install Image2Text.command');
+  const command = path.join(stage, 'Install MyImage2Text.command');
   fs.copyFileSync(path.join(root, 'src-tauri', 'macos', 'install.sh'), command);
   fs.chmodSync(command, 0o755);
   const dmg = path.join(bundle, `${product}_${version}_universal.dmg`);

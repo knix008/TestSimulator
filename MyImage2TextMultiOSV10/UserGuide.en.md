@@ -1,6 +1,6 @@
-# Image2Text User Guide
+# MyImage2Text User Guide
 
-Image2Text redraws pictures in text. Add an image and it makes text art in many styles at once (Detailed, Letters,
+MyImage2Text redraws pictures in text. Add an image and it makes text art in many styles at once (Detailed, Letters,
 Symbols, Blocks, Braille and more), each with the source's aspect ratio. Pick one and save it as text, HTML or a
 picture (PNG, JPEG, WebP, BMP, TIFF, SVG), or print it straight away. It runs as a desktop program on Windows, macOS
 and Linux, and in a web browser.

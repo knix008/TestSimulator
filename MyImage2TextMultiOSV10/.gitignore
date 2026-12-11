@@ -22,7 +22,7 @@ src-tauri/gen/
 /*.rpm
 /*.AppImage
 /*-linux-setup.sh
-/image2text.png
+/myimage2text.png
 
 # 이전 WinForms 빌드 결과
 bin/

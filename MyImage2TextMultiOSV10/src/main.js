@@ -2508,7 +2508,7 @@ function buildSummary() {
 
 async function copyAbout() {
   const text = [
-    'Image2Text',
+    'MyImage2Text',
     `${t('aboutVersion')}: 2.0.0`,
     `${t('aboutAuthor')}: ${els.aboutAuthor.textContent}`,
     `${t('aboutLicense')}: MIT`,

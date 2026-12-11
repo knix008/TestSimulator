@@ -14,7 +14,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const outDir = join(root, 'public', 'examples');
 const force = process.argv.includes('--force');
 const API = 'https://commons.wikimedia.org/w/api.php';
-const AGENT = 'Image2Text-examples/1.0 (desktop app build script)';
+const AGENT = 'MyImage2Text-examples/1.0 (desktop app build script)';
 const WIDTH = 960;
 
 export const WORKS = [

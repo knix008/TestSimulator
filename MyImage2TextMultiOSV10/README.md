@@ -1,4 +1,4 @@
-# Image2Text
+# MyImage2Text
 
 이미지를 텍스트 아트로 바꾸는 데스크톱 프로그램입니다. 화면은 JavaScript로 만들고, 창과 저장 대화상자는 [Tauri 2](https://v2.tauri.app/)가 담당합니다. Windows, macOS, Linux에서 같은 화면으로 동작합니다.
 
@@ -73,10 +73,10 @@ npm run build:macos
 
 결과물은 모두 `release/`에 모입니다. 프로젝트 루트에는 설치 파일 하나만 복사됩니다. Windows는 `.exe`, macOS는 `.dmg`, Linux는 이 컴퓨터의 배포판에 맞는 `.deb` 또는 `.rpm`입니다. 루트에 있던 이전 설치 파일은 지워집니다. 웹 빌드는 루트에 `.zip` 하나를 둡니다.
 
-- **Web** — `dist/`를 `Image2Text-2.0.0-web.zip`으로 묶습니다. 브라우저에서 열고, 언어는 화면의 언어 버튼으로 바꿉니다.
+- **Web** — `dist/`를 `MyImage2Text-2.0.0-web.zip`으로 묶습니다. 브라우저에서 열고, 언어는 화면의 언어 버튼으로 바꿉니다.
 - **Windows** — NSIS 설치 파일입니다. 처음에 한국어와 English 중에서 설치 언어를 고르고, 다음 화면에서 바탕화면 바로가기와 시작 메뉴 바로가기를 각각 만들지를 고릅니다.
-- **Linux** — deb, rpm, AppImage입니다. deb와 rpm은 설치 중에 같은 언어와 바로가기를 묻습니다. AppImage는 같은 폴더의 `Image2Text-2.0.0-linux-setup.sh`로 설치합니다.
-- **macOS** — 앱과 `Install Image2Text.command`가 들어 있는 DMG입니다. 설치 언어, 바탕화면 별칭, Dock 바로가기를 고릅니다. macOS의 시작 메뉴 항목은 Dock입니다.
+- **Linux** — deb, rpm, AppImage입니다. deb와 rpm은 설치 중에 같은 언어와 바로가기를 묻습니다. AppImage는 같은 폴더의 `MyImage2Text-2.0.0-linux-setup.sh`로 설치합니다.
+- **macOS** — 앱과 `Install MyImage2Text.command`가 들어 있는 DMG입니다. 설치 언어, 바탕화면 별칭, Dock 바로가기를 고릅니다. macOS의 시작 메뉴 항목은 Dock입니다.
 
 설치 파일, 실행 중인 프로그램, 바로가기는 모두 `public/icon.svg`와 같은 아이콘을 씁니다. 아이콘만 다시 만들려면 `npm run build:icons`를 실행합니다.
 
@@ -86,7 +86,7 @@ npm run build:macos
 
 ```
 ┌──────────────────────────────────────────────────────────┐
-│ [icon] Image2Text  2.0.0                          — □ ✕ │
+│ [icon] MyImage2Text  2.0.0                          — □ ✕ │
 │ 시작 파일 인쇄 │ 편집 복사 텍스트 HTML 내보내기 테마 언어 설정 설명서 정보 │
 ├────────────────┬─────────────────────────────────────────┤
 │ 1 이미지        │ 3 고른 결과                              │

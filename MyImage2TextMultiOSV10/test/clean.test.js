@@ -16,14 +16,14 @@ test('clean and clean:all are npm scripts', () => {
 });
 
 test('clean removes build output but never sources, examples or guide pictures', () => {
-  const temp = mkdtempSync(path.join(os.tmpdir(), 'image2text-clean-'));
+  const temp = mkdtempSync(path.join(os.tmpdir(), 'myimage2text-clean-'));
   try {
-    for (const name of ['Image2Text-Setup-2.0.0.exe', 'Image2Text-2.0.0-web.zip', 'debug.log', 'README.md', 'package.json']) {
+    for (const name of ['MyImage2Text-Setup-2.0.0.exe', 'MyImage2Text-2.0.0-web.zip', 'debug.log', 'README.md', 'package.json']) {
       writeFileSync(path.join(temp, name), 'x');
     }
     const plain = cleanTargets(temp).map(([rel]) => rel);
     for (const expected of ['dist', 'src/generated', 'src-tauri/target', 'src-tauri/gen', 'release', 'node_modules/.vite',
-      'Image2Text-Setup-2.0.0.exe', 'Image2Text-2.0.0-web.zip', 'debug.log']) {
+      'MyImage2Text-Setup-2.0.0.exe', 'MyImage2Text-2.0.0-web.zip', 'debug.log']) {
       assert.ok(plain.includes(expected), expected);
     }
     for (const kept of ['node_modules', 'README.md', 'package.json', 'src', 'public', 'public/examples', 'doc', 'doc/images']) {
@@ -43,7 +43,7 @@ test('every clean target is git-ignored', () => {
 });
 
 test('a dry run lists targets and deletes nothing', () => {
-  const temp = mkdtempSync(path.join(os.tmpdir(), 'image2text-clean-'));
+  const temp = mkdtempSync(path.join(os.tmpdir(), 'myimage2text-clean-'));
   try {
     mkdirSync(path.join(temp, 'scripts'));
     mkdirSync(path.join(temp, 'dist'));

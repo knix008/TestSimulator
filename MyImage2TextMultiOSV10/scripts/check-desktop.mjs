@@ -15,7 +15,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const exe = process.argv[2] || process.env.IMAGE2TEXT_E2E_EXE || join(root, 'src-tauri', 'target', 'e2e', 'debug', process.platform === 'win32' ? 'image2text.exe' : 'image2text');
+const exe = process.argv[2] || process.env.MYIMAGE2TEXT_E2E_EXE || join(root, 'src-tauri', 'target', 'e2e', 'debug', process.platform === 'win32' ? 'myimage2text.exe' : 'myimage2text');
 const port = 9000 + Math.floor(Math.random() * 400);
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 const lang = process.env.CHECK_LANG === 'en' ? 'en' : 'ko';
@@ -95,7 +95,7 @@ async function checkPopup(page, kind) {
 
 async function main() {
   if (!existsSync(exe)) throw new Error(`no app at ${exe} (build it first)`);
-  const profile = mkdtempSync(join(os.tmpdir(), 'image2text-desktop-'));
+  const profile = mkdtempSync(join(os.tmpdir(), 'myimage2text-desktop-'));
   const pdfPath = join(profile, 'print-check.pdf');
   const app = spawn(exe, [], {
     env: { ...process.env, WEBVIEW2_USER_DATA_FOLDER: profile, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}` },
@@ -217,7 +217,7 @@ async function main() {
       const bodies = [...document.querySelectorAll('#print-stage .doc-body')];
       return { pages: bodies.length, over: bodies.filter((b) => b.scrollHeight - b.clientHeight > 2).length, subject: document.querySelector('#print-subject').textContent };
     })()`);
-    if (docState.over || !/^Image2Text /.test(docState.subject)) throw new Error(`guide print window: ${JSON.stringify(docState)}`);
+    if (docState.over || !/^MyImage2Text /.test(docState.subject)) throw new Error(`guide print window: ${JSON.stringify(docState)}`);
     await docPrint.shot('guide-print');
     const docPdf = join(profile, 'guide-check.pdf');
     await docPrint.ev(`(async () => {

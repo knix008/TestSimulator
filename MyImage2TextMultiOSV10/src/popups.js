@@ -19,7 +19,7 @@ export const POPUP_SIZES = {
   guide: [1040, 720],
 };
 
-export const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('image2text') : null;
+export const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('myimage2text') : null;
 
 export const usesPopupWindows = () => isTauri() && !POPUP;
 
@@ -48,7 +48,7 @@ export async function openPopup(kind, payload = {}) {
   const css = getComputedStyle(document.documentElement);
   const win = new WebviewWindow(label, {
     url: `index.html?popup=${kind}`,
-    title: 'Image2Text',
+    title: 'MyImage2Text',
     width,
     height,
     resizable: false,

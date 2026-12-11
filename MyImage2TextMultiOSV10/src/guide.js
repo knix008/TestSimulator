@@ -50,7 +50,7 @@ export function guideDocument(language) {
   const lang = language === 'en' ? 'en' : 'ko';
   const { html, headings } = renderMarkdown(lang === 'en' ? guideEn : guideKo, { resolveImage });
   const source = lang === 'en' ? guideEn : guideKo;
-  const title = source.match(/^#\s+(.+)$/m)?.[1].trim() ?? 'Image2Text';
+  const title = source.match(/^#\s+(.+)$/m)?.[1].trim() ?? 'MyImage2Text';
   return { html, title, lang };
 }
 

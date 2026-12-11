@@ -45,7 +45,7 @@ if (!browser) {
 }
 
 const port = 9400 + Math.floor(Math.random() * 400);
-const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'image2text-icons-'));
+const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'myimage2text-icons-'));
 const child = spawn(browser, [
   '--headless=new',
   `--remote-debugging-port=${port}`,
@@ -150,7 +150,7 @@ try {
       context.fillStyle = '#ecfeff';
       context.textAlign = 'center';
       context.font = 'bold 16px Segoe UI, sans-serif';
-      context.fillText('Image2Text', 82, 190);
+      context.fillText('MyImage2Text', 82, 190);
       context.font = '12px Segoe UI, sans-serif';
       context.fillStyle = 'rgba(236,254,255,0.82)';
       context.fillText('SHKWON', 82, 276);

@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="1024" height="1024">
-  <!-- Image2Text — thick 3D squircle, lit from the top-left, same construction
+  <!-- MyImage2Text — thick 3D squircle, lit from the top-left, same construction
        as the other MultiOS app icons. A photo card and a text card sit in the well. -->
   <defs>
     <linearGradient id="face" x1="0.08" y1="0" x2="0.95" y2="1">

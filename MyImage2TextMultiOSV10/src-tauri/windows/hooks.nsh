@@ -1,4 +1,4 @@
-﻿; Image2Text installer hooks.
+﻿; MyImage2Text installer hooks.
 ; Language selection is Tauri's displayLanguageSelector (English / Korean).
 ; This page lets the user choose the Desktop and Start Menu shortcuts.
 ; The hooks file is included before the standard pages, so this page is the
