@@ -390,12 +390,24 @@ const RECENT_DIR_ICONS = Object.fromEntries(Array.from({ length: 10 }, (_, i) =>
 const paths = { ...base, ...VNC_ICONS, ...RECENT_DIR_ICONS };
 
 export const ICON_NAMES = Object.keys(paths);
-export const hasIcon = (name) => Object.hasOwn(paths, name);
+/**
+ * A badge with a short number or text (`n:25%`, `n:30s`): the items of a list of numbers (zoom steps, times)
+ * get one icon each, so no two items of a list look the same.
+ */
+const BADGE = /^n:([0-9A-Za-z%.]{1,4})$/;
+export const badgeIcon = (text) => `n:${text}`;
+export const hasIcon = (name) => Object.hasOwn(paths, name) || BADGE.test(name ?? '');
 
 /** The icon's first shape carries a light wash of its colour when it encloses something. */
 const hasWash = (body) => /^<(rect|circle|ellipse)\b(?![^>]*\bfill=)/.test(body) || /^<path d="[^"]*[zZ]\s*"(?![^>]*\bfill=)[^>]*\/>/.test(body);
 
 export function icon(name, className = 'icon') {
+  const badge = BADGE.exec(name ?? '');
+  if (badge) {
+    const text = badge[1];
+    const size = text.length <= 2 ? 9.5 : text.length === 3 ? 8 : 6.6;
+    return `<svg class="${className}" data-icon="${name}" data-tone="${toneOf('badge')}" data-wash="" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="4"/><text x="12" y="${(12 + size * 0.36).toFixed(1)}" font-size="${size}" text-anchor="middle" fill="currentColor" stroke="none" font-family="sans-serif" font-weight="700">${text}</text></svg>`;
+  }
   const known = Object.hasOwn(paths, name) ? name : 'dot';
   const body = paths[known];
   return `<svg class="${className}" data-icon="${known}" data-tone="${toneOf(known)}"${hasWash(body) ? ' data-wash=""' : ''} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;

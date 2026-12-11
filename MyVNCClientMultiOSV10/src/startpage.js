@@ -80,17 +80,18 @@ function transitionBody(settings) {
 }
 
 /** One slider row: icon, name, the slider and its value, the names of all rows the same width. */
-const slider = (glyph, label, tip, attr, { min, max, step, value }) => `<label class="start-field start-range wide" title="${h(tip)}">${icon(glyph)}<span>${h(label)}</span><input type="range" min="${min}" max="${max}" step="${step}" value="${value}" ${attr} aria-label="${h(label)}" /><output>${value}%</output></label>`;
-
 function backgroundBody(settings) {
   const interval = (n) => (n ? (n < 60 ? t('start.everySeconds', { n }) : t('start.everyMinutes', { n: n / 60 })) : t('start.never'));
   return `<div class="anim-chips bg-grid" role="radiogroup">${ANIMATIONS.map((kind) => `<button class="anim-chip bg-tile ${settings.animation === kind && settings.backgroundKind === 'animated' ? 'active on' : ''}" data-start="animation" data-value="${kind}" role="radio" aria-checked="${settings.animation === kind}" title="${h(t(`animation.${kind}`))}">${icon(animationIcon(kind))}<span>${h(t(`animation.${kind}`))}</span></button>`).join('')}</div>
     <div class="start-controls">
-      <button class="start-btn" data-start="shuffle" title="${h(t('action.shuffleBackground'))}">${icon('dice')}<span>${h(t('action.shuffleBackground'))}</span></button>
-      <label class="start-check" title="${h(t('pref.animationRandom'))}"><input type="checkbox" data-start-random ${settings.animationRandom ? 'checked' : ''} /><span>${h(t('pref.animationRandom'))}</span></label>
-      <label class="start-field" title="${h(t('pref.animationInterval'))}">${icon('clock')}<span>${h(t('pref.animationInterval'))}</span><select data-icon="clock" data-start-interval aria-label="${h(t('pref.animationInterval'))}" ${settings.animationRandom ? '' : 'disabled'}>${ANIMATION_INTERVALS.map((n) => `<option value="${n}" ${settings.animationInterval === n ? 'selected' : ''}>${h(interval(n))}</option>`).join('')}</select></label>
-      ${slider('speed', t('pref.motionSpeed'), t('pref.motionSpeed'), 'data-start-speed', { min: MOTION_SPEED.min, max: MOTION_SPEED.max, step: 1, value: settings.motionSpeed })}
-      ${slider('opacity', t('start.bgOpacity'), t('start.bgOpacityTip'), 'data-start-opacity', { min: 0, max: 60, step: 2, value: settings.backgroundOpacity })}
+      <div class="start-bg-row">
+        <button class="start-btn" data-start="shuffle" title="${h(t('action.shuffleBackground'))}">${icon('dice')}<span>${h(t('action.shuffleBackground'))}</span></button>
+        <button class="start-btn ${settings.backgroundKind === 'image' ? 'active' : ''}" data-start="background-image" title="${h(t('tip.backgroundImage'))}">${icon('imageBg')}<span>${h(t('action.backgroundImage'))}</span></button>
+        <label class="start-speed" title="${h(t('pref.motionSpeed'))}"><span class="start-bg-name">${icon('speed')}<span>${h(t('pref.motionSpeed'))}</span></span><input type="range" min="${MOTION_SPEED.min}" max="${MOTION_SPEED.max}" step="1" value="${settings.motionSpeed}" data-start-speed aria-label="${h(t('pref.motionSpeed'))}" title="${h(t('pref.motionSpeed'))}" /><output>${settings.motionSpeed}%</output></label>
+        <label class="start-speed" title="${h(t('start.bgTransparencyTip'))}"><span class="start-bg-name" title="${h(t('start.bgTransparencyTip'))}">${icon('opacity')}<span>${h(t('start.bgTransparency'))}</span></span><input type="range" min="0" max="90" step="5" value="${100 - settings.startBgOpacity}" data-start-bg-clear aria-label="${h(t('start.bgTransparency'))}" title="${h(t('start.bgTransparencyTip'))}" /><output>${100 - settings.startBgOpacity}%</output></label>
+        <label class="start-check" title="${h(t('tip.bgRandom'))}"><input type="checkbox" data-start-random ${settings.animationRandom ? 'checked' : ''} /><span>${h(t('start.bgRandom'))}</span></label>
+        <label class="start-interval" title="${h(t('tip.bgInterval'))}">${icon('clock')}<span>${h(t('start.bgInterval'))}</span><select data-icon="clock" data-start-interval aria-label="${h(t('start.bgInterval'))}">${ANIMATION_INTERVALS.map((n) => `<option value="${n}" ${settings.animationInterval === n ? 'selected' : ''}>${h(interval(n))}</option>`).join('')}</select></label>
+      </div>
     </div>`;
 }
 

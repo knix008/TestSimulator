@@ -7,7 +7,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { attach } from './cdp.mjs';
+import { attach, attachWindow } from './cdp.mjs';
 import { alignmentProblems } from './align.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -62,6 +62,18 @@ async function popupShot(lang, name, command, prepare) {
   await sleep(400);
   await shot(lang, name);
   await closePopups();
+}
+/** A window of its own (about, the preferences): its page, drawn and shown, is the picture. */
+async function windowShot(lang, name, command) {
+  await run(command);
+  const win = await attachWindow(debugPort, command);
+  await sleep(900);
+  mkdirSync(join(root, 'doc', 'images', lang), { recursive: true });
+  writeFileSync(join(root, 'doc', 'images', lang, `${name}.png`), await win.screenshot());
+  console.log(`  doc/images/${lang}/${name}.png`);
+  await win.eval(() => { document.querySelector('[data-win="close"]')?.click(); return true; }).catch(() => {});
+  win.close();
+  await sleep(400);
 }
 const sessions = () => page.eval(() => globalThis.__myvnc.state.sessions.map((x) => ({ id: x.id, status: x.status })));
 async function settle(id, password) {
@@ -169,10 +181,10 @@ try {
     await popupShot(lang, 'clipboard', 'clipboard');
     await popupShot(lang, 'session-options', 'sessionOptions');
     await popupShot(lang, 'session-info', 'sessionInfo');
-    await popupShot(lang, 'preferences', 'preferences');
+    await windowShot(lang, 'preferences', 'preferences');
     await popupShot(lang, 'listen', 'listen');
     await popupShot(lang, 'known-servers', 'knownServers');
-    await popupShot(lang, 'about', 'about');
+    await windowShot(lang, 'about', 'about');
 
     // The session menu (F8) and the full-screen bar.
     await page.eval(() => document.querySelector('.session-tab .icon-button[data-tab-menu], .session-tab [data-session-action="menu"]')?.click());

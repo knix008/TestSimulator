@@ -238,10 +238,13 @@ fn main() {
             std::process::exit(1);
         }
     }
-    // Runs until stopped from the admin console ("stop" ends the process) or killed.
+    // Runs until stopped from the admin console ("stop" ends the process) or killed. A restart stops
+    // the server for a moment too: only a server that stays stopped ends the process.
+    let mut stopped_for = 0;
     loop {
         std::thread::sleep(Duration::from_millis(500));
-        if !server.is_running() {
+        stopped_for = if server.is_running() { 0 } else { stopped_for + 1 };
+        if stopped_for >= 3 {
             println!("Stopped.");
             break;
         }

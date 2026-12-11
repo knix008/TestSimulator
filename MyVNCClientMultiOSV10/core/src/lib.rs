@@ -10,6 +10,7 @@
 //! - the address book with connection files, the known servers, listening mode, repeaters.
 
 pub mod addressbook;
+pub mod autoquality;
 pub mod decode;
 pub mod files;
 pub mod framebuffer;

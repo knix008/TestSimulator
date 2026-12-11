@@ -29,6 +29,10 @@ body { font-size: var(--font-size); }
 .popup.prefs .pref-body { padding: 10px 2px 0; }
 .popup.prefs .popup-body { display: flex; flex-direction: column; padding-top: 0; }
 .popup.prefs .tabs { margin: 0 -16px; }
+/* the preferences as a window of its own (ui/prefswin.js): the title row on top, the fields scroll inside */
+html.helpwin-preferences .popup.prefs { height: 100vh; }
+html.helpwin-preferences .popup.prefs .popup-body { flex: 1; min-height: 0; }
+html.helpwin-preferences .popup.prefs .pref-body { flex: 1; min-height: 0; overflow: auto; }
 .theme-list.four { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px 6px; }
 .theme-row { display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 6px; border: 1px solid transparent; border-radius: 6px; background: none; cursor: pointer; color: var(--text); font: inherit; font-size: 0.9em; min-width: 0; }
 .theme-row .theme-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
@@ -270,7 +274,6 @@ kbd { display: inline-block; padding: 1px 7px; border: 1px solid var(--border); 
 .recent-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .recent-card b, .recent-card small { padding: 0 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .recent-card small { color: var(--muted); font-size: 0.8em; }
-#app.has-sessions .app-bg { display: none; }
 
 /* ───────── right: details */
 #right-panel { display: flex; flex-direction: column; overflow: hidden; }
@@ -385,10 +388,16 @@ kbd { display: inline-block; padding: 1px 7px; border: 1px solid var(--border); 
 .start-link .run-dot { justify-self: center; }
 .start-link:has(.run-dot) { grid-template-columns: 10px 20px 1fr auto; }
 .start-tile:disabled { opacity: 0.45; cursor: default; }
-.split-button .split-arrow { padding: 0; display: inline-grid; place-items: center; }
 #right-panel .row.stack { display: flex; flex-direction: column; align-items: stretch; gap: 3px; }
 #right-panel .row.stack .row-control { width: 100%; }
 #right-panel .about-table.details dd:has(.badge) { white-space: normal; text-overflow: clip; }
 .clip-head { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
 .clip-head .section-title { flex: 1; min-width: 0; margin: 0; }
 .clip-head .button { height: 28px; flex: none; min-width: 210px; justify-content: center; }
+
+/* ───────── one height for the side panels' title rows and the center's top row (session tabs or page title) */
+:root { --panel-head-h: 43px; }
+#left-panel .panel-header, #right-panel .panel-header { height: var(--panel-head-h); min-height: var(--panel-head-h); box-sizing: border-box; padding-top: 0; padding-bottom: 0; }
+.session-tabs { height: var(--panel-head-h); box-sizing: border-box; }
+.session-tab { height: calc(var(--panel-head-h) - 6px); }
+.session-tab.active { height: calc(var(--panel-head-h) - 5px); }

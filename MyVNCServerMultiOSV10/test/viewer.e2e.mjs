@@ -74,9 +74,9 @@ function session({ encodings, password = env.MYVNC_PASSWORD, answer, options = {
   });
 }
 
-const ENC = { raw: 0, copyRect: 1, rre: 2, hextile: 5, zlib: 6, tight: 7, trle: 15, zrle: 16, cursor: -239, desktopSize: -223, lastRect: -224, extClipboard: 0xc0a1e5ce | 0 };
+const ENC = { raw: 0, copyRect: 1, rre: 2, corre: 4, hextile: 5, zlib: 6, tight: 7, trle: 15, zrle: 16, cursor: -239, desktopSize: -223, lastRect: -224, extClipboard: 0xc0a1e5ce | 0 };
 const cases = [
-  ['Raw', [ENC.raw]], ['RRE', [ENC.rre]], ['Hextile', [ENC.hextile]], ['Zlib', [ENC.zlib]], ['ZRLE', [ENC.zrle]], ['TRLE', [ENC.trle]],
+  ['Raw', [ENC.raw]], ['RRE', [ENC.rre]], ['CoRRE', [ENC.corre]], ['Hextile', [ENC.hextile]], ['Zlib', [ENC.zlib]], ['ZRLE', [ENC.zrle]], ['TRLE', [ENC.trle]],
   ['Tight (lossless)', [ENC.tight, ENC.lastRect]], ['Tight at compression level 9', [ENC.tight, -256 + 9]], ['CopyRect over ZRLE', [ENC.copyRect, ENC.zrle]],
 ];
 for (const [name, encodings] of cases) {

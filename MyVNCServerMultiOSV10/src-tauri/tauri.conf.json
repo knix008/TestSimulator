@@ -41,7 +41,8 @@
         "installerIcon": "icons/icon.ico",
         "headerImage": "windows/installerHeader.bmp",
         "sidebarImage": "windows/installerSidebar.bmp",
-        "startMenuFolder": "MyVNCServer"
+        "startMenuFolder": "MyVNCServer",
+        "installerHooks": "windows/hooks.nsh"
       }
     },
     "macOS": {

@@ -12,5 +12,8 @@ fn main() {
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
     println!("cargo:rustc-env=BUILD_COMMIT={commit}");
     println!("cargo:rustc-env=BUILD_UNIX_TIME={now}");
+    // The pages are built into the program: new pages in dist/ (cargo xtask web, run.cmd, build.cmd)
+    // must rebuild it, or a run would show the pages of the last compile.
+    println!("cargo:rerun-if-changed=../dist");
     tauri_build::build()
 }

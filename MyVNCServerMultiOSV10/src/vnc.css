@@ -29,6 +29,10 @@ body { font-size: var(--font-size); }
 .popup.prefs .pref-body { padding: 10px 2px 0; }
 .popup.prefs .popup-body { display: flex; flex-direction: column; padding-top: 0; }
 .popup.prefs .tabs { margin: 0 -16px; }
+/* the preferences as a window of its own (ui/prefswin.js): the title row on top, the fields scroll inside */
+html.helpwin-preferences .popup.prefs { height: 100vh; }
+html.helpwin-preferences .popup.prefs .popup-body { flex: 1; min-height: 0; }
+html.helpwin-preferences .popup.prefs .pref-body { flex: 1; min-height: 0; overflow: auto; }
 .theme-list.four { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px 6px; }
 .theme-row { display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 6px; border: 1px solid transparent; border-radius: 6px; background: none; cursor: pointer; color: var(--text); font: inherit; font-size: 0.9em; min-width: 0; }
 .theme-row .theme-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
@@ -266,3 +270,13 @@ code.link.off { opacity: 0.5; text-decoration: line-through; }
 /* Service buttons: one row of equal buttons. */
 .service-buttons { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 8px; padding: 8px 0 4px; }
 .service-buttons .button { height: 30px; justify-content: center; }
+
+/* ───────── one height for the side panels' title rows and the center's top row (session tabs or page title) */
+:root { --panel-head-h: 43px; }
+#left-panel .panel-header, #right-panel .panel-header { height: var(--panel-head-h); min-height: var(--panel-head-h); box-sizing: border-box; padding-top: 0; padding-bottom: 0; }
+/* the page title: one row, the description beside it */
+.page-head { height: var(--panel-head-h); box-sizing: border-box; padding: 0 16px; gap: 10px; }
+.page-head > .icon { width: 20px; height: 20px; flex: none; }
+.page-title { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 12px; }
+.page-title h2 { font-size: 1.05em; white-space: nowrap; flex: none; }
+.page-title p { margin: 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

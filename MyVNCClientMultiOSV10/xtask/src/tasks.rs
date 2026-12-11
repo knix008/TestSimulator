@@ -121,7 +121,7 @@ pub fn build(kind: &str) -> Result<()> {
     };
     util::run(util::command("cargo").args(["tauri", "build", "--bundles", bundles]).current_dir(root.join("src-tauri")))?;
     let mut copied = Vec::new();
-    let bundle = root.join("target").join("release").join("bundle");
+    let bundle = util::target_dir().join("release").join("bundle");
     for dir in ["nsis", "dmg", "deb", "rpm", "appimage"] {
         let Ok(entries) = std::fs::read_dir(bundle.join(dir)) else { continue };
         for e in entries.flatten() {

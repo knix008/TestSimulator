@@ -26,7 +26,7 @@ export function defaultSettings(language = 'ko') {
     motionSpeed: MOTION_SPEED.def,
     animationRandom: true,
     animationInterval: 30,
-    backgroundOpacity: 18,
+    startBgOpacity: 100,
     showStartPage: true,
     startLayout: null,
     startCardOpacity: 80,
@@ -66,11 +66,12 @@ export function normalizeSettings(raw = {}, language) {
   s.language = s.language === 'en' ? 'en' : 'ko';
   s.customTheme = normalizeCustom(s.customTheme);
   s.fontSize = clamp(s.fontSize, FONT_SIZE.min, FONT_SIZE.max, base.fontSize);
-  if (!['animated', 'none'].includes(s.backgroundKind)) s.backgroundKind = base.backgroundKind;
+  if (!['animated', 'image', 'none'].includes(s.backgroundKind)) s.backgroundKind = base.backgroundKind;
   if (!ANIMATIONS.includes(s.animation)) s.animation = base.animation;
   s.motionSpeed = clamp(s.motionSpeed, MOTION_SPEED.min, MOTION_SPEED.max, base.motionSpeed);
   if (!ANIMATION_INTERVALS.includes(Number(s.animationInterval))) s.animationInterval = base.animationInterval;
-  s.backgroundOpacity = clamp(s.backgroundOpacity, 0, 60, base.backgroundOpacity);
+  s.startBgOpacity = clamp(s.startBgOpacity, 10, 100, base.startBgOpacity);
+  delete s.backgroundOpacity;
   s.startCardOpacity = clamp(s.startCardOpacity, 30, 100, base.startCardOpacity);
   s.bottomHeight = clamp(s.bottomHeight, PANEL_MIN.bottom, 900, base.bottomHeight);
   s.sideWidth = clamp(s.sideWidth, PANEL_MIN.left, PANEL_MAX, base.sideWidth);
@@ -81,7 +82,33 @@ export function normalizeSettings(raw = {}, language) {
 
 const browserLanguage = () => (/^ko/i.test(globalThis.navigator?.language ?? 'ko') ? 'ko' : 'en');
 
+/** Where the token of the last installer language applied is kept (applyInstallLanguage). */
+export const INSTALL_KEY = `${STORAGE_KEY}.install`;
+
+/**
+ * The first start after installing: the language chosen in the installer (Korean or English) becomes
+ * the program's, also when earlier settings are kept. The desktop app hands it over once with a
+ * token (window.__MYVNC_INSTALL__); a reload of the same page does not apply it again, so the user's
+ * later choice counts.
+ */
+export function applyInstallLanguage(storage = globalThis.localStorage, handed = globalThis.__MYVNC_INSTALL__) {
+  const language = handed?.language;
+  if (!storage || (language !== 'ko' && language !== 'en')) return false;
+  try {
+    const token = String(handed.token ?? '');
+    if (token && storage.getItem(INSTALL_KEY) === token) return false;
+    let saved = {};
+    try { saved = JSON.parse(storage.getItem(STORAGE_KEY) ?? '{}') ?? {}; } catch { /* unreadable: start over */ }
+    storage.setItem(STORAGE_KEY, JSON.stringify({ ...saved, language }));
+    if (token) storage.setItem(INSTALL_KEY, token);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function loadSettings(storage = globalThis.localStorage) {
+  applyInstallLanguage(storage);
   try {
     const raw = storage?.getItem(STORAGE_KEY);
     return normalizeSettings(raw ? JSON.parse(raw) : { language: browserLanguage() }, browserLanguage());

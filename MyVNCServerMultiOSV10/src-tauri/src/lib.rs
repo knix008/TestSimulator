@@ -6,6 +6,9 @@
 //! and the tray's: the title row is drawn by the page (no system title bar), so moving, resizing and
 //! the minimum size are done here.
 
+mod helpwin;
+mod printing;
+
 use myvnc_core::config::{config_dir, default_path, Config};
 use myvnc_core::events::Event;
 use myvnc_core::identity::Identity;
@@ -13,7 +16,7 @@ use myvnc_core::Server;
 use serde_json::Value;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+use tauri::menu::{IconMenuItem, Menu, PredefinedMenuItem, Submenu};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
@@ -21,7 +24,6 @@ const TRAY_ID: &str = "main-tray";
 
 struct AppState {
     server: Arc<Server>,
-    close_to_tray: AtomicBool,
     language: Mutex<String>,
     /// Started with --minimized (the login autostart): the window stays hidden.
     minimized: bool,
@@ -73,11 +75,6 @@ fn show_main(app: &AppHandle) {
 #[tauri::command]
 fn hide_window(window: WebviewWindow) {
     let _ = window.hide();
-}
-
-#[tauri::command]
-fn set_close_to_tray(app: AppHandle, enabled: bool) {
-    state(&app).close_to_tray.store(enabled, Ordering::Relaxed);
 }
 
 #[tauri::command]
@@ -236,47 +233,165 @@ fn hold_min_size(window: &WebviewWindow) {
 
 struct TrayText {
     show: &'static str,
+    settings: &'static str,
     start: &'static str,
     stop: &'static str,
+    restart: &'static str,
+    disconnect_all: &'static str,
+    language: &'static str,
+    autostart: &'static str,
+    on: &'static str,
+    off: &'static str,
+    guide: &'static str,
+    tutorial: &'static str,
+    about: &'static str,
     exit: &'static str,
     running: &'static str,
     stopped: &'static str,
+    port: &'static str,
     viewers: &'static str,
 }
 
 fn tray_text(language: &str) -> TrayText {
     if language == "ko" {
-        TrayText { show: "창 열기", start: "서버 시작", stop: "서버 중지", exit: "끝내기", running: "실행 중", stopped: "중지됨", viewers: "뷰어" }
+        TrayText {
+            show: "창 열기",
+            settings: "환경 설정…",
+            start: "서버 시작",
+            stop: "서버 중지",
+            restart: "서버 다시 시작",
+            disconnect_all: "모든 뷰어 연결 끊기",
+            language: "언어",
+            autostart: "로그인할 때 시작",
+            on: "켜짐",
+            off: "꺼짐",
+            guide: "사용 설명서",
+            tutorial: "튜토리얼",
+            about: "정보",
+            exit: "종료",
+            running: "실행 중",
+            stopped: "중지됨",
+            port: "포트",
+            viewers: "뷰어",
+        }
     } else {
-        TrayText { show: "Open window", start: "Start server", stop: "Stop server", exit: "Exit", running: "running", stopped: "stopped", viewers: "viewers" }
+        TrayText {
+            show: "Open window",
+            settings: "Preferences…",
+            start: "Start server",
+            stop: "Stop server",
+            restart: "Restart server",
+            disconnect_all: "Disconnect all viewers",
+            language: "Language",
+            autostart: "Start at login",
+            on: "on",
+            off: "off",
+            guide: "User's guide",
+            tutorial: "Tutorial",
+            about: "About",
+            exit: "Exit",
+            running: "running",
+            stopped: "stopped",
+            port: "port",
+            viewers: "viewers",
+        }
     }
 }
 
-fn tray_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
+/// The tray menu's pictures, made from the app's own icons by test/tray-icons.mjs (32 × 32, drawn at 16 × 16).
+fn tray_picture(name: &str) -> Option<tauri::image::Image<'static>> {
+    let bytes: &'static [u8] = match name {
+        "running" => include_bytes!("../icons/tray/running.png"),
+        "stopped" => include_bytes!("../icons/tray/stopped.png"),
+        "open" => include_bytes!("../icons/tray/open.png"),
+        "settings" => include_bytes!("../icons/tray/settings.png"),
+        "start" => include_bytes!("../icons/tray/start.png"),
+        "stop" => include_bytes!("../icons/tray/stop.png"),
+        "restart" => include_bytes!("../icons/tray/restart.png"),
+        "disconnectAll" => include_bytes!("../icons/tray/disconnectAll.png"),
+        "language" => include_bytes!("../icons/tray/language.png"),
+        "ko" => include_bytes!("../icons/tray/ko.png"),
+        "en" => include_bytes!("../icons/tray/en.png"),
+        "check" => include_bytes!("../icons/tray/check.png"),
+        "autostart" => include_bytes!("../icons/tray/autostart.png"),
+        "guide" => include_bytes!("../icons/tray/guide.png"),
+        "tutorial" => include_bytes!("../icons/tray/tutorial.png"),
+        "about" => include_bytes!("../icons/tray/about.png"),
+        "exit" => include_bytes!("../icons/tray/exit.png"),
+        _ => return None,
+    };
+    tauri::image::Image::from_bytes(bytes).ok()
+}
+
+/// "실행 중 · 포트 5900 · 뷰어 1" / "중지됨".
+fn tray_status(app: &AppHandle) -> String {
     let s = state(app);
     let text = tray_text(&s.language.lock().unwrap());
+    if s.server.is_running() {
+        let port = s.server.shared.bound.lock().unwrap().rfb_port;
+        format!("{} · {} {port} · {} {}", text.running, text.port, text.viewers, s.server.shared.active_count())
+    } else {
+        text.stopped.to_string()
+    }
+}
+
+/// The tray menu: the state, the window, the server, language and start at login, help, exit. Every item has
+/// a picture; the chosen language and the start-at-login state are shown by a check picture.
+fn tray_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
+    let s = state(app);
+    let language = s.language.lock().unwrap().clone();
+    let text = tray_text(&language);
     let running = s.server.is_running();
-    let show = MenuItem::with_id(app, "show", text.show, true, None::<&str>)?;
-    let start = MenuItem::with_id(app, "start", text.start, !running, None::<&str>)?;
-    let stop = MenuItem::with_id(app, "stop", text.stop, running, None::<&str>)?;
-    let exit = MenuItem::with_id(app, "exit", text.exit, true, None::<&str>)?;
-    Menu::with_items(app, &[&show, &PredefinedMenuItem::separator(app)?, &start, &stop, &PredefinedMenuItem::separator(app)?, &exit])
+    let viewers = s.server.shared.active_count();
+    let autostart = myvnc_core::system::autostart_enabled();
+    let item = |id: &str, label: &str, enabled: bool, picture: &str| IconMenuItem::with_id(app, id, label, enabled, tray_picture(picture), None::<&str>);
+    let separator = || PredefinedMenuItem::separator(app);
+    let status = item("status", &format!("MyVNCServer — {}", tray_status(app)), false, if running { "running" } else { "stopped" })?;
+    let show = item("show", text.show, true, "open")?;
+    let settings = item("preferences", text.settings, true, "settings")?;
+    let start = item("start", text.start, !running, "start")?;
+    let stop = item("stop", text.stop, running, "stop")?;
+    let restart = item("restart", text.restart, running, "restart")?;
+    let disconnect = item("disconnectAll", text.disconnect_all, viewers > 0, "disconnectAll")?;
+    let korean = item("language:ko", "한국어", true, if language == "ko" { "check" } else { "ko" })?;
+    let english = item("language:en", "English", true, if language == "ko" { "en" } else { "check" })?;
+    let languages = Submenu::with_id_and_items(app, "language", text.language, true, &[&korean, &english])?;
+    languages.set_icon(tray_picture("language"))?;
+    let login = item("autostart", &format!("{} ({})", text.autostart, if autostart { text.on } else { text.off }), true, if autostart { "check" } else { "autostart" })?;
+    let guide = item("guide", text.guide, true, "guide")?;
+    let tutorial = item("tutorial", text.tutorial, true, "tutorial")?;
+    let about = item("about", text.about, true, "about")?;
+    let exit = item("exit", text.exit, true, "exit")?;
+    Menu::with_items(
+        app,
+        &[
+            &status,
+            &separator()?,
+            &show,
+            &settings,
+            &separator()?,
+            &start,
+            &stop,
+            &restart,
+            &disconnect,
+            &separator()?,
+            &languages,
+            &login,
+            &separator()?,
+            &guide,
+            &tutorial,
+            &about,
+            &separator()?,
+            &exit,
+        ],
+    )
 }
 
 fn tray_tooltip(app: &AppHandle) -> String {
-    let s = state(app);
-    let text = tray_text(&s.language.lock().unwrap());
-    let running = s.server.is_running();
-    let viewers = s.server.shared.active_count();
-    let port = s.server.shared.bound.lock().unwrap().rfb_port;
-    if running {
-        format!("MyVNCServer — {} · :{port} · {viewers} {}", text.running, text.viewers)
-    } else {
-        format!("MyVNCServer — {}", text.stopped)
-    }
+    format!("MyVNCServer — {}", tray_status(app))
 }
 
-/// The tray's menu (start / stop enabled by the state) and tooltip, after any change.
+/// The tray's menu (what is enabled, the state line, the checks) and tooltip, after any change.
 fn refresh_tray(app: &AppHandle) {
     let app2 = app.clone();
     let _ = app.run_on_main_thread(move || {
@@ -288,30 +403,48 @@ fn refresh_tray(app: &AppHandle) {
     });
 }
 
+/// A server command from the tray, through the same calls as the window's (core/src/api.rs), off the menu's thread.
+fn tray_server_call(app: &AppHandle, command: &'static str, args: serde_json::Value) {
+    let server = state(app).server.clone();
+    let app = app.clone();
+    std::thread::spawn(move || {
+        if let Err(e) = myvnc_core::api::call(&server, command, args) {
+            server.shared.events.error("log.trayFailed", serde_json::json!({ "error": e }), format!("{command}: {e}"));
+        }
+        refresh_tray(&app);
+        let _ = app.emit_to("main", "tray-command", serde_json::json!({ "refresh": true }));
+    });
+}
+
+/// What a tray menu item does. The window's own commands (preferences, help, about) are run by its page.
+fn tray_action(app: &AppHandle, id: &str) {
+    match id {
+        "show" => show_main(app),
+        "preferences" | "guide" | "tutorial" | "about" => {
+            let _ = app.emit_to("main", "tray-command", serde_json::json!({ "command": id }));
+        }
+        "start" => tray_server_call(app, "start", serde_json::json!({})),
+        "stop" => tray_server_call(app, "stop", serde_json::json!({})),
+        "restart" => tray_server_call(app, "restart", serde_json::json!({})),
+        "disconnectAll" => tray_server_call(app, "disconnectAll", serde_json::json!({})),
+        "autostart" => tray_server_call(app, "setAutostart", serde_json::json!({ "enabled": !myvnc_core::system::autostart_enabled() })),
+        "language:ko" | "language:en" => {
+            let language = &id["language:".len()..];
+            *state(app).language.lock().unwrap() = language.to_string();
+            refresh_tray(app);
+            let _ = app.emit_to("main", "tray-command", serde_json::json!({ "language": language }));
+        }
+        "exit" => quit(app),
+        _ => {}
+    }
+}
+
 fn build_tray(app: &AppHandle) -> tauri::Result<TrayIcon> {
     let mut builder = TrayIconBuilder::with_id(TRAY_ID)
         .menu(&tray_menu(app)?)
         .show_menu_on_left_click(false)
         .tooltip(tray_tooltip(app))
-        .on_menu_event(|app, event| match event.id.as_ref() {
-            "show" => show_main(app),
-            "start" => {
-                let server = state(app).server.clone();
-                let app = app.clone();
-                std::thread::spawn(move || {
-                    if let Err(e) = server.start() {
-                        server.shared.events.error("log.startFailed", serde_json::json!({ "error": e }), format!("Could not start: {e}"));
-                    }
-                    refresh_tray(&app);
-                });
-            }
-            "stop" => {
-                state(app).server.stop();
-                refresh_tray(app);
-            }
-            "exit" => quit(app),
-            _ => {}
-        })
+        .on_menu_event(|app, event| tray_action(app, event.id.as_ref()))
         .on_tray_icon_event(|tray, event| {
             if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = event {
                 show_main(tray.app_handle());
@@ -363,11 +496,15 @@ pub fn run() {
     let start_listening = cfg.start_listening;
     let server = Server::new(Some(path), cfg, identity, web_root);
 
-    tauri::Builder::default()
-        // A second start shows the running one's window instead (one server per user).
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_main(app)))
+    let mut builder = tauri::Builder::default();
+    // A second start shows the running one's window instead (one server per user). A run with its own
+    // settings file (the tests, the document pictures) stands alone: it must never reach the user's app.
+    if std::env::var_os("MYVNC_CONFIG").is_none() {
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_main(app)));
+    }
+    builder
         .plugin(tauri_plugin_dialog::init())
-        .manage(AppState { server: server.clone(), close_to_tray: AtomicBool::new(true), language: Mutex::new("en".into()), minimized, shown_once: AtomicBool::new(false) })
+        .manage(AppState { server: server.clone(), language: Mutex::new("en".into()), minimized, shown_once: AtomicBool::new(false) })
         .setup(move |app| {
             let handle = app.handle().clone();
             // With the service running, it is the server: this window would only collide on the ports.
@@ -380,6 +517,11 @@ pub fn run() {
                     server.shared.events.error("log.startFailed", serde_json::json!({ "error": e }), format!("Could not start: {e}"));
                 }
             }
+            // The first start after installing opens in the installer's language (windows/hooks.nsh).
+            let install_language = take_install_language(&myvnc_core::config::config_dir().join(INSTALL_LANGUAGE));
+            if let Some(language) = install_language {
+                *state(app.handle()).language.lock().unwrap() = language.into();
+            }
             // No system title bar: the page's title row carries the icon, name, menus and the
             // window buttons, and is the drag area (src/app.js renderMenubar).
             let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
@@ -391,6 +533,7 @@ pub fn run() {
                 .center()
                 .visible(false)
                 .initialization_script(build_info())
+                .initialization_script(install_language_script(install_language))
                 .build()?;
             // The page shows the window once drawn; if it never does, it is shown anyway (not when
             // started minimized, where the tray is the way in).
@@ -408,10 +551,9 @@ pub fn run() {
             window.on_window_event(move |event| match event {
                 tauri::WindowEvent::CloseRequested { api, .. } => {
                     // Alt+F4 and the taskbar's close act like the title row's close button.
-                    if state(&events_handle).close_to_tray.load(Ordering::Relaxed) {
-                        api.prevent_close();
-                        let _ = held.hide();
-                    }
+                    // The server keeps running in the tray: only the tray's Exit ends the program.
+                    api.prevent_close();
+                    let _ = held.hide();
                 }
                 tauri::WindowEvent::Destroyed => quit(&events_handle),
                 tauri::WindowEvent::Resized(_) => hold_min_size(&held),
@@ -436,20 +578,86 @@ pub fn run() {
             frontend_ready,
             show_window,
             hide_window,
-            set_close_to_tray,
             set_language,
             app_exit,
             open_url,
             save_text_file,
             window_drag,
-            set_min_size
+            set_min_size,
+            helpwin::open_window,
+            helpwin::window_ready,
+            helpwin::window_close,
+            helpwin::refresh_windows,
+            printing::list_printers,
+            printing::print_direct,
+            printing::print_pages_to_pdf
         ])
         .run(tauri::generate_context!())
         .expect("error while running MyVNCServer");
 }
 
+/// The installer's language marker: written by windows/hooks.nsh into the settings folder (config_dir).
+const INSTALL_LANGUAGE: &str = "install-language";
+
+/// The language the installer ran in ("ko" or "en"), once: the first start after installing opens
+/// in it. The marker is deleted, so later starts keep the user's own choice.
+fn take_install_language(marker: &std::path::Path) -> Option<&'static str> {
+    let text = std::fs::read_to_string(marker).ok()?;
+    let _ = std::fs::remove_file(marker);
+    match text.trim() {
+        "ko" => Some("ko"),
+        "en" => Some("en"),
+        _ => None,
+    }
+}
+
+/// Hands the installer's language to the page (src/settings.js applyInstallLanguage). The token
+/// tells a reload of the page from a new installation, so a reload does not undo a later choice.
+fn install_language_script(language: Option<&str>) -> String {
+    let Some(language) = language else { return String::new() };
+    let token = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
+    format!("window.__MYVNC_INSTALL__ = {{ language: '{language}', token: '{token}' }};")
+}
+
 #[cfg(test)]
 mod tests {
+    /// Every picture of the tray menu is there and decodes, and every item has its words in both languages.
+    #[test]
+    fn tray_menu_pictures_and_words() {
+        for name in ["running", "stopped", "open", "settings", "start", "stop", "restart", "disconnectAll", "language", "ko", "en", "check", "autostart", "guide", "tutorial", "about", "exit"] {
+            let image = super::tray_picture(name).unwrap_or_else(|| panic!("no tray picture {name}"));
+            assert_eq!((image.width(), image.height()), (32, 32), "{name}");
+            assert!(image.rgba().chunks(4).any(|p| p[3] > 0), "{name} is empty");
+        }
+        assert!(super::tray_picture("nothing").is_none());
+        for language in ["ko", "en"] {
+            let w = super::tray_text(language);
+            for text in [w.show, w.settings, w.start, w.stop, w.restart, w.disconnect_all, w.language, w.autostart, w.on, w.off, w.guide, w.tutorial, w.about, w.exit, w.running, w.stopped, w.port, w.viewers] {
+                assert!(!text.trim().is_empty(), "{language}");
+            }
+        }
+        assert_eq!(super::tray_text("ko").exit, "종료");
+        assert_eq!(super::tray_text("en").show, "Open window");
+    }
+
+    #[test]
+    fn install_language_is_read_once() {
+        let dir = std::env::temp_dir().join(format!("myvnc-install-language-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let marker = dir.join(super::INSTALL_LANGUAGE);
+        assert_eq!(super::take_install_language(&marker), None, "no marker");
+        for language in ["ko", "en"] {
+            std::fs::write(&marker, format!("{language}\r\n")).unwrap();
+            assert_eq!(super::take_install_language(&marker), Some(language));
+            assert_eq!(super::take_install_language(&marker), None, "only once");
+        }
+        std::fs::write(&marker, "fr").unwrap();
+        assert_eq!(super::take_install_language(&marker), None, "anything else is ignored");
+        assert!(!marker.exists(), "an unknown marker is removed too");
+        assert!(super::install_language_script(None).is_empty());
+        assert!(super::install_language_script(Some("ko")).contains("language: 'ko'"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
     #[test]
     fn dates() {
         assert_eq!(super::date_of(0), "1970-01-01");

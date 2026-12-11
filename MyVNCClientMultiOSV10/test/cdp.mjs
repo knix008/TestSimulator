@@ -152,6 +152,27 @@ export async function attach(port, match = () => true, timeout = 30000) {
   throw new Error(`no page on port ${port}`);
 }
 
+/** One of the app's windows of its own (helpwin.js: about, shortcuts, guide, tutorial, print), once drawn. */
+export async function attachWindow(port, kind, timeout = 20000) {
+  const end = Date.now() + timeout;
+  while (Date.now() < end) {
+    try {
+      const list = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
+      for (const t of list.filter((x) => x.type === 'page')) {
+        // A window that is closing (or not loaded yet) may never answer: give each one a moment only.
+        const within = (promise, fallback) => Promise.race([promise, sleep(1500).then(() => fallback)]);
+        const page = await within(Page.open(t.webSocketDebuggerUrl).catch(() => null), null);
+        if (!page) continue;
+        const found = await within(page.eval((k) => globalThis.__MYVNC_WIN__ === k && Boolean(document.querySelector('.hw-frame')), kind).catch(() => false), false);
+        if (found) return page;
+        page.close();
+      }
+    } catch { /* not up yet */ }
+    await sleep(250);
+  }
+  throw new Error(`no ${kind} window on port ${port}`);
+}
+
 /** The tests' line protocol for `cargo xtask test`: one `@@{json}` per test. */
 export function suite() {
   const filter = (process.env.MYVNC_TEST_FILTER ?? '').toLowerCase();

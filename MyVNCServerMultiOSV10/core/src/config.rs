@@ -98,6 +98,9 @@ pub struct Config {
     /// The web port also answers HTTPS (TLS is told apart by its first byte).
     pub web_https: bool,
     pub loopback_only: bool,
+    /// A viewer on this computer comes in without a password while no login is set up (no password,
+    /// or no user accounts in user mode): the server can be tried out at once. Default on.
+    pub local_no_password: bool,
     pub ipv6: bool,
     pub listen_address: String,
     pub extra_ports: Vec<ExtraPort>,
@@ -200,6 +203,7 @@ impl Default for Config {
             web_admin: false,
             web_https: true,
             loopback_only: false,
+            local_no_password: true,
             ipv6: true,
             listen_address: String::new(),
             extra_ports: Vec::new(),
@@ -333,6 +337,14 @@ impl Config {
     }
     pub fn view_only_password(&self) -> String {
         crate::security::vncauth::reveal(&self.view_password)
+    }
+    /// Whether a login is set up for the chosen method: the shared passwords, or user accounts.
+    pub fn has_login(&self) -> bool {
+        match self.auth.as_str() {
+            "none" => false,
+            "users" => !self.users.is_empty(),
+            _ => !self.vnc_password().is_empty() || !self.view_only_password().is_empty(),
+        }
     }
     pub fn has_admin_password(&self) -> bool {
         !self.admin_hash.is_empty()

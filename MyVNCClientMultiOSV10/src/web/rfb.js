@@ -1,5 +1,5 @@
 // The browser edition's RFB engine over WebSocket (the desktop app uses the Rust engine in core/): RFB 3.8 (3.3/3.7 as well), no login, the VNC
-// password, Tight security or RSA-AES (encrypted, with a user name for user accounts), 32-bit true colour, Raw · CopyRect · RRE · Hextile · Zlib · ZRLE · TRLE ·
+// password, Tight security or RSA-AES (encrypted, with a user name for user accounts), 32-bit true colour, Raw · CopyRect · RRE · CoRRE · Hextile · Zlib · ZRLE · TRLE ·
 // Tight (with JPEG), the cursor shape, desktop size changes, the clipboard (Latin-1, or UTF-8 through
 // the extended clipboard), text chat and file transfer (after Tight security, or when the server
 // says it offers them through the MyVNC extensions pseudo-encoding).
@@ -7,8 +7,8 @@ import { vncResponse } from './des.js';
 import { ZlibStream } from './inflate.js';
 import { AesChannel, RsaKey, concat, fromBig, random, sha1, sha256, toBig } from './crypto.js';
 
-const ENC = { raw: 0, copyRect: 1, rre: 2, hextile: 5, zlib: 6, tight: 7, trle: 15, zrle: 16, cursor: -239, desktopSize: -223, lastRect: -224, extDesktopSize: -308, extClipboard: 0xc0a1e5ce | 0, myvnc: 0x4d595645, compress: -256, quality: -32 };
-const ENCODING_NAMES = { 0: 'Raw', 1: 'CopyRect', 2: 'RRE', 5: 'Hextile', 6: 'Zlib', 7: 'Tight', 15: 'TRLE', 16: 'ZRLE' };
+const ENC = { raw: 0, copyRect: 1, rre: 2, corre: 4, hextile: 5, zlib: 6, tight: 7, trle: 15, zrle: 16, cursor: -239, desktopSize: -223, lastRect: -224, extDesktopSize: -308, extClipboard: 0xc0a1e5ce | 0, myvnc: 0x4d595645, compress: -256, quality: -32 };
+const ENCODING_NAMES = { 0: 'Raw', 1: 'CopyRect', 2: 'RRE', 4: 'CoRRE', 5: 'Hextile', 6: 'Zlib', 7: 'Tight', 15: 'TRLE', 16: 'ZRLE' };
 const SEC = { none: 1, vnc: 2, tight: 16, ra2: 5, ra2ne: 6, ra2_256: 129, ra2ne_256: 130 };
 const RSA_AES = [SEC.ra2_256, SEC.ra2, SEC.ra2ne_256, SEC.ra2ne];
 export const SECURITY_NAMES = { 1: 'None', 2: 'VNC', 16: 'Tight', 5: 'RSA-AES', 6: 'RSA-AES', 129: 'RSA-AES-256', 130: 'RSA-AES-256' };
@@ -349,7 +349,7 @@ export class RfbClient extends EventTarget {
   }
 
   setEncodings() {
-    const BY_NAME = { Tight: ENC.tight, ZRLE: ENC.zrle, TRLE: ENC.trle, Hextile: ENC.hextile, Zlib: ENC.zlib, RRE: ENC.rre, Raw: ENC.raw };
+    const BY_NAME = { Tight: ENC.tight, ZRLE: ENC.zrle, TRLE: ENC.trle, Hextile: ENC.hextile, Zlib: ENC.zlib, CoRRE: ENC.corre, RRE: ENC.rre, Raw: ENC.raw };
     const real = (this.encodingNames ?? Object.keys(BY_NAME)).map((n) => BY_NAME[n]).filter((e) => e !== undefined);
     if (!real.includes(ENC.raw)) real.push(ENC.raw);
     const list = [...real.slice(0, -1), ENC.copyRect, ...real.slice(-1), ...(this.cursorShape ? [ENC.cursor] : []), ENC.desktopSize, ENC.extDesktopSize, ENC.lastRect, ENC.extClipboard, ENC.myvnc, ...(this.jpeg ? [ENC.quality + this.quality] : []), ENC.compress + this.compress];
@@ -696,6 +696,7 @@ export class RfbClient extends EventTarget {
       case ENC.raw: this.putRgbx(await this.read(w * h * 4), x, y, w, h); break;
       case ENC.copyRect: this.copyRect(await this.u16(), await this.u16(), x, y, w, h); break;
       case ENC.rre: await this.rre(x, y, w, h); break;
+      case ENC.corre: await this.rre(x, y, w, h, true); break;
       case ENC.hextile: await this.hextile(x, y, w, h); break;
       case ENC.zlib: { const n = await this.u32(); this.putRgbx(this.zlib.inflate(await this.read(n), w * h * 4), x, y, w, h); break; }
       case ENC.zrle: { const n = await this.u32(); this.tiles(this.zrle.inflate(await this.read(n)), x, y, w, h, 64); break; }
@@ -756,13 +757,19 @@ export class RfbClient extends EventTarget {
     this.mark(x, y, w, h);
   }
 
-  async rre(x, y, w, h) {
+  /** RRE, or CoRRE (`compact`: rectangles of at most 255×255 whose sub-rectangles have one-byte places and sizes). */
+  async rre(x, y, w, h, compact = false) {
     const n = await this.u32();
     const bg = await this.read(4);
     this.fill(x, y, w, h, bg[0], bg[1], bg[2]);
-    const body = await this.read(n * 12);
+    const item = compact ? 8 : 12;
+    const body = await this.read(n * item);
     for (let i = 0; i < n; i += 1) {
-      const o = i * 12;
+      const o = i * item;
+      if (compact) {
+        this.fill(x + body[o + 4], y + body[o + 5], body[o + 6], body[o + 7], body[o], body[o + 1], body[o + 2]);
+        continue;
+      }
       const v = new DataView(body.buffer, body.byteOffset + o + 4, 8);
       this.fill(x + v.getUint16(0), y + v.getUint16(2), v.getUint16(4), v.getUint16(6), body[o], body[o + 1], body[o + 2]);
     }

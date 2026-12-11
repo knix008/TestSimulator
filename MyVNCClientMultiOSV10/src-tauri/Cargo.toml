@@ -26,3 +26,8 @@ tauri-plugin-single-instance = "2"
 arboard = { version = "3.6", default-features = false }
 dirs = "6"
 base64 = "0.22"
+
+# Printing straight to a printer (the same versions as Tauri's own WebView2).
+[target.'cfg(windows)'.dependencies]
+webview2-com = "0.39"
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Graphics_Printing", "Win32_Security"] }

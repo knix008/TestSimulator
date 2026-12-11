@@ -6,6 +6,7 @@
 //!   js        the pages' modules under Node (translations, settings, Markdown, viewer decoders …)
 //!   viewer    the browser viewer's RFB client against a running server, every encoding
 //!   web       the admin console and the viewer in a headless browser (Edge or Chrome)
+//!   pair      this server against the real MyVNCClient desktop app (built from ../MyVNCClientMultiOSV10)
 //!
 //! Every line is one test, the columns stay aligned and long names wrap inside their column.
 
@@ -16,7 +17,9 @@ use std::io::{BufRead, BufReader};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
-const GROUPS: &[&str] = &["rust", "warnings", "js", "viewer", "web"];
+const GROUPS: &[&str] = &["rust", "warnings", "js", "viewer", "web", "pair"];
+/// The other program of the pair, in the folder next to this project.
+const OTHER: &str = "MyVNCClientMultiOSV10";
 const NAME_WIDTH: usize = 72;
 
 #[derive(Clone, Copy, PartialEq)]
@@ -203,7 +206,8 @@ pub fn main(args: &[String]) -> Result<()> {
             "warnings" => warnings(&mut runner),
             "js" => node_suite(&mut runner, "js", "js.test.mjs", None),
             "viewer" => with_server(&mut runner, "viewer", "viewer.e2e.mjs"),
-            _ => with_server(&mut runner, "web", "web.e2e.mjs"),
+            "web" => with_server(&mut runner, "web", "web.e2e.mjs"),
+            _ => pair(&mut runner),
         };
         if let Err(e) = result {
             runner.record(g, &format!("{g} group could run"), Outcome::Fail, 0.0, &format!("{e:#}"));
@@ -404,4 +408,71 @@ fn with_server(r: &mut Runner, group: &str, script: &str) -> Result<()> {
     drop(server);
     let _ = std::fs::remove_dir_all(&dir);
     result
+}
+
+/// The client and the server of this pair, connected for real: the debug desktop client against the
+/// debug headless server (test picture, known passwords, admin API on, a throw-away settings folder
+/// and file folder), driven by test/pair.e2e.mjs. The other project is built from its folder next to
+/// this one.
+fn pair(r: &mut Runner) -> Result<()> {
+    if !cfg!(windows) {
+        r.record("pair", "client and server together (the client app drives WebView2: Windows only)", Outcome::Skip, 0.0, "");
+        return Ok(());
+    }
+    let other = root().parent().map(|p| p.join(OTHER)).unwrap_or_default();
+    if !other.join("Cargo.toml").exists() {
+        r.record("pair", &format!("client and server together ({OTHER} is not next to this project)"), Outcome::Skip, 0.0, "");
+        return Ok(());
+    }
+    build_pair(&other)?;
+    let (server_exe, app_exe) = (util::server_exe("debug"), other_target(&other).join("debug").join(if cfg!(windows) { "MyVNCClient.exe" } else { "MyVNCClient" }));
+    let dir = std::env::temp_dir().join(format!("myvnc-pair-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let files = dir.join("files");
+    std::fs::create_dir_all(&files)?;
+    let (rfb, http) = (free_port(), free_port());
+    let child = util::command(&server_exe.to_string_lossy())
+        .args(["--config", &dir.join("server.json").to_string_lossy(), "--port", &rfb.to_string(), "--http-port", &http.to_string()])
+        .args(["--password", "secret12", "--view-password", "look1234", "--admin-password", "admin123", "--web-admin", "--test-pattern", "--loopback", "--file-root"])
+        .arg(&files)
+        .env("MYVNC_CONFIG_DIR", &dir)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .with_context(|| format!("starting {}", server_exe.display()))?;
+    let server = ServerProcess(child);
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while std::net::TcpStream::connect(("127.0.0.1", rfb)).is_err() || std::net::TcpStream::connect(("127.0.0.1", http)).is_err() {
+        if Instant::now() > deadline {
+            bail!("the server did not open ports {rfb} and {http}");
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    let env = vec![
+        ("MYVNC_RFB".to_string(), rfb.to_string()),
+        ("MYVNC_HTTP".to_string(), http.to_string()),
+        ("MYVNC_PASSWORD".into(), "secret12".into()),
+        ("MYVNC_VIEW_PASSWORD".into(), "look1234".into()),
+        ("MYVNC_ADMIN_PASSWORD".into(), "admin123".into()),
+        ("MYVNC_FILES".into(), files.to_string_lossy().into_owned()),
+        ("MYVNC_TMP".into(), dir.to_string_lossy().into_owned()),
+        ("MYVNC_APP".into(), app_exe.to_string_lossy().into_owned()),
+    ];
+    let result = node_suite(r, "pair", "pair.e2e.mjs", Some(&env));
+    drop(server);
+    let _ = std::fs::remove_dir_all(&dir);
+    result
+}
+
+/// This server program, and the client app from the other project with its pages built in.
+/// Where the other project of the pair builds: its own target/, or its own target/e2e/ when this one builds
+/// elsewhere (CARGO_TARGET_DIR) — never this project's folder, whose xtask may be the one running.
+fn other_target(other: &std::path::Path) -> std::path::PathBuf {
+    if std::env::var_os("CARGO_TARGET_DIR").is_some() { other.join("target").join("e2e") } else { other.join("target") }
+}
+
+fn build_pair(other: &std::path::Path) -> Result<()> {
+    util::run(util::command("cargo").args(["build", "-p", "myvncserver", "--quiet"]))?;
+    util::run(util::command("cargo").current_dir(other).env("CARGO_TARGET_DIR", other_target(other)).args(["xtask", "web"]))?;
+    util::run(util::command("cargo").current_dir(other).env("CARGO_TARGET_DIR", other_target(other)).args(["build", "-p", "myvncclient-app", "--quiet"]))
 }

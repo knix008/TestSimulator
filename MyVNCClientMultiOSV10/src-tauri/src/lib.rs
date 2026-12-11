@@ -20,6 +20,9 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
+mod helpwin;
+mod printing;
+
 struct AppState {
     sessions: Mutex<HashMap<u32, Arc<Session>>>,
     /// Session → address book entry (for its picture and the "last connected" time).
@@ -623,6 +626,60 @@ async fn save_text_file(app: AppHandle, text: String, name: String) -> Result<Op
     Ok(Some(path.to_string_lossy().into_owned()))
 }
 
+/// Video files being recorded: only these may be appended to (record_append).
+static RECORDING: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+
+/// Starts a session recording: asks where to save the video (unless `path` is given), creates the file empty and allows
+/// record_append to add to it. Returns the path, or null when cancelled.
+#[tauri::command]
+async fn record_start(app: AppHandle, name: String, path: Option<String>) -> Result<Option<String>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let picked = match path {
+        Some(p) => Some(PathBuf::from(p)),
+        None => app.dialog().file().set_file_name(format!("{name}.webm")).add_filter("WebM", &["webm"]).blocking_save_file().and_then(|p| p.into_path().ok()),
+    };
+    let Some(path) = picked else { return Ok(None) };
+    std::fs::write(&path, b"").map_err(|e| e.to_string())?;
+    let mut open = RECORDING.lock().map_err(|e| e.to_string())?;
+    if !open.contains(&path) {
+        open.push(path.clone());
+    }
+    Ok(Some(path.to_string_lossy().into_owned()))
+}
+
+/// Adds the request's raw body to a recording record_start opened; the path is in the
+/// URI-encoded x-path header.
+#[tauri::command]
+fn record_append(request: tauri::ipc::Request<'_>) -> Result<(), String> {
+    use std::io::Write;
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else { return Err("raw body expected".into()) };
+    let header = request.headers().get("x-path").and_then(|v| v.to_str().ok()).ok_or("x-path missing")?;
+    let path = PathBuf::from(percent_decode(header)?);
+    if !RECORDING.lock().map_err(|e| e.to_string())?.contains(&path) {
+        return Err("not a recording".into());
+    }
+    let mut file = std::fs::OpenOptions::new().append(true).open(&path).map_err(|e| e.to_string())?;
+    file.write_all(bytes).map_err(|e| e.to_string())
+}
+
+/// Decodes encodeURIComponent's output.
+fn percent_decode(text: &str) -> Result<String, String> {
+    let bytes = text.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' {
+            let hex = text.get(i + 1..i + 3).ok_or("bad escape")?;
+            out.push(u8::from_str_radix(hex, 16).map_err(|e| e.to_string())?);
+            i += 3;
+        } else {
+            out.push(bytes[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8(out).map_err(|e| e.to_string())
+}
+
 /// Moves (no edge) or resizes (edge = "SouthEast", …) the frameless window from where the pointer is.
 #[tauri::command]
 fn window_drag(window: WebviewWindow, edge: Option<String>) -> Result<(), String> {
@@ -783,6 +840,8 @@ pub fn run() {
         .setup(move |app| {
             let handle = app.handle().clone();
             *host.app.lock().unwrap() = Some(handle.clone());
+            // The first start after installing opens in the installer's language (windows/hooks.nsh).
+            let install_language = take_install_language(&myvncclient_core::util::config_dir().join(INSTALL_LANGUAGE));
             // No system title bar: the page's title row carries the icon, name, menus and the
             // window buttons, and is the drag area (src/app.js renderMenubar).
             let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
@@ -794,6 +853,7 @@ pub fn run() {
                 .center()
                 .visible(false)
                 .initialization_script(build_info())
+                .initialization_script(install_language_script(install_language))
                 .build()?;
             let unshown = window.clone();
             std::thread::spawn(move || {
@@ -876,15 +936,65 @@ pub fn run() {
             set_fullscreen,
             open_url,
             save_text_file,
+            record_start,
+            record_append,
             window_drag,
-            set_min_size
+            set_min_size,
+            helpwin::open_window,
+            helpwin::window_ready,
+            helpwin::window_close,
+            helpwin::refresh_windows,
+            printing::list_printers,
+            printing::print_direct,
+            printing::print_pages_to_pdf
         ])
         .run(tauri::generate_context!())
         .expect("error while running MyVNCClient");
 }
 
+/// The installer's language marker: written by windows/hooks.nsh into the settings folder (config_dir).
+const INSTALL_LANGUAGE: &str = "install-language";
+
+/// The language the installer ran in ("ko" or "en"), once: the first start after installing opens
+/// in it. The marker is deleted, so later starts keep the user's own choice.
+fn take_install_language(marker: &std::path::Path) -> Option<&'static str> {
+    let text = std::fs::read_to_string(marker).ok()?;
+    let _ = std::fs::remove_file(marker);
+    match text.trim() {
+        "ko" => Some("ko"),
+        "en" => Some("en"),
+        _ => None,
+    }
+}
+
+/// Hands the installer's language to the page (src/settings.js applyInstallLanguage). The token
+/// tells a reload of the page from a new installation, so a reload does not undo a later choice.
+fn install_language_script(language: Option<&str>) -> String {
+    let Some(language) = language else { return String::new() };
+    let token = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
+    format!("window.__MYVNC_INSTALL__ = {{ language: '{language}', token: '{token}' }};")
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn install_language_is_read_once() {
+        let dir = std::env::temp_dir().join(format!("myvnc-install-language-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let marker = dir.join(super::INSTALL_LANGUAGE);
+        assert_eq!(super::take_install_language(&marker), None, "no marker");
+        for language in ["ko", "en"] {
+            std::fs::write(&marker, format!("{language}\r\n")).unwrap();
+            assert_eq!(super::take_install_language(&marker), Some(language));
+            assert_eq!(super::take_install_language(&marker), None, "only once");
+        }
+        std::fs::write(&marker, "fr").unwrap();
+        assert_eq!(super::take_install_language(&marker), None, "anything else is ignored");
+        assert!(!marker.exists(), "an unknown marker is removed too");
+        assert!(super::install_language_script(None).is_empty());
+        assert!(super::install_language_script(Some("ko")).contains("language: 'ko'"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
     #[test]
     fn dates_and_args() {
         assert_eq!(super::date_of(1_796_860_800), "2026-12-10");

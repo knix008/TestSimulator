@@ -1,7 +1,7 @@
 @echo off
-rem Build the release: the Windows installer (MyVNCServer_<version>_x64-setup.exe) and the
-rem window-less server (myvncserver-headless_<version>_windows_x86_64.exe), copied to this folder.
-rem   build.cmd       installer + window-less server
+rem Build the release: the Windows installer (MyVNCServer_<version>_x64-setup.exe), copied to this
+rem folder. The installer carries the window-less server too.
+rem   build.cmd       the installer
 rem   build.cmd web   the page files only -> MyVNCServer-Web_<version>.zip
 rem Needs Rust (cargo) and the Tauri CLI (cargo install tauri-cli --version "^2"). No Node.js.
 setlocal

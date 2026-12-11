@@ -144,8 +144,28 @@ impl Read for Tcp {
 }
 
 impl Write for Tcp {
+    /// A write that times out has sent nothing. A plain send with a timeout cannot promise that: on Windows a
+    /// send whose timeout expires may already have put some of the bytes on the line, and the caller, told
+    /// "timed out", sends them again (an encrypted session then fails its check). So the send is non-blocking,
+    /// which says exactly how much went, and the wait for room is done here, up to the socket's write timeout.
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        (&*self.0).write(buf)
+        let tcp = &*self.0;
+        let limit = tcp.write_timeout().ok().flatten();
+        let start = std::time::Instant::now();
+        loop {
+            tcp.set_nonblocking(true)?;
+            let result = (&*self.0).write(buf);
+            tcp.set_nonblocking(false)?;
+            match result {
+                Err(e) if e.kind() == ErrorKind::WouldBlock => {
+                    if limit.is_some_and(|l| start.elapsed() >= l) {
+                        return Err(io::Error::new(ErrorKind::TimedOut, "the connection did not take the data in time"));
+                    }
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+                other => return other,
+            }
+        }
     }
     fn flush(&mut self) -> io::Result<()> {
         (&*self.0).flush()

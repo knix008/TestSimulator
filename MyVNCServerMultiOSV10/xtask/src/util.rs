@@ -77,7 +77,8 @@ pub fn today() -> String {
 /// buildinfo.js: the version, date and commit shown in About.
 pub fn build_info_js() -> String {
     let info = serde_json::json!({ "version": version(), "date": today(), "commit": git(&["rev-parse", "--short", "HEAD"]).unwrap_or_default() });
-    format!("globalThis.__MYVNC_BUILD__ = {info};\n")
+    // The desktop app sets its own (with the system) before the page loads: that one wins.
+    format!("globalThis.__MYVNC_BUILD__ = {{ ...{info}, ...(globalThis.__MYVNC_BUILD__ ?? {{}}) }};\n")
 }
 
 /// The Edge or Chrome program, for the browser tests and the pictures.
@@ -99,7 +100,12 @@ pub fn browser() -> Option<PathBuf> {
     candidates.iter().map(PathBuf::from).find(|p| p.exists())
 }
 
+/// Where cargo builds: CARGO_TARGET_DIR when set (a separate folder while a copy of the debug build is running), target/ otherwise.
+pub fn target_dir() -> PathBuf {
+    std::env::var_os("CARGO_TARGET_DIR").map(PathBuf::from).unwrap_or_else(|| root().join("target"))
+}
+
 /// The headless server's program in target/<profile>/.
 pub fn server_exe(profile: &str) -> PathBuf {
-    root().join("target").join(profile).join(if cfg!(windows) { "myvncserver.exe" } else { "myvncserver" })
+    target_dir().join(profile).join(if cfg!(windows) { "myvncserver.exe" } else { "myvncserver" })
 }

@@ -165,6 +165,34 @@ try {
     await adminPage.waitFor(() => /127\.0\.0\.1/.test(document.querySelector('#center')?.innerText ?? ''), { timeout: 8000, message: 'viewer not listed' });
   });
 
+  await s.test('admin console: the start page: other background, background picture, motion speed, background transparency, random at start and auto change are on one row, the two sliders one size; the transparency reaches the background', async () => {
+    await adminPage.eval(() => { if (!document.querySelector('.start-bg-row')) document.querySelector('[data-command="home"]')?.click(); return true; });
+    await adminPage.waitFor(() => document.querySelector('.start-bg-row'), { timeout: 5000, message: 'no background row' });
+    const r = await adminPage.eval(() => {
+      const row = document.querySelector('.start-bg-row');
+      const parts = ['[data-start="shuffle"]', '[data-start="background-image"]', '[data-start-speed]', '[data-start-bg-clear]', '[data-start-random]', '[data-start-interval]'].map((sel) => row.querySelector(sel));
+      const missing = parts.map((el, i) => (el ? '' : String(i))).filter(Boolean);
+      if (missing.length) return { missing };
+      const box = (el) => el.getBoundingClientRect();
+      const mid = (el) => Math.round(box(el).top + box(el).height / 2);
+      const names = [...row.querySelectorAll('.start-bg-name')].map((el) => ({ text: el.textContent.trim(), width: Math.round(box(el).width) }));
+      const sliders = [parts[2], parts[3]].map((el) => Math.round(box(el).width));
+      const input = parts[3];
+      input.value = '40';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      const opacity = Number(getComputedStyle(document.querySelector('.start-bg')).getPropertyValue('--start-bg-opacity')); // (the opacity itself fades over 0.45 s)
+      input.value = '0';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      return { missing, mids: parts.map(mid), names, sliders, opacity, card: Boolean(document.querySelector('[data-start-opacity]')) };
+    });
+    assert(!r.missing.length, `controls not in the row: ${r.missing.join(', ')}`);
+    assert(r.mids.every((y) => Math.abs(y - r.mids[0]) <= 2), `not one row: centres ${r.mids.join(', ')}`);
+    assert(r.names.length === 2 && r.names.every((n) => n.text && n.width > 30), `the sliders' labels: ${JSON.stringify(r.names)}`);
+    assert(Math.abs(r.sliders[0] - r.sliders[1]) <= 1 && r.sliders[0] >= 50, `the sliders differ: ${r.sliders.join(' vs ')}`);
+    assert(Math.abs(r.opacity - 0.6) < 0.01, `40 % transparency drew the background at ${r.opacity}`);
+    assert(!r.card, 'the start page still has the card opacity slider');
+  });
+
   const pages = ['dashboard', 'clients', 'connection', 'security', 'users', 'access', 'sharing', 'input', 'display', 'encodings', 'files', 'web', 'logging', 'startup'];
   await s.test(`admin console: all ${pages.length} pages open without errors`, async () => {
     const before = adminPage.errors.length;
@@ -174,6 +202,11 @@ try {
       await sleep(150);
     }
     assert(adminPage.errors.length === before, adminPage.errors.slice(before).join('\n'));
+  });
+
+  await s.test('admin console: the side panels\' title rows and the page title row are one height', async () => {
+    const heights = await adminPage.eval(() => ['#left-panel .panel-header', '#right-panel .panel-header', '.page-head'].map((sel) => Math.round(document.querySelector(sel)?.getBoundingClientRect().height ?? -1)));
+    assert(heights.every((x) => x > 0 && x === heights[0]), `heights ${heights.join(', ')}`);
   });
 
   await s.test('admin console: a changed setting is applied and kept by the server', async () => {
@@ -259,7 +292,7 @@ try {
       }
       await adminPage.eval(() => document.querySelectorAll('.popup-shield').forEach((s) => s.remove()));
     };
-    const popups = ['password', 'reverse', 'chatAll', 'testAddress', 'preferences', 'about', 'shortcuts', 'guide'];
+    const popups = ['password', 'reverse', 'chatAll', 'testAddress', 'preferences', 'about', 'shortcuts'];
     const startLang = await adminPage.eval(() => document.documentElement.lang);
     for (const lang of ['ko', 'en']) {
       if (await adminPage.eval(() => document.documentElement.lang) !== lang) {
@@ -297,6 +330,42 @@ try {
     const unique = [...new Set(problems)];
     if (env.MYVNC_ALIGN_REPORT) writeFileSync(env.MYVNC_ALIGN_REPORT, unique.join('\n'));
     assert(!unique.length, `${unique.length} problems:\n${unique.slice(0, 60).join('\n')}`);
+  });
+
+  await s.test('help windows in the browser: the guide opens in its own tab with its outline, pictures and tools on the right; the print page lays it out on sheets', async () => {
+    const doc = await browser.page();
+    try {
+      await doc.size(1200, 820);
+      await doc.goto(`${base}/admin/?win=guide`);
+      await doc.waitFor(() => document.querySelectorAll('.dw-toc .dw-node').length > 5 && document.querySelectorAll('.dw-article img').length > 0, { timeout: 15000, message: 'the guide did not open' });
+      const info = await doc.eval(async () => {
+        const imgs = [...document.querySelectorAll('.dw-article img')];
+        await Promise.all(imgs.map((i) => (i.complete ? 0 : new Promise((r) => { i.onload = r; i.onerror = r; }))));
+        const bar = document.querySelector('.dw-tools').getBoundingClientRect();
+        const last = [...document.querySelectorAll('.dw-tools > *')].pop().getBoundingClientRect();
+        return { broken: imgs.filter((i) => !i.naturalWidth).map((i) => i.getAttribute('src')), rightGap: Math.round(bar.right - last.right) };
+      });
+      assert(!info.broken.length, `pictures that do not load: ${info.broken.join(', ')}`);
+      assert(info.rightGap < 40, `the font, language and print tools are not on the right (${info.rightGap}px from the edge)`);
+      const docProblems = await doc.eval(`(${alignmentProblems})('.hw-frame')`);
+      assert(!docProblems.length, docProblems.join('\n'));
+
+      await doc.eval(() => localStorage.setItem('myvnc.win.print', JSON.stringify({ doc: 'guide', lang: 'en', at: Date.now() })));
+      await doc.goto(`${base}/admin/?win=print`);
+      await doc.waitFor(() => (globalThis.__myvncPrint?.sheets ?? 0) > 2 && document.querySelector('.pw-sheet'), { timeout: 20000, message: 'the print page laid out no sheets' });
+      const portrait = await doc.eval(() => { const r = document.querySelector('.pw-sheet').getBoundingClientRect(); return { sheets: globalThis.__myvncPrint.sheets, ratio: r.width / r.height }; });
+      assert(Math.abs(portrait.ratio - 210 / 297) < 0.02, `an A4 sheet is ${portrait.ratio.toFixed(3)} wide for its height`);
+      await doc.eval(() => document.querySelector('[data-setup-seg="orientation"][data-value="landscape"]').click());
+      await doc.waitFor(() => { const r = document.querySelector('.pw-sheet')?.getBoundingClientRect(); return r && r.width > r.height; }, { timeout: 10000, message: 'landscape did not turn the sheets' });
+      const landscape = await doc.eval(() => globalThis.__myvncPrint.sheets);
+      assert(landscape >= portrait.sheets, `landscape (${landscape}) needs fewer sheets than portrait (${portrait.sheets})`);
+      await doc.eval(() => document.querySelector('[data-setup-seg="orientation"][data-value="portrait"]').click());
+      const printProblems = await doc.eval(`(${alignmentProblems})('.hw-frame')`);
+      assert(!printProblems.length, printProblems.join('\n'));
+      assert(!doc.errors.length, doc.errors.join('\n'));
+    } finally {
+      doc.close();
+    }
   });
 
   await s.test('admin console: switching the language redraws in Korean and back', async () => {

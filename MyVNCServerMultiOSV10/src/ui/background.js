@@ -1891,7 +1891,7 @@ export class AnimatedBackground {
       c.strokeStyle = rgba(hue, 0.1 + (i % 3) * 0.06);
       c.stroke();
       c.lineTo(w, h); c.lineTo(0, h); c.closePath();
-      c.fillStyle = rgba(hue, 0.018);
+      c.fillStyle = rgba(hue, colors.dark ? 0.018 : 0.01);
       c.fill();
       if (i % 2 === 0) {
         // The samples: dots riding the wave from left to right.

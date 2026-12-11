@@ -2,13 +2,15 @@
 
 MyVNCClient is a viewer that shows and controls other computers' screens over the RFB (VNC) protocol. It runs as a desktop program on Windows, macOS and Linux, and as a web edition in a browser. If this is your first time, start with the [tutorial](Tutorial.en.md).
 
+The Windows installer first asks for the installation language, **한국어** (Korean) or **English**. The language chosen there becomes the program's: the first start after installing opens in it. The language can be changed at any time later.
+
 ## Contents
 
 1. The window
 2. Connecting
 3. The address book
 4. Viewing and controlling the screen
-5. Session features (keys, clipboard, files, chat, screenshots)
+5. Session features (keys, clipboard, files, chat, screenshots, video)
 6. Connection options
 7. Security and known servers
 8. Listening mode and repeaters
@@ -24,7 +26,7 @@ MyVNCClient is a viewer that shows and controls other computers' screens over th
 | Part | What it does |
 |---|---|
 | Title row | The program's name, the menus (**Home**, **Connection**, **View**, **Session**, **Tools**, **Help**), the current screen's state, the window buttons |
-| Toolbar | New connection, the address box, disconnect, sizing, view only, special keys, clipboard, files, chat, screenshot, listening, theme, language, settings |
+| Toolbar | New connection, the address box, disconnect, sizing, view only, special keys, clipboard, files, chat, screenshot, video recording, listening, theme, language, settings |
 | Left panel | The address book (search, groups, favourites, list or pictures) and the listening box |
 | Middle | Screen tabs and the remote screen. While connecting it shows the steps; after a drop, the reason and a button to connect again |
 | Right panel | The current screen's details: address, size, security, encoding, updates per second, data received and sent. Also the view options, what the server offers and the common commands. With no screen, the selected address book entry |
@@ -46,7 +48,7 @@ With no screen open, the middle shows the address box and the computers you conn
 ## 2. Connecting
 
 - **The address box**: type in the toolbar's address box and press Enter (Ctrl+K jumps there). Recent addresses drop down below it. When the address is in the address book, its entry's options and password are used.
-- **New connection**: **Connection › New connection…** (Ctrl+N) sets the address and every option, then saves or connects.
+- **New connection**: **Connection › New connection…** (Ctrl+N) sets the address and every option, then saves or connects. The address starts as this computer (`127.0.0.1`), so a server started on the same computer can be tried at once. Pressing Enter in an empty address box opens this window too.
 - **The address book**: double-click an entry or press its ▶ button. Its right-click menu also offers **Connect, view only**.
 - **Connection files**: double-click a `.vnc` file or drop it on the window. **Connection › Import connection files…** adds files to the address book.
 - **Command line**: `MyVNCClient office-pc:1` or `MyVNCClient file.vnc`. If the program is already running, the running window opens it. `--listen` starts listening right away.
@@ -128,6 +130,10 @@ When the server supports chat, exchange messages with the person at the remote c
 
 **Session › Save a screenshot…** (Ctrl+Shift+S) saves the whole remote screen as a PNG, at its real size whatever the current scale.
 
+### Video recording
+
+**Session › Record video** (Ctrl+Shift+R) saves the remote screen as a video (WebM) while it changes. The program asks where to save the file first and adds to it every second, so a long recording does not fill the memory. While it runs, the status bar shows **REC** with the time; click it, or choose **Session › Stop recording** (Ctrl+Shift+R again), to finish the file. Closing or losing the connection also finishes it. In the browser edition the video is downloaded when the recording stops.
+
 ### Connection details
 
 **Session › Connection details…** shows the server's name, the protocol, the security type, the pixel format, the features, rectangles per encoding and the data received.
@@ -172,7 +178,7 @@ The identity of a server that encrypts (the SHA-256 fingerprint of its TLS certi
 
 ## 9. Preferences
 
-**Tools › Preferences** (Ctrl+,)
+**Tools › Preferences** (Ctrl+,) opens in a window of its own; changes apply to the program at once. (The browser edition opens it inside the page.)
 
 ![Preferences](images/en/preferences.png)
 
@@ -212,6 +218,7 @@ The web edition comes as `MyVNCClient-Web_<version>.zip`: unpack it on any web s
 | Ctrl+Shift+F | File transfer |
 | Ctrl+Shift+C | Chat |
 | Ctrl+Shift+S | Save a screenshot |
+| Ctrl+Shift+R | Record video / stop recording |
 | Ctrl+Tab / Ctrl+Shift+Tab | Next / previous screen |
 | Ctrl+Shift+1 / Ctrl+J / Ctrl+Shift+2 | Address book / log / details panel |
 | Ctrl+L | Switch the language |

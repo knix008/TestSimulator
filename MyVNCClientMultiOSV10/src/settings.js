@@ -24,6 +24,8 @@ export const ENCODING_NAMES = ['Tight', 'ZRLE', 'TRLE', 'Hextile', 'Zlib', 'CoRR
 export const ENCRYPTION_MODES = ['prefer', 'always', 'server', 'preferOff'];
 export const COLOR_LEVELS = ['full', 'medium', 'low', 'palette'];
 export const DEFAULT_PORT = 5900;
+/** A new connection goes to this computer unless another address is given (a server here for testing). */
+export const DEFAULT_HOST = '127.0.0.1';
 export const DEFAULT_LISTEN_PORT = 5500;
 
 /** A connection's options as the engine takes them (core/src/options.rs). */
@@ -40,6 +42,7 @@ export function defaultOptions() {
     jpeg: true,
     quality: 8,
     compress: 6,
+    autoQuality: false,
     color: 'full',
     cursorShape: true,
     clipboard: true,
@@ -64,7 +67,7 @@ export function normalizeOptions(raw = {}) {
   o.port = clamp(o.port, 1, 65535, base.port);
   o.username = String(o.username ?? '');
   o.password = String(o.password ?? '');
-  for (const k of ['shared', 'viewOnly', 'jpeg', 'cursorShape', 'clipboard', 'continuous', 'rawKeyboard', 'remoteResize']) o[k] = Boolean(o[k]);
+  for (const k of ['shared', 'viewOnly', 'jpeg', 'autoQuality', 'cursorShape', 'clipboard', 'continuous', 'rawKeyboard', 'remoteResize']) o[k] = Boolean(o[k]);
   if (!ENCRYPTION_MODES.includes(o.encryption)) o.encryption = base.encryption;
   o.encodings = Array.isArray(o.encodings) ? o.encodings.filter((e, i, list) => ENCODING_NAMES.includes(e) && list.indexOf(e) === i) : base.encodings;
   o.quality = clamp(o.quality, 0, 9, base.quality);
@@ -78,7 +81,7 @@ export function normalizeOptions(raw = {}) {
 
 /** How one screen is shown (kept per address book entry, `view`). */
 export function defaultView() {
-  return { scale: 'fit', zoom: 100, smooth: true, localCursor: 'dot' };
+  return { scale: 'fit', zoom: 100, smooth: true, localCursor: 'dot', swapButtons: false, emulate3: false };
 }
 
 export function normalizeView(raw = {}) {
@@ -87,6 +90,8 @@ export function normalizeView(raw = {}) {
   if (!SCALE_MODES.includes(v.scale)) v.scale = base.scale;
   v.zoom = clamp(v.zoom, ZOOM_STEPS[0], ZOOM_STEPS[ZOOM_STEPS.length - 1], base.zoom);
   v.smooth = Boolean(v.smooth);
+  v.swapButtons = Boolean(v.swapButtons);
+  v.emulate3 = Boolean(v.emulate3);
   if (!LOCAL_CURSORS.includes(v.localCursor)) v.localCursor = base.localCursor;
   return v;
 }
@@ -102,7 +107,7 @@ export function defaultSettings(language = 'ko') {
     motionSpeed: MOTION_SPEED.def,
     animationRandom: true,
     animationInterval: 30,
-    backgroundOpacity: 18,
+    startBgOpacity: 100,
     showStartPage: true,
     startLayout: null,
     startCardOpacity: 80,
@@ -133,7 +138,7 @@ export function defaultSettings(language = 'ko') {
     fullscreenBar: true,
     grabKeys: true,
     view: defaultView(),
-    defaults: defaultOptions(),
+    defaults: { ...defaultOptions(), host: DEFAULT_HOST },
     // Listening
     listenPort: DEFAULT_LISTEN_PORT,
     listenAtStart: false,
@@ -147,11 +152,12 @@ export function normalizeSettings(raw = {}, language) {
   s.language = s.language === 'en' ? 'en' : 'ko';
   s.customTheme = normalizeCustom(s.customTheme);
   s.fontSize = clamp(s.fontSize, FONT_SIZE.min, FONT_SIZE.max, base.fontSize);
-  if (!['animated', 'none'].includes(s.backgroundKind)) s.backgroundKind = base.backgroundKind;
+  if (!['animated', 'image', 'none'].includes(s.backgroundKind)) s.backgroundKind = base.backgroundKind;
   if (!ANIMATIONS.includes(s.animation)) s.animation = base.animation;
   s.motionSpeed = clamp(s.motionSpeed, MOTION_SPEED.min, MOTION_SPEED.max, base.motionSpeed);
   if (!ANIMATION_INTERVALS.includes(Number(s.animationInterval))) s.animationInterval = base.animationInterval;
-  s.backgroundOpacity = clamp(s.backgroundOpacity, 0, 60, base.backgroundOpacity);
+  s.startBgOpacity = clamp(s.startBgOpacity, 10, 100, base.startBgOpacity);
+  delete s.backgroundOpacity;
   s.startCardOpacity = clamp(s.startCardOpacity, 30, 100, base.startCardOpacity);
   s.bottomHeight = clamp(s.bottomHeight, PANEL_MIN.bottom, 900, base.bottomHeight);
   s.sideWidth = clamp(s.sideWidth, PANEL_MIN.left, PANEL_MAX, base.sideWidth);
@@ -161,7 +167,7 @@ export function normalizeSettings(raw = {}, language) {
   if (!['name', 'recent', 'group'].includes(s.bookSort)) s.bookSort = base.bookSort;
   if (!RECONNECT_SECONDS.includes(Number(s.reconnectSeconds))) s.reconnectSeconds = base.reconnectSeconds;
   s.view = normalizeView(s.view);
-  s.defaults = { ...normalizeOptions(s.defaults), host: '', port: DEFAULT_PORT, username: '', password: '', repeater: '', repeaterId: '' };
+  s.defaults = { ...normalizeOptions(s.defaults), host: DEFAULT_HOST, port: DEFAULT_PORT, username: '', password: '', repeater: '', repeaterId: '' };
   s.listenPort = clamp(s.listenPort, 1, 65535, base.listenPort);
   s.recent = Array.isArray(s.recent) ? s.recent.filter((r) => typeof r === 'string' && r.trim()).slice(0, 12) : [];
   return s;
@@ -169,7 +175,33 @@ export function normalizeSettings(raw = {}, language) {
 
 const browserLanguage = () => (/^ko/i.test(globalThis.navigator?.language ?? 'ko') ? 'ko' : 'en');
 
+/** Where the token of the last installer language applied is kept (applyInstallLanguage). */
+export const INSTALL_KEY = `${STORAGE_KEY}.install`;
+
+/**
+ * The first start after installing: the language chosen in the installer (Korean or English) becomes
+ * the program's, also when earlier settings are kept. The desktop app hands it over once with a
+ * token (window.__MYVNC_INSTALL__); a reload of the same page does not apply it again, so the user's
+ * later choice counts.
+ */
+export function applyInstallLanguage(storage = globalThis.localStorage, handed = globalThis.__MYVNC_INSTALL__) {
+  const language = handed?.language;
+  if (!storage || (language !== 'ko' && language !== 'en')) return false;
+  try {
+    const token = String(handed.token ?? '');
+    if (token && storage.getItem(INSTALL_KEY) === token) return false;
+    let saved = {};
+    try { saved = JSON.parse(storage.getItem(STORAGE_KEY) ?? '{}') ?? {}; } catch { /* unreadable: start over */ }
+    storage.setItem(STORAGE_KEY, JSON.stringify({ ...saved, language }));
+    if (token) storage.setItem(INSTALL_KEY, token);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function loadSettings(storage = globalThis.localStorage) {
+  applyInstallLanguage(storage);
   try {
     const raw = storage?.getItem(STORAGE_KEY);
     return normalizeSettings(raw ? JSON.parse(raw) : { language: browserLanguage() }, browserLanguage());

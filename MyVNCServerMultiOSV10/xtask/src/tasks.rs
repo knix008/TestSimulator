@@ -94,8 +94,9 @@ fn host_kind() -> &'static str {
     }
 }
 
-/// Installers for this computer's system (`win`, `mac`, `linux`; `all` = this system + web), the
-/// headless server, copied to the project root (they are in .gitignore there).
+/// The installer for this computer's system (`win`, `mac`, `linux`; `all` = this system + web),
+/// copied to the project root (it is in .gitignore there). Nothing else goes to the root: the headless
+/// server is `cargo build --release -p myvncserver` (target/release/).
 pub fn build(kind: &str) -> Result<()> {
     let root = root();
     let kind = if kind == "all" { host_kind() } else { kind };
@@ -115,9 +116,8 @@ pub fn build(kind: &str) -> Result<()> {
         _ => "deb,rpm,appimage",
     };
     util::run(util::command("cargo").args(["tauri", "build", "--bundles", bundles]).current_dir(root.join("src-tauri")))?;
-    util::run(util::command("cargo").args(["build", "--release", "-p", "myvncserver"]))?;
     let mut copied = Vec::new();
-    let bundle = root.join("target").join("release").join("bundle");
+    let bundle = util::target_dir().join("release").join("bundle");
     for dir in ["nsis", "dmg", "deb", "rpm", "appimage"] {
         let Ok(entries) = std::fs::read_dir(bundle.join(dir)) else { continue };
         for e in entries.flatten() {
@@ -130,15 +130,6 @@ pub fn build(kind: &str) -> Result<()> {
             }
         }
     }
-    let headless = util::server_exe("release");
-    let os = match kind {
-        "win" => "windows",
-        "mac" => "macos",
-        _ => "linux",
-    };
-    let to = root.join(format!("myvncserver-headless_{}_{os}_{}{}", util::version(), std::env::consts::ARCH, if cfg!(windows) { ".exe" } else { "" }));
-    std::fs::copy(&headless, &to)?;
-    copied.push(to);
     for p in &copied {
         let size = std::fs::metadata(p).map(|m| m.len()).unwrap_or(0);
         println!("[build] {}  ({:.1} MB)", p.file_name().unwrap().to_string_lossy(), size as f64 / 1_048_576.0);
@@ -151,6 +142,6 @@ pub fn shots() -> Result<()> {
     web(false)?;
     util::run(util::command("cargo").args(["build", "-p", "myvncserver-app"]))?;
     let browser = util::browser().context("no Edge or Chrome found (set MYVNC_BROWSER)")?;
-    let app = root().join("target").join("debug").join(if cfg!(windows) { "MyVNCServer.exe" } else { "MyVNCServer" });
+    let app = util::target_dir().join("debug").join(if cfg!(windows) { "MyVNCServer.exe" } else { "MyVNCServer" });
     util::run(util::command("node").arg(root().join("test").join("shots.mjs")).env("MYVNC_BROWSER", &browser).env("MYVNC_APP", app))
 }

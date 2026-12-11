@@ -12,6 +12,8 @@ const api = (name) => {
 };
 
 export const invoke = (command, args) => api('core').invoke(command, args);
+/** A command whose argument is raw bytes (the request's body), with `headers` alongside. */
+export const invokeRaw = (command, bytes, headers = {}) => api('core').invoke(command, bytes, { headers });
 export const convertFileSrc = (path, protocol) => api('core').convertFileSrc(path, protocol);
 export const listen = (event, handler) => api('event').listen(event, handler);
 export const emitTo = (target, event, payload) => api('event').emitTo(target, event, payload);

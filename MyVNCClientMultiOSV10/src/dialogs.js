@@ -2,7 +2,7 @@
 // popup's result promise where there is one.
 import { languageFlag } from './flags.js';
 import { getLanguage, t, formatBytes } from './i18n.js';
-import { icon } from './icons.js';
+import { animationIcon, badgeIcon, icon } from './icons.js';
 import { bindSteppers, stepperHtml } from './stepper.js';
 import { CUSTOM, DARK_THEMES, LIGHT_THEMES, SYSTEM, themeName } from './themes.js';
 import {
@@ -12,16 +12,23 @@ import {
 import { POPUP_SPEEDS, SCREEN_SPEEDS, TRANSITION_EASES, TRANSITION_KINDS } from './ui/transition.js';
 import { escapeHtml } from './ui/dom.js';
 import { findPopup, openPopup } from './ui/popups.js';
-import { renderMarkdown } from './markdown.js';
+import { openWindow, refreshWindows, writeParams } from './helpwin.js';
 import { FUNCTION_KEYS, MODIFIERS, SPECIAL_KEYS, parseCombo } from './keys.js';
 
 const APP_ICON = new URL('../assets/icon-256.png', import.meta.url).href;
 const h = escapeHtml;
+/** One icon per item of the settings' lists, so no two items of a list look the same. */
+const FX_ICONS = { flip: 'flipH', flipUp: 'flipV', cube: 'container', cubeUp: 'bringForward', carousel: 'rotateRight', door: 'exit', swing: 'reverse', page: 'pageNext', fold: 'pageDuplicate', zoom: 'zoomIn', tilt: 'distributeV', spin: 'refresh', slide: 'arrowEnd', drop: 'drop', shuffle: 'fxShuffle', iris: 'fxIris', random: 'dice', none: 'close' };
+const EASE_ICONS = { smooth: 'routeCurved', soft: 'rounding', snappy: 'routeOrtho', spring: 'lineJumps', linear: 'routeStraight' };
+const SPEED_ICONS = { verySlow: 'hourglass', slow: 'timer', normal: 'clock', fast: 'speed', veryFast: 'stepForward' };
+/** A time in seconds as a badge (15s, 2m); 0 is "off". */
+const secondsIcon = (n) => (n ? badgeIcon(n < 60 ? `${n}s` : `${n / 60}m`) : 'stop');
+const optIcon = (glyph) => ` data-icon="${glyph}"`;
 const clone = (value) => JSON.parse(JSON.stringify(value));
 
 const field = (glyph, labelKey, control, tipKey = '') => `<div class="row" ${tipKey ? `title="${h(t(tipKey))}"` : ''}><span class="row-label">${icon(glyph)}<span>${h(t(labelKey))}</span></span><span class="row-control">${control}</span></div>`;
 const sw = (attr, on, labelKey) => `<label class="switch-wrap"><input type="checkbox" ${attr} ${on ? 'checked' : ''} aria-label="${h(t(labelKey))}" /><span class="switch"></span></label>`;
-const select = (attr, glyph, labelKey, options, value) => `<select ${attr} data-icon="${glyph}" aria-label="${h(t(labelKey))}">${options.map(([v, label]) => `<option value="${h(v)}" ${String(v) === String(value) ? 'selected' : ''}>${h(label)}</option>`).join('')}</select>`;
+const select = (attr, glyph, labelKey, options, value) => `<select ${attr} data-icon="${glyph}" aria-label="${h(t(labelKey))}">${options.map(([v, label, item]) => `<option value="${h(v)}"${item ? optIcon(item) : ''} ${String(v) === String(value) ? 'selected' : ''}>${h(label)}</option>`).join('')}</select>`;
 const closeFoot = () => `<span class="grow"></span><button class="button primary" data-action="close">${icon('check')}<span>${h(t('action.close'))}</span></button>`;
 const footButtons = (cancelKey, okKey, okGlyph = 'check', { danger = false } = {}) => `<span class="grow"></span><button class="button" data-action="close">${icon('close')}<span>${h(t(cancelKey))}</span></button><button class="button primary ${danger ? 'danger' : ''}" data-ok>${icon(okGlyph)}<span>${h(t(okKey))}</span></button>`;
 
@@ -53,10 +60,9 @@ function bindModel(el, model, onChange = () => {}) {
 
 // ───────────────────────── about
 
-export function aboutPopup(app) {
+function aboutContent(app) {
   const b = globalThis.__MYVNC_BUILD__ ?? {};
-  openPopup({
-    kind: 'about',
+  return {
     title: t('about.title'),
     glyph: 'info',
     width: 640,
@@ -81,23 +87,35 @@ export function aboutPopup(app) {
       </dl>
     </div>`,
     foot: `<span class="muted">© SHKWON</span><span class="grow"></span><button class="button primary" data-action="close">${icon('check')}<span>${h(t('action.ok'))}</span></button>`,
-  });
+  };
+}
+
+export async function aboutPopup(app) {
+  const content = aboutContent(app);
+  if (await openWindow('about', content, { title: content.title }).catch(() => false)) return;
+  openPopup({ kind: 'about', ...content });
 }
 
 // ───────────────────────── a connection's options (shared by the editor, the session options and the defaults)
 
-const scaleOptions = () => SCALE_MODES.map((m) => [m, t(`scale.${m}`)]);
-const zoomOptions = () => ZOOM_STEPS.map((z) => [z, `${z}%`]);
-const cursorOptions = () => LOCAL_CURSORS.map((c) => [c, t(`cursor.${c}`)]);
-const colorOptions = () => COLOR_LEVELS.map((c) => [c, t(`color.${c}`)]);
-const encryptionOptions = () => ENCRYPTION_MODES.map((m) => [m, t(`encryption.${m}`)]);
+const SCALE_ICONS = { fit: 'fitPage', actual: 'zoomReset', zoom: 'zoomMenu' };
+const CURSOR_ICONS = { dot: 'dot', arrow: 'pointer', crosshair: 'position', none: 'close' };
+const COLOR_ICONS = { full: 'palette', medium: 'fillColor', low: 'opacity', palette: 'grid' };
+const ENCRYPTION_ICONS = { prefer: 'shield', always: 'shieldLock', server: 'server', preferOff: 'unlink' };
+const scaleOptions = () => SCALE_MODES.map((m) => [m, t(`scale.${m}`), SCALE_ICONS[m]]);
+const zoomOptions = () => ZOOM_STEPS.map((z) => [z, `${z}%`, badgeIcon(`${z}%`)]);
+const cursorOptions = () => LOCAL_CURSORS.map((c) => [c, t(`cursor.${c}`), CURSOR_ICONS[c]]);
+const colorOptions = () => COLOR_LEVELS.map((c) => [c, t(`color.${c}`), COLOR_ICONS[c]]);
+const encryptionOptions = () => ENCRYPTION_MODES.map((m) => [m, t(`encryption.${m}`), ENCRYPTION_ICONS[m]]);
 
 function displayFields(m, prefix = '', { view = true } = {}) {
   const p = (k) => `${prefix}${k}`;
   return `${view ? `${field('fitPage', 'conn.scale', select(`data-m="view.scale"`, 'fitPage', 'conn.scale', scaleOptions(), m.view.scale))}
     ${field('zoomMenu', 'conn.zoom', select(`data-m="view.zoom" data-kind="number"`, 'zoomMenu', 'conn.zoom', zoomOptions(), m.view.zoom), 'conn.zoom.hint')}
     ${field('quality', 'view.smooth', sw('data-m="view.smooth"', m.view.smooth, 'view.smooth'), 'view.smooth.hint')}
-    ${field('cursor', 'conn.localCursor', select(`data-m="view.localCursor"`, 'cursor', 'conn.localCursor', cursorOptions(), m.view.localCursor), 'conn.localCursor.hint')}` : ''}
+    ${field('cursor', 'conn.localCursor', select(`data-m="view.localCursor"`, 'cursor', 'conn.localCursor', cursorOptions(), m.view.localCursor), 'conn.localCursor.hint')}
+    ${field('mouse', 'view.swapButtons', sw('data-m="view.swapButtons"', m.view.swapButtons, 'view.swapButtons'), 'view.swapButtons.hint')}
+    ${field('pointer', 'view.emulate3', sw('data-m="view.emulate3"', m.view.emulate3, 'view.emulate3'), 'view.emulate3.hint')}` : ''}
     ${field('palette', 'opt.color', select(`data-m="${p('color')}"`, 'palette', 'opt.color', colorOptions(), getPath(m, p('color'))), 'opt.color.hint')}
     ${field('cursor', 'opt.cursorShape', sw(`data-m="${p('cursorShape')}"`, getPath(m, p('cursorShape')), 'opt.cursorShape'), 'opt.cursorShape.hint')}
     ${field('viewOnly', 'opt.viewOnly', sw(`data-m="${p('viewOnly')}"`, getPath(m, p('viewOnly')), 'opt.viewOnly'), 'opt.viewOnly.hint')}`;
@@ -114,6 +132,7 @@ function encodingFields(m, prefix = '') {
       <button type="button" class="icon-button" data-enc-move="-1" data-value="${name}" ${i === 0 || !chosen.includes(name) ? 'disabled' : ''} title="${h(t('conn.moveUp'))}" aria-label="${h(t('conn.moveUp'))}">${icon('chevronUp')}</button>
       <button type="button" class="icon-button" data-enc-move="1" data-value="${name}" ${i >= chosen.length - 1 || !chosen.includes(name) ? 'disabled' : ''} title="${h(t('conn.moveDown'))}" aria-label="${h(t('conn.moveDown'))}">${icon('caretDown')}</button></div>`).join('')}</div>
     ${field('exportImage', 'opt.jpeg', sw(`data-m="${p('jpeg')}"`, getPath(m, p('jpeg')), 'opt.jpeg'), 'opt.jpeg.hint')}
+    ${field('speed', 'opt.autoQuality', sw(`data-m="${p('autoQuality')}"`, getPath(m, p('autoQuality')), 'opt.autoQuality'), 'opt.autoQuality.hint')}
     ${field('quality', 'opt.qualityLevel', stepperHtml({ key: p('quality'), value: getPath(m, p('quality')), min: 0, max: 9, label: t('opt.qualityLevel') }), 'opt.qualityLevel.hint')}
     ${field('compress', 'opt.compress', stepperHtml({ key: p('compress'), value: getPath(m, p('compress')), min: 0, max: 9, label: t('opt.compress') }), 'opt.compress.hint')}`;
 }
@@ -784,12 +803,17 @@ export async function knownServersPopup(app) {
 
 // ───────────────────────── preferences (this window)
 
-export function preferencesPopup(app, tab = 'general') {
-  const s = () => app.state.settings;
+/**
+ * 설정: the tabs, their fields and their wiring, for the popup (browser) and for the window of its own
+ * (desktop, ui/prefswin.js). `ctx`: settings() the current settings, update(patch), reset(), redraw(tab)
+ * (after the language changed or a reset).
+ */
+export function preferencesView(ctx, tab = 'general') {
+  const s = ctx.settings;
   const L = getLanguage();
   const themeRows = (list) => list.map((th) => `<button class="theme-row ${s().theme === th.id ? 'active' : ''}" data-theme="${th.id}" title="${h(themeName(th.id, L))}"><span class="theme-swatch">${th.swatch.map((c) => `<i style="background:${c}"></i>`).join('')}</span><span class="theme-name">${h(themeName(th.id, L))}</span>${s().theme === th.id ? icon('check', 'icon check') : ''}</button>`).join('');
   const tabs = ['general', 'sessions', 'defaults', 'appearance', 'start', 'effects'];
-  const TAB_ICONS = { general: 'gear', sessions: 'monitor', defaults: 'plug', appearance: 'palette', start: 'home', effects: 'viewSwitch' };
+  const TAB_ICONS = { general: 'gear', sessions: 'monitor', defaults: 'plug', appearance: 'palette', start: 'home', effects: 'sparkles' };
   const defaults = { d: clone(s().defaults), view: clone(s().view) };
   const bodyOf = (which) => {
     if (which === 'general') {
@@ -799,7 +823,7 @@ export function preferencesPopup(app, tab = 'general') {
         ${field('clock', 'pref.statusClock', sw('data-pref="statusClock"', s().statusClock, 'pref.statusClock'))}`;
     }
     if (which === 'sessions') {
-      return `${field('serverRestart', 'pref.reconnect', `<select data-pref-select="reconnectSeconds" data-icon="serverRestart" aria-label="${h(t('pref.reconnect'))}">${RECONNECT_SECONDS.map((n) => `<option value="${n}" ${s().reconnectSeconds === n ? 'selected' : ''}>${h(n ? t('pref.afterSeconds', { n }) : t('pref.off'))}</option>`).join('')}</select>`, 'pref.reconnect.hint')}
+      return `${field('serverRestart', 'pref.reconnect', `<select data-pref-select="reconnectSeconds" data-icon="serverRestart" aria-label="${h(t('pref.reconnect'))}">${RECONNECT_SECONDS.map((n) => `<option value="${n}"${optIcon(secondsIcon(n))} ${s().reconnectSeconds === n ? 'selected' : ''}>${h(n ? t('pref.afterSeconds', { n }) : t('pref.off'))}</option>`).join('')}</select>`, 'pref.reconnect.hint')}
         ${field('clipboardSync', 'pref.autoClipboard', sw('data-pref="autoClipboard"', s().autoClipboard, 'pref.autoClipboard'), 'pref.autoClipboard.hint')}
         ${field('keyboard', 'pref.grabKeys', sw('data-pref="grabKeys"', s().grabKeys, 'pref.grabKeys'), 'pref.grabKeys.hint')}
         ${field('fullscreen', 'pref.fullscreenBar', sw('data-pref="fullscreenBar"', s().fullscreenBar, 'pref.fullscreenBar'), 'pref.fullscreenBar.hint')}
@@ -807,57 +831,58 @@ export function preferencesPopup(app, tab = 'general') {
         ${field('fitPage', 'conn.scale', select('data-m="view.scale"', 'fitPage', 'conn.scale', scaleOptions(), defaults.view.scale))}
         ${field('zoomMenu', 'conn.zoom', select('data-m="view.zoom" data-kind="number"', 'zoomMenu', 'conn.zoom', zoomOptions(), defaults.view.zoom))}
         ${field('quality', 'view.smooth', sw('data-m="view.smooth"', defaults.view.smooth, 'view.smooth'))}
-        ${field('cursor', 'conn.localCursor', select('data-m="view.localCursor"', 'cursor', 'conn.localCursor', cursorOptions(), defaults.view.localCursor))}`;
+        ${field('cursor', 'conn.localCursor', select('data-m="view.localCursor"', 'cursor', 'conn.localCursor', cursorOptions(), defaults.view.localCursor))}
+        ${field('mouse', 'view.swapButtons', sw('data-m="view.swapButtons"', defaults.view.swapButtons, 'view.swapButtons'), 'view.swapButtons.hint')}
+        ${field('pointer', 'view.emulate3', sw('data-m="view.emulate3"', defaults.view.emulate3, 'view.emulate3'), 'view.emulate3.hint')}`;
     }
     if (which === 'defaults') {
       return `<p class="popup-hint">${icon('info')}<span>${h(t('pref.defaults.hint'))}</span></p>
-        ${field('palette', 'opt.color', select('data-m="d.color"', 'palette', 'opt.color', colorOptions(), defaults.d.color))}
+        ${field('fillColor', 'opt.color', select('data-m="d.color"', 'fillColor', 'opt.color', colorOptions(), defaults.d.color))}
         ${field('exportImage', 'opt.jpeg', sw('data-m="d.jpeg"', defaults.d.jpeg, 'opt.jpeg'))}
-        ${field('quality', 'opt.qualityLevel', stepperHtml({ key: 'd.quality', value: defaults.d.quality, min: 0, max: 9, label: t('opt.qualityLevel') }))}
+        ${field('bandwidth', 'opt.autoQuality', sw('data-m="d.autoQuality"', defaults.d.autoQuality, 'opt.autoQuality'), 'opt.autoQuality.hint')}
+        ${field('imageFormat', 'opt.qualityLevel', stepperHtml({ key: 'd.quality', value: defaults.d.quality, min: 0, max: 9, label: t('opt.qualityLevel') }))}
         ${field('compress', 'opt.compress', stepperHtml({ key: 'd.compress', value: defaults.d.compress, min: 0, max: 9, label: t('opt.compress') }))}
-        ${field('cursor', 'opt.cursorShape', sw('data-m="d.cursorShape"', defaults.d.cursorShape, 'opt.cursorShape'))}
+        ${field('hand', 'opt.cursorShape', sw('data-m="d.cursorShape"', defaults.d.cursorShape, 'opt.cursorShape'))}
         ${field('shieldLock', 'conn.encryption', select('data-m="d.encryption"', 'shieldLock', 'conn.encryption', encryptionOptions(), defaults.d.encryption))}
         ${field('sharing', 'opt.shared', sw('data-m="d.shared"', defaults.d.shared, 'opt.shared'))}
         ${field('viewOnly', 'opt.viewOnly', sw('data-m="d.viewOnly"', defaults.d.viewOnly, 'opt.viewOnly'))}
-        ${field('clipboardSync', 'opt.clipboard', sw('data-m="d.clipboard"', defaults.d.clipboard, 'opt.clipboard'))}
+        ${field('copy', 'opt.clipboard', sw('data-m="d.clipboard"', defaults.d.clipboard, 'opt.clipboard'))}
         ${field('frameRate', 'opt.continuous', sw('data-m="d.continuous"', defaults.d.continuous, 'opt.continuous'))}
-        ${field('keyboard', 'opt.rawKeyboard', sw('data-m="d.rawKeyboard"', defaults.d.rawKeyboard, 'opt.rawKeyboard'))}
+        ${field('keyboardSend', 'opt.rawKeyboard', sw('data-m="d.rawKeyboard"', defaults.d.rawKeyboard, 'opt.rawKeyboard'))}
         ${field('monitors', 'opt.remoteResize', sw('data-m="d.remoteResize"', defaults.d.remoteResize, 'opt.remoteResize'))}
         ${field('timer', 'opt.timeout', stepperHtml({ key: 'd.timeout', value: defaults.d.timeout, min: 3, max: 120, unit: 's', label: t('opt.timeout') }))}`;
     }
     if (which === 'appearance') {
-      return `<div class="theme-section"><div class="section-title">${icon('palette')}<span>${h(t('pref.theme'))}</span></div>
+      return `<div class="theme-section"><div class="section-title">${icon('design')}<span>${h(t('pref.theme'))}</span></div>
         <div class="theme-list four">${themeRows([{ id: SYSTEM, swatch: ['#eef2f8', '#15181e', '#3a6cf0'] }])}</div></div>
         <div class="theme-section"><div class="section-title">${icon('moon')}<span>${h(t('pref.darkThemes'))}</span></div><div class="theme-list four">${themeRows(DARK_THEMES)}</div></div>
         <div class="theme-section"><div class="section-title">${icon('sun')}<span>${h(t('pref.lightThemes'))}</span></div><div class="theme-list four">${themeRows(LIGHT_THEMES)}</div></div>`;
     }
     if (which === 'start') {
-      return `${field('home', 'pref.showStartPage', sw('data-pref="showStartPage"', s().showStartPage, 'pref.showStartPage'))}
-        ${field('sparkles', 'pref.background', `<select data-pref-select="animation" data-icon="sparkles" aria-label="${h(t('pref.background'))}"><option value="none" ${s().backgroundKind === 'none' ? 'selected' : ''}>${h(t('pref.noBackground'))}</option>${ANIMATIONS.map((k) => `<option value="${k}" ${s().backgroundKind === 'animated' && s().animation === k ? 'selected' : ''}>${h(t(`animation.${k}`))}</option>`).join('')}</select>`)}
+      return `${field('launcher', 'pref.showStartPage', sw('data-pref="showStartPage"', s().showStartPage, 'pref.showStartPage'))}
+        ${field('wallpaper', 'pref.background', `<select data-pref-select="animation" data-icon="wallpaper" aria-label="${h(t('pref.background'))}"><option value="none" data-icon="close" ${s().backgroundKind === 'none' ? 'selected' : ''}>${h(t('pref.noBackground'))}</option>${ANIMATIONS.map((k) => `<option value="${k}"${optIcon(animationIcon(k))} ${s().backgroundKind === 'animated' && s().animation === k ? 'selected' : ''}>${h(t(`animation.${k}`))}</option>`).join('')}</select>`)}
         ${field('dice', 'pref.animationRandom', sw('data-pref="animationRandom"', s().animationRandom, 'pref.animationRandom'))}
-        ${field('clock', 'pref.animationInterval', `<select data-pref-select="animationInterval" data-icon="clock" aria-label="${h(t('pref.animationInterval'))}">${ANIMATION_INTERVALS.map((n) => `<option value="${n}" ${s().animationInterval === n ? 'selected' : ''}>${h(n ? (n < 60 ? t('start.everySeconds', { n }) : t('start.everyMinutes', { n: n / 60 })) : t('start.never'))}</option>`).join('')}</select>`)}
-        ${field('speed', 'pref.motionSpeed', stepperHtml({ key: 'motionSpeed', value: s().motionSpeed, min: MOTION_SPEED.min, max: MOTION_SPEED.max, step: 5, unit: '%', label: t('pref.motionSpeed') }))}
-        ${field('layers', 'pref.backgroundOpacity', stepperHtml({ key: 'backgroundOpacity', value: s().backgroundOpacity, min: 0, max: 60, step: 2, unit: '%', label: t('pref.backgroundOpacity') }))}
+        ${field('recent', 'pref.animationInterval', `<select data-pref-select="animationInterval" data-icon="recent" aria-label="${h(t('pref.animationInterval'))}">${ANIMATION_INTERVALS.map((n) => `<option value="${n}"${optIcon(secondsIcon(n))} ${s().animationInterval === n ? 'selected' : ''}>${h(n ? (n < 60 ? t('start.everySeconds', { n }) : t('start.everyMinutes', { n: n / 60 })) : t('start.never'))}</option>`).join('')}</select>`)}
+        ${field('play', 'pref.motionSpeed', stepperHtml({ key: 'motionSpeed', value: s().motionSpeed, min: MOTION_SPEED.min, max: MOTION_SPEED.max, step: 5, unit: '%', label: t('pref.motionSpeed') }))}
+        ${field('layers', 'pref.backgroundOpacity', stepperHtml({ key: 'startBgOpacity', value: s().startBgOpacity, min: 10, max: 100, step: 5, unit: '%', label: t('pref.backgroundOpacity') }))}
         ${field('opacity', 'pref.cardOpacity', stepperHtml({ key: 'startCardOpacity', value: s().startCardOpacity, min: 30, max: 100, step: 5, unit: '%', label: t('pref.cardOpacity') }))}`;
     }
-    return `${field('viewSwitch', 'pref.screenFx', `<select data-pref-select="screenTransition" data-icon="viewSwitch" aria-label="${h(t('pref.screenFx'))}">${TRANSITION_KINDS.map((k) => `<option value="${k}" ${s().screenTransition === k ? 'selected' : ''}>${h(t(`fx.kind.${k}`))}</option>`).join('')}</select>`)}
-      ${field('speed', 'pref.screenSpeed', `<select data-pref-select="screenTransitionMs" data-icon="speed" aria-label="${h(t('pref.screenSpeed'))}">${SCREEN_SPEEDS.map(([k, ms]) => `<option value="${ms}" ${s().screenTransitionMs === ms ? 'selected' : ''}>${h(t(`fx.speed.${k}`))}</option>`).join('')}</select>`)}
-      ${field('routeCurved', 'fx.ease', `<select data-pref-select="screenTransitionEase" data-icon="routeCurved" aria-label="${h(t('fx.ease'))}">${TRANSITION_EASES.map((k) => `<option value="${k}" ${s().screenTransitionEase === k ? 'selected' : ''}>${h(t(`fx.ease.${k}`))}</option>`).join('')}</select>`)}
+    return `${field('presentation', 'pref.screenFx', `<select data-pref-select="screenTransition" data-icon="presentation" aria-label="${h(t('pref.screenFx'))}">${TRANSITION_KINDS.map((k) => `<option value="${k}"${optIcon(FX_ICONS[k])} ${s().screenTransition === k ? 'selected' : ''}>${h(t(`fx.kind.${k}`))}</option>`).join('')}</select>`)}
+      ${field('speed', 'pref.screenSpeed', `<select data-pref-select="screenTransitionMs" data-icon="speed" aria-label="${h(t('pref.screenSpeed'))}">${SCREEN_SPEEDS.map(([k, ms]) => `<option value="${ms}"${optIcon(SPEED_ICONS[k])} ${s().screenTransitionMs === ms ? 'selected' : ''}>${h(t(`fx.speed.${k}`))}</option>`).join('')}</select>`)}
+      ${field('routeCurved', 'fx.ease', `<select data-pref-select="screenTransitionEase" data-icon="routeCurved" aria-label="${h(t('fx.ease'))}">${TRANSITION_EASES.map((k) => `<option value="${k}"${optIcon(EASE_ICONS[k])} ${s().screenTransitionEase === k ? 'selected' : ''}>${h(t(`fx.ease.${k}`))}</option>`).join('')}</select>`)}
       ${field('undo', 'fx.back', sw('data-pref="screenTransitionBack"', s().screenTransitionBack, 'fx.back'), 'fx.backTip')}
-      ${field('viewSwitch', 'pref.popupFx', `<select data-pref-select="popupTransition" data-icon="viewSwitch" aria-label="${h(t('pref.popupFx'))}">${TRANSITION_KINDS.map((k) => `<option value="${k}" ${s().popupTransition === k ? 'selected' : ''}>${h(t(`fx.kind.${k}`))}</option>`).join('')}</select>`)}
-      ${field('hourglass', 'pref.popupSpeed', `<select data-pref-select="popupTransitionMs" data-icon="hourglass" aria-label="${h(t('pref.popupSpeed'))}">${POPUP_SPEEDS.map(([k, ms]) => `<option value="${ms}" ${s().popupTransitionMs === ms ? 'selected' : ''}>${h(t(`fx.speed.${k}`))}</option>`).join('')}</select>`)}`;
+      ${field('bringFront', 'pref.popupFx', `<select data-pref-select="popupTransition" data-icon="bringFront" aria-label="${h(t('pref.popupFx'))}">${TRANSITION_KINDS.map((k) => `<option value="${k}"${optIcon(FX_ICONS[k])} ${s().popupTransition === k ? 'selected' : ''}>${h(t(`fx.kind.${k}`))}</option>`).join('')}</select>`)}
+      ${field('hourglass', 'pref.popupSpeed', `<select data-pref-select="popupTransitionMs" data-icon="hourglass" aria-label="${h(t('pref.popupSpeed'))}">${POPUP_SPEEDS.map(([k, ms]) => `<option value="${ms}"${optIcon(SPEED_ICONS[k])} ${s().popupTransitionMs === ms ? 'selected' : ''}>${h(t(`fx.speed.${k}`))}</option>`).join('')}</select>`)}`;
   };
   let current = tab;
-  const popup = openPopup({
-    kind: 'preferences',
+  return {
     title: t('pref.title'),
-    glyph: 'gear',
-    width: 760,
-    height: 620,
-    className: 'prefs',
+    tabs,
+    bodyOf,
+    get tab() { return current; },
     body: `<div class="tabs" role="tablist">${tabs.map((id) => `<button class="tab ${id === current ? 'active' : ''}" data-tab="${id}" role="tab">${icon(TAB_ICONS[id])}<span>${h(t(`pref.tab.${id}`))}</span></button>`).join('')}</div><div class="pref-body"></div>`,
     foot: `<button class="button" data-reset>${icon('refresh')}<span>${h(t('pref.reset'))}</span></button><span class="grow"></span><button class="button primary" data-action="close">${icon('check')}<span>${h(t('action.close'))}</span></button>`,
-    onMount(el) {
+    bind(el) {
       const body = el.querySelector('.pref-body');
       const show = () => {
         body.innerHTML = bodyOf(current);
@@ -865,71 +890,71 @@ export function preferencesPopup(app, tab = 'general') {
       };
       show();
       // Defaults and the view for new screens: stored as they change.
-      bindModel(el, defaults, () => app.updateSettings({ defaults: normalizeOptions(defaults.d), view: normalizeView(defaults.view) }));
+      bindModel(el, defaults, () => ctx.update({ defaults: normalizeOptions(defaults.d), view: normalizeView(defaults.view) }));
       el.addEventListener('click', (event) => {
         const tabButton = event.target.closest('[data-tab]');
         if (tabButton) { current = tabButton.dataset.tab; show(); return; }
         const lang = event.target.closest('[data-language]');
-        if (lang) { app.updateSettings({ language: lang.dataset.language }); popup.close(); preferencesPopup(app, current); return; }
-        const theme = event.target.closest('[data-theme]');
-        if (theme) { app.updateSettings({ theme: theme.dataset.theme }); show(); return; }
-        if (event.target.closest('[data-reset]')) { app.resetSettings(); popup.close(); preferencesPopup(app, current); }
+        if (lang) { ctx.update({ language: lang.dataset.language }); ctx.redraw(current); return; }
+        const theme = event.target.closest('.theme-row[data-theme]');
+        if (theme) { ctx.update({ theme: theme.dataset.theme }); show(); return; }
+        if (event.target.closest('[data-reset]')) { ctx.reset(); ctx.redraw(current); }
       });
       el.addEventListener('change', (event) => {
         const pref = event.target.closest('[data-pref]');
-        if (pref) { app.updateSettings({ [pref.dataset.pref]: pref.checked }); return; }
+        if (pref) { ctx.update({ [pref.dataset.pref]: pref.checked }); return; }
         const sel = event.target.closest('[data-pref-select]');
         if (sel) {
           const key = sel.dataset.prefSelect;
-          if (key === 'animation') app.updateSettings(sel.value === 'none' ? { backgroundKind: 'none' } : { backgroundKind: 'animated', animation: sel.value });
-          else app.updateSettings({ [key]: /^\d+$/.test(sel.value) ? Number(sel.value) : sel.value });
+          if (key === 'animation') ctx.update(sel.value === 'none' ? { backgroundKind: 'none' } : { backgroundKind: 'animated', animation: sel.value });
+          else ctx.update({ [key]: /^\d+$/.test(sel.value) ? Number(sel.value) : sel.value });
         }
       });
-      bindSteppers(el, (key, value) => { if (!key.includes('.')) app.updateSettings({ [key]: value }); });
+      bindSteppers(el, (key, value) => { if (!key.includes('.')) ctx.update({ [key]: value }); });
     },
-  });
+  };
+}
+
+/** 설정: a window of its own on the desktop (ui/prefswin.js), this popup in the browser. */
+export async function preferencesPopup(app, tab = 'general') {
+  if (await openWindow('preferences', { tab, ask: Date.now() }, { title: t('pref.title') }).catch(() => false)) return;
+  let popup = null;
+  const view = preferencesView({
+    settings: () => app.state.settings,
+    update: (patch) => app.updateSettings(patch),
+    reset: () => app.resetSettings(),
+    redraw: (next) => { popup?.close(); preferencesPopup(app, next); },
+  }, tab);
+  popup = openPopup({ kind: 'preferences', title: view.title, glyph: 'gear', width: 760, height: 620, className: 'prefs', body: view.body, foot: view.foot, onMount: (el) => view.bind(el) });
 }
 
 // ───────────────────────── documents (user's guide, tutorial) and shortcuts
 
 export async function docPopup(app, which) {
-  const lang = getLanguage();
-  const file = `doc/${which}${lang === 'en' ? '.en' : ''}.md`;
-  let text = '';
-  try {
-    const response = await fetch(new URL(`../${file}`, import.meta.url));
-    text = response.ok ? await response.text() : '';
-  } catch { text = ''; }
-  const base = new URL('../doc/', import.meta.url).href;
-  openPopup({
-    kind: 'doc',
-    title: t(`doc.${which}`),
-    glyph: which === 'Tutorial' ? 'tutorialDoc' : 'userGuide',
-    width: 980,
-    height: Math.min(860, innerHeight - 40),
-    className: 'doc-popup',
-    body: `<article class="doc-view markdown">${text ? renderMarkdown(text, base) : `<p>${h(t('doc.missing'))}</p>`}</article>`,
-    foot: `<div class="segmented">${['ko', 'en'].map((l) => `<button class="segment ${l === lang ? 'active' : ''}" data-doc-lang="${l}">${languageFlag(l)}<span>${l === 'ko' ? '한국어' : 'English'}</span></button>`).join('')}</div><span class="grow"></span><button class="button primary" data-action="close">${icon('check')}<span>${h(t('action.close'))}</span></button>`,
-    onMount(el, p) {
-      el.addEventListener('click', (event) => {
-        const b = event.target.closest('[data-doc-lang]');
-        if (!b || b.dataset.docLang === lang) return;
-        p.close();
-        app.withLanguage(b.dataset.docLang, () => docPopup(app, which));
-      });
-    },
-  });
+  const kind = which === 'Tutorial' ? 'tutorial' : 'guide';
+  await openWindow(kind, {}, { title: t(`doc.${which}`) });
 }
 
-export function shortcutsPopup(app, list) {
-  openPopup({
-    kind: 'shortcuts',
+function shortcutsContent(list) {
+  return {
     title: t('shortcuts.title'),
     glyph: 'keyboard',
     width: 600,
     height: Math.min(720, innerHeight - 40),
     body: `<dl class="about-table shortcuts">${list.map(([key, labelKey, glyph]) => `<dt>${icon(glyph)}<span>${h(t(labelKey))}</span></dt><dd><kbd>${h(key)}</kbd></dd>`).join('')}</dl>`,
     foot: closeFoot(),
-  });
+  };
 }
 
+export async function shortcutsPopup(app, list) {
+  const content = shortcutsContent(list);
+  if (await openWindow('shortcuts', content, { title: content.title }).catch(() => false)) return;
+  openPopup({ kind: 'shortcuts', ...content });
+}
+
+/** The main window's language or theme changed: the windows of their own (desktop) get their content anew. */
+export function refreshWindowContents(app, shortcutList) {
+  writeParams('about', aboutContent(app));
+  writeParams('shortcuts', shortcutsContent(shortcutList));
+  refreshWindows();
+}

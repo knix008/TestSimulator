@@ -3,15 +3,16 @@
 // address book (left), the remote screens in tabs (centre), the session's details and options
 // (right), Log · Chat · Transfers (bottom), status bar; the start page; full screen with a bar.
 // The same page runs in the desktop app (Rust engine) and in a browser (WebSocket engine).
-import { getCurrentWindow } from './platform/tauriapi.js';
+import { getCurrentWindow, listen as listenEvent } from './platform/tauriapi.js';
 import { call, host, isDesktop, on } from './platform/api.js';
 import { switchFlag } from './flags.js';
 import { getLanguage, setLanguage, t, formatBytes } from './i18n.js';
-import { icon } from './icons.js';
+import { icon, badgeIcon } from './icons.js';
 import { applyFont, applyTheme, CUSTOM, DARK_THEMES, LIGHT_THEMES, randomThemeId, resolveTheme, SYSTEM, themeName } from './themes.js';
 import { ANIMATIONS, defaultSettings, formatAddress, loadSettings, motionFactor, normalizeOptions, normalizeSettings, normalizeView, parseAddress, PANEL_MAX, PANEL_MIN, storeSettings, BOTTOM_MAX_SHARE, ZOOM_STEPS, DEFAULT_PORT } from './settings.js';
 import { escapeHtml, isMac, keyLabel, pointerDrag } from './ui/dom.js';
 import { AnimatedBackground } from './ui/background.js';
+import { paintImage, pickImage, storedImage } from './ui/bgimage.js';
 import { startBoard } from './ui/startboard.js';
 import { captureScreen, dropCapture, playScreen, popupOptions, screenOptions } from './ui/transition.js';
 import { closeMenu, closeTop, confirmPopup, findPopup, setPopupEffect, showMenu } from './ui/popups.js';
@@ -19,6 +20,7 @@ import { refreshStartCards, startPageHtml } from './startpage.js';
 import { SessionView } from './viewer.js';
 import { MODIFIERS, SPECIAL_KEYS } from './keys.js';
 import * as D from './dialogs.js';
+import { canRecord, clock as formatClock, SessionRecorder } from './recorder.js';
 
 const root = document.querySelector('#app');
 const desktop = isDesktop();
@@ -118,9 +120,11 @@ function updateSettings(patch) {
     setLanguage(state.settings.language);
     globalThis.__closeLabel = t('window.close');
     renderAll(true);
+    D.refreshWindowContents(app, shortcutList());
     return;
   }
   if ('theme' in patch || 'customTheme' in patch) applyTheme(resolveTheme(state.settings.theme, prefersDark(), state.settings.customTheme));
+  if (['theme', 'customTheme', 'fontSize'].some((k) => k in patch)) D.refreshWindowContents(app, shortcutList());
   if ('fontSize' in patch) applyFont({ fontWeight: 400, fontStyle: 'normal', ...state.settings });
   updateBackgroundState();
   if (['animation', 'backgroundKind', 'screenTransition', 'animationRandom', 'animationInterval', 'startCardOpacity', 'screenTransitionBack', 'showStartPage'].some((k) => k in patch) && state.showStart) renderStartPage();
@@ -276,7 +280,32 @@ function makeSession(result, extra = {}) {
     onSize: (w, hgt) => maybeRemoteResize(s, w, hgt),
   });
   state.sessions.push(s);
+  // What the engine said before this page knew the session: after the caller has set it up.
+  queueMicrotask(() => replayEarly(s));
   return s;
+}
+
+/**
+ * Events of a session the page does not know yet. The engine starts connecting before vnc_connect
+ * answers, so a near server's first events (connected, closed …) can come before the session exists.
+ */
+const earlyEvents = new Map();
+const EARLY_SESSIONS = 32;
+
+function keepEarly(e) {
+  const list = earlyEvents.get(e.session) ?? [];
+  if (!earlyEvents.has(e.session)) {
+    earlyEvents.set(e.session, list);
+    if (earlyEvents.size > EARLY_SESSIONS) earlyEvents.delete(earlyEvents.keys().next().value);
+  }
+  if (list.length < 256) list.push(e);
+}
+
+function replayEarly(s) {
+  const list = earlyEvents.get(s.id);
+  if (!list) return;
+  earlyEvents.delete(s.id);
+  if (state.sessions.includes(s)) for (const e of list) onSessionEvent(e);
 }
 
 /** Connects to an address with options (not saved). */
@@ -356,6 +385,7 @@ async function closeSession(id, { ask = true } = {}) {
     const jpeg = s.viewer.thumbnail();
     if (jpeg) call('book_set_thumbnail', { id: s.entry, jpeg }).catch(() => {});
   }
+  await stopRecording(s);
   if (s.status !== 'closed') await call('vnc_close', { id }).catch(() => {});
   forgetSession(s);
   if (state.fullscreen && !state.sessions.length) setFullscreen(false);
@@ -364,6 +394,7 @@ async function closeSession(id, { ask = true } = {}) {
 }
 
 function forgetSession(s) {
+  if (s.recorder) stopRecording(s);
   s.viewer.destroy();
   state.sessions = state.sessions.filter((x) => x !== s);
   call('vnc_forget', { id: s.id }).catch(() => {});
@@ -442,7 +473,7 @@ const QUIET_CLOSE = new Set(['closedByUser', 'cancelled', 'authFailed', 'tooMany
 function onSessionEvent(e) {
   const s = state.sessions.find((x) => x.id === e.session);
   if (e.type === 'transfer') { onTransfer(e, s); return; }
-  if (!s) return;
+  if (!s) { if (e.session != null) keepEarly(e); return; }
   switch (e.type) {
     case 'stage':
       s.stage = e.stage;
@@ -530,6 +561,7 @@ function onClosed(s, e) {
   s.status = 'closed';
   s.closed = { code: e.code, detail: e.detail };
   s.viewer.releaseAll();
+  stopRecording(s);
   findPopup(`files-${s.id}`)?.close();
   const reason = t(`error.${e.code}`, null, e.code);
   log(e.code === 'closedByUser' ? 'info' : 'warn', 'log.closed', { name: s.title, reason: e.detail ? `${reason} (${e.detail})` : reason });
@@ -672,11 +704,43 @@ async function setFullscreen(on) {
 async function screenshot() {
   const s = activeSession();
   if (!connected(s)) return;
-  const stamp = new Date().toISOString().replace(/[:T]/g, '-').slice(0, 19);
-  const name = `${s.title.replace(/[\\/:*?"<>|]+/g, '_')}_${stamp}`;
   try {
-    const path = await call('vnc_screenshot', { id: s.id, name });
+    const path = await call('vnc_screenshot', { id: s.id, name: fileStamp(s) });
     if (path) notify('success', t('notice.screenshot', { path }));
+  } catch (e) { notify('error', errorText(e)); }
+}
+
+const fileStamp = (s) => `${s.title.replace(/[\\/:*?"<>|]+/g, '_')}_${new Date().toISOString().replace(/[:T]/g, '-').slice(0, 19)}`;
+
+/** Starts or stops saving the active session's screen as a video (WebM). */
+async function toggleRecording({ path = null } = {}) {
+  const s = activeSession();
+  if (!s) return;
+  if (s.recorder) { await stopRecording(s); return; }
+  if (!connected(s)) return;
+  try {
+    s.recorder = 'starting';
+    const recorder = await SessionRecorder.start(s.viewer.canvas, fileStamp(s), { desktop, path });
+    if (!recorder || s.status !== 'connected') { s.recorder = null; await recorder?.stop().catch(() => {}); renderAll(); return; }
+    s.recorder = recorder;
+    log('info', 'log.recordStart', { name: s.title, path: recorder.path ?? `${recorder.name}.webm` });
+    notify('info', t('notice.recordStart'));
+  } catch (e) {
+    s.recorder = null;
+    notify('error', e?.message === 'recordUnavailable' ? t('error.recordUnavailable') : errorText(e));
+  }
+  renderAll();
+}
+
+async function stopRecording(s) {
+  const recorder = s?.recorder;
+  if (!recorder || typeof recorder === 'string') return;
+  s.recorder = null;
+  renderAll();
+  try {
+    const done = await recorder.stop();
+    log('info', 'log.recordStop', { name: s.title, path: done.path, size: formatBytes(done.bytes), time: formatClock(done.seconds) });
+    notify('success', t('notice.recordSaved', { path: done.path }));
   } catch (e) { notify('error', errorText(e)); }
 }
 
@@ -715,6 +779,27 @@ function shuffleBackground() {
   updateSettings({ animation: kinds[Math.floor(Math.random() * kinds.length)], backgroundKind: 'animated' });
 }
 
+/** A picture of one's own behind the start page (ui/bgimage.js); a moving background tile takes it away. */
+async function chooseStartImage() {
+  try {
+    const picked = await pickImage();
+    if (!picked) return;
+    if (state.settings.backgroundKind === 'image') renderStartPage();
+    else updateSettings({ backgroundKind: 'image' });
+    notify('success', t('notice.background', { name: picked.name }));
+  } catch {
+    notify('error', t('error.background'));
+  }
+}
+
+/** "Random at start": each start of the program shows another moving background. */
+function randomStartBackground() {
+  if (!state.settings.animationRandom || state.settings.backgroundKind !== 'animated') return;
+  const kinds = ANIMATIONS.filter((k) => k !== state.settings.animation);
+  state.settings.animation = kinds[Math.floor(Math.random() * kinds.length)];
+  storeSettings(state.settings);
+}
+
 const hasSession = () => Boolean(activeSession());
 const live = () => connected();
 const canControl = () => connected() && !activeSession().options.viewOnly;
@@ -743,6 +828,7 @@ const commands = {
   files: { glyph: 'fileTransfer', label: 'action.files', key: 'Ctrl+Shift+F', enabled: () => live() && Boolean(activeSession().info?.files), run: () => D.filesPopup(app, activeSession()) },
   chat: { glyph: 'chat', label: 'action.chat', key: 'Ctrl+Shift+C', enabled: () => live() && Boolean(activeSession().info?.chat), run: () => { activeSession().unread = 0; D.chatPopup(app, activeSession()); renderTabs(); } },
   screenshot: { glyph: 'exportImage', label: 'action.screenshot', key: 'Ctrl+Shift+S', enabled: live, run: screenshot },
+  record: { glyph: 'record', label: () => (activeSession()?.recorder ? 'action.recordStop' : 'action.record'), key: 'Ctrl+Shift+R', enabled: () => Boolean(activeSession()?.recorder) || (live() && canRecord()), checked: () => Boolean(activeSession()?.recorder), run: () => toggleRecording() },
   refresh: { glyph: 'refresh', label: 'action.refreshScreen', key: 'F5', enabled: live, run: () => call('vnc_refresh', { id: state.active }).catch(() => {}) },
   sessionOptions: { glyph: 'sessionOptions', label: 'action.sessionOptions', enabled: hasSession, run: () => D.sessionOptionsPopup(app, activeSession()) },
   sessionInfo: { glyph: 'info', label: 'action.sessionInfo', enabled: live, run: () => D.sessionInfoPopup(app, activeSession()) },
@@ -808,8 +894,8 @@ function localHotkey(event, s) {
 
 const MENUS = {
   connection: ['newConnection', 'quickConnect', '-', 'saveToBook', 'importBook', 'exportEntry', '-', 'reconnect', 'disconnect', 'disconnectAll', '-', 'listen', 'knownServers', '-', 'exit'],
-  view: ['home', '-', 'fit', 'actual', 'zoomIn', 'zoomOut', 'fullscreen', '-', 'nextTab', 'prevTab', '-', 'leftPanel', 'bottomPanel', 'rightPanel', 'statusBar'],
-  session: ['viewOnly', '-', 'ctrlAltDel', 'sendKeys', 'clipboard', '-', 'files', 'chat', 'screenshot', 'refresh', '-', 'sessionOptions', 'sessionInfo'],
+  view: ['fit', 'actual', 'zoomIn', 'zoomOut', 'fullscreen', '-', 'nextTab', 'prevTab', '-', 'leftPanel', 'bottomPanel', 'rightPanel', 'statusBar'],
+  session: ['viewOnly', '-', 'ctrlAltDel', 'sendKeys', 'clipboard', '-', 'files', 'chat', 'screenshot', 'record', 'refresh', '-', 'sessionOptions', 'sessionInfo'],
   tools: ['preferences', 'knownServers', '-', 'theme', 'language'],
   help: ['guide', 'tutorial', 'shortcuts', '-', 'about'],
 };
@@ -819,7 +905,7 @@ const TOOLBAR = [
   ['newConnection', 'quickBox', 'disconnect'],
   ['fit', 'actual', 'zoomOut', 'zoomIn', 'fullscreen'],
   ['viewOnly', 'ctrlAltDel', 'sendKeys', 'clipboard'],
-  ['files', 'chat', 'screenshot', 'refresh'],
+  ['files', 'chat', 'screenshot', 'record', 'refresh'],
   ['listen'],
 ];
 const TOOLBAR_RIGHT = ['themeSplit', 'language', 'preferences', 'about'];
@@ -851,11 +937,15 @@ function sessionMenu(anchor, s = activeSession()) {
   showMenu([
     ...menuItems(['viewOnly', 'fullscreen', '-', 'fit', 'actual', 'zoomIn', 'zoomOut', '-']),
     { title: t('menu.keys'), glyph: 'keyboard', grid: true, columns: 2, items: SPECIAL_KEYS.slice(0, 8).map((k) => ({ label: t(`keys.${k.id}`), glyph: k.glyph, disabled: !canControl(), run: () => sendSpecial(k.id) })) },
-    { title: t('action.modifiers'), glyph: 'keyboard', grid: true, columns: 4, items: MODIFIERS.map((m) => ({ label: t(`keys.hold.${m.id}`), checked: s.viewer.sticky.has(m.keysym), disabled: !canControl(), run: () => { s.viewer.toggleSticky(m.keysym); s.viewer.focus(); } })) },
+    { title: t('action.modifiers'), glyph: 'keyboard', grid: true, columns: 4, items: MODIFIERS.map((m) => ({ label: t(`keys.hold.${m.id}`), glyph: MODIFIER_GLYPHS[m.id], checked: s.viewer.sticky.has(m.keysym), disabled: !canControl(), run: () => { s.viewer.toggleSticky(m.keysym); s.viewer.focus(); } })) },
     '-',
-    ...menuItems(['sendKeys', 'clipboard', 'files', 'chat', 'screenshot', 'refresh', '-', 'sessionOptions', 'sessionInfo', '-', 'reconnect', 'disconnect']),
+    ...menuItems(['sendKeys', 'clipboard', 'files', 'chat', 'screenshot', 'record', 'refresh', '-', 'sessionOptions', 'sessionInfo', '-', 'reconnect', 'disconnect']),
   ], point, { className: 'session-menu' });
 }
+
+/** The pictures of the address book's sort menu and of the held modifier keys: no menu item is without one. */
+const SORT_GLYPHS = { name: 'font', recent: 'recent', group: 'group' };
+const MODIFIER_GLYPHS = { ctrl: badgeIcon('Ctrl'), alt: badgeIcon('Alt'), shift: badgeIcon('Shft'), win: badgeIcon('Win') };
 
 function themeMenu(anchor) {
   const L = getLanguage();
@@ -875,7 +965,6 @@ function themeMenu(anchor) {
 
 function renderShell() {
   root.innerHTML = `
-    <div class="app-bg" aria-hidden="true"><canvas class="anim-bg"></canvas></div>
     <nav id="menubar" role="menubar"></nav>
     <div id="toolbar" role="toolbar"></div>
     <main id="workspace">
@@ -1354,6 +1443,7 @@ function renderStatus() {
     <span class="status-item" title="${h(t('details.fps'))}">${icon('frameRate')}<span>${h(st.fps != null ? `${st.fps.toFixed(1)} fps` : '—')}</span></span>
     <span class="status-item" title="${h(t('details.security'))}">${icon(i.encrypted ? 'shieldLock' : 'shield')}<span>${h(i.security ? `${i.security}${i.encrypted ? '' : ` (${t('details.plain')})`}` : '—')}</span></span>
     ${s?.options.viewOnly ? `<button class="status-item warn" data-command="viewOnly" title="${h(commandTip('viewOnly'))}">${icon('viewOnly')}<span>${h(t('opt.viewOnly'))}</span></button>` : ''}
+    ${s?.recorder && typeof s.recorder !== 'string' ? `<button class="status-item rec" data-command="record" title="${h(t('action.recordStop'))}">${icon('record')}<span data-rec>${h(t('status.recording', { time: formatClock(s.recorder.seconds) }))}</span></button>` : ''}
     <span class="status-item" title="${h(t('status.sessions'))}">${icon('monitors')}<span>${h(t('status.open', { n: open }))}</span></span>
     ${state.listening.listening ? `<button class="status-item saved" data-command="listen" title="${h(t('listen.title'))}">${icon('reverseConnect')}<span>${h(t('listen.on', { port: state.listening.port }))}</span></button>` : ''}
     <span class="status-notice ${notice?.kind ?? ''}" title="${h(notice?.text ?? '')}">${notice ? icon(notice.kind === 'error' ? 'error' : notice.kind === 'success' ? 'check' : 'info') : ''}<span>${h(notice?.text ?? '')}</span></span>
@@ -1361,7 +1451,7 @@ function renderStatus() {
     ${state.settings.statusClock ? `<span class="status-item clock">${icon('clock')}<span data-clock>${h(new Date().toLocaleTimeString(getLanguage()))}</span></span>` : ''}`;
 }
 
-const FS_BAR = ['viewOnly', 'ctrlAltDel', 'sendKeys', 'clipboard', 'files', 'chat', 'screenshot', 'fit', 'actual'];
+const FS_BAR = ['viewOnly', 'ctrlAltDel', 'sendKeys', 'clipboard', 'files', 'chat', 'screenshot', 'record', 'fit', 'actual'];
 function renderFullscreenBar() {
   const bar = root.querySelector('.fullscreen-bar');
   if (!bar) return;
@@ -1381,7 +1471,6 @@ function renderFullscreenBar() {
 
 let startCards = null;
 let startBackground = null;
-let appBackground = null;
 let shownScreen = null;
 let screenCapture = null;
 let bgTimer = 0;
@@ -1405,26 +1494,24 @@ function renderStartPage() {
   const canvas = hostEl.querySelector('.start-bg');
   startBackground?.destroy();
   startBackground = new AnimatedBackground(canvas, { colors: backgroundColors, speed: () => motionFactor(state.settings.motionSpeed), kind: state.settings.animation, vivid: true });
-  if (state.settings.backgroundKind === 'animated') startBackground.start(); else startBackground.draw();
+  // A picture of one's own when there is one (and it is chosen); the moving background otherwise.
+  const picture = state.settings.backgroundKind === 'image' && Boolean(storedImage());
+  paintImage(canvas, picture);
+  if (picture) startBackground.stop();
+  else if (state.settings.backgroundKind !== 'none') startBackground.start();
+  else startBackground.draw();
 }
 
 function updateBackgroundState() {
-  const layer = root.querySelector('.app-bg');
-  if (!layer) return;
-  const on = state.settings.backgroundKind === 'animated' && !state.showStart && state.settings.backgroundOpacity > 0 && !state.sessions.length;
-  layer.classList.toggle('animated', on);
-  root.style.setProperty('--bg-opacity', String(state.settings.backgroundOpacity / 100));
-  if (on) {
-    if (!appBackground) appBackground = new AnimatedBackground(layer.querySelector('canvas'), { colors: backgroundColors, speed: () => motionFactor(state.settings.motionSpeed), kind: state.settings.animation });
-    appBackground.setKind(state.settings.animation);
-    appBackground.start();
-  } else appBackground?.stop();
+  // The moving background is the start page's only (the main window has none); its strength is a setting.
+  root.style.setProperty('--start-bg-opacity', String(state.settings.startBgOpacity / 100));
   if (startBackground) {
     startBackground.setKind(state.settings.animation);
     if (state.showStart && state.settings.backgroundKind === 'animated') startBackground.start(); else startBackground.stop();
   }
   clearInterval(bgTimer);
-  if (state.settings.animationRandom && state.settings.animationInterval > 0) bgTimer = setInterval(() => { if (!document.hidden && (state.showStart || !state.sessions.length)) shuffleBackground(); }, state.settings.animationInterval * 1000);
+  // "Auto change": another moving background every so often while the start page shows.
+  if (state.settings.animationInterval > 0 && state.settings.backgroundKind === 'animated') bgTimer = setInterval(() => { if (!document.hidden && (state.showStart || !state.sessions.length)) shuffleBackground(); }, state.settings.animationInterval * 1000);
 }
 
 function showStartPage(show = true) {
@@ -1474,6 +1561,7 @@ async function onStartAction(target) {
     case 'screen-fx': updateSettings({ screenTransition: value }); return notify('info', t('notice.screenFx', { name: t(`fx.kind.${value}`) }));
     case 'animation': updateSettings({ animation: value, backgroundKind: 'animated' }); return notify('info', t('notice.animation', { name: t(`animation.${value}`) }));
     case 'shuffle': return shuffleBackground();
+    case 'background-image': return chooseStartImage();
     default: return undefined;
   }
 }
@@ -1556,7 +1644,7 @@ function bindEvents() {
     const bookView = event.target.closest('[data-book-view]');
     if (bookView) { updateSettings({ bookView: bookView.dataset.bookView }); return; }
     const sort = event.target.closest('[data-book-sort]');
-    if (sort) { showMenu(['name', 'recent', 'group'].map((by) => ({ label: t(`book.sort.${by}`), checked: state.settings.bookSort === by, run: () => updateSettings({ bookSort: by }) })), sort); return; }
+    if (sort) { showMenu(['name', 'recent', 'group'].map((by) => ({ label: t(`book.sort.${by}`), glyph: SORT_GLYPHS[by], checked: state.settings.bookSort === by, run: () => updateSettings({ bookSort: by }) })), sort); return; }
     const row = event.target.closest('[data-entry]');
     if (row) { state.selectedEntry = row.dataset.entry; renderLeft(); if (!activeSession()) renderRight(); return; }
     const tabClose = event.target.closest('[data-tab-close]');
@@ -1571,7 +1659,7 @@ function bindEvents() {
       const act = sessionAction.dataset.sessionAction;
       if (act === 'reconnect' && s) reconnect(s);
       else if (act === 'close' && s) closeSession(s.id, { ask: false });
-      else if (act === 'zoom-menu' && s) showMenu(ZOOM_STEPS.map((z) => ({ label: `${z}%`, checked: s.view.scale === 'zoom' && s.view.zoom === z, run: () => setSessionView(s, { scale: 'zoom', zoom: z }) })), sessionAction, { className: 'zoom-menu' });
+      else if (act === 'zoom-menu' && s) showMenu(ZOOM_STEPS.map((z) => ({ label: `${z}%`, glyph: badgeIcon(`${z}%`), checked: s.view.scale === 'zoom' && s.view.zoom === z, run: () => setSessionView(s, { scale: 'zoom', zoom: z }) })), sessionAction, { className: 'zoom-menu' });
       return;
     }
     const pin = event.target.closest('[data-fs-pin]');
@@ -1636,11 +1724,12 @@ function bindEvents() {
       state.settings.motionSpeed = Number(event.target.value);
       storeSettings(state.settings);
     }
-    if (event.target.matches('[data-start-opacity]')) {
+    if (event.target.matches('[data-start-bg-clear]')) {
+      // The start page's background transparency: what the slider shows is 100 − the background's opacity.
       event.target.nextElementSibling.textContent = `${event.target.value}%`;
-      state.settings.backgroundOpacity = Number(event.target.value);
+      state.settings.startBgOpacity = 100 - Number(event.target.value);
+      root.style.setProperty('--start-bg-opacity', String(state.settings.startBgOpacity / 100));
       storeSettings(state.settings);
-      updateBackgroundState();
     }
   });
   root.addEventListener('keydown', (event) => {
@@ -1690,6 +1779,9 @@ function bindEvents() {
   setInterval(() => {
     const clock = root.querySelector('[data-clock]');
     if (clock) clock.textContent = new Date().toLocaleTimeString(getLanguage());
+    const rec = root.querySelector('[data-rec]');
+    const recording = activeSession()?.recorder;
+    if (rec && recording?.seconds != null) rec.textContent = t('status.recording', { time: formatClock(recording.seconds) });
     for (const el of root.querySelectorAll('[data-since]')) { const ms = Number(el.dataset.since); if (ms) el.textContent = uptime(ms); }
     for (const el of root.querySelectorAll('[data-reconnect-left]')) {
       const s = state.sessions.find((x) => x.id === Number(el.dataset.reconnectLeft));
@@ -1731,7 +1823,16 @@ async function trackMaximized() {
   appWindow.onResized(() => update()).catch(() => {});
 }
 
+/** The preferences window (ui/prefswin.js) sends its changes here; this window applies and stores them. */
+function listenPreferences() {
+  listenEvent('prefs-change', ({ payload }) => {
+    if (payload?.op === 'update') updateSettings(payload.patch ?? {});
+    else if (payload?.op === 'reset') { resetSettings(); D.refreshWindowContents(app, shortcutList()); }
+  }).catch(() => {});
+}
+
 export async function boot() {
+  randomStartBackground();
   renderShell();
   bindEvents();
   on('event', onSessionEvent);
@@ -1747,6 +1848,7 @@ export async function boot() {
   host('frontend_ready').catch(() => {});
   onOpenRequest();
   // For the tests and the documents' pictures: run a command, read the state.
-  globalThis.__myvnc = { run, state, call, connect, connectEntry, showSession, closeSession, quickConnect, setSessionView, setSessionOptions, showStartPage, setFullscreen };
+  globalThis.__myvnc = { run, state, call, connect, connectEntry, showSession, closeSession, quickConnect, toggleRecording, setSessionView, setSessionOptions, showStartPage, setFullscreen };
+  if (desktop) listenPreferences();
   document.documentElement.classList.add('ready');
 }

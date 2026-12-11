@@ -662,6 +662,35 @@ fn tight_jpeg_and_incremental_updates() {
 }
 
 #[test]
+fn local_viewer_without_password_while_no_login_is_set() {
+    let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let open = Config { password: String::new(), view_password: String::new(), ..config() };
+    assert!(open.local_no_password, "on by default");
+    // No password: a viewer on this computer comes in without one.
+    let s = server(open.clone());
+    let mut c: Box<dyn Io> = Box::new(tcp(port(&s)));
+    let types = hello(&mut *c);
+    assert!(types.contains(&SEC_NONE), "{types:?}");
+    c.write_all(&[SEC_NONE]).unwrap();
+    result(&mut *c).unwrap();
+    let v = Viewer::init(c, false);
+    assert!(!v.name.is_empty());
+    s.stop();
+    // Turned off: no way in without a login.
+    let s = server(Config { local_no_password: false, ..open });
+    let mut c = tcp(port(&s));
+    let types = hello(&mut c);
+    assert!(!types.contains(&SEC_NONE), "{types:?}");
+    s.stop();
+    // A password is set: the local viewer logs in like any other.
+    let s = server(config());
+    let mut c = tcp(port(&s));
+    let types = hello(&mut c);
+    assert!(!types.contains(&SEC_NONE), "{types:?}");
+    s.stop();
+}
+
+#[test]
 fn security_types() {
     let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
     // None.

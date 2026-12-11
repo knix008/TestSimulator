@@ -259,7 +259,15 @@ impl Session {
             return self.refuse("The server is stopped");
         }
 
-        let (auth, needs_result) = match security::negotiate(&mut self.conn, self.minor, &cfg, &self.shared.identity) {
+        // A viewer on this computer while no login is set up: in without a password (local_no_password).
+        let local_open = cfg.local_no_password && ip.is_loopback() && cfg.auth != "none" && !cfg.has_login() && !self.origin.reverse;
+        let login_cfg = if local_open {
+            self.shared.events.info("log.localNoPassword", json!({ "address": ip.to_string() }), format!("{ip} is on this computer and no password is set: no login asked"));
+            Config { auth: "none".into(), ..cfg.clone() }
+        } else {
+            cfg.clone()
+        };
+        let (auth, needs_result) = match security::negotiate(&mut self.conn, self.minor, &login_cfg, &self.shared.identity) {
             Ok(r) => r,
             Err(AuthError::Failed(why)) => {
                 let now_blocked = cfg.blacklist && self.shared.blocklist.lock().unwrap().failed(ip, cfg.blacklist_threshold, cfg.blacklist_seconds);

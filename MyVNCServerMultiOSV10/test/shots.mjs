@@ -6,7 +6,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { attach, launchBrowser } from './cdp.mjs';
+import { attach, attachWindow, launchBrowser } from './cdp.mjs';
 import { alignmentProblems } from './align.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -131,10 +131,18 @@ try {
     await popupShot(lang, 'popup-password');
     await run('reverse');
     await popupShot(lang, 'popup-reverse');
-    await run('preferences');
-    await popupShot(lang, 'popup-preferences');
-    await run('about');
-    await popupShot(lang, 'popup-about');
+    // 설정 and 정보 are windows of their own on the desktop: their pages are the pictures.
+    for (const [command, name] of [['preferences', 'popup-preferences'], ['about', 'popup-about']]) {
+      await run(command);
+      const win = await attachWindow(debugPort, command);
+      await settle(900);
+      mkdirSync(join(root, 'doc', 'images', lang), { recursive: true });
+      writeFileSync(join(root, 'doc', 'images', lang, `${name}.png`), await win.screenshot());
+      console.log(`  doc/images/${lang}/${name}.png`);
+      await win.eval(() => { document.querySelector('[data-win="close"]')?.click(); return true; }).catch(() => {});
+      win.close();
+      await settle(400);
+    }
 
     // Chat: the viewer writes, the app answers.
     await viewer.send('Page.bringToFront');

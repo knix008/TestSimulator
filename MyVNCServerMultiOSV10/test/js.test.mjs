@@ -27,6 +27,36 @@ const en = DICTIONARIES.en;
 const ko = DICTIONARIES.ko;
 const sources = files(src, (p) => p.endsWith('.js') && !p.includes(`${join('src', 'i18n')}`) && !p.includes(join('src', 'viewer')));
 
+await s.test('names: no other VNC product is named in the code or the documents', () => {
+  // Built from pieces, so this file does not name them either.
+  const banned = new RegExp(`\\b(${['tig', 'ht?'].join('')}|${['re', 'al'].join('')})[\\s_.-]*${'vn'}c`, 'i');
+  const skip = new Set(['target', 'dist', 'release', 'test-results', 'node_modules', '.git', 'gen']);
+  const text = /\.(js|mjs|cjs|rs|toml|json|html|css|md|txt|cmd|sh|ps1|nsh|svg|yml|yaml|xml|desktop|plist)$/i;
+  const walk = (dir, out = []) => {
+    for (const name of readdirSync(dir)) {
+      const p = join(dir, name);
+      if (statSync(p).isDirectory()) { if (!skip.has(name)) walk(p, out); } else if (text.test(name)) out.push(p);
+    }
+    return out;
+  };
+  const bad = walk(root).filter((f) => banned.test(read(f))).map((f) => f.slice(root.length + 1));
+  assert(!bad.length, bad.join('\n'));
+});
+
+await s.test('installer language: the first start opens in it once, and a reload keeps the user\'s later choice', async () => {
+  const { applyInstallLanguage, loadSettings, storeSettings, STORAGE_KEY, INSTALL_KEY } = await load('settings.js');
+  const store = new Map();
+  const storage = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)) };
+  assert(applyInstallLanguage(storage, undefined) === false && !store.size, 'nothing handed over');
+  assert(applyInstallLanguage(storage, { language: 'fr', token: '1' }) === false, 'only ko and en');
+  assert(applyInstallLanguage(storage, { language: 'ko', token: '1' }) === true, 'applied');
+  assert(loadSettings(storage).language === 'ko' && store.get(INSTALL_KEY) === '1', 'Korean after installing');
+  storeSettings({ ...loadSettings(storage), language: 'en', theme: loadSettings(storage).theme }, storage);
+  assert(applyInstallLanguage(storage, { language: 'ko', token: '1' }) === false && loadSettings(storage).language === 'en', 'a reload keeps the choice');
+  assert(applyInstallLanguage(storage, { language: 'ko', token: '2' }) === true && loadSettings(storage).language === 'ko', 'a new installation applies again');
+  assert(JSON.parse(store.get(STORAGE_KEY)).language === 'ko', 'stored');
+});
+
 await s.test('translations: Korean and English have the same keys', () => {
   const a = Object.keys(en).filter((k) => !(k in ko));
   const b = Object.keys(ko).filter((k) => !(k in en));
@@ -286,6 +316,45 @@ await s.test('viewer crypto: RSA keys, PKCS#1 v1.5 both ways with the platform',
   assert(em[0] === 0 && em[1] === 2 && zero === 256 - secret.length - 1 && !em.subarray(2, zero).includes(0), 'bad padding');
   assert(em.subarray(zero + 1).equals(secret), 'the platform could not decrypt');
   assert(took < 5000, `making a key took ${took} ms`);
+});
+
+await s.test('preferences: every icon of the settings differs, and so does every item of each list', async () => {
+  const D = await load('dialogs.js');
+  const { defaultSettings } = await load('settings.js');
+  const { optionIcon } = await load('ui/dropdown.js');
+  const { hasIcon } = await load('icons.js');
+  const settings = defaultSettings('en');
+  const view = D.preferencesView({ settings: () => settings, update() {}, reset() {}, redraw() {}, desktop: true, autostart: () => false, setAutostart: async () => false });
+  const iconsAfter = (html, marker) => [...html.matchAll(new RegExp(`${marker}[^>]*>\\s*<svg class="[^"]*" data-icon="([^"]+)"`, 'g'))].map((m) => m[1]);
+  const problems = [];
+  const seen = new Map();
+  const note = (glyph, where) => { if (seen.has(glyph)) problems.push(`${glyph}: ${seen.get(glyph)} and ${where}`); else seen.set(glyph, where); };
+  for (const glyph of iconsAfter(view.body, 'data-tab="[^"]+"')) note(glyph, 'a tab');
+  for (const glyph of iconsAfter(view.foot, '<button')) note(glyph, 'the buttons');
+  assert(seen.size >= view.tabs.length + 2, `only ${seen.size} icons in the tabs and buttons`);
+  for (const tab of view.tabs) {
+    const html = view.bodyOf(tab);
+    for (const glyph of iconsAfter(html, 'class="(?:row-label|section-title|popup-hint)"')) note(glyph, `the ${tab} tab`);
+    for (const m of html.matchAll(/<select([^>]*)>([\s\S]*?)<\/select>/g)) {
+      const holder = { dataset: { icon: /data-icon="([^"]+)"/.exec(m[1])?.[1], iconPrefix: /data-icon-prefix="([^"]+)"/.exec(m[1])?.[1] } };
+      const items = [...m[2].matchAll(/<option value="([^"]*)"(?: data-icon="([^"]+)")?/g)].map((o) => optionIcon(holder, { value: o[1], dataset: { icon: o[2] } }));
+      if (new Set(items).size !== items.length) problems.push(`${tab}: a list repeats icons: ${items.join(' ')}`);
+      for (const glyph of items) if (!hasIcon(glyph)) problems.push(`${tab}: no icon ${glyph}`);
+    }
+  }
+  assert(!problems.length, problems.join('\n'));
+});
+
+await s.test('print: the page setup is kept within its ranges; sheet sizes and the printed range', async () => {
+  const { normalizeSetup, sheetSize, printedPages, defaultSetup } = await load('ui/printwin.js');
+  eq(normalizeSetup({}), defaultSetup(), 'empty setup');
+  const odd = normalizeSetup({ copies: 500, paper: 'Q9', orientation: 'sideways', margins: { top: -4, left: 99 }, scale: 10, range: 'pages', from: 0, to: 3, printer: 7, header: false });
+  eq([odd.copies, odd.paper, odd.orientation, odd.margins.top, odd.margins.left, odd.margins.right, odd.scale, odd.from, odd.printer, odd.header, odd.footer], [99, 'A4', 'portrait', 0, 50, 15, 50, 1, '', false, true], 'clamped');
+  eq(sheetSize(normalizeSetup({ paper: 'A4' })), [210, 297], 'A4 portrait');
+  eq(sheetSize(normalizeSetup({ paper: 'Letter', orientation: 'landscape' })), [279.4, 215.9], 'Letter landscape');
+  eq(printedPages(normalizeSetup({}), 7), [1, 7], 'all pages');
+  eq(printedPages(normalizeSetup({ range: 'pages', from: 3, to: 5 }), 7), [3, 5], 'pages 3-5');
+  eq(printedPages(normalizeSetup({ range: 'pages', from: 6, to: 2 }), 4), [4, 4], 'a range past the end');
 });
 
 process.exit(s.failed ? 1 : 0);

@@ -157,6 +157,7 @@ const base = {
   play: '<path d="M7 4l13 8-13 8z"/>',
   pause: '<path d="M7 4v16M17 4v16"/>',
   stop: '<rect x="5" y="5" width="14" height="14" rx="2"/>',
+  record: '<rect x="2.5" y="6" width="13" height="12" rx="2"/><path d="M15.5 10.5l6-3.5v10l-6-3.5"/><circle cx="9" cy="12" r="2.4" fill="currentColor"/>',
   stepBack: '<path d="M19 5L9 12l10 7z"/><path d="M5 5v14"/>',
   stepForward: '<path d="M5 5l10 7-10 7z"/><path d="M19 5v14"/>',
   list: '<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/>',
@@ -390,12 +391,24 @@ const RECENT_DIR_ICONS = Object.fromEntries(Array.from({ length: 10 }, (_, i) =>
 const paths = { ...base, ...VNC_ICONS, ...RECENT_DIR_ICONS };
 
 export const ICON_NAMES = Object.keys(paths);
-export const hasIcon = (name) => Object.hasOwn(paths, name);
+/**
+ * A badge with a short number or text (`n:25%`, `n:30s`): the items of a list of numbers (zoom steps, times)
+ * get one icon each, so no two items of a list look the same.
+ */
+const BADGE = /^n:([0-9A-Za-z%.]{1,4})$/;
+export const badgeIcon = (text) => `n:${text}`;
+export const hasIcon = (name) => Object.hasOwn(paths, name) || BADGE.test(name ?? '');
 
 /** The icon's first shape carries a light wash of its colour when it encloses something. */
 const hasWash = (body) => /^<(rect|circle|ellipse)\b(?![^>]*\bfill=)/.test(body) || /^<path d="[^"]*[zZ]\s*"(?![^>]*\bfill=)[^>]*\/>/.test(body);
 
 export function icon(name, className = 'icon') {
+  const badge = BADGE.exec(name ?? '');
+  if (badge) {
+    const text = badge[1];
+    const size = text.length <= 2 ? 9.5 : text.length === 3 ? 8 : 6.6;
+    return `<svg class="${className}" data-icon="${name}" data-tone="${toneOf('badge')}" data-wash="" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="4"/><text x="12" y="${(12 + size * 0.36).toFixed(1)}" font-size="${size}" text-anchor="middle" fill="currentColor" stroke="none" font-family="sans-serif" font-weight="700">${text}</text></svg>`;
+  }
   const known = Object.hasOwn(paths, name) ? name : 'dot';
   const body = paths[known];
   return `<svg class="${className}" data-icon="${known}" data-tone="${toneOf(known)}"${hasWash(body) ? ' data-wash=""' : ''} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;

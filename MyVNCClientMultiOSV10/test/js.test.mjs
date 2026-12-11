@@ -30,6 +30,36 @@ const ko = DICTIONARIES.ko;
 const sources = files(src, (p) => p.endsWith('.js') && !p.includes(join('src', 'i18n')) && !p.includes(join('src', 'web')));
 const has = (key) => key in en && key in ko;
 
+await s.test('names: no other VNC product is named in the code or the documents', () => {
+  // Built from pieces, so this file does not name them either.
+  const banned = new RegExp(`\\b(${['tig', 'ht?'].join('')}|${['re', 'al'].join('')})[\\s_.-]*${'vn'}c`, 'i');
+  const skip = new Set(['target', 'dist', 'release', 'test-results', 'node_modules', '.git', 'gen']);
+  const text = /\.(js|mjs|cjs|rs|toml|json|html|css|md|txt|cmd|sh|ps1|nsh|svg|yml|yaml|xml|desktop|plist)$/i;
+  const walk = (dir, out = []) => {
+    for (const name of readdirSync(dir)) {
+      const p = join(dir, name);
+      if (statSync(p).isDirectory()) { if (!skip.has(name)) walk(p, out); } else if (text.test(name)) out.push(p);
+    }
+    return out;
+  };
+  const bad = walk(root).filter((f) => banned.test(read(f))).map((f) => f.slice(root.length + 1));
+  assert(!bad.length, bad.join('\n'));
+});
+
+await s.test('installer language: the first start opens in it once, and a reload keeps the user\'s later choice', async () => {
+  const { applyInstallLanguage, loadSettings, storeSettings, STORAGE_KEY, INSTALL_KEY } = await load('settings.js');
+  const store = new Map();
+  const storage = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)) };
+  assert(applyInstallLanguage(storage, undefined) === false && !store.size, 'nothing handed over');
+  assert(applyInstallLanguage(storage, { language: 'fr', token: '1' }) === false, 'only ko and en');
+  assert(applyInstallLanguage(storage, { language: 'ko', token: '1' }) === true, 'applied');
+  assert(loadSettings(storage).language === 'ko' && store.get(INSTALL_KEY) === '1', 'Korean after installing');
+  storeSettings({ ...loadSettings(storage), language: 'en', theme: loadSettings(storage).theme }, storage);
+  assert(applyInstallLanguage(storage, { language: 'ko', token: '1' }) === false && loadSettings(storage).language === 'en', 'a reload keeps the choice');
+  assert(applyInstallLanguage(storage, { language: 'ko', token: '2' }) === true && loadSettings(storage).language === 'ko', 'a new installation applies again');
+  assert(JSON.parse(store.get(STORAGE_KEY)).language === 'ko', 'stored');
+});
+
 await s.test('translations: Korean and English have the same keys', () => {
   const a = Object.keys(en).filter((k) => !(k in ko));
   const b = Object.keys(ko).filter((k) => !(k in en));
@@ -306,13 +336,24 @@ await s.test('desktop commands: every command the page calls is registered in th
 await s.test('web edition: every desktop command has a stand-in or is known to be desktop-only', async () => {
   const api = read(join(src, 'platform', 'api.js'));
   const lib = read(join(root, 'src-tauri', 'src', 'lib.rs'));
-  const registered = lib.match(/generate_handler!\[([\s\S]*?)\]/)[1].split(',').map((x) => x.trim()).filter(Boolean);
+  const registered = lib.match(/generate_handler!\[([\s\S]*?)\]/)[1].split(',').map((x) => x.trim().split('::').pop()).filter(Boolean);
   // Local files, the window and the start-up hand-over exist only on the desktop; the web edition
-  // answers them with the error "desktopOnly" (call() in platform/api.js).
-  const desktopOnly = new Set(['book_import', 'book_export', 'vnc_file_read', 'take_pending_open', 'frontend_ready', 'show_window', 'app_exit', 'set_fullscreen', 'open_url', 'save_text_file', 'window_drag', 'set_min_size']);
+  // answers them with the error "desktopOnly" (call() in platform/api.js). The help and print windows and
+  // the printers are asked for only on the desktop (helpwin.js and printwin.js check desktop() first).
+  const desktopOnly = new Set(['book_import', 'book_export', 'vnc_file_read', 'take_pending_open', 'frontend_ready', 'show_window', 'app_exit', 'set_fullscreen', 'open_url', 'save_text_file', 'window_drag', 'set_min_size', 'open_window', 'window_ready', 'window_close', 'refresh_windows', 'list_printers', 'print_direct', 'print_pages_to_pdf', 'record_start', 'record_append']);
   const missing = registered.filter((c) => !desktopOnly.has(c) && !new RegExp(`\\b${c}\\s*[:(]`).test(api));
   assert(!missing.length, missing.join(', '));
   assert(has('error.desktopOnly'), 'error.desktopOnly has no message');
+});
+
+await s.test('recording: the clock reads m:ss or h:mm:ss, WebM is preferred, and nothing records without MediaRecorder', async () => {
+  const { clock, VIDEO_TYPES, canRecord, videoType } = await load('recorder.js');
+  assert(clock(0) === '0:00' && clock(7.9) === '0:07' && clock(750) === '12:30' && clock(3723) === '1:02:03', 'clock');
+  assert(clock(-5) === '0:00', 'negative time');
+  assert(VIDEO_TYPES.every((type) => type.startsWith('video/webm')), 'WebM only');
+  assert(videoType() === '' && canRecord() === false, 'node has no MediaRecorder');
+  globalThis.MediaRecorder = { isTypeSupported: (type) => type === 'video/webm;codecs=vp8' };
+  try { assert(videoType() === 'video/webm;codecs=vp8', 'first supported type'); } finally { delete globalThis.MediaRecorder; }
 });
 
 await s.test('web edition: VNC password answer is DES with mirrored key bits', async () => {
@@ -367,6 +408,45 @@ await s.test('web edition: SHA, AES and AES-EAX match the platform and the publi
   const hex = (x) => Uint8Array.from(Buffer.from(x, 'hex'));
   const sealed = new c.Eax(hex('91945D3F4DCBEE0BF45EF52255F095A4')).seal(hex('BECAF043B0A23D843194BA972C66DEBD'), hex('FA3BFD4806EB53FA'), hex('F7FB'));
   eq(Buffer.from(sealed).toString('hex').toUpperCase(), '19DD5C4C9331049D0BDAB0277408F67967E5', 'EAX vector');
+});
+
+await s.test('preferences: every icon of the settings differs, and so does every item of each list', async () => {
+  const D = await load('dialogs.js');
+  const { defaultSettings } = await load('settings.js');
+  const { optionIcon } = await load('ui/dropdown.js');
+  const { hasIcon } = await load('icons.js');
+  const settings = defaultSettings('en');
+  const view = D.preferencesView({ settings: () => settings, update() {}, reset() {}, redraw() {}, desktop: true, autostart: () => false, setAutostart: async () => false });
+  const iconsAfter = (html, marker) => [...html.matchAll(new RegExp(`${marker}[^>]*>\\s*<svg class="[^"]*" data-icon="([^"]+)"`, 'g'))].map((m) => m[1]);
+  const problems = [];
+  const seen = new Map();
+  const note = (glyph, where) => { if (seen.has(glyph)) problems.push(`${glyph}: ${seen.get(glyph)} and ${where}`); else seen.set(glyph, where); };
+  for (const glyph of iconsAfter(view.body, 'data-tab="[^"]+"')) note(glyph, 'a tab');
+  for (const glyph of iconsAfter(view.foot, '<button')) note(glyph, 'the buttons');
+  assert(seen.size >= view.tabs.length + 2, `only ${seen.size} icons in the tabs and buttons`);
+  for (const tab of view.tabs) {
+    const html = view.bodyOf(tab);
+    for (const glyph of iconsAfter(html, 'class="(?:row-label|section-title|popup-hint)"')) note(glyph, `the ${tab} tab`);
+    for (const m of html.matchAll(/<select([^>]*)>([\s\S]*?)<\/select>/g)) {
+      const holder = { dataset: { icon: /data-icon="([^"]+)"/.exec(m[1])?.[1], iconPrefix: /data-icon-prefix="([^"]+)"/.exec(m[1])?.[1] } };
+      const items = [...m[2].matchAll(/<option value="([^"]*)"(?: data-icon="([^"]+)")?/g)].map((o) => optionIcon(holder, { value: o[1], dataset: { icon: o[2] } }));
+      if (new Set(items).size !== items.length) problems.push(`${tab}: a list repeats icons: ${items.join(' ')}`);
+      for (const glyph of items) if (!hasIcon(glyph)) problems.push(`${tab}: no icon ${glyph}`);
+    }
+  }
+  assert(!problems.length, problems.join('\n'));
+});
+
+await s.test('print: the page setup is kept within its ranges; sheet sizes and the printed range', async () => {
+  const { normalizeSetup, sheetSize, printedPages, defaultSetup } = await load('ui/printwin.js');
+  eq(normalizeSetup({}), defaultSetup(), 'empty setup');
+  const odd = normalizeSetup({ copies: 500, paper: 'Q9', orientation: 'sideways', margins: { top: -4, left: 99 }, scale: 10, range: 'pages', from: 0, to: 3, printer: 7, header: false });
+  eq([odd.copies, odd.paper, odd.orientation, odd.margins.top, odd.margins.left, odd.margins.right, odd.scale, odd.from, odd.printer, odd.header, odd.footer], [99, 'A4', 'portrait', 0, 50, 15, 50, 1, '', false, true], 'clamped');
+  eq(sheetSize(normalizeSetup({ paper: 'A4' })), [210, 297], 'A4 portrait');
+  eq(sheetSize(normalizeSetup({ paper: 'Letter', orientation: 'landscape' })), [279.4, 215.9], 'Letter landscape');
+  eq(printedPages(normalizeSetup({}), 7), [1, 7], 'all pages');
+  eq(printedPages(normalizeSetup({ range: 'pages', from: 3, to: 5 }), 7), [3, 5], 'pages 3-5');
+  eq(printedPages(normalizeSetup({ range: 'pages', from: 6, to: 2 }), 4), [4, 4], 'a range past the end');
 });
 
 process.exit(s.failed ? 1 : 0);

@@ -36,6 +36,8 @@ If this is your first time, follow the [tutorial](Tutorial.en.md) first.
 
 The installers are made from the source folder with `cargo xtask build win` (`build mac` on macOS, `build linux` on Linux). The result is copied to the top of the project folder.
 
+The Windows installer first asks for the installation language, **한국어** (Korean) or **English**. The language chosen there becomes the program's: the first start after installing opens in it. The language can be changed at any time later.
+
 On first start the server begins listening at once. **There is no password yet, so nobody can log in.** First set a VNC password with **Tools › Set the password…**.
 
 By default the window's close button hides the window to the tray, and the server keeps running. To end the program, use **Server › Exit** or Exit in the tray menu.
@@ -126,6 +128,7 @@ Pick a row to see its values and permissions in the details panel on the right.
 | Setting | Meaning |
 |---|---|
 | Login method | **Password** (a full-control password and a view-only password), **User accounts** (names and passwords, with permissions per user) or **No login (anyone)**. |
+| This computer without a password (for testing) | On by default. While no password or user account is set, connections from this computer (127.0.0.1) come in without a login, so a viewer on the same computer can try the server right after installing. Other computers need a password. Once a password is set, this computer logs in too. |
 | Encryption | **Always encrypt**: only encrypted types are allowed. **Prefer encryption**: encrypted types are offered first. **Prefer no encryption**: unencrypted types are offered first. |
 | TLS (VeNCrypt) | The connection wrapped in X.509 TLS. The certificate is made on first start; its fingerprint is shown under the server identity. |
 | RSA-AES | Protects the password and the screen with an RSA key exchange and AES. |

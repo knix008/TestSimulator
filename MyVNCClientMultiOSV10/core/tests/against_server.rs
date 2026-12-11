@@ -455,7 +455,7 @@ fn file_transfer() {
         let target = format!("/up-{encryption}");
         let id = s.queue_transfer(Job::Upload { local: up.clone(), remote: target.clone() }).unwrap();
         host.wait("upload", Duration::from_secs(60), |ev| ev.iter().any(|e| matches!(e, Event::Transfer { id: i, finished: true, .. } if *i == id)));
-        assert!(host.has(|e| matches!(e, Event::Transfer { id: i, finished: true, error, .. } if *i == id && error.is_empty())));
+        assert!(host.has(|e| matches!(e, Event::Transfer { id: i, finished: true, error, .. } if *i == id && error.is_empty())), "{:?}", host.events.lock().unwrap().iter().filter(|e| matches!(e, Event::Transfer { .. })).collect::<Vec<_>>());
         let rp = remote.path().join(&target[1..]);
         assert_eq!(std::fs::read(rp.join("big.bin")).unwrap(), std::fs::read(up.join("big.bin")).unwrap());
         assert_eq!(std::fs::read_to_string(rp.join("inner").join("note.txt")).unwrap(), "inner note");

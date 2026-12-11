@@ -32,6 +32,8 @@ pub struct Options {
     pub quality: u8,
     /// zlib level 0–9.
     pub compress: u8,
+    /// Pick the quality and the zlib level from the line's measured speed (autoquality.rs).
+    pub auto_quality: bool,
     pub color: ColorLevel,
     /// Draw the pointer here from the shape the server sends (otherwise the server draws it in).
     pub cursor_shape: bool,
@@ -63,6 +65,7 @@ impl Default for Options {
             jpeg: true,
             quality: 8,
             compress: 6,
+            auto_quality: false,
             color: ColorLevel::Full,
             cursor_shape: true,
             clipboard: true,

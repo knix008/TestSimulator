@@ -2,18 +2,25 @@
 // popup's result promise where there is one.
 import { languageFlag } from './flags.js';
 import { getLanguage, t } from './i18n.js';
-import { icon } from './icons.js';
+import { animationIcon, badgeIcon, icon } from './icons.js';
 import { bindSteppers, stepperHtml } from './stepper.js';
 import { CUSTOM, DARK_THEMES, LIGHT_THEMES, SYSTEM, themeName } from './themes.js';
 import { ANIMATIONS, ANIMATION_INTERVALS, FONT_SIZE, MOTION_SPEED, PREVIEW_RATES } from './settings.js';
 import { POPUP_SPEEDS, SCREEN_SPEEDS, TRANSITION_EASES, TRANSITION_KINDS } from './ui/transition.js';
 import { escapeHtml } from './ui/dom.js';
 import { openPopup } from './ui/popups.js';
-import { renderMarkdown } from './markdown.js';
+import { openWindow, readParams, refreshWindows, writeParams } from './helpwin.js';
 import { PERMISSIONS } from './pages.js';
 
 const APP_ICON = new URL('../assets/icon-256.png', import.meta.url).href;
 const h = escapeHtml;
+/** One icon per item of the settings' lists, so no two items of a list look the same. */
+const FX_ICONS = { flip: 'flipH', flipUp: 'flipV', cube: 'container', cubeUp: 'bringForward', carousel: 'rotateRight', door: 'exit', swing: 'reverse', page: 'pageNext', fold: 'pageDuplicate', zoom: 'zoomIn', tilt: 'distributeV', spin: 'refresh', slide: 'arrowEnd', drop: 'drop', shuffle: 'fxShuffle', iris: 'fxIris', random: 'dice', none: 'close' };
+const EASE_ICONS = { smooth: 'routeCurved', soft: 'rounding', snappy: 'routeOrtho', spring: 'lineJumps', linear: 'routeStraight' };
+const SPEED_ICONS = { verySlow: 'hourglass', slow: 'timer', normal: 'clock', fast: 'speed', veryFast: 'stepForward' };
+/** A time in seconds as a badge (15s, 2m); 0 is "off". */
+const secondsIcon = (n) => (n ? badgeIcon(n < 60 ? `${n}s` : `${n / 60}m`) : 'stop');
+const optIcon = (glyph) => ` data-icon="${glyph}"`;
 
 const field = (glyph, labelKey, control, tipKey = '') => `<div class="row" ${tipKey ? `title="${h(t(tipKey))}"` : ''}><span class="row-label">${icon(glyph)}<span>${h(t(labelKey))}</span></span><span class="row-control">${control}</span></div>`;
 const sw = (attr, on, labelKey) => `<label class="switch-wrap"><input type="checkbox" ${attr} ${on ? 'checked' : ''} aria-label="${h(t(labelKey))}" /><span class="switch"></span></label>`;
@@ -21,11 +28,10 @@ const footButtons = (cancelKey, okKey, okGlyph = 'check', { danger = false, disa
 
 // ───────────────────────── about
 
-export function aboutPopup(app) {
+function aboutContent(app) {
   const s = app.state.status ?? {};
   const b = globalThis.__MYVNC_BUILD__ ?? {};
-  openPopup({
-    kind: 'about',
+  return {
     title: t('about.title'),
     glyph: 'info',
     width: 640,
@@ -50,13 +56,24 @@ export function aboutPopup(app) {
       </dl>
     </div>`,
     foot: `<span class="muted">© SHKWON</span><span class="grow"></span><button class="button primary" data-action="close">${icon('check')}<span>${h(t('action.ok'))}</span></button>`,
-  });
+  };
+}
+
+export async function aboutPopup(app) {
+  const content = aboutContent(app);
+  if (await openWindow('about', content, { title: content.title }).catch(() => false)) return;
+  openPopup({ kind: 'about', ...content });
 }
 
 // ───────────────────────── preferences (this window)
 
-export function preferencesPopup(app, tab = 'general') {
-  const s = () => app.state.settings;
+/**
+ * 설정: the tabs, their fields and their wiring, for the popup (browser) and for the window of its own
+ * (desktop, ui/prefswin.js). `ctx`: settings() the current settings, update(patch), reset(), redraw(tab)
+ * (after the language changed or a reset), desktop, autostart() and setAutostart(on) → Promise<on>.
+ */
+export function preferencesView(ctx, tab = 'general') {
+  const s = ctx.settings;
   const L = getLanguage();
   const themeRows = (list) => list.map((th) => `<button class="theme-row ${s().theme === th.id ? 'active' : ''}" data-theme="${th.id}" title="${h(themeName(th.id, L))}"><span class="theme-swatch">${th.swatch.map((c) => `<i style="background:${c}"></i>`).join('')}</span><span class="theme-name">${h(themeName(th.id, L))}</span>${s().theme === th.id ? icon('check', 'icon check') : ''}</button>`).join('');
   const tabs = ['general', 'appearance', 'start', 'effects'];
@@ -64,44 +81,43 @@ export function preferencesPopup(app, tab = 'general') {
     if (which === 'general') {
       return `${field('globe', 'pref.language', `<div class="segmented" role="radiogroup">${['ko', 'en'].map((lang) => `<button class="segment ${s().language === lang ? 'active' : ''}" data-language="${lang}">${languageFlag(lang)}<span>${lang === 'ko' ? '한국어' : 'English'}</span></button>`).join('')}</div>`)}
         ${field('font', 'pref.fontSize', stepperHtml({ key: 'fontSize', value: s().fontSize, min: FONT_SIZE.min, max: FONT_SIZE.max, unit: 'px', label: t('pref.fontSize') }))}
-        ${field('preview', 'pref.previewSeconds', `<select data-pref-select="previewSeconds" data-icon="preview" aria-label="${h(t('pref.previewSeconds'))}">${PREVIEW_RATES.map((n) => `<option value="${n}" ${s().previewSeconds === n ? 'selected' : ''}>${h(n ? t('pref.everySeconds', { n }) : t('pref.off'))}</option>`).join('')}</select>`)}
+        ${field('preview', 'pref.previewSeconds', `<select data-pref-select="previewSeconds" data-icon="preview" aria-label="${h(t('pref.previewSeconds'))}">${PREVIEW_RATES.map((n) => `<option value="${n}"${optIcon(secondsIcon(n))} ${s().previewSeconds === n ? 'selected' : ''}>${h(n ? t('pref.everySeconds', { n }) : t('pref.off'))}</option>`).join('')}</select>`)}
         ${field('disconnect', 'pref.confirmDisconnect', sw('data-pref="confirmDisconnect"', s().confirmDisconnect, 'pref.confirmDisconnect'))}
         ${field('clock', 'pref.statusClock', sw('data-pref="statusClock"', s().statusClock, 'pref.statusClock'))}
-        ${app.desktop ? field('tray', 'pref.minimizeToTray', sw('data-pref="minimizeToTray"', s().minimizeToTray, 'pref.minimizeToTray'), 'pref.minimizeToTray.hint') : ''}`;
+        ${ctx.desktop ? field('startup', 'cfg.autostart', sw('data-autostart', ctx.autostart(), 'cfg.autostart'), 'pref.autostart.hint') : ''}
+        ${ctx.desktop ? `<p class="popup-hint">${icon('tray')}<span>${h(t('pref.trayNote'))}</span></p>` : ''}`;
     }
     if (which === 'appearance') {
-      return `<div class="theme-section"><div class="section-title">${icon('palette')}<span>${h(t('pref.theme'))}</span></div>
+      return `<div class="theme-section"><div class="section-title">${icon('design')}<span>${h(t('pref.theme'))}</span></div>
         <div class="theme-list four">${themeRows([{ id: SYSTEM, swatch: ['#eef2f8', '#15181e', '#3a6cf0'] }])}</div></div>
         <div class="theme-section"><div class="section-title">${icon('moon')}<span>${h(t('pref.darkThemes'))}</span></div><div class="theme-list four">${themeRows(DARK_THEMES)}</div></div>
         <div class="theme-section"><div class="section-title">${icon('sun')}<span>${h(t('pref.lightThemes'))}</span></div><div class="theme-list four">${themeRows(LIGHT_THEMES)}</div></div>`;
     }
     if (which === 'start') {
-      return `${field('home', 'pref.showStartPage', sw('data-pref="showStartPage"', s().showStartPage, 'pref.showStartPage'))}
-        ${field('sparkles', 'pref.background', `<select data-pref-select="animation" data-icon="sparkles" aria-label="${h(t('pref.background'))}"><option value="none" ${s().backgroundKind === 'none' ? 'selected' : ''}>${h(t('pref.noBackground'))}</option>${ANIMATIONS.map((k) => `<option value="${k}" ${s().backgroundKind === 'animated' && s().animation === k ? 'selected' : ''}>${h(t(`animation.${k}`))}</option>`).join('')}</select>`)}
+      return `${field('launcher', 'pref.showStartPage', sw('data-pref="showStartPage"', s().showStartPage, 'pref.showStartPage'))}
+        ${field('wallpaper', 'pref.background', `<select data-pref-select="animation" data-icon="wallpaper" aria-label="${h(t('pref.background'))}"><option value="none" data-icon="close" ${s().backgroundKind === 'none' ? 'selected' : ''}>${h(t('pref.noBackground'))}</option>${ANIMATIONS.map((k) => `<option value="${k}"${optIcon(animationIcon(k))} ${s().backgroundKind === 'animated' && s().animation === k ? 'selected' : ''}>${h(t(`animation.${k}`))}</option>`).join('')}</select>`)}
         ${field('dice', 'pref.animationRandom', sw('data-pref="animationRandom"', s().animationRandom, 'pref.animationRandom'))}
-        ${field('clock', 'pref.animationInterval', `<select data-pref-select="animationInterval" data-icon="clock" aria-label="${h(t('pref.animationInterval'))}">${ANIMATION_INTERVALS.map((n) => `<option value="${n}" ${s().animationInterval === n ? 'selected' : ''}>${h(n ? (n < 60 ? t('start.everySeconds', { n }) : t('start.everyMinutes', { n: n / 60 })) : t('start.never'))}</option>`).join('')}</select>`)}
-        ${field('speed', 'pref.motionSpeed', stepperHtml({ key: 'motionSpeed', value: s().motionSpeed, min: MOTION_SPEED.min, max: MOTION_SPEED.max, step: 5, unit: '%', label: t('pref.motionSpeed') }))}
-        ${field('layers', 'pref.backgroundOpacity', stepperHtml({ key: 'backgroundOpacity', value: s().backgroundOpacity, min: 0, max: 60, step: 2, unit: '%', label: t('pref.backgroundOpacity') }))}
+        ${field('recent', 'pref.animationInterval', `<select data-pref-select="animationInterval" data-icon="recent" aria-label="${h(t('pref.animationInterval'))}">${ANIMATION_INTERVALS.map((n) => `<option value="${n}"${optIcon(secondsIcon(n))} ${s().animationInterval === n ? 'selected' : ''}>${h(n ? (n < 60 ? t('start.everySeconds', { n }) : t('start.everyMinutes', { n: n / 60 })) : t('start.never'))}</option>`).join('')}</select>`)}
+        ${field('play', 'pref.motionSpeed', stepperHtml({ key: 'motionSpeed', value: s().motionSpeed, min: MOTION_SPEED.min, max: MOTION_SPEED.max, step: 5, unit: '%', label: t('pref.motionSpeed') }))}
+        ${field('layers', 'pref.backgroundOpacity', stepperHtml({ key: 'startBgOpacity', value: s().startBgOpacity, min: 10, max: 100, step: 5, unit: '%', label: t('pref.backgroundOpacity') }))}
         ${field('opacity', 'pref.cardOpacity', stepperHtml({ key: 'startCardOpacity', value: s().startCardOpacity, min: 30, max: 100, step: 5, unit: '%', label: t('pref.cardOpacity') }))}`;
     }
-    return `${field('viewSwitch', 'pref.screenFx', `<select data-pref-select="screenTransition" data-icon="viewSwitch" aria-label="${h(t('pref.screenFx'))}">${TRANSITION_KINDS.map((k) => `<option value="${k}" ${s().screenTransition === k ? 'selected' : ''}>${h(t(`fx.kind.${k}`))}</option>`).join('')}</select>`)}
-      ${field('speed', 'pref.screenSpeed', `<select data-pref-select="screenTransitionMs" data-icon="speed" aria-label="${h(t('pref.screenSpeed'))}">${SCREEN_SPEEDS.map(([k, ms]) => `<option value="${ms}" ${s().screenTransitionMs === ms ? 'selected' : ''}>${h(t(`fx.speed.${k}`))}</option>`).join('')}</select>`)}
-      ${field('routeCurved', 'fx.ease', `<select data-pref-select="screenTransitionEase" data-icon="routeCurved" aria-label="${h(t('fx.ease'))}">${TRANSITION_EASES.map((k) => `<option value="${k}" ${s().screenTransitionEase === k ? 'selected' : ''}>${h(t(`fx.ease.${k}`))}</option>`).join('')}</select>`)}
+    return `${field('presentation', 'pref.screenFx', `<select data-pref-select="screenTransition" data-icon="presentation" aria-label="${h(t('pref.screenFx'))}">${TRANSITION_KINDS.map((k) => `<option value="${k}"${optIcon(FX_ICONS[k])} ${s().screenTransition === k ? 'selected' : ''}>${h(t(`fx.kind.${k}`))}</option>`).join('')}</select>`)}
+      ${field('speed', 'pref.screenSpeed', `<select data-pref-select="screenTransitionMs" data-icon="speed" aria-label="${h(t('pref.screenSpeed'))}">${SCREEN_SPEEDS.map(([k, ms]) => `<option value="${ms}"${optIcon(SPEED_ICONS[k])} ${s().screenTransitionMs === ms ? 'selected' : ''}>${h(t(`fx.speed.${k}`))}</option>`).join('')}</select>`)}
+      ${field('routeCurved', 'fx.ease', `<select data-pref-select="screenTransitionEase" data-icon="routeCurved" aria-label="${h(t('fx.ease'))}">${TRANSITION_EASES.map((k) => `<option value="${k}"${optIcon(EASE_ICONS[k])} ${s().screenTransitionEase === k ? 'selected' : ''}>${h(t(`fx.ease.${k}`))}</option>`).join('')}</select>`)}
       ${field('undo', 'fx.back', sw('data-pref="screenTransitionBack"', s().screenTransitionBack, 'fx.back'), 'fx.backTip')}
-      ${field('viewSwitch', 'pref.popupFx', `<select data-pref-select="popupTransition" data-icon="viewSwitch" aria-label="${h(t('pref.popupFx'))}">${TRANSITION_KINDS.map((k) => `<option value="${k}" ${s().popupTransition === k ? 'selected' : ''}>${h(t(`fx.kind.${k}`))}</option>`).join('')}</select>`)}
-      ${field('hourglass', 'pref.popupSpeed', `<select data-pref-select="popupTransitionMs" data-icon="hourglass" aria-label="${h(t('pref.popupSpeed'))}">${POPUP_SPEEDS.map(([k, ms]) => `<option value="${ms}" ${s().popupTransitionMs === ms ? 'selected' : ''}>${h(t(`fx.speed.${k}`))}</option>`).join('')}</select>`)}`;
+      ${field('bringFront', 'pref.popupFx', `<select data-pref-select="popupTransition" data-icon="bringFront" aria-label="${h(t('pref.popupFx'))}">${TRANSITION_KINDS.map((k) => `<option value="${k}"${optIcon(FX_ICONS[k])} ${s().popupTransition === k ? 'selected' : ''}>${h(t(`fx.kind.${k}`))}</option>`).join('')}</select>`)}
+      ${field('hourglass', 'pref.popupSpeed', `<select data-pref-select="popupTransitionMs" data-icon="hourglass" aria-label="${h(t('pref.popupSpeed'))}">${POPUP_SPEEDS.map(([k, ms]) => `<option value="${ms}"${optIcon(SPEED_ICONS[k])} ${s().popupTransitionMs === ms ? 'selected' : ''}>${h(t(`fx.speed.${k}`))}</option>`).join('')}</select>`)}`;
   };
   let current = tab;
-  const popup = openPopup({
-    kind: 'preferences',
+  return {
     title: t('pref.title'),
-    glyph: 'gear',
-    width: 720,
-    height: 600,
-    className: 'prefs',
-    body: `<div class="tabs" role="tablist">${tabs.map((id) => `<button class="tab ${id === current ? 'active' : ''}" data-tab="${id}" role="tab">${icon({ general: 'gear', appearance: 'palette', start: 'home', effects: 'viewSwitch' }[id])}<span>${h(t(`pref.tab.${id}`))}</span></button>`).join('')}</div><div class="pref-body"></div>`,
+    tabs,
+    bodyOf,
+    get tab() { return current; },
+    body: `<div class="tabs" role="tablist">${tabs.map((id) => `<button class="tab ${id === current ? 'active' : ''}" data-tab="${id}" role="tab">${icon({ general: 'gear', appearance: 'palette', start: 'home', effects: 'sparkles' }[id])}<span>${h(t(`pref.tab.${id}`))}</span></button>`).join('')}</div><div class="pref-body"></div>`,
     foot: `<button class="button" data-reset>${icon('refresh')}<span>${h(t('pref.reset'))}</span></button><span class="grow"></span><button class="button primary" data-action="close">${icon('check')}<span>${h(t('action.close'))}</span></button>`,
-    onMount(el) {
+    bind(el) {
       const body = el.querySelector('.pref-body');
       const show = () => {
         body.innerHTML = bodyOf(current);
@@ -112,24 +128,51 @@ export function preferencesPopup(app, tab = 'general') {
         const tabButton = event.target.closest('[data-tab]');
         if (tabButton) { current = tabButton.dataset.tab; show(); return; }
         const lang = event.target.closest('[data-language]');
-        if (lang) { app.updateSettings({ language: lang.dataset.language }); popup.close(); preferencesPopup(app, current); return; }
-        const theme = event.target.closest('[data-theme]');
-        if (theme) { app.updateSettings({ theme: theme.dataset.theme }); show(); return; }
-        if (event.target.closest('[data-reset]')) { app.resetSettings(); popup.close(); preferencesPopup(app, current); }
+        if (lang) { ctx.update({ language: lang.dataset.language }); ctx.redraw(current); return; }
+        const theme = event.target.closest('.theme-row[data-theme]');
+        if (theme) { ctx.update({ theme: theme.dataset.theme }); show(); return; }
+        if (event.target.closest('[data-reset]')) { ctx.reset(); ctx.redraw(current); }
       });
       el.addEventListener('change', (event) => {
+        if (event.target.matches('[data-autostart]')) {
+          const box = event.target;
+          ctx.setAutostart(box.checked).then((on) => { box.checked = Boolean(on); }).catch(() => { box.checked = !box.checked; });
+          return;
+        }
         const pref = event.target.closest('[data-pref]');
-        if (pref) { app.updateSettings({ [pref.dataset.pref]: pref.checked }); return; }
+        if (pref) { ctx.update({ [pref.dataset.pref]: pref.checked }); return; }
         const select = event.target.closest('[data-pref-select]');
         if (select) {
           const key = select.dataset.prefSelect;
-          if (key === 'animation') app.updateSettings(select.value === 'none' ? { backgroundKind: 'none' } : { backgroundKind: 'animated', animation: select.value });
-          else app.updateSettings({ [key]: /^\d+$/.test(select.value) ? Number(select.value) : select.value });
+          if (key === 'animation') ctx.update(select.value === 'none' ? { backgroundKind: 'none' } : { backgroundKind: 'animated', animation: select.value });
+          else ctx.update({ [key]: /^\d+$/.test(select.value) ? Number(select.value) : select.value });
         }
       });
-      bindSteppers(el, (key, value) => app.updateSettings({ [key]: value }));
+      bindSteppers(el, (key, value) => ctx.update({ [key]: value }));
     },
-  });
+  };
+}
+
+/** 설정: a window of its own on the desktop (ui/prefswin.js), this popup in the browser. */
+export async function preferencesPopup(app, tab = 'general') {
+  if (await openWindow('preferences', { tab, ask: Date.now(), autostart: Boolean(app.state.status?.autostart) }, { title: t('pref.title') }).catch(() => false)) return;
+  let popup = null;
+  const view = preferencesView({
+    desktop: app.desktop,
+    settings: () => app.state.settings,
+    update: (patch) => app.updateSettings(patch),
+    reset: () => app.resetSettings(),
+    redraw: (next) => { popup?.close(); preferencesPopup(app, next); },
+    autostart: () => Boolean(app.state.status?.autostart),
+    setAutostart: (enabled) => app.call('setAutostart', { enabled }).then((on) => { if (app.state.status) app.state.status.autostart = Boolean(on); return Boolean(on); }),
+  }, tab);
+  popup = openPopup({ kind: 'preferences', title: view.title, glyph: 'gear', width: 720, height: 600, className: 'prefs', body: view.body, foot: view.foot, onMount: (el) => view.bind(el) });
+}
+
+/** The preferences window shows the start-with-system switch as this window knows it. */
+export function refreshPreferences(app) {
+  writeParams('preferences', { ...readParams('preferences'), autostart: Boolean(app.state.status?.autostart) });
+  refreshWindows();
 }
 
 // ───────────────────────── passwords
@@ -373,46 +416,33 @@ export function chatPopup(app, clientId = 0) {
 // ───────────────────────── documents (user's guide, tutorial)
 
 export async function docPopup(app, which) {
-  const lang = getLanguage();
-  const file = `doc/${which}${lang === 'en' ? '.en' : ''}.md`;
-  let text = '';
-  try {
-    const response = await fetch(new URL(`../${file}`, import.meta.url));
-    text = response.ok ? await response.text() : '';
-  } catch { text = ''; }
-  const base = new URL('../doc/', import.meta.url).href;
-  openPopup({
-    kind: 'doc',
-    title: t(`doc.${which}`),
-    glyph: which === 'Tutorial' ? 'tutorialDoc' : 'userGuide',
-    width: 980,
-    height: Math.min(860, innerHeight - 40),
-    className: 'doc-popup',
-    body: `<article class="doc-view markdown">${text ? renderMarkdown(text, base) : `<p>${h(t('doc.missing'))}</p>`}</article>`,
-    foot: `<div class="segmented">${['ko', 'en'].map((l) => `<button class="segment ${l === lang ? 'active' : ''}" data-doc-lang="${l}">${languageFlag(l)}<span>${l === 'ko' ? '한국어' : 'English'}</span></button>`).join('')}</div><span class="grow"></span><button class="button primary" data-action="close">${icon('check')}<span>${h(t('action.close'))}</span></button>`,
-    onMount(el, p) {
-      el.addEventListener('click', (event) => {
-        const b = event.target.closest('[data-doc-lang]');
-        if (!b || b.dataset.docLang === lang) return;
-        p.close();
-        const previous = getLanguage();
-        app.withLanguage(b.dataset.docLang, () => docPopup(app, which), previous);
-      });
-    },
-  });
+  const kind = which === 'Tutorial' ? 'tutorial' : 'guide';
+  await openWindow(kind, {}, { title: t(`doc.${which}`) });
 }
 
 // ───────────────────────── shortcuts
 
-export function shortcutsPopup(app, list) {
-  openPopup({
-    kind: 'shortcuts',
+function shortcutsContent(list) {
+  return {
     title: t('shortcuts.title'),
     glyph: 'keyboard',
     width: 560,
     body: `<dl class="about-table shortcuts">${list.map(([key, labelKey, glyph]) => `<dt>${icon(glyph)}<span>${h(t(labelKey))}</span></dt><dd><kbd>${h(key)}</kbd></dd>`).join('')}</dl>`,
     foot: `<span class="grow"></span><button class="button primary" data-action="close">${icon('check')}<span>${h(t('action.close'))}</span></button>`,
-  });
+  };
+}
+
+export async function shortcutsPopup(app, list) {
+  const content = shortcutsContent(list);
+  if (await openWindow('shortcuts', content, { title: content.title }).catch(() => false)) return;
+  openPopup({ kind: 'shortcuts', ...content });
+}
+
+/** The main window's language or theme changed: the windows of their own (desktop) get their content anew. */
+export function refreshWindowContents(app, shortcutList) {
+  writeParams('about', aboutContent(app));
+  writeParams('shortcuts', shortcutsContent(shortcutList));
+  refreshWindows();
 }
 
 // ───────────────────────── web login

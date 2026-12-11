@@ -47,6 +47,28 @@ export function fitSize(mode, zoom, screenW, screenH, boxW, boxH) {
 /** The mouse buttons of a pointer event as the RFB mask (1 left, 2 middle, 4 right, 128/256 back/forward ignored). */
 export const buttonMask = (buttons) => ((buttons & 1) ? 1 : 0) | ((buttons & 4) ? 2 : 0) | ((buttons & 2) ? 4 : 0);
 
+/** The middle and right buttons trade places (a left-handed or a two-button habit on the remote side). */
+export const swapMiddleRight = (mask) => (mask & ~6) | ((mask & 2) ? 4 : 0) | ((mask & 4) ? 2 : 0);
+
+/** How long a left or right press waits for the other one before it counts on its own (3-button emulation). */
+export const EMULATE_MS = 100;
+
+/**
+ * Three buttons from two: left and right pressed together are the middle button, held until both are
+ * up. `state` keeps the chord between events. Returns the mask to send, or null to wait a moment.
+ */
+export function emulateMiddle(mask, state, waited = false) {
+  const both = (mask & 1) && (mask & 4);
+  if (both || (state.chord && (mask & 5))) {
+    state.chord = true;
+    return (mask & ~5) | 2;
+  }
+  state.chord = false;
+  const pressed = mask & ~state.last & 5;
+  if (pressed && !waited) return null;
+  return mask;
+}
+
 export class SessionView {
   /**
    * session: { id, title, ... } as the app keeps it; hooks: { settings(), view(), viewOnly(),
@@ -75,6 +97,8 @@ export class SessionView {
     this.cursorCss = '';
     this.pressed = new Map();
     this.lastPointer = { x: 0, y: 0, mask: 0 };
+    this.chord = { chord: false, last: 0 };
+    this.chordTimer = 0;
     this.pointerAt = 0;
     this.pointerTimer = 0;
     this.wheelX = 0;
@@ -121,7 +145,28 @@ export class SessionView {
   sendPointer(e, now) {
     if (this.viewOnly || !this.width) return;
     const { x, y } = this.remotePoint(e);
-    this.lastPointer = { x, y, mask: buttonMask(e.buttons) };
+    const view = this.hooks.view();
+    let mask = buttonMask(e.buttons);
+    if (view.emulate3) {
+      clearTimeout(this.chordTimer);
+      const raw = mask;
+      const emulated = emulateMiddle(raw, this.chord);
+      if (emulated == null) {
+        // A first left or right press: wait whether the other one follows.
+        this.chordTimer = setTimeout(() => {
+          const late = emulateMiddle(raw, this.chord, true);
+          this.chord.last = raw;
+          this.lastPointer = { x, y, mask: view.swapButtons ? swapMiddleRight(late) : late };
+          this.pointerAt = performance.now();
+          call('vnc_pointer', { id: this.session.id, x, y, mask: this.lastPointer.mask }).catch(() => {});
+        }, EMULATE_MS);
+        return;
+      }
+      this.chord.last = raw;
+      mask = emulated;
+    }
+    if (view.swapButtons) mask = swapMiddleRight(mask);
+    this.lastPointer = { x, y, mask };
     const send = () => {
       this.pointerAt = performance.now();
       const p = this.lastPointer;

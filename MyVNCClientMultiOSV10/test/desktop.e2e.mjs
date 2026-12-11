@@ -5,7 +5,7 @@ import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
-import { attach, suite } from './cdp.mjs';
+import { attach, attachWindow, suite } from './cdp.mjs';
 import { alignmentProblems } from './align.mjs';
 
 const env = process.env;
@@ -22,6 +22,8 @@ mkdirSync(join(remoteFiles, 'Projects'), { recursive: true });
 
 const config = join(tmp, 'app');
 mkdirSync(config, { recursive: true });
+// As the installer leaves it (src-tauri/windows/hooks.nsh): the first start opens in English.
+writeFileSync(join(config, 'install-language'), 'en');
 const debugPort = 9500 + Math.floor(Math.random() * 300);
 const app = spawn(env.MYVNC_APP, [], {
   env: { ...env, MYVNCCLIENT_CONFIG_DIR: config, WEBVIEW2_USER_DATA_FOLDER: join(config, 'webview'), WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${debugPort} --remote-allow-origins=*` },
@@ -98,6 +100,43 @@ try {
     await page.waitFor(() => document.documentElement.classList.contains('ready') && globalThis.__myvnc, { timeout: 30000 });
     assert(await page.eval(() => Boolean(document.querySelector('.start-board, .start-page, [data-start]'))), 'no start page');
     assert(!page.errors.length, page.errors.join('\n'));
+  });
+
+  await s.test('the start page: other background, background picture, motion speed, background transparency, random at start and auto change are on one row, the two sliders one size; the transparency reaches the background', async () => {
+    // (the start page is showing)
+    await page.waitFor(() => document.querySelector('.start-bg-row'), { timeout: 5000, message: 'no background row' });
+    const r = await page.eval(() => {
+      const row = document.querySelector('.start-bg-row');
+      const parts = ['[data-start="shuffle"]', '[data-start="background-image"]', '[data-start-speed]', '[data-start-bg-clear]', '[data-start-random]', '[data-start-interval]'].map((sel) => row.querySelector(sel));
+      const missing = parts.map((el, i) => (el ? '' : String(i))).filter(Boolean);
+      if (missing.length) return { missing };
+      const box = (el) => el.getBoundingClientRect();
+      const mid = (el) => Math.round(box(el).top + box(el).height / 2);
+      const names = [...row.querySelectorAll('.start-bg-name')].map((el) => ({ text: el.textContent.trim(), width: Math.round(box(el).width) }));
+      const sliders = [parts[2], parts[3]].map((el) => Math.round(box(el).width));
+      const input = parts[3];
+      input.value = '40';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      const opacity = Number(getComputedStyle(document.querySelector('.start-bg')).getPropertyValue('--start-bg-opacity')); // (the opacity itself fades over 0.45 s)
+      input.value = '0';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      return { missing, mids: parts.map(mid), names, sliders, opacity, card: Boolean(document.querySelector('[data-start-opacity]')) };
+    });
+    assert(!r.missing.length, `controls not in the row: ${r.missing.join(', ')}`);
+    assert(r.mids.every((y) => Math.abs(y - r.mids[0]) <= 2), `not one row: centres ${r.mids.join(', ')}`);
+    assert(r.names.length === 2 && r.names.every((n) => n.text && n.width > 30), `the sliders' labels: ${JSON.stringify(r.names)}`);
+    assert(Math.abs(r.sliders[0] - r.sliders[1]) <= 1 && r.sliders[0] >= 50, `the sliders differ: ${r.sliders.join(' vs ')}`);
+    assert(Math.abs(r.opacity - 0.6) < 0.01, `40 % transparency drew the background at ${r.opacity}`);
+    assert(!r.card, 'the start page still has the card opacity slider');
+  });
+
+  await s.test('installer language: the first start opens in the language chosen in the installer, once', async () => {
+    const shown = await page.eval(() => ({ language: globalThis.__myvnc.state.settings.language, lang: document.documentElement.lang }));
+    assert(shown.language === 'en' && shown.lang.startsWith('en'), `opened in ${JSON.stringify(shown)}`);
+    assert(!existsSync(join(config, 'install-language')), 'the marker is used once');
+    // Back to the language the other tests were written in.
+    await page.eval(() => globalThis.__myvnc.run('language'));
+    assert(await page.eval(() => globalThis.__myvnc.state.settings.language) === 'ko', 'Korean again');
   });
 
   let main;
@@ -233,6 +272,54 @@ try {
     assert(bytes.subarray(1, 4).toString() === 'PNG' && bytes.length > 2000, `not a PNG (${bytes.length} bytes)`);
   });
 
+  await s.test('layout: the side panels\' title rows and the session tabs are one height', async () => {
+    const heights = await page.eval(() => ['#left-panel .panel-header', '#right-panel .panel-header', '.session-tabs'].map((sel) => Math.round(document.querySelector(sel)?.getBoundingClientRect().height ?? -1)));
+    assert(heights.every((x) => x > 0 && x === heights[0]), `heights ${heights.join(', ')}`);
+  });
+
+  await s.test('menus: every item has a picture (the menu bar, the address book\'s sort menu, the zoom menu, the session menu)', async () => {
+    await page.eval((id) => globalThis.__myvnc.showSession(id), main.id);
+    const missing = await page.eval(async () => {
+      const out = [];
+      const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+      const close = () => document.querySelector('.menu-shield')?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+      const check = async (what, opener) => {
+        const el = document.querySelector(opener);
+        if (!el) { out.push(`${what}: no ${opener}`); return; }
+        el.click();
+        await sleep(120);
+        const menu = document.querySelector('.popup-menu');
+        if (!menu) out.push(`${what}: no menu`);
+        else for (const item of menu.querySelectorAll('.menu-item')) if (!item.querySelector('.menu-icon > *')) out.push(`${what}: ${item.textContent.trim()}`);
+        close();
+        await sleep(60);
+      };
+      for (const b of document.querySelectorAll('#menubar [data-menu]')) await check(`menu ${b.dataset.menu}`, `#menubar [data-menu="${b.dataset.menu}"]`);
+      await check('sort', '[data-book-sort]');
+      await check('zoom', '[data-session-action="zoom-menu"]');
+      await check('session', '[data-tab-menu]');
+      return out;
+    });
+    assert(!missing.length, `items without a picture:\n${missing.join('\n')}`);
+  });
+
+  await s.test('recording: the session is saved as a WebM video, and the status bar shows it while it runs', async () => {
+    const path = join(tmp, 'session.webm');
+    await page.eval((id) => globalThis.__myvnc.showSession(id), main.id);
+    await page.eval((p) => globalThis.__myvnc.toggleRecording({ path: p }), path);
+    await page.waitFor((id) => Boolean(globalThis.__myvnc.state.sessions.find((x) => x.id === id)?.recorder?.startedAt), { timeout: 8000 }, main.id);
+    await sleep(2600);
+    const shown = await page.eval(() => document.querySelector('#statusbar .status-item.rec')?.textContent ?? '');
+    assert(/\d:\d\d/.test(shown), `the status bar shows "${shown}"`);
+    await page.eval(() => globalThis.__myvnc.toggleRecording());
+    await page.waitFor((id) => !globalThis.__myvnc.state.sessions.find((x) => x.id === id)?.recorder, { timeout: 8000 }, main.id);
+    let bytes = Buffer.alloc(0);
+    for (let i = 0; i < 30 && bytes.length < 1000; i += 1) { await sleep(100); bytes = readFileSync(path); }
+    assert(bytes.readUInt32BE(0) === 0x1a45dfa3, `not a WebM (EBML) file: ${bytes.subarray(0, 4).toString('hex')}`);
+    assert(bytes.length > 1000, `only ${bytes.length} bytes`);
+    assert(bytes.includes(Buffer.from('webm')), 'the DocType is webm');
+  });
+
   let entryId;
   await s.test('address book: save, list with password kept, connect from it, last-connected time', async () => {
     const saved = await api('book_save', { entry: { id: '', name: 'Test desktop', group: 'Lab', notes: 'made by the tests', favorite: true, options: { host: '127.0.0.1', port: rfb } }, password: env.MYVNC_PASSWORD });
@@ -293,7 +380,66 @@ try {
     assert(!off.listening, JSON.stringify(off));
   });
 
-  const popups = ['sendKeys', 'clipboard', 'files', 'sessionOptions', 'sessionInfo', 'preferences', 'about', 'knownServers', 'listen', 'shortcuts', 'newConnection'];
+  await s.test('help and settings: about, shortcuts, the preferences, the guide and the tutorial open as windows of their own; print opens its own window with the printers, the sheets and a minimize button', async () => {
+    await page.waitFor(() => Boolean(globalThis.__myvnc), { timeout: 20000 });
+    const problems = [];
+    const pages = async () => (await (await fetch(`http://127.0.0.1:${debugPort}/json/list`)).json()).filter((x) => x.type === 'page').length;
+    const before = await pages();
+    for (const kind of ['about', 'shortcuts', 'preferences', 'guide', 'tutorial']) {
+      await run(kind);
+      const win = await attachWindow(debugPort, kind);
+      try {
+        if (await page.eval(() => Boolean(document.querySelector('[data-popup]')))) problems.push(`${kind}: shown as a popup inside the main window`);
+        if (kind === 'preferences') {
+          await win.waitFor(() => document.querySelectorAll('.tabs [data-tab]').length === 6, { timeout: 10000 }).catch(() => problems.push('preferences: not 6 tabs'));
+          const before = await page.eval(() => globalThis.__myvnc.state.settings.statusClock);
+          await win.eval(() => { document.querySelector('[data-pref="statusClock"]').click(); return true; });
+          await page.waitFor((b) => globalThis.__myvnc.state.settings.statusClock !== b, { timeout: 4000 }, before).catch(() => problems.push('preferences: a change did not reach the main window'));
+          await win.eval(() => { document.querySelector('[data-pref="statusClock"]').click(); return true; });
+          await page.waitFor((b) => globalThis.__myvnc.state.settings.statusClock === b, { timeout: 4000 }, before).catch(() => problems.push('preferences: the change back did not reach the main window'));
+          await win.eval(() => { document.querySelector('[data-tab="effects"]').click(); return true; });
+          if ((await win.eval(() => document.querySelectorAll('.pref-body select').length)) < 4) problems.push('preferences: the effects tab is not shown');
+        }
+        if (kind === 'guide' || kind === 'tutorial') {
+          await win.waitFor(() => document.querySelectorAll('.dw-toc .dw-node').length > 3 && document.querySelector('.dw-article img'), { timeout: 15000 }).catch(() => problems.push(`${kind}: no outline or pictures`));
+          const broken = await win.eval(async () => {
+            const imgs = [...document.querySelectorAll('.dw-article img')];
+            await Promise.all(imgs.map((i) => (i.complete ? 0 : new Promise((r) => { i.onload = r; i.onerror = r; }))));
+            return imgs.filter((i) => !i.naturalWidth).map((i) => i.getAttribute('src'));
+          });
+          if (broken.length) problems.push(`${kind}: pictures that do not load: ${broken.join(', ')}`);
+        }
+        if (kind === 'guide') {
+          await win.eval(() => document.querySelector('[data-doc="print"]').click());
+          const print = await attachWindow(debugPort, 'print');
+          try {
+            await print.waitFor(() => (globalThis.__myvncPrint?.sheets ?? 0) > 2, { timeout: 20000 }).catch(() => problems.push('print: no sheets laid out'));
+            const printer = await print.eval(() => { const s = document.querySelector('[data-setup-select="printer"]'); return { disabled: s?.disabled, options: s ? s.options.length : -1 }; });
+            if (printer.options < 1) problems.push(`print: no printer list ${JSON.stringify(printer)}`);
+            if (!(await print.eval(() => Boolean(document.querySelector('.hw-title [data-win="minimize"]'))))) problems.push('print: no minimize button');
+            for (const p of await print.eval(`(${alignmentProblems})('.hw-frame')`)) problems.push(`print: ${p}`);
+            if (print.errors.length) problems.push(`print: ${print.errors.join(' | ')}`);
+            await print.eval(() => { document.querySelector('.hw-title [data-action="close"]').click(); return true; }).catch(() => {});
+          } finally {
+            print.close();
+          }
+        }
+        for (const p of await win.eval(`(${alignmentProblems})('${kind === 'preferences' ? '.popup.prefs' : '.hw-frame'}')`)) problems.push(`${kind}: ${p}`);
+        if (win.errors.length) problems.push(`${kind}: ${win.errors.join(' | ')}`);
+        await win.eval(() => { document.querySelector('.hw-title [data-action="close"]').click(); return true; }).catch(() => {});
+      } finally {
+        win.close();
+      }
+    }
+    const end = Date.now() + 5000;
+    while (Date.now() < end && await pages() > before) await sleep(200);
+    const left = await pages();
+    if (left > before) problems.push(`${left - before} help window(s) still open after closing`);
+    assert(!problems.length, problems.join('\n'));
+    assert(!page.errors.length, page.errors.join('\n'));
+  });
+
+  const popups = ['sendKeys', 'clipboard', 'files', 'sessionOptions', 'sessionInfo', 'knownServers', 'listen', 'newConnection'];
   await s.test(`popups open without errors and their buttons line up (${popups.join(', ')})`, async () => {
     await page.eval((id) => globalThis.__myvnc.showSession(id), main.id);
     const problems = [];

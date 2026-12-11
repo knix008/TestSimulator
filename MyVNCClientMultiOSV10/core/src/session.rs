@@ -122,6 +122,7 @@ struct Stats {
     counts: std::collections::BTreeMap<i32, u64>,
     last_encoding: i32,
     last_update_ms: f64,
+    auto: crate::autoquality::AutoQuality,
 }
 
 struct Asker<'a> {
@@ -277,6 +278,7 @@ impl Session {
 
         let mut wire = Wire::new(stream, self.outbox.clone());
         *self.bytes_in.lock().unwrap() = Some(wire.bytes_in.clone());
+        let received = wire.bytes_in.clone();
         let tight_files = init.tight_server_msgs.contains(&(S_FILE_LIST_DATA as i32)) && init.tight_client_msgs.contains(&(C_FILE_LIST_REQUEST as i32));
         let tight_changes = init.tight_client_msgs.contains(&(C_FILE_CREATE_DIR as i32));
         {
@@ -315,6 +317,7 @@ impl Session {
             match t {
                 S_FB_UPDATE => {
                     let started = Instant::now();
+                    let bytes_before = received.load(Ordering::Relaxed);
                     let head = read_vec(&mut rd, 3)?;
                     let n = be16(&head[1..]);
                     let mut i = 0u32;
@@ -369,6 +372,13 @@ impl Session {
                         st.counts = dec.counts.clone();
                         st.last_encoding = dec.last_encoding;
                         st.last_update_ms = started.elapsed().as_secs_f64() * 1000.0;
+                    }
+                    if self.options().auto_quality {
+                        let bytes = received.load(Ordering::Relaxed).saturating_sub(bytes_before);
+                        let level = self.stats.lock().unwrap().auto.sample(bytes, started.elapsed(), Instant::now());
+                        if let Some((quality, compress)) = level {
+                            self.apply_auto_quality(quality, compress);
+                        }
                     }
                     self.notify_update();
                     if !continuous {
@@ -589,7 +599,24 @@ impl Session {
             "bytesIn": bytes_in,
             "bytesOut": self.outbox.bytes_out.load(Ordering::Relaxed),
             "decodeMs": st.last_update_ms,
+            "autoRate": st.auto.rate(),
+            "autoLevel": st.auto.level().map(|(q, c)| json!({ "quality": q, "compress": c })),
         })
+    }
+
+    /// Automatic quality chose another level: the server gets the new quality and zlib level.
+    fn apply_auto_quality(&self, quality: u8, compress: u8) {
+        let o = {
+            let mut o = self.opts.lock().unwrap();
+            if !o.auto_quality || (o.quality == quality && o.compress == compress) {
+                return;
+            }
+            o.quality = quality;
+            o.compress = compress;
+            o.clone()
+        };
+        self.send_encodings(&o);
+        self.log("info", "log.autoQuality", format!("quality {quality}, compression {compress}"));
     }
 
     /// The changed parts of the screen (see Framebuffer::take_update); empty when none.
@@ -810,6 +837,11 @@ impl Session {
         o.host = before.host.clone();
         o.port = before.port;
         o.color = before.color;
+        if o.auto_quality {
+            // The measured level stays until the next measurement changes it.
+            o.quality = before.quality;
+            o.compress = before.compress;
+        }
         *self.opts.lock().unwrap() = o.clone();
         if o.encodings != before.encodings || o.jpeg != before.jpeg || o.quality != before.quality || o.compress != before.compress || o.cursor_shape != before.cursor_shape || o.clipboard != before.clipboard {
             self.send_encodings(&o);

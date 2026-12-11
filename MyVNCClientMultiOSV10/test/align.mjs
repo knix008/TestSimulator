@@ -26,24 +26,30 @@ export function alignmentProblems(selector) {
       .filter(shown)
       // The title row's close button stands alone; hidden file pickers and the like are not drawn.
       .filter((b) => !b.classList.contains('window-button'));
-    // Text boxes standing on a row with buttons must be as tall as they are (a search field's frame counts).
-    const fields = [...root.querySelectorAll('input[type="text"], input[type="search"], input[type="password"], input:not([type]), .search-box')]
-      .filter(shown).filter((f) => !(f.tagName === 'INPUT' && f.closest('.search-box')));
+    // Text boxes standing on a row with buttons must be as tall as they are (a search field's or a stepper's frame counts).
+    // A button inside a framed control (a stepper's −/+, a segment) stands on the row as that control's frame.
+    const frameOf = (b) => b.closest('.stepper, .segmented') ?? b;
+    const fields = [...root.querySelectorAll('input[type="text"], input[type="search"], input[type="password"], input:not([type]), .search-box, .stepper')]
+      .filter(shown).filter((f) => !(f.tagName === 'INPUT' && f.closest('.search-box, .stepper')));
     for (const f of fields) {
       const r = f.getBoundingClientRect();
       for (const b of buttons) {
-        const q = b.getBoundingClientRect();
-        if (Math.abs((r.top + r.bottom) / 2 - (q.top + q.bottom) / 2) < Math.min(r.height, q.height) / 2 && !b.contains(f) && !f.contains(b) && (!near(r.top, q.top) || !near(r.height, q.height))) {
+        const frame = frameOf(b);
+        const q = frame.getBoundingClientRect();
+        if (Math.abs((r.top + r.bottom) / 2 - (q.top + q.bottom) / 2) < Math.min(r.height, q.height) / 2 && !frame.contains(f) && !f.contains(frame) && (!near(r.top, q.top) || !near(r.height, q.height))) {
           out.push(`${where}: the field "${(f.getAttribute('aria-label') || f.placeholder || f.className).slice(0, 24)}" ${Math.round(r.top)}+${Math.round(r.height)} and "${name(b)}" ${Math.round(q.top)}+${Math.round(q.height)} are on one row but not level`);
         }
       }
     }
     const box = new Map(buttons.map((b) => [b, b.getBoundingClientRect()]));
+    const rowBox = new Map(buttons.map((b) => [b, frameOf(b).getBoundingClientRect()]));
     // Rows: buttons whose middles are within each other's height.
     for (let i = 0; i < buttons.length; i += 1) {
       for (let j = i + 1; j < buttons.length; j += 1) {
-        const a = box.get(buttons[i]);
-        const b = box.get(buttons[j]);
+        // The parts of one framed control are not peers of each other.
+        if (frameOf(buttons[i]) === frameOf(buttons[j]) && frameOf(buttons[i]) !== buttons[i]) continue;
+        const a = rowBox.get(buttons[i]);
+        const b = rowBox.get(buttons[j]);
         const sameRow = Math.abs((a.top + a.bottom) / 2 - (b.top + b.bottom) / 2) < Math.min(a.height, b.height) / 2;
         if (!sameRow) continue;
         // Buttons inside one another's container of a different kind (a chip inside a row) are not peers.

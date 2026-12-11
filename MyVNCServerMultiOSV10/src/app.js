@@ -2,7 +2,7 @@
 // window buttons), toolbar, Navigation (left), the page (centre: Dashboard, Clients, the settings
 // pages), Details (right), Log · Chat · Transfers (bottom), status bar; and the start page.
 // The same page runs in the desktop app (Tauri) and as the browser admin console (/admin).
-import { getCurrentWindow } from './platform/tauriapi.js';
+import { getCurrentWindow, listen as listenEvent } from './platform/tauriapi.js';
 import { ApiError, call, hasToken, host, isDesktop, login, logout, onEvent } from './platform/api.js';
 import { switchFlag } from './flags.js';
 import { getLanguage, setLanguage, t, formatBytes } from './i18n.js';
@@ -12,6 +12,7 @@ import { applyFont, applyTheme, CUSTOM, DARK_THEMES, LIGHT_THEMES, randomThemeId
 import { ANIMATIONS, defaultSettings, loadSettings, motionFactor, normalizeSettings, PANEL_MAX, PANEL_MIN, storeSettings, BOTTOM_MAX_SHARE } from './settings.js';
 import { escapeHtml, isMac, keyLabel, pointerDrag } from './ui/dom.js';
 import { AnimatedBackground } from './ui/background.js';
+import { paintImage, pickImage, storedImage } from './ui/bgimage.js';
 import { startBoard } from './ui/startboard.js';
 import { captureScreen, dropCapture, playScreen, popupOptions, screenOptions } from './ui/transition.js';
 import { closeMenu, closeTop, confirmPopup, findPopup, openPopup, setPopupEffect, showMenu } from './ui/popups.js';
@@ -118,11 +119,12 @@ function updateSettings(patch) {
     globalThis.__closeLabel = t('window.close');
     host('set_language', { language: state.settings.language }).catch(() => {});
     renderAll(true);
+    D.refreshWindowContents(app, shortcutList());
     return;
   }
   if ('theme' in patch || 'customTheme' in patch) applyTheme(resolveTheme(state.settings.theme, prefersDark(), state.settings.customTheme));
+  if (['theme', 'customTheme', 'fontSize'].some((k) => k in patch)) D.refreshWindowContents(app, shortcutList());
   if ('fontSize' in patch) applyFont({ fontWeight: 400, fontStyle: 'normal', ...state.settings });
-  if ('minimizeToTray' in patch) host('set_close_to_tray', { enabled: state.settings.minimizeToTray }).catch(() => {});
   if ('previewSeconds' in patch) schedulePreview();
   updateBackgroundState();
   if (['animation', 'backgroundKind', 'screenTransition', 'animationRandom', 'animationInterval', 'startCardOpacity', 'screenTransitionBack', 'showStartPage'].some((k) => k in patch) && state.showStart) renderStartPage();
@@ -392,6 +394,27 @@ function shuffleBackground() {
   updateSettings({ animation: kinds[Math.floor(Math.random() * kinds.length)], backgroundKind: 'animated' });
 }
 
+/** A picture of one's own behind the start page (ui/bgimage.js); a moving background tile takes it away. */
+async function chooseStartImage() {
+  try {
+    const picked = await pickImage();
+    if (!picked) return;
+    if (state.settings.backgroundKind === 'image') renderStartPage();
+    else updateSettings({ backgroundKind: 'image' });
+    notify('success', t('notice.background', { name: picked.name }));
+  } catch {
+    notify('error', t('error.background'));
+  }
+}
+
+/** "Random at start": each start of the program shows another moving background. */
+function randomStartBackground() {
+  if (!state.settings.animationRandom || state.settings.backgroundKind !== 'animated') return;
+  const kinds = ANIMATIONS.filter((k) => k !== state.settings.animation);
+  state.settings.animation = kinds[Math.floor(Math.random() * kinds.length)];
+  storeSettings(state.settings);
+}
+
 async function exitApp() {
   if (desktop) {
     if (state.clients.length && state.settings.confirmDisconnect) {
@@ -508,7 +531,7 @@ function shortcutList() {
 const MENUS = {
   server: ['start', 'stop', 'restart', '-', 'apply', 'revert', 'defaultsPage', '-', 'exportSettings', 'importSettings', '-', 'hide', 'exit'],
   clients: ['page:clients', '-', 'reverse', 'chatAll', 'disconnectAll', '-', 'clearBlocklist'],
-  view: ['home', '-', ...PAGES.map((p) => `page:${p.id}`), '-', 'leftPanel', 'bottomPanel', 'rightPanel', 'statusBar'],
+  view: [...PAGES.map((p) => `page:${p.id}`), '-', 'leftPanel', 'bottomPanel', 'rightPanel', 'statusBar'],
   tools: ['password', 'viewPassword', 'adminPassword', '-', 'testAddress', 'copyAddress', 'webViewer', 'webAdmin', '-', 'preferences'],
   help: ['guide', 'tutorial', 'shortcuts', '-', 'about'],
 };
@@ -560,7 +583,6 @@ function themeMenu(anchor) {
 
 function renderShell() {
   root.innerHTML = `
-    <div class="app-bg" aria-hidden="true"><canvas class="anim-bg"></canvas></div>
     <nav id="menubar" role="menubar"></nav>
     <div id="toolbar" role="toolbar"></div>
     <main id="workspace">
@@ -979,7 +1001,6 @@ function renderStatus() {
 
 let startCards = null;
 let startBackground = null;
-let appBackground = null;
 let shownScreen = null;
 let screenCapture = null;
 let bgTimer = 0;
@@ -1003,26 +1024,24 @@ function renderStartPage() {
   const canvas = hostEl.querySelector('.start-bg');
   startBackground?.destroy();
   startBackground = new AnimatedBackground(canvas, { colors: backgroundColors, speed: () => motionFactor(state.settings.motionSpeed), kind: state.settings.animation, vivid: true });
-  if (state.settings.backgroundKind === 'animated') startBackground.start(); else startBackground.draw();
+  // A picture of one's own when there is one (and it is chosen); the moving background otherwise.
+  const picture = state.settings.backgroundKind === 'image' && Boolean(storedImage());
+  paintImage(canvas, picture);
+  if (picture) startBackground.stop();
+  else if (state.settings.backgroundKind !== 'none') startBackground.start();
+  else startBackground.draw();
 }
 
 function updateBackgroundState() {
-  const layer = root.querySelector('.app-bg');
-  if (!layer) return;
-  const on = state.settings.backgroundKind === 'animated' && !state.showStart && state.settings.backgroundOpacity > 0;
-  layer.classList.toggle('animated', on);
-  root.style.setProperty('--bg-opacity', String(state.settings.backgroundOpacity / 100));
-  if (on) {
-    if (!appBackground) appBackground = new AnimatedBackground(layer.querySelector('canvas'), { colors: backgroundColors, speed: () => motionFactor(state.settings.motionSpeed), kind: state.settings.animation });
-    appBackground.setKind(state.settings.animation);
-    appBackground.start();
-  } else appBackground?.stop();
+  // The moving background is the start page's only (the main window has none); its strength is a setting.
+  root.style.setProperty('--start-bg-opacity', String(state.settings.startBgOpacity / 100));
   if (startBackground) {
     startBackground.setKind(state.settings.animation);
     if (state.showStart && state.settings.backgroundKind === 'animated') startBackground.start(); else startBackground.stop();
   }
   clearInterval(bgTimer);
-  if (state.settings.animationRandom && state.settings.animationInterval > 0) bgTimer = setInterval(() => { if (!document.hidden) shuffleBackground(); }, state.settings.animationInterval * 1000);
+  // "Auto change": another moving background every so often while the start page shows.
+  if (state.settings.animationInterval > 0 && state.settings.backgroundKind === 'animated') bgTimer = setInterval(() => { if (!document.hidden && state.showStart) shuffleBackground(); }, state.settings.animationInterval * 1000);
 }
 
 function showStartPage(show = true) {
@@ -1075,6 +1094,7 @@ async function onStartAction(target) {
     case 'screen-fx': updateSettings({ screenTransition: value }); return notify('info', t('notice.screenFx', { name: t(`fx.kind.${value}`) }));
     case 'animation': updateSettings({ animation: value, backgroundKind: 'animated' }); return notify('info', t('notice.animation', { name: t(`animation.${value}`) }));
     case 'shuffle': return shuffleBackground();
+    case 'background-image': return chooseStartImage();
     default: return undefined;
   }
 }
@@ -1155,8 +1175,8 @@ function bindEvents() {
     if (win && appWindow) {
       if (win.dataset.window === 'minimize') appWindow.minimize().catch(() => {});
       else if (win.dataset.window === 'maximize') appWindow.toggleMaximize().catch(() => {});
-      else if (state.settings.minimizeToTray) host('hide_window').catch(() => {});
-      else exitApp();
+      // The close button keeps the server running in the tray; the tray's Exit ends it.
+      else host('hide_window').catch(() => {});
       return;
     }
     const start = event.target.closest('[data-start]');
@@ -1221,11 +1241,12 @@ function bindEvents() {
       state.settings.motionSpeed = Number(event.target.value);
       storeSettings(state.settings);
     }
-    if (event.target.matches('[data-start-opacity]')) {
+    if (event.target.matches('[data-start-bg-clear]')) {
+      // The start page's background transparency: what the slider shows is 100 − the background's opacity.
       event.target.nextElementSibling.textContent = `${event.target.value}%`;
-      state.settings.backgroundOpacity = Number(event.target.value);
+      state.settings.startBgOpacity = 100 - Number(event.target.value);
+      root.style.setProperty('--start-bg-opacity', String(state.settings.startBgOpacity / 100));
       storeSettings(state.settings);
-      updateBackgroundState();
     }
   });
   root.addEventListener('keydown', (event) => {
@@ -1327,7 +1348,31 @@ function needLogin(message = '') {
   if (canvas) new AnimatedBackground(canvas, { colors: backgroundColors, speed: () => motionFactor(state.settings.motionSpeed), kind: state.settings.animation, vivid: true }).start();
 }
 
+/** The preferences window (ui/prefswin.js) sends its changes here; this window applies and stores them. */
+// The tray menu: the window's own commands, the language, and a refresh after a server command from the tray.
+function listenTray() {
+  listenEvent('tray-command', ({ payload }) => {
+    if (payload?.language) { if (payload.language !== state.settings.language) updateSettings({ language: payload.language }); return; }
+    if (payload?.refresh) { refreshStatus().then(() => refreshClients()).then(() => renderAll()).catch(() => {}); return; }
+    if (payload?.command && commands[payload.command]) commands[payload.command].run();
+  }).catch(() => {});
+}
+
+function listenPreferences() {
+  listenEvent('prefs-change', ({ payload }) => {
+    if (payload?.op === 'update') updateSettings(payload.patch ?? {});
+    else if (payload?.op === 'reset') { resetSettings(); D.refreshWindowContents(app, shortcutList()); }
+    else if (payload?.op === 'autostart') {
+      call('setAutostart', { enabled: Boolean(payload.enabled) })
+        .then((on) => { if (state.status) state.status.autostart = Boolean(on); })
+        .catch(() => {})
+        .finally(() => D.refreshPreferences(app));
+    }
+  }).catch(() => {});
+}
+
 export async function boot() {
+  randomStartBackground();
   if (!desktop && !hasToken()) { needLogin(); return; }
   if (!desktop) {
     try { await call('status'); } catch (e) {
@@ -1344,10 +1389,10 @@ export async function boot() {
   await reloadAll();
   schedulePreview();
   trackMaximized();
-  host('set_close_to_tray', { enabled: state.settings.minimizeToTray }).catch(() => {});
   host('set_language', { language: state.settings.language }).catch(() => {});
   host('frontend_ready').catch(() => {});
   // For the tests and the documents' pictures: run a command, read the state.
   globalThis.__myvnc = { run, state, call };
+  if (desktop) { listenPreferences(); listenTray(); }
   document.documentElement.classList.add('ready');
 }

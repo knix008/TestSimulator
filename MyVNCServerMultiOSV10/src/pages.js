@@ -138,6 +138,7 @@ function settingsCards(app, id, cfg) {
         card('passwords', 'password', [
           F.sel('auth', 'shieldLock', opt(['vnc', 'users', 'none'], 'auth', { vnc: 'password', users: 'users', none: 'warning' })),
           F.custom('pw', () => passwordRow('full', s.passwordSet, 'password') + passwordRow('view', s.viewPasswordSet, 'viewOnly')),
+          F.sw('localNoPassword', 'hostName', { when: (c) => c.auth !== 'none' }),
           ...(cfg.auth === 'none' ? [F.note('note.noAuth', 'warning')] : []),
         ], cfg),
         card('encryption', 'shield', [
