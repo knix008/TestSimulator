@@ -205,6 +205,13 @@ export async function clearBackground() {
   return idbDelete('background').catch(() => {});
 }
 
+/** Desktop: an address the page's player streams a chosen file from, or null when it is not allowed. */
+export async function mediaUrl(path) {
+  if (!isDesktop()) return null;
+  const allowed = await invoke('allow_media', { path }).catch(() => false);
+  return allowed ? convertFileSrc(path) : null;
+}
+
 let webBackgroundUrl = null;
 /** URL for the stored background image, or null. */
 export async function backgroundUrl(settings) {

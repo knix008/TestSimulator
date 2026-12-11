@@ -98,9 +98,10 @@ export function defaultSettings(language = 'ko') {
     startShowTransition: true,
     startShowTutorialBanner: true,
     startRecentCount: 8,
-    // The start page's cards: where the user moved them (null: the default arrangement), and how opaque they are.
+    // The start page's cards: where the user moved them (null: the default arrangement), and how
+    // opaque the start page's background (animation or picture) is.
     startLayout: null,
-    startCardOpacity: 80,
+    startBackgroundOpacity: 100,
     // Settings › Screen change: the 3D change between the start page and the main screen (ui/transition.js).
     screenTransition: 'flip',
     screenTransitionMs: 650,
@@ -257,7 +258,7 @@ export function normalizeSettings(raw = {}, language) {
   s.dateFormat = DATE_FORMATS.includes(s.dateFormat) ? s.dateFormat : base.dateFormat;
   s.rowHeight = clamp(s.rowHeight, 20, 44, 26);
   s.startRecentCount = Math.round(clamp(s.startRecentCount, 1, 10, 8));
-  s.startCardOpacity = Math.round(clamp(s.startCardOpacity, 20, 100, 80));
+  s.startBackgroundOpacity = Math.round(clamp(s.startBackgroundOpacity, 10, 100, 100));
   s.startLayout = s.startLayout && typeof s.startLayout === 'object' && !Array.isArray(s.startLayout) ? s.startLayout : null;
   s.view = VIEWS.includes(s.view) ? s.view : base.view;
   s.leftTab = ['model', 'params', 'classes'].includes(s.leftTab) ? s.leftTab : base.leftTab;

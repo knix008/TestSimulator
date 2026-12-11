@@ -8,6 +8,7 @@ import { later, t } from '../i18n.js';
 import { drawResult } from '../yolo/draw.js';
 import { LineCounter, Tracker, zoneCounts } from '../yolo/tracker.js';
 import { readBlob, refName } from '../yolo/source.js';
+import { mediaUrl } from '../platform/native.js';
 import { PLAYABLE_VIDEO } from '../yolo/dataset.js';
 import { FeedError, FrameFeed } from '../yolo/feed.js';
 import { actButton, emptyState, viewBar } from './common.js';
@@ -70,7 +71,7 @@ export class VideoView {
     this.host = null;
   }
 
-  hasSource() { return Boolean(this.url || this.stream || this.remote); }
+  hasSource() { return Boolean(this.url || this.streamedUrl || this.stream || this.remote); }
 
   barHtml() {
     const playing = this.hasSource() && !this.video.paused;
@@ -131,10 +132,13 @@ export class VideoView {
     const extension = String(name).split('.').pop().toLowerCase();
     // AVI, WMV, FLV, MPEG-TS … : the page's player cannot, the desktop decoder can (without reading the whole file first).
     if (this.app.desktop && ref.path && !PLAYABLE_VIDEO.includes(extension)) return this.openDecoded(ref.path, name);
-    const blob = await readBlob(ref);
-    this.url = URL.createObjectURL(blob);
+    // A file on the computer is streamed from the disk (a long video never sits in memory whole);
+    // otherwise (the web, a dropped file) the page's own copy is played.
+    const streamed = this.app.desktop && ref.path ? await mediaUrl(ref.path) : null;
+    if (streamed) this.streamedUrl = streamed;
+    else this.url = URL.createObjectURL(await readBlob(ref));
     this.video.srcObject = null;
-    this.video.src = this.url;
+    this.video.src = streamed ?? this.url;
     if (!await this.whenReady()) {
       this.closeSource();
       if (this.app.desktop && ref.path) return this.openDecoded(ref.path, name);
@@ -383,6 +387,7 @@ export class VideoView {
     this.video.srcObject = null;
     if (this.url) URL.revokeObjectURL(this.url);
     this.url = null;
+    this.streamedUrl = null;
     this.video.removeAttribute('src');
     this.video.load();
     this.output = null;
@@ -404,7 +409,9 @@ export class VideoView {
     this.running = true;
     const tick = async () => {
       if (!this.running || !this.canvas) return;
-      if (!this.busy && this.video.readyState >= 2 && !this.video.paused) this.process();
+      // After each frame the model rests a quarter of the time that frame took: a video never keeps
+      // the processor fully busy (other programs stay quick, the computer stays cool).
+      if (!this.busy && this.video.readyState >= 2 && !this.video.paused && performance.now() >= (this.restUntil ?? 0)) this.process();
       this.canvas.draw();
       if (this.frames % 5 === 0) this.renderFoot();
       if (this.video.paused) { this.running = false; this.renderFoot(); return; }
@@ -418,14 +425,17 @@ export class VideoView {
     const engine = await this.app.ensureModel({ quiet: true });
     if (!engine || this.busy) return;
     this.busy = true;
+    const started = performance.now();
     const everyFrame = this.app.settings().videoEveryFrame && !this.stream;
     if (everyFrame) this.video.pause();
     try {
       const w = this.video.videoWidth;
       const h = this.video.videoHeight;
-      const next = document.createElement('canvas');
-      next.width = w;
-      next.height = h;
+      // Two canvases take turns (one is on screen while the other gets the next frame), instead of
+      // a new full-size canvas for every frame.
+      this.framePool ??= [document.createElement('canvas'), document.createElement('canvas')];
+      const next = this.framePool[0] === this.frameCanvas ? this.framePool[1] : this.framePool[0];
+      if (next.width !== w || next.height !== h) { next.width = w; next.height = h; }
       next.getContext('2d').drawImage(this.video, 0, 0, w, h);
       const output = await engine.predict(next, this.app.predictOptions());
       this.frameCanvas = next;
@@ -451,6 +461,7 @@ export class VideoView {
       this.app.error('error.inference', error);
     } finally {
       this.busy = false;
+      this.restUntil = performance.now() + (performance.now() - started) * 0.25;
       if (everyFrame && this.hasSource() && this.running) {
         this.video.currentTime = Math.min(this.video.duration || 0, this.video.currentTime + 1 / 30);
         this.video.play().catch(() => {});

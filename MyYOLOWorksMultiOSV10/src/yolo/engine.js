@@ -1,7 +1,8 @@
 // The inference engine: ONNX Runtime Web (vendor/ort), the same in the browser and in the desktop
 // app. Backends: WebAssembly (CPU, everywhere), WebGPU, WebGL and WebNN where the browser has them.
-// One engine holds one model; the comparison view uses two.
-import { readOnnxInfo } from './onnxmeta.js';
+// One engine holds one model, in its own worker (engine-worker.js); the comparison view uses two.
+// Nothing is started until a model is loaded, and switching models ends the old worker, so the
+// memory of the previous model goes back to the system (WebAssembly memory never shrinks otherwise).
 import { describeModel } from './models.js';
 import { prepareInput } from './preprocess.js';
 import { decode } from './postprocess.js';
@@ -9,24 +10,16 @@ import { decode } from './postprocess.js';
 export const BACKENDS = ['wasm', 'webgpu', 'webgl', 'webnn'];
 const ORT_URL = new URL('../../vendor/ort/ort.all.min.mjs', import.meta.url).href;
 const ORT_DIR = new URL('../../vendor/ort/', import.meta.url).href;
+const WORKER_URL = new URL('./engine-worker.js', import.meta.url);
 
-let ortPromise = null;
+/**
+ * Threads for one run. They need a cross-origin isolated page (SharedArrayBuffer); otherwise one.
+ * At most half the cores, so the rest of the computer stays responsive while a video runs.
+ */
+export const runtimeThreads = () => (globalThis.crossOriginIsolated ? Math.min(4, Math.max(1, Math.floor((navigator.hardwareConcurrency ?? 4) / 2))) : 1);
 
-/** Loads the runtime once (about 30 MB of WebAssembly, cached by the browser afterwards). */
-export function loadRuntime() {
-  if (!ortPromise) {
-    ortPromise = import(/* @vite-ignore */ ORT_URL).then((ort) => {
-      ort.env.wasm.wasmPaths = ORT_DIR;
-      // Threads need a cross-origin isolated page (SharedArrayBuffer); otherwise one thread.
-      ort.env.wasm.numThreads = globalThis.crossOriginIsolated ? Math.min(8, Math.max(1, (navigator.hardwareConcurrency ?? 4) - 1)) : 1;
-      ort.env.logLevel = 'error';
-      return ort;
-    }).catch((error) => { ortPromise = null; throw error; });
-  }
-  return ortPromise;
-}
-
-export const runtimeVersion = async () => (await loadRuntime()).env.versions?.web ?? '';
+/** The steps of a model load, in order (onStage gets these names). */
+export const LOAD_STAGES = ['release', 'runtime', 'session', 'warmup'];
 
 /** The backends this browser can use, in BACKENDS order (WebAssembly always). */
 export async function availableBackends() {
@@ -40,85 +33,106 @@ export async function availableBackends() {
   return BACKENDS.filter((b) => out[b]);
 }
 
-// float16 tensors: the browser's Float16Array where it exists, otherwise bit conversion.
-const F16 = globalThis.Float16Array;
-function toHalf(values) {
-  if (F16) return new F16(values);
-  const out = new Uint16Array(values.length);
-  const f = new Float32Array(1);
-  const u = new Uint32Array(f.buffer);
-  for (let i = 0; i < values.length; i += 1) {
-    f[0] = values[i];
-    const x = u[0];
-    const sign = (x >>> 16) & 0x8000;
-    let e = ((x >>> 23) & 0xff) - 127 + 15;
-    const m = x & 0x7fffff;
-    if (e <= 0) out[i] = sign;
-    else if (e >= 31) out[i] = sign | 0x7c00;
-    else out[i] = sign | (e << 10) | (m >>> 13);
-  }
-  return out;
-}
-function fromHalf(values) {
-  if (F16 && values instanceof F16) return Float32Array.from(values);
-  const out = new Float32Array(values.length);
-  for (let i = 0; i < values.length; i += 1) {
-    const h = values[i];
-    const s = h & 0x8000 ? -1 : 1;
-    const e = (h >> 10) & 0x1f;
-    const m = h & 0x3ff;
-    out[i] = e === 0 ? s * 2 ** -14 * (m / 1024) : e === 31 ? (m ? NaN : s * Infinity) : s * 2 ** (e - 15) * (1 + m / 1024);
-  }
-  return out;
-}
-
 const now = () => (globalThis.performance?.now?.() ?? Date.now());
 
-// The runtime's WebAssembly instance is shared by every session: creating, running and releasing
-// sessions at the same time (a model switch during a run, the comparison view's two engines)
-// ends in "Session mismatch". Every call into the runtime waits its turn here.
-let turn = Promise.resolve();
-function exclusive(task) {
-  const run = turn.then(task, task);
-  turn = run.catch(() => {});
-  return run;
+/** A worker running the runtime: call(type, message) → its answer. */
+class RuntimeWorker {
+  constructor(onStage) {
+    this.worker = new Worker(WORKER_URL, { type: 'module', name: 'yolo-engine' });
+    this.pending = new Map();
+    this.next = 1;
+    this.onStage = onStage;
+    this.worker.onmessage = (event) => {
+      const m = event.data;
+      if (m.type === 'stage') { this.onStage?.(m.stage); return; }
+      const p = this.pending.get(m.id);
+      if (!p) return;
+      this.pending.delete(m.id);
+      if (m.ok) p.resolve(m.value);
+      else {
+        const error = new Error(m.error);
+        if (m.stack) error.stack = m.stack;
+        p.reject(error);
+      }
+    };
+    this.worker.onerror = (event) => {
+      event.preventDefault?.();
+      this.fail(new Error(event.message || 'the inference worker stopped'));
+    };
+  }
+
+  call(type, message = {}, transfer = []) {
+    const id = this.next++;
+    return new Promise((resolve, reject) => {
+      this.pending.set(id, { resolve, reject });
+      this.worker.postMessage({ ...message, id, type }, transfer);
+    });
+  }
+
+  fail(error) {
+    for (const p of this.pending.values()) p.reject(error);
+    this.pending.clear();
+  }
+
+  terminate() {
+    this.worker.terminate();
+    this.fail(new Error('the model was released'));
+  }
 }
 
 export class YoloEngine {
   constructor() {
-    this.session = null;
+    this.worker = null;
     this.model = null;
     this.info = null;
     this.backend = 'wasm';
     this.name = '';
     this.bytes = 0;
+    this.runtime = '';
+    // Calls wait their turn: a load during a run replaces the worker only after the run.
+    this.turn = Promise.resolve();
   }
 
-  get loaded() { return Boolean(this.session); }
+  get loaded() { return Boolean(this.worker && this.model); }
+
+  exclusive(task) {
+    const run = this.turn.then(task, task);
+    this.turn = run.catch(() => {});
+    return run;
+  }
 
   /**
-   * Loads a model file. `backend` falls back to WebAssembly when the browser cannot use it.
+   * Loads a model file in a new worker (the old one, and its memory, is let go first).
+   * `backend` falls back to WebAssembly when the browser cannot use it. `onStage(name)` is told each
+   * step (LOAD_STAGES); `warmup` runs the model once so the first picture is not the slow one.
    * @returns the model description (models.js)
    */
-  async load(data, { name = 'model.onnx', backend = 'wasm' } = {}) {
+  async load(data, { name = 'model.onnx', backend = 'wasm', onStage = null, warmup = false } = {}) {
     const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
-    const info = readOnnxInfo(bytes);
-    const model = describeModel(info, name);
-    const ort = await loadRuntime();
-    return exclusive(async () => {
-      await this.#release();
-      const tryBackends = backend === 'wasm' ? ['wasm'] : [backend, 'wasm'];
-      let lastError = null;
-      for (const ep of tryBackends) {
-        try {
-          this.session = await ort.InferenceSession.create(bytes, { executionProviders: [ep], graphOptimizationLevel: 'all', logSeverityLevel: 3 });
-          this.backend = ep;
-          break;
-        } catch (error) {
-          lastError = error;
+    return this.exclusive(async () => {
+      onStage?.('release');
+      this.#release();
+      const worker = new RuntimeWorker(onStage);
+      let info;
+      let model;
+      try {
+        const answer = await worker.call('load', { bytes, backend, ortUrl: ORT_URL, ortDir: ORT_DIR, threads: runtimeThreads() });
+        info = answer.info;
+        model = describeModel(info, name);
+        if (warmup && !model.dynamic) {
+          onStage?.('warmup');
+          const [h, w] = model.imgsz;
+          const input = new Float32Array(3 * h * w);
+          await worker.call('run', { input, dims: [1, 3, h, w], inputName: model.inputName, inputType: model.inputType, outputNames: model.outputNames }, [input.buffer]);
         }
+        worker.onStage = null;
+        this.worker = worker;
+        this.backend = answer.backend;
+        this.runtime = answer.runtime;
+      } catch (error) {
+        worker.terminate();
+        throw error;
       }
-      if (!this.session) throw lastError ?? new Error('the model could not be loaded');
       this.fellBack = this.backend !== backend;
       this.info = info;
       this.model = model;
@@ -128,34 +142,29 @@ export class YoloEngine {
     });
   }
 
-  dispose() { return exclusive(() => this.#release()); }
+  /** Lets the model go: its worker ends and all of its memory is freed. */
+  dispose() { return this.exclusive(() => this.#release()); }
 
-  async #release() {
-    const s = this.session;
-    this.session = null;
-    if (s) await s.release?.().catch?.(() => {});
+  #release() {
+    const w = this.worker;
+    this.worker = null;
+    this.model = null;
+    this.info = null;
+    this.name = '';
+    this.bytes = 0;
+    w?.terminate();
   }
 
   /** Runs the model on a prepared input (Float32 CHW); returns plain outputs in output order. */
   async infer(input, model = this.model) {
-    const ort = await loadRuntime();
-    const { result, m } = await exclusive(async () => {
-      if (!this.session) throw new Error('no model loaded');
+    return this.exclusive(async () => {
+      if (!this.worker) throw new Error('no model loaded');
       const m = this.model;
       // Another model was loaded while this input waited: it was prepared for the old one.
-      if (m !== model) return { result: null, m };
+      if (m !== model) return null;
       const dims = [1, 3, m.imgsz[0], m.imgsz[1]];
-      const half = m.inputType === 'float16';
-      const tensor = new ort.Tensor(half ? 'float16' : 'float32', half ? toHalf(input) : input, dims);
-      return { result: await this.session.run({ [m.inputName]: tensor }), m };
-    });
-    if (!result) return null;
-    return m.outputNames.map((name) => {
-      const t = result[name];
-      const data = t.type === 'float16' ? fromHalf(t.data) : t.data instanceof Float32Array ? t.data : Float32Array.from(t.data);
-      const out = { data, dims: t.dims.slice() };
-      t.dispose?.();
-      return out;
+      const { outputs } = await this.worker.call('run', { input, dims, inputName: m.inputName, inputType: m.inputType, outputNames: m.outputNames }, [input.buffer]);
+      return outputs;
     });
   }
 
@@ -165,7 +174,7 @@ export class YoloEngine {
    */
   async predict(source, options = {}) {
     for (let attempt = 0; ; attempt++) {
-      if (!this.session) throw new Error('no model loaded');
+      if (!this.loaded) throw new Error('no model loaded');
       const model = this.model;
       const t0 = now();
       const { data, geometry } = prepareInput(source, model);

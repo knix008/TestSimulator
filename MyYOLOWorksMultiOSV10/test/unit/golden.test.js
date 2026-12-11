@@ -13,15 +13,12 @@ import { iou, maskAreaInput } from '../../src/yolo/postprocess.js';
 const root = new URL('../../', import.meta.url);
 const disk = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const golden = await (await fetch(new URL('test/fixtures/golden.json', root))).json();
-const engines = new Map();
+// One engine, like the program: a different model replaces the one before (its worker ends).
+const engine = new YoloEngine();
 
 async function engineFor(model) {
-  if (!engines.has(model)) {
-    const e = new YoloEngine();
-    await e.load(new Uint8Array(fs.readFileSync(path.join(disk, 'models', `${model}.onnx`))), { name: `${model}.onnx` });
-    engines.set(model, e);
-  }
-  return engines.get(model);
+  if (engine.name !== `${model}.onnx`) await engine.load(new Uint8Array(fs.readFileSync(path.join(disk, 'models', `${model}.onnx`))), { name: `${model}.onnx` });
+  return engine;
 }
 
 async function picture(name) {

@@ -89,7 +89,7 @@ fn percent_decode(s: &str) -> String {
 const SOURCE_TOPS: [&str; 8] = ["index.html", "src", "assets", "docs", "samples", "models", "catalog", "vendor"];
 
 fn respond(stream: &mut TcpStream, status: &str, kind: &str, body: &[u8], head: bool) {
-    let header = format!("HTTP/1.1 {status}\r\nContent-Type: {kind}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nAccept-Ranges: none\r\nConnection: close\r\n\r\n", body.len());
+    let header = format!("HTTP/1.1 {status}\r\nContent-Type: {kind}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nCross-Origin-Opener-Policy: same-origin\r\nCross-Origin-Embedder-Policy: credentialless\r\nAccept-Ranges: none\r\nConnection: close\r\n\r\n", body.len());
     let mut all = header.into_bytes();
     if !head {
         all.extend_from_slice(body);

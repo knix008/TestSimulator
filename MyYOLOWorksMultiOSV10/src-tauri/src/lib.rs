@@ -215,6 +215,13 @@ fn allow_background(app: AppHandle, path: PathBuf) -> bool {
     path.is_file() && app.asset_protocol_scope().allow_file(&path).is_ok()
 }
 
+/// Lets the page play a video the user chose straight from the disk: the player reads the parts it
+/// needs (range requests) instead of the whole file being copied into the page first.
+#[tauri::command]
+fn allow_media(app: AppHandle, path: PathBuf) -> bool {
+    path.is_file() && app.asset_protocol_scope().allow_file(&path).is_ok()
+}
+
 static FONTS: OnceLock<Vec<String>> = OnceLock::new();
 
 #[tauri::command]
@@ -768,7 +775,84 @@ fn stream_server(app: AppHandle, python_path: Option<String>) -> Result<stream::
     stream::start(&app, python_path)
 }
 
+/// The program yields to everything else on the computer: its process, and the page's processes it
+/// starts, run below normal priority. A long video detection then never makes other programs slow
+/// to answer; it only gets the processor time they leave.
+fn yield_to_other_programs() {
+    #[cfg(windows)]
+    {
+        unsafe {
+            use windows::Win32::System::Threading::{GetCurrentProcess, SetPriorityClass, BELOW_NORMAL_PRIORITY_CLASS};
+            let _ = SetPriorityClass(GetCurrentProcess(), BELOW_NORMAL_PRIORITY_CLASS);
+        }
+        // The page's processes inherit that class, but the browser engine raises the page that is on
+        // screen (where the model runs) back to normal: every 2 s they are lowered again.
+        std::thread::Builder::new().name("priority".into()).spawn(|| loop {
+            lower_child_processes();
+            std::thread::sleep(std::time::Duration::from_secs(2));
+        }).ok();
+    }
+    #[cfg(unix)]
+    unsafe {
+        // nice +5: the same idea on Linux and macOS.
+        extern "C" {
+            fn nice(inc: i32) -> i32;
+        }
+        let _ = nice(5);
+    }
+}
+
+/// Every process started by this one, and by those (the page's processes), below normal priority.
+#[cfg(windows)]
+fn lower_child_processes() {
+    use std::collections::HashSet;
+    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::System::Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS};
+    use windows::Win32::System::Threading::{
+        GetPriorityClass, OpenProcess, SetPriorityClass, BELOW_NORMAL_PRIORITY_CLASS, IDLE_PRIORITY_CLASS, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SET_INFORMATION,
+    };
+    unsafe {
+        let Ok(snapshot) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else { return };
+        let mut pairs = Vec::new();
+        let mut entry = PROCESSENTRY32W { dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
+        if Process32FirstW(snapshot, &mut entry).is_ok() {
+            loop {
+                pairs.push((entry.th32ProcessID, entry.th32ParentProcessID));
+                if Process32NextW(snapshot, &mut entry).is_err() {
+                    break;
+                }
+            }
+        }
+        let _ = CloseHandle(snapshot);
+        let mut ours: HashSet<u32> = HashSet::from([std::process::id()]);
+        loop {
+            let before = ours.len();
+            for &(pid, parent) in &pairs {
+                if ours.contains(&parent) && pid != 0 {
+                    ours.insert(pid);
+                }
+            }
+            if ours.len() == before {
+                break;
+            }
+        }
+        for pid in ours {
+            if pid == std::process::id() {
+                continue;
+            }
+            let Ok(handle) = OpenProcess(PROCESS_SET_INFORMATION | PROCESS_QUERY_LIMITED_INFORMATION, false, pid) else { continue };
+            let class = GetPriorityClass(handle);
+            // Already below normal (or idle, which the engine uses for hidden pages): leave it.
+            if class != 0 && class != BELOW_NORMAL_PRIORITY_CLASS.0 && class != IDLE_PRIORITY_CLASS.0 {
+                let _ = SetPriorityClass(handle, BELOW_NORMAL_PRIORITY_CLASS);
+            }
+            let _ = CloseHandle(handle);
+        }
+    }
+}
+
 pub fn run() {
+    yield_to_other_programs();
     // Any number of copies may run; each opens its own window. Only the first one restores the
     // previous session, and later ones open their window offset (instance.rs).
     // MYYOLOWORKS_MULTI=1 (the E2E harness, cargo xtask start) skips the counting: every copy acts as the first.
@@ -865,6 +949,7 @@ pub fn run() {
             import_background,
             remove_background,
             allow_background,
+            allow_media,
             list_fonts,
             clipboard_write,
             clipboard_read,
