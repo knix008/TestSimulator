@@ -160,6 +160,14 @@ test('no file types of its own; macOS asks for the camera with a reason', () => 
   assert.doesNotMatch(read('src-tauri/windows/hooks.nsh').toString(), /Software\\Classes\\MyYOLOWorks\./, 'no document classes in the registry');
 });
 
+test('the installer carries the sample pictures and datasets, never the sample videos', () => {
+  const sources = Object.keys(conf.bundle.resources);
+  assert.ok(sources.includes('../samples/images/') && sources.includes('../samples/datasets/'), sources.join(' · '));
+  assert.ok(!sources.some((s) => s === '../samples/' || s.startsWith('../samples/videos')), `no video folder: ${sources.join(' · ')}`);
+  // The app asks whether they are there and offers them only then.
+  assert.match(read('src/yolo/source.js').toString(), /resource_exists/);
+});
+
 test('installer languages: Korean and English, user selectable', () => {
   const nsis = conf.bundle.windows.nsis;
   assert.deepEqual(nsis.languages, ['Korean', 'English']);
@@ -226,7 +234,7 @@ test('installer hooks: one installation only (an old one removed completely), th
 
 test('the documents, models, samples, datasets and the Python worker are installed with the program', () => {
   const resources = conf.bundle.resources;
-  for (const dst of ['docs/UsersGuide.html', 'docs/UsersGuide.en.html', 'docs/Tutorial.html', 'docs/Tutorial.en.html', 'docs/images/', 'models/', 'samples/', 'catalog/', 'python/']) {
+  for (const dst of ['docs/UsersGuide.html', 'docs/UsersGuide.en.html', 'docs/Tutorial.html', 'docs/Tutorial.en.html', 'docs/images/', 'models/', 'samples/images/', 'samples/datasets/', 'catalog/', 'python/']) {
     assert.ok(Object.values(resources).includes(dst), `${dst} is installed`);
   }
   for (const source of Object.keys(resources)) assert.ok(fs.existsSync(path.join(root, 'src-tauri', source)), `${source} exists`);

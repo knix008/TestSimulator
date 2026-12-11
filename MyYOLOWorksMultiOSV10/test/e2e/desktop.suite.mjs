@@ -67,6 +67,49 @@ export const cases = [
     popup.close();
     await noErrors(app, 'welcome');
   } },
+  { group: 'Window', name: 'the welcome popup lives on the start page only: every way of leaving it closes it, and it does not come back', async run(app) {
+    const visible = () => W(app, `window.__TAURI_INTERNALS__.invoke('plugin:window|is_visible', { label: 'popup-welcome' }).catch(() => false)`);
+    const ways = [
+      ['a view tab', `(a.showView('image'), 1)`],
+      ['a demo card', `a.startDemo('detect').then(() => 1)`],
+      ['opening a picture', `a.openPaths([${JSON.stringify(path.join(root, 'samples', 'images', 'bus.jpg'))}]).then(() => 1)`],
+      ['the toolbar Open list', `(w.run('sampleVideo:snow'), 1)`],
+      ['a menu command', `(w.run('view:dataset'), 1)`],
+    ];
+    const left = [];
+    for (const [name, leave] of ways) {
+      await startPage(app);
+      await closePopups(app);
+      await W(app, `(a.openWelcome(), 1)`);
+      let shown = false;
+      for (let i = 0; i < 40 && !shown; i++) { shown = await visible(); if (!shown) await sleep(150); }
+      assert.ok(shown, `${name}: the welcome popup is on the start page`);
+      await W(app, leave);
+      await sleep(1200);
+      // Back to the main window (a click on it): a popup that hides itself must not come back then.
+      await app.main.click('#toolbar');
+      await sleep(600);
+      if (await visible()) left.push(name);
+      if (await W(app, `w.state.settings.view === 'video'`)) await W(app, `(w.views().video.act('stop'), 1)`);
+    }
+    assert.deepEqual(left, [], 'left on the screen after leaving the start page');
+    // Leaving while it is still opening: it never shows up afterwards.
+    await startPage(app);
+    await closePopups(app);
+    await W(app, `(a.openWelcome(), a.showView('image'), 1)`);
+    await sleep(1500);
+    assert.equal(await visible(), false, 'left while it was opening: not shown');
+    await noErrors(app, 'welcome on start only');
+  } },
+  { group: 'Window', name: 'sample videos are offered only when their files are there (the installer has none)', async run(app) {
+    const exists = (rel) => W(app, `window.__TAURI_INTERNALS__.invoke('resource_exists', { rel: ${JSON.stringify(rel)} })`);
+    assert.equal(await exists('samples/videos/cats-playing.mp4'), true, 'a sample video of the sources');
+    assert.equal(await exists('samples/videos/none.mp4'), false, 'a missing one');
+    assert.equal(await exists('../Cargo.toml'), false, 'only files of the program');
+    assert.equal(await exists('samples/../../Cargo.toml'), false, 'no way out of the program folder');
+    // Run from the sources: all four are offered, in the Open list as well.
+    assert.equal(await W(app, `w.menus.SUBMENUS.sampleVideos.items.length`), 4);
+  } },
   { group: 'Window', name: 'a small window is held at the size where nothing is cut off', async run(app) {
     await startPage(app);
     await resize(app, 500, 300);
@@ -495,6 +538,26 @@ export const cases = [
     await W(app, `(w.views().video.act('stop'), a.updateSettings({ pictureFit: 'contain', videoFit: 'contain' }), 1)`);
     await noErrors(app, 'fit button');
   } },
+  { group: 'Picture', name: 'the cat video with tracking: a trail only where something moved, never a zigzag of points', async run(app) {
+    await resize(app, 1440, 900);
+    await startPage(app);
+    await showView(app, 'video');
+    await W(app, `(a.updateSettings({ tracking: true, showTrails: true }), 1)`);
+    await W(app, `w.views().video.act('sample', { dataset: { value: 'cats' } }).then(() => 1)`);
+    await app.main.waitFor(`window.__myyoloworks.views().video.video.readyState >= 2`, { timeout: 20000, message: 'the cat video opens' });
+    await W(app, `w.run('run').then(() => 1)`);
+    // Every frame for a few seconds: the trails drawn, and how much each wanders (its path over the way it went).
+    await W(app, `(async () => { const { trailShown } = await import('./src/yolo/draw.js'); window.__trails = { frames: 0, drawn: 0, zigzag: [] }; const t0 = performance.now();
+      const look = () => { const v = w.views().video; window.__trails.frames++; for (const t of v.tracks) if (trailShown(t)) { window.__trails.drawn++; let path = 0; for (let i = 1; i < t.trail.length; i++) path += Math.hypot(t.trail[i][0] - t.trail[i - 1][0], t.trail[i][1] - t.trail[i - 1][1]); const a = t.trail[0], b = t.trail.at(-1); const way = Math.hypot(b[0] - a[0], b[1] - a[1]); if (path > 3 * Math.max(way, 1)) window.__trails.zigzag.push(Math.round(path) + '/' + Math.round(way)); }
+        if (performance.now() - t0 < 7000) requestAnimationFrame(look); }; look(); return 1; })()`);
+    await sleep(7500);
+    const seen = await app.main.eval('window.__trails');
+    if (process.env.MYYOLOWORKS_SHOTS) await app.main.screenshot(path.join(process.env.MYYOLOWORKS_SHOTS, 'cats-tracking.png'));
+    assert.ok(await W(app, `w.views().video.frames`) >= 10, 'the cats are run on');
+    assert.deepEqual(seen.zigzag.slice(0, 10), [], `no zigzag trail (${seen.drawn} trails drawn over ${seen.frames} frames)`);
+    await W(app, `(w.views().video.act('stop'), 1)`);
+    await noErrors(app, 'cat trails');
+  } },
   { group: 'Picture', name: "a real traffic video (the user's own, read where it is): streamed, shown in proportion, cars detected after Run, every Show choice", async run(app) {
     // MYYOLOWORKS_TEST_VIDEO, else the bundled samples/videos/highway-traffic.mp4 (opened as a file on the disk). Only read.
     const file = process.env.MYYOLOWORKS_TEST_VIDEO || path.join(root, 'samples', 'videos', 'highway-traffic.mp4');
@@ -513,7 +576,12 @@ export const cases = [
       await sleep(300);
       shown[fit] = await W(app, `(() => { const c = w.views().video.canvas; const s = c.scales(); return { x: +s.x.toFixed(4), y: +s.y.toFixed(4) }; })()`);
     }
-    if (process.env.MYYOLOWORKS_SHOTS) await app.main.screenshot(path.join(process.env.MYYOLOWORKS_SHOTS, 'traffic-contain.png'));
+    if (process.env.MYYOLOWORKS_SHOTS) {
+      // With tracking and its trails on, after a few seconds of play: what a person sees.
+      await W(app, `(a.updateSettings({ tracking: true, showTrails: true }), 1)`);
+      await sleep(6000);
+      await app.main.screenshot(path.join(process.env.MYYOLOWORKS_SHOTS, 'traffic-contain.png'));
+    }
     assert.equal(shown.contain.x, shown.contain.y, 'fit keeps the proportions');
     assert.equal(shown.cover.x, shown.cover.y, 'fill keeps the proportions');
     assert.deepEqual(shown.actual, { x: 1, y: 1 }, 'actual size is 100%');
@@ -534,6 +602,33 @@ export const cases = [
     app.main.errors.splice(0);
   } },
 
+  { group: 'Panels', name: "each panel's fold / unfold button has the title bar's panel button's icon and shape (red in the panel, blue in the title bar), open and folded", async run(app) {
+    await resize(app, 1440, 900);
+    await demo(app, 'detect');
+    const COMPARE = `(() => { const out = {}; const look = (b) => { if (!b) return null; const s = getComputedStyle(b); const i = b.querySelector('svg'); const r = b.getBoundingClientRect(); return { svg: i?.innerHTML ?? '', color: i ? getComputedStyle(i).color : '', bg: s.backgroundColor, w: Math.round(r.width), active: b.classList.contains('active') }; };
+      for (const id of ['leftPanel', 'rightPanel', 'bottomPanel']) out[id] = { title: look(document.querySelector('.title-panel-toggles [data-command="' + id + '"]')), panel: look(document.querySelector('.panel-fold[data-command="' + id + '"]')) }; return out; })()`;
+    const shots = process.env.MYYOLOWORKS_SHOTS;
+    for (const shown of [true, false]) {
+      await W(app, `(a.updateSettings({ showLeftPanel: ${shown}, showRightPanel: ${shown}, showBottomPanel: ${shown} }), 1)`);
+      await sleep(500);
+      const got = await app.main.eval(COMPARE);
+      for (const [id, { title, panel }] of Object.entries(got)) {
+        assert.ok(title && panel, `${id} (${shown ? 'open' : 'folded'}): both buttons are there`);
+        assert.equal(panel.svg, title.svg, `${id} (${shown ? 'open' : 'folded'}): the same icon`);
+        assert.ok(/^rgb\((2[0-9]{2}), ([0-9]{1,2}), ([0-9]{1,2})\)$/.test(panel.color), `${id}: red in the panel (${panel.color})`);
+        assert.ok(/^rgb\(\d+, \d+, (1[5-9][0-9]|2[0-9]{2})\)$/.test(title.color) && title.color !== panel.color, `${id}: blue in the title bar (${title.color})`);
+        assert.equal(panel.active, title.active, `${id}: the same pressed look`);
+        assert.equal(panel.active, shown, `${id}: pressed while open`);
+      }
+      const pic = await W(app, `(() => { const c = w.views().image.canvas; const k = c.canvas; const s = c.scales(); return { fit: c.fit, zoom: c.zoom, sx: s.x, sy: s.y, buf: [k.width, k.height], css: [k.clientWidth, k.clientHeight], pct: c.percent(), shownPct: document.querySelector('#zoom-value')?.value }; })()`);
+      const ratio = (pic.buf[0] / pic.buf[1]) / (pic.css[0] / pic.css[1]);
+      assert.ok(pic.sx === pic.sy && Math.abs(ratio - 1) < 0.01, `${shown ? 'open' : 'folded'}: the picture keeps its proportions: ${JSON.stringify(pic)}`);
+      assert.equal(pic.shownPct, `${pic.pct}%`, `the toolbar shows the zoom in use: ${JSON.stringify(pic)}`);
+      if (shots) await app.main.screenshot(path.join(shots, `panels-${shown ? 'open' : 'folded'}.png`));
+    }
+    await W(app, `(a.updateSettings({ showLeftPanel: true, showRightPanel: true, showBottomPanel: true }), 1)`);
+    await noErrors(app, 'fold buttons');
+  } },
   { group: 'Panels', name: 'left, right and bottom panels: every tab lined up, the tabs stay put, nothing cut off', async run(app) {
     await demo(app, 'detect');
     const problems = [];

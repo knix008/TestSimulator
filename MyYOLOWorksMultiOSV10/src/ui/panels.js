@@ -14,23 +14,28 @@ export const taskIcon = (task) => TASK_ICONS[task] ?? 'model';
 
 /** The side panels: their title, icon, tabs, and the command that folds and unfolds them. */
 const SIDES = {
-  left: { title: 'panel.leftTitle', glyph: 'panelLeft', command: 'leftPanel', tabs: [['model', 'model'], ['params', 'sliders'], ['classes', 'tag']], fold: 'chevronLeft', unfold: 'chevronRight' },
-  right: { title: 'panel.rightTitle', glyph: 'panelRight', command: 'rightPanel', tabs: [['results', 'list'], ['stats', 'chart'], ['info', 'info']], fold: 'chevronRight', unfold: 'chevronLeft' },
+  left: { title: 'panel.leftTitle', glyph: 'panelLeft', command: 'leftPanel', tabs: [['model', 'model'], ['params', 'sliders'], ['classes', 'tag']] },
+  right: { title: 'panel.rightTitle', glyph: 'panelRight', command: 'rightPanel', tabs: [['results', 'list'], ['stats', 'chart'], ['info', 'info']] },
 };
 
-/** A fold / unfold button of a panel: a toolbar button (same shape, size and icon size), its icon red. */
-const foldButton = (command, glyph, label, cls = '') => `<button type="button" class="tool-button panel-fold ${cls}" data-command="${command}" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}">${icon(glyph)}</button>`;
+/** A fold / unfold button of a panel: the very button of the title bar's panel toggles (same shape, the
+ *  same red icon: the panel's part filled while it is shown, a dashed edge once folded). */
+const foldButton = (command, glyph, label, cls = '') => {
+  const shown = !cls.includes('rail-fold') && !cls.includes('folded');
+  const name = `${glyph}${shown ? 'Shown' : 'Folded'}`;
+  return `<button type="button" class="tool-button title-toggle panel-fold ${shown ? 'active' : ''} ${cls}" data-command="${command}" data-glyph="${name}" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}" aria-pressed="${shown}">${icon(name)}</button>`;
+};
 
 /** The title bar of a side panel: its icon, its name, and Fold. */
 const panelHeader = (side) => {
   const d = SIDES[side];
-  return `<div class="panel-header panel-title-bar" data-panel-title="${side}">${icon(d.glyph)}<span>${escapeHtml(t(d.title))}</span>${foldButton(d.command, d.fold, t('panel.fold'))}</div>`;
+  return `<div class="panel-header panel-title-bar" data-panel-title="${side}">${icon(d.glyph)}<span>${escapeHtml(t(d.title))}</span>${foldButton(d.command, d.glyph, t('panel.fold'))}</div>`;
 };
 
 /** A folded side panel: a narrow rail with Unfold, the panel's icon and its tabs (a tab unfolds the panel on it). */
 export function panelRailHtml(side, current) {
   const d = SIDES[side];
-  return `<div class="panel-rail" data-panel-rail="${side}">${foldButton(d.command, d.unfold, t('panel.unfold'), 'rail-fold')}
+  return `<div class="panel-rail" data-panel-rail="${side}">${foldButton(d.command, d.glyph, t('panel.unfold'), 'rail-fold')}
     <div class="rail-title" title="${escapeHtml(t(d.title))}">${icon(d.glyph)}<span>${escapeHtml(t(d.title))}</span></div>
     ${d.tabs.map(([id, glyph]) => `<button type="button" class="rail-button ${current === id ? 'active' : ''}" data-panel-tab="${side}:${id}" title="${escapeHtml(t(`panel.${id}`))}" aria-label="${escapeHtml(t(`panel.${id}`))}">${icon(glyph)}<span class="rail-label">${escapeHtml(t(`panel.${id}`))}</span></button>`).join('')}</div>`;
 }
@@ -185,7 +190,7 @@ function infoTab(ctx) {
 
 /** The log panel folded: its title bar only, with Unfold. */
 export function logFoldedHtml(entries) {
-  return `<div class="bottom-head folded"><h3>${icon('log')}<span>${escapeHtml(t('panel.log'))}</span><small>${entries.length}</small></h3><span class="grow"></span>${foldButton('bottomPanel', 'chevronUp', t('panel.unfold'))}</div>`;
+  return `<div class="bottom-head folded"><h3>${icon('log')}<span>${escapeHtml(t('panel.log'))}</span><small>${entries.length}</small></h3><span class="grow"></span>${foldButton('bottomPanel', 'panelBottom', t('panel.unfold'), 'folded')}</div>`;
 }
 
 export function logPanelHtml(entries) {
@@ -193,6 +198,6 @@ export function logPanelHtml(entries) {
   return `<div class="bottom-head"><h3>${icon('log')}<span>${escapeHtml(t('panel.log'))}</span><small>${entries.length}</small></h3><span class="grow"></span>
     <button type="button" class="small-button" data-command="copyLog" title="${escapeHtml(t('action.copyLog'))}">${icon('copy')}<span>${escapeHtml(t('action.copyLog'))}</span></button>
     <button type="button" class="small-button" data-command="clearLog" title="${escapeHtml(t('action.clearLog'))}">${icon('trash')}<span>${escapeHtml(t('action.clearLog'))}</span></button>
-    ${foldButton('bottomPanel', 'chevronDown', t('panel.fold'))}</div>
+    ${foldButton('bottomPanel', 'panelBottom', t('panel.fold'))}</div>
     <div class="log-list" id="log-list">${rows || `<div class="panel-empty">${escapeHtml(t('log.empty'))}</div>`}</div>`;
 }

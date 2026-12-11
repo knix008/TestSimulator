@@ -74,7 +74,20 @@ export const refName = (ref) => ref.name ?? (ref.kind === 'file' ? ref.file.name
 // ───────────────────────── sample pictures and models
 
 export const sampleImageRefs = () => SAMPLE_IMAGES.map((s) => ({ kind: 'bundled', path: `samples/images/${s.file}`, name: s.file, tasks: s.tasks }));
-export const sampleVideoRefs = () => SAMPLE_VIDEOS.map((s) => ({ kind: 'bundled', path: `samples/videos/${s.file}`, name: s.file, id: s.id }));
+const allSampleVideos = () => SAMPLE_VIDEOS.map((s) => ({ kind: 'bundled', path: `samples/videos/${s.file}`, name: s.file, id: s.id }));
+// The sample videos come with the sources and the web build, not with the installer: offered only when there.
+let sampleVideosThere = null;
+export const sampleVideoRefs = () => sampleVideosThere ?? [];
+
+/** Finds which sample videos are there (once, at start). */
+export async function checkSampleVideos() {
+  const all = allSampleVideos();
+  // The web build always has them; the desktop program asks for each file.
+  if (!native.isDesktop()) return (sampleVideosThere = all);
+  const there = await Promise.all(all.map((ref) => native.invoke('resource_exists', { rel: ref.path }).catch(() => false)));
+  sampleVideosThere = all.filter((_, i) => there[i]);
+  return sampleVideosThere;
+}
 export const bundledModelRef = (id) => {
   const m = BUNDLED_MODELS.find((b) => b.id === id);
   return m ? { kind: 'bundled', path: `models/${m.file}`, name: m.file } : null;

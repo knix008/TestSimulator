@@ -75,12 +75,17 @@ export class PictureCanvas {
     this.events.zoomChanged?.(this.percent());
   }
 
+  /** The view's own size in CSS pixels: its layout box, not the box on the screen. While the screen changes
+   *  (the start page flying away, scaled and turned) the box on the screen is another size, and a canvas
+   *  sized to it then stayed squeezed: nothing resizes the view once the animation ends. */
+  box() { return { width: this.host.clientWidth, height: this.host.clientHeight }; }
+
   /** The scales the picture is drawn at (CSS pixels per picture pixel), across and down: the same unless stretched. */
   scales() {
     if (!this.width) return { x: 1, y: 1 };
     if (this.zoom) return { x: this.zoom / 100, y: this.zoom / 100 };
     if (this.fit === 'actual') return { x: 1, y: 1 };
-    const box = this.host.getBoundingClientRect();
+    const box = this.box();
     // A hidden view (the start page in front of it) has no size to fit into: keep the last fit.
     if (box.width <= 16 || box.height <= 16) return this.lastFit ?? { x: 1, y: 1 };
     const margin = this.fit === 'contain' ? 16 : 0;
@@ -115,7 +120,7 @@ export class PictureCanvas {
 
   /** Where the picture's top-left corner is in the view (CSS px). */
   origin() {
-    const box = this.host.getBoundingClientRect();
+    const box = this.box();
     const s = this.scales();
     return { x: (box.width - this.width * s.x) / 2 + this.pan.x, y: (box.height - this.height * s.y) / 2 + this.pan.y };
   }
@@ -137,7 +142,7 @@ export class PictureCanvas {
 
   /** Draws now (the video loop calls it every frame). */
   draw() {
-    const box = this.host.getBoundingClientRect();
+    const box = this.box();
     const ratio = Math.min(2, globalThis.devicePixelRatio || 1);
     const w = Math.max(1, Math.round(box.width * ratio));
     const h = Math.max(1, Math.round(box.height * ratio));
@@ -155,6 +160,9 @@ export class PictureCanvas {
     c.imageSmoothingEnabled = Math.min(s.x, s.y) < 2;
     this.paint(c, this.width, this.height);
     if (this.tool?.points.length) this.drawTool(c, Math.min(s.x, s.y));
+    // A fitted picture changes its scale with the view (a panel, the window): the zoom shown follows.
+    const percent = Math.round(s.x * 100);
+    if (percent !== this.shownPercent) { this.shownPercent = percent; this.events.zoomChanged?.(percent); }
   }
 
   drawTool(c, s) {

@@ -78,16 +78,23 @@ export function drawResult(ctx, result, geometry, options = {}, extra = {}) {
   const dets = (result?.detections ?? []).filter((d) => !o.hidden || !o.hidden.has(d.cls));
   if (o.masks) for (const d of dets) if (d.mask) drawMask(ctx, d.mask, geometry, classColor(d.cls), o.maskOpacity);
   if (o.trails && extra.tracks) {
-    for (const t of extra.tracks) {
-      if (t.trail.length < 2) continue;
+    ctx.save();
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    ctx.lineWidth = Math.max(1, lw * 0.8);
+    for (const t of extra.tracks) if (trailShown(t)) {
       ctx.strokeStyle = classColor(t.cls);
-      ctx.lineWidth = Math.max(1, lw * 0.8);
-      ctx.globalAlpha = 0.8;
-      ctx.beginPath();
-      t.trail.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
-      ctx.stroke();
-      ctx.globalAlpha = 1;
+      // Older parts fade: the newest end is the object's way just now.
+      const n = t.trail.length;
+      for (let i = 1; i < n; i++) {
+        ctx.globalAlpha = 0.15 + 0.7 * (i / (n - 1));
+        ctx.beginPath();
+        ctx.moveTo(t.trail[i - 1][0], t.trail[i - 1][1]);
+        ctx.lineTo(t.trail[i][0], t.trail[i][1]);
+        ctx.stroke();
+      }
     }
+    ctx.restore();
   }
   for (const d of dets) {
     const color = classColor(d.cls);
@@ -156,6 +163,17 @@ export function drawResult(ctx, result, geometry, options = {}, extra = {}) {
     if (extra.counts) tag(ctx, `IN ${extra.counts.in}  OUT ${extra.counts.out}`, Math.min(x1, x2), Math.min(y1, y2), '#ff2d55', fs * 1.1, W);
   }
   return { lineWidth: lw, fontSize: fs };
+}
+
+/** A trail worth drawing: a track seen a few times (not one flicker of noise) that has moved more than
+ *  its box shakes (half its smaller side); a still object or a noise box draws none. */
+export function trailShown(t) {
+  if (!t.trail || t.trail.length < 3 || (t.hits ?? 0) < 3) return false;
+  const xs = t.trail.map((p) => p[0]);
+  const ys = t.trail.map((p) => p[1]);
+  const moved = Math.hypot(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
+  const [x1, y1, x2, y2] = t.box ?? [0, 0, 0, 0];
+  return moved >= Math.min(x2 - x1, y2 - y1) * 0.5;
 }
 
 function drawKeypoints(ctx, kpts, lw, o) {

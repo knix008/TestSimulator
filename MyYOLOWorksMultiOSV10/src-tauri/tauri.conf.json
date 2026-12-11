@@ -51,7 +51,8 @@
       "../docs/Tutorial.en.html": "docs/Tutorial.en.html",
       "../docs/images/": "docs/images/",
       "../models/": "models/",
-      "../samples/": "samples/",
+      "../samples/images/": "samples/images/",
+      "../samples/datasets/": "samples/datasets/",
       "../catalog/": "catalog/",
       "../python/": "python/"
     },

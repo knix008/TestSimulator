@@ -114,11 +114,15 @@ export class PopupHost {
     this.settle(kind, null);
     this.openCount = { ...this.openCount, [kind]: (this.openCount?.[kind] ?? 0) + 1 };
     this.opened.push({ kind, at: Date.now() });
-    const result = new Promise((resolve) => this.pending.set(kind, resolve));
+    let mine = null;
+    const result = new Promise((resolve) => { mine = resolve; this.pending.set(kind, resolve); });
     if (!this.useFrames) {
       const x = anchor ? anchor.x : window.screenX + (window.outerWidth - size.width) / 2;
       const y = anchor ? anchor.y : window.screenY + Math.max(40, (window.outerHeight - size.height) / 2);
       invoke('open_popup', { kind, x: Math.round(x), y: Math.round(y), width: size.width, height: size.height, show: true })
+        // Closed while its window was still being opened (the page it belongs to was left): the window,
+        // shown only now, goes away again instead of staying on the screen.
+        .then(() => { if (this.pending.get(kind) !== mine) invoke('close_popup', { kind }).catch(() => {}); })
         .catch((error) => { this.settle(kind, null); this.actions.get('error')?.(error); });
     } else {
       this.openFrame(kind, anchor);

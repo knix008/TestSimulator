@@ -25,10 +25,10 @@ import { captureScreen, dropCapture, playScreen, popupOptions, screenChanging, s
 import { leftPanelHtml, logFoldedHtml, logPanelHtml, panelRailHtml, rightPanelHtml, SHOW_TOGGLES, taskIcon } from './ui/panels.js';
 import { docPrintParams } from './ui/docprint.js';
 import { availableBackends as engineBackends, runtimeThreads, YoloEngine } from './yolo/engine.js';
-import { BUNDLED_MODELS, DATASETS, datasetById, FAMILY_LABELS, formatBytes, MODELS, modelById, PYTHON_BUILDS, pythonBuildUrl, RUNTIME_PACKAGES, TORCH_VARIANTS, ULTRALYTICS_VERSION } from './yolo/catalog.js';
+import { BUNDLED_MODELS, DATASETS, SAMPLE_VIDEOS, datasetById, FAMILY_LABELS, formatBytes, MODELS, modelById, PYTHON_BUILDS, pythonBuildUrl, RUNTIME_PACKAGES, TORCH_VARIANTS, ULTRALYTICS_VERSION } from './yolo/catalog.js';
 import { classColor, drawLabels } from './yolo/draw.js';
 import { isImageName, isVideoName } from './yolo/dataset.js';
-import { baseName, bundledModelRef, bundledDataset, extensionOf, fileListDataset, folderDataset, readBytes, sampleImageRefs, sampleVideoRefs } from './yolo/source.js';
+import { baseName, bundledModelRef, bundledDataset, extensionOf, fileListDataset, folderDataset, readBytes, sampleImageRefs, sampleVideoRefs, checkSampleVideos } from './yolo/source.js';
 import { resultRecord, toJson } from './yolo/formats.js';
 import { DOC_KINDS, docWindowTitle } from './domain/helpdocs.js';
 import { ImageView } from './views/image.js';
@@ -1035,7 +1035,7 @@ const commands = {
   about: { icon: 'info', label: 'action.about', run: () => popups.open('about', { info: state.info, runtime: state.runtime, backends: state.backends, env: pythonState().summary }) },
 };
 for (const s of sampleImageRefs()) commands[`samplePicture:${s.name}`] = { icon: 'picture', label: '', text: s.name, run: () => openPicture(s) };
-for (const s of sampleVideoRefs()) commands[`sampleVideo:${s.id}`] = { icon: 'video', label: `video.sample.${s.id}`, run: async () => { showView('video'); await state.views.video.act('sample', { dataset: { value: s.id } }); } };
+for (const s of SAMPLE_VIDEOS) commands[`sampleVideo:${s.id}`] = { icon: 'video', label: `video.sample.${s.id}`, run: async () => { showView('video'); await state.views.video.act('sample', { dataset: { value: s.id } }); } };
 for (const mode of FIT_MODES) commands[`fit:${mode}`] = { icon: FIT_ICONS[mode], label: `fit.${mode}`, enabled: () => pictureView(), checked: () => pictureView() && currentFit() === mode, run: () => setFitMode(mode) };
 for (const id of VIEWS) commands[`view:${id}`] = { icon: VIEW_DEFS[id].icon, label: `view.${id}`, checked: () => !state.showStart && state.settings.view === id, run: () => showView(id) };
 VIEWS.forEach((id, i) => { if (i < 9) commands[`view:${id}`].key = `Alt+${i + 1}`; });
@@ -1112,7 +1112,7 @@ const SUBMENUS = {
   fit: { icon: 'fitPage', items: FIT_MODES.map((mode) => `fit:${mode}`) },
   open: { icon: 'folderOpen', items: ['openImage', 'pasteImage', 'openFolder', '-', 'openVideo', 'openAddress', 'openCamera', 'openScreen', '-', 'openDataset', 'openModel', '-', { sub: 'samplePictures' }, { sub: 'sampleVideos' }, '-', 'recent'] },
   samplePictures: { icon: 'picture', items: sampleImageRefs().map((s) => `samplePicture:${s.name}`) },
-  sampleVideos: { icon: 'video', items: sampleVideoRefs().map((s) => `sampleVideo:${s.id}`) },
+  sampleVideos: { icon: 'video', get items() { return sampleVideoRefs().map((s) => `sampleVideo:${s.id}`); } },
   panels: { icon: 'panelLeft', items: ['leftPanel', 'rightPanel', 'bottomPanel', 'statusBar'] },
   backend: { icon: 'chip', items: BACKEND_IDS.map((b) => `backend:${b}`) },
   appearance: { icon: 'sparkles', items: ['theme', 'themeMenu', 'language', '-', 'shuffleBackground', 'backgroundImage', 'clearBackground'] },
@@ -1827,6 +1827,8 @@ function anchorBelow(element) {
 const anchorFor = (command) => anchorBelow(root.querySelector(`[data-command="${command}"]`) ?? root.querySelector('#toolbar'));
 
 function menuItems(ids) {
+  // A list with nothing in it (no sample videos in an installed program) is left out.
+  ids = ids.filter((id) => typeof id !== 'object' || SUBMENUS[id.sub].items.length);
   return ids.map((id) => (id === '-' ? { separator: true } : typeof id === 'object' ? {
     id: `submenu:${id.sub}`, label: t(`submenu.${id.sub}`), icon: SUBMENUS[id.sub].icon, submenu: true,
     disabled: !SUBMENUS[id.sub].items.some((item) => item !== '-' && commandEnabled(item)),
@@ -2364,6 +2366,7 @@ async function start() {
   state.fitter = watchCards(root);
   document.fonts?.ready.then(() => state.fitter.refit()).catch(() => {});
   await popups.init();
+  await checkSampleVideos();
   state.info = await native.appInfo().catch(() => null);
   if (state.settings.animationRandom) updateSettings({ animation: randomAnimation(state.settings.animation) }, { quiet: true });
   setInterval(tickStartBackground, 1000);
@@ -2437,7 +2440,7 @@ window.__myyoloworks = {
   api: appApi,
   views: () => state.views,
   debug: () => ({ openMenu: state.openMenu, showStart: state.showStart, view: state.settings.view, focus: document.activeElement?.outerHTML?.slice(0, 80) ?? null, pending: [...popups.pending.keys()] }),
-  actions: { showView, showStartPage, openPicture, openPaths, openRecent, loadModel, loadModelKey, startDemo, updateSettings, openSettings, setPictureZoom, showMenu, openMenubarMenu, contextMenu, withProgress, refreshEnv, ensureModel, openDataset, setBackend },
+  actions: { openWelcome, showView, showStartPage, openPicture, openPaths, openRecent, loadModel, loadModelKey, startDemo, updateSettings, openSettings, setPictureZoom, showMenu, openMenubarMenu, contextMenu, withProgress, refreshEnv, ensureModel, openDataset, setBackend },
   screenChange: () => ({ running: screenChanging(), shown: shownScreen }),
   catalog: { MODELS, DATASETS, BUNDLED_MODELS, pythonBuildUrl },
   animationIcon,

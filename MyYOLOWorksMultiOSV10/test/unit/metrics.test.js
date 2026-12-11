@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import test, { describe } from 'node:test';
 import { ConfusionMatrix, computeAp, oks, Validator } from '../../src/yolo/metrics.js';
 import { LineCounter, pointInPolygon, Tracker, zoneCounts } from '../../src/yolo/tracker.js';
+import { trailShown } from '../../src/yolo/draw.js';
 import { describeDataYaml, labelPathOf, parseLabels, parseYaml, taskFromLabels } from '../../src/yolo/dataset.js';
 
 const near = (a, b, eps, what = '') => assert.ok(Math.abs(a - b) <= eps, `${what} ${a} ≉ ${b}`);
@@ -89,6 +90,27 @@ describe('tracking', () => {
     tr.step([det(412)]);
     const back = tr.step([det(120), det(416)]);
     assert.ok(back.some((t) => t.id === id), 'the first object is recognised again');
+  });
+
+  test('trails: a moving object draws one, a still box that only shakes and a new noise box draw none', () => {
+    const moving = new Tracker();
+    let tracks = [];
+    for (let f = 0; f < 10; f += 1) tracks = moving.step([det(100 + f * 12)]);
+    assert.equal(trailShown(tracks[0]), true, 'moving across: a trail');
+    const still = new Tracker();
+    // Its box flickers by a few pixels each frame: the centre shakes but the object stays put.
+    for (let f = 0; f < 10; f += 1) tracks = still.step([{ cls: 0, name: 'p', score: 0.9, box: [100 + (f % 2) * 3, 100, 140 - (f % 2) * 4, 180] }]);
+    assert.equal(trailShown(tracks[0]), false, 'shaking in place: no trail');
+    const noise = new Tracker();
+    tracks = noise.step([det(100)]);
+    tracks = noise.step([det(130)]);
+    assert.equal(tracks.some(trailShown), false, 'seen once or twice: no trail');
+    // A jump much further than the box is another object taken for this one: the trail starts again.
+    const jump = new Tracker({ matchIou: 0 });
+    for (let f = 0; f < 5; f += 1) tracks = jump.step([det(100 + f * 10)]);
+    const t = jump.tracks[0];
+    jump.update(t, det(900));
+    assert.equal(t.trail.length, 1, 'no straight line across the picture');
   });
 
   test('crossing a line counts once per direction', () => {

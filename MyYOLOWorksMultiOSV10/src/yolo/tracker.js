@@ -61,7 +61,12 @@ export class Tracker {
     track.hits += 1;
     track.missed = 0;
     track.det = det;
-    track.trail.push([nx, ny]);
+    // The trail follows the box's centre smoothed (a box that flickers in size makes its centre shake: a
+    // zigzag of points); a jump further than the box is big (another object taken for this one) starts it again.
+    const last = track.trail[track.trail.length - 1];
+    const reach = Math.hypot(det.box[2] - det.box[0], det.box[3] - det.box[1]) * steps;
+    if (!last || Math.hypot(nx - last[0], ny - last[1]) > reach) track.trail = [[nx, ny]];
+    else track.trail.push([last[0] * 0.5 + nx * 0.5, last[1] * 0.5 + ny * 0.5]);
     if (track.trail.length > this.o.trail) track.trail.shift();
   }
 

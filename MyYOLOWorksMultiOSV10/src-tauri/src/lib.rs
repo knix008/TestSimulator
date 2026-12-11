@@ -720,6 +720,14 @@ async fn read_resource(app: AppHandle, rel: String) -> Result<tauri::ipc::Respon
     Ok(tauri::ipc::Response::new(bytes))
 }
 
+/// Whether a file of the program is there (the sample videos are not in the installer: only in the sources).
+#[tauri::command]
+fn resource_exists(app: AppHandle, rel: String) -> bool {
+    let parts: Vec<&str> = rel.split(['/', '\\']).collect();
+    let safe = parts.len() > 1 && ["models", "samples", "catalog"].contains(&parts[0]) && parts.iter().all(|p| !p.is_empty() && *p != "." && *p != ".." && !p.contains(':'));
+    safe && pyenv::resources_dir(&app).join(parts.iter().collect::<std::path::PathBuf>()).is_file()
+}
+
 #[tauri::command]
 async fn env_status(app: AppHandle, python_path: Option<String>) -> Result<serde_json::Value, String> {
     blocking(move || pyenv::status(&app, python_path)).await
@@ -979,6 +987,7 @@ pub fn run() {
             raise_test_panic,
             read_binary,
             read_resource,
+            resource_exists,
             env_status,
             env_install,
             env_remove,

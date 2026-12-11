@@ -412,6 +412,8 @@ body.dragging-rows, body.dragging-rows * { cursor: grabbing !important; }
 .start-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
 .start-list { display: flex; flex-direction: column; gap: 2px; margin-bottom: 8px; }
 .start-row { display: flex; align-items: center; gap: 2px; }
+/* A recent row's Remove button is as high as the row's Open button (they line up). */
+.start-row > .icon-button { box-sizing: border-box; height: 28px; min-height: 28px; width: 28px; padding: 0; display: inline-grid; place-items: center; flex: none; }
 .start-link { flex: 1; display: grid; grid-template-columns: 20px auto 1fr; align-items: center; gap: 6px; padding: 5px 8px; border: 0; border-radius: 7px; background: none; cursor: pointer; text-align: left; min-width: 0; }
 .start-link.compact { grid-template-columns: 20px 1fr; }
 .start-link .icon { color: var(--accent); }
@@ -1547,8 +1549,8 @@ html.popup-kind-color body, html.popup-kind-color #app { background: var(--surfa
 .title-panel-toggles { display: flex; align-items: center; gap: 2px; flex: none; padding: 0 6px; margin-left: auto; }
 /* The same height and centre as minimize / maximize / close beside them. */
 .title-panel-toggles .title-toggle { height: 28px; }
-/* Like the panels' own fold buttons: red, filled where the panel is. */
-.title-panel-toggles .title-toggle .icon { color: var(--tone-red, #dc2626) !important; }
+/* The title bar's panel buttons: blue (the panels' own fold buttons are red), filled where the panel is. */
+.title-panel-toggles .title-toggle .icon { color: var(--accent) !important; }
 /* (.tool-button: the same size as the toolbar's buttons.) */
 .window-button { display: inline-grid; place-items: center; width: 46px; padding: 0; border: 0; border-radius: 0; background: none; color: var(--text); cursor: default; }
 .window-button svg { width: 15px; height: 15px; }
@@ -1862,7 +1864,7 @@ select.dd-select { background-repeat: no-repeat; background-position: 8px center
 .theme-section .section-title { margin-bottom: 4px; }
 /* Fold / unfold buttons of the left, right and bottom panels: shaped like the toolbar's buttons (30 × 30, 19 px icon), red. */
 .icon-button.panel-fold, .rail-button.panel-fold { display: inline-grid; place-items: center; flex: none; width: 30px; height: 30px; min-height: 30px; padding: 0; border: 1px solid transparent; border-radius: 8px; background: none; cursor: pointer; }
-.panel-fold .icon, .panel-fold .icon[data-tone] { width: 19px !important; height: 19px !important; color: var(--tone-red, #dc2626) !important; }
+.panel-fold .icon, .panel-fold .icon[data-tone] { color: var(--tone-red, #dc2626) !important; }
 .rail-fold { margin-bottom: 2px; }
 /* A side panel's title bar has the view tab bar's height and lines up with it; the panel's tabs come below. */
 .panel-title-bar { box-sizing: border-box; flex: none; height: 36px; padding: 0 3px 0 12px; position: static; }

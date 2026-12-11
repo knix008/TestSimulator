@@ -129,7 +129,8 @@ export class VideoView {
     this.stage.querySelector('.empty-state')?.remove();
     if (this.hasSource()) return;
     this.stage.insertAdjacentHTML('beforeend', emptyState('video', t('video.emptyTitle'), t('video.emptyText'), actButton('open', 'folderOpen', t('video.open'), { primary: true }) + actButton('address', 'globe', t('video.address')) + actButton('camera', 'camera', t('video.camera')) + actButton('screen', 'desktopApp', t('video.screen'))
-      + `<div class="empty-samples"><span class="muted">${escapeHtml(t('video.samples'))}</span>${sampleVideoRefs().map((r) => actButton('sample', 'video', t(`video.sample.${r.id}`), { value: r.id })).join('')}</div>`));
+      // The sample videos (only where they are: not in an installed program).
+      + (sampleVideoRefs().length ? `<div class="empty-samples"><span class="muted">${escapeHtml(t('video.samples'))}</span>${sampleVideoRefs().map((r) => actButton('sample', 'video', t(`video.sample.${r.id}`), { value: r.id })).join('')}</div>` : '')));
   }
 
   renderFoot() {
