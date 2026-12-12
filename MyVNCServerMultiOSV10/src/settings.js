@@ -28,6 +28,8 @@ export function defaultSettings(language = 'ko') {
     animationInterval: 30,
     startBgOpacity: 100,
     showStartPage: true,
+    /** The tutorial offer over the start page when the program opens (dialogs.js welcomePopup). */
+    showWelcome: true,
     startLayout: null,
     startCardOpacity: 80,
     screenTransition: 'flip',

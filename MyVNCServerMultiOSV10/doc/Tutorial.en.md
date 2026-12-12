@@ -14,6 +14,10 @@ After installing, start **MyVNCServer**; the start page opens. The server is alr
 
 ![Start page](images/en/start.png)
 
+At the first start a **Start the tutorial** window opens over the start page. **Start the tutorial** opens this tutorial; **Later** closes the window. Turn off **Offer the tutorial at start** and it no longer opens at the next starts. It opens over the start page only, and **Help › Start the tutorial** brings it back any time.
+
+![Start the tutorial](images/en/popup-welcome.png)
+
 The cards on the start page can be dragged and resized. **Home** in the title row goes to the normal window.
 
 ## 2. Set a password

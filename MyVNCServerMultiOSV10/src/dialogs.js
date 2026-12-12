@@ -95,6 +95,7 @@ export function preferencesView(ctx, tab = 'general') {
     }
     if (which === 'start') {
       return `${field('launcher', 'pref.showStartPage', sw('data-pref="showStartPage"', s().showStartPage, 'pref.showStartPage'))}
+        ${field('tutorialDoc', 'pref.showWelcome', sw('data-pref="showWelcome"', s().showWelcome, 'pref.showWelcome'))}
         ${field('wallpaper', 'pref.background', `<select data-pref-select="animation" data-icon="wallpaper" aria-label="${h(t('pref.background'))}"><option value="none" data-icon="close" ${s().backgroundKind === 'none' ? 'selected' : ''}>${h(t('pref.noBackground'))}</option>${ANIMATIONS.map((k) => `<option value="${k}"${optIcon(animationIcon(k))} ${s().backgroundKind === 'animated' && s().animation === k ? 'selected' : ''}>${h(t(`animation.${k}`))}</option>`).join('')}</select>`)}
         ${field('dice', 'pref.animationRandom', sw('data-pref="animationRandom"', s().animationRandom, 'pref.animationRandom'))}
         ${field('recent', 'pref.animationInterval', `<select data-pref-select="animationInterval" data-icon="recent" aria-label="${h(t('pref.animationInterval'))}">${ANIMATION_INTERVALS.map((n) => `<option value="${n}"${optIcon(secondsIcon(n))} ${s().animationInterval === n ? 'selected' : ''}>${h(n ? (n < 60 ? t('start.everySeconds', { n }) : t('start.everyMinutes', { n: n / 60 })) : t('start.never'))}</option>`).join('')}</select>`)}
@@ -418,6 +419,33 @@ export function chatPopup(app, clientId = 0) {
 export async function docPopup(app, which) {
   const kind = which === 'Tutorial' ? 'tutorial' : 'guide';
   await openWindow(kind, {}, { title: t(`doc.${which}`) });
+}
+
+// ───────────────────────── welcome (the start page's tutorial offer)
+
+/**
+ * Offered over the start page when the program opens: what the tutorial covers, and buttons to start it
+ * or read the guide. "Show at start" is the setting showWelcome. Resolves to 'tutorial', 'guide' or null.
+ */
+export function welcomePopup(app) {
+  const steps = ['welcome.step1', 'welcome.step2', 'welcome.step3'];
+  const popup = openPopup({
+    kind: 'welcome',
+    title: t('welcome.title'),
+    glyph: 'tutorialDoc',
+    width: 560,
+    body: `<div class="welcome">
+        <div class="welcome-top"><img class="welcome-icon" src="${APP_ICON}" alt="" /><p>${h(t('welcome.lead'))}</p></div>
+        <ol class="welcome-steps">${steps.map((key, i) => `<li><span class="welcome-num">${i + 1}</span><span>${h(t(key))}</span></li>`).join('')}</ol>
+        <label class="check-row welcome-show"><input type="checkbox" data-welcome-again ${app.state.settings.showWelcome ? 'checked' : ''} /><span>${h(t('pref.showWelcome'))}</span></label>
+      </div>`,
+    foot: `<span class="grow"></span><button class="button" data-action="close">${icon('close')}<span>${h(t('welcome.later'))}</span></button><button class="button" data-choice="guide">${icon('userGuide')}<span>${h(t('action.userGuide'))}</span></button><button class="button primary" data-choice="tutorial" autofocus>${icon('play')}<span>${h(t('welcome.startTutorial'))}</span></button>`,
+    onMount(el, p) {
+      el.querySelector('[data-welcome-again]').addEventListener('change', (event) => app.updateSettings({ showWelcome: event.target.checked }));
+      for (const button of el.querySelectorAll('[data-choice]')) button.addEventListener('click', () => p.close(button.dataset.choice));
+    },
+  });
+  return popup.result;
 }
 
 // ───────────────────────── shortcuts

@@ -256,7 +256,7 @@ try {
   });
 
   await s.test('admin console: About, Preferences and Shortcuts popups open from the Help and toolbar, and close', async () => {
-    // Help menu: guide, tutorial, shortcuts, -, about.
+    // Help menu: guide, tutorial, welcome, shortcuts, -, about.
     const viaHelp = async (index, what) => {
       await adminPage.clickOn('[data-menu="help"]');
       await adminPage.clickOn(`.menu-item[data-menu-index="${index}"]`);
@@ -268,15 +268,52 @@ try {
       await adminPage.clickOn('[data-popup] [data-action="close"]');
       await adminPage.waitFor(() => !document.querySelector('[data-popup]'), { timeout: 4000, message: `${what} did not close` });
     };
-    await viaHelp(2, 'shortcuts');
+    await viaHelp(3, 'shortcuts');
     const rows = await adminPage.eval(() => document.querySelectorAll('[data-popup] tr, [data-popup] .shortcut-row, [data-popup] kbd').length);
     assert(rows > 5, `shortcuts lists ${rows} rows`);
     await close('shortcuts');
-    await viaHelp(4, 'about');
+    await viaHelp(5, 'about');
     await close('about');
     await adminPage.clickOn('#toolbar [data-command="preferences"]');
     await adminPage.waitFor(() => !!document.querySelector('[data-popup="preferences"]'), { timeout: 4000, message: 'preferences did not open' });
     await close('preferences');
+  });
+
+  await s.test('admin console: the tutorial offer opens over the start page only, keeps its "show at start" choice, and closes when the start page is left', async () => {
+    const wait = (fn, message, arg) => adminPage.waitFor(fn, { timeout: 4000, message }, arg);
+    await adminPage.eval(() => { if (!globalThis.__myvnc.state.showStart) globalThis.__myvnc.run('home'); return true; });
+    await wait(() => globalThis.__myvnc.state.showStart, 'no start page');
+    await adminPage.eval(() => { globalThis.__myvnc.run('welcome'); return true; });
+    await wait(() => document.querySelector('[data-popup="welcome"] [data-choice="tutorial"]'), 'the offer did not open');
+    const r = await adminPage.eval(() => {
+      const box = document.querySelector('[data-welcome-again]');
+      const before = box.checked;
+      box.click();
+      const off = globalThis.__myvnc.state.settings.showWelcome;
+      box.click();
+      return { before, off, on: globalThis.__myvnc.state.settings.showWelcome, steps: document.querySelectorAll('[data-popup="welcome"] .welcome-steps li').length };
+    });
+    assert(r.before === true && r.off === false && r.on === true, `show at start: ${JSON.stringify(r)}`);
+    assert(r.steps === 3, `${r.steps} steps`);
+    await adminPage.eval(() => { globalThis.__myvnc.run('page:dashboard'); return true; });
+    await wait(() => !document.querySelector('[data-popup="welcome"]'), 'the offer stayed after leaving the start page');
+    await adminPage.eval(() => { globalThis.__myvnc.run('welcome'); return true; });
+    await new Promise((r) => setTimeout(r, 400));
+    assert(!(await adminPage.eval(() => Boolean(document.querySelector('[data-popup="welcome"]')))), 'the offer opened away from the start page');
+    // The same choice in Preferences › Start page.
+    await adminPage.eval(() => { globalThis.__myvnc.run('preferences'); return true; });
+    await wait(() => document.querySelector('[data-popup="preferences"] [data-tab="start"]'), 'preferences did not open');
+    await adminPage.eval(() => { document.querySelector('[data-popup="preferences"] [data-tab="start"]').click(); return true; });
+    await wait(() => document.querySelector('[data-popup="preferences"] [data-pref="showWelcome"]'), 'no "show at start" switch on the start tab');
+    const viaPrefs = await adminPage.eval(() => {
+      const box = document.querySelector('[data-popup="preferences"] [data-pref="showWelcome"]');
+      box.click();
+      const off = globalThis.__myvnc.state.settings.showWelcome;
+      box.click();
+      document.querySelector('[data-popup="preferences"] [data-action="close"]').click();
+      return { off, on: globalThis.__myvnc.state.settings.showWelcome };
+    });
+    assert(viaPrefs.off === false && viaPrefs.on === true, `preferences switch: ${JSON.stringify(viaPrefs)}`);
   });
 
   await s.test('admin console: buttons of the side panels and of every popup line up (both languages, 1000 and 1400 px)', async () => {

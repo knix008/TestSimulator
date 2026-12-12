@@ -28,6 +28,8 @@ struct AppState {
     /// Started with --minimized (the login autostart): the window stays hidden.
     minimized: bool,
     shown_once: AtomicBool,
+    /// What the tray menu last showed (tray_key): the menu is made anew only when that changes.
+    tray_key: Mutex<String>,
 }
 
 fn state(app: &AppHandle) -> tauri::State<'_, AppState> {
@@ -391,15 +393,34 @@ fn tray_tooltip(app: &AppHandle) -> String {
     format!("MyVNCServer — {}", tray_status(app))
 }
 
-/// The tray's menu (what is enabled, the state line, the checks) and tooltip, after any change.
+/// Everything the tray menu shows: language, running, port, viewers, start at login.
+fn tray_key(app: &AppHandle) -> String {
+    let s = state(app);
+    let language = s.language.lock().unwrap().clone();
+    let running = s.server.is_running();
+    let port = if running { s.server.shared.bound.lock().unwrap().rfb_port } else { 0 };
+    format!("{language}|{running}|{port}|{}|{}", s.server.shared.active_count(), myvnc_core::system::autostart_enabled())
+}
+
+/// The tray's menu (what is enabled, the state line, the checks) and tooltip, after any change. The menu
+/// is replaced only when what it shows has changed: replacing it closes it if it is open, and the page's
+/// calls (the preview, the status) come every few seconds.
 fn refresh_tray(app: &AppHandle) {
     let app2 = app.clone();
     let _ = app.run_on_main_thread(move || {
         let Some(tray) = app2.tray_by_id(TRAY_ID) else { return };
-        if let Ok(menu) = tray_menu(&app2) {
-            let _ = tray.set_menu(Some(menu));
+        let key = tray_key(&app2);
+        let s = state(&app2);
+        let changed = {
+            let mut last = s.tray_key.lock().unwrap();
+            if *last == key { false } else { *last = key; true }
+        };
+        if changed {
+            if let Ok(menu) = tray_menu(&app2) {
+                let _ = tray.set_menu(Some(menu));
+            }
+            let _ = tray.set_tooltip(Some(tray_tooltip(&app2)));
         }
-        let _ = tray.set_tooltip(Some(tray_tooltip(&app2)));
     });
 }
 
@@ -440,6 +461,8 @@ fn tray_action(app: &AppHandle, id: &str) {
 }
 
 fn build_tray(app: &AppHandle) -> tauri::Result<TrayIcon> {
+    let key = tray_key(app);
+    *state(app).tray_key.lock().unwrap() = key;
     let mut builder = TrayIconBuilder::with_id(TRAY_ID)
         .menu(&tray_menu(app)?)
         .show_menu_on_left_click(false)
@@ -504,7 +527,7 @@ pub fn run() {
     }
     builder
         .plugin(tauri_plugin_dialog::init())
-        .manage(AppState { server: server.clone(), language: Mutex::new("en".into()), minimized, shown_once: AtomicBool::new(false) })
+        .manage(AppState { server: server.clone(), language: Mutex::new("en".into()), minimized, shown_once: AtomicBool::new(false), tray_key: Mutex::new(String::new()) })
         .setup(move |app| {
             let handle = app.handle().clone();
             // With the service running, it is the server: this window would only collide on the ports.
@@ -534,6 +557,7 @@ pub fn run() {
                 .visible(false)
                 .initialization_script(build_info())
                 .initialization_script(install_language_script(install_language))
+                .initialization_script(welcome_script())
                 .build()?;
             // The page shows the window once drawn; if it never does, it is shown anyway (not when
             // started minimized, where the tray is the way in).
@@ -594,6 +618,16 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running MyVNCServer");
+}
+
+/// A run with its own settings (the tests, the document pictures: MYVNC_CONFIG or MYVNC_CONFIG_DIR) does
+/// not offer the tutorial over the start page (src/app.js boot): it would cover what they look at.
+fn welcome_script() -> &'static str {
+    if std::env::var_os("MYVNC_CONFIG").is_some() || std::env::var_os("MYVNC_CONFIG_DIR").is_some() {
+        "globalThis.__MYVNC_NO_WELCOME__ = true;"
+    } else {
+        ""
+    }
 }
 
 /// The installer's language marker: written by windows/hooks.nsh into the settings folder (config_dir).
