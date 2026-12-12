@@ -1,7 +1,7 @@
 // A picture of one's own behind the start page, instead of a moving background. It is chosen with the
 // system's file dialog (a file input opens it both in the desktop app and in a browser), made no larger
 // than the screen needs, and kept with the window's settings (localStorage). This file is the same in
-// MyNetMeeting and MyNetMeeting.
+// MyNetMeetingClient and MyNetMeetingServer.
 
 const KEY = 'mymeetserver.startImage';
 /** The longer side of the kept picture, in pixels. */

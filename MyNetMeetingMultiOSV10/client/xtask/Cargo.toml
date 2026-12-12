@@ -3,7 +3,7 @@ name = "xtask"
 version = "0.0.0"
 edition.workspace = true
 publish = false
-description = "MyNetMeeting's project tool (cargo xtask): icons, web files, installers and the tests"
+description = "MyNetMeetingClient's project tool (cargo xtask): icons, web files, installers and the tests"
 
 [dependencies]
 anyhow = "1"

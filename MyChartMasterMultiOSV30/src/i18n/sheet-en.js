@@ -153,6 +153,7 @@ export default {
   'sheet.notData': 'Open a .mychart file as a new sheet',
   'sheet.openFilter': 'Data files (xlsx, CSV, TSV, ODS, JSON, XML, HTML, Markdown, .mychart)',
   'sheet.format.xlsx': 'Workbook (.xlsx) — with formulas and formats',
+  'sheet.format.xlsm': 'Macro-enabled workbook (.xlsm) — with the macros',
   'sheet.format.csv': 'CSV (comma separated, .csv)',
   'sheet.format.tsv': 'TSV (tab separated, .tsv)',
   'sheet.format.json': 'JSON (.json)',

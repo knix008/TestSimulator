@@ -1,7 +1,8 @@
 // 3D Maps for the data editor: the world's countries (Natural Earth 1:110m, public domain, via world-atlas), places
 // found by country name (English or Korean) or by latitude / longitude columns, and a globe drawn in an orthographic
-// projection — columns standing on the surface, bubbles, or countries filled by value — turned by dragging or
-// played as a tour through time. Pure: the window draws the shapes this returns on a canvas.
+// projection or on a flat map — columns standing on the surface (one, stacked or side by side per category), bubbles,
+// a heat map, or countries filled by value — turned by dragging, stepped through time, and played as a tour of
+// saved scenes. Pure: the window draws the shapes this returns on a canvas.
 import { feature } from 'topojson-client';
 import world from 'world-atlas/countries-110m.json' with { type: 'json' };
 import { cellText, parseNumber } from './table.js';
@@ -78,16 +79,36 @@ export function project(lon, lat, lon0, lat0) {
   const cosc = Math.sin(p0) * Math.sin(p) + Math.cos(p0) * Math.cos(p) * Math.cos(l);
   return [x, y, cosc];
 }
+/** Flat (equirectangular) map centred on (lon0, lat0): [x, y] on a 2 × 1 rectangle around 0 (y up), lon wrapped. */
+export function projectFlat(lon, lat, lon0, lat0) {
+  const dl = ((((lon - lon0) % 360) + 540) % 360) - 180;
+  return [dl / 180, (lat - lat0) / 180];
+}
 /**
- * The drawing of the globe: { graticule: [paths], land: [{ name, paths, fill, closed }], marks: [{ kind, x, y, x2, y2, r, color, label }] }
- * in canvas pixels for a `size` × `size` view. `layer` 'column' | 'bubble' | 'region'; `points` from mapPoints.
+ * The drawing of the map: { graticule: [paths], land: [{ name, paths, fill, closed }], marks: [{ kind, x, y, x2, y2,
+ * r, w, color, label, value, category }], flat, rect } in canvas pixels for a `size` × `size` view.
+ * `projection` 'globe' (orthographic) | 'flat'; `layer` 'column' | 'stacked' (one column per place, a segment per
+ * category) | 'clustered' (columns side by side per category) | 'bubble' | 'heat' | 'region' (countries filled) |
+ * 'dot'. `points` from mapPoints.
  */
-export function globeScene(points, { lon0 = 0, lat0 = 20, size = 480, layer = 'column', zoom = 1, colors = ['#2f6fdf', '#d9480f', '#2b8a3e', '#ae3ec9', '#c2255c', '#0c8599'], height = 0.35 } = {}) {
+export function globeScene(points, { lon0 = 0, lat0 = 20, size = 480, layer = 'column', zoom = 1, projection = 'globe', colors = ['#2f6fdf', '#d9480f', '#2b8a3e', '#ae3ec9', '#c2255c', '#0c8599'], height = 0.35 } = {}) {
+  const flat = projection === 'flat';
   const R = (size / 2 - 8) * zoom; const cx = size / 2; const cy = size / 2;
-  const at = (lon, lat, lift = 0) => { const [x, y, v] = project(lon, lat, lon0, lat0); const k = R * (1 + lift); return { x: cx + x * k, y: cy - y * k, v }; };
+  // Flat: while the whole map is shorter than the view it stays in the middle (no moving up or down).
+  if (flat && R <= size) lat0 = 0;
+  // Flat: the world is 2R wide and R high; a column rises R × lift (as high as on the globe).
+  const at = flat
+    ? (lon, lat, lift = 0) => { const [x, y] = projectFlat(lon, lat, lon0, lat0); return { x: cx + x * R, y: cy - y * R - lift * R, v: 1, dl: x }; }
+    : (lon, lat, lift = 0) => { const [x, y, v] = project(lon, lat, lon0, lat0); const k = R * (1 + lift); return { x: cx + x * k, y: cy - y * k, v }; };
   const pathOf = (coords) => {
-    const out = []; let cur = [];
-    for (const [lon, lat] of coords) { const p = at(lon, lat); if (p.v >= 0) cur.push([p.x, p.y]); else if (cur.length) { out.push(cur); cur = []; } }
+    const out = []; let cur = []; let prev = null;
+    for (const [lon, lat] of coords) {
+      const p = at(lon, lat);
+      // Flat: a line that crosses the map's edge (the far side of lon0) starts again on the other side.
+      if (flat && prev != null && Math.abs(p.dl - prev) > 1) { if (cur.length) out.push(cur); cur = []; }
+      prev = p.dl;
+      if (p.v >= 0) cur.push([p.x, p.y]); else if (cur.length) { out.push(cur); cur = []; }
+    }
     if (cur.length) out.push(cur);
     return out;
   };
@@ -96,26 +117,81 @@ export function globeScene(points, { lon0 = 0, lat0 = 20, size = 480, layer = 'c
   for (let lat = -60; lat <= 60; lat += 30) graticule.push(...pathOf(Array.from({ length: 73 }, (_, i) => [-180 + i * 5, lat])));
   const values = points.map((p) => p.value);
   const max = Math.max(1e-9, ...values.map((v) => Math.abs(v)));
-  const byCountry = new Map(points.filter((p) => p.country).map((p) => [p.country, p]));
+  const byCountry = new Map();
+  for (const p of points.filter((x) => x.country)) byCountry.set(p.country, (byCountry.get(p.country) ?? 0) + p.value);
+  const regionMax = Math.max(1e-9, ...[...byCountry.values()].map((v) => Math.abs(v)));
   const ramp = (t) => { const a = [222, 235, 247]; const b = [8, 81, 156]; return `rgb(${a.map((x, i) => Math.round(x + (b[i] - x) * t)).join(',')})`; };
   const land = countries().map((c) => {
     const paths = []; let closed = true;
     for (const ring of c.rings) { const parts = pathOf(ring); if (parts.length !== 1 || parts[0].length !== ring.length) closed = false; paths.push(...parts); }
-    const hit = layer === 'region' ? byCountry.get(c.name) : null;
-    return { name: c.name, paths, closed, fill: hit ? ramp(Math.abs(hit.value) / max) : null };
+    const hit = layer === 'region' && byCountry.has(c.name) ? byCountry.get(c.name) : null;
+    return { name: c.name, paths, closed, fill: hit != null ? ramp(Math.abs(hit) / regionMax) : null };
   }).filter((c) => c.paths.length);
   const cats = [...new Set(points.map((p) => p.category))];
+  const colorOf = (cat) => colors[cats.indexOf(cat) % colors.length];
   const marks = [];
-  for (const p of points) {
-    const base = at(p.lon, p.lat);
-    if (base.v < 0.02) continue;
-    const color = colors[cats.indexOf(p.category) % colors.length];
-    if (layer === 'column') { const top = at(p.lon, p.lat, (Math.abs(p.value) / max) * height); marks.push({ kind: 'column', x: base.x, y: base.y, x2: top.x, y2: top.y, color, label: p.label, value: p.value, depth: base.v }); }
-    else if (layer === 'bubble') marks.push({ kind: 'bubble', x: base.x, y: base.y, r: 3 + Math.sqrt(Math.abs(p.value) / max) * size * 0.06, color, label: p.label, value: p.value, depth: base.v });
-    else marks.push({ kind: 'dot', x: base.x, y: base.y, r: 2.5, color, label: p.label, value: p.value, depth: base.v });
+  const width = Math.max(3, size / 90);
+  if (layer === 'stacked' || layer === 'clustered') {
+    // One place: the points at the same position, by category.
+    const places = new Map();
+    for (const p of points) { const k = `${p.lon.toFixed(4)},${p.lat.toFixed(4)}`; if (!places.has(k)) places.set(k, { lon: p.lon, lat: p.lat, label: p.label, items: [] }); places.get(k).items.push(p); }
+    const totals = [...places.values()].map((pl) => pl.items.reduce((s, p) => s + Math.abs(p.value), 0));
+    const top = layer === 'stacked' ? Math.max(1e-9, ...totals) : max;
+    for (const pl of places.values()) {
+      const base = at(pl.lon, pl.lat);
+      if (base.v < 0.02) continue;
+      const items = [...pl.items].sort((a, b) => cats.indexOf(a.category) - cats.indexOf(b.category));
+      let lift = 0;
+      items.forEach((p, i) => {
+        const h = (Math.abs(p.value) / top) * height;
+        if (layer === 'stacked') {
+          const from = at(p.lon, p.lat, lift); const to = at(p.lon, p.lat, lift + h);
+          marks.push({ kind: 'column', x: from.x, y: from.y, x2: to.x, y2: to.y, w: width, color: colorOf(p.category), label: p.label, value: p.value, category: p.category, depth: base.v + lift });
+          lift += h;
+        } else {
+          const dx = (i - (items.length - 1) / 2) * width * 1.3;
+          const to = at(p.lon, p.lat, h);
+          marks.push({ kind: 'column', x: base.x + dx, y: base.y, x2: to.x + dx, y2: to.y, w: width, color: colorOf(p.category), label: p.label, value: p.value, category: p.category, depth: base.v });
+        }
+      });
+    }
+  } else {
+    for (const p of points) {
+      const base = at(p.lon, p.lat);
+      if (base.v < 0.02) continue;
+      const color = colorOf(p.category);
+      const common = { color, label: p.label, value: p.value, category: p.category, depth: base.v };
+      if (layer === 'column') { const tip = at(p.lon, p.lat, (Math.abs(p.value) / max) * height); marks.push({ kind: 'column', x: base.x, y: base.y, x2: tip.x, y2: tip.y, w: width, ...common }); }
+      else if (layer === 'bubble') marks.push({ kind: 'bubble', x: base.x, y: base.y, r: 3 + Math.sqrt(Math.abs(p.value) / max) * size * 0.06, ...common });
+      else if (layer === 'heat') marks.push({ kind: 'heat', x: base.x, y: base.y, r: size * 0.07 * Math.sqrt(zoom), weight: Math.abs(p.value) / max, ...common });
+      else if (layer !== 'region') marks.push({ kind: 'dot', x: base.x, y: base.y, r: 2.5, ...common });
+    }
   }
   marks.sort((a, b) => a.depth - b.depth);
-  return { cx, cy, R, graticule, land, marks, categories: cats };
+  // Flat: the world's rectangle (90° N at the top), the sea drawn in it.
+  const rect = flat ? { x: cx - R, y: cy - ((90 - lat0) / 180) * R, w: 2 * R, h: R } : null;
+  return { cx, cy, R, flat, rect, graticule, land, marks, categories: cats };
+}
+/** Heat map colours for a density 0…1 (transparent → blue → green → yellow → red): [r, g, b, a]. */
+export function heatColor(t) {
+  if (t <= 0.01) return [0, 0, 0, 0];
+  const stops = [[0, [43, 131, 186]], [0.35, [171, 221, 164]], [0.6, [255, 255, 191]], [0.8, [253, 174, 97]], [1, [215, 25, 28]]];
+  let i = 1; while (i < stops.length - 1 && t > stops[i][0]) i++;
+  const [t0, c0] = stops[i - 1]; const [t1, c1] = stops[i];
+  const k = Math.max(0, Math.min(1, (t - t0) / (t1 - t0)));
+  return [...c0.map((x, j) => Math.round(x + (c1[j] - x) * k)), Math.round(Math.min(1, 0.35 + t) * 220)];
+}
+/** Values shown at a time step: only that step, or (cumulative) every step up to it. */
+export function pointsAt(points, steps, step, cumulative = false) {
+  if (step == null || step < 0 || !steps.length) return points;
+  const want = steps.slice(0, step + 1);
+  if (!cumulative) return points.filter((p) => p.time === steps[step]);
+  return points.filter((p) => want.includes(p.time));
+}
+/** A view part way from one scene's view to the next (longitude the short way round). */
+export function tweenView(a, b, k) {
+  const dl = ((((b.lon0 - a.lon0) % 360) + 540) % 360) - 180;
+  return { lon0: ((a.lon0 + dl * k + 540) % 360) - 180, lat0: a.lat0 + (b.lat0 - a.lat0) * k, zoom: a.zoom + (b.zoom - a.zoom) * k };
 }
 /** The time steps of the points (a tour plays them in order). */
 export function timeSteps(points) {

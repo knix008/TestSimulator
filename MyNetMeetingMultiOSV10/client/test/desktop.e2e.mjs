@@ -56,6 +56,9 @@ try {
     await page.eval(() => { document.querySelector('.web-popup [data-title]').value = 'Desktop E2E'; document.querySelector('.web-popup [data-ok]').click(); });
     await page.waitFor(() => __mymeet.session.phase === 'in', { timeout: 15000, message: 'in the meeting' });
     code = await page.eval(() => __mymeet.session.code);
+    // The invitation opens by itself (link, code, passcode to copy); close it.
+    await page.waitFor(() => document.querySelector('.web-popup .invite-text')?.value.includes(__mymeet.session.code), { timeout: 5000, message: 'the invitation' });
+    await page.eval(() => { const top = [...document.querySelectorAll('.web-popup')].pop(); (top.querySelector('[data-action="close"]') ?? top.querySelector('[data-cancel]'))?.click(); });
     assert.equal(await page.eval(() => __mymeet.session.me.role), 'host');
   });
 
@@ -67,6 +70,10 @@ try {
     await guest.goto(`${BASE}/#${code}`);
     await guest.waitFor(() => document.querySelector('.web-popup [data-name]'), { timeout: 15000, message: 'the join popup' });
     await guest.eval(() => { document.querySelector('.web-popup [data-name]').value = 'Browser guest'; document.querySelector('.web-popup [data-ok]').click(); });
+    // The waiting room is on: the app (the creator) is asked and lets the guest in.
+    await guest.waitFor(() => __mymeet.session.phase === 'waiting', { timeout: 15000, message: 'guest waits' });
+    await page.waitFor(() => document.querySelector('.web-popup [data-choice="admit"]'), { timeout: 8000, message: 'the app is asked' });
+    await page.eval(() => document.querySelector('.web-popup [data-choice="admit"]').click());
     await guest.waitFor(() => __mymeet.session.phase === 'in', { timeout: 15000, message: 'guest in' });
     for (const p of [page, guest]) {
       await p.waitFor(() => [...document.querySelectorAll('.stage .tile')].filter((t) => !t.classList.contains('no-video') && t.querySelector('video')?.videoWidth > 0).length >= 2, { timeout: 25000, message: 'two tiles with video' });

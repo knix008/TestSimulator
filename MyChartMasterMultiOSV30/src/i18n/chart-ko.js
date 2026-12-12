@@ -101,7 +101,7 @@ export default {
   'format.png': 'PNG', 'format.jpg': 'JPEG', 'format.webp': 'WebP', 'format.gif': 'GIF', 'format.avif': 'AVIF', 'format.svg': 'SVG', 'format.pdf': 'PDF', 'format.html': 'HTML', 'format.docx': 'DOCX', 'format.markdown': 'Markdown',
   'format.pngTip': '투명 배경을 지원하는 그림 (가장 무난)', 'format.jpgTip': '사진용 압축 그림 (투명 없음)', 'format.webpTip': '작은 크기의 웹 그림 (투명 배경 가능)', 'format.gifTip': '256색 그림 (투명 배경 가능, 가장자리는 계단 모양)', 'format.avifTip': '가장 작은 최신 그림 형식 (투명 배경 가능)',
   'format.svgTip': '확대해도 깨지지 않는 벡터 그림 (투명 배경 가능)', 'format.pdfTip': '차트 한 쪽 + 데이터 쪽으로 된 PDF 문서', 'format.htmlTip': '마우스를 올리면 값이 보이는 웹 페이지', 'format.docxTip': '그림과 표가 든 DOCX 문서', 'format.markdownTip': '그림이 들어 있는 Markdown 문서',
-  'dataFormat.csv': 'CSV (쉼표)', 'dataFormat.tsv': 'TSV (탭)', 'dataFormat.json': 'JSON', 'dataFormat.markdown': 'Markdown 표', 'dataFormat.html': 'HTML 표', 'dataFormat.xlsx': '통합 문서 (xlsx)',
+  'dataFormat.csv': 'CSV (쉼표)', 'dataFormat.tsv': 'TSV (탭)', 'dataFormat.json': 'JSON', 'dataFormat.markdown': 'Markdown 표', 'dataFormat.html': 'HTML 표', 'dataFormat.xlsx': '통합 문서 (xlsx)', 'dataFormat.xlsm': '매크로 사용 통합 문서 (xlsm)',
   'importFormat.csv': 'CSV', 'importFormat.tsv': 'TSV', 'importFormat.text': '텍스트', 'importFormat.json': 'JSON', 'importFormat.xlsx': 'xlsx', 'importFormat.ods': 'OpenDocument', 'importFormat.xml': 'XML', 'importFormat.html': 'HTML 표', 'importFormat.markdown': 'Markdown 표', 'importFormat.mychart': 'MyChartMaster',
 
   // ── export, import, print, statistics popups

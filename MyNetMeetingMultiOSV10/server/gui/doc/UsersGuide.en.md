@@ -96,6 +96,7 @@ What you change on a settings page reaches the server when you press **Apply** (
 - **Admin password**: the password of the browser admin console. Without one nobody can use the console. The browser console can change it but not clear it.
 - **Who may start meetings**: anyone, or those with the meeting creation password.
 - **Meeting creation password**: typed twice.
+- **Single sign-on (SSO)**: people sign in with the organization's OpenID Connect provider. The **sign-in policy** is off, optional (signed-in people show under their verified name), required to start meetings, or required for everyone. Fill in the **issuer URL** (https; http only on this computer), the **client ID**, the **client secret** and the **email domains let in** (comma-separated; empty: anyone), and register the redirect URI `https://<this server>:<port>/sso/callback` at the provider. Phone callers come in without signing in.
 - **Certificate**: see and copy its fingerprint, make a new one, or import one (a PEM certificate chain and its private key). After a change, clients check it again as on their first connection.
 
 ![Admin password](images/en/admin-password.webp)
@@ -124,10 +125,13 @@ How long chat files and recordings are kept, the most space for recordings, the 
 
 - **SIP port**: the UDP port phones and SIP trunks call (0 = off, 5060 by default).
 - **Phone number**: the number a SIP trunk brings to this server, shown in invitations.
+- **SIP trunk for calling out**: where calls go when a host uses **Call a phone** with a phone number (host[:port]). Empty: only SIP addresses (name@host) can be called.
 - **Address for the sound**: behind NAT, the public IP; empty, the address the call came in on.
 - **First and last RTP port**: the UDP range for the calls' sound (0, 0 = any free port). A range the wrong way round is not applied.
 
-Phones join by calling the meeting's code and passcode. A real phone number comes from a SIP trunk provider pointed at this port.
+Phones join by calling the meeting's code and passcode. A real phone number comes from a SIP trunk provider pointed at this port. The calls hosts place from a meeting go out from this port too, and the answered line comes into that meeting without passcode or waiting room. End-to-end encrypted meetings take no phones.
+
+The server also gives the scheduled meetings as calendar feeds (`/calendar/<key>.ics`). The app that scheduled them picks the key; only titles, times and links are in them (never passcodes or host keys).
 
 ### AI
 

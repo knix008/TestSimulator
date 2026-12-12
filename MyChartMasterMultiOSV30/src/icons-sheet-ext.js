@@ -82,5 +82,6 @@ export const SHEET_EXT_ICONS = {
   dataTypes: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 9h6M7 13h4"/><path d="M15 12l2 2 3-4"/>',
   insertField: '<rect x="3" y="7" width="10" height="10" rx="1.5"/><path d="M13 12h4"/><path d="M17 8v8M20 9v6"/><path d="M6.5 12h3"/>',
   refreshTypes: '<rect x="3" y="3" width="10" height="10" rx="1.5"/><path d="M6 8h4"/><path d="M21 13a6 6 0 0 1-10.5 4L9 15.5"/><path d="M9 20v-4.5h4.5"/>',
+  mapVideo: '<rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3z"/><circle cx="8" cy="12" r="1.6" fill="currentColor"/>',
   map3d: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M5 7h14M5 17h14" opacity=".5"/>',
 };

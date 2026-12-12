@@ -7,7 +7,7 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const src = resolve(dirname(fileURLToPath(import.meta.url)), '../src');
-const GLOBALS = new Set(('Array Boolean Date Error JSON Map Math Number Object Promise Set String Symbol URL WeakMap RegExp Uint8Array Float32Array Int16Array ArrayBuffer Blob File FileReader '
+const GLOBALS = new Set(('Array Boolean Date Error JSON Map Math Number Object Promise Set String Symbol URL WeakMap RegExp Uint8Array Float32Array Int16Array ArrayBuffer DataView Blob File FileReader '
   + 'MediaStream MediaRecorder AudioContext AudioWorkletNode DOMRect Image Intl TextEncoder TextDecoder structuredClone requestAnimationFrame cancelAnimationFrame setTimeout clearTimeout setInterval clearInterval '
   + 'queueMicrotask fetch addEventListener removeEventListener encodeURIComponent decodeURIComponent parseInt parseFloat isNaN isFinite getComputedStyle alert confirm atob btoa '
   + 'XMLHttpRequest WebSocket RTCPeerConnection RTCSessionDescription ResizeObserver IntersectionObserver MutationObserver OffscreenCanvas CustomEvent Event KeyboardEvent PointerEvent '

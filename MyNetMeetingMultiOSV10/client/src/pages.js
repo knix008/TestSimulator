@@ -46,13 +46,14 @@ function meetingRow(app, m, compact = false) {
   return `<div class="meeting-row ${soon ? 'soon' : ''}"><span class="meeting-when">${icon(soon ? 'liveDot' : 'calendar')}<b>${h(m.title)}</b><small class="muted">${h(m.repeat === 'always' ? t('repeat.always') : when(m.next))} · ${h(t('info.minutes', { n: m.minutes }))}${h(repeat)} · ${h(m.code)}${app.desktop && m.server ? ` · ${h(m.server)}` : ''}</small></span>
     ${btn('start-scheduled', 'play', t('schedule.start'), { value: `${m.server}|${m.code}`, cls: soon ? 'primary' : '' })}
     ${btn('invite-scheduled', 'invite', t('action.invite'), { value: `${m.server}|${m.code}`, text: !compact })}
+    ${(m.settings?.registration ?? 'off') !== 'off' ? btn('registrants-scheduled', 'register', t('reg.registrants'), { value: `${m.server}|${m.code}`, text: false }) : ''}
     ${compact ? '' : `${btn('edit-scheduled', 'edit', t('action.edit'), { value: `${m.server}|${m.code}`, text: false })}${app.desktop ? btn('ics-scheduled', 'calendarAdd', t('invite.calendar'), { value: `${m.server}|${m.code}`, text: false }) : ''}${btn('delete-scheduled', 'trash', t('action.delete'), { value: `${m.server}|${m.code}`, text: false, cls: 'danger' })}`}</div>`;
 }
 
 function scheduleHtml(app) {
   const list = app.upcoming();
   const past = store().scheduled.filter((m) => !list.includes(m) && !list.some((x) => x.code === m.code && x.server === m.server));
-  return `${head('schedule', btn('schedule', 'plus', t('action.schedule'), { cls: 'primary' }))}<div class="page-scroll">
+  return `${head('schedule', `${btn('calendar-feed', 'calendarSync', t('cal.subscribe'))}${btn('schedule', 'plus', t('action.schedule'), { cls: 'primary' })}`)}<div class="page-scroll">
     <div class="page-cards one">
       <section class="page-card"><h3>${icon('schedule')}<span>${h(t('schedule.upcoming'))}</span><span class="nav-count">${list.length}</span></h3>
         ${list.map((m) => meetingRow(app, m)).join('') || `<div class="row empty">${icon('calendar')}<span>${h(t('home.noUpcoming'))}</span></div>`}</section>

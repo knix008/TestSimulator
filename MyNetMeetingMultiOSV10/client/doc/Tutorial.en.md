@@ -1,10 +1,10 @@
-# MyNetMeeting Tutorial
+# MyNetMeetingClient Tutorial
 
 A first walk through the program: open a meeting, invite people, try the meeting tools and end the meeting — about ten minutes.
 
 ## 1. Connect to a server
 
-You need a meeting server (MyMeetServer). Run `mymeetserver` on the server computer; it listens on port 47800.
+You need a meeting server (MyNetMeetingServer). Run `mymeetserver` on the server computer; it listens on port 47800.
 
 - **Desktop app**: on the **Servers** page on the left, press **Search the LAN** or type the address (for example `192.168.0.10:47800`) and add it. The app remembers the certificate fingerprint of a server the first time and warns you if it ever changes.
 - **Web browser**: open `https://192.168.0.10:47800/`.
@@ -104,8 +104,16 @@ Press **Share screen** (Alt+S) and choose a screen or a window. The others see i
 6. **Host → Save attendance** keeps who came and when they joined and left, as CSV.
 7. **Leave → End the meeting for all** ends the meeting.
 
+## 12. Bigger meetings, safer meetings
+
+1. With people of other languages, set interpreters and languages in **Host → Interpretation**; participants pick what to hear with the **Interpretation** button.
+2. **Host → Immersive view** seats everyone in one room, such as a classroom or a lounge.
+3. Someone who can only take a phone call: **Host → Call a phone** rings them into the meeting.
+4. For a sensitive meeting, turn on **End-to-end encryption** when making it, and read the security code under **E2EE** on the meeting bar aloud to compare.
+5. For an event with many outside guests, turn on **Registration** when scheduling, so only approved people come in. Put the **Calendar sync** address from the Schedule page into your calendar and the meetings follow there.
+
 ## Learn more
 
-Background blur, noise suppression, push to talk and more are in **Tools → Preferences**. Every feature is described in **Help → User's Guide** (F1).
+Background blur, avatars, noise suppression, push to talk and more are in **Tools → Preferences**. Every feature is described in **Help → User's Guide** (F1).
 
 ![Preferences](images/en/preferences.png)

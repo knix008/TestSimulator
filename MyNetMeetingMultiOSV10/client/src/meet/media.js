@@ -6,6 +6,7 @@
 // device, filter or gate never needs a new connection: the peers keep their senders (rtc.js replaces
 // the track when one has to change).
 
+import { FaceFollower, drawAvatar } from './avatar.js';
 export const QUALITIES = { low: [640, 360, 15], normal: [1280, 720, 24], high: [1920, 1080, 30] };
 export const FILTERS = ['none', 'warm', 'cool', 'mono', 'sepia', 'bright', 'contrast', 'vivid'];
 export const BACKGROUNDS = ['none', 'focus', 'blur', 'dim', 'image'];
@@ -192,6 +193,10 @@ function pictureOf(url) {
  */
 export class Camera {
   constructor() {
+    /** The microphone's loudness 0…1 (the avatar's mouth); set by the session. */
+    this.levelOf = () => 0;
+    this.follower = new FaceFollower();
+    this.mouth = 0;
     this.raw = null;
     this.video = null;
     this.canvas = null;
@@ -224,7 +229,7 @@ export class Camera {
   }
 
   needsCanvas(s) {
-    return (s.filter && s.filter !== 'none') || (s.background && s.background !== 'none') || (s.light ?? 0) > 0 || (s.touchUp ?? 0) > 0;
+    return (s.avatar && s.avatar !== 'none') || (s.filter && s.filter !== 'none') || (s.background && s.background !== 'none') || (s.light ?? 0) > 0 || (s.touchUp ?? 0) > 0;
   }
 
   /**
@@ -289,6 +294,13 @@ export class Camera {
     if (!v || v.readyState < 2) return;
     const { width: w, height: h } = this.canvas;
     const s = this.settings;
+    if (s.avatar && s.avatar !== 'none') {
+      // The avatar instead of the picture: the camera only tells where the face is.
+      const level = this.levelOf();
+      this.mouth += ((level > 0.12 ? Math.min(1, (level - 0.12) * 2.2) : 0) - this.mouth) * 0.5;
+      drawAvatar(ctx, w, h, s.avatar, this.follower.update(v), this.mouth);
+      return;
+    }
     const filter = FILTER_CSS[s.filter] ?? 'none';
     const light = (s.light ?? 0) > 0 ? ` brightness(${1 + s.light / 200}) contrast(${1 - s.light / 800})` : '';
     const look = `${filter === 'none' ? '' : filter}${light}`.trim() || 'none';

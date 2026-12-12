@@ -31,6 +31,8 @@ pub struct Client {
     pub address: String,
     pub connected_at: u64,
     pub hello: bool,
+    /// Who signed in with single sign-on on this connection (sso.rs).
+    pub sso: Option<crate::sso::Identity>,
 }
 
 /// A meeting reserved for later (kept in scheduled.json).
@@ -49,6 +51,9 @@ pub struct Scheduled {
     pub settings: Settings,
     pub created_at: u64,
     pub owner: String,
+    /// The scheduler's calendar feed key (calendar.rs): the meeting shows in that feed.
+    #[serde(default)]
+    pub calendar: String,
 }
 
 /// A finished meeting (history.json): for the admin console's report.
@@ -84,6 +89,12 @@ pub struct State {
     pub history: Vec<Finished>,
     pub files: HashMap<String, FileEntry>,
     pub admin_tokens: Vec<(String, u64)>,
+    /// Registrations by meeting code (kept in registrants.json).
+    pub registrants: HashMap<String, Vec<crate::model::Registrant>>,
+    /// Who registered with a token on this run: told at once when the host decides.
+    pub reg_watch: HashMap<String, u64>,
+    /// Calls the hosts placed (dial key → meeting code, name): the line answered comes straight in.
+    pub dial_keys: HashMap<String, (String, String)>,
 }
 
 /// The open sockets of the meeting port (TCP; UDP for STUN) and of SIP, with where they listen.
@@ -115,6 +126,10 @@ pub struct Hub {
     pub media: Mutex<Media>,
     /// The SIP port in use (0: joining by phone is off).
     pub sip_port: AtomicU16,
+    /// Calls to place, for the SIP thread (sip.rs run_sip).
+    pub sip_dial: Mutex<Option<std::sync::mpsc::Sender<crate::sip::Dial>>>,
+    /// Single sign-on: sign-ins under way and sessions.
+    pub sso: crate::sso::Sso,
     /// The sockets serving now (lib.rs bind): kept so a new bind on the same address reuses them.
     pub sockets: Mutex<Option<Bound>>,
     /// The hub itself, for work that finishes later on its own thread (AI answers, live stream state).
@@ -143,9 +158,11 @@ impl Hub {
     pub fn new(cfg: Config, cfg_path: Option<PathBuf>, data_dir: PathBuf, log: Arc<Log>, fingerprint: String, web_root: Option<PathBuf>) -> Hub {
         let scheduled = std::fs::read_to_string(data_dir.join("scheduled.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
         let history = std::fs::read_to_string(data_dir.join("history.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+        let registrants = std::fs::read_to_string(data_dir.join("registrants.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
         let media = Mutex::new(Media::load(&data_dir));
+        let sso = crate::sso::Sso::load(&data_dir);
         Hub {
-            state: Mutex::new(State { scheduled, history, ..State::default() }),
+            state: Mutex::new(State { scheduled, history, registrants, ..State::default() }),
             cfg: Mutex::new(cfg),
             cfg_path,
             data_dir,
@@ -157,6 +174,8 @@ impl Hub {
             generation: AtomicU64::new(0),
             listening: AtomicBool::new(false),
             sip_port: AtomicU16::new(0),
+            sip_dial: Mutex::new(None),
+            sso,
             sockets: Mutex::new(None),
             this: OnceLock::new(),
         }
@@ -191,7 +210,7 @@ impl Hub {
         let mut st = self.state.lock().unwrap();
         st.next_id += 1;
         let id = st.next_id;
-        st.clients.insert(id, Client { id, name: String::new(), device: String::new(), device_id: String::new(), token: token(), tx, meeting: None, address, connected_at: now_ms(), hello: false });
+        st.clients.insert(id, Client { id, name: String::new(), device: String::new(), device_id: String::new(), token: token(), tx, meeting: None, address, connected_at: now_ms(), hello: false, sso: None });
         id
     }
 
@@ -211,9 +230,137 @@ impl Hub {
         st.clients.values().find(|c| crate::config::same(&c.token, token)).map(|c| (c.id, c.meeting.clone()))
     }
 
+    /// The calendar feed of key `key` (calendar.rs), or None for a key no meeting has.
+    pub fn calendar_feed(&self, key: &str, base: &str) -> Option<String> {
+        if !crate::calendar::valid_key(key) {
+            return None;
+        }
+        let st = self.state.lock().unwrap();
+        let items: Vec<&Scheduled> = st.scheduled.iter().filter(|m| crate::config::same(&m.calendar, key)).collect();
+        if items.is_empty() {
+            return None;
+        }
+        Some(crate::calendar::feed(&items, base, &self.cfg().name, now_ms()))
+    }
+
     pub fn save_scheduled(&self, st: &State) {
         let _ = std::fs::create_dir_all(&self.data_dir);
         let _ = std::fs::write(self.data_dir.join("scheduled.json"), serde_json::to_string_pretty(&st.scheduled).unwrap_or_default());
+    }
+
+    /// Whether a meeting is end-to-end encrypted (chat files are refused there).
+    /// How a call the host placed goes: calling, ringing, answered, busy, declined, noAnswer, failed.
+    pub fn dial_state(&self, by: u64, number: &str, state: &str, reason: &str, key: &str) {
+        let mut st = self.state.lock().unwrap();
+        if !matches!(state, "calling" | "ringing" | "answered") {
+            st.dial_keys.remove(key);
+        }
+        if st.clients.contains_key(&by) {
+            Self::send(&st, by, &json!({ "t": "dial", "number": number, "state": state, "reason": reason }));
+        }
+        drop(st);
+        self.log.info(format!("Call to {number}: {state}{}", if reason.is_empty() { String::new() } else { format!(" ({reason})") }));
+    }
+
+    pub fn meeting_e2ee(&self, code: &str) -> bool {
+        self.state.lock().unwrap().meetings.get(code).is_some_and(|m| m.settings.e2ee)
+    }
+
+    pub fn save_registrants(&self, st: &State) {
+        let _ = std::fs::create_dir_all(&self.data_dir);
+        let _ = std::fs::write(self.data_dir.join("registrants.json"), serde_json::to_string_pretty(&st.registrants).unwrap_or_default());
+    }
+
+    /// The meeting's registration mode and title, live or scheduled ("off" when there is no such meeting).
+    fn registration_of(st: &State, code: &str) -> (String, String) {
+        if let Some(m) = st.meetings.get(code) {
+            return (m.settings.registration.clone(), m.title.clone());
+        }
+        st.scheduled.iter().find(|x| x.code == code).map(|x| (x.settings.registration.clone(), x.title.clone())).unwrap_or_else(|| ("off".into(), String::new()))
+    }
+
+    fn host_key_of(st: &State, code: &str) -> Option<String> {
+        st.meetings.get(code).map(|m| m.host_key.clone()).or_else(|| st.scheduled.iter().find(|x| x.code == code).map(|x| x.host_key.clone()))
+    }
+
+    /// register {code, name, email}: once per email; "auto" approves at once, "manual" waits for the host.
+    fn register(&self, st: &mut State, id: u64, v: &Value) {
+        let Some(code) = normalize_code(&s(v, "code")) else { return Self::error(st, id, "meeting.badCode") };
+        let (mode, title) = Self::registration_of(st, &code);
+        if mode == "off" {
+            return Self::error(st, id, if title.is_empty() { "meeting.notFound" } else { "registration.off" });
+        }
+        let name = clean(&s(v, "name"), 60);
+        let email = clean(&s(v, "email"), 120).to_lowercase();
+        if name.is_empty() || !email.contains('@') || email.starts_with('@') || email.ends_with('@') {
+            return Self::error(st, id, "registration.bad");
+        }
+        let list = st.registrants.entry(code.clone()).or_default();
+        let r = match list.iter_mut().find(|r| r.email == email) {
+            Some(r) => {
+                r.name = name;
+                r.clone()
+            }
+            None => {
+                if list.len() >= 5000 {
+                    return Self::error(st, id, "registration.full");
+                }
+                let r = crate::model::Registrant { token: token(), name, email, status: if mode == "auto" { "approved".into() } else { "pending".into() }, at: now_ms() };
+                list.push(r.clone());
+                r
+            }
+        };
+        st.reg_watch.insert(r.token.clone(), id);
+        self.save_registrants(st);
+        self.log.info(format!("{} registered for {code} ({})", r.name, r.status));
+        Self::send(st, id, &json!({ "t": "registered", "code": code, "title": title, "token": r.token, "status": r.status, "name": r.name }));
+        self.registrants_changed(st, &code);
+    }
+
+    /// The hosts in the live meeting see the list change at once.
+    fn registrants_changed(&self, st: &State, code: &str) {
+        let Some(m) = st.meetings.get(code) else { return };
+        let list = st.registrants.get(code).cloned().unwrap_or_default();
+        for p in m.present().filter(|p| p.role.is_mod()) {
+            Self::send(st, p.id, &json!({ "t": "registrants", "code": code, "list": list }));
+        }
+    }
+
+    /// registrants {code, hostKey?, token?, status?}: the list (and a decision) for the meeting's host
+    /// (by its host key) or for a host or co-host in the live meeting.
+    fn registrants(&self, st: &mut State, id: u64, v: &Value) {
+        let Some(code) = normalize_code(&s(v, "code")) else { return Self::error(st, id, "meeting.badCode") };
+        let key = s(v, "hostKey");
+        let by_key = !key.is_empty() && Self::host_key_of(st, &code).is_some_and(|k| crate::config::same(&k, &key));
+        let in_meeting_mod = st.clients[&id].meeting.as_deref() == Some(code.as_str()) && st.meetings.get(&code).and_then(|m| m.people.get(&id)).is_some_and(|p| p.role.is_mod());
+        if !by_key && !in_meeting_mod {
+            return Self::error(st, id, "host.only");
+        }
+        let token = s(v, "token");
+        let status = s(v, "status");
+        if !token.is_empty() && ["approved", "denied", "pending"].contains(&status.as_str()) {
+            let mut told = None;
+            if let Some(r) = st.registrants.get_mut(&code).and_then(|l| l.iter_mut().find(|r| r.token == token)) {
+                r.status = status.clone();
+                told = Some(r.clone());
+            }
+            if let Some(r) = told {
+                self.save_registrants(st);
+                self.log.info(format!("Registration of {} for {code}: {}", r.name, r.status));
+                let (_, title) = Self::registration_of(st, &code);
+                if let Some(&who) = st.reg_watch.get(&r.token) {
+                    if st.clients.contains_key(&who) {
+                        Self::send(st, who, &json!({ "t": "registered", "code": code, "title": title, "token": r.token, "status": r.status, "name": r.name }));
+                    }
+                }
+                self.registrants_changed(st, &code);
+            }
+        } else if b(v, "removeAll") {
+            st.registrants.remove(&code);
+            self.save_registrants(st);
+        }
+        let list = st.registrants.get(&code).cloned().unwrap_or_default();
+        Self::send(st, id, &json!({ "t": "registrants", "code": code, "list": list }));
     }
 
     pub fn save_history(&self, st: &State) {
@@ -286,8 +433,44 @@ impl Hub {
             return Self::error(&st, id, "hello.first");
         }
         match kind.as_str() {
+            "ssoPoll" => {
+                // The sign-in this app opened in a browser: done yet?
+                match self.sso.poll(&s(&v, "state")) {
+                    None => Self::send(&st, id, &json!({ "t": "sso", "state": s(&v, "state"), "done": false })),
+                    Some(Err(e)) => Self::send(&st, id, &json!({ "t": "sso", "state": s(&v, "state"), "done": true, "error": e })),
+                    Some(Ok((token, who))) => {
+                        let c = st.clients.get_mut(&id).unwrap();
+                        c.name = who.name.clone();
+                        c.sso = Some(who.clone());
+                        self.log.info(format!("{} signed in ({})", who.name, who.email));
+                        Self::send(&st, id, &json!({ "t": "sso", "state": s(&v, "state"), "done": true, "token": token, "name": who.name, "email": who.email, "view": Self::sso_view(&cfg, Some(&who)) }));
+                    }
+                }
+            }
+            "ssoSignOut" => {
+                self.sso.sign_out(&s(&v, "token"));
+                st.clients.get_mut(&id).unwrap().sso = None;
+                Self::send(&st, id, &json!({ "t": "sso", "done": true, "signedOut": true, "view": Self::sso_view(&cfg, None) }));
+            }
+            "create" | "schedule" if Self::sso_needed(&cfg, &st.clients[&id], "create") => Self::error(&st, id, "sso.required"),
+            "join" if Self::sso_needed(&cfg, &st.clients[&id], "join") => Self::error(&st, id, "sso.required"),
             "create" => self.create(&mut st, &cfg, id, &v),
             "schedule" => self.schedule(&mut st, &cfg, id, &v),
+            "register" => self.register(&mut st, id, &v),
+            "registrants" => self.registrants(&mut st, id, &v),
+            "registration" => {
+                // Asking again how one's registration stands (the personal link opened later).
+                let code = normalize_code(&s(&v, "code")).unwrap_or_default();
+                let tok = s(&v, "token");
+                let (_, title) = Self::registration_of(&st, &code);
+                match st.registrants.get(&code).and_then(|l| l.iter().find(|r| r.token == tok)).cloned() {
+                    Some(r) => {
+                        st.reg_watch.insert(r.token.clone(), id);
+                        Self::send(&st, id, &json!({ "t": "registered", "code": code, "title": title, "token": r.token, "status": r.status, "name": r.name }));
+                    }
+                    None => Self::error(&st, id, "registration.unknown"),
+                }
+            }
             "unschedule" => {
                 let code = s(&v, "code");
                 let key = s(&v, "hostKey");
@@ -337,6 +520,19 @@ impl Hub {
         }
     }
 
+    /// What a client learns about single sign-on: the policy and who it is signed in as.
+    fn sso_view(cfg: &Config, who: Option<&crate::sso::Identity>) -> Value {
+        if !crate::sso::configured(cfg) {
+            return json!({ "policy": "off" });
+        }
+        json!({ "policy": cfg.sso_policy, "signedIn": who.is_some(), "name": who.map(|w| w.name.clone()), "email": who.map(|w| w.email.clone()) })
+    }
+
+    /// Whether this connection must sign in first for `what` ("create" or "join").
+    fn sso_needed(cfg: &Config, c: &Client, what: &str) -> bool {
+        crate::sso::configured(cfg) && c.sso.is_none() && c.device != "phone" && (cfg.sso_policy == "required" || (what == "create" && cfg.sso_policy == "create"))
+    }
+
     fn hello(&self, st: &mut State, cfg: &Config, id: u64, v: &Value) {
         let name = clean(&s(v, "name"), 60);
         let c = st.clients.get_mut(&id).unwrap();
@@ -347,6 +543,12 @@ impl Hub {
             _ => "app".into(),
         };
         c.device_id = clean(&s(v, "deviceId"), 80);
+        if crate::sso::configured(cfg) {
+            if let Some(who) = self.sso.session(&s(v, "ssoToken")) {
+                c.name = who.name.clone();
+                c.sso = Some(who);
+            }
+        }
         let first = !c.hello;
         c.hello = true;
         let (cname, caddr, ctoken) = (c.name.clone(), c.address.clone(), c.token.clone());
@@ -359,6 +561,9 @@ impl Hub {
             "maxFileMb": cfg.max_file_mb, "maxParticipants": cfg.max_participants,
             "ai": crate::ai::configured(cfg), "cloud": true,
             "sip": { "port": self.sip_port.load(Ordering::Relaxed), "number": cfg.sip_number },
+            // Where others reach this server (an invitation link must not say "localhost").
+            "addresses": crate::admin::addresses(),
+            "sso": Self::sso_view(cfg, st.clients[&id].sso.as_ref()),
         }));
     }
 
@@ -408,6 +613,7 @@ impl Hub {
             settings: Settings::from_value(v.get("settings")),
             created_at: now_ms(),
             owner: st.clients[&id].name.clone(),
+            calendar: { let k = s(v, "calendar"); if crate::calendar::valid_key(&k) { k } else { existing.map(|i| st.scheduled[i].calendar.clone()).unwrap_or_default() } },
         };
         let reply = json!({ "t": "scheduled", "code": code, "hostKey": item.host_key, "title": item.title, "start": item.start, "minutes": item.minutes, "repeat": item.repeat });
         match existing {
@@ -438,11 +644,30 @@ impl Hub {
         let (cname, cdevice, cdevice_id, caddr) = (client.name.clone(), client.device.clone(), client.device_id.clone(), client.address.clone());
         let m = st.meetings.get(&code).unwrap();
         let is_host = crate::config::same(&s(v, "hostKey"), &m.host_key) && !s(v, "hostKey").is_empty();
-        if !is_host && !m.passcode_ok(&s(v, "passcode")) {
+        // A phone the host called: no passcode, no lock, no waiting room (the host asked for them).
+        let dial_key = s(v, "dialKey");
+        let invited = cdevice == "phone" && !dial_key.is_empty() && st.dial_keys.get(&dial_key).is_some_and(|(c, _)| *c == code);
+        if !is_host && !invited && !m.passcode_ok(&s(v, "passcode")) {
             return Self::error(st, id, if s(v, "passcode").is_empty() { "meeting.passcodeNeeded" } else { "meeting.wrongPasscode" });
         }
-        if !is_host && m.locked {
+        if !is_host && !invited && m.locked {
             return Self::error(st, id, "meeting.locked");
+        }
+        // A phone line goes through the server's bridge: not in an end-to-end encrypted meeting.
+        if m.settings.e2ee && cdevice == "phone" {
+            return Self::error(st, id, "meeting.e2ee");
+        }
+        // Registration: only people the host approved come in (by their own key); their registered name is used.
+        let mut reg_name = String::new();
+        if !is_host && m.settings.registration != "off" && cdevice != "phone" {
+            let tok = s(v, "regToken");
+            let found = st.registrants.get(&code).and_then(|l| l.iter().find(|r| !tok.is_empty() && r.token == tok)).cloned();
+            match found {
+                Some(r) if r.status == "approved" => reg_name = r.name,
+                Some(r) if r.status == "pending" => return Self::error(st, id, "registration.pending"),
+                Some(_) => return Self::error(st, id, "registration.denied"),
+                None => return Self::error(st, id, "registration.required"),
+            }
         }
         if !is_host && !cdevice_id.is_empty() && m.banned.contains(&cdevice_id) {
             return Self::error(st, id, "meeting.removed");
@@ -452,7 +677,9 @@ impl Hub {
         }
         let host_here = m.host().is_some();
         let viewer = b(v, "viewer");
-        let name = { let n = clean(&s(v, "name"), 60); if n.is_empty() { cname } else { n } };
+        // Signed in with single sign-on: the name the organization knows.
+        let sso_name = st.clients[&id].sso.as_ref().map(|w| w.name.clone()).unwrap_or_default();
+        let name = if !reg_name.is_empty() { reg_name } else if !sso_name.is_empty() { sso_name } else { let n = clean(&s(v, "name"), 60); if n.is_empty() { cname } else { n } };
         let role = if is_host {
             if host_here { Role::Cohost } else { Role::Host }
         } else if viewer {
@@ -460,7 +687,7 @@ impl Hub {
         } else {
             Role::Participant
         };
-        let waiting = !role.is_mod() && (m.settings.waiting_room || (!host_here && !m.settings.join_before_host && m.scheduled));
+        let waiting = !role.is_mod() && !invited && (m.settings.waiting_room || (!host_here && !m.settings.join_before_host && m.scheduled));
         let settings = m.settings.clone();
         let now = now_ms();
         let phone = cdevice == "phone";
@@ -483,10 +710,14 @@ impl Hub {
             joined_at: now,
             may_record: false,
             status: String::new(),
+            interp_lang: String::new(),
             unmute_ok: false,
             device_id: cdevice_id,
             address: caddr,
         };
+        if invited {
+            st.dial_keys.remove(&dial_key);
+        }
         let m = st.meetings.get_mut(&code).unwrap();
         if m.started_at == 0 {
             m.started_at = now;
@@ -653,6 +884,10 @@ impl Hub {
         if me.waiting {
             return Self::error(st, id, "meeting.waiting");
         }
+        // An end-to-end encrypted meeting: nothing the server would have to read.
+        if st.meetings[&code].settings.e2ee && matches!(kind, "caption" | "poll" | "qa" | "wb" | "notes" | "media" | "phoneAudio" | "summary") {
+            return Self::error(st, id, "e2ee.off");
+        }
         match kind {
             "signal" => {
                 let to = n(v, "to");
@@ -781,6 +1016,7 @@ impl Hub {
         let m = st.meetings.get_mut(code).unwrap();
         let settings = m.settings.clone();
         let sharing_others: Vec<u64> = m.present().filter(|p| p.screen && p.id != id).map(|p| p.id).collect();
+        let my_pair = m.interp.interpreters.get(&id).cloned();
         let p = m.people.get_mut(&id).unwrap();
         let mut refused = None;
         let mut stop_others = Vec::new();
@@ -825,6 +1061,14 @@ impl Hub {
         if let Some(x) = v.get("translate").and_then(|x| x.as_str()) {
             let x = crate::ai::lang_of(x);
             p.translate = if crate::ai::LANGS.iter().any(|(c, _)| *c == x) { x } else { String::new() };
+        }
+        // An interpreter changes which of their two channels they speak into.
+        if let Some(x) = v.get("interpLang").and_then(|x| x.as_str()) {
+            if let Some((a, b)) = &my_pair {
+                if x == a || x == b {
+                    p.interp_lang = x.to_string();
+                }
+            }
         }
         if let Some(x) = v.get("hand").and_then(|x| x.as_bool()) {
             p.hand_at = if x { if p.hand_at == 0 { now_ms() } else { p.hand_at } } else { 0 };
@@ -872,7 +1116,9 @@ impl Hub {
         let m = st.meetings.get_mut(code).unwrap();
         // "hosts" (or u64::MAX) writes to the hosts and co-hosts only.
         let mut to = if s(v, "to") == "hosts" { u64::MAX } else { n(v, "to") };
-        let text = clean(&s(v, "text"), 4000);
+        // An encrypted message (e2ee:<base64>) is longer than the 4000 characters it holds.
+        let raw = s(v, "text");
+        let text = clean(&raw, if raw.starts_with("e2ee:") { 24000 } else { 4000 });
         let file = v.get("file").filter(|f| f.is_object()).cloned();
         if text.is_empty() && file.is_none() {
             return;
@@ -1037,6 +1283,10 @@ impl Hub {
             "set" => {
                 let key = s(v, "key");
                 let value = v.get("value").cloned().unwrap_or(Value::Null);
+                // Encryption is the meeting's from its start: never switched during it.
+                if key == "e2ee" {
+                    return Self::error(st, id, "e2ee.fixed");
+                }
                 if !st.meetings.get_mut(code).unwrap().settings.set(&key, &value) {
                     return Self::error(st, id, "setting.bad");
                 }
@@ -1048,6 +1298,57 @@ impl Hub {
                     st.meetings.get_mut(code).unwrap().title = title;
                     Self::meeting_changed(st, code);
                 }
+            }
+            "dialOut" => {
+                // Call a phone into the meeting (the SIP thread places the call).
+                let number = clean(&s(v, "number"), 120);
+                let name = { let n = clean(&s(v, "name"), 60); if n.is_empty() { number.clone() } else { n } };
+                if st.meetings[code].settings.e2ee {
+                    return Self::error(st, id, "meeting.e2ee");
+                }
+                if self.sip_port.load(Ordering::Relaxed) == 0 {
+                    return Self::error(st, id, "dial.off");
+                }
+                let trunk = self.cfg().sip_trunk;
+                if crate::sip::dial_target(&number, &trunk).is_none() {
+                    return Self::error(st, id, if trunk.is_empty() && !number.contains('@') { "dial.noTrunk" } else { "dial.badNumber" });
+                }
+                let Some(tx) = self.sip_dial.lock().unwrap().clone() else { return Self::error(st, id, "dial.off") };
+                let key = token();
+                st.dial_keys.insert(key.clone(), (code.to_string(), name.clone()));
+                self.log.info(format!("Calling {number} into {code}"));
+                if tx.send(crate::sip::Dial { number: number.clone(), name, code: code.to_string(), key, by: id }).is_err() {
+                    return Self::error(st, id, "dial.off");
+                }
+                Self::send(st, id, &json!({ "t": "dial", "number": number, "state": "calling" }));
+            }
+            "interpretation" => {
+                let mut next = crate::model::Interpretation::from_value(v);
+                let m = st.meetings.get_mut(code).unwrap();
+                next.interpreters.retain(|pid, _| m.people.contains_key(pid));
+                // Interpreters speak into their first language until they choose; the others stop interpreting.
+                let ids: Vec<u64> = m.people.keys().copied().collect();
+                let mut changed = Vec::new();
+                for pid in ids {
+                    let want = match next.interpreters.get(&pid) {
+                        Some((a, b)) if next.on => {
+                            let cur = &m.people[&pid].interp_lang;
+                            if cur == a || cur == b { cur.clone() } else { a.clone() }
+                        }
+                        _ => String::new(),
+                    };
+                    let p = m.people.get_mut(&pid).unwrap();
+                    if p.interp_lang != want {
+                        p.interp_lang = want;
+                        changed.push(pid);
+                    }
+                }
+                m.interp = next;
+                self.log.info(format!("{} set interpretation in {code}: {} languages, {} interpreters", me.name, m.interp.languages.len(), m.interp.interpreters.len()));
+                for pid in changed {
+                    Self::person_changed(st, code, pid);
+                }
+                Self::meeting_changed(st, code);
             }
             "spotlight" => {
                 let m = st.meetings.get_mut(code).unwrap();
@@ -2023,6 +2324,82 @@ mod tests {
     }
 
     #[test]
+    fn registration_lets_in_only_the_approved() {
+        let mut t = T::new();
+        let h = t.client("Host");
+        t.send(h, json!({ "t": "schedule", "title": "Webinar", "start": 1, "minutes": 60, "settings": { "registration": "manual" } }));
+        let s = t.last(h, "scheduled");
+        let (code, key) = (s["code"].as_str().unwrap().to_string(), s["hostKey"].as_str().unwrap().to_string());
+        let g = t.client("Guest");
+        // Without registering, or with a bad email: refused.
+        t.send(g, json!({ "t": "join", "code": code }));
+        assert_eq!(t.last(g, "error")["code"], "registration.required");
+        t.send(g, json!({ "t": "register", "code": code, "name": "Gil", "email": "nope" }));
+        assert_eq!(t.last(g, "error")["code"], "registration.bad");
+        t.send(g, json!({ "t": "register", "code": code, "name": "Gil Dong", "email": "Gil@Example.org" }));
+        let r = t.last(g, "registered");
+        assert_eq!(r["status"], "pending");
+        assert_eq!(r["title"], "Webinar");
+        let tok = r["token"].as_str().unwrap().to_string();
+        // The same email again: the same registration.
+        t.send(g, json!({ "t": "register", "code": code, "name": "Gil Dong", "email": "gil@example.org" }));
+        assert_eq!(t.last(g, "registered")["token"], tok.as_str());
+        t.send(g, json!({ "t": "join", "code": code, "regToken": tok }));
+        assert_eq!(t.last(g, "error")["code"], "registration.pending");
+        // Only the host (by the host key) sees and decides; the guest is told at once.
+        t.send(g, json!({ "t": "registrants", "code": code }));
+        assert_eq!(t.last(g, "error")["code"], "host.only");
+        t.send(h, json!({ "t": "registrants", "code": code, "hostKey": key }));
+        let list = t.last(h, "registrants")["list"].clone();
+        assert_eq!(list.as_array().unwrap().len(), 1);
+        assert_eq!(list[0]["email"], "gil@example.org");
+        t.send(h, json!({ "t": "registrants", "code": code, "hostKey": key, "token": tok, "status": "approved" }));
+        assert_eq!(t.last(g, "registered")["status"], "approved");
+        t.send(h, json!({ "t": "join", "code": code, "hostKey": key }));
+        t.send(g, json!({ "t": "join", "code": code, "regToken": tok, "name": "Someone else" }));
+        assert_eq!(t.last(g, "joined")["self"]["name"], "Gil Dong", "the registered name");
+        // Kept on disk.
+        assert!(std::fs::read_to_string(t.hub.data_dir.join("registrants.json")).unwrap().contains("gil@example.org"));
+        // A denied registration is refused.
+        let o = t.client("Other");
+        t.send(o, json!({ "t": "register", "code": code, "name": "Oh", "email": "oh@example.org" }));
+        let otok = t.last(o, "registered")["token"].as_str().unwrap().to_string();
+        t.send(h, json!({ "t": "registrants", "code": code, "token": otok, "status": "denied" }));
+        t.send(o, json!({ "t": "join", "code": code, "regToken": otok }));
+        assert_eq!(t.last(o, "error")["code"], "registration.denied");
+    }
+
+    #[test]
+    fn end_to_end_encrypted_meetings_refuse_what_the_server_would_read() {
+        let mut t = T::new();
+        let h = t.client("Host");
+        t.send(h, json!({ "t": "create", "title": "Secret", "settings": { "e2ee": true } }));
+        let code = t.last(h, "joined")["meeting"]["code"].as_str().unwrap().to_string();
+        assert!(t.hub.state.lock().unwrap().meetings[&code].settings.e2ee);
+        for (kind, extra) in [("caption", json!({ "text": "hi" })), ("poll", json!({ "action": "create" })), ("qa", json!({ "action": "ask", "text": "?" })), ("wb", json!({ "op": {} })), ("notes", json!({ "text": "x" })), ("media", json!({ "action": "start", "record": true })), ("summary", json!({}))] {
+            let mut m = extra.clone();
+            m["t"] = json!(kind);
+            t.send(h, m);
+            assert_eq!(t.last(h, "error")["code"], "e2ee.off", "{kind}");
+        }
+        // Never switched off during the meeting.
+        t.send(h, json!({ "t": "host", "action": "set", "key": "e2ee", "value": false }));
+        assert_eq!(t.last(h, "error")["code"], "e2ee.fixed");
+        // Chat goes through as it came (the server cannot read it).
+        let p = t.client("Pat");
+        t.send(p, json!({ "t": "join", "code": code }));
+        t.take(p);
+        let sealed = format!("e2ee:{}", "A".repeat(6000));
+        t.send(p, json!({ "t": "chat", "to": 0, "text": sealed }));
+        assert_eq!(t.last(h, "chat")["text"].as_str().map(str::len), Some(sealed.len()));
+        // A phone line is turned away.
+        let phone = t.client("Phone");
+        t.hub.state.lock().unwrap().clients.get_mut(&phone).unwrap().device = "phone".into();
+        t.send(phone, json!({ "t": "join", "code": code }));
+        assert_eq!(t.last(phone, "error")["code"], "meeting.e2ee");
+    }
+
+    #[test]
     fn a_caller_joins_through_the_bridge() {
         let mut t = T::new();
         let (h, p, code) = t.pair();
@@ -2115,5 +2492,34 @@ mod tests {
         assert_eq!(t.last(h, "participant")["p"]["translate"], "en");
         t.send(p, json!({ "t": "state", "translate": "xx" }));
         assert_eq!(t.last(h, "participant")["p"]["translate"], "");
+    }
+
+    #[test]
+    fn interpretation_channels_and_interpreters() {
+        let mut t = T::new();
+        let (h, p, _) = t.pair();
+        // A participant cannot set it up; unknown languages and a pair outside the channels are left out.
+        t.send(p, json!({ "t": "host", "action": "interpretation", "on": true, "languages": ["ko", "en"] }));
+        assert_eq!(t.last(p, "error")["code"], "host.only");
+        t.send(h, json!({ "t": "host", "action": "interpretation", "on": true, "languages": ["ko", "en", "xx", "ko"],
+            "interpreters": [{ "id": p, "a": "ko", "b": "en" }, { "id": h, "a": "ko", "b": "ja" }, { "id": 999, "a": "ko", "b": "en" }] }));
+        let m = t.last(p, "meeting")["m"]["interpretation"].clone();
+        assert_eq!(m["on"], true);
+        assert_eq!(m["languages"], json!(["ko", "en"]));
+        assert_eq!(m["interpreters"], json!([{ "id": p, "a": "ko", "b": "en" }]));
+        // The interpreter starts in the first language and switches to the other; not to a third.
+        assert_eq!(t.hub.state.lock().unwrap().meetings.values().next().unwrap().people[&p].interp_lang, "ko");
+        t.send(p, json!({ "t": "state", "interpLang": "en" }));
+        assert_eq!(t.last(h, "participant")["p"]["interpLang"], "en");
+        t.send(p, json!({ "t": "state", "interpLang": "ja" }));
+        assert_eq!(t.hub.state.lock().unwrap().meetings.values().next().unwrap().people[&p].interp_lang, "en");
+        // Someone not interpreting cannot claim a channel.
+        t.send(h, json!({ "t": "state", "interpLang": "ko" }));
+        assert_eq!(t.hub.state.lock().unwrap().meetings.values().next().unwrap().people[&h].interp_lang, "");
+        // Turned off: nobody interprets any more.
+        t.send(h, json!({ "t": "host", "action": "interpretation", "on": false, "languages": ["ko", "en"], "interpreters": [{ "id": p, "a": "ko", "b": "en" }] }));
+        let got = t.take(h);
+        assert_eq!(got.iter().rev().find(|m| m["t"] == "participant").unwrap()["p"]["interpLang"], "");
+        assert_eq!(got.iter().rev().find(|m| m["t"] == "meeting").unwrap()["m"]["interpretation"]["on"], false);
     }
 }

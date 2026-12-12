@@ -24,7 +24,7 @@ function savedTable(data) {
 
 const TAB_COLOR_RE = /^#[0-9a-f]{6}$/i;
 
-const BOOK_KEYS = ['model', 'macros', 'queries', 'protect', 'changes', 'track', 'shared', 'views'];
+const BOOK_KEYS = ['model', 'macros', 'queries', 'protect', 'changes', 'track', 'shared', 'views', 'map3d'];
 /** Workbook parts cleaned up: known keys only (plain JSON); null when there is nothing. */
 export function cleanBook(raw) {
   if (!raw || typeof raw !== 'object') return null;
@@ -178,6 +178,40 @@ export class ChartDoc {
   allPages() {
     const meta = (p) => ({ ...(p.color ? { color: p.color } : {}), ...(p.hidden ? { hidden: true } : {}) });
     return this.pages.map((p, i) => (i === this.activePage ? { name: p.name, table: this.table, chart: this.chart, sheet: this.sheet, ...meta(p) } : { name: p.name, table: p.table, chart: p.chart, sheet: p.sheet ?? null, ...meta(p) }));
+  }
+
+  /**
+   * Every sheet at once, as a macro left them (one undo step on the shown sheet): `list` = [{ name, from, table, sheet,
+   * color?, hidden? }] in their new order, `from` the index the sheet had (null: a new sheet, which gets a column
+   * chart); a sheet not in the list is gone. `active`: the sheet shown after.
+   */
+  setPages(list, active = 0) {
+    if (!Array.isArray(list) || !list.length) return false;
+    this.remember();
+    this.stashPage();
+    const old = this.pages;
+    this.pages = list.map((p) => {
+      const base = p.from != null && old[p.from] ? { ...old[p.from] } : { undoStack: [], redoStack: [], selection: { row: 0, col: 0, series: null }, chart: { type: 'column', title: p.name } };
+      delete base.color; delete base.hidden;
+      const table = p.table ?? base.table ?? createTable(['Category', 'Value'], []);
+      return { ...base, name: cleanSheetName(p.name) || DEFAULT_SHEET, table, chart: normalizeChart(base.chart, table), sheet: p.sheet !== undefined ? normalizeSheet(p.sheet) : base.sheet ?? null, ...(TAB_COLOR_RE.test(p.color ?? '') ? { color: p.color } : {}), ...(p.hidden ? { hidden: true } : {}) };
+    });
+    let i = Math.max(0, Math.min(this.pages.length - 1, Number(active) || 0));
+    if (this.pages[i].hidden) i = Math.max(0, this.pages.findIndex((p) => !p.hidden));
+    if (this.pages[i].hidden) delete this.pages[i].hidden;
+    const page = this.pages[i];
+    this.activePage = i;
+    this.table = page.table;
+    this.chart = page.chart;
+    this.sheet = page.sheet ?? null;
+    // The shown sheet keeps its history (the step just remembered is in the one of the sheet that was shown).
+    this.undoStack = page.undoStack ?? [];
+    this.redoStack = [];
+    this.selection = page.selection ?? { row: 0, col: 0, series: null };
+    this.pages[i] = { name: page.name, ...(page.color ? { color: page.color } : {}) };
+    this.lastMerge = null;
+    this.dirty = true;
+    return true;
   }
 
   /** The tab bar's view of the sheets: { names, active, colors, hidden }. */

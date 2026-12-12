@@ -1335,6 +1335,8 @@ let activeBook = null;
  * names; formula cells already calculated) or null. Set by the window that calculates (main window, data window).
  */
 export function setWorkbook(fn, info) { activeBook = typeof fn === 'function' ? fn : null; if (info !== undefined) activeInfo = typeof info === 'function' ? info : null; }
+/** The reader `setWorkbook` set (a macro run puts its own in place for a while and then this one back). */
+export const currentWorkbook = () => activeBook;
 let activeInfo = null;
 /** Facts about the file for SHEET / SHEETS / CUBE…: `fn()` → { names: [sheet names], current, language, model }. */
 export function setWorkbookInfo(fn) { activeInfo = typeof fn === 'function' ? fn : null; }

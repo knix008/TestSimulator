@@ -1,6 +1,6 @@
-# MyNetMeeting User's Guide
+# MyNetMeetingClient User's Guide
 
-MyNetMeeting connects to a meeting server (MyMeetServer) and lets several people meet with video and sound. The desktop app and a web browser show the same screens. Video and sound travel between the participants encrypted end to end (DTLS-SRTP); the server only passes the signals on.
+MyNetMeetingClient connects to a meeting server (MyNetMeetingServer) and lets several people meet with video and sound. The desktop app and a web browser show the same screens. Video and sound travel between the participants encrypted end to end (DTLS-SRTP); the server only passes the signals on.
 
 ![Start screen](images/en/start.png)
 
@@ -29,13 +29,15 @@ Press **New meeting** (Ctrl+N), give a title and, if you like, a passcode. Setti
 
 ![New meeting](images/en/new-meeting.png)
 
-The meeting gets a code (like `123-4567-890`). **Invite** (Ctrl+I) copies the link or an invitation text, and the desktop app saves a calendar file (.ics).
+The meeting gets a code (like `123-4567-890`) and the **Invite** window opens at once: copy the link, the code or the whole invitation and send it. The link (`https://server:47800/#123-4567-890?pwd=passcode`) carries the passcode, so opening it is all a guest does. Connected to a server on your own computer, the link names this computer's network address that others reach, not localhost. Later, **Invite** (Ctrl+I) or **Copy link** copies it again, and the desktop app saves a calendar file (.ics).
+
+A new meeting **starts with the waiting room on**: people who come by the link wait there, and the host is asked at once with **Admit · Deny · See who is waiting**. Change these defaults in **Preferences → Meeting**: "New meetings start with the waiting room on" and "Show the invitation after creating a meeting".
 
 ![Invite](images/en/invite.png)
 
 ## Joining a meeting
 
-In **Join** (Ctrl+O), paste the meeting code or the invitation link. With a code typed in, the meeting's title and whether it is running show at once. Before you go in, the camera preview lets you turn the microphone and the camera on or off.
+In **Join** (Ctrl+O), paste the meeting code, the invitation link or the whole invitation you received: the server, the code and the passcode are filled in. Opening the invitation link in a browser opens the same join window, filled in. With a code typed in, the meeting's title and whether it is running show at once. Before you go in, the camera preview lets you turn the microphone and the camera on or off.
 
 ![Join](images/en/join.png)
 
@@ -165,6 +167,10 @@ When SIP is on at the server (UDP 5060 by default), people join from a SIP phone
 
 A caller shows in the people list with a phone mark; the host mutes or removes callers like anyone else. On the phone, `*6` mutes and unmutes and `*9` raises and lowers the hand. One window of the meeting (a host's first) is the **phone bridge**: it plays the callers into the meeting and sends the meeting to the callers.
 
+### Calling a phone
+
+A host calls someone from **Host → Call a phone** with a phone number or a SIP address (`name@host`). Phone numbers go out through the **SIP trunk** in the server settings; SIP addresses are called directly. The status bar tells whether it rings, was answered, is busy or got no answer. Whoever answers comes straight in, without passcode or waiting room.
+
 ## Remote control
 
 Ask the one sharing a screen for **remote control**; when they allow it, you work their screen with your mouse and keyboard. They can take it back at any time. The one controlled must use the desktop app.
@@ -182,13 +188,40 @@ From a person's menu (…) in the people list:
 
 The **Host** menu has lock meeting, waiting room, mute all, lower all hands, new poll, breakout rooms and **Save attendance** (who came, when they joined and left, as CSV).
 
-The **Security** window changes permissions during the meeting: lock, waiting room, unmute and start video by themselves, rename, reactions, ask to record, screen sharing (everyone or hosts, several at once), annotation, whiteboard, chat, private chat, files, shared notes, Q&A, anonymous questions, captions.
+The **Security** window changes permissions during the meeting: lock, waiting room, unmute and start video by themselves, rename, reactions, ask to record, screen sharing (everyone or hosts, several at once), annotation, whiteboard, chat, private chat, files, shared notes, Q&A, anonymous questions, captions, **focus mode**, **watermark**.
+
+- **Focus mode**: participants see only the hosts' and co-hosts' video and their own (and whoever is spotlighted); other participants' tiles show their names only. A participant's shared screen reaches the hosts only. Hosts see everyone as usual.
+- **Watermark**: each viewer's own name is drawn faintly across a shared screen, so a picture taken of it names who took it.
 
 ![Security](images/en/security.png)
+
+### Simultaneous interpretation
+
+In **Host → Interpretation** the host picks the languages (Korean, English, Japanese, Chinese, Spanish, French, German) and the interpreters (a participant and their two languages). Participants pick the channel to listen to with the **Interpretation** button on the control bar: that channel's interpreter is loud, the original sound quiet (or off). Interpreters switch the language they speak into with the same button.
+
+### Immersive view
+
+**Host → Immersive view** puts everyone in one drawn room (classroom, lounge, boardroom, auditorium, café): each person's video sits in a seat of the same picture, up to 25 a page; a shared screen or the whiteboard still goes large. Turn it off in the same menu and everyone gets their own layout back.
+
+### End-to-end encryption
+
+Turn on **End-to-end encryption** in the new meeting or schedule popup and the meeting key is shared only between the participants, over their direct connections. The server cannot read the chat (it passes on sealed text), and what has to go through the server is off: cloud recording, live streaming, captions, polls, Q&A, whiteboard, shared notes, files, meeting summary and joining by phone. Click **E2EE** on the meeting bar for the **security code** (eight groups of five digits): when everyone sees the same digits, nobody listens in between. It cannot be switched on or off once the meeting is made.
 
 ## Scheduled meetings
 
 **Schedule** (Ctrl+Shift+S) sets the date, time, length and repeat (daily, weekly, monthly, always open). Scheduled meetings show on the Schedule page and the start screen. The one who scheduled it comes in with the host key and is the host.
+
+### Calendar sync
+
+**Calendar sync** on the Schedule page shows the feed address (`…/calendar/<key>.ics`) of the meetings scheduled in this app. Add it to a calendar program as an internet calendar subscription: the meetings (repeats included) show in the calendar and follow every change. Anyone with the address sees the titles, times and links, so keep it to yourself. Passcodes are never in it.
+
+### Meetings that ask people to register
+
+When scheduling, set **Registration** to **Approve automatically** or **Host approves**: the invitation then carries a registration link instead of the meeting link. People register with a name and an email and, once approved, get a join link of their own. The host approves or declines in **Host → Registrants** (before the meeting, from the Schedule page). Nobody gets in without an approved registration, and people show under the name they registered.
+
+## Signing in with your organization (SSO)
+
+When the server uses the organization's sign-in (OpenID Connect), **Meeting → Sign in with your organization** is on. It opens the organization's sign-in page in the browser; when you are done, the app notices by itself. Signed in, you show in meetings under the name the organization gives. Depending on the server's settings, signing in is needed to start or schedule meetings, or to join any meeting; when it is, the app offers it. A sign-in lasts 30 days; sign out from the same menu.
 
 ## Preferences
 
@@ -196,7 +229,7 @@ The **Security** window changes permissions during the meeting: lock, waiting ro
 
 - **General**: language, name, font size, status bar clock, confirm leaving, close to tray
 - **Audio**: microphone and speaker with tests, noise suppression (off, low, high), echo cancellation, automatic gain, microphone volume, push to talk
-- **Video**: camera, quality (360p, 720p, 1080p), mirror, light adjustment, touch up my appearance, video filters, background blur, dim or picture
+- **Video**: camera, quality (360p, 720p, 1080p), mirror, light adjustment, touch up my appearance, video filters, background blur, dim or picture, **avatar** (cat, bear, fox, panda, robot, bunny: a drawn character goes out instead of the camera; its head follows where your face is in the camera and its mouth moves as you speak; the camera picture never leaves the computer)
 - **Meeting**: microphone and camera on joining, layout, people per page, hide self view and people without video, captions and their language, caption translation, Enter sends, screen sharing quality and sound, notification sounds
 - **Appearance, Start screen, Effects**: themes, the start screen's cards, window effects
 

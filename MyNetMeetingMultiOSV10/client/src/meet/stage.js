@@ -6,6 +6,7 @@
 // sizes them and changes their marks. The sound of the others plays through <audio> elements of its
 // own, so a person off the page is still heard.
 import { t } from '../i18n.js';
+import { MAX_SEATS, sceneUrl, seats } from './scenes.js';
 import { icon } from '../icons.js';
 import { escapeHtml as h } from '../ui/dom.js';
 import { Annotation } from './whiteboard.js';
@@ -155,8 +156,14 @@ export class Stage {
     const people = ctx.people();
     const speaking = ctx.speaking;
     const list = [];
+    // Focus mode: a participant sees the hosts' video only; a participant's shared screen reaches the hosts only.
+    const myRole = people.find((p) => p.id === me)?.role;
+    const iMod = myRole === 'host' || myRole === 'cohost';
+    const isMod = (p) => p.role === 'host' || p.role === 'cohost';
+    const focus = Boolean(meeting.settings?.focusMode) && !iMod;
+    this.focusHidden = (p) => focus && p.id !== me && !isMod(p) && !(meeting.spotlight ?? []).includes(p.id);
     for (const p of people) {
-      if (p.screen) list.push({ key: `${p.id}:screen`, person: p, kind: 'screen' });
+      if (p.screen && !(focus && !isMod(p) && p.id !== me)) list.push({ key: `${p.id}:screen`, person: p, kind: 'screen' });
     }
     for (const p of people) {
       if (p.role === 'viewer' && p.id !== me) continue;
@@ -185,6 +192,10 @@ export class Stage {
     let layout = view.layout;
     if (layout === 'auto') layout = board || mains.length ? 'sidebar' : 'gallery';
     if (layout === 'gallery' && (board || mains.length)) layout = 'sidebar';
+    // The immersive view the host turned on: everyone in one room (a shared screen or the board still goes large).
+    const scene = meeting.settings?.immersive;
+    if (scene && scene !== 'off' && !board && !mains.length) layout = 'immersive';
+    this.root.dataset.scene = layout === 'immersive' ? scene : '';
     if (!mains.length && !board && layout !== 'gallery') {
       const active = [...speaking].map((id) => `${id}:cam`).find((k) => keys.has(k) && !k.startsWith(`${me}:`)) ?? this.lastActive;
       const fallback = list.find((x) => x.person.id !== me)?.key ?? list[0]?.key;
@@ -201,8 +212,8 @@ export class Stage {
     let mainKeys = [];
     let stripKeys = [];
     let pages = 1;
-    if (layout === 'gallery') {
-      const size = view.pageSize;
+    if (layout === 'gallery' || layout === 'immersive') {
+      const size = layout === 'immersive' ? MAX_SEATS : view.pageSize;
       pages = Math.max(1, Math.ceil(list.length / size));
       const page = Math.min(view.page, pages - 1);
       // The people speaking and the hands come first on the first page.
@@ -245,12 +256,20 @@ export class Stage {
     const el = this.tiles.get(key);
     if (!el) return;
     const video = el.querySelector('video');
-    const stream = shown ? this.ctx.stream(p, kind) : null;
+    const hiddenByFocus = kind === 'cam' && Boolean(this.focusHidden?.(p));
+    const stream = shown && !hiddenByFocus ? this.ctx.stream(p, kind) : null;
     if (video.srcObject !== stream) video.srcObject = stream;
     // A remote track goes "muted" for a moment whenever frames pause; once a frame has shown, keep the picture.
     const hasVideo = Boolean(stream?.getVideoTracks().some((tr) => tr.readyState === 'live' && (!tr.muted || video.videoWidth > 0))) && (kind === 'screen' || p.video);
     if (stream && video.paused) video.play().catch(() => {});
     el.classList.toggle('no-video', !hasVideo);
+    el.classList.toggle('focus-hidden', hiddenByFocus);
+    // Watermark: the viewer's own name across a shared screen (a picture of it names who took it).
+    const mark = kind === 'screen' && meeting.settings?.watermark && p.id !== me ? (this.ctx.myName?.() ?? '') : '';
+    let wm = el.querySelector('.tile-watermark');
+    if (mark && !wm) { wm = document.createElement('div'); wm.className = 'tile-watermark'; wm.setAttribute('aria-hidden', 'true'); el.querySelector('.tile-top').before(wm); }
+    if (wm && !mark) wm.remove();
+    if (mark && wm.dataset.name !== mark) { wm.dataset.name = mark; wm.innerHTML = Array.from({ length: 24 }, () => `<span>${h(mark)}</span>`).join(''); }
     el.classList.toggle('self', p.id === me);
     el.classList.toggle('mirror', p.id === me && kind === 'cam' && view.mirror);
     el.classList.toggle('speaking', kind === 'cam' && speaking.has(p.id));
@@ -268,9 +287,11 @@ export class Stage {
     el.querySelector('.tile-mic').innerHTML = kind === 'cam' ? icon(p.audio ? 'mic' : 'micOff', `icon ${p.audio ? '' : 'off'}`) : icon('screenShare');
     const quality = this.ctx.quality?.(p.id) ?? 0;
     const marks = [
+      hiddenByFocus ? `<span class="tile-badge" title="${h(t('tile.focusHidden'))}">${icon('focusMode')}</span>` : '',
       p.handAt ? `<span class="tile-badge hand" title="${h(t('tile.hand'))}">✋</span>` : '',
       p.status && STATUS_EMOJI[p.status] ? `<span class="tile-badge" title="${h(t(`status.${p.status}`))}">${STATUS_EMOJI[p.status]}</span>` : '',
       (meeting.recording ?? []).includes(p.id) && kind === 'cam' ? `<span class="tile-badge rec" title="${h(t('tile.recording'))}">${icon('record')}</span>` : '',
+      kind === 'cam' && p.interpLang && meeting.interpretation?.on ? `<span class="tile-badge interp" title="${h(t('interp.speaking', { lang: t(`tlang.${p.interpLang}`) }))}">${icon('interpretation')}<b>${h(p.interpLang.toUpperCase())}</b></span>` : '',
       p.device === 'phone' && kind === 'cam' ? `<span class="tile-badge" title="${h(t('phone.caller'))}">${icon('phone')}</span>` : '',
       view.pinned === key ? `<span class="tile-badge" title="${h(t('tile.pinned'))}">${icon('pin')}</span>` : '',
       (meeting.spotlight ?? []).includes(p.id) && kind === 'cam' ? `<span class="tile-badge" title="${h(t('tile.spotlit'))}">${icon('spotlight')}</span>` : '',
@@ -317,18 +338,31 @@ export class Stage {
     for (const [key, el] of this.audios) if (!want.has(key)) { el.srcObject = null; el.remove(); this.audios.delete(key); }
     for (const [key, { stream, p }] of want) {
       let el = this.audios.get(key);
-      if (!el) { el = document.createElement('audio'); el.autoplay = true; box.append(el); this.audios.set(key, el); }
+      if (!el) { el = document.createElement('audio'); el.autoplay = true; el.dataset.key = key; box.append(el); this.audios.set(key, el); }
       if (el.srcObject !== stream) el.srcObject = stream;
       // Another room (breakout) is not heard; a companion device hears nothing.
       const sameRoom = people.some((x) => x.id === p.id);
       el.muted = !sameRoom || Boolean(this.ctx.deaf());
-      el.volume = Math.min(1, (this.volumes.get(p.id) ?? 100) / 100);
+      el.volume = Math.min(1, (this.volumes.get(p.id) ?? 100) / 100) * this.channelGain(p, me);
       if (el.paused) el.play().catch(() => {});
       if (settings.speaker && el.setSinkId && el.dataset.sink !== settings.speaker) { el.dataset.sink = settings.speaker; el.setSinkId(settings.speaker).catch(() => {}); }
     }
   }
 
-  setVolume(id, percent) { this.volumes.set(id, percent); for (const [key, el] of this.audios) if (key.startsWith(`${id}:`)) el.volume = Math.min(1, percent / 100); }
+  setVolume(id, percent) { this.volumes.set(id, percent); this.updateAudio(this.ctx.people(), this.ctx.me()); }
+
+  /** Interpretation: an interpreter is heard on the channel they speak into only; with a channel chosen,
+   *  the floor plays quietly (or not at all); an interpreter hears the floor and not the other interpreters. */
+  channelGain(p, me) {
+    const it = this.ctx.meeting()?.interpretation;
+    if (!it?.on) return 1;
+    const interpreter = it.interpreters.some((x) => x.id === p.id);
+    const iInterpret = it.interpreters.some((x) => x.id === me);
+    const listen = iInterpret ? '' : (this.ctx.listen?.() ?? { lang: '' });
+    if (interpreter) return !iInterpret && listen.lang && p.interpLang === listen.lang ? 1 : 0;
+    if (!listen.lang) return 1;
+    return listen.muteOriginal ? 0 : 0.2;
+  }
 
   size() {
     const root = this.root;
@@ -336,6 +370,25 @@ export class Stage {
     if (!body.width) return;
     const layout = root.dataset.layout;
     const gap = 8;
+    // Seats of the immersive view; tiles elsewhere lose them.
+    const seated = layout === 'immersive' ? [...this.grid.children].filter((c) => c.classList.contains('tile')) : [];
+    for (const el of this.tiles.values()) if (!seated.includes(el) && el.classList.contains('seat')) { el.classList.remove('seat'); el.style.left = el.style.top = el.style.width = el.style.height = ''; }
+    if (layout === 'immersive') {
+      const scale = Math.min((body.width - 8) / 16, (body.height - 8) / 9);
+      const w = Math.floor(16 * scale);
+      const hh = Math.floor(9 * scale);
+      Object.assign(this.grid.style, { width: `${w}px`, height: `${hh}px`, backgroundImage: sceneUrl(root.dataset.scene), gridTemplateColumns: '', gridAutoRows: '' });
+      const boxes = seats(root.dataset.scene, seated.length);
+      seated.forEach((el, i) => {
+        const b = boxes[i];
+        if (!b) { el.style.display = 'none'; return; }
+        el.classList.add('seat');
+        el.style.display = '';
+        Object.assign(el.style, { left: `${b.x * w}px`, top: `${b.y * hh}px`, width: `${b.w * w}px`, height: `${b.h * hh}px` });
+      });
+    } else if (this.grid.style.backgroundImage) {
+      Object.assign(this.grid.style, { width: '', height: '', backgroundImage: '' });
+    }
     if (layout === 'gallery') {
       const n = this.grid.children.length;
       const g = bestGrid(n, body.width - 16, body.height - 16, 16 / 9, gap);

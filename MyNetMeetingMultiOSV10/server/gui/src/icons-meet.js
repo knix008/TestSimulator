@@ -1,6 +1,8 @@
 // Icons of the meeting commands and pages (24×24, stroke, currentColor), drawn for this app.
 // Every command has its own picture; icons.js adds the generic ones.
 export const MEET_ICONS = {
+  mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3.5 6.5l8.5 7 8.5-7"/>',
+  signIn: '<path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4"/><path d="M10 8l4 4-4 4M14 12H4"/>',
   monitor: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M9 20h6M12 16v4"/>',
   monitors: '<rect x="2" y="5" width="12" height="9" rx="1.5"/><rect x="10" y="9" width="12" height="9" rx="1.5"/><path d="M14 21h4"/>',
   monitorShare: '<rect x="3" y="6" width="14" height="10" rx="2"/><path d="M7 20h6M10 16v4"/><path d="M17 2.5a4.5 4.5 0 0 1 4.5 4.5M17 5.5a1.5 1.5 0 0 1 1.5 1.5"/>',
@@ -171,6 +173,7 @@ export const MEET_ICONS = {
   helpAsk: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.4 2.3c-.6.3-.9.8-.9 1.4V14M12 17h.01"/>',
   viewer: '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
   joinAudio: '<path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/>',
+  dialOut: '<path d="M5 4h3l1.5 4-2 1.3a11 11 0 0 0 5.2 5.2l1.3-2 4 1.5v3a2 2 0 0 1-2 2A15 15 0 0 1 3 6a2 2 0 0 1 2-2z"/><path d="M15 3h6v6M21 3l-6 6"/>',
   phone: '<path d="M5 3h4l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 5a2 2 0 0 1 2-2z"/>',
   phoneBridge: '<path d="M4 3h3l1.5 3.5L7 7.6a8 8 0 0 0 4.4 4.4l1.1-1.5L16 12v3a1.6 1.6 0 0 1-1.6 1.6A12.5 12.5 0 0 1 2.4 4.6 1.6 1.6 0 0 1 4 3z"/><path d="M15 3.5a5.5 5.5 0 0 1 5.5 5.5M15 7a2 2 0 0 1 2 2"/><path d="M14 21h7M17.5 18v3"/>',
   cloudRecord: '<path d="M7 18a4.5 4.5 0 0 1-.6-9A6 6 0 0 1 18 8.5a4.8 4.8 0 0 1-.5 9.5z"/><circle cx="12" cy="13" r="2.6" fill="currentColor"/>',

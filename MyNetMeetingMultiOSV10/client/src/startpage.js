@@ -107,7 +107,7 @@ export function startPageHtml(app) {
   const hero = `
     <img src="${appIcon}" alt="" class="start-icon" />
     <div class="start-hero-text">
-      <h1><span>MyNetMeeting</span> <small>v${h(version)}</small></h1>
+      <h1><span>MyNetMeetingClient</span> <small>v${h(version)}</small></h1>
       <p>${h(t('start.tagline'))}</p>
     </div>
     <div class="start-hero-actions">
@@ -140,7 +140,7 @@ export function startPageHtml(app) {
         </div>
         ${heroCard}
         <div class="start-board">${cards.join('')}</div>
-        <footer class="start-foot">${icon('info')}<span class="grow">MyNetMeeting v${h(version)}</span><span class="muted">© SHKWON(knix008@naver.com)</span></footer>
+        <footer class="start-foot">${icon('info')}<span class="grow">MyNetMeetingClient v${h(version)}</span><span class="muted">© SHKWON(knix008@naver.com)</span></footer>
       </div>
     </div>`;
 }

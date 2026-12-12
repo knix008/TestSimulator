@@ -58,6 +58,8 @@ pub struct Person {
     pub may_record: bool,
     /// Feedback shown next to the name: yes, no, slower, faster, away …
     pub status: String,
+    /// An interpreter speaks into this language channel now ("" = not interpreting).
+    pub interp_lang: String,
     #[serde(skip)]
     pub unmute_ok: bool,
     #[serde(skip)]
@@ -96,7 +98,24 @@ pub struct Settings {
     pub captions: bool,
     pub chat_files: bool,
     pub show_join_leave: bool,
+    /// Focus mode: participants see only the hosts' video (and their own); their shared screens reach the hosts only.
+    pub focus_mode: bool,
+    /// Shared screens carry each viewer's own name across them.
+    pub watermark: bool,
+    /// Registration before joining: "off", "auto" (approved at once) or "manual" (the host approves).
+    pub registration: String,
+    /// End-to-end encryption: the meeting's key lives only in the people's windows (passed between them
+    /// over their own encrypted connections); the server relays what it cannot read and refuses what it
+    /// would have to read (captions, polls, Q&A, whiteboard, notes, files, recording on the server, live,
+    /// phone, summaries). Chosen when the meeting is made; not changed later.
+    pub e2ee: bool,
+    /// Immersive view: everyone's video in one scene the host chose ("off" or a scene's name); every
+    /// window shows it while it is on.
+    pub immersive: String,
 }
+
+/// The scenes of the immersive view.
+pub const IMMERSIVE_SCENES: [&str; 5] = ["classroom", "lounge", "boardroom", "auditorium", "cafe"];
 
 impl Default for Settings {
     fn default() -> Self {
@@ -123,6 +142,11 @@ impl Default for Settings {
             captions: true,
             chat_files: true,
             show_join_leave: true,
+            focus_mode: false,
+            watermark: false,
+            registration: "off".into(),
+            e2ee: false,
+            immersive: "off".into(),
         }
     }
 }
@@ -139,6 +163,8 @@ impl Settings {
                 match key {
                     "chat" => ["all", "hosts", "none"].contains(&s),
                     "share" | "whiteboard" | "notes" => ["all", "hosts"].contains(&s),
+                    "registration" => ["off", "auto", "manual"].contains(&s),
+                    "immersive" => s == "off" || IMMERSIVE_SCENES.contains(&s),
                     _ => false,
                 }
             }
@@ -321,6 +347,65 @@ pub struct Meeting {
     /// The window that carries the callers' sound (0 = none, or no callers).
     pub bridge: u64,
     pub live: Live,
+    pub interp: Interpretation,
+}
+
+/// Simultaneous interpretation: language channels, and who interprets between which two of them.
+/// Everyone hears everyone (the media goes between the people); each listener's window plays the
+/// channel chosen (its interpreter loud, the floor quiet), so the server only keeps who is what.
+#[derive(Clone, Debug, Default)]
+pub struct Interpretation {
+    pub on: bool,
+    pub languages: Vec<String>,
+    /// person → (language a, language b)
+    pub interpreters: BTreeMap<u64, (String, String)>,
+}
+
+/// Someone who registered for a meeting (registrants.json, by meeting code).
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Registrant {
+    /// Their own key: the personal join link carries it.
+    pub token: String,
+    pub name: String,
+    pub email: String,
+    /// "pending", "approved" or "denied".
+    pub status: String,
+    pub at: u64,
+}
+
+/// The languages a meeting can have channels for.
+pub const INTERP_LANGS: [&str; 7] = ["ko", "en", "ja", "zh", "es", "fr", "de"];
+
+impl Interpretation {
+    pub fn view(&self) -> Value {
+        json!({
+            "on": self.on,
+            "languages": self.languages,
+            "interpreters": self.interpreters.iter().map(|(id, (a, b))| json!({ "id": id, "a": a, "b": b })).collect::<Vec<_>>(),
+        })
+    }
+
+    /// From the host's message: unknown languages, an interpreter between a language and itself or a
+    /// language not among the channels are left out.
+    pub fn from_value(v: &Value) -> Interpretation {
+        let mut languages: Vec<String> = Vec::new();
+        for l in v.get("languages").and_then(|x| x.as_array()).into_iter().flatten().filter_map(|x| x.as_str()) {
+            if INTERP_LANGS.contains(&l) && !languages.iter().any(|x| x == l) {
+                languages.push(l.to_string());
+            }
+        }
+        let mut interpreters = BTreeMap::new();
+        for it in v.get("interpreters").and_then(|x| x.as_array()).into_iter().flatten() {
+            let id = it.get("id").and_then(|x| x.as_u64()).unwrap_or(0);
+            let a = it.get("a").and_then(|x| x.as_str()).unwrap_or("");
+            let b = it.get("b").and_then(|x| x.as_str()).unwrap_or("");
+            if id != 0 && a != b && languages.iter().any(|x| x == a) && languages.iter().any(|x| x == b) {
+                interpreters.insert(id, (a.to_string(), b.to_string()));
+            }
+        }
+        Interpretation { on: v.get("on").and_then(|x| x.as_bool()).unwrap_or(false) && !languages.is_empty(), languages, interpreters }
+    }
 }
 
 /// The meeting goes out live: on the server's live page and/or to a streaming service.
@@ -374,6 +459,7 @@ impl Meeting {
             next_item: 1,
             bridge: 0,
             live: Live::default(),
+            interp: Interpretation::default(),
         }
     }
 
@@ -405,6 +491,7 @@ impl Meeting {
             "settings": self.settings,
             "locked": self.locked,
             "spotlight": self.spotlight,
+            "interpretation": self.interp.view(),
             "recording": self.recording.iter().collect::<Vec<_>>(),
             "whiteboardOpen": self.whiteboard_open,
             "notes": self.notes,
@@ -521,5 +608,24 @@ mod tests {
         assert_eq!(iso(1_796_860_800_000 + 3_723_000), "2026-12-10T01:02:03Z");
         let csv = attendance_csv(&[Attendance { id: 1, name: "Kim, \"J\"".into(), role: Role::Host, joined: 0, left: 90_000, address: "1.2.3.4".into() }]);
         assert!(csv.contains("\"Kim, \"\"J\"\"\",host,1970-01-01T00:00:00Z,1970-01-01T00:01:30Z,1.5,1.2.3.4"), "{csv}");
+    }
+}
+
+#[cfg(test)]
+mod settings_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn immersive_takes_a_known_scene_or_off() {
+        let mut s = Settings::default();
+        assert_eq!(s.immersive, "off");
+        assert!(s.set("immersive", &json!("lounge")));
+        assert_eq!(s.immersive, "lounge");
+        assert!(!s.set("immersive", &json!("moon base")));
+        assert!(!s.set("immersive", &json!(true)));
+        assert_eq!(s.immersive, "lounge");
+        assert!(s.set("immersive", &json!("off")));
+        assert_eq!(Settings::from_value(Some(&json!({ "immersive": "cafe" }))).immersive, "cafe");
     }
 }

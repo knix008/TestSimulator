@@ -31,21 +31,21 @@ export const isSettingsPage = (id) => pageById(id).group === 'settings';
 /** The server's settings each settings page shows (its "Defaults" button puts these back). */
 export const PAGE_KEYS = {
   server: ['name', 'port', 'public', 'discovery', 'stun', 'webRoot'],
-  security: ['createPolicy'],
+  security: ['createPolicy', 'ssoPolicy', 'ssoIssuer', 'ssoClientId', 'ssoDomains'],
   limits: ['maxParticipants', 'maxMeetings', 'maxMinutes', 'maxFileMb'],
   network: ['iceServers'],
   storage: ['keepFilesHours', 'keepRecordingsDays', 'maxRecordingsGb'],
-  phone: ['sipPort', 'sipNumber', 'sipAddress', 'rtpPortMin', 'rtpPortMax'],
+  phone: ['sipPort', 'sipNumber', 'sipTrunk', 'sipAddress', 'rtpPortMin', 'rtpPortMax'],
   ai: ['aiUrl', 'aiModel'],
   startup: [],
 };
 
 /** The values a new server starts with (server/src/config.rs Config::default). */
 export const DEFAULTS = {
-  port: 47800, public: true, discovery: true, stun: true, webRoot: '', createPolicy: 'anyone',
+  port: 47800, public: true, discovery: true, stun: true, webRoot: '', createPolicy: 'anyone', ssoPolicy: 'off', ssoIssuer: '', ssoClientId: '', ssoDomains: '',
   maxParticipants: 50, maxMeetings: 100, maxMinutes: 0, maxFileMb: 100, iceServers: [],
   keepFilesHours: 24, keepRecordingsDays: 30, maxRecordingsGb: 20,
-  sipPort: 5060, sipNumber: '', sipAddress: '', rtpPortMin: 0, rtpPortMax: 0, aiUrl: '', aiModel: '',
+  sipPort: 5060, sipNumber: '', sipTrunk: '', sipAddress: '', rtpPortMin: 0, rtpPortMax: 0, aiUrl: '', aiModel: '',
 };
 
 // ───────────────────────── values in the draft (dotted paths: "iceServers.0.urls")
@@ -160,6 +160,15 @@ function settingsCards(app, id, cfg) {
           F.custom('createPw', () => secretRow('create', c.createPasswordSet, 'password')),
           ...(cfg.createPolicy === 'password' && !c.createPasswordSet ? [F.note('note.createNoPassword', 'warning')] : []),
         ], cfg),
+        card('sso', 'signIn', [
+          F.sel('ssoPolicy', 'signIn', opt(['off', 'optional', 'create', 'required'], 'ssoPolicy', { off: 'close', optional: 'users', create: 'meetingNew', required: 'shieldLock' })),
+          F.text('ssoIssuer', 'link', { placeholder: 'cfg.ssoIssuer.placeholder', when: (x) => x.ssoPolicy !== 'off' }),
+          F.text('ssoClientId', 'tag', { when: (x) => x.ssoPolicy !== 'off' }),
+          ...(cfg.ssoPolicy !== 'off' ? [F.custom('ssoSecret', () => secretRow('ssoSecret', c.ssoSecretSet, 'key'))] : []),
+          F.text('ssoDomains', 'mail', { placeholder: 'cfg.ssoDomains.placeholder', when: (x) => x.ssoPolicy !== 'off' }),
+          ...(cfg.ssoPolicy !== 'off' && (!cfg.ssoIssuer || !cfg.ssoClientId) ? [F.note('note.ssoIncomplete', 'warning')] : []),
+          F.note('note.sso'),
+        ], cfg, { wide: true }),
         card('certificate', 'certificate', [F.custom('cert', () => certificateHtml(app))], cfg, { wide: true }),
       ];
     case 'limits':
@@ -195,6 +204,7 @@ function settingsCards(app, id, cfg) {
         card('sip', 'phone', [
           F.num('sipPort', 'port', 0, 65535, { unit: 'unit.zeroOff' }),
           F.text('sipNumber', 'phone', { placeholder: 'cfg.sipNumber.placeholder', when: (x) => x.sipPort > 0 }),
+          F.text('sipTrunk', 'dialOut', { placeholder: 'cfg.sipTrunk.placeholder', when: (x) => x.sipPort > 0 }),
           F.custom('sipState', () => `<div class="row"><span class="row-label">${icon('phoneBridge')}<span>${h(t('sip.state'))}</span></span><span class="row-control"><span class="badge ${s.sipPort ? 'ok' : 'info'}">${h(s.sipPort ? t('sip.listening', { port: s.sipPort }) : t('sip.off'))}</span></span></div>`),
         ], cfg),
         card('nat', 'network', [

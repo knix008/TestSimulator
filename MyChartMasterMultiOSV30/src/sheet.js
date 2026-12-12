@@ -31,6 +31,14 @@ setWorkbook((name) => {
 }, () => ({ names: S.sheets?.names ?? ['Sheet1'], current: S.sheets?.active ?? 0, language: getLanguage(), model: S.workbook?.model ?? null }));
 // Web data in formulas (WEBSERVICE, STOCKHISTORY, TRANSLATE, RTD quotes): shown when the answer arrives.
 startExternal(() => { if (!S.docId) return; S.cells = recalcCells(S.cells, S.sheet); draw(); renderFormulaBar(); });
+// No connection: the answer kept from the last time is used, and that is said (once a minute at most).
+let offlineToldAt = 0;
+native.offlineAnswer((url, at) => {
+  S.offlineAnswers = (S.offlineAnswers ?? 0) + 1;
+  if (Date.now() - offlineToldAt < 60e3) return;
+  offlineToldAt = Date.now();
+  toast(t('sheet.x.offlineAnswer', { time: new Date(at).toLocaleString(getLanguage() === 'en' ? 'en-US' : 'ko-KR') }), 'info');
+});
 // RTD: real-time topics are read again every two seconds while a formula asks for them.
 setInterval(() => { if (S.docId && !S.editing && Object.values(S.sheet?.formulas ?? {}).some((f) => /\bRTD\s*\(/i.test(f))) { S.cells = recalcCells(S.cells, S.sheet); draw(); } }, 2000);
 /** The macro module's Functions as cell functions (=MYFUNC(A1)). */
@@ -39,9 +47,8 @@ function bindUserFunctions() {
   const src = S.workbook?.macros ?? '';
   if (src === userFnSource) return;
   userFnSource = src;
-  // The functions read the sheet as it is when they run.
-  const live = new Proxy({}, { get: (_, key) => ext.macroHost().host[key] });
-  addUserFunctions(src ? userFunctions(src, live) : {});
+  // The functions read the workbook as it is when a cell calls them (read-only).
+  addUserFunctions(src ? userFunctions(src, () => ext.localBook()) : {});
 }
 import {
   blockText, boxStats, cellKey, clearBox, cloneSheet, copyBlock, deleteCells, emptySheet, fillBox, findCells, formatBox, inputText,
@@ -358,6 +365,15 @@ function renderShell() {
   panels = createPanels(panelApi());
   panels.bind();
   panels.layout();
+  // Inside the main window: a dialog or a menu open here is said, so the chart over the lower part of the sheet steps
+  // aside until it closes.
+  if (embed && typeof MutationObserver === 'function') {
+    let was = false;
+    const tell = () => { const open = !el.modal.hidden || !el.pop.hidden; if (open !== was) { was = open; send({ type: 'modal', open }); } };
+    const watch = new MutationObserver(tell);
+    watch.observe(el.modal, { attributes: true, attributeFilter: ['hidden'] });
+    watch.observe(el.pop, { attributes: true, attributeFilter: ['hidden'] });
+  }
 }
 let el = null;
 let panels = null;
@@ -889,6 +905,7 @@ function refreshSelection() {
 
 /** Embedded: the main window learns the selection (its row and column commands act on it). */
 function reportSelection() {
+  if (S.docId) ext.afterSelect();
   if (!embed || !S.docId) return;
   clearTimeout(reportSelection.timer);
   reportSelection.timer = setTimeout(() => send({ type: 'selection', id: S.docId, active: S.active, box: sel() }), 40);
@@ -1108,6 +1125,8 @@ function acceptAutocomplete(name = S.ac?.list[S.ac.index]) {
 function apply({ cells, sheet }, label = 'edit', { quiet = false } = {}) {
   if (!S.docId) return;
   const extras = normalizeSheet(sheet);
+  const beforeCells = S.cells;
+  const beforeSheet = S.sheet;
   const workbook = ext.trackEdit(S.cells, S.sheet, cells, extras);
   const table = tableFromCells(cells, extras);
   S.cells = sheetCells(table);
@@ -1123,6 +1142,8 @@ function apply({ cells, sheet }, label = 'edit', { quiet = false } = {}) {
   renderStatus();
   panels?.render();
   if (!quiet) updateToolbarState();
+  // The module's Worksheet_Change (an edit of the user's, not a macro's).
+  ext.afterEdit(beforeCells, beforeSheet, label, cells, extras);
 }
 
 /** A message from the main window. */
@@ -1131,12 +1152,14 @@ function receive(m) {
   switch (m.type) {
     case 'doc': {
       // Another chart, or another sheet of the same file: the view starts again at A1.
-      const changedDoc = m.id !== S.docId || (m.page ?? 0) !== (S.page ?? 0);
+      const otherDoc = m.id !== S.docId;
+      const changedDoc = otherDoc || (m.page ?? 0) !== (S.page ?? 0);
       S.page = m.page ?? 0;
       S.sheets = m.sheets ?? null;
       S.book = m.book && typeof m.book === 'object' ? m.book : null;
       S.workbook = m.workbook && typeof m.workbook === 'object' ? m.workbook : null;
       S.path = m.path ?? null;
+      S.shareFile = m.shareFile ?? null;
       bindUserFunctions();
       S.connected = true;
       S.waiting = false;
@@ -1165,12 +1188,19 @@ function receive(m) {
         computeAutoWidths();
         if (el) { el.body.scrollTop = 0; el.body.scrollLeft = 0; }
       } else if (!Object.keys(S.autoWidths).length) computeAutoWidths();
-      if (S.workbook?.shared?.on && S.path) ext.startShare(); else ext.stopShare();
+      if (S.workbook?.shared?.on && (S.shareFile || S.path)) ext.startShare(); else ext.stopShare();
       renderAll();
       ext.renderView2();
       ext.renderCommentsPane();
+      // The module's Workbook_Open (a file shown for the first time) and Worksheet_Activate (another sheet).
+      if (otherDoc) ext.afterOpen(Boolean(m.macroOpened)); else if (changedDoc) ext.afterActivate();
       return;
     }
+    case 'share-file': ext.shareArrived(m); return;
+    case 'macro-book':
+      // Every sheet of the file, asked for before a macro runs.
+      ext.bookArrived(m);
+      return;
     case 'select': {
       // Carry on from the cells selected in the main window's grid.
       if (m.id !== S.docId || !m.active) return;
@@ -1216,6 +1246,8 @@ function receive(m) {
       S.canRedo = Boolean(m.canRedo);
       if (Array.isArray(m.docs)) S.docs = m.docs;
       if (m.name) S.name = m.name;
+      S.shareFile = m.shareFile ?? null;
+      if (S.workbook?.shared?.on && (S.shareFile || S.path)) ext.startShare();
       renderTabs();
       renderLink();
       updateToolbarState();
@@ -2882,7 +2914,7 @@ const sendSettings = (patch) => {
 
 // ───────────────────────── files
 
-const SAVE_FORMATS = { xlsx: 'xlsx', csv: 'csv', tsv: 'tsv', json: 'json', md: 'markdown', html: 'html' };
+const SAVE_FORMATS = { xlsx: 'xlsx', xlsm: 'xlsm', csv: 'csv', tsv: 'tsv', json: 'json', md: 'markdown', html: 'html' };
 const baseName = (path) => String(path ?? '').split(/[\\/]/).pop() ?? '';
 const stripExt = (name) => String(name).replace(/\.[a-z0-9]{1,8}$/i, '');
 
@@ -2950,20 +2982,22 @@ async function openFileCmd({ replace = false } = {}) {
 
 async function contentFor(ext) {
   const table = tableFromCells(S.cells, S.sheet);
-  if (ext === 'xlsx') return toXlsx(table, { sheetName: S.title || stripExt(S.name) || 'Data', sheet: normalizeSheet(S.sheet), book: S.workbook });
+  if (ext === 'xlsx' || ext === 'xlsm') return toXlsx(table, { sheetName: S.title || stripExt(S.name) || 'Data', sheet: normalizeSheet(S.sheet), book: S.workbook, macros: ext === 'xlsm' });
   return exportData(table, SAVE_FORMATS[ext] ?? 'csv', { title: S.title });
 }
 
 async function saveFileCmd({ saveAs = false } = {}) {
   if (!S.docId) return;
   if (S.editing) commitEdit();
+  // The module's Workbook_BeforeSave may cancel (Cancel = True).
+  if (await ext.beforeSave(saveAs)) return;
   const known = S.files[S.docId];
   try {
     if (nativeFiles) {
       let path = !saveAs && known?.path ? known.path : null;
       if (!path) {
         const base = `${settings.lastDirectory ? `${settings.lastDirectory}/` : ''}${stripExt(known?.name ?? S.name) || 'data'}.${known?.ext ?? 'xlsx'}`;
-        path = await native.chooseSavePath(base, [known?.ext ?? 'xlsx', ...['xlsx', 'csv', 'tsv', 'json', 'md', 'html'].filter((x) => x !== (known?.ext ?? 'xlsx'))]);
+        path = await native.chooseSavePath(base, [known?.ext ?? 'xlsx', ...['xlsx', 'xlsm', 'csv', 'tsv', 'json', 'md', 'html'].filter((x) => x !== (known?.ext ?? 'xlsx'))]);
         if (!path) return;
       }
       let ext = (/\.([a-z0-9]+)$/i.exec(path)?.[1] ?? '').toLowerCase();
@@ -2996,7 +3030,7 @@ function chooseFormat(current) {
   return new Promise((resolve) => {
     dialog({
       title: t('sheet.cmd.saveFileAs'), glyph: 'saveAs',
-      body: `<div class="sx-sheet-list" role="radiogroup">${Object.keys(SAVE_FORMATS).map((x) => `<label><input type="radio" name="fmt" value="${x}" ${x === current ? 'checked' : ''} /><span>${icon(x === 'xlsx' ? 'xlsxFile' : x === 'json' ? 'jsonFile' : x === 'html' ? 'htmlFile' : x === 'md' ? 'reportMarkdown' : 'csvFile')}${escapeHtml(t(`sheet.format.${x}`))}</span></label>`).join('')}</div>`,
+      body: `<div class="sx-sheet-list" role="radiogroup">${Object.keys(SAVE_FORMATS).map((x) => `<label><input type="radio" name="fmt" value="${x}" ${x === current ? 'checked' : ''} /><span>${icon(x === 'xlsx' || x === 'xlsm' ? 'xlsxFile' : x === 'json' ? 'jsonFile' : x === 'html' ? 'htmlFile' : x === 'md' ? 'reportMarkdown' : 'csvFile')}${escapeHtml(t(`sheet.format.${x}`))}</span></label>`).join('')}</div>`,
       ok: (box) => { resolve(box.querySelector('input[name="fmt"]:checked')?.value ?? null); return true; },
       cancel: () => resolve(null),
     });
@@ -3345,7 +3379,7 @@ function extApi() {
     usedSize: () => usedSize(S.cells, S.sheet), usedSizeOf: (cells, sheet) => usedSize(cells, sheet), setInput, parseInput, recalcCells, writeBlock, calculateNow, lockedAt: (r, c) => lockedAt(S.sheet, r, c),
     rowAt, posAtY, colAt, rowHeight: RH, baseWidth, baseHeight: (r) => S.sheet?.heights?.[r] ?? DEF_H, colHidden, inferTypes,
     paneHeight: () => { const [a, b] = pinnedRows(); return yOf(posOf(b)) - yOf(posOf(a)); }, paneWidth: () => { const [a, b] = pinnedCols(); return (S.colX[Math.min(b, S.view.cols)] ?? 0) - (S.colX[a] ?? 0); },
-    addObjectAt, objectAt, updateObject, placePicture, currentRegionBox, pivotDialog, readChosenFile, readSheetFile, readBookFile,
+    addObjectAt, objectAt, updateObject, placePicture, currentRegionBox, pivotDialog, readChosenFile, readSheetFile,
     evalAt: (formula, cells) => { try { return withNames(S.sheet?.names, () => evaluate(formula, { get: (r, c) => cells[r]?.[c] ?? null, bounds: () => usedSize(cells, S.sheet), at: S.active, formulaAt: (r, c) => formulaOf(r, c) })); } catch (error) { return error; } },
     book: () => ext.book(), setBook: (b) => ext.setBook(b),
   };
@@ -3357,13 +3391,6 @@ async function readSheetFile() {
   if (detectFormat(file.name, file.bytes) === 'mychart') { const raw = JSON.parse(decodeText(file.bytes)); const s = Array.isArray(raw.sheets) ? raw.sheets.find((x) => x.name === S.sheets?.names?.[S.sheets?.active ?? 0]) ?? raw.sheets[0] : { data: raw.data, sheet: raw.sheet }; return { name: file.name, cells: sheetCells(s.data), sheet: normalizeSheet(s.sheet) }; }
   const out = await importData(file.bytes, file.name, {});
   return { name: file.name, cells: sheetCells(out.table), sheet: out.extras ?? null };
-}
-/** Share Workbook: the saved file's copy of this sheet. */
-async function readBookFile(path) {
-  const raw = JSON.parse(await native.readTextFile(path, 'share'));
-  const name = S.sheets?.names?.[S.sheets?.active ?? 0];
-  const s = Array.isArray(raw.sheets) ? raw.sheets.find((x) => x.name === name) ?? raw.sheets[0] : { data: raw.data, sheet: raw.sheet };
-  return { cells: sheetCells(s.data), sheet: normalizeSheet(s.sheet) };
 }
 const ext = createSheetExt(extApi());
 const data = createSheetData(extApi());

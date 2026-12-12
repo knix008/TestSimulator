@@ -930,9 +930,11 @@ async function exportDataAs(format) {
   if (!doc) return undefined;
   const [ext, , mime] = DATA_FORMATS[format] ?? DATA_FORMATS.csv;
   try {
-    const content = format !== 'xlsx' ? exportData(doc.table, format, { title: doc.chart.title })
-      : doc.pages.length > 1 ? await toXlsxBook(doc.allPages().map((p) => ({ name: p.name, table: p.table, sheet: p.sheet, color: p.color ?? null, hidden: Boolean(p.hidden) })), { book: doc.book })
-        : await toXlsx(doc.table, { sheetName: doc.chart.title || 'Data', sheet: doc.sheet, color: doc.pages[0]?.color ?? null, book: doc.book });
+    // xlsm: the workbook with its macro module as a macro project the spreadsheet program runs.
+    const macros = format === 'xlsm';
+    const content = format !== 'xlsx' && !macros ? exportData(doc.table, format, { title: doc.chart.title })
+      : doc.pages.length > 1 ? await toXlsxBook(doc.allPages().map((p) => ({ name: p.name, table: p.table, sheet: p.sheet, color: p.color ?? null, hidden: Boolean(p.hidden) })), { book: doc.book, macros })
+        : await toXlsx(doc.table, { sheetName: doc.chart.title || 'Data', sheet: doc.sheet, color: doc.pages[0]?.color ?? null, book: doc.book, macros });
     return saveExport(`${exportBase(doc)}-data.${ext}`, ext, content, mime);
   } catch (error) {
     return showError('error.export', error);
@@ -1052,7 +1054,7 @@ const commands = {
   saveAs: { icon: 'saveAs', label: 'action.saveAs', key: 'Ctrl+Shift+S', enabled: hasDoc, run: () => saveDoc(activeDoc(), { saveAs: true }) },
   exportChart: { icon: 'exportChart', label: 'action.exportChart', key: 'Ctrl+E', enabled: hasDoc, run: () => openExport() },
   ...Object.fromEntries(Object.keys(CHART_FORMATS).map((f) => [`export:${f}`, { icon: { svg: 'svgFile', pdf: 'pdfFile', html: 'htmlFile', docx: 'reportWord', markdown: 'reportMarkdown' }[f] ?? 'imageFormat', label: `format.${f}`, enabled: hasDoc, run: () => openExport(f) }])),
-  ...Object.fromEntries(Object.keys(DATA_FORMATS).map((f) => [`exportData:${f}`, { icon: f === 'xlsx' ? 'xlsxFile' : f === 'json' ? 'jsonFile' : 'csvFile', label: `dataFormat.${f}`, enabled: hasDoc, run: () => exportDataAs(f) }])),
+  ...Object.fromEntries(Object.keys(DATA_FORMATS).map((f) => [`exportData:${f}`, { icon: f === 'xlsx' || f === 'xlsm' ? 'xlsxFile' : f === 'json' ? 'jsonFile' : 'csvFile', label: `dataFormat.${f}`, enabled: hasDoc, run: () => exportDataAs(f) }])),
   print: { icon: 'print', label: 'action.print', key: 'Ctrl+P', enabled: hasDoc, run: () => printChart() },
   startPage: { icon: 'home', label: 'action.startPage', key: 'Ctrl+Shift+H', run: () => showStartPage(true) },
   exit: { icon: 'exit', label: 'action.exit', key: 'Ctrl+Q', run: () => requestExit() },
@@ -2206,13 +2208,14 @@ function syncLink(link, post, force) {
     if (force || s?.id !== null) { link.sent = { id: null }; post({ type: 'none' }); }
     return;
   }
-  const names = `${state.docs.map((d) => `${d.id}:${d.name}:${d.dirty ? 1 : 0}`).join('|')}#${doc.activePage}:${JSON.stringify(doc.sheetTabs())}`;
+  const shareFile = doc.path ? doc.path.split(/[\\/]/).pop() : doc.handle?.name ?? null;
+  const names = `${state.docs.map((d) => `${d.id}:${d.name}:${d.dirty ? 1 : 0}`).join('|')}#${doc.activePage}:${JSON.stringify(doc.sheetTabs())}#${shareFile ?? ''}`;
   const same = !force && s && s.id === doc.id && s.table === doc.table && s.sheet === doc.sheet && s.book === doc.book;
   if (same && s.names === names && s.undo === doc.canUndo() && s.redo === doc.canRedo()) return;
   link.sent = { id: doc.id, table: doc.table, sheet: doc.sheet, book: doc.book, names, undo: doc.canUndo(), redo: doc.canRedo() };
-  const common = { name: doc.name, docs: sheetDocs(), canUndo: doc.canUndo(), canRedo: doc.canRedo(), sheets: doc.sheetTabs() };
+  const common = { name: doc.name, docs: sheetDocs(), canUndo: doc.canUndo(), canRedo: doc.canRedo(), sheets: doc.sheetTabs(), shareFile };
   if (same) post({ type: 'state', ...common });
-  else post({ type: 'doc', id: doc.id, page: doc.activePage, title: doc.chart.title, table: doc.table, sheet: doc.sheet, book: doc.pages.length > 1 ? doc.otherSheets() : null, workbook: doc.book, path: doc.path ?? null, ...common });
+  else post({ type: 'doc', id: doc.id, page: doc.activePage, title: doc.chart.title, table: doc.table, sheet: doc.sheet, book: doc.pages.length > 1 ? doc.otherSheets() : null, workbook: doc.book, path: doc.path ?? null, macroOpened: Boolean(doc.macroOpened), ...common });
 }
 
 /** The selection of the main window's grid (a chart mark picked, a row added …) shown in the embedded sheet too. */
@@ -2639,6 +2642,78 @@ function onSheetMessage(m, link = sheetLink) {
       doc.setBook(m.workbook ?? null);
       renderTabs();
       syncSheet(true);
+      return;
+    }
+    case 'macro-book-get': {
+      // A macro is about to run: the data window gets every sheet of the file (cells, extras, tab colour, hidden).
+      const doc = sheetDoc(m.id);
+      const post = link === embedLink ? embedPost : link === chartSheetLink ? chartSheetPost : sheetPost;
+      const pages = doc ? doc.allPages().map((p) => ({ name: p.name, cells: sheetCells(p.table), sheet: p.sheet ?? null, ...(p.color ? { color: p.color } : {}), ...(p.hidden ? { hidden: true } : {}) })) : null;
+      post({ type: 'macro-book', req: m.req, id: m.id, pages, active: doc?.activePage ?? 0, name: doc?.name ?? '', path: doc?.path ?? null });
+      return;
+    }
+    case 'macro-pages': {
+      // What a macro left: every sheet (added, removed, renamed, moved, hidden, coloured, changed) in one undo step.
+      const doc = sheetDoc(m.id);
+      if (!doc || !Array.isArray(m.pages) || !m.pages.length) return;
+      if (doc.id !== state.active) activate(doc.id);
+      const list = m.pages.map((p) => {
+        const sheet = p.sheet ? normalizeSheet(p.sheet) : null;
+        const cells = Array.isArray(p.cells) ? p.cells.map((r) => (Array.isArray(r) ? r : [])) : null;
+        return { name: String(p.name ?? ''), from: Number.isInteger(p.from) ? p.from : null, table: cells ? tableFromCells(cells, sheet) : undefined, sheet, color: p.color ?? null, hidden: Boolean(p.hidden) };
+      });
+      doc.setPages(list, m.active ?? 0);
+      if (m.protectStructure !== undefined) {
+        const b = doc.book ?? {};
+        doc.book = cleanBook({ ...b, protect: { ...(b.protect ?? {}), structure: Boolean(m.protectStructure) } });
+      }
+      if (doc.id === state.active && !state.showStart) refreshView({}); else renderTabs();
+      syncSheet(true);
+      // The selection the macro left, on the sheet it left shown.
+      const b = m.select?.box;
+      if (b && String(m.select.sheet ?? '').toUpperCase() === String(doc.pages[doc.activePage]?.name ?? '').toUpperCase()) {
+        const post = link === embedLink ? embedPost : link === chartSheetLink ? chartSheetPost : sheetPost;
+        post({ type: 'select', id: doc.id, active: m.select.active ?? { r: b.r0, c: b.c0 }, box: b, focus: false });
+      }
+      return;
+    }
+    case 'share-read': {
+      // Share Workbook: the saved file again (its path on the desktop, its handle on the web), every sheet of it,
+      // when it changed since the stamp the data window last saw.
+      const doc = sheetDoc(m.id);
+      const post = link === embedLink ? embedPost : link === chartSheetLink ? chartSheetPost : sheetPost;
+      const reply = (x) => post({ type: 'share-file', req: m.req, id: m.id, ...x });
+      const same = (a, b) => Array.isArray(a) && Array.isArray(b) && a[0] === b[0] && a[1] === b[1];
+      const pagesOf = (text, name) => {
+        const other = ChartDoc.fromJSON(text, { name });
+        return other.allPages().map((p) => ({ name: p.name, cells: sheetCells(p.table), sheet: p.sheet ?? null }));
+      };
+      (async () => {
+        if (doc?.path && native.isDesktop()) {
+          const stamp = await native.fileStamp(doc.path);
+          if (!stamp || same(stamp, m.stamp)) { reply({ stamp }); return; }
+          reply({ stamp, pages: pagesOf(await native.readTextFile(doc.path, 'share'), doc.name) });
+          return;
+        }
+        if (typeof doc?.handle?.getFile === 'function') {
+          const file = await doc.handle.getFile();
+          const stamp = [file.lastModified, file.size];
+          if (same(stamp, m.stamp)) { reply({ stamp }); return; }
+          reply({ stamp, pages: pagesOf(await file.text(), file.name) });
+          return;
+        }
+        reply({});
+      })().catch(() => reply({}));
+      return;
+    }
+    case 'modal':
+      // A dialog or menu of the sheet inside this window: the chart over its lower part steps aside meanwhile.
+      if (link === embedLink) root.querySelector('.ch-view')?.classList.toggle('sheet-modal', Boolean(m.open));
+      return;
+    case 'macro-opened': {
+      // Workbook_Open ran (or was offered) for this file: not again while it stays open.
+      const doc = sheetDoc(m.id);
+      if (doc) doc.macroOpened = true;
       return;
     }
     case 'replace-book': {

@@ -23,12 +23,13 @@ import * as D from './dialogs.js';
 import * as M from './meetdialogs.js';
 import { Session, toHosts } from './meet/session.js';
 import { Stage, LAYOUT_ICONS } from './meet/stage.js';
+import { SCENES } from './meet/scenes.js';
 import { Whiteboard } from './meet/whiteboard.js';
 import { Camera, Microphone, mediaError, screenSupported } from './meet/media.js';
 import { parseCode, parseLink } from './meet/link.js';
 import { setSoundSpeaker } from './meet/sounds.js';
 import { saveBlob, saveText } from './meet/recorder.js';
-import { clearRecent, forgetServer, loadStore, nextStart, putScheduled, rememberServer, removeScheduled, save, store } from './meet/store.js';
+import { clearRecent, forgetServer, loadStore, nextStart, putRegistration, putScheduled, rememberServer, removeScheduled, save, store } from './meet/store.js';
 
 const root = document.querySelector('#app');
 const desktop = isDesktop();
@@ -142,7 +143,8 @@ function serverUrl(path, server = session.conn.address) {
 function sipAddress(code, passcode = '', server = session.conn.address) {
   const port = session.welcome?.sip?.port;
   if (!port || !code) return '';
-  const hostName = new URL(meetingLink('', server)).hostname;
+  // The same reachable address as the invitation link (not localhost).
+  const hostName = new URL(meetingLink(code, server)).hostname.replace(/^\[|\]$/g, '');
   return `sip:${code.replace(/\D/g, '')}${passcode ? `*${passcode}` : ''}@${hostName.includes(':') ? `[${hostName}]` : hostName}:${port}`;
 }
 
@@ -172,6 +174,8 @@ const app = {
   meetingLink,
   serverUrl,
   sipAddress,
+  registerLink,
+  personalLink,
   defaultServer,
   upcoming,
   pages,
@@ -237,6 +241,9 @@ function showMeeting() {
   if (state.settings.page !== 'meeting') { updateSettings({ page: 'meeting' }); renderAll(); }
 }
 
+let inviteAfterCreate = false;
+const lastPending = new Map();
+
 async function newMeeting() {
   if (session.phase !== 'idle' && !(await leaveFirst())) return;
   const opts = await M.newMeetingPopup(app);
@@ -245,20 +252,39 @@ async function newMeeting() {
   session.local.video = opts.video;
   session.local.companion = false;
   session.local.viewer = false;
+  // Once the server made it (phase: joined), its link and invitation open, ready to copy and send.
+  // Set before asking: the answer can come while this function still awaits.
+  inviteAfterCreate = state.settings.inviteOnCreate !== false;
   try {
     await session.create(opts);
     if (desktop && opts.address) await rememberServer(opts.address);
     showMeeting();
-    // The meeting is there: its link and invitation, ready to copy and send.
-    if (state.settings.inviteOnCreate !== false) M.invitePopup(app, { code: session.code, title: session.title, passcode: session.passcode, server: session.conn.address });
-  } catch (e) { notify('error', errorText(e)); }
+  } catch (e) { inviteAfterCreate = false; notify('error', errorText(e)); }
 }
 
 async function joinMeeting(prefill = {}) {
   if (session.phase !== 'idle' && !(await leaveFirst())) return;
+  // A personal registration link: its key is kept, and the join uses it.
+  if (prefill.token && prefill.code) await putRegistration({ server: prefill.address || defaultServer(), code: prefill.code, token: prefill.token });
   const opts = await M.joinPopup(app, prefill);
   if (!opts) return;
-  await doJoin(opts);
+  await doJoin({ ...opts, regToken: prefill.token || '' });
+}
+
+/** The registration form of a meeting that asks for it; joins once approved. */
+async function registerFor({ code, address = '' } = {}) {
+  const result = await M.registerPopup(app, { code, address: address || (desktop ? defaultServer() : '') });
+  if (result?.join) joinMeeting({ code: result.code, address: result.address, token: result.token });
+}
+
+/** The link to register for a meeting (its invitation names it instead of the join link). */
+function registerLink(code, server = session.conn.address) {
+  return meetingLink(code, server).replace(/#.*$/, `#register/${code}`);
+}
+
+/** Someone's own join link once approved. */
+function personalLink(code, token, server = session.conn.address) {
+  return meetingLink(code, server).replace(/#.*$/, `#${code}?tk=${encodeURIComponent(token)}`);
 }
 
 async function doJoin(opts) {
@@ -446,6 +472,58 @@ function layoutMenu(anchor) {
   ].filter(Boolean), anchor);
 }
 
+/** Single sign-on: the server's identity provider in a browser; the app waits for the person. */
+async function ssoSignIn() {
+  notify('info', t('sso.opening'));
+  try {
+    const who = await session.signIn(openUrl);
+    notify('success', t('sso.signedIn', { name: who.name, email: who.email }));
+  } catch (e) {
+    notify('error', t(`error.${e.message}`) === `error.${e.message}` ? e.message : t(`error.${e.message}`));
+  }
+  later('menubar', 'status', 'bar');
+}
+
+function ssoSignOut() {
+  session.signOut();
+  notify('info', t('sso.signedOut'));
+  later('menubar', 'status');
+}
+
+/** The immersive view (hosts): a scene for everyone, or off. */
+function immersiveMenu(anchor) {
+  const now = session.m?.settings?.immersive ?? 'off';
+  showMenu([
+    ...SCENES.map((id) => ({ label: t(`scene.${id}`), glyph: 'immersive', checked: now === id, run: () => session.hostAction('set', { key: 'immersive', value: id }) })),
+    '-',
+    { label: t('scene.off'), glyph: 'gallery', checked: now === 'off', disabled: now === 'off', run: () => session.hostAction('set', { key: 'immersive', value: 'off' }) },
+  ], anchor);
+}
+
+/** Interpretation: the channel to listen to; an interpreter's own channel; the hosts' setup. */
+function interpMenu(anchor) {
+  const it = session.interpretation;
+  const mine = session.myInterp;
+  const items = [];
+  if (mine) {
+    const speak = session.me?.interpLang || mine.a;
+    items.push({ label: t('interp.youInterpret', { a: t(`tlang.${mine.a}`), b: t(`tlang.${mine.b}`) }), glyph: 'interpretation', disabled: true });
+    for (const l of [mine.a, mine.b]) items.push({ label: t('interp.speakIn', { lang: t(`tlang.${l}`) }), glyph: 'mic', checked: speak === l, run: () => session.setInterpLang(l) });
+    items.push('-');
+  } else if (it) {
+    items.push({ label: t('interp.original'), glyph: 'speaker', checked: !session.listenLang, run: () => session.setListen('') });
+    for (const l of it.languages) items.push({ label: t(`tlang.${l}`), glyph: 'interpretation', checked: session.listenLang === l, run: () => session.setListen(l) });
+    items.push('-', { label: t('interp.muteOriginal'), glyph: 'muteAll', checked: session.muteOriginal, disabled: !session.listenLang, run: () => session.setListen(session.listenLang, !session.muteOriginal) });
+  }
+  if (session.isMod) items.push({ label: t('interp.setup'), glyph: 'gear', run: () => interpSetup() });
+  showMenu(items.filter((x, i, a) => x !== '-' || (i > 0 && i < a.length - 1)), anchor);
+}
+
+async function interpSetup() {
+  const result = await M.interpretationPopup(app);
+  if (result) session.hostAction('interpretation', result);
+}
+
 function annotateMenu(anchor) {
   const sharing = [...session.people.values()].some((p) => p.screen);
   showMenu([
@@ -528,6 +606,8 @@ function ensureStage(hostEl) {
     settings: () => state.settings,
     view: () => ({ ...state.view, layout: state.settings.layout, hideSelf: state.settings.hideSelf, hideNoVideo: state.settings.hideNoVideo, mirror: state.settings.mirror, pageSize: state.settings.pageSize }),
     meeting: () => session.m,
+    myName: () => session.me?.name ?? profileName(),
+    listen: () => ({ lang: session.listenLang, muteOriginal: session.muteOriginal }),
     stream: (p, kind) => session.streamOf(p, kind),
     speaking: session.speaking,
     deaf: () => session.local.companion,
@@ -677,6 +757,7 @@ const commands = {
   schedule: { glyph: 'schedule', label: 'action.schedule', key: 'Ctrl+Shift+S', run: () => scheduleMeeting() },
   shareOnly: { glyph: 'screenShare', label: 'home.shareOnly', run: shareOnly },
   invite: { glyph: 'invite', label: 'action.invite', key: 'Ctrl+I', enabled: inMeeting, run: () => M.invitePopup(app, { code: session.code, title: session.title, passcode: session.passcode, server: session.conn.address }) },
+  ssoSignIn: { glyph: () => (session.sso.signedIn ? 'signOut' : 'signIn'), label: () => (session.sso.signedIn ? 'sso.signOut' : 'sso.signIn'), enabled: () => session.sso.policy !== 'off', checked: () => Boolean(session.sso.signedIn), run: () => (session.sso.signedIn ? ssoSignOut() : ssoSignIn()) },
   copyLink: { glyph: 'copyLink', label: 'invite.copyLink', enabled: inMeeting, run: () => copyText(meetingLink(session.code, session.conn.address, session.passcode)) },
   meetingInfo: { glyph: 'meetingInfo', label: 'info.title', enabled: inMeeting, run: () => M.meetingInfoPopup(app) },
   leave: { glyph: 'leaveCall', label: 'action.leave', key: 'Ctrl+Shift+L', enabled: () => session.phase !== 'idle', run: leaveMeeting },
@@ -697,6 +778,10 @@ const commands = {
   qa: { glyph: 'qa', label: 'right.qa', enabled: inMeeting, checked: () => state.settings.showRightPanel && state.settings.rightTab === 'qa', run: () => goRight('qa') },
   rooms: { glyph: 'breakout', label: 'right.rooms', enabled: inMeeting, checked: () => state.settings.showRightPanel && state.settings.rightTab === 'rooms', run: () => goRight('rooms') },
   notes: { glyph: 'notes', label: 'right.notes', enabled: inMeeting, checked: () => state.settings.showRightPanel && state.settings.rightTab === 'notes', run: () => goRight('notes') },
+  registrants: { glyph: 'register', label: 'reg.registrants', enabled: () => inMeeting() && session.isMod && (session.m?.settings?.registration ?? 'off') !== 'off', run: () => M.registrantsPopup(app, { code: session.code, server: session.conn.address, hostKey: session.hostKey, title: session.title }) },
+  interp: { glyph: 'interpretation', label: 'interp.title', enabled: () => inMeeting() && (Boolean(session.interpretation) || session.isMod), checked: () => Boolean(session.listenLang) || Boolean(session.myInterp), run: (ctx) => (session.interpretation || !session.isMod ? interpMenu(ctx?.anchor ?? root.querySelector('[data-command="interp"]')) : interpSetup()) },
+  dialOut: { glyph: 'dialOut', label: 'dial.title', enabled: () => mod() && Number(session.welcome?.sip?.port ?? 0) > 0 && !session.e2ee, run: async () => { const r = await M.dialOutPopup(app); if (r) session.hostAction('dialOut', r); } },
+  immersive: { glyph: 'immersive', label: 'scene.title', enabled: mod, checked: () => (session.m?.settings?.immersive ?? 'off') !== 'off', run: (ctx) => immersiveMenu(ctx?.anchor ?? root.querySelector('[data-command="layoutMenu"]')) },
   layoutMenu: { glyph: () => LAYOUT_ICONS[state.settings.layout], label: 'action.layout', enabled: inMeeting, run: (ctx) => layoutMenu(ctx?.anchor ?? root.querySelector('[data-command="layoutMenu"]')) },
   pip: { glyph: 'pip', label: 'action.pip', enabled: inMeeting, run: togglePip },
   mini: { glyph: 'companion', label: 'action.mini', enabled: () => inMeeting() && desktop, checked: () => state.mini, run: toggleMini },
@@ -742,6 +827,12 @@ const commands = {
 for (const id of ['home', 'meeting', 'schedule', 'recordings', 'servers']) {
   commands[`page:${id}`] = { glyph: PAGE_ICONS[id], label: `page.${id}`, enabled: () => id !== 'meeting' || session.phase !== 'idle', checked: () => !state.showStart && state.settings.page === id, run: () => goPage(id) };
 }
+// An end-to-end encrypted meeting has nothing the server would have to read or keep.
+const E2EE_OFF = ['cloudRecord', 'live', 'summary', 'polls', 'qa', 'notes', 'whiteboard', 'boardAll', 'annotate', 'captions', 'newPoll', 'saveTranscript'];
+for (const id of E2EE_OFF) {
+  const was = commands[id].enabled;
+  commands[id].enabled = () => !session.e2ee && (was ? was() : true);
+}
 for (const id of LAYOUT_IDS) commands[`layout:${id}`] = { glyph: LAYOUT_ICONS[id], label: `layout.${id}`, enabled: inMeeting, checked: () => state.settings.layout === id, run: () => updateSettings({ layout: id }) };
 
 const valueOf = (v) => (typeof v === 'function' ? v() : v);
@@ -770,9 +861,9 @@ function shortcutList() {
 // ───────────────────────── menus and toolbar
 
 const MENUS = {
-  meeting: ['newMeeting', 'join', 'schedule', 'shareOnly', '-', 'invite', 'copyLink', 'meetingInfo', '-', 'record', 'pauseRecord', 'cloudRecord', 'saveChat', 'saveTranscript', 'summary', '-', 'leave', 'endAll', '-', 'hide', 'exit'],
+  meeting: ['newMeeting', 'join', 'schedule', 'shareOnly', 'ssoSignIn', '-', 'invite', 'copyLink', 'meetingInfo', '-', 'record', 'pauseRecord', 'cloudRecord', 'saveChat', 'saveTranscript', 'summary', '-', 'leave', 'endAll', '-', 'hide', 'exit'],
   view: ['page:home', 'page:meeting', 'page:schedule', 'page:recordings', 'page:servers', '-', ...LAYOUT_IDS.map((id) => `layout:${id}`), '-', 'whiteboard', 'captions', 'pip', 'mini', 'fullscreen', '-', 'leftPanel', 'rightPanel', 'bottomPanel', 'statusBar', '-', 'arrange', 'foldAll', 'unfoldAll'],
-  host: ['security', 'lock', 'waitingRoom', 'admitAll', '-', 'muteAll', 'lowerHands', 'spotlightOff', '-', 'newPoll', 'roomsSetup', 'boardAll', '-', 'cloudRecord', 'live', 'summary', 'attendance', '-', 'endAll'],
+  host: ['security', 'lock', 'waitingRoom', 'admitAll', 'registrants', 'dialOut', 'interp', 'immersive', '-', 'muteAll', 'lowerHands', 'spotlightOff', '-', 'newPoll', 'roomsSetup', 'boardAll', '-', 'cloudRecord', 'live', 'summary', 'attendance', '-', 'endAll'],
   tools: ['audio', 'video', 'share', 'annotate', '-', 'chat', 'people', 'polls', 'qa', 'rooms', 'notes', 'stats', '-', 'devices', 'discover', 'preferences'],
   help: ['guide', 'tutorial', 'welcome', 'shortcuts', '-', 'about'],
 };
@@ -848,7 +939,7 @@ function renderMenubar() {
   const menubar = root.querySelector('#menubar');
   if (!menubar) return;
   const home = `<button class="menubar-item menubar-home ${state.showStart ? 'current' : ''}" data-command="home" title="${h(t('tip.home'))}" aria-label="${h(t('menu.home'))}" aria-pressed="${state.showStart}">${icon('home')}<span>${h(t('menu.home'))}</span></button><span class="menubar-sep" aria-hidden="true"></span>`;
-  const brand = `<div class="app-brand" data-window-drag title="${h(`MyNetMeeting v${VERSION}`)}"><img class="app-brand-icon" src="${APP_ICON}" alt="" data-window-drag /><span class="app-brand-name" data-window-drag>MyNetMeeting</span><span class="app-brand-version" data-window-drag>v${h(VERSION)}</span></div>`;
+  const brand = `<div class="app-brand" data-window-drag title="${h(`MyNetMeetingClient v${VERSION}`)}"><img class="app-brand-icon" src="${APP_ICON}" alt="" data-window-drag /><span class="app-brand-name" data-window-drag>MyNetMeetingClient</span><span class="app-brand-version" data-window-drag>v${h(VERSION)}</span></div>`;
   const live = session.phase !== 'idle';
   const label = live ? `${session.title || session.code}` : (session.conn.server || '');
   const project = `<span class="app-brand-project ${label ? '' : 'empty'}" data-window-drag title="${h(live ? `${session.title} · ${session.code}` : label)}"><i class="run-dot ${session.inMeeting ? 'on' : session.conn.state === 'open' ? 'idle' : 'off'}" data-window-drag></i><span class="app-brand-project-name" data-window-drag>${h(label)}</span>${session.rec || (session.m?.recording ?? []).length ? '<span class="rec-dot" data-window-drag>REC</span>' : ''}</span>`;
@@ -1043,7 +1134,7 @@ function appendTranscript(c) {
 const fmtSeconds = (s) => `${Math.floor(s / 3600) ? `${Math.floor(s / 3600)}:` : ''}${String(Math.floor(s / 60) % 60).padStart(Math.floor(s / 3600) ? 2 : 1, '0')}:${String(s % 60).padStart(2, '0')}`;
 const elapsed = () => fmtSeconds(Math.max(0, Math.floor((Date.now() - (session.m?.startedAt || session.joinedAt || Date.now())) / 1000)));
 
-const CONTROL_BAR = ['audio', 'video', 'share', 'record', '|', 'react', 'hand', 'captions', 'whiteboard', 'layoutMenu', '|', 'people', 'chat', 'polls', 'qa', 'rooms', '|', 'security', 'invite', 'mini'];
+const CONTROL_BAR = ['audio', 'video', 'share', 'record', '|', 'react', 'hand', 'captions', 'interp', 'whiteboard', 'layoutMenu', '|', 'people', 'chat', 'polls', 'qa', 'rooms', '|', 'security', 'invite', 'mini'];
 
 function meetingViewHtml() {
   const button = (id) => `<button class="cb-button" data-command="${id}" data-glyph="${h(glyphOf(id))}" title="${h(commandTip(id))}" aria-label="${h(labelOf(id))}">${icon(glyphOf(id))}<span class="cb-label">${h(labelOf(id))}</span>${id === 'chat' ? '<span class="badge-dot" data-chat-dot hidden></span>' : ''}${id === 'people' ? '<span class="badge-dot" data-people-dot hidden></span>' : ''}</button>`;
@@ -1059,7 +1150,7 @@ function meetingViewHtml() {
 }
 
 /** The control bar never cuts a button off: without words first, then the less used buttons go into "more". */
-const CB_DROP_ORDER = ['mini', 'rooms', 'qa', 'polls', 'invite', 'security', 'layoutMenu', 'whiteboard', 'captions', 'record', 'react', 'hand', 'people', 'chat'];
+const CB_DROP_ORDER = ['mini', 'rooms', 'qa', 'polls', 'invite', 'security', 'layoutMenu', 'interp', 'whiteboard', 'captions', 'record', 'react', 'hand', 'people', 'chat'];
 let cbObserver = null;
 function fitControlBar() {
   const bar = root.querySelector('.control-bar');
@@ -1104,6 +1195,7 @@ function renderMeetingBar() {
   bar.innerHTML = `${icon(m.locked ? 'lock' : 'shieldLock', 'icon secure')}<b class="mb-title" title="${h(m.title ?? '')}">${h(m.title ?? session.title)}</b>
     <button class="mb-code" data-act="copy-code" title="${h(t('action.copy'))}">${h(session.code)}</button>
     <span class="mb-time" data-elapsed-clock>${elapsed()}</span>
+    ${session.e2ee ? `<button class="badge ok e2ee-badge" data-command="meetingInfo" data-e2ee-badge title="${h(t('e2ee.badgeTip'))}">${icon('shieldLock')}${h(t('e2ee.badge'))}</button>` : ''}
     ${myRoom ? `<span class="badge info">${icon('breakout')}${h(t('rooms.room', { name: myRoom }))}</span>` : ''}
     ${rec ? `<span class="badge bad rec">${icon('record')}${h(t('meeting.recording'))}</span>` : ''}
     ${m.live?.on ? `<span class="badge bad live" title="${h(m.live.rtmp ? t(`live.state.${m.live.rtmp}`) : '')}">${icon('liveStream')}${h(t('meeting.live'))}</span>` : ''}
@@ -1511,7 +1603,9 @@ async function onAct(act, target = null) {
       if (!r) return;
       return joinMeeting({ code: r.code, address: r.server });
     }
+    case 'registrants-scheduled': { const m = scheduledOf(value); if (m) M.registrantsPopup(app, { code: m.code, server: m.server, hostKey: m.hostKey, title: m.title }); return; }
     case 'invite-scheduled': { const m = scheduledOf(value); if (m) M.invitePopup(app, { ...m, start: nextStart(m) }); return; }
+    case 'calendar-feed': M.calendarFeedPopup(app); return;
     case 'edit-scheduled': { const m = scheduledOf(value); if (m) scheduleMeeting(m); return; }
     case 'ics-scheduled': {
       const m = scheduledOf(value);
@@ -1636,11 +1730,13 @@ function onSession(kind, d) {
         if (d.fresh) {
           state.view = { pinned: '', page: 0, whiteboard: Boolean(session.m?.whiteboardOpen), annotate: false, annotateMode: 'pen' };
           notify('success', t('notice.joined', { title: session.title }));
-          if (state.settings.showCaptions && session.m?.settings?.captions && speechOk()) session.setCaptions(true, state.settings.captionLang);
+          if (state.settings.showCaptions && session.m?.settings?.captions && !session.e2ee && speechOk()) session.setCaptions(true, state.settings.captionLang);
         }
         if (pendingShare) { pendingShare = false; setTimeout(() => toggleShare(), 300); }
         showMeeting();
+        if (inviteAfterCreate && session.code && session.me?.role === 'host') { inviteAfterCreate = false; M.invitePopup(app, { code: session.code, title: session.title, passcode: session.passcode, server: session.conn.address }); }
       } else if (session.phase === 'idle') {
+        inviteAfterCreate = false;
         state.view = { pinned: '', page: 0, whiteboard: false, annotate: false, annotateMode: 'pen' };
         pendingShare = false;
         if (state.mini) toggleMini();
@@ -1663,6 +1759,19 @@ function onSession(kind, d) {
       later('stage', 'left', 'bar', 'menubar', 'status');
       if (rightShows('polls', 'qa', 'rooms', 'info', 'chat')) later('right');
       if (d.before && d.before.settings?.allowAnnotate && !session.m?.settings?.allowAnnotate && !session.isMod && state.view.annotate) { state.view.annotate = false; later('stage'); }
+      if (d.before && !d.before.settings?.focusMode && session.m?.settings?.focusMode && !session.isMod) notify('info', t('notice.focusOn'));
+      { const sc = session.m?.settings?.immersive ?? 'off'; if (d.before && (d.before.settings?.immersive ?? 'off') !== sc && sc !== 'off' && !session.isMod) notify('info', t('notice.immersiveOn', { scene: t(`scene.${sc}`) })); }
+      {
+        const was = d.before?.interpretation;
+        const now = session.interpretation;
+        const wasMine = was?.on && was.interpreters?.find((x) => x.id === session.myId);
+        const mine = session.myInterp;
+        if (mine && !wasMine) notify('info', t('notice.youInterpret', { a: t(`tlang.${mine.a}`), b: t(`tlang.${mine.b}`) }));
+        else if (now && !was?.on && !session.isMod) notify('info', t('notice.interpOn'));
+        // The channel is gone (or interpretation ended): back to the original sound.
+        if (session.listenLang && !now?.languages.includes(session.listenLang)) session.setListen('');
+        if (Boolean(was?.on) !== Boolean(now)) later('bar');
+      }
       break;
     case 'media': later('stage'); updateTray(); break;
     case 'local': later('stage', 'bar', 'status', 'left'); updateTray(); break;
@@ -1719,6 +1828,26 @@ function onSession(kind, d) {
         try { await session.trust(d.address, d.fingerprint); if (lastJoin) doJoin(lastJoin); } catch (e) { notify('error', errorText(e)); }
       });
       break;
+    case 'registration': {
+      // The join was refused for the registration: the form, or how it stands.
+      if (d.reason === 'required') registerFor({ code: d.code, address: d.address });
+      else notify(d.reason === 'pending' ? 'warn' : 'error', t(`error.registration.${d.reason}`));
+      break;
+    }
+    case 'registered':
+      // The host decided while this window is open (the form itself shows it when it is open).
+      if (!document.querySelector('.web-popup.popup-kind-register') && d.status === 'approved' && session.phase === 'idle') {
+        D.choicePopup({ kind: 'reg-approved', title: t('reg.approvedTitle'), message: t('reg.approvedNow', { title: d.title }), glyph: 'check', choices: [{ id: 'later', label: t('reg.later'), glyph: 'close' }, { id: 'join', label: t('join.go'), glyph: 'meetingJoin', primary: true }] })
+          .then((c) => { if (c === 'join') joinMeeting({ code: d.code, address: session.conn.address, token: d.token }); });
+      } else if (d.status === 'denied' && !document.querySelector('.web-popup.popup-kind-register')) notify('error', t('error.registration.denied'));
+      break;
+    case 'registrants': {
+      // In the meeting, a host sees who has just registered.
+      const pending = (d.list ?? []).filter((r) => r.status === 'pending');
+      if (session.isMod && pending.length > (lastPending.get(d.code) ?? 0)) notify('info', t('reg.newOne', { name: pending.at(-1)?.name ?? '' }));
+      lastPending.set(d.code, pending.length);
+      break;
+    }
     case 'passcode':
       D.promptPopup({ title: t('join.passcodeTitle'), label: t(d.wrong ? 'join.passcodeWrong' : 'join.passcodeNeeded'), glyph: 'password', max: 40 })
         .then((passcode) => { if (passcode && lastJoin) doJoin({ ...lastJoin, code: d.code || lastJoin.code, passcode }); });
@@ -1731,11 +1860,23 @@ function onSession(kind, d) {
       later('bar', 'status', 'menubar');
       if (d.done) recordingDone(d.done);
       break;
+    case 'e2ee': if (rightShows('chat')) later('right'); later('bar'); break;
+    case 'ssoRequired': {
+      if (session.sso.policy === 'off') break;
+      confirmPopup({ title: t('sso.requiredTitle'), message: t(session.sso.policy === 'required' ? 'sso.requiredJoin' : 'sso.requiredCreate'), ok: t('sso.signIn'), cancel: t('action.cancel'), glyph: 'signIn' }).then((ok) => { if (ok) ssoSignIn(); });
+      break;
+    }
+    case 'sso': later('menubar', 'status'); break;
+    case 'dial': {
+      const kind = d.state === 'answered' ? 'success' : d.state === 'calling' || d.state === 'ringing' ? 'info' : d.state === 'failed' ? 'error' : 'warn';
+      notify(kind, t(`dial.state.${d.state}`, { number: d.number, reason: d.reason ?? '' }));
+      break;
+    }
     case 'stats':
       if (state.settings.showBottomPanel && state.settings.bottomTab === 'stats') later('bottom');
       later('status', 'stage');
       break;
-    case 'waitingNew': notify('info', t('notice.waiting', { name: d.name })); later('left', 'bar'); break;
+    case 'waitingNew': notify('info', t('notice.waiting', { name: d.name })); later('left', 'bar'); askAdmit(d); break;
     case 'role': notify('info', t(`notice.role.${d.role}`)); later('all'); break;
     case 'attendance': saveText(`\ufeff${d.csv}`, `attendance-${session.code || 'meeting'}.csv`).then((path) => { if (path) notify('success', t('notice.saved', { path })); }); break;
     case 'boardOpen': toggleBoard(d.open); notify('info', t(d.open ? 'notice.boardOpened' : 'notice.boardClosed')); break;
@@ -1968,7 +2109,7 @@ async function trackMaximized() {
 function listenDesktop() {
   listenEvent('tray-command', ({ payload }) => {
     if (payload?.language) { if (payload.language !== state.settings.language) updateSettings({ language: payload.language }); return; }
-    if (payload?.link) { const link = parseLink(payload.link); if (link.code) joinMeeting({ code: link.code, passcode: link.passcode, address: link.address || defaultServer() }); return; }
+    if (payload?.link) { const link = parseLink(payload.link); if (link.code && link.register) registerFor({ code: link.code, address: link.address || defaultServer() }); else if (link.code) joinMeeting({ code: link.code, passcode: link.passcode, token: link.token, address: link.address || defaultServer() }); return; }
     if (payload?.command === 'closeWindow') { closeRequested(); return; }
     if (payload?.command && commands[payload.command]) run(payload.command);
   }).catch(() => {});
@@ -2004,16 +2145,40 @@ export async function boot() {
   if (!desktop) {
     // The browser is a guest of the server that served the page: connect at once; a code after # joins it.
     session.connect('').catch(() => {});
-    // The invitation's link: #code?pwd=passcode.
+    // The invitation's link: #code?pwd=passcode; #register/code (the registration form); #code?tk=key (one's own link).
     const link = parseLink(location.href);
-    if (link.code) { if (state.showStart) showStartPage(false); joinMeeting({ code: link.code, passcode: link.passcode }); }
+    if (link.code && link.register) { if (state.showStart) showStartPage(false); registerFor({ code: link.code }); }
+    else if (link.code) { if (state.showStart) showStartPage(false); joinMeeting({ code: link.code, passcode: link.passcode, token: link.token }); }
   } else {
     // Started with a meeting's link (an invitation opened from a mail): that meeting's join dialog.
     const link = globalThis.__MYMEET_LINK__ ? parseLink(globalThis.__MYMEET_LINK__) : null;
-    if (link?.code) { if (state.showStart) showStartPage(false); joinMeeting({ code: link.code, passcode: link.passcode, address: link.address || defaultServer() }); }
+    if (link?.code && link.register) { if (state.showStart) showStartPage(false); registerFor({ code: link.code, address: link.address || defaultServer() }); }
+    else if (link?.code) { if (state.showStart) showStartPage(false); joinMeeting({ code: link.code, passcode: link.passcode, token: link.token, address: link.address || defaultServer() }); }
     else if (store().lastServer) session.connect(store().lastServer).catch(() => {});
   }
   if (desktop && state.showStart && state.settings.showWelcome && !globalThis.__MYMEET_NO_WELCOME__) openWelcome();
+}
+
+/** Someone came by the link into the waiting room: the hosts are asked at once (let in, turn away, or see
+ *  everyone waiting). One question at a time; more people waiting meanwhile are in the People panel. */
+let admitAsking = false;
+async function askAdmit(person) {
+  if (admitAsking || !(session.me?.role === 'host' || session.me?.role === 'cohost') || !person?.id) return;
+  admitAsking = true;
+  try {
+    const choice = await D.choicePopup({
+      kind: 'admit-ask', title: t('admit.title'), message: t('admit.message', { name: person.name ?? '' }), glyph: 'waitingRoom', timeout: 120000,
+      closeWhen: () => !session.people.get(person.id)?.waiting || session.phase !== 'in',
+      choices: [{ id: 'list', label: t('admit.seeAll'), glyph: 'users' }, { id: 'deny', label: t('host.deny'), glyph: 'reject', danger: true }, { id: 'admit', label: t('host.admit'), glyph: 'admit', primary: true }],
+    });
+    const still = session.people.get(person.id)?.waiting;
+    if (choice === 'admit' && still) session.hostAction('admit', { id: person.id });
+    else if (choice === 'deny' && still) session.hostAction('deny', { id: person.id });
+    else if (choice === 'list' && !state.settings.showLeftPanel) updateSettings({ showLeftPanel: true });
+  } finally { admitAsking = false; }
+  // Someone else came while the question was open: ask about the next one.
+  const next = [...session.people.values()].find((p) => p.waiting);
+  if (next && session.phase === 'in') askAdmit(next);
 }
 
 /** The start page's tutorial offer: the tutorial or the guide, in their windows. */

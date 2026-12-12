@@ -4,7 +4,7 @@
 import { createServer } from 'node:http';
 import { createServer as createTcpServer } from 'node:net';
 import { createSocket } from 'node:dgram';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 
 // ───────────────────────── AI service
 
@@ -261,4 +261,109 @@ export async function sipPhone(serverPort, user, { name = 'Desk phone' } = {}) {
   };
   phone.close = () => { clearInterval(timer); sip.close(); rtp.close(); };
   return phone;
+}
+
+/**
+ * A phone that is called (the server's dial-out): rings (180), then answers (200 with G.711) after
+ * `ringMs`, or answers `busy` (486). Counts the meeting's sound it hears; `hangUp()` sends BYE.
+ */
+export async function sipCallee({ ringMs = 300, busy = false } = {}) {
+  const sip = createSocket('udp4');
+  const rtp = createSocket('udp4');
+  await new Promise((r) => sip.bind(0, '127.0.0.1', r));
+  await new Promise((r) => rtp.bind(0, '127.0.0.1', r));
+  const phone = { port: sip.address().port, invites: 0, acks: 0, rtpIn: 0, remote: null, server: null, invite: null, toTag: randomBytes(4).toString('hex'), byeFromServer: false };
+  const reply = (req, code, reason, body = '') => {
+    const h = (k) => new RegExp(`^${k}:\\s*(.*)$`, 'im').exec(req)?.[1]?.trim() ?? '';
+    const vias = [...req.matchAll(/^Via:\s*(.*)$/gim)].map((m) => `Via: ${m[1].trim()}\r\n`).join('');
+    const to = code > 100 && !h('To').includes(';tag=') ? `${h('To')};tag=${phone.toTag}` : h('To');
+    const text = `SIP/2.0 ${code} ${reason}\r\n${vias}From: ${h('From')}\r\nTo: ${to}\r\nCall-ID: ${h('Call-ID')}\r\nCSeq: ${h('CSeq')}\r\nContact: <sip:callee@127.0.0.1:${phone.port}>\r\n${body ? `Content-Type: application/sdp\r\nContent-Length: ${Buffer.byteLength(body)}\r\n\r\n${body}` : 'Content-Length: 0\r\n\r\n'}`;
+    sip.send(Buffer.from(text), phone.server.port, phone.server.address);
+  };
+  sip.on('message', (m, from) => {
+    const text = m.toString();
+    const method = text.split(' ')[0];
+    phone.server = from;
+    if (method === 'INVITE') {
+      phone.invites += 1;
+      if (phone.invite) return; // a retransmission
+      phone.invite = text;
+      reply(text, 100, 'Trying');
+      if (busy) { reply(text, 486, 'Busy Here'); return; }
+      reply(text, 180, 'Ringing');
+      const body = text.split('\r\n\r\n')[1] ?? '';
+      phone.remote = { port: Number(/m=audio (\d+)/.exec(body)?.[1] ?? 0), ip: /c=IN IP4 (\S+)/.exec(body)?.[1] ?? '127.0.0.1' };
+      const sdp = `v=0\r\no=callee 1 1 IN IP4 127.0.0.1\r\ns=call\r\nc=IN IP4 127.0.0.1\r\nt=0 0\r\nm=audio ${rtp.address().port} RTP/AVP 0 101\r\na=rtpmap:0 PCMU/8000\r\na=rtpmap:101 telephone-event/8000\r\na=sendrecv\r\n`;
+      setTimeout(() => reply(text, 200, 'OK', sdp), ringMs);
+    } else if (method === 'ACK') {
+      phone.acks += 1;
+    } else if (method === 'BYE' || method === 'CANCEL') {
+      phone.byeFromServer = true;
+      reply(text, 200, 'OK');
+    }
+  });
+  rtp.on('message', (m) => { if (m.length >= 12 && (m[1] & 0x7f) === 0) phone.rtpIn += 1; });
+  // Quiet sound back every 20 ms once answered (the server's line wants to hear the phone).
+  let seq = 1;
+  let ts = 0;
+  const timer = setInterval(() => {
+    if (!phone.remote || !phone.acks) return;
+    const h = Buffer.alloc(12);
+    h[0] = 0x80; h[1] = 0; h.writeUInt16BE(seq++ & 0xffff, 2); h.writeUInt32BE(ts >>> 0, 4); h.writeUInt32BE(0x1234, 8);
+    ts += 160;
+    rtp.send(Buffer.concat([h, Buffer.alloc(160, 0xff)]), phone.remote.port, phone.remote.ip);
+  }, 20);
+  phone.hangUp = () => {
+    const h = (k) => new RegExp(`^${k}:\\s*(.*)$`, 'im').exec(phone.invite)?.[1]?.trim() ?? '';
+    const text = `BYE sip:meet@${phone.server.address}:${phone.server.port} SIP/2.0\r\nVia: SIP/2.0/UDP 127.0.0.1:${phone.port};branch=z9hG4bK${randomBytes(4).toString('hex')}\r\nMax-Forwards: 70\r\nFrom: ${h('To')};tag=${phone.toTag}\r\nTo: ${h('From')}\r\nCall-ID: ${h('Call-ID')}\r\nCSeq: 2 BYE\r\nContent-Length: 0\r\n\r\n`;
+    sip.send(Buffer.from(text), phone.server.port, phone.server.address);
+  };
+  phone.close = () => { clearInterval(timer); sip.close(); rtp.close(); };
+  return phone;
+}
+
+/**
+ * An OpenID Connect provider for tests: discovery, an authorize page that signs `user` in at once
+ * (back to the redirect URI with a code), and a token endpoint that checks the PKCE verifier and the
+ * client secret and hands out an ID token (unsigned: the server takes it straight from here).
+ */
+export async function fakeIdp({ clientId = 'meet', secret = 'idp-secret', user = { sub: 'u-7', name: 'Sun Park', email: 'sun@corp.example' } } = {}) {
+  const codes = new Map();
+  const idp = { issuer: '', authorizations: 0, tokens: 0, refused: 0 };
+  const server = createServer((req, res) => {
+    const url = new URL(req.url, idp.issuer);
+    const json = (status, value) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(value)); };
+    if (url.pathname === '/.well-known/openid-configuration') return json(200, { issuer: idp.issuer, authorization_endpoint: `${idp.issuer}/authorize`, token_endpoint: `${idp.issuer}/token` });
+    if (url.pathname === '/authorize') {
+      idp.authorizations += 1;
+      const q = url.searchParams;
+      if (q.get('client_id') !== clientId || q.get('code_challenge_method') !== 'S256') return json(400, { error: 'invalid_request' });
+      const code = randomBytes(8).toString('hex');
+      codes.set(code, { nonce: q.get('nonce'), challenge: q.get('code_challenge'), redirect: q.get('redirect_uri') });
+      res.writeHead(302, { Location: `${q.get('redirect_uri')}?code=${code}&state=${encodeURIComponent(q.get('state'))}` });
+      return res.end();
+    }
+    if (url.pathname === '/token' && req.method === 'POST') {
+      let body = '';
+      req.on('data', (d) => { body += d; });
+      req.on('end', () => {
+        const form = new URLSearchParams(body);
+        const c = codes.get(form.get('code'));
+        const ok = c && form.get('client_secret') === secret && form.get('redirect_uri') === c.redirect
+          && createHash('sha256').update(form.get('code_verifier') ?? '').digest('base64url') === c.challenge;
+        if (!ok) { idp.refused += 1; return json(400, { error: 'invalid_grant' }); }
+        codes.delete(form.get('code'));
+        idp.tokens += 1;
+        const b64 = (v) => Buffer.from(JSON.stringify(v)).toString('base64url');
+        const claims = { iss: idp.issuer, aud: clientId, exp: Math.floor(Date.now() / 1000) + 300, nonce: c.nonce, ...user };
+        json(200, { access_token: 'at', token_type: 'Bearer', id_token: `${b64({ alg: 'none' })}.${b64(claims)}.` });
+      });
+      return undefined;
+    }
+    return json(404, { error: 'not_found' });
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  idp.issuer = `http://127.0.0.1:${server.address().port}`;
+  idp.close = () => server.close();
+  return idp;
 }

@@ -7,7 +7,7 @@
 import { equationToMathML, EQUATIONS, SPECIAL_CHARS, SYMBOL_SETS, CONTROL_KINDS, controlItems, controlValue, operateControl, chartObjectTable, setCheckboxes, toggleCheckbox, checkState } from './domain/data/sheet-insert.js';
 import { MARGIN_PRESETS, PAPERS, pageBreaks, pageList, pageSetupOf, setPageSetup, insertPageBreak, removePageBreak, resetPageBreaks, headerText, saveView, deleteView, showView } from './domain/data/sheet-page.js';
 import { addComment, editComment, deleteComment, resolveThread, threadList, notesToComments, diffCells, logChanges, pendingChanges, resolveChanges, historyTable, compareSheets, mergeSheets, checkAccessibility, protectBook, unprotectBook, bookLocked } from './domain/data/sheet-review.js';
-import { macroNames, runMacro, recordedSub, upsertSub, removeSub, MacroError, parseModule } from './domain/data/macro.js';
+import { eventHandler, macroNames, procedureCount, runMacro, recordedSub, upsertSub, removeSub, MacroError, parseModule } from './domain/data/macro.js';
 import { addSlicer, updateSlicer, removeSlicer, slicerItems, timelinePeriods } from './domain/data/sheet-analysis.js';
 import { isImageValue, imageOf } from './domain/data/formula-ext.js';
 import { isTypedValue, typedOf } from './domain/data/datatypes.js';
@@ -732,39 +732,124 @@ export function createSheetExt(A) {
     });
   }
   /**
-   * Share Workbook (co-authoring through a shared file): the file is watched; when someone else saves it, their
-   * sheets are merged into this one cell by cell against the version both started from (three-way), and the merged
-   * workbook is saved back. A cell both changed keeps this copy and is listed as a conflict.
+   * Share Workbook (co-authoring through a shared file): the saved file is watched (its path on the desktop, its
+   * handle on the web, read by the main window); when someone else saves it, every sheet of theirs is merged into
+   * this workbook cell by cell against the version both started from (three-way). Windows of the same browser that
+   * share the same file also send each other every edit at once (a broadcast channel named for the file). A cell
+   * both changed keeps this copy and counts as a conflict; sheets the other side added come in as new sheets.
+   * Saving writes the merged workbook back for the others.
    */
+  const shareKey = () => String(S.shareFile ?? (S.path ? S.path.split(/[\\/]/).pop() : '')).toLowerCase();
   function shareCmd() {
     const b = book() ?? {};
     if (b.shared?.on) { setBook({ ...b, shared: { ...b.shared, on: false } }); stopShare(); A.toast(t('sheet.x.shareOff'), 'info'); return; }
-    if (!S.path) { A.toast(t('sheet.x.shareNeedFile'), 'error'); return; }
+    if (!shareKey()) { A.toast(t('sheet.x.shareNeedFile'), 'error'); return; }
     setBook({ ...b, shared: { on: true, user: user() } });
     startShare();
-    A.toast(t('sheet.x.shareOn', { file: S.name }), 'success');
+    A.toast(t('sheet.x.shareOn', { file: S.shareFile ?? S.name }), 'success');
   }
-  let shareTimer = 0;
-  let shareStamp = null;
-  let shareBase = null;
-  function stopShare() { clearInterval(shareTimer); shareTimer = 0; shareStamp = null; }
+  const share = { timer: 0, stamp: null, base: null, bc: null, key: '', tab: Math.random().toString(36).slice(2), busy: false, sendTimer: 0 };
+  const snapshot = (pages) => pages.map((p) => ({ name: p.name, cells: (p.cells ?? []).map((r) => [...(r ?? [])]), sheet: cloneSheet(p.sheet ?? null) }));
+  function stopShare() {
+    clearInterval(share.timer); clearTimeout(share.sendTimer);
+    share.timer = 0; share.stamp = null; share.base = null;
+    try { share.bc?.close(); } catch { /* closed already */ }
+    share.bc = null; share.key = '';
+  }
   function startShare() {
+    const key = shareKey();
+    if (share.timer && share.key === key) return;
     stopShare();
-    if (!A.native.isDesktop() || !S.path) return;
-    shareBase = { cells: S.cells.map((r) => [...(r ?? [])]), sheet: cloneSheet(S.sheet) };
-    A.native.fileStamp(S.path).then((st) => { shareStamp = st; }).catch(() => {});
-    shareTimer = setInterval(checkShared, 2000);
+    if (!key) return;
+    share.key = key;
+    currentPages().then((pages) => { share.base = snapshot(pages); });
+    readShared(null).then((r) => { if (r?.stamp) share.stamp = r.stamp; });
+    share.timer = setInterval(checkShared, 2000);
+    if (typeof BroadcastChannel === 'function') {
+      share.bc = new BroadcastChannel(`mychartmaster-share-${key}`);
+      share.bc.onmessage = (event) => { const m = event.data; if (m?.tab !== share.tab && Array.isArray(m?.pages)) mergeShared(m.pages, 'tab'); };
+    }
+  }
+  // The main window reads the file: { stamp, pages } when it changed since `stamp`, { stamp } when not.
+  const shareWaits = new Map();
+  let shareReq = 0;
+  function readShared(stamp) {
+    const req = ++shareReq;
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => { shareWaits.delete(req); resolve(null); }, 4000);
+      shareWaits.set(req, (m) => { clearTimeout(timer); shareWaits.delete(req); resolve(m); });
+      A.send({ type: 'share-read', id: S.docId, req, stamp });
+    });
+  }
+  function shareArrived(m) { if (m.id === S.docId) shareWaits.get(m.req)?.(m); }
+  /** Every sheet as the workbook has it now (the shown one from this window). */
+  async function currentPages() {
+    const got = await requestBook();
+    const start = got?.active ?? S.sheets?.active ?? 0;
+    const pages = got?.pages?.length ? got.pages : localBook().pages;
+    return pages.map((p, i) => ({ name: p.name, cells: i === start ? S.cells : p.cells ?? [], sheet: i === start ? S.sheet : p.sheet ?? null, color: p.color, hidden: p.hidden, from: i }));
   }
   async function checkShared() {
-    if (!S.path || !book()?.shared?.on) { stopShare(); return; }
-    const st = await A.native.fileStamp(S.path).catch(() => null);
-    if (!st || (shareStamp && st[0] === shareStamp[0] && st[1] === shareStamp[1])) return;
-    shareStamp = st;
-    const other = await A.readBookFile(S.path).catch(() => null);
-    if (!other) return;
-    const merged = threeWay(shareBase ?? { cells: S.cells, sheet: S.sheet }, { cells: S.cells, sheet: S.sheet }, other);
-    shareBase = { cells: merged.cells.map((r) => [...(r ?? [])]), sheet: cloneSheet(merged.sheet) };
-    if (merged.changed) { A.apply({ cells: A.recalcCells(merged.cells, merged.sheet), sheet: merged.sheet }, 'shared'); A.toast(t('sheet.x.shareMerged', { n: merged.changed, k: merged.conflicts }), merged.conflicts ? 'info' : 'success'); }
+    if (!book()?.shared?.on || !shareKey()) { stopShare(); return; }
+    if (share.busy) return;
+    const r = await readShared(share.stamp);
+    if (!r?.stamp) return;
+    const changed = share.stamp && (r.stamp[0] !== share.stamp[0] || r.stamp[1] !== share.stamp[1]);
+    share.stamp = r.stamp;
+    if (changed && Array.isArray(r.pages)) await mergeShared(r.pages, 'file');
+  }
+  /** Their workbook (every sheet) merged into this one; one undo step. Returns { changed, conflicts, added }. */
+  async function mergeShared(theirs, from = 'file') {
+    if (share.busy) return null;
+    share.busy = true;
+    try {
+      const mine = await currentPages();
+      const result = mergeBook(share.base ?? snapshot(mine), mine, theirs);
+      share.base = snapshot(result.pages);
+      const start = mine.findIndex((p) => p.from === (S.sheets?.active ?? 0));
+      const onlyShown = !result.added && result.pages.every((p, i) => !p.changed || i === start);
+      if (result.changed || result.added) {
+        if (onlyShown) {
+          const p = result.pages[start];
+          if (p?.changed) A.apply({ cells: A.recalcCells(p.cells, p.sheet), sheet: p.sheet }, 'shared');
+        } else {
+          A.send({ type: 'macro-pages', id: S.docId, active: Math.max(0, start), pages: result.pages.map((p) => ({ name: p.name, from: p.from ?? null, cells: p.cells, sheet: p.sheet, ...(p.hidden ? { hidden: true } : {}), ...(p.color ? { color: p.color } : {}) })) });
+        }
+        A.toast(t('sheet.x.shareMerged', { n: result.changed + result.added, k: result.conflicts }), result.conflicts ? 'info' : 'success');
+      }
+      S.shareLast = { from, changed: result.changed, conflicts: result.conflicts, added: result.added };
+      return S.shareLast;
+    } finally { share.busy = false; }
+  }
+  /** Every sheet three-way: sheets matched by name; one only they have (and the base had not) is added. */
+  function mergeBook(base, mine, theirs) {
+    const find = (list, name) => list.find((p) => String(p.name).toUpperCase() === String(name).toUpperCase());
+    let changed = 0; let conflicts = 0; let added = 0;
+    const pages = mine.map((p) => {
+      const th = find(theirs, p.name);
+      if (!th) return { ...p, changed: false };
+      const b = find(base, p.name) ?? { cells: p.cells, sheet: p.sheet };
+      const m = threeWay({ cells: b.cells ?? [], sheet: b.sheet }, { cells: p.cells ?? [], sheet: p.sheet }, { cells: th.cells ?? [], sheet: th.sheet });
+      changed += m.changed; conflicts += m.conflicts;
+      return m.changed ? { ...p, cells: m.cells, sheet: m.sheet, changed: true } : { ...p, changed: false };
+    });
+    for (const th of theirs) {
+      if (find(mine, th.name) || find(base, th.name)) continue;
+      pages.push({ name: th.name, from: null, cells: th.cells ?? [], sheet: th.sheet ?? null, changed: true });
+      added++;
+    }
+    return { pages, changed, conflicts, added };
+  }
+  /** An edit here goes to the other windows sharing the file (not the merges that came from them). */
+  function shareEdited(label) {
+    if (!share.bc || label === 'shared' || !book()?.shared?.on) return;
+    clearTimeout(share.sendTimer);
+    share.sendTimer = setTimeout(async () => {
+      if (share.busy || !share.bc) return;
+      const pages = await currentPages();
+      share.base = snapshot(pages);
+      share.bc?.postMessage({ tab: share.tab, pages: snapshot(pages) });
+    }, 250);
   }
   /** Three-way merge of one sheet: their change wins where this copy left the cell as it was in the base. */
   function threeWay(base, mine, theirs) {
@@ -791,56 +876,172 @@ export function createSheetExt(A) {
 
   // ───────────────────────── Developer › Macros, editor, recorder
 
-  /** What a macro reaches: this sheet's cells (other sheets read-only), formats, the selection, the window's commands. */
-  function macroHost() {
-    let cells = S.cells.map((row) => [...(row ?? [])]);
-    let sh = cloneSheet(S.sheet) ?? emptySheet();
-    let dirty = false;
-    const mine = (name) => !name || String(name).toUpperCase() === sheetName().toUpperCase();
-    const other = (name) => S.book?.[String(name).toUpperCase()] ?? null;
-    const messages = [];
-    let selection = { sheet: sheetName(), box: A.sel(), active: { ...S.active } };
-    const host = {
-      activeSheet: () => sheetName(),
-      sheetNames: () => S.sheets?.names ?? [sheetName()],
-      sheetOf: (name) => (S.sheets?.names ?? [sheetName()]).find((n) => n.toUpperCase() === String(name).toUpperCase()) ?? null,
-      get: (name, r, c) => (mine(name) ? cells[r]?.[c] ?? null : other(name)?.[r]?.[c] ?? null),
-      set: (name, r, c, v) => { if (!mine(name)) throw new MacroError('otherSheet'); while (cells.length <= r) cells.push([]); cells[r][c] = v; delete sh.formulas[cellKey(r, c)]; dirty = true; },
-      formula: (name, r, c) => (mine(name) ? sh.formulas[cellKey(r, c)] ?? null : null),
-      setFormula: (name, r, c, f) => { if (!mine(name)) throw new MacroError('otherSheet'); if (f && isFormula(f)) sh.formulas[cellKey(r, c)] = f; else delete sh.formulas[cellKey(r, c)]; while (cells.length <= r) cells.push([]); dirty = true; cells = A.recalcCells(cells, sh); },
-      shiftFormula: (f) => f,
-      format: (name, r, c, patch) => { if (!mine(name)) throw new MacroError('otherSheet'); const key = cellKey(r, c); const f = { ...(sh.formats[key] ?? {}), ...patch }; for (const k of Object.keys(f)) if (f[k] == null) delete f[k]; if (Object.keys(f).length) sh.formats[key] = f; else delete sh.formats[key]; dirty = true; },
-      formatOf: (name, r, c) => (mine(name) ? sh.formats[cellKey(r, c)] ?? {} : {}),
-      select: (name, box, active) => { selection = { sheet: name ?? sheetName(), box, active: active ?? { r: box.r0, c: box.c0 } }; },
-      selection: () => selection,
-      message: (text) => { messages.push(String(text)); },
-      input: (prompt, def) => (globalThis.prompt ? globalThis.prompt(String(prompt), def ?? '') ?? '' : def ?? ''),
-      command: (id) => { if (!A.commands()[id] || id === 'macros' || id === 'runMacro') throw new MacroError(`noCommand:${id}`); flush(); queue.push(id); },
-      clear: (name, box, what) => { if (!mine(name)) throw new MacroError('otherSheet'); for (let r = box.r0; r <= box.r1; r++) for (let c = box.c0; c <= box.c1; c++) { const key = cellKey(r, c); if (what !== 'formats') { if (cells[r]) cells[r][c] = null; delete sh.formulas[key]; } if (what !== 'contents') delete sh.formats[key]; } dirty = true; },
-      used: () => A.usedSizeOf(cells, sh),
-      evaluate: (formula) => A.evalAt(formula, cells),
-      log: () => {},
+  /** The workbook as this window has it: every sheet's cells (the shown one with its extras). */
+  function localBook() {
+    const names = S.sheets?.names ?? [sheetName()];
+    const active = Math.max(0, Math.min(names.length - 1, S.sheets?.active ?? 0));
+    return {
+      pages: names.map((name, i) => (i === active ? { name, cells: S.cells, sheet: S.sheet } : { name, cells: S.book?.[String(name).toUpperCase()] ?? [], sheet: null })),
+      active, selection: { sheet: names[active], box: A.sel(), active: { ...S.active } }, bookName: S.name ?? '', bookPath: S.path ?? null,
     };
-    const queue = [];
-    function flush() { if (dirty) { A.apply({ cells: A.recalcCells(cells, sh), sheet: sh }, 'macro'); dirty = false; cells = S.cells.map((row) => [...(row ?? [])]); sh = cloneSheet(S.sheet) ?? emptySheet(); } }
-    return { host, flush: async () => { flush(); if (selection.box) A.selectBox(selection.box, selection.active); for (const id of queue.splice(0)) await A.run(id); return messages; } };
   }
-  async function runMacroNamed(name) {
+  // Every sheet with its extras comes from the main window before a macro runs (this window has only the shown one's).
+  const bookWaits = new Map();
+  let bookReq = 0;
+  function requestBook() {
+    const req = ++bookReq;
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => { bookWaits.delete(req); resolve(null); }, 1500);
+      bookWaits.set(req, (m) => { clearTimeout(timer); bookWaits.delete(req); resolve(m); });
+      A.send({ type: 'macro-book-get', id: S.docId, req });
+    });
+  }
+  function bookArrived(m) { if (m.id === S.docId) bookWaits.get(m.req)?.(m); }
+
+  // MsgBox and InputBox: tests answer through hooks; otherwise the browser's own boxes (a plain message is a toast).
+  function msgBox(text, buttons = 0, title = '') {
+    const hook = globalThis.__MYCHARTMASTER_MSGBOX__;
+    if (typeof hook === 'function') return Number(hook(String(text), buttons, title)) || 1;
+    const kind = buttons & 7;
+    if (kind === 0 || typeof globalThis.confirm !== 'function') { S.macroMessages?.push(String(text)); return 1; }
+    const yes = globalThis.confirm(`${title ? `${title}\n\n` : ''}${text}`);
+    return { 1: yes ? 1 : 2, 2: yes ? 4 : 3, 3: yes ? 6 : 7, 4: yes ? 6 : 7, 5: yes ? 4 : 2 }[kind] ?? 1;
+  }
+  function inputBox(prompt, title = '', def = '') {
+    const hook = globalThis.__MYCHARTMASTER_INPUTBOX__;
+    if (typeof hook === 'function') return hook(String(prompt), title, def);
+    return typeof globalThis.prompt === 'function' ? globalThis.prompt(`${title ? `${title}\n\n` : ''}${prompt}`, def ?? '') : def ?? '';
+  }
+  const macroLog = (text) => { S.macroLog = [...(S.macroLog ?? []), String(text)].slice(-500); const out = el()?.modal?.querySelector('[data-vb="log"]'); if (out) { out.value = S.macroLog.join('\n'); out.scrollTop = out.scrollHeight; } };
+
+  /**
+   * Runs a macro over the whole workbook: `args` (an event's Target as { range }, Cancel as { ref }), `sheet` the
+   * sheet block of an event procedure. What it changed comes back: the shown sheet alone as one edit, more (other
+   * sheets, sheets added, removed, renamed, hidden, coloured) through the main window as one step.
+   */
+  async function runMacroNamed(name, { args = [], sheet = null, quietErrors = false } = {}) {
+    if (S.macroRunning) return false;
     const src = book()?.macros ?? '';
-    const { host, flush } = macroHost();
+    S.macroRunning = true;
+    S.macroTrusted = S.docId;
+    S.macroMessages = [];
+    const got = await requestBook();
+    const base = got?.pages?.length ? { pages: got.pages, active: got.active ?? 0 } : localBook();
+    const start = base.active;
+    const names = base.pages.map((p) => p.name);
+    const pages = base.pages.map((p, i) => ({ ...p, from: i, cells: i === start ? S.cells : p.cells, sheet: i === start ? S.sheet : p.sheet }));
+    const metaOf = (p) => `${p.name}|${p.hidden ? 1 : 0}|${p.color ?? ''}|${p.from}`;
+    const before = pages.map(metaOf).join('/');
+    const queue = [];
+    const env = {
+      pages, active: start, selection: { sheet: names[start], box: A.sel(), active: { ...S.active } }, enableEvents: S.macroEvents !== false,
+      protectStructure: Boolean(book()?.protect?.structure), bookName: got?.name ?? S.name ?? '', bookPath: got?.path ?? S.path ?? null, readOnly: false,
+      ui: {
+        message: msgBox, input: inputBox, log: macroLog, userName: user(),
+        status: (text) => { if (text) A.toast(String(text), 'info'); },
+        save: () => { if (A.commands().saveFile) queue.push('saveFile'); },
+        command: (id) => { if (!A.commands()[id] || ['macros', 'vbaEditor', 'recordMacro'].includes(id)) throw new MacroError(`noCommand:${id}`); queue.push(id); },
+      },
+    };
+    const protectBefore = env.protectStructure;
+    let error = null;
+    try { runMacro(src, name, env, { args, sheet }); } catch (e) { error = e; }
+    S.macroEvents = env.enableEvents !== false;
     try {
-      runMacro(src, name, host);
-      const messages = await flush();
-      for (const m of messages) A.toast(m, 'info');
-      return true;
-    } catch (error) {
-      await flush().catch(() => {});
-      const msg = error instanceof MacroError ? t('sheet.x.macroError', { line: error.line || '?', error: macroErrorText(error.message) }) : String(error?.message ?? error);
-      A.toast(msg, 'error');
+      const structural = env.structure || env.active !== start || pages.map(metaOf).join('/') !== before || env.protectStructure !== protectBefore;
+      const others = pages.some((p) => p.changed && p.from !== start);
+      if (!structural && !others) {
+        const p = pages.find((x) => x.from === start);
+        if (p?.changed) A.apply({ cells: p.cells, sheet: p.sheet }, 'macro');
+        if (env.selection?.box && String(env.selection.sheet ?? '').toUpperCase() === String(names[start]).toUpperCase()) { S.macroSelecting = true; A.selectBox(env.selection.box, env.selection.active); S.macroSelecting = false; }
+      } else {
+        A.send({
+          type: 'macro-pages', id: S.docId, active: env.active, protectStructure: env.protectStructure !== protectBefore ? env.protectStructure : undefined, select: env.selection,
+          pages: pages.map((p) => ({ name: p.name, from: p.from, cells: p.cells, sheet: p.sheet, ...(p.hidden ? { hidden: true } : {}), ...(p.color ? { color: p.color } : {}) })),
+        });
+        // The shown sheet comes back from the main window before the commands act on it.
+        const until = Date.now() + 1500;
+        while ((S.page ?? 0) !== env.active && Date.now() < until) await new Promise((r) => setTimeout(r, 30));
+      }
+      for (const id of queue) await A.run(id);
+      for (const m of S.macroMessages) A.toast(m, 'info');
+    } finally {
+      S.macroRunning = false;
+      S.macroMessages = null;
+    }
+    if (error) {
+      if (!quietErrors || !(error instanceof MacroError)) A.toast(macroErrorMessage(error), 'error');
       return false;
     }
+    return true;
   }
   const macroErrorText = (m) => { const [k, arg] = String(m).split(':'); const text = t(`sheet.x.me.${k}`, { name: arg ?? '' }, ''); return text || m; };
+  const macroErrorMessage = (error) => (error instanceof MacroError ? t('sheet.x.macroError', { line: error.line || '?', error: error.description ? `${error.description} (${error.number})` : macroErrorText(error.message) }) : String(error?.message ?? error));
+
+  // ── events: the module's Workbook_… and Worksheet_… procedures run when the workbook does those things.
+  // A file's macros run on their own only once the user allows it (a dialog), or after running one of them.
+  const handlerOf = (event, sheet = sheetName()) => (book()?.macros ? eventHandler(book().macros, event, sheet) : null);
+  function trusted(then) {
+    if (S.macroTrusted === S.docId) { then(); return; }
+    if (S.macroAsking) return;
+    S.macroAsking = true;
+    A.dialog({
+      title: t('sheet.x.enableMacros'), glyph: 'macros', kind: 'enableMacros', okLabel: t('sheet.x.enable'),
+      body: `<p class="sx-dialog-note">${escapeHtml(t('sheet.x.enableMacrosText'))}</p>`,
+      ok: () => { S.macroTrusted = S.docId; S.macroAsking = false; setTimeout(then, 0); return true; },
+      cancel: () => { S.macroAsking = false; S.macroDeclined = S.docId; },
+    });
+  }
+  function fireEvent(event, args = [], { sheet = sheetName(), book: bookEvent = null } = {}) {
+    if (S.macroRunning || S.macroEvents === false || S.macroDeclined === S.docId) return false;
+    const own = handlerOf(event, sheet);
+    const wb = bookEvent ? handlerOf(bookEvent) : null;
+    if (!own && !wb) return false;
+    trusted(async () => {
+      if (own) await runMacroNamed(own.name, { args, sheet: own.sheet });
+      if (wb) await runMacroNamed(wb.name, { args: [{ worksheet: sheet }, ...args] });
+    });
+    return true;
+  }
+  /** After an edit (not a macro's): Worksheet_Change / Workbook_SheetChange with the changed cells as Target. */
+  function afterEdit(beforeCells, beforeSheet, label, afterCells = S.cells, afterSheet = S.sheet) {
+    shareEdited(label);
+    if (label === 'macro' || S.macroRunning || !book()?.macros) return;
+    // The cells the edit wrote (not the column names the table makes up for new columns).
+    let box = null;
+    const rows = Math.max(beforeCells.length, afterCells.length);
+    for (let r = 0; r < rows; r++) {
+      const a = beforeCells[r] ?? []; const b = afterCells[r] ?? [];
+      for (let c = 0; c < Math.max(a.length, b.length); c++) {
+        const key = cellKey(r, c);
+        if ((a[c] ?? null) === (b[c] ?? null) && (beforeSheet?.formulas?.[key] ?? null) === (afterSheet?.formulas?.[key] ?? null)) continue;
+        if (!box) box = box1(r, c); else box = { r0: Math.min(box.r0, r), c0: Math.min(box.c0, c), r1: Math.max(box.r1, r), c1: Math.max(box.c1, c) };
+      }
+    }
+    if (box) fireEvent('Worksheet_Change', [{ range: { sheet: sheetName(), box } }], { book: 'Workbook_SheetChange' });
+  }
+  function afterSelect() {
+    if (S.macroRunning || S.macroSelecting || !book()?.macros) return;
+    clearTimeout(afterSelect.timer);
+    afterSelect.timer = setTimeout(() => fireEvent('Worksheet_SelectionChange', [{ range: { sheet: sheetName(), box: A.sel() } }], { book: 'Workbook_SheetSelectionChange' }), 60);
+  }
+  function afterActivate() { record({ kind: 'sheet', name: sheetName() }); if (book()?.macros) fireEvent('Worksheet_Activate', [], { book: 'Workbook_SheetActivate' }); }
+  /** A file just shown: its Workbook_Open (once a file, asking first). */
+  function afterOpen(opened) {
+    if (opened || !book()?.macros) return;
+    const h = handlerOf('Workbook_Open');
+    if (!h) return;
+    A.send({ type: 'macro-opened', id: S.docId });
+    trusted(() => runMacroNamed(h.name));
+  }
+  /** Before the file is saved: Workbook_BeforeSave(SaveAsUI, Cancel); true when the macro cancelled. */
+  async function beforeSave(saveAs = false) {
+    const h = handlerOf('Workbook_BeforeSave');
+    if (!h || S.macroRunning || S.macroEvents === false || S.macroTrusted !== S.docId) return false;
+    const cancel = { value: false };
+    await runMacroNamed(h.name, { args: [Boolean(saveAs), { ref: cancel }] });
+    return Boolean(cancel.value) && cancel.value !== 'FALSE';
+  }
   function macrosDialog() {
     const list = macroNames(book()?.macros ?? '');
     A.dialog({
@@ -860,7 +1061,8 @@ export function createSheetExt(A) {
     A.dialog({
       title: t('sheet.cmd.vbaEditor'), glyph: 'vbaEditor', kind: 'vbaEditor', wide: true, okLabel: t('sheet.x.saveModule'),
       body: `<textarea class="sx-code" data-vb="src" rows="18" spellcheck="false" wrap="off" data-dialog-input>${escapeHtml(src)}</textarea>
-        <div class="sx-dialog-row"><button type="button" class="button" data-vb="check">${icon('check')}<span>${escapeHtml(t('sheet.x.compile'))}</span></button><span class="sx-dialog-note" data-vb="status"></span></div>
+        <div class="sx-dialog-row"><button type="button" class="button" data-vb="check">${icon('check')}<span>${escapeHtml(t('sheet.x.compile'))}</span></button><button type="button" class="button" data-vb="run">${icon('macros')}<span>${escapeHtml(t('sheet.x.runSub'))}</span></button><span class="sx-dialog-note" data-vb="status"></span></div>
+        <label class="sx-field sx-vb-log"><span>${escapeHtml(t('sheet.x.immediate'))}</span><textarea class="sx-code" data-vb="log" rows="4" readonly spellcheck="false" wrap="off">${escapeHtml((S.macroLog ?? []).join('\n'))}</textarea></label>
         <p class="sx-hint">${icon('info')}<span>${escapeHtml(t('sheet.x.vbaHint'))}</span></p>`,
       ok: (dlg) => {
         const text = dlg.querySelector('[data-vb="src"]').value;
@@ -875,9 +1077,23 @@ export function createSheetExt(A) {
     const area = box.querySelector('[data-vb="src"]');
     if (focusName) { const i = area.value.search(new RegExp(`Sub\\s+${String(focusName).replace(/[^\wÀ-￿]/g, '')}\\b`, 'i')); if (i >= 0) setTimeout(() => { area.focus(); area.setSelectionRange(i, i); }, 0); }
     area.addEventListener('keydown', (event) => { if (event.key === 'Tab') { event.preventDefault(); area.setRangeText('    ', area.selectionStart, area.selectionEnd, 'end'); } });
+    // Run Sub: the procedure the caret is in (saved first, as the editor of a spreadsheet program does).
+    box.querySelector('[data-vb="run"]').addEventListener('click', () => {
+      const status = box.querySelector('[data-vb="status"]');
+      const text = area.value;
+      try { parseModule(text); } catch (error) { status.textContent = t('sheet.x.macroError', { line: error.line || '?', error: macroErrorText(error.message) }); return; }
+      const upto = text.slice(0, area.selectionStart);
+      const subs = [...upto.matchAll(/^\s*(?:Public\s+|Private\s+)?Sub\s+([\wÀ-￿]+)/gim)];
+      const name = subs.length ? subs[subs.length - 1][1] : macroNames(text)[0];
+      if (!name) { status.textContent = t('sheet.x.noMacros'); return; }
+      const b = book() ?? {};
+      if ((b.macros ?? '') !== text) setBook({ ...b, macros: text.trim() ? text : undefined }, { quiet: true });
+      status.textContent = '';
+      runMacroNamed(name).then((ok) => { if (ok) status.textContent = t('sheet.x.ranSub', { name }); });
+    });
     box.querySelector('[data-vb="check"]').addEventListener('click', () => {
       const status = box.querySelector('[data-vb="status"]');
-      try { const procs = parseModule(area.value); status.textContent = t('sheet.x.compiled', { n: Object.keys(procs).length }); } catch (error) { status.textContent = t('sheet.x.macroError', { line: error.line || '?', error: macroErrorText(error.message) }); }
+      try { status.textContent = t('sheet.x.compiled', { n: procedureCount(area.value) }); } catch (error) { status.textContent = t('sheet.x.macroError', { line: error.line || '?', error: macroErrorText(error.message) }); }
     });
   }
   // The recorder: cell entries, selections and commands while it runs become a Sub.
@@ -1010,6 +1226,6 @@ export function createSheetExt(A) {
 
   return {
     commands, menus, drops, objectItems, book, setBook, trackEdit, splitWheel, renderView2, overlayHtml, marksHtml, printSetup, cellContent, objectBody, controlPointer, controlChange,
-    slicersHtml, slicerClick, slicerDrag, toggleCellCheck, onCommand, onEntry, renderCommentsPane, runMacroNamed, macroHost, startShare, stopShare, threeWay, insertText, pagesOf,
+    slicersHtml, slicerClick, slicerDrag, toggleCellCheck, onCommand, onEntry, renderCommentsPane, runMacroNamed, localBook, bookArrived, shareArrived, mergeShared, mergeBook, shareEdited, afterEdit, afterSelect, afterActivate, afterOpen, beforeSave, startShare, stopShare, threeWay, insertText, pagesOf,
   };
 }

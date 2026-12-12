@@ -25,6 +25,29 @@ export class Mesh {
     this.quality = 'normal';
     this.statsTimer = 0;
     this.stats = new Map();
+    // An encrypted meeting: a data channel to each person (for the meeting key) and one certificate
+    // for every connection, so everyone sees the same fingerprint of this computer.
+    this.dataChannel = false;
+    this.onData = null;
+    this.certificate = null;
+    globalThis.RTCPeerConnection?.generateCertificate?.({ name: 'ECDSA', namedCurve: 'P-256' }).then((c) => { this.certificate = c; }, () => {});
+  }
+
+  /** Sends a text to one person over the data channel (false when it is not open). */
+  sendData(id, text) {
+    const dc = this.peers.get(id)?.dc;
+    if (dc?.readyState !== 'open') return false;
+    dc.send(text);
+    return true;
+  }
+
+  /** The certificate fingerprints of this computer and of everyone it is connected to. */
+  fingerprints(parse) {
+    const out = [];
+    for (const { pc } of this.peers.values()) {
+      out.push(...parse(pc.localDescription?.sdp), ...parse(pc.remoteDescription?.sdp));
+    }
+    return out;
   }
 
   setIce(list) { this.iceServers = list; }
@@ -77,9 +100,21 @@ export class Mesh {
   /** A connection to `id` (made when someone is known; both sides make theirs). */
   ensure(id) {
     if (this.peers.has(id) || id === this.myId) return this.peers.get(id);
-    const pc = new RTCPeerConnection({ iceServers: this.iceServers, bundlePolicy: 'max-bundle' });
-    const peer = { id, pc, polite: this.myId > id, makingOffer: false, ignoreOffer: false, senders: {}, streams: new Map(), state: 'new', pending: [], queue: Promise.resolve() };
+    const pc = new RTCPeerConnection({ iceServers: this.iceServers, bundlePolicy: 'max-bundle', ...(this.certificate ? { certificates: [this.certificate] } : {}) });
+    const peer = { id, pc, polite: this.myId > id, makingOffer: false, ignoreOffer: false, senders: {}, streams: new Map(), state: 'new', pending: [], queue: Promise.resolve(), dc: null };
     this.peers.set(id, peer);
+    if (this.dataChannel) {
+      // One side opens the channel and the other is offered it: both opening at once makes the two
+      // offers collide, and rolling back the first offer that carried a channel closes it.
+      const bind = (dc) => {
+        peer.dc = dc;
+        dc.onopen = () => this.onData?.(id, null);
+        dc.onmessage = (event) => { if (typeof event.data === 'string') this.onData?.(id, event.data); };
+        if (dc.readyState === 'open') this.onData?.(id, null);
+      };
+      if (peer.polite) pc.ondatachannel = (event) => { if (event.channel.label === 'e2ee') bind(event.channel); };
+      else bind(pc.createDataChannel('e2ee'));
+    }
     pc.onnegotiationneeded = () => this.offer(peer);
     pc.onicecandidate = ({ candidate }) => { if (candidate) this.send(id, { candidate }); };
     pc.ontrack = (event) => {

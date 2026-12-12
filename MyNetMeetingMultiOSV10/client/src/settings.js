@@ -1,6 +1,7 @@
 // The window's own preferences (language, theme, panels, start page, effects, devices, the meeting's
 // look and sounds), kept in localStorage. What the app keeps besides (servers, meetings) is meet/store.js.
 import { normalizeCustom } from './themes.js';
+import { AVATARS } from './meet/avatar.js';
 
 export const STORAGE_KEY = 'mynetmeeting.settings.v1';
 export const FONT_SIZE = { min: 10, max: 20 };
@@ -75,10 +76,16 @@ export function defaultSettings(language = 'ko') {
     light: 0,
     /** Touching up the face (meet/media.js), 0…100. */
     touchUp: 0,
+    /** A drawn character instead of the camera picture (meet/avatar.js). */
+    avatar: 'none',
     mirror: true,
     // the meeting
     joinAudio: true,
     joinVideo: true,
+    /** A new meeting starts with the waiting room on: the host lets each guest in. */
+    newWaitingRoom: true,
+    /** After creating a meeting its invitation (link, code, passcode) opens, ready to copy. */
+    inviteOnCreate: true,
     confirmLeave: true,
     layout: 'auto',
     pageSize: 16,
@@ -134,6 +141,7 @@ export function normalizeSettings(raw = {}, language) {
   if (!['low', 'normal', 'high'].includes(s.quality)) s.quality = base.quality;
   if (!['none', 'warm', 'cool', 'mono', 'sepia', 'bright', 'contrast', 'vivid'].includes(s.filter)) s.filter = base.filter;
   if (!['none', 'focus', 'blur', 'dim', 'image'].includes(s.background)) s.background = base.background;
+  if (!AVATARS.includes(s.avatar)) s.avatar = base.avatar;
   if (!CAPTION_LANGS.includes(s.captionLang)) s.captionLang = base.captionLang;
   if (!['', ...TRANSLATE_LANGS].includes(s.captionTranslate)) s.captionTranslate = '';
   for (const k of ['liveUrl', 'liveKey']) s[k] = typeof s[k] === 'string' ? s[k].slice(0, 512) : '';

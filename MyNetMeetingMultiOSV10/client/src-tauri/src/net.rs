@@ -219,7 +219,7 @@ fn send_all(stream: &mut Box<dyn Stream>, data: &[u8]) -> io::Result<()> {
 fn upgrade(stream: &mut Box<dyn Stream>, addr: &Address) -> Result<Vec<u8>, String> {
     use base64::Engine;
     let key = base64::engine::general_purpose::STANDARD.encode(rand::random::<[u8; 16]>());
-    let req = format!("GET /ws HTTP/1.1\r\nHost: {}:{}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\nUser-Agent: MyNetMeeting\r\n\r\n", addr.host, addr.port);
+    let req = format!("GET /ws HTTP/1.1\r\nHost: {}:{}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\nUser-Agent: MyNetMeetingClient\r\n\r\n", addr.host, addr.port);
     send_all(stream, req.as_bytes()).map_err(|_| "net.closed".to_string())?;
     let mut buf = Vec::new();
     let end = Instant::now() + Duration::from_secs(8);

@@ -1,8 +1,8 @@
 @echo off
-rem Build the release: the Windows installer (MyNetMeeting_<version>_x64-setup.exe), copied to this
+rem Build the release: the Windows installer (MyNetMeetingClient_<version>_x64-setup.exe), copied to this
 rem folder. The installer carries the window-less server too.
 rem   build.cmd       the installer
-rem   build.cmd web   the page files only -> MyNetMeeting-Web_<version>.zip
+rem   build.cmd web   the page files only -> MyNetMeetingClient-Web_<version>.zip
 rem Needs Rust (cargo) and the Tauri CLI (cargo install tauri-cli --version "^2"). No Node.js.
 setlocal
 cd /d "%~dp0"

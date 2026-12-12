@@ -117,5 +117,5 @@ pub fn server_exe(profile: &str) -> PathBuf {
 
 /// This project's desktop app in target/<profile>/.
 pub fn app_exe(profile: &str) -> PathBuf {
-    target_dir().join(profile).join(if cfg!(windows) { "MyNetMeeting.exe" } else { "MyNetMeeting" })
+    target_dir().join(profile).join(if cfg!(windows) { "MyNetMeetingClient.exe" } else { "MyNetMeetingClient" })
 }

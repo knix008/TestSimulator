@@ -287,7 +287,7 @@ function draftForServer() {
     if (x.credential) out.credential = x.credential;
     return out;
   }).filter((x) => x.urls.length);
-  for (const k of ['aiKeySet', 'createPasswordSet', 'adminPasswordSet']) delete d[k];
+  for (const k of ['aiKeySet', 'ssoSecretSet', 'createPasswordSet', 'adminPasswordSet']) delete d[k];
   return d;
 }
 
@@ -368,7 +368,7 @@ async function kick(id) {
 async function setSecret(kind) {
   const value = await D.secretPopup(app, kind);
   if (value == null) return;
-  const args = { admin: { adminPassword: value }, create: { createPassword: value }, aiKey: { aiKey: value } }[kind];
+  const args = { admin: { adminPassword: value }, create: { createPassword: value }, aiKey: { aiKey: value }, ssoSecret: { ssoClientSecret: value } }[kind];
   try {
     state.config = await call('setConfig', args);
     if (!state.dirty) state.draft = clone(state.config);
@@ -380,7 +380,7 @@ async function setSecret(kind) {
 async function clearSecret(kind) {
   const ok = await confirmPopup({ title: t('secret.clear'), message: t(`confirm.clear.${kind}`), ok: t('secret.clear'), cancel: t('action.cancel'), danger: true, glyph: 'trash' });
   if (!ok) return;
-  const args = { admin: { clearAdminPassword: true }, create: { createPassword: '' }, aiKey: { aiKey: '' } }[kind];
+  const args = { admin: { clearAdminPassword: true }, create: { createPassword: '' }, aiKey: { aiKey: '' }, ssoSecret: { ssoClientSecret: '' } }[kind];
   try {
     state.config = await call('setConfig', args);
     if (!state.dirty) state.draft = clone(state.config);

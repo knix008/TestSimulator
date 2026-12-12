@@ -1,5 +1,5 @@
 #!/usr/bin/env sh
-# Run MyNetMeeting from the sources (debug build; the first run compiles everything).
+# Run MyNetMeetingClient from the sources (debug build; the first run compiles everything).
 #   ./run.sh                         the desktop app (window and tray icon)
 #   ./run.sh --test-pattern          ... sharing a test picture instead of the screen
 #   ./run.sh server [--test-pattern] the window-less server; opens the admin console in the browser

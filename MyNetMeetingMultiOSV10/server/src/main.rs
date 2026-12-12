@@ -7,7 +7,7 @@
 
 use mymeet_server::{config, start, Options};
 
-const HELP: &str = "MyNetMeetingServer — the meeting server of MyNetMeeting
+const HELP: &str = "MyNetMeetingServer — the meeting server for MyNetMeetingClient
 
 Usage: mymeetserver [options]
   --port N               TCP port for HTTP/HTTPS/WebSocket and UDP port for STUN (default 47800)

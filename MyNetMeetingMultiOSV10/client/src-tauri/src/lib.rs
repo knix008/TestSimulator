@@ -1,4 +1,4 @@
-//! MyNetMeeting desktop app. The page (src/) draws everything and runs the media (WebRTC); this
+//! MyNetMeetingClient desktop app. The page (src/) draws everything and runs the media (WebRTC); this
 //! side does the rest: the connection to the meeting server (net.rs: TLS with the server's certificate
 //! pinned, WebSocket, reconnecting), chat files, recordings and the app's data on disk (files.rs),
 //! remote control input (input.rs), LAN discovery, the tray, and the frameless window.
@@ -141,7 +141,7 @@ fn percent_decode(s: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
-/// Fetches a chat file into the downloads folder (Downloads/MyNetMeeting); returns its path.
+/// Fetches a chat file into the downloads folder (Downloads/MyNetMeetingClient); returns its path.
 #[tauri::command]
 async fn meet_download(app: AppHandle, id: String, name: String, token: String, xfer: String) -> Result<String, String> {
     let (addr, fp) = link_target(&app)?;
@@ -559,7 +559,7 @@ fn tray_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     let text = tray_text(&language);
     let item = |id: &str, label: &str, enabled: bool, picture: &str| IconMenuItem::with_id(app, id, label, enabled, tray_picture(picture), None::<&str>);
     let separator = || PredefinedMenuItem::separator(app);
-    let status_text = if info.in_meeting { format!("MyNetMeeting — {}", info.title) } else { format!("MyNetMeeting — {}", text.idle) };
+    let status_text = if info.in_meeting { format!("MyNetMeetingClient — {}", info.title) } else { format!("MyNetMeetingClient — {}", text.idle) };
     let status = item("status", &status_text, false, if info.in_meeting { "meeting" } else { "idle" })?;
     let show = item("show", text.show, true, "open")?;
     let settings = item("preferences", text.settings, true, "settings")?;
@@ -604,7 +604,7 @@ fn refresh_tray(app: &AppHandle) {
                 let _ = tray.set_menu(Some(menu));
             }
             let info = s.tray.lock().unwrap().clone();
-            let tip = if info.in_meeting { format!("MyNetMeeting — {}", info.title) } else { "MyNetMeeting".to_string() };
+            let tip = if info.in_meeting { format!("MyNetMeetingClient — {}", info.title) } else { "MyNetMeetingClient".to_string() };
             let _ = tray.set_tooltip(Some(tip));
         }
     });
@@ -638,7 +638,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<TrayIcon> {
     let mut builder = TrayIconBuilder::with_id(TRAY_ID)
         .menu(&tray_menu(app)?)
         .show_menu_on_left_click(false)
-        .tooltip("MyNetMeeting")
+        .tooltip("MyNetMeetingClient")
         .on_menu_event(|app, event| tray_action(app, event.id.as_ref()))
         .on_tray_icon_event(|tray, event| {
             if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = event {
@@ -765,7 +765,7 @@ pub fn run() {
             let link = std::env::args().skip(1).find(|a| a.contains('#') || a.starts_with("mynetmeeting:"));
             let link_script = link.map(|l| format!("globalThis.__MYMEET_LINK__ = {};", Value::String(l))).unwrap_or_default();
             let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
-                .title("MyNetMeeting")
+                .title("MyNetMeetingClient")
                 .decorations(false)
                 .shadow(true)
                 .min_inner_size(960.0, 640.0)
@@ -850,7 +850,7 @@ pub fn run() {
             printing::print_pages_to_pdf
         ])
         .run(tauri::generate_context!())
-        .expect("error while running MyNetMeeting");
+        .expect("error while running MyNetMeetingClient");
 }
 
 #[cfg(test)]

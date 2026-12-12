@@ -479,7 +479,7 @@ fn run(url: &str, key: &str, rx: &Receiver<Packet>, report: &dyn Fn(Status)) -> 
     c.command(0, &[s("connect"), Amf::Num(1.0), Amf::Obj(vec![
         ("app".into(), s(&app)),
         ("type".into(), s("nonprivate")),
-        ("flashVer".into(), s("FMLE/3.0 (compatible; MyNetMeeting)")),
+        ("flashVer".into(), s("FMLE/3.0 (compatible; MyNetMeetingServer)")),
         ("tcUrl".into(), s(&tc_url)),
         ("fourCcList".into(), Amf::StrictArr(vec![s("avc1"), s("Opus")])),
     ])]).map_err(e)?;

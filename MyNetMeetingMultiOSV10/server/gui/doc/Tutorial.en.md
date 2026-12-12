@@ -1,6 +1,6 @@
 # MyNetMeetingServer Tutorial
 
-In about 30 minutes you run the server, join a meeting from another computer, make the server safe and manage it from a browser. You need a computer to run the server, a computer to join from (it may be the same one), and the MyNetMeeting app on it.
+In about 30 minutes you run the server, join a meeting from another computer, make the server safe and manage it from a browser. You need a computer to run the server, a computer to join from (it may be the same one), and the MyNetMeetingClient app on it.
 
 ## Step 1 — Run the server
 
@@ -17,7 +17,7 @@ In about 30 minutes you run the server, join a meeting from another computer, ma
 
 ## Step 2 — Join a meeting
 
-1. On the other computer open the MyNetMeeting app and add the server's address. When the app shows the server's certificate fingerprint, check it against the dashboard's. On the same network the app's server search finds the server at once.
+1. On the other computer open the MyNetMeetingClient app and add the server's address. When the app shows the server's certificate fingerprint, check it against the dashboard's. On the same network the app's server search finds the server at once.
 2. Start a **New meeting** in the app.
 3. In the server's window open **Meetings** in the left panel. The meeting is there; choose its row to see the meeting and its people in the right panel.
 

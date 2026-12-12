@@ -208,6 +208,65 @@ test('GETPIVOTDATA reads a pivot table made by Insert › Pivot table', () => {
   assert.equal(calc('=GETPIVOTDATA("Sales",B2,"Region","East")', [single.names, ...single.rows]), 17);
 });
 
+test('Data model: formula measures and calculated columns, in CUBE functions and on their own', async () => {
+  const { createModel, checkDax } = await import('../../src/domain/data/dax.js');
+  const sales = [['Id', 'ProductId', 'Region', 'Qty', 'Price'], [1, 'P1', 'East', 2, 10], [2, 'P2', 'East', 1, 30], [3, 'P1', 'West', 5, 10], [4, 'P3', 'West', 3, 20], [5, 'P2', 'North', 4, 30]];
+  const products = [['Code', 'Name', 'Category'], ['P1', 'Pen', 'Office'], ['P2', 'Lamp', 'Home'], ['P3', 'Desk', 'Office']];
+  const model = {
+    relationships: [{ from: { table: 'Sales', column: 'ProductId' }, to: { table: 'Products', column: 'Code' } }],
+    columns: [{ table: 'Sales', name: 'Amount', expression: 'Sales[Qty] * Sales[Price]' }, { table: 'Sales', name: 'Cat', expression: 'RELATED(Products[Category])' }],
+    measures: [
+      { name: 'Total', expression: 'SUM(Sales[Amount])' },
+      { name: 'Units', table: 'Sales', column: 'Qty', agg: 'sum' },
+      { name: 'East', expression: 'CALCULATE([Total], Sales[Region] = "East")' },
+      { name: 'Share', expression: 'DIVIDE([Total], CALCULATE([Total], ALL(Sales)))' },
+      { name: 'Big', expression: 'COUNTROWS(FILTER(Sales, Sales[Amount] >= 50))' },
+      { name: 'PerProduct', expression: 'AVERAGEX(VALUES(Sales[ProductId]), [Total])' },
+      { name: 'Office', expression: 'CALCULATE([Total], Products[Category] = "Office")' },
+      { name: 'Price', expression: 'VAR t = [Total] VAR u = [Units] RETURN t / u' },
+      { name: 'Regions', expression: 'CONCATENATEX(VALUES(Sales[Region]), Sales[Region], ",")' },
+      { name: 'EastNorth', expression: 'CALCULATE([Total], Sales[Region] IN {"East", "North"})' },
+      { name: 'One', expression: 'SELECTEDVALUE(Sales[Region], "many")' },
+      { name: 'ByProduct', expression: 'SUMX(Products, [Total])' },
+      { name: 'Grade', expression: 'SWITCH(TRUE(), [Total] > 200, "A", [Total] > 100, "B", "C")' },
+    ],
+  };
+  const tables = { SALES: sales, PRODUCTS: products };
+  const m = createModel(model, (n) => { const c = tables[n.toUpperCase()]; return c ? { names: c[0], rows: c.slice(1) } : null; });
+  const office = [['Products', 'Category', 'Office']]; const west = [['Sales', 'Region', 'West']];
+  const value = (name, f = []) => m.measureValue(name, f);
+  assert.deepEqual(m.table('Sales').rows.map((r) => r.slice(5)), [[20, 'Office'], [30, 'Home'], [50, 'Office'], [60, 'Office'], [120, 'Home']]);
+  assert.deepEqual([value('Total'), value('Total', office), value('Total', west)], [280, 130, 110]);
+  assert.deepEqual([value('Units'), value('Units', office)], [15, 10]);
+  assert.deepEqual([value('East'), value('East', office), value('East', west)], [50, 20, 50], 'CALCULATE puts its own filter on Region');
+  assert.deepEqual([value('Share'), value('Share', office)], [1, 130 / 280]);
+  assert.deepEqual([value('Big'), value('Big', office)], [3, 2]);
+  assert.deepEqual([value('PerProduct'), value('PerProduct', office), value('PerProduct', west)], [280 / 3, 65, 55]);
+  assert.deepEqual([value('Office'), value('Office', west)], [130, 110]);
+  assert.equal(value('Price'), 280 / 15);
+  assert.deepEqual([value('Regions'), value('Regions', west)], ['East,West,North', 'West']);
+  assert.deepEqual([value('EastNorth'), value('EastNorth', office)], [170, 20]);
+  assert.deepEqual([value('One'), value('One', west)], ['many', 'West']);
+  assert.equal(value('ByProduct'), 280);
+  assert.deepEqual([value('Grade'), value('Grade', office), value('Grade', [['Sales', 'Region', 'East']])], ['A', 'B', 'C']);
+  assert.equal(m.evaluate('COUNTROWS(Products)'), 3);
+  assert.equal(m.evaluate('IFERROR(Products[Name] * 2, -1)', [['Products', 'Code', 'P1']]), -1, 'IFERROR catches text arithmetic');
+  assert.deepEqual([m.evaluate('ISNUMBER(SUM(Sales[Qty]))'), m.evaluate('ISTEXT("a")'), m.evaluate('ISTEXT(1)')], [true, true, false]);
+  assert.equal(checkDax('SUM(Sales[Qty]'), 'expected:)');
+  assert.equal(checkDax('NOPE(1)'), 'noFunction:NOPE');
+  assert.equal(checkDax('SUM(Sales[Qty])'), null);
+  // In cells: CUBEVALUE with a formula measure and a member of a calculated column.
+  setWorkbookInfo(() => ({ names: ['Report', 'Sales', 'Products'], current: 'Report', model }));
+  setWorkbook((name) => tables[name] ?? null);
+  try {
+    const C = 'ThisWorkbookDataModel';
+    assert.equal(calc(`=CUBEVALUE("${C}","[Measures].[Total]","[Products].[Category].[Office]")`), 130);
+    assert.equal(calc(`=CUBEVALUE("${C}","[Measures].[Share]","[Sales].[Cat].[Home]")`), 150 / 280);
+    assert.equal(calc(`=CUBEMEMBER("${C}","[Sales].[Cat].[Home]")`), 'Home');
+    assert.equal(calc(`=CUBEVALUE("${C}","[Measures].[Total]","[Sales].[Region].[West]","[Products].[Category].[Office]")`), 110);
+  } finally { setWorkbookInfo(null); setWorkbook(null); }
+});
+
 test('CUBE functions aggregate the data model through relationships', () => {
   const sales = [['Product', 'Amount', 'Qty'], ['P1', 10, 1], ['P2', 20, 2], ['P1', 5, 1], ['P3', 8, 4]];
   const products = [['Id', 'Category', 'Color'], ['P1', 'Fruit', 'Red'], ['P2', 'Fruit', 'Yellow'], ['P3', 'Tool', 'Gray']];

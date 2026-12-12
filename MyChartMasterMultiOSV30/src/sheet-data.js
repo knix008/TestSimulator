@@ -6,6 +6,7 @@ import { solve, SOLVER_METHODS, SOLVER_OPS, TOOLPAK, TOOLPAK_LABELS, runTool, fo
 import { STEP_OPS, TYPES as Q_TYPES, FILTER_OPS as Q_FILTERS, AGGS as Q_AGGS, runQuery, queryId } from './domain/data/query.js';
 import { TYPE_FIELDS, TYPE_KINDS, isTypedValue, typedOf, guessKind } from './domain/data/datatypes.js';
 import { MODEL_CONNECTION } from './domain/data/formula-ext.js';
+import { checkDax, createModel } from './domain/data/dax.js';
 import { cellText, columnLetter } from './domain/data/table.js';
 import { addressOf, rangeAddress, parseRange } from './domain/data/formula.js';
 import { cellKey, cloneSheet, emptySheet, recalcSheet } from './domain/data/sheet.js';
@@ -243,7 +244,7 @@ export function createSheetData(A) {
     }).join('');
     A.dialog({
       title: t('sheet.cmd.queryEditor'), glyph: 'queryEditor', kind: 'query', wide: true, okLabel: t('sheet.x.qLoad'),
-      body: `<div class="sx-form">${field(t('sheet.x.qName'), `<input type="text" data-q="name" value="${escapeHtml(draft.name)}" />`)}${field(t('sheet.x.qSource'), `<b>${escapeHtml(t(`sheet.x.qsrc.${draft.source.kind}`, null, draft.source.kind))}</b>`)}<div data-q-src>${srcFields()}</div></div>
+      body: `<div class="sx-form">${field(t('sheet.x.qName'), `<input type="text" data-q="name" value="${escapeHtml(draft.name)}" />`)}${field(t('sheet.x.qSource'), `<b>${escapeHtml(t(`sheet.x.qsrc.${draft.source.kind}`, null, draft.source.kind))}</b>`)}<div data-q-src>${srcFields()}</div>${draft.unsupported ? `<p class="sx-dialog-note" data-q-partial>${icon('info')} ${escapeHtml(t('sheet.x.qPartial', { step: draft.unsupported }))}</p>` : ''}</div>
         <div class="sx-q-grid"><div><p class="sx-dialog-note">${escapeHtml(t('sheet.x.qSteps'))}</p><ol class="sx-q-steps" data-q-steps></ol>
           <div class="sx-form">${field(t('sheet.x.qAdd'), `<select data-q="op">${options(STEP_OPS, 'promoteHeaders', (x) => t(`sheet.x.step.${x}`))}</select>`)}<div data-q-stepform></div></div>
           <div class="sx-dialog-row"><button type="button" class="button" data-q-act="addStep">${icon('plus')}<span>${escapeHtml(t('sheet.x.qAddStep'))}</span></button><button type="button" class="button" data-q-act="preview">${icon('refresh')}<span>${escapeHtml(t('sheet.x.qPreview'))}</span></button></div></div>
@@ -286,6 +287,8 @@ export function createSheetData(A) {
       const b = book() ?? {};
       const list = [...(b.queries ?? []).filter((x) => x.id !== draft.id)];
       if (load) draft.load = { sheet: draft.load?.sheet ?? draft.name };
+      // Changed here: the formula another program wrote is replaced by this query's own steps.
+      if (draft.m && (JSON.stringify(draft.steps) !== JSON.stringify(q.steps) || JSON.stringify(draft.source) !== JSON.stringify(q.source))) { delete draft.m; delete draft.unsupported; }
       list.push(draft);
       setBook({ ...b, queries: list });
       if (load) await loadQuery(draft, !q.load);
@@ -306,7 +309,7 @@ export function createSheetData(A) {
     const list = book()?.queries ?? [];
     A.dialog({
       title: t('sheet.cmd.queriesPane'), glyph: 'queriesPane', kind: 'queries', wide: true, okLabel: t('sheet.x.qEdit'),
-      body: list.length ? `<div class="sx-sheet-list" role="radiogroup">${list.map((q, i) => `<label><input type="radio" name="q" value="${escapeHtml(q.id)}" ${i === 0 ? 'checked' : ''} /><span>${icon('queryEditor')}<b>${escapeHtml(q.name)}</b> <span class="muted">${escapeHtml(t(`sheet.x.qsrc.${q.source?.kind}`, null, q.source?.kind ?? ''))} · ${escapeHtml(t('sheet.x.qStepsN', { n: q.steps?.length ?? 0 }))}</span></span></label>`).join('')}</div>
+      body: list.length ? `<div class="sx-sheet-list" role="radiogroup">${list.map((q, i) => `<label><input type="radio" name="q" value="${escapeHtml(q.id)}" ${i === 0 ? 'checked' : ''} /><span>${icon('queryEditor')}<b>${escapeHtml(q.name)}</b> <span class="muted">${escapeHtml(t(`sheet.x.qsrc.${q.source?.kind}`, null, q.source?.kind ?? ''))} · ${escapeHtml(t('sheet.x.qStepsN', { n: q.steps?.length ?? 0 }))}${q.unsupported ? ` · ${escapeHtml(t('sheet.x.qPartialShort'))}` : ''}</span></span></label>`).join('')}</div>
         <div class="sx-dialog-row"><button type="button" class="button" data-qp="refresh">${icon('refresh')}<span>${escapeHtml(t('sheet.x.qRefresh'))}</span></button><button type="button" class="button" data-qp="delete">${icon('trash')}<span>${escapeHtml(t('sheet.x.qDelete'))}</span></button></div>`
         : `<p class="sx-dialog-note">${escapeHtml(t('sheet.x.noQueries'))}</p>`,
       ok: (dlg) => { const q = list.find((x) => x.id === dlg.querySelector('input[name="q"]:checked')?.value); if (q) setTimeout(() => queryEditor(q), 0); return true; },
@@ -334,18 +337,23 @@ export function createSheetData(A) {
   }
   function modelDialog() {
     const model = JSON.parse(JSON.stringify(book()?.model ?? { relationships: [], measures: [], kpis: [] }));
-    model.relationships ??= []; model.measures ??= []; model.kpis ??= [];
+    model.relationships ??= []; model.measures ??= []; model.kpis ??= []; model.columns ??= [];
     const tables = tablesOf();
     const colOpts = (table, col) => options((tables.find((x) => x.name === table) ?? tables[0])?.columns ?? [], col);
     const render = () => `<p class="sx-dialog-note">${escapeHtml(t('sheet.x.relationships'))}</p>
-      ${model.relationships.map((r, i) => `<div class="sx-con-row"><span>${escapeHtml(`${r.from.table}[${r.from.column}]`)} → ${escapeHtml(`${r.to.table}[${r.to.column}]`)}</span><button type="button" class="sx-tool small" data-md-del="relationships:${i}" title="${escapeHtml(t('sheet.x.remove'))}" aria-label="${escapeHtml(t('sheet.x.remove'))}">${icon('close')}</button></div>`).join('') || `<p class="muted">${escapeHtml(t('sheet.x.none'))}</p>`}
-      <div class="sx-con-row"><select data-md="ft">${options(tables.map((x) => x.name), tables[0]?.name)}</select><select data-md="fc">${colOpts(tables[0]?.name)}</select><span>→</span><select data-md="tt">${options(tables.map((x) => x.name), tables[1]?.name ?? tables[0]?.name)}</select><select data-md="tc">${colOpts(tables[1]?.name ?? tables[0]?.name)}</select><button type="button" class="button small" data-md-add="rel">${icon('plus')}</button></div>
+      ${model.relationships.map((r, i) => `<div class="sx-con-row sx-md-item"><span>${escapeHtml(`${r.from.table}[${r.from.column}]`)} → ${escapeHtml(`${r.to.table}[${r.to.column}]`)}</span><button type="button" class="sx-tool small" data-md-del="relationships:${i}" title="${escapeHtml(t('sheet.x.remove'))}" aria-label="${escapeHtml(t('sheet.x.remove'))}">${icon('close')}</button></div>`).join('') || `<p class="muted">${escapeHtml(t('sheet.x.none'))}</p>`}
+      <div class="sx-con-row sx-md-rel"><select data-md="ft">${options(tables.map((x) => x.name), tables[0]?.name)}</select><select data-md="fc">${colOpts(tables[0]?.name)}</select><span>→</span><select data-md="tt">${options(tables.map((x) => x.name), tables[1]?.name ?? tables[0]?.name)}</select><select data-md="tc">${colOpts(tables[1]?.name ?? tables[0]?.name)}</select><button type="button" class="button small" data-md-add="rel">${icon('plus')}</button></div>
       <p class="sx-dialog-note">${escapeHtml(t('sheet.x.measures'))}</p>
-      ${model.measures.map((m, i) => `<div class="sx-con-row"><b>${escapeHtml(m.name)}</b><span>${escapeHtml(`${t(`sheet.x.qagg.${m.agg}`, null, m.agg)}(${m.table}[${m.column}])`)}</span><button type="button" class="sx-tool small" data-md-del="measures:${i}" title="${escapeHtml(t('sheet.x.remove'))}" aria-label="${escapeHtml(t('sheet.x.remove'))}">${icon('close')}</button></div>`).join('') || `<p class="muted">${escapeHtml(t('sheet.x.none'))}</p>`}
-      <div class="sx-con-row"><input type="text" data-md="mn" placeholder="${escapeHtml(t('sheet.x.measureName'))}" /><select data-md="ma">${options(['sum', 'average', 'count', 'min', 'max', 'countDistinct'], 'sum', (x) => t(`sheet.x.qagg.${x}`))}</select><select data-md="mt">${options(tables.map((x) => x.name), tables[0]?.name)}</select><select data-md="mc">${colOpts(tables[0]?.name)}</select><button type="button" class="button small" data-md-add="measure">${icon('plus')}</button></div>
+      ${model.measures.map((m, i) => `<div class="sx-con-row sx-md-item"><b>${escapeHtml(m.name)}</b><span>${escapeHtml(m.expression ? `= ${m.expression}` : `${t(`sheet.x.qagg.${m.agg}`, null, m.agg)}(${m.table}[${m.column}])`)}</span><button type="button" class="sx-tool small" data-md-del="measures:${i}" title="${escapeHtml(t('sheet.x.remove'))}" aria-label="${escapeHtml(t('sheet.x.remove'))}">${icon('close')}</button></div>`).join('') || `<p class="muted">${escapeHtml(t('sheet.x.none'))}</p>`}
+      <div class="sx-con-row sx-md-measure"><input type="text" data-md="mn" placeholder="${escapeHtml(t('sheet.x.measureName'))}" /><select data-md="ma">${options(['sum', 'average', 'count', 'min', 'max', 'countDistinct'], 'sum', (x) => t(`sheet.x.qagg.${x}`))}</select><select data-md="mt">${options(tables.map((x) => x.name), tables[0]?.name)}</select><select data-md="mc">${colOpts(tables[0]?.name)}</select><button type="button" class="button small" data-md-add="measure">${icon('plus')}</button></div>
+      <div class="sx-con-row sx-md-formula"><input type="text" data-md="fn" placeholder="${escapeHtml(t('sheet.x.measureName'))}" /><input type="text" class="grow" data-md="fx" spellcheck="false" placeholder="${escapeHtml(t('sheet.x.measureFormula'))}" /><button type="button" class="button small" data-md-add="formula" title="${escapeHtml(t('sheet.x.addFormulaMeasure'))}">${icon('plus')}</button></div>
+      <p class="sx-dialog-note">${escapeHtml(t('sheet.x.calcColumns'))}</p>
+      ${model.columns.map((c, i) => `<div class="sx-con-row sx-md-item"><b>${escapeHtml(`${c.table}[${c.name}]`)}</b><span>${escapeHtml(`= ${c.expression}`)}</span><button type="button" class="sx-tool small" data-md-del="columns:${i}" title="${escapeHtml(t('sheet.x.remove'))}" aria-label="${escapeHtml(t('sheet.x.remove'))}">${icon('close')}</button></div>`).join('') || `<p class="muted">${escapeHtml(t('sheet.x.none'))}</p>`}
+      <div class="sx-con-row sx-md-col"><select data-md="ct">${options(tables.map((x) => x.name), tables[0]?.name)}</select><input type="text" data-md="cn" placeholder="${escapeHtml(t('sheet.x.columnName'))}" /><input type="text" class="grow" data-md="cx" spellcheck="false" placeholder="${escapeHtml(t('sheet.x.columnFormula'))}" /><button type="button" class="button small" data-md-add="column">${icon('plus')}</button></div>
+      <p class="sx-dialog-note" data-md-error></p>
       <p class="sx-dialog-note">${escapeHtml(t('sheet.x.kpis'))}</p>
-      ${model.kpis.map((k, i) => `<div class="sx-con-row"><b>${escapeHtml(k.name)}</b><span>${escapeHtml(`${k.measure} / ${k.goal}`)}</span><button type="button" class="sx-tool small" data-md-del="kpis:${i}" title="${escapeHtml(t('sheet.x.remove'))}" aria-label="${escapeHtml(t('sheet.x.remove'))}">${icon('close')}</button></div>`).join('') || `<p class="muted">${escapeHtml(t('sheet.x.none'))}</p>`}
-      <div class="sx-con-row"><input type="text" data-md="kn" placeholder="${escapeHtml(t('sheet.x.kpiName'))}" /><select data-md="km">${options(model.measures.map((m) => m.name), model.measures[0]?.name ?? '')}</select><input type="number" data-md="kg" placeholder="${escapeHtml(t('sheet.x.kpiGoal'))}" /><button type="button" class="button small" data-md-add="kpi">${icon('plus')}</button></div>`;
+      ${model.kpis.map((k, i) => `<div class="sx-con-row sx-md-item"><b>${escapeHtml(k.name)}</b><span>${escapeHtml(`${k.measure} / ${k.goal}`)}</span><button type="button" class="sx-tool small" data-md-del="kpis:${i}" title="${escapeHtml(t('sheet.x.remove'))}" aria-label="${escapeHtml(t('sheet.x.remove'))}">${icon('close')}</button></div>`).join('') || `<p class="muted">${escapeHtml(t('sheet.x.none'))}</p>`}
+      <div class="sx-con-row sx-md-kpi"><input type="text" data-md="kn" placeholder="${escapeHtml(t('sheet.x.kpiName'))}" /><select data-md="km">${options(model.measures.map((m) => m.name), model.measures[0]?.name ?? '')}</select><input type="number" data-md="kg" placeholder="${escapeHtml(t('sheet.x.kpiGoal'))}" /><button type="button" class="button small" data-md-add="kpi">${icon('plus')}</button></div>`;
     A.dialog({ title: t('sheet.cmd.dataModel'), glyph: 'dataModel', kind: 'dataModel', wide: true, body: `<div data-md-body>${render()}</div><p class="sx-hint">${icon('info')}<span>${escapeHtml(t('sheet.x.modelHint', { conn: MODEL_CONNECTION }))}</span></p>`, ok: () => { const b = book() ?? {}; setBook({ ...b, model }); return true; } });
     const box = el().modal;
     const host = box.querySelector('[data-md-body]');
@@ -361,9 +369,22 @@ export function createSheetData(A) {
       const add = event.target.closest('[data-md-add]')?.dataset.mdAdd;
       if (add === 'rel') model.relationships.push({ from: { table: v('ft'), column: v('fc') }, to: { table: v('tt'), column: v('tc') } });
       if (add === 'measure') { const name = v('mn').trim() || `${t(`sheet.x.qagg.${v('ma')}`)} ${v('mc')}`; model.measures.push({ name, table: v('mt'), column: v('mc'), agg: v('ma') }); }
+      // A formula measure or a calculated column: checked before it is kept (it must read, and work out).
+      if (add === 'formula' || add === 'column') {
+        const text = v(add === 'formula' ? 'fx' : 'cx').trim().replace(/^=\s*/, '');
+        const name = v(add === 'formula' ? 'fn' : 'cn').trim();
+        const problem = !name ? t('sheet.x.needName') : checkDax(text) ?? tryModel(add === 'formula' ? { ...model, measures: [...model.measures, { name, expression: text }] } : { ...model, columns: [...model.columns, { table: v('ct'), name, expression: text }] }, add === 'formula' ? name : null, add === 'column' ? v('ct') : null);
+        if (problem) { host.querySelector('[data-md-error]').textContent = t('sheet.x.daxError', { error: problem }); return; }
+        if (add === 'formula') model.measures.push({ name, expression: text }); else model.columns.push({ table: v('ct'), name, expression: text });
+      }
       if (add === 'kpi' && v('kn').trim() && v('km')) model.kpis.push({ name: v('kn').trim(), measure: v('km'), goal: Number(v('kg')) || 0 });
       if (add) host.innerHTML = render();
     });
+  }
+  /** Works out a new measure (or a table with a new calculated column) once: null, or what went wrong. */
+  function tryModel(model, measure, tableName) {
+    const sheetOf = (name) => { const cells = String(name).toUpperCase() === sheetName().toUpperCase() ? S.cells : S.book?.[String(name).toUpperCase()]; if (!cells) return null; return { names: (cells[0] ?? []).map((v, i) => cellText(v ?? null) || columnLetter(i)), rows: cells.slice(1).filter((r) => r?.some((v) => v != null && v !== '')) }; };
+    try { const m = createModel(model, sheetOf); if (measure) m.measureValue(measure); if (tableName) m.table(tableName); return null; } catch (e) { return String(e?.message ?? e); }
   }
   /** A pivot over the data model: rows of one column's members and a measure — CUBEMEMBER / CUBEVALUE formulas. */
   function modelPivotDialog() {
@@ -469,15 +490,27 @@ export function createSheetData(A) {
     const latCol = guess(/^(lat|latitude|위도)/i) ?? null;
     const lonCol = guess(/^(lon|lng|long|longitude|경도)/i) ?? null;
     const valCol = cols.find((c) => isNum(c) && c !== latCol && c !== lonCol) ?? null;
+    // Scenes (a view, the layer and its columns, a time step) are kept in the workbook and played as a tour.
+    const stored = book()?.map3d ?? {};
+    let scenes = Array.isArray(stored.scenes) ? stored.scenes.map((x) => ({ ...x })) : [];
+    const first = scenes[0]?.settings ?? {};
+    const pick = (k, auto) => (first[k] !== undefined && (first[k] === null || cols.includes(first[k])) ? first[k] : auto);
     const opt = (sel, allowNone = true) => `${allowNone ? `<option value="">${escapeHtml(t('sheet.x.none'))}</option>` : ''}${cols.map((c) => `<option value="${c}" ${c === sel ? 'selected' : ''}>${escapeHtml(name(c))}</option>`).join('')}`;
-    const view = { lon0: 0, lat0: 20, zoom: 1, layer: 'column', step: null, playing: 0 };
+    const view = { lon0: 0, lat0: 20, zoom: 1, layer: first.layer ?? 'column', projection: first.projection ?? 'globe', step: null, cumulative: Boolean(first.cumulative), playing: 0 };
+    const btn = (act, glyph, label, text = false) => `<button type="button" class="button small" data-mp3-act="${act}" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}">${icon(glyph)}${text ? `<span>${escapeHtml(label)}</span>` : ''}</button>`;
     A.dialog({
       title: t('sheet.cmd.map3d'), glyph: 'map3d', kind: 'map3d', wide: true, okLabel: t('sheet.x.mapPicture'),
       body: `<div class="sx-map">
-        <div class="sx-form sx-map-side">${field(t('sheet.x.mapLoc'), `<select data-mp3="loc">${opt(locCol)}</select>`)}${field(t('sheet.x.mapLat'), `<select data-mp3="lat">${opt(latCol)}</select>`)}${field(t('sheet.x.mapLon'), `<select data-mp3="lon">${opt(lonCol)}</select>`)}
-          ${field(t('sheet.x.mapValue'), `<select data-mp3="value">${opt(valCol)}</select>`)}${field(t('sheet.x.mapCategory'), `<select data-mp3="category">${opt(null)}</select>`)}${field(t('sheet.x.mapTime'), `<select data-mp3="time">${opt(null)}</select>`)}
-          ${field(t('sheet.x.mapLayer'), `<select data-mp3="layer">${options(['column', 'bubble', 'region', 'dot'], 'column', (k) => t(`sheet.x.layer.${k}`))}</select>`)}
-          <div class="sx-dialog-row"><button type="button" class="button small" data-mp3-act="zoomIn" title="${escapeHtml(t('sheet.cmd.zoomIn'))}" aria-label="${escapeHtml(t('sheet.cmd.zoomIn'))}">${icon('zoomIn')}</button><button type="button" class="button small" data-mp3-act="zoomOut" title="${escapeHtml(t('sheet.cmd.zoomOut'))}" aria-label="${escapeHtml(t('sheet.cmd.zoomOut'))}">${icon('zoomOut')}</button><button type="button" class="button small" data-mp3-act="tour">${icon('play')}<span>${escapeHtml(t('sheet.x.mapTour'))}</span></button></div>
+        <div class="sx-form sx-map-side">${field(t('sheet.x.mapLoc'), `<select data-mp3="loc">${opt(pick('loc', locCol))}</select>`)}${field(t('sheet.x.mapLat'), `<select data-mp3="lat">${opt(pick('lat', latCol))}</select>`)}${field(t('sheet.x.mapLon'), `<select data-mp3="lon">${opt(pick('lon', lonCol))}</select>`)}
+          ${field(t('sheet.x.mapValue'), `<select data-mp3="value">${opt(pick('value', valCol))}</select>`)}${field(t('sheet.x.mapCategory'), `<select data-mp3="category">${opt(pick('category', null))}</select>`)}${field(t('sheet.x.mapTime'), `<select data-mp3="time">${opt(pick('time', null))}</select>`)}
+          ${field(t('sheet.x.mapLayer'), `<select data-mp3="layer">${options(['column', 'stacked', 'clustered', 'bubble', 'heat', 'region', 'dot'], view.layer, (k) => t(`sheet.x.layer.${k}`))}</select>`)}
+          ${field(t('sheet.x.mapProjection'), `<select data-mp3="projection">${options(['globe', 'flat'], view.projection, (k) => t(`sheet.x.projection.${k}`))}</select>`)}
+          ${field(t('sheet.x.mapStep'), `<div class="sx-map-step"><input type="range" data-mp3="step" min="-1" max="0" step="1" value="-1" /><span data-mp3="stepLabel"></span></div>`)}
+          <label class="sx-check"><input type="checkbox" data-mp3="cumulative" ${view.cumulative ? 'checked' : ''} /><span>${escapeHtml(t('sheet.x.mapCumulative'))}</span></label>
+          <div class="sx-dialog-row">${btn('zoomIn', 'zoomIn', t('sheet.cmd.zoomIn'))}${btn('zoomOut', 'zoomOut', t('sheet.cmd.zoomOut'))}${btn('tour', 'play', t('sheet.x.mapTour'), true)}</div>
+          <p class="sx-dialog-note">${escapeHtml(t('sheet.x.mapScenes'))}</p>
+          <div class="sx-map-scenes" data-mp3="scenes"></div>
+          <div class="sx-dialog-row">${btn('addScene', 'plus', t('sheet.x.mapAddScene'), true)}${btn('playScenes', 'play', t('sheet.x.mapPlayScenes'), true)}${btn('video', 'mapVideo', t('sheet.x.mapVideo'), true)}</div>
           <p class="sx-dialog-note" data-mp3="status"></p></div>
         <canvas class="sx-map-canvas" width="480" height="480" data-mp3="canvas" aria-label="${escapeHtml(t('sheet.cmd.map3d'))}"></canvas></div>`,
       ok: (dlg) => { stop(); const url = dlg.querySelector('[data-mp3="canvas"]').toDataURL('image/png'); setTimeout(() => A.placePicture(url, t('sheet.cmd.map3d')), 0); return true; },
@@ -485,26 +518,41 @@ export function createSheetData(A) {
     });
     const box = el().modal;
     const canvas = box.querySelector('[data-mp3="canvas"]');
-    const col = (k) => { const v = box.querySelector(`[data-mp3="${k}"]`).value; return v === '' ? null : Number(v); };
+    const q = (k) => box.querySelector(`[data-mp3="${k}"]`);
+    const col = (k) => { const v = q(k).value; return v === '' ? null : Number(v); };
     let data = { points: [], missing: [] };
     let steps = [];
+    let heatCells = 0;
+    const settings = () => ({ loc: col('loc'), lat: col('lat'), lon: col('lon'), value: col('value'), category: col('category'), time: col('time'), layer: q('layer').value, projection: q('projection').value, cumulative: q('cumulative').checked });
     const reread = (center = false) => {
       data = g.mapPoints(S.cells, region, { loc: col('loc'), lat: col('lat'), lon: col('lon'), value: col('value'), time: col('time'), category: col('category') });
       steps = g.timeSteps(data.points);
-      view.layer = box.querySelector('[data-mp3="layer"]').value;
+      view.layer = q('layer').value;
+      view.projection = q('projection').value;
+      view.cumulative = q('cumulative').checked;
+      const slider = q('step');
+      slider.max = String(Math.max(0, steps.length - 1));
+      slider.disabled = !steps.length;
+      if (view.step != null && view.step >= steps.length) view.step = null;
       if (center) Object.assign(view, g.centerOf(data.points));
       paint();
     };
-    const paint = () => {
-      const ctx = canvas.getContext('2d');
-      const size = canvas.width;
-      const shown = view.step != null ? data.points.filter((p) => p.time === steps[view.step]) : data.points;
-      const sc = g.globeScene(shown, { lon0: view.lon0, lat0: view.lat0, size, layer: view.layer, zoom: view.zoom });
-      const css = getComputedStyle(el().sx);
+    const text = () => getComputedStyle(el().sx).getPropertyValue('--text').trim() || '#222';
+    const paint = (target = canvas) => {
+      const ctx = target.getContext('2d');
+      const size = target.width;
+      const shown = g.pointsAt(data.points, steps, view.step, view.cumulative);
+      const sc = g.globeScene(shown, { lon0: view.lon0, lat0: view.lat0, size, layer: view.layer, zoom: view.zoom, projection: view.projection });
       ctx.clearRect(0, 0, size, size);
-      const grad = ctx.createRadialGradient(sc.cx - sc.R * 0.3, sc.cy - sc.R * 0.3, sc.R * 0.1, sc.cx, sc.cy, sc.R);
-      grad.addColorStop(0, '#cfe3f7'); grad.addColorStop(1, '#7fa9d6');
-      ctx.fillStyle = grad; ctx.beginPath(); ctx.arc(sc.cx, sc.cy, sc.R, 0, Math.PI * 2); ctx.fill();
+      if (sc.flat) {
+        const sea = ctx.createLinearGradient(0, sc.rect.y, 0, sc.rect.y + sc.rect.h);
+        sea.addColorStop(0, '#cfe3f7'); sea.addColorStop(1, '#9dbfe3');
+        ctx.fillStyle = sea; ctx.fillRect(sc.rect.x, sc.rect.y, sc.rect.w, sc.rect.h);
+      } else {
+        const grad = ctx.createRadialGradient(sc.cx - sc.R * 0.3, sc.cy - sc.R * 0.3, sc.R * 0.1, sc.cx, sc.cy, sc.R);
+        grad.addColorStop(0, '#cfe3f7'); grad.addColorStop(1, '#7fa9d6');
+        ctx.fillStyle = grad; ctx.beginPath(); ctx.arc(sc.cx, sc.cy, sc.R, 0, Math.PI * 2); ctx.fill();
+      }
       ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 0.6;
       for (const path of sc.graticule) { ctx.beginPath(); path.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.stroke(); }
       for (const c of sc.land) {
@@ -513,27 +561,144 @@ export function createSheetData(A) {
         ctx.fillStyle = c.fill ?? '#eef0e6'; if (c.closed) ctx.fill();
         ctx.strokeStyle = '#8c9583'; ctx.lineWidth = 0.6; ctx.stroke();
       }
+      // Heat map: the density of every place summed in an offscreen picture, then coloured by a ramp.
+      const heat = sc.marks.filter((m) => m.kind === 'heat');
+      heatCells = 0;
+      if (heat.length) {
+        const off = document.createElement('canvas'); off.width = size; off.height = size;
+        const o = off.getContext('2d');
+        for (const m of heat) {
+          const rg = o.createRadialGradient(m.x, m.y, 0, m.x, m.y, m.r);
+          rg.addColorStop(0, `rgba(0,0,0,${0.25 + 0.75 * m.weight})`); rg.addColorStop(1, 'rgba(0,0,0,0)');
+          o.fillStyle = rg; o.fillRect(m.x - m.r, m.y - m.r, m.r * 2, m.r * 2);
+        }
+        const img = o.getImageData(0, 0, size, size);
+        for (let i = 0; i < img.data.length; i += 4) {
+          const [r, gg, b, a] = g.heatColor(img.data[i + 3] / 255);
+          img.data[i] = r; img.data[i + 1] = gg; img.data[i + 2] = b; img.data[i + 3] = a;
+          if (a) heatCells++;
+        }
+        o.putImageData(img, 0, 0);
+        ctx.drawImage(off, 0, 0);
+      }
       for (const m of sc.marks) {
+        if (m.kind === 'heat') continue;
         ctx.fillStyle = m.color; ctx.strokeStyle = m.color;
-        if (m.kind === 'column') { ctx.lineWidth = Math.max(3, size / 90); ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(m.x, m.y); ctx.lineTo(m.x2, m.y2); ctx.stroke(); }
+        if (m.kind === 'column') { ctx.lineWidth = m.w ?? Math.max(3, size / 90); ctx.lineCap = 'butt'; ctx.beginPath(); ctx.moveTo(m.x, m.y); ctx.lineTo(m.x2, m.y2); ctx.stroke(); }
         else { ctx.globalAlpha = m.kind === 'bubble' ? 0.6 : 1; ctx.beginPath(); ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1; }
       }
-      ctx.fillStyle = css.getPropertyValue('--text').trim() || '#222';
+      ctx.fillStyle = text();
       ctx.font = '12px sans-serif';
       if (view.step != null) ctx.fillText(String(steps[view.step] ?? ''), 10, 18);
-      sc.categories.filter(Boolean).forEach((cat, i) => { ctx.fillStyle = ['#2f6fdf', '#d9480f', '#2b8a3e', '#ae3ec9', '#c2255c', '#0c8599'][i % 6]; ctx.fillRect(10, size - 18 - i * 16, 10, 10); ctx.fillStyle = css.getPropertyValue('--text').trim() || '#222'; ctx.fillText(cat, 24, size - 9 - i * 16); });
-      box.querySelector('[data-mp3="status"]').textContent = t('sheet.x.mapStatus', { n: data.points.length, m: data.missing.length }) + (data.missing.length ? ` (${data.missing.slice(0, 4).join(', ')})` : '');
-      S.map3d = { points: data.points.length, missing: data.missing.length, marks: sc.marks.length, filled: sc.land.filter((x) => x.fill).length, view: { ...view } };
+      sc.categories.filter(Boolean).forEach((cat, i) => { ctx.fillStyle = ['#2f6fdf', '#d9480f', '#2b8a3e', '#ae3ec9', '#c2255c', '#0c8599'][i % 6]; ctx.fillRect(10, size - 18 - i * 16, 10, 10); ctx.fillStyle = text(); ctx.fillText(cat, 24, size - 9 - i * 16); });
+      if (target !== canvas) return;
+      q('step').value = String(view.step ?? -1);
+      q('stepLabel').textContent = view.step == null ? t('sheet.x.mapAllTimes') : String(steps[view.step] ?? '');
+      q('status').textContent = t('sheet.x.mapStatus', { n: data.points.length, m: data.missing.length }) + (data.missing.length ? ` (${data.missing.slice(0, 4).join(', ')})` : '');
+      S.map3d = { points: data.points.length, shown: shown.length, missing: data.missing.length, marks: sc.marks.length, columns: sc.marks.filter((m) => m.kind === 'column').length, heat: heatCells, filled: sc.land.filter((x) => x.fill).length, flat: sc.flat, steps: steps.length, scenes: scenes.length, view: { ...view }, playingScene: S.map3d?.playingScene ?? null, video: S.map3d?.video ?? null };
     };
-    const stop = () => { clearInterval(view.playing); view.playing = 0; };
-    box.addEventListener('change', (event) => { if (event.target.closest('[data-mp3]')) reread(event.target.dataset.mp3 !== 'layer'); });
+    // ── scenes
+    const keepScenes = () => { const b = book() ?? {}; setBook({ ...b, map3d: { ...(b.map3d ?? {}), scenes } }); };
+    const renderScenes = () => {
+      q('scenes').innerHTML = scenes.map((sc, i) => `<div class="sx-map-scene"><button type="button" class="button small" data-mp3-scene="${i}" title="${escapeHtml(t('sheet.x.mapShowScene'))}">${escapeHtml(sc.name)}</button><span class="muted">${escapeHtml(t(`sheet.x.layer.${sc.settings?.layer ?? 'column'}`))}</span><button type="button" class="sx-tool small" data-mp3-del="${i}" title="${escapeHtml(t('sheet.x.remove'))}" aria-label="${escapeHtml(t('sheet.x.remove'))}">${icon('close')}</button></div>`).join('') || `<p class="muted">${escapeHtml(t('sheet.x.none'))}</p>`;
+    };
+    const applyScene = (sc) => {
+      for (const k of ['loc', 'lat', 'lon', 'value', 'category', 'time']) q(k).value = sc.settings?.[k] == null ? '' : String(sc.settings[k]);
+      q('layer').value = sc.settings?.layer ?? 'column';
+      q('projection').value = sc.settings?.projection ?? 'globe';
+      q('cumulative').checked = Boolean(sc.settings?.cumulative);
+      reread(false);
+      Object.assign(view, sc.view ?? {});
+      view.step = sc.step ?? null;
+      paint();
+    };
+    const sleepFrame = (ms) => new Promise((r) => setTimeout(r, ms));
+    let tourToken = 0;
+    /** The tour: each scene in turn, the view flying from the last one, then its time steps played (or held). */
+    async function playScenes() {
+      const token = ++tourToken;
+      const list = scenes.length ? scenes : [{ name: '', settings: settings(), view: { lon0: view.lon0, lat0: view.lat0, zoom: view.zoom }, step: null }];
+      let from = { lon0: view.lon0, lat0: view.lat0, zoom: view.zoom };
+      for (let i = 0; i < list.length; i++) {
+        const sc = list[i];
+        S.map3d = { ...(S.map3d ?? {}), playingScene: i };
+        applyScene({ ...sc, view: from, step: sc.step });
+        const to = { lon0: sc.view?.lon0 ?? view.lon0, lat0: sc.view?.lat0 ?? view.lat0, zoom: sc.view?.zoom ?? view.zoom };
+        const frames = i ? 18 : 6;
+        for (let k = 1; k <= frames; k++) { if (token !== tourToken) return false; Object.assign(view, g.tweenView(from, to, k / frames)); paint(); await sleepFrame(40); }
+        from = to;
+        const n = Math.max(1, Math.round((Number(sc.duration) || 1.2) * 1000 / 120));
+        for (let k = 0; k < n; k++) {
+          if (token !== tourToken) return false;
+          if (sc.step == null && steps.length) view.step = Math.min(steps.length - 1, Math.floor((k / n) * steps.length));
+          paint(); await sleepFrame(120);
+        }
+      }
+      S.map3d = { ...(S.map3d ?? {}), playingScene: null };
+      return true;
+    }
+    /** The tour recorded from the canvas as a video file (WebM). */
+    async function recordVideo() {
+      if (typeof canvas.captureStream !== 'function' || typeof MediaRecorder !== 'function') { A.toast(t('sheet.x.mapNoVideo'), 'error'); return; }
+      const type = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'].find((x) => MediaRecorder.isTypeSupported?.(x)) ?? 'video/webm';
+      const stream = canvas.captureStream(30);
+      const rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 4_000_000 });
+      const parts = [];
+      rec.ondataavailable = (e) => { if (e.data?.size) parts.push(e.data); };
+      const done = new Promise((r) => { rec.onstop = r; });
+      S.map3d = { ...(S.map3d ?? {}), video: 'recording' };
+      rec.start();
+      paint();
+      const played = await playScenes();
+      await sleepFrame(150);
+      rec.stop();
+      await done;
+      stream.getTracks().forEach((x) => x.stop());
+      const blob = new Blob(parts, { type: 'video/webm' });
+      S.map3d = { ...(S.map3d ?? {}), video: played ? blob.size : 'stopped' };
+      if (!played || !blob.size) return;
+      const hook = globalThis.__MYCHARTMASTER_SAVE_VIDEO__;
+      if (typeof hook === 'function') { hook(blob); return; }
+      const fileName = `${t('sheet.cmd.map3d')}.webm`;
+      try {
+        if (A.native.isDesktop()) {
+          const path = await A.native.chooseSavePath(fileName, ['webm']);
+          if (path) { await A.native.writeBinaryFile(path, new Uint8Array(await blob.arrayBuffer())); A.toast(t('sheet.x.mapVideoSaved', { name: path.split(/[\\/]/).pop() }), 'success'); }
+        } else {
+          const saved = await A.native.saveFileWeb(blob, { name: fileName, mime: 'video/webm' });
+          if (saved) A.toast(t('sheet.x.mapVideoSaved', { name: saved.name }), 'success');
+        }
+      } catch (error) { A.toast(String(error?.message ?? error), 'error'); }
+    }
+    const stop = () => { clearInterval(view.playing); view.playing = 0; tourToken++; };
+    box.addEventListener('change', (event) => {
+      const k = event.target.closest('[data-mp3]')?.dataset.mp3;
+      if (!k || k === 'step') return;
+      reread(!['layer', 'projection', 'cumulative'].includes(k));
+    });
+    box.addEventListener('input', (event) => {
+      if (event.target.dataset?.mp3 !== 'step') return;
+      const v = Number(event.target.value);
+      view.step = v < 0 || !steps.length ? null : v;
+      paint();
+    });
     box.addEventListener('click', (event) => {
+      const go = event.target.closest('[data-mp3-scene]');
+      if (go) { stop(); applyScene(scenes[Number(go.dataset.mp3Scene)]); return; }
+      const del = event.target.closest('[data-mp3-del]');
+      if (del) { scenes.splice(Number(del.dataset.mp3Del), 1); keepScenes(); renderScenes(); paint(); return; }
       const act = event.target.closest('[data-mp3-act]')?.dataset.mp3Act;
       if (act === 'zoomIn') { view.zoom = Math.min(4, view.zoom * 1.25); paint(); }
       if (act === 'zoomOut') { view.zoom = Math.max(0.5, view.zoom / 1.25); paint(); }
+      if (act === 'addScene') {
+        scenes.push({ name: t('sheet.x.mapSceneName', { n: scenes.length + 1 }), settings: settings(), view: { lon0: view.lon0, lat0: view.lat0, zoom: view.zoom }, step: view.step, duration: 1.2 });
+        keepScenes(); renderScenes(); paint();
+      }
+      if (act === 'playScenes') { stop(); playScenes(); }
+      if (act === 'video') { stop(); recordVideo(); }
       if (act === 'tour') {
         if (view.playing) { stop(); view.step = null; paint(); return; }
-        // A tour: through the time steps (or round the globe when there are none), the view turning as it goes.
+        // Time: through the time steps (or round the globe when there are none), the view turning as it goes.
         let k = 0;
         view.playing = setInterval(() => { if (steps.length) { view.step = k % steps.length; } view.lon0 = ((view.lon0 + 6 + 180) % 360) - 180; k++; paint(); if (k > Math.max(60, steps.length * 3)) { stop(); view.step = null; paint(); } }, 120);
       }
@@ -547,7 +712,8 @@ export function createSheetData(A) {
       canvas.addEventListener('pointerup', up);
     });
     canvas.addEventListener('wheel', (event) => { event.preventDefault(); view.zoom = Math.max(0.5, Math.min(4, view.zoom * (event.deltaY < 0 ? 1.1 : 1 / 1.1))); paint(); }, { passive: false });
-    reread(true);
+    renderScenes();
+    if (scenes[0]) applyScene(scenes[0]); else reread(true);
   }
 
   // ───────────────────────── pivot chart

@@ -3,6 +3,7 @@
 
 pub mod admin;
 pub mod ai;
+pub mod calendar;
 pub mod config;
 pub mod conn;
 pub mod http;
@@ -12,6 +13,7 @@ pub mod model;
 pub mod outnet;
 pub mod rtmp;
 pub mod sip;
+pub mod sso;
 pub mod stun;
 pub mod tls;
 pub mod webm;

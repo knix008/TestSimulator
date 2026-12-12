@@ -677,4 +677,5 @@ html.cw-resizing { cursor: row-resize; }
 .ch-view.workbook .ch-stage-wrap { position: absolute !important; left: var(--wb-left, 0px); right: var(--wb-right, 0px); bottom: var(--wb-bottom, 0px); height: var(--bottom-height); flex: none !important; z-index: 3; border-left: 1px solid var(--border); border-right: 1px solid var(--border); }
 .ch-view.workbook.fold-chart .ch-stage-wrap { height: auto; }
 .ch-view.workbook:not(.fold-chart) .grid-split { position: absolute !important; left: var(--wb-left, 0px); right: var(--wb-right, 0px); bottom: calc(var(--bottom-height) + var(--wb-bottom, 0px)); height: 7px; margin: 0; z-index: 4; display: block !important; touch-action: none; }
+.ch-view.workbook.sheet-modal .ch-stage-wrap, .ch-view.workbook.sheet-modal .grid-split { visibility: hidden; }
 .ch-view.workbook .grid-split:hover { background: var(--accent-soft, var(--hover, var(--panel))); }

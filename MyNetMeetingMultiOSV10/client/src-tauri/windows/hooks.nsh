@@ -1,9 +1,9 @@
-﻿; MyNetMeeting installer hooks (included by Tauri's NSIS template).
+﻿; MyNetMeetingClient installer hooks (included by Tauri's NSIS template).
 ;
 ; Language: the selector opens at every installation with both languages (Korean, English), in
 ; both languages. The template remembers the last choice in the registry, and NSIS then skips the
 ; selector unless MUI_LANGDLL_ALWAYSSHOW is defined; without MUI_LANGDLL_ALLLANGUAGES it also hides
-; languages outside the system's code page. The choice goes to %APPDATA%\<product name>\install-language (the settings folder)
+; languages outside the system's code page. The choice goes to %APPDATA%\MyNetMeeting\install-language (the settings folder, kept from before the program was named MyNetMeetingClient)
 ; ("ko" or "en"), which the next start reads once (take_install_language in src-tauri/src/lib.rs,
 ; applyInstallLanguage in src/settings.js): the program opens in the language of the installation,
 ; also when the finish page starts it. Silent (/S) and passive (/P) installs choose nothing and
@@ -22,8 +22,8 @@
   ; 1042 = Korean, 1033 = English (the installer's two languages).
   ${IfNot} ${Silent}
   ${AndIf} $PassiveMode <> 1
-    CreateDirectory "$APPDATA\${PRODUCTNAME}"
-    FileOpen $R9 "$APPDATA\${PRODUCTNAME}\install-language" w
+    CreateDirectory "$APPDATA\MyNetMeeting"
+    FileOpen $R9 "$APPDATA\MyNetMeeting\install-language" w
     ${If} $LANGUAGE == 1042
       FileWrite $R9 "ko"
     ${Else}

@@ -6,6 +6,7 @@
 // TRANSLATE, RTD) through a host hook. Pure, no DOM. formula.js calls install() with its helpers.
 
 import { parseXml, localName } from './xml.js';
+import { createModel, DaxError } from './dax.js';
 
 /** A picture in a cell (IMAGE): the cell value is this prefix + JSON { src, alt, sizing, height, width }. */
 export const IMAGE_PREFIX = '\u0001img\u0001';
@@ -944,8 +945,16 @@ export function install(F, h) {
     const rebuilt = parts.length ? s.replace(/&?\[((?:[^\]]|\]\])*)\]/g, '').replace(/\./g, '').trim() : s;
     return parts.length && (rebuilt === '' || /^(children|members|allmembers)$/i.test(rebuilt)) ? parts : null;
   }
-  /** A table of the model: { names, rows } read from its sheet (row 0 = names). */
+  /** A table of the model with its calculated columns (the model's formulas work them out). */
   function modelTable(ctx, name) {
+    const model = h.bookInfo().model;
+    if (!(model?.columns ?? []).some((c) => String(c.table).toUpperCase() === String(name).toUpperCase())) return sheetTable(ctx, name);
+    try { return modelOf(ctx).table(name); } catch { return sheetTable(ctx, name); }
+  }
+  /** The model's formulas over the sheets (measures, calculated columns, relationships). */
+  const modelOf = (ctx) => createModel(h.bookInfo().model ?? {}, (n) => sheetTable(ctx, n));
+  /** A table of the model: { names, rows } read from its sheet (row 0 = names). */
+  function sheetTable(ctx, name) {
     const info = h.bookInfo();
     const own = String(info.current ?? '').toUpperCase() === String(name).toUpperCase();
     const s = own ? (() => { const b = ctx.bounds?.() ?? { rows: 0, cols: 0 }; return { get: ctx.get, rows: b.rows, cols: b.cols }; })() : ctx.book?.(name);
@@ -1044,6 +1053,15 @@ export function install(F, h) {
       else return null;
     }
     if (!measure) return null;
+    // A measure of the model (a formula, or an aggregate of a column): worked out in the filter the members make.
+    if ((h.bookInfo().model?.measures ?? []).some((m) => String(m.name).toUpperCase() === String(measure.name).toUpperCase())) {
+      try {
+        const v = modelOf(ctx).measureValue(measure.name, filters.map((p) => [p[0], p[1], p[2]]));
+        return v == null ? '' : typeof v === 'boolean' ? (v ? 'TRUE' : 'FALSE') : v;
+      } catch (e) {
+        return e instanceof DaxError ? err(/divZero/.test(e.message) ? '#DIV/0!' : '#VALUE!') : null;
+      }
+    }
     const fact = modelTable(ctx, measure.table); if (!fact) return null;
     let rows = fact.rows;
     for (const f of filters) { rows = filterRows(ctx, fact, rows, f); if (!rows) return null; }

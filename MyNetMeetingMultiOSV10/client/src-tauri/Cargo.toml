@@ -3,14 +3,14 @@ name = "mynetmeeting-app"
 version.workspace = true
 edition.workspace = true
 authors.workspace = true
-description = "MyNetMeeting: video meetings (the desktop client)"
+description = "MyNetMeetingClient: video meetings (the desktop client)"
 
 [lib]
 name = "mynetmeeting_app"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [[bin]]
-name = "MyNetMeeting"
+name = "MyNetMeetingClient"
 path = "src/main.rs"
 
 [build-dependencies]

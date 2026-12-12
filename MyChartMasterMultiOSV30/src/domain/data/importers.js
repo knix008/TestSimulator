@@ -7,6 +7,8 @@ import { BUILTIN_FORMATS } from './numfmt.js';
 import { columnLetter, createTable, fromMatrix, inferTypes, coerceNumbers, maxOf, minOf, uniqueNames } from './table.js';
 import { isZip, readZip, zipText } from './zip.js';
 import { isCompoundFile, readXls } from './xls.js';
+import { modulesToSource, readVbaProject } from './vba.js';
+import { mashupFromPart, queriesFromSection, readMashup } from './mashup.js';
 import { attr, childrenNamed, decodeEntities, findAll, findFirst, localName, parseXml, textOf } from './xml.js';
 import { groupsFromLevels, readComments, readDrawing, readPageSetup, readPrintNames, readSparklines, readTabColor } from './xlsx-more.js';
 
@@ -292,7 +294,79 @@ export async function parseXlsx(bytes, { sheet = 0, ...options } = {}) {
     if (Object.keys(formulas).length || Object.keys(formats).length || Object.keys(extra).length) extras = { formulas, formats, widths: {}, ...extra };
   }
   const sheetMeta = sheets.map((s, i) => ({ hidden: s.hidden, color: i === index ? readTabColor(xml) : readTabColor(parseXml(zipText(files, s.path) ?? '')) }));
-  return { table, sheets: sheets.map((s) => s.name), sheetMeta, sheet: index, extras, book: readBookPart(files) };
+  // The workbook's own parts: this program's (when it wrote the file), else what the file format has of them —
+  // the macro project, structure protection and the custom views.
+  let book = readBookPart(files);
+  const ownViews = book?.sheetViews?.[index];
+  if (book?.sheetViews) { book = { ...book }; delete book.sheetViews; }
+  const views = Array.isArray(ownViews) && ownViews.length ? ownViews : fileViews(workbook, xml);
+  if (views.length) extras = { formulas: {}, formats: {}, widths: {}, ...(extras ?? {}), views };
+  if (!book?.macros && files.has('xl/vbaProject.bin')) {
+    try {
+      const project = readVbaProject(files.get('xl/vbaProject.bin'));
+      const bookCode = attr(findFirst(workbook, 'workbookPr') ?? {}, 'codeName') ?? 'ThisWorkbook';
+      const codeNames = new Map(sheets.map((s) => [decodeEntities(/<sheetPr\b[^>]*\bcodeName="([^"]*)"/.exec(zipText(files, s.path) ?? '')?.[1] ?? '').toUpperCase(), s.name]));
+      const macros = modulesToSource(project.modules, (code) => (String(code).toUpperCase() === String(bookCode).toUpperCase() ? null : codeNames.get(String(code).toUpperCase()) ?? null));
+      if (macros.trim()) book = { ...(book ?? {}), macros };
+    } catch { /* a damaged macro project: the data still opens */ }
+  }
+  // Queries as other programs keep them (the data mashup package), when this program's own are not in the file.
+  if (!book?.queries?.length) {
+    try {
+      const queries = await fileQueries(files, workbook, sheets.map((s) => s.name));
+      if (queries.length) book = { ...(book ?? {}), queries };
+    } catch { /* a damaged package: the data still opens */ }
+  }
+  const wbProtect = findFirst(workbook, 'workbookProtection');
+  if (!book?.protect && wbProtect && /^(1|true)$/i.test(attr(wbProtect, 'lockStructure') ?? '')) book = { ...(book ?? {}), protect: { structure: true } };
+  return { table, sheets: sheets.map((s) => s.name), sheetMeta, sheet: index, extras, book };
+}
+
+/** The queries of the data mashup package in a custom XML part (other programs' queries), as this program's. */
+async function fileQueries(files, workbook, sheetNames) {
+  for (const [name, bytes] of files) {
+    if (!/^customXml\/item\d*\.xml$/i.test(name)) continue;
+    const pkg = mashupFromPart(bytes);
+    if (!pkg) continue;
+    const section = await readMashup(pkg);
+    if (!section) return [];
+    // A workbook name read by a query: its sheet and range (rows; a step makes the first the column names), or a
+    // table of the sheet (its column names its own).
+    const names = new Map(findAll(workbook, 'definedName').map((d) => [String(attr(d, 'name') ?? '').toUpperCase(), String(textOf(d) ?? '')]));
+    const tables = new Map();
+    for (const [path, data] of files) {
+      if (!/^xl\/tables\/table\d+\.xml$/i.test(path)) continue;
+      const tx = new TextDecoder().decode(data);
+      const tn = /<table\b[^>]*\bname="([^"]*)"/.exec(tx)?.[1]; const ref = /<table\b[^>]*\bref="([^"]*)"/.exec(tx)?.[1];
+      const sheetRel = [...files.keys()].find((k) => /^xl\/worksheets\/_rels\/sheet\d+\.xml\.rels$/i.test(k) && new TextDecoder().decode(files.get(k)).includes(path.replace(/^xl\//, '../')));
+      const sheetIndex = sheetRel ? Number(/sheet(\d+)\.xml\.rels$/i.exec(sheetRel)[1]) - 1 : -1;
+      if (tn && ref && sheetIndex >= 0) tables.set(decodeEntities(tn).toUpperCase(), { sheet: sheetNames[sheetIndex] ?? sheetNames[0], range: ref, headers: true });
+    }
+    const rangeOf = (n) => {
+      const key = String(n).toUpperCase();
+      if (tables.has(key)) return tables.get(key);
+      const def = names.get(key);
+      const m = def ? /^(?:'((?:[^']|'')+)'|([^!]+))!\$?([A-Z]+)\$?(\d+)(?::\$?([A-Z]+)\$?(\d+))?$/i.exec(decodeEntities(def).trim()) : null;
+      if (!m) return null;
+      return { sheet: (m[1] ?? m[2]).replace(/''/g, "'"), range: `${m[3]}${m[4]}${m[5] ? `:${m[5]}${m[6]}` : ''}`, headers: false };
+    };
+    return queriesFromSection(section, { rangeOf, id: (i) => `qx${i}${Date.now().toString(36)}` });
+  }
+  return [];
+}
+
+/** A sheet's custom views as the file format keeps them (names in the workbook, settings in the sheet). */
+function fileViews(workbook, xml) {
+  const names = new Map(findAll(workbook, 'customWorkbookView').map((v) => [String(attr(v, 'guid') ?? '').toUpperCase(), attr(v, 'name')]));
+  const out = [];
+  for (const v of findAll(xml, 'customSheetView')) {
+    const name = names.get(String(attr(v, 'guid') ?? '').toUpperCase());
+    if (!name) continue;
+    const pane = findFirst(v, 'pane');
+    const frozen = pane && attr(pane, 'state') === 'frozen';
+    out.push({ name, zoom: (Number(attr(v, 'scale')) || 100) / 100, gridlines: attr(v, 'showGridLines') !== '0' && attr(v, 'showGridLines') !== 'false', ...(frozen ? { freeze: { rows: Number(attr(pane, 'ySplit')) || 0, cols: Number(attr(pane, 'xSplit')) || 0 } } : {}) });
+  }
+  return out;
 }
 
 /** The workbook's own parts this program wrote into the file (macros, queries, data model …), or null. */

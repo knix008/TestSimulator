@@ -46,8 +46,11 @@ async function pictures(lang) {
   await host.waitFor(() => document.querySelector('.web-popup [data-title]'), { timeout: 5000 });
   await host.eval((t) => { document.querySelector('.web-popup [data-title]').value = t; }, T.title);
   await shot(host, lang, 'new-meeting.png');
-  await host.eval(() => { document.querySelector('.web-popup [data-ok]').click(); });
+  // The guests of the pictures come straight in (the waiting room is shown further on).
+  await host.eval(() => { document.querySelector('.web-popup [data-setting="waitingRoom"]').checked = false; document.querySelector('.web-popup [data-ok]').click(); });
   await host.waitFor(() => __mymeet.session.phase === 'in', { timeout: 15000 });
+  await sleep(500);
+  await closePopups(host);
   await host.waitFor(() => __mymeet.session.local.video, { timeout: 8000 });
   const code = await host.eval(() => __mymeet.session.code);
 

@@ -126,7 +126,7 @@ await test('icons: every icon the GUI names by a literal is drawn', () => {
 await test('settings: every setting the server takes is on a settings page (or set by its own button)', () => {
   const taken = new Set([...rust('config.rs').matchAll(/\b[snb]\("([a-z][a-zA-Z]+)"\)/g)].map((m) => m[1]));
   const onPage = new Set(Object.values(pages.PAGE_KEYS).flat());
-  const ownButton = new Set(['aiKey']); // the secret popups (admin password, creation password, AI key)
+  const ownButton = new Set(['aiKey', 'ssoClientSecret']); // the secret popups (admin password, creation password, AI key, SSO client secret)
   assert.deepEqual([...taken].filter((k) => !onPage.has(k) && !ownButton.has(k)), []);
   assert.ok(taken.size >= 20, `the server takes ${taken.size} settings`);
 });

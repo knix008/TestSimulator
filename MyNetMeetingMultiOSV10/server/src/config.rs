@@ -45,6 +45,18 @@ pub struct Config {
     /// The address callers' phones send sound to (a public address when the server is behind NAT;
     /// empty: the address the call came in on).
     pub sip_address: String,
+    /// Calling out (the host's "call a phone"): the SIP trunk or PBX that places calls to phone
+    /// numbers, host[:port]; empty: only full SIP addresses (number@host) can be called.
+    pub sip_trunk: String,
+    /// Single sign-on (sso.rs): "off", "optional" (people may sign in), "create" (signing in to start
+    /// or schedule meetings) or "required" (also to join).
+    pub sso_policy: String,
+    /// The OpenID provider (issuer URL), this server's client id and secret there, and the email
+    /// domains let in (comma-separated; empty: any).
+    pub sso_issuer: String,
+    pub sso_client_id: String,
+    pub sso_client_secret: String,
+    pub sso_domains: String,
     /// The UDP ports calls' sound (RTP) may use (0, 0: any free port).
     pub rtp_port_min: u16,
     pub rtp_port_max: u16,
@@ -79,6 +91,12 @@ impl Default for Config {
             sip_port: 5060,
             sip_number: String::new(),
             sip_address: String::new(),
+            sip_trunk: String::new(),
+            sso_policy: "off".into(),
+            sso_issuer: String::new(),
+            sso_client_id: String::new(),
+            sso_client_secret: String::new(),
+            sso_domains: String::new(),
             rtp_port_min: 0,
             rtp_port_max: 0,
             web_root: String::new(),
@@ -164,9 +182,10 @@ impl Config {
     pub fn public_view(&self) -> serde_json::Value {
         let mut v = serde_json::to_value(self).unwrap_or_default();
         if let Some(o) = v.as_object_mut() {
-            for k in ["createSalt", "createHash", "adminSalt", "adminHash", "aiKey"] {
+            for k in ["createSalt", "createHash", "adminSalt", "adminHash", "aiKey", "ssoClientSecret"] {
                 o.remove(k);
             }
+            o.insert("ssoSecretSet".into(), (!self.sso_client_secret.is_empty()).into());
             o.insert("aiKeySet".into(), (!self.ai_key.is_empty()).into());
             o.insert("createPasswordSet".into(), (!self.create_hash.is_empty()).into());
             o.insert("adminPasswordSet".into(), (!self.admin_hash.is_empty()).into());
@@ -240,6 +259,30 @@ impl Config {
         }
         if let Some(x) = s("sipNumber") {
             self.sip_number = x.trim().chars().take(40).collect();
+        }
+        if let Some(x) = s("ssoPolicy").filter(|x| ["off", "optional", "create", "required"].contains(&x.as_str())) {
+            self.sso_policy = x;
+        }
+        if let Some(x) = s("ssoIssuer") {
+            let x = x.trim().trim_end_matches('/').to_string();
+            if x.is_empty() || crate::sso::issuer_ok(&x) {
+                self.sso_issuer = x;
+            }
+        }
+        if let Some(x) = s("ssoClientId") {
+            self.sso_client_id = x.trim().chars().take(200).collect();
+        }
+        if let Some(x) = s("ssoClientSecret") {
+            self.sso_client_secret = x.trim().chars().take(400).collect();
+        }
+        if let Some(x) = s("ssoDomains") {
+            self.sso_domains = x.trim().chars().take(400).collect();
+        }
+        if let Some(x) = s("sipTrunk") {
+            let x = x.trim().to_string();
+            if x.is_empty() || crate::sip::valid_host_port(&x) {
+                self.sip_trunk = x;
+            }
         }
         if let Some(x) = s("sipAddress") {
             let x = x.trim().to_string();

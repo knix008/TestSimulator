@@ -268,7 +268,7 @@ code.sx-pval { color: var(--accent); }
 .sx-pbtn:hover:not(:disabled) { background: var(--hover); }
 .sx-pbtn.on { background: var(--soft-accent); border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
 .sx-pbtn:disabled { opacity: 0.45; cursor: default; }
-.sx-plist { display: grid; gap: 1px; max-height: 260px; overflow-y: auto; }
+.sx-plist { display: grid; grid-auto-rows: max-content; gap: 1px; max-height: 260px; overflow-y: auto; }
 .sx-pfn { max-height: 360px; }
 .sx-pitem { min-width: 0; display: flex; align-items: center; gap: 7px; padding: 4px 6px; border: 0; border-radius: 5px; background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
 .sx-pitem > span { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -276,6 +276,9 @@ code.sx-pval { color: var(--accent); }
 .sx-pitem code { color: var(--muted); font-size: 0.85em; }
 .sx-pitem .icon { width: 15px; height: 15px; }
 .sx-pitem:hover { background: var(--hover); }
+.sx-pfn-item { white-space: nowrap; overflow: hidden; }
+.sx-pfn-item > b { flex: none; font-weight: 600; }
+.sx-pfn-item > small { display: block; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sx-pitem.on { background: var(--soft-accent); color: var(--accent); font-weight: 600; }
 .sx-pfind { display: flex; align-items: center; gap: 6px; padding: 0 6px; height: 28px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); }
 .sx-pfind input { flex: 1; min-width: 0; border: 0; background: transparent; outline: none; padding: 0; height: 26px; }
@@ -535,6 +538,15 @@ html.is-embed .sx.unified .sx-tabs { display: flex; }
 /* ── Solver, Analysis ToolPak, queries, 3D map */
 .sx-cons { display: grid; gap: 4px; margin: 4px 0; }
 .sx-con-row { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto; gap: 6px; align-items: center; }
+/* The data model's rows: a column per field, the add button always last on the same line. */
+.sx-con-row.sx-md-item { grid-template-columns: max-content minmax(0, 1fr) auto; }
+.sx-con-row.sx-md-item > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.sx-con-row.sx-md-rel { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto minmax(0, 1fr) minmax(0, 1fr) auto; }
+.sx-con-row.sx-md-measure { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) auto; }
+.sx-con-row.sx-md-formula { grid-template-columns: minmax(0, 1fr) minmax(0, 3fr) auto; }
+.sx-con-row.sx-md-col { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 2fr) auto; }
+.sx-con-row.sx-md-kpi { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr) auto; }
+.sx-con-row[class*="sx-md-"] > .button.small { width: 32px; justify-content: center; padding: 0; }
 .sx-con-row > input, .sx-con-row > select { min-width: 0; height: 28px; }
 .sx-tool-fields { margin-top: 8px; }
 .sx-tool-fields > [data-tf] { display: contents; }
@@ -554,4 +566,12 @@ html.is-embed .sx.unified .sx-tabs { display: flex; }
 .sx-map-side { align-self: stretch; }
 .sx-map-canvas { width: 100%; max-width: 480px; aspect-ratio: 1; border-radius: 8px; background: #0b1d33; cursor: grab; touch-action: none; }
 .sx-map-canvas:active { cursor: grabbing; }
+.sx-map-step { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.sx-map-step > input { flex: 1; min-width: 0; }
+.sx-map-step > span { min-width: 3em; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+.sx-map-scenes { display: grid; gap: 4px; max-height: 132px; overflow: auto; }
+.sx-map-scene { display: grid; grid-template-columns: minmax(0, 1fr) 7em auto; gap: 6px; align-items: center; }
+.sx-map-scene > .muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sx-map-scene > .button { justify-content: flex-start; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sx-map-side .sx-dialog-row { flex-wrap: wrap; }
 @media (max-width: 720px) { .sx-q-grid, .sx-map { grid-template-columns: 1fr; } }

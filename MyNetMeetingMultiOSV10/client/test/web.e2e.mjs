@@ -87,8 +87,7 @@ try {
     await host.goto(`${BASE}/`);
     await host.waitFor(() => Boolean(globalThis.__mymeet) && document.documentElement.classList.contains('ready'), { timeout: 20000, message: 'the page' });
     await host.waitFor(() => __mymeet.session.conn.state === 'open', { timeout: 10000, message: 'the connection' });
-    const server = await host.eval(() => __mymeet.session.welcome?.server);
-    assert.ok(server, 'the server said welcome');
+    await host.waitFor(() => Boolean(__mymeet.session.welcome?.server), { timeout: 5000, message: 'the server said welcome' });
   });
 
   await test('start screen: nothing untranslated, no toolbar button cut off (Korean and English)', async () => {
@@ -117,6 +116,13 @@ try {
     b = await open('b', 1280, 800);
     await joinByLink(a, code, 'Guest A');
     await joinByLink(b, code, 'Guest B');
+    // A new meeting has the waiting room on: the host is asked about each guest and lets them in.
+    for (const p of [a, b]) await p.waitFor(() => __mymeet.session.phase === 'waiting', { timeout: 15000, message: 'guest waits for the host' });
+    for (let i = 0; i < 2; i++) {
+      await host.waitFor(() => document.querySelector('.web-popup [data-choice="admit"]'), { timeout: 8000, message: 'the host is asked' });
+      await host.eval(() => document.querySelector('.web-popup [data-choice="admit"]').click());
+      await sleep(400);
+    }
     for (const p of [a, b]) await p.waitFor(() => __mymeet.session.phase === 'in', { timeout: 15000, message: 'guest in' });
     for (const [who, p] of [['host', host], ['A', a], ['B', b]]) {
       await p.waitFor(() => [...__mymeet.session.people.values()].filter((x) => !x.waiting).length === 3, { timeout: 10000, message: `three people (${who})` });

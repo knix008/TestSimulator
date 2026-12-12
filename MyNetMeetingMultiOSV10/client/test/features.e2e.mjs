@@ -4,11 +4,14 @@
 // recognition, picture-in-picture without a window) is reported as SKIP, never as PASS.
 // `cargo xtask test --only features` builds ../server and passes MYMEET_BASE and MYMEET_BROWSER.
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { createServer as createNetServer } from 'node:net';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { launchBrowser, suite } from './cdp.mjs';
-import { fakeAi, fakeRtmp, sipPhone } from './fakes.mjs';
+import { fakeAi, fakeIdp, fakeRtmp, sipCallee, sipPhone } from './fakes.mjs';
 
 const BASE = process.env.MYMEET_BASE;
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -123,8 +126,14 @@ try {
     H = await newPage('Host');
     await H.eval(() => { __mymeet.run('newMeeting'); });
     await H.waitFor(() => document.querySelector('.web-popup [data-title]'), { timeout: 5000, message: 'the new meeting popup' });
-    await H.eval(() => { const f = document.querySelector('.web-popup'); f.querySelector('[data-title]').value = 'Feature tour'; f.querySelector('[data-passcode]').value = '4321'; f.querySelector('[data-ok]').click(); });
+    // The waiting room is on for a new meeting (F62 shows it); this tour lets people straight in.
+    await H.eval(() => { const f = document.querySelector('.web-popup'); f.querySelector('[data-title]').value = 'Feature tour'; f.querySelector('[data-passcode]').value = '4321'; const w = f.querySelector('[data-setting="waitingRoom"]'); if (w.checked) w.click(); f.querySelector('[data-ok]').click(); });
     await waitIn(H, 'host');
+    // The invitation opens by itself with the link (passcode in it), ready to copy.
+    await H.waitFor(() => document.querySelector('.web-popup[data-kind="invite"], .web-popup .invite-text'), { timeout: 5000, message: 'the invitation after creating' });
+    assert.match(await H.eval(() => document.querySelector('.web-popup .invite-text').value), /#\d{3}-\d{4}-\d{3}\?pwd=4321/);
+    await H.eval(() => { const top = [...document.querySelectorAll('.web-popup')].pop(); (top.querySelector('[data-action="close"]') ?? top.querySelector('[data-cancel]'))?.click(); });
+    await H.waitFor(() => !document.querySelector('.web-popup .invite-text'), { timeout: 3000, message: 'the invitation closed' });
     await H.waitFor(() => __mymeet.session.local.audio && __mymeet.session.local.video, { timeout: 8000, message: 'camera and microphone on' });
     assert.equal((await meOf(H)).name, 'Host', 'the profile name, not the name at connection');
     code = await H.eval(() => __mymeet.session.code);
@@ -908,7 +917,9 @@ try {
   await test('F60 joining by phone (SIP): the caller is heard through the bridge, hears the meeting, uses the keypad', async () => {
     const port = Number(process.env.MYMEET_SIP_PORT);
     assert.equal(await H.eval(() => __mymeet.session.welcome?.sip?.port), port, 'the server says where to call');
-    assert.match(await H.eval((c) => __mymeet.app.sipAddress(c, '4321'), code), new RegExp(`^sip:${code.replace(/\D/g, '')}\\*4321@127\\.0\\.0\\.1:${port}$`));
+    // The address others can reach (the server's network address, as in the invitation link).
+    const reach = (await H.eval(() => __mymeet.session.welcome.addresses ?? [])).find((a) => a !== '127.0.0.1' && a !== '::1') ?? '127.0.0.1';
+    assert.equal(await H.eval((c) => __mymeet.app.sipAddress(c, '4321'), code), `sip:${code.replace(/\D/g, '')}*4321@${reach.includes(':') ? `[${reach}]` : reach}:${port}`);
     const phone = await sipPhone(port, `${code.replace(/\D/g, '')}*4321`, { name: 'Desk phone' });
     try {
       for (let i = 0; i < 50 && !phone.answered(); i += 1) await sleep(100);
@@ -965,6 +976,360 @@ try {
     } finally {
       phone.close();
     }
+  });
+
+  await test('F67 calling a phone: the host calls out, it rings, answers and comes straight in; a busy line is reported', async () => {
+    const callee = await sipCallee({ ringMs: 400 });
+    const busy = await sipCallee({ busy: true });
+    try {
+      await clearEv(H, 'dial');
+      await H.eval(() => { __mymeet.run('dialOut'); });
+      await H.waitFor(() => document.querySelector('.web-popup [data-number]'), { timeout: 5000, message: 'the call popup' });
+      await H.eval((n) => { const f = document.querySelector('.web-popup'); f.querySelector('[data-number]').value = n; f.querySelector('[data-name]').value = 'Called phone'; f.querySelector('[data-ok]').click(); }, `callee@127.0.0.1:${callee.port}`);
+      await H.waitFor(() => (__ev.dial ?? []).some((d) => d.state === 'ringing'), { timeout: 8000, message: 'it rings' });
+      await H.waitFor(() => (__ev.dial ?? []).some((d) => d.state === 'answered'), { timeout: 8000, message: 'it is answered' });
+      await H.waitFor(() => [...__mymeet.session.people.values()].some((p) => p.name === 'Called phone'), { timeout: 8000, message: 'the phone in the meeting' });
+      const p = await H.eval(() => [...__mymeet.session.people.values()].find((x) => x.name === 'Called phone'));
+      assert.equal(p.device, 'phone');
+      assert.equal(p.waiting, false, 'straight in, no waiting room');
+      assert.ok(callee.acks >= 1, 'the answer was acknowledged');
+      for (let i = 0; i < 60 && callee.rtpIn < 25; i += 1) await sleep(100);
+      assert.ok(callee.rtpIn >= 25, `the phone hears the meeting (${callee.rtpIn} packets)`);
+      callee.hangUp();
+      await H.waitFor((x) => !__mymeet.session.people.has(x), { timeout: 8000, message: 'the phone hung up' }, p.id);
+      // A busy line: the host is told.
+      await H.eval((n) => __mymeet.session.hostAction('dialOut', { number: n }), `busy@127.0.0.1:${busy.port}`);
+      await H.waitFor(() => (__ev.dial ?? []).some((d) => d.state === 'busy'), { timeout: 8000, message: 'busy is reported' });
+      // A phone number needs the server's SIP trunk (none in this test).
+      await H.eval(() => __mymeet.session.hostAction('dialOut', { number: '+1 555 0100' }));
+      await H.waitFor(() => (__ev.notice ?? []).some((n) => n.key === 'error.dial.noTrunk'), { timeout: 5000, message: 'no trunk' });
+    } finally {
+      callee.close();
+      busy.close();
+    }
+  });
+
+  await test('F63 focus mode and watermark: participants see the hosts only; shared screens carry the viewer\'s name', async () => {
+    // Whoever hosts by now (roles moved in F19 and F50) runs it; the other two are participants for this test.
+    const pages3 = [['Host', H], ['Pat', P], ['Quinn', Q]];
+    for (const [n, p] of pages3) assert.equal(await p.eval(() => __mymeet.session.phase), 'in', `${n} in the meeting`);
+    const roles = Object.fromEntries(await Promise.all(pages3.map(async ([n, p]) => [n, await p.eval(() => __mymeet.session.me.role)])));
+    // Ids from each page itself (names may have changed in F13).
+    const ids = Object.fromEntries(await Promise.all(pages3.map(async ([n, p]) => [n, await p.eval(() => __mymeet.session.myId)])));
+    const hostName = Object.keys(roles).find((n) => roles[n] === 'host');
+    assert.ok(hostName, `a host among ${JSON.stringify(roles)}`);
+    const [, HP] = pages3.find(([n]) => n === hostName);
+    const others = pages3.filter(([n]) => n !== hostName);
+    for (const [n, p] of others) {
+      if (roles[n] === 'participant') continue;
+      await hostDo(HP, 'role', { id: ids[n], role: 'participant' });
+      await p.waitFor(() => __mymeet.session.me.role === 'participant', { timeout: 5000, message: `${n} a participant` });
+    }
+    const [[subjectName, SP], [, VP]] = others;
+    const subject = ids[subjectName];
+    const hostId = ids[hostName];
+    const viewerName = await HP.eval(() => __mymeet.session.me.name);
+    const tile = (p, key) => p.eval((k) => { const el = document.querySelector(`.stage .tile[data-key="${k}"]`); return el ? { hidden: el.classList.contains('focus-hidden'), stream: Boolean(el.querySelector('video').srcObject) } : null; }, key);
+    await setMeeting(HP, 'focusMode', true);
+    await waitSetting(VP, 'focusMode', true);
+    await VP.waitFor((k) => document.querySelector(`.stage .tile[data-key="${k}"]`)?.classList.contains('focus-hidden'), { timeout: 5000, message: 'a participant no longer sees the other' }, `${subject}:cam`);
+    assert.deepEqual(await tile(VP, `${subject}:cam`), { hidden: true, stream: false });
+    assert.equal((await tile(VP, `${hostId}:cam`))?.hidden, false, 'the participant still sees the host');
+    assert.equal((await tile(HP, `${subject}:cam`))?.hidden, false, 'the host sees everyone');
+    // A participant's shared screen reaches the hosts only.
+    const shared = await SP.eval(async () => { try { await __mymeet.session.startScreen(); return __mymeet.session.local.screen; } catch (e) { return String(e); } });
+    if (shared === true) {
+      await HP.waitFor((k) => document.querySelector(`.stage .tile[data-key="${k}"]`), { timeout: 8000, message: 'the host sees the screen' }, `${subject}:screen`);
+      await sleep(600);
+      assert.equal(await VP.eval((k) => Boolean(document.querySelector(`.stage .tile[data-key="${k}"]`)), `${subject}:screen`), false, 'the other participant does not see it');
+      // Watermark: the host's own name across the shared screen; never on one's own.
+      await setMeeting(HP, 'watermark', true);
+      await HP.waitFor((k, n) => document.querySelector(`.stage .tile[data-key="${k}"] .tile-watermark`)?.textContent.includes(n), { timeout: 5000, message: 'the watermark names the viewer' }, `${subject}:screen`, viewerName);
+      assert.equal(await SP.eval(() => Boolean(document.querySelector('.stage .tile.screen.self .tile-watermark'))), false, 'not on one\'s own screen');
+      await setMeeting(HP, 'watermark', false);
+      await HP.waitFor((k) => !document.querySelector(`.stage .tile[data-key="${k}"] .tile-watermark`), { timeout: 5000, message: 'watermark off' }, `${subject}:screen`);
+      await SP.eval(() => { __mymeet.session.stopScreen(); });
+    }
+    await setMeeting(HP, 'focusMode', false);
+    await VP.waitFor((k) => !document.querySelector(`.stage .tile[data-key="${k}"]`)?.classList.contains('focus-hidden'), { timeout: 5000, message: 'focus mode off: seen again' }, `${subject}:cam`);
+    for (const [n] of others) if (roles[n] !== 'participant') await hostDo(HP, 'role', { id: ids[n], role: roles[n] });
+    if (shared !== true) return 'skip';
+  });
+
+  await test('F64 interpretation: channels, an interpreter, a listener hears the channel chosen', async () => {
+    const pages3 = [['Host', H], ['Pat', P], ['Quinn', Q]];
+    const ids = Object.fromEntries(await Promise.all(pages3.map(async ([n, p]) => [n, await p.eval(() => __mymeet.session.myId)])));
+    const roles = Object.fromEntries(await Promise.all(pages3.map(async ([n, p]) => [n, await p.eval(() => __mymeet.session.me.role)])));
+    const hostName = Object.keys(roles).find((n) => roles[n] === 'host');
+    const HP = pages3.find(([n]) => n === hostName)[1];
+    const [[iName, IP], [lName, LP]] = pages3.filter(([n]) => n !== hostName);
+    // The host sets it up in the popup: Korean and English, one interpreter between them.
+    await HP.eval(() => { __mymeet.run('interp'); });
+    await HP.waitFor(() => document.querySelector('.web-popup [data-interp-on]'), { timeout: 5000, message: 'the setup popup' });
+    await HP.eval(() => document.querySelector('.web-popup [data-interp-on]').click());
+    await HP.eval(() => document.querySelector('.web-popup [data-add]').click());
+    await HP.eval((id) => { const w = document.querySelector('.web-popup [data-who="0"]'); w.value = String(id); w.dispatchEvent(new Event('change', { bubbles: true })); }, ids[iName]);
+    assert.deepEqual(await HP.eval(() => [document.querySelector('.web-popup [data-a="0"]').value, document.querySelector('.web-popup [data-b="0"]').value]), ['ko', 'en']);
+    await HP.eval(() => document.querySelector('.web-popup [data-ok]').click());
+    await LP.waitFor(() => __mymeet.session.interpretation?.languages.join() === 'ko,en', { timeout: 5000, message: 'the channels reach everyone' });
+    await IP.waitFor(() => __mymeet.session.me.interpLang === 'ko', { timeout: 5000, message: 'the interpreter starts in Korean' });
+    const gain = (p, id) => p.eval((k) => { const el = document.querySelector(`.stage-audio audio[data-key="${k}"]`); return el ? Math.round(el.volume * 100) : -1; }, `${id}:cam`);
+    // The listener on the floor hears the floor, not the interpreter.
+    await LP.waitFor((k) => document.querySelector(`.stage-audio audio[data-key="${k}"]`), { timeout: 8000, message: 'the interpreter\'s sound is there' }, `${ids[iName]}:cam`);
+    assert.equal(await gain(LP, ids[iName]), 0, 'no interpreter on the floor');
+    assert.equal(await gain(LP, ids[hostName]), 100);
+    // English: the interpreter (now into English) loud, the floor quiet; then the floor off.
+    await LP.eval(() => __mymeet.session.setListen('en'));
+    await IP.eval(() => __mymeet.session.setInterpLang('en'));
+    await LP.waitFor((id) => __mymeet.session.people.get(id)?.interpLang === 'en', { timeout: 5000, message: 'the interpreter switched' }, ids[iName]);
+    await LP.waitFor((k) => Math.round((document.querySelector(`.stage-audio audio[data-key="${k}"]`)?.volume ?? 0) * 100) === 100, { timeout: 5000, message: 'the English channel is heard' }, `${ids[iName]}:cam`);
+    assert.equal(await gain(LP, ids[hostName]), 20, 'the floor quiet');
+    await LP.eval(() => __mymeet.session.setListen('en', true));
+    await LP.waitFor((k) => (document.querySelector(`.stage-audio audio[data-key="${k}"]`)?.volume ?? 1) === 0, { timeout: 5000, message: 'the floor off' }, `${ids[hostName]}:cam`);
+    // Korean: the interpreter speaks English, so not heard there.
+    await LP.eval(() => __mymeet.session.setListen('ko', false));
+    await LP.waitFor((k) => (document.querySelector(`.stage-audio audio[data-key="${k}"]`)?.volume ?? 1) === 0, { timeout: 5000, message: 'not on the Korean channel' }, `${ids[iName]}:cam`);
+    // The interpreter hears the floor; the tile names the channel.
+    assert.equal(await gain(IP, ids[hostName]), 100);
+    await HP.waitFor((k) => document.querySelector(`.stage .tile[data-key="${k}"] .tile-badge.interp`)?.textContent.includes('EN'), { timeout: 5000, message: 'the interpreter\'s badge' }, `${ids[iName]}:cam`);
+    // Turned off: everyone back on the floor.
+    await HP.eval(() => __mymeet.session.hostAction('interpretation', { on: false, languages: [], interpreters: [] }));
+    await LP.waitFor(() => !__mymeet.session.interpretation && __mymeet.session.listenLang === '', { timeout: 5000, message: 'back to the original' });
+    await LP.waitFor((k) => Math.round((document.querySelector(`.stage-audio audio[data-key="${k}"]`)?.volume ?? 0) * 100) === 100, { timeout: 5000, message: 'the interpreter heard as anyone' }, `${ids[iName]}:cam`);
+    void lName;
+  });
+
+  await test('F65 registration: a guest registers by the link, the host approves, the guest joins with their own link', async () => {
+    const R = await newPage('Rhea');
+    // The host schedules a meeting that asks people to register, with the host approving each one.
+    await R.eval(() => { __mymeet.run('schedule'); });
+    await R.waitFor(() => document.querySelector('.web-popup [data-seg-key="registration"]'), { timeout: 5000, message: 'the schedule popup with registration' });
+    await R.eval(() => { const f = document.querySelector('.web-popup'); f.querySelector('[data-title]').value = 'Open webinar'; f.querySelector('[data-seg-key="registration"][data-seg-value="manual"]').click(); f.querySelector('[data-ok]').click(); });
+    await R.waitFor(() => document.querySelector('.web-popup .invite-text'), { timeout: 8000, message: 'the invitation' });
+    const invite = await R.eval(() => document.querySelector('.web-popup .invite-text').value);
+    const meeting = /(\d{3}-\d{4}-\d{3})/.exec(invite)[1];
+    assert.match(invite, new RegExp(`#register/${meeting}`), 'the invitation gives the registration link');
+    await R.eval(() => { const top = [...document.querySelectorAll('.web-popup')].pop(); (top.querySelector('[data-action="close"]') ?? top.querySelector('[data-cancel]'))?.click(); });
+    // A guest opens the registration link and registers.
+    const G = await newPage('Gwen');
+    await G.goto('about:blank');
+    await G.goto(`${BASE}/#register/${meeting}`);
+    await G.waitFor(() => document.querySelector('.web-popup [data-email]'), { timeout: 20000, message: 'the registration form' });
+    assert.equal(await G.eval(() => document.querySelector('.web-popup [data-code]').value), meeting);
+    await G.eval(() => { const f = document.querySelector('.web-popup'); f.querySelector('[data-name]').value = 'Gwen Park'; f.querySelector('[data-email]').value = 'gwen@example.org'; f.querySelector('[data-ok]').click(); });
+    await G.waitFor(() => document.querySelector('.web-popup .reg-status.pending'), { timeout: 8000, message: 'waiting for approval' });
+    // The host's list: approve.
+    await R.eval((c) => { const m = __mymeet.store().scheduled.find((x) => x.code === c); void __mymeet.onAct('registrants-scheduled', { dataset: { value: `${m.server}|${c}` } }); }, meeting);
+    await R.waitFor(() => document.querySelector('.web-popup [data-token] [data-decide="approved"]'), { timeout: 8000, message: 'the registrant in the host\'s list' });
+    assert.match(await R.eval(() => document.querySelector('.web-popup .reg-row').textContent), /Gwen Park[\s\S]*gwen@example.org/);
+    await R.eval(() => document.querySelector('.web-popup [data-token] [data-decide="approved"]').click());
+    await R.waitFor(() => document.querySelector('.web-popup .reg-row.approved'), { timeout: 5000, message: 'approved in the list' });
+    // The guest is told at once, gets their own link and joins under the registered name.
+    await G.waitFor(() => document.querySelector('.web-popup .reg-status.approved'), { timeout: 8000, message: 'the guest is told' });
+    assert.match(await G.eval(() => document.querySelector('.web-popup [data-own-link]').getAttribute('title')), new RegExp(`#${meeting}\\?tk=`));
+    await G.eval(() => document.querySelector('.web-popup [data-join]').click());
+    await G.waitFor(() => document.querySelector('.web-popup [data-ok]') && document.querySelector('.web-popup [data-code]')?.value, { timeout: 5000, message: 'the join popup' });
+    await G.eval(() => document.querySelector('.web-popup [data-ok]').click());
+    await waitIn(G, 'Gwen');
+    assert.equal(await G.eval(() => __mymeet.session.me.name), 'Gwen Park');
+    // Someone who did not register is sent to the form.
+    const X = await newPage('Xeno');
+    await join2(X, meeting, {});
+    await X.waitFor(() => document.querySelector('.web-popup [data-email]'), { timeout: 8000, message: 'the form for one not registered' });
+    await leave(G);
+  });
+
+  await test('F66 end-to-end encryption: the key goes between the people, chat is sealed, both see one security code', async () => {
+    const A = await newPage('Ena');
+    await A.eval(() => { __mymeet.run('newMeeting'); });
+    await A.waitFor(() => document.querySelector('.web-popup [data-setting="e2ee"]'), { timeout: 5000, message: 'the new meeting popup with encryption' });
+    await A.eval(() => { const f = document.querySelector('.web-popup'); f.querySelector('[data-title]').value = 'Sealed'; f.querySelector('[data-setting="waitingRoom"]').checked = false; f.querySelector('[data-setting="e2ee"]').checked = true; f.querySelector('[data-ok]').click(); });
+    await waitIn(A, 'Ena');
+    await A.eval(() => { const top = [...document.querySelectorAll('.web-popup')].pop(); (top?.querySelector('[data-action="close"]') ?? top?.querySelector('[data-cancel]'))?.click(); });
+    assert.equal(await A.eval(() => __mymeet.session.e2ee), true, 'the meeting is end-to-end encrypted');
+    await A.waitFor(() => __mymeet.session.e2eeKey.ready, { timeout: 5000, message: 'the first one in makes the key' });
+    const meeting = await A.eval(() => __mymeet.session.code);
+    const B = await newPage('Bo');
+    await join2(B, meeting, {});
+    await waitIn(B, 'Bo');
+    await B.waitFor(() => __mymeet.session.e2eeKey.ready, { timeout: 15000, message: 'the key came over the data channel' });
+    // Both read the same code once both see each other's certificate.
+    let codes = [];
+    for (let i = 0; i < 40; i += 1) {
+      codes = [await A.eval(() => __mymeet.session.securityCode()), await B.eval(() => __mymeet.session.securityCode())];
+      if (codes[0] && codes[0] === codes[1]) break;
+      await new Promise((r) => setTimeout(r, 250));
+    }
+    assert.match(codes[0], /^(\d{5} ){7}\d{5}$/, 'eight groups of five digits');
+    assert.equal(codes[0], codes[1], 'the same security code on both sides');
+    // Chat: the server passes on only the sealed text; the other side opens it.
+    await A.eval(() => __mymeet.session.sendChat('0', 'only for us'));
+    await B.waitFor(() => __mymeet.session.chat.some((c) => c.text === 'only for us'), { timeout: 8000, message: 'Bo reads the message' });
+    assert.match(await B.eval(() => __mymeet.session.chat.find((c) => c.text === 'only for us').cipher), /^e2ee:/, 'what came from the server was sealed');
+    // What the server would have to read is off.
+    await B.eval(() => { __mymeet.session.send({ t: 'poll', action: 'create', question: 'x', options: ['a', 'b'] }); });
+    await B.waitFor(() => /encrypted|암호화/i.test(__mymeet.state.notice?.text ?? ''), { timeout: 5000, message: 'the server says no to a poll' });
+    assert.equal(await A.eval(() => document.querySelector('[data-right-tab="polls"]')), null, 'no polls tab');
+    assert.equal(await A.eval(() => document.querySelector('[data-e2ee-badge]') !== null), true, 'the meeting bar shows E2EE');
+    // The meeting info shows the code.
+    await B.eval(() => { __mymeet.run('meetingInfo'); });
+    await B.waitFor(() => /^(\d{5} ){7}\d{5}$/.test(document.querySelector('.web-popup [data-e2ee-code]')?.textContent ?? ''), { timeout: 5000, message: 'the code in the meeting info' });
+    assert.equal(await B.eval(() => document.querySelector('.web-popup [data-e2ee-code]').textContent), codes[1]);
+    await B.eval(() => document.querySelector('.web-popup [data-action="close"]').click());
+    await A.eval(() => { __mymeet.session.endForAll(); });
+    await B.waitFor(() => __mymeet.session.phase === 'idle', { timeout: 8000, message: 'the meeting ended' });
+  });
+
+  let av = null;
+  await test('F68 avatars: a drawn character goes out instead of the camera; its mouth moves with the voice', async () => {
+    const A = await newPage('Ava');
+    await A.eval(() => __mymeet.session.create({ address: '', title: 'Avatars', settings: { waitingRoom: false } }).catch(String));
+    await waitIn(A, 'Ava');
+    await A.eval(() => { const top = [...document.querySelectorAll('.web-popup')].pop(); (top?.querySelector('[data-action="close"]') ?? top?.querySelector('[data-cancel]'))?.click(); });
+    const meeting = await A.eval(() => __mymeet.session.code);
+    const B = await newPage('Ben');
+    await join2(B, meeting, {});
+    await waitIn(B, 'Ben');
+    av = { A, B, meeting };
+    await A.eval(() => __mymeet.app.updateSettings({ avatar: 'fox' }));
+    await A.eval(() => __mymeet.session.setVideo(true));
+    await A.waitFor(() => Boolean(__mymeet.session.camera.canvas), { timeout: 8000, message: 'the camera goes through the drawing' });
+    // The fox's room is purple: the corner of what goes out.
+    // A copy to read from: reading the camera's own canvas again and again makes the browser warn.
+    await A.eval(() => { globalThis.__px = () => { const c = __mymeet.session.camera.canvas; const k = (globalThis.__pxc ??= Object.assign(document.createElement('canvas'), { width: 8, height: 8 })); const g = k.getContext('2d', { willReadFrequently: true }); g.drawImage(c, 0, 0, 8, 8, 0, 0, 8, 8); const p = g.getImageData(4, 4, 1, 1).data; return [p[0], p[1], p[2]]; }; });
+    const corner = () => A.eval(() => __px());
+    await A.waitFor(() => { const p = __px(); return Math.abs(p[0] - 0x4b) < 12 && Math.abs(p[2] - 0x6b) < 12; }, { timeout: 5000, message: `the fox's background (${await corner()})` });
+    // The mouth opens with the voice (a loud microphone) and closes in quiet.
+    await A.eval(() => { __mymeet.session.camera.levelOf = () => 0.9; });
+    await A.waitFor(() => __mymeet.session.camera.mouth > 0.5, { timeout: 3000, message: 'the mouth opens' });
+    await A.eval(() => { __mymeet.session.camera.levelOf = () => 0; });
+    await A.waitFor(() => __mymeet.session.camera.mouth < 0.1, { timeout: 3000, message: 'the mouth closes' });
+    // The other side sees the drawing.
+    const aId = await A.eval(() => __mymeet.session.myId);
+    await B.waitFor((id) => { const v = document.querySelector(`.tile[data-key="${id}:cam"] video`); return v && v.videoWidth > 0; }, { timeout: 15000, message: 'Ben sees Ava\'s video' }, aId);
+    const seen = await B.eval((id) => { const v = document.querySelector(`.tile[data-key="${id}:cam"] video`); const c = document.createElement('canvas'); c.width = v.videoWidth; c.height = v.videoHeight; const g = c.getContext('2d'); g.drawImage(v, 0, 0); const p = g.getImageData(6, 6, 1, 1).data; return [p[0], p[1], p[2]]; }, aId);
+    assert.ok(Math.abs(seen[0] - 0x4b) < 30 && Math.abs(seen[2] - 0x6b) < 30, `Ben sees the fox's room, not a camera (${seen})`);
+    await A.eval(() => __mymeet.app.updateSettings({ avatar: 'none' }));
+  });
+
+  await test('F69 immersive view: the host puts everyone in one room; each window seats the people in it', async () => {
+    assert.ok(av, 'the meeting of F68');
+    const { A, B } = av;
+    await A.eval(() => __mymeet.session.hostAction('set', { key: 'immersive', value: 'classroom' }));
+    for (const P of [A, B]) {
+      await P.waitFor(() => document.querySelector('.stage')?.dataset.layout === 'immersive', { timeout: 5000, message: 'the immersive layout' });
+      await P.waitFor(() => document.querySelectorAll('.stage-grid > .tile.seat').length === 2, { timeout: 5000, message: 'two seats taken' });
+    }
+    const room = await B.eval(() => { const g = document.querySelector('.stage-grid').getBoundingClientRect(); const seats = [...document.querySelectorAll('.stage-grid > .tile.seat')].map((t) => t.getBoundingClientRect()); return { bg: document.querySelector('.stage-grid').style.backgroundImage.slice(0, 30), ratio: g.width / g.height, inside: seats.every((r) => r.left >= g.left - 1 && r.right <= g.right + 1 && r.top >= g.top - 1 && r.bottom <= g.bottom + 1), apart: !(seats[0].left < seats[1].right && seats[1].left < seats[0].right && seats[0].top < seats[1].bottom && seats[1].top < seats[0].bottom) }; });
+    assert.match(room.bg, /svg/, 'the room is drawn');
+    assert.ok(Math.abs(room.ratio - 16 / 9) < 0.02, `a 16:9 room (${room.ratio})`);
+    assert.ok(room.inside && room.apart, 'the seats are in the room and do not overlap');
+    await B.waitFor(() => __mymeet.state.logs.some((l) => /immersive|몰입형/i.test(l.text ?? '')), { timeout: 5000, message: 'Ben was told' });
+    // Turned off: back to the own layout.
+    await A.eval(() => __mymeet.session.hostAction('set', { key: 'immersive', value: 'off' }));
+    await B.waitFor(() => document.querySelector('.stage')?.dataset.layout !== 'immersive' && !document.querySelector('.tile.seat'), { timeout: 5000, message: 'back to the gallery' });
+    await A.eval(() => { __mymeet.session.endForAll(); });
+    await B.waitFor(() => __mymeet.session.phase === 'idle', { timeout: 8000, message: 'the meeting ended' });
+  });
+
+  await test('F70 calendar sync: the meetings scheduled here are a feed a calendar program subscribes to', async () => {
+    const C = await newPage('Cal');
+    const start = Date.now() + 2 * 86400000;
+    const r = await C.eval((st) => __mymeet.session.schedule({ address: '', title: 'Weekly sync, team', start: st, minutes: 30, repeat: 'weekly', passcode: '9876', settings: {} }), start);
+    assert.ok(r?.code, 'scheduled');
+    await C.eval((m) => { __mymeet.store().scheduled.push({ ...m, server: '' }); }, { code: r.code, title: r.title, start, minutes: 30, repeat: 'weekly', hostKey: r.hostKey });
+    await C.eval(() => { __mymeet.onAct('calendar-feed', { dataset: {} }); });
+    await C.waitFor(() => document.querySelector('.web-popup [data-feed]'), { timeout: 5000, message: 'the feed popup' });
+    const url = await C.eval(() => document.querySelector('.web-popup [data-feed]').getAttribute('title'));
+    assert.match(url, /\/calendar\/[0-9a-f]{32}\.ics$/);
+    const feed = await C.eval((u) => fetch(new URL(u).pathname).then((x) => x.status === 200 ? x.text() : `status ${x.status}`), url);
+    assert.match(feed, /^BEGIN:VCALENDAR/);
+    assert.match(feed, /SUMMARY:Weekly sync\\, team/);
+    assert.match(feed, /RRULE:FREQ=WEEKLY/);
+    assert.ok(feed.includes(r.code), 'the meeting ID');
+    assert.ok(!feed.includes('9876') && !feed.includes(r.hostKey), 'no passcode, no host key');
+    assert.equal((await fetch(`${BASE}/calendar/0000000000000000aaaaaaaaaaaaaaaa.ics`)).status, 404, 'an unknown feed');
+    await C.eval(() => document.querySelector('.web-popup [data-action="close"]').click());
+  });
+
+  await test('F71 single sign-on: the server asks to sign in to start meetings; the person signs in with the provider and comes in under that name', async () => {
+    const exe = join(HERE, '..', '..', 'server', 'target', 'debug', process.platform === 'win32' ? 'mymeetserver.exe' : 'mymeetserver');
+    assert.ok(existsSync(exe), 'the server built for the tests');
+    const idp = await fakeIdp();
+    const port = await new Promise((r) => { const sv = createNetServer().listen(0, '127.0.0.1', () => { const p = sv.address().port; sv.close(() => r(p)); }); });
+    const dir = mkdtempSync(join(tmpdir(), 'mymeet-sso-'));
+    writeFileSync(join(dir, 'server.json'), JSON.stringify({ name: 'SSO server', port, public: false, ssoPolicy: 'create', ssoIssuer: idp.issuer, ssoClientId: 'meet', ssoClientSecret: 'idp-secret', ssoDomains: 'corp.example' }));
+    const child = spawn(exe, ['--port', String(port), '--local', '--quiet', '--sip-port', '0', '--data', dir, '--web-root', join(HERE, '..')], { stdio: 'ignore' });
+    const base = `http://127.0.0.1:${port}`;
+    try {
+      for (let i = 0; i < 100; i += 1) { if (await fetch(`${base}/api/info`).then((r) => r.ok, () => false)) break; await sleep(100); }
+      const b = await launchBrowser(process.env.MYMEET_BROWSER, { media: true });
+      browsers.push(b);
+      const S = await b.page();
+      await S.goto(`${base}/`);
+      await S.waitFor(() => Boolean(globalThis.__mymeet) && __mymeet.session.welcome, { timeout: 20000, message: 'the page on the SSO server' });
+      assert.deepEqual(await S.eval(() => __mymeet.session.sso), { policy: 'create', signedIn: false, name: null, email: null });
+      // Starting a meeting asks for the sign-in.
+      await S.eval(() => __mymeet.session.create({ address: '', title: 'Signed', settings: { waitingRoom: false } }));
+      await S.waitFor(() => document.querySelector('.web-popup [data-confirm="yes"]'), { timeout: 5000, message: 'the app offers the sign-in' });
+      await S.eval(() => document.querySelector('.web-popup [data-confirm="no"]').click());
+      // The sign-in: the browser goes to the provider and back (here a fetch that follows the redirects).
+      const who = await S.eval(() => __mymeet.session.signIn((u) => fetch(u, { mode: 'no-cors', credentials: 'omit' })));
+      assert.deepEqual(who, { name: 'Sun Park', email: 'sun@corp.example' });
+      assert.equal(idp.tokens, 1, 'the code was traded once');
+      assert.equal(await S.eval(() => __mymeet.session.sso.signedIn), true);
+      assert.ok(await S.eval(() => Boolean(__mymeet.store().sso?.['']?.token)), 'the session is kept');
+      await S.eval(() => __mymeet.session.create({ address: '', title: 'Signed', settings: { waitingRoom: false } }));
+      await S.waitFor(() => __mymeet.session.phase === 'in', { timeout: 10000, message: 'the meeting starts' });
+      assert.equal(await S.eval(() => __mymeet.session.me.name), 'Sun Park', 'the name the provider gave');
+      await S.eval(() => { __mymeet.session.endForAll(); });
+      await S.waitFor(() => __mymeet.session.phase === 'idle', { timeout: 8000, message: 'ended' });
+      // A new connection with the kept session is signed in at once; signing out ends it.
+      await S.eval(() => location.reload());
+      await S.waitFor(() => Boolean(globalThis.__mymeet) && __mymeet.session.welcome, { timeout: 20000, message: 'the page again' });
+      assert.equal(await S.eval(() => __mymeet.session.sso.signedIn), true, 'signed in from the kept session');
+      await S.eval(() => __mymeet.session.signOut());
+      await S.waitFor(() => __mymeet.session.sso.signedIn === false, { timeout: 5000, message: 'signed out' });
+      await S.eval(() => { const top = [...document.querySelectorAll('.web-popup')].pop(); top?.querySelector('[data-action="close"]')?.click(); });
+    } finally {
+      child.kill();
+      idp.close();
+      await sleep(300);
+      try { rmSync(dir, { recursive: true, force: true }); } catch { /* still closing */ }
+    }
+  });
+
+  await test('F62 invitation link: a guest opens the link, waits, and the creator lets them in', async () => {
+    const A = await newPage('Hana');
+    await A.eval(() => { __mymeet.run('newMeeting'); });
+    await A.waitFor(() => document.querySelector('.web-popup [data-title]'), { timeout: 5000, message: 'the new meeting popup' });
+    assert.equal(await A.eval(() => document.querySelector('.web-popup [data-setting="waitingRoom"]').checked), true, 'the waiting room is on for a new meeting');
+    await A.eval(() => { const f = document.querySelector('.web-popup'); f.querySelector('[data-title]').value = 'Link tour'; f.querySelector('[data-passcode]').value = 'a 2468'; f.querySelector('[data-ok]').click(); });
+    await waitIn(A, 'Hana');
+    await A.waitFor(() => document.querySelector('.web-popup .invite-text'), { timeout: 5000, message: 'the invitation' });
+    const meeting = await A.eval(() => __mymeet.session.code);
+    const link = await A.eval(() => document.querySelector('.web-popup code.link').getAttribute('title'));
+    assert.ok(link.endsWith(`/#${meeting}?pwd=a%202468`), link);
+    const lan = (await A.eval(() => __mymeet.session.welcome.addresses ?? [])).find((a) => a !== '127.0.0.1' && a !== '::1');
+    if (lan) assert.ok(!/\/\/(localhost|127\.)/.test(link), `a link others can reach: ${link}`);
+    assert.equal(await A.eval(() => document.querySelector('.web-popup [data-copy-all]') !== null && document.querySelector('.web-popup code.link + [data-copy]') !== null), true, 'copy buttons');
+    await A.eval(() => { const top = [...document.querySelectorAll('.web-popup')].pop(); (top.querySelector('[data-action="close"]') ?? top.querySelector('[data-cancel]'))?.click(); });
+    // The guest opens the link (on this server: the part after # is the invitation).
+    const G = await newPage('Gil');
+    await G.goto('about:blank');
+    await G.goto(`${BASE}/#${link.split('#')[1]}`);
+    await G.waitFor(() => document.querySelector('.web-popup [data-code]')?.value && document.querySelector('.web-popup [data-passcode]').value, { timeout: 20000, message: 'the join popup filled from the link' });
+    assert.deepEqual(await G.eval(() => [document.querySelector('.web-popup [data-code]').value, document.querySelector('.web-popup [data-passcode]').value]), [meeting, 'a 2468']);
+    await G.eval(() => { const f = document.querySelector('.web-popup'); f.querySelector('[data-name]').value = 'Gil'; f.querySelector('[data-ok]').click(); });
+    await G.waitFor(() => __mymeet.session.phase === 'waiting', { timeout: 10000, message: 'Gil waits for the host' });
+    // The creator is asked at once and lets the guest in.
+    await A.waitFor(() => document.querySelector('.web-popup [data-choice="admit"]'), { timeout: 8000, message: 'the host is asked' });
+    assert.match(await A.eval(() => document.querySelector('.web-popup .confirm-message').textContent), /Gil/);
+    await A.eval(() => document.querySelector('.web-popup [data-choice="admit"]').click());
+    await waitIn(G, 'Gil let in');
+    assert.ok(await idOf(A, 'Gil'), 'the host sees Gil in the meeting');
+    await A.eval(() => { __mymeet.session.endForAll(); });
+    await G.waitFor(() => __mymeet.session.phase === 'idle', { timeout: 8000, message: 'the meeting ended' });
   });
 
   await test('F52 end for everyone', async () => {

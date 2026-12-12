@@ -13,7 +13,7 @@ import { addComment, editComment, deleteComment, resolveThread, threadList, note
 import { equationToMathML, EQUATIONS, setCheckboxes, toggleCheckbox, controlItems, controlValue, operateControl, chartObjectTable, checkState } from '../../src/domain/data/sheet-insert.js';
 import { TYPE_PREFIX, isTypedValue, typedOf, makeTyped, fieldOf, typeRequest, typeFromResponse, guessKind } from '../../src/domain/data/datatypes.js';
 import { requestFor, parseAnswer } from '../../src/domain/data/webdata.js';
-import { countries, findCountry, mapPoints, globeScene, project } from '../../src/domain/data/geo.js';
+import { countries, findCountry, mapPoints, globeScene, project, projectFlat, heatColor, pointsAt, timeSteps, tweenView } from '../../src/domain/data/geo.js';
 import { evaluate, setExternal, addUserFunctions } from '../../src/domain/data/formula.js';
 import { ChartDoc, cleanBook } from '../../src/domain/chart/doc.js';
 import { toXlsx, toXlsxBook } from '../../src/domain/data/exporters.js';
@@ -122,57 +122,53 @@ test('Slicers filter rows by the values chosen; timelines by a period', () => {
 
 // ───────────────────────── macros
 
-/** A host over one sheet of cells. */
-function hostOf(cells, log = []) {
-  let sel = { sheet: 'S', box: B(0, 0), active: { r: 0, c: 0 } };
-  return {
-    get: (_s, r, c) => cells[r]?.[c] ?? null,
-    set: (_s, r, c, v) => { while (cells.length <= r) cells.push([]); cells[r][c] = v; },
-    formula: () => null, setFormula: (_s, r, c, f) => log.push(['formula', r, c, f]), format: (_s, r, c, patch) => log.push(['format', r, c, patch]),
-    select: (_s, box, active) => { sel = { sheet: 'S', box, active }; }, selection: () => sel, sheetOf: (n) => (n === 'S' ? 'S' : null), activeSheet: () => 'S',
-    evaluate: (formula) => evaluate(formula, { get: (r, c) => cells[r]?.[c] ?? null, bounds: () => ({ rows: cells.length, cols: 9 }) }),
-    message: (text) => log.push(['msg', text]), input: () => '', command: (id) => log.push(['cmd', id]), clear: (_s, box) => log.push(['clear', box]),
-  };
+/** A workbook of one sheet "S" (cells as given; row 0 is the header) for a macro run. */
+function bookOf(cells, log = []) {
+  return { pages: [{ name: 'S', cells, sheet: null }], active: 0, ui: { message: (text) => { log.push(['msg', text]); return 1; }, input: () => '', command: (id) => log.push(['cmd', id]), log: (text) => log.push(['log', text]) } };
 }
+const run1 = (src, name, cells, log) => { const env = bookOf(cells, log); runMacro(src, name, env); return env.pages[0]; };
 
 test('Macros run loops, conditions and functions against the sheet', () => {
   const src = `Sub Fill()
   Dim i
   For i = 1 To 5
-    Cells(i, 1).Value = i * i
+    Cells(i + 1, 1).Value = i * i
   Next
-  If Range("A5").Value > 20 Then Range("B1").Value = "big" Else Range("B1").Value = "small"
-  Range("C1").Value = Twice(21)
-  MsgBox "done " & WorksheetFunction.Sum(Range("A1:A5"))
+  If Range("A6").Value > 20 Then Range("B2").Value = "big" Else Range("B2").Value = "small"
+  Range("C2").Value = Twice(21)
+  MsgBox "done " & WorksheetFunction.Sum(Range("A2:A6"))
 End Sub
 Function Twice(x)
   Twice = x * 2
 End Function`;
   assert.deepEqual(macroNames(src), ['Fill']);
-  const cells = []; const log = [];
-  runMacro(src, 'Fill', hostOf(cells, log));
-  assert.deepEqual(cells.map((r) => r[0]), [1, 4, 9, 16, 25]);
-  assert.equal(cells[0][1], 'big'); assert.equal(cells[0][2], 42);
+  const log = [];
+  const p = run1(src, 'Fill', [['h']], log);
+  assert.deepEqual(p.cells.slice(1).map((r) => r[0]), [1, 4, 9, 16, 25]);
+  assert.equal(p.cells[1][1], 'big'); assert.equal(p.cells[1][2], 42);
+  assert.ok(p.changed);
   assert.deepEqual(log.find((x) => x[0] === 'msg'), ['msg', 'done 55']);
-  assert.throws(() => runMacro('Sub X()\n  Do While True\n  Loop\nEnd Sub', 'X', hostOf([]), { maxSteps: 1000 }), (e) => e instanceof MacroError && e.message === 'tooLong');
-  assert.throws(() => runMacro(src, 'Nope', hostOf([])), /noMacro/);
-  const fns = userFunctions(src, hostOf([]));
+  assert.throws(() => runMacro('Sub X()\n  Do While True\n  Loop\nEnd Sub', 'X', bookOf([]), { maxSteps: 1000 }), (e) => e instanceof MacroError && e.message === 'tooLong');
+  assert.throws(() => runMacro(src, 'Nope', bookOf([])), /noMacro/);
+  const fns = userFunctions(src, () => bookOf([]));
   assert.equal(fns.TWICE([4]), 8);
 });
 
 test('The recorder writes a Sub, which the module keeps, replaces and removes', () => {
-  const code = recordedSub('Totals', [{ kind: 'select', box: B(0, 0) }, { kind: 'value', box: B(0, 0), value: 5 }, { kind: 'formula', box: B(1, 0), formula: '=A1*2' }, { kind: 'command', id: 'bold' }]);
-  assert.equal(code, 'Sub Totals()\n    Range("A1").Select\n    Range("A1").Value = 5\n    Range("A2").Formula = "=A1*2"\n    RunCommand "bold"\nEnd Sub\n');
+  const code = recordedSub('Totals', [{ kind: 'select', box: B(1, 0) }, { kind: 'value', box: B(1, 0), value: 5 }, { kind: 'formula', box: B(2, 0), formula: '=A2*2' }, { kind: 'sheet', name: 'S' }, { kind: 'command', id: 'bold' }]);
+  assert.equal(code, 'Sub Totals()\n    Range("A2").Select\n    Range("A2").Value = 5\n    Range("A3").Formula = "=A2*2"\n    Sheets("S").Activate\n    RunCommand "bold"\nEnd Sub\n');
   let mod = upsertSub('', code);
   mod = upsertSub(mod, 'Sub Other()\nEnd Sub');
-  mod = upsertSub(mod, 'Sub Totals()\n    Range("A1").Value = 6\nEnd Sub');
+  mod = upsertSub(mod, 'Sub Totals()\n    Range("A2").Value = 6\nEnd Sub');
   assert.deepEqual(macroNames(mod), ['Totals', 'Other']);
   assert.match(mod, /Value = 6/);
   assert.deepEqual(macroNames(removeSub(mod, 'Totals')), ['Other']);
-  const cells = []; const log = [];
-  runMacro(code, 'Totals', hostOf(cells, log));
-  assert.equal(cells[0][0], 5);
-  assert.deepEqual(log.filter((x) => x[0] === 'cmd' || (x[0] === 'formula' && x[3] != null)).map((x) => x.slice(0, 4)), [['formula', 1, 0, '=A1*2'], ['cmd', 'bold']], 'a value clears the formula first, then the formula and the command');
+  const log = [];
+  const p = run1(code, 'Totals', [['h']], log);
+  assert.equal(p.cells[1][0], 5);
+  assert.equal(p.cells[2][0], 10, 'the formula is worked out');
+  assert.equal(p.sheet.formulas[cellKey(2, 0)], '=A2*2');
+  assert.deepEqual(log.filter((x) => x[0] === 'cmd'), [['cmd', 'bold']]);
 });
 
 test('Functions of the macro module work in cells', () => {
@@ -380,6 +376,48 @@ test('Geography for the 3D map: countries, names, points and the globe', () => {
   near(project(90, 0, 0, 0)[0], 1, 1e-12);
   const scene = globeScene(points, { lon0: 2, lat0: 46, layer: 'region' });
   assert.ok(scene.R > 0 && scene.land.some((l) => l.name === 'France' && l.fill));
+});
+
+test('3D map: flat map, stacked and clustered columns, heat map, time steps and the tour between scenes', () => {
+  const rows = [['Country', 'Kind', 'Year', 'Sales'], ['France', 'A', 2020, 4], ['France', 'B', 2020, 6], ['Japan', 'A', 2021, 5], ['Japan', 'B', 2021, 5], ['Brazil', 'A', 2022, 2]];
+  const { points } = mapPoints(rows, B(0, 0, 5, 3), { loc: 0, value: 3, category: 1, time: 2 });
+  assert.equal(points.length, 5);
+  // Flat: x from the longitude (wrapped round lon0), y from the latitude; the far side is at the edges.
+  assert.deepEqual(projectFlat(90, 45, 0, 0), [0.5, 0.25]);
+  assert.deepEqual(projectFlat(-170, 0, 170, 0), [20 / 180, 0]);
+  const flat = globeScene(points, { lon0: 0, lat0: 0, size: 400, layer: 'column', projection: 'flat' });
+  assert.ok(flat.flat && flat.rect.w === 2 * flat.R && flat.rect.h === flat.R);
+  assert.equal(flat.marks.length, 5, 'on a flat map every place shows');
+  // Flat columns stand straight up.
+  for (const m of flat.marks) { near(m.x, m.x2, 1e-9); assert.ok(m.y2 < m.y); }
+  // Stacked: one column per place, a segment per category, the segments end to end; the tallest place reaches the top.
+  const stacked = globeScene(points, { lon0: 0, lat0: 0, size: 400, layer: 'stacked', projection: 'flat' });
+  const france = stacked.marks.filter((m) => m.label === 'France');
+  assert.equal(france.length, 2);
+  near(france[0].y2, france[1].y, 1e-9);
+  assert.deepEqual(france.map((m) => m.category), ['A', 'B']);
+  const heights = (list) => list.reduce((h, m) => h + (m.y - m.y2), 0);
+  near(heights(france), heights(stacked.marks.filter((m) => m.label === 'Japan')), 1e-9, 'France and Japan both total 10');
+  // Clustered: side by side at the same place.
+  const clustered = globeScene(points, { lon0: 0, lat0: 0, size: 400, layer: 'clustered', projection: 'flat' });
+  const cf = clustered.marks.filter((m) => m.label === 'France');
+  assert.ok(cf.length === 2 && cf[0].x < cf[1].x && cf[0].y === cf[1].y);
+  // Heat: one weighted spot per place; the ramp is clear at nothing and red at the most.
+  const heat = globeScene(points, { lon0: 0, lat0: 0, size: 400, layer: 'heat', projection: 'flat' });
+  assert.ok(heat.marks.every((m) => m.kind === 'heat' && m.r > 0) && Math.max(...heat.marks.map((m) => m.weight)) === 1);
+  assert.equal(heatColor(0)[3], 0);
+  assert.deepEqual(heatColor(1).slice(0, 3), [215, 25, 28]);
+  // Region on the globe sums a country's values.
+  const reg = globeScene(points, { lon0: 2, lat0: 46, layer: 'region' });
+  assert.ok(reg.land.some((l) => l.name === 'France' && l.fill));
+  // Time: one step, or every step up to it.
+  const steps = timeSteps(points);
+  assert.deepEqual(steps, [2020, 2021, 2022]);
+  assert.equal(pointsAt(points, steps, 1).length, 2);
+  assert.equal(pointsAt(points, steps, 1, true).length, 4);
+  assert.equal(pointsAt(points, steps, null).length, 5);
+  // The tour flies the short way round.
+  assert.deepEqual(tweenView({ lon0: 170, lat0: 0, zoom: 1 }, { lon0: -170, lat0: 20, zoom: 2 }, 0.5), { lon0: -180, lat0: 10, zoom: 1.5 });
 });
 
 // ───────────────────────── the workbook part of a document

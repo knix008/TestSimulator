@@ -22,7 +22,7 @@
     "copyright": "Copyright (c) SHKWON (knix008@naver.com)",
     "category": "Business",
     "shortDescription": "Meeting server",
-    "longDescription": "The meeting server of MyNetMeeting with its window: start and stop the server, watch meetings, people and the log, end meetings, remove people, manage recordings and history, and change every setting (port, addresses, passwords, limits, ICE servers, phone dial-in, AI summaries, certificate, start with the computer). The same pages also open in a browser from the server itself.",
+    "longDescription": "The meeting server for MyNetMeetingClient, with its window: start and stop the server, watch meetings, people and the log, end meetings, remove people, manage recordings and history, and change every setting (port, addresses, passwords, limits, ICE servers, phone dial-in, AI summaries, certificate, start with the computer). The same pages also open in a browser from the server itself.",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

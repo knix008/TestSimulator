@@ -31,7 +31,7 @@ pub fn web(zip: bool) -> Result<usize> {
     n += 1;
     println!("[web] dist/: {n} files");
     if zip {
-        let out = root.join(format!("MyNetMeeting-Web_{}.zip", util::version()));
+        let out = root.join(format!("MyNetMeetingClient-Web_{}.zip", util::version()));
         zip_dir(&dist, &out)?;
         println!("[web] {}", out.display());
     }

@@ -3,6 +3,7 @@
 // rooms, meeting information, the certificate question, simple prompts. Each takes the app (state,
 // session, notify, settings) and returns the popup's result promise where there is one.
 import { languageFlag } from './flags.js';
+import { AVATARS } from './meet/avatar.js';
 import { getLanguage, t, formatBytes } from './i18n.js';
 import { animationIcon, badgeIcon, icon } from './icons.js';
 import { bindSteppers, stepperHtml } from './stepper.js';
@@ -46,7 +47,7 @@ function aboutContent(app) {
     width: 640,
     body: `<div class="about">
       <div class="about-top"><img class="about-icon" src="${APP_ICON}" alt="" />
-        <div class="about-text"><div class="about-name">MyNetMeeting <span class="about-version">v${h(app.version)}</span></div>
+        <div class="about-text"><div class="about-name">MyNetMeetingClient <span class="about-version">v${h(app.version)}</span></div>
           <div class="about-tagline">${h(t('about.tagline'))}</div>
           <p class="about-description">${h(t('about.description'))}</p></div></div>
       <div class="about-section">${icon('info')}<span>${h(t('about.program'))}</span></div>
@@ -120,11 +121,16 @@ export function preferencesView(ctx, tab = 'general') {
         <div class="section-title">${icon('blurBg')}<span>${h(t('pref.background'))}</span></div>
         <div class="anim-chips effect-chips">${BACKGROUNDS.map((b) => `<button class="anim-chip ${s().background === b ? 'active on' : ''}" data-pref-chip="background" data-value="${b}" title="${h(t(`bgfx.${b}.tip`))}">${icon(BG_ICONS[b])}<span>${h(t(`bgfx.${b}`))}</span></button>`).join('')}
           <button class="anim-chip" data-bg-picture title="${h(t('pref.bgPictureTip'))}">${icon('pictureAdd')}<span>${h(t('pref.bgPicture'))}</span></button></div>
-        <p class="popup-hint">${icon('info')}<span>${h(t('pref.backgroundNote'))}</span></p>`;
+        <p class="popup-hint">${icon('info')}<span>${h(t('pref.backgroundNote'))}</span></p>
+        <div class="section-title">${icon('avatar')}<span>${h(t('pref.avatar'))}</span></div>
+        <div class="anim-chips effect-chips avatar-chips">${AVATARS.map((a) => `<button class="anim-chip ${s().avatar === a ? 'active on' : ''}" data-pref-chip="avatar" data-value="${a}" title="${h(t(`avatar.${a}`))}">${icon(a === 'none' ? 'close' : 'avatar')}<span>${h(t(`avatar.${a}`))}</span></button>`).join('')}</div>
+        <p class="popup-hint">${icon('info')}<span>${h(t('pref.avatarNote'))}</span></p>`;
     }
     if (which === 'meeting') {
       return `${field('mic', 'pref.joinAudio', sw('data-pref="joinAudio"', s().joinAudio, 'pref.joinAudio'))}
         ${field('camera', 'pref.joinVideo', sw('data-pref="joinVideo"', s().joinVideo, 'pref.joinVideo'))}
+        ${field('waitingRoom', 'pref.newWaitingRoom', sw('data-pref="newWaitingRoom"', s().newWaitingRoom !== false, 'pref.newWaitingRoom'), 'pref.newWaitingRoomTip')}
+        ${field('invite', 'pref.inviteOnCreate', sw('data-pref="inviteOnCreate"', s().inviteOnCreate !== false, 'pref.inviteOnCreate'), 'pref.inviteOnCreateTip')}
         ${field('autoView', 'pref.layout', select('data-pref-select="layout"', s().layout, LAYOUT_IDS, (v) => t(`layout.${v}`), (v) => LAYOUT_ICONS[v], t('pref.layout')))}
         ${field('gallery', 'pref.pageSize', select('data-pref-select="pageSize"', s().pageSize, PAGE_SIZE_IDS, (v) => t('pref.tiles', { n: v }), (v) => badgeIcon(String(v)), t('pref.pageSize')))}
         ${field('hideSelf', 'pref.hideSelf', sw('data-pref="hideSelf"', s().hideSelf, 'pref.hideSelf'))}
@@ -411,7 +417,8 @@ export function promptPopup({ title, label, value = '', glyph = 'edit', multilin
 }
 
 /** A question with buttons: [{ id, label, glyph, primary, danger }]; resolves with the id or null. */
-export function choicePopup({ kind = 'choice', title, message, glyph = 'question', choices, closable = true, timeout = 0 }) {
+/** closeWhen(): checked while open; true closes it unanswered (the question no longer stands). */
+export function choicePopup({ kind = 'choice', title, message, glyph = 'question', choices, closable = true, timeout = 0, closeWhen = null }) {
   const popup = openPopup({
     kind,
     title,
@@ -431,6 +438,10 @@ export function choicePopup({ kind = 'choice', title, message, glyph = 'question
           if (left <= 0) { clearInterval(timer); p.close(null); }
         }, 200);
         p.result.then(() => clearInterval(timer));
+      }
+      if (closeWhen) {
+        const watch = setInterval(() => { if (closeWhen()) { clearInterval(watch); p.close(null); } }, 300);
+        p.result.then(() => clearInterval(watch));
       }
     },
   });

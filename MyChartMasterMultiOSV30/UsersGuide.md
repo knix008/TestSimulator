@@ -83,7 +83,8 @@ DOCX · Markdown 문서, CSV · xlsx 데이터로 내보내고 인쇄합니다. 
 
 - **왼쪽 — 통합 문서 패널**(Ctrl+Shift+1): 파일의 **시트** 목록(누르면 이동, 두 번 누르면 이름 바꾸기, 아래 단추로
   추가 · 이름 바꾸기 · 복제 · 좌우 이동 · 삭제), **정의된 이름**(누르면 그 범위 선택), **함수 라이브러리**(범주 8개 ·
-  검색, 누르면 수식을 시작), **시트 개체**(메모 · 링크 · 유효성 검사 · 병합 · 틀 고정 · 보호, 누르면 그 셀로).
+  검색. 함수마다 이름과 설명을 한 줄로 보여 주고, 검색 칸에 한 글자씩 칠 때마다 이름 · 설명이 맞는 후보를 바로 보여 줌.
+  누르면 수식을 시작), **시트 개체**(메모 · 링크 · 유효성 검사 · 병합 · 틀 고정 · 보호, 누르면 그 셀로).
 - **오른쪽 — 셀 속성 패널**(Ctrl+Shift+2): 선택 영역(주소 · 내용 · 개수 · 합계 · 평균), 표시 형식과 소수 자릿수,
   글꼴(이름 · 크기 · 굵게 · 기울임 · 밑줄 · 취소선 · 글자색 · 채우기), 맞춤(가로 · 세로 · 들여쓰기 · 줄 바꿈 · 병합),
   테두리 · 셀 스타일 20가지 · 조건부 서식, 데이터 유효성, 메모와 링크(칸을 벗어나면 저장), 행 높이 · 열 너비 · 숨기기 ·
@@ -531,30 +532,60 @@ DOCX · Markdown 문서, CSV · xlsx 데이터로 내보내고 인쇄합니다. 
   켜고 끔), **양식 컨트롤**(단추 · 확인란 · 옵션 단추 · 콤보 상자 · 목록 상자 · 스핀 단추 · 스크롤 막대 · 그룹 상자 ·
   레이블. 연결 셀 · 목록 범위 · 최솟값 · 최댓값 · 증분 · 매크로 지정), **시트 위 차트**(선택 범위를 셀 위에 떠 있는
   차트로, 값이 바뀌면 다시 그림), **슬라이서 · 시간 표시 막대**(항목 · 연 · 분기 · 월 · 일 단위로 눌러서 행을 거름),
-  **피벗 차트**, **3D 지도**(국가 이름이나 위도 · 경도로 지구본 위에 세로 막대 · 거품 · 지역 색 · 점. 끌어서 돌리고,
-  둘러보기로 시간 순서를 재생하고, 그림으로 시트에 넣음).
+  **피벗 차트**, **3D 지도**(국가 이름이나 위도 · 경도로 지구본이나 평면 지도 위에 세로 막대 · 누적 막대 · 묶은 막대 · 거품 · 열 지도 ·
+  지역 색 · 점. 끌어서 돌리고, 시간 막대로 한 시점이나 누적을 보고, 장면을 저장해 투어로 재생하고 영상으로 저장. 아래 참고).
 - **검토**: **새 메모(스레드)**(답글, `@이름` 표시, 해결 · 다시 열기, 이전 · 다음, 메모 창), **노트를 메모로 변환**,
   **변경 내용 추적**(누가 · 언제 · 무엇을 바꿨는지 기록. 하나씩 또는 모두 적용 · 거부, 기록을 새 시트로),
   **시트 비교 · 병합**(다른 시트나 파일과 칸마다 비교해 다른 칸을 표시, 빈 칸만 채우기 · 상대 값으로 병합),
   **접근성 검사**(대체 텍스트 없는 그림, 병합된 셀, 빈 머리글, 대비가 낮은 글자색, 기본 시트 이름 …, 누르면 그 칸으로),
   **번역**(옆 열에 `=TRANSLATE(…)` 수식으로, 결과가 오면 채워짐), **통합 문서 보호**(암호로 시트 추가 · 삭제 · 이름 바꾸기
-  막기), **통합 문서 공유**(같은 파일을 여럿이 열고 저장하면 칸마다 세 방향 병합, 둘 다 바꾼 칸은 충돌로 남김. 데스크톱).
-- **개발 도구**: **매크로**(실행 · 편집 · 삭제 · 새로 만들기), **매크로 편집기**(Sub · Function, If · For · Do · Select Case,
-  Range · Cells · Value · Formula · 서식, MsgBox, 명령 실행. **검사**로 문법을 확인. Function 은 시트 수식에서 바로 씀),
+  막기), **통합 문서 공유**(같은 파일을 여럿이 열고 저장하면 칸마다 세 방향 병합, 둘 다 바꾼 칸은 충돌로 남김. 모든 시트, 데스크톱과 웹 모두. 아래 참고).
+- **개발 도구**: **매크로**(실행 · 편집 · 삭제 · 새로 만들기), **매크로 편집기**(Sub · Function · 클래스, If · For · Do · Select Case,
+  Range · Cells · Worksheets · Workbook 개체, 이벤트, MsgBox, 명령 실행. **검사**로 문법을 확인, **Sub 실행**, 직접 실행 창.
+  Function 은 시트 수식에서 바로 씀. 아래 참고),
   **매크로 기록**(입력 · 명령을 Sub 로 기록), **컨트롤 속성**, **디자인 모드**.
-- 매크로 · 쿼리 · 데이터 모델 · 변경 기록 · 통합 문서 보호는 .mychart 에 저장되고, xlsx 로 저장해도 파일에 함께 들어가
-  이 프로그램에서 다시 열면 그대로 돌아옵니다.
+- 매크로 · 쿼리 · 데이터 모델 · 변경 기록 · 통합 문서 보호 · 3D 지도 장면은 .mychart 에 저장되고, xlsx · xlsm 으로 저장해도
+  파일에 함께 들어가 이 프로그램에서 다시 열면 그대로 돌아옵니다. 매크로 · 쿼리 · 통합 문서 보호 · 사용자 지정 보기는 다른
+  스프레드시트 프로그램이 읽는 형식으로도 들어갑니다(아래 참고).
 - **데이터**: **해 찾기**(목표 셀을 최대 · 최소 · 지정값으로. 변수 셀, 제약 조건 ≤ · ≥ · = · 정수 · 이진 · 모두 다름,
   단순 LP · GRG 비선형 · 진화 방식), **데이터 분석**(기술 통계, 회귀, 상관 · 공분산, t · z · F 검정, 분산 분석 세 가지,
   히스토그램 · 파레토, 이동 평균, 지수 평활, 순위와 백분율, 표본 추출, 난수 생성, 푸리에 분석 — 새 시트 또는 지정 셀),
   **예측 시트**(지수 평활 예측과 신뢰 구간, 꺾은선 차트가 있는 새 시트), **데이터 가져오기**(웹 표 · 파일 CSV/JSON/XML ·
   시트 범위 · 다른 쿼리 · 빈 쿼리. 머리글 승격 · 열 제거 · 이름 바꾸기 · 형식 변경 · 행 필터 · 정렬 · 중복 제거 · 값 바꾸기 ·
   열 분할 · 병합 · 열 추가 · 인덱스 · 그룹화 · 쿼리 병합 · 추가 · 피벗 해제 · 피벗 · 행렬 바꿈 · 채우기 · 위쪽 N 행 등
-  단계를 쌓고 미리 보기), **쿼리 창 · 모두 새로 고침**, **데이터 모델**(관계 · 측정값 · KPI)과 **모델 피벗**(CUBEMEMBER ·
+  단계를 쌓고 미리 보기), **쿼리 창 · 모두 새로 고침**, **데이터 모델**(관계 · 측정값 · 수식 측정값 · 계산 열 · KPI)과 **모델 피벗**(CUBEMEMBER ·
   CUBEVALUE 수식), **연결된 데이터 형식**(주식 · 통화 · 지리. `=A2.Price` 처럼 필드를 읽고, **필드 삽입** ·
   **데이터 형식 새로 고침**).
-- 인터넷이 필요한 기능(웹 쿼리 · 주식 · 환율 · 번역)은 연결이 없으면 오류를 알려 주고, 지리 형식은 내장 지도 자료로
-  이름 · 위도 · 경도를 채웁니다.
+- 인터넷이 필요한 기능(웹 쿼리 · 주식 · 환율 · 번역 · WEBSERVICE)은 받은 결과를 이 컴퓨터에 보관해 두었다가, 연결이
+  없으면 그 결과를 쓰고 "연결 없음: … 에 받아 둔 결과" 라고 알려 줍니다. 한 번도 받은 적 없는 주소만 오류가 됩니다. 지리 형식은
+  내장 지도 자료로 이름 · 위도 · 경도를 채웁니다.
+
+###### 매크로 · 쿼리 · 데이터 모델 · 공유 · 3D 지도 (1.0.4)
+
+- **매크로 언어**: 모듈 하나에 Sub · Function · `Class … End Class`(속성 Get · Let · Set) · `Sheet "이름" … End Sheet`(그
+  시트의 이벤트), Dim · Const · Type · Enum · 배열(ReDim Preserve) · 컬렉션 · 사전, With, On Error(Resume Next · GoTo),
+  ByRef 인수, 문자열 · 수학 · 날짜 · 형식 함수, WorksheetFunction, Application · Workbook · Worksheets · Range 개체
+  (Value · Formula · 서식 · Offset · Resize · End · CurrentRegion · Find · Replace · Sort · AutoFilter · Copy · 메모 ·
+  하이퍼링크 …), MsgBox · InputBox · Debug.Print.
+- **통합 문서 전체**: 매크로는 모든 시트를 읽고 바꾸며, 시트 추가 · 삭제 · 이름 바꾸기 · 이동 · 숨기기 · 탭 색, 통합 문서
+  보호까지 한 번의 실행 취소로 되돌립니다.
+- **이벤트**: Workbook_Open · Workbook_BeforeSave(Cancel = True 이면 저장 안 함) · Workbook_SheetChange,
+  Worksheet_Change · Worksheet_SelectionChange · Worksheet_Activate. 파일을 처음 열 때 **매크로 사용** 창이 먼저 물어보고,
+  허락하거나 매크로를 직접 실행한 뒤에만 이벤트가 실행됩니다. 매크로는 파일 · 프로그램 · 네트워크에 손대지 못합니다.
+- **xlsm**: **매크로 사용 통합 문서(xlsm)** 로 저장하면 매크로가 다른 스프레드시트 프로그램이 여는 매크로 프로젝트
+  형식으로 들어가고(시트마다 코드 이름), 다른 프로그램이 저장한 xlsm 의 모듈 · 클래스 · 시트 모듈도 읽어 옵니다.
+- **데이터 모델 수식**: 측정값을 수식으로 씁니다(`SUM`, `CALCULATE`, `FILTER`, `ALL`, `RELATED`, `SUMX`, `DIVIDE`,
+  `VAR … RETURN`, `SWITCH`, `IFERROR` …). **계산 열**은 표마다 행 단위 수식으로 열을 더합니다. 관계를 따라 필터가
+  전해지고, CUBEVALUE 에서 그대로 씁니다. 잘못된 수식은 추가하기 전에 이유를 알려 줍니다.
+- **쿼리 호환**: xlsx 로 저장하면 쿼리가 다른 스프레드시트 프로그램의 쿼리 수식 언어로도 들어가 그 프로그램의 쿼리 목록에
+  나타나고 실행됩니다(시트 범위는 이름을 붙여 읽음). 다른 프로그램이 만든 쿼리도 단계별로 읽어 와 여기서 실행합니다. 이
+  프로그램에 없는 단계가 있으면 그 앞까지만 실행하고, 쿼리 전체는 그대로 보존해 다시 저장합니다(쿼리 창에 "일부만 실행").
+- **통합 문서 공유**: 저장된 파일을 지켜보다가 다른 사람이 저장하면 **모든 시트**를 칸마다 세 방향으로 병합하고, 새로 생긴
+  시트는 그대로 추가합니다. 웹에서는 파일 핸들로 같은 일을 하고, 같은 브라우저에서 같은 파일을 연 창끼리는 고치는 즉시
+  서로 보냅니다.
+- **3D 지도**: 지구본 · 평면 지도, 레이어 7가지(막대 · 누적 막대 · 묶은 막대 · 거품 · 열 지도 · 지역 · 점), 범주 색,
+  **시간** 막대(한 시점 또는 이전 시간 누적), **장면 추가**(보기 · 레이어 · 열 · 시점을 통합 문서에 저장),
+  **투어 재생**(장면 사이를 날아가며 시간 순서 재생), **영상 저장**(투어를 WebM 영상으로). 다시 열면 첫 장면부터 보입니다.
 
 ##### 차트의 항목을 골라 따로 꾸미기
 
@@ -741,7 +772,7 @@ DOCX · Markdown 문서, CSV · xlsx 데이터로 내보내고 인쇄합니다. 
 
 - **그림 복사**(Ctrl+Shift+C): 차트를 PNG로 클립보드에 복사합니다(그림을 받을 수 없는 환경이면 SVG 코드).
 - **편집 › 복사**: SVG 코드 복사, 표 전체 복사(탭 구분), 선택한 셀 복사.
-- **파일 › 데이터 내보내기**: CSV(쉼표, 스프레드시트용 BOM), TSV, JSON(객체 배열), Markdown 표, HTML 표, 통합 문서(xlsx).
+- **파일 › 데이터 내보내기**: CSV(쉼표, 스프레드시트용 BOM), TSV, JSON(객체 배열), Markdown 표, HTML 표, 통합 문서(xlsx), 매크로 사용 통합 문서(xlsm).
 
 #### 인쇄
 
@@ -947,7 +978,8 @@ the main window as before, turn off **View › Data editor layout**.
 
 - **Left — Workbook panel** (Ctrl+Shift+1): the file's **sheets** (click to go there, double-click to rename; buttons
   to add, rename, duplicate, move and delete), **defined names** (click to select the range), the **function library**
-  (8 categories and a search; a click starts the formula), and the **sheet objects** (notes, links, validation,
+  (8 categories and a search; each function on one line with its name and description, and the search shows the
+  matching names and descriptions as each letter is typed; a click starts the formula), and the **sheet objects** (notes, links, validation,
   merges, frozen panes, protection; a click goes to the cell).
 - **Right — Cell properties panel** (Ctrl+Shift+2): the selection (address, content, count, sum, average), number format
   and decimals, font (name, size, bold, italic, underline, strikethrough, text colour, fill), alignment (horizontal,
@@ -1426,8 +1458,9 @@ Developer**. In the main window's data editor layout the same menus are in the m
   box, spin button, scroll bar, group box, label; linked cell, input range, minimum, maximum, step, assigned macro), a
   **Chart on the sheet** (the selection as a chart floating over the cells, redrawn when values change), **Slicer ·
   Timeline** (click items, or years · quarters · months · days, to filter the rows), **PivotChart**, **3D Map** (country
-  names or latitude · longitude on a globe as columns, bubbles, filled regions or dots; drag to turn, play a tour
-  through time, place it on the sheet as a picture).
+  names or latitude · longitude on a globe or a flat map as columns, stacked or clustered columns, bubbles, a heat
+  map, filled regions or dots; drag to turn, a time slider for one moment or a running total, scenes played as a tour
+  and saved as a video; see below).
 - **Review**: **New Comment** (threads with replies, `@name` mentions, resolve · reopen, previous · next, the comments
   pane), **Convert Notes to Comments**, **Track Changes** (who changed what and when; accept or reject one by one or
   all, the history as a new sheet), **Compare and Merge** (cell by cell against another sheet or a file, differences
@@ -1435,13 +1468,14 @@ Developer**. In the main window's data editor layout the same menus are in the m
   cells, empty headers, low-contrast text, default sheet names …; a click goes to the cell), **Translate** (a
   `=TRANSLATE(…)` formula in the next column, filled when the answer arrives), **Protect Workbook** (a password stops
   adding, deleting and renaming sheets), **Share Workbook** (several people open and save one file; their changes are
-  merged cell by cell three ways, a cell both changed is kept as a conflict; desktop).
-- **Developer**: **Macros** (run, edit, delete, new), the **Macro Editor** (Sub · Function, If · For · Do · Select
-  Case, Range · Cells · Value · Formula · formats, MsgBox, running commands; **Check** tests the syntax; a Function can
-  be used in sheet formulas), **Record Macro** (entries and commands become a Sub), **Control Properties**, **Design
+  merged cell by cell three ways, a cell both changed is kept as a conflict; every sheet, on the desktop and the web; see below).
+- **Developer**: **Macros** (run, edit, delete, new), the **Macro Editor** (Sub · Function · classes, If · For · Do ·
+  Select Case, the Range · Cells · Worksheets · Workbook objects, events, MsgBox, running commands; **Check** tests the
+  syntax, **Run Sub**, the Immediate pane; a Function can be used in sheet formulas; see below), **Record Macro** (entries and commands become a Sub), **Control Properties**, **Design
   Mode**.
-- Macros, queries, the data model, the change history and workbook protection are saved in .mychart files, and also
-  inside xlsx files: opened here again, they come back as they were.
+- Macros, queries, the data model, the change history, workbook protection and 3D Map scenes are saved in .mychart
+  files, and also inside xlsx and xlsm files: opened here again, they come back as they were. Macros, queries, workbook
+  protection and custom views also go in the form other spreadsheet programs read (see below).
 - **Data**: **Solver** (an objective cell to maximum, minimum or a value; variable cells; constraints ≤ · ≥ · = ·
   integer · binary · all different; simplex LP, GRG nonlinear, evolutionary), **Data Analysis** (descriptive
   statistics, regression, correlation · covariance, t · z · F tests, three kinds of ANOVA, histogram · Pareto, moving
@@ -1450,11 +1484,43 @@ Developer**. In the main window's data editor layout the same menus are in the m
   (a web table, a CSV / JSON / XML file, a sheet range, another query or a blank query; steps such as promote
   headers, remove · rename columns, change type, filter, sort, remove duplicates, replace values, split · merge
   columns, add column, index, group by, merge · append queries, unpivot, pivot, transpose, fill, keep top rows — with a
-  preview), the **Queries pane · Refresh All**, the **Data Model** (relationships, measures, KPIs) with a **Model
+  preview), the **Queries pane · Refresh All**, the **Data Model** (relationships, measures, formula measures, calculated columns, KPIs) with a **Model
   Pivot** (CUBEMEMBER · CUBEVALUE formulas), **Linked Data Types** (stocks, currencies, geography; read fields as
   `=A2.Price`; **Insert Field** · **Refresh Data Types**).
-- Tools that need the internet (web queries, stocks, currencies, translation) say so when there is no connection;
-  geography fills in name, latitude and longitude from the built-in map data.
+- Tools that need the internet (web queries, stocks, currencies, translation, WEBSERVICE) keep the answers they got on
+  this computer; without a connection they use those and say so ("No connection: showing the answer kept from …").
+  Only an address never fetched gives an error. Geography fills in name, latitude and longitude from the built-in
+  map data.
+
+###### Macros, queries, the data model, sharing and 3D Maps (1.0.4)
+
+- **The macro language**: one module holds Subs, Functions, `Class … End Class` (Property Get · Let · Set) and
+  `Sheet "name" … End Sheet` (that sheet's events); Dim · Const · Type · Enum · arrays (ReDim Preserve) · collections ·
+  dictionaries, With, On Error (Resume Next · GoTo), ByRef arguments, text · math · date · format functions,
+  WorksheetFunction, the Application · Workbook · Worksheets · Range objects (Value · Formula · formats · Offset · Resize ·
+  End · CurrentRegion · Find · Replace · Sort · AutoFilter · Copy · comments · hyperlinks …), MsgBox · InputBox ·
+  Debug.Print.
+- **The whole workbook**: a macro reads and changes every sheet, and adds, deletes, renames, moves, hides and colours
+  sheets and protects the workbook — all undone in one step.
+- **Events**: Workbook_Open · Workbook_BeforeSave (Cancel = True stops the save) · Workbook_SheetChange, Worksheet_Change ·
+  Worksheet_SelectionChange · Worksheet_Activate. A file opened for the first time asks first (**Enable macros**); events
+  run only once allowed or after running one of its macros. Macros cannot touch files, programs or the network.
+- **xlsm**: **Macro-enabled workbook (xlsm)** writes the macros as the macro project other spreadsheet programs open
+  (each sheet with its code name), and the modules, classes and sheet modules of an xlsm another program saved are read.
+- **Data model formulas**: measures are formulas (`SUM`, `CALCULATE`, `FILTER`, `ALL`, `RELATED`, `SUMX`, `DIVIDE`,
+  `VAR … RETURN`, `SWITCH`, `IFERROR` …). **Calculated columns** add a column to a table with a formula per row.
+  Filters follow the relationships, and CUBEVALUE uses them as they are. A wrong formula is refused with the reason.
+- **Queries for other programs**: saved as xlsx, queries are also written in other spreadsheet programs' query formula
+  language, so they appear in that program's query list and run there (a sheet range is read through a name). Their
+  queries are read step by step and run here. A step this program does not have stops the run there; the whole query
+  is kept and written back as it was (the queries pane says "partly here").
+- **Share Workbook**: the saved file is watched; when someone else saves it, **every sheet** is merged cell by cell three
+  ways and sheets they added come in. On the web the file's handle does the same, and windows of one browser sharing
+  the same file send each other every edit at once.
+- **3D Maps**: a globe or a flat map; seven layers (columns, stacked, clustered, bubbles, heat map, regions, dots);
+  colours by category; a **time** slider (one moment, or adding up earlier times); **Add scene** (view, layer, columns
+  and moment kept in the workbook); **Play tour** (flies between scenes, playing time); **Save video** (the tour as a
+  WebM video). Opened again, the map starts at the first scene.
 
 ##### Picking an element of the chart to style it on its own
 
@@ -1654,7 +1720,7 @@ with these settings on the clipboard. To skip the window, pick the format in **F
 - **Copy chart picture** (Ctrl+Shift+C) copies the chart as PNG (as SVG code where the clipboard takes no pictures).
 - **Edit › Copy**: SVG code, the whole table (tab-separated), the selected cells.
 - **File › Export data**: CSV (comma, with a BOM for spreadsheet programs), TSV, JSON (array of objects), Markdown table, HTML table,
-  Workbook (xlsx).
+  Workbook (xlsx), Macro-enabled workbook (xlsm).
 
 #### Printing
 

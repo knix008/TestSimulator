@@ -12,7 +12,7 @@ name = "mymeetserver"
 version.workspace = true
 edition.workspace = true
 authors.workspace = true
-description = "MyNetMeetingServer: the meeting server of MyNetMeeting, without a window (signaling, rooms, waiting room, chat, polls, questions, breakout rooms, whiteboard, STUN, LAN discovery, web admin console)"
+description = "MyNetMeetingServer: the meeting server for MyNetMeetingClient, without a window (signaling, rooms, waiting room, chat, polls, questions, breakout rooms, whiteboard, STUN, LAN discovery, web admin console)"
 build = "build.rs"
 
 [lib]

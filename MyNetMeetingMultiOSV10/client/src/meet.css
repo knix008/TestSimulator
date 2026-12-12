@@ -1,4 +1,4 @@
-/* MyNetMeeting: what the meeting adds to the shared look (styles.css). Colours come from the theme. */
+/* MyNetMeetingClient: what the meeting adds to the shared look (styles.css). Colours come from the theme. */
 
 body { font-size: var(--font-size); }
 .mono, code, kbd, pre { font-family: Consolas, "Cascadia Mono", Menlo, "D2Coding", monospace; }
@@ -324,7 +324,13 @@ code.link.off { opacity: 0.5; text-decoration: line-through; }
 .stage-main, .stage-strip, .stage-grid { min-width: 0; min-height: 0; }
 .stage[data-layout="gallery"] .stage-main, .stage[data-layout="gallery"] .stage-strip { display: none; }
 .stage[data-layout="gallery"] .stage-grid { flex: 1; display: grid; gap: 8px; align-content: center; justify-content: center; }
-.stage:not([data-layout="gallery"]) .stage-grid { display: none; }
+.stage:not([data-layout="gallery"]):not([data-layout="immersive"]) .stage-grid { display: none; }
+/* The immersive view: one drawn room, the people in its seats. */
+.stage[data-layout="immersive"] .stage-main, .stage[data-layout="immersive"] .stage-strip { display: none; }
+.stage[data-layout="immersive"] .stage-body { align-items: center; justify-content: center; }
+.stage[data-layout="immersive"] .stage-grid { position: relative; flex: none; display: block; background-size: cover; background-position: center; border-radius: 10px; overflow: hidden; box-shadow: 0 6px 30px rgba(0,0,0,.35); }
+.stage[data-layout="immersive"] .stage-grid > .tile.seat { position: absolute; border-radius: 14px; box-shadow: 0 6px 14px rgba(0,0,0,.4); outline: 3px solid rgba(255,255,255,.55); }
+.stage[data-layout="immersive"] .stage-grid > .tile.seat .tile-name { font-size: 11px; }
 .stage-main { flex: 1; display: flex; gap: 8px; }
 .stage-main > .tile { flex: 1; }
 .stage[data-layout="sidebar"] .stage-strip { flex: none; width: 220px; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; scrollbar-width: thin; }
@@ -650,3 +656,36 @@ code.link.off { opacity: 0.5; text-decoration: line-through; }
 [data-live-error] { margin-left: 8px; }
 .cloud-list .row { display: flex; align-items: center; gap: 8px; }
 .cloud-list .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Focus mode: a participant's tile shows the name, never the video. */
+.tile.focus-hidden video { visibility: hidden; }
+/* Watermark: the viewer's name, faint and slanted, across a shared screen. */
+.tile-watermark { position: absolute; inset: 0; overflow: hidden; pointer-events: none; display: flex; flex-wrap: wrap; align-content: space-around; justify-content: space-around; gap: 48px 72px; padding: 24px; transform: rotate(-24deg) scale(1.4); opacity: .16; color: #fff; font-weight: 700; font-size: clamp(12px, 2.2vmin, 22px); text-shadow: 0 0 2px #000; user-select: none; z-index: 2; }
+
+/* Interpretation: the hosts' setup rows, the interpreter's badge on the tile. */
+.interp-rows { display: flex; flex-direction: column; gap: 8px; margin: 6px 0 10px; }
+.interp-row { display: grid; grid-template-columns: minmax(140px, 1.3fr) minmax(110px, 1fr) auto minmax(110px, 1fr) auto; gap: 8px; align-items: center; }
+.interp-arrows { display: flex; color: var(--muted); }
+.tile-badge.interp b { margin-left: 3px; font-size: 11px; }
+
+/* Registration: the form's status, the host's list. */
+.reg-status { display: flex; gap: 12px; align-items: flex-start; padding: 12px; border-radius: 10px; background: var(--panel-2, rgba(127,127,127,.08)); margin: 8px 0; }
+.reg-status p { margin: 4px 0 8px; }
+.reg-status.approved .icon { color: var(--ok, #30a46c); }
+.reg-status.denied .icon { color: var(--danger, #e5484d); }
+.reg-counts { display: flex; gap: 8px; margin: 8px 0; flex-wrap: wrap; }
+.reg-list { display: flex; flex-direction: column; gap: 6px; max-height: 340px; overflow: auto; }
+.reg-row { display: grid; grid-template-columns: auto 1fr auto auto auto; gap: 10px; align-items: center; padding: 6px 8px; border-radius: 8px; }
+.reg-row .reg-who { display: flex; flex-direction: column; min-width: 0; }
+.reg-row.denied { opacity: .6; }
+
+/* End-to-end encryption */
+.chat-locked { color: var(--muted, #888); font-style: italic; display: flex; align-items: center; gap: 6px; }
+.e2ee-hint { margin: 6px 8px 0; }
+.e2ee-badge { cursor: pointer; border: 0; display: inline-flex; align-items: center; gap: 4px; font: inherit; font-size: 11px; }
+.e2ee-badge .icon { width: 13px; height: 13px; }
+.e2ee-code { font-family: var(--mono, monospace); font-size: 15px; letter-spacing: 0.06em; word-spacing: 0.4em; display: block; margin-bottom: 4px; user-select: text; -webkit-user-select: text; }
+
+/* Calendar sync */
+.cal-feed { display: flex; flex-direction: column; gap: 2px; margin-bottom: 10px; }
+.cal-feed > b { display: flex; align-items: center; gap: 6px; font-weight: 600; }

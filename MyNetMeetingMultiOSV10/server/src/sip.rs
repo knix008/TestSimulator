@@ -11,7 +11,7 @@ use crate::hub::Hub;
 use base64::Engine;
 use serde_json::{json, Value};
 use std::collections::HashMap;
-use std::net::{IpAddr, SocketAddr, UdpSocket};
+use std::net::{IpAddr, SocketAddr, ToSocketAddrs, UdpSocket};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::Arc;
@@ -205,6 +205,129 @@ pub fn parse_sdp(body: &str) -> Sdp {
     Sdp { addr: ip.filter(|_| port > 0).map(|ip| SocketAddr::new(ip, port)), payloads, dtmf }
 }
 
+// ───────── calling out
+
+/// A call a host asked the server to place (hub.rs `dialOut`).
+pub struct Dial {
+    pub number: String,
+    pub name: String,
+    pub code: String,
+    /// What lets the answered line straight into the meeting (State::dial_keys).
+    pub key: String,
+    /// The connection that asked (told how the call goes).
+    pub by: u64,
+}
+
+/// host or host:port (a name, an IPv4 address or [IPv6]).
+pub fn valid_host_port(x: &str) -> bool {
+    let (host, port) = if let Some(rest) = x.strip_prefix('[') {
+        let Some((h, after)) = rest.split_once(']') else { return false };
+        if h.parse::<std::net::Ipv6Addr>().is_err() {
+            return false;
+        }
+        (h, after.strip_prefix(':'))
+    } else {
+        match x.rsplit_once(':') {
+            Some((h, p)) => (h, Some(p)),
+            None => (x, None),
+        }
+    };
+    let host_ok = !host.is_empty() && host.len() <= 253 && (host.parse::<IpAddr>().is_ok() || host.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-'));
+    let port_ok = port.is_none_or(|p| p.parse::<u16>().is_ok_and(|n| n > 0));
+    host_ok && port_ok
+}
+
+/// Where a call goes: (the request URI, host[:port] to send to). A phone number goes through the
+/// trunk; a SIP address (user@host[:port], with or without "sip:") goes straight there.
+pub fn dial_target(number: &str, trunk: &str) -> Option<(String, String)> {
+    let n = number.trim();
+    let n = n.strip_prefix("sip:").unwrap_or(n);
+    let user_ok = |u: &str| !u.is_empty() && u.len() <= 64 && u.chars().all(|c| c.is_ascii_alphanumeric() || "+*#._-".contains(c));
+    if let Some((user, host)) = n.split_once('@') {
+        return (user_ok(user) && valid_host_port(host)).then(|| (format!("sip:{user}@{host}"), host.to_string()));
+    }
+    let digits: String = n.chars().filter(|c| !matches!(c, ' ' | '-' | '(' | ')' | '.')).collect();
+    let ok = (3..=32).contains(&digits.len()) && digits.chars().enumerate().all(|(i, c)| c.is_ascii_digit() || c == '*' || c == '#' || (c == '+' && i == 0));
+    (ok && !trunk.is_empty()).then(|| (format!("sip:{digits}@{trunk}"), trunk.to_string()))
+}
+
+/// A call placed and not answered yet.
+struct Outgoing {
+    dial: Dial,
+    invite: Vec<u8>,
+    to: SocketAddr,
+    uri: String,
+    from_hdr: String,
+    via: String,
+    contact: String,
+    rtp: Option<UdpSocket>,
+    started: Instant,
+    sent_at: Instant,
+    resend: u32,
+    provisional: bool,
+    ringing: bool,
+}
+
+fn status_of(msg: &Msg) -> u16 {
+    msg.first.split_whitespace().nth(1).and_then(|x| x.parse().ok()).unwrap_or(0)
+}
+
+/// ACK for an answer to our INVITE (a 2xx: a new transaction to the contact; otherwise the same branch).
+fn ack_for(o: &Outgoing, resp: &Msg, target: &str, new_branch: bool) -> Vec<u8> {
+    let via = if new_branch { format!("SIP/2.0/UDP {};branch=z9hG4bK{};rport", o.via, tag()) } else { resp.get("via").unwrap_or("").to_string() };
+    format!(
+        "ACK {target} SIP/2.0\r\nVia: {via}\r\nMax-Forwards: 70\r\nFrom: {}\r\nTo: {}\r\nCall-ID: {}\r\nCSeq: 1 ACK\r\nContent-Length: 0\r\n\r\n",
+        o.from_hdr,
+        resp.get("to").unwrap_or(""),
+        resp.get("call-id").unwrap_or("")
+    )
+    .into_bytes()
+}
+
+/// Places the call: an INVITE offering G.711 and keypad events from a new sound socket.
+fn place_call(hub: &Hub, sock: &UdpSocket, local_port: u16, d: Dial) -> Result<(String, Outgoing), (Dial, &'static str)> {
+    let cfg = hub.cfg();
+    let Some((uri, host)) = dial_target(&d.number, &cfg.sip_trunk) else { return Err((d, "badNumber")) };
+    // host, host:port, [v6] or [v6]:port: the SIP port when none is given.
+    let has_port = if host.starts_with('[') { !host.ends_with(']') } else { host.contains(':') };
+    let with_port = if has_port { host.clone() } else { format!("{host}:5060") };
+    let Some(to) = with_port.to_socket_addrs().ok().and_then(|mut a| a.next()) else { return Err((d, "unknownHost")) };
+    let local = local_ip_for(to);
+    let public: IpAddr = cfg.sip_address.parse().ok().filter(|a: &IpAddr| a.is_ipv4() == local.is_ipv4()).unwrap_or(local);
+    let Ok(rtp) = rtp_socket(local, cfg.rtp_port_min, cfg.rtp_port_max) else { return Err((d, "noPort")) };
+    let rtp_port = rtp.local_addr().map(|a| a.port()).unwrap_or(0);
+    let ip_kind = if public.is_ipv4() { "IP4" } else { "IP6" };
+    let session = crate::config::now_ms() / 1000;
+    let body = format!(
+        "v=0\r\no=MyNetMeetingServer {session} 1 IN {ip_kind} {public}\r\ns=MyNetMeetingServer\r\nc=IN {ip_kind} {public}\r\nt=0 0\r\nm=audio {rtp_port} RTP/AVP 0 8 101\r\na=rtpmap:0 PCMU/8000\r\na=rtpmap:8 PCMA/8000\r\na=rtpmap:101 telephone-event/8000\r\na=fmtp:101 0-15\r\na=ptime:20\r\na=sendrecv\r\n"
+    );
+    let me = SocketAddr::new(public, local_port).to_string();
+    let call_id = format!("{}{}@{}", tag(), tag(), public);
+    let from_hdr = format!("\"MyNetMeetingServer\" <sip:meet@{me}>;tag={}", tag());
+    let contact = format!("sip:meet@{me}");
+    let invite = format!(
+        "INVITE {uri} SIP/2.0\r\nVia: SIP/2.0/UDP {me};branch=z9hG4bK{};rport\r\nMax-Forwards: 70\r\nFrom: {from_hdr}\r\nTo: <{uri}>\r\nCall-ID: {call_id}\r\nCSeq: 1 INVITE\r\nContact: <{contact}>\r\nUser-Agent: MyNetMeetingServer\r\nAllow: INVITE, ACK, BYE, CANCEL, OPTIONS\r\nContent-Type: application/sdp\r\nContent-Length: {}\r\n\r\n{body}",
+        tag(),
+        body.len()
+    )
+    .into_bytes();
+    let _ = sock.send_to(&invite, to);
+    let now = Instant::now();
+    Ok((call_id, Outgoing { dial: d, invite, to, uri, from_hdr, via: me, contact, rtp: Some(rtp), started: now, sent_at: now, resend: 0, provisional: false, ringing: false }))
+}
+
+/// CANCEL for a call not answered (the same branch as the INVITE).
+fn cancel_for(o: &Outgoing) -> Vec<u8> {
+    let inv = Msg::parse(&o.invite);
+    let via = inv.as_ref().and_then(|m| m.get("via").map(str::to_string)).unwrap_or_default();
+    let call_id = inv.as_ref().and_then(|m| m.get("call-id").map(str::to_string)).unwrap_or_default();
+    format!(
+        "CANCEL {} SIP/2.0\r\nVia: {via}\r\nMax-Forwards: 70\r\nFrom: {}\r\nTo: <{}>\r\nCall-ID: {call_id}\r\nCSeq: 1 CANCEL\r\nContent-Length: 0\r\n\r\n",
+        o.uri, o.from_hdr, o.uri
+    )
+    .into_bytes()
+}
+
 // ───────── the server
 
 struct Call {
@@ -285,7 +408,44 @@ pub fn run_sip(hub: Arc<Hub>, sock: UdpSocket, generation: u64) {
     let mut calls: HashMap<String, Call> = HashMap::new();
     let mut buf = vec![0u8; 65536];
     let local_port = sock.local_addr().map(|a| a.port()).unwrap_or(5060);
+    let (dial_tx, dial_rx) = channel::<Dial>();
+    *hub.sip_dial.lock().unwrap() = Some(dial_tx);
+    let mut outgoing: HashMap<String, Outgoing> = HashMap::new();
+    // The ACK of each answered call we placed: sent again when the 200 OK comes again.
+    let mut acks: HashMap<String, (Vec<u8>, SocketAddr)> = HashMap::new();
     while hub.generation.load(Ordering::SeqCst) == generation {
+        // Calls the hosts asked for.
+        while let Ok(d) = dial_rx.try_recv() {
+            match place_call(&hub, &sock, local_port, d) {
+                Ok((id, o)) => {
+                    outgoing.insert(id, o);
+                }
+                Err((d, why)) => hub.dial_state(d.by, &d.number, "failed", why, &d.key),
+            }
+        }
+        // The INVITE again until the other side answers at all; no answer: give up.
+        let now = Instant::now();
+        let mut over = Vec::new();
+        for (id, o) in outgoing.iter_mut() {
+            if !o.provisional && now.duration_since(o.sent_at) >= Duration::from_millis(500 * (1u64 << o.resend.min(3))) {
+                if o.resend >= 6 {
+                    over.push((id.clone(), "failed", "timeout"));
+                    continue;
+                }
+                let _ = sock.send_to(&o.invite, o.to);
+                o.resend += 1;
+                o.sent_at = now;
+            }
+            if now.duration_since(o.started) > Duration::from_secs(45) {
+                let _ = sock.send_to(&cancel_for(o), o.to);
+                over.push((id.clone(), "noAnswer", ""));
+            }
+        }
+        for (id, state, why) in over {
+            if let Some(o) = outgoing.remove(&id) {
+                hub.dial_state(o.dial.by, &o.dial.number, state, why, &o.dial.key);
+            }
+        }
         // 200 OK again until the ACK comes (a lost answer on UDP).
         let now = Instant::now();
         let mut gone = Vec::new();
@@ -310,16 +470,81 @@ pub fn run_sip(hub: Arc<Hub>, sock: UdpSocket, generation: u64) {
         }
         // Calls whose line has hung up.
         calls.retain(|_, c| !c.ended.load(Ordering::Relaxed));
+        acks.retain(|id, _| calls.contains_key(id));
         let (n, from) = match sock.recv_from(&mut buf) {
             Ok(x) => x,
             Err(_) => continue,
         };
         let Some(req) = Msg::parse(&buf[..n]) else { continue };
         let method = req.method().to_string();
-        if method.is_empty() {
-            continue; // a response (to our BYE)
-        }
         let call_id = req.get("call-id").unwrap_or("").to_string();
+        if method.is_empty() {
+            // A response: to a call we placed (or to our BYE or CANCEL, which needs nothing).
+            if req.cseq().1 != "INVITE" {
+                continue;
+            }
+            let status = status_of(&req);
+            if let Some((ack, to)) = acks.get(&call_id) {
+                let _ = sock.send_to(ack, *to); // the 200 OK again: our ACK was lost
+                continue;
+            }
+            let Some(o) = outgoing.get_mut(&call_id) else { continue };
+            if status < 200 {
+                o.provisional = true;
+                if (status == 180 || status == 183) && !o.ringing {
+                    o.ringing = true;
+                    hub.dial_state(o.dial.by, &o.dial.number, "ringing", "", &o.dial.key);
+                }
+                continue;
+            }
+            let mut o = outgoing.remove(&call_id).unwrap();
+            if status >= 300 {
+                let _ = sock.send_to(&ack_for(&o, &req, &o.uri, false), from);
+                let state = match status {
+                    486 | 600 => "busy",
+                    603 => "declined",
+                    408 | 480 | 487 => "noAnswer",
+                    _ => "failed",
+                };
+                hub.dial_state(o.dial.by, &o.dial.number, state, &status.to_string(), &o.dial.key);
+                continue;
+            }
+            // Answered: ACK, then the line joins the meeting like a caller who knew the code.
+            let target = req.get("contact").map(|c| c.trim_start_matches('<').split('>').next().unwrap_or("").to_string()).filter(|c| !c.is_empty()).unwrap_or_else(|| o.uri.clone());
+            let ack = ack_for(&o, &req, &target, true);
+            let _ = sock.send_to(&ack, from);
+            acks.insert(call_id.clone(), (ack, from));
+            let sdp = parse_sdp(&req.body);
+            let pt = sdp.payloads.iter().copied().find(|p| *p == 0 || *p == 8);
+            let (Some(remote), Some(pt), Some(rtp)) = (sdp.addr, pt, o.rtp.take()) else {
+                hub.dial_state(o.dial.by, &o.dial.number, "failed", "sdp", &o.dial.key);
+                continue;
+            };
+            let dialog = Dialog {
+                sock: sock.try_clone().ok(),
+                peer: from,
+                call_id: call_id.clone(),
+                from: o.from_hdr.clone(),
+                to: req.get("to").unwrap_or("").to_string(),
+                target,
+                via_host: o.via.clone(),
+                contact: o.contact.clone(),
+            };
+            hub.dial_state(o.dial.by, &o.dial.number, "answered", "", &o.dial.key);
+            let (etx, erx) = channel();
+            let acked = Arc::new(AtomicBool::new(true));
+            let ended = Arc::new(AtomicBool::new(false));
+            let (h, a, e) = (hub.clone(), acked.clone(), ended.clone());
+            let Dial { code, name, key, .. } = o.dial;
+            let dtmf = sdp.dtmf.unwrap_or(101);
+            std::thread::spawn(move || {
+                let line = Line { hub: h, rtp, remote, pt, dtmf, events: erx, dialog, acked: a, dial_key: key };
+                line.run(Some(code), None, name, from.ip().to_string());
+                e.store(true, Ordering::Relaxed);
+            });
+            calls.insert(call_id, Call { events: etx, ended, response: Vec::new(), to: from, acked, sent_at: Instant::now(), resend: 0 });
+            continue;
+        }
         let local = local_ip_for(from);
         // Behind NAT the settings name the public address phones must send to.
         let public: IpAddr = hub.cfg().sip_address.parse().ok().filter(|a: &IpAddr| a.is_ipv4() == local.is_ipv4()).unwrap_or(local);
@@ -352,7 +577,7 @@ pub fn run_sip(hub: Arc<Hub>, sock: UdpSocket, generation: u64) {
                 let codec = if pt == 0 { "PCMU" } else { "PCMA" };
                 let session = crate::config::now_ms() / 1000;
                 let body = format!(
-                    "v=0\r\no=MyNetMeeting {session} 1 IN {ip_kind} {public}\r\ns=MyNetMeeting\r\nc=IN {ip_kind} {public}\r\nt=0 0\r\nm=audio {rtp_port} RTP/AVP {pt} {dtmf}\r\na=rtpmap:{pt} {codec}/8000\r\na=rtpmap:{dtmf} telephone-event/8000\r\na=fmtp:{dtmf} 0-15\r\na=ptime:20\r\na=sendrecv\r\n"
+                    "v=0\r\no=MyNetMeetingServer {session} 1 IN {ip_kind} {public}\r\ns=MyNetMeetingServer\r\nc=IN {ip_kind} {public}\r\nt=0 0\r\nm=audio {rtp_port} RTP/AVP {pt} {dtmf}\r\na=rtpmap:{pt} {codec}/8000\r\na=rtpmap:{dtmf} telephone-event/8000\r\na=fmtp:{dtmf} 0-15\r\na=ptime:20\r\na=sendrecv\r\n"
                 );
                 let to_tag = tag();
                 let answer = response(&req, 200, "OK", &to_tag, &contact, "", &body);
@@ -379,7 +604,7 @@ pub fn run_sip(hub: Arc<Hub>, sock: UdpSocket, generation: u64) {
                 let ended = Arc::new(AtomicBool::new(false));
                 let e = ended.clone();
                 std::thread::spawn(move || {
-                    let line = Line { hub: h, rtp, remote, pt, dtmf, events: erx, dialog, acked: a };
+                    let line = Line { hub: h, rtp, remote, pt, dtmf, events: erx, dialog, acked: a, dial_key: String::new() };
                     line.run(code, pass, name, from.ip().to_string());
                     e.store(true, Ordering::Relaxed);
                 });
@@ -393,6 +618,7 @@ pub fn run_sip(hub: Arc<Hub>, sock: UdpSocket, generation: u64) {
             }
             "BYE" | "CANCEL" => {
                 let _ = sock.send_to(&response(&req, 200, "OK", "", "", "", ""), from);
+                acks.remove(&call_id);
                 if let Some(c) = calls.remove(&call_id) {
                     let _ = c.events.send(CallEvent::Bye);
                 }
@@ -484,6 +710,8 @@ struct Line {
     events: Receiver<CallEvent>,
     dialog: Dialog,
     acked: Arc<AtomicBool>,
+    /// A call a host placed: joins without passcode or waiting room.
+    dial_key: String,
 }
 
 impl Line {
@@ -500,7 +728,7 @@ impl Line {
         let mut out: std::collections::VecDeque<i16> = std::collections::VecDeque::new();
         let mut meeting: std::collections::VecDeque<i16> = std::collections::VecDeque::new();
         let join = |code: &str, pass: &str| {
-            self.hub.message(id, &json!({ "t": "join", "code": code, "passcode": pass, "name": name, "audio": true, "video": false }).to_string());
+            self.hub.message(id, &json!({ "t": "join", "code": code, "passcode": pass, "name": name, "audio": true, "video": false, "dialKey": self.dial_key }).to_string());
         };
         if let Some(c) = &code {
             join(c, pass.as_deref().unwrap_or(""));
@@ -515,7 +743,8 @@ impl Line {
         let mut seq: u16 = rand::random();
         let mut ts: u32 = rand::random();
         let ssrc: u32 = rand::random();
-        let mut last_dtmf_ts: Option<u32> = None;
+        let mut dtmf = DtmfReader::default();
+        let mut keys_in: Vec<char> = Vec::new();
         let mut last_rtp = Instant::now();
         let mut next = Instant::now();
         let mut buf = [0u8; 2048];
@@ -546,54 +775,8 @@ impl Line {
                 }
                 let payload = &buf[start..n];
                 if pt == self.dtmf {
-                    // RFC 4733: an event ends with the E bit; the same event repeats its end.
-                    if payload.len() >= 4 && payload[1] & 0x80 != 0 && last_dtmf_ts != Some(rtp_ts) {
-                        last_dtmf_ts = Some(rtp_ts);
-                        let key = match payload[0] {
-                            d @ 0..=9 => (b'0' + d) as char,
-                            10 => '*',
-                            11 => '#',
-                            _ => continue,
-                        };
-                        digits.push(key);
-                        match phase {
-                            Phase::AskCode => {
-                                let only: String = digits.chars().filter(|c| c.is_ascii_digit()).collect();
-                                if key == '#' || only.len() >= 10 {
-                                    match crate::model::normalize_code(&only) {
-                                        Some(c) => {
-                                            code = Some(c.clone());
-                                            join(&c, pass.as_deref().unwrap_or(""));
-                                            phase = Phase::Joining;
-                                        }
-                                        None => {
-                                            out.extend(error_tone());
-                                            out.extend(prompt_code());
-                                        }
-                                    }
-                                    digits.clear();
-                                }
-                            }
-                            Phase::AskPasscode if key == '#' => {
-                                let p: String = digits.trim_end_matches('#').to_string();
-                                pass = Some(p.clone());
-                                join(code.as_deref().unwrap_or(""), &p);
-                                phase = Phase::Joining;
-                                digits.clear();
-                            }
-                            Phase::In => {
-                                if digits.ends_with("*6") {
-                                    self.hub.message(id, &json!({ "t": "state", "audio": !audio }).to_string());
-                                    digits.clear();
-                                } else if digits.ends_with("*9") {
-                                    self.hub.message(id, &json!({ "t": "state", "hand": !hand }).to_string());
-                                    digits.clear();
-                                } else if digits.len() > 8 {
-                                    digits.clear();
-                                }
-                            }
-                            _ => {}
-                        }
+                    if let Some(key) = dtmf.feed(rtp_ts, payload) {
+                        keys_in.push(key);
                     }
                     continue;
                 }
@@ -620,6 +803,53 @@ impl Line {
                 } else if speaking {
                     speaking = false;
                     self.hub.message(id, &json!({ "t": "state", "speaking": false }).to_string());
+                }
+            }
+            // A key whose end packets were all lost counts once the line is quiet.
+            if let Some(key) = dtmf.stale(Instant::now()) {
+                keys_in.push(key);
+            }
+            for key in keys_in.drain(..) {
+                digits.push(key);
+                match phase {
+                    Phase::AskCode => {
+                        let only: String = digits.chars().filter(|c| c.is_ascii_digit()).collect();
+                        if key == '#' || only.len() >= 10 {
+                            match crate::model::normalize_code(&only) {
+                                Some(c) => {
+                                    code = Some(c.clone());
+                                    join(&c, pass.as_deref().unwrap_or(""));
+                                    phase = Phase::Joining;
+                                }
+                                None => {
+                                    out.extend(error_tone());
+                                    out.extend(prompt_code());
+                                }
+                            }
+                            digits.clear();
+                        }
+                    }
+                    Phase::AskPasscode if key == '#' => {
+                        let p: String = digits.trim_matches('#').to_string();
+                        pass = Some(p.clone());
+                        join(code.as_deref().unwrap_or(""), &p);
+                        phase = Phase::Joining;
+                        digits.clear();
+                    }
+                    Phase::In => {
+                        if digits.ends_with("*6") {
+                            self.hub.message(id, &json!({ "t": "state", "audio": !audio }).to_string());
+                            digits.clear();
+                        } else if digits.ends_with("*9") {
+                            self.hub.message(id, &json!({ "t": "state", "hand": !hand }).to_string());
+                            digits.clear();
+                        } else if digits.len() > 8 {
+                            digits.clear();
+                        }
+                    }
+                    // Keys while the meeting is asked (the # after a full code, a key pressed early): not part of the passcode.
+                    Phase::Joining => digits.clear(),
+                    _ => {}
                 }
             }
             // From the meeting.
@@ -735,9 +965,125 @@ impl Line {
     }
 }
 
+/// RFC 4733 keys from the caller's RTP: one key per event (its timestamp). An event counts at its
+/// end bit; when every end packet is lost, it counts when the next event starts or after 250 ms
+/// without key packets, so a busy line never drops a digit of the meeting ID.
+#[derive(Default)]
+struct DtmfReader {
+    /// The event heard last: its timestamp, key, whether it was counted, when its last packet came.
+    current: Option<(u32, char, bool, Instant)>,
+}
+
+impl DtmfReader {
+    fn key_of(event: u8) -> Option<char> {
+        match event {
+            d @ 0..=9 => Some((b'0' + d) as char),
+            10 => Some('*'),
+            11 => Some('#'),
+            _ => None,
+        }
+    }
+
+    /// A telephone-event packet; returns a key once per event.
+    fn feed(&mut self, rtp_ts: u32, payload: &[u8]) -> Option<char> {
+        self.feed_at(rtp_ts, payload, Instant::now())
+    }
+
+    fn feed_at(&mut self, rtp_ts: u32, payload: &[u8], now: Instant) -> Option<char> {
+        if payload.len() < 4 {
+            return None;
+        }
+        let key = Self::key_of(payload[0])?;
+        let end = payload[1] & 0x80 != 0;
+        let mut out = None;
+        match self.current {
+            Some((ts, k, counted, _)) if ts == rtp_ts => {
+                self.current = Some((ts, k, counted || end, now));
+                if end && !counted {
+                    out = Some(k);
+                }
+            }
+            prev => {
+                // A new event: the one before, never ended, counts first.
+                if let Some((_, k, false, _)) = prev {
+                    out = Some(k);
+                }
+                self.current = Some((rtp_ts, key, end, now));
+                if end {
+                    // Both a lost end of the one before and this one's end at once: the later waits for stale().
+                    if out.is_none() {
+                        out = Some(key);
+                    } else {
+                        self.current = Some((rtp_ts, key, false, now));
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    /// An event not yet counted whose packets stopped coming.
+    fn stale(&mut self, now: Instant) -> Option<char> {
+        match self.current {
+            Some((ts, k, false, at)) if now.duration_since(at) >= Duration::from_millis(250) => {
+                self.current = Some((ts, k, true, at));
+                Some(k)
+            }
+            _ => None,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    use super::DtmfReader;
+    use std::time::{Duration, Instant};
+
+    #[test]
+    fn keys_count_once_even_when_end_packets_are_lost() {
+        let t0 = Instant::now();
+        let mut r = DtmfReader::default();
+        let start = |k: u8| [k, 10, 0, 160];
+        let end = |k: u8| [k, 0x80 | 10, 2, 128];
+        // An event with its end repeated: once.
+        assert_eq!(r.feed_at(100, &start(1), t0), None);
+        assert_eq!(r.feed_at(100, &end(1), t0), Some('1'));
+        assert_eq!(r.feed_at(100, &end(1), t0), None);
+        // Every end lost: the next event brings it in.
+        assert_eq!(r.feed_at(200, &start(2), t0), None);
+        assert_eq!(r.feed_at(300, &start(11), t0), Some('2'));
+        assert_eq!(r.feed_at(300, &end(11), t0), Some('#'));
+        // The same key twice in a row is two events (two timestamps).
+        assert_eq!(r.feed_at(400, &end(5), t0), Some('5'));
+        assert_eq!(r.feed_at(500, &end(5), t0), Some('5'));
+        // The last key without an end: counted once the line is quiet.
+        assert_eq!(r.feed_at(600, &start(7), t0), None);
+        assert_eq!(r.stale(t0 + Duration::from_millis(100)), None);
+        assert_eq!(r.stale(t0 + Duration::from_millis(300)), Some('7'));
+        assert_eq!(r.stale(t0 + Duration::from_millis(900)), None);
+        // Not a key (a flash event), or too short: nothing.
+        assert_eq!(r.feed_at(700, &[16, 0x80, 0, 0], t0), None);
+        assert_eq!(r.feed_at(800, &[1, 0x80], t0), None);
+    }
+
     use super::*;
+
+    #[test]
+    fn where_a_call_goes() {
+        assert!(valid_host_port("pbx.example.org"));
+        assert!(valid_host_port("10.0.0.5:5080"));
+        assert!(valid_host_port("[::1]:5060"));
+        assert!(!valid_host_port("pbx example"));
+        assert!(!valid_host_port("host:0"));
+        assert!(!valid_host_port("[nope]"));
+        assert_eq!(dial_target("+82 10-1234-5678", "trunk.example:5060"), Some(("sip:+821012345678@trunk.example:5060".into(), "trunk.example:5060".into())));
+        assert_eq!(dial_target("1234", ""), None, "a number needs the trunk");
+        assert_eq!(dial_target("sip:alice@127.0.0.1:5099", ""), Some(("sip:alice@127.0.0.1:5099".into(), "127.0.0.1:5099".into())));
+        assert_eq!(dial_target("bob@pbx.local", ""), Some(("sip:bob@pbx.local".into(), "pbx.local".into())));
+        assert_eq!(dial_target("12", "t"), None);
+        assert_eq!(dial_target("12+34", "t"), None);
+        assert_eq!(dial_target("a b@host", ""), None);
+    }
 
     #[test]
     fn g711_round_trips_closely() {

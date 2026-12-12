@@ -73,13 +73,26 @@ export class DesktopApp {
       stdio: 'ignore',
     });
     const end = Date.now() + 60000;
+    // Popup windows (the menu is made ahead of time) also load index.html: the main window is the one labelled 'main'.
     while (!this.main && Date.now() < end) {
-      const target = (await this.targets()).find((t) => t.type === 'page' && !/[?&](popup|viewer)=/.test(t.url) && !t.url.startsWith('about:'));
-      if (target) this.main = await connect(target);
-      else await sleep(300);
+      for (const target of (await this.targets()).filter((t) => t.type === 'page' && !/[?&](popup|viewer)=/.test(t.url) && !t.url.startsWith('about:'))) {
+        const c = await connect(target).catch(() => null);
+        const label = await c?.evaluate('window.__TAURI_INTERNALS__?.metadata?.currentWindow?.label ?? null').catch(() => null);
+        if (label === 'main') { this.main = c; break; }
+        c?.close();
+      }
+      if (!this.main) await sleep(300);
     }
-    if (!this.main) throw new Error('no page target on the DevTools port');
-    await this.run(`await until(() => A && document.querySelector('.start-board'), 30000); return true;`);
+    if (!this.main) throw new Error('no main window on the DevTools port');
+    // The first start may reload the page once (the installer's language): try again when the context goes away.
+    for (let i = 0; ; i++) {
+      try { await this.run(`await until(() => window.__mychartmaster && document.querySelector('.start-board'), 30000); return true;`); break; }
+      catch (e) {
+        if (i < 2 && /context|destroyed/i.test(e.message)) { await sleep(500); continue; }
+        const seen = await this.main.evaluate(`JSON.stringify({ href: location.href, A: !!window.__mychartmaster, app: document.getElementById('app')?.className, popups: document.querySelectorAll('.popup, .modal, [role=dialog]').length, text: document.body?.innerText.slice(0, 200) })`).catch((x) => x.message);
+        throw new Error(`${e.message} — ${seen} — errors: ${this.main.errors.slice(0, 3).join(' | ')}`);
+      }
+    }
     return null;
   }
 

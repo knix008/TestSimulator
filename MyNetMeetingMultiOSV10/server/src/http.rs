@@ -106,7 +106,8 @@ pub fn serve(hub: Arc<Hub>, stream: TcpStream) {
         return;
     }
     // TLS starts with a handshake record (0x16); plain HTTP with a letter.
-    if conn.buf[0] == 0x16 {
+    let secure = conn.buf[0] == 0x16;
+    if secure {
         let tls = crate::tls_config();
         let Some(tls) = tls else { return };
         conn = match conn.upgrade_tls(tls) {
@@ -176,6 +177,19 @@ pub fn serve(hub: Arc<Hub>, stream: TcpStream) {
             }
             continue;
         }
+        if req.path == "/sso/start" || req.path == "/sso/callback" {
+            sso_page(&hub, &mut conn, &req, secure);
+            continue;
+        }
+        if let Some(key) = req.path.strip_prefix("/calendar/").and_then(|k| k.strip_suffix(".ics")) {
+            // The join links point where the calendar program reached this server.
+            let host = req.headers.get("host").cloned().unwrap_or_else(|| format!("localhost:{}", hub.cfg().port));
+            match hub.calendar_feed(key, &format!("https://{host}")) {
+                Some(text) => respond(&mut conn, "200 OK", "text/calendar; charset=utf-8", if req.method == "HEAD" { b"" } else { text.as_bytes() }, "Cache-Control: no-cache\r\n"),
+                None => respond(&mut conn, "404 Not Found", "text/plain", b"Not found", ""),
+            }
+            continue;
+        }
         if let Some(id) = req.path.strip_prefix("/recordings/") {
             if !recording(&hub, &mut conn, &req, id) {
                 return;
@@ -195,6 +209,44 @@ pub fn serve(hub: Arc<Hub>, stream: TcpStream) {
             continue;
         }
         static_file(&hub, &mut conn, &req);
+    }
+}
+
+/// Single sign-on in the browser (sso.rs): /sso/start goes on to the provider; /sso/callback is
+/// where it comes back, and says whether the sign-in worked (the app learns it with `ssoPoll`).
+fn sso_page(hub: &Hub, conn: &mut Conn, req: &Request, secure: bool) {
+    let cfg = hub.cfg();
+    let q = |k: &str| req.query.get(k).cloned().unwrap_or_default();
+    let page = |conn: &mut Conn, ok: bool, text: &str| {
+        let body = format!(
+            "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><title>{name}</title><style>body{{font:15px system-ui,sans-serif;background:#f4f6fa;color:#1d2433;display:grid;place-items:center;height:100vh;margin:0}}main{{background:#fff;padding:28px 34px;border-radius:14px;box-shadow:0 8px 30px #0002;max-width:420px;text-align:center}}b{{font-size:18px;color:{color}}}</style></head><body><main data-sso=\"{state}\"><b>{title}</b><p>{text}</p></main><script>{close}</script></body></html>",
+            name = html(&cfg.name),
+            color = if ok { "#1f8f4e" } else { "#c0392b" },
+            state = if ok { "ok" } else { "error" },
+            title = if ok { "Signed in · 로그인했습니다" } else { "Not signed in · 로그인하지 못했습니다" },
+            text = html(text),
+            close = if ok { "setTimeout(()=>window.close(),1500)" } else { "" },
+        );
+        respond(conn, if ok { "200 OK" } else { "400 Bad Request" }, "text/html; charset=utf-8", body.as_bytes(), "Cache-Control: no-store\r\n");
+    };
+    if req.path == "/sso/start" {
+        let host = req.headers.get("host").cloned().unwrap_or_else(|| format!("localhost:{}", cfg.port));
+        let redirect = format!("{}://{host}/sso/callback", if secure { "https" } else { "http" });
+        match hub.sso.start(&cfg, &q("state"), &redirect) {
+            Ok(url) => respond(conn, "302 Found", "text/plain", b"", &format!("Location: {url}\r\nCache-Control: no-store\r\n")),
+            Err(e) => page(conn, false, &e),
+        }
+        return;
+    }
+    match hub.sso.callback(&cfg, &q("state"), &q("code"), &q("error")) {
+        Ok(who) => {
+            hub.log.info(format!("Single sign-on: {} ({})", who.name, who.email));
+            page(conn, true, &format!("{} — {}. Go back to the app · 앱으로 돌아가세요.", who.name, who.email));
+        }
+        Err(e) => {
+            hub.log.warn(format!("Single sign-on failed: {e}"));
+            page(conn, false, &e);
+        }
     }
 }
 
@@ -317,6 +369,10 @@ fn upload(hub: &Hub, conn: &mut Conn, req: &Request, len: usize) -> bool {
         json_reply(conn, "403 Forbidden", json!({ "error": "files.notInMeeting" }));
         return false;
     };
+    if hub.meeting_e2ee(&meeting) {
+        json_reply(conn, "403 Forbidden", json!({ "error": "files.e2ee" }));
+        return false;
+    }
     if len as u64 > cfg.max_file_mb * 1_048_576 {
         json_reply(conn, "413 Payload Too Large", json!({ "error": "files.tooLarge", "max": cfg.max_file_mb }));
         return false;

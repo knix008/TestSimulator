@@ -32,11 +32,22 @@ await test('meeting codes: digits with or without dashes, links, and anything el
 });
 
 await test('invitation links: server address and code, the plain web scheme kept', () => {
-  assert.deepEqual(parseLink('https://meet.example:47800/#123-4567-890'), { address: 'meet.example:47800', code: '123-4567-890' });
-  assert.deepEqual(parseLink('http://127.0.0.1:47911/#1234567890'), { address: 'http://127.0.0.1:47911', code: '123-4567-890' });
-  assert.deepEqual(parseLink('mymeet://10.1.2.3:47800#123-4567-890'), { address: '10.1.2.3:47800', code: '123-4567-890' });
-  assert.deepEqual(parseLink('123-4567-890'), { address: '', code: '123-4567-890' });
+  assert.deepEqual(parseLink('https://meet.example:47800/#123-4567-890'), { address: 'meet.example:47800', code: '123-4567-890', passcode: '' });
+  assert.deepEqual(parseLink('http://127.0.0.1:47911/#1234567890'), { address: 'http://127.0.0.1:47911', code: '123-4567-890', passcode: '' });
+  assert.deepEqual(parseLink('mymeet://10.1.2.3:47800#123-4567-890'), { address: '10.1.2.3:47800', code: '123-4567-890', passcode: '' });
+  assert.deepEqual(parseLink('123-4567-890'), { address: '', code: '123-4567-890', passcode: '' });
   assert.equal(parseLink('host.lan').address, 'host.lan');
+});
+
+await test('invitation links carry the passcode; a whole pasted invitation is read', () => {
+  assert.deepEqual(parseLink('https://10.0.0.5:47800/#123-4567-890?pwd=a%202468'), { address: '10.0.0.5:47800', code: '123-4567-890', passcode: 'a 2468' });
+  assert.equal(parseCode('https://10.0.0.5:47800/#123-4567-890?pwd=9876543210'), '123-4567-890');
+  assert.deepEqual(parseLink('mynetmeeting://h.lan:47800/#1234567890?pwd=1'), { address: 'h.lan:47800', code: '123-4567-890', passcode: '1' });
+  const ko = '홍길동 님이 회의에 초대합니다.\n\n제목: 회의\n\n링크: https://10.0.0.5:47800/#123-4567-890\n회의 코드: 123-4567-890\n암호: 4321';
+  assert.deepEqual(parseLink(ko), { address: '10.0.0.5:47800', code: '123-4567-890', passcode: '4321' });
+  const en = 'Pat invites you.\n\nTitle: Plan\n\nLink: https://meet.example/#555-1234-000?pwd=x\nMeeting code: 555-1234-000\nPasscode: x';
+  assert.deepEqual(parseLink(en), { address: 'meet.example', code: '555-1234-000', passcode: 'x' });
+  assert.equal(parseCode('123 4567 890'), '123-4567-890');
 });
 
 await test('repeating meetings: the next start after now, a past one-off gives 0', () => {

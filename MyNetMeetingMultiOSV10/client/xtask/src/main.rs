@@ -1,4 +1,4 @@
-//! `cargo xtask <command>`: MyNetMeeting's project tool.
+//! `cargo xtask <command>`: MyNetMeetingClient's project tool.
 //!
 //!   icons                  assets/icon.svg → PNG/ICO/ICNS, the app's icons and the installer pictures
 //!   web [--zip]            dist/: the page files the desktop app carries (and a zip of them)

@@ -82,7 +82,9 @@ function personRow(app, p) {
 // ───────────────────────── right
 
 export function rightTabs(app) {
-  return app.session.inMeeting ? ['chat', 'polls', 'qa', 'rooms', 'notes', 'info'] : ['info'];
+  if (!app.session.inMeeting) return ['info'];
+  // Polls, questions and notes go through the server: not in an end-to-end encrypted meeting.
+  return app.session.e2ee ? ['chat', 'rooms', 'info'] : ['chat', 'polls', 'qa', 'rooms', 'notes', 'info'];
 }
 
 export function rightHtml(app) {
@@ -110,17 +112,18 @@ function chatHtml(app) {
     return `<div class="chat-msg ${mine ? 'mine' : ''} ${c.to ? 'private' : ''}" data-chat="${c.id}">
       <div class="chat-head"><b>${h(mine ? t('chat.me') : c.name)}</b>${to ? `<span class="chat-to">${icon('send')}${h(to)}</span>` : ''}${room}<span class="grow"></span><time>${time(c.at)}</time>
         ${s.isMod ? btn('chat-delete', 'trash', t('chat.delete'), { value: c.id, cls: 'tiny danger' }) : ''}${!mine && c.from ? btn('chat-reply', 'send', t('chat.replyPrivately'), { value: c.from, cls: 'tiny' }) : ''}</div>
-      ${c.text ? `<div class="chat-body">${linkify(c.text)}</div>` : ''}${file}</div>`;
+      ${c.locked ? `<div class="chat-body chat-locked">${icon('shieldLock', 'icon inline')}${h(t('e2ee.locked'))}</div>` : c.text ? `<div class="chat-body">${linkify(c.text)}</div>` : ''}${file}</div>`;
   }).join('') || `<div class="right-empty">${icon('chat', 'icon big')}<p>${h(t('chat.empty'))}</p></div>`;
   const allowed = s.isMod || st.chat !== 'none';
   const targets = [['0', t(st.chat === 'hosts' && !s.isMod ? 'chat.toHosts' : 'chat.everyone')]];
   if (s.isMod || st.chat === 'hosts') targets.push(['hosts', t('chat.toHosts')]);
   if (s.isMod || st.privateChat) for (const p of s.people.values()) if (!p.waiting && p.id !== me) targets.push([String(p.id), p.name]);
   const to = app.state.chatTo;
-  return `<div class="chat-pane"><div class="chat-list" data-chat-list>${lines}</div>
+  const sealed = s.e2ee ? `<div class="panel-hint e2ee-hint" data-e2ee-hint>${icon('shieldLock')}<span>${h(t(s.e2eeKey.ready ? 'e2ee.chatSealed' : 'e2ee.waitKey'))}</span></div>` : '';
+  return `<div class="chat-pane">${sealed}<div class="chat-list" data-chat-list>${lines}</div>
     ${allowed ? `<div class="chat-compose">
       <div class="chat-to-row">${icon('send')}<select data-chat-to data-icon="users" aria-label="${h(t('chat.to'))}">${targets.map(([v, label]) => `<option value="${h(v)}" ${String(to) === v ? 'selected' : ''} data-icon="${v === '0' ? 'users' : v === 'hosts' ? 'crown' : 'user'}">${h(label)}</option>`).join('')}</select>
-        <span class="grow"></span>${btn('chat-emoji', 'emoji', t('chat.emoji'))}${(s.isMod || st.chatFiles) ? btn('chat-file', 'sendFile', t('chat.sendFile')) : ''}</div>
+        <span class="grow"></span>${btn('chat-emoji', 'emoji', t('chat.emoji'))}${(s.isMod || st.chatFiles) && !s.e2ee ? btn('chat-file', 'sendFile', t('chat.sendFile')) : ''}</div>
       <div class="chat-input-row"><textarea data-chat-text rows="2" maxlength="4000" placeholder="${h(t('chat.placeholder'))}" aria-label="${h(t('chat.placeholder'))}">${h(app.state.chatDraft)}</textarea>${btn('chat-send', 'send', t('chat.send'), { cls: 'primary-icon' })}</div>
     </div>` : `<div class="panel-hint">${icon('lock')}<span>${h(t('chat.off'))}</span></div>`}</div>`;
 }

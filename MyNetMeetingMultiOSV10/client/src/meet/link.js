@@ -124,7 +124,7 @@ export function parseCode(text) {
   const url = findUrl(value);
   // In a link the code is after # (and before ?pwd=…); otherwise the first ten digits in a row (dashes allowed).
   const part = url ? (url.includes('#') ? url.slice(url.indexOf('#') + 1) : '').replace(/[?&].*$/, '') : value;
-  const digits = (/\d{3}[-\s]?\d{4}[-\s]?\d{3}(?!\d)/.exec(part)?.[0] ?? part).replace(/\D/g, '');
+  const digits = (/(?<!\d)\d{3}[-\s]?\d{4}[-\s]?\d{3}(?!\d)/.exec(part)?.[0] ?? part).replace(/\D/g, '');
   if (digits.length !== 10) return '';
   return `${digits.slice(0, 3)}-${digits.slice(3, 7)}-${digits.slice(7)}`;
 }
@@ -148,11 +148,15 @@ export function parseLink(text) {
   const value = findUrl(raw) || raw;
   const code = parseCode(raw);
   const passcode = parsePasscode(raw);
+  const url = findUrl(raw);
+  const register = /#register\//i.test(url || raw);
+  const token = /[?&]tk=([^&\s#]+)/.exec(url || raw)?.[1] ?? '';
   const m = /^(?:(mynetmeeting|mymeet|https?|wss?):\/\/)?([^/#?\s]+)[^#]*#?(.*)$/i.exec(value);
-  if (!m || !/[.:a-z]/i.test(m[2]) || /^\d[\d-]*$/.test(m[2])) return { address: '', code, passcode };
+  const extra = { ...(register ? { register: true } : {}), ...(token ? { token } : {}) };
+  if (!m || !/[.:a-z]/i.test(m[2]) || /^\d[\d-]*$/.test(m[2])) return { address: '', code, passcode, ...extra };
   const scheme = (m[1] ?? '').toLowerCase();
   // mynetmeeting://join?… has no server in it; mynetmeeting://host:port/#code has.
-  if ((scheme === 'mynetmeeting' || scheme === 'mymeet') && /^join$/i.test(m[2])) return { address: '', code, passcode };
+  if ((scheme === 'mynetmeeting' || scheme === 'mymeet') && /^join$/i.test(m[2])) return { address: '', code, passcode, ...extra };
   const address = scheme === 'http' || scheme === 'ws' ? `http://${m[2]}` : m[2];
-  return { address, code, passcode };
+  return { address, code, passcode, ...extra };
 }

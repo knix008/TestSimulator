@@ -179,14 +179,14 @@ export function refreshPreferences(app) {
 
 /** kind: admin | create | aiKey. Resolves with the new value or null. Passwords are typed twice. */
 export function secretPopup(app, kind) {
-  const twice = kind !== 'aiKey';
+  const twice = kind !== 'aiKey' && kind !== 'ssoSecret';
   const popup = openPopup({
     kind: 'secret',
     title: t(`secret.${kind}.title`),
-    glyph: kind === 'admin' ? 'admin' : kind === 'aiKey' ? 'key' : 'password',
+    glyph: kind === 'admin' ? 'admin' : kind === 'aiKey' || kind === 'ssoSecret' ? 'key' : 'password',
     width: 520,
     body: `<p class="popup-hint">${icon('info')}<span>${h(t(`secret.${kind}.hint`))}</span></p>
-      ${field(kind === 'aiKey' ? 'key' : 'password', twice ? 'secret.new' : 'secret.key', `<input type="password" data-pw="a" maxlength="256" autocomplete="new-password" autofocus aria-label="${h(t(twice ? 'secret.new' : 'secret.key'))}" />`)}
+      ${field(kind === 'aiKey' || kind === 'ssoSecret' ? 'key' : 'password', twice ? 'secret.new' : 'secret.key', `<input type="password" data-pw="a" maxlength="256" autocomplete="new-password" autofocus aria-label="${h(t(twice ? 'secret.new' : 'secret.key'))}" />`)}
       ${twice ? field('password', 'secret.again', `<input type="password" data-pw="b" maxlength="256" autocomplete="new-password" aria-label="${h(t('secret.again'))}" />`) : ''}
       <p class="popup-error" data-error hidden></p>`,
     foot: footButtons('action.cancel', 'secret.save', 'save'),

@@ -39,7 +39,8 @@ export function groupsFromLevels(levels) {
 // ───────────────────────── tab colour
 
 const argb = (hex) => (/^#[0-9a-f]{6}$/i.test(hex ?? '') ? `FF${hex.slice(1).toUpperCase()}` : null);
-export const sheetPrXml = (color, extra = '') => (argb(color) || extra ? `<sheetPr>${argb(color) ? `<tabColor rgb="${argb(color)}"/>` : ''}${extra}</sheetPr>` : '');
+/** The sheet's properties: tab colour, fit to page, and the code name macros know it by. */
+export const sheetPrXml = (color, extra = '', codeName = null) => (argb(color) || extra || codeName ? `<sheetPr${codeName ? ` codeName="${codeName}"` : ''}>${argb(color) ? `<tabColor rgb="${argb(color)}"/>` : ''}${extra}</sheetPr>` : '');
 export function readTabColor(xml) {
   const tc = findFirst(findFirst(xml, 'sheetPr') ?? {}, 'tabColor');
   const rgb = String(attr(tc, 'rgb') ?? '');

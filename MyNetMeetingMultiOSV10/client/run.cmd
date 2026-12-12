@@ -1,5 +1,5 @@
 @echo off
-rem Run MyNetMeeting from the sources (debug build; the first run compiles everything).
+rem Run MyNetMeetingClient from the sources (debug build; the first run compiles everything).
 rem   run.cmd                         the desktop app (window and tray icon)
 rem   run.cmd --test-pattern          ... sharing a test picture instead of the screen
 rem   run.cmd server [--test-pattern] the window-less server; opens the admin console in the browser

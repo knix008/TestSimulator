@@ -2,7 +2,7 @@
 # Build the release for this system, copied to this folder:
 #   macOS: .dmg    Linux: .deb / .rpm / .AppImage    plus the window-less server (mynetmeeting-headless_*)
 #   ./build.sh       installers + window-less server
-#   ./build.sh web   the page files only -> MyNetMeeting-Web_<version>.zip
+#   ./build.sh web   the page files only -> MyNetMeetingClient-Web_<version>.zip
 # Needs Rust (cargo) and the Tauri CLI (cargo install tauri-cli --version "^2"). No Node.js.
 # Linux also needs: libwebkit2gtk-4.1-dev libxtst-dev libxrandr-dev libxfixes-dev
 set -e

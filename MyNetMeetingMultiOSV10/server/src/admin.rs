@@ -217,6 +217,16 @@ fn set_config(hub: &Arc<Hub>, args: &Value, who: &str) -> Result<Value, String> 
             return Err("config.rtpRange".into());
         }
     }
+    if let Some(x) = args.get("ssoIssuer").and_then(|x| x.as_str()).map(str::trim) {
+        if !x.is_empty() && !crate::sso::issuer_ok(x) {
+            return Err("config.ssoIssuer".into());
+        }
+    }
+    if let Some(x) = args.get("sipTrunk").and_then(|x| x.as_str()).map(str::trim) {
+        if !x.is_empty() && !crate::sip::valid_host_port(x) {
+            return Err("config.sipTrunk".into());
+        }
+    }
     if let Some(x) = args.get("sipAddress").and_then(|x| x.as_str()).map(str::trim) {
         if !x.is_empty() && x.parse::<std::net::IpAddr>().is_err() {
             return Err("config.sipAddress".into());
@@ -265,7 +275,21 @@ fn use_identity(hub: &Arc<Hub>, id: crate::tls::Identity, who: &str, what: &str)
 }
 
 /// This computer's addresses people can reach it at: the one toward the network, then the loopback.
+/// Every welcome names them, so they are found at most once a minute (a probe can be slow).
 pub fn addresses() -> Vec<String> {
+    static CACHE: std::sync::Mutex<Option<(std::time::Instant, Vec<String>)>> = std::sync::Mutex::new(None);
+    let mut cache = CACHE.lock().unwrap();
+    if let Some((at, list)) = cache.as_ref() {
+        if at.elapsed() < std::time::Duration::from_secs(60) {
+            return list.clone();
+        }
+    }
+    let list = probe_addresses();
+    *cache = Some((std::time::Instant::now(), list.clone()));
+    list
+}
+
+fn probe_addresses() -> Vec<String> {
     let mut out = Vec::new();
     // No packet is sent: connecting a UDP socket only picks the route (and so the address).
     for probe in ["192.0.2.1:9", "[2001:db8::1]:9"] {

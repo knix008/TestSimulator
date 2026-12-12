@@ -153,6 +153,7 @@ export default {
   'sheet.notData': '.mychart 파일은 새 시트로 여세요',
   'sheet.openFilter': '데이터 파일 (xlsx, CSV, TSV, ODS, JSON, XML, HTML, Markdown, .mychart)',
   'sheet.format.xlsx': '통합 문서 (.xlsx) — 수식·서식 포함',
+  'sheet.format.xlsm': '매크로 사용 통합 문서 (.xlsm) — 매크로 포함',
   'sheet.format.csv': 'CSV (쉼표로 구분, .csv)',
   'sheet.format.tsv': 'TSV (탭으로 구분, .tsv)',
   'sheet.format.json': 'JSON (.json)',

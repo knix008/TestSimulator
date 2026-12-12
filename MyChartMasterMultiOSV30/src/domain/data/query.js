@@ -210,7 +210,9 @@ export function applyStep(t, step, queries = {}) {
       return { names, rows: [...align(t), ...others.flatMap(align)] };
     }
     case 'unpivot': {
-      const idx = step.columns.map((n) => col(t, n));
+      // `others`: the columns listed stay, every other one is unpivoted.
+      const listed = step.columns.map((n) => col(t, n));
+      const idx = step.others ? t.names.map((_, i) => i).filter((i) => !listed.includes(i)) : listed;
       const keep = t.names.map((_, i) => i).filter((i) => !idx.includes(i));
       return { names: uniqueNames([...keep.map((i) => t.names[i]), step.attribute || 'Attribute', step.value || 'Value']), rows: rows.flatMap((r) => idx.filter((i) => r[i] != null && r[i] !== '').map((i) => [...keep.map((k) => r[k]), t.names[i], r[i]])) };
     }

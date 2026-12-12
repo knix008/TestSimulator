@@ -84,6 +84,19 @@ pub struct Response {
     pub body: Vec<u8>,
 }
 
+/// One HTTP(S) request (GET, or POST with a body of `content_type`) and its whole answer.
+pub fn request(method: &str, url: &str, content_type: &str, body: &[u8], bearer: &str, timeout: Duration) -> Result<Response, String> {
+    let u = parse_url(url).filter(|u| u.scheme == "http" || u.scheme == "https").ok_or("net.badUrl")?;
+    let mut s = open(&u.host, u.port, u.scheme == "https", timeout).map_err(|e| format!("net.connect: {e}"))?;
+    let host = if u.host.contains(':') { format!("[{}]", u.host) } else { u.host.clone() };
+    let auth = if bearer.is_empty() { String::new() } else { format!("Authorization: Bearer {bearer}\r\n") };
+    let kind = if content_type.is_empty() { String::new() } else { format!("Content-Type: {content_type}\r\n") };
+    let length = if method == "GET" { String::new() } else { format!("Content-Length: {}\r\n", body.len()) };
+    let head = format!("{method} {} HTTP/1.1\r\nHost: {host}:{}\r\nAccept: application/json\r\nUser-Agent: MyNetMeetingServer\r\n{kind}{auth}{length}Connection: close\r\n\r\n", u.path, u.port);
+    s.write_all(head.as_bytes()).and_then(|_| s.write_all(body)).and_then(|_| s.flush()).map_err(|e| format!("net.send: {e}"))?;
+    read_response(&mut s, timeout)
+}
+
 /// POSTs `body` (JSON) to `url` and reads the whole answer (Content-Length or chunked).
 pub fn post_json(url: &str, body: &str, bearer: &str, timeout: Duration) -> Result<Response, String> {
     let u = parse_url(url).filter(|u| u.scheme == "http" || u.scheme == "https").ok_or("ai.badUrl")?;

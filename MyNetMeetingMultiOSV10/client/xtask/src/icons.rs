@@ -97,7 +97,7 @@ pub fn icons() -> Result<()> {
   <defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="164" y2="314"><stop offset="0" stop-color="#6d7cff"/><stop offset="1" stop-color="#1d2380"/></linearGradient></defs>
   <rect width="164" height="314" fill="url(#g)"/>
   <g font-family="Segoe UI, sans-serif" text-anchor="middle" fill="#ffffff">
-    <text x="82" y="186" font-size="19" font-weight="bold">MyNetMeeting</text>
+    <text x="82" y="186" font-size="19" font-weight="bold">MyNetMeetingClient</text>
     <text x="82" y="208" font-size="12" fill-opacity="0.85">Video meetings</text>
     <text x="82" y="290" font-size="12" fill-opacity="0.85">SHKWON</text>
   </g>

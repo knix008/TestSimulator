@@ -412,8 +412,8 @@ test('export.documents', 'PDF, HTML, DOCX and Markdown documents with the pictur
   assert(by.md?.text?.includes('![') && by.md.text.includes('| '), 'markdown');
 });
 
-test('export.data', 'Data as CSV, TSV, JSON, Markdown, HTML and xlsx', async () => {
-  await run(`window.__downloads.length = 0; for (const f of ['csv', 'tsv', 'json', 'markdown', 'html', 'xlsx']) await A.actions.exportDataAs(f); await sleep(500); return 1;`);
+test('export.data', 'Data as CSV, TSV, JSON, Markdown, HTML, xlsx and xlsm', async () => {
+  await run(`window.__downloads.length = 0; for (const f of ['csv', 'tsv', 'json', 'markdown', 'html', 'xlsx', 'xlsm']) await A.actions.exportDataAs(f); await sleep(500); return 1;`);
   const d = await downloads();
   const by = Object.fromEntries(d.map((x) => [x.name.split('.').pop(), x]));
   assert(by.csv?.text?.includes('1월') || by.csv?.text?.includes('Jan'), 'csv');
@@ -422,6 +422,7 @@ test('export.data', 'Data as CSV, TSV, JSON, Markdown, HTML and xlsx', async () 
   assert(by.md?.text?.includes('---:'), 'markdown');
   assert(by.html?.text?.includes('<table>'), 'html');
   assert(by.xlsx?.head?.slice(0, 2).join() === '80,75', 'xlsx');
+  assert(by.xlsm?.head?.slice(0, 2).join() === '80,75', 'xlsm');
 });
 
 test('export.window', 'Export window: formats, preview, size, scale and save', async () => {
@@ -2026,8 +2027,8 @@ test('sheet.everyExtCommand', 'Every view, page layout, insert, review, develope
         return mismatch && locked && blocked && one && still && !X.commands.protectBook.checked();
       },
       shareWorkbook: async () => {
-        const path = X.S.path; X.S.path = null; await go('shareWorkbook'); const refused = !book().shared?.on;
-        X.S.path = 'C:/__mychartmaster_test__/book.xlsx'; await go('shareWorkbook'); const on = book().shared?.on === true && X.commands.shareWorkbook.checked(); await go('shareWorkbook'); X.S.path = path;
+        const path = X.S.path; const shareFile = X.S.shareFile; X.S.path = null; X.S.shareFile = null; await go('shareWorkbook'); const refused = !book().shared?.on;
+        X.S.path = 'C:/__mychartmaster_test__/book.xlsx'; await go('shareWorkbook'); const on = book().shared?.on === true && X.commands.shareWorkbook.checked(); await go('shareWorkbook'); X.S.path = path; X.S.shareFile = shareFile;
         const m = X.ext.threeWay({ cells: [[1, 2, 'x']], sheet: null }, { cells: [[5, 2, 'x']], sheet: null }, { cells: [[9, 3, 'x']], sheet: null });
         return refused && on && !book().shared.on && m.cells[0][0] === 5 && m.cells[0][1] === 3 && m.changed === 1 && m.conflicts === 1;
       },
@@ -2054,7 +2055,19 @@ test('sheet.everyExtCommand', 'Every view, page layout, insert, review, develope
       getDataBlank: async () => { const n = pages(); await open('getDataBlank', '[data-q="text"]'); setv('[data-q="text"]', 'a,b\\n1,2\\n3,4'); setv('[data-q="name"]', 'Blank1'); await okDialog(); const t = await newPage(n); await base(); return t.columns.map((c) => c.name).join() === 'a,b' && t.rows[1][1] === 4; },
       queriesPane: async () => { await open('queriesPane', 'input[name="q"]'); const n = D.querySelectorAll('input[name="q"]').length; await okDialog(); await until(() => D.querySelector('.sx-modal:not([hidden]) [data-q-steps]'), 3000).catch(() => null); const editor = !!D.querySelector('.sx-modal:not([hidden]) [data-q-steps]'); await cancelDialog(); return n === (book().queries ?? []).length && n >= 5 && editor; },
       refreshAll: async () => { web.pop = 99; await go('refreshAll'); await until(() => pageOf('WebQ')?.rows[0][1] === 99, 6000).catch(() => null); return pageOf('WebQ')?.rows[0][1] === 99; },
-      dataModel: async () => { await open('dataModel', '[data-md-add="measure"]'); setv('[data-md="mn"]', 'Total Home'); setv('[data-md="mc"]', X.S.cells[0][1]); D.querySelector('[data-md-add="measure"]').click(); await sleep(60); const listed = D.querySelector('[data-md-body]').textContent.includes('Total Home'); await okDialog(); const m = book().model?.measures ?? []; return listed && m.length === 1 && m[0].name === 'Total Home' && m[0].agg === 'sum' && m[0].column === X.S.cells[0][1]; },
+      dataModel: async () => { await open('dataModel', '[data-md-add="measure"]'); setv('[data-md="mn"]', 'Total Home'); setv('[data-md="mc"]', X.S.cells[0][1]); D.querySelector('[data-md-add="measure"]').click(); await sleep(60); const listed = D.querySelector('[data-md-body]').textContent.includes('Total Home');
+        const tab = X.S.sheets?.names?.[X.S.sheets?.active ?? 0] ?? 'Sheet1'; const col = X.S.cells[0][1];
+        setv('[data-md="fn"]', 'Bad'); setv('[data-md="fx"]', 'SUM(' + col); D.querySelector('[data-md-add="formula"]').click(); await sleep(60); const err1 = D.querySelector('[data-md-error]')?.textContent ?? 'none'; const refused = err1.trim() !== '' && ![...D.querySelectorAll('[data-md-body] .sx-con-row > b')].some((b) => b.textContent === 'Bad');
+        setv('[data-md="fn"]', 'Double'); setv('[data-md="fx"]', '[Total Home] * 2'); D.querySelector('[data-md-add="formula"]').click(); await sleep(60);
+        setv('[data-md="ct"]', tab); setv('[data-md="cn"]', 'Twice'); setv('[data-md="cx"]', "IFERROR('" + tab + "'[" + col + '] * 2, BLANK())'); D.querySelector('[data-md-add="column"]').click(); await sleep(60);
+        const err2 = D.querySelector('[data-md-error]')?.textContent ?? 'none';
+        setv('[data-md="fn"]', 'TwiceSum'); setv('[data-md="fx"]', "SUM('" + tab + "'[Twice])"); D.querySelector('[data-md-add="formula"]').click(); await sleep(60);
+        await okDialog(); const m = book().model?.measures ?? []; const cc = book().model?.columns ?? [];
+        const sum = X.S.cells.slice(1).reduce((a, r) => a + (typeof r?.[1] === 'number' ? r[1] : 0), 0);
+        await put(70, 0, '=CUBEVALUE("ThisWorkbookDataModel","[Measures].[Double]")'); await put(70, 1, '=CUBEVALUE("ThisWorkbookDataModel","[Measures].[TwiceSum]")');
+        note = { m: m.map((x) => x.name), cc: cc.length, v: [cell(70, 0), cell(70, 1)], sum, refused, err1, err2, tab, col };
+        const ok = listed && refused && m.length === 3 && m[0].name === 'Total Home' && m[0].agg === 'sum' && m[0].column === col && m[1].expression === '[Total Home] * 2' && cc.length === 1 && cell(70, 0) === sum * 2 && cell(70, 1) === sum * 2;
+        X.select(70, 0); await go('clearAll'); X.select(70, 1); await go('clearAll'); return ok; },
       modelPivot: async () => { const n = pages(); await open('modelPivot', '[data-mp="measure"]'); setv('[data-mp="col"]', X.S.cells[0][0]); setv('[data-mp="measure"]', 'Total Home'); await okDialog(); await newPage(n); await until(() => typeof tableOf(doc().pages.findIndex((p) => !seen.has(p.name))).rows.at(-1)?.[1] === 'number', 4000).catch(() => null); const t = tableOf(doc().pages.findIndex((p) => !seen.has(p.name))); await base(); const sum = X.S.cells.slice(1, 13).reduce((a, r) => a + r[1], 0); const jan = t.rows.find((x) => x[0] === X.S.cells[1][0]); note = { rows: t.rows.length, last: t.rows.at(-1), jan, sum }; return t.rows.length >= 13 && !String(t.rows.at(-1)[0]).startsWith('#') && t.rows.at(-1)[1] === sum && jan?.[1] === X.S.cells[1][1]; },
       typeStock: async () => { await put(60, 0, 'MSFT'); X.select(60, 0); await go('typeStock'); await until(() => typed(cell(60, 0)), 6000).catch(() => null); await sleep(120); return typed(cell(60, 0)) && /Microsoft/.test(X.display(60, 0)); },
       typeCurrency: async () => { await put(61, 0, 'USD/KRW'); X.select(61, 0); await go('typeCurrency'); await until(() => typed(cell(61, 0)), 6000).catch(() => null); await put(61, 1, '=A62.Rate'); return cell(61, 1) === 1350.5; },
@@ -2095,6 +2108,222 @@ test('sheet.everyExtCommand', 'Every view, page layout, insert, review, develope
   assert(r.menus.join() === 'file,edit,view,insert,pageLayout,format,formulas,data,review,developer', `menus ${r.menus.join(',')}`);
   assert(r.fits && r.whole, `menu bar fits ${r.fits}, toolbar whole ${r.whole}`);
   assert(r.opened.pageLayout === 19 && r.opened.developer === 6, `menus ${JSON.stringify(r.opened)}`);
+});
+
+test('sheet.macroWorkbook', 'A macro works on the whole workbook (new sheets, other sheets, tab colours) and its events run once allowed', async () => {
+  await closeAll();
+  await openSample('monthly-sales');
+  const r = await sheetRun(`let W = await openSheet(); let X = W.__mychartmasterSheet; let D = W.document;
+    const cell = (r, c) => X.S.cells[r]?.[c] ?? null;
+    const put = async (r, c, text) => { X.select(r, c); X.beginEdit('enter', ''); X.editText(text); X.commitEdit(); await sleep(80); };
+    const first = doc().pages[0].name;
+    const sum = doc().table.rows.slice(0, 3).reduce((s, row) => s + Number(row[1]), 0);
+    const asked = [];
+    W.__MYCHARTMASTER_MSGBOX__ = (text, buttons) => { asked.push(text); return buttons === 4 ? 6 : 1; };
+    const src = ['Sub BuildReport()',
+      '  Dim ws As Worksheet',
+      '  Set ws = Worksheets.Add(After:=Sheets(Sheets.Count))',
+      '  ws.Name = "Report"',
+      '  ws.Range("A1").Value = "Total"',
+      '  ws.Range("A2").Value = WorksheetFunction.Sum(Sheets(1).Range("B2:B4"))',
+      '  ws.Tab.Color = RGB(255, 0, 0)',
+      '  If MsgBox("Keep?", vbYesNo) = vbYes Then ws.Range("B1").Value = "kept"',
+      '  Debug.Print "built"; Sheets.Count',
+      'End Sub',
+      'Sub Workbook_Open()',
+      '  Sheets(1).Range("H2").Value = "opened"',
+      'End Sub',
+      'Sub Workbook_BeforeSave(ByVal SaveAsUI As Boolean, Cancel As Boolean)',
+      '  Cancel = True',
+      'End Sub',
+      'Sheet "' + first + '"',
+      '  Private Sub Worksheet_Change(ByVal Target As Range)',
+      '    Target.Offset(0, 1).Value = "changed " & Target.Address(False, False)',
+      '  End Sub',
+      'End Sheet'].join('\\n');
+    X.ext.setBook({ ...(X.ext.book() ?? {}), macros: src });
+    await until(() => (doc().book?.macros ?? '') === src);
+    const before = doc().pages.length;
+    const ran = await X.ext.runMacroNamed('BuildReport');
+    await until(() => doc().pages.length === before + 1 && X.S.sheets?.names.includes('Report'), 6000).catch(() => null);
+    const i = doc().pages.findIndex((p) => p.name === 'Report');
+    const report = { shown: doc().activePage === i && X.S.page === i, head: doc().table.columns[0]?.name, total: doc().table.rows[0]?.[0], kept: doc().table.columns[1]?.name, color: doc().pages[i]?.color, log: (X.S.macroLog ?? []).join('|') };
+    // Back on the first sheet: an edit runs Worksheet_Change once macros are allowed for the file.
+    D.querySelector('[data-sheet-tab="0"]').click();
+    await until(() => (X.S.sheets?.active ?? 0) === 0 && doc().activePage === 0);
+    await sleep(100);
+    // As a file just opened: running a macro by hand allowed them, so that is forgotten here.
+    X.S.macroTrusted = null;
+    await put(5, 5, '7');
+    await until(() => D.querySelector('.sx-modal:not([hidden]) [data-dialog-kind="enableMacros"]'), 3000).catch(() => null);
+    const prompt = !!D.querySelector('.sx-modal:not([hidden]) [data-dialog-kind="enableMacros"]');
+    D.querySelector('.sx-modal:not([hidden]) [data-dialog="ok"]')?.click();
+    await until(() => cell(5, 6) === 'changed F6', 4000).catch(() => null);
+    const changed = cell(5, 6);
+    const inMain = doc().table.rows[4]?.[6] ?? null;
+    // The macro's own edit does not run the event again (H6 stays empty).
+    const once = cell(5, 7) == null;
+    const cancelled = await X.ext.beforeSave(false);
+    X.ext.afterOpen(false);
+    await until(() => cell(1, 7) === 'opened', 4000).catch(() => null);
+    const opened = cell(1, 7) === 'opened' && doc().macroOpened === true;
+    W.__MYCHARTMASTER_MSGBOX__ = null;
+    await closeSheet();
+    return { ran, report, asked, prompt, changed, inMain, once, cancelled, opened };`);
+  assert(r.ran === true, 'the macro did not run');
+  assert(r.report.shown && r.report.head === 'Total' && r.report.kept === 'kept' && r.report.color === '#ff0000', `report ${JSON.stringify(r.report)}`);
+  assert(typeof r.report.total === 'number' && r.report.total > 0, `total ${r.report.total}`);
+  assert(/built/.test(r.report.log), `immediate ${r.report.log}`);
+  assert(r.asked.join() === 'Keep?', `MsgBox ${r.asked.join()}`);
+  assert(r.prompt, 'no "enable macros" question before the first event');
+  assert(r.changed === 'changed F6' && r.inMain === 'changed F6', `Worksheet_Change ${r.changed} / main ${r.inMain}`);
+  assert(r.once, 'the event ran again for its own edit');
+  assert(r.cancelled === true, 'Workbook_BeforeSave did not cancel');
+  assert(r.opened, 'Workbook_Open did not run');
+});
+
+test('sheet.shareWeb', 'Share Workbook on the web: a change saved to the shared file (every sheet, a new sheet) is merged in, and windows sharing it send each other their edits', async () => {
+  await closeAll();
+  await openSample('monthly-sales');
+  const r = await sheetRun(`const first = doc().pages[0].name;
+    doc().setPages([{ name: first, from: 0 }, { name: 'Two', from: null }], 0);
+    const NAME = 'shared-test.mychart';
+    let file = new File([doc().serialize()], NAME, { lastModified: 1000 });
+    doc().handle = { name: NAME, getFile: async () => file };
+    let W = await openSheet(); let X = W.__mychartmasterSheet;
+    const put = async (r, c, text) => { X.select(r, c); X.beginEdit('enter', ''); X.editText(text); X.commitEdit(); await sleep(80); };
+    await until(() => X.S.sheets?.names?.length === 2 && X.S.shareFile === NAME, 4000).catch(() => null);
+    const keyed = X.S.shareFile;
+    await X.run('shareWorkbook');
+    await until(() => doc().book?.shared?.on === true, 3000).catch(() => null);
+    await sleep(600);
+    // Someone else saves the file: a cell on the first sheet, a row on the second, a third sheet.
+    const theirs = JSON.parse(doc().serialize());
+    theirs.sheets[0].data.rows[2][1] = 999;
+    theirs.sheets[1].data.rows.push(['x', 42]);
+    theirs.sheets.push({ name: 'Theirs', chart: theirs.sheets[1].chart, data: { ...theirs.sheets[1].data, rows: [['new', 1]] } });
+    file = new File([JSON.stringify(theirs)], NAME, { lastModified: 2000 });
+    await until(() => doc().pages.some((p) => p.name === 'Theirs'), 8000).catch(() => null);
+    const pages = doc().allPages();
+    const fromFile = { names: pages.map((p) => p.name), first: pages[0].table.rows[2]?.[1], two: pages[1].table.rows[0]?.[1], added: pages[2]?.table.rows[0]?.[0], last: X.S.shareLast };
+    // Another window of this browser sharing the same file.
+    const bc = new W.BroadcastChannel('mychartmaster-share-' + NAME);
+    const got = [];
+    bc.onmessage = (e) => got.push(e.data);
+    await until(() => (X.S.sheets?.active ?? 0) === 0 && X.S.cells[3]?.[1] === 999, 3000).catch(() => null);
+    const cells = X.S.cells.map((row) => [...(row ?? [])]);
+    cells[4][1] = 777;
+    bc.postMessage({ tab: 'other', pages: [{ name: first, cells, sheet: X.S.sheet }] });
+    await until(() => X.S.cells[4]?.[1] === 777, 4000).catch(() => null);
+    const fromTab = { mine: X.S.cells[4]?.[1], main: doc().table.rows[3]?.[1] };
+    await put(6, 5, '55');
+    await until(() => got.some((m) => m.tab !== 'other' && String(m.pages?.[0]?.cells?.[6]?.[5]) === '55'), 4000).catch(() => null);
+    const sent = got.some((m) => m.tab !== 'other' && String(m.pages?.[0]?.cells?.[6]?.[5]) === '55');
+    bc.close();
+    await X.run('shareWorkbook');
+    await until(() => doc().book?.shared?.on !== true, 3000).catch(() => null);
+    const off = doc().book?.shared?.on !== true;
+    doc().handle = null;
+    await closeSheet();
+    return { keyed, fromFile, fromTab, sent, off };`);
+  assert(r.keyed === 'shared-test.mychart', `share key ${r.keyed}`);
+  assert(r.fromFile.names.join() === r.fromFile.names[0] + ',Two,Theirs', `sheets ${JSON.stringify(r.fromFile)}`);
+  assert(r.fromFile.first === 999 && r.fromFile.two === 42 && r.fromFile.added === 'new', `merged ${JSON.stringify(r.fromFile)}`);
+  assert(r.fromTab.mine === 777 && r.fromTab.main === 777, `from the other window ${JSON.stringify(r.fromTab)}`);
+  assert(r.sent, 'an edit here did not reach the other window');
+  assert(r.off, 'sharing did not stop');
+});
+
+test('sheet.offlineAnswers', 'Without a connection the internet tools use the answer kept from the last time (formulas and web queries) and say so', async () => {
+  await closeAll();
+  await openSample('monthly-sales');
+  const r = await sheetRun(`let W = await openSheet(); let X = W.__mychartmasterSheet; let D = W.document;
+    const put = async (r, c, text) => { X.select(r, c); X.beginEdit('enter', ''); X.editText(text); X.commitEdit(); await sleep(80); };
+    let online = true;
+    const http = async (url) => { if (!online) throw new Error('offline: ' + url); if (url.includes('example.com/kept.txt')) return 'kept answer'; throw new Error('unknown ' + url); };
+    W.__MYCHARTMASTER_HTTP__ = http; window.__MYCHARTMASTER_HTTP__ = http;
+    await put(1, 9, '=WEBSERVICE("https://example.com/kept.txt")');
+    await until(() => X.S.cells[1]?.[9] === 'kept answer', 5000).catch(() => null);
+    const first = X.S.cells[1]?.[9];
+    await sleep(300);
+    online = false;
+    const before = X.S.offlineAnswers ?? 0;
+    await X.run('refreshAll');
+    await until(() => (X.S.offlineAnswers ?? 0) > before && X.S.cells[1]?.[9] === 'kept answer', 5000).catch(() => null);
+    const offline = { value: X.S.cells[1]?.[9], told: (X.S.offlineAnswers ?? 0) > before, toast: [...D.querySelectorAll('.sx-toast-item')].map((x) => x.textContent).join('|') };
+    // An address never fetched still has no answer.
+    await put(2, 9, '=WEBSERVICE("https://example.com/never.txt")');
+    await until(() => typeof X.S.cells[2]?.[9] === 'object' && X.S.cells[2]?.[9] !== null, 4000).catch(() => null);
+    const never = String(X.S.cells[2]?.[9]?.code ?? X.S.cells[2]?.[9]);
+    await put(1, 9, ''); await put(2, 9, '');
+    delete W.__MYCHARTMASTER_HTTP__; delete window.__MYCHARTMASTER_HTTP__;
+    await closeSheet();
+    return { first, offline, never };`);
+  assert(r.first === 'kept answer', `online ${r.first}`);
+  assert(r.offline.value === 'kept answer' && r.offline.told, `offline ${JSON.stringify(r.offline)}`);
+  assert(/kept|받아 둔/.test(r.offline.toast), `no notice ${r.offline.toast}`);
+  assert(/CONNECT|VALUE|N\/A/.test(r.never), `never fetched ${r.never}`);
+});
+
+test('sheet.map3dTour', '3D Maps: a flat map, stacked and clustered columns, a heat map, a time slider, scenes kept in the workbook, a tour and its video', async () => {
+  await closeAll();
+  const r = await sheetRun(`const NL = String.fromCharCode(10);
+    const csv = ['Country,Kind,Year,Sales', 'France,A,2020,4', 'France,B,2020,6', 'Japan,A,2021,5', 'Japan,B,2021,5', 'Brazil,A,2022,2'].join(NL);
+    await A.actions.openBytes('geo.csv', new TextEncoder().encode(csv));
+    await until(() => doc()?.table.rows.length === 5, 8000);
+    let W = await openSheet(); let X = W.__mychartmasterSheet; let D = W.document;
+    const setv = (sel, v) => { const e = D.querySelector('.sx-modal:not([hidden]) ' + sel); e.value = v; e.dispatchEvent(new W.Event('input', { bubbles: true })); e.dispatchEvent(new W.Event('change', { bubbles: true })); return e; };
+    const act = (a) => D.querySelector('.sx-modal:not([hidden]) [data-mp3-act="' + a + '"]').click();
+    await until(() => X.S.cells.length >= 6, 4000);
+    X.select(1, 0);
+    X.S.map3d = null;
+    await X.run('map3d');
+    await until(() => X.S.map3d, 4000);
+    const start = { ...X.S.map3d };
+    setv('[data-mp3="category"]', '1'); setv('[data-mp3="time"]', '2'); setv('[data-mp3="value"]', '3');
+    setv('[data-mp3="projection"]', 'flat');
+    const flat = { flat: X.S.map3d.flat, marks: X.S.map3d.marks, steps: X.S.map3d.steps };
+    setv('[data-mp3="layer"]', 'stacked'); const stacked = X.S.map3d.columns;
+    setv('[data-mp3="layer"]', 'clustered'); const clustered = X.S.map3d.columns;
+    setv('[data-mp3="layer"]', 'heat'); const heat = X.S.map3d.heat;
+    setv('[data-mp3="step"]', '1'); const one = X.S.map3d.shown; const label = D.querySelector('[data-mp3="stepLabel"]').textContent;
+    D.querySelector('[data-mp3="cumulative"]').click(); const upTo = X.S.map3d.shown;
+    setv('[data-mp3="step"]', '-1'); const all = X.S.map3d.shown;
+    // Two scenes: the heat map on the flat map, then stacked columns on the globe, nearer.
+    act('addScene');
+    setv('[data-mp3="layer"]', 'stacked'); setv('[data-mp3="projection"]', 'globe'); act('zoomIn');
+    act('addScene');
+    await until(() => (doc().book?.map3d?.scenes?.length ?? 0) === 2, 3000).catch(() => null);
+    const kept = (doc().book?.map3d?.scenes ?? []).map((x) => x.settings.layer + '/' + x.settings.projection);
+    const listed = D.querySelectorAll('[data-mp3-scene]').length;
+    // The tour plays both scenes.
+    act('playScenes');
+    await until(() => X.S.map3d.playingScene === 1, 8000).catch(() => null);
+    const reached = X.S.map3d.playingScene === 1;
+    await until(() => X.S.map3d.playingScene == null, 10000).catch(() => null);
+    const ended = { layer: X.S.map3d.view.layer, flat: X.S.map3d.flat };
+    // The tour as a video file.
+    let video = null;
+    W.__MYCHARTMASTER_SAVE_VIDEO__ = (blob) => { video = { size: blob.size, type: blob.type }; };
+    act('video');
+    await until(() => video, 20000).catch(() => null);
+    W.__MYCHARTMASTER_SAVE_VIDEO__ = null;
+    D.querySelector('.sx-modal:not([hidden]) [data-dialog="cancel"]').click(); await sleep(80);
+    // Opened again: the first scene comes back.
+    X.S.map3d = null; X.select(1, 0); await X.run('map3d'); await until(() => X.S.map3d, 4000);
+    const again = { scenes: X.S.map3d.scenes, layer: X.S.map3d.view.layer, flat: X.S.map3d.flat };
+    D.querySelector('.sx-modal:not([hidden]) [data-dialog="cancel"]').click(); await sleep(60);
+    await closeSheet();
+    return { start, flat, stacked, clustered, heat, one, label, upTo, all, kept, listed, reached, ended, video, again };`);
+  assert(r.start.points === 5 && r.start.flat === false, `start ${JSON.stringify(r.start)}`);
+  assert(r.flat.flat === true && r.flat.marks === 5 && r.flat.steps === 3, `flat ${JSON.stringify(r.flat)}`);
+  assert(r.stacked === 5 && r.clustered === 5, `columns ${r.stacked} / ${r.clustered}`);
+  assert(r.heat > 100, `heat map ${r.heat}`);
+  assert(r.one === 2 && r.label === '2021' && r.upTo === 4 && r.all === 5, `time ${r.one} ${r.label} ${r.upTo} ${r.all}`);
+  assert(r.kept.join() === 'heat/flat,stacked/globe' && r.listed === 2, `scenes ${r.kept.join()} (${r.listed})`);
+  assert(r.reached && r.ended.layer === 'stacked' && r.ended.flat === false, `tour ${JSON.stringify(r.ended)}`);
+  assert(r.video && r.video.size > 1000 && /webm/.test(r.video.type), `video ${JSON.stringify(r.video)}`);
+  assert(r.again.scenes === 2 && r.again.layer === 'heat' && r.again.flat === true, `reopened ${JSON.stringify(r.again)}`);
 });
 
 test('sheet.noLimit', 'No limit on rows: a 150 001-row file is read whole, and the editor reaches and filters every row', async () => {
@@ -2576,7 +2805,17 @@ test('workbook.layout', 'The main window is the data editor: only the sheet with
       // Function library: categories and search; a click starts the formula.
       const cats = D.querySelector('[data-pfn-cat]'); cats.value = 'financial'; cats.dispatchEvent(new W.Event('change', { bubbles: true }));
       await until(() => D.querySelector('[data-pfn="PMT"]')); out.category = !D.querySelector('[data-pfn="SUM"]');
-      const query = D.querySelector('[data-pfn-query]'); query.value = 'npv'; query.dispatchEvent(new W.Event('input', { bubbles: true }));
+      // Every function is one line: its name and description side by side (cut with … when narrow).
+      cats.value = 'all'; cats.dispatchEvent(new W.Event('change', { bubbles: true })); await until(() => D.querySelector('[data-pfn="SUM"]'));
+      const items = [...D.querySelectorAll('.sx-pfn [data-pfn]')].slice(0, 40);
+      out.fnOneLine = items.length > 20 && items.every((b) => { const name = b.querySelector('b').getBoundingClientRect(); const desc = b.querySelector('small').getBoundingClientRect(); return b.getBoundingClientRect().height <= 30 && Math.abs(name.top + name.height / 2 - (desc.top + desc.height / 2)) <= 3 && desc.left >= name.right - 1 && b.scrollWidth <= b.clientWidth + 1; }) || items.slice(0, 3).map((b) => Math.round(b.getBoundingClientRect().height)).join();
+      // Candidates after each typed letter, best first; the search box stays the same box (typing, IME) and keeps focus.
+      const query = D.querySelector('[data-pfn-query]'); query.focus();
+      const steps = [];
+      for (const typed of ['x', 'xl', 'xlo']) { query.value = typed; query.dispatchEvent(new W.Event('input', { bubbles: true })); await sleep(20); steps.push([...D.querySelectorAll('.sx-pfn [data-pfn]')].map((e) => e.dataset.pfn)); }
+      out.fnLive = steps[0].length > steps[2].length && steps[0][0].startsWith('X') && steps[1].every((n, k) => k === 0 || !n.startsWith('XL') || steps[1][k - 1].startsWith('XL')) && steps[2][0] === 'XLOOKUP' && D.querySelector('[data-pfn-query]') === query && D.activeElement === query || JSON.stringify(steps.map((s) => s.slice(0, 3)));
+      cats.value = 'financial'; cats.dispatchEvent(new W.Event('change', { bubbles: true }));
+      query.value = 'npv'; query.dispatchEvent(new W.Event('input', { bubbles: true }));
       await until(() => [...D.querySelectorAll('[data-pfn]')].map((e) => e.dataset.pfn).sort().join() === 'NPV,XNPV'); X.select(20, 1); D.querySelector('[data-pfn="NPV"]').click(); await sleep(60);
       out.fnInsert = X.S.editing?.text === '=NPV('; X.cancelEdit();
       // Right panel: the cell's address follows the selection; its controls format the cell.
