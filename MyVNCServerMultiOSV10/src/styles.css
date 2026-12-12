@@ -521,6 +521,11 @@ html.popup-kind-menu.popup-showing #app { background: transparent; }
 /* Label | control rows share one label column per popup (--label-col, measured in popup.js), so every control starts on the same line. */
 .row:has(> .row-label):not(.col-row):not(.recent-row) { display: grid; grid-template-columns: var(--label-col, 200px) minmax(0, 1fr); }
 .row-label .icon { color: var(--muted); width: 16px; height: 16px; }
+/* The preferences: one label column as wide as the tab's longest label (at least --label-col), so no
+   label is cut and every control starts at the same place. */
+.prefs-grid:has(> .row) { display: grid; grid-template-columns: minmax(var(--label-col, 200px), max-content) minmax(0, 1fr); column-gap: 10px; align-content: start; }
+.prefs-grid > * { grid-column: 1 / -1; }
+.pref-body.prefs-grid > .row:has(> .row-label):not(.col-row):not(.recent-row) { grid-template-columns: subgrid; }
 .row-control { display: inline-flex; align-items: center; gap: 8px; flex: 1; min-width: 0; justify-content: flex-start; }
 /* A button beside a segmented choice in one row takes the choice's height (Baselines › Scope). */
 .row-control > .segmented ~ .button { align-self: stretch; height: auto; min-height: 0; padding-top: 0; padding-bottom: 0; }

@@ -116,7 +116,7 @@ export function preferencesView(ctx, tab = 'general') {
     tabs,
     bodyOf,
     get tab() { return current; },
-    body: `<div class="tabs" role="tablist">${tabs.map((id) => `<button class="tab ${id === current ? 'active' : ''}" data-tab="${id}" role="tab">${icon({ general: 'gear', appearance: 'palette', start: 'home', effects: 'sparkles' }[id])}<span>${h(t(`pref.tab.${id}`))}</span></button>`).join('')}</div><div class="pref-body"></div>`,
+    body: `<div class="tabs" role="tablist">${tabs.map((id) => `<button class="tab ${id === current ? 'active' : ''}" data-tab="${id}" role="tab">${icon({ general: 'gear', appearance: 'palette', start: 'home', effects: 'sparkles' }[id])}<span>${h(t(`pref.tab.${id}`))}</span></button>`).join('')}</div><div class="pref-body prefs-grid"></div>`,
     foot: `<button class="button" data-reset>${icon('refresh')}<span>${h(t('pref.reset'))}</span></button><span class="grow"></span><button class="button primary" data-action="close">${icon('check')}<span>${h(t('action.close'))}</span></button>`,
     bind(el) {
       const body = el.querySelector('.pref-body');
