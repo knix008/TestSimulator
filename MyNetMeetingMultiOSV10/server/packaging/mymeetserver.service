@@ -1,0 +1,11 @@
+[Unit]
+Description=MyNetMeetingServer
+After=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/mymeetserver --quiet
+Restart=on-failure
+User=mymeet
+
+[Install]
+WantedBy=multi-user.target

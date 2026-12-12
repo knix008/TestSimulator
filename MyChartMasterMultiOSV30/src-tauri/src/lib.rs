@@ -320,6 +320,37 @@ async fn clipboard_read() -> Result<String, String> {
     .await
 }
 
+/// A web page or API answer as text, for the sheet's web data (linked data types,
+/// WEBSERVICE, STOCKHISTORY, queries from the web). Only http and https.
+#[tauri::command]
+async fn http_get(url: String) -> Result<String, String> {
+    if !(url.starts_with("https://") || url.starts_with("http://")) {
+        return Err(tr!("http 또는 https 주소만 열 수 있습니다", "Only http and https addresses can be opened"));
+    }
+    blocking(move || {
+        let agent = ureq::AgentBuilder::new().timeout(std::time::Duration::from_secs(20)).build();
+        let response = agent
+            .get(&url)
+            .set("User-Agent", "Mozilla/5.0 (compatible; chart-maker)")
+            .call()
+            .map_err(|error| tr!("웹 요청 실패: {error}", "The web request failed: {error}"))?;
+        let mut text = String::new();
+        std::io::Read::read_to_string(&mut std::io::Read::take(response.into_reader(), 32 * 1024 * 1024), &mut text)
+            .map_err(|error| tr!("웹 응답을 읽을 수 없습니다: {error}", "Could not read the web answer: {error}"))?;
+        Ok(text)
+    })
+    .await
+}
+
+/// When a file last changed (milliseconds since 1970) and its size, or null when it
+/// is missing: a shared workbook checks it to merge what others saved.
+#[tauri::command]
+fn file_stamp(path: PathBuf) -> Option<(u64, u64)> {
+    let meta = std::fs::metadata(&path).ok()?;
+    let at = meta.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?.as_millis() as u64;
+    Some((at, meta.len()))
+}
+
 /// A document installed with the program (user's guide, tutorial): its path in
 /// the resource folder, or in the source tree when running from it (dev).
 fn document_path(app: &AppHandle, name: &str) -> Option<PathBuf> {
@@ -854,6 +885,8 @@ pub fn run() {
             write_binary_file,
             encode_avif,
             paths_exist,
+            http_get,
+            file_stamp,
             import_background,
             remove_background,
             allow_background,

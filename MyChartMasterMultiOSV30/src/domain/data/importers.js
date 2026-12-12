@@ -1,5 +1,5 @@
 // Reading data files into a table (table.js): CSV / TSV / text (delimiter found by itself), JSON (records, arrays,
-// column objects, Chart.js-style datasets), Excel .xlsx, OpenDocument .ods, XML records, HTML tables, Markdown
+// column objects, Chart.js-style datasets), .xlsx workbooks, OpenDocument .ods, XML records, HTML tables, Markdown
 // tables, and MyChartMaster's own .mychart (which also carries the chart). Pure (no DOM), async because ZIP
 // entries are inflated by DecompressionStream.
 import { moveFormula, shiftFormula } from './formula.js';
@@ -7,7 +7,8 @@ import { BUILTIN_FORMATS } from './numfmt.js';
 import { columnLetter, createTable, fromMatrix, inferTypes, coerceNumbers, maxOf, minOf, uniqueNames } from './table.js';
 import { isZip, readZip, zipText } from './zip.js';
 import { isCompoundFile, readXls } from './xls.js';
-import { attr, childrenNamed, findAll, findFirst, localName, parseXml, textOf } from './xml.js';
+import { attr, childrenNamed, decodeEntities, findAll, findFirst, localName, parseXml, textOf } from './xml.js';
+import { groupsFromLevels, readComments, readDrawing, readPageSetup, readPrintNames, readSparklines, readTabColor } from './xlsx-more.js';
 
 /** Data formats this program reads: id → [extensions, label]. */
 export const IMPORT_FORMATS = {
@@ -16,8 +17,8 @@ export const IMPORT_FORMATS = {
   tsv: [['tsv', 'tab'], 'TSV'],
   text: [['txt', 'dat', 'prn'], 'Text'],
   json: [['json', 'geojson'], 'JSON'],
-  xlsx: [['xlsx', 'xlsm'], 'Excel'],
-  xls: [['xls'], 'Excel 97-2003'],
+  xlsx: [['xlsx', 'xlsm'], 'Workbook'],
+  xls: [['xls'], '.xls (97-2003)'],
   ods: [['ods'], 'OpenDocument'],
   xml: [['xml'], 'XML'],
   html: [['html', 'htm'], 'HTML'],
@@ -45,7 +46,7 @@ export function detectFormat(name, bytes) {
 }
 
 /**
- * Text from bytes: a BOM decides (UTF-8, UTF-16 LE/BE); 'auto' tries UTF-8 and falls back to EUC-KR (Korean Excel
+ * Text from bytes: a BOM decides (UTF-8, UTF-16 LE/BE); 'auto' tries UTF-8 and falls back to EUC-KR (Korea spreadsheet
  * CSV) and then Windows-1252 when the bytes are not valid UTF-8.
  */
 export function decodeText(bytes, encoding = 'auto') {
@@ -126,7 +127,7 @@ export function splitDelimited(text, delimiter = ',') {
 
 export function parseDelimited(text, options = {}) {
   const body = String(text).replace(/^﻿/, '');
-  // "sep=;" on the first line (Excel's hint).
+  // "sep=;" on the first line (the spreadsheet's hint).
   const hint = /^sep=(.)\r?\n/i.exec(body);
   const delimiter = hint ? hint[1] : options.delimiter && options.delimiter !== 'auto' ? options.delimiter : guessDelimiter(body);
   const rows = splitDelimited(hint ? body.slice(hint[0].length) : body, delimiter);
@@ -188,7 +189,7 @@ const finishTable = (table, options) => coerceNumbers(inferTypes(table, options)
 
 // ───────────────────────── spreadsheets
 
-/** Excel (.xlsx): every sheet's cells; strings from the shared table, dates left as numbers unless a date style. */
+/** Workbooks (.xlsx): every sheet's cells; strings from the shared table, dates left as numbers unless a date style. */
 export async function parseXlsx(bytes, { sheet = 0, ...options } = {}) {
   const files = await readZip(bytes);
   const workbook = parseXml(zipText(files, 'xl/workbook.xml') ?? '');
@@ -196,7 +197,7 @@ export async function parseXlsx(bytes, { sheet = 0, ...options } = {}) {
   const targets = Object.fromEntries(findAll(rels, 'Relationship').map((r) => [attr(r, 'Id'), attr(r, 'Target')]));
   const sheets = findAll(workbook, 'sheet').map((s) => {
     const target = targets[attr(s, 'id')] ?? '';
-    return { name: attr(s, 'name') ?? 'Sheet', path: target.startsWith('/') ? target.slice(1) : `xl/${target.replace(/^\.\//, '')}` };
+    return { name: attr(s, 'name') ?? 'Sheet', hidden: ['hidden', 'veryHidden'].includes(attr(s, 'state')), path: target.startsWith('/') ? target.slice(1) : `xl/${target.replace(/^\.\//, '')}` };
   });
   if (!sheets.length) throw new Error('import.noSheets');
   const shared = findAll(parseXml(zipText(files, 'xl/sharedStrings.xml') ?? ''), 'si').map((si) => findAll(si, 't').map(textOf).join('') || textOf(si));
@@ -252,6 +253,9 @@ export async function parseXlsx(bytes, { sheet = 0, ...options } = {}) {
   // The formulas at their place in the data window's sheet (row 0: the column names).
   let extras = null;
   const sheetParts = xlsxSheetParts(xml, stylesXml, files, sheets[index].path, findAll(workbook, 'definedName'), index);
+  // Formulas › Calculation options: manual in the file → manual on the sheet.
+  sheetParts.sheetName = sheets[index].name;
+  if (attr(findFirst(workbook, 'calcPr'), 'calcMode') === 'manual') { sheetParts.calc = { manual: true }; sheetParts.any = true; }
   if (formulaAt.size || formatAt.size || sheetParts.any) {
     const top = matrix.length - dense.length;
     const dc = Number.isFinite(left) ? left : 0;
@@ -287,7 +291,21 @@ export async function parseXlsx(bytes, { sheet = 0, ...options } = {}) {
     const extra = placeSheetParts(sheetParts, dr, -dc, cols);
     if (Object.keys(formulas).length || Object.keys(formats).length || Object.keys(extra).length) extras = { formulas, formats, widths: {}, ...extra };
   }
-  return { table, sheets: sheets.map((s) => s.name), sheet: index, extras };
+  const sheetMeta = sheets.map((s, i) => ({ hidden: s.hidden, color: i === index ? readTabColor(xml) : readTabColor(parseXml(zipText(files, s.path) ?? '')) }));
+  return { table, sheets: sheets.map((s) => s.name), sheetMeta, sheet: index, extras, book: readBookPart(files) };
+}
+
+/** The workbook's own parts this program wrote into the file (macros, queries, data model …), or null. */
+function readBookPart(files) {
+  const xml = zipText(files, 'customXml/mychartmaster.xml');
+  const m = xml ? /<workbookParts\b[^>]*>([\s\S]*)<\/workbookParts>/.exec(xml) : null;
+  if (!m) return null;
+  try {
+    const book = JSON.parse(decodeEntities(m[1]));
+    return book && typeof book === 'object' && !Array.isArray(book) ? book : null;
+  } catch {
+    return null;
+  }
 }
 
 /** "A1:B3" → a box (zero-based), or null. */
@@ -366,9 +384,18 @@ function xlsxSheetParts(xml, styles, files, sheetPath, definedNames, sheetIndex)
     if (box) out.names.push({ name, box });
     else if (bang < 0 && body) out.names.push({ name, value: body });
   }
+  // Outline levels, sparklines, pictures and shapes, print area and titles.
+  const levels = (nodes, key) => new Map(nodes.flatMap((n) => { const lv = Number(attr(n, 'outlineLevel')) || 0; if (!lv) return []; if (key === 'r') return [[Number(attr(n, 'r')) - 1, lv]]; const out = []; for (let c = Number(attr(n, 'min')); c <= Math.min(Number(attr(n, 'max')), Number(attr(n, 'min')) + 512); c++) out.push([c - 1, lv]); return out; }));
+  out.outline = { rows: groupsFromLevels(levels(findAll(xml, 'row'), 'r')), cols: groupsFromLevels(levels(findAll(xml, 'col'), 'c')) };
+  out.sparks = readSparklines(xml);
+  out.objects = readDrawing(files, sheetPath, zipText);
+  Object.assign(out, readPrintNames(definedNames, sheetIndex));
+  // Page setup and manual breaks; notes and comment threads.
+  Object.assign(out, readPageSetup(xml));
+  Object.assign(out, readComments(files, sheetPath, zipText));
   out.styles = xlsxCellStyles(xml, styles);
-  out.any = Boolean(out.merges.length || out.hiddenRows.length || out.hiddenCols.length || out.heights.size || (out.freeze && !(out.freeze.rows === 1 && !out.freeze.cols))
-    || out.protect || out.valid.length || out.links.length || out.names.length || out.styles.size);
+  out.any = Boolean(out.outline.rows.length || out.outline.cols.length || out.sparks.length || out.objects.length || out.printArea || out.printTitles ||out.merges.length || out.hiddenRows.length || out.hiddenCols.length || out.heights.size || (out.freeze && !(out.freeze.rows === 1 && !out.freeze.cols))
+    || out.protect || out.valid.length || out.links.length || out.names.length || out.styles.size || out.pageSetup || out.pageBreaks || Object.keys(out.notes).length || Object.keys(out.threads).length);
   return out;
 }
 
@@ -399,6 +426,41 @@ function placeSheetParts(parts, dr, dc, cols) {
   const ref = (b) => (b.r0 === b.r1 && b.c0 === b.c1 ? `${columnLetter(b.c0)}${b.r0 + 1}` : `${columnLetter(b.c0)}${b.r0 + 1}:${columnLetter(b.c1)}${b.r1 + 1}`);
   const names = Object.fromEntries(parts.names.map((n) => (n.value != null ? [n.name, n.value] : fits(move(n.box)) ? [n.name, ref(move(n.box))] : null)).filter(Boolean));
   if (Object.keys(names).length) out.names = names;
+  const span = ([a, b], d) => (b + d >= 0 ? [Math.max(0, a + d), b + d] : null);
+  const rowsG = (parts.outline?.rows ?? []).map((g) => span(g, dr)).filter(Boolean);
+  const colsG = (parts.outline?.cols ?? []).map((g) => span(g, dc)).filter((g) => g && g[0] < cols);
+  if (rowsG.length || colsG.length) out.outline = { ...(rowsG.length ? { rows: rowsG } : {}), ...(colsG.length ? { cols: colsG } : {}) };
+  if (parts.calc) out.calc = { ...parts.calc };
+  // Sparklines: their source moved like the cells when it is on this sheet (no sheet name, or this one's).
+  const sparks = {};
+  for (const sp of parts.sparks ?? []) {
+    const r = sp.r + dr;
+    const c = sp.c + dc;
+    if (r < 0 || c < 0) continue;
+    const bang = sp.src.lastIndexOf('!');
+    const b = /^\$?[A-Z]{1,3}\$?\d+(:\$?[A-Z]{1,3}\$?\d+)?$/i.test(sp.src.slice(bang + 1)) ? refBox(sp.src.slice(bang + 1).replace(/\$/g, '')) : null;
+    const own = bang < 0 || sp.src.slice(0, bang).replace(/^'|'$/g, '') === parts.sheetName;
+    sparks[`${r},${c}`] = { src: b && own ? ref(move(b)) : sp.src, type: sp.type, ...(sp.color ? { color: sp.color } : {}) };
+  }
+  if (Object.keys(sparks).length) out.sparks = sparks;
+  const objects = (parts.objects ?? []).map((o, k) => ({ id: `x${k + 1}`, ...o, r: Math.max(0, o.r + dr), c: Math.max(0, o.c + dc) }));
+  if (objects.length) out.objects = objects;
+  if (parts.printArea) { const b = move(parts.printArea); if (b.r1 >= 0 && b.c1 >= 0) out.printArea = { r0: Math.max(0, b.r0), c0: Math.max(0, b.c0), r1: b.r1, c1: b.c1 }; }
+  if (parts.pageSetup) out.pageSetup = { ...parts.pageSetup };
+  if (parts.pageBreaks) {
+    const rows = parts.pageBreaks.rows.map((r) => r + dr).filter((r) => r > 0);
+    const cl = parts.pageBreaks.cols.map((c) => c + dc).filter((c) => c > 0 && c < cols);
+    if (rows.length || cl.length) out.pageBreaks = { rows, cols: cl };
+  }
+  const shiftKeys = (obj) => Object.fromEntries(Object.entries(obj ?? {}).map(([k, v]) => { const [r, c] = k.split(',').map(Number); return [r + dr, c + dc, v]; }).filter(([r, c]) => r >= 0 && c >= 0 && c < cols).map(([r, c, v]) => [`${r},${c}`, v]));
+  const notes = shiftKeys(parts.notes);
+  if (Object.keys(notes).length) out.notes = notes;
+  const threads = shiftKeys(parts.threads);
+  if (Object.keys(threads).length) out.threads = threads;
+  if (parts.printTitles) {
+    const t = { rows: parts.printTitles.rows ? span(parts.printTitles.rows, dr) : null, cols: parts.printTitles.cols ? span(parts.printTitles.cols, dc) : null };
+    if (t.rows || t.cols) out.printTitles = t;
+  }
   return out;
 }
 
@@ -512,7 +574,7 @@ function xlsxNumberFormats(styles) {
   return out;
 }
 
-/** An Excel serial date as "YYYY-MM-DD" (with the time when it has one). */
+/** A spreadsheet serial date as "YYYY-MM-DD" (with the time when it has one). */
 export function excelDate(serial) {
   const ms = Math.round((serial - 25569) * 86400000);
   const d = new Date(ms);
@@ -521,7 +583,7 @@ export function excelDate(serial) {
   return serial % 1 ? `${iso.slice(0, 10)} ${iso.slice(11, 16)}` : iso.slice(0, 10);
 }
 
-/** Excel 97-2003 (.xls): the chosen sheet's values (hidden sheets left out); leading empty rows and columns go. */
+/** .xls (97-2003) (.xls): the chosen sheet's values (hidden sheets left out); leading empty rows and columns go. */
 export function parseXls(bytes, { sheet = 0, ...options } = {}) {
   const book = readXls(bytes, { toDate: (n, date1904) => excelDate(date1904 ? n + 1462 : n) });
   const visible = book.sheets.filter((x) => !x.hidden);
@@ -707,7 +769,7 @@ export async function importSheets(bytes, name = '', options = {}, first = null)
   for (let i = 0; i < done.sheets.length; i++) {
     const r = i === (done.sheet ?? 0) ? done : await importData(bytes, name, { ...options, format: done.format, sheet: i });
     const empty = !r.table.rows.length && r.table.columns.every((c) => !String(c.name ?? '').trim() || /^[A-Z]{1,3}$/.test(c.name));
-    if (!empty) out.push({ name: done.sheets[i], table: r.table, extras: r.extras ?? null });
+    if (!empty) out.push({ name: done.sheets[i], table: r.table, extras: r.extras ?? null, color: done.sheetMeta?.[i]?.color ?? null, hidden: Boolean(done.sheetMeta?.[i]?.hidden) });
   }
   return out.length ? out : null;
 }

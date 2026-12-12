@@ -131,7 +131,7 @@ export class ChartView {
   }
 
   /**
-   * The data panel: the Excel-like sheet (sheet.js embedded in a frame — the same editor as the data window) or the
+   * The data panel: the spreadsheet sheet (sheet.js embedded in a frame — the same editor as the data window) or the
    * simple table; while the data is edited in its own window (sheet.js) the panel says so and offers to bring it back.
    */
   applyDetached() {

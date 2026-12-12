@@ -65,7 +65,7 @@ test('formulas: chains, cycles and whole-column ranges', () => {
   assert.equal(evaluate('=ROW()', { get: () => null, at: { r: 4, c: 0 } }), 5);
 });
 
-test('formulas: references move on copy, insert and delete like Excel', () => {
+test('formulas: references move on copy, insert and delete like spreadsheets', () => {
   assert.equal(shiftFormula('=SUM(B2:C2)+$A$1+A$1+$A1', 2, 1), '=SUM(C4:D4)+$A$1+B$1+$A3');
   assert.equal(shiftFormula('=A1', -1, 0), '=#REF!');
   assert.equal(shiftFormula('=LOG10(A1)', 1, 0), '=LOG10(A2)', 'function names are not references');
@@ -114,7 +114,7 @@ test('sheet: typing, rows and columns, clearing and the table it makes', () => {
   assert.equal(parseInput('true'), 'TRUE');
 });
 
-test('sheet: copy and paste keep formulas relative, text from Excel pastes as values', () => {
+test('sheet: copy and paste keep formulas relative, text from other spreadsheets pastes as values', () => {
   const start = setInput(grid(), null, 1, 3, '=B2+C2');
   const block = copyBlock(start.cells, start.sheet, { r0: 1, r1: 1, c0: 3, c1: 3 });
   const out = pasteBlock(start.cells, start.sheet, block, { r0: 2, c0: 3, r1: 3, c1: 3 });
@@ -167,7 +167,7 @@ test('xlsx keeps formulas, formats and widths; formulas come back at their place
   assert.deepEqual(out.extras.formulas, sheet.formulas);
   assert.equal(out.table.rows[1][3], 15);
   const files = await readZip(bytes);
-  assert.ok(zipText(files, 'xl/workbook.xml').includes('fullCalcOnLoad'), 'Excel calculates again on open');
+  assert.ok(zipText(files, 'xl/workbook.xml').includes('fullCalcOnLoad'), 'spreadsheet programs calculate again on open');
   const styles = zipText(files, 'xl/styles.xml');
   assert.ok(styles.includes('FFFFEE00') && styles.includes('<b/>') && styles.includes('#,##0'), 'formats');
   assert.ok(zipText(files, 'xl/worksheets/sheet1.xml').includes('<f>B2*C2</f>'), 'formula written');
@@ -188,7 +188,7 @@ test('ChartDoc keeps the sheet extras through undo, redo and .mychart', () => {
   assert.deepEqual(sheetCells(createTable(['A'], [[1]])), [['A'], [1]]);
 });
 
-test('Excel number format codes give what Excel shows', async () => {
+test('Spreadsheet number format codes give what spreadsheets show', async () => {
   const { formatCode, BUILTIN_FORMATS, FORMAT_PRESETS } = await import('../../src/domain/data/numfmt.js');
   const cases = [
     [1234.567, '0', '1235'], [1234.567, '0.00', '1234.57'], [1234.567, '#,##0', '1,235'], [1234.567, '#,##0.00', '1,234.57'],

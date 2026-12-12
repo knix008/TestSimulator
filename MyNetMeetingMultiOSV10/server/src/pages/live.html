@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" href="/pages/icon.svg" />
+    <title>{{TITLE}} — Live</title>
+    <style>
+      html, body { margin: 0; height: 100%; background: #0e1014; color: #e8eaf0; font: 14px "Segoe UI", "Malgun Gothic", system-ui, sans-serif; }
+      body { display: flex; flex-direction: column; }
+      header { display: flex; align-items: center; gap: 10px; padding: 10px 16px; border-bottom: 1px solid #262a33; }
+      header img { width: 22px; height: 22px; }
+      header b { font-size: 15px; }
+      .badge { padding: 2px 8px; border-radius: 6px; background: #e5484d; color: #fff; font-weight: 600; font-size: 12px; }
+      .badge.off { background: #3a3f4b; }
+      .grow { flex: 1; }
+      main { flex: 1; display: grid; place-items: center; min-height: 0; padding: 12px; }
+      video { width: 100%; height: 100%; max-height: calc(100vh - 110px); background: #000; border-radius: 10px; }
+      footer { padding: 8px 16px; color: #9aa1ad; font-size: 12px; border-top: 1px solid #262a33; }
+      #state { color: #9aa1ad; }
+    </style>
+  </head>
+  <body>
+    <header><img src="/pages/icon.svg" alt="" /><b id="title">{{TITLE}}</b><span id="badge" class="badge off">LIVE</span><span class="grow"></span><span id="state"></span></header>
+    <main><video id="video" controls autoplay playsinline muted></video></main>
+    <footer>{{SERVER}} · {{CODE}} · MyNetMeeting</footer>
+    <script type="module">
+      // The meeting as it goes out live: the WebM stream of /live/<code>/stream through Media Source
+      // Extensions, kept close to the live edge; when the stream ends the page waits for the next one.
+      const ko = navigator.language.startsWith('ko');
+      const T = ko
+        ? { waiting: '라이브 방송을 기다리는 중…', live: '라이브', ended: '라이브 방송이 끝났습니다.', unsupported: '이 브라우저는 라이브 재생을 지원하지 않습니다.', unmute: '소리를 들으려면 재생기의 음소거를 해제하십시오.' }
+        : { waiting: 'Waiting for the live stream…', live: 'Live', ended: 'The live stream has ended.', unsupported: 'This browser cannot play the live stream.', unmute: 'Unmute the player to hear the sound.' };
+      document.documentElement.lang = ko ? 'ko' : 'en';
+      const key = new URLSearchParams(location.search).get('k') ?? '';
+      const base = location.pathname.replace(/\/$/, '');
+      const video = document.querySelector('#video');
+      const state = document.querySelector('#state');
+      const badge = document.querySelector('#badge');
+      globalThis.__live = { appended: 0, playing: false, error: '' };
+      const say = (text) => { state.textContent = text; };
+      const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+      async function info() {
+        try {
+          const r = await fetch(`${base}/info?k=${encodeURIComponent(key)}`, { cache: 'no-store' });
+          return r.ok ? r.json() : null;
+        } catch { return null; }
+      }
+
+      async function play(mime) {
+        if (!globalThis.MediaSource || !MediaSource.isTypeSupported(mime)) { say(T.unsupported); __live.error = 'unsupported'; return; }
+        const ms = new MediaSource();
+        video.src = URL.createObjectURL(ms);
+        await new Promise((r) => ms.addEventListener('sourceopen', r, { once: true }));
+        const sb = ms.addSourceBuffer(mime);
+        sb.mode = 'sequence';
+        const queue = [];
+        const pump = () => {
+          if (sb.updating || !queue.length || ms.readyState !== 'open') return;
+          // The newest part only: what is far behind the live edge goes.
+          const b = sb.buffered;
+          if (b.length && b.end(b.length - 1) - b.start(0) > 40 && video.currentTime > b.start(0) + 20) { sb.remove(b.start(0), video.currentTime - 10); return; }
+          const parts = queue.splice(0);
+          const size = parts.reduce((n, p) => n + p.length, 0);
+          const all = new Uint8Array(size);
+          let at = 0;
+          for (const p of parts) { all.set(p, at); at += p.length; }
+          try { sb.appendBuffer(all); __live.appended += size; } catch (e) { __live.error = String(e); }
+        };
+        sb.addEventListener('updateend', () => {
+          pump();
+          const b = sb.buffered;
+          if (b.length) {
+            const end = b.end(b.length - 1);
+            if (video.currentTime < b.start(0) || end - video.currentTime > 3) video.currentTime = Math.max(b.start(0), end - 0.8);
+            if (video.paused) video.play().then(() => { __live.playing = true; }).catch(() => {});
+          }
+        });
+        const r = await fetch(`${base}/stream?k=${encodeURIComponent(key)}`, { cache: 'no-store' });
+        if (!r.ok || !r.body) return;
+        badge.classList.remove('off');
+        say(video.muted ? T.unmute : T.live);
+        const reader = r.body.getReader();
+        for (;;) {
+          const { value, done } = await reader.read().catch(() => ({ done: true }));
+          if (done) break;
+          queue.push(value);
+          pump();
+        }
+        badge.classList.add('off');
+        say(T.ended);
+        try { if (ms.readyState === 'open') ms.endOfStream(); } catch { /* closed */ }
+      }
+
+      for (;;) {
+        const i = await info();
+        if (i?.title) document.querySelector('#title').textContent = i.title;
+        if (i?.on && i.mime) await play(i.mime);
+        else say(T.waiting);
+        await sleep(4000);
+      }
+    </script>
+  </body>
+</html>

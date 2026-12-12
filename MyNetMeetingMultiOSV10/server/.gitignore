@@ -1,0 +1,14 @@
+/target
+/data
+/test-results
+*.zip
+/mymeetserver.exe
+/mymeetserver
+/MyNetMeetingServer_*
+*.dmg
+*.deb
+*.rpm
+*.AppImage
+/gui/dist
+/gui/buildinfo.js
+/gui/src-tauri/gen

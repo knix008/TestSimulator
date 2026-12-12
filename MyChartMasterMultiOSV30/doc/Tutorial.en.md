@@ -51,9 +51,9 @@ three minutes. Every feature is explained in detail in the [user's guide](UserGu
 5. Click the **Appliances** header and press **Sort descending** among the grid tools. Undo with Ctrl+Z.
 6. Type "1" in **Find rows**: only rows containing 1 stay in the grid (the chart stays as it is). Clear the box.
 
-## 5. Paste from Excel
+## 5. Paste from a spreadsheet
 
-1. Copy this table from Excel (or a text editor; tabs or commas):
+1. Copy this table from a spreadsheet program (or a text editor; tabs or commas):
 
    ```text
    Fruit,Sold
@@ -65,12 +65,12 @@ three minutes. Every feature is explained in detail in the [user's guide](UserGu
 2. Press **Paste as new chart** (Ctrl+Shift+V) on the toolbar. A new tab with a chart opens.
 3. One value column and a few rows: the program guessed a pie. Switch it to **Donut**.
 
-## 6. The data editor — edit in a window of its own, like Excel
+## 6. The data editor — edit in a window of its own, like spreadsheets
 
 ![The data editor window](images/en/26-sheet-window.png)
 
 1. Press the **detach** icon at the right of the data grid's title bar (or the same icon on the toolbar, Ctrl+Shift+D).
-   The table moves into an Excel-like **window of its own**, carrying on with the chart and cells you were on (a new
+   The table moves into an spreadsheet **window of its own**, carrying on with the chart and cells you were on (a new
    chart is made when none is open). The grid panel in the main window says the data is being edited elsewhere.
 2. Select B2 in the editor, type `180` and press Enter: the chart in the main window changes at once. Try Ctrl+Z.
 3. Type `Total` in E1 and `=SUM(B2:D2)` in E2. While you type, the cells the formula reads are outlined in colour;
@@ -78,10 +78,10 @@ three minutes. Every feature is explained in detail in the [user's guide](UserGu
 4. With E2 selected, drag the small square at the selection's corner (the fill handle) down to E13 (or select E2:E13
    and press Ctrl+D). The formula fills down with its references moved; the status bar shows average, count and sum.
 5. Select B2:E13 and press **Comma style**; select row 1 and press **Bold** and **Center**. Ctrl+1 (Custom format)
-   takes Excel format codes such as `#,##0;[Red]-#,##0`.
+   takes spreadsheet format codes such as `#,##0;[Red]-#,##0`.
 6. Select a cell in column E and **Sort descending**; turn on the **Filter** and choose values with ▼ in row 1.
-7. Copy a range with Ctrl+C and paste it elsewhere with Ctrl+V — Excel works both ways. Try Ctrl+H to replace.
-8. The **File** menu opens Excel and CSV files (as a new sheet tab) and saves them. × on a tab at the top closes that
+7. Copy a range with Ctrl+C and paste it elsewhere with Ctrl+V — copying to and from other spreadsheet programs works too. Try Ctrl+H to replace.
+8. The **File** menu opens xlsx and CSV files (as a new sheet tab) and saves them. × on a tab at the top closes that
    chart; with many tabs, **<** **>** at the right end move through them.
 9. **Print** (Ctrl+P) shows the cells on pages in the program's print window (gridlines and row and column headings).
 10. Select A1:C7 and press the blue **Make chart** button: a new chart tab is made from those cells.
@@ -152,7 +152,7 @@ Open these samples one after the other. The Data tab shows the columns each char
 
 1. Open the sample **Salaries by team**.
 2. **Data › Data statistics** (Ctrl+Shift+I) shows each column's mean, median and standard deviation.
-3. Press **Copy table** and paste it into Excel.
+3. Press **Copy table** and paste it into a spreadsheet program.
 
 ## 12. Save and export
 
@@ -163,8 +163,8 @@ Open these samples one after the other. The Data tab shows the columns each char
 3. Choose **PNG**, size **1920×1080**, scale **2×** and save (3840 × 2160 real pixels).
 4. Save an **SVG** too and zoom into it in a browser (it stays sharp).
 5. Save **HTML**, open it in a browser and point at the bars.
-6. Save **PDF** and **Word**: the chart and the data table are both inside.
-7. **File › Export data › Excel** saves the table as xlsx.
+6. Save **PDF** and **DOCX**: the chart and the data table are both inside.
+7. **File › Export data › Workbook (xlsx)** saves the table as xlsx.
 8. Copy the picture with Ctrl+Shift+C and paste it into a document or a chat.
 
 ## 13. Print

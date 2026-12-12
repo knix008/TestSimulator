@@ -1,0 +1,3 @@
+# `cargo xtask <command>`: the project's own tool (xtask/): icons, the web files, installers and the tests.
+[alias]
+xtask = "run --quiet -p xtask --"

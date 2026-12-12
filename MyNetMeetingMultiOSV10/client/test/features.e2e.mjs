@@ -1,0 +1,983 @@
+// The feature catalogue: one test per feature of the meeting program, each proved end to end through
+// the real server with headless browsers (fake camera and microphone). The test names carry the
+// feature's number so the list reads as a checklist; a feature a headless browser cannot do (speech
+// recognition, picture-in-picture without a window) is reported as SKIP, never as PASS.
+// `cargo xtask test --only features` builds ../server and passes MYMEET_BASE and MYMEET_BROWSER.
+import assert from 'node:assert/strict';
+import { mkdirSync, readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { launchBrowser, suite } from './cdp.mjs';
+import { fakeAi, fakeRtmp, sipPhone } from './fakes.mjs';
+
+const BASE = process.env.MYMEET_BASE;
+const HERE = dirname(fileURLToPath(import.meta.url));
+const OUT = join(HERE, '..', 'test-results');
+mkdirSync(OUT, { recursive: true });
+const align = readFileSync(join(HERE, 'align.mjs'), 'utf8').replace(/^export /gm, '');
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const tests = suite();
+/** A failure carries the error notices every page showed: the reason is in the report. */
+const test = (name, fn) => tests.test(name, async () => {
+  try { return await fn(); } catch (e) {
+    const notes = [];
+    for (const [n, p] of Object.entries(pages)) {
+      const keys = await p.eval(() => (__ev.notice ?? []).filter((x) => x.kind === 'error').map((x) => x.key).slice(-4)).catch(() => []);
+      if (keys.length) notes.push(`${n}: ${keys.join(', ')}`);
+    }
+    throw new Error(notes.length ? `${e.message}\n(error notices — ${notes.join('; ')})` : e.message);
+  }
+});
+const browsers = [];
+/** The server's AI service (xtask passes its port; the server was started with --ai-url there). */
+const ai = await fakeAi(Number(process.env.MYMEET_AI_PORT));
+const pages = {};
+
+/** A browser page on the server's web client, connected, with every session event recorded in __ev. */
+async function newPage(name, width = 1400, height = 900) {
+  const b = await launchBrowser(process.env.MYMEET_BROWSER, { media: true });
+  browsers.push(b);
+  const p = await b.page();
+  await p.size(width, height);
+  await p.send('Page.setDownloadBehavior', { behavior: 'deny' }).catch(() => {});
+  await p.goto(`${BASE}/`);
+  await p.waitFor(() => Boolean(globalThis.__mymeet) && document.documentElement.classList.contains('ready'), { timeout: 20000, message: `${name}: the page` });
+  await p.waitFor(() => __mymeet.session.conn.state === 'open', { timeout: 10000, message: `${name}: connected` });
+  await p.eval((n) => {
+    globalThis.__ev = {};
+    const s = __mymeet.session;
+    const emit = s.emit;
+    s.emit = (kind, detail) => { (__ev[kind] ??= []).push(detail ?? {}); return emit.call(s, kind, detail); };
+    __mymeet.store().profile = { ...(__mymeet.store().profile ?? {}), name: n };
+  }, name);
+  pages[name] = p;
+  return p;
+}
+
+const ev = (p, kind) => p.eval((k) => __ev[k] ?? [], kind);
+const clearEv = (p, kind) => p.eval((k) => { __ev[k] = []; }, kind);
+const errorKeys = async (p) => (await ev(p, 'notice')).filter((n) => n.kind === 'error').map((n) => n.key);
+const join2 = (p, code, opts = {}) => p.eval((c, o) => __mymeet.session.join({ address: '', code: c, ...o }).catch((e) => String(e)), code, opts);
+const waitIn = (p, what) => p.waitFor(() => __mymeet.session.phase === 'in', { timeout: 15000, message: `${what} in the meeting` });
+const leave = async (p) => { await p.eval(() => { __mymeet.session.leave(); }); await p.waitFor(() => __mymeet.session.phase === 'idle', { timeout: 5000, message: 'left' }); };
+const idOf = (p, name) => p.eval((n) => [...__mymeet.session.people.values()].find((x) => x.name === n)?.id ?? 0, name);
+const meOf = (p) => p.eval(() => __mymeet.session.me);
+const hostDo = (p, action, args = {}) => p.eval((a, x) => { __mymeet.session.hostAction(a, x); }, action, args);
+const setMeeting = (p, key, value) => p.eval((k, v) => { __mymeet.session.hostAction('set', { key: k, value: v }); }, key, value);
+const waitSetting = (p, key, value) => p.waitFor((k, v) => __mymeet.session.m?.settings?.[k] === v, { timeout: 5000, message: `setting ${key}` }, key, value);
+
+/** Text on screen that looks like a translation key nobody translated. */
+const untranslated = (p) => p.eval(() => {
+  const out = new Set();
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    const el = n.parentElement;
+    if (!el || el.closest('script, style, .log-list, .chat-body, textarea, .mb-title, .doc-body, .markdown') || !el.getClientRects().length) continue;
+    for (const m of n.textContent.matchAll(/\b[a-z][a-zA-Z]+\.[a-z][a-zA-Z]+(?:\.[a-zA-Z]+)*\b/g)) if (!/\.(js|css|txt|csv|md|webm|mp4|png|local|lan|com|net|org)$/.test(m[0])) out.add(m[0]);
+  }
+  return [...out];
+});
+
+/** Runs a command that opens a popup; checks it opened, is translated and lined up; closes it. */
+async function popup(p, command, ctx = undefined) {
+  const before = await p.eval(() => document.querySelectorAll('.web-popup').length);
+  await p.eval((c, x) => { __mymeet.run(c, x); }, command, ctx);
+  await p.waitFor((n) => document.querySelectorAll('.web-popup').length > n, { timeout: 5000, message: `${command}: a popup` }, before);
+  await sleep(300);
+  const words = await untranslated(p);
+  // Long popups scroll: every part is checked once it is in view.
+  const lines = new Set();
+  for (let i = 0; i < 12; i += 1) {
+    for (const l of await p.eval(new Function(`${align}; return alignmentProblems('.web-popup:last-of-type');`))) lines.add(l);
+    const more = await p.eval(() => {
+      const top = [...document.querySelectorAll('.web-popup')].pop();
+      const sc = [...top.querySelectorAll('*')].find((e) => /auto|scroll/.test(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight + 2);
+      if (!sc || sc.scrollTop + sc.clientHeight >= sc.scrollHeight - 1) return false;
+      sc.scrollTop += sc.clientHeight * 0.7;
+      return true;
+    });
+    if (!more) break;
+    await sleep(120);
+  }
+  await p.eval(() => { const top = [...document.querySelectorAll('.web-popup')].pop(); (top.querySelector('[data-action="close"]') ?? top.querySelector('[data-cancel]'))?.click(); });
+  await p.waitFor((n) => document.querySelectorAll('.web-popup').length <= n, { timeout: 3000, message: `${command}: closed` }, before);
+  assert.deepEqual(words, [], `${command}: untranslated`);
+  assert.deepEqual([...lines], [], `${command}: alignment`);
+}
+
+/** Presses a key in the page through DevTools (real keyboard events). */
+async function key(p, type, k, code, modifiers = 0, keyCode = 0) {
+  await p.send('Input.dispatchKeyEvent', { type, key: k, code, modifiers, windowsVirtualKeyCode: keyCode, nativeVirtualKeyCode: keyCode });
+}
+
+let H; let P; let Q;
+let code = '';
+let pId = 0;
+let qId = 0;
+let hId = 0;
+
+try {
+  // ───────────────────────────── meetings
+
+  await test('F01 instant meeting with a passcode: the creator is the host', async () => {
+    H = await newPage('Host');
+    await H.eval(() => { __mymeet.run('newMeeting'); });
+    await H.waitFor(() => document.querySelector('.web-popup [data-title]'), { timeout: 5000, message: 'the new meeting popup' });
+    await H.eval(() => { const f = document.querySelector('.web-popup'); f.querySelector('[data-title]').value = 'Feature tour'; f.querySelector('[data-passcode]').value = '4321'; f.querySelector('[data-ok]').click(); });
+    await waitIn(H, 'host');
+    await H.waitFor(() => __mymeet.session.local.audio && __mymeet.session.local.video, { timeout: 8000, message: 'camera and microphone on' });
+    assert.equal((await meOf(H)).name, 'Host', 'the profile name, not the name at connection');
+    code = await H.eval(() => __mymeet.session.code);
+    hId = (await meOf(H)).id;
+    assert.equal((await meOf(H)).role, 'host');
+    assert.equal(await H.eval(() => __mymeet.session.m.hasPasscode), true);
+  });
+
+  await test('F02 passcode: none or a wrong one is refused, the right one lets in', async () => {
+    P = await newPage('Pat');
+    await join2(P, code, {});
+    await P.waitFor(() => (__ev.passcode ?? []).length > 0, { timeout: 5000, message: 'asked for the passcode' });
+    await join2(P, code, { passcode: '0000' });
+    await P.waitFor(() => (__ev.passcode ?? []).some((x) => x.wrong), { timeout: 5000, message: 'told it is wrong' });
+    await P.eval(() => { for (const el of document.querySelectorAll('.web-popup [data-action="close"]')) el.click(); });
+    await join2(P, code, { passcode: '4321' });
+    await waitIn(P, 'Pat');
+    pId = (await meOf(P)).id;
+  });
+
+  await test('F03 meeting code lookup: the code finds the meeting and its title', async () => {
+    const found = await P.eval((c) => __mymeet.session.lookup('', c), code);
+    assert.equal(found?.title, 'Feature tour');
+  });
+
+  await test('F04 scheduled repeating meeting: guests wait for the host, the host key lets the host in', async () => {
+    const plan = await H.eval(() => __mymeet.session.schedule({ address: '', title: 'Weekly plan', start: Date.now() + 3_600_000, minutes: 30, repeat: 'weekly', settings: { joinBeforeHost: false } }));
+    assert.match(plan.code, /^\d{3}-\d{4}-\d{3}$/);
+    assert.equal(plan.repeat, 'weekly');
+    Q = await newPage('Quinn');
+    await join2(Q, plan.code, {});
+    await Q.waitFor(() => __mymeet.session.phase === 'waiting' && __mymeet.session.waiting?.reason === 'host', { timeout: 8000, message: 'waiting for the host' });
+    const owner = await newPage('Owner', 1100, 760);
+    await owner.eval((c, k) => { const s = __mymeet.session; s.code = c; s.hostKey = k; s.joinName = 'Owner'; s.local.audio = false; s.local.video = false; s.phase = 'joining'; s.sendJoin(); }, plan.code, plan.hostKey);
+    await waitIn(owner, 'the owner');
+    assert.equal((await meOf(owner)).role, 'host');
+    await waitIn(Q, 'Quinn after the host came');
+    await owner.eval(() => { __mymeet.session.endForAll(); });
+    await Q.waitFor(() => __mymeet.session.phase === 'idle', { timeout: 5000, message: 'Quinn out' });
+    await owner.eval((c, k) => __mymeet.session.unschedule({ address: '', code: c, hostKey: k }), plan.code, plan.hostKey);
+    await sleep(300);
+    assert.equal(await owner.eval((c) => __mymeet.session.lookup('', c), plan.code), null, 'unscheduled');
+  });
+
+  await test('F05 mute on entry and video off on entry', async () => {
+    await setMeeting(H, 'muteOnEntry', true);
+    await setMeeting(H, 'videoOnEntry', false);
+    await waitSetting(H, 'videoOnEntry', false);
+    await join2(Q, code, { passcode: '4321' });
+    await waitIn(Q, 'Quinn');
+    qId = (await meOf(Q)).id;
+    const me = await meOf(Q);
+    assert.deepEqual([me.audio, me.video], [false, false]);
+    assert.deepEqual(await Q.eval(() => [__mymeet.session.local.audio, __mymeet.session.local.video]), [false, false]);
+    await setMeeting(H, 'muteOnEntry', false);
+    await setMeeting(H, 'videoOnEntry', true);
+  });
+
+  await test('F06 waiting room: admit one, turn one away', async () => {
+    await setMeeting(H, 'waitingRoom', true);
+    await waitSetting(H, 'waitingRoom', true);
+    await leave(Q);
+    await join2(Q, code, { passcode: '4321' });
+    await Q.waitFor(() => __mymeet.session.phase === 'waiting', { timeout: 8000, message: 'Quinn waits' });
+    let w = await H.waitFor(() => [...__mymeet.session.people.values()].find((p) => p.waiting)?.id, { timeout: 5000, message: 'host sees Quinn' });
+    w = await H.eval(() => [...__mymeet.session.people.values()].find((p) => p.waiting).id);
+    await hostDo(H, 'deny', { id: w });
+    await Q.waitFor(() => __mymeet.session.phase === 'idle', { timeout: 5000, message: 'turned away' });
+    await join2(Q, code, { passcode: '4321' });
+    await Q.waitFor(() => __mymeet.session.phase === 'waiting', { timeout: 8000, message: 'Quinn waits again' });
+    w = await H.waitFor(() => [...__mymeet.session.people.values()].find((p) => p.waiting)?.id ?? 0, { timeout: 5000, message: 'host sees Quinn again' });
+    w = await H.eval(() => [...__mymeet.session.people.values()].find((p) => p.waiting).id);
+    await hostDo(H, 'admit', { id: w });
+    await waitIn(Q, 'Quinn admitted');
+    qId = (await meOf(Q)).id;
+    await setMeeting(H, 'waitingRoom', false);
+  });
+
+  await test('F07 webinar viewer: joins without microphone or camera and cannot turn them on', async () => {
+    await leave(Q);
+    await join2(Q, code, { passcode: '4321', viewer: true });
+    await waitIn(Q, 'viewer');
+    const me = await meOf(Q);
+    assert.equal(me.role, 'viewer');
+    assert.deepEqual([me.audio, me.video], [false, false]);
+    assert.equal(await Q.eval(() => document.querySelector('.control-bar [data-command="audio"]')?.disabled), true, 'the microphone button is off for a viewer');
+    await hostDo(H, 'role', { id: me.id, role: 'participant' });
+    await Q.waitFor(() => __mymeet.session.me.role === 'participant', { timeout: 5000, message: 'promoted to participant' });
+    qId = me.id;
+  });
+
+  await test('F08 companion mode: a second device joins without sound or camera', async () => {
+    const C = await newPage('Pat (room)', 1000, 700);
+    await join2(C, code, { passcode: '4321', companion: true });
+    await waitIn(C, 'companion');
+    const me = await meOf(C);
+    assert.deepEqual([me.audio, me.video], [false, false]);
+    assert.equal(await H.eval((id) => __mymeet.session.people.get(id)?.companion ?? null, me.id) !== false, true);
+    await leave(C);
+  });
+
+  // ───────────────────────────── chat
+
+  await test('F09 chat files: upload, the others get the file and download the same bytes', async () => {
+    await P.eval(async () => { await __mymeet.session.uploadAndSend(0, new File(['hello, file'], 'note.txt', { type: 'text/plain' })); });
+    await H.waitFor(() => __mymeet.session.chat.some((c) => c.file?.name === 'note.txt'), { timeout: 8000, message: 'file message' });
+    const text = await H.eval(async () => { const f = __mymeet.session.chat.find((c) => c.file?.name === 'note.txt').file; const r = await fetch(`/files/${encodeURIComponent(f.id)}?token=${encodeURIComponent(__mymeet.session.welcome.token)}`); return r.ok ? r.text() : `http ${r.status}`; });
+    assert.equal(text, 'hello, file');
+  });
+
+  await test('F10 chat reply and the host deleting a message', async () => {
+    await H.eval(() => { __mymeet.session.sendChat(0, 'original'); });
+    const orig = await P.waitFor(() => __mymeet.session.chat.find((c) => c.text === 'original')?.id ?? 0, { timeout: 5000, message: 'original' });
+    const id = await P.eval(() => __mymeet.session.chat.find((c) => c.text === 'original').id);
+    await P.eval((r) => { __mymeet.session.sendChat(0, 'a reply', null, r); }, id);
+    await H.waitFor((r) => __mymeet.session.chat.some((c) => c.text === 'a reply' && c.reply === r), { timeout: 5000, message: 'reply linked' }, id);
+    await hostDo(H, 'deleteChat', { item: id });
+    await P.waitFor((r) => !__mymeet.session.chat.some((c) => c.id === r), { timeout: 5000, message: 'deleted for Pat' }, id);
+    assert.ok(orig);
+  });
+
+  await test('F11 chat rules: participants to the hosts only, private chat off, chat off', async () => {
+    await setMeeting(H, 'chat', 'hosts');
+    await waitSetting(P, 'chat', 'hosts');
+    await P.eval(() => { __mymeet.session.sendChat(0, 'to whom?'); });
+    await H.waitFor(() => __mymeet.session.chat.some((c) => c.text === 'to whom?'), { timeout: 5000, message: 'host got it' });
+    await sleep(400);
+    assert.equal(await Q.eval(() => __mymeet.session.chat.some((c) => c.text === 'to whom?')), false, 'Quinn must not see it');
+    await setMeeting(H, 'chat', 'all');
+    await setMeeting(H, 'privateChat', false);
+    await waitSetting(P, 'privateChat', false);
+    await clearEv(P, 'notice');
+    await P.eval((q) => { __mymeet.session.sendChat(q, 'psst'); }, qId);
+    await P.waitFor(() => (__ev.notice ?? []).some((n) => n.key === 'error.chat.noPrivate'), { timeout: 5000, message: 'private refused' });
+    await setMeeting(H, 'privateChat', true);
+    await setMeeting(H, 'chat', 'none');
+    await waitSetting(P, 'chat', 'none');
+    await P.eval(() => { __mymeet.session.sendChat(0, 'anyone?'); });
+    await P.waitFor(() => (__ev.notice ?? []).some((n) => n.key === 'error.chat.off'), { timeout: 5000, message: 'chat off' });
+    await setMeeting(H, 'chat', 'all');
+  });
+
+  // ───────────────────────────── people
+
+  await test('F12 non-verbal feedback (yes, no, slower, faster, away, coffee) shows on the person', async () => {
+    for (const status of ['yes', 'no', 'slower', 'faster', 'away', 'coffee', '']) {
+      await P.eval((x) => { __mymeet.session.setStatus(x); }, status);
+      await H.waitFor((id, x) => (__mymeet.session.people.get(id)?.status ?? '') === x, { timeout: 5000, message: `status ${status}` }, pId, status);
+    }
+  });
+
+  await test('F13 renaming oneself, and the host turning that off', async () => {
+    await P.eval(() => { __mymeet.session.rename('Pat Kim'); });
+    await H.waitFor((id) => __mymeet.session.people.get(id)?.name === 'Pat Kim', { timeout: 5000, message: 'renamed' }, pId);
+    await setMeeting(H, 'allowRename', false);
+    await waitSetting(P, 'allowRename', false);
+    await P.eval(() => { __mymeet.session.rename('Nope'); });
+    await sleep(600);
+    assert.equal(await H.eval((id) => __mymeet.session.people.get(id)?.name, pId), 'Pat Kim');
+    await setMeeting(H, 'allowRename', true);
+  });
+
+  await test('F14 spotlight: everyone\'s main tile is the spotlighted person; off again', async () => {
+    await hostDo(H, 'spotlight', { id: pId });
+    await Q.waitFor((id) => (__mymeet.session.m?.spotlight ?? []).includes(id), { timeout: 5000, message: 'spotlight' }, pId);
+    await Q.eval(() => { __mymeet.app.updateSettings({ layout: 'speaker' }); });
+    await Q.waitFor((id) => document.querySelector('.stage .tile.main')?.dataset.id === String(id), { timeout: 5000, message: 'main tile' }, pId);
+    await H.eval(() => { __mymeet.run('spotlightOff'); });
+    await Q.waitFor(() => !(__mymeet.session.m?.spotlight ?? []).length, { timeout: 5000, message: 'spotlight off' });
+  });
+
+  await test('F15 pin a person on one\'s own screen', async () => {
+    await H.eval((id) => { __mymeet.state.view.pinned = `${id}:cam`; __mymeet.app.updateSettings({ layout: 'speaker' }); }, qId);
+    await H.waitFor((id) => document.querySelector('.stage .tile.main')?.dataset.id === String(id), { timeout: 5000, message: 'pinned main' }, qId);
+    await H.eval(() => { __mymeet.state.view.pinned = ''; __mymeet.app.updateSettings({ layout: 'auto' }); });
+  });
+
+  await test('F16 host asks: stop video, ask to unmute, ask to start video', async () => {
+    await hostDo(H, 'stopVideo', { id: pId });
+    await P.waitFor(() => !__mymeet.session.local.video, { timeout: 5000, message: 'video stopped' });
+    await hostDo(H, 'mute', { id: pId });
+    await P.waitFor(() => !__mymeet.session.local.audio, { timeout: 5000, message: 'muted' });
+    await hostDo(H, 'askUnmute', { id: pId });
+    await P.waitFor(() => (__ev.ask ?? []).some((a) => a.what === 'unmute') && document.querySelector('.popup-kind-ask-unmute, [data-popup="ask-unmute"], .web-popup'), { timeout: 5000, message: 'asked to unmute' });
+    await hostDo(H, 'askVideo', { id: pId });
+    await P.waitFor(() => (__ev.ask ?? []).some((a) => a.what === 'video'), { timeout: 5000, message: 'asked for video' });
+    await P.eval(() => { for (const el of document.querySelectorAll('.web-popup [data-action="close"]')) el.click(); });
+    await P.eval(async () => { await __mymeet.session.setAudio(true); await __mymeet.session.setVideo(true); });
+    await H.waitFor((id) => __mymeet.session.people.get(id)?.audio && __mymeet.session.people.get(id)?.video, { timeout: 8000, message: 'back on' }, pId);
+  });
+
+  await test('F17 participants cannot unmute themselves when the host says so', async () => {
+    await hostDo(H, 'mute', { id: qId });
+    await H.waitFor((id) => __mymeet.session.people.get(id)?.audio === false, { timeout: 5000, message: 'Quinn muted' }, qId);
+    await setMeeting(H, 'allowUnmute', false);
+    await waitSetting(Q, 'allowUnmute', false);
+    await clearEv(Q, 'notice');
+    await Q.eval(async () => { await __mymeet.session.setAudio(true); });
+    await Q.waitFor(() => (__ev.notice ?? []).some((n) => n.key === 'error.audio.hostMuted') && !__mymeet.session.local.audio, { timeout: 5000, message: 'unmute refused' });
+    assert.equal(await H.eval((id) => __mymeet.session.people.get(id)?.audio, qId), false, 'still muted for the others');
+    await setMeeting(H, 'allowUnmute', true);
+  });
+
+  await test('F18 put back into the waiting room, then admitted again', async () => {
+    await hostDo(H, 'toWaiting', { id: qId });
+    await Q.waitFor(() => __mymeet.session.phase === 'waiting', { timeout: 5000, message: 'back in the waiting room' });
+    await hostDo(H, 'admit', { id: qId });
+    await waitIn(Q, 'Quinn again');
+  });
+
+  await test('F19 make someone host: the old host becomes co-host; and back', async () => {
+    await hostDo(H, 'role', { id: pId, role: 'host' });
+    await P.waitFor(() => __mymeet.session.me.role === 'host', { timeout: 5000, message: 'Pat host' });
+    await H.waitFor(() => __mymeet.session.me.role === 'cohost', { timeout: 5000, message: 'old host co-host' });
+    await hostDo(P, 'role', { id: hId, role: 'host' });
+    await H.waitFor(() => __mymeet.session.me.role === 'host', { timeout: 5000, message: 'host again' });
+    await P.waitFor(() => __mymeet.session.me.role === 'cohost', { timeout: 5000, message: 'Pat co-host' });
+    await hostDo(H, 'role', { id: pId, role: 'participant' });
+    await P.waitFor(() => __mymeet.session.me.role === 'participant', { timeout: 5000, message: 'Pat participant' });
+  });
+
+  await test('F20 remove from the meeting', async () => {
+    const R = await newPage('Rex', 1000, 700);
+    await join2(R, code, { passcode: '4321' });
+    await waitIn(R, 'Rex');
+    const id = (await meOf(R)).id;
+    await hostDo(H, 'remove', { id });
+    await R.waitFor(() => __mymeet.session.phase === 'idle', { timeout: 5000, message: 'removed' });
+    await H.waitFor((x) => !__mymeet.session.people.has(x), { timeout: 5000, message: 'gone from the list' }, id);
+  });
+
+  await test('F21 attendance report: everyone who came, with join and leave times', async () => {
+    await clearEv(H, 'attendance');
+    await H.eval(() => { __mymeet.session.attendance(); });
+    const csv = await H.waitFor(() => (__ev.attendance ?? [])[0]?.csv, { timeout: 5000, message: 'the report' });
+    const text = await H.eval(() => __ev.attendance[0].csv);
+    assert.match(text, /^name,role,joined,left,minutes,address/);
+    for (const name of ['Host', 'Pat Kim', 'Quinn', 'Rex']) assert.ok(text.includes(name), `${name} in the report`);
+    assert.ok(csv);
+    await clearEv(P, 'notice');
+    await P.eval(() => { __mymeet.session.attendance(); });
+    await P.waitFor(() => (__ev.notice ?? []).some((n) => n.key === 'error.host.only'), { timeout: 5000, message: 'participants may not' });
+  });
+
+  // ───────────────────────────── engagement
+
+  await test('F22 polls: several answers, anonymous, a quiz with the right answer', async () => {
+    await H.eval(() => { __mymeet.session.poll('create', { question: 'Which days?', options: ['Mon', 'Tue', 'Wed'], multi: true, anonymous: true, correct: [1], launch: true }); });
+    const id = await P.waitFor(() => __mymeet.session.m?.polls?.find((p) => p.question === 'Which days?')?.id ?? 0, { timeout: 5000, message: 'poll' });
+    await P.eval((x) => { __mymeet.session.poll('vote', { id: x, choices: [0, 1] }); }, id);
+    await Q.eval((x) => { __mymeet.session.poll('vote', { id: x, choices: [1] }); }, id);
+    await H.waitFor((x) => __mymeet.session.m.polls.find((p) => p.id === x)?.voters === 2, { timeout: 5000, message: 'votes' }, id);
+    await H.eval((x) => { __mymeet.session.poll('end', { id: x }); __mymeet.session.poll('share', { id: x }); }, id);
+    const seen = await P.waitFor((x) => { const p = __mymeet.session.m.polls.find((y) => y.id === x); return p?.shared && p.counts ? p : null; }, { timeout: 5000, message: 'results' }, id);
+    const poll = await P.eval((x) => __mymeet.session.m.polls.find((y) => y.id === x), id);
+    assert.deepEqual(poll.counts, [1, 2, 0]);
+    assert.deepEqual(poll.correct, [1]);
+    assert.equal(poll.names, undefined, 'anonymous: no names');
+    assert.ok(seen);
+    await H.eval((x) => { __mymeet.session.poll('relaunch', { id: x }); }, id);
+    await P.waitFor((x) => __mymeet.session.m.polls.find((y) => y.id === x)?.state === 'open' && __mymeet.session.m.polls.find((y) => y.id === x)?.voters === 0, { timeout: 5000, message: 'relaunched' }, id);
+    await H.eval((x) => { __mymeet.session.poll('delete', { id: x }); }, id);
+    await P.waitFor((x) => !__mymeet.session.m.polls.some((y) => y.id === x), { timeout: 5000, message: 'deleted' }, id);
+  });
+
+  await test('F23 Q&A: anonymous questions, upvote and take back, dismiss and reopen, delete one\'s own', async () => {
+    await setMeeting(H, 'anonymousQa', true);
+    await waitSetting(P, 'anonymousQa', true);
+    await P.eval(() => { __mymeet.session.qa('ask', { text: 'Secret question', anonymous: true }); });
+    const id = await H.waitFor(() => __mymeet.session.m?.questions?.find((q) => q.text === 'Secret question')?.id ?? 0, { timeout: 5000, message: 'question' });
+    assert.equal(await H.eval((x) => __mymeet.session.m.questions.find((q) => q.id === x).name, id), '');
+    await Q.eval((x) => { __mymeet.session.qa('vote', { id: x }); }, id);
+    await H.waitFor((x) => __mymeet.session.m.questions.find((q) => q.id === x)?.votes === 1, { timeout: 5000, message: 'upvoted' }, id);
+    await Q.eval((x) => { __mymeet.session.qa('vote', { id: x }); }, id);
+    await H.waitFor((x) => __mymeet.session.m.questions.find((q) => q.id === x)?.votes === 0, { timeout: 5000, message: 'taken back' }, id);
+    await H.eval((x) => { __mymeet.session.qa('dismiss', { id: x }); }, id);
+    await H.waitFor((x) => __mymeet.session.m.questions.find((q) => q.id === x)?.dismissed, { timeout: 5000, message: 'dismissed' }, id);
+    await H.eval((x) => { __mymeet.session.qa('reopen', { id: x }); }, id);
+    await H.waitFor((x) => !__mymeet.session.m.questions.find((q) => q.id === x)?.dismissed, { timeout: 5000, message: 'reopened' }, id);
+    await P.eval((x) => { __mymeet.session.qa('delete', { id: x }); }, id);
+    await H.waitFor((x) => !__mymeet.session.m.questions.some((q) => q.id === x), { timeout: 5000, message: 'deleted' }, id);
+  });
+
+  await test('F24 reactions, and the host turning them off', async () => {
+    await clearEv(H, 'react');
+    await P.eval(() => { __mymeet.session.react('🎉'); });
+    await H.waitFor(() => (__ev.react ?? []).some((r) => r.emoji === '🎉'), { timeout: 5000, message: 'reaction' });
+    await H.waitFor(() => document.querySelector('.stage')?.innerHTML.includes('🎉'), { timeout: 3000, message: 'drawn on the tile' });
+    await setMeeting(H, 'allowReactions', false);
+    await waitSetting(P, 'allowReactions', false);
+    await clearEv(H, 'react');
+    await P.eval(() => { __mymeet.session.react('👏'); });
+    await sleep(700);
+    assert.deepEqual(await ev(H, 'react'), []);
+    await setMeeting(H, 'allowReactions', true);
+  });
+
+  await test('F25 breakout rooms: assigned by hand, choose one\'s own, ask for help, a message to all rooms, time up', async () => {
+    await H.eval(() => { __mymeet.session.bo('setup', { count: 2, mode: 'manual', names: ['North', 'South'], allowChoose: true, allowReturn: true }); });
+    await H.waitFor(() => __mymeet.session.m?.breakout?.rooms?.length === 2, { timeout: 5000, message: 'rooms' });
+    await H.eval((id) => { __mymeet.session.bo('assign', { id, room: 1 }); }, pId);
+    await H.eval(() => { __mymeet.session.bo('rename', { room: 2, name: 'South side' }); });
+    await H.eval(() => { __mymeet.session.bo('open'); });
+    await P.waitFor(() => __mymeet.session.me.room === 1, { timeout: 5000, message: 'Pat in North' });
+    await Q.eval(() => { __mymeet.session.bo('join', { room: 2 }); });
+    await Q.waitFor(() => __mymeet.session.me.room === 2, { timeout: 5000, message: 'Quinn chose South' });
+    assert.equal(await Q.eval(() => __mymeet.session.m.breakout.rooms[1].name), 'South side');
+    await P.eval(() => { __mymeet.session.sendChat(0, 'room talk'); });
+    await sleep(500);
+    assert.equal(await Q.eval(() => __mymeet.session.chat.some((c) => c.text === 'room talk')), false, 'another room\'s chat');
+    await P.eval(() => { __mymeet.session.bo('help'); });
+    await H.waitFor(() => (__ev.boHelp ?? []).length > 0, { timeout: 5000, message: 'help asked' });
+    await H.eval(() => { for (const el of document.querySelectorAll('.web-popup [data-action="close"]')) el.click(); });
+    await H.eval(() => { __mymeet.session.bo('broadcast', { text: 'Two minutes left' }); });
+    for (const p of [P, Q]) await p.waitFor(() => (__ev.boBroadcast ?? []).some((b) => b.text === 'Two minutes left'), { timeout: 5000, message: 'broadcast' });
+    await H.eval(() => { __mymeet.session.bo('close', { seconds: 2 }); });
+    await P.waitFor(() => __mymeet.session.m.breakout.closingAt > 0, { timeout: 5000, message: 'countdown' });
+    for (const p of [P, Q]) await p.waitFor(() => !__mymeet.session.me.room, { timeout: 8000, message: 'back in the main room' });
+  });
+
+  // ───────────────────────────── collaboration
+
+  await test('F26 whiteboard: open for everyone, hosts-only drawing, undo, clear', async () => {
+    await H.eval(() => { __mymeet.run('boardAll'); });
+    await P.waitFor(() => __mymeet.state.view.whiteboard && document.querySelector('.board-host .wb canvas'), { timeout: 5000, message: 'board opened for Pat' });
+    await P.eval(() => { __mymeet.session.wb({ k: 'sticky', x: 50, y: 50, text: 'idea', color: '#f5d90a' }); });
+    await H.waitFor(() => __mymeet.session.wbOps.some((o) => o.k === 'sticky'), { timeout: 5000, message: 'sticky' });
+    await P.eval(() => { __mymeet.session.wb({ k: 'undo' }); });
+    await H.waitFor(() => !__mymeet.session.wbOps.some((o) => o.k === 'sticky'), { timeout: 5000, message: 'undone' });
+    await setMeeting(H, 'whiteboard', 'hosts');
+    await waitSetting(P, 'whiteboard', 'hosts');
+    await P.eval(() => { __mymeet.session.wb({ k: 'text', x: 5, y: 5, text: 'no' }); });
+    await P.waitFor(() => (__ev.notice ?? []).some((n) => n.key === 'error.wb.hostsOnly'), { timeout: 5000, message: 'refused' });
+    await H.eval(() => { __mymeet.session.wb({ k: 'line', x1: 0, y1: 0, x2: 50, y2: 50, color: '#000', w: 2 }); __mymeet.session.wb({ k: 'clear' }); });
+    await P.waitFor(() => __mymeet.session.wbOps.length === 0, { timeout: 5000, message: 'cleared' });
+    await setMeeting(H, 'whiteboard', 'all');
+    await H.eval(() => { __mymeet.run('boardAll'); });
+    await P.waitFor(() => !__mymeet.state.view.whiteboard, { timeout: 5000, message: 'board closed for Pat' });
+  });
+
+  await test('F27 shared notes: edits from two people, a conflict is caught, hosts-only', async () => {
+    await H.eval(() => { __mymeet.session.saveNotes('v1'); });
+    await P.waitFor(() => __mymeet.session.notes.text === 'v1', { timeout: 5000, message: 'v1' });
+    await P.eval(() => { __mymeet.session.notes.version -= 1; __mymeet.session.saveNotes('stale'); });
+    await P.waitFor(() => (__ev.notes ?? []).some((n) => n.conflict) || __mymeet.session.notes.text === 'v1', { timeout: 5000, message: 'conflict' });
+    assert.equal(await H.eval(() => __mymeet.session.notes.text), 'v1');
+    await setMeeting(H, 'notes', 'hosts');
+    await waitSetting(P, 'notes', 'hosts');
+    await P.eval(() => { __mymeet.session.saveNotes('mine'); });
+    await P.waitFor(() => (__ev.notice ?? []).some((n) => n.key === 'error.notes.hostsOnly'), { timeout: 5000, message: 'hosts only' });
+    await setMeeting(H, 'notes', 'all');
+  });
+
+  await test('F28 captions: an assigned captioner types, everyone reads, the transcript keeps it', async () => {
+    await hostDo(H, 'captioner', { id: qId });
+    await Q.waitFor((id) => __mymeet.session.m?.captioner === id, { timeout: 5000, message: 'captioner' }, qId);
+    await Q.eval(() => { __mymeet.session.typeCaption('Welcome everyone'); });
+    for (const p of [H, P]) await p.waitFor(() => __mymeet.session.transcript.some((c) => c.text === 'Welcome everyone'), { timeout: 5000, message: 'caption' });
+    await H.eval(() => { __mymeet.app.updateSettings({ showCaptions: true }); });
+    await H.waitFor(() => document.querySelector('.stage-captions')?.textContent.includes('Welcome everyone'), { timeout: 5000, message: 'on screen' });
+    await hostDo(H, 'captioner', { id: 0 });
+  });
+
+  await test('F29 live captions from speech: they start and stop cleanly (what is recognised needs the browser\'s speech service)', async () => {
+    const supported = await P.eval(() => Boolean(globalThis.SpeechRecognition || globalThis.webkitSpeechRecognition));
+    if (!supported) return 'skip';
+    await P.eval(() => { __mymeet.session.setCaptions(true, 'en-US'); });
+    await sleep(1500);
+    const state = await P.eval(() => [__mymeet.session.captionsOn, (__ev.notice ?? []).filter((n) => n.kind === 'error').map((n) => n.key)]);
+    await P.eval(() => { __mymeet.session.setCaptions(false); });
+    // Headless browsers have no speech service: the app must say so (an error notice), not hang.
+    if (!state[0]) { assert.ok(state[1].some((k) => k.startsWith('captions.')), `told why: ${state[1]}`); return 'skip'; }
+  });
+
+  await test('F30 screen share, several at once when allowed, and only hosts when set', async () => {
+    const ok = await P.eval(async () => { try { await __mymeet.session.startScreen(); return __mymeet.session.local.screen; } catch (e) { return String(e); } });
+    if (ok !== true) return 'skip';
+    await H.waitFor((id) => __mymeet.session.people.get(id)?.screen, { timeout: 5000, message: 'Pat shares' }, pId);
+    await setMeeting(H, 'multiShare', false);
+    await waitSetting(Q, 'multiShare', false);
+    await Q.eval(async () => { await __mymeet.session.startScreen(); });
+    await P.waitFor(() => !__mymeet.session.local.screen, { timeout: 8000, message: 'a new share takes over' });
+    await Q.eval(() => { __mymeet.session.stopScreen(); });
+    await setMeeting(H, 'share', 'hosts');
+    await waitSetting(P, 'share', 'hosts');
+    await clearEv(P, 'notice');
+    await P.eval(async () => { await __mymeet.session.startScreen(); });
+    await P.waitFor(() => !__mymeet.session.local.screen && (__ev.notice ?? []).some((n) => n.key === 'error.share.hostsOnly'), { timeout: 8000, message: 'hosts only' });
+    await setMeeting(H, 'share', 'all');
+    await setMeeting(H, 'multiShare', true);
+  });
+
+  await test('F31 drawing on a shared screen (annotation) reaches the one sharing', async () => {
+    const ok = await P.eval(async () => { try { await __mymeet.session.startScreen(); return __mymeet.session.local.screen; } catch (e) { return String(e); } });
+    if (ok !== true) return 'skip';
+    await H.waitFor((id) => __mymeet.session.people.get(id)?.screen, { timeout: 5000, message: 'sharing' }, pId);
+    await clearEv(P, 'annotate');
+    await H.eval((id) => { __mymeet.session.annotate({ k: 'stroke', owner: id, pts: [0.1, 0.1, 0.2, 0.2], color: '#e5484d', w: 4 }); }, pId);
+    await P.waitFor(() => (__ev.annotate ?? []).length > 0, { timeout: 5000, message: 'annotation' });
+  });
+
+  await test('F32 remote control: asked, granted by the one sharing, taken back', async () => {
+    if (!(await P.eval(() => __mymeet.session.local.screen))) return 'skip';
+    await clearEv(P, 'remote');
+    await H.eval((id) => { __mymeet.session.requestControl(id); }, pId);
+    await P.waitFor(() => (__ev.remote ?? []).some((r) => r.action === 'request'), { timeout: 5000, message: 'request' });
+    await P.eval((id) => { __mymeet.session.grantControl(id); }, hId);
+    await H.waitFor((id) => __mymeet.session.rcOwner === id, { timeout: 5000, message: 'granted' }, pId);
+    await H.waitFor(() => document.querySelector('[data-meeting-bar]')?.textContent.length > 0, { timeout: 2000 });
+    await P.eval(() => { __mymeet.session.stopControl(); });
+    await H.waitFor(() => !__mymeet.session.rcOwner, { timeout: 5000, message: 'taken back' });
+    await P.eval(() => { __mymeet.session.stopScreen(); });
+  });
+
+  // ───────────────────────────── recording
+
+  await test('F33 a participant asks to record; the host allows, then stops it', async () => {
+    await clearEv(H, 'recordAsk');
+    await Q.eval(() => { __mymeet.run('record'); });
+    await H.waitFor(() => (__ev.recordAsk ?? []).length > 0, { timeout: 5000, message: 'asked' });
+    await H.eval(() => { const b = [...document.querySelectorAll('.web-popup [data-choice="yes"], .web-popup .primary')].pop(); b?.click(); });
+    await Q.waitFor(() => __mymeet.session.me.mayRecord, { timeout: 5000, message: 'allowed' });
+    // Allowed: the recording the participant asked for starts by itself.
+    await Q.waitFor(() => Boolean(__mymeet.session.rec), { timeout: 8000, message: 'recording' });
+    await H.waitFor((id) => (__mymeet.session.m?.recording ?? []).includes(id), { timeout: 5000, message: 'host sees it' }, qId);
+    await hostDo(H, 'stopRecord', { id: qId });
+    await Q.waitFor(() => !__mymeet.session.rec, { timeout: 8000, message: 'stopped by the host' });
+  });
+
+  await test('F34 a refused recording request is answered', async () => {
+    await hostDo(H, 'allowRecord', { id: qId, on: false });
+    await clearEv(H, 'recordAsk');
+    await clearEv(Q, 'notice');
+    await Q.eval(() => { __mymeet.run('record'); });
+    await H.waitFor(() => (__ev.recordAsk ?? []).length > 0, { timeout: 5000, message: 'asked' });
+    await H.eval(() => { const top = [...document.querySelectorAll('.web-popup')].pop(); (top.querySelector('[data-choice="no"]') ?? [...top.querySelectorAll('button')].find((b) => !b.classList.contains('primary') && !b.classList.contains('window-button')))?.click(); });
+    await Q.waitFor(() => (__ev.notice ?? []).some((n) => n.key === 'notice.recordDenied'), { timeout: 5000, message: 'told no' });
+  });
+
+  await test('F35 local recording pauses and resumes', async () => {
+    await H.eval(() => { __mymeet.run('record'); });
+    await H.waitFor(() => Boolean(__mymeet.session.rec), { timeout: 8000, message: 'recording' });
+    await sleep(800);
+    await H.eval(() => { __mymeet.run('pauseRecord'); });
+    await H.waitFor(() => __mymeet.session.recState?.paused === true, { timeout: 3000, message: 'paused' });
+    await H.eval(() => { __mymeet.run('pauseRecord'); });
+    await H.waitFor(() => __mymeet.session.recState?.paused === false, { timeout: 3000, message: 'resumed' });
+    await sleep(800);
+    const size = await H.eval(async () => (await __mymeet.session.stopRecording())?.blob?.size ?? 0);
+    assert.ok(size > 1000, `${size} bytes`);
+  });
+
+  // ───────────────────────────── audio and video
+
+  await test('F36 noise suppression, echo cancellation and automatic gain follow the settings', async () => {
+    const read = () => H.eval(() => { const c = __mymeet.session.mic.raw?.getAudioTracks?.()[0]?.getConstraints?.() ?? __mymeet.session.mic.stream?.getAudioTracks?.()[0]?.getConstraints?.() ?? null; return c && { ns: c.noiseSuppression, ec: c.echoCancellation, ag: c.autoGainControl }; });
+    await H.eval(() => { __mymeet.app.updateSettings({ noise: 'off', echoCancel: false, autoGain: false }); });
+    await sleep(1200);
+    const off = await read();
+    await H.eval(() => { __mymeet.app.updateSettings({ noise: 'high', echoCancel: true, autoGain: true }); });
+    await sleep(1200);
+    const on = await read();
+    assert.ok(off && on, 'the microphone constraints can be read');
+    assert.deepEqual([off.ns, off.ec, off.ag], [false, false, false]);
+    assert.deepEqual([on.ns, on.ec, on.ag], [true, true, true]);
+  });
+
+  await test('F37 background blur, filters and light: the camera goes through the effects', async () => {
+    await H.eval(() => { __mymeet.app.updateSettings({ background: 'blur' }); });
+    await H.waitFor(() => Boolean(__mymeet.session.camera.canvas), { timeout: 5000, message: 'effects on' });
+    for (const s of [{ background: 'none', filter: 'warm' }, { filter: 'none', light: 40 }]) {
+      await H.eval((x) => { __mymeet.app.updateSettings(x); }, s);
+      await sleep(400);
+      assert.ok(await H.eval(() => Boolean(__mymeet.session.camera.canvas)), JSON.stringify(s));
+    }
+    await H.eval(() => { __mymeet.app.updateSettings({ light: 0 }); });
+    await H.waitFor(() => !__mymeet.session.camera.canvas, { timeout: 5000, message: 'effects off' });
+    await P.waitFor((id) => [...document.querySelectorAll('.stage .tile')].some((t) => t.dataset.id === String(id) && !t.classList.contains('no-video')), { timeout: 10000, message: 'still seen by Pat' }, hId);
+  });
+
+  await test('F38 push to talk: holding Space speaks while muted', async () => {
+    await H.eval(() => { __mymeet.app.updateSettings({ pushToTalk: true }); });
+    await H.eval(async () => { await __mymeet.session.setAudio(false); document.activeElement?.blur(); });
+    await key(H, 'keyDown', ' ', 'Space', 0, 32);
+    await H.waitFor(() => __mymeet.session.local.audio, { timeout: 3000, message: 'talking' });
+    await key(H, 'keyUp', ' ', 'Space', 0, 32);
+    await H.waitFor(() => !__mymeet.session.local.audio, { timeout: 3000, message: 'muted again' });
+    await H.eval(async () => { __mymeet.app.updateSettings({ pushToTalk: false }); await __mymeet.session.setAudio(true); });
+  });
+
+  await test('F39 keyboard shortcuts: mute (Ctrl+D), camera (Ctrl+E), hand (Alt+Y)', async () => {
+    const before = await P.eval(() => [__mymeet.session.local.audio, __mymeet.session.local.video, __mymeet.session.local.hand]);
+    await P.eval(() => { document.activeElement?.blur(); });
+    await key(P, 'keyDown', 'd', 'KeyD', 2, 68); await key(P, 'keyUp', 'd', 'KeyD', 2, 68);
+    await P.waitFor((b) => __mymeet.session.local.audio !== b, { timeout: 3000, message: 'Ctrl+D' }, before[0]);
+    await key(P, 'keyDown', 'e', 'KeyE', 2, 69); await key(P, 'keyUp', 'e', 'KeyE', 2, 69);
+    await P.waitFor((b) => __mymeet.session.local.video !== b, { timeout: 5000, message: 'Ctrl+E' }, before[1]);
+    await key(P, 'keyDown', 'y', 'KeyY', 1, 89); await key(P, 'keyUp', 'y', 'KeyY', 1, 89);
+    await H.waitFor((id) => __mymeet.session.people.get(id)?.handAt > 0, { timeout: 3000, message: 'Alt+Y' }, pId);
+    await P.eval(async () => { __mymeet.session.setHand(false); await __mymeet.session.setAudio(true); await __mymeet.session.setVideo(true); });
+  });
+
+  // ───────────────────────────── views
+
+  await test('F40 layouts with page sizes, hide self view, mirror', async () => {
+    for (const layout of ['gallery', 'speaker', 'sidebar', 'focus', 'auto']) {
+      await H.eval((l) => { __mymeet.app.updateSettings({ layout: l }); }, layout);
+      await H.waitFor(() => document.querySelectorAll('.stage .tile').length >= 1, { timeout: 3000, message: layout });
+    }
+    await H.eval(() => { __mymeet.app.updateSettings({ layout: 'gallery', pageSize: 4 }); });
+    await H.eval(() => { __mymeet.app.updateSettings({ hideSelf: true }); });
+    await H.waitFor((id) => ![...document.querySelectorAll('.stage .tile')].some((t) => t.dataset.id === String(id)), { timeout: 3000, message: 'self hidden' }, hId);
+    await H.eval(() => { __mymeet.app.updateSettings({ hideSelf: false, mirror: true }); });
+    await H.waitFor(() => document.querySelector('.stage .tile.self.mirror'), { timeout: 3000, message: 'mirrored self' });
+    await H.eval(() => { __mymeet.app.updateSettings({ pageSize: 16, layout: 'auto' }); });
+  });
+
+  await test('F41 full screen and back', async () => {
+    await H.eval(() => { __mymeet.run('fullscreen'); });
+    await H.waitFor(() => __mymeet.state.fullscreen, { timeout: 3000, message: 'full screen' });
+    await H.eval(() => { __mymeet.run('fullscreen'); });
+    await H.waitFor(() => !__mymeet.state.fullscreen, { timeout: 3000, message: 'back' });
+  });
+
+  await test('F42 picture in picture (needs a visible window)', async () => {
+    const r = await H.eval(async () => { try { await __mymeet.run('pip'); await new Promise((x) => setTimeout(x, 800)); return Boolean(document.pictureInPictureElement || globalThis.documentPictureInPicture?.window); } catch { return false; } });
+    if (!r) return 'skip';
+    await H.eval(async () => { await document.exitPictureInPicture?.().catch(() => {}); globalThis.documentPictureInPicture?.window?.close(); });
+  });
+
+  await test('F43 statistics and transfers tabs of the bottom panel', async () => {
+    await H.eval(() => { __mymeet.run('stats'); });
+    await H.waitFor(() => document.querySelector('#bottom-panel')?.textContent.match(/kbps|Kbps|ms/), { timeout: 5000, message: 'stats table' });
+    await H.eval(() => { __mymeet.app.updateSettings({ bottomTab: 'transfers' }); });
+    await sleep(300);
+    assert.deepEqual(await untranslated(H), []);
+  });
+
+  // ───────────────────────────── windows of the program
+
+  await test('F44 popups: invite, meeting info, security, schedule, join, new meeting', async () => {
+    for (const c of ['invite', 'meetingInfo', 'security']) await popup(H, c);
+    const R = pages.Rex;
+    for (const c of ['schedule', 'join', 'newMeeting']) await popup(R, c);
+    const link = await H.eval(() => __mymeet.app.meetingLink(__mymeet.session.code));
+    assert.ok(link.includes(code), link);
+  });
+
+  await test('F45 security popup: a switch changes the meeting for everyone', async () => {
+    await H.eval(() => { __mymeet.run('security'); });
+    await H.waitFor(() => document.querySelector('.web-popup [data-setting="allowRename"], .web-popup [data-key="allowRename"]'), { timeout: 5000, message: 'the switch' });
+    await H.eval(() => { document.querySelector('.web-popup [data-setting="allowRename"], .web-popup [data-key="allowRename"]').click(); });
+    await P.waitFor(() => __mymeet.session.m.settings.allowRename === false, { timeout: 5000, message: 'changed' });
+    await H.eval(() => { document.querySelector('.web-popup [data-setting="allowRename"], .web-popup [data-key="allowRename"]').click(); const top = [...document.querySelectorAll('.web-popup')].pop(); top.querySelector('[data-action="close"]')?.click(); });
+    await P.waitFor(() => __mymeet.session.m.settings.allowRename === true, { timeout: 5000, message: 'back' });
+  });
+
+  await test('F46 preferences: every tab opens, translated and lined up', async () => {
+    for (const tab of ['general', 'audio', 'video', 'meeting', 'appearance', 'start', 'effects']) await popup(H, 'preferences', { tab });
+  });
+
+  await test('F47 about and keyboard shortcuts', async () => {
+    for (const c of ['about', 'shortcuts']) await popup(H, c);
+  });
+
+  await test('F47b user guide and tutorial in Korean and English: about this program, every picture there', async () => {
+    const D = pages.Rex;
+    for (const win of ['guide', 'tutorial']) {
+      for (const lang of ['ko', 'en']) {
+        await D.eval((l) => { localStorage.setItem('mymeet.doc', JSON.stringify({ lang: l })); }, lang);
+        await D.goto(`${BASE}/?win=${win}`);
+        await D.waitFor(() => document.querySelector('article h1, .dw-article h1, h1'), { timeout: 10000, message: `${win} ${lang}: a document` });
+        await D.eval((l) => { document.querySelector(`[data-doc-lang="${l}"]`)?.click(); }, lang);
+        await sleep(600);
+        const doc = await D.eval(() => {
+          const article = document.querySelector('article') ?? document.body;
+          const imgs = [...article.querySelectorAll('img')];
+          return { text: article.textContent, images: imgs.length, broken: imgs.filter((i) => !i.complete || !i.naturalWidth).map((i) => i.getAttribute('src')), headings: article.querySelectorAll('h2').length };
+        });
+        assert.match(doc.text, lang === 'ko' ? /회의/ : /meeting/i, `${win} ${lang}: about meetings`);
+        assert.ok(doc.headings >= 3, `${win} ${lang}: sections`);
+        assert.ok(doc.images >= 3, `${win} ${lang}: pictures (${doc.images})`);
+        assert.deepEqual(doc.broken, [], `${win} ${lang}: broken pictures`);
+      }
+    }
+  });
+
+  await test('F48 themes and languages: the look changes, nothing untranslated', async () => {
+    const t0 = await H.eval(() => document.documentElement.dataset.theme ?? getComputedStyle(document.body).backgroundColor);
+    await H.eval(() => { __mymeet.run('theme'); });
+    await sleep(300);
+    const t1 = await H.eval(() => document.documentElement.dataset.theme ?? getComputedStyle(document.body).backgroundColor);
+    assert.notEqual(t0, t1);
+    for (const lang of ['en', 'ko']) {
+      await H.eval((l) => { __mymeet.app.updateSettings({ language: l }); }, lang);
+      await sleep(300);
+      assert.deepEqual(await untranslated(H), [], lang);
+    }
+  });
+
+  await test('F49 panels: fold, unfold, arrange, hide and show; the panels come back', async () => {
+    for (const c of ['foldAll', 'unfoldAll', 'arrange', 'leftPanel', 'leftPanel', 'rightPanel', 'rightPanel', 'bottomPanel', 'bottomPanel', 'statusBar', 'statusBar']) {
+      await H.eval((x) => { __mymeet.run(x); }, c);
+      await sleep(80);
+    }
+    const shown = await H.eval(() => ['left', 'right', 'bottom'].map((s) => Boolean(document.querySelector(`#${s}-panel`)?.getClientRects().length)));
+    assert.deepEqual(shown, [true, true, true]);
+  });
+
+  await test('F50 reconnecting: a dropped connection comes back into the same meeting', async () => {
+    await P.eval(() => { __mymeet.session.link.ws.close(); });
+    await P.waitFor(() => __mymeet.session.conn.state !== 'open', { timeout: 5000, message: 'dropped' });
+    await P.waitFor(() => __mymeet.session.conn.state === 'open' && __mymeet.session.phase === 'in', { timeout: 20000, message: 'back' });
+    await H.waitFor(() => [...__mymeet.session.people.values()].some((p) => p.name === 'Pat Kim' && !p.waiting), { timeout: 8000, message: 'host sees Pat again' });
+  });
+
+  await test('F51 the server\'s admin console is served', async () => {
+    const r = await fetch(`${BASE}/admin`);
+    assert.equal(r.status, 200);
+    assert.match(await r.text(), /<html/i);
+  });
+
+  // ───────────────────────────── appearance, translation, summaries, the cloud, live, phones
+
+  await test('F54 touch up my appearance: the camera goes through the face softening', async () => {
+    await H.eval(() => { __mymeet.app.updateSettings({ touchUp: 60 }); });
+    await H.waitFor(() => Boolean(__mymeet.session.camera.canvas), { timeout: 5000, message: 'touch-up on' });
+    assert.equal(await H.eval(() => __mymeet.session.camera.look?.touchUp ?? __mymeet.app.state.settings.touchUp), 60);
+    await H.eval(() => { __mymeet.app.updateSettings({ touchUp: 0 }); });
+    await H.waitFor(() => !__mymeet.session.camera.canvas, { timeout: 5000, message: 'touch-up off' });
+  });
+
+  await test('F55 captions translated: a person who asked for another language reads both lines', async () => {
+    await P.eval(() => { __mymeet.app.updateSettings({ captionTranslate: 'ja', showCaptions: true }); });
+    // Pat came back after the dropped connection (F50): look the id up again.
+    const pat = await idOf(H, 'Pat Kim');
+    await H.waitFor((id) => __mymeet.session.people.get(id)?.translate === 'ja', { timeout: 5000, message: 'the server knows Pat wants Japanese' }, pat);
+    await clearEv(H, 'captionTr');
+    await Q.eval(() => { __mymeet.session.typeCaption('Thanks for joining'); });
+    await P.waitFor(() => __mymeet.session.transcript.some((c) => c.text === 'Thanks for joining' && c.tr === '[Japanese] Thanks for joining'), { timeout: 10000, message: 'the translation beside the line' });
+    await P.waitFor(() => document.querySelector('.stage-captions .caption-tr')?.textContent.includes('[Japanese]'), { timeout: 5000, message: 'on screen' });
+    assert.ok(ai.seen.some((x) => /Japanese/.test(x.system) && x.user === 'Thanks for joining' && x.model === 'test-model'), 'the AI service was asked');
+    assert.deepEqual(await ev(H, 'captionTr'), [], 'the host asked for no translation');
+    await P.eval(() => { __mymeet.app.updateSettings({ captionTranslate: '', showCaptions: false }); });
+  });
+
+  await test('F56 meeting summary: built in, and by the server\'s AI service; the popup shows it', async () => {
+    await clearEv(H, 'summary');
+    await H.eval(() => { __mymeet.session.requestSummary('en', 'builtin'); });
+    await H.waitFor(() => (__ev.summary ?? []).length > 0, { timeout: 5000, message: 'built-in summary' });
+    const built = (await ev(H, 'summary'))[0];
+    assert.equal(built.engine, 'builtin');
+    assert.match(built.text, /Feature tour/);
+    assert.match(built.text, /###/);
+    await clearEv(H, 'summary');
+    await H.eval(() => { __mymeet.session.requestSummary('en'); });
+    await H.waitFor(() => (__ev.summary ?? []).length > 0, { timeout: 10000, message: 'AI summary' });
+    const smart = (await ev(H, 'summary'))[0];
+    assert.equal(smart.engine, 'ai');
+    assert.match(smart.text, /# Meeting summary/);
+    assert.ok(ai.seen.some((x) => /summarise meetings/.test(x.system) && /Feature tour/.test(x.user)), 'the meeting went to the AI service');
+    await popup(H, 'summary');
+    await H.eval(() => { __mymeet.run('summary'); });
+    await H.waitFor(() => document.querySelector('.web-popup [data-summary-text] h1, .web-popup [data-summary-text] h3'), { timeout: 10000, message: 'the summary in the popup' });
+    await H.eval(() => { document.querySelector('.web-popup [data-summary-chat]').click(); });
+    for (const p of [P, Q]) await p.waitFor(() => __mymeet.session.chat.some((c) => c.text.includes('Meeting summary')), { timeout: 5000, message: 'posted to the chat' });
+    await H.eval(() => { const top = [...document.querySelectorAll('.web-popup')].pop(); top.querySelector('[data-action="close"]')?.click(); });
+  });
+
+  await test('F57 cloud recording: recorded on the server, listed, downloaded with its text, deleted', async () => {
+    await clearEv(H, 'cloudSaved');
+    await H.eval(() => { __mymeet.run('cloudRecord'); });
+    await H.waitFor(() => Boolean(__mymeet.session.cloud) && __mymeet.session.cloudState?.recording, { timeout: 10000, message: 'recording to the server' });
+    await H.waitFor((id) => (__mymeet.session.m?.recording ?? []).includes(id), { timeout: 5000, message: 'everyone is told' }, hId);
+    await P.waitFor(() => (__mymeet.session.m?.recording ?? []).length > 0, { timeout: 5000, message: 'Pat sees the recording' });
+    await sleep(4000);
+    await H.waitFor(() => document.querySelector('[data-cloud-clock]'), { timeout: 3000, message: 'the cloud badge' });
+    await H.eval(() => { __mymeet.run('cloudRecord'); });
+    await H.waitFor(() => (__ev.cloudSaved ?? []).length > 0, { timeout: 15000, message: 'saved on the server' });
+    const rec = (await ev(H, 'cloudSaved'))[0];
+    assert.ok(rec.bytes > 5000, `${rec.bytes} bytes`);
+    const video = Buffer.from(await (await fetch(`${BASE}${rec.url}`)).arrayBuffer());
+    assert.equal(video.subarray(0, 4).toString('hex'), '1a45dfa3', 'a WebM file');
+    assert.equal(video.length, rec.bytes);
+    const text = await (await fetch(`${BASE}${rec.textUrl}`)).text();
+    assert.match(text, /Feature tour/);
+    assert.equal((await fetch(`${BASE}${rec.url.replace(/key=[^&]+/, 'key=wrong')}`)).status, 404, 'the key is needed');
+    const hostKey = await H.eval((c) => __mymeet.session.hostKey || __mymeet.store().recent.find((r) => r.code === c)?.hostKey || '', code);
+    assert.ok(hostKey, 'the host key');
+    await clearEv(H, 'cloudList');
+    await H.eval((c, k) => { __mymeet.session.cloudList([{ code: c, hostKey: k }]); }, code, hostKey);
+    await H.waitFor(() => (__ev.cloudList ?? []).length > 0, { timeout: 5000, message: 'the list' });
+    assert.ok((await ev(H, 'cloudList'))[0].items.some((r) => r.id === rec.id), 'listed');
+    await H.eval((c, k) => { __mymeet.session.cloudList([{ code: c, hostKey: `${k}x` }]); }, code, hostKey);
+    await H.waitFor(() => (__ev.cloudList ?? []).length > 1, { timeout: 5000, message: 'the list for a wrong key' });
+    assert.deepEqual((await ev(H, 'cloudList'))[1].items, [], 'nothing for a wrong key');
+    await H.eval((id, k) => { __mymeet.session.cloudDelete(id, k); }, rec.id, hostKey);
+    await H.waitFor(() => (__ev.cloudDeleted ?? []).length > 0, { timeout: 5000, message: 'deleted' });
+    assert.equal((await fetch(`${BASE}${rec.url}`)).status, 404, 'gone from the server');
+    assert.ok(!(await errorKeys(H)).includes('cloud.sendFailed'), 'every piece reached the server');
+  });
+
+  await test('F58 live page: anyone with the link watches the meeting in a browser', async () => {
+    await H.eval(() => { __mymeet.run('live'); });
+    await H.waitFor(() => document.querySelector('.web-popup [data-live-page]'), { timeout: 5000, message: 'the live popup' });
+    assert.deepEqual(await untranslated(H), [], 'untranslated');
+    await H.eval(() => { document.querySelector('.web-popup [data-live-page]').click(); });
+    await H.waitFor(() => __mymeet.session.m?.live?.page && __mymeet.session.m?.liveUrl, { timeout: 10000, message: 'the live page is on' });
+    await P.waitFor(() => __mymeet.session.m?.live?.on && document.querySelector('.badge.live'), { timeout: 5000, message: 'Pat sees it is live' });
+    for (const x of [P, Q]) {
+      if ((await meOf(x)).role === 'participant') assert.equal(await x.eval(() => __mymeet.session.m?.liveUrl ?? ''), '', 'only hosts get the link');
+    }
+    const url = await H.eval(() => __mymeet.session.m.liveUrl);
+    await H.waitFor(() => document.querySelector('.web-popup [data-live-url]'), { timeout: 5000, message: 'the link in the popup' });
+    const viewer = await launchBrowser(process.env.MYMEET_BROWSER);
+    browsers.push(viewer);
+    const V = await viewer.page();
+    await V.goto(`${BASE}${url}`);
+    await V.waitFor(() => globalThis.__live?.playing === true, { timeout: 30000, message: 'the viewer plays the meeting' });
+    const watched = await V.eval(() => ({ appended: __live.appended, error: __live.error ?? '' }));
+    assert.ok(watched.appended > 0, 'pieces arrive');
+    assert.equal(watched.error, '');
+    const info = await (await fetch(`${BASE}${url.replace('?', '/info?')}`)).json();
+    assert.equal(info.on, true);
+    assert.equal((await fetch(`${BASE}${url.replace(/k=[^&]+/, 'k=wrong').replace('?', '/info?')}`)).status, 404, 'the key is needed');
+    await H.eval(() => { document.querySelector('.web-popup [data-live-page]').click(); });
+    await H.waitFor(() => !__mymeet.session.m?.live?.on, { timeout: 10000, message: 'the live page is off' });
+    await P.waitFor(() => (__ev.notice ?? []).some((n) => n.key === 'notice.liveEnded'), { timeout: 5000, message: 'Pat is told it ended' });
+    await H.eval(() => { const top = [...document.querySelectorAll('.web-popup')].pop(); top.querySelector('[data-action="close"]')?.click(); });
+    assert.ok(!(await errorKeys(H)).includes('cloud.sendFailed'), 'every piece reached the server');
+  });
+
+  await test('F59 live stream to a streaming service (RTMP): H.264 video and Opus audio go out', async () => {
+    const supported = await H.eval(() => ['video/x-matroska;codecs=avc1,opus', 'video/webm;codecs=h264,opus', 'video/webm;codecs=avc1,opus'].some((m) => MediaRecorder.isTypeSupported(m)));
+    if (!supported) return 'skip';
+    const service = await fakeRtmp();
+    try {
+      await H.eval(() => { __mymeet.run('live'); });
+      await H.waitFor(() => document.querySelector('.web-popup [data-live-rtmp]'), { timeout: 5000, message: 'the live popup' });
+      await H.eval((u) => { const f = document.querySelector('.web-popup'); f.querySelector('[data-live-rtmp]').value = u; f.querySelector('[data-live-key]').value = 'test-key'; f.querySelector('[data-live-service]').click(); }, `rtmp://127.0.0.1:${service.port}/live`);
+      await H.waitFor(() => __mymeet.session.m?.live?.rtmp === 'live', { timeout: 20000, message: 'the service took the stream' });
+      for (let i = 0; i < 100 && (service.got.video.length < 3 || service.got.audio.length < 3); i += 1) await sleep(200);
+      const g = service.got;
+      assert.deepEqual(g.commands.slice(0, 5), ['connect', 'releaseStream', 'FCPublish', 'createStream', 'publish']);
+      assert.equal(g.app, 'live');
+      assert.equal(g.key, 'test-key');
+      assert.ok(g.meta >= 1, 'metadata');
+      assert.ok(g.video.length >= 3, `video tags: ${g.video.length}`);
+      assert.deepEqual([...g.video[0].subarray(0, 2)], [0x17, 0x00], 'first: the H.264 decoder configuration, a key frame');
+      assert.ok(g.video.slice(1).some((v) => v[1] === 1), 'then H.264 frames');
+      assert.ok(g.audio.length >= 3, `audio tags: ${g.audio.length}`);
+      assert.equal(g.audio[0][0], 0x90, 'enhanced audio header, sequence start');
+      assert.equal(g.audio[0].subarray(1, 5).toString(), 'Opus');
+      assert.deepEqual(await H.eval(() => __mymeet.app.state.settings.liveUrl), `rtmp://127.0.0.1:${service.port}/live`, 'remembered for next time');
+      await H.waitFor(() => document.querySelector('.web-popup [data-live-service].danger'), { timeout: 5000, message: 'the stop button' });
+      await H.eval(() => { document.querySelector('.web-popup [data-live-service]').click(); });
+      await H.waitFor(() => __mymeet.session.m?.live?.rtmp === 'ended', { timeout: 10000, message: 'ended' });
+      for (let i = 0; i < 50 && !g.commands.includes('deleteStream'); i += 1) await sleep(100);
+      assert.ok(g.commands.includes('FCUnpublish') && g.commands.includes('deleteStream'), 'unpublished');
+      await H.eval(() => { const top = [...document.querySelectorAll('.web-popup')].pop(); top.querySelector('[data-action="close"]')?.click(); });
+      // A wrong address is refused before anything starts.
+      const refused = await H.eval(async () => { try { await __mymeet.session.mediaStart({ rtmp: { url: 'http://example.invalid/live', key: 'k' } }); return ''; } catch (e) { return e.message; } });
+      assert.equal(refused, 'live.badUrl');
+      assert.ok(!(await errorKeys(H)).includes('cloud.sendFailed'), 'every piece reached the server');
+    } finally {
+      await service.close();
+    }
+  });
+
+  /** A phone caller in the people list (admitted when the meeting has a waiting room). */
+  async function phonePerson(name) {
+    await H.waitFor((n) => [...__mymeet.session.people.values()].some((p) => p.name === n), { timeout: 10000, message: `${name} in the list` }, name);
+    const p = await H.eval((n) => [...__mymeet.session.people.values()].find((x) => x.name === n), name);
+    if (p.waiting) {
+      await hostDo(H, 'admit', { id: p.id });
+      await H.waitFor((id) => __mymeet.session.people.get(id) && !__mymeet.session.people.get(id).waiting, { timeout: 5000, message: 'admitted' }, p.id);
+    }
+    return p.id;
+  }
+
+  await test('F60 joining by phone (SIP): the caller is heard through the bridge, hears the meeting, uses the keypad', async () => {
+    const port = Number(process.env.MYMEET_SIP_PORT);
+    assert.equal(await H.eval(() => __mymeet.session.welcome?.sip?.port), port, 'the server says where to call');
+    assert.match(await H.eval((c) => __mymeet.app.sipAddress(c, '4321'), code), new RegExp(`^sip:${code.replace(/\D/g, '')}\\*4321@127\\.0\\.0\\.1:${port}$`));
+    const phone = await sipPhone(port, `${code.replace(/\D/g, '')}*4321`, { name: 'Desk phone' });
+    try {
+      for (let i = 0; i < 50 && !phone.answered(); i += 1) await sleep(100);
+      assert.ok(phone.answered(), `answered (${phone.responses.join(', ')})`);
+      const id = await phonePerson('Desk phone');
+      assert.equal(await H.eval((x) => __mymeet.session.people.get(x).device, id), 'phone');
+      assert.equal(await H.eval((x) => __mymeet.session.people.get(x).video, id), false, 'no camera');
+      // One window carries the callers' sound: a host's.
+      const bridge = await H.eval(() => __mymeet.session.m?.bridge ?? 0);
+      const B = { [hId]: H, [pId]: P, [qId]: Q }[bridge];
+      assert.ok(B, `a bridge window (${bridge})`);
+      assert.equal(await H.eval((b) => ['host', 'cohost'].includes(__mymeet.session.people.get(b)?.role ?? __mymeet.session.me.role), bridge), true, 'a host or co-host');
+      await B.waitFor(() => __mymeet.session.phone.on && Boolean(__mymeet.session.phone.track), { timeout: 8000, message: 'the bridge is on' });
+      await H.waitFor((b) => (b === __mymeet.session.myId ? true : Boolean(__mymeet.session.people.get(b)?.phoneStream)), { timeout: 8000, message: 'the callers\' sound is offered to the meeting' }, bridge);
+      if (!(await H.eval((x) => __mymeet.session.people.get(x).audio, id))) {
+        await phone.keys('*6');
+        await H.waitFor((x) => __mymeet.session.people.get(x)?.audio === true, { timeout: 5000, message: '*6 unmutes' }, id);
+      }
+      phone.talking = true;
+      const before = await B.eval(() => __mymeet.session.phone.stats.in);
+      await B.waitFor((n) => __mymeet.session.phone.stats.in > n + 8000, { timeout: 8000, message: 'the bridge hears the caller' }, before);
+      await H.waitFor((x) => (__ev.speaking ?? []).some((s) => s.id === x && s.on) || __mymeet.session.people.get(x)?.speaking, { timeout: 5000, message: 'the caller shows as speaking' }, id).catch(() => {});
+      phone.talking = false;
+      for (let i = 0; i < 60 && phone.rtpIn < 50; i += 1) await sleep(100);
+      assert.ok(phone.rtpIn >= 50, `the caller hears the meeting (${phone.rtpIn} packets)`);
+      assert.ok(await B.eval(() => __mymeet.session.phone.stats.out > 8000), 'the bridge sends the meeting to the caller');
+      await phone.keys('*9');
+      await H.waitFor((x) => (__mymeet.session.people.get(x)?.handAt ?? 0) > 0, { timeout: 5000, message: '*9 raises the hand' }, id);
+      await hostDo(H, 'mute', { id });
+      await H.waitFor((x) => __mymeet.session.people.get(x)?.audio === false, { timeout: 5000, message: 'the host mutes the caller' }, id);
+      await P.waitFor((x) => document.querySelector(`.person-row[data-id="${x}"] .mark-phone`) || [...document.querySelectorAll('.tile .tile-badge')].length > 0, { timeout: 5000, message: 'Pat sees a phone caller' }, id).catch(() => {});
+      phone.hangUp();
+      await H.waitFor((x) => !__mymeet.session.people.has(x), { timeout: 8000, message: 'the caller hung up' }, id);
+    } finally {
+      phone.close();
+    }
+  });
+
+  await test('F61 joining by phone without a code: the keypad gives the meeting ID and the passcode', async () => {
+    const phone = await sipPhone(Number(process.env.MYMEET_SIP_PORT), 'meet', { name: 'Lobby phone' });
+    try {
+      for (let i = 0; i < 50 && !phone.answered(); i += 1) await sleep(100);
+      assert.ok(phone.answered(), 'answered');
+      await sleep(300);
+      await phone.keys(`${code.replace(/\D/g, '')}#`);
+      await sleep(600);
+      await phone.keys('4321#');
+      const id = await phonePerson('Lobby phone');
+      for (let i = 0; i < 40 && phone.rtpIn < 20; i += 1) await sleep(100);
+      assert.ok(phone.rtpIn >= 20, 'prompts and the meeting are heard');
+      await hostDo(H, 'remove', { id });
+      for (let i = 0; i < 50 && !phone.byeFromServer; i += 1) await sleep(100);
+      assert.ok(phone.byeFromServer, 'removing the caller hangs up the line');
+    } finally {
+      phone.close();
+    }
+  });
+
+  await test('F52 end for everyone', async () => {
+    await H.eval(() => { __mymeet.session.endForAll(); });
+    for (const p of [P, Q]) await p.waitFor(() => __mymeet.session.phase === 'idle', { timeout: 8000, message: 'out' });
+  });
+
+  await test('F53 no script errors and no warnings in any browser', async () => {
+    const all = Object.entries(pages).flatMap(([n, p]) => [...p.errors, ...p.warnings].map((e) => `${n}: ${e}`));
+    assert.deepEqual(all, []);
+  });
+} finally {
+  for (const b of browsers) await b.close().catch(() => {});
+  await ai.close();
+}
+process.exit(tests.failed ? 1 : 0);

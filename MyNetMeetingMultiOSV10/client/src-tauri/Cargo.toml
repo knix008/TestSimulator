@@ -1,0 +1,35 @@
+[package]
+name = "mynetmeeting-app"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+description = "MyNetMeeting: video meetings (the desktop client)"
+
+[lib]
+name = "mynetmeeting_app"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[[bin]]
+name = "MyNetMeeting"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tauri = { version = "2", features = ["tray-icon", "image-png"] }
+tauri-plugin-dialog = "2"
+tauri-plugin-single-instance = "2"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+sha2 = "0.10"
+sha1 = "0.10"
+base64 = "0.22"
+rand = "0.8"
+dirs = "6"
+
+# WebView2: camera and microphone without asking every time, printing straight to a printer; input for remote control.
+[target.'cfg(windows)'.dependencies]
+webview2-com = "0.39"
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Graphics_Printing", "Win32_Security", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }

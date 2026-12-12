@@ -1,18 +1,18 @@
 # MyChartMaster
 
 > **한국어 요약** — MyChartMaster는 다양한 차트를 만드는 프로그램입니다. 표에 데이터를 입력하거나 CSV · TSV ·
-> Excel(xlsx · xls) · OpenDocument(ods) · JSON · XML · HTML · Markdown 파일에서 가져와 108가지 차트(막대 · 꺾은선 ·
+> 통합 문서(xlsx · xls) · OpenDocument(ods) · JSON · XML · HTML · Markdown 파일에서 가져와 108가지 차트(막대 · 꺾은선 ·
 > 영역 · 원형 · 도넛 · 분산형 · 거품형 · 방사형 · 히스토그램 · 상자 수염 · 히트맵 · 트리맵 · 선버스트 · 깔때기 ·
 > 폭포 · 게이지 · 캔들스틱 · 생키 · 간트 · 바이올린 · 코드 다이어그램 · 숫자 카드 …)로 그리고, 차트마다 고르는
 > 차트 테마(21가지, 프로그램 테마와 별개)와 제목 · 축 · 범례 · 레이블 · 색 구성을 다듬어 PNG · JPEG · WebP ·
-> GIF · AVIF · SVG 그림, PDF · HTML · Word · Markdown 문서, CSV · Excel 데이터로 내보내고 인쇄합니다. 웹 브라우저와
+> GIF · AVIF · SVG 그림, PDF · HTML · DOCX · Markdown 문서, CSV · xlsx 데이터로 내보내고 인쇄합니다. 웹 브라우저와
 > Windows · macOS · Linux 데스크톱(Tauri)에서 실행됩니다. 창 · 메뉴 · 팝업 스타일은 MyNetManager와 같습니다.
 > 사용법은 [사용 설명서](doc/UserGuide.md)와 [튜토리얼](doc/Tutorial.md)을 보세요.
 
-MyChartMaster makes charts of every kind. Type data into a spreadsheet-like grid or import it from CSV, TSV, Excel,
+MyChartMaster makes charts of every kind. Type data into a spreadsheet-like grid or import it from CSV, TSV, xlsx,
 OpenDocument, JSON, XML, HTML and Markdown files; pick one of 108 chart types; give each chart its own chart theme; refine titles,
-axes, legends, labels and palettes; and export pictures (PNG, JPEG, WebP, GIF, AVIF, SVG), documents (PDF, HTML, Word, Markdown) or data (CSV,
-TSV, JSON, Markdown, HTML, Excel), or print. It runs in a web browser and as a desktop program for Windows, macOS and
+axes, legends, labels and palettes; and export pictures (PNG, JPEG, WebP, GIF, AVIF, SVG), documents (PDF, HTML, DOCX, Markdown) or data (CSV,
+TSV, JSON, Markdown, HTML, xlsx), or print. It runs in a web browser and as a desktop program for Windows, macOS and
 Linux (Tauri 2). Its window, menus, toolbar, start page and popup windows follow MyNetManager's style.
 
 ![The chart view](doc/images/en/02-chart-view.png)
@@ -49,19 +49,19 @@ Linux (Tauri 2). Its window, menus, toolbar, start page and popup windows follow
   Settings window read in two straight columns. Right-click menus fit the part clicked and always offer Export and Print.
 - **Part of the data, either direction** — chart only the cells selected with the mouse (or make a new chart of them), and
   read series from columns (data typed down) or rows (data typed across).
-- **Excel-like data panel**: the main window's main area is the data editor's sheet (menus, toolbar, name box,
+- **Spreadsheet-like data panel**: the main window's main area is the data editor's sheet (menus, toolbar, name box,
   formula bar, A·B·C letters), with the chart in the panel below or beside it (one button swaps them back); one button pops it out into a window of its own and closing that
   window brings it back. Beyond formulas, formats, fill, sort, filter and find, it has borders, conditional formatting
   (data bars, colour scales, highlight rules), table styles, remove duplicates, text to columns, trim and case tools,
-  transposed paste and Excel's date / time / selection keys.
+  transposed paste and the usual spreadsheet date / time / selection keys.
 - **Simple data grid** (View › Data as a simple table): a virtualised spreadsheet (100 000 rows scroll smoothly) with keyboard editing, range selection,
-  copy and paste of Excel ranges, add / delete / rename / sort / transpose, column types (number, text, date), find
+  copy and paste of spreadsheet ranges, add / delete / rename / sort / transpose, column types (number, text, date), find
   rows, data statistics (count, sum, mean, median, min, max, standard deviation), and 200 undo steps per chart.
 - **Sheets**: a file holds several sheets — tabs under the data, each with its own table, chart and undo history; add,
   rename, duplicate, move and delete them, Ctrl+PageUp / PageDown; workbooks open with a tab per sheet and export as
   one workbook.
-- **Input files**: CSV and text (delimiter found by itself, quotes, `sep=` hint), TSV, Excel `.xlsx` (sheets, shared
-  strings, dates), Excel 97-2003 `.xls` (BIFF8), OpenDocument `.ods`, JSON (records, arrays, `{columns, rows}`, Chart.js datasets, column objects,
+- **Input files**: CSV and text (delimiter found by itself, quotes, `sep=` hint), TSV, workbook `.xlsx` (sheets, shared
+  strings, dates), workbook 97-2003 `.xls` (BIFF8), OpenDocument `.ods`, JSON (records, arrays, `{columns, rows}`, Chart.js datasets, column objects,
   GeoJSON), XML records, HTML tables, Markdown tables, UTF-8 / UTF-16 / EUC-KR text, decimal commas — with a preview
   window (header, delimiter, encoding, decimal mark, sheet), drag and drop onto any window of the program, paste as a
   new chart, and replace data. Copy, cut and paste use the system clipboard (cells as text and an HTML table, tables
@@ -77,8 +77,8 @@ Linux (Tauri 2). Its window, menus, toolbar, start page and popup windows follow
 - **On the chart**: value tips, legend clicks hide series, click a mark to select its series and row, double-click
   titles to edit, Ctrl + wheel zoom, context menus, a short grow-in animation.
 - **Output**: pictures at any size and 1×–4× scale with a chosen background — a transparent one for the formats that keep it (PNG, WebP, GIF, AVIF, SVG, HTML;
-  JPEG, PDF, Word and Markdown are filled white) — (AVIF encoded in Rust on the desktop),
-  SVG with hover titles, PDF (the chart page plus data pages), an interactive HTML page, Word and Markdown documents
+  JPEG, PDF, DOCX and Markdown are filled white) — (AVIF encoded in Rust on the desktop),
+  SVG with hover titles, PDF (the chart page plus data pages), an interactive HTML page, DOCX and Markdown documents
   with the picture and the table, data exports, copy the picture to the clipboard, and a print window with paper (or a
   size of its own), orientation, margins (each side), fit / actual size / scale, centring, page range, header and footer
   (date, page numbers, text size), a watermark, data pages and a preview that prints at once (Windows: chosen printer,
@@ -146,7 +146,7 @@ src/
   domain/
     data/                               table model, importers (CSV … XLSX, ODS), exporters, ZIP, XML reader
     chart/                              chart types, SVG renderer, palettes, document model (undo), samples
-    export/                             chart exports (pictures, PDF, HTML, Word, Markdown), documents, image encoders
+    export/                             chart exports (pictures, PDF, HTML, DOCX, Markdown), documents, image encoders
   i18n/                                 Korean and English strings
 src-tauri/                              Rust: windows, popups, files, printing, AVIF encoder, fonts, instances
 test/                                   unit (node:test), e2e (headless browser / WebView2 over CDP)

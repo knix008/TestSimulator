@@ -1,0 +1,881 @@
+// The meeting as this window takes part in it: the connection to the server, the meeting's state and
+// its people, this computer's microphone, camera and screen, the connections to the others, chat,
+// captions (and their translation), the whiteboard's operations, recording (here or on the server),
+// live streaming, summaries, the phone bridge, remote control. The window (app.js) draws it and calls
+// its methods; `emit(kind, detail)` tells the window what changed.
+import { host, isDesktop } from '../platform/api.js';
+import { Link, parseCode } from './link.js';
+import { Camera, Microphone, mediaError, openScreen } from './media.js';
+import { Mesh, iceServersOf } from './rtc.js';
+import { Captioner } from './captions.js';
+import { Recorder } from './recorder.js';
+import { PhoneBridge } from './phone.js';
+import { playSound } from './sounds.js';
+import { addRecent, hostKeyOf, rememberServer, serverOf, store } from './store.js';
+
+export const MAX_CHAT = 2000;
+/** Messages that make sense outside a meeting (to the server, or to get in or out). */
+const OUTSIDE = new Set(['hello', 'ping', 'create', 'schedule', 'unschedule', 'lookup', 'join', 'leave', 'end', 'cloudList', 'cloudDelete']);
+const HOSTS = Number.MAX_SAFE_INTEGER;
+/** What the server says when it will not start a recording or a live stream. */
+const MEDIA_ERRORS = new Set(['host.only', 'record.notAllowed', 'live.badUrl', 'live.already', 'cloud.full', 'cloud.disk']);
+/** Formats a streaming service takes (H.264 video, in Matroska), first the browser can make. */
+export const SERVICE_MIMES = ['video/x-matroska;codecs=avc1,opus', 'video/webm;codecs=h264,opus', 'video/webm;codecs=avc1,opus'];
+/** The server's "to the hosts" (u64::MAX) arrives as a float above 2^53. */
+export const toHosts = (to) => Number(to) > HOSTS;
+
+export class Session {
+  constructor({ emit, settings, version }) {
+    this.emit = emit;
+    this.settings = settings;
+    this.version = version;
+    this.conn = { state: 'off', address: '', server: '', error: '', fingerprint: '', tls: false, host: '', port: 0 };
+    this.welcome = null;
+    this.phase = 'idle';
+    this.m = null;
+    this.code = '';
+    this.title = '';
+    this.passcode = '';
+    this.hostKey = '';
+    this.people = new Map();
+    this.me = null;
+    this.chat = [];
+    this.transcript = [];
+    this.wbOps = [];
+    this.notes = { text: '', version: 0 };
+    this.speaking = new Set();
+    this.local = { audio: false, video: false, screen: false, hand: false, companion: false, viewer: false };
+    this.waiting = null;
+    this.pending = [];
+    this.unread = 0;
+    this.joinedAt = 0;
+    this.stats = [];
+    this.rec = null;
+    this.recState = null;
+    this.mic = new Microphone();
+    this.camera = new Camera();
+    this.screenStream = null;
+    this.selfStream = new MediaStream();
+    this.mesh = new Mesh({ send: (to, data) => this.send({ t: 'signal', to, data }), onChange: () => this.emit('media') });
+    this.captioner = new Captioner({
+      send: (c) => this.send({ t: 'caption', ...c }),
+      onError: (code) => { this.captionsOn = false; this.emit('notice', { kind: 'error', key: code }); this.emit('captions'); },
+      onLocal: (text, final) => this.addCaption({ from: this.me?.id, name: this.me?.name ?? '', text, final, at: Date.now() }),
+    });
+    this.captionsOn = false;
+    this.cloud = null;
+    this.cloudState = null;
+    this.liveRec = null;
+    this.serviceRec = null;
+    this.summary = null;
+    this.phone = new PhoneBridge({
+      send: (m) => this.send(m),
+      sources: () => this.phoneSources(),
+      setTrack: (track) => { this.mesh.setTrack('phone', track); this.send({ t: 'state', phoneStream: track ? this.mesh.phone.id : '' }); },
+      deaf: () => this.local.companion,
+    });
+    this.phone.callers = () => [...this.people.values()].filter((p) => p.device === 'phone' && !p.waiting).map((p) => p.id);
+    this.mic.onSpeaking = (on, level) => {
+      if (on) this.speaking.add(this.me?.id); else this.speaking.delete(this.me?.id);
+      this.send({ t: 'state', speaking: on, level: Math.round(level * 100) / 100 });
+      this.emit('speaking');
+    };
+    this.link = new Link({ onMessage: (msg) => this.onMessage(msg), onState: (s) => this.onLinkState(s) });
+  }
+
+  get inMeeting() { return this.phase === 'in'; }
+  get isMod() { return this.me?.role === 'host' || this.me?.role === 'cohost'; }
+  get isHost() { return this.me?.role === 'host'; }
+  get myId() { return this.me?.id ?? 0; }
+
+  /** Meeting messages go only while in a meeting (not from the waiting room, not after being removed). */
+  send(msg) {
+    if (!OUTSIDE.has(msg.t) && this.phase !== 'in') return;
+    this.link.send(msg);
+  }
+
+  // ───────── the connection
+
+  /** Connects (or stays connected) to a server; resolves once the server said welcome. */
+  connect(address) {
+    const desktop = isDesktop();
+    const target = desktop ? address.trim() : '';
+    if (this.conn.address === target && ['open', 'connecting', 'retry'].includes(this.conn.state) && this.welcome) return Promise.resolve(this.welcome);
+    if (this.conn.address !== target || this.conn.state === 'off' || this.conn.state === 'closed') {
+      this.welcome = null;
+      this.conn = { ...this.conn, state: 'connecting', address: target, error: '', server: '' };
+      this.emit('conn');
+      const trusted = desktop ? serverOf(target)?.fingerprint ?? '' : '';
+      this.link.connect(target, trusted).catch((error) => {
+        this.conn.state = 'closed';
+        this.conn.error = String(error?.message ?? error);
+        this.emit('conn');
+      });
+    }
+    return new Promise((resolve, reject) => {
+      this.pending.push({ resolve, reject });
+    });
+  }
+
+  disconnect() {
+    this.leaveLocal();
+    this.link.close();
+    this.welcome = null;
+    this.conn = { ...this.conn, state: 'off', error: '' };
+    for (const p of this.pending.splice(0)) p.reject(new Error('net.closed'));
+    this.emit('conn');
+  }
+
+  /** The user trusts a server whose certificate changed (or is new to a pinned address). */
+  async trust(address, fingerprint) {
+    await rememberServer(address, { fingerprint });
+    this.conn.state = 'off';
+    this.welcome = null;
+    this.conn.address = '';
+    return this.connect(address);
+  }
+
+  onLinkState(s) {
+    if (s.state === 'trust') {
+      this.conn.state = 'closed';
+      this.conn.error = 'tls.fingerprint';
+      this.emit('trust', { address: s.address, fingerprint: s.fingerprint });
+      for (const p of this.pending.splice(0)) p.reject(new Error('tls.fingerprint'));
+      this.emit('conn');
+      return;
+    }
+    if (s.state === 'open') {
+      Object.assign(this.conn, { state: 'open', error: '', fingerprint: s.fingerprint ?? '', host: s.host ?? '', port: s.port ?? 0, tls: Boolean(s.tls) });
+      this.send({ t: 'hello', name: this.profileName(), device: isDesktop() ? 'app' : 'web', version: this.version, deviceId: store().deviceId });
+      if (isDesktop() && this.conn.address) {
+        const known = serverOf(this.conn.address);
+        // The first connection to an address trusts its certificate (shown in Servers; a change is asked about).
+        rememberServer(this.conn.address, { fingerprint: known?.fingerprint || this.conn.fingerprint });
+      }
+      this.emit('log', { level: 'info', key: 'log.connected', args: { address: this.conn.address || location.host } });
+    } else if (s.state === 'retry') {
+      this.conn.state = 'retry';
+      this.conn.error = s.error ?? '';
+      this.emit('log', { level: 'warn', key: 'log.retry', args: { seconds: s.seconds, error: s.error ?? '' } });
+    } else if (s.state === 'closed') {
+      this.conn.state = 'closed';
+      this.conn.error = s.error ?? '';
+      for (const p of this.pending.splice(0)) p.reject(new Error(s.error || 'net.closed'));
+    }
+    this.emit('conn');
+  }
+
+  profileName() { return store().profile?.name || (globalThis.navigator?.language?.startsWith('ko') ? '참가자' : 'Guest'); }
+
+  // ───────── meetings
+
+  async create({ address, title, passcode, settings, createPassword }) {
+    await this.connect(address);
+    this.passcode = passcode ?? '';
+    this.joinName = '';
+    this.send({ t: 'create', title, passcode, settings, createPassword, name: this.profileName(), audio: this.local.audio, video: this.local.video, cameraStream: this.mesh.camera.id });
+  }
+
+  async schedule({ address, ...item }) {
+    await this.connect(address);
+    return new Promise((resolve, reject) => {
+      this.scheduleWait = { resolve, reject };
+      this.send({ t: 'schedule', ...item });
+    });
+  }
+
+  async unschedule({ address, code, hostKey }) {
+    await this.connect(address);
+    this.send({ t: 'unschedule', code, hostKey });
+  }
+
+  async lookup(address, code) {
+    await this.connect(address);
+    return new Promise((resolve) => {
+      this.lookupWait = resolve;
+      this.send({ t: 'lookup', code });
+      setTimeout(() => { if (this.lookupWait === resolve) { this.lookupWait = null; resolve(null); } }, 4000);
+    });
+  }
+
+  /** Joins; opts: code, passcode, name, audio, video, companion, viewer. */
+  async join({ address, code, passcode = '', name = '', audio = true, video = true, companion = false, viewer = false }) {
+    const c = parseCode(code);
+    if (!c) throw new Error('meeting.badCode');
+    await this.connect(address);
+    this.code = c;
+    this.passcode = passcode;
+    this.local.companion = companion;
+    this.local.viewer = viewer;
+    this.local.audio = audio && !companion && !viewer;
+    this.local.video = video && !companion && !viewer;
+    this.hostKey = hostKeyOf(c, this.conn.address);
+    this.joinName = name;
+    this.sendJoin();
+    this.phase = 'joining';
+    this.emit('phase');
+  }
+
+  sendJoin() {
+    this.send({
+      t: 'join', code: this.code, passcode: this.passcode, name: this.joinName || this.profileName(), hostKey: this.hostKey,
+      audio: this.local.audio, video: this.local.video, companion: this.local.companion, viewer: this.local.viewer, cameraStream: this.mesh.camera.id,
+    });
+  }
+
+  leave() {
+    if (this.phase === 'idle') return;
+    this.send({ t: 'leave' });
+    this.leaveLocal();
+  }
+
+  endForAll() { this.send({ t: 'end' }); }
+
+  /** Everything of the meeting on this side goes; the connection to the server stays. */
+  leaveLocal(reason = '') {
+    const was = this.phase;
+    if (this.rec) this.stopRecording().catch(() => {});
+    for (const r of [this.cloud, this.liveRec, this.serviceRec]) { if (r) { r.rec.quiet = true; r.rec.stop().catch(() => {}); } }
+    this.cloud = null;
+    this.liveRec = null;
+    this.serviceRec = null;
+    this.phone.stop();
+    this.captioner.stop();
+    this.captionsOn = false;
+    this.stopScreen(false);
+    this.camera.close();
+    this.mic.close();
+    this.mesh.setTrack('audio', null);
+    this.mesh.setTrack('video', null);
+    this.mesh.closeAll();
+    this.selfStream = new MediaStream();
+    if (was === 'in' && this.code) {
+      addRecent({ code: this.code, title: this.title, server: this.conn.address, minutes: Math.round((Date.now() - this.joinedAt) / 60000), hostKey: this.hostKey });
+    }
+    this.phase = 'idle';
+    this.m = null;
+    this.me = null;
+    this.people.clear();
+    this.speaking.clear();
+    this.waiting = null;
+    this.rcOwner = 0;
+    this.unread = 0;
+    this.local.screen = false;
+    this.local.hand = false;
+    this.emit('phase', { reason, was });
+  }
+
+  // ───────── messages from the server
+
+  onMessage(msg) {
+    switch (msg.t) {
+      case 'welcome':
+        this.welcome = msg;
+        this.conn.server = msg.server ?? '';
+        this.mesh.setIce(iceServersOf(msg, this.conn.host || location.hostname, this.conn.port || Number(location.port) || 47800));
+        if (isDesktop() && this.conn.address) rememberServer(this.conn.address, { name: msg.server });
+        for (const p of this.pending.splice(0)) p.resolve(msg);
+        // Back after a lost connection: into the meeting again.
+        if ((this.phase === 'in' || this.phase === 'waiting' || this.phase === 'joining') && this.code) {
+          this.mesh.closeAll();
+          this.sendJoin();
+        }
+        this.emit('conn');
+        break;
+      case 'created':
+        this.code = msg.code;
+        this.hostKey = msg.hostKey;
+        this.title = msg.title;
+        this.phase = 'joining';
+        addRecent({ code: msg.code, title: msg.title, server: this.conn.address, hostKey: msg.hostKey, minutes: 0 });
+        this.emit('log', { level: 'info', key: 'log.created', args: { code: msg.code } });
+        break;
+      case 'scheduled':
+        this.scheduleWait?.resolve(msg);
+        this.scheduleWait = null;
+        break;
+      case 'unscheduled':
+        this.emit('unscheduled', msg);
+        break;
+      case 'lookup':
+        this.lookupWait?.(msg.found ? { ...msg.found, code: msg.code } : null);
+        this.lookupWait = null;
+        break;
+      case 'waiting':
+        this.phase = 'waiting';
+        this.waiting = { title: msg.title, reason: msg.reason };
+        this.code = msg.code;
+        this.title = msg.title;
+        this.emit('phase');
+        break;
+      case 'joined': this.onJoined(msg); break;
+      case 'meeting': this.onMeeting(msg.m); break;
+      case 'participant': this.onParticipant(msg.p); break;
+      case 'left': this.onLeft(msg); break;
+      case 'signal': if (this.inMeeting) this.mesh.signal(msg.from, msg.data); break;
+      case 'speaking':
+        if (msg.on) this.speaking.add(msg.id); else this.speaking.delete(msg.id);
+        this.emit('speaking');
+        break;
+      case 'chat': this.onChat(msg); break;
+      case 'chatDeleted':
+        this.chat = this.chat.filter((c) => c.id !== msg.id);
+        this.emit('chat');
+        break;
+      case 'react':
+        this.emit('react', msg);
+        if (this.settings().soundReactions) playSound('reaction', 0.08);
+        break;
+      case 'caption': this.addCaption(msg); if (msg.final) this.localTranslate(msg); break;
+      case 'captionTr': this.onCaptionTr(msg); break;
+      case 'summary':
+        this.summary = msg;
+        this.emit('summary', msg);
+        break;
+      case 'media': this.onMedia(msg); break;
+      case 'cloudList': this.emit('cloudList', msg); break;
+      case 'cloudDeleted': this.emit('cloudDeleted', msg); break;
+      case 'phoneBridge':
+        if (msg.on) this.phone.start().catch(() => {}); else this.phone.stop();
+        this.emit('meeting', {});
+        break;
+      case 'phoneAudio': this.phone.input(msg.id, msg.d); break;
+      case 'wb':
+        if (msg.op?.k === 'clear') this.wbOps = [];
+        else if (msg.op?.k === 'remove') this.wbOps = this.wbOps.filter((o) => o.id !== msg.op.id);
+        else if (msg.op?.k !== 'cursor') this.wbOps.push(msg.op);
+        this.emit('wb', msg);
+        break;
+      case 'annotate': this.emit('annotate', msg); break;
+      case 'notes':
+        this.notes = { text: msg.notes, version: msg.version, by: msg.by, from: msg.from };
+        this.emit('notes', { from: msg.from });
+        break;
+      case 'notesConflict':
+        this.notes = { text: msg.notes, version: msg.version };
+        this.emit('notes', { conflict: true });
+        break;
+      case 'recordAsk': this.emit('recordAsk', msg); break;
+      case 'boHelp': this.emit('boHelp', msg); break;
+      case 'boBroadcast': this.emit('boBroadcast', msg); break;
+      case 'hostKey':
+        this.hostKey = msg.hostKey;
+        addRecent({ code: this.code, title: this.title, server: this.conn.address, hostKey: msg.hostKey, minutes: 0 });
+        break;
+      case 'rc': this.onRemote(msg); break;
+      case 'attendance': this.emit('attendance', { csv: msg.csv }); break;
+      case 'forced': this.onForced(msg); break;
+      case 'notice': this.emit('notice', { kind: 'info', key: msg.key, args: msg.args }); break;
+      case 'error': this.onError(msg.code); break;
+      default: break;
+    }
+  }
+
+  onJoined(msg) {
+    const fresh = this.phase !== 'in';
+    this.phase = 'in';
+    this.waiting = null;
+    this.me = msg.self;
+    this.mesh.myId = msg.self.id;
+    this.m = msg.meeting;
+    this.code = msg.meeting.code;
+    this.title = msg.meeting.title;
+    if (msg.hostKey) this.hostKey = msg.hostKey;
+    this.people = new Map(msg.people.map((p) => [p.id, p]));
+    this.chat = msg.chat ?? [];
+    this.transcript = (msg.transcript ?? []).map((c) => ({ ...c }));
+    this.wbOps = msg.whiteboard ?? [];
+    this.notes = { text: msg.meeting.notes ?? '', version: msg.meeting.notesVersion ?? 0 };
+    if (fresh) this.joinedAt = Date.now();
+    for (const p of this.people.values()) if (p.id !== this.myId && !p.waiting && p.device !== 'phone') this.mesh.ensure(p.id);
+    this.mesh.startStats((s) => { this.stats = s; this.emit('stats'); });
+    if (this.me.cameraStream !== this.mesh.camera.id) this.send({ t: 'state', cameraStream: this.mesh.camera.id });
+    this.emit('phase', { joined: true, fresh });
+    // The microphone and camera as asked (the server may have said no: mute on entry, no video).
+    this.setAudio(this.me.audio, { quiet: true, fromJoin: true });
+    this.setVideo(this.me.video, { quiet: true });
+    if (this.local.screen && this.screenStream) this.send({ t: 'state', screen: true, screenStream: this.mesh.screen.id });
+    if (this.local.hand) this.send({ t: 'state', hand: true });
+    if (this.m.recording?.length) this.emit('notice', { kind: 'warn', key: 'notice.beingRecorded' });
+    if (this.local.companion) this.emit('notice', { kind: 'info', key: 'notice.companion' });
+    const lang = this.settings().captionTranslate;
+    if (lang && this.welcome?.ai) this.send({ t: 'state', translate: lang });
+  }
+
+  onMeeting(m) {
+    const before = this.m;
+    this.m = m;
+    this.title = m.title;
+    if (this.notes.version < (m.notesVersion ?? 0)) this.notes = { text: m.notes, version: m.notesVersion };
+    const was = new Set(before?.recording ?? []);
+    const started = (m.recording ?? []).filter((id) => !was.has(id) && id !== this.myId);
+    if (started.length) {
+      this.emit('notice', { kind: 'warn', key: 'notice.recordingStarted', args: { name: this.people.get(started[0])?.name ?? '' } });
+      if (this.settings().soundRecord) playSound('record');
+    }
+    if (before && before.whiteboardOpen !== m.whiteboardOpen) this.emit('boardOpen', { open: m.whiteboardOpen });
+    const owner = (m.remote ?? []).find(([, c]) => c === this.myId)?.[0] ?? 0;
+    if (owner !== this.rcOwner) { this.rcOwner = owner; this.emit('rc'); }
+    this.emit('meeting', { before });
+  }
+
+  onParticipant(p) {
+    const old = this.people.get(p.id);
+    this.people.set(p.id, p);
+    if (p.id === this.myId) {
+      const roleChanged = old && old.role !== p.role;
+      this.me = p;
+      // Back after a lost connection, one comes in under the name one has now (renamed by oneself or the host).
+      this.joinName = p.name;
+      // A viewer made a participant (or the other way) may talk, show video and share as the role says.
+      this.local.viewer = p.role === 'viewer';
+      // The host turned the microphone or the camera off on the server's side.
+      if (!p.audio && this.local.audio) { this.local.audio = false; this.mic.setMuted(true); }
+      if (!p.video && this.local.video) { this.local.video = false; this.camera.close(); this.mesh.setTrack('video', null); this.selfTracks(); }
+      if (!p.screen && this.local.screen) this.stopScreen(false);
+      this.local.hand = Boolean(p.handAt);
+      if (roleChanged) this.emit('role', { role: p.role });
+    } else if (!p.waiting) {
+      if (p.device !== 'phone') this.mesh.ensure(p.id);
+      if (!old || old.waiting) {
+        if (this.settings().soundJoin && this.m?.settings?.showJoinLeave) playSound('join');
+        this.emit('log', { level: 'info', key: 'log.joined', args: { name: p.name } });
+      }
+      if (old && !old.handAt && p.handAt) { if (this.settings().soundHand) playSound('hand'); this.emit('notice', { kind: 'info', key: 'notice.hand', args: { name: p.name } }); }
+    } else if (!old && this.isMod) {
+      if (this.settings().soundWaiting) playSound('waiting');
+      this.emit('waitingNew', p);
+    }
+    this.emit('people', { id: p.id });
+  }
+
+  onLeft(msg) {
+    if (msg.self) return;
+    const p = this.people.get(msg.id);
+    if (msg.toWaiting && this.isMod) { this.emit('people', { id: msg.id }); return; }
+    this.people.delete(msg.id);
+    this.speaking.delete(msg.id);
+    this.mesh.drop(msg.id);
+    if (p && !p.waiting) {
+      if (this.settings().soundJoin && this.m?.settings?.showJoinLeave) playSound('leave');
+      this.emit('log', { level: 'info', key: 'log.left', args: { name: p.name } });
+    }
+    this.emit('people', { id: msg.id, left: true });
+  }
+
+  onChat(msg) {
+    this.chat.push(msg);
+    if (this.chat.length > MAX_CHAT) this.chat.splice(0, this.chat.length - MAX_CHAT);
+    const mine = msg.from === this.myId;
+    if (!mine) {
+      this.unread += 1;
+      if (this.settings().soundChat) playSound('chat');
+    }
+    this.emit('chat', { msg, mine });
+  }
+
+  addCaption(c) {
+    if (!c?.text) return;
+    if (c.final) {
+      this.transcript.push(c);
+      if (this.transcript.length > 3000) this.transcript.shift();
+    }
+    this.emit('caption', c);
+  }
+
+  onForced(msg) {
+    const by = msg.by ?? '';
+    switch (msg.action) {
+      case 'mute': this.local.audio = false; this.mic.setMuted(true); this.emit('notice', { kind: 'warn', key: 'forced.mute', args: { by } }); break;
+      case 'stopVideo': this.setVideo(false, { quiet: true, local: true }); this.emit('notice', { kind: 'warn', key: 'forced.stopVideo', args: { by } }); break;
+      case 'stopShare': this.stopScreen(false); this.emit('notice', { kind: 'warn', key: 'forced.stopShare', args: { by } }); break;
+      case 'askUnmute': this.emit('ask', { what: 'unmute', by }); break;
+      case 'askVideo': this.emit('ask', { what: 'video', by }); break;
+      case 'stopRecord': this.stopRecording().catch(() => {}); this.emit('notice', { kind: 'warn', key: 'forced.stopRecord', args: { by } }); break;
+      case 'toWaiting':
+        this.mesh.closeAll();
+        this.camera.close();
+        this.mic.close();
+        this.stopScreen(false);
+        this.phase = 'waiting';
+        this.emit('phase');
+        break;
+      case 'removed': case 'denied': case 'ended': case 'timeUp':
+        this.leaveLocal(msg.action);
+        this.emit('notice', { kind: msg.action === 'ended' ? 'info' : 'warn', key: `forced.${msg.action}`, args: { by } });
+        break;
+      default: break;
+    }
+  }
+
+  onError(code) {
+    // A message that crossed the server's "you are out / still waiting" on the way: nothing to tell.
+    if (code === 'meeting.notIn' || code === 'meeting.waiting') return;
+    // A refused start: whoever asked shows the reason.
+    if (this.mediaWait && MEDIA_ERRORS.has(code)) { this.mediaWait.reject(new Error(code)); this.mediaWait = null; return; }
+    // Refusals of a change of one's own state put the button back.
+    if (code === 'audio.hostMuted' || code === 'audio.notAllowed') { this.local.audio = false; this.mic.setMuted(true); this.emit('local'); }
+    if (code === 'video.notAllowed') this.setVideo(false, { quiet: true, local: true });
+    if (code === 'share.hostsOnly') this.stopScreen(false);
+    if (code.startsWith('meeting.') && this.phase === 'joining') { this.phase = 'idle'; this.emit('phase', { error: code }); }
+    if (code === 'meeting.passcodeNeeded' || code === 'meeting.wrongPasscode') { this.emit('passcode', { code: this.code, wrong: code === 'meeting.wrongPasscode' }); return; }
+    if (this.scheduleWait && code === 'create.denied') { this.scheduleWait.reject(new Error(code)); this.scheduleWait = null; }
+    this.emit('notice', { kind: 'error', key: `error.${code}`, fallback: code });
+  }
+
+  // ───────── this computer's media
+
+  selfTracks() {
+    const s = new MediaStream();
+    if (this.camera.track) s.addTrack(this.camera.track);
+    this.selfStream = s;
+    this.emit('media');
+  }
+
+  async setAudio(on, { quiet = false, fromJoin = false } = {}) {
+    if (this.local.companion || this.local.viewer) on = false;
+    if (on && !this.mic.track) {
+      try {
+        await this.mic.open(this.settings());
+        this.mesh.setTrack('audio', this.mic.track);
+      } catch (error) {
+        this.local.audio = false;
+        this.emit('notice', { kind: 'error', key: mediaError(error) });
+        if (!fromJoin) this.send({ t: 'state', audio: false });
+        this.emit('local');
+        return;
+      }
+    }
+    this.local.audio = on;
+    this.mic.setMuted(!on);
+    if (!quiet || fromJoin || this.me?.audio !== on) this.send({ t: 'state', audio: on });
+    this.emit('local');
+  }
+
+  async setVideo(on, { quiet = false, local = false } = {}) {
+    if (this.local.companion || this.local.viewer) on = false;
+    if (on) {
+      try {
+        if (!this.camera.track) await this.camera.open(this.settings());
+        this.mesh.setTrack('video', this.camera.track);
+      } catch (error) {
+        on = false;
+        this.emit('notice', { kind: 'error', key: mediaError(error) });
+      }
+    } else {
+      this.camera.close();
+      this.mesh.setTrack('video', null);
+    }
+    this.local.video = on;
+    this.selfTracks();
+    if (!local && (!quiet || this.me?.video !== on)) this.send({ t: 'state', video: on });
+    this.emit('local');
+  }
+
+  /** A device or an effect changed in the preferences: the open tracks follow. */
+  async mediaSettingsChanged(keys) {
+    const s = this.settings();
+    if (this.mic.track && keys.some((k) => ['mic', 'noise', 'echoCancel', 'autoGain'].includes(k))) {
+      const muted = this.mic.muted;
+      await this.mic.open(s).catch(() => {});
+      this.mic.setMuted(muted);
+      this.mesh.setTrack('audio', this.mic.track);
+    }
+    if (keys.includes('micVolume')) this.mic.setVolume(s.micVolume);
+    if (this.camera.track && keys.some((k) => ['camera', 'quality'].includes(k))) {
+      await this.camera.open(s).catch(() => {});
+      this.mesh.setTrack('video', this.camera.track);
+      this.selfTracks();
+    } else if (this.camera.track && keys.some((k) => ['filter', 'background', 'backgroundImage', 'light', 'touchUp'].includes(k))) {
+      const next = await this.camera.apply(s);
+      if (next) { this.mesh.setTrack('video', next); this.selfTracks(); }
+    }
+    if (keys.includes('quality')) this.mesh.setQuality(s.quality);
+    if (keys.includes('captionTranslate') && this.inMeeting && this.welcome?.ai) this.send({ t: 'state', translate: s.captionTranslate ?? '' });
+  }
+
+  async startScreen({ audio = false } = {}) {
+    if (this.local.viewer) return;
+    let stream;
+    try {
+      stream = await openScreen({ audio, fps: this.settings().screenFps, detail: this.settings().screenDetail !== false });
+    } catch (error) {
+      if (error?.name !== 'NotAllowedError' && error?.name !== 'AbortError') this.emit('notice', { kind: 'error', key: 'share.failed' });
+      return;
+    }
+    this.stopScreen(false);
+    this.screenStream = stream;
+    const video = stream.getVideoTracks()[0];
+    const sound = stream.getAudioTracks()[0] ?? null;
+    video.onended = () => this.stopScreen(true);
+    this.mesh.setTrack('screenVideo', video);
+    this.mesh.setTrack('screenAudio', sound);
+    this.local.screen = true;
+    this.send({ t: 'state', screen: true, screenStream: this.mesh.screen.id });
+    this.emit('local');
+    this.emit('media');
+  }
+
+  stopScreen(tell = true) {
+    if (!this.screenStream && !this.local.screen) return;
+    for (const tr of this.screenStream?.getTracks() ?? []) { tr.onended = null; tr.stop(); }
+    this.screenStream = null;
+    this.mesh.setTrack('screenVideo', null);
+    this.mesh.setTrack('screenAudio', null);
+    this.local.screen = false;
+    if (tell && this.inMeeting) this.send({ t: 'state', screen: false });
+    if (this.rcController) { this.send({ t: 'rc', action: 'revoke', to: this.rcController }); this.rcController = 0; }
+    this.emit('local');
+    this.emit('media');
+  }
+
+  setHand(on) {
+    this.local.hand = on;
+    this.send({ t: 'state', hand: on });
+    this.emit('local');
+  }
+
+  setStatus(status) { this.send({ t: 'state', status }); }
+
+  rename(name) { this.send({ t: 'state', name }); }
+
+  /** The stream to show for a person: this computer's own for itself. */
+  streamOf(p, kind) {
+    if (p.id === this.myId) return kind === 'screen' ? this.screenStream : this.selfStream;
+    if (kind === 'screen') return this.mesh.stream(p.id, p.screenStream);
+    if (kind === 'phone') return p.phoneStream ? this.mesh.stream(p.id, p.phoneStream) : null;
+    const own = this.mesh.stream(p.id, p.cameraStream);
+    if (own) return own;
+    // Not named (yet): the stream that is not the shared screen or the callers' sound.
+    const peer = this.mesh.peers.get(p.id);
+    return peer ? [...peer.streams.values()].find((s) => s.id !== p.screenStream && s.id !== p.phoneStream) ?? null : null;
+  }
+
+  /** What the callers hear: everyone's sound that reaches this window and its own microphone. */
+  phoneSources() {
+    const list = [];
+    if (this.mic.track && this.local.audio) list.push(this.mic.track);
+    for (const peer of this.mesh.peers.values()) for (const st of peer.streams.values()) list.push(...st.getAudioTracks());
+    return list;
+  }
+
+  // ───────── chat and files
+
+  sendChat(to, text, file = null, reply = null) {
+    if (!text.trim() && !file) return;
+    this.send({ t: 'chat', to: to === 'hosts' ? 'hosts' : Number(to), text: text.trim(), file, reply });
+  }
+
+  async uploadAndSend(to, source, onProgress) {
+    const token = this.welcome?.token ?? '';
+    const xfer = `up-${Date.now()}`;
+    let result;
+    if (isDesktop() && typeof source === 'string') {
+      result = await host('meet_upload', { path: source, token, xfer });
+    } else if (isDesktop()) {
+      const { hostBytes } = await import('../platform/api.js');
+      result = await hostBytes('meet_upload_bytes', new Uint8Array(await source.arrayBuffer()), { 'x-name': encodeURIComponent(source.name), 'x-token': token, 'x-xfer': xfer });
+    } else {
+      result = await new Promise((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open('POST', '/files');
+        xhr.setRequestHeader('X-Meet-Token', token);
+        xhr.setRequestHeader('X-File-Name', encodeURIComponent(source.name));
+        xhr.upload.onprogress = (e) => onProgress?.({ id: xfer, done: e.loaded, total: e.total });
+        xhr.onload = () => { try { const body = JSON.parse(xhr.responseText); if (xhr.status === 200) resolve(body); else reject(new Error(body.error ?? `http.${xhr.status}`)); } catch { reject(new Error(`http.${xhr.status}`)); } };
+        xhr.onerror = () => reject(new Error('net.failed'));
+        xhr.send(source);
+      });
+    }
+    this.sendChat(to, '', { id: result.id, name: result.name, size: result.size });
+    return { ...result, xfer };
+  }
+
+  async download(file) {
+    const token = this.welcome?.token ?? '';
+    if (isDesktop()) return host('meet_download', { id: file.id, name: file.name, token, xfer: `down-${file.id}` });
+    const a = Object.assign(document.createElement('a'), { href: `/files/${encodeURIComponent(file.id)}?token=${encodeURIComponent(token)}`, download: file.name });
+    document.body.append(a);
+    a.click();
+    a.remove();
+    return file.name;
+  }
+
+  // ───────── host, polls, questions, rooms, notes, whiteboard
+
+  hostAction(action, args = {}) { this.send({ t: 'host', action, ...args }); }
+  poll(action, args = {}) { this.send({ t: 'poll', action, ...args }); }
+  qa(action, args = {}) { this.send({ t: 'qa', action, ...args }); }
+  bo(action, args = {}) { this.send({ t: 'bo', action, ...args }); }
+  wb(op) { this.send({ t: 'wb', op: op.k === 'cursor' ? { ...op, name: this.me?.name ?? '' } : op }); }
+  annotate(op) { this.send({ t: 'annotate', op }); }
+  attendance() { this.send({ t: 'attendance' }); }
+  react(emoji) { this.send({ t: 'react', emoji }); }
+  saveNotes(text) { this.send({ t: 'notes', text, base: this.notes.version }); }
+
+  // ───────── captions
+
+  setCaptions(on, lang) {
+    if (on === this.captionsOn) return;
+    if (on) {
+      this.captionsOn = this.captioner.start(lang);
+    } else {
+      this.captioner.stop();
+      this.captionsOn = false;
+    }
+    this.emit('captions');
+  }
+
+  /** The captioner the host named types; each line goes out as a final caption. */
+  typeCaption(text) { if (text.trim()) { this.send({ t: 'caption', text: text.trim(), final: true, lang: 'typed' }); this.addCaption({ from: this.myId, name: this.me?.name ?? '', text: text.trim(), final: true, at: Date.now() }); } }
+
+  /** A caption in the language one asked for (the server's AI service). */
+  onCaptionTr(msg) {
+    const line = [...this.transcript].reverse().find((c) => c.from === msg.from && c.text === msg.source);
+    if (line) line.tr = msg.text;
+    this.emit('captionTr', msg);
+  }
+
+  /** Without the server's AI service: the browser's own translator, where it has one. */
+  async localTranslate(c) {
+    const to = this.settings().captionTranslate;
+    const from = String(c.lang ?? '').split('-')[0];
+    if (!to || this.welcome?.ai || !globalThis.Translator || !from || from === 'typed' || from === to) return;
+    try {
+      this.translators ??= new Map();
+      const key = `${from}>${to}`;
+      if (!this.translators.has(key)) this.translators.set(key, globalThis.Translator.create({ sourceLanguage: from, targetLanguage: to }));
+      const tr = await this.translators.get(key);
+      this.onCaptionTr({ from: c.from, name: c.name, at: c.at, lang: to, text: await tr.translate(c.text), source: c.text });
+    } catch { /* this pair of languages is not there */ }
+  }
+
+  /** A summary of the meeting so far: by the server's AI service when it has one, otherwise built in. */
+  requestSummary(lang, engine = '') { this.send({ t: 'summary', lang, engine }); }
+
+  // ───────── recording on the server, live streaming
+
+  mediaStart(args) {
+    return new Promise((resolve, reject) => {
+      const wait = { resolve, reject };
+      this.mediaWait = wait;
+      this.send({ t: 'media', action: 'start', ...args });
+      setTimeout(() => { if (this.mediaWait === wait) { this.mediaWait = null; reject(new Error('net.timeout')); } }, 10000);
+    });
+  }
+
+  onMedia(msg) {
+    if (msg.action === 'started') { this.mediaWait?.resolve(msg); this.mediaWait = null; return; }
+    if (msg.action === 'stopped') {
+      // The server ended it (the streaming service failed, the meeting ended): the recorder stops too.
+      for (const slot of ['cloud', 'liveRec', 'serviceRec']) {
+        const r = this[slot];
+        if (r?.sid === msg.sid) { this[slot] = null; r.rec.quiet = true; r.rec.stop().catch(() => {}); }
+      }
+      if (msg.recording) this.emit('cloudSaved', msg.recording);
+      this.emit('cloud');
+    }
+  }
+
+  /** Starts a recorder that sends what it records to the server. */
+  async mediaRecorder(slot, args, sources, mimes = null) {
+    const r = await this.mediaStart(args);
+    const rec = new Recorder({ sources, title: this.title || this.code, label: this.title || this.code, upload: { sid: r.sid, token: this.welcome?.token ?? '' }, mimes, onState: (st) => { if (slot === 'cloud') this.cloudState = st; if (st.error) this.emit('notice', { kind: 'error', key: 'cloud.sendFailed', args: { error: st.error } }); this.emit('cloud'); } });
+    this[slot] = { sid: r.sid, rec, url: r.liveUrl };
+    try {
+      await rec.start();
+    } catch (error) {
+      this[slot] = null;
+      this.send({ t: 'media', action: 'stop', sid: r.sid });
+      throw error;
+    }
+    this.emit('cloud');
+    return r;
+  }
+
+  async stopMedia(slot) {
+    const r = this[slot];
+    if (!r) return;
+    this[slot] = null;
+    // The last pieces reach the server before it closes the session.
+    await r.rec.stop().catch(() => {});
+    this.send({ t: 'media', action: 'stop', sid: r.sid });
+    this.emit('cloud');
+  }
+
+  startCloud(sources) { return this.cloud ? null : this.mediaRecorder('cloud', { record: true }, sources); }
+  stopCloud() { return this.stopMedia('cloud'); }
+
+  /** The live page on the server (`page`) and/or a streaming service (`url`, `key`). */
+  async startLive({ page, url, key }, sources) {
+    if (page && !this.liveRec) await this.mediaRecorder('liveRec', { live: true }, sources);
+    if (url && !this.serviceRec) {
+      if (!SERVICE_MIMES.some((m) => globalThis.MediaRecorder?.isTypeSupported(m))) throw new Error('live.noH264');
+      await this.mediaRecorder('serviceRec', { rtmp: { url, key } }, sources, SERVICE_MIMES);
+    }
+  }
+
+  async stopLive({ page = true, service = true } = {}) {
+    if (page) await this.stopMedia('liveRec');
+    if (service) await this.stopMedia('serviceRec');
+  }
+
+  /** The cloud recordings of the meetings this window hosted (their host keys are in the recent list). */
+  cloudList(meetings) { this.send({ t: 'cloudList', meetings }); }
+  cloudDelete(id, hostKey) { this.send({ t: 'cloudDelete', id, hostKey }); }
+
+  // ───────── remote control
+
+  requestControl(owner) { this.send({ t: 'rc', action: 'request', to: owner }); }
+  grantControl(to) { this.rcController = to; this.send({ t: 'rc', action: 'grant', to }); }
+  denyControl(to) { this.send({ t: 'rc', action: 'deny', to }); }
+  stopControl() {
+    if (this.rcOwner) this.send({ t: 'rc', action: 'stop', to: this.rcOwner });
+    if (this.rcController) this.send({ t: 'rc', action: 'revoke', to: this.rcController });
+    this.rcController = 0;
+  }
+  rcInput(ev) { if (this.rcOwner) this.send({ t: 'rc', action: 'input', to: this.rcOwner, ev }); }
+
+  onRemote(msg) {
+    if (msg.action === 'input') {
+      if (msg.from === this.rcController && this.local.screen) host('rc_play', { ev: msg.ev }).catch(() => {});
+      return;
+    }
+    if (msg.action === 'revoke' || msg.action === 'stop') {
+      if (msg.from === this.rcController) this.rcController = 0;
+    }
+    this.emit('remote', msg);
+  }
+
+  // ───────── recording
+
+  async startRecording(sources) {
+    if (this.rec) return;
+    if (!this.isMod && !this.me?.mayRecord) {
+      this.hostAction('record', { on: true });
+      return;
+    }
+    this.rec = new Recorder({ sources, title: this.title || this.code, label: this.title || this.code, onState: (s) => { this.recState = s; this.emit('record'); } });
+    try {
+      await this.rec.start();
+      this.hostAction('record', { on: true });
+      if (this.settings().soundRecord) playSound('record');
+    } catch (error) {
+      this.rec = null;
+      this.recState = null;
+      this.emit('notice', { kind: 'error', key: 'record.failed', args: { error: String(error?.message ?? error) } });
+      this.emit('record');
+    }
+  }
+
+  async stopRecording() {
+    const rec = this.rec;
+    if (!rec) return null;
+    this.rec = null;
+    const result = await rec.stop();
+    this.recState = null;
+    if (this.inMeeting) this.hostAction('record', { on: false });
+    this.emit('record', { done: result });
+    return result;
+  }
+}

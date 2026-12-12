@@ -6,9 +6,11 @@ import koChart from './i18n/chart-ko.js';
 import enChart from './i18n/chart-en.js';
 import koSheet from './i18n/sheet-ko.js';
 import enSheet from './i18n/sheet-en.js';
+import koSheetX from './i18n/sheet-x-ko.js';
+import enSheetX from './i18n/sheet-x-en.js';
 
-const ko = { ...koBase, ...koChart, ...koSheet };
-const en = { ...enBase, ...enChart, ...enSheet };
+const ko = { ...koBase, ...koChart, ...koSheet, ...koSheetX };
+const en = { ...enBase, ...enChart, ...enSheet, ...enSheetX };
 
 export const DICTIONARIES = { ko, en };
 let language = 'ko';

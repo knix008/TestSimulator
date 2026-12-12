@@ -1,0 +1,352 @@
+//! The server over real sockets: WebSocket meetings, chat files over HTTP, STUN over UDP, the admin API.
+
+use mymeet_server::{start, Options};
+use serde_json::{json, Value};
+use std::io::{Read, Write};
+use std::net::{TcpStream, UdpSocket};
+use std::time::{Duration, Instant};
+
+fn server() -> (u16, std::path::PathBuf, mymeet_server::Running) {
+    let dir = std::env::temp_dir().join(format!("mymeet-e2e-{}-{}", std::process::id(), rand_u32()));
+    let running = start(Options { data_dir: dir.clone(), web_root: None, port: Some(0), quiet: true, ephemeral: true, sip_port: Some(0), ai_url: None, listen: true }).expect("server starts");
+    (running.port, dir, running)
+}
+
+fn rand_u32() -> u32 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().subsec_nanos()
+}
+
+struct Ws {
+    s: TcpStream,
+    buf: Vec<u8>,
+}
+
+impl Ws {
+    fn open(port: u16) -> Ws {
+        let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        s.write_all(b"GET /ws HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n").unwrap();
+        s.set_read_timeout(Some(Duration::from_millis(50))).unwrap();
+        let mut ws = Ws { s, buf: Vec::new() };
+        let end = Instant::now() + Duration::from_secs(5);
+        loop {
+            ws.fill();
+            if let Some(p) = ws.buf.windows(4).position(|w| w == b"\r\n\r\n") {
+                let head = String::from_utf8_lossy(&ws.buf[..p]).to_string();
+                assert!(head.starts_with("HTTP/1.1 101"), "{head}");
+                assert!(head.contains("s3pPLMBiTxaQ9kYGzzhZRbK+xOo="));
+                ws.buf.drain(..p + 4);
+                return ws;
+            }
+            assert!(Instant::now() < end, "no handshake");
+        }
+    }
+    fn fill(&mut self) {
+        let mut chunk = [0u8; 65536];
+        if let Ok(n) = self.s.read(&mut chunk) {
+            self.buf.extend_from_slice(&chunk[..n]);
+        }
+    }
+    fn send(&mut self, v: Value) {
+        let data = v.to_string().into_bytes();
+        let key = [1u8, 2, 3, 4];
+        let mut f = vec![0x81];
+        if data.len() < 126 {
+            f.push(0x80 | data.len() as u8);
+        } else {
+            f.push(0x80 | 126);
+            f.extend_from_slice(&(data.len() as u16).to_be_bytes());
+        }
+        f.extend_from_slice(&key);
+        f.extend(data.iter().enumerate().map(|(i, b)| b ^ key[i % 4]));
+        self.s.write_all(&f).unwrap();
+    }
+    /// The next message of type `t` (others are skipped), within 5 s.
+    fn expect(&mut self, t: &str) -> Value {
+        let end = Instant::now() + Duration::from_secs(5);
+        loop {
+            while self.buf.len() >= 2 {
+                let mut len = (self.buf[1] & 0x7f) as usize;
+                let mut at = 2;
+                if len == 126 {
+                    if self.buf.len() < 4 {
+                        break;
+                    }
+                    len = u16::from_be_bytes([self.buf[2], self.buf[3]]) as usize;
+                    at = 4;
+                } else if len == 127 {
+                    if self.buf.len() < 10 {
+                        break;
+                    }
+                    len = u64::from_be_bytes(self.buf[2..10].try_into().unwrap()) as usize;
+                    at = 10;
+                }
+                if self.buf.len() < at + len {
+                    break;
+                }
+                let op = self.buf[0] & 0x0f;
+                let data: Vec<u8> = self.buf.drain(..at + len).skip(at).collect();
+                if op == 1 {
+                    let v: Value = serde_json::from_slice(&data).unwrap();
+                    if v["t"] == t {
+                        return v;
+                    }
+                }
+            }
+            assert!(Instant::now() < end, "no {t} message");
+            self.fill();
+        }
+    }
+}
+
+fn http(port: u16, request: &str, body: &[u8]) -> (String, Vec<u8>) {
+    let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap();
+    s.write_all(request.as_bytes()).unwrap();
+    s.write_all(body).unwrap();
+    s.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+    let mut out = Vec::new();
+    let mut chunk = [0u8; 65536];
+    loop {
+        let n = s.read(&mut chunk).unwrap_or(0);
+        if n == 0 {
+            break;
+        }
+        out.extend_from_slice(&chunk[..n]);
+        if let Some(p) = out.windows(4).position(|w| w == b"\r\n\r\n") {
+            let head = String::from_utf8_lossy(&out[..p]).to_string();
+            let len: usize = head.lines().find_map(|l| l.to_ascii_lowercase().strip_prefix("content-length:").map(|v| v.trim().parse().unwrap())).unwrap_or(0);
+            if out.len() >= p + 4 + len {
+                return (head, out[p + 4..p + 4 + len].to_vec());
+            }
+        }
+    }
+    panic!("no answer to {request}");
+}
+
+#[test]
+fn a_meeting_over_websockets_with_a_chat_file() {
+    let (port, dir, _running) = server();
+    let mut host = Ws::open(port);
+    host.send(json!({ "t": "hello", "name": "Host" }));
+    let welcome = host.expect("welcome");
+    let token = welcome["token"].as_str().unwrap().to_string();
+    host.send(json!({ "t": "create", "title": "E2E" }));
+    let code = host.expect("created")["code"].as_str().unwrap().to_string();
+    assert_eq!(host.expect("joined")["meeting"]["title"], "E2E");
+
+    let mut guest = Ws::open(port);
+    guest.send(json!({ "t": "hello", "name": "게스트", "device": "web" }));
+    guest.expect("welcome");
+    guest.send(json!({ "t": "join", "code": code.replace('-', "") }));
+    let joined = guest.expect("joined");
+    assert_eq!(joined["people"].as_array().unwrap().len(), 2);
+    while host.expect("participant")["p"]["name"] != "게스트" {}
+
+    // A file for the chat: uploaded with the host's token, downloadable by the guest only with theirs.
+    let content = vec![7u8; 300_000];
+    let (head, body) = http(port, &format!("POST /files HTTP/1.1\r\nHost: x\r\nX-Meet-Token: {token}\r\nX-File-Name: %ED%9A%8C%EC%9D%98.bin\r\nContent-Length: {}\r\n\r\n", content.len()), &content);
+    assert!(head.starts_with("HTTP/1.1 200"), "{head}");
+    let file: Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(file["name"], "회의.bin");
+    host.send(json!({ "t": "chat", "text": "", "file": file }));
+    let msg = guest.expect("chat");
+    let id = msg["file"]["id"].as_str().unwrap();
+    let (head, _) = http(port, &format!("GET /files/{id}?token=nope HTTP/1.1\r\nHost: x\r\n\r\n"), b"");
+    assert!(head.starts_with("HTTP/1.1 403"), "{head}");
+    let guest_token = {
+        let mut g2 = Ws::open(port);
+        g2.send(json!({ "t": "hello", "name": "Third" }));
+        g2.expect("welcome")["token"].as_str().unwrap().to_string()
+    };
+    let (head, _) = http(port, &format!("GET /files/{id}?token={guest_token} HTTP/1.1\r\nHost: x\r\n\r\n"), b"");
+    assert!(head.starts_with("HTTP/1.1 403"), "not in the meeting: {head}");
+    let (head, got) = http(port, &format!("GET /files/{id}?token={token} HTTP/1.1\r\nHost: x\r\n\r\n"), b"");
+    assert!(head.starts_with("HTTP/1.1 200") && head.contains("filename*=UTF-8''%ED%9A%8C"), "{head}");
+    assert_eq!(got, content);
+
+    host.send(json!({ "t": "end" }));
+    assert_eq!(guest.expect("forced")["action"], "ended");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn stun_info_and_admin() {
+    let (port, dir, running) = server();
+    let udp = UdpSocket::bind("127.0.0.1:0").unwrap();
+    udp.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
+    let mut req = vec![0, 1, 0, 0, 0x21, 0x12, 0xA4, 0x42];
+    req.extend_from_slice(&[5; 12]);
+    udp.send_to(&req, ("127.0.0.1", port)).unwrap();
+    let mut buf = [0u8; 100];
+    let (n, _) = udp.recv_from(&mut buf).expect("a STUN answer");
+    assert_eq!(&buf[..2], &[1, 1]);
+    let seen_port = u16::from_be_bytes([buf[26], buf[27]]) ^ 0x2112;
+    assert_eq!((n, seen_port), (32, udp.local_addr().unwrap().port()));
+
+    let (_, body) = http(port, "GET /api/info HTTP/1.1\r\nHost: x\r\n\r\n", b"");
+    let info: Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!((info["t"].as_str(), info["port"].as_u64()), (Some("here"), Some(port as u64)));
+    let (_, page) = http(port, "GET / HTTP/1.1\r\nHost: x\r\n\r\n", b"");
+    assert!(!page.is_empty());
+
+    let (head, _) = http(port, "POST /api/admin/status HTTP/1.1\r\nHost: x\r\nContent-Length: 2\r\n\r\n", b"{}");
+    assert!(head.starts_with("HTTP/1.1 401"), "{head}");
+    running.hub.cfg.lock().unwrap().set_admin_password("pw");
+    let body = br#"{"password":"pw"}"#;
+    let (_, got) = http(port, &format!("POST /api/admin/login HTTP/1.1\r\nHost: x\r\nContent-Length: {}\r\n\r\n", body.len()), body);
+    let token = serde_json::from_slice::<Value>(&got).unwrap()["token"].as_str().unwrap().to_string();
+    let (_, got) = http(port, &format!("POST /api/admin/status HTTP/1.1\r\nHost: x\r\nX-Admin-Token: {token}\r\nContent-Length: 2\r\n\r\n"), b"{}");
+    assert_eq!(serde_json::from_slice::<Value>(&got).unwrap()["ok"]["port"].as_u64(), Some(port as u64));
+    let (_, got) = http(port, "GET /admin/ HTTP/1.1\r\nHost: x\r\n\r\n", b"");
+    assert!(String::from_utf8_lossy(&got).contains("<"));
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// The window's commands: a new port opens at once (the old one closes), stop closes everything,
+/// start opens again, a port that is taken leaves the server as it was.
+#[test]
+fn the_window_moves_stops_and_starts_the_server() {
+    let (port, dir, running) = server();
+    let hub = running.hub.clone();
+    let call = |cmd: &str, args: Value| mymeet_server::admin::call(&hub, cmd, &args, "Test");
+    let mut ws = Ws::open(port);
+    ws.send(json!({ "t": "hello", "name": "Kim", "device": "web", "version": "1" }));
+    ws.expect("welcome");
+    let status = call("status", json!({})).unwrap();
+    assert_eq!(status["listening"], true);
+    assert!(status["addresses"].as_array().unwrap().iter().any(|a| a == "127.0.0.1"));
+
+    // A new port: the server answers there, not on the old one; the connection made before goes on.
+    let free = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    let cfg = call("setConfig", json!({ "port": free, "name": "Moved" })).unwrap();
+    assert_eq!(cfg["port"], free);
+    assert_eq!(cfg["name"], "Moved");
+    let (head, body) = http(free, "GET /api/info HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n", b"");
+    assert!(head.starts_with("HTTP/1.1 200"), "{head}");
+    assert!(String::from_utf8_lossy(&body).contains("Moved"));
+    std::thread::sleep(Duration::from_millis(200));
+    assert!(TcpStream::connect(("127.0.0.1", port)).is_err(), "the old port is closed");
+    ws.send(json!({ "t": "ping" }));
+    ws.expect("pong");
+
+    // A port another program holds: refused, the settings stay as they were.
+    let taken = std::net::TcpListener::bind("0.0.0.0:0").unwrap();
+    let taken_port = taken.local_addr().unwrap().port();
+    let err = call("setConfig", json!({ "port": taken_port })).unwrap_err();
+    assert!(err.starts_with("server.bind"), "{err}");
+    assert_eq!(call("config", json!({})).unwrap()["port"], free);
+
+    // Stop: the connection closes, nobody can connect; start: the same port again.
+    call("stop", json!({})).unwrap();
+    assert_eq!(call("status", json!({})).unwrap()["listening"], false);
+    let end = Instant::now() + Duration::from_secs(3);
+    let mut closed = false;
+    while Instant::now() < end && !closed {
+        let mut chunk = [0u8; 256];
+        closed = matches!(ws.s.read(&mut chunk), Ok(0)) || ws.buf.first() == Some(&0x88) || chunk[0] == 0x88;
+    }
+    assert!(closed, "the connection was closed");
+    std::thread::sleep(Duration::from_millis(200));
+    assert!(TcpStream::connect(("127.0.0.1", free)).is_err(), "nobody can connect");
+    call("start", json!({})).unwrap();
+    let (head, _) = http(free, "GET /api/info HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n", b"");
+    assert!(head.starts_with("HTTP/1.1 200"), "{head}");
+
+    // A new certificate: a new fingerprint, served at once.
+    let before = call("certificate", json!({})).unwrap()["fingerprint"].clone();
+    let after = call("newCertificate", json!({})).unwrap()["fingerprint"].clone();
+    assert_ne!(before, after);
+    assert_eq!(call("status", json!({})).unwrap()["fingerprint"], after);
+    assert_eq!(call("nothing", json!({})).unwrap_err(), "unknown");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The browser admin console is built into the program: its pages at /admin/ (index, modules, icons,
+/// the build's information), the server's own pages at /pages/; then every setting the GUI shows
+/// goes through /api/admin/setConfig and comes back from /api/admin/config.
+#[test]
+fn the_console_is_built_in_and_its_settings_reach_the_server() {
+    let (port, dir, running) = server();
+    let get = |path: &str| http(port, &format!("GET {path} HTTP/1.1\r\nHost: x\r\n\r\n"), b"");
+    let (head, page) = get("/admin/");
+    assert!(head.starts_with("HTTP/1.1 200") && head.contains("text/html"), "{head}");
+    assert!(String::from_utf8_lossy(&page).contains("<title>MyNetMeetingServer</title>"));
+    for (path, kind) in [("/admin/src/main.js", "javascript"), ("/admin/src/app.js", "javascript"), ("/admin/src/server.css", "text/css"), ("/admin/assets/icon-256.png", "image/png"), ("/admin/buildinfo.js", "javascript"), ("/admin/src/i18n/server.js", "javascript"), ("/pages/icon.svg", "image/svg+xml"), ("/admin/doc/UsersGuide.md", "markdown"), ("/admin/doc/Tutorial.en.md", "markdown"), ("/admin/doc/images/en/start.webp", "image/webp")] {
+        let (head, body) = get(path);
+        assert!(head.starts_with("HTTP/1.1 200") && head.contains(kind) && !body.is_empty(), "{path}: {head}");
+    }
+    let (_, info) = get("/admin/buildinfo.js");
+    assert!(String::from_utf8_lossy(&info).contains(&format!("\"version\":\"{}\"", env!("CARGO_PKG_VERSION"))));
+    let (head, _) = get("/admin/nothing.js");
+    assert!(head.starts_with("HTTP/1.1 404"), "{head}");
+    let (head, _) = get("/admin");
+    assert!(head.starts_with("HTTP/1.1 302") && head.contains("Location: /admin/"), "{head}");
+    let (_, join) = get("/");
+    assert!(String::from_utf8_lossy(&join).contains("/pages/icon.svg"));
+
+    // No admin password yet: the console cannot log in.
+    let body = br#"{"password":"x"}"#;
+    let (head, got) = http(port, &format!("POST /api/admin/login HTTP/1.1\r\nHost: x\r\nContent-Length: {}\r\n\r\n", body.len()), body);
+    assert!(head.starts_with("HTTP/1.1 403") && String::from_utf8_lossy(&got).contains("admin.noPassword"), "{head}");
+    running.hub.cfg.lock().unwrap().set_admin_password("pw");
+    let (head, got) = http(port, &format!("POST /api/admin/login HTTP/1.1\r\nHost: x\r\nContent-Length: {}\r\n\r\n", body.len()), body);
+    assert!(head.starts_with("HTTP/1.1 401") && String::from_utf8_lossy(&got).contains("admin.wrongPassword"), "{head}");
+    let body = br#"{"password":"pw"}"#;
+    let (_, got) = http(port, &format!("POST /api/admin/login HTTP/1.1\r\nHost: x\r\nContent-Length: {}\r\n\r\n", body.len()), body);
+    let token = serde_json::from_slice::<Value>(&got).unwrap()["token"].as_str().unwrap().to_string();
+    let call = |cmd: &str, args: Value| -> Value {
+        let body = args.to_string();
+        let (_, got) = http(port, &format!("POST /api/admin/{cmd} HTTP/1.1\r\nHost: x\r\nX-Admin-Token: {token}\r\nContent-Length: {}\r\n\r\n", body.len()), body.as_bytes());
+        serde_json::from_slice(&got).unwrap()
+    };
+    let changes = json!({
+        "name": "Room server", "discovery": false, "stun": false, "createPolicy": "password", "createPassword": "make",
+        "maxParticipants": 50, "maxMeetings": 7, "maxFileMb": 20, "maxMinutes": 90,
+        "iceServers": [{ "urls": ["turn:relay.example:3478"], "username": "u", "credential": "c" }],
+        "keepFilesHours": 12, "keepRecordingsDays": 30, "maxRecordingsGb": 5,
+        "aiUrl": "http://127.0.0.1:9/v1", "aiModel": "m", "aiKey": "k",
+        "sipNumber": "+1 555 0100", "sipAddress": "203.0.113.5", "rtpPortMin": 40000, "rtpPortMax": 40100
+    });
+    let set = call("setConfig", changes);
+    assert!(set.get("ok").is_some(), "{set}");
+    let cfg = call("config", json!({}))["ok"].clone();
+    for key in ["name", "discovery", "stun", "createPolicy", "maxParticipants", "maxMeetings", "maxFileMb", "maxMinutes", "keepFilesHours", "keepRecordingsDays", "maxRecordingsGb", "aiUrl", "aiModel", "sipNumber", "sipAddress", "rtpPortMin", "rtpPortMax"] {
+        assert!(cfg.get(key).is_some(), "config has {key}: {cfg}");
+    }
+    assert_eq!((cfg["name"].as_str(), cfg["maxParticipants"].as_u64(), cfg["rtpPortMax"].as_u64()), (Some("Room server"), Some(50), Some(40100)));
+    assert_eq!(cfg["iceServers"][0]["username"].as_str(), Some("u"));
+    // Secrets are never sent back: only whether they are set.
+    assert_eq!((cfg["aiKeySet"].as_bool(), cfg["createPasswordSet"].as_bool(), cfg["adminPasswordSet"].as_bool()), (Some(true), Some(true), Some(true)));
+    assert!(cfg.get("aiKey").is_none_or(|v| v.as_str().unwrap_or("").is_empty()), "{cfg}");
+    // A bad RTP range and an unknown command are refused.
+    assert_eq!(call("setConfig", json!({ "rtpPortMin": 50000, "rtpPortMax": 40000 }))["error"].as_str(), Some("config.rtpRange"));
+    assert_eq!(call("setConfig", json!({ "sipAddress": "not an address" }))["error"].as_str(), Some("config.sipAddress"));
+    assert_eq!(call("config", json!({}))["ok"]["rtpPortMin"].as_u64(), Some(40000));
+    assert_eq!(call("nothing", json!({}))["error"].as_str(), Some("unknown"));
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// Settings that keep the meeting port (the SIP port alone) and a restart reuse the open sockets:
+/// nothing fails with "address in use", and STUN still answers on the same port afterwards.
+#[test]
+fn same_port_changes_and_restart_keep_serving() {
+    let (port, dir, running) = server();
+    let hub = &running.hub;
+    let free_udp = UdpSocket::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    let set = mymeet_server::admin::call(hub, "setConfig", &json!({ "sipPort": free_udp }), "test");
+    assert!(set.is_ok(), "{set:?}");
+    assert_eq!(hub.sip_port.load(std::sync::atomic::Ordering::Relaxed), free_udp);
+    let set = mymeet_server::admin::call(hub, "setConfig", &json!({ "sipPort": 0, "name": "Same port" }), "test");
+    assert!(set.is_ok(), "{set:?}");
+    let restarted = mymeet_server::admin::call(hub, "restart", &json!({}), "test");
+    assert!(restarted.is_ok(), "{restarted:?}");
+    let udp = UdpSocket::bind("127.0.0.1:0").unwrap();
+    udp.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
+    let mut req = vec![0, 1, 0, 0, 0x21, 0x12, 0xA4, 0x42];
+    req.extend_from_slice(&[9; 12]);
+    udp.send_to(&req, ("127.0.0.1", port)).unwrap();
+    let mut buf = [0u8; 100];
+    assert!(udp.recv_from(&mut buf).is_ok(), "STUN answers after the restart");
+    let (head, _) = http(port, "GET /api/info HTTP/1.1\r\nHost: x\r\n\r\n", b"");
+    assert!(head.starts_with("HTTP/1.1 200"), "{head}");
+    let _ = std::fs::remove_dir_all(dir);
+}

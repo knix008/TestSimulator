@@ -63,7 +63,7 @@ export const CHART_EXTENSIONS = ['mychart', 'csv', 'tsv', 'tab', 'txt', 'json', 
 const OPEN_FILTERS = () => [
   { name: 'Charts and data (*.mychart, *.csv, *.xlsx, *.xls, *.ods, *.json, *.tsv, *.xml, *.html, *.md)', extensions: CHART_EXTENSIONS },
   { name: 'MyChartMaster (*.mychart)', extensions: ['mychart'] },
-  { name: 'Excel (*.xlsx, *.xls)', extensions: ['xlsx', 'xlsm', 'xls'] },
+  { name: 'Workbook (*.xlsx, *.xls)', extensions: ['xlsx', 'xlsm', 'xls'] },
   { name: 'CSV / TSV / Text (*.csv, *.tsv, *.txt)', extensions: ['csv', 'tsv', 'tab', 'txt'] },
   { name: 'JSON (*.json)', extensions: ['json'] },
   { name: 'All files (*.*)', extensions: ['*'] },
@@ -71,7 +71,7 @@ const OPEN_FILTERS = () => [
 /** Save types: charts, data, pictures, documents. */
 export const SAVE_TYPES = {
   mychart: { name: 'MyChartMaster (*.mychart)', extensions: ['mychart'] },
-  xlsx: { name: 'Excel (*.xlsx)', extensions: ['xlsx'] },
+  xlsx: { name: 'Workbook (*.xlsx)', extensions: ['xlsx'] },
   tsv: { name: 'TSV (*.tsv)', extensions: ['tsv'] },
   txt: { name: 'Plain text (*.txt)', extensions: ['txt'] },
   csv: { name: 'CSV (*.csv)', extensions: ['csv'] },
@@ -81,7 +81,7 @@ export const SAVE_TYPES = {
   html: { name: 'HTML (*.html)', extensions: ['html', 'htm'] },
   md: { name: 'Markdown (*.md)', extensions: ['md'] },
   pdf: { name: 'PDF (*.pdf)', extensions: ['pdf'] },
-  docx: { name: 'Word (*.docx)', extensions: ['docx'] },
+  docx: { name: 'DOCX (*.docx)', extensions: ['docx'] },
   jpg: { name: 'JPEG (*.jpg)', extensions: ['jpg', 'jpeg'] },
   gif: { name: 'GIF (*.gif)', extensions: ['gif'] },
   webp: { name: 'WebP (*.webp)', extensions: ['webp'] },
@@ -353,3 +353,17 @@ export async function clipboardRead() {
   if (isDesktop()) return invoke('clipboard_read');
   return navigator.clipboard.readText();
 }
+
+// ───────────────────────── web data (sheet)
+
+/** A web address's text: through the backend on the desktop (sites refuse the web view's own requests), fetch() on the web. */
+export async function httpGet(url) {
+  const fake = globalThis.__MYCHARTMASTER_HTTP__;
+  if (typeof fake === 'function') return fake(url);
+  if (isDesktop()) return invoke('http_get', { url });
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return response.text();
+}
+/** [modified ms, size] of a file, or null (desktop; the web build has no shared files). */
+export const fileStamp = (path) => (isDesktop() ? invoke('file_stamp', { path }) : Promise.resolve(null));

@@ -36,13 +36,13 @@ test('files.openSave', 'Open a .mychart from disk, save it elsewhere, reopen: sa
   assert(r.again === r.rows && r.type === 'line' && !r.dirty, JSON.stringify(r));
 });
 
-test('files.importData', 'Data files from disk: Excel, CSV, JSON, XML open as charts', async () => {
+test('files.importData', 'Data files from disk: xlsx, CSV, JSON, XML open as charts', async () => {
   const dir = path.join(root, 'samples', 'data').replace(/\\/g, '/');
   const r = await run(`const out = {}; for (const f of ['monthly-sales.xlsx', 'monthly-sales.csv', 'monthly-sales.json', 'monthly-sales.xml']) { const d = await A.actions.openPath(${JSON.stringify(dir)} + '/' + f, { quiet: true }); out[f] = d ? [d.table.rows.length, d.table.columns.length] : null; } return out;`);
   for (const [name, got] of Object.entries(r)) assert(got && got[0] === 12 && got[1] === 4, `${name}: ${JSON.stringify(got)}`);
 });
 
-test('export.files', 'Exports written by the program: PNG, AVIF (Rust encoder), SVG, PDF, Word, Excel data', async () => {
+test('export.files', 'Exports written by the program: PNG, AVIF (Rust encoder), SVG, PDF, DOCX, xlsx data', async () => {
   const formats = ['png', 'avif', 'svg', 'pdf', 'docx'];
   const picks = formats.map((f) => path.join(app.temp, `chart.${f}`));
   const xlsx = path.join(app.temp, 'data.xlsx');
@@ -374,7 +374,7 @@ test('chart.window', 'The chart is an OS window of its own: a chart type and a c
   assert(!(await windowByLabel('doc-chart', 2500)), 'the chart window is still open after docking');
 });
 
-test('sheet.embedded', 'The data panel of the program window is the Excel-like sheet: edits reach the chart, file dialogs are native, it pops out into its OS window and back', async () => {
+test('sheet.embedded', 'The data panel of the program window is the spreadsheet sheet: edits reach the chart, file dialogs are native, it pops out into its OS window and back', async () => {
   const r = await run(`if (A.sheetLink.open) { A.actions.closeSheetWindow(); await until(() => !A.sheetLink.open, 5000).catch(() => null); }
     for (const d of [...A.state.docs]) await A.actions.closeDoc(d, { force: true });
     A.actions.updateSettings({ gridStyle: 'sheet', dataMain: true, paneLayout: 'grid-bottom', showBottomPanel: true });

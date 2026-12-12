@@ -1,11 +1,14 @@
 // Spreadsheet formulas for the data window (sheet.js) and the main grid: "=SUM(B2:B9)*2", "=IF(C2>0,"up","down")".
-// Pure, no DOM. Cells are addressed as in Excel: A1 is the header row's first cell (row 0 of the sheet model),
+// Pure, no DOM. Cells are addressed as spreadsheets do: A1 is the header row's first cell (row 0 of the sheet model),
 // A2 the table's first data row. Ranges (B2:D9, whole columns B:D), absolute parts ($B$2), the usual operators
 // (+ − * / ^ & % and comparisons) and about a hundred functions. Errors are values (#DIV/0!, #REF!, #NAME? …)
 // that flow through the calculation; a cell that reads itself (directly or around a loop) is #CIRC!.
 import { columnLetter, maxOf, minOf, parseDate, parseNumber } from './table.js';
+import { install as installMore } from './formula-more.js';
+import { install as installExt, isImageValue, imageText } from './formula-ext.js';
+import { install as installTypes, isTypedValue, typedText } from './datatypes.js';
 
-export const ERRORS = ['#NULL!', '#DIV/0!', '#VALUE!', '#REF!', '#NAME?', '#NUM!', '#N/A', '#CIRC!', '#SPILL!', '#CALC!'];
+export const ERRORS = ['#NULL!', '#DIV/0!', '#VALUE!', '#REF!', '#NAME?', '#NUM!', '#N/A', '#CIRC!', '#SPILL!', '#CALC!', '#BUSY!', '#BLOCKED!', '#CONNECT!', '#FIELD!', '#UNKNOWN!'];
 export class FormulaError {
   constructor(code) { this.error = code; }
   toString() { return this.error; }
@@ -120,6 +123,8 @@ export function tokenize(text) {
       const len = a.len + (spill ? 1 : 0);
       push({ t: 'ref', s: s.slice(i, i + len), ...a, ...(spill ? { spill: true } : {}) });
       i += len;
+      // A2.Price, A2.[52 week high]: a field of a linked data type.
+      for (let f; (f = /^\.(\[[^\]]+\]|[A-Za-z_\u00C0-\uFFFF][A-Za-z0-9_\u00C0-\uFFFF]*)/.exec(s.slice(i)));) { out.push({ t: 'field', s: f[0], v: f[1].replace(/^\[|\]$/g, '') }); i += f[0].length; }
       continue;
     }
     const rows = /\d|\$/.test(ch) ? ROWS_RE.exec(rest) : null;
@@ -337,6 +342,7 @@ export function parse(formula) {
     let e = primary();
     for (;;) {
       if (isOp('%')) { next(); e = { k: 'pct', x: e }; continue; }
+      if (peek()?.t === 'field') { e = { k: 'func', name: 'FIELDVALUE', args: [e, { k: 'str', v: next().v }] }; continue; }
       // LAMBDA(x, x+1)(5): a call on the value just read.
       if (peek()?.t === '(' && (e.k === 'func' || e.k === 'call')) {
         next();
@@ -421,7 +427,7 @@ function flat(args) {
   }
   return out;
 }
-/** Numbers of the arguments as Excel's SUM sees them: numbers in ranges, any number-like direct argument. */
+/** Numbers of the arguments as the spreadsheet's SUM sees them: numbers in ranges, any number-like direct argument. */
 function numbers(args) {
   const out = [];
   for (const { v, fromRange } of flat(args)) {
@@ -457,9 +463,11 @@ function criterion(c) {
   return (v) => { const a = text(v).toLowerCase(); const b = rhs.toLowerCase(); return op === '<' ? a < b : op === '>' ? a > b : op === '<=' ? a <= b : a >= b; };
 }
 
+/** A COUNTIF-style criterion (">=10", "a*", 5) as a test of one value (advanced filter, database functions). */
+export const criterionTest = (c) => criterion(c);
 const cells = (a) => (a && a.range ? a.values.flat() : [a]);
 function compare(a, b) {
-  // Numbers < text < booleans, as in Excel; text without case.
+  // Numbers < text < booleans, as spreadsheets do; text without case.
   const rank = (v) => (typeof v === 'number' || blank(v) ? 0 : typeof v === 'boolean' ? 2 : 1);
   if (rank(a) !== rank(b)) return rank(a) - rank(b);
   if (rank(a) === 0) return (Number(a) || 0) - (Number(b) || 0);
@@ -757,7 +765,7 @@ const FUNCTIONS = {
   ISEVEN: ([x]) => { const n = num(scalar(x)); return isError(n) ? n : Math.trunc(n) % 2 === 0; },
   ISODD: ([x]) => { const n = num(scalar(x)); return isError(n) ? n : Math.abs(Math.trunc(n) % 2) === 1; },
   NA: () => err('#N/A'),
-  // ── dates (dates are "2024-03-01" text in this program's tables; numbers are Excel serial days)
+  // ── dates (dates are "2024-03-01" text in this program's tables; numbers are spreadsheet serial days)
   TODAY: () => isoDate(new Date()),
   NOW: () => { const d = new Date(); return `${isoDate(new Date(d.getTime() - d.getTimezoneOffset() * 60000))} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; },
   DATE: ([y, m, d]) => { const a = num(scalar(y)); const b = num(scalar(m)); const c = num(scalar(d)); return firstError(a, b, c) ?? isoDate(new Date(Date.UTC(a, b - 1, c))); },
@@ -1087,6 +1095,15 @@ const FUNCTIONS = {
     return arrayOf(Array.from({ length: Math.trunc(h) }, (_, i) => Array.from({ length: Math.trunc(w) }, (_, j) => scalar(ctx.call(fn, [i + 1, j + 1])))));
   },
 };
+// The rest of the spreadsheet library (formula-more.js): matrices, engineering, distributions, database, regex, GROUPBY ….
+const MORE = installMore(FUNCTIONS, { num, text, bool, scalar, numbers, cells, grid, arrayOf, opt, firstError, err, isError, blank, criterion, toDate, isoDate, holidaySet, transpose });
+// The last part (formula-ext.js): bonds, complex numbers, Bessel, double-byte text, ETS forecasts, CUBE, outside data ….
+const EXT = installExt(FUNCTIONS, {
+  num, text, bool, scalar, cells, grid, arrayOf, err, isError, blank,
+  bookInfo: () => (activeInfo ? activeInfo() ?? {} : {}),
+  external: (kind, key) => (activeExternal ? activeExternal(kind, key) : err('#CONNECT!')),
+  evaluateRaw: (formula, ctx, at) => evaluate(formula, { get: ctx.get, bounds: ctx.bounds, formulaAt: ctx.formulaAt, at, cubeRaw: true }),
+});
 
 /** Function names, for the formula bar's list and the "Insert function" menu. */
 export const FUNCTION_NAMES = [...Object.keys(FUNCTIONS), 'LET', 'LAMBDA', 'ISOMITTED'].filter((n) => !['TRUE', 'FALSE'].includes(n)).sort();
@@ -1104,6 +1121,8 @@ export const FUNCTION_CATEGORIES = {
   array: ['ARRAYTOTEXT', 'BYCOL', 'BYROW', 'CHOOSECOLS', 'DROP', 'EXPAND', 'FILTER', 'HSTACK', 'ISOMITTED', 'LAMBDA', 'MAKEARRAY', 'MAP', 'RANDARRAY', 'REDUCE', 'SCAN', 'SEQUENCE', 'SORT', 'SORTBY', 'TAKE', 'TOCOL', 'TOROW', 'UNIQUE', 'VSTACK', 'WRAPCOLS', 'WRAPROWS'],
   information: ['ERROR.TYPE', 'ISBLANK', 'ISERR', 'ISERROR', 'ISEVEN', 'ISFORMULA', 'ISLOGICAL', 'ISNA', 'ISNONTEXT', 'ISNUMBER', 'ISODD', 'ISTEXT', 'N', 'NA', 'TYPE'],
 };
+const TYPES = installTypes(FUNCTIONS, { text, err, scalar });
+for (const [cat, names] of [...Object.entries(MORE.categories), ...Object.entries(EXT.categories), ...Object.entries(TYPES.categories)]) FUNCTION_CATEGORIES[cat] = [...(FUNCTION_CATEGORIES[cat] ?? []), ...names];
 /** The functions people use most (the AutoSum button's list). */
 export const COMMON_FUNCTIONS = ['SUM', 'AVERAGE', 'COUNT', 'MAX', 'MIN', 'IF', 'ROUND', 'SUMIF', 'COUNTIF', 'VLOOKUP', 'CONCAT', 'TODAY'];
 
@@ -1115,10 +1134,11 @@ export const COMMON_FUNCTIONS = ['SUM', 'AVERAGE', 'COUNT', 'MAX', 'MIN', 'IF', 
  * an array ({ range: true, values }) that spills over the cells beside and below; else it is one value.
  * `book(name)` gives another sheet ({ get(r, c), rows, cols }) and `spillRange(r, c)` the box an array spills over.
  */
-export function evaluate(formula, { get, bounds = () => ({ rows: 0, cols: 0 }), at = { r: 0, c: 0 }, formulaAt = () => null, array = false, book = defaultBook(), spillRange = () => null }) {
+export function evaluate(formula, { get, bounds = () => ({ rows: 0, cols: 0 }), at = { r: 0, c: 0 }, formulaAt = () => null, array = false, book = defaultBook(), spillRange = () => null, cubeRaw = false }) {
   let tree;
   let scope = [];
-  const ctx = { ...at, get, bounds, formulaAt };
+  const ctx = { ...at, get, bounds, formulaAt, book: (name) => book(name), cubeRaw };
+  ctx.evalName = (name) => { const node = nameNode(String(name).toUpperCase()); if (!node) return null; try { return ev(node); } catch (e) { return isError(e) ? e : null; } };
   try { tree = typeof formula === 'string' ? parse(formula) : formula; } catch (e) { return isError(e) ? e : err('#NAME?'); }
   const sheetOf = (name) => { const s = book(name); if (!s) throw err('#REF!'); return s; };
   const rangeOf = (node) => {
@@ -1134,6 +1154,7 @@ export function evaluate(formula, { get, bounds = () => ({ rows: 0, cols: 0 }), 
   // Calls a LAMBDA with values for its parameters (missing ones are "omitted").
   const callLambda = (fn, values) => {
     if (!fn || !fn.lambda) return err('#VALUE!');
+    if (fn.native) { const out = FUNCTIONS[fn.native](values, ctx); return out && out.range && out.values.length === 1 && out.values[0].length === 1 ? out.values[0][0] : out; }
     if (values.length > fn.params.length) return err('#VALUE!');
     const frame = new Map(fn.params.map((p, i) => [p, i < values.length ? values[i] : { missing: true }]));
     const saved = scope;
@@ -1148,7 +1169,12 @@ export function evaluate(formula, { get, bounds = () => ({ rows: 0, cols: 0 }), 
       case 'err': return err(node.v);
       case 'missing': return { missing: true };
       case 'array': return { range: true, values: node.values.map((row) => [...row]) };
-      case 'name': { const n = lookupName(node.v); return n.found ? n.value : err('#NAME?'); }
+      case 'name': {
+        const n = lookupName(node.v);
+        if (n.found) return n.value;
+        // A bare function name (=GROUPBY(A2:A9, B2:B9, SUM)) is a function value, as LAMBDA(x, SUM(x)).
+        return FUNCTIONS[node.v] ? { lambda: true, native: node.v, params: [], scope: [] } : err('#NAME?');
+      }
       case 'ref': {
         if (node.spill) {
           if (node.sheet) return err('#REF!');
@@ -1197,9 +1223,20 @@ export function evaluate(formula, { get, bounds = () => ({ rows: 0, cols: 0 }), 
           const bound = lookupName(node.name);
           const named = bound.found ? bound.value : nameNode(node.name) ? ev(nameNode(node.name)) : null;
           if (named && named.lambda) return callLambda(named, node.args.map((a) => ev(a)));
+          // A Function of the workbook's macro module (=MYFUNC(A1)).
+          const user = userFns[node.name];
+          if (user) {
+            const vals = node.args.map((a) => ev(a)).map((v) => (v && v.range ? v.values[0]?.[0] ?? null : v));
+            const bad = vals.find(isError);
+            if (bad) return bad;
+            try { const v = user(vals); return v == null ? '' : v; } catch { return err('#VALUE!'); }
+          }
           return err('#NAME?');
         }
-        const args = node.args.map((a) => (a.k === 'ref' && !a.spill ? withRef(ev(a), a) : ev(a)));
+        // A CUBE function inside another one hands over its member expression, not its caption.
+        const inCube = node.name.startsWith('CUBE');
+        const evArg = (a) => { if (!inCube || a.k !== 'func' || !a.name.startsWith('CUBE')) return ev(a); const was = ctx.cubeRaw; ctx.cubeRaw = true; try { return ev(a); } finally { ctx.cubeRaw = was; } };
+        const args = node.args.map((a) => (a.k === 'ref' && !a.spill ? withRef(ev(a), a) : evArg(a)));
         const out = LIFTED.has(node.name) ? liftCall(fn, args, ctx) : fn(args, ctx);
         return out && out.range && out.values.length === 1 && out.values[0].length === 1 ? out.values[0][0] : out;
       }
@@ -1251,7 +1288,7 @@ function binary(op, a, b) {
 }
 
 const isArray = (v) => Boolean(v && v.range && (v.values.length > 1 || (v.values[0]?.length ?? 0) > 1));
-/** The value of an array at (i, j), a single row or column repeated as Excel does; #N/A past its end. */
+/** The value of an array at (i, j), a single row or column repeated as spreadsheet programs do; #N/A past its end. */
 function at2(v, i, j) {
   if (!v || !v.range) return v;
   const h = v.values.length;
@@ -1275,6 +1312,7 @@ const LIFTED = new Set(['ABS', 'ACOS', 'ASIN', 'ATAN', 'ATAN2', 'CEILING', 'CHAR
   'IF', 'IFERROR', 'IFNA', 'INT', 'ISBLANK', 'ISERR', 'ISERROR', 'ISEVEN', 'ISLOGICAL', 'ISNA', 'ISNONTEXT', 'ISNUMBER', 'ISODD', 'ISTEXT', 'LEFT', 'LEN', 'LN', 'LOG', 'LOG10', 'LOWER', 'MID', 'MINUTE', 'MOD',
   'MONTH', 'MROUND', 'N', 'NOT', 'ODD', 'POWER', 'PROPER', 'QUOTIENT', 'RADIANS', 'REPLACE', 'REPT', 'RIGHT', 'ROUND', 'ROUNDDOWN', 'ROUNDUP', 'SEARCH', 'SECOND', 'SIGN', 'SIN', 'SINH', 'SQRT', 'SUBSTITUTE',
   'TAN', 'TANH', 'TEXT', 'TRIM', 'TRUNC', 'UNICHAR', 'UNICODE', 'UPPER', 'VALUE', 'WEEKDAY', 'YEAR', 'EDATE', 'EOMONTH', 'NUMBERVALUE', 'TEXTBEFORE', 'TEXTAFTER']);
+for (const name of [...MORE.lifted, ...EXT.lifted]) LIFTED.add(name);
 function liftCall(fn, args, ctx) {
   const arrays = args.filter(isArray);
   if (!arrays.length) return fn(args, ctx);
@@ -1296,7 +1334,20 @@ let activeBook = null;
  * Where formulas read other sheets of the file ("Sheet2!B3"): `fn(name)` gives that sheet's rows (row 0: the
  * names; formula cells already calculated) or null. Set by the window that calculates (main window, data window).
  */
-export function setWorkbook(fn) { activeBook = typeof fn === 'function' ? fn : null; }
+export function setWorkbook(fn, info) { activeBook = typeof fn === 'function' ? fn : null; if (info !== undefined) activeInfo = typeof info === 'function' ? info : null; }
+let activeInfo = null;
+/** Facts about the file for SHEET / SHEETS / CUBE…: `fn()` → { names: [sheet names], current, language, model }. */
+export function setWorkbookInfo(fn) { activeInfo = typeof fn === 'function' ? fn : null; }
+let activeExternal = null;
+/**
+ * Where WEBSERVICE / STOCKHISTORY / TRANSLATE / RTD quotes get outside data: `fn(kind, key)` returns the value,
+ * undefined while it is being fetched (the formula shows #BUSY! until the host recalculates), or an error.
+ */
+export function setExternal(fn) { activeExternal = typeof fn === 'function' ? fn : null; }
+let userFns = {};
+/** The workbook's own functions (its macro module's Functions): NAME → (values) → value. */
+export function addUserFunctions(map) { userFns = Object.fromEntries(Object.entries(map ?? {}).filter(([k]) => !FUNCTIONS[k]).map(([k, f]) => [k.toUpperCase(), f])); }
+export { isImageValue, imageText, isTypedValue, typedText };
 /** A book reader with each sheet read once per calculation. */
 function defaultBook() {
   const cache = new Map();
@@ -1444,6 +1495,8 @@ function recalcWith(cells, formulas, keys, prevSpills) {
  */
 export function formatValue(value, fmt, language = 'ko') {
   if (value == null || value === '') return '';
+  if (isImageValue(value)) return imageText(value);
+  if (isTypedValue(value)) return typedText(value);
   if (!fmt || !fmt.type || fmt.type === 'general' || fmt.type === 'text') {
     if (typeof value === 'number') return Number.isInteger(value) ? String(value) : String(Math.round(value * 1e10) / 1e10);
     return String(value);

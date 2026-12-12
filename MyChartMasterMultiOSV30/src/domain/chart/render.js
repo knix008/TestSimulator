@@ -1,5 +1,5 @@
 // Draws a chart as SVG text from a table and a chart description. Pure (no DOM): the same picture in the app, in
-// every export (PNG, JPEG, WebP, GIF, AVIF through a canvas; SVG, PDF, HTML, Word, Markdown) and in the tests.
+// every export (PNG, JPEG, WebP, GIF, AVIF through a canvas; SVG, PDF, HTML, DOCX, Markdown) and in the tests.
 //
 //   renderChart({ table, chart }, { width, height, theme, language, fontFamily, titles, animate })
 //     → { svg, width, height, marks, legend: [{ name, color, hidden }], warnings: [] }

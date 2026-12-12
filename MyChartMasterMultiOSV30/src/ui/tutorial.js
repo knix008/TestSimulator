@@ -1,5 +1,5 @@
 // Tutorial: a guided tour that runs the real app on ONE example — the "2025 monthly sales" table — from the start
-// page through importing it, editing its data in the Excel-like sheet (values, formulas, fill, formats, sort and
+// page through importing it, editing its data in the spreadsheet sheet (values, formulas, fill, formats, sort and
 // filter), charting it as other kinds of chart, styling it, splitting it into sheet tabs with a chart each, the chart
 // and data windows, the system clipboard and dropped files, saving, exporting and the finer print settings, and
 // customizing the program.
@@ -50,7 +50,7 @@ export const STEPS = [
   { id: 'stage', chapter: 'open', target: '.ch-stage', dwell: 6000, async run(a) { await a.example(); a.hover('.ch-canvas .mark'); } },
   { id: 'gallery', chapter: 'open', target: '.ch-gallery', run: (a) => a.example() },
   { id: 'inspector', chapter: 'open', target: '.ch-inspector', run: (a) => a.example() },
-  // ── editing the example's data (the Excel-like sheet in the main area)
+  // ── editing the example's data (the spreadsheet sheet in the main area)
   { id: 'sheetMain', chapter: 'data', target: '.ch-sheet-body', dwell: 6500, async run(a) { await a.grid(0); } },
   { id: 'sheetType', chapter: 'data', target: '.ch-sheet-body', dwell: 6500, async run(a) { const X = await a.grid(0); if (!X) return; X.select(1, 1); await sleep(400); await a.typeCell(X, '180'); } },
   { id: 'sheetFormula', chapter: 'data', target: '.ch-sheet-body', dwell: 8000, async run(a) {
@@ -230,7 +230,7 @@ export class Tutorial {
       },
       async type(id) { if (tutorial.active) app.setChartType(id); await sleep(400); },
       /**
-       * The example's data in the main area (the Excel-like sheet), with the work of the earlier data steps done again
+       * The example's data in the main area (the spreadsheet sheet), with the work of the earlier data steps done again
        * up to `stage` (the example starts from its first look at every step): 1 a typed value, 2 a total column with a
        * formula, 3 filled down, 4 formatted. Returns the sheet's test hooks.
        */

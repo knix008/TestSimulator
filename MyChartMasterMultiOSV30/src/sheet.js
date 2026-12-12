@@ -1,4 +1,4 @@
-// The data window: the active chart's table as a spreadsheet in a window of its own, much like Excel.
+// The data window: the active chart's table as a spreadsheet in a window of its own, like a spreadsheet program.
 //
 // Desktop: an OS window "doc-sheet" (lib.rs open_doc_window) with its own taskbar button. Web: a browser window
 // at index.html?viewer=sheet&ch=<channel>. The main window owns the data: it sends the active chart's table
@@ -8,8 +8,8 @@
 //
 // The sheet: row 1 holds the column names, the data starts at row 2. Formulas (=SUM(B2:B9) …, domain/data/
 // formula.js), number formats, bold / italic / colours / alignment, column widths, fill handle, sort, filter,
-// find & replace, copy & paste with Excel (tab-separated text, formulas kept inside the program), open and save
-// (Excel, CSV, TSV, JSON, Markdown, HTML, .mychart), and printing through the program's print window.
+// find & replace, copy & paste with spreadsheet programs (tab-separated text, formulas kept inside the program), open and save
+// (xlsx, CSV, TSV, JSON, Markdown, HTML, .mychart), and printing through the program's print window.
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { loadSettings, STORAGE_KEY } from './domain/settings.js';
@@ -20,9 +20,29 @@ import { applyFont, applyTheme, resolveTheme } from './themes.js';
 import { cellText, columnLetter } from './domain/data/table.js';
 import { clipboardText, detectFormat, decodeText, importData, IMPORT_EXTENSIONS, splitDelimited } from './domain/data/importers.js';
 import { exportData, toXlsx } from './domain/data/exporters.js';
-import { addressOf, formatValue, formulaRanges, FUNCTION_CATEGORIES, FUNCTION_NAMES, isFormula, isValidName, parseRange, rangeAddress, recalc } from './domain/data/formula.js';
+import { addressOf, evaluate, formatValue, formulaRanges, FUNCTION_CATEGORIES, FUNCTION_NAMES, isFormula, isValidName, parseRange, rangeAddress, recalc, setWorkbook, tokenize, withNames } from './domain/data/formula.js';
 
-const recalcCells = (cells, sheet) => recalcSheet(cells, sheet);
+const recalcCells = (cells, sheet, force = false) => recalcSheet(cells, sheet, { force });
+// Formulas reading other sheets of the file ("Sheet2!B3") read the cells the main window sent with the sheet.
+setWorkbook((name) => {
+  const key = String(name).toUpperCase();
+  if (String(S.sheets?.names?.[S.sheets?.active] ?? '').toUpperCase() === key) return S.cells;
+  return S.book?.[key] ?? null;
+}, () => ({ names: S.sheets?.names ?? ['Sheet1'], current: S.sheets?.active ?? 0, language: getLanguage(), model: S.workbook?.model ?? null }));
+// Web data in formulas (WEBSERVICE, STOCKHISTORY, TRANSLATE, RTD quotes): shown when the answer arrives.
+startExternal(() => { if (!S.docId) return; S.cells = recalcCells(S.cells, S.sheet); draw(); renderFormulaBar(); });
+// RTD: real-time topics are read again every two seconds while a formula asks for them.
+setInterval(() => { if (S.docId && !S.editing && Object.values(S.sheet?.formulas ?? {}).some((f) => /\bRTD\s*\(/i.test(f))) { S.cells = recalcCells(S.cells, S.sheet); draw(); } }, 2000);
+/** The macro module's Functions as cell functions (=MYFUNC(A1)). */
+let userFnSource = null;
+function bindUserFunctions() {
+  const src = S.workbook?.macros ?? '';
+  if (src === userFnSource) return;
+  userFnSource = src;
+  // The functions read the sheet as it is when they run.
+  const live = new Proxy({}, { get: (_, key) => ext.macroHost().host[key] });
+  addUserFunctions(src ? userFunctions(src, live) : {});
+}
 import {
   blockText, boxStats, cellKey, clearBox, cloneSheet, copyBlock, deleteCells, emptySheet, fillBox, findCells, formatBox, inputText,
   insertCells, jumpEdge, normalizeSheet, parseInput, pasteBlock, recalcSheet, replaceIn, setInput, sheetCells, sortBox, tableFromCells, textBlock, usedSize,
@@ -38,7 +58,17 @@ import { escapeHtml, keyLabel } from './ui/dom.js';
 import { bindSheetTabs, renderSheetTabs } from './ui/sheettabs.js';
 import { acceptDroppedFiles } from './ui/dropfiles.js';
 import { formatCode, FORMAT_PRESETS } from './domain/data/numfmt.js';
-import { borderBox, borderShadow, clearCond, condBox, condStats, condStyle, hasCond, removeDuplicates, SPLIT_DELIMITERS, tableStyleBox, textToColumns, transformText, transposeBlock } from './domain/data/sheet-tools.js';
+import { borderBox, borderShadow, clearCond, condBox, condStats, condStyle, hasCond, removeDuplicates, RULE_OPS, RULE_STYLES, SPLIT_DELIMITERS, tableStyleBox, textToColumns, transformText, transposeBlock } from './domain/data/sheet-tools.js';
+import { clearOutline, cycleReference, flashFill, groupLines, ORIENTATIONS, orientationStyle, orientBox, outlineGroups, PASTE_OPS, PASTE_WHAT, pasteSpecial, SPECIAL_KINDS, specialCells, toggleDetail, ungroupLines } from './domain/data/sheet-more.js';
+import { addObject, addSparklines, advancedFilter, clearSparklines, CONSOLIDATE_FUNCTIONS, consolidate, copyFiltered, dataTable, deleteScenario, orderObject, removeObject, saveScenario, scenarioSummary, shapeSvg, showScenario, sparkSvg, updateObject } from './domain/data/sheet-whatif.js';
+import { createSheetExt } from './sheet-ext.js';
+import { createSheetData } from './sheet-data.js';
+import { startExternal } from './external-data.js';
+import { slicerHiddenRows } from './domain/data/sheet-analysis.js';
+import { addUserFunctions } from './domain/data/formula.js';
+import { userFunctions } from './domain/data/macro.js';
+import { checkKorean, hasHangul } from './domain/data/sheet-review.js';
+import { inferTypes } from './domain/data/table.js';
 import './sheet.css';
 
 const params = new URLSearchParams(location.search);
@@ -107,7 +137,7 @@ const S = {
   menu: null,
   mode: 'ready',
 };
-/** The selection; a merged area it touches is taken whole, as in Excel. */
+/** The selection; a merged area it touches is taken whole, as spreadsheets do. */
 const sel = () => {
   const box = { r0: Math.min(S.anchor.r, S.active.r), r1: Math.max(S.anchor.r, S.active.r), c0: Math.min(S.anchor.c, S.active.c), c1: Math.max(S.anchor.c, S.active.c) };
   return S.sheet?.merges?.length ? expandToMerges(S.sheet, box) : box;
@@ -142,6 +172,11 @@ const heightOf = (r) => Math.round((S.sheet?.heights?.[r] ?? DEF_H) * S.zoom);
 /** Rows (from the top) and columns (from the left) that stay in view: Freeze panes, or the top row by default. */
 const frozenRows = () => (S.sheet?.freeze ? S.sheet.freeze.rows : S.frozen ? 1 : 0);
 const frozenCols = () => S.sheet?.freeze?.cols ?? 0;
+/** View › Split: the window in two or four panes; the top (left) pane scrolls on its own. null without a split or with frozen panes. */
+const splitView = () => (S.split && !(S.sheet?.freeze && (S.sheet.freeze.rows || S.sheet.freeze.cols)) ? S.split : null);
+/** The rows and columns kept at the top / left: [first, end) — frozen panes start at the first row, a split pane where it was scrolled to. */
+const pinnedRows = () => { const sp = splitView(); return sp ? (sp.rows ? [sp.top, sp.top + sp.rows] : [0, 0]) : [0, frozenRows()]; };
+const pinnedCols = () => { const sp = splitView(); return sp ? (sp.cols ? [sp.left, sp.left + sp.cols] : [0, 0]) : [0, frozenCols()]; };
 /** The top of a row position (rows of their own height add up; otherwise every row is RH()). */
 const yOf = (p) => (S.rowY ? S.rowY[Math.max(0, Math.min(p, S.rowY.length - 1))] : p * RH());
 /** The row position at a height (content coordinates). */
@@ -191,7 +226,8 @@ function updateVisible() {
   const hidden = S.filter.on ? S.filter.hidden : {};
   const cols = Object.keys(hidden).filter((c) => hidden[c]?.length);
   const conds = S.filter.on ? Object.entries(S.filter.cond ?? {}).filter(([, v]) => v?.op) : [];
-  const hiddenRows = S.sheet?.hiddenRows ?? {};
+  const sliced = S.sheet?.slicers?.length ? slicerHiddenRows(S.cells, S.sheet) : null;
+  const hiddenRows = sliced?.size ? { ...(S.sheet?.hiddenRows ?? {}), ...Object.fromEntries([...sliced].map((r) => [r, true])) } : S.sheet?.hiddenRows ?? {};
   const anyHidden = Object.keys(hiddenRows).length > 0;
   S.filtered = cols.length > 0 || conds.length > 0;
   if (!S.filtered && !anyHidden) { S.vis = null; return; }
@@ -271,6 +307,7 @@ function renderShell() {
         <div class="sx-space"></div>
         <div class="sx-layer"></div>
         <div class="sx-overlay"></div>
+        <div class="sx-objects"></div>
         <textarea class="sx-editor" spellcheck="false" autocomplete="off" aria-label="${escapeHtml(t('sheet.cellEditor'))}" rows="1"></textarea>
         <div class="sx-ac" hidden role="listbox"></div>
       </div>
@@ -302,6 +339,7 @@ function renderShell() {
     space: root.querySelector('.sx-space'),
     layer: root.querySelector('.sx-layer'),
     overlay: root.querySelector('.sx-overlay'),
+    objects: root.querySelector('.sx-objects'),
     editor: root.querySelector('.sx-editor'),
     ac: root.querySelector('.sx-ac'),
     cover: root.querySelector('.sx-cover'),
@@ -363,6 +401,8 @@ function renderToolbar() {
   ].join('<span class="sx-sep" aria-hidden="true"></span>');
   updateToolbarState();
   keepToolbarWhole();
+  // The dropdowns get their icon (and its room) from an observer after this: measured again once that is done.
+  requestAnimationFrame(keepToolbarWhole);
 }
 
 function updateToolbarState() {
@@ -401,7 +441,7 @@ function publishUi() {
         icons: Object.fromEntries(ids.map((id) => [id, COMMANDS[id].icon ?? (COMMANDS[id].swatch ? 'cellStyles' : 'menu')])),
         keys: Object.fromEntries(ids.filter((id) => COMMANDS[id].key).map((id) => [id, COMMANDS[id].key])),
         menus: MENUS,
-        drops: { borderMenu: BORDER_ITEMS, condMenu: COND_ITEMS, tableMenu: TABLE_ITEMS, cellStyleMenu: CELL_STYLE_ITEMS },
+        drops: { borderMenu: BORDER_ITEMS, condMenu: COND_ITEMS, tableMenu: TABLE_ITEMS, cellStyleMenu: CELL_STYLE_ITEMS, ...ext.drops, ...data.drops },
         numberFormats: NUMBER_FORMATS,
       };
     }
@@ -461,9 +501,10 @@ function keepToolbarWhole() {
   // In the main window's panel the toolbar wraps onto more rows instead (a panel's tool rows may wrap).
   if (embed) { el.sx.style.minWidth = ''; return; }
   const style = getComputedStyle(el.toolbar);
-  // The toolbar does not wrap: its last group's right edge is where its buttons end (also when it is cut off).
+  // The toolbar does not wrap: its last group's right edge is where its buttons end (also when it is cut off, and
+  // when a focused button scrolled the cut-off toolbar sideways).
   const last = el.toolbar.lastElementChild;
-  const toolbar = last ? last.getBoundingClientRect().right - el.toolbar.getBoundingClientRect().left + parseFloat(style.paddingRight) : 0;
+  const toolbar = last ? last.getBoundingClientRect().right - el.toolbar.getBoundingClientRect().left + el.toolbar.scrollLeft + parseFloat(style.paddingRight) : 0;
   const menubar = [...el.sx.querySelector('.sx-menubar').children].reduce((w, c) => w + (c.classList.contains('sx-link') ? 0 : c.getBoundingClientRect().width), 0) + 60;
   const need = Math.ceil(Math.max(toolbar, menubar) + 2);
   void style;
@@ -471,6 +512,7 @@ function keepToolbarWhole() {
   minWidthDone = need;
   // A browser window can be narrower: the page scrolls sideways then (the toolbar is never cut).
   el.sx.style.minWidth = `${Math.max(760, need)}px`;
+  el.toolbar.scrollLeft = 0;
   if (!desktop) return;
   native.setMinimumSize(Math.max(760, need), 480).catch(() => {});
 }
@@ -508,15 +550,20 @@ function draw() {
   el.space.style.width = `${totalW}px`;
   el.space.style.height = `${totalH}px`;
   // Frozen panes: the first rows / columns are drawn again over the scrolled cells, where the view is.
-  const fr = frozenRows();
-  const fc = Math.min(frozenCols(), S.view.cols);
+  const sp = splitView();
+  const [rowA, fr] = pinnedRows();
+  const [colA, fcRaw] = pinnedCols();
+  const fc = Math.min(fcRaw, S.view.cols);
+  const PA = rowA > 0 ? posOf(rowA) : 0;
   const FP = Math.min(n, fr > 0 ? posOf(fr) : 0);
-  const FH = yOf(FP);
-  const FW = S.colX[fc] ?? 0;
-  const p0 = Math.max(FP, posAtY(st + FH));
+  const FH = yOf(FP) - yOf(PA);
+  const FW = (S.colX[fc] ?? 0) - (S.colX[colA] ?? 0);
+  const p0 = sp ? Math.max(0, posAtY(st + FH)) : Math.max(FP, posAtY(st + FH));
   const p1 = Math.min(n - 1, posAtY(st + vh));
-  const c0 = Math.max(fc, colAt(sl + FW));
+  const c0 = sp ? colAt(sl + FW) : Math.max(fc, colAt(sl + FW));
   const c1 = colAt(sl + vw);
+  const DY = st - yOf(PA);
+  const DX = sl - (S.colX[colA] ?? 0);
   const html = [];
   const cstats = condCache();
   const lineColor = getComputedStyle(el.sx).getPropertyValue('--text').trim() || '#1f2328';
@@ -549,7 +596,7 @@ function draw() {
     if (link) cls.push('link');
     const codeColor = f?.fmt === 'custom' && !f.color ? formatCode(v, f.code ?? 'General').color : null;
     // Conditional formats paint over the cell's own fill and colour; a data bar is a gradient behind the text.
-    const cond = f?.cf && cstats ? condStyle(f.cf, v, cstats[f.cf.g]) : null;
+    const cond = f?.cf && cstats ? condStyle(f.cf, v, cstats[f.cf.g], { r, c }) : null;
     const fill = cond?.fill ?? f?.fill;
     const color = cond?.color ?? (f?.color || codeColor);
     const bar = cond?.bar != null ? `background:linear-gradient(90deg, ${cond.barColor}b0 0, ${cond.barColor}55 ${Math.round(cond.bar * 100)}%, ${fill ?? 'var(--surface)'} ${Math.round(cond.bar * 100)}%);` : '';
@@ -558,7 +605,12 @@ function draw() {
     const style = `left:${x}px;top:${y}px;width:${w}px;height:${h}px;${color ? `color:${color};` : ''}${bar || (fill ? `background:${fill};` : '')}${shadow}${font}`;
     const filter = r === 0 && S.filter.on && c < usedSize(S.cells, S.sheet).cols ? `<button type="button" class="sx-fbtn ${S.filter.hidden[c]?.length || S.filter.cond?.[c]?.op ? 'active' : ''}" data-filter-col="${c}" title="${escapeHtml(t('sheet.filterTip'))}" aria-label="${escapeHtml(t('sheet.filterTip'))}">${icon(S.filter.hidden[c]?.length || S.filter.cond?.[c]?.op ? 'filter' : 'caretDown')}</button>` : '';
     const tip = [formula, note ? `${t('sheet.noteTip')}: ${note}` : '', link ? `${t('sheet.linkTip')}: ${link}` : ''].filter(Boolean).join('\n');
-    return `<div class="${cls.join(' ')}" style="${style}" data-r="${r}" data-c="${c}"${tip ? ` title="${escapeHtml(tip)}"` : ''}><span>${escapeHtml(text)}</span>${filter}</div>`;
+    const rot = f?.rot != null ? ` class="rot" style="${orientationStyle(f.rot)}"` : '';
+    const cfIcon = cond?.icon ? `<i class="sx-cf-icon" style="color:${cond.iconColor}">${cond.icon}</i>` : '';
+    const spark = S.sheet?.sparks?.[key];
+    const sparkPic = spark ? sparkHtml(spark, w, h) : '';
+    const own = S.showFormulas && formula ? null : ext.cellContent(r, c, v, f, w, h);
+    return `<div class="${cls.join(' ')}${spark ? ' has-spark' : ''}${own ? ' has-own' : ''}" style="${style}" data-r="${r}" data-c="${c}"${tip ? ` title="${escapeHtml(tip)}"` : ''}>${cfIcon}${sparkPic}${own ?? `<span${rot}>${escapeHtml(text)}</span>`}${filter}</div>`;
   };
   // One region of cells (rows by position, columns) at an offset; merged areas are drawn after, whole.
   const region = (pa, pb, ca, cb, dx, dy, extra) => {
@@ -574,22 +626,24 @@ function draw() {
     }
   };
   const edge = (r, c) => [r < fr ? 'frozen' : '', r === fr - 1 ? 'frozen-edge' : '', c < fc ? 'frozen-c' : '', c === fc - 1 ? 'frozen-c-edge' : ''].filter(Boolean).join(' ');
-  region(p0, p1, c0, c1, 0, 0, edge);
-  if (FP > 0) {
-    html.push(`<div class="sx-frozen-bg" style="top:${st}px;height:${FH}px;width:${totalW}px"></div>`);
-    region(0, FP - 1, c0, c1, 0, st, edge);
+  // In a split the same rows can show in both panes: the class says which pane a cell is drawn in.
+  const edgeIn = (rowPinned, colPinned) => (r, c) => [rowPinned ? 'frozen' : '', rowPinned && r === fr - 1 ? 'frozen-edge' : '', colPinned ? 'frozen-c' : '', colPinned && c === fc - 1 ? 'frozen-c-edge' : '', sp && (rowPinned || colPinned) ? 'split-pane' : ''].filter(Boolean).join(' ');
+  region(p0, p1, c0, c1, 0, 0, sp ? edgeIn(false, false) : edge);
+  if (FP > PA) {
+    html.push(`<div class="sx-frozen-bg ${sp ? 'split' : ''}" style="top:${st}px;height:${FH}px;width:${totalW}px"></div>`);
+    region(PA, FP - 1, c0, c1, 0, DY, sp ? edgeIn(true, false) : edge);
   }
-  if (fc > 0) {
-    html.push(`<div class="sx-frozen-bg col" style="left:${sl}px;width:${FW}px;height:${totalH}px"></div>`);
-    region(p0, p1, 0, fc - 1, sl, 0, edge);
-    if (FP > 0) region(0, FP - 1, 0, fc - 1, sl, st, edge);
+  if (fc > colA) {
+    html.push(`<div class="sx-frozen-bg col ${sp ? 'split' : ''}" style="left:${sl}px;width:${FW}px;height:${totalH}px"></div>`);
+    region(p0, p1, colA, fc - 1, DX, 0, sp ? edgeIn(false, true) : edge);
+    if (FP > PA) region(PA, FP - 1, colA, fc - 1, DX, DY, sp ? edgeIn(true, true) : edge);
   }
   // Merged areas: their first cell drawn over the whole area.
   for (const m of merges) {
     const pa = posOf(m.r0);
     const pb = posOf(m.r1);
-    const pinnedR = m.r0 < fr;
-    const pinnedC = m.c0 < fc;
+    const pinnedR = !sp && m.r0 < fr;
+    const pinnedC = !sp && m.c0 < fc;
     const y = yOf(pa) + (pinnedR ? st : 0);
     const h = yOf(Math.min(n, pb + (rowAt(pb) === m.r1 ? 1 : 0))) - yOf(pa);
     const x = S.colX[m.c0] + (pinnedC ? sl : 0);
@@ -608,16 +662,20 @@ function draw() {
   const fullRows = s.c0 === 0 && s.c1 >= S.view.cols - 1;
   const fullCols = s.r0 === 0 && s.r1 >= S.view.rows - 1;
   const heads = [];
-  const colHead = (c, dx, extra) => { const w = widthOf(c); if (!w) return; heads.push(`<div class="sx-ch ${c >= s.c0 && c <= s.c1 ? (fullCols ? 'all' : 'on') : ''} ${extra} ${colHidden(c + 1) ? 'before-hidden' : ''}" style="left:${S.colX[c] + dx}px;width:${w}px" data-col="${c}">${columnLetter(c)}<i class="sx-resize" data-resize="${c}"></i></div>`); };
+  // Outline groups: a [−] / [+] on the row (column) just after each group shows or hides its detail.
+  const og = { row: outlineGroups(S.sheet, 'row'), col: outlineGroups(S.sheet, 'col') };
+  const olBtn = (axis, i) => { const g = og[axis].filter((x) => x.b + 1 === i).sort((p, q) => p.level - q.level)[0]; if (!g) return ''; const tip = escapeHtml(t(g.collapsed ? 'sheet.outline.show' : 'sheet.outline.hide')); return `<b class="sx-ol" data-outline="${axis}:${g.a}:${g.b}" title="${tip}" aria-label="${tip}">${g.collapsed ? '+' : '−'}</b>`; };
+  const inGroup = (axis, i) => (og[axis].some((g) => i >= g.a && i <= g.b) ? 'grouped' : '');
+  const colHead = (c, dx, extra) => { const w = widthOf(c); if (!w) return; heads.push(`<div class="sx-ch ${c >= s.c0 && c <= s.c1 ? (fullCols ? 'all' : 'on') : ''} ${extra} ${colHidden(c + 1) ? 'before-hidden' : ''} ${inGroup('col', c)}" style="left:${S.colX[c] + dx}px;width:${w}px" data-col="${c}">${olBtn('col', c)}${columnLetter(c)}<i class="sx-resize" data-resize="${c}"></i></div>`); };
   for (let c = c0; c <= c1; c++) colHead(c, 0, '');
-  for (let c = 0; c < fc; c++) colHead(c, sl, `frozen ${c === fc - 1 ? 'frozen-c-edge' : ''}`);
+  for (let c = colA; c < fc; c++) colHead(c, DX, `frozen ${c === fc - 1 ? 'frozen-c-edge' : ''}`);
   el.colhead.innerHTML = heads.join('');
   el.colhead.style.transform = `translateX(${-sl}px)`;
   el.colhead.style.width = `${totalW}px`;
   const rows = [];
-  const rowHead = (p, dy, extra) => { const r = rowAt(p); const h = yOf(p + 1) - yOf(p); rows.push(`<div class="sx-rh ${r >= s.r0 && r <= s.r1 ? (fullRows ? 'all' : 'on') : ''} ${S.filtered && r > 0 ? 'filtered' : ''} ${extra} ${S.sheet?.hiddenRows?.[r + 1] ? 'before-hidden' : ''}" style="top:${yOf(p) + dy}px;height:${h}px" data-row="${r}">${r + 1}<i class="sx-rresize" data-rresize="${r}"></i></div>`); };
+  const rowHead = (p, dy, extra) => { const r = rowAt(p); const h = yOf(p + 1) - yOf(p); rows.push(`<div class="sx-rh ${r >= s.r0 && r <= s.r1 ? (fullRows ? 'all' : 'on') : ''} ${S.filtered && r > 0 ? 'filtered' : ''} ${extra} ${S.sheet?.hiddenRows?.[r + 1] ? 'before-hidden' : ''} ${inGroup('row', r)}" style="top:${yOf(p) + dy}px;height:${h}px" data-row="${r}">${olBtn('row', r)}${r + 1}<i class="sx-rresize" data-rresize="${r}"></i></div>`); };
   for (let p = p0; p <= p1; p++) rowHead(p, 0, '');
-  for (let p = 0; p < FP; p++) rowHead(p, st, `frozen ${p === FP - 1 ? 'frozen-edge' : ''}`);
+  for (let p = PA; p < FP; p++) rowHead(p, DY, `frozen ${p === FP - 1 ? 'frozen-edge' : ''}`);
   el.rowhead.innerHTML = rows.join('');
   el.rowhead.style.transform = `translateY(${-st}px)`;
   drawOverlay();
@@ -626,12 +684,20 @@ function draw() {
 function rectOf(box) {
   const st = el.body.scrollTop;
   const sl = el.body.scrollLeft;
-  const fr = frozenRows();
-  const fc = frozenCols();
-  const top = (r) => yOf(posOf(r)) + (r < fr ? st : 0);
-  const bottom = (r) => { const p = posOf(r); return yOf(rowAt(p) === r ? p + 1 : p) + (r < fr ? st : 0); };
-  const left = (c) => (S.colX[Math.min(c, S.view.cols)] ?? 0) + (c < fc ? sl : 0);
-  const right = (c) => (S.colX[Math.min(c + 1, S.view.cols)] ?? 0) + (c < fc ? sl : 0);
+  const [rowA, fr] = pinnedRows();
+  const [colA, fc] = pinnedCols();
+  const sp = splitView();
+  // A split pane shows its rows where it was scrolled to; a row also in the main pane's view is marked there.
+  const FH = yOf(posOf(fr)) - yOf(posOf(rowA));
+  const FW = (S.colX[Math.min(fc, S.view.cols)] ?? 0) - (S.colX[colA] ?? 0);
+  const inTop = (r) => r >= rowA && r < fr && (!sp || yOf(posOf(r)) < st + FH);
+  const inLeft = (c) => c >= colA && c < fc && (!sp || (S.colX[c] ?? 0) < sl + FW);
+  const dy = (r) => (inTop(r) ? st - yOf(posOf(rowA)) : 0);
+  const dx = (c) => (inLeft(c) ? sl - (S.colX[colA] ?? 0) : 0);
+  const top = (r) => yOf(posOf(r)) + dy(r);
+  const bottom = (r) => { const p = posOf(r); return yOf(rowAt(p) === r ? p + 1 : p) + dy(r); };
+  const left = (c) => (S.colX[Math.min(c, S.view.cols)] ?? 0) + dx(c);
+  const right = (c) => (S.colX[Math.min(c + 1, S.view.cols)] ?? 0) + dx(c);
   const y0 = top(box.r0);
   const x0 = left(box.c0);
   return { x: x0, y: y0, w: Math.max(0, right(box.c1) - x0), h: Math.max(2, bottom(box.r1) - y0) };
@@ -645,6 +711,8 @@ function drawOverlay() {
   const text = S.editing ? S.editing.text : null;
   if (text && isFormula(text)) formulaRanges(text, { rows: S.view.rows, cols: S.view.cols }).forEach((b, i) => parts.push(box(b, 'sx-ref', `--ref:${REF_COLORS[i % REF_COLORS.length]}`)));
   if (S.clip?.marquee) parts.push(box(S.clip.marquee, 'sx-marquee'));
+  // Page Layout › Print Area: a dashed line round it.
+  if (S.sheet?.printArea) parts.push(box(S.sheet.printArea, 'sx-printarea'));
   const s = sel();
   if (s.r0 !== s.r1 || s.c0 !== s.c1) parts.push(box(s, 'sx-sel'));
   if (S.fillDrag) parts.push(box(S.fillDrag, 'sx-filltarget'));
@@ -679,8 +747,11 @@ function drawOverlay() {
       parts.push(`<div class="sx-note-box" style="left:${rr.x + rr.w + 6}px;top:${rr.y}px">${escapeHtml(text)}</div>`);
     }
   }
+  parts.push(ext.marksHtml());
   el.overlay.innerHTML = parts.join('');
+  drawObjects();
   placeEditor();
+  if (S.view2) ext.renderView2();
 }
 
 function placeEditor() {
@@ -725,10 +796,12 @@ function renderStatus() {
   ].filter(Boolean).join('') : '';
   const used = usedSize(S.cells, S.sheet);
   el.status.innerHTML = `<span class="sx-mode">${escapeHtml(t(`sheet.mode.${S.mode}`))}</span>
+    ${S.sheet?.calc?.manual ? `<span class="sx-calc-manual" title="${escapeHtml(t('sheet.calc.manualTip'))}">${icon('calcManual')}${escapeHtml(t('sheet.calc.manual'))}</span>` : ''}
     ${S.filtered && S.vis ? `<span class="sx-filtered">${icon('filter')}${escapeHtml(t('sheet.filtered', { shown: S.vis.filter((r) => r > 0 && r < used.rows).length, total: Math.max(0, used.rows - 1) }))}</span>` : ''}
     <span class="grow"></span><span class="sx-stats">${items}</span>
     <span class="sx-size">${escapeHtml(t('sheet.size', { rows: Math.max(0, used.rows - 1), cols: used.cols }))}</span>
     <span class="sx-zoom">${cmdButton('zoomOut', 'zoomOut', 'small')}<input type="range" min="50" max="200" step="10" value="${Math.round(S.zoom * 100)}" data-zoom aria-label="${escapeHtml(t('sheet.zoom'))}" title="${escapeHtml(t('sheet.zoom'))}" /><button type="button" class="sx-zoom-value" data-cmd="zoom100" title="${escapeHtml(tipOf('zoom100'))}">${Math.round(S.zoom * 100)}%</button>${cmdButton('zoomIn', 'zoomIn', 'small')}</span>`;
+  if (S.watchOpen) renderWatch();
 }
 
 function renderTabs() {
@@ -800,6 +873,7 @@ function renderSheetBar() {
   el.sheetTabs.hidden = !S.sheets || !S.docId;
   if (S.sheets && S.docId) renderSheetTabs(el.sheetTabs, S.sheets, t);
 }
+const SHEET_TAB_COLORS = { red: '#c00000', orange: '#ed7d31', yellow: '#ffc000', green: '#70ad47', teal: '#4bacc6', blue: '#4472c4', purple: '#7030a0', gray: '#7f7f7f' };
 const sheetAction = (action, index = S.sheets?.active ?? 0) => { if (S.editing) commitEdit(); send({ type: 'sheet', id: S.docId, action, index }); };
 
 function refreshSelection() {
@@ -846,18 +920,19 @@ function selectBox(box, active = { r: box.r0, c: box.c0 }) {
 
 function revealCell(r, c) {
   const body = el.body;
-  const fr = frozenRows();
-  const fc = frozenCols();
-  const FH = fr > 0 ? yOf(posOf(fr)) : 0;
-  const FW = S.colX[Math.min(fc, S.view.cols)] ?? 0;
-  if (r >= fr) {
+  const [rowA, fr] = pinnedRows();
+  const [colA, fc] = pinnedCols();
+  const sp = splitView();
+  const FH = fr > 0 ? yOf(posOf(fr)) - yOf(posOf(rowA)) : 0;
+  const FW = (S.colX[Math.min(fc, S.view.cols)] ?? 0) - (S.colX[colA] ?? 0);
+  if (sp || r >= fr) {
     const p = posOf(r);
     const y = yOf(p);
     const h = yOf(p + 1) - y;
     if (y < body.scrollTop + FH) body.scrollTop = Math.max(0, y - FH);
     else if (y + h > body.scrollTop + body.clientHeight) body.scrollTop = y + h - body.clientHeight;
   }
-  if (c >= fc) {
+  if (sp || c >= fc) {
     const x = S.colX[c] ?? 0;
     const w = widthOf(c);
     if (x < body.scrollLeft + FW) body.scrollLeft = Math.max(0, x - FW);
@@ -870,14 +945,14 @@ function cellAt(clientX, clientY) {
   const box = el.body.getBoundingClientRect();
   const st = el.body.scrollTop;
   const sl = el.body.scrollLeft;
-  const fr = frozenRows();
-  const fc = frozenCols();
-  const FH = fr > 0 ? yOf(posOf(fr)) : 0;
-  const FW = S.colX[Math.min(fc, S.view.cols)] ?? 0;
+  const [rowA, fr] = pinnedRows();
+  const [colA, fc] = pinnedCols();
+  const FH = fr > 0 ? yOf(posOf(fr)) - yOf(posOf(rowA)) : 0;
+  const FW = (S.colX[Math.min(fc, S.view.cols)] ?? 0) - (S.colX[colA] ?? 0);
   const xv = Math.max(0, clientX - box.left);
   const yv = clientY - box.top;
-  const c = fc && xv < FW ? colAt(xv) : colAt(xv + sl);
-  const y = fr && yv >= 0 && yv < FH ? yv : Math.max(0, yv) + st;
+  const c = fc > colA && xv < FW ? colAt(xv + (S.colX[colA] ?? 0)) : colAt(xv + sl);
+  const y = fr > rowA && yv >= 0 && yv < FH ? yv + yOf(posOf(rowA)) : Math.max(0, yv) + st;
   const r = rowAt(Math.min(rowCount() - 1, posAtY(y)));
   const m = mergeAt(S.sheet, r, c);
   return m ? { r: m.r0, c: m.c0 } : { r, c };
@@ -924,7 +999,7 @@ function commitEdit({ move = null } = {}) {
   el.editor.value = '';
   const text = e.text;
   if (text !== e.original) {
-    // An unfinished formula gets its closing brackets, as in Excel.
+    // An unfinished formula gets its closing brackets, as spreadsheets do.
     let input = text;
     if (isFormula(input)) { const open = (input.match(/\(/g) ?? []).length - (input.match(/\)/g) ?? []).length; if (open > 0) input += ')'.repeat(open); }
     // Data validation: a stop rule keeps the entry open (Retry) or drops it (Cancel); a warning only tells.
@@ -941,6 +1016,7 @@ function commitEdit({ move = null } = {}) {
       }
       toast(message, 'error');
     }
+    ext.onEntry(e.r, e.c, input);
     apply(setInput(S.cells, S.sheet, e.r, e.c, input), e.r === 0 ? 'rename' : 'edit');
   }
   if (move) select(e.r + move[0], e.c + move[1]);
@@ -1032,13 +1108,14 @@ function acceptAutocomplete(name = S.ac?.list[S.ac.index]) {
 function apply({ cells, sheet }, label = 'edit', { quiet = false } = {}) {
   if (!S.docId) return;
   const extras = normalizeSheet(sheet);
+  const workbook = ext.trackEdit(S.cells, S.sheet, cells, extras);
   const table = tableFromCells(cells, extras);
   S.cells = sheetCells(table);
   // Formula cells outside the table still show their results.
   for (const key of Object.keys(extras?.formulas ?? {})) { const [r, c] = key.split(',').map(Number); if (cells[r]?.[c] != null) { while (S.cells.length <= r) S.cells.push([]); S.cells[r][c] = cells[r][c]; } }
   S.sheet = extras ?? emptySheet();
   S.canUndo = true;
-  send({ type: 'edit', id: S.docId, page: S.page ?? 0, table, sheet: extras, label });
+  send({ type: 'edit', id: S.docId, page: S.page ?? 0, table, sheet: extras, label, ...(workbook !== undefined ? { workbook } : {}) });
   layout();
   updateVisible();
   draw();
@@ -1057,6 +1134,10 @@ function receive(m) {
       const changedDoc = m.id !== S.docId || (m.page ?? 0) !== (S.page ?? 0);
       S.page = m.page ?? 0;
       S.sheets = m.sheets ?? null;
+      S.book = m.book && typeof m.book === 'object' ? m.book : null;
+      S.workbook = m.workbook && typeof m.workbook === 'object' ? m.workbook : null;
+      S.path = m.path ?? null;
+      bindUserFunctions();
       S.connected = true;
       S.waiting = false;
       S.docId = m.id;
@@ -1078,10 +1159,16 @@ function receive(m) {
         S.circles = null;
         S.painter = null;
         S.view = { rows: 200, cols: 26 };
+        S.split = null;
+        S.trackMarks = null;
+        S.compareMarks = null;
         computeAutoWidths();
         if (el) { el.body.scrollTop = 0; el.body.scrollLeft = 0; }
       } else if (!Object.keys(S.autoWidths).length) computeAutoWidths();
+      if (S.workbook?.shared?.on && S.path) ext.startShare(); else ext.stopShare();
       renderAll();
+      ext.renderView2();
+      ext.renderCommentsPane();
       return;
     }
     case 'select': {
@@ -1191,7 +1278,7 @@ function reportError(error, context = '') {
 
 function clipFor(box, cut) {
   const block = copyBlock(S.cells, S.sheet, box);
-  // Hidden (filtered) rows are left out of a copy, as in Excel.
+  // Hidden (filtered) rows are left out of a copy, as spreadsheets do.
   if (S.vis) {
     const keep = [];
     for (let r = box.r0; r <= box.r1; r++) if (posOf(r) < S.vis.length && S.vis[posOf(r)] === r) keep.push(r - box.r0);
@@ -1233,7 +1320,7 @@ function pasteText(text, mode = 'all') {
   const s = sel();
   const target = s.r0 === s.r1 && s.c0 === s.c1 ? { r0: s.r0, c0: s.c0 } : s;
   if (target.r0 === 0 && mode !== 'formats' && block.rows > 1 && !internal) {
-    // Pasting a range with its header row onto the header row: the names go into row 1, as in Excel.
+    // Pasting a range with its header row onto the header row: the names go into row 1, as spreadsheets do.
   }
   const out = pasteBlock(state.cells, state.sheet, block, target, mode);
   apply(out, 'paste');
@@ -1295,7 +1382,7 @@ function clearCmd(what) {
 }
 
 /**
- * Excel number format codes (Format › Custom format, Ctrl+1): the common codes to pick from, a code of your own, and
+ * Spreadsheet number format codes (Format › Custom format, Ctrl+1): the common codes to pick from, a code of your own, and
  * a preview with the active cell's value and with a few sample numbers.
  */
 function customFormatDialog(initial = null) {
@@ -1423,7 +1510,7 @@ function autofit(cols) {
   apply({ cells: S.cells, sheet: { ...cloneSheet(S.sheet) ?? emptySheet(), widths } }, 'width');
 }
 
-// ───────────────────────── more of Excel: borders, conditional formats, table styles, data tools
+// ───────────────────────── more spreadsheet tools: borders, conditional formats, table styles, data tools
 
 /** The box a data tool works on: the selection, or the whole used range when only one cell is selected. */
 function toolBox() {
@@ -1674,7 +1761,7 @@ function replaceCmd(all) {
 function closeFind() { S.find.open = false; el.find.hidden = true; focusGrid(); }
 
 
-// ───────────────────────── more of Excel: merge, text layout, rows and columns, notes, links, validation,
+// ───────────────────────── more spreadsheet tools: merge, text layout, rows and columns, notes, links, validation,
 // sorting and filtering, analysis (subtotals, pivot table, goal seek), formula auditing, names, protection
 
 const lines = (a, b) => { const out = []; for (let i = a; i <= b; i++) out.push(i); return out; };
@@ -1964,7 +2051,7 @@ function subtotalDialog() {
     },
   });
 }
-function pivotDialog() {
+function pivotDialog({ chart = null } = {}) {
   if (S.editing) commitEdit();
   const used = usedSize(S.cells, S.sheet);
   const s = sel();
@@ -1975,7 +2062,7 @@ function pivotDialog() {
   const textCol = cols.find((c) => c !== numeric) ?? cols[0];
   const pick = (key, current, none = false) => `<select data-pv="${key}">${none ? `<option value="">${escapeHtml(t('sheet.pivot.none'))}</option>` : ''}${cols.map((c) => `<option value="${c}" ${c === current ? 'selected' : ''}>${escapeHtml(`${columnLetter(c)} — ${name(c)}`)}</option>`).join('')}</select>`;
   dialog({
-    title: t('sheet.cmd.pivotTable'), glyph: 'pivotTable', kind: 'pivot', wide: true,
+    title: t(chart ? 'sheet.cmd.pivotChart' : 'sheet.cmd.pivotTable'), glyph: chart ? 'pivotChart' : 'pivotTable', kind: 'pivot', wide: true,
     body: `<p class="sx-dialog-note">${escapeHtml(t('sheet.pivot.range', { range: rangeAddress(box) }))}</p><div class="sx-form">
       ${field(t('sheet.pivot.rows'), pick('rows', textCol))}${field(t('sheet.pivot.cols'), pick('cols', null, true))}${field(t('sheet.pivot.value'), pick('value', numeric))}
       ${field(t('sheet.pivot.agg'), `<select data-pv="agg">${options(PIVOT_AGGREGATES, 'sum', (x) => t(`sheet.agg.${x}`))}</select>`)}</div>
@@ -1983,7 +2070,7 @@ function pivotDialog() {
     ok: (dlg) => {
       const v = (k) => dlg.querySelector(`[data-pv="${k}"]`).value;
       const table = pivotTable(S.cells, box, { rows: Number(v('rows')), cols: v('cols') === '' ? null : Number(v('cols')), value: Number(v('value')), agg: v('agg'), total: t('sheet.pivot.total'), locale: lang() });
-      send({ type: 'add-sheet-table', id: S.docId, name: t('sheet.pivot.sheetName'), names: table.names, rows: table.rows });
+      send({ type: 'add-sheet-table', id: S.docId, name: t('sheet.pivot.sheetName'), names: table.names, rows: table.rows, ...(chart ? { chart } : {}) });
       toast(t('sheet.pivot.done', { rows: table.rows.length }), 'success');
       return true;
     },
@@ -2028,14 +2115,677 @@ function goToError(direction = 1) {
   const next = direction > 0 ? hits.find((h) => h.r > r || (h.r === r && h.c > c)) ?? hits[0] : hits[hits.length - 1];
   select(next.r, next.c);
 }
+// ── more spreadsheet tools: Paste special, value rules, outline, Flash Fill, Go To Special, orientation, F4
+
+/** F4 in a formula being typed: cycles the $ of the reference at the caret. */
+function cycleRefIn(input) {
+  if (!input || !String(input.value).startsWith('=')) return;
+  const out = cycleReference(input.value, input.selectionStart ?? input.value.length);
+  if (out.text === input.value) return;
+  editText(out.text, null);
+  input.setSelectionRange(out.caret, out.caret);
+}
+
+async function pasteSpecialDialog() {
+  if (S.editing) commitEdit();
+  let text = '';
+  try { text = await native.clipboardRead(); } catch { text = S.clip?.text ?? ''; }
+  const internal = S.clip && sameText(text, S.clip.text);
+  const block = internal ? S.clip.block : text ? textBlock(text, splitDelimited) : S.clip?.block;
+  if (!block) { toast(t('sheet.clipboardEmpty')); return; }
+  const radios = (name, list, first) => `<div class="sx-radio-grid">${list.map((x) => `<label class="sx-check"><input type="radio" name="${name}" value="${x}" ${x === first ? 'checked' : ''} /><span>${escapeHtml(t(`sheet.ps.${name}.${x}`))}</span></label>`).join('')}</div>`;
+  dialog({
+    title: t('sheet.cmd.pasteSpecial'), glyph: 'pasteSpecial', kind: 'pasteSpecial', wide: true,
+    body: `<div class="sx-form">${field(t('sheet.ps.paste'), radios('what', PASTE_WHAT, 'all'))}${field(t('sheet.ps.operation'), radios('op', PASTE_OPS, 'none'))}
+      <label class="sx-check"><input type="checkbox" data-ps="skipBlanks" /><span>${escapeHtml(t('sheet.ps.skipBlanks'))}</span></label>
+      <label class="sx-check"><input type="checkbox" data-ps="transpose" /><span>${escapeHtml(t('sheet.ps.transpose'))}</span></label></div>`,
+    ok: (dlg) => {
+      const s = sel();
+      if (boxLocked(S.sheet, s)) { toast(t('sheet.protected'), 'error'); return false; }
+      const opts = {
+        what: dlg.querySelector('input[name="what"]:checked')?.value ?? 'all',
+        op: dlg.querySelector('input[name="op"]:checked')?.value ?? 'none',
+        skipBlanks: dlg.querySelector('[data-ps="skipBlanks"]').checked,
+        transpose: dlg.querySelector('[data-ps="transpose"]').checked,
+      };
+      const out = pasteSpecial(S.cells, S.sheet, block, single(s) ? { r0: s.r0, c0: s.c0 } : s, opts);
+      apply(out, 'paste');
+      if (S.clip) S.clip.marquee = null;
+      selectBox(out.box, { r: out.box.r0, c: out.box.c0 });
+      toast(t('sheet.pasted', { rows: out.box.r1 - out.box.r0 + 1, cols: out.box.c1 - out.box.c0 + 1 }));
+      return true;
+    },
+  });
+}
+
+/** Home › Conditional formatting › Highlight cells rules / New rule: a value or formula rule over the selection. */
+function condRuleDialog(op = 'gt') {
+  if (S.editing) commitEdit();
+  const box = toolBox();
+  const first = addressOf(Math.max(1, box.r0), box.c0);
+  dialog({
+    title: t('sheet.cmd.condRule'), glyph: 'condFormula', kind: 'condRule',
+    body: `<p class="sx-dialog-note">${escapeHtml(t('sheet.cf.range', { range: rangeAddress({ ...box, r0: Math.max(1, box.r0) }) }))}</p><div class="sx-form">
+      ${field(t('sheet.cf.op'), `<select data-cf="op">${options(RULE_OPS, op, (x) => t(`sheet.cf.o.${x}`))}</select>`)}
+      ${field(t('sheet.cf.a'), `<input type="text" data-cf="a" value="${op === 'formula' ? `=${escapeHtml(first)}&gt;0` : ''}" spellcheck="false" data-dialog-input />`)}
+      ${field(t('sheet.cf.b'), `<input type="text" data-cf="b" value="" spellcheck="false" />`)}
+      ${field(t('sheet.cf.style'), `<select data-cf="style">${options(RULE_STYLES, 'bad', (x) => t(`sheet.cf.s.${x}`))}</select>`)}</div>
+      <p class="sx-dialog-note">${escapeHtml(t('sheet.cf.formulaHint', { cell: first }))}</p>`,
+    ok: (dlg) => {
+      const get = (k) => dlg.querySelector(`[data-cf="${k}"]`).value;
+      const rule = { op: get('op'), a: get('a').trim(), b: get('b').trim(), style: get('style') };
+      if (!['blank', 'notBlank'].includes(rule.op) && rule.a === '') { toast(t('sheet.cf.needValue'), 'error'); return false; }
+      if (['between', 'notBetween'].includes(rule.op) && rule.b === '') { toast(t('sheet.cf.needValue'), 'error'); return false; }
+      apply({ cells: S.cells, sheet: condBox(S.sheet, box, 'rule', { extra: rule }) }, 'format');
+      toast(t('sheet.condApplied', { range: rangeAddress({ ...box, r0: Math.max(1, box.r0) }) }), 'success');
+      return true;
+    },
+  });
+}
+
+function groupCmd(axis, group) {
+  if (S.editing) commitEdit();
+  const s = sel();
+  const [a, b] = axis === 'row' ? [Math.max(1, s.r0), Math.max(1, s.r1)] : [s.c0, s.c1];
+  const next = group ? groupLines(S.sheet, axis, a, b) : ungroupLines(S.sheet, axis, a, b);
+  if (!next) { toast(t(group ? 'sheet.outline.tooDeep' : 'sheet.outline.none'), 'error'); return; }
+  changeSheet(next, 'outline');
+}
+function detailCmd(collapse) {
+  if (S.editing) commitEdit();
+  const out = toggleDetail(S.sheet, 'row', S.active.r, collapse) ?? toggleDetail(S.sheet, 'col', S.active.c, collapse);
+  if (!out) { toast(t('sheet.outline.none'), 'error'); return; }
+  changeSheet(out.sheet, 'outline');
+}
+/** A click on an outline [−] / [+] in the row or column headers. */
+function outlineClick(event) {
+  const b = event.target.closest('[data-outline]');
+  if (!b) return false;
+  event.preventDefault();
+  event.stopPropagation();
+  if (S.editing) commitEdit();
+  const [axis, a, z] = b.dataset.outline.split(':');
+  const g = outlineGroups(S.sheet, axis).find((x) => x.a === Number(a) && x.b === Number(z));
+  const out = g && toggleDetail(S.sheet, axis, 0, !g.collapsed, { a: g.a, b: g.b });
+  if (out) changeSheet(out.sheet, 'outline');
+  return true;
+}
+
+function flashFillCmd() {
+  if (S.editing) commitEdit();
+  // The block of rows around the active cell (up to the first empty row each way).
+  const filled = (r) => (S.cells[r] ?? []).some((v) => v != null && v !== '');
+  let r0 = Math.max(1, S.active.r);
+  let r1 = r0;
+  while (r0 > 1 && filled(r0 - 1)) r0--;
+  while (r1 + 1 < S.cells.length && filled(r1 + 1)) r1++;
+  const out = flashFill(S.cells, S.active.c, r0, r1);
+  if (!out) { toast(t('sheet.flash.none'), 'error'); return; }
+  apply({ cells: out.cells, sheet: S.sheet }, 'flashFill');
+  selectBox(out.box, { r: out.box.r0, c: out.box.c0 });
+  toast(t('sheet.flash.done', { count: out.filled }), 'success');
+}
+
+function goToSpecialDialog() {
+  if (S.editing) commitEdit();
+  dialog({
+    title: t('sheet.cmd.goToSpecial'), glyph: 'goToSpecial', kind: 'goToSpecial',
+    body: `<div class="sx-radio-grid">${SPECIAL_KINDS.map((k, i) => `<label class="sx-check"><input type="radio" name="special" value="${k}" ${i === 0 ? 'checked' : ''} /><span>${escapeHtml(t(`sheet.special.${k}`))}</span></label>`).join('')}</div>`,
+    ok: (dlg) => {
+      const kind = dlg.querySelector('input[name="special"]:checked')?.value ?? 'blanks';
+      const box = toolBox();
+      const hits = specialCells(S.cells, S.sheet, box, kind);
+      if (!hits.length) { toast(t('sheet.special.none'), 'error'); return false; }
+      const bb = { r0: Math.min(...hits.map((h) => h.r)), r1: Math.max(...hits.map((h) => h.r)), c0: Math.min(...hits.map((h) => h.c)), c1: Math.max(...hits.map((h) => h.c)) };
+      // One block of cells is selected whole; scattered cells: the first is selected and F5 / the dialog finds the next.
+      if ((bb.r1 - bb.r0 + 1) * (bb.c1 - bb.c0 + 1) === hits.length) selectBox(bb, { r: bb.r0, c: bb.c0 });
+      else { const { r, c } = S.active; const next = hits.find((h) => h.r > r || (h.r === r && h.c > c)) ?? hits[0]; select(next.r, next.c); }
+      toast(t('sheet.special.found', { count: hits.length }));
+      return true;
+    },
+  });
+}
+
+function orientCmd(rot) {
+  if (!S.docId) return;
+  apply({ cells: S.cells, sheet: orientBox(S.sheet, sel(), rot) }, 'format');
+}
+
+/** Formulas › Calculation options: automatic, or manual (F9 calculates). */
+function calcModeCmd(manual) {
+  if (!S.docId) return;
+  if (S.editing) commitEdit();
+  const s = cloneSheet(S.sheet) ?? emptySheet();
+  if (manual) s.calc = { manual: true }; else delete s.calc;
+  // Back to automatic: everything is worked out again at once.
+  apply({ cells: manual ? S.cells : recalcCells(S.cells, s, true), sheet: s }, 'calcMode');
+  toast(t(manual ? 'sheet.calc.manualOn' : 'sheet.calc.autoOn'));
+}
+
 function calculateNow() {
   if (!S.docId) return;
   if (S.editing) commitEdit();
-  apply({ cells: recalcCells(S.cells, S.sheet), sheet: S.sheet }, 'calc', { quiet: true });
+  apply({ cells: recalcCells(S.cells, S.sheet, true), sheet: S.sheet }, 'calc', { quiet: true });
   toast(t('sheet.calculated'));
 }
+// ── What-If Analysis, Consolidate, Advanced filter, sparklines, pictures and shapes, print area, Evaluate Formula,
+//    Watch Window, spelling
+
+const refBox = (text) => parseRange(String(text ?? '').trim().replace(/\$/g, ''));
+/** Rows "1:3" or columns "A:B" (print titles); null when empty, false when unreadable. */
+function lineSpan(text, axis) {
+  const v = String(text ?? '').trim().replace(/\$/g, '').toUpperCase();
+  if (!v) return null;
+  const m = axis === 'rows' ? /^(\d+)(?::(\d+))?$/.exec(v) : /^([A-Z]{1,3})(?::([A-Z]{1,3}))?$/.exec(v);
+  if (!m) return false;
+  const n = (x) => (axis === 'rows' ? Number(x) - 1 : refBox(`${x}1`)?.c0 ?? -1);
+  const a = n(m[1]);
+  const b = n(m[2] ?? m[1]);
+  return a >= 0 && b >= a ? [a, b] : false;
+}
+const evalCtx = (at = S.active) => ({ get: (r, c) => S.cells[r]?.[c] ?? null, bounds: () => usedSize(S.cells, S.sheet), at, formulaAt: (r, c) => formulaOf(r, c) });
+const evalText = (formula, at) => { try { return withNames(S.sheet?.names, () => evaluate(formula, evalCtx(at))); } catch (error) { return { error: error?.error ?? '#VALUE!' }; } };
+/** A range text's values ("B2:D9", "Sheet2!A1:C4"), or null. */
+function rangeValues(text) {
+  const v = withNames(S.sheet?.names, () => { try { return evaluate(`=${String(text).trim()}`, { ...evalCtx(), array: true }); } catch { return null; } });
+  if (v && v.range) return v.values;
+  if (v == null || (typeof v === 'object' && v.error)) return null;
+  return [[v]];
+}
+/** Writes rows of values from (r, c) as typed values (formulas there are dropped) and calculates. */
+function writeBlock(rows, at, label) {
+  const cells = S.cells.map((row) => [...(row ?? [])]);
+  const s = cloneSheet(S.sheet) ?? emptySheet();
+  rows.forEach((row, i) => row.forEach((v, j) => {
+    const r = at.r + i;
+    const c = at.c + j;
+    while (cells.length <= r) cells.push([]);
+    cells[r][c] = v ?? null;
+    delete s.formulas[cellKey(r, c)];
+  }));
+  apply({ cells: recalcCells(cells, s), sheet: s }, label);
+  const box = { r0: at.r, c0: at.c, r1: at.r + Math.max(1, rows.length) - 1, c1: at.c + Math.max(1, ...rows.map((x) => x.length)) - 1 };
+  selectBox(box, { r: box.r0, c: box.c0 });
+  return box;
+}
+
+/** Data › What-If Analysis › Data Table: the selection is the table; the row / column input cells are asked. */
+function dataTableDialog() {
+  if (S.editing) commitEdit();
+  const box = sel();
+  if (single(box)) { toast(t('sheet.wi.needBox'), 'error'); return; }
+  dialog({
+    title: t('sheet.cmd.dataTable'), glyph: 'dataTable', kind: 'dataTable',
+    body: `<p class="sx-dialog-note">${escapeHtml(t('sheet.wi.tableRange', { range: rangeAddress(box) }))}</p><div class="sx-form">
+      ${field(t('sheet.wi.rowInput'), '<input type="text" data-wi="row" spellcheck="false" data-dialog-input />')}
+      ${field(t('sheet.wi.colInput'), '<input type="text" data-wi="col" spellcheck="false" />')}</div>
+      <p class="sx-hint">${icon('info')}<span>${escapeHtml(t('sheet.wi.tableHint'))}</span></p>`,
+    ok: (dlg) => {
+      const read = (k) => { const v = dlg.querySelector(`[data-wi="${k}"]`).value.trim(); if (!v) return null; const b = refBox(v); return b ? { r: b.r0, c: b.c0 } : false; };
+      const rowInput = read('row');
+      const colInput = read('col');
+      if (rowInput === false || colInput === false) { toast(t('sheet.wi.badRef'), 'error'); return false; }
+      const out = dataTable(S.cells, S.sheet, box, { rowInput, colInput });
+      if (out.error) { toast(t(`sheet.wi.${out.error}`), 'error'); return false; }
+      apply(out, 'dataTable');
+      toast(t('sheet.wi.tableDone', { count: out.filled }), 'success');
+      return true;
+    },
+  });
+}
+
+/** Data › What-If Analysis › Scenario Manager: add, show, delete, and a summary on a new sheet. */
+function scenarioDialog() {
+  if (S.editing) commitEdit();
+  const list = S.sheet?.scenarios ?? [];
+  const s = sel();
+  const act = (id, glyph) => `<button type="button" class="button" data-sc-act="${id}">${icon(glyph)}<span>${escapeHtml(t(`sheet.scen.${id}`))}</span></button>`;
+  dialog({
+    title: t('sheet.cmd.scenarioManager'), glyph: 'scenarioManager', kind: 'scenarios', wide: true, okLabel: t('common.close'),
+    body: `<div class="sx-sheet-list sx-scen-list" role="radiogroup">${list.length ? list.map((x, i) => `<label><input type="radio" name="scen" value="${escapeHtml(x.name)}" ${i === 0 ? 'checked' : ''} /><span>${icon('scenarioManager')}<b>${escapeHtml(x.name)}</b><span class="muted">${escapeHtml(rangeAddress(x.box))}</span></span></label>`).join('') : `<p class="sx-dialog-note">${escapeHtml(t('sheet.scen.none'))}</p>`}</div>
+      <div class="sx-dialog-row">${act('show', 'eye')}${act('delete', 'trash')}</div>
+      <div class="sx-form">${field(t('sheet.scen.name'), `<input type="text" data-sc="name" value="${escapeHtml(t('sheet.scen.default', { n: list.length + 1 }))}" data-dialog-input />`)}
+      ${field(t('sheet.scen.changing'), `<input type="text" data-sc="cells" value="${escapeHtml(rangeAddress(s))}" spellcheck="false" />`)}</div>
+      <div class="sx-dialog-row">${act('add', 'plus')}</div>
+      <div class="sx-form">${field(t('sheet.scen.results'), '<input type="text" data-sc="results" value="" spellcheck="false" />')}</div>
+      <div class="sx-dialog-row">${act('summary', 'scenarioSummary')}</div>
+      <p class="sx-hint">${icon('info')}<span>${escapeHtml(t('sheet.scen.hint'))}</span></p>`,
+    ok: () => true,
+  });
+  for (const b of el.modal.querySelectorAll('[data-sc-act]')) b.addEventListener('click', () => scenarioAction(b.dataset.scAct));
+}
+function scenarioAction(act) {
+  const dlg = el.modal;
+  const chosen = dlg.querySelector('input[name="scen"]:checked')?.value ?? null;
+  const val = (k) => dlg.querySelector(`[data-sc="${k}"]`)?.value ?? '';
+  if (act === 'add') {
+    const box = refBox(val('cells'));
+    if (!box) { toast(t('sheet.wi.badRef'), 'error'); return; }
+    const values = [];
+    for (let r = box.r0; r <= box.r1; r++) { const row = []; for (let c = box.c0; c <= box.c1; c++) row.push(S.cells[r]?.[c] ?? null); values.push(row); }
+    const next = saveScenario(S.sheet, { name: val('name'), box, values });
+    if (!next) { toast(t('sheet.scen.needName'), 'error'); return; }
+    changeSheet(next, 'scenario');
+    toast(t('sheet.scen.added', { name: val('name').trim() }), 'success');
+    scenarioDialog();
+    return;
+  }
+  if (!chosen && act !== 'summary') { toast(t('sheet.scen.none'), 'error'); return; }
+  if (act === 'show') {
+    const out = showScenario(S.cells, S.sheet, chosen);
+    if (out) { apply(out, 'scenario'); toast(t('sheet.scen.shown', { name: chosen }), 'success'); }
+    return;
+  }
+  if (act === 'delete') { changeSheet(deleteScenario(S.sheet, chosen), 'scenario'); scenarioDialog(); return; }
+  if (act === 'summary') {
+    if (!(S.sheet?.scenarios ?? []).length) { toast(t('sheet.scen.none'), 'error'); return; }
+    const results = [];
+    for (const part of val('results').split(/[,;\s]+/).filter(Boolean)) {
+      const b = refBox(part);
+      if (!b) { toast(t('sheet.wi.badRef'), 'error'); return; }
+      for (let r = b.r0; r <= b.r1; r++) for (let c = b.c0; c <= b.c1; c++) results.push({ r, c });
+    }
+    const rows = scenarioSummary(S.cells, S.sheet, results, { cell: t('sheet.scen.cell'), current: t('sheet.scen.current'), changing: t('sheet.scen.changing'), result: t('sheet.scen.results') });
+    send({ type: 'add-sheet-table', id: S.docId, name: t('sheet.scen.sheetName'), names: rows[0].map((x) => String(x ?? '')), rows: rows.slice(1) });
+    closeDialog(true);
+    toast(t('sheet.scen.summaryDone'), 'success');
+  }
+}
+
+/** Data › Consolidate: several ranges (this sheet or others) put together by position or by their labels. */
+function consolidateDialog() {
+  if (S.editing) commitEdit();
+  const s = sel();
+  dialog({
+    title: t('sheet.cmd.consolidate'), glyph: 'consolidate', kind: 'consolidate', wide: true,
+    body: `<div class="sx-form">${field(t('sheet.cons.fn'), `<select data-cs="fn">${options(CONSOLIDATE_FUNCTIONS, 'sum', (x) => t(`sheet.cons.f.${x}`))}</select>`)}
+      ${field(t('sheet.cons.refs'), `<textarea data-cs="refs" rows="4" spellcheck="false" data-dialog-input>${escapeHtml(single(s) ? '' : rangeAddress(s))}</textarea>`)}</div>
+      <label class="sx-check"><input type="checkbox" data-cs="top" /><span>${escapeHtml(t('sheet.cons.top'))}</span></label>
+      <label class="sx-check"><input type="checkbox" data-cs="left" /><span>${escapeHtml(t('sheet.cons.left'))}</span></label>
+      <p class="sx-hint">${icon('info')}<span>${escapeHtml(t('sheet.cons.hint'))}</span></p>`,
+    ok: (dlg) => {
+      const refs = dlg.querySelector('[data-cs="refs"]').value.split(/[\n;]+/).map((x) => x.trim()).filter(Boolean);
+      if (!refs.length) { toast(t('sheet.cons.needRefs'), 'error'); return false; }
+      const blocks = [];
+      for (const ref of refs) { const v = rangeValues(ref); if (!v) { toast(t('sheet.cons.badRef', { ref }), 'error'); return false; } blocks.push(v); }
+      const out = consolidate(blocks, dlg.querySelector('[data-cs="fn"]').value, { topRow: dlg.querySelector('[data-cs="top"]').checked, leftCol: dlg.querySelector('[data-cs="left"]').checked });
+      const box = writeBlock(out, S.active, 'consolidate');
+      toast(t('sheet.cons.done', { range: rangeAddress(box) }), 'success');
+      return true;
+    },
+  });
+}
+
+/** Data › Advanced: a criteria range filters a list in place (rows hidden) or copies the rows that pass. */
+function advancedFilterDialog() {
+  if (S.editing) commitEdit();
+  const list = toolBox();
+  dialog({
+    title: t('sheet.cmd.advancedFilter'), glyph: 'advancedFilter', kind: 'advancedFilter', wide: true,
+    body: `<div class="sx-radio-grid"><label class="sx-check"><input type="radio" name="af" value="inPlace" checked /><span>${escapeHtml(t('sheet.af.inPlace'))}</span></label><label class="sx-check"><input type="radio" name="af" value="copy" /><span>${escapeHtml(t('sheet.af.copy'))}</span></label></div>
+      <div class="sx-form">${field(t('sheet.af.list'), `<input type="text" data-af="list" value="${escapeHtml(rangeAddress(list))}" spellcheck="false" />`)}
+      ${field(t('sheet.af.criteria'), '<input type="text" data-af="criteria" value="" spellcheck="false" data-dialog-input />')}
+      ${field(t('sheet.af.to'), '<input type="text" data-af="to" value="" spellcheck="false" />')}</div>
+      <label class="sx-check"><input type="checkbox" data-af="unique" /><span>${escapeHtml(t('sheet.af.unique'))}</span></label>
+      <p class="sx-hint">${icon('info')}<span>${escapeHtml(t('sheet.af.hint'))}</span></p>`,
+    ok: (dlg) => {
+      const get = (k) => dlg.querySelector(`[data-af="${k}"]`).value;
+      const box = refBox(get('list'));
+      const crit = refBox(get('criteria'));
+      if (!box || !crit) { toast(t('sheet.wi.badRef'), 'error'); return false; }
+      const rows = advancedFilter(S.cells, box, crit, { unique: dlg.querySelector('[data-af="unique"]').checked });
+      if (dlg.querySelector('input[name="af"]:checked')?.value === 'copy') {
+        const to = refBox(get('to'));
+        if (!to) { toast(t('sheet.af.needTo'), 'error'); return false; }
+        const out = copyFiltered(S.cells, S.sheet, box, rows, { r: to.r0, c: to.c0 });
+        apply(out, 'advancedFilter');
+        selectBox(out.box);
+      } else {
+        const s = cloneSheet(S.sheet) ?? emptySheet();
+        const hidden = { ...(s.hiddenRows ?? {}) };
+        const pass = new Set(rows);
+        for (let r = box.r0 + 1; r <= box.r1; r++) { if (pass.has(r)) delete hidden[r]; else hidden[r] = true; }
+        if (Object.keys(hidden).length) s.hiddenRows = hidden; else delete s.hiddenRows;
+        changeSheet(s, 'advancedFilter');
+      }
+      toast(t('sheet.af.done', { shown: rows.length, total: Math.max(0, box.r1 - box.r0) }), 'success');
+      return true;
+    },
+  });
+}
+/** Data › Clear (advanced filter): every hidden row shown again. */
+function showAllRows() {
+  if (!S.sheet?.hiddenRows) { toast(t('sheet.af.nothing')); return; }
+  const s = cloneSheet(S.sheet);
+  delete s.hiddenRows;
+  changeSheet(s, 'advancedFilter');
+}
+
+const SPARK_IDS = { line: 'sparkLine', column: 'sparkColumn', winloss: 'sparkWinLoss' };
+/** Insert › Sparklines: line, column or win/loss pictures of a data range in the cells of a location range. */
+function sparkDialog(type) {
+  if (S.editing) commitEdit();
+  const s = sel();
+  const loc = single(s) ? s : { r0: s.r0, r1: s.r1, c0: s.c1 + 1, c1: s.c1 + 1 };
+  dialog({
+    title: t(`sheet.cmd.${SPARK_IDS[type]}`), glyph: SPARK_IDS[type], kind: 'sparkline',
+    body: `<div class="sx-form">${field(t('sheet.spark.data'), `<input type="text" data-sp="data" value="${escapeHtml(single(s) ? '' : rangeAddress(s))}" spellcheck="false" data-dialog-input />`)}
+      ${field(t('sheet.spark.location'), `<input type="text" data-sp="loc" value="${escapeHtml(rangeAddress(loc))}" spellcheck="false" />`)}</div>`,
+    ok: (dlg) => {
+      const at = refBox(dlg.querySelector('[data-sp="loc"]').value);
+      const src = dlg.querySelector('[data-sp="data"]').value.trim().replace(/\$/g, '');
+      const next = at && src ? addSparklines(S.sheet, at, src, type) : null;
+      if (!next) { toast(t('sheet.wi.badRef'), 'error'); return false; }
+      changeSheet(next, 'sparkline');
+      return true;
+    },
+  });
+}
+/** A cell's sparkline drawn over its source's current values. */
+function sparkHtml(spark, w, h) {
+  const b = refBox(spark.src);
+  if (!b) return '';
+  const values = [];
+  for (let r = b.r0; r <= b.r1; r++) for (let c = b.c0; c <= b.c1; c++) values.push(S.cells[r]?.[c] ?? null);
+  return sparkSvg(values, spark.type, Math.max(10, w - 6), Math.max(6, h - 6), spark.color ?? '#4472c4');
+}
+
+// Pictures, shapes and text boxes float over the cells, anchored to a cell (they move with its rows and columns).
+const objectAt = (id) => (S.sheet?.objects ?? []).find((o) => o.id === id) ?? null;
+function addObjectAt(spec) {
+  if (!S.docId) return null;
+  if (S.editing) commitEdit();
+  const out = addObject(S.sheet, { r: S.active.r, c: S.active.c, ...spec });
+  if (!out) return null;
+  S.objSel = out.id;
+  changeSheet(out.sheet, 'object');
+  return out.id;
+}
+function insertPicture() {
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.accept = 'image/png,image/jpeg,image/gif,image/webp,image/svg+xml,image/bmp';
+  input.addEventListener('change', () => {
+    const file = input.files?.[0];
+    if (!file) return;
+    const rd = new FileReader();
+    rd.onload = () => placePicture(String(rd.result), file.name);
+    rd.onerror = () => toast(t('sheet.obj.badImage'), 'error');
+    rd.readAsDataURL(file);
+  });
+  input.click();
+}
+/** A picture (data URL) put at the active cell, at most 400 px on its long side. */
+function placePicture(src, alt = '') {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => { const k = Math.min(1, 400 / Math.max(img.naturalWidth, img.naturalHeight, 1)); resolve(addObjectAt({ kind: 'image', src, alt, w: Math.max(8, Math.round(img.naturalWidth * k)), h: Math.max(8, Math.round(img.naturalHeight * k)) })); };
+    img.onerror = () => { toast(t('sheet.obj.badImage'), 'error'); resolve(null); };
+    img.src = src;
+  });
+}
+function objectCmd(kind) {
+  const o = objectAt(S.objSel);
+  if (!o) return;
+  if (kind === 'delete') { S.objSel = null; changeSheet(removeObject(S.sheet, o.id), 'object'); return; }
+  if (kind === 'front' || kind === 'back') { changeSheet(orderObject(S.sheet, o.id, kind === 'front'), 'object'); return; }
+  if (kind === 'text') {
+    dialog({
+      title: t('sheet.cmd.objectText'), glyph: 'objectText', kind: 'objectText',
+      body: `<div class="sx-form">${field(t('sheet.obj.text'), `<textarea data-ob="text" rows="4" data-dialog-input>${escapeHtml(o.text ?? '')}</textarea>`)}
+        ${o.kind === 'image' ? field(t('sheet.obj.alt'), `<input type="text" data-ob="alt" value="${escapeHtml(o.alt ?? '')}" />`) : field(t('sheet.obj.fill'), `<input type="color" data-ob="fill" value="${escapeHtml(o.fill ?? (o.kind === 'text' ? '#ffffff' : '#dae3f3'))}" />`)}</div>`,
+      ok: (dlg) => {
+        const v = (k) => dlg.querySelector(`[data-ob="${k}"]`)?.value;
+        const patch = { text: v('text') || undefined };
+        if (o.kind === 'image') patch.alt = v('alt') || undefined; else patch.fill = v('fill');
+        changeSheet(updateObject(S.sheet, o.id, patch), 'object');
+        return true;
+      },
+    });
+  }
+}
+function drawObjects() {
+  if (!el?.objects) return;
+  const list = S.sheet?.objects ?? [];
+  if (S.objSel && !list.some((o) => o.id === S.objSel)) S.objSel = null;
+  el.objects.innerHTML = list.map((o) => {
+    const at = rectOf({ r0: o.r, r1: o.r, c0: o.c, c1: o.c });
+    const z = S.zoom;
+    const on = o.id === S.objSel;
+    const style = `left:${at.x + o.dx * z}px;top:${at.y + o.dy * z}px;width:${o.w * z}px;height:${o.h * z}px`;
+    const own = ext.objectBody(o, o.w * z, o.h * z);
+    const body = own ?? (o.kind === 'image' ? `<img src="${escapeHtml(o.src ?? '')}" alt="${escapeHtml(o.alt ?? '')}" draggable="false" />` : shapeSvg(o));
+    const text = o.text && own == null ? `<div class="sx-obj-text" style="font-size:${Math.round(12 * z)}px">${escapeHtml(o.text)}</div>` : '';
+    return `<div class="sx-obj ${o.kind} ${on ? 'on' : ''} ${S.designMode ? 'design' : ''}" data-obj="${escapeHtml(o.id)}" style="${style}" title="${escapeHtml(o.alt || o.text || t(`sheet.obj.kind.${o.kind}`))}">${body}${text}${on ? `<i class="sx-obj-handle" data-obj-resize title="${escapeHtml(t('sheet.obj.resize'))}"></i>` : ''}</div>`;
+  }).join('') + ext.slicersHtml();
+}
+/** Pointer on a picture or shape: select it; drag to move, drag its corner to size it; double-click for its text. */
+function objectPointer(event) {
+  if (ext.slicerDrag(event)) return;
+  const node = event.target.closest('[data-obj]');
+  if (!node || event.button !== 0) return;
+  { const o = objectAt(node.dataset.obj); if (o && ext.controlPointer(event, o)) { event.stopPropagation(); return; } }
+  event.preventDefault();
+  event.stopPropagation();
+  if (S.editing) commitEdit();
+  closePop();
+  const o = objectAt(node.dataset.obj);
+  if (!o) return;
+  if (S.objSel !== o.id) { S.objSel = o.id; drawObjects(); updateToolbarState(); }
+  const resize = Boolean(event.target.closest('[data-obj-resize]'));
+  const live = el.objects.querySelector(`[data-obj="${CSS.escape(o.id)}"]`);
+  const x0 = event.clientX;
+  const y0 = event.clientY;
+  const start = { left: parseFloat(live.style.left), top: parseFloat(live.style.top), w: parseFloat(live.style.width), h: parseFloat(live.style.height) };
+  let moved = false;
+  const onMove = (e) => {
+    const dx = e.clientX - x0;
+    const dy = e.clientY - y0;
+    if (!moved && Math.abs(dx) + Math.abs(dy) < 3) return;
+    moved = true;
+    if (resize) { live.style.width = `${Math.max(8, start.w + dx)}px`; live.style.height = `${Math.max(8, start.h + dy)}px`; }
+    else { live.style.left = `${Math.max(0, start.left + dx)}px`; live.style.top = `${Math.max(0, start.top + dy)}px`; }
+  };
+  const onUp = () => {
+    window.removeEventListener('pointermove', onMove);
+    window.removeEventListener('pointerup', onUp);
+    if (!moved) return;
+    const z = S.zoom;
+    if (resize) { changeSheet(updateObject(S.sheet, o.id, { w: Math.round(parseFloat(live.style.width) / z), h: Math.round(parseFloat(live.style.height) / z) }), 'object'); return; }
+    changeSheet(updateObject(S.sheet, o.id, anchorAt(parseFloat(live.style.left), parseFloat(live.style.top))), 'object');
+  };
+  window.addEventListener('pointermove', onMove);
+  window.addEventListener('pointerup', onUp);
+}
+/** The cell under a point of the sheet (content pixels) and the offset from its corner, unzoomed. */
+function anchorAt(x, y) {
+  const c = colAt(x);
+  const r = rowAt(posAtY(y));
+  const at = rectOf({ r0: r, r1: r, c0: c, c1: c });
+  return { r, c, dx: Math.max(0, Math.round((x - at.x) / S.zoom)), dy: Math.max(0, Math.round((y - at.y) / S.zoom)) };
+}
+
+/** Page Layout › Print Area / Print Titles. */
+function printAreaCmd(set) {
+  if (!S.docId) return;
+  const s = cloneSheet(S.sheet) ?? emptySheet();
+  if (set) { const b = sel(); if (single(b)) { toast(t('sheet.print.needBox'), 'error'); return; } s.printArea = { r0: b.r0, c0: b.c0, r1: b.r1, c1: b.c1 }; } else delete s.printArea;
+  changeSheet(s, 'printArea');
+  toast(set ? t('sheet.print.areaSet', { range: rangeAddress(s.printArea) }) : t('sheet.print.areaCleared'));
+}
+function printTitlesDialog() {
+  if (S.editing) commitEdit();
+  const pt = S.sheet?.printTitles ?? {};
+  const rowsText = pt.rows ? `${pt.rows[0] + 1}:${pt.rows[1] + 1}` : '';
+  const colsText = pt.cols ? `${columnLetter(pt.cols[0])}:${columnLetter(pt.cols[1])}` : '';
+  dialog({
+    title: t('sheet.cmd.printTitles'), glyph: 'printTitles', kind: 'printTitles',
+    body: `<div class="sx-form">${field(t('sheet.print.rows'), `<input type="text" data-pt="rows" value="${escapeHtml(rowsText)}" placeholder="1:1" spellcheck="false" data-dialog-input />`)}
+      ${field(t('sheet.print.cols'), `<input type="text" data-pt="cols" value="${escapeHtml(colsText)}" placeholder="A:A" spellcheck="false" />`)}</div>
+      <p class="sx-hint">${icon('info')}<span>${escapeHtml(t('sheet.print.titlesHint'))}</span></p>`,
+    ok: (dlg) => {
+      const rows = lineSpan(dlg.querySelector('[data-pt="rows"]').value, 'rows');
+      const cols = lineSpan(dlg.querySelector('[data-pt="cols"]').value, 'cols');
+      if (rows === false || cols === false) { toast(t('sheet.wi.badRef'), 'error'); return false; }
+      const s = cloneSheet(S.sheet) ?? emptySheet();
+      if (rows || cols) s.printTitles = { rows: rows ?? null, cols: cols ?? null }; else delete s.printTitles;
+      changeSheet(s, 'printTitles');
+      return true;
+    },
+  });
+}
+
+/** A value as it is written in a formula (Evaluate Formula's steps). */
+function literalOf(v) {
+  if (v && v.range) {
+    const rows = v.values.slice(0, 20).map((row) => row.slice(0, 20).map((x) => literalOf(x)).join(','));
+    return `{${rows.join(';')}}`;
+  }
+  if (v == null || v === '') return '""';
+  if (typeof v === 'object' && v.error) return v.error;
+  if (typeof v === 'boolean') return v ? 'TRUE' : 'FALSE';
+  if (typeof v === 'number') return String(Math.round(v * 1e12) / 1e12);
+  if (typeof v === 'string' && ERROR_RE.test(v)) return v;
+  return `"${String(v).replace(/"/g, '""')}"`;
+}
+/**
+ * Formulas › Evaluate Formula: the formula worked out one step at a time — each reference
+ * replaced by its value, then the innermost function calls one by one, then the result.
+ */
+function evaluationSteps(formula, at) {
+  let toks;
+  try { toks = tokenize(formula); } catch { return [formula]; }
+  const text = () => toks.map((x) => x.s).join('');
+  const steps = [text()];
+  const bound = toks.some((x) => x.t === 'func' && ['LET', 'LAMBDA'].includes(String(x.v).toUpperCase()));
+  for (let i = 0; i < toks.length; i++) if (toks[i].t === 'ref') { toks[i] = { t: 'lit', s: literalOf(evalText(`=${toks[i].s}`, at)) }; steps.push(text()); }
+  for (let guard = 0; !bound && guard < 100; guard++) {
+    let found = -1;
+    let end = -1;
+    for (let i = 0; i < toks.length && found < 0; i++) {
+      if (toks[i].t !== 'func') continue;
+      let depth = 0;
+      let inner = false;
+      let j = i + 1;
+      for (; j < toks.length; j++) {
+        if (toks[j].t === '(') { depth++; if (depth > 1) inner = true; } else if (toks[j].t === ')') { depth--; if (depth === 0) break; }
+      }
+      if (!inner && j < toks.length) { found = i; end = j; }
+    }
+    if (found < 0) break;
+    const sub = toks.slice(found, end + 1).map((x) => x.s).join('');
+    toks.splice(found, end - found + 1, { t: 'lit', s: literalOf(evalText(`=${sub}`, at)) });
+    steps.push(text());
+  }
+  const result = `=${literalOf(evalText(formula, at))}`;
+  if (steps[steps.length - 1] !== result) steps.push(result);
+  return steps;
+}
+function evaluateFormulaDialog() {
+  if (S.editing) commitEdit();
+  const { r, c } = S.active;
+  const formula = formulaOf(r, c);
+  if (!formula) { toast(t('sheet.ev.none'), 'error'); return; }
+  const steps = evaluationSteps(formula, { r, c });
+  let shown = 1;
+  const list = () => steps.slice(0, shown).map((x, i) => `<li class="${i === shown - 1 ? 'on' : ''}" data-ev-step="${i}"><code>${escapeHtml(x)}</code></li>`).join('');
+  dialog({
+    title: t('sheet.cmd.evaluateFormula'), glyph: 'evaluateFormula', kind: 'evaluate', wide: true, okLabel: t('common.close'),
+    body: `<p class="sx-dialog-note">${escapeHtml(t('sheet.ev.cell', { cell: addressOf(r, c) }))}</p><ol class="sx-ev-steps">${list()}</ol>
+      <div class="sx-dialog-row"><button type="button" class="button" data-ev="next">${icon('evaluateFormula')}<span>${escapeHtml(t('sheet.ev.step'))}</span></button><button type="button" class="button" data-ev="restart">${icon('undo')}<span>${escapeHtml(t('sheet.ev.restart'))}</span></button></div>`,
+    ok: () => true,
+  });
+  const box = el.modal.querySelector('.sx-ev-steps');
+  const next = el.modal.querySelector('[data-ev="next"]');
+  const show = () => { box.innerHTML = list(); next.disabled = shown >= steps.length; };
+  next.addEventListener('click', () => { shown = Math.min(steps.length, shown + 1); show(); });
+  el.modal.querySelector('[data-ev="restart"]').addEventListener('click', () => { shown = 1; show(); });
+  show();
+}
+
+/** Formulas › Watch Window: chosen cells' values in a small window that stays over the sheet. */
+function addWatch() {
+  if (!S.docId) return;
+  const s = sel();
+  const list = [...(S.watches ?? [])];
+  for (let r = s.r0; r <= Math.min(s.r1, s.r0 + 49); r++) for (let c = s.c0; c <= Math.min(s.c1, s.c0 + 49); c++) if (!list.some((w) => w.r === r && w.c === c) && list.length < 100) list.push({ r, c });
+  S.watches = list;
+  S.watchOpen = true;
+  renderWatch();
+}
+function renderWatch() {
+  if (!el) return;
+  let w = el.sx.querySelector('.sx-watch');
+  if (!S.watchOpen) { w?.remove(); return; }
+  if (!w) { w = document.createElement('div'); w.className = 'sx-watch'; w.addEventListener('click', watchClick); el.sx.append(w); }
+  const rows = (S.watches ?? []).map((x, i) => `<tr data-watch="${i}"><td>${escapeHtml(addressOf(x.r, x.c))}</td><td class="num">${escapeHtml(display(x.r, x.c))}</td><td><code>${escapeHtml(formulaOf(x.r, x.c) ?? '')}</code></td><td><button type="button" class="sx-tool small" data-watch-del="${i}" title="${escapeHtml(t('sheet.watch.remove'))}" aria-label="${escapeHtml(t('sheet.watch.remove'))}">${icon('close')}</button></td></tr>`).join('');
+  w.innerHTML = `<header>${icon('watchWindow')}<b>${escapeHtml(t('sheet.cmd.watchWindow'))}</b><span class="grow"></span><button type="button" class="sx-tool small" data-cmd="addWatch" title="${escapeHtml(labelOf('addWatch'))}" aria-label="${escapeHtml(labelOf('addWatch'))}">${icon('addWatch')}</button><button type="button" class="sx-tool small" data-watch-close title="${escapeHtml(t('common.close'))}" aria-label="${escapeHtml(t('common.close'))}">${icon('close')}</button></header>
+    <div class="sx-watch-body"><table><thead><tr><th>${escapeHtml(t('sheet.watch.cell'))}</th><th>${escapeHtml(t('sheet.watch.value'))}</th><th>${escapeHtml(t('sheet.watch.formula'))}</th><th></th></tr></thead><tbody>${rows || `<tr><td colspan="4" class="muted">${escapeHtml(t('sheet.watch.empty'))}</td></tr>`}</tbody></table></div>`;
+}
+function watchClick(event) {
+  const del = event.target.closest('[data-watch-del]');
+  if (del) { S.watches.splice(Number(del.dataset.watchDel), 1); renderWatch(); return; }
+  if (event.target.closest('[data-watch-close]')) { S.watchOpen = false; renderWatch(); }
+}
+
+/**
+ * Review › Spelling (F7): text cells with words the word list does not know, from the active cell on, one at a
+ * time: the words and suggestions are shown, the text is in a field the system's spelling checker underlines too;
+ * Change writes the field back, Ignore goes on.
+ */
+async function spellingDialog() {
+  if (S.editing) commitEdit();
+  const used = usedSize(S.cells, S.sheet);
+  const cells = [];
+  for (let r = 0; r < used.rows; r++) for (let c = 0; c < used.cols; c++) { const v = S.cells[r]?.[c]; if (typeof v === 'string' && (/[A-Za-z]{2,}/.test(v) || hasHangul(v)) && !formulaOf(r, c) && !ERROR_RE.test(v)) cells.push({ r, c }); }
+  const start = cells.findIndex((x) => x.r > S.active.r || (x.r === S.active.r && x.c >= S.active.c));
+  const order = start > 0 ? [...cells.slice(start), ...cells.slice(0, start)] : cells;
+  const english = await spellChecker();
+  if (!english && !order.some((x) => hasHangul(S.cells[x.r][x.c]))) { toast(t('sheet.spell.noList'), 'error'); return; }
+  // English words from the word list; Korean spelling and spacing from the rules.
+  const check = (text) => [...(english && /[A-Za-z]{2,}/.test(text) ? english(text) : []), ...(hasHangul(text) ? checkKorean(text).map((x) => ({ word: x.word, suggest: [x.suggestion], korean: true })) : [])];
+  const queue = order.map((x) => ({ ...x, words: check(String(S.cells[x.r][x.c])) })).filter((x) => x.words.length);
+  if (!queue.length) { toast(t('sheet.spell.done'), 'success'); return; }
+  S.spell = { queue, i: 0 };
+  spellStep();
+}
+function spellStep() {
+  const q = S.spell;
+  if (!q || q.i >= q.queue.length) { S.spell = null; toast(t('sheet.spell.done'), 'success'); return; }
+  const at = q.queue[q.i];
+  select(at.r, at.c);
+  const text = String(S.cells[at.r]?.[at.c] ?? '');
+  const reEsc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  dialog({
+    title: t('sheet.cmd.spelling'), glyph: 'spelling', kind: 'spelling', wide: true, okLabel: t('sheet.spell.change'),
+    body: `<p class="sx-dialog-note">${escapeHtml(t('sheet.spell.where', { cell: addressOf(at.r, at.c), n: q.i + 1, total: q.queue.length }))}</p>
+      <div class="sx-spell-words">${at.words.map((w) => `<div><mark>${escapeHtml(w.word)}</mark>${w.suggest.length ? `<span class="muted">→</span>${w.suggest.map((s) => `<button type="button" class="button small" data-spell-fix="${escapeHtml(w.word)}" data-spell-to="${escapeHtml(s)}">${escapeHtml(s)}</button>`).join('')}` : `<span class="muted">${escapeHtml(t('sheet.spell.noSuggest'))}</span>`}</div>`).join('')}</div>
+      <textarea class="sx-spell-text" data-spell="text" rows="3" spellcheck="true" lang="en" data-dialog-input>${escapeHtml(text)}</textarea>
+      <div class="sx-dialog-row"><button type="button" class="button" data-spell-act="ignore">${icon('chevronRight')}<span>${escapeHtml(t('sheet.spell.ignore'))}</span></button></div>`,
+    ok: (dlg) => {
+      const next = dlg.querySelector('[data-spell="text"]').value;
+      if (next !== text) { const out = setInput(S.cells, S.sheet, at.r, at.c, next); apply({ cells: recalcCells(out.cells, out.sheet), sheet: out.sheet }, 'spelling'); }
+      q.i++;
+      setTimeout(spellStep, 0);
+      return true;
+    },
+    cancel: () => { S.spell = null; },
+  });
+  const area = el.modal.querySelector('[data-spell="text"]');
+  for (const b of el.modal.querySelectorAll('[data-spell-fix]')) b.addEventListener('click', () => { const w = b.dataset.spellFix; area.value = /^[A-Za-z']+$/.test(w) ? area.value.replace(new RegExp(`\\b${reEsc(w)}\\b`, 'g'), b.dataset.spellTo) : area.value.split(w).join(b.dataset.spellTo); });
+  el.modal.querySelector('[data-spell-act="ignore"]').addEventListener('click', () => { q.i++; S.dialog = null; el.modal.hidden = true; el.modal.innerHTML = ''; setTimeout(spellStep, 0); });
+}
+let spellLoad = null;
+/** The English word list, loaded the first time spelling is checked: (text) => [{ word, suggest }], or null. */
+function spellChecker() {
+  spellLoad ??= import('./domain/data/spell.js').then((m) => m.loadChecker()).catch(() => null);
+  return spellLoad;
+}
+
 /** Ctrl+Shift+8: the block of filled cells around the active cell. */
-function currentRegion() {
+function currentRegion() { selectBox(currentRegionBox()); }
+/** The block of filled cells around the active cell. */
+function currentRegionBox() {
   const filled = (r, c) => r >= 0 && c >= 0 && S.cells[r]?.[c] != null && S.cells[r][c] !== '';
   let b = { r0: S.active.r, r1: S.active.r, c0: S.active.c, c1: S.active.c };
   let grown = true;
@@ -2046,7 +2796,7 @@ function currentRegion() {
     for (let r = b.r0 - 1; r <= b.r1 + 1; r++) { if (filled(r, b.c0 - 1)) tryGrow({ ...b, c0: b.c0 - 1 }); if (filled(r, b.c1 + 1)) tryGrow({ ...b, c1: b.c1 + 1 }); }
   }
   // The selection runs from corner to corner (anchor and active cell): the region's first cell is the active one.
-  selectBox(b);
+  return b;
 }
 
 // ── names
@@ -2140,7 +2890,7 @@ async function readChosenFile() {
   if (nativeFiles) {
     const [path] = await native.chooseFiles(settings.lastDirectory, [
       { name: t('sheet.openFilter'), extensions: [...IMPORT_EXTENSIONS] },
-      { name: 'Excel (*.xlsx, *.xls)', extensions: ['xlsx', 'xlsm', 'xls'] }, { name: 'CSV / TSV (*.csv, *.tsv, *.txt)', extensions: ['csv', 'tsv', 'tab', 'txt'] },
+      { name: 'Workbook (*.xlsx, *.xls)', extensions: ['xlsx', 'xlsm', 'xls'] }, { name: 'CSV / TSV (*.csv, *.tsv, *.txt)', extensions: ['csv', 'tsv', 'tab', 'txt'] },
       { name: 'All files (*.*)', extensions: ['*'] },
     ], false);
     if (!path) return null;
@@ -2150,7 +2900,7 @@ async function readChosenFile() {
   return file ? { name: file.name, path: null, handle: file.handle, bytes: file.content } : null;
 }
 
-/** Excel / ODS / HTML files with more than one sheet: which one. */
+/** xlsx / ODS / HTML files with more than one sheet: which one. */
 function chooseSheet(names) {
   return new Promise((resolve) => {
     dialog({
@@ -2191,7 +2941,7 @@ async function openFileCmd({ replace = false } = {}) {
       toast(t('notice.dataReplaced', { name: file.name, rows: out.table.rows.length }), 'success');
     } else {
       S.pendingFile = remember;
-      send({ type: 'open-data', name: label, path: file.path, table: out.table, sheet: out.extras ?? null });
+      send({ type: 'open-data', name: label, path: file.path, table: out.table, sheet: out.extras ?? null, book: out.book ?? null });
     }
   } catch (error) {
     reportError(error, 'open');
@@ -2200,7 +2950,7 @@ async function openFileCmd({ replace = false } = {}) {
 
 async function contentFor(ext) {
   const table = tableFromCells(S.cells, S.sheet);
-  if (ext === 'xlsx') return toXlsx(table, { sheetName: S.title || stripExt(S.name) || 'Data', sheet: normalizeSheet(S.sheet) });
+  if (ext === 'xlsx') return toXlsx(table, { sheetName: S.title || stripExt(S.name) || 'Data', sheet: normalizeSheet(S.sheet), book: S.workbook });
   return exportData(table, SAVE_FORMATS[ext] ?? 'csv', { title: S.title });
 }
 
@@ -2259,28 +3009,37 @@ function printCmd(selection = false) {
   if (S.editing) commitEdit();
   const used = usedSize(S.cells, S.sheet);
   const s = sel();
-  const box = selection && (s.r0 !== s.r1 || s.c0 !== s.c1) ? s : { r0: 0, r1: Math.max(0, used.rows - 1), c0: 0, c1: Math.max(0, used.cols - 1) };
+  const area = S.sheet?.printArea;
+  const box = selection && (s.r0 !== s.r1 || s.c0 !== s.c1) ? s : area ? { ...area } : { r0: 0, r1: Math.max(0, used.rows - 1), c0: 0, c1: Math.max(0, used.cols - 1) };
+  // Print titles: rows repeated at the top of every page, columns at the left (taken from outside the box too).
+  const pt = S.sheet?.printTitles ?? {};
+  const titleRows = pt.rows ? lines(pt.rows[0], pt.rows[1]).filter((r) => r < box.r0) : [];
+  const titleCols = pt.cols ? lines(pt.cols[0], pt.cols[1]).filter((c) => c < box.c0) : [];
+  const rowList = [...titleRows, ...lines(box.r0, box.r1)];
+  const colList = [...titleCols, ...lines(box.c0, box.c1)];
+  const headRows = new Set(pt.rows ? lines(pt.rows[0], pt.rows[1]) : box.r0 === 0 ? [0] : []);
   const rows = [];
   const styles = [];
   const numbers = [];
-  for (let r = box.r0; r <= box.r1; r++) {
+  for (const r of rowList) {
     if (S.vis && S.vis[posOf(r)] !== r) continue;
     const row = [];
     const st = [];
     const nm = [];
-    for (let c = box.c0; c <= box.c1; c++) {
+    for (const c of colList) {
       if (colHidden(c)) continue;
       row.push(display(r, c));
       const f = fmtOf(r, c);
       st.push(f ? { b: f.b, i: f.i, u: f.u, s: f.s, align: f.align, color: f.color, fill: f.fill } : null);
       nm.push(typeof S.cells[r]?.[c] === 'number');
     }
-    rows.push({ n: r + 1, cells: row, styles: st, numbers: nm, head: r === 0 });
+    rows.push({ n: r + 1, cells: row, styles: st, numbers: nm, head: headRows.has(r) && rows.every((x) => x.head), ...(S.sheet?.pageBreaks?.rows?.includes(r) ? { brk: true } : {}) });
   }
   const widths = [];
   const letters = [];
-  for (let c = box.c0; c <= box.c1; c++) { if (colHidden(c)) continue; widths.push(baseWidth(c)); letters.push(columnLetter(c)); }
-  send({ type: 'print', id: S.docId, data: { title: S.title || stripExt(S.name), range: rangeAddress(box), rows, widths, letters, gridlines: S.gridlines } });
+  for (const c of colList) { if (colHidden(c)) continue; widths.push(baseWidth(c)); letters.push(columnLetter(c)); }
+  const colBreaks = colList.filter((c) => !colHidden(c)).map((c, i) => (S.sheet?.pageBreaks?.cols?.includes(c) ? i : -1)).filter((i) => i > 0);
+  send({ type: 'print', id: S.docId, data: { title: S.title || stripExt(S.name), range: rangeAddress(box), rows, widths, letters, titleCols: titleCols.filter((c) => !colHidden(c)).length, gridlines: S.gridlines, setup: ext.printSetup(), colBreaks } });
 }
 
 // ───────────────────────── small windows inside the page (dialogs, menus)
@@ -2312,7 +3071,7 @@ function openMenu(items, x, y, kind = 'menu') {
     if (id === '-') return '<hr />';
     const c = COMMANDS[id];
     const on = c.checked?.() ? 'checked' : '';
-    const glyph = c.swatch ? `<i class="sx-style-swatch" style="${swatchStyle(c.swatch)}">Aa</i>` : icon(c.icon);
+    const glyph = c.swatch ? `<i class="sx-style-swatch" style="${swatchStyle(c.swatch)}">Aa</i>` : c.swatchColor ? `<i class="sx-tab-swatch ${c.swatchColor}" style="background:${SHEET_TAB_COLORS[c.swatchColor] ?? 'transparent'}"></i>` : icon(c.icon);
     return `<button type="button" class="sx-mi ${on}" data-cmd="${id}" ${enabled(id) ? '' : 'disabled'} role="menuitem">${glyph}<span>${escapeHtml(labelOf(id))}</span><span class="sx-key">${escapeHtml(c.key ? keyLabel(c.key) : '')}</span>${on ? icon('check', 'icon mark') : ''}</button>`;
   }).join('');
   const w = el.pop.offsetWidth;
@@ -2357,6 +3116,9 @@ const COMMANDS = {
   sheetLeft: { icon: 'chevronLeft', enabled: () => has() && (S.menuSheet ?? 0) > 0, run: () => sheetAction('left', S.menuSheet) },
   sheetRight: { icon: 'chevronRight', enabled: () => has() && (S.menuSheet ?? 0) < (S.sheets?.names.length ?? 1) - 1, run: () => sheetAction('right', S.menuSheet) },
   sheetDelete: { icon: 'trash', enabled: () => has() && (S.sheets?.names.length ?? 1) > 1, run: () => sheetAction('delete', S.menuSheet) },
+  sheetHide: { icon: 'sheetHide', enabled: () => has() && (S.sheets?.names.length ?? 1) - (S.sheets?.hidden ?? []).filter(Boolean).length > 1, run: () => sheetAction('hide', S.menuSheet) },
+  sheetUnhide: { icon: 'sheetUnhide', enabled: () => has() && (S.sheets?.hidden ?? []).some(Boolean), run: () => sheetAction('unhide', S.menuSheet) },
+  ...Object.fromEntries(['red', 'orange', 'yellow', 'green', 'teal', 'blue', 'purple', 'gray', 'none'].map((k) => [`sheetColor:${k}`, { icon: 'sheetColor', swatchColor: k, enabled: has, run: () => send({ type: 'sheet', id: S.docId, action: 'color', index: S.menuSheet ?? S.sheets?.active ?? 0, color: SHEET_TAB_COLORS[k] ?? null }) }])),
   undo: { icon: 'undo', key: 'Ctrl+Z', enabled: () => has() && S.canUndo, run: () => { if (S.editing) cancelEdit(); send({ type: 'undo', id: S.docId }); } },
   redo: { icon: 'redo', key: 'Ctrl+Y', enabled: () => has() && S.canRedo, run: () => send({ type: 'redo', id: S.docId }) },
   cut: { icon: 'cut', key: 'Ctrl+X', enabled: has, run: () => copyCells(true) },
@@ -2373,6 +3135,7 @@ const COMMANDS = {
   goTo: { icon: 'goToCell', key: 'Ctrl+G', enabled: has, run: () => goToCmd() },
   fillDown: { icon: 'fillDown', key: 'Ctrl+D', enabled: has, run: () => fillCmd('down') },
   fillRight: { icon: 'fillRight', key: 'Ctrl+R', enabled: has, run: () => fillCmd('right') },
+  pasteSpecial: { icon: 'pasteSpecial', key: 'Ctrl+Alt+V', enabled: has, run: () => pasteSpecialDialog() },
   pasteTranspose: { icon: 'pasteTranspose', enabled: has, run: async () => { let text = ''; try { text = await native.clipboardRead(); } catch { text = S.clip?.text ?? ''; } pasteText(text, 'transpose'); } },
   insertDate: { icon: 'insertDate', key: 'Ctrl+;', enabled: has, run: () => insertNowCmd('date') },
   insertTime: { icon: 'insertTime', key: 'Ctrl+Shift+;', enabled: has, run: () => insertNowCmd('time') },
@@ -2419,6 +3182,8 @@ const COMMANDS = {
   condMenu: { icon: 'condFormat', enabled: has, run: () => openToolMenu('condMenu', COND_ITEMS) },
   ...Object.fromEntries([['condBar', 'bar'], ['condScale', 'scale'], ['condScale2', 'scale2'], ['condAbove', 'above'], ['condBelow', 'below'], ['condTop', 'top'], ['condBottom', 'bottom'], ['condDup', 'dup'], ['condUnique', 'unique'], ['condNeg', 'neg']]
     .map(([id, kind]) => [id, { icon: id, enabled: has, run: () => condCmd(kind) }])),
+  ...Object.fromEntries([['condArrows', 'arrows'], ['condTraffic', 'traffic'], ['condSigns', 'signs']].map(([id, kind]) => [id, { icon: id, enabled: has, run: () => condCmd(kind) }])),
+  ...Object.fromEntries([['condGreater', 'gt'], ['condLess', 'lt'], ['condBetween', 'between'], ['condEqual', 'eq'], ['condTextContains', 'contains'], ['condFormula', 'formula']].map(([id, op]) => [id, { icon: id, enabled: has, run: () => condRuleDialog(op) }])),
   condClear: { icon: 'condClear', enabled: () => has() && hasCond(S.sheet), run: () => condClearCmd(false) },
   condClearAll: { icon: 'condClearAll', enabled: () => has() && hasCond(S.sheet), run: () => condClearCmd(true) },
   tableMenu: { icon: 'tableStyle', enabled: has, run: () => openToolMenu('tableMenu', TABLE_ITEMS) },
@@ -2478,7 +3243,44 @@ const COMMANDS = {
   traceDependents: { icon: 'traceDependents', enabled: has, run: () => traceCmd('dep') },
   removeArrows: { icon: 'removeArrows', enabled: () => Boolean(S.trace), run: () => { S.trace = null; drawOverlay(); } },
   goToError: { icon: 'goToError', enabled: has, run: () => goToError(1) },
+  goToSpecial: { icon: 'goToSpecial', enabled: has, run: () => goToSpecialDialog() },
+  flashFill: { icon: 'flashFill', key: 'Ctrl+E', enabled: has, run: () => flashFillCmd() },
+  groupRows: { icon: 'groupRows', key: 'Alt+Shift+ArrowRight', enabled: has, run: () => groupCmd('row', true) },
+  ungroupRows: { icon: 'ungroupRows', key: 'Alt+Shift+ArrowLeft', enabled: () => has() && Boolean(S.sheet?.outline?.rows), run: () => groupCmd('row', false) },
+  groupColumns: { icon: 'groupColumns', enabled: has, run: () => groupCmd('col', true) },
+  ungroupColumns: { icon: 'ungroupColumns', enabled: () => has() && Boolean(S.sheet?.outline?.cols), run: () => groupCmd('col', false) },
+  hideDetail: { icon: 'hideDetail', enabled: () => has() && Boolean(S.sheet?.outline), run: () => detailCmd(true) },
+  showDetail: { icon: 'showDetail', enabled: () => has() && Boolean(S.sheet?.outline), run: () => detailCmd(false) },
+  clearOutline: { icon: 'clearOutline', enabled: () => has() && Boolean(S.sheet?.outline), run: () => changeSheet(clearOutline(S.sheet), 'outline') },
+  orientMenu: { icon: 'orientMenu', enabled: has, run: () => openToolMenu('orientMenu', ORIENT_ITEMS) },
+  ...Object.fromEntries(Object.entries(ORIENTATIONS).map(([id, rot]) => [id, { icon: id, enabled: has, checked: () => (fmtOf(S.active.r, S.active.c)?.rot ?? null) === rot, run: () => orientCmd(rot) }])),
+  calcAutomatic: { icon: 'calcAutomatic', enabled: has, checked: () => !S.sheet?.calc?.manual, run: () => calcModeCmd(false) },
+  calcManual: { icon: 'calcManual', enabled: has, checked: () => Boolean(S.sheet?.calc?.manual), run: () => calcModeCmd(true) },
   calculateNow: { icon: 'calculateNow', key: 'F9', enabled: has, run: () => calculateNow() },
+  evaluateFormula: { icon: 'evaluateFormula', enabled: () => has() && Boolean(formulaOf(S.active.r, S.active.c)), run: () => evaluateFormulaDialog() },
+  addWatch: { icon: 'addWatch', enabled: has, run: () => addWatch() },
+  watchWindow: { icon: 'watchWindow', enabled: has, checked: () => Boolean(S.watchOpen), run: () => { S.watchOpen = !S.watchOpen; renderWatch(); } },
+  dataTable: { icon: 'dataTable', enabled: has, run: () => dataTableDialog() },
+  scenarioManager: { icon: 'scenarioManager', enabled: has, run: () => scenarioDialog() },
+  consolidate: { icon: 'consolidate', enabled: has, run: () => consolidateDialog() },
+  advancedFilter: { icon: 'advancedFilter', enabled: has, run: () => advancedFilterDialog() },
+  showAllRows: { icon: 'showAllRows', enabled: () => has() && Boolean(S.sheet?.hiddenRows), run: () => showAllRows() },
+  sparkLine: { icon: 'sparkLine', enabled: has, run: () => sparkDialog('line') },
+  sparkColumn: { icon: 'sparkColumn', enabled: has, run: () => sparkDialog('column') },
+  sparkWinLoss: { icon: 'sparkWinLoss', enabled: has, run: () => sparkDialog('winloss') },
+  sparkClear: { icon: 'sparkClear', enabled: () => has() && Boolean(S.sheet?.sparks), run: () => changeSheet(clearSparklines(S.sheet, sel()), 'sparkline') },
+  insertPicture: { icon: 'insertPicture', enabled: has, run: () => insertPicture() },
+  shapeMenu: { icon: 'shapeMenu', enabled: has, run: () => openToolMenu('shapeMenu', SHAPE_ITEMS) },
+  ...Object.fromEntries(['rect', 'roundRect', 'ellipse', 'arrow', 'line'].map((k) => [`shape:${k}`, { icon: `shape${k[0].toUpperCase()}${k.slice(1)}`, enabled: has, run: () => addObjectAt({ kind: k, w: k === 'line' || k === 'arrow' ? 140 : 120, h: k === 'line' ? 60 : k === 'arrow' ? 24 : 72 }) }])),
+  insertTextBox: { icon: 'insertTextBox', enabled: has, run: () => { const id = addObjectAt({ kind: 'text', w: 180, h: 60, text: t('sheet.obj.newText') }); if (id) objectCmd('text'); } },
+  objectText: { icon: 'objectText', enabled: () => Boolean(objectAt(S.objSel)), run: () => objectCmd('text') },
+  objectFront: { icon: 'objectFront', enabled: () => Boolean(objectAt(S.objSel)), run: () => objectCmd('front') },
+  objectBack: { icon: 'objectBack', enabled: () => Boolean(objectAt(S.objSel)), run: () => objectCmd('back') },
+  objectDelete: { icon: 'objectDelete', enabled: () => Boolean(objectAt(S.objSel)), run: () => objectCmd('delete') },
+  setPrintArea: { icon: 'setPrintArea', enabled: has, run: () => printAreaCmd(true) },
+  clearPrintArea: { icon: 'clearPrintArea', enabled: () => has() && Boolean(S.sheet?.printArea), run: () => printAreaCmd(false) },
+  printTitles: { icon: 'printTitles', enabled: has, run: () => printTitlesDialog() },
+  spelling: { icon: 'spelling', key: 'F7', enabled: has, run: () => spellingDialog() },
   defineName: { icon: 'nameDefine', enabled: has, run: () => defineNameDialog() },
   nameManager: { icon: 'nameManager', key: 'Ctrl+F3', enabled: has, run: () => nameManager() },
   selectRegion: { icon: 'selectRegion', key: 'Ctrl+Shift+8', enabled: has, run: () => currentRegion() },
@@ -2534,8 +3336,42 @@ Object.assign(COMMANDS, {
   tabClose: { icon: 'closeTab', enabled: () => Boolean(S.menuDoc), run: () => send({ type: 'close-tab', id: S.menuDoc }) },
   tabActivate: { icon: 'sheetWindow', enabled: () => Boolean(S.menuDoc) && S.menuDoc !== S.docId, run: () => { if (S.editing) commitEdit(); send({ type: 'activate', id: S.menuDoc }); } },
 });
+// ── The further tools (sheet-ext.js, sheet-data.js): what they need from the editor.
+function extApi() {
+  return {
+    S, t, icon, escapeHtml, el: () => el, lang, settings: () => settings, native, embed, desktop,
+    field, options, lines, sel, select, selectBox, apply, changeSheet, send, toast, dialog, closeDialog, openMenu, openToolMenu, closePop, run, commands: () => COMMANDS,
+    draw, drawOverlay, drawObjects, layout, renderAll, updateToolbarState, setZoom, fmtOf, formulaOf, display, focusGrid, cellAt, rectOf, commitEdit, cancelEdit, beginEdit, editText,
+    usedSize: () => usedSize(S.cells, S.sheet), usedSizeOf: (cells, sheet) => usedSize(cells, sheet), setInput, parseInput, recalcCells, writeBlock, calculateNow, lockedAt: (r, c) => lockedAt(S.sheet, r, c),
+    rowAt, posAtY, colAt, rowHeight: RH, baseWidth, baseHeight: (r) => S.sheet?.heights?.[r] ?? DEF_H, colHidden, inferTypes,
+    paneHeight: () => { const [a, b] = pinnedRows(); return yOf(posOf(b)) - yOf(posOf(a)); }, paneWidth: () => { const [a, b] = pinnedCols(); return (S.colX[Math.min(b, S.view.cols)] ?? 0) - (S.colX[a] ?? 0); },
+    addObjectAt, objectAt, updateObject, placePicture, currentRegionBox, pivotDialog, readChosenFile, readSheetFile, readBookFile,
+    evalAt: (formula, cells) => { try { return withNames(S.sheet?.names, () => evaluate(formula, { get: (r, c) => cells[r]?.[c] ?? null, bounds: () => usedSize(cells, S.sheet), at: S.active, formulaAt: (r, c) => formulaOf(r, c) })); } catch (error) { return error; } },
+    book: () => ext.book(), setBook: (b) => ext.setBook(b),
+  };
+}
+/** Compare and Merge: another file's first sheet as cells and extras. */
+async function readSheetFile() {
+  const file = await readChosenFile();
+  if (!file) return null;
+  if (detectFormat(file.name, file.bytes) === 'mychart') { const raw = JSON.parse(decodeText(file.bytes)); const s = Array.isArray(raw.sheets) ? raw.sheets.find((x) => x.name === S.sheets?.names?.[S.sheets?.active ?? 0]) ?? raw.sheets[0] : { data: raw.data, sheet: raw.sheet }; return { name: file.name, cells: sheetCells(s.data), sheet: normalizeSheet(s.sheet) }; }
+  const out = await importData(file.bytes, file.name, {});
+  return { name: file.name, cells: sheetCells(out.table), sheet: out.extras ?? null };
+}
+/** Share Workbook: the saved file's copy of this sheet. */
+async function readBookFile(path) {
+  const raw = JSON.parse(await native.readTextFile(path, 'share'));
+  const name = S.sheets?.names?.[S.sheets?.active ?? 0];
+  const s = Array.isArray(raw.sheets) ? raw.sheets.find((x) => x.name === name) ?? raw.sheets[0] : { data: raw.data, sheet: raw.sheet };
+  return { cells: sheetCells(s.data), sheet: normalizeSheet(s.sheet) };
+}
+const ext = createSheetExt(extApi());
+const data = createSheetData(extApi());
+Object.assign(COMMANDS, ext.commands, data.commands);
+
 const TEXT_ITEMS = ['textCut', 'textCopy', 'textPaste', 'textDelete', '-', 'textSelectAll'];
-const SHEET_ITEMS = ['sheetAdd', 'sheetRename', 'sheetDuplicate', '-', 'sheetLeft', 'sheetRight', '-', 'sheetDelete'];
+const TAB_COLOR_ITEMS = ['red', 'orange', 'yellow', 'green', 'teal', 'blue', 'purple', 'gray', 'none'].map((k) => `sheetColor:${k}`);
+const SHEET_ITEMS = ['sheetAdd', 'sheetRename', 'sheetDuplicate', '-', 'sheetHide', 'sheetUnhide', '-', ...TAB_COLOR_ITEMS, '-', 'sheetLeft', 'sheetRight', '-', 'sheetDelete'];
 /** What a right-click shows: the menu of the thing under the pointer (never the browser's). */
 function contextItems(target) {
   if (target.closest('input:not([type=checkbox]):not([type=radio]):not([type=color]):not([type=range]), textarea')) {
@@ -2543,6 +3379,8 @@ function contextItems(target) {
     return TEXT_ITEMS;
   }
   if (target.closest('.sx-modal')) return null;
+  const shape = target.closest('[data-obj]');
+  if (shape) { if (S.objSel !== shape.dataset.obj) { S.objSel = shape.dataset.obj; drawObjects(); } return [...OBJECT_ITEMS, '-', ...ext.objectItems]; }
   const sheet = target.closest('[data-psheet]');
   if (sheet) { S.menuSheet = Number(sheet.dataset.psheet); return SHEET_ITEMS; }
   const name = target.closest('[data-pname]');
@@ -2574,27 +3412,39 @@ function bindContextMenus() {
 }
 
 const MENUS = {
-  file: ['newSheet', 'openFile', 'importReplace', '-', 'saveFile', 'saveFileAs', 'saveChart', '-', 'print', 'printSelection', '-', ...(embed ? ['detach'] : ['dock', 'closeWindow'])],
-  edit: ['undo', 'redo', '-', 'cut', 'copy', 'paste', 'pasteValues', 'pasteFormats', 'pasteTranspose', 'formatPainter', '-', 'fillDown', 'fillRight', 'fillSeries', '-', 'clearContents', 'clearFormats', 'clearAll', '-', 'selectAll', 'selectRegion', 'selectRow', 'selectColumn', 'find', 'replace', 'goTo'],
+  file: ['newSheet', 'openFile', 'importReplace', '-', 'saveFile', 'saveFileAs', 'saveChart', '-', 'print', 'printSelection', 'setPrintArea', 'clearPrintArea', 'printTitles', '-', ...(embed ? ['detach'] : ['dock', 'closeWindow'])],
+  edit: ['undo', 'redo', '-', 'cut', 'copy', 'paste', 'pasteValues', 'pasteFormats', 'pasteTranspose', 'pasteSpecial', 'formatPainter', '-', 'fillDown', 'fillRight', 'fillSeries', 'flashFill', '-', 'clearContents', 'clearFormats', 'clearAll', '-', 'selectAll', 'selectRegion', 'selectRow', 'selectColumn', 'find', 'replace', 'goTo', 'goToSpecial'],
   view: ['workbookPanel', 'propertiesPanel', '-', 'zoomIn', 'zoomOut', 'zoom100', '-', 'freezePanes', 'freezeTop', 'freezeFirstColumn', 'unfreezePanes', '-', 'gridlines', 'formulaBar', 'showFormulas', 'showNotes'],
-  insert: ['insertRows', 'insertRowsBelow', 'insertColumns', 'insertColumnsRight', '-', 'insertCellsDown', 'insertCellsRight', 'deleteCellsUp', 'deleteCellsLeft', '-', 'deleteRows', 'deleteColumns', '-', 'pivotTable', 'makeChart', '-', 'insertNote', 'insertLink', '-', 'autoSum', 'insertFunction', '-', 'insertDate', 'insertTime'],
-  format: ['bold', 'italic', 'underline', 'strike', 'fontBigger', 'fontSmaller', '-', 'alignLeft', 'alignCenter', 'alignRight', 'alignTop', 'alignMiddle', 'alignBottom', 'indentMore', 'indentLess', 'wrapText', '-', 'mergeCenter', 'mergeAcross', 'mergeCells', 'unmergeCells', '-', 'formatGeneral', 'formatThousands', 'formatCurrency', 'formatPercent', 'decimalMore', 'decimalLess', 'formatCustom', '-', 'borderAll', 'borderOutline', 'borderThickBottom', 'borderNone', '-', 'cellStyleMenu', 'condMenu', 'condClear', 'tableMenu', '-', 'rowHeight', 'autofitRows', 'hideRows', 'unhideRows', '-', 'columnWidth', 'autofit', 'hideColumns', 'unhideColumns', '-', 'clearFormats'],
-  formulas: ['autoSum', 'insertFunction', '-', 'defineName', 'nameManager', '-', 'tracePrecedents', 'traceDependents', 'removeArrows', 'showFormulas', 'goToError', '-', 'calculateNow'],
-  data: ['sortAsc', 'sortDesc', 'sortCustom', 'filter', 'filterBySelection', 'clearFilter', '-', 'dataValidation', 'clearValidation', 'circleInvalid', 'clearCircles', '-', 'removeDuplicates', 'textToColumns', 'trimSpaces', 'upperCase', 'lowerCase', 'properCase', '-', 'subtotal', 'pivotTable', 'goalSeek', '-', 'makeChart', 'chartRange', 'importReplace'],
-  review: ['insertNote', 'deleteNote', 'prevNote', 'nextNote', 'showNotes', '-', 'insertLink', 'openLink', 'removeLink', '-', 'lockCells', 'protectSheet'],
+  insert: ['insertRows', 'insertRowsBelow', 'insertColumns', 'insertColumnsRight', '-', 'insertCellsDown', 'insertCellsRight', 'deleteCellsUp', 'deleteCellsLeft', '-', 'deleteRows', 'deleteColumns', '-', 'pivotTable', 'makeChart', '-', 'insertPicture', 'shapeMenu', 'insertTextBox', '-', 'sparkLine', 'sparkColumn', 'sparkWinLoss', 'sparkClear', '-', 'insertNote', 'insertLink', '-', 'autoSum', 'insertFunction', '-', 'insertDate', 'insertTime'],
+  format: ['bold', 'italic', 'underline', 'strike', 'fontBigger', 'fontSmaller', '-', 'alignLeft', 'alignCenter', 'alignRight', 'alignTop', 'alignMiddle', 'alignBottom', 'indentMore', 'indentLess', 'wrapText', 'orientMenu', '-', 'mergeCenter', 'mergeAcross', 'mergeCells', 'unmergeCells', '-', 'formatGeneral', 'formatThousands', 'formatCurrency', 'formatPercent', 'decimalMore', 'decimalLess', 'formatCustom', '-', 'borderAll', 'borderOutline', 'borderThickBottom', 'borderNone', '-', 'cellStyleMenu', 'condMenu', 'condClear', 'tableMenu', '-', 'rowHeight', 'autofitRows', 'hideRows', 'unhideRows', '-', 'columnWidth', 'autofit', 'hideColumns', 'unhideColumns', '-', 'clearFormats'],
+  formulas: ['autoSum', 'insertFunction', '-', 'defineName', 'nameManager', '-', 'tracePrecedents', 'traceDependents', 'removeArrows', 'showFormulas', 'goToError', 'evaluateFormula', '-', 'addWatch', 'watchWindow', '-', 'calcAutomatic', 'calcManual', 'calculateNow'],
+  data: ['sortAsc', 'sortDesc', 'sortCustom', 'filter', 'filterBySelection', 'clearFilter', 'advancedFilter', 'showAllRows', '-', 'dataValidation', 'clearValidation', 'circleInvalid', 'clearCircles', '-', 'removeDuplicates', 'textToColumns', 'flashFill', 'trimSpaces', 'upperCase', 'lowerCase', 'properCase', '-', 'groupRows', 'ungroupRows', 'groupColumns', 'ungroupColumns', 'hideDetail', 'showDetail', 'clearOutline', '-', 'subtotal', 'consolidate', 'pivotTable', '-', 'goalSeek', 'scenarioManager', 'dataTable', '-', 'makeChart', 'chartRange', 'importReplace'],
+  review: ['spelling', '-', 'insertNote', 'deleteNote', 'prevNote', 'nextNote', 'showNotes', '-', 'insertLink', 'openLink', 'removeLink', '-', 'lockCells', 'protectSheet'],
+  developer: [],
 };
-const MENU_ICONS = { file: 'file', edit: 'edit', view: 'eye', insert: 'insertCells', format: 'fillColor', formulas: 'functionIcon', data: 'dataGrid', review: 'noteAdd' };
+// Page Layout comes after Insert; the further tools add to the menus.
+{
+  const order = ['file', 'edit', 'view', 'insert', 'pageLayout', 'format', 'formulas', 'data', 'review', 'developer'];
+  const merged = { ...MENUS, pageLayout: [] };
+  for (const add of [ext.menus, data.menus]) for (const [k, items] of Object.entries(add)) merged[k] = [...(merged[k] ?? []), ...items];
+  for (const k of Object.keys(MENUS)) delete MENUS[k];
+  for (const k of order) MENUS[k] = merged[k];
+}
+const MENU_ICONS = { file: 'file', edit: 'edit', view: 'eye', insert: 'insertCells', pageLayout: 'pageSetup', format: 'fillColor', formulas: 'functionIcon', data: 'dataGrid', review: 'noteAdd', developer: 'macros' };
 const CELL_STYLE_ITEMS = Object.keys(CELL_STYLES).map((k) => `cellStyle:${k}`);
 const BORDER_ITEMS = ['borderAll', 'borderOutline', 'borderTop', 'borderBottom', 'borderLeft', 'borderRight', 'borderThickBottom', '-', 'borderNone'];
-const COND_ITEMS = ['condBar', 'condScale', 'condScale2', '-', 'condAbove', 'condBelow', 'condTop', 'condBottom', 'condDup', 'condUnique', 'condNeg', '-', 'condClear', 'condClearAll'];
+const COND_ITEMS = ['condBar', 'condScale', 'condScale2', 'condArrows', 'condTraffic', 'condSigns', '-', 'condGreater', 'condLess', 'condBetween', 'condEqual', 'condTextContains', 'condFormula', '-', 'condAbove', 'condBelow', 'condTop', 'condBottom', 'condDup', 'condUnique', 'condNeg', '-', 'condClear', 'condClearAll'];
+const ORIENT_ITEMS = ['angleCCW', 'angleCW', 'rotateUp', 'rotateDown', 'verticalText', '-', 'rotateNone'];
 const TABLE_ITEMS = ['tableBlue', 'tableGreen', 'tableOrange', 'tableGray'];
+const SHAPE_ITEMS = ['shape:rect', 'shape:roundRect', 'shape:ellipse', 'shape:arrow', 'shape:line', '-', 'insertTextBox'];
+const OBJECT_ITEMS = ['objectText', '-', 'objectFront', 'objectBack', '-', 'objectDelete'];
 /** A toolbar button's drop-down list, under the button. */
 function openToolMenu(id, items) {
   const b = el.toolbar.querySelector(`[data-cmd="${id}"]`) ?? el.sx.querySelector(`[data-cmd="${id}"]`);
   const r = b?.getBoundingClientRect() ?? { left: 40, bottom: 80 };
   openMenu(items, r.left, r.bottom + 2, `tool-${id}`);
 }
-const CONTEXT = ['cut', 'copy', 'paste', 'pasteValues', 'pasteTranspose', '-', 'insertRows', 'insertColumns', 'deleteRows', 'deleteColumns', 'insertCellsDown', 'deleteCellsUp', '-', 'clearContents', 'clearFormats', '-', 'sortAsc', 'sortDesc', 'filter', 'filterBySelection', '-', 'insertNote', 'insertLink', 'dataValidation', '-', 'mergeCenter', 'unmergeCells', 'wrapText', '-', 'defineName', 'makeChart', 'chartRange', 'printSelection'];
+const CONTEXT = ['cut', 'copy', 'paste', 'pasteValues', 'pasteTranspose', 'pasteSpecial', '-', 'insertRows', 'insertColumns', 'deleteRows', 'deleteColumns', 'insertCellsDown', 'deleteCellsUp', '-', 'clearContents', 'clearFormats', '-', 'sortAsc', 'sortDesc', 'filter', 'filterBySelection', '-', 'insertNote', 'insertLink', 'dataValidation', '-', 'mergeCenter', 'unmergeCells', 'wrapText', '-', 'defineName', 'makeChart', 'chartRange', 'printSelection'];
 
 const labelOf = (id) => t(`sheet.cmd.${id}`);
 const tipOf = (id) => { const c = COMMANDS[id]; return c?.key ? `${labelOf(id)} (${keyLabel(c.key)})` : labelOf(id); };
@@ -2605,14 +3455,19 @@ const EDITS = new Set(['cut', 'paste', 'pasteValues', 'pasteFormats', 'pasteTran
   'wrapText', 'alignTop', 'alignMiddle', 'alignBottom', 'indentMore', 'indentLess', 'fontBigger', 'fontSmaller', 'fillSeries', 'trimSpaces', 'upperCase', 'lowerCase', 'properCase', 'removeDuplicates', 'textToColumns',
   'insertNote', 'deleteNote', 'insertLink', 'removeLink', 'dataValidation', 'clearValidation', 'goalSeek',
   ...Object.keys(CELL_STYLES).map((k) => `cellStyle:${k}`), 'borderAll', 'borderOutline', 'borderTop', 'borderBottom', 'borderLeft', 'borderRight', 'borderThickBottom', 'borderNone',
-  'condBar', 'condScale', 'condScale2', 'condAbove', 'condBelow', 'condTop', 'condBottom', 'condDup', 'condUnique', 'condNeg', 'condClear', 'condClearAll', 'tableBlue', 'tableGreen', 'tableOrange', 'tableGray']);
+  'condBar', 'condScale', 'condScale2', 'condAbove', 'condBelow', 'condTop', 'condBottom', 'condDup', 'condUnique', 'condNeg', 'condClear', 'condClearAll', 'tableBlue', 'tableGreen', 'tableOrange', 'tableGray',
+  'condArrows', 'condTraffic', 'condSigns', 'condGreater', 'condLess', 'condBetween', 'condEqual', 'condTextContains', 'condFormula', 'pasteSpecial', 'flashFill', ...Object.keys(ORIENTATIONS),
+  'insertCheckbox', 'removeCheckbox', 'insertSymbol', 'typeStock', 'typeCurrency', 'typeGeo', 'translate']);
 const SHAPE = new Set(['insertRows', 'insertRowsBelow', 'insertColumns', 'insertColumnsRight', 'deleteRows', 'deleteColumns', 'sortAsc', 'sortDesc', 'sortCustom', 'subtotal', 'mergeCenter', 'mergeAcross', 'mergeCells', 'unmergeCells',
-  'insertCellsDown', 'insertCellsRight', 'deleteCellsUp', 'deleteCellsLeft', 'hideRows', 'unhideRows', 'hideColumns', 'unhideColumns', 'rowHeight', 'columnWidth', 'autofit', 'autofitRows', 'importReplace', 'defineName', 'freezePanes', 'freezeFirstColumn', 'unfreezePanes']);
+  'insertCellsDown', 'insertCellsRight', 'deleteCellsUp', 'deleteCellsLeft', 'advancedFilter', 'showAllRows', 'dataTable', 'consolidate', 'hideRows', 'unhideRows', 'hideColumns', 'unhideColumns', 'rowHeight', 'columnWidth', 'autofit', 'autofitRows', 'importReplace', 'defineName', 'freezePanes', 'freezeFirstColumn', 'unfreezePanes', 'groupRows', 'ungroupRows', 'groupColumns', 'ungroupColumns', 'hideDetail', 'showDetail', 'clearOutline',
+  'solver', 'insertSheetChart', 'insertSlicer', 'insertTimeline', 'insertEquation', 'newComment', 'deleteComment', 'resolveComment', 'notesToComments', 'acceptChanges',
+  'control:button', 'control:checkbox', 'control:option', 'control:combo', 'control:list', 'control:spin', 'control:scroll', 'control:group', 'control:label']);
 async function run(id) {
   const c = COMMANDS[id];
   if (!c || !enabled(id)) return;
   if (S.sheet?.protect?.on && (SHAPE.has(id) || (EDITS.has(id) && boxLocked(S.sheet, sel())))) { closePop(); toast(t('sheet.protected'), 'error'); return; }
   closePop();
+  ext.onCommand(id);
   try { await c.run(); } catch (error) { reportError(error, id); }
   updateToolbarState();
 }
@@ -2702,6 +3557,7 @@ function onGridKey(event) {
     if (event.key === 'Tab') { event.preventDefault(); commitEdit({ move: [0, event.shiftKey ? -1 : 1] }); return; }
     if (event.key === 'Escape') { event.preventDefault(); cancelEdit(); return; }
     if (event.key === 'F2') { event.preventDefault(); S.editing.mode = S.editing.mode === 'enter' ? 'edit' : 'enter'; S.mode = S.editing.mode; renderStatus(); return; }
+    if (event.key === 'F4') { event.preventDefault(); cycleRefIn(el.editor); return; }
     const arrows = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };
     if (arrows[event.key] && S.editing.mode === 'enter' && !event.isComposing) { event.preventDefault(); commitEdit({ move: arrows[event.key] }); return; }
     return;
@@ -2760,6 +3616,22 @@ function bind() {
   new ResizeObserver(() => { queueDraw(); keepToolbarWhole(); updateTabsNav(); }).observe(body);
   el.tabs.addEventListener('wheel', (event) => { const strip = el.tabs.querySelector('.sx-tabs-strip'); if (!strip || !event.deltaY) return; event.preventDefault(); strip.scrollLeft += event.deltaY; updateTabsNav(); }, { passive: false });
 
+  el.objects.addEventListener('pointerdown', objectPointer);
+  // The toolbar is never cut: should something scroll it sideways, it is made wide enough and put back.
+  el.toolbar.addEventListener('scroll', () => { if (el.toolbar.scrollLeft) { keepToolbarWhole(); el.toolbar.scrollLeft = 0; } });
+  el.objects.addEventListener('change', (event) => ext.controlChange(event));
+  el.objects.addEventListener('click', (event) => { if (ext.slicerClick(event)) event.stopPropagation(); });
+  // A check box in a cell: a click turns it on or off.
+  el.layer.addEventListener('click', (event) => { const box = event.target.closest('.sx-cellcheck'); if (!box) return; event.preventDefault(); const [r, c] = box.dataset.check.split(',').map(Number); ext.toggleCellCheck(r, c); });
+  // View › Split: the wheel over the top (left) pane scrolls that pane alone.
+  body.addEventListener('wheel', (event) => { if (event.ctrlKey || event.metaKey) return; if (ext.splitWheel(event)) event.preventDefault(); }, { passive: false });
+  el.objects.addEventListener('dblclick', (event) => { const node = event.target.closest('[data-obj]'); if (node) { S.objSel = node.dataset.obj; objectCmd('text'); } });
+  body.addEventListener('pointerdown', (event) => { if (S.objSel && !event.target.closest('[data-obj]')) { S.objSel = null; drawObjects(); } }, true);
+  window.addEventListener('keydown', (event) => {
+    if (!S.objSel || S.dialog || S.editing || (event.target !== el.editor && event.target.matches?.('input, textarea, select'))) return;
+    if (event.key === 'Delete' || event.key === 'Backspace') { event.preventDefault(); event.stopPropagation(); objectCmd('delete'); }
+    else if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); S.objSel = null; drawObjects(); }
+  }, true);
   el.editor.addEventListener('keydown', onGridKey);
   el.editor.addEventListener('compositionstart', () => { if (!S.editing) beginEdit('enter', ''); });
   el.editor.addEventListener('input', () => {
@@ -2776,6 +3648,7 @@ function bind() {
   el.formula.addEventListener('focus', () => { if (!S.docId) return; if (!S.editing) beginEdit('edit', null, { bar: true }); else S.editing.bar = true; });
   el.formula.addEventListener('input', () => { if (!S.editing) beginEdit('edit', null, { bar: true }); editText(el.formula.value, el.formula); });
   el.formula.addEventListener('keydown', (event) => {
+    if (event.key === 'F4' && S.editing) { event.preventDefault(); cycleRefIn(el.formula); return; }
     if (S.ac && (event.key === 'Tab' || event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
       event.preventDefault();
       if (event.key === 'Tab') acceptAutocomplete(); else { S.ac.index = (S.ac.index + (event.key === 'ArrowDown' ? 1 : -1) + S.ac.list.length) % S.ac.list.length; drawAutocomplete(); }
@@ -2844,6 +3717,7 @@ function bind() {
 
   // Column letters: select columns, drag a border to resize, double-click a border to fit.
   root.querySelector('.sx-colhead').addEventListener('pointerdown', (event) => {
+    if (outlineClick(event)) return;
     const resize = event.target.closest('[data-resize]');
     if (resize) { event.preventDefault(); resizeColumn(event, Number(resize.dataset.resize)); return; }
     const head = event.target.closest('[data-col]');
@@ -2870,6 +3744,7 @@ function bind() {
   root.querySelector('.sx-colhead').addEventListener('contextmenu', (event) => { event.preventDefault(); openMenu(['cut', 'copy', 'paste', '-', 'insertColumns', 'insertColumnsRight', 'deleteColumns', '-', 'columnWidth', 'autofit', 'hideColumns', 'unhideColumns', '-', 'sortAsc', 'sortDesc', 'filter', '-', 'freezePanes', 'clearContents'], event.clientX, event.clientY, 'context'); });
   root.querySelector('.sx-rowhead').addEventListener('dblclick', (event) => { const rr = event.target.closest('[data-rresize]'); if (rr) autofitRows([Number(rr.dataset.rresize)]); });
   root.querySelector('.sx-rowhead').addEventListener('pointerdown', (event) => {
+    if (outlineClick(event)) return;
     const rresize = event.target.closest('[data-rresize]');
     if (rresize) { event.preventDefault(); resizeRow(event, Number(rresize.dataset.rresize)); return; }
     const head = event.target.closest('[data-row]');
@@ -2940,7 +3815,7 @@ function bind() {
   if (el.sheetTabs && !embed) {
     bindSheetTabs(el.sheetTabs, {
       select: (i) => sheetAction('select', i), rename: (i) => sheetAction('rename', i), add: () => sheetAction('add'),
-      menu: (event, i) => { S.menuSheet = i ?? S.sheets?.active ?? 0; openMenu(['sheetAdd', 'sheetRename', 'sheetDuplicate', '-', 'sheetLeft', 'sheetRight', '-', 'sheetDelete'], event.clientX, event.clientY - 8, 'context'); },
+      menu: (event, i) => { S.menuSheet = i ?? S.sheets?.active ?? 0; openMenu(SHEET_ITEMS, event.clientX, event.clientY - 8, 'context'); },
     });
   }
   root.addEventListener('auxclick', (event) => { const tab = event.button === 1 && event.target.closest('[data-tab]'); if (tab) { event.preventDefault(); send({ type: 'close-tab', id: tab.dataset.tab }); } });
@@ -3162,6 +4037,7 @@ function resetView() {
 
 // For the end-to-end tests and the tutorial.
 window.__mychartmasterSheet = { resetView,  S, run, select, selectBox, beginEdit, commitEdit, cancelEdit, editText, pasteText, receive, display, sel, enabled, contentFor, openFilterMenu, el: () => el, commands: COMMANDS, menus: MENUS, context: CONTEXT,
-  panels: () => panels, openValidList, pickValidItem, rectOf, cellAt, frozenRows, frozenCols, settings: () => settings, paintFormats, cellStyles: CELL_STYLES };
+  panels: () => panels, openValidList, pickValidItem, rectOf, cellAt, frozenRows, frozenCols, settings: () => settings, paintFormats, cellStyles: CELL_STYLES,
+  placePicture, evaluationSteps, anchorAt, renderWatch, spellChecker, ext, data, currentRegionBox };
 
 start();

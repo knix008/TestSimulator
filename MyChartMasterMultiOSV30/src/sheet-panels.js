@@ -54,7 +54,7 @@ export function createPanels(api) {
     const names = S.sheets?.names ?? (S.docId ? [S.name] : []);
     const active = S.sheets?.active ?? 0;
     if (!S.docId) return empty(t('sheet.noChart'));
-    return `<div class="sx-plist" role="listbox" aria-label="${h(t('sheet.panel.sheets'))}">${names.map((n, i) => `<button type="button" class="sx-pitem ${i === active ? 'on' : ''}" data-psheet="${i}" role="option" aria-selected="${i === active}" title="${h(n)}">${icon('sheetWindow')}<span>${h(n)}</span></button>`).join('')}</div>
+    return `<div class="sx-plist" role="listbox" aria-label="${h(t('sheet.panel.sheets'))}">${names.map((n, i) => { const hidden = Boolean(S.sheets?.hidden?.[i]); const color = S.sheets?.colors?.[i]; return `<button type="button" class="sx-pitem ${i === active ? 'on' : ''} ${hidden ? 'hidden-sheet' : ''}" data-psheet="${i}" role="option" aria-selected="${i === active}" title="${h(hidden ? `${n} — ${t('sheets.hiddenTip')}` : n)}"${color ? ` style="--tab-color:${h(color)}"` : ''}>${icon(hidden ? 'sheetHide' : 'sheetWindow')}<span>${h(n)}</span>${color ? '<i class="sx-pswatch"></i>' : ''}</button>`; }).join('')}</div>
       <div class="sx-pbar">${['sheetAdd', 'sheetRename', 'sheetDuplicate', 'sheetLeft', 'sheetRight', 'sheetDelete'].map((id) => cmd(id, 'small')).join('')}</div>`;
   }
   function namesBody() {

@@ -1,0 +1,2025 @@
+// Main window: title row (icon · name · version, Home and the menus, the meeting, panel toggles, window
+// buttons), toolbar, the left panel (pages, people), the middle (the meeting's stage or a page), the
+// right panel (chat, polls, questions, rooms, notes, information), the bottom panel (log, transcript,
+// transfers, statistics), status bar; and the start page. The same page runs in the desktop app
+// (Tauri) and, served by the meeting server, in a browser (guests join without installing anything).
+import { getCurrentWindow, listen as listenEvent } from './platform/tauriapi.js';
+import { host, isDesktop } from './platform/api.js';
+import { switchFlag } from './flags.js';
+import { formatBytes, getLanguage, setLanguage, t } from './i18n.js';
+import { icon } from './icons.js';
+import { applyFont, applyTheme, CUSTOM, DARK_THEMES, LIGHT_THEMES, randomThemeId, resolveTheme, SYSTEM, themeName } from './themes.js';
+import { ANIMATIONS, defaultSettings, loadSettings, motionFactor, normalizeSettings, PANEL_MAX, PANEL_MIN, storeSettings, BOTTOM_MAX_SHARE, BOTTOM_TABS, LAYOUT_IDS } from './settings.js';
+import { escapeHtml, isMac, keyLabel, pointerDrag } from './ui/dom.js';
+import { AnimatedBackground } from './ui/background.js';
+import { paintImage, pickImage, storedImage } from './ui/bgimage.js';
+import { startBoard } from './ui/startboard.js';
+import { captureScreen, dropCapture, playScreen, popupOptions, screenOptions } from './ui/transition.js';
+import { closeMenu, closeTop, confirmPopup, findPopup, setPopupEffect, showMenu } from './ui/popups.js';
+import { refreshStartCards, startPageHtml } from './startpage.js';
+import { pageHtml, waitingHtml } from './pages.js';
+import { BOTTOM_ICONS, bottomBody, leftHtml, logRow, logText, PAGE_ICONS, RIGHT_TAB_ICONS, rightHtml, rightTabs, STATUS_LIST, transcriptRow } from './panels.js';
+import * as D from './dialogs.js';
+import * as M from './meetdialogs.js';
+import { Session, toHosts } from './meet/session.js';
+import { Stage, LAYOUT_ICONS } from './meet/stage.js';
+import { Whiteboard } from './meet/whiteboard.js';
+import { Camera, Microphone, mediaError, screenSupported } from './meet/media.js';
+import { parseCode, parseLink } from './meet/link.js';
+import { setSoundSpeaker } from './meet/sounds.js';
+import { saveBlob, saveText } from './meet/recorder.js';
+import { clearRecent, forgetServer, loadStore, nextStart, putScheduled, rememberServer, removeScheduled, save, store } from './meet/store.js';
+
+const root = document.querySelector('#app');
+const desktop = isDesktop();
+const appWindow = desktop ? getCurrentWindow() : null;
+const VERSION = globalThis.__MYMEET_BUILD__?.version ?? '1.0.0';
+const APP_ICON = new URL('../assets/icon-256.png', import.meta.url).href;
+const h = escapeHtml;
+const prefersDark = () => Boolean(globalThis.matchMedia?.('(prefers-color-scheme: dark)').matches);
+const REACTIONS = ['👍', '👏', '😂', '😮', '❤️', '🎉', '🙌', '🤔'];
+const MEDIA_KEYS = ['mic', 'noise', 'echoCancel', 'autoGain', 'micVolume', 'camera', 'quality', 'filter', 'background', 'backgroundImage', 'light', 'touchUp', 'captionTranslate'];
+
+const state = {
+  settings: loadSettings(),
+  showStart: false,
+  maximized: false,
+  fullscreen: false,
+  mini: false,
+  minWidth: 0,
+  notice: null,
+  logs: [],
+  transfers: [],
+  lan: [],
+  discovering: false,
+  recordings: null,
+  /** The cloud recordings on the server (null: not asked yet). */
+  cloud: null,
+  peopleFilter: '',
+  chatTo: '0',
+  chatDraft: '',
+  qaFilter: 'all',
+  qaSort: 'top',
+  logFilter: { level: 'all', text: '' },
+  view: { pinned: '', page: 0, whiteboard: false, annotate: false, annotateMode: 'pen' },
+  startCamera: false,
+};
+state.showStart = state.settings.showStartPage;
+if (!state.settings.folded || typeof state.settings.folded !== 'object') state.settings.folded = {};
+globalThis.__closeLabel = t('window.close');
+setPopupEffect((kind) => popupOptions(state.settings, kind));
+
+const listeners = new Map();
+const session = new Session({ emit: (kind, detail) => onSession(kind, detail ?? {}), settings: () => state.settings, version: VERSION });
+
+// ───────────────────────── small helpers
+
+let noticeTimer = 0;
+function notify(kind, text) {
+  state.notice = { kind, text };
+  clearTimeout(noticeTimer);
+  noticeTimer = setTimeout(() => { state.notice = null; renderStatus(); }, 6000);
+  renderStatus();
+  addLog(kind === 'error' ? 'error' : kind === 'warn' ? 'warn' : 'info', { text });
+}
+
+function addLog(level, entry) {
+  const e = { id: state.logs.length + 1, at: Date.now(), level, ...entry };
+  state.logs.push(e);
+  if (state.logs.length > 2000) state.logs.shift();
+  appendLog(e);
+}
+
+const errorText = (error) => { const code = error?.code ?? error?.message ?? String(error); return t(`error.${code}`, null, t(code, null, code)); };
+const openUrl = (url) => (desktop ? host('open_url', { url }) : Promise.resolve(window.open(url, '_blank', 'noopener')));
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); notify('success', t('notice.copied')); } catch { notify('error', t('notice.copyFailed')); }
+}
+
+function profileName() { return store().profile?.name || t('profile.defaultName'); }
+async function setProfileName(name) {
+  await save('profile', { ...store().profile, name: name.trim().slice(0, 60) });
+  if (session.inMeeting && name.trim()) session.rename(name.trim());
+  renderLeft();
+}
+
+const defaultServer = () => (desktop ? store().lastServer || store().servers[0]?.address || '' : '');
+
+const LOOPBACK = /^(localhost|127\.\d+\.\d+\.\d+|\[::1\])$/i;
+
+/** The link others open: the server's own page (the browser client) with the code after # and the
+ *  passcode as ?pwd=, so the link alone lets a guest in (to the waiting room, when it is on). */
+function meetingLink(code, server = session.conn.address, passcode = '') {
+  let base;
+  if (!desktop) base = location.origin;
+  else {
+    const address = server || defaultServer() || 'localhost';
+    const hostPart = address.replace(/^(https?|wss?):\/\//, '').replace(/\/.*$/, '');
+    base = `${/^(http|ws):\/\//.test(address) ? 'http' : 'https'}://${hostPart.includes(':') && !hostPart.startsWith('[') ? hostPart : `${hostPart}:47800`}`.replace(/:(\d+):47800/, ':$1');
+  }
+  if (code) base = reachableBase(base, server);
+  return `${base}/#${code}${code && passcode ? `?pwd=${encodeURIComponent(passcode)}` : ''}`;
+}
+
+/** "localhost" reaches only this computer: an invitation names the server's address toward the network (welcome.addresses). */
+function reachableBase(base, server) {
+  try {
+    const url = new URL(base);
+    const lan = session.welcome?.addresses?.find((a) => !LOOPBACK.test(a) && a !== '::1');
+    const sameServer = !desktop || !server || server === session.conn.address;
+    if (!LOOPBACK.test(url.hostname) || !lan || !sameServer) return base;
+    url.hostname = lan.includes(':') ? `[${lan}]` : lan;
+    return url.origin;
+  } catch { return base; }
+}
+
+/** A full address on the meeting server for one of its paths (a cloud recording, the live page). */
+function serverUrl(path, server = session.conn.address) {
+  return `${meetingLink('', server).replace(/\/#$/, '')}${path}`;
+}
+
+/** The address a SIP phone (or a SIP trunk) calls to join: sip:<code>*<passcode>@server:port. */
+function sipAddress(code, passcode = '', server = session.conn.address) {
+  const port = session.welcome?.sip?.port;
+  if (!port || !code) return '';
+  const hostName = new URL(meetingLink('', server)).hostname;
+  return `sip:${code.replace(/\D/g, '')}${passcode ? `*${passcode}` : ''}@${hostName.includes(':') ? `[${hostName}]` : hostName}:${port}`;
+}
+
+/** Scheduled meetings still to come, soonest first, with `next` (their next time). */
+function upcoming() {
+  const now = Date.now();
+  return store().scheduled.filter((m) => !desktop || true).map((m) => ({ ...m, next: nextStart(m, now) })).filter((m) => m.next).sort((a, b) => a.next - b.next);
+}
+
+function pages() {
+  const list = ['home'];
+  if (session.phase !== 'idle') list.push('meeting');
+  list.push('schedule', 'recordings', 'servers');
+  return list;
+}
+
+/** What the dialogs and pages need of the window. */
+const app = {
+  state,
+  session,
+  desktop,
+  version: VERSION,
+  notify,
+  errorText,
+  copyText,
+  openUrl,
+  meetingLink,
+  serverUrl,
+  sipAddress,
+  defaultServer,
+  upcoming,
+  pages,
+  profileName,
+  setProfileName,
+  updateSettings,
+  resetSettings,
+  logVisible: (e) => (state.logFilter.level === 'all' || e.level === state.logFilter.level) && (!state.logFilter.text || logText(e).toLowerCase().includes(state.logFilter.text.toLowerCase())),
+  mediaErrorKey: (e) => mediaError(e),
+  run: (id, ctx) => run(id, ctx),
+  onSession(kind, fn) {
+    if (!listeners.has(kind)) listeners.set(kind, new Set());
+    listeners.get(kind).add(fn);
+    return () => listeners.get(kind)?.delete(fn);
+  },
+};
+
+// ───────────────────────── settings of this window
+
+function updateSettings(patch) {
+  const before = state.settings;
+  state.settings = normalizeSettings({ ...state.settings, ...patch });
+  state.settings.folded = patch.folded ?? before.folded ?? {};
+  storeSettings(state.settings);
+  if (patch.language && patch.language !== before.language) {
+    setLanguage(state.settings.language);
+    globalThis.__closeLabel = t('window.close');
+    host('set_language', { language: state.settings.language }).catch(() => {});
+    renderAll(true);
+    D.refreshWindowContents(app, shortcutList());
+    return;
+  }
+  if ('theme' in patch || 'customTheme' in patch) applyTheme(resolveTheme(state.settings.theme, prefersDark(), state.settings.customTheme));
+  if (['theme', 'customTheme', 'fontSize'].some((k) => k in patch)) D.refreshWindowContents(app, shortcutList());
+  if ('fontSize' in patch) applyFont({ fontWeight: 400, fontStyle: 'normal', ...state.settings });
+  const media = MEDIA_KEYS.filter((k) => k in patch);
+  if (media.length) session.mediaSettingsChanged(media).catch(() => {});
+  if ('speaker' in patch) setSoundSpeaker(state.settings.speaker);
+  if ('showCaptions' in patch) stage?.drawCaptions(state.settings.showCaptions);
+  if (['layout', 'pageSize', 'hideSelf', 'hideNoVideo', 'mirror', 'speaker'].some((k) => k in patch)) { state.view.page = 0; stage?.update(); renderMeetingBar(); }
+  updateBackgroundState();
+  if (['animation', 'backgroundKind', 'screenTransition', 'animationRandom', 'animationInterval', 'startCardOpacity', 'screenTransitionBack', 'showStartPage'].some((k) => k in patch) && state.showStart) renderStartPage();
+  renderShellClasses();
+  renderStatus();
+  renderToolbarState();
+}
+
+function resetSettings() {
+  const keep = { language: state.settings.language, startLayout: null };
+  state.settings = normalizeSettings({ ...defaultSettings(keep.language), ...keep });
+  state.settings.folded = {};
+  storeSettings(state.settings);
+  applyTheme(resolveTheme(state.settings.theme, prefersDark(), state.settings.customTheme));
+  applyFont({ fontWeight: 400, fontStyle: 'normal', ...state.settings });
+  renderAll(true);
+}
+
+// ───────────────────────── meetings: starting, joining, leaving
+
+/** Shows the meeting (leaves the start page, goes to the meeting page). */
+function showMeeting() {
+  if (state.showStart) showStartPage(false);
+  if (state.settings.page !== 'meeting') { updateSettings({ page: 'meeting' }); renderAll(); }
+}
+
+async function newMeeting() {
+  if (session.phase !== 'idle' && !(await leaveFirst())) return;
+  const opts = await M.newMeetingPopup(app);
+  if (!opts) return;
+  session.local.audio = opts.audio;
+  session.local.video = opts.video;
+  session.local.companion = false;
+  session.local.viewer = false;
+  try {
+    await session.create(opts);
+    if (desktop && opts.address) await rememberServer(opts.address);
+    showMeeting();
+    // The meeting is there: its link and invitation, ready to copy and send.
+    if (state.settings.inviteOnCreate !== false) M.invitePopup(app, { code: session.code, title: session.title, passcode: session.passcode, server: session.conn.address });
+  } catch (e) { notify('error', errorText(e)); }
+}
+
+async function joinMeeting(prefill = {}) {
+  if (session.phase !== 'idle' && !(await leaveFirst())) return;
+  const opts = await M.joinPopup(app, prefill);
+  if (!opts) return;
+  await doJoin(opts);
+}
+
+async function doJoin(opts) {
+  lastJoin = opts;
+  try {
+    if (opts.name && !store().profile?.name) await setProfileName(opts.name);
+    await session.join(opts);
+    if (desktop && opts.address) await rememberServer(opts.address);
+    showMeeting();
+  } catch (e) { notify('error', errorText(e)); }
+}
+
+async function leaveFirst() {
+  const ok = await confirmPopup({ title: t('leave.title'), message: t('leave.forNew'), ok: t('leave.leave'), cancel: t('action.cancel'), danger: true, glyph: 'leaveCall' });
+  if (ok) session.leave();
+  return ok;
+}
+
+async function leaveMeeting() {
+  if (session.phase === 'idle') return;
+  if (session.phase !== 'in' || !state.settings.confirmLeave) { session.leave(); return; }
+  const choice = await M.leavePopup(app);
+  if (choice === 'end') session.endForAll();
+  else if (choice === 'leave') session.leave();
+}
+
+async function scheduleMeeting(existing = null) {
+  const opts = await M.schedulePopup(app, existing);
+  if (!opts) return;
+  try {
+    const done = await session.schedule(opts);
+    const item = { code: done.code, hostKey: done.hostKey, title: done.title, start: done.start, minutes: done.minutes, repeat: done.repeat, passcode: opts.passcode, settings: opts.settings, server: opts.address || session.conn.address };
+    await putScheduled(item);
+    if (desktop && opts.address) await rememberServer(opts.address);
+    notify('success', t(existing ? 'notice.scheduleSaved' : 'notice.scheduled', { title: done.title }));
+    renderAll();
+    if (!existing) M.invitePopup(app, item);
+  } catch (e) { notify('error', errorText(e)); }
+}
+
+const scheduledOf = (value) => { const [server, code] = String(value).split('|'); return store().scheduled.find((m) => m.code === code && m.server === server); };
+
+async function startScheduled(value) {
+  const m = scheduledOf(value);
+  if (!m) return;
+  if (session.phase !== 'idle' && !(await leaveFirst())) return;
+  session.local.audio = state.settings.joinAudio;
+  session.local.video = state.settings.joinVideo;
+  await doJoin({ address: m.server, code: m.code, passcode: m.passcode ?? '', audio: state.settings.joinAudio, video: state.settings.joinVideo });
+}
+
+async function deleteScheduled(value) {
+  const m = scheduledOf(value);
+  if (!m) return;
+  const ok = await confirmPopup({ title: t('schedule.deleteTitle'), message: t('schedule.deleteMessage', { title: m.title }), ok: t('action.delete'), cancel: t('action.cancel'), danger: true, glyph: 'trash' });
+  if (!ok) return;
+  await removeScheduled(m.code, m.server);
+  session.unschedule({ address: m.server, code: m.code, hostKey: m.hostKey }).catch(() => {});
+  renderAll();
+}
+
+/** A share without a camera: a new meeting where one shares the screen at once. */
+async function shareOnly() {
+  if (session.phase !== 'idle' && !(await leaveFirst())) return;
+  const address = defaultServer();
+  if (desktop && !address) { notify('warn', t('join.noServer')); goPage('servers'); return; }
+  session.local.audio = false;
+  session.local.video = false;
+  try {
+    await session.create({ address, title: t('home.shareOnlyTitle', { name: profileName() }), passcode: '', settings: {} });
+    showMeeting();
+    pendingShare = true;
+  } catch (e) { notify('error', errorText(e)); }
+}
+let pendingShare = false;
+
+// ───────────────────────── media and the meeting's controls
+
+const toggleAudio = () => session.setAudio(!session.local.audio);
+const toggleVideo = () => session.setVideo(!session.local.video);
+async function toggleShare() {
+  if (session.local.screen) { session.stopScreen(); return; }
+  if (!screenSupported()) { notify('error', t('share.unsupported')); return; }
+  await session.startScreen({ audio: state.settings.shareAudio });
+}
+
+function recordingSources() {
+  const tiles = [];
+  for (const el of stage?.root.querySelectorAll('.tile') ?? []) {
+    const p = session.people.get(Number(el.dataset.id));
+    if (!p) continue;
+    tiles.push({ video: el.querySelector('video'), name: p.name, screen: el.dataset.kind === 'screen', speaking: session.speaking.has(p.id), muted: !p.audio, off: el.classList.contains('no-video'), color: el.querySelector('.tile-avatar span')?.style.background });
+  }
+  const audio = [];
+  if (session.mic.track && session.local.audio) audio.push(session.mic.track);
+  for (const peer of session.mesh.peers.values()) for (const s of peer.streams.values()) audio.push(...s.getAudioTracks());
+  return { tiles, audio };
+}
+
+async function toggleRecord() {
+  // The files are kept when the recording ends, however it ends (onSession 'record').
+  if (session.rec) { await session.stopRecording(); return; }
+  if (!session.isMod && !session.me?.mayRecord) {
+    if (session.m?.settings?.allowRecordRequest === false) { notify('warn', t('record.notAllowed')); return; }
+    askedRecord = true;
+    notify('info', t('record.asked'));
+  }
+  await session.startRecording(recordingSources);
+}
+
+async function toggleCloudRecord() {
+  if (session.cloud) { await session.stopCloud(); notify('info', t('cloud.stopped')); return; }
+  if (!session.isMod && !session.me?.mayRecord) { notify('warn', t('error.record.notAllowed')); return; }
+  await session.startCloud(recordingSources);
+  notify('success', t('cloud.started'));
+}
+
+function openSummary() {
+  M.summaryPopup(app);
+  session.requestSummary(getLanguage());
+}
+
+async function togglePip() {
+  try { await stage?.pictureInPicture(); } catch { notify('error', t('pip.unavailable')); }
+}
+
+async function toggleFullscreen() {
+  state.fullscreen = !state.fullscreen;
+  if (desktop) await host('set_fullscreen', { on: state.fullscreen }).catch(() => {});
+  else if (state.fullscreen) await document.documentElement.requestFullscreen?.().catch(() => {});
+  else if (document.fullscreenElement) await document.exitFullscreen().catch(() => {});
+  root.classList.toggle('fullscreen', state.fullscreen);
+  renderToolbarState();
+  updateMinimumWidth();
+}
+
+/** A small window on top of the others with just the stage (desktop). */
+async function toggleMini() {
+  if (!desktop) return togglePip();
+  state.mini = !state.mini;
+  root.classList.toggle('mini', state.mini);
+  await host('set_mini', { on: state.mini, width: 420, height: 300 }).catch(() => {});
+  if (!state.mini) updateMinimumWidth();
+  stage?.size();
+  renderToolbarState();
+  return undefined;
+}
+
+function toggleBoard(on = !state.view.whiteboard) {
+  state.view.whiteboard = on;
+  ensureBoard();
+  stage?.update();
+  renderMeetingBar();
+  renderToolbarState();
+}
+
+function sendReaction(emoji) {
+  if (!session.inMeeting) return;
+  if (session.m?.settings?.allowReactions === false && !session.isMod) { notify('warn', t('react.off')); return; }
+  session.react(emoji);
+}
+
+function reactionMenu(anchor) {
+  const status = STATUS_LIST.map(([k, e]) => ({ label: `${e} ${t(`status.${k}`)}`, checked: session.me?.status === k, run: () => session.setStatus(session.me?.status === k ? '' : k) }));
+  showMenu([
+    { grid: true, title: t('react.title'), glyph: 'reaction', columns: 4, items: REACTIONS.map((e) => ({ label: e, html: `<span class="emoji-big">${e}</span>`, run: () => sendReaction(e) })) },
+    '-',
+    { label: t(session.local.hand ? 'action.lowerHand' : 'action.raiseHand'), glyph: 'hand', run: () => session.setHand(!session.local.hand) },
+    '-',
+    ...status,
+    { label: t('status.clear'), glyph: 'close', run: () => session.setStatus('') },
+  ], anchor, { className: 'reaction-menu' });
+}
+
+function layoutMenu(anchor) {
+  showMenu([
+    ...LAYOUT_IDS.map((id) => ({ label: t(`layout.${id}`), glyph: LAYOUT_ICONS[id], checked: state.settings.layout === id, run: () => updateSettings({ layout: id }) })),
+    '-',
+    ...[4, 9, 16, 25, 49].map((n) => ({ label: t('pref.tiles', { n }), glyph: `n:${n}`, checked: state.settings.pageSize === n, run: () => updateSettings({ pageSize: n }) })),
+    '-',
+    { label: t('pref.hideSelf'), glyph: 'hideSelf', checked: state.settings.hideSelf, run: () => updateSettings({ hideSelf: !state.settings.hideSelf }) },
+    { label: t('pref.hideNoVideo'), glyph: 'cameraOff', checked: state.settings.hideNoVideo, run: () => updateSettings({ hideNoVideo: !state.settings.hideNoVideo }) },
+    { label: t('pref.mirror'), glyph: 'mirror', checked: state.settings.mirror, run: () => updateSettings({ mirror: !state.settings.mirror }) },
+    state.view.pinned ? { label: t('tile.unpin'), glyph: 'unpin', run: () => { state.view.pinned = ''; stage?.update(); } } : null,
+  ].filter(Boolean), anchor);
+}
+
+function annotateMenu(anchor) {
+  const sharing = [...session.people.values()].some((p) => p.screen);
+  showMenu([
+    { label: t('annotate.pen'), glyph: 'pencil', checked: state.view.annotate && state.view.annotateMode === 'pen', disabled: !sharing, run: () => { state.view.annotate = !(state.view.annotate && state.view.annotateMode === 'pen'); state.view.annotateMode = 'pen'; stage?.update(); renderToolbarState(); } },
+    { label: t('annotate.laser'), glyph: 'laser', checked: state.view.annotate && state.view.annotateMode === 'laser', disabled: !sharing, run: () => { state.view.annotate = !(state.view.annotate && state.view.annotateMode === 'laser'); state.view.annotateMode = 'laser'; stage?.update(); renderToolbarState(); } },
+    { label: t('annotate.clear'), glyph: 'eraser', disabled: !sharing, run: () => { const sharer = [...session.people.values()].find((p) => p.screen); if (sharer) stage?.clearAnnotations(sharer.id); } },
+  ], anchor);
+}
+
+/** The menu of a person (their tile or their row): what one may do to them. */
+function personMenu(p, anchor, kind = 'cam') {
+  if (!p) return;
+  const me = p.id === session.myId;
+  const mod = session.isMod;
+  const host = session.isHost;
+  const key = `${p.id}:${kind}`;
+  const items = [
+    { label: t(state.view.pinned === key ? 'tile.unpin' : 'tile.pin'), glyph: state.view.pinned === key ? 'unpin' : 'pin', run: () => { state.view.pinned = state.view.pinned === key ? '' : key; stage?.update(); } },
+  ];
+  if (me) {
+    items.push({ label: t('action.rename'), glyph: 'rename', run: renameSelf });
+    if (kind === 'cam') items.push({ label: t('pref.mirror'), glyph: 'mirror', checked: state.settings.mirror, run: () => updateSettings({ mirror: !state.settings.mirror }) });
+    if (session.local.hand) items.push({ label: t('action.lowerHand'), glyph: 'hand', run: () => session.setHand(false) });
+  } else {
+    if (session.m?.settings?.privateChat || mod) items.push({ label: t('people.chat'), glyph: 'chat', run: () => { state.chatTo = String(p.id); updateSettings({ rightTab: 'chat', showRightPanel: true }); renderRight(); root.querySelector('[data-chat-text]')?.focus(); } });
+    items.push({ label: t('people.volume'), glyph: 'speaker', run: () => volumePopup(p) });
+    if (kind === 'screen' && desktop && session.rcOwner !== p.id) items.push({ label: t('rc.request'), glyph: 'remoteControl', run: () => { session.requestControl(p.id); notify('info', t('rc.requested', { name: p.name })); } });
+    if (kind === 'screen' && session.rcOwner === p.id) items.push({ label: t('rc.stop'), glyph: 'stopControl', run: () => session.stopControl() });
+  }
+  if (mod && !(p.role === 'host' && !host)) {
+    items.push('-');
+    items.push({ label: t((session.m?.spotlight ?? []).includes(p.id) ? 'host.unspotlight' : 'host.spotlight'), glyph: 'spotlight', run: () => session.hostAction('spotlight', { id: p.id }) });
+    if ((session.m?.spotlight ?? []).length && !(session.m?.spotlight ?? []).includes(p.id)) items.push({ label: t('host.addSpotlight'), glyph: 'spotlight', run: () => session.hostAction('spotlight', { id: p.id, add: true }) });
+    if (!me) {
+      items.push(p.audio ? { label: t('host.mute'), glyph: 'micOff', run: () => session.hostAction('mute', { id: p.id }) } : { label: t('host.askUnmute'), glyph: 'mic', run: () => session.hostAction('askUnmute', { id: p.id }) });
+      items.push(p.video ? { label: t('host.stopVideo'), glyph: 'cameraOff', run: () => session.hostAction('stopVideo', { id: p.id }) } : { label: t('host.askVideo'), glyph: 'camera', run: () => session.hostAction('askVideo', { id: p.id }) });
+      if (p.screen) items.push({ label: t('host.stopShare'), glyph: 'screenShareOff', run: () => session.hostAction('stopShare', { id: p.id }) });
+      if (p.handAt) items.push({ label: t('host.lowerHand'), glyph: 'hand', run: () => session.hostAction('lowerHands') });
+      items.push({ label: t('host.rename'), glyph: 'rename', run: async () => { const name = await D.promptPopup({ title: t('host.rename'), label: t('join.name'), value: p.name, max: 60 }); if (name) session.hostAction('rename', { id: p.id, name }); } });
+      if (host && p.role !== 'cohost') items.push({ label: t('host.makeCohost'), glyph: 'cohost', run: () => session.hostAction('role', { id: p.id, role: 'cohost' }) });
+      if (host && p.role === 'cohost') items.push({ label: t('host.removeCohost'), glyph: 'user', run: () => session.hostAction('role', { id: p.id, role: 'participant' }) });
+      if (host) items.push({ label: t('host.makeHost'), glyph: 'crown', run: async () => { if (await confirmPopup({ title: t('host.makeHost'), message: t('host.makeHostConfirm', { name: p.name }), ok: t('host.makeHost'), cancel: t('action.cancel'), glyph: 'crown' })) session.hostAction('role', { id: p.id, role: 'host' }); } });
+      if (p.role === 'participant') items.push({ label: t('host.makeViewer'), glyph: 'viewer', run: () => session.hostAction('role', { id: p.id, role: 'viewer' }) });
+      if (p.role === 'viewer') items.push({ label: t('host.makeParticipant'), glyph: 'user', run: () => session.hostAction('role', { id: p.id, role: 'participant' }) });
+      items.push({ label: t(p.mayRecord ? 'host.disallowRecord' : 'host.allowRecord'), glyph: 'record', run: () => session.hostAction('allowRecord', { id: p.id, on: !p.mayRecord }) });
+      if ((session.m?.recording ?? []).includes(p.id)) items.push({ label: t('host.stopRecord'), glyph: 'recordStop', run: () => session.hostAction('stopRecord', { id: p.id }) });
+      items.push({ label: t('host.captioner'), glyph: 'captions', checked: session.m?.captioner === p.id, run: () => session.hostAction('captioner', { id: session.m?.captioner === p.id ? 0 : p.id }) });
+      items.push('-');
+      items.push({ label: t('host.toWaiting'), glyph: 'waitingRoom', run: () => session.hostAction('toWaiting', { id: p.id }) });
+      items.push({ label: t('host.remove'), glyph: 'disconnect', danger: true, run: async () => { if (await confirmPopup({ title: t('host.remove'), message: t('host.removeConfirm', { name: p.name }), ok: t('host.remove'), cancel: t('action.cancel'), danger: true, glyph: 'disconnect' })) session.hostAction('remove', { id: p.id }); } });
+    }
+  }
+  showMenu(items, anchor);
+}
+
+function volumePopup(p) {
+  const current = stage?.volumes.get(p.id) ?? 100;
+  D.choicePopup({ kind: 'volume', title: t('people.volumeOf', { name: p.name }), message: t('people.volumeHint'), glyph: 'speaker', choices: [0, 50, 100].map((v) => ({ id: String(v), label: `${v}%`, glyph: v ? 'speaker' : 'speakerOff', primary: v === current })) }).then((v) => { if (v !== null) stage?.setVolume(p.id, Number(v)); });
+}
+
+async function renameSelf() {
+  const name = await D.promptPopup({ title: t('action.rename'), label: t('join.name'), value: session.me?.name ?? profileName(), max: 60 });
+  if (!name) return;
+  await setProfileName(name);
+}
+
+// ───────────────────────── the stage, the whiteboard
+
+let stage = null;
+let board = null;
+let boardHost = null;
+
+function ensureStage(hostEl) {
+  if (stage && stage.host === hostEl && hostEl.contains(stage.root)) return;
+  stage?.destroy();
+  stage = new Stage(hostEl, {
+    me: () => session.myId,
+    people: () => [...session.people.values()].filter((p) => !p.waiting && p.room === (session.me?.room ?? 0)),
+    allPeople: () => [...session.people.values()].filter((p) => !p.waiting),
+    settings: () => state.settings,
+    view: () => ({ ...state.view, layout: state.settings.layout, hideSelf: state.settings.hideSelf, hideNoVideo: state.settings.hideNoVideo, mirror: state.settings.mirror, pageSize: state.settings.pageSize }),
+    meeting: () => session.m,
+    stream: (p, kind) => session.streamOf(p, kind),
+    speaking: session.speaking,
+    deaf: () => session.local.companion,
+    quality: (id) => session.mesh.stats.get(id)?.quality ?? 0,
+    onTileMenu: (p, kind, anchor) => personMenu(p, anchor, kind),
+    onPin: (key) => { state.view.pinned = state.view.pinned === key ? '' : key; stage.update(); },
+    onPage: (delta) => { state.view.page = Math.max(0, Math.min((stage.pages ?? 1) - 1, (stage.page ?? 0) + delta)); stage.update(); },
+    sendAnnotate: (op) => session.annotate(op),
+    rcTarget: () => session.rcOwner,
+    rcInput: (ev) => session.rcInput(ev),
+    get whiteboardHost() { return state.view.whiteboard ? boardHost : null; },
+  });
+  stage.update();
+  stage.drawCaptions(state.settings.showCaptions);
+}
+
+const canDraw = () => session.inMeeting && (session.m?.settings?.whiteboard !== 'hosts' || session.isMod);
+
+function ensureBoard() {
+  if (!state.view.whiteboard) return;
+  if (!boardHost) {
+    boardHost = document.createElement('div');
+    boardHost.className = 'board-host';
+    board = new Whiteboard(boardHost, {
+      send: (op) => session.wb(op),
+      canDraw,
+      onExport: (blob) => saveBlob(blob, `${t('wb.fileName')}-${session.code}.png`).then((path) => { if (path) notify('success', t('notice.saved', { path })); }),
+      prompt: (label) => D.promptPopup({ title: t('wb.title'), label, multiline: true }),
+    });
+  }
+  board.setOps(session.wbOps);
+}
+
+function dropStage() {
+  stage?.destroy();
+  stage = null;
+  board?.destroy();
+  board = null;
+  boardHost = null;
+}
+
+// ───────────────────────── commands
+
+const inMeeting = () => session.inMeeting;
+const mod = () => session.inMeeting && session.isMod;
+
+/** Opens the right panel on a tab; the same tab again folds the panel. */
+function goRight(tab) {
+  const same = state.settings.showRightPanel && state.settings.rightTab === tab;
+  updateSettings({ rightTab: tab, showRightPanel: !same });
+  if (tab === 'chat') session.unread = 0;
+  renderRight();
+  renderMeetingBar();
+}
+
+function goPage(id) {
+  closeMenu();
+  if (state.showStart) { state.settings.page = id; showStartPage(false); }
+  updateSettings({ page: id });
+  if (id === 'recordings') { refreshRecordings(); refreshCloud(); }
+  renderAll();
+}
+
+/** The cloud recordings of the meetings this window hosted, on the server it is connected to. */
+async function refreshCloud() {
+  const address = desktop ? (session.conn.address || store().lastServer || '') : '';
+  if (desktop && !address) { state.cloud = []; return; }
+  const mine = store().recent.filter((r) => r.hostKey && (!desktop || r.server === address)).map((r) => ({ code: r.code, hostKey: r.hostKey }));
+  const unique = mine.filter((r, i) => mine.findIndex((x) => x.code === r.code) === i);
+  try { await session.connect(address); session.cloudList(unique); } catch { state.cloud = []; }
+}
+
+async function refreshRecordings() {
+  if (!desktop) return;
+  state.recordings = await host('list_recordings').catch(() => null);
+  if (!state.showStart && state.settings.page === 'recordings') renderCenter();
+}
+
+async function discover() {
+  if (!desktop || state.discovering) return;
+  state.discovering = true;
+  renderLanParts();
+  const found = await host('discover_servers').catch(() => []);
+  state.lan = (found ?? []).map((x) => ({ name: x.name, address: x.address, version: x.version, fingerprint: x.fingerprint }));
+  state.discovering = false;
+  renderLanParts();
+}
+
+function renderLanParts() {
+  if (state.showStart) refreshStartCards(app, root);
+  else if (state.settings.page === 'servers') renderCenter();
+}
+
+function shuffleBackground() {
+  const kinds = ANIMATIONS.filter((k) => k !== state.settings.animation);
+  updateSettings({ animation: kinds[Math.floor(Math.random() * kinds.length)], backgroundKind: 'animated' });
+}
+
+async function chooseStartImage() {
+  try {
+    const picked = await pickImage();
+    if (!picked) return;
+    if (state.settings.backgroundKind === 'image') renderStartPage(); else updateSettings({ backgroundKind: 'image' });
+    notify('success', t('notice.background', { name: picked.name }));
+  } catch { notify('error', t('error.background')); }
+}
+
+function randomStartBackground() {
+  if (!state.settings.animationRandom || state.settings.backgroundKind !== 'animated') return;
+  const kinds = ANIMATIONS.filter((k) => k !== state.settings.animation);
+  state.settings.animation = kinds[Math.floor(Math.random() * kinds.length)];
+  storeSettings(state.settings);
+}
+
+async function exitApp() {
+  if (session.phase !== 'idle') {
+    const ok = await confirmPopup({ title: t('confirm.exitTitle'), message: t('confirm.exitMeeting'), ok: t(desktop ? 'action.exit' : 'action.leavePage'), cancel: t('action.cancel'), danger: true, glyph: 'exit' });
+    if (!ok) return;
+    if (session.rec) await session.stopRecording().catch(() => {});
+    session.leave();
+  }
+  if (desktop) setTimeout(() => host('app_exit').catch(() => {}), 150);
+  else { session.disconnect(); location.href = location.pathname; }
+}
+
+/** 정렬: the panels at their usual sizes, every part open, the start page's cards in order. */
+function arrangePanels() {
+  updateSettings({ sideWidth: 300, bottomHeight: 200, folded: {}, showLeftPanel: true, showRightPanel: true, showBottomPanel: true });
+  if (state.showStart) startCards?.arrange();
+  renderAll();
+  notify('info', t('notice.arranged'));
+}
+
+function foldAll(fold) {
+  const ids = [...root.querySelectorAll('[data-section]')].map((el) => el.dataset.section);
+  updateSettings({ folded: fold ? Object.fromEntries(ids.map((id) => [id, true])) : {} });
+  renderLeft();
+}
+
+const sharing = () => [...session.people.values()].some((p) => p.screen);
+const canTalk = () => inMeeting() && !session.local.companion && session.me?.role !== 'viewer';
+
+const commands = {
+  home: { glyph: 'home', label: 'menu.home', run: () => showStartPage(!state.showStart) },
+  newMeeting: { glyph: 'meetingNew', label: 'action.newMeeting', key: 'Ctrl+N', run: newMeeting },
+  join: { glyph: 'meetingJoin', label: 'action.join', key: 'Ctrl+O', run: () => joinMeeting() },
+  schedule: { glyph: 'schedule', label: 'action.schedule', key: 'Ctrl+Shift+S', run: () => scheduleMeeting() },
+  shareOnly: { glyph: 'screenShare', label: 'home.shareOnly', run: shareOnly },
+  invite: { glyph: 'invite', label: 'action.invite', key: 'Ctrl+I', enabled: inMeeting, run: () => M.invitePopup(app, { code: session.code, title: session.title, passcode: session.passcode, server: session.conn.address }) },
+  copyLink: { glyph: 'copyLink', label: 'invite.copyLink', enabled: inMeeting, run: () => copyText(meetingLink(session.code, session.conn.address, session.passcode)) },
+  meetingInfo: { glyph: 'meetingInfo', label: 'info.title', enabled: inMeeting, run: () => M.meetingInfoPopup(app) },
+  leave: { glyph: 'leaveCall', label: 'action.leave', key: 'Ctrl+Shift+L', enabled: () => session.phase !== 'idle', run: leaveMeeting },
+  endAll: { glyph: 'endCall', label: 'leave.endAll', enabled: () => inMeeting() && session.isHost, run: async () => { if (await confirmPopup({ title: t('leave.endAll'), message: t('leave.endAllConfirm'), ok: t('leave.endAll'), cancel: t('action.cancel'), danger: true, glyph: 'endCall' })) session.endForAll(); } },
+  audio: { glyph: () => (session.local.audio ? 'mic' : 'micOff'), label: () => (session.local.audio ? 'action.mute' : 'action.unmute'), key: 'Ctrl+D', enabled: canTalk, checked: () => session.local.audio, run: toggleAudio },
+  video: { glyph: () => (session.local.video ? 'camera' : 'cameraOff'), label: () => (session.local.video ? 'action.stopVideo' : 'action.startVideo'), key: 'Ctrl+E', enabled: canTalk, checked: () => session.local.video, run: toggleVideo },
+  share: { glyph: () => (session.local.screen ? 'screenShareOff' : 'screenShare'), label: () => (session.local.screen ? 'action.stopShare' : 'action.share'), key: 'Alt+S', enabled: () => inMeeting() && session.me?.role !== 'viewer', checked: () => session.local.screen, run: toggleShare },
+  record: { glyph: () => (session.rec ? 'recordStop' : 'record'), label: () => (session.rec ? 'action.stopRecord' : 'action.record'), key: 'Alt+R', enabled: inMeeting, checked: () => Boolean(session.rec), run: toggleRecord },
+  cloudRecord: { glyph: () => (session.cloud ? 'cloudStop' : 'cloudRecord'), label: () => (session.cloud ? 'action.stopCloudRecord' : 'action.cloudRecord'), enabled: () => inMeeting() && (session.isMod || Boolean(session.me?.mayRecord) || Boolean(session.cloud)), checked: () => Boolean(session.cloud), run: toggleCloudRecord },
+  live: { glyph: () => (session.m?.live?.on ? 'liveStop' : 'liveStream'), label: 'action.live', enabled: mod, checked: () => Boolean(session.m?.live?.on), run: () => M.livePopup(app, recordingSources) },
+  summary: { glyph: 'aiSummary', label: 'action.summary', enabled: inMeeting, run: openSummary },
+  pauseRecord: { glyph: () => (session.recState?.paused ? 'play' : 'pause'), label: () => (session.recState?.paused ? 'action.resumeRecord' : 'action.pauseRecord'), enabled: () => Boolean(session.rec), run: () => session.rec?.pause(!session.recState?.paused) },
+  hand: { glyph: 'hand', label: () => (session.local.hand ? 'action.lowerHand' : 'action.raiseHand'), key: 'Alt+Y', enabled: inMeeting, checked: () => session.local.hand, run: () => session.setHand(!session.local.hand) },
+  react: { glyph: 'reaction', label: 'action.react', enabled: inMeeting, run: (ctx) => reactionMenu(ctx?.anchor ?? root.querySelector('[data-command="react"]')) },
+  chat: { glyph: 'chat', label: 'right.chat', key: 'Alt+H', enabled: inMeeting, checked: () => state.settings.showRightPanel && state.settings.rightTab === 'chat', run: () => goRight('chat') },
+  people: { glyph: 'users', label: 'action.people', key: 'Alt+U', enabled: inMeeting, checked: () => state.settings.showLeftPanel, run: () => updateSettings({ showLeftPanel: !state.settings.showLeftPanel }) },
+  polls: { glyph: 'poll', label: 'right.polls', enabled: inMeeting, checked: () => state.settings.showRightPanel && state.settings.rightTab === 'polls', run: () => goRight('polls') },
+  qa: { glyph: 'qa', label: 'right.qa', enabled: inMeeting, checked: () => state.settings.showRightPanel && state.settings.rightTab === 'qa', run: () => goRight('qa') },
+  rooms: { glyph: 'breakout', label: 'right.rooms', enabled: inMeeting, checked: () => state.settings.showRightPanel && state.settings.rightTab === 'rooms', run: () => goRight('rooms') },
+  notes: { glyph: 'notes', label: 'right.notes', enabled: inMeeting, checked: () => state.settings.showRightPanel && state.settings.rightTab === 'notes', run: () => goRight('notes') },
+  layoutMenu: { glyph: () => LAYOUT_ICONS[state.settings.layout], label: 'action.layout', enabled: inMeeting, run: (ctx) => layoutMenu(ctx?.anchor ?? root.querySelector('[data-command="layoutMenu"]')) },
+  pip: { glyph: 'pip', label: 'action.pip', enabled: inMeeting, run: togglePip },
+  mini: { glyph: 'companion', label: 'action.mini', enabled: () => inMeeting() && desktop, checked: () => state.mini, run: toggleMini },
+  fullscreen: { glyph: () => (state.fullscreen ? 'fullscreenExit' : 'fullscreen'), label: () => (state.fullscreen ? 'action.exitFullscreen' : 'action.fullscreen'), key: 'F11', checked: () => state.fullscreen, run: toggleFullscreen },
+  whiteboard: { glyph: 'whiteboard', label: 'action.whiteboard', key: 'Alt+W', enabled: inMeeting, checked: () => state.view.whiteboard, run: () => toggleBoard() },
+  boardAll: { glyph: 'whiteboard', label: () => (session.m?.whiteboardOpen ? 'action.boardCloseAll' : 'action.boardOpenAll'), enabled: mod, run: () => session.hostAction('whiteboard', { on: !session.m?.whiteboardOpen }) },
+  annotate: { glyph: 'annotate', label: 'action.annotate', enabled: () => inMeeting() && sharing() && Boolean(session.m?.settings?.allowAnnotate || session.isMod), checked: () => state.view.annotate, run: (ctx) => annotateMenu(ctx?.anchor ?? root.querySelector('[data-command="annotate"]')) },
+  captions: { glyph: 'captions', label: 'action.captions', key: 'Alt+C', enabled: inMeeting, checked: () => state.settings.showCaptions, run: () => updateSettings({ showCaptions: !state.settings.showCaptions }) },
+  security: { glyph: 'security', label: 'action.security', enabled: mod, run: () => M.securityPopup(app) },
+  muteAll: { glyph: 'muteAll', label: 'host.muteAll', enabled: mod, run: () => session.hostAction('muteAll') },
+  lowerHands: { glyph: 'hand', label: 'host.lowerHands', enabled: mod, run: () => session.hostAction('lowerHands') },
+  admitAll: { glyph: 'admit', label: 'host.admitAll', enabled: () => mod() && [...session.people.values()].some((p) => p.waiting), run: () => session.hostAction('admitAll') },
+  lock: { glyph: () => (session.m?.locked ? 'lock' : 'lockOpen'), label: () => (session.m?.locked ? 'host.unlock' : 'host.lock'), enabled: mod, checked: () => Boolean(session.m?.locked), run: () => session.hostAction('lock', { on: !session.m?.locked }) },
+  waitingRoom: { glyph: 'waitingRoom', label: 'setting.waitingRoom', enabled: mod, checked: () => Boolean(session.m?.settings?.waitingRoom), run: () => session.hostAction('set', { key: 'waitingRoom', value: !session.m?.settings?.waitingRoom }) },
+  spotlightOff: { glyph: 'spotlight', label: 'host.spotlightOff', enabled: () => mod() && (session.m?.spotlight ?? []).length > 0, run: () => session.hostAction('spotlight', { id: 0 }) },
+  attendance: { glyph: 'attendance', label: 'host.attendance', enabled: mod, run: () => session.attendance() },
+  newPoll: { glyph: 'poll', label: 'poll.new', enabled: mod, run: () => onAct('poll-new') },
+  roomsSetup: { glyph: 'breakout', label: 'rooms.setup', enabled: mod, run: () => onAct('rooms-setup') },
+  saveChat: { glyph: 'save', label: 'action.saveChat', enabled: () => session.chat.length > 0, run: () => saveText(session.chat.map((c) => `[${new Date(c.at).toLocaleString()}] ${c.name}: ${c.text}${c.file ? ` (${c.file.name})` : ''}`).join('\n'), `chat-${session.code || 'meeting'}.txt`) },
+  saveTranscript: { glyph: 'transcript', label: 'action.saveTranscript', enabled: () => session.transcript.length > 0, run: () => saveText(session.transcript.map((c) => `[${new Date(c.at ?? Date.now()).toLocaleString()}] ${c.name}: ${c.text}`).join('\n'), `transcript-${session.code || 'meeting'}.txt`) },
+  stats: { glyph: 'stats2', label: 'bottom.stats', enabled: inMeeting, run: () => { updateSettings({ bottomTab: 'stats', showBottomPanel: true }); renderBottom(); } },
+  discover: { glyph: 'radarScan', label: 'servers.discover', enabled: () => desktop, run: discover },
+  leftPanel: { glyph: 'panelLeft', label: 'action.leftPanel', key: 'Ctrl+1', checked: () => state.settings.showLeftPanel, enabled: () => !state.showStart, run: () => updateSettings({ showLeftPanel: !state.settings.showLeftPanel }) },
+  bottomPanel: { glyph: 'panelBottom', label: 'action.bottomPanel', key: 'Ctrl+J', checked: () => state.settings.showBottomPanel, enabled: () => !state.showStart, run: () => updateSettings({ showBottomPanel: !state.settings.showBottomPanel }) },
+  rightPanel: { glyph: 'panelRight', label: 'action.rightPanel', key: 'Ctrl+2', checked: () => state.settings.showRightPanel, enabled: () => !state.showStart, run: () => updateSettings({ showRightPanel: !state.settings.showRightPanel }) },
+  statusBar: { glyph: 'statusBar', label: 'action.statusBar', checked: () => state.settings.showStatusBar, run: () => updateSettings({ showStatusBar: !state.settings.showStatusBar }) },
+  arrange: { glyph: 'autoArrange', label: 'action.arrange', key: 'Ctrl+Shift+A', run: arrangePanels },
+  foldAll: { glyph: 'chevronUp', label: 'action.foldAll', enabled: () => !state.showStart, run: () => foldAll(true) },
+  unfoldAll: { glyph: 'chevronDown', label: 'action.unfoldAll', enabled: () => !state.showStart, run: () => foldAll(false) },
+  theme: { glyph: 'palette', label: 'action.themeRandom', run: () => { const id = randomThemeId(state.settings.theme); updateSettings({ theme: id }); notify('info', t('notice.theme', { name: themeName(id, getLanguage()) })); } },
+  themeMenu: { glyph: 'chevronDown', label: 'action.themeChoose', run: (ctx) => themeMenu(ctx?.anchor ?? root.querySelector('[data-command="themeMenu"]')) },
+  language: { glyph: 'globe', label: 'action.language', key: 'Ctrl+L', run: () => updateSettings({ language: getLanguage() === 'ko' ? 'en' : 'ko' }) },
+  preferences: { glyph: 'gear', label: 'action.preferences', key: 'Ctrl+,', run: (ctx) => D.preferencesPopup(app, ctx?.tab ?? 'general') },
+  devices: { glyph: 'mic', label: 'action.devices', run: () => D.preferencesPopup(app, 'audio') },
+  about: { glyph: 'info', label: 'action.about', run: () => D.aboutPopup(app) },
+  guide: { glyph: 'userGuide', label: 'action.userGuide', key: 'F1', run: () => D.docPopup(app, 'UsersGuide') },
+  tutorial: { glyph: 'tutorialDoc', label: 'action.tutorialDoc', run: () => D.docPopup(app, 'Tutorial') },
+  welcome: { glyph: 'bulb', label: 'welcome.title', enabled: () => state.showStart, run: openWelcome },
+  shortcuts: { glyph: 'keyboard', label: 'action.shortcuts', run: () => D.shortcutsPopup(app, shortcutList()) },
+  exit: { glyph: 'exit', label: () => (desktop ? 'action.exit' : 'action.leavePage'), run: exitApp },
+  hide: { glyph: 'tray', label: 'action.hideToTray', enabled: () => desktop, run: () => host('hide_window') },
+};
+for (const id of ['home', 'meeting', 'schedule', 'recordings', 'servers']) {
+  commands[`page:${id}`] = { glyph: PAGE_ICONS[id], label: `page.${id}`, enabled: () => id !== 'meeting' || session.phase !== 'idle', checked: () => !state.showStart && state.settings.page === id, run: () => goPage(id) };
+}
+for (const id of LAYOUT_IDS) commands[`layout:${id}`] = { glyph: LAYOUT_ICONS[id], label: `layout.${id}`, enabled: inMeeting, checked: () => state.settings.layout === id, run: () => updateSettings({ layout: id }) };
+
+const valueOf = (v) => (typeof v === 'function' ? v() : v);
+const labelOf = (id) => t(valueOf(commands[id]?.label));
+const glyphOf = (id) => valueOf(commands[id]?.glyph);
+const commandEnabled = (id) => (commands[id]?.enabled ? commands[id].enabled() : true);
+function commandTip(id) {
+  const c = commands[id];
+  if (!c) return '';
+  return `${labelOf(id)}${c.key ? ` (${keyLabel(c.key)})` : ''}`;
+}
+
+async function run(id, context) {
+  const c = commands[id];
+  if (!c || !commandEnabled(id)) return;
+  closeMenu();
+  try { await c.run(context); } catch (e) { notify('error', errorText(e)); }
+  renderToolbarState();
+}
+
+function shortcutList() {
+  return Object.entries(commands).filter(([, c]) => c.key).map(([id, c]) => [keyLabel(c.key), valueOf(c.label), glyphOf(id)])
+    .concat([[t('shortcut.space'), 'shortcut.pushToTalk', 'keyboard'], ['Esc', 'shortcut.escape', 'close']]);
+}
+
+// ───────────────────────── menus and toolbar
+
+const MENUS = {
+  meeting: ['newMeeting', 'join', 'schedule', 'shareOnly', '-', 'invite', 'copyLink', 'meetingInfo', '-', 'record', 'pauseRecord', 'cloudRecord', 'saveChat', 'saveTranscript', 'summary', '-', 'leave', 'endAll', '-', 'hide', 'exit'],
+  view: ['page:home', 'page:meeting', 'page:schedule', 'page:recordings', 'page:servers', '-', ...LAYOUT_IDS.map((id) => `layout:${id}`), '-', 'whiteboard', 'captions', 'pip', 'mini', 'fullscreen', '-', 'leftPanel', 'rightPanel', 'bottomPanel', 'statusBar', '-', 'arrange', 'foldAll', 'unfoldAll'],
+  host: ['security', 'lock', 'waitingRoom', 'admitAll', '-', 'muteAll', 'lowerHands', 'spotlightOff', '-', 'newPoll', 'roomsSetup', 'boardAll', '-', 'cloudRecord', 'live', 'summary', 'attendance', '-', 'endAll'],
+  tools: ['audio', 'video', 'share', 'annotate', '-', 'chat', 'people', 'polls', 'qa', 'rooms', 'notes', 'stats', '-', 'devices', 'discover', 'preferences'],
+  help: ['guide', 'tutorial', 'welcome', 'shortcuts', '-', 'about'],
+};
+const MENU_ICONS = { meeting: 'meetingInfo', view: 'eye', host: 'crown', tools: 'gear', help: 'question' };
+
+const TOOLBAR = [
+  ['newMeeting', 'join', 'schedule'],
+  ['audio', 'video', 'share', 'record'],
+  ['layoutMenu', 'whiteboard', 'annotate', 'captions', 'pip', 'fullscreen'],
+  ['hand', 'react', 'chat', 'people'],
+  ['invite', 'security', 'leave'],
+];
+const TOOLBAR_RIGHT = ['themeSplit', 'language', 'preferences', 'about'];
+const TITLE_PANEL_TOGGLES = ['leftPanel', 'bottomPanel', 'rightPanel'];
+
+function menuItems(ids) {
+  return ids.filter((id, i) => id !== '-' || (i > 0 && ids[i - 1] !== '-')).map((id) => (id === '-' ? '-' : {
+    label: labelOf(id),
+    glyph: glyphOf(id),
+    key: commands[id].key ? keyLabel(commands[id].key) : '',
+    disabled: !commandEnabled(id),
+    checked: commands[id].checked ? commands[id].checked() : undefined,
+    danger: ['exit', 'leave', 'endAll'].includes(id),
+    run: () => run(id),
+  }));
+}
+
+function openMenu(name, anchor) {
+  const button = anchor ?? root.querySelector(`[data-menu="${name}"]`);
+  button?.classList.add('open');
+  showMenu(menuItems(MENUS[name]), button, { onClose: () => button?.classList.remove('open') });
+}
+
+function themeMenu(anchor) {
+  const L = getLanguage();
+  const swatch = (th) => `<span class="theme-swatch">${th.swatch.map((c) => `<i style="background:${c}"></i>`).join('')}</span>`;
+  const item = (th) => ({ label: themeName(th.id, L), html: swatch(th), checked: state.settings.theme === th.id, run: () => updateSettings({ theme: th.id }) });
+  showMenu([
+    { label: themeName(SYSTEM, L), glyph: 'sun', checked: state.settings.theme === SYSTEM, run: () => updateSettings({ theme: SYSTEM }) },
+    { label: themeName(CUSTOM, L), glyph: 'palette', checked: state.settings.theme === CUSTOM, run: () => updateSettings({ theme: CUSTOM }) },
+    '-',
+    { grid: true, title: t('pref.darkThemes'), glyph: 'moon', columns: 2, items: DARK_THEMES.map(item) },
+    { grid: true, title: t('pref.lightThemes'), glyph: 'sun', columns: 2, items: LIGHT_THEMES.map(item) },
+    '-',
+    { label: t('action.themeRandom'), glyph: 'dice', run: () => run('theme') },
+    { label: t('action.themeSettings'), glyph: 'gear', run: () => D.preferencesPopup(app, 'appearance') },
+  ], anchor, { className: 'theme-menu' });
+}
+
+function renderShell() {
+  root.innerHTML = `
+    <nav id="menubar" role="menubar"></nav>
+    <div id="toolbar" role="toolbar"></div>
+    <main id="workspace">
+      <aside id="left-panel" class="side-panel" aria-label="${h(t('panel.left'))}"></aside>
+      <div class="splitter vertical panel-split" data-split="left" title="${h(t('tip.panelSplitter'))}" role="separator" aria-orientation="vertical"></div>
+      <section id="center">
+        <div id="center-body">
+          <div id="view-host" class="view-host"></div>
+          <div id="start-page" hidden></div>
+        </div>
+        <div class="splitter horizontal bottom-split" data-split="bottom" title="${h(t('tip.bottomSplitter'))}" role="separator" aria-orientation="horizontal"></div>
+        <section id="bottom-panel" aria-label="${h(t('panel.bottom'))}"></section>
+      </section>
+      <div class="splitter vertical panel-split" data-split="right" title="${h(t('tip.panelSplitter'))}" role="separator" aria-orientation="vertical"></div>
+      <aside id="right-panel" class="side-panel" aria-label="${h(t('panel.right'))}"></aside>
+    </main>
+    <footer id="statusbar" role="status"></footer>
+    ${desktop ? `<div class="resize-grip" data-resize-grip title="${h(t('tip.resize'))}" aria-label="${h(t('tip.resize'))}" role="separator">${icon('grip')}</div>` : `<div class="resize-grip static" aria-hidden="true">${icon('grip')}</div>`}`;
+}
+
+function renderMenubar() {
+  const menubar = root.querySelector('#menubar');
+  if (!menubar) return;
+  const home = `<button class="menubar-item menubar-home ${state.showStart ? 'current' : ''}" data-command="home" title="${h(t('tip.home'))}" aria-label="${h(t('menu.home'))}" aria-pressed="${state.showStart}">${icon('home')}<span>${h(t('menu.home'))}</span></button><span class="menubar-sep" aria-hidden="true"></span>`;
+  const brand = `<div class="app-brand" data-window-drag title="${h(`MyNetMeeting v${VERSION}`)}"><img class="app-brand-icon" src="${APP_ICON}" alt="" data-window-drag /><span class="app-brand-name" data-window-drag>MyNetMeeting</span><span class="app-brand-version" data-window-drag>v${h(VERSION)}</span></div>`;
+  const live = session.phase !== 'idle';
+  const label = live ? `${session.title || session.code}` : (session.conn.server || '');
+  const project = `<span class="app-brand-project ${label ? '' : 'empty'}" data-window-drag title="${h(live ? `${session.title} · ${session.code}` : label)}"><i class="run-dot ${session.inMeeting ? 'on' : session.conn.state === 'open' ? 'idle' : 'off'}" data-window-drag></i><span class="app-brand-project-name" data-window-drag>${h(label)}</span>${session.rec || (session.m?.recording ?? []).length ? '<span class="rec-dot" data-window-drag>REC</span>' : ''}</span>`;
+  const panels = `<div class="title-panel-toggles" role="group" aria-label="${h(t('menu.view'))}">${TITLE_PANEL_TOGGLES.map((id) => `<button class="tool-button title-toggle" data-command="${id}" title="${h(commandTip(id))}" aria-label="${h(labelOf(id))}">${icon(glyphOf(id))}</button>`).join('')}</div>`;
+  const button = (id, glyph, key) => `<button class="window-button ${id === 'close' ? 'close' : ''}" data-window="${id}" title="${h(t(key))}" aria-label="${h(t(key))}">${icon(glyph)}</button>`;
+  const controls = desktop ? `<div class="window-controls">${button('minimize', 'winMinimize', 'window.minimize')}${state.maximized ? button('maximize', 'winRestore', 'window.restore') : button('maximize', 'winMaximize', 'window.maximize')}${button('close', 'winClose', 'window.close')}</div>` : '';
+  menubar.innerHTML = brand + home + Object.keys(MENUS).map((name) => `<button class="menubar-item" data-menu="${name}" role="menuitem" aria-haspopup="true" title="${h(t(`menu.${name}`))}">${icon(MENU_ICONS[name])}<span>${h(t(`menu.${name}`))}</span></button>`).join('')
+    + `${project}<div class="menubar-drag" data-window-drag></div>${panels}${controls}`;
+  renderToolbarState();
+}
+
+let toolbarLanguage = null;
+function renderToolbar() {
+  const toolbar = root.querySelector('#toolbar');
+  toolbarLanguage = getLanguage();
+  const plain = (id) => {
+    const glyph = id === 'language' ? switchFlag(getLanguage()) : icon(glyphOf(id));
+    return `<button class="tool-button" data-command="${id}" data-glyph="${h(glyphOf(id) ?? '')}" title="${h(commandTip(id))}" aria-label="${h(labelOf(id))}">${glyph}</button>`;
+  };
+  const labeled = (id, cls = '') => `<button class="tool-button tool-labeled ${cls}" data-command="${id}" data-glyph="${h(glyphOf(id))}" title="${h(commandTip(id))}" aria-label="${h(labelOf(id))}">${icon(glyphOf(id))}<span>${h(labelOf(id))}</span></button>`;
+  const button = (id) => {
+    if (id === 'themeSplit') return `<span class="split-button">${plain('theme')}<button class="tool-button split-arrow" data-command="themeMenu" title="${h(commandTip('themeMenu'))}" aria-label="${h(t('action.themeChoose'))}" aria-haspopup="true">${icon('chevronDown')}</button></span>`;
+    if (id === 'leave') return labeled(id, 'danger-tool');
+    if (id === 'newMeeting' || id === 'join') return labeled(id);
+    return plain(id);
+  };
+  toolbar.innerHTML = `<div class="toolbar-inner">
+    <div class="toolbar-left">${TOOLBAR.map((group) => `<div class="tool-group">${group.map(button).join('')}</div>`).join('<span class="tool-sep" aria-hidden="true"></span>')}</div>
+    <span class="grow"></span>
+    <div class="toolbar-right tool-group">${TOOLBAR_RIGHT.map(button).join('')}</div>
+  </div>`;
+  renderToolbarState();
+  updateMinimumWidth();
+}
+
+/** Enabled, pressed, and the pictures and words that follow the state (microphone, camera, share, record). */
+function renderToolbarState() {
+  for (const element of root.querySelectorAll('[data-command]')) {
+    const id = element.dataset.command;
+    const c = commands[id];
+    if (!c || element.closest('.view-list') || element.classList.contains('rail-button')) continue;
+    element.disabled = !commandEnabled(id);
+    if (!element.classList.contains('status-item')) element.title = id === 'home' ? t('tip.home') : commandTip(id);
+    const checked = c.checked?.();
+    if (checked !== undefined) { element.classList.toggle('active', Boolean(checked)); element.setAttribute('aria-pressed', String(Boolean(checked))); }
+    if (typeof c.glyph === 'function' && element.dataset.glyph !== undefined && element.dataset.glyph !== glyphOf(id)) {
+      element.dataset.glyph = glyphOf(id);
+      const old = element.querySelector('svg');
+      if (old) old.outerHTML = icon(glyphOf(id));
+    }
+    if (typeof c.label === 'function') {
+      element.setAttribute('aria-label', labelOf(id));
+      const span = element.querySelector('.cb-label') ?? (element.classList.contains('tool-labeled') ? element.querySelector('span') : null);
+      if (span) span.textContent = labelOf(id);
+    }
+    if (element.closest('.control-bar')) element.classList.toggle('off', (id === 'audio' && !session.local.audio) || (id === 'video' && !session.local.video));
+  }
+}
+
+function rowNeed(row) {
+  if (!row) return 0;
+  const style = getComputedStyle(row);
+  const kids = [...row.children].filter((el) => getComputedStyle(el).display !== 'none' && !el.hidden);
+  const sum = kids.reduce((total, el) => {
+    const s = getComputedStyle(el);
+    const grows = parseFloat(s.flexGrow) > 0;
+    const width = grows ? parseFloat(s.minWidth) || 0 : Math.max(el.offsetWidth, el.scrollWidth);
+    return total + width + (parseFloat(s.marginLeft) || 0) + (parseFloat(s.marginRight) || 0);
+  }, 0);
+  const gap = parseFloat(style.columnGap) || 0;
+  return sum + gap * Math.max(0, kids.length - 1) + parseFloat(style.paddingLeft) + parseFloat(style.paddingRight) + parseFloat(style.borderLeftWidth) + parseFloat(style.borderRightWidth);
+}
+
+/** The window is never narrower than the title row or the toolbar (measured as laid out). */
+function updateMinimumWidth() {
+  requestAnimationFrame(() => {
+    const toolbar = root.querySelector('#toolbar');
+    if (!toolbar || state.mini || state.fullscreen) return;
+    const style = getComputedStyle(toolbar);
+    const tools = rowNeed(root.querySelector('.toolbar-inner')) + parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+    const width = Math.ceil(Math.max(rowNeed(root.querySelector('#menubar')), tools, 960));
+    if (Math.abs(width - state.minWidth) < 1) return;
+    state.minWidth = width;
+    document.documentElement.style.setProperty('--min-width', `${width}px`);
+    host('set_min_size', { width, height: 640 }).catch(() => {});
+  });
+}
+
+// ───────────────────────── panels
+
+function panelHeader(glyph, title, fold, extra = '') {
+  return `<div class="panel-header">${icon(glyph)}<span>${h(title)}</span><span class="grow"></span>${extra}<button class="icon-button panel-fold" data-command="${fold}" title="${h(commandTip(fold))}" aria-label="${h(labelOf(fold))}">${icon(glyphOf(fold))}</button></div>`;
+}
+
+function renderLeft() {
+  const panel = root.querySelector('#left-panel');
+  if (!panel) return;
+  const present = [...session.people.values()].filter((p) => !p.waiting).length;
+  const waiting = session.isMod ? [...session.people.values()].filter((p) => p.waiting).length : 0;
+  if (!state.settings.showLeftPanel) {
+    panel.innerHTML = `<div class="panel-rail"><button class="rail-button panel-fold expand" data-command="leftPanel" title="${h(commandTip('leftPanel'))}" aria-label="${h(labelOf('leftPanel'))}">${icon('panelLeft')}</button>
+      ${pages().map((id) => `<button class="rail-button ${!state.showStart && state.settings.page === id ? 'active' : ''}" data-command="page:${id}" title="${h(t(`page.${id}`))}" aria-label="${h(t(`page.${id}`))}">${icon(PAGE_ICONS[id])}</button>`).join('')}
+      ${session.inMeeting ? `<button class="rail-button" data-command="leftPanel" title="${h(t('people.inMeeting'))}" aria-label="${h(t('people.inMeeting'))}">${icon('users')}<span class="rail-label">${present}${waiting ? `+${waiting}` : ''}</span></button>` : ''}</div>`;
+    return;
+  }
+  const scroll = panel.querySelector('.panel-scroll')?.scrollTop ?? 0;
+  const tools = `<button class="icon-button" data-command="foldAll" title="${h(commandTip('foldAll'))}" aria-label="${h(labelOf('foldAll'))}">${icon('chevronUp')}</button><button class="icon-button" data-command="unfoldAll" title="${h(commandTip('unfoldAll'))}" aria-label="${h(labelOf('unfoldAll'))}">${icon('chevronDown')}</button>`;
+  const focused = document.activeElement?.matches?.('[data-people-search]');
+  panel.innerHTML = `${panelHeader(session.inMeeting ? 'users' : 'menu', session.inMeeting ? t('panel.people', { n: present }) : t('panel.navigation'), 'leftPanel', tools)}<div class="panel-scroll">${leftHtml(app)}</div>`;
+  panel.querySelector('.panel-scroll').scrollTop = scroll;
+  if (focused) { const input = panel.querySelector('[data-people-search]'); input?.focus(); input?.setSelectionRange(input.value.length, input.value.length); }
+}
+
+function renderRight() {
+  const panel = root.querySelector('#right-panel');
+  if (!panel) return;
+  if (!state.settings.showRightPanel) {
+    panel.innerHTML = `<div class="panel-rail"><button class="rail-button panel-fold expand" data-command="rightPanel" title="${h(commandTip('rightPanel'))}" aria-label="${h(labelOf('rightPanel'))}">${icon('panelRight')}</button>
+      ${rightTabs(app).map((id) => `<button class="rail-button" data-right-tab="${id}" title="${h(t(`right.${id}`))}" aria-label="${h(t(`right.${id}`))}">${icon(RIGHT_TAB_ICONS[id])}${id === 'chat' && session.unread ? `<span class="rail-label badge-count">${session.unread}</span>` : ''}</button>`).join('')}</div>`;
+    return;
+  }
+  // Typing goes on undisturbed: what is being written is kept, with the caret.
+  const keep = {};
+  for (const sel of ['[data-chat-text]', '[data-qa-text]', '[data-notes]']) {
+    const el = panel.querySelector(sel);
+    if (el) keep[sel] = { value: el.value, focus: document.activeElement === el, start: el.selectionStart, end: el.selectionEnd };
+  }
+  const listEl = panel.querySelector('.chat-list, .right-scroll');
+  const atEnd = listEl ? listEl.scrollHeight - listEl.scrollTop - listEl.clientHeight < 40 : true;
+  const scroll = listEl?.scrollTop ?? 0;
+  const tab = rightTabs(app).includes(state.settings.rightTab) ? state.settings.rightTab : rightTabs(app)[0];
+  if (tab === 'chat' && session.inMeeting) session.unread = 0;
+  panel.innerHTML = `${panelHeader('panelRight', session.inMeeting ? t(`right.${tab}`) : t('panel.details'), 'rightPanel')}${rightHtml(app)}`;
+  for (const [sel, k] of Object.entries(keep)) {
+    const el = panel.querySelector(sel);
+    if (!el) continue;
+    if (sel !== '[data-notes]' || k.focus) el.value = k.value;
+    if (k.focus) { el.focus(); try { el.setSelectionRange(k.start, k.end); } catch { /* not a text field */ } }
+  }
+  const list = panel.querySelector('.chat-list, .right-scroll');
+  if (list) list.scrollTop = tab === 'chat' && atEnd ? list.scrollHeight : scroll;
+}
+
+function renderBottom() {
+  const panel = root.querySelector('#bottom-panel');
+  if (!panel) return;
+  const tab = BOTTOM_TABS.includes(state.settings.bottomTab) ? state.settings.bottomTab : 'log';
+  const counts = { log: state.logs.length, transcript: session.transcript.length, transfers: state.transfers.length, stats: session.stats.length };
+  const open = state.settings.showBottomPanel;
+  const tools = open && tab === 'log' ? `<select data-log-level data-icon="filter" aria-label="${h(t('log.level'))}">${['all', 'error', 'warn', 'info'].map((l) => `<option value="${l}" ${state.logFilter.level === l ? 'selected' : ''} data-icon="${{ error: 'error', warn: 'warning', info: 'info' }[l] ?? 'list'}">${h(t(`level.${l}`))}</option>`).join('')}</select>
+      <span class="search-box compact">${icon('search')}<input type="search" data-log-search value="${h(state.logFilter.text)}" placeholder="${h(t('log.search'))}" aria-label="${h(t('log.search'))}" /></span>
+      <button class="icon-button" data-act="copy-log" title="${h(t('log.copy'))}" aria-label="${h(t('log.copy'))}">${icon('copy')}</button>
+      <button class="icon-button danger" data-act="clear-log" title="${h(t('log.clear'))}" aria-label="${h(t('log.clear'))}">${icon('logClear')}</button>`
+    : open && tab === 'transcript' ? `<button class="icon-button" data-command="saveTranscript" title="${h(commandTip('saveTranscript'))}" aria-label="${h(labelOf('saveTranscript'))}">${icon('save')}</button>`
+      : open && tab === 'transfers' && state.transfers.length ? `<button class="icon-button danger" data-act="clear-transfers" title="${h(t('transfer.clear'))}" aria-label="${h(t('transfer.clear'))}">${icon('logClear')}</button>` : '';
+  const bar = `<div class="bottom-tabbar">${BOTTOM_TABS.map((id) => `<button class="bottom-tab ${tab === id && open ? 'active' : ''}" data-bottom-tab="${id}" title="${h(t(`bottom.${id}`))}">${icon(BOTTOM_ICONS[id])}<span>${h(t(`bottom.${id}`))}</span><span class="problem-count">${counts[id]}</span></button>`).join('')}
+    <span class="grow"></span>${tools}
+    <button class="icon-button panel-fold" data-command="bottomPanel" title="${h(commandTip('bottomPanel'))}" aria-label="${h(labelOf('bottomPanel'))}">${icon('panelBottom')}</button></div>`;
+  if (!open) { panel.innerHTML = bar; return; }
+  const typing = document.activeElement?.matches?.('[data-caption-type]') ? document.activeElement.value : null;
+  panel.innerHTML = bar + bottomBody(app, tab);
+  if (typing !== null) { const input = panel.querySelector('[data-caption-type]'); if (input) { input.value = typing; input.focus(); } }
+  const list = panel.querySelector('.log-list');
+  if (list && tab !== 'stats') list.scrollTop = list.scrollHeight;
+}
+
+function appendLog(entry) {
+  const count = root.querySelector('[data-bottom-tab="log"] .problem-count');
+  if (count) count.textContent = String(state.logs.length);
+  if (!state.settings.showBottomPanel || state.settings.bottomTab !== 'log') return;
+  const list = root.querySelector('[data-log-list]');
+  if (!list) return;
+  list.querySelector('.row.empty')?.remove();
+  const atEnd = list.scrollHeight - list.scrollTop - list.clientHeight < 30;
+  if (app.logVisible(entry)) list.insertAdjacentHTML('beforeend', logRow(entry));
+  while (list.children.length > 600) list.firstElementChild.remove();
+  if (atEnd) list.scrollTop = list.scrollHeight;
+}
+
+function appendTranscript(c) {
+  const count = root.querySelector('[data-bottom-tab="transcript"] .problem-count');
+  if (count) count.textContent = String(session.transcript.length);
+  const list = root.querySelector('[data-transcript-list]');
+  if (!list || !c.final) return;
+  list.querySelector('.row.empty')?.remove();
+  list.insertAdjacentHTML('beforeend', transcriptRow(c));
+  list.scrollTop = list.scrollHeight;
+}
+
+// ───────────────────────── the middle
+
+const fmtSeconds = (s) => `${Math.floor(s / 3600) ? `${Math.floor(s / 3600)}:` : ''}${String(Math.floor(s / 60) % 60).padStart(Math.floor(s / 3600) ? 2 : 1, '0')}:${String(s % 60).padStart(2, '0')}`;
+const elapsed = () => fmtSeconds(Math.max(0, Math.floor((Date.now() - (session.m?.startedAt || session.joinedAt || Date.now())) / 1000)));
+
+const CONTROL_BAR = ['audio', 'video', 'share', 'record', '|', 'react', 'hand', 'captions', 'whiteboard', 'layoutMenu', '|', 'people', 'chat', 'polls', 'qa', 'rooms', '|', 'security', 'invite', 'mini'];
+
+function meetingViewHtml() {
+  const button = (id) => `<button class="cb-button" data-command="${id}" data-glyph="${h(glyphOf(id))}" title="${h(commandTip(id))}" aria-label="${h(labelOf(id))}">${icon(glyphOf(id))}<span class="cb-label">${h(labelOf(id))}</span>${id === 'chat' ? '<span class="badge-dot" data-chat-dot hidden></span>' : ''}${id === 'people' ? '<span class="badge-dot" data-people-dot hidden></span>' : ''}</button>`;
+  return `<div class="meeting-view">
+    <div class="meeting-bar" data-meeting-bar></div>
+    <div class="stage-host"></div>
+    <div class="control-bar" role="toolbar" aria-label="${h(t('meeting.controls'))}">
+      ${CONTROL_BAR.map((id) => (id === '|' ? '<span class="cb-sep" aria-hidden="true"></span>' : button(id))).join('')}
+      <button class="cb-button cb-more" data-cb-more hidden title="${h(t('tile.more'))}" aria-label="${h(t('tile.more'))}">${icon('more')}<span class="cb-label">${h(t('tile.more'))}</span></button>
+      <span class="grow"></span>
+      <button class="cb-button leave" data-command="leave" title="${h(commandTip('leave'))}" aria-label="${h(labelOf('leave'))}">${icon('leaveCall')}<span class="cb-label">${h(labelOf('leave'))}</span></button>
+    </div></div>`;
+}
+
+/** The control bar never cuts a button off: without words first, then the less used buttons go into "more". */
+const CB_DROP_ORDER = ['mini', 'rooms', 'qa', 'polls', 'invite', 'security', 'layoutMenu', 'whiteboard', 'captions', 'record', 'react', 'hand', 'people', 'chat'];
+let cbObserver = null;
+function fitControlBar() {
+  const bar = root.querySelector('.control-bar');
+  if (!bar) return;
+  const more = bar.querySelector('[data-cb-more]');
+  bar.classList.remove('compact');
+  for (const el of bar.querySelectorAll('[data-command]')) el.hidden = false;
+  more.hidden = true;
+  const fits = () => bar.scrollWidth <= bar.clientWidth + 1;
+  if (fits()) { hideLonelySeparators(bar); return; }
+  bar.classList.add('compact');
+  if (fits()) { hideLonelySeparators(bar); return; }
+  more.hidden = false;
+  for (const id of CB_DROP_ORDER) {
+    const el = bar.querySelector(`[data-command="${id}"]`);
+    if (el) el.hidden = true;
+    hideLonelySeparators(bar);
+    if (fits()) break;
+  }
+}
+
+function hideLonelySeparators(bar) {
+  let previous = null;
+  for (const el of bar.children) {
+    if (el.classList.contains('cb-sep')) { el.hidden = !previous || previous.classList.contains('cb-sep'); if (!el.hidden) previous = el; continue; }
+    if (!el.hidden && el.classList.contains('cb-button')) previous = el;
+  }
+}
+
+function controlBarMore(anchor) {
+  const hidden = [...root.querySelectorAll('.control-bar [data-command][hidden]')].map((el) => el.dataset.command);
+  showMenu(menuItems(hidden), anchor);
+}
+
+function renderMeetingBar() {
+  const bar = root.querySelector('[data-meeting-bar]');
+  if (!bar) { renderToolbarState(); return; }
+  const m = session.m ?? {};
+  const rec = (m.recording ?? []).length;
+  const myRoom = session.me?.room ? m.breakout?.rooms?.find((r) => r.id === session.me.room)?.name : '';
+  const nameOf = (id) => session.people.get(id)?.name ?? '';
+  bar.innerHTML = `${icon(m.locked ? 'lock' : 'shieldLock', 'icon secure')}<b class="mb-title" title="${h(m.title ?? '')}">${h(m.title ?? session.title)}</b>
+    <button class="mb-code" data-act="copy-code" title="${h(t('action.copy'))}">${h(session.code)}</button>
+    <span class="mb-time" data-elapsed-clock>${elapsed()}</span>
+    ${myRoom ? `<span class="badge info">${icon('breakout')}${h(t('rooms.room', { name: myRoom }))}</span>` : ''}
+    ${rec ? `<span class="badge bad rec">${icon('record')}${h(t('meeting.recording'))}</span>` : ''}
+    ${m.live?.on ? `<span class="badge bad live" title="${h(m.live.rtmp ? t(`live.state.${m.live.rtmp}`) : '')}">${icon('liveStream')}${h(t('meeting.live'))}</span>` : ''}
+    ${session.cloud ? `<span class="badge bad" data-cloud-clock>${icon('cloudRecord')}${h(t('meeting.cloudRecord', { time: fmtSeconds(session.cloudState?.seconds ?? 0) }))}</span>` : ''}
+    ${session.phone.on ? `<span class="badge info" title="${h(t('phone.bridgeTip'))}">${icon('phoneBridge')}${h(t('phone.bridge'))}</span>` : ''}
+    ${session.rec ? `<span class="badge bad" data-rec-clock>${icon('record')}${h(t('meeting.youRecord', { time: fmtSeconds(session.recState?.seconds ?? 0) }))}</span>` : ''}
+    ${session.rcOwner ? `<span class="badge warn">${icon('remoteControl')}${h(t('rc.controlling', { name: nameOf(session.rcOwner) }))}</span><button class="button small" data-act="rc-stop">${icon('stopControl')}<span>${h(t('rc.stop'))}</span></button>` : ''}
+    ${session.rcController ? `<span class="badge warn">${icon('remoteControl')}${h(t('rc.controlledBy', { name: nameOf(session.rcController) }))}</span><button class="button small" data-act="rc-stop">${icon('stopControl')}<span>${h(t('rc.revoke'))}</span></button>` : ''}
+    ${(m.spotlight ?? []).length ? `<span class="badge info">${icon('spotlight')}${h(t('meeting.spotlight'))}</span>` : ''}
+    ${state.view.annotate ? `<span class="badge info">${icon('annotate')}${h(t('annotate.on'))}</span>` : ''}
+    <span class="grow"></span>
+    <span class="mb-people" title="${h(t('people.inMeeting'))}">${icon('users')}${[...session.people.values()].filter((p) => !p.waiting).length}</span>`;
+  const dot = root.querySelector('[data-chat-dot]');
+  if (dot) { dot.textContent = session.unread ? String(session.unread) : ''; dot.hidden = !session.unread; }
+  const pd = root.querySelector('[data-people-dot]');
+  if (pd) { const w = session.isMod ? [...session.people.values()].filter((p) => p.waiting).length : 0; pd.textContent = w ? `+${w}` : ''; pd.hidden = !w; }
+  renderToolbarState();
+}
+
+function renderCenter() {
+  const hostEl = root.querySelector('#view-host');
+  if (!hostEl) return;
+  if (state.showStart) { hostEl.innerHTML = ''; dropStage(); return; }
+  let page = state.settings.page;
+  if (page === 'meeting' && session.phase === 'idle') page = 'home';
+  if (page === 'meeting' && session.inMeeting) {
+    if (!hostEl.querySelector('.meeting-view')) {
+      dropStage();
+      hostEl.innerHTML = meetingViewHtml();
+      cbObserver?.disconnect();
+      cbObserver = new ResizeObserver(() => fitControlBar());
+      cbObserver.observe(hostEl.querySelector('.control-bar'));
+    }
+    ensureBoard();
+    ensureStage(hostEl.querySelector('.stage-host'));
+    stage.update();
+    renderMeetingBar();
+    return;
+  }
+  dropStage();
+  if (page === 'meeting') { hostEl.innerHTML = waitingHtml(app); return; }
+  const scroll = hostEl.querySelector('.page-scroll')?.scrollTop ?? 0;
+  const same = hostEl.querySelector('.page')?.dataset.page === page;
+  const code = hostEl.querySelector('[data-home-code]')?.value ?? '';
+  hostEl.innerHTML = pageHtml(app, page);
+  if (same) { const s = hostEl.querySelector('.page-scroll'); if (s) s.scrollTop = scroll; const c = hostEl.querySelector('[data-home-code]'); if (c) c.value = code; }
+}
+
+// ───────────────────────── status bar
+
+function renderStatus() {
+  const bar = root.querySelector('#statusbar');
+  if (!bar) return;
+  const c = session.conn;
+  const notice = state.notice;
+  const people = [...session.people.values()].filter((p) => !p.waiting).length;
+  const worst = session.stats.length ? Math.min(...session.stats.map((x) => x.quality)) : 0;
+  const noticeIcon = notice ? icon({ error: 'error', success: 'check', warn: 'warning' }[notice.kind] ?? 'info') : '';
+  bar.innerHTML = `
+    <button class="status-item ${c.state === 'open' ? 'saved' : c.state === 'off' ? '' : 'warn'}" data-command="page:servers" title="${h(t('conn.state'))}">${icon(c.state === 'open' ? 'link' : 'unlink')}<span>${h(t(`conn.${c.state}`))}${c.server ? ` · ${h(c.server)}` : ''}</span></button>
+    ${session.inMeeting ? `<span class="status-item" title="${h(t('invite.codeLabel'))}">${icon('meetingCode')}<span>${h(session.code)}</span></span>
+      <button class="status-item" data-command="people" title="${h(t('people.inMeeting'))}">${icon('users')}<span>${h(t('status.people', { n: people }))}</span></button>
+      <span class="status-item ${session.local.audio ? '' : 'warn'}">${icon(session.local.audio ? 'mic' : 'micOff')}<span>${h(t(session.local.audio ? 'status.micOn' : 'status.micOff'))}</span></span>
+      ${worst ? `<button class="status-item q${worst}" data-command="stats" title="${h(t('bottom.stats'))}">${icon(worst >= 3 ? 'signalGood' : 'signalWeak')}<span>${h(t(`net.quality${worst}`))}</span></button>` : ''}` : ''}
+    ${session.phase === 'waiting' ? `<span class="status-item warn">${icon('waitingRoom')}<span>${h(t('status.waiting'))}</span></span>` : ''}
+    ${session.rec ? `<span class="status-item modified">${icon('record')}<span>${h(t('meeting.youRecord', { time: fmtSeconds(session.recState?.seconds ?? 0) }))}</span></span>` : ''}
+    <span class="status-notice ${notice?.kind ?? ''}" title="${h(notice?.text ?? '')}">${noticeIcon}<span>${h(notice?.text ?? '')}</span></span>
+    <button class="status-item" data-command="language" title="${h(commandTip('language'))}">${switchFlag(getLanguage())}<span>${getLanguage() === 'ko' ? 'English' : '한국어'}</span></button>
+    ${state.settings.statusClock ? `<span class="status-item clock">${icon('clock')}<span data-clock>${h(new Date().toLocaleTimeString(getLanguage()))}</span></span>` : ''}`;
+}
+
+// ───────────────────────── start page and the change of screens
+
+let startCards = null;
+let startBackground = null;
+let shownScreen = null;
+let screenCapture = null;
+let bgTimer = 0;
+let startCam = null;
+
+function backgroundColors() {
+  const theme = resolveTheme(state.settings.theme, prefersDark(), state.settings.customTheme);
+  return { bg: theme.colors.bg, accent: theme.colors.accent, text: theme.colors.text, dark: theme.dark, danger: '#e5484d' };
+}
+
+function renderStartPage() {
+  const hostEl = root.querySelector('#start-page');
+  const scrollTop = hostEl.querySelector('.start-scroll')?.scrollTop ?? 0;
+  startCards?.destroy();
+  hostEl.innerHTML = startPageHtml(app);
+  startCards = startBoard(hostEl.querySelector('.start-board'), {
+    saved: state.settings.startLayout,
+    reduced: Boolean(globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches),
+    onSave: (layout) => { state.settings.startLayout = layout; storeSettings(state.settings); },
+  });
+  hostEl.querySelector('.start-scroll').scrollTop = scrollTop;
+  const canvas = hostEl.querySelector('.start-bg');
+  startBackground?.destroy();
+  startBackground = new AnimatedBackground(canvas, { colors: backgroundColors, speed: () => motionFactor(state.settings.motionSpeed), kind: state.settings.animation, vivid: true });
+  const picture = state.settings.backgroundKind === 'image' && Boolean(storedImage());
+  paintImage(canvas, picture);
+  if (picture) startBackground.stop();
+  else if (state.settings.backgroundKind !== 'none') startBackground.start();
+  else startBackground.draw();
+  if (startCam?.stream) { const v = hostEl.querySelector('[data-start-video]'); if (v) v.srcObject = startCam.stream; }
+}
+
+/** The start page's camera and microphone check. */
+async function toggleStartCamera(on = !state.startCamera) {
+  if (startCam) { clearInterval(startCam.timer); startCam.cam.close(); startCam.mic.close(); startCam = null; }
+  state.startCamera = on;
+  if (on) {
+    const cam = new Camera();
+    const mic = new Microphone();
+    const mine = { cam, mic, stream: null, timer: 0 };
+    startCam = mine;
+    try { mine.stream = new MediaStream([await cam.open(state.settings)]); } catch (e) { notify('error', t(mediaError(e))); }
+    try { await mic.open(state.settings); mic.setMuted(false); } catch { /* no microphone */ }
+    if (startCam !== mine) { cam.close(); mic.close(); return; }
+    mine.timer = setInterval(() => { const meter = root.querySelector('[data-start-meter] i'); if (meter) meter.style.width = `${Math.round(mic.level() * 100)}%`; }, 70);
+  }
+  if (state.showStart) renderStartPage();
+}
+
+function updateBackgroundState() {
+  root.style.setProperty('--start-bg-opacity', String(state.settings.startBgOpacity / 100));
+  if (startBackground) {
+    startBackground.setKind(state.settings.animation);
+    if (state.showStart && state.settings.backgroundKind === 'animated') startBackground.start(); else startBackground.stop();
+  }
+  clearInterval(bgTimer);
+  if (state.settings.animationInterval > 0 && state.settings.backgroundKind === 'animated') bgTimer = setInterval(() => { if (!document.hidden && state.showStart) shuffleBackground(); }, state.settings.animationInterval * 1000);
+}
+
+function showStartPage(show = true) {
+  beginScreenChange(show ? 'start' : 'main');
+  state.showStart = show;
+  if (!show && state.startCamera) toggleStartCamera(false);
+  renderAll();
+}
+
+function beginScreenChange(target) {
+  if (screenCapture || shownScreen === null || target === shownScreen || document.hidden) return;
+  const options = screenOptions(state.settings, target === 'start');
+  if (options.kind === 'none' || (target === 'start' && !state.settings.screenTransitionBack)) return;
+  screenCapture = captureScreen(root.querySelector('#workspace'), root);
+}
+
+function finishScreenChange(screen) {
+  const capture = screenCapture;
+  screenCapture = null;
+  const from = shownScreen;
+  shownScreen = screen;
+  if (!capture) return;
+  if (screen === from) { dropCapture(capture); return; }
+  playScreen(capture.layer, root.querySelector('#workspace'), screenOptions(state.settings, screen === 'start')).catch(() => {}).finally(() => dropCapture(capture));
+}
+
+async function onStartAction(target) {
+  const value = target.dataset.value;
+  switch (target.dataset.start) {
+    case 'open-main': return showStartPage(false);
+    case 'new-meeting': return run('newMeeting');
+    case 'join': return run('join');
+    case 'schedule': return run('schedule');
+    case 'share-only': return run('shareOnly');
+    case 'servers': return goPage('servers');
+    case 'recordings': return goPage('recordings');
+    case 'start-scheduled': return startScheduled(value);
+    case 'rejoin': return onAct('rejoin', target);
+    case 'server-connect': return onAct('server-connect', target);
+    case 'discover': return discover();
+    case 'camera-check': return toggleStartCamera();
+    case 'device-settings': return D.preferencesPopup(app, 'video');
+    case 'guide': return run('guide');
+    case 'tutorial': return run('tutorial');
+    case 'preferences': return run('preferences');
+    case 'effects': return D.preferencesPopup(app, 'effects');
+    case 'language': return run('language');
+    case 'about': return run('about');
+    case 'exit': return run('exit');
+    case 'arrange': return startCards?.arrange();
+    case 'screen-fx': updateSettings({ screenTransition: value }); return notify('info', t('notice.screenFx', { name: t(`fx.kind.${value}`) }));
+    case 'animation': updateSettings({ animation: value, backgroundKind: 'animated' }); return notify('info', t('notice.animation', { name: t(`animation.${value}`) }));
+    case 'shuffle': return shuffleBackground();
+    case 'background-image': return chooseStartImage();
+    default: return undefined;
+  }
+}
+
+// ───────────────────────── everything
+
+function renderShellClasses() {
+  root.classList.toggle('no-status', !state.settings.showStatusBar);
+  root.classList.toggle('no-left', !state.settings.showLeftPanel);
+  root.classList.toggle('no-right', !state.settings.showRightPanel);
+  root.classList.toggle('no-bottom', !state.settings.showBottomPanel);
+  root.classList.toggle('on-start', state.showStart);
+  root.classList.toggle('in-meeting', session.inMeeting && state.settings.page === 'meeting' && !state.showStart);
+  root.style.setProperty('--bottom-height', `${state.settings.bottomHeight}px`);
+  root.style.setProperty('--left-width', `${state.settings.sideWidth}px`);
+  root.style.setProperty('--right-width', `${state.settings.sideWidth}px`);
+}
+
+function renderAll(full = false) {
+  const screen = state.showStart ? 'start' : 'main';
+  beginScreenChange(screen);
+  if (full) { dropStage(); renderShell(); }
+  renderShellClasses();
+  renderMenubar();
+  if (full || toolbarLanguage !== getLanguage()) renderToolbar();
+  const start = root.querySelector('#start-page');
+  const view = root.querySelector('#view-host');
+  start.hidden = !state.showStart;
+  view.hidden = state.showStart;
+  if (!state.showStart) findPopup('welcome')?.close(null);
+  if (state.showStart) renderStartPage(); else { startCards?.destroy(); startCards = null; startBackground?.destroy(); startBackground = null; start.innerHTML = ''; }
+  renderLeft();
+  renderCenter();
+  renderRight();
+  renderBottom();
+  renderStatus();
+  renderToolbarState();
+  updateBackgroundState();
+  updateMinimumWidth();
+  finishScreenChange(screen);
+}
+
+function updateTray() {
+  if (!desktop) return;
+  host('update_tray', { inMeeting: session.inMeeting, title: session.inMeeting ? session.title : '', audio: session.local.audio, video: session.local.video }).catch(() => {});
+}
+
+// ───────────────────────── what the buttons in the panels and pages do (data-act)
+
+const valueId = (target) => Number(target?.dataset.value ?? 0);
+const recentOf = (value) => { const [server, code] = String(value).split('|'); return store().recent.find((r) => r.code === code && r.server === server); };
+
+async function sendChatNow() {
+  const input = root.querySelector('[data-chat-text]');
+  const text = input?.value ?? '';
+  if (!text.trim()) return;
+  session.sendChat(state.chatTo === 'hosts' ? 'hosts' : Number(state.chatTo), text);
+  input.value = '';
+  state.chatDraft = '';
+  input.focus();
+}
+
+function chooseChatFile() {
+  const picker = Object.assign(document.createElement('input'), { type: 'file' });
+  picker.addEventListener('change', async () => {
+    const file = picker.files?.[0];
+    if (!file) return;
+    const max = (session.welcome?.maxFileMb ?? 100) * 1048576;
+    if (file.size > max) { notify('error', t('chat.tooBig', { size: formatSize(max) })); return; }
+    const entry = { id: `up-${Date.now()}`, name: file.name, upload: true, done: 0, total: file.size, at: Date.now() };
+    state.transfers.push(entry);
+    renderTransfers();
+    try {
+      await session.uploadAndSend(state.chatTo === 'hosts' ? 'hosts' : Number(state.chatTo), file, (p) => { entry.done = p.done; entry.total = p.total || entry.total; renderTransfers(); });
+      entry.done = entry.total;
+      entry.finished = true;
+    } catch (e) { entry.error = errorText(e); notify('error', t('chat.uploadFailed', { error: entry.error })); }
+    renderTransfers();
+  });
+  picker.click();
+}
+
+const formatSize = (n) => (n >= 1048576 ? `${Math.round(n / 1048576)} MB` : `${Math.round(n / 1024)} KB`);
+
+function renderTransfers() {
+  const count = root.querySelector('[data-bottom-tab="transfers"] .problem-count');
+  if (count) count.textContent = String(state.transfers.length);
+  if (state.settings.showBottomPanel && state.settings.bottomTab === 'transfers') renderBottom();
+}
+
+async function downloadFile(file) {
+  const entry = { id: `down-${file.id}`, name: file.name, upload: false, done: 0, total: file.size, at: Date.now() };
+  state.transfers.push(entry);
+  renderTransfers();
+  try {
+    const path = await session.download(file);
+    Object.assign(entry, { done: entry.total, finished: true, path: desktop ? path : '' });
+    if (desktop && path) notify('success', t('notice.saved', { path }));
+  } catch (e) { entry.error = errorText(e); notify('error', entry.error); }
+  renderTransfers();
+}
+
+let notesTimer = 0;
+function notesChanged(text) {
+  clearTimeout(notesTimer);
+  const status = root.querySelector('[data-notes-status]');
+  if (status) status.textContent = t('notes.saving');
+  notesTimer = setTimeout(() => { session.saveNotes(text); session.notes.text = text; if (status) status.textContent = t('notes.saved'); }, 700);
+}
+
+async function connectServer(address) {
+  try {
+    await session.connect(address);
+    await rememberServer(address);
+    await save('lastServer', address);
+    notify('success', t('notice.connected', { name: session.conn.server || address }));
+  } catch (e) { notify('error', errorText(e)); }
+  renderAll();
+}
+
+async function onAct(act, target = null) {
+  const value = target?.dataset.value ?? '';
+  const s = session;
+  switch (act) {
+    // panels
+    case 'fold': {
+      const folded = { ...state.settings.folded, [value]: !state.settings.folded?.[value] };
+      updateSettings({ folded });
+      renderLeft();
+      return;
+    }
+    case 'rename-self': return renameSelf();
+    case 'mute-all': return run('muteAll');
+    case 'lower-hands': return run('lowerHands');
+    case 'invite': return run('invite');
+    case 'admit': return s.hostAction('admit', { id: valueId(target) });
+    case 'deny': return s.hostAction('deny', { id: valueId(target) });
+    case 'admit-all': return s.hostAction('admitAll');
+    case 'person-menu': return personMenu(s.people.get(valueId(target)), target);
+    case 'download': return downloadFile(JSON.parse(value));
+    case 'chat-delete': return s.hostAction('deleteChat', { item: Number(value) });
+    case 'chat-reply': state.chatTo = value; renderRight(); root.querySelector('[data-chat-text]')?.focus(); return;
+    case 'chat-emoji': return showMenu([{ grid: true, title: t('chat.emoji'), glyph: 'emoji', columns: 8, items: ['😀', '😂', '😊', '😍', '🤔', '😮', '😢', '😡', '👍', '👎', '👏', '🙏', '🎉', '❤️', '🔥', '✅'].map((e) => ({ label: e, html: `<span class="emoji-big">${e}</span>`, run: () => { const input = root.querySelector('[data-chat-text]'); if (input) { input.setRangeText(e, input.selectionStart, input.selectionEnd, 'end'); state.chatDraft = input.value; input.focus(); } } })) }], target);
+    case 'chat-file': return chooseChatFile();
+    case 'chat-send': return sendChatNow();
+    case 'open-url': return openUrl(value);
+    case 'poll-new': { const r = await M.pollPopup(app); if (r) s.poll('create', r); return; }
+    case 'poll-edit': { const p = s.m?.polls?.find((x) => x.id === Number(value)); const r = p && (await M.pollPopup(app, p)); if (r) s.poll('edit', { id: p.id, ...r }); return; }
+    case 'poll-launch': case 'poll-end': case 'poll-share': case 'poll-unshare': case 'poll-relaunch': return s.poll(act.slice(5), { id: Number(value) });
+    case 'poll-delete': { if (await confirmPopup({ title: t('poll.deleteTitle'), message: t('poll.deleteMessage'), ok: t('action.delete'), cancel: t('action.cancel'), danger: true, glyph: 'trash' })) s.poll('delete', { id: Number(value) }); return; }
+    case 'poll-vote': {
+      const choices = [...root.querySelectorAll(`[data-poll-choice="${value}"]:checked`)].map((el) => Number(el.value));
+      if (!choices.length) { notify('warn', t('poll.pick')); return; }
+      s.poll('vote', { id: Number(value), choices });
+      return;
+    }
+    case 'qa-ask': {
+      const input = root.querySelector('[data-qa-text]');
+      if (!input?.value.trim()) return;
+      s.qa('ask', { text: input.value.trim(), anonymous: Boolean(root.querySelector('[data-qa-anonymous]')?.checked) });
+      input.value = '';
+      return;
+    }
+    case 'qa-vote': case 'qa-reopen': case 'qa-done': case 'qa-dismiss': return s.qa(act.slice(3), { id: Number(value) });
+    case 'qa-delete': return s.qa('delete', { id: Number(value) });
+    case 'qa-answer': { const text = await D.promptPopup({ title: t('qa.answer'), label: t('qa.answerLabel'), multiline: true, glyph: 'send', max: 2000 }); if (text) s.qa('answer', { id: Number(value), text }); return; }
+    case 'qa-filter': state.qaFilter = value; return renderRight();
+    case 'qa-sort': state.qaSort = state.qaSort === 'new' ? 'top' : 'new'; return renderRight();
+    case 'room-join': return s.bo('join', { room: Number(value) });
+    case 'room-help': s.bo('help'); return notify('info', t('rooms.helpAsked'));
+    case 'room-rename': { const r = s.m?.breakout?.rooms?.find((x) => x.id === Number(value)); const name = r && (await D.promptPopup({ title: t('rooms.rename'), label: t('rooms.name'), value: r.name, max: 40 })); if (name) s.bo('rename', { room: r.id, name }); return; }
+    case 'room-delete': return s.bo('delete', { room: Number(value) });
+    case 'room-assign': {
+      const p = s.people.get(Number(value));
+      const rooms = s.m?.breakout?.rooms ?? [];
+      return showMenu([{ label: t('rooms.main'), glyph: 'home', run: () => s.bo('assign', { id: p.id, room: 0 }) }, ...rooms.map((r) => ({ label: r.name, glyph: 'breakout', checked: (s.m.breakout.open ? p.room : s.m.breakout.assign?.[p.id]) === r.id, run: () => s.bo('assign', { id: p.id, room: r.id }) }))], target);
+    }
+    case 'rooms-setup': { const r = await M.breakoutPopup(app); if (r) s.bo('setup', r); goRight('rooms'); return; }
+    case 'rooms-open': return s.bo('open');
+    case 'rooms-add': return s.bo('add');
+    case 'rooms-close': return s.bo('close');
+    case 'rooms-broadcast': { const text = await D.promptPopup({ title: t('rooms.broadcast'), label: t('rooms.broadcastLabel'), multiline: true, glyph: 'broadcast', max: 500 }); if (text) s.bo('broadcast', { text }); return; }
+    case 'notes-copy': return copyText(root.querySelector('[data-notes]')?.value ?? s.notes.text);
+    case 'notes-save': return saveText(s.notes.text, `notes-${s.code || 'meeting'}.txt`).then((path) => { if (path) notify('success', t('notice.saved', { path })); });
+    case 'copy-code': return copyText(s.code);
+    case 'meeting-info': return run('meetingInfo');
+    case 'status': return s.setStatus(s.me?.status === value ? '' : value);
+    case 'captions-show': return run('captions');
+    case 'captions-mine': { s.setCaptions(!s.captionsOn, state.settings.captionLang); renderRight(); return; }
+    case 'captioner': {
+      const list = [...s.people.values()].filter((p) => !p.waiting);
+      return showMenu([{ label: t('captions.nobody'), glyph: 'close', checked: !s.m?.captioner, run: () => s.hostAction('captioner', { id: 0 }) }, '-', ...list.map((p) => ({ label: p.name, glyph: 'user', checked: s.m?.captioner === p.id, run: () => s.hostAction('captioner', { id: p.id }) }))], target);
+    }
+    case 'go-servers': return goPage('servers');
+    case 'disconnect': s.disconnect(); return renderAll();
+    case 'start-scheduled': return startScheduled(value);
+    case 'open-path': return host('open_path', { path: value, reveal: false }).catch((e) => notify('error', errorText(e)));
+    case 'reveal-path': return host('open_path', { path: value, reveal: true }).catch((e) => notify('error', errorText(e)));
+    case 'copy-log': return copyText(state.logs.filter(app.logVisible).map((e) => `${new Date(e.at).toISOString()} ${e.level.toUpperCase()} ${logText(e)}`).join('\n'));
+    case 'clear-log': state.logs = []; return renderBottom();
+    case 'clear-transfers': state.transfers = state.transfers.filter((x) => !x.finished && !x.error); return renderBottom();
+    case 'rc-stop': return s.rcController ? s.stopScreen() || s.stopControl() : s.stopControl();
+    // pages
+    case 'new-meeting': return run('newMeeting');
+    case 'join': return run('join');
+    case 'schedule': return run('schedule');
+    case 'share-only': return run('shareOnly');
+    case 'join-code': {
+      const text = root.querySelector('[data-home-code]')?.value ?? '';
+      const link = parseLink(text);
+      const code = link.code || parseCode(text);
+      if (!code) { notify('warn', t('error.meeting.badCode')); return; }
+      return joinMeeting({ code, passcode: link.passcode, address: link.address || defaultServer() });
+    }
+    case 'go-schedule': return goPage('schedule');
+    case 'clear-recent': await clearRecent(); return renderAll();
+    case 'rejoin': {
+      const r = recentOf(value);
+      if (!r) return;
+      return joinMeeting({ code: r.code, address: r.server });
+    }
+    case 'invite-scheduled': { const m = scheduledOf(value); if (m) M.invitePopup(app, { ...m, start: nextStart(m) }); return; }
+    case 'edit-scheduled': { const m = scheduledOf(value); if (m) scheduleMeeting(m); return; }
+    case 'ics-scheduled': {
+      const m = scheduledOf(value);
+      if (!m) return;
+      const path = await host('save_ics', { meeting: { ...m, start: nextStart(m), link: meetingLink(m.code, m.server, m.passcode), text: M.inviteText(app, { ...m, start: nextStart(m) }) } }).catch((e) => { notify('error', errorText(e)); return null; });
+      if (path) notify('success', t('notice.saved', { path }));
+      return;
+    }
+    case 'delete-scheduled': return deleteScheduled(value);
+    case 'recordings-refresh': return refreshRecordings();
+    case 'cloud-refresh': state.cloud = null; later('center'); return refreshCloud();
+    case 'cloud-download': case 'cloud-text': {
+      const r = state.cloud?.find((x) => x.id === value);
+      if (!r) return;
+      const text = act === 'cloud-text';
+      const name = `${(r.title || r.code).replace(/[\\/:*?"<>|]/g, '_')}${text ? '.txt' : '.webm'}`;
+      const path = text ? r.textUrl : r.url;
+      if (desktop) {
+        const saved = await host('meet_fetch', { path, name, xfer: `cloud-${r.id}` }).catch((e) => { notify('error', errorText(e)); return null; });
+        if (saved) notify('success', t('notice.saved', { path: saved }));
+      } else {
+        const a = Object.assign(document.createElement('a'), { href: path, download: name });
+        document.body.append(a);
+        a.click();
+        a.remove();
+      }
+      return;
+    }
+    case 'cloud-copy': {
+      const r = state.cloud?.find((x) => x.id === value);
+      if (r) copyText(serverUrl(r.url));
+      return;
+    }
+    case 'cloud-delete': {
+      const r = state.cloud?.find((x) => x.id === value);
+      const key = store().recent.find((x) => x.code === r?.code && x.hostKey)?.hostKey;
+      if (!r || !key) return;
+      if (!(await confirmPopup({ title: t('cloud.deleteTitle'), message: t('recordings.deleteMessage', { name: r.title || r.code }), ok: t('action.delete'), cancel: t('action.cancel'), danger: true, glyph: 'trash' }))) return;
+      session.cloudDelete(r.id, key);
+      return;
+    }
+    case 'recordings-folder': return host('open_path', { path: state.recordings?.root ?? '', reveal: false }).catch(() => {});
+    case 'recording-rename': {
+      const old = value.split(/[\\/]/).pop();
+      const name = await D.promptPopup({ title: t('action.rename'), label: t('recordings.name'), value: old, max: 120 });
+      if (!name || name === old) return;
+      await host('rename_recording', { path: value, name }).catch((e) => notify('error', errorText(e)));
+      return refreshRecordings();
+    }
+    case 'recording-delete': {
+      if (!(await confirmPopup({ title: t('recordings.deleteTitle'), message: t('recordings.deleteMessage', { name: value.split(/[\\/]/).pop() }), ok: t('action.delete'), cancel: t('action.cancel'), danger: true, glyph: 'trash' }))) return;
+      await host('delete_recording', { path: value }).catch((e) => notify('error', errorText(e)));
+      return refreshRecordings();
+    }
+    case 'discover': return discover();
+    case 'server-add': {
+      const input = root.querySelector('[data-server-add]');
+      const address = input?.value.trim() ?? '';
+      if (!address) return;
+      input.value = '';
+      return connectServer(address);
+    }
+    case 'server-connect': return connectServer(value);
+    case 'server-default': await save('lastServer', value); return renderAll();
+    case 'server-admin': {
+      const known = store().servers.find((x) => x.address === value);
+      const hostPart = value.replace(/^\w+:\/\//, '');
+      return openUrl(`https://${hostPart.includes(':') ? hostPart : `${hostPart}:47800`}/admin${known ? '' : ''}`);
+    }
+    case 'server-forget': await forgetServer(value); if (session.conn.address === value) session.disconnect(); return renderAll();
+    case 'leave-now': return session.leave();
+    default: return undefined;
+  }
+}
+
+// ───────────────────────── the meeting's events
+
+const dirty = new Set();
+let frame = 0;
+function later(...parts) {
+  for (const p of parts) dirty.add(p);
+  if (frame) return;
+  frame = requestAnimationFrame(() => {
+    frame = 0;
+    const parts = new Set(dirty);
+    dirty.clear();
+    if (parts.has('all')) { renderAll(); return; }
+    if (parts.has('stage')) stage?.update();
+    if (parts.has('left')) renderLeft();
+    if (parts.has('right')) renderRight();
+    if (parts.has('bottom')) renderBottom();
+    if (parts.has('bar')) renderMeetingBar();
+    if (parts.has('menubar')) renderMenubar();
+    if (parts.has('status')) renderStatus();
+    if (parts.has('center')) renderCenter();
+    if (parts.has('start') && state.showStart) refreshStartCards(app, root);
+    renderToolbarState();
+  });
+}
+
+/** The right panel is drawn again only for what it shows (and never while one writes the notes). */
+function rightShows(...tabs) {
+  if (!state.settings.showRightPanel) return false;
+  const tab = rightTabs(app).includes(state.settings.rightTab) ? state.settings.rightTab : rightTabs(app)[0];
+  return tabs.includes(tab);
+}
+
+let lastJoin = null;
+let askedRecord = false;
+
+function onSession(kind, d) {
+  for (const fn of listeners.get(kind) ?? []) { try { fn(d); } catch { /* a closed popup */ } }
+  switch (kind) {
+    case 'conn':
+      later('status', 'menubar', 'start');
+      if (!session.inMeeting) later('right');
+      if (!state.showStart && state.settings.page === 'servers') later('center');
+      updateTray();
+      break;
+    case 'phase':
+      if (d.joined) {
+        if (d.fresh) {
+          state.view = { pinned: '', page: 0, whiteboard: Boolean(session.m?.whiteboardOpen), annotate: false, annotateMode: 'pen' };
+          notify('success', t('notice.joined', { title: session.title }));
+          if (state.settings.showCaptions && session.m?.settings?.captions && speechOk()) session.setCaptions(true, state.settings.captionLang);
+        }
+        if (pendingShare) { pendingShare = false; setTimeout(() => toggleShare(), 300); }
+        showMeeting();
+      } else if (session.phase === 'idle') {
+        state.view = { pinned: '', page: 0, whiteboard: false, annotate: false, annotateMode: 'pen' };
+        pendingShare = false;
+        if (state.mini) toggleMini();
+        dropStage();
+        if (state.settings.page === 'meeting') updateSettings({ page: 'home' });
+        if (d.was === 'in' && store().recent.length) later('start');
+      } else if (session.phase === 'joining' || session.phase === 'waiting') {
+        if (state.settings.page !== 'meeting' || state.showStart) showMeeting();
+        if (session.phase === 'waiting') { dropStage(); root.querySelector('#view-host').innerHTML = ''; }
+      }
+      later('all');
+      updateTray();
+      break;
+    case 'people':
+      later('stage', 'left', 'bar', 'status');
+      if (rightShows('rooms', 'info') || (rightShows('chat') && d.left)) later('right');
+      if (d.id === session.myId && askedRecord && session.me?.mayRecord) { askedRecord = false; toggleRecord(); }
+      break;
+    case 'meeting':
+      later('stage', 'left', 'bar', 'menubar', 'status');
+      if (rightShows('polls', 'qa', 'rooms', 'info', 'chat')) later('right');
+      if (d.before && d.before.settings?.allowAnnotate && !session.m?.settings?.allowAnnotate && !session.isMod && state.view.annotate) { state.view.annotate = false; later('stage'); }
+      break;
+    case 'media': later('stage'); updateTray(); break;
+    case 'local': later('stage', 'bar', 'status', 'left'); updateTray(); break;
+    case 'speaking': later('stage', 'left'); break;
+    case 'chat':
+      if (rightShows('chat')) { session.unread = 0; later('right'); } else later('bar', 'right');
+      if (d.msg && !d.mine && !rightShows('chat') && (d.msg.to !== 0)) notify('info', t('notice.privateChat', { name: d.msg.name }));
+      break;
+    case 'react': stage?.react(d.from, d.emoji, session.people.get(d.from)?.name ?? ''); break;
+    case 'caption':
+      stage?.caption(d.from, d.name, d.text, d.final, state.settings.showCaptions);
+      appendTranscript(d);
+      break;
+    case 'wb': if (board && d.op) board.apply(d.op, d.from, session.myId); break;
+    case 'annotate': stage?.annotate(d.op, d.from); break;
+    case 'notes': {
+      const area = root.querySelector('[data-notes]');
+      if (d.conflict) { notify('warn', t('notes.conflict')); if (area) area.value = session.notes.text; break; }
+      if (area && document.activeElement === area) { const st = root.querySelector('[data-notes-status]'); if (st && d.from !== session.myId) st.textContent = t('notes.changedBy', { name: session.notes.by ?? '' }); break; }
+      if (rightShows('notes')) later('right');
+      break;
+    }
+    case 'recordAsk':
+      D.choicePopup({ kind: 'record-ask', title: t('record.askTitle'), message: t('record.askMessage', { name: d.name }), glyph: 'record', timeout: 60000, choices: [{ id: 'no', label: t('record.deny'), glyph: 'close' }, { id: 'yes', label: t('record.allow'), glyph: 'check', primary: true }] })
+        .then((c) => { if (c === 'yes') session.hostAction('allowRecord', { id: d.id, on: true }); else session.hostAction('allowRecord', { id: d.id, on: false }); });
+      break;
+    case 'boHelp':
+      D.choicePopup({ kind: 'bo-help', title: t('rooms.helpTitle'), message: t('rooms.helpMessage', { name: d.name, room: d.roomName ?? '' }), glyph: 'helpAsk', choices: [{ id: 'later', label: t('rooms.later'), glyph: 'close' }, { id: 'go', label: t('rooms.goThere'), glyph: 'meetingJoin', primary: true }] })
+        .then((c) => { if (c === 'go') session.bo('join', { room: d.room }); });
+      break;
+    case 'boBroadcast':
+      notify('info', t('rooms.broadcastFrom', { name: d.name ?? '', text: d.text ?? '' }));
+      stage?.banner(`${icon('broadcast')}<b>${h(d.name ?? '')}</b> ${h(d.text ?? '')}`);
+      setTimeout(() => stage?.banner(''), 15000);
+      break;
+    case 'remote': {
+      const name = session.people.get(d.from)?.name ?? '';
+      if (d.action === 'request') {
+        if (!desktop || !session.local.screen) { session.denyControl(d.from); break; }
+        D.choicePopup({ kind: 'rc-ask', title: t('rc.askTitle'), message: t('rc.askMessage', { name }), glyph: 'remoteControl', timeout: 60000, choices: [{ id: 'no', label: t('rc.deny'), glyph: 'close' }, { id: 'yes', label: t('rc.allow'), glyph: 'check', primary: true }] })
+          .then((c) => { if (c === 'yes') session.grantControl(d.from); else session.denyControl(d.from); later('bar'); });
+      } else if (d.action === 'deny') notify('warn', t('rc.denied', { name }));
+      else if (d.action === 'grant') notify('success', t('rc.granted', { name }));
+      else notify('info', t('rc.ended'));
+      later('bar', 'stage');
+      break;
+    }
+    case 'rc': later('bar', 'stage'); break;
+    case 'notice': notify(d.kind ?? 'info', t(d.key, d.args, t(d.fallback ?? d.key, null, d.fallback ?? d.key))); break;
+    case 'log': addLog(d.level ?? 'info', { key: d.key, args: d.args }); break;
+    case 'trust':
+      M.trustPopup(app, d).then(async (yes) => {
+        if (!yes) return;
+        try { await session.trust(d.address, d.fingerprint); if (lastJoin) doJoin(lastJoin); } catch (e) { notify('error', errorText(e)); }
+      });
+      break;
+    case 'passcode':
+      D.promptPopup({ title: t('join.passcodeTitle'), label: t(d.wrong ? 'join.passcodeWrong' : 'join.passcodeNeeded'), glyph: 'password', max: 40 })
+        .then((passcode) => { if (passcode && lastJoin) doJoin({ ...lastJoin, code: d.code || lastJoin.code, passcode }); });
+      break;
+    case 'ask':
+      D.choicePopup({ kind: `ask-${d.what}`, title: t(`ask.${d.what}Title`), message: t(`ask.${d.what}`, { by: d.by }), glyph: d.what === 'video' ? 'camera' : 'mic', choices: [{ id: 'no', label: t('ask.stay'), glyph: 'close' }, { id: 'yes', label: t(d.what === 'video' ? 'action.startVideo' : 'action.unmute'), glyph: d.what === 'video' ? 'camera' : 'mic', primary: true }] })
+        .then((c) => { if (c === 'yes') { if (d.what === 'video') session.setVideo(true); else session.setAudio(true); } });
+      break;
+    case 'record':
+      later('bar', 'status', 'menubar');
+      if (d.done) recordingDone(d.done);
+      break;
+    case 'stats':
+      if (state.settings.showBottomPanel && state.settings.bottomTab === 'stats') later('bottom');
+      later('status', 'stage');
+      break;
+    case 'waitingNew': notify('info', t('notice.waiting', { name: d.name })); later('left', 'bar'); break;
+    case 'role': notify('info', t(`notice.role.${d.role}`)); later('all'); break;
+    case 'attendance': saveText(`\ufeff${d.csv}`, `attendance-${session.code || 'meeting'}.csv`).then((path) => { if (path) notify('success', t('notice.saved', { path })); }); break;
+    case 'boardOpen': toggleBoard(d.open); notify('info', t(d.open ? 'notice.boardOpened' : 'notice.boardClosed')); break;
+    case 'unscheduled': notify('info', t('notice.unscheduled', { code: d.code ?? '' })); break;
+    case 'captions': later('right'); renderToolbarState(); break;
+    case 'captionTr':
+      stage?.captionTr(d.from, d.text);
+      if (state.settings.showBottomPanel && state.settings.bottomTab === 'transcript') later('bottom');
+      break;
+    case 'cloud': later('bar', 'status', 'menubar'); break;
+    case 'cloudSaved': notify('success', t('cloud.saved', { size: formatBytes(d.bytes ?? 0) })); state.cloud = null; break;
+    case 'cloudList':
+      state.cloud = d.items ?? [];
+      if (!state.showStart && state.settings.page === 'recordings') later('center');
+      break;
+    case 'cloudDeleted': refreshCloud(); break;
+    default: break;
+  }
+}
+
+const speechOk = () => typeof globalThis.webkitSpeechRecognition === 'function' || typeof globalThis.SpeechRecognition === 'function';
+
+/** A finished recording: the chat, the transcript and the notes beside it (desktop), or the file (browser). */
+async function recordingDone(done) {
+  if (done.folder) {
+    const chat = session.chat.map((c) => `[${new Date(c.at).toLocaleTimeString()}] ${c.name}${c.to ? ` → ${toHosts(c.to) ? t('chat.toHosts') : c.toName}` : ''}: ${c.text}${c.file ? ` (${c.file.name})` : ''}`).join('\n');
+    const transcript = session.transcript.map((c) => `[${new Date(c.at ?? Date.now()).toLocaleTimeString()}] ${c.name}: ${c.text}`).join('\n');
+    if (chat) await host('write_beside', { folder: done.folder, name: 'chat.txt', text: chat }).catch(() => {});
+    if (transcript) await host('write_beside', { folder: done.folder, name: 'transcript.txt', text: transcript }).catch(() => {});
+    if (session.notes.text) await host('write_beside', { folder: done.folder, name: 'notes.txt', text: session.notes.text }).catch(() => {});
+    notify('success', t('notice.recordSaved', { path: done.path }));
+    state.recordings = null;
+  } else if (done.blob) {
+    await saveBlob(done.blob, `${(session.title || session.code || 'meeting').replace(/[\\/:*?"<>|]/g, '_')}.webm`);
+  }
+}
+
+// ───────────────────────── input
+
+let eventsBound = false;
+let talking = false;
+
+function bindEvents() {
+  if (eventsBound) return;
+  eventsBound = true;
+  root.addEventListener('click', (event) => {
+    const command = event.target.closest('[data-command]');
+    if (command && !command.disabled) { run(command.dataset.command, { anchor: command }); return; }
+    const cbMore = event.target.closest('[data-cb-more]');
+    if (cbMore) { controlBarMore(cbMore); return; }
+    const menu = event.target.closest('[data-menu]');
+    if (menu) { openMenu(menu.dataset.menu, menu); return; }
+    const win = event.target.closest('[data-window]');
+    if (win && appWindow) {
+      if (win.dataset.window === 'minimize') appWindow.minimize().catch(() => {});
+      else if (win.dataset.window === 'maximize') appWindow.toggleMaximize().catch(() => {});
+      else closeRequested();
+      return;
+    }
+    const start = event.target.closest('[data-start]');
+    if (start) { onStartAction(start); return; }
+    const act = event.target.closest('[data-act]');
+    if (act && !act.disabled) { event.preventDefault(); onAct(act.dataset.act, act); return; }
+    const right = event.target.closest('[data-right-tab]');
+    if (right) {
+      const tab = right.dataset.rightTab;
+      updateSettings({ rightTab: tab, showRightPanel: true });
+      if (tab === 'chat') session.unread = 0;
+      renderRight();
+      renderMeetingBar();
+      return;
+    }
+    const bottomTab = event.target.closest('[data-bottom-tab]');
+    if (bottomTab) {
+      const same = state.settings.bottomTab === bottomTab.dataset.bottomTab && state.settings.showBottomPanel;
+      updateSettings({ bottomTab: bottomTab.dataset.bottomTab, showBottomPanel: !same });
+      renderBottom();
+      return;
+    }
+    const person = event.target.closest('.person-row[data-person]');
+    if (person && !event.target.closest('button')) personMenu(session.people.get(Number(person.dataset.person)), person);
+  });
+  root.addEventListener('contextmenu', (event) => {
+    const person = event.target.closest('.person-row[data-person]');
+    if (person) { event.preventDefault(); personMenu(session.people.get(Number(person.dataset.person)), { getBoundingClientRect: () => new DOMRect(event.clientX, event.clientY, 0, 0) }); }
+  });
+  root.addEventListener('change', (event) => {
+    const el = event.target;
+    if (el.matches('[data-chat-to]')) { state.chatTo = el.value; return; }
+    if (el.matches('[data-room-option]')) { session.bo('options', { [el.dataset.roomOption]: el.checked }); return; }
+    if (el.matches('[data-log-level]')) { state.logFilter.level = el.value; renderBottom(); return; }
+    if (el.matches('[data-start-toggle]')) { updateSettings({ showStartPage: el.checked }); return; }
+    if (el.matches('[data-start-random]')) { updateSettings({ animationRandom: el.checked }); return; }
+    if (el.matches('[data-start-interval]')) { updateSettings({ animationInterval: Number(el.value) }); return; }
+    if (el.matches('[data-start-fx]')) { updateSettings({ [el.dataset.startFx]: Number(el.value) || el.value }); return; }
+    if (el.matches('[data-start-fx-back]')) updateSettings({ screenTransitionBack: el.checked });
+  });
+  root.addEventListener('input', (event) => {
+    const el = event.target;
+    if (el.matches('[data-people-search]')) { state.peopleFilter = el.value; renderLeft(); return; }
+    if (el.matches('[data-chat-text]')) { state.chatDraft = el.value; return; }
+    if (el.matches('[data-notes]')) { notesChanged(el.value); return; }
+    if (el.matches('[data-log-search]')) {
+      state.logFilter.text = el.value;
+      const list = root.querySelector('[data-log-list]');
+      if (list) list.innerHTML = state.logs.filter(app.logVisible).slice(-600).map(logRow).join('');
+      return;
+    }
+    if (el.matches('[data-start-speed]')) {
+      el.nextElementSibling.textContent = `${el.value}%`;
+      state.settings.motionSpeed = Number(el.value);
+      storeSettings(state.settings);
+      return;
+    }
+    if (el.matches('[data-start-bg-clear]')) {
+      el.nextElementSibling.textContent = `${el.value}%`;
+      state.settings.startBgOpacity = 100 - Number(el.value);
+      root.style.setProperty('--start-bg-opacity', String(state.settings.startBgOpacity / 100));
+      storeSettings(state.settings);
+    }
+  });
+  root.addEventListener('keydown', (event) => {
+    const el = event.target;
+    if (event.key !== 'Enter' || event.isComposing) return;
+    if (el.matches('[data-chat-text]') && (state.settings.chatEnterSends ? !event.shiftKey : event.ctrlKey)) { event.preventDefault(); sendChatNow(); return; }
+    if (el.matches('[data-qa-text]') && (event.ctrlKey || !event.shiftKey)) { event.preventDefault(); onAct('qa-ask'); return; }
+    if (el.matches('[data-home-code]')) { event.preventDefault(); onAct('join-code'); return; }
+    if (el.matches('[data-server-add]')) { event.preventDefault(); onAct('server-add'); return; }
+    if (el.matches('[data-caption-type]')) { event.preventDefault(); session.typeCaption(el.value); el.value = ''; }
+  });
+  // Title row: drag to move, double-click to maximize.
+  root.addEventListener('mousedown', (event) => {
+    if (!appWindow || event.button !== 0 || !event.target.closest('[data-window-drag]')) return;
+    if (event.detail === 2) appWindow.toggleMaximize().catch(() => {}); else host('window_drag', {}).catch(() => {});
+  });
+  root.addEventListener('pointerdown', (event) => {
+    if (event.target.closest('[data-resize-grip]') && appWindow) { host('window_drag', { edge: 'SouthEast' }).catch(() => {}); return; }
+    const split = event.target.closest('.splitter');
+    if (!split || event.button !== 0) return;
+    const which = split.dataset.split;
+    if ((which === 'left' && !state.settings.showLeftPanel) || (which === 'right' && !state.settings.showRightPanel)) return;
+    event.preventDefault();
+    const begin = which === 'bottom' ? state.settings.bottomHeight : state.settings.sideWidth;
+    pointerDrag(event, {
+      cursor: which === 'bottom' ? 'row-resize' : 'col-resize',
+      move: (dx, dy) => {
+        if (which === 'bottom') {
+          const max = Math.round(root.querySelector('#center').clientHeight * BOTTOM_MAX_SHARE);
+          state.settings.bottomHeight = Math.max(PANEL_MIN.bottom, Math.min(max, begin - dy));
+        } else {
+          // One width for both side panels, whichever border is dragged.
+          state.settings.sideWidth = Math.max(PANEL_MIN.left, Math.min(PANEL_MAX, begin + (which === 'left' ? dx : -dx)));
+        }
+        renderShellClasses();
+        stage?.size();
+      },
+      end: () => storeSettings(state.settings),
+    });
+  });
+  document.addEventListener('keydown', onKey, true);
+  document.addEventListener('keyup', (event) => {
+    if (event.code === 'Space' && talking) { talking = false; session.setAudio(false); }
+  }, true);
+  addEventListener('blur', () => { if (talking) { talking = false; session.setAudio(false); } });
+  document.addEventListener('fullscreenchange', () => { if (!desktop && !document.fullscreenElement && state.fullscreen) { state.fullscreen = false; root.classList.remove('fullscreen'); renderToolbarState(); } });
+  globalThis.matchMedia?.('(prefers-color-scheme: dark)').addEventListener?.('change', () => { if (state.settings.theme === SYSTEM) applyTheme(resolveTheme(SYSTEM, prefersDark())); });
+  addEventListener('resize', () => { closeMenu(); stage?.size(); });
+  addEventListener('beforeunload', () => { if (!desktop && session.phase !== 'idle') session.leave(); });
+  setInterval(() => {
+    const clock = root.querySelector('[data-clock]');
+    if (clock) clock.textContent = new Date().toLocaleTimeString(getLanguage());
+    const el = root.querySelector('[data-elapsed-clock]');
+    if (el) el.textContent = elapsed();
+    if (session.rec) { const r = root.querySelector('[data-rec-clock]'); if (r) r.lastChild.textContent = t('meeting.youRecord', { time: fmtSeconds(session.recState?.seconds ?? 0) }); }
+    if (session.cloud) { const r = root.querySelector('[data-cloud-clock]'); if (r) r.lastChild.textContent = t('meeting.cloudRecord', { time: fmtSeconds(session.cloudState?.seconds ?? 0) }); }
+    const b = session.m?.breakout;
+    if (b?.open && (b.closingAt || b.minutes) && rightShows('rooms')) renderRight();
+  }, 1000);
+}
+
+function onKey(event) {
+  const ctrl = isMac ? event.metaKey : event.ctrlKey;
+  const typing = event.target.closest?.('input, textarea, select, [contenteditable="true"]');
+  if (event.key === 'Escape') {
+    if (closeTop()) { event.preventDefault(); return; }
+    if (state.fullscreen) { event.preventDefault(); toggleFullscreen(); }
+    return;
+  }
+  if (document.querySelector('.popup-shield.modal') && !event.target.closest('.web-popup')) return;
+  // Push to talk: Space held while muted.
+  if (event.code === 'Space' && !typing && !ctrl && session.inMeeting && state.settings.pushToTalk && !session.local.audio && !event.repeat && canTalk()) {
+    event.preventDefault();
+    talking = true;
+    session.setAudio(true);
+    return;
+  }
+  if (event.code === 'Space' && talking) { event.preventDefault(); return; }
+  const combo = `${ctrl ? 'Ctrl+' : ''}${event.shiftKey ? 'Shift+' : ''}${event.altKey ? 'Alt+' : ''}${event.key.length === 1 ? event.key.toUpperCase() : event.key}`;
+  const altCombo = event.altKey && /^Key[A-Z]$/.test(event.code) ? `${ctrl ? 'Ctrl+' : ''}${event.shiftKey ? 'Shift+' : ''}Alt+${event.code.slice(3)}` : '';
+  if (typing && !ctrl && !event.altKey && !/^F\d+$/.test(event.key)) return;
+  for (const [id, c] of Object.entries(commands)) {
+    if (!c.key) continue;
+    const key = c.key.toUpperCase();
+    if (key === combo.toUpperCase() || key === altCombo.toUpperCase() || (c.key === 'Ctrl+,' && ctrl && event.key === ',')) {
+      event.preventDefault();
+      run(id);
+      return;
+    }
+  }
+}
+
+/** The window's close button: in a meeting the app goes to the tray (the meeting goes on); else it exits as set. */
+function closeRequested() {
+  if (session.phase !== 'idle' || state.settings.minimizeToTray !== false) host('hide_window').catch(() => {});
+  else exitApp();
+}
+
+// ───────────────────────── start-up
+
+async function trackMaximized() {
+  if (!appWindow) return;
+  const update = async () => {
+    const maximized = await appWindow.isMaximized().catch(() => false);
+    if (maximized !== state.maximized) { state.maximized = maximized; renderMenubar(); renderToolbarState(); }
+  };
+  await update();
+  appWindow.onResized(() => update()).catch(() => {});
+}
+
+function listenDesktop() {
+  listenEvent('tray-command', ({ payload }) => {
+    if (payload?.language) { if (payload.language !== state.settings.language) updateSettings({ language: payload.language }); return; }
+    if (payload?.link) { const link = parseLink(payload.link); if (link.code) joinMeeting({ code: link.code, passcode: link.passcode, address: link.address || defaultServer() }); return; }
+    if (payload?.command === 'closeWindow') { closeRequested(); return; }
+    if (payload?.command && commands[payload.command]) run(payload.command);
+  }).catch(() => {});
+  listenEvent('prefs-change', ({ payload }) => {
+    if (payload?.op === 'update') updateSettings(payload.patch ?? {});
+    else if (payload?.op === 'reset') { resetSettings(); D.refreshWindowContents(app, shortcutList()); }
+    else if (payload?.op === 'profile') setProfileName(payload.name ?? '');
+  }).catch(() => {});
+  listenEvent('meet-transfer', ({ payload }) => {
+    if (!payload?.id) return;
+    const entry = payload.id.startsWith('up-') ? [...state.transfers].reverse().find((x) => x.upload && !x.finished && !x.error) : state.transfers.find((x) => x.id === payload.id);
+    if (!entry) return;
+    entry.done = payload.done;
+    if (payload.total) entry.total = payload.total;
+    renderTransfers();
+  }).catch(() => {});
+}
+
+export async function boot() {
+  randomStartBackground();
+  await loadStore();
+  renderShell();
+  bindEvents();
+  renderAll();
+  trackMaximized();
+  setSoundSpeaker(state.settings.speaker);
+  host('set_language', { language: state.settings.language }).catch(() => {});
+  host('frontend_ready').catch(() => {});
+  if (desktop) listenDesktop();
+  // For the tests and the documents' pictures: run a command, read the state.
+  globalThis.__mymeet = { run, state, session, app, onAct, store };
+  document.documentElement.classList.add('ready');
+  if (!desktop) {
+    // The browser is a guest of the server that served the page: connect at once; a code after # joins it.
+    session.connect('').catch(() => {});
+    // The invitation's link: #code?pwd=passcode.
+    const link = parseLink(location.href);
+    if (link.code) { if (state.showStart) showStartPage(false); joinMeeting({ code: link.code, passcode: link.passcode }); }
+  } else {
+    // Started with a meeting's link (an invitation opened from a mail): that meeting's join dialog.
+    const link = globalThis.__MYMEET_LINK__ ? parseLink(globalThis.__MYMEET_LINK__) : null;
+    if (link?.code) { if (state.showStart) showStartPage(false); joinMeeting({ code: link.code, passcode: link.passcode, address: link.address || defaultServer() }); }
+    else if (store().lastServer) session.connect(store().lastServer).catch(() => {});
+  }
+  if (desktop && state.showStart && state.settings.showWelcome && !globalThis.__MYMEET_NO_WELCOME__) openWelcome();
+}
+
+/** The start page's tutorial offer: the tutorial or the guide, in their windows. */
+async function openWelcome() {
+  if (!state.showStart) return;
+  const choice = await D.welcomePopup(app);
+  if (choice === 'tutorial') run('tutorial');
+  else if (choice === 'guide') run('guide');
+}

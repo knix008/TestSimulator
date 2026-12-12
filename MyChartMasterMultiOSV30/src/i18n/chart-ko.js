@@ -4,15 +4,15 @@ import { CHART_THEMES } from '../domain/chart/palettes.js';
 export default {
   // ── about, start, welcome
   'about.tagline': '다양한 차트를 만드는 프로그램',
-  'about.description': '막대·꺾은선·영역·원형·도넛·분산형·거품형·방사형·히스토그램·상자 수염·히트맵·트리맵·선버스트·깔때기·폭포·게이지·캔들스틱·생키 등 108가지 차트를 만듭니다. CSV·TSV·Excel(xlsx)·OpenDocument(ods)·JSON·XML·HTML·Markdown 표를 가져와 표에서 바로 고치고, 제목·축·범례·레이블·색 구성을 다듬어 PNG·JPEG·WebP·GIF·AVIF·SVG 그림이나 PDF·HTML·Word·Markdown 문서, CSV·Excel 데이터로 내보내고 인쇄합니다. Windows · macOS · Linux · 웹에서 실행됩니다.',
+  'about.description': '막대·꺾은선·영역·원형·도넛·분산형·거품형·방사형·히스토그램·상자 수염·히트맵·트리맵·선버스트·깔때기·폭포·게이지·캔들스틱·생키 등 108가지 차트를 만듭니다. CSV·TSV·통합 문서(xlsx)·OpenDocument(ods)·JSON·XML·HTML·Markdown 표를 가져와 표에서 바로 고치고, 제목·축·범례·레이블·색 구성을 다듬어 PNG·JPEG·WebP·GIF·AVIF·SVG 그림이나 PDF·HTML·Word·Markdown 문서, CSV·xlsx 데이터로 내보내고 인쇄합니다. Windows · macOS · Linux · 웹에서 실행됩니다.',
   'start.tagline': '데이터를 넣으면 차트가 됩니다 — 108가지 차트, 다양한 파일 가져오기와 그림·문서 내보내기',
   'start.tutorialBanner': '처음이세요? 튜토리얼이 샘플 차트로 만들기·꾸미기·내보내기를 차례로 보여 줍니다.',
   'start.newChart': '새 차트',
   'start.blank': '빈 표',
   'start.importShort': '가져오기',
   'start.tipNew': '빈 표로 새 차트를 만듭니다',
-  'start.tipImport': 'CSV·Excel·JSON 등 데이터 파일을 미리 보며 가져옵니다',
-  'start.tipPaste': '클립보드의 표(엑셀 범위, CSV, JSON)로 새 차트를 만듭니다',
+  'start.tipImport': 'CSV·xlsx·JSON 등 데이터 파일을 미리 보며 가져옵니다',
+  'start.tipPaste': '클립보드의 표(스프레드시트 범위, CSV, JSON)로 새 차트를 만듭니다',
   'start.tipOpen': '.mychart 차트나 데이터 파일을 엽니다',
   'start.samples': '샘플 차트',
   'welcome.title': 'MyChartMaster 에 오신 것을 환영합니다',
@@ -23,7 +23,7 @@ export default {
   'welcome.sample': '샘플 열기',
 
   // ── menus
-  'menu.file': '파일', 'menu.edit': '편집', 'menu.view': '보기', 'menu.insert': '삽입', 'menu.format': '서식', 'menu.formulas': '수식', 'menu.review': '검토', 'menu.data': '데이터', 'menu.chart': '차트', 'menu.help': '도움말', 'menu.home': '홈',
+  'menu.file': '파일', 'menu.edit': '편집', 'menu.view': '보기', 'menu.insert': '삽입', 'menu.format': '서식', 'menu.formulas': '수식', 'menu.review': '검토', 'menu.pageLayout': '페이지 레이아웃', 'menu.developer': '개발 도구', 'menu.data': '데이터', 'menu.chart': '차트', 'menu.help': '도움말', 'menu.home': '홈',
   'submenu.sampleList': '샘플 차트', 'submenu.exportAs': '형식 지정 내보내기', 'submenu.exportData': '데이터 내보내기', 'submenu.copyAs': '복사',
   'submenu.columnType': '열 형식', 'submenu.legend': '범례 위치', 'submenu.palettes': '색 구성', 'submenu.chartBackground': '차트 배경',
   'submenu.panels': '패널', 'submenu.zoom': '확대/축소', 'submenu.appearance': '모양',
@@ -90,19 +90,19 @@ export default {
   'sort.none': '표 순서대로', 'sort.desc': '값이 큰 순서', 'sort.asc': '값이 작은 순서', 'sort.label': '이름 순서',
   'ramp.blues': '파랑', 'ramp.greens': '초록', 'ramp.reds': '빨강', 'ramp.purples': '보라', 'ramp.oranges': '주황', 'ramp.viridis': '비리디스', 'ramp.diverging': '파랑–빨강 (발산)', 'ramp.heat': '열기',
   'palette.title': '색 구성', 'palette.hint': '색 구성을 고르면 직접 바꾼 계열 색은 지워집니다.',
-  'palette.vivid': '선명', 'palette.office': '오피스', 'palette.tableau': '태블로', 'palette.category10': '기본 10색', 'palette.pastel': '파스텔', 'palette.earth': '대지',
+  'palette.vivid': '선명', 'palette.office': '클래식', 'palette.tableau': '균형 10', 'palette.category10': '기본 10색', 'palette.pastel': '파스텔', 'palette.earth': '대지',
   'palette.ocean': '바다', 'palette.sunset': '노을', 'palette.forest': '숲', 'palette.berry': '베리', 'palette.neon': '네온', 'palette.mono': '단색 파랑',
-  'layout.grid-bottom': '표를 아래에', 'layout.grid-right': '표를 오른쪽에', 'layout.chart-only': '차트만', 'layout.gridSheet': '데이터를 엑셀형 시트로', 'layout.gridSimple': '데이터를 간단한 표로',
+  'layout.grid-bottom': '표를 아래에', 'layout.grid-right': '표를 오른쪽에', 'layout.chart-only': '차트만', 'layout.gridSheet': '데이터를 스프레드시트로', 'layout.gridSimple': '데이터를 간단한 표로',
   'chartwin.dataPanel': '데이터 편집', 'chartwin.foldData': '데이터 편집 패널 접기', 'chartwin.unfoldData': '데이터 편집 패널 펴기',
   'action.detachChart': '차트를 별도 창으로', 'action.attachChart': '차트 창 합치기', 'chartwin.title': '차트', 'chartwin.toolbar': '차트 도구', 'chartwin.noChart': '열린 데이터가 없습니다. 새 차트를 만들거나 파일 · 데이터를 여세요.', 'chartwin.openFile': '파일 열기…', 'chartwin.closeWindow': '차트 창 닫기', 'chartwin.waiting': '주 창과 연결하는 중…', 'chartwin.noMain': '주 창과 연결되지 않았습니다.', 'chartwin.detachedNote': '차트가 별도 창에 있습니다',
   'layout.dataMain': '차트와 데이터 자리 바꾸기', 'layout.chartBelow': '차트를 아래에', 'layout.chartRight': '차트를 오른쪽에', 'layout.chartPane': '차트', 'action.chartPanel': '차트 패널',
 
   // ── formats
-  'format.png': 'PNG', 'format.jpg': 'JPEG', 'format.webp': 'WebP', 'format.gif': 'GIF', 'format.avif': 'AVIF', 'format.svg': 'SVG', 'format.pdf': 'PDF', 'format.html': 'HTML', 'format.docx': 'Word', 'format.markdown': 'Markdown',
+  'format.png': 'PNG', 'format.jpg': 'JPEG', 'format.webp': 'WebP', 'format.gif': 'GIF', 'format.avif': 'AVIF', 'format.svg': 'SVG', 'format.pdf': 'PDF', 'format.html': 'HTML', 'format.docx': 'DOCX', 'format.markdown': 'Markdown',
   'format.pngTip': '투명 배경을 지원하는 그림 (가장 무난)', 'format.jpgTip': '사진용 압축 그림 (투명 없음)', 'format.webpTip': '작은 크기의 웹 그림 (투명 배경 가능)', 'format.gifTip': '256색 그림 (투명 배경 가능, 가장자리는 계단 모양)', 'format.avifTip': '가장 작은 최신 그림 형식 (투명 배경 가능)',
-  'format.svgTip': '확대해도 깨지지 않는 벡터 그림 (투명 배경 가능)', 'format.pdfTip': '차트 한 쪽 + 데이터 쪽으로 된 PDF 문서', 'format.htmlTip': '마우스를 올리면 값이 보이는 웹 페이지', 'format.docxTip': '그림과 표가 든 Word 문서', 'format.markdownTip': '그림이 들어 있는 Markdown 문서',
-  'dataFormat.csv': 'CSV (쉼표)', 'dataFormat.tsv': 'TSV (탭)', 'dataFormat.json': 'JSON', 'dataFormat.markdown': 'Markdown 표', 'dataFormat.html': 'HTML 표', 'dataFormat.xlsx': 'Excel (xlsx)',
-  'importFormat.csv': 'CSV', 'importFormat.tsv': 'TSV', 'importFormat.text': '텍스트', 'importFormat.json': 'JSON', 'importFormat.xlsx': 'Excel', 'importFormat.ods': 'OpenDocument', 'importFormat.xml': 'XML', 'importFormat.html': 'HTML 표', 'importFormat.markdown': 'Markdown 표', 'importFormat.mychart': 'MyChartMaster',
+  'format.svgTip': '확대해도 깨지지 않는 벡터 그림 (투명 배경 가능)', 'format.pdfTip': '차트 한 쪽 + 데이터 쪽으로 된 PDF 문서', 'format.htmlTip': '마우스를 올리면 값이 보이는 웹 페이지', 'format.docxTip': '그림과 표가 든 DOCX 문서', 'format.markdownTip': '그림이 들어 있는 Markdown 문서',
+  'dataFormat.csv': 'CSV (쉼표)', 'dataFormat.tsv': 'TSV (탭)', 'dataFormat.json': 'JSON', 'dataFormat.markdown': 'Markdown 표', 'dataFormat.html': 'HTML 표', 'dataFormat.xlsx': '통합 문서 (xlsx)',
+  'importFormat.csv': 'CSV', 'importFormat.tsv': 'TSV', 'importFormat.text': '텍스트', 'importFormat.json': 'JSON', 'importFormat.xlsx': 'xlsx', 'importFormat.ods': 'OpenDocument', 'importFormat.xml': 'XML', 'importFormat.html': 'HTML 표', 'importFormat.markdown': 'Markdown 표', 'importFormat.mychart': 'MyChartMaster',
 
   // ── export, import, print, statistics popups
   'export.title': '차트 내보내기', 'export.format': '형식', 'export.size': '크기', 'export.width': '너비', 'export.height': '높이', 'export.scale': '배율', 'export.pixels': '실제 픽셀',
@@ -133,7 +133,7 @@ export default {
   'notice.transposed': '행과 열을 바꿨습니다', 'notice.pasted': '붙여넣었습니다: {rows}행 × {cols}열', 'notice.dataReplaced': '데이터를 바꿨습니다: {name} ({rows}행)',
   'notice.clipboardEmpty': '클립보드가 비어 있습니다', 'notice.palette': '색 구성: {name}',
   'error.import': '가져오지 못했습니다', 'error.paste': '붙여넣지 못했습니다',
-  'error.import.empty': '데이터가 없습니다 (빈 파일이거나 값이 있는 행이 없음).', 'error.import.jsonShape': 'JSON 에서 표 모양의 데이터를 찾지 못했습니다.', 'error.import.notXls': '엑셀 97-2003 통합 문서(.xls)로 읽을 수 없습니다.', 'error.import.noSheets': '시트가 없습니다.',
+  'error.import.empty': '데이터가 없습니다 (빈 파일이거나 값이 있는 행이 없음).', 'error.import.jsonShape': 'JSON 에서 표 모양의 데이터를 찾지 못했습니다.', 'error.import.notXls': '스프레드시트 97-2003 통합 문서(.xls)로 읽을 수 없습니다.', 'error.import.noSheets': '시트가 없습니다.',
   'error.import.noTables': '파일에 표가 없습니다.', 'error.import.xmlShape': 'XML 에서 반복되는 레코드를 찾지 못했습니다.', 'error.import.notChart': 'MyChartMaster 차트 파일이 아닙니다.',
   'error.zip.damaged': '압축 파일(xlsx/ods)이 손상되었습니다.', 'error.zip.method': '이 압축 방식은 읽을 수 없습니다.', 'error.export.canvas': '그림을 만들지 못했습니다.',
   'progress.read': '파일 읽기',
@@ -147,7 +147,7 @@ export default {
   'context.copyFileName': '파일 이름 복사', 'context.fileName': '파일 이름', 'context.copyPath': '경로 복사', 'context.path': '경로', 'context.openFile': '열기', 'context.openInFolder': '이 폴더에서 열기…',
   'context.shuffleBackground': '움직이는 배경 바꾸기',
   'sampleGroup.other': '기타',
-  'shortcut.gridMove': '표에서 셀 이동', 'shortcut.gridEdit': '셀 편집', 'shortcut.gridClear': '셀 지우기', 'shortcut.gridCopy': '셀 복사 / 붙여넣기 (엑셀 범위)',
+  'shortcut.gridMove': '표에서 셀 이동', 'shortcut.gridEdit': '셀 편집', 'shortcut.gridClear': '셀 지우기', 'shortcut.gridCopy': '셀 복사 / 붙여넣기 (스프레드시트 범위)',
 
   // ── moving backgrounds
   'animation.bars': '막대', 'animation.lines': '꺾은선', 'animation.pies': '원형', 'animation.scatter': '분산형', 'animation.areas': '흐르는 영역', 'animation.candles': '캔들 시세',
@@ -218,7 +218,7 @@ export default {
   'tutorial.help.title': '도움말', 'tutorial.help.text': '사용 설명서·튜토리얼 문서·바로 가기 키는 도움말 메뉴에 있습니다.',
   'tutorial.finish.title': '끝', 'tutorial.finish.text': '예제 하나로 모든 기능을 둘러봤습니다. 이 단추(F11)로 언제든 다시 볼 수 있습니다. 이제 내 데이터로 차트를 만들어 보세요!',
   // ── shared strings that spoke of another program
-  'drop.hint': '여기에 놓으면 엽니다 (.mychart · CSV · TSV · Excel · ods · JSON · XML · HTML · Markdown)',
+  'drop.hint': '여기에 놓으면 엽니다 (.mychart · CSV · TSV · xlsx · ods · JSON · XML · HTML · Markdown)',
   'print.empty': '인쇄할 차트가 없습니다.',
   'settings.confirmDelete': '행·열을 지우기 전에 묻기',
   'settings.fontSample': '가나다라 ABC 123 — 차트 미리보기',

@@ -5,7 +5,7 @@
 // Saved with { sheets: [{ name, data, chart, sheet? }], activeSheet } — data / chart at the top are the active sheet's.
 import { cloneTable, createTable, inferTypes } from '../data/table.js';
 import { CHART_IDS } from './types.js';
-import { cloneSheet, hasSheet, normalizeSheet } from '../data/sheet.js';
+import { cloneSheet, hasFormulas, hasSheet, normalizeSheet, recalcTable, sheetCells } from '../data/sheet.js';
 import { defaultOptions, normalizeChart } from './render.js';
 
 let nextId = 1;
@@ -20,6 +20,23 @@ function savedTable(data) {
   const table = inferTypes(createTable(data.columns ?? [], data.rows ?? []));
   (data.columns ?? []).forEach((c, i) => { if (c?.type && table.columns[i]) table.columns[i].type = c.type; });
   return table;
+}
+
+const TAB_COLOR_RE = /^#[0-9a-f]{6}$/i;
+
+const BOOK_KEYS = ['model', 'macros', 'queries', 'protect', 'changes', 'track', 'shared', 'views'];
+/** Workbook parts cleaned up: known keys only (plain JSON); null when there is nothing. */
+export function cleanBook(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const out = {};
+  for (const k of BOOK_KEYS) {
+    const v = raw[k];
+    if (v == null || v === '' || (Array.isArray(v) && !v.length)) continue;
+    // Each part has one shape: the macro module is text, the queries a list, the rest objects.
+    const ok = k === 'macros' ? typeof v === 'string' : k === 'queries' ? Array.isArray(v) : typeof v === 'object' && !Array.isArray(v);
+    if (ok) out[k] = JSON.parse(JSON.stringify(v));
+  }
+  return Object.keys(out).length ? out : null;
 }
 
 export class ChartDoc {
@@ -41,7 +58,18 @@ export class ChartDoc {
     /** The sheets: the active one holds only its name (its state is in this object), the others all of theirs. */
     this.pages = [{ name: DEFAULT_SHEET }];
     this.activePage = 0;
+    /** The workbook's own parts (not of one sheet): data model, macros, queries, structure protection, change history, sharing — or null. */
+    this.book = null;
   }
+
+  /** New workbook parts (one undo step). */
+  setBook(book) {
+    this.remember();
+    this.book = cleanBook(book);
+    this.dirty = true;
+  }
+  /** Structure protection (Review › Protect workbook): no sheet added, removed, renamed, moved, hidden or coloured. */
+  structureLocked() { return Boolean(this.book?.protect?.structure); }
 
   // ── sheets (a workbook in one file)
 
@@ -75,15 +103,32 @@ export class ChartDoc {
     this.undoStack = page.undoStack ?? [];
     this.redoStack = page.redoStack ?? [];
     this.selection = page.selection ?? { row: 0, col: 0, series: null };
-    this.pages[i] = { name: page.name };
+    this.pages[i] = { name: page.name, ...(page.color ? { color: page.color } : {}), ...(page.hidden ? { hidden: true } : {}) };
     this.lastMerge = null;
+    // Formulas reading other sheets ("Sheet2!B3") see what changed there while this sheet waited.
+    if (hasFormulas(this.sheet)) this.table = recalcTable(this.table, this.sheet);
     return true;
   }
 
+  /** Sheet `name`'s cells (row 0: the names), as formulas of the other sheets read them; null when there is none. */
+  bookRows(name) {
+    const key = String(name ?? '').toUpperCase();
+    const i = this.pages.findIndex((p) => p.name.toUpperCase() === key);
+    if (i < 0) return null;
+    const table = i === this.activePage ? this.table : this.pages[i].table;
+    return table ? sheetCells(table) : null;
+  }
+  /** The cells of every sheet but the shown one, by upper-case name (for the data window's formulas). */
+  otherSheets() {
+    const out = {};
+    this.pages.forEach((p, i) => { if (i !== this.activePage && p.table) out[p.name.toUpperCase()] = sheetCells(p.table); });
+    return out;
+  }
+
   /** A new sheet after the active one (or at `at`), shown at once. */
-  addPage({ name, table, chart = {}, sheet = null } = {}, { at = this.activePage + 1, select = true } = {}) {
+  addPage({ name, table, chart = {}, sheet = null, color = null, hidden = false } = {}, { at = this.activePage + 1, select = true } = {}) {
     const t = table ?? createTable(['Category', 'Value'], []);
-    const page = { name: this.uniqueSheetName(name ?? DEFAULT_SHEET), table: t, chart: normalizeChart(chart, t), sheet: normalizeSheet(sheet), undoStack: [], redoStack: [], selection: { row: 0, col: 0, series: null } };
+    const page = { name: this.uniqueSheetName(name ?? DEFAULT_SHEET), table: t, chart: normalizeChart(chart, t), sheet: normalizeSheet(sheet), undoStack: [], redoStack: [], selection: { row: 0, col: 0, series: null }, ...(TAB_COLOR_RE.test(color ?? '') ? { color } : {}), ...(hidden ? { hidden: true } : {}) };
     const where = Math.max(0, Math.min(this.pages.length, at));
     this.pages.splice(where, 0, page);
     if (where <= this.activePage) this.activePage += 1;
@@ -96,7 +141,7 @@ export class ChartDoc {
   duplicatePage(i = this.activePage) {
     const source = i === this.activePage ? { table: this.table, chart: this.chart, sheet: this.sheet } : this.pages[i];
     if (!source) return -1;
-    return this.addPage({ name: `${this.pages[i].name} (2)`, table: cloneTable(source.table), chart: JSON.parse(JSON.stringify(source.chart)), sheet: cloneSheet(source.sheet) }, { at: i + 1 });
+    return this.addPage({ name: `${this.pages[i].name} (2)`, table: cloneTable(source.table), chart: JSON.parse(JSON.stringify(source.chart)), sheet: cloneSheet(source.sheet), color: this.pages[i].color ?? null }, { at: i + 1 });
   }
 
   /** Removes sheet i (never the last one); its neighbour is shown when it was the active one. */
@@ -129,13 +174,52 @@ export class ChartDoc {
     return true;
   }
 
-  /** Every sheet's { name, table, chart, sheet } (the active one as it is now). */
+  /** Every sheet's { name, table, chart, sheet, color?, hidden? } (the active one as it is now). */
   allPages() {
-    return this.pages.map((p, i) => (i === this.activePage ? { name: p.name, table: this.table, chart: this.chart, sheet: this.sheet } : { name: p.name, table: p.table, chart: p.chart, sheet: p.sheet ?? null }));
+    const meta = (p) => ({ ...(p.color ? { color: p.color } : {}), ...(p.hidden ? { hidden: true } : {}) });
+    return this.pages.map((p, i) => (i === this.activePage ? { name: p.name, table: this.table, chart: this.chart, sheet: this.sheet, ...meta(p) } : { name: p.name, table: p.table, chart: p.chart, sheet: p.sheet ?? null, ...meta(p) }));
   }
 
+  /** The tab bar's view of the sheets: { names, active, colors, hidden }. */
+  sheetTabs() {
+    return { names: this.sheetNames(), active: this.activePage, colors: this.pages.map((p) => p.color ?? null), hidden: this.pages.map((p) => Boolean(p.hidden)) };
+  }
+
+  /** A sheet tab's colour ('#rrggbb', or null for none). */
+  setPageColor(i, color) {
+    const page = this.pages[i];
+    if (!page) return false;
+    if (color && TAB_COLOR_RE.test(color)) page.color = color; else delete page.color;
+    this.dirty = true;
+    return true;
+  }
+
+  /** Hides (or shows) sheet i. The last visible sheet cannot be hidden; hiding the shown sheet shows a neighbour. */
+  setPageHidden(i, hidden) {
+    const page = this.pages[i];
+    if (!page) return false;
+    if (hidden) {
+      const visible = this.pages.filter((p) => !p.hidden).length;
+      if (page.hidden || visible < 2) return false;
+      if (i === this.activePage) {
+        const order = [...this.pages.keys()].filter((k) => k !== i && !this.pages[k].hidden);
+        const next = order.find((k) => k > i) ?? order[order.length - 1];
+        this.selectPage(next);
+      }
+      this.pages[i].hidden = true;
+    } else {
+      if (!page.hidden) return false;
+      delete page.hidden;
+    }
+    this.dirty = true;
+    return true;
+  }
+
+  /** The sheets that are hidden (their indices). */
+  hiddenPages() { return this.pages.map((p, i) => (p.hidden ? i : -1)).filter((i) => i >= 0); }
+
   snapshot() {
-    return { table: cloneTable(this.table), chart: JSON.parse(JSON.stringify(this.chart)), sheet: cloneSheet(this.sheet) };
+    return { table: cloneTable(this.table), chart: JSON.parse(JSON.stringify(this.chart)), sheet: cloneSheet(this.sheet), book: this.book ? JSON.parse(JSON.stringify(this.book)) : null };
   }
 
   /** Records the state before a change (call before changing). `merge`: a run of the same edit is one undo step. */
@@ -198,6 +282,7 @@ export class ChartDoc {
     this.table = state.table;
     this.chart = state.chart;
     this.sheet = state.sheet ?? null;
+    if (state.book !== undefined) this.book = state.book;
     this.dirty = true;
     this.lastMerge = null;
     return true;
@@ -210,6 +295,7 @@ export class ChartDoc {
     this.table = state.table;
     this.chart = state.chart;
     this.sheet = state.sheet ?? null;
+    if (state.book !== undefined) this.book = state.book;
     this.dirty = true;
     this.lastMerge = null;
     return true;
@@ -217,8 +303,8 @@ export class ChartDoc {
 
   toJSON() {
     const many = this.pages.length > 1 || this.pages[0].name !== DEFAULT_SHEET;
-    const sheets = many ? this.allPages().map((p) => ({ name: p.name, chart: p.chart, data: p.table, ...(hasSheet(p.sheet) ? { sheet: p.sheet } : {}) })) : null;
-    return { format: 'mychart', version: 1, app: 'MyChartMaster', created: this.created, modified: new Date().toISOString(), chart: this.chart, data: this.table, ...(hasSheet(this.sheet) ? { sheet: this.sheet } : {}), ...(sheets ? { sheets, activeSheet: this.activePage } : {}) };
+    const sheets = many || this.pages.some((p) => p.color || p.hidden) ? this.allPages().map((p) => ({ name: p.name, chart: p.chart, data: p.table, ...(hasSheet(p.sheet) ? { sheet: p.sheet } : {}), ...(p.color ? { color: p.color } : {}), ...(p.hidden ? { hidden: true } : {}) })) : null;
+    return { format: 'mychart', version: 1, app: 'MyChartMaster', created: this.created, modified: new Date().toISOString(), chart: this.chart, data: this.table, ...(hasSheet(this.sheet) ? { sheet: this.sheet } : {}), ...(sheets ? { sheets, activeSheet: this.activePage } : {}), ...(this.book ? { book: this.book } : {}) };
   }
 
   serialize() {
@@ -230,14 +316,16 @@ export class ChartDoc {
     if (!raw || raw.format !== 'mychart' || !raw.data) throw new Error('import.notChart');
     const sheets = Array.isArray(raw.sheets) ? raw.sheets.filter((s) => s && s.data) : [];
     if (sheets.length) {
-      const doc = ChartDoc.fromSheets(sheets.map((s) => ({ name: s.name, table: savedTable(s.data), chart: s.chart ?? {}, sheet: s.sheet })), { name, path, handle, active: raw.activeSheet });
+      const doc = ChartDoc.fromSheets(sheets.map((s) => ({ name: s.name, table: savedTable(s.data), chart: s.chart ?? {}, sheet: s.sheet, color: s.color ?? null, hidden: Boolean(s.hidden) })), { name, path, handle, active: raw.activeSheet });
       if (raw.created) doc.created = raw.created;
+      doc.book = cleanBook(raw.book);
       doc.dirty = false;
       return doc;
     }
     const doc = new ChartDoc({ name, path, handle, table: savedTable(raw.data), chart: raw.chart ?? {} });
     if (raw.created) doc.created = raw.created;
     doc.sheet = normalizeSheet(raw.sheet);
+    doc.book = cleanBook(raw.book);
     return doc;
   }
 
@@ -247,8 +335,12 @@ export class ChartDoc {
     const doc = new ChartDoc({ name, path, handle, table: first.table, chart: first.chart ?? {}, sample });
     doc.sheet = normalizeSheet(first.sheet);
     doc.pages[0].name = cleanSheetName(first.name) || DEFAULT_SHEET;
+    if (TAB_COLOR_RE.test(first.color ?? '')) doc.pages[0].color = first.color;
+    if (first.hidden && list.some((s, k) => k > 0 && !s.hidden)) doc.pages[0].hidden = true;
     rest.forEach((s, k) => doc.addPage(s, { at: k + 1, select: false }));
-    doc.selectPage(Math.max(0, Math.min(doc.pages.length - 1, Number(active) || 0)));
+    let show = Math.max(0, Math.min(doc.pages.length - 1, Number(active) || 0));
+    if (doc.pages[show]?.hidden) show = Math.max(0, doc.pages.findIndex((pg) => !pg.hidden));
+    doc.selectPage(show);
     return doc;
   }
 }

@@ -340,7 +340,7 @@ test('import.preview', 'CSV import window: preview, delimiter, header and decima
   assert(r.name === 'semi.mychart', r.name);
 });
 
-test('import.formats', 'Open Excel, OpenDocument, JSON, XML, HTML, Markdown and TSV files', async () => {
+test('import.formats', 'Open xlsx, OpenDocument, JSON, XML, HTML, Markdown and TSV files', async () => {
   await closeAll();
   const table = createTable(['Region', 'Q1', 'Q2'], [['North', 120, 135], ['South', 80, 92], ['East', 64, 70]]);
   const ods = await writeZip([{ name: 'content.xml', data: '<office:document-content xmlns:office="o" xmlns:table="t" xmlns:text="x"><office:body><office:spreadsheet><table:table table:name="S"><table:table-row><table:table-cell office:value-type="string"><text:p>Region</text:p></table:table-cell><table:table-cell office:value-type="string"><text:p>Q1</text:p></table:table-cell><table:table-cell office:value-type="string"><text:p>Q2</text:p></table:table-cell></table:table-row><table:table-row><table:table-cell office:value-type="string"><text:p>North</text:p></table:table-cell><table:table-cell office:value-type="float" office:value="120"/><table:table-cell office:value-type="float" office:value="135"/></table:table-row></table:table></office:spreadsheet></office:body></office:document-content>' }]);
@@ -401,7 +401,7 @@ test('export.pictures', 'PNG, JPEG, WebP, GIF and SVG pictures are written (AVIF
   assert(d.every((x) => x.name.includes('2025')), d.map((x) => x.name).join(','));
 });
 
-test('export.documents', 'PDF, HTML, Word and Markdown documents with the picture and the data', async () => {
+test('export.documents', 'PDF, HTML, DOCX and Markdown documents with the picture and the data', async () => {
   await run(`window.__downloads.length = 0; for (const f of ['pdf', 'html', 'docx', 'markdown']) await A.actions.exportChartAs({ format: f, scale: 1 }); await sleep(500); return 1;`);
   const d = await downloads();
   const by = Object.fromEntries(d.map((x) => [x.name.split('.').pop(), x]));
@@ -412,7 +412,7 @@ test('export.documents', 'PDF, HTML, Word and Markdown documents with the pictur
   assert(by.md?.text?.includes('![') && by.md.text.includes('| '), 'markdown');
 });
 
-test('export.data', 'Data as CSV, TSV, JSON, Markdown, HTML and Excel', async () => {
+test('export.data', 'Data as CSV, TSV, JSON, Markdown, HTML and xlsx', async () => {
   await run(`window.__downloads.length = 0; for (const f of ['csv', 'tsv', 'json', 'markdown', 'html', 'xlsx']) await A.actions.exportDataAs(f); await sleep(500); return 1;`);
   const d = await downloads();
   const by = Object.fromEntries(d.map((x) => [x.name.split('.').pop(), x]));
@@ -1229,7 +1229,7 @@ test('sheet.detach', 'The data editor detaches into its own window and docks bac
   assert(r.icons.toolbar && r.icons.pane, `detach icons ${JSON.stringify(r.icons)}`);
   assert(r.placeholder && r.paneAttach, 'grid panel does not show the detached state');
   assert(r.names && r.rows, 'the window does not show the chart data');
-  assert(r.ui.menus === 8 && r.ui.tools > 30 && r.ui.make && r.ui.formula && r.ui.namebox === 'A2' && r.ui.tab === 1, JSON.stringify(r.ui));
+  assert(r.ui.menus === 10 && r.ui.tools > 30 && r.ui.make && r.ui.formula && r.ui.namebox === 'A2' && r.ui.tab === 1, JSON.stringify(r.ui));
   assert(r.whole, 'toolbar clipped');
   assert(r.back, 'docking did not bring the grid back');
 });
@@ -1337,7 +1337,7 @@ test('sheet.filter', 'Data window filter hides rows by value; the grid shows wha
   await sheetRun('await closeSheet();');
 });
 
-test('sheet.files', 'Data window opens Excel / CSV files (sheet choice) and writes Excel with formulas', async () => {
+test('sheet.files', 'Data window opens xlsx / CSV files (sheet choice) and writes xlsx with formulas', async () => {
   await closeAll();
   await openSample('monthly-sales');
   const csv = b64(new TextEncoder().encode('Name,Score\nKim,90\nLee,85\n'));
@@ -1467,6 +1467,16 @@ test('sheet.everyCommand', 'Every data editor command works: file, edit, view, i
     const fakeClip = { text: '' };
     Object.defineProperty(W.navigator, 'clipboard', { configurable: true, value: { writeText: async (t) => { fakeClip.text = t; }, readText: async () => fakeClip.text } });
     const textField = (value) => { let f = D.querySelector('#sx-test-field'); if (!f) { f = D.createElement('input'); f.id = 'sx-test-field'; D.body.append(f); } f.value = value; X.S.textTarget = f; return f; };
+    const rule = async (id, op, col, a, b = '') => {
+      X.selectBox({ r0: 1, r1: 12, c0: col, c1: col }); const p = X.run(id);
+      await until(() => D.querySelector('[data-cf="a"]'));
+      const ok0 = D.querySelector('[data-cf="op"]').value === op;
+      D.querySelector('[data-cf="a"]').value = a; D.querySelector('[data-cf="b"]').value = b;
+      await okDialog(); await p; await sleep(60);
+      const ok = ok0 && fmt(5, col).cf?.op === op && /#ffc7ce/i.test(D.querySelector('.sx-cell[data-r="5"][data-c="' + col + '"]').getAttribute('style'));
+      await go('condClearAll'); return ok;
+    };
+    const orient = async (id, rot) => { X.select(2, 3); await go(id); return fmt(2, 3).rot === rot && !!D.querySelector('.sx-cell[data-r="2"][data-c="3"] span.rot'); };
     const checks = {
       undo: async () => { await put(1, 1, '555'); await go('undo'); return cell(1, 1) !== 555 && doc().table.rows[0][1] !== 555; },
       redo: async () => { await go('redo'); return cell(1, 1) === 555; },
@@ -1541,7 +1551,7 @@ test('sheet.everyCommand', 'Every data editor command works: file, edit, view, i
       reconnect: async () => { await go('reconnect'); await until(() => X.S.connected && !X.S.waiting); return true; },
       cancelEdit: async () => { X.select(1, 0); const v = cell(1, 0); X.beginEdit('enter', ''); X.editText('zzz'); await go('cancelEdit'); return !X.S.editing && cell(1, 0) === v; },
       commitEdit: async () => { X.select(1, 0); X.beginEdit('enter', ''); X.editText('kept'); await go('commitEdit'); return !X.S.editing && doc().table.rows[0][0] === 'kept'; },
-      // More of Excel (domain/data/sheet-tools.js).
+      // More spreadsheet tools (domain/data/sheet-tools.js).
       pasteTranspose: async () => { X.selectBox({ r0: 1, r1: 1, c0: 1, c1: 3 }); await go('copy'); X.select(40, 1); await go('pasteTranspose'); return cell(40, 1) === cell(1, 1) && cell(41, 1) === cell(1, 2) && cell(42, 1) === cell(1, 3); },
       insertDate: async () => { X.select(45, 1); await go('insertDate'); return /^\\d{4}-\\d{2}-\\d{2}$/.test(String(cell(45, 1))); },
       insertTime: async () => { X.select(46, 1); await go('insertTime'); return /^\\d{2}:\\d{2}$/.test(String(cell(46, 1))); },
@@ -1556,7 +1566,7 @@ test('sheet.everyCommand', 'Every data editor command works: file, edit, view, i
       borderLeft: async () => { X.selectBox({ r0: 1, r1: 2, c0: 1, c1: 2 }); await go('borderNone'); await go('borderLeft'); return fmt(1, 1).bd === 'l' && !fmt(1, 2).bd; },
       borderRight: async () => { X.selectBox({ r0: 1, r1: 2, c0: 1, c1: 2 }); await go('borderNone'); await go('borderRight'); return fmt(1, 2).bd === 'r' && !fmt(1, 1).bd; },
       borderThickBottom: async () => { X.selectBox({ r0: 1, r1: 2, c0: 1, c1: 2 }); await go('borderNone'); await go('borderThickBottom'); const ok = fmt(2, 1).bd === 'b' && fmt(2, 1).bw === 2; await go('borderNone'); return ok; },
-      condMenu: async () => { await go('condMenu'); const n = D.querySelectorAll('.sx-pop .sx-mi').length; D.body.click(); return n === 12; },
+      condMenu: async () => { await go('condMenu'); const n = D.querySelectorAll('.sx-pop .sx-mi').length; D.body.click(); return n === 21; },
       condBar: async () => { X.selectBox({ r0: 1, r1: 12, c0: 1, c1: 1 }); await go('condBar'); return fmt(5, 1).cf?.k === 'bar' && /linear-gradient/.test(D.querySelector('.sx-cell[data-r="5"][data-c="1"]').getAttribute('style')); },
       condScale: async () => { X.selectBox({ r0: 1, r1: 12, c0: 2, c1: 2 }); await go('condScale'); return fmt(5, 2).cf?.k === 'scale' && /background:#/.test(D.querySelector('.sx-cell[data-r="5"][data-c="2"]').getAttribute('style')); },
       condScale2: async () => { X.selectBox({ r0: 1, r1: 12, c0: 2, c1: 2 }); await go('condScale2'); return fmt(5, 2).cf?.k === 'scale2'; },
@@ -1639,6 +1649,185 @@ test('sheet.everyCommand', 'Every data editor command works: file, edit, view, i
       removeLink: async () => { X.select(3, 0); await go('removeLink'); return !X.S.sheet.links; },
       lockCells: async () => { X.select(2, 1); await go('lockCells'); const open = fmt(2, 1).unlocked === true; await go('lockCells'); return open && !fmt(2, 1).unlocked; },
       protectSheet: async () => { X.select(2, 2); await go('lockCells'); const p = X.run('protectSheet'); await until(() => D.querySelector('.sx-modal input[type="password"]')); await okDialog(); await p; const on = X.S.sheet.protect?.on === true; const before = cell(1, 1); await put(1, 1, '999'); const blocked = cell(1, 1) === before; await put(2, 2, '777'); const open = cell(2, 2) === 777; X.select(1, 1); await go('insertRows'); const shape = !!X.S.sheet.protect; await go('protectSheet'); X.select(2, 2); await go('lockCells'); return on && blocked && open && shape && !X.S.sheet.protect; },
+      // Paste special, value / formula / icon rules, Go To Special, Flash Fill, outline, orientation.
+      pasteSpecial: async () => { await put(60, 1, '10'); await put(60, 2, '5'); X.select(60, 2); await go('copy'); X.select(60, 1); const p = X.run('pasteSpecial'); await until(() => D.querySelector('input[name="op"][value="add"]')); D.querySelector('input[name="op"][value="add"]').checked = true; D.querySelector('input[name="what"][value="values"]').checked = true; await okDialog(); await p; await sleep(60); return cell(60, 1) === 15; },
+      condArrows: async () => { X.selectBox({ r0: 1, r1: 12, c0: 1, c1: 1 }); await go('condArrows'); return fmt(5, 1).cf?.k === 'arrows' && !!D.querySelector('.sx-cell[data-r="5"][data-c="1"] .sx-cf-icon'); },
+      condTraffic: async () => { X.selectBox({ r0: 1, r1: 12, c0: 1, c1: 1 }); await go('condTraffic'); return fmt(5, 1).cf?.k === 'traffic' && !!D.querySelector('.sx-cell[data-r="5"][data-c="1"] .sx-cf-icon'); },
+      condSigns: async () => { X.selectBox({ r0: 1, r1: 12, c0: 1, c1: 1 }); await go('condSigns'); const ok = fmt(5, 1).cf?.k === 'signs'; await go('condClearAll'); return ok; },
+      condGreater: async () => rule('condGreater', 'gt', 1, '0'),
+      condLess: async () => rule('condLess', 'lt', 1, '1e15'),
+      condBetween: async () => rule('condBetween', 'between', 1, '0', '1e15'),
+      condEqual: async () => rule('condEqual', 'eq', 1, String(cell(5, 1))),
+      condTextContains: async () => rule('condTextContains', 'contains', 0, String(cell(5, 0)).slice(0, 2)),
+      condFormula: async () => rule('condFormula', 'formula', 1, '=B2>0'),
+      goToSpecial: async () => { await put(61, 4, '=1+1'); X.select(0, 0); const p = X.run('goToSpecial'); await until(() => D.querySelector('input[name="special"][value="formulas"]')); D.querySelector('input[name="special"][value="formulas"]').checked = true; await okDialog(); await p; return !!X.S.sheet.formulas[X.S.active.r + ',' + X.S.active.c]; },
+      flashFill: async () => { await put(70, 5, 'John Smith'); await put(70, 6, 'J. Smith'); await put(71, 5, 'Mary Jones'); X.select(71, 6); await go('flashFill'); return cell(71, 6) === 'M. Jones'; },
+      groupRows: async () => {
+        X.selectBox({ r0: 70, r1: 72, c0: 0, c1: 0 }); await go('groupRows');
+        const kept = JSON.stringify(X.S.sheet.outline?.rows) === '[[70,72]]';
+        X.select(73, 0); await sleep(80);
+        const b = await until(() => D.querySelector('[data-outline="row:70:72"]'), 3000).catch(() => null);
+        if (!b) return false;
+        b.dispatchEvent(new W.PointerEvent('pointerdown', { bubbles: true, button: 0 })); await sleep(80);
+        const hid = X.S.sheet.hiddenRows?.[71] === true;
+        D.querySelector('[data-outline="row:70:72"]').dispatchEvent(new W.PointerEvent('pointerdown', { bubbles: true, button: 0 })); await sleep(80);
+        return kept && hid && !X.S.sheet.hiddenRows?.[71];
+      },
+      hideDetail: async () => { X.select(71, 0); await go('hideDetail'); return [70, 71, 72].every((r) => X.S.sheet.hiddenRows?.[r]); },
+      showDetail: async () => { X.select(73, 0); await go('showDetail'); return !X.S.sheet.hiddenRows?.[71]; },
+      ungroupRows: async () => { X.selectBox({ r0: 70, r1: 72, c0: 0, c1: 0 }); await go('ungroupRows'); return !X.S.sheet.outline?.rows; },
+      groupColumns: async () => { X.selectBox({ r0: 1, r1: 1, c0: 5, c1: 6 }); await go('groupColumns'); return JSON.stringify(X.S.sheet.outline?.cols) === '[[5,6]]'; },
+      ungroupColumns: async () => { X.selectBox({ r0: 1, r1: 1, c0: 5, c1: 6 }); await go('ungroupColumns'); return !X.S.sheet.outline?.cols; },
+      clearOutline: async () => { X.selectBox({ r0: 75, r1: 76, c0: 0, c1: 0 }); await go('groupRows'); await go('clearOutline'); return !X.S.sheet.outline; },
+      orientMenu: async () => { await go('orientMenu'); const ok = !!D.querySelector('.sx-pop [data-cmd="rotateUp"]'); D.body.click(); return ok; },
+      angleCCW: async () => orient('angleCCW', 45),
+      angleCW: async () => orient('angleCW', -45),
+      rotateUp: async () => orient('rotateUp', 90),
+      rotateDown: async () => orient('rotateDown', -90),
+      verticalText: async () => orient('verticalText', 'v'),
+      rotateNone: async () => { X.select(2, 3); await go('rotateNone'); return fmt(2, 3).rot === undefined && !D.querySelector('.sx-cell[data-r="2"][data-c="3"] span.rot'); },
+      // Calculation options: manual keeps formula results until F9; automatic works them out again at once.
+      calcManual: async () => { await put(100, 1, '5'); await put(100, 2, '=B101*2'); await go('calcManual'); const on = !!X.S.sheet.calc?.manual && !!D.querySelector('.sx-calc-manual'); await put(100, 1, '7'); const kept = cell(100, 2) === 10; await go('calculateNow'); const now = cell(100, 2) === 14; await go('calcAutomatic'); return on && kept && now; },
+      calcAutomatic: async () => { await put(101, 1, '2'); await put(101, 2, '=B102*3'); await go('calcManual'); await put(101, 1, '4'); const stale = cell(101, 2) === 6; await go('calcAutomatic'); return stale && !X.S.sheet.calc && cell(101, 2) === 12 && !D.querySelector('.sx-calc-manual'); },
+      // Sheet tabs: colour, hide (a formula on the new sheet reads the first sheet), unhide.
+      ...Object.fromEntries(['red', 'orange', 'yellow', 'green', 'teal', 'blue', 'purple', 'gray', 'none'].map((k) => ['sheetColor:' + k, async () => {
+        const i = doc().activePage; X.S.menuSheet = i; await go('sheetColor:' + k);
+        await until(() => (k === 'none' ? !X.S.sheets?.colors?.[i] : /^#[0-9a-f]{6}$/i.test(X.S.sheets?.colors?.[i] ?? '')), 3000);
+        const page = doc().sheetTabs().colors[i];
+        return k === 'none' ? !page : page === X.S.sheets.colors[i];
+      }])),
+      sheetHide: async () => {
+        const first = doc().sheetNames()[0]; const want = doc().table.rows[0][1];
+        const n = doc().pages.length; await go('sheetAdd'); await until(() => doc().pages.length === n + 1 && X.S.sheets?.names.length === n + 1);
+        await put(1, 0, "='" + first + "'!B2*2"); const cross = cell(1, 0) === want * 2;
+        const i = doc().activePage; X.S.menuSheet = i; await go('sheetHide');
+        await until(() => doc().pages[i]?.hidden && X.S.sheets?.hidden?.[i] && doc().activePage !== i, 4000);
+        return cross && !doc().sheetTabs().hidden.every(Boolean) && !q('[data-sheet-tab="' + i + '"]');
+      },
+      sheetUnhide: async () => {
+        const i = doc().hiddenPages()[0]; if (i == null) return false;
+        await go('sheetUnhide'); await until(() => !doc().pages[i]?.hidden && doc().activePage === i && X.S.sheets?.active === i, 4000);
+        const n = doc().pages.length; X.S.menuSheet = i; await go('sheetDelete'); const d = await until(() => pop('confirm')?.querySelector('[data-value="delete"]') && pop('confirm')); d.querySelector('[data-value="delete"]').click(); await until(() => doc().pages.length === n - 1);
+        return true;
+      },
+      // What-If Analysis: a one-variable data table, scenarios (add, show, summary sheet, delete).
+      dataTable: async () => {
+        await put(110, 1, '0.1'); await put(111, 1, '100'); await put(112, 1, '=B111*B112'); await put(114, 1, '0.2'); await put(115, 1, '0.5'); await put(113, 2, '=B113');
+        X.selectBox({ r0: 113, r1: 115, c0: 1, c1: 2 }); const p = X.run('dataTable'); await until(() => D.querySelector('[data-wi="col"]'));
+        D.querySelector('[data-wi="col"]').value = 'B111'; await okDialog(); await p;
+        return Math.abs(cell(114, 2) - 20) < 1e-9 && Math.abs(cell(115, 2) - 50) < 1e-9 && cell(110, 1) === 0.1 && !X.S.sheet.formulas['114,2'];
+      },
+      scenarioManager: async () => {
+        await put(120, 1, '10'); await put(121, 1, '3'); await put(122, 1, '=B121*B122');
+        const open = async () => { X.selectBox({ r0: 120, r1: 121, c0: 1, c1: 1 }); X.run('scenarioManager'); await until(() => D.querySelector('[data-sc="name"]')); };
+        await open(); D.querySelector('[data-sc="name"]').value = 'Low'; D.querySelector('[data-sc-act="add"]').click(); await sleep(80); await okDialog();
+        await put(120, 1, '20'); await put(121, 1, '5');
+        await open(); D.querySelector('[data-sc="name"]').value = 'High'; D.querySelector('[data-sc-act="add"]').click(); await sleep(80);
+        const added = (X.S.sheet.scenarios ?? []).map((x) => x.name).join() === 'Low,High' && D.querySelectorAll('input[name="scen"]').length === 2;
+        D.querySelector('input[name="scen"][value="Low"]').checked = true; D.querySelector('[data-sc-act="show"]').click(); await sleep(80);
+        const shown = cell(120, 1) === 10 && cell(122, 1) === 30;
+        D.querySelector('input[name="scen"][value="High"]').checked = true; D.querySelector('[data-sc-act="delete"]').click(); await sleep(80);
+        const deleted = (X.S.sheet.scenarios ?? []).length === 1;
+        D.querySelector('[data-sc="results"]').value = 'B123';
+        const n = doc().pages.length; D.querySelector('[data-sc-act="summary"]').click();
+        await until(() => doc().pages.length === n + 1 && X.S.sheets?.names.length === n + 1, 4000);
+        const names = doc().table.columns.map((c) => c.name); const summary = names.includes('Low') && doc().table.rows.some((r) => r[0] === 'B123');
+        X.S.menuSheet = doc().activePage; await go('sheetDelete'); const d = await until(() => pop('confirm')?.querySelector('[data-value="delete"]') && pop('confirm')); d.querySelector('[data-value="delete"]').click(); await until(() => doc().pages.length === n);
+        return added && shown && deleted && summary;
+      },
+      consolidate: async () => {
+        await put(130, 1, '1'); await put(130, 2, '2'); await put(131, 1, '10'); await put(131, 2, '20');
+        X.select(133, 1); const p = X.run('consolidate'); await until(() => D.querySelector('[data-cs="refs"]'));
+        D.querySelector('[data-cs="refs"]').value = 'B131:C131;B132:C132'; D.querySelector('[data-cs="fn"]').value = 'sum'; await okDialog(); await p;
+        return cell(133, 1) === 11 && cell(133, 2) === 22;
+      },
+      advancedFilter: async () => {
+        const rows = [['Name', 'Score'], ['Kim', '90'], ['Lee', '60'], ['Park', '80']];
+        for (let i = 0; i < rows.length; i++) { await put(140 + i, 4, rows[i][0]); await put(140 + i, 5, rows[i][1]); }
+        await put(145, 4, 'Score'); await put(146, 4, '>70');
+        const runIt = async (copy) => { X.select(141, 4); const p = X.run('advancedFilter'); await until(() => D.querySelector('[data-af="criteria"]')); D.querySelector('[data-af="list"]').value = 'E141:F144'; D.querySelector('[data-af="criteria"]').value = 'E146:E147'; if (copy) { D.querySelector('input[name="af"][value="copy"]').checked = true; D.querySelector('[data-af="to"]').value = 'H141'; } await okDialog(); await p; };
+        await runIt(true);
+        const copied = cell(140, 7) === 'Name' && cell(141, 7) === 'Kim' && cell(142, 7) === 'Park' && cell(143, 7) == null;
+        await runIt(false);
+        const hid = X.S.sheet.hiddenRows?.[142] === true && !X.S.sheet.hiddenRows?.[141] && !X.S.sheet.hiddenRows?.[143];
+        return copied && hid;
+      },
+      showAllRows: async () => { if (!X.S.sheet.hiddenRows) { X.selectBox({ r0: 148, r1: 148, c0: 0, c1: 0 }); await go('hideRows'); } await go('showAllRows'); return !X.S.sheet.hiddenRows; },
+      // Sparklines: one per row of the data, drawn in the cells; cleared again.
+      sparkLine: async () => { X.selectBox({ r0: 1, r1: 3, c0: 1, c1: 3 }); const p = X.run('sparkLine'); await until(() => D.querySelector('[data-sp="loc"]')); const loc = D.querySelector('[data-sp="loc"]').value; await okDialog(); await p; await sleep(60); return loc === 'E2:E4' && X.S.sheet.sparks?.['1,4']?.src === 'B2:D2' && X.S.sheet.sparks?.['3,4']?.src === 'B4:D4' && !!D.querySelector('.sx-cell[data-r="1"][data-c="4"] svg.sx-spark[data-spark="line"] polyline'); },
+      sparkColumn: async () => { X.selectBox({ r0: 1, r1: 3, c0: 1, c1: 3 }); const p = X.run('sparkColumn'); await until(() => D.querySelector('[data-sp="loc"]')); D.querySelector('[data-sp="loc"]').value = 'F2:F4'; await okDialog(); await p; await sleep(60); return X.S.sheet.sparks?.['2,5']?.type === 'column' && !!D.querySelector('.sx-cell[data-r="2"][data-c="5"] svg.sx-spark[data-spark="column"] rect'); },
+      sparkWinLoss: async () => { X.selectBox({ r0: 1, r1: 3, c0: 1, c1: 3 }); const p = X.run('sparkWinLoss'); await until(() => D.querySelector('[data-sp="loc"]')); D.querySelector('[data-sp="loc"]').value = 'G2:G4'; await okDialog(); await p; await sleep(60); return X.S.sheet.sparks?.['1,6']?.type === 'winloss' && !!D.querySelector('.sx-cell[data-r="1"][data-c="6"] svg.sx-spark[data-spark="winloss"]'); },
+      sparkClear: async () => { X.selectBox({ r0: 1, r1: 3, c0: 4, c1: 6 }); await go('sparkClear'); return !X.S.sheet.sparks && !D.querySelector('svg.sx-spark'); },
+      // Pictures, shapes and text boxes: insert, edit text, order, move by dragging, delete (command and key).
+      insertPicture: async () => {
+        let picked = false; const click = W.HTMLInputElement.prototype.click;
+        W.HTMLInputElement.prototype.click = function () { if (this.type === 'file') picked = true; else click.call(this); };
+        try { await go('insertPicture'); } finally { W.HTMLInputElement.prototype.click = click; }
+        X.select(2, 5); const id = await X.placePicture('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAIAAADwyuo0AAAAEElEQVR4nGM4wcAARwzIHABXmgZBuV9YqwAAAABJRU5ErkJggg==', 'dot'); await sleep(60);
+        const o = (X.S.sheet.objects ?? []).find((x) => x.id === id);
+        return picked && o?.kind === 'image' && o.r === 2 && o.c === 5 && o.alt === 'dot' && !!D.querySelector('.sx-obj.image img');
+      },
+      shapeMenu: async () => { await go('shapeMenu'); const ok = !!D.querySelector('.sx-pop [data-cmd="shape:ellipse"]') && !!D.querySelector('.sx-pop [data-cmd="insertTextBox"]'); D.body.click(); return ok; },
+      ...Object.fromEntries(['rect', 'roundRect', 'ellipse', 'arrow', 'line'].map((k, i) => ['shape:' + k, async () => { X.select(4 + i, 7); const n = (X.S.sheet.objects ?? []).length; await go('shape:' + k); const o = X.S.sheet.objects?.at(-1); return X.S.sheet.objects.length === n + 1 && o.kind === k && o.r === 4 + i && !!D.querySelector('.sx-obj.' + k + ' svg'); }])),
+      insertTextBox: async () => { X.select(10, 5); const p = X.run('insertTextBox'); await until(() => D.querySelector('[data-ob="text"]')); D.querySelector('[data-ob="text"]').value = 'Hello box'; await okDialog(); await p; await sleep(40); const o = X.S.sheet.objects.at(-1); return o.kind === 'text' && o.text === 'Hello box' && D.querySelector('.sx-obj.text .sx-obj-text')?.textContent === 'Hello box'; },
+      objectText: async () => { const o = X.S.sheet.objects.find((x) => x.kind === 'rect'); X.S.objSel = o.id; const p = X.run('objectText'); await until(() => D.querySelector('[data-ob="text"]')); D.querySelector('[data-ob="text"]').value = 'Note'; await okDialog(); await p; return X.S.sheet.objects.find((x) => x.id === o.id).text === 'Note'; },
+      objectFront: async () => { const first = X.S.sheet.objects[0].id; X.S.objSel = first; await go('objectFront'); return X.S.sheet.objects.at(-1).id === first; },
+      objectBack: async () => {
+        const last = X.S.sheet.objects.at(-1).id; X.S.objSel = last; await go('objectBack'); const back = X.S.sheet.objects[0].id === last;
+        // Dragging a shape moves its anchor: 3 columns to the right.
+        X.select(0, 0); await sleep(40);
+        const o = X.S.sheet.objects.find((x) => x.kind === 'ellipse'); const node = D.querySelector('[data-obj="' + o.id + '"]'); const r = node.getBoundingClientRect();
+        const w = X.rectOf({ r0: 0, r1: 0, c0: o.c, c1: o.c + 2 }).w;
+        node.dispatchEvent(new W.PointerEvent('pointerdown', { bubbles: true, button: 0, clientX: r.left + 5, clientY: r.top + 5 }));
+        W.dispatchEvent(new W.PointerEvent('pointermove', { clientX: r.left + 5 + w, clientY: r.top + 5 }));
+        W.dispatchEvent(new W.PointerEvent('pointerup', { clientX: r.left + 5 + w, clientY: r.top + 5 })); await sleep(80);
+        const moved = X.S.sheet.objects.find((x) => x.id === o.id);
+        return back && moved.c === o.c + 3 && moved.r === o.r;
+      },
+      objectDelete: async () => {
+        const n = X.S.sheet.objects.length; X.S.objSel = X.S.sheet.objects[0].id; await go('objectDelete'); const one = X.S.sheet.objects.length === n - 1;
+        for (const o of [...X.S.sheet.objects]) { X.S.objSel = o.id; W.dispatchEvent(new W.KeyboardEvent('keydown', { key: 'Delete', bubbles: true, cancelable: true })); await sleep(40); }
+        return one && !X.S.sheet.objects && !D.querySelector('.sx-obj');
+      },
+      // Page layout: print area and print titles reach the print preview.
+      setPrintArea: async () => {
+        X.selectBox({ r0: 1, r1: 4, c0: 0, c1: 1 }); await go('setPrintArea');
+        const set = JSON.stringify(X.S.sheet.printArea) === '{"r0":1,"c0":0,"r1":4,"c1":1}' && !!D.querySelector('.sx-printarea');
+        X.select(0, 0); await go('print'); await until(() => pop('print')?.querySelector('.ps-table td'));
+        const rows = pop('print').querySelectorAll('.print-sheet .ps-table tbody tr').length; await A.popups.close('print');
+        return set && rows === 4;
+      },
+      printTitles: async () => {
+        const p = X.run('printTitles'); await until(() => D.querySelector('[data-pt="rows"]')); D.querySelector('[data-pt="rows"]').value = '1:1'; D.querySelector('[data-pt="cols"]').value = 'A:A'; await okDialog(); await p;
+        const kept = JSON.stringify(X.S.sheet.printTitles) === '{"rows":[0,0],"cols":[0,0]}';
+        await go('print'); await until(() => pop('print')?.querySelector('.ps-table td'));
+        const head = pop('print').querySelectorAll('.print-sheet .ps-table thead .ps-names').length; const rows = pop('print').querySelectorAll('.print-sheet .ps-table tbody tr').length; await A.popups.close('print');
+        return kept && head >= 1 && rows === 4;
+      },
+      clearPrintArea: async () => {
+        await go('clearPrintArea'); const p = X.run('printTitles'); await until(() => D.querySelector('[data-pt="rows"]')); D.querySelector('[data-pt="rows"]').value = ''; D.querySelector('[data-pt="cols"]').value = ''; await okDialog(); await p;
+        return !X.S.sheet.printArea && !X.S.sheet.printTitles && !D.querySelector('.sx-printarea');
+      },
+      // Formula auditing: Evaluate Formula steps, the watch window following a change.
+      evaluateFormula: async () => {
+        await put(150, 1, '4'); await put(150, 2, '=SUM(B151,2)*ABS(-3)'); X.select(150, 2);
+        const p = X.run('evaluateFormula'); await until(() => D.querySelector('.sx-ev-steps'));
+        const next = D.querySelector('[data-ev="next"]'); for (let i = 0; i < 8 && !next.disabled; i++) { next.click(); await sleep(20); }
+        const steps = [...D.querySelectorAll('.sx-ev-steps li code')].map((x) => x.textContent); await okDialog(); await p;
+        return JSON.stringify(steps) === JSON.stringify(['=SUM(B151,2)*ABS(-3)', '=SUM(4,2)*ABS(-3)', '=6*ABS(-3)', '=6*3', '=18']);
+      },
+      addWatch: async () => { await put(152, 1, '5'); await put(152, 2, '=B153*3'); X.select(152, 2); await go('addWatch'); const w = D.querySelector('.sx-watch'); const first = !!w && w.textContent.includes('C153') && w.textContent.includes('15'); await put(152, 1, '6'); await sleep(60); return first && D.querySelector('.sx-watch [data-watch="0"]')?.textContent.includes('18'); },
+      watchWindow: async () => { const was = !!X.S.watchOpen; await go('watchWindow'); const a = !!D.querySelector('.sx-watch') === !was; await go('watchWindow'); return a && !!D.querySelector('.sx-watch') === was; },
+      // Spelling: unknown English words listed with suggestions; Change writes the corrected text.
+      spelling: async () => {
+        await put(155, 1, 'Recieve the pakage'); X.select(155, 1);
+        const p = X.run('spelling'); await until(() => D.querySelector('[data-spell="text"]'), 20000);
+        const words = [...D.querySelectorAll('.sx-spell-words mark')].map((m) => m.textContent).join();
+        D.querySelector('[data-spell-to="Receive"]')?.click(); D.querySelector('[data-spell-to="package"]')?.click();
+        await okDialog(); await p; await sleep(120);
+        const c = D.querySelector('.sx-modal:not([hidden]) [data-dialog="cancel"]'); if (c) c.click();
+        return words === 'Recieve,pakage' && cell(155, 1) === 'Receive the package';
+      },
       // Right-click menus that act on what was clicked: a text field, a name, a function, an object, a tab.
       textSelectAll: async () => { const f = textField('hello world'); await go('textSelectAll'); return f.selectionStart === 0 && f.selectionEnd === 11; },
       textCopy: async () => { const f = textField('hello world'); f.setSelectionRange(0, 5); await go('textCopy'); await sleep(40); return fakeClip.text === 'hello' && f.value === 'hello world'; },
@@ -1658,7 +1847,7 @@ test('sheet.everyCommand', 'Every data editor command works: file, edit, view, i
       closeWindow: async () => { W = await openSheet(); X = W.__mychartmasterSheet; D = W.document; hook(); await go('closeWindow'); await sleep(150); return !A.sheetLink.open; },
     };
     const ids = Object.keys(X.commands);
-    const unchecked = ids.filter((id) => !checks[id]);
+    const unchecked = ids.filter((id) => !checks[id] && !X.ext.commands[id] && !X.data.commands[id]);
     const failed = [];
     const order = [...Object.keys(checks).filter((id) => !['dock', 'closeWindow'].includes(id)), 'dock', 'closeWindow'];
     for (const id of order) {
@@ -1683,13 +1872,229 @@ test('sheet.everyCommand', 'Every data editor command works: file, edit, view, i
     kd('\`', 'Backquote', { ctrlKey: true }); const kf = X.S.showFormulas; kd('\`', 'Backquote', { ctrlKey: true });
     kd('L', 'KeyL', { ctrlKey: true, shiftKey: true }); const kl = X.S.filter.on; kd('L', 'KeyL', { ctrlKey: true, shiftKey: true });
     kd('a', 'KeyA', { ctrlKey: true }); const ka = X.sel().r1 >= 12;
+    X.select(97, 1); X.beginEdit('enter', ''); X.editText('=A1'); ed.setSelectionRange(3, 3); kd('F4', 'F4'); const k4 = X.S.editing?.text === '=$A$1'; X.cancelEdit();
     await closeSheet();
-    return { unchecked, failed, missing, menusOpen, context, keys: { kb, kz, kf, kl, ka } };`);
+    return { unchecked, failed, missing, menusOpen, context, keys: { kb, kz, kf, kl, ka, k4 } };`);
   assert(!r.unchecked.length, `commands without a check: ${r.unchecked.join(', ')}`);
   assert(!r.failed.length, `failed: ${r.failed.join(' | ')}`);
   assert(!r.missing.length, `menu or toolbar names unknown commands: ${r.missing.join(', ')}`);
   assert(r.menusOpen.every(Boolean) && r.context, `menus ${JSON.stringify(r.menusOpen)} context ${r.context}`);
   assert(Object.values(r.keys).every(Boolean), `shortcuts ${JSON.stringify(r.keys)}`);
+});
+
+test('sheet.everyExtCommand', 'Every view, page layout, insert, review, developer and data tool of the editor works', async () => {
+  await closeAll();
+  await openSample('monthly-sales');
+  const csv = b64(new TextEncoder().encode('Name,Score\nKim,90\nLee,85\n'));
+  const r = await sheetRun(`let W = await openSheet(); let X = W.__mychartmasterSheet; let D = W.document;
+    const bytes = (b) => Uint8Array.from(atob(b), (c) => c.charCodeAt(0));
+    const baseId = doc().id;
+    const cell = (r, c) => X.S.cells[r]?.[c] ?? null;
+    const fmt = (r, c) => X.S.sheet.formats?.[r + ',' + c] ?? {};
+    const put = async (r, c, text) => { X.select(r, c); X.beginEdit('enter', ''); X.editText(text); X.commitEdit(); await sleep(60); };
+    const go = async (id) => { await X.run(id); await sleep(80); };
+    const dlg = () => D.querySelector('.sx-modal:not([hidden]) .sx-dialog');
+    const okDialog = async () => { await until(() => D.querySelector('.sx-modal:not([hidden]) [data-dialog="ok"]')); D.querySelector('.sx-modal:not([hidden]) [data-dialog="ok"]').click(); await sleep(80); };
+    const cancelDialog = async () => { const b = D.querySelector('.sx-modal:not([hidden]) [data-dialog="cancel"]'); if (b) { b.click(); await sleep(60); } };
+    const open = async (id, sel) => { X.run(id); await until(() => D.querySelector('.sx-modal:not([hidden]) ' + sel)); return D.querySelector(sel); };
+    const setv = (sel, v) => { const e = D.querySelector('.sx-modal:not([hidden]) ' + sel); e.value = v; e.dispatchEvent(new W.Event('input', { bubbles: true })); e.dispatchEvent(new W.Event('change', { bubbles: true })); return e; };
+    const book = () => X.ext.book() ?? {};
+    const objs = (kind) => (X.S.sheet?.objects ?? []).filter((o) => !kind || o.kind === kind);
+    const lastObj = () => objs().at(-1);
+    const objEl = (o) => D.querySelector('.sx-obj[data-obj="' + o.id + '"]');
+    const press = (e) => { const b = e.getBoundingClientRect(); const o = { bubbles: true, cancelable: true, button: 0, clientX: b.x + 3, clientY: b.y + 3, pointerId: 1 }; e.dispatchEvent(new W.PointerEvent('pointerdown', o)); e.dispatchEvent(new W.PointerEvent('pointerup', o)); };
+    const pages = () => doc().pages.length;
+    const tableOf = (i) => (i === doc().activePage ? doc().table : doc().pages[i].table);
+    const pageOf = (name) => { const i = doc().pages.findIndex((p) => p.name === name); return i < 0 ? null : tableOf(i); };
+    let seen = new Set();
+    let note = null;
+    const newPage = async (n) => { await until(() => pages() === n + 1 && X.S.sheets?.names.length === n + 1, 8000); const i = doc().pages.findIndex((p) => !seen.has(p.name)); return tableOf(i); };
+    const base = async () => {
+      if (X.S.dialog) await cancelDialog();
+      D.body.click();
+      if (X.S.docId !== baseId || doc().id !== baseId) { D.querySelector('[data-tab="' + baseId + '"]').click(); await until(() => doc().id === baseId && X.S.docId === baseId); }
+      if ((X.S.sheets?.active ?? 0) !== 0) { D.querySelector('[data-sheet-tab="0"]').click(); await until(() => (X.S.sheets?.active ?? 0) === 0 && doc().activePage === 0); await sleep(60); }
+    };
+    // Web data without a network: answers by address (both windows fetch).
+    const web = { price: 400, pop: 9 };
+    const http = async (url) => {
+      if (url.includes('finance.yahoo.com')) return JSON.stringify({ chart: { result: [{ meta: { symbol: 'MSFT', shortName: 'Microsoft', longName: 'Microsoft Corporation', currency: 'USD', regularMarketPrice: web.price, chartPreviousClose: 390 }, timestamp: [1704153600], indicators: { quote: [{ close: [web.price], open: [1], high: [1], low: [1], volume: [1] }] } }] } });
+      if (url.includes('open.er-api.com')) return JSON.stringify({ result: 'success', base_code: 'USD', rates: { KRW: 1350.5, USD: 1 } });
+      if (url.includes('translate.googleapis.com')) return JSON.stringify([[['안녕', 'hello']]]);
+      if (url.includes('example.com/t.html')) return '<html><body><table><tr><th>City</th><th>Pop</th></tr><tr><td>Seoul</td><td>' + web.pop + '</td></tr><tr><td>Busan</td><td>3</td></tr></table></body></html>';
+      throw new Error('offline: ' + url);
+    };
+    W.__MYCHARTMASTER_HTTP__ = http; window.__MYCHARTMASTER_HTTP__ = http;
+    const typed = (v) => typeof v === 'string' && v.startsWith('\\u0001type\\u0001');
+    const checks = {
+      // ── View
+      splitWindow: async () => { X.select(6, 2); await go('splitWindow'); const on = !!X.S.split && (X.S.split.rows > 0 || X.S.split.cols > 0); await go('splitWindow'); return on && !X.S.split; },
+      newWindow: async () => { await go('newWindow'); const host = D.querySelector('.sx-gridwrap'); const td = D.querySelector('.sx-view2 td[data-v2r="3"][data-v2c="1"]'); const on = host.classList.contains('has-view2') && !!td; td.click(); await sleep(60); const picked = X.S.active.r === 3 && X.S.active.c === 1; await go('newWindow'); return on && picked && !D.querySelector('.sx-view2') && !host.classList.contains('has-view2'); },
+      arrangeWindows: async () => { await go('arrangeWindows'); const host = D.querySelector('.sx-gridwrap'); const stacked = !!X.S.view2 && host.classList.contains('v2-horizontal'); await go('arrangeWindows'); const side = host.classList.contains('v2-vertical'); await go('newWindow'); return stacked && side && !X.S.view2; },
+      syncScroll: async () => { const off0 = !X.enabled('syncScroll'); await go('newWindow'); await go('syncScroll'); const on = X.S.view2.sync === true && D.querySelector('[data-v2="sync"]').classList.contains('on'); await go('syncScroll'); const off = !X.S.view2.sync; await go('newWindow'); return off0 && on && off; },
+      pageBreakPreview: async () => { await go('pageBreakPreview'); const n = D.querySelectorAll('.sx-page').length; const label = D.querySelector('.sx-page > span')?.textContent ?? ''; const area = !!D.querySelector('.sx-page-area.breaks'); const checked = X.commands.pageBreakPreview.checked(); await go('normalView'); return n >= 1 && /1/.test(label) && area && checked; },
+      pageLayoutView: async () => { await go('pageLayoutView'); const pg = D.querySelector('.sx-page.layout'); const ok = !!pg?.querySelector('.sx-page-head') && !!pg?.querySelector('.sx-page-foot') && X.commands.pageLayoutView.checked(); await go('normalView'); return ok; },
+      normalView: async () => { await go('pageBreakPreview'); await go('normalView'); return !D.querySelector('.sx-page') && X.commands.normalView.checked(); },
+      customViews: async () => {
+        X.select(4, 0); await go('hideRows');
+        await open('customViews', '[data-cv="name"]'); setv('[data-cv="name"]', 'Hidden4'); D.querySelector('[data-cv-act="add"]').click();
+        await until(() => D.querySelector('input[name="view"][value="Hidden4"]')); await cancelDialog();
+        X.selectBox({ r0: 3, r1: 5, c0: 0, c1: 0 }); await go('unhideRows'); const shown = !X.S.sheet.hiddenRows?.[4];
+        await open('customViews', 'input[name="view"][value="Hidden4"]'); D.querySelector('input[name="view"][value="Hidden4"]').checked = true; await okDialog();
+        const back = X.S.sheet.hiddenRows?.[4] === true;
+        await open('customViews', '[data-cv-act="delete"]'); D.querySelector('[data-cv-act="delete"]').click(); await sleep(80); await cancelDialog();
+        X.selectBox({ r0: 3, r1: 5, c0: 0, c1: 0 }); await go('unhideRows');
+        return shown && back && !X.S.sheet.views && !X.S.sheet.hiddenRows?.[4];
+      },
+      // ── Page Layout
+      pageSetup: async () => { await open('pageSetup', '[data-ps="paper"]'); setv('[data-ps="paper"]', 'A3'); setv('[data-ps="orientation"]', 'landscape'); setv('[data-ps="m.left"]', '30'); D.querySelector('[data-ps="centerH"]').checked = true; D.querySelector('[data-ps-tab="margins"]').click(); const tab = !D.querySelector('[data-ps-page="margins"]').hidden && D.querySelector('[data-ps-page="page"]').hidden; await okDialog(); const p = X.S.sheet.pageSetup ?? {}; return tab && p.paper === 'A3' && p.orientation === 'landscape' && p.margins?.left === 30 && p.centerH === true; },
+      headerFooter: async () => { await open('headerFooter', '[data-ps="header.left"]'); const tab = !D.querySelector('[data-ps-page="header"]').hidden; setv('[data-ps="header.left"]', 'Left &A'); setv('[data-ps="footer.right"]', '&P of &N'); await okDialog(); const p = X.S.sheet.pageSetup; await go('pageLayoutView'); const head = D.querySelector('.sx-page.layout .sx-page-head .left')?.textContent ?? ''; const foot = D.querySelector('.sx-page.layout .sx-page-foot .right')?.textContent ?? ''; await go('normalView'); return tab && p.header.left === 'Left &A' && p.footer.right === '&P of &N' && head.startsWith('Left ') && !head.includes('&A') && /^1 of \\d+$/.test(foot); },
+      orientPortrait: async () => { await go('orientLandscape'); await go('orientPortrait'); return X.S.sheet.pageSetup.orientation === 'portrait' && X.commands.orientPortrait.checked(); },
+      orientLandscape: async () => { await go('orientLandscape'); const ok = X.S.sheet.pageSetup.orientation === 'landscape' && X.commands.orientLandscape.checked(); await go('orientPortrait'); return ok; },
+      marginsNormal: async () => { await go('marginsNormal'); return X.S.sheet.pageSetup.margins.left === 17.8 && X.commands.marginsNormal.checked(); },
+      marginsWide: async () => { await go('marginsWide'); return X.S.sheet.pageSetup.margins.left === 25.4 && X.S.sheet.pageSetup.margins.header === 12.7 && X.commands.marginsWide.checked(); },
+      marginsNarrow: async () => { await go('marginsNarrow'); return X.S.sheet.pageSetup.margins.left === 6.4 && X.commands.marginsNarrow.checked() && !X.commands.marginsWide.checked(); },
+      fitOnePage: async () => { await go('fitOnePage'); const on = X.S.sheet.pageSetup.fitW === 1 && X.S.sheet.pageSetup.fitH === 1; await go('pageBreakPreview'); const one = D.querySelectorAll('.sx-page').length === 1; await go('normalView'); await go('fitOnePage'); return on && one && X.S.sheet.pageSetup.fitW == null; },
+      printGridlines: async () => { await go('printGridlines'); const on = X.S.sheet.pageSetup.gridlines === true; await go('printGridlines'); return on && !X.S.sheet.pageSetup.gridlines; },
+      printHeadings: async () => { await go('printHeadings'); const on = X.S.sheet.pageSetup.headings === true; await go('printHeadings'); return on && !X.S.sheet.pageSetup.headings; },
+      insertPageBreak: async () => { X.select(5, 0); await go('insertPageBreak'); const rows = X.S.sheet.pageBreaks?.rows ?? []; await go('pageBreakPreview'); const manual = !!D.querySelector('.sx-page.manual'); const n = D.querySelectorAll('.sx-page').length; await go('normalView'); return rows.includes(5) && manual && n >= 2; },
+      removePageBreak: async () => { X.select(5, 0); await go('insertPageBreak'); await go('removePageBreak'); return !(X.S.sheet.pageBreaks?.rows ?? []).includes(5); },
+      resetPageBreaks: async () => { X.select(5, 0); await go('insertPageBreak'); X.select(0, 2); await go('insertPageBreak'); const both = X.S.sheet.pageBreaks.rows.includes(5) && X.S.sheet.pageBreaks.cols.includes(2); await go('resetPageBreaks'); return both && !X.S.sheet.pageBreaks; },
+      // ── Insert
+      insertSymbol: async () => { X.select(30, 1); await open('insertSymbol', '.sx-sym'); setv('[data-sym="set"]', 'greek'); await sleep(30); const b = D.querySelector('.sx-sym'); const ch = b.dataset.symCh; b.click(); const picked = D.querySelector('[data-sym="picked"]').textContent.includes('U+'); await okDialog(); await sleep(80); if (X.S.editing) X.commitEdit(); await sleep(60); return picked && ch === 'Α' && String(cell(30, 1) ?? '').includes(ch); },
+      insertEquation: async () => { const n = objs('equation').length; X.select(34, 4); await open('insertEquation', '[data-eq-src]'); D.querySelector('.sx-eq-pick').click(); const pv = !!D.querySelector('[data-eq-preview] math'); setv('[data-eq-src]', '(a+b)/(c)'); await okDialog(); await until(() => objs('equation').length === n + 1); const o = lastObj(); await sleep(60); return pv && o.text === '(a+b)/(c)' && !!objEl(o)?.querySelector('math mfrac'); },
+      insertCheckbox: async () => { X.selectBox({ r0: 32, r1: 33, c0: 2, c1: 2 }); await go('insertCheckbox'); const on = (v) => v === 'TRUE'; const f = cell(32, 2) === 'FALSE' && X.display(32, 2) === 'FALSE' && fmt(32, 2).check === true && !D.querySelector('.sx-cellcheck[data-check="32,2"]').checked; await until(() => D.querySelector('.sx-cellcheck[data-check="32,2"]')); D.querySelector('.sx-cellcheck[data-check="32,2"]').click(); await sleep(120); const one = on(cell(32, 2)) && D.querySelector('.sx-cellcheck[data-check="32,2"]').checked; D.querySelector('.sx-cellcheck[data-check="32,2"]').click(); await sleep(120); return f && one && !on(cell(32, 2)) && !D.querySelector('.sx-cellcheck[data-check="32,2"]').checked; },
+      removeCheckbox: async () => { X.selectBox({ r0: 32, r1: 33, c0: 2, c1: 2 }); await go('insertCheckbox'); await go('removeCheckbox'); await sleep(60); return !fmt(32, 2).check && !D.querySelector('.sx-cellcheck[data-check="32,2"]'); },
+      controlMenu: async () => { await go('controlMenu'); const n = D.querySelectorAll('.sx-pop:not([hidden]) .sx-mi').length; D.body.click(); return n === 9; },
+      'control:button': async () => { const n = objs('button').length; X.select(14, 6); await open('control:button', '[data-ct="text"]'); setv('[data-ct="text"]', 'Go'); await okDialog(); const o = lastObj(); return objs('button').length === n + 1 && o.text === 'Go' && objEl(o)?.querySelector('.sx-ctl-button')?.textContent === 'Go'; },
+      'control:checkbox': async () => { X.select(16, 6); await open('control:checkbox', '[data-ct="link"]'); setv('[data-ct="link"]', 'H2'); await okDialog(); const o = lastObj(); press(objEl(o).querySelector('[data-ctl="toggle"]')); await until(() => cell(1, 7) === 'TRUE', 3000).catch(() => null); const one = cell(1, 7) === 'TRUE' && X.display(1, 7) === 'TRUE' && objEl(lastObj()).querySelector('[data-ctl="toggle"]').checked; press(objEl(lastObj()).querySelector('[data-ctl="toggle"]')); await sleep(120); return o.kind === 'checkbox' && o.link === 'H2' && one && cell(1, 7) === 'FALSE' && !objEl(lastObj()).querySelector('[data-ctl="toggle"]').checked; },
+      'control:option': async () => { X.select(18, 6); await open('control:option', '[data-ct="link"]'); setv('[data-ct="link"]', 'H3'); await okDialog(); X.select(19, 6); await open('control:option', '[data-ct="link"]'); setv('[data-ct="link"]', 'H3'); await okDialog(); const o = lastObj(); press(objEl(o).querySelector('[data-ctl="toggle"]')); await until(() => cell(2, 7) === 2, 3000).catch(() => null); return cell(2, 7) === 2; },
+      'control:combo': async () => { X.select(22, 6); await open('control:combo', '[data-ct="range"]'); setv('[data-ct="link"]', 'H4'); setv('[data-ct="range"]', 'A2:A4'); await okDialog(); const o = lastObj(); const s = objEl(o).querySelector('select'); const items = s.options.length === 4 && s.options[2].textContent === cell(2, 0); s.value = '2'; s.dispatchEvent(new W.Event('change', { bubbles: true })); await until(() => cell(3, 7) === 2, 3000).catch(() => null); return items && cell(3, 7) === 2; },
+      'control:list': async () => { X.select(24, 6); await open('control:list', '[data-ct="range"]'); setv('[data-ct="link"]', 'H5'); setv('[data-ct="range"]', 'A2:A6'); await okDialog(); const o = lastObj(); const s = objEl(o).querySelector('select'); const n = s.options.length; s.value = '5'; s.dispatchEvent(new W.Event('change', { bubbles: true })); await until(() => cell(4, 7) === 5, 3000).catch(() => null); return n === 5 && cell(4, 7) === 5; },
+      'control:spin': async () => { X.select(28, 6); await open('control:spin', '[data-ct="step"]'); setv('[data-ct="link"]', 'H6'); setv('[data-ct="step"]', '5'); setv('[data-ct="max"]', '10'); await okDialog(); const o = lastObj(); for (let k = 0; k < 3; k++) { press(objEl(lastObj()).querySelector('[data-ctl="up"]')); await sleep(120); } const top = cell(5, 7); press(objEl(lastObj()).querySelector('[data-ctl="down"]')); await sleep(120); return o.step === 5 && o.max === 10 && top === 10 && cell(5, 7) === 5; },
+      'control:scroll': async () => { X.select(30, 6); await open('control:scroll', '[data-ct="page"]'); setv('[data-ct="link"]', 'H7'); await okDialog(); const o = lastObj(); const s = objEl(o).querySelector('input[type="range"]'); s.value = '30'; s.dispatchEvent(new W.Event('change', { bubbles: true })); await until(() => cell(6, 7) === 30, 3000).catch(() => null); return cell(6, 7) === 30; },
+      'control:group': async () => { const n = objs('group').length; X.select(32, 6); await go('control:group'); return objs('group').length === n + 1 && !dlg() && !!objEl(lastObj())?.querySelector('fieldset legend'); },
+      'control:label': async () => { const n = objs('label').length; X.select(36, 6); await go('control:label'); return objs('label').length === n + 1 && !dlg() && !!objEl(lastObj())?.querySelector('.sx-ctl-label'); },
+      controlProperties: async () => { const o = objs('button')[0]; X.S.objSel = o.id; const on = X.enabled('controlProperties'); await open('controlProperties', '[data-ct="macro"]'); setv('[data-ct="text"]', 'Renamed'); await okDialog(); const o2 = objs().find((x) => x.id === o.id); X.S.objSel = null; return on && o2.text === 'Renamed'; },
+      designMode: async () => { await go('designMode'); const on = X.S.designMode === true && !!D.querySelector('.sx-obj.design'); await go('designMode'); return on && !X.S.designMode && !D.querySelector('.sx-obj.design'); },
+      insertSheetChart: async () => { const n = objs('chart').length; X.selectBox({ r0: 0, r1: 5, c0: 0, c1: 2 }); await go('insertSheetChart'); await until(() => objs('chart').length === n + 1); const o = lastObj(); await sleep(100); return o.src === 'A1:C6' && !!objEl(o)?.querySelector('svg'); },
+      insertSlicer: async () => { X.select(1, 0); await open('insertSlicer', 'input[name="slc"]'); await okDialog(); await until(() => D.querySelector('.sx-slicer [data-sl-item]')); const items = D.querySelectorAll('.sx-slicer [data-sl-item]').length; D.querySelector('.sx-slicer [data-sl-item]').click(); await sleep(120); const sl = X.S.sheet.slicers[0]; const row = 1 + X.S.cells.slice(1, 13).findIndex((x) => String(x[0]) === sl.selected?.[0]); const hid = !!X.S.vis && X.S.vis.includes(0) && X.S.vis.includes(row) && X.S.vis.filter((x) => x >= 1 && x <= 12).length === 1; D.querySelector('.sx-slicer [data-sl-remove]').click(); await sleep(80); return items === 12 && sl.selected?.length === 1 && hid && !X.S.sheet.slicers && !X.S.vis; },
+      insertTimeline: async () => {
+        for (const [r, v] of [[0, 'Day'], [1, '2024-01-05'], [2, '2024-02-05'], [3, '2024-03-05'], [4, '2025-01-05']]) await put(r, 4, v);
+        X.select(1, 4); await open('insertTimeline', 'input[name="slc"]'); await okDialog(); await until(() => D.querySelector('.sx-slicer.timeline .sx-tl-periods button'));
+        const months = D.querySelectorAll('.sx-tl-periods button').length;
+        D.querySelector('.sx-slicer.timeline [data-sl-level="year"]').click(); await sleep(100);
+        const years = D.querySelectorAll('.sx-tl-periods button').length;
+        D.querySelector('.sx-tl-periods button').click(); await sleep(100);
+        const sl = X.S.sheet.slicers[0]; const hid = !!X.S.vis && !X.S.vis.includes(4) && X.S.vis.includes(1);
+        D.querySelector('.sx-slicer [data-sl-remove]').click(); await sleep(60);
+        X.selectBox({ r0: 0, r1: 4, c0: 4, c1: 4 }); await go('clearAll');
+        return months >= 4 && years === 2 && sl.kind === 'timeline' && sl.level === 'year' && sl.from != null && hid;
+      },
+      // ── Review
+      newComment: async () => { X.select(2, 1); await open('newComment', '[data-cm="text"]'); setv('[data-cm="text"]', 'Check this @Lee'); await okDialog(); await open('newComment', '[data-cm="text"]'); const mention = !!D.querySelector('.sx-msg mark'); setv('[data-cm="text"]', 'Done'); await okDialog(); const th = X.S.sheet.threads?.['2,1'] ?? []; await sleep(60); return mention && th.length === 2 && th[1].text === 'Done' && !!D.querySelector('.sx-thread-mark'); },
+      resolveComment: async () => { X.select(2, 1); await go('resolveComment'); const on = X.S.sheet.threads['2,1'][0].resolved === true && !!D.querySelector('.sx-thread-mark.resolved'); await go('resolveComment'); return on && !X.S.sheet.threads['2,1'][0].resolved; },
+      nextComment: async () => { X.select(6, 3); await open('newComment', '[data-cm="text"]'); setv('[data-cm="text"]', 'Second'); await okDialog(); X.select(0, 0); await go('nextComment'); const a = X.S.active.r === 2 && X.S.active.c === 1 && !!dlg(); await cancelDialog(); await go('nextComment'); const b = X.S.active.r === 6 && X.S.active.c === 3; await cancelDialog(); return a && b; },
+      prevComment: async () => { X.select(9, 0); await go('prevComment'); const a = X.S.active.r === 6 && X.S.active.c === 3 && !!dlg(); await cancelDialog(); await go('prevComment'); const b = X.S.active.r === 2; await cancelDialog(); return a && b; },
+      showComments: async () => { await go('showComments'); const n = D.querySelectorAll('.sx-comments .sx-cmp-item').length; D.querySelector('.sx-comments [data-cmp-cell="6,3"]').click(); await sleep(60); const went = X.S.active.r === 6 && !!dlg(); await cancelDialog(); await go('showComments'); return n === 2 && went && !D.querySelector('.sx-comments'); },
+      deleteComment: async () => { X.select(6, 3); await go('deleteComment'); return !X.S.sheet.threads?.['6,3'] && !!X.S.sheet.threads?.['2,1']; },
+      notesToComments: async () => { X.select(8, 1); await open('insertNote', '.sx-note-input'); D.querySelector('.sx-note-input').value = 'old note'; await okDialog(); await go('notesToComments'); return !X.S.sheet.notes && X.S.sheet.threads?.['8,1']?.[0]?.text === 'old note'; },
+      trackChanges: async () => { await go('trackChanges'); const on = book().changes?.on === true; const v = cell(3, 1); await put(3, 1, '777'); await sleep(80); const logged = (book().changes?.log ?? []).some((x) => x.r === 3 && x.c === 1 && x.after === 777); const mark = !!D.querySelector('.sx-track'); await go('trackChanges'); const off = !book().changes.on; await put(3, 1, String(v)); return on && logged && mark && off && cell(3, 1) === v; },
+      acceptChanges: async () => {
+        await go('trackChanges'); const v = cell(4, 1); await put(4, 1, '888');
+        await open('acceptChanges', '[data-ch-act="reject"]'); const marked = !!D.querySelector('.sx-track:not(.light)');
+        D.querySelector('[data-ch-act="reject"]').click(); await sleep(150);
+        const back = cell(4, 1) === v && doc().table.rows[3][1] === v;
+        if (book().changes?.on) await go('trackChanges');
+        return marked && back && !book().changes?.on;
+      },
+      compareSheets: async () => {
+        const n = pages(); X.S.menuSheet = 0; await go('sheetDuplicate'); await newPage(n); await base();
+        const name = X.S.sheets.names[n]; await until(() => X.S.book?.[name.toUpperCase()]);
+        const v = cell(1, 1); await put(1, 1, '1234');
+        await open('compareSheets', '[data-cmp="with"]'); setv('[data-cmp="with"]', name); setv('[data-cmp="mode"]', 'report'); await okDialog();
+        await until(() => D.querySelector('.sx-diff')); const first = D.querySelector('.sx-diff b').textContent; const count = D.querySelectorAll('.sx-diff').length; const marks = D.querySelectorAll('.sx-cmpmark').length; await cancelDialog();
+        await open('compareSheets', '[data-cmp="mode"]'); setv('[data-cmp="with"]', name); setv('[data-cmp="mode"]', 'theirs'); await okDialog(); await sleep(150);
+        return first === 'B2' && count === 1 && marks === 1 && cell(1, 1) === v;
+      },
+      checkAccessibility: async () => { X.selectBox({ r0: 20, r1: 20, c0: 0, c1: 1 }); await go('mergeCells'); await open('checkAccessibility', '.sx-issue'); const n = D.querySelectorAll('.sx-issue').length; D.querySelector('.sx-issue[data-go="20,0"]').click(); await sleep(60); const went = X.S.active.r === 20 && !dlg(); await go('undo'); return n >= 1 && went && !(X.S.sheet.merges ?? []).some((b) => b.r0 === 20); },
+      translate: async () => { await put(40, 0, 'hello'); X.select(40, 0); await open('translate', '[data-tr="to"]'); const src = D.querySelector('[data-tr="src"]').value; setv('[data-tr="from"]', 'en'); setv('[data-tr="to"]', 'ko'); await okDialog(); await until(() => cell(40, 1) === '안녕', 6000).catch(() => null); return src === 'hello' && X.S.sheet.formulas['40,1'] === '=TRANSLATE(A41,"en","ko")' && cell(40, 1) === '안녕'; },
+      protectBook: async () => {
+        await open('protectBook', '[data-pb="pw2"]'); setv('[data-pb="pw"]', 'pw'); setv('[data-pb="pw2"]', 'other'); await okDialog(); const mismatch = !!dlg() && !book().protect; setv('[data-pb="pw2"]', 'pw'); await okDialog();
+        const locked = X.commands.protectBook.checked(); const n = pages(); await go('sheetAdd'); await sleep(300); const blocked = pages() === n;
+        await open('protectBook', '[data-pb="pw"]'); const one = !D.querySelector('[data-pb="pw2"]'); setv('[data-pb="pw"]', 'wrong'); await okDialog(); const still = X.commands.protectBook.checked() && !!dlg(); setv('[data-pb="pw"]', 'pw'); await okDialog();
+        return mismatch && locked && blocked && one && still && !X.commands.protectBook.checked();
+      },
+      shareWorkbook: async () => {
+        const path = X.S.path; X.S.path = null; await go('shareWorkbook'); const refused = !book().shared?.on;
+        X.S.path = 'C:/__mychartmaster_test__/book.xlsx'; await go('shareWorkbook'); const on = book().shared?.on === true && X.commands.shareWorkbook.checked(); await go('shareWorkbook'); X.S.path = path;
+        const m = X.ext.threeWay({ cells: [[1, 2, 'x']], sheet: null }, { cells: [[5, 2, 'x']], sheet: null }, { cells: [[9, 3, 'x']], sheet: null });
+        return refused && on && !book().shared.on && m.cells[0][0] === 5 && m.cells[0][1] === 3 && m.changed === 1 && m.conflicts === 1;
+      },
+      // ── Developer
+      vbaEditor: async () => {
+        await open('vbaEditor', '[data-vb="src"]');
+        setv('[data-vb="src"]', 'Sub Fill()\\n    Dim i\\n    For i = 1 To 3\\n        Cells(i + 1, 10).Value = i * 14\\n    Next\\n    Range("K2").Formula = "=J2*2"\\nEnd Sub\\n\\nFunction Twice(x)\\n    Twice = x * 2\\nEnd Function\\n');
+        D.querySelector('[data-vb="check"]').click(); await sleep(60); const status = D.querySelector('[data-vb="status"]').textContent; await okDialog(); const saved = !dlg();
+        await open('vbaEditor', '[data-vb="src"]'); const kept = D.querySelector('[data-vb="src"]').value.includes('Sub Fill'); setv('[data-vb="src"]', 'Sub Bad(\\n'); await okDialog(); const refused = !!dlg() && D.querySelector('[data-vb="status"]').textContent.length > 0; await cancelDialog();
+        return /2/.test(status) && saved && kept && refused && /Sub Fill/.test(book().macros ?? '');
+      },
+      macros: async () => { await open('macros', 'input[name="macro"][value="Fill"]'); D.querySelector('input[name="macro"][value="Fill"]').checked = true; await okDialog(); await until(() => cell(3, 9) === 42 && cell(1, 10) === 28, 4000).catch(() => null); const ran = cell(1, 9) === 14 && cell(3, 9) === 42 && cell(1, 10) === 28; await put(5, 9, '=TWICE(21)'); return ran && cell(5, 9) === 42; },
+      recordMacro: async () => { await open('recordMacro', '[data-rc="name"]'); setv('[data-rc="name"]', 'Rec1'); await okDialog(); const on = !!X.S.recording && X.commands.recordMacro.checked(); await put(10, 9, '5'); X.select(10, 9); await go('bold'); await go('recordMacro'); const src = book().macros ?? ''; const sub = src.slice(src.indexOf('Sub Rec1')); X.select(10, 9); await go('clearAll'); await open('macros', 'input[name="macro"][value="Rec1"]'); D.querySelector('input[name="macro"][value="Rec1"]').checked = true; await okDialog(); await until(() => cell(10, 9) === 5 && fmt(10, 9).b === true, 4000).catch(() => null); return on && !X.S.recording && sub.includes('J11') && sub.includes('bold') && cell(10, 9) === 5 && fmt(10, 9).b === true; },
+      // ── Data
+      solver: async () => { await put(20, 6, '1'); await put(20, 7, '=3*G21-G21^2'); X.select(20, 7); await open('solver', '[data-sv="vars"]'); setv('[data-sv="obj"]', 'H21'); setv('[data-sv="goal"]', 'max'); setv('[data-sv="vars"]', 'G21'); setv('[data-sv="method"]', 'grg'); await okDialog(); await until(() => Math.abs(cell(20, 6) - 1.5) < 1e-3, 4000).catch(() => null); return Math.abs(cell(20, 6) - 1.5) < 1e-3 && Math.abs(cell(20, 7) - 2.25) < 1e-6; },
+      dataAnalysis: async () => { const n = pages(); X.selectBox({ r0: 0, r1: 12, c0: 1, c1: 1 }); await open('dataAnalysis', '[data-tp="tool"]'); setv('[data-tp="tool"]', 'descriptive'); const shown = !D.querySelector('[data-tf="confidence"]').hidden && D.querySelector('[data-tf="bins"]').hidden; await okDialog(); const t = await newPage(n); await base(); const xs = X.S.cells.slice(1, 13).map((r) => r[1]); const mean = xs.reduce((a, b) => a + b, 0) / 12; const flat = t.rows.flat(); return shown && flat.some((x) => typeof x === 'number' && Math.abs(x - mean) < 1e-9) && t.rows.some((r) => /^(평균|Mean)$/.test(String(r[0]))) && t.rows.some((r) => r[1] === 12); },
+      forecastSheet: async () => { const n = pages(); X.select(50, 10); X.pasteText('T\\tV\\n1\\t10\\n2\\t12\\n3\\t14\\n4\\t16\\n5\\t18\\n6\\t20\\n7\\t22\\n8\\t24'); await sleep(120); await open('forecastSheet', '[data-fc="range"]'); setv('[data-fc="range"]', 'K51:L59'); setv('[data-fc="periods"]', '3'); setv('[data-fc="season"]', '0'); await okDialog(); const t = await newPage(n); const ok = t.rows.length === 11 && t.rows.flat().some((x) => typeof x === 'number' && Math.abs(x - 26) < 0.5) && doc().chart.type === 'line'; await base(); return ok; },
+      pivotChart: async () => { const n = pages(); X.select(1, 0); await open('pivotChart', '[data-pv="rows"]'); await okDialog(); const t = await newPage(n); const ok = t.rows.length >= 2 && doc().chart.type === 'column'; await base(); return ok; },
+      getDataMenu: async () => { await go('getDataMenu'); const n = D.querySelectorAll('.sx-pop:not([hidden]) .sx-mi').length; D.body.click(); return n === 7; },
+      getDataWeb: async () => { const n = pages(); await open('getDataWeb', '[data-q="url"]'); setv('[data-q="url"]', 'https://example.com/t.html'); setv('[data-q="name"]', 'WebQ'); await okDialog(); const t = await newPage(n); await base(); return t.columns.map((c) => c.name).join() === 'City,Pop' && t.rows[0][1] === 9 && (book().queries ?? []).some((q) => q.name === 'WebQ' && q.load); },
+      getDataFile: async () => { const n = pages(); W.__mychartmasterWebFiles = [{ name: 'scores.csv', content: bytes('${csv}') }]; await open('getDataFile', '[data-q="name"]'); const named = D.querySelector('[data-q="name"]').value === 'scores'; await okDialog(); const t = await newPage(n); await base(); return named && t.columns[1].name === 'Score' && t.rows.length === 2 && t.rows[0][1] === 90; },
+      getDataTable: async () => { const n = pages(); X.select(1, 0); await open('getDataTable', '[data-q="op"]'); setv('[data-q="op"]', 'keepTop'); await sleep(30); setv('[data-qs="count"]', '3'); D.querySelector('[data-q-act="addStep"]').click(); await until(() => D.querySelector('[data-q-preview] table')); await sleep(60); const steps = D.querySelectorAll('[data-q-steps] li').length; const preview = D.querySelectorAll('[data-q-preview] tr').length - 1; setv('[data-q="name"]', 'Top3'); await okDialog(); const t = await newPage(n); await base(); return steps === 1 && preview === 3 && t.rows.length === 3; },
+      getDataQuery: async () => { const n = pages(); const on = X.enabled('getDataQuery'); await open('getDataQuery', '[data-q="query"]'); setv('[data-q="query"]', 'Top3'); setv('[data-q="name"]', 'FromQ'); await okDialog(); const t = await newPage(n); await base(); return on && t.rows.length === 3; },
+      getDataBlank: async () => { const n = pages(); await open('getDataBlank', '[data-q="text"]'); setv('[data-q="text"]', 'a,b\\n1,2\\n3,4'); setv('[data-q="name"]', 'Blank1'); await okDialog(); const t = await newPage(n); await base(); return t.columns.map((c) => c.name).join() === 'a,b' && t.rows[1][1] === 4; },
+      queriesPane: async () => { await open('queriesPane', 'input[name="q"]'); const n = D.querySelectorAll('input[name="q"]').length; await okDialog(); await until(() => D.querySelector('.sx-modal:not([hidden]) [data-q-steps]'), 3000).catch(() => null); const editor = !!D.querySelector('.sx-modal:not([hidden]) [data-q-steps]'); await cancelDialog(); return n === (book().queries ?? []).length && n >= 5 && editor; },
+      refreshAll: async () => { web.pop = 99; await go('refreshAll'); await until(() => pageOf('WebQ')?.rows[0][1] === 99, 6000).catch(() => null); return pageOf('WebQ')?.rows[0][1] === 99; },
+      dataModel: async () => { await open('dataModel', '[data-md-add="measure"]'); setv('[data-md="mn"]', 'Total Home'); setv('[data-md="mc"]', X.S.cells[0][1]); D.querySelector('[data-md-add="measure"]').click(); await sleep(60); const listed = D.querySelector('[data-md-body]').textContent.includes('Total Home'); await okDialog(); const m = book().model?.measures ?? []; return listed && m.length === 1 && m[0].name === 'Total Home' && m[0].agg === 'sum' && m[0].column === X.S.cells[0][1]; },
+      modelPivot: async () => { const n = pages(); await open('modelPivot', '[data-mp="measure"]'); setv('[data-mp="col"]', X.S.cells[0][0]); setv('[data-mp="measure"]', 'Total Home'); await okDialog(); await newPage(n); await until(() => typeof tableOf(doc().pages.findIndex((p) => !seen.has(p.name))).rows.at(-1)?.[1] === 'number', 4000).catch(() => null); const t = tableOf(doc().pages.findIndex((p) => !seen.has(p.name))); await base(); const sum = X.S.cells.slice(1, 13).reduce((a, r) => a + r[1], 0); const jan = t.rows.find((x) => x[0] === X.S.cells[1][0]); note = { rows: t.rows.length, last: t.rows.at(-1), jan, sum }; return t.rows.length >= 13 && !String(t.rows.at(-1)[0]).startsWith('#') && t.rows.at(-1)[1] === sum && jan?.[1] === X.S.cells[1][1]; },
+      typeStock: async () => { await put(60, 0, 'MSFT'); X.select(60, 0); await go('typeStock'); await until(() => typed(cell(60, 0)), 6000).catch(() => null); await sleep(120); return typed(cell(60, 0)) && /Microsoft/.test(X.display(60, 0)); },
+      typeCurrency: async () => { await put(61, 0, 'USD/KRW'); X.select(61, 0); await go('typeCurrency'); await until(() => typed(cell(61, 0)), 6000).catch(() => null); await put(61, 1, '=A62.Rate'); return cell(61, 1) === 1350.5; },
+      typeGeo: async () => { await put(62, 0, '프랑스'); X.select(62, 0); await go('typeGeo'); await until(() => typed(cell(62, 0)), 6000).catch(() => null); await put(62, 1, '=A63.Name'); return typed(cell(62, 0)) && cell(62, 1) === 'France'; },
+      insertField: async () => { X.select(60, 0); const on = X.enabled('insertField'); await open('insertField', 'input[name="fld"][value="Price"]'); D.querySelector('input[name="fld"][value="Price"]').checked = true; await okDialog(); await sleep(80); return on && X.S.sheet.formulas['60,1'] === '=A61.Price' && cell(60, 1) === 400; },
+      refreshTypes: async () => { web.price = 410; await go('refreshTypes'); await until(() => cell(60, 1) === 410, 6000).catch(() => null); return cell(60, 1) === 410; },
+      map3d: async () => {
+        X.select(70, 0); X.pasteText('Country\\tSales\\nFrance\\t5\\nJapan\\t9\\nAtlantis\\t1'); await sleep(120); X.select(71, 0);
+        const n = objs('image').length; X.S.map3d = null; await open('map3d', '[data-mp3="canvas"]'); await until(() => X.S.map3d);
+        const m = { ...X.S.map3d }; setv('[data-mp3="layer"]', 'region'); await sleep(60); const filled = X.S.map3d.filled;
+        D.querySelector('[data-mp3-act="zoomIn"]').click(); const z = X.S.map3d.view.zoom;
+        D.querySelector('[data-mp3-act="tour"]').click(); await sleep(400); const turned = X.S.map3d.view.lon0 !== m.view.lon0; D.querySelector('[data-mp3-act="tour"]').click();
+        await okDialog(); await until(() => objs('image').length === n + 1, 4000).catch(() => null);
+        return m.points === 2 && m.missing === 1 && m.marks >= 2 && filled >= 2 && z > 1 && turned && objs('image').length === n + 1;
+      },
+    };
+    // What a failed check left behind: pages, the active sheet, an open dialog, the editor's messages.
+    const diag = () => JSON.stringify({ pages: pages(), sheets: X.S.sheets?.names?.length, active: doc().activePage, dialog: dlg()?.dataset.dialogKind ?? null, note, toasts: [...D.querySelectorAll('.sx-toast-item')].map((x) => x.textContent) });
+    const ids = [...Object.keys(X.ext.commands), ...Object.keys(X.data.commands)];
+    const unchecked = ids.filter((id) => !checks[id]);
+    const failed = [];
+    for (const id of Object.keys(checks)) {
+      try { await base(); D.querySelectorAll('.sx-toast-item').forEach((x) => x.remove()); seen = new Set(doc().pages.map((p) => p.name)); note = null; if (!(await checks[id]())) failed.push(id + ' ' + diag()); } catch (error) { failed.push(id + ': ' + (error?.message ?? error) + ' ' + diag()); }
+    }
+    // The ten menus fit the menu bar; the toolbar is whole; Page Layout and Developer open with their items.
+    await base();
+    const menus = [...D.querySelectorAll('.sx-menus [data-menu]')].map((b) => b.dataset.menu);
+    const page = D.documentElement.scrollWidth;
+    const fits = [...D.querySelectorAll('.sx-menus [data-menu]')].every((b) => { const r = b.getBoundingClientRect(); return r.width > 0 && r.right <= page + 1; });
+    const tb = D.querySelector('.sx-toolbar'); const whole = tb.lastElementChild.getBoundingClientRect().right <= tb.getBoundingClientRect().right + 1;
+    const opened = {};
+    for (const m of ['pageLayout', 'developer']) { D.querySelector('[data-menu="' + m + '"]').click(); await sleep(40); opened[m] = D.querySelectorAll('.sx-pop:not([hidden]) .sx-mi').length; D.body.click(); }
+    delete W.__MYCHARTMASTER_HTTP__; delete window.__MYCHARTMASTER_HTTP__;
+    await closeSheet();
+    return { unchecked, failed, menus, fits, whole, opened };`);
+  assert(!r.unchecked.length, `commands without a check: ${r.unchecked.join(', ')}`);
+  assert(!r.failed.length, `failed: ${r.failed.join(' | ')}`);
+  assert(r.menus.join() === 'file,edit,view,insert,pageLayout,format,formulas,data,review,developer', `menus ${r.menus.join(',')}`);
+  assert(r.fits && r.whole, `menu bar fits ${r.fits}, toolbar whole ${r.whole}`);
+  assert(r.opened.pageLayout === 19 && r.opened.developer === 6, `menus ${JSON.stringify(r.opened)}`);
 });
 
 test('sheet.noLimit', 'No limit on rows: a 150 001-row file is read whole, and the editor reaches and filters every row', async () => {
@@ -1893,9 +2298,9 @@ export async function panelTypeCases(ctx) {
   }));
 }
 
-// ───────────────────────── the Excel-like sheet in the main window's data panel
+// ───────────────────────── the spreadsheet sheet in the main window's data panel
 
-test('grid.sheetPanel', 'The data panel is the Excel-like sheet; it edits the chart, pops out into its own window and comes back', async () => {
+test('grid.sheetPanel', 'The data panel is the spreadsheet sheet; it edits the chart, pops out into its own window and comes back', async () => {
   await closeAll();
   await run(`A.actions.updateSettings({ gridStyle: 'sheet', dataMain: false, workbook: false, paneLayout: 'grid-bottom', showBottomPanel: true }); return 1;`);
   await openSample('monthly-sales');
@@ -1950,7 +2355,7 @@ test('grid.sheetPanel', 'The data panel is the Excel-like sheet; it edits the ch
       out.narrowWhole = [...D2.querySelectorAll('.sx-toolbar [data-cmd]')].every((b) => { const r = b.getBoundingClientRect(); return r.right <= bar2.right + 1 && r.width > 0; });
       A.actions.updateSettings({ paneLayout: 'grid-bottom' });
       return out;`);
-    for (const [k, v] of Object.entries(r.ui)) assert(v === true || (k === 'menus' ? v === 8 : k === 'namebox' ? v === 'A2' : v), `ui.${k} = ${v}`);
+    for (const [k, v] of Object.entries(r.ui)) assert(v === true || (k === 'menus' ? v === 10 : k === 'namebox' ? v === 'A2' : v), `ui.${k} = ${v}`);
     assert(r.whole, 'toolbar buttons cut off in the panel');
     assert(r.edited, 'typing in the sheet did not change the chart');
     assert(r.selection === '2,3,1,2', `selection in the main window ${r.selection}`);
@@ -2154,7 +2559,11 @@ test('workbook.layout', 'The main window is the data editor: only the sheet with
       // One menu bar and one toolbar: the program's and the sheet's commands (sx:…) together; the sheet's own bars are hidden.
       await until(() => q('#toolbar [data-command="sx:bold"]'), 8000).catch(() => null);
       const menus = A.menus.menusNow();
-      out.menus = ['file', 'edit', 'view', 'insert', 'format', 'formulas', 'data', 'review', 'chart', 'help'].every((k) => Array.isArray(menus[k])) && !q('#toolbar [data-command="prevType"]') && !q('#toolbar [data-command="cycleLegend"]') && !!q('#toolbar [data-command="detachChart"]') && !!q('#toolbar [data-command="sx:bold"]') && D.querySelector('.sx').classList.contains('unified') && !shown(D.querySelector('.sx-menubar')) && !shown(D.querySelector('.sx-toolbar'));
+      // Page Layout and Developer are there too, and the menu bar shows every menu whole.
+      out.moreMenus = menus.pageLayout?.includes('sx:pageSetup') && menus.pageLayout.includes('sx:marginsWide') && menus.developer?.includes('sx:macros') && menus.data.includes('sx:solver') && menus.review.includes('sx:trackChanges') && menus.insert.includes('sx:insertSlicer') || JSON.stringify({ p: menus.pageLayout?.length, d: menus.developer?.length });
+      await until(() => q('.menubar-item[data-menu="developer"]'), 5000).catch(() => null);
+      out.menubar = [...document.querySelectorAll('.menubar-item')].map((b) => b.getBoundingClientRect()).every((b) => b.width > 0 && b.right <= document.documentElement.scrollWidth + 1) && !!q('.menubar-item[data-menu="pageLayout"]') && !!q('.menubar-item[data-menu="developer"]');
+      out.menus = ['file', 'edit', 'view', 'insert', 'pageLayout', 'format', 'formulas', 'data', 'review', 'developer', 'chart', 'help'].every((k) => Array.isArray(menus[k])) && !q('#toolbar [data-command="prevType"]') && !q('#toolbar [data-command="cycleLegend"]') && !!q('#toolbar [data-command="detachChart"]') && !!q('#toolbar [data-command="sx:bold"]') && D.querySelector('.sx').classList.contains('unified') && !shown(D.querySelector('.sx-menubar')) && !shown(D.querySelector('.sx-toolbar'));
       // The colour and number-format controls are drawn by the toolbar itself (they are not commands).
       const drawn = ['sx:textColor', 'sx:fillColor', 'sx:numberFormat'];
       const unknown = Object.values(menus).flat().concat(A.menus.WORKBOOK_TOOLBAR.flat()).filter((x) => typeof x === 'string' && x !== '-' && !drawn.includes(x) && !A.commands[x]);
@@ -2168,7 +2577,7 @@ test('workbook.layout', 'The main window is the data editor: only the sheet with
       const cats = D.querySelector('[data-pfn-cat]'); cats.value = 'financial'; cats.dispatchEvent(new W.Event('change', { bubbles: true }));
       await until(() => D.querySelector('[data-pfn="PMT"]')); out.category = !D.querySelector('[data-pfn="SUM"]');
       const query = D.querySelector('[data-pfn-query]'); query.value = 'npv'; query.dispatchEvent(new W.Event('input', { bubbles: true }));
-      await until(() => D.querySelectorAll('[data-pfn]').length === 1); X.select(20, 1); D.querySelector('[data-pfn="NPV"]').click(); await sleep(60);
+      await until(() => [...D.querySelectorAll('[data-pfn]')].map((e) => e.dataset.pfn).sort().join() === 'NPV,XNPV'); X.select(20, 1); D.querySelector('[data-pfn="NPV"]').click(); await sleep(60);
       out.fnInsert = X.S.editing?.text === '=NPV('; X.cancelEdit();
       // Right panel: the cell's address follows the selection; its controls format the cell.
       X.select(2, 1); await sleep(60); out.address = D.querySelector('.sx-panel-right .sx-ptitle code').textContent === 'B3';

@@ -1,0 +1,525 @@
+//! What a meeting is made of: the people, the settings, polls, questions, breakout rooms,
+//! the whiteboard and the record of who attended. hub.rs changes them; the views here are what
+//! each person is sent (a host sees more than a participant).
+
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Role {
+    Host,
+    Cohost,
+    Participant,
+    /// Watches and listens (webinar attendee, live stream viewer): no microphone, camera or screen.
+    Viewer,
+}
+
+impl Role {
+    pub fn parse(s: &str) -> Option<Role> {
+        match s {
+            "host" => Some(Role::Host),
+            "cohost" => Some(Role::Cohost),
+            "participant" => Some(Role::Participant),
+            "viewer" => Some(Role::Viewer),
+            _ => None,
+        }
+    }
+    pub fn is_mod(self) -> bool {
+        matches!(self, Role::Host | Role::Cohost)
+    }
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Person {
+    pub id: u64,
+    pub name: String,
+    pub role: Role,
+    pub device: String,
+    pub audio: bool,
+    pub video: bool,
+    pub screen: bool,
+    pub screen_stream: String,
+    pub camera_stream: String,
+    /// The phone bridge's stream: the callers' sound, played into the meeting by this person's window.
+    pub phone_stream: String,
+    /// Captions are translated into this language for this person ("" = not).
+    pub translate: String,
+    /// When the hand went up (ms), 0 when down: the order of raised hands.
+    pub hand_at: u64,
+    /// 0 = the main room, otherwise a breakout room.
+    pub room: u32,
+    pub waiting: bool,
+    /// Joined as a second screen: chat, polls and questions, no sound of its own.
+    pub companion: bool,
+    pub joined_at: u64,
+    pub may_record: bool,
+    /// Feedback shown next to the name: yes, no, slower, faster, away …
+    pub status: String,
+    #[serde(skip)]
+    pub unmute_ok: bool,
+    #[serde(skip)]
+    pub device_id: String,
+    #[serde(skip)]
+    pub address: String,
+}
+
+/// The meeting's settings, changed by the host (`host set {key, value}`).
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Settings {
+    pub waiting_room: bool,
+    pub join_before_host: bool,
+    pub mute_on_entry: bool,
+    pub video_on_entry: bool,
+    /// "all", "hosts" (participants write to the hosts only) or "none".
+    pub chat: String,
+    pub private_chat: bool,
+    pub allow_rename: bool,
+    pub allow_unmute: bool,
+    pub allow_video: bool,
+    /// "all" or "hosts".
+    pub share: String,
+    /// Several people may share at once; otherwise a new share takes over.
+    pub multi_share: bool,
+    pub allow_reactions: bool,
+    pub allow_annotate: bool,
+    /// "all" or "hosts".
+    pub whiteboard: String,
+    pub notes: String,
+    pub qa: bool,
+    pub anonymous_qa: bool,
+    pub allow_rejoin: bool,
+    pub allow_record_request: bool,
+    pub captions: bool,
+    pub chat_files: bool,
+    pub show_join_leave: bool,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Settings {
+            waiting_room: false,
+            join_before_host: true,
+            mute_on_entry: false,
+            video_on_entry: true,
+            chat: "all".into(),
+            private_chat: true,
+            allow_rename: true,
+            allow_unmute: true,
+            allow_video: true,
+            share: "all".into(),
+            multi_share: false,
+            allow_reactions: true,
+            allow_annotate: true,
+            whiteboard: "all".into(),
+            notes: "all".into(),
+            qa: true,
+            anonymous_qa: true,
+            allow_rejoin: true,
+            allow_record_request: true,
+            captions: true,
+            chat_files: true,
+            show_join_leave: true,
+        }
+    }
+}
+
+impl Settings {
+    /// Sets one setting from the host's message; false when the key or value is not one.
+    pub fn set(&mut self, key: &str, value: &Value) -> bool {
+        let mut v = serde_json::to_value(&*self).unwrap_or_default();
+        let Some(old) = v.get(key) else { return false };
+        let ok = match old {
+            Value::Bool(_) => value.is_boolean(),
+            Value::String(_) => {
+                let s = value.as_str().unwrap_or("");
+                match key {
+                    "chat" => ["all", "hosts", "none"].contains(&s),
+                    "share" | "whiteboard" | "notes" => ["all", "hosts"].contains(&s),
+                    _ => false,
+                }
+            }
+            _ => false,
+        };
+        if !ok {
+            return false;
+        }
+        v[key] = value.clone();
+        match serde_json::from_value(v) {
+            Ok(next) => {
+                *self = next;
+                true
+            }
+            Err(_) => false,
+        }
+    }
+
+    /// Takes the known settings of a JSON object (create, schedule); everything else stays default.
+    pub fn from_value(v: Option<&Value>) -> Settings {
+        let mut s = Settings::default();
+        if let Some(Value::Object(map)) = v {
+            for (k, value) in map {
+                s.set(k, value);
+            }
+        }
+        s
+    }
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Poll {
+    pub id: u64,
+    pub question: String,
+    pub options: Vec<String>,
+    pub multi: bool,
+    pub anonymous: bool,
+    /// Right answers (a quiz), may be empty.
+    pub correct: Vec<usize>,
+    /// "draft", "open" or "closed".
+    pub state: String,
+    /// The results are shown to everyone.
+    pub shared: bool,
+    #[serde(skip)]
+    pub votes: BTreeMap<u64, (String, Vec<usize>)>,
+}
+
+impl Poll {
+    pub fn counts(&self) -> Vec<usize> {
+        let mut c = vec![0; self.options.len()];
+        for (_, choices) in self.votes.values() {
+            for &i in choices {
+                if i < c.len() {
+                    c[i] += 1;
+                }
+            }
+        }
+        c
+    }
+
+    pub fn view(&self, viewer: &Person) -> Option<Value> {
+        let moderator = viewer.role.is_mod();
+        if !moderator && self.state == "draft" {
+            return None;
+        }
+        let mine = self.votes.get(&viewer.id).map(|(_, c)| c.clone());
+        let mut v = json!({
+            "id": self.id, "question": self.question, "options": self.options, "multi": self.multi,
+            "anonymous": self.anonymous, "state": self.state, "shared": self.shared,
+            "voters": self.votes.len(), "mine": mine,
+        });
+        if moderator || self.shared {
+            v["counts"] = json!(self.counts());
+            v["correct"] = json!(self.correct);
+        }
+        if moderator && !self.anonymous {
+            v["names"] = Value::Array(self.votes.values().map(|(name, c)| json!({ "name": name, "choices": c })).collect());
+        }
+        Some(v)
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct Answer {
+    pub name: String,
+    pub text: String,
+    pub at: u64,
+}
+
+#[derive(Clone, Debug)]
+pub struct Question {
+    pub id: u64,
+    pub from: u64,
+    pub name: String,
+    pub anonymous: bool,
+    pub text: String,
+    pub at: u64,
+    pub votes: HashSet<u64>,
+    pub answers: Vec<Answer>,
+    pub dismissed: bool,
+    pub answered: bool,
+}
+
+impl Question {
+    pub fn view(&self, viewer: &Person) -> Option<Value> {
+        if self.dismissed && !viewer.role.is_mod() && viewer.id != self.from {
+            return None;
+        }
+        Some(json!({
+            "id": self.id, "name": if self.anonymous { "" } else { self.name.as_str() }, "anonymous": self.anonymous,
+            "mine": self.from == viewer.id, "text": self.text, "at": self.at, "votes": self.votes.len(),
+            "voted": self.votes.contains(&viewer.id), "dismissed": self.dismissed, "answered": self.answered,
+            "answers": self.answers.iter().map(|a| json!({ "name": a.name, "text": a.text, "at": a.at })).collect::<Vec<_>>(),
+        }))
+    }
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct RoomDef {
+    pub id: u32,
+    pub name: String,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Breakout {
+    pub rooms: Vec<RoomDef>,
+    /// Person → room, before and while the rooms are open.
+    pub assign: BTreeMap<u64, u32>,
+    pub open: bool,
+    pub allow_choose: bool,
+    pub allow_return: bool,
+    /// The rooms close (everyone comes back) at this time (ms), when set.
+    pub closing_at: u64,
+    /// The rooms close by themselves this many minutes after opening (0 = not).
+    pub minutes: u64,
+    pub opened_at: u64,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct Attendance {
+    /// The person (their connection): a rename and the leaving find their line by it.
+    pub id: u64,
+    pub name: String,
+    pub role: Role,
+    pub joined: u64,
+    pub left: u64,
+    pub address: String,
+}
+
+pub struct Meeting {
+    pub code: String,
+    pub title: String,
+    pub passcode_salt: String,
+    pub passcode_hash: String,
+    pub host_key: String,
+    pub created_at: u64,
+    pub started_at: u64,
+    pub scheduled: bool,
+    pub settings: Settings,
+    pub locked: bool,
+    pub spotlight: Vec<u64>,
+    pub recording: BTreeSet<u64>,
+    pub people: BTreeMap<u64, Person>,
+    pub chat: Vec<Value>,
+    pub polls: Vec<Poll>,
+    pub questions: Vec<Question>,
+    pub breakout: Breakout,
+    pub whiteboard: Vec<Value>,
+    pub whiteboard_open: bool,
+    pub notes: String,
+    pub notes_version: u64,
+    pub transcript: Vec<Value>,
+    pub captioner: u64,
+    pub attendance: Vec<Attendance>,
+    pub banned: HashSet<String>,
+    /// (owner, controller): the owner lets the controller use its mouse and keyboard.
+    pub remote: HashSet<(u64, u64)>,
+    pub next_item: u64,
+    /// The window that carries the callers' sound (0 = none, or no callers).
+    pub bridge: u64,
+    pub live: Live,
+}
+
+/// The meeting goes out live: on the server's live page and/or to a streaming service.
+#[derive(Clone, Debug, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Live {
+    pub on: bool,
+    pub page: bool,
+    /// The streaming service: "", "connecting", "live", "error", "ended".
+    pub rtmp: String,
+    pub rtmp_error: String,
+    pub by: u64,
+    #[serde(skip)]
+    pub sids: Vec<String>,
+    /// The live page's address (for the hosts).
+    #[serde(skip)]
+    pub url: String,
+}
+
+impl Meeting {
+    pub fn new(code: String, title: String, passcode: &str, settings: Settings) -> Meeting {
+        let salt = crate::config::new_salt();
+        let hash = if passcode.is_empty() { String::new() } else { crate::config::salted(&salt, passcode) };
+        Meeting {
+            code,
+            title,
+            passcode_salt: salt,
+            passcode_hash: hash,
+            host_key: crate::config::new_salt(),
+            created_at: crate::config::now_ms(),
+            started_at: 0,
+            scheduled: false,
+            settings,
+            locked: false,
+            spotlight: Vec::new(),
+            recording: BTreeSet::new(),
+            people: BTreeMap::new(),
+            chat: Vec::new(),
+            polls: Vec::new(),
+            questions: Vec::new(),
+            breakout: Breakout::default(),
+            whiteboard: Vec::new(),
+            whiteboard_open: false,
+            notes: String::new(),
+            notes_version: 0,
+            transcript: Vec::new(),
+            captioner: 0,
+            attendance: Vec::new(),
+            banned: HashSet::new(),
+            remote: HashSet::new(),
+            next_item: 1,
+            bridge: 0,
+            live: Live::default(),
+        }
+    }
+
+    pub fn passcode_ok(&self, passcode: &str) -> bool {
+        self.passcode_hash.is_empty() || crate::config::same(&crate::config::salted(&self.passcode_salt, passcode), &self.passcode_hash)
+    }
+
+    pub fn item_id(&mut self) -> u64 {
+        self.next_item += 1;
+        self.next_item
+    }
+
+    pub fn host(&self) -> Option<&Person> {
+        self.people.values().find(|p| p.role == Role::Host && !p.waiting)
+    }
+
+    /// People in the meeting (not in the waiting room).
+    pub fn present(&self) -> impl Iterator<Item = &Person> {
+        self.people.values().filter(|p| !p.waiting)
+    }
+
+    pub fn view(&self, viewer: &Person) -> Value {
+        let b = &self.breakout;
+        json!({
+            "code": self.code,
+            "title": self.title,
+            "hasPasscode": !self.passcode_hash.is_empty(),
+            "startedAt": self.started_at,
+            "settings": self.settings,
+            "locked": self.locked,
+            "spotlight": self.spotlight,
+            "recording": self.recording.iter().collect::<Vec<_>>(),
+            "whiteboardOpen": self.whiteboard_open,
+            "notes": self.notes,
+            "notesVersion": self.notes_version,
+            "captioner": self.captioner,
+            "polls": self.polls.iter().filter_map(|p| p.view(viewer)).collect::<Vec<_>>(),
+            "questions": self.questions.iter().filter_map(|q| q.view(viewer)).collect::<Vec<_>>(),
+            "breakout": {
+                "rooms": b.rooms,
+                "open": b.open,
+                "allowChoose": b.allow_choose,
+                "allowReturn": b.allow_return,
+                "closingAt": b.closing_at,
+                "minutes": b.minutes,
+                "openedAt": b.opened_at,
+                "assign": if viewer.role.is_mod() { json!(b.assign) } else { json!(b.assign.get(&viewer.id).map(|r| json!({ viewer.id.to_string(): r })).unwrap_or(json!({}))) },
+            },
+            "live": self.live,
+            "liveUrl": if viewer.role.is_mod() { self.live.url.as_str() } else { "" },
+            "bridge": self.bridge,
+            "remote": self.remote.iter().filter(|(o, c)| *o == viewer.id || *c == viewer.id).map(|(o, c)| json!([o, c])).collect::<Vec<_>>(),
+        })
+    }
+
+    /// The attendance as CSV (name, role, joined, left, minutes, address); times are UTC.
+    pub fn attendance_csv(&self) -> String {
+        attendance_csv(&self.attendance)
+    }
+}
+
+pub fn attendance_csv(list: &[Attendance]) -> String {
+    let mut out = String::from("name,role,joined,left,minutes,address\n");
+    for a in list {
+        let minutes = if a.left > a.joined { (a.left - a.joined) as f64 / 60_000.0 } else { 0.0 };
+        let role = serde_json::to_value(a.role).ok().and_then(|v| v.as_str().map(str::to_string)).unwrap_or_default();
+        out.push_str(&format!("{},{},{},{},{:.1},{}\n", csv(&a.name), role, iso(a.joined), if a.left == 0 { String::new() } else { iso(a.left) }, minutes, csv(&a.address)));
+    }
+    out
+}
+
+fn csv(s: &str) -> String {
+    if s.contains([',', '"', '\n']) {
+        format!("\"{}\"", s.replace('"', "\"\""))
+    } else {
+        s.to_string()
+    }
+}
+
+/// yyyy-mm-ddThh:mm:ssZ of a time in ms.
+pub fn iso(ms: u64) -> String {
+    let secs = ms / 1000;
+    let days = (secs / 86_400) as i64 + 719_468;
+    let era = days.div_euclid(146_097);
+    let doe = days.rem_euclid(146_097);
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + i64::from(month <= 2);
+    let t = secs % 86_400;
+    format!("{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}Z", t / 3600, t / 60 % 60, t % 60)
+}
+
+/// A new meeting code: ten digits, xxx-xxxx-xxx.
+pub fn new_code(taken: &dyn Fn(&str) -> bool) -> String {
+    use rand::Rng;
+    let mut rng = rand::thread_rng();
+    loop {
+        let n: u64 = rng.gen_range(1_000_000_000..10_000_000_000);
+        let d = n.to_string();
+        let code = format!("{}-{}-{}", &d[..3], &d[3..7], &d[7..]);
+        if !taken(&code) {
+            return code;
+        }
+    }
+}
+
+/// The code as typed (spaces, no dashes, a link) → xxx-xxxx-xxx, or None.
+pub fn normalize_code(input: &str) -> Option<String> {
+    let tail = input.rsplit(['/', '=', '#']).next().unwrap_or(input);
+    let digits: String = tail.chars().filter(|c| c.is_ascii_digit()).collect();
+    (digits.len() == 10).then(|| format!("{}-{}-{}", &digits[..3], &digits[3..7], &digits[7..]))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn codes() {
+        let c = new_code(&|_| false);
+        assert_eq!(c.len(), 12);
+        assert_eq!(normalize_code(&c.replace('-', " ")), Some(c.clone()));
+        assert_eq!(normalize_code("https://host:47800/#123-4567-890"), Some("123-4567-890".into()));
+        assert_eq!(normalize_code("12345"), None);
+    }
+
+    #[test]
+    fn settings_accept_only_known_values() {
+        let mut s = Settings::default();
+        assert!(s.set("waitingRoom", &json!(true)) && s.waiting_room);
+        assert!(!s.set("waitingRoom", &json!("yes")));
+        assert!(s.set("chat", &json!("hosts")) && s.chat == "hosts");
+        assert!(!s.set("chat", &json!("anyone")));
+        assert!(!s.set("nothing", &json!(true)));
+        let t = Settings::from_value(Some(&json!({ "muteOnEntry": true, "share": "hosts", "x": 1 })));
+        assert!(t.mute_on_entry && t.share == "hosts");
+    }
+
+    #[test]
+    fn iso_and_csv() {
+        assert_eq!(iso(0), "1970-01-01T00:00:00Z");
+        assert_eq!(iso(1_796_860_800_000 + 3_723_000), "2026-12-10T01:02:03Z");
+        let csv = attendance_csv(&[Attendance { id: 1, name: "Kim, \"J\"".into(), role: Role::Host, joined: 0, left: 90_000, address: "1.2.3.4".into() }]);
+        assert!(csv.contains("\"Kim, \"\"J\"\"\",host,1970-01-01T00:00:00Z,1970-01-01T00:01:30Z,1.5,1.2.3.4"), "{csv}");
+    }
+}

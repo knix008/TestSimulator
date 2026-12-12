@@ -1,6 +1,6 @@
 // Files dropped on a window of the program other than the main one (the data window, the chart window, the sheet
 // in the main window's data panel on the web): they are handed to the main window, which opens them as charts —
-// a .mychart as it was saved, a data file (CSV, TSV, Excel, OpenDocument, JSON, …) as a new chart of its table.
+// a .mychart as it was saved, a data file (CSV, TSV, xlsx, OpenDocument, JSON, …) as a new chart of its table.
 // On the desktop the webview reports the paths; on the web the file contents are read here and sent.
 
 /**

@@ -33,8 +33,8 @@ for (const key of [...used]) {
 }
 
 const load = async (lang) => (await import(`file://${path.join(root, 'src', 'i18n', `${lang}.js`).replace(/\\/g, '/')}`)).default;
-const ko = { ...(await load('ko')), ...(await load('chart-ko')), ...(await load('sheet-ko')) };
-const en = { ...(await load('en')), ...(await load('chart-en')), ...(await load('sheet-en')) };
+const ko = { ...(await load('ko')), ...(await load('chart-ko')), ...(await load('sheet-ko')), ...(await load('sheet-x-ko')) };
+const en = { ...(await load('en')), ...(await load('chart-en')), ...(await load('sheet-en')), ...(await load('sheet-x-en')) };
 const families = dynamic.map((d) => d.replace(/\$\{[^}]*\}/g, '*'));
 const familyRe = families.map((f) => new RegExp(`^${f.replace(/[.+?^()|[\]\\]/g, '\\$&').replace(/\*/g, '[^]*')}$`));
 const isUsed = (key) => used.has(key) || familyRe.some((re) => re.test(key));

@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" href="/pages/icon.svg" />
+    <title>{{NAME}} — MyNetMeetingServer</title>
+    <style>
+      html, body { margin: 0; height: 100%; background: #f3f5f9; color: #1c2230; font: 14px "Segoe UI", "Malgun Gothic", system-ui, sans-serif; }
+      @media (prefers-color-scheme: dark) { html, body { background: #0e1014; color: #e8eaf0; } .card { background: #181b22 !important; border-color: #2a2f3a !important; } }
+      body { display: grid; place-items: center; }
+      .card { display: flex; flex-direction: column; align-items: center; gap: 10px; width: min(440px, calc(100vw - 40px)); padding: 28px 30px; border: 1px solid #dfe3ea; border-radius: 18px; background: #fff; box-shadow: 0 18px 50px rgba(0, 0, 0, 0.12); text-align: center; }
+      .card img { width: 72px; height: 72px; }
+      .card b { font-size: 20px; }
+      .card span { color: #7a8394; }
+      .card p { margin: 0; line-height: 1.6; }
+      .mono { font: 11px Consolas, Menlo, monospace; word-break: break-all; color: #7a8394; }
+      .btn { display: inline-block; margin-top: 6px; padding: 8px 18px; border-radius: 10px; background: #3b6fe0; color: #fff; text-decoration: none; font-weight: 600; }
+    </style>
+  </head>
+  <body>
+    <div class="card">
+      <img src="/pages/icon.svg" alt="" />
+      <b>{{NAME}}</b>
+      <span>MyNetMeetingServer · port {{PORT}}</span>
+      <p>회의에 참가하려면 MyNetMeeting 앱에서 이 서버의 주소와 회의 코드를 입력하십시오.<br />To join a meeting, enter this server's address and the meeting code in the MyNetMeeting app.</p>
+      <p class="mono">SHA-256 {{FP}}</p>
+      <a class="btn" href="/admin/">관리 콘솔 · Admin console</a>
+    </div>
+  </body>
+</html>

@@ -1,6 +1,6 @@
 // Documents for printing and exporting — a statistics window (Expert Information, Conversations, …),
-// a chart's picture and data — written as Markdown, HTML, Word (.docx), PDF, or
-// plain lines for the print window. Self-contained (no Node, no libraries): the Word file is a
+// a chart's picture and data — written as Markdown, HTML, DOCX (.docx), PDF, or
+// plain lines for the print window. Self-contained (no Node, no libraries): the DOCX file is a
 // stored ZIP, the PDF uses the reader's built-in Korean CID font, so Hangul needs no embedded font.
 //
 // doc = { title, subtitle?, note?, blocks?: [block…] } with blocks
@@ -120,7 +120,7 @@ export function toLines(doc, { maxCell = 60 } = {}) {
   return lines;
 }
 
-// ───────────────────────── ZIP (stored) and Word
+// ───────────────────────── ZIP (stored) and DOCX
 
 const CRC_TABLE = (() => {
   const t = new Uint32Array(256);
@@ -129,7 +129,7 @@ const CRC_TABLE = (() => {
 })();
 export function crc32(bytes) { let c = 0xffffffff; for (const b of bytes) c = CRC_TABLE[(c ^ b) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; }
 
-/** [{ name, data: string | Uint8Array }] → a ZIP file with every entry stored (Word reads it as is). */
+/** [{ name, data: string | Uint8Array }] → a ZIP file with every entry stored (word processors read it as is). */
 export function zipStored(entries) {
   const enc = new TextEncoder();
   const chunks = [];
@@ -158,12 +158,12 @@ export function zipStored(entries) {
 const run = (text, { bold = false, size = 0, color = '', mono = false } = {}) => `<w:r><w:rPr><w:rFonts w:ascii="${mono ? 'Consolas' : 'Segoe UI'}" w:hAnsi="${mono ? 'Consolas' : 'Segoe UI'}" w:eastAsia="맑은 고딕"/>${bold ? '<w:b/>' : ''}${color ? `<w:color w:val="${color}"/>` : ''}${size ? `<w:sz w:val="${size}"/><w:szCs w:val="${size}"/>` : ''}</w:rPr><w:t xml:space="preserve">${xml(text)}</w:t></w:r>`;
 const dataBytes = (dataUrl) => { const b64 = String(dataUrl).split(',')[1] ?? ''; const bin = atob(b64); const out = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i); return out; };
 const imageSize = (bytes) => {
-  // PNG: IHDR width/height; JPEG and others: a 4:3 guess (Word scales the picture to the box anyway).
+  // PNG: IHDR width/height; JPEG and others: a 4:3 guess (the reader scales the picture to the box anyway).
   if (bytes[0] === 0x89 && bytes[1] === 0x50) return [(bytes[16] << 24 | bytes[17] << 16 | bytes[18] << 8 | bytes[19]) >>> 0, (bytes[20] << 24 | bytes[21] << 16 | bytes[22] << 8 | bytes[23]) >>> 0];
   return [800, 600];
 };
 
-/** A Word document: headings, paragraphs, real tables (header row repeated on every page, rows banded), code lines and pictures (PNG). */
+/** A DOCX document: headings, paragraphs, real tables (header row repeated on every page, rows banded), code lines and pictures (PNG). */
 export function toDocx(doc) {
   const blocks = blocksOf(doc);
   const landscape = blocks.some((b) => b.type === 'table' && b.columns.length > 5);
@@ -270,7 +270,7 @@ export const DOC_FORMATS = {
   docx: ['docx', 'docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
 };
 
-/** The file's content for a format: a string (HTML, Markdown) or bytes (PDF, Word). */
+/** The file's content for a format: a string (HTML, Markdown) or bytes (PDF, DOCX). */
 export function exportDocument(doc, format, opts = {}) {
   if (format === 'html') return toHtml(doc, opts);
   if (format === 'markdown') return toMarkdown(doc);

@@ -8,12 +8,14 @@ import { icon } from '../icons.js';
 export function sheetTabsHtml(sheets, t) {
   const names = sheets?.names ?? [];
   const active = sheets?.active ?? 0;
-  const tabs = names.map((name, i) => `<button type="button" class="sheet-tab ${i === active ? 'active' : ''}" role="tab" aria-selected="${i === active}" data-sheet-tab="${i}" title="${escapeHtml(t('sheets.tabTip', { name }))}">${icon('sheetWindow')}<span>${escapeHtml(name)}</span></button>`).join('');
+  const colors = sheets?.colors ?? [];
+  const hidden = sheets?.hidden ?? [];
+  const tabs = names.map((name, i) => (hidden[i] ? '' : `<button type="button" class="sheet-tab ${i === active ? 'active' : ''} ${colors[i] ? 'colored' : ''}" role="tab" aria-selected="${i === active}" data-sheet-tab="${i}" title="${escapeHtml(t('sheets.tabTip', { name }))}"${colors[i] ? ` style="--tab-color:${escapeHtml(colors[i])}"` : ''}>${icon('sheetWindow')}<span>${escapeHtml(name)}</span></button>`)).join('');
   return `<button type="button" class="sheet-tabs-scroll" data-sheet-scroll="-1" title="${escapeHtml(t('tabs.left'))}" aria-label="${escapeHtml(t('tabs.left'))}">${icon('chevronLeft')}</button>`
     + `<button type="button" class="sheet-tabs-scroll" data-sheet-scroll="1" title="${escapeHtml(t('tabs.right'))}" aria-label="${escapeHtml(t('tabs.right'))}">${icon('chevronRight')}</button>`
     + `<div class="sheet-tabs-strip" role="tablist" aria-label="${escapeHtml(t('sheets.title'))}">${tabs}</div>`
     + `<button type="button" class="sheet-tab-add" data-sheet-add title="${escapeHtml(t('sheets.add'))}" aria-label="${escapeHtml(t('sheets.add'))}">${icon('plus')}</button>`
-    + `<span class="sheet-tabs-count">${escapeHtml(t('sheets.count', { n: active + 1, total: names.length }))}</span>`;
+    + `<span class="sheet-tabs-count">${escapeHtml(t('sheets.count', { n: names.slice(0, active + 1).filter((_, i) => !hidden[i]).length, total: names.length - hidden.filter(Boolean).length }))}</span>`;
 }
 
 /** Shows the bar in `host` and keeps the active tab in view. */

@@ -1,0 +1,240 @@
+// The server GUI's modules under Node: both languages complete (every key, every family of keys the
+// pages build), every icon drawn, every page drawn from a server's state, every setting the server
+// takes shown on a settings page, the defaults the same as the server's, and the storage keys apart
+// from the meeting app's (the two share one origin on a server).
+// One `@@{json}` line per test (see cdp.mjs suite()).
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { suite } from './cdp.mjs';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+const SRC = join(ROOT, 'gui', 'src');
+const load = (rel) => import(pathToFileURL(join(SRC, rel)).href);
+const { test } = suite();
+const files = (d) => readdirSync(d).flatMap((n) => { const p = join(d, n); return statSync(p).isDirectory() ? files(p) : p.endsWith('.js') ? [p] : []; });
+const sources = files(SRC).filter((f) => !f.includes(`${join('src', 'i18n')}`)).map((f) => ({ file: f.slice(SRC.length + 1).replace(/\\/g, '/'), text: readFileSync(f, 'utf8') }));
+const rust = (name) => readFileSync(join(ROOT, 'src', name), 'utf8');
+
+const { DICTIONARIES, t, setLanguage } = await load('i18n.js');
+const { hasIcon } = await load('icons.js');
+const pages = await load('pages.js');
+const settings = await load('settings.js');
+const { ko, en } = DICTIONARIES;
+
+/** A server as the pages see it: two meetings (one waiting person, one by phone), bookings, history, recordings. */
+function fakeApp({ desktop = true, running = true, draft = null } = {}) {
+  const now = Date.now();
+  const cfg = draft ?? { ...pages.DEFAULTS, name: 'Test server', iceServers: [{ urls: ['turn:relay.example:3478'], username: 'u', credential: 'c' }], adminPasswordSet: false, createPasswordSet: false, aiKeySet: true };
+  return {
+    desktop,
+    version: '1.0.0',
+    primaryAddress: () => '192.168.0.10',
+    joinLink: (code) => `https://127.0.0.1:47800/#${code}`,
+    serverUrl: (path = '/') => `https://127.0.0.1:47800${path}`,
+    state: {
+      status: { name: 'Test server', port: 47800, listening: running, public: false, fingerprint: 'AB:CD', startedAt: now - 3_600_000, meetings: 2, people: 4, clients: 5, scheduled: 1, recordings: 1, recordingBytes: 5_000_000, sipPort: 5060, ai: true, webClient: false, addresses: ['192.168.0.10'], customCertificate: false, dataDir: 'C:/data' },
+      draft: cfg,
+      config: cfg,
+      dirty: false,
+      program: { autostart: false, startServer: true },
+      settings: settings.defaultSettings('ko'),
+      selected: { kind: 'meeting', id: '123-4567-890' },
+      historyFilter: '',
+      aiTesting: false,
+      aiResult: '',
+      meetings: [
+        { code: '123-4567-890', title: 'Weekly <b>', startedAt: now - 600_000, locked: true, hasPasscode: true, recording: true, live: true, breakout: true, scheduled: false, people: [
+          { id: 1, name: 'Host', role: 'host', address: '10.0.0.1', device: 'desktop', audio: true, video: true, screen: true, waiting: false, joinedAt: now - 600_000 },
+          { id: 2, name: 'Guest', role: 'participant', address: '10.0.0.2', device: 'web', audio: false, video: false, screen: false, waiting: false, joinedAt: now - 300_000 },
+          { id: 3, name: 'Late', role: 'participant', address: '10.0.0.3', device: 'web', audio: false, video: false, screen: false, waiting: true, joinedAt: now - 10_000 },
+        ] },
+        { code: '987-6543-210', title: '', startedAt: now - 60_000, locked: false, hasPasscode: false, recording: false, live: false, breakout: false, scheduled: true, people: [
+          { id: 4, name: 'Phone 555', role: 'participant', address: '10.0.0.4', device: 'phone', audio: true, video: false, screen: false, waiting: false, joinedAt: now - 60_000 },
+        ] },
+      ],
+      clients: [{ id: 1, name: 'Host', address: '10.0.0.1', device: 'desktop', meeting: '123-4567-890', connectedAt: now - 700_000 }, { id: 9, name: '', address: '10.0.0.9', device: 'web', meeting: null, connectedAt: now }],
+      scheduled: [{ code: '555-0000-111', title: 'Plan', start: now + 86_400_000, minutes: 30, repeat: 'weekly', owner: 'Host', hasPasscode: true }, { code: '555-0000-222', title: 'Room', start: 0, minutes: 60, repeat: 'always', owner: '', hasPasscode: false }],
+      history: [{ code: '111-2222-333', title: 'Past', startedAt: now - 86_400_000, endedAt: now - 82_800_000, people: 3, hasSummary: true }],
+      recordings: [{ id: 'r1', code: '111-2222-333', title: 'Past', startedAt: now - 86_400_000, endedAt: now - 85_000_000, bytes: 5_000_000, by: 'Host', live: false, url: '/recordings/r1?key=k', textUrl: '/recordings/r1.txt?key=k', file: 'C:/data/r1.webm', folder: 'C:/data' }],
+      logs: [],
+    },
+  };
+}
+
+await test('translations: Korean and English have the same keys and the same {placeholders}, none empty', () => {
+  assert.deepEqual([Object.keys(ko).filter((k) => !(k in en)), Object.keys(en).filter((k) => !(k in ko))], [[], []]);
+  const holes = (s) => [...String(s).matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort().join(',');
+  assert.deepEqual(Object.keys(ko).filter((k) => holes(ko[k]) !== holes(en[k])), []);
+  assert.deepEqual(Object.keys(ko).filter((k) => !String(ko[k]).trim() || !String(en[k]).trim()), []);
+});
+
+await test('translations: every key the GUI names by a literal is there in both languages', () => {
+  const missing = new Set();
+  for (const { file, text } of sources) {
+    for (const m of text.matchAll(/\bt\(\s*'([a-zA-Z][\w]*(?:\.[\w-]+)+)'/g)) if (!(m[1] in ko) || !(m[1] in en)) missing.add(`${m[1]} (${file})`);
+    for (const m of text.matchAll(/\b(?:label|key|hint|title): '([a-z][\w]*(?:\.[\w-]+)+)'/g)) if (!(m[1] in ko) && !/\.(js|png|svg|v1)$/.test(m[1]) && !m[1].startsWith('mymeet')) missing.add(`${m[1]} (${file})`);
+  }
+  assert.deepEqual([...missing], []);
+});
+
+await test('translations: every page, its description and the settings each shows have words', () => {
+  const missing = [];
+  for (const p of pages.PAGES) for (const k of [`page.${p.id}`, `page.${p.id}.desc`]) if (!(k in ko)) missing.push(k);
+  for (const keys of Object.values(pages.PAGE_KEYS)) for (const k of keys) for (const key of [`cfg.${k}`, `cfg.${k}.hint`]) if (k !== 'iceServers' && !(key in ko)) missing.push(key);
+  for (const k of ['admin', 'create', 'aiKey']) for (const key of [`secret.${k}`, `secret.${k}.title`, `secret.${k}.hint`, `confirm.clear.${k}`]) if (!(key in ko)) missing.push(key);
+  for (const k of ['host', 'cohost', 'participant', 'viewer']) if (!(`role.${k}` in ko)) missing.push(`role.${k}`);
+  for (const k of ['desktop', 'web', 'phone']) if (!(`device.${k}` in ko)) missing.push(`device.${k}`);
+  for (const k of ['none', 'daily', 'weekly', 'monthly', 'always']) if (!(`repeat.${k}` in ko)) missing.push(`repeat.${k}`);
+  for (const k of ['stopped', 'noAdminPassword', 'noCreatePassword', 'localOnly', 'noWebClient', 'recordingsFull']) if (!(`check.${k}` in ko)) missing.push(`check.${k}`);
+  assert.deepEqual(missing, []);
+});
+
+await test('translations: every error code the server answers with has words', () => {
+  const codes = new Set();
+  for (const f of ['admin.rs', 'http.rs', 'tls.rs', 'outnet.rs', 'ai.rs', 'lib.rs']) {
+    let text = '';
+    try { text = rust(f); } catch { continue; }
+    for (const m of text.matchAll(/"((?:server|meeting|client|cloud|cert|ai|config|admin)\.[a-zA-Z]+)(?::[^"]*)?"/g)) if (!/\.(pem|der|json)$/.test(m[1])) codes.add(m[1]);
+  }
+  const missing = [...codes].filter((c) => !(`error.${c}` in ko) && !(`login.error.${c}` in ko));
+  assert.ok(codes.size > 10, `found ${codes.size} codes`);
+  assert.deepEqual(missing, []);
+});
+
+await test('translations: a placeholder is filled, an unknown key shows itself, the meeting app\'s words are gone', () => {
+  setLanguage('en');
+  assert.ok(t('confirm.kick', { name: 'Zed' }).includes('Zed'));
+  assert.equal(t('no.such.key'), 'no.such.key');
+  setLanguage('ko');
+  const leftovers = Object.entries(en).filter(([k, v]) => /\bVNC\b|\bviewers?\b/i.test(v) && !k.startsWith('fx.') && !k.startsWith('role.')).map(([k]) => k);
+  assert.deepEqual(leftovers, []);
+});
+
+await test('icons: every icon the GUI names by a literal is drawn', () => {
+  const missing = new Set();
+  for (const { file, text } of sources) {
+    for (const m of text.matchAll(/\bicon\(\s*'([a-zA-Z][\w]*)'/g)) if (!hasIcon(m[1])) missing.add(`${m[1]} (${file})`);
+    for (const m of text.matchAll(/\b(?:iconButton|button)\(\s*'[\w-]+',\s*'([a-zA-Z][\w]*)'/g)) if (!hasIcon(m[1])) missing.add(`${m[1]} (${file})`);
+    for (const m of text.matchAll(/\bglyph: '([a-zA-Z][\w]*)'/g)) if (!hasIcon(m[1])) missing.add(`${m[1]} (${file})`);
+  }
+  for (const p of pages.PAGES) if (!hasIcon(p.glyph)) missing.add(`${p.glyph} (page ${p.id})`);
+  assert.deepEqual([...missing], []);
+});
+
+await test('settings: every setting the server takes is on a settings page (or set by its own button)', () => {
+  const taken = new Set([...rust('config.rs').matchAll(/\b[snb]\("([a-z][a-zA-Z]+)"\)/g)].map((m) => m[1]));
+  const onPage = new Set(Object.values(pages.PAGE_KEYS).flat());
+  const ownButton = new Set(['aiKey']); // the secret popups (admin password, creation password, AI key)
+  assert.deepEqual([...taken].filter((k) => !onPage.has(k) && !ownButton.has(k)), []);
+  assert.ok(taken.size >= 20, `the server takes ${taken.size} settings`);
+});
+
+await test('settings: the pages\' defaults are the server\'s (config.rs Config::default)', () => {
+  const text = rust('config.rs');
+  const block = text.slice(text.indexOf('impl Default for Config'), text.indexOf('pub fn host_name'));
+  const camel = (s) => s.replace(/_(\w)/g, (_, c) => c.toUpperCase());
+  const differ = [];
+  for (const m of block.matchAll(/^\s*([a-z_]+): ([^,]+),$/gm)) {
+    const key = camel(m[1]);
+    if (!(key in pages.DEFAULTS)) continue;
+    let value = m[2].trim();
+    value = value === 'String::new()' || value === 'Vec::new()' ? (key === 'iceServers' ? [] : '') : /^"(.*)"\.into\(\)$/.test(value) ? value.slice(1, value.lastIndexOf('"')) : value === 'true' || value === 'false' ? value === 'true' : Number(value);
+    if (JSON.stringify(value) !== JSON.stringify(pages.DEFAULTS[key])) differ.push(`${key}: ${JSON.stringify(pages.DEFAULTS[key])} ≠ ${JSON.stringify(value)}`);
+  }
+  assert.deepEqual(differ, []);
+});
+
+await test('pages: every page draws from a server\'s state, in both languages, desktop and web', () => {
+  for (const language of ['ko', 'en']) {
+    setLanguage(language);
+    for (const desktop of [true, false]) {
+      const app = fakeApp({ desktop });
+      for (const p of pages.PAGES) {
+        const html = pages.pageHtml(app, p.id);
+        assert.ok(html.includes(`data-page="${p.id}"`), p.id);
+        assert.ok(!/\bundefined\b|\bNaN\b|\[object Object\]/.test(html.replace(/<[^>]+>/g, ' ')), `${p.id}: ${html.replace(/<[^>]+>/g, ' ').match(/.{0,40}(undefined|NaN|\[object Object\]).{0,40}/)?.[0]}`);
+        const keys = [...html.matchAll(/>([a-z]+\.[a-zA-Z.]+)</g)].map((m) => m[1]).filter((k) => k in ko === false && !/\d/.test(k));
+        assert.deepEqual(keys, [], `${p.id}: untranslated keys`);
+      }
+    }
+  }
+  setLanguage('ko');
+});
+
+await test('pages: the dashboard shows the meetings, the numbers and what to check', () => {
+  const app = fakeApp({ running: false });
+  app.state.draft.public = false;
+  const html = pages.pageHtml(app, 'dashboard');
+  assert.ok(html.includes('123-4567-890') && html.includes('data-command="start"'));
+  assert.ok(html.includes('Weekly &lt;b&gt;'), 'titles are escaped');
+  const keys = pages.checks(app).map((c) => c[0]);
+  for (const k of ['stopped', 'noAdminPassword', 'localOnly', 'noWebClient']) assert.ok(keys.includes(k), k);
+  const meetings = pages.pageHtml(fakeApp(), 'meetings');
+  assert.equal((meetings.match(/data-page-action="kick"/g) ?? []).length, 4);
+  assert.ok(meetings.includes('data-page-action="end-meeting"'));
+});
+
+await test('pages: every settings field is drawn with the value of the draft', () => {
+  const app = fakeApp();
+  Object.assign(app.state.draft, { maxParticipants: 77, sipNumber: '+1 555 0100', aiModel: 'm-1', rtpPortMin: 40000, rtpPortMax: 40100 });
+  const all = Object.keys(pages.PAGE_KEYS).map((id) => pages.pageHtml(app, id)).join('');
+  for (const keys of Object.values(pages.PAGE_KEYS)) for (const k of keys) if (k !== 'iceServers') assert.ok(all.includes(`data-field="${k}"`) || all.includes(`data-stepper="${k}"`), k);
+  assert.ok(all.includes('data-field="iceServers.0.urls"'));
+  for (const v of ['77', '+1 555 0100', 'm-1', '40000', '40100']) assert.ok(all.includes(`value="${v}"`), v);
+});
+
+await test('pages: a bad RTP range is caught before Apply', () => {
+  assert.equal(pages.draftProblem({ rtpPortMin: 0, rtpPortMax: 0 }), '');
+  assert.equal(pages.draftProblem({ rtpPortMin: 40000, rtpPortMax: 40100 }), '');
+  assert.notEqual(pages.draftProblem({ rtpPortMin: 40100, rtpPortMax: 40000 }), '');
+  assert.notEqual(pages.draftProblem({ rtpPortMin: 80, rtpPortMax: 90 }), '');
+});
+
+await test('GUI settings: defaults, bad values put right, the refresh rate one of the offered', () => {
+  const d = settings.defaultSettings('en');
+  assert.equal(d.language, 'en');
+  assert.ok(settings.REFRESH_RATES.includes(d.refreshSeconds));
+  const n = settings.normalizeSettings({ refreshSeconds: 7, fontSize: 99, theme: 'nope' }, 'ko');
+  assert.ok(settings.REFRESH_RATES.includes(n.refreshSeconds));
+  assert.ok(n.fontSize <= settings.FONT_SIZE.max);
+});
+
+await test('storage keys: the server GUI\'s are apart from the meeting app\'s (one origin on a server)', () => {
+  const mine = new Set();
+  for (const { text } of sources) for (const m of text.matchAll(/'(my(?:net)?meet[a-z]*\.[\w.]+)'/g)) mine.add(m[1]);
+  const client = new Set();
+  const clientSrc = join(ROOT, '..', 'client', 'src');
+  try { for (const f of files(clientSrc)) for (const m of readFileSync(f, 'utf8').matchAll(/'(my(?:net)?meet[a-z]*\.[\w.]+)'/g)) client.add(m[1]); } catch { return 'skip'; }
+  assert.ok(mine.size >= 3);
+  assert.deepEqual([...mine].filter((k) => client.has(k) || !/^(mynetmeetingserver|mymeetserver)\./.test(k)), []);
+});
+
+await test('no third-party product names in the GUI, its styles, the docs or the protocol', () => {
+  const banned = ['zo' + 'om meeting', 'zo' + 'om app', 'zo' + 'om video', 'goo' + 'gle meet', 'microsoft team' + 's', 'web' + 'ex', 'skyp' + 'e', 'tight' + 'vnc', 'ultra' + 'vnc', 'real' + 'vnc'];
+  const docs = join(ROOT, 'gui', 'doc');
+  const more = ['gui/index.html', '../PROTOCOL.md', 'README.md'].map((f) => join(ROOT, f));
+  try { for (const f of readdirSync(docs)) if (f.endsWith('.md')) more.push(join(docs, f)); } catch { /* no docs yet */ }
+  const all = [...files(SRC), ...readdirSync(SRC).filter((f) => f.endsWith('.css')).map((f) => join(SRC, f)), ...more].filter((f) => { try { return statSync(f).isFile(); } catch { return false; } });
+  const hits = [];
+  for (const f of all) {
+    const text = readFileSync(f, 'utf8').toLowerCase();
+    for (const b of banned) if (new RegExp(`\\b${b}\\b`).test(text)) hits.push(`${b} in ${f.slice(ROOT.length + 1)}`);
+  }
+  assert.deepEqual(hits, []);
+});
+
+await test('documents: the guide and the tutorial in both languages, same sections, every picture there', () => {
+  const docs = join(ROOT, 'gui', 'doc');
+  for (const name of ['UsersGuide', 'Tutorial']) {
+    const ko = readFileSync(join(docs, `${name}.md`), 'utf8');
+    const en = readFileSync(join(docs, `${name}.en.md`), 'utf8');
+    const heads = (s) => (s.match(/^#{1,3} /gm) ?? []).length;
+    assert.equal(heads(ko), heads(en), `${name}: the same number of headings`);
+    const pics = (s) => [...s.matchAll(/!\[[^\]]*\]\(([^)]+)\)/g)].map((m) => m[1]);
+    assert.ok(pics(ko).length >= 5, `${name} has pictures`);
+    assert.deepEqual(pics(ko).map((p) => p.replace('/ko/', '/')), pics(en).map((p) => p.replace('/en/', '/')), `${name}: the same pictures`);
+    for (const p of [...pics(ko), ...pics(en)]) assert.ok(statSync(join(docs, p)).size > 1000, p);
+  }
+});

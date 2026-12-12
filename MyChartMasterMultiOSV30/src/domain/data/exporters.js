@@ -1,6 +1,7 @@
-// Writing the data table out: CSV, TSV, JSON (records), Markdown, HTML and Excel (.xlsx). Pure, no DOM.
+// Writing the data table out: CSV, TSV, JSON (records), Markdown, HTML and xlsx (.xlsx). Pure, no DOM.
 import { cellText, columnLetter } from './table.js';
 import { writeZip } from './zip.js';
+import { commentsPart, drawingPart, fitToPageXml, IMAGE_CONTENT_TYPES, outlineLevels, pageSetupXml, printNames, sheetPrXml, sparklineExt } from './xlsx-more.js';
 
 /** Data export formats: id → [extension, label, mime]. */
 export const DATA_FORMATS = {
@@ -9,12 +10,12 @@ export const DATA_FORMATS = {
   json: ['json', 'JSON', 'application/json'],
   markdown: ['md', 'Markdown', 'text/markdown'],
   html: ['html', 'HTML', 'text/html'],
-  xlsx: ['xlsx', 'Excel', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
+  xlsx: ['xlsx', 'Workbook', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
 };
 
 const quote = (text, delimiter) => (/["\r\n]/.test(text) || text.includes(delimiter) || /^\s|\s$/.test(text) ? `"${text.replace(/"/g, '""')}"` : text);
 
-/** CSV (with a BOM so Excel reads Korean as UTF-8), or any delimiter. */
+/** CSV (with a BOM so spreadsheet programs read Korean as UTF-8), or any delimiter. */
 export function toDelimited(table, delimiter = ',', { bom = delimiter === ',' } = {}) {
   const lines = [table.columns.map((c) => quote(c.name, delimiter)), ...table.rows.map((r) => r.map((v) => quote(cellText(v), delimiter)))];
   return `${bom ? '﻿' : ''}${lines.map((l) => l.join(delimiter)).join('\r\n')}\r\n`;
@@ -50,7 +51,7 @@ export function toHtmlTable(table, { title = '', page = false } = {}) {
 
 const xmlEsc = (text) => String(text).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '');
 
-/** Excel number format codes for the data window's formats (formula.js formatValue). */
+/** Spreadsheet number format codes for the data window's formats (formula.js formatValue). */
 function numberFormatCode(fmt) {
   if (!fmt?.type || fmt.type === 'general') return null;
   if (fmt.type === 'custom') return fmt.code && !/^general$/i.test(fmt.code) ? fmt.code : null;
@@ -80,16 +81,22 @@ export function legacyPasswordHash(password) {
 const XLSX_ERRORS = /^#(NULL!|DIV\/0!|VALUE!|REF!|NAME\?|NUM!|N\/A)$/;
 
 /**
- * An Excel workbook with one sheet (header row in bold, numbers as numbers). With `sheet` (the data window's
+ * A workbook with one sheet (header row in bold, numbers as numbers). With `sheet` (the data window's
  * extras: formulas, formats, widths) the formulas are written with their results, and bold / italic / underline /
  * colours / alignment / number formats and column widths go with the cells.
  */
-export async function toXlsx(table, { sheetName = 'Data', sheet = null } = {}) {
-  return toXlsxBook([{ name: sheetName, table, sheet }]);
+export async function toXlsx(table, { sheetName = 'Data', sheet = null, color = null, book = null } = {}) {
+  return toXlsxBook([{ name: sheetName, table, sheet, color }], { book });
 }
 
-/** Excel (.xlsx) of several sheets ([{ name, table, sheet }]): one worksheet each, strings and styles shared. */
-export async function toXlsxBook(list) {
+/** The workbook's own parts (macros, queries, data model, change history, protection) as a custom XML part. */
+export const BOOK_PART = 'customXml/mychartmaster.xml';
+export const BOOK_NS = 'urn:mychartmaster:workbook';
+const bookXml = (book) => `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<workbookParts xmlns="${BOOK_NS}">${xmlEsc(JSON.stringify(book))}</workbookParts>`;
+
+/** Workbooks (.xlsx) of several sheets ([{ name, table, sheet }]): one worksheet each, strings and styles shared. */
+export async function toXlsxBook(list, { book = null } = {}) {
+  const withBook = Boolean(book && typeof book === 'object' && Object.keys(book).length);
   const strings = [];
   const index = new Map();
   const shared = (text) => { if (!index.has(text)) { index.set(text, strings.length); strings.push(text); } return index.get(text); };
@@ -135,8 +142,18 @@ export async function toXlsxBook(list) {
     styleCache.set(key, id);
     return id;
   };
+  // Sheet names: allowed characters, at most 31, each different.
+  const used = new Set();
+  const names = list.map((entry, i) => {
+    const base = String(entry.name ?? '').replace(/[\/?*[\]:]/g, ' ').trim().slice(0, 31) || `Sheet${i + 1}`;
+    let name = base;
+    for (let n = 2; used.has(name.toLowerCase()); n++) name = `${base.slice(0, 28)} ${n}`;
+    used.add(name.toLowerCase());
+    return name;
+  });
   let anyFormula = false;
-  const sheetXml = (table, sheet) => {
+  let mediaCount = 1;
+  const sheetXml = (table, sheet, i) => {
   const formulas = sheet?.formulas ?? {};
   if (Object.keys(formulas).length) anyFormula = true;
   const formats = sheet?.formats ?? {};
@@ -157,7 +174,10 @@ export async function toXlsxBook(list) {
     return `<c r="${ref}" t="s"${s}><v>${shared(String(value))}</v></c>`;
   };
   // Rows: hidden rows and row heights (pixels → points).
-  const rowAttrs = (r) => `${sheet?.hiddenRows?.[r] ? ' hidden="1"' : ''}${sheet?.heights?.[r] ? ` ht="${Math.round(sheet.heights[r] * 0.75 * 100) / 100}" customHeight="1"` : ''}`;
+  // Outline levels (Data › Group): rows and columns.
+  const rowLevels = outlineLevels(sheet?.outline?.rows);
+  const colLevels = outlineLevels(sheet?.outline?.cols);
+  const rowAttrs = (r) => `${rowLevels.get(r) ? ` outlineLevel="${rowLevels.get(r)}"` : ''}${sheet?.hiddenRows?.[r] ? ' hidden="1"' : ''}${sheet?.heights?.[r] ? ` ht="${Math.round(sheet.heights[r] * 0.75 * 100) / 100}" customHeight="1"` : ''}`;
   const rows = [
     `<row r="1"${rowAttrs(0)}>${table.columns.map((c, i) => cell(0, i, c.name)).join('')}</row>`,
     ...table.rows.map((r, ri) => `<row r="${ri + 2}"${rowAttrs(ri + 1)}>${r.map((v, ci) => cell(ri + 1, ci, v)).join('')}</row>`),
@@ -210,20 +230,19 @@ export async function toXlsxBook(list) {
   }).filter(Boolean);
   const linkXml = links.length ? `<hyperlinks>${links.join('')}</hyperlinks>` : '';
   const hiddenCols = sheet?.hiddenCols ?? {};
+  const maxRow = Math.max(0, ...rowLevels.values());
+  const maxCol = Math.max(0, ...colLevels.values());
+  const formatPr = maxRow || maxCol ? `<sheetFormatPr defaultRowHeight="15"${maxRow ? ` outlineLevelRow="${maxRow}"` : ''}${maxCol ? ` outlineLevelCol="${maxCol}"` : ''}/>` : '';
+  // Pictures, shapes and text boxes: a drawing part of their own, the pictures in xl/media.
+  const drawing = drawingPart(sheet?.objects, mediaCount);
+  if (drawing) mediaCount += drawing.media.length;
+  // Notes and comment threads: a comments part and the legacy drawing that shows them.
+  const comments = commentsPart(sheet, i + 1);
   const xmlSheet = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetViews><sheetView workbookViewId="0">${pane}</sheetView></sheetViews>${widths.length ? `<cols>${widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"${hiddenCols[i] ? ' hidden="1"' : ''}/>`).join('')}</cols>` : ''}<sheetData>${rows.join('')}</sheetData>${protect}${mergeXml}${validXml}${linkXml}</worksheet>`;
-  return { xml: xmlSheet, rels };
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">${sheetPrXml(list[i].color, fitToPageXml(sheet))}<sheetViews><sheetView workbookViewId="0">${pane}</sheetView></sheetViews>${formatPr}${widths.length ? `<cols>${widths.map((w, k) => `<col min="${k + 1}" max="${k + 1}" width="${w}" customWidth="1"${hiddenCols[k] ? ' hidden="1"' : ''}${colLevels.get(k) ? ` outlineLevel="${colLevels.get(k)}"` : ''}/>`).join('')}</cols>` : ''}<sheetData>${rows.join('')}</sheetData>${protect}${mergeXml}${validXml}${linkXml}${pageSetupXml(sheet)}${drawing ? `<drawing r:id="rId${rels.length + 1}"/>` : ''}${comments ? `<legacyDrawing r:id="rId${rels.length + (drawing ? 3 : 2)}"/>` : ''}${sparklineExt(sheet?.sparks, names[i])}</worksheet>`;
+  return { xml: xmlSheet, rels, drawing, comments };
   };
-  const sheets = list.map((entry) => sheetXml(entry.table, entry.sheet));
-  // Sheet names: allowed characters, at most 31, each different.
-  const used = new Set();
-  const names = list.map((entry, i) => {
-    const base = String(entry.name ?? '').replace(/[\/?*[\]:]/g, ' ').trim().slice(0, 31) || `Sheet${i + 1}`;
-    let name = base;
-    for (let n = 2; used.has(name.toLowerCase()); n++) name = `${base.slice(0, 28)} ${n}`;
-    used.add(name.toLowerCase());
-    return name;
-  });
+  const sheets = list.map((entry, i) => sheetXml(entry.table, entry.sheet, i));
   // Defined names of every sheet, kept to their sheet (a range on the sheet, or a value).
   const quoteSheet = (name) => `'${name.replace(/'/g, "''")}'`;
   const defined = list.flatMap((entry, i) => Object.entries(entry.sheet?.names ?? {}).filter(([k]) => k && !/[\s!"#$%&'()*+,\-/:;<=>?@[\]^`{|}~]/.test(k) && !/^\d/.test(k)).map(([k, v]) => {
@@ -236,17 +255,26 @@ export async function toXlsxBook(list) {
 <sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="${strings.length}" uniqueCount="${strings.length}">${strings.map((x) => `<si><t xml:space="preserve">${xmlEsc(x)}</t></si>`).join('')}</sst>`;
   const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${numFmts.length ? `<numFmts count="${numFmts.length}">${numFmts.map((code, k) => `<numFmt numFmtId="${164 + k}" formatCode="${xmlEsc(code)}"/>`).join('')}</numFmts>` : ''}<fonts count="${fonts.length}">${fonts.join('')}</fonts><fills count="${fills.length}">${fills.join('')}</fills><borders count="${borders.length}">${borders.join('')}</borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="${xfs.length}">${xfs.join('')}</cellXfs></styleSheet>`;
-  const calc = anyFormula ? '<calcPr calcId="191029" fullCalcOnLoad="1"/>' : '';
+  // Formulas › Calculation options: manual when a sheet asks for it (one setting for the whole file).
+  const manual = list.some((entry) => entry.sheet?.calc?.manual);
+  const calc = manual ? '<calcPr calcId="191029" calcMode="manual"/>' : anyFormula ? '<calcPr calcId="191029" fullCalcOnLoad="1"/>' : '';
+  // Page layout: print area and print titles are names of their sheet.
+  defined.push(...list.flatMap((entry, i) => printNames(entry.sheet, names[i], i)));
+  const drawings = sheets.map((x, i) => (x.drawing ? i : -1)).filter((i) => i >= 0);
+  const imageExts = [...new Set(sheets.flatMap((x) => (x.drawing?.media ?? []).map((m) => m.ext)))];
   return writeZip([
-    { name: '[Content_Types].xml', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>${sheets.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}<Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>` },
+    { name: '[Content_Types].xml', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>${imageExts.map((e) => `<Default Extension="${e}" ContentType="${IMAGE_CONTENT_TYPES[e]}"/>`).join('')}<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>${sheets.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}${drawings.map((i) => `<Override PartName="/xl/drawings/drawing${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>`).join('')}${sheets.some((x) => x.comments) ? '<Default Extension="vml" ContentType="application/vnd.openxmlformats-officedocument.vmlDrawing"/>' : ''}${sheets.map((x, i) => (x.comments ? `<Override PartName="/xl/comments${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.comments+xml"/>` : '')).join('')}<Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>` },
     { name: '_rels/.rels', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>' },
-    // Formulas are calculated again when Excel opens the file.
-    { name: 'xl/workbook.xml', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${names.map((name, i) => `<sheet name="${xmlEsc(name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets>${defined.length ? `<definedNames>${defined.join('')}</definedNames>` : ''}${calc}</workbook>` },
-    { name: 'xl/_rels/workbook.xml.rels', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheets.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}<Relationship Id="rId${sheets.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings" Target="sharedStrings.xml"/><Relationship Id="rId${sheets.length + 2}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>` },
+    // Formulas are calculated again when spreadsheet programs open the file.
+    { name: 'xl/workbook.xml', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">${list[0]?.hidden ? `<bookViews><workbookView activeTab="${Math.max(0, list.findIndex((e) => !e.hidden))}"/></bookViews>` : ''}<sheets>${names.map((name, i) => `<sheet name="${xmlEsc(name)}" sheetId="${i + 1}"${list[i].hidden ? ' state="hidden"' : ''} r:id="rId${i + 1}"/>`).join('')}</sheets>${defined.length ? `<definedNames>${defined.join('')}</definedNames>` : ''}${calc}</workbook>` },
+    { name: 'xl/_rels/workbook.xml.rels', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheets.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}<Relationship Id="rId${sheets.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings" Target="sharedStrings.xml"/><Relationship Id="rId${sheets.length + 2}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>${withBook ? `<Relationship Id="rId${sheets.length + 3}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/customXml" Target="../${BOOK_PART}"/>` : ''}</Relationships>` },
     { name: 'xl/styles.xml', data: styles },
     ...sheets.map((data, i) => ({ name: `xl/worksheets/sheet${i + 1}.xml`, data: data.xml })),
-    ...sheets.flatMap((data, i) => (data.rels.length ? [{ name: `xl/worksheets/_rels/sheet${i + 1}.xml.rels`, data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${data.rels.map((url, k) => `<Relationship Id="rId${k + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="${xmlEsc(url)}" TargetMode="External"/>`).join('')}</Relationships>` }] : [])),
+    ...sheets.flatMap((data, i) => (data.rels.length || data.drawing || data.comments ? [{ name: `xl/worksheets/_rels/sheet${i + 1}.xml.rels`, data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${data.rels.map((url, k) => `<Relationship Id="rId${k + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="${xmlEsc(url)}" TargetMode="External"/>`).join('')}${data.drawing ? `<Relationship Id="rId${data.rels.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing${i + 1}.xml"/>` : ''}${data.comments ? `<Relationship Id="rId${data.rels.length + (data.drawing ? 2 : 1)}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments" Target="../comments${i + 1}.xml"/><Relationship Id="rId${data.rels.length + (data.drawing ? 3 : 2)}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/vmlDrawing" Target="../drawings/vmlDrawing${i + 1}.vml"/>` : ''}</Relationships>` }] : [])),
+    ...sheets.flatMap((data, i) => (data.drawing ? [{ name: `xl/drawings/drawing${i + 1}.xml`, data: data.drawing.xml }, ...(data.drawing.relsXml ? [{ name: `xl/drawings/_rels/drawing${i + 1}.xml.rels`, data: data.drawing.relsXml }] : []), ...data.drawing.media.map((m) => ({ name: m.name, data: m.data }))] : [])),
+    ...sheets.flatMap((data, i) => (data.comments ? [{ name: `xl/comments${i + 1}.xml`, data: data.comments.xml }, { name: `xl/drawings/vmlDrawing${i + 1}.vml`, data: data.comments.vml }] : [])),
     { name: 'xl/sharedStrings.xml', data: sst },
+    ...(withBook ? [{ name: BOOK_PART, data: bookXml(book) }] : []),
   ]);
 }
 

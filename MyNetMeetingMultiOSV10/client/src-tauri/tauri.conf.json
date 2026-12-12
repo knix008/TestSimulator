@@ -1,0 +1,53 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "MyNetMeeting",
+  "mainBinaryName": "MyNetMeeting",
+  "version": "1.0.0",
+  "identifier": "com.shkwon.mynetmeeting",
+  "build": {
+    "beforeBuildCommand": "cargo xtask web",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [],
+    "withGlobalTauri": true,
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "publisher": "SHKWON",
+    "copyright": "Copyright (c) SHKWON (knix008@naver.com)",
+    "category": "Business",
+    "shortDescription": "Video meetings",
+    "longDescription": "Video meetings with a meeting server of your own: camera, microphone and screen sharing (WebRTC), gallery, speaker and sidebar layouts, waiting room, passcodes, host and co-host controls, chat with files, reactions, raised hands, polls and quizzes, questions and answers, breakout rooms, whiteboard, drawing on a shared screen, shared notes, live captions and transcript, recording, remote control, scheduled meetings with calendar files, LAN discovery and joining from a browser.",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": ["Korean", "English"],
+        "displayLanguageSelector": true,
+        "installerIcon": "icons/icon.ico",
+        "headerImage": "windows/installerHeader.bmp",
+        "sidebarImage": "windows/installerSidebar.bmp",
+        "startMenuFolder": "MyNetMeeting",
+        "installerHooks": "windows/hooks.nsh"
+      }
+    },
+    "macOS": {
+      "minimumSystemVersion": "11.0"
+    },
+    "linux": {
+      "deb": { "depends": ["libwebkit2gtk-4.1-0", "libgtk-3-0"] },
+      "rpm": { "depends": ["webkit2gtk4.1", "gtk3"] }
+    }
+  }
+}

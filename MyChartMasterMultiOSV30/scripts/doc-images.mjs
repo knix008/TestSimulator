@@ -47,7 +47,7 @@ const SHOTS = [
   ['12-sankey', `A.actions.openSample('energy-sankey'); await sleep(900);`, 'page'],
   ['13-candles', `A.actions.openSample('stock-candles'); await sleep(900);`, 'page'],
   ['14-grid-edit', `A.actions.updateSettings({ gridStyle: 'simple' }); A.actions.openSample('regional-bars'); await sleep(600); A.view().grid.setActive(1, 1); A.view().grid.edit('777'); await sleep(400);`, 'page'],
-  // The data panel as the Excel-like sheet, with a table style, data bars and a colour scale.
+  // The data panel as the spreadsheet sheet, with a table style, data bars and a colour scale.
   ['17-sheet-panel', `A.actions.updateSettings({ dataMain: true }); A.actions.openSample('monthly-sales'); const until = async (fn) => { for (let i = 0; i < 100; i++) { const v = fn(); if (v) return v; await sleep(100); } return null; };
     const X = await until(() => document.querySelector('.ch-sheet-frame')?.contentWindow?.__mychartmasterSheet?.S.docId && document.querySelector('.ch-sheet-frame').contentWindow.__mychartmasterSheet);
     if (X) { X.selectBox({ r0: 0, r1: 12, c0: 0, c1: 3 }); await X.run('tableBlue'); X.selectBox({ r0: 1, r1: 12, c0: 1, c1: 1 }); await X.run('condBar'); X.selectBox({ r0: 1, r1: 12, c0: 2, c1: 2 }); await X.run('condScale'); X.select(3, 3); await sleep(300); for (const t of X.el().sx.querySelectorAll('.sx-toast > *')) t.remove(); }`, 'page'],

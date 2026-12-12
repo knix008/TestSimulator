@@ -1,7 +1,7 @@
 // The table as a spreadsheet (the data window, src/sheet.js): rows of cells where row 0 holds the column names
-// (Excel's row 1) and row r + 1 the table's row r. Beside the values a chart keeps its sheet extras in
+// (the spreadsheet's row 1) and row r + 1 the table's row r. Beside the values a chart keeps its sheet extras in
 // `doc.sheet` = { formulas: { "r,c": "=…" }, formats: { "r,c": { b, i, u, s, align, fmt, dec, color, fill } },
-// widths: { c: px } } — saved in .mychart and in .xlsx. More of Excel lives beside them (all optional):
+// widths: { c: px } } — saved in .mychart and in .xlsx. More spreadsheet tools lives beside them (all optional):
 // merges [{ r0, c0, r1, c1 }], heights { r: px }, hiddenRows { r: true }, hiddenCols { c: true }, notes { "r,c": text },
 // links { "r,c": url }, valid [{ box, type, op, a, b, list, strict, msg, prompt }] (data validation),
 // names { NAME: "A1:B9" | "0.1" } (defined names), freeze { rows, cols } and protect { on, password }.
@@ -14,8 +14,17 @@ import { adjustFormula, isFormula, isValidName, recalc as recalcFormulas, shiftF
  * Calculates the sheet's formulas over its cells. Arrays that spill are remembered on the sheet (`spills`) so the
  * next calculation can clear what they wrote; `s` is changed in place (callers pass their own copy).
  */
-export function recalcSheet(cells, s) {
+export function recalcSheet(cells, s, { force = false } = {}) {
   const out = recalcFormulas(cells, s?.formulas ?? {}, s?.names, { spills: s?.spills });
+  // Manual calculation (Formulas › Calculation options): formula cells keep what they showed until F9 (force);
+  // a formula typed just now (its cell still empty) is worked out at once.
+  if (s?.calc?.manual && !force) {
+    for (const key of Object.keys(s.formulas ?? {})) {
+      const [r, c] = splitKey(key);
+      const old = cells[r]?.[c];
+      if (old != null && old !== '' && out[r]) out[r][c] = old;
+    }
+  }
   if (s && out.spills !== undefined) { if (Object.keys(out.spills).length) s.spills = out.spills; else delete s.spills; }
   return out;
 }
@@ -54,7 +63,51 @@ export function normalizeSheet(raw) {
   // Arrays that spilled last time: { "r,c": { h, w, v } }.
   const spills = Object.fromEntries(Object.entries(raw.spills ?? {}).filter(([k, v]) => valid(k) && v && Number.isInteger(v.h) && Number.isInteger(v.w) && v.h > 0 && v.w > 0 && Array.isArray(v.v)).map(([k, v]) => [k, { h: v.h, w: v.w, v: v.v.map((row) => (Array.isArray(row) ? [...row] : [])) }]));
   if (Object.keys(spills).length) out.spills = spills;
+  // Outline groups (Data › Group): { rows: [[a, b]], cols: [[a, b]] }.
+  const outline = {};
+  for (const key of ['rows', 'cols']) {
+    const list = (Array.isArray(raw.outline?.[key]) ? raw.outline[key] : []).filter((g) => Array.isArray(g) && Number.isInteger(g[0]) && Number.isInteger(g[1]) && g[0] >= 0 && g[1] >= g[0]).map((g) => [g[0], g[1]]);
+    if (list.length) outline[key] = list;
+  }
+  if (Object.keys(outline).length) out.outline = outline;
+  if (raw.calc?.manual) out.calc = { manual: true };
+  // What-If scenarios, sparklines, pictures and shapes, the print area and the rows printed on every page.
+  const scenarios = (Array.isArray(raw.scenarios) ? raw.scenarios : []).filter((x) => x && typeof x.name === 'string' && x.name.trim() && box(x.box) && Array.isArray(x.values)).map((x) => ({ name: x.name.trim(), box: { r0: x.box.r0, c0: x.box.c0, r1: x.box.r1, c1: x.box.c1 }, values: x.values.map((row) => (Array.isArray(row) ? [...row] : [])), ...(x.comment ? { comment: String(x.comment) } : {}) }));
+  if (scenarios.length) out.scenarios = scenarios;
+  const sparks = Object.fromEntries(Object.entries(raw.sparks ?? {}).filter(([k, v]) => valid(k) && v && typeof v.src === 'string' && ['line', 'column', 'winloss'].includes(v.type)).map(([k, v]) => [k, { src: v.src, type: v.type, ...(v.color ? { color: String(v.color) } : {}) }]));
+  if (Object.keys(sparks).length) out.sparks = sparks;
+  const OBJECT_KINDS = ['image', 'rect', 'roundRect', 'ellipse', 'arrow', 'line', 'text', 'equation', 'chart', 'button', 'checkbox', 'option', 'combo', 'list', 'spin', 'scroll', 'group', 'label'];
+  // Form controls and charts keep their settings (linked cell, input range, limits, macro, chart type and source).
+  const CONTROL_KEYS = ['link', 'range', 'min', 'max', 'step', 'page', 'value', 'macro', 'chart', 'src2', 'checked', 'title'];
+  const objects = (Array.isArray(raw.objects) ? raw.objects : []).filter((o) => o && OBJECT_KINDS.includes(o.kind) && [o.r, o.c].every((n) => Number.isInteger(n) && n >= 0) && Number(o.w) > 0 && Number(o.h) > 0)
+    .map((o) => ({ id: String(o.id ?? Math.random().toString(36).slice(2)), kind: o.kind, r: o.r, c: o.c, dx: Number(o.dx) || 0, dy: Number(o.dy) || 0, w: Number(o.w), h: Number(o.h), ...(o.src ? { src: String(o.src) } : {}), ...(o.text ? { text: String(o.text) } : {}), ...(o.fill ? { fill: String(o.fill) } : {}), ...(o.stroke ? { stroke: String(o.stroke) } : {}), ...(o.alt ? { alt: String(o.alt) } : {}),
+      ...Object.fromEntries(CONTROL_KEYS.filter((k) => o[k] != null && o[k] !== '').map((k) => [k, typeof o[k] === 'object' ? JSON.parse(JSON.stringify(o[k])) : o[k]])) }));
+  if (objects.length) out.objects = objects;
+  if (box(raw.printArea)) out.printArea = { r0: raw.printArea.r0, c0: raw.printArea.c0, r1: raw.printArea.r1, c1: raw.printArea.c1 };
+  // Print titles: rows repeated at the top of each page, columns at the left ({ rows: [a, b] | null, cols: … }).
+  if (raw.printTitles && typeof raw.printTitles === 'object') {
+    const span = (x) => (Array.isArray(x) && Number.isInteger(x[0]) && Number.isInteger(x[1]) && x[0] >= 0 && x[1] >= x[0] ? [x[0], x[1]] : null);
+    const rows = span(raw.printTitles.rows);
+    const cols = span(raw.printTitles.cols);
+    if (rows || cols) out.printTitles = { rows, cols };
+  }
   if (raw.protect?.on) out.protect = { on: true, ...(raw.protect.password ? { password: String(raw.protect.password) } : {}) };
+  // Page setup, manual page breaks, custom views, comment threads, slicers, linked data types and a split window.
+  if (raw.pageSetup && typeof raw.pageSetup === 'object') out.pageSetup = JSON.parse(JSON.stringify(raw.pageSetup));
+  if (raw.pageBreaks && typeof raw.pageBreaks === 'object') {
+    const list = (x) => [...new Set((Array.isArray(x) ? x : []).filter((n) => Number.isInteger(n) && n > 0))].sort((a, b) => a - b);
+    const pb = { rows: list(raw.pageBreaks.rows), cols: list(raw.pageBreaks.cols) };
+    if (pb.rows.length || pb.cols.length) out.pageBreaks = pb;
+  }
+  const views = (Array.isArray(raw.views) ? raw.views : []).filter((v) => v && typeof v.name === 'string' && v.name.trim()).map((v) => JSON.parse(JSON.stringify(v)));
+  if (views.length) out.views = views;
+  const threads = Object.fromEntries(Object.entries(raw.threads ?? {}).filter(([k, v]) => valid(k) && Array.isArray(v) && v.length).map(([k, v]) => [k, v.filter((m) => m && typeof m.text === 'string').map((m) => ({ ...m }))]).filter(([, v]) => v.length));
+  if (Object.keys(threads).length) out.threads = threads;
+  const slicers = (Array.isArray(raw.slicers) ? raw.slicers : []).filter((x) => x && box(x.box) && Number.isInteger(x.col) && ['slicer', 'timeline'].includes(x.kind)).map((x) => JSON.parse(JSON.stringify(x)));
+  if (slicers.length) out.slicers = slicers;
+  const types = Object.fromEntries(Object.entries(raw.types ?? {}).filter(([k, v]) => valid(k) && v && typeof v.kind === 'string').map(([k, v]) => [k, JSON.parse(JSON.stringify(v))]));
+  if (Object.keys(types).length) out.types = types;
+  if (raw.split && (Number(raw.split.rows) > 0 || Number(raw.split.cols) > 0)) out.split = { rows: Math.max(0, Math.trunc(Number(raw.split.rows) || 0)), cols: Math.max(0, Math.trunc(Number(raw.split.cols) || 0)), top: Math.max(0, Math.trunc(Number(raw.split.top) || 0)), left: Math.max(0, Math.trunc(Number(raw.split.left) || 0)) };
   return hasSheet(out) ? out : null;
 }
 
@@ -62,7 +115,7 @@ export function normalizeSheet(raw) {
 export const VALID_TYPES = ['list', 'whole', 'decimal', 'date', 'textLength', 'custom'];
 export const VALID_OPS = ['between', 'notBetween', 'eq', 'ne', 'gt', 'lt', 'ge', 'le'];
 /** The parts of a sheet beyond formulas, formats and widths. */
-export const EXTRA_KEYS = ['merges', 'heights', 'hiddenRows', 'hiddenCols', 'notes', 'links', 'valid', 'names', 'freeze', 'protect', 'spills'];
+export const EXTRA_KEYS = ['merges', 'heights', 'hiddenRows', 'hiddenCols', 'notes', 'links', 'valid', 'names', 'freeze', 'protect', 'spills', 'outline', 'calc', 'scenarios', 'sparks', 'objects', 'printArea', 'printTitles', 'pageSetup', 'pageBreaks', 'views', 'threads', 'slicers', 'types', 'split'];
 
 export const hasSheet = (sheet) => Boolean(sheet) && (Object.keys(sheet.formulas ?? {}).length > 0 || Object.keys(sheet.formats ?? {}).length > 0 || Object.keys(sheet.widths ?? {}).length > 0
   || EXTRA_KEYS.some((k) => sheet[k] != null && (Array.isArray(sheet[k]) ? sheet[k].length > 0 : Object.keys(sheet[k]).length > 0)));
@@ -163,7 +216,7 @@ export function shiftSheet(sheet, { axis, at, count }) {
     s.widths[c >= at ? c + count : c] = w;
   }
   // Keyed maps of cells, one-axis maps of rows / columns, boxes.
-  for (const key of ['notes', 'links']) {
+  for (const key of ['notes', 'links', 'sparks', 'threads', 'types']) {
     if (!sheet[key]) continue;
     s[key] = {};
     for (const [k, v] of Object.entries(sheet[key])) { const nk = move(k); if (nk) s[key][nk] = v; }
@@ -186,7 +239,35 @@ export function shiftSheet(sheet, { axis, at, count }) {
   if (sheet.valid) s.valid = sheet.valid.map((v) => ({ ...v, box: moveBox(v.box) })).filter((v) => v.box);
   if (sheet.names) s.names = Object.fromEntries(Object.entries(sheet.names).map(([k, v]) => [k, /^[$A-Za-z]/.test(v) && !/^[A-Za-z_]+$/.test(v) ? adjustFormula(`=${v}`, { axis, at, count }).slice(1) : v]));
   if (sheet.freeze) s.freeze = { ...sheet.freeze };
+  if (sheet.outline) { const o = shiftOutline(sheet.outline, { axis, at, count }); if (o) s.outline = o; }
+  if (sheet.calc) s.calc = { ...sheet.calc };
+  if (sheet.scenarios) { const list = sheet.scenarios.map((x) => ({ ...x, box: moveBox(x.box) })).filter((x) => x.box); if (list.length) s.scenarios = list; }
+  if (sheet.printArea) { const b = moveBox(sheet.printArea); if (b) s.printArea = b; }
+  if (sheet.printTitles) {
+    const key = axis === 'row' ? 'rows' : 'cols';
+    const span = sheet.printTitles[key];
+    const b = span ? moveBox(axis === 'row' ? { r0: span[0], r1: span[1], c0: 0, c1: 0 } : { r0: 0, r1: 0, c0: span[0], c1: span[1] }) : null;
+    const moved = b ? (axis === 'row' ? [b.r0, b.r1] : [b.c0, b.c1]) : null;
+    const next = { ...sheet.printTitles, [key]: moved };
+    if (next.rows || next.cols) s.printTitles = next;
+  }
+  if (sheet.objects) {
+    // A picture or shape stays on its cell; when that row / column goes it moves to the first one after.
+    const fix = (v) => (count > 0 ? (v >= at ? v + count : v) : v < at ? v : v >= at - count ? v + count : at);
+    s.objects = sheet.objects.map((o) => ({ ...o, ...(axis === 'row' ? { r: fix(o.r) } : { c: fix(o.c) }) }));
+  }
   if (sheet.protect) s.protect = { ...sheet.protect };
+  if (sheet.pageSetup) s.pageSetup = JSON.parse(JSON.stringify(sheet.pageSetup));
+  if (sheet.views) s.views = sheet.views.map((v) => JSON.parse(JSON.stringify(v)));
+  if (sheet.split) s.split = { ...sheet.split };
+  if (sheet.pageBreaks) {
+    // A break sits before a row (column): it moves with that row; breaks inside a deleted block go.
+    const key = axis === 'row' ? 'rows' : 'cols';
+    const moved = (sheet.pageBreaks[key] ?? []).map((n) => (count < 0 && n >= at && n < at - count ? null : n >= at ? n + count : n)).filter((n) => n != null && n > 0);
+    const pb = { ...sheet.pageBreaks, [key]: [...new Set(moved)].sort((a, b) => a - b) };
+    if (pb.rows?.length || pb.cols?.length) s.pageBreaks = pb;
+  }
+  if (sheet.slicers) { const list = sheet.slicers.map((x) => { const b = moveBox(x.box); if (!b) return null; const col = axis === 'col' ? (x.col >= at ? x.col + count : x.col) : x.col; return col < b.c0 || col > b.c1 ? null : { ...x, box: b, col }; }).filter(Boolean); if (list.length) s.slicers = list; }
   // Spilled arrays: the anchor moves; rows / columns put in or taken out of the area are blank / gone in the record.
   if (sheet.spills) {
     s.spills = {};
@@ -211,6 +292,30 @@ export function shiftSheet(sheet, { axis, at, count }) {
     }
   }
   return s;
+}
+
+/** Outline ranges after rows / columns were inserted (count > 0) or deleted at `at`. */
+export function shiftOutline(outline, { axis, at, count }) {
+  if (!outline) return null;
+  const out = {};
+  for (const [key, list] of Object.entries(outline)) {
+    if (key !== (axis === 'row' ? 'rows' : 'cols')) { out[key] = list.map((g) => [...g]); continue; }
+    const moved = [];
+    for (const [a, b] of list) {
+      let x = a; let y = b;
+      if (count > 0) { if (a >= at) x += count; if (b >= at) y += count; }
+      else {
+        const n = -count; const end = at + n - 1;
+        if (a >= at && b <= end) continue;
+        x = a < at ? a : a > end ? a - n : at;
+        y = b > end ? b - n : b >= at ? at - 1 : b;
+        if (y < x) continue;
+      }
+      moved.push([x, y]);
+    }
+    if (moved.length) out[key] = moved;
+  }
+  return Object.keys(out).length ? out : null;
 }
 
 /** A box after rows / columns were inserted (count > 0) or deleted: grown, shrunk, moved, or null when it is gone. */
@@ -275,11 +380,11 @@ export function copyBlock(cells, sheet, box) {
   return { rows: box.r1 - box.r0 + 1, cols: box.c1 - box.c0 + 1, values, formulas, formats, origin: { r: box.r0, c: box.c0 } };
 }
 
-/** The block as tab-separated text (what Excel and other spreadsheets paste). */
+/** The block as tab-separated text (what other spreadsheet programs paste). */
 export const blockText = (block) => block.values.map((row) => row.map((v) => cellText(v).replace(/\t/g, ' ').replace(/\r?\n/g, ' ')).join('\t')).join('\r\n');
 
 /**
- * Pastes a block at (r, c). `mode`: 'all' (values, formulas moved like Excel, formats), 'values', 'formats', or
+ * Pastes a block at (r, c). `mode`: 'all' (values, formulas moved like spreadsheets, formats), 'values', 'formats', or
  * 'formulas'. When the target box is a multiple of the block's size the block repeats over it. Header-row cells
  * take text only. Returns { cells, sheet, box }.
  */
@@ -495,7 +600,7 @@ export function usedSize(cells, sheet) {
 }
 
 /**
- * Ctrl+arrow: from (r, c) to the edge of the data block in a direction, as in Excel — along filled cells to the
+ * Ctrl+arrow: from (r, c) to the edge of the data block in a direction, as spreadsheets do — along filled cells to the
  * last filled one, or across empty cells to the next filled one (or the sheet's end).
  */
 export function jumpEdge(cells, r, c, dr, dc, limits) {

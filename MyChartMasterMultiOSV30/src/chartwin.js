@@ -386,7 +386,7 @@ async function start() {
     event.preventDefault();
     send({ type: 'paste-text', text });
   });
-  // Files dropped here open as charts in the main window (CSV, Excel, … as on the main window).
+  // Files dropped here open as charts in the main window (CSV, xlsx, … as on the main window).
   acceptDroppedFiles(desktop ? getCurrentWebviewWindow() : null, { paths: (paths) => send({ type: 'drop-paths', paths }), files: (files) => send({ type: 'drop-files', files }) });
   if (desktop) {
     await getCurrentWebviewWindow().listen('chart-to-window', (message) => receive(message.payload));

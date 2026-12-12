@@ -4,15 +4,15 @@ import { CHART_THEMES } from '../domain/chart/palettes.js';
 export default {
   // ── about, start, welcome
   'about.tagline': 'Make charts of every kind',
-  'about.description': 'Makes 108 kinds of chart — bar, line, area, pie, donut, scatter, bubble, radar, histogram, box plot, heat map, treemap, sunburst, funnel, waterfall, gauge, candlestick, Sankey and more. Imports CSV, TSV, Excel (xlsx), OpenDocument (ods), JSON, XML, HTML and Markdown tables, edits them in a grid, styles titles, axes, legends, labels and palettes, and exports PNG, JPEG, WebP, GIF, AVIF and SVG pictures, PDF, HTML, Word and Markdown documents and CSV or Excel data, and prints. Runs on Windows, macOS, Linux and the web.',
+  'about.description': 'Makes 108 kinds of chart — bar, line, area, pie, donut, scatter, bubble, radar, histogram, box plot, heat map, treemap, sunburst, funnel, waterfall, gauge, candlestick, Sankey and more. Imports CSV, TSV, Workbook (xlsx), OpenDocument (ods), JSON, XML, HTML and Markdown tables, edits them in a grid, styles titles, axes, legends, labels and palettes, and exports PNG, JPEG, WebP, GIF, AVIF and SVG pictures, PDF, HTML, DOCX and Markdown documents and CSV or xlsx data, and prints. Runs on Windows, macOS, Linux and the web.',
   'start.tagline': 'Put in data, get a chart — 108 chart types, many file formats in, pictures and documents out',
   'start.tutorialBanner': 'New here? The tutorial walks through making, styling and exporting a chart with a sample.',
   'start.newChart': 'New chart',
   'start.blank': 'Empty grid',
   'start.importShort': 'Import',
   'start.tipNew': 'A new chart with an empty grid',
-  'start.tipImport': 'Import a data file (CSV, Excel, JSON …) with a preview',
-  'start.tipPaste': 'A new chart from the table on the clipboard (Excel range, CSV, JSON)',
+  'start.tipImport': 'Import a data file (CSV, xlsx, JSON …) with a preview',
+  'start.tipPaste': 'A new chart from the table on the clipboard (spreadsheet range, CSV, JSON)',
   'start.tipOpen': 'Open a .mychart chart or a data file',
   'start.samples': 'Sample charts',
   'welcome.title': 'Welcome to MyChartMaster',
@@ -23,7 +23,7 @@ export default {
   'welcome.sample': 'Open a sample',
 
   // ── menus
-  'menu.file': 'File', 'menu.edit': 'Edit', 'menu.view': 'View', 'menu.insert': 'Insert', 'menu.format': 'Format', 'menu.formulas': 'Formulas', 'menu.review': 'Review', 'menu.data': 'Data', 'menu.chart': 'Chart', 'menu.help': 'Help', 'menu.home': 'Home',
+  'menu.file': 'File', 'menu.edit': 'Edit', 'menu.view': 'View', 'menu.insert': 'Insert', 'menu.format': 'Format', 'menu.formulas': 'Formulas', 'menu.review': 'Review', 'menu.pageLayout': 'Page Layout', 'menu.developer': 'Developer', 'menu.data': 'Data', 'menu.chart': 'Chart', 'menu.help': 'Help', 'menu.home': 'Home',
   'submenu.sampleList': 'Sample charts', 'submenu.exportAs': 'Export as', 'submenu.exportData': 'Export data', 'submenu.copyAs': 'Copy',
   'submenu.columnType': 'Column type', 'submenu.legend': 'Legend position', 'submenu.palettes': 'Colour palette', 'submenu.chartBackground': 'Chart background',
   'submenu.panels': 'Panels', 'submenu.zoom': 'Zoom', 'submenu.appearance': 'Appearance',
@@ -90,19 +90,19 @@ export default {
   'sort.none': 'Table order', 'sort.desc': 'Largest first', 'sort.asc': 'Smallest first', 'sort.label': 'By name',
   'ramp.blues': 'Blues', 'ramp.greens': 'Greens', 'ramp.reds': 'Reds', 'ramp.purples': 'Purples', 'ramp.oranges': 'Oranges', 'ramp.viridis': 'Viridis', 'ramp.diverging': 'Blue–red (diverging)', 'ramp.heat': 'Heat',
   'palette.title': 'Colour palette', 'palette.hint': 'Choosing a palette clears series colours you set by hand.',
-  'palette.vivid': 'Vivid', 'palette.office': 'Office', 'palette.tableau': 'Tableau 10', 'palette.category10': 'Category 10', 'palette.pastel': 'Pastel', 'palette.earth': 'Earth',
+  'palette.vivid': 'Vivid', 'palette.office': 'Classic', 'palette.tableau': 'Balanced 10', 'palette.category10': 'Category 10', 'palette.pastel': 'Pastel', 'palette.earth': 'Earth',
   'palette.ocean': 'Ocean', 'palette.sunset': 'Sunset', 'palette.forest': 'Forest', 'palette.berry': 'Berry', 'palette.neon': 'Neon', 'palette.mono': 'Mono blue',
-  'layout.grid-bottom': 'Grid below', 'layout.grid-right': 'Grid on the right', 'layout.chart-only': 'Chart only', 'layout.gridSheet': 'Data as an Excel-like sheet', 'layout.gridSimple': 'Data as a simple table',
+  'layout.grid-bottom': 'Grid below', 'layout.grid-right': 'Grid on the right', 'layout.chart-only': 'Chart only', 'layout.gridSheet': 'Data as an spreadsheet sheet', 'layout.gridSimple': 'Data as a simple table',
   'chartwin.dataPanel': 'Data editor', 'chartwin.foldData': 'Fold the data editor', 'chartwin.unfoldData': 'Unfold the data editor',
   'action.detachChart': 'Chart in its own window', 'action.attachChart': 'Dock chart window', 'chartwin.title': 'Chart', 'chartwin.toolbar': 'Chart tools', 'chartwin.noChart': 'No data is open. Make a new chart or open a file or data.', 'chartwin.openFile': 'Open file…', 'chartwin.closeWindow': 'Close chart window', 'chartwin.waiting': 'Connecting to the main window…', 'chartwin.noMain': 'Not connected to the main window.', 'chartwin.detachedNote': 'The chart is in its own window',
   'layout.dataMain': 'Swap chart and data', 'layout.chartBelow': 'Chart below', 'layout.chartRight': 'Chart on the right', 'layout.chartPane': 'Chart', 'action.chartPanel': 'Chart panel',
 
   // ── formats
-  'format.png': 'PNG', 'format.jpg': 'JPEG', 'format.webp': 'WebP', 'format.gif': 'GIF', 'format.avif': 'AVIF', 'format.svg': 'SVG', 'format.pdf': 'PDF', 'format.html': 'HTML', 'format.docx': 'Word', 'format.markdown': 'Markdown',
+  'format.png': 'PNG', 'format.jpg': 'JPEG', 'format.webp': 'WebP', 'format.gif': 'GIF', 'format.avif': 'AVIF', 'format.svg': 'SVG', 'format.pdf': 'PDF', 'format.html': 'HTML', 'format.docx': 'DOCX', 'format.markdown': 'Markdown',
   'format.pngTip': 'A picture with transparency (the safe choice)', 'format.jpgTip': 'A compressed photo picture (no transparency)', 'format.webpTip': 'A small web picture (transparency possible)', 'format.gifTip': 'A 256-colour picture (transparency possible, with hard edges)', 'format.avifTip': 'The smallest modern picture format (transparency possible)',
-  'format.svgTip': 'A vector picture that stays sharp at any size (transparency possible)', 'format.pdfTip': 'A PDF: the chart on one page, the data after it', 'format.htmlTip': 'A web page that shows values on hover', 'format.docxTip': 'A Word document with the picture and the table', 'format.markdownTip': 'A Markdown document with the picture inside',
-  'dataFormat.csv': 'CSV (comma)', 'dataFormat.tsv': 'TSV (tab)', 'dataFormat.json': 'JSON', 'dataFormat.markdown': 'Markdown table', 'dataFormat.html': 'HTML table', 'dataFormat.xlsx': 'Excel (xlsx)',
-  'importFormat.csv': 'CSV', 'importFormat.tsv': 'TSV', 'importFormat.text': 'Text', 'importFormat.json': 'JSON', 'importFormat.xlsx': 'Excel', 'importFormat.ods': 'OpenDocument', 'importFormat.xml': 'XML', 'importFormat.html': 'HTML table', 'importFormat.markdown': 'Markdown table', 'importFormat.mychart': 'MyChartMaster',
+  'format.svgTip': 'A vector picture that stays sharp at any size (transparency possible)', 'format.pdfTip': 'A PDF: the chart on one page, the data after it', 'format.htmlTip': 'A web page that shows values on hover', 'format.docxTip': 'A DOCX document with the picture and the table', 'format.markdownTip': 'A Markdown document with the picture inside',
+  'dataFormat.csv': 'CSV (comma)', 'dataFormat.tsv': 'TSV (tab)', 'dataFormat.json': 'JSON', 'dataFormat.markdown': 'Markdown table', 'dataFormat.html': 'HTML table', 'dataFormat.xlsx': 'Workbook (xlsx)',
+  'importFormat.csv': 'CSV', 'importFormat.tsv': 'TSV', 'importFormat.text': 'Text', 'importFormat.json': 'JSON', 'importFormat.xlsx': 'xlsx', 'importFormat.ods': 'OpenDocument', 'importFormat.xml': 'XML', 'importFormat.html': 'HTML table', 'importFormat.markdown': 'Markdown table', 'importFormat.mychart': 'MyChartMaster',
 
   // ── export, import, print, statistics popups
   'export.title': 'Export chart', 'export.format': 'Format', 'export.size': 'Size', 'export.width': 'Width', 'export.height': 'Height', 'export.scale': 'Scale', 'export.pixels': 'Pixels',
@@ -133,7 +133,7 @@ export default {
   'notice.transposed': 'Rows and columns swapped', 'notice.pasted': 'Pasted: {rows} rows × {cols} columns', 'notice.dataReplaced': 'Data replaced: {name} ({rows} rows)',
   'notice.clipboardEmpty': 'The clipboard is empty', 'notice.palette': 'Palette: {name}',
   'error.import': 'Could not import', 'error.paste': 'Could not paste',
-  'error.import.empty': 'No data (an empty file, or no row with values).', 'error.import.jsonShape': 'No table-shaped data found in the JSON.', 'error.import.notXls': 'This cannot be read as an Excel 97-2003 workbook (.xls).', 'error.import.noSheets': 'There are no sheets.',
+  'error.import.empty': 'No data (an empty file, or no row with values).', 'error.import.jsonShape': 'No table-shaped data found in the JSON.', 'error.import.notXls': 'This cannot be read as an .xls (97-2003) workbook (.xls).', 'error.import.noSheets': 'There are no sheets.',
   'error.import.noTables': 'The file has no table.', 'error.import.xmlShape': 'No repeating records found in the XML.', 'error.import.notChart': 'This is not a MyChartMaster chart file.',
   'error.zip.damaged': 'The archive (xlsx/ods) is damaged.', 'error.zip.method': 'This compression method cannot be read.', 'error.export.canvas': 'Could not make the picture.',
   'progress.read': 'Reading the file',
@@ -147,7 +147,7 @@ export default {
   'context.copyFileName': 'Copy file name', 'context.fileName': 'File name', 'context.copyPath': 'Copy path', 'context.path': 'Path', 'context.openFile': 'Open', 'context.openInFolder': 'Open from this folder…',
   'context.shuffleBackground': 'Change moving background',
   'sampleGroup.other': 'Other',
-  'shortcut.gridMove': 'Move between cells', 'shortcut.gridEdit': 'Edit cell', 'shortcut.gridClear': 'Clear cells', 'shortcut.gridCopy': 'Copy / paste cells (Excel ranges)',
+  'shortcut.gridMove': 'Move between cells', 'shortcut.gridEdit': 'Edit cell', 'shortcut.gridClear': 'Clear cells', 'shortcut.gridCopy': 'Copy / paste cells (spreadsheet ranges)',
 
   // ── moving backgrounds
   'animation.bars': 'Bars', 'animation.lines': 'Lines', 'animation.pies': 'Pies', 'animation.scatter': 'Scatter', 'animation.areas': 'Flowing areas', 'animation.candles': 'Candle ticker',
@@ -218,7 +218,7 @@ export default {
   'tutorial.help.title': 'Help', 'tutorial.help.text': "The user's guide, the tutorial document and the keyboard shortcuts are in the Help menu.",
   'tutorial.finish.title': 'Done', 'tutorial.finish.text': 'That is every feature, with one example. This button (F11) brings the tour back any time. Now make charts of your own data!',
   // ── shared strings that spoke of another program
-  'drop.hint': 'Drop here to open (.mychart · CSV · TSV · Excel · ods · JSON · XML · HTML · Markdown)',
+  'drop.hint': 'Drop here to open (.mychart · CSV · TSV · xlsx · ods · JSON · XML · HTML · Markdown)',
   'print.empty': 'There is no chart to print.',
   'settings.confirmDelete': 'Ask before deleting rows or columns',
   'settings.fontSample': 'ABC 123 가나다 — chart preview',

@@ -127,7 +127,7 @@ test('ZIP: write then read back, deflated and stored, CRC', async () => {
   await assert.rejects(readZip(new Uint8Array(30)), /zip.damaged/);
 });
 
-test('Excel: our .xlsx reads back the same table', async () => {
+test('xlsx: our .xlsx reads back the same table', async () => {
   const table = createTable(['지역', '매출', '비율'], [['서울', 120, 0.25], ['부산 & 울산', 80.5, null], ['<대구>', -3, 1]]);
   const bytes = await toXlsx(table, { sheetName: '시트/1' });
   const back = await importData(bytes, 'x.xlsx');
@@ -136,7 +136,7 @@ test('Excel: our .xlsx reads back the same table', async () => {
   assert.deepEqual(back.table.rows, [['서울', 120, 0.25], ['부산 & 울산', 80.5, null], ['<대구>', -3, 1]]);
 });
 
-test('Excel: shared and inline strings, dates, sheets, table not at A1', async () => {
+test('xlsx: shared and inline strings, dates, sheets, table not at A1', async () => {
   const files = [
     { name: 'xl/workbook.xml', data: '<workbook xmlns:r="r"><sheets><sheet name="One" r:id="rId1"/><sheet name="Two" r:id="rId2"/></sheets></workbook>' },
     { name: 'xl/_rels/workbook.xml.rels', data: '<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Target="/xl/worksheets/sheet2.xml"/></Relationships>' },
@@ -217,7 +217,7 @@ test('column statistics', () => {
   assert.equal(quantile([1, 2, 3, 4], 0.25), 1.75);
 });
 
-// ───────────────────────── Excel 97-2003 (.xls) and workbooks of several sheets
+// ───────────────────────── .xls (97-2003) (.xls) and workbooks of several sheets
 
 test('.xls workbooks: every sheet, Korean text, numbers, dates; strings over CONTINUE records', async () => {
   const fs = await import('node:fs');

@@ -1,9 +1,9 @@
 # MyChartMaster User's Guide
 
-MyChartMaster draws tables of data as 108 kinds of chart. Type data into the grid or import it from CSV, TSV, Excel
+MyChartMaster draws tables of data as 108 kinds of chart. Type data into the grid or import it from CSV, TSV, xlsx
 (xlsx, xls), OpenDocument (ods), JSON, XML, HTML and Markdown files; choose the chart type and refine titles, axes, legends,
-labels and palettes; then export PNG, JPEG, WebP, GIF, AVIF or SVG pictures, PDF, HTML, Word or Markdown documents,
-or CSV and Excel data, and print. It runs in a web browser and as a desktop program on Windows, macOS and Linux.
+labels and palettes; then export PNG, JPEG, WebP, GIF, AVIF or SVG pictures, PDF, HTML, DOCX or Markdown documents,
+or CSV and xlsx data, and print. It runs in a web browser and as a desktop program on Windows, macOS and Linux.
 
 This guide covers every part of the program. To try the features hands-on, follow the [tutorial](Tutorial.en.md).
 한국어 설명서는 [UserGuide.md](UserGuide.md)입니다.
@@ -120,7 +120,7 @@ A chart tab has four parts.
 | Part | What it does |
 | --- | --- |
 | Chart types panel (left) | The 108 types by group. Click one and the same data is drawn as that type. The box at the top finds a type by name. |
-| Data (centre, by default) | The chart's data (an Excel-like sheet). Change it and the chart follows at once. |
+| Data (centre, by default) | The chart's data (an spreadsheet sheet). Change it and the chart follows at once. |
 | Chart (panel below or on the right) | The picture. The bar above shows the size and zoom, and buttons for labels, legend, palette, copy, export and **own window**. The swap button puts the chart in the centre instead. |
 | Properties panel (right) | Every setting of the chart (Data, Style, Axes, Series, More). |
 
@@ -316,7 +316,7 @@ Settings › Charts sets the chart theme of new charts.
 
 ## The data grid
 
-By default the large middle of the main window holds the **data, as an Excel-like sheet**, and the chart is drawn in
+By default the large middle of the main window holds the **data, as an spreadsheet sheet**, and the chart is drawn in
 the panel under it: the same editor as the separate data editor window (menus, toolbar, name box, formula bar, A·B·C
 column letters and row numbers) is the main area, so data is typed and edited in the main window just as in a
 spreadsheet. Row 1 holds the column names and the
@@ -336,11 +336,11 @@ data starts at row 2; every change shows in the chart at once. It does everythin
   Ctrl+N (new chart), Ctrl+P (print the chart), Ctrl+Tab, Ctrl+J. To save or print the data as a file, use the sheet's
   **File** menu.
 - **Changing the look**: the table icon on the panel's title bar (or **View › Data as a simple table**) switches to the
-  earlier simple table; the sheet icon (**View › Data as an Excel-like sheet**) switches back. The list below is about
+  earlier simple table; the sheet icon (**View › Data as an spreadsheet sheet**) switches back. The list below is about
   the simple table.
 - In a narrow panel (the grid beside the chart) the sheet's toolbar wraps onto more rows; no button is hidden.
 
-![The Excel-like data panel](images/en/17-sheet-panel.png)
+![The spreadsheet data panel](images/en/17-sheet-panel.png)
 
 ### Sheet tabs (several sheets in one file)
 
@@ -350,7 +350,7 @@ A file can hold **several sheets**. Each **sheet tab** under the data has its ow
 title, colours, axes and every other setting): clicking a tab changes both the data and the chart below it. Each sheet
 has its own undo history too.
 
-- **Opening a file of several sheets**: an Excel (xlsx, xls) or OpenDocument (ods) workbook, or an HTML or Markdown file
+- **Opening a file of several sheets**: an xlsx or xls or OpenDocument (ods) workbook, or an HTML or Markdown file
   with several tables, opens with a tab for every sheet that has values, each drawn as a chart that suits its data
   (empty sheets are left out).
 - **New sheet**: the **+** at the end of the tab row, **Data › Sheets › New sheet**, or Shift+F11.
@@ -362,7 +362,7 @@ has its own undo history too.
   wheel scroll the tab row.
 - The **data editor window** (detached) has the same sheet tabs; clicking one shows that sheet's data and chart in the
   main window.
-- **Saving**: a `.mychart` keeps every sheet (and opens at the sheet last shown); **Export data › Excel (xlsx)** writes a
+- **Saving**: a `.mychart` keeps every sheet (and opens at the sheet last shown); **Export data › Workbook (xlsx)** writes a
   workbook with one worksheet per sheet. CSV and the other data formats write the sheet shown.
 
 ### The simple table
@@ -376,8 +376,8 @@ The grid works like a spreadsheet. Only the rows on screen are drawn, so 100 000
 - **Editing**: select a cell and type, or press F2, double-click or Enter. Enter moves down and Tab right, saving the
   value; Esc cancels. Typing in the **+** row at the bottom adds a row.
 - **Clearing**: Delete or Backspace empties the selected cells.
-- **Copy and paste**: Ctrl+C copies the range as tab-separated text (it pastes straight into Excel); Ctrl+V pastes a
-  range copied from Excel or a web page from the selected cell (rows and columns are added as needed).
+- **Copy and paste**: Ctrl+C copies the range as tab-separated text (it pastes straight into a spreadsheet program); Ctrl+V pastes a
+  range copied from a spreadsheet program or a web page from the selected cell (rows and columns are added as needed).
 - **Renaming a column**: double-click its header, or **Data › Rename column**.
 - **Header badges**: each column's type icon (# number, T text, calendar date) and its role in the chart (X category,
   Y1, Y2 … in the series colours, S size, G group, O/H/L/C candles …).
@@ -395,7 +395,7 @@ Numbers are read the way people write them: `1,234.5`, `1.234,5`, `12%` (0.12), 
 ![Data statistics](images/en/24-datastats.png)
 
 **Data › Data statistics** (Ctrl+Shift+I) shows each column's type, values, empty cells, distinct values, sum, mean,
-median, minimum, maximum and standard deviation. Click a header to sort; **Copy table** pastes into Excel.
+median, minimum, maximum and standard deviation. Click a header to sort; **Copy table** pastes into a spreadsheet program.
 
 Every edit can be **undone** (Ctrl+Z) and **redone** (Ctrl+Y) — 200 steps per chart.
 
@@ -404,7 +404,7 @@ Every edit can be **undone** (Ctrl+Z) and **redone** (Ctrl+Y) — 200 steps per 
 ![The data editor window](images/en/26-sheet-window.png)
 
 The **detach** icon at the right of the grid's title bar, the same icon on the toolbar, or **Data › Detach data
-editor window** (Ctrl+Shift+D) takes the data grid out into a **window of its own** that works like Excel. On the
+editor window** (Ctrl+Shift+D) takes the data grid out into a **window of its own** that works like spreadsheets. On the
 desktop it has its own taskbar button, so it can sit on another monitor; on the web it is a second browser
 window. What you change there is drawn in the chart at once, and undo (Ctrl+Z) shares the main window's history.
 
@@ -413,7 +413,7 @@ window. What you change there is drawn in the chart at once, and undo (Ctrl+Z) s
 While it is detached the grid panel says so: **Show editor** brings the window to the front, **Dock data editor
 window** (or **Dock window** in the editor, or closing it) puts the grid back into the main window.
 
-The editor is laid out like Excel:
+The editor is laid out like spreadsheets:
 
 - **Menus**: File · Edit · View · Insert · Format · Data. The **toolbar**: new, open, save, print; undo, redo; cut,
   copy, paste; bold, italic, underline, font and fill colour; alignment; number format (General, Number, Comma,
@@ -433,7 +433,7 @@ The editor is laid out like Excel:
 - **Keyboard**: arrows, Tab, Enter, Ctrl+arrows (to the edge of the data), Ctrl+Home/End, F2 (edit), Delete
   (clear), Esc (cancel), Alt+Enter (line break in a cell), Ctrl+B/I/U, Ctrl+F (find), Ctrl+H (replace), Ctrl+G
   (go to), Alt+= (AutoSum), Ctrl+Shift+L (filter). Korean input starts right away in the selected cell.
-- **Copy and paste**: Ctrl+C/X/V use tab-separated text, as Excel does. Cells copied inside the program keep their
+- **Copy and paste**: Ctrl+C/X/V use tab-separated text, as spreadsheet programs do. Cells copied inside the program keep their
   formulas and formats; **Paste values** (Ctrl+Shift+V) and **Paste formats** are there too.
 - **Column widths**: drag a column letter's border, or double-click it to fit the contents. A column letter selects
   the column, a row number the row; the right-click menus insert, delete, sort and more.
@@ -444,9 +444,9 @@ The editor is laid out like Excel:
 - **Sheet tabs**: the tabs at the top (under the toolbar) are the charts open in the main window; a tab switches the
   main window to that chart, its × closes that chart (asking to save), **+** makes a new blank chart. With many tabs, **<**
   **>** at the right end of the tab row move through them; the main window's chart tabs work the same way.
-- **Number formats (Excel format codes)**: **Custom…** in the number format list, or Ctrl+1, takes Excel format codes —
+- **Number formats (spreadsheet format codes)**: **Custom…** in the number format list, or Ctrl+1, takes spreadsheet format codes —
   `0.00`, `#,##0`, `#,##0;[Red]-#,##0`, `0.0%`, `0.00E+00`, `"$"#,##0.00`, `#,##0,"K"`, `# ?/?`, `000000`, `yyyy-mm-dd`,
-  `h:mm AM/PM`, `[h]:mm`, `@` and so on, with a list of common codes and a preview. Excel files keep them both ways.
+  `h:mm AM/PM`, `[h]:mm`, `@` and so on, with a list of common codes and a preview. xlsx files keep them both ways.
 - **Carries on with your work**: the editor opens on the chart and cells you were on in the main window (a cell being
   typed in is kept); with no chart open it makes a new one. Closing the editor (Dock window, or closing it) puts the data
   back in the main window's data grid (unfolding it if it was folded), carrying on from the editor's selection.
@@ -454,18 +454,18 @@ The editor is laid out like Excel:
 - **Make chart**: with a range selected it makes a new chart tab from those cells (the first row names them); with
   one cell selected it uses the whole sheet (F11). **Chart only the selection** makes the current chart draw just
   the selected range.
-- **Open and save**: **Open** (Ctrl+O) opens Excel (xlsx), CSV, TSV, ODS, JSON, XML, HTML, Markdown files and
+- **Open and save**: **Open** (Ctrl+O) opens xlsx, CSV, TSV, ODS, JSON, XML, HTML, Markdown files and
   .mychart as a new sheet (a new chart tab); a workbook with several sheets asks which one. **Import a file into
-  this sheet** replaces this sheet's data. **Save** (Ctrl+S) and **Save as** write Excel, CSV, TSV, JSON, Markdown
-  or HTML. Excel files keep the formulas, formats and column widths, and formulas made in Excel are read back.
+  this sheet** replaces this sheet's data. **Save** (Ctrl+S) and **Save as** write xlsx, CSV, TSV, JSON, Markdown
+  or HTML. xlsx files keep the formulas, formats and column widths, and formulas made in other spreadsheet programs are read back.
   **Save chart** saves the chart and its data as .mychart (formulas and formats included).
 - **Print**: **Print** (Ctrl+P) and **Print selection** show the cells on pages in the program's print window, with
   paper, orientation, margins, fit to page, **Gridlines** and **Row and column headings**.
 
-#### More of Excel (1.0.2)
+#### More spreadsheet tools (1.0.2)
 
 - **Borders** (Borders ▾ on the toolbar, **Format** menu): all borders, outside, top, bottom, left, right, thick bottom,
-  no border. Excel files keep the borders.
+  no border. xlsx files keep the borders.
 - **Conditional formatting** (Conditional formatting ▾): data bars, colour scales (red-yellow-green, white-blue),
   above / below average, top 10 / bottom 10, duplicate / unique values, negative numbers in red. The colours follow
   the values as they change; rules can be cleared from the selected cells or the whole sheet. With one cell selected a
@@ -477,6 +477,111 @@ The editor is laid out like Excel:
 - **Paste transposed** (Edit menu, right-click): pastes the copied range turned on its side.
 - **Keys**: Ctrl+; (today's date), Ctrl+Shift+; (the time), Ctrl+Space (whole column), Shift+Space (whole row),
   Ctrl+Enter (the entry into every selected cell).
+
+#### Still more spreadsheet tools (functions, paste special, outline, Flash Fill)
+
+- **About 420 functions**: besides the earlier ones, matrices (MMULT, MINVERSE, MDETERM), engineering (number bases,
+  bits, CONVERT, ERF), distributions and tests (BINOM, POISSON, GAMMA, BETA, chi-squared, t and F; T.TEST, F.TEST,
+  CHISQ.TEST, Z.TEST), regression (LINEST, LOGEST, TREND, GROWTH, FREQUENCY), database functions (DSUM, DAVERAGE,
+  DCOUNT, DGET …), regular expressions (REGEXTEST, REGEXEXTRACT, REGEXREPLACE), TEXTSPLIT, GROUPBY and PIVOTBY,
+  finance (XNPV, XIRR, MIRR, DB, DDB, VDB, CUMIPMT …), NETWORKDAYS.INTL, WORKDAY.INTL, DAYS360, CELL, FORMULATEXT,
+  AGGREGATE and the older names. A bare function name works as a LAMBDA (`=GROUPBY(A2:A9, B2:B9, SUM)`).
+- **Paste special** (Ctrl+Alt+V, Edit menu, right-click): all, formulas, values, formats, all except borders; an
+  operation (add, subtract, multiply, divide — formula cells become `=(old formula)+n`); skip blanks; transpose.
+- **Conditional formatting** adds icon sets (arrows, traffic lights, check marks), greater than, less than, between,
+  equal to and text-contains rules, and **Use a formula** (cells where a formula written for the first cell is true,
+  e.g. `=B2>100`), each with one of five looks.
+- **Group and outline** (Data menu): group (Alt+Shift+→) and ungroup (Alt+Shift+←) rows, group and ungroup columns,
+  hide and show detail, clear outline. The [−] / [+] on the header just after a group folds and unfolds it. Up to
+  seven levels, kept in the file.
+- **Flash fill** (Ctrl+E): type one or two results in a column and it fills the rest the same way (`John Smith` →
+  `J. Smith`, first and last name → `john.smith@…`).
+- **Go to special** (Edit menu): blanks, constants, numbers, text, formulas, errors, notes, data validation,
+  conditional formats, merged cells.
+- **Orientation** (Format menu): angle counterclockwise or clockwise, rotate text up or down, vertical text, none.
+- **F4** while typing a formula cycles the reference at the cursor: `A1 → $A$1 → A$1 → $A1`.
+
+#### What-if analysis, data tools, pictures and shapes, page layout
+
+- **Calculation options** (Formulas menu): automatic or manual. In manual mode the status bar shows "Calculate"
+  and formula cells keep their values until F9 (Calculate now). A formula you just typed is worked out at once.
+  The mode is saved in xlsx files too.
+- **References to other sheets**: `=Sheet2!B3`, `=SUM('Sales 2024'!B2:B13)`. When the other sheet changes, this
+  sheet is worked out again when it is shown.
+- **Sheet tabs**: right-click › Tab color (eight colors or none), Hide, Unhide. The last visible sheet cannot be
+  hidden. In the workbook panel hidden sheets are greyed; click one to show it again.
+- **Data table** (Data › What-if analysis): select the table, give the row and/or column input cell; every input
+  value gets the formula's result (one or two variables).
+- **Scenario manager**: keeps named sets of values for the changing cells; Show puts them back in and recalculates;
+  **Summary** makes a new sheet comparing the result cells across scenarios.
+- **Consolidate** (Data menu): several ranges (other sheets too) put together with Sum, Count, Average, Max, Min,
+  Product, StdDev or Var, by position or by the labels in the top row / left column; written from the active cell.
+- **Advanced filter**: a criteria range (column names on top; one row is AND, rows are OR) hides rows in place or
+  copies the rows that pass elsewhere; unique records only is an option. **Show all rows** undoes it.
+- **Sparklines** (Insert menu): line, column and win/loss — one small chart per row of the data in a location cell.
+- **Pictures, shapes and text boxes** (Insert menu): a picture file; rectangle, rounded rectangle, oval, arrow, line;
+  a text box. Drag to move, drag the bottom-right corner to resize; double-click (or right-click › Edit text) for the
+  text and fill. Bring to front / send to back; Delete removes it. They stay on their cell when rows or columns go in.
+- **Print area and print titles** (File menu): print only the selected range (shown with a dashed line) and repeat
+  rows (`1:1`) at the top and columns (`A:A`) at the left of every page.
+- **Evaluate formula** (Formulas menu): steps through a formula — references replaced by values, then the innermost
+  functions one by one, then the result.
+- **Watch window**: add cells to watch; a small window keeps showing their address, value and formula.
+- **Spelling** (F7, Review menu): English words are checked against the built-in word list; unknown words are shown
+  with suggestions — click one or edit the text, then **Change**, or **Ignore**. Korean text is not checked.
+- **xlsx files** keep outline levels, tab colors, hidden sheets, manual calculation, print area and titles,
+  sparklines, and pictures and shapes, and read them back.
+
+#### View, page layout, insert, review, developer and data tools (1.0.3)
+
+The menu bar has ten menus: **File · Edit · View · Insert · Page Layout · Format · Formulas · Data · Review ·
+Developer**. In the main window's data editor layout the same menus are in the main window's menu bar.
+
+- **View**: **Split** (four panes at the active cell, each scrolling on its own), **New Window** (a second view of the
+  sheet beside it; a click there selects the cell), **Arrange All** (side by side ↔ stacked), **Synchronous
+  Scrolling**, **Normal · Page Break Preview · Page Layout** views ("Page n" on each page, solid lines for breaks put by
+  hand, headers and footers shown), **Custom Views** (hidden rows and columns, frozen panes, zoom, print area and page
+  setup saved under a name and shown again).
+- **Page Layout**: **Page Setup** (paper A3 · A4 · A5 · B5 · Letter · Legal · Tabloid, orientation, scale or fit to
+  pages, first page number, margins, center horizontally · vertically, print gridlines · headings, page order),
+  margins **Normal · Wide · Narrow**, **Fit to One Page**, **Header/Footer** (left · center · right; `&P` page, `&N`
+  pages, `&D` date, `&T` time, `&F` file, `&A` sheet), **Insert · Remove · Reset Page Breaks**. The print window and
+  xlsx files keep all of it.
+- **Insert**: **Symbol** (Latin, Greek, arrows, math, shapes, currency and more, plus special characters; double-click
+  inserts), **Equation** (text such as `(a+b)/(c)`, `x^2`, `sqrt(x)`, `sum_(i=1)^n` drawn as math; a gallery), cell
+  **Checkboxes** (TRUE/FALSE, click to switch), **Form Controls** (button, check box, option button, combo box, list
+  box, spin button, scroll bar, group box, label; linked cell, input range, minimum, maximum, step, assigned macro), a
+  **Chart on the sheet** (the selection as a chart floating over the cells, redrawn when values change), **Slicer ·
+  Timeline** (click items, or years · quarters · months · days, to filter the rows), **PivotChart**, **3D Map** (country
+  names or latitude · longitude on a globe as columns, bubbles, filled regions or dots; drag to turn, play a tour
+  through time, place it on the sheet as a picture).
+- **Review**: **New Comment** (threads with replies, `@name` mentions, resolve · reopen, previous · next, the comments
+  pane), **Convert Notes to Comments**, **Track Changes** (who changed what and when; accept or reject one by one or
+  all, the history as a new sheet), **Compare and Merge** (cell by cell against another sheet or a file, differences
+  marked; fill empty cells or take their values), **Check Accessibility** (pictures without alternative text, merged
+  cells, empty headers, low-contrast text, default sheet names …; a click goes to the cell), **Translate** (a
+  `=TRANSLATE(…)` formula in the next column, filled when the answer arrives), **Protect Workbook** (a password stops
+  adding, deleting and renaming sheets), **Share Workbook** (several people open and save one file; their changes are
+  merged cell by cell three ways, a cell both changed is kept as a conflict; desktop).
+- **Developer**: **Macros** (run, edit, delete, new), the **Macro Editor** (Sub · Function, If · For · Do · Select
+  Case, Range · Cells · Value · Formula · formats, MsgBox, running commands; **Check** tests the syntax; a Function can
+  be used in sheet formulas), **Record Macro** (entries and commands become a Sub), **Control Properties**, **Design
+  Mode**.
+- Macros, queries, the data model, the change history and workbook protection are saved in .mychart files, and also
+  inside xlsx files: opened here again, they come back as they were.
+- **Data**: **Solver** (an objective cell to maximum, minimum or a value; variable cells; constraints ≤ · ≥ · = ·
+  integer · binary · all different; simplex LP, GRG nonlinear, evolutionary), **Data Analysis** (descriptive
+  statistics, regression, correlation · covariance, t · z · F tests, three kinds of ANOVA, histogram · Pareto, moving
+  average, exponential smoothing, rank and percentile, sampling, random numbers, Fourier analysis — to a new sheet or a
+  cell), **Forecast Sheet** (exponential smoothing with confidence bounds, a new sheet with a line chart), **Get Data**
+  (a web table, a CSV / JSON / XML file, a sheet range, another query or a blank query; steps such as promote
+  headers, remove · rename columns, change type, filter, sort, remove duplicates, replace values, split · merge
+  columns, add column, index, group by, merge · append queries, unpivot, pivot, transpose, fill, keep top rows — with a
+  preview), the **Queries pane · Refresh All**, the **Data Model** (relationships, measures, KPIs) with a **Model
+  Pivot** (CUBEMEMBER · CUBEVALUE formulas), **Linked Data Types** (stocks, currencies, geography; read fields as
+  `=A2.Price`; **Insert Field** · **Refresh Data Types**).
+- Tools that need the internet (web queries, stocks, currencies, translation) say so when there is no connection;
+  geography fills in name, latitude and longitude from the built-in map data.
 
 ### Picking an element of the chart to style it on its own
 
@@ -517,7 +622,7 @@ or pushed onto a second line. A label longer than its column ends in "…"; hove
 
 - **Titles**: title, subtitle, alignment (left, centre, right), note (source etc., bottom right).
 - **Legend**: top, bottom, left, right, hidden. The legend button on the chart bar (Ctrl+Shift+G) steps through them.
-- **Colours**: palette (20: Vivid, Office, Tableau 10, Category 10, Pastel, Earth, Ocean, Sunset, Forest, Berry, Neon,
+- **Colours**: palette (20: Vivid, Classic, Balanced 10, Category 10, Pastel, Earth, Ocean, Sunset, Forest, Berry, Neon,
   Mono blue, Grayscale, Warm, Cool, Colour-blind safe, Retro, Corporate, Candy, Night sky), background (white, theme
   colour, transparent, own colour), border.
 - **Text**: text size (0.6×–2×) and font (empty: the default font).
@@ -600,8 +705,8 @@ diverging, heat); the gauge's minimum and maximum; the waterfall's total bar; in
 | --- | --- | --- |
 | CSV · text | .csv .txt .dat .prn | Delimiter found by itself (comma, semicolon, tab, pipe, spaces), commas and line breaks inside quotes, `sep=;` first line |
 | TSV | .tsv .tab | Tab-separated |
-| Excel | .xlsx .xlsm | Sheet choice (opened: a tab per sheet), shared strings, date formats, tables that do not start at A1 |
-| Excel 97-2003 | .xls | The older Excel format (BIFF8): a tab per sheet; text, numbers, dates, TRUE / FALSE and the calculated results of formulas (hidden sheets left out) |
+| Workbook | .xlsx .xlsm | Sheet choice (opened: a tab per sheet), shared strings, date formats, tables that do not start at A1 |
+| .xls (97-2003) | .xls | The older workbook format (BIFF8): a tab per sheet; text, numbers, dates, TRUE / FALSE and the calculated results of formulas (hidden sheets left out) |
 | OpenDocument | .ods | Sheet choice, repeated rows and cells |
 | JSON | .json .geojson | Arrays of objects, arrays of arrays, `{columns, rows}`, Chart.js `{labels, datasets}`, column objects `{A:[…]}`, `{name: value}`, `data` / `values` / `records` wrappers, GeoJSON properties, nested objects (a.b) |
 | XML | .xml | The most repeated element as rows, its attributes and child elements as columns |
@@ -623,11 +728,11 @@ for one value and a few rows, column otherwise.
 Other ways in:
 
 - **Open** (Ctrl+O) a data file: a new chart with the default import settings (Settings › Data import), no preview.
-- **Drag and drop** files: drop CSV, TSV, Excel (xlsx, xls), ODS, JSON, .mychart and the other files from the file
+- **Drag and drop** files: drop CSV, TSV, xlsx, xls, ODS, JSON, .mychart and the other files from the file
   manager on any window of the program (the main window, its data area, the data editor window, the chart window) and
   each opens as a new chart tab in the main window. A dashed border shows while dragging; several files at once are
   fine.
-- **Paste as new chart** (Ctrl+Shift+V): a new chart from the table on the clipboard (Excel range, CSV, Markdown or
+- **Paste as new chart** (Ctrl+Shift+V): a new chart from the table on the clipboard (spreadsheet range, CSV, Markdown or
   HTML table, JSON).
 
 ### The clipboard (copy, cut and paste)
@@ -664,7 +769,7 @@ Copy and paste go through the **system clipboard**, to and from other programs.
 | SVG | Vector picture (sharp at any size; values on hover) | yes |
 | PDF | The chart on page 1, the data table after it; paper and orientation | no (white) |
 | HTML | The chart (a page with value tips) and the data table | yes |
-| Word (.docx) | The chart picture and the data table | no (white) |
+| DOCX (.docx) | The chart picture and the data table | no (white) |
 | Markdown | Markdown with the picture inside, and the data table | no (white) |
 
 Choose the size (width and height, common sizes), scale (1×–4×; the real pixels are shown), background (as the
@@ -675,8 +780,8 @@ with these settings on the clipboard. To skip the window, pick the format in **F
 
 - **Copy chart picture** (Ctrl+Shift+C) copies the chart as PNG (as SVG code where the clipboard takes no pictures).
 - **Edit › Copy**: SVG code, the whole table (tab-separated), the selected cells.
-- **File › Export data**: CSV (comma, with a BOM for Excel), TSV, JSON (array of objects), Markdown table, HTML table,
-  Excel (xlsx).
+- **File › Export data**: CSV (comma, with a BOM for spreadsheet programs), TSV, JSON (array of objects), Markdown table, HTML table,
+  Workbook (xlsx).
 
 ## Printing
 
@@ -778,7 +883,7 @@ The numbers in `mapping` are positions in `data.columns` (from 0). A file of sev
 `"sheets": [{ "name", "chart", "data", "sheet"? }, …]` and `"activeSheet"` (the sheet shown); the top `chart` and `data`
 are that sheet's (older versions open it). The installation folder (for the web version, the
 repository) has the 30 samples as `.mychart` in `samples/`, and in `samples/data/` the same table as CSV, TSV, JSON,
-Excel, Markdown, HTML and XML.
+xlsx, Markdown, HTML and XML.
 
 ## Troubleshooting
 

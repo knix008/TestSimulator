@@ -1,0 +1,120 @@
+// Button alignment, measured in the page: `alignmentProblems(selector)` runs inside the page (pass its
+// source to Page.eval) and lists what is out of line inside each element matching `selector`:
+//  - buttons on one row must have the same top and height (horizontal alignment);
+//  - buttons stacked in one group (same parent) must have the same left edge and width (vertical);
+//  - the icon and the text of a button sit on its middle line;
+//  - no button text is cut off, and no button is clipped by a box around it (a list that scrolls
+//    up and down may hide rows, not columns);
+//  - in a form, the controls of the rows start at one left edge.
+export function alignmentProblems(selector) {
+  const out = [];
+  const shown = (el) => {
+    const r = el.getBoundingClientRect();
+    if (r.width < 1 || r.height < 1) return false;
+    for (let e = el; e; e = e.parentElement) {
+      const cs = getComputedStyle(e);
+      if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0) return false;
+    }
+    return true;
+  };
+  // A row scrolled (wholly or partly) out of a list that scrolls up and down is not drawn there: it
+  // is checked when it is scrolled into view, not where it hides under the popup's foot.
+  const inView = (el) => {
+    const r = el.getBoundingClientRect();
+    for (let e = el.parentElement; e && e !== document.body; e = e.parentElement) {
+      const cs = getComputedStyle(e);
+      if (/auto|scroll/.test(cs.overflowY) && e.scrollHeight > e.clientHeight) {
+        const c = e.getBoundingClientRect();
+        return r.top >= c.top - 0.5 && r.bottom <= c.bottom + 0.5;
+      }
+    }
+    return true;
+  };
+  const name = (el) => (el.getAttribute('aria-label') || el.getAttribute('title') || el.textContent || el.dataset.action || el.className || el.tagName).trim().replace(/\s+/g, ' ').slice(0, 28);
+  const near = (a, b, tol = 1.5) => Math.abs(a - b) <= tol;
+  for (const root of document.querySelectorAll(selector)) {
+    if (!shown(root)) continue;
+    const where = root.dataset.popup ? `popup ${root.dataset.popup}` : root.id || root.className;
+    const buttons = [...root.querySelectorAll('button, .button, [role="button"], [role="tab"], select')]
+      .filter(shown)
+      .filter(inView)
+      // The title row's close button stands alone; hidden file pickers and the like are not drawn.
+      .filter((b) => !b.classList.contains('window-button'));
+    // Text boxes standing on a row with buttons must be as tall as they are (a search field's or a stepper's frame counts).
+    // A button inside a framed control (a stepper's −/+, a segment) stands on the row as that control's frame.
+    const frameOf = (b) => b.closest('.stepper, .segmented') ?? b;
+    const fields = [...root.querySelectorAll('input[type="text"], input[type="search"], input[type="password"], input:not([type]), .search-box, .stepper')]
+      .filter(shown).filter(inView).filter((f) => !(f.tagName === 'INPUT' && f.closest('.search-box, .stepper')));
+    for (const f of fields) {
+      const r = f.getBoundingClientRect();
+      for (const b of buttons) {
+        const frame = frameOf(b);
+        const q = frame.getBoundingClientRect();
+        if (Math.abs((r.top + r.bottom) / 2 - (q.top + q.bottom) / 2) < Math.min(r.height, q.height) / 2 && !frame.contains(f) && !f.contains(frame) && (!near(r.top, q.top) || !near(r.height, q.height))) {
+          out.push(`${where}: the field "${(f.getAttribute('aria-label') || f.placeholder || f.className).slice(0, 24)}" ${Math.round(r.top)}+${Math.round(r.height)} and "${name(b)}" ${Math.round(q.top)}+${Math.round(q.height)} are on one row but not level`);
+        }
+      }
+    }
+    const box = new Map(buttons.map((b) => [b, b.getBoundingClientRect()]));
+    const rowBox = new Map(buttons.map((b) => [b, frameOf(b).getBoundingClientRect()]));
+    // Rows: buttons whose middles are within each other's height.
+    for (let i = 0; i < buttons.length; i += 1) {
+      for (let j = i + 1; j < buttons.length; j += 1) {
+        // The parts of one framed control are not peers of each other.
+        if (frameOf(buttons[i]) === frameOf(buttons[j]) && frameOf(buttons[i]) !== buttons[i]) continue;
+        const a = rowBox.get(buttons[i]);
+        const b = rowBox.get(buttons[j]);
+        const sameRow = Math.abs((a.top + a.bottom) / 2 - (b.top + b.bottom) / 2) < Math.min(a.height, b.height) / 2;
+        if (!sameRow) continue;
+        // Buttons inside one another's container of a different kind (a chip inside a row) are not peers.
+        if (buttons[i].contains(buttons[j]) || buttons[j].contains(buttons[i])) continue;
+        if (!near(a.top, b.top) || !near(a.height, b.height)) out.push(`${where}: "${name(buttons[i])}" ${Math.round(a.top)}+${Math.round(a.height)} and "${name(buttons[j])}" ${Math.round(b.top)}+${Math.round(b.height)} are on one row but not level`);
+      }
+    }
+    // Columns: siblings that stack.
+    const byParent = new Map();
+    for (const b of buttons) { const list = byParent.get(b.parentElement) ?? []; list.push(b); byParent.set(b.parentElement, list); }
+    for (const list of byParent.values()) {
+      for (let i = 0; i < list.length; i += 1) {
+        for (let j = i + 1; j < list.length; j += 1) {
+          const a = box.get(list[i]);
+          const b = box.get(list[j]);
+          // Stacked: one above the other and sharing some width (tiles of a grid in other columns are not).
+          const stacked = (a.bottom <= b.top + 1 || b.bottom <= a.top + 1) && Math.min(a.right, b.right) - Math.max(a.left, b.left) > 4;
+          if (stacked && (!near(a.left, b.left) || !near(a.width, b.width))) out.push(`${where}: "${name(list[i])}" and "${name(list[j])}" are stacked but not lined up (${Math.round(a.left)}/${Math.round(a.width)} vs ${Math.round(b.left)}/${Math.round(b.width)})`);
+        }
+      }
+    }
+    for (const b of buttons) {
+      const r = box.get(b);
+      const mid = (r.top + r.bottom) / 2;
+      if (b.scrollWidth > b.clientWidth + 1) out.push(`${where}: "${name(b)}" is cut off`);
+      // Not hidden, wholly or in part, by a scrolling or clipping box around it.
+      for (let e = b.parentElement; e && e !== document.body; e = e.parentElement) {
+        const cs = getComputedStyle(e);
+        if (cs.overflowX === 'visible' && cs.overflowY === 'visible') continue;
+        const c = e.getBoundingClientRect();
+        const scrolls = /auto|scroll/.test(cs.overflowY) && e.scrollHeight > e.clientHeight;
+        if (r.left < c.left - 0.5 || r.right > c.right + 0.5 || (!scrolls && (r.top < c.top - 0.5 || r.bottom > c.bottom + 0.5))) { out.push(`${where}: "${name(b)}" is clipped by ${e.id || e.className || e.tagName}`); break; }
+      }
+      // A tile that stacks its icon over its words (flex column) has no one middle line.
+      if (getComputedStyle(b).flexDirection !== "column") for (const part of b.querySelectorAll('svg, span, img')) {
+        if (!shown(part) || part.closest('svg') !== part && part.tagName !== 'svg' && part.closest('svg')) continue;
+        const p = part.getBoundingClientRect();
+        if (!near((p.top + p.bottom) / 2, mid, 2)) out.push(`${where}: in "${name(b)}" the ${part.tagName.toLowerCase()} is ${Math.round((p.top + p.bottom) / 2 - mid)} px off the middle`);
+        if (part.tagName === 'SPAN' && part.scrollWidth > part.clientWidth + 1 && getComputedStyle(part).overflow !== 'visible') out.push(`${where}: "${name(b)}" text is cut off`);
+      }
+    }
+    // Forms: the controls of the field rows start at one left edge.
+    const lefts = [...root.querySelectorAll('.row > .row-control')].filter(shown).map((c) => ({ c, left: c.getBoundingClientRect().left }));
+    const groups = new Map();
+    for (const { c, left } of lefts) {
+      const key = c.closest('.popup-body, .card, .section') ?? root;
+      const list = groups.get(key) ?? [];
+      list.push(left);
+      groups.set(key, list);
+    }
+    for (const list of groups.values()) if (list.length > 1 && Math.max(...list) - Math.min(...list) > 1.5) out.push(`${where}: form controls start at ${[...new Set(list.map(Math.round))].join(', ')} px`);
+  }
+  return out;
+}

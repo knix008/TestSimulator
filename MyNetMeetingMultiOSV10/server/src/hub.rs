@@ -1,0 +1,2119 @@
+//! The server's memory: who is connected, the meetings and what happens in them. Every message of
+//! a client comes here (`message`), is checked against the person's role and the meeting's settings,
+//! changes the state and goes on to the people it concerns. Sending is a channel per client
+//! (session.rs writes it to the socket), so this is plain code that tests can drive directly.
+
+use crate::config::{now_ms, Config, Log};
+use crate::media::Media;
+use crate::model::*;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::collections::HashMap;
+use std::net::{TcpListener, UdpSocket};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, AtomicU16, AtomicU64, Ordering};
+use std::sync::mpsc::Sender;
+use std::sync::{Arc, Mutex, OnceLock, Weak};
+
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+/// Sent down a client's channel: its connection closes (the server stops).
+pub const CLOSE: &str = "\u{0}close";
+pub const PROTOCOL: u32 = 1;
+
+pub struct Client {
+    pub id: u64,
+    pub name: String,
+    pub device: String,
+    pub device_id: String,
+    pub token: String,
+    pub tx: Sender<String>,
+    pub meeting: Option<String>,
+    pub address: String,
+    pub connected_at: u64,
+    pub hello: bool,
+}
+
+/// A meeting reserved for later (kept in scheduled.json).
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Scheduled {
+    pub code: String,
+    pub title: String,
+    pub passcode_salt: String,
+    pub passcode_hash: String,
+    pub host_key: String,
+    pub start: u64,
+    pub minutes: u64,
+    /// "none", "daily", "weekly", "monthly" or "always" (a personal room).
+    pub repeat: String,
+    pub settings: Settings,
+    pub created_at: u64,
+    pub owner: String,
+}
+
+/// A finished meeting (history.json): for the admin console's report.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Finished {
+    pub code: String,
+    pub title: String,
+    pub started_at: u64,
+    pub ended_at: u64,
+    pub people: usize,
+    pub attendance_csv: String,
+    /// The built-in summary of what was said and decided.
+    #[serde(default)]
+    pub summary: String,
+}
+
+pub struct FileEntry {
+    pub meeting: String,
+    pub name: String,
+    pub size: u64,
+    pub path: PathBuf,
+    pub at: u64,
+    pub from: u64,
+}
+
+#[derive(Default)]
+pub struct State {
+    pub next_id: u64,
+    pub clients: HashMap<u64, Client>,
+    pub meetings: HashMap<String, Meeting>,
+    pub scheduled: Vec<Scheduled>,
+    pub history: Vec<Finished>,
+    pub files: HashMap<String, FileEntry>,
+    pub admin_tokens: Vec<(String, u64)>,
+}
+
+/// The open sockets of the meeting port (TCP; UDP for STUN) and of SIP, with where they listen.
+pub struct Bound {
+    pub addr: &'static str,
+    pub port: u16,
+    pub tcp: TcpListener,
+    pub udp: Option<UdpSocket>,
+    pub sip_port: u16,
+    pub sip: Option<UdpSocket>,
+}
+
+pub struct Hub {
+    pub state: Mutex<State>,
+    pub cfg: Mutex<Config>,
+    pub cfg_path: Option<PathBuf>,
+    pub data_dir: PathBuf,
+    pub log: Arc<Log>,
+    /// The certificate's SHA-256 fingerprint (it changes when a new certificate is made or imported).
+    pub fingerprint: Mutex<String>,
+    pub started_at: u64,
+    /// The browser client's folder given on the command line (otherwise the settings' webRoot).
+    pub web_root_override: Option<PathBuf>,
+    /// Which set of sockets serves (lib.rs bind): older listening threads stop.
+    pub generation: AtomicU64,
+    /// The server takes connections (false after "stop server").
+    pub listening: AtomicBool,
+    /// Cloud recordings, live page feeds, live streams (media.rs).
+    pub media: Mutex<Media>,
+    /// The SIP port in use (0: joining by phone is off).
+    pub sip_port: AtomicU16,
+    /// The sockets serving now (lib.rs bind): kept so a new bind on the same address reuses them.
+    pub sockets: Mutex<Option<Bound>>,
+    /// The hub itself, for work that finishes later on its own thread (AI answers, live stream state).
+    pub this: OnceLock<Weak<Hub>>,
+}
+
+fn s(v: &Value, k: &str) -> String {
+    v.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string()
+}
+fn b(v: &Value, k: &str) -> bool {
+    v.get(k).and_then(|x| x.as_bool()).unwrap_or(false)
+}
+fn n(v: &Value, k: &str) -> u64 {
+    v.get(k).and_then(|x| x.as_u64()).unwrap_or(0)
+}
+/// Text from a client, trimmed and cut to `max` characters.
+fn clean(text: &str, max: usize) -> String {
+    text.trim().chars().filter(|c| !c.is_control() || *c == '\n').take(max).collect()
+}
+
+fn token() -> String {
+    format!("{}{}", crate::config::new_salt(), crate::config::new_salt())
+}
+
+impl Hub {
+    pub fn new(cfg: Config, cfg_path: Option<PathBuf>, data_dir: PathBuf, log: Arc<Log>, fingerprint: String, web_root: Option<PathBuf>) -> Hub {
+        let scheduled = std::fs::read_to_string(data_dir.join("scheduled.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+        let history = std::fs::read_to_string(data_dir.join("history.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+        let media = Mutex::new(Media::load(&data_dir));
+        Hub {
+            state: Mutex::new(State { scheduled, history, ..State::default() }),
+            cfg: Mutex::new(cfg),
+            cfg_path,
+            data_dir,
+            log,
+            fingerprint: Mutex::new(fingerprint),
+            started_at: now_ms(),
+            media,
+            web_root_override: web_root,
+            generation: AtomicU64::new(0),
+            listening: AtomicBool::new(false),
+            sip_port: AtomicU16::new(0),
+            sockets: Mutex::new(None),
+            this: OnceLock::new(),
+        }
+    }
+
+    pub fn cfg(&self) -> Config {
+        self.cfg.lock().unwrap().clone()
+    }
+
+    pub fn fingerprint(&self) -> String {
+        self.fingerprint.lock().unwrap().clone()
+    }
+
+    /// The browser client's folder: the command line's, otherwise the settings'.
+    pub fn web_root(&self) -> Option<PathBuf> {
+        self.web_root_override.clone().or_else(|| Some(self.cfg().web_root).filter(|r| !r.trim().is_empty()).map(PathBuf::from))
+    }
+
+    /// Ends every meeting and closes every connection (the server stops).
+    pub fn close_everything(&self) {
+        let mut st = self.state.lock().unwrap();
+        let codes: Vec<String> = st.meetings.keys().cloned().collect();
+        for code in codes {
+            self.end_meeting(&mut st, &code, "endedByServer");
+        }
+        for c in st.clients.values() {
+            let _ = c.tx.send(CLOSE.to_string());
+        }
+    }
+
+    pub fn connect(&self, address: String, tx: Sender<String>) -> u64 {
+        let mut st = self.state.lock().unwrap();
+        st.next_id += 1;
+        let id = st.next_id;
+        st.clients.insert(id, Client { id, name: String::new(), device: String::new(), device_id: String::new(), token: token(), tx, meeting: None, address, connected_at: now_ms(), hello: false });
+        id
+    }
+
+    pub fn disconnect(&self, id: u64) {
+        let mut st = self.state.lock().unwrap();
+        self.leave(&mut st, id, false);
+        if let Some(c) = st.clients.remove(&id) {
+            if c.hello {
+                self.log.info(format!("{} ({}) left the server", c.name, c.address));
+            }
+        }
+    }
+
+    /// The client of an upload/download token, with its meeting.
+    pub fn by_token(&self, token: &str) -> Option<(u64, Option<String>)> {
+        let st = self.state.lock().unwrap();
+        st.clients.values().find(|c| crate::config::same(&c.token, token)).map(|c| (c.id, c.meeting.clone()))
+    }
+
+    pub fn save_scheduled(&self, st: &State) {
+        let _ = std::fs::create_dir_all(&self.data_dir);
+        let _ = std::fs::write(self.data_dir.join("scheduled.json"), serde_json::to_string_pretty(&st.scheduled).unwrap_or_default());
+    }
+
+    pub fn save_history(&self, st: &State) {
+        let _ = std::fs::create_dir_all(&self.data_dir);
+        let _ = std::fs::write(self.data_dir.join("history.json"), serde_json::to_string(&st.history).unwrap_or_default());
+    }
+
+    // ───────── sending
+
+    fn send(st: &State, id: u64, v: &Value) {
+        if let Some(c) = st.clients.get(&id) {
+            let _ = c.tx.send(v.to_string());
+        }
+    }
+
+    fn error(st: &State, id: u64, code: &str) {
+        Self::send(st, id, &json!({ "t": "error", "code": code }));
+    }
+
+    fn notice(st: &State, id: u64, key: &str, args: Value) {
+        Self::send(st, id, &json!({ "t": "notice", "key": key, "args": args }));
+    }
+
+    /// To everyone in the meeting (not the waiting room), or only those `filter` lets through.
+    fn broadcast(st: &State, code: &str, v: &Value, filter: impl Fn(&Person) -> bool) {
+        if let Some(m) = st.meetings.get(code) {
+            let text = v.to_string();
+            for p in m.present().filter(|p| filter(p)) {
+                if let Some(c) = st.clients.get(&p.id) {
+                    let _ = c.tx.send(text.clone());
+                }
+            }
+        }
+    }
+
+    /// The meeting's state to everyone present, each with their own view.
+    fn meeting_changed(st: &State, code: &str) {
+        if let Some(m) = st.meetings.get(code) {
+            for p in m.present() {
+                Self::send(st, p.id, &json!({ "t": "meeting", "m": m.view(p) }));
+            }
+        }
+    }
+
+    /// A person changed: to everyone present; people in the waiting room are seen by the hosts only.
+    fn person_changed(st: &State, code: &str, pid: u64) {
+        let Some(m) = st.meetings.get(code) else { return };
+        let Some(p) = m.people.get(&pid) else { return };
+        let msg = json!({ "t": "participant", "p": p });
+        Self::broadcast(st, code, &msg, |to| !p.waiting || to.role.is_mod());
+    }
+
+    // ───────── messages
+
+    pub fn message(&self, id: u64, text: &str) {
+        let Ok(v) = serde_json::from_str::<Value>(text) else { return };
+        let kind = s(&v, "t");
+        let cfg = self.cfg();
+        let mut st = self.state.lock().unwrap();
+        if !st.clients.contains_key(&id) {
+            return;
+        }
+        if kind == "hello" {
+            return self.hello(&mut st, &cfg, id, &v);
+        }
+        if kind == "ping" {
+            return Self::send(&st, id, &json!({ "t": "pong", "at": now_ms() }));
+        }
+        if !st.clients[&id].hello {
+            return Self::error(&st, id, "hello.first");
+        }
+        match kind.as_str() {
+            "create" => self.create(&mut st, &cfg, id, &v),
+            "schedule" => self.schedule(&mut st, &cfg, id, &v),
+            "unschedule" => {
+                let code = s(&v, "code");
+                let key = s(&v, "hostKey");
+                let before = st.scheduled.len();
+                st.scheduled.retain(|x| !(x.code == code && crate::config::same(&x.host_key, &key)));
+                if st.scheduled.len() != before {
+                    self.save_scheduled(&st);
+                    Self::send(&st, id, &json!({ "t": "unscheduled", "code": code }));
+                } else {
+                    Self::error(&st, id, "meeting.notFound");
+                }
+            }
+            "lookup" => {
+                let code = normalize_code(&s(&v, "code")).unwrap_or_default();
+                let live = st.meetings.get(&code).map(|m| json!({ "title": m.title, "hasPasscode": !m.passcode_hash.is_empty(), "live": true, "people": m.present().count() }));
+                let later = st.scheduled.iter().find(|x| x.code == code).map(|x| json!({ "title": x.title, "hasPasscode": !x.passcode_hash.is_empty(), "live": false, "start": x.start }));
+                Self::send(&st, id, &json!({ "t": "lookup", "code": code, "found": live.or(later) }));
+            }
+            "join" => self.join(&mut st, &cfg, id, &v),
+            "cloudList" => {
+                // The recordings of the meetings whose host key the window knows.
+                let keys: Vec<(String, String)> = v.get("meetings").and_then(|x| x.as_array()).map(|a| a.iter().map(|k| (s(k, "code"), s(k, "hostKey"))).filter(|(c, k)| !c.is_empty() && !k.is_empty()).collect()).unwrap_or_default();
+                let media = self.media.lock().unwrap();
+                let items: Vec<Value> = media.recordings.iter().filter(|r| keys.iter().any(|(c, k)| *c == r.code && crate::config::same(k, &r.host_key))).map(|r| r.view()).collect();
+                drop(media);
+                Self::send(&st, id, &json!({ "t": "cloudList", "items": items }));
+            }
+            "cloudDelete" => {
+                let rid = s(&v, "id");
+                let mut media = self.media.lock().unwrap();
+                let mine = media.recordings.iter().any(|r| r.id == rid && crate::config::same(&r.host_key, &s(&v, "hostKey")));
+                let ok = mine && media.delete(&rid);
+                drop(media);
+                if ok {
+                    self.log.info(format!("Cloud recording {rid} deleted"));
+                    Self::send(&st, id, &json!({ "t": "cloudDeleted", "id": rid }));
+                } else {
+                    Self::error(&st, id, "cloud.notFound");
+                }
+            }
+            "leave" => {
+                self.leave(&mut st, id, false);
+                Self::send(&st, id, &json!({ "t": "left", "id": id, "self": true }));
+            }
+            "end" => self.end(&mut st, id),
+            _ => self.in_meeting(&mut st, &cfg, id, &kind, &v),
+        }
+    }
+
+    fn hello(&self, st: &mut State, cfg: &Config, id: u64, v: &Value) {
+        let name = clean(&s(v, "name"), 60);
+        let c = st.clients.get_mut(&id).unwrap();
+        c.name = if name.is_empty() { "Guest".into() } else { name };
+        c.device = match s(v, "device").as_str() {
+            "web" => "web".into(),
+            "phone" => "phone".into(),
+            _ => "app".into(),
+        };
+        c.device_id = clean(&s(v, "deviceId"), 80);
+        let first = !c.hello;
+        c.hello = true;
+        let (cname, caddr, ctoken) = (c.name.clone(), c.address.clone(), c.token.clone());
+        if first {
+            self.log.info(format!("{cname} connected from {caddr}"));
+        }
+        Self::send(st, id, &json!({
+            "t": "welcome", "id": id, "token": ctoken, "server": cfg.name, "version": VERSION, "protocol": PROTOCOL,
+            "fingerprint": self.fingerprint(), "stun": cfg.stun, "ice": cfg.ice_servers, "createPolicy": cfg.create_policy,
+            "maxFileMb": cfg.max_file_mb, "maxParticipants": cfg.max_participants,
+            "ai": crate::ai::configured(cfg), "cloud": true,
+            "sip": { "port": self.sip_port.load(Ordering::Relaxed), "number": cfg.sip_number },
+        }));
+    }
+
+    fn create(&self, st: &mut State, cfg: &Config, id: u64, v: &Value) {
+        if !cfg.may_create(&s(v, "createPassword")) {
+            return Self::error(st, id, "create.denied");
+        }
+        if st.meetings.len() >= cfg.max_meetings {
+            return Self::error(st, id, "server.full");
+        }
+        let taken = |c: &str| st.meetings.contains_key(c) || st.scheduled.iter().any(|x| x.code == c);
+        let code = new_code(&taken);
+        let title = clean(&s(v, "title"), 100);
+        // The name the creator gives now (it may have changed since the connection said hello).
+        let name = { let n = clean(&s(v, "name"), 60); if n.is_empty() { st.clients[&id].name.clone() } else { n } };
+        let title = if title.is_empty() { format!("{name}'s meeting") } else { title };
+        let m = Meeting::new(code.clone(), title.clone(), &clean(&s(v, "passcode"), 40), Settings::from_value(v.get("settings")));
+        let host_key = m.host_key.clone();
+        st.meetings.insert(code.clone(), m);
+        self.log.info(format!("{name} started meeting {code} ({title})"));
+        Self::send(st, id, &json!({ "t": "created", "code": code, "hostKey": host_key, "title": title }));
+        let join = json!({ "code": code, "passcode": s(v, "passcode"), "hostKey": host_key, "name": name, "audio": b(v, "audio"), "video": b(v, "video"), "cameraStream": s(v, "cameraStream") });
+        self.join(st, cfg, id, &join);
+    }
+
+    fn schedule(&self, st: &mut State, cfg: &Config, id: u64, v: &Value) {
+        if !cfg.may_create(&s(v, "createPassword")) {
+            return Self::error(st, id, "create.denied");
+        }
+        let repeat = s(v, "repeat");
+        let repeat = if ["daily", "weekly", "monthly", "always"].contains(&repeat.as_str()) { repeat } else { "none".into() };
+        // Changing a meeting already scheduled (its host key proves it is theirs).
+        let existing = normalize_code(&s(v, "code")).and_then(|code| st.scheduled.iter().position(|x| x.code == code && crate::config::same(&x.host_key, &s(v, "hostKey"))));
+        let taken = |c: &str| st.meetings.contains_key(c) || st.scheduled.iter().any(|x| x.code == c);
+        let code = existing.map(|i| st.scheduled[i].code.clone()).unwrap_or_else(|| new_code(&taken));
+        let salt = crate::config::new_salt();
+        let passcode = clean(&s(v, "passcode"), 40);
+        let item = Scheduled {
+            code: code.clone(),
+            title: { let t = clean(&s(v, "title"), 100); if t.is_empty() { format!("{}'s meeting", st.clients[&id].name) } else { t } },
+            passcode_hash: if passcode.is_empty() { String::new() } else { crate::config::salted(&salt, &passcode) },
+            passcode_salt: salt,
+            host_key: existing.map(|i| st.scheduled[i].host_key.clone()).unwrap_or_else(crate::config::new_salt),
+            start: n(v, "start"),
+            minutes: n(v, "minutes").clamp(5, 24 * 60),
+            repeat,
+            settings: Settings::from_value(v.get("settings")),
+            created_at: now_ms(),
+            owner: st.clients[&id].name.clone(),
+        };
+        let reply = json!({ "t": "scheduled", "code": code, "hostKey": item.host_key, "title": item.title, "start": item.start, "minutes": item.minutes, "repeat": item.repeat });
+        match existing {
+            Some(i) => st.scheduled[i] = item,
+            None => st.scheduled.push(item),
+        }
+        self.save_scheduled(st);
+        self.log.info(format!("Meeting {code} scheduled"));
+        Self::send(st, id, &reply);
+    }
+
+    fn join(&self, st: &mut State, cfg: &Config, id: u64, v: &Value) {
+        let Some(code) = normalize_code(&s(v, "code")) else { return Self::error(st, id, "meeting.badCode") };
+        if st.clients[&id].meeting.is_some() {
+            self.leave(st, id, false);
+        }
+        // A scheduled meeting begins when the first person comes.
+        if !st.meetings.contains_key(&code) {
+            let Some(plan) = st.scheduled.iter().find(|x| x.code == code).cloned() else { return Self::error(st, id, "meeting.notFound") };
+            let mut m = Meeting::new(code.clone(), plan.title.clone(), "", plan.settings.clone());
+            m.passcode_salt = plan.passcode_salt;
+            m.passcode_hash = plan.passcode_hash;
+            m.host_key = plan.host_key;
+            m.scheduled = true;
+            st.meetings.insert(code.clone(), m);
+        }
+        let client = &st.clients[&id];
+        let (cname, cdevice, cdevice_id, caddr) = (client.name.clone(), client.device.clone(), client.device_id.clone(), client.address.clone());
+        let m = st.meetings.get(&code).unwrap();
+        let is_host = crate::config::same(&s(v, "hostKey"), &m.host_key) && !s(v, "hostKey").is_empty();
+        if !is_host && !m.passcode_ok(&s(v, "passcode")) {
+            return Self::error(st, id, if s(v, "passcode").is_empty() { "meeting.passcodeNeeded" } else { "meeting.wrongPasscode" });
+        }
+        if !is_host && m.locked {
+            return Self::error(st, id, "meeting.locked");
+        }
+        if !is_host && !cdevice_id.is_empty() && m.banned.contains(&cdevice_id) {
+            return Self::error(st, id, "meeting.removed");
+        }
+        if m.people.len() >= cfg.max_participants {
+            return Self::error(st, id, "meeting.full");
+        }
+        let host_here = m.host().is_some();
+        let viewer = b(v, "viewer");
+        let name = { let n = clean(&s(v, "name"), 60); if n.is_empty() { cname } else { n } };
+        let role = if is_host {
+            if host_here { Role::Cohost } else { Role::Host }
+        } else if viewer {
+            Role::Viewer
+        } else {
+            Role::Participant
+        };
+        let waiting = !role.is_mod() && (m.settings.waiting_room || (!host_here && !m.settings.join_before_host && m.scheduled));
+        let settings = m.settings.clone();
+        let now = now_ms();
+        let phone = cdevice == "phone";
+        let person = Person {
+            id,
+            name: name.clone(),
+            role,
+            device: cdevice,
+            audio: b(v, "audio") && !settings.mute_on_entry && role != Role::Viewer && !b(v, "companion"),
+            video: b(v, "video") && settings.video_on_entry && settings.allow_video && role != Role::Viewer && !b(v, "companion") && !phone,
+            screen: false,
+            screen_stream: String::new(),
+            camera_stream: clean(&s(v, "cameraStream"), 80),
+            phone_stream: String::new(),
+            translate: String::new(),
+            hand_at: 0,
+            room: 0,
+            waiting,
+            companion: b(v, "companion"),
+            joined_at: now,
+            may_record: false,
+            status: String::new(),
+            unmute_ok: false,
+            device_id: cdevice_id,
+            address: caddr,
+        };
+        let m = st.meetings.get_mut(&code).unwrap();
+        if m.started_at == 0 {
+            m.started_at = now;
+        }
+        m.people.insert(id, person);
+        st.clients.get_mut(&id).unwrap().meeting = Some(code.clone());
+        if waiting {
+            let reason = if !host_here && !settings.join_before_host && st.meetings[&code].scheduled { "host" } else { "room" };
+            let title = st.meetings[&code].title.clone();
+            Self::send(st, id, &json!({ "t": "waiting", "code": code, "title": title, "reason": reason }));
+            Self::person_changed(st, &code, id);
+            let mods: Vec<u64> = st.meetings[&code].present().filter(|p| p.role.is_mod()).map(|p| p.id).collect();
+            for to in mods {
+                Self::notice(st, to, "notice.waiting", json!({ "name": name }));
+            }
+            self.log.info(format!("{name} waits to join {code}"));
+            return;
+        }
+        self.admitted(st, &code, id, is_host);
+        // The host has come: people waiting for the host may come in (the waiting room still holds them if it is on).
+        if role == Role::Host && !settings.waiting_room {
+            let waiting: Vec<u64> = st.meetings[&code].people.values().filter(|p| p.waiting).map(|p| p.id).collect();
+            for w in waiting {
+                st.meetings.get_mut(&code).unwrap().people.get_mut(&w).unwrap().waiting = false;
+                self.admitted(st, &code, w, false);
+            }
+        }
+    }
+
+    /// In the meeting: the person gets everything, everyone else gets the person.
+    fn admitted(&self, st: &mut State, code: &str, id: u64, with_key: bool) {
+        let m = st.meetings.get_mut(code).unwrap();
+        let p = m.people.get(&id).unwrap().clone();
+        m.attendance.push(Attendance { id: p.id, name: p.name.clone(), role: p.role, joined: now_ms(), left: 0, address: p.address.clone() });
+        let m = &st.meetings[code];
+        let people: Vec<&Person> = m.people.values().filter(|x| !x.waiting || p.role.is_mod()).collect();
+        let chat: Vec<&Value> = m.chat.iter().filter(|c| { let to = n(c, "to"); let from = n(c, "from"); to == 0 || to == id || from == id || (to == u64::MAX && p.role.is_mod()) }).collect();
+        let reply = json!({
+            "t": "joined", "self": p, "meeting": m.view(&p), "people": people, "chat": chat,
+            "whiteboard": m.whiteboard, "transcript": m.transcript, "hostKey": if with_key || p.role == Role::Host { json!(m.host_key) } else { Value::Null },
+        });
+        Self::send(st, id, &reply);
+        Self::person_changed(st, code, id);
+        if m.settings.show_join_leave {
+            self.log.info(format!("{} joined {code}", p.name));
+        }
+        Self::pick_bridge(st, code);
+    }
+
+    fn leave(&self, st: &mut State, id: u64, removed: bool) {
+        if let Some(code) = st.clients.get(&id).and_then(|c| c.meeting.clone()) {
+            let owned: Vec<String> = self.media.lock().unwrap().sessions.values().filter(|x| x.owner == id).map(|x| x.sid.clone()).collect();
+            for sid in owned {
+                self.stop_media(st, &code, &sid);
+            }
+        }
+        let Some(code) = st.clients.get_mut(&id).and_then(|c| c.meeting.take()) else { return };
+        let Some(m) = st.meetings.get_mut(&code) else { return };
+        let Some(p) = m.people.remove(&id) else { return };
+        if let Some(a) = m.attendance.iter_mut().rev().find(|a| a.id == p.id && a.left == 0) {
+            a.left = now_ms();
+        }
+        m.recording.remove(&id);
+        m.spotlight.retain(|x| *x != id);
+        m.breakout.assign.remove(&id);
+        m.remote.retain(|(o, c)| *o != id && *c != id);
+        if m.captioner == id {
+            m.captioner = 0;
+        }
+        if removed && !m.settings.allow_rejoin && !p.device_id.is_empty() {
+            m.banned.insert(p.device_id.clone());
+        }
+        let empty = m.people.is_empty();
+        let mut new_host = None;
+        if p.role == Role::Host && !empty {
+            // The host's role passes on: a co-host first, then whoever came first (not a viewer).
+            let next = m.present().filter(|x| x.role == Role::Cohost).min_by_key(|x| x.joined_at).or_else(|| m.present().filter(|x| x.role == Role::Participant).min_by_key(|x| x.joined_at)).map(|x| x.id);
+            if let Some(next) = next {
+                m.people.get_mut(&next).unwrap().role = Role::Host;
+                new_host = Some(next);
+            }
+        }
+        let msg = json!({ "t": "left", "id": id, "name": p.name });
+        Self::broadcast(st, &code, &msg, |_| true);
+        if let Some(h) = new_host {
+            Self::person_changed(st, &code, h);
+            Self::meeting_changed(st, &code);
+            let key = st.meetings[&code].host_key.clone();
+            Self::send(st, h, &json!({ "t": "hostKey", "hostKey": key }));
+            Self::notice(st, h, "notice.youAreHost", json!({}));
+        }
+        self.log.info(format!("{} left {code}", p.name));
+        if empty {
+            self.finish(st, &code);
+        } else {
+            Self::pick_bridge(st, &code);
+        }
+    }
+
+    /// The meeting is over: its attendance goes to the history; a scheduled meeting keeps its code.
+    fn finish(&self, st: &mut State, code: &str) {
+        let sids: Vec<String> = self.media.lock().unwrap().sessions.values().filter(|x| x.code == code).map(|x| x.sid.clone()).collect();
+        for sid in sids {
+            self.stop_media(st, code, &sid);
+        }
+        let Some(m) = st.meetings.remove(code) else { return };
+        let people = m.attendance.iter().map(|a| a.name.clone()).collect::<std::collections::HashSet<_>>().len();
+        if m.started_at > 0 {
+            let summary = crate::ai::builtin_summary(&Self::material(&m, None, "en"));
+            st.history.push(Finished { code: m.code.clone(), title: m.title.clone(), started_at: m.started_at, ended_at: now_ms(), people, attendance_csv: m.attendance_csv(), summary });
+            let over = st.history.len().saturating_sub(500);
+            st.history.drain(..over);
+            self.save_history(st);
+        }
+        let ids: Vec<String> = st.files.iter().filter(|(_, f)| f.meeting == code).map(|(k, _)| k.clone()).collect();
+        for k in ids {
+            if let Some(f) = st.files.remove(&k) {
+                let _ = std::fs::remove_file(&f.path);
+            }
+        }
+        // A one-time scheduled meeting is used up once its time has passed.
+        st.scheduled.retain(|x| !(x.code == code && x.repeat == "none" && x.start + x.minutes * 60_000 < now_ms()));
+        self.save_scheduled(st);
+        self.log.info(format!("Meeting {code} ended"));
+    }
+
+    fn end(&self, st: &mut State, id: u64) {
+        let Some(code) = st.clients.get(&id).and_then(|c| c.meeting.clone()) else { return };
+        let is_host = st.meetings.get(&code).and_then(|m| m.people.get(&id)).map(|p| p.role == Role::Host).unwrap_or(false);
+        if !is_host {
+            return Self::error(st, id, "host.only");
+        }
+        self.end_meeting(st, &code, "ended");
+    }
+
+    pub fn end_meeting(&self, st: &mut State, code: &str, why: &str) {
+        let Some(m) = st.meetings.get(code) else { return };
+        let ids: Vec<u64> = m.people.keys().copied().collect();
+        for to in &ids {
+            Self::send(st, *to, &json!({ "t": "forced", "action": why }));
+        }
+        if let Some(m) = st.meetings.get_mut(code) {
+            let now = now_ms();
+            for a in m.attendance.iter_mut().filter(|a| a.left == 0) {
+                a.left = now;
+            }
+        }
+        for to in ids {
+            if let Some(c) = st.clients.get_mut(&to) {
+                c.meeting = None;
+            }
+        }
+        if let Some(m) = st.meetings.get_mut(code) {
+            m.people.clear();
+        }
+        self.finish(st, code);
+    }
+
+    // ───────── inside a meeting
+
+    fn in_meeting(&self, st: &mut State, cfg: &Config, id: u64, kind: &str, v: &Value) {
+        let Some(code) = st.clients[&id].meeting.clone() else { return Self::error(st, id, "meeting.notIn") };
+        let Some(me) = st.meetings.get(&code).and_then(|m| m.people.get(&id)).cloned() else { return };
+        if me.waiting {
+            return Self::error(st, id, "meeting.waiting");
+        }
+        match kind {
+            "signal" => {
+                let to = n(v, "to");
+                let ok = st.meetings[&code].people.get(&to).map(|p| !p.waiting).unwrap_or(false);
+                if ok {
+                    Self::send(st, to, &json!({ "t": "signal", "from": id, "data": v.get("data").cloned().unwrap_or(Value::Null) }));
+                }
+            }
+            "state" => self.state_change(st, &code, &me, v),
+            "chat" => self.chat(st, cfg, &code, &me, v),
+            "react" => {
+                let emoji = clean(&s(v, "emoji"), 16);
+                if emoji.is_empty() || (!st.meetings[&code].settings.allow_reactions && !me.role.is_mod()) {
+                    return;
+                }
+                let room = me.room;
+                Self::broadcast(st, &code, &json!({ "t": "react", "from": id, "name": me.name, "emoji": emoji }), |p| p.room == room);
+            }
+            "caption" => {
+                let m = &st.meetings[&code];
+                if !m.settings.captions || (m.captioner != 0 && m.captioner != id && !b(v, "own")) {
+                    return;
+                }
+                let text = clean(&s(v, "text"), 600);
+                if text.is_empty() {
+                    return;
+                }
+                let line = json!({ "t": "caption", "from": id, "name": me.name, "text": text, "final": b(v, "final"), "lang": clean(&s(v, "lang"), 12), "at": now_ms() });
+                if b(v, "final") {
+                    let m = st.meetings.get_mut(&code).unwrap();
+                    m.transcript.push(line.clone());
+                    let over = m.transcript.len().saturating_sub(3000);
+                    m.transcript.drain(..over);
+                }
+                let room = me.room;
+                Self::broadcast(st, &code, &line, |p| p.room == room && p.id != id);
+                if b(v, "final") {
+                    self.translate_caption(st, cfg, &code, &me, &line);
+                }
+            }
+            "host" => self.host_action(st, &code, &me, v),
+            "poll" => self.poll(st, &code, &me, v),
+            "qa" => self.qa(st, &code, &me, v),
+            "bo" => self.breakout(st, &code, &me, v),
+            "wb" => self.whiteboard(st, &code, &me, v),
+            "annotate" => {
+                if !st.meetings[&code].settings.allow_annotate && !me.role.is_mod() {
+                    return;
+                }
+                let room = me.room;
+                Self::broadcast(st, &code, &json!({ "t": "annotate", "from": id, "name": me.name, "op": v.get("op").cloned().unwrap_or(Value::Null) }), |p| p.room == room && p.id != id);
+            }
+            "notes" => {
+                let m = st.meetings.get_mut(&code).unwrap();
+                if m.settings.notes == "hosts" && !me.role.is_mod() {
+                    return Self::error(st, id, "notes.hostsOnly");
+                }
+                if n(v, "base") != m.notes_version {
+                    let msg = json!({ "t": "notesConflict", "notes": m.notes, "version": m.notes_version });
+                    return Self::send(st, id, &msg);
+                }
+                m.notes = s(v, "text").chars().take(100_000).collect();
+                m.notes_version += 1;
+                let msg = json!({ "t": "notes", "notes": m.notes, "version": m.notes_version, "by": me.name, "from": id });
+                Self::broadcast(st, &code, &msg, |_| true);
+            }
+            "rc" => self.remote(st, &code, &me, v),
+            "media" => self.media_message(st, cfg, &code, &me, v),
+            "phoneAudio" => {
+                // The bridge's mix of the meeting, for one caller.
+                if st.meetings[&code].bridge != id {
+                    return;
+                }
+                let to = n(v, "id");
+                let is_phone = st.meetings[&code].people.get(&to).is_some_and(|p| p.device == "phone");
+                if is_phone {
+                    Self::send(st, to, &json!({ "t": "phoneOut", "d": s(v, "d") }));
+                }
+            }
+            "summary" => {
+                let lang = if s(v, "lang") == "ko" { "ko" } else { "en" };
+                let material = Self::material(&st.meetings[&code], Some(&me), lang);
+                let engine = s(v, "engine");
+                if engine == "ai" && !crate::ai::configured(cfg) {
+                    return Self::error(st, id, "ai.off");
+                }
+                let Some(tx) = st.clients.get(&id).map(|c| c.tx.clone()) else { return };
+                if engine != "builtin" && crate::ai::configured(cfg) {
+                    let cfg = cfg.clone();
+                    let log = self.log.clone();
+                    std::thread::spawn(move || match crate::ai::ai_summary(&cfg, &material) {
+                        Ok(text) => {
+                            let _ = tx.send(json!({ "t": "summary", "text": text, "engine": "ai" }).to_string());
+                        }
+                        Err(e) => {
+                            log.warn(format!("AI summary failed: {e}"));
+                            let _ = tx.send(json!({ "t": "summary", "text": crate::ai::builtin_summary(&material), "engine": "builtin", "error": e }).to_string());
+                        }
+                    });
+                } else {
+                    let _ = tx.send(json!({ "t": "summary", "text": crate::ai::builtin_summary(&material), "engine": "builtin" }).to_string());
+                }
+            }
+            "attendance" => {
+                if !me.role.is_mod() {
+                    return Self::error(st, id, "host.only");
+                }
+                let csv = st.meetings.get(&code).map(|m| m.attendance_csv()).unwrap_or_default();
+                Self::send(st, id, &json!({ "t": "attendance", "csv": csv }));
+            }
+            _ => Self::error(st, id, "unknown"),
+        }
+    }
+
+    /// The attendance report names a person by the name they have now.
+    fn attendance_name(st: &mut State, code: &str, id: u64) {
+        let Some(m) = st.meetings.get_mut(code) else { return };
+        let Some(name) = m.people.get(&id).map(|p| p.name.clone()) else { return };
+        for a in m.attendance.iter_mut().filter(|a| a.id == id && a.left == 0) {
+            a.name.clone_from(&name);
+        }
+    }
+
+    fn state_change(&self, st: &mut State, code: &str, me: &Person, v: &Value) {
+        let id = me.id;
+        let m = st.meetings.get_mut(code).unwrap();
+        let settings = m.settings.clone();
+        let sharing_others: Vec<u64> = m.present().filter(|p| p.screen && p.id != id).map(|p| p.id).collect();
+        let p = m.people.get_mut(&id).unwrap();
+        let mut refused = None;
+        let mut stop_others = Vec::new();
+        if let Some(a) = v.get("audio").and_then(|x| x.as_bool()) {
+            if a && (p.role == Role::Viewer || p.companion) {
+                refused = Some("audio.notAllowed");
+            } else if a && !p.audio && !settings.allow_unmute && !p.role.is_mod() && !p.unmute_ok {
+                refused = Some("audio.hostMuted");
+            } else {
+                p.audio = a;
+                if a {
+                    p.unmute_ok = false;
+                }
+            }
+        }
+        if let Some(x) = v.get("video").and_then(|x| x.as_bool()) {
+            if x && (p.role == Role::Viewer || (!settings.allow_video && !p.role.is_mod())) {
+                refused = Some("video.notAllowed");
+            } else {
+                p.video = x;
+            }
+        }
+        if let Some(x) = v.get("screen").and_then(|x| x.as_bool()) {
+            if x && (p.role == Role::Viewer || (settings.share == "hosts" && !p.role.is_mod())) {
+                refused = Some("share.hostsOnly");
+            } else {
+                p.screen = x;
+                if x && !settings.multi_share {
+                    stop_others = sharing_others;
+                }
+            }
+        }
+        if let Some(x) = v.get("screenStream").and_then(|x| x.as_str()) {
+            p.screen_stream = clean(x, 80);
+        }
+        if let Some(x) = v.get("cameraStream").and_then(|x| x.as_str()) {
+            p.camera_stream = clean(x, 80);
+        }
+        if let Some(x) = v.get("phoneStream").and_then(|x| x.as_str()) {
+            p.phone_stream = clean(x, 80);
+        }
+        if let Some(x) = v.get("translate").and_then(|x| x.as_str()) {
+            let x = crate::ai::lang_of(x);
+            p.translate = if crate::ai::LANGS.iter().any(|(c, _)| *c == x) { x } else { String::new() };
+        }
+        if let Some(x) = v.get("hand").and_then(|x| x.as_bool()) {
+            p.hand_at = if x { if p.hand_at == 0 { now_ms() } else { p.hand_at } } else { 0 };
+        }
+        if let Some(x) = v.get("status").and_then(|x| x.as_str()) {
+            let x = clean(x, 16);
+            if ["", "yes", "no", "slower", "faster", "away", "coffee"].contains(&x.as_str()) {
+                p.status = x;
+            }
+        }
+        if let Some(x) = v.get("name").and_then(|x| x.as_str()) {
+            let x = clean(x, 60);
+            if !x.is_empty() {
+                if settings.allow_rename || p.role.is_mod() {
+                    p.name = x;
+                } else {
+                    refused = Some("rename.notAllowed");
+                }
+            }
+        }
+        // Who is speaking goes straight through (it changes many times a second and is not kept).
+        if let Some(x) = v.get("speaking").and_then(|x| x.as_bool()) {
+            let room = me.room;
+            Self::broadcast(st, code, &json!({ "t": "speaking", "id": id, "on": x, "level": v.get("level").cloned().unwrap_or(json!(0)) }), |q| q.room == room && q.id != id);
+            if v.as_object().map(|o| o.len() <= 4).unwrap_or(true) {
+                return;
+            }
+        }
+        Self::attendance_name(st, code, id);
+        if let Some(why) = refused {
+            Self::error(st, id, why);
+        }
+        for other in stop_others {
+            Self::send(st, other, &json!({ "t": "forced", "action": "stopShare", "by": me.name }));
+            if let Some(o) = st.meetings.get_mut(code).and_then(|m| m.people.get_mut(&other)) {
+                o.screen = false;
+            }
+            Self::person_changed(st, code, other);
+        }
+        Self::person_changed(st, code, id);
+    }
+
+    fn chat(&self, st: &mut State, cfg: &Config, code: &str, me: &Person, v: &Value) {
+        let id = me.id;
+        let m = st.meetings.get_mut(code).unwrap();
+        // "hosts" (or u64::MAX) writes to the hosts and co-hosts only.
+        let mut to = if s(v, "to") == "hosts" { u64::MAX } else { n(v, "to") };
+        let text = clean(&s(v, "text"), 4000);
+        let file = v.get("file").filter(|f| f.is_object()).cloned();
+        if text.is_empty() && file.is_none() {
+            return;
+        }
+        if file.is_some() && !m.settings.chat_files && !me.role.is_mod() {
+            return Self::error(st, id, "chat.noFiles");
+        }
+        let moderator = me.role.is_mod();
+        if !moderator {
+            match m.settings.chat.as_str() {
+                "none" => return Self::error(st, id, "chat.off"),
+                // Participants may write to the hosts only: everyone-messages go to the hosts.
+                "hosts" if to == 0 || m.people.get(&to).map(|p| !p.role.is_mod()).unwrap_or(true) => to = u64::MAX,
+                _ => {}
+            }
+            if to != 0 && to != u64::MAX && !m.settings.private_chat && !m.people.get(&to).map(|p| p.role.is_mod()).unwrap_or(false) {
+                return Self::error(st, id, "chat.noPrivate");
+            }
+        }
+        if to != 0 && to != u64::MAX && !m.people.contains_key(&to) {
+            return Self::error(st, id, "chat.gone");
+        }
+        let item_id = m.item_id();
+        let to_name = if to == u64::MAX { String::new() } else { m.people.get(&to).map(|p| p.name.clone()).unwrap_or_default() };
+        let msg = json!({
+            "t": "chat", "id": item_id, "from": id, "name": me.name, "to": to, "toName": to_name, "text": text,
+            "file": file.map(|f| json!({ "id": s(&f, "id"), "name": clean(&s(&f, "name"), 200), "size": n(&f, "size").min(cfg.max_file_mb * 1_048_576) })),
+            "room": me.room, "at": now_ms(), "reply": v.get("reply").and_then(|x| x.as_u64()),
+        });
+        m.chat.push(msg.clone());
+        let over = m.chat.len().saturating_sub(2000);
+        m.chat.drain(..over);
+        let room = me.room;
+        Self::broadcast(st, code, &msg, |p| match to {
+            0 => p.room == room || p.role.is_mod(),
+            u64::MAX => p.role.is_mod() || p.id == id,
+            t => p.id == t || p.id == id,
+        });
+    }
+
+    fn host_action(&self, st: &mut State, code: &str, me: &Person, v: &Value) {
+        let id = me.id;
+        let action = s(v, "action");
+        let target = n(v, "id");
+        // Asking the host to let one record is for everyone; the rest is for hosts and co-hosts.
+        if action == "record" {
+            let m = st.meetings.get_mut(code).unwrap();
+            let on = b(v, "on");
+            if on && !me.role.is_mod() && !m.people[&id].may_record {
+                if !m.settings.allow_record_request {
+                    return Self::error(st, id, "record.notAllowed");
+                }
+                let mods: Vec<u64> = m.present().filter(|p| p.role.is_mod()).map(|p| p.id).collect();
+                for to in mods {
+                    Self::send(st, to, &json!({ "t": "recordAsk", "id": id, "name": me.name }));
+                }
+                return Self::notice(st, id, "notice.recordAsked", json!({}));
+            }
+            if on {
+                m.recording.insert(id);
+            } else {
+                m.recording.remove(&id);
+            }
+            return Self::meeting_changed(st, code);
+        }
+        if !me.role.is_mod() {
+            return Self::error(st, id, "host.only");
+        }
+        let exists = st.meetings[code].people.contains_key(&target);
+        let target_role = st.meetings[code].people.get(&target).map(|p| p.role);
+        // A co-host cannot act on the host.
+        if me.role == Role::Cohost && target_role == Some(Role::Host) && action != "pin" {
+            return Self::error(st, id, "host.only");
+        }
+        match action.as_str() {
+            "admit" | "admitAll" => {
+                let list: Vec<u64> = st.meetings[code].people.values().filter(|p| p.waiting && (action == "admitAll" || p.id == target)).map(|p| p.id).collect();
+                for w in list {
+                    st.meetings.get_mut(code).unwrap().people.get_mut(&w).unwrap().waiting = false;
+                    self.admitted(st, code, w, false);
+                }
+            }
+            "deny" | "remove" if exists => {
+                let name = st.meetings[code].people[&target].name.clone();
+                Self::send(st, target, &json!({ "t": "forced", "action": if action == "deny" { "denied" } else { "removed" }, "by": me.name }));
+                self.leave(st, target, action == "remove");
+                self.log.info(format!("{} {} {name} from {code}", me.name, if action == "deny" { "turned away" } else { "removed" }));
+            }
+            "toWaiting" if exists => {
+                let m = st.meetings.get_mut(code).unwrap();
+                m.people.get_mut(&target).unwrap().waiting = true;
+                let title = m.title.clone();
+                Self::send(st, target, &json!({ "t": "forced", "action": "toWaiting" }));
+                Self::send(st, target, &json!({ "t": "waiting", "code": code, "title": title, "reason": "room" }));
+                Self::broadcast(st, code, &json!({ "t": "left", "id": target, "toWaiting": true }), |p| !p.role.is_mod());
+                Self::person_changed(st, code, target);
+            }
+            "mute" | "stopVideo" | "askUnmute" | "askVideo" | "stopShare" if exists => {
+                let p = st.meetings.get_mut(code).unwrap().people.get_mut(&target).unwrap();
+                match action.as_str() {
+                    "mute" => p.audio = false,
+                    "stopVideo" => p.video = false,
+                    "stopShare" => p.screen = false,
+                    "askUnmute" => p.unmute_ok = true,
+                    _ => {}
+                }
+                Self::send(st, target, &json!({ "t": "forced", "action": action, "by": me.name }));
+                Self::person_changed(st, code, target);
+            }
+            "muteAll" => {
+                let ids: Vec<u64> = st.meetings[code].present().filter(|p| p.id != id && p.role != Role::Host).map(|p| p.id).collect();
+                for t in ids {
+                    st.meetings.get_mut(code).unwrap().people.get_mut(&t).unwrap().audio = false;
+                    Self::send(st, t, &json!({ "t": "forced", "action": "mute", "by": me.name }));
+                    Self::person_changed(st, code, t);
+                }
+            }
+            "lowerHands" => {
+                let ids: Vec<u64> = st.meetings[code].present().filter(|p| p.hand_at != 0).map(|p| p.id).collect();
+                for t in ids {
+                    st.meetings.get_mut(code).unwrap().people.get_mut(&t).unwrap().hand_at = 0;
+                    Self::person_changed(st, code, t);
+                }
+            }
+            "role" if exists => {
+                let Some(role) = Role::parse(&s(v, "role")) else { return Self::error(st, id, "bad") };
+                if role == Role::Host && me.role != Role::Host {
+                    return Self::error(st, id, "host.only");
+                }
+                let m = st.meetings.get_mut(code).unwrap();
+                if role == Role::Host {
+                    m.people.get_mut(&id).unwrap().role = Role::Cohost;
+                    let key = m.host_key.clone();
+                    Self::send(st, target, &json!({ "t": "hostKey", "hostKey": key }));
+                    Self::person_changed(st, code, id);
+                }
+                let m = st.meetings.get_mut(code).unwrap();
+                let p = m.people.get_mut(&target).unwrap();
+                p.role = role;
+                if role == Role::Viewer {
+                    p.audio = false;
+                    p.video = false;
+                    p.screen = false;
+                }
+                Self::person_changed(st, code, target);
+                Self::meeting_changed(st, code);
+                Self::notice(st, target, &format!("notice.role.{}", s(v, "role")), json!({ "by": me.name }));
+                Self::pick_bridge(st, code);
+            }
+            "rename" if exists => {
+                let name = clean(&s(v, "name"), 60);
+                if !name.is_empty() {
+                    st.meetings.get_mut(code).unwrap().people.get_mut(&target).unwrap().name = name;
+                    Self::attendance_name(st, code, target);
+                    Self::person_changed(st, code, target);
+                }
+            }
+            "lock" => {
+                st.meetings.get_mut(code).unwrap().locked = b(v, "on");
+                Self::meeting_changed(st, code);
+            }
+            "set" => {
+                let key = s(v, "key");
+                let value = v.get("value").cloned().unwrap_or(Value::Null);
+                if !st.meetings.get_mut(code).unwrap().settings.set(&key, &value) {
+                    return Self::error(st, id, "setting.bad");
+                }
+                Self::meeting_changed(st, code);
+            }
+            "title" => {
+                let title = clean(&s(v, "title"), 100);
+                if !title.is_empty() {
+                    st.meetings.get_mut(code).unwrap().title = title;
+                    Self::meeting_changed(st, code);
+                }
+            }
+            "spotlight" => {
+                let m = st.meetings.get_mut(code).unwrap();
+                if target == 0 {
+                    m.spotlight.clear();
+                } else if exists {
+                    if b(v, "add") {
+                        if !m.spotlight.contains(&target) && m.spotlight.len() < 9 {
+                            m.spotlight.push(target);
+                        }
+                    } else if m.spotlight == [target] {
+                        m.spotlight.clear();
+                    } else {
+                        m.spotlight = vec![target];
+                    }
+                }
+                Self::meeting_changed(st, code);
+            }
+            "allowRecord" if exists => {
+                let on = b(v, "on");
+                st.meetings.get_mut(code).unwrap().people.get_mut(&target).unwrap().may_record = on;
+                Self::person_changed(st, code, target);
+                Self::notice(st, target, if on { "notice.recordAllowed" } else { "notice.recordDenied" }, json!({ "by": me.name }));
+            }
+            "stopRecord" if exists => {
+                st.meetings.get_mut(code).unwrap().recording.remove(&target);
+                Self::send(st, target, &json!({ "t": "forced", "action": "stopRecord", "by": me.name }));
+                Self::meeting_changed(st, code);
+            }
+            "captioner" => {
+                st.meetings.get_mut(code).unwrap().captioner = if exists { target } else { 0 };
+                Self::meeting_changed(st, code);
+                if exists {
+                    Self::notice(st, target, "notice.captioner", json!({ "by": me.name }));
+                }
+            }
+            "deleteChat" => {
+                let item = n(v, "item");
+                st.meetings.get_mut(code).unwrap().chat.retain(|c| n(c, "id") != item);
+                Self::broadcast(st, code, &json!({ "t": "chatDeleted", "id": item }), |_| true);
+            }
+            "whiteboard" => {
+                st.meetings.get_mut(code).unwrap().whiteboard_open = b(v, "on");
+                Self::meeting_changed(st, code);
+            }
+            _ => Self::error(st, id, "host.badAction"),
+        }
+    }
+
+    fn poll(&self, st: &mut State, code: &str, me: &Person, v: &Value) {
+        let id = me.id;
+        let action = s(v, "action");
+        let m = st.meetings.get_mut(code).unwrap();
+        let poll_id = n(v, "id");
+        if action == "vote" {
+            let Some(p) = m.polls.iter_mut().find(|p| p.id == poll_id) else { return };
+            if p.state != "open" {
+                return Self::error(st, id, "poll.closed");
+            }
+            let mut choices: Vec<usize> = v.get("choices").and_then(|x| x.as_array()).map(|a| a.iter().filter_map(|c| c.as_u64().map(|c| c as usize)).filter(|&c| c < p.options.len()).collect()).unwrap_or_default();
+            choices.sort_unstable();
+            choices.dedup();
+            if choices.is_empty() || (!p.multi && choices.len() > 1) {
+                return Self::error(st, id, "poll.badChoice");
+            }
+            p.votes.insert(id, (me.name.clone(), choices));
+            return Self::meeting_changed(st, code);
+        }
+        if !me.role.is_mod() {
+            return Self::error(st, id, "host.only");
+        }
+        match action.as_str() {
+            "create" | "edit" => {
+                let options: Vec<String> = v.get("options").and_then(|x| x.as_array()).map(|a| a.iter().filter_map(|o| o.as_str()).map(|o| clean(o, 200)).filter(|o| !o.is_empty()).take(10).collect()).unwrap_or_default();
+                let question = clean(&s(v, "question"), 300);
+                if question.is_empty() || options.len() < 2 {
+                    return Self::error(st, id, "poll.incomplete");
+                }
+                let correct: Vec<usize> = v.get("correct").and_then(|x| x.as_array()).map(|a| a.iter().filter_map(|c| c.as_u64().map(|c| c as usize)).filter(|&c| c < options.len()).collect()).unwrap_or_default();
+                if action == "edit" {
+                    let Some(p) = m.polls.iter_mut().find(|p| p.id == poll_id && p.state == "draft") else { return };
+                    p.question = question;
+                    p.options = options;
+                    p.multi = b(v, "multi");
+                    p.anonymous = b(v, "anonymous");
+                    p.correct = correct;
+                } else {
+                    let new_id = m.item_id();
+                    m.polls.push(Poll { id: new_id, question, options, multi: b(v, "multi"), anonymous: b(v, "anonymous"), correct, state: "draft".into(), shared: false, votes: Default::default() });
+                    if b(v, "launch") {
+                        m.polls.last_mut().unwrap().state = "open".into();
+                    }
+                }
+            }
+            "launch" | "end" | "share" | "unshare" | "relaunch" => {
+                let Some(p) = m.polls.iter_mut().find(|p| p.id == poll_id) else { return };
+                match action.as_str() {
+                    "launch" => p.state = "open".into(),
+                    "end" => p.state = "closed".into(),
+                    "share" => p.shared = true,
+                    "unshare" => p.shared = false,
+                    _ => {
+                        p.votes.clear();
+                        p.shared = false;
+                        p.state = "open".into();
+                    }
+                }
+                if action == "launch" {
+                    let q = p.question.clone();
+                    Self::broadcast(st, code, &json!({ "t": "notice", "key": "notice.poll", "args": { "question": q } }), |x| x.id != id);
+                }
+            }
+            "delete" => m.polls.retain(|p| p.id != poll_id),
+            _ => return Self::error(st, id, "bad"),
+        }
+        Self::meeting_changed(st, code);
+    }
+
+    fn qa(&self, st: &mut State, code: &str, me: &Person, v: &Value) {
+        let id = me.id;
+        let action = s(v, "action");
+        let m = st.meetings.get_mut(code).unwrap();
+        if !m.settings.qa && !me.role.is_mod() {
+            return Self::error(st, id, "qa.off");
+        }
+        let qid = n(v, "id");
+        match action.as_str() {
+            "ask" => {
+                let text = clean(&s(v, "text"), 1000);
+                if text.is_empty() {
+                    return;
+                }
+                let anonymous = b(v, "anonymous") && m.settings.anonymous_qa;
+                let new_id = m.item_id();
+                m.questions.push(Question { id: new_id, from: id, name: me.name.clone(), anonymous, text, at: now_ms(), votes: Default::default(), answers: Vec::new(), dismissed: false, answered: false });
+            }
+            "vote" => {
+                let Some(q) = m.questions.iter_mut().find(|q| q.id == qid) else { return };
+                if !q.votes.remove(&id) {
+                    q.votes.insert(id);
+                }
+            }
+            "delete" => {
+                let mine = m.questions.iter().any(|q| q.id == qid && q.from == id);
+                if !mine && !me.role.is_mod() {
+                    return Self::error(st, id, "host.only");
+                }
+                m.questions.retain(|q| q.id != qid);
+            }
+            "answer" | "dismiss" | "reopen" | "done" => {
+                if !me.role.is_mod() {
+                    return Self::error(st, id, "host.only");
+                }
+                let Some(q) = m.questions.iter_mut().find(|q| q.id == qid) else { return };
+                match action.as_str() {
+                    "answer" => {
+                        let text = clean(&s(v, "text"), 2000);
+                        if !text.is_empty() {
+                            q.answers.push(Answer { name: me.name.clone(), text, at: now_ms() });
+                            q.answered = true;
+                        }
+                    }
+                    "dismiss" => q.dismissed = true,
+                    "done" => q.answered = true,
+                    _ => {
+                        q.dismissed = false;
+                        q.answered = false;
+                    }
+                }
+            }
+            _ => return Self::error(st, id, "bad"),
+        }
+        Self::meeting_changed(st, code);
+    }
+
+    fn breakout(&self, st: &mut State, code: &str, me: &Person, v: &Value) {
+        let id = me.id;
+        let action = s(v, "action");
+        let m = st.meetings.get_mut(code).unwrap();
+        let room = n(v, "room") as u32;
+        let room_ok = |m: &Meeting, r: u32| r == 0 || m.breakout.rooms.iter().any(|x| x.id == r);
+        // What a participant may do: choose a room, come back, ask for help.
+        match action.as_str() {
+            "join" => {
+                if !m.breakout.open || !room_ok(m, room) {
+                    return Self::error(st, id, "bo.closed");
+                }
+                let allowed = me.role.is_mod() || (room == 0 && m.breakout.allow_return) || (room != 0 && m.breakout.allow_choose);
+                if !allowed {
+                    return Self::error(st, id, "bo.notAllowed");
+                }
+                m.people.get_mut(&id).unwrap().room = room;
+                m.breakout.assign.insert(id, room);
+                Self::person_changed(st, code, id);
+                return Self::meeting_changed(st, code);
+            }
+            "help" => {
+                let room_name = m.breakout.rooms.iter().find(|r| r.id == me.room).map(|r| r.name.clone()).unwrap_or_default();
+                let mods: Vec<u64> = m.present().filter(|p| p.role.is_mod()).map(|p| p.id).collect();
+                for to in mods {
+                    Self::send(st, to, &json!({ "t": "boHelp", "id": id, "name": me.name, "room": me.room, "roomName": room_name }));
+                }
+                return Self::notice(st, id, "notice.helpAsked", json!({}));
+            }
+            _ => {}
+        }
+        if !me.role.is_mod() {
+            return Self::error(st, id, "host.only");
+        }
+        match action.as_str() {
+            "setup" => {
+                if m.breakout.open {
+                    return Self::error(st, id, "bo.open");
+                }
+                let count = n(v, "count").clamp(1, 50) as u32;
+                let names: Vec<String> = v.get("names").and_then(|x| x.as_array()).map(|a| a.iter().filter_map(|x| x.as_str()).map(|x| clean(x, 40)).collect()).unwrap_or_default();
+                m.breakout.rooms = (1..=count).map(|i| RoomDef { id: i, name: names.get(i as usize - 1).filter(|x| !x.is_empty()).cloned().unwrap_or_else(|| format!("{i}")) }).collect();
+                m.breakout.assign.clear();
+                m.breakout.allow_choose = b(v, "allowChoose");
+                m.breakout.allow_return = v.get("allowReturn").and_then(|x| x.as_bool()).unwrap_or(true);
+                m.breakout.minutes = n(v, "minutes").min(24 * 60);
+                if s(v, "mode") == "auto" {
+                    use rand::seq::SliceRandom;
+                    let mut ids: Vec<u64> = m.present().filter(|p| !p.role.is_mod()).map(|p| p.id).collect();
+                    ids.shuffle(&mut rand::thread_rng());
+                    for (i, pid) in ids.into_iter().enumerate() {
+                        m.breakout.assign.insert(pid, (i as u32 % count) + 1);
+                    }
+                }
+            }
+            "options" => {
+                if let Some(x) = v.get("allowChoose").and_then(|x| x.as_bool()) {
+                    m.breakout.allow_choose = x;
+                }
+                if let Some(x) = v.get("allowReturn").and_then(|x| x.as_bool()) {
+                    m.breakout.allow_return = x;
+                }
+                if let Some(x) = v.get("minutes").and_then(|x| x.as_u64()) {
+                    m.breakout.minutes = x.min(24 * 60);
+                }
+            }
+            "assign" => {
+                let target = n(v, "id");
+                if !m.people.contains_key(&target) || !room_ok(m, room) {
+                    return Self::error(st, id, "bad");
+                }
+                m.breakout.assign.insert(target, room);
+                if m.breakout.open {
+                    m.people.get_mut(&target).unwrap().room = room;
+                    Self::person_changed(st, code, target);
+                }
+            }
+            "rename" => {
+                let name = clean(&s(v, "name"), 40);
+                if let Some(r) = m.breakout.rooms.iter_mut().find(|r| r.id == room) {
+                    if !name.is_empty() {
+                        r.name = name;
+                    }
+                }
+            }
+            "add" => {
+                let next = m.breakout.rooms.iter().map(|r| r.id).max().unwrap_or(0) + 1;
+                if next <= 50 {
+                    m.breakout.rooms.push(RoomDef { id: next, name: format!("{next}") });
+                }
+            }
+            "delete" => {
+                if m.breakout.open {
+                    return Self::error(st, id, "bo.open");
+                }
+                m.breakout.rooms.retain(|r| r.id != room);
+                m.breakout.assign.retain(|_, r| *r != room);
+            }
+            "open" => {
+                if m.breakout.rooms.is_empty() {
+                    return Self::error(st, id, "bo.noRooms");
+                }
+                m.breakout.open = true;
+                m.breakout.closing_at = 0;
+                m.breakout.opened_at = now_ms();
+                let moves: Vec<(u64, u32)> = m.breakout.assign.iter().map(|(p, r)| (*p, *r)).collect();
+                for (pid, r) in &moves {
+                    if let Some(p) = m.people.get_mut(pid) {
+                        p.room = *r;
+                    }
+                }
+                for (pid, _) in moves {
+                    Self::person_changed(st, code, pid);
+                }
+            }
+            "close" => {
+                let seconds = n(v, "seconds").min(600);
+                m.breakout.closing_at = now_ms() + seconds * 1000;
+                if seconds == 0 {
+                    self.close_rooms(st, code);
+                    return;
+                }
+            }
+            "broadcast" => {
+                let text = clean(&s(v, "text"), 500);
+                if !text.is_empty() {
+                    let name = me.name.clone();
+                    Self::broadcast(st, code, &json!({ "t": "boBroadcast", "name": name, "text": text }), |_| true);
+                }
+                return;
+            }
+            _ => return Self::error(st, id, "bad"),
+        }
+        Self::meeting_changed(st, code);
+    }
+
+    fn close_rooms(&self, st: &mut State, code: &str) {
+        let Some(m) = st.meetings.get_mut(code) else { return };
+        m.breakout.open = false;
+        m.breakout.closing_at = 0;
+        let moved: Vec<u64> = m.people.values_mut().filter(|p| p.room != 0).map(|p| { p.room = 0; p.id }).collect();
+        for pid in moved {
+            Self::person_changed(st, code, pid);
+        }
+        Self::meeting_changed(st, code);
+    }
+
+    fn whiteboard(&self, st: &mut State, code: &str, me: &Person, v: &Value) {
+        let id = me.id;
+        let m = st.meetings.get_mut(code).unwrap();
+        if m.settings.whiteboard == "hosts" && !me.role.is_mod() {
+            return Self::error(st, id, "wb.hostsOnly");
+        }
+        let Some(mut op) = v.get("op").filter(|o| o.is_object()).cloned() else { return };
+        let kind = s(&op, "k");
+        match kind.as_str() {
+            "clear" => {
+                m.whiteboard.clear();
+            }
+            "undo" => {
+                let Some(pos) = m.whiteboard.iter().rposition(|o| n(o, "by") == id) else { return };
+                let gone = m.whiteboard.remove(pos);
+                op = json!({ "k": "remove", "id": n(&gone, "id") });
+            }
+            "remove" => {
+                let target = n(&op, "id");
+                m.whiteboard.retain(|o| n(o, "id") != target);
+            }
+            "stroke" | "line" | "rect" | "ellipse" | "arrow" | "text" | "sticky" | "image" => {
+                let item_id = m.item_id();
+                op["id"] = json!(item_id);
+                op["by"] = json!(id);
+                if m.whiteboard.len() >= 20_000 {
+                    return Self::error(st, id, "wb.full");
+                }
+                m.whiteboard.push(op.clone());
+            }
+            "cursor" => {}
+            _ => return,
+        }
+        Self::broadcast(st, code, &json!({ "t": "wb", "from": id, "op": op }), |_| true);
+    }
+
+    fn remote(&self, st: &mut State, code: &str, me: &Person, v: &Value) {
+        let id = me.id;
+        let action = s(v, "action");
+        let to = n(v, "to");
+        let m = st.meetings.get_mut(code).unwrap();
+        if !m.people.contains_key(&to) || to == id {
+            return Self::error(st, id, "rc.gone");
+        }
+        match action.as_str() {
+            // The controller asks the one sharing; the owner grants, refuses or takes it back.
+            "request" | "deny" => {}
+            "grant" => {
+                m.remote.insert((id, to));
+            }
+            "revoke" | "stop" => {
+                m.remote.remove(&(id, to));
+                m.remote.remove(&(to, id));
+            }
+            "input" => {
+                if !m.remote.contains(&(to, id)) {
+                    return;
+                }
+                return Self::send(st, to, &json!({ "t": "rc", "action": "input", "from": id, "ev": v.get("ev").cloned().unwrap_or(Value::Null) }));
+            }
+            _ => return,
+        }
+        Self::send(st, to, &json!({ "t": "rc", "action": action, "from": id, "name": me.name }));
+        Self::meeting_changed(st, code);
+    }
+
+    // ───────── phones, media, summaries, translation
+
+    /// The window that carries the callers' sound: a host's or co-host's first, then whoever came first
+    /// (not a viewer, a companion device or a caller). None when nobody calls in.
+    fn pick_bridge(st: &mut State, code: &str) {
+        let Some(m) = st.meetings.get_mut(code) else { return };
+        let ok = |p: &Person| !p.waiting && p.device != "phone" && p.role != Role::Viewer && !p.companion && p.room == 0;
+        let phones = m.present().any(|p| p.device == "phone");
+        let current_ok = m.people.get(&m.bridge).is_some_and(ok);
+        let next = if !phones {
+            0
+        } else if current_ok {
+            m.bridge
+        } else {
+            m.present().filter(|p| ok(p)).min_by_key(|p| (!p.role.is_mod(), p.joined_at)).map(|p| p.id).unwrap_or(0)
+        };
+        if next == m.bridge {
+            return;
+        }
+        let old = std::mem::replace(&mut m.bridge, next);
+        if old != 0 {
+            Self::send(st, old, &json!({ "t": "phoneBridge", "on": false }));
+        }
+        if next != 0 {
+            Self::send(st, next, &json!({ "t": "phoneBridge", "on": true }));
+        }
+        Self::meeting_changed(st, code);
+    }
+
+    /// A caller's sound (µ-law, base64) to the meeting's phone bridge.
+    pub fn phone_audio(&self, id: u64, data: &str) {
+        let st = self.state.lock().unwrap();
+        let Some(code) = st.clients.get(&id).and_then(|c| c.meeting.clone()) else { return };
+        let Some(m) = st.meetings.get(&code) else { return };
+        let Some(p) = m.people.get(&id) else { return };
+        if p.waiting || !p.audio || m.bridge == 0 {
+            return;
+        }
+        Self::send(&st, m.bridge, &json!({ "t": "phoneAudio", "id": id, "d": data }));
+    }
+
+    /// What a summary is made of, as `viewer` saw it (None: everything public, for the history).
+    fn material(m: &Meeting, viewer: Option<&Person>, lang: &str) -> crate::ai::Material {
+        let room = viewer.map(|p| p.room).unwrap_or(0);
+        let mut lines: Vec<(u64, String, String)> = m.transcript.iter().map(|c| (n(c, "at"), s(c, "name"), s(c, "text"))).collect();
+        for c in &m.chat {
+            if n(c, "to") == 0 && n(c, "room") as u32 == room && !s(c, "text").is_empty() {
+                lines.push((n(c, "at"), s(c, "name"), s(c, "text")));
+            }
+        }
+        lines.sort_by_key(|l| l.0);
+        let moderator = viewer.map(|p| p.role.is_mod()).unwrap_or(true);
+        crate::ai::Material {
+            title: m.title.clone(),
+            started_at: m.started_at,
+            now: now_ms(),
+            people: {
+                let mut names: Vec<String> = Vec::new();
+                for a in &m.attendance {
+                    if !names.contains(&a.name) {
+                        names.push(a.name.clone());
+                    }
+                }
+                names
+            },
+            lines,
+            questions: m.questions.iter().filter(|q| !q.dismissed).map(|q| (q.text.clone(), q.answers.iter().map(|a| a.text.clone()).collect())).collect(),
+            polls: m.polls.iter().filter(|p| p.state != "draft" && (moderator || p.shared)).map(|p| (p.question.clone(), p.options.iter().cloned().zip(p.counts()).collect())).collect(),
+            notes: m.notes.clone(),
+            lang: lang.into(),
+        }
+    }
+
+    /// A final caption, translated by the AI service for everyone who asked for another language.
+    fn translate_caption(&self, st: &State, cfg: &Config, code: &str, me: &Person, line: &Value) {
+        if !crate::ai::configured(cfg) {
+            return;
+        }
+        let Some(m) = st.meetings.get(code) else { return };
+        let source = crate::ai::lang_of(&s(line, "lang"));
+        let mut wanted: HashMap<String, Vec<Sender<String>>> = HashMap::new();
+        for p in m.present().filter(|p| p.room == me.room && !p.translate.is_empty() && p.translate != source) {
+            if let Some(c) = st.clients.get(&p.id) {
+                wanted.entry(p.translate.clone()).or_default().push(c.tx.clone());
+            }
+        }
+        for (lang, txs) in wanted {
+            let (cfg, line, log) = (cfg.clone(), line.clone(), self.log.clone());
+            std::thread::spawn(move || match crate::ai::translate(&cfg, &s(&line, "text"), &lang) {
+                Ok(text) => {
+                    let msg = json!({ "t": "captionTr", "from": line["from"], "name": line["name"], "at": line["at"], "lang": lang, "text": text, "source": line["text"] }).to_string();
+                    for tx in txs {
+                        let _ = tx.send(msg.clone());
+                    }
+                }
+                Err(e) => log.warn(format!("Caption translation into {lang} failed: {e}")),
+            });
+        }
+    }
+
+    /// Chat and captions of a meeting as text (beside a cloud recording).
+    fn meeting_text(m: &Meeting) -> String {
+        let mut out = format!("{} ({})\n\n", m.title, m.code);
+        let mut lines: Vec<(u64, String)> = Vec::new();
+        for c in &m.chat {
+            if n(c, "to") == 0 && !s(c, "text").is_empty() {
+                lines.push((n(c, "at"), format!("[chat] {}: {}", s(c, "name"), s(c, "text"))));
+            }
+        }
+        for c in &m.transcript {
+            lines.push((n(c, "at"), format!("{}: {}", s(c, "name"), s(c, "text"))));
+        }
+        lines.sort_by_key(|l| l.0);
+        for (at, text) in lines {
+            out.push_str(&format!("{} {text}\n", iso(at)));
+        }
+        out
+    }
+
+    fn media_message(&self, st: &mut State, cfg: &Config, code: &str, me: &Person, v: &Value) {
+        let id = me.id;
+        match s(v, "action").as_str() {
+            "start" => {
+                let record = b(v, "record");
+                let page = b(v, "live");
+                let url = v.pointer("/rtmp/url").and_then(|x| x.as_str()).unwrap_or("").trim().to_string();
+                let key = v.pointer("/rtmp/key").and_then(|x| x.as_str()).unwrap_or("").trim().to_string();
+                let service = !url.is_empty();
+                if (page || service) && !me.role.is_mod() {
+                    return Self::error(st, id, "host.only");
+                }
+                if record && !me.role.is_mod() && !me.may_record {
+                    return Self::error(st, id, "record.notAllowed");
+                }
+                if !record && !page && !service {
+                    return;
+                }
+                if service && crate::rtmp::split_target(&url, &key).is_none() {
+                    return Self::error(st, id, "live.badUrl");
+                }
+                let live = st.meetings[code].live.clone();
+                if (page && live.page) || (service && matches!(live.rtmp.as_str(), "connecting" | "live")) {
+                    return Self::error(st, id, "live.already");
+                }
+                if record && self.media.lock().unwrap().used_bytes() >= cfg.max_recordings_gb * 1_073_741_824 {
+                    return Self::error(st, id, "cloud.full");
+                }
+                let (title, host_key) = (st.meetings[code].title.clone(), st.meetings[code].host_key.clone());
+                let (tx, rx) = std::sync::mpsc::sync_channel::<crate::rtmp::Packet>(600);
+                let started = self.media.lock().unwrap().start(code, &title, &host_key, id, &me.name, record, page, service.then(|| tx.clone()));
+                drop(tx);
+                let sid = match started {
+                    Ok(sid) => sid,
+                    Err(e) => {
+                        self.log.warn(format!("Cloud recording could not start: {e}"));
+                        return Self::error(st, id, "cloud.disk");
+                    }
+                };
+                if service {
+                    let weak = self.this.get().cloned();
+                    let (code2, sid2) = (code.to_string(), sid.clone());
+                    std::thread::spawn(move || {
+                        crate::rtmp::publish(&url, &key, rx, &|status| {
+                            if let Some(hub) = weak.as_ref().and_then(|w| w.upgrade()) {
+                                hub.service_status(&code2, &sid2, status);
+                            }
+                        })
+                    });
+                }
+                let m = st.meetings.get_mut(code).unwrap();
+                if record {
+                    m.recording.insert(id);
+                }
+                let page_key = if page { self.media.lock().unwrap().feeds.get(code).map(|f| f.key.clone()).unwrap_or_default() } else { String::new() };
+                if page || service {
+                    m.live.on = true;
+                    m.live.by = id;
+                    m.live.sids.push(sid.clone());
+                    if page {
+                        m.live.page = true;
+                        m.live.url = format!("/live/{code}?k={page_key}");
+                    }
+                    if service {
+                        m.live.rtmp = "connecting".into();
+                        m.live.rtmp_error.clear();
+                    }
+                }
+                let url_out = m.live.url.clone();
+                Self::send(st, id, &json!({ "t": "media", "action": "started", "sid": sid, "record": record, "live": page, "service": service, "liveUrl": if page { url_out } else { String::new() } }));
+                if page || service {
+                    let ids: Vec<u64> = st.meetings[code].present().map(|p| p.id).collect();
+                    for to in ids {
+                        Self::notice(st, to, "notice.liveStarted", json!({ "by": me.name }));
+                    }
+                    self.log.info(format!("{} started a live stream of {code}", me.name));
+                }
+                if record {
+                    self.log.info(format!("{} started a cloud recording of {code}", me.name));
+                }
+                Self::meeting_changed(st, code);
+            }
+            "stop" => {
+                let sid = s(v, "sid");
+                let owner = self.media.lock().unwrap().sessions.get(&sid).map(|x| (x.owner, x.code.clone()));
+                match owner {
+                    Some((o, c)) if c == code && (o == id || me.role.is_mod()) => self.stop_media(st, code, &sid),
+                    _ => Self::error(st, id, "media.gone"),
+                }
+            }
+            _ => Self::error(st, id, "unknown"),
+        }
+    }
+
+    /// Ends a media session: the cloud recording is kept (with the meeting's text), the live stream stops.
+    fn stop_media(&self, st: &mut State, code: &str, sid: &str) {
+        let text = st.meetings.get(code).map(Self::meeting_text);
+        let Some(sess) = self.media.lock().unwrap().stop(sid, text) else { return };
+        let Some(m) = st.meetings.get_mut(code) else { return };
+        if sess.recorded {
+            m.recording.remove(&sess.owner);
+        }
+        if m.live.sids.iter().any(|x| x == sid) {
+            m.live.sids.retain(|x| x != sid);
+            if sess.live {
+                m.live.page = false;
+                m.live.url.clear();
+            }
+            if sess.service {
+                m.live.rtmp = "ended".into();
+            }
+            m.live.on = m.live.page || matches!(m.live.rtmp.as_str(), "connecting" | "live");
+            if !m.live.on {
+                let ids: Vec<u64> = m.present().map(|p| p.id).collect();
+                for to in ids {
+                    Self::notice(st, to, "notice.liveEnded", json!({}));
+                }
+            }
+        }
+        let rec = if sess.recorded { self.media.lock().unwrap().recordings.iter().find(|r| r.id == sess.rec_id).map(|r| r.view()) } else { None };
+        Self::send(st, sess.owner, &json!({ "t": "media", "action": "stopped", "sid": sid, "recording": rec }));
+        Self::meeting_changed(st, code);
+    }
+
+    /// How the live stream to a service goes (from its own thread).
+    pub fn service_status(&self, code: &str, sid: &str, status: crate::rtmp::Status) {
+        let mut st = self.state.lock().unwrap();
+        let Some(m) = st.meetings.get_mut(code) else { return };
+        if !m.live.sids.iter().any(|x| x == sid) {
+            return;
+        }
+        let changed = m.live.rtmp != status.state;
+        m.live.rtmp = status.state.into();
+        m.live.rtmp_error.clone_from(&status.error);
+        if status.state == "error" {
+            self.log.warn(format!("Live stream of {code} failed: {}", status.error));
+            m.live.on = m.live.page;
+        } else if changed {
+            self.log.info(format!("Live stream of {code}: {}", status.state));
+        }
+        if changed {
+            Self::meeting_changed(&st, code);
+        }
+        if status.state == "error" {
+            // The window stops sending (the session ends).
+            self.stop_media(&mut st, code, sid);
+        }
+    }
+
+    /// Once a second: breakout rooms closing, the meeting time limit, old chat files.
+    pub fn tick(&self) {
+        let cfg = self.cfg();
+        let now = now_ms();
+        let mut st = self.state.lock().unwrap();
+        let closing: Vec<String> = st.meetings.values().filter(|m| m.breakout.open && ((m.breakout.closing_at != 0 && m.breakout.closing_at <= now) || (m.breakout.minutes > 0 && m.breakout.closing_at == 0 && m.breakout.opened_at + m.breakout.minutes * 60_000 <= now))).map(|m| m.code.clone()).collect();
+        for code in closing {
+            let m = st.meetings.get_mut(&code).unwrap();
+            if m.breakout.closing_at == 0 {
+                // Time is up: a minute's warning first.
+                m.breakout.closing_at = now + 60_000;
+                Self::meeting_changed(&st, &code);
+            } else {
+                self.close_rooms(&mut st, &code);
+            }
+        }
+        if cfg.max_minutes > 0 {
+            let over: Vec<String> = st.meetings.values().filter(|m| m.started_at > 0 && m.started_at + cfg.max_minutes * 60_000 <= now).map(|m| m.code.clone()).collect();
+            for code in over {
+                self.log.warn(format!("Meeting {code} reached the time limit"));
+                self.end_meeting(&mut st, &code, "timeUp");
+            }
+        }
+        let keep = cfg.keep_files_hours * 3_600_000;
+        let old: Vec<String> = st.files.iter().filter(|(_, f)| f.at + keep < now).map(|(k, _)| k.clone()).collect();
+        for k in old {
+            if let Some(f) = st.files.remove(&k) {
+                let _ = std::fs::remove_file(f.path);
+            }
+        }
+        st.admin_tokens.retain(|(_, at)| at + 12 * 3_600_000 > now);
+        drop(st);
+        // Once a minute: old cloud recordings go.
+        if (now / 1000).is_multiple_of(60) {
+            self.media.lock().unwrap().expire(cfg.keep_recordings_days);
+        }
+    }
+
+    // ───────── for the admin console
+
+    pub fn status(&self) -> Value {
+        let cfg = self.cfg();
+        let st = self.state.lock().unwrap();
+        json!({
+            "name": cfg.name, "version": VERSION, "port": cfg.port, "fingerprint": self.fingerprint(), "startedAt": self.started_at,
+            "listening": self.listening.load(Ordering::SeqCst), "public": cfg.public, "dataDir": self.data_dir.to_string_lossy(),
+            "clients": st.clients.values().filter(|c| c.hello).count(), "meetings": st.meetings.len(),
+            "people": st.meetings.values().map(|m| m.people.len()).sum::<usize>(), "scheduled": st.scheduled.len(),
+            "webClient": self.web_root().map(|p| p.join("index.html").exists()).unwrap_or(false),
+            "recordings": self.media.lock().unwrap().recordings.len(), "recordingBytes": self.media.lock().unwrap().used_bytes(),
+            "sipPort": self.sip_port.load(Ordering::Relaxed), "ai": crate::ai::configured(&cfg),
+        })
+    }
+
+    pub fn meetings(&self) -> Value {
+        let st = self.state.lock().unwrap();
+        let mut list: Vec<Value> = st.meetings.values().map(|m| json!({
+            "code": m.code, "title": m.title, "startedAt": m.started_at, "locked": m.locked, "hasPasscode": !m.passcode_hash.is_empty(),
+            "recording": !m.recording.is_empty(), "breakout": m.breakout.open, "scheduled": m.scheduled, "live": m.live,
+            "people": m.people.values().map(|p| json!({ "id": p.id, "name": p.name, "role": p.role, "address": p.address, "device": p.device, "audio": p.audio, "video": p.video, "screen": p.screen, "waiting": p.waiting, "room": p.room, "joinedAt": p.joined_at })).collect::<Vec<_>>(),
+        })).collect();
+        list.sort_by_key(|m| n(m, "startedAt"));
+        Value::Array(list)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::mpsc::{channel, Receiver};
+
+    struct T {
+        hub: Hub,
+        rx: HashMap<u64, Receiver<String>>,
+    }
+
+    impl T {
+        fn new() -> T {
+            let dir = std::env::temp_dir().join(format!("mymeet-hub-{}-{}", std::process::id(), rand::random::<u32>()));
+            T { hub: Hub::new(Config::default(), None, dir, Arc::new(Log::new(true)), "FP".into(), None), rx: HashMap::new() }
+        }
+        fn client(&mut self, name: &str) -> u64 {
+            let (tx, rx) = channel();
+            let id = self.hub.connect("127.0.0.1".into(), tx);
+            self.rx.insert(id, rx);
+            self.send(id, json!({ "t": "hello", "name": name, "deviceId": format!("dev-{name}") }));
+            self.take(id);
+            id
+        }
+        fn send(&self, id: u64, v: Value) {
+            self.hub.message(id, &v.to_string());
+        }
+        fn take(&self, id: u64) -> Vec<Value> {
+            self.rx[&id].try_iter().map(|t| serde_json::from_str(&t).unwrap()).collect()
+        }
+        fn last(&self, id: u64, kind: &str) -> Value {
+            self.take(id).into_iter().rev().find(|m| m["t"] == kind).unwrap_or_else(|| panic!("no {kind} for {id}"))
+        }
+        /// A host with a new meeting and a participant in it.
+        fn pair(&mut self) -> (u64, u64, String) {
+            let h = self.client("Host");
+            self.send(h, json!({ "t": "create", "title": "Daily", "audio": true, "video": true }));
+            let code = self.last(h, "created")["code"].as_str().unwrap().to_string();
+            let p = self.client("Pat");
+            self.send(p, json!({ "t": "join", "code": code, "audio": true }));
+            assert_eq!(self.last(p, "joined")["self"]["role"], "participant");
+            self.take(h);
+            (h, p, code)
+        }
+    }
+
+    #[test]
+    fn create_join_signal_and_leave() {
+        let mut t = T::new();
+        let (h, p, code) = t.pair();
+        t.send(p, json!({ "t": "signal", "to": h, "data": { "sdp": "x" } }));
+        let sig = t.last(h, "signal");
+        assert_eq!((sig["from"].as_u64(), sig["data"]["sdp"].as_str()), (Some(p), Some("x")));
+        t.send(p, json!({ "t": "leave" }));
+        assert_eq!(t.last(h, "left")["id"].as_u64(), Some(p));
+        t.send(h, json!({ "t": "leave" }));
+        assert!(!t.hub.state.lock().unwrap().meetings.contains_key(&code), "an empty meeting ends");
+        assert_eq!(t.hub.state.lock().unwrap().history.len(), 1);
+    }
+
+    #[test]
+    fn passcode_lock_and_waiting_room() {
+        let mut t = T::new();
+        let h = t.client("Host");
+        t.send(h, json!({ "t": "create", "passcode": "1234", "settings": { "waitingRoom": true } }));
+        let code = t.last(h, "created")["code"].as_str().unwrap().to_string();
+        let p = t.client("Pat");
+        t.send(p, json!({ "t": "join", "code": code }));
+        assert_eq!(t.last(p, "error")["code"], "meeting.passcodeNeeded");
+        t.send(p, json!({ "t": "join", "code": code, "passcode": "0000" }));
+        assert_eq!(t.last(p, "error")["code"], "meeting.wrongPasscode");
+        t.send(p, json!({ "t": "join", "code": code, "passcode": "1234" }));
+        assert_eq!(t.last(p, "waiting")["reason"], "room");
+        let seen = t.take(h);
+        assert!(seen.iter().any(|m| m["t"] == "participant" && m["p"]["waiting"] == true));
+        // Waiting people cannot signal or chat.
+        t.send(p, json!({ "t": "chat", "text": "hi" }));
+        assert_eq!(t.last(p, "error")["code"], "meeting.waiting");
+        t.send(h, json!({ "t": "host", "action": "admit", "id": p }));
+        assert_eq!(t.last(p, "joined")["self"]["waiting"], false);
+        t.send(h, json!({ "t": "host", "action": "lock", "on": true }));
+        let q = t.client("Late");
+        t.send(q, json!({ "t": "join", "code": code, "passcode": "1234" }));
+        assert_eq!(t.last(q, "error")["code"], "meeting.locked");
+    }
+
+    #[test]
+    fn host_controls() {
+        let mut t = T::new();
+        let (h, p, code) = t.pair();
+        t.send(p, json!({ "t": "host", "action": "muteAll" }));
+        assert_eq!(t.last(p, "error")["code"], "host.only");
+        t.send(h, json!({ "t": "host", "action": "muteAll" }));
+        assert_eq!(t.last(p, "forced")["action"], "mute");
+        t.send(h, json!({ "t": "host", "action": "set", "key": "allowUnmute", "value": false }));
+        t.take(p);
+        t.send(p, json!({ "t": "state", "audio": true }));
+        assert_eq!(t.last(p, "error")["code"], "audio.hostMuted");
+        t.send(h, json!({ "t": "host", "action": "askUnmute", "id": p }));
+        t.send(p, json!({ "t": "state", "audio": true }));
+        assert_eq!(t.last(h, "participant")["p"]["audio"], true);
+        t.send(h, json!({ "t": "host", "action": "role", "id": p, "role": "cohost" }));
+        assert_eq!(t.last(p, "participant")["p"]["role"], "cohost");
+        t.send(h, json!({ "t": "host", "action": "role", "id": p, "role": "host" }));
+        assert!(t.take(p).iter().any(|m| m["t"] == "hostKey"));
+        let st = t.hub.state.lock().unwrap();
+        assert_eq!(st.meetings[&code].people[&p].role, Role::Host);
+        assert_eq!(st.meetings[&code].people[&h].role, Role::Cohost);
+    }
+
+    #[test]
+    fn host_leaving_passes_the_role_and_removed_cannot_return() {
+        let mut t = T::new();
+        let (h, p, code) = t.pair();
+        t.send(h, json!({ "t": "host", "action": "set", "key": "allowRejoin", "value": false }));
+        let q = t.client("Q");
+        t.send(q, json!({ "t": "join", "code": code }));
+        t.send(h, json!({ "t": "host", "action": "remove", "id": q }));
+        assert_eq!(t.last(q, "forced")["action"], "removed");
+        t.send(q, json!({ "t": "join", "code": code }));
+        assert_eq!(t.last(q, "error")["code"], "meeting.removed");
+        t.hub.disconnect(h);
+        assert!(t.take(p).iter().any(|m| m["t"] == "hostKey"));
+        assert_eq!(t.hub.state.lock().unwrap().meetings[&code].people[&p].role, Role::Host);
+    }
+
+    #[test]
+    fn chat_rules() {
+        let mut t = T::new();
+        let (h, p, _) = t.pair();
+        let q = t.client("Q");
+        let code = t.hub.state.lock().unwrap().clients[&h].meeting.clone().unwrap();
+        t.send(q, json!({ "t": "join", "code": code }));
+        t.take(p);
+        t.take(h);
+        t.send(p, json!({ "t": "chat", "text": "hello all" }));
+        assert_eq!(t.last(q, "chat")["text"], "hello all");
+        t.send(p, json!({ "t": "chat", "to": q, "text": "psst" }));
+        assert_eq!(t.last(q, "chat")["to"].as_u64(), Some(q));
+        assert!(t.take(h).iter().all(|m| m["text"] != "psst"), "a private message stays private");
+        t.send(h, json!({ "t": "host", "action": "set", "key": "chat", "value": "hosts" }));
+        t.take(q);
+        t.send(p, json!({ "t": "chat", "text": "to hosts" }));
+        assert_eq!(t.last(h, "chat")["text"], "to hosts");
+        assert!(t.take(q).iter().all(|m| m["t"] != "chat"));
+        t.send(h, json!({ "t": "host", "action": "set", "key": "chat", "value": "none" }));
+        t.send(p, json!({ "t": "chat", "text": "x" }));
+        assert_eq!(t.last(p, "error")["code"], "chat.off");
+    }
+
+    #[test]
+    fn polls_questions_and_reactions() {
+        let mut t = T::new();
+        let (h, p, _) = t.pair();
+        t.send(h, json!({ "t": "poll", "action": "create", "question": "Lunch?", "options": ["Rice", "Noodles", ""], "launch": true }));
+        let poll = &t.last(p, "meeting")["m"]["polls"][0];
+        assert_eq!(poll["options"].as_array().unwrap().len(), 2);
+        assert!(poll.get("counts").is_none(), "results are hidden until shared");
+        let pid = poll["id"].as_u64().unwrap();
+        t.send(p, json!({ "t": "poll", "action": "vote", "id": pid, "choices": [0, 1] }));
+        assert_eq!(t.last(p, "error")["code"], "poll.badChoice");
+        t.send(p, json!({ "t": "poll", "action": "vote", "id": pid, "choices": [1] }));
+        assert_eq!(t.last(h, "meeting")["m"]["polls"][0]["counts"], json!([0, 1]));
+        t.send(h, json!({ "t": "poll", "action": "share", "id": pid }));
+        assert_eq!(t.last(p, "meeting")["m"]["polls"][0]["counts"], json!([0, 1]));
+        t.send(p, json!({ "t": "qa", "action": "ask", "text": "When?", "anonymous": true }));
+        let q = &t.last(h, "meeting")["m"]["questions"][0];
+        assert_eq!((q["name"].as_str(), q["anonymous"].as_bool()), (Some(""), Some(true)));
+        let qid = q["id"].as_u64().unwrap();
+        t.send(h, json!({ "t": "qa", "action": "vote", "id": qid }));
+        t.send(h, json!({ "t": "qa", "action": "answer", "id": qid, "text": "Now" }));
+        let q = &t.last(p, "meeting")["m"]["questions"][0];
+        assert_eq!((q["votes"].as_u64(), q["answers"][0]["text"].as_str()), (Some(1), Some("Now")));
+        t.send(p, json!({ "t": "react", "emoji": "👍" }));
+        assert_eq!(t.last(h, "react")["emoji"], "👍");
+        t.send(p, json!({ "t": "state", "hand": true }));
+        assert!(t.last(h, "participant")["p"]["handAt"].as_u64().unwrap() > 0);
+        t.send(h, json!({ "t": "host", "action": "lowerHands" }));
+        assert_eq!(t.last(p, "participant")["p"]["handAt"], 0);
+    }
+
+    #[test]
+    fn breakout_rooms() {
+        let mut t = T::new();
+        let (h, p, code) = t.pair();
+        t.send(h, json!({ "t": "bo", "action": "setup", "count": 2, "mode": "auto" }));
+        t.send(h, json!({ "t": "bo", "action": "open" }));
+        let room = t.hub.state.lock().unwrap().meetings[&code].people[&p].room;
+        assert!(room == 1 || room == 2);
+        t.send(p, json!({ "t": "bo", "action": "join", "room": 3 - room }));
+        assert_eq!(t.last(p, "error")["code"], "bo.notAllowed");
+        t.send(p, json!({ "t": "bo", "action": "join", "room": 0 }));
+        assert_eq!(t.hub.state.lock().unwrap().meetings[&code].people[&p].room, 0, "coming back is allowed by default");
+        t.send(h, json!({ "t": "bo", "action": "assign", "id": p, "room": 2 }));
+        assert_eq!(t.hub.state.lock().unwrap().meetings[&code].people[&p].room, 2);
+        // Chat stays in the room; the host sees every room.
+        let q = t.client("Q");
+        t.send(q, json!({ "t": "join", "code": code }));
+        t.take(q);
+        t.send(p, json!({ "t": "chat", "text": "in room 2" }));
+        assert!(t.take(q).iter().all(|m| m["t"] != "chat"));
+        assert_eq!(t.last(h, "chat")["text"], "in room 2");
+        t.send(h, json!({ "t": "bo", "action": "close", "seconds": 0 }));
+        assert_eq!(t.hub.state.lock().unwrap().meetings[&code].people[&p].room, 0);
+    }
+
+    #[test]
+    fn whiteboard_undo_and_notes() {
+        let mut t = T::new();
+        let (h, p, code) = t.pair();
+        t.send(p, json!({ "t": "wb", "op": { "k": "stroke", "pts": [1, 2, 3, 4] } }));
+        t.send(p, json!({ "t": "wb", "op": { "k": "rect", "x": 1 } }));
+        t.send(p, json!({ "t": "wb", "op": { "k": "undo" } }));
+        assert_eq!(t.last(h, "wb")["op"]["k"], "remove");
+        assert_eq!(t.hub.state.lock().unwrap().meetings[&code].whiteboard.len(), 1);
+        t.send(p, json!({ "t": "notes", "text": "agenda", "base": 0 }));
+        assert_eq!(t.last(h, "notes")["version"], 1);
+        t.send(h, json!({ "t": "notes", "text": "old", "base": 0 }));
+        assert_eq!(t.last(h, "notesConflict")["notes"], "agenda");
+    }
+
+    #[test]
+    fn screen_share_takes_over_and_remote_control_needs_a_grant() {
+        let mut t = T::new();
+        let (h, p, _) = t.pair();
+        t.send(h, json!({ "t": "state", "screen": true }));
+        t.send(p, json!({ "t": "state", "screen": true }));
+        assert_eq!(t.last(h, "forced")["action"], "stopShare");
+        t.send(h, json!({ "t": "rc", "action": "input", "to": p, "ev": { "k": "move" } }));
+        assert!(t.take(p).iter().all(|m| m["t"] != "rc"), "no input before a grant");
+        t.send(p, json!({ "t": "rc", "action": "grant", "to": h }));
+        t.send(h, json!({ "t": "rc", "action": "input", "to": p, "ev": { "k": "move" } }));
+        assert_eq!(t.last(p, "rc")["action"], "input");
+    }
+
+    #[test]
+    fn scheduled_meetings_wait_for_the_host() {
+        let mut t = T::new();
+        let h = t.client("Host");
+        t.send(h, json!({ "t": "schedule", "title": "Weekly", "start": 1, "minutes": 30, "repeat": "weekly", "settings": { "joinBeforeHost": false } }));
+        let s = t.last(h, "scheduled");
+        let (code, key) = (s["code"].as_str().unwrap().to_string(), s["hostKey"].as_str().unwrap().to_string());
+        let p = t.client("Pat");
+        t.send(p, json!({ "t": "join", "code": code }));
+        assert_eq!(t.last(p, "waiting")["reason"], "host");
+        t.send(h, json!({ "t": "join", "code": code, "hostKey": key }));
+        assert_eq!(t.last(h, "joined")["self"]["role"], "host");
+        assert!(t.take(p).iter().any(|m| m["t"] == "joined"), "the host came: in they come");
+        t.send(h, json!({ "t": "end" }));
+        assert_eq!(t.last(p, "forced")["action"], "ended");
+        assert_eq!(t.hub.state.lock().unwrap().scheduled.len(), 1, "a weekly meeting keeps its code");
+    }
+
+    #[test]
+    fn a_caller_joins_through_the_bridge() {
+        let mut t = T::new();
+        let (h, p, code) = t.pair();
+        // A phone line: a connection of kind "phone".
+        let (tx, rx) = channel();
+        let phone = t.hub.connect("10.0.0.9".into(), tx);
+        t.send(phone, json!({ "t": "hello", "name": "Phone ···5678", "device": "phone" }));
+        t.send(phone, json!({ "t": "join", "code": code, "name": "Phone ···5678", "audio": true, "video": true }));
+        let joined: Vec<Value> = rx.try_iter().map(|x| serde_json::from_str(&x).unwrap()).collect();
+        let me = joined.iter().find(|m| m["t"] == "joined").unwrap();
+        assert_eq!((me["self"]["device"].as_str(), me["self"]["video"].as_bool()), (Some("phone"), Some(false)));
+        // The host's window carries the callers' sound.
+        let to_host = t.take(h);
+        assert!(to_host.iter().any(|m| m["t"] == "phoneBridge" && m["on"] == true));
+        assert!(!t.take(p).iter().any(|m| m["t"] == "phoneBridge"));
+        t.hub.phone_audio(phone, "AAAA");
+        let a = t.last(h, "phoneAudio");
+        assert_eq!((a["id"].as_u64(), a["d"].as_str()), (Some(phone), Some("AAAA")));
+        // Only the bridge may send the meeting's sound to the caller.
+        t.send(p, json!({ "t": "phoneAudio", "id": phone, "d": "BBBB" }));
+        t.send(h, json!({ "t": "phoneAudio", "id": phone, "d": "CCCC" }));
+        let out: Vec<Value> = rx.try_iter().map(|x| serde_json::from_str(&x).unwrap()).filter(|m: &Value| m["t"] == "phoneOut").collect();
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0]["d"], "CCCC");
+        // Muted by the host: the caller's sound stops at the server.
+        t.send(h, json!({ "t": "host", "action": "mute", "id": phone }));
+        t.take(h);
+        t.hub.phone_audio(phone, "DDDD");
+        assert!(!t.take(h).iter().any(|m| m["t"] == "phoneAudio"));
+        // The host leaves: the participant becomes the bridge.
+        t.send(h, json!({ "t": "leave" }));
+        assert!(t.take(p).iter().any(|m| m["t"] == "phoneBridge" && m["on"] == true));
+        t.hub.disconnect(phone);
+        assert!(t.take(p).iter().any(|m| m["t"] == "phoneBridge" && m["on"] == false), "no callers: no bridge");
+    }
+
+    #[test]
+    fn cloud_recording_live_and_summary() {
+        let mut t = T::new();
+        let (h, p, code) = t.pair();
+        t.send(p, json!({ "t": "media", "action": "start", "live": true }));
+        assert_eq!(t.last(p, "error")["code"], "host.only");
+        t.send(p, json!({ "t": "media", "action": "start", "record": true }));
+        assert_eq!(t.last(p, "error")["code"], "record.notAllowed");
+        t.send(h, json!({ "t": "media", "action": "start", "rtmp": { "url": "http://x/live", "key": "k" } }));
+        assert_eq!(t.last(h, "error")["code"], "live.badUrl");
+        t.send(h, json!({ "t": "media", "action": "start", "record": true, "live": true }));
+        let started = t.last(h, "media");
+        let sid = started["sid"].as_str().unwrap().to_string();
+        assert!(started["liveUrl"].as_str().unwrap().starts_with(&format!("/live/{code}?k=")));
+        let m = t.last(p, "meeting");
+        assert_eq!((m["m"]["live"]["on"].as_bool(), m["m"]["liveUrl"].as_str()), (Some(true), Some("")), "the page's address is for the hosts");
+        assert!(m["m"]["recording"].as_array().unwrap().contains(&json!(h)));
+        t.hub.media.lock().unwrap().piece(&sid, &crate::webm::tests::sample()).unwrap();
+        t.send(p, json!({ "t": "chat", "to": 0, "text": "We decided to ship on Friday." }));
+        t.send(h, json!({ "t": "media", "action": "stop", "sid": sid }));
+        let stopped = t.last(h, "media");
+        assert_eq!(stopped["action"], "stopped");
+        assert!(stopped["recording"]["bytes"].as_u64().unwrap() > 100);
+        // The hosts list the meeting's recordings with its host key; others cannot.
+        let key = t.hub.state.lock().unwrap().meetings[&code].host_key.clone();
+        t.send(p, json!({ "t": "cloudList", "meetings": [{ "code": code, "hostKey": "wrong" }] }));
+        assert!(t.last(p, "cloudList")["items"].as_array().unwrap().is_empty());
+        t.send(p, json!({ "t": "cloudList", "meetings": [{ "code": code, "hostKey": key }] }));
+        let items = t.last(p, "cloudList")["items"].as_array().unwrap().clone();
+        assert_eq!(items.len(), 1);
+        let rec = t.hub.media.lock().unwrap().recordings[0].clone();
+        let text = std::fs::read_to_string(t.hub.media.lock().unwrap().dir.join(rec.file.replace(".webm", ".txt"))).unwrap();
+        assert!(text.contains("[chat] Pat: We decided to ship on Friday."), "{text}");
+        // The built-in summary (no AI service here).
+        t.send(p, json!({ "t": "summary", "lang": "en" }));
+        let sum = t.last(p, "summary");
+        assert_eq!(sum["engine"], "builtin");
+        assert!(sum["text"].as_str().unwrap().contains("### Decisions\n- We decided to ship on Friday. (Pat)"), "{sum}");
+        t.send(p, json!({ "t": "summary", "engine": "ai" }));
+        assert_eq!(t.last(p, "error")["code"], "ai.off");
+        t.send(p, json!({ "t": "cloudDelete", "id": rec.id, "hostKey": key }));
+        assert_eq!(t.last(p, "cloudDeleted")["id"], rec.id.as_str());
+        // The history keeps a summary of the meeting.
+        t.send(p, json!({ "t": "leave" }));
+        t.send(h, json!({ "t": "leave" }));
+        assert!(t.hub.state.lock().unwrap().history.last().unwrap().summary.contains("ship on Friday"));
+    }
+
+    #[test]
+    fn captions_ask_for_a_language() {
+        let mut t = T::new();
+        let (h, p, _) = t.pair();
+        t.send(p, json!({ "t": "state", "translate": "en-US" }));
+        assert_eq!(t.last(h, "participant")["p"]["translate"], "en");
+        t.send(p, json!({ "t": "state", "translate": "xx" }));
+        assert_eq!(t.last(h, "participant")["p"]["translate"], "");
+    }
+}

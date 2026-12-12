@@ -1,0 +1,546 @@
+//! The port's HTTP side: the WebSocket for clients (/ws), chat files (/files), the server's
+//! information (/api/info), the admin console (/admin and /api/admin/*) and the browser client
+//! (the client's web build, when the server was given --web-root).
+
+use crate::config::now_ms;
+use crate::conn::Conn;
+use crate::hub::{FileEntry, Hub};
+use crate::ws;
+use serde_json::{json, Value};
+use std::collections::HashMap;
+use std::io::Write;
+use std::net::TcpStream;
+use std::sync::mpsc::channel;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+include!(concat!(env!("OUT_DIR"), "/web_files.rs"));
+
+const T: Duration = Duration::from_secs(15);
+
+pub struct Request {
+    pub method: String,
+    pub path: String,
+    pub query: HashMap<String, String>,
+    pub headers: HashMap<String, String>,
+}
+
+pub fn url_decode(s: &str) -> String {
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        match b[i] {
+            b'+' => out.push(b' '),
+            b'%' if i + 2 < b.len() => match u8::from_str_radix(&s[i + 1..i + 3], 16) {
+                Ok(v) => {
+                    out.push(v);
+                    i += 2;
+                }
+                Err(_) => out.push(b'%'),
+            },
+            c => out.push(c),
+        }
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+fn read_head(conn: &mut Conn) -> Option<Request> {
+    loop {
+        if let Some(end) = conn.buf.windows(4).position(|w| w == b"\r\n\r\n") {
+            let head = String::from_utf8_lossy(&conn.buf[..end]).into_owned();
+            conn.take(end + 4);
+            let mut lines = head.split("\r\n");
+            let mut first = lines.next()?.split_whitespace();
+            let method = first.next()?.to_string();
+            let target = first.next()?.to_string();
+            let headers = lines.filter_map(|l| l.split_once(':')).map(|(k, v)| (k.trim().to_ascii_lowercase(), v.trim().to_string())).collect();
+            let (path, q) = target.split_once('?').unwrap_or((&target, ""));
+            let query = q.split('&').filter(|p| !p.is_empty()).map(|p| p.split_once('=').map(|(a, b)| (url_decode(a), url_decode(b))).unwrap_or((url_decode(p), String::new()))).collect();
+            return Some(Request { method, path: url_decode(path), query, headers });
+        }
+        if conn.buf.len() > 64 * 1024 {
+            return None;
+        }
+        conn.wait_for(conn.buf.len() + 1, T).ok()?;
+    }
+}
+
+fn respond(conn: &mut Conn, status: &str, kind: &str, body: &[u8], extra: &str) {
+    let head = format!(
+        "HTTP/1.1 {status}\r\nContent-Type: {kind}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nConnection: keep-alive\r\n{extra}\r\n",
+        body.len()
+    );
+    let mut out = head.into_bytes();
+    out.extend_from_slice(body);
+    let _ = conn.send(&out);
+}
+
+fn json_reply(conn: &mut Conn, status: &str, value: Value) {
+    respond(conn, status, "application/json; charset=utf-8", value.to_string().as_bytes(), "Access-Control-Allow-Origin: *\r\n");
+}
+
+pub fn mime(path: &str) -> &'static str {
+    match path.rsplit('.').next().unwrap_or("").to_ascii_lowercase().as_str() {
+        "html" => "text/html; charset=utf-8",
+        "js" | "mjs" => "text/javascript; charset=utf-8",
+        "css" => "text/css; charset=utf-8",
+        "json" => "application/json",
+        "png" => "image/png",
+        "svg" => "image/svg+xml",
+        "ico" => "image/x-icon",
+        "webp" => "image/webp",
+        "jpg" | "jpeg" => "image/jpeg",
+        "md" => "text/markdown; charset=utf-8",
+        "woff2" => "font/woff2",
+        "mp3" => "audio/mpeg",
+        "wav" => "audio/wav",
+        _ => "application/octet-stream",
+    }
+}
+
+pub fn serve(hub: Arc<Hub>, stream: TcpStream) {
+    let Ok(mut conn) = Conn::tcp(stream) else { return };
+    if conn.wait_for(1, T).is_err() {
+        return;
+    }
+    // TLS starts with a handshake record (0x16); plain HTTP with a letter.
+    if conn.buf[0] == 0x16 {
+        let tls = crate::tls_config();
+        let Some(tls) = tls else { return };
+        conn = match conn.upgrade_tls(tls) {
+            Ok(c) => c,
+            Err(_) => return,
+        };
+    }
+    loop {
+        let Some(req) = read_head(&mut conn) else { return };
+        // A stopped server answers nothing more, also on connections kept open from before.
+        if !hub.listening.load(std::sync::atomic::Ordering::SeqCst) {
+            return;
+        }
+        let upgrade = req.headers.get("upgrade").is_some_and(|v| v.eq_ignore_ascii_case("websocket"));
+        if upgrade && req.path == "/ws" {
+            let key = req.headers.get("sec-websocket-key").cloned().unwrap_or_default();
+            let head = format!("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {}\r\n\r\n", ws::accept_key(&key));
+            if conn.send(head.as_bytes()).is_ok() {
+                session(hub, conn);
+            }
+            return;
+        }
+        let len: usize = req.headers.get("content-length").and_then(|v| v.parse().ok()).unwrap_or(0);
+        if req.method == "OPTIONS" {
+            respond(&mut conn, "204 No Content", "text/plain", b"", "Access-Control-Allow-Origin: *\r\nAccess-Control-Allow-Headers: Content-Type, X-Meet-Token, X-File-Name, X-Admin-Token\r\nAccess-Control-Allow-Methods: GET, POST\r\n");
+            continue;
+        }
+        if req.method == "POST" && req.path == "/files" {
+            if !upload(&hub, &mut conn, &req, len) {
+                return;
+            }
+            continue;
+        }
+        if req.method == "POST" && req.path.starts_with("/media/") {
+            if !media_piece(&hub, &mut conn, &req, len) {
+                return;
+            }
+            continue;
+        }
+        // Other bodies are small (JSON): read them whole.
+        if len > 1024 * 1024 || conn.wait_for(len, T).is_err() {
+            return;
+        }
+        let body = conn.take(len);
+        if req.path == "/api/info" {
+            let cfg = hub.cfg();
+            json_reply(&mut conn, "200 OK", json!({ "t": "here", "name": cfg.name, "port": cfg.port, "version": crate::hub::VERSION, "protocol": crate::hub::PROTOCOL, "fingerprint": hub.fingerprint(), "tls": true, "stun": cfg.stun }));
+            continue;
+        }
+        if let Some(cmd) = req.path.strip_prefix("/api/admin/") {
+            if !admin(&hub, &mut conn, &req, cmd, &body) {
+                return;
+            }
+            continue;
+        }
+        if req.method != "GET" && req.method != "HEAD" {
+            respond(&mut conn, "405 Method Not Allowed", "text/plain", b"", "");
+            continue;
+        }
+        if let Some(id) = req.path.strip_prefix("/files/") {
+            download(&hub, &mut conn, &req, id);
+            continue;
+        }
+        if let Some(rest) = req.path.strip_prefix("/live/") {
+            if !live(&hub, &mut conn, &req, rest) {
+                return;
+            }
+            continue;
+        }
+        if let Some(id) = req.path.strip_prefix("/recordings/") {
+            if !recording(&hub, &mut conn, &req, id) {
+                return;
+            }
+            continue;
+        }
+        if req.path == "/admin" {
+            respond(&mut conn, "302 Found", "text/plain", b"", "Location: /admin/\r\n");
+            continue;
+        }
+        if let Some(file) = req.path.strip_prefix("/pages/") {
+            embedded(&mut conn, &req, PAGE_FILES, file);
+            continue;
+        }
+        if let Some(file) = req.path.strip_prefix("/admin/") {
+            embedded(&mut conn, &req, CONSOLE_FILES, if file.is_empty() { "index.html" } else { file });
+            continue;
+        }
+        static_file(&hub, &mut conn, &req);
+    }
+}
+
+/// A file built into the program (build.rs): the pages at /pages/, the admin console at /admin/.
+fn embedded(conn: &mut Conn, req: &Request, files: &[(&str, &[u8])], file: &str) {
+    match files.iter().find(|(n, _)| *n == file) {
+        Some((name, bytes)) => respond(conn, "200 OK", mime(name), if req.method == "HEAD" { &[] } else { bytes }, ""),
+        None => respond(conn, "404 Not Found", "text/plain", b"Not found", ""),
+    }
+}
+
+/// The browser client: files of the client's web build (--web-root); otherwise a short page that says
+/// how to join with the app.
+fn static_file(hub: &Hub, conn: &mut Conn, req: &Request) {
+    let rel = req.path.trim_start_matches('/');
+    let rel = if rel.is_empty() { "index.html" } else { rel };
+    if rel.contains("..") || rel.contains('\\') || rel.contains(':') {
+        return respond(conn, "404 Not Found", "text/plain", b"Not found", "");
+    }
+    if let Some(root) = hub.web_root() {
+        if let Ok(bytes) = std::fs::read(root.join(rel)) {
+            // The browser client is a secure-context page (camera, microphone): over HTTPS only.
+            return respond(conn, "200 OK", mime(rel), if req.method == "HEAD" { &[] } else { &bytes }, "");
+        }
+    }
+    if rel == "index.html" {
+        let cfg = hub.cfg();
+        let page = PAGE_FILES.iter().find(|(n, _)| *n == "join.html").map(|(_, b)| String::from_utf8_lossy(b).into_owned()).unwrap_or_default();
+        let page = page.replace("{{NAME}}", &html(&cfg.name)).replace("{{FP}}", &hub.fingerprint()).replace("{{PORT}}", &cfg.port.to_string());
+        return respond(conn, "200 OK", "text/html; charset=utf-8", page.as_bytes(), "");
+    }
+    respond(conn, "404 Not Found", "text/plain", b"Not found", "");
+}
+
+fn html(s: &str) -> String {
+    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
+}
+
+// ───────── a client's WebSocket
+
+fn session(hub: Arc<Hub>, mut conn: Conn) {
+    let (tx, rx) = channel::<String>();
+    let id = hub.connect(conn.peer.ip().to_string(), tx);
+    let mut partial = None;
+    let mut last = Instant::now();
+    let mut pinged = false;
+    'run: loop {
+        match conn.fill() {
+            Ok(true) => {
+                last = Instant::now();
+                pinged = false;
+                let mut buf = std::mem::take(&mut conn.buf);
+                let parsed = ws::parse(&mut buf, &mut partial);
+                conn.buf = buf;
+                match parsed {
+                    Ok(messages) => {
+                        for m in messages {
+                            match m {
+                                ws::Message::Text(t) => hub.message(id, &t),
+                                ws::Message::Ping(p) => {
+                                    if conn.send(&ws::frame(0xA, &p)).is_err() {
+                                        break 'run;
+                                    }
+                                }
+                                ws::Message::Close => {
+                                    let _ = conn.send(&ws::frame(0x8, &[]));
+                                    break 'run;
+                                }
+                                ws::Message::Binary(_) => {}
+                            }
+                        }
+                    }
+                    Err(_) => break,
+                }
+            }
+            Ok(false) => {}
+            Err(_) => break,
+        }
+        // What others said, in order.
+        let mut out = Vec::new();
+        for text in rx.try_iter() {
+            if text == crate::hub::CLOSE {
+                out.extend_from_slice(&ws::frame(0x8, &[]));
+                let _ = conn.send(&out);
+                break 'run;
+            }
+            out.extend_from_slice(&ws::text(&text));
+            if out.len() > 256 * 1024 {
+                break;
+            }
+        }
+        if !out.is_empty() && conn.send(&out).is_err() {
+            break;
+        }
+        // A quiet client is asked once; one that stays quiet is gone.
+        let quiet = last.elapsed();
+        if quiet > Duration::from_secs(30) && !pinged {
+            pinged = true;
+            if conn.send(&ws::frame(0x9, b"p")).is_err() {
+                break;
+            }
+        }
+        if quiet > Duration::from_secs(75) {
+            break;
+        }
+    }
+    hub.disconnect(id);
+}
+
+// ───────── chat files
+
+fn token_of(req: &Request) -> String {
+    req.headers.get("x-meet-token").cloned().or_else(|| req.query.get("token").cloned()).unwrap_or_default()
+}
+
+/// POST /files: the body is the file (streamed to disk); X-File-Name is its name (URL-encoded).
+fn upload(hub: &Hub, conn: &mut Conn, req: &Request, len: usize) -> bool {
+    let cfg = hub.cfg();
+    let Some((client, Some(meeting))) = hub.by_token(&token_of(req)) else {
+        json_reply(conn, "403 Forbidden", json!({ "error": "files.notInMeeting" }));
+        return false;
+    };
+    if len as u64 > cfg.max_file_mb * 1_048_576 {
+        json_reply(conn, "413 Payload Too Large", json!({ "error": "files.tooLarge", "max": cfg.max_file_mb }));
+        return false;
+    }
+    let name: String = url_decode(req.headers.get("x-file-name").map(String::as_str).unwrap_or("file")).chars().filter(|c| !"/\\:*?\"<>|".contains(*c) && !c.is_control()).take(200).collect();
+    let name = if name.trim().is_empty() { "file".to_string() } else { name };
+    let id = crate::config::new_salt();
+    let dir = hub.data_dir.join("files");
+    let _ = std::fs::create_dir_all(&dir);
+    let path = dir.join(&id);
+    let Ok(mut file) = std::fs::File::create(&path) else {
+        json_reply(conn, "500 Internal Server Error", json!({ "error": "files.disk" }));
+        return false;
+    };
+    let mut done = 0usize;
+    let deadline_each = Duration::from_secs(30);
+    let mut last = Instant::now();
+    while done < len {
+        if conn.buf.is_empty() {
+            match conn.fill() {
+                Ok(true) => last = Instant::now(),
+                Ok(false) if last.elapsed() < deadline_each => continue,
+                _ => {
+                    let _ = std::fs::remove_file(&path);
+                    return false;
+                }
+            }
+        }
+        let n = conn.buf.len().min(len - done);
+        let chunk = conn.take(n);
+        if file.write_all(&chunk).is_err() {
+            let _ = std::fs::remove_file(&path);
+            json_reply(conn, "500 Internal Server Error", json!({ "error": "files.disk" }));
+            return false;
+        }
+        done += n;
+    }
+    drop(file);
+    hub.state.lock().unwrap().files.insert(id.clone(), FileEntry { meeting, name: name.clone(), size: len as u64, path, at: now_ms(), from: client });
+    json_reply(conn, "200 OK", json!({ "id": id, "name": name, "size": len }));
+    true
+}
+
+fn download(hub: &Hub, conn: &mut Conn, req: &Request, id: &str) {
+    let who = hub.by_token(&token_of(req));
+    let entry = {
+        let st = hub.state.lock().unwrap();
+        st.files.get(id).map(|f| (f.meeting.clone(), f.name.clone(), f.path.clone(), f.from))
+    };
+    let Some((meeting, name, path, _from)) = entry else { return respond(conn, "404 Not Found", "text/plain", b"Not found", "") };
+    if who.and_then(|(_, m)| m) != Some(meeting) {
+        return respond(conn, "403 Forbidden", "text/plain", b"Only people in the meeting may download its files", "");
+    }
+    let Ok(bytes) = std::fs::read(&path) else { return respond(conn, "404 Not Found", "text/plain", b"Not found", "") };
+    let ascii: String = name.chars().map(|c| if c.is_ascii_alphanumeric() || ".-_ ".contains(c) { c } else { '_' }).collect();
+    let encoded: String = name.bytes().map(|b| if b.is_ascii_alphanumeric() || b".-_".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect();
+    let extra = format!("Content-Disposition: attachment; filename=\"{ascii}\"; filename*=UTF-8''{encoded}\r\nAccess-Control-Allow-Origin: *\r\n");
+    respond(conn, "200 OK", "application/octet-stream", if req.method == "HEAD" { &[] } else { &bytes }, &extra);
+}
+
+// ───────── the admin console's API
+
+fn admin(hub: &Arc<Hub>, conn: &mut Conn, req: &Request, cmd: &str, body: &[u8]) -> bool {
+    let args: Value = serde_json::from_slice(body).unwrap_or(json!({}));
+    let cfg = hub.cfg();
+    if cmd == "login" {
+        if cfg.admin_hash.is_empty() {
+            json_reply(conn, "403 Forbidden", json!({ "error": "admin.noPassword" }));
+            return true;
+        }
+        // A wrong password costs a second (guessing is slow).
+        if !cfg.check_admin(args.get("password").and_then(|p| p.as_str()).unwrap_or("")) {
+            std::thread::sleep(Duration::from_secs(1));
+            hub.log.warn(format!("Admin console: wrong password from {}", conn.peer.ip()));
+            json_reply(conn, "401 Unauthorized", json!({ "error": "admin.wrongPassword" }));
+            return true;
+        }
+        let token = format!("{}{}", crate::config::new_salt(), crate::config::new_salt());
+        hub.state.lock().unwrap().admin_tokens.push((token.clone(), now_ms()));
+        hub.log.info(format!("Admin console login from {}", conn.peer.ip()));
+        json_reply(conn, "200 OK", json!({ "token": token }));
+        return true;
+    }
+    let token = req.headers.get("x-admin-token").cloned().or_else(|| req.query.get("token").cloned()).unwrap_or_default();
+    let ok = !token.is_empty() && hub.state.lock().unwrap().admin_tokens.iter().any(|(t, _)| crate::config::same(t, &token));
+    if !ok {
+        json_reply(conn, "401 Unauthorized", json!({ "error": "admin.loginNeeded" }));
+        return true;
+    }
+    let result = crate::admin::call(hub, cmd, &args, &format!("Admin console ({})", conn.peer.ip()));
+    match result {
+        Ok(v) => json_reply(conn, "200 OK", json!({ "ok": v })),
+        Err(e) => json_reply(conn, "400 Bad Request", json!({ "error": e })),
+    }
+    true
+}
+
+// ───────── cloud recordings, the live page, live streams
+
+/// POST /media/<sid>: the next piece of a recording the meeting's window makes.
+fn media_piece(hub: &Hub, conn: &mut Conn, req: &Request, len: usize) -> bool {
+    let sid = req.path.trim_start_matches("/media/").to_string();
+    let who = hub.by_token(&token_of(req)).map(|(id, _)| id);
+    let owner = hub.media.lock().unwrap().sessions.get(&sid).map(|x| x.owner);
+    if owner.is_none() || owner != who {
+        json_reply(conn, "403 Forbidden", json!({ "error": "media.gone" }));
+        return false;
+    }
+    if len > 64 * 1024 * 1024 || conn.wait_for(len, Duration::from_secs(60)).is_err() {
+        return false;
+    }
+    let body = conn.take(len);
+    let r = hub.media.lock().unwrap().piece(&sid, &body);
+    match r {
+        Ok(()) => json_reply(conn, "200 OK", json!({ "ok": true })),
+        Err(e) => {
+            hub.log.warn(format!("Media {sid}: {e}"));
+            json_reply(conn, "500 Internal Server Error", json!({ "error": e }));
+        }
+    }
+    true
+}
+
+/// /live/<code>: the page; /live/<code>/info: is it on, what it plays; /live/<code>/stream: the stream.
+fn live(hub: &Hub, conn: &mut Conn, req: &Request, rest: &str) -> bool {
+    let (code, what) = rest.split_once('/').unwrap_or((rest, ""));
+    let code = crate::model::normalize_code(code).unwrap_or_default();
+    let key = req.query.get("k").cloned().unwrap_or_default();
+    match what {
+        "" => {
+            let page = PAGE_FILES.iter().find(|(n, _)| *n == "live.html").map(|(_, b)| String::from_utf8_lossy(b).into_owned()).unwrap_or_default();
+            let title = hub.media.lock().unwrap().feeds.get(&code).map(|f| f.title.clone()).unwrap_or_default();
+            let page = page.replace("{{TITLE}}", &html(&title)).replace("{{CODE}}", &code).replace("{{SERVER}}", &html(&hub.cfg().name));
+            respond(conn, "200 OK", "text/html; charset=utf-8", page.as_bytes(), "");
+            true
+        }
+        "info" => {
+            let media = hub.media.lock().unwrap();
+            let info = media.feeds.get(&code).filter(|f| crate::config::same(&f.key, &key)).map(|f| json!({ "on": f.on && !f.head.is_empty(), "title": f.title, "mime": f.mime, "viewers": f.viewers.len() }));
+            drop(media);
+            match info {
+                Some(v) => json_reply(conn, "200 OK", v),
+                None => json_reply(conn, "404 Not Found", json!({ "error": "live.notFound" })),
+            }
+            true
+        }
+        "stream" => {
+            let watch = hub.media.lock().unwrap().watch(&code, &key);
+            let Some((first, rx)) = watch else {
+                json_reply(conn, "404 Not Found", json!({ "error": "live.notFound" }));
+                return true;
+            };
+            hub.log.info(format!("Live viewer of {code} from {}", conn.peer.ip()));
+            // No length: the stream lasts until the live stream ends (then the connection closes).
+            let head = "HTTP/1.1 200 OK\r\nContent-Type: video/webm\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n";
+            if conn.send(head.as_bytes()).is_err() || conn.send(&first).is_err() {
+                return false;
+            }
+            loop {
+                match rx.recv_timeout(Duration::from_secs(20)) {
+                    Ok(bytes) => {
+                        let mut out = bytes;
+                        while let Ok(more) = rx.try_recv() {
+                            out.extend_from_slice(&more);
+                        }
+                        if conn.send(&out).is_err() {
+                            return false;
+                        }
+                    }
+                    Err(std::sync::mpsc::RecvTimeoutError::Timeout) => continue,
+                    Err(_) => return false,
+                }
+            }
+        }
+        _ => {
+            respond(conn, "404 Not Found", "text/plain", b"Not found", "");
+            true
+        }
+    }
+}
+
+/// /recordings/<id>?key=…: a cloud recording (or, with .txt, its chat and captions).
+fn recording(hub: &Hub, conn: &mut Conn, req: &Request, id: &str) -> bool {
+    let (id, text) = match id.strip_suffix(".txt") {
+        Some(i) => (i, true),
+        None => (id, false),
+    };
+    let key = req.query.get("key").cloned().unwrap_or_default();
+    let found = {
+        let media = hub.media.lock().unwrap();
+        media.recordings.iter().find(|r| r.id == id && crate::config::same(&r.key, &key)).map(|r| (r.clone(), media.dir.clone()))
+    };
+    let Some((r, dir)) = found else {
+        respond(conn, "404 Not Found", "text/plain", b"Not found", "");
+        return true;
+    };
+    let file = if text { format!("{}.txt", r.file.trim_end_matches(".webm")) } else { r.file.clone() };
+    let path = dir.join(&file);
+    let Ok(mut f) = std::fs::File::open(&path) else {
+        respond(conn, "404 Not Found", "text/plain", b"Not found", "");
+        return true;
+    };
+    let size = f.metadata().map(|m| m.len()).unwrap_or(0);
+    let kind = if text { "text/plain; charset=utf-8" } else { "video/webm" };
+    let head = format!(
+        "HTTP/1.1 200 OK\r\nContent-Type: {kind}\r\nContent-Length: {size}\r\nContent-Disposition: attachment; filename=\"{file}\"\r\nAccess-Control-Allow-Origin: *\r\nCache-Control: no-store\r\nConnection: keep-alive\r\n\r\n"
+    );
+    if conn.send(head.as_bytes()).is_err() {
+        return false;
+    }
+    if req.method == "HEAD" {
+        return true;
+    }
+    let mut chunk = vec![0u8; 256 * 1024];
+    loop {
+        use std::io::Read;
+        match f.read(&mut chunk) {
+            Ok(0) => return true,
+            Ok(n) => {
+                if conn.send(&chunk[..n]).is_err() {
+                    return false;
+                }
+            }
+            Err(_) => return false,
+        }
+    }
+}
