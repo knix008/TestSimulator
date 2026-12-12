@@ -331,9 +331,16 @@ export function createSheetData(A) {
 
   // ───────────────────────── data model and its pivot
 
+  /** A sheet's cells by name (the shown one, or another of the workbook). */
+  const cellsOf = (n) => (String(n).toUpperCase() === sheetName().toUpperCase() ? S.cells : S.book?.[String(n).toUpperCase()]);
+  /** A model table's sheet: the table itself, or the sheet a table of another program's model is on. */
+  const sheetOfTable = (n) => (book()?.model?.tables ?? []).find((x) => String(x.name).toUpperCase() === String(n).toUpperCase())?.sheet ?? n;
   function tablesOf() {
     const names = S.sheets?.names ?? [sheetName()];
-    return names.map((n) => { const cells = n.toUpperCase() === sheetName().toUpperCase() ? S.cells : S.book?.[n.toUpperCase()] ?? []; return { name: n, columns: (cells[0] ?? []).map((v, i) => cellText(v ?? null) || columnLetter(i)) }; });
+    // Tables of another program's model go by their own names (their sheets' names then not offered twice).
+    const aliases = (book()?.model?.tables ?? []).filter((x) => names.some((n) => n.toUpperCase() === String(x.sheet).toUpperCase()));
+    const shown = [...aliases.map((x) => x.name), ...names.filter((n) => !aliases.some((x) => String(x.sheet).toUpperCase() === n.toUpperCase()))];
+    return shown.map((n) => { const cells = cellsOf(sheetOfTable(n)) ?? []; return { name: n, columns: (cells[0] ?? []).map((v, i) => cellText(v ?? null) || columnLetter(i)) }; });
   }
   function modelDialog() {
     const model = JSON.parse(JSON.stringify(book()?.model ?? { relationships: [], measures: [], kpis: [] }));
@@ -344,7 +351,8 @@ export function createSheetData(A) {
       ${model.relationships.map((r, i) => `<div class="sx-con-row sx-md-item"><span>${escapeHtml(`${r.from.table}[${r.from.column}]`)} → ${escapeHtml(`${r.to.table}[${r.to.column}]`)}</span><button type="button" class="sx-tool small" data-md-del="relationships:${i}" title="${escapeHtml(t('sheet.x.remove'))}" aria-label="${escapeHtml(t('sheet.x.remove'))}">${icon('close')}</button></div>`).join('') || `<p class="muted">${escapeHtml(t('sheet.x.none'))}</p>`}
       <div class="sx-con-row sx-md-rel"><select data-md="ft">${options(tables.map((x) => x.name), tables[0]?.name)}</select><select data-md="fc">${colOpts(tables[0]?.name)}</select><span>→</span><select data-md="tt">${options(tables.map((x) => x.name), tables[1]?.name ?? tables[0]?.name)}</select><select data-md="tc">${colOpts(tables[1]?.name ?? tables[0]?.name)}</select><button type="button" class="button small" data-md-add="rel">${icon('plus')}</button></div>
       <p class="sx-dialog-note">${escapeHtml(t('sheet.x.measures'))}</p>
-      ${model.measures.map((m, i) => `<div class="sx-con-row sx-md-item"><b>${escapeHtml(m.name)}</b><span>${escapeHtml(m.expression ? `= ${m.expression}` : `${t(`sheet.x.qagg.${m.agg}`, null, m.agg)}(${m.table}[${m.column}])`)}</span><button type="button" class="sx-tool small" data-md-del="measures:${i}" title="${escapeHtml(t('sheet.x.remove'))}" aria-label="${escapeHtml(t('sheet.x.remove'))}">${icon('close')}</button></div>`).join('') || `<p class="muted">${escapeHtml(t('sheet.x.none'))}</p>`}
+      ${model.measures.map((m, i) => `<div class="sx-con-row sx-md-item"><b>${escapeHtml(m.name)}</b><span>${escapeHtml(m.expression ? `= ${m.expression}` : `${t(`sheet.x.qagg.${m.agg}`, null, m.agg)}(${m.table}[${m.column}])`)}</span><button type="button" class="sx-tool small" data-md-del="measures:${i}" title="${escapeHtml(t('sheet.x.remove'))}" aria-label="${escapeHtml(t('sheet.x.remove'))}">${icon('close')}</button></div>`).join('') || (model.fileMeasures?.length ? '' : `<p class="muted">${escapeHtml(t('sheet.x.none'))}</p>`)}
+      ${(model.fileMeasures ?? []).map((n) => `<div class="sx-con-row sx-md-item sx-md-file"><b>${escapeHtml(n)}</b><span class="muted">${escapeHtml(t('sheet.x.fileMeasure'))}</span><span></span></div>`).join('')}
       <div class="sx-con-row sx-md-measure"><input type="text" data-md="mn" placeholder="${escapeHtml(t('sheet.x.measureName'))}" /><select data-md="ma">${options(['sum', 'average', 'count', 'min', 'max', 'countDistinct'], 'sum', (x) => t(`sheet.x.qagg.${x}`))}</select><select data-md="mt">${options(tables.map((x) => x.name), tables[0]?.name)}</select><select data-md="mc">${colOpts(tables[0]?.name)}</select><button type="button" class="button small" data-md-add="measure">${icon('plus')}</button></div>
       <div class="sx-con-row sx-md-formula"><input type="text" data-md="fn" placeholder="${escapeHtml(t('sheet.x.measureName'))}" /><input type="text" class="grow" data-md="fx" spellcheck="false" placeholder="${escapeHtml(t('sheet.x.measureFormula'))}" /><button type="button" class="button small" data-md-add="formula" title="${escapeHtml(t('sheet.x.addFormulaMeasure'))}">${icon('plus')}</button></div>
       <p class="sx-dialog-note">${escapeHtml(t('sheet.x.calcColumns'))}</p>
@@ -354,7 +362,7 @@ export function createSheetData(A) {
       <p class="sx-dialog-note">${escapeHtml(t('sheet.x.kpis'))}</p>
       ${model.kpis.map((k, i) => `<div class="sx-con-row sx-md-item"><b>${escapeHtml(k.name)}</b><span>${escapeHtml(`${k.measure} / ${k.goal}`)}</span><button type="button" class="sx-tool small" data-md-del="kpis:${i}" title="${escapeHtml(t('sheet.x.remove'))}" aria-label="${escapeHtml(t('sheet.x.remove'))}">${icon('close')}</button></div>`).join('') || `<p class="muted">${escapeHtml(t('sheet.x.none'))}</p>`}
       <div class="sx-con-row sx-md-kpi"><input type="text" data-md="kn" placeholder="${escapeHtml(t('sheet.x.kpiName'))}" /><select data-md="km">${options(model.measures.map((m) => m.name), model.measures[0]?.name ?? '')}</select><input type="number" data-md="kg" placeholder="${escapeHtml(t('sheet.x.kpiGoal'))}" /><button type="button" class="button small" data-md-add="kpi">${icon('plus')}</button></div>`;
-    A.dialog({ title: t('sheet.cmd.dataModel'), glyph: 'dataModel', kind: 'dataModel', wide: true, body: `<div data-md-body>${render()}</div><p class="sx-hint">${icon('info')}<span>${escapeHtml(t('sheet.x.modelHint', { conn: MODEL_CONNECTION }))}</span></p>`, ok: () => { const b = book() ?? {}; setBook({ ...b, model }); return true; } });
+    A.dialog({ title: t('sheet.cmd.dataModel'), glyph: 'dataModel', kind: 'dataModel', wide: true, body: `<div data-md-body>${render()}</div><p class="sx-hint">${icon('info')}<span>${escapeHtml(t('sheet.x.modelHint', { conn: MODEL_CONNECTION }))}</span></p>${book()?.fileModel ? `<p class="sx-hint" data-md-kept>${icon('info')}<span>${escapeHtml(t('sheet.x.fileModelKept'))}</span></p>` : ''}`, ok: () => { const b = book() ?? {}; setBook({ ...b, model }); return true; } });
     const box = el().modal;
     const host = box.querySelector('[data-md-body]');
     host.addEventListener('change', (event) => {
@@ -383,7 +391,7 @@ export function createSheetData(A) {
   }
   /** Works out a new measure (or a table with a new calculated column) once: null, or what went wrong. */
   function tryModel(model, measure, tableName) {
-    const sheetOf = (name) => { const cells = String(name).toUpperCase() === sheetName().toUpperCase() ? S.cells : S.book?.[String(name).toUpperCase()]; if (!cells) return null; return { names: (cells[0] ?? []).map((v, i) => cellText(v ?? null) || columnLetter(i)), rows: cells.slice(1).filter((r) => r?.some((v) => v != null && v !== '')) }; };
+    const sheetOf = (name) => { const cells = cellsOf((model.tables ?? []).find((x) => String(x.name).toUpperCase() === String(name).toUpperCase())?.sheet ?? name); if (!cells) return null; return { names: (cells[0] ?? []).map((v, i) => cellText(v ?? null) || columnLetter(i)), rows: cells.slice(1).filter((r) => r?.some((v) => v != null && v !== '')) }; };
     try { const m = createModel(model, sheetOf); if (measure) m.measureValue(measure); if (tableName) m.table(tableName); return null; } catch (e) { return String(e?.message ?? e); }
   }
   /** A pivot over the data model: rows of one column's members and a measure — CUBEMEMBER / CUBEVALUE formulas. */

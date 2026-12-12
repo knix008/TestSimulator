@@ -277,6 +277,7 @@ export default {
   'sheet.x.relationships': '관계', 'sheet.x.measures': '측정값', 'sheet.x.measureName': '측정값 이름', 'sheet.x.kpis': 'KPI', 'sheet.x.kpiName': 'KPI 이름', 'sheet.x.kpiGoal': '목표',
   'sheet.x.measureFormula': '수식, 예: CALCULATE(SUM(Sales[Amount]), Products[Category] = "Home")', 'sheet.x.addFormulaMeasure': '수식 측정값 추가', 'sheet.x.calcColumns': '계산 열',
   'sheet.x.columnName': '열 이름', 'sheet.x.columnFormula': '행마다의 수식, 예: Sales[Qty] * RELATED(Products[Price])', 'sheet.x.needName': '이름이 필요합니다', 'sheet.x.daxError': '추가하지 못했습니다: {error}',
+  'sheet.x.fileMeasure': '다른 프로그램의 측정값 (저장된 값 사용)', 'sheet.x.fileModelKept': '이 파일을 만든 프로그램의 데이터 모델을 보존합니다. 통합 문서로 저장하면 그대로 다시 들어갑니다(데이터를 고친 뒤에는 그 프로그램에서 새로 고침). 위의 관계와 테이블은 그 모델에서 읽었고, 그곳에서 만든 측정값 수식은 보존만 하고 보여 주지 않습니다.',
   'sheet.x.modelHint': '모델의 테이블은 이름 있는 범위나 시트 전체입니다. CUBE 함수는 연결 {conn} 으로 읽습니다.',
   'sheet.x.mpTable': '테이블', 'sheet.x.mpRows': '행', 'sheet.x.mpMeasure': '측정값', 'sheet.x.mpSheet': '모델 피벗',
 

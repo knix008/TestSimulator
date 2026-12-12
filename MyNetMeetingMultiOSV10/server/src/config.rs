@@ -16,6 +16,12 @@ pub struct Config {
     pub public: bool,
     pub discovery: bool,
     pub stun: bool,
+    /// The media router (sfu.rs): large meetings send their media through the server. `media_port`
+    /// is its UDP port (0: the meeting port + 2), `sfu_from` how many people make a meeting on
+    /// "auto" switch to it.
+    pub sfu: bool,
+    pub media_port: u16,
+    pub sfu_from: u64,
     /// Who may start meetings: "anyone" or "password" (create_password).
     pub create_policy: String,
     pub create_salt: String,
@@ -72,6 +78,9 @@ impl Default for Config {
             public: true,
             discovery: true,
             stun: true,
+            sfu: true,
+            media_port: 0,
+            sfu_from: 5,
             create_policy: "anyone".into(),
             create_salt: String::new(),
             create_hash: String::new(),
@@ -214,6 +223,15 @@ impl Config {
         }
         if let Some(x) = b("discovery") {
             self.discovery = x;
+        }
+        if let Some(x) = b("sfu") {
+            self.sfu = x;
+        }
+        if let Some(x) = n("mediaPort").filter(|p| *p <= 65535) {
+            self.media_port = x as u16;
+        }
+        if let Some(x) = n("sfuFrom") {
+            self.sfu_from = x.clamp(2, 1000);
         }
         if let Some(x) = b("stun") {
             self.stun = x;

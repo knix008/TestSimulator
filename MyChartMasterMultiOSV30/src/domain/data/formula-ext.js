@@ -7,6 +7,7 @@
 
 import { parseXml, localName } from './xml.js';
 import { createModel, DaxError } from './dax.js';
+import { memberKey } from './xlsx-model.js';
 
 /** A picture in a cell (IMAGE): the cell value is this prefix + JSON { src, alt, sizing, height, width }. */
 export const IMAGE_PREFIX = '\u0001img\u0001';
@@ -953,11 +954,14 @@ export function install(F, h) {
   }
   /** The model's formulas over the sheets (measures, calculated columns, relationships). */
   const modelOf = (ctx) => createModel(h.bookInfo().model ?? {}, (n) => sheetTable(ctx, n));
+  /** A model table's sheet: the table itself, or the sheet a table of another program's model is on. */
+  const sheetOfTable = (name) => (h.bookInfo().model?.tables ?? []).find((x) => String(x.name).toUpperCase() === String(name).toUpperCase())?.sheet ?? name;
   /** A table of the model: { names, rows } read from its sheet (row 0 = names). */
   function sheetTable(ctx, name) {
     const info = h.bookInfo();
-    const own = String(info.current ?? '').toUpperCase() === String(name).toUpperCase();
-    const s = own ? (() => { const b = ctx.bounds?.() ?? { rows: 0, cols: 0 }; return { get: ctx.get, rows: b.rows, cols: b.cols }; })() : ctx.book?.(name);
+    const sheet = sheetOfTable(name);
+    const own = String(info.current ?? '').toUpperCase() === String(sheet).toUpperCase();
+    const s = own ? (() => { const b = ctx.bounds?.() ?? { rows: 0, cols: 0 }; return { get: ctx.get, rows: b.rows, cols: b.cols }; })() : ctx.book?.(sheet);
     if (!s) return null;
     const names = []; for (let c = 0; c < s.cols; c++) names.push(String(s.get(0, c) ?? ''));
     const rows = []; for (let r = 1; r < s.rows; r++) { const row = []; let any = false; for (let c = 0; c < s.cols; c++) { const v = s.get(r, c); row.push(v); if (!blank(v)) any = true; } if (any) rows.push(row); }
@@ -968,10 +972,12 @@ export function install(F, h) {
     const model = h.bookInfo().model ?? {};
     const def = (model.measures ?? []).find((m) => String(m.name).toUpperCase() === String(name).toUpperCase());
     if (def) return def;
+    // A measure of another program's model: its name only (the values it last worked out are in the file).
+    if ((model.fileMeasures ?? []).some((n) => String(n).toUpperCase() === String(name).toUpperCase())) return { name, file: true };
     const m = MEASURE_RE.exec(String(name));
     if (!m) return null;
     // An implicit measure: find the column in the model's tables.
-    for (const t of h.bookInfo().names ?? []) {
+    for (const t of [...(model.tables ?? []).map((x) => x.name), ...(h.bookInfo().names ?? [])]) {
       const tab = modelTable(ctx, t);
       if (tab && tab.col(m[2]) >= 0) return { name, table: t, column: m[2], agg: m[1].toLowerCase().replace('avg', 'average') };
     }
@@ -1053,6 +1059,12 @@ export function install(F, h) {
       else return null;
     }
     if (!measure) return null;
+    // A measure only the other program can work out: the value it saved for these members, if it saved one.
+    if (measure.file) {
+      const key = exprs.map(memberKey).sort().join('|');
+      const hit = (h.bookInfo().model?.fileValues ?? []).find((x) => (x.m ?? []).join('|') === key);
+      return hit ? hit.v : null;
+    }
     // A measure of the model (a formula, or an aggregate of a column): worked out in the filter the members make.
     if ((h.bookInfo().model?.measures ?? []).some((m) => String(m.name).toUpperCase() === String(measure.name).toUpperCase())) {
       try {

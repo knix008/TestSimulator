@@ -24,7 +24,7 @@ function savedTable(data) {
 
 const TAB_COLOR_RE = /^#[0-9a-f]{6}$/i;
 
-const BOOK_KEYS = ['model', 'macros', 'queries', 'protect', 'changes', 'track', 'shared', 'views', 'map3d'];
+const BOOK_KEYS = ['model', 'macros', 'queries', 'protect', 'changes', 'track', 'shared', 'views', 'map3d', 'fileModel'];
 /** Workbook parts cleaned up: known keys only (plain JSON); null when there is nothing. */
 export function cleanBook(raw) {
   if (!raw || typeof raw !== 'object') return null;

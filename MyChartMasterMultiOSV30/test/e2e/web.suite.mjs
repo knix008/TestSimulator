@@ -12,7 +12,7 @@ import { FEATURES } from './features.mjs';
 import { createTable } from '../../src/domain/data/table.js';
 import { exportData, toXlsx } from '../../src/domain/data/exporters.js';
 import { importSheets } from '../../src/domain/data/importers.js';
-import { writeZip } from '../../src/domain/data/zip.js';
+import { readZip, writeZip } from '../../src/domain/data/zip.js';
 import { CHART_GROUPS, CHART_TYPES } from '../../src/domain/chart/types.js';
 import { CHART_THEMES, contrastRatio } from '../../src/domain/chart/palettes.js';
 
@@ -2232,6 +2232,35 @@ test('sheet.shareWeb', 'Share Workbook on the web: a change saved to the shared 
   assert(r.fromTab.mine === 777 && r.fromTab.main === 777, `from the other window ${JSON.stringify(r.fromTab)}`);
   assert(r.sent, 'an edit here did not reach the other window');
   assert(r.off, 'sharing did not stop');
+});
+
+test('sheet.fileModel', 'A workbook with another program\'s data model: its relationships and tables are read, its CUBE cells show the values it saved, and the model goes back into the saved workbook', async () => {
+  await closeAll();
+  const xlsx = b64(fs.readFileSync(path.join(root, 'test', 'unit', 'fixtures', 'model-book-saved.xlsx')));
+  const r = await sheetRun(`const bytes = Uint8Array.from(atob('${xlsx}'), (c) => c.charCodeAt(0));
+    await A.actions.openBytes('model-book.xlsx', bytes); await sleep(300);
+    const tabs = qa('.ch-sheet-tabs .sheet-tab').map((b) => b.textContent.trim());
+    qa('.ch-sheet-tabs .sheet-tab')[2].click(); await sleep(200);
+    const W = await openSheet(); const X = W.__mychartmasterSheet; const D = W.document;
+    await until(() => X.S.cells[1]?.[1] === 22 && X.S.cells[2]?.[1] === 6, 5000).catch(() => null);
+    const cubes = [X.S.cells[1]?.[0], X.S.cells[1]?.[1], X.S.cells[2]?.[0], X.S.cells[2]?.[1]];
+    X.run('dataModel'); await until(() => D.querySelector('[data-md-body]'));
+    const body = D.querySelector('[data-md-body]');
+    const dialog = { rel: body.textContent.includes('SalesT[Product]') && body.textContent.includes('ProductsT[Product]'), file: [...D.querySelectorAll('.sx-md-file b')].map((b) => b.textContent), kept: !!D.querySelector('[data-md-kept]'), tables: [...D.querySelectorAll('[data-md="ft"] option')].map((o) => o.value) };
+    D.querySelector('.sx-modal:not([hidden]) [data-dialog="cancel"]')?.click(); await sleep(60);
+    await closeSheet();
+    window.__downloads.length = 0; await A.actions.exportDataAs('xlsx'); await until(() => window.__blobs?.[window.__downloads[0]?.name]);
+    const blob = window.__blobs[window.__downloads[0].name]; const book = btoa(String.fromCharCode(...new Uint8Array(await blob.arrayBuffer())));
+    await A.actions.closeDoc(doc(), { force: true });
+    return { tabs, cubes, dialog, book };`);
+  assert(r.tabs.join('|') === 'Sales|Products|Report', `tabs ${r.tabs}`);
+  assert(JSON.stringify(r.cubes) === JSON.stringify(['Fruit', 22, 'Veg', 6]), `CUBE cells ${JSON.stringify(r.cubes)}`);
+  assert(r.dialog.rel && r.dialog.kept && r.dialog.file.sort().join('|') === 'Total Amount|Twice', `model dialog ${JSON.stringify(r.dialog)}`);
+  assert(r.dialog.tables.includes('SalesT') && r.dialog.tables.includes('ProductsT') && !r.dialog.tables.includes('Sales'), `model tables by their names ${r.dialog.tables}`);
+  const files = await readZip(new Uint8Array(Buffer.from(r.book, 'base64')));
+  const source = await readZip(new Uint8Array(fs.readFileSync(path.join(root, 'test', 'unit', 'fixtures', 'model-book-saved.xlsx'))));
+  assert(Buffer.compare(Buffer.from(files.get('xl/model/item.data') ?? []), Buffer.from(source.get('xl/model/item.data'))) === 0, 'the model part is written back unchanged');
+  assert(files.has('xl/tables/table1.xml') && files.has('xl/connections.xml'), 'with its tables and connections');
 });
 
 test('sheet.offlineAnswers', 'Without a connection the internet tools use the answer kept from the last time (formulas and web queries) and say so', async () => {

@@ -112,6 +112,10 @@ pub struct Settings {
     /// Immersive view: everyone's video in one scene the host chose ("off" or a scene's name); every
     /// window shows it while it is on.
     pub immersive: String,
+    /// How the media goes: "mesh" (window to window), "sfu" (through the server's media router) or
+    /// "auto" (the router once the meeting grows to the server's `sfu_from` people). Encrypted
+    /// meetings always use the mesh.
+    pub media: String,
 }
 
 /// The scenes of the immersive view.
@@ -147,6 +151,7 @@ impl Default for Settings {
             registration: "off".into(),
             e2ee: false,
             immersive: "off".into(),
+            media: "auto".into(),
         }
     }
 }
@@ -165,6 +170,7 @@ impl Settings {
                     "share" | "whiteboard" | "notes" => ["all", "hosts"].contains(&s),
                     "registration" => ["off", "auto", "manual"].contains(&s),
                     "immersive" => s == "off" || IMMERSIVE_SCENES.contains(&s),
+                    "media" => ["auto", "mesh", "sfu"].contains(&s),
                     _ => false,
                 }
             }
@@ -348,6 +354,8 @@ pub struct Meeting {
     pub bridge: u64,
     pub live: Live,
     pub interp: Interpretation,
+    /// The media goes through the server's router now (sfu.rs).
+    pub sfu: bool,
 }
 
 /// Simultaneous interpretation: language channels, and who interprets between which two of them.
@@ -460,6 +468,7 @@ impl Meeting {
             bridge: 0,
             live: Live::default(),
             interp: Interpretation::default(),
+            sfu: false,
         }
     }
 
@@ -492,6 +501,7 @@ impl Meeting {
             "locked": self.locked,
             "spotlight": self.spotlight,
             "interpretation": self.interp.view(),
+            "sfu": self.sfu,
             "recording": self.recording.iter().collect::<Vec<_>>(),
             "whiteboardOpen": self.whiteboard_open,
             "notes": self.notes,

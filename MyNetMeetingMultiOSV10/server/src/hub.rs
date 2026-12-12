@@ -130,6 +130,8 @@ pub struct Hub {
     pub sip_dial: Mutex<Option<std::sync::mpsc::Sender<crate::sip::Dial>>>,
     /// Single sign-on: sign-ins under way and sessions.
     pub sso: crate::sso::Sso,
+    /// The media router for large meetings (sfu.rs; None: its port is not open).
+    pub sfu: Mutex<Option<crate::sfu::Router>>,
     /// The sockets serving now (lib.rs bind): kept so a new bind on the same address reuses them.
     pub sockets: Mutex<Option<Bound>>,
     /// The hub itself, for work that finishes later on its own thread (AI answers, live stream state).
@@ -176,6 +178,7 @@ impl Hub {
             sip_port: AtomicU16::new(0),
             sip_dial: Mutex::new(None),
             sso,
+            sfu: Mutex::new(None),
             sockets: Mutex::new(None),
             this: OnceLock::new(),
         }
@@ -374,6 +377,47 @@ impl Hub {
         if let Some(c) = st.clients.get(&id) {
             let _ = c.tx.send(v.to_string());
         }
+    }
+
+    /// Sends to one connection from another thread (the media router).
+    pub fn send_to(&self, id: u64, v: &Value) {
+        let st = self.state.lock().unwrap();
+        Self::send(&st, id, v);
+    }
+
+    fn sfu_cmd(&self, cmd: crate::sfu::Cmd) {
+        if let Some(r) = self.sfu.lock().unwrap().as_ref() {
+            r.send(cmd);
+        }
+    }
+
+    /// Whether the meeting's media goes through the router: its setting, its size and whether the
+    /// router is there. Everyone's window follows the meeting's `sfu` (and connects anew).
+    fn update_sfu(&self, st: &mut State, code: &str) {
+        let cfg = self.cfg();
+        let router = self.sfu.lock().unwrap().is_some();
+        let Some(m) = st.meetings.get_mut(code) else { return };
+        let present = m.people.values().filter(|p| !p.waiting && p.device != "phone").count() as u64;
+        let want = router
+            && cfg.sfu
+            && !m.settings.e2ee
+            && match m.settings.media.as_str() {
+                "sfu" => true,
+                "mesh" => false,
+                _ => m.sfu || present >= cfg.sfu_from,
+            };
+        if want == m.sfu {
+            return;
+        }
+        m.sfu = want;
+        if !want {
+            let ids: Vec<u64> = m.people.keys().copied().collect();
+            for person in ids {
+                self.sfu_cmd(crate::sfu::Cmd::Leave { person });
+            }
+        }
+        self.log.info(format!("Meeting {code}: media {}", if want { "through the server (router)" } else { "between the windows (mesh)" }));
+        Self::meeting_changed(st, code);
     }
 
     fn error(st: &State, id: u64, code: &str) {
@@ -765,9 +809,11 @@ impl Hub {
             self.log.info(format!("{} joined {code}", p.name));
         }
         Self::pick_bridge(st, code);
+        self.update_sfu(st, code);
     }
 
     fn leave(&self, st: &mut State, id: u64, removed: bool) {
+        self.sfu_cmd(crate::sfu::Cmd::Leave { person: id });
         if let Some(code) = st.clients.get(&id).and_then(|c| c.meeting.clone()) {
             let owned: Vec<String> = self.media.lock().unwrap().sessions.values().filter(|x| x.owner == id).map(|x| x.sid.clone()).collect();
             for sid in owned {
@@ -866,6 +912,7 @@ impl Hub {
             }
         }
         for to in ids {
+            self.sfu_cmd(crate::sfu::Cmd::Leave { person: to });
             if let Some(c) = st.clients.get_mut(&to) {
                 c.meeting = None;
             }
@@ -895,6 +942,12 @@ impl Hub {
                 if ok {
                     Self::send(st, to, &json!({ "t": "signal", "from": id, "data": v.get("data").cloned().unwrap_or(Value::Null) }));
                 }
+            }
+            "sfu" => {
+                if !st.meetings[&code].sfu {
+                    return Self::error(st, id, "sfu.off");
+                }
+                self.sfu_cmd(crate::sfu::Cmd::Signal { person: id, code: code.clone(), data: v.get("data").cloned().unwrap_or(Value::Null) });
             }
             "state" => self.state_change(st, &code, &me, v),
             "chat" => self.chat(st, cfg, &code, &me, v),
@@ -1291,6 +1344,9 @@ impl Hub {
                     return Self::error(st, id, "setting.bad");
                 }
                 Self::meeting_changed(st, code);
+                if key == "media" {
+                    self.update_sfu(st, code);
+                }
             }
             "title" => {
                 let title = clean(&s(v, "title"), 100);

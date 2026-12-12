@@ -9,6 +9,7 @@ import { isZip, readZip, zipText } from './zip.js';
 import { isCompoundFile, readXls } from './xls.js';
 import { modulesToSource, readVbaProject } from './vba.js';
 import { mashupFromPart, queriesFromSection, readMashup } from './mashup.js';
+import { readFileModel } from './xlsx-model.js';
 import { attr, childrenNamed, decodeEntities, findAll, findFirst, localName, parseXml, textOf } from './xml.js';
 import { groupsFromLevels, readComments, readDrawing, readPageSetup, readPrintNames, readSparklines, readTabColor } from './xlsx-more.js';
 
@@ -297,6 +298,7 @@ export async function parseXlsx(bytes, { sheet = 0, ...options } = {}) {
   // The workbook's own parts: this program's (when it wrote the file), else what the file format has of them —
   // the macro project, structure protection and the custom views.
   let book = readBookPart(files);
+  const ownPart = Boolean(book);
   const ownViews = book?.sheetViews?.[index];
   if (book?.sheetViews) { book = { ...book }; delete book.sheetViews; }
   const views = Array.isArray(ownViews) && ownViews.length ? ownViews : fileViews(workbook, xml);
@@ -316,6 +318,26 @@ export async function parseXlsx(bytes, { sheet = 0, ...options } = {}) {
       const queries = await fileQueries(files, workbook, sheets.map((s) => s.name));
       if (queries.length) book = { ...(book ?? {}), queries };
     } catch { /* a damaged package: the data still opens */ }
+  }
+  // The data model of the program that made the file: its relationships and tables read, the model kept for saving.
+  if (!book?.fileModel) {
+    try {
+      const found = readFileModel(files, zipText(files, 'xl/workbook.xml') ?? '', sheets);
+      // A file this program wrote has the model as it was here (its own part): only the kept parts are added.
+      if (found && ownPart) book = found.fileModel ? { ...book, fileModel: found.fileModel } : book;
+      else if (found) {
+        const own = book?.model ?? {};
+        const model = { ...own, relationships: [...(own.relationships ?? []), ...found.model.relationships], tables: found.model.tables, ...(found.model.fileMeasures ? { fileMeasures: found.model.fileMeasures } : {}), ...(found.model.fileValues ? { fileValues: found.model.fileValues } : {}) };
+        book = { ...(book ?? {}), model, ...(found.fileModel ? { fileModel: found.fileModel } : {}) };
+      }
+    } catch { /* a model this program cannot read: the data still opens */ }
+  }
+  // CUBE cells this program wrote as values for other programs: their formulas again.
+  const cubeCells = book?.cubeCells?.[index];
+  if (book?.cubeCells) { book = { ...book }; delete book.cubeCells; }
+  if (cubeCells && typeof cubeCells === 'object') {
+    extras = { formulas: {}, formats: {}, widths: {}, ...(extras ?? {}) };
+    extras.formulas = { ...extras.formulas, ...cubeCells };
   }
   const wbProtect = findFirst(workbook, 'workbookProtection');
   if (!book?.protect && wbProtect && /^(1|true)$/i.test(attr(wbProtect, 'lockStructure') ?? '')) book = { ...(book ?? {}), protect: { structure: true } };

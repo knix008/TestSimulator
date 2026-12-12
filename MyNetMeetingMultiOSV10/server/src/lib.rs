@@ -14,6 +14,7 @@ pub mod outnet;
 pub mod rtmp;
 pub mod sip;
 pub mod sso;
+pub mod sfu;
 pub mod stun;
 pub mod tls;
 pub mod webm;
@@ -175,6 +176,22 @@ pub fn bind(hub: &Arc<Hub>) -> Result<u16, String> {
         Some(Err(e)) => hub.log.warn(format!("Joining by phone (SIP on UDP {}) is not available: {e}", cfg.sip_port)),
         None => {}
     }
+    // The media router: its own UDP port on this computer's addresses (the meeting port + 2 unless set).
+    *hub.sfu.lock().unwrap() = None;
+    if cfg.sfu {
+        let ips = sfu::local_addresses(cfg.public);
+        let want = if cfg.media_port != 0 { cfg.media_port } else { port.checked_add(2).unwrap_or(0) };
+        let opened = retry(|| sfu::open(&ips, want)).or_else(|_| sfu::open(&ips, 0));
+        match opened {
+            Ok(socks) if !socks.is_empty() => {
+                let p = socks[0].local_addr().map(|a| a.port()).unwrap_or(0);
+                *hub.sfu.lock().unwrap() = Some(sfu::start(hub, socks, generation));
+                hub.log.info(format!("Media router (large meetings): UDP port {p}"));
+            }
+            Ok(_) => {}
+            Err(e) => hub.log.warn(format!("The media router is not available: {e}")),
+        }
+    }
     hub.listening.store(true, Ordering::SeqCst);
     hub.log.info(format!("{} v{} listening on {}port {port} (HTTP, HTTPS, WebSocket, STUN)", cfg.name, hub::VERSION, if cfg.public { "" } else { "this computer only, " }));
     let sip = hub.sip_port.load(Ordering::Relaxed);
@@ -202,6 +219,7 @@ fn retry<T>(open: impl Fn() -> std::io::Result<T>) -> std::io::Result<T> {
 pub fn unbind(hub: &Arc<Hub>) {
     hub.close_everything();
     *hub.sockets.lock().unwrap() = None;
+    *hub.sfu.lock().unwrap() = None;
     hub.generation.fetch_add(1, Ordering::SeqCst);
     hub.sip_port.store(0, Ordering::Relaxed);
     hub.listening.store(false, Ordering::SeqCst);

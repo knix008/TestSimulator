@@ -277,6 +277,7 @@ export default {
   'sheet.x.relationships': 'Relationships', 'sheet.x.measures': 'Measures', 'sheet.x.measureName': 'Measure name', 'sheet.x.kpis': 'KPIs', 'sheet.x.kpiName': 'KPI name', 'sheet.x.kpiGoal': 'Goal',
   'sheet.x.measureFormula': 'Formula, e.g. CALCULATE(SUM(Sales[Amount]), Products[Category] = "Home")', 'sheet.x.addFormulaMeasure': 'Add a formula measure', 'sheet.x.calcColumns': 'Calculated columns',
   'sheet.x.columnName': 'Column name', 'sheet.x.columnFormula': 'Formula for each row, e.g. Sales[Qty] * RELATED(Products[Price])', 'sheet.x.needName': 'a name is needed', 'sheet.x.daxError': 'Not added: {error}',
+  'sheet.x.fileMeasure': 'From the other program (its saved values)', 'sheet.x.fileModelKept': 'The data model of the program that made this file is kept: saving as a workbook writes it back unchanged (refresh it there after changing the data). The relationships and tables above are read from it; measure formulas made there are kept but not shown.',
   'sheet.x.modelHint': 'Tables in the model are named ranges or whole sheets; the CUBE functions read them through the connection {conn}.',
   'sheet.x.mpTable': 'Table', 'sheet.x.mpRows': 'Rows', 'sheet.x.mpMeasure': 'Measure', 'sheet.x.mpSheet': 'Model Pivot',
 
