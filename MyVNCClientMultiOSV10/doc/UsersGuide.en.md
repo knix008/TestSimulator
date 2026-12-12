@@ -26,7 +26,7 @@ The Windows installer first asks for the installation language, **한국어** (K
 | Part | What it does |
 |---|---|
 | Title row | The program's name, the menus (**Home**, **Connection**, **View**, **Session**, **Tools**, **Help**), the current screen's state, the window buttons |
-| Toolbar | New connection, the address box, disconnect, sizing, view only, special keys, clipboard, files, chat, screenshot, video recording, listening, theme, language, settings |
+| Toolbar | New connection, the address box, disconnect (red ■, only while connected), sizing, view only, special keys, clipboard, files, chat, screenshot, start recording ● and stop recording ■, listening, theme, language, settings |
 | Left panel | The address book (search, groups, favourites, list or pictures) and the listening box |
 | Middle | Screen tabs and the remote screen. While connecting it shows the steps; after a drop, the reason and a button to connect again |
 | Right panel | The current screen's details: address, size, security, encoding, updates per second, data received and sent. Also the view options, what the server offers and the common commands. With no screen, the selected address book entry |
@@ -40,6 +40,8 @@ Drag the borders between the panels to resize them. **View › Address book pane
 ![The start page](images/en/start.png)
 
 The start page's cards can be dragged and resized (**Arrange cards** puts them back). The screen-change effect and the moving background are picked here too. Turn **Show the start page** off to go without it.
+
+At start a **Start the tutorial** window opens over the start page. Its **Offer the tutorial at start** check, or the same switch in **Preferences › Start page**, decides whether it opens at the next starts. Leaving the start page closes it; **Help › Start the tutorial** opens it again.
 
 With no screen open, the middle shows the address box and the computers you connected to last.
 
@@ -90,7 +92,7 @@ The address book is kept in `MyVNCClient/address-book.json` in your settings fol
 | Pointer | The server's pointer shape is drawn here, so it moves without delay. The pointer drawn when there is no shape (a small dot, arrow, crosshair, none) is a connection option |
 | Wheel | Up, down, left and right scrolling go across |
 | Refresh the screen | F5: the whole screen is sent again |
-| Screen tabs | Ctrl+Tab / Ctrl+Shift+Tab. A tab's menu (▾) or F8 opens the session menu |
+| Screen tabs | **<** and **>** at the right of the tab row, or Ctrl+Tab / Ctrl+Shift+Tab, move between them; **+** opens a new connection. A tab's red ■ disconnects it; the × of a closed tab closes the tab. A tab's menu (▾) or F8 opens the session menu |
 
 The keyboard: while the remote screen has the keyboard, nearly every key goes to the remote computer. With **All keys go to the screen** off in the preferences, the window's shortcuts work first. F8 (the session menu), Ctrl+Alt+Shift+F (full screen) and Ctrl+Alt+Shift+Q (disconnect) always stay with the window.
 
@@ -132,7 +134,7 @@ When the server supports chat, exchange messages with the person at the remote c
 
 ### Video recording
 
-**Session › Record video** (Ctrl+Shift+R) saves the remote screen as a video (WebM) while it changes. The program asks where to save the file first and adds to it every second, so a long recording does not fill the memory. While it runs, the status bar shows **REC** with the time; click it, or choose **Session › Stop recording** (Ctrl+Shift+R again), to finish the file. Closing or losing the connection also finishes it. In the browser edition the video is downloaded when the recording stops.
+**Start recording** (●) on the toolbar or **Session › Record video** (Ctrl+Shift+R) saves the screen of the tab you are looking at as a video (WebM) while it changes. The program asks where to save the file first and adds to it every second, so a long recording does not fill the memory. While it runs, the status bar shows **REC** with the time; click it or **Stop recording** (■) on the toolbar, or choose **Session › Stop recording** (Ctrl+Shift+R again), to finish the file. Closing or losing the connection also finishes it. In the browser edition the video is downloaded when the recording stops.
 
 ### Connection details
 
@@ -188,7 +190,7 @@ The identity of a server that encrypts (the SHA-256 fingerprint of its TLS certi
 | Screens | How new screens are shown, connecting again after a drop (off / 3 / 5 / 10 / 30 s), the clipboard following by itself, the full-screen bar, all keys going to the screen |
 | New connections | The options new connections and typed addresses start with |
 | Appearance | Theme (light and dark themes), card opacity |
-| Start page | Showing the start page, the moving background and how often it changes |
+| Start page | Showing the start page, offering the tutorial at start, the moving background and how often it changes |
 | Effects | Screen-change and popup effects and speeds, motion speed |
 
 Preferences stay in this computer's program data. **Reset** goes back to the first values.

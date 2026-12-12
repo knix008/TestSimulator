@@ -224,8 +224,10 @@ kbd { display: inline-block; padding: 1px 7px; border: 1px solid var(--border); 
 
 /* ───────── centre: tabs and screens */
 #view-host { flex-direction: column; overflow: hidden; }
-.session-tabs { flex: none; display: flex; align-items: flex-end; gap: 2px; padding: 5px 8px 0; border-bottom: 1px solid var(--hairline); background: var(--panel); overflow-x: auto; scrollbar-width: none; }
+.session-tabs { flex: none; display: flex; align-items: flex-end; gap: 2px; padding: 5px 8px 0; border-bottom: 1px solid var(--hairline); background: var(--panel); overflow-x: auto; position: relative; scrollbar-width: none; }
 .session-tabs[hidden] { display: none; }
+.session-tabs .tab-nav { position: sticky; right: 0; margin-left: auto; align-self: stretch; display: inline-flex; align-items: center; gap: 2px; padding: 0 0 0 8px; background: var(--panel); flex: none; }
+.session-tabs .tab-nav .tab-add { margin-left: 0; }
 .session-tab { display: inline-flex; align-items: center; gap: 6px; height: 32px; max-width: 260px; padding: 0 4px 0 10px; border: 1px solid transparent; border-bottom: 0; border-radius: 9px 9px 0 0; color: var(--muted); cursor: pointer; flex: none; }
 .session-tab:hover { background: var(--hover); }
 .session-tab.active { background: var(--surface); color: var(--text); border-color: var(--hairline); box-shadow: inset 0 2px 0 var(--accent); margin-bottom: -1px; height: 33px; }

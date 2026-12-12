@@ -20,7 +20,7 @@ import { refreshStartCards, startPageHtml } from './startpage.js';
 import { SessionView } from './viewer.js';
 import { MODIFIERS, SPECIAL_KEYS } from './keys.js';
 import * as D from './dialogs.js';
-import { canRecord, clock as formatClock, SessionRecorder } from './recorder.js';
+import { canRecord, clock as formatClock, SessionRecorder, warmUpRecorder } from './recorder.js';
 
 const root = document.querySelector('#app');
 const desktop = isDesktop();
@@ -808,7 +808,7 @@ const commands = {
   home: { glyph: 'home', label: 'menu.home', run: () => showStartPage(!state.showStart) },
   newConnection: { glyph: 'plug', label: 'action.newConnection', key: 'Ctrl+N', run: () => addEntry() },
   quickConnect: { glyph: 'play', label: 'action.quickConnect', key: 'Ctrl+K', run: () => { if (state.showStart) showStartPage(false); requestAnimationFrame(() => root.querySelector('[data-quick-address]')?.focus()); } },
-  disconnect: { glyph: 'disconnect', label: 'action.disconnect', key: 'Ctrl+W', enabled: hasSession, run: () => closeSession(state.active) },
+  disconnect: { glyph: 'stopSquare', label: 'action.disconnect', key: 'Ctrl+W', enabled: live, run: () => closeSession(state.active) },
   disconnectAll: { glyph: 'disconnectAll', label: 'action.disconnectAll', enabled: () => state.sessions.length > 0, run: disconnectAll },
   reconnect: { glyph: 'serverRestart', label: 'action.reconnect', enabled: () => activeSession()?.status === 'closed', run: () => reconnect(activeSession()) },
   saveToBook: { glyph: 'save', label: 'action.saveToBook', enabled: () => hasSession() && !activeSession().entry && !activeSession().reverse, run: () => addEntry({ ...activeSession().options }) },
@@ -828,6 +828,8 @@ const commands = {
   files: { glyph: 'fileTransfer', label: 'action.files', key: 'Ctrl+Shift+F', enabled: () => live() && Boolean(activeSession().info?.files), run: () => D.filesPopup(app, activeSession()) },
   chat: { glyph: 'chat', label: 'action.chat', key: 'Ctrl+Shift+C', enabled: () => live() && Boolean(activeSession().info?.chat), run: () => { activeSession().unread = 0; D.chatPopup(app, activeSession()); renderTabs(); } },
   screenshot: { glyph: 'exportImage', label: 'action.screenshot', key: 'Ctrl+Shift+S', enabled: live, run: screenshot },
+  recordStart: { glyph: 'recordStart', label: 'action.recordStart', enabled: () => live() && canRecord() && !activeSession().recorder, run: () => toggleRecording() },
+  recordStop: { glyph: 'recordStop', label: 'action.recordStop', enabled: () => { const r = activeSession()?.recorder; return Boolean(r) && typeof r !== 'string'; }, run: () => stopRecording(activeSession()) },
   record: { glyph: 'record', label: () => (activeSession()?.recorder ? 'action.recordStop' : 'action.record'), key: 'Ctrl+Shift+R', enabled: () => Boolean(activeSession()?.recorder) || (live() && canRecord()), checked: () => Boolean(activeSession()?.recorder), run: () => toggleRecording() },
   refresh: { glyph: 'refresh', label: 'action.refreshScreen', key: 'F5', enabled: live, run: () => call('vnc_refresh', { id: state.active }).catch(() => {}) },
   sessionOptions: { glyph: 'sessionOptions', label: 'action.sessionOptions', enabled: hasSession, run: () => D.sessionOptionsPopup(app, activeSession()) },
@@ -845,6 +847,7 @@ const commands = {
   about: { glyph: 'info', label: 'action.about', run: () => D.aboutPopup(app) },
   guide: { glyph: 'userGuide', label: 'action.userGuide', key: 'F1', run: () => D.docPopup(app, 'UsersGuide') },
   tutorial: { glyph: 'tutorialDoc', label: 'action.tutorialDoc', run: () => D.docPopup(app, 'Tutorial') },
+  welcome: { glyph: 'bulb', label: 'welcome.title', enabled: () => state.showStart, run: openWelcome },
   shortcuts: { glyph: 'keyboard', label: 'action.shortcuts', run: () => D.shortcutsPopup(app, shortcutList()) },
   exit: { glyph: 'exit', label: 'action.exit', key: 'Ctrl+Q', run: exitApp },
 };
@@ -897,7 +900,7 @@ const MENUS = {
   view: ['fit', 'actual', 'zoomIn', 'zoomOut', 'fullscreen', '-', 'nextTab', 'prevTab', '-', 'leftPanel', 'bottomPanel', 'rightPanel', 'statusBar'],
   session: ['viewOnly', '-', 'ctrlAltDel', 'sendKeys', 'clipboard', '-', 'files', 'chat', 'screenshot', 'record', 'refresh', '-', 'sessionOptions', 'sessionInfo'],
   tools: ['preferences', 'knownServers', '-', 'theme', 'language'],
-  help: ['guide', 'tutorial', 'shortcuts', '-', 'about'],
+  help: ['guide', 'tutorial', 'welcome', 'shortcuts', '-', 'about'],
 };
 const MENU_ICONS = { connection: 'plug', view: 'eye', session: 'monitor', tools: 'key', help: 'question' };
 
@@ -905,7 +908,8 @@ const TOOLBAR = [
   ['newConnection', 'quickBox', 'disconnect'],
   ['fit', 'actual', 'zoomOut', 'zoomIn', 'fullscreen'],
   ['viewOnly', 'ctrlAltDel', 'sendKeys', 'clipboard'],
-  ['files', 'chat', 'screenshot', 'record', 'refresh'],
+  ['files', 'chat', 'screenshot', 'refresh'],
+  ['recordStart', 'recordStop'],
   ['listen'],
 ];
 const TOOLBAR_RIGHT = ['themeSplit', 'language', 'preferences', 'about'];
@@ -1021,6 +1025,7 @@ function renderToolbar() {
         <datalist id="quick-recent">${state.settings.recent.map((r) => `<option value="${h(r)}"></option>`).join('')}</datalist>
         <button class="tool-button tool-labeled" type="submit" data-quick-go title="${h(t('quick.go'))}" aria-label="${h(t('quick.go'))}">${icon('play')}<span>${h(t('quick.go'))}</span></button></form>`;
     }
+    if (id === 'disconnect') return `<button class="tool-button tool-labeled danger" data-command="${id}" title="${h(commandTip(id))}" aria-label="${h(labelOf(id))}">${icon(commands[id].glyph)}<span>${h(labelOf(id))}</span></button>`;
     if (id === 'newConnection') return `<button class="tool-button tool-labeled" data-command="${id}" title="${h(commandTip(id))}" aria-label="${h(labelOf(id))}">${icon(commands[id].glyph)}<span>${h(t('action.new'))}</span></button>`;
     return plain(id);
   };
@@ -1194,14 +1199,25 @@ function tabHtml(s) {
   return `<div class="session-tab ${state.active === s.id ? 'active' : ''}" data-tab="${s.id}" role="tab" aria-selected="${state.active === s.id}" title="${h(`${sessionTitle(s)} · ${t(`state.${s.status}`)}`)}">
     <i class="run-dot ${dot}"></i>${icon(s.reverse ? 'reverseConnect' : s.options.viewOnly ? 'viewOnly' : 'monitor')}<span class="tab-title">${h(s.title)}</span>${s.unread ? `<span class="nav-count warn">${s.unread}</span>` : ''}
     <button class="icon-button tab-menu" data-tab-menu="${s.id}" title="${h(t('tab.menu'))}" aria-label="${h(t('tab.menu'))}" aria-haspopup="true">${icon('chevronDown')}</button>
-    <button class="icon-button tab-close" data-tab-close="${s.id}" title="${h(t('tab.close'))}" aria-label="${h(t('tab.close'))}">${icon('close')}</button></div>`;
+    ${s.status !== 'connected'
+    ? `<button class="icon-button tab-close" data-tab-close="${s.id}" title="${h(t('tab.close'))}" aria-label="${h(t('tab.close'))}">${icon('close')}</button>`
+    : `<button class="icon-button tab-close danger" data-tab-close="${s.id}" title="${h(`${t('action.disconnect')} (${keyLabel('Ctrl+W')})`)}" aria-label="${h(t('action.disconnect'))}">${icon('stopSquare')}</button>`}</div>`;
 }
 
 function renderTabs() {
   const bar = root.querySelector('.session-tabs');
   if (!bar) return;
-  bar.innerHTML = state.sessions.map(tabHtml).join('') + `<button class="icon-button tab-add" data-command="newConnection" title="${h(commandTip('newConnection'))}" aria-label="${h(labelOf('newConnection'))}">${icon('plus')}</button>`;
+  const one = state.sessions.length < 2;
+  const nav = (id) => `<button class="icon-button tab-step" data-command="${id}" title="${h(commandTip(id))}" aria-label="${h(labelOf(id))}"${one ? ' disabled' : ''}>${icon(commands[id].glyph)}</button>`;
+  bar.innerHTML = state.sessions.map(tabHtml).join('') + `<span class="tab-nav">${nav('prevTab')}${nav('nextTab')}<button class="icon-button tab-add" data-command="newConnection" title="${h(commandTip('newConnection'))}" aria-label="${h(labelOf('newConnection'))}">${icon('plus')}</button></span>`;
   bar.hidden = !state.sessions.length;
+  const tab = bar.querySelector('.session-tab.active');
+  if (tab) {
+    const navWidth = bar.querySelector('.tab-nav')?.offsetWidth ?? 0;
+    const left = tab.offsetLeft, right = left + tab.offsetWidth;
+    if (left < bar.scrollLeft) bar.scrollLeft = left - 8;
+    else if (right > bar.scrollLeft + bar.clientWidth - navWidth) bar.scrollLeft = right - bar.clientWidth + navWidth + 8;
+  }
 }
 
 function emptyHtml() {
@@ -1311,7 +1327,7 @@ function renderRight() {
         <button class="button" data-command="chat">${icon('chat')}<span>${h(t('action.chat'))}</span></button>
         <button class="button" data-command="screenshot">${icon('exportImage')}<span>${h(t('action.screenshot'))}</span></button>
         <button class="button" data-command="sessionOptions">${icon('sessionOptions')}<span>${h(t('action.sessionOptions'))}</span></button>
-        <button class="button danger" data-command="disconnect">${icon('disconnect')}<span>${h(t('action.disconnect'))}</span></button>
+        <button class="button danger" data-command="disconnect">${icon('stopSquare')}<span>${h(t('action.disconnect'))}</span></button>
       </div>`;
   } else {
     const e = entryById(state.selectedEntry);
@@ -1451,7 +1467,7 @@ function renderStatus() {
     ${state.settings.statusClock ? `<span class="status-item clock">${icon('clock')}<span data-clock>${h(new Date().toLocaleTimeString(getLanguage()))}</span></span>` : ''}`;
 }
 
-const FS_BAR = ['viewOnly', 'ctrlAltDel', 'sendKeys', 'clipboard', 'files', 'chat', 'screenshot', 'record', 'fit', 'actual'];
+const FS_BAR = ['viewOnly', 'ctrlAltDel', 'sendKeys', 'clipboard', 'files', 'chat', 'screenshot', 'recordStart', 'recordStop', 'fit', 'actual'];
 function renderFullscreenBar() {
   const bar = root.querySelector('.fullscreen-bar');
   if (!bar) return;
@@ -1462,7 +1478,7 @@ function renderFullscreenBar() {
     ${state.sessions.length > 1 ? `<button class="tool-button" data-command="prevTab" title="${h(commandTip('prevTab'))}" aria-label="${h(labelOf('prevTab'))}">${icon('chevronLeft')}</button><button class="tool-button" data-command="nextTab" title="${h(commandTip('nextTab'))}" aria-label="${h(labelOf('nextTab'))}">${icon('chevronRight')}</button>` : ''}
     <span class="tool-sep"></span>${FS_BAR.map((id) => `<button class="tool-button" data-command="${id}" title="${h(commandTip(id))}" aria-label="${h(labelOf(id))}">${icon(commands[id].glyph)}</button>`).join('')}
     <span class="tool-sep"></span><button class="tool-button" data-command="fullscreen" title="${h(t('action.exitFullscreen'))}" aria-label="${h(t('action.exitFullscreen'))}">${icon('fitPage')}</button>
-    <button class="tool-button danger" data-command="disconnect" title="${h(commandTip('disconnect'))}" aria-label="${h(labelOf('disconnect'))}">${icon('disconnect')}</button>
+    <button class="tool-button danger" data-command="disconnect" title="${h(commandTip('disconnect'))}" aria-label="${h(labelOf('disconnect'))}">${icon('stopSquare')}</button>
     <button class="tool-button fs-pin" data-fs-pin title="${h(t('fs.pin'))}" aria-label="${h(t('fs.pin'))}" aria-pressed="${bar.classList.contains('pinned')}">${icon('pin')}</button></div>`;
   renderToolbarState();
 }
@@ -1592,6 +1608,8 @@ function renderAll(full = false) {
   const view = root.querySelector('#view-host');
   start.hidden = !state.showStart;
   view.hidden = state.showStart;
+  // The tutorial offer belongs to the start page: leaving it closes the offer.
+  if (!state.showStart) findPopup('welcome')?.close(null);
   if (state.showStart) renderStartPage(); else { startCards?.destroy(); startCards = null; startBackground?.destroy(); startBackground = null; start.innerHTML = ''; }
   renderLeft();
   renderCenter();
@@ -1851,4 +1869,17 @@ export async function boot() {
   globalThis.__myvnc = { run, state, call, connect, connectEntry, showSession, closeSession, quickConnect, toggleRecording, setSessionView, setSessionOptions, showStartPage, setFullscreen };
   if (desktop) listenPreferences();
   document.documentElement.classList.add('ready');
+  // The first video encoder of the process is slow to start: ready it now, not on the first recording.
+  setTimeout(() => warmUpRecorder(), 1500);
+  // The tutorial offer, over the start page only. Runs with their own settings (the tests, the document
+  // pictures) are told not to show it (lib.rs welcome_script).
+  if (desktop && state.showStart && state.settings.showWelcome && !globalThis.__MYVNC_NO_WELCOME__) openWelcome();
+}
+
+/** The start page's tutorial offer (dialogs.js welcomePopup): the tutorial or the guide, in their windows. */
+async function openWelcome() {
+  if (!state.showStart) return;
+  const choice = await D.welcomePopup(app);
+  if (choice === 'tutorial') run('tutorial');
+  else if (choice === 'guide') run('guide');
 }

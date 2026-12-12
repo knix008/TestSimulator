@@ -854,6 +854,7 @@ pub fn run() {
                 .visible(false)
                 .initialization_script(build_info())
                 .initialization_script(install_language_script(install_language))
+                .initialization_script(welcome_script())
                 .build()?;
             let unshown = window.clone();
             std::thread::spawn(move || {
@@ -964,6 +965,16 @@ fn take_install_language(marker: &std::path::Path) -> Option<&'static str> {
         "ko" => Some("ko"),
         "en" => Some("en"),
         _ => None,
+    }
+}
+
+/// A run with its own settings (the tests, the document pictures: MYVNCCLIENT_CONFIG_DIR) does not offer
+/// the tutorial over the start page (src/app.js boot): it would cover what they look at.
+fn welcome_script() -> &'static str {
+    if std::env::var_os("MYVNCCLIENT_CONFIG_DIR").is_some() {
+        "globalThis.__MYVNC_NO_WELCOME__ = true;"
+    } else {
+        ""
     }
 }
 

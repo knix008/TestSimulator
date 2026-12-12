@@ -125,6 +125,8 @@ try {
     await page.eval(() => { globalThis.__myvnc.showStartPage(true); return true; });
     await sleep(1500);
     await shot(lang, 'start');
+    // The tutorial offer over the start page (not shown by itself in these runs: lib.rs welcome_script).
+    await popupShot(lang, 'popup-welcome', 'welcome');
     await page.eval(() => { globalThis.__myvnc.showStartPage(false); return true; });
     await sleep(800);
     await shot(lang, 'empty');
