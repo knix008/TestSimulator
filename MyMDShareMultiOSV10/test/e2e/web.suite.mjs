@@ -609,13 +609,15 @@ export const cases = [
     await closeFrames(app);
     const total = await W(app, `[...document.querySelectorAll('#view-host .base-table tbody tr')].reduce((n, tr) => n + parseFloat(s.index.meta.get(tr.dataset.path)?.frontmatter?.time ?? 0), 0)`);
     assert.match(await app.main.eval(`document.querySelector('#view-host .base-table tfoot td[data-col="time"]').textContent`), new RegExp(`${total}`));
-    await sleep(700);
-    const text = await W(app, `s.read('레시피 모음.base')`);
+    // Saved a moment after the change: wait for the file.
+    let text = '';
+    for (let k = 0; k < 25 && !/per_person[\s\S]*summaries:\n {6}"time": "sum"/.test(text); k++) { await sleep(200); text = await W(app, `s.read('레시피 모음.base')`); }
     assert.match(text, /formulas:\n(?: {2}"[^"\n]+": "[^\n]*"\n)* {2}"per_person": "round\(time \/ servings, 1\)"/);
     assert.match(text, /summaries:\n {6}"time": "sum"/);
     await W(app, `(ws.activeView.setFormula('per_person', '', false), ws.activeView.change(() => { ws.activeView.view.summaries = {}; }), 1)`);
-    await sleep(700);
-    assert.doesNotMatch(await W(app, `s.read('레시피 모음.base')`), /per_person/);
+    let after = text;
+    for (let k = 0; k < 25 && /per_person/.test(after); k++) { await sleep(200); after = await W(app, `s.read('레시피 모음.base')`); }
+    assert.doesNotMatch(after, /per_person/);
     await noError(app, 'base formulas');
   } },
   { group: 'Editor', name: 'multiple cursors: Ctrl+Alt+Down adds cursors, typed text goes to each, Ctrl+D picks the next match', async run(app) {
