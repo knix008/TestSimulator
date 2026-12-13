@@ -1,21 +1,21 @@
 // Tutorial: a guided tour that runs the real app, chapter by chapter, through
-// every feature — start page, the Model Explorer and diagrams, drawing with
-// the Toolbox, quick edit and relationships, every kind of diagram, styles and
-// layout, model tools (validation, find, code generation, reverse
-// engineering, Mermaid import), files and exports, customizing, help.
+// every feature — the start page, vaults and the file list, writing (live
+// preview, formatting, reading view), links and backlinks, the graph, tags,
+// search, bookmarks, properties, splits and canvases, daily notes, templates,
+// file recovery, workspaces, slides, export and print, customizing, help.
 //
-// It works on a sample project of its own (a new tab, closed at the end without
-// touching the user's projects), and the theme, language and other settings it
-// changes are put back when it ends. While it runs, popups open inside the main
-// window (so a screen recording shows them). A card at the bottom right shows
-// the step with previous / next, auto play, a chapter list and exit; the part
-// of the window the step is about is outlined.
+// It works on a vault of its own that lives only in memory (the guide sample),
+// so the user's vaults are never touched; the vault that was open before comes
+// back at the end, and the theme, language and other settings it changes are
+// put back. While it runs, popups open inside the main window (so a screen
+// recording shows them). A card at the bottom right shows the step with
+// previous / next, auto play, a chapter list and exit; the part of the window
+// the step is about is outlined.
 import { escapeHtml, pointerDrag } from './dom.js';
 import { icon } from '../icons.js';
 import { getLanguage, t } from '../i18n.js';
-import { buildSample } from '../domain/templates.js';
-import { ProjectDocument } from '../domain/document.js';
-import { allDiagrams, refId, viewsOf } from '../domain/model.js';
+import { buildSampleVault } from '../domain/samples.js';
+import { BrowserVault } from '../platform/vault.js';
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const q = (selector) => document.querySelector(selector);
@@ -28,8 +28,17 @@ async function until(test, timeout = 6000) {
   return false;
 }
 const ko = () => getLanguage() !== 'en';
+/** The guide sample's notes, by language. */
+const NOTE = {
+  start: () => (ko() ? '시작하기.md' : 'Start here.md'),
+  links: () => (ko() ? '링크와 백링크.md' : 'Links and backlinks.md'),
+  format: () => (ko() ? '서식 모음.md' : 'Formatting.md'),
+  math: () => (ko() ? '수식과 다이어그램.md' : 'Math and diagrams.md'),
+  canvas: () => (ko() ? '캔버스 예제.canvas' : 'Canvas example.canvas'),
+  slides: () => (ko() ? '슬라이드 예제.md' : 'Slides example.md'),
+};
 
-export const CHAPTERS = ['start', 'model', 'draw', 'diagrams', 'format', 'tools', 'files', 'customize', 'help'];
+export const CHAPTERS = ['start', 'vault', 'write', 'link', 'organize', 'views', 'tools', 'share', 'customize', 'help'];
 
 /**
  * Steps. `target`: what the step outlines (selector); `run(a)` puts the app in
@@ -37,146 +46,97 @@ export const CHAPTERS = ['start', 'model', 'draw', 'diagrams', 'format', 'tools'
  */
 export const STEPS = [
   // ── start page
-  { id: 'welcome', chapter: 'start', target: '.start-hero', run: (a) => a.start() },
+  { id: 'welcome', chapter: 'start', target: '.start-card-hero', run: (a) => a.start() },
   { id: 'home', chapter: 'start', target: '#menubar [data-home]', dwell: 5000, run: (a) => a.start() },
-  { id: 'templates', chapter: 'start', target: '.start-card.templates', run: (a) => a.start() },
+  { id: 'startActions', chapter: 'start', target: '.start-card.actions', run: (a) => a.start() },
+  { id: 'samples', chapter: 'start', target: '.start-card.samples', run: (a) => a.start() },
   { id: 'recent', chapter: 'start', target: '.start-card.recent', run: (a) => a.start() },
-  { id: 'background', chapter: 'start', target: '.start-card.background', dwell: 7000, async run(a) {
+  { id: 'background', chapter: 'start', target: '#start-page', dwell: 7000, async run(a) {
     await a.start();
-    for (const kind of ['sequence', 'states', 'classes']) { a.app.updateSettings({ animation: kind, backgroundKind: 'animated' }); await sleep(1300); }
+    for (const kind of ['mindmap', 'tree', 'editor']) { a.app.updateSettings({ animation: kind, backgroundKind: 'animated' }); await sleep(1300); }
   } },
-  // ── the model
-  { id: 'sample', chapter: 'model', target: '#workspace', run: (a) => a.sample() },
-  { id: 'explorer', chapter: 'model', target: '#explorer', dwell: 6000, async run(a) { await a.sample(); a.app.run('closeDiagram'); await sleep(200); a.diagram('UMLClassDiagram'); a.explorer()?.reveal(a.element('Order')._id); a.app.selectElements([a.element('Order')._id]); } },
-  { id: 'modelView', chapter: 'model', target: '#explorer', dwell: 7000, async run(a) { await a.sample(); a.diagram('UMLClassDiagram'); const order = a.element('Order'); a.app.selectElements([order._id]); a.app.state.rightTab = 'properties'; a.app.renderAll(); } },
-  { id: 'workingDiagrams', chapter: 'model', target: '#tabs', dwell: 6000, async run(a) { await a.sample(); for (const type of ['UMLUseCaseDiagram', 'UMLSequenceDiagram', 'UMLClassDiagram']) { a.diagram(type); await sleep(700); } } },
-  { id: 'addDiagram', chapter: 'model', target: '#tabs .tab-add', async run(a) { await a.sample(); a.diagram('UMLClassDiagram'); } },
-  { id: 'diagramTypes', chapter: 'model', target: '.web-popup-diagram', dwell: 7000, async run(a) {
-    await a.sample(); a.diagram('UMLClassDiagram');
-    await a.popup(() => a.app.run('addDiagram'), 'diagram');
-    // Inside the popup: a few groups, then a type of the last one.
-    const inPopup = (selector) => q('.web-popup-diagram iframe')?.contentDocument?.querySelector(selector);
-    await until(() => inPopup('.dg-card'));
-    for (const [group, type] of [['umlBehavior', 'UMLSequenceDiagram'], ['sysml', 'SysMLRequirementDiagram'], ['erd', 'ERDDiagram']]) {
-      inPopup(`[data-action="picker-group"][data-value="${group}"]`)?.click(); await sleep(700);
-      inPopup(`[data-action="picker-type"][data-value="${type}"]`)?.click(); await sleep(900);
-    }
+  // ── vaults and files
+  { id: 'vault', chapter: 'vault', target: '#workspace', dwell: 6000, async run(a) { await a.vault(); await a.open(NOTE.start()); } },
+  { id: 'files', chapter: 'vault', target: '#left-panel', dwell: 6000, async run(a) { await a.vault(); await a.open(NOTE.start()); a.actions.showLeft('files'); } },
+  { id: 'manageVaults', chapter: 'vault', target: '.web-popup-vaults', async run(a) { await a.vault(); a.popup(() => a.app.run('manageVaults'), 'vaults'); } },
+  { id: 'quickSwitcher', chapter: 'vault', target: '.web-popup-switcher', dwell: 6000, async run(a) { await a.vault(); a.popup(() => a.app.run('quickSwitcher'), 'switcher'); } },
+  { id: 'palette', chapter: 'vault', target: '.web-popup-palette', dwell: 6000, async run(a) { await a.vault(); a.popup(() => a.app.run('commandPalette'), 'palette'); } },
+  { id: 'newNote', chapter: 'vault', target: '[data-command="newNote"]', async run(a) { await a.vault(); await a.open(NOTE.start()); } },
+  // ── writing
+  { id: 'livePreview', chapter: 'write', target: '#view-host', dwell: 7000, async run(a) { await a.vault(); const v = await a.open(NOTE.format()); v?.setMode?.('live'); } },
+  { id: 'formatToolbar', chapter: 'write', target: '#toolbar .toolbar-left', dwell: 6000, async run(a) { await a.vault(); await a.open(NOTE.format()); } },
+  { id: 'slash', chapter: 'write', target: '#view-host', dwell: 7000, async run(a) {
+    await a.vault(); const v = await a.open(NOTE.format());
+    const e = v?.editor; if (!e) return;
+    e.setSelection({ line: e.lines.length - 1, ch: e.lines[e.lines.length - 1].length });
+    e.focus?.();
+    e.replaceSelection('\n/');
+    e.suggestCheck?.();
+    // The menu stays while the step shows; leaving the step takes the typed text back out.
+    return () => { e.closeSuggestion?.(); e.undo?.(); };
   } },
-  { id: 'editors', chapter: 'model', target: '#editors', dwell: 6000, async run(a) { await a.sample(); a.diagram('UMLClassDiagram'); a.selectView('Customer'); for (const tab of ['properties', 'style', 'documentation', 'tags', 'properties']) { a.app.state.rightTab = tab; a.app.renderAll(); await sleep(700); } } },
-  // ── drawing
-  { id: 'toolbox', chapter: 'draw', target: '#left-panel', dwell: 6000, async run(a) { await a.sample(); a.diagram('UMLClassDiagram'); a.app.pickTool('UMLClass'); await sleep(900); a.app.setTool(null); } },
-  { id: 'createClass', chapter: 'draw', target: '#view-host', dwell: 6000, async run(a) {
-    await a.sample(); a.diagram('UMLClassDiagram');
-    const tool = a.domain().toolboxFor('UMLClassDiagram')[0][3].find((x) => x.id === 'UMLClass');
-    const result = a.app.createNodeAt(tool, { x: 40, y: 700, w: 0, h: 0 });
-    await sleep(200); a.app.view?.finishEdit?.(true); a.app.select([result.view._id]);
+  { id: 'insertMenu', chapter: 'write', target: '.web-popup-menu', async run(a) { await a.vault(); await a.open(NOTE.format()); a.popup(() => a.app.run('insertMenu', { anchor: a.app.anchorBelow(q('[data-command="insertMenu"]')) }), 'menu'); } },
+  { id: 'reading', chapter: 'write', target: '#view-host', dwell: 6000, async run(a) { await a.vault(); const v = await a.open(NOTE.math()); v?.setMode?.('reading'); } },
+  { id: 'source', chapter: 'write', target: '#view-host', async run(a) { await a.vault(); const v = await a.open(NOTE.math()); v?.setMode?.('source'); await sleep(1500); v?.setMode?.('live'); } },
+  { id: 'find', chapter: 'write', target: '#view-host', async run(a) { await a.vault(); await a.open(NOTE.format()); await a.app.run('replace'); } },
+  // ── links
+  { id: 'wikilinks', chapter: 'link', target: '#view-host', dwell: 7000, async run(a) { await a.vault(); const v = await a.open(NOTE.links()); v?.setMode?.('live'); } },
+  { id: 'backlinks', chapter: 'link', target: '#right-panel', dwell: 6000, async run(a) { await a.vault(); await a.open(NOTE.start()); a.actions.showRight('backlinks'); } },
+  { id: 'outgoing', chapter: 'link', target: '#right-panel', async run(a) { await a.vault(); await a.open(NOTE.start()); a.actions.showRight('outgoing'); } },
+  { id: 'graph', chapter: 'link', target: '#view-host', dwell: 8000, async run(a) { await a.vault(); await a.actions.openGraph(); } },
+  { id: 'graphSettings', chapter: 'link', target: '.web-popup-graphsettings', dwell: 6000, async run(a) { await a.vault(); await a.actions.openGraph(); a.popup(() => a.app.run('graphSettings'), 'graphsettings'); } },
+  { id: 'localGraph', chapter: 'link', target: '#right-panel', dwell: 6000, async run(a) { await a.vault(); await a.open(NOTE.links()); a.actions.showRight('localgraph'); } },
+  // ── organizing
+  { id: 'tags', chapter: 'organize', target: '#left-panel', async run(a) { await a.vault(); await a.open(NOTE.start()); a.actions.showLeft('tags'); } },
+  { id: 'search', chapter: 'organize', target: '#left-panel', dwell: 7000, async run(a) { await a.vault(); await a.open(NOTE.start()); a.actions.showSearch(ko() ? '링크' : 'link'); } },
+  { id: 'bookmarks', chapter: 'organize', target: '#left-panel', async run(a) { await a.vault(); await a.open(NOTE.start()); if (!a.app.session.isBookmarked(NOTE.start())) a.actions.bookmarkActive(); a.actions.showLeft('bookmarks'); } },
+  { id: 'properties', chapter: 'organize', target: '#right-panel', dwell: 6000, async run(a) { await a.vault(); await a.open(NOTE.start()); a.actions.showRight('properties'); } },
+  { id: 'outline', chapter: 'organize', target: '#right-panel', async run(a) { await a.vault(); await a.open(NOTE.format()); a.actions.showRight('outline'); } },
+  // ── views
+  { id: 'split', chapter: 'views', target: '#view-host', dwell: 6000, async run(a) { await a.vault(); await a.open(NOTE.start()); await a.app.run('splitRight'); await a.open(NOTE.links()); } },
+  { id: 'canvas', chapter: 'views', target: '#view-host', dwell: 7000, async run(a) { await a.vault(); await a.open(NOTE.canvas()); } },
+  { id: 'tabs', chapter: 'views', target: '#view-host', async run(a) { await a.vault(); await a.open(NOTE.start()); await a.open(NOTE.format(), { newLeaf: true }); await a.open(NOTE.math(), { newLeaf: true }); } },
+  // ── tools
+  { id: 'daily', chapter: 'tools', target: '#view-host', async run(a) { await a.vault(); await a.app.run('dailyNote'); } },
+  { id: 'templates', chapter: 'tools', target: '.web-popup-templates', async run(a) { await a.vault(); await a.open(NOTE.start()); a.popup(() => a.app.run('insertTemplate'), 'templates'); } },
+  { id: 'recovery', chapter: 'tools', target: '.web-popup-recovery', async run(a) { await a.vault(); await a.open(NOTE.start()); a.popup(() => a.app.run('recovery'), 'recovery'); } },
+  { id: 'workspaces', chapter: 'tools', target: '.web-popup-menu', async run(a) { await a.vault(); await a.open(NOTE.start()); a.popup(() => a.app.run('workspaceMenu', { anchor: a.app.anchorBelow(q('#menubar [data-menu="tools"]')) }), 'menu'); } },
+  { id: 'slides', chapter: 'tools', target: '#presentation', dwell: 6000, async run(a) { await a.vault(); await a.open(NOTE.slides()); await a.app.run('slides'); } },
+  // Data: a table's context menu sorts it by a column; a chart window draws it (as many windows as wanted).
+  { id: 'sortData', chapter: 'tools', target: '.web-popup-menu', dwell: 6000, async run(a) {
+    await a.vault(); const v = await a.open(NOTE.format()); v?.setMode?.('live'); await sleep(200);
+    await a.popup(() => a.app.dataMenuAt(v, ko() ? '사과' : 'Apple'), 'menu');
   } },
-  { id: 'quickEdit', chapter: 'draw', target: '#view-host', dwell: 8000, async run(a) {
-    await a.sample(); a.diagram('UMLClassDiagram');
-    const view = a.selectView('Customer');
-    await sleep(300); a.app.view?.startEdit(view._id);
+  { id: 'chartWindow', chapter: 'tools', target: '.web-popup-chart', dwell: 7000, async run(a) {
+    await a.vault(); const v = await a.open(NOTE.format()); v?.setMode?.('live'); await sleep(200);
+    await a.popup(() => a.app.chartOfTable(v, ko() ? '사과' : 'Apple'), 'chart');
+    await until(() => q('.web-popup-chart iframe')?.contentDocument?.querySelector('.cw-svg svg'));
   } },
-  { id: 'quickButtons', chapter: 'draw', target: '.quick-bar', dwell: 6000, async run(a) { await a.sample(); a.diagram('UMLClassDiagram'); a.selectView('OrderLine'); a.app.updateSettings({ showQuickButtons: true }); } },
-  { id: 'relationships', chapter: 'draw', target: '#left-panel', dwell: 6000, async run(a) { await a.sample(); a.diagram('UMLClassDiagram'); a.app.pickTool('composition'); await sleep(1200); a.app.setTool(null); a.selectView('Order', true); } },
-  { id: 'addRelated', chapter: 'draw', target: '#view-host', dwell: 6000, async run(a) { await a.sample(); a.diagram('UMLClassDiagram'); const v = a.selectView('Book'); a.app.quickAction('related', v._id, q('.quick-bar [data-quick="related"]') ?? q('#view-host')); } },
-  { id: 'moveResize', chapter: 'draw', target: '#view-host', dwell: 6000, async run(a) { await a.sample(); a.diagram('UMLClassDiagram'); const v = a.selectView('Payable'); a.app.view?.reveal(v._id); } },
-  { id: 'dragFromExplorer', chapter: 'draw', target: '#explorer', dwell: 6000, async run(a) { await a.sample(); a.diagram('UMLClassDiagram'); a.app.selectElements([a.element('OrderStatus')._id]); a.explorer()?.reveal(a.element('OrderStatus')._id); } },
-  { id: 'deleteModel', chapter: 'draw', target: '[data-command="deleteFromModel"]', async run(a) { await a.sample(); a.diagram('UMLClassDiagram'); a.selectView('Food'); } },
-  { id: 'undo', chapter: 'draw', target: '[data-command="undo"]', async run(a) { await a.sample(); await a.app.run('undo'); await sleep(500); await a.app.run('redo'); } },
-  // ── kinds of diagrams
-  { id: 'useCase', chapter: 'diagrams', target: '#view-host', run: async (a) => { await a.sample(); a.diagram('UMLUseCaseDiagram'); } },
-  { id: 'sequence', chapter: 'diagrams', target: '#view-host', dwell: 7000, run: async (a) => { await a.sample(); a.diagram('UMLSequenceDiagram'); } },
-  { id: 'fragments', chapter: 'diagrams', target: '#left-panel', run: async (a) => { await a.sample(); a.diagram('UMLSequenceDiagram'); a.app.state.collapsedToolbox.clear(); a.app.renderAll(); } },
-  { id: 'stateMachine', chapter: 'diagrams', target: '#view-host', run: async (a) => { await a.sample(); a.diagram('UMLStatechartDiagram'); } },
-  { id: 'activity', chapter: 'diagrams', target: '#view-host', run: async (a) => { await a.sample(); a.diagram('UMLActivityDiagram'); } },
-  { id: 'component', chapter: 'diagrams', target: '#view-host', run: async (a) => { await a.sample(); a.diagram('UMLComponentDiagram'); } },
-  { id: 'deployment', chapter: 'diagrams', target: '#view-host', run: async (a) => { await a.sample(); a.diagram('UMLDeploymentDiagram'); } },
-  { id: 'erd', chapter: 'diagrams', target: '#view-host', run: async (a) => { await a.sample(); a.diagram('ERDDiagram'); } },
-  { id: 'others', chapter: 'diagrams', target: '#view-host', dwell: 7000, run: async (a) => { await a.sample(); for (const type of ['FCFlowchartDiagram', 'C4Diagram', 'UMLPackageDiagram']) { a.diagram(type); await sleep(1200); } } },
-  { id: 'moreDiagrams', chapter: 'diagrams', target: '#view-host', dwell: 8000, run: async (a) => { await a.sample(); for (const type of ['GanttDiagram', 'ArchiMateDiagram', 'WBSDiagram', 'NetworkDiagram', 'JSONDiagram']) { a.diagram(type); await sleep(1300); } } },
-  { id: 'mindmapKeys', chapter: 'diagrams', target: '#view-host', dwell: 8000, async run(a) {
-    await a.sample(); a.diagram('MMMindmapDiagram');
-    // MindManager keys: Tab adds a subtopic, Enter the next topic (here through the same commands).
-    const index = a.app.tab().index;
-    const central = a.app.diagram().ownedViews.find((v) => v._type === 'MMNodeView' && index.parent(refId(v.model))?._type !== 'MMNode');
-    if (central) { a.app.select([central._id], { primary: central._id }); a.app.run('mmAddChild'); await sleep(700); a.app.state.view?.finishEdit?.(); await sleep(300); a.app.run('mmAddSibling'); await sleep(700); a.app.state.view?.finishEdit?.(); }
-  } },
-  { id: 'mindmapOutline', chapter: 'diagrams', target: '#editors', dwell: 7000, async run(a) { await a.sample(); a.diagram('MMMindmapDiagram'); a.app.state.rightTab = 'outline'; a.app.renderAll(); } },
-  { id: 'storyMap', chapter: 'diagrams', target: '#view-host', dwell: 7000, async run(a) { await a.sample(); a.diagram('UserStoryMapDiagram'); } },
-  { id: 'journeyMap', chapter: 'diagrams', target: '#view-host', dwell: 7000, async run(a) { await a.sample(); a.diagram('CustomerJourneyDiagram'); } },
-  // ── format and arrange
-  { id: 'style', chapter: 'format', target: '#editors', dwell: 6000, async run(a) { await a.sample(); a.diagram('UMLClassDiagram'); a.selectView('Order'); a.app.state.rightTab = 'style'; a.app.renderAll(); } },
-  { id: 'colors', chapter: 'format', target: '[data-command="fillColor"]', async run(a) { await a.sample(); a.diagram('UMLClassDiagram'); a.selectView('Product'); a.app.actions?.applyColor?.('fillColor', '#dae8fc'); } },
-  { id: 'diagramBackground', chapter: 'format', target: '.web-popup-background', dwell: 7000, async run(a) {
-    await a.sample(); a.diagram('UMLClassDiagram');
-    await a.popup(() => a.app.run('diagramBackground'), 'background');
-    // The pattern page of the popup (its frame), with a pattern picked.
-    const doc = () => q('.web-popup-background iframe')?.contentDocument;
-    await until(() => doc()?.querySelector('[data-bg="backgroundKind"][data-value="pattern"]'));
-    doc()?.querySelector('[data-bg="backgroundKind"][data-value="pattern"]')?.click();
-    await until(() => doc()?.querySelector('.bg-pattern[data-value="diagonal"]'));
-    doc()?.querySelector('.bg-pattern[data-value="diagonal"]')?.click();
-  } },
-  { id: 'lineStyle', chapter: 'format', target: '#view-host', dwell: 6000, async run(a) {
-    await a.sample(); a.diagram('UMLClassDiagram');
-    const edges = viewsOf(a.app.diagram()).filter((v) => v.tail).map((v) => v._id);
-    a.app.select(edges);
-    for (const s of ['oblique', 'roundRect', 'rectilinear']) { await a.app.run(`lineStyle:${s}`); await sleep(800); }
-  } },
-  { id: 'align', chapter: 'format', target: '[data-command="alignMenu"]', async run(a) { await a.sample(); a.diagram('UMLClassDiagram'); a.app.select(['Book', 'Food'].map((n) => a.viewOf(n)._id)); } },
-  { id: 'layout', chapter: 'format', target: '[data-command="layoutMenu"]', dwell: 6000, async run(a) { await a.sample(); a.diagram('UMLUseCaseDiagram'); await a.app.run('layout:LR'); await sleep(1200); await a.app.run('undo'); } },
-  { id: 'zoom', chapter: 'format', target: '.toolbar-zoom', async run(a) { await a.sample(); a.diagram('UMLClassDiagram'); await a.app.run('zoomOut'); await sleep(500); await a.app.run('fitPage'); } },
-  // ── model tools
-  { id: 'validate', chapter: 'tools', target: '[data-command="validate"]', async run(a) { await a.sample(); a.diagram('UMLClassDiagram'); await a.app.run('validate'); } },
-  { id: 'bpmnSimulation', chapter: 'tools', target: '.sim-bar', dwell: 9000, async run(a) {
-    await a.sample(); a.diagram('BPMNDiagram');
-    if (!a.app.state.view || a.app.diagram()?._type !== 'BPMNDiagram') return;
-    a.app.run('bpmnSimulate');
-    await sleep(300);
-    q('.sim-bar [data-sim="play"]')?.click();
-  } },
-  { id: 'problemsPanel', chapter: 'tools', target: '#bottom-panel', dwell: 7000, async run(a) {
-    await a.sample(); a.diagram('ERDDiagram');
-    if (!a.app.settings().showBottomPanel) a.app.updateSettings({ showBottomPanel: true });
-    // A mistake to find: the customer table gets a second column of the same name.
-    const entity = a.element('customer');
-    if (entity) a.app.change('op.edit', (project) => { const M = a.domain().M; const e = M.findById(project, entity._id); const c = e?.columns?.at(-1); if (c) e.columns.push({ ...JSON.parse(JSON.stringify(c)), _id: M.newId() }); });
-    await sleep(1200);
-  } },
-  { id: 'find', chapter: 'tools', target: '.web-popup-find', async run(a) { await a.sample(); a.popup(() => a.app.run('find'), 'find'); } },
-  { id: 'codegen', chapter: 'tools', target: '.web-popup-codegen', dwell: 7000, async run(a) { await a.sample(); a.diagram('UMLClassDiagram'); a.app.selectElements([a.element('domain')._id]); a.popup(() => a.app.run('generateCode'), 'codegen'); } },
-  { id: 'requirements', chapter: 'tools', target: '.web-popup-requirements', dwell: 7000, async run(a) { await a.sample(); a.popup(() => a.app.run('requirements'), 'requirements'); } },
-  { id: 'traceMatrix', chapter: 'tools', target: '.web-popup-tracematrix', dwell: 7000, async run(a) { await a.sample(); a.popup(() => a.app.run('traceMatrix'), 'tracematrix'); } },
-  { id: 'baselines', chapter: 'tools', target: '.web-popup-baselines', async run(a) { await a.sample(); a.popup(() => a.app.run('baselines'), 'baselines'); } },
-  { id: 'reverse', chapter: 'tools', target: '[data-command="reverse"]', async run(a) { await a.sample(); } },
-  { id: 'textImport', chapter: 'tools', target: '.web-popup-textimport', async run(a) { await a.sample(); a.popup(() => a.app.run('importText'), 'textimport'); } },
-  // ── files
-  { id: 'save', chapter: 'files', target: '[data-command="save"]', run: (a) => a.sample() },
-  { id: 'fileMenu', chapter: 'files', target: '.web-popup-menu', async run(a) { await a.sample(); a.popup(() => a.app.openMenubarMenu('file'), 'menu'); } },
-  { id: 'exportImage', chapter: 'files', target: '.web-popup-image', async run(a) { await a.sample(); a.diagram('UMLClassDiagram'); a.popup(() => a.app.run('exportImage'), 'image'); } },
-  { id: 'exportDocs', chapter: 'files', target: '[data-command="exportMenu"]', async run(a) { await a.sample(); a.popup(() => a.app.run('exportMenu', { anchor: a.app.anchorBelow(q('[data-command="exportMenu"]')) }), 'menu'); } },
-  { id: 'generateDocument', chapter: 'files', target: '.web-popup-document', dwell: 7000, async run(a) { await a.sample(); a.popup(() => a.app.run('generateDocument'), 'document'); } },
-  { id: 'xmi', chapter: 'files', target: '.web-popup-menu', dwell: 7000, async run(a) { await a.sample(); a.popup(() => a.app.openMenubarMenu('file'), 'menu'); } },
-  { id: 'starUml', chapter: 'files', target: '#menubar [data-menu="file"]', run: (a) => a.sample() },
-  { id: 'print', chapter: 'files', target: '.web-popup-print', async run(a) { await a.sample(); a.popup(() => a.app.run('print'), 'print'); } },
+  // ── sharing
+  { id: 'export', chapter: 'share', target: '.web-popup-export', dwell: 7000, async run(a) { a.stopPresentation(); await a.vault(); await a.open(NOTE.start()); a.popup(() => a.app.run('exportMenu', { anchor: a.app.anchorBelow(q('[data-command="exportMenu"]')) }), 'menu'); await sleep(900); await a.closeMenus(); a.popup(() => a.app.run('exportSite'), 'export'); } },
+  { id: 'print', chapter: 'share', target: '.web-popup-print', async run(a) { await a.vault(); await a.open(NOTE.math()); a.popup(() => a.app.run('print'), 'print'); } },
   // ── customizing
-  { id: 'theme', chapter: 'customize', target: '[data-command="theme"]', dwell: 6000, async run(a) { await a.sample(); for (let i = 0; i < 3; i += 1) { await a.app.run('theme'); await sleep(900); } } },
-  { id: 'diagramTheme', chapter: 'customize', target: '#view-host', dwell: 7000, async run(a) { await a.sample(); a.diagram('UMLClassDiagram'); for (const id of ['pastel', 'blueprint', 'dark', 'classic']) { a.app.updateSettings({ diagramTheme: id }); await sleep(1100); } } },
-  { id: 'language', chapter: 'customize', target: '[data-command="language"]', run: (a) => a.sample() },
-  { id: 'panels', chapter: 'customize', target: '#workspace', dwell: 6000, async run(a) { await a.sample(); await a.app.run('leftPanel'); await sleep(800); await a.app.run('leftPanel'); await a.app.run('rightPanel'); await sleep(800); await a.app.run('rightPanel'); } },
-  { id: 'settings', chapter: 'customize', target: '.web-popup-settings', async run(a) { await a.sample(); a.popup(() => a.app.popups.open('settings', { tab: 'diagram' }), 'settings'); } },
+  { id: 'theme', chapter: 'customize', target: '[data-command="theme"]', dwell: 6000, async run(a) { await a.vault(); await a.open(NOTE.start()); for (let i = 0; i < 3; i += 1) { await a.app.run('theme'); await sleep(900); } } },
+  { id: 'language', chapter: 'customize', target: '[data-command="language"]', async run(a) { await a.vault(); } },
+  { id: 'panels', chapter: 'customize', target: '#workspace', dwell: 6000, async run(a) { await a.vault(); await a.app.run('leftPanel'); await sleep(800); await a.app.run('leftPanel'); await a.app.run('rightPanel'); await sleep(800); await a.app.run('rightPanel'); } },
+  // The bottom panel: open tasks of the vault, then the links that go nowhere, then the log.
+  { id: 'bottomPanel', chapter: 'customize', target: '#bottom-panel', dwell: 6000, async run(a) {
+    await a.vault(); a.app.updateSettings({ showBottomPanel: true, bottomPane: 'tasks' }); await sleep(1500);
+    a.app.updateSettings({ bottomPane: 'unresolved' }); await sleep(1500); a.app.updateSettings({ bottomPane: 'tasks' });
+  } },
+  { id: 'settings', chapter: 'customize', target: '.web-popup-settings', async run(a) { await a.vault(); a.popup(() => a.app.popups.open('settings', { tab: 'editor' }), 'settings'); } },
+  { id: 'plugins', chapter: 'customize', target: '.web-popup-settings', async run(a) { await a.vault(); a.popup(() => a.app.popups.open('settings', { tab: 'plugins' }), 'settings'); } },
+  { id: 'hotkeys', chapter: 'customize', target: '.web-popup-hotkeys', async run(a) { await a.vault(); a.popup(() => a.app.run('hotkeys'), 'hotkeys'); } },
   // ── help
-  { id: 'presentation', chapter: 'help', target: '#presentation', dwell: 6000, async run(a) { await a.sample(); await a.app.run('presentation'); } },
-  { id: 'shortcuts', chapter: 'help', target: '.web-popup-settings', async run(a) { a.stopPresentation(); await a.sample(); a.popup(() => a.app.popups.open('settings', { tab: 'shortcuts' }), 'settings'); } },
-  { id: 'about', chapter: 'help', target: '.web-popup-about', async run(a) { await a.sample(); a.popup(() => a.app.run('about'), 'about'); } },
+  { id: 'about', chapter: 'help', target: '.web-popup-about', async run(a) { await a.vault(); a.popup(() => a.app.run('about'), 'about'); } },
   // The tutorial document window: a frame here, so that a recording shows it (an OS window of its own otherwise).
   { id: 'tutorialDoc', chapter: 'help', target: '.web-popup-doc', dwell: 7000, async run(a) {
-    await a.sample(); a.app.showStartPage(true); await sleep(300);
+    await a.vault(); a.app.showStartPage(true); await sleep(300);
     await a.popup(() => a.app.openDocWindow('tutorial'), 'doc');
     const doc = () => q('.web-popup-doc iframe')?.contentDocument?.querySelector('.viewer-frame')?.contentDocument;
     await until(() => doc()?.querySelector('h1'));
   } },
-  { id: 'finish', chapter: 'help', target: '[data-command="tutorial"]', run: (a) => a.sample() },
+  { id: 'finish', chapter: 'help', target: '[data-command="tutorial"]', run: (a) => a.vault() },
 ];
 
 export class Tutorial {
@@ -189,6 +149,7 @@ export class Tutorial {
     this.autoplay = false;
     this.timer = null;
     this.card = { right: 18, bottom: 34 };
+    this.vault = null;
   }
 
   state() {
@@ -199,56 +160,48 @@ export class Tutorial {
   helpers() {
     const app = this.app;
     const tutorial = this;
-    const tab = () => app.state.docs.find((item) => item.id === tutorial.docId);
-    const helpers = {
+    const actions = window.__mymdshare?.actions ?? {};
+    return {
       app,
-      async start() { await tutorial.closeAll(); app.showStartPage(true); await sleep(250); },
-      async sample() {
+      actions,
+      async start() { await tutorial.closeAll(); tutorial.stopPresentation(); app.showStartPage(true); await sleep(250); },
+      /** The tour's own vault (in memory only), open with the workspace showing. */
+      async vault() {
         await tutorial.closeAll();
         tutorial.stopPresentation();
-        let doc = tab();
-        if (!doc) {
-          const project = buildSample(getLanguage());
-          doc = new ProjectDocument(project, { name: project.name });
-          doc.markSaved(null);
-          tutorial.docId = doc.id;
-          app.state.docs.push(doc);
+        if (!tutorial.vault || app.session?.vault !== tutorial.vault) {
+          const L = getLanguage();
+          const { name, files } = buildSampleVault('guide', L);
+          const vault = new BrowserVault(`tutorial-${L}`, name, { persist: false });
+          for (const [path, text] of Object.entries(files)) await vault.write(path, text);
+          tutorial.vault = vault;
+          await actions.openVaultEntry({ id: vault.id, kind: 'browser', name, vault, temporary: true }, { start: NOTE.start() });
         }
-        if (app.state.active !== doc.id || app.state.showStart) {
-          app.state.active = doc.id;
-          app.state.showStart = false;
-          app.renderAll();
-          if (!app.view) app.openDiagram(doc.view.diagramId ?? allDiagrams(doc.project)[0]._id);
-        }
+        if (app.state.showStart) app.showStartPage(false);
         await sleep(150);
-        return doc;
+        return app.session;
       },
-      /** Opens the sample's first diagram of a type. */
-      diagram(type) {
-        const d = allDiagrams(tab().project).find((x) => x._type === type);
-        if (d) app.openDiagram(d._id);
-        return d;
+      /** Opens a note of the tour's vault (one pane only, unless newLeaf). */
+      async open(path, { newLeaf = false } = {}) {
+        if (!newLeaf) {
+          const ws = app.workspace;
+          // Back to one pane with one tab, so each step starts the same way.
+          if (ws.leaves().length > 1 || ws.allTabs().length > 1) await ws.closeAll();
+        }
+        const view = await actions.openFile(path, { newLeaf });
+        await sleep(200);
+        return view;
       },
-      element: (name) => tab().index.byId && [...tab().index.byId.values()].find((e) => e.name === name && !/View$/.test(e._type)),
-      viewOf: (name) => { const e = helpers.element(name); return viewsOf(app.diagram()).find((v) => refId(v.model) === e?._id); },
-      selectView(name, add = false) { const v = helpers.viewOf(name); if (v) app.select(add ? [...app.selection().ids, v._id] : [v._id]); return v; },
-      explorer: () => app.explorer,
-      domain: () => window.__mymdshare?.domain ?? {},
       popup(open, kind) { Promise.resolve(open()).catch(() => {}); return until(() => q(`.web-popup-${kind}`) && getComputedStyle(q(`.web-popup-${kind}`)).visibility !== 'hidden'); },
       closeMenus: () => tutorial.closeAll(),
       stopPresentation: () => tutorial.stopPresentation(),
       ko,
     };
-    app.actions = window.__mymdshare?.actions;
-    return helpers;
   }
 
   stopPresentation() {
-    if (this.app.state.presenting) {
-      this.app.state.presenting = null;
-      const host = document.querySelector('#presentation');
-      if (host) { host.hidden = true; host.innerHTML = ''; }
-    }
+    const slides = window.__mymdshare?.slides?.();
+    if (slides?.active) slides.stop();
   }
 
   async closeAll() {
@@ -264,7 +217,8 @@ export class Tutorial {
     this.autoplay = autoplay;
     // Remember what the tour changes, to put it back at the end.
     this.saved = { ...this.app.settings() };
-    this.savedActive = this.app.state.active;
+    this.savedVault = this.app.state.vaultEntry;
+    this.savedPath = this.app.activePath();
     this.savedStart = this.app.state.showStart;
     this.app.popups.inline = true;
     await this.closeAll();
@@ -277,20 +231,26 @@ export class Tutorial {
     clearTimeout(this.timer);
     this.active = false;
     this.autoplay = false;
+    const leave = this.leave; this.leave = null;
+    try { leave?.(); } catch (error) { console.error('tutorial leave', error); }
     await this.closeAll();
     this.app.popups.inline = false;
     this.layer.classList.remove('active');
     this.layer.innerHTML = '';
-    const doc = this.app.state.docs.find((item) => item.id === this.docId);
-    if (doc) await this.app.closeDoc(doc, { force: true });
-    this.docId = null;
     this.stopPresentation();
     this.app.closeDocFrames?.();
+    const actions = window.__mymdshare?.actions ?? {};
+    if (this.vault && this.app.session?.vault === this.vault) await actions.closeVault?.({ keepStart: true });
+    this.vault = null;
     const restore = { ...this.saved, tutorialDone: true, tutorialOffered: true };
     this.app.updateSettings(restore);
-    const back = this.app.state.docs.find((item) => item.id === this.savedActive);
-    if (back) { this.app.state.active = back.id; this.app.state.showStart = this.savedStart; this.app.renderAll(); if (back.view.diagramId) this.app.openDiagram(back.view.diagramId); }
-    else this.app.showStartPage(true);
+    if (this.savedVault && !this.savedVault.temporary) {
+      try {
+        await actions.openVaultEntry(this.savedVault);
+        if (this.savedPath) await actions.openFile(this.savedPath);
+        if (this.savedStart) this.app.showStartPage(true);
+      } catch { this.app.showStartPage(true); }
+    } else this.app.showStartPage(true);
     this.app.notify('success', t('tutorial.ended'));
   }
 
@@ -303,8 +263,11 @@ export class Tutorial {
     const step = STEPS[this.index];
     this.busy = true;
     this.draw(step);
+    const leave = this.leave; this.leave = null;
+    try { leave?.(); } catch (error) { console.error('tutorial leave', error); }
     try {
-      await step.run(this.helpers());
+      const after = await step.run(this.helpers());
+      if (typeof after === 'function') this.leave = after;
     } catch (error) {
       console.error('tutorial step', step.id, error);
     }

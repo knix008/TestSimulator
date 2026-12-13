@@ -1,0 +1,70 @@
+{
+  "nodes": [
+    {
+      "id": "n1",
+      "type": "text",
+      "x": -380,
+      "y": -140,
+      "width": 260,
+      "height": 120,
+      "color": "4",
+      "text": "# Canvas\nDrag cards to move them; drag the side dots to connect."
+    },
+    {
+      "id": "n2",
+      "type": "file",
+      "file": "Start here.md",
+      "x": -40,
+      "y": -160,
+      "width": 320,
+      "height": 240
+    },
+    {
+      "id": "n3",
+      "type": "file",
+      "file": "attachments/sample.svg",
+      "x": 340,
+      "y": -120,
+      "width": 240,
+      "height": 140
+    },
+    {
+      "id": "n4",
+      "type": "link",
+      "url": "https://example.com",
+      "x": -380,
+      "y": 60,
+      "width": 260,
+      "height": 90
+    },
+    {
+      "id": "g1",
+      "type": "group",
+      "label": "Group",
+      "x": -400,
+      "y": -180,
+      "width": 300,
+      "height": 350
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "fromNode": "n1",
+      "fromSide": "right",
+      "toNode": "n2",
+      "toSide": "left",
+      "toEnd": "arrow",
+      "label": "read"
+    },
+    {
+      "id": "e2",
+      "fromNode": "n2",
+      "fromSide": "right",
+      "toNode": "n3",
+      "toSide": "left",
+      "toEnd": "arrow",
+      "color": "5"
+    }
+  ]
+}

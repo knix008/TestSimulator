@@ -209,7 +209,7 @@ export class MarkdownEditor {
     const region = this.blocks.regions[r];
     const text = this.lines.slice(region.from, region.to + 1).join('\n');
     const inner = this.host.renderRegion?.(region.kind, text, region) ?? '';
-    return `<div class="w w-region w-region-${region.kind}" contenteditable="false" data-region="${r}" data-from="${region.from}">${inner}</div>`;
+    return `<div class="w w-region w-region-${region.kind} markdown-body" contenteditable="false" data-region="${r}" data-from="${region.from}">${inner}</div>`;
   }
 
   renderAll() {
@@ -274,8 +274,10 @@ export class MarkdownEditor {
   }
 
   computeActive() {
-    const { from, to } = this.selectionRange();
     const active = new Set();
+    // An editor without focus has no active line: every line shows rendered.
+    if (!this.el.contains(document.activeElement)) { this.activeLines = active; return; }
+    const { from, to } = this.selectionRange();
     for (let l = from.line; l <= Math.min(to.line, this.lines.length - 1); l++) active.add(l);
     // A region is active as a whole.
     for (const region of this.blocks?.regions ?? []) {
@@ -524,7 +526,8 @@ export class MarkdownEditor {
     el.addEventListener('mousedown', (e) => this.onMouseDown(e));
     el.addEventListener('click', (e) => this.onClick(e));
     el.addEventListener('mouseover', (e) => this.onHover(e));
-    el.addEventListener('focus', () => this.host.onFocus?.(this));
+    el.addEventListener('focus', () => { this.updateActive(); this.host.onFocus?.(this); });
+    el.addEventListener('blur', () => this.updateActive());
     this.selectionHandler = () => {
       if (this.settingSelection || this.composing) return;
       const sel = this.readSelection();

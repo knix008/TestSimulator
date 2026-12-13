@@ -40,8 +40,9 @@
       "icons/icon.ico"
     ],
     "resources": {
-      "icons/note.ico": "note.ico",
-      "icons/note.png": "note.png",
+      "icons/canvas.ico": "canvas.ico",
+      "icons/canvas.png": "canvas.png",
+      "icons/canvas.icns": "canvas.icns",
       "../docs/UsersGuide.html": "docs/UsersGuide.html",
       "../docs/UsersGuide.en.html": "docs/UsersGuide.en.html",
       "../docs/Tutorial.html": "docs/Tutorial.html",
@@ -86,7 +87,7 @@
         ],
         "files": {
           "/usr/share/mime/packages/mymdshare.xml": "linux/mymdshare.xml",
-          "/usr/share/icons/hicolor/256x256/mimetypes/application-x-mymdshare-canvas.png": "icons/note.png"
+          "/usr/share/icons/hicolor/256x256/mimetypes/application-x-mymdshare-canvas.png": "icons/canvas.png"
         },
         "postInstallScript": "linux/postinst.sh",
         "postRemoveScript": "linux/postrm.sh"
@@ -98,7 +99,7 @@
         ],
         "files": {
           "/usr/share/mime/packages/mymdshare.xml": "linux/mymdshare.xml",
-          "/usr/share/icons/hicolor/256x256/mimetypes/application-x-mymdshare-canvas.png": "icons/note.png"
+          "/usr/share/icons/hicolor/256x256/mimetypes/application-x-mymdshare-canvas.png": "icons/canvas.png"
         },
         "postInstallScript": "linux/postinst.sh",
         "postRemoveScript": "linux/postrm.sh"

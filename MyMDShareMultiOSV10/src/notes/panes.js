@@ -11,6 +11,7 @@ import { icon } from '../icons.js';
 import { t } from '../i18n.js';
 
 export const LEFT_PANES = [['files', 'files', 'fileExplorer'], ['search', 'searchPane', 'search'], ['bookmarks', 'bookmark', 'bookmarks'], ['tags', 'tagPane', 'tags']];
+export const BOTTOM_PANES = [['tasks', 'tasks', null], ['unresolved', 'unresolved', null], ['log', 'history', null]];
 export const RIGHT_PANES = [['backlinks', 'backlinks', 'backlinks'], ['outgoing', 'outgoing', 'outgoing'], ['outline', 'outline', 'outline'], ['properties', 'properties', 'properties'], ['localgraph', 'graphLocal', 'graph']];
 
 const fileIcon = (path) => (isNote(path) ? 'note' : isCanvas(path) ? 'canvas' : isImage(path) ? 'imageNote' : isAudio(path) ? 'audioFile' : isVideo(path) ? 'videoFile' : isPdf(path) ? 'pdfExport' : 'attach');
@@ -43,6 +44,9 @@ export class Panes {
     this.localGraph = null;
     this.selected = new Set();
     this.renaming = null;
+    this.taskFilter = '';
+    this.tasksCollapsed = new Set();
+    this.taskFiles = [];
   }
 
   get session() { return this.app.session; }
@@ -54,11 +58,12 @@ export class Panes {
 
   /** The tab buttons of a side panel and its body. */
   frameHtml(side, current, bodyHtml) {
-    const list = (side === 'left' ? LEFT_PANES : RIGHT_PANES).filter(([, , plugin]) => this.settings().plugins[plugin] !== false);
+    const list = (side === 'left' ? LEFT_PANES : side === 'bottom' ? BOTTOM_PANES : RIGHT_PANES).filter(([, , plugin]) => !plugin || this.settings().plugins[plugin] !== false);
     const tabs = list.map(([id, glyph]) => `<button class="pane-tab${id === current ? ' active' : ''}" data-pane-tab="${side}:${id}" role="tab" aria-selected="${id === current}" title="${escapeHtml(t(`pane.${id}`))}">${icon(glyph)}</button>`).join('');
-    const fold = side === 'left' ? 'leftPanel' : 'rightPanel';
+    const fold = { left: 'leftPanel', right: 'rightPanel', bottom: 'bottomPanel' }[side];
+    const foldTip = t({ left: 'panel.collapseLeft', right: 'panel.collapseRight', bottom: 'panel.collapseBottom' }[side]);
     return `<div class="panel-header pane-header"><div class="pane-tabs" role="tablist">${tabs}</div><span class="grow"></span>
-      <button class="icon-button panel-fold" data-command="${fold}" title="${escapeHtml(t(side === 'left' ? 'panel.collapseLeft' : 'panel.collapseRight'))}" aria-label="${escapeHtml(t(side === 'left' ? 'panel.collapseLeft' : 'panel.collapseRight'))}">${icon(side === 'left' ? 'panelLeft' : 'panelRight')}</button></div>
+      <button class="icon-button panel-fold" data-command="${fold}" title="${escapeHtml(foldTip)}" aria-label="${escapeHtml(foldTip)}">${icon({ left: 'panelLeft', right: 'panelRight', bottom: 'panelBottom' }[side])}</button></div>
       <div class="pane-title">${icon(list.find(([id]) => id === current)?.[1] ?? 'files')}<span>${escapeHtml(t(`pane.${current}`))}</span><span class="grow"></span><span class="pane-tools">${this.toolsHtml(current)}</span></div>
       <div class="pane-body" data-pane-body="${current}">${bodyHtml}</div>`;
   }
@@ -72,6 +77,8 @@ export class Panes {
       case 'tags': return button('data-pane-act="tagSort"', 'sortAZ', 'tags.sort');
       case 'outline': return button('data-pane-act="outlineCollapse"', 'collapseAll', 'outline.collapseAll');
       case 'localgraph': return button('data-pane-act="graphSettings"', 'gear', 'graph.settings');
+      case 'tasks': return button(`data-pane-act="tasksDone" aria-pressed="${this.settings().showDoneTasks}"`, 'checklist', 'tasks.showDone', this.settings().showDoneTasks ? 'active' : '') + button('data-pane-act="tasksCollapse"', 'collapseAll', 'tasks.collapseAll');
+      case 'log': return button('data-pane-act="logCopy"', 'copy', 'log.copy') + button('data-pane-act="logClear"', 'trash', 'log.clear');
       default: return '';
     }
   }
@@ -85,6 +92,7 @@ export class Panes {
     const body = {
       files: () => this.filesHtml(), search: () => this.searchHtml(), bookmarks: () => this.bookmarksHtml(), tags: () => this.tagsHtml(),
       backlinks: () => this.backlinksHtml(), outgoing: () => this.outgoingHtml(), outline: () => this.outlineHtml(), properties: () => this.propertiesHtml(),
+      tasks: () => this.tasksHtml(), unresolved: () => this.unresolvedHtml(), log: () => this.logHtml(),
     }[current]?.() ?? '';
     if (this.localGraph && side === this.localGraphSide) { this.localGraph.destroy(); this.localGraph = null; }
     panel.innerHTML = this.frameHtml(side, current, body);
@@ -92,6 +100,53 @@ export class Panes {
     if (scroller) scroller.scrollTop = keepScroll;
     if (focusSearch) { const input = panel.querySelector('[data-search-input]'); input?.focus(); input?.setSelectionRange(caret, caret); }
     if (this.renaming) { const input = panel.querySelector('[data-rename-input]'); if (input) { input.focus(); const dot = input.value.lastIndexOf('.'); input.setSelectionRange(0, dot > 0 && !this.session.index.isFolder(this.renaming) ? dot : input.value.length); } }
+  }
+
+  // ───────────────────────── bottom panel: tasks, unresolved links, log
+
+  /** Every `- [ ]` task in the vault, grouped by note; a tick box changes the note itself. */
+  tasksHtml() {
+    const index = this.session.index;
+    const showDone = this.settings().showDoneTasks;
+    const filter = this.taskFilter.trim().toLowerCase();
+    let open = 0;
+    let done = 0;
+    const groups = [];
+    for (const [path, meta] of [...index.meta].sort(([a], [b]) => a.localeCompare(b))) {
+      if (path.split('/').some((p) => p.startsWith('.'))) continue;
+      const tasks = (meta.tasks ?? []).filter((task) => {
+        if (task.done) done++; else open++;
+        return (showDone || !task.done) && (!filter || task.text.toLowerCase().includes(filter) || path.toLowerCase().includes(filter));
+      });
+      if (tasks.length) groups.push([path, tasks]);
+    }
+    this.taskFiles = groups.map(([path]) => path);
+    const search = `<label class="search-box">${icon('search')}<input type="search" data-task-filter value="${escapeHtml(this.taskFilter)}" placeholder="${escapeHtml(t('tasks.filter'))}" aria-label="${escapeHtml(t('tasks.filter'))}"></label>`;
+    const summary = `<div class="search-summary">${escapeHtml(t('tasks.summary', { open, done }))}</div>`;
+    if (!groups.length) return `${search}${summary}<p class="panel-hint small">${escapeHtml(t(open + done ? 'tasks.allDone' : 'tasks.none'))}</p>`;
+    const rows = groups.map(([path, tasks]) => {
+      const collapsed = this.tasksCollapsed.has(path);
+      const items = collapsed ? '' : tasks.map((task) => `<div class="task-row${task.done ? ' done' : ''}" style="--depth:${Math.min(4, Math.floor(task.indent / 2))}"><button class="task-box" data-task-toggle="${escapeHtml(JSON.stringify([path, task.line]))}" role="checkbox" aria-checked="${task.done}" title="${escapeHtml(t('tasks.toggleTip'))}">${task.done ? icon('check') : ''}</button><span class="task-text" data-open="${escapeHtml(path)}" data-line="${task.line}">${escapeHtml(task.text.trim() || ' ')}</span></div>`).join('');
+      return `<div class="search-file"><div class="search-file-head" data-task-group="${escapeHtml(path)}">${icon(collapsed ? 'caretRight' : 'caretDown', 'icon tiny')}${icon('note')}<span class="search-file-name" data-open="${escapeHtml(path)}">${escapeHtml(fileLabel(path))}</span><span class="count">${tasks.filter((x) => !x.done).length}</span></div>${items}</div>`;
+    }).join('');
+    return `${search}${summary}<div class="search-results">${rows}</div>`;
+  }
+
+  /** Links whose note does not exist yet; a click makes it, the sources open where the link is. */
+  unresolvedHtml() {
+    const list = this.session.index.unresolved();
+    if (!list.length) return `<p class="panel-hint small">${escapeHtml(t('unresolved.none'))}</p>`;
+    const rows = list.map((u) => `<div class="search-file"><div class="search-file-head" data-create-link="${escapeHtml(u.target)}" title="${escapeHtml(t('unresolved.createTip'))}">${icon('unresolved')}<span class="search-file-name">${escapeHtml(u.target)}</span><span class="count">${u.sources.length}</span></div>
+      ${u.sources.map((source) => `<div class="nav-row" data-open="${escapeHtml(source)}" title="${escapeHtml(source)}" style="--depth:1">${icon('note')}<span class="nav-name">${escapeHtml(fileLabel(source))}</span></div>`).join('')}</div>`).join('');
+    return `<div class="search-summary">${escapeHtml(t('unresolved.summary', { n: list.length }))}</div><div class="search-results">${rows}</div>`;
+  }
+
+  /** What the app reported in this session: saves, errors, exports — newest first. */
+  logHtml() {
+    const log = this.app.log?.() ?? [];
+    if (!log.length) return `<p class="panel-hint small">${escapeHtml(t('log.none'))}</p>`;
+    const glyph = { error: 'error', success: 'check', warn: 'warning' };
+    return `<div class="log-list">${[...log].reverse().map((e) => `<div class="log-row ${escapeHtml(e.kind ?? '')}">${icon(glyph[e.kind] ?? 'info')}<span class="log-time">${escapeHtml(new Date(e.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }))}</span><span class="log-text" title="${escapeHtml(e.text)}">${escapeHtml(e.text)}</span></div>`).join('')}</div>`;
   }
 
   // ───────────────────────── files
@@ -161,7 +216,7 @@ export class Panes {
       const session = this.session;
       const files = session.index.allFiles.filter((p) => isNote(p) || isCanvas(p) || !this.searchQuery.includes('content:')).map((p) => ({ path: p, text: session.index.texts.get(p) ?? '', meta: session.index.meta.get(p), ...session.index.files.get(p) }));
       results = searchFiles(this.searchQuery, files, { sort: this.searchSort, limit: 3000 });
-      terms = queryTerms(parseQuery(this.searchQuery)).map((x) => x.text ?? x).filter((x) => typeof x === 'string');
+      terms = queryTerms(parseQuery(this.searchQuery).tree).filter((x) => typeof x === 'string');
     } catch (error) {
       return `${head}<p class="panel-hint error">${icon('error')}<span>${escapeHtml(String(error?.message ?? error))}</span></p>`;
     }
@@ -170,7 +225,8 @@ export class Panes {
     const list = results.map((r) => {
       const lines = (this.session.index.texts.get(r.path) ?? '').split('\n');
       const collapsed = this.searchCollapsed.has(r.path);
-      const hits = collapsed ? '' : r.matches.slice(0, 30).map((m) => `<div class="search-hit" data-open="${escapeHtml(r.path)}" data-line="${m.line}">${marked((lines[m.line] ?? '').trim().slice(0, 240), terms)}</div>`).join('');
+      const once = r.matches.filter((m, k) => r.matches.findIndex((x) => x.line === m.line) === k);
+      const hits = collapsed ? '' : once.slice(0, 30).map((m) => `<div class="search-hit" data-open="${escapeHtml(r.path)}" data-line="${m.line}">${marked((lines[m.line] ?? '').trim().slice(0, 240), terms)}</div>`).join('');
       return `<div class="search-file"><div class="search-file-head" data-search-toggle="${escapeHtml(r.path)}">${icon(collapsed ? 'caretRight' : 'caretDown', 'icon tiny')}${icon(fileIcon(r.path))}<span class="search-file-name" data-open="${escapeHtml(r.path)}">${escapeHtml(fileLabel(r.path))}</span><span class="count">${r.matches.length || ''}</span></div>${hits}</div>`;
     }).join('');
     return `${head}<div class="search-summary">${escapeHtml(t('search.summary', { files: results.length, matches: total }))}</div><div class="search-results">${list || `<p class="panel-hint">${icon('info')}<span>${escapeHtml(t('search.none'))}</span></p>`}</div>`;

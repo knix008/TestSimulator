@@ -1,9 +1,8 @@
 //! `cargo xtask icons`: the icons rendered (resvg) into everything the build needs —
 //!   assets/icon.svg     → assets/icon.png (1024²), public/icon.png (web favicon), src-tauri/icons/*
 //!                         (cargo tauri icon), assets/icon.ico / icon.icns / icon-256.png
-//!   assets/project.svg  → assets/project.png, src-tauri/icons/project.png (256²), project.ico, project.icns
-//!                         (the .myuml project document icon)
-//!   assets/template.svg → the same for template.* (the .mumlt template icon)
+//!   assets/canvas.svg   → assets/canvas.png, src-tauri/icons/canvas.png (256²), canvas.ico, canvas.icns
+//!                         (the .canvas document icon)
 //!   installer pictures  → src-tauri/windows/installerHeader.bmp (150×57), installerSidebar.bmp (164×314)
 use crate::util::{self, root};
 use anyhow::{anyhow, Context, Result};
@@ -117,7 +116,7 @@ pub fn icons() -> Result<()> {
   <rect width="164" height="314" fill="url(#g)"/>
   <g font-family="Segoe UI, sans-serif" text-anchor="middle" fill="#ffffff">
     <text x="82" y="186" font-size="19" font-weight="bold">MyMDShare</text>
-    <text x="82" y="208" font-size="12" fill-opacity="0.85">UML modelling</text>
+    <text x="82" y="208" font-size="12" fill-opacity="0.85">Markdown notes</text>
     <text x="82" y="290" font-size="12" fill-opacity="0.85">SHKWON</text>
   </g>
 </svg>"##;
@@ -141,7 +140,7 @@ pub fn icons() -> Result<()> {
     std::fs::copy(icons.join("128x128@2x.png"), assets.join("icon-256.png"))?;
 
     // File-type icons: tauri icon into a scratch folder, then keep .ico / .icns / 256 px PNG.
-    for name in ["project", "template"] {
+    for name in ["canvas"] {
         let svg = std::fs::read_to_string(assets.join(format!("{name}.svg")))?;
         let source = assets.join(format!("{name}.png"));
         std::fs::write(&source, png(&render(&svg, 1024, 1024, &opt)?)?)?;
@@ -152,6 +151,6 @@ pub fn icons() -> Result<()> {
         std::fs::write(icons.join(format!("{name}.png")), png(&render(&svg, 256, 256, &opt)?)?)?;
         let _ = std::fs::remove_dir_all(&scratch);
     }
-    println!("assets/icon.png·project.png·template.png, icon.ico·icns·256, src-tauri/icons/* (project.*, template.*), public/icon.png and the installer BMPs are written");
+    println!("assets/icon.png·canvas.png, icon.ico·icns·256, src-tauri/icons/* (canvas.*), public/icon.png and the installer BMPs are written");
     Ok(())
 }

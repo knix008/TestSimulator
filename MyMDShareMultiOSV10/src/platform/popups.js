@@ -10,7 +10,7 @@
 // Opening parameters go through localStorage (`mymdshare.popup.<kind>`), which
 // every window of the app shares. Popups answer with messages:
 //   { kind, type: 'result' | 'action' | 'ready' | 'place' | 'close' | 'hide' | 'drag', data }
-import { emitTo, invoke, isDesktop, listen } from './native.js';
+import { emitTo, invoke, isDesktop, listenHere } from './native.js';
 import { playPopup } from '../ui/transition.js';
 
 /** Logical size of each popup, measured to fit its content (Korean and English, full lists) without scrolling
@@ -68,8 +68,9 @@ export class PopupHost {
 
   async init() {
     if (isDesktop()) {
-      await listen('popup-message', (message) => this.receive(message, false));
-      await listen('popup-hidden', (kind) => { if (!this.reopenedSinceResult(kind)) this.settle(kind, null); });
+      // Only messages sent to the main window: not its own messages to the popups.
+      await listenHere('popup-message', (message) => this.receive(message, false));
+      await listenHere('popup-hidden', (kind) => { if (!this.reopenedSinceResult(kind)) this.settle(kind, null); });
     }
     window.addEventListener('message', (event) => {
       if (event.origin === location.origin && event.data?.mymdshare) this.receive(event.data, true);
@@ -190,7 +191,7 @@ export class PopupHost {
       frame = document.createElement('div');
       frame.className = `web-popup web-popup-${kind}`;
       frame.dataset.kind = kind;
-      frame.innerHTML = `<iframe title="popup-${kind}" src="${location.pathname}?popup=${kind}"></iframe>`;
+      frame.innerHTML = `<iframe aria-label="popup-${kind}" src="${location.pathname}?popup=${kind}"></iframe>`;
       frame.style.visibility = 'hidden';
       document.body.append(frame);
       this.frames.set(kind, frame);
@@ -268,6 +269,9 @@ export class PopupHost {
       this.placeFrame(frame, left, top, data.width, data.height, data.flipY != null ? data.flipY - window.screenY : null);
       this.reveal(kind, frame);
       frame.querySelector('iframe')?.focus();
+    } else if (type === 'raise') {
+      // Chart frames: the one in use comes to the front.
+      frame.style.zIndex = String(PopupHost.nextZ = (PopupHost.nextZ ?? 1000) + 1);
     } else if (type === 'resize') {
       frame.style.height = `${data.height}px`;
     } else if (type === 'drag') {

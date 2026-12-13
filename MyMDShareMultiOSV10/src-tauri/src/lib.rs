@@ -163,6 +163,12 @@ fn paths_exist(paths: Vec<PathBuf>) -> Vec<bool> {
     paths.iter().map(|path| path.exists()).collect()
 }
 
+/// Which of the dropped paths are folders (a dropped folder opens as a vault).
+#[tauri::command]
+fn paths_are_dirs(paths: Vec<PathBuf>) -> Vec<bool> {
+    paths.iter().map(|path| path.is_dir()).collect()
+}
+
 /// Where data files live (tests point this elsewhere).
 fn data_dir(app: &AppHandle) -> Result<PathBuf, String> {
     if let Some(dir) = std::env::var_os("MYMDSHARE_DATA_DIR") {
@@ -324,6 +330,48 @@ async fn open_doc_window(app: AppHandle, kind: String, title: String, width: f64
     });
     Ok(())
 }
+
+/// Chart windows (label `chart-<id>`, src/chart.js): a chart of a table or of selected text, as many as
+/// wanted. Like the document windows: resizable, with the system title bar, not owned by the main window.
+/// The page reads its chart from localStorage (`mymdshare.chart.<id>`) and shows itself once drawn.
+#[tauri::command]
+async fn open_chart_window(app: AppHandle, id: String, title: String, x: f64, y: f64, width: f64, height: f64, dark: Option<bool>) -> Result<(), String> {
+    if id.is_empty() || id.len() > 40 || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-') {
+        return Err(format!("bad chart id {id}"));
+    }
+    let label = format!("chart-{id}");
+    if let Some(window) = app.get_webview_window(&label) {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+        return Ok(());
+    }
+    let window = WebviewWindowBuilder::new(&app, &label, WebviewUrl::App("index.html".into()))
+        .title(title)
+        .decorations(true)
+        .resizable(true)
+        .maximizable(true)
+        .minimizable(true)
+        .min_inner_size(CHART_MIN_WIDTH, 440.0)
+        .inner_size(width.clamp(CHART_MIN_WIDTH, 4000.0), height.clamp(440.0, 3000.0))
+        .position(x, y)
+        .theme(dark.map(|dark| if dark { tauri::Theme::Dark } else { tauri::Theme::Light }))
+        .visible(false)
+        .additional_browser_args(BROWSER_ARGS)
+        .build()
+        .map_err(|error| error.to_string())?;
+    let late = window.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_secs(4));
+        if !late.is_visible().unwrap_or(true) {
+            let _ = late.show();
+        }
+    });
+    Ok(())
+}
+
+/// The narrowest chart window: its two tool rows whole (measured, Korean and English).
+const CHART_MIN_WIDTH: f64 = 760.0;
 
 /// Opens a web address or a file with the system (shape hyperlinks).
 #[tauri::command]
@@ -751,6 +799,7 @@ pub fn run() {
             write_text_file,
             write_base64_file,
             paths_exist,
+            paths_are_dirs,
             import_background,
             remove_background,
             allow_background,
@@ -759,6 +808,7 @@ pub fn run() {
             clipboard_read,
             open_document,
             open_doc_window,
+            open_chart_window,
             open_external,
             list_files,
             open_popup,
@@ -788,6 +838,7 @@ pub fn run() {
             vault_reveal,
             vault_asset,
             create_folder,
+            default_vault_root,
             recovery_save,
             recovery_list,
             recovery_read,
@@ -950,6 +1001,17 @@ fn create_folder(path: PathBuf) -> Result<(), String> {
         return Err(tr!("폴더가 이미 있고 비어 있지 않습니다: {}", "The folder already exists and is not empty: {}", path.display()));
     }
     std::fs::create_dir_all(&path).map_err(|error| tr!("폴더를 만들 수 없습니다 ({}): {error}", "Could not create the folder ({}): {error}", path.display()))
+}
+
+/// Where new vaults go by default: Documents/MyMDShare (the home folder when there is no Documents).
+#[tauri::command]
+fn default_vault_root(app: AppHandle) -> Result<PathBuf, String> {
+    // Tests (and the tutorial check) keep their vaults in their own folder, never in the user's Documents.
+    if let Some(dir) = std::env::var_os("MYMDSHARE_VAULT_ROOT").filter(|d| !d.is_empty()) {
+        return Ok(PathBuf::from(dir));
+    }
+    let base = app.path().document_dir().or_else(|_| app.path().home_dir()).map_err(|error| error.to_string())?;
+    Ok(base.join("MyMDShare"))
 }
 
 fn now_ms() -> u64 {

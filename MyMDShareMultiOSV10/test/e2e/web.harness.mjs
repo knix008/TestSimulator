@@ -74,6 +74,16 @@ export class WebApp {
 
   async stop() {
     this.main?.close();
+    // Browser.close ends every Edge process of this profile; killing the launcher leaves its children running.
+    if (this.browserSocket) {
+      await new Promise((resolve) => {
+        const ws = new WebSocket(this.browserSocket);
+        const done = () => { try { ws.close(); } catch { /* closed */ } resolve(); };
+        ws.onopen = () => ws.send(JSON.stringify({ id: 1, method: 'Browser.close' }));
+        ws.onmessage = done; ws.onerror = done; ws.onclose = done;
+        setTimeout(done, 3000);
+      });
+    }
     this.browser?.kill();
     await sleep(500);
     try { fs.rmSync(this.profile, { recursive: true, force: true }); } catch { /* still in use */ }

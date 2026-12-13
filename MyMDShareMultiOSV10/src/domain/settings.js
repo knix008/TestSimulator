@@ -18,7 +18,9 @@ export const FONT_SIZE = { min: 9, max: 28 };
 export const ZOOM = { min: 50, max: 200, step: 10 };
 /** Narrowest side panels that still show all of their content. */
 /** The left and right panels always have the same width (one value, either splitter changes both). */
-export const PANEL_MIN = { left: 300, right: 300 };
+export const PANEL_MIN = { left: 300, right: 300, bottom: 120 };
+export const BOTTOM_MAX = 600;
+export const BOTTOM_PANES = ['tasks', 'unresolved', 'log'];
 export const PANEL_MAX = 600;
 export const BACKGROUND_KINDS = ['animated', 'image', 'none'];
 /** Choices for the start page's automatic background change (seconds; 0 = off). */
@@ -140,8 +142,15 @@ export function defaultSettings(language = 'ko') {
     showLeftPanel: true,
     showRightPanel: true,
     showStatusBar: true,
+    showBottomPanel: true,
+    bottomHeight: 200,
+    bottomPane: 'tasks',
+    showDoneTasks: false,
     leftWidth: 300,
     rightWidth: 300,
+    /** The pane shown in each side panel (notes/panes.js LEFT_PANES, RIGHT_PANES). */
+    leftPane: 'files',
+    rightPane: 'backlinks',
     lastDirectory: null,
     /** Open the last vault (and its tabs) at start instead of the start page's choice. */
     restoreSession: true,
@@ -237,7 +246,11 @@ export function normalizeSettings(raw = {}, language) {
   s.lastDirectory = typeof s.lastDirectory === 'string' && s.lastDirectory ? s.lastDirectory : null;
   s.leftWidth = clamp(s.leftWidth, PANEL_MIN.left, PANEL_MAX, base.leftWidth);
   s.rightWidth = clamp(s.rightWidth, PANEL_MIN.right, PANEL_MAX, base.rightWidth);
+  s.bottomHeight = clamp(s.bottomHeight, PANEL_MIN.bottom, BOTTOM_MAX, base.bottomHeight);
+  s.bottomPane = BOTTOM_PANES.includes(s.bottomPane) ? s.bottomPane : base.bottomPane;
   s.dateFormat = DATE_FORMATS.includes(s.dateFormat) ? s.dateFormat : base.dateFormat;
+  s.leftPane = ['files', 'search', 'bookmarks', 'tags'].includes(s.leftPane) ? s.leftPane : base.leftPane;
+  s.rightPane = ['backlinks', 'outgoing', 'outline', 'properties', 'localgraph'].includes(s.rightPane) ? s.rightPane : base.rightPane;
   s.rowHeight = clamp(s.rowHeight, 20, 44, 26);
   s.startRecentCount = Math.round(clamp(s.startRecentCount, 1, 10, 8));
   s.startCardOpacity = Math.round(clamp(s.startCardOpacity, 20, 100, 80));
@@ -266,7 +279,7 @@ export function normalizeSettings(raw = {}, language) {
   s.plugins = Object.fromEntries(Object.keys(CORE_PLUGINS).map((key) => [key, typeof plugins[key] === 'boolean' ? plugins[key] : CORE_PLUGINS[key]]));
   const hotkeys = s.hotkeys && typeof s.hotkeys === 'object' && !Array.isArray(s.hotkeys) ? s.hotkeys : {};
   s.hotkeys = Object.fromEntries(Object.entries(hotkeys).filter(([id, keys]) => /^[\w:.-]+$/.test(id) && typeof keys === 'string' && keys.length < 40));
-  for (const key of ['showStartPage', 'showLeftPanel', 'showRightPanel', 'showStatusBar', 'restoreSession', 'confirmDelete', 'statusClock', 'tutorialOffered', 'showWelcome',
+  for (const key of ['showStartPage', 'showLeftPanel', 'showRightPanel', 'showBottomPanel', 'showDoneTasks', 'showStatusBar', 'restoreSession', 'confirmDelete', 'statusClock', 'tutorialOffered', 'showWelcome',
     'tutorialDone', 'animationOnStartOnly', 'startShowRecent', 'startShowFolders', 'startShowSamples', 'startShowBackground', 'startShowTransition', 'startShowTutorialBanner',
     'readableLineLength', 'showLineNumbers', 'spellcheck', 'foldHeading', 'foldIndent', 'autoPair', 'smartLists', 'indentWithTabs', 'strictLineBreaks', 'showInlineTitle',
     'showIndentGuides', 'useWikiLinks', 'autoUpdateLinks', 'showAllFiles', 'openDailyOnStart']) {

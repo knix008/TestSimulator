@@ -292,6 +292,8 @@ export function renderLine(text, state, w) {
       m.widget(start, `<span class="w w-task" contenteditable="false"><input type="checkbox" tabindex="-1" data-task="${escapeHtml(x[5])}"${done ? ' checked' : ''}></span>`, true);
       cls.push('cm-task', done ? 'is-done' : 'is-todo');
       start += x[4].length;
+      // Only the task's words are struck, not its indentation or box.
+      if (done && start < text.length) m.add(start, text.length, 'cm-task-text');
     }
   } else if ((x = /^\[\^[^\]\s]+\]:\s?/.exec(text.slice(start)))) {
     m.add(start, start + x[0].length, 'cm-footdef');

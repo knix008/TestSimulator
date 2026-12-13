@@ -27,9 +27,13 @@ const search = new URLSearchParams(location.search);
 const framed = search.get('popup');
 // Documents and the tutorial video: OS windows "doc-<kind>" (desktop), index.html?viewer=<kind> (browser tab, tutorial frame).
 const viewer = search.get('viewer');
-const label = framed ? `popup-${framed}` : viewer ? `doc-${viewer}` : window.__TAURI_INTERNALS__?.metadata?.currentWindow?.label ?? 'main';
+// Chart windows: OS windows "chart-<id>" (desktop), index.html?chart=<id> (frames in the main window).
+const chartId = search.get('chart');
+const label = framed ? `popup-${framed}` : viewer ? `doc-${viewer}` : chartId ? `chart-${chartId}` : window.__TAURI_INTERNALS__?.metadata?.currentWindow?.label ?? 'main';
 
-if (label.startsWith('doc-')) {
+if (label.startsWith('chart-')) {
+  import('./chart.js');
+} else if (label.startsWith('doc-')) {
   import('./viewer.js');
 } else if (label.startsWith('popup-')) {
   document.documentElement.classList.add('is-popup');

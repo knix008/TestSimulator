@@ -14,8 +14,9 @@
 ;       Yes    : %APPDATA%\com.shkwon.mymdshare (window place, install marker,
 ;                background pictures, crash.log) and
 ;                %LOCALAPPDATA%\com.shkwon.mymdshare (the WebView2 profile:
-;                settings, recent files and folders, the open-project session,
-;                the database connection, the tutorial history) are deleted.
+;                settings, shortcuts, the list of vaults, recent vaults and notes,
+;                the tutorial history) are deleted, with the file recovery copies
+;                in %APPDATA%. The notes in the vault folders are never touched.
 ;       No     : the data is kept; preferences are reset at the next start
 ;                (step 3).
 ;       Cancel : the installation stops; nothing has been changed.
@@ -26,8 +27,8 @@
 ;     installing a marker is left in %APPDATA%\com.shkwon.mymdshare\install-reset
 ;     and the window place is deleted. The next start resets theme, fonts, zoom,
 ;     panels, view options, popup places, column widths and print choices, and
-;     keeps recent files and folders, the open-project session, the database
-;     connection, the background image and the tutorial history (window_state.rs,
+;     keeps the list of vaults, recent vaults and notes, workspaces, the
+;     background image and the tutorial history (window_state.rs,
 ;     resetForNewInstall in settings.js).
 ; Shortcuts: a "Shortcuts" page before the Start menu folder page lets the user
 ;  choose a desktop shortcut and a Start menu shortcut (both checked). Without
@@ -42,8 +43,7 @@
 ;  program opens in the language of the installation. Silent and passive installs choose nothing
 ;  and write nothing, so an update keeps the user's language.
 ; After installing:
-;  4. .myuml projects and .mumlt templates get their own icons (project.ico,
-;     template.ico), not the app icon.
+;  4. .canvas files get their own document icon (canvas.ico), not the app icon.
 ;  5. With a Start menu shortcut, the user's guide gets one in the same folder;
 ;     the folder is remembered (StartMenuFolder) so that the uninstaller and the
 ;     next installation find a folder the user renamed.
@@ -102,8 +102,8 @@ LangString MumShortcutDesktop 1042 "바탕 화면에 바로가기 만들기"
 LangString MumShortcutDesktop 1033 "Create a shortcut on the desktop"
 LangString MumShortcutStartMenu 1042 "시작 메뉴에 바로가기 만들기 (사용 설명서 포함)"
 LangString MumShortcutStartMenu 1033 "Create shortcuts in the Start menu (with the user's guide)"
-LangString MumAskData 1042 "이전에 사용하던 사용자 데이터(설정, 최근 파일·폴더, 열린 프로젝트 목록, 데이터베이스 연결, 배경 그림, 튜토리얼 기록, 창 위치)를 삭제할까요?$\n$\n예: 사용자 데이터를 모두 지우고 처음 설치한 상태로 시작합니다.$\n아니오: 사용자 데이터를 그대로 둡니다. 다음 실행 때 환경 설정만 기본값으로 돌아갑니다.$\n취소: 설치를 그만둡니다."
-LangString MumAskData 1033 "Delete the user data from earlier use (settings, recent files and folders, the list of open projects, database connection, background pictures, tutorial history, window position)?$\n$\nYes: delete all user data and start as a fresh installation.$\nNo: keep the user data. Only the preferences go back to their defaults at the next start.$\nCancel: stop the installation."
+LangString MumAskData 1042 "이전에 사용하던 사용자 데이터(설정, 단축키, 보관함 목록, 최근 보관함·노트, 파일 복구 사본, 배경 그림, 튜토리얼 기록, 창 위치)를 삭제할까요? 보관함 폴더의 노트는 지우지 않습니다.$\n$\n예: 사용자 데이터를 모두 지우고 처음 설치한 상태로 시작합니다.$\n아니오: 사용자 데이터를 그대로 둡니다. 다음 실행 때 환경 설정만 기본값으로 돌아갑니다.$\n취소: 설치를 그만둡니다."
+LangString MumAskData 1033 "Delete the user data from earlier use (settings, shortcuts, the list of vaults, recent vaults and notes, file recovery copies, background pictures, tutorial history, window position)? The notes in your vault folders are not deleted.$\n$\nYes: delete all user data and start as a fresh installation.$\nNo: keep the user data. Only the preferences go back to their defaults at the next start.$\nCancel: stop the installation."
 LangString MumRunning 1042 "MyMDShare 가 실행 중입니다 (창 $R9개). 설치하려면 모두 닫아야 합니다.$\n저장하지 않은 변경 내용은 사라집니다.$\n$\n확인: MyMDShare 를 닫고 계속합니다.$\n취소: 설치를 그만둡니다."
 LangString MumRunning 1033 "MyMDShare is running ($R9 window(s)). All of them must be closed to install.$\nUnsaved changes are lost.$\n$\nOK: close MyMDShare and continue.$\nCancel: stop the installation."
 
@@ -531,8 +531,7 @@ FunctionEnd
     Call MumWriteLanguage
   ${EndIf}
   ; 4. Document icons (Tauri registers the types with the app icon).
-  WriteRegStr SHCTX "Software\Classes\MyMDShare.Project\DefaultIcon" "" "$INSTDIR\project.ico"
-  WriteRegStr SHCTX "Software\Classes\MyMDShare.Template\DefaultIcon" "" "$INSTDIR\template.ico"
+  WriteRegStr SHCTX "Software\Classes\MyMDShare.Canvas\DefaultIcon" "" "$INSTDIR\canvas.ico"
   ; Desktop shortcut chosen on the shortcuts page (silent and passive installs: the template makes it).
   ${IfNot} ${Silent}
   ${AndIf} $PassiveMode <> 1

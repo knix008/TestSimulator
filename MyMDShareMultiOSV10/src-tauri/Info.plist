@@ -2,43 +2,25 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <!-- .myuml projects and .mumlt templates use their own document icons (bundle resources project.icns, template.icns). -->
+  <!-- .canvas files use their own document icon (bundle resource canvas.icns). -->
   <key>CFBundleDocumentTypes</key>
   <array>
     <dict>
       <key>CFBundleTypeName</key>
-      <string>MyMDShare Project</string>
+      <string>MyMDShare Canvas</string>
       <key>CFBundleTypeRole</key>
       <string>Editor</string>
       <key>CFBundleTypeExtensions</key>
       <array>
-        <string>myuml</string>
+        <string>canvas</string>
       </array>
       <key>CFBundleTypeIconFile</key>
-      <string>project.icns</string>
+      <string>canvas.icns</string>
       <key>LSHandlerRank</key>
       <string>Owner</string>
       <key>LSItemContentTypes</key>
       <array>
-        <string>com.shkwon.mymdshare.project</string>
-      </array>
-    </dict>
-    <dict>
-      <key>CFBundleTypeName</key>
-      <string>MyMDShare Project Template</string>
-      <key>CFBundleTypeRole</key>
-      <string>Editor</string>
-      <key>CFBundleTypeExtensions</key>
-      <array>
-        <string>mumlt</string>
-      </array>
-      <key>CFBundleTypeIconFile</key>
-      <string>template.icns</string>
-      <key>LSHandlerRank</key>
-      <string>Owner</string>
-      <key>LSItemContentTypes</key>
-      <array>
-        <string>com.shkwon.mymdshare.template</string>
+        <string>com.shkwon.mymdshare.canvas</string>
       </array>
     </dict>
   </array>
@@ -46,46 +28,24 @@
   <array>
     <dict>
       <key>UTTypeIdentifier</key>
-      <string>com.shkwon.mymdshare.project</string>
+      <string>com.shkwon.mymdshare.canvas</string>
       <key>UTTypeDescription</key>
-      <string>MyMDShare Project</string>
+      <string>MyMDShare Canvas</string>
       <key>UTTypeConformsTo</key>
       <array>
         <string>public.json</string>
         <string>public.data</string>
       </array>
       <key>UTTypeIconFile</key>
-      <string>project.icns</string>
+      <string>canvas.icns</string>
       <key>UTTypeTagSpecification</key>
       <dict>
         <key>public.filename-extension</key>
         <array>
-          <string>myuml</string>
+          <string>canvas</string>
         </array>
         <key>public.mime-type</key>
-        <string>application/x-mymdshare</string>
-      </dict>
-    </dict>
-    <dict>
-      <key>UTTypeIdentifier</key>
-      <string>com.shkwon.mymdshare.template</string>
-      <key>UTTypeDescription</key>
-      <string>MyMDShare Project Template</string>
-      <key>UTTypeConformsTo</key>
-      <array>
-        <string>public.json</string>
-        <string>public.data</string>
-      </array>
-      <key>UTTypeIconFile</key>
-      <string>template.icns</string>
-      <key>UTTypeTagSpecification</key>
-      <dict>
-        <key>public.filename-extension</key>
-        <array>
-          <string>mumlt</string>
-        </array>
-        <key>public.mime-type</key>
-        <string>application/x-mymdshare-template</string>
+        <string>application/x-mymdshare-canvas</string>
       </dict>
     </dict>
   </array>

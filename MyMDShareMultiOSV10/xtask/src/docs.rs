@@ -1,12 +1,13 @@
 //! `cargo xtask docs`: the Markdown documents as standalone HTML pages.
 //!
-//!   UsersGuide.md              → docs/UsersGuide.html
-//!   UsersGuide.en.md           → docs/UsersGuide.en.html
-//!   docs/tutorial/README.md    → docs/Tutorial.html     (placeholder until `cargo xtask tutorial docs`)
-//!   docs/tutorial/README.en.md → docs/Tutorial.en.html
+//!   doc/UsersGuide.md      → docs/UsersGuide.html
+//!   doc/UsersGuide.en.md   → docs/UsersGuide.en.html
+//!   doc/Tutorial.md        → docs/Tutorial.html     (placeholder until `cargo xtask tutorial docs`)
+//!   doc/Tutorial.en.md     → docs/Tutorial.en.html
+//!   doc/images/            → docs/images/           (copied: the pictures of both documents)
 //!
-//! The web build (`cargo xtask web`) copies the pages and docs/tutorial/images/ into dist/docs/; the
-//! installer carries them as resources.
+//! doc/ holds the sources (Markdown and pictures); docs/ is what the program shows and installs. The
+//! web build (`cargo xtask web`) copies docs/ into dist/docs/; the installer carries it as resources.
 //!
 //! A small Markdown converter of its own (headings, paragraphs, nested lists, tables, fenced code,
 //! blockquotes, rules, images, links, inline code, bold, italic) with a table of contents from the
@@ -28,10 +29,10 @@ struct PageInfo {
 }
 
 const PAGES: [PageInfo; 4] = [
-    PageInfo { input: "UsersGuide.md", output: "UsersGuide.html", lang: "ko", other: "UsersGuide.en.html", other_label: "English", title: "MyMDShare 사용 설명서" },
-    PageInfo { input: "UsersGuide.en.md", output: "UsersGuide.en.html", lang: "en", other: "UsersGuide.html", other_label: "한국어", title: "MyMDShare User's Guide" },
-    PageInfo { input: "docs/tutorial/README.md", output: "Tutorial.html", lang: "ko", other: "Tutorial.en.html", other_label: "English", title: "MyMDShare 튜토리얼" },
-    PageInfo { input: "docs/tutorial/README.en.md", output: "Tutorial.en.html", lang: "en", other: "Tutorial.html", other_label: "한국어", title: "MyMDShare Tutorial" },
+    PageInfo { input: "doc/UsersGuide.md", output: "UsersGuide.html", lang: "ko", other: "UsersGuide.en.html", other_label: "English", title: "MyMDShare 사용 설명서" },
+    PageInfo { input: "doc/UsersGuide.en.md", output: "UsersGuide.en.html", lang: "en", other: "UsersGuide.html", other_label: "한국어", title: "MyMDShare User's Guide" },
+    PageInfo { input: "doc/Tutorial.md", output: "Tutorial.html", lang: "ko", other: "Tutorial.en.html", other_label: "English", title: "MyMDShare 튜토리얼" },
+    PageInfo { input: "doc/Tutorial.en.md", output: "Tutorial.en.html", lang: "en", other: "Tutorial.html", other_label: "한국어", title: "MyMDShare Tutorial" },
 ];
 
 fn re(pattern: &str) -> Regex {
@@ -193,7 +194,7 @@ struct Ctx<'a> {
 }
 
 /// A relative link or picture path of the Markdown file rewritten so it works from docs/:
-/// docs/tutorial/images/… → tutorial/images/…, other Markdown documents → their HTML page.
+/// doc/images/… → images/… (docs/images/ is a copy), the other documents → their HTML page.
 fn rewrite_url(url: &str, ctx: &Ctx) -> String {
     if url.is_empty() || is_match(&EXTERNAL, url) {
         return url.to_string();
@@ -206,8 +207,10 @@ fn rewrite_url(url: &str, ctx: &Ctx) -> String {
     }
     let absolute = lexical(&ctx.source.parent().unwrap_or(Path::new("")).join(decode_uri(target)));
     let page = ctx.md_to_html.iter().find(|(md, _)| relative(md, &absolute).is_empty() && relative(&absolute, md).is_empty()).map(|(_, html)| *html);
+    let doc_dir = ctx.docs_dir.parent().unwrap_or(Path::new("")).join("doc");
     let resolved = match page {
         Some(html) => ctx.docs_dir.join(html),
+        None if !relative(&doc_dir, &absolute).starts_with("..") => ctx.docs_dir.join(relative(&doc_dir, &absolute)),
         None => absolute,
     };
     let rel = relative(ctx.docs_dir, &resolved);
@@ -577,19 +580,34 @@ fn page(info: &PageInfo, title: &str, html: &str, toc: &[(usize, String, String)
 
 fn placeholder(info: &PageInfo) -> String {
     if info.lang == "ko" {
-        format!("# {}\n\n튜토리얼 문서는 아직 만들어지지 않았습니다.\n\n`cargo xtask tutorial docs`를 실행하면 튜토리얼의 각 단계를 캡처해 이 문서(`docs/tutorial/README.md`)와 그림을 만들고 이 페이지도 다시 만듭니다.\n\n사용법은 [사용 설명서](../../UsersGuide.md)를 보세요.\n", info.title)
+        format!("# {}\n\n튜토리얼 문서는 아직 만들어지지 않았습니다.\n\n`cargo xtask tutorial docs`를 실행하면 튜토리얼의 각 단계를 캡처해 이 문서(`doc/Tutorial.md`)와 그림을 만들고 이 페이지도 다시 만듭니다.\n\n사용법은 [사용 설명서](UsersGuide.md)를 보세요.\n", info.title)
     } else {
-        format!("# {}\n\nThe tutorial document has not been generated yet.\n\nRun `cargo xtask tutorial docs` to capture every tutorial step into this document (`docs/tutorial/README.en.md`) and its pictures; it rebuilds this page too.\n\nSee the [User's guide](../../UsersGuide.en.md) for how to use MyMDShare.\n", info.title)
+        format!("# {}\n\nThe tutorial document has not been generated yet.\n\nRun `cargo xtask tutorial docs` to capture every tutorial step into this document (`doc/Tutorial.en.md`) and its pictures; it rebuilds this page too.\n\nSee the [User's guide](UsersGuide.en.md) for how to use MyMDShare.\n", info.title)
     }
 }
 
-/// Writes the four pages; returns their paths.
+/// Writes the four pages (and copies the pictures), saying what it made; returns the pages.
 pub fn build() -> Result<Vec<PathBuf>> {
+    build_with(true)
+}
+
+/// As build(); `report`: print a line per page.
+pub fn build_with(report: bool) -> Result<Vec<PathBuf>> {
     let root = root();
     let docs_dir = root.join("docs");
     std::fs::create_dir_all(&docs_dir)?;
     let version = util::version()?;
     let md_to_html: Vec<(PathBuf, &'static str)> = PAGES.iter().map(|p| (lexical(&root.join(p.input)), p.output)).collect();
+    // The pictures: docs/images/ is a fresh copy of doc/images/.
+    let images = docs_dir.join("images");
+    if images.exists() {
+        std::fs::remove_dir_all(&images).context("removing docs/images")?;
+    }
+    let source_images = root.join("doc").join("images");
+    let copied = if source_images.exists() { util::copy_dir(&source_images, &images, &|_| false)? } else { std::fs::create_dir_all(&images)?; 0 };
+    if report {
+        println!("  docs/images/  ({copied} pictures) ← doc/images/");
+    }
     let mut written = Vec::new();
     for info in &PAGES {
         let input = root.join(info.input);
@@ -598,7 +616,9 @@ pub fn build() -> Result<Vec<PathBuf>> {
         let (html, toc, title) = markdown_to_html(&markdown, &lexical(&input), &docs_dir, &md_to_html);
         let output = docs_dir.join(info.output);
         std::fs::write(&output, page(info, if title.is_empty() { info.title } else { &title }, &html, &toc, &version)?)?;
-        println!("  docs/{}  ({:.1} KB) ← {}", info.output, std::fs::metadata(&output)?.len() as f64 / 1024.0, if exists { info.input.to_string() } else { format!("no {} → placeholder page", info.input) });
+        if report {
+            println!("  docs/{}  ({:.1} KB) ← {}", info.output, std::fs::metadata(&output)?.len() as f64 / 1024.0, if exists { info.input.to_string() } else { format!("no {} → placeholder page", info.input) });
+        }
         written.push(output);
     }
     Ok(written)
@@ -610,7 +630,7 @@ mod tests {
 
     fn html(md: &str) -> String {
         let root = root();
-        markdown_to_html(md, &root.join("README.md"), &root.join("docs"), &[]).0
+        markdown_to_html(md, &root.join("doc").join("UsersGuide.md"), &root.join("docs"), &[]).0
     }
 
     #[test]
@@ -624,7 +644,7 @@ mod tests {
         assert_eq!(html("**굵게** *기울임* `a<b` ~~x~~"), "<p><strong>굵게</strong> <em>기울임</em> <code>a&lt;b</code> <del>x</del></p>");
         assert_eq!(html("snake_case_name stays"), "<p>snake_case_name stays</p>");
         assert_eq!(html("[link](https://example.com \"t\")"), "<p><a href=\"https://example.com\" title=\"t\">link</a></p>");
-        assert_eq!(html("![pic](docs/tutorial/images/01-a.jpg)"), "<p><img src=\"tutorial/images/01-a.jpg\" alt=\"pic\" loading=\"lazy\" /></p>");
+        assert_eq!(html("![pic](images/ko/tutorial/01-a.jpg)"), "<p><img src=\"images/ko/tutorial/01-a.jpg\" alt=\"pic\" loading=\"lazy\" /></p>");
     }
 
     #[test]

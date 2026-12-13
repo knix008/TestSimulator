@@ -522,7 +522,6 @@ function emptyPane(app) {
   const el = document.createElement('div');
   el.className = 'view empty-view';
   el.innerHTML = EmptyView.html();
-  el.addEventListener('click', (e) => { const b = e.target.closest('[data-command]'); if (b) app.run(b.dataset.command); });
   return el;
 }
 

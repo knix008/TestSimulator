@@ -47,7 +47,8 @@ export class App {
     this.profile = path.join(this.work, 'profile');
     this.config = path.join(this.work, 'config');
     this.data = path.join(this.work, 'data');
-    for (const dir of [this.files, this.profile, this.config, this.data]) fs.mkdirSync(dir, { recursive: true });
+    this.vaults = path.join(this.work, 'vaults');
+    for (const dir of [this.files, this.profile, this.config, this.data, this.vaults]) fs.mkdirSync(dir, { recursive: true });
     await this.launch();
     return this;
   }
@@ -63,6 +64,7 @@ export class App {
       MYMDSHARE_MULTI: '1',
       MYMDSHARE_CONFIG_DIR: this.config,
       MYMDSHARE_DATA_DIR: this.data,
+      MYMDSHARE_VAULT_ROOT: this.vaults,
       MYMDSHARE_IO_DELAY_MS: String(this.ioDelay),
       WEBVIEW2_USER_DATA_FOLDER: this.profile,
       // remote-allow-origins: the DevTools connection comes from a page (the test runner), not a program.

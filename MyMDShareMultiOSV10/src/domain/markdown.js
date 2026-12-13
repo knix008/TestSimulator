@@ -204,7 +204,7 @@ const FENCE_RE = /^( {0,3})(`{3,}|~{3,})\s*([^`\s]*)\s*(.*)$/;
 const HR_RE = /^ {0,3}([-*_])(\s*\1){2,}\s*$/;
 const ATX_RE = /^ {0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$/;
 const LIST_RE = /^( *)([-+*]|\d{1,9}[.)])( +|\t|$)(.*)$/;
-const TABLE_SEP_RE = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/;
+export const TABLE_SEP_RE = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/;
 const BLOCK_ID_RE = /\s\^([A-Za-z0-9-]+)\s*$/;
 const FOOTDEF_RE = /^\[\^([^\]\s]+)\]:\s?(.*)$/;
 
@@ -227,7 +227,7 @@ const stripIndent = (line, count) => {
   return line.slice(i);
 };
 
-function splitRow(line) {
+export function splitRow(line) {
   let s = line.trim();
   if (s.startsWith('|')) s = s.slice(1);
   if (s.endsWith('|') && !s.endsWith('\\|')) s = s.slice(0, -1);
@@ -510,6 +510,15 @@ export function renderMarkdown(text, options = {}) {
   const ctx = newContext(options.depth ?? 0);
   const blocks = new Blocks(options, ctx);
   const lines = body.split('\n');
+  // References usually come before their definitions: know every label first (the bodies are
+  // filled in when the definitions are reached).
+  let fence = '';
+  for (const line of lines) {
+    const open = /^ {0,3}(`{3,}|~{3,})/.exec(line);
+    if (open) { if (!fence) fence = open[1][0]; else if (open[1][0] === fence) fence = ''; continue; }
+    const foot = !fence && FOOTDEF_RE.exec(line);
+    if (foot && !ctx.footnotes.defs.has(foot[1])) ctx.footnotes.defs.set(foot[1], '');
+  }
   let html = blocks.render(lines, bodyStart);
   html += blocks.footnotes();
   return { html, headings: ctx.headings, frontmatter };

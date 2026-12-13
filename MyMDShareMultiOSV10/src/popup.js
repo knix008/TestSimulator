@@ -1023,7 +1023,7 @@ function renderPrompt() {
 // ───────────────────────── events
 
 root.addEventListener('click', async (event) => {
-  const target = event.target.closest('[data-action], [data-setting], .menu-item, [data-pick-theme], [data-draft-segment], [data-pick-color], [data-n]');
+  const target = event.target.closest('[data-action], [data-setting], .menu-item, [data-pick-theme], [data-draft-segment], [data-pick-color], [data-n], [data-n-export], [data-n-print-seg], [data-n-vault-where]');
   if (!target || target.disabled) return undefined;
   if (notes.onClick(api, target, event)) return undefined;
   if (target.classList.contains('menu-item')) return chooseMenu(target.dataset.id, target);
@@ -1121,6 +1121,7 @@ root.addEventListener('input', (event) => {
 });
 
 document.addEventListener('keydown', (event) => {
+  if (notes.onKey(api, event)) return;
   if (event.key === 'Escape') {
     event.preventDefault();
     // A menu: Esc closes the innermost open submenu first.
@@ -1134,7 +1135,6 @@ document.addEventListener('keydown', (event) => {
     if (event.key === 'ArrowRight' && document.activeElement?.classList.contains('has-sub')) { event.preventDefault(); chooseMenu(document.activeElement.dataset.id, document.activeElement); }
     if (event.key === 'ArrowLeft') { event.preventDefault(); closeInnermostSubmenu(); }
   }
-  notes.onKey(api, event);
   if (event.key === 'Enter' && event.target.matches?.('input[type="text"]') && !event.target.matches('.stepper-value')) {
     const primary = { prompt: 'prompt-apply' }[kind];
     if (primary) {
@@ -1173,6 +1173,7 @@ window.addEventListener('blur', () => {
 bindSteppers(root, (key, value) => {
   const [scope, field] = key.includes(':') ? key.split(':') : ['setting', key];
   if (scope === 'setting') update({ [field]: value });
+  else notes.onStep?.(api, scope, field, value);
   return undefined;
 });
 
@@ -1254,6 +1255,7 @@ function refresh() {
   state.pager = {};
   state.draft = null;
   state.print = null;
+  notes.reset?.();
   if (kind === 'theme' || kind === 'color') { state.placed = false; pickerDone = false; colorDone = false; }
   if (kind === 'settings' && state.params.themeGroup) state.themeGroup = state.params.themeGroup;
   applyLook();
@@ -1263,8 +1265,9 @@ function refresh() {
 }
 
 if (desktop) {
-  native.listen('popup-message', onHostMessage);
-  native.listen('popup-refresh', () => refresh());
+  // Only this popup's own messages (a global listen also got the other popups' traffic).
+  native.listenHere('popup-message', onHostMessage);
+  native.listenHere('popup-refresh', () => refresh());
   if (kind === 'progress') {
     native.listen('io-progress', (progress) => {
       if (progress.op !== state.params.op) return;
@@ -1277,6 +1280,8 @@ if (desktop) {
     if (event.origin === location.origin && event.data?.mymdshareHost) onHostMessage(event.data);
   });
 }
+
+window.addEventListener('resize', () => notes.onResize?.());
 
 const api = { get state() { return state; }, root, kind, desktop, render, close, hide, result, action, send, ready, fitHeight, frame, button, row, toggle, segmented, select, numberField, tabsHtml, paged, update, escapeHtml, s, P, L, copyText };
 notes.init?.(api);

@@ -1,16 +1,15 @@
 // Start page: shown when the app starts (if enabled) and from the Home button. A moving
 // background behind a board of translucent cards that can be moved and resized: what to do
-// (launcher tiles, recent files and folders), what to start from (templates, the 40 sample
-// projects), the screen change effect and the moving background (themes are in the toolbar's theme menu).
+// (launcher tiles), recent vaults and notes, the sample vaults, the screen change effect and the
+// moving background (themes are in the toolbar's theme menu).
 // ui/startboard.js places the cards.
 import { escapeHtml } from './dom.js';
 import { animationIcon, icon } from '../icons.js';
 import { t, getLanguage } from '../i18n.js';
-import { TEMPLATES } from '../domain/templates.js';
-import { SAMPLE_GROUPS, SAMPLE_PROJECTS } from '../domain/samples/index.js';
+import { SAMPLE_VAULTS } from '../domain/samples.js';
 import { ANIMATION_KINDS } from './background.js';
 import { POPUP_SPEEDS, SCREEN_SPEEDS, TRANSITION_DEPTHS, TRANSITION_EASES, TRANSITION_ICONS, TRANSITION_KINDS } from './transition.js';
-import { baseName } from '../domain/format.js';
+import { basename, stem } from '../domain/paths.js';
 import { ANIMATION_INTERVALS, MOTION_SPEED } from '../domain/settings.js';
 import { switchFlag } from '../flags.js';
 
@@ -33,48 +32,45 @@ function card(id, glyph, title, body, { extra = '', bare = false, classes = '', 
 
 const tile = (start, glyph, label, tip, { value = '', flag = '', cls = 'start-tile' } = {}) => `<button type="button" class="${cls}" data-start="${start}" ${value ? `data-value="${escapeHtml(value)}"` : ''} title="${escapeHtml(tip)}">${flag ? `<span class="flag-slot">${flag}</span>` : icon(glyph)}<b>${escapeHtml(label)}</b><small>${escapeHtml(tip)}</small></button>`;
 
-function actionsBody(L) {
+function actionsBody(L, app) {
+  const web = !app.desktop;
   const items = [
-    ['open', 'folderOpen', t('action.open'), t('start.tipOpen')],
-    ['import', 'starUml', t('action.importStarUml'), t('start.tipImport')],
-    ['import-xmi', 'xmiImport', t('start.importXmi'), t('start.tipImportXmi')],
-    ['reverse', 'reverseCode', t('action.reverse'), t('start.tipReverse')],
-    ['textImport', 'mermaid', t('action.importText'), t('start.tipText')],
+    ['open-vault', 'folderOpen', t('start.openFolder'), t('start.tipOpenFolder')],
+    ['new-vault', 'vault', t('start.newVault'), t('start.tipNewVault')],
+    ['vaults', 'vaultSwitch', t('action.manageVaults'), t('start.tipVaults')],
+    ...(app.hasVault() ? [['back', 'note', t('start.backToVault'), t('start.tipBack', { name: app.vaultName() })]] : []),
+    ...(web ? [['browser-vault', 'globe', t('start.browserVault'), t('start.tipBrowserVault')]] : []),
     ['tutorial', 'tutorial', t('start.tutorialStart'), t('start.tipTutorial')],
     ['theme-settings', 'palette', t('start.themeSettings'), t('start.tipTheme')],
     ['language', 'globe', L === 'ko' ? 'English' : '한국어', t('start.tipLanguage'), { flag: switchFlag(L) }],
     ['settings', 'gear', t('action.settings'), t('start.tipSettings')],
     ['start-settings', 'home', t('start.settings'), t('start.tipStartSettings')],
     ['about', 'info', t('action.about'), t('start.tipAbout')],
-    ['exit', 'exit', t('action.exit'), t('start.tipExit')],
+    ...(web ? [] : [['exit', 'exit', t('action.exit'), t('start.tipExit')]]),
   ];
   return `<div class="start-actions">${items.map(([start, glyph, label, tip, options]) => tile(start, glyph, label, tip, options)).join('')}</div>`;
 }
 
 function recentBody(app, settings) {
-  const recent = app.state.recent.slice(0, settings.startRecentCount ?? 8);
-  const dirs = app.state.recentDirs.slice(0, settings.startRecentCount ?? 8);
-  const recentHtml = recent.length ? recent.map((item) => `<div class="start-row" title="${escapeHtml(item.path)}">
-      <button class="start-link" data-start="open-recent" data-value="${escapeHtml(item.path)}">${icon('umlProject')}<span class="name">${escapeHtml(baseName(item.path))}</span><span class="path">${escapeHtml(item.web ? t('recent.webFile') : item.path)}</span></button>
-      <button class="icon-button" data-start="remove-recent" data-value="${escapeHtml(item.path)}" title="${escapeHtml(t('recent.remove'))}" aria-label="${escapeHtml(t('recent.remove'))}">${icon('close')}</button>
+  const count = settings.startRecentCount ?? 8;
+  const vaults = app.state.vaults.slice(0, count);
+  const notes = app.state.recent.slice(0, count);
+  const kindLabel = (v) => (v.kind === 'browser' ? t('vaults.kind.browser') : v.kind === 'folder' ? t('vaults.kind.folder') : v.path);
+  const vaultsHtml = vaults.length ? vaults.map((v) => `<div class="start-row" title="${escapeHtml(v.path || v.name)}">
+      <button class="start-link" data-start="open-vault-id" data-value="${escapeHtml(v.id)}">${icon(v.kind === 'browser' ? 'globe' : 'vault')}<span class="name">${escapeHtml(v.name)}</span><span class="path">${escapeHtml(kindLabel(v))}</span></button>
+      <button class="icon-button" data-start="forget-vault" data-value="${escapeHtml(v.id)}" title="${escapeHtml(t('vaults.forget'))}" aria-label="${escapeHtml(t('vaults.forget'))}">${icon('close')}</button>
+    </div>`).join('') : `<div class="start-empty">${icon('info')}<span>${escapeHtml(t('vaults.none'))}</span></div>`;
+  const notesHtml = notes.length ? notes.map((item) => `<div class="start-row" title="${escapeHtml(`${item.vaultName ?? ''} › ${item.path}`)}">
+      <button class="start-link" data-start="open-recent" data-value="${escapeHtml(item.key)}">${icon(/\.canvas$/i.test(item.path) ? 'canvas' : 'note')}<span class="name">${escapeHtml(stem(basename(item.path)))}</span><span class="path">${escapeHtml(`${item.vaultName ?? ''} › ${item.path}`)}</span></button>
+      <button class="icon-button" data-start="remove-recent" data-value="${escapeHtml(item.key)}" title="${escapeHtml(t('recent.remove'))}" aria-label="${escapeHtml(t('recent.remove'))}">${icon('close')}</button>
     </div>`).join('') : `<div class="start-empty">${icon('info')}<span>${escapeHtml(t('recent.empty'))}</span></div>`;
-  const dirsHtml = dirs.length ? dirs.map((item) => `<div class="start-row" title="${escapeHtml(item.path)}">
-      <button class="start-link" data-start="open-folder" data-value="${escapeHtml(item.path)}">${icon('folder')}<span class="name">${escapeHtml(baseName(item.path) || item.path)}</span><span class="path">${escapeHtml(item.path)}</span></button>
-      <button class="icon-button" data-start="remove-folder" data-value="${escapeHtml(item.path)}" title="${escapeHtml(t('recent.removeFolder'))}" aria-label="${escapeHtml(t('recent.removeFolder'))}">${icon('close')}</button>
-    </div>`).join('') : `<div class="start-empty">${icon('info')}<span>${escapeHtml(t('recent.noFolders'))}</span></div>`;
-  const recentBlock = settings.startShowRecent === false ? '' : `<h3 class="start-sub">${icon('recent')}<span>${escapeHtml(t('start.recent'))}</span><span class="grow"></span>${recent.length ? `<button class="small-button danger" data-start="clear-recent" title="${escapeHtml(t('recent.clear'))}">${icon('clearHistory')}<span>${escapeHtml(t('recent.clear'))}</span></button>` : ''}</h3><div class="start-list">${recentHtml}</div>`;
-  const foldersBlock = settings.startShowFolders === false ? '' : `<h3 class="start-sub">${icon('recentFolder')}<span>${escapeHtml(t('start.recentFolders'))}</span><span class="grow"></span>${dirs.length ? `<button class="small-button danger" data-start="clear-folders" title="${escapeHtml(t('recent.clearFolders'))}">${icon('trash')}<span>${escapeHtml(t('recent.clearFolders'))}</span></button>` : ''}</h3><div class="start-list">${dirsHtml}</div>`;
-  return `${recentBlock}${foldersBlock}`;
+  const vaultBlock = settings.startShowRecent === false ? '' : `<h3 class="start-sub">${icon('vault')}<span>${escapeHtml(t('start.recentVaults'))}</span></h3><div class="start-list">${vaultsHtml}</div>`;
+  const notesBlock = settings.startShowFolders === false ? '' : `<h3 class="start-sub">${icon('recent')}<span>${escapeHtml(t('start.recentNotes'))}</span><span class="grow"></span>${notes.length ? `<button class="small-button danger" data-start="clear-recent" title="${escapeHtml(t('recent.clear'))}">${icon('clearHistory')}<span>${escapeHtml(t('recent.clear'))}</span></button>` : ''}</h3><div class="start-list">${notesHtml}</div>`;
+  return `${vaultBlock}${notesBlock}`;
 }
 
 function samplesBody(L) {
-  return `<div class="sample-groups">${SAMPLE_GROUPS.map((group) => {
-    const items = SAMPLE_PROJECTS.filter((sample) => sample.group === group.id);
-    return `<section class="sample-group" data-sample-group="${group.id}">
-      <h3>${icon(group.icon)}<span>${escapeHtml(group[L])}</span><span class="sample-count">${items.length}</span></h3>
-      <div class="sample-tiles">${items.map((sample) => tile('sample', sample.icon, sample[L][0], sample[L][1], { value: sample.id })).join('')}</div>
-    </section>`;
-  }).join('')}</div>`;
+  return `<div class="sample-tiles">${SAMPLE_VAULTS.map((sample) => tile('sample', sample.icon, sample[L][0], sample[L][1], { value: sample.id })).join('')}</div>`;
 }
 
 function backgroundBody(settings) {
@@ -126,19 +122,16 @@ export function startPageHtml(app) {
       <div class="start-docs" role="group" aria-label="${escapeHtml(t('start.help'))}">
         <button class="button big doc-button" data-start="guide" title="${escapeHtml(t('tip.userGuide'))}">${icon('userGuide')}<span>${escapeHtml(t('action.userGuide'))}</span></button>
         <button class="button big doc-button" data-start="tutorial-doc" title="${escapeHtml(t('tip.tutorialDoc'))}">${icon('tutorialDoc')}<span>${escapeHtml(t('action.tutorialDoc'))}</span></button>
-        <button class="button big doc-button" data-start="tutorial-video" title="${escapeHtml(t('tip.tutorialVideo'))}">${icon('tutorialVideo')}<span>${escapeHtml(t('action.tutorialVideo'))}</span></button>
       </div>
       <button class="button big" data-start="help-menu" title="${escapeHtml(t('tip.startHelp'))}" aria-haspopup="true">${icon('question')}<span>${escapeHtml(t('menu.help'))}</span>${icon('chevronDown', 'icon tiny')}</button>
       <button class="button primary big" data-start="tutorial" title="${escapeHtml(t('start.tutorialStart'))}">${icon('tutorial')}<span>${escapeHtml(t('start.tutorialStart'))}</span></button>
     </div>`;
-  const templates = `<div class="template-grid">${TEMPLATES.map(([id, , glyph]) => tile('template', glyph, t(`template.${id}`), t(`template.${id}.desc`), { value: id, cls: 'start-tile template-tile' })).join('')}</div>`;
   // The program card stays on top, outside the board: it is not moved or resized.
   const heroCard = card('hero', '', '', hero, { bare: true, classes: 'start-hero', fixed: true });
   const cards = [
-    card('actions', 'launcher', t('start.actions'), actionsBody(L)),
+    card('actions', 'launcher', t('start.actions'), actionsBody(L, app)),
     settings.startShowRecent === false && settings.startShowFolders === false ? '' : card('recent', 'recent', t('start.recentCard'), recentBody(app, settings)),
-    card('templates', 'fileNew', t('start.new'), templates, { extra: `<span class="start-card-note">${TEMPLATES.length}</span>` }),
-    settings.startShowSamples === false ? '' : card('samples', 'samples', t('start.samples'), samplesBody(L), { extra: `<span class="start-card-note">${SAMPLE_PROJECTS.length}</span>` }),
+    settings.startShowSamples === false ? '' : card('samples', 'samples', t('start.samples'), samplesBody(L), { extra: `<span class="start-card-note">${SAMPLE_VAULTS.length}</span>` }),
     settings.startShowTransition === false ? '' : card('transition', 'viewSwitch', t('start.transition'), transitionBody(settings), { extra: `<span class="start-card-note">${escapeHtml(t(`fx.kind.${settings.screenTransition}`))}</span>` }),
     settings.startShowBackground === false ? '' : card('background', 'sparkles', t('start.background'), backgroundBody(settings)),
   ];

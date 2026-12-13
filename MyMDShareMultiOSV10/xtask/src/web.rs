@@ -6,16 +6,16 @@ use anyhow::{Context, Result};
 use std::io::Write;
 use std::path::Path;
 
-/// dist/: index.html, src/, assets/icon-256.png, public/ (icon.png), docs/ (the four HTML pages, the
-/// guides' pictures in docs/images/ and the tutorial pictures; with `with_video` also docs/video/) and buildinfo.js.
-pub fn build(with_video: bool) -> Result<()> {
-    let n = build_quiet(with_video)?;
-    println!("[web] dist/: {n} files{}", if with_video { " (with the tutorial video)" } else { " (the tutorial video only with --with-video)" });
+/// dist/: index.html, src/, assets/icon-256.png, public/ (icon.png), docs/ (the four HTML pages made
+/// again from doc/, and their pictures in docs/images/) and buildinfo.js.
+pub fn build() -> Result<()> {
+    let n = build_quiet()?;
+    println!("[web] dist/: {n} files");
     Ok(())
 }
 
 /// As build(), saying nothing (the test runner draws its own lines); the number of files.
-pub fn build_quiet(with_video: bool) -> Result<usize> {
+pub fn build_quiet() -> Result<usize> {
     let root = root();
     let dist = root.join("dist");
     if dist.exists() {
@@ -31,27 +31,16 @@ pub fn build_quiet(with_video: bool) -> Result<usize> {
     std::fs::copy(root.join("assets").join("icon-256.png"), dist.join("assets").join("icon-256.png"))?;
     n += 1;
     n += util::copy_dir(&root.join("public"), &dist, &none)?;
-    // The documents: the pages are made from the Markdown when missing.
+    // The documents: the pages made again from doc/ (quick), then copied with their pictures.
     let docs = root.join("docs");
-    if !docs.join("UsersGuide.html").exists() {
-        crate::docs::build()?;
-    }
+    crate::docs::build_with(false)?;
     std::fs::create_dir_all(dist.join("docs"))?;
     for page in ["UsersGuide.html", "UsersGuide.en.html", "Tutorial.html", "Tutorial.en.html"] {
-        if docs.join(page).exists() {
-            std::fs::copy(docs.join(page), dist.join("docs").join(page))?;
-            n += 1;
-        }
+        std::fs::copy(docs.join(page), dist.join("docs").join(page))?;
+        n += 1;
     }
     let keep = |p: &Path| p.file_name().is_some_and(|f| f == ".keep" || f == ".gitkeep");
-    n += util::copy_dir(&docs.join("tutorial").join("images"), &dist.join("docs").join("tutorial").join("images"), &keep)?;
-    // The guides' own pictures (stencils, input tools, the icon window, Settings tabs …).
     n += util::copy_dir(&docs.join("images"), &dist.join("docs").join("images"), &keep)?;
-    // The tutorial video goes in only when asked (`--with-video`): it is large, and without it the
-    // web player says how to make it. The desktop installer always carries docs/video/.
-    if with_video {
-        n += util::copy_dir(&docs.join("video"), &dist.join("docs").join("video"), &keep)?;
-    }
     std::fs::File::create(dist.join("buildinfo.js"))?.write_all(util::build_info_js("production")?.as_bytes())?;
     n += 1;
     Ok(n)

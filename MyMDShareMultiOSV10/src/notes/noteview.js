@@ -45,7 +45,16 @@ export class NoteView {
     const s = this.pendingState;
     this.pendingState = null;
     if (s?.line != null) this.revealLine(s.line); else if (s?.scroll) this.restoreScroll(s.scroll);
+    else this.caretToBody();
     if (s?.sub) this.revealSub(s.sub);
+  }
+
+  /** A note just opened: the caret goes to the first line outside a block (front matter, table …), so those show rendered. */
+  caretToBody() {
+    const e = this.editor;
+    if (!e?.blocks) return;
+    const line = e.blocks.states.findIndex((state) => state.region < 0);
+    if (line > 0) e.setSelection({ line, ch: 0 }, undefined, { scroll: false });
   }
 
   // ───────────────────────── drawing
