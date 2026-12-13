@@ -33,6 +33,7 @@ export const POPUPS = {
   palette: { width: 680, height: 460 },
   recovery: { width: 1000, height: 620 },
   templates: { width: 620, height: 460 },
+  iconpicker: { width: 860, height: 600 },
   graphsettings: { width: 420, height: 620 },
   export: { width: 760, height: 560 },
   hotkeys: { width: 860, height: 620 },
@@ -118,7 +119,7 @@ export class PopupHost {
    * nothing to centre it over the main window. Resolves with the popup's result
    * (null when it closes without one).
    */
-  open(kind, params = {}, { anchor = null } = {}) {
+  open(kind, params = {}, { anchor = null, owner = null } = {}) {
     const size = POPUPS[kind];
     try {
       globalThis.localStorage?.setItem(popupKey(kind), JSON.stringify({ ...params, anchor, at: Date.now() }));
@@ -130,7 +131,7 @@ export class PopupHost {
     if (!this.useFrames) {
       const x = anchor ? anchor.x : window.screenX + (window.outerWidth - size.width) / 2;
       const y = anchor ? anchor.y : window.screenY + Math.max(40, (window.outerHeight - size.height) / 2);
-      invoke('open_popup', { kind, x: Math.round(x), y: Math.round(y), width: size.width, height: size.height, show: true })
+      invoke('open_popup', { kind, x: Math.round(x), y: Math.round(y), width: size.width, height: size.height, show: true, owner })
         .catch((error) => { this.settle(kind, null); this.actions.get('error')?.(error); });
     } else {
       this.openFrame(kind, anchor);

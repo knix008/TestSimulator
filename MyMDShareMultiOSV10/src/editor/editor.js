@@ -8,7 +8,13 @@
 // Live preview: lines the selection does not touch hide their syntax (class "mk") and show widgets
 // instead; regions (tables, math, front matter, callouts, diagrams) show as one rendered block until the
 // cursor enters them. Source mode shows every character. The reading view is not this editor.
+//
+// Several cursors at once (cursors.js) and Vim key bindings (vim.js, the `vim` option) work on the
+// same text model.
 import { blockStates, renderLine } from './lines.js';
+import { attachResizers, embedAt, sizedEmbed } from './resize.js';
+import { installCursors, wordLeft, wordRight } from './cursors.js';
+import { Vim } from './vim.js';
 
 const PAIRS = { '(': ')', '[': ']', '{': '}', '"': '"', '`': '`' };
 const WRAP = new Set(['*', '_', '`', '=', '~', '$', '"', '(', '[', '{']);
@@ -26,9 +32,11 @@ export class MarkdownEditor {
    */
   constructor(parent, host, options = {}) {
     this.host = host;
-    this.options = { livePreview: true, spellcheck: false, autoPair: true, tabSize: 4, useTab: true, lineNumbers: false, readableWidth: true, smartLists: true, ...options };
+    this.options = { livePreview: true, spellcheck: false, autoPair: true, tabSize: 4, useTab: true, lineNumbers: false, readableWidth: true, smartLists: true, vim: false, ...options };
     this.lines = [''];
     this.sel = { anchor: { line: 0, ch: 0 }, head: { line: 0, ch: 0 } };
+    /** The other cursors (cursors.js): [{ anchor, head }]. */
+    this.extra = [];
     this.undoStack = [];
     this.redoStack = [];
     this.lastEdit = { at: 0, kind: '' };
@@ -50,6 +58,13 @@ export class MarkdownEditor {
     parent.append(this.scroller);
     this.applyOptions();
     this.bind();
+    this.applyVim();
+  }
+
+  /** Vim key bindings on or off (the `vim` option). */
+  applyVim() {
+    if (this.options.vim && !this.vim) this.vim = new Vim(this);
+    else if (!this.options.vim && this.vim) { this.vim.destroy(); this.vim = null; this.drawCursors(); }
   }
 
   // ───────────────────────── public API
@@ -61,6 +76,7 @@ export class MarkdownEditor {
     if (!keepHistory) { this.undoStack = []; this.redoStack = []; }
     this.folded = new Set([...this.folded].filter((l) => l < this.lines.length));
     this.sel = selection ? this.clampSel(selection) : { anchor: { line: 0, ch: 0 }, head: { line: 0, ch: 0 } };
+    this.extra = [];
     this.renderAll();
   }
 
@@ -68,6 +84,7 @@ export class MarkdownEditor {
     this.options = { ...this.options, ...options };
     this.el.spellcheck = this.options.spellcheck;
     this.applyOptions();
+    this.applyVim();
     this.renderAll();
   }
 
@@ -80,7 +97,19 @@ export class MarkdownEditor {
   }
 
   focus() { this.el.focus({ preventScroll: true }); this.applySelection(); }
-  hasFocus() { return document.activeElement === this.el; }
+  hasFocus() { return this.doc.activeElement === this.el; }
+
+  /** The document and window the editor is in now: a tab moved to a window of its own takes it along. */
+  get doc() { return this.el.ownerDocument ?? document; }
+  get win() { return this.doc.defaultView ?? window; }
+
+  /** Listens for selection changes in the document the editor is in (again after it moved). */
+  watchDocument() {
+    if (this.boundDoc === this.doc) return;
+    this.boundDoc?.removeEventListener('selectionchange', this.selectionHandler);
+    this.boundDoc = this.doc;
+    this.boundDoc.addEventListener('selectionchange', this.selectionHandler);
+  }
 
   getSelection() { return { anchor: { ...this.sel.anchor }, head: { ...this.sel.head } }; }
   selectionRange() { return { from: minPos(this.sel.anchor, this.sel.head), to: maxPos(this.sel.anchor, this.sel.head) }; }
@@ -88,6 +117,8 @@ export class MarkdownEditor {
   cursor() { return { ...this.sel.head }; }
 
   setSelection(anchor, head = anchor, { scroll = true } = {}) {
+    this.extra = [];
+    this.occurrenceWhole = false;
     this.sel = this.clampSel({ anchor, head });
     this.unfoldAround(this.sel.head.line);
     this.updateActive();
@@ -142,6 +173,7 @@ export class MarkdownEditor {
     to.push({ text: this.value, sel: this.getSelection() });
     this.lines = entry.text.split('\n');
     this.sel = this.clampSel(entry.sel);
+    this.extra = [];
     this.lastEdit = { at: 0, kind: '' };
     this.renderAll();
     this.scrollToCursor();
@@ -172,6 +204,8 @@ export class MarkdownEditor {
   }
 
   pushHistory(kind, merge) {
+    // An edit of the main selection alone (a command, a format): the other cursors go.
+    if (!this.inMulti && this.extra.length) this.extra = [];
     const now = Date.now();
     const typing = kind === 'type' && this.lastEdit.kind === 'type' && now - this.lastEdit.at < 900;
     if (!(merge || typing)) {
@@ -276,9 +310,10 @@ export class MarkdownEditor {
   computeActive() {
     const active = new Set();
     // An editor without focus has no active line: every line shows rendered.
-    if (!this.el.contains(document.activeElement)) { this.activeLines = active; return; }
+    if (!this.el.contains(this.doc.activeElement)) { this.activeLines = active; return; }
     const { from, to } = this.selectionRange();
     for (let l = from.line; l <= Math.min(to.line, this.lines.length - 1); l++) active.add(l);
+    for (const s of this.extra) for (let l = Math.min(s.anchor.line, s.head.line); l <= Math.max(s.anchor.line, s.head.line); l++) active.add(l);
     // A region is active as a whole.
     for (const region of this.blocks?.regions ?? []) {
       if ([...active].some((l) => l >= region.from && l <= region.to)) for (let l = region.from; l <= region.to; l++) active.add(l);
@@ -462,7 +497,8 @@ export class MarkdownEditor {
   }
 
   applySelection() {
-    if (this.composing || document.activeElement !== this.el) return;
+    this.drawCursors();
+    if (this.composing || this.doc.activeElement !== this.el) return;
     const a = this.posToDom(this.sel.anchor);
     const h = this.posToDom(this.sel.head);
     if (!a || !h) return;
@@ -472,17 +508,7 @@ export class MarkdownEditor {
     queueMicrotask(() => { this.settingSelection = false; });
   }
 
-  caretRect() {
-    const p = this.posToDom(this.sel.head);
-    if (!p) return null;
-    const range = document.createRange();
-    try { range.setStart(p.node, p.offset); range.collapse(true); } catch { return null; }
-    const rects = range.getClientRects();
-    if (rects.length) return rects[rects.length - 1];
-    const el = p.node.nodeType === 1 ? p.node : p.node.parentElement;
-    const r = el.getBoundingClientRect();
-    return { left: r.left, right: r.left, top: r.top, bottom: r.bottom, height: r.height };
-  }
+  caretRect() { return this.rectAt(this.sel.head); }
 
   scrollToCursor() {
     const rect = this.caretRect();
@@ -515,8 +541,8 @@ export class MarkdownEditor {
     const el = this.el;
     el.addEventListener('beforeinput', (e) => this.onBeforeInput(e));
     el.addEventListener('input', (e) => this.onInput(e));
-    el.addEventListener('compositionstart', () => { this.composing = true; });
-    el.addEventListener('compositionend', () => { this.composing = false; this.readBack('type'); });
+    el.addEventListener('compositionstart', () => this.beginComposition());
+    el.addEventListener('compositionend', () => this.endComposition());
     el.addEventListener('keydown', (e) => this.onKeyDown(e));
     el.addEventListener('copy', (e) => this.onCopy(e, false));
     el.addEventListener('cut', (e) => this.onCopy(e, true));
@@ -526,24 +552,128 @@ export class MarkdownEditor {
     el.addEventListener('mousedown', (e) => this.onMouseDown(e));
     el.addEventListener('click', (e) => this.onClick(e));
     el.addEventListener('mouseover', (e) => this.onHover(e));
-    el.addEventListener('focus', () => { this.updateActive(); this.host.onFocus?.(this); });
-    el.addEventListener('blur', () => this.updateActive());
+    el.addEventListener('focus', () => { this.watchDocument(); this.updateActive(); this.host.onFocus?.(this); });
+    el.addEventListener('blur', () => { this.updateActive(); this.drawCursors(); });
     this.selectionHandler = () => {
       if (this.settingSelection || this.composing) return;
       const sel = this.readSelection();
       if (!sel) return;
       if (posCmp(sel.anchor, this.sel.anchor) || posCmp(sel.head, this.sel.head)) {
         this.sel = sel;
+        this.occurrenceWhole = false;
         this.updateActive();
+        this.drawCursors();
+        this.vim?.selectionChanged();
         this.host.onSelection?.(this);
       }
     };
-    document.addEventListener('selectionchange', this.selectionHandler);
+    this.watchDocument();
+    this.detachResizers = attachResizers(this);
+  }
+
+  // ───────────────────────── pictures and tables changed with the mouse (resize.js)
+
+  /** Puts the caret at a point of the page (a drop); false when the point is not on the text. */
+  placeAt(x, y) {
+    const box = this.el.getBoundingClientRect();
+    if (x < box.left || x > box.right || y < box.top || y > box.bottom) return false;
+    const range = this.doc.caretRangeFromPoint?.(x, y);
+    if (!range || !this.el.contains(range.startContainer)) return false;
+    const at = this.domToPos(range.startContainer, range.startOffset);
+    if (!at) return false;
+    this.sel = { anchor: at, head: at };
+    return true;
+  }
+
+  /** Sets the width of the picture whose syntax starts at ch `from` of `line`. */
+  resizeEmbed(line, from, width) {
+    const embed = embedAt(this.lines[line] ?? '', from);
+    if (!embed || !(width > 0)) return;
+    const text = sizedEmbed(embed, width);
+    this.replaceRange(text, { line, ch: embed.from }, { line, ch: embed.to }, { select: 'keep', kind: 'resize' });
+  }
+
+  /** Moves the picture at line/from to its own line before or after `target` (a line index). */
+  moveEmbed(line, from, target, after) {
+    const embed = embedAt(this.lines[line] ?? '', from);
+    if (!embed) return;
+    const text = this.lines[line].slice(embed.from, embed.to);
+    const whole = this.lines[line].trim() === text;
+    const insertAt = after ? target + 1 : target;
+    if (insertAt === line || (whole && insertAt === line + 1)) return;
+    this.pushHistory('move', false);
+    // A picture on its own line between two blank lines takes one of them along.
+    const blank = (i) => i >= 0 && i < this.lines.length && !this.lines[i].trim();
+    const remove = () => {
+      if (whole && blank(line - 1) && blank(line + 1) && line + 1 < this.lines.length - 1) { this.applyReplace({ line, ch: 0 }, { line: line + 2, ch: 0 }, ''); return 2; }
+      if (!whole) {
+        // Also one of the spaces around it.
+        const s = this.lines[line];
+        const a = embed.from > 0 && s[embed.from - 1] === ' ' ? embed.from - 1 : embed.from;
+        const b = a === embed.from && s[embed.to] === ' ' ? embed.to + 1 : embed.to;
+        this.applyReplace({ line, ch: a }, { line, ch: b }, '');
+      } else if (line < this.lines.length - 1) this.applyReplace({ line, ch: 0 }, { line: line + 1, ch: 0 }, '');
+      else if (line > 0) this.applyReplace({ line: line - 1, ch: this.lines[line - 1].length }, { line, ch: this.lines[line].length }, '');
+      else this.applyReplace({ line, ch: 0 }, { line, ch: this.lines[line].length }, '');
+      return whole ? 1 : 0;
+    };
+    const insert = (at) => {
+      if (at >= this.lines.length) { const last = this.lines.length - 1; this.applyReplace({ line: last, ch: this.lines[last].length }, { line: last, ch: this.lines[last].length }, `\n${text}`); return last + 1; }
+      this.applyReplace({ line: at, ch: 0 }, { line: at, ch: 0 }, `${text}\n`);
+      return at;
+    };
+    let landed;
+    if (insertAt > line) { landed = insert(insertAt); landed -= remove(); } else { remove(); landed = insert(insertAt); }
+    this.sel = { anchor: { line: landed, ch: text.length }, head: { line: landed, ch: text.length } };
+    this.afterEdit();
+  }
+
+  /** Writes a table's size line (above the table, or in place of the one it has). */
+  setTableSize(region, line) {
+    if (region.sized) this.replaceRange(line, { line: region.from, ch: 0 }, { line: region.from, ch: this.lines[region.from].length }, { select: 'keep', kind: 'resize' });
+    else {
+      for (const p of [this.sel.anchor, this.sel.head]) if (p.line >= region.from) p.line++;
+      this.replaceRange(`${line}\n`, { line: region.from, ch: 0 }, { line: region.from, ch: 0 }, { select: 'keep', kind: 'resize' });
+    }
   }
 
   destroy() {
-    document.removeEventListener('selectionchange', this.selectionHandler);
+    this.boundDoc?.removeEventListener('selectionchange', this.selectionHandler);
+    this.vim?.destroy();
+    this.vim = null;
+    if (this.paintedMulti) this.win.CSS?.highlights?.delete('md-multi');
+    this.detachResizers?.();
     this.scroller.remove();
+  }
+
+  /**
+   * An input method starts composing (Korean, Japanese …). With several cursors, or in Vim's normal mode,
+   * what it writes is taken back at the end and then typed at every cursor (or dropped).
+   */
+  beginComposition() {
+    this.composing = true;
+    const sel = this.readSelection() ?? this.getSelection();
+    this.compStart = { sel, line: this.lines[sel.head.line] ?? '', extra: this.extra.map((s) => ({ anchor: { ...s.anchor }, head: { ...s.head } })) };
+  }
+
+  endComposition() {
+    this.composing = false;
+    const c = this.compStart;
+    this.compStart = null;
+    if (c && (c.extra.length || this.vim?.blocksInput())) {
+      const lineEl = this.lineEls[c.sel.head.line];
+      const now = lineEl ? this.domText(lineEl) : c.line;
+      const at = Math.min(c.sel.anchor.ch, c.sel.head.ch);
+      const inserted = now.length > c.line.length - Math.abs(c.sel.head.ch - c.sel.anchor.ch) ? now.slice(at, at + now.length - (c.line.length - Math.abs(c.sel.head.ch - c.sel.anchor.ch))) : '';
+      // The page goes back to the text model.
+      this.renderAll();
+      if (this.vim?.blocksInput()) { this.applySelection(); return; }
+      this.sel = c.sel;
+      this.extra = c.extra;
+      if (inserted) this.multiEdit((s) => ({ from: s.from, to: s.to, text: inserted }), 'type');
+      return;
+    }
+    this.readBack('type');
   }
 
   /** Reads the page's text back after the browser changed it (IME composition) and redraws. */
@@ -558,6 +688,7 @@ export class MarkdownEditor {
     const text = fresh.join('\n');
     const sel = this.readSelection();
     if (text === before && !structural) return;
+    this.extra = [];
     this.undoStack.push({ text: before, sel: this.getSelection() });
     this.redoStack = [];
     this.lastEdit = { at: Date.now(), kind };
@@ -577,6 +708,9 @@ export class MarkdownEditor {
 
   onBeforeInput(e) {
     if (e.isComposing || e.inputType === 'insertCompositionText') return;
+    // Vim's normal and visual modes: keys are commands, never text.
+    if (this.vim?.blocksInput()) { e.preventDefault(); return; }
+    if (this.extra.length && this.multiInput(e)) return;
     const sel = this.readSelection();
     if (sel) this.sel = sel;
     const { from, to } = this.selectionRange();
@@ -696,44 +830,50 @@ export class MarkdownEditor {
 
   deleteBy(type, from, to, collapsed) {
     if (!collapsed) { this.replaceRange('', from, to, { kind: 'delete' }); return; }
-    const p = from;
+    const r = this.deletionAt(type, from);
+    if (!r) return;
+    this.replaceRange('', r.a, r.b, { kind: 'delete', merge: this.lastEdit.kind === 'delete' && Date.now() - this.lastEdit.at < 900 });
+    this.suggestCheck();
+  }
+
+  /** What a delete key takes away at a cursor: { a, b } or null. `simple`: without the list and pair rules. */
+  deletionAt(type, p, { simple = false } = {}) {
     const line = this.lines[p.line];
     let a = p;
     let b = p;
     const back = type.includes('Backward');
     if (type === 'deleteContentBackward') {
       if (p.ch === 0) {
-        if (p.line === 0) return;
-        // Backspace at the start of a list item first removes its marker.
+        if (p.line === 0) return null;
         a = { line: p.line - 1, ch: this.lines[p.line - 1].length };
       } else {
-        const m = /^(\s*)([-+*]|\d+[.)])\s(\[.\]\s)?$/.exec(line.slice(0, p.ch));
+        // Backspace right after a list item's marker first removes the marker.
+        const m = simple ? null : /^(\s*)([-+*]|\d+[.)])\s(\[.\]\s)?$/.exec(line.slice(0, p.ch));
         if (m && this.options.smartLists) a = { line: p.line, ch: m[1].length };
         else {
           // A whole surrogate pair or an empty auto-closed pair.
           const size = /[\uDC00-\uDFFF]/.test(line[p.ch - 1]) ? 2 : 1;
           a = { line: p.line, ch: p.ch - size };
-          if (this.options.autoPair && PAIRS[line[p.ch - 1]] && line[p.ch] === PAIRS[line[p.ch - 1]]) b = { line: p.line, ch: p.ch + 1 };
+          if (!simple && this.options.autoPair && PAIRS[line[p.ch - 1]] && line[p.ch] === PAIRS[line[p.ch - 1]]) b = { line: p.line, ch: p.ch + 1 };
         }
       }
     } else if (type === 'deleteContentForward') {
-      if (p.ch >= line.length) { if (p.line >= this.lines.length - 1) return; b = { line: p.line + 1, ch: 0 }; }
-      else b = { line: p.line, ch: p.ch + (/[\uD800-\uDBFF]/.test(line[p.ch]) ? 2 : 1) };
+      if (p.ch >= line.length) { if (p.line >= this.lines.length - 1) return null; b = { line: p.line + 1, ch: 0 }; } else b = { line: p.line, ch: p.ch + (/[\uD800-\uDBFF]/.test(line[p.ch]) ? 2 : 1) };
     } else if (type === 'deleteWordBackward' || type === 'deleteWordForward') {
       if (back) {
         if (p.ch === 0) a = p.line ? { line: p.line - 1, ch: this.lines[p.line - 1].length } : p;
-        else { let k = p.ch; while (k > 0 && /\s/.test(line[k - 1])) k--; const word = WORD.test(line[k - 1] ?? ''); while (k > 0 && !/\s/.test(line[k - 1]) && WORD.test(line[k - 1]) === word) k--; a = { line: p.line, ch: k }; }
+        else a = { line: p.line, ch: wordLeft(line, p.ch) };
       } else if (p.ch >= line.length) b = p.line < this.lines.length - 1 ? { line: p.line + 1, ch: 0 } : p;
-      else { let k = p.ch; while (k < line.length && /\s/.test(line[k])) k++; const word = WORD.test(line[k] ?? ''); while (k < line.length && !/\s/.test(line[k]) && WORD.test(line[k]) === word) k++; b = { line: p.line, ch: k }; }
+      else b = { line: p.line, ch: wordRight(line, p.ch) };
     } else if (type === 'deleteSoftLineBackward' || type === 'deleteHardLineBackward') a = { line: p.line, ch: 0 };
     else if (type === 'deleteSoftLineForward' || type === 'deleteHardLineForward') b = { line: p.line, ch: line.length };
-    else if (type === 'deleteByCut' || type === 'deleteByDrag' || type === 'deleteContent') return;
-    if (!posCmp(a, b)) return;
-    this.replaceRange('', a, b, { kind: 'delete', merge: this.lastEdit.kind === 'delete' && Date.now() - this.lastEdit.at < 900 });
-    this.suggestCheck();
+    else return null;
+    return posCmp(a, b) ? { a, b } : null;
   }
 
   onCopy(e, cut) {
+    if (this.extra.length) { this.multiCopy(e, cut); return; }
+    if (cut && this.vim?.blocksInput()) { e.preventDefault(); return; }
     const sel = this.readSelection();
     if (sel) this.sel = sel;
     const { from, to } = this.selectionRange();
@@ -757,9 +897,11 @@ export class MarkdownEditor {
       if (text) this.replaceSelection(text);
       return;
     }
+    if (this.vim?.blocksInput()) return;
     let text = data?.getData('text/plain') ?? '';
     const html = data?.getData('text/html');
     if (html && this.host.pasteHtml && !e.shiftKey) text = this.host.pasteHtml(html) ?? text;
+    if (this.extra.length) { this.multiPaste(text); return; }
     // A URL pasted over selected text makes a link.
     const { from, to } = this.selectionRange();
     if (/^https?:\/\/\S+$/.test(text.trim()) && posCmp(from, to) && from.line === to.line) text = `[${this.textBetween(from, to)}](${text.trim()})`;
@@ -769,7 +911,7 @@ export class MarkdownEditor {
   async onDrop(e) {
     const dt = e.dataTransfer;
     if (!dt) return;
-    const range = document.caretRangeFromPoint?.(e.clientX, e.clientY);
+    const range = this.doc.caretRangeFromPoint?.(e.clientX, e.clientY);
     const at = range ? this.domToPos(range.startContainer, range.startOffset) : null;
     const vaultPath = dt.getData('text/x-mymdshare-path');
     if (vaultPath || dt.files?.length) {
@@ -786,7 +928,7 @@ export class MarkdownEditor {
       const inside = posCmp(at, from) >= 0 && posCmp(at, to) <= 0;
       if (inside) return;
       this.pushHistory('drop', false);
-      const moving = dt.effectAllowed !== 'copy' && document.activeElement === this.el && this.selectedText() === text;
+      const moving = dt.effectAllowed !== 'copy' && this.doc.activeElement === this.el && this.selectedText() === text;
       let target = at;
       if (moving) {
         // Remove the dragged text first; the drop point moves if it was after it.
@@ -803,6 +945,11 @@ export class MarkdownEditor {
   }
 
   onMouseDown(e) {
+    // Alt+click: one more cursor (Alt+drag: the same columns on several lines); a plain click: one cursor.
+    if (e.button === 0 && e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.target.closest?.('.w-region, .w-fold, .w-task')) {
+      if (this.altMouseDown(e)) return;
+    }
+    if (e.button === 0 && this.extra.length) this.clearCursors();
     const fold = e.target.closest?.('.w-fold');
     if (fold) { e.preventDefault(); this.toggleFold(Number(fold.dataset.fold)); return; }
     const box = e.target.closest?.('.w-task input');
@@ -856,6 +1003,8 @@ export class MarkdownEditor {
 
   onKeyDown(e) {
     if (this.suggestion && this.suggestKey(e)) return;
+    if (this.vim && !e.isComposing && this.vim.onKey(e)) return;
+    if (this.extra.length && !e.isComposing && this.multiKey(e)) return;
     const mod = e.ctrlKey || e.metaKey;
     if (e.keyCode === 229 && !e.isComposing) {
       // An IME is about to compose: the selected text goes first, through the text model.
@@ -1016,21 +1165,22 @@ export class MarkdownEditor {
 
   /** Paints search matches with the CSS highlight API (no DOM change). */
   highlightMatches(matches, current = -1) {
-    if (!globalThis.CSS?.highlights || typeof Highlight === 'undefined') return;
+    const { CSS: css, Highlight: Paint } = this.win;
+    if (!css?.highlights || typeof Paint === 'undefined') return;
     const toRange = (m) => {
       const a = this.posToDom(m.from);
       const b = this.posToDom(m.to);
       if (!a || !b) return null;
-      const r = new Range();
+      const r = this.doc.createRange();
       try { r.setStart(a.node, a.offset); r.setEnd(b.node, b.offset); } catch { return null; }
       return r;
     };
-    CSS.highlights.set('md-find', new Highlight(...matches.map(toRange).filter(Boolean)));
+    css.highlights.set('md-find', new Paint(...matches.map(toRange).filter(Boolean)));
     const cur = matches[current] ? toRange(matches[current]) : null;
-    CSS.highlights.set('md-find-current', cur ? new Highlight(cur) : new Highlight());
+    css.highlights.set('md-find-current', cur ? new Paint(cur) : new Paint());
   }
 
-  clearHighlights() { globalThis.CSS?.highlights?.delete('md-find'); globalThis.CSS?.highlights?.delete('md-find-current'); }
+  clearHighlights() { this.win.CSS?.highlights?.delete('md-find'); this.win.CSS?.highlights?.delete('md-find-current'); }
 
   // ───────────────────────── suggestions ([[links]], #tags, /commands)
 
@@ -1062,15 +1212,15 @@ export class MarkdownEditor {
         const item = e.target.closest('[data-k]');
         if (item) { this.suggestion.index = Number(item.dataset.k); this.acceptSuggestion(); }
       });
-      document.body.append(this.suggestEl);
     }
+    if (this.suggestEl.ownerDocument !== this.doc || !this.suggestEl.isConnected) this.doc.body.append(this.suggestEl);
     this.suggestEl.innerHTML = s.items.slice(0, 50).map((item, k) => `<div class="md-suggest-item${k === s.index ? ' is-selected' : ''}" data-k="${k}">${item.icon ?? ''}<span class="md-suggest-label">${item.html ?? escapeText(item.label)}</span>${item.detail ? `<span class="md-suggest-detail">${escapeText(item.detail)}</span>` : ''}</div>`).join('');
     const rect = this.caretRect();
     if (rect) {
       const below = rect.bottom + 4;
       const height = Math.min(320, s.items.length * 32 + 8);
-      const top = below + height > window.innerHeight ? Math.max(4, rect.top - height - 4) : below;
-      Object.assign(this.suggestEl.style, { left: `${Math.min(rect.left, window.innerWidth - 380)}px`, top: `${top}px`, display: 'block' });
+      const top = below + height > this.win.innerHeight ? Math.max(4, rect.top - height - 4) : below;
+      Object.assign(this.suggestEl.style, { left: `${Math.min(rect.left, this.win.innerWidth - 380)}px`, top: `${top}px`, display: 'block' });
     }
     this.suggestEl.querySelector('.is-selected')?.scrollIntoView({ block: 'nearest' });
   }
@@ -1113,5 +1263,7 @@ export class MarkdownEditor {
     if (this.suggestEl) this.suggestEl.style.display = 'none';
   }
 }
+
+installCursors(MarkdownEditor);
 
 const escapeText = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));

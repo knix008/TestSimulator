@@ -6,6 +6,8 @@ owner: Alex
 ---
 # Website redesign
 
+![[project-cover.svg|480]]
+
 ## Goals
 - First page under 2 seconds
 - Better mobile layout

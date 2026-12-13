@@ -140,6 +140,14 @@ export const cases = [
     await doc.eval(`(window.__mymdshareViewer.printDoc(), 1)`);
     const print = await app.popup('print', 15000);
     assert.ok(await print.eval(`Boolean(document.querySelector('.popup'))`));
+    await sleep(600);
+    // The print window is owned by the guide window and sits above it; the main window stays behind both.
+    const wins = (await app.windowInfo()).filter((w) => w.visible && w.right - w.left > 50);
+    const main = wins.findIndex((w) => w.title === TITLE);
+    const printWin = wins.findIndex((w) => w.owner && w.owner !== wins[main]?.handle && wins.some((o) => o.handle === w.owner && o.title !== TITLE));
+    assert.ok(main >= 0 && printWin >= 0, JSON.stringify(wins.map((w) => [w.title, w.owner, w.handle])));
+    const guideWin = wins.findIndex((w) => w.handle === wins[printWin].owner);
+    assert.ok(printWin < guideWin && guideWin < main, `z-order print ${printWin} < guide ${guideWin} < main ${main}`);
     print.close();
     doc.close();
     await closePopups(app);

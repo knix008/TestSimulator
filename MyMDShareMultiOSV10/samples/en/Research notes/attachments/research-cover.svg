@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="300" viewBox="0 0 640 300">
+<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6366f1"/><stop offset="1" stop-color="#0ea5e9"/></linearGradient></defs>
+<rect width="640" height="300" rx="22" fill="url(#bg)"/><circle cx="512" cy="134" r="24" fill="#fff" opacity="0.06"/><circle cx="187" cy="191" r="77" fill="#fff" opacity="0.11"/><circle cx="228" cy="58" r="77" fill="#fff" opacity="0.09"/><circle cx="60" cy="7" r="77" fill="#fff" opacity="0.08"/><circle cx="145" cy="198" r="36" fill="#fff" opacity="0.13"/><circle cx="307" cy="285" r="20" fill="#fff" opacity="0.09"/><circle cx="555" cy="204" r="67" fill="#fff" opacity="0.14"/><circle cx="245" cy="125" r="29" fill="#fff" opacity="0.12"/><circle cx="228" cy="149" r="69" fill="#fff" opacity="0.14"/><path d="M0 242.9745022347197 C160 208.98491574451327 320 289.3414486432448 640 222.8784896247089 V300 H0Z" fill="#fff" opacity="0.10"/>
+<rect x="44" y="70" width="140" height="140" rx="30" fill="#fff" opacity="0.95"/>
+<g transform="translate(60 86) scale(4.5)" fill="none" stroke="#6366f1" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" color="#6366f1"><circle cx="10" cy="10" r="6"/><path d="M14.5 14.5L20 20"/><path d="M7.5 10h5"/></g>
+<text x="214" y="138" font-family="system-ui, 'Segoe UI', 'Malgun Gothic', sans-serif" font-size="40" font-weight="700" fill="#fff">Research notes</text>
+<text x="216" y="178" font-family="system-ui, 'Segoe UI', 'Malgun Gothic', sans-serif" font-size="19" fill="#fff" opacity="0.9">Paper summaries, concept map, quotes</text>
+</svg>

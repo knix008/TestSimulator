@@ -10,6 +10,7 @@ import { formatDate } from './domain/dates.js';
 import { basename, dirname, stem, extname } from './domain/paths.js';
 import { conflicts, displayKey, effectiveKeys, keyFromEvent } from './domain/hotkeys.js';
 import { GRAPH_DEFAULTS, normalizeGraphSettings } from './notes/graphview.js';
+import { EMOJI, EMOJI_CATEGORY_IDS, ICON_CATEGORY_IDS, ICON_COLORS, iconCategories, tintedIcon } from './domain/iconsets.js';
 import {
   ATTACHMENT_LOCATIONS, CORE_PLUGINS, DELETE_MODES, EDITOR_FONT_SIZE, LINE_HEIGHTS, LINK_FORMATS, NEW_NOTE_LOCATIONS, NOTE_MODES,
   PLUGIN_ICONS, PRINT_KEY, PROPERTY_DISPLAY, RECOVERY_DAYS, RECOVERY_MINUTES, TAB_SIZES,
@@ -243,6 +244,77 @@ function renderTemplates() {
   }, '[data-n-query]');
 }
 
+// ───────────────────────── icon picker (an icon or emoji for a file, folder or bookmark of the left panel)
+
+const ICON_RECENT = 'mymdshare.icons.recent';
+const recentIcons = () => { try { const list = JSON.parse(globalThis.localStorage?.getItem(ICON_RECENT) ?? '[]'); return Array.isArray(list) ? list.filter((x) => typeof x === 'string') : []; } catch { return []; } };
+let iconCats = null;
+
+/** The choices of a category id ('recent', 'icon:files', 'icon:all', 'emoji:food') or of a search. */
+function pickerItems(cat, query) {
+  iconCats ??= iconCategories();
+  const q = query.trim().toLowerCase();
+  if (q) {
+    const icons = Object.values(iconCats).flat().filter((name) => name.toLowerCase().includes(q) || t(`icons.cat.${ICON_CATEGORY_IDS.find((id) => iconCats[id].includes(name))}`).toLowerCase().includes(q)).map((n) => `icon:${n}`);
+    const emoji = EMOJI_CATEGORY_IDS.filter((id) => t(`icons.emoji.${id}`).toLowerCase().includes(q) || id.includes(q)).flatMap((id) => EMOJI[id].map((e) => `emoji:${e}`));
+    return [...icons, ...emoji];
+  }
+  if (cat === 'recent') return recentIcons();
+  const [kind, id] = cat.split(':');
+  if (kind === 'icon') return (id === 'all' ? Object.values(iconCats).flat() : iconCats[id] ?? []).map((n) => `icon:${n}`);
+  return (EMOJI[id] ?? []).map((e) => `emoji:${e}`);
+}
+
+function renderIconPicker() {
+  const p = P();
+  iconCats ??= iconCategories();
+  const recent = recentIcons();
+  local.iconCat ??= recent.length ? 'recent' : 'icon:files';
+  local.iconColor ??= p.current?.color ?? '';
+  const query = local.query ?? '';
+  const cat = local.iconCat;
+  const color = local.iconColor;
+  const item = (value) => {
+    const [kind, ...rest] = value.split(':');
+    const v = rest.join(':');
+    const chosen = p.current && p.current.kind === kind && p.current.value === v ? ' active' : '';
+    return `<button class="ip-item${chosen}" data-action="ip-pick" data-value="${esc(value)}" title="${esc(v)}" aria-label="${esc(v)}">${kind === 'icon' ? `<span class="ip-glyph">${tintedIcon(v, color)}</span>` : `<span class="ip-emoji">${esc(v)}</span>`}</button>`;
+  };
+  const items = pickerItems(cat, query);
+  const catButton = (id, glyph, label, count) => `<button class="ip-cat${!query && cat === id ? ' active' : ''}" data-action="ip-cat" data-value="${esc(id)}" title="${esc(label)}">${glyph}<span>${esc(label)}</span><span class="count">${count}</span></button>`;
+  const allIcons = Object.values(iconCats).flat().length;
+  const cats = [
+    catButton('recent', icon('history'), t('icons.recent'), recent.length),
+    `<div class="ip-head">${icon('palette')}<span>${esc(t('icons.programIcons'))}</span></div>`,
+    catButton('icon:all', icon('layers'), t('icons.cat.all'), allIcons),
+    ...ICON_CATEGORY_IDS.filter((id) => iconCats[id].length).map((id) => catButton(`icon:${id}`, icon(iconCats[id][0]), t(`icons.cat.${id}`), iconCats[id].length)),
+    `<div class="ip-head">${icon('star')}<span>${esc(t('icons.emojiTitle'))}</span></div>`,
+    ...EMOJI_CATEGORY_IDS.map((id) => catButton(`emoji:${id}`, `<span class="ip-cat-emoji">${EMOJI[id][0]}</span>`, t(`icons.emoji.${id}`), EMOJI[id].length)),
+  ].join('');
+  const swatches = ICON_COLORS.map((c) => `<button class="ip-swatch${c === color ? ' active' : ''}" data-action="ip-color" data-value="${esc(c)}" title="${esc(c ? c : t('icons.defaultColor'))}" aria-label="${esc(c ? c : t('icons.defaultColor'))}" style="${c ? `--sw:${c}` : ''}">${c ? '' : icon('close', 'icon tiny')}</button>`).join('');
+  const current = p.current ? (p.current.kind === 'icon' ? `<span class="ip-glyph">${tintedIcon(p.current.value, p.current.color)}</span>` : `<span class="ip-emoji">${esc(p.current.value)}</span>`) : `<span class="ip-glyph">${icon(p.fallback ?? 'note')}</span>`;
+  draw({
+    glyph: 'emojiTool', title: t('icons.title'),
+    body: `<div class="ip-view">
+      <nav class="ip-cats" aria-label="${esc(t('icons.categories'))}">${cats}</nav>
+      <div class="ip-main">
+        <div class="ip-top"><label class="switch-search">${icon('search')}<input type="text" data-n-query value="${esc(query)}" placeholder="${esc(t('icons.search'))}" aria-label="${esc(t('icons.search'))}" spellcheck="false" autocomplete="off" /></label>
+          <span class="ip-colors" role="radiogroup" aria-label="${esc(t('icons.color'))}">${swatches}</span></div>
+        <div class="ip-grid" data-ip-grid>${items.map(item).join('') || `<div class="switch-empty">${icon('info')}<span>${esc(t(cat === 'recent' && !query ? 'icons.noRecent' : 'icons.none'))}</span></div>`}</div>
+      </div>
+    </div>`,
+    foot: `<span class="ip-current">${current}<span class="ip-name">${esc(p.title ?? '')}</span><span class="muted">${esc(t('icons.count', { n: items.length }))}</span></span><span class="grow"></span>
+      ${A.button('ip-reset', t('icons.reset'), 'refresh')}${A.button('close', t('common.cancel'), 'close')}`,
+  }, '[data-n-query]');
+}
+
+function pickIcon(value) {
+  const [kind, ...rest] = value.split(':');
+  const v = rest.join(':');
+  try { globalThis.localStorage?.setItem(ICON_RECENT, JSON.stringify([value, ...recentIcons().filter((x) => x !== value)].slice(0, 48))); } catch { /* private mode */ }
+  A.close({ pick: kind === 'icon' ? { kind, value: v, ...(local.iconColor ? { color: local.iconColor } : {}) } : { kind, value: v } });
+}
+
 // ───────────────────────── graph settings (applied live)
 
 function graphSettings() {
@@ -410,29 +482,120 @@ function renderVaults() {
 
 // ───────────────────────── print (the note as it reads, on paper)
 
-const PAPERS = { A4: [210, 297], Letter: [215.9, 279.4], A5: [148, 210], Legal: [215.9, 355.6] };
-const MARGINS = { none: 0, narrow: 8, normal: 16, wide: 25 };
+// Paper sizes in millimetres (portrait). "custom" takes customWidth × customHeight.
+export const PAPERS = { A3: [297, 420], A4: [210, 297], A5: [148, 210], B4: [250, 353], B5: [176, 250], Letter: [215.9, 279.4], Legal: [215.9, 355.6], Tabloid: [279.4, 431.8] };
+export const MARGINS = { none: 0, narrow: 8, normal: 16, wide: 25 };
+const PAGE_NUMBERS = ['none', 'bottomCenter', 'bottomRight', 'topRight'];
+export const PRINT_DEFAULTS = {
+  paper: 'A4', orientation: 'portrait', margin: 'normal', scale: 100, showTitle: true, printer: '', copies: 1,
+  customWidth: 210, customHeight: 297, marginTop: 16, marginBottom: 16, marginLeft: 16, marginRight: 16,
+  header: '', footer: '', pageNumbers: 'bottomCenter', pageFormat: 'nOfM', fontSize: 11,
+  pageRange: '', color: 'color', duplex: 'none', perSheet: 1, collate: true,
+  backgrounds: true, linkUrls: false, avoidBreaks: true, breakNotes: true,
+};
+
+/** "1-3, 5" → the same, cleaned; '' (all pages) when it does not parse. */
+export function cleanPageRange(text) {
+  const parts = String(text ?? '').split(/[,;\s]+/).filter(Boolean);
+  const ok = parts.every((part) => /^\d+(-\d+)?$/.test(part) && part.split('-').every((n) => Number(n) >= 1) && (!part.includes('-') || Number(part.split('-')[0]) <= Number(part.split('-')[1])));
+  return ok ? parts.join(',') : '';
+}
+
+/** Validated print options, as kept in localStorage. */
+export function normalizePrint(o) {
+  const n = { ...PRINT_DEFAULTS, ...o };
+  const num = (v, min, max, d) => (Number.isFinite(Number(v)) ? Math.min(max, Math.max(min, Number(v))) : d);
+  if (n.paper !== 'custom' && !PAPERS[n.paper]) n.paper = 'A4';
+  if (!['portrait', 'landscape'].includes(n.orientation)) n.orientation = 'portrait';
+  if (n.margin !== 'custom' && !(n.margin in MARGINS)) n.margin = 'normal';
+  if (!PAGE_NUMBERS.includes(n.pageNumbers)) n.pageNumbers = 'bottomCenter';
+  if (!['n', 'nOfM'].includes(n.pageFormat)) n.pageFormat = 'nOfM';
+  if (!['color', 'gray'].includes(n.color)) n.color = 'color';
+  if (!['none', 'long', 'short'].includes(n.duplex)) n.duplex = 'none';
+  n.perSheet = [1, 2, 4, 6, 9, 16].includes(Number(n.perSheet)) ? Number(n.perSheet) : 1;
+  n.scale = num(n.scale, 25, 400, 100);
+  n.copies = num(n.copies, 1, 99, 1);
+  n.fontSize = num(n.fontSize, 6, 24, 11);
+  n.customWidth = num(n.customWidth, 50, 1000, 210);
+  n.customHeight = num(n.customHeight, 50, 1000, 297);
+  for (const side of ['marginTop', 'marginBottom', 'marginLeft', 'marginRight']) n[side] = num(n[side], 0, 80, 16);
+  n.pageRange = cleanPageRange(n.pageRange);
+  n.header = String(n.header ?? '').slice(0, 200);
+  n.footer = String(n.footer ?? '').slice(0, 200);
+  return n;
+}
 
 function printSetup() {
   if (!local.print) {
     let saved = {};
     try { saved = JSON.parse(globalThis.localStorage?.getItem(PRINT_KEY) ?? '{}'); } catch { /* none */ }
-    local.print = { paper: 'A4', orientation: 'portrait', margin: 'normal', scale: 100, showTitle: true, printer: '', copies: 1, ...saved };
-    if (!PAPERS[local.print.paper]) local.print.paper = 'A4';
+    local.print = normalizePrint(saved);
   }
   return local.print;
 }
 
 function changePrint(patch) {
-  local.print = { ...printSetup(), ...patch };
+  local.print = normalizePrint({ ...printSetup(), ...patch });
   try { globalThis.localStorage?.setItem(PRINT_KEY, JSON.stringify(local.print)); } catch { /* ignore */ }
   renderPrint();
 }
 
-function paperMm() {
-  const o = printSetup();
-  const [w, h] = PAPERS[o.paper];
+/** The sheet in millimetres, turned for landscape. */
+export function paperSize(o) {
+  const [w, h] = o.paper === 'custom' ? [o.customWidth, o.customHeight] : PAPERS[o.paper] ?? PAPERS.A4;
   return o.orientation === 'landscape' ? { width: h, height: w } : { width: w, height: h };
+}
+
+/** Top, right, bottom and left margins in millimetres. */
+export function marginsOf(o) {
+  if (o.margin === 'custom') return [o.marginTop, o.marginRight, o.marginBottom, o.marginLeft];
+  const m = MARGINS[o.margin] ?? 16;
+  return [m, m, m, m];
+}
+
+function paperMm() { return paperSize(printSetup()); }
+
+/** A header or footer text as a CSS content value: {page} and {pages} become counters, the rest is filled in. */
+export function contentValue(text, fill) {
+  const parts = [];
+  let rest = String(text ?? '');
+  const pattern = /\{(page|pages|title|date|time)\}/g;
+  let last = 0;
+  for (const m of rest.matchAll(pattern)) {
+    if (m.index > last) parts.push(JSON.stringify(rest.slice(last, m.index)));
+    parts.push(m[1] === 'page' ? 'counter(page)' : m[1] === 'pages' ? 'counter(pages)' : JSON.stringify(fill[m[1]] ?? ''));
+    last = m.index + m[0].length;
+  }
+  if (last < rest.length) parts.push(JSON.stringify(rest.slice(last)));
+  return parts.join(' ') || '""';
+}
+
+/** The @page rule and the sheet CSS of the options (also used by the tests). */
+export function pageCss(o, fill = {}) {
+  const paper = paperSize(o);
+  const [top, right, bottom, left] = marginsOf(o);
+  const boxes = [];
+  const box = (where, value) => boxes.push(`@${where} { content: ${value}; font: 9pt/1.2 system-ui, sans-serif; color: #555; }`);
+  if (o.header) box('top-center', contentValue(o.header, fill));
+  if (o.footer) box('bottom-left', contentValue(o.footer, fill));
+  const number = o.pageFormat === 'nOfM' ? 'counter(page) " / " counter(pages)' : 'counter(page)';
+  if (o.pageNumbers === 'bottomCenter') box('bottom-center', number);
+  if (o.pageNumbers === 'bottomRight') box('bottom-right', number);
+  if (o.pageNumbers === 'topRight') box('top-right', number);
+  const sheet = [
+    `.print-body { --editor-font-size: ${o.fontSize}pt; font-size: ${o.fontSize}pt; }`,
+    o.color === 'gray' ? '.print-sheet, .note-paper { filter: grayscale(1); }' : '',
+    o.backgrounds ? '.print-sheet, .note-paper { -webkit-print-color-adjust: exact; print-color-adjust: exact; }' : '.print-body pre, .print-body code, .print-body .callout, .print-body table th, .print-body mark { background: none !important; }',
+    o.linkUrls ? '.print-body a[href^="http"]::after { content: " (" attr(href) ")"; font-size: 0.85em; color: #555; word-break: break-all; }' : '',
+    o.avoidBreaks ? '.print-body pre, .print-body table, .print-body img, .print-body svg, .print-body .callout, .print-body blockquote, .print-body figure { break-inside: avoid; }' : '',
+    o.breakNotes ? '' : '.print-body .page-break { break-after: auto !important; }',
+  ].filter(Boolean).join('\n');
+  return `@page { size: ${paper.width}mm ${paper.height}mm; margin: ${top}mm ${right}mm ${bottom}mm ${left}mm; ${boxes.join(' ')} }\n${sheet}`;
+}
+
+/** The text a header or footer shows on page n of m in the preview. */
+function previewText(text, fill, n, m) {
+  return String(text ?? '').replace(/\{(page|pages|title|date|time)\}/g, (_, k) => (k === 'page' ? String(n) : k === 'pages' ? String(m) : fill[k] ?? ''));
 }
 
 function renderPrint() {
@@ -444,41 +607,84 @@ function renderPrint() {
   }
   const { printers, defaultPrinter } = local.printers;
   const paper = paperMm();
-  const margin = MARGINS[o.margin] ?? 16;
-  const section = (glyph, title, rows) => `<section class="print-section"><h3>${icon(glyph)}<span>${esc(title)}</span></h3>${rows.join('')}</section>`;
+  const [mt, mr, mb, ml] = marginsOf(o);
+  const now = new Date();
+  const fill = { title: p.title ?? '', date: now.toLocaleDateString(), time: now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) };
+  const section = (glyph, title, rows, id) => `<section class="print-section" data-print-section="${id}"><h3>${icon(glyph)}<span>${esc(title)}</span></h3>${rows.filter(Boolean).join('')}</section>`;
+  const toggle = (key, glyph, label) => A.row(glyph, label, `<label class="switch-wrap"><input type="checkbox" data-n-print-toggle="${key}" ${o[key] ? 'checked' : ''} aria-label="${esc(label)}" /><span class="switch" aria-hidden="true"></span></label>`);
+  const text = (key, glyph, label, placeholder) => A.row(glyph, label, `<input type="text" data-n-print="${key}" value="${esc(o[key])}" placeholder="${esc(placeholder)}" spellcheck="false" aria-label="${esc(label)}" />`);
+  const sideField = (key, label) => `<span class="print-side"><span>${esc(label)}</span>${A.numberField(`print:${key}`, o[key], 0, 80, 1, 'mm', label)}</span>`;
+  const direct = printers.length > 0;
   const content = `${o.showTitle && p.title ? `<h1 class="print-title">${esc(p.title)}</h1>` : ''}${p.html ?? ''}`;
   const zoom = o.scale / 100;
+  const numberAt = (where) => (o.pageNumbers === where ? `<span class="pp-num" data-pp-num>${o.pageFormat === 'nOfM' ? '1 / 1' : '1'}</span>` : '');
   draw({
     glyph: 'print', title: t('print.title'),
     body: `<div class="print-view notes-print">
       <div class="print-options"><div class="print-column">
         ${section('print', t('print.printer'), [
-          printers.length ? A.row('print', t('print.printer'), A.select('data-n-print', 'printer', [['', t('print.defaultPrinter', { name: defaultPrinter || '-' }), 'print'], ...printers.map((name) => [name, name, 'print'])], printers.includes(o.printer) ? o.printer : '', t('print.printer'))) : A.row('info', t('print.systemDialog'), '', t('print.systemDialog'), 'note-row'),
-          printers.length ? A.row('copy', t('print.copies'), A.numberField('print:copies', o.copies, 1, 99, 1, '', t('print.copies'))) : '',
-        ])}
+          direct ? A.row('print', t('print.printer'), A.select('data-n-print', 'printer', [['', t('print.defaultPrinter', { name: defaultPrinter || '-' }), 'print'], ...printers.map((name) => [name, name, 'print'])], printers.includes(o.printer) ? o.printer : '', t('print.printer'))) : A.row('info', t('print.systemDialog'), '', t('print.systemDialog'), 'note-row'),
+          direct ? A.row('copy', t('print.copies'), A.numberField('print:copies', o.copies, 1, 99, 1, '', t('print.copies'))) : '',
+          direct ? text('pageRange', 'viewPages', t('print.pageRange'), t('print.pageRangeHint')) : '',
+          direct ? A.row('duplicate', t('print.duplex'), A.segmented('duplex', ['none', 'long', 'short'].map((v) => [v, t(`print.duplex.${v}`)]), o.duplex, 'data-n-print-seg')) : '',
+          direct ? A.row('layout', t('print.perSheet'), A.select('data-n-print', 'perSheet', [1, 2, 4, 6, 9, 16].map((n) => [String(n), t('print.perSheetN', { n }), 'layout']), String(o.perSheet), t('print.perSheet'))) : '',
+          direct ? toggle('collate', 'layers', t('print.collate')) : '',
+          A.row('palette', t('print.color'), A.segmented('color', [['color', t('print.color.color')], ['gray', t('print.color.gray')]], o.color, 'data-n-print-seg')),
+        ], 'printer')}
         ${section('pageSetup', t('print.page'), [
-          A.row('file', t('print.paper'), A.segmented('paper', Object.keys(PAPERS).map((k) => [k, k]), o.paper, 'data-n-print-seg')),
+          A.row('file', t('print.paper'), A.select('data-n-print', 'paper', [...Object.keys(PAPERS).map((k) => [k, `${k} (${PAPERS[k][0]} × ${PAPERS[k][1]} mm)`, 'file']), ['custom', t('print.paper.custom'), 'ruler']], o.paper, t('print.paper'))),
+          o.paper === 'custom' ? `<div class="row print-sides">${sideField('customWidth', t('print.width'))}${sideField('customHeight', t('print.height'))}</div>` : '',
           A.row('pageSetup', t('print.orientation'), A.segmented('orientation', [['portrait', t('print.portrait')], ['landscape', t('print.landscape')]], o.orientation, 'data-n-print-seg')),
-          A.row('fitPage', t('print.margin'), A.segmented('margin', Object.keys(MARGINS).map((k) => [k, t(`print.margin.${k}`)]), o.margin, 'data-n-print-seg')),
-          A.row('zoomFit', t('print.scale'), A.numberField('print:scale', o.scale, 50, 200, 10, '%', t('print.scale'))),
-          A.row('heading', t('print.showTitle'), `<label class="switch-wrap"><input type="checkbox" data-n-print-toggle="showTitle" ${o.showTitle ? 'checked' : ''} /><span class="switch" aria-hidden="true"></span></label>`),
-        ])}
+          A.row('zoomFit', t('print.scale'), A.numberField('print:scale', o.scale, 25, 400, 5, '%', t('print.scale'))),
+          A.row('fitPage', t('print.margin'), A.segmented('margin', [...Object.keys(MARGINS), 'custom'].map((k) => [k, t(`print.margin.${k}`)]), o.margin, 'data-n-print-seg')),
+          o.margin === 'custom' ? `<div class="row print-sides">${sideField('marginTop', t('print.top'))}${sideField('marginBottom', t('print.bottom'))}${sideField('marginLeft', t('print.left'))}${sideField('marginRight', t('print.right'))}</div>` : '',
+        ], 'page')}
+        ${section('titleBlock', t('print.headerFooter'), [
+          text('header', 'valignTop', t('print.header'), t('print.headerHint')),
+          text('footer', 'valignBottom', t('print.footer'), t('print.headerHint')),
+          A.row('list', t('print.pageNumbers'), A.select('data-n-print', 'pageNumbers', PAGE_NUMBERS.map((v) => [v, t(`print.pageNumbers.${v}`), 'list']), o.pageNumbers, t('print.pageNumbers'))),
+          o.pageNumbers === 'none' ? '' : A.row('percent', t('print.pageFormat'), A.segmented('pageFormat', [['n', '1'], ['nOfM', '1 / 3']], o.pageFormat, 'data-n-print-seg')),
+          `<div class="row note-row print-tokens"><span class="row-label">${icon('info')}<span>${esc(t('print.tokens'))}</span></span></div>`,
+        ], 'header')}
+        ${section('font', t('print.content'), [
+          A.row('font', t('print.fontSize'), A.numberField('print:fontSize', o.fontSize, 6, 24, 1, 'pt', t('print.fontSize'))),
+          toggle('showTitle', 'heading', t('print.showTitle')),
+          p.count > 1 ? toggle('breakNotes', 'pageBreaks', t('print.breakNotes')) : '',
+          toggle('avoidBreaks', 'pageBreaks', t('print.avoidBreaks')),
+          toggle('backgrounds', 'pageBg', t('print.backgrounds')),
+          toggle('linkUrls', 'hyperlink', t('print.linkUrls')),
+        ], 'content')}
       </div></div>
       <div class="print-preview note-preview" id="print-preview">
-        <div class="note-paper" style="--paper-w:${paper.width}mm;--paper-h:${paper.height}mm;--paper-m:${margin}mm;--print-zoom:${zoom}">
+        <div class="note-paper" style="--paper-w:${paper.width}mm;--paper-h:${paper.height}mm;--paper-m:${mt}mm ${mr}mm ${mb}mm ${ml}mm;--pm-top:${mt}mm;--pm-bottom:${mb}mm;--pm-left:${ml}mm;--pm-right:${mr}mm;--print-zoom:${zoom}">
+          <div class="pp-head">${o.header ? `<span class="pp-center">${esc(previewText(o.header, fill, 1, 1))}</span>` : ''}${numberAt('topRight') ? `<span class="pp-right">${numberAt('topRight')}</span>` : ''}</div>
           <div class="markdown-body print-body">${content}</div>
+          <div class="pp-foot">${o.footer ? `<span class="pp-left">${esc(previewText(o.footer, fill, 1, 1))}</span>` : ''}${numberAt('bottomCenter') ? `<span class="pp-center">${numberAt('bottomCenter')}</span>` : ''}${numberAt('bottomRight') ? `<span class="pp-right">${numberAt('bottomRight')}</span>` : ''}</div>
         </div>
       </div>
     </div>
     <div class="print-sheet notes-sheet" aria-hidden="true"><div class="markdown-body print-body" style="zoom:${zoom}">${content}</div></div>`,
-    foot: `<span class="muted">${esc(p.count > 1 ? t('print.notes', { n: p.count }) : p.title ?? '')}</span><span class="grow"></span>
+    foot: `<span class="muted" data-print-summary>${esc(p.count > 1 ? t('print.notes', { n: p.count }) : p.title ?? '')}</span><span class="grow"></span>
+      ${A.button('print-reset', t('print.reset'), 'refresh')}
       ${A.button('close', t('common.cancel'), 'close')}
       <button class="button primary" data-action="print-run" title="${esc(t('print.print'))}">${icon('print')}<span>${esc(t('print.print'))}</span></button>`,
   });
   let style = document.querySelector('#page-style');
   if (!style) { style = document.createElement('style'); style.id = 'page-style'; document.head.append(style); }
-  style.textContent = `@page { size: ${paper.width}mm ${paper.height}mm; margin: ${margin}mm; }${p.css ? `\n${p.css}` : ''}`;
+  style.textContent = `${pageCss(o, fill)}${p.css ? `\n${p.css}` : ''}`;
   fitPrintPreview();
+}
+
+/** About how many pages the preview's content fills. */
+function previewPages() {
+  const sheet = A.root.querySelector('#print-preview .note-paper');
+  const body = sheet?.querySelector('.print-body');
+  if (!body) return 1;
+  const o = printSetup();
+  const [mt, , mb] = marginsOf(o);
+  const mm = 96 / 25.4;
+  const usable = (paperMm().height - mt - mb) * mm;
+  return Math.max(1, Math.ceil((body.getBoundingClientRect().height / (sheet.getBoundingClientRect().height / sheet.offsetHeight || 1)) / Math.max(usable, 40)));
 }
 
 function fitPrintPreview() {
@@ -491,6 +697,11 @@ function fitPrintPreview() {
   const scale = Math.min(1, (area.clientWidth - 32) / w);
   sheet.style.transform = `scale(${scale})`;
   sheet.style.marginBottom = `${-(1 - scale) * sheet.offsetHeight}px`;
+  const pages = previewPages();
+  const o = printSetup();
+  for (const num of sheet.querySelectorAll('[data-pp-num]')) num.textContent = o.pageFormat === 'nOfM' ? `1 / ${pages}` : '1';
+  const summary = A.root.querySelector('[data-print-summary]');
+  if (summary) summary.textContent = `${P().count > 1 ? t('print.notes', { n: P().count }) : P().title ?? ''} · ${t('print.pagesAbout', { n: pages })}`;
 }
 
 async function doPrint() {
@@ -498,7 +709,10 @@ async function doPrint() {
     const o = printSetup();
     const paper = paperMm();
     const printers = local.printers?.printers ?? [];
-    const job = { printer: printers.includes(o.printer) ? o.printer : '', copies: o.copies ?? 1, widthMm: paper.width, heightMm: paper.height };
+    const job = {
+      printer: printers.includes(o.printer) ? o.printer : '', copies: o.copies ?? 1, widthMm: paper.width, heightMm: paper.height,
+      pageRanges: o.pageRange, pagesPerSide: o.perSheet, grayscale: o.color === 'gray', duplex: o.duplex, collate: o.collate !== false,
+    };
     if (window.__mymdsharePrintHook) window.__mymdsharePrintHook(job);
     else if (printers.length) await native.printDirect(job);
     else await native.printWindow();
@@ -516,6 +730,7 @@ function settingsEditor() {
   const sel = (key, values, prefix) => A.segmented(key, values.map((v) => [v, t(`${prefix}.${v}`)]), s()[key]);
   return [
     A.row('livePreview', t('settings.noteMode'), sel('noteMode', NOTE_MODES, 'mode')),
+    A.row('codeInline', t('settings.markdownBar'), sel('markdownBar', ['full', 'icons', 'off'], 'mdbar')),
     A.toggle('readableLineLength', t('settings.readableLineLength'), 'readableWidth'),
     A.toggle('showInlineTitle', t('settings.showInlineTitle'), 'heading'),
     A.toggle('showLineNumbers', t('settings.showLineNumbers'), 'lineNumbers'),
@@ -526,6 +741,8 @@ function settingsEditor() {
     A.toggle('autoPair', t('settings.autoPair'), 'codeInline'),
     A.toggle('smartLists', t('settings.smartLists'), 'numbered'),
     A.toggle('indentWithTabs', t('settings.indentWithTabs'), 'keyboard'),
+    A.toggle('vimMode', t('settings.vimMode'), 'vimKeys'),
+    A.toggle('backlinksInDocument', t('settings.backlinksInDocument'), 'backlinksDoc'),
     A.row('keyboard', t('settings.tabSize'), A.segmented('tabSize', TAB_SIZES.map((v) => [v, String(v)]), s().tabSize)),
     A.toggle('strictLineBreaks', t('settings.strictLineBreaks'), 'readingView'),
     A.row('properties', t('settings.propertyDisplay'), sel('propertyDisplay', PROPERTY_DISPLAY, 'settings.propertyDisplay')),
@@ -563,7 +780,8 @@ function settingsPlugins() {
       <span class="plugin-icon">${icon(PLUGIN_ICONS[id] ?? 'puzzle')}</span>
       <span class="plugin-text"><b>${esc(t(`plugin.${id}`))}</b><span class="muted">${esc(t(`plugin.${id}.desc`))}</span></span>
       <span class="switch-wrap"><input type="checkbox" data-n-plugin="${id}" ${plugins[id] ? 'checked' : ''} aria-label="${esc(t(`plugin.${id}`))}" /><span class="switch" aria-hidden="true"></span></span>
-    </label>`).join('')}</div>`;
+    </label>`).join('')}</div>
+    <h3 class="settings-group">${icon('globe')}<span>${esc(t('plugin.webViewer'))}</span></h3>${A.toggle('webLinksInApp', t('settings.webLinksInApp'), 'globe')}`;
 }
 
 function settingsDaily() {
@@ -588,7 +806,25 @@ function settingsDaily() {
   ].join('');
 }
 
-export const settingsPages = () => ({ editor: settingsEditor, files: settingsFiles, plugins: settingsPlugins, daily: settingsDaily });
+/** CSS snippets: the user's own style rules, each switched on or off, applied to the main window. */
+function settingsSnippets() {
+  const list = s().cssSnippets ?? [];
+  const cards = list.map((x, k) => `<div class="snippet-card${x.on ? ' on' : ''}">
+    <div class="snippet-head">
+      <label class="switch-wrap" title="${esc(t('snippets.on'))}"><input type="checkbox" data-n-snippet-on="${k}" ${x.on ? 'checked' : ''} aria-label="${esc(t('snippets.on'))}" /><span class="switch" aria-hidden="true"></span></label>
+      <input type="text" class="snippet-name" data-n-snippet-name="${k}" value="${esc(x.name)}" aria-label="${esc(t('snippets.name'))}" spellcheck="false" />
+      <button type="button" class="icon-button" data-action="snippet-delete" data-value="${k}" title="${esc(t('snippets.delete'))}" aria-label="${esc(t('snippets.delete'))}">${icon('trash')}</button>
+    </div>
+    <textarea class="snippet-css" data-n-snippet-css="${k}" spellcheck="false" rows="6" placeholder="${esc('.markdown-body h1 { color: tomato; }')}">${esc(x.css)}</textarea>
+  </div>`).join('');
+  return `<p class="settings-note muted">${icon('info')}<span>${esc(t('snippets.about'))}</span></p>
+    <div class="snippet-list">${cards || `<p class="panel-hint">${icon('codeBlock')}<span>${esc(t('snippets.none'))}</span></p>`}</div>
+    <div class="row"><button type="button" class="button" data-action="snippet-add">${icon('plus')}<span>${esc(t('snippets.add'))}</span></button></div>`;
+}
+
+const setSnippets = (fn) => A.update({ cssSnippets: fn((s().cssSnippets ?? []).map((x) => ({ ...x }))) });
+
+export const settingsPages = () => ({ editor: settingsEditor, files: settingsFiles, plugins: settingsPlugins, snippets: settingsSnippets, daily: settingsDaily });
 
 // ───────────────────────── drawing
 
@@ -611,7 +847,7 @@ function draw(parts, focus = null) {
 }
 
 export const renderers = () => ({
-  switcher: renderSwitcher, palette: renderPalette, recovery: renderRecovery, templates: renderTemplates, graphsettings: renderGraph,
+  switcher: renderSwitcher, palette: renderPalette, recovery: renderRecovery, templates: renderTemplates, iconpicker: renderIconPicker, graphsettings: renderGraph,
   export: renderExport, hotkeys: renderHotkeys, vaults: renderVaults, print: renderPrint,
 });
 
@@ -626,6 +862,12 @@ export function onClick(api, target, event) {
     case 'switch-pick': pickSwitcher(Number(value), event); return true;
     case 'palette-pick': pickPalette(Number(value)); return true;
     case 'template-pick': A.close({ template: value }); return true;
+    case 'ip-cat': local.iconCat = value; local.query = ''; renderIconPicker(); A.root.querySelector('[data-ip-grid]')?.scrollTo(0, 0); return true;
+    case 'ip-color': local.iconColor = value; renderIconPicker(); return true;
+    case 'ip-pick': pickIcon(value); return true;
+    case 'ip-reset': A.close({ reset: true }); return true;
+    case 'snippet-add': setSnippets((list) => [...list, { name: t('snippets.newName', { n: list.length + 1 }), css: '', on: true }]); return true;
+    case 'snippet-delete': setSnippets((list) => list.filter((_, k) => k !== Number(value))); return true;
     case 'template-folder': A.action('open-settings', { tab: 'daily' }); A.close(); return true;
     case 'recovery-note':
       local.path = value; local.time = null; local.snapshots = null; A.state.pager.recoverySnaps = 0;
@@ -658,6 +900,7 @@ export function onClick(api, target, event) {
     case 'vault-sample': A.close({ sample: true }); return true;
     case 'vault-create': if ((local.name ?? '').trim()) A.close({ create: { name: local.name.trim(), where: local.where ?? (P().web ? 'browser' : 'desktop') } }); return true;
     case 'print-run': doPrint(); return true;
+    case 'print-reset': changePrint({ ...PRINT_DEFAULTS, printer: printSetup().printer }); return true;
     default: break;
   }
   if (target.dataset.nExport !== undefined && target.dataset.value !== undefined && target.hasAttribute('data-n-export')) {
@@ -671,6 +914,9 @@ export function onClick(api, target, event) {
 }
 
 export function onChange(api, target) {
+  if (target.dataset.nSnippetOn !== undefined && target.hasAttribute('data-n-snippet-on')) { const k = Number(target.dataset.nSnippetOn); setSnippets((list) => list.map((x, i) => (i === k ? { ...x, on: target.checked } : x))); return true; }
+  if (target.hasAttribute('data-n-snippet-name')) { const k = Number(target.dataset.nSnippetName); setSnippets((list) => list.map((x, i) => (i === k ? { ...x, name: target.value.trim() || x.name } : x))); return true; }
+  if (target.hasAttribute('data-n-snippet-css')) { const k = Number(target.dataset.nSnippetCss); setSnippets((list) => list.map((x, i) => (i === k ? { ...x, css: target.value } : x))); return true; }
   if (target.dataset.nPlugin) { A.update({ plugins: { ...CORE_PLUGINS, ...(s().plugins ?? {}), [target.dataset.nPlugin]: target.checked } }); return true; }
   if (target.hasAttribute('data-n-excluded')) { A.update({ excludedFiles: target.value.split(',').map((x) => x.trim()).filter(Boolean) }); return true; }
   if (target.dataset.nGraph) { changeGraph({ [target.dataset.nGraph]: target.checked }); return true; }

@@ -1,5 +1,7 @@
 # Index
 
+![[zettel-cover.svg|480]]
+
 - [[202601011000 Atomic notes]]
 - [[202601011010 Links create context]]
 - [[202601011020 Write in your own words]]

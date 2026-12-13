@@ -2,19 +2,57 @@
 // properties, local graph. Each panel is a list drawn from the vault index; a click opens what it
 // points to, the right button gives its menu, files can be dragged (to folders, into notes, to canvases).
 import { escapeHtml } from '../domain/markdown.js';
-import { basename, dirname, extname, isCanvas, isImage, isNote, isAudio, isVideo, isPdf, stem, join } from '../domain/paths.js';
+import { basename, dirname, extname, isBase, isCanvas, isImage, isNote, isAudio, isVideo, isPdf, stem, join } from '../domain/paths.js';
 import { searchFiles, SORTS, parseQuery, queryTerms } from '../domain/search.js';
 import { PROPERTY_TYPES, guessType, setFrontmatter, splitFrontmatter } from '../domain/frontmatter.js';
 import { propertyIcon } from './noteview.js';
 import { GraphView } from './graphview.js';
-import { icon } from '../icons.js';
+import { hasIcon, icon } from '../icons.js';
+import { cleanItemIcon, tintedIcon } from '../domain/iconsets.js';
 import { t } from '../i18n.js';
 
-export const LEFT_PANES = [['files', 'files', 'fileExplorer'], ['search', 'searchPane', 'search'], ['bookmarks', 'bookmark', 'bookmarks'], ['tags', 'tagPane', 'tags']];
+export const LEFT_PANES = [['files', 'files', 'fileExplorer'], ['search', 'searchPane', 'search'], ['bookmarks', 'bookmark', 'bookmarks'], ['tags', 'tagPane', 'tags'], ['allprops', 'columns', 'allProperties']];
 export const BOTTOM_PANES = [['tasks', 'tasks', null], ['unresolved', 'unresolved', null], ['log', 'history', null]];
-export const RIGHT_PANES = [['backlinks', 'backlinks', 'backlinks'], ['outgoing', 'outgoing', 'outgoing'], ['outline', 'outline', 'outline'], ['properties', 'properties', 'properties'], ['localgraph', 'graphLocal', 'graph']];
+export const RIGHT_PANES = [['backlinks', 'backlinks', 'backlinks'], ['outgoing', 'outgoing', 'outgoing'], ['outline', 'outline', 'outline'], ['properties', 'properties', 'properties'], ['footnotes', 'footnote', 'footnotes'], ['localgraph', 'graphLocal', 'graph'], ['inspector', 'formatShape', null]];
 
-const fileIcon = (path) => (isNote(path) ? 'note' : isCanvas(path) ? 'canvas' : isImage(path) ? 'imageNote' : isAudio(path) ? 'audioFile' : isVideo(path) ? 'videoFile' : isPdf(path) ? 'pdfExport' : 'attach');
+/** The icon of each inspector element kind. */
+const INSPECT_ICONS = {
+  embed: 'embed', wikilink: 'wikilink', image: 'imageNote', link: 'hyperlink', footnoteRef: 'footnote', mathInline: 'mathBlock', tag: 'tag',
+  frontmatter: 'properties', code: 'codeBlock', mathBlock: 'mathBlock', table: 'tableInsert', callout: 'calloutInsert', quote: 'quoteBlock', heading: 'heading',
+  task: 'checklist', listItem: 'bulleted', footnote: 'footnote', hr: 'hr', paragraph: 'docText',
+  'canvas.text': 'cardText', 'canvas.file': 'cardNote', 'canvas.link': 'cardLink', 'canvas.group': 'group', 'canvas.edge': 'edgeTool',
+};
+const INSPECT_ACT_ICONS = { rowAbove: 'arrowUp', rowBelow: 'arrowDown', colLeft: 'chevronLeft', colRight: 'chevronRight', deleteRow: 'trash', deleteCol: 'trash', bringFront: 'bringFront', delete: 'trash' };
+
+/** The text of a select option in the inspector. */
+function optionLabel(key, value) {
+  if (key === 'level') return `H${value}`;
+  if (key === 'type' || (key === 'style' && /^[-*_]{3}$/.test(value))) return value;
+  if (key === 'color') return t(`inspect.color.${value || 'none'}`);
+  const k = `inspect.${key}.${value}`;
+  const text = t(k);
+  return text === k ? value : text;
+}
+
+export const fileIcon = (path) => (isNote(path) ? 'note' : isCanvas(path) ? 'canvas' : isBase(path) ? 'database' : isImage(path) ? 'imageNote' : isAudio(path) ? 'audioFile' : isVideo(path) ? 'videoFile' : isPdf(path) ? 'pdfExport' : 'attach');
+/** Footnotes of a note: [{ id, text, line (of the definition, -1 when missing), refs: [lines] }] in order of first use. */
+export function footnotesOf(text) {
+  const lines = String(text).split('\n');
+  const defs = new Map();
+  const refs = new Map();
+  let fence = false;
+  lines.forEach((line, i) => {
+    if (/^\s*(```|~~~)/.test(line)) { fence = !fence; return; }
+    if (fence) return;
+    const def = /^\[\^([^\]\s]+)\]:\s?(.*)$/.exec(line);
+    if (def) { defs.set(def[1], { line: i, text: def[2].trim() }); return; }
+    for (const m of line.matchAll(/\[\^([^\]\s]+)\](?!:)/g)) { if (!refs.has(m[1])) refs.set(m[1], []); refs.get(m[1]).push(i); }
+    for (const m of line.matchAll(/\^\[([^\]]+)\]/g)) { const id = `^[${m[1].slice(0, 20)}]`; refs.set(id, [i]); defs.set(id, { line: i, text: m[1] }); }
+  });
+  const ids = [...new Set([...refs.keys(), ...defs.keys()])];
+  return ids.map((id) => ({ id: id.startsWith('^[') ? id : `[^${id}]`, text: defs.get(id)?.text ?? '', line: defs.get(id)?.line ?? -1, refs: refs.get(id) ?? [] }));
+}
+
 const fileLabel = (path) => (isNote(path) ? stem(path) : basename(path));
 const button = (attrs, glyph, key, extra = '') => `<button class="icon-button ${extra}" ${attrs} title="${escapeHtml(t(key))}" aria-label="${escapeHtml(t(key))}">${icon(glyph)}</button>`;
 
@@ -41,6 +79,7 @@ export class Panes {
     this.outlineFilter = '';
     this.collapsed = { backlinks: new Set(), unlinked: true };
     this.tagSort = 'name';
+    this.propSort = 'name';
     this.localGraph = null;
     this.selected = new Set();
     this.renaming = null;
@@ -54,16 +93,33 @@ export class Panes {
   expanded() { const app = this.session?.config.app; if (app && !Array.isArray(app.expanded)) app.expanded = []; return new Set(app?.expanded ?? []); }
   setExpanded(set) { if (!this.session) return; this.session.config.app.expanded = [...set]; this.app.saveVaultState(); }
 
+  /** The icon of a file, folder or bookmark: its own (icon picker) or `glyph`. */
+  itemIcon(path, glyph) {
+    const own = path != null ? cleanItemIcon(this.session?.config.app.itemIcons?.[path], hasIcon) : null;
+    if (!own) return icon(glyph);
+    if (own.kind === 'emoji') return `<span class="nav-emoji" aria-hidden="true">${escapeHtml(own.value)}</span>`;
+    return tintedIcon(own.value, own.color);
+  }
+
   // ───────────────────────── panel frames
 
   /** The tab buttons of a side panel and its body. */
-  frameHtml(side, current, bodyHtml) {
+  /**
+   * A pane: its tab row, title with tools, and body. `slot` '2' is the lower pane of a split side panel: its
+   * tabs choose the lower pane and its last button closes it; the upper pane's button opens one.
+   */
+  frameHtml(side, current, bodyHtml, slot = '') {
     const list = (side === 'left' ? LEFT_PANES : side === 'bottom' ? BOTTOM_PANES : RIGHT_PANES).filter(([, , plugin]) => !plugin || this.settings().plugins[plugin] !== false);
-    const tabs = list.map(([id, glyph]) => `<button class="pane-tab${id === current ? ' active' : ''}" data-pane-tab="${side}:${id}" role="tab" aria-selected="${id === current}" title="${escapeHtml(t(`pane.${id}`))}">${icon(glyph)}</button>`).join('');
+    const named = side === 'bottom';
+    const tabs = list.map(([id, glyph]) => `<button class="pane-tab${id === current ? ' active' : ''}" data-pane-tab="${side}${slot}:${id}" role="tab" aria-selected="${id === current}" title="${escapeHtml(t(`pane.${id}`))}">${icon(glyph)}${named ? `<span>${escapeHtml(t(`pane.${id}`))}</span>` : ''}</button>`).join('');
     const fold = { left: 'leftPanel', right: 'rightPanel', bottom: 'bottomPanel' }[side];
     const foldTip = t({ left: 'panel.collapseLeft', right: 'panel.collapseRight', bottom: 'panel.collapseBottom' }[side]);
+    const split = side === 'bottom' || list.length < 2 ? '' : slot
+      ? `<button class="icon-button panel-fold" data-pane-unsplit="${side}" title="${escapeHtml(t('pane.closeSplit'))}" aria-label="${escapeHtml(t('pane.closeSplit'))}">${icon('close')}</button>`
+      : this.settings()[`${side}Split`] && this.settings()[`${side}Split`] !== current ? '' : `<button class="icon-button panel-split" data-pane-split="${side}" title="${escapeHtml(t('pane.splitBelow'))}" aria-label="${escapeHtml(t('pane.splitBelow'))}">${icon('splitDown')}</button>`;
+    const end = slot ? split : `${split}<button class="icon-button panel-fold" data-command="${fold}" title="${escapeHtml(foldTip)}" aria-label="${escapeHtml(foldTip)}">${icon({ left: 'panelLeft', right: 'panelRight', bottom: 'panelBottom' }[side])}</button>`;
     return `<div class="panel-header pane-header"><div class="pane-tabs" role="tablist">${tabs}</div><span class="grow"></span>
-      <button class="icon-button panel-fold" data-command="${fold}" title="${escapeHtml(foldTip)}" aria-label="${escapeHtml(foldTip)}">${icon({ left: 'panelLeft', right: 'panelRight', bottom: 'panelBottom' }[side])}</button></div>
+      ${end}</div>
       <div class="pane-title">${icon(list.find(([id]) => id === current)?.[1] ?? 'files')}<span>${escapeHtml(t(`pane.${current}`))}</span><span class="grow"></span><span class="pane-tools">${this.toolsHtml(current)}</span></div>
       <div class="pane-body" data-pane-body="${current}">${bodyHtml}</div>`;
   }
@@ -71,11 +127,13 @@ export class Panes {
   toolsHtml(id) {
     switch (id) {
       case 'files': return button('data-command="newNote"', 'noteNew', 'action.newNote') + button('data-command="newFolder"', 'folderNew', 'action.newFolder') + button('data-command="newCanvas"', 'canvasNew', 'action.newCanvas')
-        + button('data-pane-act="sortFiles"', 'sortAZ', 'files.sort') + button('data-pane-act="collapseFiles"', 'collapseAll', 'files.collapseAll') + button('data-command="revealActive"', 'reveal', 'action.revealActive');
+        + button('data-pane-act="sortFiles"', 'sortAZ', 'files.sort') + button('data-pane-act="collapseFiles"', 'collapseAll', 'files.collapseAll') + button(`data-command="revealActive"${this.app?.activePath?.() ? '' : ' disabled'}`, 'reveal', 'action.revealActive');
       case 'search': return button('data-pane-act="searchCollapse"', 'collapseAll', 'search.collapseAll') + button('data-pane-act="searchCopy"', 'copy', 'search.copyResults');
-      case 'bookmarks': return button('data-command="bookmarkActive"', 'bookmarkAdd', 'action.bookmarkActive');
+      case 'bookmarks': return button('data-pane-act="bookmarkGroup"', 'folderNew', 'bookmarks.newGroup') + button('data-command="bookmarkActive"', 'bookmarkAdd', 'action.bookmarkActive');
       case 'tags': return button('data-pane-act="tagSort"', 'sortAZ', 'tags.sort');
       case 'outline': return button('data-pane-act="outlineCollapse"', 'collapseAll', 'outline.collapseAll');
+      case 'footnotes': return button('data-command="footnote"', 'footnote', 'action.footnote');
+      case 'allprops': return button(`data-pane-act="propSort" aria-pressed="${this.propSort === 'count'}"`, 'sortAZ', 'allprops.sort', this.propSort === 'count' ? 'active' : '');
       case 'localgraph': return button('data-pane-act="graphSettings"', 'gear', 'graph.settings');
       case 'tasks': return button(`data-pane-act="tasksDone" aria-pressed="${this.settings().showDoneTasks}"`, 'checklist', 'tasks.showDone', this.settings().showDoneTasks ? 'active' : '') + button('data-pane-act="tasksCollapse"', 'collapseAll', 'tasks.collapseAll');
       case 'log': return button('data-pane-act="logCopy"', 'copy', 'log.copy') + button('data-pane-act="logClear"', 'trash', 'log.clear');
@@ -83,19 +141,20 @@ export class Panes {
     }
   }
 
-  render(side, panel, current) {
-    if (!this.session) { panel.innerHTML = this.frameHtml(side, current, `<p class="panel-hint">${icon('info')}<span>${escapeHtml(t('pane.noVault'))}</span></p>`); return; }
+  render(side, panel, current, slot = '') {
+    if (!this.session) { panel.innerHTML = this.frameHtml(side, current, `<p class="panel-hint">${icon('info')}<span>${escapeHtml(t('pane.noVault'))}</span></p>`, slot); return; }
     const keepScroll = panel.querySelector('.pane-body')?.scrollTop ?? 0;
     const focusSearch = document.activeElement?.matches?.('[data-search-input]');
     const caret = focusSearch ? document.activeElement.selectionStart : 0;
-    if (current === 'localgraph') { this.renderLocalGraph(side, panel); return; }
+    if (current === 'localgraph') { this.renderLocalGraph(side, panel, slot); return; }
     const body = {
       files: () => this.filesHtml(), search: () => this.searchHtml(), bookmarks: () => this.bookmarksHtml(), tags: () => this.tagsHtml(),
       backlinks: () => this.backlinksHtml(), outgoing: () => this.outgoingHtml(), outline: () => this.outlineHtml(), properties: () => this.propertiesHtml(),
-      tasks: () => this.tasksHtml(), unresolved: () => this.unresolvedHtml(), log: () => this.logHtml(),
+      tasks: () => this.tasksHtml(), unresolved: () => this.unresolvedHtml(), log: () => this.logHtml(), inspector: () => this.inspectorHtml(),
+      footnotes: () => this.footnotesHtml(), allprops: () => this.allPropertiesHtml(),
     }[current]?.() ?? '';
-    if (this.localGraph && side === this.localGraphSide) { this.localGraph.destroy(); this.localGraph = null; }
-    panel.innerHTML = this.frameHtml(side, current, body);
+    if (this.localGraph && `${side}${slot}` === this.localGraphSide) { this.localGraph.destroy(); this.localGraph = null; }
+    panel.innerHTML = this.frameHtml(side, current, body, slot);
     const scroller = panel.querySelector('.pane-body');
     if (scroller) scroller.scrollTop = keepScroll;
     if (focusSearch) { const input = panel.querySelector('[data-search-input]'); input?.focus(); input?.setSelectionRange(caret, caret); }
@@ -160,7 +219,7 @@ export class Panes {
     const children = new Map();
     for (const [path, entry] of session.index.files) {
       if (path.startsWith('.') || path.split('/').some((p) => p.startsWith('.'))) continue;
-      if (!entry.dir && !s.showAllFiles && !isNote(path) && !isCanvas(path)) continue;
+      if (!entry.dir && !s.showAllFiles && !isNote(path) && !isCanvas(path) && !isBase(path)) continue;
       if (s.excludedFiles?.some((x) => path === x || path.startsWith(`${x}/`))) continue;
       const parent = dirname(path);
       if (!children.has(parent)) children.set(parent, []);
@@ -184,7 +243,7 @@ export class Panes {
         const renaming = this.renaming === entry.path;
         const label = renaming ? `<input class="nav-rename" data-rename-input value="${escapeHtml(entry.dir || !isNote(entry.path) ? basename(entry.path) : stem(entry.path))}" aria-label="${escapeHtml(t('files.rename'))}">` : `<span class="nav-name">${escapeHtml(name)}</span>${ext}`;
         const chevron = entry.dir ? icon(open ? 'caretDown' : 'caretRight', 'icon tiny nav-caret') : '<span class="nav-caret-space"></span>';
-        rows.push(`<div class="nav-row${entry.dir ? ' folder' : ''}${entry.path === active ? ' is-active' : ''}${this.selected.has(entry.path) ? ' is-selected' : ''}" style="--depth:${depth}" data-nav="${escapeHtml(entry.path)}" ${entry.dir ? 'data-folder' : ''} draggable="${renaming ? 'false' : 'true'}" tabindex="-1" title="${escapeHtml(entry.path)}">${chevron}${icon(entry.dir ? (open ? 'folderOpen' : 'folder') : fileIcon(entry.path))}${label}</div>`);
+        rows.push(`<div class="nav-row${entry.dir ? ' folder' : ''}${entry.path === active ? ' is-active' : ''}${this.selected.has(entry.path) ? ' is-selected' : ''}" style="--depth:${depth}" data-nav="${escapeHtml(entry.path)}" ${entry.dir ? 'data-folder' : ''} draggable="${renaming ? 'false' : 'true'}" tabindex="-1" title="${escapeHtml(entry.path)}">${chevron}${this.itemIcon(entry.path, entry.dir ? (open ? 'folderOpen' : 'folder') : fileIcon(entry.path))}${label}</div>`);
         if (entry.dir && open) walk(entry.path, depth + 1);
       }
     };
@@ -237,13 +296,21 @@ export class Panes {
   bookmarksHtml() {
     const items = this.session.config.bookmarks;
     if (!items.length) return `<p class="panel-hint">${icon('info')}<span>${escapeHtml(t('bookmarks.empty'))}</span></p>`;
-    return `<div class="bookmark-list">${items.map((b, i) => {
+    const rows = (list, prefix, depth) => list.map((b, i) => {
+      const key = prefix ? `${prefix}.${i}` : String(i);
+      const indent = `style="padding-left:${6 + depth * 16}px"`;
+      const remove = `<button class="icon-button" data-bookmark-remove="${key}" title="${escapeHtml(t('bookmarks.remove'))}">${icon('close', 'icon tiny')}</button>`;
+      if (b.type === 'group') {
+        const children = b.items ?? [];
+        return `<div class="bookmark-row bookmark-group${b.collapsed ? ' is-collapsed' : ''}" data-bookmark-group="${key}" ${indent} title="${escapeHtml(b.title ?? '')}">${icon(b.collapsed ? 'caretRight' : 'caretDown', 'icon tiny')}${icon('bookmark')}<span class="nav-name">${escapeHtml(b.title || t('bookmarks.group'))}</span><span class="nav-count">${children.length}</span>
+          <button class="icon-button" data-bookmark-openall="${key}" title="${escapeHtml(t('bookmarks.openAll'))}">${icon('newTab', 'icon tiny')}</button>${remove}</div>${b.collapsed ? '' : rows(children, key, depth + 1)}`;
+      }
       const glyph = b.type === 'search' ? 'searchPane' : b.type === 'folder' ? 'folder' : b.type === 'graph' ? 'graph' : b.sub ? 'heading' : fileIcon(b.path ?? '');
       const label = b.title || (b.type === 'search' ? b.query : b.type === 'graph' ? t('graph.title') : `${fileLabel(b.path ?? '')}${b.sub ? ` › ${b.sub}` : ''}`);
       const missing = b.path && !this.session.exists(b.path);
-      return `<div class="bookmark-row${missing ? ' is-missing' : ''}" data-bookmark="${i}" draggable="true" title="${escapeHtml(b.path ?? b.query ?? '')}">${icon(glyph)}<span class="nav-name">${escapeHtml(label)}</span>
-        <button class="icon-button" data-bookmark-remove="${i}" title="${escapeHtml(t('bookmarks.remove'))}">${icon('close', 'icon tiny')}</button></div>`;
-    }).join('')}</div>`;
+      return `<div class="bookmark-row${missing ? ' is-missing' : ''}" data-bookmark="${key}" draggable="true" ${indent} title="${escapeHtml(b.path ?? b.query ?? '')}">${b.path && !b.sub ? this.itemIcon(b.path, glyph) : icon(glyph)}<span class="nav-name">${escapeHtml(label)}</span>${remove}</div>`;
+    }).join('');
+    return `<div class="bookmark-list">${rows(items, '', 0)}</div>`;
   }
 
   // ───────────────────────── tags
@@ -312,6 +379,31 @@ export class Panes {
 
   // ───────────────────────── outline
 
+  /** The active note's footnotes: each definition with how often it is referred to; a row goes to it. */
+  footnotesHtml() {
+    const path = this.app.activePath();
+    const text = path && isNote(path) ? (this.app.activeView()?.text ?? this.session.text(path)) : null;
+    if (text == null) return `<p class="panel-hint">${icon('info')}<span>${escapeHtml(t('pane.noNote'))}</span></p>`;
+    const notes = footnotesOf(text);
+    if (!notes.length) return `<p class="panel-hint">${icon('info')}<span>${escapeHtml(t('footnotes.none'))}</span></p>`;
+    return `<div class="footnote-list">${notes.map((n) => `<div class="footnote-row${n.line < 0 ? ' is-missing' : ''}" data-open="${escapeHtml(path)}" data-line="${n.line >= 0 ? n.line : n.refs[0] ?? 0}" title="${escapeHtml(t('footnotes.goTip'))}">
+      <span class="footnote-id">${escapeHtml(n.id)}</span><span class="footnote-text">${escapeHtml(n.text || t('footnotes.missing'))}</span><span class="count" title="${escapeHtml(t('footnotes.refs'))}">${n.refs.length}</span></div>`).join('')}</div>`;
+  }
+
+  /** Every property name of the vault with how many notes use it; open to see its values; a row searches. */
+  allPropertiesHtml() {
+    const props = [...this.session.index.properties().values()];
+    if (!props.length) return `<p class="panel-hint">${icon('info')}<span>${escapeHtml(t('allprops.none'))}</span></p>`;
+    const expanded = this.expanded();
+    props.sort((a, b) => (this.propSort === 'count' ? b.count - a.count : 0) || a.key.localeCompare(b.key));
+    const rows = props.map((p) => {
+      const open = expanded.has(`[${p.key}]`);
+      const values = open ? [...p.values].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 50).map(([v, n]) => `<div class="nav-row" style="--depth:1" data-search-query="${escapeHtml(`[${p.key}:${JSON.stringify(v)}]`)}" title="${escapeHtml(t('allprops.searchValue'))}">${icon('dot')}<span class="nav-name">${escapeHtml(v)}</span><span class="count">${n}</span></div>`).join('') : '';
+      return `<div class="nav-row" data-search-query="${escapeHtml(`[${p.key}]`)}" title="${escapeHtml(t('allprops.searchTip'))}">${p.values.size ? `<span data-prop-toggle="${escapeHtml(p.key)}">${icon(open ? 'caretDown' : 'caretRight', 'icon tiny nav-caret')}</span>` : '<span class="nav-caret-space"></span>'}${icon('properties')}<span class="nav-name">${escapeHtml(p.key)}</span><span class="count">${p.count}</span></div>${values}`;
+    }).join('');
+    return `<div class="search-summary">${escapeHtml(t('allprops.summary', { count: props.length }))}</div><div class="nav-tree">${rows}</div>`;
+  }
+
   outlineHtml() {
     const path = this.app.activePath();
     const meta = path && isNote(path) ? this.session.index.meta.get(path) : null;
@@ -323,6 +415,49 @@ export class Panes {
     const min = Math.min(...meta.headings.map((h) => h.level));
     return `<label class="search-box">${icon('search')}<input type="search" data-outline-filter value="${escapeHtml(this.outlineFilter)}" placeholder="${escapeHtml(t('outline.filter'))}" aria-label="${escapeHtml(t('outline.filter'))}"></label>
       <div class="nav-tree outline-tree">${meta.headings.map((h, i) => (filter && !h.text.toLowerCase().includes(filter) ? '' : `<div class="nav-row outline-row${i === at ? ' is-active' : ''}${this.outlineCollapsed ? (h.level > min ? ' hidden' : '') : ''}" style="--depth:${h.level - min}" data-heading-line="${h.line}" draggable="true" data-heading-text="${escapeHtml(h.text)}" title="${escapeHtml(h.text)}"><span class="outline-level">H${h.level}</span><span class="nav-name">${escapeHtml(h.text)}</span></div>`)).join('')}</div>`;
+  }
+
+  // ───────────────────────── inspector: the element at the caret (or the selected card) and its fields
+
+  inspectorHtml() {
+    const hint = (key) => `<p class="panel-hint">${icon('info')}<span>${escapeHtml(t(key))}</span></p>`;
+    const view = this.app.activeView();
+    if (!view?.inspect) return hint('inspect.nothing');
+    const result = view.inspect();
+    if (result.hint) return hint(result.hint);
+    if (!result.elements.length) return hint(result.empty ?? 'inspect.nothing');
+    const where = result.at ? `<span class="count">${escapeHtml(t('inspect.at', { line: result.at.line + 1, ch: result.at.ch + 1 }))}</span>` : '';
+    return `<div class="inspector">${result.elements.map((el, i) => this.inspectSection(el, i, i === 0 ? where : '')).join('')}</div>`;
+  }
+
+  inspectSection(el, i, where) {
+    const name = (key) => `${i}:${key}`;
+    const control = (f) => {
+      const label = escapeHtml(t(`inspect.field.${f.key}`));
+      const attrs = `data-inspect="${name(f.key)}" aria-label="${label}"`;
+      if (f.type === 'textarea') return `<textarea ${attrs} rows="${Math.min(10, Math.max(3, String(f.value).split('\n').length + 1))}" spellcheck="false">${escapeHtml(f.value)}</textarea>`;
+      if (f.type === 'check') return `<label class="switch-wrap"><input type="checkbox" ${attrs} ${f.value ? 'checked' : ''}><span class="switch" aria-hidden="true"></span></label>`;
+      if (f.type === 'number') return `<input type="number" ${attrs} value="${escapeHtml(f.value)}" min="${f.min ?? 0}" max="${f.max ?? 999}">`;
+      if (f.type === 'select') return `<select ${attrs}>${f.options.map((o) => `<option value="${escapeHtml(o)}" ${String(o) === String(f.value) ? 'selected' : ''}>${escapeHtml(optionLabel(f.key, o))}</option>`).join('')}</select>`;
+      const list = f.list ? ` list="insp-${name(f.key).replace(':', '-')}"` : '';
+      return `<input type="text" ${attrs}${list} value="${escapeHtml(f.value)}" spellcheck="false">${f.list ? `<datalist id="insp-${name(f.key).replace(':', '-')}">${f.list.map((o) => `<option value="${escapeHtml(o)}"></option>`).join('')}</datalist>` : ''}`;
+    };
+    const rows = el.fields.map((f) => `<div class="insp-row${f.type === 'textarea' ? ' tall' : ''}${f.type === 'check' ? ' check' : ''}${f.type === 'number' ? ' num' : ''}"><span class="insp-label">${escapeHtml(t(`inspect.field.${f.key}`))}</span><span class="insp-control">${control(f)}</span></div>`).join('');
+    const info = el.info ? `<div class="insp-info">${escapeHtml(t('inspect.tableInfo', el.info))}</div>` : '';
+    const actions = (el.actions ?? []).map((a) => `<button class="small-button" data-inspect-act="${name(a)}" title="${escapeHtml(t(`inspect.act.${a}`))}">${icon(INSPECT_ACT_ICONS[a] ?? 'edit')}<span>${escapeHtml(t(`inspect.act.${a}`))}</span></button>`).join('');
+    const extra = el.kind === 'frontmatter' ? `<p class="panel-hint small">${escapeHtml(t('inspect.frontmatterHint'))}</p><div class="insp-actions"><button class="small-button" data-pane-tab="right:properties">${icon('properties')}<span>${escapeHtml(t('pane.properties'))}</span></button></div>` : '';
+    return `<div class="pane-section insp-section" data-inspect-section="${i}"><div class="pane-section-head">${icon(INSPECT_ICONS[el.kind] ?? 'edit')}<span>${escapeHtml(t(`inspect.kind.${el.kind}`))}</span><span class="grow"></span>${where}</div>
+      ${info}<div class="insp-fields">${rows}</div>${actions ? `<div class="insp-actions">${actions}</div>` : ''}${extra}</div>`;
+  }
+
+  /** The values of section `index`'s fields as they are in the panel. */
+  inspectValues(panel, index) {
+    const values = {};
+    for (const input of panel.querySelectorAll(`[data-inspect^="${index}:"]`)) {
+      const key = input.dataset.inspect.split(':')[1];
+      values[key] = input.type === 'checkbox' ? input.checked : input.value;
+    }
+    return values;
   }
 
   // ───────────────────────── properties
@@ -368,13 +503,13 @@ export class Panes {
 
   // ───────────────────────── local graph
 
-  renderLocalGraph(side, panel) {
+  renderLocalGraph(side, panel, slot = '') {
     const path = this.app.activePath();
     if (!this.localGraph || !panel.contains(this.localGraph.el)) {
       this.localGraph?.destroy();
-      panel.innerHTML = this.frameHtml(side, 'localgraph', '');
+      panel.innerHTML = this.frameHtml(side, 'localgraph', '', slot);
       this.localGraph = new GraphView(this.app, { local: true, path });
-      this.localGraphSide = side;
+      this.localGraphSide = `${side}${slot}`;
       panel.querySelector('.pane-body').append(this.localGraph.el);
       this.localGraph.rebuild();
     } else {

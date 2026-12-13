@@ -11,19 +11,21 @@ Windows · macOS · Linux · 웹에서 쓰는 마크다운 노트 프로그램�
 
 ## 주요 기능
 
-- **보관함** — 폴더 하나가 보관함. 데스크톱은 실제 폴더(기본 `문서\MyMDShare`), 웹은 브라우저 안(IndexedDB)이나 고른 폴더. 바깥에서 고친 파일을 알아채 다시 그림. 예제 보관함 6종(한국어 · 영어)
-- **편집기** — 실시간 미리 보기 · 원본 모드 · 읽기 보기, 서식 도구 모음, `/` 명령, `[[` 자동 완성, 목록 이어 쓰기, 괄호 짝, 제목·목록 접기, 찾기·바꾸기, 맞춤법 검사, 자동 저장
+- **보관함** — 폴더 하나가 보관함. 데스크톱은 실제 폴더(기본 `문서\MyMDShare`), 웹은 브라우저 안(IndexedDB)이나 고른 폴더. 바깥에서 고친 파일을 알아채 다시 그림. 예제 보관함 20종(한국어 · 영어, 모두 그림 포함)
+- **편집기** — 실시간 미리 보기 · 원본 모드 · 읽기 보기, 탭마다 Markdown 막대, 그림을 끌어 놓기 · 넣기, **마우스로 그림 크기 · 위치와 표의 열 · 표 너비 바꾸기**, 파일은 링크로(누르면 그 프로그램으로 · 웹은 내려받기), `/` 명령, `[[` 자동 완성, 목록 이어 쓰기, 괄호 짝, 제목·목록 접기, 찾기·바꾸기, 맞춤법 검사, 자동 저장, **여러 커서**(`Alt`+클릭 · `Ctrl+D` · 세로 선택), **Vim 키 바인딩**(설정)
 - **마크다운** — 콜아웃, 수식(LaTeX → MathML), mermaid 다이어그램, 코드 색, 각주, 표, 주석, 끼워 넣기(노트 · 그림 · 소리 · 동영상 · PDF · 캔버스), ` ```query ` 검색 결과 블록, 블록 참조
 - **링크** — 위키 링크와 마크다운 링크, 별칭, 이름을 바꾸면 링크도 고침, 백링크 · 연결되지 않은 언급 · 나가는 링크, 링크 미리 보기
 - **그래프** — 전체 그래프와 로컬 그래프, 거르기 · 색 그룹 · 힘 설정
-- **캔버스** — 글 · 노트 · 그림 · 웹 페이지 카드와 그룹, 연결선(이름 · 화살표 · 색), JSON 캔버스(`.canvas`) 형식
-- **정리** — 빠른 전환, 명령 팔레트, 검색 연산자(`tag:` `path:` `file:` `line:` `section:` `task-todo:` `[속성:값]` `/정규식/`), 태그(중첩), 북마크, 속성(종류별 편집, 보관함 전체 이름 바꾸기), 개요, 단어 수
-- **세 패널** — 왼쪽(파일 · 검색 · 북마크 · 태그), 오른쪽(백링크 · 나가는 링크 · 개요 · 속성 · 로컬 그래프), **아래쪽(할 일 · 없는 링크 · 기록)**. 세 패널은 제목 높이 · 안쪽 여백 · 아이콘 열 · 단추 크기가 같고, 시험이 실제 화면에서 재어 확인합니다. 아래쪽 패널의 **할 일**은 보관함의 모든 `- [ ]` 를 모아 그 자리에서 체크합니다
+- **캔버스** — 글 · 노트 · 그림 · 웹 페이지 카드와 그룹, 연결선(이름 · 화살표 · 색), JSON 캔버스(`.canvas`) 형식, PNG · SVG 그림으로 내보내기
+- **베이스** — `.base` 파일로 노트를 속성별 표 · 카드 · 목록으로: 조건(검색 문법), 열 고르기, 정렬 · 묶기, 보기 여러 개, 칸에서 바로 속성 고치기, **수식 열**(`round(time / servings, 1)`), 열마다 **요약 줄**(합계 · 평균 · 개수 …), 노트 안 ` ```base ` 블록
+- **웹 보기** — 웹 페이지를 탭으로(주소 · 뒤로 · 앞으로 · 노트로 저장), 노트의 웹 링크를 탭으로 열기(설정)
+- **정리** — 빠른 전환, 명령 팔레트, 검색 연산자(`tag:` `path:` `file:` `line:` `section:` `task-todo:` `[속성:값]` `/정규식/`), 태그(중첩), 북마크(그룹, 모든 탭 북마크), 문서 아래 백링크, 속성(종류별 편집, 보관함 전체 이름 바꾸기), 개요, 단어 수
+- **세 패널** — 왼쪽(파일 · 검색 · 북마크 · 태그 · 모든 속성), 오른쪽(백링크 · 나가는 링크 · 개요 · 속성 · 각주 · 로컬 그래프 · 요소 속성), **아래쪽(할 일 · 없는 링크 · 기록)**. 세 패널은 제목 높이 · 안쪽 여백 · 아이콘 열 · 단추 크기가 같고, 시험이 실제 화면에서 재어 확인합니다. 아래쪽 패널의 **할 일**은 보관함의 모든 `- [ ]` 를 모아 그 자리에서 체크합니다
 - **데이터와 차트** — 편집기와 읽기 보기의 오른쪽 단추 메뉴에서 표를 아무 열로나 오름차순 · 내림차순 정렬(행 통째로, `Ctrl+Z` 한 번), 목록 · 고른 줄은 가나다순 · 숫자순 · 길이순 · 뒤집기 · 같은 줄 지우기. 표 · 고른 행 · `이름: 값` 줄 · 쉼표 · 탭으로 나눈 값을 **차트 창**으로(`Ctrl+Alt+C`): 세로 · 가로 막대, 꺾은선, 영역, 원형, 분산형, 누적, 값 표시, 정렬, 계열 끄기, 데이터 고치기, PNG · SVG 저장, 그림 복사, 인쇄, 노트에 표로 넣기. 차트 창은 원하는 만큼 따로 열립니다
-- **탭과 화면** — 탭(고정, 끌어 옮기기), 오른쪽·아래로 나누기, 작업 공간 저장, 뒤로 · 앞으로
+- **탭과 화면** — 탭(고정, 끌어 옮기기, 닫은 탭 다시 열기, `Alt+1…9`), **탭 쌓기**(나란히 미끄러지는 탭), **탭 연결**(한쪽을 따라가는 탭), **새 창**(탭을 창 밖으로 끌거나 옮기기), 오른쪽·아래로 나누기, 작업 공간 저장, 뒤로 · 앞으로
 - **노트 도구** — 일일 노트, 템플릿(`{{date}}` `{{title}}`), 고유 이름 노트, 무작위 노트, 노트 합치기 · 선택을 새 노트로, 녹음, 파일 복구(사본은 사용자 데이터 폴더에), 슬라이드 쇼(`---` 로 나눔)
 - **나누기** — PDF · HTML · 마크다운 · 정적 웹 사이트(목록 · 검색 · 백링크 · 태그 · 그래프) 내보내기, 미리 보기가 있는 독립 인쇄 창(프린터 · 용지 · 여백 · 배율)
-- **화면** — 라이트 · 다크 테마와 사용자 정의 테마(대비 확인), 한국어 · 영어(국기 단추), 움직이는 배경과 그림 배경, 3D 화면 전환, 카드를 옮기고 크기를 바꾸는 시작 화면, 52단계 튜토리얼, 단축키 편집, 핵심 플러그인 켜고 끄기, 여러 창 실행
+- **화면** — 라이트 · 다크 테마와 사용자 정의 테마(대비 확인), 한국어 · 영어(국기 단추), 움직이는 배경과 그림 배경, 3D 화면 전환, 카드를 옮기고 크기를 바꾸는 시작 화면, 55단계 튜토리얼, 단축키 편집, 핵심 플러그인 켜고 끄기, CSS 조각, 여러 창 실행
 - **도움말** — 사용 설명서와 튜토리얼 문서를 자기 창(웹은 새 탭)에서: 장 이동, 찾기, 한국어 / English, 인쇄(인쇄 창으로)
 
 ## 빠른 시작
@@ -116,7 +118,8 @@ cargo xtask tutorial video   # 튜토리얼 자동 재생을 녹화 → 프로�
 | --- | --- |
 | `.md` | 노트 (UTF-8 마크다운, 맨 위 `---` 사이에 YAML 속성) |
 | `.canvas` | 캔버스 (JSON 캔버스: `nodes`, `edges`) |
-| 그림 · PDF · 소리 · 동영상 | 첨부 파일 (노트에 끼워 넣어 보여 줌) |
+| `.base` | 베이스 (YAML: `filter`, `views`) |
+| 그림 · PDF · 소리 · 동영상 · 그 밖의 파일 | 첨부 파일 (그림은 노트에 보이고, 다른 파일은 링크) |
 | `.mymdshare/` | 보관함별 설정 (북마크, 작업 공간, 펼친 폴더 …) |
 | `.trash/` | 보관함 휴지통 (설정에 따라) |
 | `.pdf` · `.html` · `.md` · `.zip` | 내보내기 (`.zip`: 여러 노트, 정적 웹 사이트) |
@@ -131,13 +134,15 @@ SHKWON (<knix008@naver.com>)
 
 **MyMDShare** is a Markdown note program for Windows, macOS, Linux and the web. Notes are plain `.md` files in a folder on your computer (a **vault**), joined by `[[wiki links]]`; backlinks, the graph, canvases, tags, properties, search, daily notes, templates, slides, file recovery and workspaces find and organise them, and they go out as PDF, HTML or a static web site, or on paper. It is a plain JavaScript ES-module UI that needs no bundler with a Tauri 2/Rust backend; building, testing and the documents are all `cargo xtask`, in Rust — **no Node.js**.
 
-- **Three panels** — left (files, search, bookmarks, tags), right (backlinks, outgoing links, outline, properties, local graph) and **bottom (tasks, unresolved links, log)**, all with one title height, content inset, icon column and button size, measured by the tests. **Tasks** gathers every `- [ ]` of the vault and ticks it in place.
-- **Editor** — live preview, source mode and reading view, a formatting toolbar, `/` commands, `[[` completion, smart lists, folding, find and replace, spell check, autosave; callouts, LaTeX math, mermaid diagrams, code colours, footnotes, tables, embeds and query blocks.
+- **Three panels** — left (files, search, bookmarks, tags, all properties), right (backlinks, outgoing links, outline, properties, footnotes, local graph, **inspector** — edit the heading, link, table cell, callout, code block or canvas card at the caret) and **bottom (tasks, unresolved links, log)**, all with one title height, content inset, icon column and button size, measured by the tests. **Tasks** gathers every `- [ ]` of the vault and ticks it in place.
+- **Editor** — live preview, source mode and reading view, a **Markdown bar** on every note tab (each syntax as a button: headings, emphasis, links, tags, lists, tasks, callouts, tables, code, math, diagrams, footnotes), pictures dropped or inserted and **sized and moved with the mouse, tables sized by their column borders and corner**, other files as links that open in their own program (download on the web), `/` commands, `[[` completion, smart lists, folding, find and replace, spell check, autosave, **multiple cursors** (`Alt`+click, `Ctrl+D`, column selection), **Vim key bindings** (a setting); callouts, LaTeX math, mermaid diagrams, code colours, footnotes, tables, embeds and query blocks.
 - **Links and graph** — wiki and Markdown links, aliases, links fixed on rename, backlinks with unlinked mentions, outgoing links, page preview, global and local graph with filters, groups and forces.
-- **Canvas** in the JSON Canvas format; quick switcher, command palette, search operators, nested tags, bookmarks, typed properties, outline; tabs, splits, workspaces; daily and unique notes, templates, merge and extract, recording, file recovery, slides.
+- **Bases** — `.base` files show notes as tables, cards and lists by their properties: a filter in the search syntax, columns, sort, grouping, several views, properties edited in the cells, **formula columns**, a **summary row** (sum, average, count …), ` ```base ` blocks in notes.
+- **Web viewer** — web pages in a tab (address, back, forward, save as a note); optionally the web links of notes too.
+- **Canvas** in the JSON Canvas format, exported as PNG or SVG; quick switcher, command palette, search operators, nested tags, bookmarks with groups, backlinks under the note, typed properties, outline; tabs (reopen closed, `Alt+1…9`), **stacked tabs**, **linked tabs**, **pop-out windows**, splits, workspaces; daily and unique notes, templates, merge and extract, recording, file recovery, slides.
 - **Data and charts** — the right-click menu of the editor and the reading view sorts a table by any column, ascending or descending (whole rows, one `Ctrl+Z`), and a list or selected lines A to Z, by number, by length, reversed or without repeats. A table, selected rows, `name: value` lines or comma- and tab-separated values become a **chart window** (`Ctrl+Alt+C`): columns, bars, line, area, pie, scatter, stacked, values, sorting, series on and off, editable data, PNG and SVG, copy as a picture, print, insert into the note as a table. Open as many chart windows as you like.
-- **Sharing** — PDF, HTML, Markdown and static web site export; an independent print window with a preview.
-- **Look** — light, dark and custom themes, Korean and English (flag button), moving and picture backgrounds, 3D screen changes, a start page of movable cards, a 52-step tutorial, editable hotkeys, core plugins.
+- **Sharing** — PDF, HTML, Markdown and static web site export; an independent print window with a preview and full page setup: paper sizes and custom sizes, margins per side, header and footer, page numbers, page range, two-sided, pages per sheet, black and white.
+- **Look** — light, dark and custom themes, Korean and English (flag button), moving and picture backgrounds, 3D screen changes, a start page of movable cards with twenty sample vaults, icons and emoji of your own for files and folders (500+ icons and 1,500+ emoji by category), a 55-step tutorial, editable hotkeys, core plugins, CSS snippets.
 
 ```bash
 cargo xtask start                  # desktop app from the sources

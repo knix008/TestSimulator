@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="300" viewBox="0 0 640 300">
+<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#06b6d4"/><stop offset="1" stop-color="#22c55e"/></linearGradient></defs>
+<rect width="640" height="300" rx="22" fill="url(#bg)"/><circle cx="497" cy="103" r="59" fill="#fff" opacity="0.12"/><circle cx="468" cy="167" r="37" fill="#fff" opacity="0.12"/><circle cx="42" cy="187" r="19" fill="#fff" opacity="0.09"/><circle cx="633" cy="47" r="31" fill="#fff" opacity="0.08"/><circle cx="488" cy="268" r="66" fill="#fff" opacity="0.05"/><circle cx="430" cy="208" r="33" fill="#fff" opacity="0.10"/><circle cx="358" cy="199" r="66" fill="#fff" opacity="0.07"/><circle cx="86" cy="145" r="27" fill="#fff" opacity="0.14"/><circle cx="495" cy="212" r="20" fill="#fff" opacity="0.06"/><path d="M0 232.44579292368144 C160 196.672244919464 320 286.4000062365085 640 221.9400426093489 V300 H0Z" fill="#fff" opacity="0.10"/>
+<rect x="44" y="70" width="140" height="140" rx="30" fill="#fff" opacity="0.95"/>
+<g transform="translate(60 86) scale(4.5)" fill="none" stroke="#06b6d4" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" color="#06b6d4"><rect x="3" y="3" width="7" height="5" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="8.5" y="16" width="7" height="5" rx="1"/><path d="M6.5 8v3h11V8M12 11v5"/></g>
+<text x="214" y="138" font-family="system-ui, 'Segoe UI', 'Malgun Gothic', sans-serif" font-size="40" font-weight="700" fill="#fff">Product roadmap</text>
+<text x="216" y="178" font-family="system-ui, 'Segoe UI', 'Malgun Gothic', sans-serif" font-size="19" fill="#fff" opacity="0.9">Gantt chart, user stories, priorities</text>
+</svg>

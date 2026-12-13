@@ -64,7 +64,7 @@ export const STEPS = [
   { id: 'newNote', chapter: 'vault', target: '[data-command="newNote"]', async run(a) { await a.vault(); await a.open(NOTE.start()); } },
   // ── writing
   { id: 'livePreview', chapter: 'write', target: '#view-host', dwell: 7000, async run(a) { await a.vault(); const v = await a.open(NOTE.format()); v?.setMode?.('live'); } },
-  { id: 'formatToolbar', chapter: 'write', target: '#toolbar .toolbar-left', dwell: 6000, async run(a) { await a.vault(); await a.open(NOTE.format()); } },
+  { id: 'formatToolbar', chapter: 'write', target: '#view-host .md-bar:not([hidden])', dwell: 6000, async run(a) { await a.vault(); await a.open(NOTE.format()); } },
   { id: 'slash', chapter: 'write', target: '#view-host', dwell: 7000, async run(a) {
     await a.vault(); const v = await a.open(NOTE.format());
     const e = v?.editor; if (!e) return;
@@ -75,7 +75,14 @@ export const STEPS = [
     // The menu stays while the step shows; leaving the step takes the typed text back out.
     return () => { e.closeSuggestion?.(); e.undo?.(); };
   } },
-  { id: 'insertMenu', chapter: 'write', target: '.web-popup-menu', async run(a) { await a.vault(); await a.open(NOTE.format()); a.popup(() => a.app.run('insertMenu', { anchor: a.app.anchorBelow(q('[data-command="insertMenu"]')) }), 'menu'); } },
+  { id: 'insertMenu', chapter: 'write', target: '.web-popup-menu', async run(a) { await a.vault(); await a.open(NOTE.format()); a.popup(() => a.app.run('insertMenu', { anchor: a.app.anchorBelow(q('#view-host .md-bar:not([hidden]) [data-md="insertMenu"]') ?? q('#view-host')) }), 'menu'); } },
+  { id: 'pictures', chapter: 'write', target: '#view-host', dwell: 7000, async run(a) {
+    await a.vault(); const v = await a.open(NOTE.start());
+    // The sized table of the start note in view, with the picture above it.
+    const e = v?.editor; if (!e) return;
+    const line = e.lines.findIndex((l) => /^<!-- table/.test(l));
+    if (line >= 0) { e.revealLine(Math.max(0, line - 8), 0, { select: false }); q('#view-host .md-editor')?.blur(); }
+  } },
   { id: 'reading', chapter: 'write', target: '#view-host', dwell: 6000, async run(a) { await a.vault(); const v = await a.open(NOTE.math()); v?.setMode?.('reading'); } },
   { id: 'source', chapter: 'write', target: '#view-host', async run(a) { await a.vault(); const v = await a.open(NOTE.math()); v?.setMode?.('source'); await sleep(1500); v?.setMode?.('live'); } },
   { id: 'find', chapter: 'write', target: '#view-host', async run(a) { await a.vault(); await a.open(NOTE.format()); await a.app.run('replace'); } },
@@ -91,10 +98,17 @@ export const STEPS = [
   { id: 'search', chapter: 'organize', target: '#left-panel', dwell: 7000, async run(a) { await a.vault(); await a.open(NOTE.start()); a.actions.showSearch(ko() ? '링크' : 'link'); } },
   { id: 'bookmarks', chapter: 'organize', target: '#left-panel', async run(a) { await a.vault(); await a.open(NOTE.start()); if (!a.app.session.isBookmarked(NOTE.start())) a.actions.bookmarkActive(); a.actions.showLeft('bookmarks'); } },
   { id: 'properties', chapter: 'organize', target: '#right-panel', dwell: 6000, async run(a) { await a.vault(); await a.open(NOTE.start()); a.actions.showRight('properties'); } },
+  { id: 'inspector', chapter: 'organize', target: '#right-panel', dwell: 6000, async run(a) {
+    await a.vault(); const v = await a.open(NOTE.format()); a.actions.showRight('inspector');
+    const e = v?.editor; if (!e) return;
+    const line = e.lines.findIndex((l) => /^\|/.test(l));
+    if (line >= 0) { e.setSelection({ line: line + 2, ch: 3 }); a.app.selectionChanged?.(v); }
+  } },
   { id: 'outline', chapter: 'organize', target: '#right-panel', async run(a) { await a.vault(); await a.open(NOTE.format()); a.actions.showRight('outline'); } },
   // ── views
   { id: 'split', chapter: 'views', target: '#view-host', dwell: 6000, async run(a) { await a.vault(); await a.open(NOTE.start()); await a.app.run('splitRight'); await a.open(NOTE.links()); } },
   { id: 'canvas', chapter: 'views', target: '#view-host', dwell: 7000, async run(a) { await a.vault(); await a.open(NOTE.canvas()); } },
+  { id: 'bases', chapter: 'views', target: '#view-host', dwell: 7000, async run(a) { await a.vault(); await a.open(ko() ? '노트 목록.base' : 'Note list.base'); } },
   { id: 'tabs', chapter: 'views', target: '#view-host', async run(a) { await a.vault(); await a.open(NOTE.start()); await a.open(NOTE.format(), { newLeaf: true }); await a.open(NOTE.math(), { newLeaf: true }); } },
   // ── tools
   { id: 'daily', chapter: 'tools', target: '#view-host', async run(a) { await a.vault(); await a.app.run('dailyNote'); } },

@@ -300,6 +300,7 @@ const SETTINGS_TABS = [
   ['editor', 'edit', 'settings.editor'],
   ['files', 'folder', 'settings.files'],
   ['plugins', 'puzzle', 'settings.plugins'],
+  ['snippets', 'codeBlock', 'settings.snippets'],
   ['daily', 'calendar', 'settings.daily'],
   ['recent', 'recent', 'settings.recent'],
   ['shortcuts', 'keyboard', 'settings.shortcuts'],

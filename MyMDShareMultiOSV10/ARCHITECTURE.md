@@ -40,18 +40,26 @@
 | `├ search.js` | 검색어 해석(`tag:` `path:` `file:` `line:` `section:` `task-todo:` `[속성:값]` `/정규식/` `OR` `-`)과 결과·정렬 |
 | `├ frontmatter.js` | YAML 머리말 읽기·쓰기, 속성 종류 추측 |
 | `├ settings.js` | 설정 기본값과 검증(`loadSettings`), 패널 크기 범위(`PANEL_MIN` · `BOTTOM_MAX`), 패널 목록, 핵심 플러그인 |
-| `├ samples.js` | 예제 보관함 6종(한국어 · 영어) |
+| `├ samples.js · samples-more.js · sampleart.js` | 예제 보관함 20종(한국어 · 영어). `samples-more.js` 는 14종을 `{ id, icon, ko, en, start, build }` 로 더함. 모든 예제의 첫 노트에 표지 그림(`sampleart.js` 가 타일 아이콘으로 그린 SVG), 몇 예제에 베이스(`SAMPLE_BASES`) |
+| `├ bases.js` | 베이스(`.base`, YAML): 읽기·쓰기(`parseBase` · `stringifyBase`), 줄 찾기 · 정렬 · 묶기(`baseRows`, 조건은 search.js 문법), 열 값(`columnValue`: 속성, `file.*`, `formula.*`), 칸 글 → 속성 값(`parseCellValue`), 표지(`coverOf`), 요약 줄(`summaryText`) |
+| `├ formula.js` | 베이스 수식: `eval` 없이 읽고(`parseFormula` → 나무) 계산(`evalFormula`: 사칙 · 비교 · 논리 · 글 · 날짜 · 목록 함수), 열 요약(`summarize`: 개수 · 합계 · 평균 · 중앙값 …) |
+| `├ canvasimage.js` | 캔버스 → SVG 한 장(`canvasSvg`: 그룹 · 연결선과 화살표 · 이름 · 카드 글 줄바꿈), 앱이 PNG 로도 그림 |
+| `├ tablesize.js` | 마우스로 바꾼 표 크기: 표 바로 위 `<!-- table: width=80% cols=25,40,35 -->` 줄 읽기·쓰기, 읽기 보기의 `<colgroup>` |
+| `├ inspect.js` | 요소 속성 창: 커서 자리의 요소(`inspectAt`: 인라인 먼저, 그다음 블록)와 칸이 바뀐 요소의 새 마크다운(`applyInspect` → `{ from, to, text }`), 표 다시 쓰기(`formatTable`) |
+| `├ iconsets.js` | 아이콘 고르기: 프로그램 아이콘 분류(`iconCategories`, 이름 규칙), 이모지 9분류(`EMOJI`), 색(`ICON_COLORS`, `tintedIcon`), 이름 바꾸기 따라가기(`moveItemIcons`). 고른 값은 보관함 설정 `app.itemIcons` |
 | `├ datatable.js` | 노트의 데이터: 표 찾기(`findTable`), 열로 정렬(`sortTableRows`: 줄을 통째로 옮김), 줄 정렬(`sortLines`), 숫자 읽기(`parseNumber`), 표 · 글 → 차트 데이터(`chartDataFromTable` · `chartDataFromText`) |
 | `├ chartsvg.js` | 차트 그리기(`renderChart` → SVG 글): 세로 · 가로 막대, 꺾은선, 영역, 원형, 분산형. 범주 색 8가지(라이트 · 다크), 값 축 하나, 마크마다 `data-s` · `data-i` |
 | `├ helpdocs.js` | 문서 창 종류(`DOC_KINDS`)와 인쇄할 문서 만들기(`printableDoc`) |
 | `├ hotkeys.js · dates.js · paths.js · recent.js · tex.js · diagrams.js · highlight.js · htmltomd.js` | 단축키 표기, 날짜 형식, 경로, 최근 항목, LaTeX → MathML, mermaid 그리기, 코드 색, HTML 붙여넣기 → 마크다운 |
 | `src/notes/` | 보관함과 보기 |
 | `├ session.js` | 열린 보관함: 읽기·쓰기·만들기·이름 바꾸기·지우기, 링크 고침, 북마크, 보관함별 설정(`.mymdshare`), 일일 노트 · 고유 노트 |
-| `├ workspace.js` | 칸 나누기와 탭(고정, 끌기, 기록), 작업 공간 JSON |
-| `├ noteview.js · canvasview.js · graphview.js · fileview.js` | 노트(편집기 · 읽기 보기 · 속성 표), 캔버스, 그래프, 그림·PDF·소리·동영상 |
-| `├ panes.js` | 세 패널의 내용. 왼쪽 `LEFT_PANES`, 오른쪽 `RIGHT_PANES`, 아래쪽 `BOTTOM_PANES`(할 일 · 없는 링크 · 기록). 모든 패널이 같은 틀(`frameHtml`: 아이콘 탭 줄 · 제목 줄 · 본문)을 씀 |
+| `├ workspace.js` | 칸 나누기와 탭(고정, 끌기, 기록, 닫은 탭 되살리기), 탭 쌓기(`stackEl`: sticky 패널과 세로 제목 띠), 탭 연결(`linkTabs` · `followLinked`), 새 창(`windows`: 창마다 칸 나무 하나, `popOut` · `mergeWindow`), 작업 공간 JSON |
+| `├ popout.js` | 새 창: `window.open("about:blank#tab-…")` 로 같은 JS 문맥의 창을 열고 문서를 직접 씀, 스타일시트 · 테마 따라 하기, 키는 주 창 단축키로. 데스크톱은 `src-tauri/src/popout.rs` 가 `on_new_window` 에서 창을 만듦 |
+| `├ noteview.js · canvasview.js · graphview.js · fileview.js · baseview.js · webview.js` | 노트(Markdown 막대 · 편집기 · 읽기 보기 · 속성 표), 캔버스, 그래프, 그림·PDF·소리·동영상, 베이스(표 · 카드 · 목록, 칸 고치기, 열 너비), 웹 보기(주소 줄 · 프레임). 노트와 캔버스는 `inspect()` · `applyInspect()` 로 요소 속성 창에 답함 |
+| `├ mdbar.js` | 노트 탭의 Markdown 막대(`MD_BAR`: [명령 id, 문법]), 넘치면 `<` `>` |
+| `├ panes.js` | 세 패널의 내용. 왼쪽 `LEFT_PANES`(… 모든 속성), 오른쪽 `RIGHT_PANES`(… 각주 `footnotesOf`), 아래쪽 `BOTTOM_PANES`(할 일 · 없는 링크 · 기록). 모든 패널이 같은 틀(`frameHtml`: 아이콘 탭 줄 · 제목 줄 · 본문)을 씀 |
 | `├ render.js · hover.js · slides.js · recorder.js · publish.js` | 읽기 보기 그리기(끼워 넣기 · query · 수식 · 다이어그램), 링크 미리 보기, 슬라이드 쇼, 녹음, 정적 웹 사이트 |
-| `src/editor/` | 편집기: 줄 단위 모델(`lines.js`), 실시간 미리 보기 장식, 자동 완성(`[[` · `#` · `/`), 접기, 찾기·바꾸기, 실행 취소 |
+| `src/editor/` | 편집기: 줄 단위 모델(`lines.js`), 실시간 미리 보기 장식, 자동 완성(`[[` · `#` · `/`), 접기, 찾기·바꾸기, 실행 취소. `resize.js` 는 마우스로 그림 크기(모서리) · 위치(끌기)와 표 열 · 표 너비를 바꾸고 `resizeEmbed` · `moveEmbed` · `setTableSize` 로 글에 씀(한 번에 한 실행 취소). `cursors.js` 는 여러 커서(`extra` 선택들, `multiEdit` 로 아래에서 위로 한 실행 취소, 커서 층 `.md-carets` · CSS Highlight), `vim.js` 는 Vim 키 바인딩(노멀 · 입력 · 비주얼 모드, 연산자 · 이동 · 텍스트 객체, `.` 되풀이, `:` 명령 줄) |
 | `src/platform/` | 실행 환경: `native.js`(Tauri 명령 · 이벤트, 웹 대체), `vault.js`(DesktopVault · FolderVault · BrowserVault), `popups.js`(팝업: 데스크톱은 OS 창, 웹·튜토리얼은 프레임), `idb.js` |
 | `src/ui/` | 시작 화면(카드 보드 · 배치), 튜토리얼, 움직이는 배경, 화면 전환, 드롭다운, 툴팁 |
 | `src/i18n/` | 한국어(`ko.js`) · 영어(`en.js`) 문자열, 같은 키 |

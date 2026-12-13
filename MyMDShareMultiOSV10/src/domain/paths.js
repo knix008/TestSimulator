@@ -23,13 +23,14 @@ export const VIDEO_EXTENSIONS = ['mp4', 'webm', 'ogv', 'mov', 'mkv'];
 
 export const isNote = (path) => extname(path) === 'md';
 export const isCanvas = (path) => extname(path) === 'canvas';
+export const isBase = (path) => extname(path) === 'base';
 export const isImage = (path) => IMAGE_EXTENSIONS.includes(extname(path));
 export const isAudio = (path) => AUDIO_EXTENSIONS.includes(extname(path)) && !(extname(path) === 'webm' && /video/i.test(path));
 export const isVideo = (path) => VIDEO_EXTENSIONS.includes(extname(path)) && extname(path) !== 'webm';
 export const isPdf = (path) => extname(path) === 'pdf';
 /** Files the app opens in a tab of its own. */
-export const isViewable = (path) => isNote(path) || isCanvas(path) || isImage(path) || isAudio(path) || isVideo(path) || isPdf(path);
-export const isTextFile = (path) => isNote(path) || isCanvas(path) || ['txt', 'json', 'css', 'js', 'csv'].includes(extname(path));
+export const isViewable = (path) => isNote(path) || isCanvas(path) || isBase(path) || isImage(path) || isAudio(path) || isVideo(path) || isPdf(path);
+export const isTextFile = (path) => isNote(path) || isCanvas(path) || isBase(path) || ['txt', 'json', 'css', 'js', 'csv'].includes(extname(path));
 
 /** Characters a file name cannot have on some system, and characters that break links. */
 export const BAD_NAME_CHARS = /[\\/:*?"<>|#^[\]]/;

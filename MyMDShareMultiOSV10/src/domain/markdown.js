@@ -6,6 +6,7 @@
 // Pure: everything outside the text (where a link goes, what an embed shows, how math and code look)
 // comes through `options`, so the tests run it without a page.
 import { splitFrontmatter } from './frontmatter.js';
+import { parseTableSize, tableSizeHtml } from './tablesize.js';
 
 export const escapeHtml = (text) => String(text ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const escapeAttr = escapeHtml;
@@ -367,6 +368,8 @@ class Blocks {
         i = consumed;
         continue;
       }
+      // A table's size line (tablesize.js) and other one-line HTML comments: not shown.
+      if (/^\s*<!--.*-->\s*$/.test(line) && !para.length) { i++; continue; }
       // Table.
       if (line.includes('|') && i + 1 < n && TABLE_SEP_RE.test(lines[i + 1]) && lines[i + 1].includes('-')) {
         flush();
@@ -376,7 +379,9 @@ class Blocks {
         const rows = [];
         while (i < n && lines[i].trim() && lines[i].includes('|')) rows.push(splitRow(lines[i++]));
         const cell = (tag, text, k) => `<${tag}${aligns[k] ? ` style="text-align:${aligns[k]}"` : ''}>${this.inline(text ?? '')}</${tag}>`;
-        out.push(`<div class="table-wrap" data-line="${at}"><table><thead><tr>${head.map((c, k) => cell('th', c, k)).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${head.map((_, k) => cell('td', r[k], k)).join('')}</tr>`).join('')}</tbody></table></div>`);
+        const sizeLine = lines[at - start - 1] ?? null;
+        const sized = tableSizeHtml(parseTableSize(sizeLine), head.length);
+        out.push(`<div class="table-wrap" data-line="${at}"><table${sized.style}>${sized.colgroup}<thead><tr>${head.map((c, k) => cell('th', c, k)).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${head.map((_, k) => cell('td', r[k], k)).join('')}</tr>`).join('')}</tbody></table></div>`);
         continue;
       }
       // HTML block.

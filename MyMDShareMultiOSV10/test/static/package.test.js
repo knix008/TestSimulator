@@ -337,7 +337,9 @@ test('build commands for every OS and the web; the installer is copied to the pr
 
 test('popups close with the main window (owned windows, exit on destroy), fixed size', () => {
   const lib = read('src-tauri/src/lib.rs').toString();
-  assert.match(lib, /builder\.parent\(&main\)/);
+  // Owned by the window that opened it (the guide, a chart …), the main window otherwise.
+  assert.match(lib, /owner_window\.or_else\(\|\| app\.get_webview_window\("main"\)\)/);
+  assert.match(lib, /builder\.parent\(owner\)/);
   assert.match(lib, /WindowEvent::Destroyed[\s\S]{0,60}handle\.exit\(0\)/);
   assert.match(lib, /\.resizable\(false\)/, 'popups have a fixed size');
 });

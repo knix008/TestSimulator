@@ -72,7 +72,7 @@ html.is-popup #app { min-width: 0; display: block; }
 .tool-group { display: inline-flex; gap: 1px; align-items: center; }
 .tool-sep { width: 1px; height: 22px; background: var(--border); margin: 0 3px; flex: none; }
 .tool-button {
-  width: 30px; height: 30px; display: inline-grid; place-items: center; flex: none;
+  width: 30px; height: 30px; display: inline-grid; place-items: center; flex: none; padding: 0;
   border: 1px solid transparent; border-radius: 7px; background: none; cursor: pointer; color: var(--text);
 }
 .tool-button.wide { width: auto; display: inline-flex; gap: 5px; padding: 0 7px; }
@@ -693,7 +693,7 @@ kbd { min-width: 128px; font-family: Consolas, Menlo, monospace; font-size: 0.82
 .popup-print .popup-body { padding: 0; }
 /* A narrow settings column (label above its control) beside the preview, which keeps its size. */
 .print-view { display: grid; grid-template-columns: 320px minmax(0, 1fr); height: 100%; }
-.print-options { padding: 6px 14px; border-right: 1px solid var(--border); overflow: hidden; background: var(--panel); }
+.print-options { padding: 6px 14px; border-right: 1px solid var(--border); overflow: hidden auto; background: var(--panel); scrollbar-gutter: stable; }
 .print-options .row { min-height: 34px; }
 .print-options .row:has(> .row-label):not(:has(.switch-wrap)) { display: flex; flex-direction: column; align-items: stretch; gap: 5px; padding: 7px 0; }
 .print-options .row.row:has(> .row-label):has(.switch-wrap) { display: flex; justify-content: space-between; }
@@ -871,6 +871,7 @@ html.is-web body { overflow-x: auto; }
 
 /* Start page background: a short fade when it changes to another animation. */
 .start-bg { transition: opacity 0.45s ease; }
+.start-bg:not(.fading) { opacity: var(--start-bg-alpha, 1); }
 .start-bg.fading { opacity: 0; }
 
 .start-auto { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 2px 0 4px; font-size: 0.88em; }

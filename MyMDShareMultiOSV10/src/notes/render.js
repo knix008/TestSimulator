@@ -9,7 +9,9 @@ import { texToMathml } from '../domain/tex.js';
 import { highlightCode } from '../domain/highlight.js';
 import { renderDiagram } from '../domain/diagrams.js';
 import { searchFiles } from '../domain/search.js';
-import { basename, extname, isAudio, isCanvas, isImage, isNote, isPdf, isVideo, stem } from '../domain/paths.js';
+import { basename, extname, isAudio, isBase, isCanvas, isImage, isNote, isPdf, isVideo, stem } from '../domain/paths.js';
+import { parseBase } from '../domain/bases.js';
+import { baseViewHtml } from './baseview.js';
 import { icon } from '../icons.js';
 import { t } from '../i18n.js';
 
@@ -45,6 +47,7 @@ export function renderOptions(session, path, extra = {}) {
       const kind = String(lang).toLowerCase();
       if (kind === 'mermaid') return diagramHtml(body);
       if (kind === 'query' && depth < 2) return queryHtml(session, body, path);
+      if (kind === 'base' && depth < 2) return baseBlockHtml(session, body, path);
       if (kind === 'math' || kind === 'latex') return `<div class="math-block">${texToMathml(body, true)}</div>`;
       return null;
     },
@@ -61,6 +64,12 @@ function diagramHtml(code) {
   try { return `<div class="diagram-block">${renderDiagram(code)}</div>`; } catch (error) {
     return `<div class="diagram-error">${icon('warning')}<span>${escapeHtml(t('reading.diagramError'))}: ${escapeHtml(error?.message ?? String(error))}</span></div>`;
   }
+}
+
+/** ```base``` : a base written in the note (its YAML); its first view, read only. */
+function baseBlockHtml(session, body, from) {
+  const base = parseBase(body);
+  return `<div class="embedded-base">${baseViewHtml(session, base, base.views[0], { from })}</div>`;
 }
 
 /** ```query``` : the search results as a list of notes with the matching lines. */
@@ -90,6 +99,7 @@ export function embedHtml(session, from, parsed, extra = {}) {
   if (isVideo(target)) return `<span class="internal-embed media-embed" data-href="${escapeHtml(target)}"><video controls preload="metadata"${src}${sizeAttr}></video></span>`;
   if (isPdf(target)) return `<span class="internal-embed pdf-embed" data-href="${escapeHtml(target)}"><iframe title="${escapeHtml(basename(target))}"${src}></iframe></span>`;
   if (isCanvas(target)) return `<span class="internal-embed file-embed" data-href="${escapeHtml(target)}">${icon('canvas')}<a class="internal-link" data-href="${escapeHtml(target)}" href="#">${escapeHtml(stem(target))}</a></span>`;
+  if (isBase(target)) return `<span class="internal-embed file-embed" data-href="${escapeHtml(target)}">${icon('database')}<a class="internal-link" data-href="${escapeHtml(target)}" href="#">${escapeHtml(stem(target))}</a></span>`;
   if (!isNote(target)) return `<span class="internal-embed file-embed" data-href="${escapeHtml(target)}">${icon('attach')}<a class="internal-link" data-href="${escapeHtml(target)}" href="#">${escapeHtml(basename(target))}</a></span>`;
   const depth = (extra.depth ?? 0) + 1;
   const seen = extra.seen ?? new Set();

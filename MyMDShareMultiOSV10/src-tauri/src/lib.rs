@@ -2,6 +2,7 @@ pub mod files;
 pub mod fonts;
 pub mod i18n;
 pub mod instance;
+pub mod popout;
 pub mod printing;
 pub mod vault;
 pub mod window_state;
@@ -19,7 +20,7 @@ const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreen
 /// by the main window: it can sit outside the main window and closes with it.
 const POPUP_KINDS: &[&str] = &[
     "settings", "about", "confirm", "error", "progress", "recent", "print", "menu", "theme", "welcome", "prompt", "switcher",
-    "palette", "recovery", "templates", "graphsettings", "export", "hotkeys", "vaults", "color", "image",
+    "palette", "recovery", "templates", "iconpicker", "graphsettings", "export", "hotkeys", "vaults", "color", "image",
 ];
 
 #[derive(Default)]
@@ -394,7 +395,7 @@ async fn list_files(dir: PathBuf, extensions: Vec<String>) -> Result<Vec<PathBuf
 /// It is shown by `popup_ready` / `place_popup` once drawn, so it never flashes
 /// empty. Async: creating a window from a synchronous command deadlocks on Windows.
 #[tauri::command]
-async fn open_popup(app: AppHandle, kind: String, x: f64, y: f64, width: f64, height: f64, show: Option<bool>) -> Result<(), String> {
+async fn open_popup(app: AppHandle, kind: String, x: f64, y: f64, width: f64, height: f64, show: Option<bool>, owner: Option<String>) -> Result<(), String> {
     if !POPUP_KINDS.contains(&kind.as_str()) {
         return Err(format!("unknown popup {kind}"));
     }
@@ -403,7 +404,21 @@ async fn open_popup(app: AppHandle, kind: String, x: f64, y: f64, width: f64, he
     static CREATING: Mutex<()> = Mutex::new(());
     let _guard = CREATING.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     let label = format!("popup-{kind}");
+    // A popup asked for by another window (print from the user's guide or a chart window) belongs to that
+    // window: it opens over it, centred, and showing it does not bring the main window forward.
+    let owner_window = owner.as_deref().filter(|label| *label != "main").and_then(|label| app.get_webview_window(label));
+    let (x, y) = match owner_window.as_ref().and_then(|w| Some((w.outer_position().ok()?, w.outer_size().ok()?, w.scale_factor().ok()?))) {
+        Some((at, size, scale)) => (
+            (f64::from(at.x) + (f64::from(size.width) - width * scale) / 2.0) / scale,
+            (f64::from(at.y) + (f64::from(size.height) - height * scale) / 2.0).max(f64::from(at.y)) / scale,
+        ),
+        None => (x, y),
+    };
+    let owner_window = owner_window.or_else(|| app.get_webview_window("main"));
     if let Some(window) = app.get_webview_window(&label) {
+        if let Some(owner) = owner_window.as_ref() {
+            set_owner(&window, owner);
+        }
         let _ = window.set_size(tauri::LogicalSize::new(width, height));
         let _ = window.set_position(tauri::LogicalPosition::new(x, y));
         let _ = app.emit_to(label.as_str(), "popup-refresh", kind.clone());
@@ -442,11 +457,33 @@ async fn open_popup(app: AppHandle, kind: String, x: f64, y: f64, width: f64, he
         // window its shadow back once it is in place (and takes it away again before it closes).
         builder = builder.transparent(true).shadow(false);
     }
-    if let Some(main) = app.get_webview_window("main") {
-        builder = builder.parent(&main).map_err(|error| error.to_string())?;
+    if let Some(owner) = owner_window.as_ref() {
+        builder = builder.parent(owner).map_err(|error| error.to_string())?;
     }
     builder.build().map_err(|error| error.to_string())?;
     Ok(())
+}
+
+/// Gives a popup that already exists another owner window (Windows: the owner handle; elsewhere the
+/// popup keeps its first owner and is only placed over the new one).
+fn set_owner(window: &WebviewWindow, owner: &WebviewWindow) {
+    #[cfg(windows)]
+    {
+        #[link(name = "user32")]
+        extern "system" {
+            fn SetWindowLongPtrW(hwnd: *mut std::ffi::c_void, index: i32, value: isize) -> isize;
+        }
+        const GWLP_HWNDPARENT: i32 = -8;
+        if let (Ok(popup), Ok(owner)) = (window.hwnd(), owner.hwnd()) {
+            unsafe {
+                SetWindowLongPtrW(popup.0 as _, GWLP_HWNDPARENT, owner.0 as isize);
+            }
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (window, owner);
+    }
 }
 
 /// Moves (`edge` = None) or resizes the window with the mouse, from a press in the page (the menu bar's
@@ -746,6 +783,9 @@ pub fn run() {
                 .min_inner_size(1000.0, 600.0)
                 .visible(false)
                 .additional_browser_args(BROWSER_ARGS);
+            // A tab moved out of the window (window.open("about:blank#tab-…"), src/notes/popout.js).
+            let opener = app.handle().clone();
+            let builder = builder.on_new_window(move |url, features| popout::new_window(&opener, &url, features));
             let builder = match install_reset {
                 Some(token) => builder.initialization_script(format!("window.__MYMDSHARE_INSTALL_RESET__ = {};", serde_json::to_string(&token).unwrap_or_default())),
                 None => builder,

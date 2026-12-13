@@ -69,13 +69,14 @@ export const CORE_PLUGINS = {
   fileExplorer: true, search: true, quickSwitcher: true, commandPalette: true, graph: true, backlinks: true, outgoing: true,
   outline: true, tags: true, properties: true, bookmarks: true, canvas: true, pagePreview: true, dailyNotes: true, templates: true,
   noteComposer: true, slides: true, audioRecorder: true, wordCount: true, fileRecovery: true, workspaces: true, uniqueNote: true,
-  randomNote: true, share: true,
+  randomNote: true, share: true, bases: true, footnotes: true, allProperties: true, webViewer: true,
 };
 export const PLUGIN_ICONS = {
   fileExplorer: 'files', search: 'searchPane', quickSwitcher: 'switcher', commandPalette: 'commandPalette', graph: 'graph', backlinks: 'backlinks',
   outgoing: 'outgoing', outline: 'outline', tags: 'tagPane', properties: 'properties', bookmarks: 'bookmark', canvas: 'canvas', pagePreview: 'embed',
   dailyNotes: 'daily', templates: 'templates', noteComposer: 'merge', slides: 'slides', audioRecorder: 'audioRecord', wordCount: 'wordCount',
-  fileRecovery: 'recovery', workspaces: 'workspace', uniqueNote: 'unique', randomNote: 'random', share: 'website',
+  fileRecovery: 'recovery', workspaces: 'workspace', uniqueNote: 'unique', randomNote: 'random', share: 'website', bases: 'database',
+  footnotes: 'footnote', allProperties: 'properties', webViewer: 'globe',
 };
 
 /**
@@ -125,7 +126,8 @@ export function defaultSettings(language = 'ko') {
     startRecentCount: 8,
     // The start page's cards: where the user moved them (null: the default arrangement), and how opaque they are.
     startLayout: null,
-    startCardOpacity: 80,
+    // The start page's moving background: how strongly it shows (10–100 %); the cards stay as they are.
+    startBackgroundOpacity: 100,
     // Settings › Screen change: the 3D change between the start page and the main screen (ui/transition.js).
     screenTransition: 'flip',
     screenTransitionMs: 650,
@@ -151,6 +153,11 @@ export function defaultSettings(language = 'ko') {
     /** The pane shown in each side panel (notes/panes.js LEFT_PANES, RIGHT_PANES). */
     leftPane: 'files',
     rightPane: 'backlinks',
+    /** A second pane under the first in a side panel ('' = none), and the first pane's share of the height. */
+    leftSplit: '',
+    rightSplit: '',
+    leftSplitRatio: 0.5,
+    rightSplitRatio: 0.5,
     lastDirectory: null,
     /** Open the last vault (and its tabs) at start instead of the start page's choice. */
     restoreSession: true,
@@ -160,6 +167,8 @@ export function defaultSettings(language = 'ko') {
     rowHeight: 26,
     // Editor
     noteMode: 'live',
+    // The Markdown bar above each note: icons with their syntax, icons only, or hidden.
+    markdownBar: 'full',
     readableLineLength: true,
     showLineNumbers: false,
     spellcheck: false,
@@ -176,6 +185,10 @@ export function defaultSettings(language = 'ko') {
     lineHeight: 1.5,
     showInlineTitle: true,
     showIndentGuides: true,
+    // Vim key bindings in the editor (normal, insert and visual modes, ":" commands)
+    vimMode: false,
+    // The links to a note listed again under its text
+    backlinksInDocument: false,
     // Files and links
     newNoteLocation: 'root',
     newNoteFolder: '',
@@ -205,6 +218,10 @@ export function defaultSettings(language = 'ko') {
     // Core plugins and the user's own shortcuts ({ commandId: 'Ctrl+Shift+K' | '' })
     plugins: { ...CORE_PLUGINS },
     hotkeys: {},
+    // CSS snippets: [{ name, css, on }] added to the page when on (Settings › CSS snippets)
+    cssSnippets: [],
+    // Web viewer: links to web pages open in a tab of the program
+    webLinksInApp: false,
     // Audio recorder: webm or wav
     audioFormat: 'webm',
     tutorialOffered: false,
@@ -249,14 +266,20 @@ export function normalizeSettings(raw = {}, language) {
   s.bottomHeight = clamp(s.bottomHeight, PANEL_MIN.bottom, BOTTOM_MAX, base.bottomHeight);
   s.bottomPane = BOTTOM_PANES.includes(s.bottomPane) ? s.bottomPane : base.bottomPane;
   s.dateFormat = DATE_FORMATS.includes(s.dateFormat) ? s.dateFormat : base.dateFormat;
-  s.leftPane = ['files', 'search', 'bookmarks', 'tags'].includes(s.leftPane) ? s.leftPane : base.leftPane;
-  s.rightPane = ['backlinks', 'outgoing', 'outline', 'properties', 'localgraph'].includes(s.rightPane) ? s.rightPane : base.rightPane;
+  s.leftPane = ['files', 'search', 'bookmarks', 'tags', 'allprops'].includes(s.leftPane) ? s.leftPane : base.leftPane;
+  s.rightPane = ['backlinks', 'outgoing', 'outline', 'properties', 'footnotes', 'localgraph', 'inspector'].includes(s.rightPane) ? s.rightPane : base.rightPane;
+  s.leftSplit = ['files', 'search', 'bookmarks', 'tags', 'allprops'].includes(s.leftSplit) ? s.leftSplit : '';
+  s.rightSplit = ['backlinks', 'outgoing', 'outline', 'properties', 'footnotes', 'localgraph', 'inspector'].includes(s.rightSplit) ? s.rightSplit : '';
+  s.leftSplitRatio = clamp(s.leftSplitRatio, 0.15, 0.85, 0.5);
+  s.rightSplitRatio = clamp(s.rightSplitRatio, 0.15, 0.85, 0.5);
   s.rowHeight = clamp(s.rowHeight, 20, 44, 26);
   s.startRecentCount = Math.round(clamp(s.startRecentCount, 1, 10, 8));
-  s.startCardOpacity = Math.round(clamp(s.startCardOpacity, 20, 100, 80));
+  s.startBackgroundOpacity = Math.round(clamp(s.startBackgroundOpacity, 10, 100, 100));
+  delete s.startCardOpacity;
   s.startLayout = s.startLayout && typeof s.startLayout === 'object' && !Array.isArray(s.startLayout) ? s.startLayout : null;
   const pick = (key, list) => { s[key] = list.includes(s[key]) ? s[key] : base[key]; };
   pick('noteMode', NOTE_MODES);
+  pick('markdownBar', ['full', 'icons', 'off']);
   pick('propertyDisplay', PROPERTY_DISPLAY);
   pick('newNoteLocation', NEW_NOTE_LOCATIONS);
   pick('attachmentLocation', ATTACHMENT_LOCATIONS);
@@ -277,12 +300,14 @@ export function normalizeSettings(raw = {}, language) {
   s.excludedFiles = Array.isArray(s.excludedFiles) ? s.excludedFiles.filter((item) => typeof item === 'string' && item.trim()).slice(0, 200) : [];
   const plugins = s.plugins && typeof s.plugins === 'object' ? s.plugins : {};
   s.plugins = Object.fromEntries(Object.keys(CORE_PLUGINS).map((key) => [key, typeof plugins[key] === 'boolean' ? plugins[key] : CORE_PLUGINS[key]]));
+  s.cssSnippets = (Array.isArray(s.cssSnippets) ? s.cssSnippets : []).filter((x) => x && typeof x === 'object').slice(0, 50)
+    .map((x, k) => ({ name: String(x.name ?? '').slice(0, 60) || `snippet-${k + 1}`, css: String(x.css ?? '').slice(0, 100000), on: x.on !== false }));
   const hotkeys = s.hotkeys && typeof s.hotkeys === 'object' && !Array.isArray(s.hotkeys) ? s.hotkeys : {};
   s.hotkeys = Object.fromEntries(Object.entries(hotkeys).filter(([id, keys]) => /^[\w:.-]+$/.test(id) && typeof keys === 'string' && keys.length < 40));
   for (const key of ['showStartPage', 'showLeftPanel', 'showRightPanel', 'showBottomPanel', 'showDoneTasks', 'showStatusBar', 'restoreSession', 'confirmDelete', 'statusClock', 'tutorialOffered', 'showWelcome',
     'tutorialDone', 'animationOnStartOnly', 'startShowRecent', 'startShowFolders', 'startShowSamples', 'startShowBackground', 'startShowTransition', 'startShowTutorialBanner',
     'readableLineLength', 'showLineNumbers', 'spellcheck', 'foldHeading', 'foldIndent', 'autoPair', 'smartLists', 'indentWithTabs', 'strictLineBreaks', 'showInlineTitle',
-    'showIndentGuides', 'useWikiLinks', 'autoUpdateLinks', 'showAllFiles', 'openDailyOnStart']) {
+    'showIndentGuides', 'vimMode', 'backlinksInDocument', 'useWikiLinks', 'autoUpdateLinks', 'webLinksInApp', 'showAllFiles', 'openDailyOnStart']) {
     s[key] = typeof s[key] === 'boolean' ? s[key] : base[key];
   }
   s.screenTransition = TRANSITION_KINDS.includes(s.screenTransition) ? s.screenTransition : base.screenTransition;

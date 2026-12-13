@@ -1,6 +1,6 @@
 # MyMDShare tutorial
 
-A hands-on guide for first-time users of MyMDShare. It follows the in-app **Tutorial** through its 52 steps: each step has a screenshot, what it shows, and something to do yourself (**Try it**). Every feature is described in detail in the [User's guide](UsersGuide.en.md).
+A hands-on guide for first-time users of MyMDShare. It follows the in-app **Tutorial** through its 55 steps: each step has a screenshot, what it shows, and something to do yourself (**Try it**). Every feature is described in detail in the [User's guide](UsersGuide.en.md).
 
 > 한국어: [Tutorial.md](Tutorial.md)
 
@@ -137,13 +137,13 @@ Formatting shows as you type; only the line with the cursor shows its Markdown m
 
 **Try it:** Type `# Heading` and `**bold**` in your note, then move the cursor to another line: the Markdown marks hide and only the formatting stays.
 
-### 14. Formatting tools
+### 14. The Markdown bar
 
-Bold (Ctrl+B), italic (Ctrl+I), strikethrough, highlight, code, link (Ctrl+K), headings, checklists — on the toolbar and in the Insert menu.
+Every note tab has a Markdown bar on top: headings (#), bold (**), italic (*), strikethrough (~~), highlight (==), code (`), math ($), links ([[ ]]), tags (#), lists, checklists, quotes, callouts, tables, code blocks, diagrams and footnotes, one button each.
 
-![Formatting tools](images/en/tutorial/14-formatToolbar.jpg)
+![The Markdown bar](images/en/tutorial/14-formatToolbar.jpg)
 
-**Try it:** Select a word and press `Ctrl+B`, then `Ctrl+I`. Make a to-do list with the **Checklist** toolbar button and tick an item with `Ctrl+L`.
+**Try it:** Select a word and press the `**` button on the Markdown bar, then `Ctrl+I`. Make a to-do list with the bar's `- [ ]` button and tick an item with `Ctrl+L`.
 
 ### 15. Slash commands
 
@@ -155,311 +155,335 @@ Type / to insert headings, tables, callouts, math, diagrams or templates; type [
 
 ### 16. Insert
 
-Code blocks, math, tables, callouts, footnotes, mermaid diagrams, embedded queries, date and time.
+The … button at the end of the Markdown bar (or the Insert menu) adds code blocks, math, tables, callouts, footnotes, mermaid diagrams, embedded queries, date and time.
 
 ![Insert](images/en/tutorial/16-insertMenu.jpg)
 
-**Try it:** Use the **Insert** toolbar button (or **Insert › Blocks**) to add a **Callout** and a **Math block**.
+**Try it:** Use the **…** button at the end of the Markdown bar (or **Insert › Blocks**) to add a **Callout** and a **Math block**.
 
-### 17. Reading view
+### 17. Pictures and table sizes
+
+Drop a picture on a note or use Insert a picture. Drag a picture's bottom-right corner to size it, or the picture itself to move it. Drag a table's column border to set the column width, or its bottom-right corner to set the table's width. Files that are not pictures go in as links that open in their own program.
+
+![Pictures and table sizes](images/en/tutorial/17-pictures.jpg)
+
+**Try it:** In **Start here** drag the picture's corner to size it and drag the picture to another line. Then drag a column border of **A sized table** below.
+
+### 18. Reading view
 
 Ctrl+E switches between editing and reading. Math (LaTeX), diagrams and code highlighting are drawn.
 
-![Reading view](images/en/tutorial/17-reading.jpg)
+![Reading view](images/en/tutorial/18-reading.jpg)
 
 **Try it:** Open the **Math and diagrams** note and switch to the reading view with `Ctrl+E` to see the math and diagrams drawn. `Ctrl+E` again goes back to editing.
 
-### 18. Source mode
+### 19. Source mode
 
 Source mode shows the plain Markdown.
 
-![Source mode](images/en/tutorial/18-source.jpg)
+![Source mode](images/en/tutorial/19-source.jpg)
 
 **Try it:** Turn on **View › Source mode** to see the plain Markdown, and choose it again to go back to live preview.
 
-### 19. Find and replace
+### 20. Find and replace
 
 Ctrl+F finds in the note, Ctrl+H replaces; Ctrl+Shift+F searches the whole vault.
 
-![Find and replace](images/en/tutorial/19-find.jpg)
+![Find and replace](images/en/tutorial/20-find.jpg)
 
 **Try it:** Find a word in the note with `Ctrl+F` and replace it with `Ctrl+H`. `Ctrl+Shift+F` searches the whole vault.
 
 ## 4. Links
 
-### 20. Wiki links
+### 21. Wiki links
 
 [[Note name]] links another note; [[Note#Heading]], [[Note|alias]] and ![[Note]] (embed) work too. Renaming a note updates its links.
 
-![Wiki links](images/en/tutorial/20-wikilinks.jpg)
+![Wiki links](images/en/tutorial/21-wikilinks.jpg)
 
 **Try it:** Type `[[Start here]]` in a note and follow it with `Ctrl`+click (a plain click in the reading view). Embed the note with `![[Start here]]`.
 
-### 21. Backlinks
+### 22. Backlinks
 
 The notes linking here. Unlinked mentions below name this note without a link; one click turns them into links.
 
-![Backlinks](images/en/tutorial/21-backlinks.jpg)
+![Backlinks](images/en/tutorial/22-backlinks.jpg)
 
 **Try it:** In the **Backlinks** pane of the right panel click a note that links here. Open **Unlinked mentions** and press **Link** to turn a mention into a link.
 
-### 22. Outgoing links
+### 23. Outgoing links
 
 The notes this one links to; ones that do not exist yet are made with a click.
 
-![Outgoing links](images/en/tutorial/22-outgoing.jpg)
+![Outgoing links](images/en/tutorial/23-outgoing.jpg)
 
 **Try it:** In **Outgoing links** click a dimmed name (a note that does not exist yet) to create it.
 
-### 23. Graph view
+### 24. Graph view
 
 Notes are dots, links are lines. Drag, zoom with the wheel, click a dot to open its note.
 
-![Graph view](images/en/tutorial/23-graph.jpg)
+![Graph view](images/en/tutorial/24-graph.jpg)
 
 **Try it:** Open the graph with `Ctrl+G` and drag a dot. Zoom with the wheel, hover a dot to highlight its neighbours and click it to open the note.
 
-### 24. Graph settings
+### 25. Graph settings
 
 Filters, colour groups (by query), display (arrows, labels, sizes) and forces (centre, repel, link distance).
 
-![Graph settings](images/en/tutorial/24-graphSettings.jpg)
+![Graph settings](images/en/tutorial/25-graphSettings.jpg)
 
 **Try it:** In **Tools › Graph settings…** add a **Groups** entry with a search (for example `path:Templates`) and a colour, and change the forces to reshape the graph.
 
-### 25. Local graph
+### 26. Local graph
 
 Only the current note and its neighbours; raise the depth to see further.
 
-![Local graph](images/en/tutorial/25-localGraph.jpg)
+![Local graph](images/en/tutorial/26-localGraph.jpg)
 
 **Try it:** Open **Local graph** in the right panel and raise **Depth** to 2 to see the neighbours of the neighbours.
 
 ## 5. Organizing
 
-### 26. Tags
+### 27. Tags
 
 Tags from #tag and the tags property, with counts; nest them as #parent/child.
 
-![Tags](images/en/tutorial/26-tags.jpg)
+![Tags](images/en/tutorial/27-tags.jpg)
 
 **Try it:** Click a tag in the **Tags** pane of the left panel to search for it. Type `#newtag` in a note and see it join the list.
 
-### 27. Search
+### 28. Search
 
 Search the whole vault with tag:, path:, file:, line:, section:, [property:value], "phrases", -exclusions and /regex/.
 
-![Search](images/en/tutorial/27-search.jpg)
+![Search](images/en/tutorial/28-search.jpg)
 
 **Try it:** Open the search with `Ctrl+Shift+F` and type a word. Narrow the results with `tag:`, `path:`, `"an exact phrase"` and `-word`.
 
-### 28. Bookmarks
+### 29. Bookmarks
 
 Bookmark notes, folders and searches you use often.
 
-![Bookmarks](images/en/tutorial/28-bookmarks.jpg)
+![Bookmarks](images/en/tutorial/29-bookmarks.jpg)
 
 **Try it:** Open a note, press **Bookmark / unbookmark** on the toolbar, then open it from the **Bookmarks** pane in the left panel.
 
-### 29. Properties
+### 30. Properties
 
 The YAML front matter at the top of the note: text, list, number, checkbox, date and tag properties.
 
-![Properties](images/en/tutorial/29-properties.jpg)
+![Properties](images/en/tutorial/30-properties.jpg)
 
 **Try it:** In the **Properties** pane press **Add property** and give it a name and a value. It is saved as YAML front matter at the top of the note.
 
-### 30. Outline
+### 31. Inspector
+
+Edit the element at the caret — heading, link, image, tag, task, list item, callout, code or math block, table cell — right in the right panel. On a canvas it edits the selected card or connection.
+
+![Inspector](images/en/tutorial/31-inspector.jpg)
+
+**Try it:** Put the caret in a table cell of **Formatting** and change the cell and the column alignment in the **Inspector**, then press **Row below**. On a heading you can change its level (H1–H6).
+
+### 32. Outline
 
 The note's headings as a table of contents; click one to go there.
 
-![Outline](images/en/tutorial/30-outline.jpg)
+![Outline](images/en/tutorial/32-outline.jpg)
 
 **Try it:** Open a note with several headings (for example **Formatting**) and click a heading in **Outline** to jump there.
 
 ## 6. Views
 
-### 31. Splits
+### 33. Splits
 
 Split right or down to see notes side by side; drag tabs between panes.
 
-![Splits](images/en/tutorial/31-split.jpg)
+![Splits](images/en/tutorial/33-split.jpg)
 
 **Try it:** Split the view with **View › Split right** and open another note on the right. Drag a tab to the other side.
 
-### 32. Canvas
+### 34. Canvas
 
 Place text cards, notes, images and web pages freely and connect them. Right-click the background to add cards.
 
-![Canvas](images/en/tutorial/32-canvas.jpg)
+![Canvas](images/en/tutorial/34-canvas.jpg)
 
 **Try it:** Press **New canvas** on the toolbar and right-click an empty spot to add a card and a note. Drag the dot on a card's edge to another card to connect them.
 
-### 33. Tabs
+### 35. Bases
+
+A base (.base) shows the notes a filter finds as a table, cards or a list by their properties. Click a column header to sort, double-click a cell to change the note's property. The buttons above change columns, sort, grouping and the filter, and a base can keep several views.
+
+![Bases](images/en/tutorial/35-bases.jpg)
+
+**Try it:** Open the **Note list** base, switch to the **List** view, then sort by a column header in the table view and add a column with **Columns**.
+
+### 36. Tabs
 
 Each note gets a tab. Ctrl+click opens a new tab, Ctrl+Tab moves on, pinned tabs stay.
 
-![Tabs](images/en/tutorial/33-tabs.jpg)
+![Tabs](images/en/tutorial/36-tabs.jpg)
 
 **Try it:** Open notes in new tabs with `Ctrl`+click in the file list and move between them with `Ctrl+Tab`. Right-click a tab and choose **Pin tab**.
 
 ## 7. Tools
 
-### 34. Daily notes
+### 37. Daily notes
 
 Alt+D opens or makes today's note; its format, folder and template are in Settings.
 
-![Daily notes](images/en/tutorial/34-daily.jpg)
+![Daily notes](images/en/tutorial/37-daily.jpg)
 
 **Try it:** Open today's daily note with `Alt+D`. Move to the previous and next days with **Go › Daily notes**.
 
-### 35. Templates
+### 38. Templates
 
 Insert a note from the template folder; {{title}}, {{date}} and {{time}} are filled in.
 
-![Templates](images/en/tutorial/35-templates.jpg)
+![Templates](images/en/tutorial/38-templates.jpg)
 
 **Try it:** In a note press `Alt+T` and choose a template. Check that `{{date}}` and `{{title}}` became today's date and the note's title.
 
-### 36. File recovery
+### 39. File recovery
 
 Copies are kept as notes are saved; preview an older state and restore it.
 
-![File recovery](images/en/tutorial/36-recovery.jpg)
+![File recovery](images/en/tutorial/39-recovery.jpg)
 
 **Try it:** Change a note a few times, then choose it in **Tools › File recovery…**, preview an older copy and press **Restore this copy**.
 
-### 37. Workspaces
+### 40. Workspaces
 
 Save the open tabs, splits and panes under a name and bring them back.
 
-![Workspaces](images/en/tutorial/37-workspaces.jpg)
+![Workspaces](images/en/tutorial/40-workspaces.jpg)
 
 **Try it:** Split the view, change the panels and save the layout under a name with **Tools › Save workspace…**. Change the layout, then load it again from **Tools › Workspaces**.
 
-### 38. Slides
+### 41. Slides
 
 A note split at --- becomes a slide show (F5). Arrows move, Esc ends.
 
-![Slides](images/en/tutorial/38-slides.jpg)
+![Slides](images/en/tutorial/41-slides.jpg)
 
 **Try it:** Open the **Slides example** note, whose parts are separated by `---` lines, and press `F5`. Move on with the arrow keys or `Space`, stop with `Esc`.
 
-### 39. Sort data
+### 42. Sort data
 
 Right-click inside a table to sort it by that column or another one, ascending or descending. Whole rows move, and one Ctrl+Z undoes it. A list or selected lines sort A to Z, by number or by length.
 
-![Sort data](images/en/tutorial/39-sortData.jpg)
+![Sort data](images/en/tutorial/42-sortData.jpg)
 
 **Try it:** Right-click inside the table of the **Formatting** note and choose **Sort data › Sort by "Price" · Descending**. The rows go most expensive first, and one `Ctrl+Z` brings them back. Inside a list the same menu sorts the lines A to Z or by number.
 
-### 40. Chart windows
+### 43. Chart windows
 
 A table, selected rows or "name: value" lines become a chart window (Ctrl+Alt+C). Switch between columns, bars, line, area, pie and scatter, turn series off, edit the data, save it as a picture or print it. Open as many windows as you like.
 
-![Chart windows](images/en/tutorial/40-chartWindow.jpg)
+![Chart windows](images/en/tutorial/43-chartWindow.jpg)
 
 **Try it:** Click inside the table and press `Ctrl+Alt+C` (or **Tools › Chart from selection**). In the chart window switch the form to a line or a pie, and under **Data** turn a series off or change a value. Select just two rows and press it again: another chart window opens.
 
 ## 8. Sharing
 
-### 41. Export and web site
+### 44. Export and web site
 
 Export a note, its linked notes, a folder or the whole vault as PDF, HTML or Markdown, or as a web site with search and backlinks.
 
-![Export and web site](images/en/tutorial/41-export.jpg)
+![Export and web site](images/en/tutorial/44-export.jpg)
 
 **Try it:** In **File › Export › Share as a web site…** choose the whole vault and a folder. Open the `index.html` it makes in a browser and try the links and the search.
 
-### 42. Print
+### 45. Print
 
-Pick the paper, orientation, margins and scale, with a preview, and print.
+Choose the paper (or a custom size), orientation, margins on each side, scale, header and footer, page numbers, page range, two-sided and black and white, and print with a preview.
 
-![Print](images/en/tutorial/42-print.jpg)
+![Print](images/en/tutorial/45-print.jpg)
 
-**Try it:** Open **File › Print…** and change the paper size and the margins while watching the preview. **Print** sends it straight to the chosen printer.
+**Try it:** Open **File › Print…** (or the toolbar Print button) and change the paper size, margins (custom too), header and footer and page numbers while watching the preview. **Print** sends it straight to the chosen printer.
 
 ## 9. Customizing
 
-### 43. Themes
+### 46. Themes
 
 The dice picks a random theme, the arrow lists them all; you can also make your own colours.
 
-![Themes](images/en/tutorial/43-theme.jpg)
+![Themes](images/en/tutorial/46-theme.jpg)
 
 **Try it:** Change the theme with the dice button at the right of the toolbar, and open the theme list with the arrow beside it to choose one.
 
-### 44. Language
+### 47. Language
 
 Switches between Korean and English (Ctrl+Shift+L).
 
-![Language](images/en/tutorial/44-language.jpg)
+![Language](images/en/tutorial/47-language.jpg)
 
 **Try it:** Switch to Korean with the flag button on the toolbar (`Ctrl+Shift+L`) and back to English.
 
-### 45. Panels
+### 48. Panels
 
 Fold and unfold the side panels; drag their edges to resize them.
 
-![Panels](images/en/tutorial/45-panels.jpg)
+![Panels](images/en/tutorial/48-panels.jpg)
 
 **Try it:** Collapse and expand the left and right panels with `Ctrl+Shift+1` and `Ctrl+Shift+2`. Drag a panel edge to change its width.
 
-### 46. Bottom panel
+### 49. Bottom panel
 
 The panel under the notes. Tasks gathers every checklist of the vault and ticks them in place, Unresolved links lists the notes not made yet, and Log shows what the app reported in this session.
 
-![Bottom panel](images/en/tutorial/46-bottomPanel.jpg)
+![Bottom panel](images/en/tutorial/49-bottomPanel.jpg)
 
 **Try it:** Open the bottom panel with `Ctrl+Shift+3` and tick a box under **Tasks**: the note's `- [ ]` becomes `- [x]`. Click a name under **Unresolved links** to create that note.
 
-### 47. Settings
+### 50. Settings
 
 The editor (font, line numbers, folding), files & links (where new notes and attachments go, link format), daily notes, screen effects.
 
-![Settings](images/en/tutorial/47-settings.jpg)
+![Settings](images/en/tutorial/50-settings.jpg)
 
 **Try it:** Open the settings with `Ctrl+,` and turn on line numbers under **Editor**. Changes apply at once.
 
-### 48. Core plugins
+### 51. Core plugins
 
 Turn off what you do not use; it disappears from the menus and panes.
 
-![Core plugins](images/en/tutorial/48-plugins.jpg)
+![Core plugins](images/en/tutorial/51-plugins.jpg)
 
 **Try it:** In **Tools › Core plugins…** turn **Slides** off, check that it left the **Tools** menu, and turn it on again.
 
-### 49. Hotkeys
+### 52. Hotkeys
 
 Change the hotkey of any command; clashes are shown.
 
-![Hotkeys](images/en/tutorial/49-hotkeys.jpg)
+![Hotkeys](images/en/tutorial/52-hotkeys.jpg)
 
 **Try it:** In **Tools › Hotkeys…** find a command by name and press a new key for it. A key used by another command is marked.
 
 ## 10. Help
 
-### 50. About
+### 53. About
 
 The ⓘ button shows the version, build information and the author (SHKWON, knix008@naver.com). Errors open a popup with every detail, ready to copy.
 
-![About](images/en/tutorial/50-about.jpg)
+![About](images/en/tutorial/53-about.jpg)
 
 **Try it:** Open the About window with `F1` or the ⓘ toolbar button to see the version and build.
 
-### 51. Tutorial document
+### 54. Tutorial document
 
 The tutorial document and the user's guide in the Help menu explain every feature with pictures.
 
-![Tutorial document](images/en/tutorial/51-tutorialDoc.jpg)
+![Tutorial document](images/en/tutorial/54-tutorialDoc.jpg)
 
 **Try it:** Open **Help › Tutorial document** and **Help › User's guide**. At the top you can jump to a chapter, search the document and print it.
 
-### 52. Done
+### 55. Done
 
 That is the tour. Run it again any time with F11 or Help › Tutorial. Now make a vault of your own!
 
-![Done](images/en/tutorial/52-finish.jpg)
+![Done](images/en/tutorial/55-finish.jpg)
 
 **Try it:** Make your own vault with **New vault** on the start page and write your first note. Any feature can be found by name in the `Ctrl+P` command palette.
 

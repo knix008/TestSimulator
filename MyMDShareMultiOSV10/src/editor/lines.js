@@ -5,6 +5,7 @@
 // (class "w", not editable, not counted as text) that show only where the syntax is hidden.
 import { escapeHtml } from '../domain/markdown.js';
 import { highlightCode } from '../domain/highlight.js';
+import { TABLE_SIZE_RE } from '../domain/tablesize.js';
 
 const FENCE = /^(\s{0,3})(`{3,}|~{3,})(.*)$/;
 const TABLE_SEP = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/;
@@ -66,8 +67,10 @@ export function blockStates(lines) {
     if (line.includes('|') && i + 1 < n && TABLE_SEP.test(lines[i + 1]) && lines[i + 1].includes('-')) {
       let end = i + 2;
       while (end < n && lines[end].trim() && lines[end].includes('|')) end++;
-      const r = regions.push({ kind: 'table', from: i, to: end - 1 }) - 1;
-      for (let k = i; k < end; k++) states[k] = { kind: 'table', region: r };
+      // A size line right above (tablesize.js) belongs to the table.
+      const sized = i > 0 && states[i - 1]?.kind == null && states[i - 1]?.region === -1 && TABLE_SIZE_RE.test(lines[i - 1]);
+      const r = regions.push({ kind: 'table', from: sized ? i - 1 : i, to: end - 1, sized }) - 1;
+      for (let k = sized ? i - 1 : i; k < end; k++) states[k] = { kind: 'table', region: r };
       i = end;
       continue;
     }
@@ -247,7 +250,7 @@ export function renderLine(text, state, w) {
   }
   if (state.kind === 'code') return { html: highlightCode(text, state.lang) || '', cls: ['cm-codeblock'], raw: true };
   if (state.kind === 'math') { m.add(0, text.length, 'cm-math-src'); return { html: m.html(), cls: ['cm-mathblock'] }; }
-  if (state.kind === 'comment') { m.add(0, text.length, 'cm-comment'); return { html: m.html(), cls: ['cm-comment-line'] }; }
+  if (state.kind === 'comment' || (state.kind === 'table' && TABLE_SIZE_RE.test(text))) { m.add(0, text.length, 'cm-comment'); return { html: m.html(), cls: ['cm-comment-line', ...(state.kind === 'table' ? ['cm-table-size'] : [])] }; }
 
   let start = 0;
   let x;

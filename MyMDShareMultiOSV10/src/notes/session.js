@@ -3,6 +3,7 @@
 // All notes are read when the vault opens (the index answers backlinks, tags, search and embeds
 // without waiting); canvases are read on demand. Writes go to the vault and the index together.
 // Renaming or moving a note rewrites the links to it in every other note (Settings › Files).
+import { moveItemIcons } from '../domain/iconsets.js';
 import { VaultIndex, updateLinks } from '../domain/vaultindex.js';
 import { basename, cleanName, dirname, extname, isCanvas, isNote, join, normalize, stem, uniquePath, relativePath } from '../domain/paths.js';
 import { formatDate, applyTemplate } from '../domain/dates.js';
@@ -193,6 +194,7 @@ export class VaultSession {
       }
     }
     this.renameBookmarks(moved);
+    if (this.config.app.itemIcons && Object.keys(this.config.app.itemIcons).length) { this.config.app.itemIcons = moveItemIcons(this.config.app.itemIcons, moved); this.saveConfig('app'); }
     this.events.changed?.([from, to], 'rename');
     return { path: to, changed, moved };
   }
@@ -350,21 +352,53 @@ export class VaultSession {
 
   // ───────────────────────── bookmarks
 
-  isBookmarked(path) { return this.config.bookmarks.some((b) => b.type === 'file' && b.path === path); }
+  /** Every bookmark, also those inside groups ({ type: 'group', title, items }). */
+  allBookmarks(list = this.config.bookmarks, out = []) {
+    for (const b of list) { if (b.type === 'group') this.allBookmarks(b.items ?? [], out); else out.push(b); }
+    return out;
+  }
+
+  isBookmarked(path) { return this.allBookmarks().some((b) => b.type === 'file' && b.path === path); }
 
   toggleBookmark(item) {
-    const list = this.config.bookmarks;
-    const at = list.findIndex((b) => b.type === item.type && b.path === item.path && (b.query ?? '') === (item.query ?? '') && (b.sub ?? '') === (item.sub ?? ''));
-    if (at >= 0) list.splice(at, 1); else list.push({ ...item, ctime: Date.now() });
+    const same = (b) => b.type === item.type && b.path === item.path && (b.query ?? '') === (item.query ?? '') && (b.sub ?? '') === (item.sub ?? '');
+    // Already there (also in a group): taken away.
+    const remove = (list) => {
+      const at = list.findIndex(same);
+      if (at >= 0) { list.splice(at, 1); return true; }
+      return list.some((b) => b.type === 'group' && remove(b.items ?? []));
+    };
+    const removed = remove(this.config.bookmarks);
+    if (!removed) this.config.bookmarks.push({ ...item, ctime: Date.now() });
     this.saveConfig('bookmarks');
-    return at < 0;
+    return !removed;
+  }
+
+  /** A bookmark group with the given bookmarks in it (Bookmark all tabs, New bookmark group). */
+  addBookmarkGroup(title, items = []) {
+    this.config.bookmarks.push({ type: 'group', title, items: items.map((b) => ({ ...b, ctime: Date.now() })), ctime: Date.now() });
+    this.saveConfig('bookmarks');
+  }
+
+  /** The bookmark at a key ("3" or "3.1" inside a group): { item, list, index } or null. */
+  bookmarkAt(key) {
+    let list = this.config.bookmarks;
+    const parts = String(key).split('.').map(Number);
+    for (let k = 0; k < parts.length; k++) {
+      const item = list[parts[k]];
+      if (!item) return null;
+      if (k === parts.length - 1) return { item, list, index: parts[k] };
+      if (item.type !== 'group') return null;
+      list = item.items ?? (item.items = []);
+    }
+    return null;
   }
 
   /** Bookmarks follow renamed files. */
   renameBookmarks(moved) {
     const map = new Map(moved);
     let any = false;
-    for (const b of this.config.bookmarks) if (b.path && map.has(b.path)) { b.path = map.get(b.path); any = true; }
+    for (const b of this.allBookmarks()) if (b.path && map.has(b.path)) { b.path = map.get(b.path); any = true; }
     if (any) this.saveConfig('bookmarks');
   }
 }

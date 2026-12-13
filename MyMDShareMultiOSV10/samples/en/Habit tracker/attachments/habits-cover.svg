@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="300" viewBox="0 0 640 300">
+<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#14b8a6"/><stop offset="1" stop-color="#6366f1"/></linearGradient></defs>
+<rect width="640" height="300" rx="22" fill="url(#bg)"/><circle cx="306" cy="205" r="25" fill="#fff" opacity="0.07"/><circle cx="327" cy="162" r="73" fill="#fff" opacity="0.09"/><circle cx="123" cy="257" r="64" fill="#fff" opacity="0.13"/><circle cx="202" cy="45" r="38" fill="#fff" opacity="0.05"/><circle cx="33" cy="86" r="48" fill="#fff" opacity="0.13"/><circle cx="396" cy="210" r="17" fill="#fff" opacity="0.07"/><circle cx="201" cy="226" r="48" fill="#fff" opacity="0.06"/><circle cx="460" cy="244" r="67" fill="#fff" opacity="0.06"/><circle cx="182" cy="18" r="20" fill="#fff" opacity="0.06"/><path d="M0 244.85866534058005 C160 191.22736925259233 320 272.19508859794587 640 231.4306379109621 V300 H0Z" fill="#fff" opacity="0.10"/>
+<rect x="44" y="70" width="140" height="140" rx="30" fill="#fff" opacity="0.95"/>
+<g transform="translate(60 86) scale(4.5)" fill="none" stroke="#14b8a6" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" color="#14b8a6"><rect x="3" y="4" width="6" height="6" rx="1"/><path d="M4.5 7l1.2 1.2L8 5.8"/><rect x="3" y="14" width="6" height="6" rx="1"/><path d="M12 7h9M12 17h9"/></g>
+<text x="214" y="138" font-family="system-ui, 'Segoe UI', 'Malgun Gothic', sans-serif" font-size="40" font-weight="700" fill="#fff">Habit tracker</text>
+<text x="216" y="178" font-family="system-ui, 'Segoe UI', 'Malgun Gothic', sans-serif" font-size="20" fill="#fff" opacity="0.9">Tables by day, weekly review</text>
+</svg>

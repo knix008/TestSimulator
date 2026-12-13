@@ -11,6 +11,8 @@ import { fuzzy } from '../domain/search.js';
 import { basename, dirname, isImage, isNote, stem } from '../domain/paths.js';
 import { embedHtml, hydrateMedia, renderNote, renderOptions, toggleTaskLine } from './render.js';
 import { icon } from '../icons.js';
+import { mdBarHtml, updateMdBarNav } from './mdbar.js';
+import { applyInspect, inspectAt } from '../domain/inspect.js';
 import { t } from '../i18n.js';
 
 const SAVE_DELAY = 700;
@@ -27,8 +29,10 @@ export class NoteView {
     this.find = { open: false, replace: false, query: '', replaceWith: '', matchCase: false, regex: false, index: -1, matches: [] };
     this.el = document.createElement('div');
     this.el.className = 'view note-view';
-    this.el.innerHTML = `<div class="find-bar" hidden></div><div class="note-body"></div>`;
+    this.el.innerHTML = `<div class="md-bar" role="toolbar" aria-label="${escapeHtml(t('mdbar.title'))}"></div><div class="find-bar" hidden></div><div class="note-body"></div>`;
     this.body = this.el.querySelector('.note-body');
+    this.bar = this.el.querySelector('.md-bar');
+    this.bindBar();
     this.editor = null;
     this.pendingState = state;
   }
@@ -67,8 +71,27 @@ export class NoteView {
     this.el.classList.toggle('is-reading', this.mode === 'reading');
     this.el.classList.toggle('is-source', this.mode === 'source');
     if (this.mode === 'reading') this.buildReading(); else this.buildEditor();
+    this.drawBar();
     this.applyLook();
+    this.renderDocLinks();
     this.restoreScroll(scroll);
+  }
+
+  /** Settings › Backlinks in document: the notes that link here, listed under the note's text. */
+  renderDocLinks() {
+    const s = this.app.settings();
+    const host = this.mode === 'reading' ? this.body.querySelector('.reading-inner') : this.editor?.scroller;
+    if (!host) return;
+    let box = host.querySelector(':scope > .note-backlinks');
+    if (!s.backlinksInDocument || s.plugins?.backlinks === false || !this.session) { box?.remove(); host.classList.remove('has-doc-links'); return; }
+    if (!box) { box = document.createElement('section'); box.className = 'note-backlinks'; host.append(box); }
+    host.classList.add('has-doc-links');
+    const index = this.session.index;
+    const linked = index.backlinks(this.path);
+    const lineOf = (source, line) => (index.texts.get(source) ?? '').split('\n')[line] ?? '';
+    const rows = linked.map((b) => `<div class="search-file"><div class="search-file-head">${icon('note')}<span class="search-file-name" data-open="${escapeHtml(b.source)}">${escapeHtml(stem(b.source))}</span><span class="count">${b.links.length}</span></div>
+      ${b.links.slice(0, 10).map((l) => `<div class="search-hit" data-open="${escapeHtml(b.source)}" data-line="${l.line}">${escapeHtml(lineOf(b.source, l.line).trim().slice(0, 240))}</div>`).join('')}</div>`).join('');
+    box.innerHTML = `<div class="note-backlinks-head">${icon('backlinks')}<span>${escapeHtml(t('backlinks.linked'))}</span><span class="count">${linked.length}</span></div>${rows || `<p class="panel-hint small">${escapeHtml(t('backlinks.none'))}</p>`}`;
   }
 
   applyLook() {
@@ -121,6 +144,7 @@ export class NoteView {
       smartLists: s.smartLists,
       foldHeading: s.foldHeading,
       foldIndent: s.foldIndent,
+      vim: s.vimMode,
     });
     const head = document.createElement('div');
     head.className = 'note-head';
@@ -213,11 +237,17 @@ export class NoteView {
           return embedHtml(session(), view.path, { path: p, sub: sub ?? '', alias: alias ?? '' }) ?? `<span class="internal-embed is-unresolved">${escapeHtml(inner)}</span>`;
         },
         image: (src, alt) => {
-          if (/^[a-z][a-z0-9+.-]*:/i.test(src)) return `<img src="${escapeHtml(src)}" alt="${escapeHtml(alt)}" loading="lazy">`;
+          // ![alt|300](src) or ![alt|300x200](src): a size set by hand or with the mouse.
+          const size = /^(.*?)\|(\d+)(?:x(\d+))?$/.exec(alt);
+          const text = size ? size[1] : alt;
+          const dims = size ? ` width="${size[2]}"${size[3] ? ` height="${size[3]}"` : ''}` : '';
+          if (/^[a-z][a-z0-9+.-]*:/i.test(src)) return `<img src="${escapeHtml(src)}" alt="${escapeHtml(text)}"${dims} loading="lazy">`;
           let path = src;
           try { path = decodeURI(src); } catch { /* keep */ }
           const target = session().index.resolve(path, view.path);
-          return target && isImage(target) ? `<img data-vault-src="${escapeHtml(target)}" alt="${escapeHtml(alt)}" loading="lazy">` : `<span class="is-unresolved">${escapeHtml(alt || src)}</span>`;
+          if (target && isImage(target)) return `<img data-vault-src="${escapeHtml(target)}" alt="${escapeHtml(text)}"${dims} loading="lazy">`;
+          if (target) return embedHtml(session(), view.path, { path: target, sub: '', alias: '' }) ?? '';
+          return `<span class="is-unresolved">${escapeHtml(text || src)}</span>`;
         },
         exists: (target) => !target || Boolean(session().index.resolve(target.split('#')[0], view.path)),
       },
@@ -231,6 +261,10 @@ export class NoteView {
       pasteHtml: (html) => (/<(p|h[1-6]|ul|ol|table|pre|blockquote|a|strong|em|b|i)\b/i.test(html) ? htmlToMarkdown(html) : null),
       linkFor: (path) => session().linkTo(path, view.path, { embed: !isNote(path) && isImage(path) }),
       onKey: (e) => view.onEditorKey(e),
+      // Vim key bindings: the mode in the status bar, Ex commands (:w, :q, :e …) as the program's own.
+      onVimMode: (mode, message) => view.app.vimMode?.(view, mode, message),
+      vimCommand: (name, arg) => view.app.vimCommand?.(view, name, arg),
+      t: (key, values) => t(key, values),
     };
   }
 
@@ -294,7 +328,7 @@ export class NoteView {
   renamed(path) {
     this.path = path;
     const title = this.el.querySelector('[data-inline-title]');
-    if (title && document.activeElement !== title) title.textContent = stem(path);
+    if (title && title.ownerDocument.activeElement !== title) title.textContent = stem(path);
   }
 
   // ───────────────────────── modes
@@ -359,24 +393,107 @@ export class NoteView {
     return { ...countWords(text), selection: Boolean(selected) };
   }
 
+  // ───────────────────────── the inspector (right panel)
+
+  /** What the caret is on: { elements } for the inspector pane, or { hint } when there is nothing to edit. */
+  inspect() {
+    if (!this.editor) return { hint: 'inspect.reading' };
+    const at = this.editor.cursor();
+    this.inspected = { at };
+    return { elements: inspectAt(this.editor.lines, at), at, empty: 'inspect.emptyLine' };
+  }
+
+  /** Writes element `index` back with new field values (or runs one of its actions); the caret stays. */
+  applyInspect(index, values, action = null) {
+    const e = this.editor;
+    if (!e) return false;
+    const at = this.inspected?.at ?? e.cursor();
+    const element = inspectAt(e.lines, at)[index];
+    if (!element) return false;
+    const change = applyInspect(e.lines, element, values, action);
+    if (!change || e.textBetween(change.from, change.to) === change.text) return false;
+    e.replaceRange(change.text, change.from, change.to, { select: 'none' });
+    const line = Math.min(at.line, e.lines.length - 1);
+    e.setSelection({ line, ch: Math.min(at.ch, (e.lines[line] ?? '').length) }, undefined, { scroll: false });
+    this.inspected = { at: e.cursor() };
+    return true;
+  }
+
+  // ───────────────────────── the Markdown bar
+
+  /** Draws the bar for the current settings and mode (hidden in the reading view or when turned off). */
+  drawBar() {
+    const style = this.app.settings().markdownBar ?? 'full';
+    const hidden = style === 'off' || this.mode === 'reading';
+    this.bar.hidden = hidden;
+    if (hidden) return;
+    const key = `${style}|${this.app.language?.()}`;
+    if (this.barKey !== key) { this.bar.innerHTML = mdBarHtml(this.app, style); this.barKey = key; this.bar.classList.toggle('icons-only', style === 'icons'); }
+    this.updateBar();
+    if (!this.barObserver && typeof ResizeObserver === 'function') {
+      const win = this.el.ownerDocument.defaultView ?? window;
+      this.barObserver = new win.ResizeObserver(() => updateMdBarNav(this.bar));
+      this.barObserver.observe(this.bar);
+    }
+  }
+
+  /** Moved to another window (workspace.js): the size watcher of that window. */
+  adopted() {
+    this.barObserver?.disconnect();
+    this.barObserver = null;
+    this.drawBar();
+    this.editor?.watchDocument();
+  }
+
+  /** Enables the buttons whose commands can run, and "<" ">". */
+  updateBar() {
+    if (this.bar.hidden) return;
+    for (const button of this.bar.querySelectorAll('[data-md]')) button.disabled = this.app.commandEnabled ? !this.app.commandEnabled(button.dataset.md) : false;
+    updateMdBarNav(this.bar);
+  }
+
+  bindBar() {
+    // Pressing a button keeps the focus and the selection in the note.
+    this.bar.addEventListener('mousedown', (e) => { if (e.target.closest('button')) e.preventDefault(); });
+    this.bar.addEventListener('click', (e) => {
+      const scroll = e.target.closest('[data-md-scroll]');
+      const strip = this.bar.querySelector('.md-strip');
+      if (scroll && strip) {
+        strip.scrollBy({ left: Number(scroll.dataset.mdScroll) * Math.max(120, strip.clientWidth * 0.6), behavior: 'smooth' });
+        setTimeout(() => updateMdBarNav(this.bar), 320);
+        return;
+      }
+      const button = e.target.closest('[data-md]');
+      if (!button || button.disabled) return;
+      const rect = button.getBoundingClientRect();
+      this.app.run(button.dataset.md, { anchor: this.app.anchorBelow?.(button) ?? { x: rect.left, y: rect.bottom }, view: this });
+      this.editor?.focus();
+    });
+    this.bar.addEventListener('scroll', () => updateMdBarNav(this.bar), { capture: true, passive: true });
+  }
+
   settingsChanged() {
     const s = this.app.settings();
+    this.drawBar();
     if (this.editor) {
-      this.editor.setOptions({ spellcheck: s.spellcheck, autoPair: s.autoPair, tabSize: s.tabSize, useTab: s.indentWithTabs, lineNumbers: s.showLineNumbers, readableWidth: s.readableLineLength, smartLists: s.smartLists, foldHeading: s.foldHeading, foldIndent: s.foldIndent });
+      this.editor.setOptions({ spellcheck: s.spellcheck, autoPair: s.autoPair, tabSize: s.tabSize, useTab: s.indentWithTabs, lineNumbers: s.showLineNumbers, readableWidth: s.readableLineLength, smartLists: s.smartLists, foldHeading: s.foldHeading, foldIndent: s.foldIndent, vim: s.vimMode });
     } else this.renderReading();
     const head = this.el.querySelector('.note-head, .reading-inner');
     const title = this.el.querySelector('[data-inline-title]');
     if (Boolean(title) !== s.showInlineTitle) this.build();
     else if (head) this.applyLook();
+    this.renderDocLinks();
   }
 
   /** Other notes changed (an embed or a link target may look different now). */
   vaultChanged() {
     if (this.mode === 'reading') this.renderReading();
     else this.editor?.renderAll();
+    this.renderDocLinks();
   }
 
   destroy() {
+    this.barObserver?.disconnect();
     clearTimeout(this.saveTimer);
     if (this.dirty) this.save();
     this.editor?.destroy();
@@ -447,8 +564,9 @@ export class NoteView {
     this.find.open = false;
     this.el.querySelector('.find-bar').hidden = true;
     this.editor?.clearHighlights();
-    globalThis.CSS?.highlights?.delete('md-find');
-    globalThis.CSS?.highlights?.delete('md-find-current');
+    const paint = (this.el.ownerDocument.defaultView ?? window).CSS?.highlights;
+    paint?.delete('md-find');
+    paint?.delete('md-find-current');
     this.editor?.focus();
   }
 
@@ -506,19 +624,21 @@ export class NoteView {
   findInReading() {
     const f = this.find;
     const host = this.body.querySelector('[data-reading]');
-    globalThis.CSS?.highlights?.delete('md-find');
+    (this.el.ownerDocument.defaultView ?? window).CSS?.highlights?.delete('md-find');
     if (!host || !f.query || !globalThis.Highlight) return [];
     let re;
     try { re = new RegExp(f.regex ? f.query : f.query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), f.matchCase ? 'g' : 'gi'); } catch { return []; }
     const ranges = [];
-    const walker = document.createTreeWalker(host, NodeFilter.SHOW_TEXT);
+    const doc = host.ownerDocument;
+    const win = doc.defaultView ?? window;
+    const walker = doc.createTreeWalker(host, NodeFilter.SHOW_TEXT);
     while (walker.nextNode()) {
       const node = walker.currentNode;
       re.lastIndex = 0;
       let m;
-      while ((m = re.exec(node.data)) && m[0]) { const r = new Range(); r.setStart(node, m.index); r.setEnd(node, m.index + m[0].length); ranges.push(r); }
+      while ((m = re.exec(node.data)) && m[0]) { const r = doc.createRange(); r.setStart(node, m.index); r.setEnd(node, m.index + m[0].length); ranges.push(r); }
     }
-    CSS.highlights.set('md-find', new Highlight(...ranges));
+    win.CSS?.highlights?.set('md-find', new win.Highlight(...ranges));
     return ranges;
   }
 
@@ -529,7 +649,8 @@ export class NoteView {
     const m = f.matches[f.index];
     if (this.editor) { this.editor.setSelection(m.from, m.to); this.editor.highlightMatches(f.matches, f.index); } else if (m instanceof Range) {
       m.startContainer.parentElement?.scrollIntoView({ block: 'center' });
-      CSS.highlights.set('md-find-current', new Highlight(m));
+      const win = this.el.ownerDocument.defaultView ?? window;
+      win.CSS?.highlights?.set('md-find-current', new win.Highlight(m));
     }
     const count = this.el.querySelector('[data-find-count]');
     if (count) count.textContent = `${f.index + 1} / ${f.matches.length}`;

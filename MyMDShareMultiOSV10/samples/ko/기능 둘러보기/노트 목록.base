@@ -1,0 +1,9 @@
+filter: ""
+views:
+  - name: "표"
+    type: "table"
+    columns: ["file.name", "file.tags", "file.links", "file.backlinks", "file.mtime"]
+    sort: "-file.backlinks"
+  - name: "목록"
+    type: "list"
+    columns: ["file.name", "file.tags"]

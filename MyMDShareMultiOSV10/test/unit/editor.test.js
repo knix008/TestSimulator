@@ -158,3 +158,33 @@ test('suggestions: [[ asks for notes, # for tags, / for commands; Enter takes th
   assert.ok(!editor.suggestion, 'a slash inside a word is not a command');
   done();
 });
+
+test('pictures: a new width is written into the embed, a picture moves to another line (one undo step each)', { skip }, () => {
+  const { editor, done } = make('# Title\n![[pic.png|200]]\ntext\n![alt|90](b.png) after');
+  editor.resizeEmbed(1, 0, 320.4);
+  assert.equal(editor.lines[1], '![[pic.png|320]]');
+  editor.resizeEmbed(3, 0, 150);
+  assert.equal(editor.lines[3], '![alt|150](b.png) after');
+  editor.undo();
+  assert.equal(editor.lines[3], '![alt|90](b.png) after');
+  editor.moveEmbed(1, 0, 2, true);
+  assert.deepEqual(editor.lines, ['# Title', 'text', '![[pic.png|320]]', '![alt|90](b.png) after']);
+  editor.moveEmbed(3, 0, 0, false);
+  assert.deepEqual(editor.lines, ['![alt|90](b.png)', '# Title', 'text', '![[pic.png|320]]', 'after']);
+  editor.undo();
+  assert.deepEqual(editor.lines, ['# Title', 'text', '![[pic.png|320]]', '![alt|90](b.png) after']);
+  done();
+});
+
+test('tables: the size line above a table belongs to it and is written in place', { skip }, () => {
+  const { editor, done } = make('intro\n| a | b |\n| --- | --- |\n| 1 | 2 |');
+  let region = editor.blocks.regions.find((r) => r.kind === 'table');
+  assert.equal(region.from, 1);
+  editor.setTableSize(region, '<!-- table: cols=30,70 -->');
+  region = editor.blocks.regions.find((r) => r.kind === 'table');
+  assert.deepEqual([region.from, region.to, region.sized], [1, 4, true]);
+  editor.setTableSize(region, '<!-- table: width=50% cols=40,60 -->');
+  assert.equal(editor.lines[1], '<!-- table: width=50% cols=40,60 -->');
+  assert.equal(editor.lines.length, 5);
+  done();
+});

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="300" viewBox="0 0 640 300">
+<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#06b6d4"/><stop offset="1" stop-color="#22c55e"/></linearGradient></defs>
+<rect width="640" height="300" rx="22" fill="url(#bg)"/><circle cx="560" cy="25" r="20" fill="#fff" opacity="0.06"/><circle cx="580" cy="287" r="38" fill="#fff" opacity="0.11"/><circle cx="556" cy="54" r="85" fill="#fff" opacity="0.08"/><circle cx="128" cy="242" r="73" fill="#fff" opacity="0.08"/><circle cx="291" cy="210" r="34" fill="#fff" opacity="0.06"/><circle cx="550" cy="245" r="51" fill="#fff" opacity="0.06"/><circle cx="426" cy="53" r="26" fill="#fff" opacity="0.11"/><circle cx="586" cy="186" r="67" fill="#fff" opacity="0.11"/><circle cx="311" cy="284" r="25" fill="#fff" opacity="0.10"/><path d="M0 242.81584247481078 C160 209.83850235119462 320 278.3916724147275 640 233.27447519637644 V300 H0Z" fill="#fff" opacity="0.10"/>
+<rect x="44" y="70" width="140" height="140" rx="30" fill="#fff" opacity="0.95"/>
+<g transform="translate(60 86) scale(4.5)" fill="none" stroke="#06b6d4" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" color="#06b6d4"><rect x="3" y="3" width="7" height="5" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="8.5" y="16" width="7" height="5" rx="1"/><path d="M6.5 8v3h11V8M12 11v5"/></g>
+<text x="214" y="138" font-family="system-ui, 'Segoe UI', 'Malgun Gothic', sans-serif" font-size="40" font-weight="700" fill="#fff">제품 로드맵</text>
+<text x="216" y="178" font-family="system-ui, 'Segoe UI', 'Malgun Gothic', sans-serif" font-size="20" fill="#fff" opacity="0.9">간트 차트·사용자 이야기·우선순위</text>
+</svg>

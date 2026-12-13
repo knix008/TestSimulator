@@ -54,7 +54,9 @@ export class HoverPreview {
     card.innerHTML = `<div class="hover-head">${icon(isNote(path) ? 'note' : isCanvas(path) ? 'canvas' : 'file')}<b>${escapeHtml(stem(path))}${sub ? ` › ${escapeHtml(sub)}` : ''}</b><span class="grow"></span>
       <button class="icon-button" data-hover-open title="${escapeHtml(t('hover.open'))}" aria-label="${escapeHtml(t('hover.open'))}">${icon('openExternal')}</button></div>
       <div class="hover-body">${body}</div>`;
-    document.body.append(card);
+    // In the window the link is in (a tab moved to a window of its own has its cards there).
+    const doc = anchor?.ownerDocument ?? document;
+    doc.body.append(card);
     hydrateMedia(session, card);
     this.place(card, anchor, point ?? { x: event?.clientX ?? 0, y: event?.clientY ?? 0 });
     card.addEventListener('mouseenter', () => clearTimeout(this.closeTimer));
@@ -73,12 +75,13 @@ export class HoverPreview {
 
   place(card, anchor, point) {
     const rect = anchor?.getBoundingClientRect?.() ?? { left: point.x, right: point.x, top: point.y, bottom: point.y };
-    const w = Math.min(460, window.innerWidth - 24);
+    const win = card.ownerDocument.defaultView ?? window;
+    const w = Math.min(460, win.innerWidth - 24);
     card.style.width = `${w}px`;
     const h = Math.min(card.offsetHeight, 360);
-    let left = Math.min(Math.max(12, rect.left), window.innerWidth - w - 12);
+    let left = Math.min(Math.max(12, rect.left), win.innerWidth - w - 12);
     let top = rect.bottom + 6;
-    if (top + h > window.innerHeight - 12) top = Math.max(12, rect.top - h - 6);
+    if (top + h > win.innerHeight - 12) top = Math.max(12, rect.top - h - 6);
     card.style.left = `${left}px`;
     card.style.top = `${top}px`;
   }

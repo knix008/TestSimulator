@@ -55,16 +55,16 @@ export const TRY = {
     en: 'Type `# Heading` and `**bold**` in your note, then move the cursor to another line: the Markdown marks hide and only the formatting stays.',
   },
   formatToolbar: {
-    ko: '낱말을 선택하고 `Ctrl+B`, `Ctrl+I`를 눌러 봅니다. 도구 모음의 **체크리스트** 단추로 할 일 목록을 만들고 `Ctrl+L`로 체크합니다.',
-    en: 'Select a word and press `Ctrl+B`, then `Ctrl+I`. Make a to-do list with the **Checklist** toolbar button and tick an item with `Ctrl+L`.',
+    ko: '낱말을 선택하고 Markdown 막대의 `**` 단추를 누른 뒤 `Ctrl+I`도 눌러 봅니다. 막대의 `- [ ]` 단추로 할 일 목록을 만들고 `Ctrl+L`로 체크합니다.',
+    en: 'Select a word and press the `**` button on the Markdown bar, then `Ctrl+I`. Make a to-do list with the bar\'s `- [ ]` button and tick an item with `Ctrl+L`.',
   },
   slash: {
     ko: '빈 줄에서 `/`를 치고 **표**를 골라 넣습니다. 이어서 `[[`를 치고 목록에서 다른 노트를 골라 링크를 겁니다.',
     en: 'On an empty line type `/` and choose **Table**. Then type `[[` and pick another note from the list to link it.',
   },
   insertMenu: {
-    ko: '도구 모음의 **넣기** 단추(또는 **삽입 › 블록**)에서 **콜아웃**과 **수식 블록**을 넣어 봅니다.',
-    en: 'Use the **Insert** toolbar button (or **Insert › Blocks**) to add a **Callout** and a **Math block**.',
+    ko: 'Markdown 막대 끝의 **…** 단추(또는 **삽입 › 블록**)에서 **콜아웃**과 **수식 블록**을 넣어 봅니다.',
+    en: 'Use the **…** button at the end of the Markdown bar (or **Insert › Blocks**) to add a **Callout** and a **Math block**.',
   },
   reading: {
     ko: '**수식과 다이어그램** 노트를 열고 `Ctrl+E`로 읽기 보기로 바꿔 수식과 다이어그램을 봅니다. `Ctrl+E`를 다시 누르면 편집으로 돌아옵니다.',
@@ -118,6 +118,18 @@ export const TRY = {
     ko: '오른쪽 패널의 **속성**에서 **속성 추가**를 눌러 이름과 값을 넣습니다. 노트 맨 위에 YAML 머리말로 저장됩니다.',
     en: 'In the **Properties** pane press **Add property** and give it a name and a value. It is saved as YAML front matter at the top of the note.',
   },
+  pictures: {
+    ko: '**시작하기**의 그림 모서리를 끌어 크기를 바꾸고, 그림을 다른 줄로 끌어 옮깁니다. 아래 **크기를 바꾼 표**의 열 경계를 끌어 봅니다.',
+    en: 'In **Start here** drag the picture\'s corner to size it and drag the picture to another line. Then drag a column border of **A sized table** below.',
+  },
+  bases: {
+    ko: '**노트 목록** 베이스를 열고 **목록** 보기로 바꾼 뒤, 표 보기에서 열 제목을 눌러 정렬하고 **열 고르기**로 열을 더합니다.',
+    en: 'Open the **Note list** base, switch to the **List** view, then sort by a column header in the table view and add a column with **Columns**.',
+  },
+  inspector: {
+    ko: '**서식 모음**의 표 안 한 칸에 커서를 두고 오른쪽 **요소 속성**에서 칸 내용과 열 정렬을 바꾼 뒤 **아래에 행**을 누릅니다. 제목에 커서를 두면 수준(H1–H6)을 바꿀 수 있습니다.',
+    en: 'Put the caret in a table cell of **Formatting** and change the cell and the column alignment in the **Inspector**, then press **Row below**. On a heading you can change its level (H1–H6).',
+  },
   outline: {
     ko: '제목이 여러 개인 노트(예: **서식 모음**)를 열고 **개요**에서 제목을 눌러 그 자리로 갑니다.',
     en: 'Open a note with several headings (for example **Formatting**) and click a heading in **Outline** to jump there.',
@@ -167,8 +179,8 @@ export const TRY = {
     en: 'In **File › Export › Share as a web site…** choose the whole vault and a folder. Open the `index.html` it makes in a browser and try the links and the search.',
   },
   print: {
-    ko: '**파일 › 인쇄…**를 열어 종이 크기와 여백을 바꾸며 미리 보기를 확인합니다. **인쇄**는 고른 프린터로 바로 보냅니다.',
-    en: 'Open **File › Print…** and change the paper size and the margins while watching the preview. **Print** sends it straight to the chosen printer.',
+    ko: '**파일 › 인쇄…**(또는 도구 모음의 인쇄 단추)를 열어 종이 크기·여백(직접 입력)·머리글과 바닥글·쪽 번호를 바꾸며 미리 보기를 확인합니다. **인쇄**는 고른 프린터로 바로 보냅니다.',
+    en: 'Open **File › Print…** (or the toolbar Print button) and change the paper size, margins (custom too), header and footer and page numbers while watching the preview. **Print** sends it straight to the chosen printer.',
   },
   theme: {
     ko: '툴바 오른쪽의 주사위 단추로 테마를 바꿔 보고, 옆의 화살표로 테마 목록을 열어 마음에 드는 테마를 고릅니다.',

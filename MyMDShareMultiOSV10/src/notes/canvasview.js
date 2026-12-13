@@ -136,6 +136,43 @@ export class CanvasView {
     this.drawEdges();
     this.applyView();
     this.drawSelectionBar();
+    this.app.selectionChanged?.(this);
+  }
+
+  /** The one selected card or connection as an inspector element (right panel). */
+  inspect() {
+    const one = this.selection.size === 1 ? [...this.selection][0] : null;
+    const node = one ? this.nodeById(one) : null;
+    const edge = one && !node ? this.data.edges.find((e) => e.id === one) : null;
+    const colors = { key: 'color', type: 'select', options: ['', '1', '2', '3', '4', '5', '6'] };
+    if (node) {
+      const main = { text: [{ key: 'text', type: 'textarea', value: node.text ?? '' }], file: [{ key: 'file', type: 'text', value: node.file ?? '' }], link: [{ key: 'url', type: 'text', value: node.url ?? '' }], group: [{ key: 'label', type: 'text', value: node.label ?? '' }] }[node.type] ?? [];
+      const box = ['x', 'y', 'width', 'height'].map((key) => ({ key, type: 'number', value: Math.round(node[key] ?? 0), min: key === 'width' || key === 'height' ? 40 : -100000, max: 100000 }));
+      return { elements: [{ kind: `canvas.${node.type}`, id: node.id, fields: [...main, { ...colors, value: node.color ?? '' }, ...box], actions: ['bringFront', 'delete'] }] };
+    }
+    if (edge) {
+      return { elements: [{ kind: 'canvas.edge', id: edge.id, fields: [{ key: 'label', type: 'text', value: edge.label ?? '' }, { ...colors, value: edge.color ?? '' }, { key: 'fromEnd', type: 'select', value: edge.fromEnd ?? 'none', options: ['none', 'arrow'] }, { key: 'toEnd', type: 'select', value: edge.toEnd ?? 'arrow', options: ['none', 'arrow'] }], actions: ['delete'] }] };
+    }
+    return { hint: this.selection.size > 1 ? 'inspect.many' : 'inspect.canvasEmpty' };
+  }
+
+  applyInspect(index, values, action = null) {
+    const id = this.selection.size === 1 ? [...this.selection][0] : null;
+    if (!id) return false;
+    if (action === 'delete') { this.deleteSelection(); return true; }
+    this.change((d) => {
+      const node = d.nodes.find((n) => n.id === id);
+      const edge = node ? null : d.edges.find((e) => e.id === id);
+      const target = node ?? edge;
+      if (!target) return;
+      if (action === 'bringFront' && node) { d.nodes.splice(d.nodes.indexOf(node), 1); d.nodes.push(node); return; }
+      for (const [key, value] of Object.entries(values)) {
+        if (['x', 'y', 'width', 'height'].includes(key)) { const n = Number(value); if (Number.isFinite(n)) target[key] = key === 'width' || key === 'height' ? Math.max(40, n) : n; }
+        else if (value === '' && ['color', 'label'].includes(key)) delete target[key];
+        else target[key] = value;
+      }
+    });
+    return true;
   }
 
   nodeHtml(n) {
@@ -511,7 +548,7 @@ export class CanvasView {
     }, () => {
       ghost.remove();
     }, (ev) => {
-      const target = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('[data-node]');
+      const target = this.el.ownerDocument.elementFromPoint(ev.clientX, ev.clientY)?.closest('[data-node]');
       if (!target || target.dataset.node === fromId) return;
       const to = this.nodeById(target.dataset.node);
       const p = this.toBoard(ev.clientX, ev.clientY);
@@ -525,14 +562,15 @@ export class CanvasView {
     target.setPointerCapture?.(e.pointerId);
     let moved = false;
     const onMove = (ev) => { if (!moved && Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) < 3) return; moved = true; move(ev); };
+    const win = this.el.ownerDocument.defaultView ?? window;
     const onUp = (ev) => {
-      window.removeEventListener('pointermove', onMove, true);
-      window.removeEventListener('pointerup', onUp, true);
+      win.removeEventListener('pointermove', onMove, true);
+      win.removeEventListener('pointerup', onUp, true);
       end(moved, ev);
       if (moved) drop?.(ev);
     };
-    window.addEventListener('pointermove', onMove, true);
-    window.addEventListener('pointerup', onUp, true);
+    win.addEventListener('pointermove', onMove, true);
+    win.addEventListener('pointerup', onUp, true);
   }
 
   vaultChanged() { this.render(); }

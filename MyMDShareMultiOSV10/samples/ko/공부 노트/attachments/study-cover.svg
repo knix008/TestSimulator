@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="300" viewBox="0 0 640 300">
+<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a855f7"/><stop offset="1" stop-color="#ec4899"/></linearGradient></defs>
+<rect width="640" height="300" rx="22" fill="url(#bg)"/><circle cx="176" cy="200" r="18" fill="#fff" opacity="0.11"/><circle cx="301" cy="294" r="31" fill="#fff" opacity="0.08"/><circle cx="156" cy="41" r="48" fill="#fff" opacity="0.05"/><circle cx="634" cy="236" r="22" fill="#fff" opacity="0.13"/><circle cx="576" cy="235" r="62" fill="#fff" opacity="0.12"/><circle cx="488" cy="195" r="37" fill="#fff" opacity="0.06"/><circle cx="532" cy="159" r="26" fill="#fff" opacity="0.15"/><circle cx="600" cy="174" r="67" fill="#fff" opacity="0.14"/><circle cx="200" cy="208" r="66" fill="#fff" opacity="0.08"/><path d="M0 249.43609362933785 C160 229.06214031390846 320 283.16275231540203 640 221.36415631044656 V300 H0Z" fill="#fff" opacity="0.10"/>
+<rect x="44" y="70" width="140" height="140" rx="30" fill="#fff" opacity="0.95"/>
+<g transform="translate(60 86) scale(4.5)" fill="none" stroke="#a855f7" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" color="#a855f7"><path d="M18 5H7l6 7-6 7h11"/></g>
+<text x="214" y="138" font-family="system-ui, 'Segoe UI', 'Malgun Gothic', sans-serif" font-size="40" font-weight="700" fill="#fff">공부 노트</text>
+<text x="216" y="178" font-family="system-ui, 'Segoe UI', 'Malgun Gothic', sans-serif" font-size="20" fill="#fff" opacity="0.9">수식·코드·암기 카드</text>
+</svg>

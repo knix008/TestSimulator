@@ -1,0 +1,9 @@
+filter: "tag:#요리 -file:목차"
+views:
+  - name: "카드"
+    type: "cards"
+    columns: ["file.name", "time", "servings"]
+  - name: "표"
+    type: "table"
+    columns: ["file.name", "time", "servings", "tags"]
+    sort: "time"

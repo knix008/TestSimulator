@@ -390,6 +390,8 @@ const paths = { ...base, ...NOTE_ICONS, ...RECENT_DIR_ICONS };
 
 export const ICON_NAMES = Object.keys(paths);
 export const hasIcon = (name) => Object.hasOwn(paths, name);
+/** The inner SVG of an icon (24 × 24, stroked) for pictures drawn elsewhere. */
+export const iconBody = (name) => paths[Object.hasOwn(paths, name) ? name : 'dot'];
 
 /** The icon's first shape carries a light wash of its colour when it encloses something. */
 const hasWash = (body) => /^<(rect|circle|ellipse)\b(?![^>]*\bfill=)/.test(body) || /^<path d="[^"]*[zZ]\s*"(?![^>]*\bfill=)[^>]*\/>/.test(body);

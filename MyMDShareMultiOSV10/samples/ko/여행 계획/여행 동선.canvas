@@ -1,0 +1,49 @@
+{
+  "nodes": [
+    {
+      "id": "a",
+      "type": "file",
+      "file": "1일차.md",
+      "x": -420,
+      "y": -100,
+      "width": 280,
+      "height": 200
+    },
+    {
+      "id": "b",
+      "type": "file",
+      "file": "2일차.md",
+      "x": -60,
+      "y": -100,
+      "width": 280,
+      "height": 200
+    },
+    {
+      "id": "c",
+      "type": "file",
+      "file": "준비물.md",
+      "x": 300,
+      "y": -100,
+      "width": 280,
+      "height": 200
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "fromNode": "a",
+      "fromSide": "right",
+      "toNode": "b",
+      "toSide": "left",
+      "toEnd": "arrow"
+    },
+    {
+      "id": "e2",
+      "fromNode": "b",
+      "fromSide": "right",
+      "toNode": "c",
+      "toSide": "left",
+      "toEnd": "arrow"
+    }
+  ]
+}

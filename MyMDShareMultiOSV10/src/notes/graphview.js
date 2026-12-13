@@ -120,7 +120,18 @@ export class GraphView {
 
   // ───────────────────────── simulation
 
-  start() { if (!this.raf) this.raf = requestAnimationFrame(() => this.frame()); }
+  start() { if (!this.raf) this.raf = (this.el.ownerDocument.defaultView ?? window).requestAnimationFrame(() => this.frame()); }
+
+  /** Moved to another window (workspace.js): its own frame clock and size watcher. */
+  adopted() {
+    const win = this.el.ownerDocument.defaultView ?? window;
+    this.resizer.disconnect();
+    this.resizer = new win.ResizeObserver(() => this.resize());
+    this.resizer.observe(this.el);
+    this.raf = 0;
+    this.resize();
+    this.start();
+  }
 
   frame() {
     this.raf = 0;
@@ -364,6 +375,6 @@ export class GraphView {
 
   vaultChanged() { this.rebuild(); }
   settingsChanged() { this.rebuild(); }
-  destroy() { cancelAnimationFrame(this.raf); this.resizer.disconnect(); this.el.remove(); }
+  destroy() { (this.el.ownerDocument.defaultView ?? window).cancelAnimationFrame(this.raf); this.resizer.disconnect(); this.el.remove(); }
   focus() {}
 }

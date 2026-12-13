@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="300" viewBox="0 0 640 300">
+<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f43f5e"/><stop offset="1" stop-color="#fb923c"/></linearGradient></defs>
+<rect width="640" height="300" rx="22" fill="url(#bg)"/><circle cx="271" cy="257" r="77" fill="#fff" opacity="0.14"/><circle cx="300" cy="115" r="32" fill="#fff" opacity="0.13"/><circle cx="23" cy="257" r="63" fill="#fff" opacity="0.05"/><circle cx="179" cy="181" r="22" fill="#fff" opacity="0.12"/><circle cx="466" cy="267" r="33" fill="#fff" opacity="0.12"/><circle cx="286" cy="56" r="58" fill="#fff" opacity="0.08"/><circle cx="491" cy="264" r="18" fill="#fff" opacity="0.06"/><circle cx="592" cy="159" r="33" fill="#fff" opacity="0.13"/><circle cx="360" cy="106" r="63" fill="#fff" opacity="0.15"/><path d="M0 240.70068202912807 C160 225.197857292369 320 274.22412609681487 640 220.68017583573237 V300 H0Z" fill="#fff" opacity="0.10"/>
+<rect x="44" y="70" width="140" height="140" rx="30" fill="#fff" opacity="0.95"/>
+<g transform="translate(60 86) scale(4.5)" fill="none" stroke="#f43f5e" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" color="#f43f5e"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 9l-3 3 3 3M15 9l3 3-3 3"/></g>
+<text x="214" y="138" font-family="system-ui, 'Segoe UI', 'Malgun Gothic', sans-serif" font-size="40" font-weight="700" fill="#fff">개발 문서</text>
+<text x="216" y="178" font-family="system-ui, 'Segoe UI', 'Malgun Gothic', sans-serif" font-size="20" fill="#fff" opacity="0.9">API·시퀀스 다이어그램·변경 기록</text>
+</svg>

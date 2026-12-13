@@ -2,6 +2,9 @@
 // (links, embeds, properties, tags, callouts, math, diagrams, tasks, queries, canvas, daily notes,
 // templates). Each builds { name, files: { path: text } } in Korean or English.
 
+import { MORE_SAMPLES } from './samples-more.js';
+import { sampleCover } from './sampleart.js';
+
 export const SAMPLE_VAULTS = [
   { id: 'guide', icon: 'sample', ko: ['기능 둘러보기', '링크·임베드·콜아웃·수식·다이어그램·캔버스'], en: ['Feature tour', 'Links, embeds, callouts, math, diagrams, canvas'] },
   { id: 'zettel', icon: 'unique', ko: ['제텔카스텐', '짧은 생각 노트를 링크로 엮기'], en: ['Zettelkasten', 'Short idea notes woven by links'] },
@@ -9,6 +12,7 @@ export const SAMPLE_VAULTS = [
   { id: 'journal', icon: 'daily', ko: ['일기와 데일리 노트', '날짜별 노트와 템플릿'], en: ['Journal and daily notes', 'Notes by date with templates'] },
   { id: 'research', icon: 'searchPane', ko: ['연구 노트', '논문 요약·개념 지도·인용'], en: ['Research notes', 'Paper summaries, concept map, quotes'] },
   { id: 'study', icon: 'mathBlock', ko: ['공부 노트', '수식·코드·암기 카드'], en: ['Study notes', 'Math, code, flash cards'] },
+  ...MORE_SAMPLES.map(({ id, icon, ko, en }) => ({ id, icon, ko, en })),
 ];
 
 const pad = (n) => String(n).padStart(2, '0');
@@ -66,7 +70,23 @@ created: ${isoDay(new Date())}
 > [!tip] 팁
 > \`[[\`를 입력하면 노트 이름이 제안되고, \`/\`를 입력하면 명령이 제안됩니다.
 
+## 그림과 파일
+
+그림을 노트로 끌어 놓거나 **그림 넣기**로 고르세요. 그림의 오른쪽 아래 모서리를 끌면 크기가, 그림을 끌면 위치가 바뀝니다.
+
 ![[sample.svg|240]]
+
+그림이 아닌 파일은 링크로 들어갑니다. 누르면 그 파일의 프로그램으로 열립니다(웹에서는 내려받기): [[체크리스트.txt]]
+
+## 크기를 바꾼 표
+
+표의 열 경계를 끌면 열 너비가, 오른쪽 아래 모서리를 끌면 표 너비가 바뀝니다.
+
+<!-- table: width=70% cols=30,45,25 -->
+| 항목 | 설명 | 상태 |
+| --- | --- | --- |
+| 그림 | 끌어서 크기·위치 바꾸기 | 완료 |
+| 표 | 열 경계를 끌어 너비 바꾸기 | 완료 |
 `,
     '링크와 백링크.md': `---
 tags: [안내]
@@ -210,6 +230,7 @@ tags: [안내, 발표]
 # 감사합니다
 `,
     'attachments/sample.svg': SAMPLE_SVG,
+    'attachments/체크리스트.txt': '여행 준비물\n- 여권\n- 충전기\n- 우산\n',
   } : {
     'Start here.md': `---
 tags: [guide, start]
@@ -239,7 +260,23 @@ This vault is an ordinary folder of **Markdown notes**. Notes link to each other
 > [!tip] Tip
 > Type \`[[\` to get note names suggested, and \`/\` for commands.
 
+## Pictures and files
+
+Drop a picture on the note or choose **Insert a picture**. Drag a picture's bottom-right corner to size it, or the picture itself to move it.
+
 ![[sample.svg|240]]
+
+Other files go in as links. Clicking one opens it in its own program (on the web it downloads): [[Checklist.txt]]
+
+## A sized table
+
+Drag a column border to change the column's width, or the bottom-right corner to change the table's width.
+
+<!-- table: width=70% cols=30,45,25 -->
+| Item | What | State |
+| --- | --- | --- |
+| Pictures | Drag to size and move | done |
+| Tables | Drag a border to set a width | done |
 `,
     'Links and backlinks.md': `---
 tags: [guide]
@@ -383,6 +420,7 @@ tags: [meeting]
 - [ ]
 `,
     'attachments/sample.svg': SAMPLE_SVG,
+    'attachments/Checklist.txt': 'Packing list\n- Passport\n- Charger\n- Umbrella\n',
   };
   return { name: ko ? '기능 둘러보기' : 'Feature tour', files };
 }
@@ -472,16 +510,60 @@ function study(L) {
 
 const BUILDERS = { guide, zettel, project, journal, research, study };
 
-/** { name, files: { path: text } } of a sample vault in the language ('ko' | 'en'). */
+/** Bases (database views) of some samples: [file name, YAML] by language. */
+const view = (name, type, columns, extra = '') => `  - name: ${JSON.stringify(name)}\n    type: "${type}"\n    columns: [${columns.map((c) => JSON.stringify(c)).join(', ')}]\n${extra}`;
+const SAMPLE_BASES = {
+  guide: { ko: ['노트 목록.base', `filter: ""\nviews:\n${view('표', 'table', ['file.name', 'file.tags', 'file.links', 'file.backlinks', 'file.mtime'], '    sort: "-file.backlinks"\n')}${view('목록', 'list', ['file.name', 'file.tags'])}`],
+    en: ['Note list.base', `filter: ""\nviews:\n${view('Table', 'table', ['file.name', 'file.tags', 'file.links', 'file.backlinks', 'file.mtime'], '    sort: "-file.backlinks"\n')}${view('List', 'list', ['file.name', 'file.tags'])}`] },
+  recipes: { ko: ['레시피 모음.base', `filter: "tag:#요리 -file:목차"\nformulas:\n  "인당_시간": "round(time / servings, 1)"\nviews:\n${view('카드', 'cards', ['file.name', 'time', 'servings'])}${view('표', 'table', ['file.name', 'time', 'servings', 'formula.인당_시간', 'tags'], '    sort: "time"\n    summaries:\n      "time": "average"\n      "servings": "sum"\n')}`],
+    en: ['Recipe box.base', `filter: "tag:#cooking -file:index"\nformulas:\n  "per_serving": "round(time / servings, 1)"\nviews:\n${view('Cards', 'cards', ['file.name', 'time', 'servings'])}${view('Table', 'table', ['file.name', 'time', 'servings', 'formula.per_serving', 'tags'], '    sort: "time"\n    summaries:\n      "time": "average"\n      "servings": "sum"\n')}`] },
+  reading: { ko: ['책장.base', `filter: "[rating]"\nviews:\n${view('표', 'table', ['file.name', 'rating', 'finished', 'tags'], '    sort: "-rating"\n')}${view('카드', 'cards', ['file.name', 'rating'])}`],
+    en: ['Bookshelf.base', `filter: "[rating]"\nviews:\n${view('Table', 'table', ['file.name', 'rating', 'finished', 'tags'], '    sort: "-rating"\n')}${view('Cards', 'cards', ['file.name', 'rating'])}`] },
+  contacts: { ko: ['연락처.base', `filter: "[company]"\nviews:\n${view('표', 'table', ['file.name', 'company', 'birthday', 'file.tags'])}${view('회사별', 'list', ['file.name', 'company'], '    group: "company"\n')}`],
+    en: ['Contacts.base', `filter: "[company]"\nviews:\n${view('Table', 'table', ['file.name', 'company', 'birthday', 'file.tags'])}${view('By company', 'list', ['file.name', 'company'], '    group: "company"\n')}`] },
+};
+
+function buildRaw(id, L) {
+  const more = MORE_SAMPLES.find((s) => s.id === id);
+  if (more) return { name: more[L][0], files: more.build(L === 'ko') };
+  return (BUILDERS[id] ?? guide)(L);
+}
+
+/**
+ * { name, files: { path: text } } of a sample vault in the language ('ko' | 'en'). Every vault gets a
+ * cover picture (attachments/<id>-cover.svg) shown under the first heading of the note it opens with.
+ */
 export function buildSampleVault(id, language = 'ko') {
-  const build = BUILDERS[id] ?? guide;
-  return build(language === 'en' ? 'en' : 'ko');
+  const L = language === 'en' ? 'en' : 'ko';
+  const vault = buildRaw(id, L);
+  const index = Math.max(0, SAMPLE_VAULTS.findIndex((s) => s.id === id));
+  const tile = SAMPLE_VAULTS[index];
+  const cover = `${tile.id}-cover.svg`;
+  const files = { ...vault.files, [`attachments/${cover}`]: sampleCover(index, tile.icon, tile[L][0], tile[L][1]) };
+  const start = startNoteOf(id, files);
+  if (start && files[start] != null) {
+    const lines = files[start].split('\n');
+    let at = lines.findIndex((l) => /^#\s/.test(l));
+    if (at < 0) at = lines[0] === '---' ? lines.indexOf('---', 1) : -1;
+    const base = SAMPLE_BASES[id]?.[L];
+    if (base) files[base[0]] = base[1];
+    const baseLine = base ? [`${L === 'ko' ? '데이터베이스 보기' : 'Database view'}: [[${base[0]}]]`, ''] : [];
+    lines.splice(at + 1, 0, ...(at >= 0 ? [''] : []), `![[${cover}|480]]`, '', ...baseLine);
+    if (!lines[at + 4 + baseLine.length]?.trim()) lines.splice(at + 3 + baseLine.length, 1);
+    files[start] = lines.join('\n');
+  }
+  return { ...vault, files };
 }
 
 /** The note a sample vault opens with. */
 export function sampleStartNote(id, language = 'ko') {
-  const { files } = buildSampleVault(id, language);
+  return startNoteOf(id, buildRaw(id, language === 'en' ? 'en' : 'ko').files);
+}
+
+function startNoteOf(id, files) {
   const notes = Object.keys(files).filter((p) => p.endsWith('.md') && !p.startsWith('Templates/'));
+  const more = MORE_SAMPLES.find((s) => s.id === id);
+  if (more) return more.start.find((p) => files[p]) ?? notes[0] ?? null;
   const preferred = { guide: ['시작하기.md', 'Start here.md'], zettel: ['색인.md', 'Index.md'], project: ['프로젝트 개요.md', 'Project overview.md'], journal: ['사용법.md', 'How to.md'], research: ['연구 주제.md', 'Research topic.md'], study: ['암기 카드.md', 'Flash cards.md'] }[id] ?? [];
   return preferred.find((p) => files[p]) ?? notes[0] ?? null;
 }

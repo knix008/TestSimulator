@@ -1,0 +1,9 @@
+filter: "[rating]"
+views:
+  - name: "Table"
+    type: "table"
+    columns: ["file.name", "rating", "finished", "tags"]
+    sort: "-rating"
+  - name: "Cards"
+    type: "cards"
+    columns: ["file.name", "rating"]

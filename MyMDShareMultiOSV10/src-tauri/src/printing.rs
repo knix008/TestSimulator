@@ -16,10 +16,51 @@ pub struct PrintJob {
     pub copies: i32,
     pub width_mm: f64,
     pub height_mm: f64,
+    /// "1-3,5"; empty: every page.
+    #[serde(default)]
+    pub page_ranges: String,
+    /// 1, 2, 4, 6, 9 or 16 pages on one sheet.
+    #[serde(default = "one")]
+    pub pages_per_side: i32,
+    #[serde(default)]
+    pub grayscale: bool,
+    /// "none", "long" or "short" (the edge the sheet turns over).
+    #[serde(default)]
+    pub duplex: String,
+    #[serde(default = "yes")]
+    pub collate: bool,
 }
 
 fn one() -> i32 {
     1
+}
+
+fn yes() -> bool {
+    true
+}
+
+/// The page ranges as the printer takes them: digits, '-' and ',' only, or empty.
+pub fn clean_ranges(text: &str) -> String {
+    let parts: Vec<&str> = text.split([',', ';', ' ']).filter(|p| !p.is_empty()).collect();
+    let ok = parts.iter().all(|part| {
+        let ends: Vec<&str> = part.split('-').collect();
+        let numbers: Vec<u32> = ends.iter().filter_map(|n| n.parse().ok()).collect();
+        numbers.len() == ends.len() && ends.len() <= 2 && numbers.iter().all(|&n| n >= 1) && (numbers.len() == 1 || numbers[0] <= numbers[1])
+    });
+    if ok {
+        parts.join(",")
+    } else {
+        String::new()
+    }
+}
+
+/// Pages per sheet inside what WebView2 accepts.
+pub fn pages_per_side(n: i32) -> i32 {
+    if [1, 2, 4, 6, 9, 16].contains(&n) {
+        n
+    } else {
+        1
+    }
 }
 
 #[derive(Clone, Debug, Default, Serialize)]
@@ -92,6 +133,18 @@ mod platform {
         settings.SetShouldPrintHeaderAndFooter(false)?;
         let more: ICoreWebView2PrintSettings2 = settings.cast()?;
         more.SetCopies(copies)?;
+        more.SetPagesPerSide(pages_per_side(job.pages_per_side))?;
+        let ranges = clean_ranges(&job.page_ranges);
+        if !ranges.is_empty() {
+            more.SetPageRanges(PCWSTR(HSTRING::from(ranges.as_str()).as_ptr()))?;
+        }
+        more.SetColorMode(if job.grayscale { COREWEBVIEW2_PRINT_COLOR_MODE_GRAYSCALE } else { COREWEBVIEW2_PRINT_COLOR_MODE_COLOR })?;
+        more.SetDuplex(match job.duplex.as_str() {
+            "long" => COREWEBVIEW2_PRINT_DUPLEX_TWO_SIDED_LONG_EDGE,
+            "short" => COREWEBVIEW2_PRINT_DUPLEX_TWO_SIDED_SHORT_EDGE,
+            _ => COREWEBVIEW2_PRINT_DUPLEX_ONE_SIDED,
+        })?;
+        more.SetCollation(if job.collate { COREWEBVIEW2_PRINT_COLLATION_COLLATED } else { COREWEBVIEW2_PRINT_COLLATION_UNCOLLATED })?;
         if !job.printer.is_empty() {
             more.SetPrinterName(PCWSTR(HSTRING::from(job.printer.as_str()).as_ptr()))?;
         }
@@ -190,7 +243,7 @@ mod tests {
 
     #[test]
     fn a4_landscape_in_inches_and_copies_in_range() {
-        let job = PrintJob { printer: String::new(), copies: 5000, width_mm: 297.0, height_mm: 210.0 };
+        let job: PrintJob = serde_json::from_str(r#"{"copies":5000,"widthMm":297,"heightMm":210}"#).unwrap();
         let (width, height, copies) = job_values(&job);
         assert!((width - 11.692).abs() < 0.001);
         assert!((height - 8.268).abs() < 0.001);
@@ -203,6 +256,21 @@ mod tests {
         let job: PrintJob = serde_json::from_str(r#"{"widthMm":210,"heightMm":297}"#).unwrap();
         assert_eq!(job.copies, 1);
         assert_eq!(job.printer, "");
+        assert_eq!((job.pages_per_side, job.grayscale, job.collate, job.page_ranges.as_str(), job.duplex.as_str()), (1, false, true, "", ""));
+        let full: PrintJob = serde_json::from_str(r#"{"widthMm":210,"heightMm":297,"pageRanges":"1-2,4","pagesPerSide":4,"grayscale":true,"duplex":"long","collate":false}"#).unwrap();
+        assert_eq!((full.pages_per_side, full.grayscale, full.collate, full.page_ranges.as_str(), full.duplex.as_str()), (4, true, false, "1-2,4", "long"));
+    }
+
+    #[test]
+    fn page_ranges_and_pages_per_sheet_are_cleaned() {
+        assert_eq!(clean_ranges("1-3, 5"), "1-3,5");
+        assert_eq!(clean_ranges(""), "");
+        assert_eq!(clean_ranges("3-1"), "");
+        assert_eq!(clean_ranges("0"), "");
+        assert_eq!(clean_ranges("1-2-3"), "");
+        assert_eq!(clean_ranges("a"), "");
+        assert_eq!(pages_per_side(4), 4);
+        assert_eq!(pages_per_side(3), 1);
     }
 
     #[test]

@@ -1,0 +1,9 @@
+filter: ""
+views:
+  - name: "Table"
+    type: "table"
+    columns: ["file.name", "file.tags", "file.links", "file.backlinks", "file.mtime"]
+    sort: "-file.backlinks"
+  - name: "List"
+    type: "list"
+    columns: ["file.name", "file.tags"]

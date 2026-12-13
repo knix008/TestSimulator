@@ -13,7 +13,8 @@ import { getLanguage, setLanguage, t } from './i18n.js';
 import { icon } from './icons.js';
 import * as native from './platform/native.js';
 import { PopupHost } from './platform/popups.js';
-import { applyFont, applyTheme, CUSTOM, DARK_THEMES, LIGHT_THEMES, randomThemeId, resolveTheme, SYSTEM, themeName } from './themes.js';
+import { appDiagramPalette, applyFont, applyTheme, CUSTOM, DARK_THEMES, LIGHT_THEMES, randomThemeId, resolveTheme, SYSTEM, themeName } from './themes.js';
+import { canvasSvg } from './domain/canvasimage.js';
 import { escapeHtml, frameThrottle, keyLabel, pointerDrag } from './ui/dom.js';
 import { AnimatedBackground } from './ui/background.js';
 import { startPageHtml } from './ui/startpage.js';
@@ -24,16 +25,18 @@ import { DOC_KINDS, docLabel, docWindowTitle } from './domain/helpdocs.js';
 import { DesktopVault, BrowserVault, FolderVault, hasFolderAccess } from './platform/vault.js';
 import { VaultSession, isConfigPath } from './notes/session.js';
 import { Workspace } from './notes/workspace.js';
-import { Panes, LEFT_PANES, RIGHT_PANES, propertyValue, PROPERTY_TYPES } from './notes/panes.js';
+import { openPopoutWindow } from './notes/popout.js';
+import { Panes, LEFT_PANES, RIGHT_PANES, propertyValue, PROPERTY_TYPES, fileIcon as fileIconOf } from './notes/panes.js';
 import { HoverPreview } from './notes/hover.js';
 import { Slides } from './notes/slides.js';
 import { AudioRecorder, canRecord } from './notes/recorder.js';
 import { normalizeGraphSettings } from './notes/graphview.js';
+import { BASE_TEMPLATE } from './notes/baseview.js';
 import { buildSite, EXPORT_CSS, htmlToPdf, noteHtmlDocument, notesPrintHtml } from './notes/publish.js';
 import { parseWikiTarget } from './domain/markdown.js';
 import { splitFrontmatter } from './domain/frontmatter.js';
 import { formatDate, applyTemplate, addDays } from './domain/dates.js';
-import { basename, cleanName, dirname, extname, isCanvas, isImage, isAudio, isVideo, isPdf, isNote, join, normalize, stem, uniquePath } from './domain/paths.js';
+import { basename, cleanName, dirname, extname, IMAGE_EXTENSIONS, isBase, isCanvas, isImage, isAudio, isVideo, isPdf, isNote, join, normalize, stem, uniquePath } from './domain/paths.js';
 import { fuzzy } from './domain/search.js';
 import { normalizeKey, keyFromEvent, effectiveKeys } from './domain/hotkeys.js';
 import { buildSampleVault, sampleStartNote, SAMPLE_VAULTS } from './domain/samples.js';
@@ -373,6 +376,7 @@ async function saveLayoutNow() {
 
 function stateFor(path, extra = {}) {
   if (isCanvas(path)) return { type: 'canvas', path, ...extra };
+  if (isBase(path)) return { type: 'base', path, ...extra };
   if (isNote(path)) return { type: 'note', path, ...extra };
   return { type: 'file', path, ...extra };
 }
@@ -416,12 +420,19 @@ async function openLink(href, from = '', { newLeaf = false } = {}) {
   const s = state.session;
   if (!s || !href) return;
   const raw = String(href);
-  if (EXTERNAL.test(raw) && !/^file:/i.test(raw)) { native.openExternal(raw); return; }
+  if (EXTERNAL.test(raw) && !/^file:/i.test(raw)) {
+    // Web pages open in a tab of their own when the web viewer is on and set to take links.
+    if (/^https?:/i.test(raw) && plugin('webViewer') && state.settings.webLinksInApp) { await workspace.open({ type: 'web', url: raw }, { where: newLeaf ? 'split' : 'tab' }); return; }
+    native.openExternal(raw);
+    return;
+  }
   let decoded = raw;
   try { decoded = decodeURIComponent(raw); } catch { /* keep */ }
   const { path: linkPath, sub } = parseWikiTarget(decoded);
   if (!linkPath && sub) { const view = activeView(); view?.revealSub?.(sub); return; }
   let target = s.index.resolve(linkPath, from);
+  // A linked file that is not a note: its own program, or a download on the web.
+  if (target && !isNote(target) && !isCanvas(target) && !isBase(target)) { await openAttachment(target); return; }
   if (!target) {
     const name = linkPath.includes('.') && !/\.md$/i.test(linkPath) && extname(linkPath) ? linkPath : `${linkPath.replace(/\.md$/i, '')}.md`;
     const folder = name.includes('/') ? '' : s.newNoteFolder(from);
@@ -429,6 +440,23 @@ async function openLink(href, from = '', { newLeaf = false } = {}) {
     notify('success', t('notice.noteCreated', { name: stem(target) }));
   }
   await openFile(target, { newLeaf, sub });
+}
+
+/** The web viewer: a page (asked for) in a new tab. */
+async function openWebViewer(url = null) {
+  const address = url ?? await prompt(t('web.prompt'), 'https://');
+  if (!address || !address.trim() || address.trim() === 'https://') return;
+  await workspace.open({ type: 'web', url: address.trim() }, { where: 'tab' });
+}
+
+/** A web page kept as a note: its title and a link to it. */
+async function webToNote(url, title) {
+  const s = state.session;
+  if (!s) return;
+  const name = cleanName(title || 'web') || 'web';
+  const path = await s.create(join(s.newNoteFolder(activePath() ?? ''), `${name}.md`), `---\nsource: ${url}\ncreated: ${formatDate(new Date(), 'YYYY-MM-DD')}\n---\n# ${name}\n\n[${url}](${url})\n`);
+  notify('success', t('notice.noteCreated', { name: stem(path) }));
+  await openFile(path, { newLeaf: true });
 }
 
 function openExternal(url) { native.openExternal(url).catch((error) => showError('error.openExternal', error, url)); }
@@ -472,6 +500,15 @@ async function newCanvas(folder = null) {
   const s = state.session;
   if (!s) return;
   const path = await s.create(join(folder ?? s.newNoteFolder(activePath() ?? ''), `${t('canvas.untitled')}.canvas`), JSON.stringify({ nodes: [], edges: [] }, null, '\t'));
+  await openFile(path);
+}
+
+/** A new base (database view of notes) in the folder, opened. */
+async function newBase(folder = null) {
+  const s = state.session;
+  if (!s) return;
+  const name = t('bases.untitled');
+  const path = await s.create(join(folder ?? s.newNoteFolder(activePath() ?? ''), `${name}.base`), BASE_TEMPLATE(t('bases.type.table')));
   await openFile(path);
 }
 
@@ -657,6 +694,165 @@ async function extractSelection() {
   notify('success', t('notice.extracted', { name: stem(path) }));
 }
 
+/** Note composer: the heading at (or above) the cursor and everything under it become a note of their own. */
+async function extractHeading() {
+  const s = state.session;
+  const view = noteView();
+  const editor = editorOf();
+  if (!s || !editor) return;
+  const lines = editor.lines;
+  let start = editor.cursor().line;
+  while (start >= 0 && !/^#{1,6}\s/.test(lines[start])) start--;
+  if (start < 0) { notify('info', t('notice.noHeading')); return; }
+  const level = /^(#+)/.exec(lines[start])[1].length;
+  let end = start + 1;
+  while (end < lines.length && !(/^(#{1,6})\s/.test(lines[end]) && /^(#+)/.exec(lines[end])[1].length <= level)) end++;
+  const title = lines[start].replace(/^#+\s*/, '').trim();
+  const name = await prompt(t('composer.extractPrompt'), cleanName(title) || t('note.untitled'), { title: t('action.extractHeading'), icon: 'extractHeading' });
+  if (!name) return;
+  const body = lines.slice(start + 1, end).join('\n').replace(/^\n+|\n+$/g, '');
+  const path = await s.create(join(s.newNoteFolder(view.path), `${cleanName(name)}.md`), `${body}\n`);
+  // The heading stays; what was under it becomes a link to the new note.
+  const keep = `${lines[start]}\n${s.linkTo(path, view.path)}`;
+  const last = end - 1;
+  editor.replaceRange(end < lines.length ? `${keep}\n` : keep, { line: start, ch: 0 }, end < lines.length ? { line: end, ch: 0 } : { line: last, ch: lines[last].length });
+  notify('success', t('notice.extracted', { name: stem(path) }));
+}
+
+/** Ctrl+S: the active file is written now (it is also saved on its own as you type). */
+async function saveActive() {
+  const view = activeView();
+  if (!view?.save) return;
+  await view.save();
+  notify('success', t('notice.fileSaved', { name: view.title?.() ?? '' }));
+}
+
+/** Add file property: the properties pane opens with its name field ready. */
+function addPropertyCommand() {
+  showRight('properties');
+  setTimeout(() => root.querySelector('[data-prop-new]')?.focus(), 60);
+}
+
+/** Clear file properties: the front matter of the active note goes (after asking). */
+async function clearProperties() {
+  const view = noteView();
+  if (!view) return;
+  const { frontmatter, body } = splitFrontmatter(view.text);
+  if (!frontmatter) return;
+  const choice = await ask({
+    icon: 'propertyClear', title: t('action.clearProperties'), message: t('properties.clearConfirm', { name: stem(view.path) }),
+    buttons: [{ id: 'cancel', label: t('confirm.cancel') }, { id: 'clear', label: t('action.clearProperties'), icon: 'propertyClear', danger: true, primary: true }],
+  });
+  if (choice !== 'clear') return;
+  view.setText(body.replace(/^\n+/, ''));
+  notify('success', t('notice.propertiesCleared'));
+}
+
+/** Alt+Enter: the link, embed, web address or tag at the cursor is opened (Ctrl+Alt+Enter: in a new tab). */
+function followLinkAtCursor(newTab) {
+  const view = noteView();
+  const editor = editorOf();
+  if (!view || !editor) return;
+  const { line, ch } = editor.cursor();
+  const text = editor.lines[line] ?? '';
+  const patterns = [
+    [/!?\[\[([^\]\n]+)\]\]/g, (m) => ({ href: m[1].split('|')[0] })],
+    [/!?\[[^\]\n]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g, (m) => ({ href: m[1] })],
+    [/<?(https?:\/\/[^\s<>)\]]+)>?/g, (m) => ({ href: m[1] })],
+    [/(^|\s)#([\p{L}\p{N}_/-]+)/gu, (m) => ({ tag: m[2] })],
+  ];
+  for (const [re, pick] of patterns) {
+    re.lastIndex = 0;
+    let m;
+    while ((m = re.exec(text))) {
+      if (ch >= m.index && ch <= m.index + m[0].length) {
+        const found = pick(m);
+        if (found.tag) { searchTag(found.tag); return; }
+        let href = found.href;
+        try { href = decodeURI(href); } catch { /* keep */ }
+        openLink(href, view.path, { newLeaf: newTab });
+        return;
+      }
+    }
+  }
+  notify('info', t('notice.noLinkAtCursor'));
+}
+
+/** Link with tab…: picks the tab the given one follows (and is followed by). */
+async function linkTabAsk(tabId, anchor) {
+  const tab = workspace.allTabs().find((x) => x.id === tabId);
+  if (!tab) return;
+  const others = workspace.allTabs().filter((x) => x !== tab);
+  if (!others.length) return;
+  const items = others.map((x) => ({ id: `tab:${x.id}`, label: `${x.view?.title?.() ?? x.state?.path ?? t('tabs.newTab')}${x.link && x.link === tab.link ? ` (${t('tabs.linked')})` : ''}`, icon: x.view?.icon?.() ?? 'note' }));
+  const picked = await appApi.pickMenu(items, anchor ?? anchorBelow(root.querySelector(`[data-tab="${tabId}"]`) ?? root.querySelector('#view-host')), { icon: 'linkTab', title: t('tabs.pickLink') });
+  if (!picked) return;
+  workspace.linkTabs(tabId, picked.slice(4));
+  notify('success', t('notice.tabsLinked'));
+}
+
+/** Open in new window (copy) / Move to new window. */
+async function popOutTab(tabId, copy) {
+  if (!tabId) return;
+  const view = await workspace.popOut(tabId, { copy });
+  if (!view) notify('error', t('notice.popoutBlocked'));
+}
+
+/** A window of its own for tabs (workspace.js asks): the page, its keys, menus and clicks. */
+function openPopout(options) {
+  const popout = openPopoutWindow({
+    ...options,
+    onKey: (event) => { if (slides?.active && slides.onKey(event)) { event.stopPropagation(); return; } onKeyDown(event); },
+  });
+  if (!popout) return null;
+  // The same delegated events as the main page (commands, properties, links, context menus).
+  const page = popout.host.parentElement;
+  for (const [type, fn, opts] of rootListeners) page.addEventListener(type, fn, opts);
+  return popout;
+}
+
+/** Bookmark all tabs: a group of bookmarks with every tab of a pane. */
+function bookmarkAllTabs(leaf = workspace?.activeLeaf) {
+  const s = state.session;
+  if (!s || !leaf) return;
+  const items = leaf.tabs.map((x) => x.view?.state?.() ?? x.state).filter((st) => st?.path).map((st) => ({ type: 'file', path: st.path }));
+  if (!items.length) return;
+  s.addBookmarkGroup(t('bookmarks.tabsGroup', { date: formatDate(new Date(), 'YYYY-MM-DD HH:mm') }), items);
+  notify('success', t('notice.tabsBookmarked', { n: items.length }));
+  renderLeft();
+}
+
+/** A bookmark group: each bookmark in a tab of its own. */
+async function openBookmarkGroup(group) {
+  if (!group?.items?.length) return;
+  for (const b of state.session.allBookmarks(group.items)) {
+    if (b.path && state.session.exists(b.path) && b.type !== 'folder') await openFile(b.path, { newLeaf: true, sub: b.sub ?? null });
+  }
+}
+
+/** Vim's Ex commands (:w, :q, :e …) as the program's own. */
+async function vimCommand(view, name, arg) {
+  const tab = workspace.allTabs().find((x) => x.view === view);
+  switch (name) {
+    case 'save': await view.save?.(); notify('success', t('notice.fileSaved', { name: view.title?.() ?? '' })); return;
+    case 'saveAll': for (const v of workspace.views()) await v.save?.(); notify('success', t('notice.allSaved')); return;
+    case 'close': if (tab) await workspace.close(tab.id); return;
+    case 'open': {
+      const target = state.session?.index.resolve(arg, view.path);
+      if (target) await openFile(target);
+      else await newNote({ name: cleanName(arg.replace(/\.md$/i, '')) });
+      return;
+    }
+    case 'split': await workspace.splitActive('column'); return;
+    case 'vsplit': await workspace.splitActive('row'); return;
+    case 'tabnew': if (arg) await vimCommand(view, 'open', arg); else await workspace.open({ type: 'empty' }, { where: 'tab' }); return;
+    case 'bn': workspace.cycle(1); return;
+    case 'bp': workspace.cycle(-1); return;
+    case 'follow': followLinkAtCursor(false); return;
+    default:
+  }
+}
+
 // ───────────────────────── attachments
 
 async function saveAttachmentFile(file, fromNote) {
@@ -675,7 +871,7 @@ async function saveAttachments(files, fromNote) {
   for (const file of files) {
     try {
       const path = await saveAttachmentFile(file, fromNote);
-      links.push(s.linkTo(path, fromNote, { embed: isImage(path) || isAudio(path) || isVideo(path) || isPdf(path) }));
+      links.push(attachmentText(path, fromNote));
     } catch (error) {
       showError('error.attach', error, file.name);
     }
@@ -683,25 +879,78 @@ async function saveAttachments(files, fromNote) {
   return links.join('\n');
 }
 
-async function attachFile() {
+/**
+ * The text an attachment goes into a note with: a picture is shown (![[pic.png]]), any other file is a link
+ * ([[report.pdf]]) that opens in its own program on the desktop or downloads on the web.
+ */
+function attachmentText(path, fromNote) {
+  return state.session.linkTo(path, fromNote, { embed: isImage(path) });
+}
+
+/** Files picked from the disk (desktop paths) copied into the vault; their links. */
+async function attachPaths(paths, fromNote) {
+  const s = state.session;
+  const links = [];
+  for (const p of paths) {
+    try {
+      const data = await native.readBase64File(p, `op-${Date.now()}`);
+      const target = s.attachmentPath(basename(String(p).replace(/\\/g, '/')), fromNote);
+      await s.writeBinary(target, Uint8Array.from(atob(data), (c) => c.charCodeAt(0)));
+      links.push(attachmentText(target, fromNote));
+    } catch (error) {
+      showError('error.attach', error, p);
+    }
+  }
+  return links;
+}
+
+/** Attach a file… (any file: a link) or Insert a picture… (pictures only: shown in the note). */
+async function attachFile({ images = false } = {}) {
   const s = state.session;
   const editor = editorOf();
   if (!s || !editor) { notify('info', t('notice.editNoteFirst')); return; }
-  const files = desktop ? null : await native.pickWithInput('*/*', true);
+  const from = noteView().path;
+  let text = '';
   if (desktop) {
-    const paths = await native.chooseFiles(state.settings.lastDirectory, [], true);
+    const paths = await native.chooseFiles(state.settings.lastDirectory, images ? [{ name: t('attach.images'), extensions: IMAGE_EXTENSIONS }] : [], true);
     if (!paths?.length) return;
-    const links = [];
-    for (const p of paths) {
-      const data = await native.readBase64File(p, `op-${Date.now()}`);
-      const target = s.attachmentPath(basename(p.replace(/\\/g, '/')), noteView().path);
-      await s.writeBinary(target, Uint8Array.from(atob(data), (c) => c.charCodeAt(0)));
-      links.push(s.linkTo(target, noteView().path, { embed: isImage(target) || isAudio(target) || isVideo(target) || isPdf(target) }));
-    }
-    editor.replaceSelection(links.join('\n'));
-    return;
+    text = (await attachPaths(paths, from)).join('\n');
+  } else {
+    const files = await native.pickWithInput(images ? 'image/*' : '*/*', true);
+    if (!files?.length) return;
+    text = await saveAttachments(files, from);
   }
-  if (files?.length) editor.replaceSelection(await saveAttachments(files, noteView().path));
+  if (!text) return;
+  editor.focus();
+  editor.replaceSelection(blockText(editor, text));
+}
+
+/** Pictures go on lines of their own: a line break before and after where needed. */
+function blockText(editor, text) {
+  if (!/^!\[/.test(text)) return text;
+  const { from, to } = editor.selectionRange();
+  const before = editor.lines[from.line].slice(0, from.ch);
+  const after = editor.lines[to.line].slice(to.ch);
+  return `${before.trim() ? '\n' : ''}${text}${after.trim() ? '\n' : ''}`;
+}
+
+/** An attachment link followed: its own program (desktop) or a download (web). */
+async function openAttachment(path) {
+  const s = state.session;
+  if (!s) return;
+  if (desktop && s.vault.root) { await openWithDefault(path); return; }
+  try {
+    const url = await s.url(path);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = basename(path);
+    document.body.append(a);
+    a.click();
+    a.remove();
+    notify('info', t('notice.downloaded', { name: basename(path) }));
+  } catch (error) {
+    showError('error.openExternal', error, path);
+  }
 }
 
 // ───────────────────────── audio recorder
@@ -757,6 +1006,30 @@ const insertBlock = (text, back = 0) => () => withEditor((e) => {
   e.replaceSelection(`${lead}${text}`);
   if (back) { const c = e.cursor(); e.setSelection({ line: c.line, ch: Math.max(0, c.ch - back) }); }
 });
+
+/** [text](https://) around the selection, with the address selected to type over. */
+function insertMdLink() {
+  return withEditor((e) => {
+    const selected = e.selectedText();
+    const url = /^https?:\/\//.test(selected) ? selected : 'https://';
+    const text = url === selected ? '' : selected;
+    e.replaceSelection(`[${text}](${url})`);
+    const c = e.cursor();
+    if (!text) e.setSelection({ line: c.line, ch: c.ch - url.length - 3 });
+    else e.setSelection({ line: c.line, ch: c.ch - 1 - url.length }, { line: c.line, ch: c.ch - 1 });
+  });
+}
+
+/** "#" before the selection (spaces become "-"), or a "#" to type a tag after, which opens the tag list. */
+function insertTagText() {
+  return withEditor((e) => {
+    const selected = e.selectedText().trim();
+    const c = e.cursor();
+    const before = (e.lines[c.line] ?? '').slice(0, c.ch);
+    const space = before && !/\s$/.test(before) && !selected ? ' ' : '';
+    e.replaceSelection(selected ? `#${selected.replace(/^#/, '').replace(/\s+/g, '-')}` : `${space}#`);
+  });
+}
 
 function insertLink() {
   return withEditor((e) => {
@@ -934,7 +1207,42 @@ async function openRecovery() {
 
 // ───────────────────────── export, print, share
 
-const MIMES = { md: 'text/markdown', html: 'text/html', pdf: 'application/pdf', zip: 'application/zip', canvas: 'application/json', json: 'application/json' };
+const MIMES = { md: 'text/markdown', html: 'text/html', pdf: 'application/pdf', zip: 'application/zip', canvas: 'application/json', json: 'application/json', png: 'image/png', svg: 'image/svg+xml' };
+
+/** Canvas › Save as image: the whole canvas as a PNG or SVG picture in the colours of the theme. */
+async function exportCanvasImage(format, view = activeView()) {
+  if (view?.type !== 'canvas') return;
+  const s = state.session;
+  const p = appDiagramPalette();
+  const nodes = view.data.nodes.map((n) => {
+    if (n.type !== 'file' || !n.file || !isNote(n.file)) return n;
+    const text = s?.index.texts.get(n.file) ?? '';
+    return { ...n, preview: splitFrontmatter(text).body.slice(0, 1200) };
+  });
+  const { svg, width, height } = canvasSvg({ nodes, edges: view.data.edges }, {
+    theme: { bg: p.background, card: p.fill, text: p.color, muted: p.gridMajor, border: p.gridMajor, edge: p.line },
+    title: (n) => stem(n.file ?? ''),
+  });
+  const name = `${stem(view.path)}.${format}`;
+  try {
+    const saved = format === 'svg' ? await saveOutput(name, 'svg', svg) : await saveOutput(name, 'png', await svgToPng(svg, width, height));
+    if (saved) notify('success', t('notice.exported', { name: basename(String(saved)) }));
+  } catch (error) { showError('error.export', error, name); }
+}
+
+/** An SVG drawn into a PNG (twice the size, at most 12000 pixels a side). */
+async function svgToPng(svg, width, height) {
+  const scale = Math.max(0.25, Math.min(2, 12000 / Math.max(width, height)));
+  const img = new Image();
+  img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+  await img.decode();
+  const c = document.createElement('canvas');
+  c.width = Math.round(width * scale);
+  c.height = Math.round(height * scale);
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  const blob = await new Promise((resolve) => c.toBlob(resolve, 'image/png'));
+  return new Uint8Array(await blob.arrayBuffer());
+}
 
 async function saveOutput(name, type, content) {
   if (desktop) {
@@ -1047,7 +1355,7 @@ async function prompt(label, value = '', { title = label, icon: glyph = 'edit' }
 async function pickFile({ notes = false, media = false, title = '' } = {}) {
   const s = state.session;
   if (!s) return null;
-  const files = s.index.allFiles.filter((p) => !isConfigPath(p) && !p.startsWith('.') && (notes ? isNote(p) || isCanvas(p) : media ? isImage(p) || isAudio(p) || isVideo(p) || isPdf(p) : true))
+  const files = s.index.allFiles.filter((p) => !isConfigPath(p) && !p.startsWith('.') && (notes ? isNote(p) || isCanvas(p) || isBase(p) : media ? isImage(p) || isAudio(p) || isVideo(p) || isPdf(p) : true))
     .map((p) => ({ path: p, mtime: s.index.files.get(p)?.mtime }));
   const result = await popups.open('switcher', { mode: 'pick', files, title: title || t('switcher.pickTitle') });
   return result?.path ?? null;
@@ -1056,7 +1364,7 @@ async function pickFile({ notes = false, media = false, title = '' } = {}) {
 async function quickSwitcher() {
   const s = state.session;
   if (!s) { notify('info', t('notice.openVaultFirst')); return; }
-  const files = s.index.allFiles.filter((p) => !p.startsWith('.') && !s.index.isFolder(p) && (state.settings.showAllFiles || isNote(p) || isCanvas(p)))
+  const files = s.index.allFiles.filter((p) => !p.startsWith('.') && !s.index.isFolder(p) && (state.settings.showAllFiles || isNote(p) || isCanvas(p) || isBase(p)))
     .map((p) => ({ path: p, mtime: s.index.files.get(p)?.mtime, aliases: s.index.meta.get(p)?.aliases ?? [] }));
   const recent = loadRecent(globalThis.localStorage).filter((r) => r.vaultId === s.id).map((r) => r.notePath);
   const result = await popups.open('switcher', { mode: 'open', files, recent });
@@ -1083,7 +1391,7 @@ async function commandPalette() {
 /** "/" in a note: the formatting and insert commands that fit the typed text. */
 function slashCommands(query) {
   const ids = ['heading1', 'heading2', 'heading3', 'bulleted', 'numbered', 'checklist', 'quote', 'codeBlock', 'mathBlock', 'table', 'callout', 'hr', 'footnote', 'mermaid', 'queryBlock',
-    'insertLink', 'embedFile', 'insertDate', 'insertTime', 'insertTemplate', 'attachFile', 'audioRecord', 'bold', 'italic', 'strike', 'highlight', 'codeInline', 'extractSelection'];
+    'insertLink', 'embedFile', 'insertDate', 'insertTime', 'insertTemplate', 'attachFile', 'insertImage', 'audioRecord', 'bold', 'italic', 'strike', 'highlight', 'codeInline', 'extractSelection'];
   return ids.filter((id) => commands[id] && commandEnabled(id)).map((id) => ({ id, label: t(commands[id].label), ...fuzzy(query, t(commands[id].label)) }))
     .filter((x) => x.score >= 0).sort((a, b) => (query ? b.score - a.score : 0)).slice(0, 20)
     .map((x) => ({ label: x.label, detail: commands[x.id].key ? keyLabel(commands[x.id].key) : '', icon: icon(commands[x.id].icon), run: () => setTimeout(() => run(x.id), 0) }));
@@ -1101,6 +1409,7 @@ const commands = {
   newNote: { icon: 'noteNew', label: 'action.newNote', key: 'Ctrl+N', enabled: hasVault, run: () => newNote() },
   newNoteSplit: { icon: 'splitRight', label: 'action.newNoteSplit', enabled: hasVault, run: () => newNote({ where: 'split' }) },
   newCanvas: { icon: 'canvasNew', label: 'action.newCanvas', enabled: () => hasVault() && plugin('canvas'), run: () => newCanvas() },
+  newBase: { icon: 'database', label: 'action.newBase', enabled: () => hasVault() && plugin('bases'), run: () => newBase() },
   newFolder: { icon: 'folderNew', label: 'action.newFolder', enabled: hasVault, run: () => newFolder() },
   uniqueNote: { icon: 'unique', label: 'action.uniqueNote', enabled: () => hasVault() && plugin('uniqueNote'), run: () => openUniqueNote() },
   openVault: { icon: 'folderOpen', label: 'action.openVault', key: 'Ctrl+Shift+O', run: () => openFolderVault() },
@@ -1116,12 +1425,16 @@ const commands = {
   revealInSystem: { icon: 'openExternal', label: desktop ? 'action.revealInSystem' : 'action.revealInSystemWeb', enabled: () => hasVault() && Boolean(state.session?.vault.canReveal), run: () => revealInSystem() },
   openWithDefault: { icon: 'openExternal', label: 'action.openWithDefault', enabled: hasPath, run: () => openWithDefault(activePath()) },
   copyPath: { icon: 'copyPath', label: 'action.copyPath', enabled: hasPath, run: () => copyPath() },
+  setItemIcon: { icon: 'emojiTool', label: 'action.setItemIcon', enabled: hasPath, run: () => chooseItemIcon() },
   exportMenu: { icon: 'share', label: 'action.exportMenu', enabled: hasVault, run: (context) => showMenu(menuItems(SUBMENUS.exportTo.items), context?.anchor ?? anchorFor('exportMenu'), 'context', { header: { icon: 'share', title: t('submenu.exportTo') } }) },
   exportPdf: { icon: 'pdfExport', label: 'action.exportPdf', enabled: hasVault, run: () => openExport('pdf') },
   exportHtml: { icon: 'share', label: 'action.exportHtml', enabled: hasVault, run: () => openExport('html') },
   exportSite: { icon: 'website', label: 'action.exportSite', enabled: () => hasVault() && plugin('share'), run: () => openExport('site') },
   exportMarkdown: { icon: 'note', label: 'action.exportMarkdown', enabled: hasVault, run: () => openExport('md') },
+  exportCanvasPng: { icon: 'exportImage', label: 'canvas.exportPng', enabled: () => activeView()?.type === 'canvas', run: () => exportCanvasImage('png') },
+  exportCanvasSvg: { icon: 'svgFile', label: 'canvas.exportSvg', enabled: () => activeView()?.type === 'canvas', run: () => exportCanvasImage('svg') },
   print: { icon: 'print', label: 'action.print', enabled: isNoteOpen, run: () => openPrint() },
+  save: { icon: 'save', label: 'action.save', key: 'Ctrl+S', enabled: () => Boolean(activeView()?.save) && !state.showStart, run: () => saveActive() },
   closeTab: { icon: 'close', label: 'action.closeTab', key: 'Ctrl+W', enabled: () => Boolean(workspace?.activeTab) && !state.showStart, run: () => workspace.close() },
   exit: { icon: 'exit', label: 'action.exit', key: 'Ctrl+Q', enabled: () => desktop, run: () => requestExit() },
   // edit
@@ -1141,6 +1454,15 @@ const commands = {
   deleteLine: { icon: 'trash', label: 'action.deleteLine', key: 'Ctrl+Shift+K', enabled: isEditing, run: () => withEditor((e) => e.deleteLines()) },
   mergeNote: { icon: 'merge', label: 'action.mergeNote', enabled: () => isNoteOpen() && plugin('noteComposer'), run: () => mergeNote() },
   extractSelection: { icon: 'extract', label: 'action.extractSelection', enabled: () => isEditing() && plugin('noteComposer'), run: () => extractSelection() },
+  extractHeading: { icon: 'extractHeading', label: 'action.extractHeading', enabled: () => isEditing() && plugin('noteComposer'), run: () => extractHeading() },
+  // several cursors
+  addCursorAbove: { icon: 'cursorUp', label: 'action.addCursorAbove', key: 'Ctrl+Alt+Up', enabled: isEditing, run: () => withEditor((e) => e.addCursor(-1)) },
+  addCursorBelow: { icon: 'cursorDown', label: 'action.addCursorBelow', key: 'Ctrl+Alt+Down', enabled: isEditing, run: () => withEditor((e) => e.addCursor(1)) },
+  selectNextOccurrence: { icon: 'selectNext', label: 'action.selectNextOccurrence', key: 'Ctrl+D', enabled: isEditing, run: () => withEditor((e) => e.selectNextOccurrence()) },
+  selectAllOccurrences: { icon: 'selectMatches', label: 'action.selectAllOccurrences', key: 'Ctrl+Shift+D', enabled: isEditing, run: () => withEditor((e) => e.selectAllOccurrences()) },
+  // properties
+  addProperty: { icon: 'propertyAdd', label: 'action.addProperty', key: 'Ctrl+;', enabled: () => isNoteOpen() && plugin('properties'), run: () => addPropertyCommand() },
+  clearProperties: { icon: 'propertyClear', label: 'action.clearProperties', enabled: () => isNoteOpen() && Boolean(noteView()?.text?.startsWith('---')), run: () => clearProperties() },
   // insert / format
   bold: { icon: 'bold', label: 'action.bold', key: 'Ctrl+B', enabled: isNoteOpen, run: wrap('**') },
   italic: { icon: 'italic', label: 'action.italic', key: 'Ctrl+I', enabled: isNoteOpen, run: wrap('*') },
@@ -1150,7 +1472,10 @@ const commands = {
   comment: { icon: 'hide', label: 'action.comment', key: 'Ctrl+/', enabled: isNoteOpen, run: wrap('%%') },
   mathInline: { icon: 'mathBlock', label: 'action.mathInline', enabled: isNoteOpen, run: wrap('$') },
   insertLink: { icon: 'wikilink', label: 'action.insertLink', key: 'Ctrl+K', enabled: isNoteOpen, run: () => insertLink() },
-  headingMenu: { icon: 'heading', label: 'action.headingMenu', enabled: isNoteOpen, run: (context) => showMenu(menuItems(SUBMENUS.heading.items), context?.anchor ?? anchorFor('headingMenu'), 'context', { header: { icon: 'heading', title: t('submenu.heading') } }) },
+  mdLink: { icon: 'hyperlink', label: 'action.mdLink', enabled: isNoteOpen, run: () => insertMdLink() },
+  insertTag: { icon: 'tag', label: 'action.insertTag', enabled: isNoteOpen, run: () => insertTagText() },
+  markdownBar: { icon: 'codeInline', label: 'action.markdownBar', checked: () => state.settings.markdownBar !== 'off', run: () => updateSettings({ markdownBar: state.settings.markdownBar === 'off' ? 'full' : 'off' }) },
+  headingMenu: { icon: 'heading', label: 'action.headingMenu', enabled: isNoteOpen, run: (context) => showMenu(menuItems(SUBMENUS.heading.items), context?.anchor ?? anchorForBar('headingMenu'), 'context', { header: { icon: 'heading', title: t('submenu.heading') } }) },
   heading1: { icon: 'heading', label: 'action.heading1', key: 'Ctrl+1', enabled: isNoteOpen, run: prefix('h1') },
   heading2: { icon: 'heading', label: 'action.heading2', key: 'Ctrl+2', enabled: isNoteOpen, run: prefix('h2') },
   heading3: { icon: 'heading', label: 'action.heading3', key: 'Ctrl+3', enabled: isNoteOpen, run: prefix('h3') },
@@ -1160,7 +1485,7 @@ const commands = {
   numbered: { icon: 'numbered', label: 'action.numbered', enabled: isNoteOpen, run: prefix('number') },
   checklist: { icon: 'checklist', label: 'action.checklist', enabled: isNoteOpen, run: prefix('task') },
   quote: { icon: 'quoteBlock', label: 'action.quote', enabled: isNoteOpen, run: prefix('quote') },
-  insertMenu: { icon: 'plus', label: 'action.insertMenu', enabled: isNoteOpen, run: (context) => showMenu(menuItems(MENUS.insert.filter((id) => typeof id !== 'object')), context?.anchor ?? anchorFor('insertMenu'), 'context', { header: { icon: 'plus', title: t('menu.insert') } }) },
+  insertMenu: { icon: 'plus', label: 'action.insertMenu', enabled: isNoteOpen, run: (context) => showMenu(menuItems(MENUS.insert.filter((id) => typeof id !== 'object')), context?.anchor ?? anchorForBar('insertMenu'), 'context', { header: { icon: 'plus', title: t('menu.insert') } }) },
   codeBlock: { icon: 'codeBlock', label: 'action.codeBlock', enabled: isNoteOpen, run: () => withEditor((e) => { const sel = e.selectedText(); e.replaceSelection(`\`\`\`\n${sel}\n\`\`\``); if (!sel) { const c = e.cursor(); e.setSelection({ line: c.line - 1, ch: 0 }); } }) },
   mathBlock: { icon: 'mathBlock', label: 'action.mathBlock', enabled: isNoteOpen, run: insertBlock('$$\n\n$$\n', 4) },
   table: { icon: 'tableInsert', label: 'action.table', enabled: isNoteOpen, run: () => insertBlock(TABLE_TEXT())() },
@@ -1171,6 +1496,7 @@ const commands = {
   queryBlock: { icon: 'query', label: 'action.queryBlock', enabled: isNoteOpen, run: insertBlock('```query\n\n```\n', 5) },
   embedFile: { icon: 'embed', label: 'action.embedFile', enabled: isNoteOpen, run: () => insertEmbed() },
   attachFile: { icon: 'attach', label: 'action.attachFile', enabled: isNoteOpen, run: () => attachFile() },
+  insertImage: { icon: 'imageNote', label: 'action.insertImage', enabled: isNoteOpen, run: () => attachFile({ images: true }) },
   insertDate: { icon: 'insertDate', label: 'action.insertDate', enabled: isNoteOpen, run: insertDate },
   insertTime: { icon: 'insertTime', label: 'action.insertTime', enabled: isNoteOpen, run: insertTime },
   insertTemplate: { icon: 'templates', label: 'action.insertTemplate', key: 'Alt+T', enabled: () => isNoteOpen() && plugin('templates'), run: () => insertTemplate() },
@@ -1181,10 +1507,25 @@ const commands = {
   splitDown: { icon: 'splitDown', label: 'action.splitDown', enabled: () => hasVault() && !state.showStart, run: () => workspace.splitActive('column') },
   newTab: { icon: 'newTab', label: 'action.newTab', key: 'Ctrl+T', enabled: () => hasVault() && !state.showStart, run: () => workspace.open({ type: 'empty' }, { where: 'tab' }) },
   togglePin: { icon: 'pin', label: 'action.togglePin', enabled: () => Boolean(workspace?.activeTab), checked: () => Boolean(workspace?.activeTab?.pinned), run: () => workspace.togglePin() },
+  toggleStack: { icon: 'stackTabs', label: 'action.toggleStack', enabled: () => hasVault() && !state.showStart, checked: () => Boolean(workspace?.activeLeaf?.stacked), run: () => workspace.toggleStack() },
+  linkTab: { icon: 'linkTab', label: 'action.linkTab', enabled: () => (workspace?.allTabs().length ?? 0) > 1 && Boolean(workspace?.activeTab), run: (context) => linkTabAsk(workspace.activeTab?.id, context?.anchor) },
+  unlinkTab: { icon: 'unlink', label: 'action.unlinkTab', enabled: () => Boolean(workspace?.activeTab?.link), run: () => workspace.unlinkTab(workspace.activeTab.id) },
+  bookmarkAllTabs: { icon: 'bookmarkAdd', label: 'action.bookmarkAllTabs', enabled: () => Boolean(state.session) && plugin('bookmarks') && (workspace?.activeLeaf?.tabs ?? []).some((x) => (x.view?.state?.() ?? x.state)?.path), run: () => bookmarkAllTabs() },
+  openInNewWindow: { icon: 'newWindow', label: 'action.openInNewWindow', enabled: () => Boolean(workspace?.activeTab) && !state.showStart, run: () => popOutTab(workspace.activeTab?.id, true) },
+  moveToNewWindow: { icon: 'windowMove', label: 'action.moveToNewWindow', enabled: () => Boolean(workspace?.activeTab) && !state.showStart, run: () => popOutTab(workspace.activeTab?.id, false) },
+  moveToMainWindow: { icon: 'windowMerge', label: 'action.moveToMainWindow', enabled: () => Boolean(workspace?.activeLeaf && workspace.windowOf(workspace.activeLeaf)), run: () => { const w = workspace.windowOf(workspace.activeLeaf); if (w) workspace.mergeWindow(w); } },
+  reopenClosedTab: { icon: 'reopenTab', label: 'action.reopenClosedTab', key: 'Ctrl+Shift+T', enabled: () => (workspace?.closed.length ?? 0) > 0 && hasVault(), run: () => workspace.reopenClosed() },
+  closeOtherTabs: { icon: 'closeAll', label: 'tabs.closeOthers', enabled: () => (workspace?.activeLeaf?.tabs.length ?? 0) > 1, run: () => workspace.closeOthers(workspace.activeTab.id) },
+  closeTabsRight: { icon: 'closeRight', label: 'action.closeTabsRight', enabled: () => { const l = workspace?.activeLeaf; return Boolean(l) && l.tabs.findIndex((x) => x.id === l.active) < l.tabs.length - 1; }, run: () => workspace.closeRight(workspace.activeTab.id) },
+  ...Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8].map((n) => [`goToTab${n}`, { icon: 'tabGo', label: `action.goToTab${n}`, key: `Alt+${n}`, enabled: () => (workspace?.activeLeaf?.tabs.length ?? 0) >= n, run: () => workspace.goToTab(n) }])),
+  goToLastTab: { icon: 'tabLast', label: 'action.goToLastTab', key: 'Alt+9', enabled: () => (workspace?.activeLeaf?.tabs.length ?? 0) > 0, run: () => workspace.goToTab(9) },
   nextTab: { icon: 'chevronRight', label: 'action.nextTab', key: 'Ctrl+Tab', enabled: () => hasVault(), run: () => workspace.cycle(1) },
+  closePane: { icon: 'closePane', label: 'tabs.closePane', enabled: () => (workspace?.leaves().length ?? 0) > 1, run: () => workspace.closeLeaf() },
   prevTab: { icon: 'chevronLeft', label: 'action.prevTab', key: 'Ctrl+Shift+Tab', enabled: () => hasVault(), run: () => workspace.cycle(-1) },
   navBack: { icon: 'navBack', label: 'action.navBack', key: 'Alt+Left', enabled: () => Boolean(workspace?.canGo(-1)), run: () => workspace.navigate(-1) },
   navForward: { icon: 'navForward', label: 'action.navForward', key: 'Alt+Right', enabled: () => Boolean(workspace?.canGo(1)), run: () => workspace.navigate(1) },
+  followLink: { icon: 'linkFollow', label: 'action.followLink', key: 'Alt+Enter', enabled: isEditing, run: () => followLinkAtCursor(false) },
+  followLinkNewTab: { icon: 'newTab', label: 'action.followLinkNewTab', key: 'Ctrl+Alt+Enter', enabled: isEditing, run: () => followLinkAtCursor(true) },
   leftPanel: { icon: 'panelLeft', label: 'action.leftPanel', key: 'Ctrl+Shift+1', checked: () => state.settings.showLeftPanel, run: () => toggleSetting('showLeftPanel') },
   rightPanel: { icon: 'panelRight', label: 'action.rightPanel', key: 'Ctrl+Shift+2', checked: () => state.settings.showRightPanel, run: () => toggleSetting('showRightPanel') },
   chartSelection: { icon: 'chart', label: 'action.chartSelection', key: 'Ctrl+Alt+C', enabled: isNoteOpen, run: () => chartFromView(noteView()) },
@@ -1197,6 +1538,8 @@ const commands = {
   lineNumbers: { icon: 'lineNumbers', label: 'action.lineNumbers', checked: () => state.settings.showLineNumbers, run: () => toggleSetting('showLineNumbers') },
   readableWidth: { icon: 'readableWidth', label: 'action.readableWidth', checked: () => state.settings.readableLineLength, run: () => toggleSetting('readableLineLength') },
   spellcheck: { icon: 'spellcheck', label: 'action.spellcheck', checked: () => state.settings.spellcheck, run: () => toggleSetting('spellcheck') },
+  vimMode: { icon: 'vimKeys', label: 'action.vimMode', checked: () => state.settings.vimMode, run: () => { toggleSetting('vimMode'); notify('info', t(state.settings.vimMode ? 'notice.vimOn' : 'notice.vimOff')); } },
+  backlinksInDocument: { icon: 'backlinksDoc', label: 'action.backlinksInDocument', enabled: () => plugin('backlinks'), checked: () => state.settings.backlinksInDocument, run: () => toggleSetting('backlinksInDocument') },
   zoomIn: { icon: 'zoomIn', label: 'action.zoomIn', key: 'Ctrl+=', run: () => setUiZoom(state.settings.zoom + ZOOM.step) },
   zoomOut: { icon: 'zoomOut', label: 'action.zoomOut', key: 'Ctrl+-', run: () => setUiZoom(state.settings.zoom - ZOOM.step) },
   zoomReset: { icon: 'zoomFit', label: 'action.zoomReset', key: 'Ctrl+0', hidden: true, run: () => setUiZoom(100) },
@@ -1210,6 +1553,7 @@ const commands = {
   quickSwitcher: { icon: 'switcher', label: 'action.quickSwitcher', key: 'Ctrl+O', enabled: () => hasVault() && plugin('quickSwitcher'), run: () => quickSwitcher() },
   commandPalette: { icon: 'commandPalette', label: 'action.commandPalette', key: 'Ctrl+P', enabled: () => plugin('commandPalette'), run: () => commandPalette() },
   openGraph: { icon: 'graph', label: 'action.openGraph', key: 'Ctrl+G', enabled: () => hasVault() && plugin('graph'), run: () => openGraph() },
+  openWebViewer: { icon: 'globe', label: 'action.openWebViewer', enabled: () => hasVault() && plugin('webViewer'), run: () => openWebViewer() },
   openLocalGraph: { icon: 'graphLocal', label: 'action.openLocalGraph', enabled: () => hasPath() && plugin('graph'), run: () => openLocalGraph() },
   dailyNote: { icon: 'daily', label: 'action.dailyNote', key: 'Alt+D', enabled: () => hasVault() && plugin('dailyNotes'), run: () => openDaily(0) },
   prevDaily: { icon: 'dailyPrev', label: 'action.prevDaily', enabled: () => hasVault() && plugin('dailyNotes'), run: () => openDaily(-1) },
@@ -1223,8 +1567,11 @@ const commands = {
   showOutgoing: { icon: 'outgoing', label: 'action.showOutgoing', enabled: () => plugin('outgoing'), run: () => showRight('outgoing') },
   showOutline: { icon: 'outline', label: 'action.showOutline', enabled: () => plugin('outline'), run: () => showRight('outline') },
   showProperties: { icon: 'properties', label: 'action.showProperties', enabled: () => plugin('properties'), run: () => showRight('properties') },
+  showFootnotes: { icon: 'footnote', label: 'action.showFootnotes', enabled: () => plugin('footnotes'), run: () => showRight('footnotes') },
+  showAllProperties: { icon: 'columns', label: 'action.showAllProperties', enabled: () => plugin('allProperties'), run: () => showLeft('allprops') },
+  showInspector: { icon: 'formatShape', label: 'action.showInspector', run: () => showRight('inspector') },
   showLocalGraph: { icon: 'graphLocal', label: 'action.showLocalGraph', enabled: () => plugin('graph'), run: () => showRight('localgraph') },
-  revealActive: { icon: 'reveal', label: 'action.revealActive', enabled: hasPath, run: () => { panes.revealPath(activePath()); showLeft('files'); requestAnimationFrame(() => root.querySelector('.nav-row.is-active')?.scrollIntoView({ block: 'center' })); } },
+  revealActive: { icon: 'reveal', label: 'action.revealActive', enabled: hasPath, run: () => revealActiveFile() },
   bookmarkActive: { icon: 'bookmarkAdd', label: 'action.bookmarkActive', enabled: () => hasPath() && plugin('bookmarks'), checked: () => Boolean(activePath() && state.session?.isBookmarked(activePath())), run: () => bookmarkActive() },
   // tools
   slides: { icon: 'slides', label: 'action.slides', key: 'F5', enabled: () => isNoteOpen() && plugin('slides'), run: () => startSlides() },
@@ -1287,18 +1634,21 @@ function openHotkeys() {
 // ───────────────────────── layout
 
 const SUBMENUS = {
-  newMenu: { icon: 'noteNew', items: ['newNote', 'newNoteSplit', 'newCanvas', 'newFolder', 'uniqueNote', 'dailyNote'] },
+  newMenu: { icon: 'noteNew', items: ['newNote', 'newNoteSplit', 'newCanvas', 'newBase', 'newFolder', 'uniqueNote', 'dailyNote'] },
   vault: { icon: 'vault', items: ['openVault', 'newVault', 'manageVaults', 'openSample', '-', 'closeVault'] },
-  exportTo: { icon: 'share', items: ['exportPdf', 'exportHtml', 'exportSite', 'exportMarkdown', '-', 'print'] },
-  fileOps: { icon: 'file', items: ['renameFile', 'moveFile', 'duplicateFile', 'deleteFile', '-', 'copyPath', 'openWithDefault', 'revealInSystem'] },
+  exportTo: { icon: 'share', items: ['exportPdf', 'exportHtml', 'exportSite', 'exportMarkdown', 'exportCanvasPng', 'exportCanvasSvg', '-', 'print'] },
+  fileOps: { icon: 'file', items: ['renameFile', 'moveFile', 'duplicateFile', 'deleteFile', '-', 'setItemIcon', 'copyPath', 'openWithDefault', 'revealInSystem'] },
+  cursors: { icon: 'cursorDown', items: ['addCursorAbove', 'addCursorBelow', 'selectNextOccurrence', 'selectAllOccurrences'] },
+  properties: { icon: 'properties', items: ['addProperty', 'clearProperties'] },
+  windows: { icon: 'newWindow', items: ['openInNewWindow', 'moveToNewWindow', 'moveToMainWindow'] },
   heading: { icon: 'heading', items: ['heading1', 'heading2', 'heading3', 'heading4', 'heading0'] },
   lines: { icon: 'bulleted', items: ['moveLineUp', 'moveLineDown', 'duplicateLine', 'deleteLine', '-', 'toggleTask'] },
   fold: { icon: 'fold', items: ['toggleFold', 'foldAll', 'unfoldAll'] },
   format: { icon: 'bold', items: ['bold', 'italic', 'strike', 'highlight', 'codeInline', 'mathInline', 'comment'] },
   blocks: { icon: 'codeBlock', items: ['codeBlock', 'mathBlock', 'table', 'callout', 'mermaid', 'queryBlock', 'hr', 'footnote'] },
-  panes: { icon: 'panelLeft', items: ['showFiles', 'showSearchPane', 'showBookmarks', 'showTags', '-', 'showBacklinks', 'showOutgoing', 'showOutline', 'showProperties', 'showLocalGraph', '-', 'showTasks'] },
-  show: { icon: 'eye', items: ['leftPanel', 'rightPanel', 'bottomPanel', 'statusBar', '-', 'lineNumbers', 'readableWidth', 'spellcheck'] },
-  tabs: { icon: 'newTab', items: ['newTab', 'togglePin', 'nextTab', 'prevTab', 'closeTab'] },
+  panes: { icon: 'panelLeft', items: ['showFiles', 'showSearchPane', 'showBookmarks', 'showTags', 'showAllProperties', '-', 'showBacklinks', 'showOutgoing', 'showOutline', 'showProperties', 'showFootnotes', 'showLocalGraph', 'showInspector', '-', 'showTasks'] },
+  show: { icon: 'eye', items: ['leftPanel', 'rightPanel', 'bottomPanel', 'statusBar', '-', 'markdownBar', 'lineNumbers', 'readableWidth', 'spellcheck', 'backlinksInDocument', '-', 'vimMode'] },
+  tabs: { icon: 'newTab', items: ['newTab', 'reopenClosedTab', 'togglePin', 'nextTab', 'prevTab', 'goToLastTab', '-', 'toggleStack', 'linkTab', 'unlinkTab', 'bookmarkAllTabs', '-', 'closeTab', 'closeOtherTabs', 'closeTabsRight', 'closePane'] },
   zoom: { icon: 'zoomIn', items: ['zoomIn', 'zoomOut', 'zoomReset'] },
   appearance: { icon: 'sparkles', items: ['theme', 'themeMenu', 'language', '-', 'shuffleBackground', 'backgroundImage', 'clearBackground'] },
   daily: { icon: 'daily', items: ['dailyNote', 'prevDaily', 'nextDaily'] },
@@ -1306,20 +1656,20 @@ const SUBMENUS = {
 };
 const sub = (key) => ({ sub: key });
 const MENUS = {
-  file: [sub('newMenu'), sub('vault'), 'startPage', '-', 'quickSwitcher', '-', sub('fileOps'), '-', sub('exportTo'), 'print', '-', 'closeTab', ...(desktop ? ['-', 'exit'] : [])],
-  edit: ['undo', 'redo', '-', 'find', 'replace', 'searchVault', '-', 'selectAll', sub('lines'), sub('fold'), sub('sortData'), '-', 'mergeNote', 'extractSelection'],
-  insert: ['insertLink', 'embedFile', 'attachFile', '-', sub('heading'), sub('format'), 'bulleted', 'numbered', 'checklist', 'quote', '-', sub('blocks'), '-', 'insertDate', 'insertTime', 'insertTemplate'],
-  view: ['toggleReading', 'toggleSource', '-', 'splitRight', 'splitDown', sub('tabs'), '-', sub('panes'), sub('show'), sub('zoom'), '-', sub('appearance')],
-  go: ['quickSwitcher', 'commandPalette', '-', 'navBack', 'navForward', '-', 'openGraph', 'openLocalGraph', sub('daily'), 'randomNote', '-', 'revealActive', 'bookmarkActive'],
-  tools: ['slides', 'audioRecord', '-', 'chartSelection', 'newChartWindow', '-', 'recovery', 'workspaceMenu', 'workspaceSave', '-', 'graphSettings', 'plugins', 'hotkeys', '-', 'settings'],
+  file: [sub('newMenu'), sub('vault'), 'startPage', '-', 'quickSwitcher', '-', 'save', sub('fileOps'), '-', sub('exportTo'), 'print', '-', 'closeTab', ...(desktop ? ['-', 'exit'] : [])],
+  edit: ['undo', 'redo', '-', 'find', 'replace', 'searchVault', '-', 'selectAll', sub('cursors'), sub('lines'), sub('fold'), sub('sortData'), sub('properties'), '-', 'mergeNote', 'extractSelection', 'extractHeading'],
+  insert: ['insertLink', 'mdLink', 'embedFile', 'insertTag', 'insertImage', 'attachFile', '-', sub('heading'), sub('format'), 'bulleted', 'numbered', 'checklist', 'quote', '-', sub('blocks'), '-', 'insertDate', 'insertTime', 'insertTemplate'],
+  view: ['toggleReading', 'toggleSource', '-', 'splitRight', 'splitDown', 'closePane', sub('tabs'), sub('windows'), '-', sub('panes'), sub('show'), sub('zoom'), '-', sub('appearance')],
+  go: ['quickSwitcher', 'commandPalette', '-', 'navBack', 'navForward', 'followLink', 'followLinkNewTab', '-', 'openGraph', 'openLocalGraph', sub('daily'), 'randomNote', '-', 'revealActive', 'bookmarkActive'],
+  tools: ['slides', 'audioRecord', 'openWebViewer', '-', 'chartSelection', 'newChartWindow', '-', 'recovery', 'workspaceMenu', 'workspaceSave', '-', 'graphSettings', 'plugins', 'hotkeys', '-', 'settings'],
   help: ['tutorial', 'tutorialDoc', 'userGuide', 'hotkeys', 'welcome', '-', 'settings', 'about'],
 };
 const MENU_ICONS = { file: 'file', edit: 'edit', insert: 'plus', view: 'eye', go: 'navForward', tools: 'tools', help: 'question' };
 
 const TOOLBAR = [
-  ['newNote', 'newCanvas', 'openVault', 'quickSwitcher', 'commandPalette'],
+  ['newNote', 'newCanvas', 'openVault', 'print', 'quickSwitcher', 'commandPalette'],
+  ['navBack', 'navForward'],
   ['undo', 'redo'],
-  ['bold', 'italic', 'strike', 'highlight', 'codeInline', 'insertLink', 'headingMenu', 'checklist', 'insertMenu'],
   ['toggleReading', 'splitRight'],
   ['openGraph', 'dailyNote', 'randomNote', 'slides', 'audioRecord', 'exportSplit'],
   ['searchVault', 'bookmarkActive'],
@@ -1442,6 +1792,7 @@ function renderToolbarState() {
   }
   const rec = root.querySelector('#toolbar [data-command="audioRecord"]');
   rec?.classList.toggle('recording', recorder.recording);
+  for (const view of workspace?.views() ?? []) view.updateBar?.();
 }
 
 function rowNeed(row) {
@@ -1484,6 +1835,63 @@ function sidePane(side) {
   return list.some(([id]) => id === wanted) ? wanted : list[0]?.[0] ?? null;
 }
 
+/** The lower pane of a split side panel, or null when the panel shows one pane. */
+function sidePane2(side) {
+  const list = (side === 'left' ? LEFT_PANES : RIGHT_PANES).filter(([, , p]) => plugin(p));
+  const wanted = state.settings[`${side}Split`];
+  return wanted && wanted !== sidePane(side) && list.some(([id]) => id === wanted) ? wanted : null;
+}
+
+/** A side panel's pane, or its two panes one above the other with a bar between them to drag. */
+function renderSide(side, panel, pane) {
+  const second = sidePane2(side);
+  if (!second) { panel.classList.remove('is-split'); panes.render(side, panel, pane); return; }
+  let stack = panel.querySelector(':scope > .pane-stack');
+  if (!stack) {
+    panel.innerHTML = `<div class="pane-stack"><div class="pane-half" data-half="1"></div><div class="pane-split-bar" data-pane-splitter="${side}" role="separator" aria-orientation="horizontal"></div><div class="pane-half" data-half="2"></div></div>`;
+    stack = panel.querySelector('.pane-stack');
+  }
+  panel.classList.add('is-split');
+  stack.style.setProperty('--split', String(state.settings[`${side}SplitRatio`]));
+  panes.render(side, stack.querySelector('[data-half="1"]'), pane);
+  panes.render(side, stack.querySelector('[data-half="2"]'), second, '2');
+}
+
+/** The lower pane of a side panel: opened with the first pane not shown above, chosen, or closed. */
+function setSidePane2(side, id) {
+  if (id === null) return updateSettings({ [`${side}Split`]: '' });
+  const list = (side === 'left' ? LEFT_PANES : RIGHT_PANES).filter(([, , p]) => plugin(p)).map(([x]) => x);
+  const top = sidePane(side);
+  const pick = id || list.find((x) => x !== top);
+  if (!pick) return undefined;
+  // The pane shown above, chosen below: the two change places.
+  if (pick === top) return updateSettings({ [`${side}Pane`]: state.settings[`${side}Split`] || list.find((x) => x !== top), [`${side}Split`]: top });
+  return updateSettings({ [`${side}Split`]: pick, [side === 'left' ? 'showLeftPanel' : 'showRightPanel']: true });
+}
+
+/** Dragging the bar between the two panes of a side panel. */
+function dragPaneSplit(bar, e) {
+  const side = bar.dataset.paneSplitter;
+  const stack = bar.closest('.pane-stack');
+  const box = stack.getBoundingClientRect();
+  e.preventDefault();
+  bar.setPointerCapture?.(e.pointerId);
+  let ratio = state.settings[`${side}SplitRatio`];
+  const move = (ev) => {
+    ratio = Math.min(0.85, Math.max(0.15, (ev.clientY - box.top) / Math.max(1, box.height)));
+    stack.style.setProperty('--split', String(ratio));
+  };
+  const up = () => {
+    bar.removeEventListener('pointermove', move);
+    bar.removeEventListener('pointerup', up);
+    bar.removeEventListener('pointercancel', up);
+    updateSettings({ [`${side}SplitRatio`]: Math.round(ratio * 1000) / 1000 });
+  };
+  bar.addEventListener('pointermove', move);
+  bar.addEventListener('pointerup', up);
+  bar.addEventListener('pointercancel', up);
+}
+
 function railHtml(side) {
   const list = (side === 'left' ? LEFT_PANES : RIGHT_PANES).filter(([, , p]) => plugin(p));
   const fold = side === 'left' ? 'leftPanel' : 'rightPanel';
@@ -1498,7 +1906,7 @@ function renderLeft() {
   if (!state.settings.showLeftPanel) { panel.innerHTML = railHtml('left'); return; }
   const pane = sidePane('left');
   if (!pane) { panel.innerHTML = ''; return; }
-  panes.render('left', panel, pane);
+  renderSide('left', panel, pane);
   if (panes.renaming) panes.renaming = panel.querySelector('[data-rename-input]') ? panes.renaming : null;
 }
 
@@ -1508,7 +1916,31 @@ function renderRight() {
   if (!state.settings.showRightPanel) { panel.innerHTML = railHtml('right'); return; }
   const pane = sidePane('right');
   if (!pane) { panel.innerHTML = ''; return; }
-  panes.render('right', panel, pane);
+  renderSide('right', panel, pane);
+}
+
+// ───────────────────────── inspector pane (right panel)
+
+const inspectorShown = () => state.settings.showRightPanel && (sidePane('right') === 'inspector' || sidePane2('right') === 'inspector');
+
+/** Redraws the inspector a moment after the caret or the canvas selection moves; never while it is being typed in. */
+function scheduleInspector() {
+  if (!inspectorShown()) return;
+  clearTimeout(scheduleInspector.timer);
+  scheduleInspector.timer = setTimeout(() => {
+    if (root.querySelector('#right-panel')?.contains(document.activeElement) && document.activeElement.matches('[data-inspect]')) return;
+    renderRight();
+  }, 120);
+}
+
+/** Writes section `index` of the inspector back to the note or canvas (or runs one of its actions). */
+function applyInspector(index, action = null) {
+  const view = activeView();
+  const panel = root.querySelector('#right-panel');
+  if (!view?.applyInspect || !panel) return;
+  const values = action ? {} : panes.inspectValues(panel, index);
+  view.applyInspect(index, values, action);
+  renderRight();
 }
 
 function renderBottom() {
@@ -1590,6 +2022,8 @@ function renderStatus() {
           const c = view.counts();
           items.push(`<span class="status-item" title="${escapeHtml(t(c.selection ? 'status.countSelTip' : 'status.countTip'))}">${icon('wordCount')}<span>${escapeHtml(t('status.counts', { words: c.words, chars: c.characters ?? c.chars ?? 0 }))}</span></span>`);
         }
+        const vim = view.editor?.vim && view.mode !== 'reading' ? state.vim?.mode ?? view.editor.vim.mode : null;
+        if (vim) items.push(`<button class="status-item vim-mode is-${vim}" data-command="vimMode" title="${escapeHtml(t('action.vimMode'))}">${icon('vimKeys')}<span>${escapeHtml(t(`vim.mode.${vim}`))}</span></button>`);
         items.push(`<button class="status-item" data-command="toggleReading" title="${escapeHtml(commandTip('toggleReading'))}">${icon(view.mode === 'reading' ? 'readingView' : view.mode === 'source' ? 'sourceMode' : 'livePreview')}<span>${escapeHtml(t(`mode.${view.mode}`))}</span></button>`);
         items.push(`<span class="status-item ${view.dirty ? 'modified' : 'saved'}" title="${escapeHtml(view.path)}">${icon(view.dirty ? 'edit' : 'check')}<span>${escapeHtml(t(view.dirty ? 'status.modified' : 'status.saved'))}</span></span>`);
       } else items.push(`<span class="status-item">${icon(view.icon?.() ?? 'file')}<span>${escapeHtml(view.title?.() ?? '')}</span></span>`);
@@ -1858,13 +2292,22 @@ function updateSettings(patch, { quiet = false } = {}) {
   applySettings(previous);
 }
 
-const EDITOR_KEYS = ['spellcheck', 'autoPair', 'tabSize', 'indentWithTabs', 'showLineNumbers', 'readableLineLength', 'smartLists', 'foldHeading', 'foldIndent', 'propertyDisplay', 'strictLineBreaks', 'showInlineTitle', 'editorFontSize', 'lineHeight', 'editorFontFamily', 'language'];
+const EDITOR_KEYS = ['markdownBar', 'vimMode', 'backlinksInDocument', 'spellcheck', 'autoPair', 'tabSize', 'indentWithTabs', 'showLineNumbers', 'readableLineLength', 'smartLists', 'foldHeading', 'foldIndent', 'propertyDisplay', 'strictLineBreaks', 'showInlineTitle', 'editorFontSize', 'lineHeight', 'editorFontFamily', 'language'];
+
+/** The CSS snippets that are on, in one style element after the program's own. */
+function applySnippets(s) {
+  let style = document.getElementById('user-snippets');
+  if (!style) { style = document.createElement('style'); style.id = 'user-snippets'; document.head.append(style); }
+  const css = (s.cssSnippets ?? []).filter((x) => x.on && x.css.trim()).map((x) => `/* ${x.name.replace(/\*\//g, '')} */\n${x.css}`).join('\n\n');
+  if (style.textContent !== css) style.textContent = css;
+}
 
 function applySettings(previous = {}) {
   const s = state.settings;
   const theme = resolveTheme(s.theme, prefersDark(), s.customTheme);
   applyTheme(theme);
   applyFont(s);
+  applySnippets(s);
   native.setWindowTheme(theme.dark);
   if (s.language !== getLanguage()) {
     setLanguage(s.language);
@@ -2002,8 +2445,26 @@ function anchorBelow(element) {
   return { ...point, flipY: toScreen(rect.left, rect.top - 2).y };
 }
 
+/** Below a Markdown bar button of the active note, else below the toolbar. */
+const anchorForBar = (id) => anchorBelow(noteView()?.el?.querySelector(`.md-bar:not([hidden]) [data-md="${id}"]`) ?? root.querySelector('#toolbar'));
 const anchorFor = (command) => anchorBelow(root.querySelector(`[data-command="${command}"]`) ?? root.querySelector('#toolbar'));
-const anchorAt = (event) => { const p = toScreen(event.clientX, event.clientY); return { x: p.x + 1, y: p.y + 1, flipY: p.y }; };
+const anchorAt = (event) => {
+  // A pop-out window: from its own place on the screen.
+  const view = event.view;
+  if (view && view !== window && !view.closed) {
+    const border = Math.max(0, (view.outerWidth - view.innerWidth) / 2);
+    const x = view.screenX + border + event.clientX;
+    const y = view.screenY + Math.max(0, view.outerHeight - view.innerHeight - border) + event.clientY;
+    if (popups.useFrames) {
+      // Menus of the web version are drawn in the main page: as near as it can.
+      const p = toScreen(0, 0);
+      return { x: Math.max(4, x - p.x), y: Math.max(4, y - p.y), flipY: Math.max(4, y - p.y) };
+    }
+    return { x: x + 1, y: y + 1, flipY: y };
+  }
+  const p = toScreen(event.clientX, event.clientY);
+  return { x: p.x + 1, y: p.y + 1, flipY: p.y };
+};
 
 function menuItems(ids) {
   return ids.map((id) => (id === '-' ? { separator: true } : typeof id === 'object' ? {
@@ -2077,10 +2538,26 @@ function viewMenu(anchor) {
   const view = activeView();
   const path = view?.path;
   const ids = view?.type === 'note'
-    ? ['toggleReading', 'toggleSource', '-', 'splitRight', 'splitDown', 'togglePin', '-', 'renameFile', 'moveFile', 'duplicateFile', 'bookmarkActive', '-', 'openLocalGraph', 'slides', 'print', 'exportPdf', '-', 'copyPath', 'openWithDefault', 'revealInSystem', '-', 'deleteFile', 'closeTab']
-    : path ? ['splitRight', 'splitDown', 'togglePin', '-', 'renameFile', 'moveFile', 'duplicateFile', 'bookmarkActive', '-', 'copyPath', 'openWithDefault', 'revealInSystem', '-', 'deleteFile', 'closeTab']
-      : ['splitRight', 'splitDown', 'togglePin', '-', 'closeTab'];
+    ? ['toggleReading', 'toggleSource', '-', 'splitRight', 'splitDown', 'closePane', 'togglePin', 'toggleStack', 'linkTab', 'openInNewWindow', 'moveToNewWindow', '-', 'renameFile', 'moveFile', 'duplicateFile', 'bookmarkActive', '-', 'openLocalGraph', 'slides', 'print', 'exportPdf', '-', 'copyPath', 'openWithDefault', 'revealInSystem', '-', 'deleteFile', 'closeTab']
+    : path ? ['splitRight', 'splitDown', 'closePane', 'togglePin', 'toggleStack', 'linkTab', 'openInNewWindow', 'moveToNewWindow', '-', 'renameFile', 'moveFile', 'duplicateFile', 'bookmarkActive', '-', 'copyPath', 'openWithDefault', 'revealInSystem', '-', 'deleteFile', 'closeTab']
+      : ['splitRight', 'splitDown', 'closePane', 'togglePin', 'toggleStack', 'openInNewWindow', 'moveToNewWindow', '-', 'closeTab'];
   return showMenu(menuItems(ids), anchor, 'context', { header: { icon: view?.icon?.() ?? 'note', title: view?.title?.() ?? '' } });
+}
+
+/** Lets the user give a file or folder its own icon or emoji (left panel, bookmarks, tabs). */
+async function chooseItemIcon(path = activePath()) {
+  const s = state.session;
+  if (!s || !path) return;
+  const icons = s.config.app.itemIcons ?? {};
+  const folder = s.index.isFolder(path);
+  const result = await popups.open('iconpicker', { path, title: basename(path), current: icons[path] ?? null, fallback: folder ? 'folder' : fileIconOf(path) });
+  if (!result || (!result.pick && !result.reset)) return;
+  const next = { ...icons };
+  if (result.reset) delete next[path]; else next[path] = result.pick;
+  s.config.app.itemIcons = next;
+  await s.saveConfig('app');
+  renderLeft();
+  workspace?.renderHeaders?.();
 }
 
 /** The menu of a file or folder (file list, graph, search results, tabs). */
@@ -2103,19 +2580,23 @@ function fileMenu(event, path) {
     'custom:default': () => openWithDefault(path),
     'custom:newNote': () => newNote({ folder: path }),
     'custom:newCanvas': () => newCanvas(path),
+    'custom:newBase': () => newBase(path),
     'custom:newFolder': () => newFolder(path),
     'custom:merge': () => mergeNote(path),
     'custom:print': () => openPrint([path]),
     'custom:searchIn': () => showSearch(`path:"${path}" `),
     'custom:localGraph': () => workspace.open({ type: 'localgraph', path }, { where: 'split' }),
+    'custom:icon': () => chooseItemIcon(path),
   };
   const items = folder ? [
     { id: 'custom:newNote', label: t('action.newNote'), icon: 'noteNew' },
     { id: 'custom:newCanvas', label: t('action.newCanvas'), icon: 'canvasNew', disabled: !plugin('canvas') },
+    { id: 'custom:newBase', label: t('action.newBase'), icon: 'database', disabled: !plugin('bases') },
     { id: 'custom:newFolder', label: t('action.newFolder'), icon: 'folderNew' },
     { separator: true },
     { id: 'custom:searchIn', label: t('files.searchIn'), icon: 'searchPane' },
     { id: 'custom:bookmark', label: t('action.bookmarkActive'), icon: 'bookmarkAdd' },
+    ...(path ? [{ id: 'custom:icon', label: t('action.setItemIcon'), icon: 'emojiTool' }] : []),
     ...(path ? [{ separator: true }, { id: 'custom:rename', label: t('action.renameFile'), icon: 'rename', shortcut: 'F2' }, { id: 'custom:move', label: t('action.moveFile'), icon: 'move' }, { id: 'custom:delete', label: t('action.deleteFile'), icon: 'trash' }] : []),
     { separator: true },
     { id: 'custom:copyPath', label: t('action.copyPath'), icon: 'copyPath' },
@@ -2130,6 +2611,7 @@ function fileMenu(event, path) {
     { id: 'custom:duplicate', label: t('action.duplicateFile'), icon: 'duplicate' },
     ...(isNote(path) && plugin('noteComposer') ? [{ id: 'custom:merge', label: t('action.mergeNote'), icon: 'merge' }] : []),
     { id: 'custom:bookmark', label: t(s.isBookmarked(path) ? 'bookmarks.remove' : 'action.bookmarkActive'), icon: 'bookmarkAdd' },
+    { id: 'custom:icon', label: t('action.setItemIcon'), icon: 'emojiTool' },
     ...(isNote(path) ? [{ id: 'custom:localGraph', label: t('action.openLocalGraph'), icon: 'graphLocal' }, { id: 'custom:print', label: t('action.print'), icon: 'print' }] : []),
     { separator: true },
     { id: 'custom:copyPath', label: t('action.copyPath'), icon: 'copyPath' },
@@ -2155,11 +2637,30 @@ function contextMenu(event, kind, payload = {}) {
       'custom:reveal': () => { if (tab?.state?.path) { panes.revealPath(tab.state.path); showLeft('files'); } },
       'custom:rename': () => tab?.state?.path && startRename(tab.state.path),
       'custom:copyPath': () => tab?.state?.path && copyPath(tab.state.path),
+      'custom:closeRight': () => workspace.closeRight(payload.tabId),
+      'custom:stack': () => workspace.toggleStack(workspace.leafOfTab(payload.tabId)?.id),
+      'custom:link': () => linkTabAsk(payload.tabId, anchor),
+      'custom:unlink': () => workspace.unlinkTab(payload.tabId),
+      'custom:popCopy': () => popOutTab(payload.tabId, true),
+      'custom:popMove': () => popOutTab(payload.tabId, false),
+      'custom:toMain': () => { const w = workspace.windowOfTab(payload.tabId); if (w) workspace.mergeWindow(w); },
+      'custom:bookmarkAll': () => bookmarkAllTabs(workspace.leafOfTab(payload.tabId)),
     };
+    const leaf = workspace.leafOfTab(payload.tabId);
+    const inWindow = Boolean(workspace.windowOfTab(payload.tabId));
     return showMenu([
       { id: 'custom:close', label: t('tabs.close'), icon: 'close', shortcut: keyLabel('Ctrl+W') },
-      { id: 'custom:closeOthers', label: t('tabs.closeOthers'), icon: 'close' },
+      { id: 'custom:closeOthers', label: t('tabs.closeOthers'), icon: 'closeAll' },
+      { id: 'custom:closeRight', label: t('action.closeTabsRight'), icon: 'closeRight', disabled: !leaf || leaf.tabs.findIndex((x) => x.id === payload.tabId) >= leaf.tabs.length - 1 },
       { id: 'custom:pin', label: t(tab?.pinned ? 'tabs.unpin' : 'tabs.pin'), icon: 'pin' },
+      { separator: true },
+      { id: 'custom:stack', label: t('action.toggleStack'), icon: 'stackTabs', checked: Boolean(leaf?.stacked) },
+      tab?.link ? { id: 'custom:unlink', label: t('action.unlinkTab'), icon: 'unlink' } : { id: 'custom:link', label: t('action.linkTab'), icon: 'linkTab', disabled: workspace.allTabs().length < 2 },
+      ...(plugin('bookmarks') ? [{ id: 'custom:bookmarkAll', label: t('action.bookmarkAllTabs'), icon: 'bookmarkAdd' }] : []),
+      { separator: true },
+      { id: 'custom:popCopy', label: t('action.openInNewWindow'), icon: 'newWindow' },
+      { id: 'custom:popMove', label: t('action.moveToNewWindow'), icon: 'windowMove' },
+      ...(inWindow ? [{ id: 'custom:toMain', label: t('action.moveToMainWindow'), icon: 'windowMerge' }] : []),
       { separator: true },
       { id: 'custom:split', label: t('action.splitRight'), icon: 'splitRight' },
       { id: 'custom:splitDown', label: t('action.splitDown'), icon: 'splitDown' },
@@ -2176,6 +2677,8 @@ function contextMenu(event, kind, payload = {}) {
       'custom:link': async () => { const url = await prompt(t('canvas.linkPrompt'), 'https://'); if (url) view.addNode({ type: 'link', url, width: 400, height: 300 }, p); },
       'custom:group': () => view.addNode({ type: 'group', label: '', width: 500, height: 400 }, p),
       'custom:fit': () => view.fit(),
+      'custom:png': () => exportCanvasImage('png', view),
+      'custom:svg': () => exportCanvasImage('svg', view),
     };
     return showMenu([
       { id: 'custom:text', label: t('canvas.addText'), icon: 'cardText' },
@@ -2185,6 +2688,9 @@ function contextMenu(event, kind, payload = {}) {
       { id: 'custom:group', label: t('canvas.addGroup'), icon: 'group' },
       { separator: true },
       { id: 'custom:fit', label: t('canvas.fit'), icon: 'zoomFit' },
+      { separator: true },
+      { id: 'custom:png', label: t('canvas.exportPng'), icon: 'exportImage' },
+      { id: 'custom:svg', label: t('canvas.exportSvg'), icon: 'svgFile' },
     ], anchor, 'context', { handlers, header: { icon: 'canvas', title: view.title() } });
   }
   if (kind === 'panel') return showMenu(menuItems(['leftPanel', 'rightPanel', 'bottomPanel', 'statusBar', '-', sub('panes'), '-', 'settings']), anchor, 'context', { header: { icon: 'panelLeft', title: t('menu.view') } });
@@ -2236,6 +2742,23 @@ function editorContextMenu(event, view) {
     ...menuItems([sub('format'), sub('heading'), 'insertLink', 'bulleted', 'numbered', 'checklist', 'quote', '-', sub('blocks'), 'embedFile', 'insertTemplate', '-', 'extractSelection', 'searchVault']),
   ];
   return showMenu(items, anchor, 'context', { handlers, header: { icon: 'edit', title: view.title() } });
+}
+
+/** "Reveal in the file list": the active file's folders open, its row in sight and flashing. */
+function revealActiveFile() {
+  const path = activePath();
+  if (!path) return notify('info', t('files.revealNothing'));
+  panes.revealPath(path);
+  showLeft('files');
+  requestAnimationFrame(() => {
+    const row = [...root.querySelectorAll('#left-panel .nav-row[data-nav]')].find((r) => r.dataset.nav === path) ?? root.querySelector('#left-panel .nav-row.is-active');
+    if (!row) return;
+    row.scrollIntoView({ block: 'center' });
+    row.classList.remove('reveal-flash');
+    void row.offsetWidth;
+    row.classList.add('reveal-flash');
+  });
+  return undefined;
 }
 
 // ───────────────────────── data: sorting tables and lines, charts of a selection
@@ -2432,7 +2955,7 @@ function dataMenuAt(view, text) {
   const handlers = {};
   const [sortGroup, ...rest] = dataMenuItems(view, handlers, found.target);
   const box = found.element?.getBoundingClientRect();
-  const anchor = box ? { ...toScreen(box.left + 60, box.bottom + 2), flipY: toScreen(box.left, box.top - 2).y } : anchorFor('insertMenu');
+  const anchor = box ? { ...toScreen(box.left + 60, box.bottom + 2), flipY: toScreen(box.left, box.top - 2).y } : anchorForBar('insertMenu');
   return showMenu([...sortGroup.children, { separator: true }, ...rest], anchor, 'context', { handlers, header: { icon: 'sort', title: t('submenu.sortData') } });
 }
 
@@ -2564,7 +3087,7 @@ function closeDocFrames() {
 // ───────────────────────── external drag & drop
 
 /** Files dropped on the window from outside: a folder opens as a vault; files go into the vault (and into the note being edited). */
-async function handleDroppedPaths(paths) {
+async function handleDroppedPaths(paths, at = null) {
   const s = state.session;
   if (paths.length === 1) {
     const [isDir] = await native.invoke('paths_are_dirs', { paths }).catch(() => [false]);
@@ -2577,20 +3100,9 @@ async function handleDroppedPaths(paths) {
     return;
   }
   const from = noteView()?.path ?? '';
-  const links = [];
-  for (const path of paths) {
-    try {
-      const name = basename(String(path).replace(/\\/g, '/'));
-      const target = s.attachmentPath(name, from);
-      const data = await native.readBase64File(path, `op-${Date.now()}`);
-      await s.writeBinary(target, Uint8Array.from(atob(data), (c) => c.charCodeAt(0)));
-      links.push(s.linkTo(target, from, { embed: isImage(target) || isAudio(target) || isVideo(target) || isPdf(target) }));
-    } catch (error) {
-      showError('error.drop', error, path);
-    }
-  }
+  const links = await attachPaths(paths, from);
   const editor = editorOf();
-  if (editor && links.length) editor.replaceSelection(links.join('\n'));
+  if (editor && links.length) { if (at) editor.placeAt(at.x, at.y); editor.replaceSelection(blockText(editor, links.join('\n'))); }
   else if (links.length) notify('success', t('notice.imported', { count: links.length }));
 }
 
@@ -2613,8 +3125,15 @@ function setDropActive(active) {
 
 // ───────────────────────── events
 
+/** The page's own events, given to #app (and to each pop-out window's page as well: openPopout). */
+const rootListeners = [];
+function onRoot(type, fn, options) {
+  rootListeners.push([type, fn, options]);
+  root.addEventListener(type, fn, options);
+}
+
 function bindEvents() {
-  root.addEventListener('click', (event) => {
+  onRoot('click', (event) => {
     const target = event.target;
     if (slides?.onClick(event) && target.closest('#presentation')) return undefined;
     const menu = target.closest('[data-menu]');
@@ -2640,21 +3159,25 @@ function bindEvents() {
     return undefined;
   });
 
-  root.addEventListener('dblclick', (event) => {
+  onRoot('pointerdown', (event) => {
+    const bar = event.button === 0 && event.target.closest?.('[data-pane-splitter]');
+    if (bar) dragPaneSplit(bar, event);
+  });
+  onRoot('dblclick', (event) => {
     const row = event.target.closest('.side-panel [data-nav]');
     if (row && !row.hasAttribute('data-folder')) return undefined;
     if (row) return startRename(row.dataset.nav);
     return undefined;
   });
 
-  root.addEventListener('contextmenu', (event) => {
+  onRoot('contextmenu', (event) => {
     const editable = event.target.closest('input:not([type="range"]):not([type="checkbox"]), textarea');
     if (editable) { event.preventDefault(); return textContextMenu(editable, event); }
     if (event.defaultPrevented) return undefined;
     const nav = event.target.closest('.side-panel [data-nav], .side-panel [data-open], .side-panel [data-bookmark]');
     if (nav) {
       event.preventDefault();
-      const path = nav.dataset.nav ?? nav.dataset.open ?? state.session?.config.bookmarks[Number(nav.dataset.bookmark)]?.path;
+      const path = nav.dataset.nav ?? nav.dataset.open ?? state.session?.bookmarkAt(nav.dataset.bookmark)?.item.path;
       if (path != null) return fileMenu(event, path);
     }
     if (event.target.closest('.nav-tree[data-nav-root]')) { event.preventDefault(); return fileMenu(event, ''); }
@@ -2674,21 +3197,22 @@ function bindEvents() {
     return contextMenu(event, 'default');
   });
 
-  root.addEventListener('change', (event) => {
+  onRoot('change', (event) => {
     const target = event.target;
     if (target.matches('[data-search-sort]')) { panes.searchSort = target.value; return renderLeft(); }
     if (target.matches('[data-prop-value]')) return panes.setProperty(target.dataset.propValue, propertyValue(target));
+    if (target.matches('[data-inspect]')) return applyInspector(Number(target.dataset.inspect.split(':')[0]));
     if ('startToggle' in target.dataset) return updateSettings({ showStartPage: target.checked }, { quiet: true });
     if (target.dataset.startFx) return updateSettings({ [target.dataset.startFx]: /Ms$/.test(target.dataset.startFx) ? Number(target.value) : target.value }, { quiet: true });
     if ('startFxBack' in target.dataset) return updateSettings({ screenTransitionBack: target.checked }, { quiet: true });
     if ('startSpeed' in target.dataset) return updateSettings({ motionSpeed: Number(target.value) }, { quiet: true });
-    if ('startOpacity' in target.dataset) return updateSettings({ startCardOpacity: Number(target.value) }, { quiet: true });
+    if ('startOpacity' in target.dataset) return updateSettings({ startBackgroundOpacity: Number(target.value) }, { quiet: true });
     if ('startRandom' in target.dataset) return updateSettings({ animationRandom: target.checked }, { quiet: true });
     if ('startInterval' in target.dataset) { startBackgroundChangedAt = Date.now(); return updateSettings({ animationInterval: Number(target.value) }, { quiet: true }); }
     return undefined;
   });
 
-  root.addEventListener('input', (event) => {
+  onRoot('input', (event) => {
     const target = event.target;
     if (target.matches('[data-search-input]')) {
       clearTimeout(bindEvents.searchTimer);
@@ -2698,10 +3222,10 @@ function bindEvents() {
     if (target.matches('[data-outline-filter]')) { panes.outlineFilter = target.value; keepFocusRender(renderRight, '[data-outline-filter]'); }
     if (target.matches('[data-task-filter]')) { panes.taskFilter = target.value; keepFocusRender(renderBottom, '[data-task-filter]'); }
     if ('startSpeed' in target.dataset) { target.parentElement.querySelector('output').textContent = `${target.value}%`; state.settings.motionSpeed = Number(target.value); }
-    if ('startOpacity' in target.dataset) { target.parentElement.querySelector('output').textContent = `${target.value}%`; root.querySelector('.start-inner')?.style.setProperty('--start-card-alpha', `${target.value}%`); }
+    if ('startOpacity' in target.dataset) { target.parentElement.querySelector('output').textContent = `${target.value}%`; root.querySelector('.start-bg')?.style.setProperty('--start-bg-alpha', String(Number(target.value) / 100)); }
   });
 
-  root.addEventListener('keydown', (event) => {
+  onRoot('keydown', (event) => {
     const rename = event.target.closest?.('[data-rename-input]');
     if (rename) {
       if (event.key === 'Enter') { event.preventDefault(); finishRename(rename, true); }
@@ -2710,16 +3234,19 @@ function bindEvents() {
     }
     if (event.target.matches?.('[data-prop-new]') && event.key === 'Enter') { event.preventDefault(); addProperty(); return; }
     if (event.target.matches?.('[data-prop-value]') && event.key === 'Enter') { event.preventDefault(); event.target.dispatchEvent(new Event('change', { bubbles: true })); }
+    if (event.target.matches?.('input[data-inspect]') && event.key === 'Enter') { event.preventDefault(); event.target.dispatchEvent(new Event('change', { bubbles: true })); }
+    if (event.target.matches?.('textarea[data-inspect]') && event.key === 'Enter' && (event.ctrlKey || event.metaKey)) { event.preventDefault(); event.target.dispatchEvent(new Event('change', { bubbles: true })); }
+    if (event.target.matches?.('[data-inspect]') && event.key === 'Escape') { event.preventDefault(); activeView()?.focus?.(); renderRight(); }
     if (event.target.matches?.('[data-search-input]') && event.key === 'Enter') { panes.searchQuery = event.target.value; renderLeft(); }
   });
-  root.addEventListener('focusout', (event) => {
+  onRoot('focusout', (event) => {
     const rename = event.target.closest?.('[data-rename-input]');
     if (rename && panes.renaming) setTimeout(() => { if (panes.renaming && document.activeElement !== rename) finishRename(rename, true); }, 0);
   });
 
   bindPanelDrag();
 
-  root.addEventListener('wheel', (event) => {
+  onRoot('wheel', (event) => {
     if (!(event.ctrlKey || event.metaKey) || event.defaultPrevented) return;
     if (event.target.closest('.graph-view, .canvas-view')) return;
     event.preventDefault();
@@ -2873,11 +3400,20 @@ async function onPanelClick(event) {
   if (paneTab) {
     const [side, id] = paneTab.dataset.paneTab.split(':');
     if (side === 'bottom') return updateSettings({ bottomPane: id, showBottomPanel: true });
+    if (side.endsWith('2')) return setSidePane2(side.slice(0, -1), id);
+    // The lower pane's id chosen above: the two change places.
+    if (state.settings[`${side}Split`] === id) return updateSettings({ [`${side}Split`]: sidePane(side), [`${side}Pane`]: id });
     return updateSettings(side === 'left' ? { leftPane: id, showLeftPanel: true } : { rightPane: id, showRightPanel: true });
   }
+  const split = target.closest('[data-pane-split]');
+  if (split) return setSidePane2(split.dataset.paneSplit, '');
+  const unsplit = target.closest('[data-pane-unsplit]');
+  if (unsplit) return setSidePane2(unsplit.dataset.paneUnsplit, null);
   if (!s) return undefined;
   const act = target.closest('[data-pane-act]');
   if (act) return paneAction(act.dataset.paneAct, act);
+  const inspectAct = target.closest('[data-inspect-act]');
+  if (inspectAct) { const [index, action] = inspectAct.dataset.inspectAct.split(':'); return applyInspector(Number(index), action); }
   const op = target.closest('[data-search-op]');
   if (op) { const input = root.querySelector('[data-search-input]'); panes.searchQuery = `${(input?.value ?? panes.searchQuery).trim()} ${op.dataset.searchOp}`.trim(); renderLeft(); root.querySelector('[data-search-input]')?.focus(); return undefined; }
   const task = target.closest('[data-task-toggle]');
@@ -2885,11 +3421,19 @@ async function onPanelClick(event) {
   const mention = target.closest('[data-link-mention]');
   if (mention) return linkMention(JSON.parse(mention.dataset.linkMention));
   const bookmarkRemove = target.closest('[data-bookmark-remove]');
-  if (bookmarkRemove) { s.config.bookmarks.splice(Number(bookmarkRemove.dataset.bookmarkRemove), 1); s.saveConfig('bookmarks'); renderLeft(); renderToolbarState(); return undefined; }
+  if (bookmarkRemove) { const at = s.bookmarkAt(bookmarkRemove.dataset.bookmarkRemove); if (at) at.list.splice(at.index, 1); s.saveConfig('bookmarks'); renderLeft(); renderToolbarState(); return undefined; }
+  const openAll = target.closest('[data-bookmark-openall]');
+  if (openAll) { openBookmarkGroup(s.bookmarkAt(openAll.dataset.bookmarkOpenall)?.item); return undefined; }
+  const group = target.closest('[data-bookmark-group]');
+  if (group) { const at = s.bookmarkAt(group.dataset.bookmarkGroup); if (at) { at.item.collapsed = !at.item.collapsed; s.saveConfig('bookmarks'); renderLeft(); } return undefined; }
   const bookmark = target.closest('[data-bookmark]');
-  if (bookmark) return openBookmark(s.config.bookmarks[Number(bookmark.dataset.bookmark)], event);
+  if (bookmark) return openBookmark(s.bookmarkAt(bookmark.dataset.bookmark)?.item, event);
   const tagToggle = target.closest('[data-tag-toggle]');
   if (tagToggle) { const set = panes.expanded(); const key = `#${tagToggle.dataset.tagToggle}`; if (set.has(key)) set.delete(key); else set.add(key); panes.setExpanded(set); renderLeft(); return undefined; }
+  const propToggle = target.closest('[data-prop-toggle]');
+  if (propToggle) { const set = panes.expanded(); const key = `[${propToggle.dataset.propToggle}]`; if (set.has(key)) set.delete(key); else set.add(key); panes.setExpanded(set); renderLeft(); return undefined; }
+  const searchQuery = target.closest('[data-search-query]');
+  if (searchQuery) { showSearch(searchQuery.dataset.searchQuery); return undefined; }
   const tagRow = target.closest('[data-tag-row]');
   if (tagRow) return searchTag(tagRow.dataset.tagRow);
   const open = target.closest('[data-open]');
@@ -2945,10 +3489,15 @@ function paneAction(id, element) {
     }
     case 'searchCopy': return copyText((panes.lastResults ?? []).map((r) => (state.settings.useWikiLinks ? `- [[${stem(r.path)}]]` : `- ${r.path}`)).join('\n'));
     case 'tagSort': panes.tagSort = panes.tagSort === 'count' ? 'name' : 'count'; return renderLeft();
+    case 'propSort': panes.propSort = panes.propSort === 'count' ? 'name' : 'count'; return renderLeft();
     case 'outlineCollapse': panes.outlineCollapsed = !panes.outlineCollapsed; return renderRight();
     case 'graphSettings': return openGraphSettings(true);
     case 'searchHelp': return openDocWindow('guide');
     case 'bookmarkSearch': { s.toggleBookmark({ type: 'search', query: panes.searchQuery }); notify('success', t('notice.searchBookmarked')); return renderLeft(); }
+    case 'bookmarkGroup': {
+      prompt(t('bookmarks.groupPrompt'), t('bookmarks.group'), { title: t('bookmarks.newGroup'), icon: 'bookmark' }).then((name) => { if (name?.trim()) { s.addBookmarkGroup(name.trim()); renderLeft(); } });
+      return undefined;
+    }
     case 'toggleUnlinked': panes.collapsed.unlinked = !panes.collapsed.unlinked; return renderRight();
     case 'tasksDone': return updateSettings({ showDoneTasks: !state.settings.showDoneTasks });
     case 'tasksCollapse': {
@@ -3002,7 +3551,7 @@ async function linkMention({ source, line, col, length }) {
 
 /** Files dragged inside the window: onto folders (move), the file list root, notes (link), canvases (card). */
 function bindPanelDrag() {
-  root.addEventListener('dragstart', (event) => {
+  onRoot('dragstart', (event) => {
     const row = event.target.closest?.('.side-panel [data-nav], .side-panel [data-open], .side-panel .outline-row');
     if (!row) return;
     if (row.classList.contains('outline-row')) {
@@ -3015,7 +3564,7 @@ function bindPanelDrag() {
     event.dataTransfer.setData('text/x-mymdshare-path', path);
     event.dataTransfer.setData('text/plain', state.session.linkTo(path, activePath() ?? '', { embed: isImage(path) }));
   });
-  root.addEventListener('dragover', (event) => {
+  onRoot('dragover', (event) => {
     const folder = event.target.closest?.('.side-panel [data-folder], .side-panel [data-nav-root]');
     if (!folder || ![...(event.dataTransfer?.types ?? [])].includes('text/x-mymdshare-path')) return;
     event.preventDefault();
@@ -3023,8 +3572,8 @@ function bindPanelDrag() {
     for (const el of root.querySelectorAll('.drop-target')) el.classList.remove('drop-target');
     folder.classList.add('drop-target');
   });
-  root.addEventListener('dragleave', (event) => event.target.closest?.('.drop-target')?.classList.remove('drop-target'));
-  root.addEventListener('drop', async (event) => {
+  onRoot('dragleave', (event) => event.target.closest?.('.drop-target')?.classList.remove('drop-target'));
+  onRoot('drop', async (event) => {
     const folder = event.target.closest?.('.side-panel [data-folder], .side-panel [data-nav-root]');
     const path = event.dataTransfer?.getData('text/x-mymdshare-path');
     for (const el of root.querySelectorAll('.drop-target')) el.classList.remove('drop-target');
@@ -3077,7 +3626,8 @@ function bindPopupActions() {
   // Chart windows: another window with the same chart, the data into the current note.
   popups.on('chart-open', (data) => openChartWindow(data.chart ?? {}));
   popups.on('chart-insert', (data) => insertChartTable(data.markdown));
-  popups.on('doc-print', (data) => popups.open('print', { title: data.title ?? '', html: String(data.html ?? ''), css: EXPORT_CSS.replace(/body\s*\{[^}]*\}/, ''), count: 1 }));
+  // The print window then belongs to the window that asked (it opens over it; the main window stays behind).
+  popups.on('doc-print', (data, kind) => popups.open('print', { title: data.title ?? '', html: String(data.html ?? ''), css: EXPORT_CSS.replace(/body\s*\{[^}]*\}/, ''), count: 1 }, { owner: /^(doc|chart)-/.test(kind ?? '') ? kind : null }));
   popups.on('open-settings', (data) => popups.open('settings', { tab: data.tab ?? 'general', themeGroup: data.themeGroup }));
   popups.on('open-hotkeys', () => openHotkeys());
   popups.on('start-tutorial', () => startTutorial());
@@ -3134,6 +3684,14 @@ const appApi = {
   vaultName: () => state.session?.name ?? '',
   activePath,
   activeView,
+  commandEnabled,
+  anchorBelow,
+  itemIconHtml: (path, glyph) => panes.itemIcon(path, glyph),
+  /** A menu of items; the id of the row picked (or undefined). */
+  webToNote,
+  pickMenu: (items, anchor, header) => showMenu(items, anchor, 'context', { header, handlers: Object.fromEntries(items.filter((i) => i.id).map((i) => [i.id, () => i.id])) }),
+  /** A file changed by a view: the other views showing it read it again. */
+  refreshPath: (path, except = null) => { for (const view of workspace?.views() ?? []) if (view !== except && view.path === path) view.externalChange?.(); },
   activeChanged() {
     hover?.closeAll();
     renderTitleProject();
@@ -3143,11 +3701,11 @@ const appApi = {
     if (state.settings.leftPane === 'files') renderLeft();
     saveVaultState();
   },
-  viewChanged() { renderToolbarState(); renderStatus(); workspace?.renderHeaders(); },
+  viewChanged() { renderToolbarState(); renderStatus(); workspace?.renderHeaders(); scheduleInspector(); },
   viewFocused() {},
   viewScrolled() { if (state.settings.rightPane === 'outline' && state.settings.showRightPanel) { clearTimeout(appApi.outlineTimer); appApi.outlineTimer = setTimeout(renderRight, 150); } },
-  selectionChanged() { scheduleCounts(); },
-  noteEdited() { scheduleCounts(); clearTimeout(appApi.headTimer); appApi.headTimer = setTimeout(() => { workspace?.renderHeaders(); renderTitleProject(); }, 120); },
+  selectionChanged() { scheduleCounts(); scheduleInspector(); },
+  noteEdited() { scheduleCounts(); scheduleInspector(); if (state.settings.rightPane === 'footnotes' && state.settings.showRightPanel) { clearTimeout(appApi.footTimer); appApi.footTimer = setTimeout(renderRight, 300); } clearTimeout(appApi.headTimer); appApi.headTimer = setTimeout(() => { workspace?.renderHeaders(); renderTitleProject(); }, 120); },
   noteSaved(view) { snapshotNote(view); sessionChanged(); renderTitleProject(); workspace?.renderHeaders(); },
   editorKey() {},
   layoutChanged: saveVaultState,
@@ -3174,6 +3732,11 @@ const appApi = {
   prompt,
   contextMenu,
   viewAction: (id, element) => (id === 'viewMenu' ? viewMenu(anchorBelow(element)) : run(id)),
+  openWindow: (options) => openPopout(options),
+  canPopOut: () => hasVault() && !state.showStart,
+  restoreWindows: desktop,
+  vimMode: (view, mode, message) => { if (view !== activeView()) return; state.vim = mode ? { mode } : null; if (message) notify('warn', message); else renderStatus(); },
+  vimCommand: (view, name, arg) => vimCommand(view, name, arg),
   openGraphSettings,
   showStartPage,
   updateSettings,
@@ -3223,7 +3786,13 @@ async function start() {
       const { type } = event.payload;
       if (type === 'enter' || type === 'over') setDropActive(true);
       else if (type === 'leave') setDropActive(false);
-      else if (type === 'drop') { setDropActive(false); handleDroppedPaths(event.payload.paths ?? []); }
+      else if (type === 'drop') {
+        setDropActive(false);
+        // The drop point in page pixels: the attachments go where the pointer is in the note.
+        const p = event.payload.position;
+        const at = p ? { x: p.x / (globalThis.devicePixelRatio || 1), y: p.y / (globalThis.devicePixelRatio || 1) } : null;
+        handleDroppedPaths(event.payload.paths ?? [], at);
+      }
     });
     native.listen('fatal-error', (fatal) => {
       const detail = [`${t('error.location')}: ${fatal.location}`, `${t('error.thread')}: ${fatal.thread}`, fatal.log ? `${t('error.log')}: ${fatal.log}` : '', '', fatal.backtrace].join('\n');
@@ -3275,7 +3844,7 @@ window.__mymdshare = {
   api: appApi,
   debug: () => ({ openMenu: state.openMenu, showStart: state.showStart, vault: state.session?.name ?? null, active: activePath(), focus: document.activeElement?.outerHTML?.slice(0, 80) ?? null, pending: [...popups.pending.keys()] }),
   actions: {
-    openVaultEntry, openFolderVault, openVaultById, createVault, openSampleVault, closeVault, forgetVault, openFile, openLink, newNote, newCanvas, newFolder, renameFile, movePath, deleteFile, duplicateFile,
+    openVaultEntry, chooseItemIcon, openFolderVault, openVaultById, createVault, openSampleVault, closeVault, forgetVault, openFile, openLink, newNote, newCanvas, newFolder, renameFile, movePath, deleteFile, duplicateFile,
     openDaily, openUniqueNote, openRandomNote, mergeNote, extractSelection, saveAttachments, showSearch, searchTag, showLeft, showRight, showBottom, bookmarkActive, saveWorkspaceAs, loadWorkspace,
     openGraph, openLocalGraph, applyGraphSettings, openRecovery, runExport, openExport, openPrint, startSlides, quickSwitcher, commandPalette, updateSettings, showStartPage, contextMenu,
     showError, notify, toScreen, startTutorial, openDocWindow, closeDocFrames, openChartWindow, chartFromView, sortAtCursor, editorTableTarget, dataMenuItems, handleDroppedFiles, handleDroppedPaths, linkMention, startRename, finishRename, withEditor, setUiZoom,

@@ -1,0 +1,9 @@
+filter: "[company]"
+views:
+  - name: "Table"
+    type: "table"
+    columns: ["file.name", "company", "birthday", "file.tags"]
+  - name: "By company"
+    type: "list"
+    columns: ["file.name", "company"]
+    group: "company"
