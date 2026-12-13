@@ -14,12 +14,13 @@ export const motionFactor = (percent) => (Math.min(MOTION_SPEED.max, Math.max(MO
 /** The moving backgrounds this app uses (ui/background.js draws them). */
 export const ANIMATIONS = ['circuit', 'dataflow', 'deployment', 'layers', 'blueprint', 'shapes', 'coderain', 'editor', 'timing', 'gitgraph', 'tree', 'components',
   'network', 'tiles', 'radar', 'windows', 'waves', 'stars'];
-export const PAGES = ['home', 'meeting', 'schedule', 'recordings', 'servers'];
+export const PAGES = ['home', 'team', 'meeting', 'schedule', 'recordings', 'servers'];
 export const RIGHT_TABS = ['chat', 'polls', 'qa', 'rooms', 'notes', 'info'];
 export const BOTTOM_TABS = ['log', 'transcript', 'transfers', 'stats'];
 export const LAYOUT_IDS = ['auto', 'gallery', 'speaker', 'sidebar', 'focus'];
 export const PAGE_SIZE_IDS = [4, 9, 16, 25, 49];
 export const CAPTION_LANGS = ['ko-KR', 'en-US', 'ja-JP', 'zh-CN', 'es-ES', 'fr-FR', 'de-DE'];
+export const CAPTION_ENGINES = ['auto', 'browser', 'server'];
 /** The languages captions can be translated into (the server's ai.rs LANGS). */
 export const TRANSLATE_LANGS = ['ko', 'en', 'ja', 'zh', 'es', 'fr', 'de'];
 
@@ -93,6 +94,8 @@ export function defaultSettings(language = 'ko') {
     hideNoVideo: false,
     showCaptions: false,
     captionLang: language === 'en' ? 'en-US' : 'ko-KR',
+    /** Who writes this computer's captions: auto (the browser where it can), browser, server. */
+    captionEngine: 'auto',
     /** Captions also in this language ('' = not): by the server's AI service, or the browser's translator. */
     captionTranslate: '',
     /** The last streaming service the host went live to (meetdialogs.js livePopup). */
@@ -143,6 +146,7 @@ export function normalizeSettings(raw = {}, language) {
   if (!['none', 'focus', 'blur', 'dim', 'image'].includes(s.background)) s.background = base.background;
   if (!AVATARS.includes(s.avatar)) s.avatar = base.avatar;
   if (!CAPTION_LANGS.includes(s.captionLang)) s.captionLang = base.captionLang;
+  if (!CAPTION_ENGINES.includes(s.captionEngine)) s.captionEngine = base.captionEngine;
   if (!['', ...TRANSLATE_LANGS].includes(s.captionTranslate)) s.captionTranslate = '';
   for (const k of ['liveUrl', 'liveKey']) s[k] = typeof s[k] === 'string' ? s[k].slice(0, 512) : '';
   s.touchUp = Math.max(0, Math.min(100, Math.round(Number(s.touchUp) || 0)));

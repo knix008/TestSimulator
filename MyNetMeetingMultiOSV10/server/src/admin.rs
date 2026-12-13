@@ -222,6 +222,16 @@ fn set_config(hub: &Arc<Hub>, args: &Value, who: &str) -> Result<Value, String> 
             return Err("config.ssoIssuer".into());
         }
     }
+    if let Some(x) = args.get("samlIdpUrl").and_then(|x| x.as_str()).map(str::trim) {
+        if !x.is_empty() && !crate::outnet::parse_url(x).is_some_and(|u| u.scheme == "https" || u.scheme == "http") {
+            return Err("config.samlIdpUrl".into());
+        }
+    }
+    if let Some(x) = args.get("samlIdpCert").and_then(|x| x.as_str()).map(str::trim) {
+        if !x.is_empty() && crate::xmlsig::cert_key(x).is_err() {
+            return Err("config.samlIdpCert".into());
+        }
+    }
     if let Some(x) = args.get("sipTrunk").and_then(|x| x.as_str()).map(str::trim) {
         if !x.is_empty() && !crate::sip::valid_host_port(x) {
             return Err("config.sipTrunk".into());

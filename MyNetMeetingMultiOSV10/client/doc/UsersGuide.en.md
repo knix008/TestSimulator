@@ -82,6 +82,8 @@ In a narrow window the button names go first; if it is still too narrow, the but
 - **Pin**: from a tile's menu (…), on your own screen. **Spotlight** is the host pinning someone for everyone.
 - **Hide self view**, **mirror my video**, **full screen** (F11), **picture in picture**, and in the desktop app the **mini window**.
 
+**Picture in picture** (View menu, toolbar) floats the large video in a small window above other programs, so you see who is talking while you work elsewhere; press it again or close the small window to bring it back.
+
 ![Speaker view](images/en/speaker.png)
 
 ## Chat
@@ -134,6 +136,8 @@ While someone shares a screen, **Annotate** draws on the shared screen (when the
 
 **Caption my speech** turns on speech recognition (the browser's speech service is needed). Choose Korean, English, Japanese, Chinese, Spanish, French or German. Where speech cannot be recognised, the host can name a **captioner** who types the captions. Every caption stays in the **Transcript** of the bottom panel and can be saved.
 
+Where the browser has no speech recognition (or with Preferences → Meeting → **Captions made by** set to **The server**), the microphone goes to the server a few seconds at a time and the server's AI speech to text writes it out as your captions. The server needs an AI service for this.
+
 Choose a language in **Translate captions** (Preferences → Meeting) and other people's captions get a translated line beneath them. When the server has an AI service, the server translates; otherwise the browser does, if it can translate.
 
 ## Meeting summary
@@ -171,6 +175,10 @@ A caller shows in the people list with a phone mark; the host mutes or removes c
 
 A host calls someone from **Host → Call a phone** with a phone number or a SIP address (`name@host`). Phone numbers go out through the **SIP trunk** in the server settings; SIP addresses are called directly. The status bar tells whether it rings, was answered, is busy or got no answer. Whoever answers comes straight in, without passcode or waiting room.
 
+### Video phones and room systems
+
+A SIP video phone or room system (H.264) that calls in shows its picture in the meeting as a tile, like anyone else's. The window that is the phone bridge draws the meeting (whoever is talking) and sends it back, so the room sees the people too. Phones without video still join with sound only.
+
 ## Remote control
 
 Ask the one sharing a screen for **remote control**; when they allow it, you work their screen with your mouse and keyboard. They can take it back at any time. The one controlled must use the desktop app.
@@ -207,6 +215,10 @@ In **Host → Interpretation** the host picks the languages (Korean, English, Ja
 
 Turn on **End-to-end encryption** in the new meeting or schedule popup and the meeting key is shared only between the participants, over their direct connections. The server cannot read the chat (it passes on sealed text), and what has to go through the server is off: cloud recording, live streaming, captions, polls, Q&A, whiteboard, shared notes, files, meeting summary and joining by phone. Click **E2EE** on the meeting bar for the **security code** (eight groups of five digits): when everyone sees the same digits, nobody listens in between. It cannot be switched on or off once the meeting is made.
 
+### Webinars
+
+Turn on **Webinar** in the new meeting or schedule popup and only panelists talk and show video. The **Invite** popup then has two links: the meeting link for attendees and the **Panelist link** for panelists. Attendees watch and listen, raise hands, chat and ask questions, and do not see one another (hosts see everyone). Hosts can **Make panelist** or **Make attendee**. Webinars and large meetings send their video and sound through the server's media router, so each window sends its video only once.
+
 ## Scheduled meetings
 
 **Schedule** (Ctrl+Shift+S) sets the date, time, length and repeat (daily, weekly, monthly, always open). Scheduled meetings show on the Schedule page and the start screen. The one who scheduled it comes in with the host key and is the host.
@@ -215,13 +227,15 @@ Turn on **End-to-end encryption** in the new meeting or schedule popup and the m
 
 **Calendar sync** on the Schedule page shows the feed address (`…/calendar/<key>.ics`) of the meetings scheduled in this app. Add it to a calendar program as an internet calendar subscription: the meetings (repeats included) show in the calendar and follow every change. Anyone with the address sees the titles, times and links, so keep it to yourself. Passcodes are never in it.
 
+In the same popup, **Two-way sync (CalDAV)** takes the calendar address of a calendar service, a user name and a password (an app password where the service offers one); **Connect** and the server talks to that calendar itself. Meetings scheduled, changed or cancelled here are written to the calendar at once, and moving, resizing, renaming or deleting them in the calendar program changes the meetings within a minute. **Sync now** syncs at once; **Turn off** stops it. The password is kept on the meeting server only.
+
 ### Meetings that ask people to register
 
 When scheduling, set **Registration** to **Approve automatically** or **Host approves**: the invitation then carries a registration link instead of the meeting link. People register with a name and an email and, once approved, get a join link of their own. The host approves or declines in **Host → Registrants** (before the meeting, from the Schedule page). Nobody gets in without an approved registration, and people show under the name they registered.
 
 ## Signing in with your organization (SSO)
 
-When the server uses the organization's sign-in (OpenID Connect), **Meeting → Sign in with your organization** is on. It opens the organization's sign-in page in the browser; when you are done, the app notices by itself. Signed in, you show in meetings under the name the organization gives. Depending on the server's settings, signing in is needed to start or schedule meetings, or to join any meeting; when it is, the app offers it. A sign-in lasts 30 days; sign out from the same menu.
+When the server uses the organization's sign-in (OpenID Connect or SAML 2.0), **Meeting → Sign in with your organization** is on. It opens the organization's sign-in page in the browser; when you are done, the app notices by itself. Signed in, you show in meetings under the name the organization gives. Depending on the server's settings, signing in is needed to start or schedule meetings, or to join any meeting; when it is, the app offers it. A sign-in lasts 30 days; sign out from the same menu.
 
 ## Preferences
 
@@ -229,15 +243,25 @@ When the server uses the organization's sign-in (OpenID Connect), **Meeting → 
 
 - **General**: language, name, font size, status bar clock, confirm leaving, close to tray
 - **Audio**: microphone and speaker with tests, noise suppression (off, low, high), echo cancellation, automatic gain, microphone volume, push to talk
-- **Video**: camera, quality (360p, 720p, 1080p), mirror, light adjustment, touch up my appearance, video filters, background blur, dim or picture, **avatar** (cat, bear, fox, panda, robot, bunny: a drawn character goes out instead of the camera; its head follows where your face is in the camera and its mouth moves as you speak; the camera picture never leaves the computer)
+- **Video**: camera, quality (360p, 720p, 1080p), mirror, light adjustment, touch up my appearance, video filters, background blur, dim or picture (the person's own outline is found in every frame, so the head, shoulders and hands stay and only the background changes; it learns the person and the room in the first seconds and gets sharper), **avatar** (cat, bear, fox, panda, robot, bunny: a drawn character goes out instead of the camera; its head follows where your face is in the camera and its mouth moves as you speak; the camera picture never leaves the computer)
 - **Meeting**: microphone and camera on joining, layout, people per page, hide self view and people without video, captions and their language, caption translation, Enter sends, screen sharing quality and sound, notification sounds
 - **Appearance, Start screen, Effects**: themes, the start screen's cards, window effects
 
 ![Preferences](images/en/preferences.png)
 
+## Team chat
+
+**View → Team chat** is chat outside meetings. People who use the same server show under **Contacts** with their status (available, away, busy, do not disturb, or "in a meeting"). **New channel** makes a public channel (anyone on the server can read and join) or a private one (only the people you pick); pick a person for a direct conversation. Messages are kept on the server, so earlier ones are there when you come back. **Meet now** starts a meeting from the conversation and calls the others in. Signed in with your organization, you are known by that account; otherwise by a key this app keeps.
+
 ## When the connection drops
 
 After a short network drop the app connects again and goes back into the same meeting (keeping your name and role). See the connection's quality in the status bar and in the bottom panel's **Statistics** (delay, loss, bitrate).
+
+When a meeting grows (to the number set on the server, 5 by default) its video and sound move to the server's media router by themselves: from then on each window sends its video only once, so the line holds however many join. The route in Statistics then reads **WebRTC through the server's media router**.
+
+## Phones, tablets and installing as an app
+
+The browser client opens on phones and tablets too. On a narrow screen the side panels start closed and the buttons grow for fingers. When the server is on HTTPS, **Help → Install as an app** (or the browser's "Add to home screen") puts an icon on the home screen and opens it in a window of its own. The installed app still takes the newest screens from the same server.
 
 ## Shortcuts
 

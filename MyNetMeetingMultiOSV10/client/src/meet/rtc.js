@@ -7,6 +7,11 @@
 // is the meeting's phone bridge, `phone` (the callers' sound). Turning the camera
 // off or changing a device replaces a track in place; starting or stopping a share adds or removes
 // tracks (a renegotiation).
+//
+// A large meeting (the meeting's `sfu`) sends its media through the server instead: one connection
+// to the server's media router, which forwards each person's streams to the others. Each person
+// still has an entry in `peers` (with no connection of its own) holding the streams that came from
+// them, so the rest of the window sees no difference.
 
 const BITRATES = { low: 350_000, normal: 1_200_000, high: 2_500_000 };
 const SCREEN_BITRATE = 2_500_000;
@@ -30,6 +35,13 @@ export class Mesh {
     this.dataChannel = false;
     this.onData = null;
     this.certificate = null;
+    // The media router: on when the meeting says so; `sendSfu` carries its signals.
+    this.sfuOn = false;
+    this.receiveOnly = false;
+    this.sfu = null;
+    this.sendSfu = null;
+    this.owners = new Map();
+    this.sfuRetry = 0;
     globalThis.RTCPeerConnection?.generateCertificate?.({ name: 'ECDSA', namedCurve: 'P-256' }).then((c) => { this.certificate = c; }, () => {});
   }
 
@@ -44,13 +56,64 @@ export class Mesh {
   /** The certificate fingerprints of this computer and of everyone it is connected to. */
   fingerprints(parse) {
     const out = [];
-    for (const { pc } of this.peers.values()) {
+    for (const { pc } of this.links()) {
       out.push(...parse(pc.localDescription?.sdp), ...parse(pc.remoteDescription?.sdp));
     }
     return out;
   }
 
   setIce(list) { this.iceServers = list; }
+
+  /** The connections that carry media: one per person, or the one to the router. */
+  links() { return this.sfuOn ? (this.sfu ? [this.sfu] : []) : [...this.peers.values()]; }
+
+  /** Through the router or not: every connection is made anew. */
+  setSfu(on) {
+    on = Boolean(on);
+    if (on === this.sfuOn) return;
+    const ids = [...this.peers.keys()];
+    this.closeLinks();
+    this.sfuOn = on;
+    for (const id of ids) this.ensure(id);
+    if (on) this.openSfu();
+  }
+
+  closeLinks() {
+    clearTimeout(this.sfuRetry);
+    if (this.sfu) { try { this.sfu.pc.close(); } catch { /* closed */ } this.sfu = null; }
+    for (const peer of this.peers.values()) { try { peer.pc?.close(); } catch { /* closed */ } }
+    this.peers.clear();
+    this.owners.clear();
+  }
+
+  /** The connection to the router (made again a moment after it fails). */
+  openSfu() {
+    if (!this.sfuOn || this.sfu) return;
+    const link = this.makeLink(0, true);
+    this.sfu = link;
+    const any = Object.values(this.tracks).some(Boolean);
+    for (const slot of ['audio', 'video', 'screenVideo', 'screenAudio', 'phone']) if (this.tracks[slot]) this.syncSender(link, slot);
+    // An offer needs a line: one that only receives when nothing is sent yet.
+    if (!any) link.pc.addTransceiver('audio', { direction: 'recvonly' });
+  }
+
+  /** A signal from the router, with whose streams it carries. */
+  sfuSignal(data, owners) {
+    for (const [stream, id] of Object.entries(owners ?? {})) this.owners.set(stream, Number(id));
+    if (data?.closed) { this.restartSfu(); return Promise.resolve(); }
+    const link = this.sfu;
+    if (!link) return Promise.resolve();
+    link.queue = link.queue.then(() => this.handle(link, data));
+    return link.queue;
+  }
+
+  restartSfu() {
+    if (!this.sfuOn) return;
+    if (this.sfu) { try { this.sfu.pc.close(); } catch { /* closed */ } this.sfu = null; }
+    for (const peer of this.peers.values()) { peer.streams.clear(); peer.state = 'connecting'; this.onChange(peer.id); }
+    clearTimeout(this.sfuRetry);
+    this.sfuRetry = setTimeout(() => this.openSfu(), 1500);
+  }
 
   /** The tracks this side sends (null for none). */
   setTrack(slot, track) {
@@ -60,7 +123,7 @@ export class Mesh {
     const stream = this.streamOf(slot);
     if (old) stream.removeTrack(old);
     if (track) stream.addTrack(track);
-    for (const peer of this.peers.values()) this.syncSender(peer, slot);
+    for (const link of this.links()) this.syncSender(link, slot);
   }
 
   streamOf(slot) { return slot.startsWith('screen') ? this.screen : slot === 'phone' ? this.phone : this.camera; }
@@ -75,7 +138,9 @@ export class Mesh {
         // The camera's senders stay (a null track, no renegotiation); a share's and the callers' go.
         if (slot.startsWith('screen') || slot === 'phone') { peer.pc.removeTrack(sender); delete peer.senders[slot]; } else sender.replaceTrack(null).catch(() => {});
       } else if (!sender && track) {
-        peer.senders[slot] = peer.pc.addTrack(track, stream);
+        // To the router, a line of its own that only sends: addTrack would take over a line the
+        // router opened to bring someone else's stream.
+        peer.senders[slot] = peer.id === 0 ? peer.pc.addTransceiver(track, { direction: 'sendonly', streams: [stream] }).sender : peer.pc.addTrack(track, stream);
         this.limit(peer, slot);
       }
     } catch { /* the connection is closing */ }
@@ -86,7 +151,7 @@ export class Mesh {
     if (!sender?.track || sender.track.kind !== 'video') return;
     const params = sender.getParameters();
     if (!params.encodings?.length) params.encodings = [{}];
-    const share = Math.max(1, this.peers.size);
+    const share = this.sfuOn ? 1 : Math.max(1, this.peers.size);
     const max = slot === 'screenVideo' ? SCREEN_BITRATE : Math.max(150_000, Math.round((BITRATES[this.quality] ?? BITRATES.normal) / Math.sqrt(share)));
     params.encodings[0].maxBitrate = max;
     sender.setParameters(params).catch(() => {});
@@ -94,16 +159,35 @@ export class Mesh {
 
   setQuality(quality) {
     this.quality = quality;
-    for (const peer of this.peers.values()) { this.limit(peer, 'video'); this.limit(peer, 'screenVideo'); }
+    for (const link of this.links()) { this.limit(link, 'video'); this.limit(link, 'screenVideo'); }
   }
 
   /** A connection to `id` (made when someone is known; both sides make theirs). */
   ensure(id) {
     if (this.peers.has(id) || id === this.myId) return this.peers.get(id);
-    const pc = new RTCPeerConnection({ iceServers: this.iceServers, bundlePolicy: 'max-bundle', ...(this.certificate ? { certificates: [this.certificate] } : {}) });
-    const peer = { id, pc, polite: this.myId > id, makingOffer: false, ignoreOffer: false, senders: {}, streams: new Map(), state: 'new', pending: [], queue: Promise.resolve(), dc: null };
+    if (this.sfuOn) {
+      // Through the router: an entry for the person's streams, no connection of its own.
+      const peer = { id, pc: null, senders: {}, streams: new Map(), state: this.sfu?.state ?? 'new' };
+      this.peers.set(id, peer);
+      return peer;
+    }
+    const peer = this.makeLink(id, this.myId > id);
     this.peers.set(id, peer);
-    if (this.dataChannel) {
+    // When nothing is sent yet, ask to receive anyway, so a listener still hears and sees the others.
+    const any = Object.values(this.tracks).some(Boolean);
+    for (const slot of ['audio', 'video', 'screenVideo', 'screenAudio', 'phone']) if (this.tracks[slot]) this.syncSender(peer, slot);
+    // A webinar's attendee is not known to the panelists: it asks first whichever side it is.
+    if (!any && (!peer.polite || this.receiveOnly)) { peer.pc.addTransceiver('audio', { direction: 'recvonly' }); peer.pc.addTransceiver('video', { direction: 'recvonly' }); }
+    for (const p of this.peers.values()) { this.limit(p, 'video'); }
+    return peer;
+  }
+
+  /** A connection: to a person (id), or to the router (id 0). */
+  makeLink(id, polite) {
+    const pc = new RTCPeerConnection({ iceServers: this.iceServers, bundlePolicy: 'max-bundle', ...(this.certificate ? { certificates: [this.certificate] } : {}) });
+    const peer = { id, pc, polite, makingOffer: false, ignoreOffer: false, senders: {}, streams: new Map(), state: 'new', pending: [], queue: Promise.resolve(), dc: null };
+    const router = id === 0;
+    if (this.dataChannel && !router) {
       // One side opens the channel and the other is offered it: both opening at once makes the two
       // offers collide, and rolling back the first offer that carried a channel closes it.
       const bind = (dc) => {
@@ -116,27 +200,37 @@ export class Mesh {
       else bind(pc.createDataChannel('e2ee'));
     }
     pc.onnegotiationneeded = () => this.offer(peer);
-    pc.onicecandidate = ({ candidate }) => { if (candidate) this.send(id, { candidate }); };
+    pc.onicecandidate = ({ candidate }) => { if (candidate) this.signalOut(peer, { candidate }); };
     pc.ontrack = (event) => {
       const stream = event.streams[0] ?? new MediaStream([event.track]);
-      peer.streams.set(stream.id, stream);
-      stream.onremovetrack = () => { if (!stream.getTracks().length) peer.streams.delete(stream.id); this.onChange(id); };
-      event.track.onunmute = () => this.onChange(id);
-      event.track.onmute = () => this.onChange(id);
-      event.track.onended = () => this.onChange(id);
-      this.onChange(id);
+      // From the router: the stream belongs to whoever sent it.
+      const owner = router ? this.owners.get(stream.id) : id;
+      const holder = router ? (owner ? this.ensure(owner) : null) : peer;
+      if (!holder) return;
+      const who = holder.id;
+      holder.streams.set(stream.id, stream);
+      stream.onremovetrack = () => { if (!stream.getTracks().length) holder.streams.delete(stream.id); this.onChange(who); };
+      event.track.onunmute = () => this.onChange(who);
+      event.track.onmute = () => this.onChange(who);
+      event.track.onended = () => this.onChange(who);
+      this.onChange(who);
     };
     pc.onconnectionstatechange = () => {
       peer.state = pc.connectionState;
+      if (router) {
+        for (const p of this.peers.values()) { p.state = pc.connectionState; this.onChange(p.id); }
+        if (pc.connectionState === 'failed' && this.sfu === peer) this.restartSfu();
+        return;
+      }
       if (pc.connectionState === 'failed') pc.restartIce?.();
       this.onChange(id);
     };
-    // When nothing is sent yet, ask to receive anyway, so a listener still hears and sees the others.
-    const any = Object.values(this.tracks).some(Boolean);
-    for (const slot of ['audio', 'video', 'screenVideo', 'screenAudio', 'phone']) if (this.tracks[slot]) this.syncSender(peer, slot);
-    if (!any && !peer.polite) { pc.addTransceiver('audio', { direction: 'recvonly' }); pc.addTransceiver('video', { direction: 'recvonly' }); }
-    for (const p of this.peers.values()) { this.limit(p, 'video'); }
     return peer;
+  }
+
+  signalOut(peer, data) {
+    if (peer.id === 0) this.sendSfu?.(data);
+    else this.send(peer.id, data);
   }
 
   /** An offer from this side (a track came or went, or a lost negotiation is made good). */
@@ -145,7 +239,7 @@ export class Mesh {
     try {
       peer.makingOffer = true;
       await pc.setLocalDescription();
-      this.send(peer.id, { description: pc.localDescription });
+      this.signalOut(peer, { description: pc.localDescription });
     } catch { /* a newer negotiation follows */ } finally {
       peer.makingOffer = false;
     }
@@ -154,6 +248,7 @@ export class Mesh {
   /** A signal from another person. One at a time per connection: the negotiation's checks
    *  (making an offer? stable?) must see the state the previous message left. */
   signal(from, data) {
+    if (this.sfuOn) return Promise.resolve();
     const peer = this.ensure(from);
     if (!peer) return Promise.resolve();
     peer.queue = peer.queue.then(() => this.handle(peer, data));
@@ -161,7 +256,6 @@ export class Mesh {
   }
 
   async handle(peer, data) {
-    const from = peer.id;
     const { pc } = peer;
     if (pc.signalingState === 'closed') return;
     try {
@@ -174,7 +268,7 @@ export class Mesh {
         for (const c of peer.pending.splice(0)) await pc.addIceCandidate(c).catch(() => {});
         if (description.type === 'offer') {
           await pc.setLocalDescription();
-          this.send(from, { description: pc.localDescription });
+          this.signalOut(peer, { description: pc.localDescription });
         }
       } else if (data?.candidate) {
         if (!pc.remoteDescription) { peer.pending.push(data.candidate); return; }
@@ -187,7 +281,7 @@ export class Mesh {
     const peer = this.peers.get(id);
     if (!peer) return;
     this.peers.delete(id);
-    try { peer.pc.close(); } catch { /* closed */ }
+    try { peer.pc?.close(); } catch { /* closed */ }
     this.stats.delete(id);
     this.onChange(id);
   }
@@ -204,6 +298,8 @@ export class Mesh {
 
   closeAll() {
     for (const id of [...this.peers.keys()]) this.drop(id);
+    this.closeLinks();
+    this.sfuOn = false;
     clearInterval(this.statsTimer);
     this.statsTimer = 0;
   }
@@ -223,7 +319,8 @@ export class Mesh {
     const last = new Map();
     this.statsTimer = setInterval(async () => {
       const all = [];
-      for (const [id, peer] of this.peers) {
+      const links = this.sfuOn ? (this.sfu ? [[0, this.sfu]] : []) : [...this.peers];
+      for (const [id, peer] of links) {
         this.heal(peer);
         let report;
         try { report = await peer.pc.getStats(); } catch { continue; }
@@ -248,6 +345,11 @@ export class Mesh {
         s.loss = gotNow + lostNow > 0 ? Math.max(0, lostNow / (gotNow + lostNow)) : 0;
         last.set(id, { inBytes: s.inBytes, outBytes: s.outBytes, lost: s.lost, received: s.received, at: now });
         s.quality = quality(s);
+        if (id === 0) {
+          // The router's link carries everyone: each person shows its numbers.
+          for (const pid of this.peers.keys()) { const x = { ...s, id: pid, via: 'sfu' }; this.stats.set(pid, x); all.push(x); }
+          continue;
+        }
         this.stats.set(id, s);
         all.push(s);
       }

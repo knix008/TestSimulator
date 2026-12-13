@@ -848,7 +848,7 @@ export function install(F, h) {
 
     // ── lookup and reference
     FORMULATEXT: ([r], ctx) => { if (!r?.range || r.r0 == null || r.sheet) return NA(); return ctx.formulaAt?.(r.r0, r.c0) ?? NA(); },
-    AREAS: ([r]) => (r && r.range && r.r0 != null ? 1 : VAL()),
+    AREAS: ([r]) => (r && r.union ? r.areas.length : r && r.range && r.r0 != null ? 1 : VAL()),
     TRIMRANGE: ([a, tr, tc]) => {
       let m = grid(a);
       if (isError(m)) return m;

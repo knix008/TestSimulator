@@ -5,7 +5,7 @@ import { getLanguage, t, formatBytes } from './i18n.js';
 import { icon } from './icons.js';
 import { escapeHtml } from './ui/dom.js';
 import { store } from './meet/store.js';
-import { PAGE_ICONS } from './panels.js';
+import { PAGE_ICONS, linkify } from './panels.js';
 
 const h = escapeHtml;
 const btn = (act, glyph, label, { value = '', cls = '', text = true } = {}) => `<button class="${text ? 'button small' : 'icon-button'} ${cls}" data-act="${act}" ${value !== '' ? `data-value="${h(value)}"` : ''} title="${h(label)}" aria-label="${h(label)}">${icon(glyph)}${text ? `<span>${h(label)}</span>` : ''}</button>`;
@@ -16,7 +16,7 @@ function head(id, extra = '') {
 }
 
 export function pageHtml(app, id) {
-  const body = { home: homeHtml, schedule: scheduleHtml, recordings: recordingsHtml, servers: serversHtml }[id]?.(app) ?? homeHtml(app);
+  const body = { home: homeHtml, team: teamHtml, schedule: scheduleHtml, recordings: recordingsHtml, servers: serversHtml }[id]?.(app) ?? homeHtml(app);
   return `<div class="page" data-page="${id}">${body}</div>`;
 }
 
@@ -38,6 +38,59 @@ function homeHtml(app) {
       <section class="page-card"><h3>${icon('recent')}<span>${h(t('home.recent'))}</span><span class="grow"></span>${recent.length ? btn('clear-recent', 'clearHistory', t('home.clearRecent')) : ''}</h3>
         ${recent.map((r) => `<div class="meeting-row"><span class="meeting-when">${icon('meetingCode')}<b>${h(r.title || r.code)}</b><small class="muted">${h(r.code)} · ${h(when(r.at))}${r.minutes ? ` · ${h(t('info.minutes', { n: r.minutes }))}` : ''}${app.desktop && r.server ? ` · ${h(r.server)}` : ''}</small></span>${btn('rejoin', 'rejoin', t('home.rejoin'), { value: `${r.server}|${r.code}` })}</div>`).join('') || `<div class="row empty">${icon('info')}<span>${h(t('home.noRecent'))}</span></div>`}</section>
     </div></div>`;
+}
+
+// ───────────────────────── team chat
+
+export const PRESENCES = ['available', 'busy', 'away', 'dnd'];
+const dot = (presence) => `<span class="presence-dot ${h(presence)}" title="${h(t(`presence.${presence}`))}"></span>`;
+
+/** Team chat: channels, direct messages and the people on the server (left); the conversation (right). */
+function teamHtml(app) {
+  const s = app.session;
+  const tm = s.team;
+  if (!tm?.open) return `${head('team')}<div class="page-scroll"><div class="row empty">${icon('hourglass')}<span>${h(t(s.conn.state === 'open' ? 'team.opening' : 'conn.off'))}</span></div></div>`;
+  const st = app.state;
+  const status = `<label class="team-status">${dot(tm.status)}<select data-team-status aria-label="${h(t('team.status'))}" title="${h(t('team.status'))}">${PRESENCES.map((x) => `<option value="${x}" ${tm.status === x ? 'selected' : ''}>${h(t(`presence.${x}`))}</option>`).join('')}</select></label>`;
+  const all = [...tm.channels.values()];
+  const recentFirst = (a, b) => (b.last?.at ?? 0) - (a.last?.at ?? 0);
+  const row = (c) => {
+    const unread = s.teamUnread(c.id);
+    const other = c.kind === 'dm' ? tm.users.get(c.members.find((k) => k !== tm.me)) : null;
+    return `<button class="team-row ${st.teamOpen === c.id ? 'active' : ''} ${unread ? 'unread' : ''}" data-act="team-open" data-value="${c.id}" title="${h(s.teamTitle(c))}">${other ? dot(other.presence) : icon(c.public ? 'hash' : 'lock')}<span class="team-row-name">${h(s.teamTitle(c))}</span>${unread ? `<span class="nav-count live">${unread}</span>` : ''}</button>`;
+  };
+  const channels = all.filter((c) => c.kind === 'channel').sort((a, b) => a.name.localeCompare(b.name));
+  const dms = all.filter((c) => c.kind === 'dm').sort(recentFirst);
+  const q = (st.teamFilter ?? '').toLowerCase();
+  const order = { available: 0, meeting: 1, busy: 2, away: 3, dnd: 4, offline: 5 };
+  const people = [...tm.users.values()].filter((u) => u.key !== tm.me && (!q || u.name.toLowerCase().includes(q) || (u.email ?? '').toLowerCase().includes(q)))
+    .sort((a, b) => (order[a.presence] ?? 9) - (order[b.presence] ?? 9) || a.name.localeCompare(b.name));
+  const list = `<aside class="team-list" data-team-list>
+    <h3>${icon('hash')}<span>${h(t('team.channels'))}</span><span class="grow"></span>${btn('team-new', 'plus', t('team.newChannel'), { text: false })}</h3>
+    ${channels.map(row).join('') || `<div class="row empty small">${h(t('team.noChannels'))}</div>`}
+    <h3>${icon('chat')}<span>${h(t('team.direct'))}</span></h3>
+    ${dms.map(row).join('') || `<div class="row empty small">${h(t('team.noDirect'))}</div>`}
+    <h3>${icon('users')}<span>${h(t('team.people'))}</span><span class="nav-count">${people.length}</span></h3>
+    <span class="search-box compact">${icon('search')}<input type="search" data-team-search value="${h(st.teamFilter ?? '')}" placeholder="${h(t('team.search'))}" aria-label="${h(t('team.search'))}" /></span>
+    ${people.map((u) => `<div class="team-person" data-team-person="${h(u.key)}">${dot(u.presence)}<span class="team-row-name" title="${h(u.email || u.name)}">${h(u.name)}<small class="muted">${h(t(`presence.${u.presence}`))}</small></span>${btn('team-dm', 'chat', t('team.message'), { value: u.key, text: false })}</div>`).join('') || `<div class="row empty small">${h(t('team.noPeople'))}</div>`}
+  </aside>`;
+  const ch = tm.channels.get(st.teamOpen);
+  let conv;
+  if (!ch) conv = `<section class="team-conv empty">${icon('chat', 'icon big')}<p>${h(t('team.pick'))}</p></section>`;
+  else {
+    const msgs = tm.messages.get(ch.id);
+    const body = msgs === undefined ? `<div class="row empty">${icon('hourglass')}<span>${h(t('team.loading'))}</span></div>`
+      : msgs.map((m) => `<div class="team-msg ${m.from === tm.me ? 'mine' : ''}" data-team-msg="${m.id}"><div class="chat-head"><b>${h(m.from === tm.me ? t('chat.me') : m.name)}</b><span class="grow"></span><time>${h(when(m.at))}</time></div><div class="chat-body">${linkify(m.text)}</div></div>`).join('') || `<div class="row empty">${icon('chat')}<span>${h(t('team.noMessages'))}</span></div>`;
+    const members = ch.kind === 'channel' ? `<small class="muted">${h(t(ch.public ? 'team.public' : 'team.private'))} · ${h(t('team.members', { n: ch.members.length }))}</small>` : '';
+    conv = `<section class="team-conv" data-team-conv="${ch.id}">
+      <div class="team-conv-head">${icon(ch.kind === 'dm' ? 'chat' : ch.public ? 'hash' : 'lock')}<b>${h(s.teamTitle(ch))}</b>${members}<span class="grow"></span>
+        ${btn('team-meet', 'meetingNew', t('team.meetNow'), { value: ch.id })}
+        ${ch.kind === 'channel' ? `${btn('team-add', 'userAdd', t('team.addPerson'), { value: ch.id, text: false })}${btn('team-leave', 'exit', t('team.leave'), { value: ch.id, text: false, cls: 'danger' })}` : ''}</div>
+      <div class="team-msgs" data-team-body>${tm.more.get(ch.id) ? `<div class="team-more">${btn('team-more', 'history', t('team.older'), { value: ch.id })}</div>` : ''}${body}</div>
+      <div class="team-compose"><textarea data-team-text rows="2" maxlength="4000" placeholder="${h(t('team.placeholder', { name: s.teamTitle(ch) }))}" aria-label="${h(t('team.placeholder', { name: s.teamTitle(ch) }))}">${h(st.teamDraft ?? '')}</textarea>${btn('team-send', 'send', t('chat.send'), { cls: 'primary' })}</div>
+    </section>`;
+  }
+  return `${head('team', status)}<div class="team-layout">${list}${conv}</div>`;
 }
 
 function meetingRow(app, m, compact = false) {

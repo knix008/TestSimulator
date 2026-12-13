@@ -8,7 +8,7 @@ import { getLanguage, t, formatBytes } from './i18n.js';
 import { animationIcon, badgeIcon, icon } from './icons.js';
 import { bindSteppers, stepperHtml } from './stepper.js';
 import { DARK_THEMES, LIGHT_THEMES, SYSTEM, themeName } from './themes.js';
-import { ANIMATIONS, ANIMATION_INTERVALS, CAPTION_LANGS, FONT_SIZE, LAYOUT_IDS, MOTION_SPEED, PAGE_SIZE_IDS, TRANSLATE_LANGS } from './settings.js';
+import { ANIMATIONS, ANIMATION_INTERVALS, CAPTION_ENGINES, CAPTION_LANGS, FONT_SIZE, LAYOUT_IDS, MOTION_SPEED, PAGE_SIZE_IDS, TRANSLATE_LANGS } from './settings.js';
 import { POPUP_SPEEDS, SCREEN_SPEEDS, TRANSITION_EASES, TRANSITION_KINDS } from './ui/transition.js';
 import { escapeHtml } from './ui/dom.js';
 import { openPopup } from './ui/popups.js';
@@ -137,6 +137,7 @@ export function preferencesView(ctx, tab = 'general') {
         ${field('cameraOff', 'pref.hideNoVideo', sw('data-pref="hideNoVideo"', s().hideNoVideo, 'pref.hideNoVideo'))}
         ${field('captions', 'pref.showCaptions', sw('data-pref="showCaptions"', s().showCaptions, 'pref.showCaptions'))}
         ${field('globe', 'pref.captionLang', select('data-pref-select="captionLang"', s().captionLang, CAPTION_LANGS, (v) => t(`lang.${v}`), () => 'captions', t('pref.captionLang')))}
+        ${field('serverList', 'pref.captionEngine', select('data-pref-select="captionEngine"', s().captionEngine, CAPTION_ENGINES, (v) => t(`pref.captionEngine.${v}`), (v) => (v === 'server' ? 'serverList' : v === 'browser' ? 'web' : 'sparkles'), t('pref.captionEngine')), 'pref.captionEngine.tip')}
         ${field('translate', 'pref.captionTranslate', select('data-pref-select="captionTranslate"', s().captionTranslate, ['', ...TRANSLATE_LANGS], (v) => (v ? t(`tlang.${v}`) : t('pref.translateOff')), () => 'translate', t('pref.captionTranslate')), 'pref.captionTranslateTip')}
         ${field('send', 'pref.chatEnterSends', sw('data-pref="chatEnterSends"', s().chatEnterSends, 'pref.chatEnterSends'))}
         ${field('screenShare', 'pref.screenFps', select('data-pref-select="screenFps"', s().screenFps, [5, 10, 15, 30], (v) => t('pref.fps', { n: v }), (v) => badgeIcon(String(v)), t('pref.screenFps')))}

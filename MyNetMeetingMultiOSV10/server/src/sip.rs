@@ -6,6 +6,9 @@
 //! pieces to one window of the meeting, the phone bridge (a host's, when there is one), which plays it
 //! into the meeting and sends back what the meeting sounds like. On the keypad, *6 turns the caller's
 //! microphone on and off and *9 raises or lowers the hand.
+//!
+//! A room system that offers H.264 video gets a video line as well (sipvideo.rs): its camera goes to
+//! everyone in the meeting, and it sees the meeting's active speaker.
 
 use crate::hub::Hub;
 use base64::Engine;
@@ -261,6 +264,7 @@ struct Outgoing {
     via: String,
     contact: String,
     rtp: Option<UdpSocket>,
+    video: Option<UdpSocket>,
     started: Instant,
     sent_at: Instant,
     resend: u32,
@@ -296,11 +300,16 @@ fn place_call(hub: &Hub, sock: &UdpSocket, local_port: u16, d: Dial) -> Result<(
     let public: IpAddr = cfg.sip_address.parse().ok().filter(|a: &IpAddr| a.is_ipv4() == local.is_ipv4()).unwrap_or(local);
     let Ok(rtp) = rtp_socket(local, cfg.rtp_port_min, cfg.rtp_port_max) else { return Err((d, "noPort")) };
     let rtp_port = rtp.local_addr().map(|a| a.port()).unwrap_or(0);
+    // Video too, for a room system that answers with H.264.
+    let video = rtp_socket(local, cfg.rtp_port_min, cfg.rtp_port_max).ok();
     let ip_kind = if public.is_ipv4() { "IP4" } else { "IP6" };
     let session = crate::config::now_ms() / 1000;
-    let body = format!(
+    let mut body = format!(
         "v=0\r\no=MyNetMeetingServer {session} 1 IN {ip_kind} {public}\r\ns=MyNetMeetingServer\r\nc=IN {ip_kind} {public}\r\nt=0 0\r\nm=audio {rtp_port} RTP/AVP 0 8 101\r\na=rtpmap:0 PCMU/8000\r\na=rtpmap:8 PCMA/8000\r\na=rtpmap:101 telephone-event/8000\r\na=fmtp:101 0-15\r\na=ptime:20\r\na=sendrecv\r\n"
     );
+    if let Some(v) = &video {
+        body.push_str(&crate::sipvideo::video_section(v.local_addr().map(|a| a.port()).unwrap_or(0), 96));
+    }
     let me = SocketAddr::new(public, local_port).to_string();
     let call_id = format!("{}{}@{}", tag(), tag(), public);
     let from_hdr = format!("\"MyNetMeetingServer\" <sip:meet@{me}>;tag={}", tag());
@@ -313,7 +322,7 @@ fn place_call(hub: &Hub, sock: &UdpSocket, local_port: u16, d: Dial) -> Result<(
     .into_bytes();
     let _ = sock.send_to(&invite, to);
     let now = Instant::now();
-    Ok((call_id, Outgoing { dial: d, invite, to, uri, from_hdr, via: me, contact, rtp: Some(rtp), started: now, sent_at: now, resend: 0, provisional: false, ringing: false }))
+    Ok((call_id, Outgoing { dial: d, invite, to, uri, from_hdr, via: me, contact, rtp: Some(rtp), video, started: now, sent_at: now, resend: 0, provisional: false, ringing: false }))
 }
 
 /// CANCEL for a call not answered (the same branch as the INVITE).
@@ -537,8 +546,9 @@ pub fn run_sip(hub: Arc<Hub>, sock: UdpSocket, generation: u64) {
             let (h, a, e) = (hub.clone(), acked.clone(), ended.clone());
             let Dial { code, name, key, .. } = o.dial;
             let dtmf = sdp.dtmf.unwrap_or(101);
+            let video = crate::sipvideo::parse_video(&req.body).and_then(|v| VideoLine::new(o.video.take()?, &v, remote.ip()));
             std::thread::spawn(move || {
-                let line = Line { hub: h, rtp, remote, pt, dtmf, events: erx, dialog, acked: a, dial_key: key };
+                let line = Line { hub: h, rtp, remote, pt, dtmf, events: erx, dialog, acked: a, dial_key: key, video };
                 line.run(Some(code), None, name, from.ip().to_string());
                 e.store(true, Ordering::Relaxed);
             });
@@ -553,7 +563,9 @@ pub fn run_sip(hub: Arc<Hub>, sock: UdpSocket, generation: u64) {
             "INVITE" => {
                 if let Some(c) = calls.get(&call_id) {
                     // A retransmission, or a re-INVITE (hold, a new address): the same answer.
-                    let _ = sock.send_to(&c.response, from);
+                    if !c.response.is_empty() {
+                        let _ = sock.send_to(&c.response, from);
+                    }
                     continue;
                 }
                 let _ = sock.send_to(&response(&req, 100, "Trying", "", "", "", ""), from);
@@ -576,9 +588,21 @@ pub fn run_sip(hub: Arc<Hub>, sock: UdpSocket, generation: u64) {
                 let ip_kind = if public.is_ipv4() { "IP4" } else { "IP6" };
                 let codec = if pt == 0 { "PCMU" } else { "PCMA" };
                 let session = crate::config::now_ms() / 1000;
-                let body = format!(
+                let mut body = format!(
                     "v=0\r\no=MyNetMeetingServer {session} 1 IN {ip_kind} {public}\r\ns=MyNetMeetingServer\r\nc=IN {ip_kind} {public}\r\nt=0 0\r\nm=audio {rtp_port} RTP/AVP {pt} {dtmf}\r\na=rtpmap:{pt} {codec}/8000\r\na=rtpmap:{dtmf} telephone-event/8000\r\na=fmtp:{dtmf} 0-15\r\na=ptime:20\r\na=sendrecv\r\n"
                 );
+                // A room system's video: H.264 is taken; any other video is refused (port 0).
+                let mut video = None;
+                if let Some(v) = crate::sipvideo::parse_video(&req.body) {
+                    let sock = v.pt.filter(|_| v.port > 0).and_then(|_| rtp_socket(local, cfg.rtp_port_min, cfg.rtp_port_max).ok());
+                    match (v.pt, sock) {
+                        (Some(vpt), Some(sock)) => {
+                            body.push_str(&crate::sipvideo::video_section(sock.local_addr().map(|a| a.port()).unwrap_or(0), vpt));
+                            video = VideoLine::new(sock, &v, remote.ip());
+                        }
+                        _ => body.push_str(&format!("m=video 0 RTP/AVP {}\r\n", v.first)),
+                    }
+                }
                 let to_tag = tag();
                 let answer = response(&req, 200, "OK", &to_tag, &contact, "", &body);
                 let _ = sock.send_to(&answer, from);
@@ -604,7 +628,7 @@ pub fn run_sip(hub: Arc<Hub>, sock: UdpSocket, generation: u64) {
                 let ended = Arc::new(AtomicBool::new(false));
                 let e = ended.clone();
                 std::thread::spawn(move || {
-                    let line = Line { hub: h, rtp, remote, pt, dtmf, events: erx, dialog, acked: a, dial_key: String::new() };
+                    let line = Line { hub: h, rtp, remote, pt, dtmf, events: erx, dialog, acked: a, dial_key: String::new(), video };
                     line.run(code, pass, name, from.ip().to_string());
                     e.store(true, Ordering::Relaxed);
                 });
@@ -712,12 +736,70 @@ struct Line {
     acked: Arc<AtomicBool>,
     /// A call a host placed: joins without passcode or waiting room.
     dial_key: String,
+    /// The room system's video, when it offered H.264.
+    video: Option<VideoLine>,
+}
+
+/// A call's video: its socket, where the room system receives RTP and RTCP, the payload type.
+struct VideoLine {
+    sock: UdpSocket,
+    remote: SocketAddr,
+    rtcp: SocketAddr,
+    pt: u8,
+    depacketizer: crate::sipvideo::Depacketizer,
+    /// The room system's SSRC (for key frame requests), what goes out, when a key frame was asked.
+    their_ssrc: u32,
+    ssrc: u32,
+    seq: u16,
+    started: Instant,
+    asked_at: Option<Instant>,
+}
+
+impl VideoLine {
+    fn new(sock: UdpSocket, offer: &crate::sipvideo::VideoOffer, ip: IpAddr) -> Option<VideoLine> {
+        let pt = offer.pt?;
+        if offer.port == 0 || sock.set_nonblocking(true).is_err() {
+            return None;
+        }
+        let ip = offer.ip.unwrap_or(ip);
+        let remote = SocketAddr::new(ip, offer.port);
+        let rtcp = if offer.rtcp_mux { remote } else { SocketAddr::new(ip, offer.port.wrapping_add(1)) };
+        Some(VideoLine { sock, remote, rtcp, pt, depacketizer: Default::default(), their_ssrc: 0, ssrc: rand::random(), seq: rand::random(), started: Instant::now(), asked_at: None })
+    }
+
+    /// A key frame from the room system (at most every half second).
+    fn ask_keyframe(&mut self) {
+        if self.asked_at.is_some_and(|t| t.elapsed() < Duration::from_millis(500)) {
+            return;
+        }
+        self.asked_at = Some(Instant::now());
+        let _ = self.sock.send_to(&crate::sipvideo::pli(self.ssrc, self.their_ssrc), self.rtcp);
+    }
+
+    /// One frame (Annex B) to the room system.
+    fn send_frame(&mut self, annexb: &[u8]) {
+        let ts = (self.started.elapsed().as_micros() * 9 / 100) as u32;
+        let packets = crate::sipvideo::packetize(annexb, 1200);
+        let last = packets.len().saturating_sub(1);
+        for (i, p) in packets.iter().enumerate() {
+            let mut out = Vec::with_capacity(12 + p.len());
+            out.push(0x80);
+            out.push(self.pt | if i == last { 0x80 } else { 0 });
+            out.extend_from_slice(&self.seq.to_be_bytes());
+            out.extend_from_slice(&ts.to_be_bytes());
+            out.extend_from_slice(&self.ssrc.to_be_bytes());
+            out.extend_from_slice(p);
+            let _ = self.sock.send_to(&out, self.remote);
+            self.seq = self.seq.wrapping_add(1);
+        }
+    }
 }
 
 impl Line {
-    fn run(self, code: Option<String>, pass: Option<String>, name: String, address: String) {
+    fn run(mut self, code: Option<String>, pass: Option<String>, name: String, address: String) {
         let _ = self.rtp.set_read_timeout(Some(Duration::from_millis(5)));
         let (tx, rx) = channel::<String>();
+        let has_video = self.video.is_some();
         let id = self.hub.connect(address, tx);
         self.hub.message(id, &json!({ "t": "hello", "name": name, "device": "phone" }).to_string());
         let mut phase = Phase::AskCode;
@@ -727,8 +809,9 @@ impl Line {
         let mut tries = 0;
         let mut out: std::collections::VecDeque<i16> = std::collections::VecDeque::new();
         let mut meeting: std::collections::VecDeque<i16> = std::collections::VecDeque::new();
+        let (hub, dial_key) = (self.hub.clone(), self.dial_key.clone());
         let join = |code: &str, pass: &str| {
-            self.hub.message(id, &json!({ "t": "join", "code": code, "passcode": pass, "name": name, "audio": true, "video": false, "dialKey": self.dial_key }).to_string());
+            hub.message(id, &json!({ "t": "join", "code": code, "passcode": pass, "name": name, "audio": true, "video": has_video, "dialKey": dial_key }).to_string());
         };
         if let Some(c) = &code {
             join(c, pass.as_deref().unwrap_or(""));
@@ -805,6 +888,42 @@ impl Line {
                     self.hub.message(id, &json!({ "t": "state", "speaking": false }).to_string());
                 }
             }
+            // The room system's camera: whole frames to the meeting; its key frame requests to the bridge.
+            if let Some(v) = self.video.as_mut() {
+                let mut vbuf = [0u8; 2048];
+                while let Ok((n, from)) = v.sock.recv_from(&mut vbuf) {
+                    if from.ip() != v.remote.ip() || n < 8 {
+                        continue;
+                    }
+                    let packet = &vbuf[..n];
+                    // RTCP (on the same port when muxed): payload types 200…206.
+                    if (200..=206).contains(&packet[1]) {
+                        if crate::sipvideo::asks_keyframe(packet) {
+                            self.hub.message(id, &json!({ "t": "phoneWantsKey" }).to_string());
+                        }
+                        continue;
+                    }
+                    if n < 12 || packet[1] & 0x7F != v.pt {
+                        continue;
+                    }
+                    last_rtp = Instant::now();
+                    v.their_ssrc = u32::from_be_bytes([packet[8], packet[9], packet[10], packet[11]]);
+                    let cc = (packet[0] & 0x0F) as usize;
+                    let mut start = 12 + cc * 4;
+                    if packet[0] & 0x10 != 0 && n >= start + 4 {
+                        start += 4 + 4 * u16::from_be_bytes([packet[start + 2], packet[start + 3]]) as usize;
+                    }
+                    if start >= n {
+                        continue;
+                    }
+                    let seq = u16::from_be_bytes([packet[2], packet[3]]);
+                    if let Some((frame, key)) = v.depacketizer.push(seq, packet[1] & 0x80 != 0, &packet[start..]) {
+                        if phase == Phase::In {
+                            self.hub.phone_video(id, &b64.encode(&frame), key);
+                        }
+                    }
+                }
+            }
             // A key whose end packets were all lost counts once the line is quiet.
             if let Some(key) = dtmf.stale(Instant::now()) {
                 keys_in.push(key);
@@ -870,11 +989,24 @@ impl Line {
                     "joined" => {
                         if phase != Phase::In {
                             out.extend(joined_tone());
+                            if let Some(v) = self.video.as_mut() {
+                                v.ask_keyframe();
+                            }
                         }
                         phase = Phase::In;
                         audio = v.pointer("/self/audio").and_then(|x| x.as_bool()).unwrap_or(false);
                     }
                     "waiting" => phase = Phase::Waiting,
+                    "phoneVideoOut" => {
+                        if let (Some(v), Ok(bytes)) = (self.video.as_mut(), b64.decode(s("d"))) {
+                            v.send_frame(&bytes);
+                        }
+                    }
+                    "phoneKeyframe" => {
+                        if let Some(v) = self.video.as_mut() {
+                            v.ask_keyframe();
+                        }
+                    }
                     "participant" => {
                         if v.pointer("/p/id").and_then(|x| x.as_u64()) == Some(id) {
                             let now_audio = v.pointer("/p/audio").and_then(|x| x.as_bool()).unwrap_or(false);

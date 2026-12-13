@@ -93,6 +93,12 @@ html.is-sheet #app, html.is-sheet #app:not(:empty) { display: block; min-width: 
 .sx-active { position: absolute; box-sizing: border-box; border: 2px solid var(--accent); }
 .sx-handle { position: absolute; width: 8px; height: 8px; box-sizing: border-box; background: var(--accent); border: 1px solid var(--surface); cursor: crosshair; pointer-events: auto; }
 .sx-filltarget { position: absolute; box-sizing: border-box; border: 2px dashed var(--muted); }
+.sx-droptarget { position: absolute; box-sizing: border-box; border: 2px dashed var(--accent); pointer-events: none; }
+.sx-droptarget.copy { border-style: dotted; background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.sx-dropline { position: absolute; background: var(--accent); border-radius: 2px; pointer-events: none; }
+.sx-on-edge, .sx-on-edge * { cursor: move !important; }
+.sx-dragging-block, .sx-dragging-block * { cursor: move !important; }
+.sx-dragging-block.sx-drag-copy, .sx-dragging-block.sx-drag-copy * { cursor: copy !important; }
 .sx-marquee { position: absolute; box-sizing: border-box; border: 2px dashed var(--accent); animation: sx-ants 0.8s linear infinite; }
 @keyframes sx-ants { 50% { border-color: color-mix(in srgb, var(--accent) 35%, transparent); } }
 .sx-ref { position: absolute; box-sizing: border-box; border: 2px solid var(--ref); background: color-mix(in srgb, var(--ref) 10%, transparent); }
@@ -540,6 +546,7 @@ html.is-embed .sx.unified .sx-tabs { display: flex; }
 .sx-con-row { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto; gap: 6px; align-items: center; }
 /* The data model's rows: a column per field, the add button always last on the same line. */
 .sx-con-row.sx-md-item { grid-template-columns: max-content minmax(0, 1fr) auto; }
+.sx-con-row.sx-md-file { min-height: 26px; align-items: center; }
 .sx-con-row.sx-md-item > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
 .sx-con-row.sx-md-rel { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto minmax(0, 1fr) minmax(0, 1fr) auto; }
 .sx-con-row.sx-md-measure { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) auto; }
@@ -575,3 +582,20 @@ html.is-embed .sx.unified .sx-tabs { display: flex; }
 .sx-map-scene > .button { justify-content: flex-start; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sx-map-side .sx-dialog-row { flex-wrap: wrap; }
 @media (max-width: 720px) { .sx-q-grid, .sx-map { grid-template-columns: 1fr; } }
+
+/* Insert › PivotTable: the fields, dragged onto Rows / Columns / Values. */
+.sx-pv-fields { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 10px; }
+.sx-pv-chip { display: inline-flex; align-items: center; gap: 4px; max-width: 14em; padding: 3px 8px 3px 5px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); cursor: grab; user-select: none; touch-action: none; }
+.sx-pv-chip > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sx-pv-chip .icon { width: 13px; height: 13px; color: var(--muted); flex: none; }
+.sx-pv-chip.dragging { opacity: 0.45; }
+.sx-chip-ghost { position: fixed; z-index: 10000; pointer-events: none; box-shadow: 0 4px 14px rgb(0 0 0 / 0.25); }
+.sx-form > .sx-pv-zone { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; padding: 2px; margin: -2px; }
+.sx-pv-zone { border-radius: 6px; outline: 2px dashed transparent; outline-offset: 2px; transition: outline-color 0.1s; }
+.sx-pv-zone.sx-drop-over { outline-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, transparent); }
+
+/* The sheets in the left panel dragged up or down: a line where the sheet goes. */
+.sx-plist { position: relative; }
+.sx-plist-drop { position: absolute; left: 4px; right: 4px; height: 3px; border-radius: 2px; background: var(--accent); pointer-events: none; z-index: 2; }
+.sx-plist.sheet-dragging, .sx-plist.sheet-dragging * { cursor: grabbing !important; }
+.sx-plist.sheet-copying, .sx-plist.sheet-copying * { cursor: copy !important; }

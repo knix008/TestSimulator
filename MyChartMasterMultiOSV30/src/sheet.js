@@ -63,7 +63,7 @@ import { createPanels } from './sheet-panels.js';
 import { bindSteppers } from './stepper.js';
 import { escapeHtml, keyLabel } from './ui/dom.js';
 import { bindSheetTabs, renderSheetTabs } from './ui/sheettabs.js';
-import { acceptDroppedFiles } from './ui/dropfiles.js';
+import { acceptDroppedFiles, imageType } from './ui/dropfiles.js';
 import { formatCode, FORMAT_PRESETS } from './domain/data/numfmt.js';
 import { borderBox, borderShadow, clearCond, condBox, condStats, condStyle, hasCond, removeDuplicates, RULE_OPS, RULE_STYLES, SPLIT_DELIMITERS, tableStyleBox, textToColumns, transformText, transposeBlock } from './domain/data/sheet-tools.js';
 import { clearOutline, cycleReference, flashFill, groupLines, ORIENTATIONS, orientationStyle, orientBox, outlineGroups, PASTE_OPS, PASTE_WHAT, pasteSpecial, SPECIAL_KINDS, specialCells, toggleDetail, ungroupLines } from './domain/data/sheet-more.js';
@@ -72,6 +72,7 @@ import { createSheetExt } from './sheet-ext.js';
 import { createSheetData } from './sheet-data.js';
 import { startExternal } from './external-data.js';
 import { slicerHiddenRows } from './domain/data/sheet-analysis.js';
+import { dropBlock, dropOverwrites } from './domain/data/sheet-drag.js';
 import { addUserFunctions } from './domain/data/formula.js';
 import { userFunctions } from './domain/data/macro.js';
 import { checkKorean, hasHangul } from './domain/data/sheet-review.js';
@@ -384,7 +385,7 @@ function panelApi() {
     S, el: () => el, t, icon, escapeHtml, settings: () => settings, sendSettings, embed,
     sel, fmtOf, formulaOf, display, inputText: (r, c) => inputText(S.cells, S.sheet, r, c), usedSize: () => usedSize(S.cells, S.sheet),
     run, enabled, labelOf, tipOf, commands: () => COMMANDS, select, selectBox, setFormat, changeSheet, apply, toast, focusGrid,
-    sheetAction, insertFunction, goToName, setName, swatchStyle, boxStats: (box) => boxStats(S.cells, box), keyLabel,
+    sheetAction, sheetMove: (i, to, copy) => { if (S.editing) commitEdit(); send({ type: 'sheet', id: S.docId, action: 'moveTo', index: i, to, copy }); }, insertFunction, goToName, setName, swatchStyle, boxStats: (box) => boxStats(S.cells, box), keyLabel,
     baseWidth, heightOf: (r) => S.sheet?.heights?.[r] ?? DEF_H, colHidden, defaultHeight: DEF_H,
     functionCategories: FUNCTION_CATEGORIES, cellStyles: CELL_STYLES, numberFormats: NUMBER_FORMATS,
     setNumberFormat, setValidationRule: (box, rule) => changeSheet(setValidation(S.sheet, box, rule), 'validation'), validationAt: (r, c) => validationAt(S.sheet, r, c),
@@ -732,6 +733,14 @@ function drawOverlay() {
   const s = sel();
   if (s.r0 !== s.r1 || s.c0 !== s.c1) parts.push(box(s, 'sx-sel'));
   if (S.fillDrag) parts.push(box(S.fillDrag, 'sx-filltarget'));
+  // Cells dragged by the selection's edge: where they go (a box), or the line they go in at (Shift).
+  if (S.blockDrag?.box) {
+    const d = S.blockDrag;
+    if (d.insert) {
+      const r = rectOf(d.line);
+      parts.push(d.insert === 'down' ? `<div class="sx-dropline" style="left:${r.x}px;top:${r.y - 2}px;width:${r.w}px;height:4px"></div>` : `<div class="sx-dropline" style="left:${r.x - 2}px;top:${r.y}px;width:4px;height:${r.h}px"></div>`);
+    } else parts.push(box(d.box, `sx-droptarget${d.copy ? ' copy' : ''}`));
+  }
   const activeBox = mergeAt(S.sheet, S.active.r, S.active.c) ?? { r0: S.active.r, r1: S.active.r, c0: S.active.c, c1: S.active.c };
   parts.push(box(activeBox, 'sx-active'));
   if (!S.editing) { const r = rectOf(s); parts.push(`<div class="sx-handle" data-fill-handle style="left:${r.x + r.w - 4}px;top:${r.y + r.h - 4}px" title="${escapeHtml(t('sheet.fillHandle'))}"></div>`); }
@@ -2093,10 +2102,13 @@ function pivotDialog({ chart = null } = {}) {
   const numeric = cols.find((c) => S.cells.slice(box.r0 + 1, box.r0 + 50).some((row) => typeof row?.[c] === 'number')) ?? cols[cols.length - 1];
   const textCol = cols.find((c) => c !== numeric) ?? cols[0];
   const pick = (key, current, none = false) => `<select data-pv="${key}">${none ? `<option value="">${escapeHtml(t('sheet.pivot.none'))}</option>` : ''}${cols.map((c) => `<option value="${c}" ${c === current ? 'selected' : ''}>${escapeHtml(`${columnLetter(c)} — ${name(c)}`)}</option>`).join('')}</select>`;
+  const zoneField = (key, label, html) => `<label class="sx-field sx-pv-zone" data-pv-zone="${key}"><span>${escapeHtml(label)}</span>${html}</label>`;
   dialog({
     title: t(chart ? 'sheet.cmd.pivotChart' : 'sheet.cmd.pivotTable'), glyph: chart ? 'pivotChart' : 'pivotTable', kind: 'pivot', wide: true,
-    body: `<p class="sx-dialog-note">${escapeHtml(t('sheet.pivot.range', { range: rangeAddress(box) }))}</p><div class="sx-form">
-      ${field(t('sheet.pivot.rows'), pick('rows', textCol))}${field(t('sheet.pivot.cols'), pick('cols', null, true))}${field(t('sheet.pivot.value'), pick('value', numeric))}
+    body: `<p class="sx-dialog-note">${escapeHtml(t('sheet.pivot.range', { range: rangeAddress(box) }))}</p>
+      <div class="sx-pv-fields" data-pv-fields role="list" aria-label="${escapeHtml(t('sheet.pivot.fields'))}">${cols.map((c) => `<span class="sx-pv-chip" role="listitem" data-pv-chip="${c}" title="${escapeHtml(t('sheet.pivot.dragField'))}">${icon('moveHandle')}<span>${escapeHtml(name(c))}</span></span>`).join('')}</div>
+      <div class="sx-form">
+      ${zoneField('rows', t('sheet.pivot.rows'), pick('rows', textCol))}${zoneField('cols', t('sheet.pivot.cols'), pick('cols', null, true))}${zoneField('value', t('sheet.pivot.value'), pick('value', numeric))}
       ${field(t('sheet.pivot.agg'), `<select data-pv="agg">${options(PIVOT_AGGREGATES, 'sum', (x) => t(`sheet.agg.${x}`))}</select>`)}</div>
       <p class="sx-hint">${icon('info')}<span>${escapeHtml(t('sheet.pivot.hint'))}</span></p>`,
     ok: (dlg) => {
@@ -2106,6 +2118,52 @@ function pivotDialog({ chart = null } = {}) {
       toast(t('sheet.pivot.done', { rows: table.rows.length }), 'success');
       return true;
     },
+  });
+  // The fields dragged onto Rows, Columns or Values (as the pivot field list works); the lists still choose too.
+  dragChips(el.modal, '[data-pv-chip]', '[data-pv-zone]', (chip, zone) => {
+    const select = zone.querySelector('select');
+    if (!select) return;
+    select.value = chip.dataset.pvChip;
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+}
+
+/**
+ * Chips dragged with the pointer onto drop places (both found in `host` by selectors): a copy of the chip follows
+ * the pointer, the place under it is marked, `drop(chip, place)` when let go over one.
+ */
+function dragChips(host, chipSel, zoneSel, drop) {
+  host.addEventListener('pointerdown', (event) => {
+    const chip = event.button === 0 && event.target.closest(chipSel);
+    if (!chip || !host.contains(chip)) return;
+    event.preventDefault();
+    const x0 = event.clientX;
+    const y0 = event.clientY;
+    let ghost = null;
+    let over = null;
+    const zoneAt = (e) => { const z = document.elementFromPoint(e.clientX, e.clientY)?.closest(zoneSel); return z && host.contains(z) ? z : null; };
+    const move = (e) => {
+      if (!ghost && Math.hypot(e.clientX - x0, e.clientY - y0) < 4) return;
+      if (!ghost) { ghost = chip.cloneNode(true); ghost.classList.add('sx-chip-ghost'); document.body.append(ghost); chip.classList.add('dragging'); }
+      ghost.style.left = `${e.clientX + 8}px`;
+      ghost.style.top = `${e.clientY + 8}px`;
+      ghost.hidden = true;
+      const z = zoneAt(e);
+      ghost.hidden = false;
+      if (z !== over) { over?.classList.remove('sx-drop-over'); over = z; over?.classList.add('sx-drop-over'); }
+    };
+    const up = (e) => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      if (!ghost) return;
+      ghost.remove();
+      chip.classList.remove('dragging');
+      over?.classList.remove('sx-drop-over');
+      const z = zoneAt(e);
+      if (z) drop(chip, z);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
   });
 }
 function goalSeekDialog() {
@@ -3722,12 +3780,21 @@ function bind() {
       dragCells(event, (cur) => pointAt({ r0: Math.min(start.r, cur.r), r1: Math.max(start.r, cur.r), c0: Math.min(start.c, cur.c), c1: Math.max(start.c, cur.c) }));
       return;
     }
+    // The selection's edge: its cells are dragged somewhere else (moved, Ctrl copies, Shift puts them in between).
+    if (!S.editing && onSelectionEdge(event.clientX, event.clientY)) { blockDrag(event, at); return; }
     if (S.editing) commitEdit();
     if ((event.ctrlKey || event.metaKey) && S.sheet?.links?.[cellKey(at.r, at.c)]) { select(at.r, at.c, { reveal: false }); openLink(at.r, at.c); return; }
     select(at.r, at.c, { extend: event.shiftKey, reveal: false });
     focusGrid();
     dragCells(event, (cur) => { if (cur.r === S.active.r && cur.c === S.active.c) return; S.active = cur; S.dragInfo = `${Math.abs(cur.r - S.anchor.r) + 1}R × ${Math.abs(cur.c - S.anchor.c) + 1}C`; refreshSelection(); }, () => { S.dragInfo = null; renderFormulaBar(); if (S.painter) paintFormats(); });
   });
+  bindCellDrops(body);
+  // Over the selection's edge the pointer shows that its cells can be dragged.
+  body.addEventListener('pointermove', (event) => {
+    if (event.buttons || S.blockDrag) return;
+    body.classList.toggle('sx-on-edge', !S.editing && onSelectionEdge(event.clientX, event.clientY));
+  });
+  body.addEventListener('pointerleave', () => body.classList.remove('sx-on-edge'));
   body.addEventListener('click', (event) => {
     const fb = event.target.closest('[data-filter-col]');
     if (fb) { event.stopPropagation(); openFilterMenu(Number(fb.dataset.filterCol), fb); }
@@ -3842,6 +3909,7 @@ function bind() {
   if (el.sheetTabs && !embed) {
     bindSheetTabs(el.sheetTabs, {
       select: (i) => sheetAction('select', i), rename: (i) => sheetAction('rename', i), add: () => sheetAction('add'),
+      move: (i, to, copy) => { if (S.editing) commitEdit(); send({ type: 'sheet', id: S.docId, action: 'moveTo', index: i, to, copy }); },
       menu: (event, i) => { S.menuSheet = i ?? S.sheets?.active ?? 0; openMenu(SHEET_ITEMS, event.clientX, event.clientY - 8, 'context'); },
     });
   }
@@ -3889,6 +3957,176 @@ function bind() {
     if (maybeForward(event)) event.preventDefault();
   });
   window.addEventListener('blur', () => closePop());
+}
+
+// ───────────────────────── things dropped on the cells from outside
+
+/** The cell under a point of the window, or null when the point is not over the cells. */
+function cellUnder(x, y) {
+  const b = el.body?.getBoundingClientRect();
+  if (!b || x < b.left || x > b.right || y < b.top || y > b.bottom) return null;
+  return cellAt(x, y);
+}
+/** Picture files (desktop paths) dropped at a point over the cells: put in there. False when that is not the case. */
+function dropPicturePaths(paths, point) {
+  const at = point ? cellUnder(point.x, point.y) : null;
+  if (!at || !S.docId || !paths.length || !paths.every((p) => imageType(p))) return false;
+  (async () => {
+    select(at.r, at.c, { reveal: false });
+    for (const path of paths) {
+      try {
+        const bytes = await native.readBinaryFile(path);
+        await placePicture(dataUrlOf(bytes, imageType(path)), String(path).split(/[\\/]/).pop());
+      } catch (error) { reportError(error, 'drop'); }
+    }
+  })();
+  return true;
+}
+function dataUrlOf(bytes, type) {
+  let s = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return `data:${type};base64,${btoa(s)}`;
+}
+/** Drops on the cells in a browser: text (a table too) is pasted at the cell, picture files go in as pictures. */
+function bindCellDrops(body) {
+  const kinds = (event) => [...(event.dataTransfer?.types ?? [])];
+  const pictures = (event) => { const items = [...(event.dataTransfer?.items ?? [])].filter((x) => x.kind === 'file'); return items.length > 0 && items.every((x) => /^image\//.test(x.type)); };
+  const takes = (event) => S.docId && (kinds(event).includes('Files') ? pictures(event) : kinds(event).some((k) => k === 'text/plain' || k === 'text/html'));
+  const mark = (at) => { S.blockDrag = at ? { box: { r0: at.r, r1: at.r, c0: at.c, c1: at.c }, copy: true } : null; drawOverlay(); };
+  body.addEventListener('dragover', (event) => {
+    if (!takes(event)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
+    const at = cellUnder(event.clientX, event.clientY);
+    if (at && (S.blockDrag?.box?.r0 !== at.r || S.blockDrag?.box?.c0 !== at.c)) mark(at);
+  });
+  body.addEventListener('dragleave', (event) => { if (!event.relatedTarget || !body.contains(event.relatedTarget)) mark(null); });
+  body.addEventListener('drop', async (event) => {
+    if (!takes(event)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    mark(null);
+    document.documentElement.classList.remove('drop-active');
+    const at = cellUnder(event.clientX, event.clientY);
+    if (!at) return;
+    if (S.editing) commitEdit();
+    select(at.r, at.c, { reveal: false });
+    focusGrid();
+    if (kinds(event).includes('Files')) {
+      for (const file of [...(event.dataTransfer?.files ?? [])]) {
+        const url = await new Promise((resolve) => { const rd = new FileReader(); rd.onload = () => resolve(String(rd.result)); rd.onerror = () => resolve(null); rd.readAsDataURL(file); });
+        if (url) await placePicture(url, file.name); else toast(t('sheet.obj.badImage'), 'error');
+      }
+      return;
+    }
+    const text = clipboardText(event.dataTransfer?.getData('text/plain') ?? '', event.dataTransfer?.getData('text/html') ?? '');
+    if (text) pasteText(text, 'all');
+  });
+}
+
+/** Whether a point is on the edge of the selection (a few pixels either side, not its fill handle). */
+function onSelectionEdge(clientX, clientY) {
+  if (!S.docId || !el.body) return false;
+  const r = rectOf(sel());
+  const bb = el.body.getBoundingClientRect();
+  const x = clientX - bb.left + el.body.scrollLeft;
+  const y = clientY - bb.top + el.body.scrollTop;
+  const E = 3;
+  const outer = x >= r.x - E && x <= r.x + r.w + E && y >= r.y - E && y <= r.y + r.h + E;
+  const inner = x > r.x + E && x < r.x + r.w - E && y > r.y + E && y < r.y + r.h - E;
+  const handle = x > r.x + r.w - 7 && y > r.y + r.h - 7;
+  return outer && !inner && !handle;
+}
+
+/**
+ * The selection's cells dragged by its edge (`start`: the cell pressed). Where they would go shows as a dashed box
+ * (Ctrl: a copy) or, with Shift, a line they go in at; Escape stops. A press without a drag selects the cell.
+ */
+function blockDrag(event, start) {
+  const src = { ...sel() };
+  const off = { r: Math.min(Math.max(start.r, src.r0), src.r1) - src.r0, c: Math.min(Math.max(start.c, src.c0), src.c1) - src.c0 };
+  const h = src.r1 - src.r0 + 1;
+  const w = src.c1 - src.c0 + 1;
+  const wholeRows = src.c0 === 0 && src.c1 >= S.view.cols - 1;
+  const wholeCols = src.r0 === 0 && src.r1 >= S.view.rows - 1;
+  const mods = { copy: event.ctrlKey || event.metaKey, insert: event.shiftKey };
+  let cur = start;
+  let moved = false;
+  let cancelled = false;
+  const update = () => {
+    if (!moved) return;
+    let d = { box: null };
+    if (mods.insert) {
+      const axis = wholeRows ? 'down' : wholeCols ? 'right' : Math.abs(cur.r - start.r) >= Math.abs(cur.c - start.c) ? 'down' : 'right';
+      if (axis === 'down') {
+        const t = Math.max(1, cur.r >= src.r0 && cur.r <= src.r1 ? src.r0 : cur.r > src.r1 ? cur.r + 1 : cur.r);
+        const c0 = wholeRows ? src.c0 : Math.max(0, cur.c - off.c);
+        const noop = !mods.copy && t >= src.r0 && t <= src.r1 + 1 && c0 === src.c0;
+        if (!noop) d = { insert: 'down', at: { r: t, c: c0 }, box: { r0: t, r1: t + h - 1, c0, c1: c0 + w - 1 }, line: { r0: t, r1: t, c0, c1: c0 + w - 1 } };
+      } else {
+        const t = cur.c >= src.c0 && cur.c <= src.c1 ? src.c0 : cur.c > src.c1 ? cur.c + 1 : cur.c;
+        const r0 = wholeCols ? src.r0 : Math.max(1, cur.r - off.r);
+        const noop = !mods.copy && t >= src.c0 && t <= src.c1 + 1 && r0 === src.r0;
+        if (!noop) d = { insert: 'right', at: { r: r0, c: t }, box: { r0, r1: r0 + h - 1, c0: t, c1: t + w - 1 }, line: { r0, r1: r0 + h - 1, c0: t, c1: t } };
+      }
+    } else {
+      const at = { r: Math.max(0, cur.r - off.r), c: Math.max(0, cur.c - off.c) };
+      d = { at, box: { r0: at.r, r1: at.r + h - 1, c0: at.c, c1: at.c + w - 1 } };
+    }
+    S.blockDrag = { ...d, src, copy: mods.copy };
+    S.dragInfo = d.box ? rangeAddress(d.box) : null;
+    el.body.classList.toggle('sx-drag-copy', mods.copy);
+    el.body.classList.add('sx-dragging-block');
+    drawOverlay();
+    renderFormulaBar();
+  };
+  const key = (e) => {
+    if (e.key === 'Escape') { cancelled = true; S.blockDrag = null; drawOverlay(); return; }
+    if (cancelled) return;
+    mods.copy = e.ctrlKey || e.metaKey;
+    mods.insert = e.shiftKey;
+    update();
+  };
+  window.addEventListener('keydown', key, true);
+  window.addEventListener('keyup', key, true);
+  dragCells(event, (c) => { cur = c; if (!moved && (c.r !== start.r || c.c !== start.c)) moved = true; update(); }, () => {
+    window.removeEventListener('keydown', key, true);
+    window.removeEventListener('keyup', key, true);
+    el.body.classList.remove('sx-drag-copy', 'sx-dragging-block');
+    const d = S.blockDrag;
+    S.blockDrag = null;
+    S.dragInfo = null;
+    if (!moved) { select(start.r, start.c, { reveal: false }); focusGrid(); return; }
+    drawOverlay();
+    renderFormulaBar();
+    if (cancelled || !d?.box) return;
+    dropCells(d);
+  });
+  // Ctrl or Shift pressed or let go during the drag (no key events reach a window without focus otherwise).
+  const mod = (e) => { if (cancelled) return; const copy = e.ctrlKey || e.metaKey; if (copy !== mods.copy || e.shiftKey !== mods.insert) { mods.copy = copy; mods.insert = e.shiftKey; update(); } };
+  window.addEventListener('pointermove', mod);
+  window.addEventListener('pointerup', () => window.removeEventListener('pointermove', mod), { once: true });
+}
+
+/** A dragged block put down: asks before writing over cells that hold something (not when it goes in between). */
+function dropCells(d) {
+  const { src, at, copy, insert } = d;
+  if (!copy && !insert && at.r === src.r0 && at.c === src.c0) return;
+  if ((!copy && boxLocked(S.sheet, src)) || boxLocked(S.sheet, d.box)) { toast(t('sheet.protected'), 'error'); return; }
+  if (insert === 'down' && src.r0 === 0 && !copy) { toast(t('sheet.headerStays'), 'error'); return; }
+  const go = () => {
+    const out = dropBlock(S.cells, S.sheet, src, at, { copy, insert });
+    apply(out, copy ? 'dragCopy' : 'dragMove');
+    selectBox(out.box, { r: out.box.r0, c: out.box.c0 });
+    focusGrid();
+    return true;
+  };
+  if (!insert && dropOverwrites(S.cells, S.sheet, src, at, { copy })) {
+    dialog({ title: t(copy ? 'sheet.drag.copyTitle' : 'sheet.drag.moveTitle'), glyph: copy ? 'copy' : 'cut', kind: 'dragReplace', body: `<p class="sx-dialog-note">${escapeHtml(t('sheet.drag.replace', { range: rangeAddress(d.box) }))}</p>`, okLabel: t('sheet.drag.replaceOk'), ok: go });
+    return;
+  }
+  go();
 }
 
 /** Drag over cells (selection or pointing): `move(cell)` while the button is held; the grid scrolls at its edges. */
@@ -4028,7 +4266,10 @@ async function start() {
   renderAll();
   // Files dropped here open as charts in the main window. (On the desktop the sheet in the main window's data
   // panel is part of the main webview, which takes the drop itself.)
-  if (!(embed && native.isDesktop())) acceptDroppedFiles(desktop ? getCurrentWebviewWindow() : null, { paths: (paths) => send({ type: 'drop-paths', paths }), files: (files) => send({ type: 'drop-files', files }) });
+  // Pictures dropped on the cells go in as pictures there (the desktop reports paths and a place).
+  if (!(embed && native.isDesktop())) acceptDroppedFiles(desktop ? getCurrentWebviewWindow() : null, { paths: (paths, point) => { if (!dropPicturePaths(paths, point)) send({ type: 'drop-paths', paths }); }, files: (files) => send({ type: 'drop-files', files }) });
+  // In the main window on the desktop that window takes the drop and hands pictures over the cells to the sheet.
+  el.body.addEventListener('sheet-drop-paths', (event) => { dropPicturePaths(event.detail?.paths ?? [], event.detail?.point ?? null); });
   if (desktop) {
     await getCurrentWebviewWindow().listen('sheet-to-window', (message) => receive(message.payload));
     // Closing the window with its title bar: the main window shows its grid again.

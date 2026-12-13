@@ -350,3 +350,140 @@ fn same_port_changes_and_restart_keep_serving() {
     assert!(head.starts_with("HTTP/1.1 200"), "{head}");
     let _ = std::fs::remove_dir_all(dir);
 }
+
+/// A CalDAV calendar on this computer (one collection, signed in as ann:pw), kept in memory.
+fn fake_caldav() -> (String, std::sync::Arc<std::sync::Mutex<std::collections::BTreeMap<String, String>>>) {
+    use std::collections::BTreeMap;
+    use std::sync::{Arc, Mutex};
+    let store: Arc<Mutex<BTreeMap<String, String>>> = Arc::new(Mutex::new(BTreeMap::new()));
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://127.0.0.1:{}/cal/ann/", listener.local_addr().unwrap().port());
+    let objects = store.clone();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(mut s) = stream else { continue };
+            let _ = s.set_read_timeout(Some(Duration::from_secs(5)));
+            let mut buf = Vec::new();
+            let mut chunk = [0u8; 8192];
+            let (head, body) = loop {
+                let n = s.read(&mut chunk).unwrap_or(0);
+                buf.extend_from_slice(&chunk[..n]);
+                if let Some(p) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+                    let head = String::from_utf8_lossy(&buf[..p]).to_string();
+                    let len = head.lines().find_map(|l| l.to_ascii_lowercase().strip_prefix("content-length:").map(|v| v.trim().parse::<usize>().unwrap_or(0))).unwrap_or(0);
+                    if buf.len() >= p + 4 + len || n == 0 {
+                        break (head, String::from_utf8_lossy(&buf[p + 4..]).to_string());
+                    }
+                }
+                if n == 0 {
+                    break (String::new(), String::new());
+                }
+            };
+            let mut words = head.split_whitespace();
+            let (method, path) = (words.next().unwrap_or("").to_string(), words.next().unwrap_or("").to_string());
+            let reply = |s: &mut TcpStream, status: &str, body: &str| {
+                let _ = write!(s, "HTTP/1.1 {status}\r\nContent-Type: application/xml; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+            };
+            if !head.contains("Authorization: Basic YW5uOnB3") {
+                reply(&mut s, "401 Unauthorized", "");
+                continue;
+            }
+            let esc = |t: &str| t.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
+            match method.as_str() {
+                "PROPFIND" => reply(&mut s, "207 Multi-Status", &format!("<?xml version=\"1.0\"?><d:multistatus xmlns:d=\"DAV:\" xmlns:c=\"urn:ietf:params:xml:ns:caldav\"><d:response><d:href>{path}</d:href><d:propstat><d:prop><d:resourcetype><d:collection/><c:calendar/></d:resourcetype></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response></d:multistatus>")),
+                "PUT" => {
+                    objects.lock().unwrap().insert(path, body);
+                    reply(&mut s, "201 Created", "");
+                }
+                "DELETE" => {
+                    let gone = objects.lock().unwrap().remove(&path).is_some();
+                    reply(&mut s, if gone { "204 No Content" } else { "404 Not Found" }, "");
+                }
+                "REPORT" => {
+                    let list: String = objects.lock().unwrap().iter().map(|(href, data)| format!("<d:response><d:href>{href}</d:href><d:propstat><d:prop><d:getetag>\"1\"</d:getetag><c:calendar-data>{}</c:calendar-data></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>", esc(data))).collect();
+                    reply(&mut s, "207 Multi-Status", &format!("<?xml version=\"1.0\"?><d:multistatus xmlns:d=\"DAV:\" xmlns:c=\"urn:ietf:params:xml:ns:caldav\">{list}</d:multistatus>"));
+                }
+                _ => reply(&mut s, "405 Method Not Allowed", ""),
+            }
+        }
+    });
+    (url, store)
+}
+
+/// Two-way calendar sync: meetings go to the CalDAV calendar as they are scheduled, changed and
+/// removed; moving or deleting them in the calendar changes the meetings, and the app hears of it.
+#[test]
+fn meetings_and_a_caldav_calendar_follow_each_other() {
+    let (port, dir, running) = server();
+    let (url, store) = fake_caldav();
+    let key = "calendarkey0123456789abcdef";
+    let mut ws = Ws::open(port);
+    ws.send(json!({ "t": "hello", "name": "Ann" }));
+    ws.expect("welcome");
+    ws.send(json!({ "t": "caldav", "op": "set", "calendar": key, "url": url, "user": "ann", "password": "wrong", "base": "https://meet.example" }));
+    assert_eq!(ws.expect("error")["code"].as_str(), Some("caldav.denied"));
+    ws.send(json!({ "t": "caldav", "op": "set", "calendar": key, "url": url, "user": "ann", "password": "pw", "base": "https://meet.example" }));
+    assert_eq!(ws.expect("caldav")["on"], true);
+    let start = 1_893_456_000_000u64; // 2030-01-01T00:00:00Z
+    ws.send(json!({ "t": "schedule", "calendar": key, "title": "Planning", "start": start, "minutes": 30 }));
+    let s = ws.expect("scheduled");
+    let (code, host_key) = (s["code"].as_str().unwrap().to_string(), s["hostKey"].as_str().unwrap().to_string());
+    let digits: String = code.chars().filter(char::is_ascii_digit).collect();
+    let path = format!("/cal/ann/{digits}.ics");
+    let wait = |what: &str, f: &dyn Fn(&std::collections::BTreeMap<String, String>) -> bool| {
+        let end = Instant::now() + Duration::from_secs(5);
+        while !f(&store.lock().unwrap()) {
+            assert!(Instant::now() < end, "{what}");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    };
+    wait("the meeting is written to the calendar", &|m| m.get(&path).is_some_and(|t| t.contains("SUMMARY:Planning") && t.contains("DTSTART:20300101T000000Z") && t.contains("URL:https://meet.example/#")));
+    // Moved an hour later, made an hour long and renamed in the calendar program (in Seoul's time).
+    let moved = format!("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VTIMEZONE\r\nTZID:Asia/Seoul\r\nBEGIN:STANDARD\r\nDTSTART:19700101T000000\r\nTZOFFSETFROM:+0900\r\nTZOFFSETTO:+0900\r\nEND:STANDARD\r\nEND:VTIMEZONE\r\nBEGIN:VEVENT\r\nUID:{digits}@mynetmeeting\r\nDTSTART;TZID=Asia/Seoul:20300101T100000\r\nDTEND;TZID=Asia/Seoul:20300101T110000\r\nSUMMARY:Planning (moved)\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n");
+    store.lock().unwrap().insert(path.clone(), moved);
+    ws.send(json!({ "t": "caldav", "op": "sync", "calendar": key }));
+    let end = Instant::now() + Duration::from_secs(5);
+    let seen = loop {
+        let v = ws.expect("caldav");
+        if v["items"].as_array().is_some_and(|l| l.iter().any(|i| i["title"] == "Planning (moved)")) {
+            break v;
+        }
+        assert!(Instant::now() < end, "the change came back");
+    };
+    let item = seen["items"].as_array().unwrap().iter().find(|i| i["code"] == code.as_str()).unwrap().clone();
+    assert_eq!((item["start"].as_u64(), item["minutes"].as_u64()), (Some(start + 3_600_000), Some(60)));
+    // Changed in the app: written again.
+    ws.send(json!({ "t": "schedule", "calendar": key, "code": code, "hostKey": host_key, "title": "Planning", "start": start, "minutes": 45 }));
+    ws.expect("scheduled");
+    wait("the change in the app reaches the calendar", &|m| m.get(&path).is_some_and(|t| t.contains("DTEND:20300101T004500Z")));
+    // Deleted in the calendar: the meeting goes, and the app is told.
+    store.lock().unwrap().remove(&path);
+    ws.send(json!({ "t": "caldav", "op": "sync", "calendar": key }));
+    let end = Instant::now() + Duration::from_secs(5);
+    loop {
+        let v = ws.expect("caldav");
+        if v["removed"].as_array().is_some_and(|l| l.iter().any(|c| c == code.as_str())) {
+            assert!(v["items"].as_array().unwrap().is_empty());
+            break;
+        }
+        assert!(Instant::now() < end, "the deletion came back");
+    }
+    ws.send(json!({ "t": "lookup", "code": code }));
+    assert!(ws.expect("lookup")["found"].is_null());
+    // A meeting removed in the app leaves the calendar.
+    ws.send(json!({ "t": "schedule", "calendar": key, "title": "Second", "start": start, "minutes": 30 }));
+    let s = ws.expect("scheduled");
+    let code2 = s["code"].as_str().unwrap().to_string();
+    let path2 = format!("/cal/ann/{}.ics", code2.chars().filter(char::is_ascii_digit).collect::<String>());
+    wait("the second meeting is written", &|m| m.contains_key(&path2));
+    ws.send(json!({ "t": "unschedule", "code": code2, "hostKey": s["hostKey"] }));
+    wait("the removed meeting leaves the calendar", &|m| !m.contains_key(&path2));
+    // Turned off.
+    ws.send(json!({ "t": "caldav", "op": "set", "calendar": key, "url": "" }));
+    let end = Instant::now() + Duration::from_secs(5);
+    while ws.expect("caldav")["on"] != false {
+        assert!(Instant::now() < end, "sync turned off");
+    }
+    drop(running);
+    let _ = std::fs::remove_dir_all(dir);
+}

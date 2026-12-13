@@ -35,6 +35,20 @@ export function putSso(address, value) {
   return save('sso', all);
 }
 
+/** The secret that makes this app's person in team chat (only its hash reaches the server). */
+export function teamSecret() {
+  if (!/^[0-9a-f]{40}$/.test(data.teamSecret ?? '')) { data.teamSecret = randomId() + randomId() + randomId().slice(0, 16); save('teamSecret'); }
+  return data.teamSecret;
+}
+
+/** The last message read in each team chat conversation, by server and channel. */
+export const teamReadOf = (address, channel) => Number(data.teamRead?.[`${address}|${channel}`] ?? 0);
+export function putTeamRead(address, channel, id) {
+  const all = data.teamRead && typeof data.teamRead === 'object' ? { ...data.teamRead } : {};
+  all[`${address}|${channel}`] = id;
+  return save('teamRead', all);
+}
+
 /** The key of this app's calendar feed on the servers (sent with each scheduled meeting). */
 export function calendarKey() {
   if (!/^[0-9a-f]{32}$/.test(data.calendarKey ?? '')) { data.calendarKey = randomId() + randomId().slice(0, 8); save('calendarKey'); }
@@ -96,6 +110,25 @@ export async function putScheduled(item) {
   list.push(item);
   list.sort((a, b) => a.start - b.start);
   await save('scheduled', list);
+}
+
+/** What the server's calendar sync changed (caldav.rs): meetings moved or renamed in the calendar
+ *  program, and those deleted there. Resolves with whether the list changed. */
+export async function applyCalendar(server, items = [], removed = []) {
+  let changed = false;
+  const gone = new Set(removed);
+  const list = data.scheduled.filter((s) => {
+    if ((s.server ?? '') !== (server ?? '') || !gone.has(s.code)) return true;
+    changed = true;
+    return false;
+  }).map((s) => {
+    const now = (s.server ?? '') === (server ?? '') && items.find((i) => i.code === s.code);
+    if (!now || (now.start === s.start && now.minutes === s.minutes && now.title === s.title)) return s;
+    changed = true;
+    return { ...s, start: now.start, minutes: now.minutes, title: now.title };
+  });
+  if (changed) { list.sort((a, b) => a.start - b.start); await save('scheduled', list); }
+  return changed;
 }
 
 export async function removeScheduled(code, server) {

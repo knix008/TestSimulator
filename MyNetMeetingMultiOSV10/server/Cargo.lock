@@ -2775,6 +2775,7 @@ dependencies = [
  "dirs 6.0.0",
  "rand 0.8.8",
  "rcgen 0.13.2",
+ "ring",
  "rustls",
  "serde",
  "serde_json",

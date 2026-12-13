@@ -74,10 +74,35 @@ pub fn feed(items: &[&Scheduled], base: &str, server: &str, now_ms: u64) -> Stri
     line(format!("X-WR-CALNAME:{}", escape(server)));
     line("REFRESH-INTERVAL;VALUE=DURATION:PT15M".into());
     for m in items.iter().filter(|m| m.repeat != "always" && m.start > 0) {
-        let digits: String = m.code.chars().filter(char::is_ascii_digit).collect();
+        vevent(&mut line, m, base, now_ms);
+    }
+    line("END:VCALENDAR".into());
+    out
+}
+
+/// The event's UID: the meeting ID's digits.
+pub fn uid(code: &str) -> String {
+    format!("{}@mynetmeeting", code.chars().filter(char::is_ascii_digit).collect::<String>())
+}
+
+/// One meeting as a calendar object of its own (a CalDAV resource: no METHOD).
+pub fn object(m: &Scheduled, base: &str, now_ms: u64) -> String {
+    let mut out = String::new();
+    let mut line = |l: String| out.push_str(&fold(&l));
+    line("BEGIN:VCALENDAR".into());
+    line("VERSION:2.0".into());
+    line("PRODID:-//MyNetMeetingServer//Calendar sync//EN".into());
+    line("CALSCALE:GREGORIAN".into());
+    vevent(&mut line, m, base, now_ms);
+    line("END:VCALENDAR".into());
+    out
+}
+
+fn vevent(line: &mut impl FnMut(String), m: &Scheduled, base: &str, now_ms: u64) {
+    {
         let link = format!("{}/#{}", base.trim_end_matches('/'), m.code);
         line("BEGIN:VEVENT".into());
-        line(format!("UID:{digits}@mynetmeeting"));
+        line(format!("UID:{}", uid(&m.code)));
         line(format!("DTSTAMP:{}", stamp(now_ms)));
         line(format!("CREATED:{}", stamp(m.created_at)));
         line(format!("DTSTART:{}", stamp(m.start)));
@@ -95,7 +120,43 @@ pub fn feed(items: &[&Scheduled], base: &str, server: &str, now_ms: u64) -> Stri
         line(format!("DESCRIPTION:{}", escape(&format!("{}\nMeeting ID: {}\nJoin: {link}{pass}", m.title, m.code))));
         line("END:VEVENT".into());
     }
-    line("END:VCALENDAR".into());
+}
+
+/// Days since 1970-01-01 of a civil date.
+pub fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
+    let (y, m) = if m <= 2 { (y - 1, m + 9) } else { (y, m - 3) };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let doy = (153 * m + 2) / 5 + d - 1;
+    era * 146_097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719_468
+}
+
+/// 20260102T030405 (or with Z) as seconds since 1970 read as UTC, and whether it said Z.
+pub fn parse_stamp(s: &str) -> Option<(i64, bool)> {
+    let s = s.trim();
+    let n = |a: usize, b: usize| s.get(a..b)?.parse::<i64>().ok();
+    if s.len() < 15 || s.as_bytes()[8] != b'T' {
+        return None;
+    }
+    let secs = days_from_civil(n(0, 4)?, n(4, 6)?, n(6, 8)?) * 86_400 + n(9, 11)? * 3600 + n(11, 13)? * 60 + n(13, 15)?;
+    Some((secs, s.ends_with('Z')))
+}
+
+/// Text of a property value with its escapes undone.
+pub fn unescape(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars();
+    while let Some(c) = chars.next() {
+        if c == '\\' {
+            match chars.next() {
+                Some('n' | 'N') => out.push('\n'),
+                Some(x) => out.push(x),
+                None => {}
+            }
+        } else {
+            out.push(c);
+        }
+    }
     out
 }
 

@@ -689,3 +689,83 @@ code.link.off { opacity: 0.5; text-decoration: line-through; }
 /* Calendar sync */
 .cal-feed { display: flex; flex-direction: column; gap: 2px; margin-bottom: 10px; }
 .cal-feed > b { display: flex; align-items: center; gap: 6px; font-weight: 600; }
+.cal-sync { display: flex; flex-direction: column; gap: 2px; margin-top: 8px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }
+.cal-sync > b { display: flex; align-items: center; gap: 6px; font-weight: 600; }
+.cal-sync-foot { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
+.cal-sync-state { font-size: 0.9em; }
+.cal-sync-state.error { color: var(--danger, #c0392b); }
+
+/* A webinar's attendee count in the People panel. */
+.webinar-count { display: flex; align-items: center; gap: 8px; padding: 8px 12px; color: var(--muted); }
+.webinar-count .icon { width: 18px; height: 18px; }
+
+/* Team chat: the list on the left, the conversation on the right. */
+.team-layout { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(220px, 280px) 1fr; gap: 12px; padding: 0 16px 16px; }
+.team-list { display: flex; flex-direction: column; gap: 2px; overflow: auto; min-height: 0; border: 1px solid var(--border); border-radius: 10px; padding: 8px; background: var(--panel); }
+.team-list h3 { display: flex; align-items: center; gap: 6px; margin: 10px 4px 4px; font-size: 12px; text-transform: uppercase; color: var(--muted); }
+.team-list h3:first-child { margin-top: 2px; }
+.team-list h3 .icon { width: 15px; height: 15px; }
+.team-list .search-box { margin: 2px 0 6px; }
+.team-row, .team-person { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 32px; padding: 4px 8px; border: 0; border-radius: 7px; background: none; color: inherit; text-align: left; font: inherit; }
+.team-row { cursor: pointer; }
+.team-row:hover, .team-person:hover { background: var(--hover); }
+.team-row.active { background: var(--soft-accent); }
+.team-row.unread .team-row-name { font-weight: 700; }
+.team-row .icon { width: 16px; height: 16px; flex: none; }
+.team-row-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: flex; flex-direction: column; }
+.team-row-name small { font-size: 11px; }
+.presence-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; background: #9aa0a6; box-shadow: 0 0 0 2px var(--panel); }
+.presence-dot.available { background: #2e9e57; }
+.presence-dot.busy, .presence-dot.dnd { background: #d93a3a; }
+.presence-dot.dnd { box-shadow: inset 0 0 0 3px #d93a3a, inset 0 0 0 5px #fff; }
+.presence-dot.away { background: #e0a020; }
+.presence-dot.meeting { background: #7a4fd6; }
+.team-status { display: flex; align-items: center; gap: 8px; }
+.team-conv { display: flex; flex-direction: column; min-height: 0; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); overflow: hidden; }
+.team-conv.empty { align-items: center; justify-content: center; color: var(--muted); }
+.team-conv-head { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+.team-conv-head .icon { width: 18px; height: 18px; }
+.team-msgs { flex: 1; min-height: 0; overflow: auto; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+.team-more { display: flex; justify-content: center; }
+.team-msg { max-width: 78%; padding: 6px 10px; border-radius: 10px; background: var(--hover); align-self: flex-start; }
+.team-msg.mine { align-self: flex-end; background: var(--soft-accent); }
+.team-msg .chat-head { display: flex; gap: 8px; font-size: 12px; }
+.team-msg time { color: var(--muted); }
+.team-msg .chat-body { white-space: pre-wrap; overflow-wrap: anywhere; }
+.team-compose { display: flex; gap: 8px; align-items: flex-end; padding: 10px 12px; border-top: 1px solid var(--border); }
+.team-compose textarea { flex: 1; resize: none; }
+.team-pick { display: flex; flex-direction: column; gap: 4px; max-height: 180px; overflow: auto; }
+.team-pick-row { display: flex; align-items: center; gap: 8px; }
+.page[data-page="team"] { display: flex; flex-direction: column; min-height: 0; height: 100%; }
+
+/* ───────────────────────── phones and tablets
+   A narrow window (a phone, a tablet upright): no minimum width, the meeting takes the whole width,
+   a side panel opens over it from its side; the menu bar, the toolbar and the control bar scroll
+   sideways instead of being cut. A touch screen: everything one presses is at least 40 px. */
+@media (max-width: 820px) {
+  :root { --min-width: 0px; }
+  html.is-web body { overflow-x: hidden; }
+  #workspace, #app.no-left #workspace, #app.no-right #workspace, #app.no-left.no-right #workspace { grid-template-columns: minmax(0, 1fr); position: relative; }
+  #workspace > .panel-split { display: none; }
+  #app.no-left #left-panel, #app.no-right #right-panel { display: none; }
+  #left-panel, #right-panel { position: absolute; top: 0; bottom: 0; width: min(88vw, 360px); z-index: 30; box-shadow: 0 10px 40px #0006; }
+  #left-panel { left: 0; }
+  #right-panel { right: 0; }
+  #menubar, .toolbar-inner { overflow-x: auto; scrollbar-width: none; }
+  #menubar::-webkit-scrollbar, .toolbar-inner::-webkit-scrollbar { display: none; }
+  .control-bar { overflow-x: auto; justify-content: flex-start; scrollbar-width: none; }
+  .control-bar .cb-label { display: none; }
+  .app-brand-name, .app-brand-version { display: none; }
+  .web-popup { max-width: calc(100vw - 12px) !important; max-height: calc(100dvh - 12px); }
+  .home-actions { grid-template-columns: minmax(0, 1fr); }
+  .team-layout { grid-template-columns: minmax(0, 1fr); padding: 0 8px 8px; }
+}
+@media (pointer: coarse) {
+  .button, .menubar-item, select { min-height: 40px; }
+  .menu-item { height: 40px; }
+  .icon-button { min-width: 40px; min-height: 40px; }
+  .cb-button { min-width: 48px; height: 48px; }
+  .tool-button { min-width: 40px; min-height: 40px; }
+  /* Mobile browsers zoom into fields with text under 16 px. */
+  input, select, textarea { font-size: max(16px, 1em); }
+}

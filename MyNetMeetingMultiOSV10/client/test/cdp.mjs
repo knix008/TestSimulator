@@ -1,7 +1,7 @@
 // A small Chrome DevTools Protocol client (Node's own fetch and WebSocket): headless Edge/Chrome for
 // the web tests and the document pictures, WebView2 for the desktop app.
 import { spawn } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -118,12 +118,20 @@ const MEDIA_FLAGS = ['--use-fake-ui-for-media-stream', '--use-fake-device-for-me
 /** media: a fake camera and microphone, allowed without asking, and sound that plays without a click. */
 export async function launchBrowser(exe = process.env.MYMEET_BROWSER, { media = false } = {}) {
   const profile = mkdtempSync(join(tmpdir(), 'mymeet-browser-'));
-  const port = 9300 + Math.floor(Math.random() * 500);
-  const child = spawn(exe, [`--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, '--headless=new', '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-gpu', '--hide-scrollbars', '--mute-audio', '--remote-allow-origins=*', ...(media ? MEDIA_FLAGS : []), 'about:blank'], { stdio: 'ignore' });
-  const base = `http://127.0.0.1:${port}`;
+  const child = spawn(exe, ['--remote-debugging-port=0', `--user-data-dir=${profile}`, '--headless=new', '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-gpu', '--hide-scrollbars', '--mute-audio', '--remote-allow-origins=*', ...(media ? MEDIA_FLAGS : []), 'about:blank'], { stdio: 'ignore' });
+  // The browser picks a free port itself and writes it in its profile: a port picked here at random
+  // could be one another test browser already has, and the page would open in that browser instead.
+  let base = '';
   let version;
-  for (let i = 0; i < 100 && !version; i += 1) {
-    try { version = await (await fetch(`${base}/json/version`)).json(); } catch { await sleep(100); }
+  for (let i = 0; i < 150 && !version; i += 1) {
+    try {
+      if (!base) {
+        const port = Number(readFileSync(join(profile, 'DevToolsActivePort'), 'utf8').split(/\r?\n/)[0]);
+        if (!(port > 0)) throw new Error('not written yet');
+        base = `http://127.0.0.1:${port}`;
+      }
+      version = await (await fetch(`${base}/json/version`)).json();
+    } catch { await sleep(100); }
   }
   if (!version) { child.kill(); throw new Error('the browser did not start'); }
   return {

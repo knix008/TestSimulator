@@ -31,21 +31,21 @@ export const isSettingsPage = (id) => pageById(id).group === 'settings';
 /** The server's settings each settings page shows (its "Defaults" button puts these back). */
 export const PAGE_KEYS = {
   server: ['name', 'port', 'public', 'discovery', 'stun', 'webRoot'],
-  security: ['createPolicy', 'ssoPolicy', 'ssoIssuer', 'ssoClientId', 'ssoDomains'],
+  security: ['createPolicy', 'ssoPolicy', 'ssoProtocol', 'ssoIssuer', 'ssoClientId', 'ssoDomains', 'samlIdpUrl', 'samlIdpCert', 'samlIdpEntity', 'samlSpEntity'],
   limits: ['maxParticipants', 'maxMeetings', 'maxMinutes', 'maxFileMb'],
-  network: ['iceServers'],
+  network: ['sfu', 'mediaPort', 'sfuFrom', 'iceServers'],
   storage: ['keepFilesHours', 'keepRecordingsDays', 'maxRecordingsGb'],
   phone: ['sipPort', 'sipNumber', 'sipTrunk', 'sipAddress', 'rtpPortMin', 'rtpPortMax'],
-  ai: ['aiUrl', 'aiModel'],
+  ai: ['aiUrl', 'aiModel', 'aiSttModel'],
   startup: [],
 };
 
 /** The values a new server starts with (server/src/config.rs Config::default). */
 export const DEFAULTS = {
-  port: 47800, public: true, discovery: true, stun: true, webRoot: '', createPolicy: 'anyone', ssoPolicy: 'off', ssoIssuer: '', ssoClientId: '', ssoDomains: '',
-  maxParticipants: 50, maxMeetings: 100, maxMinutes: 0, maxFileMb: 100, iceServers: [],
+  port: 47800, public: true, discovery: true, stun: true, webRoot: '', createPolicy: 'anyone', ssoPolicy: 'off', ssoProtocol: 'oidc', ssoIssuer: '', ssoClientId: '', ssoDomains: '', samlIdpUrl: '', samlIdpCert: '', samlIdpEntity: '', samlSpEntity: '',
+  maxParticipants: 50, maxMeetings: 100, maxMinutes: 0, maxFileMb: 100, iceServers: [], sfu: true, mediaPort: 0, sfuFrom: 5,
   keepFilesHours: 24, keepRecordingsDays: 30, maxRecordingsGb: 20,
-  sipPort: 5060, sipNumber: '', sipTrunk: '', sipAddress: '', rtpPortMin: 0, rtpPortMax: 0, aiUrl: '', aiModel: '',
+  sipPort: 5060, sipNumber: '', sipTrunk: '', sipAddress: '', rtpPortMin: 0, rtpPortMax: 0, aiUrl: '', aiModel: '', aiSttModel: '',
 };
 
 // ───────────────────────── values in the draft (dotted paths: "iceServers.0.urls")
@@ -78,6 +78,7 @@ const F = {
   num: (key, glyph, min, max, opts = {}) => ({ type: 'number', key, glyph, min, max, ...opts }),
   sel: (key, glyph, options, opts = {}) => ({ type: 'select', key, glyph, options, ...opts }),
   text: (key, glyph, opts = {}) => ({ type: 'text', key, glyph, ...opts }),
+  area: (key, glyph, opts = {}) => ({ type: 'area', key, glyph, ...opts }),
   custom: (key, html) => ({ type: 'custom', key, html }),
   note: (key, glyph = 'info') => ({ type: 'note', key, glyph }),
 };
@@ -94,6 +95,8 @@ function fieldHtml(field, cfg) {
       return row(field.key, field.glyph, `<select data-field="${field.key}" data-kind="${field.numeric ? 'number' : 'text'}" data-icon="${field.glyph}" ${disabled ? 'disabled' : ''} aria-label="${h(label(field.key))}">${field.options.map(([v, key, glyph]) => `<option value="${h(String(v))}" ${String(v) === String(value) ? 'selected' : ''} ${glyph ? `data-icon="${glyph}"` : ''}>${h(t(key))}</option>`).join('')}</select>`, { disabled });
     case 'text':
       return row(field.key, field.glyph, `<input type="text" data-field="${field.key}" data-kind="text" value="${h(value ?? '')}" placeholder="${h(field.placeholder ? t(field.placeholder) : '')}" ${disabled ? 'disabled' : ''} spellcheck="false" aria-label="${h(label(field.key))}" />${field.button ?? ''}`, { disabled });
+    case 'area':
+      return row(field.key, field.glyph, `<textarea data-field="${field.key}" data-kind="text" rows="${field.rows ?? 4}" placeholder="${h(field.placeholder ? t(field.placeholder) : '')}" ${disabled ? 'disabled' : ''} spellcheck="false" aria-label="${h(label(field.key))}">${h(value ?? '')}</textarea>`, { disabled });
     case 'custom':
       return field.html(cfg);
     case 'note':
@@ -162,12 +165,21 @@ function settingsCards(app, id, cfg) {
         ], cfg),
         card('sso', 'signIn', [
           F.sel('ssoPolicy', 'signIn', opt(['off', 'optional', 'create', 'required'], 'ssoPolicy', { off: 'close', optional: 'users', create: 'meetingNew', required: 'shieldLock' })),
-          F.text('ssoIssuer', 'link', { placeholder: 'cfg.ssoIssuer.placeholder', when: (x) => x.ssoPolicy !== 'off' }),
-          F.text('ssoClientId', 'tag', { when: (x) => x.ssoPolicy !== 'off' }),
-          ...(cfg.ssoPolicy !== 'off' ? [F.custom('ssoSecret', () => secretRow('ssoSecret', c.ssoSecretSet, 'key'))] : []),
+          F.sel('ssoProtocol', 'link', opt(['oidc', 'saml'], 'ssoProtocol', { oidc: 'key', saml: 'certificate' }), { when: (x) => x.ssoPolicy !== 'off' }),
+          ...(cfg.ssoProtocol === 'saml' ? [
+            F.text('samlIdpUrl', 'link', { placeholder: 'cfg.samlIdpUrl.placeholder', when: (x) => x.ssoPolicy !== 'off' }),
+            F.area('samlIdpCert', 'certificate', { placeholder: 'cfg.samlIdpCert.placeholder', when: (x) => x.ssoPolicy !== 'off' }),
+            F.text('samlIdpEntity', 'tag', { placeholder: 'cfg.samlIdpEntity.placeholder', when: (x) => x.ssoPolicy !== 'off' }),
+            F.text('samlSpEntity', 'tag', { placeholder: 'cfg.samlSpEntity.placeholder', when: (x) => x.ssoPolicy !== 'off' }),
+          ] : [
+            F.text('ssoIssuer', 'link', { placeholder: 'cfg.ssoIssuer.placeholder', when: (x) => x.ssoPolicy !== 'off' }),
+            F.text('ssoClientId', 'tag', { when: (x) => x.ssoPolicy !== 'off' }),
+            ...(cfg.ssoPolicy !== 'off' ? [F.custom('ssoSecret', () => secretRow('ssoSecret', c.ssoSecretSet, 'key'))] : []),
+          ]),
           F.text('ssoDomains', 'mail', { placeholder: 'cfg.ssoDomains.placeholder', when: (x) => x.ssoPolicy !== 'off' }),
-          ...(cfg.ssoPolicy !== 'off' && (!cfg.ssoIssuer || !cfg.ssoClientId) ? [F.note('note.ssoIncomplete', 'warning')] : []),
-          F.note('note.sso'),
+          ...(cfg.ssoPolicy !== 'off' && cfg.ssoProtocol !== 'saml' && (!cfg.ssoIssuer || !cfg.ssoClientId) ? [F.note('note.ssoIncomplete', 'warning')] : []),
+          ...(cfg.ssoPolicy !== 'off' && cfg.ssoProtocol === 'saml' && (!cfg.samlIdpUrl || !cfg.samlIdpCert) ? [F.note('note.samlIncomplete', 'warning')] : []),
+          F.note(cfg.ssoProtocol === 'saml' ? 'note.saml' : 'note.sso'),
         ], cfg, { wide: true }),
         card('certificate', 'certificate', [F.custom('cert', () => certificateHtml(app))], cfg, { wide: true }),
       ];
@@ -184,6 +196,12 @@ function settingsCards(app, id, cfg) {
       ];
     case 'network':
       return [
+        card('router', 'users', [
+          F.sw('sfu', 'users'),
+          F.num('mediaPort', 'port', 0, 65535, { when: (x) => x.sfu }),
+          F.num('sfuFrom', 'users', 2, 1000, { when: (x) => x.sfu, unit: 'unit.people' }),
+          F.note('note.router'),
+        ], cfg),
         card('ice', 'network', [F.note('note.ice'), F.custom('iceList', () => iceHtml(cfg))], cfg, { wide: true, extra: button('add-ice', 'plus', t('action.addIce')) }),
         card('addresses', 'ipAddress', [F.custom('addressList', () => addressesHtml(app))], cfg, { wide: true }),
       ];
@@ -221,6 +239,7 @@ function settingsCards(app, id, cfg) {
         card('ai', 'aiSummary', [
           F.text('aiUrl', 'link', { placeholder: 'cfg.aiUrl.placeholder' }),
           F.text('aiModel', 'aiSummary', { placeholder: 'cfg.aiModel.placeholder' }),
+          F.text('aiSttModel', 'captions', { placeholder: 'cfg.aiModel.placeholder' }),
           F.custom('aiKey', () => secretRow('aiKey', c.aiKeySet, 'key')),
           F.custom('aiTest', () => `<div class="row"><span class="row-label">${icon('play')}<span>${h(t('ai.test'))}</span></span><span class="row-control">${button('test-ai', 'play', t('ai.testNow'), { disabled: app.state.aiTesting })}<span class="muted ai-result" data-ai-result>${h(app.state.aiResult ?? '')}</span></span></div>`),
           F.note('note.ai'),

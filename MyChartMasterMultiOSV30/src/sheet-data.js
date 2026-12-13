@@ -659,6 +659,16 @@ export function createSheetData(A) {
       paint();
       const played = await playScenes();
       await sleepFrame(150);
+      // The encoder may not have written the frames yet (its first start in the process takes seconds): stopping now
+      // leaves a file with only its header. Ask for the data until it has some and stops growing.
+      const size = () => parts.reduce((n, p) => n + p.size, 0);
+      for (let last = -1, waited = 0; played && waited < 15000; waited += 150) {
+        rec.requestData(); await new Promise((r) => setTimeout(r, 150));
+        const now = size();
+        if (now > 300 && now === last) break;
+        last = now;
+        if (now <= 300) paint();
+      }
       rec.stop();
       await done;
       stream.getTracks().forEach((x) => x.stop());

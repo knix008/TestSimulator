@@ -97,6 +97,7 @@ What you change on a settings page reaches the server when you press **Apply** (
 - **Who may start meetings**: anyone, or those with the meeting creation password.
 - **Meeting creation password**: typed twice.
 - **Single sign-on (SSO)**: people sign in with the organization's OpenID Connect provider. The **sign-in policy** is off, optional (signed-in people show under their verified name), required to start meetings, or required for everyone. Fill in the **issuer URL** (https; http only on this computer), the **client ID**, the **client secret** and the **email domains let in** (comma-separated; empty: anyone), and register the redirect URI `https://<this server>:<port>/sso/callback` at the provider. Phone callers come in without signing in.
+  With **Protocol** set to **SAML 2.0**, fill in the **Provider sign-in URL (SSO URL)**, the **Provider signing certificate** (PEM, copied from the provider's metadata) and, if needed, the **Provider entity ID** and **This server's entity ID** instead of issuer and client. Give the provider this server's metadata address `https://<this server>:<port>/sso/saml/metadata`, or register the reply address (ACS) `https://<this server>:<port>/sso/saml/acs` and the entity ID. The server takes only answers that are signed by that certificate, answer a request it sent, and hold for now and for this server (encrypted answers are not taken).
 - **Certificate**: see and copy its fingerprint, make a new one, or import one (a PEM certificate chain and its private key). After a change, clients check it again as on their first connection.
 
 ![Admin password](images/en/admin-password.webp)
@@ -112,6 +113,8 @@ Most people per meeting (the waiting room counts), meetings at once, the longest
 ![Network](images/en/network.webp)
 
 The ICE servers (TURN relays) handed to clients, needed where clients cannot reach each other directly (company firewalls, mobile networks). One row may have several addresses separated by spaces, with a user name and password. This computer's network addresses are listed here too.
+
+With **Use the media router** on, large meetings (from **People before the router takes over**, 5 by default) and webinars send their video and sound through the server: each window sends its video once and the server passes it on, so the clients' lines hold however many join. **Media port (UDP)** is the router's port (0 = the meeting port + 2); open this UDP port in the firewall too. End-to-end encrypted meetings never use the router.
 
 ### Storage
 
@@ -131,13 +134,17 @@ How long chat files and recordings are kept, the most space for recordings, the 
 
 Phones join by calling the meeting's code and passcode. A real phone number comes from a SIP trunk provider pointed at this port. The calls hosts place from a meeting go out from this port too, and the answered line comes into that meeting without passcode or waiting room. End-to-end encrypted meetings take no phones.
 
+Video phones and room systems (H.264) send and get video too: theirs shows in the meeting as a tile, and the meeting as the phone bridge window draws it goes back to them. Video RTP uses the same RTP port range.
+
 The server also gives the scheduled meetings as calendar feeds (`/calendar/<key>.ics`). The app that scheduled them picks the key; only titles, times and links are in them (never passcodes or host keys).
+
+For a calendar the app connects with **Two-way sync (CalDAV)** the server talks to the calendar itself: it writes meetings scheduled, changed or cancelled, and reads the calendar every minute to follow meetings moved or deleted there. The calendar addresses and accounts are kept in `caldav.json` in the data folder; sync problems go to the server log.
 
 ### AI
 
 ![AI](images/en/ai.webp)
 
-The address, model and API key of a chat-completions AI service for meeting summaries and caption translation. The key is kept on the server only and never shown again. **Try the AI service** checks its answer. Without a service the server makes a simple summary from the shared notes and captions.
+The address, model and API key of a chat-completions AI service for meeting summaries and caption translation. The **Speech-to-text model** is what the server uses to write captions from people's microphones where their browser cannot recognise speech (the same service's transcription; empty: its default). The key is kept on the server only and never shown again. **Try the AI service** checks its answer. Without a service the server makes a simple summary from the shared notes and captions.
 
 ### Start-up
 

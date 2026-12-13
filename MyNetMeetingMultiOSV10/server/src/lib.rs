@@ -3,19 +3,26 @@
 
 pub mod admin;
 pub mod ai;
+pub mod caldav;
 pub mod calendar;
 pub mod config;
 pub mod conn;
 pub mod http;
 pub mod hub;
+pub mod jose;
 pub mod media;
 pub mod model;
 pub mod outnet;
+pub mod per;
 pub mod rtmp;
+pub mod saml;
 pub mod sip;
+pub mod sipvideo;
 pub mod sso;
 pub mod sfu;
 pub mod stun;
+pub mod teamchat;
+pub mod xmlsig;
 pub mod tls;
 pub mod webm;
 pub mod ws;
@@ -107,6 +114,11 @@ pub fn bind(hub: &Arc<Hub>) -> Result<u16, String> {
     let mut cfg = hub.cfg();
     let addr: &'static str = if cfg.public { "0.0.0.0" } else { "127.0.0.1" };
     let mut held = hub.sockets.lock().unwrap();
+    if cfg.port == 0 {
+        hub.auto_port.store(true, Ordering::Relaxed);
+    } else if held.as_ref().is_none_or(|b| b.port != cfg.port) {
+        hub.auto_port.store(false, Ordering::Relaxed);
+    }
     // Sockets on the same address and port as now are reused (a change of the SIP port alone, a
     // restart); others are opened new, waiting a moment for ones `unbind` let go of to close.
     let same = held.as_ref().filter(|b| b.addr == addr && cfg.port != 0 && b.port == cfg.port);
@@ -179,13 +191,20 @@ pub fn bind(hub: &Arc<Hub>) -> Result<u16, String> {
     // The media router: its own UDP port on this computer's addresses (the meeting port + 2 unless set).
     *hub.sfu.lock().unwrap() = None;
     if cfg.sfu {
-        let ips = sfu::local_addresses(cfg.public);
-        let want = if cfg.media_port != 0 { cfg.media_port } else { port.checked_add(2).unwrap_or(0) };
+        let ips = sfu::local_addresses();
+        // A system-picked meeting port gets a system-picked media port: port + 2 may be another's.
+        let want = if cfg.media_port != 0 {
+            cfg.media_port
+        } else if hub.auto_port.load(Ordering::Relaxed) {
+            0
+        } else {
+            port.checked_add(2).unwrap_or(0)
+        };
         let opened = retry(|| sfu::open(&ips, want)).or_else(|_| sfu::open(&ips, 0));
         match opened {
             Ok(socks) if !socks.is_empty() => {
                 let p = socks[0].local_addr().map(|a| a.port()).unwrap_or(0);
-                *hub.sfu.lock().unwrap() = Some(sfu::start(hub, socks, generation));
+                *hub.sfu.lock().unwrap() = Some(sfu::start(hub, socks, generation, cfg.public));
                 hub.log.info(format!("Media router (large meetings): UDP port {p}"));
             }
             Ok(_) => {}

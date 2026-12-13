@@ -101,7 +101,7 @@ enum Propagated {
     Noop,
     Timeout(Instant),
     TrackOpen(Weak<TrackIn>),
-    Media(MediaData),
+    Media(Box<MediaData>),
     Keyframe(KeyframeRequest, u64, Mid),
 }
 
@@ -159,10 +159,12 @@ pub fn sections(sdp: &str) -> Vec<Section> {
 }
 
 /// The addresses this computer offers for media: this machine's own (loopback) and the one it
-/// reaches the network through (no packet is sent to find it). Only loopback when not public.
-pub fn local_addresses(public: bool) -> Vec<IpAddr> {
+/// reaches the network through (no packet is sent to find it). Browsers do not send media to a
+/// loopback address, so the network address is offered even when the server serves this computer
+/// only; then packets from other computers are dropped (`run`).
+pub fn local_addresses() -> Vec<IpAddr> {
     let mut list = vec![IpAddr::V4(Ipv4Addr::LOCALHOST)];
-    if public {
+    {
         let found = UdpSocket::bind(("0.0.0.0", 0)).and_then(|s| {
             s.connect(("192.0.2.1", 9))?;
             s.local_addr()
@@ -194,7 +196,7 @@ pub fn open(ips: &[IpAddr], port: u16) -> std::io::Result<Vec<UdpSocket>> {
 }
 
 /// Starts the router on the given sockets; it stops when the hub's sockets change (generation).
-pub fn start(hub: &Arc<Hub>, sockets: Vec<UdpSocket>, generation: u64) -> Router {
+pub fn start(hub: &Arc<Hub>, sockets: Vec<UdpSocket>, generation: u64, public: bool) -> Router {
     str0m::crypto::from_feature_flags().install_process_default();
     let (tx_cmd, rx_cmd) = mpsc::channel::<Cmd>();
     let (tx, rx) = mpsc::channel::<Msg>();
@@ -236,7 +238,7 @@ pub fn start(hub: &Arc<Hub>, sockets: Vec<UdpSocket>, generation: u64) -> Router
         });
     }
     let h = Arc::downgrade(hub);
-    std::thread::spawn(move || run(h, generation, rx, senders, addrs));
+    std::thread::spawn(move || run(h, generation, rx, senders, addrs, public));
     Router { tx: tx_cmd }
 }
 
@@ -246,7 +248,7 @@ fn send_to(hub: &Weak<Hub>, person: u64, v: Value) {
     }
 }
 
-fn run(hub: Weak<Hub>, generation: u64, rx: Receiver<Msg>, sockets: Vec<UdpSocket>, addrs: Vec<SocketAddr>) {
+fn run(hub: Weak<Hub>, generation: u64, rx: Receiver<Msg>, sockets: Vec<UdpSocket>, addrs: Vec<SocketAddr>, public: bool) {
     let mut peers: Vec<Peer> = Vec::new();
     let mut queue: VecDeque<(u64, String, Propagated)> = VecDeque::new();
     loop {
@@ -262,8 +264,8 @@ fn run(hub: Weak<Hub>, generation: u64, rx: Receiver<Msg>, sockets: Vec<UdpSocke
             }
         }
         let mut timeout = Instant::now() + Duration::from_millis(100);
-        for i in 0..peers.len() {
-            let t = poll(&mut peers[i], &mut queue, &sockets, &addrs, &hub);
+        for peer in peers.iter_mut() {
+            let t = poll(peer, &mut queue, &sockets, &addrs, &hub);
             timeout = timeout.min(t);
         }
         if let Some((origin, code, p)) = queue.pop_front() {
@@ -281,8 +283,15 @@ fn run(hub: Weak<Hub>, generation: u64, rx: Receiver<Msg>, sockets: Vec<UdpSocke
             }
             Ok(Msg::Packet { socket, from, data }) => {
                 let Some(dest) = addrs.get(socket).copied() else { continue };
+                // This computer only: nothing from elsewhere.
+                if !public && !from.ip().is_loopback() && !addrs.iter().any(|a| a.ip() == from.ip()) {
+                    continue;
+                }
                 let Ok(contents) = data.as_slice().try_into() else { continue };
                 let input = Input::Receive(Instant::now(), Receive { proto: Protocol::Udp, source: from, destination: dest, contents });
+                if std::env::var("MYMEET_SFU_DEBUG").is_ok() {
+                    eprintln!("sfu: {} bytes from {from} to {dest}, accepted: {}", data.len(), peers.iter().any(|p| p.rtc.accepts(&input)));
+                }
                 if let Some(p) = peers.iter_mut().find(|p| p.rtc.accepts(&input)) {
                     if p.rtc.handle_input(input).is_err() {
                         p.rtc.disconnect();
@@ -439,7 +448,7 @@ fn poll(p: &mut Peer, queue: &mut VecDeque<(u64, String, Propagated)>, sockets: 
                     if !d.contiguous {
                         p.keyframe(d.mid, KeyframeRequestKind::Fir, false);
                     }
-                    Propagated::Media(d)
+                    Propagated::Media(Box::new(d))
                 }
                 Event::KeyframeRequest(req) => {
                     let from = p.tracks_out.iter().find(|t| t.mid() == Some(req.mid)).and_then(|t| t.from.upgrade());
@@ -574,7 +583,6 @@ m=video 9 UDP/TLS/RTP/SAVPF 96\r\na=mid:2\r\na=sendonly\r\na=msid:screen trackS\
 
     #[test]
     fn the_loopback_address_is_always_offered() {
-        assert_eq!(local_addresses(false), vec![IpAddr::V4(Ipv4Addr::LOCALHOST)]);
-        assert!(local_addresses(true).contains(&IpAddr::V4(Ipv4Addr::LOCALHOST)));
+        assert_eq!(local_addresses()[0], IpAddr::V4(Ipv4Addr::LOCALHOST));
     }
 }

@@ -10,13 +10,14 @@ import { Mesh, iceServersOf } from './rtc.js';
 import { Captioner } from './captions.js';
 import { Recorder } from './recorder.js';
 import { PhoneBridge } from './phone.js';
+import { RoomVideoIn, RoomVideoOut } from './phonevideo.js';
 import { playSound } from './sounds.js';
 import { MeetingKey, SEALED, fingerprints } from './e2ee.js';
-import { addRecent, calendarKey, hostKeyOf, putRegistration, putSso, registrationOf, rememberServer, serverOf, ssoOf, store } from './store.js';
+import { addRecent, applyCalendar, calendarKey, hostKeyOf, putRegistration, putSso, putTeamRead, registrationOf, rememberServer, serverOf, ssoOf, store, teamReadOf, teamSecret } from './store.js';
 
 export const MAX_CHAT = 2000;
 /** Messages that make sense outside a meeting (to the server, or to get in or out). */
-const OUTSIDE = new Set(['ssoPoll', 'ssoSignOut', 'register', 'registration', 'registrants', 'hello', 'ping', 'create', 'schedule', 'unschedule', 'lookup', 'join', 'leave', 'end', 'cloudList', 'cloudDelete']);
+const OUTSIDE = new Set(['team', 'ssoPoll', 'ssoSignOut', 'register', 'registration', 'registrants', 'hello', 'ping', 'create', 'schedule', 'unschedule', 'lookup', 'join', 'leave', 'end', 'cloudList', 'cloudDelete', 'caldav']);
 const HOSTS = Number.MAX_SAFE_INTEGER;
 /** What the server says when it will not start a recording or a live stream. */
 const MEDIA_ERRORS = new Set(['host.only', 'record.notAllowed', 'live.badUrl', 'live.already', 'cloud.full', 'cloud.disk']);
@@ -67,6 +68,7 @@ export class Session {
     this.screenStream = null;
     this.selfStream = new MediaStream();
     this.mesh = new Mesh({ send: (to, data) => this.send({ t: 'signal', to, data }), onChange: () => this.emit('media') });
+    this.mesh.sendSfu = (data) => this.send({ t: 'sfu', data });
     // End-to-end encryption: the key goes from person to person over the data channels.
     this.e2eeKey = new MeetingKey((inUse) => {
       if (inUse) for (const id of this.mesh.peers.keys()) this.mesh.sendData(id, this.e2eeKey.message());
@@ -81,6 +83,9 @@ export class Session {
     };
     this.captioner = new Captioner({
       send: (c) => this.send({ t: 'caption', ...c }),
+      sendAudio: (a) => this.send({ t: 'transcribe', ...a }),
+      stream: () => (this.mic.track ? new MediaStream([this.mic.track]) : null),
+      active: () => this.local.audio,
       onError: (code) => { this.captionsOn = false; this.emit('notice', { kind: 'error', key: code }); this.emit('captions'); },
       onLocal: (text, final) => this.addCaption({ from: this.me?.id, name: this.me?.name ?? '', text, final, at: Date.now() }),
     });
@@ -97,6 +102,13 @@ export class Session {
       deaf: () => this.local.companion,
     });
     this.phone.callers = () => [...this.people.values()].filter((p) => p.device === 'phone' && !p.waiting).map((p) => p.id);
+    // Room systems' video: their pictures here; what they see, made by the bridge.
+    this.roomIn = new RoomVideoIn({ send: (m) => this.send(m), changed: () => this.emit('media', {}) });
+    this.roomOut = new RoomVideoOut({
+      send: (m) => this.send(m),
+      pick: () => this.roomPick(),
+      callers: () => [...this.people.values()].filter((p) => p.device === 'phone' && p.video && !p.waiting).map((p) => p.id),
+    });
     this.mic.onSpeaking = (on, level) => {
       if (on) this.speaking.add(this.me?.id); else this.speaking.delete(this.me?.id);
       this.send({ t: 'state', speaking: on, level: Math.round(level * 100) / 100 });
@@ -233,6 +245,88 @@ export class Session {
     putSso(this.conn.address, null);
   }
 
+  // ───────── team chat (outside meetings): channels, direct messages, the people and how they are
+
+  /** Opens team chat on this connection (after each welcome and sign-in). */
+  openTeam() {
+    this.team = { open: false, me: '', status: 'available', users: new Map(), channels: new Map(), messages: new Map(), more: new Map() };
+    this.send({ t: 'team', op: 'open', secret: teamSecret(), name: this.profileName() });
+  }
+
+  onTeam(msg) {
+    const tm = this.team;
+    if (!tm) return;
+    switch (msg.op) {
+      case 'state':
+        tm.open = true;
+        tm.me = msg.me;
+        tm.status = msg.status || 'available';
+        tm.users = new Map(msg.users.map((u) => [u.key, u]));
+        tm.channels = new Map(msg.channels.map((c) => [c.id, c]));
+        break;
+      case 'user':
+        tm.users.set(msg.user.key, msg.user);
+        if (msg.user.key === tm.me) tm.status = msg.user.presence === 'meeting' || msg.user.presence === 'offline' ? tm.status : msg.user.presence;
+        break;
+      case 'channel':
+        if (msg.left || (msg.channel.kind === 'channel' && !msg.channel.public && !msg.channel.members.includes(tm.me))) tm.channels.delete(msg.channel.id);
+        else tm.channels.set(msg.channel.id, msg.channel);
+        if (msg.by && msg.by === this.welcome?.id && this.teamWait) { this.teamWait(msg.channel.id); this.teamWait = null; }
+        break;
+      case 'msg': {
+        const ch = tm.channels.get(msg.channel);
+        if (ch) { ch.last = msg.msg; ch.count = (ch.count ?? 0) + 1; }
+        const list = tm.messages.get(msg.channel);
+        if (list) list.push(msg.msg);
+        if (msg.msg.from !== tm.me && this.settings().soundChat !== false) playSound('chat');
+        break;
+      }
+      case 'history': {
+        const list = tm.messages.get(msg.channel) ?? [];
+        tm.messages.set(msg.channel, msg.before ? [...msg.messages, ...list] : msg.messages);
+        tm.more.set(msg.channel, msg.messages.length >= 100);
+        break;
+      }
+      default: break;
+    }
+    this.emit('team', msg);
+  }
+
+  /** Unread messages of a conversation (the latest one read is remembered). */
+  teamUnread(id) {
+    const ch = this.team?.channels.get(id);
+    if (!ch?.last || ch.last.from === this.team.me) return 0;
+    const read = teamReadOf(this.conn.address, id);
+    if (ch.last.id <= read) return 0;
+    const list = this.team.messages.get(id);
+    return list ? Math.max(1, list.filter((m) => m.id > read && m.from !== this.team.me).length) : 1;
+  }
+  teamMarkRead(id) {
+    const ch = this.team?.channels.get(id);
+    if (ch?.last && ch.last.id > teamReadOf(this.conn.address, id)) putTeamRead(this.conn.address, id, ch.last.id);
+  }
+  teamHistory(channel, before = 0) { this.send({ t: 'team', op: 'history', channel, before }); }
+  teamSend(channel, text) { if (text.trim()) this.send({ t: 'team', op: 'send', channel, text }); }
+  teamStatus(status) { this.send({ t: 'team', op: 'status', status }); }
+  teamLeave(channel) { this.send({ t: 'team', op: 'leaveChannel', channel }); }
+  teamAdd(channel, key) { this.send({ t: 'team', op: 'add', channel, key }); }
+  /** A new channel, or the direct conversation with a person: resolves with its id. */
+  teamCreate(name, isPublic, members = []) { return this.teamAsk({ t: 'team', op: 'create', name, public: isPublic, members }); }
+  teamDm(key) { return this.teamAsk({ t: 'team', op: 'dm', to: key }); }
+  teamAsk(msg) {
+    return new Promise((resolve) => {
+      this.teamWait = resolve;
+      this.send(msg);
+      setTimeout(() => { if (this.teamWait === resolve) { this.teamWait = null; resolve(0); } }, 5000);
+    });
+  }
+  /** The name shown for a conversation: a channel's, or the other person's. */
+  teamTitle(ch) {
+    if (ch.kind !== 'dm') return ch.name;
+    const other = ch.members.find((k) => k !== this.team.me) ?? this.team.me;
+    return this.team.users.get(other)?.name ?? '?';
+  }
+
   onSso(msg) {
     if (msg.view && this.welcome) this.welcome = { ...this.welcome, sso: msg.view };
     if (msg.signedOut) { this.emit('sso', { signedOut: true }); return; }
@@ -244,6 +338,8 @@ export class Session {
     putSso(this.conn.address, { token: msg.token, name: msg.name, email: msg.email });
     wait.resolve({ name: msg.name, email: msg.email });
     this.emit('sso', { name: msg.name, email: msg.email });
+    // Signed in: team chat as the person the provider named.
+    this.openTeam();
   }
 
   /** Listens to one kind of event until the returned function is called. */
@@ -280,6 +376,25 @@ export class Session {
     });
   }
 
+  /** Two-way calendar sync on a server (op: status, set {url, user, password, base}, sync).
+   *  Resolves with how it stands ({on, url, user, last, error, items, removed}). */
+  async caldav(address, op, extra = {}) {
+    await this.connect(address);
+    return new Promise((resolve, reject) => {
+      const wait = { resolve, reject };
+      this.caldavWait = wait;
+      this.send({ t: 'caldav', op, calendar: calendarKey(), ...extra });
+      setTimeout(() => { if (this.caldavWait === wait) { this.caldavWait = null; reject(new Error('caldav.timeout')); } }, 30000);
+    });
+  }
+
+  async onCaldav(msg) {
+    this.caldavState = msg;
+    const changed = await applyCalendar(this.conn.address, msg.items ?? [], msg.removed ?? []);
+    if (this.caldavWait) { this.caldavWait.resolve(msg); this.caldavWait = null; }
+    this.emit('caldav', { ...msg, changed });
+  }
+
   async unschedule({ address, code, hostKey }) {
     await this.connect(address);
     this.send({ t: 'unschedule', code, hostKey });
@@ -295,7 +410,7 @@ export class Session {
   }
 
   /** Joins; opts: code, passcode, name, audio, video, companion, viewer. */
-  async join({ address, code, passcode = '', name = '', audio = true, video = true, companion = false, viewer = false, regToken = '' }) {
+  async join({ address, code, passcode = '', name = '', audio = true, video = true, companion = false, viewer = false, regToken = '', panelistKey = '' }) {
     const c = parseCode(code);
     if (!c) throw new Error('meeting.badCode');
     await this.connect(address);
@@ -307,6 +422,7 @@ export class Session {
     this.local.video = video && !companion && !viewer;
     this.hostKey = hostKeyOf(c, this.conn.address);
     this.regToken = regToken || registrationOf(c, this.conn.address)?.token || '';
+    this.panelistKey = panelistKey;
     this.joinName = name;
     this.sendJoin();
     this.phase = 'joining';
@@ -315,7 +431,7 @@ export class Session {
 
   sendJoin() {
     this.send({
-      t: 'join', code: this.code, passcode: this.passcode, name: this.joinName || this.profileName(), hostKey: this.hostKey, regToken: this.regToken || undefined,
+      t: 'join', code: this.code, passcode: this.passcode, name: this.joinName || this.profileName(), hostKey: this.hostKey, regToken: this.regToken || undefined, panelistKey: this.panelistKey || undefined,
       audio: this.local.audio, video: this.local.video, companion: this.local.companion, viewer: this.local.viewer, cameraStream: this.mesh.camera.id,
     });
   }
@@ -337,6 +453,8 @@ export class Session {
     this.liveRec = null;
     this.serviceRec = null;
     this.phone.stop();
+    this.roomOut.stop();
+    this.roomIn.clear();
     this.captioner.stop();
     this.captionsOn = false;
     this.stopScreen(false);
@@ -381,6 +499,9 @@ export class Session {
           this.sendJoin();
         }
         this.emit('conn');
+        this.openTeam();
+        // The calendar sync of this app's meetings here, and what it changed meanwhile.
+        if (store().scheduled.some((m) => (m.server ?? '') === (this.conn.address ?? ''))) this.send({ t: 'caldav', op: 'status', calendar: calendarKey() });
         break;
       case 'created':
         this.code = msg.code;
@@ -392,6 +513,8 @@ export class Session {
         break;
       case 'dial': this.emit('dial', msg); break;
       case 'sso': this.onSso(msg); break;
+      case 'team': this.onTeam(msg); break;
+      case 'caldav': this.onCaldav(msg); break;
       case 'registered':
         putRegistration({ server: this.conn.address, code: msg.code, token: msg.token, status: msg.status, title: msg.title, name: msg.name });
         if (this.regWait) { this.regWait.resolve(msg); this.regWait = null; }
@@ -424,6 +547,7 @@ export class Session {
       case 'participant': this.onParticipant(msg.p); break;
       case 'left': this.onLeft(msg); break;
       case 'signal': if (this.inMeeting) this.mesh.signal(msg.from, msg.data); break;
+      case 'sfu': if (this.inMeeting) this.mesh.sfuSignal(msg.data, msg.owners); break;
       case 'speaking':
         if (msg.on) this.speaking.add(msg.id); else this.speaking.delete(msg.id);
         this.emit('speaking');
@@ -448,9 +572,12 @@ export class Session {
       case 'cloudDeleted': this.emit('cloudDeleted', msg); break;
       case 'phoneBridge':
         if (msg.on) this.phone.start().catch(() => {}); else this.phone.stop();
+        if (msg.on) this.roomOut.start().catch(() => {}); else this.roomOut.stop();
         this.emit('meeting', {});
         break;
       case 'phoneAudio': this.phone.input(msg.id, msg.d); break;
+      case 'phoneVideo': this.roomIn.input(msg.id, msg.d, msg.key); break;
+      case 'phoneVideoKey': this.roomOut.keyFrame(); break;
       case 'wb':
         if (msg.op?.k === 'clear') this.wbOps = [];
         else if (msg.op?.k === 'remove') this.wbOps = this.wbOps.filter((o) => o.id !== msg.op.id);
@@ -488,6 +615,7 @@ export class Session {
     this.waiting = null;
     this.me = msg.self;
     this.mesh.myId = msg.self.id;
+    this.mesh.receiveOnly = msg.self.role === 'viewer';
     this.m = msg.meeting;
     this.code = msg.meeting.code;
     this.title = msg.meeting.title;
@@ -497,6 +625,7 @@ export class Session {
     for (const c of this.chat) this.lockSealed(c);
     this.mesh.dataChannel = Boolean(msg.meeting.settings?.e2ee);
     if (this.mesh.dataChannel) this.startKey();
+    this.mesh.setSfu(msg.meeting.sfu);
     this.transcript = (msg.transcript ?? []).map((c) => ({ ...c }));
     this.wbOps = msg.whiteboard ?? [];
     this.notes = { text: msg.meeting.notes ?? '', version: msg.meeting.notesVersion ?? 0 };
@@ -519,6 +648,7 @@ export class Session {
   onMeeting(m) {
     const before = this.m;
     this.m = m;
+    if (this.inMeeting) this.mesh.setSfu(m.sfu);
     this.title = m.title;
     if (this.notes.version < (m.notesVersion ?? 0)) this.notes = { text: m.notes, version: m.notesVersion };
     const was = new Set(before?.recording ?? []);
@@ -567,8 +697,11 @@ export class Session {
     if (msg.self) return;
     const p = this.people.get(msg.id);
     if (msg.toWaiting && this.isMod) { this.emit('people', { id: msg.id }); return; }
+    // A webinar's attendee now (or an attendee leaving, seen by the hosts): out of the list, quietly.
+    if (msg.hidden || (p?.role === 'viewer' && this.m?.settings?.webinar)) { this.people.delete(msg.id); this.mesh.drop(msg.id); this.emit('people', { id: msg.id }); return; }
     this.people.delete(msg.id);
     this.speaking.delete(msg.id);
+    this.roomIn.drop(msg.id);
     this.mesh.drop(msg.id);
     if (p && !p.waiting) {
       if (this.settings().soundJoin && this.m?.settings?.showJoinLeave) playSound('leave');
@@ -673,6 +806,7 @@ export class Session {
     if (this.regWait && (code.startsWith('registration.') || code === 'meeting.notFound')) { this.regWait.reject(new Error(code)); this.regWait = null; return; }
     if (this.registrantsWait && (code === 'host.only' || code === 'meeting.badCode')) { this.registrantsWait.reject(new Error(code)); this.registrantsWait = null; return; }
     if (code === 'meeting.passcodeNeeded' || code === 'meeting.wrongPasscode') { this.emit('passcode', { code: this.code, wrong: code === 'meeting.wrongPasscode' }); return; }
+    if (this.caldavWait && code.startsWith('caldav.')) { this.caldavWait.reject(new Error(code)); this.caldavWait = null; return; }
     if (this.scheduleWait && (code === 'create.denied' || code === 'sso.required')) { this.scheduleWait.reject(new Error(code)); this.scheduleWait = null; }
     // The server wants a sign-in first: the app offers it.
     if (code === 'sso.required') {
@@ -810,9 +944,21 @@ export class Session {
   /** My pair when I interpret: { a, b }, or null. */
   get myInterp() { return this.interpretation?.interpreters.find((x) => x.id === this.myId) ?? null; }
 
+  /** What room systems see: the one speaking now (not a caller), else the last one shown, else the
+   *  first camera there is, else this window's own. */
+  roomPick() {
+    const camera = (id) => { const p = this.people.get(id); return p && p.device !== 'phone' && p.video ? this.streamOf(p, 'camera') : null; };
+    for (const id of this.speaking) { const s = camera(id); if (s) { this.roomShown = id; return s; } }
+    const last = camera(this.roomShown);
+    if (last) return last;
+    for (const p of this.people.values()) { const s = camera(p.id); if (s) { this.roomShown = p.id; return s; } }
+    return this.selfStream ?? null;
+  }
+
   /** The stream to show for a person: this computer's own for itself. */
   streamOf(p, kind) {
     if (p.id === this.myId) return kind === 'screen' ? this.screenStream : this.selfStream;
+    if (p.device === 'phone' && kind !== 'phone' && kind !== 'screen') return this.roomIn.stream(p.id);
     if (kind === 'screen') return this.mesh.stream(p.id, p.screenStream);
     if (kind === 'phone') return p.phoneStream ? this.mesh.stream(p.id, p.phoneStream) : null;
     const own = this.mesh.stream(p.id, p.cameraStream);
@@ -895,7 +1041,7 @@ export class Session {
   setCaptions(on, lang) {
     if (on === this.captionsOn) return;
     if (on) {
-      this.captionsOn = this.captioner.start(lang);
+      this.captionsOn = this.captioner.start(lang, this.settings().captionEngine ?? 'auto', Boolean(this.welcome?.ai));
     } else {
       this.captioner.stop();
       this.captionsOn = false;

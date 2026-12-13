@@ -56,7 +56,7 @@ export class ChartView {
     this.bind();
     // The sheets of the file: tabs under the data (each sheet has its own chart).
     this.sheetTabs = host.querySelector('.ch-sheet-tabs');
-    if (!api.chartWindow && api.grid.sheets) bindSheetTabs(this.sheetTabs, { select: (i) => api.grid.selectSheet(i), rename: (i) => api.grid.renameSheet(i), menu: (event, i) => api.grid.sheetMenu(event, i), add: () => api.grid.addSheet() });
+    if (!api.chartWindow && api.grid.sheets) bindSheetTabs(this.sheetTabs, { select: (i) => api.grid.selectSheet(i), rename: (i) => api.grid.renameSheet(i), menu: (event, i) => api.grid.sheetMenu(event, i), add: () => api.grid.addSheet(), move: (i, to, copy) => api.grid.dragSheet(i, to, copy) });
     this.resizer = new ResizeObserver(() => this.fit());
     this.resizer.observe(this.stage);
   }

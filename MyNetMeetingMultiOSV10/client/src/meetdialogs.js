@@ -2,7 +2,7 @@
 // scheduling, the invitation (with joining by phone), the host's security settings, the poll editor,
 // breakout rooms, the meeting's information, going live, the meeting's summary, a server certificate
 // that changed, and leaving.
-import { t } from './i18n.js';
+import { getLanguage, t } from './i18n.js';
 import { icon } from './icons.js';
 import { bindSteppers, stepperHtml } from './stepper.js';
 import { escapeHtml } from './ui/dom.js';
@@ -176,6 +176,7 @@ export function newMeetingPopup(app) {
           ${field('waitingRoom', 'setting.waitingRoom', sw('data-setting="waitingRoom"', s.newWaitingRoom !== false, 'setting.waitingRoom'), 'setting.waitingRoom.tip')}
           ${field('micOff', 'setting.muteOnEntry', sw('data-setting="muteOnEntry"', false, 'setting.muteOnEntry'))}
           ${field('camera', 'setting.videoOnEntry', sw('data-setting="videoOnEntry"', true, 'setting.videoOnEntry'))}
+          ${field('webinar', 'setting.webinar', sw('data-setting="webinar"', false, 'setting.webinar'), 'setting.webinar.tip')}
           ${field('shieldLock', 'setting.e2ee', sw('data-setting="e2ee"', false, 'setting.e2ee'), 'setting.e2ee.tip')}
           ${app.session.welcome?.createPolicy === 'anyone' ? '' : field('key', 'new.createPassword', `<input type="password" data-create-password autocomplete="off" placeholder="${h(t('new.createPasswordHint'))}" aria-label="${h(t('new.createPassword'))}" />`, 'new.createPasswordTip')}
           <p class="popup-error" data-error hidden></p>
@@ -241,6 +242,7 @@ export function schedulePopup(app, existing = null) {
       ${field('meetingJoin', 'setting.joinBeforeHost', sw('data-setting="joinBeforeHost"', settings.joinBeforeHost, 'setting.joinBeforeHost'), 'setting.joinBeforeHost.tip')}
       ${field('micOff', 'setting.muteOnEntry', sw('data-setting="muteOnEntry"', settings.muteOnEntry, 'setting.muteOnEntry'))}
       ${field('camera', 'setting.videoOnEntry', sw('data-setting="videoOnEntry"', settings.videoOnEntry, 'setting.videoOnEntry'))}
+      ${field('webinar', 'setting.webinar', sw('data-setting="webinar"', Boolean(settings.webinar), 'setting.webinar'), 'setting.webinar.tip')}
       ${existing ? '' : field('shieldLock', 'setting.e2ee', sw('data-setting="e2ee"', Boolean(settings.e2ee), 'setting.e2ee'), 'setting.e2ee.tip')}
       ${existing ? '' : field('key', 'new.createPassword', `<input type="password" data-create-password autocomplete="off" placeholder="${h(t('new.createPasswordHint'))}" aria-label="${h(t('new.createPassword'))}" />`, 'new.createPasswordTip')}
       <p class="popup-error" data-error hidden></p>`,
@@ -305,6 +307,7 @@ export function invitePopup(app, info) {
     width: 600,
     body: `${field('meetingCode', 'invite.codeLabel', `<code class="big-code">${h(info.code)}</code><button class="icon-button" data-copy="${h(info.code)}" title="${h(t('action.copy'))}" aria-label="${h(t('action.copy'))}">${icon('copy')}</button>`)}
       ${field('copyLink', 'invite.linkLabel', `<code class="link" title="${h(link)}">${h(link)}</code><button class="icon-button" data-copy="${h(link)}" title="${h(t('action.copy'))}" aria-label="${h(t('action.copy'))}">${icon('copy')}</button>`)}
+      ${info.panelistKey ? field('webinar', 'webinar.panelistLink', `<code class="link" data-panelist-link title="${h(`${link}${link.includes('?') ? '&' : '?'}pk=${info.panelistKey}`)}">${h(`${link}${link.includes('?') ? '&' : '?'}pk=${info.panelistKey}`)}</code><button class="icon-button" data-copy="${h(`${link}${link.includes('?') ? '&' : '?'}pk=${info.panelistKey}`)}" title="${h(t('action.copy'))}" aria-label="${h(t('action.copy'))}">${icon('copy')}</button>`, 'webinar.panelistTip') : ''}
       ${info.passcode ? field('password', 'invite.passcodeLabel', `<code>${h(info.passcode)}</code>`) : ''}
       ${app.sipAddress(info.code, info.passcode, info.server) ? field('phone', 'invite.phoneSip', `<code class="link" data-sip title="${h(app.sipAddress(info.code, info.passcode, info.server))}">${h(app.sipAddress(info.code, info.passcode, info.server))}</code><button class="icon-button" data-copy="${h(app.sipAddress(info.code, info.passcode, info.server))}" title="${h(t('action.copy'))}" aria-label="${h(t('action.copy'))}">${icon('copy')}</button>`, 'invite.phoneTip') : ''}
       <textarea class="invite-text" readonly rows="9" aria-label="${h(t('invite.text'))}">${h(text)}</textarea>`,
@@ -338,17 +341,76 @@ export function calendarFeedPopup(app) {
     const webcal = url.replace(/^https?:/, 'webcal:');
     return `<div class="cal-feed">${servers.length > 1 || app.desktop ? `<b>${icon('server')}<span>${h(server || location.host)}</span></b>` : ''}
       ${field('calendarSync', 'cal.feed', `<code class="link" data-feed title="${h(url)}">${h(url)}</code><button class="icon-button" data-copy="${h(url)}" title="${h(t('action.copy'))}" aria-label="${h(t('action.copy'))}">${icon('copy')}</button>`)}
-      ${field('calendarAdd', 'cal.webcal', `<code class="link" title="${h(webcal)}">${h(webcal)}</code><button class="icon-button" data-copy="${h(webcal)}" title="${h(t('action.copy'))}" aria-label="${h(t('action.copy'))}">${icon('copy')}</button>`)}</div>`;
+      ${field('calendarAdd', 'cal.webcal', `<code class="link" title="${h(webcal)}">${h(webcal)}</code><button class="icon-button" data-copy="${h(webcal)}" title="${h(t('action.copy'))}" aria-label="${h(t('action.copy'))}">${icon('copy')}</button>`)}
+      <div class="cal-sync" data-dav-server="${h(server)}">
+        <b>${icon('calendarSync')}<span>${h(t('cal.dav.title'))}</span></b>
+        ${field('link', 'cal.dav.url', `<input type="url" data-dav="url" spellcheck="false" placeholder="https://calendar.example.com/dav/me/work/" aria-label="${h(t('cal.dav.url'))}" />`, 'cal.dav.urlTip')}
+        ${field('user', 'cal.dav.user', `<input type="text" data-dav="user" spellcheck="false" autocomplete="username" aria-label="${h(t('cal.dav.user'))}" />`)}
+        ${field('password', 'cal.dav.password', `<input type="password" data-dav="password" autocomplete="current-password" aria-label="${h(t('cal.dav.password'))}" />`, 'cal.dav.passwordTip')}
+        <div class="cal-sync-foot"><span class="cal-sync-state muted" data-dav-state>${h(t('cal.dav.checking'))}</span><span class="grow"></span>
+          <button class="button" data-dav-act="sync" disabled>${icon('refresh')}<span>${h(t('cal.dav.sync'))}</span></button>
+          <button class="button danger" data-dav-act="off" disabled>${icon('close')}<span>${h(t('cal.dav.off'))}</span></button>
+          <button class="button primary" data-dav-act="on">${icon('link')}<span>${h(t('cal.dav.on'))}</span></button></div>
+      </div></div>`;
   }).join('');
   openPopup({
     kind: 'calendar-feed',
     title: t('cal.title'),
     glyph: 'calendarSync',
     width: 640,
-    body: `${rows}<p class="popup-hint">${icon('info')}<span>${h(t('cal.note'))}</span></p>`,
+    body: `${rows}<p class="popup-hint">${icon('info')}<span>${h(t('cal.note'))}</span></p><p class="popup-hint">${icon('calendarSync')}<span>${h(t('cal.dav.note'))}</span></p>`,
     foot: `<span class="grow"></span><button class="button primary" data-action="close">${icon('check')}<span>${h(t('action.close'))}</span></button>`,
     onMount(el) {
-      el.addEventListener('click', (event) => { const c = event.target.closest('[data-copy]'); if (c) app.copyText(c.dataset.copy); });
+      const session = app.session;
+      const when = (ms) => new Date(ms).toLocaleString(getLanguage(), { dateStyle: 'medium', timeStyle: 'short' });
+      const show = (box, s) => {
+        const on = !!s?.on;
+        box.querySelector('[data-dav-act="sync"]').disabled = !on;
+        box.querySelector('[data-dav-act="off"]').disabled = !on;
+        if (s?.url && !box.querySelector('[data-dav="url"]').value) box.querySelector('[data-dav="url"]').value = s.url;
+        if (s?.user && !box.querySelector('[data-dav="user"]').value) box.querySelector('[data-dav="user"]').value = s.user;
+        const st = box.querySelector('[data-dav-state]');
+        st.classList.toggle('error', !!s?.error);
+        st.textContent = !on ? t('cal.dav.stateOff') : s.error ? t('cal.dav.stateError', { error: t(`error.${s.error.split(' ')[0]}`) }) : s.last ? t('cal.dav.stateOn', { when: when(s.last) }) : t('cal.dav.stateNew');
+      };
+      // Another server than the meeting's cannot be reached during a meeting (one connection).
+      const blocked = (server) => session.phase !== 'idle' && (server || '') !== (session.conn.address || '');
+      const run = async (box, op, extra = {}) => {
+        const server = box.dataset.davServer;
+        if (blocked(server)) { box.querySelector('[data-dav-state]').textContent = t('cal.dav.busy'); return; }
+        box.querySelectorAll('button').forEach((b) => { b.dataset.was = b.disabled ? '1' : ''; b.disabled = true; });
+        let answer = null;
+        try {
+          answer = await session.caldav(server, op, extra);
+        } catch (e) {
+          const st = box.querySelector('[data-dav-state]');
+          st.classList.add('error');
+          st.textContent = t(`error.${String(e?.message ?? e).split(' ')[0]}`);
+        } finally {
+          box.querySelectorAll('button').forEach((b) => { b.disabled = b.dataset.was === '1'; });
+        }
+        if (answer) show(box, answer);
+      };
+      el.querySelectorAll('[data-dav-server]').forEach((box) => run(box, 'status'));
+      const off = session.on('caldav', (s) => { const box = [...el.querySelectorAll('[data-dav-server]')].find((b) => (b.dataset.davServer || '') === (session.conn.address || '')); if (box) show(box, s); });
+      const gone = new MutationObserver(() => { if (!el.isConnected) { off(); gone.disconnect(); } });
+      gone.observe(document.body, { childList: true, subtree: true });
+      el.addEventListener('click', (event) => {
+        const c = event.target.closest('[data-copy]');
+        if (c) app.copyText(c.dataset.copy);
+        const act = event.target.closest('[data-dav-act]');
+        if (!act) return;
+        const box = act.closest('[data-dav-server]');
+        const v = (k) => box.querySelector(`[data-dav="${k}"]`).value.trim();
+        if (act.dataset.davAct === 'on') {
+          if (!/^https?:\/\/\S+$/.test(v('url'))) { box.querySelector('[data-dav="url"]').focus(); return; }
+          run(box, 'set', { url: v('url'), user: v('user'), password: box.querySelector('[data-dav="password"]').value, base: app.serverUrl('', box.dataset.davServer) });
+        } else if (act.dataset.davAct === 'off') {
+          run(box, 'set', { url: '' }).then(() => { box.querySelector('[data-dav="password"]').value = ''; });
+        } else {
+          run(box, 'sync');
+        }
+      });
     },
   });
 }
@@ -679,7 +741,7 @@ export function meetingInfoPopup(app) {
       <dt>${icon('serverList')}<span>${h(t('info.server'))}</span></dt><dd>${h(`${s.conn.server} · ${s.conn.address || location.host}`)}</dd>
       <dt>${icon('shieldLock')}<span>${h(t('info.connection'))}</span></dt><dd>${h(s.conn.tls || location.protocol === 'https:' ? t('info.tls') : t('info.plain'))}</dd>
       <dt>${icon('fingerprint')}<span>${h(t('info.fingerprint'))}</span></dt><dd class="mono small" title="${h(s.welcome?.fingerprint ?? '')}">${h(s.welcome?.fingerprint ?? '—')}</dd>
-      <dt>${icon('network')}<span>${h(t('about.media'))}</span></dt><dd>${h(t('about.mediaValue'))}</dd>
+      <dt>${icon('network')}<span>${h(t('about.media'))}</span></dt><dd>${h(t(m.sfu ? 'route.viaServer' : 'about.mediaValue'))}</dd>
       <dt>${icon('shieldLock')}<span>${h(t('e2ee.label'))}</span></dt><dd data-e2ee-state>${h(t(s.e2ee ? 'e2ee.on' : 'e2ee.offState'))}</dd>
       ${s.e2ee ? `<dt>${icon('shield')}<span>${h(t('e2ee.code'))}</span></dt><dd><code class="e2ee-code" data-e2ee-code>${h(t('e2ee.waitKey'))}</code><small class="muted">${h(t('e2ee.codeTip'))}</small></dd>` : ''}
     </dl>`,
@@ -823,6 +885,37 @@ export function leavePopup(app) {
       ${host && others ? `<button class="button danger" data-choice="end">${icon('endCall')}<span>${h(t('leave.endAll'))}</span></button>` : ''}
       <button class="button primary danger" data-choice="leave">${icon('leaveCall')}<span>${h(t('leave.leave'))}</span></button>`,
     onMount(el, p) { for (const b of el.querySelectorAll('[data-choice]')) b.addEventListener('click', () => p.close(b.dataset.choice)); },
+  });
+  return popup.result;
+}
+
+// ───────────────────────── team chat
+
+/** A new team chat channel: its name, open to everyone or private, and who is in it. */
+export function teamChannelPopup(app) {
+  const tm = app.session.team;
+  const people = [...(tm?.users.values() ?? [])].filter((u) => u.key !== tm.me).sort((a, b) => a.name.localeCompare(b.name));
+  const popup = openPopup({
+    kind: 'team-channel',
+    title: t('team.newChannel'),
+    glyph: 'hash',
+    width: 520,
+    body: `${field('hash', 'team.channelName', `<input type="text" data-name maxlength="60" placeholder="${h(t('team.channelNameHint'))}" aria-label="${h(t('team.channelName'))}" />`)}
+      ${field('globe', 'team.public', sw('data-public', true, 'team.public'), 'team.publicTip')}
+      ${people.length ? field('users', 'team.membersLabel', `<div class="team-pick">${people.map((u) => `<label class="team-pick-row"><input type="checkbox" data-member value="${h(u.key)}" /><span>${h(u.name)}</span></label>`).join('')}</div>`) : ''}
+      <p class="popup-error" data-error hidden></p>`,
+    foot: footButtons('action.cancel', 'team.create', 'plus'),
+    onMount(el, p) {
+      const name = el.querySelector('[data-name]');
+      name.focus();
+      const done = () => {
+        const n = name.value.trim();
+        if (!n) { const e = el.querySelector('[data-error]'); e.textContent = t('team.noName'); e.hidden = false; return; }
+        p.close({ name: n, public: el.querySelector('[data-public]').checked, members: [...el.querySelectorAll('[data-member]:checked')].map((x) => x.value) });
+      };
+      el.querySelector('[data-ok]').addEventListener('click', done);
+      name.addEventListener('keydown', (event) => { if (event.key === 'Enter') { event.preventDefault(); done(); } });
+    },
   });
   return popup.result;
 }

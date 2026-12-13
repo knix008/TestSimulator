@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Stdio};
 use std::time::{Duration, Instant};
 
-/// dist/: index.html, src/, assets/, doc/ and buildinfo.js — the pages as they are (ES modules, no
+/// dist/: index.html, manifest.webmanifest, sw.js, src/, assets/, doc/ and buildinfo.js — the pages as they are (ES modules, no
 /// bundling). The desktop app carries dist/ inside; the meeting server serves the same files (--web-root).
 pub fn web(zip: bool) -> Result<usize> {
     let root = root();
@@ -19,6 +19,9 @@ pub fn web(zip: bool) -> Result<usize> {
     std::fs::create_dir_all(&dist)?;
     let none = |_: &Path| false;
     std::fs::copy(root.join("index.html"), dist.join("index.html"))?;
+    // The installed web app: its manifest and the worker that keeps its files.
+    std::fs::copy(root.join("manifest.webmanifest"), dist.join("manifest.webmanifest"))?;
+    std::fs::copy(root.join("sw.js"), dist.join("sw.js"))?;
     let mut n = 1;
     n += util::copy_dir(&root.join("src"), &dist.join("src"), &none)?;
     let big = |p: &Path| p.extension().is_some_and(|e| e == "mp4" || e == "webm");

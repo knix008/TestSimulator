@@ -1767,6 +1767,10 @@ select.dd-select { background-repeat: no-repeat; background-position: 8px center
 .sheet-tab .icon { width: 14px; height: 14px; flex: none; }
 .sheet-tab:hover { background: var(--hover, color-mix(in srgb, var(--text) 8%, transparent)); color: var(--text); }
 .sheet-tab.active { background: var(--surface); color: var(--accent); font-weight: 600; border-top-color: var(--accent); box-shadow: 0 1px 3px color-mix(in srgb, #000 12%, transparent); }
+.sheet-tabs { position: relative; }
+.sheet-tab-drop { position: absolute; top: 3px; bottom: 3px; width: 3px; border-radius: 2px; background: var(--accent); pointer-events: none; z-index: 2; }
+.sheet-tabs.tab-dragging, .sheet-tabs.tab-dragging * { cursor: grabbing !important; }
+.sheet-tabs.tab-copying, .sheet-tabs.tab-copying * { cursor: copy !important; }
 .sheet-tab-add, .sheet-tabs-scroll { display: inline-grid; place-items: center; flex: none; width: 24px; height: 24px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; padding: 0; }
 .sheet-tab-add:hover, .sheet-tabs-scroll:hover { background: var(--hover, color-mix(in srgb, var(--text) 8%, transparent)); color: var(--text); }
 .sheet-tab-add .icon, .sheet-tabs-scroll .icon { width: 14px; height: 14px; }

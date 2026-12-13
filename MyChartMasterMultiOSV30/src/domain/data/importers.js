@@ -473,7 +473,8 @@ function xlsxSheetParts(xml, styles, files, sheetPath, definedNames, sheetIndex)
   for (const d of definedNames) {
     const name = String(attr(d, 'name') ?? '');
     const local = attr(d, 'localSheetId');
-    if (!name || name.startsWith('_xlnm.') || (local != null && Number(local) !== sheetIndex)) continue;
+    // The program's own hidden names (print settings, the data model's tables …) are not the user's.
+    if (!name || /^_xl(nm|cn|pm|_)?\./i.test(name) || (local != null && Number(local) !== sheetIndex)) continue;
     const body = textOf(d).trim();
     const bang = body.lastIndexOf('!');
     const box = refBox(bang >= 0 ? body.slice(bang + 1) : body);

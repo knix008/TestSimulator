@@ -44,6 +44,8 @@ pub struct Config {
     /// The AI service for summaries and caption translation (chat completions; empty = built-in summary only).
     pub ai_url: String,
     pub ai_model: String,
+    /// The model the service turns speech into text with (captions made on the server; empty: "default").
+    pub ai_stt_model: String,
     pub ai_key: String,
     /// Joining by phone: the SIP port (UDP, 0 = off) and the phone number a SIP trunk brings to it (shown in invitations).
     pub sip_port: u16,
@@ -63,6 +65,14 @@ pub struct Config {
     pub sso_client_id: String,
     pub sso_client_secret: String,
     pub sso_domains: String,
+    /// "oidc" (OpenID Connect, the fields above) or "saml" (SAML 2.0: the provider's sign-in address,
+    /// its signing certificate (PEM), its entity ID (checked when set) and this server's entity ID
+    /// (empty: its metadata address)).
+    pub sso_protocol: String,
+    pub saml_idp_url: String,
+    pub saml_idp_cert: String,
+    pub saml_idp_entity: String,
+    pub saml_sp_entity: String,
     /// The UDP ports calls' sound (RTP) may use (0, 0: any free port).
     pub rtp_port_min: u16,
     pub rtp_port_max: u16,
@@ -96,6 +106,7 @@ impl Default for Config {
             max_recordings_gb: 20,
             ai_url: String::new(),
             ai_model: String::new(),
+            ai_stt_model: String::new(),
             ai_key: String::new(),
             sip_port: 5060,
             sip_number: String::new(),
@@ -106,6 +117,11 @@ impl Default for Config {
             sso_client_id: String::new(),
             sso_client_secret: String::new(),
             sso_domains: String::new(),
+            sso_protocol: "oidc".into(),
+            saml_idp_url: String::new(),
+            saml_idp_cert: String::new(),
+            saml_idp_entity: String::new(),
+            saml_sp_entity: String::new(),
             rtp_port_min: 0,
             rtp_port_max: 0,
             web_root: String::new(),
@@ -203,8 +219,8 @@ impl Config {
     }
 
     /// What the sockets depend on (lib.rs bind): when it changes, the server opens them again.
-    pub fn network(&self) -> (u16, bool, u16) {
-        (self.port, self.public, self.sip_port)
+    pub fn network(&self) -> (u16, bool, u16, bool, u16) {
+        (self.port, self.public, self.sip_port, self.sfu, self.media_port)
     }
 
     /// Takes the fields the admin console may change.
@@ -266,6 +282,9 @@ impl Config {
                 self.ai_url = x;
             }
         }
+        if let Some(x) = s("aiSttModel") {
+            self.ai_stt_model = x.trim().chars().take(120).collect();
+        }
         if let Some(x) = s("aiModel") {
             self.ai_model = x.trim().chars().take(120).collect();
         }
@@ -295,6 +314,28 @@ impl Config {
         }
         if let Some(x) = s("ssoDomains") {
             self.sso_domains = x.trim().chars().take(400).collect();
+        }
+        if let Some(x) = s("ssoProtocol").filter(|x| x == "oidc" || x == "saml") {
+            self.sso_protocol = x;
+        }
+        if let Some(x) = s("samlIdpUrl") {
+            let x = x.trim().to_string();
+            if x.is_empty() || crate::outnet::parse_url(&x).is_some_and(|u| u.scheme == "https" || u.scheme == "http") {
+                self.saml_idp_url = x;
+            }
+        }
+        if let Some(x) = s("samlIdpCert") {
+            let x = x.trim().to_string();
+            let x = if x.is_empty() || x.contains("-----BEGIN") { x } else { format!("-----BEGIN CERTIFICATE-----\n{x}\n-----END CERTIFICATE-----") };
+            if x.is_empty() || crate::xmlsig::cert_key(&x).is_ok() {
+                self.saml_idp_cert = x;
+            }
+        }
+        if let Some(x) = s("samlIdpEntity") {
+            self.saml_idp_entity = x.trim().chars().take(400).collect();
+        }
+        if let Some(x) = s("samlSpEntity") {
+            self.saml_sp_entity = x.trim().chars().take(400).collect();
         }
         if let Some(x) = s("sipTrunk") {
             let x = x.trim().to_string();

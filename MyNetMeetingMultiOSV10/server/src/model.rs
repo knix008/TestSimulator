@@ -116,6 +116,17 @@ pub struct Settings {
     /// "auto" (the router once the meeting grows to the server's `sfu_from` people). Encrypted
     /// meetings always use the mesh.
     pub media: String,
+    /// A webinar: panelists (who came by the panelist link, or were promoted) talk and show video;
+    /// attendees watch, raise hands, chat and ask questions, and do not see each other (only how many).
+    pub webinar: bool,
+}
+
+/// The panelists' key of a meeting: in the panelist link; made from the host key, so a scheduled
+/// meeting has the same one each time it starts.
+pub fn panelist_key(host_key: &str) -> String {
+    use sha2::{Digest, Sha256};
+    let d = Sha256::digest(format!("panelist:{host_key}").as_bytes());
+    d.iter().take(12).map(|b| format!("{b:02x}")).collect()
 }
 
 /// The scenes of the immersive view.
@@ -152,6 +163,7 @@ impl Default for Settings {
             e2ee: false,
             immersive: "off".into(),
             media: "auto".into(),
+            webinar: false,
         }
     }
 }
@@ -490,6 +502,16 @@ impl Meeting {
         self.people.values().filter(|p| !p.waiting)
     }
 
+    /// A webinar's attendee: the other attendees and the panelists do not see them (the hosts do).
+    pub fn hidden(&self, p: &Person) -> bool {
+        self.settings.webinar && p.role == Role::Viewer
+    }
+
+    /// Whether `to` sees `p` in the list of people.
+    pub fn sees(&self, to: &Person, p: &Person) -> bool {
+        to.id == p.id || to.role.is_mod() || !self.hidden(p)
+    }
+
     pub fn view(&self, viewer: &Person) -> Value {
         let b = &self.breakout;
         json!({
@@ -502,6 +524,8 @@ impl Meeting {
             "spotlight": self.spotlight,
             "interpretation": self.interp.view(),
             "sfu": self.sfu,
+            "attendees": if self.settings.webinar { self.present().filter(|p| p.role == Role::Viewer).count() } else { 0 },
+            "panelistKey": if self.settings.webinar && viewer.role.is_mod() { json!(panelist_key(&self.host_key)) } else { Value::Null },
             "recording": self.recording.iter().collect::<Vec<_>>(),
             "whiteboardOpen": self.whiteboard_open,
             "notes": self.notes,

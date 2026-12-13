@@ -87,6 +87,7 @@ pub fn mime(path: &str) -> &'static str {
         "js" | "mjs" => "text/javascript; charset=utf-8",
         "css" => "text/css; charset=utf-8",
         "json" => "application/json",
+        "webmanifest" => "application/manifest+json",
         "png" => "image/png",
         "svg" => "image/svg+xml",
         "ico" => "image/x-icon",
@@ -163,6 +164,14 @@ pub fn serve(hub: Arc<Hub>, stream: TcpStream) {
             }
             continue;
         }
+        if req.method == "POST" && req.path == "/sso/saml/acs" {
+            // The SAML provider posts the browser back with a form (SAMLResponse, RelayState).
+            let form: HashMap<String, String> = String::from_utf8_lossy(&body).split('&').filter_map(|p| p.split_once('=')).map(|(a, b)| (url_decode(a), url_decode(b))).collect();
+            let f = |k: &str| form.get(k).cloned().unwrap_or_default();
+            let result = hub.sso.saml_callback(&hub.cfg(), &f("RelayState"), &f("SAMLResponse"));
+            sso_result(&hub, &mut conn, result);
+            continue;
+        }
         if req.method != "GET" && req.method != "HEAD" {
             respond(&mut conn, "405 Method Not Allowed", "text/plain", b"", "");
             continue;
@@ -175,6 +184,12 @@ pub fn serve(hub: Arc<Hub>, stream: TcpStream) {
             if !live(&hub, &mut conn, &req, rest) {
                 return;
             }
+            continue;
+        }
+        if req.path == "/sso/saml/metadata" {
+            let host = req.headers.get("host").cloned().unwrap_or_else(|| format!("localhost:{}", hub.cfg().port));
+            let base = format!("{}://{host}", if secure { "https" } else { "http" });
+            respond(&mut conn, "200 OK", "application/samlmetadata+xml; charset=utf-8", crate::saml::metadata(&hub.cfg(), &base).as_bytes(), "");
             continue;
         }
         if req.path == "/sso/start" || req.path == "/sso/callback" {
@@ -217,6 +232,34 @@ pub fn serve(hub: Arc<Hub>, stream: TcpStream) {
 fn sso_page(hub: &Hub, conn: &mut Conn, req: &Request, secure: bool) {
     let cfg = hub.cfg();
     let q = |k: &str| req.query.get(k).cloned().unwrap_or_default();
+    if req.path == "/sso/start" {
+        let host = req.headers.get("host").cloned().unwrap_or_else(|| format!("localhost:{}", cfg.port));
+        let redirect = format!("{}://{host}/sso/callback", if secure { "https" } else { "http" });
+        match hub.sso.start(&cfg, &q("state"), &redirect) {
+            Ok(url) => respond(conn, "302 Found", "text/plain", b"", &format!("Location: {url}\r\nCache-Control: no-store\r\n")),
+            Err(e) => sso_answer(&cfg, conn, false, &e),
+        }
+        return;
+    }
+    sso_result(hub, conn, hub.sso.callback(&cfg, &q("state"), &q("code"), &q("error")));
+}
+
+/// The page that ends a sign-in in the browser, and the log line.
+fn sso_result(hub: &Hub, conn: &mut Conn, result: Result<crate::sso::Identity, String>) {
+    let cfg = hub.cfg();
+    match result {
+        Ok(who) => {
+            hub.log.info(format!("Single sign-on: {} ({})", who.name, who.email));
+            sso_answer(&cfg, conn, true, &format!("{} — {}. Go back to the app · 앱으로 돌아가세요.", who.name, who.email));
+        }
+        Err(e) => {
+            hub.log.warn(format!("Single sign-on failed: {e}"));
+            sso_answer(&cfg, conn, false, &e);
+        }
+    }
+}
+
+fn sso_answer(cfg: &crate::config::Config, conn: &mut Conn, ok: bool, text: &str) {
     let page = |conn: &mut Conn, ok: bool, text: &str| {
         let body = format!(
             "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><title>{name}</title><style>body{{font:15px system-ui,sans-serif;background:#f4f6fa;color:#1d2433;display:grid;place-items:center;height:100vh;margin:0}}main{{background:#fff;padding:28px 34px;border-radius:14px;box-shadow:0 8px 30px #0002;max-width:420px;text-align:center}}b{{font-size:18px;color:{color}}}</style></head><body><main data-sso=\"{state}\"><b>{title}</b><p>{text}</p></main><script>{close}</script></body></html>",
@@ -229,25 +272,7 @@ fn sso_page(hub: &Hub, conn: &mut Conn, req: &Request, secure: bool) {
         );
         respond(conn, if ok { "200 OK" } else { "400 Bad Request" }, "text/html; charset=utf-8", body.as_bytes(), "Cache-Control: no-store\r\n");
     };
-    if req.path == "/sso/start" {
-        let host = req.headers.get("host").cloned().unwrap_or_else(|| format!("localhost:{}", cfg.port));
-        let redirect = format!("{}://{host}/sso/callback", if secure { "https" } else { "http" });
-        match hub.sso.start(&cfg, &q("state"), &redirect) {
-            Ok(url) => respond(conn, "302 Found", "text/plain", b"", &format!("Location: {url}\r\nCache-Control: no-store\r\n")),
-            Err(e) => page(conn, false, &e),
-        }
-        return;
-    }
-    match hub.sso.callback(&cfg, &q("state"), &q("code"), &q("error")) {
-        Ok(who) => {
-            hub.log.info(format!("Single sign-on: {} ({})", who.name, who.email));
-            page(conn, true, &format!("{} — {}. Go back to the app · 앱으로 돌아가세요.", who.name, who.email));
-        }
-        Err(e) => {
-            hub.log.warn(format!("Single sign-on failed: {e}"));
-            page(conn, false, &e);
-        }
-    }
+    page(conn, ok, text);
 }
 
 /// A file built into the program (build.rs): the pages at /pages/, the admin console at /admin/.

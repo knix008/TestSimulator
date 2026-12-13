@@ -229,11 +229,15 @@ export async function playScreen(leaving, coming, { kind = 'flip', duration = 65
   layer.style.zIndex = front ? '20' : '40';
   // The live screen's own styles, saved once: a change started while another is still on screen
   // (a quick double switch) must not take the first change's temporary styles for the originals.
-  if (!running || saved?.el !== coming) saved = { el: coming, position: coming.style.position, zIndex: coming.style.zIndex, backface: coming.style.backfaceVisibility };
+  if (!running || saved?.el !== coming) saved = { el: coming, position: coming.style.position, zIndex: coming.style.zIndex, backface: coming.style.backfaceVisibility, pointer: coming.style.pointerEvents };
   if (getComputedStyle(coming).position === 'static') coming.style.position = 'relative';
   coming.style.zIndex = front ? '40' : '20';
   coming.style.backfaceVisibility = 'hidden';
   leaving.style.backfaceVisibility = 'hidden';
+  // A turning screen swings over the menu and the toolbar: while it moves, a press goes to what is
+  // really there (a toolbar button), not to the picture passing over it.
+  coming.style.pointerEvents = 'none';
+  leaving.style.pointerEvents = 'none';
   coming.dataset.screenChange = move;
   const options = { duration, easing: EASING[ease] ?? EASING.smooth, fill: 'both' };
   const animations = [leaving.animate(pair[0], options), coming.animate(pair[1], options)];
@@ -248,6 +252,7 @@ export async function playScreen(leaving, coming, { kind = 'flip', duration = 65
       coming.style.position = saved.position;
       coming.style.zIndex = saved.zIndex;
       coming.style.backfaceVisibility = saved.backface;
+      coming.style.pointerEvents = saved.pointer;
       delete coming.dataset.screenChange;
       saved = null;
     }

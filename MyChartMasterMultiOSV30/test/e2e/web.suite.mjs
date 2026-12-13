@@ -1057,7 +1057,7 @@ test('data.orientation', 'Data typed across (series in rows) and down (series in
   await closeAll();
   // A table typed across: the first column names the series, the months run along the header.
   const across = await run(`for (const d of [...A.state.docs]) await A.actions.closeDoc(d, { force: true });
-    A.api.importText('Region,Jan,Feb,Mar,Apr\\nNorth,10,12,15,14\\nSouth,8,9,11,13\\nEast,5,7,6,9\\n', 'across.csv'); await until(() => pop('import')?.querySelector('[data-action="import-ok"]'));
+    A.api.importText('Region,Jan,Feb,Mar,Apr\\nNorth,10,12,15,14\\nSouth,8,9,11,13\\nEast,5,7,6,9\\n', 'across.csv'); await until(() => pop('import')?.querySelector('[data-action="import-ok"]:not([disabled])'));
     pop('import').querySelector('[data-action="import-ok"]').click(); await until(() => svg()); await sleep(100);
     const down = { cats: qa('.ch-canvas .cat').map((c) => c.textContent), legend: qa('.ch-canvas .legend-item').length };
     await A.run('seriesInRows'); await sleep(150);
@@ -2261,6 +2261,138 @@ test('sheet.fileModel', 'A workbook with another program\'s data model: its rela
   const source = await readZip(new Uint8Array(fs.readFileSync(path.join(root, 'test', 'unit', 'fixtures', 'model-book-saved.xlsx'))));
   assert(Buffer.compare(Buffer.from(files.get('xl/model/item.data') ?? []), Buffer.from(source.get('xl/model/item.data'))) === 0, 'the model part is written back unchanged');
   assert(files.has('xl/tables/table1.xml') && files.has('xl/connections.xml'), 'with its tables and connections');
+});
+
+test('sheet.dragDrop', 'Drag and drop on the sheet: cells moved by the edge of the selection (formulas follow), copied with Ctrl, put in between with Shift, asked before writing over, Escape stops; sheet tabs moved and copied; pivot fields dragged onto Rows / Columns / Values; text and pictures dropped on the cells', async () => {
+  await closeAll();
+  await openSample('monthly-sales');
+  const r = await sheetRun(`A.run('sheetAdd'); await sleep(150); A.run('sheetPrev'); await sleep(150);
+    const W = await openSheet(); const X = W.__mychartmasterSheet; const D = W.document; const body = X.el().body;
+    await until(() => D.querySelectorAll('.sx-sheet-tabs .sheet-tab').length === 2);
+    const put = async (r, c, text) => { X.select(r, c); X.beginEdit('enter', ''); X.editText(text); X.commitEdit(); await sleep(60); };
+    const cell = (r, c) => X.S.cells[r]?.[c] ?? null;
+    const fx = (r, c) => X.S.sheet?.formulas?.[r + ',' + c] ?? null;
+    const pt = (box, fx2, fy2) => { const q = X.rectOf(box); const b = body.getBoundingClientRect(); return { x: b.left + q.x - body.scrollLeft + q.w * fx2, y: b.top + q.y - body.scrollTop + q.h * fy2 }; };
+    const one = (r, c) => ({ r0: r, r1: r, c0: c, c1: c });
+    const ev = (type, p, mods = {}) => new W.PointerEvent(type, { bubbles: true, cancelable: true, button: 0, buttons: type === 'pointerup' ? 0 : 1, clientX: p.x, clientY: p.y, pointerId: 1, ...mods });
+    // Drags the selection (box) by its left edge to the cell (r, c); mods: ctrlKey / shiftKey; esc: Escape midway.
+    const drag = async (box, r, c, mods = {}, esc = false) => {
+      X.selectBox(box); await sleep(40);
+      const a = pt(one(box.r0, box.c0), 0, 0.5); a.x += 1;
+      const edge = { over: (() => { body.dispatchEvent(ev('pointermove', a, { buttons: 0 })); return body.classList.contains('sx-on-edge'); })() };
+      body.dispatchEvent(ev('pointerdown', a, mods)); await sleep(30);
+      const z = pt(one(r, c), 0.5, 0.5);
+      W.dispatchEvent(ev('pointermove', { x: z.x - 3, y: z.y }, mods)); await sleep(30);
+      W.dispatchEvent(ev('pointermove', z, mods)); await sleep(90);
+      const shown = { target: !!D.querySelector('.sx-droptarget'), line: !!D.querySelector('.sx-dropline'), copy: !!D.querySelector('.sx-droptarget.copy') };
+      if (esc) { W.dispatchEvent(new W.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await sleep(30); }
+      W.dispatchEvent(ev('pointerup', z, mods)); await sleep(120);
+      return { ...edge, ...shown };
+    };
+    await put(1, 9, '7'); await put(2, 9, '8'); await put(1, 10, '=J2*2'); await put(3, 10, '=SUM(J2:J3)');
+    const mv = await drag({ r0: 1, r1: 2, c0: 9, c1: 9 }, 4, 11);
+    const moved = { L5: cell(4, 11), L6: cell(5, 11), J2: cell(1, 9), K2: fx(1, 10), K2v: cell(1, 10), K4: fx(3, 10), sel: X.sel(), ...mv };
+    const cp = await drag({ r0: 4, r1: 5, c0: 11, c1: 11 }, 4, 13, { ctrlKey: true });
+    const copied = { N5: cell(4, 13), N6: cell(5, 13), L5: cell(4, 11), ...cp };
+    await put(4, 13, '70');
+    await drag(one(4, 13), 4, 11);
+    const asked = !!D.querySelector('[data-dialog-kind="dragReplace"]');
+    const keptWhileAsked = cell(4, 11) === 7;
+    D.querySelector('.sx-modal:not([hidden]) [data-dialog="ok"]')?.click(); await sleep(120);
+    const replaced = { L5: cell(4, 11), N5: cell(4, 13) };
+    await put(1, 15, '1'); await put(2, 15, '2'); await put(3, 15, '3');
+    const ins = await drag(one(1, 15), 3, 15, { shiftKey: true });
+    const inserted = { col: [cell(1, 15), cell(2, 15), cell(3, 15), cell(4, 15)], line: ins.line };
+    const before = JSON.stringify([cell(1, 15), cell(2, 15), cell(3, 15)]);
+    await drag(one(1, 15), 6, 17, {}, true);
+    const escaped = JSON.stringify([cell(1, 15), cell(2, 15), cell(3, 15)]) === before && cell(6, 17) == null;
+    // A press on the edge without a drag selects the cell there.
+    X.selectBox({ r0: 1, r1: 3, c0: 15, c1: 15 }); await sleep(30);
+    const a = pt(one(2, 15), 0, 0.5); a.x += 1;
+    body.dispatchEvent(ev('pointerdown', a)); W.dispatchEvent(ev('pointerup', a)); await sleep(80);
+    const clicked = X.sel();
+    // Sheet tabs: dragged after the last tab, then copied with Ctrl.
+    const tabs = () => [...D.querySelectorAll('.sx-sheet-tabs .sheet-tab')];
+    const names0 = doc().sheetNames().join('|');
+    const tabDrag = async (i, past, mods = {}) => {
+      const t0 = tabs()[i].getBoundingClientRect(); const last = tabs().at(-1).getBoundingClientRect();
+      const a2 = { x: t0.left + 8, y: t0.top + t0.height / 2 }; const z2 = past ? { x: last.right - 2, y: a2.y } : { x: tabs()[0].getBoundingClientRect().left + 2, y: a2.y };
+      tabs()[i].dispatchEvent(ev('pointerdown', a2, mods)); W.dispatchEvent(ev('pointermove', { x: a2.x + 20, y: a2.y }, mods)); W.dispatchEvent(ev('pointermove', z2, mods)); await sleep(30);
+      const line = !!D.querySelector('.sheet-tab-drop');
+      W.dispatchEvent(ev('pointerup', z2, mods)); await until(() => doc().sheetNames().join('|') !== names0 || true); await sleep(250);
+      return line;
+    };
+    const tabLine = await tabDrag(0, true);
+    const afterMove = doc().sheetNames();
+    await tabDrag(1, false, { ctrlKey: true });
+    await until(() => doc().sheetNames().length === 3, 3000).catch(() => null);
+    const afterCopy = doc().sheetNames();
+    await until(() => tabs().length === 3, 3000).catch(() => null);
+    // Pivot: a field chip dragged onto Columns.
+    tabs()[afterCopy.indexOf(afterMove[1])]?.click(); await until(() => X.S.cells[0]?.length > 1 && X.S.cells[1]?.[0] != null, 3000).catch(() => null);
+    X.select(1, 0); X.run('pivotTable'); await until(() => D.querySelector('[data-pv-chip]'));
+    const chip = D.querySelector('[data-pv-chip="0"]'); const zone = D.querySelector('[data-pv-zone="cols"]');
+    const cb = chip.getBoundingClientRect(); const zb = zone.getBoundingClientRect();
+    chip.dispatchEvent(ev('pointerdown', { x: cb.left + 5, y: cb.top + 5 })); W.dispatchEvent(ev('pointermove', { x: cb.left + 30, y: cb.top + 20 }));
+    W.dispatchEvent(ev('pointermove', { x: zb.left + 20, y: zb.top + zb.height / 2 })); const marked = zone.classList.contains('sx-drop-over'); const ghost = !!D.querySelector('.sx-chip-ghost');
+    W.dispatchEvent(ev('pointerup', { x: zb.left + 20, y: zb.top + zb.height / 2 })); await sleep(40);
+    const pivot = { marked, ghost, cols: D.querySelector('[data-pv="cols"]').value, gone: !D.querySelector('.sx-chip-ghost') };
+    D.querySelector('.sx-modal:not([hidden]) [data-dialog="cancel"]')?.click(); await sleep(60);
+    // Text (a table) and a picture dropped on the cells from outside.
+    const dropOn = async (r, c, dt) => { X.select(r, c); X.select(0, 0); await sleep(60); const z = pt(one(r, c), 0.5, 0.5); const o = { bubbles: true, cancelable: true, clientX: z.x, clientY: z.y, dataTransfer: dt }; body.dispatchEvent(new W.DragEvent('dragover', o)); await sleep(30); const mark = !!D.querySelector('.sx-droptarget'); body.dispatchEvent(new W.DragEvent('drop', o)); await sleep(250); return mark; };
+    const dt = new W.DataTransfer(); dt.setData('text/plain', 'p\\tq\\n5\\t6');
+    const textMark = await dropOn(16, 6, dt);
+    const text = [cell(16, 6), cell(16, 7), cell(17, 6), cell(17, 7)];
+    const objects = (X.S.sheet?.objects ?? []).length;
+    const pic = new W.DataTransfer(); pic.items.add(new W.File(['<svg xmlns="http://www.w3.org/2000/svg" width="20" height="10"><rect width="20" height="10" fill="red"/></svg>'], 'red.svg', { type: 'image/svg+xml' }));
+    await dropOn(19, 6, pic);
+    await until(() => (X.S.sheet?.objects ?? []).length === objects + 1, 3000).catch(() => null);
+    const picture = (X.S.sheet?.objects ?? []).at(-1);
+    await closeSheet(); await sleep(200);
+    // The sheets in the left panel of the main window's sheet: the last dragged above the first.
+    const layout0 = A.state.settings.workbook; A.actions.updateSettings({ workbook: true, sheetLeftPanel: true }); await sleep(400);
+    await until(() => document.querySelector('.ch-sheet-frame')?.contentWindow?.document.querySelectorAll('[data-psheet]').length === 3, 5000).catch(() => null);
+    const E = document.querySelector('.ch-sheet-frame')?.contentWindow; const ED = E?.document;
+    await until(() => ED?.querySelectorAll('[data-psheet]').length === 3, 4000).catch(() => null);
+    const items = () => [...(ED?.querySelectorAll('[data-psheet]') ?? [])];
+    const order0 = doc().sheetNames();
+    let panelLine = false;
+    if (items().length === 3) {
+      const ib = items()[2].getBoundingClientRect(); const fb0 = items()[0].getBoundingClientRect();
+      const ep = (type, p) => new E.PointerEvent(type, { bubbles: true, cancelable: true, button: 0, buttons: type === 'pointerup' ? 0 : 1, clientX: p.x, clientY: p.y, pointerId: 1 });
+      items()[2].dispatchEvent(ep('pointerdown', { x: ib.left + 10, y: ib.top + 5 })); E.dispatchEvent(ep('pointermove', { x: ib.left + 10, y: ib.top - 10 })); E.dispatchEvent(ep('pointermove', { x: ib.left + 10, y: fb0.top + 2 }));
+      panelLine = !!ED.querySelector('.sx-plist-drop');
+      E.dispatchEvent(ep('pointerup', { x: ib.left + 10, y: fb0.top + 2 }));
+      await until(() => doc().sheetNames()[0] === order0[2], 3000).catch(() => null);
+    }
+    const afterPanel = doc().sheetNames(); const panelItems = items().length;
+    A.actions.updateSettings({ workbook: layout0 }); await sleep(300);
+    // The main window's sheet tabs: the last one dragged before the first.
+    const mainTabs = () => qa('.ch-sheet-tabs .sheet-tab');
+    const beforeMain = doc().sheetNames().join('|');
+    const lastTab = mainTabs().at(-1); const lb = lastTab.getBoundingClientRect(); const fb = mainTabs()[0].getBoundingClientRect();
+    const pe = (type, x, y) => new PointerEvent(type, { bubbles: true, cancelable: true, button: 0, buttons: type === 'pointerup' ? 0 : 1, clientX: x, clientY: y, pointerId: 1 });
+    lastTab.dispatchEvent(pe('pointerdown', lb.left + 8, lb.top + 5)); window.dispatchEvent(pe('pointermove', lb.left - 20, lb.top + 5)); window.dispatchEvent(pe('pointermove', fb.left + 2, fb.top + 5)); window.dispatchEvent(pe('pointerup', fb.left + 2, fb.top + 5));
+    await until(() => doc().sheetNames().join('|') !== beforeMain, 3000).catch(() => null);
+    const mainMoved = { before: beforeMain.split('|'), after: doc().sheetNames() };
+    return { moved, copied, asked, keptWhileAsked, replaced, inserted, escaped, clicked, tabLine, names0, afterMove, afterCopy, panelLine, panelItems, order0, afterPanel, mainMoved, pivot, textMark, text, picture: picture && { kind: picture.kind, r: picture.r, c: picture.c, alt: picture.alt } };`);
+  const m = r.moved;
+  assert(m.over && m.target && m.L5 === 7 && m.L6 === 8 && m.J2 == null, `moved by the edge ${JSON.stringify(m)}`);
+  assert(m.K2 === '=L5*2' && m.K2v === 14 && m.K4 === '=SUM(L5:L6)', `formulas follow the moved cells ${JSON.stringify(m)}`);
+  assert(m.sel.r0 === 4 && m.sel.r1 === 5 && m.sel.c0 === 11, `the moved cells selected ${JSON.stringify(m.sel)}`);
+  assert(r.copied.copy && r.copied.N5 === 7 && r.copied.N6 === 8 && r.copied.L5 === 7, `copied with Ctrl ${JSON.stringify(r.copied)}`);
+  assert(r.asked && r.keptWhileAsked && r.replaced.L5 === 70 && r.replaced.N5 == null, `asked before writing over ${JSON.stringify({ asked: r.asked, kept: r.keptWhileAsked, ...r.replaced })}`);
+  assert(r.inserted.line && JSON.stringify(r.inserted.col) === '[2,3,1,null]', `put in between with Shift ${JSON.stringify(r.inserted)}`);
+  assert(r.escaped, 'Escape stops the drag');
+  assert(r.clicked.r0 === 2 && r.clicked.r1 === 2 && r.clicked.c0 === 15, `a press without a drag selects ${JSON.stringify(r.clicked)}`);
+  const [s1, s2] = r.names0.split('|');
+  assert(r.tabLine && r.afterMove.join('|') === `${s2}|${s1}`, `sheet tab moved ${r.afterMove}`);
+  assert(r.afterCopy.length === 3 && r.afterCopy[0].startsWith(s1) && r.afterCopy[0] !== s1 && r.afterCopy[1] === s2 && r.afterCopy[2] === s1, `sheet tab copied with Ctrl ${r.afterCopy}`);
+  assert(r.panelLine && JSON.stringify(r.afterPanel) === JSON.stringify([r.order0[2], r.order0[0], r.order0[1]]), `sheet dragged in the panel ${JSON.stringify({ after: r.afterPanel, line: r.panelLine, n: r.panelItems })}`);
+  assert(r.mainMoved.after[0] === r.mainMoved.before.at(-1) && r.mainMoved.after.length === 3, `main window tab dragged ${JSON.stringify(r.mainMoved)}`);
+  assert(r.pivot.marked && r.pivot.ghost && r.pivot.cols === '0' && r.pivot.gone, `pivot field dragged ${JSON.stringify(r.pivot)}`);
+  assert(r.textMark && JSON.stringify(r.text) === '["p","q",5,6]', `text dropped ${JSON.stringify({ mark: r.textMark, text: r.text })}`);
+  assert(r.picture?.kind === 'image' && r.picture.alt === 'red.svg', `picture dropped ${JSON.stringify(r.picture)}`);
 });
 
 test('sheet.offlineAnswers', 'Without a connection the internet tools use the answer kept from the last time (formulas and web queries) and say so', async () => {

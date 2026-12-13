@@ -13,7 +13,7 @@ const h = escapeHtml;
 const time = (ms) => new Date(ms).toLocaleTimeString(getLanguage(), { hour: '2-digit', minute: '2-digit' });
 const btn = (act, glyph, label, { value = '', cls = '', text = false, disabled = false } = {}) => `<button class="${text ? 'button small' : 'icon-button'} ${cls}" data-act="${act}" ${value !== '' ? `data-value="${h(value)}"` : ''} title="${h(label)}" aria-label="${h(label)}" ${disabled ? 'disabled' : ''}>${icon(glyph)}${text ? `<span>${h(label)}</span>` : ''}</button>`;
 export const avatar = (p, size = '') => `<span class="avatar ${size}" style="background:${colorOf(p.id)}">${h(initialsOf(p.name))}</span>`;
-export const PAGE_ICONS = { home: 'home', meeting: 'meetingInfo', schedule: 'schedule', recordings: 'recordings', servers: 'serverList' };
+export const PAGE_ICONS = { home: 'home', team: 'teamChat', meeting: 'meetingInfo', schedule: 'schedule', recordings: 'recordings', servers: 'serverList' };
 const RIGHT_ICONS = { chat: 'chat', polls: 'poll', qa: 'qa', rooms: 'breakout', notes: 'notes', info: 'info' };
 export const RIGHT_TAB_ICONS = RIGHT_ICONS;
 const STATUS = [['yes', '✅'], ['no', '❌'], ['slower', '🐢'], ['faster', '🐇'], ['away', '🌙'], ['coffee', '☕']];
@@ -59,7 +59,9 @@ export function leftHtml(app) {
   } else {
     presentPart = section(app, 'present', 'users', t('people.inMeeting'), `<div class="people-list">${present.filter(match).sort(order).map((p) => personRow(app, p)).join('')}</div>`, { count: present.length, tools });
   }
-  return `${nav}<div class="panel-section people-tools">${search}</div>${waitingPart}${presentPart}`;
+  // A webinar: how many attendees watch (the attendees do not see one another).
+  const attend = s.m?.settings?.webinar ? `<div class="panel-section webinar-count" data-attendees>${icon('webinar')}<span>${h(t('webinar.attendees', { n: s.m.attendees ?? 0 }))}</span></div>` : '';
+  return `${nav}<div class="panel-section people-tools">${search}</div>${attend}${waitingPart}${presentPart}`;
 }
 
 function roleRank(p, me) {
@@ -264,8 +266,8 @@ function infoHtml(app) {
     <div class="panel-section"><h3>${icon('captions')}<span>${h(t('captions.title'))}</span></h3>
       <div class="details-actions">
         ${btn('captions-show', 'captions', t(app.state.settings.showCaptions ? 'captions.hide' : 'captions.show'), { text: true })}
-        ${btn('captions-mine', 'mic', t(s.captionsOn ? 'captions.stopMine' : 'captions.startMine'), { text: true, disabled: !speechSupported() })}
-        ${!speechSupported() ? `<small class="muted">${h(t('captions.unsupported'))}</small>` : ''}
+        ${btn('captions-mine', 'mic', t(s.captionsOn ? 'captions.stopMine' : 'captions.startMine'), { text: true, disabled: !speechSupported() && !s.welcome?.ai })}
+        ${!speechSupported() && !s.welcome?.ai ? `<small class="muted">${h(t('captions.unsupported'))}</small>` : ''}
         ${s.isMod ? btn('captioner', 'edit', t('captions.assign'), { text: true }) : ''}
       </div></div></div>`;
 }

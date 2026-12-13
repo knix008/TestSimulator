@@ -179,7 +179,10 @@ await test('pages: the dashboard shows the meetings, the numbers and what to che
 await test('pages: every settings field is drawn with the value of the draft', () => {
   const app = fakeApp();
   Object.assign(app.state.draft, { maxParticipants: 77, sipNumber: '+1 555 0100', aiModel: 'm-1', rtpPortMin: 40000, rtpPortMax: 40100 });
-  const all = Object.keys(pages.PAGE_KEYS).map((id) => pages.pageHtml(app, id)).join('');
+  let all = Object.keys(pages.PAGE_KEYS).map((id) => pages.pageHtml(app, id)).join('');
+  // Sign-in shows the fields of the protocol chosen: SAML's too.
+  app.state.draft.ssoProtocol = 'saml';
+  all += pages.pageHtml(app, 'security');
   for (const keys of Object.values(pages.PAGE_KEYS)) for (const k of keys) if (k !== 'iceServers') assert.ok(all.includes(`data-field="${k}"`) || all.includes(`data-stepper="${k}"`), k);
   assert.ok(all.includes('data-field="iceServers.0.urls"'));
   for (const v of ['77', '+1 555 0100', 'm-1', '40000', '40100']) assert.ok(all.includes(`value="${v}"`), v);

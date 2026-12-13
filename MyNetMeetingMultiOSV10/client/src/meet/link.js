@@ -151,8 +151,9 @@ export function parseLink(text) {
   const url = findUrl(raw);
   const register = /#register\//i.test(url || raw);
   const token = /[?&]tk=([^&\s#]+)/.exec(url || raw)?.[1] ?? '';
+  const panelist = /[?&]pk=([0-9a-f]{24})\b/i.exec(url || raw)?.[1] ?? '';
   const m = /^(?:(mynetmeeting|mymeet|https?|wss?):\/\/)?([^/#?\s]+)[^#]*#?(.*)$/i.exec(value);
-  const extra = { ...(register ? { register: true } : {}), ...(token ? { token } : {}) };
+  const extra = { ...(register ? { register: true } : {}), ...(token ? { token } : {}), ...(panelist ? { panelist } : {}) };
   if (!m || !/[.:a-z]/i.test(m[2]) || /^\d[\d-]*$/.test(m[2])) return { address: '', code, passcode, ...extra };
   const scheme = (m[1] ?? '').toLowerCase();
   // mynetmeeting://join?… has no server in it; mynetmeeting://host:port/#code has.

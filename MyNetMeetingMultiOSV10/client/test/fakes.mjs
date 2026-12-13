@@ -4,7 +4,8 @@
 import { createServer } from 'node:http';
 import { createServer as createTcpServer } from 'node:net';
 import { createSocket } from 'node:dgram';
-import { createHash, randomBytes } from 'node:crypto';
+import { inflateRawSync } from 'node:zlib';
+import { createHash, createSign, generateKeyPairSync, randomBytes } from 'node:crypto';
 
 // ───────────────────────── AI service
 
@@ -14,8 +15,21 @@ export function fakeAi(port) {
   const seen = [];
   const server = createServer((req, res) => {
     let body = '';
-    req.on('data', (d) => { body += d; });
+    const raw = [];
+    req.on('data', (d) => { body += d; raw.push(d); });
     req.on('end', () => {
+      // Speech to text: a multipart form with the sound file; the answer says what came.
+      if (req.method === 'POST' && req.url.endsWith('/audio/transcriptions')) {
+        const all = Buffer.concat(raw);
+        const text = all.toString('latin1');
+        const field = (n) => new RegExp(`name="${n}"\\r\\n\\r\\n([^\\r]*)`).exec(text)?.[1] ?? '';
+        const file = /name="file"; filename="([^"]+)"\r\nContent-Type: ([^\r]+)\r\n\r\n/.exec(text);
+        const size = file ? all.length - (file.index + file[0].length) : 0;
+        seen.push({ path: req.url, model: field('model'), language: field('language'), file: file?.[1], mime: file?.[2], size });
+        const reply = JSON.stringify({ text: file && size > 1000 ? `heard ${file[2]} speech (${field('language')})` : '' });
+        res.writeHead(200, { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(reply) }).end(reply);
+        return;
+      }
       let v = {};
       try { v = JSON.parse(body); } catch { /* answered below */ }
       const system = v.messages?.find((m) => m.role === 'system')?.content ?? '';
@@ -170,17 +184,20 @@ const ulaw = (sample) => {
 };
 
 /** A phone on UDP that calls `sip:<user>@127.0.0.1:<port>`: INVITE with PCMU and keypad events,
- *  ACK, RTP both ways (a 440 Hz tone while `talking`), RFC 4733 keys, BYE. */
-export async function sipPhone(serverPort, user, { name = 'Desk phone' } = {}) {
+ *  ACK, RTP both ways (a 440 Hz tone while `talking`), RFC 4733 keys, BYE. With `video`, a room
+ *  system: H.264 offered too; `sendFrame(annexB)` sends a frame, `videoIn` counts what comes. */
+export async function sipPhone(serverPort, user, { name = 'Desk phone', video = false } = {}) {
   const sip = createSocket('udp4');
   const rtp = createSocket('udp4');
+  const vrtp = createSocket('udp4');
   await new Promise((r) => sip.bind(0, '127.0.0.1', r));
   await new Promise((r) => rtp.bind(0, '127.0.0.1', r));
+  await new Promise((r) => vrtp.bind(0, '127.0.0.1', r));
   const sipPort = sip.address().port;
   const rtpPort = rtp.address().port;
   const callId = `${randomBytes(8).toString('hex')}@127.0.0.1`;
   const fromTag = randomBytes(4).toString('hex');
-  const phone = { responses: [], requests: [], rtpIn: 0, loudIn: 0, remote: null, toHeader: '', talking: false, byeFromServer: false };
+  const phone = { responses: [], requests: [], rtpIn: 0, loudIn: 0, remote: null, toHeader: '', talking: false, byeFromServer: false, videoRemote: null, videoIn: { packets: 0, frames: 0, types: new Set() }, pliIn: 0 };
   const target = `sip:${user}@127.0.0.1:${serverPort}`;
   const via = () => `SIP/2.0/UDP 127.0.0.1:${sipPort};branch=z9hG4bK${randomBytes(4).toString('hex')}`;
   const sendSip = (text) => sip.send(Buffer.from(text), serverPort, '127.0.0.1');
@@ -197,6 +214,8 @@ export async function sipPhone(serverPort, user, { name = 'Desk phone' } = {}) {
         const port = Number(/m=audio (\d+)/.exec(body)?.[1] ?? 0);
         const ip = /c=IN IP4 (\S+)/.exec(body)?.[1] ?? '127.0.0.1';
         phone.remote = { port, ip };
+        const vport = Number(/m=video (\d+)/.exec(body)?.[1] ?? 0);
+        if (video && vport) phone.videoRemote = { port: vport, ip };
         sendSip(`ACK ${target} SIP/2.0\r\nVia: ${via()}\r\nMax-Forwards: 70\r\nFrom: "${name}" <sip:0101234567@127.0.0.1>;tag=${fromTag}\r\nTo: ${phone.toHeader}\r\nCall-ID: ${callId}\r\nCSeq: 1 ACK\r\nContent-Length: 0\r\n\r\n`);
       }
       return;
@@ -215,8 +234,23 @@ export async function sipPhone(serverPort, user, { name = 'Desk phone' } = {}) {
     for (let i = 12; i < m.length; i += 1) { const u = ~m[i] & 0xff; const mag = (((u & 0x0f) << 3) + 0x84) << ((u & 0x70) >> 4); peak = Math.max(peak, mag - 0x84); }
     if (peak > 500) phone.loudIn += 1;
   });
-  const sdp = `v=0\r\no=phone 1 1 IN IP4 127.0.0.1\r\ns=call\r\nc=IN IP4 127.0.0.1\r\nt=0 0\r\nm=audio ${rtpPort} RTP/AVP 0 101\r\na=rtpmap:0 PCMU/8000\r\na=rtpmap:101 telephone-event/8000\r\na=fmtp:101 0-15\r\na=ptime:20\r\na=sendrecv\r\n`;
-  sendSip(`INVITE ${target} SIP/2.0\r\nVia: ${via()}\r\nMax-Forwards: 70\r\nFrom: "${name}" <sip:0101234567@127.0.0.1>;tag=${fromTag}\r\nTo: <${target}>\r\nCall-ID: ${callId}\r\nCSeq: 1 INVITE\r\nContact: <sip:phone@127.0.0.1:${sipPort}>\r\nContent-Type: application/sdp\r\nContent-Length: ${Buffer.byteLength(sdp)}\r\n\r\n${sdp}`);
+  vrtp.on('message', (m) => {
+    if (m.length >= 8 && m[1] === 206) { phone.pliIn += 1; return; }
+    if (m.length < 13 || (m[1] & 0x7f) !== 98) return;
+    phone.videoIn.packets += 1;
+    const nal = m[12];
+    phone.videoIn.types.add((nal & 0x1f) === 28 ? m[13] & 0x1f : nal & 0x1f);
+    if (m[1] & 0x80) phone.videoIn.frames += 1;
+  });
+  const videoSdp = video ? `m=video ${vrtp.address().port} RTP/AVP 98\r\na=rtpmap:98 H264/90000\r\na=fmtp:98 profile-level-id=42e01f;packetization-mode=1\r\na=rtcp-mux\r\na=sendrecv\r\n` : '';
+  const sdp = `v=0\r\no=phone 1 1 IN IP4 127.0.0.1\r\ns=call\r\nc=IN IP4 127.0.0.1\r\nt=0 0\r\nm=audio ${rtpPort} RTP/AVP 0 101\r\na=rtpmap:0 PCMU/8000\r\na=rtpmap:101 telephone-event/8000\r\na=fmtp:101 0-15\r\na=ptime:20\r\na=sendrecv\r\n${videoSdp}`;
+  // Sent again (as a phone does, RFC 3261 timer A: 0.5 s, doubling) until the server answers at all.
+  const inviteVia = via();
+  const invite = `INVITE ${target} SIP/2.0\r\nVia: ${inviteVia}\r\nMax-Forwards: 70\r\nFrom: "${name}" <sip:0101234567@127.0.0.1>;tag=${fromTag}\r\nTo: <${target}>\r\nCall-ID: ${callId}\r\nCSeq: 1 INVITE\r\nContact: <sip:phone@127.0.0.1:${sipPort}>\r\nContent-Type: application/sdp\r\nContent-Length: ${Buffer.byteLength(sdp)}\r\n\r\n${sdp}`;
+  sendSip(invite);
+  let resend = 0;
+  const again = () => { if (phone.responses.length || resend >= 6) return; resend += 1; sendSip(invite); inviteTimer = setTimeout(again, 500 * 2 ** Math.min(resend, 3)); };
+  let inviteTimer = setTimeout(again, 500);
   // RTP every 20 ms: a tone while talking, quiet otherwise.
   let seq = 1;
   let ts = 1000;
@@ -237,6 +271,39 @@ export async function sipPhone(serverPort, user, { name = 'Desk phone' } = {}) {
     ts += 160;
   }, 20);
   phone.answered = () => phone.remote !== null;
+  /** One H.264 frame (Annex B) as RTP: small units whole, large ones as FU-A. */
+  let vseq = 1;
+  let vts = 0;
+  const vssrc = randomBytes(4).readUInt32BE(0);
+  phone.sendFrame = (annexb) => {
+    if (!phone.videoRemote) return;
+    const units = [];
+    let start = -1;
+    for (let i = 0; i + 2 < annexb.length; i += 1) {
+      if (annexb[i] === 0 && annexb[i + 1] === 0 && annexb[i + 2] === 1) {
+        if (start >= 0) units.push(annexb.subarray(start, annexb[i - 1] === 0 ? i - 1 : i));
+        start = i + 3;
+        i += 2;
+      }
+    }
+    if (start >= 0) units.push(annexb.subarray(start));
+    const payloads = [];
+    for (const u of units) {
+      if (u.length <= 1200) { payloads.push(Buffer.from(u)); continue; }
+      for (let o = 1; o < u.length; o += 1198) {
+        const fu = (u[0] & 0x1f) | (o === 1 ? 0x80 : 0) | (o + 1198 >= u.length ? 0x40 : 0);
+        payloads.push(Buffer.concat([Buffer.from([(u[0] & 0xe0) | 28, fu]), Buffer.from(u.subarray(o, o + 1198))]));
+      }
+    }
+    payloads.forEach((p, i) => {
+      const h = Buffer.alloc(12);
+      h[0] = 0x80; h[1] = 98 | (i === payloads.length - 1 ? 0x80 : 0);
+      h.writeUInt16BE(vseq & 0xffff, 2); h.writeUInt32BE(vts >>> 0, 4); h.writeUInt32BE(vssrc, 8);
+      vseq += 1;
+      vrtp.send(Buffer.concat([h, p]), phone.videoRemote.port, phone.videoRemote.ip);
+    });
+    vts += 6000;
+  };
   /** Keys as RFC 4733 events: each one three packets, the last with the end bit. */
   phone.keys = async (keys) => {
     for (const k of keys) {
@@ -259,7 +326,7 @@ export async function sipPhone(serverPort, user, { name = 'Desk phone' } = {}) {
   phone.hangUp = () => {
     sendSip(`BYE ${target} SIP/2.0\r\nVia: ${via()}\r\nMax-Forwards: 70\r\nFrom: "${name}" <sip:0101234567@127.0.0.1>;tag=${fromTag}\r\nTo: ${phone.toHeader}\r\nCall-ID: ${callId}\r\nCSeq: 2 BYE\r\nContent-Length: 0\r\n\r\n`);
   };
-  phone.close = () => { clearInterval(timer); sip.close(); rtp.close(); };
+  phone.close = () => { clearInterval(timer); clearTimeout(inviteTimer); sip.close(); rtp.close(); vrtp.close(); };
   return phone;
 }
 
@@ -330,10 +397,14 @@ export async function sipCallee({ ringMs = 300, busy = false } = {}) {
 export async function fakeIdp({ clientId = 'meet', secret = 'idp-secret', user = { sub: 'u-7', name: 'Sun Park', email: 'sun@corp.example' } } = {}) {
   const codes = new Map();
   const idp = { issuer: '', authorizations: 0, tokens: 0, refused: 0 };
+  // The provider signs its ID tokens (RS256) with a key it publishes at jwks_uri.
+  const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const jwk = { ...publicKey.export({ format: 'jwk' }), kid: 'idp-1', use: 'sig', alg: 'RS256' };
   const server = createServer((req, res) => {
     const url = new URL(req.url, idp.issuer);
     const json = (status, value) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(value)); };
-    if (url.pathname === '/.well-known/openid-configuration') return json(200, { issuer: idp.issuer, authorization_endpoint: `${idp.issuer}/authorize`, token_endpoint: `${idp.issuer}/token` });
+    if (url.pathname === '/.well-known/openid-configuration') return json(200, { issuer: idp.issuer, authorization_endpoint: `${idp.issuer}/authorize`, token_endpoint: `${idp.issuer}/token`, jwks_uri: `${idp.issuer}/jwks` });
+    if (url.pathname === '/jwks') return json(200, { keys: [jwk] });
     if (url.pathname === '/authorize') {
       idp.authorizations += 1;
       const q = url.searchParams;
@@ -356,7 +427,9 @@ export async function fakeIdp({ clientId = 'meet', secret = 'idp-secret', user =
         idp.tokens += 1;
         const b64 = (v) => Buffer.from(JSON.stringify(v)).toString('base64url');
         const claims = { iss: idp.issuer, aud: clientId, exp: Math.floor(Date.now() / 1000) + 300, nonce: c.nonce, ...user };
-        json(200, { access_token: 'at', token_type: 'Bearer', id_token: `${b64({ alg: 'none' })}.${b64(claims)}.` });
+        const input = `${b64({ alg: 'RS256', typ: 'JWT', kid: 'idp-1' })}.${b64(claims)}`;
+        const sig = createSign('RSA-SHA256').update(input).sign(privateKey).toString('base64url');
+        json(200, { access_token: 'at', token_type: 'Bearer', id_token: `${input}.${sig}` });
       });
       return undefined;
     }
@@ -364,6 +437,117 @@ export async function fakeIdp({ clientId = 'meet', secret = 'idp-secret', user =
   });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   idp.issuer = `http://127.0.0.1:${server.address().port}`;
+  idp.close = () => server.close();
+  return idp;
+}
+
+/** A CalDAV calendar (one collection, signed in as `user`:`password`), kept in memory: what the
+ *  meeting server writes, and what a calendar program would change. */
+export async function fakeCalDav({ user = 'ann', password = 'pw' } = {}) {
+  const objects = new Map();
+  const cal = { url: '', objects, requests: [] };
+  const esc = (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const ok = `Basic ${Buffer.from(`${user}:${password}`).toString('base64')}`;
+  const server = createServer((req, res) => {
+    let body = '';
+    req.on('data', (c) => { body += c; });
+    req.on('end', () => {
+      cal.requests.push(req.method);
+      const send = (status, text = '') => { res.writeHead(status, { 'Content-Type': 'application/xml; charset=utf-8' }); res.end(text); };
+      if (req.headers.authorization !== ok) return send(401);
+      const path = new URL(req.url, 'http://x').pathname;
+      const ms = (inner) => `<?xml version="1.0"?><d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav">${inner}</d:multistatus>`;
+      switch (req.method) {
+        case 'PROPFIND': return send(207, ms(`<d:response><d:href>${path}</d:href><d:propstat><d:prop><d:resourcetype><d:collection/><c:calendar/></d:resourcetype></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>`));
+        case 'PUT': objects.set(path, body); return send(201);
+        case 'DELETE': return send(objects.delete(path) ? 204 : 404);
+        case 'REPORT': return send(207, ms([...objects].map(([href, data]) => `<d:response><d:href>${href}</d:href><d:propstat><d:prop><d:getetag>"1"</d:getetag><c:calendar-data>${esc(data)}</c:calendar-data></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>`).join('')));
+        default: return send(405);
+      }
+    });
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  cal.url = `http://127.0.0.1:${server.address().port}/cal/${user}/`;
+  cal.close = () => new Promise((r) => server.close(r));
+  return cal;
+}
+
+// ───────────────────────── SAML 2.0 identity provider
+
+/** DER: one element (tag, contents). */
+function der(tag, ...parts) {
+  const body = Buffer.concat(parts.map((p) => (Buffer.isBuffer(p) ? p : Buffer.from(p))));
+  const n = body.length;
+  const len = n < 0x80 ? Buffer.from([n]) : n < 0x100 ? Buffer.from([0x81, n]) : Buffer.from([0x82, n >> 8, n & 0xff]);
+  return Buffer.concat([Buffer.from([tag]), len, body]);
+}
+
+/** A self-signed X.509 certificate (PEM) for an EC P-256 key pair. */
+function selfSigned(privateKey, publicKey, cn) {
+  const oid = (hex) => der(0x06, Buffer.from(hex, 'hex'));
+  const ecdsaSha256 = der(0x30, oid('2a8648ce3d040302'));
+  const name = der(0x30, der(0x31, der(0x30, oid('550403'), der(0x0c, cn))));
+  const time = (d) => der(0x17, d.toISOString().replace(/[-:T]/g, '').slice(2, 14) + 'Z');
+  const now = Date.now();
+  const tbs = der(0x30,
+    der(0xa0, der(0x02, Buffer.from([2]))),
+    der(0x02, Buffer.from([0x01, ...randomBytes(8)])),
+    ecdsaSha256, name,
+    der(0x30, time(new Date(now - 86400000)), time(new Date(now + 86400000 * 30))),
+    name,
+    publicKey.export({ type: 'spki', format: 'der' }));
+  const sig = createSign('SHA256').update(tbs).sign(privateKey);
+  const cert = der(0x30, tbs, ecdsaSha256, der(0x03, Buffer.from([0]), sig));
+  return `-----BEGIN CERTIFICATE-----\n${cert.toString('base64').match(/.{1,64}/g).join('\n')}\n-----END CERTIFICATE-----\n`;
+}
+
+/**
+ * A SAML 2.0 identity provider for tests (HTTP-Redirect in, HTTP-POST out). Its sign-in page reads
+ * the AuthnRequest, signs `user` in at once and posts a response with a signed assertion back to the
+ * ACS by an auto-submitting form, the way a browser goes back. The XML is written in its canonical
+ * form (exclusive C14N) so the digest is that of the text sent. `idp.tamper = true` changes the
+ * name after signing; `idp.cert` is the certificate the meeting server checks with.
+ */
+export async function fakeSamlIdp({ user = { email: 'Lee@Corp.example', name: 'Lee Min' } } = {}) {
+  const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' });
+  const idp = { url: '', entity: '', cert: selfSigned(privateKey, publicKey, 'idp.test'), requests: 0, tamper: false, last: null };
+  const P = 'urn:oasis:names:tc:SAML:2.0:protocol';
+  const A = 'urn:oasis:names:tc:SAML:2.0:assertion';
+  const DS = 'http://www.w3.org/2000/09/xmldsig#';
+  const esc = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const iso = (ms) => new Date(ms).toISOString().replace(/\.\d+Z$/, 'Z');
+  const server = createServer((req, res) => {
+    const url = new URL(req.url, idp.url);
+    if (url.pathname !== '/sso') { res.writeHead(404); res.end(); return; }
+    idp.requests += 1;
+    const request = inflateRawSync(Buffer.from(url.searchParams.get('SAMLRequest') ?? '', 'base64')).toString('utf8');
+    const attr = (n) => request.match(new RegExp(`\\s${n}="([^"]*)"`))?.[1] ?? '';
+    const id = attr('ID');
+    const acs = attr('AssertionConsumerServiceURL').replace(/&amp;/g, '&');
+    const audience = request.match(/<saml:Issuer>([^<]*)<\/saml:Issuer>/)?.[1] ?? '';
+    idp.last = { id, acs, audience };
+    const now = Date.now();
+    const [before, after] = [iso(now - 60000), iso(now + 300000)];
+    const issuer = `<saml:Issuer>${esc(idp.entity)}</saml:Issuer>`;
+    const rest = `<saml:Subject><saml:NameID Format="urn:oasis:names:tc:SAML:1.1:nameid-format:emailAddress">${esc(user.email)}</saml:NameID><saml:SubjectConfirmation Method="urn:oasis:names:tc:SAML:2.0:cm:bearer"><saml:SubjectConfirmationData InResponseTo="${esc(id)}" NotOnOrAfter="${after}" Recipient="${esc(acs)}"></saml:SubjectConfirmationData></saml:SubjectConfirmation></saml:Subject>`
+      + `<saml:Conditions NotBefore="${before}" NotOnOrAfter="${after}"><saml:AudienceRestriction><saml:Audience>${esc(audience)}</saml:Audience></saml:AudienceRestriction></saml:Conditions>`
+      + `<saml:AttributeStatement><saml:Attribute Name="displayName"><saml:AttributeValue>${esc(user.name)}</saml:AttributeValue></saml:Attribute></saml:AttributeStatement></saml:Assertion>`;
+    const open = `<saml:Assertion xmlns:saml="${A}" ID="_a${randomBytes(8).toString('hex')}" IssueInstant="${before}" Version="2.0">`;
+    const aid = open.match(/ID="([^"]+)"/)[1];
+    const digest = createHash('sha256').update(open + issuer + rest).digest('base64');
+    const info = `<ds:SignedInfo xmlns:ds="${DS}"><ds:CanonicalizationMethod Algorithm="http://www.w3.org/2001/10/xml-exc-c14n#"></ds:CanonicalizationMethod><ds:SignatureMethod Algorithm="http://www.w3.org/2001/04/xmldsig-more#ecdsa-sha256"></ds:SignatureMethod><ds:Reference URI="#${aid}"><ds:Transforms><ds:Transform Algorithm="http://www.w3.org/2000/09/xmldsig#enveloped-signature"></ds:Transform><ds:Transform Algorithm="http://www.w3.org/2001/10/xml-exc-c14n#"></ds:Transform></ds:Transforms><ds:DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"></ds:DigestMethod><ds:DigestValue>${digest}</ds:DigestValue></ds:Reference></ds:SignedInfo>`;
+    const value = createSign('SHA256').update(info).sign({ key: privateKey, dsaEncoding: 'ieee-p1363' }).toString('base64');
+    const signature = `<ds:Signature xmlns:ds="${DS}">${info}<ds:SignatureValue>${value}</ds:SignatureValue></ds:Signature>`;
+    let assertion = open + issuer + signature + rest;
+    if (idp.tamper) assertion = assertion.replace(esc(user.name), 'Somebody Else');
+    const response = `<samlp:Response xmlns:samlp="${P}" xmlns:saml="${A}" Destination="${esc(acs)}" ID="_r${randomBytes(8).toString('hex')}" InResponseTo="${esc(id)}" IssueInstant="${before}" Version="2.0">${issuer}<samlp:Status><samlp:StatusCode Value="urn:oasis:names:tc:SAML:2.0:status:Success"></samlp:StatusCode></samlp:Status>${assertion}</samlp:Response>`;
+    const form = `<!DOCTYPE html><html><body><form method="post" action="${esc(acs)}"><input type="hidden" name="SAMLResponse" value="${Buffer.from(response).toString('base64')}"><input type="hidden" name="RelayState" value="${esc(url.searchParams.get('RelayState') ?? '')}"></form><script>document.forms[0].submit()</script></body></html>`;
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    res.end(form);
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  idp.url = `http://127.0.0.1:${server.address().port}/sso`;
+  idp.entity = `http://127.0.0.1:${server.address().port}/idp`;
   idp.close = () => server.close();
   return idp;
 }

@@ -238,7 +238,7 @@ export function createPanels(api) {
         return;
       }
       const sheet = target.closest('[data-psheet]');
-      if (sheet) { api.sheetAction('select', Number(sheet.dataset.psheet)); return; }
+      if (sheet) { if (sheetDragged) { sheetDragged = false; return; } api.sheetAction('select', Number(sheet.dataset.psheet)); return; }
       const name = target.closest('[data-pname]');
       if (name) { api.goToName(name.dataset.pname); api.focusGrid(); return; }
       const f = target.closest('[data-pfn]');
@@ -247,6 +247,42 @@ export function createPanels(api) {
       if (obj) { const b = objectBoxes[Number(obj.dataset.pobj)]; if (b) { api.selectBox(b); api.focusGrid(); } return; }
       const clear = target.closest('[data-pclear]');
       if (clear) { api.setFormat({ [clear.dataset.pclear]: null }); }
+    });
+    // Sheets in the list dragged up or down: the sheet moves there (with Ctrl, a copy of it goes there).
+    let sheetDragged = false;
+    main.addEventListener('pointerdown', (event) => {
+      const item = event.button === 0 && event.target.closest('[data-psheet]');
+      if (!item || !api.sheetMove) return;
+      const list = item.parentElement;
+      const i = Number(item.dataset.psheet);
+      const y0 = event.clientY;
+      let line = null;
+      let slot = i;
+      let copy = false;
+      const show = (e) => {
+        copy = e.ctrlKey || e.metaKey;
+        const items = [...list.querySelectorAll('[data-psheet]')];
+        const at = items.find((x) => { const b = x.getBoundingClientRect(); return e.clientY < b.top + b.height / 2; });
+        slot = at ? Number(at.dataset.psheet) : items.length;
+        const lb = list.getBoundingClientRect();
+        const b = (at ?? items[items.length - 1]).getBoundingClientRect();
+        if (!line) { line = document.createElement('div'); line.className = 'sx-plist-drop'; list.append(line); list.classList.add('sheet-dragging'); }
+        line.style.top = `${(at ? b.top : b.bottom) - lb.top + list.scrollTop - 1}px`;
+        list.classList.toggle('sheet-copying', copy);
+      };
+      const move = (e) => { if (line || Math.abs(e.clientY - y0) >= 6) show(e); };
+      const up = (e) => {
+        window.removeEventListener('pointermove', move);
+        window.removeEventListener('pointerup', up);
+        if (!line) return;
+        line.remove(); line = null;
+        list.classList.remove('sheet-dragging', 'sheet-copying');
+        sheetDragged = true;
+        setTimeout(() => { sheetDragged = false; }, 0);
+        if (e && (copy || (slot !== i && slot !== i + 1))) api.sheetMove(i, slot, copy);
+      };
+      window.addEventListener('pointermove', move);
+      window.addEventListener('pointerup', up);
     });
     // Sheets in the list: the menu acts on the one right-clicked.
     main.addEventListener('pointerdown', (event) => {

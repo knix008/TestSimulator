@@ -47,6 +47,7 @@ export const FEATURES = [
   { name: 'Macros over the whole workbook (sheets added, renamed, coloured; other sheets) and their events (open, change, before save)', cases: ['sheet.macroWorkbook'] },
   { name: 'Share Workbook on the web and the desktop: every sheet of the shared file merged, edits sent between windows', cases: ['sheet.shareWeb'] },
   { name: 'Internet tools without a connection: the answer kept from the last time, with a notice', cases: ['sheet.offlineAnswers'] },
+  { name: 'Drag and drop: cells moved, copied and put in between by the selection\'s edge; sheet tabs; pivot fields; text and pictures dropped on the cells', cases: ['sheet.dragDrop'] },
   { name: 'Another program\'s data model: relationships and tables read, CUBE cells with its saved values, the model kept when saving', cases: ['sheet.fileModel'] },
   { name: '3D Maps: flat map, stacked and clustered columns, heat map, time slider, scenes, tour and its video', cases: ['sheet.map3dTour'] },
   { name: 'Main window is the data editor (workbook layout): only the sheet, its workbook panel (sheets, names, function library, objects) and cell properties panel; the panel buttons act on them; F11 charts the selection in the chart window', cases: ['workbook.layout'] },

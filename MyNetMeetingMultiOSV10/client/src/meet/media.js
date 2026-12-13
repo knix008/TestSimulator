@@ -7,6 +7,7 @@
 // the track when one has to change).
 
 import { FaceFollower, drawAvatar } from './avatar.js';
+import { PersonSegmenter, headOf } from './segment.js';
 export const QUALITIES = { low: [640, 360, 15], normal: [1280, 720, 24], high: [1920, 1080, 30] };
 export const FILTERS = ['none', 'warm', 'cool', 'mono', 'sepia', 'bright', 'contrast', 'vivid'];
 export const BACKGROUNDS = ['none', 'focus', 'blur', 'dim', 'image'];
@@ -298,7 +299,12 @@ export class Camera {
       // The avatar instead of the picture: the camera only tells where the face is.
       const level = this.levelOf();
       this.mouth += ((level > 0.12 ? Math.min(1, (level - 0.12) * 2.2) : 0) - this.mouth) * 0.5;
-      drawAvatar(ctx, w, h, s.avatar, this.follower.update(v), this.mouth);
+      // Where the head is: the skin colour's middle, steadied by the top of the person's outline.
+      this.personMask(v);
+      const head = headOf(this.segmenter.mask, this.segmenter.W, this.segmenter.H);
+      const pose = this.follower;
+      if (head) { pose.x += (head.x - pose.x) * 0.5; pose.y += (head.y - pose.y) * 0.5; }
+      drawAvatar(ctx, w, h, s.avatar, pose, this.mouth);
       return;
     }
     const filter = FILTER_CSS[s.filter] ?? 'none';
@@ -313,7 +319,7 @@ export class Camera {
       this.touchUp(ctx, v, w, h, look, s.touchUp ?? 0);
       return;
     }
-    // Background effects: everything outside a soft oval around the person (the middle of the picture).
+    // Background effects: everything but the person (segment.js finds them pixel by pixel).
     const picture = bg === 'image' ? pictureOf(s.backgroundImage) : null;
     if (bg === 'image' && picture) {
       const scale = Math.max(w / picture.width, h / picture.height);
@@ -324,13 +330,8 @@ export class Camera {
     }
     ctx.restore();
     ctx.save();
-    const rx = w * 0.27;
-    const ry = h * 0.52;
-    const gradient = ctx.createRadialGradient(w / 2, h * 0.55, Math.min(rx, ry) * 0.7, w / 2, h * 0.55, Math.max(rx, ry) * 1.05);
-    gradient.addColorStop(0, 'rgba(0,0,0,1)');
-    gradient.addColorStop(0.75, 'rgba(0,0,0,1)');
-    gradient.addColorStop(1, 'rgba(0,0,0,0)');
-    // The person: drawn sharp through an oval mask on a second canvas.
+    // The person: drawn sharp through their mask (scaled up with soft edges) on a second canvas.
+    const person = this.personMask(v);
     const off = this.mask ?? (this.mask = document.createElement('canvas'));
     if (off.width !== w || off.height !== h) { off.width = w; off.height = h; }
     const o = off.getContext('2d');
@@ -338,18 +339,36 @@ export class Camera {
     o.clearRect(0, 0, w, h);
     o.filter = look;
     o.drawImage(v, 0, 0, w, h);
-    o.filter = 'none';
     o.globalCompositeOperation = 'destination-in';
-    o.save();
-    o.translate(w / 2, h * 0.55);
-    o.scale(rx / ry, 1);
-    o.translate(-w / 2, -h * 0.55);
-    o.fillStyle = gradient;
-    o.fillRect(0, 0, w, h);
-    o.restore();
+    o.filter = `blur(${Math.max(1, w / 420).toFixed(1)}px)`;
+    o.imageSmoothingEnabled = true;
+    o.imageSmoothingQuality = 'high';
+    o.drawImage(person, 0, 0, w, h);
+    o.filter = 'none';
     ctx.drawImage(off, 0, 0);
     ctx.restore();
     this.touchUp(ctx, v, w, h, look, s.touchUp ?? 0);
+  }
+
+  /** The person's mask for this frame, as a small canvas (alpha: the person). */
+  personMask(v) {
+    const W = 128;
+    const H = Math.max(36, Math.round(W * (v.videoHeight || 720) / (v.videoWidth || 1280)));
+    if (this.segmenter?.H !== H) {
+      this.segmenter = new PersonSegmenter(W, H);
+      this.small = Object.assign(document.createElement('canvas'), { width: W, height: H });
+      this.maskSmall = Object.assign(document.createElement('canvas'), { width: W, height: H });
+      this.maskData = null;
+    }
+    const g = this.small.getContext('2d', { willReadFrequently: true });
+    g.drawImage(v, 0, 0, W, H);
+    const m = this.segmenter.step(g.getImageData(0, 0, W, H).data, this.follower.update(v));
+    const mg = this.maskSmall.getContext('2d');
+    const md = this.maskData ?? (this.maskData = mg.createImageData(W, H));
+    for (let i = 0; i < m.length; i += 1) md.data[i * 4 + 3] = Math.round(m[i] * 255);
+    mg.putImageData(md, 0, 0);
+    this.personShare = m.reduce((s, x) => s + (x > 0.5 ? 1 : 0), 0) / m.length;
+    return this.maskSmall;
   }
 
   stopLoop() {

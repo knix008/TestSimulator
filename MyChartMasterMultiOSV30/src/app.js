@@ -28,6 +28,7 @@ import { applyFont, applyTheme, randomThemeId, resolveTheme, themeName } from '.
 import { escapeHtml, isMac, keyLabel } from './ui/dom.js';
 import { bindSteppers } from './stepper.js';
 import { AnimatedBackground } from './ui/background.js';
+import { dropPoint, imageType } from './ui/dropfiles.js';
 import { sampleIcon, startPageHtml } from './ui/startpage.js';
 import { startBoard } from './ui/startboard.js';
 import { editField, fieldItems, isTextField } from './ui/fieldmenu.js';
@@ -664,6 +665,25 @@ function moveSheet(direction, i = activeDoc()?.activePage) {
   const doc = activeDoc();
   if (structureLocked(doc)) return;
   if (!doc || i == null || !doc.movePage(i, direction)) return;
+  refreshView({});
+  syncSheet(true);
+}
+
+/**
+ * A sheet tab dragged between tabs: `slot` is the place among the tabs as they were (0 = before the first, n = after
+ * the last). With `copy` (Ctrl held) a copy of the sheet goes there and the sheet itself stays.
+ */
+function dragSheet(i, slot, copy = false) {
+  const doc = activeDoc();
+  if (!doc || structureLocked(doc) || !doc.pages[i] || !Number.isFinite(slot)) return;
+  const n = doc.pages.length;
+  const place = Math.max(0, Math.min(n, slot));
+  let from = i;
+  if (copy) { from = doc.duplicatePage(i); if (from < 0) return; }
+  const target = copy ? place : place > i ? place - 1 : place;
+  if (!copy && from === target) return;
+  while (from < target && doc.movePage(from, 1)) from += 1;
+  while (from > target && doc.movePage(from, -1)) from -= 1;
   refreshView({});
   syncSheet(true);
 }
@@ -2581,7 +2601,7 @@ function onSheetMessage(m, link = sheetLink) {
       if (!doc) return;
       if (doc.id !== state.active) activate(doc.id);
       const i = m.index ?? doc.activePage;
-      const act = { select: () => (doc.pages[i]?.hidden ? unhideSheet(i) : selectSheet(i)), add: () => addSheet(), rename: () => renameSheet(i), duplicate: () => duplicateSheet(i), delete: () => deleteSheet(i), left: () => moveSheet(-1, i), right: () => moveSheet(1, i), next: () => stepSheet(1), prev: () => stepSheet(-1),
+      const act = { select: () => (doc.pages[i]?.hidden ? unhideSheet(i) : selectSheet(i)), add: () => addSheet(), rename: () => renameSheet(i), duplicate: () => duplicateSheet(i), delete: () => deleteSheet(i), left: () => moveSheet(-1, i), right: () => moveSheet(1, i), moveTo: () => dragSheet(i, Number(m.to), Boolean(m.copy)), next: () => stepSheet(1), prev: () => stepSheet(-1),
         color: () => colorSheet(i, m.color ?? null), hide: () => hideSheet(i), unhide: () => unhideSheet(m.target ?? (doc.pages[i]?.hidden ? i : null)) }[m.action];
       act?.();
       return;
@@ -2913,6 +2933,7 @@ const viewApi = {
     renameSheet: (i) => renameSheet(i),
     sheetMenu: (event, i) => sheetMenu(event, i),
     addSheet: () => addSheet(),
+    dragSheet: (i, to, copy) => dragSheet(i, to, copy),
   },
   inspector: {
     t,
@@ -3224,7 +3245,15 @@ async function start() {
       const { type } = event.payload;
       if (type === 'enter' || type === 'over') setDropActive(true);
       else if (type === 'leave') setDropActive(false);
-      else if (type === 'drop') { setDropActive(false); handleDroppedPaths(event.payload.paths ?? []); }
+      else if (type === 'drop') {
+        setDropActive(false);
+        const paths = event.payload.paths ?? [];
+        // Pictures dropped on the data panel's cells go into the sheet there.
+        const point = dropPoint(event.payload.position);
+        const cells = point && paths.length && paths.every((p) => imageType(p)) ? document.elementFromPoint(point.x, point.y)?.closest('.sx-body') : null;
+        if (cells) cells.dispatchEvent(new CustomEvent('sheet-drop-paths', { detail: { paths, point } }));
+        else handleDroppedPaths(paths);
+      }
     });
     native.listen('fatal-error', (fatal) => {
       const error = new Error(fatal.message);

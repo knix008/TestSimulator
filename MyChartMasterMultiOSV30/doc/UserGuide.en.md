@@ -617,6 +617,32 @@ Developer**. In the main window's data editor layout the same menus are in the m
   colours by category; a **time** slider (one moment, or adding up earlier times); **Add scene** (view, layer, columns
   and moment kept in the workbook); **Play tour** (flies between scenes, playing time); **Save video** (the tour as a
   WebM video). Opened again, the map starts at the first scene.
+- **Another program's data model**: opening an xlsx another spreadsheet program made brings its model's
+  **relationships** and **table names** (which sheet each table is on) into this program's data model; its
+  **measures** show in CUBEVALUE by name with the values that program saved (their formulas only that program can work
+  out, so they are kept, not shown). Saved as xlsx again, the model goes back **byte for byte**, the table ranges it
+  reads written as the sheets are now — opened there, the model, measures and CUBE cells are all there; refresh it there
+  after changing the data. When a sheet or column name the model reads is gone, the model is left out rather than
+  writing a damaged file.
+- **CUBE cells of a model made here**: other programs cannot read this model, so the xlsx gets those cells as
+  **values** (numbers show there too) and keeps the formulas for this program, which turns them back into formulas when
+  it opens the file.
+
+#### Drag and drop (1.0.4)
+
+- **Moving cells**: over the **edge** of the selection the pointer turns into a move pointer; dragging shows where the
+  cells go as a dashed box (its address in the name box). Dropped, values, formulas, formats, notes and links move
+  together and other formulas that read them follow. When there is data at the place you are asked first; references
+  to cells written over become `#REF!`.
+- Hold **Ctrl** to **copy** (formulas move their relative references as in a paste); hold **Shift** to **insert** at the
+  thick line (the cells there move down or right, the place the cells left closes up). Whole rows or columns dragged
+  this way change their order. **Esc** while dragging cancels; pressing the edge without dragging selects that cell.
+- **Sheet tabs**: drag a tab to reorder (a line shows where it goes); with Ctrl held a copy of the sheet goes there.
+  The sheet list in the left workbook panel can be dragged up and down the same way.
+- **PivotTable**: drag the field chips at the top of the dialog onto **Rows, Columns or Values** (the lists still
+  choose too).
+- **From outside**: text or a table dropped on a cell is pasted from that cell; **picture files** (PNG, JPG, GIF, WebP,
+  SVG, BMP) dropped on a cell go in as a picture there. Data files still open as new charts.
 
 ### Picking an element of the chart to style it on its own
 

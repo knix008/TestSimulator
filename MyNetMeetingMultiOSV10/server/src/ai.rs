@@ -256,6 +256,39 @@ pub fn complete(cfg: &Config, system: &str, user: &str, timeout: Duration) -> Re
     Ok(text.to_string())
 }
 
+/// Speech to text by the AI service (its audio transcription endpoint, a multipart form):
+/// a few seconds of one person's microphone, in the language given (two letters; empty: any).
+pub fn transcribe(cfg: &Config, audio: &[u8], mime: &str, lang: &str, timeout: Duration) -> Result<String, String> {
+    if !configured(cfg) {
+        return Err("ai.off".into());
+    }
+    let base = cfg.ai_url.trim().trim_end_matches('/');
+    let base = base.strip_suffix("/chat/completions").unwrap_or(base);
+    let url = if base.ends_with("/audio/transcriptions") { base.to_string() } else { format!("{base}/audio/transcriptions") };
+    let boundary = format!("----mymeet{}", crate::config::new_salt());
+    let ext = if mime.contains("ogg") { "ogg" } else if mime.contains("wav") { "wav" } else if mime.contains("mp4") { "m4a" } else { "webm" };
+    let model = if cfg.ai_stt_model.trim().is_empty() { "default" } else { cfg.ai_stt_model.trim() };
+    let mut body = Vec::new();
+    let mut field = |name: &str, value: &str| {
+        body.extend_from_slice(format!("--{boundary}\r\nContent-Disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n").as_bytes());
+    };
+    field("model", model);
+    field("response_format", "json");
+    if !lang.is_empty() {
+        field("language", lang);
+    }
+    body.extend_from_slice(format!("--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"speech.{ext}\"\r\nContent-Type: {mime}\r\n\r\n").as_bytes());
+    body.extend_from_slice(audio);
+    body.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
+    let r = outnet::request("POST", &url, &format!("multipart/form-data; boundary={boundary}"), &body, &cfg.ai_key, timeout)?;
+    let v: Value = serde_json::from_slice(&r.body).map_err(|_| format!("ai.badAnswer: HTTP {}", r.status))?;
+    if r.status != 200 {
+        let why = v.pointer("/error/message").and_then(|x| x.as_str()).unwrap_or("");
+        return Err(format!("ai.http {}: {why}", r.status));
+    }
+    Ok(v.get("text").and_then(|x| x.as_str()).unwrap_or("").trim().to_string())
+}
+
 /// The summary by the AI service (Markdown).
 pub fn ai_summary(cfg: &Config, m: &Material) -> Result<String, String> {
     let lang = if m.lang == "ko" { "Korean" } else { "English" };

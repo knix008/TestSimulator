@@ -300,3 +300,4 @@ code.link.off { opacity: 0.5; text-decoration: line-through; }
 .pem-head .grow, .page-card h3 .grow { flex: 1; }
 .pem-field textarea { width: 100%; min-height: 120px; resize: vertical; box-sizing: border-box; font-family: Consolas, "Cascadia Mono", Menlo, monospace; font-size: 0.82em; }
 .text-view { margin: 0; padding: 12px 14px; min-height: 100%; box-sizing: border-box; background: var(--surface2); border-radius: 8px; white-space: pre-wrap; word-break: break-word; user-select: text; font-family: inherit; line-height: 1.55; }
+.page-card .row-control > textarea { font-family: ui-monospace, Consolas, monospace; font-size: 0.84em; resize: vertical; min-height: 64px; }
