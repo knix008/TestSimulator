@@ -384,8 +384,11 @@ export class Workspace {
     if (!pane || !strip) return;
     const k = [...strip.children].indexOf(pane);
     const n = strip.children.length;
-    const left = pane.offsetLeft - k * STACK_SPINE;
-    const right = pane.offsetLeft + pane.offsetWidth - strip.clientWidth + (n - 1 - k) * STACK_SPINE;
+    // Where the pane lies unstuck (a sticky pane's offsetLeft is where it is stuck): every pane is one width.
+    const width = pane.offsetWidth;
+    const at = k * width;
+    const left = at - k * STACK_SPINE;
+    const right = at + width - strip.clientWidth + (n - 1 - k) * STACK_SPINE;
     if (strip.scrollLeft > left) strip.scrollLeft = left;
     else if (strip.scrollLeft < right) strip.scrollLeft = right;
   }

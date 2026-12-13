@@ -86,6 +86,27 @@ export const STEPS = [
   { id: 'reading', chapter: 'write', target: '#view-host', dwell: 6000, async run(a) { await a.vault(); const v = await a.open(NOTE.math()); v?.setMode?.('reading'); } },
   { id: 'source', chapter: 'write', target: '#view-host', async run(a) { await a.vault(); const v = await a.open(NOTE.math()); v?.setMode?.('source'); await sleep(1500); v?.setMode?.('live'); } },
   { id: 'find', chapter: 'write', target: '#view-host', async run(a) { await a.vault(); await a.open(NOTE.format()); await a.app.run('replace'); } },
+  // Multiple cursors: every occurrence of a word of the list selected at once (as Ctrl+Shift+D does).
+  { id: 'multiCursor', chapter: 'write', target: '#view-host', dwell: 6000, async run(a) {
+    await a.vault(); const v = await a.open(NOTE.start()); v?.setMode?.('live'); await sleep(200);
+    const e = v?.editor; if (!e) return undefined;
+    const first = e.lines.findIndex((l) => /^\s*[-*] /.test(l));
+    if (first < 0) return undefined;
+    // The word of the list lines found most often near them (2 to 6 times), so the selections share the screen.
+    const near = e.lines.slice(first, first + 12).join('\n');
+    const count = (w) => near.split(w).length - 1;
+    let best = null;
+    for (let line = first; line < first + 12 && line < e.lines.length; line++) {
+      for (const m of e.lines[line].matchAll(/[\p{L}\p{N}]{2,}/gu)) {
+        const n = count(m[0]);
+        if (n >= 2 && n <= 6 && (!best || n > best.n)) best = { n, line, ch: m.index + 1 };
+      }
+    }
+    e.focus();
+    e.revealLine(Math.max(0, first - 4), 0, { select: false });
+    if (best) { e.setSelection({ line: best.line, ch: best.ch }, undefined, { scroll: false }); e.selectAllOccurrences(); }
+    return () => e.clearCursors?.();
+  } },
   // ── links
   { id: 'wikilinks', chapter: 'link', target: '#view-host', dwell: 7000, async run(a) { await a.vault(); const v = await a.open(NOTE.links()); v?.setMode?.('live'); } },
   { id: 'backlinks', chapter: 'link', target: '#right-panel', dwell: 6000, async run(a) { await a.vault(); await a.open(NOTE.start()); a.actions.showRight('backlinks'); } },
@@ -110,6 +131,14 @@ export const STEPS = [
   { id: 'canvas', chapter: 'views', target: '#view-host', dwell: 7000, async run(a) { await a.vault(); await a.open(NOTE.canvas()); } },
   { id: 'bases', chapter: 'views', target: '#view-host', dwell: 7000, async run(a) { await a.vault(); await a.open(ko() ? '노트 목록.base' : 'Note list.base'); } },
   { id: 'tabs', chapter: 'views', target: '#view-host', async run(a) { await a.vault(); await a.open(NOTE.start()); await a.open(NOTE.format(), { newLeaf: true }); await a.open(NOTE.math(), { newLeaf: true }); } },
+  // Stacked tabs: the same three tabs side by side, each covered one a strip with its title.
+  { id: 'stackedTabs', chapter: 'views', target: '#view-host', dwell: 6000, async run(a) {
+    await a.vault(); await a.open(NOTE.start()); await a.open(NOTE.format(), { newLeaf: true }); await a.open(NOTE.math(), { newLeaf: true });
+    const ws = a.app.workspace;
+    const leaf = ws.activeLeaf;
+    if (leaf && !leaf.stacked) ws.toggleStack(leaf.id);
+    return () => { if (leaf?.stacked) ws.toggleStack(leaf.id); };
+  } },
   // ── tools
   { id: 'daily', chapter: 'tools', target: '#view-host', async run(a) { await a.vault(); await a.app.run('dailyNote'); } },
   { id: 'templates', chapter: 'tools', target: '.web-popup-templates', async run(a) { await a.vault(); await a.open(NOTE.start()); a.popup(() => a.app.run('insertTemplate'), 'templates'); } },

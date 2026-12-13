@@ -78,6 +78,10 @@ export const TRY = {
     ko: '`Ctrl+F`로 노트 안에서 낱말을 찾고, `Ctrl+H`로 다른 낱말로 바꿔 봅니다. 보관함 전체에서 찾으려면 `Ctrl+Shift+F`입니다.',
     en: 'Find a word in the note with `Ctrl+F` and replace it with `Ctrl+H`. `Ctrl+Shift+F` searches the whole vault.',
   },
+  multiCursor: {
+    ko: '목록 몇 줄에서 `Ctrl+Alt+Down`으로 커서를 더하고 글자를 쳐 봅니다. 낱말 위에서 `Ctrl+D`를 두어 번 눌러 같은 낱말을 함께 고르고 고쳐 보세요. `Esc`로 커서가 하나로 돌아옵니다.',
+    en: 'On a few list lines add cursors with `Ctrl+Alt+Down` and type. On a word press `Ctrl+D` a couple of times to pick the same word again and change them together. `Esc` goes back to one cursor.',
+  },
   wikilinks: {
     ko: '노트에 `[[시작하기]]`를 쓰고 `Ctrl`을 누른 채 클릭해 따라갑니다 (읽기 보기에서는 그냥 클릭). `![[시작하기]]`로 그 노트를 끼워 넣어 봅니다.',
     en: 'Type `[[Start here]]` in a note and follow it with `Ctrl`+click (a plain click in the reading view). Embed the note with `![[Start here]]`.',
@@ -145,6 +149,10 @@ export const TRY = {
   tabs: {
     ko: '파일 목록에서 노트를 `Ctrl`+클릭해 새 탭으로 열고 `Ctrl+Tab`으로 오갑니다. 탭을 오른쪽 클릭해 **탭 고정**을 해 봅니다.',
     en: 'Open notes in new tabs with `Ctrl`+click in the file list and move between them with `Ctrl+Tab`. Right-click a tab and choose **Pin tab**.',
+  },
+  stackedTabs: {
+    ko: '탭을 오른쪽 클릭해 **탭 쌓기**를 고르고 옆으로 넘겨 봅니다. 다른 탭을 오른쪽 클릭해 **다른 탭과 연결…**을 해 보고, **새 창으로 옮기기**로 탭을 창 하나로 떼어 냅니다.',
+    en: 'Right-click a tab, choose **Stack tabs** and scroll sideways. Right-click another tab for **Link with another tab…**, and use **Move to new window** to give a tab a window of its own.',
   },
   daily: {
     ko: '`Alt+D`로 오늘의 일일 노트를 엽니다. **이동 › 일일 노트**에서 이전과 다음 날짜로 옮겨 다닙니다.',

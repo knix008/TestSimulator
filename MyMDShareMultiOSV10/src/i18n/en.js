@@ -1666,4 +1666,8 @@ export default {
   'bases.sum.unchecked': "Unchecked",
   'pane.splitBelow': "Show another pane below",
   'pane.closeSplit': "Close the lower pane",
+  'tutorial.multiCursor.title': "Multiple cursors",
+  'tutorial.multiCursor.text': "Alt+click or Ctrl+Alt+Down adds a cursor; Ctrl+D picks the next same word. What you type goes to every cursor at once; Esc goes back to one.",
+  'tutorial.stackedTabs.title': "Stacked tabs",
+  'tutorial.stackedTabs.text': "Stack tabs (View › Tabs) lays a pane's tabs side by side; covered tabs stay as strips with their titles. Tabs can also be linked, or moved to a window of their own.",
 };

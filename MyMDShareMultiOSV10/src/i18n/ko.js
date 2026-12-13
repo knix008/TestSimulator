@@ -1666,4 +1666,8 @@ export default {
   'bases.sum.unchecked': "체크 안 됨",
   'pane.splitBelow': "아래에 다른 패널 함께 보기",
   'pane.closeSplit': "아래 패널 닫기",
+  'tutorial.multiCursor.title': "여러 커서",
+  'tutorial.multiCursor.text': "Alt+클릭이나 Ctrl+Alt+Down 으로 커서를 더하고, Ctrl+D 로 다음 같은 단어를 고릅니다. 친 글자는 모든 커서에 함께 들어가고, Esc 로 하나로 돌아옵니다.",
+  'tutorial.stackedTabs.title': "탭 쌓기",
+  'tutorial.stackedTabs.text': "탭 쌓기(보기 › 탭)는 칸의 탭을 옆으로 나란히 놓고, 가려진 탭은 제목 띠로 남깁니다. 탭은 서로 연결하거나 새 창으로 옮길 수도 있습니다.",
 };

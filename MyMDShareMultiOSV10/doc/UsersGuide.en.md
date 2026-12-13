@@ -14,7 +14,7 @@ On the first start the **Welcome to MyMDShare** window opens over the start page
 
 | Button | What it does |
 |---|---|
-| **Start the tutorial** | Starts the tutorial, which shows every feature one by one with a sample vault (55 steps) |
+| **Start the tutorial** | Starts the tutorial, which shows every feature one by one with a sample vault (57 steps) |
 | **Open the sample vault** | Opens the "Feature tour" sample vault |
 | **Later** | Closes the window. The tutorial is always at **Help › Tutorial** (`F11`) |
 
@@ -70,7 +70,7 @@ The toolbar is never cut off when the window gets narrow: the window's smallest 
 
 The left and right panels can be split to show two things at once. **Show another pane below** on the panel's top row adds a lower pane, whose icons choose what it shows (backlinks above and the outline below, for example). Drag the bar between them to share the height; the lower pane's × closes it.
 
-![Folding the panels](images/en/tutorial/48-panels.jpg)
+![Folding the panels](images/en/tutorial/50-panels.jpg)
 
 ### The bottom panel
 
@@ -84,7 +84,7 @@ The bottom panel under the notes (`Ctrl+Shift+3`, **View › Show › Bottom pan
 
 **View › Side panes › Tasks (pane)** opens it too.
 
-![The bottom panel](images/en/tutorial/49-bottomPanel.jpg)
+![The bottom panel](images/en/tutorial/51-bottomPanel.jpg)
 
 ### Menus
 
@@ -214,6 +214,8 @@ Edit several places at once. Typed text, deleting, `Enter` and `Tab` go to every
 
 Arrows, `Home` / `End`, `Shift` to extend and `Ctrl` for whole words move every cursor together. Copying with several selections copies one line each; pasting as many lines as there are cursors puts one line at each. The menu is **Edit › Multiple cursors**.
 
+![Multiple cursors](images/en/tutorial/21-multiCursor.jpg)
+
 ### Vim key bindings
 
 Turn on **Settings › Editor › Vim key bindings** (or **View › Show**) and the editor works the Vim way. The status bar shows the mode (**NORMAL · INSERT · VISUAL · VISUAL LINE**); in normal mode the cursor is a block.
@@ -303,25 +305,25 @@ HTML works too, without scripts and event attributes. With **Settings › Editor
 
 The other names in a note's `aliases` property link to it as well. Under **Settings › Files & links**, turning off **Use [[wiki links]]** makes new links Markdown links `[text](path.md)`, and **New link format** chooses the path (shortest, relative to the note, absolute in the vault).
 
-![Wiki links](images/en/tutorial/21-wikilinks.jpg)
+![Wiki links](images/en/tutorial/22-wikilinks.jpg)
 
 ### Backlinks and outgoing links
 
 **Backlinks** in the right panel lists the notes that link to the current note, with their lines. **Unlinked mentions** under it are places that write the note's name without a link; **Link** makes that text a link. The number of backlinks on the status bar opens this panel too.
 
-![Backlinks](images/en/tutorial/22-backlinks.jpg)
+![Backlinks](images/en/tutorial/23-backlinks.jpg)
 
 **Outgoing links** lists the notes the current note links to. Notes that do not exist yet are dimmed; a click creates them.
 
 With **Settings › Editor › Show backlinks at the end of the note** (or **View › Show › Backlinks in document**) on, the backlinks are listed under the note's text as well. A click on a line opens that note at that line.
 
-![Outgoing links](images/en/tutorial/23-outgoing.jpg)
+![Outgoing links](images/en/tutorial/24-outgoing.jpg)
 
 ### The graph
 
 **Go › Open graph view** (`Ctrl+G`) shows the whole vault as dots (notes) and lines (links). Drag a dot to move it, zoom with the wheel, drag the empty space to move the view. Hovering a dot highlights its neighbours; a click opens the note.
 
-![The graph](images/en/tutorial/24-graph.jpg)
+![The graph](images/en/tutorial/25-graph.jpg)
 
 **Tools › Graph settings…** changes:
 
@@ -332,13 +334,13 @@ With **Settings › Editor › Show backlinks at the end of the note** (or **Vie
 | **Display** | Arrows, text fade, dot size, line thickness, animation |
 | **Forces** | Centre force, repel force, link force, link distance |
 
-![Graph settings](images/en/tutorial/25-graphSettings.jpg)
+![Graph settings](images/en/tutorial/26-graphSettings.jpg)
 
 ### The local graph
 
 **Local graph** in the right panel (or **Go › Open local graph**) shows only the current note and its neighbours. A higher **Depth** shows the neighbours' neighbours too; incoming links, outgoing links and links between neighbours turn on and off separately.
 
-![The local graph](images/en/tutorial/26-localGraph.jpg)
+![The local graph](images/en/tutorial/27-localGraph.jpg)
 
 ## Finding and organising
 
@@ -373,13 +375,13 @@ The **Command palette** (`Ctrl+P`) finds any command by name and runs it. Comman
 
 Results sort by name, modified or created date; **Copy the results as a list of links** and **Bookmark this search** are there too. The same search in a ` ```query ` block of a note draws the results inside the note.
 
-![Search](images/en/tutorial/28-search.jpg)
+![Search](images/en/tutorial/29-search.jpg)
 
 ### Tags
 
 Tags written as `#tag` or listed in the `tags` property gather under **Tags** in the left panel, with counts. `#parent/child` makes nested tags, shown as a tree. Click a tag to search for it.
 
-![Tags](images/en/tutorial/27-tags.jpg)
+![Tags](images/en/tutorial/28-tags.jpg)
 
 ### Bookmarks
 
@@ -387,7 +389,7 @@ Bookmark notes, folders, searches and headings, and open them from **Bookmarks**
 
 Bookmarks can go in **groups**. The **New bookmark group** button above the pane makes one; a click on the group's row folds and unfolds it, and its **Open all** opens each bookmark in a tab. **Bookmark all tabs** (right click on a tab, **View › Tabs**) bookmarks every tab of the pane as one group.
 
-![Bookmarks](images/en/tutorial/29-bookmarks.jpg)
+![Bookmarks](images/en/tutorial/30-bookmarks.jpg)
 
 ### Properties
 
@@ -398,7 +400,7 @@ The YAML front matter between `---` lines at the top of a note holds its propert
 - **All properties in the vault** shows every property name with the number of notes using it; renaming one renames it in every note.
 - **Settings › Editor › Properties in the note** (show, hide, source) sets how properties show in the note.
 
-![Properties](images/en/tutorial/30-properties.jpg)
+![Properties](images/en/tutorial/31-properties.jpg)
 
 ### Inspector
 
@@ -418,7 +420,7 @@ The **Inspector** in the right panel (**View › Panes › Inspector**) shows th
 
 When a line has a link inside a list item, both show (the inner element first). On a canvas it edits the selected card (text, file, address or group label, colour, position, size, bring to front, delete) or connection (label, colour, arrows). The note's properties (front matter) are edited in **Properties**.
 
-![Inspector](images/en/tutorial/31-inspector.jpg)
+![Inspector](images/en/tutorial/32-inspector.jpg)
 
 ### Footnotes and all properties
 
@@ -429,7 +431,7 @@ When a line has a link inside a list item, both show (the inner element first). 
 
 **Outline** in the right panel shows the note's headings as a table of contents. Click one to go there; the filter box finds headings. The status bar shows the note's words and characters (of the selection, when there is one).
 
-![The outline](images/en/tutorial/32-outline.jpg)
+![The outline](images/en/tutorial/33-outline.jpg)
 
 ## Tabs, splits and workspaces
 
@@ -445,6 +447,8 @@ Every note gets a tab. The note's name shows only on its tab; the right end of t
 
 With **Stack tabs** on (**View › Tabs**, right click on a tab, or the pane's **More** menu) the tabs of the pane lie side by side instead of in a tab row. Scrolling sideways slides each tab over the one before; a covered tab stays as a strip with its title written upright. A click on a strip brings its tab forward; its × closes it. Following links adds new tabs on the right, so the way you came stays in view.
 
+![Stacked tabs](images/en/tutorial/38-stackedTabs.jpg)
+
 ### Linked tabs
 
 **Link with another tab…** (right click on a tab) joins two tabs: when a note opens in one, the other follows. Link a local graph in the right pane with the note on the left, for example, and the graph changes to each note you go to. Linked tabs carry a link mark; **Unlink tab** separates them.
@@ -453,19 +457,19 @@ With **Stack tabs** on (**View › Tabs**, right click on a tab, or the pane's *
 
 Drag a tab out of the program window, or choose **Move to new window**, and the tab gets a window of its own. **Open in new window** leaves the tab where it is and opens a copy in a new window. Tabs, splits and the menu shortcuts work there the same way, and the theme and settings change with the main window. **Move to main window** sends every tab of that window back and closes it. Windows are saved with the workspace and open again in the same place next time. The menu is **View › Windows**.
 
-![Tabs](images/en/tutorial/36-tabs.jpg)
+![Tabs](images/en/tutorial/37-tabs.jpg)
 
 ### Splitting the view
 
 **View › Split right / Split down** divides the view so notes sit side by side. Each pane has its own tab row; drag the edge between panes to resize them. The **Close pane** button at the right end of a pane's tab row, or **View › Close pane**, removes a pane (its tabs move to the pane beside). **File › New › New note (split right)** opens a new note in the pane beside.
 
-![A split view](images/en/tutorial/33-split.jpg)
+![A split view](images/en/tutorial/34-split.jpg)
 
 ### Workspaces
 
 **Tools › Save workspace…** saves the open tabs, split panes and panel layout under a name. **Tools › Workspaces** loads or deletes them. The desktop app remembers the last layout and restores it the next time the vault opens (**Settings › General › Reopen last files when starting**).
 
-![Workspaces](images/en/tutorial/40-workspaces.jpg)
+![Workspaces](images/en/tutorial/42-workspaces.jpg)
 
 ## Canvas
 
@@ -478,7 +482,7 @@ A canvas (`.canvas`) is a wide board where cards sit freely, joined by lines. **
 - **File › Export › Export as PNG image / Export as SVG image** (or the canvas's right-click menu) saves the whole canvas as one picture. Note cards show the start of their note.
 - Canvases are saved in the JSON Canvas format (.canvas), so they go to and from other programs that use it. Installing the desktop app gives `.canvas` files the MyMDShare icon; double-clicking one opens its folder as a vault and shows the canvas.
 
-![Canvas](images/en/tutorial/34-canvas.jpg)
+![Canvas](images/en/tutorial/35-canvas.jpg)
 
 ## Bases
 
@@ -507,7 +511,7 @@ A formula with a mistake gets a warning mark in its column header; hovering it s
 
 Double-click a property cell of the table (or press `Enter`) to change it in place. The value is saved in that note's front matter (numbers, lists and true/false keep their kind). Drag the right border of a column header to set its width. Views are saved in the `.base` file (YAML). Inside a note, a ` ```base ` code block with the same YAML shows its first view, read only. The sample vaults **Feature tour · Recipes · Reading log · Contacts** have bases.
 
-![Bases](images/en/tutorial/35-bases.jpg)
+![Bases](images/en/tutorial/36-bases.jpg)
 
 ## Daily notes, templates and tools
 
@@ -515,13 +519,13 @@ Double-click a property cell of the table (or press `Enter`) to change it in pla
 
 **Today's daily note** (`Alt+D`) opens or makes the note named after today. **Go › Daily notes** moves to the day before or after. **Settings › Daily notes & templates** sets the name format (`YYYY-MM-DD` and so on: YYYY year · MM month · DD day · ddd weekday), the folder, the template and **Open today's note when the vault opens**.
 
-![Daily notes](images/en/tutorial/37-daily.jpg)
+![Daily notes](images/en/tutorial/39-daily.jpg)
 
 ### Templates
 
 Notes in the template folder (`Templates` by default) are templates. **Insert › Insert template…** (`Alt+T`) puts the one you pick at the cursor. `{{title}}` becomes the note's title, `{{date}}` and `{{time}}` the date and time now (a format can follow, as in `{{date:YYYY-MM}}`). A template's properties are merged into the note's.
 
-![Templates](images/en/tutorial/38-templates.jpg)
+![Templates](images/en/tutorial/40-templates.jpg)
 
 ### Unique notes, random note
 
@@ -539,13 +543,13 @@ Notes in the template folder (`Templates` by default) are templates. **Insert �
 
 Saving a note keeps copies every so often. Pick a note in **Tools › File recovery…** to see its copies; preview one, then **Copy** it or **Restore this copy**. The interval and how long copies are kept are set under **Settings › Files & links**, and **Delete all copies** empties them. The desktop app keeps the copies in the user data folder, the web inside the browser — never in the vault folder.
 
-![File recovery](images/en/tutorial/39-recovery.jpg)
+![File recovery](images/en/tutorial/41-recovery.jpg)
 
 ### Slides
 
 A note split by `---` lines is a slide show. **Start slides** (`F5`) shows one slide at a time on the whole screen. `→`, `Space` or a click go on, `←` goes back, `Home` / `End` go to the first and last, and `Esc` ends the show. The front matter (properties) is not a slide.
 
-![Slides](images/en/tutorial/41-slides.jpg)
+![Slides](images/en/tutorial/43-slides.jpg)
 
 ### Web viewer
 
@@ -561,7 +565,7 @@ The right-click menu's **Sort data** sorts a table or a list of a note, in the e
 - **In a list or selected lines**: the selected lines (without a selection, the paragraph or list at the cursor) go **A to Z**, **Z to A**, **Smallest number first**, **Largest number first**, **Shortest line first**, **Reverse order** or **Remove repeated lines**. List marks and task boxes (`- [ ]`) are left out of the comparison, and a numbered list is numbered again.
 - **Edit › Sort data › Sort data ascending / descending** sorts the table column at the cursor, else the selected lines (also in the command palette).
 
-![Sorting data](images/en/tutorial/42-sortData.jpg)
+![Sorting data](images/en/tutorial/44-sortData.jpg)
 
 ### Chart windows
 
@@ -586,7 +590,7 @@ Every run opens a **new chart window**. Keep as many open as you like, each move
 
 Point at a bar, dot or slice for its name and value; on a line or area, every series' value at that place shows. Click a series in the legend to turn it off and on. **Tools › New chart window** opens an empty chart window to paste data into.
 
-![Chart window](images/en/tutorial/43-chartWindow.jpg)
+![Chart window](images/en/tutorial/45-chartWindow.jpg)
 
 ## Export, printing and web sites
 
@@ -603,7 +607,7 @@ Point at a bar, dot or slice for its name and value; on a line or area, every se
 
 **What** chooses this note, this note and the notes it links to, this folder, or the whole vault. The note titles, pictures inside the file and the site title can be set too. In a web site the wiki links become page links, and `index.html`, with the graph and search, is the first page.
 
-![Export and web sites](images/en/tutorial/44-export.jpg)
+![Export and web sites](images/en/tutorial/46-export.jpg)
 
 ### Printing
 
@@ -618,7 +622,7 @@ Point at a bar, dot or slice for its name and value; on a line or area, every se
 
 **Defaults** puts every setting back. The bottom row shows about how many pages it takes. Then, on the right the pages show as they will be on paper. **Print** sends them straight to the chosen printer (without a dialog). Where the list of printers cannot be read (the web), the system print dialog opens. The **Print** button of the user's guide and tutorial document windows and of chart windows uses the same print window; it then opens over that window, and the main window does not come forward.
 
-![Printing](images/en/tutorial/45-print.jpg)
+![Printing](images/en/tutorial/47-print.jpg)
 
 ## Look and settings
 
@@ -626,11 +630,11 @@ Point at a bar, dot or slice for its name and value; on a line or area, every se
 
 The dice button at the right of the toolbar picks a theme at random; the arrow next to it opens the list of light and dark themes. **Settings › Theme** makes your own colours with **Custom theme** and tells you at once whether text stays readable (contrast).
 
-![Themes](images/en/tutorial/46-theme.jpg)
+![Themes](images/en/tutorial/48-theme.jpg)
 
 The flag button (`Ctrl+Shift+L`) switches between Korean and English. Flags also show in the language choice of the settings, on the status bar and in the menus.
 
-![Language](images/en/tutorial/47-language.jpg)
+![Language](images/en/tutorial/49-language.jpg)
 
 ### Background and screen changes
 
@@ -653,7 +657,7 @@ The moving background of the start page is one of several effects; it can change
 | **Hotkeys** | The shortcut of every command ([Shortcuts](#shortcuts)) |
 | **Theme · Font · Background · Screen change · Start page** | How the screens look |
 
-![Settings](images/en/tutorial/50-settings.jpg)
+![Settings](images/en/tutorial/52-settings.jpg)
 
 ### Core plugins
 
@@ -681,13 +685,13 @@ Features you do not use can be turned off; they leave the menus, the toolbar and
 | Footnotes view · All properties | Footnotes in the right panel, all properties in the left |
 | Web viewer | Web pages in a tab |
 
-![Core plugins](images/en/tutorial/51-plugins.jpg)
+![Core plugins](images/en/tutorial/53-plugins.jpg)
 
 ## Shortcuts
 
 **Tools › Hotkeys…** (or **Settings › Hotkeys**) changes the shortcut of every command. Find a command by name and press the new keys; a clash with another command is marked. **Changed only** and resetting one or all to the defaults are there too.
 
-![Hotkeys](images/en/tutorial/52-hotkeys.jpg)
+![Hotkeys](images/en/tutorial/54-hotkeys.jpg)
 
 The default shortcuts (on macOS `Cmd` for `Ctrl`):
 
@@ -755,7 +759,7 @@ In the editor `Ctrl+Z` / `Ctrl+Y` (undo · redo), `Ctrl+A` (select all) and `Tab
 
 | Menu | What it does |
 |---|---|
-| **Tutorial** (`F11`) | Shows every feature in 55 steps with a sample vault. **Next / Previous** on the card, play, the chapter list, **✕** or `Esc`. Your files are not touched, and the theme, language and panels it changes come back afterwards |
+| **Tutorial** (`F11`) | Shows every feature in 57 steps with a sample vault. **Next / Previous** on the card, play, the chapter list, **✕** or `Esc`. Your files are not touched, and the theme, language and panels it changes come back afterwards |
 | **Tutorial document** | Every step of the tutorial with its picture and a "Try it" |
 | **User's guide** | This document |
 | **Hotkeys** | The hotkeys window |
@@ -768,13 +772,13 @@ In the editor `Ctrl+Z` / `Ctrl+Y` (undo · redo), `Ctrl+A` (select all) and `Tab
 
 The user's guide and the tutorial document open in windows of their own (a new tab on the web). The bar at the top has **Go to chapter**, **Find in document** (`Ctrl+F`, `F3` for the next), 한국어 / English, **Print** (to the print window) and **Open in browser**. Choosing an open document again brings its window to the front.
 
-![The tutorial document](images/en/tutorial/54-tutorialDoc.jpg)
+![The tutorial document](images/en/tutorial/56-tutorialDoc.jpg)
 
 ### About and errors
 
 **About** shows the version, build date, commit, platform, runtime and author. When something goes wrong an error window opens; **Copy** takes everything in it, to report it.
 
-![About](images/en/tutorial/53-about.jpg)
+![About](images/en/tutorial/55-about.jpg)
 
 ## Installation and data
 

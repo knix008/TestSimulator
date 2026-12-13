@@ -594,6 +594,9 @@ export const cases = [
     await W(app, `a.openFile('레시피 모음.base').then(() => 1)`);
     await app.main.waitFor(`Boolean(document.querySelector('#view-host .base-view'))`, { timeout: 5000 });
     await app.main.eval(`(document.querySelector('[data-base-view="1"]').click(), 1)`);
+    await sleep(200);
+    // The case before leaves this view as a list.
+    await app.main.eval(`(document.querySelector('[data-base-type="table"]').click(), 1)`);
     await app.main.waitFor(`document.querySelectorAll('#view-host .base-table tbody tr').length === 3`, { timeout: 3000, message: 'a table of three' });
     await W(app, `(ws.activeView.setFormula('per_person', 'round(time / servings, 1)', true), 1)`);
     await app.main.waitFor(`Boolean(document.querySelector('#view-host .base-table th[data-col="formula.per_person"]'))`, { timeout: 3000, message: 'the formula column' });
@@ -608,7 +611,7 @@ export const cases = [
     assert.match(await app.main.eval(`document.querySelector('#view-host .base-table tfoot td[data-col="time"]').textContent`), new RegExp(`${total}`));
     await sleep(700);
     const text = await W(app, `s.read('레시피 모음.base')`);
-    assert.match(text, /formulas:\n {2}"per_person": "round\(time \/ servings, 1\)"/);
+    assert.match(text, /formulas:\n(?: {2}"[^"\n]+": "[^\n]*"\n)* {2}"per_person": "round\(time \/ servings, 1\)"/);
     assert.match(text, /summaries:\n {6}"time": "sum"/);
     await W(app, `(ws.activeView.setFormula('per_person', '', false), ws.activeView.change(() => { ws.activeView.view.summaries = {}; }), 1)`);
     await sleep(700);
