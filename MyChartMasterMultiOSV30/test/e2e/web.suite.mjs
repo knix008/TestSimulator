@@ -91,7 +91,9 @@ test('chrome.toolbar', 'Toolbar: coloured icons only (no text), nothing clipped 
     const bar = q('#toolbar').getBoundingClientRect(); const clipped = buttons.filter((b) => b.getBoundingClientRect().right > bar.right + 1).length;
     return { min, all: buttons.map((b) => b.dataset.command).join(' '), count: buttons.length, tones, plain: buttons.filter((b) => b.dataset.command !== 'language' && !b.querySelector('.icon[data-tone]')).map((b) => b.dataset.command || b.className), clipped, labelled: buttons.filter((b) => b.textContent.trim() || b.querySelector('span:not(.icon)')).map((b) => b.dataset.command + ':' + b.textContent.trim()), untitled: buttons.filter((b) => !b.title || !b.getAttribute('aria-label')).map((b) => b.dataset.command), scroll: document.documentElement.scrollWidth - innerWidth };`);
   // Every button has a coloured icon; the language button shows the flag of the other language.
-  assert(r.count >= 32 && !r.plain.length && r.all.split(' ').includes('theme') && r.all.split(' ').includes('themeMenu'), `${r.count} buttons, ${r.tones} coloured; plain: ${r.plain}; all: ${r.all}`);
+  // The tutorial and About live in the Help menu only (keeps the toolbar narrow).
+  assert(r.count >= 30 && !r.plain.length && r.all.split(' ').includes('theme') && r.all.split(' ').includes('themeMenu'), `${r.count} buttons, ${r.tones} coloured; plain: ${r.plain}; all: ${r.all}`);
+  assert(!r.all.split(' ').includes('tutorial') && !r.all.split(' ').includes('about'), `tutorial / about still on the toolbar: ${r.all}`);
   assert(r.min >= 900, `min width ${r.min}`);
   assert(!r.clipped && r.scroll <= 0, `clipped ${r.clipped}, scroll ${r.scroll}`);
   assert(!r.labelled.length, `toolbar buttons with text: ${r.labelled}`);
