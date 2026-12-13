@@ -349,18 +349,35 @@ struct Call {
     resend: u32,
 }
 
-enum CallEvent {
+pub(crate) enum CallEvent {
     Bye,
 }
 
+/// How a line hangs up from this side: a SIP BYE, or a word to the call's signalling thread.
+pub(crate) enum Hangup {
+    Sip(Dialog),
+    Signal(Sender<()>),
+}
+
+impl Hangup {
+    fn bye(&self) {
+        match self {
+            Hangup::Sip(d) => d.bye(),
+            Hangup::Signal(tx) => {
+                let _ = tx.send(());
+            }
+        }
+    }
+}
+
 /// This computer's address as seen from `peer` (the route the system would take; nothing is sent).
-fn local_ip_for(peer: SocketAddr) -> IpAddr {
+pub(crate) fn local_ip_for(peer: SocketAddr) -> IpAddr {
     let any: SocketAddr = if peer.is_ipv4() { "0.0.0.0:0".parse().unwrap() } else { "[::]:0".parse().unwrap() };
     UdpSocket::bind(any).and_then(|s| s.connect(peer).and_then(|_| s.local_addr())).map(|a| a.ip()).unwrap_or(peer.ip())
 }
 
 /// A socket for a call's sound: a port in the settings' range, or any free port.
-fn rtp_socket(local: IpAddr, min: u16, max: u16) -> std::io::Result<UdpSocket> {
+pub(crate) fn rtp_socket(local: IpAddr, min: u16, max: u16) -> std::io::Result<UdpSocket> {
     let any: IpAddr = if local.is_ipv4() { "0.0.0.0".parse().unwrap() } else { "::".parse().unwrap() };
     if min == 0 || max <= min {
         return UdpSocket::bind(SocketAddr::new(any, 0));
@@ -548,7 +565,7 @@ pub fn run_sip(hub: Arc<Hub>, sock: UdpSocket, generation: u64) {
             let dtmf = sdp.dtmf.unwrap_or(101);
             let video = crate::sipvideo::parse_video(&req.body).and_then(|v| VideoLine::new(o.video.take()?, &v, remote.ip()));
             std::thread::spawn(move || {
-                let line = Line { hub: h, rtp, remote, pt, dtmf, events: erx, dialog, acked: a, dial_key: key, video };
+                let line = Line { hub: h, rtp, remote, pt, dtmf, events: erx, dialog: Hangup::Sip(dialog), acked: a, dial_key: key, video, keys: None };
                 line.run(Some(code), None, name, from.ip().to_string());
                 e.store(true, Ordering::Relaxed);
             });
@@ -628,7 +645,7 @@ pub fn run_sip(hub: Arc<Hub>, sock: UdpSocket, generation: u64) {
                 let ended = Arc::new(AtomicBool::new(false));
                 let e = ended.clone();
                 std::thread::spawn(move || {
-                    let line = Line { hub: h, rtp, remote, pt, dtmf, events: erx, dialog, acked: a, dial_key: String::new(), video };
+                    let line = Line { hub: h, rtp, remote, pt, dtmf, events: erx, dialog: Hangup::Sip(dialog), acked: a, dial_key: String::new(), video, keys: None };
                     line.run(code, pass, name, from.ip().to_string());
                     e.store(true, Ordering::Relaxed);
                 });
@@ -657,7 +674,7 @@ pub fn run_sip(hub: Arc<Hub>, sock: UdpSocket, generation: u64) {
     }
 }
 
-struct Dialog {
+pub(crate) struct Dialog {
     sock: Option<UdpSocket>,
     peer: SocketAddr,
     call_id: String,
@@ -725,27 +742,31 @@ enum Phase {
     Done,
 }
 
-struct Line {
-    hub: Arc<Hub>,
-    rtp: UdpSocket,
-    remote: SocketAddr,
-    pt: u8,
-    dtmf: u8,
-    events: Receiver<CallEvent>,
-    dialog: Dialog,
-    acked: Arc<AtomicBool>,
+pub(crate) struct Line {
+    pub(crate) hub: Arc<Hub>,
+    pub(crate) rtp: UdpSocket,
+    pub(crate) remote: SocketAddr,
+    pub(crate) pt: u8,
+    pub(crate) dtmf: u8,
+    pub(crate) events: Receiver<CallEvent>,
+    pub(crate) dialog: Hangup,
+    pub(crate) acked: Arc<AtomicBool>,
     /// A call a host placed: joins without passcode or waiting room.
-    dial_key: String,
+    pub(crate) dial_key: String,
     /// The room system's video, when it offered H.264.
-    video: Option<VideoLine>,
+    pub(crate) video: Option<VideoLine>,
+    /// Keypad keys that come by signalling rather than in the RTP (H.323's H.245).
+    pub(crate) keys: Option<Receiver<char>>,
 }
 
 /// A call's video: its socket, where the room system receives RTP and RTCP, the payload type.
-struct VideoLine {
+pub(crate) struct VideoLine {
     sock: UdpSocket,
     remote: SocketAddr,
-    rtcp: SocketAddr,
+    pub(crate) rtcp: SocketAddr,
+    /// The payload type it sends (and the one this side sends, unless `pt_out` says otherwise).
     pt: u8,
+    pub(crate) pt_out: Option<u8>,
     depacketizer: crate::sipvideo::Depacketizer,
     /// The room system's SSRC (for key frame requests), what goes out, when a key frame was asked.
     their_ssrc: u32,
@@ -756,7 +777,7 @@ struct VideoLine {
 }
 
 impl VideoLine {
-    fn new(sock: UdpSocket, offer: &crate::sipvideo::VideoOffer, ip: IpAddr) -> Option<VideoLine> {
+    pub(crate) fn new(sock: UdpSocket, offer: &crate::sipvideo::VideoOffer, ip: IpAddr) -> Option<VideoLine> {
         let pt = offer.pt?;
         if offer.port == 0 || sock.set_nonblocking(true).is_err() {
             return None;
@@ -764,7 +785,7 @@ impl VideoLine {
         let ip = offer.ip.unwrap_or(ip);
         let remote = SocketAddr::new(ip, offer.port);
         let rtcp = if offer.rtcp_mux { remote } else { SocketAddr::new(ip, offer.port.wrapping_add(1)) };
-        Some(VideoLine { sock, remote, rtcp, pt, depacketizer: Default::default(), their_ssrc: 0, ssrc: rand::random(), seq: rand::random(), started: Instant::now(), asked_at: None })
+        Some(VideoLine { sock, remote, rtcp, pt, pt_out: None, depacketizer: Default::default(), their_ssrc: 0, ssrc: rand::random(), seq: rand::random(), started: Instant::now(), asked_at: None })
     }
 
     /// A key frame from the room system (at most every half second).
@@ -784,7 +805,7 @@ impl VideoLine {
         for (i, p) in packets.iter().enumerate() {
             let mut out = Vec::with_capacity(12 + p.len());
             out.push(0x80);
-            out.push(self.pt | if i == last { 0x80 } else { 0 });
+            out.push(self.pt_out.unwrap_or(self.pt) | if i == last { 0x80 } else { 0 });
             out.extend_from_slice(&self.seq.to_be_bytes());
             out.extend_from_slice(&ts.to_be_bytes());
             out.extend_from_slice(&self.ssrc.to_be_bytes());
@@ -796,7 +817,7 @@ impl VideoLine {
 }
 
 impl Line {
-    fn run(mut self, code: Option<String>, pass: Option<String>, name: String, address: String) {
+    pub(crate) fn run(mut self, code: Option<String>, pass: Option<String>, name: String, address: String) {
         let _ = self.rtp.set_read_timeout(Some(Duration::from_millis(5)));
         let (tx, rx) = channel::<String>();
         let has_video = self.video.is_some();
@@ -927,6 +948,9 @@ impl Line {
             // A key whose end packets were all lost counts once the line is quiet.
             if let Some(key) = dtmf.stale(Instant::now()) {
                 keys_in.push(key);
+            }
+            if let Some(keys) = &self.keys {
+                keys_in.extend(keys.try_iter());
             }
             for key in keys_in.drain(..) {
                 digits.push(key);
