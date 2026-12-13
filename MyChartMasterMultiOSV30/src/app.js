@@ -1465,14 +1465,18 @@ function updateMinimumWidth() {
     const toolbar = root.querySelector('#toolbar');
     const ts = getComputedStyle(toolbar);
     const tools = natural(root.querySelector('.toolbar-inner')) + parseFloat(ts.paddingLeft) + parseFloat(ts.paddingRight) + parseFloat(ts.borderLeftWidth) + parseFloat(ts.borderRightWidth);
-    // The menu bar is compact (no menu icons, no version, a shorter file name) when the full one does not fit;
-    // the window's minimum width is the compact bar's.
+    // The menu bar steps down when the full one does not fit: "tight" (icons and names, no program name or
+    // version), then "compact" (menu icons only). The window's minimum width is the compact bar's.
     const menubar = root.querySelector('#menubar');
-    menubar.classList.remove('compact');
+    menubar.classList.remove('compact', 'tight');
     const full = natural(menubar);
+    menubar.classList.add('tight');
+    const tight = natural(menubar);
+    menubar.classList.remove('tight');
     menubar.classList.add('compact');
     const menus = natural(menubar);
-    menubar.classList.toggle('compact', full > window.innerWidth);
+    menubar.classList.remove('compact');
+    if (full > window.innerWidth) menubar.classList.add(tight > window.innerWidth ? 'compact' : 'tight');
     const width = Math.ceil(Math.max(menus, tools, 900) + 4);
     if (Math.abs(width - state.minWidth) < 1) return;
     state.minWidth = width;

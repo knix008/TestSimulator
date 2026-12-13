@@ -63,11 +63,17 @@ html.is-popup #app { min-width: 0; display: block; }
   border: 0; border-radius: 6px; background: none; cursor: default; white-space: nowrap;
 }
 .menubar-item .icon { width: 15px; height: 15px; color: var(--muted); }
-/* Not enough room for the full menu bar: menu names only (the window's minimum width is this bar's). */
-#menubar.compact .menubar-item:not(.menubar-home) .icon, #menubar.compact .app-brand-version, #menubar.compact .app-brand-name { display: none; }
-#menubar.compact .panel-toggles .window-button { width: 32px; }
-#menubar.compact .menubar-item { padding: 3px 7px; }
+/* Menus always keep their icons. Less room: "tight" keeps icon + name but drops the program name and version
+   and the spacing; least room: "compact" shows the icons only (the name is the tooltip). */
+#menubar.tight .app-brand-version, #menubar.tight .app-brand-name,
+#menubar.compact .app-brand-version, #menubar.compact .app-brand-name { display: none; }
+#menubar.tight .menubar-item { padding: 3px 4px; gap: 3px; }
+#menubar.tight { gap: 1px; }
+#menubar.tight .panel-toggles .window-button, #menubar.compact .panel-toggles .window-button { width: 32px; }
+#menubar.tight .app-brand-project { width: 72px; }
 #menubar.compact .app-brand-project { width: 110px; }
+#menubar.compact .menubar-item > span { display: none; }
+#menubar.compact .menubar-item { padding: 4px 6px; }
 .menubar-item:hover, .menubar-item.open { background: var(--hover); }
 
 #toolbar { padding: 3px 6px; background: var(--toolbar); border-bottom: 1px solid var(--border); overflow: hidden; }

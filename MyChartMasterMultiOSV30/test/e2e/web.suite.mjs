@@ -79,10 +79,13 @@ test('chrome.menus', 'Title row: brand, Home and 6 menus; every menu opens with 
   await openSample('monthly-sales');
   const r = await run(`const names = qa('#menubar [data-menu]').map((b) => b.dataset.menu); const bad = [];
     for (const name of names) { A.actions.openMenubarMenu(name); const d = await until(() => pop('menu')?.querySelector('.menu-item')); for (const it of d.querySelectorAll('.menu-item')) if (/^[a-z]+\\.[a-zA-Z.:-]+$/.test(it.textContent.trim())) bad.push(it.textContent.trim()); await A.popups.closeAll(); }
-    return { names, bad, home: !!q('#menubar [data-home]'), brand: q('.app-brand-name')?.textContent };`);
+    const iconless = qa('#menubar .menubar-item').filter((b) => !(b.querySelector('.icon')?.getBoundingClientRect().width > 0)).map((b) => b.dataset.menu || 'home');
+    return { names, bad, iconless, home: !!q('#menubar [data-home]'), brand: q('.app-brand-name')?.textContent };`);
   assert(r.names.join(',') === 'file,edit,view,data,chart,help', r.names.join(','));
   assert(r.home && r.brand === 'MyChartMaster', 'brand / home');
   assert(!r.bad.length, `raw keys in menus: ${r.bad.slice(0, 5)}`);
+  // Menus always show their icons (a narrow window drops the names, never the icons).
+  assert(!r.iconless.length, `menu bar items without an icon: ${r.iconless}`);
 });
 
 test('chrome.toolbar', 'Toolbar: coloured icons only (no text), nothing clipped at the minimum width, no sideways scroll', async () => {
