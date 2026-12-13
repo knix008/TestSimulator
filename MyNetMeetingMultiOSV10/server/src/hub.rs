@@ -113,6 +113,8 @@ pub struct Bound {
     pub udp: Option<UdpSocket>,
     pub sip_port: u16,
     pub sip: Option<UdpSocket>,
+    pub h323_port: u16,
+    pub h323: Option<TcpListener>,
 }
 
 pub struct Hub {
@@ -134,6 +136,8 @@ pub struct Hub {
     pub media: Mutex<Media>,
     /// The SIP port in use (0: joining by phone is off).
     pub sip_port: AtomicU16,
+    /// Where H.323 calls come in (0: not listening).
+    pub h323_port: AtomicU16,
     /// The meeting port was picked by the system (port 0): the media router's is too.
     pub auto_port: AtomicBool,
     /// When the calendars were last read back (caldav.rs).
@@ -190,6 +194,7 @@ impl Hub {
             generation: AtomicU64::new(0),
             listening: AtomicBool::new(false),
             sip_port: AtomicU16::new(0),
+            h323_port: AtomicU16::new(0),
             auto_port: AtomicBool::new(false),
             caldav_at: AtomicU64::new(now_ms()),
             sip_dial: Mutex::new(None),
@@ -971,7 +976,7 @@ impl Hub {
             "fingerprint": self.fingerprint(), "stun": cfg.stun, "ice": cfg.ice_servers, "createPolicy": cfg.create_policy,
             "maxFileMb": cfg.max_file_mb, "maxParticipants": cfg.max_participants,
             "ai": crate::ai::configured(cfg), "cloud": true,
-            "sip": { "port": self.sip_port.load(Ordering::Relaxed), "number": cfg.sip_number },
+            "sip": { "port": self.sip_port.load(Ordering::Relaxed), "number": cfg.sip_number, "h323": self.h323_port.load(Ordering::Relaxed) },
             // Where others reach this server (an invitation link must not say "localhost").
             "addresses": crate::admin::addresses(),
             "sso": Self::sso_view(cfg, st.clients[&id].sso.as_ref()),
@@ -2568,7 +2573,7 @@ impl Hub {
             "people": st.meetings.values().map(|m| m.people.len()).sum::<usize>(), "scheduled": st.scheduled.len(),
             "webClient": self.web_root().map(|p| p.join("index.html").exists()).unwrap_or(false),
             "recordings": self.media.lock().unwrap().recordings.len(), "recordingBytes": self.media.lock().unwrap().used_bytes(),
-            "sipPort": self.sip_port.load(Ordering::Relaxed), "ai": crate::ai::configured(&cfg),
+            "sipPort": self.sip_port.load(Ordering::Relaxed), "h323Port": self.h323_port.load(Ordering::Relaxed), "ai": crate::ai::configured(&cfg),
         })
     }
 

@@ -293,6 +293,8 @@ export function inviteText(app, { code, title, passcode = '', start = 0, minutes
     if (number) lines.push(`${t('invite.phoneNumber')}: ${number}`, t('invite.phoneKeys', { code: code.replace(/\D/g, '') }));
     lines.push(`${t('invite.phoneSip')}: ${sip}`);
   }
+  const room = app.h323Address(code, passcode, server);
+  if (room) lines.push('', t('invite.roomTitle'), `${t('invite.roomH323')}: ${room}`);
   return lines.join('\n');
 }
 
@@ -310,6 +312,7 @@ export function invitePopup(app, info) {
       ${info.panelistKey ? field('webinar', 'webinar.panelistLink', `<code class="link" data-panelist-link title="${h(`${link}${link.includes('?') ? '&' : '?'}pk=${info.panelistKey}`)}">${h(`${link}${link.includes('?') ? '&' : '?'}pk=${info.panelistKey}`)}</code><button class="icon-button" data-copy="${h(`${link}${link.includes('?') ? '&' : '?'}pk=${info.panelistKey}`)}" title="${h(t('action.copy'))}" aria-label="${h(t('action.copy'))}">${icon('copy')}</button>`, 'webinar.panelistTip') : ''}
       ${info.passcode ? field('password', 'invite.passcodeLabel', `<code>${h(info.passcode)}</code>`) : ''}
       ${app.sipAddress(info.code, info.passcode, info.server) ? field('phone', 'invite.phoneSip', `<code class="link" data-sip title="${h(app.sipAddress(info.code, info.passcode, info.server))}">${h(app.sipAddress(info.code, info.passcode, info.server))}</code><button class="icon-button" data-copy="${h(app.sipAddress(info.code, info.passcode, info.server))}" title="${h(t('action.copy'))}" aria-label="${h(t('action.copy'))}">${icon('copy')}</button>`, 'invite.phoneTip') : ''}
+      ${app.h323Address(info.code, info.passcode, info.server) ? field('camera', 'invite.roomH323', `<code class="link" data-h323 title="${h(app.h323Address(info.code, info.passcode, info.server))}">${h(app.h323Address(info.code, info.passcode, info.server))}</code><button class="icon-button" data-copy="${h(app.h323Address(info.code, info.passcode, info.server))}" title="${h(t('action.copy'))}" aria-label="${h(t('action.copy'))}">${icon('copy')}</button>`, 'invite.roomTip') : ''}
       <textarea class="invite-text" readonly rows="9" aria-label="${h(t('invite.text'))}">${h(text)}</textarea>`,
     foot: `<button class="button" data-mail>${icon('emailInvite')}<span>${h(t('invite.email'))}</span></button>
       ${info.start && app.desktop ? `<button class="button" data-ics>${icon('calendarAdd')}<span>${h(t('invite.calendar'))}</span></button>` : ''}

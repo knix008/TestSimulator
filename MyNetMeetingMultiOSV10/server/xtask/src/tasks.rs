@@ -74,7 +74,7 @@ pub fn test_server(tag: &str) -> Result<TestServer> {
     let port = free_port();
     let exe = util::server_exe("debug");
     let child = util::command(&exe.to_string_lossy())
-        .args(["--port", &port.to_string(), "--local", "--quiet", "--name", "Test server", "--admin-password", TEST_ADMIN_PASSWORD, "--sip-port", "0"])
+        .args(["--port", &port.to_string(), "--local", "--quiet", "--name", "Test server", "--admin-password", TEST_ADMIN_PASSWORD, "--sip-port", "0", "--h323-port", "0"])
         .arg("--data")
         .arg(dir.join("server"))
         .stdout(Stdio::null())

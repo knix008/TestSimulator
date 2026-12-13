@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 fn server() -> (u16, std::path::PathBuf, mymeet_server::Running) {
     let dir = std::env::temp_dir().join(format!("mymeet-e2e-{}-{}", std::process::id(), rand_u32()));
-    let running = start(Options { data_dir: dir.clone(), web_root: None, port: Some(0), quiet: true, ephemeral: true, sip_port: Some(0), ai_url: None, listen: true }).expect("server starts");
+    let running = start(Options { data_dir: dir.clone(), web_root: None, port: Some(0), quiet: true, ephemeral: true, sip_port: Some(0), h323_port: Some(0), ai_url: None, listen: true }).expect("server starts");
     (running.port, dir, running)
 }
 
@@ -485,5 +485,148 @@ fn meetings_and_a_caldav_calendar_follow_each_other() {
         assert!(Instant::now() < end, "sync turned off");
     }
     drop(running);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// A free TCP port on this computer.
+fn free_tcp_port() -> u16 {
+    std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port()
+}
+
+/// Reads one TPKT packet (a Q.931 message) within 5 s.
+fn q931(s: &mut TcpStream) -> mymeet_server::h323::Q931 {
+    s.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+    let mut head = [0u8; 4];
+    s.read_exact(&mut head).unwrap();
+    let mut body = vec![0u8; u16::from_be_bytes([head[2], head[3]]) as usize - 4];
+    s.read_exact(&mut body).unwrap();
+    mymeet_server::h323::parse_q931(&body).unwrap()
+}
+
+#[test]
+fn a_room_system_calls_in_over_h323() {
+    use mymeet_server::h323::{self, kind, sample};
+    use mymeet_server::per::{schema, unhex};
+    let h323_port = free_tcp_port();
+    let dir = std::env::temp_dir().join(format!("mymeet-e2e-{}-{}", std::process::id(), rand_u32()));
+    let running = start(Options { data_dir: dir.clone(), web_root: None, port: Some(0), quiet: true, ephemeral: true, sip_port: Some(0), h323_port: Some(h323_port), ai_url: None, listen: true }).expect("server starts");
+    let mut host = Ws::open(running.port);
+    host.send(json!({ "t": "hello", "name": "Host" }));
+    assert_eq!(host.expect("welcome")["sip"]["h323"], h323_port, "the app learns where room systems call");
+    host.send(json!({ "t": "create", "title": "Board", "settings": { "waitingRoom": false } }));
+    let code = host.expect("created")["code"].as_str().unwrap().to_string();
+    host.expect("joined");
+
+    // The room system: its sound on one UDP port, its video on another.
+    let audio = UdpSocket::bind("127.0.0.1:0").unwrap();
+    let video = UdpSocket::bind("127.0.0.1:0").unwrap();
+    let (ap, vp) = (audio.local_addr().unwrap().port(), video.local_addr().unwrap().port());
+    let msd = json!({ "request": { "masterSlaveDetermination": { "terminalType": 50, "statusDeterminationNumber": 4242 } } });
+    let mut s = TcpStream::connect(("127.0.0.1", h323_port)).unwrap();
+    s.write_all(&sample::setup(&code.replace('-', ""), sample::offer([127, 0, 0, 1], ap, vp), &[h323::capabilities(1), msd])).unwrap();
+    let proceeding = q931(&mut s);
+    assert_eq!((proceeding.kind, proceeding.from_called, proceeding.crv), (kind::CALL_PROCEEDING, true, 0x1234));
+    let connect = q931(&mut s);
+    assert_eq!(connect.kind, kind::CONNECT);
+    let (name, body) = connect.body().unwrap();
+    assert_eq!(name, "connect");
+    assert_eq!(body["callIdentifier"]["guid"], "a1a2a3a4a5a6a7a8a9aaabacadaeafb0");
+    // Fast Connect: four channels (sound and video, both ways); this side's sound address.
+    let answers: Vec<Value> = body["fastStart"].as_array().unwrap().iter().map(|h| schema().decode(h323::OLC, &unhex(h.as_str().unwrap()).unwrap()).unwrap()).collect();
+    assert_eq!(answers.len(), 4);
+    let server_audio = h323::from_h245_address(&answers[0]["forwardLogicalChannelParameters"]["multiplexParameters"]["h2250LogicalChannelParameters"]["mediaChannel"]).unwrap();
+    assert_eq!(answers[0]["forwardLogicalChannelParameters"]["dataType"], json!({ "audioData": { "g711Ulaw64k": 20 } }));
+    // H.245 in the tunnel: the capability set and the master/slave determination acknowledged; its own capabilities.
+    let tunnel = connect.h245();
+    assert!(tunnel.iter().any(|m| m.pointer("/response/terminalCapabilitySetAck/sequenceNumber") == Some(&json!(1))));
+    assert!(tunnel.iter().any(|m| m.pointer("/response/masterSlaveDeterminationAck").is_some()));
+    assert!(tunnel.iter().any(|m| m.pointer("/request/terminalCapabilitySet").is_some()));
+
+    // In the meeting under its H.323 ID, as a phone line carried by the host's window.
+    let id = loop {
+        let p = host.expect("participant");
+        if p["p"]["name"] == "Board room" {
+            assert_eq!(p["p"]["device"], "phone");
+            break p["p"]["id"].as_u64().unwrap();
+        }
+    };
+    assert_eq!(host.expect("phoneBridge")["on"], true);
+    // Its sound reaches the bridge…
+    let tone: Vec<u8> = mymeet_server::sip::tone(&[(440.0, 400)]).iter().map(|x| mymeet_server::sip::ulaw_encode(x.saturating_mul(4))).collect();
+    let mut seq = 1u16;
+    let mut got = None;
+    let end = Instant::now() + Duration::from_secs(5);
+    while got.is_none() && Instant::now() < end {
+        for chunk in tone.chunks(160) {
+            let mut pkt = vec![0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x12, 0x34];
+            pkt[2..4].copy_from_slice(&seq.to_be_bytes());
+            pkt[4..8].copy_from_slice(&(u32::from(seq) * 160).to_be_bytes());
+            pkt.extend_from_slice(chunk);
+            audio.send_to(&pkt, server_audio).unwrap();
+            seq = seq.wrapping_add(1);
+        }
+        host.s.set_read_timeout(Some(Duration::from_millis(50))).unwrap();
+        let t0 = Instant::now();
+        while t0.elapsed() < Duration::from_millis(300) {
+            host.fill();
+            if host.buf.windows(12).any(|w| w == b"\"phoneAudio\"") {
+                got = Some(host.expect("phoneAudio"));
+                break;
+            }
+        }
+    }
+    assert_eq!(got.expect("the caller's sound at the bridge")["id"], id);
+    // …and the meeting's sound reaches the room system (RTP to the address it gave).
+    use base64::Engine;
+    let loud: Vec<u8> = mymeet_server::sip::tone(&[(300.0, 200)]).iter().map(|x| mymeet_server::sip::ulaw_encode(x.saturating_mul(4))).collect();
+    audio.set_read_timeout(Some(Duration::from_millis(100))).unwrap();
+    let mut heard = false;
+    let end = Instant::now() + Duration::from_secs(5);
+    while !heard && Instant::now() < end {
+        host.send(json!({ "t": "phoneAudio", "id": id, "d": base64::engine::general_purpose::STANDARD.encode(&loud) }));
+        let mut buf = [0u8; 2048];
+        while let Ok((n, _)) = audio.recv_from(&mut buf) {
+            if n == 172 && buf[1] & 0x7f == 0 && buf[12..n].iter().any(|b| *b != 0xff && *b != 0x7f) {
+                heard = true;
+                break;
+            }
+        }
+    }
+    assert!(heard, "the meeting's sound at the room system");
+    // The keypad over H.245: *6 turns its microphone off.
+    let keys = json!({ "indication": { "userInput": { "alphanumeric": "*6" } } });
+    s.write_all(&h323::build_q931(0x1234, false, kind::FACILITY, &[], Some(&h323::uu("empty", Value::Null, &[keys]).unwrap())).unwrap()).unwrap();
+    loop {
+        let p = host.expect("participant");
+        if p["p"]["id"] == id && p["p"]["audio"] == false {
+            break;
+        }
+    }
+    // The meeting ends: the call is closed (endSession, then ReleaseComplete).
+    host.send(json!({ "t": "end" }));
+    let mut seen = Vec::new();
+    loop {
+        let m = q931(&mut s);
+        let end = m.h245().iter().any(|x| x.pointer("/command/endSessionCommand").is_some());
+        seen.push((m.kind, end));
+        if m.kind == kind::RELEASE_COMPLETE {
+            break;
+        }
+    }
+    assert!(seen.contains(&(kind::FACILITY, true)), "{seen:?}");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_call_without_fast_connect_is_refused() {
+    use mymeet_server::h323::{kind, sample};
+    let h323_port = free_tcp_port();
+    let dir = std::env::temp_dir().join(format!("mymeet-e2e-{}-{}", std::process::id(), rand_u32()));
+    let _running = start(Options { data_dir: dir.clone(), web_root: None, port: Some(0), quiet: true, ephemeral: true, sip_port: Some(0), h323_port: Some(h323_port), ai_url: None, listen: true }).expect("server starts");
+    let mut s = TcpStream::connect(("127.0.0.1", h323_port)).unwrap();
+    s.write_all(&sample::setup("1234567890", vec![], &[])).unwrap();
+    let m = q931(&mut s);
+    assert_eq!(m.kind, kind::RELEASE_COMPLETE);
+    assert_eq!(m.body().unwrap().1["reason"], json!({ "undefinedReason": null }));
     let _ = std::fs::remove_dir_all(dir);
 }

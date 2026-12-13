@@ -992,6 +992,7 @@ function renderRight() {
         <dt>${icon('hostName')}<span>${h(t('dash.name'))}</span></dt><dd title="${h(s.name ?? '')}">${h(s.name ?? '—')}</dd>
         <dt>${icon('port')}<span>${h(t('dash.port'))}</span></dt><dd>${s.listening ? h(String(s.port ?? '')) : '—'}</dd>
         <dt>${icon('phone')}<span>${h(t('dash.sip'))}</span></dt><dd>${s.listening && s.sipPort ? h(String(s.sipPort)) : '—'}</dd>
+        <dt>${icon('camera')}<span>${h(t('dash.h323'))}</span></dt><dd>${s.listening && s.h323Port ? h(String(s.h323Port)) : '—'}</dd>
         <dt>${icon('meetingInfo')}<span>${h(t('dash.meetings'))}</span></dt><dd>${state.meetings.length}</dd>
         <dt>${icon('users')}<span>${h(t('dash.people'))}</span></dt><dd>${s.people ?? 0}</dd>
         <dt>${icon('link')}<span>${h(t('dash.clients'))}</span></dt><dd>${state.clients.length}</dd>

@@ -363,6 +363,7 @@ fn with_server(r: &mut Runner, group: &str) -> Result<()> {
         ("MYMEET_BROWSER".to_string(), browser.to_string_lossy().into_owned()),
         ("MYMEET_TMP".to_string(), server.dir.to_string_lossy().into_owned()),
         ("MYMEET_SIP_PORT".to_string(), server.sip_port.to_string()),
+        ("MYMEET_H323_PORT".to_string(), server.h323_port.to_string()),
         ("MYMEET_AI_PORT".to_string(), server.ai_port.to_string()),
         ("MYMEET_APP".to_string(), util::app_exe("debug").to_string_lossy().into_owned()),
     ];

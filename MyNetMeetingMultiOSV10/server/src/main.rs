@@ -18,6 +18,7 @@ Usage: mymeetserver [options]
   --admin-password PW    set the admin console's password (http(s)://host:port/admin/)
   --create-password PW   only people who know PW may start or schedule meetings
   --sip-port N           UDP port for joining by phone (SIP; default 5060, 0 = off)
+  --h323-port N          TCP port for room systems (H.323; default 1720, 0 = off)
   --ai-url URL           AI service for summaries and caption translation (chat completions, e.g. http://127.0.0.1:11434/v1)
   --ai-model NAME        the AI service's model
   --quiet                no log on the console
@@ -71,7 +72,8 @@ fn main() {
     }
     let port = value("--port").and_then(|p| p.parse().ok());
     let sip_port = value("--sip-port").and_then(|p| p.parse().ok());
-    let options = Options { data_dir: data_dir.clone(), web_root: value("--web-root").map(Into::into), port, quiet: args.iter().any(|a| a == "--quiet"), ephemeral: false, sip_port, ai_url: None, listen: true };
+    let h323_port = value("--h323-port").and_then(|p| p.parse().ok());
+    let options = Options { data_dir: data_dir.clone(), web_root: value("--web-root").map(Into::into), port, quiet: args.iter().any(|a| a == "--quiet"), ephemeral: false, sip_port, h323_port, ai_url: None, listen: true };
     match start(options) {
         Ok(running) => {
             let cfg = running.hub.cfg();

@@ -49,6 +49,8 @@ pub struct Config {
     pub ai_key: String,
     /// Joining by phone: the SIP port (UDP, 0 = off) and the phone number a SIP trunk brings to it (shown in invitations).
     pub sip_port: u16,
+    /// H.323 call signalling (TCP) for room systems; 0 = off.
+    pub h323_port: u16,
     pub sip_number: String,
     /// The address callers' phones send sound to (a public address when the server is behind NAT;
     /// empty: the address the call came in on).
@@ -109,6 +111,7 @@ impl Default for Config {
             ai_stt_model: String::new(),
             ai_key: String::new(),
             sip_port: 5060,
+            h323_port: 1720,
             sip_number: String::new(),
             sip_address: String::new(),
             sip_trunk: String::new(),
@@ -219,8 +222,8 @@ impl Config {
     }
 
     /// What the sockets depend on (lib.rs bind): when it changes, the server opens them again.
-    pub fn network(&self) -> (u16, bool, u16, bool, u16) {
-        (self.port, self.public, self.sip_port, self.sfu, self.media_port)
+    pub fn network(&self) -> (u16, bool, u16, bool, u16, u16) {
+        (self.port, self.public, self.sip_port, self.sfu, self.media_port, self.h323_port)
     }
 
     /// Takes the fields the admin console may change.
@@ -293,6 +296,9 @@ impl Config {
         }
         if let Some(x) = n("sipPort").filter(|p| *p <= 65535) {
             self.sip_port = x as u16;
+        }
+        if let Some(x) = n("h323Port").filter(|p| *p <= 65535) {
+            self.h323_port = x as u16;
         }
         if let Some(x) = s("sipNumber") {
             self.sip_number = x.trim().chars().take(40).collect();

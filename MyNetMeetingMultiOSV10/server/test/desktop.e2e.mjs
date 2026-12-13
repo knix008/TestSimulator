@@ -27,7 +27,7 @@ mkdirSync(config, { recursive: true });
 mkdirSync(data, { recursive: true });
 const PORT = Number(MYMEET_PORT) || await freePort();
 // The server's settings before the first start: this port, this computer only, no phones.
-writeFileSync(join(data, 'server.json'), JSON.stringify({ name: 'Desktop test', port: PORT, public: false, sipPort: 0 }));
+writeFileSync(join(data, 'server.json'), JSON.stringify({ name: 'Desktop test', port: PORT, public: false, sipPort: 0, h323Port: 0 }));
 const debugPort = await freePort();
 const app = spawn(APP, [], { env: { ...process.env, MYMEET_CONFIG_DIR: config, MYMEET_DATA_DIR: data, MYMEET_DEBUG_PORT: String(debugPort) }, stdio: 'ignore' });
 const exited = new Promise((resolve) => app.on('exit', resolve));

@@ -267,6 +267,7 @@ fn set_config(hub: &Arc<Hub>, args: &Value, who: &str) -> Result<Value, String> 
             c.port = before.port;
             c.public = before.public;
             c.sip_port = before.sip_port;
+            c.h323_port = before.h323_port;
             if let Some(path) = &hub.cfg_path {
                 let _ = c.save(path);
             }

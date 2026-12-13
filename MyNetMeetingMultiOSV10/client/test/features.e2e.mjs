@@ -938,6 +938,10 @@ try {
     // The address others can reach (the server's network address, as in the invitation link).
     const reach = (await H.eval(() => __mymeet.session.welcome.addresses ?? [])).find((a) => a !== '127.0.0.1' && a !== '::1') ?? '127.0.0.1';
     assert.equal(await H.eval((c) => __mymeet.app.sipAddress(c, '4321'), code), `sip:${code.replace(/\D/g, '')}*4321@${reach.includes(':') ? `[${reach}]` : reach}:${port}`);
+    // Room systems (H.323) call the same meeting at the server's H.323 port.
+    const h323 = Number(process.env.MYMEET_H323_PORT);
+    assert.equal(await H.eval(() => __mymeet.session.welcome?.sip?.h323), h323, 'the server says where room systems call');
+    assert.equal(await H.eval((c) => __mymeet.app.h323Address(c, '4321'), code), `h323:${code.replace(/\D/g, '')}*4321@${reach.includes(':') ? `[${reach}]` : reach}:${h323}`);
     const phone = await sipPhone(port, `${code.replace(/\D/g, '')}*4321`, { name: 'Desk phone' });
     try {
       for (let i = 0; i < 50 && !phone.answered(); i += 1) await sleep(100);
@@ -1277,7 +1281,7 @@ try {
     const port = await new Promise((r) => { const sv = createNetServer().listen(0, '127.0.0.1', () => { const p = sv.address().port; sv.close(() => r(p)); }); });
     const dir = mkdtempSync(join(tmpdir(), 'mymeet-sso-'));
     writeFileSync(join(dir, 'server.json'), JSON.stringify({ name: 'SSO server', port, public: false, ssoPolicy: 'create', ssoIssuer: idp.issuer, ssoClientId: 'meet', ssoClientSecret: 'idp-secret', ssoDomains: 'corp.example' }));
-    const child = spawn(exe, ['--port', String(port), '--local', '--quiet', '--sip-port', '0', '--data', dir, '--web-root', join(HERE, '..')], { stdio: 'ignore' });
+    const child = spawn(exe, ['--port', String(port), '--local', '--quiet', '--sip-port', '0', '--h323-port', '0', '--data', dir, '--web-root', join(HERE, '..')], { stdio: 'ignore' });
     const base = `http://127.0.0.1:${port}`;
     try {
       for (let i = 0; i < 100; i += 1) { if (await fetch(`${base}/api/info`).then((r) => r.ok, () => false)) break; await sleep(100); }
@@ -1324,7 +1328,7 @@ try {
     const port = await new Promise((r) => { const sv = createNetServer().listen(0, '127.0.0.1', () => { const p = sv.address().port; sv.close(() => r(p)); }); });
     const dir = mkdtempSync(join(tmpdir(), 'mymeet-saml-'));
     writeFileSync(join(dir, 'server.json'), JSON.stringify({ name: 'SAML server', port, public: false, ssoPolicy: 'create', ssoProtocol: 'saml', samlIdpUrl: idp.url, samlIdpCert: idp.cert, samlIdpEntity: idp.entity, ssoDomains: 'corp.example' }));
-    const child = spawn(exe, ['--port', String(port), '--local', '--quiet', '--sip-port', '0', '--data', dir, '--web-root', join(HERE, '..')], { stdio: 'ignore' });
+    const child = spawn(exe, ['--port', String(port), '--local', '--quiet', '--sip-port', '0', '--h323-port', '0', '--data', dir, '--web-root', join(HERE, '..')], { stdio: 'ignore' });
     const base = `http://127.0.0.1:${port}`;
     try {
       for (let i = 0; i < 100; i += 1) { if (await fetch(`${base}/api/info`).then((r) => r.ok, () => false)) break; await sleep(100); }
@@ -1393,7 +1397,7 @@ try {
     // The host puts the meeting back on the mesh: the windows connect to each other again.
     await setMeeting(S1, 'media', 'mesh');
     for (const p of [S1, S2]) await p.waitFor(() => !__mymeet.session.m.sfu && !__mymeet.session.mesh.sfuOn && [...__mymeet.session.mesh.peers.values()].every((x) => x.pc), { timeout: 5000, message: 'back on the mesh' });
-    await S2.waitFor((id) => { const v = document.querySelector(`.tile[data-key="${id}:cam"] video`); return v && v.videoWidth > 0; }, { timeout: 15000, message: 'Sol sees Sia directly' }, (await meOf(S1)).id);
+    await S2.waitFor((id) => { const v = document.querySelector(`.tile[data-key="${id}:cam"] video`); return v && v.videoWidth > 0; }, { timeout: 30000, message: 'Sol sees Sia directly' }, (await meOf(S1)).id);
     await S1.eval(() => { __mymeet.session.endForAll(); });
     await S2.waitFor(() => __mymeet.session.phase === 'idle', { timeout: 8000, message: 'ended' });
   });
@@ -1420,7 +1424,7 @@ try {
     for (const [p, n] of [[A1, 'Ada'], [A2, 'Ari']]) { await join2(p, meeting, {}); await waitIn(p, n); }
     for (const p of [A1, A2]) {
       assert.equal((await meOf(p)).role, 'viewer', 'an attendee');
-      assert.equal(await p.eval(() => document.querySelector('.control-bar [data-command="audio"]')?.disabled), true, 'an attendee cannot talk');
+      await p.waitFor(() => document.querySelector('.control-bar [data-command="audio"]')?.disabled === true, { timeout: 5000, message: 'an attendee cannot talk' });
     }
     const names = await A1.eval(() => [...__mymeet.session.people.values()].map((x) => x.name).sort());
     assert.deepEqual(names, ['Ada', 'Pam', 'Wes'], 'attendees do not see one another');

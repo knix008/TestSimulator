@@ -92,6 +92,7 @@ pub struct TestServer {
     pub port: u16,
     /// The server's SIP port (UDP) for the phone tests.
     pub sip_port: u16,
+    pub h323_port: u16,
     /// Where the server looks for its AI service (the tests' stand-in listens there).
     pub ai_port: u16,
     pub dir: PathBuf,
@@ -117,10 +118,11 @@ pub fn test_server(tag: &str) -> Result<TestServer> {
     std::fs::create_dir_all(&dir)?;
     let port = std::net::TcpListener::bind("127.0.0.1:0").and_then(|l| l.local_addr()).map(|a| a.port()).unwrap_or(47900);
     let sip_port = std::net::UdpSocket::bind("127.0.0.1:0").and_then(|s| s.local_addr()).map(|a| a.port()).unwrap_or(47960);
+    let h323_port = std::net::TcpListener::bind("127.0.0.1:0").and_then(|s| s.local_addr()).map(|a| a.port()).unwrap_or(47961);
     let ai_port = std::net::TcpListener::bind("127.0.0.1:0").and_then(|l| l.local_addr()).map(|a| a.port()).unwrap_or(47961);
     let exe = util::server_exe("debug");
     let child = util::command(&exe.to_string_lossy())
-        .args(["--port", &port.to_string(), "--local", "--quiet", "--name", "Test server", "--sip-port", &sip_port.to_string()])
+        .args(["--port", &port.to_string(), "--local", "--quiet", "--name", "Test server", "--sip-port", &sip_port.to_string(), "--h323-port", &h323_port.to_string()])
         // The doc pictures show the built-in summary (no AI service there).
         .args(if tag == "shots" { vec![] } else { vec!["--ai-url".to_string(), format!("http://127.0.0.1:{ai_port}/v1"), "--ai-model".into(), "test-model".into()] })
         .arg("--data")
@@ -131,7 +133,7 @@ pub fn test_server(tag: &str) -> Result<TestServer> {
         .stderr(Stdio::null())
         .spawn()
         .with_context(|| format!("starting {}", exe.display()))?;
-    let server = TestServer { child, port, sip_port, ai_port, dir };
+    let server = TestServer { child, port, sip_port, h323_port, ai_port, dir };
     let deadline = Instant::now() + Duration::from_secs(20);
     while std::net::TcpStream::connect(("127.0.0.1", port)).is_err() {
         if Instant::now() > deadline {

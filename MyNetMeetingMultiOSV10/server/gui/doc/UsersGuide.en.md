@@ -1,6 +1,6 @@
 # MyNetMeetingServer User's Guide
 
-MyNetMeetingServer is the meeting server of MyNetMeeting. It runs the meetings, waiting rooms, chat files, cloud recordings, live streaming, joining by phone (SIP) and AI summaries. Every setting and everything the server is doing is on one set of pages:
+MyNetMeetingServer is the meeting server of MyNetMeeting. It runs the meetings, waiting rooms, chat files, cloud recordings, live streaming, joining by phone (SIP) and from room systems (H.323), and AI summaries. Every setting and everything the server is doing is on one set of pages:
 
 - **The program with a window** (Windows, macOS, Linux): the server runs inside the program, and keeps running with its tray icon when the window is closed.
 - **The browser admin console** (Web): open `https://<server address>:<port>/admin/` and log in with the admin password. The pages and what they do are the same as in the window.
@@ -30,7 +30,7 @@ The start screen's cards move by dragging and resize from their corner. The movi
 
 ![Dashboard](images/en/dashboard.webp)
 
-- **Server**: name, port, SIP port, running time, version, how summaries are made. Start, stop and restart here.
+- **Server**: name, port, SIP port, H.323 port, running time, version, how summaries are made. Start, stop and restart here.
 - **Now**: meetings, people, connections, bookings and recordings; each opens its page.
 - **Addresses to join at**: the join address on each of this computer's network addresses, and the certificate fingerprint; the copy buttons copy them.
 - **Checks**: the server is stopped, no admin password, no meeting creation password, this computer only, no browser client, recordings almost out of space. **Fix** opens the setting.
@@ -128,6 +128,7 @@ How long chat files and recordings are kept, the most space for recordings, the 
 
 - **SIP port**: the UDP port phones and SIP trunks call (0 = off, 5060 by default).
 - **Phone number**: the number a SIP trunk brings to this server, shown in invitations.
+- **H.323 port**: the TCP port H.323 room systems call (0 = off, 1720 by default).
 - **SIP trunk for calling out**: where calls go when a host uses **Call a phone** with a phone number (host[:port]). Empty: only SIP addresses (name@host) can be called.
 - **Address for the sound**: behind NAT, the public IP; empty, the address the call came in on.
 - **First and last RTP port**: the UDP range for the calls' sound (0, 0 = any free port). A range the wrong way round is not applied.
@@ -135,6 +136,8 @@ How long chat files and recordings are kept, the most space for recordings, the 
 Phones join by calling the meeting's code and passcode. A real phone number comes from a SIP trunk provider pointed at this port. The calls hosts place from a meeting go out from this port too, and the answered line comes into that meeting without passcode or waiting room. End-to-end encrypted meetings take no phones.
 
 Video phones and room systems (H.264) send and get video too: theirs shows in the meeting as a tile, and the meeting as the phone bridge window draws it goes back to them. Video RTP uses the same RTP port range.
+
+H.323 room systems call `<meeting code>*<passcode>` (as a number, an H.323 ID or `h323:<meeting code>*<passcode>@<server>`), or the server's address alone and then enter the meeting code and passcode on the keypad when the tones ask. The room system must use Fast Connect; it sends and gets G.711 sound and H.264 video. It shows in the people list under its H.323 ID (or display name), and on its keypad `*6` turns the microphone on and off and `*9` raises or lowers the hand. The address for the sound and the RTP range are shared with SIP.
 
 The server also gives the scheduled meetings as calendar feeds (`/calendar/<key>.ics`). The app that scheduled them picks the key; only titles, times and links are in them (never passcodes or host keys).
 
@@ -173,7 +176,7 @@ Open `https://<server address>:<port>/admin/`. The server uses its own certifica
 ## 6. The server without a window
 
 ```
-mymeetserver --port 47800 --admin-password <password> [--name name] [--local] [--web-root folder] [--data folder] [--sip-port 5060]
+mymeetserver --port 47800 --admin-password <password> [--name name] [--local] [--web-root folder] [--data folder] [--sip-port 5060] [--h323-port 1720]
 ```
 
 Once it runs, every setting is changed from the browser admin console. On Linux, the `mymeetserver.service` file that comes with it installs it as a system service.

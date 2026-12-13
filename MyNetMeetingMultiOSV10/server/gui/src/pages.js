@@ -35,7 +35,7 @@ export const PAGE_KEYS = {
   limits: ['maxParticipants', 'maxMeetings', 'maxMinutes', 'maxFileMb'],
   network: ['sfu', 'mediaPort', 'sfuFrom', 'iceServers'],
   storage: ['keepFilesHours', 'keepRecordingsDays', 'maxRecordingsGb'],
-  phone: ['sipPort', 'sipNumber', 'sipTrunk', 'sipAddress', 'rtpPortMin', 'rtpPortMax'],
+  phone: ['sipPort', 'sipNumber', 'sipTrunk', 'h323Port', 'sipAddress', 'rtpPortMin', 'rtpPortMax'],
   ai: ['aiUrl', 'aiModel', 'aiSttModel'],
   startup: [],
 };
@@ -45,7 +45,7 @@ export const DEFAULTS = {
   port: 47800, public: true, discovery: true, stun: true, webRoot: '', createPolicy: 'anyone', ssoPolicy: 'off', ssoProtocol: 'oidc', ssoIssuer: '', ssoClientId: '', ssoDomains: '', samlIdpUrl: '', samlIdpCert: '', samlIdpEntity: '', samlSpEntity: '',
   maxParticipants: 50, maxMeetings: 100, maxMinutes: 0, maxFileMb: 100, iceServers: [], sfu: true, mediaPort: 0, sfuFrom: 5,
   keepFilesHours: 24, keepRecordingsDays: 30, maxRecordingsGb: 20,
-  sipPort: 5060, sipNumber: '', sipTrunk: '', sipAddress: '', rtpPortMin: 0, rtpPortMax: 0, aiUrl: '', aiModel: '', aiSttModel: '',
+  sipPort: 5060, h323Port: 1720, sipNumber: '', sipTrunk: '', sipAddress: '', rtpPortMin: 0, rtpPortMax: 0, aiUrl: '', aiModel: '', aiSttModel: '',
 };
 
 // ───────────────────────── values in the draft (dotted paths: "iceServers.0.urls")
@@ -225,14 +225,18 @@ function settingsCards(app, id, cfg) {
           F.text('sipTrunk', 'dialOut', { placeholder: 'cfg.sipTrunk.placeholder', when: (x) => x.sipPort > 0 }),
           F.custom('sipState', () => `<div class="row"><span class="row-label">${icon('phoneBridge')}<span>${h(t('sip.state'))}</span></span><span class="row-control"><span class="badge ${s.sipPort ? 'ok' : 'info'}">${h(s.sipPort ? t('sip.listening', { port: s.sipPort }) : t('sip.off'))}</span></span></div>`),
         ], cfg),
+        card('h323', 'camera', [
+          F.num('h323Port', 'port', 0, 65535, { unit: 'unit.zeroOff' }),
+          F.custom('h323State', () => `<div class="row"><span class="row-label">${icon('phoneBridge')}<span>${h(t('sip.state'))}</span></span><span class="row-control"><span class="badge ${s.h323Port ? 'ok' : 'info'}">${h(s.h323Port ? t('h323.listening', { port: s.h323Port }) : t('sip.off'))}</span></span></div>`),
+        ], cfg),
         card('nat', 'network', [
-          F.text('sipAddress', 'ipAddress', { placeholder: 'cfg.sipAddress.placeholder', when: (x) => x.sipPort > 0 }),
-          F.num('rtpPortMin', 'port', 0, 65535, { unit: 'unit.zeroAny', when: (x) => x.sipPort > 0 }),
-          F.num('rtpPortMax', 'port', 0, 65535, { unit: 'unit.zeroAny', when: (x) => x.sipPort > 0 }),
+          F.text('sipAddress', 'ipAddress', { placeholder: 'cfg.sipAddress.placeholder', when: (x) => x.sipPort > 0 || x.h323Port > 0 }),
+          F.num('rtpPortMin', 'port', 0, 65535, { unit: 'unit.zeroAny', when: (x) => x.sipPort > 0 || x.h323Port > 0 }),
+          F.num('rtpPortMax', 'port', 0, 65535, { unit: 'unit.zeroAny', when: (x) => x.sipPort > 0 || x.h323Port > 0 }),
           ...(rtpRangeBad(cfg) ? [F.note('note.rtpRange', 'warning')] : []),
           F.note('note.nat'),
         ], cfg),
-        card('sipHow', 'info', [F.note('note.sipHow'), F.custom('sipExample', () => `<pre class="code-line">sip:&lt;${h(t('sip.code'))}&gt;*&lt;${h(t('sip.passcode'))}&gt;@${h(app.primaryAddress())}:${h(String(cfg.sipPort || 5060))}</pre>`)], cfg, { wide: true }),
+        card('sipHow', 'info', [F.note('note.sipHow'), F.custom('sipExample', () => `<pre class="code-line">sip:&lt;${h(t('sip.code'))}&gt;*&lt;${h(t('sip.passcode'))}&gt;@${h(app.primaryAddress())}:${h(String(cfg.sipPort || 5060))}</pre>`), F.custom('h323Example', () => `<pre class="code-line">h323:&lt;${h(t('sip.code'))}&gt;*&lt;${h(t('sip.passcode'))}&gt;@${h(app.primaryAddress())}${(cfg.h323Port || 1720) === 1720 ? '' : `:${h(String(cfg.h323Port))}`}</pre>`)], cfg, { wide: true }),
       ];
     case 'ai':
       return [
@@ -347,6 +351,7 @@ function dashboardHtml(app) {
         <dt>${icon('hostName')}<span>${h(t('dash.name'))}</span></dt><dd title="${h(s.name ?? '')}">${h(s.name ?? '—')}</dd>
         <dt>${icon('port')}<span>${h(t('dash.port'))}</span></dt><dd>${running ? h(String(s.port ?? '')) : '—'}</dd>
         <dt>${icon('phone')}<span>${h(t('dash.sip'))}</span></dt><dd>${running && s.sipPort ? h(String(s.sipPort)) : '—'}</dd>
+        <dt>${icon('camera')}<span>${h(t('dash.h323'))}</span></dt><dd>${running && s.h323Port ? h(String(s.h323Port)) : '—'}</dd>
         <dt>${icon('clock')}<span>${h(t('dash.uptime'))}</span></dt><dd data-uptime>${running && s.startedAt ? ago(s.startedAt) : '—'}</dd>
         <dt>${icon('tag')}<span>${h(t('about.version'))}</span></dt><dd>${h(s.version ?? '—')}</dd>
         <dt>${icon('aiSummary')}<span>${h(t('dash.ai'))}</span></dt><dd>${h(t(s.ai ? 'dash.aiOn' : 'dash.aiBuiltIn'))}</dd>

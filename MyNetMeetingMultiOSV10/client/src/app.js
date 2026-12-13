@@ -150,6 +150,14 @@ function sipAddress(code, passcode = '', server = session.conn.address) {
   return `sip:${code.replace(/\D/g, '')}${passcode ? `*${passcode}` : ''}@${hostName.includes(':') ? `[${hostName}]` : hostName}:${port}`;
 }
 
+/** The address an H.323 room system calls to join: h323:<code>*<passcode>@server[:port]. */
+function h323Address(code, passcode = '', server = session.conn.address) {
+  const port = session.welcome?.sip?.h323;
+  if (!port || !code) return '';
+  const hostName = new URL(meetingLink(code, server)).hostname.replace(/^\[|\]$/g, '');
+  return `h323:${code.replace(/\D/g, '')}${passcode ? `*${passcode}` : ''}@${hostName.includes(':') ? `[${hostName}]` : hostName}${port === 1720 ? '' : `:${port}`}`;
+}
+
 /** Scheduled meetings still to come, soonest first, with `next` (their next time). */
 function upcoming() {
   const now = Date.now();
@@ -176,6 +184,7 @@ const app = {
   meetingLink,
   serverUrl,
   sipAddress,
+  h323Address,
   registerLink,
   personalLink,
   defaultServer,

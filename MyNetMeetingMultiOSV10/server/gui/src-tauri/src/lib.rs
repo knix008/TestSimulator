@@ -652,7 +652,7 @@ fn install_language_script(language: Option<&str>) -> String {
 /// the program: the window shows it, and the settings can change it.
 fn start_server() -> Result<Arc<Hub>, String> {
     let data_dir = mymeet_server::config::default_data_dir();
-    let running = mymeet_server::start(mymeet_server::Options { data_dir, web_root: None, port: None, quiet: true, ephemeral: false, sip_port: None, ai_url: None, listen: false })?;
+    let running = mymeet_server::start(mymeet_server::Options { data_dir, web_root: None, port: None, quiet: true, ephemeral: false, sip_port: None, h323_port: None, ai_url: None, listen: false })?;
     if files::data_get("startServer").as_bool().unwrap_or(true) {
         if let Err(e) = mymeet_server::bind(&running.hub) {
             running.hub.log.error(format!("The server could not start: {e}"));

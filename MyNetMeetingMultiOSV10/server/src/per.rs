@@ -114,7 +114,7 @@ pub struct Writer {
 
 impl Writer {
     fn bit(&mut self, b: bool) {
-        if self.bits % 8 == 0 {
+        if self.bits.is_multiple_of(8) {
             self.buf.push(0);
         }
         if b {
@@ -132,7 +132,7 @@ impl Writer {
         self.bits = self.buf.len() * 8;
     }
     fn octets(&mut self, b: &[u8]) {
-        if self.bits % 8 == 0 {
+        if self.bits.is_multiple_of(8) {
             self.buf.extend_from_slice(b);
             self.bits += b.len() * 8;
         } else {
@@ -174,7 +174,7 @@ impl<'a> Reader<'a> {
         self.pos = self.pos.div_ceil(8) * 8;
     }
     fn octets(&mut self, n: usize) -> R<Vec<u8>> {
-        if self.pos % 8 == 0 {
+        if self.pos.is_multiple_of(8) {
             let start = self.pos / 8;
             let out = self.data.get(start..start + n).ok_or("per.short")?.to_vec();
             self.pos += n * 8;
@@ -351,7 +351,7 @@ pub fn hex(b: &[u8]) -> String {
 }
 
 pub fn unhex(s: &str) -> R<Vec<u8>> {
-    if s.len() % 2 != 0 {
+    if !s.len().is_multiple_of(2) {
         return Err("per.hex".into());
     }
     (0..s.len()).step_by(2).map(|i| u8::from_str_radix(&s[i..i + 2], 16).map_err(|_| "per.hex".to_string())).collect()
@@ -412,7 +412,7 @@ impl Schema {
         self.types.get(name).ok_or_else(|| format!("per.unknownType {name}"))
     }
 
-    /// Encodes `v` as the named type ("H323-MESSAGES.H323-UserInformation").
+    /// Encodes `v` as the named type ("H323-MESSAGES.H323_UserInformation").
     pub fn encode(&self, ty: &str, v: &Value) -> R<Vec<u8>> {
         let mut w = Writer::default();
         self.put(&mut w, self.get(ty)?, v, 0)?;
@@ -846,6 +846,6 @@ mod tests {
         let t = json!({ "ipAddress": { "ip": "7f000001", "port": 1720 } });
         assert_eq!(s.encode("H323-MESSAGES.TransportAddress", &t).unwrap(), vec![0x00, 0x7f, 0x00, 0x00, 0x01, 0x06, 0xb8]);
         assert!(s.encode("H323-MESSAGES.TransportAddress", &json!({ "ipAddress": { "ip": "7f00" , "port": 1 } })).is_err(), "four octets");
-        assert!(s.decode("H323-MESSAGES.H323-UserInformation", &[0xff, 0xff]).is_err());
+        assert!(s.decode("H323-MESSAGES.H323_UserInformation", &[0xff, 0xff]).is_err());
     }
 }

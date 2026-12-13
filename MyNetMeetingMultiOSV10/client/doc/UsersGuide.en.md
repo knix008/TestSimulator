@@ -179,6 +179,8 @@ A host calls someone from **Host → Call a phone** with a phone number or a SIP
 
 A SIP video phone or room system (H.264) that calls in shows its picture in the meeting as a tile, like anyone else's. The window that is the phone bridge draws the meeting (whoever is talking) and sends it back, so the room sees the people too. Phones without video still join with sound only.
 
+H.323 room systems join too. When the server has H.323 on (TCP 1720 by default), the **Invite** window and the invitation text show an `h323:meetingID*passcode@server` address. A room system that calls it (or the number `meetingID*passcode`) comes in with video and sound; one that calls only the server's address enters the meeting ID and passcode on its keypad when the tones ask.
+
 ## Remote control
 
 Ask the one sharing a screen for **remote control**; when they allow it, you work their screen with your mouse and keyboard. They can take it back at any time. The one controlled must use the desktop app.

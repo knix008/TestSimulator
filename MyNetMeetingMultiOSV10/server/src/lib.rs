@@ -8,6 +8,7 @@ pub mod calendar;
 pub mod config;
 pub mod conn;
 pub mod http;
+pub mod h323;
 pub mod hub;
 pub mod jose;
 pub mod media;
@@ -58,6 +59,8 @@ pub struct Options {
     pub ephemeral: bool,
     /// The SIP port for joining by phone, instead of the settings' (0 = off).
     pub sip_port: Option<u16>,
+    /// The H.323 port for room systems, instead of the settings' (0 = off).
+    pub h323_port: Option<u16>,
     /// The AI service, instead of the settings' (tests).
     pub ai_url: Option<String>,
     /// Open the sockets now (false: the caller does, with `bind`, and shows what went wrong).
@@ -78,6 +81,9 @@ pub fn start(options: Options) -> Result<Running, String> {
     }
     if let Some(port) = options.sip_port {
         cfg.sip_port = port;
+    }
+    if let Some(port) = options.h323_port {
+        cfg.h323_port = port;
     }
     if let Some(url) = &options.ai_url {
         cfg.ai_url.clone_from(url);
@@ -138,6 +144,12 @@ pub fn bind(hub: &Arc<Hub>) -> Result<u16, String> {
         (_, Some(u)) => Some(Ok(u)),
         (p, None) => Some(retry(|| UdpSocket::bind((addr, p)))),
     };
+    let same_h323 = held.as_ref().filter(|b| b.addr == addr && cfg.h323_port != 0 && b.h323_port == cfg.h323_port).and_then(|b| b.h323.as_ref()).and_then(|l| l.try_clone().ok());
+    let h323 = match (cfg.h323_port, same_h323) {
+        (0, _) => None,
+        (_, Some(l)) => Some(Ok(l)),
+        (p, None) => Some(retry(|| TcpListener::bind((addr, p)))),
+    };
     *held = Some(hub::Bound {
         addr,
         port,
@@ -145,6 +157,8 @@ pub fn bind(hub: &Arc<Hub>) -> Result<u16, String> {
         udp: stun.as_ref().ok().and_then(|u| u.try_clone().ok()),
         sip_port: cfg.sip_port,
         sip: sip.as_ref().and_then(|r| r.as_ref().ok()).and_then(|u| u.try_clone().ok()),
+        h323_port: cfg.h323_port,
+        h323: h323.as_ref().and_then(|r| r.as_ref().ok()).and_then(|l| l.try_clone().ok()),
     });
     drop(held);
     // From here on the new sockets serve; the old threads see the new generation and stop.
@@ -188,6 +202,16 @@ pub fn bind(hub: &Arc<Hub>) -> Result<u16, String> {
         Some(Err(e)) => hub.log.warn(format!("Joining by phone (SIP on UDP {}) is not available: {e}", cfg.sip_port)),
         None => {}
     }
+    hub.h323_port.store(0, Ordering::Relaxed);
+    match h323 {
+        Some(Ok(listener)) => {
+            hub.h323_port.store(listener.local_addr().map(|a| a.port()).unwrap_or(cfg.h323_port), Ordering::Relaxed);
+            let h = hub.clone();
+            std::thread::spawn(move || h323::run_h323(h, listener, generation));
+        }
+        Some(Err(e)) => hub.log.warn(format!("Room systems (H.323 on TCP {}) are not available: {e}", cfg.h323_port)),
+        None => {}
+    }
     // The media router: its own UDP port on this computer's addresses (the meeting port + 2 unless set).
     *hub.sfu.lock().unwrap() = None;
     if cfg.sfu {
@@ -217,6 +241,10 @@ pub fn bind(hub: &Arc<Hub>) -> Result<u16, String> {
     if sip != 0 {
         hub.log.info(format!("Joining by phone: SIP on UDP port {sip}"));
     }
+    let h323 = hub.h323_port.load(Ordering::Relaxed);
+    if h323 != 0 {
+        hub.log.info(format!("Room systems: H.323 on TCP port {h323}"));
+    }
     Ok(port)
 }
 
@@ -241,6 +269,7 @@ pub fn unbind(hub: &Arc<Hub>) {
     *hub.sfu.lock().unwrap() = None;
     hub.generation.fetch_add(1, Ordering::SeqCst);
     hub.sip_port.store(0, Ordering::Relaxed);
+    hub.h323_port.store(0, Ordering::Relaxed);
     hub.listening.store(false, Ordering::SeqCst);
     hub.log.info("The server stopped (no meetings, no connections)");
 }
