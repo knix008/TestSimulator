@@ -23,7 +23,7 @@ export default {
   'welcome.sample': '샘플 열기',
 
   // ── menus
-  'menu.file': '파일', 'menu.edit': '편집', 'menu.view': '보기', 'menu.insert': '삽입', 'menu.format': '서식', 'menu.formulas': '수식', 'menu.review': '검토', 'menu.pageLayout': '페이지 레이아웃', 'menu.developer': '개발 도구', 'menu.data': '데이터', 'menu.chart': '차트', 'menu.help': '도움말', 'menu.home': '홈',
+  'menu.file': '파일', 'menu.edit': '편집', 'menu.view': '보기', 'menu.insert': '삽입', 'menu.draw': '그리기', 'menu.format': '서식', 'menu.formulas': '수식', 'menu.review': '검토', 'menu.pageLayout': '페이지 레이아웃', 'menu.developer': '개발 도구', 'menu.data': '데이터', 'menu.chart': '차트', 'menu.help': '도움말', 'menu.home': '홈',
   'submenu.sampleList': '샘플 차트', 'submenu.exportAs': '형식 지정 내보내기', 'submenu.exportData': '데이터 내보내기', 'submenu.copyAs': '복사',
   'submenu.columnType': '열 형식', 'submenu.legend': '범례 위치', 'submenu.palettes': '색 구성', 'submenu.chartBackground': '차트 배경',
   'submenu.panels': '패널', 'submenu.zoom': '확대/축소', 'submenu.appearance': '모양',
@@ -216,7 +216,7 @@ export default {
   'tutorial.layout.title': '화면 배치', 'tutorial.layout.text': '데이터와 차트의 자리를 바꾸고, 차트를 아래 또는 오른쪽에 둘 수 있습니다. 패널은 끌어서 크기를 바꿉니다.',
   'tutorial.settings.title': '설정', 'tutorial.settings.text': '새 차트의 기본 색 구성·배경·범례·크기와 가져오기 기본값을 설정에서 정합니다.',
   'tutorial.help.title': '도움말', 'tutorial.help.text': '사용 설명서·튜토리얼 문서·바로 가기 키는 도움말 메뉴에 있습니다.',
-  'tutorial.finish.title': '끝', 'tutorial.finish.text': '예제 하나로 모든 기능을 둘러봤습니다. 이 단추(F11)로 언제든 다시 볼 수 있습니다. 이제 내 데이터로 차트를 만들어 보세요!',
+  'tutorial.finish.title': '끝', 'tutorial.finish.text': '예제 하나로 모든 기능을 둘러봤습니다. 도움말 메뉴(또는 F11)에서 언제든 다시 볼 수 있습니다. 이제 내 데이터로 차트를 만들어 보세요!',
   // ── shared strings that spoke of another program
   'drop.hint': '여기에 놓으면 엽니다 (.mychart · CSV · TSV · xlsx · ods · JSON · XML · HTML · Markdown)',
   'print.empty': '인쇄할 차트가 없습니다.',

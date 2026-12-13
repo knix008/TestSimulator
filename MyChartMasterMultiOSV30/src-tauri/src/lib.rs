@@ -866,7 +866,7 @@ pub fn run() {
                     .inner_size(f64::from(state.width) / scale, f64::from(state.height) / scale)
                     // A later copy opens beside the first, not maximized over it.
                     .maximized(state.maximized && others == 0),
-                None => builder.inner_size(1480.0, 900.0).center(),
+                None => builder.inner_size(1320.0, 860.0).center(),
             };
             let main = builder.build()?;
             // The page shows the window once it has drawn itself (src/app.js start). If it never runs

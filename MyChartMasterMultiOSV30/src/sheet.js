@@ -464,7 +464,7 @@ function publishUi() {
         icons: Object.fromEntries(ids.map((id) => [id, COMMANDS[id].icon ?? (COMMANDS[id].swatch ? 'cellStyles' : 'menu')])),
         keys: Object.fromEntries(ids.filter((id) => COMMANDS[id].key).map((id) => [id, COMMANDS[id].key])),
         menus: MENUS,
-        drops: { borderMenu: BORDER_ITEMS, condMenu: COND_ITEMS, tableMenu: TABLE_ITEMS, tableDesignMenu: TABLE_DESIGN_ITEMS, cellStyleMenu: CELL_STYLE_ITEMS, ...ext.drops, ...data.drops, ...office.drops },
+        drops: { alignMenu: ALIGN_ITEMS, sortFilterMenu: SORT_FILTER_ITEMS, borderMenu: BORDER_ITEMS, condMenu: COND_ITEMS, tableMenu: TABLE_ITEMS, tableDesignMenu: TABLE_DESIGN_ITEMS, cellStyleMenu: CELL_STYLE_ITEMS, ...ext.drops, ...data.drops, ...office.drops },
         numberFormats: NUMBER_FORMATS,
       };
     }
@@ -3512,6 +3512,8 @@ const COMMANDS = {
   fontSmaller: { icon: 'fontSmaller', key: 'Ctrl+Shift+,', enabled: has, run: () => fontStep(-1) },
   formatPainter: { icon: 'painterBrush', enabled: has, checked: () => Boolean(S.painter), run: () => formatPainterCmd() },
   cellStyleMenu: { icon: 'cellStyles', enabled: has, run: () => openToolMenu('cellStyleMenu', CELL_STYLE_ITEMS) },
+  alignMenu: { icon: 'oAlignMenu', enabled: has, run: () => openToolMenu('alignMenu', ALIGN_ITEMS) },
+  sortFilterMenu: { icon: 'oSortFilter', enabled: has, run: () => openToolMenu('sortFilterMenu', SORT_FILTER_ITEMS) },
   ...Object.fromEntries(Object.keys(CELL_STYLES).map((k) => [`cellStyle:${k}`, { icon: 'cellStyles', swatch: k, enabled: has, run: () => cellStyleCmd(k) }])),
   insertCellsDown: { icon: 'shiftDown', enabled: has, run: () => shiftCmd('down') },
   insertCellsRight: { icon: 'shiftRight', enabled: has, run: () => shiftCmd('right') },
@@ -3746,6 +3748,8 @@ const MENUS = {
 }
 const MENU_ICONS = { file: 'file', edit: 'edit', view: 'eye', insert: 'insertCells', draw: 'oPen', pageLayout: 'pageSetup', format: 'fillColor', formulas: 'functionIcon', data: 'dataGrid', review: 'noteAdd', developer: 'macros' };
 const CELL_STYLE_ITEMS = Object.keys(CELL_STYLES).map((k) => `cellStyle:${k}`);
+const ALIGN_ITEMS = ['alignLeft', 'alignCenter', 'alignRight', 'alignJustify', '-', 'alignTop', 'alignMiddle', 'alignBottom', '-', 'indentMore', 'indentLess'];
+const SORT_FILTER_ITEMS = ['sortAsc', 'sortDesc', 'sortCustom', '-', 'filter', 'clearFilter', 'filterBySelection', 'advancedFilter'];
 const BORDER_ITEMS = ['borderAll', 'borderOutline', 'borderTop', 'borderBottom', 'borderLeft', 'borderRight', 'borderThickBottom', '-', 'borderNone'];
 const COND_ITEMS = ['condBar', 'condScale', 'condScale2', 'condArrows', 'condTraffic', 'condSigns', '-', 'condGreater', 'condLess', 'condBetween', 'condEqual', 'condTextContains', 'condFormula', '-', 'condAbove', 'condBelow', 'condTop', 'condBottom', 'condDup', 'condUnique', 'condNeg', '-', 'condClear', 'condClearAll'];
 const ORIENT_ITEMS = ['angleCCW', 'angleCW', 'rotateUp', 'rotateDown', 'verticalText', '-', 'rotateNone'];

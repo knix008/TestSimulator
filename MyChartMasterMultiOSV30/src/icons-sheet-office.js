@@ -1,6 +1,8 @@
 // Icons of the data editor's remaining spreadsheet tools (src/sheet-office.js): objects, drawing, arranging, themes,
 // review, view, Quick Analysis, file and formula settings. 24 × 24, stroked in currentColor.
 export const SHEET_OFFICE_ICONS = {
+  oSortFilter: '<path d="M6 4v15M3 16l3 3 3-3"/><path d="M11 5h10l-4 5v5l-2 1.5V10z"/>',
+  oAlignMenu: '<path d="M3 5h13M3 9.5h9M3 14h13M3 18.5h9"/><path d="M16.5 16.5l2.5 3 2.5-3"/>',
   oDiagram: '<rect x="9" y="2.5" width="6" height="5" rx="1"/><rect x="2.5" y="16.5" width="6" height="5" rx="1"/><rect x="15.5" y="16.5" width="6" height="5" rx="1"/><path d="M12 7.5v4.5M5.5 16.5V12h13v4.5"/>',
   oIcons: '<circle cx="7" cy="7" r="3.5"/><path d="M17 3.5l3.5 6h-7z"/><rect x="3.5" y="13.5" width="7" height="7" rx="1"/><path d="M17 13.5l1.2 2.4 2.6.4-1.9 1.8.5 2.6-2.4-1.3-2.4 1.3.5-2.6-1.9-1.8 2.6-.4z"/>',
   oModel3d: '<path d="M12 2.5l8.5 4.8v9.4L12 21.5l-8.5-4.8V7.3z"/><path d="M3.5 7.3L12 12l8.5-4.7M12 12v9.5"/>',

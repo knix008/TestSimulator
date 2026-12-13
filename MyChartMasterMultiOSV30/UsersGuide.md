@@ -68,7 +68,7 @@ DOCX · Markdown 문서, CSV · xlsx 데이터로 내보내고 인쇄합니다. 
   빈 곳을 끌면 창이 움직이고, 두 번 누르면 최대화합니다.
 - **툴바**(아이콘만, 이름은 마우스를 올리면 보임): 새 차트 · 열기 · 저장 · 닫기 · 인쇄 / 실행 취소 · 다시 실행 / 가져오기 · 붙여넣기 · **내보내기** ·
   그림 복사 / 행·열 추가 · 정렬 · 행과 열 바꾸기 · 통계 / 이전·다음 차트 종류 · 데이터 레이블 · 범례 · 색 구성 /
-  축소 · 확대 · 창에 맞춤(배율은 상태 표시줄에). 오른쪽에 튜토리얼 · 테마 · 언어 · 설정 · 정보. 창을 줄여도 단추가 잘리지 않도록
+  축소 · 확대 · 창에 맞춤(배율은 상태 표시줄에). 오른쪽에 테마 · 언어 · 설정(튜토리얼과 정보는 **도움말** 메뉴에). 창을 줄여도 단추가 잘리지 않도록
   창의 최소 너비가 툴바에 맞춰집니다.
 - **탭**: 열린 차트마다 하나. 아이콘은 차트 종류, ●는 저장하지 않은 변경. 오른쪽 클릭으로 다른 탭 닫기 ·
   저장 · 복제 · 내보내기 · 인쇄. Ctrl+Tab으로 다음 탭.
@@ -80,6 +80,11 @@ DOCX · Markdown 문서, CSV · xlsx 데이터로 내보내고 인쇄합니다. 
 메뉴와 툴바)가 창을 가득 채우고, 양옆에 시트 전용 패널이 붙습니다. 차트 종류 · 차트 · 속성 패널은
 **차트 창**(Ctrl+Alt+D, 툴바의 차트 창 단추)에 있습니다. 예전처럼 주 창에 차트를 함께 두려면
 **보기 › 데이터 편집 화면** 을 끄세요.
+
+이 배치의 툴바는 자주 쓰는 것만 둡니다: 새로 만들기 · 열기 · 저장 · 인쇄 / 실행 취소 · 다시 실행 / 잘라내기 · 복사 ·
+붙여넣기 · 서식 복사 / 굵게 · 기울임 · 밑줄 · 글자색 · 채우기 색 / **맞춤**(드롭다운: 왼쪽 · 가운데 · 오른쪽 · 양쪽 ·
+위 · 가운데 · 아래 · 들여쓰기) · 줄 바꿈 · 병합 / 테두리 · 조건부 서식 · 셀 스타일 / 표시 형식(통화 · 백분율 포함) ·
+자릿수 늘림 · 줄임 / **정렬 및 필터**(드롭다운) · 찾기 / 자동 합계 · 함수 / 차트 만들기 · 차트 창. 나머지는 모두 메뉴에 있습니다.
 
 - **왼쪽 — 통합 문서 패널**(Ctrl+Shift+1): 파일의 **시트** 목록(누르면 이동, 두 번 누르면 이름 바꾸기, 아래 단추로
   추가 · 이름 바꾸기 · 복제 · 좌우 이동 · 삭제), **정의된 이름**(누르면 그 범위 선택), **함수 라이브러리**(범주 8개 ·
@@ -1048,7 +1053,7 @@ The **Home** button in the title row (Ctrl+Shift+H) opens the start page at any 
   buttons. Drag an empty part to move the window; double-click to maximize.
 - **Toolbar** (icons only; hover for the name): new chart, open, save, close, print / undo, redo / import, paste, **Export**, copy picture / add row
   and column, sort, swap rows and columns, statistics / previous and next chart type, data labels, legend, palette /
-  zoom out, zoom in, fit to window (the zoom level is in the status bar). On the right: tutorial, theme, language, settings, about. The window's minimum width
+  zoom out, zoom in, fit to window (the zoom level is in the status bar). On the right: theme, language, settings (the tutorial and About are in the **Help** menu). The window's minimum width
   follows the toolbar, so no button is ever cut off.
 - **Tabs**: one per open chart; the icon shows the chart type, ● unsaved changes. Right-click to close others,
   save, duplicate, export or print. Ctrl+Tab goes to the next tab.
@@ -1061,6 +1066,12 @@ The main window is a **spreadsheet for entering and working with data**. The she
 menus and toolbar) fills the window, with the sheet's own panels on each side. The chart gallery, the chart and the
 properties panel are in the **chart window** (Ctrl+Alt+D, the chart window button on the toolbar). To keep a chart in
 the main window as before, turn off **View › Data editor layout**.
+
+This layout's toolbar keeps only what is used most: new, open, save, print / undo, redo / cut, copy, paste, format
+painter / bold, italic, underline, font colour, fill colour / **Alignment** (a drop-down: left, center, right, justify,
+top, middle, bottom, indent) · wrap text · merge / borders, conditional formatting, cell styles / number format
+(currency and percent included) · more and fewer decimals / **Sort & Filter** (a drop-down), find / AutoSum, insert function / make
+chart, chart window. Everything else is in the menus.
 
 - **Left — Workbook panel** (Ctrl+Shift+1): the file's **sheets** (click to go there, double-click to rename; buttons
   to add, rename, duplicate, move and delete), **defined names** (click to select the range), the **function library**

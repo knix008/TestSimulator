@@ -1224,7 +1224,7 @@ const MENU_ICONS = { file: 'file', edit: 'edit', view: 'eye', insert: 'insertCel
 // The workbook layout: the main window is the data editor. Its one menu bar and one toolbar hold the program's
 // commands and the sheet's (the sheet's own rows are hidden): sheet commands are "sx:<id>", sent to the sheet.
 const sheetUi = { catalog: null, enabled: {}, checked: {}, fmt: {} };
-const SHEET_DROPS = ['borderMenu', 'condMenu', 'tableMenu', 'cellStyleMenu'];
+const SHEET_DROPS = ['alignMenu', 'sortFilterMenu', 'borderMenu', 'condMenu', 'tableMenu', 'cellStyleMenu'];
 /** The sheet's commands as main-window commands (label, icon and shortcut from the sheet; run in the sheet). */
 function installSheetCommands(catalog) {
   sheetUi.catalog = catalog;
@@ -1274,10 +1274,10 @@ const WORKBOOK_TOOLBAR = [
   ['undo', 'redo'],
   ['sx:cut', 'sx:copy', 'sx:paste', 'sx:formatPainter'],
   ['sx:bold', 'sx:italic', 'sx:underline', 'sx:textColor', 'sx:fillColor'],
-  ['sx:alignLeft', 'sx:alignCenter', 'sx:alignRight', 'sx:wrapText', 'sx:mergeCenter'],
+  ['sx:alignMenu', 'sx:wrapText', 'sx:mergeCenter'],
   ['sx:borderMenu', 'sx:condMenu', 'sx:cellStyleMenu'],
-  ['sx:numberFormat', 'sx:formatCurrency', 'sx:formatPercent', 'sx:decimalMore', 'sx:decimalLess'],
-  ['sx:sortAsc', 'sx:filter', 'sx:find'],
+  ['sx:numberFormat', 'sx:decimalMore', 'sx:decimalLess'],
+  ['sx:sortFilterMenu', 'sx:find'],
   ['sx:autoSum', 'sx:insertFunction'],
   ['sx:makeChart', 'detachChart'],
 ];
@@ -1303,7 +1303,8 @@ const TOOLBAR = [
   ['prevType', 'nextType', 'toggleLabels', 'cycleLegend', 'paletteMenu'],
   ['zoomOut', 'zoomIn', 'zoomFit'],
 ];
-const TOOLBAR_RIGHT = ['tutorial', 'themeSplit', 'language', 'settings', 'about'];
+// The tutorial and About are in the Help menu.
+const TOOLBAR_RIGHT = ['themeSplit', 'language', 'settings'];
 
 function renderShell() {
   root.innerHTML = `
@@ -1347,6 +1348,7 @@ function renderMenubar() {
     <button class="menubar-item ${state.openMenu === name ? 'open' : ''}" data-menu="${name}" role="menuitem" aria-haspopup="true" title="${escapeHtml(t(`menu.${name}`))}">${icon(MENU_ICONS[name])}<span>${escapeHtml(t(`menu.${name}`))}</span></button>`).join('')
     + `${project}<div class="menubar-drag" data-window-drag></div>${controls}`;
   renderTitleProject();
+  updateMinimumWidth();
 }
 
 function renderTitleProject() {
@@ -1463,7 +1465,14 @@ function updateMinimumWidth() {
     const toolbar = root.querySelector('#toolbar');
     const ts = getComputedStyle(toolbar);
     const tools = natural(root.querySelector('.toolbar-inner')) + parseFloat(ts.paddingLeft) + parseFloat(ts.paddingRight) + parseFloat(ts.borderLeftWidth) + parseFloat(ts.borderRightWidth);
-    const menus = natural(root.querySelector('#menubar'));
+    // The menu bar is compact (no menu icons, no version, a shorter file name) when the full one does not fit;
+    // the window's minimum width is the compact bar's.
+    const menubar = root.querySelector('#menubar');
+    menubar.classList.remove('compact');
+    const full = natural(menubar);
+    menubar.classList.add('compact');
+    const menus = natural(menubar);
+    menubar.classList.toggle('compact', full > window.innerWidth);
     const width = Math.ceil(Math.max(menus, tools, 900) + 4);
     if (Math.abs(width - state.minWidth) < 1) return;
     state.minWidth = width;

@@ -331,6 +331,8 @@ export default {
   "sheet.cmd.autofitRows": "AutoFit row height",
   "sheet.cmd.calculateNow": "Calculate now",
   "sheet.cmd.cellStyleMenu": "Cell styles",
+  "sheet.cmd.alignMenu": "Alignment",
+  "sheet.cmd.sortFilterMenu": "Sort & Filter",
   "sheet.cmd.circleInvalid": "Circle invalid data",
   "sheet.cmd.clearCircles": "Clear validation circles",
   "sheet.cmd.clearValidation": "Clear data validation",

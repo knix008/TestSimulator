@@ -127,7 +127,7 @@ export const STEPS = [
     await a.example(); a.app.updateSettings({ dataMain: false }); await sleep(1300); a.app.updateSettings({ paneLayout: 'grid-right' }); await sleep(1300); a.app.updateSettings({ dataMain: true, paneLayout: 'grid-bottom' }); } },
   { id: 'settings', chapter: 'customize', target: '.web-popup-settings', async run(a) { await a.example(); await a.popup(() => a.app.popups.open('settings', { tab: 'charts' }), 'settings'); } },
   { id: 'help', chapter: 'customize', target: '#menubar [data-menu="help"]', run: (a) => a.example() },
-  { id: 'finish', chapter: 'customize', target: '[data-command="tutorial"]', run: (a) => a.example() },
+  { id: 'finish', chapter: 'customize', target: '#menubar [data-menu="help"]', run: (a) => a.example() },
 ];
 
 export class Tutorial {

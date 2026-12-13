@@ -331,6 +331,8 @@ export default {
   "sheet.cmd.autofitRows": "행 높이 자동 맞춤",
   "sheet.cmd.calculateNow": "지금 계산",
   "sheet.cmd.cellStyleMenu": "셀 스타일",
+  "sheet.cmd.alignMenu": "맞춤",
+  "sheet.cmd.sortFilterMenu": "정렬 및 필터",
   "sheet.cmd.circleInvalid": "잘못된 데이터에 동그라미",
   "sheet.cmd.clearCircles": "동그라미 지우기",
   "sheet.cmd.clearValidation": "유효성 검사 지우기",

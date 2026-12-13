@@ -258,7 +258,7 @@ html.is-embed .sx-pop { max-height: calc(100vh - 8px); overflow-y: auto; }
 .sx-ptitle { flex: none; display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 4px 0 10px; border-bottom: 1px solid var(--hairline); font-weight: 600; white-space: nowrap; background: var(--toolbar); }
 .sx-ptitle > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .sx-ptitle > code { color: var(--accent); font-family: "Cascadia Mono", Consolas, monospace; font-size: 0.9em; }
-.sx-ptitle .sx-tool.close .icon { color: var(--muted); }
+.sx-ptitle .sx-tool.close .icon.icon { color: var(--tone-red, #dc2626) !important; }
 .sx-pscroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding-bottom: 12px; }
 .sx-pscroll.off { opacity: 0.7; }
 .sx-psec { border-bottom: 1px solid var(--hairline); }

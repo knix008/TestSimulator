@@ -58,8 +58,10 @@ The **Home** button in the title row (Ctrl+Shift+H) opens the start page at any 
   buttons. Drag an empty part to move the window; double-click to maximize.
 - **Toolbar** (icons only; hover for the name): new chart, open, save, close, print / undo, redo / import, paste, **Export**, copy picture / add row
   and column, sort, swap rows and columns, statistics / previous and next chart type, data labels, legend, palette /
-  zoom out, zoom in, fit to window (the zoom level is in the status bar). On the right: tutorial, theme, language, settings, about. The window's minimum width
-  follows the toolbar, so no button is ever cut off.
+  zoom out, zoom in, fit to window (the zoom level is in the status bar). On the right: theme, language, settings (the tutorial and About are in the **Help** menu). The window's minimum width
+  follows the toolbar, so no button is ever cut off. In a narrow window the menu bar shows the menu names without icons
+  (and hides the program name and version). The buttons that fold and unfold the left, bottom and right panels are red
+  everywhere.
 - **Tabs**: one per open chart; the icon shows the chart type, ● unsaved changes. Right-click to close others,
   save, duplicate, export or print. Ctrl+Tab goes to the next tab.
 - **Status bar**: notices, chart type, table size (rows × columns), chart size (pixels), zoom, modified, theme,
@@ -71,6 +73,12 @@ The main window is a **spreadsheet for entering and working with data**. The she
 menus and toolbar) fills the window, with the sheet's own panels on each side. The chart gallery, the chart and the
 properties panel are in the **chart window** (Ctrl+Alt+D, the chart window button on the toolbar). To keep a chart in
 the main window as before, turn off **View › Data editor layout**.
+
+This layout's toolbar keeps only what is used most: new, open, save, print / undo, redo / cut, copy, paste, format
+painter / bold, italic, underline, font colour, fill colour / **Alignment** (a drop-down: left, center, right, justify,
+top, middle, bottom, indent) · wrap text · merge / borders, conditional formatting, cell styles / number format
+(currency and percent included) · more and fewer decimals / **Sort & Filter** (a drop-down), find / AutoSum, insert function / make
+chart, chart window. Everything else is in the menus.
 
 - **Left — Workbook panel** (Ctrl+Shift+1): the file's **sheets** (click to go there, double-click to rename; buttons
   to add, rename, duplicate, move and delete), **defined names** (click to select the range), the **function library**

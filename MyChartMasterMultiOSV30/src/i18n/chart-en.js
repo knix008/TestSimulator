@@ -23,7 +23,7 @@ export default {
   'welcome.sample': 'Open a sample',
 
   // ── menus
-  'menu.file': 'File', 'menu.edit': 'Edit', 'menu.view': 'View', 'menu.insert': 'Insert', 'menu.format': 'Format', 'menu.formulas': 'Formulas', 'menu.review': 'Review', 'menu.pageLayout': 'Page Layout', 'menu.developer': 'Developer', 'menu.data': 'Data', 'menu.chart': 'Chart', 'menu.help': 'Help', 'menu.home': 'Home',
+  'menu.file': 'File', 'menu.edit': 'Edit', 'menu.view': 'View', 'menu.insert': 'Insert', 'menu.draw': 'Draw', 'menu.format': 'Format', 'menu.formulas': 'Formulas', 'menu.review': 'Review', 'menu.pageLayout': 'Page Layout', 'menu.developer': 'Developer', 'menu.data': 'Data', 'menu.chart': 'Chart', 'menu.help': 'Help', 'menu.home': 'Home',
   'submenu.sampleList': 'Sample charts', 'submenu.exportAs': 'Export as', 'submenu.exportData': 'Export data', 'submenu.copyAs': 'Copy',
   'submenu.columnType': 'Column type', 'submenu.legend': 'Legend position', 'submenu.palettes': 'Colour palette', 'submenu.chartBackground': 'Chart background',
   'submenu.panels': 'Panels', 'submenu.zoom': 'Zoom', 'submenu.appearance': 'Appearance',
@@ -216,7 +216,7 @@ export default {
   'tutorial.layout.title': 'Layout', 'tutorial.layout.text': 'Swap the places of the data and the chart, and put the chart below or on the right. Drag the panels to resize them.',
   'tutorial.settings.title': 'Settings', 'tutorial.settings.text': "New charts' default palette, background, legend and size, and the import defaults, are in Settings.",
   'tutorial.help.title': 'Help', 'tutorial.help.text': "The user's guide, the tutorial document and the keyboard shortcuts are in the Help menu.",
-  'tutorial.finish.title': 'Done', 'tutorial.finish.text': 'That is every feature, with one example. This button (F11) brings the tour back any time. Now make charts of your own data!',
+  'tutorial.finish.title': 'Done', 'tutorial.finish.text': 'That is every feature, with one example. The Help menu (or F11) brings the tour back any time. Now make charts of your own data!',
   // ── shared strings that spoke of another program
   'drop.hint': 'Drop here to open (.mychart · CSV · TSV · xlsx · ods · JSON · XML · HTML · Markdown)',
   'print.empty': 'There is no chart to print.',

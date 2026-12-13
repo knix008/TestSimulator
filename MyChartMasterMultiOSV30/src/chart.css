@@ -23,8 +23,8 @@
 /* The folded panel's name reads top to bottom (the shell's .rail-title in styles.css is a horizontal block: undo it here). */
 .pane-rail .rail-title, .pane-head .rail-title { display: block; width: auto; margin: 0; padding: 0; border: 0; writing-mode: vertical-rl; white-space: nowrap; font-weight: 600; font-size: 0.86em; letter-spacing: 0.04em; color: var(--muted); text-align: start; }
 .pane-rail .pane-fold { width: 22px; height: 22px; padding: 0; }
-.pane-fold .icon { color: var(--accent); }
-.pane-fold[aria-expanded="false"] { background: var(--soft-accent); }
+.pane-fold .icon.icon { color: var(--tone-red, #dc2626) !important; }
+.pane-fold[aria-expanded="false"] { background: color-mix(in srgb, var(--tone-red, #dc2626) 14%, transparent); }
 
 /* Navigator (left). */
 
@@ -217,8 +217,9 @@ html[data-mode="dark"] .follow-text .dir-1 { color: #b3cdff; background: #14233f
 
 /* Panel buttons in the title row, left of the window buttons. */
 .panel-toggles { display: inline-flex; align-items: center; gap: 2px; margin-right: 6px; }
-.panel-toggles .window-button.active .icon { color: var(--accent) !important; }
-.panel-toggles .window-button.active { background: var(--soft-accent); }
+/* Fold / unfold buttons of the panels are red everywhere (title row, panel heads and rails). */
+.panel-toggles .window-button .icon.icon { color: var(--tone-red, #dc2626) !important; }
+.panel-toggles .window-button.active { background: color-mix(in srgb, var(--tone-red, #dc2626) 14%, transparent); }
 
 /* ───────────────────────── toolbar: the two labelled commands */
 .tool-button.tool-new .icon { color: var(--tone-green); }

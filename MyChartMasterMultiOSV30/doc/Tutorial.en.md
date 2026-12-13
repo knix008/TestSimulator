@@ -4,7 +4,7 @@ This tutorial teaches you, hands-on, how to make, style and export charts with M
 three minutes. Every feature is explained in detail in the [user's guide](UserGuide.en.md).
 한국어판은 [Tutorial.md](Tutorial.md)입니다.
 
-> The program has an **interactive tutorial** too: press the graduation-cap button at the right of the toolbar, or
+> The program has an **interactive tutorial** too: choose it in the **Help** menu, or press
 > F11, and it runs the real program through 56 steps with one example, "Monthly sales 2025" (start page, importing
 > the example, editing its data, chart types, styling, sheet tabs, the chart and data windows, the clipboard and
 > dropped files, save · export · print, customizing). `npm run tutorial:video` records it as a silent video

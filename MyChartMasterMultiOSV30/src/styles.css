@@ -63,11 +63,16 @@ html.is-popup #app { min-width: 0; display: block; }
   border: 0; border-radius: 6px; background: none; cursor: default; white-space: nowrap;
 }
 .menubar-item .icon { width: 15px; height: 15px; color: var(--muted); }
+/* Not enough room for the full menu bar: menu names only (the window's minimum width is this bar's). */
+#menubar.compact .menubar-item:not(.menubar-home) .icon, #menubar.compact .app-brand-version, #menubar.compact .app-brand-name { display: none; }
+#menubar.compact .panel-toggles .window-button { width: 32px; }
+#menubar.compact .menubar-item { padding: 3px 7px; }
+#menubar.compact .app-brand-project { width: 110px; }
 .menubar-item:hover, .menubar-item.open { background: var(--hover); }
 
 #toolbar { padding: 3px 6px; background: var(--toolbar); border-bottom: 1px solid var(--border); overflow: hidden; }
 .toolbar-inner { display: flex; align-items: center; gap: 3px; white-space: nowrap; width: 100%; }
-.toolbar-left { display: inline-flex; align-items: center; gap: 3px; flex: none; }
+.toolbar-left { display: inline-flex; align-items: center; gap: 2px; flex: none; }
 .toolbar-right { flex: none; padding-left: 6px; border-left: 1px solid var(--border); align-items: center; }
 .tool-group { display: inline-flex; gap: 1px; align-items: center; }
 .tool-sep { width: 1px; height: 22px; background: var(--border); margin: 0 3px; flex: none; }
@@ -777,7 +782,7 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
 .tool-button:hover:not(:disabled) { background: var(--hover); border-color: transparent; }
 .tool-button:active:not(:disabled) { transform: translateY(0.5px); }
 .tool-button.active { background: var(--soft-accent); border-color: transparent; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent); }
-.tool-sep { background: var(--hairline); height: 20px; margin: 0 5px; }
+.tool-sep { background: var(--hairline); height: 20px; margin: 0 3px; }
 
 /* Document tabs: flat strip, the active tab lifts with an accent top line. */
 #tabs { background: var(--toolbar); border-bottom: 1px solid var(--hairline); padding: 4px 8px 0; }
@@ -1785,7 +1790,7 @@ html.drop-active body::after { content: ""; position: fixed; inset: 6px; z-index
 .tool-color > i { position: absolute; left: 7px; right: 7px; bottom: 4px; height: 3px; border-radius: 1px; box-shadow: 0 0 0 1px var(--border); pointer-events: none; }
 .tool-color > input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; border: 0; padding: 0; }
 .tool-color.disabled { opacity: 0.38; pointer-events: none; }
-.tool-select { height: 28px; width: 112px; flex: none; margin: 0 2px; padding: 0 4px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface); color: var(--text); font: inherit; font-size: 0.92em; }
+.tool-select { height: 28px; width: 100px; flex: none; margin: 0 2px; padding: 0 4px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface); color: var(--text); font: inherit; font-size: 0.92em; }
 .tool-select:disabled { opacity: 0.38; }
 .tool-button.tool-drop { width: 38px; grid-template-columns: 1fr 8px; padding-right: 2px; }
 .tool-button.tool-drop::after { content: ""; width: 0; height: 0; border-left: 3.5px solid transparent; border-right: 3.5px solid transparent; border-top: 4px solid currentColor; opacity: 0.7; }
