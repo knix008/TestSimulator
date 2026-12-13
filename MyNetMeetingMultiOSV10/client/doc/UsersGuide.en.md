@@ -79,6 +79,8 @@ In a narrow window the button names go first; if it is still too narrow, the but
 - **Gallery**: everyone the same size. Choose how many fit on a page (4, 9, 16, 25, 49) and turn the pages.
 - **Speaker**: the one talking (or the one pinned) large.
 - **Sidebar / Focus**: a large picture with a strip beside it, or one person only.
+- **Side by side**: the shared screen and the people's video next to each other; drag the divider between them to change the split. With nothing shared it shows as the gallery.
+- **Video order**: in the gallery, drag a tile to where you want it. A host can make everyone see the same order with **Host → Everyone follows my video order**; **View → Reset the video order** goes back to the usual order.
 - **Pin**: from a tile's menu (…), on your own screen. **Spotlight** is the host pinning someone for everyone.
 - **Hide self view**, **mirror my video**, **full screen** (F11), **picture in picture**, and in the desktop app the **mini window**.
 
@@ -88,7 +90,7 @@ In a narrow window the button names go first; if it is still too narrow, the but
 
 ## Chat
 
-Choose who gets the message: **everyone**, **the hosts only**, or one person. You can send files and emoji and reply to a message. Send files with **Send a file** (several at once), by **dragging** them from the file explorer onto the chat, or by **pasting** a copied picture or file into the message box (Ctrl+V). Pictures show small in the chat; click one to see it large and save it. **Chat in its own window** opens the chat in a separate window, where sending, dropping and pasting work too; close that window and the chat returns to the right panel. Hosts can delete messages and decide who may chat (everyone, to the hosts only, nobody), whether private chat is on and whether files may be sent. **Meeting → Save chat** keeps it as a text file.
+Choose who gets the message: **everyone**, **the hosts only**, or one person. You can send files and emoji and reply to a message. Send files with **Send a file** (several at once), by **dragging** them from the file explorer onto the chat, or by **pasting** a copied picture or file into the message box (Ctrl+V). Pictures show small in the chat; click one to see it large and save it. **Chat in its own window** opens the chat in a separate window, where sending, dropping and pasting work too; close that window and the chat returns to the right panel. **React** beside a message adds an emoji reaction (click it again to take it back), and **Edit the message** changes one you sent; an edited message is marked **(edited)** (not in end-to-end encrypted meetings). Hosts can delete messages and decide who may chat (everyone, to the hosts only, nobody), whether private chat is on and whether files may be sent. **Meeting → Save chat** keeps it as a text file.
 
 ## Raised hands and reactions
 
@@ -131,6 +133,8 @@ Draw together with the pen, lines, arrows, rectangles, ellipses, text, sticky no
 ![Whiteboard](images/en/whiteboard.png)
 
 While someone shares a screen, **Annotate** draws on the shared screen (when the host allows it).
+
+**Tools → Share a second camera** shares another camera (a document camera, one pointed at a whiteboard) in place of a screen; with several cameras you pick one. Your face video goes on as before.
 
 ## Captions and the transcript
 
@@ -175,6 +179,8 @@ A caller shows in the people list with a phone mark; the host mutes or removes c
 
 A host calls someone from **Host → Call a phone** with a phone number or a SIP address (`name@host`). Phone numbers go out through the **SIP trunk** in the server settings; SIP addresses are called directly. H.323 room systems are called with `h323:name@host` or `h323:host`, or `h323:name` when the server is registered with a gatekeeper. The status bar tells whether it rings, was answered, is busy or got no answer. Whoever answers comes straight in, without passcode or waiting room.
 
+Participants can have the server call them too: **Tools → Call my phone**. When you answer, the phone comes into the meeting under your name and the computer's microphone goes off, so there is no echo. The number you used last is filled in next time.
+
 ### Video phones and room systems
 
 A SIP video phone or room system (H.264) that calls in shows its picture in the meeting as a tile, like anyone else's. The window that is the phone bridge draws the meeting (whoever is talking) and sends it back, so the room sees the people too. Phones without video still join with sound only.
@@ -194,11 +200,18 @@ From a person's menu (…) in the people list:
 - Mute, ask to unmute, stop video, ask to start video, stop sharing
 - Rename, make co-host, make host, make viewer
 - Spotlight, allow recording, put in the waiting room, remove
-- Waiting room: Admit, turn away, admit all
+- Waiting room: Admit, turn away, admit all, **Message the waiting room**
+
+Participants report someone with **Report to the host…** in that person's menu, choosing a reason (inappropriate content, harassment, spam, disruption, other) and adding a note. Reports reach only the hosts and co-hosts, who can put the person in the waiting room or remove them right there.
 
 The **Host** menu has lock meeting, waiting room, mute all, lower all hands, new poll, breakout rooms and **Save attendance** (who came, when they joined and left, as CSV).
 
-The **Security** window changes permissions during the meeting: lock, waiting room, unmute and start video by themselves, rename, reactions, ask to record, screen sharing (everyone or hosts, several at once), annotation, whiteboard, chat, private chat, files, shared notes, Q&A, anonymous questions, captions, **focus mode**, **watermark**.
+The **Security** window changes permissions during the meeting: lock, waiting room, unmute and start video by themselves, rename, reactions, ask to record, screen sharing (everyone or hosts, several at once), annotation, whiteboard, chat, private chat, files, shared notes, Q&A, anonymous questions, captions, **focus mode**, **watermark**, the **waiting room message** (shown to the people waiting), and, when the server uses the organization's sign-in, **Signed-in people only** and **Alternative hosts**.
+
+**Suspend participant activities** at the foot of the Security window stops everything at once when something goes wrong: everyone's microphone, video and screen sharing go off, the meeting locks, chat, reactions, renaming, annotation and recording requests are blocked, and sharing, the whiteboard and notes are left to the hosts. To lift it, turn things back on one by one in the Security window.
+
+- **Signed-in people only**: whoever has not signed in with the organization cannot come in and is offered the sign-in (except someone with the host key and phones the meeting called).
+- **Alternative hosts**: email addresses separated by commas (up to 20). Whoever signs in with one of them becomes a host on joining. Also set in the new meeting and schedule popups.
 
 - **Focus mode**: participants see only the hosts' and co-hosts' video and their own (and whoever is spotlighted); other participants' tiles show their names only. A participant's shared screen reaches the hosts only. Hosts see everyone as usual.
 - **Watermark**: each viewer's own name is drawn faintly across a shared screen, so a picture taken of it names who took it.
@@ -219,7 +232,7 @@ Turn on **End-to-end encryption** in the new meeting or schedule popup and the m
 
 ### Webinars
 
-Turn on **Webinar** in the new meeting or schedule popup and only panelists talk and show video. The **Invite** popup then has two links: the meeting link for attendees and the **Panelist link** for panelists. Attendees watch and listen, raise hands, chat and ask questions, and do not see one another (hosts see everyone). Hosts can **Make panelist** or **Make attendee**. Webinars and large meetings send their video and sound through the server's media router, so each window sends its video only once.
+Turn on **Webinar** in the new meeting or schedule popup and only panelists talk and show video. The **Invite** popup then has two links: the meeting link for attendees and the **Panelist link** for panelists. Attendees watch and listen, raise hands, chat and ask questions, and do not see one another (hosts see everyone). Hosts can **Make panelist** or **Make attendee**. With **Start with a practice session** on, only the hosts and panelists come in at first to get ready, while attendees wait on a "The webinar starts soon" screen; **Start the webinar** in the status bar or the Host menu lets them all in at once. Webinars and large meetings send their video and sound through the server's media router, so each window sends its video only once.
 
 ## Scheduled meetings
 

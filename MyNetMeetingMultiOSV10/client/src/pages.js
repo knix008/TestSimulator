@@ -175,12 +175,14 @@ function serversHtml(app) {
 export function waitingHtml(app) {
   const s = app.session;
   const waiting = s.phase === 'waiting';
-  const reason = s.waiting?.reason === 'host' ? 'waiting.forHost' : 'waiting.forAdmit';
+  const reason = { host: 'waiting.forHost', practice: 'waiting.forWebinar' }[s.waiting?.reason] ?? 'waiting.forAdmit';
   return `<div class="waiting-screen">
     <div class="waiting-card">
       ${icon(waiting ? 'waitingRoom' : 'hourglass', 'icon huge')}
       <h2>${h(s.title || s.code)}</h2>
       <p>${h(waiting ? t(reason) : t('waiting.joining'))}</p>
+      ${waiting && s.waiting?.message ? `<div class="waiting-message" data-waiting-message>${icon('info')}<p>${h(s.waiting.message)}</p></div>` : ''}
+      ${waiting && s.waiting?.chat?.length ? `<div class="waiting-chat" data-waiting-chat><div class="section-title">${icon('chat')}<span>${h(t('waiting.fromHost'))}</span></div>${s.waiting.chat.map((c) => `<div class="waiting-chat-msg"><b>${h(c.name)}</b><span>${h(c.text)}</span></div>`).join('')}</div>` : ''}
       <div class="waiting-dots"><i></i><i></i><i></i></div>
       <button class="button danger" data-act="leave-now">${icon('leaveCall')}<span>${h(t('waiting.leave'))}</span></button>
     </div></div>`;

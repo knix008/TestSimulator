@@ -11,8 +11,8 @@ import { icon } from '../icons.js';
 import { escapeHtml as h } from '../ui/dom.js';
 import { Annotation } from './whiteboard.js';
 
-export const LAYOUTS = ['auto', 'gallery', 'speaker', 'sidebar', 'focus'];
-export const LAYOUT_ICONS = { auto: 'autoView', gallery: 'gallery', speaker: 'speakerView', sidebar: 'sidebarView', focus: 'spotlight' };
+export const LAYOUTS = ['auto', 'gallery', 'speaker', 'sidebar', 'sideBySide', 'focus'];
+export const LAYOUT_ICONS = { auto: 'autoView', gallery: 'gallery', speaker: 'speakerView', sidebar: 'sidebarView', sideBySide: 'sideBySideView', focus: 'spotlight' };
 export const PAGE_SIZES = [4, 9, 16, 25, 49];
 const STATUS_EMOJI = { yes: '✅', no: '❌', slower: '🐢', faster: '🐇', away: '🌙', coffee: '☕' };
 const AVATAR_COLORS = ['#3a6cf0', '#e5484d', '#30a46c', '#f76b15', '#8e4ec6', '#0090ff', '#d6409f', '#12a594', '#ad7f58'];
@@ -70,6 +70,7 @@ export class Stage {
     this.host.innerHTML = `<div class="stage">
       <div class="stage-body">
         <div class="stage-main"></div>
+        <div class="stage-divider" role="separator" aria-orientation="vertical" title="${h(t('stage.divider'))}" aria-label="${h(t('stage.divider'))}"></div>
         <div class="stage-strip"></div>
         <div class="stage-grid"></div>
       </div>
@@ -105,6 +106,84 @@ export class Stage {
       this.ctx.onTileMenu(this.personOf(tile), tile.dataset.kind, { x: event.clientX, y: event.clientY });
     });
     this.bindRemoteControl();
+    this.bindDivider();
+    this.bindReorder();
+  }
+
+  /** Side by side: the line between the shared screen and the people is dragged (25–80 %). */
+  bindDivider() {
+    const line = this.root.querySelector('.stage-divider');
+    line.addEventListener('pointerdown', (event) => {
+      if (event.button !== 0) return;
+      event.preventDefault();
+      line.setPointerCapture(event.pointerId);
+      const body = this.root.querySelector('.stage-body').getBoundingClientRect();
+      let ratio = null;
+      const move = (e) => {
+        ratio = Math.min(0.8, Math.max(0.25, (e.clientX - body.left) / body.width));
+        this.root.style.setProperty('--sbs', `${(ratio * 100).toFixed(1)}%`);
+        this.size();
+      };
+      const up = () => {
+        line.removeEventListener('pointermove', move);
+        line.removeEventListener('pointerup', up);
+        line.removeEventListener('pointercancel', up);
+        if (ratio !== null) this.ctx.onSideRatio?.(Number(ratio.toFixed(3)));
+      };
+      line.addEventListener('pointermove', move);
+      line.addEventListener('pointerup', up);
+      line.addEventListener('pointercancel', up);
+    });
+  }
+
+  /** The gallery's video tiles are dragged into another order (this window's, or everyone's from a host). */
+  bindReorder() {
+    const camOf = (event) => event.target?.closest?.('.stage-grid > .tile.cam') ?? null;
+    const clear = () => { for (const el of this.grid.querySelectorAll('.drop-before, .drop-after')) el.classList.remove('drop-before', 'drop-after'); };
+    this.root.addEventListener('dragstart', (event) => {
+      const tile = camOf(event);
+      if (!tile?.draggable) return;
+      this.dragging = Number(tile.dataset.id);
+      event.dataTransfer.setData('application/x-mymeet-tile', tile.dataset.id);
+      event.dataTransfer.effectAllowed = 'move';
+      tile.classList.add('dragging');
+    });
+    this.root.addEventListener('dragover', (event) => {
+      if (!this.dragging) return;
+      const tile = camOf(event);
+      if (!tile || Number(tile.dataset.id) === this.dragging) { clear(); return; }
+      event.preventDefault();
+      event.dataTransfer.dropEffect = 'move';
+      const r = tile.getBoundingClientRect();
+      const after = event.clientX > r.left + r.width / 2;
+      clear();
+      tile.classList.add(after ? 'drop-after' : 'drop-before');
+    });
+    this.root.addEventListener('drop', (event) => {
+      if (!this.dragging) return;
+      const tile = camOf(event);
+      event.preventDefault();
+      clear();
+      if (!tile) return;
+      const target = Number(tile.dataset.id);
+      const r = tile.getBoundingClientRect();
+      const after = event.clientX > r.left + r.width / 2;
+      this.reorder(this.dragging, target, after);
+    });
+    this.root.addEventListener('dragend', () => {
+      this.dragging = 0;
+      clear();
+      for (const el of this.grid.querySelectorAll('.dragging')) el.classList.remove('dragging');
+    });
+  }
+
+  /** Puts person `id` before (or after) person `target` in the order of everyone's video. */
+  reorder(id, target, after = false) {
+    const ids = (this.camOrder ?? []).filter((x) => x !== id);
+    const at = ids.indexOf(target);
+    if (at < 0) return;
+    ids.splice(after ? at + 1 : at, 0, id);
+    this.ctx.onReorder?.(ids);
   }
 
   personOf(tile) { return this.ctx.people().find((p) => String(p.id) === tile.dataset.id) ?? null; }
@@ -172,6 +251,15 @@ export class Stage {
       if (view.hideNoVideo && !p.video && p.id !== me && !speaking.has(p.id)) continue;
       list.push({ key: `${p.id}:cam`, person: p, kind: 'cam' });
     }
+    // An order of the video: the hosts' for everyone, else this window's own (dragged in the gallery).
+    const order = meeting.videoOrder?.length ? meeting.videoOrder : view.order ?? [];
+    this.ordered = order.length > 0;
+    if (this.ordered) {
+      const at = new Map(order.map((id, i) => [id, i]));
+      const cams = list.filter((x) => x.kind === 'cam').sort((a, b) => (at.get(a.person.id) ?? 1e9) - (at.get(b.person.id) ?? 1e9));
+      list.splice(0, list.length, ...list.filter((x) => x.kind !== 'cam'), ...cams);
+    }
+    this.camOrder = list.filter((x) => x.kind === 'cam').map((x) => x.person.id);
     const keys = new Set(list.map((x) => x.key));
     for (const [key, el] of this.tiles) {
       if (keys.has(key)) continue;
@@ -192,6 +280,8 @@ export class Stage {
     let layout = view.layout;
     if (layout === 'auto') layout = board || mains.length ? 'sidebar' : 'gallery';
     if (layout === 'gallery' && (board || mains.length)) layout = 'sidebar';
+    // Side by side: the shared screen (or the board) and the people's gallery; nothing shared, the gallery.
+    if (layout === 'sideBySide' && !board && !mains.length) layout = 'gallery';
     // The immersive view the host turned on: everyone in one room (a shared screen or the board still goes large).
     const scene = meeting.settings?.immersive;
     if (scene && scene !== 'off' && !board && !mains.length) layout = 'immersive';
@@ -203,6 +293,7 @@ export class Stage {
       if (mains[0]) this.lastActive = mains[0];
     }
     this.root.dataset.layout = layout;
+    this.root.style.setProperty('--sbs', `${((view.sideRatio ?? 0.6) * 100).toFixed(1)}%`);
     this.root.classList.toggle('with-board', Boolean(board));
     const wb = ctx.whiteboardHost;
     if (board && wb && wb.parentElement !== this.main) { this.main.innerHTML = ''; this.main.append(wb); }
@@ -212,13 +303,15 @@ export class Stage {
     let mainKeys = [];
     let stripKeys = [];
     let pages = 1;
-    if (layout === 'gallery' || layout === 'immersive') {
+    if (layout === 'gallery' || layout === 'immersive' || layout === 'sideBySide') {
       const size = layout === 'immersive' ? MAX_SEATS : view.pageSize;
-      pages = Math.max(1, Math.ceil(list.length / size));
+      if (layout === 'sideBySide') mainKeys = board ? [] : mains;
+      const pool = layout === 'sideBySide' ? list.filter((x) => !mains.includes(x.key)) : list;
+      pages = Math.max(1, Math.ceil(pool.length / size));
       const page = Math.min(view.page, pages - 1);
-      // The people speaking and the hands come first on the first page.
-      // More people than fit: the people speaking and the hands come first (one page keeps its order).
-      const ordered = pages > 1 ? [...list].sort((a, b) => rank(b, me, speaking) - rank(a, me, speaking)) : list;
+      // More people than fit: the people speaking and the hands come first (one page, or an order
+      // someone set, keeps its order).
+      const ordered = pages > 1 && !this.ordered ? [...pool].sort((a, b) => rank(b, me, speaking) - rank(a, me, speaking)) : pool;
       gridKeys = ordered.slice(page * size, page * size + size).map((x) => x.key);
       this.page = page;
     } else {
@@ -247,6 +340,9 @@ export class Stage {
     for (const [key, el] of this.tiles) if (!shown.has(key)) el.remove();
 
     for (const item of list) this.mark(item, { me, view, meeting, speaking, main: mainKeys.includes(item.key), shown: shown.has(item.key) });
+    // Video tiles of the gallery can be dragged into another order (unless the hosts set everyone's).
+    const movable = (layout === 'gallery' || layout === 'sideBySide') && (this.ctx.canReorder?.() ?? true);
+    for (const [key, el] of this.tiles) el.draggable = movable && key.endsWith(':cam') && gridKeys.includes(key);
     this.updateAudio(people, me);
     this.size();
   }
@@ -389,9 +485,10 @@ export class Stage {
     } else if (this.grid.style.backgroundImage) {
       Object.assign(this.grid.style, { width: '', height: '', backgroundImage: '' });
     }
-    if (layout === 'gallery') {
-      const n = this.grid.children.length;
-      const g = bestGrid(n, body.width - 16, body.height - 16, 16 / 9, gap);
+    if (layout === 'gallery' || layout === 'sideBySide') {
+      const n = [...this.grid.children].filter((c) => c.classList.contains('tile')).length;
+      const box = layout === 'sideBySide' ? this.grid.getBoundingClientRect() : body;
+      const g = bestGrid(n, box.width - 16, box.height - 16, 16 / 9, gap);
       this.grid.style.gridTemplateColumns = `repeat(${g.cols}, ${g.tw}px)`;
       this.grid.style.gridAutoRows = `${g.th}px`;
     }

@@ -8,7 +8,7 @@ use crate::media::Media;
 use crate::model::*;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::net::{TcpListener, UdpSocket};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU16, AtomicU64, Ordering};
@@ -818,6 +818,26 @@ impl Hub {
     }
 
     /// A person changed: to everyone present; people in the waiting room are seen by the hosts only.
+    /// Someone tells the hosts about a person (what they did and, if they like, a few words): the
+    /// hosts and co-hosts get it at once, and the server's log keeps it.
+    fn report(&self, st: &mut State, code: &str, me: &Person, v: &Value) {
+        let target = v.get("id").and_then(Value::as_u64).unwrap_or(0);
+        let reason = s(v, "reason");
+        if !["inappropriate", "harassment", "spam", "disruption", "other"].contains(&reason.as_str()) {
+            return Self::error(st, me.id, "bad");
+        }
+        // (A webinar's attendees do not see one another, so they cannot name one another either.)
+        let seen = |p: &&Person| p.id != me.id && !p.waiting && !(me.role == Role::Viewer && p.role == Role::Viewer && st.meetings[code].settings.webinar);
+        let Some(who) = st.meetings[code].people.get(&target).filter(seen).map(|p| p.name.clone()) else {
+            return Self::error(st, me.id, "report.noOne");
+        };
+        let text = clean(&s(v, "text"), 500);
+        let msg = json!({ "t": "report", "from": me.id, "fromName": me.name, "id": target, "name": who, "reason": reason, "text": text, "at": now_ms() });
+        Self::broadcast(st, code, &msg, |p| p.role.is_mod() && p.id != target);
+        Self::notice(st, me.id, "notice.reported", json!({ "name": who }));
+        self.log.warn(format!("{} reported {who} in {code}: {reason}{}", me.name, if text.is_empty() { String::new() } else { format!(" — {text}") }));
+    }
+
     fn person_changed(st: &State, code: &str, pid: u64) {
         let Some(m) = st.meetings.get(code) else { return };
         let Some(p) = m.people.get(&pid) else { return };
@@ -1002,7 +1022,10 @@ impl Hub {
         // The name the creator gives now (it may have changed since the connection said hello).
         let name = { let n = clean(&s(v, "name"), 60); if n.is_empty() { st.clients[&id].name.clone() } else { n } };
         let title = if title.is_empty() { format!("{name}'s meeting") } else { title };
-        let m = Meeting::new(code.clone(), title.clone(), &clean(&s(v, "passcode"), 40), Settings::from_value(v.get("settings")));
+        let mut settings = Settings::from_value(v.get("settings"));
+        // Only signed-in people would shut everyone out of a server without single sign-on.
+        settings.signed_in_only &= crate::sso::configured(cfg);
+        let m = Meeting::new(code.clone(), title.clone(), &clean(&s(v, "passcode"), 40), settings);
         let host_key = m.host_key.clone();
         st.meetings.insert(code.clone(), m);
         self.log.info(format!("{name} started meeting {code} ({title})"));
@@ -1032,7 +1055,7 @@ impl Hub {
             start: n(v, "start"),
             minutes: n(v, "minutes").clamp(5, 24 * 60),
             repeat,
-            settings: Settings::from_value(v.get("settings")),
+            settings: { let mut x = Settings::from_value(v.get("settings")); x.signed_in_only &= crate::sso::configured(cfg); x },
             created_at: now_ms(),
             owner: st.clients[&id].name.clone(),
             calendar: { let k = s(v, "calendar"); if crate::calendar::valid_key(&k) { k } else { existing.map(|i| st.scheduled[i].calendar.clone()).unwrap_or_default() } },
@@ -1069,11 +1092,17 @@ impl Hub {
         let client = &st.clients[&id];
         let (cname, cdevice, cdevice_id, caddr) = (client.name.clone(), client.device.clone(), client.device_id.clone(), client.address.clone());
         let m = st.meetings.get(&code).unwrap();
-        let is_host = crate::config::same(&s(v, "hostKey"), &m.host_key) && !s(v, "hostKey").is_empty();
+        // The host key, or signed in as one of the alternative hosts.
+        let email = client.sso.as_ref().map(|w| w.email.clone()).unwrap_or_default();
+        let alt_host = m.settings.is_alt_host(&email);
+        let is_host = alt_host || (crate::config::same(&s(v, "hostKey"), &m.host_key) && !s(v, "hostKey").is_empty());
         let panelist = m.settings.webinar && crate::config::same(&s(v, "panelistKey"), &crate::model::panelist_key(&m.host_key));
         // A phone the host called: no passcode, no lock, no waiting room (the host asked for them).
         let dial_key = s(v, "dialKey");
         let invited = cdevice == "phone" && !dial_key.is_empty() && st.dial_keys.get(&dial_key).is_some_and(|(c, _)| *c == code);
+        if m.settings.signed_in_only && !is_host && !invited && client.sso.is_none() && cdevice != "phone" && crate::sso::configured(cfg) {
+            return Self::error(st, id, "meeting.signInNeeded");
+        }
         if !is_host && !invited && !m.passcode_ok(&s(v, "passcode")) {
             return Self::error(st, id, if s(v, "passcode").is_empty() { "meeting.passcodeNeeded" } else { "meeting.wrongPasscode" });
         }
@@ -1115,7 +1144,8 @@ impl Hub {
         } else {
             Role::Participant
         };
-        let waiting = !role.is_mod() && !invited && (m.settings.waiting_room || (!host_here && !m.settings.join_before_host && m.scheduled));
+        let practice = role == Role::Viewer && m.settings.webinar && m.settings.practice;
+        let waiting = !role.is_mod() && !invited && (practice || m.settings.waiting_room || (!host_here && !m.settings.join_before_host && m.scheduled));
         let settings = m.settings.clone();
         let now = now_ms();
         let phone = cdevice == "phone";
@@ -1154,11 +1184,12 @@ impl Hub {
         m.people.insert(id, person);
         st.clients.get_mut(&id).unwrap().meeting = Some(code.clone());
         if waiting {
-            let reason = if !host_here && !settings.join_before_host && st.meetings[&code].scheduled { "host" } else { "room" };
-            let title = st.meetings[&code].title.clone();
-            Self::send(st, id, &json!({ "t": "waiting", "code": code, "title": title, "reason": reason }));
+            let reason = if practice { "practice" } else if !host_here && !settings.join_before_host && st.meetings[&code].scheduled { "host" } else { "room" };
+            let (title, message) = (st.meetings[&code].title.clone(), st.meetings[&code].settings.waiting_message.clone());
+            Self::send(st, id, &json!({ "t": "waiting", "code": code, "title": title, "reason": reason, "message": message }));
             Self::person_changed(st, &code, id);
-            let mods: Vec<u64> = st.meetings[&code].present().filter(|p| p.role.is_mod()).map(|p| p.id).collect();
+            // (Attendees who wait for a practice session to end are not announced one by one.)
+            let mods: Vec<u64> = if practice { Vec::new() } else { st.meetings[&code].present().filter(|p| p.role.is_mod()).map(|p| p.id).collect() };
             for to in mods {
                 Self::notice(st, to, "notice.waiting", json!({ "name": name }));
             }
@@ -1346,6 +1377,7 @@ impl Hub {
             }
             "state" => self.state_change(st, &code, &me, v),
             "chat" => self.chat(st, cfg, &code, &me, v),
+            "chatReact" | "chatEdit" => self.chat_change(st, &code, &me, v),
             "react" => {
                 let emoji = clean(&s(v, "emoji"), 16);
                 if emoji.is_empty() || (!st.meetings[&code].settings.allow_reactions && !me.role.is_mod()) {
@@ -1408,6 +1440,7 @@ impl Hub {
                 });
             }
             "host" => self.host_action(st, &code, &me, v),
+            "report" => self.report(st, &code, &me, v),
             "poll" => self.poll(st, &code, &me, v),
             "qa" => self.qa(st, &code, &me, v),
             "bo" => self.breakout(st, &code, &me, v),
@@ -1662,6 +1695,55 @@ impl Hub {
         });
     }
 
+    /// A reaction on a chat message (on, or off when it was there), or the writer's own new words
+    /// for it; everyone who got the message gets the change.
+    fn chat_change(&self, st: &mut State, code: &str, me: &Person, v: &Value) {
+        const EMOJI: [&str; 8] = ["👍", "❤️", "😂", "😮", "👏", "🎉", "🙏", "👀"];
+        let item = n(v, "id");
+        let m = st.meetings.get_mut(code).unwrap();
+        let (e2ee, chat_off) = (m.settings.e2ee, m.settings.chat == "none" && !me.role.is_mod());
+        let Some(c) = m.chat.iter_mut().find(|c| n(c, "id") == item) else { return Self::error(st, me.id, "chat.noMessage") };
+        let (from, to, room) = (n(c, "from"), n(c, "to"), n(c, "room") as u32);
+        let sees = |p: &Person| match to {
+            0 => p.room == room || p.role.is_mod(),
+            u64::MAX => p.role.is_mod() || p.id == from,
+            t => p.id == t || p.id == from,
+        };
+        if !sees(me) {
+            return Self::error(st, me.id, "chat.noMessage");
+        }
+        if s(v, "t") == "chatReact" {
+            let emoji = s(v, "emoji");
+            if !EMOJI.contains(&emoji.as_str()) || chat_off {
+                return Self::error(st, me.id, if chat_off { "chat.off" } else { "bad" });
+            }
+            let all = c.as_object_mut().unwrap().entry("reactions").or_insert_with(|| json!({}));
+            let list = all.as_object_mut().unwrap().entry(emoji.clone()).or_insert_with(|| json!([]));
+            let ids = list.as_array_mut().unwrap();
+            if let Some(i) = ids.iter().position(|x| x.as_u64() == Some(me.id)) {
+                ids.remove(i);
+            } else {
+                ids.push(json!(me.id));
+            }
+            all.as_object_mut().unwrap().retain(|_, l| l.as_array().is_some_and(|a| !a.is_empty()));
+        } else {
+            if from != me.id {
+                return Self::error(st, me.id, "chat.notYours");
+            }
+            if e2ee {
+                return Self::error(st, me.id, "e2ee.off");
+            }
+            let text = clean(&s(v, "text"), 4000);
+            if text.is_empty() || chat_off {
+                return Self::error(st, me.id, if chat_off { "chat.off" } else { "bad" });
+            }
+            c["text"] = json!(text);
+            c["edited"] = json!(true);
+        }
+        let msg = json!({ "t": "chatUpdate", "id": item, "text": c["text"], "edited": c.get("edited").cloned().unwrap_or(json!(false)), "reactions": c.get("reactions").cloned().unwrap_or(json!({})) });
+        Self::broadcast(st, code, &msg, sees);
+    }
+
     fn host_action(&self, st: &mut State, code: &str, me: &Person, v: &Value) {
         let id = me.id;
         let action = s(v, "action");
@@ -1687,7 +1769,12 @@ impl Hub {
             }
             return Self::meeting_changed(st, code);
         }
-        if !me.role.is_mod() {
+        // "Call me": anyone but an attendee has the server call their own phone for the sound.
+        let call_me = action == "callMe";
+        if call_me && me.role == Role::Viewer {
+            return Self::error(st, id, "host.only");
+        }
+        if !me.role.is_mod() && !call_me {
             return Self::error(st, id, "host.only");
         }
         let exists = st.meetings[code].people.contains_key(&target);
@@ -1713,9 +1800,9 @@ impl Hub {
             "toWaiting" if exists => {
                 let m = st.meetings.get_mut(code).unwrap();
                 m.people.get_mut(&target).unwrap().waiting = true;
-                let title = m.title.clone();
+                let (title, message) = (m.title.clone(), m.settings.waiting_message.clone());
                 Self::send(st, target, &json!({ "t": "forced", "action": "toWaiting" }));
-                Self::send(st, target, &json!({ "t": "waiting", "code": code, "title": title, "reason": "room" }));
+                Self::send(st, target, &json!({ "t": "waiting", "code": code, "title": title, "reason": "room", "message": message }));
                 Self::broadcast(st, code, &json!({ "t": "left", "id": target, "toWaiting": true }), |p| !p.role.is_mod());
                 Self::person_changed(st, code, target);
             }
@@ -1737,6 +1824,45 @@ impl Hub {
                     st.meetings.get_mut(code).unwrap().people.get_mut(&t).unwrap().audio = false;
                     Self::send(st, t, &json!({ "t": "forced", "action": "mute", "by": me.name }));
                     Self::person_changed(st, code, t);
+                }
+            }
+            "suspend" => {
+                // Everything participants do stops at once: sound, video, shares, chat, renaming,
+                // reactions, drawing; the meeting locks. The hosts turn things back on one by one.
+                let m = st.meetings.get_mut(code).unwrap();
+                m.locked = true;
+                let t = &mut m.settings;
+                (t.allow_unmute, t.allow_video, t.allow_rename, t.allow_reactions, t.allow_annotate, t.allow_record_request) = (false, false, false, false, false, false);
+                t.chat = "none".into();
+                t.share = "hosts".into();
+                t.whiteboard = "hosts".into();
+                t.notes = "hosts".into();
+                let ids: Vec<u64> = m.present().filter(|p| !p.role.is_mod()).map(|p| p.id).collect();
+                for t in ids {
+                    let p = st.meetings.get_mut(code).unwrap().people.get_mut(&t).unwrap();
+                    let (audio, video, screen) = (p.audio, p.video, p.screen);
+                    (p.audio, p.video, p.screen, p.unmute_ok, p.hand_at) = (false, false, false, false, 0);
+                    for (on, action) in [(audio, "mute"), (video, "stopVideo"), (screen, "stopShare")] {
+                        if on {
+                            Self::send(st, t, &json!({ "t": "forced", "action": action, "by": me.name }));
+                        }
+                    }
+                    Self::person_changed(st, code, t);
+                }
+                Self::meeting_changed(st, code);
+                Self::broadcast(st, code, &json!({ "t": "notice", "key": "notice.suspended", "args": { "by": me.name } }), |_| true);
+                self.log.warn(format!("{} suspended the participants' activities in {code}", me.name));
+            }
+            "waitingChat" => {
+                // A message from the hosts to everyone in the waiting room (the hosts see it too).
+                let text = clean(&s(v, "text"), 500);
+                if text.is_empty() {
+                    return Self::error(st, id, "bad");
+                }
+                let msg = json!({ "t": "waitingChat", "from": id, "name": me.name, "text": text, "at": now_ms() });
+                let to: Vec<u64> = st.meetings[code].people.values().filter(|p| p.waiting || p.role.is_mod()).map(|p| p.id).collect();
+                for t in to {
+                    Self::send(st, t, &msg);
                 }
             }
             "lowerHands" => {
@@ -1790,12 +1916,39 @@ impl Hub {
                 if key == "e2ee" {
                     return Self::error(st, id, "e2ee.fixed");
                 }
+                if key == "signedInOnly" && value == json!(true) && !crate::sso::configured(&self.cfg()) {
+                    return Self::error(st, id, "sso.off");
+                }
                 if !st.meetings.get_mut(code).unwrap().settings.set(&key, &value) {
                     return Self::error(st, id, "setting.bad");
                 }
                 Self::meeting_changed(st, code);
                 if key == "media" {
                     self.update_sfu(st, code);
+                }
+                if key == "practice" && !st.meetings[code].settings.practice {
+                    // The webinar starts: the attendees who waited for it come in (or, with the
+                    // waiting room on, wait for a host to let them in, as usual).
+                    let m = &st.meetings[code];
+                    let (room, title, message) = (m.settings.waiting_room, m.title.clone(), m.settings.waiting_message.clone());
+                    let list: Vec<u64> = m.people.values().filter(|p| p.waiting && p.role == Role::Viewer).map(|p| p.id).collect();
+                    for w in list {
+                        if room {
+                            Self::send(st, w, &json!({ "t": "waiting", "code": code, "title": title, "reason": "room", "message": message }));
+                        } else {
+                            st.meetings.get_mut(code).unwrap().people.get_mut(&w).unwrap().waiting = false;
+                            self.admitted(st, code, w, false);
+                        }
+                    }
+                    self.log.info(format!("{} started the webinar {code}", me.name));
+                }
+                if key == "waitingMessage" {
+                    // The people waiting do not get the meeting's state: they get the new words.
+                    let message = st.meetings[code].settings.waiting_message.clone();
+                    let to: Vec<u64> = st.meetings[code].people.values().filter(|p| p.waiting).map(|p| p.id).collect();
+                    for t in to {
+                        Self::send(st, t, &json!({ "t": "waitingInfo", "message": message }));
+                    }
                 }
             }
             "title" => {
@@ -1805,12 +1958,16 @@ impl Hub {
                     Self::meeting_changed(st, code);
                 }
             }
-            "dialOut" => {
-                // Call a phone into the meeting (the SIP thread places the call).
+            "dialOut" | "callMe" => {
+                // Call a phone into the meeting (the SIP thread places the call); "call me": the
+                // asker's own phone, which comes in under the asker's name.
                 let number = clean(&s(v, "number"), 120);
-                let name = { let n = clean(&s(v, "name"), 60); if n.is_empty() { number.clone() } else { n } };
+                let name = if call_me { me.name.clone() } else { let n = clean(&s(v, "name"), 60); if n.is_empty() { number.clone() } else { n } };
                 if st.meetings[code].settings.e2ee {
                     return Self::error(st, id, "meeting.e2ee");
+                }
+                if number.get(..5).is_some_and(|p| p.eq_ignore_ascii_case("h323:")) && call_me {
+                    return Self::error(st, id, "dial.badNumber");
                 }
                 if number.get(..5).is_some_and(|p| p.eq_ignore_ascii_case("h323:")) {
                     // A room system (h323.rs places the call).
@@ -1841,7 +1998,7 @@ impl Hub {
                 let Some(tx) = self.sip_dial.lock().unwrap().clone() else { return Self::error(st, id, "dial.off") };
                 let key = token();
                 st.dial_keys.insert(key.clone(), (code.to_string(), name.clone()));
-                self.log.info(format!("Calling {number} into {code}"));
+                self.log.info(format!("Calling {number} into {code}{}", if call_me { format!(" for {}", me.name) } else { String::new() }));
                 if tx.send(crate::sip::Dial { number: number.clone(), name, code: code.to_string(), key, by: id }).is_err() {
                     return Self::error(st, id, "dial.off");
                 }
@@ -1873,6 +2030,16 @@ impl Hub {
                 for pid in changed {
                     Self::person_changed(st, code, pid);
                 }
+                Self::meeting_changed(st, code);
+            }
+            "videoOrder" => {
+                // The hosts' order of the video tiles for everyone ([] lets each window order its own).
+                let m = st.meetings.get_mut(code).unwrap();
+                let mut ids: Vec<u64> = v.get("ids").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_u64).filter(|i| m.people.contains_key(i)).collect()).unwrap_or_default();
+                let mut seen = HashSet::new();
+                ids.retain(|i| seen.insert(*i));
+                ids.truncate(1000);
+                m.video_order = ids;
                 Self::meeting_changed(st, code);
             }
             "spotlight" => {

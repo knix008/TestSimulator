@@ -81,7 +81,7 @@ export class Mesh {
   closeLinks() {
     clearTimeout(this.sfuRetry);
     if (this.sfu) { try { this.sfu.pc.close(); } catch { /* closed */ } this.sfu = null; }
-    for (const peer of this.peers.values()) { try { peer.pc?.close(); } catch { /* closed */ } }
+    for (const peer of this.peers.values()) { clearTimeout(peer.resend); try { peer.pc?.close(); } catch { /* closed */ } }
     this.peers.clear();
     this.owners.clear();
   }
@@ -240,9 +240,24 @@ export class Mesh {
       peer.makingOffer = true;
       await pc.setLocalDescription();
       this.signalOut(peer, { description: pc.localDescription });
+      if (peer.id !== 0) this.awaitAnswer(peer);
     } catch { /* a newer negotiation follows */ } finally {
       peer.makingOffer = false;
     }
+  }
+
+  /** An offer that gets no answer is sent again (every 3 s, five times). It is lost when it comes
+   *  while the other side still goes through the router (the two sides leave it one after the
+   *  other); the side that does not give way would otherwise wait for that answer for ever and
+   *  ignore the other side's offer. */
+  awaitAnswer(peer, tries = 0) {
+    clearTimeout(peer.resend);
+    peer.resend = setTimeout(() => {
+      const { pc } = peer;
+      if (this.peers.get(peer.id) !== peer || pc.signalingState !== 'have-local-offer' || peer.makingOffer || tries >= 5) return;
+      this.signalOut(peer, { description: pc.localDescription });
+      this.awaitAnswer(peer, tries + 1);
+    }, 3000);
   }
 
   /** A signal from another person. One at a time per connection: the negotiation's checks
@@ -281,6 +296,7 @@ export class Mesh {
     const peer = this.peers.get(id);
     if (!peer) return;
     this.peers.delete(id);
+    clearTimeout(peer.resend);
     try { peer.pc?.close(); } catch { /* closed */ }
     this.stats.delete(id);
     this.onChange(id);

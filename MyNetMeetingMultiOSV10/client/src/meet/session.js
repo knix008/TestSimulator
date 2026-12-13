@@ -5,7 +5,7 @@
 // its methods; `emit(kind, detail)` tells the window what changed.
 import { host, isDesktop } from '../platform/api.js';
 import { Link, parseCode } from './link.js';
-import { Camera, Microphone, mediaError, openScreen } from './media.js';
+import { Camera, Microphone, mediaError, openCameraShare, openScreen } from './media.js';
 import { Mesh, iceServersOf } from './rtc.js';
 import { Captioner } from './captions.js';
 import { Recorder } from './recorder.js';
@@ -51,6 +51,8 @@ export class Session {
     this.transcript = [];
     this.wbOps = [];
     this.notes = { text: '', version: 0 };
+    /** What people told the hosts about others in this meeting (hosts and co-hosts only). */
+    this.reports = [];
     this.speaking = new Set();
     this.local = { audio: false, video: false, screen: false, hand: false, companion: false, viewer: false };
     this.listenLang = '';
@@ -537,7 +539,7 @@ export class Session {
         break;
       case 'waiting':
         this.phase = 'waiting';
-        this.waiting = { title: msg.title, reason: msg.reason };
+        this.waiting = { title: msg.title, reason: msg.reason, message: msg.message ?? '', chat: this.phase === 'waiting' && this.code === msg.code ? this.waiting?.chat ?? [] : [] };
         this.code = msg.code;
         this.title = msg.title;
         this.emit('phase');
@@ -555,6 +557,11 @@ export class Session {
       case 'chat': this.onChat(msg); break;
       case 'chatDeleted':
         this.chat = this.chat.filter((c) => c.id !== msg.id);
+        this.emit('chat');
+        break;
+      case 'chatUpdate':
+        // New reactions, or the writer's new words (never for sealed messages: their text stays opened here).
+        this.chat = this.chat.map((c) => (c.id !== msg.id ? c : { ...c, reactions: msg.reactions ?? {}, ...(msg.edited && !String(msg.text ?? '').startsWith('e2ee:') ? { text: msg.text, edited: true } : {}) }));
         this.emit('chat');
         break;
       case 'react':
@@ -595,6 +602,11 @@ export class Session {
         break;
       case 'recordAsk': this.emit('recordAsk', msg); break;
       case 'boHelp': this.emit('boHelp', msg); break;
+      case 'report': this.reports.push(msg); this.emit('report', msg); break;
+      case 'waitingInfo': if (this.waiting) { this.waiting.message = msg.message ?? ''; this.emit('phase'); } break;
+      case 'waitingChat':
+        if (this.phase === 'waiting' && this.waiting) { this.waiting.chat = [...this.waiting.chat, msg].slice(-50); this.emit('phase'); } else this.emit('waitingChat', msg);
+        break;
       case 'boBroadcast': this.emit('boBroadcast', msg); break;
       case 'hostKey':
         this.hostKey = msg.hostKey;
@@ -629,7 +641,7 @@ export class Session {
     this.transcript = (msg.transcript ?? []).map((c) => ({ ...c }));
     this.wbOps = msg.whiteboard ?? [];
     this.notes = { text: msg.meeting.notes ?? '', version: msg.meeting.notesVersion ?? 0 };
-    if (fresh) this.joinedAt = Date.now();
+    if (fresh) { this.joinedAt = Date.now(); this.reports = []; }
     for (const p of this.people.values()) if (p.id !== this.myId && !p.waiting && p.device !== 'phone') this.mesh.ensure(p.id);
     this.mesh.startStats((s) => { this.stats = s; this.emit('stats'); });
     if (this.me.cameraStream !== this.mesh.camera.id) this.send({ t: 'state', cameraStream: this.mesh.camera.id });
@@ -813,6 +825,8 @@ export class Session {
       if (this.phase === 'joining') { this.phase = 'idle'; this.emit('phase', { error: code }); }
       this.emit('ssoRequired', {});
     }
+    // This meeting takes signed-in people only (it was set to by its hosts).
+    if (code === 'meeting.signInNeeded') this.emit('ssoRequired', { meeting: true });
     this.emit('notice', { kind: 'error', key: `error.${code}`, fallback: code });
   }
 
@@ -887,11 +901,12 @@ export class Session {
     if (keys.includes('captionTranslate') && this.inMeeting && this.welcome?.ai) this.send({ t: 'state', translate: s.captionTranslate ?? '' });
   }
 
-  async startScreen({ audio = false } = {}) {
+  /** Shares the screen (the browser asks which), or, with `camera` (a device id), a second camera. */
+  async startScreen({ audio = false, camera = null } = {}) {
     if (this.local.viewer) return;
     let stream;
     try {
-      stream = await openScreen({ audio, fps: this.settings().screenFps, detail: this.settings().screenDetail !== false });
+      stream = camera !== null ? await openCameraShare(camera) : await openScreen({ audio, fps: this.settings().screenFps, detail: this.settings().screenDetail !== false });
     } catch (error) {
       if (error?.name !== 'NotAllowedError' && error?.name !== 'AbortError') this.emit('notice', { kind: 'error', key: 'share.failed' });
       return;
@@ -1030,6 +1045,12 @@ export class Session {
   poll(action, args = {}) { this.send({ t: 'poll', action, ...args }); }
   qa(action, args = {}) { this.send({ t: 'qa', action, ...args }); }
   bo(action, args = {}) { this.send({ t: 'bo', action, ...args }); }
+  /** Tells the hosts about a person (reason: inappropriate, harassment, spam, disruption, other). */
+  report(id, reason, text = '') { this.send({ t: 'report', id, reason, text }); }
+  /** A reaction on a chat message: on, or off again. */
+  chatReact(id, emoji) { this.send({ t: 'chatReact', id, emoji }); }
+  /** New words for one's own chat message. */
+  chatEdit(id, text) { this.send({ t: 'chatEdit', id, text }); }
   wb(op) { this.send({ t: 'wb', op: op.k === 'cursor' ? { ...op, name: this.me?.name ?? '' } : op }); }
   annotate(op) { this.send({ t: 'annotate', op }); }
   attendance() { this.send({ t: 'attendance' }); }

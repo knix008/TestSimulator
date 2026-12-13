@@ -47,7 +47,7 @@ export function leftHtml(app) {
   const mod = s.isMod;
   const tools = mod ? `${btn('mute-all', 'muteAll', t('host.muteAll'))}${btn('lower-hands', 'hand', t('host.lowerHands'))}` : '';
   const search = `<span class="search-box compact people-search">${icon('search')}<input type="search" data-people-search value="${h(st.peopleFilter)}" placeholder="${h(t('people.search'))}" aria-label="${h(t('people.search'))}" /></span>`;
-  const waitingPart = mod && waiting.length ? section(app, 'waiting', 'waitingRoom', t('people.waiting'), `<div class="people-list">${waiting.filter(match).map((p) => `<div class="person-row waiting">${avatar(p)}<span class="person-name">${h(p.name)}</span>${btn('admit', 'admit', t('host.admit'), { value: p.id, cls: 'ok' })}${btn('deny', 'reject', t('host.deny'), { value: p.id, cls: 'danger' })}</div>`).join('')}</div>`, { count: waiting.length, tools: btn('admit-all', 'accept', t('host.admitAll'), { text: true }) }) : '';
+  const waitingPart = mod && waiting.length ? section(app, 'waiting', 'waitingRoom', t('people.waiting'), `<div class="people-list">${waiting.filter(match).map((p) => `<div class="person-row waiting">${avatar(p)}<span class="person-name">${h(p.name)}</span>${btn('admit', 'admit', t('host.admit'), { value: p.id, cls: 'ok' })}${btn('deny', 'reject', t('host.deny'), { value: p.id, cls: 'danger' })}</div>`).join('')}</div>`, { count: waiting.length, tools: `${btn('waiting-chat', 'chat', t('waiting.messageAll'))}${btn('admit-all', 'accept', t('host.admitAll'), { text: true })}` }) : '';
   const rooms = s.m?.breakout;
   let presentPart;
   if (rooms?.open && rooms.rooms.length) {
@@ -119,6 +119,20 @@ export function chatFilesAllowed(s) {
  * The chat: its messages (pictures as previews) and the box to write in. Also drawn by the chat's own
  * window (ui/chatwin.js) from what the main window tells it; `popOut`: the button that opens that window.
  */
+/** The reactions a chat message can get (the server takes these only). */
+export const CHAT_REACTIONS = ['👍', '❤️', '😂', '😮', '👏', '🎉', '🙏', '👀'];
+
+function reactionsHtml(app, c) {
+  const s = app.session;
+  const list = Object.entries(c.reactions ?? {}).filter(([, ids]) => ids?.length);
+  const picking = app.state.chatReactFor === c.id;
+  if (!list.length && !picking) return '';
+  const names = (ids) => ids.map((id) => (id === s.myId ? t('chat.me') : s.people.get(id)?.name ?? '?')).join(', ');
+  const chips = list.map(([e, ids]) => `<button class="chat-reaction ${ids.includes(s.myId) ? 'mine' : ''}" data-act="chat-reaction" data-value="${c.id} ${h(e)}" title="${h(names(ids))}" aria-label="${h(`${e} ${ids.length}`)}"><span>${e}</span><b>${ids.length}</b></button>`).join('');
+  const picker = picking ? `<div class="chat-react-picker" role="group" aria-label="${h(t('chat.react'))}">${CHAT_REACTIONS.map((e) => `<button data-act="chat-reaction" data-value="${c.id} ${h(e)}" aria-label="${h(e)}">${e}</button>`).join('')}</div>` : '';
+  return `<div class="chat-reactions">${chips}${picker}</div>`;
+}
+
 export function chatHtml(app, { popOut = true } = {}) {
   const s = app.session;
   const st = s.m?.settings ?? {};
@@ -131,8 +145,9 @@ export function chatHtml(app, { popOut = true } = {}) {
     const room = c.room && !s.me?.room ? `<small class="muted">${h(t('rooms.room', { name: s.m?.breakout?.rooms?.find((r) => r.id === c.room)?.name ?? c.room }))}</small>` : '';
     return `<div class="chat-msg ${mine ? 'mine' : ''} ${c.to ? 'private' : ''}" data-chat="${c.id}">
       <div class="chat-head"><b>${h(mine ? t('chat.me') : c.name)}</b>${to ? `<span class="chat-to">${icon('send')}${h(to)}</span>` : ''}${room}<span class="grow"></span><time>${time(c.at)}</time>
-        ${s.isMod ? btn('chat-delete', 'trash', t('chat.delete'), { value: c.id, cls: 'tiny danger' }) : ''}${!mine && c.from ? btn('chat-reply', 'send', t('chat.replyPrivately'), { value: c.from, cls: 'tiny' }) : ''}</div>
-      ${c.locked ? `<div class="chat-body chat-locked">${icon('shieldLock', 'icon inline')}${h(t('e2ee.locked'))}</div>` : c.text ? `<div class="chat-body">${linkify(c.text)}</div>` : ''}${file}</div>`;
+        ${c.from && !c.locked && st.chat !== 'none' || s.isMod ? btn('chat-react', 'emoji', t('chat.react'), { value: c.id, cls: 'tiny' }) : ''}${mine && c.text && !s.e2ee ? btn('chat-edit', 'edit', t('chat.edit'), { value: c.id, cls: 'tiny' }) : ''}${s.isMod ? btn('chat-delete', 'trash', t('chat.delete'), { value: c.id, cls: 'tiny danger' }) : ''}${!mine && c.from ? btn('chat-reply', 'send', t('chat.replyPrivately'), { value: c.from, cls: 'tiny' }) : ''}</div>
+      ${app.state.chatEditing === c.id ? `<div class="chat-edit-box"><textarea data-chat-edit-text rows="2" maxlength="4000" aria-label="${h(t('chat.edit'))}">${h(app.state.chatEditText ?? c.text)}</textarea><div class="chat-edit-buttons">${btn('chat-edit-cancel', 'close', t('action.cancel'), { cls: 'tiny' })}${btn('chat-edit-save', 'check', t('chat.editSave'), { value: c.id, cls: 'tiny primary-icon' })}</div></div>`
+        : c.locked ? `<div class="chat-body chat-locked">${icon('shieldLock', 'icon inline')}${h(t('e2ee.locked'))}</div>` : c.text ? `<div class="chat-body">${linkify(c.text)}${c.edited ? `<small class="chat-edited">${h(t('chat.edited'))}</small>` : ''}</div>` : ''}${file}${reactionsHtml(app, c)}</div>`;
   }).join('') || `<div class="right-empty">${icon('chat', 'icon big')}<p>${h(t('chat.empty'))}</p></div>`;
   const allowed = s.isMod || st.chat !== 'none';
   const targets = [['0', t(st.chat === 'hosts' && !s.isMod ? 'chat.toHosts' : 'chat.everyone')]];

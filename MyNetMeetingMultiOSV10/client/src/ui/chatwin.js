@@ -29,6 +29,9 @@ export function mountChatWindow(root) {
   let chatTo = '0';
   let draft = '';
   let emoji = false;
+  let reactFor = 0;
+  let editing = 0;
+  let editText = '';
   let shown = false;
   let lost = false;
 
@@ -36,7 +39,7 @@ export function mountChatWindow(root) {
     const people = new Map((snap.people ?? []).map((p) => [p.id, p]));
     return {
       session: { chat: snap.chat ?? [], myId: snap.myId, isMod: snap.isMod, e2ee: snap.e2ee, e2eeKey: { ready: snap.keyReady }, m: { settings: snap.settings ?? {}, breakout: { rooms: snap.rooms ?? [] } }, me: { room: snap.myRoom ?? 0 }, people },
-      state: { chatTo, chatDraft: draft },
+      state: { chatTo, chatDraft: draft, chatReactFor: reactFor, chatEditing: editing, chatEditText: editText },
       chatImage: (file) => imageSrc(file, snap.token, (id, url) => showLoaded(document, id, url)),
     };
   };
@@ -118,6 +121,11 @@ export function mountChatWindow(root) {
       case 'download': return download(JSON.parse(value));
       case 'chat-image': return imagePopup(JSON.parse(value), snap?.token ?? '', download);
       case 'chat-delete': return post({ t: 'delete', id: Number(value) });
+      case 'chat-react': reactFor = reactFor === Number(value) ? 0 : Number(value); return draw();
+      case 'chat-reaction': { const [id, e] = value.split(' '); reactFor = 0; post({ t: 'react', id: Number(id), emoji: e }); return draw(); }
+      case 'chat-edit': editing = Number(value); editText = snap?.chat?.find((c) => c.id === editing)?.text ?? ''; draw(); root.querySelector('[data-chat-edit-text]')?.focus(); return;
+      case 'chat-edit-cancel': editing = 0; return draw();
+      case 'chat-edit-save': { const text = (root.querySelector('[data-chat-edit-text]')?.value ?? editText).trim(); const id = editing; editing = 0; if (text) post({ t: 'edit', id, text }); return draw(); }
       case 'chat-reply': chatTo = value; post({ t: 'to', value }); return draw();
       case 'chat-dock': post({ t: 'bye' }); return closeWindow();
       case 'open-url': return desktop() ? host('open_url', { url: value }) : globalThis.open(value, '_blank', 'noopener');
@@ -129,6 +137,7 @@ export function mountChatWindow(root) {
   });
   root.addEventListener('input', (event) => {
     if (event.target.matches('[data-chat-text]')) draft = event.target.value;
+    if (event.target.matches('[data-chat-edit-text]')) editText = event.target.value;
   });
   root.addEventListener('keydown', (event) => {
     if (event.key !== 'Enter' || event.isComposing || !event.target.matches('[data-chat-text]')) return;

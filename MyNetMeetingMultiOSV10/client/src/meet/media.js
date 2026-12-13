@@ -390,6 +390,14 @@ export class Camera {
 // ───────────────────────── screen
 
 /** A screen, a window or a tab; with its sound when asked and possible. */
+/** A second camera (a document camera, a camera on a whiteboard) sent as a shared screen. */
+export async function openCameraShare(deviceId) {
+  const stream = await navigator.mediaDevices.getUserMedia({ video: { deviceId: deviceId ? { exact: deviceId } : undefined, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
+  const video = stream.getVideoTracks()[0];
+  if (video) video.contentHint = 'detail';
+  return stream;
+}
+
 export async function openScreen({ audio = false, fps = 15, detail = true } = {}) {
   const stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: fps, max: 30 } }, audio });
   const video = stream.getVideoTracks()[0];

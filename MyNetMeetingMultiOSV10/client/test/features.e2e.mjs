@@ -22,6 +22,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const tests = suite();
 /** A failure carries the error notices every page showed: the reason is in the report. */
 const test = (name, fn) => tests.test(name, async () => {
+  const before = new Set(Object.keys(pages));
   try { return await fn(); } catch (e) {
     const notes = [];
     for (const [n, p] of Object.entries(pages)) {
@@ -29,8 +30,36 @@ const test = (name, fn) => tests.test(name, async () => {
       if (keys.length) notes.push(`${n}: ${keys.join(', ')}`);
     }
     throw new Error(notes.length ? `${e.message}\n(error notices — ${notes.join('; ')})` : e.message);
+  } finally {
+    // From F62 on every test makes its own meeting: its pages are closed when it ends. Each page is a
+    // whole browser with a fake camera, and fifty of them left running starve the machine (F80 onwards
+    // timed out and new browsers stopped starting).
+    // A test that hands pages to the next one puts them in handOn; the next test closes them.
+    if (Number(/^F(\d+)/.exec(name)?.[1]) >= 62) {
+      const done = Object.keys(pages).filter((n) => (!before.has(n) || handedOn.has(n)) && !handOn.has(n));
+      handedOn.clear();
+      for (const n of handOn) handedOn.add(n);
+      handOn.clear();
+      await retire(done);
+    }
   }
 });
+/** Pages the running test leaves for the next one (handOn), and those the last test left it (handedOn). */
+const handOn = new Set();
+const handedOn = new Set();
+/** What the closed pages wrote to the console, for F53. */
+const retired = [];
+async function retire(names) {
+  for (const n of names) {
+    const p = pages[n];
+    delete pages[n];
+    retired.push(...[...p.errors, ...p.warnings].map((e) => `${n}: ${e}`));
+    p.close();
+    const i = browsers.indexOf(p.browser);
+    if (i >= 0) browsers.splice(i, 1);
+    await p.browser.close().catch(() => {});
+  }
+}
 const browsers = [];
 /** The server's AI service (xtask passes its port; the server was started with --ai-url there). */
 const ai = await fakeAi(Number(process.env.MYMEET_AI_PORT));
@@ -53,6 +82,7 @@ async function newPage(name, width = 1400, height = 900) {
     s.emit = (kind, detail) => { (__ev[kind] ??= []).push(detail ?? {}); return emit.call(s, kind, detail); };
     __mymeet.store().profile = { ...(__mymeet.store().profile ?? {}), name: n };
   }, name);
+  p.browser = b;
   pages[name] = p;
   return p;
 }
@@ -1213,6 +1243,7 @@ try {
     await join2(B, meeting, {});
     await waitIn(B, 'Ben');
     av = { A, B, meeting };
+    for (const n of ['Ava', 'Ben']) handOn.add(n);
     await A.eval(() => __mymeet.app.updateSettings({ avatar: 'fox' }));
     await A.eval(() => __mymeet.session.setVideo(true));
     await A.waitFor(() => Boolean(__mymeet.session.camera.canvas), { timeout: 8000, message: 'the camera goes through the drawing' });
@@ -1321,6 +1352,73 @@ try {
     }
   });
 
+  await test('F88 signed-in people only and alternative hosts: a guest is asked to sign in; a signed-in alternative host comes straight in as a host', async () => {
+    const exe = join(HERE, '..', '..', 'server', 'target', 'debug', process.platform === 'win32' ? 'mymeetserver.exe' : 'mymeetserver');
+    assert.ok(existsSync(exe), 'the server built for the tests');
+    const idp = await fakeIdp();
+    const port = await new Promise((r) => { const sv = createNetServer().listen(0, '127.0.0.1', () => { const p = sv.address().port; sv.close(() => r(p)); }); });
+    const dir = mkdtempSync(join(tmpdir(), 'mymeet-alt-'));
+    writeFileSync(join(dir, 'server.json'), JSON.stringify({ name: 'SSO server', port, public: false, ssoPolicy: 'optional', ssoIssuer: idp.issuer, ssoClientId: 'meet', ssoClientSecret: 'idp-secret', ssoDomains: 'corp.example' }));
+    const child = spawn(exe, ['--port', String(port), '--local', '--quiet', '--sip-port', '0', '--h323-port', '0', '--data', dir, '--web-root', join(HERE, '..')], { stdio: 'ignore' });
+    const base = `http://127.0.0.1:${port}`;
+    try {
+      for (let i = 0; i < 100; i += 1) { if (await fetch(`${base}/api/info`).then((r) => r.ok, () => false)) break; await sleep(100); }
+      const open = async (name) => {
+        const b = await launchBrowser(process.env.MYMEET_BROWSER, { media: true });
+        browsers.push(b);
+        const p = await b.page();
+        await p.goto(`${base}/`);
+        await p.waitFor(() => Boolean(globalThis.__mymeet) && __mymeet.session.welcome, { timeout: 20000, message: `${name}'s page` });
+        await p.eval((n) => {
+          globalThis.__ev = {};
+          const s = __mymeet.session;
+          const emit = s.emit;
+          s.emit = (kind, detail) => { (__ev[kind] ??= []).push(detail ?? {}); return emit.call(s, kind, detail); };
+          __mymeet.store().profile = { ...(__mymeet.store().profile ?? {}), name: n };
+        }, name);
+        return p;
+      };
+      const A = await open('Ana');
+      // The new meeting window has the two settings on a server with single sign-on.
+      await A.eval(() => { __mymeet.run('newMeeting'); });
+      await A.waitFor(() => document.querySelector('.web-popup [data-alt-hosts]') && document.querySelector('.web-popup [data-setting="signedInOnly"]'), { timeout: 5000, message: 'the sign-in settings' });
+      assert.deepEqual(await untranslated(A), []);
+      await A.eval(() => {
+        const f = document.querySelector('.web-popup');
+        f.querySelector('[data-title]').value = 'Board meeting';
+        f.querySelector('[data-setting="signedInOnly"]').checked = true;
+        f.querySelector('[data-alt-hosts]').value = 'Sun@corp.example; lee@corp.example';
+        f.querySelector('[data-ok]').click();
+      });
+      await A.waitFor(() => __mymeet.session.phase === 'in', { timeout: 15000, message: 'Ana in her meeting' });
+      await A.eval(() => { const top = [...document.querySelectorAll('.web-popup')].pop(); top?.querySelector('[data-action="close"]')?.click(); });
+      const st = await A.eval(() => __mymeet.session.m.settings);
+      assert.deepEqual([st.signedInOnly, st.altHosts, st.waitingRoom], [true, 'Sun@corp.example, lee@corp.example', true]);
+      const room = await A.eval(() => __mymeet.session.code);
+      // A guest who has not signed in is refused and offered the sign-in.
+      const B = await open('Bo');
+      await B.eval((c) => __mymeet.session.join({ address: '', code: c }).catch(String), room);
+      await B.waitFor(() => (__ev.notice ?? []).some((n) => n.key === 'error.meeting.signInNeeded'), { timeout: 8000, message: 'Bo refused' });
+      await B.waitFor(() => document.querySelector('.web-popup [data-confirm="yes"]'), { timeout: 5000, message: 'Bo is offered the sign-in' });
+      assert.ok(await B.eval(() => /로그인|signed in/.test(document.querySelector('.web-popup').textContent)));
+      // Sun signs in: an alternative host, straight in (no waiting room), as a co-host since Ana is the host.
+      const S = await open('Sun');
+      const who = await S.eval(() => __mymeet.session.signIn((u) => fetch(u, { mode: 'no-cors', credentials: 'omit' })));
+      assert.equal(who.email, 'sun@corp.example');
+      await S.eval((c) => __mymeet.session.join({ address: '', code: c }).catch(String), room);
+      await S.waitFor(() => __mymeet.session.phase === 'in', { timeout: 10000, message: 'Sun comes straight in' });
+      assert.equal((await meOf(S)).role, 'cohost');
+      assert.ok(await S.eval(() => Boolean(__mymeet.session.hostKey)), 'with the host key');
+      await A.eval(() => { __mymeet.session.endForAll(); });
+      await S.waitFor(() => __mymeet.session.phase === 'idle', { timeout: 8000, message: 'ended' });
+    } finally {
+      child.kill();
+      idp.close();
+      await sleep(300);
+      try { rmSync(dir, { recursive: true, force: true }); } catch { /* still closing */ }
+    }
+  });
+
   await test('F79 single sign-on with SAML 2.0: the provider posts a signed answer back; a changed answer is refused, a true one signs the person in', async () => {
     const exe = join(HERE, '..', '..', 'server', 'target', 'debug', process.platform === 'win32' ? 'mymeetserver.exe' : 'mymeetserver');
     assert.ok(existsSync(exe), 'the server built for the tests');
@@ -1394,9 +1492,12 @@ try {
     // Sam leaves: the others' windows lose Sam's streams, and keep each other's.
     await leave(S3);
     for (const p of [S1, S2]) await p.waitFor(() => [...__mymeet.session.people.values()].length === 2 && document.querySelectorAll('.tile[data-key$=":cam"] video').length >= 1, { timeout: 8000, message: 'Sam gone' });
-    // The host puts the meeting back on the mesh: the windows connect to each other again.
+    // The host puts the meeting back on the mesh: the windows connect to each other again. Sol's
+    // window turns a moment late (as under load), so Sia's first offer comes while Sol still uses
+    // the router and is lost: Sia must offer again.
+    await S2.eval(() => { const m = __mymeet.session.mesh; const set = m.setSfu.bind(m); m.setSfu = (on) => { if (on) set(on); else setTimeout(() => { m.setSfu = set; set(on); }, 1500); }; });
     await setMeeting(S1, 'media', 'mesh');
-    for (const p of [S1, S2]) await p.waitFor(() => !__mymeet.session.m.sfu && !__mymeet.session.mesh.sfuOn && [...__mymeet.session.mesh.peers.values()].every((x) => x.pc), { timeout: 5000, message: 'back on the mesh' });
+    for (const p of [S1, S2]) await p.waitFor(() => !__mymeet.session.m.sfu && !__mymeet.session.mesh.sfuOn && [...__mymeet.session.mesh.peers.values()].every((x) => x.pc), { timeout: 8000, message: 'back on the mesh' });
     await S2.waitFor((id) => { const v = document.querySelector(`.tile[data-key="${id}:cam"] video`); return v && v.videoWidth > 0; }, { timeout: 30000, message: 'Sol sees Sia directly' }, (await meOf(S1)).id);
     await S1.eval(() => { __mymeet.session.endForAll(); });
     await S2.waitFor(() => __mymeet.session.phase === 'idle', { timeout: 8000, message: 'ended' });
@@ -1768,6 +1869,308 @@ try {
     for (const p of [B, C]) await p.waitFor(() => __mymeet.session.phase === 'idle', { timeout: 8000, message: 'ended' });
   });
 
+  await test('F82 safety: a participant reports someone to the host, who removes them; the host suspends every participant activity at once', async () => {
+    const A = await newPage('Kai', 1100, 760);
+    await A.eval(() => __mymeet.session.create({ address: '', title: 'Open forum', settings: { waitingRoom: false } }).catch(String));
+    await waitIn(A, 'Kai');
+    await A.eval(() => { const top = [...document.querySelectorAll('.web-popup')].pop(); (top?.querySelector('[data-action="close"]') ?? top?.querySelector('[data-cancel]'))?.click(); });
+    const room = await A.eval(() => __mymeet.session.code);
+    const B = await newPage('Kim', 1000, 700);
+    const C = await newPage('Kit', 1100, 760);
+    const D = await newPage('Kat', 1000, 700);
+    for (const [p, n] of [[B, 'Kim'], [C, 'Kit'], [D, 'Kat']]) { await join2(p, room); await waitIn(p, n); }
+    const kim = (await meOf(B)).id;
+    // Kit reports Kim from the people list: the menu, the form, a reason and a few words.
+    await C.eval(() => __mymeet.app.updateSettings({ showLeftPanel: true }));
+    await C.waitFor((id) => document.querySelector(`#left-panel [data-act="person-menu"][data-value="${id}"]`), { timeout: 8000, message: 'Kim in Kit\'s list' }, kim);
+    await C.eval((id) => document.querySelector(`#left-panel [data-act="person-menu"][data-value="${id}"]`).click(), kim);
+    await C.waitFor(() => [...document.querySelectorAll('.menu-item')].some((b) => b.querySelector('.menu-icon svg') && /신고|Report/.test(b.textContent)), { timeout: 5000, message: 'the report item' });
+    await C.eval(() => [...document.querySelectorAll('.menu-item')].find((b) => /신고|Report/.test(b.textContent)).click());
+    await C.waitFor(() => document.querySelector('.web-popup.popup-kind-report [data-reason]'), { timeout: 5000, message: 'the report form' });
+    assert.deepEqual(await untranslated(C), []);
+    await clearEv(C, 'notice');
+    await C.eval(() => {
+      const f = document.querySelector('.web-popup.popup-kind-report');
+      const r = f.querySelector('[data-reason]'); r.value = 'harassment'; r.dispatchEvent(new Event('change', { bubbles: true }));
+      f.querySelector('[data-text]').value = 'Rude words in the chat';
+      f.querySelector('[data-send]').click();
+    });
+    await C.waitFor(() => (__ev.notice ?? []).some((n) => n.key === 'notice.reported'), { timeout: 5000, message: 'Kit is told the report went' });
+    // The host is asked at once, with who, whom, why and the words; Kim and Kat hear nothing of it.
+    await A.waitFor(() => document.querySelector('.web-popup.popup-kind-report-in'), { timeout: 5000, message: 'the host sees the report' });
+    const told = await A.eval(() => document.querySelector('.web-popup.popup-kind-report-in .confirm-message').textContent);
+    for (const part of ['Kit', 'Kim', 'Rude words in the chat']) assert.ok(told.includes(part), `${part} in "${told}"`);
+    assert.equal((await A.eval(() => __mymeet.session.reports)).length, 1);
+    for (const p of [B, D]) assert.equal(await p.eval(() => __mymeet.session.reports.length + document.querySelectorAll('.web-popup.popup-kind-report-in').length), 0, 'only the hosts are told');
+    await A.eval(() => document.querySelector('.web-popup.popup-kind-report-in [data-choice="remove"]').click());
+    await B.waitFor(() => __mymeet.session.phase !== 'in', { timeout: 8000, message: 'Kim removed' });
+    // Kat shows video and shares nothing; the host suspends everything.
+    await D.eval(() => __mymeet.session.setVideo(true));
+    await A.waitFor((id) => __mymeet.session.people.get(id)?.video, { timeout: 8000, message: 'Kat\'s video on' }, (await meOf(D)).id);
+    await clearEv(D, 'notice');
+    await A.eval(() => { __mymeet.run('security'); });
+    await A.waitFor(() => document.querySelector('.web-popup.popup-kind-security [data-suspend]'), { timeout: 5000, message: 'the suspend button' });
+    await A.eval(() => document.querySelector('.web-popup.popup-kind-security [data-suspend]').click());
+    await A.waitFor(() => document.querySelector('.web-popup.popup-kind-suspend [data-choice="yes"]'), { timeout: 5000, message: 'asked first' });
+    assert.deepEqual(await untranslated(A), []);
+    await A.eval(() => document.querySelector('.web-popup.popup-kind-suspend [data-choice="yes"]').click());
+    await D.waitFor(() => (__ev.notice ?? []).some((n) => n.key === 'notice.suspended'), { timeout: 5000, message: 'Kat is told' });
+    await D.waitFor(() => !__mymeet.session.me.video && __mymeet.session.m.locked && __mymeet.session.m.settings.chat === 'none', { timeout: 5000, message: 'Kat\'s video off, the meeting locked, the chat off' });
+    const st = await D.eval(() => __mymeet.session.m.settings);
+    assert.deepEqual([st.allowUnmute, st.allowVideo, st.allowRename, st.allowReactions, st.share, st.whiteboard], [false, false, false, false, 'hosts', 'hosts']);
+    // Nobody new comes in while it is locked; the host still talks.
+    const E = await newPage('Kip', 1000, 700);
+    await clearEv(E, 'notice');
+    await join2(E, room);
+    await E.waitFor(() => (__ev.notice ?? []).some((n) => n.key === 'error.meeting.locked'), { timeout: 8000, message: 'the locked meeting turns Kip away' });
+    await A.eval(() => { const top = [...document.querySelectorAll('.web-popup')].pop(); top?.querySelector('[data-action="close"]')?.click(); });
+    await A.eval(() => { __mymeet.session.endForAll(); });
+    for (const p of [C, D]) await p.waitFor(() => __mymeet.session.phase === 'idle', { timeout: 8000, message: 'ended' });
+  });
+
+  await test('F83 the waiting room: the host writes what the waiting people read, changes it, and sends them a message', async () => {
+    const A = await newPage('Uma', 1100, 760);
+    await A.eval(() => __mymeet.session.create({ address: '', title: 'Clinic', settings: { waitingRoom: true } }).catch(String));
+    await waitIn(A, 'Uma');
+    await A.eval(() => { const top = [...document.querySelectorAll('.web-popup')].pop(); (top?.querySelector('[data-action="close"]') ?? top?.querySelector('[data-cancel]'))?.click(); });
+    const room = await A.eval(() => __mymeet.session.code);
+    // The words, written in the security window before anyone comes.
+    await A.eval(() => { __mymeet.run('security'); });
+    await A.waitFor(() => document.querySelector('.web-popup.popup-kind-security [data-waiting-message]'), { timeout: 5000, message: 'the waiting room message field' });
+    await A.eval(() => { const box = document.querySelector('.web-popup.popup-kind-security [data-waiting-message]'); box.value = 'The doctor sees you soon.'; box.dispatchEvent(new Event('change', { bubbles: true })); });
+    await A.waitFor(() => __mymeet.session.m.settings.waitingMessage === 'The doctor sees you soon.', { timeout: 5000, message: 'the message kept' });
+    await A.eval(() => document.querySelector('.web-popup.popup-kind-security [data-action="close"]').click());
+    const B = await newPage('Ula', 1000, 700);
+    await join2(B, room);
+    await B.waitFor(() => __mymeet.session.phase === 'waiting', { timeout: 8000, message: 'Ula waits' });
+    await B.waitFor(() => document.querySelector('[data-waiting-message]')?.textContent.includes('The doctor sees you soon.'), { timeout: 5000, message: 'Ula reads the words' });
+    // Changed while Ula waits: her screen changes.
+    await setMeeting(A, 'waitingMessage', 'About ten more minutes.');
+    await B.waitFor(() => document.querySelector('[data-waiting-message]')?.textContent.includes('About ten more minutes.'), { timeout: 5000, message: 'the new words' });
+    // A message to the waiting room from the people panel.
+    await A.eval(() => __mymeet.app.updateSettings({ showLeftPanel: true }));
+    await A.waitFor(() => document.querySelector('#left-panel [data-act="waiting-chat"]'), { timeout: 5000, message: 'the message button by the waiting people' });
+    await A.eval(() => document.querySelector('#left-panel [data-act="waiting-chat"]').click());
+    await A.waitFor(() => document.querySelector('.web-popup.popup-kind-prompt [data-value]'), { timeout: 5000, message: 'the message box' });
+    assert.deepEqual(await untranslated(A), []);
+    await A.eval(() => { const f = document.querySelector('.web-popup.popup-kind-prompt'); f.querySelector('[data-value]').value = 'Please have your card ready.'; f.querySelector('[data-ok]').click(); });
+    await B.waitFor(() => document.querySelector('[data-waiting-chat]')?.textContent.includes('Please have your card ready.') && document.querySelector('[data-waiting-chat]').textContent.includes('Uma'), { timeout: 5000, message: 'Ula reads the host\'s message' });
+    assert.deepEqual(await untranslated(B), []);
+    await A.waitFor(() => (__ev.waitingChat ?? []).some((c) => c.text === 'Please have your card ready.'), { timeout: 5000, message: 'the hosts see what went' });
+    // Let in: the meeting as usual.
+    await hostDo(A, 'admitAll');
+    await waitIn(B, 'Ula');
+    await A.eval(() => { __mymeet.session.endForAll(); });
+    await B.waitFor(() => __mymeet.session.phase === 'idle', { timeout: 8000, message: 'ended' });
+  });
+
+  await test('F84 a webinar practice session: hosts and panelists get ready while the attendees wait; the host starts it and they come in', async () => {
+    const W = await newPage('Vic', 1200, 760);
+    await W.eval(() => __mymeet.session.create({ address: '', title: 'Launch rehearsal', settings: { waitingRoom: false, webinar: true, practice: true } }).catch(String));
+    await waitIn(W, 'Vic');
+    await W.eval(() => { const top = [...document.querySelectorAll('.web-popup')].pop(); (top?.querySelector('[data-action="close"]') ?? top?.querySelector('[data-cancel]'))?.click(); });
+    const room = await W.eval(() => __mymeet.session.code);
+    const key = await W.waitFor(() => __mymeet.session.m?.panelistKey, { timeout: 5000, message: 'the panelist key' });
+    await W.waitFor(() => document.querySelector('[data-practice][data-command="startWebinar"]'), { timeout: 5000, message: 'the host sees the practice session and its start button' });
+    const Pn = await newPage('Val', 1000, 700);
+    await join2(Pn, room, { panelistKey: key });
+    await waitIn(Pn, 'Val');
+    await Pn.waitFor(() => document.querySelector('[data-practice]:not([data-command])'), { timeout: 5000, message: 'the panelist sees it is a practice' });
+    const A1 = await newPage('Vera', 1000, 700);
+    await join2(A1, room);
+    await A1.waitFor(() => __mymeet.session.phase === 'waiting' && __mymeet.session.waiting?.reason === 'practice', { timeout: 8000, message: 'the attendee waits for the webinar' });
+    assert.ok(await A1.eval(() => /곧 시작|starts soon/.test(document.querySelector('.waiting-card').textContent)), 'the waiting screen says why');
+    assert.deepEqual(await untranslated(A1), []);
+    await sleep(500);
+    assert.equal(await W.eval(() => document.querySelectorAll('.web-popup.popup-kind-admit-ask').length), 0, 'the host is not asked about each attendee');
+    // The host starts the webinar from the status bar: the attendee comes in, as an attendee.
+    await W.eval(() => document.querySelector('[data-practice][data-command="startWebinar"]').click());
+    await waitIn(A1, 'Vera');
+    assert.equal((await meOf(A1)).role, 'viewer');
+    await W.waitFor(() => !__mymeet.session.m.settings.practice && !document.querySelector('[data-practice]'), { timeout: 5000, message: 'no longer a practice' });
+    await W.eval(() => { __mymeet.session.endForAll(); });
+    for (const p of [Pn, A1]) await p.waitFor(() => __mymeet.session.phase === 'idle', { timeout: 8000, message: 'ended' });
+  });
+
+  await test('F85 chat reactions and edits: a reaction goes on and off, the writer changes their message, nobody else can', async () => {
+    const X = await newPage('Wen', 1200, 780);
+    await X.eval(() => __mymeet.session.create({ address: '', title: 'Chatty', settings: { waitingRoom: false } }).catch(String));
+    await waitIn(X, 'Wen');
+    await X.eval(() => { const top = [...document.querySelectorAll('.web-popup')].pop(); (top?.querySelector('[data-action="close"]') ?? top?.querySelector('[data-cancel]'))?.click(); });
+    const room = await X.eval(() => __mymeet.session.code);
+    const Y = await newPage('Wil', 1100, 760);
+    await join2(Y, room);
+    await waitIn(Y, 'Wil');
+    for (const p of [X, Y]) await p.eval(() => { if (!(__mymeet.state.settings.showRightPanel && __mymeet.state.settings.rightTab === 'chat')) __mymeet.run('chat'); });
+    await Y.eval(() => { __mymeet.session.sendChat(0, 'See you at 3'); });
+    const msgId = await X.waitFor(() => __mymeet.session.chat.find((c) => c.text === 'See you at 3')?.id, { timeout: 8000, message: 'the message arrives' });
+    // Wen reacts with the picker.
+    await X.waitFor((id) => document.querySelector(`#right-panel [data-act="chat-react"][data-value="${id}"]`), { timeout: 5000, message: 'the react button' }, msgId);
+    await X.eval((id) => document.querySelector(`#right-panel [data-act="chat-react"][data-value="${id}"]`).click(), msgId);
+    await X.waitFor(() => document.querySelectorAll('#right-panel .chat-react-picker button').length === 8, { timeout: 5000, message: 'the picker' });
+    await X.eval(() => [...document.querySelectorAll('#right-panel .chat-react-picker button')].find((b) => b.textContent === '👍').click());
+    const chip = (p) => p.eval(() => { const c = [...document.querySelectorAll('#right-panel .chat-reaction')].find((b) => b.textContent.includes('👍')); return c ? [c.querySelector('b').textContent, c.classList.contains('mine')] : null; });
+    await Y.waitFor(() => document.querySelector('#right-panel .chat-reaction'), { timeout: 5000, message: 'Wil sees the reaction' });
+    assert.deepEqual(await chip(Y), ['1', false]);
+    assert.ok((await Y.eval(() => document.querySelector('#right-panel .chat-reaction').title)).includes('Wen'), 'who reacted, on hover');
+    // Wil adds his, then takes it back.
+    await Y.eval(() => document.querySelector('#right-panel .chat-reaction').click());
+    await X.waitFor(() => document.querySelector('#right-panel .chat-reaction b')?.textContent === '2', { timeout: 5000, message: 'two' });
+    assert.deepEqual(await chip(Y), ['2', true]);
+    await Y.eval(() => document.querySelector('#right-panel .chat-reaction').click());
+    await X.waitFor(() => document.querySelector('#right-panel .chat-reaction b')?.textContent === '1', { timeout: 5000, message: 'back to one' });
+    // Wil changes his message in place.
+    await Y.waitFor((id) => document.querySelector(`#right-panel [data-act="chat-edit"][data-value="${id}"]`), { timeout: 5000, message: 'the edit button on his own message' }, msgId);
+    assert.equal(await X.eval((id) => Boolean(document.querySelector(`#right-panel [data-act="chat-edit"][data-value="${id}"]`)), msgId), false, 'no edit button on someone else\'s message');
+    await Y.eval((id) => document.querySelector(`#right-panel [data-act="chat-edit"][data-value="${id}"]`).click(), msgId);
+    await Y.waitFor(() => document.querySelector('#right-panel [data-chat-edit-text]')?.value === 'See you at 3', { timeout: 5000, message: 'the edit box with the words' });
+    await Y.eval(() => { const box = document.querySelector('#right-panel [data-chat-edit-text]'); box.value = 'See you at 4'; box.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('#right-panel [data-act="chat-edit-save"]').click(); });
+    await X.waitFor(() => { const b = [...document.querySelectorAll('#right-panel .chat-body')].find((x) => x.textContent.startsWith('See you at 4')); return b?.querySelector('.chat-edited'); }, { timeout: 5000, message: 'Wen sees the new words, marked as changed' });
+    assert.deepEqual(await chip(X), ['1', true], 'the reaction stays');
+    // Wen cannot change Wil's words, even by asking the server.
+    await clearEv(X, 'notice');
+    await X.eval((id) => { __mymeet.session.chatEdit(id, 'Hacked'); }, msgId);
+    await X.waitFor(() => (__ev.notice ?? []).some((n) => n.key === 'error.chat.notYours'), { timeout: 5000, message: 'refused' });
+    assert.equal(await Y.eval((id) => __mymeet.session.chat.find((c) => c.id === id).text, msgId), 'See you at 4');
+    for (const p of [X, Y]) assert.deepEqual(await untranslated(p), []);
+    // From the chat window: a reaction there reaches the others.
+    await X.clickOn('#right-panel [data-act="chat-popout"]');
+    const win = () => `window.open('', 'mymeet-chat-' + JSON.parse(localStorage.getItem('mymeet.win.chat')).owner)`;
+    await X.waitFor(new Function(`const w = ${win()}; return Boolean(w?.document.querySelector('.chat-window [data-act="chat-react"]'));`), { timeout: 15000, message: 'the chat window' });
+    await X.eval(new Function(`const w = ${win()}; w.document.querySelector('.chat-window [data-act="chat-react"]').click();`));
+    await X.waitFor(new Function(`const w = ${win()}; return w.document.querySelectorAll('.chat-window .chat-react-picker button').length === 8;`), { timeout: 5000, message: 'the picker in the chat window' });
+    await X.eval(new Function(`const w = ${win()}; [...w.document.querySelectorAll('.chat-window .chat-react-picker button')].find((b) => b.textContent === '🎉').click();`));
+    await Y.waitFor(() => [...document.querySelectorAll('#right-panel .chat-reaction')].some((b) => b.textContent.includes('🎉')), { timeout: 5000, message: 'Wil sees the reaction from the chat window' });
+    await X.eval(new Function(`${win()}.document.querySelector('[data-act="chat-dock"]').click();`));
+    await X.eval(() => { __mymeet.session.endForAll(); });
+    await Y.waitFor(() => __mymeet.session.phase === 'idle', { timeout: 8000, message: 'ended' });
+  });
+
+  await test('F86 the video order and side by side: tiles dragged into an order, the host gives everyone that order; a shared screen beside the gallery', async () => {
+    const X = await newPage('Ora', 1200, 780);
+    await X.eval(() => __mymeet.session.create({ address: '', title: 'Panel', settings: { waitingRoom: false } }).catch(String));
+    await waitIn(X, 'Ora');
+    await X.eval(() => { const top = [...document.querySelectorAll('.web-popup')].pop(); (top?.querySelector('[data-action="close"]') ?? top?.querySelector('[data-cancel]'))?.click(); });
+    const room = await X.eval(() => __mymeet.session.code);
+    const others = [];
+    for (const n of ['Oli', 'Oma', 'Ozy']) { const p = await newPage(n, 1000, 700); await join2(p, room); await waitIn(p, n); others.push(p); }
+    const [Y] = others;
+    for (const p of [X, Y]) await p.eval(() => __mymeet.app.updateSettings({ layout: 'gallery', hideSelf: false }));
+    const names = (p) => p.eval(() => [...document.querySelectorAll('.stage-grid > .tile.cam')].map((el) => __mymeet.session.people.get(Number(el.dataset.id))?.name));
+    await X.waitFor(() => document.querySelectorAll('.stage-grid > .tile.cam').length === 4, { timeout: 8000, message: 'four tiles' });
+    // Ora drags Ozy's tile in front of the first one.
+    const drag = (p, from, to) => p.eval((a, b) => {
+      const tile = (n) => [...document.querySelectorAll('.stage-grid > .tile.cam')].find((el) => __mymeet.session.people.get(Number(el.dataset.id))?.name === n);
+      const src = tile(a);
+      const dst = tile(b);
+      if (!src.draggable) return 'not draggable';
+      const dt = new DataTransfer();
+      const r = dst.getBoundingClientRect();
+      const at = { bubbles: true, cancelable: true, dataTransfer: dt, clientX: r.left + 5, clientY: r.top + 5 };
+      src.dispatchEvent(new DragEvent('dragstart', at));
+      dst.dispatchEvent(new DragEvent('dragover', at));
+      dst.dispatchEvent(new DragEvent('drop', at));
+      src.dispatchEvent(new DragEvent('dragend', at));
+      return 'ok';
+    }, from, to);
+    const before = await names(X);
+    assert.equal(await drag(X, 'Ozy', before[0]), 'ok');
+    await X.waitFor(() => __mymeet.session.people.get(Number(document.querySelector('.stage-grid > .tile.cam').dataset.id))?.name === 'Ozy', { timeout: 5000, message: 'Ozy first for Ora' });
+    const mine = await names(X);
+    assert.notDeepEqual(await names(Y), mine, 'Oli still has his own order');
+    // Everyone follows Ora's order; Oli cannot drag then.
+    await X.eval(() => { __mymeet.run('videoOrderAll'); });
+    await Y.waitFor((want) => JSON.stringify([...document.querySelectorAll('.stage-grid > .tile.cam')].map((el) => __mymeet.session.people.get(Number(el.dataset.id))?.name)) === want, { timeout: 5000, message: 'Oli sees Ora\'s order' }, JSON.stringify(mine));
+    assert.equal(await Y.eval(() => [...document.querySelectorAll('.stage-grid > .tile.cam')].some((el) => el.draggable)), false, 'Oli cannot change it');
+    // Ora drags again: everyone's order follows.
+    const now = await names(X);
+    await drag(X, now[3], now[0]);
+    await Y.waitFor((first) => __mymeet.session.people.get(Number(document.querySelector('.stage-grid > .tile.cam')?.dataset.id))?.name === first, { timeout: 5000, message: 'the new order reaches Oli' }, now[3]);
+    // Turned off: Oli may order his own again.
+    await X.eval(() => { __mymeet.run('videoOrderAll'); });
+    await Y.waitFor(() => !__mymeet.session.m.videoOrder.length && [...document.querySelectorAll('.stage-grid > .tile.cam')].every((el) => el.draggable), { timeout: 5000, message: 'Oli orders his own again' });
+    // Side by side: a shared screen and the gallery, the line between them dragged.
+    const shared = await Y.eval(async () => { try { await __mymeet.session.startScreen(); return __mymeet.session.local.screen; } catch (e) { return String(e); } });
+    if (shared === true) {
+      await X.eval(() => __mymeet.app.updateSettings({ layout: 'sideBySide', sideRatio: 0.6 }));
+      await X.waitFor(() => document.querySelector('.stage[data-layout="sideBySide"] .stage-main > .tile.screen') && document.querySelectorAll('.stage-grid > .tile.cam').length === 4, { timeout: 8000, message: 'the screen beside the four people' });
+      const box = () => X.eval(() => { const m = document.querySelector('.stage-main').getBoundingClientRect(); const g = document.querySelector('.stage-grid').getBoundingClientRect(); const d = document.querySelector('.stage-divider').getBoundingClientRect(); return { main: m.width, grid: g.width, gridLeft: g.left, mainRight: m.right, divider: { x: d.left + d.width / 2, y: d.top + d.height / 2 } }; });
+      const b1 = await box();
+      const hit = await X.eval((x, y) => { const e = document.elementFromPoint(x, y); return `${e?.tagName}.${e?.className}`; }, b1.divider.x, b1.divider.y);
+      assert.ok(b1.main > b1.grid && b1.gridLeft >= b1.mainRight, `screen left, people right (${JSON.stringify(b1)})`);
+      // Dragging the line (a real mouse) gives the people more room, and it is kept.
+      await X.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: b1.divider.x, y: b1.divider.y });
+      await X.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: b1.divider.x, y: b1.divider.y, button: 'left', clickCount: 1, buttons: 1 });
+      for (let i = 1; i <= 6; i += 1) await X.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: b1.divider.x - 50 * i, y: b1.divider.y, button: 'left', buttons: 1 });
+      await X.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: b1.divider.x - 300, y: b1.divider.y, button: 'left', clickCount: 1 });
+      await X.waitFor(() => __mymeet.state.settings.sideRatio < 0.5, { timeout: 5000, message: `the ratio kept (${hit})` });
+      const b2 = await box();
+      assert.ok(b2.grid > b1.grid + 200, `the people wider (${b1.grid} → ${b2.grid})`);
+      // Nothing shared: the plain gallery.
+      await Y.eval(() => __mymeet.session.stopScreen());
+      await X.waitFor(() => document.querySelector('.stage').dataset.layout === 'gallery', { timeout: 8000, message: 'back to the gallery' });
+    }
+    await X.eval(() => __mymeet.app.updateSettings({ layout: 'auto', sideRatio: 0.6 }));
+    await X.eval(() => { __mymeet.session.endForAll(); });
+    for (const p of others) await p.waitFor(() => __mymeet.session.phase === 'idle', { timeout: 8000, message: 'ended' });
+    return shared === true ? undefined : 'skip';
+  });
+
+  await test('F87 a second camera shared like a screen: chosen from the cameras, the others see it as a shared screen', async () => {
+    const X = await newPage('Ria', 1200, 780);
+    await X.eval(() => __mymeet.session.create({ address: '', title: 'Show and tell', settings: { waitingRoom: false } }).catch(String));
+    await waitIn(X, 'Ria');
+    await X.eval(() => { const top = [...document.querySelectorAll('.web-popup')].pop(); (top?.querySelector('[data-action="close"]') ?? top?.querySelector('[data-cancel]'))?.click(); });
+    const room = await X.eval(() => __mymeet.session.code);
+    const Y = await newPage('Rob', 1000, 700);
+    await join2(Y, room);
+    await waitIn(Y, 'Rob');
+    await X.eval(() => { __mymeet.run('shareCamera'); });
+    await X.waitFor(() => document.querySelectorAll('.web-popup.popup-kind-share-camera [data-choice]').length >= 2, { timeout: 8000, message: 'the cameras to choose from' });
+    assert.deepEqual(await untranslated(X), []);
+    await X.eval(() => [...document.querySelectorAll('.web-popup.popup-kind-share-camera [data-choice]')].find((b) => b.dataset.choice !== '').click());
+    await X.waitFor(() => __mymeet.session.local.screen, { timeout: 8000, message: 'Ria shares the camera' });
+    const ria = (await meOf(X)).id;
+    await Y.waitFor((id) => { const v = document.querySelector(`.tile[data-key="${id}:screen"] video`); return v && v.videoWidth > 0; }, { timeout: 15000, message: 'Rob sees it as a shared screen' }, ria);
+    // Stopped as a screen is.
+    await X.eval(() => { __mymeet.run('share'); });
+    await Y.waitFor((id) => !document.querySelector(`.tile[data-key="${id}:screen"]`), { timeout: 8000, message: 'gone when stopped' }, ria);
+    await X.eval(() => { __mymeet.session.endForAll(); });
+    await Y.waitFor(() => __mymeet.session.phase === 'idle', { timeout: 8000, message: 'ended' });
+  });
+
+  await test('F89 call my phone: a participant has the server call their phone; it comes in under their name and the computer microphone goes off', async () => {
+    const callee = await sipCallee({ ringMs: 300 });
+    const X = await newPage('Tai', 1200, 780);
+    const Y = await newPage('Tom', 1100, 760);
+    try {
+      await X.eval(() => __mymeet.session.create({ address: '', title: 'Phones', settings: { waitingRoom: false } }).catch(String));
+      await waitIn(X, 'Tai');
+      await X.eval(() => { const top = [...document.querySelectorAll('.web-popup')].pop(); (top?.querySelector('[data-action="close"]') ?? top?.querySelector('[data-cancel]'))?.click(); });
+      const room = await X.eval(() => __mymeet.session.code);
+      await join2(Y, room, { audio: true });
+      await waitIn(Y, 'Tom');
+      await Y.eval(() => __mymeet.session.setAudio(true));
+      await Y.waitFor(() => __mymeet.session.local.audio, { timeout: 8000, message: 'Tom\'s microphone on' });
+      await Y.eval(() => { __mymeet.run('callMe'); });
+      await Y.waitFor(() => document.querySelector('.web-popup.popup-kind-prompt [data-value]'), { timeout: 5000, message: 'the number box' });
+      assert.deepEqual(await untranslated(Y), []);
+      await Y.eval((n) => { const f = document.querySelector('.web-popup.popup-kind-prompt'); f.querySelector('[data-value]').value = n; f.querySelector('[data-ok]').click(); }, `callee@127.0.0.1:${callee.port}`);
+      await Y.waitFor(() => (__ev.dial ?? []).some((d) => d.state === 'answered'), { timeout: 10000, message: 'the phone answers' });
+      await Y.waitFor(() => !__mymeet.session.local.audio, { timeout: 5000, message: 'the computer microphone goes off' });
+      const phone = await X.waitFor(() => [...__mymeet.session.people.values()].find((p) => p.device === 'phone'), { timeout: 8000, message: 'the phone in the meeting' });
+      assert.equal(phone.name, 'Tom', 'under Tom\'s name');
+      for (let i = 0; i < 60 && callee.rtpIn < 25; i += 1) await sleep(100);
+      assert.ok(callee.rtpIn >= 25, `the phone hears the meeting (${callee.rtpIn})`);
+      callee.hangUp();
+      await X.waitFor((id) => !__mymeet.session.people.has(id), { timeout: 8000, message: 'the phone hung up' }, phone.id);
+      await X.eval(() => { __mymeet.session.endForAll(); });
+      await Y.waitFor(() => __mymeet.session.phase === 'idle', { timeout: 8000, message: 'ended' });
+    } finally {
+      callee.close();
+    }
+  });
+
   await test('F62 invitation link: a guest opens the link, waits, and the creator lets them in', async () => {
     const A = await newPage('Hana');
     await A.eval(() => { __mymeet.run('newMeeting'); });
@@ -1807,7 +2210,7 @@ try {
   });
 
   await test('F53 no script errors and no warnings in any browser', async () => {
-    const all = Object.entries(pages).flatMap(([n, p]) => [...p.errors, ...p.warnings].map((e) => `${n}: ${e}`));
+    const all = [...retired, ...Object.entries(pages).flatMap(([n, p]) => [...p.errors, ...p.warnings].map((e) => `${n}: ${e}`))];
     assert.deepEqual(all, []);
   });
 } finally {

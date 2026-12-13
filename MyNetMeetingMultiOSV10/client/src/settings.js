@@ -17,7 +17,7 @@ export const ANIMATIONS = ['circuit', 'dataflow', 'deployment', 'layers', 'bluep
 export const PAGES = ['home', 'team', 'meeting', 'schedule', 'recordings', 'servers'];
 export const RIGHT_TABS = ['chat', 'polls', 'qa', 'rooms', 'notes', 'info'];
 export const BOTTOM_TABS = ['log', 'transcript', 'transfers', 'stats'];
-export const LAYOUT_IDS = ['auto', 'gallery', 'speaker', 'sidebar', 'focus'];
+export const LAYOUT_IDS = ['auto', 'gallery', 'speaker', 'sidebar', 'sideBySide', 'focus'];
 export const PAGE_SIZE_IDS = [4, 9, 16, 25, 49];
 export const CAPTION_LANGS = ['ko-KR', 'en-US', 'ja-JP', 'zh-CN', 'es-ES', 'fr-FR', 'de-DE'];
 export const CAPTION_ENGINES = ['auto', 'browser', 'server'];
@@ -89,6 +89,8 @@ export function defaultSettings(language = 'ko') {
     inviteOnCreate: true,
     confirmLeave: true,
     layout: 'auto',
+    /** Side by side: the shared screen's share of the width (0.25–0.8). */
+    sideRatio: 0.6,
     pageSize: 16,
     hideSelf: false,
     hideNoVideo: false,
@@ -139,6 +141,7 @@ export function normalizeSettings(raw = {}, language) {
   if (!RIGHT_TABS.includes(s.rightTab)) s.rightTab = base.rightTab;
   if (!BOTTOM_TABS.includes(s.bottomTab)) s.bottomTab = base.bottomTab;
   if (!LAYOUT_IDS.includes(s.layout)) s.layout = base.layout;
+  s.sideRatio = clamp(Number(s.sideRatio), 0.25, 0.8, base.sideRatio);
   if (!PAGE_SIZE_IDS.includes(Number(s.pageSize))) s.pageSize = base.pageSize;
   if (!['off', 'low', 'high'].includes(s.noise)) s.noise = base.noise;
   if (!['low', 'normal', 'high'].includes(s.quality)) s.quality = base.quality;

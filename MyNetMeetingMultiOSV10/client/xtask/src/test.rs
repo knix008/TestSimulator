@@ -1,4 +1,4 @@
-//! `cargo xtask test [--only a,b] [--skip a,b] [--filter substring] [--quick]`
+//! `cargo xtask test [--only a,b] [--skip a,b] [--filter substring|substring] [--quick]`
 //!
 //! Groups:
 //!   rust      cargo test of the desktop app's crate
@@ -100,7 +100,8 @@ impl Runner {
     }
 
     fn wanted(&self, name: &str) -> bool {
-        self.filter.as_ref().is_none_or(|f| name.to_lowercase().contains(&f.to_lowercase()))
+        // `a|b` runs the tests that match either.
+        self.filter.as_ref().is_none_or(|f| f.to_lowercase().split('|').any(|f| name.to_lowercase().contains(f)))
     }
 
     fn record(&mut self, group: &str, name: &str, outcome: Outcome, secs: f64, detail: &str) {

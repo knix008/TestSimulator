@@ -122,6 +122,29 @@ pub struct Settings {
     /// The most people in the meeting at once (hosts too), set when it is made or later; 0 = only
     /// the server's own limit. Someone with the host key still comes in.
     pub max_people: u32,
+    /// What the people in the waiting room read while they wait (empty: only the usual words).
+    pub waiting_message: String,
+    /// A webinar's practice session: the hosts and panelists are in and get ready; the attendees
+    /// wait until a host starts the webinar (turns this off).
+    pub practice: bool,
+    /// Only people signed in with the organization's account (single sign-on) come in (phones the
+    /// hosts called and people with the host key still do). Needs single sign-on on the server.
+    pub signed_in_only: bool,
+    /// Alternative hosts: the email addresses (comma-separated) of people who, signed in with single
+    /// sign-on, come in as hosts without the host key.
+    pub alt_hosts: String,
+}
+
+/// The alternative hosts' addresses of a setting (lower case, no blanks).
+pub fn alt_hosts(list: &str) -> Vec<String> {
+    list.split([',', ';', ' ', '\n']).map(|e| e.trim().to_lowercase()).filter(|e| !e.is_empty()).collect()
+}
+
+impl Settings {
+    /// Whether this signed-in address is one of the alternative hosts.
+    pub fn is_alt_host(&self, email: &str) -> bool {
+        !email.is_empty() && alt_hosts(&self.alt_hosts).iter().any(|e| e.eq_ignore_ascii_case(email))
+    }
 }
 
 /// The largest per-meeting limit (the server's own limit applies as well).
@@ -171,6 +194,10 @@ impl Default for Settings {
             media: "auto".into(),
             webinar: false,
             max_people: 0,
+            waiting_message: String::new(),
+            practice: false,
+            signed_in_only: false,
+            alt_hosts: String::new(),
         }
     }
 }
@@ -190,6 +217,8 @@ impl Settings {
                     "registration" => ["off", "auto", "manual"].contains(&s),
                     "immersive" => s == "off" || IMMERSIVE_SCENES.contains(&s),
                     "media" => ["auto", "mesh", "sfu"].contains(&s),
+                    "waitingMessage" => value.is_string() && s.chars().count() <= 500,
+                    "altHosts" => value.is_string() && s.len() <= 2000 && alt_hosts(s).iter().all(|e| e.len() <= 120 && e.contains('@')) && alt_hosts(s).len() <= 20,
                     _ => false,
                 }
             }
@@ -353,6 +382,8 @@ pub struct Meeting {
     pub settings: Settings,
     pub locked: bool,
     pub spotlight: Vec<u64>,
+    /// The order of the video tiles the hosts set for everyone (person ids; empty: each window's own).
+    pub video_order: Vec<u64>,
     pub recording: BTreeSet<u64>,
     pub people: BTreeMap<u64, Person>,
     pub chat: Vec<Value>,
@@ -469,6 +500,7 @@ impl Meeting {
             settings,
             locked: false,
             spotlight: Vec::new(),
+            video_order: Vec::new(),
             recording: BTreeSet::new(),
             people: BTreeMap::new(),
             chat: Vec::new(),
@@ -530,6 +562,7 @@ impl Meeting {
             "settings": self.settings,
             "locked": self.locked,
             "spotlight": self.spotlight,
+            "videoOrder": self.video_order,
             "interpretation": self.interp.view(),
             "sfu": self.sfu,
             "attendees": if self.settings.webinar { self.present().filter(|p| p.role == Role::Viewer).count() } else { 0 },

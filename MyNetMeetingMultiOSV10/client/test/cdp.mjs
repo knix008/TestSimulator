@@ -195,7 +195,7 @@ export function suite() {
   let failed = 0;
   return {
     async test(name, fn) {
-      if (filter && !name.toLowerCase().includes(filter)) return;
+      if (filter && !filter.split('|').some((f) => name.toLowerCase().includes(f))) return;
       const t = performance.now();
       try {
         const r = await fn();

@@ -114,6 +114,8 @@ export const MEET_ICONS = {
   invite: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 11.5-4.2"/><path d="M14 17.5h7M18 14.5l3 3-3 3"/>',
   gallery: '<rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="8" rx="1.5"/><rect x="3" y="13" width="8" height="8" rx="1.5"/><rect x="13" y="13" width="8" height="8" rx="1.5"/>',
   speakerView: '<rect x="2.5" y="3" width="19" height="13" rx="2"/><rect x="3" y="18" width="5" height="3.5" rx="1"/><rect x="9.5" y="18" width="5" height="3.5" rx="1"/><rect x="16" y="18" width="5" height="3.5" rx="1"/>',
+  documentCamera: '<path d="M4 20h16"/><path d="M7 20l3-9"/><path d="M10 11l5-4"/><rect x="13" y="3.5" width="7" height="5" rx="1.2" transform="rotate(-38 16.5 6)"/><rect x="5" y="16" width="10" height="2.5" rx=".6"/>',
+  sideBySideView: '<rect x="2.5" y="4" width="11" height="16" rx="2"/><rect x="15.5" y="4" width="6" height="7" rx="1.2"/><rect x="15.5" y="13" width="6" height="7" rx="1.2"/>',
   sidebarView: '<rect x="2.5" y="3" width="13" height="18" rx="2"/><rect x="17.5" y="3" width="4" height="5" rx="1"/><rect x="17.5" y="9.5" width="4" height="5" rx="1"/><rect x="17.5" y="16" width="4" height="5" rx="1"/>',
   autoView: '<rect x="2.5" y="3" width="19" height="18" rx="2"/><path d="M12 3v18M2.5 12h9.5"/><path d="M15 9.5l2-2 2 2M15 14.5l2 2 2-2" />',
   register: '<rect x="4" y="3" width="13" height="18" rx="2"/><path d="M8 8h5M8 12h5M8 16h2"/><path d="M14.5 17.5l2 2 4-4.5"/>',

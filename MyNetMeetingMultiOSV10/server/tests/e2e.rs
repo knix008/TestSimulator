@@ -1038,3 +1038,100 @@ fn the_server_registers_with_a_gatekeeper() {
     assert_eq!(urq["endpointIdentifier"], "EP2");
     let _ = std::fs::remove_dir_all(dir);
 }
+
+#[test]
+fn safety_waiting_room_chat_reactions_order_and_practice() {
+    let (port, dir, _running) = server();
+    let mut host = Ws::open(port);
+    host.send(json!({ "t": "hello", "name": "Host" }));
+    host.expect("welcome");
+    // Signed-in only needs single sign-on, which this server has not: it stays off.
+    host.send(json!({ "t": "create", "title": "Safe", "settings": { "waitingRoom": true, "waitingMessage": "Soon.", "signedInOnly": true } }));
+    let code = host.expect("created")["code"].as_str().unwrap().to_string();
+    let joined = host.expect("joined");
+    assert_eq!(joined["meeting"]["settings"]["signedInOnly"], false);
+    host.send(json!({ "t": "host", "action": "set", "key": "signedInOnly", "value": true }));
+    assert_eq!(host.expect("error")["code"], "sso.off");
+
+    // The waiting room: its words, changed words, a message from the hosts.
+    let mut a = Ws::open(port);
+    a.send(json!({ "t": "hello", "name": "Ann" }));
+    a.expect("welcome");
+    a.send(json!({ "t": "join", "code": code }));
+    assert_eq!(a.expect("waiting")["message"], "Soon.");
+    host.send(json!({ "t": "host", "action": "set", "key": "waitingMessage", "value": "Ten minutes." }));
+    assert_eq!(a.expect("waitingInfo")["message"], "Ten minutes.");
+    host.send(json!({ "t": "host", "action": "waitingChat", "text": "Card ready, please" }));
+    let w = a.expect("waitingChat");
+    assert_eq!((w["name"].as_str(), w["text"].as_str()), (Some("Host"), Some("Card ready, please")));
+    assert_eq!(host.expect("waitingChat")["text"], "Card ready, please");
+    host.send(json!({ "t": "host", "action": "set", "key": "waitingRoom", "value": false }));
+    host.send(json!({ "t": "host", "action": "admitAll" }));
+    let ann = a.expect("joined")["self"]["id"].as_u64().unwrap();
+
+    let mut b = Ws::open(port);
+    b.send(json!({ "t": "hello", "name": "Ben" }));
+    b.expect("welcome");
+    b.send(json!({ "t": "join", "code": code }));
+    let ben = b.expect("joined")["self"]["id"].as_u64().unwrap();
+
+    // Chat: a reaction on and off, an edit by the writer only.
+    a.send(json!({ "t": "chat", "to": 0, "text": "Hi" }));
+    let msg = b.expect("chat")["id"].as_u64().unwrap();
+    b.send(json!({ "t": "chatReact", "id": msg, "emoji": "👍" }));
+    assert_eq!(a.expect("chatUpdate")["reactions"]["👍"], json!([ben]));
+    b.send(json!({ "t": "chatReact", "id": msg, "emoji": "💩" }));
+    assert_eq!(b.expect("error")["code"], "bad");
+    b.send(json!({ "t": "chatReact", "id": msg, "emoji": "👍" }));
+    assert_eq!(a.expect("chatUpdate")["reactions"], json!({}));
+    b.send(json!({ "t": "chatEdit", "id": msg, "text": "Mine now" }));
+    assert_eq!(b.expect("error")["code"], "chat.notYours");
+    a.send(json!({ "t": "chatEdit", "id": msg, "text": "Hello" }));
+    let up = b.expect("chatUpdate");
+    assert_eq!((up["text"].as_str(), up["edited"].as_bool()), (Some("Hello"), Some(true)));
+
+    // The hosts' video order for everyone (unknown ids and repeats dropped).
+    host.send(json!({ "t": "host", "action": "videoOrder", "ids": [ben, 999_999, ann, ben] }));
+    loop {
+        let m = b.expect("meeting");
+        if m["m"]["videoOrder"] == json!([ben, ann]) {
+            break;
+        }
+    }
+
+    // A report reaches the hosts, not the others.
+    a.send(json!({ "t": "report", "id": ben, "reason": "spam", "text": "Links" }));
+    let r = host.expect("report");
+    assert_eq!((r["fromName"].as_str(), r["name"].as_str(), r["reason"].as_str(), r["text"].as_str()), (Some("Ann"), Some("Ben"), Some("spam"), Some("Links")));
+    assert_eq!(a.expect("notice")["key"], "notice.reported");
+    a.send(json!({ "t": "report", "id": ann, "reason": "spam" }));
+    assert_eq!(a.expect("error")["code"], "report.noOne");
+
+    // Suspend: sound and video off, the meeting locked, the participants' freedoms off.
+    b.send(json!({ "t": "state", "audio": true, "video": true }));
+    host.send(json!({ "t": "host", "action": "suspend" }));
+    assert_eq!(b.expect("forced")["action"], "mute");
+    assert_eq!(b.expect("forced")["action"], "stopVideo");
+    let m = loop {
+        let m = b.expect("meeting")["m"].clone();
+        if m["locked"] == true {
+            break m;
+        }
+    };
+    let st = &m["settings"];
+    assert_eq!((st["allowUnmute"].as_bool(), st["allowVideo"].as_bool(), st["chat"].as_str(), st["share"].as_str()), (Some(false), Some(false), Some("none"), Some("hosts")));
+    b.send(json!({ "t": "host", "action": "suspend" }));
+    host.send(json!({ "t": "end" }));
+    assert_eq!(b.expect("forced")["action"], "ended");
+
+    // A webinar's practice session: attendees wait, then come in when it starts.
+    host.send(json!({ "t": "create", "title": "Launch", "settings": { "webinar": true, "practice": true } }));
+    let code = host.expect("created")["code"].as_str().unwrap().to_string();
+    host.expect("joined");
+    a.send(json!({ "t": "join", "code": code }));
+    assert_eq!(a.expect("waiting")["reason"], "practice");
+    host.send(json!({ "t": "host", "action": "set", "key": "practice", "value": false }));
+    assert_eq!(a.expect("joined")["self"]["role"], "viewer");
+    host.send(json!({ "t": "end" }));
+    let _ = std::fs::remove_dir_all(dir);
+}

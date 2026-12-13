@@ -13,7 +13,7 @@ import { host } from './platform/api.js';
 import { Camera, Microphone } from './meet/media.js';
 import { parseCode, parseLink } from './meet/link.js';
 import { calendarKey, serverOf, store } from './meet/store.js';
-import { bindSegments, field, footButtons, seg, select, sw } from './dialogs.js';
+import { bindSegments, choicePopup, field, footButtons, seg, select, sw } from './dialogs.js';
 import { TRANSLATE_LANGS } from './settings.js';
 
 const h = escapeHtml;
@@ -157,6 +157,11 @@ const ROOM_SETTINGS = ['waitingRoom', 'muteOnEntry', 'videoOnEntry', 'joinBefore
 
 /** The most people in a meeting at once (0 = only the server's limit), as a stepper. */
 const MAX_PEOPLE = 1000;
+/** Who may come in by the organization's sign-in (single sign-on on the server only). */
+const ssoFields = (app, settings = {}) => (app.session.sso?.policy && app.session.sso.policy !== 'off' ? `${field('user', 'setting.signedInOnly', sw('data-setting="signedInOnly"', Boolean(settings.signedInOnly), 'setting.signedInOnly'), 'setting.signedInOnly.tip')}
+  ${field('crown', 'setting.altHosts', `<input type="text" data-alt-hosts maxlength="2000" value="${h(settings.altHosts ?? '')}" placeholder="${h(t('setting.altHosts.hint'))}" aria-label="${h(t('setting.altHosts'))}" />`, 'setting.altHosts.tip')}` : '');
+const altHostsOf = (el) => (el.querySelector('[data-alt-hosts]')?.value ?? '').split(/[,;\s]+/).map((e) => e.trim()).filter(Boolean).join(', ');
+
 const maxPeopleField = (value) => field('users', 'setting.maxPeople', stepperHtml({ key: 'maxPeople', value: value ?? 0, min: 0, max: MAX_PEOPLE, step: 1, unit: t('unit.people'), label: t('setting.maxPeople') }), 'setting.maxPeople.tip');
 
 /** Resolves with { address, title, passcode, settings, audio, video, createPassword } or null. */
@@ -182,7 +187,9 @@ export function newMeetingPopup(app) {
           ${field('micOff', 'setting.muteOnEntry', sw('data-setting="muteOnEntry"', false, 'setting.muteOnEntry'))}
           ${field('camera', 'setting.videoOnEntry', sw('data-setting="videoOnEntry"', true, 'setting.videoOnEntry'))}
           ${field('webinar', 'setting.webinar', sw('data-setting="webinar"', false, 'setting.webinar'), 'setting.webinar.tip')}
+          ${field('play', 'setting.practice', sw('data-setting="practice"', false, 'setting.practice'), 'setting.practice.tip')}
           ${field('shieldLock', 'setting.e2ee', sw('data-setting="e2ee"', false, 'setting.e2ee'), 'setting.e2ee.tip')}
+          ${ssoFields(app)}
           ${app.session.welcome?.createPolicy === 'anyone' ? '' : field('key', 'new.createPassword', `<input type="password" data-create-password autocomplete="off" placeholder="${h(t('new.createPasswordHint'))}" aria-label="${h(t('new.createPassword'))}" />`, 'new.createPasswordTip')}
           <p class="popup-error" data-error hidden></p>
         </div></div>`,
@@ -210,7 +217,7 @@ export function newMeetingPopup(app) {
       el.querySelector('[data-ok]').addEventListener('click', () => {
         const server = el.querySelector('[data-server]')?.value.trim() ?? '';
         if (app.desktop && !server) { const e = el.querySelector('[data-error]'); e.textContent = t('join.noServer'); e.hidden = false; return; }
-        const settings = { ...Object.fromEntries([...el.querySelectorAll('[data-setting]')].map((x) => [x.dataset.setting, x.checked])), maxPeople };
+        const settings = { ...Object.fromEntries([...el.querySelectorAll('[data-setting]')].map((x) => [x.dataset.setting, x.checked])), maxPeople, ...(el.querySelector('[data-alt-hosts]') ? { altHosts: altHostsOf(el) } : {}) };
         p.close({ address: server, title: el.querySelector('[data-title]').value.trim(), passcode: el.querySelector('[data-passcode]').value.trim(), settings, audio, video, createPassword: el.querySelector('[data-create-password]')?.value ?? '' });
       });
     },
@@ -252,7 +259,9 @@ export function schedulePopup(app, existing = null) {
       ${field('micOff', 'setting.muteOnEntry', sw('data-setting="muteOnEntry"', settings.muteOnEntry, 'setting.muteOnEntry'))}
       ${field('camera', 'setting.videoOnEntry', sw('data-setting="videoOnEntry"', settings.videoOnEntry, 'setting.videoOnEntry'))}
       ${field('webinar', 'setting.webinar', sw('data-setting="webinar"', Boolean(settings.webinar), 'setting.webinar'), 'setting.webinar.tip')}
+      ${field('play', 'setting.practice', sw('data-setting="practice"', Boolean(settings.practice), 'setting.practice'), 'setting.practice.tip')}
       ${existing ? '' : field('shieldLock', 'setting.e2ee', sw('data-setting="e2ee"', Boolean(settings.e2ee), 'setting.e2ee'), 'setting.e2ee.tip')}
+      ${ssoFields(app, settings)}
       ${existing ? '' : field('key', 'new.createPassword', `<input type="password" data-create-password autocomplete="off" placeholder="${h(t('new.createPasswordHint'))}" aria-label="${h(t('new.createPassword'))}" />`, 'new.createPasswordTip')}
       <p class="popup-error" data-error hidden></p>`,
     foot: footButtons('action.cancel', existing ? 'action.save' : 'schedule.go', existing ? 'save' : 'schedule'),
@@ -272,7 +281,7 @@ export function schedulePopup(app, existing = null) {
         p.close({
           address: server, title: el.querySelector('[data-title]').value.trim(), start: when, minutes, repeat,
           passcode: passcode || (existing ? existing.passcode ?? '' : ''),
-          settings: { ...(existing?.settings ?? {}), ...Object.fromEntries([...el.querySelectorAll('[data-setting]')].map((x) => [x.dataset.setting, x.checked])), registration, maxPeople },
+          settings: { ...(existing?.settings ?? {}), ...Object.fromEntries([...el.querySelectorAll('[data-setting]')].map((x) => [x.dataset.setting, x.checked])), registration, maxPeople, ...(el.querySelector('[data-alt-hosts]') ? { altHosts: altHostsOf(el) } : {}) },
           createPassword: el.querySelector('[data-create-password]')?.value ?? '',
           code: existing?.code, hostKey: existing?.hostKey,
         });
@@ -631,6 +640,8 @@ export function securityPopup(app) {
     const st = m?.settings ?? {};
     return `${field(m?.locked ? 'lock' : 'lockOpen', 'setting.locked', sw('data-lock', m?.locked, 'setting.locked'), 'setting.locked.tip')}
       ${maxPeopleField(st.maxPeople)}
+      ${ssoFields(app, st)}
+      <label class="prompt-field" title="${h(t('setting.waitingMessage.tip'))}"><span>${icon('waitingRoom')} ${h(t('setting.waitingMessage'))}</span><textarea data-waiting-message rows="2" maxlength="500" placeholder="${h(t('setting.waitingMessage.hint'))}" aria-label="${h(t('setting.waitingMessage'))}">${h(st.waitingMessage ?? '')}</textarea></label>
       ${SETTING_GROUPS.map(([group, rows]) => `<div class="section-title">${icon(rows[0][1])}<span>${h(t(`settingGroup.${group}`))}</span></div>
         ${rows.map(([key, glyph, values]) => field(glyph, `setting.${key}`, values ? seg(`s:${key}`, st[key], values, (v) => t(`setting.value.${v}`)) : sw(`data-setting="${key}"`, st[key], `setting.${key}`), `setting.${key}.tip`)).join('')}`).join('')}`;
   };
@@ -641,12 +652,15 @@ export function securityPopup(app) {
     width: 600,
     height: 680,
     body: `<div data-security>${draw()}</div>`,
-    foot: `<span class="grow"></span><button class="button primary" data-action="close">${icon('check')}<span>${h(t('action.close'))}</span></button>`,
+    foot: `<button class="button danger" data-suspend title="${h(t('security.suspendTip'))}">${icon('pause')}<span>${h(t('security.suspend'))}</span></button><span class="grow"></span><button class="button primary" data-action="close">${icon('check')}<span>${h(t('action.close'))}</span></button>`,
     onMount(el, p) {
-      const off = app.onSession('meeting', () => { if (!el.querySelector('input:focus')) el.querySelector('[data-security]').innerHTML = draw(); });
+      const off = app.onSession('meeting', () => { if (!el.querySelector('input:focus, textarea:focus')) el.querySelector('[data-security]').innerHTML = draw(); });
       p.result.then(off);
+      el.querySelector('[data-suspend]').addEventListener('click', () => suspendPopup(app));
       el.addEventListener('change', (event) => {
         if (event.target.matches('[data-lock]')) app.session.hostAction('lock', { on: event.target.checked });
+        if (event.target.matches('[data-waiting-message]')) app.session.hostAction('set', { key: 'waitingMessage', value: event.target.value.trim().slice(0, 500) });
+        if (event.target.matches('[data-alt-hosts]')) app.session.hostAction('set', { key: 'altHosts', value: altHostsOf(el) });
         const s = event.target.closest('[data-setting]');
         if (s) app.session.hostAction('set', { key: s.dataset.setting, value: s.checked });
       });
@@ -654,6 +668,36 @@ export function securityPopup(app) {
       bindSteppers(el, (key, value) => { if (key === 'maxPeople') app.session.hostAction('set', { key, value }); });
     },
   });
+}
+
+/** Stops everything participants do at once (after asking). */
+export async function suspendPopup(app) {
+  const c = await choicePopup({ kind: 'suspend', title: t('security.suspend'), message: t('security.suspendConfirm'), glyph: 'pause', choices: [{ id: 'no', label: t('action.cancel'), glyph: 'close' }, { id: 'yes', label: t('security.suspendNow'), glyph: 'pause', danger: true }] });
+  if (c === 'yes') app.session.hostAction('suspend');
+}
+
+// ───────────────────────── report a participant
+
+export const REPORT_REASONS = ['inappropriate', 'harassment', 'spam', 'disruption', 'other'];
+
+/** Tells the hosts about a person: resolves with { reason, text } or null. */
+export function reportPopup(person) {
+  let reason = 'inappropriate';
+  const popup = openPopup({
+    kind: 'report',
+    title: t('report.title', { name: person.name }),
+    glyph: 'flag',
+    width: 520,
+    body: `<p class="muted">${h(t('report.hint'))}</p>
+      ${field('flag', 'report.reason', select('data-reason', reason, REPORT_REASONS, (r) => t(`report.reason.${r}`), () => 'flag', t('report.reason')))}
+      <label class="prompt-field"><span>${h(t('report.details'))}</span><textarea data-text rows="4" maxlength="500" placeholder="${h(t('report.detailsHint'))}" aria-label="${h(t('report.details'))}"></textarea></label>`,
+    foot: `<span class="grow"></span><button class="button" data-action="close">${icon('close')}<span>${h(t('action.cancel'))}</span></button><button class="button primary" data-send>${icon('flag')}<span>${h(t('report.send'))}</span></button>`,
+    onMount(el, p) {
+      el.querySelector('[data-reason]').addEventListener('change', (event) => { reason = event.target.value; });
+      el.querySelector('[data-send]').addEventListener('click', () => p.close({ reason, text: el.querySelector('[data-text]').value.trim() }));
+    },
+  });
+  return popup.result.then((r) => (r && typeof r === 'object' ? r : null));
 }
 
 // ───────────────────────── polls
