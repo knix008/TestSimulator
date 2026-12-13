@@ -208,6 +208,7 @@ export async function sipPhone(serverPort, user, { name = 'Desk phone', video = 
     if (first.startsWith('SIP/2.0')) {
       const code = Number(first.split(' ')[1]);
       phone.responses.push(code);
+      if (header('CSeq').endsWith('BYE')) phone.byeAnswered = true;
       if (code === 200 && header('CSeq').endsWith('INVITE')) {
         phone.toHeader = header('To') || header('t');
         const body = text.split('\r\n\r\n')[1] ?? '';
@@ -323,10 +324,20 @@ export async function sipPhone(serverPort, user, { name = 'Desk phone', video = 
       await new Promise((r) => setTimeout(r, 120));
     }
   };
+  // Sent again every half second until the server answers (a BYE is a UDP request, as a real phone does).
+  let byeTimer = null;
   phone.hangUp = () => {
-    sendSip(`BYE ${target} SIP/2.0\r\nVia: ${via()}\r\nMax-Forwards: 70\r\nFrom: "${name}" <sip:0101234567@127.0.0.1>;tag=${fromTag}\r\nTo: ${phone.toHeader}\r\nCall-ID: ${callId}\r\nCSeq: 2 BYE\r\nContent-Length: 0\r\n\r\n`);
+    const bye = `BYE ${target} SIP/2.0\r\nVia: ${via()}\r\nMax-Forwards: 70\r\nFrom: "${name}" <sip:0101234567@127.0.0.1>;tag=${fromTag}\r\nTo: ${phone.toHeader}\r\nCall-ID: ${callId}\r\nCSeq: 2 BYE\r\nContent-Length: 0\r\n\r\n`;
+    phone.byeAnswered = false;
+    let tries = 0;
+    const send = () => {
+      if (phone.byeAnswered || tries++ >= 6) return;
+      try { sendSip(bye); } catch { return; }
+      byeTimer = setTimeout(send, 500);
+    };
+    send();
   };
-  phone.close = () => { clearInterval(timer); clearTimeout(inviteTimer); sip.close(); rtp.close(); vrtp.close(); };
+  phone.close = () => { clearInterval(timer); clearTimeout(inviteTimer); clearTimeout(byeTimer); sip.close(); rtp.close(); vrtp.close(); };
   return phone;
 }
 
@@ -351,6 +362,10 @@ export async function sipCallee({ ringMs = 300, busy = false } = {}) {
     const text = m.toString();
     const method = text.split(' ')[0];
     phone.server = from;
+    if (method === 'SIP/2.0') {
+      if (/^CSeq:\s*\d+\s+BYE/im.test(text) && / 200 /.test(text.split('\r\n')[0])) phone.byeAnswered = true;
+      return;
+    }
     if (method === 'INVITE') {
       phone.invites += 1;
       if (phone.invite) return; // a retransmission
@@ -383,9 +398,18 @@ export async function sipCallee({ ringMs = 300, busy = false } = {}) {
   phone.hangUp = () => {
     const h = (k) => new RegExp(`^${k}:\\s*(.*)$`, 'im').exec(phone.invite)?.[1]?.trim() ?? '';
     const text = `BYE sip:meet@${phone.server.address}:${phone.server.port} SIP/2.0\r\nVia: SIP/2.0/UDP 127.0.0.1:${phone.port};branch=z9hG4bK${randomBytes(4).toString('hex')}\r\nMax-Forwards: 70\r\nFrom: ${h('To')};tag=${phone.toTag}\r\nTo: ${h('From')}\r\nCall-ID: ${h('Call-ID')}\r\nCSeq: 2 BYE\r\nContent-Length: 0\r\n\r\n`;
-    sip.send(Buffer.from(text), phone.server.port, phone.server.address);
+    // Sent again every half second until the server answers (a BYE is a UDP request, as a real phone does).
+    phone.byeAnswered = false;
+    let tries = 0;
+    const send = () => {
+      if (phone.byeAnswered || tries++ >= 6) return;
+      try { sip.send(Buffer.from(text), phone.server.port, phone.server.address); } catch { return; }
+      byeTimer = setTimeout(send, 500);
+    };
+    send();
   };
-  phone.close = () => { clearInterval(timer); sip.close(); rtp.close(); };
+  let byeTimer = null;
+  phone.close = () => { clearInterval(timer); clearTimeout(byeTimer); sip.close(); rtp.close(); };
   return phone;
 }
 

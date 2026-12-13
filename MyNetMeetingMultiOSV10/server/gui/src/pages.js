@@ -35,7 +35,7 @@ export const PAGE_KEYS = {
   limits: ['maxParticipants', 'maxMeetings', 'maxMinutes', 'maxFileMb'],
   network: ['sfu', 'mediaPort', 'sfuFrom', 'iceServers'],
   storage: ['keepFilesHours', 'keepRecordingsDays', 'maxRecordingsGb'],
-  phone: ['sipPort', 'sipNumber', 'sipTrunk', 'h323Port', 'sipAddress', 'rtpPortMin', 'rtpPortMax'],
+  phone: ['sipPort', 'sipNumber', 'sipTrunk', 'h323Port', 'h323Gatekeeper', 'h323Alias', 'sipAddress', 'rtpPortMin', 'rtpPortMax'],
   ai: ['aiUrl', 'aiModel', 'aiSttModel'],
   startup: [],
 };
@@ -45,7 +45,7 @@ export const DEFAULTS = {
   port: 47800, public: true, discovery: true, stun: true, webRoot: '', createPolicy: 'anyone', ssoPolicy: 'off', ssoProtocol: 'oidc', ssoIssuer: '', ssoClientId: '', ssoDomains: '', samlIdpUrl: '', samlIdpCert: '', samlIdpEntity: '', samlSpEntity: '',
   maxParticipants: 50, maxMeetings: 100, maxMinutes: 0, maxFileMb: 100, iceServers: [], sfu: true, mediaPort: 0, sfuFrom: 5,
   keepFilesHours: 24, keepRecordingsDays: 30, maxRecordingsGb: 20,
-  sipPort: 5060, h323Port: 1720, sipNumber: '', sipTrunk: '', sipAddress: '', rtpPortMin: 0, rtpPortMax: 0, aiUrl: '', aiModel: '', aiSttModel: '',
+  sipPort: 5060, h323Port: 1720, h323Gatekeeper: '', h323Alias: '', sipNumber: '', sipTrunk: '', sipAddress: '', rtpPortMin: 0, rtpPortMax: 0, aiUrl: '', aiModel: '', aiSttModel: '',
 };
 
 // ───────────────────────── values in the draft (dotted paths: "iceServers.0.urls")
@@ -228,6 +228,15 @@ function settingsCards(app, id, cfg) {
         card('h323', 'camera', [
           F.num('h323Port', 'port', 0, 65535, { unit: 'unit.zeroOff' }),
           F.custom('h323State', () => `<div class="row"><span class="row-label">${icon('phoneBridge')}<span>${h(t('sip.state'))}</span></span><span class="row-control"><span class="badge ${s.h323Port ? 'ok' : 'info'}">${h(s.h323Port ? t('h323.listening', { port: s.h323Port }) : t('sip.off'))}</span></span></div>`),
+          F.text('h323Gatekeeper', 'network', { placeholder: 'cfg.h323Gatekeeper.placeholder', when: (x) => x.h323Port > 0 }),
+          F.text('h323Alias', 'identity', { placeholder: 'cfg.h323Alias.placeholder', when: (x) => x.h323Port > 0 && !!x.h323Gatekeeper }),
+          F.custom('h323Ras', () => {
+            if (!cfg.h323Port || !cfg.h323Gatekeeper) return '';
+            const r = s.h323Ras || {};
+            const st = r.status || 'off';
+            const kind = st === 'registered' ? 'ok' : st === 'registering' ? 'info' : st === 'off' ? 'info' : 'warn';
+            return `<div class="row"><span class="row-label">${icon('network')}<span>${h(t('h323.ras'))}</span></span><span class="row-control"><span class="badge ${kind}">${h(t(`h323.ras.${st}`, { id: r.endpointId || '', reason: r.reason || '' }))}</span></span></div>`;
+          }),
         ], cfg),
         card('nat', 'network', [
           F.text('sipAddress', 'ipAddress', { placeholder: 'cfg.sipAddress.placeholder', when: (x) => x.sipPort > 0 || x.h323Port > 0 }),

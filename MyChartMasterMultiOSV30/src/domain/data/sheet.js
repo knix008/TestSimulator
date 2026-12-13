@@ -79,13 +79,17 @@ export function normalizeSheet(raw) {
   if (scenarios.length) out.scenarios = scenarios;
   const sparks = Object.fromEntries(Object.entries(raw.sparks ?? {}).filter(([k, v]) => valid(k) && v && typeof v.src === 'string' && ['line', 'column', 'winloss'].includes(v.type)).map(([k, v]) => [k, { src: v.src, type: v.type, ...(v.color ? { color: String(v.color) } : {}) }]));
   if (Object.keys(sparks).length) out.sparks = sparks;
-  const OBJECT_KINDS = ['image', 'rect', 'roundRect', 'ellipse', 'arrow', 'line', 'text', 'equation', 'chart', 'button', 'checkbox', 'option', 'combo', 'list', 'spin', 'scroll', 'group', 'label'];
-  // Form controls and charts keep their settings (linked cell, input range, limits, macro, chart type and source).
-  const CONTROL_KEYS = ['link', 'range', 'min', 'max', 'step', 'page', 'value', 'macro', 'chart', 'src2', 'checked', 'title'];
+  // Form controls and charts keep their settings (linked cell, input range, limits, macro, chart type and source);
+  // Diagram graphics, art text, ink, signature lines, embedded files and 3D models theirs (OBJECT_PROPS).
+  const CONTROL_KEYS = ['link', 'range', 'min', 'max', 'step', 'page', 'value', 'macro', 'chart', 'src2', 'checked', 'title', ...OBJECT_PROPS];
   const objects = (Array.isArray(raw.objects) ? raw.objects : []).filter((o) => o && OBJECT_KINDS.includes(o.kind) && [o.r, o.c].every((n) => Number.isInteger(n) && n >= 0) && Number(o.w) > 0 && Number(o.h) > 0)
     .map((o) => ({ id: String(o.id ?? Math.random().toString(36).slice(2)), kind: o.kind, r: o.r, c: o.c, dx: Number(o.dx) || 0, dy: Number(o.dy) || 0, w: Number(o.w), h: Number(o.h), ...(o.src ? { src: String(o.src) } : {}), ...(o.text ? { text: String(o.text) } : {}), ...(o.fill ? { fill: String(o.fill) } : {}), ...(o.stroke ? { stroke: String(o.stroke) } : {}), ...(o.alt ? { alt: String(o.alt) } : {}),
       ...Object.fromEntries(CONTROL_KEYS.filter((k) => o[k] != null && o[k] !== '').map((k) => [k, typeof o[k] === 'object' ? JSON.parse(JSON.stringify(o[k])) : o[k]])) }));
   if (objects.length) out.objects = objects;
+  // Review › Allow Edit Ranges ({ title, box, password }) and Page Layout › Background (a picture's data URL).
+  const editRanges = (Array.isArray(raw.editRanges) ? raw.editRanges : []).filter((x) => x && typeof x.title === 'string' && x.title.trim() && box(x.box)).map((x) => ({ title: x.title.trim(), box: { r0: x.box.r0, c0: x.box.c0, r1: x.box.r1, c1: x.box.c1 }, ...(x.password ? { password: String(x.password) } : {}) }));
+  if (editRanges.length) out.editRanges = editRanges;
+  if (typeof raw.background === 'string' && /^data:image\//.test(raw.background)) out.background = raw.background;
   if (box(raw.printArea)) out.printArea = { r0: raw.printArea.r0, c0: raw.printArea.c0, r1: raw.printArea.r1, c1: raw.printArea.c1 };
   // Print titles: rows repeated at the top of each page, columns at the left ({ rows: [a, b] | null, cols: … }).
   if (raw.printTitles && typeof raw.printTitles === 'object') {
@@ -112,9 +116,9 @@ export function normalizeSheet(raw) {
   if (Object.keys(types).length) out.types = types;
   // Tables (Insert › Table): a name, a box whose first row holds the column names, and its options.
   const seenTables = new Set();
-  const tables = (Array.isArray(raw.tables) ? raw.tables : []).filter((t) => t && typeof t.name === 'string' && isValidName(t.name) && box(t) && t.r1 > t.r0 && !seenTables.has(t.name.toUpperCase()) && seenTables.add(t.name.toUpperCase()))
+  const tables = (Array.isArray(raw.tables) ? raw.tables : []).filter((t) => t && typeof t.name === 'string' && isValidName(t.name) && box(t) && (t.r1 > t.r0 || t.header === false) && !seenTables.has(t.name.toUpperCase()) && seenTables.add(t.name.toUpperCase()))
     .map((t) => ({ name: t.name, r0: t.r0, c0: t.c0, r1: t.r1, c1: t.c1, style: typeof t.style === 'string' ? t.style : 'blue', totals: Boolean(t.totals), banded: t.banded !== false, filter: t.filter !== false,
-      ...(t.bandedCols ? { bandedCols: true } : {}), ...(t.firstCol ? { firstCol: true } : {}), ...(t.lastCol ? { lastCol: true } : {}), ...(t.totalFns && typeof t.totalFns === 'object' ? { totalFns: { ...t.totalFns } } : {}) }));
+      ...(t.bandedCols ? { bandedCols: true } : {}), ...(t.firstCol ? { firstCol: true } : {}), ...(t.lastCol ? { lastCol: true } : {}), ...(t.totalFns && typeof t.totalFns === 'object' ? { totalFns: { ...t.totalFns } } : {}), ...(t.header === false ? { header: false, columns: (Array.isArray(t.columns) ? t.columns : []).map(String) } : {}) }));
   if (tables.length) out.tables = tables;
   if (raw.split && (Number(raw.split.rows) > 0 || Number(raw.split.cols) > 0)) out.split = { rows: Math.max(0, Math.trunc(Number(raw.split.rows) || 0)), cols: Math.max(0, Math.trunc(Number(raw.split.cols) || 0)), top: Math.max(0, Math.trunc(Number(raw.split.top) || 0)), left: Math.max(0, Math.trunc(Number(raw.split.left) || 0)) };
   return hasSheet(out) ? out : null;
@@ -124,7 +128,10 @@ export function normalizeSheet(raw) {
 export const VALID_TYPES = ['list', 'whole', 'decimal', 'date', 'textLength', 'custom'];
 export const VALID_OPS = ['between', 'notBetween', 'eq', 'ne', 'gt', 'lt', 'ge', 'le'];
 /** The parts of a sheet beyond formulas, formats and widths. */
-export const EXTRA_KEYS = ['merges', 'heights', 'hiddenRows', 'hiddenCols', 'notes', 'links', 'valid', 'names', 'freeze', 'protect', 'spills', 'outline', 'calc', 'scenarios', 'sparks', 'objects', 'printArea', 'printTitles', 'pageSetup', 'pageBreaks', 'views', 'threads', 'slicers', 'types', 'split', 'tables'];
+/** Every kind of floating object, and what the newer kinds keep besides the common fields. */
+export const OBJECT_KINDS = ['image', 'rect', 'roundRect', 'ellipse', 'arrow', 'line', 'text', 'equation', 'chart', 'button', 'checkbox', 'option', 'combo', 'list', 'spin', 'scroll', 'group', 'label', 'diagram', 'arttext', 'signature', 'file', 'ink', 'model3d'];
+export const OBJECT_PROPS = ['layout', 'items', 'style', 'name', 'hidden', 'rot', 'flipH', 'flipV', 'grp', 'strokes', 'signer', 'signTitle', 'signed', 'signedAt', 'sigImg', 'fileName', 'mime', 'data', 'yaw', 'pitch', 'mesh', 'font', 'color', 'vb'];
+export const EXTRA_KEYS = ['merges', 'heights', 'hiddenRows', 'hiddenCols', 'notes', 'links', 'valid', 'names', 'freeze', 'protect', 'spills', 'outline', 'calc', 'scenarios', 'sparks', 'objects', 'printArea', 'printTitles', 'pageSetup', 'pageBreaks', 'views', 'threads', 'slicers', 'types', 'split', 'tables', 'editRanges', 'background'];
 
 export const hasSheet = (sheet) => Boolean(sheet) && (Object.keys(sheet.formulas ?? {}).length > 0 || Object.keys(sheet.formats ?? {}).length > 0 || Object.keys(sheet.widths ?? {}).length > 0
   || EXTRA_KEYS.some((k) => sheet[k] != null && (Array.isArray(sheet[k]) ? sheet[k].length > 0 : Object.keys(sheet[k]).length > 0)));

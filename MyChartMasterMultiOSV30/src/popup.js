@@ -32,7 +32,7 @@ document.documentElement.classList.add(`popup-kind-${kind}`);
 
 const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const prefersDark = () => Boolean(globalThis.matchMedia?.('(prefers-color-scheme: dark)').matches);
-const VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '1.0.2';
+const VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '1.0.3';
 
 // ───────────────────────── bridge to the main window
 

@@ -565,7 +565,7 @@ pub fn run_sip(hub: Arc<Hub>, sock: UdpSocket, generation: u64) {
             let dtmf = sdp.dtmf.unwrap_or(101);
             let video = crate::sipvideo::parse_video(&req.body).and_then(|v| VideoLine::new(o.video.take()?, &v, remote.ip()));
             std::thread::spawn(move || {
-                let line = Line { hub: h, rtp, remote, pt, dtmf, events: erx, dialog: Hangup::Sip(dialog), acked: a, dial_key: key, video, keys: None };
+                let line = Line { hub: h, rtp, remote, pt, pt_in: None, dtmf, events: erx, dialog: Hangup::Sip(dialog), acked: a, dial_key: key, video, keys: None };
                 line.run(Some(code), None, name, from.ip().to_string());
                 e.store(true, Ordering::Relaxed);
             });
@@ -645,7 +645,7 @@ pub fn run_sip(hub: Arc<Hub>, sock: UdpSocket, generation: u64) {
                 let ended = Arc::new(AtomicBool::new(false));
                 let e = ended.clone();
                 std::thread::spawn(move || {
-                    let line = Line { hub: h, rtp, remote, pt, dtmf, events: erx, dialog: Hangup::Sip(dialog), acked: a, dial_key: String::new(), video, keys: None };
+                    let line = Line { hub: h, rtp, remote, pt, pt_in: None, dtmf, events: erx, dialog: Hangup::Sip(dialog), acked: a, dial_key: String::new(), video, keys: None };
                     line.run(code, pass, name, from.ip().to_string());
                     e.store(true, Ordering::Relaxed);
                 });
@@ -747,6 +747,8 @@ pub(crate) struct Line {
     pub(crate) rtp: UdpSocket,
     pub(crate) remote: SocketAddr,
     pub(crate) pt: u8,
+    /// The payload type of the caller's sound when it is not `pt` (H.323 channels open each way).
+    pub(crate) pt_in: Option<u8>,
     pub(crate) dtmf: u8,
     pub(crate) events: Receiver<CallEvent>,
     pub(crate) dialog: Hangup,
@@ -884,10 +886,11 @@ impl Line {
                     }
                     continue;
                 }
-                if pt != self.pt || phase != Phase::In {
+                let pt_in = self.pt_in.unwrap_or(self.pt);
+                if pt != pt_in || phase != Phase::In {
                     continue;
                 }
-                let samples: Vec<i16> = payload.iter().map(|b| if self.pt == 0 { ulaw_decode(*b) } else { alaw_decode(*b) }).collect();
+                let samples: Vec<i16> = payload.iter().map(|b| if pt_in == 0 { ulaw_decode(*b) } else { alaw_decode(*b) }).collect();
                 let rms = (samples.iter().map(|s| f64::from(*s) * f64::from(*s)).sum::<f64>() / samples.len().max(1) as f64).sqrt();
                 if audio {
                     if rms > 900.0 {

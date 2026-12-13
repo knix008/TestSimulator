@@ -18,6 +18,11 @@ import { captureScreen, dropCapture, playScreen, popupOptions, screenOptions } f
 import { closeMenu, closeTop, confirmPopup, findPopup, setPopupEffect, showMenu } from './ui/popups.js';
 import { refreshStartCards, startPageHtml } from './startpage.js';
 import { pageHtml, waitingHtml } from './pages.js';
+import { chatFilesAllowed } from './panels.js';
+import { imagePopup, imageSrc, showLoaded } from './meet/chatimages.js';
+import { bindChatDrop } from './meet/chatdrop.js';
+import { CHAT_CHANNEL } from './ui/chatwin.js';
+import { openWindow } from './helpwin.js';
 import { BOTTOM_ICONS, bottomBody, leftHtml, logRow, logText, PAGE_ICONS, RIGHT_TAB_ICONS, rightHtml, rightTabs, STATUS_LIST, transcriptRow } from './panels.js';
 import * as D from './dialogs.js';
 import * as M from './meetdialogs.js';
@@ -59,6 +64,8 @@ const state = {
   peopleFilter: '',
   chatTo: '0',
   chatDraft: '',
+  /** The chat is in a window of its own (ui/chatwin.js). */
+  chatOut: false,
   qaFilter: 'all',
   qaSort: 'top',
   logFilter: { level: 'all', text: '' },
@@ -175,6 +182,8 @@ function pages() {
 const app = {
   state,
   session,
+  /** A chat picture's address for its preview ('' while it loads; then it is put in). */
+  chatImage: (file) => imageSrc(file, session.welcome?.token ?? '', (id, url) => showLoaded(document, id, url)),
   desktop,
   version: VERSION,
   notify,
@@ -831,7 +840,7 @@ const commands = {
   notes: { glyph: 'notes', label: 'right.notes', enabled: inMeeting, checked: () => state.settings.showRightPanel && state.settings.rightTab === 'notes', run: () => goRight('notes') },
   registrants: { glyph: 'register', label: 'reg.registrants', enabled: () => inMeeting() && session.isMod && (session.m?.settings?.registration ?? 'off') !== 'off', run: () => M.registrantsPopup(app, { code: session.code, server: session.conn.address, hostKey: session.hostKey, title: session.title }) },
   interp: { glyph: 'interpretation', label: 'interp.title', enabled: () => inMeeting() && (Boolean(session.interpretation) || session.isMod), checked: () => Boolean(session.listenLang) || Boolean(session.myInterp), run: (ctx) => (session.interpretation || !session.isMod ? interpMenu(ctx?.anchor ?? root.querySelector('[data-command="interp"]')) : interpSetup()) },
-  dialOut: { glyph: 'dialOut', label: 'dial.title', enabled: () => mod() && Number(session.welcome?.sip?.port ?? 0) > 0 && !session.e2ee, run: async () => { const r = await M.dialOutPopup(app); if (r) session.hostAction('dialOut', r); } },
+  dialOut: { glyph: 'dialOut', label: 'dial.title', enabled: () => mod() && (Number(session.welcome?.sip?.port ?? 0) > 0 || Number(session.welcome?.sip?.h323 ?? 0) > 0) && !session.e2ee, run: async () => { const r = await M.dialOutPopup(app); if (r) session.hostAction('dialOut', r); } },
   mediaRoute: { glyph: 'serverList', label: 'route.title', enabled: () => mod() && !session.e2ee, run: (ctx) => mediaMenu(ctx?.anchor ?? root.querySelector('[data-command="layoutMenu"]')) },
   immersive: { glyph: 'immersive', label: 'scene.title', enabled: mod, checked: () => (session.m?.settings?.immersive ?? 'off') !== 'off', run: (ctx) => immersiveMenu(ctx?.anchor ?? root.querySelector('[data-command="layoutMenu"]')) },
   layoutMenu: { glyph: () => LAYOUT_ICONS[state.settings.layout], label: 'action.layout', enabled: inMeeting, run: (ctx) => layoutMenu(ctx?.anchor ?? root.querySelector('[data-command="layoutMenu"]')) },
@@ -1107,6 +1116,7 @@ function renderLeft() {
 }
 
 function renderRight() {
+  pushChat();
   const panel = root.querySelector('#right-panel');
   if (!panel) return;
   if (!state.settings.showRightPanel) {
@@ -1501,6 +1511,52 @@ function updateTray() {
 const valueId = (target) => Number(target?.dataset.value ?? 0);
 const recentOf = (value) => { const [server, code] = String(value).split('|'); return store().recent.find((r) => r.code === code && r.server === server); };
 
+// ───────── the chat in a window of its own (ui/chatwin.js): one BroadcastChannel; this window's messages
+// and the chat window's carry this window's id (another tab of the app may have a chat window too).
+
+const CHAT_OWNER = Math.random().toString(36).slice(2);
+const chatChannel = typeof BroadcastChannel === 'function' ? new BroadcastChannel(CHAT_CHANNEL) : null;
+const chatTarget = (to) => (to === 'hosts' ? 'hosts' : Number(to) || 0);
+
+/** What the chat window draws: the chat, who can be written to, what is allowed. */
+function chatSnapshot() {
+  const s = session;
+  return {
+    t: 'state', owner: CHAT_OWNER, inMeeting: Boolean(s.inMeeting), title: s.m?.title ?? '', myId: s.myId, isMod: Boolean(s.isMod),
+    e2ee: Boolean(s.e2ee), keyReady: Boolean(s.e2eeKey?.ready), settings: s.m?.settings ?? {}, rooms: s.m?.breakout?.rooms ?? [], myRoom: s.me?.room ?? 0,
+    chat: s.chat, people: [...s.people.values()].map((p) => ({ id: p.id, name: p.name, waiting: Boolean(p.waiting) })),
+    chatTo: state.chatTo, token: s.welcome?.token ?? '',
+  };
+}
+
+function pushChat() {
+  if (!state.chatOut || !chatChannel) return;
+  try { chatChannel.postMessage(chatSnapshot()); } catch { /* the window asks again */ }
+}
+
+async function openChatWindow() {
+  await openWindow('chat', { owner: CHAT_OWNER }, { title: t('chat.windowTitle') });
+}
+
+function bindChatWindow() {
+  if (!chatChannel) return;
+  chatChannel.addEventListener('message', ({ data: m }) => {
+    if (!m || typeof m !== 'object' || m.owner !== CHAT_OWNER) return;
+    switch (m.t) {
+      case 'hello': state.chatOut = true; session.unread = 0; renderRight(); renderMeetingBar(); return;
+      case 'bye': state.chatOut = false; renderRight(); return;
+      case 'send': if (session.inMeeting && String(m.text ?? '').trim()) session.sendChat(chatTarget(m.to), String(m.text)); return;
+      case 'files': sendChatFiles([...(m.files ?? [])], m.to); return;
+      case 'download': if (m.file?.id) downloadFile(m.file); return;
+      case 'delete': if (session.isMod) session.hostAction('deleteChat', { item: Number(m.id) }); return;
+      case 'to': state.chatTo = String(m.value ?? '0'); return;
+      default:
+    }
+  });
+  // This window goes: its chat window closes.
+  addEventListener('pagehide', () => { try { chatChannel.postMessage({ t: 'main-gone', owner: CHAT_OWNER }); } catch { /* closing */ } });
+}
+
 async function sendChatNow() {
   const input = root.querySelector('[data-chat-text]');
   const text = input?.value ?? '';
@@ -1512,23 +1568,28 @@ async function sendChatNow() {
 }
 
 function chooseChatFile() {
-  const picker = Object.assign(document.createElement('input'), { type: 'file' });
-  picker.addEventListener('change', async () => {
-    const file = picker.files?.[0];
-    if (!file) return;
-    const max = (session.welcome?.maxFileMb ?? 100) * 1048576;
-    if (file.size > max) { notify('error', t('chat.tooBig', { size: formatSize(max) })); return; }
-    const entry = { id: `up-${Date.now()}`, name: file.name, upload: true, done: 0, total: file.size, at: Date.now() };
+  const picker = Object.assign(document.createElement('input'), { type: 'file', multiple: true });
+  picker.addEventListener('change', () => sendChatFiles([...(picker.files ?? [])]));
+  picker.click();
+}
+
+/** Files into the chat (picked, dropped, pasted, or from the chat window), one after another. */
+async function sendChatFiles(files, to = state.chatTo) {
+  if (!files.length) return;
+  if (!session.inMeeting || !chatFilesAllowed(session)) { notify('warn', t('chat.filesOff')); return; }
+  const max = (session.welcome?.maxFileMb ?? 100) * 1048576;
+  for (const file of files) {
+    if (file.size > max) { notify('error', t('chat.tooBig', { size: formatSize(max) })); continue; }
+    const entry = { id: `up-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, name: file.name, upload: true, done: 0, total: file.size, at: Date.now() };
     state.transfers.push(entry);
     renderTransfers();
     try {
-      await session.uploadAndSend(state.chatTo === 'hosts' ? 'hosts' : Number(state.chatTo), file, (p) => { entry.done = p.done; entry.total = p.total || entry.total; renderTransfers(); });
+      await session.uploadAndSend(chatTarget(to), file, (p) => { entry.done = p.done; entry.total = p.total || entry.total; renderTransfers(); });
       entry.done = entry.total;
       entry.finished = true;
     } catch (e) { entry.error = errorText(e); notify('error', t('chat.uploadFailed', { error: entry.error })); }
     renderTransfers();
-  });
-  picker.click();
+  }
 }
 
 const formatSize = (n) => (n >= 1048576 ? `${Math.round(n / 1048576)} MB` : `${Math.round(n / 1024)} KB`);
@@ -1594,6 +1655,9 @@ async function onAct(act, target = null) {
     case 'chat-emoji': return showMenu([{ grid: true, title: t('chat.emoji'), glyph: 'emoji', columns: 8, items: ['😀', '😂', '😊', '😍', '🤔', '😮', '😢', '😡', '👍', '👎', '👏', '🙏', '🎉', '❤️', '🔥', '✅'].map((e) => ({ label: e, html: `<span class="emoji-big">${e}</span>`, run: () => { const input = root.querySelector('[data-chat-text]'); if (input) { input.setRangeText(e, input.selectionStart, input.selectionEnd, 'end'); state.chatDraft = input.value; input.focus(); } } })) }], target);
     case 'chat-file': return chooseChatFile();
     case 'chat-send': return sendChatNow();
+    case 'chat-image': return imagePopup(JSON.parse(value), session.welcome?.token ?? '', downloadFile);
+    case 'chat-popout': return openChatWindow();
+    case 'chat-dock': { try { chatChannel?.postMessage({ t: 'close', owner: CHAT_OWNER }); } catch { /* gone */ } state.chatOut = false; renderRight(); return; }
     case 'open-url': return openUrl(value);
     case 'poll-new': { const r = await M.pollPopup(app); if (r) s.poll('create', r); return; }
     case 'poll-edit': { const p = s.m?.polls?.find((x) => x.id === Number(value)); const r = p && (await M.pollPopup(app, p)); if (r) s.poll('edit', { id: p.id, ...r }); return; }
@@ -2025,6 +2089,8 @@ let eventsBound = false;
 let talking = false;
 
 function bindEvents() {
+  bindChatWindow();
+  bindChatDrop(document, (files) => sendChatFiles(files));
   if (eventsBound) return;
   eventsBound = true;
   root.addEventListener('click', (event) => {

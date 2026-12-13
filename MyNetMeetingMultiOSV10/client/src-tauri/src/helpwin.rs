@@ -2,6 +2,7 @@
 //!
 //! - `about`, `shortcuts`, `preferences`: fixed windows owned by the main window (no taskbar button);
 //! - `guide`, `tutorial`: the documents, resizable, with their own taskbar button;
+//! - `chat`: the meeting's chat outside the main window (src/ui/chatwin.js), resizable, its own taskbar button;
 //! - `print`: the print window of a document (printer, page setup, preview), opened over that document's
 //!   window; like the documents it has a taskbar button of its own and can be minimized.
 //!
@@ -13,10 +14,11 @@ use std::sync::Mutex;
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 /// The kinds of window; the label of each is `win-<kind>`.
-pub const KINDS: &[&str] = &["about", "shortcuts", "preferences", "guide", "tutorial", "print"];
+pub const KINDS: &[&str] = &["about", "shortcuts", "preferences", "guide", "tutorial", "print", "chat"];
 
+/// The documents and the meeting's chat: resizable windows with a taskbar button of their own.
 fn is_document(kind: &str) -> bool {
-    matches!(kind, "guide" | "tutorial")
+    matches!(kind, "guide" | "tutorial" | "chat")
 }
 
 /// The logical top-left that centres a `width` × `height` window over `over` (never above its top).
@@ -78,8 +80,11 @@ pub async fn open_window(app: AppHandle, kind: String, title: String, width: f64
         .inner_size(width, height)
         .theme(dark.map(|dark| if dark { tauri::Theme::Dark } else { tauri::Theme::Light }))
         .additional_browser_args(&crate::browser_args())
+        .disable_drag_drop_handler()
         .initialization_script(script);
-    if document {
+    if kind == "chat" {
+        builder = builder.min_inner_size(360.0, 420.0);
+    } else if document {
         builder = builder.min_inner_size(720.0, 480.0);
     } else if kind == "print" {
         builder = builder.min_inner_size(980.0, 640.0);

@@ -25,7 +25,7 @@ In a web browser, open the server's address (`https://server:47800/`) and this s
 
 ## Starting a meeting
 
-Press **New meeting** (Ctrl+N), give a title and, if you like, a passcode. Settings such as the waiting room, mute on entry and join before host are set here too.
+Press **New meeting** (Ctrl+N), give a title and, if you like, a passcode. Settings such as the waiting room, mute on entry and join before host are set here too. With **Most people** set (hosts included; 0 means only the server's limit), a full meeting turns newcomers away with "The meeting is full". The host can raise or lower it during the meeting in **Security**, and the people list shows `present / most`.
 
 ![New meeting](images/en/new-meeting.png)
 
@@ -88,7 +88,7 @@ In a narrow window the button names go first; if it is still too narrow, the but
 
 ## Chat
 
-Choose who gets the message: **everyone**, **the hosts only**, or one person. You can send files and emoji and reply to a message. Hosts can delete messages and decide who may chat (everyone, to the hosts only, nobody), whether private chat is on and whether files may be sent. **Meeting → Save chat** keeps it as a text file.
+Choose who gets the message: **everyone**, **the hosts only**, or one person. You can send files and emoji and reply to a message. Send files with **Send a file** (several at once), by **dragging** them from the file explorer onto the chat, or by **pasting** a copied picture or file into the message box (Ctrl+V). Pictures show small in the chat; click one to see it large and save it. **Chat in its own window** opens the chat in a separate window, where sending, dropping and pasting work too; close that window and the chat returns to the right panel. Hosts can delete messages and decide who may chat (everyone, to the hosts only, nobody), whether private chat is on and whether files may be sent. **Meeting → Save chat** keeps it as a text file.
 
 ## Raised hands and reactions
 
@@ -173,7 +173,7 @@ A caller shows in the people list with a phone mark; the host mutes or removes c
 
 ### Calling a phone
 
-A host calls someone from **Host → Call a phone** with a phone number or a SIP address (`name@host`). Phone numbers go out through the **SIP trunk** in the server settings; SIP addresses are called directly. The status bar tells whether it rings, was answered, is busy or got no answer. Whoever answers comes straight in, without passcode or waiting room.
+A host calls someone from **Host → Call a phone** with a phone number or a SIP address (`name@host`). Phone numbers go out through the **SIP trunk** in the server settings; SIP addresses are called directly. H.323 room systems are called with `h323:name@host` or `h323:host`, or `h323:name` when the server is registered with a gatekeeper. The status bar tells whether it rings, was answered, is busy or got no answer. Whoever answers comes straight in, without passcode or waiting room.
 
 ### Video phones and room systems
 

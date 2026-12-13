@@ -14,6 +14,7 @@ import { clipboardText, detectFormat, importData, importPasted, importSheets, IM
 import { DATA_FORMATS, exportData, toXlsx, toXlsxBook } from './domain/data/exporters.js';
 import { isFormula, setWorkbook } from './domain/data/formula.js';
 import { startExternal } from './external-data.js';
+import { linkRows } from './domain/data/office.js';
 import { cellKey, clearBox, cloneSheet, hasFormulas, hasSheet, normalizeSheet, recalcTable, setInput, sheetCells, shiftSheet, sortBox, tableFromCells } from './domain/data/sheet.js';
 import { chartSvg, CHART_FORMATS, exportChart } from './domain/export/chartexport.js';
 import { addRecent, loadRecent, loadRecentDirs, removeRecent, storeRecent, storeRecentDirs } from './domain/recent.js';
@@ -40,7 +41,7 @@ const desktop = native.isDesktop();
 const appWindow = desktop ? getCurrentWindow() : null;
 const popups = new PopupHost();
 const prefersDark = () => Boolean(globalThis.matchMedia?.('(prefers-color-scheme: dark)').matches);
-const VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '1.0.2';
+const VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '1.0.3';
 
 const state = {
   settings: loadSettings(globalThis.localStorage),
@@ -378,7 +379,7 @@ async function closeAll() {
 
 /** Formulas reading other sheets ("Sheet2!B3", "'My data'!A1:C9") read them from the chart being changed. */
 function bindWorkbook(doc) {
-  setWorkbook((name) => doc?.bookRows(name) ?? null, () => (doc ? { names: doc.sheetNames(), current: doc.activePage, language: getLanguage(), model: doc.book?.model ?? null, tables: doc.allTables().map((t) => (t.sheet === doc.sheetNames()[doc.activePage] ? { ...t, sheet: null } : t)) } : {}));
+  setWorkbook((name) => doc?.bookRows(name) ?? null, () => (doc ? { names: doc.sheetNames(), current: doc.activePage, language: getLanguage(), model: doc.book?.model ?? null, tables: doc.allTables().map((t) => (t.sheet === doc.sheetNames()[doc.activePage] ? { ...t, sheet: null } : t)), links: linkRows(doc.book?.links) } : {}));
 }
 // Web data in formulas (WEBSERVICE …): when an answer arrives the active chart's formulas are worked out again.
 startExternal(() => {
@@ -1218,7 +1219,7 @@ const MENUS = {
   chart: [...CHART_GROUPS.map((g) => sub(`types:${g.id}`)), 'prevType', 'nextType', '-', 'editTitle', 'toggleLabels', sub('legend'), 'toggleGrid', 'toggleTrend', '-', sub('chartThemes'), sub('palettes'), sub('chartBackground'), 'resetStyle', '-', 'showInspector'],
   help: ['welcome', 'tutorial', 'tutorialDoc', 'userGuide', 'shortcuts', '-', 'settings', 'about'],
 };
-const MENU_ICONS = { file: 'file', edit: 'edit', view: 'eye', insert: 'insertCells', pageLayout: 'pageSetup', format: 'fillColor', formulas: 'functionIcon', data: 'dataGrid', review: 'noteAdd', developer: 'macros', chart: 'chartColumn', help: 'question' };
+const MENU_ICONS = { file: 'file', edit: 'edit', view: 'eye', insert: 'insertCells', draw: 'oPen', pageLayout: 'pageSetup', format: 'fillColor', formulas: 'functionIcon', data: 'dataGrid', review: 'noteAdd', developer: 'macros', chart: 'chartColumn', help: 'question' };
 
 // The workbook layout: the main window is the data editor. Its one menu bar and one toolbar hold the program's
 // commands and the sheet's (the sheet's own rows are hidden): sheet commands are "sx:<id>", sent to the sheet.
@@ -1252,10 +1253,11 @@ function sheetCommand(id, context) {
 const sheetMenuIds = (name, skip = []) => (sheetUi.catalog?.menus?.[name] ?? []).filter((id) => !skip.includes(id)).map((id) => (id === '-' ? '-' : `sx:${id}`));
 function workbookMenus() {
   return {
-    file: ['newBlank', 'newChart', 'open', 'recent', sub('sampleList'), '-', 'sx:importReplace', '-', 'closeTab', 'closeAll', '-', 'save', 'saveAs', 'sx:saveFile', 'sx:saveFileAs', sub('exportData'), '-', 'sx:print', 'sx:printSelection', '-', 'startPage', 'exit'],
+    file: ['newBlank', 'newChart', 'open', 'recent', sub('sampleList'), '-', 'sx:importReplace', '-', 'closeTab', 'closeAll', '-', 'save', 'saveAs', 'sx:saveFile', 'sx:saveFileAs', sub('exportData'), '-', 'sx:print', 'sx:printSelection', '-', 'sx:docProperties', 'sx:inspectDocument', '-', 'startPage', 'exit'],
     edit: ['undo', 'redo', '-', ...sheetMenuIds('edit', ['undo', 'redo'])],
     view: ['leftPanel', 'rightPanel', 'bottomPanel', 'statusBar', '-', ...sheetMenuIds('view', ['workbookPanel', 'propertiesPanel']), '-', 'detachData', 'attachData', 'workbook', '-', 'toggleTooltips', sub('appearance')],
     insert: sheetMenuIds('insert'),
+    draw: sheetMenuIds('draw'),
     pageLayout: sheetMenuIds('pageLayout'),
     format: sheetMenuIds('format'),
     formulas: sheetMenuIds('formulas'),
@@ -2662,6 +2664,12 @@ function onSheetMessage(m, link = sheetLink) {
       doc.setBook(m.workbook ?? null);
       renderTabs();
       syncSheet(true);
+      return;
+    }
+    case 'table-renamed': {
+      // A table renamed in the data window: formulas on the workbook's other sheets follow it.
+      const doc = sheetDoc(m.id);
+      if (doc && doc.renameTableElsewhere(String(m.from ?? ''), String(m.to ?? ''))) { renderTabs(); syncSheet(true); }
       return;
     }
     case 'macro-book-get': {

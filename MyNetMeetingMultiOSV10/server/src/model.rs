@@ -119,7 +119,13 @@ pub struct Settings {
     /// A webinar: panelists (who came by the panelist link, or were promoted) talk and show video;
     /// attendees watch, raise hands, chat and ask questions, and do not see each other (only how many).
     pub webinar: bool,
+    /// The most people in the meeting at once (hosts too), set when it is made or later; 0 = only
+    /// the server's own limit. Someone with the host key still comes in.
+    pub max_people: u32,
 }
+
+/// The largest per-meeting limit (the server's own limit applies as well).
+pub const MAX_PEOPLE: u64 = 1000;
 
 /// The panelists' key of a meeting: in the panelist link; made from the host key, so a scheduled
 /// meeting has the same one each time it starts.
@@ -164,6 +170,7 @@ impl Default for Settings {
             immersive: "off".into(),
             media: "auto".into(),
             webinar: false,
+            max_people: 0,
         }
     }
 }
@@ -186,6 +193,7 @@ impl Settings {
                     _ => false,
                 }
             }
+            Value::Number(_) => key == "maxPeople" && value.as_u64().is_some_and(|n| n <= MAX_PEOPLE),
             _ => false,
         };
         if !ok {

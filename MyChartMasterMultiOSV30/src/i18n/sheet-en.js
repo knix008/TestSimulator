@@ -1082,6 +1082,8 @@ export default {
   "sheet.fn.SHEETS": "Number of sheets",
   "sheet.fn.FILTERXML": "Data from XML by a path (XPath)",
   "sheet.fn.WEBSERVICE": "Text from a web address",
+  'sheet.fn.PY': 'The result of Python code (xl("A1:B3") reads cells)',
+  'sheet.fn.COPILOT': 'An answer from a language model on this computer to text and cells',
   "sheet.fn.STOCKHISTORY": "Price history of a stock or index",
   "sheet.fn.CUBEKPIMEMBER": "A key performance indicator (KPI) of the data model",
   "sheet.fn.CUBEMEMBER": "A member of the data model",

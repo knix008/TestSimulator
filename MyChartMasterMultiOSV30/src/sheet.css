@@ -611,3 +611,60 @@ html.is-embed .sx.unified .sx-tabs { display: flex; }
 .sx-plist-drop { position: absolute; left: 4px; right: 4px; height: 3px; border-radius: 2px; background: var(--accent); pointer-events: none; z-index: 2; }
 .sx-plist.sheet-dragging, .sx-plist.sheet-dragging * { cursor: grabbing !important; }
 .sx-plist.sheet-copying, .sx-plist.sheet-copying * { cursor: copy !important; }
+
+/* ── Insert › diagram graphics, art text, signature lines, files, 3D models, ink; arranging objects (src/sheet-office.js) */
+.sx-obj > svg.sx-diagram, .sx-obj > svg.sx-arttext, .sx-obj > svg.sx-signature, .sx-obj > svg.sx-fileobj, .sx-obj > svg.sx-model3d, .sx-obj > svg.sx-ink { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.sx-obj.file { cursor: pointer; }
+.sx-obj.multi { outline: 1.5px dashed var(--accent); outline-offset: 1px; }
+.sx-obj.grouped.on, .sx-obj.grouped.multi { outline-style: double; outline-width: 3px; }
+.sx-office-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(86px, 1fr)); gap: 6px; margin-bottom: 8px; }
+.sx-office-tile { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 5px 3px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); cursor: pointer; font-size: 0.85em; }
+.sx-office-tile.on { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent); }
+.sx-office-split { display: grid; grid-template-columns: 1fr 230px; gap: 10px; align-items: start; }
+.sx-office-preview { min-height: 140px; border: 1px solid var(--border); border-radius: 6px; background: #fff; display: grid; place-items: center; padding: 4px; }
+.sx-office-views { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.sx-office-icons { display: grid; grid-template-columns: repeat(auto-fill, 38px); gap: 4px; max-height: 300px; overflow: auto; padding: 2px; }
+.sx-office-icon { width: 38px; height: 38px; display: grid; place-items: center; border: 1px solid transparent; border-radius: 6px; background: none; color: var(--text); cursor: pointer; }
+.sx-office-icon:hover { border-color: var(--border); }
+.sx-office-icon.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 15%, transparent); }
+.sx-office-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.sx-office-list .button { width: 100%; justify-content: flex-start; }
+.sx-chips { display: flex; flex-wrap: wrap; gap: 5px; min-height: 32px; margin-top: 6px; }
+.sx-chip { padding: 3px 10px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--text); cursor: pointer; }
+.sx-chip.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, transparent); }
+.sx-form-row { display: flex; align-items: flex-end; gap: 8px; flex-wrap: wrap; }
+.sx-form-row > .sx-field { flex: 1; min-width: 120px; }
+/* Draw: the layer the pens draw on, over the cells */
+.sx-inklayer { position: absolute; inset: 0; z-index: 9; cursor: crosshair; touch-action: none; }
+.sx-inklayer[data-mode="eraser"] { cursor: cell; }
+.sx-inklive { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+/* Selection Pane */
+.sx-selpane { position: absolute; right: 0; top: 0; bottom: 0; width: 240px; display: flex; flex-direction: column; box-sizing: border-box; border-left: 1px solid var(--border); background: var(--surface); z-index: 9; }
+.sx-selpane > header { display: flex; align-items: center; gap: 4px; padding: 3px 6px; background: var(--panel); border-bottom: 1px solid var(--border); }
+.sx-selpane > header b { display: flex; align-items: center; gap: 5px; }
+.sx-selpane-bar { display: flex; gap: 4px; padding: 5px 6px; }
+.sx-selpane ul { list-style: none; margin: 0; padding: 0 4px; overflow: auto; flex: 1; }
+.sx-selpane li { display: flex; align-items: center; gap: 2px; padding: 2px 4px; border-radius: 4px; cursor: pointer; }
+.sx-selpane li .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sx-selpane li.on { background: color-mix(in srgb, var(--accent) 18%, transparent); }
+.sx-selpane li.off .name { opacity: 0.5; font-style: italic; }
+.sx-selpane li.empty { color: var(--muted); cursor: default; }
+.sx-selpane li .grp { display: inline-flex; opacity: 0.7; }
+.sx-selpane-rename { width: 100%; box-sizing: border-box; }
+/* Page Layout › Themes, Background; View › Hide, Focus Cell */
+.sx.themed .sx-body { font-family: var(--sx-theme-font), system-ui, sans-serif; }
+.sx.has-bg .sx-body { background-repeat: repeat; background-size: auto; }
+.sx.has-bg .sx-body td:not([style*="background"]), .sx.has-bg .sx-body .sx-c:not([style*="background"]) { background: transparent; }
+.sx-hiddenwin { position: absolute; inset: 0; z-index: 20; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; background: var(--surface); color: var(--muted); }
+.sx-hiddenwin p { display: flex; align-items: center; gap: 6px; margin: 0; }
+.sx-focusband { position: absolute; pointer-events: none; background: color-mix(in srgb, #ffc000 18%, transparent); }
+.sx-focusband.row { border-top: 1px solid #ffc000; border-bottom: 1px solid #ffc000; }
+.sx-focusband.col { border-left: 1px solid #ffc000; border-right: 1px solid #ffc000; }
+/* Quick Analysis */
+.sx-qa-tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--border); margin-bottom: 8px; }
+.sx-qa-tabs button { padding: 5px 12px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--text); cursor: pointer; }
+.sx-qa-tabs button.on { border-bottom-color: var(--accent); font-weight: 600; }
+.sx-qa-items { display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 6px; min-height: 80px; }
+.sx-qa-item { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 4px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); cursor: pointer; font-size: 0.85em; text-align: center; }
+.sx-qa-item:hover { border-color: var(--accent); }
+.sx-qa-item .icon { width: 24px; height: 24px; }

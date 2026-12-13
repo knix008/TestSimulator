@@ -5,7 +5,7 @@
 //   sparks: { "r,c": { src: "B2:M2", type: 'line' | 'column' | 'winloss', color? } }   a small chart in a cell
 import { cellText } from './table.js';
 import { criterionTest, parseRange, rangeAddress } from './formula.js';
-import { cellKey, cloneSheet, emptySheet, recalcSheet, splitKey } from './sheet.js';
+import { cellKey, cloneSheet, emptySheet, recalcSheet, splitKey, OBJECT_KINDS, OBJECT_PROPS } from './sheet.js';
 
 const empty = (v) => v == null || v === '';
 const copy = (cells) => cells.map((row) => [...(row ?? [])]);
@@ -284,9 +284,9 @@ export function sparkSvg(values, type = 'line', w = 80, h = 18, color = '#4472c4
 
 // ───────────────────────── Pictures and shapes (Insert › Pictures / Shapes / Text box)
 
-export const OBJECT_KINDS = ['image', 'rect', 'roundRect', 'ellipse', 'arrow', 'line', 'text', 'equation', 'chart', 'button', 'checkbox', 'option', 'combo', 'list', 'spin', 'scroll', 'group', 'label'];
+export { OBJECT_KINDS };
 /** What equations, charts and form controls keep besides the common fields (domain/data/sheet-insert.js). */
-const EXTRA_PROPS = ['link', 'range', 'min', 'max', 'step', 'page', 'value', 'macro', 'chart', 'title', 'checked'];
+const EXTRA_PROPS = ['link', 'range', 'min', 'max', 'step', 'page', 'value', 'macro', 'chart', 'title', 'checked', ...OBJECT_PROPS];
 let objectSeq = 0;
 /** Adds a picture or shape anchored to cell (r, c); returns { sheet, id }. */
 export function addObject(sheet, { kind, r, c, dx = 4, dy = 4, w = 160, h = 90, src = null, text = null, fill = null, stroke = null, alt = null, ...more }) {

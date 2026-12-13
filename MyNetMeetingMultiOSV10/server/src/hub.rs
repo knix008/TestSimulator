@@ -144,6 +144,10 @@ pub struct Hub {
     pub caldav_at: AtomicU64,
     /// Calls to place, for the SIP thread (sip.rs run_sip).
     pub sip_dial: Mutex<Option<std::sync::mpsc::Sender<crate::sip::Dial>>>,
+    /// Calls to room systems the hosts asked for (h323.rs places them).
+    pub h323_dial: Mutex<Option<std::sync::mpsc::Sender<crate::sip::Dial>>>,
+    /// The H.323 gatekeeper registration, when the settings name one.
+    pub ras: Mutex<Option<Arc<crate::h323ras::Ras>>>,
     /// Single sign-on: sign-ins under way and sessions.
     pub sso: crate::sso::Sso,
     /// The media router for large meetings (sfu.rs; None: its port is not open).
@@ -198,6 +202,8 @@ impl Hub {
             auto_port: AtomicBool::new(false),
             caldav_at: AtomicU64::new(now_ms()),
             sip_dial: Mutex::new(None),
+            h323_dial: Mutex::new(None),
+            ras: Mutex::new(None),
             sso,
             sfu: Mutex::new(None),
             sockets: Mutex::new(None),
@@ -1093,7 +1099,7 @@ impl Hub {
         if !is_host && !cdevice_id.is_empty() && m.banned.contains(&cdevice_id) {
             return Self::error(st, id, "meeting.removed");
         }
-        if m.people.len() >= cfg.max_participants {
+        if m.people.len() >= cfg.max_participants || (!is_host && m.settings.max_people > 0 && m.people.len() >= m.settings.max_people as usize) {
             return Self::error(st, id, "meeting.full");
         }
         let host_here = m.host().is_some();
@@ -1805,6 +1811,25 @@ impl Hub {
                 let name = { let n = clean(&s(v, "name"), 60); if n.is_empty() { number.clone() } else { n } };
                 if st.meetings[code].settings.e2ee {
                     return Self::error(st, id, "meeting.e2ee");
+                }
+                if number.get(..5).is_some_and(|p| p.eq_ignore_ascii_case("h323:")) {
+                    // A room system (h323.rs places the call).
+                    if self.h323_port.load(Ordering::Relaxed) == 0 {
+                        return Self::error(st, id, "dial.off");
+                    }
+                    let Some((_, host)) = crate::h323::dial_target(&number) else { return Self::error(st, id, "dial.badNumber") };
+                    if host.is_none() && self.ras.lock().unwrap().as_ref().and_then(|r| r.registered()).is_none() {
+                        return Self::error(st, id, "dial.noGatekeeper");
+                    }
+                    let Some(tx) = self.h323_dial.lock().unwrap().clone() else { return Self::error(st, id, "dial.off") };
+                    let key = token();
+                    st.dial_keys.insert(key.clone(), (code.to_string(), name.clone()));
+                    self.log.info(format!("Calling {number} into {code}"));
+                    if tx.send(crate::sip::Dial { number: number.clone(), name, code: code.to_string(), key, by: id }).is_err() {
+                        return Self::error(st, id, "dial.off");
+                    }
+                    Self::send(st, id, &json!({ "t": "dial", "number": number, "state": "calling" }));
+                    return;
                 }
                 if self.sip_port.load(Ordering::Relaxed) == 0 {
                     return Self::error(st, id, "dial.off");
@@ -2573,7 +2598,8 @@ impl Hub {
             "people": st.meetings.values().map(|m| m.people.len()).sum::<usize>(), "scheduled": st.scheduled.len(),
             "webClient": self.web_root().map(|p| p.join("index.html").exists()).unwrap_or(false),
             "recordings": self.media.lock().unwrap().recordings.len(), "recordingBytes": self.media.lock().unwrap().used_bytes(),
-            "sipPort": self.sip_port.load(Ordering::Relaxed), "h323Port": self.h323_port.load(Ordering::Relaxed), "ai": crate::ai::configured(&cfg),
+            "sipPort": self.sip_port.load(Ordering::Relaxed), "h323Port": self.h323_port.load(Ordering::Relaxed),
+            "h323Ras": self.ras.lock().unwrap().as_ref().map(|r| { let s = r.state.lock().unwrap(); json!({ "status": s.status, "endpointId": s.endpoint_id, "reason": s.reason }) }), "ai": crate::ai::configured(&cfg),
         })
     }
 

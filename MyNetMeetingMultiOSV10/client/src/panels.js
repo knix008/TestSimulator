@@ -8,6 +8,7 @@ import { escapeHtml } from './ui/dom.js';
 import { colorOf, initialsOf } from './meet/stage.js';
 import { toHosts } from './meet/session.js';
 import { speechSupported } from './meet/captions.js';
+import { isImage, previewHtml } from './meet/chatimages.js';
 
 const h = escapeHtml;
 const time = (ms) => new Date(ms).toLocaleTimeString(getLanguage(), { hour: '2-digit', minute: '2-digit' });
@@ -57,7 +58,7 @@ export function leftHtml(app) {
       return section(app, `room-${r.id}`, r.id ? 'breakout' : 'home', r.id ? t('rooms.room', { name: r.name }) : r.name, `<div class="people-list">${list.map((p) => personRow(app, p)).join('') || `<div class="row empty small">${h(t('rooms.empty'))}</div>`}</div>`, { count: list.length });
     }).join('');
   } else {
-    presentPart = section(app, 'present', 'users', t('people.inMeeting'), `<div class="people-list">${present.filter(match).sort(order).map((p) => personRow(app, p)).join('')}</div>`, { count: present.length, tools });
+    presentPart = section(app, 'present', 'users', t('people.inMeeting'), `<div class="people-list">${present.filter(match).sort(order).map((p) => personRow(app, p)).join('')}</div>`, { count: s.m?.settings?.maxPeople ? `${present.length} / ${s.m.settings.maxPeople}` : present.length, tools });
   }
   // A webinar: how many attendees watch (the attendees do not see one another).
   const attend = s.m?.settings?.webinar ? `<div class="panel-section webinar-count" data-attendees>${icon('webinar')}<span>${h(t('webinar.attendees', { n: s.m.attendees ?? 0 }))}</span></div>` : '';
@@ -98,18 +99,35 @@ export function rightHtml(app) {
     return n ? `<span class="tab-badge">${n > 99 ? '99+' : n}</span>` : '';
   };
   const bar = `<div class="right-tabs" role="tablist">${tabs.map((id) => `<button class="right-tab ${id === tab ? 'active' : ''}" data-right-tab="${id}" role="tab" aria-selected="${id === tab}" title="${h(t(`right.${id}`))}" aria-label="${h(t(`right.${id}`))}">${icon(RIGHT_ICONS[id])}<span>${h(t(`right.tab.${id}`))}</span>${badge(id)}</button>`).join('')}</div>`;
-  const body = { chat: chatHtml, polls: pollsHtml, qa: qaHtml, rooms: roomsHtml, notes: notesHtml, info: s.inMeeting ? infoHtml : idleInfoHtml }[tab](app);
+  const body = { chat: app.state.chatOut ? chatOutHtml : chatHtml, polls: pollsHtml, qa: qaHtml, rooms: roomsHtml, notes: notesHtml, info: s.inMeeting ? infoHtml : idleInfoHtml }[tab](app);
   return `${bar}<div class="right-body" data-right-body="${tab}">${body}</div>`;
 }
 
-function chatHtml(app) {
+/** The chat while it is in a window of its own. */
+function chatOutHtml() {
+  return `<div class="right-empty chat-out">${icon('popOut', 'icon big')}<p>${h(t('chat.outside'))}</p>
+    <button class="button" data-act="chat-dock">${icon('dockIn')}<span>${h(t('chat.dock'))}</span></button></div>`;
+}
+
+/** Whether this person may send files in the chat now. */
+export function chatFilesAllowed(s) {
+  const st = s.m?.settings ?? {};
+  return (s.isMod || st.chat !== 'none') && (s.isMod || st.chatFiles) && !s.e2ee;
+}
+
+/**
+ * The chat: its messages (pictures as previews) and the box to write in. Also drawn by the chat's own
+ * window (ui/chatwin.js) from what the main window tells it; `popOut`: the button that opens that window.
+ */
+export function chatHtml(app, { popOut = true } = {}) {
   const s = app.session;
   const st = s.m?.settings ?? {};
   const me = s.myId;
   const lines = s.chat.map((c) => {
     const mine = c.from === me;
     const to = c.to === 0 ? '' : toHosts(c.to) ? t('chat.toHosts') : c.to === me ? t('chat.toYou') : t('chat.toName', { name: c.toName });
-    const file = c.file ? `<button class="chat-file" data-act="download" data-value="${h(JSON.stringify(c.file))}" title="${h(t('chat.download'))}">${icon('fileTransfer')}<span>${h(c.file.name)}</span><small>${h(formatBytes(c.file.size))}</small></button>` : '';
+    const picture = c.file && isImage(c.file) ? previewHtml(c.file, app.chatImage?.(c.file) ?? '') : '';
+    const file = c.file ? `${picture}<button class="chat-file" data-act="download" data-value="${h(JSON.stringify(c.file))}" title="${h(t('chat.download'))}">${icon('fileTransfer')}<span>${h(c.file.name)}</span><small>${h(formatBytes(c.file.size))}</small></button>` : '';
     const room = c.room && !s.me?.room ? `<small class="muted">${h(t('rooms.room', { name: s.m?.breakout?.rooms?.find((r) => r.id === c.room)?.name ?? c.room }))}</small>` : '';
     return `<div class="chat-msg ${mine ? 'mine' : ''} ${c.to ? 'private' : ''}" data-chat="${c.id}">
       <div class="chat-head"><b>${h(mine ? t('chat.me') : c.name)}</b>${to ? `<span class="chat-to">${icon('send')}${h(to)}</span>` : ''}${room}<span class="grow"></span><time>${time(c.at)}</time>
@@ -122,10 +140,12 @@ function chatHtml(app) {
   if (s.isMod || st.privateChat) for (const p of s.people.values()) if (!p.waiting && p.id !== me) targets.push([String(p.id), p.name]);
   const to = app.state.chatTo;
   const sealed = s.e2ee ? `<div class="panel-hint e2ee-hint" data-e2ee-hint>${icon('shieldLock')}<span>${h(t(s.e2eeKey.ready ? 'e2ee.chatSealed' : 'e2ee.waitKey'))}</span></div>` : '';
-  return `<div class="chat-pane">${sealed}<div class="chat-list" data-chat-list>${lines}</div>
+  const files = chatFilesAllowed(s);
+  return `<div class="chat-pane" ${files ? 'data-chat-drop' : ''}>${sealed}<div class="chat-list" data-chat-list>${lines}</div>
+    ${files ? `<div class="chat-drop-hint">${icon('sendFile', 'icon big')}<span>${h(t('chat.dropHere'))}</span></div>` : ''}
     ${allowed ? `<div class="chat-compose">
       <div class="chat-to-row">${icon('send')}<select data-chat-to data-icon="users" aria-label="${h(t('chat.to'))}">${targets.map(([v, label]) => `<option value="${h(v)}" ${String(to) === v ? 'selected' : ''} data-icon="${v === '0' ? 'users' : v === 'hosts' ? 'crown' : 'user'}">${h(label)}</option>`).join('')}</select>
-        <span class="grow"></span>${btn('chat-emoji', 'emoji', t('chat.emoji'))}${(s.isMod || st.chatFiles) && !s.e2ee ? btn('chat-file', 'sendFile', t('chat.sendFile')) : ''}</div>
+        <span class="grow"></span>${btn('chat-emoji', 'emoji', t('chat.emoji'))}${files ? btn('chat-file', 'sendFile', t('chat.sendFile')) : ''}${popOut ? btn('chat-popout', 'popOut', t('chat.popOut')) : ''}</div>
       <div class="chat-input-row"><textarea data-chat-text rows="2" maxlength="4000" placeholder="${h(t('chat.placeholder'))}" aria-label="${h(t('chat.placeholder'))}">${h(app.state.chatDraft)}</textarea>${btn('chat-send', 'send', t('chat.send'), { cls: 'primary-icon' })}</div>
     </div>` : `<div class="panel-hint">${icon('lock')}<span>${h(t('chat.off'))}</span></div>`}</div>`;
 }

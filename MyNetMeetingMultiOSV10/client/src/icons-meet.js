@@ -1,6 +1,8 @@
 // Icons of the meeting commands and pages (24×24, stroke, currentColor), drawn for this app.
 // Every command has its own picture; icons.js adds the generic ones.
 export const MEET_ICONS = {
+  popOut: '<rect x="3" y="7" width="12" height="13" rx="2"/><path d="M7 7V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-4"/><path d="M11 13l6-6M13 7h4v4"/>',
+  dockIn: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M15 3v18"/><path d="M6 9l4 3-4 3"/>',
   signOut: '<path d="M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4"/><path d="M16 8l4 4-4 4M20 12H10"/>',
   signIn: '<path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4"/><path d="M10 8l4 4-4 4M14 12H4"/>',
   monitor: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M9 20h6M12 16v4"/>',

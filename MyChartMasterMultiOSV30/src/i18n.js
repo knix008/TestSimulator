@@ -8,9 +8,11 @@ import koSheet from './i18n/sheet-ko.js';
 import enSheet from './i18n/sheet-en.js';
 import koSheetX from './i18n/sheet-x-ko.js';
 import enSheetX from './i18n/sheet-x-en.js';
+import koSheetO from './i18n/sheet-o-ko.js';
+import enSheetO from './i18n/sheet-o-en.js';
 
-const ko = { ...koBase, ...koChart, ...koSheet, ...koSheetX };
-const en = { ...enBase, ...enChart, ...enSheet, ...enSheetX };
+const ko = { ...koBase, ...koChart, ...koSheet, ...koSheetX, ...koSheetO };
+const en = { ...enBase, ...enChart, ...enSheet, ...enSheetX, ...enSheetO };
 
 export const DICTIONARIES = { ko, en };
 let language = 'ko';

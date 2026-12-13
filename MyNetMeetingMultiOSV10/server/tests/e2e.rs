@@ -617,16 +617,424 @@ fn a_room_system_calls_in_over_h323() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
-#[test]
-fn a_call_without_fast_connect_is_refused() {
-    use mymeet_server::h323::{kind, sample};
-    let h323_port = free_tcp_port();
+/// A server taking H.323 calls (on a free port).
+fn server_h323() -> (std::path::PathBuf, mymeet_server::Running) {
     let dir = std::env::temp_dir().join(format!("mymeet-e2e-{}-{}", std::process::id(), rand_u32()));
-    let _running = start(Options { data_dir: dir.clone(), web_root: None, port: Some(0), quiet: true, ephemeral: true, sip_port: Some(0), h323_port: Some(h323_port), ai_url: None, listen: true }).expect("server starts");
+    let running = start(Options { data_dir: dir.clone(), web_root: None, port: Some(0), quiet: true, ephemeral: true, sip_port: Some(0), h323_port: Some(free_tcp_port()), ai_url: None, listen: true }).expect("server starts");
+    (dir, running)
+}
+
+/// A host in a new meeting (no waiting room): the host's connection and the meeting code.
+fn host_meeting(port: u16) -> (Ws, String) {
+    let mut host = Ws::open(port);
+    host.send(json!({ "t": "hello", "name": "Host" }));
+    host.expect("welcome");
+    host.send(json!({ "t": "create", "title": "Board", "settings": { "waitingRoom": false } }));
+    let code = host.expect("created")["code"].as_str().unwrap().to_string();
+    host.expect("joined");
+    (host, code)
+}
+
+/// The participant of that name (a phone line), when it joins.
+fn participant_named(host: &mut Ws, name: &str) -> u64 {
+    loop {
+        let p = host.expect("participant");
+        if p["p"]["name"] == name {
+            assert_eq!(p["p"]["device"], "phone");
+            return p["p"]["id"].as_u64().unwrap();
+        }
+    }
+}
+
+/// G.711 µ-law from the room system reaches the meeting's phone bridge.
+fn sound_reaches_bridge(host: &mut Ws, audio: &UdpSocket, to: std::net::SocketAddr, id: u64) {
+    let tone: Vec<u8> = mymeet_server::sip::tone(&[(440.0, 400)]).iter().map(|x| mymeet_server::sip::ulaw_encode(x.saturating_mul(4))).collect();
+    let mut seq = 1u16;
+    let end = Instant::now() + Duration::from_secs(5);
+    while Instant::now() < end {
+        for chunk in tone.chunks(160) {
+            let mut pkt = vec![0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x12, 0x34];
+            pkt[2..4].copy_from_slice(&seq.to_be_bytes());
+            pkt[4..8].copy_from_slice(&(u32::from(seq) * 160).to_be_bytes());
+            pkt.extend_from_slice(chunk);
+            audio.send_to(&pkt, to).unwrap();
+            seq = seq.wrapping_add(1);
+        }
+        host.s.set_read_timeout(Some(Duration::from_millis(50))).unwrap();
+        let t0 = Instant::now();
+        while t0.elapsed() < Duration::from_millis(300) {
+            host.fill();
+            if host.buf.windows(12).any(|w| w == b"\"phoneAudio\"") {
+                assert_eq!(host.expect("phoneAudio")["id"], id);
+                return;
+            }
+        }
+    }
+    panic!("the caller's sound is not at the bridge");
+}
+
+/// The meeting's sound reaches the room system (RTP, payload type `pt`, to where it receives).
+fn meeting_sound_reaches(host: &mut Ws, id: u64, audio: &UdpSocket, pt: u8) {
+    use base64::Engine;
+    let loud: Vec<u8> = mymeet_server::sip::tone(&[(300.0, 200)]).iter().map(|x| mymeet_server::sip::ulaw_encode(x.saturating_mul(4))).collect();
+    audio.set_read_timeout(Some(Duration::from_millis(100))).unwrap();
+    let end = Instant::now() + Duration::from_secs(5);
+    while Instant::now() < end {
+        host.send(json!({ "t": "phoneAudio", "id": id, "d": base64::engine::general_purpose::STANDARD.encode(&loud) }));
+        let mut buf = [0u8; 2048];
+        while let Ok((n, _)) = audio.recv_from(&mut buf) {
+            if n == 172 && buf[1] & 0x7f == pt && buf[12..n].iter().any(|b| *b != 0xff && *b != 0x7f && *b != 0xd5) {
+                return;
+            }
+        }
+    }
+    panic!("the meeting's sound is not at the room system");
+}
+
+/// H.245 tunnelled in the call signalling, until one message matches (`seen` keeps the rest).
+fn tunnelled_until(s: &mut TcpStream, seen: &mut Vec<Value>, want: impl Fn(&Value) -> bool) -> Value {
+    loop {
+        if let Some(i) = seen.iter().position(&want) {
+            return seen.remove(i);
+        }
+        let q = q931(s);
+        seen.extend(q.h245());
+    }
+}
+
+/// H.245 in its own connection: one message (TPKT, PER).
+fn h245_read(s: &mut TcpStream) -> Value {
+    s.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+    let mut head = [0u8; 4];
+    s.read_exact(&mut head).unwrap();
+    let mut body = vec![0u8; u16::from_be_bytes([head[2], head[3]]) as usize - 4];
+    s.read_exact(&mut body).unwrap();
+    mymeet_server::per::schema().decode(mymeet_server::h323::MSC, &body).unwrap()
+}
+
+fn h245_write(s: &mut TcpStream, m: &Value) {
+    let b = mymeet_server::per::schema().encode(mymeet_server::h323::MSC, m).unwrap();
+    let mut out = vec![3, 0];
+    out.extend_from_slice(&((b.len() + 4) as u16).to_be_bytes());
+    out.extend(b);
+    s.write_all(&out).unwrap();
+}
+
+fn h245_until(s: &mut TcpStream, seen: &mut Vec<Value>, want: impl Fn(&Value) -> bool) -> Value {
+    loop {
+        if let Some(i) = seen.iter().position(&want) {
+            return seen.remove(i);
+        }
+        let m = h245_read(s);
+        seen.push(m);
+    }
+}
+
+fn opens(m: &Value, audio: bool) -> bool {
+    m.pointer("/request/openLogicalChannel/forwardLogicalChannelParameters/dataType").is_some_and(|d| d.get(if audio { "audioData" } else { "videoData" }).is_some())
+}
+
+fn acks(m: &Value, n: i64) -> bool {
+    m.pointer("/response/openLogicalChannelAck/forwardLogicalChannelNumber") == Some(&json!(n))
+}
+
+fn olc_number(m: &Value) -> i64 {
+    m["request"]["openLogicalChannel"]["forwardLogicalChannelNumber"].as_i64().unwrap()
+}
+
+fn reject(n: i64) -> Value {
+    json!({ "response": { "openLogicalChannelReject": { "forwardLogicalChannelNumber": n, "cause": { "dataTypeNotSupported": null } } } })
+}
+
+fn ack_media(m: &Value) -> std::net::SocketAddr {
+    mymeet_server::h323::from_h245_address(&m["response"]["openLogicalChannelAck"]["forwardMultiplexAckParameters"]["h2250LogicalChannelAckParameters"]["mediaChannel"]).unwrap()
+}
+
+/// Without Fast Connect (H.245 tunnelled): capabilities and master/slave determination, then each
+/// side opens the channel it sends on, and the sound goes both ways.
+#[test]
+fn a_room_system_without_fast_connect_opens_channels_by_h245() {
+    use mymeet_server::h323::{self, kind, sample};
+    let (dir, running) = server_h323();
+    let h323_port = running.hub.h323_port.load(std::sync::atomic::Ordering::Relaxed);
+    let (mut host, code) = host_meeting(running.port);
+    let audio = UdpSocket::bind("127.0.0.1:0").unwrap();
+    let here = audio.local_addr().unwrap();
+    let msd = json!({ "request": { "masterSlaveDetermination": { "terminalType": 50, "statusDeterminationNumber": 4242 } } });
     let mut s = TcpStream::connect(("127.0.0.1", h323_port)).unwrap();
-    s.write_all(&sample::setup("1234567890", vec![], &[])).unwrap();
-    let m = q931(&mut s);
-    assert_eq!(m.kind, kind::RELEASE_COMPLETE);
-    assert_eq!(m.body().unwrap().1["reason"], json!({ "undefinedReason": null }));
+    s.write_all(&sample::setup(&code.replace('-', ""), vec![], &[sample::capabilities(1), msd])).unwrap();
+    assert_eq!(q931(&mut s).kind, kind::CALL_PROCEEDING);
+    let connect = q931(&mut s);
+    assert_eq!(connect.kind, kind::CONNECT);
+    assert!(connect.body().unwrap().1.get("fastStart").is_none(), "no Fast Connect to answer");
+    let mut seen = connect.h245();
+    tunnelled_until(&mut s, &mut seen, |m| m.pointer("/response/terminalCapabilitySetAck").is_some());
+    let ack = tunnelled_until(&mut s, &mut seen, |m| m.pointer("/response/masterSlaveDeterminationAck").is_some());
+    assert_eq!(ack["response"]["masterSlaveDeterminationAck"]["decision"], json!({ "master": null }), "the room system is master");
+    tunnelled_until(&mut s, &mut seen, |m| m.pointer("/request/terminalCapabilitySet").is_some());
+    let its = tunnelled_until(&mut s, &mut seen, |m| m.pointer("/request/masterSlaveDetermination").is_some());
+    assert_eq!(its["request"]["masterSlaveDetermination"]["terminalType"], h323::TERMINAL_TYPE);
+    // The room system ends the server's determination and opens its sound channel.
+    let facility = |list: &[Value]| h323::build_q931(0x1234, false, kind::FACILITY, &[], Some(&h323::uu("empty", Value::Null, list).unwrap())).unwrap();
+    s.write_all(&facility(&[json!({ "response": { "masterSlaveDeterminationAck": { "decision": { "slave": null } } } }), sample::open(1, false, here)])).unwrap();
+    // The server opens its sound and video channels, and takes the room system's.
+    let sound = tunnelled_until(&mut s, &mut seen, |m| opens(m, true));
+    assert!(sound.pointer("/request/openLogicalChannel/forwardLogicalChannelParameters/dataType/audioData/g711Ulaw64k").is_some());
+    let video = tunnelled_until(&mut s, &mut seen, |m| opens(m, false));
+    let taken = tunnelled_until(&mut s, &mut seen, |m| acks(m, 1));
+    let server_audio = ack_media(&taken);
+    s.write_all(&facility(&[sample::open_ack(olc_number(&sound), here), reject(olc_number(&video))])).unwrap();
+    let id = participant_named(&mut host, "Board room");
+    assert_eq!(host.expect("phoneBridge")["on"], true);
+    sound_reaches_bridge(&mut host, &audio, server_audio, id);
+    meeting_sound_reaches(&mut host, id, &audio, 0);
+    // The room system ends the session: the server releases the call, and the line leaves.
+    s.write_all(&facility(&[json!({ "command": { "endSessionCommand": { "disconnect": null } } })])).unwrap();
+    loop {
+        if q931(&mut s).kind == kind::RELEASE_COMPLETE {
+            break;
+        }
+    }
+    loop {
+        if host.expect("left")["id"] == id {
+            break;
+        }
+    }
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// H.245 in its own TCP connection: the server says where in Connect, the room system connects.
+#[test]
+fn h245_in_its_own_connection() {
+    use mymeet_server::h323::{self, kind, sample};
+    let (dir, running) = server_h323();
+    let h323_port = running.hub.h323_port.load(std::sync::atomic::Ordering::Relaxed);
+    let (mut host, code) = host_meeting(running.port);
+    let audio = UdpSocket::bind("127.0.0.1:0").unwrap();
+    let here = audio.local_addr().unwrap();
+    let mut s = TcpStream::connect(("127.0.0.1", h323_port)).unwrap();
+    s.write_all(&sample::setup_with(&format!("{}*", code.replace('-', "")), vec![], &[], false, None)).unwrap();
+    assert_eq!(q931(&mut s).kind, kind::CALL_PROCEEDING);
+    let connect = q931(&mut s);
+    assert_eq!(connect.kind, kind::CONNECT);
+    assert_eq!(connect.uu.as_ref().unwrap()["h323-uu-pdu"]["h245Tunnelling"], false);
+    let at = h323::from_h225_address(&connect.body().unwrap().1["h245Address"]).expect("Connect says where H.245 goes");
+    let mut h = TcpStream::connect(at).unwrap();
+    let mut seen = Vec::new();
+    h245_until(&mut h, &mut seen, |m| m.pointer("/request/terminalCapabilitySet").is_some());
+    h245_until(&mut h, &mut seen, |m| m.pointer("/request/masterSlaveDetermination").is_some());
+    // Sound only: no video capability, so the server opens no video channel.
+    let mut caps = sample::capabilities(1);
+    caps["request"]["terminalCapabilitySet"]["capabilityTable"].as_array_mut().unwrap().retain(|e| e["capability"].get("receiveVideoCapability").is_none());
+    h245_write(&mut h, &caps);
+    h245_write(&mut h, &json!({ "request": { "masterSlaveDetermination": { "terminalType": 50, "statusDeterminationNumber": 7 } } }));
+    h245_write(&mut h, &sample::open(1, false, here));
+    h245_until(&mut h, &mut seen, |m| m.pointer("/response/terminalCapabilitySetAck").is_some());
+    h245_until(&mut h, &mut seen, |m| m.pointer("/response/masterSlaveDeterminationAck").is_some());
+    let taken = h245_until(&mut h, &mut seen, |m| acks(m, 1));
+    let sound = h245_until(&mut h, &mut seen, |m| opens(m, true));
+    h245_write(&mut h, &json!({ "response": { "masterSlaveDeterminationAck": { "decision": { "slave": null } } } }));
+    h245_write(&mut h, &sample::open_ack(olc_number(&sound), here));
+    let id = participant_named(&mut host, "Board room");
+    meeting_sound_reaches(&mut host, id, &audio, 0);
+    sound_reaches_bridge(&mut host, &audio, ack_media(&taken), id);
+    assert!(!seen.iter().any(|m| opens(m, false)), "{seen:?}");
+    // The keypad over H.245: *6 turns the microphone off.
+    h245_write(&mut h, &json!({ "indication": { "userInput": { "alphanumeric": "*6" } } }));
+    loop {
+        let p = host.expect("participant");
+        if p["p"]["id"] == id && p["p"]["audio"] == false {
+            break;
+        }
+    }
+    // The host ends the meeting: endSession over H.245, ReleaseComplete over the call signalling.
+    host.send(json!({ "t": "end" }));
+    h245_until(&mut h, &mut seen, |m| m.pointer("/command/endSessionCommand").is_some());
+    loop {
+        if q931(&mut s).kind == kind::RELEASE_COMPLETE {
+            break;
+        }
+    }
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// A host calls a room system: Setup with this side's Fast Connect proposals, Alerting, Connect with
+/// the answers; then a busy one.
+#[test]
+fn a_host_calls_a_room_system_over_h323() {
+    use mymeet_server::h323::{self, kind, sample};
+    use mymeet_server::per::hex;
+    let (dir, running) = server_h323();
+    let (mut host, _code) = host_meeting(running.port);
+    let callee = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let cport = callee.local_addr().unwrap().port();
+    let audio = UdpSocket::bind("127.0.0.1:0").unwrap();
+    let here = audio.local_addr().unwrap();
+    let number = format!("h323:board@127.0.0.1:{cport}");
+    host.send(json!({ "t": "host", "action": "dialOut", "number": number, "name": "Board" }));
+    assert_eq!(host.expect("dial")["state"], "calling");
+    let (mut s, _) = callee.accept().unwrap();
+    let setup = q931(&mut s);
+    assert_eq!((setup.kind, setup.from_called), (kind::SETUP, false));
+    let (_, body) = setup.body().unwrap();
+    assert_eq!(body["destinationAddress"], json!([{ "h323-ID": "board" }]));
+    let offered = h323::proposals(body["fastStart"].as_array().unwrap());
+    assert_eq!(offered.len(), 6, "G.711 µ-law and A-law, H.264, each both ways");
+    assert!(setup.h245().iter().any(|m| m.pointer("/request/terminalCapabilitySet").is_some()), "H.245 tunnelled in the Setup");
+    let crv = setup.crv;
+    let send = |s: &mut TcpStream, k: u8, name: &str, v: Value| s.write_all(&h323::build_q931(crv, true, k, &[], Some(&h323::uu(name, v, &[]).unwrap())).unwrap()).unwrap();
+    let base = json!({ "protocolIdentifier": h323::H225_PROTOCOL, "destinationInfo": { "terminal": {}, "mc": false, "undefinedNode": false }, "callIdentifier": body["callIdentifier"], "multipleCalls": false, "maintainConnection": false });
+    send(&mut s, kind::ALERTING, "alerting", base.clone());
+    assert_eq!(host.expect("dial")["state"], "ringing");
+    // The room system takes µ-law both ways (no video): where it receives, and its channel number.
+    let to_it = offered.iter().find(|p| p.caller_sends && p.codec == h323::Codec::Pcmu).unwrap();
+    let from_it = offered.iter().find(|p| !p.caller_sends && p.codec == h323::Codec::Pcmu).unwrap();
+    let server_audio = from_it.media.unwrap();
+    let mut connect = base.clone();
+    connect["conferenceID"] = body["conferenceID"].clone();
+    connect["fastStart"] = json!([hex(&h323::answer(to_it, here, 0).unwrap()), hex(&h323::answer(from_it, here, 1).unwrap())]);
+    send(&mut s, kind::CONNECT, "connect", connect);
+    assert_eq!(host.expect("dial")["state"], "answered");
+    let id = participant_named(&mut host, "Board");
+    meeting_sound_reaches(&mut host, id, &audio, 0);
+    sound_reaches_bridge(&mut host, &audio, server_audio, id);
+    // The room system hangs up: the line leaves.
+    s.write_all(&h323::build_q931(crv, true, kind::RELEASE_COMPLETE, &[(0x08, vec![0x80, 0x90])], Some(&h323::uu("releaseComplete", json!({ "protocolIdentifier": h323::H225_PROTOCOL, "reason": { "undefinedReason": null } }), &[]).unwrap())).unwrap()).unwrap();
+    loop {
+        if host.expect("left")["id"] == id {
+            break;
+        }
+    }
+    // Busy: ReleaseComplete, cause 17.
+    host.send(json!({ "t": "host", "action": "dialOut", "number": format!("h323:127.0.0.1:{cport}") }));
+    assert_eq!(host.expect("dial")["state"], "calling");
+    let (mut s, _) = callee.accept().unwrap();
+    let setup = q931(&mut s);
+    assert!(setup.body().unwrap().1.get("destinationAddress").is_none(), "an address alone");
+    s.write_all(&h323::build_q931(setup.crv, true, kind::RELEASE_COMPLETE, &[(0x08, vec![0x80, 0x91])], Some(&h323::uu("releaseComplete", json!({ "protocolIdentifier": h323::H225_PROTOCOL, "reason": { "inConf": null } }), &[]).unwrap())).unwrap()).unwrap();
+    assert_eq!(host.expect("dial")["state"], "busy");
+    // An alias alone needs a gatekeeper; nonsense is refused.
+    host.send(json!({ "t": "host", "action": "dialOut", "number": "h323:board" }));
+    assert_eq!(host.expect("error")["code"], "dial.noGatekeeper");
+    host.send(json!({ "t": "host", "action": "dialOut", "number": "h323:a@b@c" }));
+    assert_eq!(host.expect("error")["code"], "dial.badNumber");
+    let _ = sample::offer;
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// A gatekeeper: registration (and its keep-alive), admission and disengage for each call, its
+/// information request and unregistration, and the server's unregistration when it stops.
+#[test]
+fn the_server_registers_with_a_gatekeeper() {
+    use mymeet_server::h323::{self, kind, sample};
+    use mymeet_server::h323ras;
+    let gk = UdpSocket::bind("127.0.0.1:0").unwrap();
+    gk.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+    let (dir, running) = server_h323();
+    let hub = running.hub.clone();
+    let h323_port = hub.h323_port.load(std::sync::atomic::Ordering::Relaxed);
+    {
+        let mut c = hub.cfg.lock().unwrap();
+        c.h323_gatekeeper = gk.local_addr().unwrap().to_string();
+        c.h323_alias = "meet, 4000".into();
+    }
+    h323ras::start(&hub, hub.generation.load(std::sync::atomic::Ordering::SeqCst));
+    let mut buf = [0u8; 8192];
+    let mut next = |want: &str| -> (Value, std::net::SocketAddr) {
+        loop {
+            let (n, from) = gk.recv_from(&mut buf).unwrap_or_else(|_| panic!("no {want}"));
+            let m = h323ras::decode(&buf[..n]).unwrap();
+            if let Some(v) = m.get(want) {
+                return (v.clone(), from);
+            }
+        }
+    };
+    let (rrq, ras) = next("registrationRequest");
+    assert_eq!(rrq["terminalAlias"], json!([{ "h323-ID": "meet" }, { "dialledDigits": "4000" }]));
+    assert_eq!(h323::from_h225_address(&rrq["callSignalAddress"][0]).unwrap().port(), h323_port);
+    assert_eq!(rrq["keepAlive"], false);
+    let reply = |m: Value| {
+        gk.send_to(&h323ras::encode(&m).unwrap(), ras).unwrap();
+    };
+    reply(json!({ "registrationConfirm": { "requestSeqNum": rrq["requestSeqNum"], "protocolIdentifier": h323::H225_PROTOCOL, "callSignalAddress": [], "gatekeeperIdentifier": "GK", "endpointIdentifier": "EP1", "timeToLive": 30 } }));
+    let end = Instant::now() + Duration::from_secs(5);
+    while hub.ras.lock().unwrap().as_ref().and_then(|r| r.registered()).is_none() {
+        assert!(Instant::now() < end, "not registered");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(hub.status()["h323Ras"]["status"], "registered");
+    // A room system calls in: admission first.
+    let (mut host, code) = host_meeting(running.port);
+    let audio = UdpSocket::bind("127.0.0.1:0").unwrap();
+    let ap = audio.local_addr().unwrap().port();
+    let mut s = TcpStream::connect(("127.0.0.1", h323_port)).unwrap();
+    s.write_all(&sample::setup(&code.replace('-', ""), sample::offer([127, 0, 0, 1], ap, ap + 10), &[])).unwrap();
+    let (arq, _) = next("admissionRequest");
+    assert_eq!((arq["answerCall"].as_bool(), arq["endpointIdentifier"].as_str(), arq["callReferenceValue"].as_u64()), (Some(true), Some("EP1"), Some(0x1234)));
+    reply(json!({ "admissionConfirm": { "requestSeqNum": arq["requestSeqNum"], "bandWidth": 7680, "callModel": { "direct": null }, "destCallSignalAddress": h323::h225_address(format!("127.0.0.1:{h323_port}").parse().unwrap()) } }));
+    assert_eq!(q931(&mut s).kind, kind::CALL_PROCEEDING);
+    assert_eq!(q931(&mut s).kind, kind::CONNECT);
+    let id = participant_named(&mut host, "Board room");
+    // It hangs up: disengage.
+    s.write_all(&h323::build_q931(0x1234, false, kind::RELEASE_COMPLETE, &[(0x08, vec![0x80, 0x90])], Some(&h323::uu("releaseComplete", json!({ "protocolIdentifier": h323::H225_PROTOCOL, "reason": { "undefinedReason": null } }), &[]).unwrap())).unwrap()).unwrap();
+    let (drq, _) = next("disengageRequest");
+    assert_eq!((drq["answeredCall"].as_bool(), drq["callReferenceValue"].as_u64()), (Some(true), Some(0x1234)));
+    reply(json!({ "disengageConfirm": { "requestSeqNum": drq["requestSeqNum"] } }));
+    loop {
+        if host.expect("left")["id"] == id {
+            break;
+        }
+    }
+    // A host calls an alias: the gatekeeper says where it is; it is refused there.
+    let callee = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    host.send(json!({ "t": "host", "action": "dialOut", "number": "h323:4001" }));
+    let (arq, _) = next("admissionRequest");
+    assert_eq!((arq["answerCall"].as_bool(), &arq["destinationInfo"]), (Some(false), &json!([{ "dialledDigits": "4001" }])));
+    reply(json!({ "admissionConfirm": { "requestSeqNum": arq["requestSeqNum"], "bandWidth": 7680, "callModel": { "direct": null }, "destCallSignalAddress": h323::h225_address(callee.local_addr().unwrap()) } }));
+    let (mut c, _) = callee.accept().unwrap();
+    let setup = q931(&mut c);
+    assert_eq!(setup.ie(0x70).map(|v| v[1..].to_vec()), Some(b"4001".to_vec()), "the called number");
+    c.write_all(&h323::build_q931(setup.crv, true, kind::RELEASE_COMPLETE, &[(0x08, vec![0x80, 0x95])], Some(&h323::uu("releaseComplete", json!({ "protocolIdentifier": h323::H225_PROTOCOL, "reason": { "destinationRejection": null } }), &[]).unwrap())).unwrap()).unwrap();
+    loop {
+        let d = host.expect("dial");
+        if d["state"] != "calling" {
+            assert_eq!(d["state"], "declined");
+            break;
+        }
+    }
+    let (drq, _) = next("disengageRequest");
+    assert_eq!(drq["answeredCall"], false);
+    reply(json!({ "disengageConfirm": { "requestSeqNum": drq["requestSeqNum"] } }));
+    // Refused admission: the call is not placed.
+    host.send(json!({ "t": "host", "action": "dialOut", "number": "h323:4002" }));
+    let (arq, _) = next("admissionRequest");
+    reply(json!({ "admissionReject": { "requestSeqNum": arq["requestSeqNum"], "rejectReason": { "calledPartyNotRegistered": null } } }));
+    loop {
+        let d = host.expect("dial");
+        if d["state"] != "calling" {
+            assert_eq!(d["state"], "failed");
+            assert!(d["reason"].as_str().unwrap().contains("calledPartyNotRegistered"), "{d}");
+            break;
+        }
+    }
+    // The gatekeeper asks: information, then unregistration; the server answers and registers again.
+    reply(json!({ "infoRequest": { "requestSeqNum": 900, "callReferenceValue": 0 } }));
+    let (irr, _) = next("infoRequestResponse");
+    assert_eq!((irr["requestSeqNum"].as_u64(), irr["endpointIdentifier"].as_str()), (Some(900), Some("EP1")));
+    reply(json!({ "unregistrationRequest": { "requestSeqNum": 901, "callSignalAddress": [] } }));
+    let (ucf, _) = next("unregistrationConfirm");
+    assert_eq!(ucf["requestSeqNum"], 901);
+    let (rrq, _) = next("registrationRequest");
+    assert_eq!(rrq["keepAlive"], false, "a full registration again");
+    reply(json!({ "registrationConfirm": { "requestSeqNum": rrq["requestSeqNum"], "protocolIdentifier": h323::H225_PROTOCOL, "callSignalAddress": [], "gatekeeperIdentifier": "GK", "endpointIdentifier": "EP2", "timeToLive": 10 } }));
+    // The keep-alive: a lightweight registration when half the time to live is over.
+    gk.set_read_timeout(Some(Duration::from_secs(9))).unwrap();
+    let (rrq, _) = next("registrationRequest");
+    assert_eq!((rrq["keepAlive"].as_bool(), rrq["endpointIdentifier"].as_str()), (Some(true), Some("EP2")));
+    reply(json!({ "registrationConfirm": { "requestSeqNum": rrq["requestSeqNum"], "protocolIdentifier": h323::H225_PROTOCOL, "callSignalAddress": [], "endpointIdentifier": "EP2", "timeToLive": 30 } }));
+    // The server stops: it unregisters.
+    mymeet_server::unbind(&hub);
+    let (urq, _) = next("unregistrationRequest");
+    assert_eq!(urq["endpointIdentifier"], "EP2");
     let _ = std::fs::remove_dir_all(dir);
 }

@@ -1,6 +1,6 @@
 // The windows of their own besides the main window: 정보 (about), 바로 가기 키 (shortcuts), 설정 (the
-// preferences, ui/prefswin.js), the user's guide and the tutorial (ui/docwin.js), and a document's print
-// window (ui/printwin.js).
+// preferences, ui/prefswin.js), the user's guide and the tutorial (ui/docwin.js), a document's print
+// window (ui/printwin.js), and the meeting's chat (ui/chatwin.js; browser: a popup window of its own).
 //
 // Desktop: each is an OS window of its own (src-tauri/src/helpwin.rs, label win-<kind>; the kind comes as
 // globalThis.__MYMEET_WIN__), frameless like the main window: this page draws the title row with the window
@@ -19,7 +19,7 @@ import { getCurrentWindow, invoke, listen } from './platform/tauriapi.js';
 
 export const APP_ICON = new URL('../assets/icon-256.png', import.meta.url).href;
 export const desktop = () => Boolean(globalThis.__TAURI_INTERNALS__);
-export const WIN_KINDS = ['about', 'shortcuts', 'preferences', 'guide', 'tutorial', 'print'];
+export const WIN_KINDS = ['about', 'shortcuts', 'preferences', 'guide', 'tutorial', 'print', 'chat'];
 export const winKey = (kind) => `mymeet.win.${kind}`;
 
 /** The kind of window this page is, or null for the main window. */
@@ -49,7 +49,7 @@ export function applyLook() {
 }
 
 /** The sizes the main window opens each window with (logical px). */
-export const WIN_SIZES = { about: [640, 560], shortcuts: [560, 600], preferences: [720, 600], guide: [1180, 820], tutorial: [1180, 820], print: [1240, 840] };
+export const WIN_SIZES = { about: [640, 560], shortcuts: [560, 600], preferences: [720, 600], guide: [1180, 820], tutorial: [1180, 820], print: [1240, 840], chat: [460, 720] };
 
 /**
  * The main window opens (or brings back) a window of its own. `params` go through localStorage first.
@@ -66,7 +66,8 @@ export async function openWindow(kind, params = {}, { title = '', owner = null }
   const url = new URL(location.href);
   url.search = `?win=${kind}`;
   url.hash = '';
-  const tab = globalThis.open(url.href, `mymeet-${kind}`);
+  const [width, height] = WIN_SIZES[kind];
+  const tab = kind === 'chat' ? globalThis.open(url.href, `mymeet-chat-${params.owner ?? ''}`, `popup,width=${width},height=${height}`) : globalThis.open(url.href, `mymeet-${kind}`);
   tab?.focus?.();
   return true;
 }
@@ -180,6 +181,7 @@ export async function bootWindow(kind) {
   if (kind === 'about' || kind === 'shortcuts') return mountHtmlWindow(root, kind);
   if (kind === 'preferences') return (await import('./ui/prefswin.js')).mountPrefsWindow(root);
   if (kind === 'print') return (await import('./ui/printwin.js')).mountPrintWindow(root);
+  if (kind === 'chat') return (await import('./ui/chatwin.js')).mountChatWindow(root);
   return (await import('./ui/docwin.js')).mountDocWindow(root, kind);
 }
 

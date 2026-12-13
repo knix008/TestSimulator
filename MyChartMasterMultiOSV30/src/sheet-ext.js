@@ -102,7 +102,7 @@ export function createSheetExt(A) {
       pane.addEventListener('wheel', (event) => { event.preventDefault(); const v = S.view2; if (!v) return; if (event.shiftKey || Math.abs(event.deltaX) > Math.abs(event.deltaY)) v.c0 = Math.max(0, v.c0 + Math.sign(event.deltaX || event.deltaY)); else v.r0 = Math.max(0, v.r0 + Math.sign(event.deltaY) * 3); renderView2(); }, { passive: false });
       pane.addEventListener('click', (event) => {
         const td = event.target.closest('[data-v2r]');
-        if (td) { A.select(Number(td.dataset.v2r), Number(td.dataset.v2c)); return; }
+        if (td && !S.view2?.sheet) { A.select(Number(td.dataset.v2r), Number(td.dataset.v2c)); return; }
         const act = event.target.closest('[data-v2]')?.dataset.v2;
         if (act === 'close') { S.view2 = null; renderView2(); }
         if (act === 'arrange') arrangeCmd();
@@ -117,12 +117,15 @@ export function createSheetExt(A) {
     const rows = 40;
     const cols = 12;
     const s = A.sel();
+    // View Side by Side: another sheet of the workbook in the second pane (its values as the main window sent them).
+    const other = v.sheet ? S.book?.[String(v.sheet).toUpperCase()] ?? [] : null;
+    const text = (r, c) => (other ? cellText(other[r]?.[c] ?? null) : A.display(r, c));
     const head = `<tr><th></th>${Array.from({ length: cols }, (_, j) => `<th>${columnLetter(v.c0 + j)}</th>`).join('')}</tr>`;
     const body = Array.from({ length: rows }, (_, i) => {
       const r = v.r0 + i;
-      return `<tr><th>${r + 1}</th>${Array.from({ length: cols }, (_, j) => { const c = v.c0 + j; const on = r >= s.r0 && r <= s.r1 && c >= s.c0 && c <= s.c1; return `<td data-v2r="${r}" data-v2c="${c}" class="${on ? 'on' : ''} ${typeof S.cells[r]?.[c] === 'number' ? 'num' : ''}">${escapeHtml(A.display(r, c))}</td>`; }).join('')}</tr>`;
+      return `<tr><th>${r + 1}</th>${Array.from({ length: cols }, (_, j) => { const c = v.c0 + j; const on = r >= s.r0 && r <= s.r1 && c >= s.c0 && c <= s.c1; return `<td data-v2r="${r}" data-v2c="${c}" class="${on && !other ? 'on' : ''} ${typeof (other ? other[r]?.[c] : S.cells[r]?.[c]) === 'number' ? 'num' : ''}">${escapeHtml(text(r, c))}</td>`; }).join('')}</tr>`;
     }).join('');
-    pane.innerHTML = `<header><b>${icon('newWindow')}${escapeHtml(`${S.title || S.name}:2`)}</b><span class="grow"></span>
+    pane.innerHTML = `<header><b>${icon(v.sheet ? 'oSideBySide' : 'newWindow')}${escapeHtml(v.sheet ? v.sheet : `${S.title || S.name}:2`)}</b><span class="grow"></span>
       <button type="button" class="sx-tool small ${v.sync ? 'on' : ''}" data-v2="sync" title="${escapeHtml(t('sheet.cmd.syncScroll'))}" aria-label="${escapeHtml(t('sheet.cmd.syncScroll'))}">${icon('syncScroll')}</button>
       <button type="button" class="sx-tool small" data-v2="arrange" title="${escapeHtml(t('sheet.cmd.arrangeWindows'))}" aria-label="${escapeHtml(t('sheet.cmd.arrangeWindows'))}">${icon('arrangeWindows')}</button>
       <button type="button" class="sx-tool small" data-v2="close" title="${escapeHtml(t('common.close'))}" aria-label="${escapeHtml(t('common.close'))}">${icon('close')}</button></header>

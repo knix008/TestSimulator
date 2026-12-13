@@ -1082,6 +1082,8 @@ export default {
   "sheet.fn.SHEETS": "시트 수",
   "sheet.fn.FILTERXML": "경로(XPath)로 XML 에서 데이터 꺼내기",
   "sheet.fn.WEBSERVICE": "웹 주소에서 가져온 텍스트",
+  'sheet.fn.PY': 'Python 코드의 결과(xl("A1:B3")로 셀을 읽음)',
+  'sheet.fn.COPILOT': '텍스트와 셀에 대한 이 컴퓨터 언어 모델의 답',
   "sheet.fn.STOCKHISTORY": "주식·지수의 가격 기록",
   "sheet.fn.CUBEKPIMEMBER": "데이터 모델의 핵심 성과 지표(KPI)",
   "sheet.fn.CUBEMEMBER": "데이터 모델의 구성원",

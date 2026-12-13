@@ -1,6 +1,6 @@
 [package]
 name = "mychartmaster"
-version = "1.0.2"
+version = "1.0.3"
 description = "Cross-platform chart maker"
 authors = ["SHKWON <knix008@naver.com>"]
 edition = "2021"

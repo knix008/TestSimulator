@@ -41,7 +41,7 @@ async fn blocking<T: Send + 'static>(work: impl FnOnce() -> Result<T, String> + 
         .map_err(|error| tr!("작업 실행 실패: {error}", "The task failed: {error}"))?
 }
 
-/// "MyChartMaster v1.0.2" — shown in the title bar of every window.
+/// "MyChartMaster v1.0.3" — shown in the title bar of every window.
 fn app_title(info: &tauri::PackageInfo) -> String {
     format!("MyChartMaster v{}", info.version)
 }
@@ -333,6 +333,28 @@ async fn http_get(url: String) -> Result<String, String> {
             .get(&url)
             .set("User-Agent", "Mozilla/5.0 (compatible; chart-maker)")
             .call()
+            .map_err(|error| tr!("웹 요청 실패: {error}", "The web request failed: {error}"))?;
+        let mut text = String::new();
+        std::io::Read::read_to_string(&mut std::io::Read::take(response.into_reader(), 32 * 1024 * 1024), &mut text)
+            .map_err(|error| tr!("웹 응답을 읽을 수 없습니다: {error}", "Could not read the web answer: {error}"))?;
+        Ok(text)
+    })
+    .await
+}
+
+/// A JSON request's answer as text, for the AI functions' language model server on this
+/// computer (COPILOT). Only http and https.
+#[tauri::command]
+async fn http_post(url: String, body: String) -> Result<String, String> {
+    if !(url.starts_with("https://") || url.starts_with("http://")) {
+        return Err(tr!("http 또는 https 주소만 열 수 있습니다", "Only http and https addresses can be opened"));
+    }
+    blocking(move || {
+        let agent = ureq::AgentBuilder::new().timeout(std::time::Duration::from_secs(300)).build();
+        let response = agent
+            .post(&url)
+            .set("Content-Type", "application/json")
+            .send_string(&body)
             .map_err(|error| tr!("웹 요청 실패: {error}", "The web request failed: {error}"))?;
         let mut text = String::new();
         std::io::Read::read_to_string(&mut std::io::Read::take(response.into_reader(), 32 * 1024 * 1024), &mut text)
@@ -886,6 +908,7 @@ pub fn run() {
             encode_avif,
             paths_exist,
             http_get,
+            http_post,
             file_stamp,
             import_background,
             remove_background,

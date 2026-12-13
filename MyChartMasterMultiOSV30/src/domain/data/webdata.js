@@ -5,7 +5,7 @@ const serial = (unix) => unix / 86400 + 25569; // seconds since 1970 → a date 
 const unixOf = (serialDay) => Math.round((serialDay - 25569) * 86400);
 
 /** How long an answer of each kind stays fresh (ms). */
-export const FRESH = { web: 10 * 60e3, stock: 60 * 60e3, translate: Infinity, quote: 60e3 };
+export const FRESH = { web: 10 * 60e3, stock: 60 * 60e3, translate: Infinity, quote: 60e3, py: Infinity, ai: Infinity };
 
 /** The address for a request: { url } or null when the request is malformed. `key` as formula-ext.js builds it. */
 export function requestFor(kind, key) {

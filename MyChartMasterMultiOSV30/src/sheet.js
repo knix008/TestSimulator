@@ -28,7 +28,7 @@ setWorkbook((name) => {
   const key = String(name).toUpperCase();
   if (String(S.sheets?.names?.[S.sheets?.active] ?? '').toUpperCase() === key) return S.cells;
   return S.book?.[key] ?? null;
-}, () => ({ names: S.sheets?.names ?? ['Sheet1'], current: S.sheets?.active ?? 0, language: getLanguage(), model: S.workbook?.model ?? null, tables: formulaTables(S.sheet, otherTables()) }));
+}, () => ({ names: S.sheets?.names ?? ['Sheet1'], current: S.sheets?.active ?? 0, language: getLanguage(), model: S.workbook?.model ?? null, tables: formulaTables(S.sheet, otherTables()), links: linkRows(S.workbook?.links) }));
 /** Tables of the workbook's other sheets (the main window sends them with the sheet). */
 const otherTables = () => { const here = String(S.sheets?.names?.[S.sheets?.active ?? 0] ?? '').toUpperCase(); return (S.bookTables ?? []).filter((x) => String(x.sheet ?? '').toUpperCase() !== here); };
 // Web data in formulas (WEBSERVICE, STOCKHISTORY, TRANSLATE, RTD quotes): shown when the answer arrives.
@@ -72,6 +72,7 @@ import { clearOutline, cycleReference, flashFill, groupLines, ORIENTATIONS, orie
 import { addObject, addSparklines, advancedFilter, clearSparklines, CONSOLIDATE_FUNCTIONS, consolidate, copyFiltered, dataTable, deleteScenario, orderObject, removeObject, saveScenario, scenarioSummary, shapeSvg, showScenario, sparkSvg, updateObject } from './domain/data/sheet-whatif.js';
 import { createSheetExt } from './sheet-ext.js';
 import { createSheetData } from './sheet-data.js';
+import { createSheetOffice } from './sheet-office.js';
 import { startExternal } from './external-data.js';
 import { slicerHiddenRows } from './domain/data/sheet-analysis.js';
 import { dropBlock, dropOverwrites } from './domain/data/sheet-drag.js';
@@ -79,7 +80,8 @@ import { addUserFunctions } from './domain/data/formula.js';
 import { userFunctions } from './domain/data/macro.js';
 import { checkKorean, hasHangul } from './domain/data/sheet-review.js';
 import { inferTypes } from './domain/data/table.js';
-import { afterTableEntry, columnNames, convertToRange, createTable as createSheetTable, formulaTables, renameTable, resizeTable, setTableOptions, setTotalFunction, setTotals, tableAt, tableNamed, TOTAL_FUNCTIONS } from './domain/data/sheet-tables.js';
+import { afterTableEntry, setHeaderRow, columnNames, convertToRange, createTable as createSheetTable, formulaTables, renameTable, resizeTable, setTableOptions, setTotalFunction, setTotals, tableAt, tableNamed, TOTAL_FUNCTIONS } from './domain/data/sheet-tables.js';
+import { linkRows } from './domain/data/office.js';
 import './sheet.css';
 
 const params = new URLSearchParams(location.search);
@@ -94,7 +96,7 @@ const appWindow = desktop ? getCurrentWindow() : null;
 const channel = params.get('ch') ?? '';
 const root = document.querySelector('#app');
 const prefersDark = () => Boolean(globalThis.matchMedia?.('(prefers-color-scheme: dark)').matches);
-const VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '1.0.2';
+const VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '1.0.3';
 const MAC = /Mac/i.test(globalThis.navigator?.platform ?? '');
 
 document.documentElement.classList.add('is-viewer', 'is-sheet');
@@ -462,7 +464,7 @@ function publishUi() {
         icons: Object.fromEntries(ids.map((id) => [id, COMMANDS[id].icon ?? (COMMANDS[id].swatch ? 'cellStyles' : 'menu')])),
         keys: Object.fromEntries(ids.filter((id) => COMMANDS[id].key).map((id) => [id, COMMANDS[id].key])),
         menus: MENUS,
-        drops: { borderMenu: BORDER_ITEMS, condMenu: COND_ITEMS, tableMenu: TABLE_ITEMS, tableDesignMenu: TABLE_DESIGN_ITEMS, cellStyleMenu: CELL_STYLE_ITEMS, ...ext.drops, ...data.drops },
+        drops: { borderMenu: BORDER_ITEMS, condMenu: COND_ITEMS, tableMenu: TABLE_ITEMS, tableDesignMenu: TABLE_DESIGN_ITEMS, cellStyleMenu: CELL_STYLE_ITEMS, ...ext.drops, ...data.drops, ...office.drops },
         numberFormats: NUMBER_FORMATS,
       };
     }
@@ -693,7 +695,7 @@ function draw() {
   const og = { row: outlineGroups(S.sheet, 'row'), col: outlineGroups(S.sheet, 'col') };
   const olBtn = (axis, i) => { const g = og[axis].filter((x) => x.b + 1 === i).sort((p, q) => p.level - q.level)[0]; if (!g) return ''; const tip = escapeHtml(t(g.collapsed ? 'sheet.outline.show' : 'sheet.outline.hide')); return `<b class="sx-ol" data-outline="${axis}:${g.a}:${g.b}" title="${tip}" aria-label="${tip}">${g.collapsed ? '+' : '−'}</b>`; };
   const inGroup = (axis, i) => (og[axis].some((g) => i >= g.a && i <= g.b) ? 'grouped' : '');
-  const colHead = (c, dx, extra) => { const w = widthOf(c); if (!w) return; heads.push(`<div class="sx-ch ${c >= s.c0 && c <= s.c1 ? (fullCols ? 'all' : 'on') : ''} ${extra} ${colHidden(c + 1) ? 'before-hidden' : ''} ${inGroup('col', c)}" style="left:${S.colX[c] + dx}px;width:${w}px" data-col="${c}">${olBtn('col', c)}${columnLetter(c)}<i class="sx-resize" data-resize="${c}"></i></div>`); };
+  const colHead = (c, dx, extra) => { const w = widthOf(c); if (!w) return; heads.push(`<div class="sx-ch ${c >= s.c0 && c <= s.c1 ? (fullCols ? 'all' : 'on') : ''} ${extra} ${colHidden(c + 1) ? 'before-hidden' : ''} ${inGroup('col', c)}" style="left:${S.colX[c] + dx}px;width:${w}px" data-col="${c}">${olBtn('col', c)}${office.colLabel(c)}<i class="sx-resize" data-resize="${c}"></i></div>`); };
   for (let c = c0; c <= c1; c++) colHead(c, 0, '');
   for (let c = colA; c < fc; c++) colHead(c, DX, `frozen ${c === fc - 1 ? 'frozen-c-edge' : ''}`);
   el.colhead.innerHTML = heads.join('');
@@ -782,7 +784,7 @@ function drawOverlay() {
       parts.push(`<div class="sx-note-box" style="left:${rr.x + rr.w + 6}px;top:${rr.y}px">${escapeHtml(text)}</div>`);
     }
   }
-  parts.push(ext.marksHtml());
+  parts.push(ext.marksHtml(), office.marksHtml());
   el.overlay.innerHTML = parts.join('');
   drawObjects();
   placeEditor();
@@ -824,10 +826,10 @@ function textWidthOf(text) {
 function renderFormulaBar() {
   publishUi();
   if (!el) return;
-  el.namebox.value = S.dragInfo ?? (sel().r0 !== sel().r1 || sel().c0 !== sel().c1 ? `${addressOf(S.active.r, S.active.c)}` : addressOf(S.active.r, S.active.c));
+  el.namebox.value = S.dragInfo ?? office.address(S.active.r, S.active.c);
   // A formula marked hidden (Format cells › Protection) is not shown while the sheet is protected.
   const hidden = !S.editing && S.sheet?.protect?.on && fmtOf(S.active.r, S.active.c)?.fhidden && formulaOf(S.active.r, S.active.c);
-  if (document.activeElement !== el.formula) el.formula.value = S.editing ? S.editing.text : hidden ? '' : inputText(S.cells, S.sheet, S.active.r, S.active.c);
+  if (document.activeElement !== el.formula) el.formula.value = S.editing ? S.editing.text : hidden ? '' : office.shown(inputText(S.cells, S.sheet, S.active.r, S.active.c), S.active.r, S.active.c);
 }
 
 function renderStatus() {
@@ -1013,8 +1015,8 @@ function beginEdit(mode = 'enter', text = null, { bar = false } = {}) {
   const m = mergeAt(S.sheet, S.active.r, S.active.c);
   if (m) S.active = { r: m.r0, c: m.c0 };
   const { r, c } = S.active;
-  if (lockedAt(S.sheet, r, c)) { toast(t('sheet.protected'), 'error'); if (bar) el.formula.blur(); return; }
-  const original = inputText(S.cells, S.sheet, r, c);
+  if (lockedAt(S.sheet, r, c)) { if (!office.askRange(r, c)) toast(t('sheet.protected'), 'error'); if (bar) el.formula.blur(); return; }
+  const original = office.shown(inputText(S.cells, S.sheet, r, c), r, c);
   S.editing = { r, c, mode, original, text: text ?? original, bar };
   S.mode = mode === 'enter' ? 'enter' : 'edit';
   el.editor.value = S.editing.text;
@@ -1048,7 +1050,7 @@ function commitEdit({ move = null } = {}) {
   const text = e.text;
   if (text !== e.original) {
     // An unfinished formula gets its closing brackets, as spreadsheets do.
-    let input = text;
+    let input = office.typed(text, e.r, e.c);
     if (isFormula(input)) { const open = (input.match(/\(/g) ?? []).length - (input.match(/\)/g) ?? []).length; if (open > 0) input += ')'.repeat(open); }
     // Data validation: a stop rule keeps the entry open (Retry) or drops it (Cancel); a warning only tells.
     const rule = e.r > 0 && !isFormula(input) ? validationAt(S.sheet, e.r, e.c) : null;
@@ -1661,7 +1663,17 @@ function tableRenameCmd() {
   const here = tableHere();
   if (!here) return;
   dialog({ title: t('sheet.cmd.tableName'), glyph: 'nameManager', kind: 'tableName', body: field(t('sheet.tbl.name'), `<input type="text" data-dialog-input value="${escapeHtml(here.name)}" />`),
-    ok: (m) => tableResult(renameTable(S.cells, S.sheet, here.name, m.querySelector('input').value.trim(), takenTableNames())) });
+    ok: (m) => {
+      const to = m.querySelector('input').value.trim();
+      if (!tableResult(renameTable(S.cells, S.sheet, here.name, to, takenTableNames()))) return false;
+      send({ type: 'table-renamed', id: S.docId, from: here.name, to });
+      return true;
+    } });
+}
+/** Table Design › Header Row: shown or hidden (the names are kept with the table). */
+function tableHeaderCmd() {
+  const here = tableHere();
+  if (here) tableResult(setHeaderRow(S.cells, S.sheet, here.name, here.header === false));
 }
 function tableResizeCmd() {
   const here = tableHere();
@@ -2112,7 +2124,7 @@ function openValidList() {
 function pickValidItem(value) {
   closePop();
   const { r, c } = S.active;
-  if (lockedAt(S.sheet, r, c)) { toast(t('sheet.protected'), 'error'); return; }
+  if (lockedAt(S.sheet, r, c)) { if (!office.askRange(r, c)) toast(t('sheet.protected'), 'error'); return; }
   apply(setInput(S.cells, S.sheet, r, c, value), 'edit');
   refreshSelection();
   focusGrid();
@@ -2815,15 +2827,16 @@ function drawObjects() {
   if (!el?.objects) return;
   const list = S.sheet?.objects ?? [];
   if (S.objSel && !list.some((o) => o.id === S.objSel)) S.objSel = null;
-  el.objects.innerHTML = list.map((o) => {
+  office.refresh();
+  el.objects.innerHTML = list.filter(office.objectShown).map((o) => {
     const at = rectOf({ r0: o.r, r1: o.r, c0: o.c, c1: o.c });
     const z = S.zoom;
     const on = o.id === S.objSel;
-    const style = `left:${at.x + o.dx * z}px;top:${at.y + o.dy * z}px;width:${o.w * z}px;height:${o.h * z}px`;
-    const own = ext.objectBody(o, o.w * z, o.h * z);
+    const style = `left:${at.x + o.dx * z}px;top:${at.y + o.dy * z}px;width:${o.w * z}px;height:${o.h * z}px${office.objectStyle(o)}`;
+    const own = office.objectBody(o, o.w * z, o.h * z) ?? ext.objectBody(o, o.w * z, o.h * z);
     const body = own ?? (o.kind === 'image' ? `<img src="${escapeHtml(o.src ?? '')}" alt="${escapeHtml(o.alt ?? '')}" draggable="false" />` : shapeSvg(o));
     const text = o.text && own == null ? `<div class="sx-obj-text" style="font-size:${Math.round(12 * z)}px">${escapeHtml(o.text)}</div>` : '';
-    return `<div class="sx-obj ${o.kind} ${on ? 'on' : ''} ${S.designMode ? 'design' : ''}" data-obj="${escapeHtml(o.id)}" style="${style}" title="${escapeHtml(o.alt || o.text || t(`sheet.obj.kind.${o.kind}`))}">${body}${text}${on ? `<i class="sx-obj-handle" data-obj-resize title="${escapeHtml(t('sheet.obj.resize'))}"></i>` : ''}</div>`;
+    return `<div class="sx-obj ${o.kind} ${on ? 'on' : ''} ${office.objectClass(o)} ${S.designMode ? 'design' : ''}" data-obj="${escapeHtml(o.id)}" style="${style}" title="${escapeHtml(o.alt || o.text || t(`sheet.obj.kind.${o.kind}`))}">${body}${text}${on ? `<i class="sx-obj-handle" data-obj-resize title="${escapeHtml(t('sheet.obj.resize'))}"></i>` : ''}</div>`;
   }).join('') + ext.slicersHtml();
 }
 /** Pointer on a picture or shape: select it; drag to move, drag its corner to size it; double-click for its text. */
@@ -2838,6 +2851,9 @@ function objectPointer(event) {
   closePop();
   const o = objectAt(node.dataset.obj);
   if (!o) return;
+  // Shift / Ctrl + click adds the object to the chosen ones (align, group …); a plain click chooses it alone.
+  if (event.shiftKey || event.ctrlKey) { office.toggleMulti(o.id); return; }
+  if (!(S.objMulti ?? []).includes(o.id) && S.objMulti?.length) office.clearMulti();
   if (S.objSel !== o.id) { S.objSel = o.id; drawObjects(); updateToolbarState(); }
   const resize = Boolean(event.target.closest('[data-obj-resize]'));
   const live = el.objects.querySelector(`[data-obj="${CSS.escape(o.id)}"]`);
@@ -2859,7 +2875,7 @@ function objectPointer(event) {
     if (!moved) return;
     const z = S.zoom;
     if (resize) { changeSheet(updateObject(S.sheet, o.id, { w: Math.round(parseFloat(live.style.width) / z), h: Math.round(parseFloat(live.style.height) / z) }), 'object'); return; }
-    changeSheet(updateObject(S.sheet, o.id, anchorAt(parseFloat(live.style.left), parseFloat(live.style.top))), 'object');
+    changeSheet(office.moveWith(updateObject(S.sheet, o.id, anchorAt(parseFloat(live.style.left), parseFloat(live.style.top))), o, parseFloat(live.style.left) - start.left, parseFloat(live.style.top) - start.top), 'object');
   };
   window.addEventListener('pointermove', onMove);
   window.addEventListener('pointerup', onUp);
@@ -3464,6 +3480,7 @@ const COMMANDS = {
   tableName: { icon: 'nameDefine', enabled: () => has() && Boolean(tableHere()), run: () => tableRenameCmd() },
   tableResize: { icon: 'selectRegion', enabled: () => has() && Boolean(tableHere()), run: () => tableResizeCmd() },
   tableSelect: { icon: 'selectAll', enabled: () => has() && Boolean(tableHere()), run: () => tableSelectCmd() },
+  tableHeaderRow: { icon: 'oTableHeader', enabled: () => has() && Boolean(tableHere()), checked: () => Boolean(tableHere()) && tableHere().header !== false, run: () => tableHeaderCmd() },
   tableTotals: { icon: 'subtotal', enabled: () => has() && Boolean(tableHere()), checked: () => Boolean(tableHere()?.totals), run: () => tableTotalsCmd() },
   tableTotalFn: { icon: 'functionIcon', enabled: () => has() && Boolean(tableHere()), run: () => tableTotalFnCmd() },
   tableBanded: { icon: 'list', enabled: () => has() && Boolean(tableHere()), checked: () => Boolean(tableHere()) && tableHere().banded !== false, run: () => tableOption('banded') },
@@ -3648,7 +3665,7 @@ function extApi() {
     paneHeight: () => { const [a, b] = pinnedRows(); return yOf(posOf(b)) - yOf(posOf(a)); }, paneWidth: () => { const [a, b] = pinnedCols(); return (S.colX[Math.min(b, S.view.cols)] ?? 0) - (S.colX[a] ?? 0); },
     addObjectAt, objectAt, updateObject, placePicture, currentRegionBox, pivotDialog, readChosenFile, readSheetFile,
     evalAt: (formula, cells) => { try { return withNames(S.sheet?.names, () => evaluate(formula, { get: (r, c) => cells[r]?.[c] ?? null, bounds: () => usedSize(cells, S.sheet), at: S.active, formulaAt: (r, c) => formulaOf(r, c) })); } catch (error) { return error; } },
-    book: () => ext.book(), setBook: (b) => ext.setBook(b),
+    book: () => ext.book(), setBook: (b) => ext.setBook(b), anchorAt, ext: () => ext, objectAt,
   };
 }
 /** Compare and Merge: another file's first sheet as cells and extras. */
@@ -3661,7 +3678,8 @@ async function readSheetFile() {
 }
 const ext = createSheetExt(extApi());
 const data = createSheetData(extApi());
-Object.assign(COMMANDS, ext.commands, data.commands);
+const office = createSheetOffice(extApi());
+Object.assign(COMMANDS, ext.commands, data.commands, office.commands);
 
 const TEXT_ITEMS = ['textCut', 'textCopy', 'textPaste', 'textDelete', '-', 'textSelectAll'];
 const TAB_COLOR_ITEMS = ['red', 'orange', 'yellow', 'green', 'teal', 'blue', 'purple', 'gray', 'none'].map((k) => `sheetColor:${k}`);
@@ -3674,7 +3692,7 @@ function contextItems(target) {
   }
   if (target.closest('.sx-modal')) return null;
   const shape = target.closest('[data-obj]');
-  if (shape) { if (S.objSel !== shape.dataset.obj) { S.objSel = shape.dataset.obj; drawObjects(); } return [...OBJECT_ITEMS, '-', ...ext.objectItems]; }
+  if (shape) { if (S.objSel !== shape.dataset.obj) { S.objSel = shape.dataset.obj; drawObjects(); } return [...OBJECT_ITEMS, '-', ...office.objectItems, '-', ...ext.objectItems]; }
   const sheet = target.closest('[data-psheet]');
   if (sheet) { S.menuSheet = Number(sheet.dataset.psheet); return SHEET_ITEMS; }
   const name = target.closest('[data-pname]');
@@ -3720,19 +3738,19 @@ const MENUS = {
 };
 // Page Layout comes after Insert; the further tools add to the menus.
 {
-  const order = ['file', 'edit', 'view', 'insert', 'pageLayout', 'format', 'formulas', 'data', 'review', 'developer'];
+  const order = ['file', 'edit', 'view', 'insert', 'draw', 'pageLayout', 'format', 'formulas', 'data', 'review', 'developer'];
   const merged = { ...MENUS, pageLayout: [] };
-  for (const add of [ext.menus, data.menus]) for (const [k, items] of Object.entries(add)) merged[k] = [...(merged[k] ?? []), ...items];
+  for (const add of [ext.menus, data.menus, office.menus]) for (const [k, items] of Object.entries(add)) merged[k] = [...(merged[k] ?? []), ...items];
   for (const k of Object.keys(MENUS)) delete MENUS[k];
   for (const k of order) MENUS[k] = merged[k];
 }
-const MENU_ICONS = { file: 'file', edit: 'edit', view: 'eye', insert: 'insertCells', pageLayout: 'pageSetup', format: 'fillColor', formulas: 'functionIcon', data: 'dataGrid', review: 'noteAdd', developer: 'macros' };
+const MENU_ICONS = { file: 'file', edit: 'edit', view: 'eye', insert: 'insertCells', draw: 'oPen', pageLayout: 'pageSetup', format: 'fillColor', formulas: 'functionIcon', data: 'dataGrid', review: 'noteAdd', developer: 'macros' };
 const CELL_STYLE_ITEMS = Object.keys(CELL_STYLES).map((k) => `cellStyle:${k}`);
 const BORDER_ITEMS = ['borderAll', 'borderOutline', 'borderTop', 'borderBottom', 'borderLeft', 'borderRight', 'borderThickBottom', '-', 'borderNone'];
 const COND_ITEMS = ['condBar', 'condScale', 'condScale2', 'condArrows', 'condTraffic', 'condSigns', '-', 'condGreater', 'condLess', 'condBetween', 'condEqual', 'condTextContains', 'condFormula', '-', 'condAbove', 'condBelow', 'condTop', 'condBottom', 'condDup', 'condUnique', 'condNeg', '-', 'condClear', 'condClearAll'];
 const ORIENT_ITEMS = ['angleCCW', 'angleCW', 'rotateUp', 'rotateDown', 'verticalText', '-', 'rotateNone'];
 const TABLE_ITEMS = ['tableBlue', 'tableGreen', 'tableOrange', 'tableGray'];
-const TABLE_DESIGN_ITEMS = ['tableName', 'tableResize', 'tableSelect', '-', 'tableTotals', 'tableTotalFn', 'tableBanded', 'tableBandedCols', 'tableFirstCol', 'tableLastCol', 'tableFilterButton', '-', ...TABLE_ITEMS, '-', 'tableConvert'];
+const TABLE_DESIGN_ITEMS = ['tableName', 'tableResize', 'tableSelect', '-', 'tableHeaderRow', 'tableTotals', 'tableTotalFn', 'tableBanded', 'tableBandedCols', 'tableFirstCol', 'tableLastCol', 'tableFilterButton', '-', ...TABLE_ITEMS, '-', 'tableConvert'];
 const SHAPE_ITEMS = ['shape:rect', 'shape:roundRect', 'shape:ellipse', 'shape:arrow', 'shape:line', '-', 'insertTextBox'];
 const OBJECT_ITEMS = ['objectText', '-', 'objectFront', 'objectBack', '-', 'objectDelete'];
 /** A toolbar button's drop-down list, under the button. */
@@ -3922,7 +3940,7 @@ function bind() {
   el.layer.addEventListener('click', (event) => { const box = event.target.closest('.sx-cellcheck'); if (!box) return; event.preventDefault(); const [r, c] = box.dataset.check.split(',').map(Number); ext.toggleCellCheck(r, c); });
   // View › Split: the wheel over the top (left) pane scrolls that pane alone.
   body.addEventListener('wheel', (event) => { if (event.ctrlKey || event.metaKey) return; if (ext.splitWheel(event)) event.preventDefault(); }, { passive: false });
-  el.objects.addEventListener('dblclick', (event) => { const node = event.target.closest('[data-obj]'); if (node) { S.objSel = node.dataset.obj; objectCmd('text'); } });
+  el.objects.addEventListener('dblclick', (event) => { const node = event.target.closest('[data-obj]'); if (node) { S.objSel = node.dataset.obj; office.editObject(); } });
   body.addEventListener('pointerdown', (event) => { if (S.objSel && !event.target.closest('[data-obj]')) { S.objSel = null; drawObjects(); } }, true);
   window.addEventListener('keydown', (event) => {
     if (!S.objSel || S.dialog || S.editing || (event.target !== el.editor && event.target.matches?.('input, textarea, select'))) return;
@@ -4518,6 +4536,6 @@ function resetView() {
 // For the end-to-end tests and the tutorial.
 window.__mychartmasterSheet = { resetView,  S, run, select, selectBox, beginEdit, commitEdit, cancelEdit, editText, pasteText, receive, display, sel, enabled, contentFor, openFilterMenu, el: () => el, commands: COMMANDS, menus: MENUS, context: CONTEXT,
   panels: () => panels, openValidList, pickValidItem, rectOf, cellAt, frozenRows, frozenCols, settings: () => settings, paintFormats, cellStyles: CELL_STYLES,
-  placePicture, evaluationSteps, anchorAt, renderWatch, spellChecker, ext, data, currentRegionBox };
+  placePicture, evaluationSteps, anchorAt, renderWatch, spellChecker, ext, data, office, currentRegionBox };
 
 start();

@@ -237,6 +237,11 @@ fn set_config(hub: &Arc<Hub>, args: &Value, who: &str) -> Result<Value, String> 
             return Err("config.sipTrunk".into());
         }
     }
+    if let Some(x) = args.get("h323Gatekeeper").and_then(|x| x.as_str()).map(str::trim) {
+        if !x.is_empty() && !crate::sip::valid_host_port(x) {
+            return Err("config.h323Gatekeeper".into());
+        }
+    }
     if let Some(x) = args.get("sipAddress").and_then(|x| x.as_str()).map(str::trim) {
         if !x.is_empty() && x.parse::<std::net::IpAddr>().is_err() {
             return Err("config.sipAddress".into());
@@ -274,6 +279,9 @@ fn set_config(hub: &Arc<Hub>, args: &Value, who: &str) -> Result<Value, String> 
             hub.log.warn(format!("The new network settings could not be used: {e}"));
             return Err(format!("server.bind: {e}"));
         }
+    } else if (before.h323_gatekeeper != after.h323_gatekeeper || before.h323_alias != after.h323_alias || before.name != after.name) && hub.listening.load(Ordering::SeqCst) {
+        // Register with the new gatekeeper (or under the new aliases); the sockets stay.
+        crate::h323ras::start(hub, hub.generation.load(Ordering::SeqCst));
     }
     Ok(hub.cfg().public_view())
 }

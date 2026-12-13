@@ -7,6 +7,7 @@ import { cloneTable, createTable, inferTypes } from '../data/table.js';
 import { CHART_IDS } from './types.js';
 import { cloneSheet, hasFormulas, hasSheet, normalizeSheet, recalcTable, sheetCells } from '../data/sheet.js';
 import { defaultOptions, normalizeChart } from './render.js';
+import { renameInFormula } from '../data/sheet-tables.js';
 
 let nextId = 1;
 const UNDO_MAX = 200;
@@ -24,7 +25,7 @@ function savedTable(data) {
 
 const TAB_COLOR_RE = /^#[0-9a-f]{6}$/i;
 
-const BOOK_KEYS = ['model', 'macros', 'queries', 'protect', 'changes', 'track', 'shared', 'views', 'map3d', 'fileModel'];
+const BOOK_KEYS = ['model', 'macros', 'queries', 'protect', 'changes', 'track', 'shared', 'views', 'map3d', 'fileModel', 'theme', 'props', 'links'];
 /** Workbook parts cleaned up: known keys only (plain JSON); null when there is nothing. */
 export function cleanBook(raw) {
   if (!raw || typeof raw !== 'object') return null;
@@ -33,7 +34,7 @@ export function cleanBook(raw) {
     const v = raw[k];
     if (v == null || v === '' || (Array.isArray(v) && !v.length)) continue;
     // Each part has one shape: the macro module is text, the queries a list, the rest objects.
-    const ok = k === 'macros' ? typeof v === 'string' : k === 'queries' ? Array.isArray(v) : typeof v === 'object' && !Array.isArray(v);
+    const ok = k === 'macros' ? typeof v === 'string' : k === 'queries' || k === 'links' ? Array.isArray(v) : typeof v === 'object' && !Array.isArray(v);
     if (ok) out[k] = JSON.parse(JSON.stringify(v));
   }
   return Object.keys(out).length ? out : null;
@@ -166,6 +167,17 @@ export class ChartDoc {
     page.name = clean;
     this.dirty = true;
     return true;
+  }
+
+  /** A table renamed on the shown sheet: the other sheets' formulas that read it take the new name. */
+  renameTableElsewhere(from, to) {
+    let n = 0;
+    this.pages.forEach((page, i) => {
+      if (i === this.activePage || !page.sheet?.formulas) return;
+      for (const [k, f] of Object.entries(page.sheet.formulas)) { const g = renameInFormula(f, from, to); if (g !== f) { page.sheet.formulas[k] = g; n++; } }
+    });
+    if (n) this.dirty = true;
+    return n;
   }
 
   /** Moves sheet i one place left (-1) or right (+1). */

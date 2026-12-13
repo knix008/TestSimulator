@@ -155,6 +155,10 @@ export function joinPopup(app, { address = '', code = '', passcode = '', name = 
 
 const ROOM_SETTINGS = ['waitingRoom', 'muteOnEntry', 'videoOnEntry', 'joinBeforeHost'];
 
+/** The most people in a meeting at once (0 = only the server's limit), as a stepper. */
+const MAX_PEOPLE = 1000;
+const maxPeopleField = (value) => field('users', 'setting.maxPeople', stepperHtml({ key: 'maxPeople', value: value ?? 0, min: 0, max: MAX_PEOPLE, step: 1, unit: t('unit.people'), label: t('setting.maxPeople') }), 'setting.maxPeople.tip');
+
 /** Resolves with { address, title, passcode, settings, audio, video, createPassword } or null. */
 export function newMeetingPopup(app) {
   const s = app.state.settings;
@@ -174,6 +178,7 @@ export function newMeetingPopup(app) {
           ${field('tag', 'new.meetingTitle', `<input type="text" data-title maxlength="100" placeholder="${h(t('new.titlePlaceholder', { name: app.profileName() }))}" aria-label="${h(t('new.meetingTitle'))}" />`)}
           ${field('password', 'new.passcode', `<input type="text" data-passcode maxlength="40" autocomplete="off" placeholder="${h(t('new.passcodeNone'))}" aria-label="${h(t('new.passcode'))}" /><button class="icon-button" data-random-passcode title="${h(t('new.randomPasscode'))}" aria-label="${h(t('new.randomPasscode'))}">${icon('dice')}</button>`)}
           ${field('waitingRoom', 'setting.waitingRoom', sw('data-setting="waitingRoom"', s.newWaitingRoom !== false, 'setting.waitingRoom'), 'setting.waitingRoom.tip')}
+          ${maxPeopleField(0)}
           ${field('micOff', 'setting.muteOnEntry', sw('data-setting="muteOnEntry"', false, 'setting.muteOnEntry'))}
           ${field('camera', 'setting.videoOnEntry', sw('data-setting="videoOnEntry"', true, 'setting.videoOnEntry'))}
           ${field('webinar', 'setting.webinar', sw('data-setting="webinar"', false, 'setting.webinar'), 'setting.webinar.tip')}
@@ -183,6 +188,8 @@ export function newMeetingPopup(app) {
         </div></div>`,
     foot: footButtons('action.cancel', 'new.start', 'meetingNew'),
     onMount(el, p) {
+      let maxPeople = 0;
+      bindSteppers(el, (key, value) => { if (key === 'maxPeople') maxPeople = value; });
       check = mountCheck(el, app);
       check.set('audio', audio);
       check.set('video', video);
@@ -203,7 +210,7 @@ export function newMeetingPopup(app) {
       el.querySelector('[data-ok]').addEventListener('click', () => {
         const server = el.querySelector('[data-server]')?.value.trim() ?? '';
         if (app.desktop && !server) { const e = el.querySelector('[data-error]'); e.textContent = t('join.noServer'); e.hidden = false; return; }
-        const settings = Object.fromEntries([...el.querySelectorAll('[data-setting]')].map((x) => [x.dataset.setting, x.checked]));
+        const settings = { ...Object.fromEntries([...el.querySelectorAll('[data-setting]')].map((x) => [x.dataset.setting, x.checked])), maxPeople };
         p.close({ address: server, title: el.querySelector('[data-title]').value.trim(), passcode: el.querySelector('[data-passcode]').value.trim(), settings, audio, video, createPassword: el.querySelector('[data-create-password]')?.value ?? '' });
       });
     },
@@ -226,6 +233,7 @@ export function schedulePopup(app, existing = null) {
   let repeat = existing?.repeat ?? 'none';
   const settings = existing?.settings ?? { waitingRoom: false, joinBeforeHost: true, muteOnEntry: false, videoOnEntry: true };
   let registration = settings.registration ?? 'off';
+  let maxPeople = settings.maxPeople ?? 0;
   const popup = openPopup({
     kind: 'schedule',
     title: t(existing ? 'schedule.editTitle' : 'schedule.title'),
@@ -239,6 +247,7 @@ export function schedulePopup(app, existing = null) {
       ${field('password', 'new.passcode', `<input type="text" data-passcode maxlength="40" autocomplete="off" placeholder="${h(t(existing ? 'schedule.passcodeKeep' : 'new.passcodeNone'))}" aria-label="${h(t('new.passcode'))}" />`)}
       ${field('register', 'reg.mode', seg('registration', registration, ['off', 'auto', 'manual'], (v) => t(`reg.mode.${v}`)), 'reg.modeTip')}
       ${field('waitingRoom', 'setting.waitingRoom', sw('data-setting="waitingRoom"', settings.waitingRoom, 'setting.waitingRoom'))}
+      ${maxPeopleField(maxPeople)}
       ${field('meetingJoin', 'setting.joinBeforeHost', sw('data-setting="joinBeforeHost"', settings.joinBeforeHost, 'setting.joinBeforeHost'), 'setting.joinBeforeHost.tip')}
       ${field('micOff', 'setting.muteOnEntry', sw('data-setting="muteOnEntry"', settings.muteOnEntry, 'setting.muteOnEntry'))}
       ${field('camera', 'setting.videoOnEntry', sw('data-setting="videoOnEntry"', settings.videoOnEntry, 'setting.videoOnEntry'))}
@@ -248,7 +257,7 @@ export function schedulePopup(app, existing = null) {
       <p class="popup-error" data-error hidden></p>`,
     foot: footButtons('action.cancel', existing ? 'action.save' : 'schedule.go', existing ? 'save' : 'schedule'),
     onMount(el, p) {
-      bindSteppers(el, (key, value) => { minutes = value; });
+      bindSteppers(el, (key, value) => { if (key === 'maxPeople') maxPeople = value; else minutes = value; });
       bindSegments(el, (key, value) => { if (key === 'registration') registration = value; else repeat = value; });
       el.querySelector('[data-title]').focus();
       el.querySelector('[data-ok]').addEventListener('click', () => {
@@ -263,7 +272,7 @@ export function schedulePopup(app, existing = null) {
         p.close({
           address: server, title: el.querySelector('[data-title]').value.trim(), start: when, minutes, repeat,
           passcode: passcode || (existing ? existing.passcode ?? '' : ''),
-          settings: { ...(existing?.settings ?? {}), ...Object.fromEntries([...el.querySelectorAll('[data-setting]')].map((x) => [x.dataset.setting, x.checked])), registration },
+          settings: { ...(existing?.settings ?? {}), ...Object.fromEntries([...el.querySelectorAll('[data-setting]')].map((x) => [x.dataset.setting, x.checked])), registration, maxPeople },
           createPassword: el.querySelector('[data-create-password]')?.value ?? '',
           code: existing?.code, hostKey: existing?.hostKey,
         });
@@ -621,6 +630,7 @@ export function securityPopup(app) {
     const m = app.session.m;
     const st = m?.settings ?? {};
     return `${field(m?.locked ? 'lock' : 'lockOpen', 'setting.locked', sw('data-lock', m?.locked, 'setting.locked'), 'setting.locked.tip')}
+      ${maxPeopleField(st.maxPeople)}
       ${SETTING_GROUPS.map(([group, rows]) => `<div class="section-title">${icon(rows[0][1])}<span>${h(t(`settingGroup.${group}`))}</span></div>
         ${rows.map(([key, glyph, values]) => field(glyph, `setting.${key}`, values ? seg(`s:${key}`, st[key], values, (v) => t(`setting.value.${v}`)) : sw(`data-setting="${key}"`, st[key], `setting.${key}`), `setting.${key}.tip`)).join('')}`).join('')}`;
   };
@@ -641,6 +651,7 @@ export function securityPopup(app) {
         if (s) app.session.hostAction('set', { key: s.dataset.setting, value: s.checked });
       });
       bindSegments(el, (key, value) => app.session.hostAction('set', { key: key.slice(2), value }));
+      bindSteppers(el, (key, value) => { if (key === 'maxPeople') app.session.hostAction('set', { key, value }); });
     },
   });
 }

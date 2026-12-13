@@ -1161,6 +1161,43 @@ export function install(F, h) {
 
   /** A value the host fetches (WEBSERVICE …): undefined while it is on its way (#BUSY!), or an error. */
   const fetched = (kind, key) => { const v = h.external(kind, key); return v === undefined ? err('#BUSY!') : v; };
+  // Python in a cell: =PY("code", type). xl("A1:B3") in the code reads cells (with headers=True, the first row as
+  // the column names); the host runs it and gives back a value or rows (#BUSY! while it runs, #PYTHON! on an error).
+  D.PY = ([code, type], ctx) => {
+    const src = tx(code); if (isError(src)) return src;
+    if (!src.trim()) return VAL();
+    const data = {};
+    for (const m of src.matchAll(/\bxl\(\s*(["'])([^"']+)\1/g)) {
+      if (data[m[2]]) continue;
+      const v = h.evaluateArray(`=${m[2]}`, ctx, { r: ctx.r ?? 0, c: ctx.c ?? 0 });
+      if (isError(v)) return v;
+      const g = v && Array.isArray(v.values) ? v.values : [[v]];
+      data[m[2]] = g.map((row) => row.map((x) => (isError(x) ? null : x)));
+    }
+    const kind = missing(type) ? 0 : num(scalar(type)); if (isError(kind)) return kind;
+    const out = fetched('py', JSON.stringify({ code: src, data }));
+    if (isError(out)) return out;
+    return Array.isArray(out) ? arrayOf(out.map((row) => (Array.isArray(row) ? row : [row]))) : out;
+  };
+  // A language model on this computer: =COPILOT("Sort these by type", A2:A9, "and give reasons"). Text and
+  // cells alternate in the request; a multi-line answer spills down.
+  D.COPILOT = (args) => {
+    const parts = [];
+    for (const a of args) {
+      if (missing(a)) continue;
+      if (a && a.range) parts.push(a.values.map((row) => row.map((x) => (isError(x) ? x.error : x ?? '')).join('\t')).join('\n'));
+      else { const s = tx(a); if (isError(s)) return s; parts.push(s); }
+    }
+    const prompt = parts.join('\n').trim();
+    if (!prompt) return VAL();
+    const out = fetched('ai', prompt);
+    if (isError(out)) return out;
+    const lines = String(out).trim().split(/\r?\n/).map((l) => l.replace(/^\s*(?:[-*•]|\d+[.)])\s+/, '').trim()).filter(Boolean);
+    if (lines.length <= 1) return lines[0] ?? '';
+    const cells = lines.map((l) => (l.includes('\t') ? l.split('\t') : l.includes('|') ? l.split('|').map((x) => x.trim()).filter((x, i, all) => !(x === '' && (i === 0 || i === all.length - 1))) : [l]));
+    const w = Math.max(...cells.map((r) => r.length));
+    return arrayOf(cells.filter((r) => !r.every((x) => /^:?-{2,}:?$/.test(x))).map((r) => Array.from({ length: w }, (_, i) => r[i] ?? '')));
+  };
   D.WEBSERVICE = ([url]) => {
     const u = tx(url); if (isError(u)) return u;
     if (!/^https?:\/\//i.test(u.trim()) || u.length > 2048) return VAL();
@@ -1254,7 +1291,7 @@ export function install(F, h) {
     compatibility: ['NORMSDIST', 'NORMSINV'],
     lookup: ['GETPIVOTDATA', 'IMAGE', 'RTD'],
     information: ['SHEET', 'SHEETS'],
-    web: ['FILTERXML', 'WEBSERVICE', 'STOCKHISTORY'],
+    web: ['FILTERXML', 'WEBSERVICE', 'STOCKHISTORY', 'PY', 'COPILOT'],
     cube: ['CUBEKPIMEMBER', 'CUBEMEMBER', 'CUBEMEMBERPROPERTY', 'CUBERANKEDMEMBER', 'CUBESET', 'CUBESETCOUNT', 'CUBEVALUE'],
     addin: ['CALL', 'REGISTER.ID'],
   };

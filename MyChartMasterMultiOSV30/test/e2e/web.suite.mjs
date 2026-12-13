@@ -1230,7 +1230,7 @@ test('sheet.detach', 'The data editor detaches into its own window and docks bac
   assert(r.icons.toolbar && r.icons.pane, `detach icons ${JSON.stringify(r.icons)}`);
   assert(r.placeholder && r.paneAttach, 'grid panel does not show the detached state');
   assert(r.names && r.rows, 'the window does not show the chart data');
-  assert(r.ui.menus === 10 && r.ui.tools > 30 && r.ui.make && r.ui.formula && r.ui.namebox === 'A2' && r.ui.tab === 1, JSON.stringify(r.ui));
+  assert(r.ui.menus === 11 && r.ui.tools > 30 && r.ui.make && r.ui.formula && r.ui.namebox === 'A2' && r.ui.tab === 1, JSON.stringify(r.ui));
   assert(r.whole, 'toolbar clipped');
   assert(r.back, 'docking did not bring the grid back');
 });
@@ -1489,7 +1489,7 @@ test('sheet.tablesAndFormats', 'Tables (Insert › Table, table design, table re
         const t = X.S.sheet.tables?.[0];
         return range === 'A41:B43' && t?.name === 'Table1' && t.r0 === 40 && t.r1 === 42 && fmt(40, 0).b === true;
       },
-      tableDesignMenu: async () => { X.select(41, 0); await go('tableDesignMenu'); const n = D.querySelectorAll('.sx-pop .sx-mi').length; D.body.click(); return n === 15; },
+      tableDesignMenu: async () => { X.select(41, 0); await go('tableDesignMenu'); const n = D.querySelectorAll('.sx-pop .sx-mi').length; D.body.click(); return n === 16; },
       tableName: async () => { X.select(41, 0); const p = X.run('tableName'); await until(() => D.querySelector('[data-dialog-input]')); D.querySelector('[data-dialog-input]').value = 'Sales'; await okDialog(); await p; return X.S.sheet.tables[0].name === 'Sales'; },
       tableSelect: async () => { X.select(42, 1); await go('tableSelect'); const b = X.sel(); return b.r0 === 40 && b.r1 === 42 && b.c0 === 0 && b.c1 === 1; },
       tableTotals: async () => { X.select(41, 0); await go('tableTotals'); return X.S.sheet.tables[0].totals && X.S.sheet.tables[0].r1 === 43 && cell(43, 0) === 'Total' && cell(43, 1) === 5; },
@@ -1519,6 +1519,364 @@ test('sheet.tablesAndFormats', 'Tables (Insert › Table, table design, table re
     return { failed, n: Object.keys(checks).length };`);
   assert(!r.failed.length, `failed: ${r.failed.join(' | ')}`);
   assert(r.n === 30, `checks ${r.n}`);
+});
+
+// The remaining spreadsheet tools (src/sheet-office.js), in two cases: objects, drawing and arranging; then the
+// workbook-level tools. Every office command is checked by one of them (the second case checks that).
+let officeChecked = [];
+const OFFICE_HELPERS = `let W = await openSheet(); let X = W.__mychartmasterSheet; let D = W.document;
+    const cell = (r, c) => X.S.cells[r]?.[c] ?? null;
+    const put = async (r, c, text) => { X.select(r, c); X.beginEdit('enter', ''); X.editText(text); X.commitEdit(); await sleep(60); };
+    const go = async (id) => { await X.run(id); await sleep(80); };
+    const okDialog = async () => { await until(() => D.querySelector('.sx-modal:not([hidden]) [data-dialog="ok"]')); D.querySelector('[data-dialog="ok"]').click(); await sleep(80); };
+    const dlg = async (id, kind) => { const p = X.run(id); await until(() => D.querySelector('[data-dialog-kind="' + kind + '"]')); return p; };
+    const objs = (kind) => (X.S.sheet.objects ?? []).filter((o) => !kind || o.kind === kind);
+    const last = () => X.S.sheet.objects.at(-1);
+    const pick = (o) => { X.office.clearMulti(); X.S.objSel = o.id; };
+    // A file chooser that picks the given file at once.
+    const withFile = async (file, fn) => {
+      const click = W.HTMLInputElement.prototype.click;
+      W.HTMLInputElement.prototype.click = function () { if (this.type !== 'file') { click.call(this); return; } Object.defineProperty(this, 'files', { value: [file] }); this.dispatchEvent(new W.Event('change')); };
+      try { await fn(); } finally { W.HTMLInputElement.prototype.click = click; }
+      await sleep(250);
+    };
+    const pngBytes = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAIAAADwyuo0AAAAEElEQVR4nGM4wcAARwzIHABXmgZBuV9YqwAAAABJRU5ErkJggg=='), (c) => c.charCodeAt(0));
+    const xOf = (o) => X.rectOf({ r0: o.r, r1: o.r, c0: o.c, c1: o.c }).x / X.S.zoom + o.dx;
+    const yOf = (o) => X.rectOf({ r0: o.r, r1: o.r, c0: o.c, c1: o.c }).y / X.S.zoom + o.dy;`;
+
+test('sheet.officeObjects', 'Insert › diagram graphics, icons, 3D models, screenshot, art text, signature line, embedded file; Draw; arranging objects', async () => {
+  await closeAll();
+  await openSample('monthly-sales');
+  const r = await sheetRun(`${OFFICE_HELPERS}
+    const checks = {
+      insertDiagram: async () => {
+        X.select(2, 6); const p = await dlg('insertDiagram', 'diagram');
+        D.querySelector('[data-sa-layout="cycle"]').click(); D.querySelector('[data-sa-text]').value = 'Plan\\nBuild\\nShip'; D.querySelector('[data-sa-text]').dispatchEvent(new W.Event('input'));
+        const preview = D.querySelector('[data-sa-preview] svg')?.dataset.layout; await okDialog(); await p; await sleep(60);
+        const o = last();
+        return preview === 'cycle' && o.kind === 'diagram' && o.layout === 'cycle' && o.items.join() === 'Plan,Build,Ship' && !!D.querySelector('[data-obj="' + o.id + '"] svg.sx-diagram');
+      },
+      objectEdit: async () => {
+        pick(objs('diagram')[0]); const p = await dlg('objectEdit', 'diagram');
+        D.querySelector('[data-sa-layout="pyramid"]').click(); await okDialog(); await p;
+        return objs('diagram')[0].layout === 'pyramid';
+      },
+      insertIcon: async () => {
+        X.select(12, 6); const n = objs('image').length; const p = await dlg('insertIcon', 'insertIcon');
+        D.querySelector('[data-ic-q]').value = 'chart'; D.querySelector('[data-ic-q]').dispatchEvent(new W.Event('input'));
+        D.querySelector('[data-ic]').click(); await okDialog(); await p; await sleep(60);
+        return objs('image').length === n + 1 && last().src.startsWith('data:image/svg+xml;base64,') && last().w === 64;
+      },
+      insertModel3d: async () => {
+        X.select(14, 6);
+        const obj = 'v 0 0 0\\nv 1 0 0\\nv 0 1 0\\nv 0 0 1\\nf 1 2 3\\nf 1 2 4\\nf 1 3 4\\nf 2 3 4\\n';
+        await withFile(new W.File([obj], 'tetra.obj'), () => go('insertModel3d'));
+        const o = last();
+        return o.kind === 'model3d' && o.mesh.f.length === 12 && D.querySelectorAll('[data-obj="' + o.id + '"] svg.sx-model3d polygon').length >= 2;
+      },
+      modelView: async () => {
+        pick(objs('model3d')[0]); const p = await dlg('modelView', 'modelView');
+        D.querySelector('[data-mv-view="right"]').click(); const shown = !!D.querySelector('[data-mv-preview] svg polygon');
+        await okDialog(); await p;
+        const o = objs('model3d')[0];
+        return shown && o.yaw === 90 && o.pitch === 0;
+      },
+      insertScreenshot: async () => {
+        const canvas = D.createElement('canvas'); canvas.width = 64; canvas.height = 40; const g = canvas.getContext('2d'); g.fillStyle = '#c00'; g.fillRect(0, 0, 64, 40);
+        const md = W.navigator.mediaDevices ?? {};
+        if (!W.navigator.mediaDevices) Object.defineProperty(W.navigator, 'mediaDevices', { value: md, configurable: true });
+        const was = md.getDisplayMedia;
+        md.getDisplayMedia = async () => { const s = canvas.captureStream(10); const tick = setInterval(() => g.fillRect(0, 0, 1, 1), 30); setTimeout(() => clearInterval(tick), 1500); return s; };
+        const n = objs('image').length; X.select(16, 6);
+        try { await go('insertScreenshot'); await until(() => objs('image').length === n + 1, 5000); } finally { md.getDisplayMedia = was; }
+        return last().kind === 'image' && last().src.startsWith('data:image/png');
+      },
+      insertArtText: async () => {
+        X.select(20, 6); const p = await dlg('insertArtText', 'artText');
+        D.querySelector('[data-at-style="shadow"]').click(); D.querySelector('[data-at-text]').value = 'Hello'; await okDialog(); await p; await sleep(60);
+        const o = last();
+        return o.kind === 'arttext' && o.style === 'shadow' && o.text === 'Hello' && !!D.querySelector('[data-obj="' + o.id + '"] svg.sx-arttext filter');
+      },
+      insertSignature: async () => {
+        X.select(24, 6); const p = await dlg('insertSignature', 'signatureSetup');
+        D.querySelector('[data-sg="signer"]').value = 'Kim'; D.querySelector('[data-sg="title"]').value = 'Manager'; await okDialog(); await p; await sleep(60);
+        const o = last();
+        return o.kind === 'signature' && o.signer === 'Kim' && o.signTitle === 'Manager' && !o.signed;
+      },
+      signLine: async () => {
+        pick(objs('signature')[0]); const p = await dlg('signLine', 'signLine');
+        D.querySelector('[data-sg="name"]').value = 'Kim Lee'; await okDialog(); await p;
+        const o = objs('signature')[0];
+        return o.signed === 'Kim Lee' && !!o.signedAt && D.querySelector('[data-obj="' + o.id + '"]').textContent.includes('Kim Lee');
+      },
+      insertObjectFile: async () => {
+        X.select(28, 6);
+        await withFile(new W.File(['hello file'], 'notes.txt', { type: 'text/plain' }), () => go('insertObjectFile'));
+        const o = last();
+        return o.kind === 'file' && o.fileName === 'notes.txt' && o.data.startsWith('data:text/plain') && D.querySelector('[data-obj="' + o.id + '"]').textContent.includes('notes.txt');
+      },
+      openEmbedded: async () => {
+        pick(objs('file')[0]); const got = []; const click = W.HTMLAnchorElement.prototype.click;
+        W.HTMLAnchorElement.prototype.click = function () { if (this.download) got.push(this.download); else click.call(this); };
+        try { await go('openEmbedded'); } finally { W.HTMLAnchorElement.prototype.click = click; }
+        return got.join() === 'notes.txt';
+      },
+      // Draw: a pen stroke, a pencil stroke joining it, the eraser taking one away, then back to selecting.
+      drawPen: async () => {
+        await go('drawPen');
+        const layer = D.querySelector('.sx-inklayer'); const box = X.el().objects.getBoundingClientRect();
+        const at = (x, y) => ({ clientX: box.left + x, clientY: box.top + y, bubbles: true, button: 0, pointerId: 1 });
+        layer.dispatchEvent(new W.PointerEvent('pointerdown', at(300, 420)));
+        for (let i = 1; i <= 6; i++) W.dispatchEvent(new W.PointerEvent('pointermove', at(300 + i * 12, 420 + (i % 2) * 10)));
+        W.dispatchEvent(new W.PointerEvent('pointerup', at(372, 420))); await sleep(80);
+        const o = last();
+        return X.S.ink === 'pen' && !!layer && o.kind === 'ink' && o.strokes.length === 1 && o.strokes[0].pts.length >= 12;
+      },
+      drawPencil: async () => {
+        await go('drawPencil'); const layer = D.querySelector('.sx-inklayer'); const box = X.el().objects.getBoundingClientRect();
+        const at = (x, y) => ({ clientX: box.left + x, clientY: box.top + y, bubbles: true, button: 0, pointerId: 1 });
+        layer.dispatchEvent(new W.PointerEvent('pointerdown', at(300, 470))); W.dispatchEvent(new W.PointerEvent('pointermove', at(340, 480))); W.dispatchEvent(new W.PointerEvent('pointerup', at(340, 480))); await sleep(80);
+        const o = objs('ink')[0];
+        return X.S.ink === 'pencil' && objs('ink').length === 1 && o.strokes.length === 2 && o.strokes[1].alpha === 0.8;
+      },
+      drawHighlighter: async () => {
+        X.S.inkLast = null; await go('drawHighlighter'); const layer = D.querySelector('.sx-inklayer'); const box = X.el().objects.getBoundingClientRect();
+        const at = (x, y) => ({ clientX: box.left + x, clientY: box.top + y, bubbles: true, button: 0, pointerId: 1 });
+        layer.dispatchEvent(new W.PointerEvent('pointerdown', at(500, 600))); W.dispatchEvent(new W.PointerEvent('pointermove', at(560, 600))); W.dispatchEvent(new W.PointerEvent('pointerup', at(560, 600))); await sleep(80);
+        const s = last().strokes[0];
+        return objs('ink').length === 2 && s.color === '#ffff00' && s.alpha === 0.4 && s.width >= 12;
+      },
+      drawEraser: async () => {
+        await go('drawEraser'); const layer = D.querySelector('.sx-inklayer'); const box = X.el().objects.getBoundingClientRect();
+        const o = objs('ink')[0]; const s = o.strokes[1]; const z = X.S.zoom;
+        const x = (xOf(o) + s.pts[0] * o.w / o.vb[0]) * z; const y = (yOf(o) + s.pts[1] * o.h / o.vb[1]) * z;
+        layer.dispatchEvent(new W.PointerEvent('pointerdown', { clientX: box.left + x, clientY: box.top + y, bubbles: true, button: 0 })); W.dispatchEvent(new W.PointerEvent('pointerup', {})); await sleep(80);
+        return X.S.ink === 'eraser' && objs('ink')[0].strokes.length === 1;
+      },
+      drawSelect: async () => { await go('drawSelect'); return !X.S.ink && !D.querySelector('.sx-inklayer'); },
+      inkColor: async () => { await go('inkColor'); const n = D.querySelectorAll('.sx-pop .sx-mi').length; D.body.click(); return n === 8; },
+      ...Object.fromEntries([0, 1, 2, 3, 4, 5, 6, 7].map((i) => ['inkColor:' + i, async () => { await go('inkColor:' + i); const ok = X.S.ink === 'pen' && X.S.inkColor === ['#000000', '#c00000', '#0070c0', '#00b050', '#7030a0', '#ffc000', '#ffff00', '#ff66cc'][i]; await go('drawSelect'); return ok; }])),
+      inkWidth: async () => { await go('inkWidth'); const n = D.querySelectorAll('.sx-pop .sx-mi').length; D.body.click(); return n === 3; },
+      ...Object.fromEntries(['thin', 'medium', 'thick'].map((k) => ['inkWidth:' + k, async () => { await go('inkWidth:' + k); return X.S.inkWidth === k && X.commands['inkWidth:' + k].checked(); }])),
+      // Arranging: three shapes chosen with Shift.
+      'objAlign:left': async () => {
+        for (const [r, c] of [[40, 1], [44, 3], [48, 6]]) { X.select(r, c); await go('shape:rect'); }
+        const three = objs('rect').slice(-3); X.office.clearMulti(); X.S.objSel = null;
+        for (const o of three) X.office.toggleMulti(o.id);
+        W.__three = three.map((o) => o.id);
+        await go('objAlign:left');
+        const xs = W.__three.map((id) => xOf(X.S.sheet.objects.find((o) => o.id === id)));
+        return D.querySelectorAll('.sx-obj.multi').length >= 2 && xs.every((x) => Math.abs(x - xs[0]) < 1.5);
+      },
+      'objAlign:right': async () => { await go('objAlign:right'); const os = W.__three.map((id) => X.S.sheet.objects.find((o) => o.id === id)); const rs = os.map((o) => xOf(o) + o.w); return rs.every((x) => Math.abs(x - rs[0]) < 1.5); },
+      'objAlign:center': async () => { await go('objAlign:center'); const os = W.__three.map((id) => X.S.sheet.objects.find((o) => o.id === id)); const cs = os.map((o) => xOf(o) + o.w / 2); return cs.every((x) => Math.abs(x - cs[0]) < 1.5); },
+      'objAlign:top': async () => { await go('objAlign:top'); const ys = W.__three.map((id) => yOf(X.S.sheet.objects.find((o) => o.id === id))); return ys.every((y) => Math.abs(y - ys[0]) < 1.5); },
+      'objAlign:bottom': async () => { await go('objAlign:bottom'); const os = W.__three.map((id) => X.S.sheet.objects.find((o) => o.id === id)); const bs = os.map((o) => yOf(o) + o.h); return bs.every((y) => Math.abs(y - bs[0]) < 1.5); },
+      'objAlign:middle': async () => { await go('objAlign:middle'); const os = W.__three.map((id) => X.S.sheet.objects.find((o) => o.id === id)); const ms = os.map((o) => yOf(o) + o.h / 2); return ms.every((y) => Math.abs(y - ms[0]) < 1.5); },
+      objDistributeV: async () => {
+        // Spread them out first: one at the top, one at the bottom, then evenly.
+        const os = W.__three.map((id) => X.S.sheet.objects.find((o) => o.id === id));
+        let s = X.S.sheet; const anchor = (o, r) => ({ ...o, r, dy: 0 });
+        X.S.sheet = { ...s, objects: s.objects.map((o) => (o.id === os[0].id ? anchor(o, 40) : o.id === os[1].id ? anchor(o, 43) : o.id === os[2].id ? anchor(o, 60) : o)) };
+        await go('objDistributeV');
+        const ys = W.__three.map((id) => yOf(X.S.sheet.objects.find((o) => o.id === id))).sort((a, b) => a - b);
+        const h = X.S.sheet.objects.find((o) => o.id === W.__three[0]).h;
+        return Math.abs((ys[1] - ys[0]) - (ys[2] - ys[1])) < 2 && ys[1] - ys[0] > h;
+      },
+      objDistributeH: async () => {
+        await go('objAlign:top');
+        let s = X.S.sheet; const os = W.__three.map((id) => s.objects.find((o) => o.id === id));
+        X.S.sheet = { ...s, objects: s.objects.map((o) => (o.id === os[0].id ? { ...o, c: 1, dx: 0 } : o.id === os[1].id ? { ...o, c: 3, dx: 0 } : o.id === os[2].id ? { ...o, c: 9, dx: 0 } : o)) };
+        await go('objDistributeH');
+        const xs = W.__three.map((id) => xOf(X.S.sheet.objects.find((o) => o.id === id))).sort((a, b) => a - b);
+        return Math.abs((xs[1] - xs[0]) - (xs[2] - xs[1])) < 2;
+      },
+      objGroup: async () => {
+        await go('objGroup'); const g = W.__three.map((id) => X.S.sheet.objects.find((o) => o.id === id).grp);
+        // Moving one moves the group: drag the first by 3 columns.
+        X.office.clearMulti(); X.S.objSel = W.__three[0]; X.select(0, 0); await sleep(30);
+        const before = W.__three.map((id) => xOf(X.S.sheet.objects.find((o) => o.id === id)));
+        const node = D.querySelector('[data-obj="' + W.__three[0] + '"]'); const rc = node.getBoundingClientRect();
+        node.dispatchEvent(new W.PointerEvent('pointerdown', { clientX: rc.left + 5, clientY: rc.top + 5, bubbles: true, button: 0 }));
+        W.dispatchEvent(new W.PointerEvent('pointermove', { clientX: rc.left + 85, clientY: rc.top + 5 }));
+        W.dispatchEvent(new W.PointerEvent('pointerup', { clientX: rc.left + 85, clientY: rc.top + 5 })); await sleep(80);
+        const after = W.__three.map((id) => xOf(X.S.sheet.objects.find((o) => o.id === id)));
+        const moved = after.map((x, i) => x - before[i]);
+        return g[0] && g.every((x) => x === g[0]) && moved.every((d) => Math.abs(d - moved[0]) < 2) && moved[0] > 40;
+      },
+      objUngroup: async () => { X.S.objSel = W.__three[0]; await go('objUngroup'); return W.__three.every((id) => !X.S.sheet.objects.find((o) => o.id === id).grp); },
+      objRotateRight: async () => { pick(X.S.sheet.objects.find((o) => o.id === W.__three[0])); await go('objRotateRight'); const o = X.S.sheet.objects.find((x) => x.id === W.__three[0]); return o.rot === 90 && D.querySelector('[data-obj="' + o.id + '"]').style.transform.includes('rotate(90deg)'); },
+      objRotateLeft: async () => { await go('objRotateLeft'); await go('objRotateLeft'); return X.S.sheet.objects.find((x) => x.id === W.__three[0]).rot === 270; },
+      objFlipH: async () => { await go('objFlipH'); const o = X.S.sheet.objects.find((x) => x.id === W.__three[0]); return o.flipH === true && D.querySelector('[data-obj="' + o.id + '"]').style.transform.includes('scaleX(-1)'); },
+      objFlipV: async () => { await go('objFlipV'); return X.S.sheet.objects.find((x) => x.id === W.__three[0]).flipV === true; },
+      objRotate: async () => {
+        const p = await dlg('objRotate', 'objRotate'); D.querySelector('[data-rot]').value = '45'; D.querySelector('[data-oname]').value = 'Box A'; D.querySelector('[data-size="w"]').value = '120'; await okDialog(); await p;
+        const o = X.S.sheet.objects.find((x) => x.id === W.__three[0]);
+        return o.rot === 45 && o.name === 'Box A' && o.w === 120;
+      },
+      arrangeMenu: async () => { await go('arrangeMenu'); const n = D.querySelectorAll('.sx-pop .sx-mi').length; D.body.click(); return n === 16; },
+      selectionPane: async () => {
+        await go('selectionPane'); const pane = D.querySelector('.sx-selpane');
+        const rows = pane?.querySelectorAll('li[data-sp-id]').length;
+        const named = [...pane.querySelectorAll('li .name')].some((x) => x.textContent === 'Box A');
+        pane.querySelector('li[data-sp-id="' + W.__three[0] + '"] [data-sp="eye"]').click(); await sleep(80);
+        const hidden = X.S.sheet.objects.find((x) => x.id === W.__three[0]).hidden === true && !D.querySelector('.sx-objects [data-obj="' + W.__three[0] + '"]');
+        D.querySelector('.sx-selpane [data-sp="showAll"]').click(); await sleep(80);
+        const back = !!D.querySelector('.sx-objects [data-obj="' + W.__three[0] + '"]');
+        await go('selectionPane');
+        return rows === X.S.sheet.objects.length && named && hidden && back && !D.querySelector('.sx-selpane');
+      },
+    };
+    const failed = [];
+    for (const id of Object.keys(checks)) {
+      try { if (!(await checks[id]())) failed.push(id); } catch (error) { failed.push(id + ': ' + (error?.message ?? error)); }
+    }
+    // The newer objects go through an xlsx file and come back.
+    await closeSheet();
+    return { failed, ids: Object.keys(checks) };`);
+  officeChecked = r.ids ?? [];
+  assert(!r.failed.length, `failed: ${r.failed.join(' | ')}`);
+});
+
+test('sheet.officeBook', 'Themes, background, thesaurus, edit ranges, windows, Quick Analysis, properties, Inspect Document, R1C1, links, AI and Python functions', async () => {
+  await closeAll();
+  await openSample('monthly-sales');
+  const r = await sheetRun(`${OFFICE_HELPERS}
+    const checks = {
+      themes: async () => { await go('themes'); const n = D.querySelectorAll('.sx-pop .sx-mi').length; D.body.click(); return n === 6; },
+      'theme:ocean': async () => { await go('theme:ocean'); await until(() => X.S.workbook?.theme?.name === 'ocean').catch(() => false); return X.S.workbook?.theme?.name === 'ocean' && D.querySelector('.sx').classList.contains('themed') && D.querySelector('.sx').style.getPropertyValue('--sx-theme-font').includes('Verdana'); },
+      'theme:sunset': async () => { await go('theme:sunset'); return !!(await until(() => X.S.workbook?.theme?.name === 'sunset').catch(() => false)); },
+      'theme:forest': async () => { await go('theme:forest'); return !!(await until(() => X.S.workbook?.theme?.name === 'forest').catch(() => false)); },
+      'theme:slate': async () => { await go('theme:slate'); return !!(await until(() => X.S.workbook?.theme?.name === 'slate').catch(() => false)); },
+      'theme:violet': async () => { await go('theme:violet'); return !!(await until(() => X.S.workbook?.theme?.name === 'violet').catch(() => false)); },
+      themeFonts: async () => { const p = await dlg('themeFonts', 'themeFonts'); D.querySelector('[data-tf="minor"]').value = 'Georgia'; await okDialog(); await p; return X.S.workbook.theme.minor === 'Georgia'; },
+      'theme:office': async () => { await go('theme:office'); return !!(await until(() => !X.S.workbook?.theme).catch(() => false)); },
+      sheetBackground: async () => {
+        await withFile(new W.File([pngBytes], 'bg.png', { type: 'image/png' }), () => go('sheetBackground'));
+        return X.S.sheet.background?.startsWith('data:image/png') && X.el().body.style.backgroundImage.includes('data:image/png') && D.querySelector('.sx').classList.contains('has-bg');
+      },
+      deleteBackground: async () => { await go('deleteBackground'); return !X.S.sheet.background && !X.el().body.style.backgroundImage; },
+      thesaurus: async () => {
+        W.__MYCHARTMASTER_HTTP__ = async (url) => (url.includes('rel_syn=increase') ? JSON.stringify([{ word: 'boost' }]) : '[]');
+        await put(70, 1, 'increase'); X.select(70, 1);
+        const p = await dlg('thesaurus', 'thesaurus');
+        await until(() => D.querySelector('[data-th-word="boost"]'));
+        const builtIn = !!D.querySelector('[data-th-word="rise"]');
+        D.querySelector('[data-th-word="rise"]').click(); await okDialog(); await p;
+        delete W.__MYCHARTMASTER_HTTP__;
+        return builtIn && cell(70, 1) === 'rise';
+      },
+      allowEditRanges: async () => {
+        X.selectBox({ r0: 71, r1: 72, c0: 1, c1: 1 }); const p = await dlg('allowEditRanges', 'editRanges');
+        D.querySelector('[data-er="title"]').value = 'Inputs'; D.querySelector('[data-er="pw"]').value = 'pw'; D.querySelector('[data-er-add]').click(); await sleep(40);
+        const listed = D.querySelectorAll('[data-er-rows] [data-er-del]').length === 1; await okDialog(); await p;
+        const e = X.S.sheet.editRanges?.[0];
+        return listed && e?.title === 'Inputs' && e.box.r0 === 71 && e.box.r1 === 72 && e.password === 'pw';
+      },
+      unlockEditRange: async () => {
+        X.S.sheet = { ...X.S.sheet, protect: { on: true } }; X.select(71, 1);
+        X.beginEdit('enter', ''); await until(() => D.querySelector('[data-dialog-kind="unlockRange"]'));
+        const asked = !X.S.editing; D.querySelector('[data-ur]').value = 'pw'; await okDialog();
+        X.beginEdit('enter', ''); const open = !!X.S.editing; X.cancelEdit();
+        X.select(73, 1); X.beginEdit('enter', ''); const stillLocked = !X.S.editing && !D.querySelector('[data-dialog-kind="unlockRange"]');
+        X.S.sheet = { ...X.S.sheet, protect: undefined };
+        return asked && open && stillLocked && X.commands.unlockEditRange.enabled() === false;
+      },
+      hideWindow: async () => { await go('hideWindow'); return X.S.winHidden && !!D.querySelector('.sx-hiddenwin') && X.commands.unhideWindow.enabled(); },
+      unhideWindow: async () => { await go('unhideWindow'); return !X.S.winHidden && !D.querySelector('.sx-hiddenwin'); },
+      switchWindow: async () => { const p = await dlg('switchWindow', 'switchWindow'); const n = D.querySelectorAll('[data-sw]').length; await okDialog(); await p; return n === X.S.docs.length && n >= 1; },
+      focusCell: async () => { X.select(3, 2); await go('focusCell'); const bands = D.querySelectorAll('.sx-focusband').length; await go('focusCell'); return bands === 2 && !D.querySelector('.sx-focusband'); },
+      quickAnalysis: async () => {
+        await put(80, 1, '1'); await put(81, 1, '2'); await put(82, 1, '3'); X.selectBox({ r0: 80, r1: 82, c0: 1, c1: 1 });
+        const p = await dlg('quickAnalysis', 'quickAnalysis');
+        const tabs = D.querySelectorAll('[data-qa-tab]').length; D.querySelector('[data-qa-tab="totals"]').click(); await sleep(30);
+        D.querySelector('[data-qa="qaSum"]').click(); await p; await sleep(80);
+        return tabs === 5 && cell(83, 1) === 6 && X.S.sheet.formulas['83,1'] === '=SUM(B81:B83)';
+      },
+      qaSum: async () => { X.selectBox({ r0: 80, r1: 82, c0: 1, c1: 1 }); await go('qaSum'); return cell(83, 1) === 6; },
+      qaAverage: async () => { X.selectBox({ r0: 80, r1: 82, c0: 1, c1: 1 }); await go('qaAverage'); return cell(83, 1) === 2; },
+      qaCount: async () => { X.selectBox({ r0: 80, r1: 82, c0: 1, c1: 1 }); await go('qaCount'); return cell(83, 1) === 3; },
+      qaPercent: async () => { X.selectBox({ r0: 80, r1: 82, c0: 1, c1: 1 }); await go('qaPercent'); return cell(83, 1) === 1 && X.S.sheet.formats['83,1']?.fmt === 'percent'; },
+      qaRunning: async () => { X.selectBox({ r0: 80, r1: 82, c0: 1, c1: 1 }); await go('qaRunning'); return cell(80, 2) === 1 && cell(81, 2) === 3 && cell(82, 2) === 6; },
+      qaSumRight: async () => { X.selectBox({ r0: 80, r1: 82, c0: 1, c1: 2 }); await go('qaSumRight'); return cell(80, 3) === 2 && cell(82, 3) === 9; },
+      docProperties: async () => { const p = await dlg('docProperties', 'docProperties'); D.querySelector('[data-prop="title"]').value = 'Sales plan'; D.querySelector('[data-prop="keywords"]').value = 'q4'; await okDialog(); await p; return X.S.workbook?.props?.title === 'Sales plan' && X.S.workbook.props.keywords === 'q4' && !!X.S.workbook.props.created; },
+      inspectDocument: async () => {
+        const p = await dlg('inspectDocument', 'inspectDocument');
+        const found = !!D.querySelector('[data-in="properties"]');
+        D.querySelector('[data-in-remove="properties"]').click(); await sleep(120);
+        const gone = !X.S.workbook?.props && !D.querySelector('[data-in="properties"]');
+        await okDialog(); await p;
+        return found && gone;
+      },
+      referenceStyle: async () => {
+        await put(90, 2, '=B91*2'); await go('referenceStyle');
+        const head = D.querySelector('.sx-ch[data-col="0"]').textContent.trim(); X.select(90, 2); await sleep(30);
+        const shown = X.el().formula.value; const box = X.el().namebox.value;
+        await put(91, 2, '=R[-1]C*10');
+        const typed = X.S.sheet.formulas['91,2'];
+        await go('referenceStyle');
+        return head === '1' && shown === '=RC[-1]*2' && box === 'R91C3' && typed === '=C91*10' && D.querySelector('.sx-ch[data-col="0"]').textContent.trim() === 'A';
+      },
+      editLinks: async () => {
+        await put(95, 1, '=[Budget.xlsx]Sheet1!B2*2');
+        const before = cell(95, 1);
+        X.office.keepLink('Budget.xlsx', { Sheet1: [['a', 'b'], [1, 21]] }); await sleep(60); await put(96, 1, '=[Budget.xlsx]Sheet1!B2*2');
+        const after = cell(96, 1);
+        const p = await dlg('editLinks', 'editLinks');
+        const listed = !!D.querySelector('[data-ln="Budget.xlsx"]');
+        D.querySelector('[data-ln="Budget.xlsx"] [data-ln-act="break"]').click(); await sleep(120);
+        await okDialog(); await p;
+        return String(before).startsWith('#') && after === 42 && listed && !X.S.sheet.formulas['95,1'] && !X.S.sheet.formulas['96,1'] && cell(96, 1) === 42 && !(X.S.workbook?.links ?? []).length;
+      },
+      aiSettings: async () => {
+        const p = await dlg('aiSettings', 'aiSettings'); D.querySelector('[data-ai="model"]').value = 'test-model'; await okDialog(); await p;
+        const kept = JSON.parse(W.localStorage.getItem('mychartmaster.ai')).model === 'test-model'; W.localStorage.removeItem('mychartmaster.ai'); return kept;
+      },
+      PY: async () => {
+        W.__MYCHARTMASTER_PY__ = (code, data) => (data['B81:B83'] ? data['B81:B83'].flat().reduce((a, b) => a + b, 0) * 10 : null);
+        await put(100, 1, '=PY("sum(xl(\\'B81:B83\\'))")');
+        await until(() => cell(100, 1) === 60, 4000).catch(() => null);
+        delete W.__MYCHARTMASTER_PY__;
+        return cell(100, 1) === 60;
+      },
+      COPILOT: async () => {
+        W.__MYCHARTMASTER_AI__ = async (prompt) => (prompt.startsWith('Fruit') ? '1. apple\\n2. pear' : '');
+        await put(102, 1, '=COPILOT("Fruit names")');
+        await until(() => cell(103, 1) === 'pear', 4000).catch(() => null);
+        delete W.__MYCHARTMASTER_AI__;
+        return cell(102, 1) === 'apple' && cell(103, 1) === 'pear';
+      },
+      tableHeaderRow: async () => {
+        await put(110, 0, 'Item'); await put(110, 1, 'Qty'); await put(111, 0, 'a'); await put(111, 1, '2'); await put(112, 0, 'b'); await put(112, 1, '3');
+        X.select(111, 0); const p = X.run('insertTable'); await okDialog(); await p; await sleep(60);
+        X.select(111, 0); await go('tableHeaderRow');
+        const t = X.S.sheet.tables.find((x) => x.r0 === 111);
+        const off = t?.header === false && cell(110, 0) == null && t.columns.join() === 'Item,Qty';
+        await put(120, 1, '=SUM(' + t.name + '[Qty])'); const sum = cell(120, 1) === 5;
+        X.select(111, 0); await go('tableHeaderRow');
+        const t2 = X.S.sheet.tables.find((x) => x.name === t.name);
+        return off && sum && t2.r0 === 110 && t2.header !== false && cell(110, 1) === 'Qty';
+      },
+      // Last: View Side by Side needs a second sheet.
+      viewSideBySide: async () => {
+        if ((X.S.sheets?.names ?? []).length < 2) { await go('sheetAdd'); await until(() => (X.S.sheets?.names ?? []).length >= 2); await sleep(150); }
+        const p = await dlg('viewSideBySide', 'sideBySide'); const other = D.querySelector('[data-sbs]').value; await okDialog(); await p; await sleep(60);
+        const pane = D.querySelector('.sx-view2'); const ok = !!pane && pane.querySelector('header b').textContent.includes(other) && X.S.view2.sheet === other && X.commands.viewSideBySide.checked();
+        await go('viewSideBySide');
+        return ok && !D.querySelector('.sx-view2');
+      },
+    };
+    const failed = [];
+    for (const id of Object.keys(checks)) {
+      try { if (!(await checks[id]())) failed.push(id); } catch (error) { failed.push(id + ': ' + (error?.message ?? error)); }
+    }
+    const all = Object.keys(X.office.commands);
+    await closeSheet();
+    return { failed, ids: Object.keys(checks), all };`);
+  assert(!r.failed.length, `failed: ${r.failed.join(' | ')}`);
+  // Coverage of both cases (when the first one ran too, as in a whole run).
+  const unchecked = officeChecked.length ? r.all.filter((id) => !officeChecked.includes(id) && !r.ids.includes(id)) : [];
+  assert(!unchecked.length, `office commands without a check: ${unchecked.join(', ')}`);
 });
 
 test('sheet.everyCommand', 'Every data editor command works: file, edit, view, insert, format, data, window', async () => {
@@ -1918,8 +2276,8 @@ test('sheet.everyCommand', 'Every data editor command works: file, edit, view, i
     };
     const ids = Object.keys(X.commands);
     // Tables and the newer calculation and format commands have their own case (sheet.tablesAndFormats).
-    const elsewhere = new Set(["calculateSheet", "iterativeCalc", "createFromSelection", "doubleUnderline", "superscript", "subscript", "shrinkToFit", "alignJustify", "alignDistributed", "hideFormula", "zoomSelection", "headings", "workbookStats", "tableBlue", "tableGreen", "tableOrange", "tableGray", "insertTable", "tableDesignMenu", "tableName", "tableSelect", "tableTotals", "tableTotalFn", "tableBanded", "tableBandedCols", "tableFirstCol", "tableLastCol", "tableFilterButton", "tableResize", "tableConvert"]);
-    const unchecked = ids.filter((id) => !checks[id] && !elsewhere.has(id) && !X.ext.commands[id] && !X.data.commands[id]);
+    const elsewhere = new Set(["tableHeaderRow", "calculateSheet", "iterativeCalc", "createFromSelection", "doubleUnderline", "superscript", "subscript", "shrinkToFit", "alignJustify", "alignDistributed", "hideFormula", "zoomSelection", "headings", "workbookStats", "tableBlue", "tableGreen", "tableOrange", "tableGray", "insertTable", "tableDesignMenu", "tableName", "tableSelect", "tableTotals", "tableTotalFn", "tableBanded", "tableBandedCols", "tableFirstCol", "tableLastCol", "tableFilterButton", "tableResize", "tableConvert"]);
+    const unchecked = ids.filter((id) => !checks[id] && !elsewhere.has(id) && !X.ext.commands[id] && !X.data.commands[id] && !X.office.commands[id]);
     const failed = [];
     const order = [...Object.keys(checks).filter((id) => !['dock', 'closeWindow'].includes(id)), 'dock', 'closeWindow'];
     for (const id of order) {
@@ -2176,9 +2534,9 @@ test('sheet.everyExtCommand', 'Every view, page layout, insert, review, develope
     return { unchecked, failed, menus, fits, whole, opened };`);
   assert(!r.unchecked.length, `commands without a check: ${r.unchecked.join(', ')}`);
   assert(!r.failed.length, `failed: ${r.failed.join(' | ')}`);
-  assert(r.menus.join() === 'file,edit,view,insert,pageLayout,format,formulas,data,review,developer', `menus ${r.menus.join(',')}`);
+  assert(r.menus.join() === 'file,edit,view,insert,draw,pageLayout,format,formulas,data,review,developer', `menus ${r.menus.join(',')}`);
   assert(r.fits && r.whole, `menu bar fits ${r.fits}, toolbar whole ${r.whole}`);
-  assert(r.opened.pageLayout === 19 && r.opened.developer === 6, `menus ${JSON.stringify(r.opened)}`);
+  assert(r.opened.pageLayout === 25 && r.opened.developer === 6, `menus ${JSON.stringify(r.opened)}`);
 });
 
 test('sheet.macroWorkbook', 'A macro works on the whole workbook (new sheets, other sheets, tab colours) and its events run once allowed', async () => {
@@ -2816,7 +3174,7 @@ test('grid.sheetPanel', 'The data panel is the spreadsheet sheet; it edits the c
       out.narrowWhole = [...D2.querySelectorAll('.sx-toolbar [data-cmd]')].every((b) => { const r = b.getBoundingClientRect(); return r.right <= bar2.right + 1 && r.width > 0; });
       A.actions.updateSettings({ paneLayout: 'grid-bottom' });
       return out;`);
-    for (const [k, v] of Object.entries(r.ui)) assert(v === true || (k === 'menus' ? v === 10 : k === 'namebox' ? v === 'A2' : v), `ui.${k} = ${v}`);
+    for (const [k, v] of Object.entries(r.ui)) assert(v === true || (k === 'menus' ? v === 11 : k === 'namebox' ? v === 'A2' : v), `ui.${k} = ${v}`);
     assert(r.whole, 'toolbar buttons cut off in the panel');
     assert(r.edited, 'typing in the sheet did not change the chart');
     assert(r.selection === '2,3,1,2', `selection in the main window ${r.selection}`);

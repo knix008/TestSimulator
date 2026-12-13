@@ -11,6 +11,7 @@ import { modulesToSource, readVbaProject } from './vba.js';
 import { mashupFromPart, queriesFromSection, readMashup } from './mashup.js';
 import { readFileModel } from './xlsx-model.js';
 import { tableFromXml } from './sheet-tables.js';
+import { externalLinkFromXml, linkFormulaFromFile, readCoreProps, themeFromXml } from './office.js';
 import { attr, childrenNamed, decodeEntities, findAll, findFirst, localName, parseXml, textOf } from './xml.js';
 import { groupsFromLevels, readComments, readDrawing, readPageSetup, readPrintNames, readSparklines, readTabColor } from './xlsx-more.js';
 
@@ -259,6 +260,14 @@ export async function parseXlsx(bytes, { sheet = 0, ...options } = {}) {
   const sheetParts = xlsxSheetParts(xml, stylesXml, files, sheets[index].path, findAll(workbook, 'definedName'), index);
   // Formulas › Calculation options: manual in the file → manual on the sheet.
   sheetParts.sheetName = sheets[index].name;
+  // This program's own parts of the sheet (newer objects, edit ranges, background picture) in place of what the
+  // file format kept of them.
+  const ownMore = readBookPart(files)?.sheetMore?.[index] ?? null;
+  if (Array.isArray(ownMore?.objects)) { sheetParts.objects = ownMore.objects; sheetParts.any = true; }
+  if (ownMore?.editRanges || ownMore?.background) sheetParts.any = true;
+  // Links to other workbooks: "[1]Sheet1!A1" in the file → "[Book.xlsx]Sheet1!A1".
+  const links = fileLinks(files);
+  const linkFiles = links.map((l) => l.file);
   const calcPr = findFirst(workbook, 'calcPr');
   if (attr(calcPr, 'calcMode') === 'manual') { sheetParts.calc = { manual: true }; sheetParts.any = true; }
   // Iterative calculation: loops worked out up to iterateCount times, until values move less than iterateDelta.
@@ -276,7 +285,7 @@ export async function parseXlsx(bytes, { sheet = 0, ...options } = {}) {
       const [r, c] = key.split(',').map(Number);
       const R = r + dr;
       const C = c - dc;
-      if (R >= 1 && C >= 0 && C < cols) formulas[`${R},${C}`] = moveFormula(text, dr, -dc);
+      if (R >= 1 && C >= 0 && C < cols) formulas[`${R},${C}`] = moveFormula(linkFormulaFromFile(text, linkFiles), dr, -dc);
     }
     const formats = {};
     // Cell styles (font, fill, alignment, borders, unlocked), then the number format codes over them.
@@ -296,6 +305,8 @@ export async function parseXlsx(bytes, { sheet = 0, ...options } = {}) {
       if (R >= 1 && C >= 0 && C < cols) formats[`${R},${C}`] = { ...(formats[`${R},${C}`] ?? {}), fmt: 'custom', code };
     }
     const extra = placeSheetParts(sheetParts, dr, -dc, cols);
+    if (ownMore?.editRanges) extra.editRanges = ownMore.editRanges;
+    if (ownMore?.background) extra.background = ownMore.background;
     if (Object.keys(formulas).length || Object.keys(formats).length || Object.keys(extra).length) extras = { formulas, formats, widths: {}, ...extra };
   }
   const sheetMeta = sheets.map((s, i) => ({ hidden: s.hidden, color: i === index ? readTabColor(xml) : readTabColor(parseXml(zipText(files, s.path) ?? '')) }));
@@ -305,6 +316,11 @@ export async function parseXlsx(bytes, { sheet = 0, ...options } = {}) {
   const ownPart = Boolean(book);
   const ownViews = book?.sheetViews?.[index];
   if (book?.sheetViews) { book = { ...book }; delete book.sheetViews; }
+  if (book?.sheetMore) { book = { ...book }; delete book.sheetMore; }
+  // The theme, the document's properties and the linked workbooks' kept values, as the file has them.
+  if (!book?.theme) { const theme = themeFromXml(zipText(files, 'xl/theme/theme1.xml')); if (theme && theme.name !== 'office') book = { ...(book ?? {}), theme }; }
+  if (!book?.props) { const props = readCoreProps(zipText(files, 'docProps/core.xml')); if (Object.keys(props).some((k) => !['created', 'modified'].includes(k))) book = { ...(book ?? {}), props }; }
+  if (!book?.links && links.length) book = { ...(book ?? {}), links };
   const views = Array.isArray(ownViews) && ownViews.length ? ownViews : fileViews(workbook, xml);
   if (views.length) extras = { formulas: {}, formats: {}, widths: {}, ...(extras ?? {}), views };
   if (!book?.macros && files.has('xl/vbaProject.bin')) {
@@ -393,6 +409,26 @@ function fileViews(workbook, xml) {
     out.push({ name, zoom: (Number(attr(v, 'scale')) || 100) / 100, gridlines: attr(v, 'showGridLines') !== '0' && attr(v, 'showGridLines') !== 'false', ...(frozen ? { freeze: { rows: Number(attr(pane, 'ySplit')) || 0, cols: Number(attr(pane, 'xSplit')) || 0 } } : {}) });
   }
   return out;
+}
+
+/** The workbooks a file links to: [{ file, sheets: { name: rows } }] in the order of its external references. */
+function fileLinks(files) {
+  const wb = zipText(files, 'xl/workbook.xml') ?? '';
+  const ids = [...wb.matchAll(/<externalReference\b[^>]*r:id="([^"]+)"/g)].map((m) => m[1]);
+  if (!ids.length) return [];
+  const rels = zipText(files, 'xl/_rels/workbook.xml.rels') ?? '';
+  const target = (xml, id) => { const m = new RegExp(`<Relationship\\b[^>]*Id="${id}"[^>]*>`).exec(xml); return m ? decodeEntities(/Target="([^"]*)"/.exec(m[0])?.[1] ?? '') : null; };
+  return ids.map((id) => {
+    const t = target(rels, id);
+    if (!t) return null;
+    const path = t.startsWith('/') ? t.slice(1) : `xl/${t.replace(/^\.\//, '')}`;
+    const xml = zipText(files, path);
+    if (!xml) return null;
+    const name = path.split('/').pop();
+    const own = zipText(files, path.replace(name, `_rels/${name}.rels`)) ?? '';
+    const file = decodeEntities(/Target="([^"]*)"/.exec(own)?.[1] ?? name).replace(/^file:\/+/, '');
+    return externalLinkFromXml(xml, decodeURIComponent(file));
+  }).filter(Boolean);
 }
 
 /** The workbook's own parts this program wrote into the file (macros, queries, data model …), or null. */

@@ -58,6 +58,11 @@ pub struct Config {
     /// Calling out (the host's "call a phone"): the SIP trunk or PBX that places calls to phone
     /// numbers, host[:port]; empty: only full SIP addresses (number@host) can be called.
     pub sip_trunk: String,
+    /// H.323 gatekeeper (RAS), host[:port] (UDP 1719 when none is given); empty: none.
+    pub h323_gatekeeper: String,
+    /// The aliases the server registers there, comma-separated (digits: dialled digits, anything
+    /// else an H.323 ID); empty: the server's name.
+    pub h323_alias: String,
     /// Single sign-on (sso.rs): "off", "optional" (people may sign in), "create" (signing in to start
     /// or schedule meetings) or "required" (also to join).
     pub sso_policy: String,
@@ -115,6 +120,8 @@ impl Default for Config {
             sip_number: String::new(),
             sip_address: String::new(),
             sip_trunk: String::new(),
+            h323_gatekeeper: String::new(),
+            h323_alias: String::new(),
             sso_policy: "off".into(),
             sso_issuer: String::new(),
             sso_client_id: String::new(),
@@ -348,6 +355,15 @@ impl Config {
             if x.is_empty() || crate::sip::valid_host_port(&x) {
                 self.sip_trunk = x;
             }
+        }
+        if let Some(x) = s("h323Gatekeeper") {
+            let x = x.trim().to_string();
+            if x.is_empty() || crate::sip::valid_host_port(&x) {
+                self.h323_gatekeeper = x;
+            }
+        }
+        if let Some(x) = s("h323Alias") {
+            self.h323_alias = x.split(',').map(|a| a.trim().chars().filter(|c| !c.is_control()).take(64).collect::<String>()).filter(|a| !a.is_empty()).take(8).collect::<Vec<_>>().join(", ");
         }
         if let Some(x) = s("sipAddress") {
             let x = x.trim().to_string();

@@ -8,7 +8,7 @@ import { install as installMore } from './formula-more.js';
 import { install as installExt, isImageValue, imageText } from './formula-ext.js';
 import { install as installTypes, isTypedValue, typedText } from './datatypes.js';
 
-export const ERRORS = ['#NULL!', '#DIV/0!', '#VALUE!', '#REF!', '#NAME?', '#NUM!', '#N/A', '#CIRC!', '#SPILL!', '#CALC!', '#BUSY!', '#BLOCKED!', '#CONNECT!', '#FIELD!', '#UNKNOWN!'];
+export const ERRORS = ['#NULL!', '#DIV/0!', '#VALUE!', '#REF!', '#NAME?', '#NUM!', '#N/A', '#CIRC!', '#SPILL!', '#CALC!', '#BUSY!', '#BLOCKED!', '#CONNECT!', '#FIELD!', '#UNKNOWN!', '#PYTHON!'];
 export class FormulaError {
   constructor(code) { this.error = code; }
   toString() { return this.error; }
@@ -1275,6 +1275,7 @@ const EXT = installExt(FUNCTIONS, {
   bookInfo: () => (activeInfo ? activeInfo() ?? {} : {}),
   external: (kind, key) => (activeExternal ? activeExternal(kind, key) : err('#CONNECT!')),
   evaluateRaw: (formula, ctx, at) => evaluate(formula, { get: ctx.get, bounds: ctx.bounds, formulaAt: ctx.formulaAt, at, cubeRaw: true }),
+  evaluateArray: (formula, ctx, at) => evaluate(formula, { get: ctx.get, bounds: ctx.bounds, formulaAt: ctx.formulaAt, at, array: true }),
 });
 
 /** Function names, for the formula bar's list and the "Insert function" menu. */
@@ -1643,7 +1644,9 @@ function defaultBook() {
   return (name) => {
     const key = String(name).toUpperCase();
     if (cache.has(key)) return cache.get(key);
-    const rows = activeBook ? activeBook(key) : null;
+    let rows = activeBook ? activeBook(key) : null;
+    // Another workbook's sheet ("[Book.xlsx]Sheet1"): the values kept for the link (Data › Edit Links).
+    if (rows == null && key.startsWith('[')) { try { rows = activeInfo?.()?.links?.[key] ?? null; } catch { rows = null; } }
     const sheet = Array.isArray(rows) ? { get: (r, c) => rows[r]?.[c] ?? null, rows: rows.length, cols: maxOf(rows.map((r) => r?.length ?? 0), 0) } : null;
     cache.set(key, sheet);
     return sheet;

@@ -1,0 +1,108 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "MyMDShare",
+  "mainBinaryName": "MyMDShare",
+  "identifier": "com.shkwon.mymdshare",
+  "build": {
+    "beforeDevCommand": "",
+    "devUrl": "http://127.0.0.1:1460",
+    "beforeBuildCommand": "cargo xtask web",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [],
+    "withGlobalTauri": true,
+    "security": {
+      "csp": null,
+      "assetProtocol": {
+        "enable": true,
+        "scope": [
+          "$APPDATA/**",
+          "$APPLOCALDATA/**",
+          "$APPCONFIG/**"
+        ]
+      }
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "publisher": "SHKWON",
+    "copyright": "Copyright (c) SHKWON (knix008@naver.com)",
+    "category": "Productivity",
+    "shortDescription": "Markdown knowledge base",
+    "longDescription": "A knowledge base on a folder of Markdown notes: live preview editor, wiki links and backlinks, graph view, canvas, tags, properties, search, daily notes, templates, bookmarks, outline, slides, file recovery, workspaces, sharing notes as a website, PDF and printing.",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "resources": {
+      "icons/note.ico": "note.ico",
+      "icons/note.png": "note.png",
+      "../docs/UsersGuide.html": "docs/UsersGuide.html",
+      "../docs/UsersGuide.en.html": "docs/UsersGuide.en.html",
+      "../docs/Tutorial.html": "docs/Tutorial.html",
+      "../docs/Tutorial.en.html": "docs/Tutorial.en.html",
+      "../docs/images/": "docs/images/",
+      "../samples/": "samples/"
+    },
+    "fileAssociations": [
+      {
+        "ext": [
+          "canvas"
+        ],
+        "name": "MyMDShare.Canvas",
+        "description": "MyMDShare Canvas",
+        "mimeType": "application/x-mymdshare-canvas",
+        "role": "Editor"
+      }
+    ],
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": [
+          "Korean",
+          "English"
+        ],
+        "displayLanguageSelector": true,
+        "installerIcon": "icons/icon.ico",
+        "headerImage": "windows/installerHeader.bmp",
+        "sidebarImage": "windows/installerSidebar.bmp",
+        "installerHooks": "windows/hooks.nsh",
+        "startMenuFolder": "MyMDShare"
+      }
+    },
+    "macOS": {
+      "minimumSystemVersion": "11.0"
+    },
+    "linux": {
+      "deb": {
+        "depends": [
+          "libwebkit2gtk-4.1-0",
+          "libgtk-3-0"
+        ],
+        "files": {
+          "/usr/share/mime/packages/mymdshare.xml": "linux/mymdshare.xml",
+          "/usr/share/icons/hicolor/256x256/mimetypes/application-x-mymdshare-canvas.png": "icons/note.png"
+        },
+        "postInstallScript": "linux/postinst.sh",
+        "postRemoveScript": "linux/postrm.sh"
+      },
+      "rpm": {
+        "depends": [
+          "webkit2gtk4.1",
+          "gtk3"
+        ],
+        "files": {
+          "/usr/share/mime/packages/mymdshare.xml": "linux/mymdshare.xml",
+          "/usr/share/icons/hicolor/256x256/mimetypes/application-x-mymdshare-canvas.png": "icons/note.png"
+        },
+        "postInstallScript": "linux/postinst.sh",
+        "postRemoveScript": "linux/postrm.sh"
+      }
+    }
+  }
+}

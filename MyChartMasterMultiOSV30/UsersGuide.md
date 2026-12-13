@@ -144,6 +144,45 @@ DOCX · Markdown 문서, CSV · xlsx 데이터로 내보내고 인쇄합니다. 
 - 서식 메뉴의 **이중 밑줄 · 위 첨자 · 아래 첨자 · 셀에 맞춤 · 양쪽 맞춤 · 균등 분할**, 검토 메뉴의 **수식 숨기기**(시트를 보호하면
   수식 입력줄에 수식이 보이지 않음)와 **통합 문서 통계**, 보기 메뉴의 **선택 영역 확대/축소 · 머리글** 표시도 있습니다.
 
+##### 개체, 그리기, 정렬 (삽입 · 그리기 · 페이지 레이아웃 메뉴)
+
+- **다이어그램 그래픽**: 목록형 · 프로세스형 · 주기형 · 계층 구조형 · 피라미드형 · 벤 다이어그램 · 행렬형 · 방사형 중에서 고르고
+  텍스트 창에 한 줄에 항목 하나를 씁니다(공백 두 칸 들여쓰기 = 하위 수준). 두 번 누르거나 **개체 편집**으로 다시 고칩니다.
+- **아이콘**(검색 · 색), **3D 모델**(OBJ · STL 파일; **3D 모델 보기**에서 돌리기 · 기울이기 · 앞 · 위 같은 보기),
+  **스크린샷**(화면 · 창을 골라 그림으로), **아트 텍스트**(채우기 · 윤곽선 · 그라데이션 · 그림자 · 네온 · 반사 · 금색 · 형광),
+  **서명란**(서명자 · 직함; **서명**에서 이름이나 서명 그림과 날짜를 넣음), **개체(파일 포함)**(아무 파일이나 시트에 넣고
+  **포함된 파일 열기**로 다시 꺼냄).
+- **그리기** 메뉴: 펜 · 연필 · 형광펜으로 시트 위에 그리고(잇달아 그린 획은 한 잉크 개체), 지우개로 획을 하나씩 지웁니다.
+  잉크 색 8가지와 두께 3가지. **개체 선택**으로 그리기를 끝냅니다.
+- **정렬**: Shift(또는 Ctrl)+클릭으로 개체 여럿을 고른 뒤 왼쪽 · 가운데 · 오른쪽 · 위쪽 · 중간 · 아래쪽 맞춤, 가로 · 세로 간격을
+  동일하게, **그룹**(함께 움직임) · 그룹 해제, 90° 회전, 좌우 · 상하 대칭, **크기 및 회전**(각도 · 크기 · 이름 · 대체 텍스트).
+  **선택 창**(Alt+F10)은 시트의 개체를 이름으로 보여 주고, 눈 단추로 숨기거나 보이고, 위 · 아래 단추로 순서를 바꿉니다(두 번
+  누르면 이름 바꾸기).
+- **테마**(기본 · 바다 · 노을 · 숲 · 슬레이트 · 보라)는 다이어그램 · 아트 텍스트 색과 시트 글꼴을 바꾸고, **테마 글꼴**로 제목 ·
+  본문 글꼴을 고릅니다. **배경**은 시트 뒤에 그림을 깝니다(**배경 삭제**).
+- xlsx 로 저장해도 이 개체들(다른 프로그램에서는 도형으로 보임), 테마, 편집 허용 범위, 배경이 그대로 돌아옵니다.
+
+##### 검토 · 보기 · 파일의 나머지 도구
+
+- **동의어 사전**(Shift+F7): 셀의 단어와 뜻이 같은 단어(내장 목록, 연결되어 있으면 웹에서 더)를 보여 주고, 고른 단어로 바꿉니다.
+- **범위 편집 허용**: 시트를 보호해도 바꿀 수 있는 범위를 이름과 (선택) 암호로 정합니다. 암호가 있는 범위의 셀을 고치려 하면
+  암호를 묻습니다(**범위 잠금 해제**).
+- **창 숨기기 · 창 숨기기 취소**, **나란히 보기**(다른 시트를 오른쪽 창에 같이 스크롤), **창 전환**(열린 파일 목록), **포커스 셀**
+  (활성 셀의 행과 열을 강조).
+- **빠른 분석**(Ctrl+Shift+Q): 고른 범위에 서식(데이터 막대 · 색조 · 아이콘 · 보다 큼 · 상위 10), 차트, **합계**(합계 · 평균 · 개수 ·
+  총합 % · 누계 · 오른쪽 열 합계 수식), 표 · 피벗 테이블, 스파크라인을 한 번에.
+- 파일 메뉴의 **속성**(제목 · 주제 · 만든 이 · 태그 · 범주 · 설명 · 상태 — xlsx 의 문서 속성으로 저장)과 **문서 검사**(메모 ·
+  속성 · 숨긴 시트 · 행 · 열 · 개체 · 외부 연결 · 매크로 · 변경 기록을 찾아 **모두 제거**).
+- 수식 메뉴의 **R1C1 참조 스타일**: 열 머리글이 숫자가 되고 수식을 `=R[-1]C*2` 처럼 보이고 입력합니다.
+- **다른 통합 문서 연결**: `=[Budget.xlsx]Sheet1!B2` 같은 수식은 데이터 › **연결 편집**에서 그 파일을 골라 읽어 둔 값을 씁니다
+  (값 업데이트 · 원본 변경 · 연결 끊기). xlsx 에는 외부 연결 부분으로 저장되어 다른 프로그램에서도 연결로 열립니다.
+- **PY** 함수: `=PY("sum(xl('B2:B9'))")` 처럼 Python 코드를 셀에서 실행합니다(`xl("A1:C9", headers=True)` 는 표). 처음 한 번
+  웹에서 Python 실행 환경을 받아 오며, 그동안 #BUSY! 가 보입니다. 오류는 #PYTHON!.
+- **COPILOT** 함수: `=COPILOT("종류별로 나눠 줘", A2:A9)` 처럼 텍스트와 셀을 이 컴퓨터의 언어 모델 서버에 묻고 답을 셀에(여러 줄이면
+  아래로) 씁니다. 서버 주소와 모델은 수식 › **AI 함수 설정**에서 정합니다. 서버가 없으면 #CONNECT!.
+- 표 디자인의 **머리글 행**을 끄면 열 이름은 표에 남고 머리글 행이 비워지며, 켜면 다시 씁니다. 표 이름을 바꾸면 다른 시트의
+  수식도 새 이름을 따릅니다.
+
 #### 차트 화면
 
 차트 탭은 네 부분입니다.
@@ -933,7 +972,7 @@ Ctrl+Shift+L로 바꿉니다(한국어 ↔ English). 차트 배경을 "테마 �
 
 - 웹: `npm install` 뒤 `npm run dev`(개발 서버 `http://localhost:1476`) 또는 `npm run build:webapp`.
 - 데스크톱 개발 실행: `npm start`.
-- Windows 설치: 설치 프로그램은 맨 먼저 **설치 언어** 창(제목 "MyChartMaster 1.0.2", 제목 표시줄에 프로그램 아이콘)을 띄웁니다.
+- Windows 설치: 설치 프로그램은 맨 먼저 **설치 언어** 창(제목 "MyChartMaster 1.0.3", 제목 표시줄에 프로그램 아이콘)을 띄웁니다.
   한국어나 영어를 고르고 확인을 누르면 설치가 그 언어로 진행되고, 설치한 뒤 처음 실행할 때 프로그램도 그 언어로 열립니다(나중에
   설정에서 바꾼 언어는 그대로 유지). 취소를 누르면 아무것도 바꾸지 않고 끝납니다.
 - 설치 파일: `npm run build:win`(NSIS .exe) · `npm run build:mac`(.dmg) · `npm run build:linux`(.deb · .rpm · .AppImage) ·
@@ -1094,6 +1133,51 @@ as table opens the same dialog; inside a table it only changes that table's colo
 - Also: **double underline, superscript, subscript, shrink to fit, justify and distributed** (Format menu), **hide formula**
   (its formula is not shown in the formula bar while the sheet is protected) and **workbook statistics** (Review menu),
   **zoom to selection** and **headings** (View menu).
+
+##### Objects, drawing and arranging (Insert, Draw and Page Layout menus)
+
+- **Diagram graphics**: choose a list, process, cycle, hierarchy, pyramid, Venn, matrix or radial layout and type one item a
+  line in the text pane (two spaces of indent: a lower level). Double-click it, or **Edit Object**, to change it.
+- **Icons** (search, colour), **3D models** (OBJ and STL files; **3D Model Views** turns, tilts and gives front, top … views),
+  **Screenshot** (a screen or window as a picture), **Art text** (fill, outline, gradient, shadow, glow, reflection, gold, neon),
+  **Signature line** (signer and title; **Sign** puts a typed name or a picture of the signature and the date on it) and
+  **Object (embedded file)** (any file kept in the sheet; **Open Embedded File** gives it back).
+- **Draw** menu: pen, pencil and highlighter draw over the sheet (strokes drawn one after another make one ink object); the
+  eraser takes strokes away one at a time. Eight ink colours and three thicknesses. **Select Objects** ends drawing.
+- **Arrange**: choose several objects with Shift (or Ctrl) + click, then align left, center, right, top, middle or bottom,
+  distribute horizontally or vertically, **Group** (they move together) or ungroup, rotate 90°, flip, or **Size and Rotation**
+  (angle, size, name, alt text). The **Selection Pane** (Alt+F10) lists the sheet's objects by name: the eye hides or shows one,
+  the arrows change the order, a double-click renames.
+- **Themes** (default, ocean, sunset, forest, slate, violet) change the colours of diagram graphics and art text and the
+  sheet's font; **Theme Fonts** chooses the headings and body fonts. **Background** puts a picture behind the sheet.
+- Saved as xlsx, these objects (other programs show them as shapes), the theme, the edit ranges and the background come back.
+
+##### The other review, view and file tools
+
+- **Thesaurus** (Shift+F7): words of like meaning for the cell's word (built-in lists, more from the web when connected);
+  the chosen word replaces it.
+- **Allow Edit Ranges**: ranges that can still be changed on a protected sheet, each with a title and an optional password.
+  Editing a cell of a range with a password asks for it (**Unlock Range**).
+- **Hide Window, Unhide Window**, **View Side by Side** (another sheet in a second pane that scrolls along), **Switch Windows**
+  (the open files) and **Focus Cell** (the active cell's row and column lit).
+- **Quick Analysis** (Ctrl+Shift+Q): for the chosen range, formatting (data bars, colour scale, icons, greater than, top 10), charts,
+  **totals** (sum, average, count, % total, running total, and a sum column on the right, as formulas), tables and PivotTables,
+  sparklines.
+- File menu: **Properties** (title, subject, author, tags, category, comments, status — the document properties of an xlsx
+  file) and **Inspect Document** (finds comments, properties, hidden sheets, rows, columns and objects, links, macros and
+  change history, and **Remove All**).
+- Formulas menu: **R1C1 Reference Style** — the column headings become numbers and formulas show and are typed as
+  `=R[-1]C*2`.
+- **Links to other workbooks**: formulas such as `=[Budget.xlsx]Sheet1!B2` read the values kept in Data › **Edit Links**
+  (Update Values from the file, Change Source, Break Link). In an xlsx file they are external links that other programs open
+  as links too.
+- **PY** function: `=PY("sum(xl('B2:B9'))")` runs Python code in a cell (`xl("A1:C9", headers=True)` gives a table). The first
+  time the Python runtime is fetched from the web (#BUSY! meanwhile); errors show #PYTHON!.
+- **COPILOT** function: `=COPILOT("Group these by type", A2:A9)` asks a language model server on this computer about the text
+  and cells and writes the answer (several lines spill down). The server address and model are set in Formulas ›
+  **AI Function Settings**; without a server it shows #CONNECT!.
+- **Header Row** (Table Design) off keeps the column names with the table and empties the header row; on writes them back.
+  Renaming a table renames it in the other sheets' formulas too.
 
 #### The chart view
 
@@ -1942,7 +2026,7 @@ xlsx, Markdown, HTML and XML.
 #### Installing and building
 
 - Web: `npm install`, then `npm run dev` (development server at `http://localhost:1476`) or `npm run build:webapp`.
-- Windows setup: the installer first opens an **installation language** window (titled "MyChartMaster 1.0.2", the program
+- Windows setup: the installer first opens an **installation language** window (titled "MyChartMaster 1.0.3", the program
   icon in its title bar). Choose Korean or English and press OK: the installation runs in that language and the program opens
   in it at its first start afterwards (a language chosen later in Settings is kept). Cancel ends without changing anything.
 - Installers: `npm run build:win` (NSIS .exe), `npm run build:mac` (.dmg), `npm run build:linux` (.deb, .rpm,

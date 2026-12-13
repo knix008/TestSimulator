@@ -2,7 +2,7 @@
   "name": "mychartmaster",
   "productName": "MyChartMaster",
   "private": true,
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "Chart maker for Web, Windows, macOS and Linux (Tauri) — 31 chart types from CSV, TSV, Excel, ODS, JSON, XML, HTML and Markdown data; edit in a grid; style; export PNG, JPEG, WebP, GIF, AVIF, SVG, PDF, HTML, Word, Markdown, CSV and Excel; print",
   "author": "SHKWON <knix008@naver.com>",
   "type": "module",

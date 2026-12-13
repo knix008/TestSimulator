@@ -19,9 +19,9 @@ export const tableAt = (sheet, r, c) => (sheet?.tables ?? []).find((t) => r >= t
 /** The table of that name (any case), or null. */
 export const tableNamed = (sheet, name) => (sheet?.tables ?? []).find((t) => U(t.name) === U(name)) ?? null;
 /** First and last data rows (the header row and the total row left out). */
-export const dataRows = (t) => [t.r0 + 1, t.totals ? t.r1 - 1 : t.r1];
-/** The column names, read from the header row. */
-export const columnNames = (cells, t) => Array.from({ length: t.c1 - t.c0 + 1 }, (_, j) => String(cells[t.r0]?.[t.c0 + j] ?? '').trim());
+export const dataRows = (t) => [t.header === false ? t.r0 : t.r0 + 1, t.totals ? t.r1 - 1 : t.r1];
+/** The column names, read from the header row (kept with the table while its header row is off). */
+export const columnNames = (cells, t) => Array.from({ length: t.c1 - t.c0 + 1 }, (_, j) => (t.header === false ? String(t.columns?.[j] ?? `Column${j + 1}`) : String(cells[t.r0]?.[t.c0 + j] ?? '').trim()));
 /** A column name as a table reference writes it ([, ], # and ' escaped with '). */
 export const columnRef = (name) => String(name).replace(/([[\]#'])/g, "'$1");
 
@@ -51,7 +51,7 @@ export function paintTable(sheet, t, clear = null) {
     for (let c = t.c0; c <= t.c1; c++) {
       const key = cellKey(r, c);
       const f = { ...(s.formats[key] ?? {}) };
-      if (r === t.r0) { f.fill = dark; f.color = '#ffffff'; f.b = true; }
+      if (r === t.r0 && t.header !== false) { f.fill = dark; f.color = '#ffffff'; f.b = true; }
       else if (t.totals && r === t.r1) { f.fill = light; f.b = true; }
       else {
         const band = (t.banded !== false && (r - first) % 2 === 1) || (t.bandedCols && (c - t.c0) % 2 === 1);
@@ -100,6 +100,35 @@ export function createTable(cells, sheet, box, { style = 'blue', name = null, ta
   const t = { name: name && isTableName(name) && !allNames.some((n) => U(n) === U(name)) ? name : uniqueTableName(allNames), r0: box.r0, c0: box.c0, r1: box.r1, c1: box.c1, style, totals: false, banded: true, filter: true };
   const s = paintTable(withTable(s0, t), t);
   return { cells: recalcSheet(out, s), sheet: s, table: t };
+}
+
+/**
+ * Table Design › Header Row off: the names are kept with the table, the header row emptied and left out; on: the
+ * names written back in the row above (a row is inserted when that row is used or the table is at the top).
+ */
+export function setHeaderRow(cells, sheet, name, on) {
+  let t = tableNamed(sheet, name);
+  if (!t || (t.header !== false) === Boolean(on)) return null;
+  let out = cells.map((row) => [...row]);
+  let s = cloneSheet(sheet);
+  if (!on) {
+    if (dataRows(t)[1] < t.r0 + 1) return { error: 'rows' };
+    const columns = columnNames(out, t);
+    for (let c = t.c0; c <= t.c1; c++) { if (out[t.r0]) out[t.r0][c] = null; delete s.formulas[cellKey(t.r0, c)]; }
+    const next = { ...t, header: false, columns, r0: t.r0 + 1 };
+    s = paintTable(withTable(s, next), next, t);
+    return { cells: recalcSheet(out, s), sheet: s, table: next };
+  }
+  const r = t.r0 - 1;
+  const used = r < 0 || Array.from({ length: t.c1 - t.c0 + 1 }, (_, j) => !blank(out[r]?.[t.c0 + j]) || s.formulas[cellKey(r, t.c0 + j)]).some(Boolean);
+  if (used) { const moved = insertCells(out, s, 'row', t.r0, 1); out = moved.cells; s = moved.sheet; t = tableNamed(s, name); }
+  const top = t.r0 - 1;
+  while (out.length <= top) out.push([]);
+  (t.columns ?? []).forEach((n, j) => { out[top][t.c0 + j] = n; delete s.formulas[cellKey(top, t.c0 + j)]; });
+  const next = { ...t, r0: top };
+  delete next.header; delete next.columns;
+  s = paintTable(withTable(s, next), next);
+  return { cells: recalcSheet(out, s), sheet: s, table: next };
 }
 
 /** Table Design options: { style, banded, bandedCols, firstCol, lastCol, filter } changed and the colours again. */
@@ -228,7 +257,7 @@ export function tableRefBox(cells, sheet, tk, at) {
   }
   const [first, last] = dataRows(t);
   const parts = spec.parts.size ? spec.parts : new Set(['data']);
-  const spans = [...parts].map((p) => (p === 'all' ? [t.r0, t.r1] : p === 'headers' ? [t.r0, t.r0] : p === 'totals' ? (t.totals ? [t.r1, t.r1] : null) : p === 'row' ? [at.r, at.r] : [first, last]));
+  const spans = [...parts].map((p) => (p === 'all' ? [t.r0, t.r1] : p === 'headers' ? (t.header === false ? null : [t.r0, t.r0]) : p === 'totals' ? (t.totals ? [t.r1, t.r1] : null) : p === 'row' ? [at.r, at.r] : [first, last]));
   if (spans.some((x) => !x)) return null;
   return { r0: Math.min(...spans.map((x) => x[0])), r1: Math.max(...spans.map((x) => x[1])), c0, c1, row: parts.has('row') };
 }
@@ -346,11 +375,11 @@ export function tableXml(t, cells, id, formulas = {}) {
   const cols = names.map((n, j) => {
     const fn = t.totals ? t.totalFns?.[n] : null;
     const label = t.totals && j === 0 && !fn ? ' totalsRowLabel="Total"' : '';
-    const calc = formulas[cellKey(t.r0 + 1, t.c0 + j)];
+    const calc = formulas[cellKey(dataRows(t)[0], t.c0 + j)];
     const calcXml = calc ? `<calculatedColumnFormula>${xmlEsc(calc.slice(1))}</calculatedColumnFormula>` : '';
     return `<tableColumn id="${j + 1}" name="${xmlEsc(n)}"${fn && fileFn[fn] ? ` totalsRowFunction="${fileFn[fn]}"` : ''}${label}>${calcXml}</tableColumn>`;
   }).join('');
-  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<table xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" id="${id}" name="${xmlEsc(t.name)}" displayName="${xmlEsc(t.name)}" ref="${ref}"${t.totals ? ' totalsRowCount="1"' : ' totalsRowShown="0"'}>${t.filter !== false ? `<autoFilter ref="${filterRef}"/>` : ''}<tableColumns count="${names.length}">${cols}</tableColumns><tableStyleInfo name="${FILE_STYLES[t.style] ?? FILE_STYLES.blue}" showFirstColumn="${t.firstCol ? 1 : 0}" showLastColumn="${t.lastCol ? 1 : 0}" showRowStripes="${t.banded !== false ? 1 : 0}" showColumnStripes="${t.bandedCols ? 1 : 0}"/></table>`;
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<table xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" id="${id}" name="${xmlEsc(t.name)}" displayName="${xmlEsc(t.name)}" ref="${ref}"${t.header === false ? ' headerRowCount="0"' : ''}${t.totals ? ' totalsRowCount="1"' : ' totalsRowShown="0"'}>${t.filter !== false && t.header !== false ? `<autoFilter ref="${filterRef}"/>` : ''}<tableColumns count="${names.length}">${cols}</tableColumns><tableStyleInfo name="${FILE_STYLES[t.style] ?? FILE_STYLES.blue}" showFirstColumn="${t.firstCol ? 1 : 0}" showLastColumn="${t.lastCol ? 1 : 0}" showRowStripes="${t.banded !== false ? 1 : 0}" showColumnStripes="${t.bandedCols ? 1 : 0}"/></table>`;
 }
 
 /** A table part read from a file → a table of the sheet (rows moved by `dr`, as the sheet was read), or null. */
@@ -378,5 +407,6 @@ export function tableFromXml(xml, dr = 0) {
     name, r0: Number(m[2]) - 1 + dr, c0: col(m[1]), r1: Number(m[4]) - 1 + dr, c1: col(m[3]), style: kind, totals,
     banded: flag('showRowStripes', true), ...(flag('showColumnStripes', false) ? { bandedCols: true } : {}), ...(flag('showFirstColumn', false) ? { firstCol: true } : {}), ...(flag('showLastColumn', false) ? { lastCol: true } : {}),
     filter: /<autoFilter\b/.test(xml), ...(Object.keys(totalFns).length ? { totalFns } : {}),
+    ...(/<table\b[^>]*\sheaderRowCount="0"/.test(xml) ? { header: false, columns: [...xml.matchAll(/<tableColumn\b[^>]*?\bname="([^"]*)"/g)].map((c) => dec(c[1])) } : {}),
   };
 }

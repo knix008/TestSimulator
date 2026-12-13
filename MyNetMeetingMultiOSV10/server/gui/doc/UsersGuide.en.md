@@ -129,6 +129,8 @@ How long chat files and recordings are kept, the most space for recordings, the 
 - **SIP port**: the UDP port phones and SIP trunks call (0 = off, 5060 by default).
 - **Phone number**: the number a SIP trunk brings to this server, shown in invitations.
 - **H.323 port**: the TCP port H.323 room systems call (0 = off, 1720 by default).
+- **H.323 gatekeeper**: the gatekeeper to register with (host[:port], UDP 1719 by default). Empty: no registration. The registration's state (registering, registered, refused, no answer) shows just below.
+- **H.323 aliases**: the names registered with the gatekeeper, comma-separated (digits: a number, anything else an H.323 ID). Empty: the server name.
 - **SIP trunk for calling out**: where calls go when a host uses **Call a phone** with a phone number (host[:port]). Empty: only SIP addresses (name@host) can be called.
 - **Address for the sound**: behind NAT, the public IP; empty, the address the call came in on.
 - **First and last RTP port**: the UDP range for the calls' sound (0, 0 = any free port). A range the wrong way round is not applied.
@@ -137,7 +139,9 @@ Phones join by calling the meeting's code and passcode. A real phone number come
 
 Video phones and room systems (H.264) send and get video too: theirs shows in the meeting as a tile, and the meeting as the phone bridge window draws it goes back to them. Video RTP uses the same RTP port range.
 
-H.323 room systems call `<meeting code>*<passcode>` (as a number, an H.323 ID or `h323:<meeting code>*<passcode>@<server>`), or the server's address alone and then enter the meeting code and passcode on the keypad when the tones ask. The room system must use Fast Connect; it sends and gets G.711 sound and H.264 video. It shows in the people list under its H.323 ID (or display name), and on its keypad `*6` turns the microphone on and off and `*9` raises or lowers the hand. The address for the sound and the RTP range are shared with SIP.
+H.323 room systems call `<meeting code>*<passcode>` (as a number, an H.323 ID or `h323:<meeting code>*<passcode>@<server>`), or the server's address alone and then enter the meeting code and passcode on the keypad when the tones ask. Room systems that use Fast Connect and those that open their channels by H.245 after the call connects are both taken (H.245 tunnelled in the call or in its own connection); they send and get G.711 sound and H.264 video. It shows in the people list under its H.323 ID (or display name), and on its keypad `*6` turns the microphone on and off and `*9` raises or lowers the hand. The address for the sound and the RTP range are shared with SIP.
+
+Hosts can call a room system into the meeting from **Call a phone** with `h323:name@host` or `h323:host`. Registered with a gatekeeper, `h323:name` alone is enough (the gatekeeper says where the room system is), and every call in and out is admitted by the gatekeeper.
 
 The server also gives the scheduled meetings as calendar feeds (`/calendar/<key>.ics`). The app that scheduled them picks the key; only titles, times and links are in them (never passcodes or host keys).
 

@@ -9,6 +9,7 @@ pub mod config;
 pub mod conn;
 pub mod http;
 pub mod h323;
+pub mod h323ras;
 pub mod hub;
 pub mod jose;
 pub mod media;
@@ -245,6 +246,7 @@ pub fn bind(hub: &Arc<Hub>) -> Result<u16, String> {
     if h323 != 0 {
         hub.log.info(format!("Room systems: H.323 on TCP port {h323}"));
     }
+    h323ras::start(hub, generation);
     Ok(port)
 }
 
@@ -270,6 +272,9 @@ pub fn unbind(hub: &Arc<Hub>) {
     hub.generation.fetch_add(1, Ordering::SeqCst);
     hub.sip_port.store(0, Ordering::Relaxed);
     hub.h323_port.store(0, Ordering::Relaxed);
+    if let Some(ras) = hub.ras.lock().unwrap().take() {
+        ras.stop.store(true, Ordering::SeqCst);
+    }
     hub.listening.store(false, Ordering::SeqCst);
     hub.log.info("The server stopped (no meetings, no connections)");
 }

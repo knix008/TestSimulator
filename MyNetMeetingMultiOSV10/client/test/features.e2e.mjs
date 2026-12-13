@@ -1631,11 +1631,141 @@ try {
     // A panel opens over the meeting from its side.
     await M.eval(() => __mymeet.run('people'));
     await M.waitFor(() => getComputedStyle(document.querySelector('#right-panel')).display !== 'none' || getComputedStyle(document.querySelector('#left-panel')).display !== 'none', { timeout: 5000, message: 'the people panel opens' });
-    const over = await M.eval(() => { const el = [...document.querySelectorAll('#left-panel, #right-panel')].find((x) => getComputedStyle(x).display !== 'none'); const r = el.getBoundingClientRect(); return { position: getComputedStyle(el).position, width: r.width }; });
+    const over = await M.eval(() => { const el = [...document.querySelectorAll('#left-panel, #right-panel')].find((x) => getComputedStyle(x).display !== 'none'); return { position: getComputedStyle(el).position, width: el.offsetWidth }; }); // (the layout width: the screen-change animation may still turn the workspace)
     assert.equal(over.position, 'absolute');
     assert.ok(over.width <= 360, `${over.width}`);
     await M.eval(() => { __mymeet.session.endForAll(); });
     await M.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+  });
+
+  await test('F80 chat files by drag and drop and by pasting; pictures shown in the chat and large; the chat in a window of its own', async () => {
+    await setMeeting(H, 'chat', 'all');
+    await setMeeting(H, 'chatFiles', true);
+    await waitSetting(P, 'chatFiles', true);
+    for (const p of [H, P]) {
+      await p.eval(() => { if (!(__mymeet.state.settings.showRightPanel && __mymeet.state.settings.rightTab === 'chat')) __mymeet.run('chat'); });
+      await p.waitFor(() => document.querySelector('#right-panel .chat-pane[data-chat-drop]'), { timeout: 5000, message: 'the chat takes files' });
+    }
+    // Pat drags a picture onto the chat: the chat is marked while it is over it, and it is sent.
+    const dropped = await P.eval(async () => {
+      const c = Object.assign(document.createElement('canvas'), { width: 40, height: 30 });
+      const g = c.getContext('2d');
+      g.fillStyle = '#e03030';
+      g.fillRect(0, 0, 40, 30);
+      const blob = await new Promise((r) => c.toBlob(r, 'image/png'));
+      const dt = new DataTransfer();
+      dt.items.add(new File([blob], 'red.png', { type: 'image/png' }));
+      const pane = document.querySelector('#right-panel .chat-pane[data-chat-drop]');
+      const over = new DragEvent('dragover', { dataTransfer: dt, bubbles: true, cancelable: true });
+      pane.dispatchEvent(over);
+      const marked = pane.classList.contains('dropping') && getComputedStyle(pane.querySelector('.chat-drop-hint')).display !== 'none';
+      // Dropped on the meeting rather than the chat: nothing is sent, and the page stays.
+      const elsewhere = new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true });
+      document.querySelector('#center').dispatchEvent(elsewhere);
+      pane.dispatchEvent(new DragEvent('dragover', { dataTransfer: dt, bubbles: true, cancelable: true }));
+      const drop = new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true });
+      pane.dispatchEvent(drop);
+      return { marked, over: over.defaultPrevented, elsewhere: elsewhere.defaultPrevented, drop: drop.defaultPrevented, after: pane.classList.contains('dropping') };
+    });
+    assert.deepEqual(dropped, { marked: true, over: true, elsewhere: true, drop: true, after: false });
+    await H.waitFor(() => __mymeet.session.chat.some((c) => c.file?.name === 'red.png'), { timeout: 8000, message: 'the dropped picture arrives' });
+    // The picture shows in the chat.
+    const shown = await H.waitFor(() => { const img = document.querySelector('#right-panel .chat-image img'); return img?.complete && img.naturalWidth ? [img.naturalWidth, img.naturalHeight, img.src.startsWith('blob:')] : null; }, { timeout: 8000, message: 'the preview' });
+    assert.deepEqual(shown, [40, 30, true]);
+    // A click opens it large.
+    await H.eval(() => document.querySelector('#right-panel .chat-image').click());
+    await H.waitFor(() => document.querySelector('.web-popup.popup-kind-chat-image img')?.naturalWidth === 40, { timeout: 5000, message: 'the picture large' });
+    assert.deepEqual(await untranslated(H), []);
+    await H.eval(() => document.querySelector('.web-popup.popup-kind-chat-image [data-action="close"]').click());
+    // A file pasted into the box is sent too (several at once, in order).
+    await P.eval(() => {
+      const dt = new DataTransfer();
+      dt.items.add(new File(['one'], 'pasted-1.txt', { type: 'text/plain' }));
+      dt.items.add(new File(['two'], 'pasted-2.txt', { type: 'text/plain' }));
+      document.querySelector('#right-panel [data-chat-text]').dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+    });
+    await H.waitFor(() => { const n = __mymeet.session.chat.map((c) => c.file?.name).filter(Boolean); return n.includes('pasted-1.txt') && n.indexOf('pasted-1.txt') < n.indexOf('pasted-2.txt'); }, { timeout: 8000, message: 'the pasted files arrive in order' });
+    // Files off for participants: a drop is refused with a notice.
+    await setMeeting(H, 'chatFiles', false);
+    await waitSetting(P, 'chatFiles', false);
+    // (Pat is a co-host by now: a participant for this, then back.)
+    const patId = await P.eval(() => __mymeet.session.myId);
+    const patWasMod = await P.eval(() => __mymeet.session.isMod);
+    if (patWasMod) {
+      await hostDo(H, 'role', { id: patId, role: 'participant' });
+      await P.waitFor(() => !__mymeet.session.isMod, { timeout: 5000, message: 'Pat is a participant' });
+    }
+    await P.waitFor(() => document.querySelector('#right-panel .chat-pane') && !document.querySelector('#right-panel .chat-pane').hasAttribute('data-chat-drop') && !document.querySelector('#right-panel [data-act="chat-file"]'), { timeout: 5000, message: 'no drop on the chat' });
+    await setMeeting(H, 'chatFiles', true);
+    await waitSetting(P, 'chatFiles', true);
+    if (patWasMod) {
+      await hostDo(H, 'role', { id: patId, role: 'cohost' });
+      await P.waitFor(() => __mymeet.session.isMod, { timeout: 5000, message: 'Pat is a co-host again' });
+    }
+
+    // The chat in a window of its own (a real click: the browser opens it as a popup window).
+    await H.clickOn('#right-panel [data-act="chat-popout"]');
+    const opened = await H.waitFor(() => {
+      const owner = JSON.parse(localStorage.getItem('mymeet.win.chat') ?? '{}').owner;
+      const w = owner ? window.open('', `mymeet-chat-${owner}`) : null;
+      return Boolean(w?.document.querySelector('.chat-window [data-chat-text]')) && w.document.querySelectorAll('.chat-window .chat-msg').length > 0;
+    }, { timeout: 15000, message: 'the chat window draws the chat' });
+    assert.ok(opened);
+    const win = () => `window.open('', 'mymeet-chat-' + JSON.parse(localStorage.getItem('mymeet.win.chat')).owner)`;
+    await H.waitFor(() => document.querySelector('#right-panel .chat-out [data-act="chat-dock"]'), { timeout: 5000, message: 'the main window says the chat is outside' });
+    // Written in the chat window: Pat reads it.
+    await H.eval(new Function(`const w = ${win()}; const box = w.document.querySelector('[data-chat-text]'); box.value = 'from the chat window'; box.dispatchEvent(new w.Event('input', { bubbles: true })); w.document.querySelector('[data-act="chat-send"]').click();`));
+    await P.waitFor(() => __mymeet.session.chat.some((c) => c.text === 'from the chat window'), { timeout: 8000, message: 'Pat reads it' });
+    // Pat writes: the chat window shows it, with the picture.
+    await P.eval(() => { __mymeet.session.sendChat(0, 'to the chat window'); });
+    await H.waitFor(new Function(`const w = ${win()}; return [...w.document.querySelectorAll('.chat-body')].some((b) => b.textContent === 'to the chat window') && w.document.querySelector('.chat-image img')?.naturalWidth === 40;`), { timeout: 8000, message: 'the chat window shows Pat\'s message and the picture' });
+    // A file dropped on the chat window goes out through the main window.
+    await H.eval(new Function(`const w = ${win()}; const dt = new w.DataTransfer(); dt.items.add(new w.File(['from the window'], 'window.txt', { type: 'text/plain' })); const pane = w.document.querySelector('.chat-pane[data-chat-drop]'); pane.dispatchEvent(new w.DragEvent('dragover', { dataTransfer: dt, bubbles: true, cancelable: true })); pane.dispatchEvent(new w.DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));`));
+    await P.waitFor(() => __mymeet.session.chat.some((c) => c.file?.name === 'window.txt'), { timeout: 8000, message: 'the file dropped on the chat window arrives' });
+    const words = await H.eval(new Function(`const w = ${win()}; const out = new Set(); const walker = w.document.createTreeWalker(w.document.body, 4); for (let n = walker.nextNode(); n; n = walker.nextNode()) { if (n.parentElement.closest('.chat-body, script, style')) continue; for (const m of n.textContent.matchAll(/\\b[a-z][a-zA-Z]+\\.[a-z][a-zA-Z]+\\b/g)) if (!/\\.(txt|png)$/.test(m[0])) out.add(m[0]); } return [...out];`));
+    assert.deepEqual(words, [], 'the chat window is translated');
+    // Back into the main window: the chat window closes.
+    await H.eval(new Function(`${win()}.document.querySelector('[data-act="chat-dock"]').click();`));
+    await H.waitFor(() => document.querySelector('#right-panel .chat-pane [data-chat-text]') && !document.querySelector('#right-panel .chat-out'), { timeout: 5000, message: 'the chat is back in the main window' });
+  });
+
+  await test('F81 the most people in a meeting: set when it is made, a full meeting turns people away, the host raises it', async () => {
+    const A = await newPage('Lim', 1100, 760);
+    await A.eval(() => { __mymeet.run('newMeeting'); });
+    await A.waitFor(() => document.querySelector('.web-popup [data-stepper="maxPeople"]'), { timeout: 5000, message: 'the limit in the new meeting popup' });
+    await A.eval(() => {
+      const f = document.querySelector('.web-popup');
+      f.querySelector('[data-title]').value = 'Small room';
+      f.querySelector('[data-setting="waitingRoom"]').checked = false;
+      const v = f.querySelector('[data-stepper="maxPeople"] .stepper-value');
+      v.value = '2';
+      v.dispatchEvent(new Event('change', { bubbles: true }));
+      f.querySelector('[data-ok]').click();
+    });
+    await waitIn(A, 'Lim');
+    await A.eval(() => { const top = [...document.querySelectorAll('.web-popup')].pop(); (top?.querySelector('[data-action="close"]') ?? top?.querySelector('[data-cancel]'))?.click(); });
+    assert.equal(await A.eval(() => __mymeet.session.m.settings.maxPeople), 2);
+    const room = await A.eval(() => __mymeet.session.code);
+    const B = await newPage('Lia', 1000, 700);
+    await join2(B, room);
+    await waitIn(B, 'Lia');
+    await A.waitFor(() => document.querySelector('#left-panel [data-section="present"] .nav-count')?.textContent === '2 / 2', { timeout: 5000, message: 'the people panel shows 2 / 2' });
+    const C = await newPage('Leo', 1000, 700);
+    await clearEv(C, 'notice');
+    await join2(C, room);
+    await C.waitFor(() => (__ev.notice ?? []).length || __mymeet.session.phase === 'in', { timeout: 8000, message: 'an answer' });
+    assert.ok((await C.eval(() => (__ev.notice ?? []).map((n) => n.key))).includes('error.meeting.full'), 'the meeting is full');
+    assert.notEqual(await C.eval(() => __mymeet.session.phase), 'in');
+    // The host raises the limit in the meeting's settings: Leo comes in.
+    await A.eval(() => { __mymeet.run('security'); });
+    await A.waitFor(() => document.querySelector('.web-popup [data-stepper="maxPeople"]'), { timeout: 5000, message: 'the limit in the settings' });
+    await A.eval(() => { const v = document.querySelector('.web-popup [data-stepper="maxPeople"] .stepper-value'); v.value = '3'; v.dispatchEvent(new Event('change', { bubbles: true })); });
+    await waitSetting(B, 'maxPeople', 3);
+    await A.eval(() => { const top = [...document.querySelectorAll('.web-popup')].pop(); top?.querySelector('[data-action="close"]')?.click(); });
+    await join2(C, room);
+    await waitIn(C, 'Leo');
+    await A.eval(() => { __mymeet.session.endForAll(); });
+    for (const p of [B, C]) await p.waitFor(() => __mymeet.session.phase === 'idle', { timeout: 8000, message: 'ended' });
   });
 
   await test('F62 invitation link: a guest opens the link, waits, and the creator lets them in', async () => {

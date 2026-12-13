@@ -383,6 +383,13 @@ async function httpGetLive(url) {
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   return response.text();
 }
+/** A JSON request's answer as text (the AI functions' local server): through the backend on the desktop. */
+export async function httpPost(url, body) {
+  if (isDesktop()) return invoke('http_post', { url, body });
+  const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return response.text();
+}
 const WEB_KEEP_MAX = 4 * 1024 * 1024;
 const WEB_KEEP_COUNT = 300;
 const offlineListeners = new Set();

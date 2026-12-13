@@ -162,6 +162,39 @@ async fn meet_download(app: AppHandle, id: String, name: String, token: String, 
     .map_err(|e| e.to_string())?
 }
 
+/// A chat picture's bytes, for its preview in the chat (at most 16 MB; bigger ones are only downloaded).
+#[tauri::command]
+async fn meet_file_bytes(app: AppHandle, id: String, token: String) -> Result<tauri::ipc::Response, String> {
+    let (addr, fp) = link_target(&app)?;
+    let bytes = tauri::async_runtime::spawn_blocking(move || {
+        let mut out = Limited { buf: Vec::new(), max: 16 << 20 };
+        net::download(&addr, &fp, &token, &id, &mut out, &|_, _| {})?;
+        Ok::<Vec<u8>, String>(out.buf)
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    Ok(tauri::ipc::Response::new(bytes))
+}
+
+/// Bytes in memory, up to a limit.
+struct Limited {
+    buf: Vec<u8>,
+    max: usize,
+}
+
+impl std::io::Write for Limited {
+    fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+        if self.buf.len() + b.len() > self.max {
+            return Err(std::io::Error::other("files.tooBig"));
+        }
+        self.buf.extend_from_slice(b);
+        Ok(b.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
 /// One piece of a cloud recording or a live stream to the meeting server.
 #[tauri::command]
 async fn meet_media_piece(app: AppHandle, request: tauri::ipc::Request<'_>) -> Result<(), String> {
@@ -773,6 +806,8 @@ pub fn run() {
                 .center()
                 .visible(false)
                 .additional_browser_args(&browser_args())
+                // Files dropped on the page reach it (chat files), not the host.
+                .disable_drag_drop_handler()
                 .initialization_script(build_info())
                 .initialization_script(install_language_script(install_language))
                 .initialization_script(welcome_script())
@@ -810,6 +845,7 @@ pub fn run() {
             meet_upload,
             meet_upload_bytes,
             meet_download,
+            meet_file_bytes,
             meet_media_piece,
             meet_fetch,
             discover_servers,

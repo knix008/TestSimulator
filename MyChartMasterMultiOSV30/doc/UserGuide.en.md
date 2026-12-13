@@ -144,6 +144,51 @@ as table opens the same dialog; inside a table it only changes that table's colo
   (its formula is not shown in the formula bar while the sheet is protected) and **workbook statistics** (Review menu),
   **zoom to selection** and **headings** (View menu).
 
+### Objects, drawing and arranging (Insert, Draw and Page Layout menus)
+
+- **Diagram graphics**: choose a list, process, cycle, hierarchy, pyramid, Venn, matrix or radial layout and type one item a
+  line in the text pane (two spaces of indent: a lower level). Double-click it, or **Edit Object**, to change it.
+- **Icons** (search, colour), **3D models** (OBJ and STL files; **3D Model Views** turns, tilts and gives front, top … views),
+  **Screenshot** (a screen or window as a picture), **Art text** (fill, outline, gradient, shadow, glow, reflection, gold, neon),
+  **Signature line** (signer and title; **Sign** puts a typed name or a picture of the signature and the date on it) and
+  **Object (embedded file)** (any file kept in the sheet; **Open Embedded File** gives it back).
+- **Draw** menu: pen, pencil and highlighter draw over the sheet (strokes drawn one after another make one ink object); the
+  eraser takes strokes away one at a time. Eight ink colours and three thicknesses. **Select Objects** ends drawing.
+- **Arrange**: choose several objects with Shift (or Ctrl) + click, then align left, center, right, top, middle or bottom,
+  distribute horizontally or vertically, **Group** (they move together) or ungroup, rotate 90°, flip, or **Size and Rotation**
+  (angle, size, name, alt text). The **Selection Pane** (Alt+F10) lists the sheet's objects by name: the eye hides or shows one,
+  the arrows change the order, a double-click renames.
+- **Themes** (default, ocean, sunset, forest, slate, violet) change the colours of diagram graphics and art text and the
+  sheet's font; **Theme Fonts** chooses the headings and body fonts. **Background** puts a picture behind the sheet.
+- Saved as xlsx, these objects (other programs show them as shapes), the theme, the edit ranges and the background come back.
+
+### The other review, view and file tools
+
+- **Thesaurus** (Shift+F7): words of like meaning for the cell's word (built-in lists, more from the web when connected);
+  the chosen word replaces it.
+- **Allow Edit Ranges**: ranges that can still be changed on a protected sheet, each with a title and an optional password.
+  Editing a cell of a range with a password asks for it (**Unlock Range**).
+- **Hide Window, Unhide Window**, **View Side by Side** (another sheet in a second pane that scrolls along), **Switch Windows**
+  (the open files) and **Focus Cell** (the active cell's row and column lit).
+- **Quick Analysis** (Ctrl+Shift+Q): for the chosen range, formatting (data bars, colour scale, icons, greater than, top 10), charts,
+  **totals** (sum, average, count, % total, running total, and a sum column on the right, as formulas), tables and PivotTables,
+  sparklines.
+- File menu: **Properties** (title, subject, author, tags, category, comments, status — the document properties of an xlsx
+  file) and **Inspect Document** (finds comments, properties, hidden sheets, rows, columns and objects, links, macros and
+  change history, and **Remove All**).
+- Formulas menu: **R1C1 Reference Style** — the column headings become numbers and formulas show and are typed as
+  `=R[-1]C*2`.
+- **Links to other workbooks**: formulas such as `=[Budget.xlsx]Sheet1!B2` read the values kept in Data › **Edit Links**
+  (Update Values from the file, Change Source, Break Link). In an xlsx file they are external links that other programs open
+  as links too.
+- **PY** function: `=PY("sum(xl('B2:B9'))")` runs Python code in a cell (`xl("A1:C9", headers=True)` gives a table). The first
+  time the Python runtime is fetched from the web (#BUSY! meanwhile); errors show #PYTHON!.
+- **COPILOT** function: `=COPILOT("Group these by type", A2:A9)` asks a language model server on this computer about the text
+  and cells and writes the answer (several lines spill down). The server address and model are set in Formulas ›
+  **AI Function Settings**; without a server it shows #CONNECT!.
+- **Header Row** (Table Design) off keeps the column names with the table and empties the header row; on writes them back.
+  Renaming a table renames it in the other sheets' formulas too.
+
 ## The chart view
 
 A chart tab has four parts.
@@ -991,7 +1036,7 @@ xlsx, Markdown, HTML and XML.
 ## Installing and building
 
 - Web: `npm install`, then `npm run dev` (development server at `http://localhost:1476`) or `npm run build:webapp`.
-- Windows setup: the installer first opens an **installation language** window (titled "MyChartMaster 1.0.2", the program
+- Windows setup: the installer first opens an **installation language** window (titled "MyChartMaster 1.0.3", the program
   icon in its title bar). Choose Korean or English and press OK: the installation runs in that language and the program opens
   in it at its first start afterwards (a language chosen later in Settings is kept). Cancel ends without changing anything.
 - Installers: `npm run build:win` (NSIS .exe), `npm run build:mac` (.dmg), `npm run build:linux` (.deb, .rpm,

@@ -5,6 +5,7 @@ import { FormulaError, setExternal } from './domain/data/formula.js';
 import { FRESH, parseAnswer, requestFor } from './domain/data/webdata.js';
 import { typeFromResponse, typeRequest } from './domain/data/datatypes.js';
 import { errorText, httpGet } from './platform/native.js';
+import { askModel, runPython } from './python-ai.js';
 
 const cache = new Map(); // "kind key" → { value, at } | { pending: Promise }
 let onArrive = () => {};
@@ -23,6 +24,15 @@ function external(kind, key) {
   const hit = cache.get(id);
   if (hit && !hit.pending && Date.now() - hit.at < (FRESH[kind] ?? 60e3)) return hit.value;
   if (hit?.pending) return hit.stale;
+  // Python (PY) and the language model (COPILOT) run here; everything else is a web request.
+  if (kind === 'py' || kind === 'ai') {
+    const run = kind === 'py' ? (() => { const q = JSON.parse(key); return runPython(q.code, q.data); })() : askModel(key);
+    const pending = Promise.resolve(run)
+      .then((value) => (value == null ? '' : value), () => new FormulaError(kind === 'py' ? '#PYTHON!' : '#CONNECT!'))
+      .then((value) => { cache.set(id, { value, at: Date.now() }); if (!quiet) onArrive(); });
+    cache.set(id, { pending, stale: hit?.value });
+    return hit?.value;
+  }
   const req = requestFor(kind, key);
   if (!req) return new FormulaError('#VALUE!');
   const pending = httpGet(req.url)
