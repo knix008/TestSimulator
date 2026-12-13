@@ -15,7 +15,7 @@ import { adjustFormula, isFormula, isValidName, recalc as recalcFormulas, shiftF
  * next calculation can clear what they wrote; `s` is changed in place (callers pass their own copy).
  */
 export function recalcSheet(cells, s, { force = false } = {}) {
-  const out = recalcFormulas(cells, s?.formulas ?? {}, s?.names, { spills: s?.spills });
+  const out = recalcFormulas(cells, s?.formulas ?? {}, s?.names, { spills: s?.spills, iterate: s?.calc?.iterate ? { max: s.calc.max ?? 100, change: s.calc.change ?? 0.001 } : null });
   // Manual calculation (Formulas › Calculation options): formula cells keep what they showed until F9 (force);
   // a formula typed just now (its cell still empty) is worked out at once.
   if (s?.calc?.manual && !force) {
@@ -70,7 +70,10 @@ export function normalizeSheet(raw) {
     if (list.length) outline[key] = list;
   }
   if (Object.keys(outline).length) out.outline = outline;
-  if (raw.calc?.manual) out.calc = { manual: true };
+  // Calculation options: manual, and iterative calculation (loops worked out up to `max` times, until `change`).
+  if (raw.calc?.manual || raw.calc?.iterate) {
+    out.calc = { ...(raw.calc.manual ? { manual: true } : {}), ...(raw.calc.iterate ? { iterate: true, max: Math.max(1, Math.min(32767, Math.trunc(Number(raw.calc.max) || 100))), change: Math.max(0, Number(raw.calc.change) || 0.001) } : {}) };
+  }
   // What-If scenarios, sparklines, pictures and shapes, the print area and the rows printed on every page.
   const scenarios = (Array.isArray(raw.scenarios) ? raw.scenarios : []).filter((x) => x && typeof x.name === 'string' && x.name.trim() && box(x.box) && Array.isArray(x.values)).map((x) => ({ name: x.name.trim(), box: { r0: x.box.r0, c0: x.box.c0, r1: x.box.r1, c1: x.box.c1 }, values: x.values.map((row) => (Array.isArray(row) ? [...row] : [])), ...(x.comment ? { comment: String(x.comment) } : {}) }));
   if (scenarios.length) out.scenarios = scenarios;
@@ -107,6 +110,12 @@ export function normalizeSheet(raw) {
   if (slicers.length) out.slicers = slicers;
   const types = Object.fromEntries(Object.entries(raw.types ?? {}).filter(([k, v]) => valid(k) && v && typeof v.kind === 'string').map(([k, v]) => [k, JSON.parse(JSON.stringify(v))]));
   if (Object.keys(types).length) out.types = types;
+  // Tables (Insert › Table): a name, a box whose first row holds the column names, and its options.
+  const seenTables = new Set();
+  const tables = (Array.isArray(raw.tables) ? raw.tables : []).filter((t) => t && typeof t.name === 'string' && isValidName(t.name) && box(t) && t.r1 > t.r0 && !seenTables.has(t.name.toUpperCase()) && seenTables.add(t.name.toUpperCase()))
+    .map((t) => ({ name: t.name, r0: t.r0, c0: t.c0, r1: t.r1, c1: t.c1, style: typeof t.style === 'string' ? t.style : 'blue', totals: Boolean(t.totals), banded: t.banded !== false, filter: t.filter !== false,
+      ...(t.bandedCols ? { bandedCols: true } : {}), ...(t.firstCol ? { firstCol: true } : {}), ...(t.lastCol ? { lastCol: true } : {}), ...(t.totalFns && typeof t.totalFns === 'object' ? { totalFns: { ...t.totalFns } } : {}) }));
+  if (tables.length) out.tables = tables;
   if (raw.split && (Number(raw.split.rows) > 0 || Number(raw.split.cols) > 0)) out.split = { rows: Math.max(0, Math.trunc(Number(raw.split.rows) || 0)), cols: Math.max(0, Math.trunc(Number(raw.split.cols) || 0)), top: Math.max(0, Math.trunc(Number(raw.split.top) || 0)), left: Math.max(0, Math.trunc(Number(raw.split.left) || 0)) };
   return hasSheet(out) ? out : null;
 }
@@ -115,7 +124,7 @@ export function normalizeSheet(raw) {
 export const VALID_TYPES = ['list', 'whole', 'decimal', 'date', 'textLength', 'custom'];
 export const VALID_OPS = ['between', 'notBetween', 'eq', 'ne', 'gt', 'lt', 'ge', 'le'];
 /** The parts of a sheet beyond formulas, formats and widths. */
-export const EXTRA_KEYS = ['merges', 'heights', 'hiddenRows', 'hiddenCols', 'notes', 'links', 'valid', 'names', 'freeze', 'protect', 'spills', 'outline', 'calc', 'scenarios', 'sparks', 'objects', 'printArea', 'printTitles', 'pageSetup', 'pageBreaks', 'views', 'threads', 'slicers', 'types', 'split'];
+export const EXTRA_KEYS = ['merges', 'heights', 'hiddenRows', 'hiddenCols', 'notes', 'links', 'valid', 'names', 'freeze', 'protect', 'spills', 'outline', 'calc', 'scenarios', 'sparks', 'objects', 'printArea', 'printTitles', 'pageSetup', 'pageBreaks', 'views', 'threads', 'slicers', 'types', 'split', 'tables'];
 
 export const hasSheet = (sheet) => Boolean(sheet) && (Object.keys(sheet.formulas ?? {}).length > 0 || Object.keys(sheet.formats ?? {}).length > 0 || Object.keys(sheet.widths ?? {}).length > 0
   || EXTRA_KEYS.some((k) => sheet[k] != null && (Array.isArray(sheet[k]) ? sheet[k].length > 0 : Object.keys(sheet[k]).length > 0)));
@@ -243,6 +252,15 @@ export function shiftSheet(sheet, { axis, at, count }) {
   if (sheet.calc) s.calc = { ...sheet.calc };
   if (sheet.scenarios) { const list = sheet.scenarios.map((x) => ({ ...x, box: moveBox(x.box) })).filter((x) => x.box); if (list.length) s.scenarios = list; }
   if (sheet.printArea) { const b = moveBox(sheet.printArea); if (b) s.printArea = b; }
+  // A table follows its cells; it goes when its header row or all its data rows go.
+  if (sheet.tables) {
+    const list = sheet.tables.map((t) => {
+      if (axis === 'row' && count < 0 && t.r0 >= at && t.r0 < at - count) return null;
+      const b = moveBox(t);
+      return b && b.r1 > b.r0 ? { ...t, r0: b.r0, c0: b.c0, r1: b.r1, c1: b.c1 } : null;
+    }).filter(Boolean);
+    if (list.length) s.tables = list;
+  }
   if (sheet.printTitles) {
     const key = axis === 'row' ? 'rows' : 'cols';
     const span = sheet.printTitles[key];

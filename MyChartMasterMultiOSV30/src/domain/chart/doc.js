@@ -118,6 +118,10 @@ export class ChartDoc {
     const table = i === this.activePage ? this.table : this.pages[i].table;
     return table ? sheetCells(table) : null;
   }
+  /** Every sheet's tables (Insert › Table), each with its sheet's name (for table references in formulas). */
+  allTables() {
+    return this.pages.flatMap((p, i) => ((i === this.activePage ? this.sheet : p.sheet)?.tables ?? []).map((t) => ({ ...t, sheet: p.name })));
+  }
   /** The cells of every sheet but the shown one, by upper-case name (for the data window's formulas). */
   otherSheets() {
     const out = {};

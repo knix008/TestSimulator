@@ -10,6 +10,7 @@ import { isCompoundFile, readXls } from './xls.js';
 import { modulesToSource, readVbaProject } from './vba.js';
 import { mashupFromPart, queriesFromSection, readMashup } from './mashup.js';
 import { readFileModel } from './xlsx-model.js';
+import { tableFromXml } from './sheet-tables.js';
 import { attr, childrenNamed, decodeEntities, findAll, findFirst, localName, parseXml, textOf } from './xml.js';
 import { groupsFromLevels, readComments, readDrawing, readPageSetup, readPrintNames, readSparklines, readTabColor } from './xlsx-more.js';
 
@@ -258,7 +259,10 @@ export async function parseXlsx(bytes, { sheet = 0, ...options } = {}) {
   const sheetParts = xlsxSheetParts(xml, stylesXml, files, sheets[index].path, findAll(workbook, 'definedName'), index);
   // Formulas › Calculation options: manual in the file → manual on the sheet.
   sheetParts.sheetName = sheets[index].name;
-  if (attr(findFirst(workbook, 'calcPr'), 'calcMode') === 'manual') { sheetParts.calc = { manual: true }; sheetParts.any = true; }
+  const calcPr = findFirst(workbook, 'calcPr');
+  if (attr(calcPr, 'calcMode') === 'manual') { sheetParts.calc = { manual: true }; sheetParts.any = true; }
+  // Iterative calculation: loops worked out up to iterateCount times, until values move less than iterateDelta.
+  if (['1', 'true'].includes(attr(calcPr, 'iterate'))) { sheetParts.calc = { ...(sheetParts.calc ?? {}), iterate: true, max: Number(attr(calcPr, 'iterateCount') ?? 100) || 100, change: Number(attr(calcPr, 'iterateDelta') ?? 0.001) || 0.001 }; sheetParts.any = true; }
   if (formulaAt.size || formatAt.size || sheetParts.any) {
     const top = matrix.length - dense.length;
     const dc = Number.isFinite(left) ? left : 0;
@@ -486,12 +490,19 @@ function xlsxSheetParts(xml, styles, files, sheetPath, definedNames, sheetIndex)
   out.outline = { rows: groupsFromLevels(levels(findAll(xml, 'row'), 'r')), cols: groupsFromLevels(levels(findAll(xml, 'col'), 'c')) };
   out.sparks = readSparklines(xml);
   out.objects = readDrawing(files, sheetPath, zipText);
+  // Tables (Insert › Table): the table parts the sheet's relationships point to.
+  out.tables = findAll(parseXml(zipText(files, relPath) ?? ''), 'Relationship').filter((r) => /\/table$/.test(String(attr(r, 'Type') ?? ''))).map((r) => {
+    const target = String(attr(r, 'Target') ?? '');
+    const path = target.startsWith('/') ? target.slice(1) : `${sheetPath.replace(/[^/]+$/, '')}${target}`.replace(/[^/]+\/\.\.\//g, '');
+    const text = zipText(files, path);
+    return text ? tableFromXml(text) : null;
+  }).filter(Boolean);
   Object.assign(out, readPrintNames(definedNames, sheetIndex));
   // Page setup and manual breaks; notes and comment threads.
   Object.assign(out, readPageSetup(xml));
   Object.assign(out, readComments(files, sheetPath, zipText));
   out.styles = xlsxCellStyles(xml, styles);
-  out.any = Boolean(out.outline.rows.length || out.outline.cols.length || out.sparks.length || out.objects.length || out.printArea || out.printTitles ||out.merges.length || out.hiddenRows.length || out.hiddenCols.length || out.heights.size || (out.freeze && !(out.freeze.rows === 1 && !out.freeze.cols))
+  out.any = Boolean(out.tables.length || out.outline.rows.length || out.outline.cols.length || out.sparks.length || out.objects.length || out.printArea || out.printTitles ||out.merges.length || out.hiddenRows.length || out.hiddenCols.length || out.heights.size || (out.freeze && !(out.freeze.rows === 1 && !out.freeze.cols))
     || out.protect || out.valid.length || out.links.length || out.names.length || out.styles.size || out.pageSetup || out.pageBreaks || Object.keys(out.notes).length || Object.keys(out.threads).length);
   return out;
 }
@@ -540,6 +551,8 @@ function placeSheetParts(parts, dr, dc, cols) {
     sparks[`${r},${c}`] = { src: b && own ? ref(move(b)) : sp.src, type: sp.type, ...(sp.color ? { color: sp.color } : {}) };
   }
   if (Object.keys(sparks).length) out.sparks = sparks;
+  const tables = (parts.tables ?? []).map((t) => ({ ...t, ...move(t) })).filter((t) => fits(t) && t.r1 > t.r0).map((t) => ({ ...t, c1: Math.min(t.c1, cols - 1) }));
+  if (tables.length) out.tables = tables;
   const objects = (parts.objects ?? []).map((o, k) => ({ id: `x${k + 1}`, ...o, r: Math.max(0, o.r + dr), c: Math.max(0, o.c + dc) }));
   if (objects.length) out.objects = objects;
   if (parts.printArea) { const b = move(parts.printArea); if (b.r1 >= 0 && b.c1 >= 0) out.printArea = { r0: Math.max(0, b.r0), c0: Math.max(0, b.c0), r1: b.r1, c1: b.c1 }; }
@@ -586,7 +599,9 @@ function xlsxCellStyles(xml, styles) {
       if (font && Number(attr(xf, 'fontId') ?? 0) !== 0) {
         if (on(font, 'b')) f.b = true;
         if (on(font, 'i')) f.i = true;
-        if (on(font, 'u')) f.u = true;
+        if (on(font, 'u')) { if (/double/i.test(String(attr(findFirst(font, 'u'), 'val') ?? ''))) f.u2 = true; else f.u = true; }
+        const va = String(attr(findFirst(font, 'vertAlign') ?? {}, 'val') ?? '');
+        if (va === 'superscript') f.sup = true; else if (va === 'subscript') f.sub = true;
         if (on(font, 'strike')) f.s = true;
         const size = Number(attr(findFirst(font, 'sz') ?? {}, 'val'));
         if (size > 0 && size !== baseSize) f.fs = size;
@@ -609,15 +624,17 @@ function xlsxCellStyles(xml, styles) {
       const al = findFirst(xf, 'alignment');
       if (al) {
         const h = attr(al, 'horizontal');
-        if (['left', 'center', 'right'].includes(h)) f.align = h;
+        if (['left', 'center', 'right', 'justify', 'distributed'].includes(h)) f.align = h;
         const v = { top: 'top', center: 'middle', bottom: 'bottom' }[attr(al, 'vertical')];
         if (v && v !== 'bottom') f.va = v;
         const indent = Number(attr(al, 'indent'));
         if (indent > 0) { f.ind = Math.min(15, Math.round(indent)); if (f.align === 'left') delete f.align; }
         if (['1', 'true'].includes(attr(al, 'wrapText'))) f.wrap = true;
+        if (['1', 'true'].includes(attr(al, 'shrinkToFit'))) f.shrink = true;
       }
       const pr = findFirst(xf, 'protection');
       if (pr && ['0', 'false'].includes(attr(pr, 'locked'))) f.unlocked = true;
+      if (pr && ['1', 'true'].includes(attr(pr, 'hidden'))) f.fhidden = true;
     }
     const value = Object.keys(f).length ? f : null;
     cache.set(id, value);

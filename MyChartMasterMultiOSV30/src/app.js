@@ -378,7 +378,7 @@ async function closeAll() {
 
 /** Formulas reading other sheets ("Sheet2!B3", "'My data'!A1:C9") read them from the chart being changed. */
 function bindWorkbook(doc) {
-  setWorkbook((name) => doc?.bookRows(name) ?? null, () => (doc ? { names: doc.sheetNames(), current: doc.activePage, language: getLanguage(), model: doc.book?.model ?? null } : {}));
+  setWorkbook((name) => doc?.bookRows(name) ?? null, () => (doc ? { names: doc.sheetNames(), current: doc.activePage, language: getLanguage(), model: doc.book?.model ?? null, tables: doc.allTables().map((t) => (t.sheet === doc.sheetNames()[doc.activePage] ? { ...t, sheet: null } : t)) } : {}));
 }
 // Web data in formulas (WEBSERVICE …): when an answer arrives the active chart's formulas are worked out again.
 startExternal(() => {
@@ -2235,7 +2235,7 @@ function syncLink(link, post, force) {
   link.sent = { id: doc.id, table: doc.table, sheet: doc.sheet, book: doc.book, names, undo: doc.canUndo(), redo: doc.canRedo() };
   const common = { name: doc.name, docs: sheetDocs(), canUndo: doc.canUndo(), canRedo: doc.canRedo(), sheets: doc.sheetTabs(), shareFile };
   if (same) post({ type: 'state', ...common });
-  else post({ type: 'doc', id: doc.id, page: doc.activePage, title: doc.chart.title, table: doc.table, sheet: doc.sheet, book: doc.pages.length > 1 ? doc.otherSheets() : null, workbook: doc.book, path: doc.path ?? null, macroOpened: Boolean(doc.macroOpened), ...common });
+  else post({ type: 'doc', id: doc.id, page: doc.activePage, title: doc.chart.title, table: doc.table, sheet: doc.sheet, book: doc.pages.length > 1 ? doc.otherSheets() : null, tables: doc.allTables(), workbook: doc.book, path: doc.path ?? null, macroOpened: Boolean(doc.macroOpened), ...common });
 }
 
 /** The selection of the main window's grid (a chart mark picked, a row added …) shown in the embedded sheet too. */

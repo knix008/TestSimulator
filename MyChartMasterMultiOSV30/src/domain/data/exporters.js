@@ -3,6 +3,8 @@ import { cellText, columnLetter } from './table.js';
 import { writeZip } from './zip.js';
 import { sourceToModules, writeVbaProject } from './vba.js';
 import { buildMashup, MASHUP_NS, mashupPart, sectionText, uuid } from './mashup.js';
+import { tableFormulaForFile, tableXml } from './sheet-tables.js';
+import { sheetCells } from './sheet.js';
 import { cubeReadsFileModel, fileModelParts, isCubeFormula, MODEL_CONTENT_TYPE, MODEL_PART, MODEL_REL } from './xlsx-model.js';
 import { commentsPart, drawingPart, fitToPageXml, IMAGE_CONTENT_TYPES, outlineLevels, pageSetupXml, printNames, sheetPrXml, sparklineExt } from './xlsx-more.js';
 
@@ -170,7 +172,7 @@ export async function toXlsxBook(list, { book = null, macros = false } = {}) {
       const color = argb(f.color);
       const size = Number(f.fs) > 0 ? Math.round(Number(f.fs) * 10) / 10 : 11;
       const fontName = f.ff ? String(f.ff).split(',')[0].replace(/["']/g, '').trim() || 'Calibri' : 'Calibri';
-      const font = `<font>${f.b ? '<b/>' : ''}${f.i ? '<i/>' : ''}${f.u ? '<u/>' : ''}${f.s ? '<strike/>' : ''}<sz val="${size}"/>${color ? `<color rgb="${color}"/>` : ''}<name val="${xmlEsc(fontName)}"/></font>`;
+      const font = `<font>${f.b ? '<b/>' : ''}${f.i ? '<i/>' : ''}${f.u2 ? '<u val="double"/>' : f.u ? '<u/>' : ''}${f.s ? '<strike/>' : ''}${f.sup ? '<vertAlign val="superscript"/>' : f.sub ? '<vertAlign val="subscript"/>' : ''}<sz val="${size}"/>${color ? `<color rgb="${color}"/>` : ''}<name val="${xmlEsc(fontName)}"/></font>`;
       const fontId = pick(fonts, font);
       const fillColor = argb(f.fill);
       const fillId = fillColor ? pick(fills, `<fill><patternFill patternType="solid"><fgColor rgb="${fillColor}"/><bgColor indexed="64"/></patternFill></fill>`) : 0;
@@ -182,13 +184,15 @@ export async function toXlsxBook(list, { book = null, macros = false } = {}) {
       const borderId = f.bd ? pick(borders, `<border>${side('left', f.bd.includes('l'))}${side('right', f.bd.includes('r'))}${side('top', f.bd.includes('t'))}${side('bottom', f.bd.includes('b'), f.bw === 2)}<diagonal/></border>`) : 0;
       // Alignment: horizontal, vertical (va), indent (ind), wrap; `unlocked` cells stay open on a protected sheet.
       const al = [];
-      if (['left', 'center', 'right'].includes(f.align)) al.push(`horizontal="${f.align}"`);
+      if (['left', 'center', 'right', 'justify', 'distributed'].includes(f.align)) al.push(`horizontal="${f.align}"`);
       else if (f.ind > 0) al.push('horizontal="left"');
       const vertical = { top: 'top', middle: 'center', bottom: 'bottom' }[f.va];
       if (vertical) al.push(`vertical="${vertical}"`);
       if (f.ind > 0) al.push(`indent="${Math.round(f.ind)}"`);
       if (f.wrap) al.push('wrapText="1"');
-      const inner = `${al.length ? `<alignment ${al.join(' ')}/>` : ''}${f.unlocked ? '<protection locked="0"/>' : ''}`;
+      if (f.shrink && !f.wrap) al.push('shrinkToFit="1"');
+      const prot = [f.unlocked ? 'locked="0"' : '', f.fhidden ? 'hidden="1"' : ''].filter(Boolean);
+      const inner = `${al.length ? `<alignment ${al.join(' ')}/>` : ''}${prot.length ? `<protection ${prot.join(' ')}/>` : ''}`;
       id = pick(xfs, `<xf numFmtId="${numFmtId}" fontId="${fontId}" fillId="${fillId}" borderId="${borderId}" xfId="0"${fontId ? ' applyFont="1"' : ''}${borderId ? ' applyBorder="1"' : ''}${fillId ? ' applyFill="1"' : ''}${numFmtId ? ' applyNumberFormat="1"' : ''}${al.length ? ' applyAlignment="1"' : ''}${f.unlocked ? ' applyProtection="1"' : ''}${inner ? `>${inner}</xf>` : '/>'}`);
     }
     styleCache.set(key, id);
@@ -205,6 +209,7 @@ export async function toXlsxBook(list, { book = null, macros = false } = {}) {
   });
   let anyFormula = false;
   let mediaCount = 1;
+  let userTables = 0;
   const sheetXml = (table, sheet, i) => {
   const formulas = sheet?.formulas ?? {};
   if (Object.keys(formulas).length) anyFormula = true;
@@ -219,6 +224,8 @@ export async function toXlsxBook(list, { book = null, macros = false } = {}) {
       (cubeCells[i] ??= {})[`${r},${c}`] = formula;
       formula = null;
     }
+    // Table references in the file's form ("[@Price]" → "Sales[[#This Row],[Price]]").
+    if (formula && sheet?.tables) formula = tableFormulaForFile(formula, sheet, r, c);
     if (formula) {
       const f = `<f>${xmlEsc(formula.slice(1))}</f>`;
       if (typeof value === 'number' && Number.isFinite(value)) return `<c r="${ref}"${s}>${f}<v>${value}</v></c>`;
@@ -298,6 +305,13 @@ export async function toXlsxBook(list, { book = null, macros = false } = {}) {
   // Workbook tables of the kept data model on this sheet (relationships after the links, drawing and notes).
   const firstTableRel = rels.length + (drawing ? 1 : 0) + (comments ? 2 : 0) + 1;
   const tables = (fileModel?.tables ?? []).filter((x) => x.sheetIndex === i);
+  // The sheet's own tables (Insert › Table), numbered after the kept model's.
+  for (const t of sheet?.tables ?? []) {
+    if (tables.some((x) => /name="([^"]*)"/.exec(x.xml)?.[1]?.toUpperCase() === t.name.toUpperCase())) continue;
+    const id = (fileModel?.tables?.length ?? 0) + (++userTables);
+    const calc = Object.fromEntries(Object.entries(sheet.formulas ?? {}).map(([k, f]) => { const [r, c] = k.split(',').map(Number); return [k, tableFormulaForFile(f, sheet, r, c)]; }));
+    tables.push({ sheetIndex: i, path: `xl/tables/table${id}.xml`, xml: tableXml(t, sheetCells(table), id, calc) });
+  }
   const tablePartsXml = tables.length ? `<tableParts count="${tables.length}">${tables.map((_, k) => `<tablePart r:id="rId${firstTableRel + k}"/>`).join('')}</tableParts>` : '';
   const xmlSheet = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">${sheetPrXml(list[i].color, fitToPageXml(sheet), macroEnabled ? codeNames[i] : null)}<sheetViews><sheetView workbookViewId="0">${pane}</sheetView></sheetViews>${formatPr}${widths.length ? `<cols>${widths.map((w, k) => `<col min="${k + 1}" max="${k + 1}" width="${w}" customWidth="1"${hiddenCols[k] ? ' hidden="1"' : ''}${colLevels.get(k) ? ` outlineLevel="${colLevels.get(k)}"` : ''}/>`).join('')}</cols>` : ''}<sheetData>${rows.join('')}</sheetData>${protect}${customSheetViews(sheet)}${mergeXml}${validXml}${linkXml}${pageSetupXml(sheet)}${drawing ? `<drawing r:id="rId${rels.length + 1}"/>` : ''}${comments ? `<legacyDrawing r:id="rId${rels.length + (drawing ? 3 : 2)}"/>` : ''}${tablePartsXml}${sparklineExt(sheet?.sparks, names[i])}</worksheet>`;
@@ -320,7 +334,9 @@ export async function toXlsxBook(list, { book = null, macros = false } = {}) {
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${numFmts.length ? `<numFmts count="${numFmts.length}">${numFmts.map((code, k) => `<numFmt numFmtId="${164 + k}" formatCode="${xmlEsc(code)}"/>`).join('')}</numFmts>` : ''}<fonts count="${fonts.length}">${fonts.join('')}</fonts><fills count="${fills.length}">${fills.join('')}</fills><borders count="${borders.length}">${borders.join('')}</borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="${xfs.length}">${xfs.join('')}</cellXfs></styleSheet>`;
   // Formulas › Calculation options: manual when a sheet asks for it (one setting for the whole file).
   const manual = list.some((entry) => entry.sheet?.calc?.manual);
-  const calc = manual ? '<calcPr calcId="191029" calcMode="manual"/>' : anyFormula ? '<calcPr calcId="191029" fullCalcOnLoad="1"/>' : '';
+  const loop = list.find((entry) => entry.sheet?.calc?.iterate)?.sheet.calc;
+  const iterate = loop ? ` iterate="1" iterateCount="${loop.max ?? 100}" iterateDelta="${loop.change ?? 0.001}"` : '';
+  const calc = manual ? `<calcPr calcId="191029" calcMode="manual"${iterate}/>` : anyFormula || iterate ? `<calcPr calcId="191029"${anyFormula ? ' fullCalcOnLoad="1"' : ''}${iterate}/>` : '';
   // Page layout: print area and print titles are names of their sheet.
   defined.push(...list.flatMap((entry, i) => printNames(entry.sheet, names[i], i)));
   // Queries also in the form other programs read (the data mashup package): each a connection-only query; a sheet
@@ -368,7 +384,8 @@ export async function toXlsxBook(list, { book = null, macros = false } = {}) {
       { name: 'customXml/_rels/item1.xml.rels', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/customXmlProps" Target="itemProps1.xml"/></Relationships>' },
     ] : []),
     ...(connectionsPart ? [{ name: 'xl/connections.xml', data: connectionsPart }] : []),
-    ...(fileModel ? [{ name: MODEL_PART, data: fileModel.data }, ...modelTables.map((x) => ({ name: x.path, data: x.xml }))] : []),
+    ...(fileModel ? [{ name: MODEL_PART, data: fileModel.data }] : []),
+    ...modelTables.map((x) => ({ name: x.path, data: x.xml })),
     ...(macroEnabled ? [{ name: 'xl/vbaProject.bin', data: writeVbaProject(sourceToModules(book?.macros ?? '', (name) => codeNames[names.indexOf(name)] ?? null)) }] : []),
   ]);
 }

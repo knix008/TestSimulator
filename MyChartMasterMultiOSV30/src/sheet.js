@@ -28,7 +28,9 @@ setWorkbook((name) => {
   const key = String(name).toUpperCase();
   if (String(S.sheets?.names?.[S.sheets?.active] ?? '').toUpperCase() === key) return S.cells;
   return S.book?.[key] ?? null;
-}, () => ({ names: S.sheets?.names ?? ['Sheet1'], current: S.sheets?.active ?? 0, language: getLanguage(), model: S.workbook?.model ?? null }));
+}, () => ({ names: S.sheets?.names ?? ['Sheet1'], current: S.sheets?.active ?? 0, language: getLanguage(), model: S.workbook?.model ?? null, tables: formulaTables(S.sheet, otherTables()) }));
+/** Tables of the workbook's other sheets (the main window sends them with the sheet). */
+const otherTables = () => { const here = String(S.sheets?.names?.[S.sheets?.active ?? 0] ?? '').toUpperCase(); return (S.bookTables ?? []).filter((x) => String(x.sheet ?? '').toUpperCase() !== here); };
 // Web data in formulas (WEBSERVICE, STOCKHISTORY, TRANSLATE, RTD quotes): shown when the answer arrives.
 startExternal(() => { if (!S.docId) return; S.cells = recalcCells(S.cells, S.sheet); draw(); renderFormulaBar(); });
 // No connection: the answer kept from the last time is used, and that is said (once a minute at most).
@@ -77,6 +79,7 @@ import { addUserFunctions } from './domain/data/formula.js';
 import { userFunctions } from './domain/data/macro.js';
 import { checkKorean, hasHangul } from './domain/data/sheet-review.js';
 import { inferTypes } from './domain/data/table.js';
+import { afterTableEntry, columnNames, convertToRange, createTable as createSheetTable, formulaTables, renameTable, resizeTable, setTableOptions, setTotalFunction, setTotals, tableAt, tableNamed, TOTAL_FUNCTIONS } from './domain/data/sheet-tables.js';
 import './sheet.css';
 
 const params = new URLSearchParams(location.search);
@@ -128,6 +131,7 @@ const S = {
   zoom: 1,
   frozen: true,
   gridlines: true,
+  headings: true,
   formulaBar: true,
   showFormulas: false,
   view: { rows: 200, cols: 26 },
@@ -458,7 +462,7 @@ function publishUi() {
         icons: Object.fromEntries(ids.map((id) => [id, COMMANDS[id].icon ?? (COMMANDS[id].swatch ? 'cellStyles' : 'menu')])),
         keys: Object.fromEntries(ids.filter((id) => COMMANDS[id].key).map((id) => [id, COMMANDS[id].key])),
         menus: MENUS,
-        drops: { borderMenu: BORDER_ITEMS, condMenu: COND_ITEMS, tableMenu: TABLE_ITEMS, cellStyleMenu: CELL_STYLE_ITEMS, ...ext.drops, ...data.drops },
+        drops: { borderMenu: BORDER_ITEMS, condMenu: COND_ITEMS, tableMenu: TABLE_ITEMS, tableDesignMenu: TABLE_DESIGN_ITEMS, cellStyleMenu: CELL_STYLE_ITEMS, ...ext.drops, ...data.drops },
         numberFormats: NUMBER_FORMATS,
       };
     }
@@ -602,7 +606,10 @@ function draw() {
     if (f?.b) cls.push('b');
     if (f?.i) cls.push('i');
     if (f?.u) cls.push('u');
+    if (f?.u2) cls.push('u2');
     if (f?.s) cls.push('s');
+    if (f?.sup) cls.push('sup');
+    if (f?.sub) cls.push('sub');
     if (f?.align) cls.push(`al-${f.align}`);
     if (f?.wrap) cls.push('wrap');
     if (f?.va) cls.push(`va-${f.va}`);
@@ -618,7 +625,9 @@ function draw() {
     const color = cond?.color ?? (f?.color || codeColor);
     const bar = cond?.bar != null ? `background:linear-gradient(90deg, ${cond.barColor}b0 0, ${cond.barColor}55 ${Math.round(cond.bar * 100)}%, ${fill ?? 'var(--surface)'} ${Math.round(cond.bar * 100)}%);` : '';
     const shadow = f?.bd ? `box-shadow:${borderShadow(f, lineColor)};` : '';
-    const font = `${f?.fs ? `font-size:${Math.round(f.fs * S.zoom * 10) / 10}px;` : ''}${f?.ff ? `font-family:${escapeHtml(f.ff)};` : ''}${f?.ind ? `padding-left:${Math.round((5 + f.ind * 10) * S.zoom)}px;` : ''}`;
+    // Shrink to fit: text wider than its cell gets a smaller font (not under a third of it).
+    const shrink = f?.shrink && !f.wrap && text ? shrinkScale(text, f, w) : 1;
+    const font = `${f?.fs || shrink < 1 ? `font-size:${Math.round((f?.fs ?? 13) * shrink * S.zoom * 10) / 10}px;` : ''}${f?.ff ? `font-family:${escapeHtml(f.ff)};` : ''}${f?.ind ? `padding-left:${Math.round((5 + f.ind * 10) * S.zoom)}px;` : ''}`;
     const style = `left:${x}px;top:${y}px;width:${w}px;height:${h}px;${color ? `color:${color};` : ''}${bar || (fill ? `background:${fill};` : '')}${shadow}${font}`;
     const filter = r === 0 && S.filter.on && c < usedSize(S.cells, S.sheet).cols ? `<button type="button" class="sx-fbtn ${S.filter.hidden[c]?.length || S.filter.cond?.[c]?.op ? 'active' : ''}" data-filter-col="${c}" title="${escapeHtml(t('sheet.filterTip'))}" aria-label="${escapeHtml(t('sheet.filterTip'))}">${icon(S.filter.hidden[c]?.length || S.filter.cond?.[c]?.op ? 'filter' : 'caretDown')}</button>` : '';
     const tip = [formula, note ? `${t('sheet.noteTip')}: ${note}` : '', link ? `${t('sheet.linkTip')}: ${link}` : ''].filter(Boolean).join('\n');
@@ -672,6 +681,7 @@ function draw() {
   }
   el.layer.innerHTML = html.join('');
   el.sx.classList.toggle('no-grid', !S.gridlines);
+  el.sx.classList.toggle('no-headings', !S.headings);
   el.sx.classList.toggle('no-fbar', !S.formulaBar);
   el.sx.classList.toggle('painting', Boolean(S.painter));
   // Column letters and row numbers follow the scroll.
@@ -794,6 +804,16 @@ function placeEditor() {
   } else ed.style.width = `${r.w}px`;
   el.sx.classList.toggle('editing', Boolean(e));
 }
+/** How much a cell's text must shrink to fit its width (1: it fits). */
+function shrinkScale(text, f, w) {
+  const canvas = textWidthOf.canvas ?? (textWidthOf.canvas = document.createElement('canvas'));
+  const context = canvas.getContext('2d');
+  const base = getComputedStyle(el.editor);
+  context.font = `${f.i ? 'italic ' : ''}${f.b ? 'bold ' : ''}${(f.fs ?? 13) * S.zoom}px ${f.ff ?? base.fontFamily}`;
+  const width = Math.max(...String(text).split('\n').map((line) => context.measureText(line).width));
+  const room = Math.max(4, w - 10 * S.zoom - (f.ind ? f.ind * 10 * S.zoom : 0));
+  return width > room ? Math.max(0.34, room / width) : 1;
+}
 function textWidthOf(text) {
   const canvas = textWidthOf.canvas ?? (textWidthOf.canvas = document.createElement('canvas'));
   const context = canvas.getContext('2d');
@@ -805,7 +825,9 @@ function renderFormulaBar() {
   publishUi();
   if (!el) return;
   el.namebox.value = S.dragInfo ?? (sel().r0 !== sel().r1 || sel().c0 !== sel().c1 ? `${addressOf(S.active.r, S.active.c)}` : addressOf(S.active.r, S.active.c));
-  if (document.activeElement !== el.formula) el.formula.value = S.editing ? S.editing.text : inputText(S.cells, S.sheet, S.active.r, S.active.c);
+  // A formula marked hidden (Format cells › Protection) is not shown while the sheet is protected.
+  const hidden = !S.editing && S.sheet?.protect?.on && fmtOf(S.active.r, S.active.c)?.fhidden && formulaOf(S.active.r, S.active.c);
+  if (document.activeElement !== el.formula) el.formula.value = S.editing ? S.editing.text : hidden ? '' : inputText(S.cells, S.sheet, S.active.r, S.active.c);
 }
 
 function renderStatus() {
@@ -1043,7 +1065,8 @@ function commitEdit({ move = null } = {}) {
       toast(message, 'error');
     }
     ext.onEntry(e.r, e.c, input);
-    apply(setInput(S.cells, S.sheet, e.r, e.c, input), e.r === 0 ? 'rename' : 'edit');
+    // Typed just beside a table: the table takes the row or column in; a formula in an empty table column fills it.
+    apply(afterTableEntry(setInput(S.cells, S.sheet, e.r, e.c, input), e.r, e.c, input), e.r === 0 ? 'rename' : 'edit');
   }
   if (move) select(e.r + move[0], e.c + move[1]);
   else refreshSelection();
@@ -1166,6 +1189,7 @@ function receive(m) {
       S.page = m.page ?? 0;
       S.sheets = m.sheets ?? null;
       S.book = m.book && typeof m.book === 'object' ? m.book : null;
+      S.bookTables = Array.isArray(m.tables) ? m.tables : [];
       S.workbook = m.workbook && typeof m.workbook === 'object' ? m.workbook : null;
       S.path = m.path ?? null;
       S.shareFile = m.shareFile ?? null;
@@ -1583,9 +1607,85 @@ function condClearCmd(all) {
 
 function tableStyleCmd(style) {
   if (!S.docId) return;
-  const box = toolBox();
-  apply({ cells: S.cells, sheet: tableStyleBox(S.sheet, box, style) }, 'format');
-  selectBox(box, { r: box.r0, c: box.c0 });
+  // Format as Table makes a table (named, with its total row and design options); inside one it changes its style.
+  insertTableCmd(style);
+}
+void tableStyleBox;
+
+// ── tables (Insert › Table, Table Design)
+const tableHere = () => (S.docId ? tableAt(S.sheet, S.active.r, S.active.c) : null);
+const takenTableNames = () => otherTables().map((x) => x.name);
+const TABLE_ERRORS = { rows: 'sheet.tbl.errRows', overlap: 'sheet.tbl.errOverlap', merged: 'sheet.tbl.errMerged', name: 'sheet.tbl.errName', taken: 'sheet.tbl.errTaken', header: 'sheet.tbl.errHeader' };
+function tableResult(res, label = 'format') {
+  if (!res) return false;
+  if (res.error) { toast(t(TABLE_ERRORS[res.error] ?? 'sheet.badAddress'), 'error'); return false; }
+  apply({ cells: res.cells, sheet: res.sheet }, label);
+  renderToolbar();
+  return true;
+}
+function insertTableCmd(style = 'blue') {
+  if (!S.docId) return;
+  const here = tableHere();
+  if (here) { tableResult(setTableOptions(S.cells, S.sheet, here.name, { style })); return; }
+  const s = sel();
+  const box = s.r0 !== s.r1 || s.c0 !== s.c1 ? s : currentRegionBox();
+  dialog({
+    title: t('sheet.cmd.insertTable'), glyph: 'tableStyle', kind: 'insertTable',
+    body: `${field(t('sheet.tbl.range'), `<input type="text" data-dialog-input data-tbl-range value="${escapeHtml(rangeAddress(box))}" />`)}
+      <label class="sx-check"><input type="checkbox" data-tbl-headers ${S.cells[box.r0]?.slice(box.c0, box.c1 + 1).every((v) => typeof v === 'string' && v.trim()) || box.r0 === 0 ? 'checked' : ''} /><span>${escapeHtml(t('sheet.tbl.headers'))}</span></label>`,
+    ok: (m) => {
+      let b = parseRange(m.querySelector('[data-tbl-range]').value.replace(/\$/g, ''));
+      if (!b) { toast(t('sheet.badAddress'), 'error'); return false; }
+      let cells = S.cells;
+      let sheet = S.sheet;
+      // No header row in the data: a row is put above it for the column names.
+      // (The sheet's first row always holds names, so a table starting there has its header row already.)
+      if (!m.querySelector('[data-tbl-headers]').checked && b.r0 > 0) { const moved = insertCells(cells, sheet, 'row', b.r0, 1); cells = moved.cells; sheet = moved.sheet; b = { ...b, r1: b.r1 + 1 }; }
+      const res = createSheetTable(cells, sheet, b, { style, taken: takenTableNames() });
+      if (!tableResult(res)) return false;
+      selectBox({ r0: b.r0, c0: b.c0, r1: res.table.r1, c1: b.c1 }, { r: b.r0, c: b.c0 });
+      toast(t('sheet.tbl.made', { name: res.table.name, range: rangeAddress(res.table) }));
+      return true;
+    },
+  });
+}
+function tableOption(key) {
+  const here = tableHere();
+  if (here) tableResult(setTableOptions(S.cells, S.sheet, here.name, { [key]: key === 'banded' || key === 'filter' ? here[key] === false : !here[key] }));
+}
+function tableTotalsCmd() {
+  const here = tableHere();
+  if (here) tableResult(setTotals(S.cells, S.sheet, here.name, !here.totals));
+}
+function tableRenameCmd() {
+  const here = tableHere();
+  if (!here) return;
+  dialog({ title: t('sheet.cmd.tableName'), glyph: 'nameManager', kind: 'tableName', body: field(t('sheet.tbl.name'), `<input type="text" data-dialog-input value="${escapeHtml(here.name)}" />`),
+    ok: (m) => tableResult(renameTable(S.cells, S.sheet, here.name, m.querySelector('input').value.trim(), takenTableNames())) });
+}
+function tableResizeCmd() {
+  const here = tableHere();
+  if (!here) return;
+  dialog({ title: t('sheet.cmd.tableResize'), glyph: 'selectRegion', kind: 'tableResize', body: `${field(t('sheet.tbl.range'), `<input type="text" data-dialog-input value="${escapeHtml(rangeAddress(here))}" />`)}<p class="sx-dialog-note">${escapeHtml(t('sheet.tbl.resizeHint'))}</p>`,
+    ok: (m) => { const b = parseRange(m.querySelector('input').value.replace(/\$/g, '')); if (!b) { toast(t('sheet.badAddress'), 'error'); return false; } return tableResult(resizeTable(S.cells, S.sheet, here.name, b)); } });
+}
+function tableTotalFnCmd() {
+  const here = tableHere();
+  if (!here) return;
+  if (!here.totals) { tableResult(setTotals(S.cells, S.sheet, here.name, true)); return tableTotalFnCmd(); }
+  const names = columnNames(S.cells, here);
+  const col = names[Math.min(names.length - 1, Math.max(0, S.active.c - here.c0))];
+  dialog({ title: t('sheet.cmd.tableTotalFn'), glyph: 'autoSum', kind: 'tableTotalFn',
+    body: `${field(t('sheet.tbl.column'), `<select data-tbl-col>${options(names, col)}</select>`)}${field(t('sheet.tbl.function'), `<select data-tbl-fn>${options(Object.keys(TOTAL_FUNCTIONS), here.totalFns?.[col] ?? 'none', (k) => t(`sheet.tbl.fn.${k}`))}</select>`)}`,
+    ok: (m) => tableResult(setTotalFunction(S.cells, S.sheet, here.name, m.querySelector('[data-tbl-col]').value, m.querySelector('[data-tbl-fn]').value)) });
+}
+function tableConvertCmd() {
+  const here = tableHere();
+  if (here && tableResult(convertToRange(S.cells, S.sheet, here.name))) toast(t('sheet.tbl.converted', { name: here.name }));
+}
+function tableSelectCmd() {
+  const here = tableHere();
+  if (here) selectBox(here, { r: here.r0, c: here.c0 });
 }
 
 function removeDuplicatesCmd() {
@@ -2346,17 +2446,94 @@ function calcModeCmd(manual) {
   if (!S.docId) return;
   if (S.editing) commitEdit();
   const s = cloneSheet(S.sheet) ?? emptySheet();
-  if (manual) s.calc = { manual: true }; else delete s.calc;
+  if (manual) s.calc = { ...(s.calc ?? {}), manual: true };
+  else { s.calc = { ...(s.calc ?? {}) }; delete s.calc.manual; if (!Object.keys(s.calc).length) delete s.calc; }
   // Back to automatic: everything is worked out again at once.
   apply({ cells: manual ? S.cells : recalcCells(S.cells, s, true), sheet: s }, 'calcMode');
   toast(t(manual ? 'sheet.calc.manualOn' : 'sheet.calc.autoOn'));
 }
 
-function calculateNow() {
+function calculateNow(message = 'sheet.calculated') {
   if (!S.docId) return;
   if (S.editing) commitEdit();
   apply({ cells: recalcCells(S.cells, S.sheet, true), sheet: S.sheet }, 'calc', { quiet: true });
-  toast(t('sheet.calculated'));
+  toast(t(message));
+}
+/** Formulas › Calculation options › Iterative calculation: loops worked out again up to a number of times. */
+function iterativeDialog() {
+  const c = S.sheet?.calc ?? {};
+  dialog({
+    title: t('sheet.cmd.iterativeCalc'), glyph: 'fillSeries', kind: 'iterative',
+    body: `<label class="sx-check"><input type="checkbox" data-it-on ${c.iterate ? 'checked' : ''} /><span>${escapeHtml(t('sheet.iter.enable'))}</span></label>
+      ${field(t('sheet.iter.max'), numberStepper('max', c.max ?? 100, 1, 32767, 10, '', t('sheet.iter.max')))}
+      ${field(t('sheet.iter.change'), `<input type="number" data-it-change step="0.001" min="0" value="${c.change ?? 0.001}" />`)}
+      <p class="sx-dialog-note">${escapeHtml(t('sheet.iter.hint'))}</p>`,
+    ok: (m) => {
+      const s = cloneSheet(S.sheet) ?? emptySheet();
+      const calc = { ...(s.calc ?? {}) };
+      if (m.querySelector('[data-it-on]').checked) Object.assign(calc, { iterate: true, max: Math.max(1, Math.trunc(Number(m.querySelector('.stepper-value').value) || 100)), change: Math.max(0, Number(m.querySelector('[data-it-change]').value) || 0.001) });
+      else { delete calc.iterate; delete calc.max; delete calc.change; }
+      if (Object.keys(calc).length) s.calc = calc; else delete s.calc;
+      apply({ cells: recalcCells(S.cells, s, true), sheet: s }, 'calcMode');
+      return true;
+    },
+  });
+}
+/** Formulas › Create from Selection: names from the top row / left column for the cells beside them. */
+function createNamesDialog() {
+  const b = sel();
+  if (single(b)) { toast(t('sheet.names.needBox'), 'error'); return; }
+  const sides = ['top', 'left', 'bottom', 'right'];
+  dialog({
+    title: t('sheet.cmd.createFromSelection'), glyph: 'nameDefine', kind: 'createNames',
+    body: `<p class="sx-dialog-note">${escapeHtml(t('sheet.names.fromHint'))}</p>${sides.map((k) => `<label class="sx-check"><input type="checkbox" data-cn="${k}" ${(k === 'top' && b.r1 > b.r0) || (k === 'left' && b.c1 > b.c0 && typeof S.cells[b.r0 + 1]?.[b.c0] === 'string') ? 'checked' : ''} /><span>${escapeHtml(t(`sheet.names.${k}`))}</span></label>`).join('')}`,
+    ok: (m) => {
+      const on = Object.fromEntries(sides.map((k) => [k, m.querySelector(`[data-cn="${k}"]`).checked]));
+      const names = { ...(S.sheet?.names ?? {}) };
+      const abs = (r0, c0, r1, c1) => rangeAddress({ r0, c0, r1, c1 }).split(':').map((a) => a.replace(/^([A-Z]+)(\d+)$/, '$$$1$$$2')).join(':');
+      // A label becomes a name: spaces and other signs as _, a leading digit or a cell-like name with _ first.
+      const clean = (v) => { let n = String(v ?? '').trim().replace(/[^A-Za-z0-9_.\u00C0-\uFFFF]+/g, '_'); if (!n) return null; if (!/^[A-Za-z_\u00C0-\uFFFF]/.test(n) || !isValidName(n)) n = `_${n}`; return isValidName(n) ? n : null; };
+      const r0 = on.top ? b.r0 + 1 : b.r0; const r1 = on.bottom ? b.r1 - 1 : b.r1;
+      const c0 = on.left ? b.c0 + 1 : b.c0; const c1 = on.right ? b.c1 - 1 : b.c1;
+      let made = 0;
+      const add = (label, box) => { const n = clean(label); if (n && box.r1 >= box.r0 && box.c1 >= box.c0) { names[n] = abs(box.r0, box.c0, box.r1, box.c1); made++; } };
+      if (on.top) for (let c = c0; c <= c1; c++) add(S.cells[b.r0]?.[c], { r0, c0: c, r1, c1: c });
+      if (on.bottom) for (let c = c0; c <= c1; c++) add(S.cells[b.r1]?.[c], { r0, c0: c, r1, c1: c });
+      if (on.left) for (let r = r0; r <= r1; r++) add(S.cells[r]?.[b.c0], { r0: r, c0, r1: r, c1 });
+      if (on.right) for (let r = r0; r <= r1; r++) add(S.cells[r]?.[b.c1], { r0: r, c0, r1: r, c1 });
+      if (!made) { toast(t('sheet.names.none'), 'error'); return false; }
+      const s = cloneSheet(S.sheet) ?? emptySheet();
+      s.names = names;
+      apply({ cells: recalcCells(S.cells, s), sheet: s }, 'names');
+      toast(t('sheet.names.made', { n: made }));
+      return true;
+    },
+  });
+}
+/** View › Zoom to Selection: the selected cells fill the window (50–200 %). */
+function zoomToSelection() {
+  const b = sel();
+  const body = el.sx.querySelector('.sx-body');
+  let w = 0; for (let c = b.c0; c <= b.c1; c++) w += widthOf(c) / S.zoom;
+  const h = (b.r1 - b.r0 + 1) * DEF_H;
+  setZoom(Math.min(body.clientWidth / Math.max(1, w), body.clientHeight / Math.max(1, h)));
+  select(b.r0, b.c0); selectBox(b, { r: b.r0, c: b.c0 });
+}
+/** Review › Workbook Statistics: what the sheet and the workbook hold. */
+function workbookStatsDialog() {
+  const used = usedSize(S.cells, S.sheet);
+  let data = 0;
+  for (let r = 0; r < used.rows; r++) for (let c = 0; c < used.cols; c++) { const v = S.cells[r]?.[c]; if (v != null && v !== '') data++; }
+  const sh = S.sheet ?? {};
+  const count = (x) => (Array.isArray(x) ? x.length : x ? Object.keys(x).length : 0);
+  const rows = [
+    ['end', `${addressOf(Math.max(0, used.rows - 1), Math.max(0, used.cols - 1))}`],
+    ['cells', data], ['formulas', count(sh.formulas)], ['tables', count(sh.tables)], ['names', count(sh.names)], ['notes', count(sh.notes)], ['comments', count(sh.threads)],
+    ['objects', count(sh.objects)], ['sparks', count(sh.sparks)], ['valid', count(sh.valid)], ['links', count(sh.links)],
+  ];
+  const book = [['sheets', S.sheets?.names?.length ?? 1], ['bookTables', count(sh.tables) + otherTables().length], ['macros', S.workbook?.macros ? 1 : 0], ['queries', count(S.workbook?.queries)]];
+  const table = (list) => `<table class="sx-stats-table">${list.map(([k, v]) => `<tr><th>${escapeHtml(t(`sheet.stats.${k}`))}</th><td>${escapeHtml(String(v))}</td></tr>`).join('')}</table>`;
+  dialog({ title: t('sheet.cmd.workbookStats'), glyph: 'docProps', kind: 'workbookStats', body: `<h4>${escapeHtml(t('sheet.stats.sheet'))}</h4>${table(rows)}<h4>${escapeHtml(t('sheet.stats.book'))}</h4>${table(book)}`, ok: () => true });
 }
 // ── What-If Analysis, Consolidate, Advanced filter, sparklines, pictures and shapes, print area, Evaluate Formula,
 //    Watch Window, spelling
@@ -2925,6 +3102,8 @@ function nameManager() {
   });
 }
 function goToName(name) {
+  const tbl = tableNamed(S.sheet, name);
+  if (tbl) { selectBox(tbl, { r: tbl.r0, c: tbl.c0 }); return true; }
   const def = Object.entries(S.sheet?.names ?? {}).find(([k]) => k.toUpperCase() === String(name).toUpperCase())?.[1];
   const box = def ? parseRange(def.replace(/\$/g, '')) : null;
   if (box) selectBox(box);
@@ -3279,6 +3458,20 @@ const COMMANDS = {
   condClear: { icon: 'condClear', enabled: () => has() && hasCond(S.sheet), run: () => condClearCmd(false) },
   condClearAll: { icon: 'condClearAll', enabled: () => has() && hasCond(S.sheet), run: () => condClearCmd(true) },
   tableMenu: { icon: 'tableStyle', enabled: has, run: () => openToolMenu('tableMenu', TABLE_ITEMS) },
+  // Insert › Table and Table Design (the table the active cell is in).
+  insertTable: { icon: 'table', key: 'Ctrl+T', enabled: has, run: () => insertTableCmd() },
+  tableDesignMenu: { icon: 'design', enabled: () => has() && Boolean(tableHere()), run: () => openToolMenu('tableDesignMenu', TABLE_DESIGN_ITEMS) },
+  tableName: { icon: 'nameDefine', enabled: () => has() && Boolean(tableHere()), run: () => tableRenameCmd() },
+  tableResize: { icon: 'selectRegion', enabled: () => has() && Boolean(tableHere()), run: () => tableResizeCmd() },
+  tableSelect: { icon: 'selectAll', enabled: () => has() && Boolean(tableHere()), run: () => tableSelectCmd() },
+  tableTotals: { icon: 'subtotal', enabled: () => has() && Boolean(tableHere()), checked: () => Boolean(tableHere()?.totals), run: () => tableTotalsCmd() },
+  tableTotalFn: { icon: 'functionIcon', enabled: () => has() && Boolean(tableHere()), run: () => tableTotalFnCmd() },
+  tableBanded: { icon: 'list', enabled: () => has() && Boolean(tableHere()), checked: () => Boolean(tableHere()) && tableHere().banded !== false, run: () => tableOption('banded') },
+  tableBandedCols: { icon: 'columns', enabled: () => has() && Boolean(tableHere()), checked: () => Boolean(tableHere()?.bandedCols), run: () => tableOption('bandedCols') },
+  tableFirstCol: { icon: 'alignLeft', enabled: () => has() && Boolean(tableHere()), checked: () => Boolean(tableHere()?.firstCol), run: () => tableOption('firstCol') },
+  tableLastCol: { icon: 'alignRight', enabled: () => has() && Boolean(tableHere()), checked: () => Boolean(tableHere()?.lastCol), run: () => tableOption('lastCol') },
+  tableFilterButton: { icon: 'filter', enabled: () => has() && Boolean(tableHere()), checked: () => Boolean(tableHere()) && tableHere().filter !== false, run: () => tableOption('filter') },
+  tableConvert: { icon: 'unlink', enabled: () => has() && Boolean(tableHere()), run: () => tableConvertCmd() },
   ...Object.fromEntries(['blue', 'green', 'orange', 'gray'].map((k) => [`table${k[0].toUpperCase()}${k.slice(1)}`, { icon: `table${k[0].toUpperCase()}${k.slice(1)}`, enabled: has, run: () => tableStyleCmd(k) }])),
   autofit: { icon: 'fitWidth', enabled: has, run: () => { const s = sel(); autofit(Array.from({ length: s.c1 - s.c0 + 1 }, (_, i) => s.c0 + i)); } },
   autofitRows: { icon: 'fitHeight', enabled: has, run: () => { const s = sel(); autofitRows(lines(s.r0, s.r1)); } },
@@ -3349,6 +3542,22 @@ const COMMANDS = {
   calcAutomatic: { icon: 'calcAutomatic', enabled: has, checked: () => !S.sheet?.calc?.manual, run: () => calcModeCmd(false) },
   calcManual: { icon: 'calcManual', enabled: has, checked: () => Boolean(S.sheet?.calc?.manual), run: () => calcModeCmd(true) },
   calculateNow: { icon: 'calculateNow', key: 'F9', enabled: has, run: () => calculateNow() },
+  calculateSheet: { icon: 'refresh', key: 'Shift+F9', enabled: has, run: () => calculateNow('sheet.calculatedSheet') },
+  iterativeCalc: { icon: 'fillSeries', enabled: has, checked: () => Boolean(S.sheet?.calc?.iterate), run: () => iterativeDialog() },
+  createFromSelection: { icon: 'nameDefine', key: 'Ctrl+Shift+F3', enabled: has, run: () => createNamesDialog() },
+  // Format: more font and alignment choices, and a formula hidden on a protected sheet.
+  doubleUnderline: { icon: 'underline', enabled: has, checked: () => Boolean(fmtOf(S.active.r, S.active.c)?.u2), run: () => setFormat({ u2: fmtOf(S.active.r, S.active.c)?.u2 ? null : true, u: null }) },
+  superscript: { icon: 'caretUp', enabled: has, checked: () => Boolean(fmtOf(S.active.r, S.active.c)?.sup), run: () => setFormat({ sup: fmtOf(S.active.r, S.active.c)?.sup ? null : true, sub: null }) },
+  subscript: { icon: 'caretDown', enabled: has, checked: () => Boolean(fmtOf(S.active.r, S.active.c)?.sub), run: () => setFormat({ sub: fmtOf(S.active.r, S.active.c)?.sub ? null : true, sup: null }) },
+  shrinkToFit: { icon: 'fontSmaller', enabled: has, checked: () => Boolean(fmtOf(S.active.r, S.active.c)?.shrink), run: () => setFormat({ shrink: fmtOf(S.active.r, S.active.c)?.shrink ? null : true, wrap: null }) },
+  alignJustify: { icon: 'distributeH', enabled: has, checked: () => fmtOf(S.active.r, S.active.c)?.align === 'justify', run: () => setFormat({ align: fmtOf(S.active.r, S.active.c)?.align === 'justify' ? null : 'justify' }) },
+  alignDistributed: { icon: 'distributeV', enabled: has, checked: () => fmtOf(S.active.r, S.active.c)?.align === 'distributed', run: () => setFormat({ align: fmtOf(S.active.r, S.active.c)?.align === 'distributed' ? null : 'distributed' }) },
+  hideFormula: { icon: 'eye', enabled: has, checked: () => Boolean(fmtOf(S.active.r, S.active.c)?.fhidden), run: () => setFormat({ fhidden: fmtOf(S.active.r, S.active.c)?.fhidden ? null : true }) },
+  // View: zoom to the selection, row and column headings.
+  zoomSelection: { icon: 'zoomSelection', enabled: has, run: () => zoomToSelection() },
+  headings: { icon: 'rulers', checked: () => S.headings, run: () => { S.headings = !S.headings; draw(); layout(); draw(); } },
+  // Review › Workbook Statistics.
+  workbookStats: { icon: 'docProps', enabled: has, run: () => workbookStatsDialog() },
   evaluateFormula: { icon: 'evaluateFormula', enabled: () => has() && Boolean(formulaOf(S.active.r, S.active.c)), run: () => evaluateFormulaDialog() },
   addWatch: { icon: 'addWatch', enabled: has, run: () => addWatch() },
   watchWindow: { icon: 'watchWindow', enabled: has, checked: () => Boolean(S.watchOpen), run: () => { S.watchOpen = !S.watchOpen; renderWatch(); } },
@@ -3482,6 +3691,8 @@ function contextItems(target) {
   if (target.closest('.sx-status')) return ['zoomIn', 'zoomOut', 'zoom100', '-', 'formulaBar', 'gridlines', 'showFormulas'];
   if (target.closest('.sx-fbar')) return ['insertFunction', 'autoSum', 'defineName', '-', 'formulaBar'];
   if (target.closest('.sx-corner')) return ['selectAll', '-', 'clearFormats', 'clearAll'];
+  // Inside a table: its design commands first.
+  if (tableHere()) return ['tableSelect', 'tableTotals', 'tableTotalFn', 'tableName', 'tableResize', 'tableConvert', '-', ...CONTEXT];
   return CONTEXT;
 }
 let contextBound = false;
@@ -3499,12 +3710,12 @@ function bindContextMenus() {
 const MENUS = {
   file: ['newSheet', 'openFile', 'importReplace', '-', 'saveFile', 'saveFileAs', 'saveChart', '-', 'print', 'printSelection', 'setPrintArea', 'clearPrintArea', 'printTitles', '-', ...(embed ? ['detach'] : ['dock', 'closeWindow'])],
   edit: ['undo', 'redo', '-', 'cut', 'copy', 'paste', 'pasteValues', 'pasteFormats', 'pasteTranspose', 'pasteSpecial', 'formatPainter', '-', 'fillDown', 'fillRight', 'fillSeries', 'flashFill', '-', 'clearContents', 'clearFormats', 'clearAll', '-', 'selectAll', 'selectRegion', 'selectRow', 'selectColumn', 'find', 'replace', 'goTo', 'goToSpecial'],
-  view: ['workbookPanel', 'propertiesPanel', '-', 'zoomIn', 'zoomOut', 'zoom100', '-', 'freezePanes', 'freezeTop', 'freezeFirstColumn', 'unfreezePanes', '-', 'gridlines', 'formulaBar', 'showFormulas', 'showNotes'],
-  insert: ['insertRows', 'insertRowsBelow', 'insertColumns', 'insertColumnsRight', '-', 'insertCellsDown', 'insertCellsRight', 'deleteCellsUp', 'deleteCellsLeft', '-', 'deleteRows', 'deleteColumns', '-', 'pivotTable', 'makeChart', '-', 'insertPicture', 'shapeMenu', 'insertTextBox', '-', 'sparkLine', 'sparkColumn', 'sparkWinLoss', 'sparkClear', '-', 'insertNote', 'insertLink', '-', 'autoSum', 'insertFunction', '-', 'insertDate', 'insertTime'],
-  format: ['bold', 'italic', 'underline', 'strike', 'fontBigger', 'fontSmaller', '-', 'alignLeft', 'alignCenter', 'alignRight', 'alignTop', 'alignMiddle', 'alignBottom', 'indentMore', 'indentLess', 'wrapText', 'orientMenu', '-', 'mergeCenter', 'mergeAcross', 'mergeCells', 'unmergeCells', '-', 'formatGeneral', 'formatThousands', 'formatCurrency', 'formatPercent', 'decimalMore', 'decimalLess', 'formatCustom', '-', 'borderAll', 'borderOutline', 'borderThickBottom', 'borderNone', '-', 'cellStyleMenu', 'condMenu', 'condClear', 'tableMenu', '-', 'rowHeight', 'autofitRows', 'hideRows', 'unhideRows', '-', 'columnWidth', 'autofit', 'hideColumns', 'unhideColumns', '-', 'clearFormats'],
-  formulas: ['autoSum', 'insertFunction', '-', 'defineName', 'nameManager', '-', 'tracePrecedents', 'traceDependents', 'removeArrows', 'showFormulas', 'goToError', 'evaluateFormula', '-', 'addWatch', 'watchWindow', '-', 'calcAutomatic', 'calcManual', 'calculateNow'],
+  view: ['workbookPanel', 'propertiesPanel', '-', 'zoomIn', 'zoomOut', 'zoom100', 'zoomSelection', '-', 'freezePanes', 'freezeTop', 'freezeFirstColumn', 'unfreezePanes', '-', 'gridlines', 'headings', 'formulaBar', 'showFormulas', 'showNotes'],
+  insert: ['insertRows', 'insertRowsBelow', 'insertColumns', 'insertColumnsRight', '-', 'insertCellsDown', 'insertCellsRight', 'deleteCellsUp', 'deleteCellsLeft', '-', 'deleteRows', 'deleteColumns', '-', 'pivotTable', 'insertTable', 'makeChart', '-', 'insertPicture', 'shapeMenu', 'insertTextBox', '-', 'sparkLine', 'sparkColumn', 'sparkWinLoss', 'sparkClear', '-', 'insertNote', 'insertLink', '-', 'autoSum', 'insertFunction', '-', 'insertDate', 'insertTime'],
+  format: ['bold', 'italic', 'underline', 'doubleUnderline', 'strike', 'superscript', 'subscript', 'fontBigger', 'fontSmaller', '-', 'alignLeft', 'alignCenter', 'alignRight', 'alignJustify', 'alignDistributed', 'alignTop', 'alignMiddle', 'alignBottom', 'indentMore', 'indentLess', 'wrapText', 'shrinkToFit', 'orientMenu', '-', 'mergeCenter', 'mergeAcross', 'mergeCells', 'unmergeCells', '-', 'formatGeneral', 'formatThousands', 'formatCurrency', 'formatPercent', 'decimalMore', 'decimalLess', 'formatCustom', '-', 'borderAll', 'borderOutline', 'borderThickBottom', 'borderNone', '-', 'cellStyleMenu', 'condMenu', 'condClear', 'tableMenu', 'tableDesignMenu', '-', 'rowHeight', 'autofitRows', 'hideRows', 'unhideRows', '-', 'columnWidth', 'autofit', 'hideColumns', 'unhideColumns', '-', 'clearFormats'],
+  formulas: ['autoSum', 'insertFunction', '-', 'defineName', 'createFromSelection', 'nameManager', '-', 'tracePrecedents', 'traceDependents', 'removeArrows', 'showFormulas', 'goToError', 'evaluateFormula', '-', 'addWatch', 'watchWindow', '-', 'calcAutomatic', 'calcManual', 'iterativeCalc', 'calculateNow', 'calculateSheet'],
   data: ['sortAsc', 'sortDesc', 'sortCustom', 'filter', 'filterBySelection', 'clearFilter', 'advancedFilter', 'showAllRows', '-', 'dataValidation', 'clearValidation', 'circleInvalid', 'clearCircles', '-', 'removeDuplicates', 'textToColumns', 'flashFill', 'trimSpaces', 'upperCase', 'lowerCase', 'properCase', '-', 'groupRows', 'ungroupRows', 'groupColumns', 'ungroupColumns', 'hideDetail', 'showDetail', 'clearOutline', '-', 'subtotal', 'consolidate', 'pivotTable', '-', 'goalSeek', 'scenarioManager', 'dataTable', '-', 'makeChart', 'chartRange', 'importReplace'],
-  review: ['spelling', '-', 'insertNote', 'deleteNote', 'prevNote', 'nextNote', 'showNotes', '-', 'insertLink', 'openLink', 'removeLink', '-', 'lockCells', 'protectSheet'],
+  review: ['spelling', 'workbookStats', '-', 'insertNote', 'deleteNote', 'prevNote', 'nextNote', 'showNotes', '-', 'insertLink', 'openLink', 'removeLink', '-', 'lockCells', 'hideFormula', 'protectSheet'],
   developer: [],
 };
 // Page Layout comes after Insert; the further tools add to the menus.
@@ -3521,6 +3732,7 @@ const BORDER_ITEMS = ['borderAll', 'borderOutline', 'borderTop', 'borderBottom',
 const COND_ITEMS = ['condBar', 'condScale', 'condScale2', 'condArrows', 'condTraffic', 'condSigns', '-', 'condGreater', 'condLess', 'condBetween', 'condEqual', 'condTextContains', 'condFormula', '-', 'condAbove', 'condBelow', 'condTop', 'condBottom', 'condDup', 'condUnique', 'condNeg', '-', 'condClear', 'condClearAll'];
 const ORIENT_ITEMS = ['angleCCW', 'angleCW', 'rotateUp', 'rotateDown', 'verticalText', '-', 'rotateNone'];
 const TABLE_ITEMS = ['tableBlue', 'tableGreen', 'tableOrange', 'tableGray'];
+const TABLE_DESIGN_ITEMS = ['tableName', 'tableResize', 'tableSelect', '-', 'tableTotals', 'tableTotalFn', 'tableBanded', 'tableBandedCols', 'tableFirstCol', 'tableLastCol', 'tableFilterButton', '-', ...TABLE_ITEMS, '-', 'tableConvert'];
 const SHAPE_ITEMS = ['shape:rect', 'shape:roundRect', 'shape:ellipse', 'shape:arrow', 'shape:line', '-', 'insertTextBox'];
 const OBJECT_ITEMS = ['objectText', '-', 'objectFront', 'objectBack', '-', 'objectDelete'];
 /** A toolbar button's drop-down list, under the button. */

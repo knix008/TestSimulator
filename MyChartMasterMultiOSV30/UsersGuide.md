@@ -119,6 +119,31 @@ DOCX · Markdown 문서, CSV · xlsx 데이터로 내보내고 인쇄합니다. 
   날짜 · 시간(EOMONTH · NETWORKDAYS · WORKDAY · DATEDIF …), 찾기 · 참조(XMATCH · LOOKUP · INDIRECT · OFFSET …),
   재무(PMT · IPMT · PPMT · PV · FV · NPER · RATE · NPV · IRR · SLN · SYD), 정보 함수 모두 215개, 그리고 LET.
 
+##### 표 (삽입 › 표, Ctrl+T)
+
+데이터 범위를 **표**로 만들면 이름(Table1 …)이 붙고 머리글 행 · 줄무늬 서식이 입혀집니다. 서식 › 표 서식의 색을 고르면
+같은 대화 상자가 열리고, 이미 표 안이면 그 표의 색만 바뀝니다.
+
+- **늘어나는 표**: 표 바로 아래 행이나 오른쪽 열에 값을 입력하면 표가 그 행 · 열까지 넓어집니다.
+- **계산된 열**: 표의 빈 열에 수식을 입력하면 그 열 전체에 같은 수식이 채워지고, 새 행에도 이어집니다.
+- **표 참조**: 수식에서 `=[@수량]*[@단가]`(같은 행), `=SUM(Table1[수량])`(열 전체), `Table1[#Totals]`,
+  `Table1[[#Headers],[1월]:[3월]]`, 표 이름만(`=ROWS(Table1)`) 처럼 씁니다. 다른 시트의 표도 이름으로 읽습니다.
+- **표 디자인**(서식 메뉴 · 표 안에서 오른쪽 클릭): 표 이름, 표 크기 조정, 표 선택, **요약 행**(합계 · 평균 · 개수 · 최대 ·
+  최소 · 표준 편차 · 분산 — 숨긴 행은 빼고 셉니다), 줄무늬 행 · 열, 첫째 · 마지막 열 강조, 필터 단추, **범위로 변환**
+  (표 참조가 `$B2` 같은 셀 주소로 바뀝니다).
+- xlsx 로 저장하면 표가 다른 스프레드시트 프로그램의 표로 열리고, 그런 파일의 표도 표로 읽힙니다.
+
+##### 수식의 참조 연산자와 계산 옵션
+
+- `=SUM(B2:INDEX(B:B,10))`(함수가 돌려준 참조까지 범위), `=SUM((B2:B4,D2:D4))`(합집합), `=B2:D9 C1:C20`(공백: 교집합,
+  안 겹치면 #NULL!), `=@B2:B9`(수식이 있는 행의 셀), `=SUM(Sheet1:Sheet3!B2)`(3차원 참조), `=SUM(A1:.C999)`(끝의 빈 행 ·
+  열을 뺀 범위), `INDIRECT("R2C3",FALSE)`(R1C1 주소)를 씁니다. `INDEX(범위,0,2)` 는 둘째 열 전체입니다.
+- **반복 계산**(수식 메뉴): 자기 자신을 참조하는 순환 수식을 #CIRC! 대신 최대 반복 횟수까지, 변화량이 최대값 이하가 될 때까지
+  다시 계산합니다. **시트 계산**(Shift+F9)은 이 시트만 다시 계산합니다.
+- **선택 영역에서 이름 만들기**(Ctrl+Shift+F3): 첫 행 · 왼쪽 열 · 끝 행 · 오른쪽 열의 레이블로 옆 셀들에 이름을 붙입니다.
+- 서식 메뉴의 **이중 밑줄 · 위 첨자 · 아래 첨자 · 셀에 맞춤 · 양쪽 맞춤 · 균등 분할**, 검토 메뉴의 **수식 숨기기**(시트를 보호하면
+  수식 입력줄에 수식이 보이지 않음)와 **통합 문서 통계**, 보기 메뉴의 **선택 영역 확대/축소 · 머리글** 표시도 있습니다.
+
 #### 차트 화면
 
 차트 탭은 네 부분입니다.
@@ -1039,6 +1064,36 @@ the main window as before, turn off **View › Data editor layout**.
   text (TEXTBEFORE, TEXTAFTER …), date and time (EOMONTH, NETWORKDAYS, WORKDAY, DATEDIF …), lookup and reference (XMATCH,
   LOOKUP, INDIRECT, OFFSET …), financial (PMT, IPMT, PPMT, PV, FV, NPER, RATE, NPV, IRR, SLN, SYD) and information:
   215 in all, plus LET.
+
+##### Tables (Insert › Table, Ctrl+T)
+
+Make a range a **table** and it gets a name (Table1 …), a header row and banded rows. Picking a colour in Format › Format
+as table opens the same dialog; inside a table it only changes that table's colours.
+
+- **Tables grow**: type a value in the row just under a table, or the column just right of it, and the table takes it in.
+- **Calculated columns**: a formula typed in an empty column of a table fills the whole column, and new rows get it too.
+- **Table references** in formulas: `=[@Qty]*[@Price]` (the same row), `=SUM(Table1[Qty])` (the whole column),
+  `Table1[#Totals]`, `Table1[[#Headers],[Jan]:[Mar]]`, or the table name alone (`=ROWS(Table1)`). Tables of other sheets
+  are read by their names too.
+- **Table design** (Format menu, or right-click inside a table): table name, resize, select the table, the **total row**
+  (sum, average, count, max, min, standard deviation, variance — hidden rows left out), banded rows and columns, first and
+  last column, filter button, and **Convert to range** (table references become cell addresses such as `$B2`).
+- Saved as xlsx, tables open as tables in other spreadsheet programs, and their tables open as tables here.
+
+##### Reference operators and calculation options
+
+- `=SUM(B2:INDEX(B:B,10))` (a range to the reference a function gives), `=SUM((B2:B4,D2:D4))` (union), `=B2:D9 C1:C20`
+  (a space: the intersection, #NULL! when they do not meet), `=@B2:B9` (the cell in the formula's row),
+  `=SUM(Sheet1:Sheet3!B2)` (3-D reference), `=SUM(A1:.C999)` (blank rows and columns at the end left out), and
+  `INDIRECT("R2C3",FALSE)` (R1C1 text). `INDEX(range,0,2)` is the whole second column.
+- **Iterative calculation** (Formulas menu): formulas that refer to themselves are worked out again, up to the maximum
+  iterations or until no value changes more than the maximum change, instead of showing #CIRC!. **Calculate sheet**
+  (Shift+F9) calculates only this sheet.
+- **Create names from selection** (Ctrl+Shift+F3): the labels of the top row, left column, bottom row or right column name
+  the cells beside them.
+- Also: **double underline, superscript, subscript, shrink to fit, justify and distributed** (Format menu), **hide formula**
+  (its formula is not shown in the formula bar while the sheet is protected) and **workbook statistics** (Review menu),
+  **zoom to selection** and **headings** (View menu).
 
 #### The chart view
 

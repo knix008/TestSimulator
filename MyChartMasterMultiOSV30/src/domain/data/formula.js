@@ -1658,7 +1658,7 @@ function defaultBook() {
  * time ({ "r,c": { h, w, v } }): values still as they were written are cleared first, values typed over them stay
  * and block. The arrays written now come back as the result's `spills` property.
  */
-export function recalc(cells, formulas, names = null, { spills = null } = {}) {
+export function recalc(cells, formulas, names = null, { spills = null, iterate = null } = {}) {
   const keys = Object.keys(formulas ?? {});
   if (!keys.length) {
     if (!spills || !Object.keys(spills).length) return cells;
@@ -1670,7 +1670,7 @@ export function recalc(cells, formulas, names = null, { spills = null } = {}) {
   const before = activeNames;
   activeNames = names && Object.keys(names).length ? names : null;
   nameCache = new Map();
-  try { return recalcWith(cells, formulas, keys, spills ?? {}); } finally { activeNames = before; nameCache = new Map(); }
+  try { return recalcWith(cells, formulas, keys, spills ?? {}, iterate); } finally { activeNames = before; nameCache = new Map(); }
 }
 
 const sameValue = (a, b) => (a == null || a === '' ? b == null || b === '' : a === b || (typeof a === 'number' && typeof b === 'number' && Math.abs(a - b) < 1e-12));
@@ -1689,7 +1689,12 @@ function clearSpills(out, spills, formulas) {
   }
 }
 
-function recalcWith(cells, formulas, keys, prevSpills) {
+/**
+ * `iterate` ({ max, change }, File › Options › Iterative calculation): a cell that reads itself around a loop takes
+ * its value of the round before (at first the one it showed, or 0) instead of #CIRC!, and the sheet is worked out
+ * again until no value moves more than `change`, at most `max` times.
+ */
+function recalcWith(cells, formulas, keys, prevSpills, iterate = null) {
   const base = cells.map((row) => [...row]);
   clearSpills(base, prevSpills, formulas);
   const keyed = keys.map((k) => k.split(',').map(Number));
@@ -1708,14 +1713,22 @@ function recalcWith(cells, formulas, keys, prevSpills) {
     return m;
   };
   hint = hintFrom(prevSpills);
-  const pass = () => {
+  let looped = false;
+  const pass = (prev = null) => {
     const values = new Map();
     const busy = new Set();
     const spilled = new Map(); // cell → value written by an array
     const spills = {};
     const calc = (key) => {
       if (values.has(key)) return values.get(key);
-      if (busy.has(key)) return err('#CIRC!');
+      if (busy.has(key)) {
+        if (!iterate) return err('#CIRC!');
+        looped = true;
+        if (prev?.has(key)) return prev.get(key);
+        const [r0, c0] = key.split(',').map(Number);
+        const old = base[r0]?.[c0];
+        return typeof old === 'number' ? old : 0;
+      }
       busy.add(key);
       const [r, c] = key.split(',').map(Number);
       if (!trees.has(key)) { try { trees.set(key, parse(formulas[key])); } catch (e) { trees.set(key, { k: 'err', v: isError(e) ? e.error : '#NAME?' }); } }
@@ -1764,6 +1777,17 @@ function recalcWith(cells, formulas, keys, prevSpills) {
     if (next.size === hint.size && [...next].every(([k, v]) => hint.get(k) === v)) break;
     hint = next;
     result = pass();
+  }
+  if (iterate && looped) {
+    const max = Math.max(1, Math.min(32767, Math.trunc(Number(iterate.max) || 100)));
+    const change = Math.max(0, Number(iterate.change) || 0.001);
+    for (let i = 1; i < max; i++) {
+      const prev = result.values;
+      result = pass(prev);
+      let moved = 0;
+      for (const [k, v] of result.values) { const p = prev.get(k); if (typeof v === 'number' && typeof p === 'number') moved = Math.max(moved, Math.abs(v - p)); else if (v !== p && !(isError(v) && isError(p) && v.error === p.error)) moved = Infinity; }
+      if (moved <= change) break;
+    }
   }
   const out = base;
   const put = (r, c, v) => { while (out.length <= r) out.push([]); out[r][c] = v; };

@@ -47,6 +47,8 @@ export const FEATURES = [
   { name: 'Macros over the whole workbook (sheets added, renamed, coloured; other sheets) and their events (open, change, before save)', cases: ['sheet.macroWorkbook'] },
   { name: 'Share Workbook on the web and the desktop: every sheet of the shared file merged, edits sent between windows', cases: ['sheet.shareWeb'] },
   { name: 'Internet tools without a connection: the answer kept from the last time, with a notice', cases: ['sheet.offlineAnswers'] },
+  { name: 'Tables (Insert › Table, Ctrl+T): named, styled, total row and its functions, banded rows and columns, first and last column, rows and columns taken in as typed, calculated columns, table references ([@Qty], Sales[Qty]), rename, resize, convert to range', cases: ['sheet.tablesAndFormats'] },
+  { name: 'Calculation and formats: iterative calculation of circular references, Calculate Sheet, names from the selection, double underline, superscript and subscript, shrink to fit, justify and distributed, hidden formulas, zoom to selection, headings, workbook statistics', cases: ['sheet.tablesAndFormats'] },
   { name: 'Drag and drop: cells moved, copied and put in between by the selection\'s edge; sheet tabs; pivot fields; text and pictures dropped on the cells', cases: ['sheet.dragDrop'] },
   { name: 'Another program\'s data model: relationships and tables read, CUBE cells with its saved values, the model kept when saving', cases: ['sheet.fileModel'] },
   { name: '3D Maps: flat map, stacked and clustered columns, heat map, time slider, scenes, tour and its video', cases: ['sheet.map3dTour'] },

@@ -114,6 +114,36 @@ the main window as before, turn off **View › Data editor layout**.
   LOOKUP, INDIRECT, OFFSET …), financial (PMT, IPMT, PPMT, PV, FV, NPER, RATE, NPV, IRR, SLN, SYD) and information:
   215 in all, plus LET.
 
+### Tables (Insert › Table, Ctrl+T)
+
+Make a range a **table** and it gets a name (Table1 …), a header row and banded rows. Picking a colour in Format › Format
+as table opens the same dialog; inside a table it only changes that table's colours.
+
+- **Tables grow**: type a value in the row just under a table, or the column just right of it, and the table takes it in.
+- **Calculated columns**: a formula typed in an empty column of a table fills the whole column, and new rows get it too.
+- **Table references** in formulas: `=[@Qty]*[@Price]` (the same row), `=SUM(Table1[Qty])` (the whole column),
+  `Table1[#Totals]`, `Table1[[#Headers],[Jan]:[Mar]]`, or the table name alone (`=ROWS(Table1)`). Tables of other sheets
+  are read by their names too.
+- **Table design** (Format menu, or right-click inside a table): table name, resize, select the table, the **total row**
+  (sum, average, count, max, min, standard deviation, variance — hidden rows left out), banded rows and columns, first and
+  last column, filter button, and **Convert to range** (table references become cell addresses such as `$B2`).
+- Saved as xlsx, tables open as tables in other spreadsheet programs, and their tables open as tables here.
+
+### Reference operators and calculation options
+
+- `=SUM(B2:INDEX(B:B,10))` (a range to the reference a function gives), `=SUM((B2:B4,D2:D4))` (union), `=B2:D9 C1:C20`
+  (a space: the intersection, #NULL! when they do not meet), `=@B2:B9` (the cell in the formula's row),
+  `=SUM(Sheet1:Sheet3!B2)` (3-D reference), `=SUM(A1:.C999)` (blank rows and columns at the end left out), and
+  `INDIRECT("R2C3",FALSE)` (R1C1 text). `INDEX(range,0,2)` is the whole second column.
+- **Iterative calculation** (Formulas menu): formulas that refer to themselves are worked out again, up to the maximum
+  iterations or until no value changes more than the maximum change, instead of showing #CIRC!. **Calculate sheet**
+  (Shift+F9) calculates only this sheet.
+- **Create names from selection** (Ctrl+Shift+F3): the labels of the top row, left column, bottom row or right column name
+  the cells beside them.
+- Also: **double underline, superscript, subscript, shrink to fit, justify and distributed** (Format menu), **hide formula**
+  (its formula is not shown in the formula bar while the sheet is protected) and **workbook statistics** (Review menu),
+  **zoom to selection** and **headings** (View menu).
+
 ## The chart view
 
 A chart tab has four parts.

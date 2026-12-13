@@ -77,6 +77,18 @@ html.is-sheet #app, html.is-sheet #app:not(:empty) { display: block; min-width: 
 .sx-cell.u > span { text-decoration: underline; }
 .sx-cell.s > span { text-decoration: line-through; }
 .sx-cell.u.s > span { text-decoration: underline line-through; }
+.sx.no-headings .sx-gridwrap { grid-template-columns: 0 1fr; grid-template-rows: 0 1fr; }
+.sx.no-headings :is(.sx-corner, .sx-colhead, .sx-rowhead) { border: 0; visibility: hidden; }
+.sx-stats-table { border-collapse: collapse; width: 100%; margin: 2px 0 10px; }
+.sx-stats-table th { text-align: left; font-weight: 400; color: var(--muted); padding: 3px 8px 3px 0; }
+.sx-stats-table td { text-align: right; font-variant-numeric: tabular-nums; padding: 3px 0; }
+.sx-cell.u2 > span { text-decoration: underline double; }
+.sx-cell.u2.s > span { text-decoration: underline double line-through; }
+.sx-cell.sup > span, .sx-cell.sub > span { font-size: 0.72em; }
+.sx-cell.sup > span { align-self: flex-start; padding-top: 1px; }
+.sx-cell.sub > span { align-self: flex-end; padding-bottom: 1px; }
+.sx-cell.al-justify > span { text-align: justify; }
+.sx-cell.al-distributed > span { text-align: justify; text-align-last: justify; }
 .sx-cell.err { color: var(--danger); }
 .sx-cell.head { font-weight: 600; background: color-mix(in srgb, var(--accent) 7%, var(--surface)); }
 .sx-cell.frozen { z-index: 3; border-bottom: 2px solid var(--border); }

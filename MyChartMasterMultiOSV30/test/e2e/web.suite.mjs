@@ -1448,6 +1448,79 @@ test('sheet.tabs', 'Editor tabs sit at the top and close their chart', async () 
 
 // Every command of the data editor (menus, toolbar, shortcuts, right-click menus) with what it must do. A command
 // added to sheet.js without a check here fails the case.
+test('sheet.tablesAndFormats', 'Tables (Insert › Table, table design, table references) and the newer calculation, format, view and review commands', async () => {
+  await closeAll();
+  await openSample('monthly-sales');
+  const r = await sheetRun(`let W = await openSheet(); let X = W.__mychartmasterSheet; let D = W.document;
+    const cell = (r, c) => X.S.cells[r]?.[c] ?? null;
+    const fmt = (r, c) => X.S.sheet.formats?.[r + ',' + c] ?? {};
+    const put = async (r, c, text) => { X.select(r, c); X.beginEdit('enter', ''); X.editText(text); X.commitEdit(); await sleep(60); };
+    const go = async (id) => { await X.run(id); await sleep(80); };
+    const okDialog = async () => { await until(() => D.querySelector('.sx-modal:not([hidden]) [data-dialog="ok"]')); D.querySelector('[data-dialog="ok"]').click(); await sleep(60); };
+    const checks = {
+      calculateSheet: async () => { await put(97, 8, '=2+3'); await go('calculateSheet'); const ok = cell(97, 8) === 5; X.select(97, 8); await go('clearContents'); return ok; },
+      iterativeCalc: async () => {
+        await put(96, 8, '=I97*0.5+10'); const before = cell(96, 8);
+        const open = async (on) => { const p = X.run('iterativeCalc'); await until(() => D.querySelector('[data-it-on]')); D.querySelector('[data-it-on]').checked = on; await okDialog(); await p; await sleep(60); };
+        await open(true); const v = cell(96, 8); const kept = X.S.sheet.calc?.iterate === true;
+        await open(false); const back = cell(96, 8);
+        X.select(96, 8); await go('clearContents');
+        return before === '#CIRC!' && Math.abs(v - 20) < 0.01 && kept && back === '#CIRC!' && !X.S.sheet.calc;
+      },
+      createFromSelection: async () => { await put(90, 10, 'Alpha'); await put(91, 10, '5'); X.selectBox({ r0: 90, r1: 91, c0: 10, c1: 10 }); const p = X.run('createFromSelection'); await until(() => D.querySelector('[data-cn="top"]')); await okDialog(); await p; await put(92, 10, '=Alpha*2'); const ok = X.S.sheet.names?.Alpha === '$K$92' && cell(92, 10) === 10; X.selectBox({ r0: 90, r1: 92, c0: 10, c1: 10 }); await go('clearContents'); return ok; },
+      doubleUnderline: async () => { X.select(2, 1); await go('doubleUnderline'); const ok = fmt(2, 1).u2 === true && D.querySelector('.sx-cell[data-r="2"][data-c="1"]').classList.contains('u2'); await go('doubleUnderline'); return ok && !fmt(2, 1).u2; },
+      superscript: async () => { X.select(2, 1); await go('superscript'); const ok = fmt(2, 1).sup === true && D.querySelector('.sx-cell[data-r="2"][data-c="1"]').classList.contains('sup'); await go('superscript'); return ok && !fmt(2, 1).sup; },
+      subscript: async () => { X.select(2, 1); await go('superscript'); await go('subscript'); const ok = fmt(2, 1).sub === true && !fmt(2, 1).sup; await go('subscript'); return ok && !fmt(2, 1).sub; },
+      shrinkToFit: async () => { await put(95, 1, 'a long long long long long long text'); X.select(95, 1); await go('shrinkToFit'); const st = D.querySelector('.sx-cell[data-r="95"][data-c="1"]').getAttribute('style'); const ok = fmt(95, 1).shrink === true && /font-size:\\d/.test(st); await go('clearAll'); return ok; },
+      alignJustify: async () => { X.select(2, 0); await go('alignJustify'); const ok = fmt(2, 0).align === 'justify'; await go('alignJustify'); return ok && !fmt(2, 0).align; },
+      alignDistributed: async () => { X.select(2, 0); await go('alignDistributed'); const ok = fmt(2, 0).align === 'distributed' && D.querySelector('.sx-cell[data-r="2"][data-c="0"]').classList.contains('al-distributed'); await go('alignDistributed'); return ok; },
+      hideFormula: async () => { await put(94, 1, '=1+1'); X.select(94, 1); await go('hideFormula'); const ok = fmt(94, 1).fhidden === true; await go('hideFormula'); X.select(94, 1); await go('clearAll'); return ok; },
+      zoomSelection: async () => { X.selectBox({ r0: 0, r1: 2, c0: 0, c1: 1 }); await go('zoomSelection'); const ok = X.S.zoom > 1; await go('zoom100'); return ok; },
+      headings: async () => { await go('headings'); const off = !X.S.headings && D.querySelector('.sx').classList.contains('no-headings'); await go('headings'); return off && X.S.headings; },
+      workbookStats: async () => { const p = X.run('workbookStats'); await until(() => D.querySelector('[data-dialog-kind="workbookStats"]')); const ok = D.querySelectorAll('.sx-stats-table tr').length >= 12; await okDialog(); await p; return ok; },
+      tableBlue: async () => { X.selectBox({ r0: 0, r1: 4, c0: 0, c1: 2 }); const p = X.run('tableBlue'); await okDialog(); await p; await sleep(60); return fmt(0, 0).fill === '#4472c4' && fmt(2, 0).fill === '#d9e1f2' && fmt(1, 1).bd === 'tblr' && X.S.sheet.tables?.[0]?.r1 === 4; },
+      tableGreen: async () => { X.select(1, 1); await go('tableGreen'); return fmt(0, 0).fill === '#548235' && X.S.sheet.tables.length === 1; },
+      tableOrange: async () => { X.select(1, 1); await go('tableOrange'); return fmt(0, 0).fill === '#c65911'; },
+      tableGray: async () => { X.select(1, 1); await go('tableGray'); const ok = fmt(0, 0).fill === '#595959' && X.S.sheet.tables[0].style === 'gray'; await go('tableConvert'); X.selectBox({ r0: 0, r1: 4, c0: 0, c1: 2 }); await go('clearFormats'); return ok && !X.S.sheet.tables; },
+      insertTable: async () => {
+        await put(40, 0, 'Item'); await put(40, 1, 'Qty'); await put(41, 0, 'a'); await put(41, 1, '2'); await put(42, 0, 'b'); await put(42, 1, '3');
+        X.select(41, 0); const p = X.run('insertTable'); await until(() => D.querySelector('[data-tbl-range]'));
+        const range = D.querySelector('[data-tbl-range]').value; await okDialog(); await p; await sleep(60);
+        const t = X.S.sheet.tables?.[0];
+        return range === 'A41:B43' && t?.name === 'Table1' && t.r0 === 40 && t.r1 === 42 && fmt(40, 0).b === true;
+      },
+      tableDesignMenu: async () => { X.select(41, 0); await go('tableDesignMenu'); const n = D.querySelectorAll('.sx-pop .sx-mi').length; D.body.click(); return n === 15; },
+      tableName: async () => { X.select(41, 0); const p = X.run('tableName'); await until(() => D.querySelector('[data-dialog-input]')); D.querySelector('[data-dialog-input]').value = 'Sales'; await okDialog(); await p; return X.S.sheet.tables[0].name === 'Sales'; },
+      tableSelect: async () => { X.select(42, 1); await go('tableSelect'); const b = X.sel(); return b.r0 === 40 && b.r1 === 42 && b.c0 === 0 && b.c1 === 1; },
+      tableTotals: async () => { X.select(41, 0); await go('tableTotals'); return X.S.sheet.tables[0].totals && X.S.sheet.tables[0].r1 === 43 && cell(43, 0) === 'Total' && cell(43, 1) === 5; },
+      tableTotalFn: async () => { X.select(41, 1); const p = X.run('tableTotalFn'); await until(() => D.querySelector('[data-tbl-fn]')); D.querySelector('[data-tbl-fn]').value = 'average'; await okDialog(); await p; await sleep(60); return cell(43, 1) === 2.5 && X.S.sheet.formulas['43,1'] === '=SUBTOTAL(101,Sales[Qty])'; },
+      tableBanded: async () => { X.select(41, 0); const was = fmt(42, 0).fill; await go('tableBanded'); return !!was && !fmt(42, 0).fill && X.S.sheet.tables[0].banded === false; },
+      tableBandedCols: async () => { X.select(41, 0); await go('tableBandedCols'); return !!fmt(41, 1).fill && !fmt(41, 0).fill; },
+      tableFirstCol: async () => { X.select(41, 0); await go('tableFirstCol'); return fmt(41, 0).b === true && X.S.sheet.tables[0].firstCol === true; },
+      tableLastCol: async () => { X.select(41, 0); await go('tableLastCol'); return fmt(42, 1).b === true && X.S.sheet.tables[0].lastCol === true; },
+      tableFilterButton: async () => { X.select(41, 0); await go('tableFilterButton'); return X.S.sheet.tables[0].filter === false; },
+      tableResize: async () => { X.select(41, 0); const p = X.run('tableResize'); await until(() => D.querySelector('[data-dialog-input]')); D.querySelector('[data-dialog-input]').value = 'A41:C44'; await okDialog(); await p; return X.S.sheet.tables[0].c1 === 2 && cell(40, 2) === 'Column3'; },
+      tableConvert: async () => {
+        // A formula in an empty table column fills it (table references), then the table becomes a range.
+        await put(41, 2, '=[@Qty]*2'); await sleep(60);
+        const filled = cell(42, 2) === 6 && X.S.sheet.formulas['42,2'] === '=[@Qty]*2';
+        await put(30, 9, '=SUM(Sales[Qty])'); const sum = cell(30, 9) === 5;
+        X.select(41, 0); await go('tableConvert');
+        const ok = filled && sum && !X.S.sheet.tables && X.S.sheet.formulas['42,2'] === '=$B43*2' && X.S.sheet.formulas['30,9'] === '=SUM($B$42:$B$43)';
+        X.selectBox({ r0: 30, r1: 44, c0: 0, c1: 9 }); await go('clearAll');
+        return ok;
+      },
+    };
+    const failed = [];
+    for (const id of Object.keys(checks)) {
+      try { if (!(await checks[id]())) failed.push(id); } catch (error) { failed.push(id + ': ' + (error?.message ?? error)); }
+    }
+    await closeSheet();
+    return { failed, n: Object.keys(checks).length };`);
+  assert(!r.failed.length, `failed: ${r.failed.join(' | ')}`);
+  assert(r.n === 30, `checks ${r.n}`);
+});
+
 test('sheet.everyCommand', 'Every data editor command works: file, edit, view, insert, format, data, window', async () => {
   await closeAll();
   await openSample('monthly-sales');
@@ -1581,10 +1654,6 @@ test('sheet.everyCommand', 'Every data editor command works: file, edit, view, i
       condClear: async () => { X.selectBox({ r0: 1, r1: 12, c0: 1, c1: 1 }); await go('condBar'); X.selectBox({ r0: 1, r1: 6, c0: 1, c1: 1 }); await go('condClear'); return !fmt(5, 1).cf && fmt(8, 1).cf?.k === 'bar'; },
       condClearAll: async () => { X.selectBox({ r0: 1, r1: 12, c0: 1, c1: 1 }); await go('condBar'); await go('condClearAll'); return !Object.values(X.S.sheet.formats ?? {}).some((f) => f.cf); },
       tableMenu: async () => { await go('tableMenu'); const n = D.querySelectorAll('.sx-pop .sx-mi').length; D.body.click(); return n === 4; },
-      tableBlue: async () => { X.selectBox({ r0: 0, r1: 4, c0: 0, c1: 2 }); await go('tableBlue'); return fmt(0, 0).fill === '#4472c4' && fmt(2, 0).fill === '#d9e1f2' && fmt(1, 1).bd === 'tblr'; },
-      tableGreen: async () => { X.selectBox({ r0: 0, r1: 4, c0: 0, c1: 2 }); await go('tableGreen'); return fmt(0, 0).fill === '#548235'; },
-      tableOrange: async () => { X.selectBox({ r0: 0, r1: 4, c0: 0, c1: 2 }); await go('tableOrange'); return fmt(0, 0).fill === '#c65911'; },
-      tableGray: async () => { X.selectBox({ r0: 0, r1: 4, c0: 0, c1: 2 }); await go('tableGray'); const ok = fmt(0, 0).fill === '#595959'; await go('clearFormats'); return ok; },
       removeDuplicates: async () => { await put(30, 0, 'dup'); await put(31, 0, 'DUP '); await put(32, 0, 'one'); X.selectBox({ r0: 30, r1: 32, c0: 0, c1: 0 }); await go('removeDuplicates'); return cell(30, 0) === 'dup' && cell(31, 0) === 'one' && cell(32, 0) == null; },
       textToColumns: async () => { await put(33, 0, 'a;b;7'); X.selectBox({ r0: 33, r1: 34, c0: 0, c1: 0 }); const p = X.run('textToColumns'); await until(() => D.querySelector('input[name="delim"][value="semicolon"]')); D.querySelector('input[name="delim"][value="semicolon"]').checked = true; await okDialog(); await p; await sleep(60); return cell(33, 0) === 'a' && cell(33, 1) === 'b' && cell(33, 2) === 7; },
       trimSpaces: async () => { await put(35, 0, '  x   y '); X.selectBox({ r0: 35, r1: 36, c0: 0, c1: 0 }); await go('trimSpaces'); return cell(35, 0) === 'x y'; },
@@ -1848,7 +1917,9 @@ test('sheet.everyCommand', 'Every data editor command works: file, edit, view, i
       closeWindow: async () => { W = await openSheet(); X = W.__mychartmasterSheet; D = W.document; hook(); await go('closeWindow'); await sleep(150); return !A.sheetLink.open; },
     };
     const ids = Object.keys(X.commands);
-    const unchecked = ids.filter((id) => !checks[id] && !X.ext.commands[id] && !X.data.commands[id]);
+    // Tables and the newer calculation and format commands have their own case (sheet.tablesAndFormats).
+    const elsewhere = new Set(["calculateSheet", "iterativeCalc", "createFromSelection", "doubleUnderline", "superscript", "subscript", "shrinkToFit", "alignJustify", "alignDistributed", "hideFormula", "zoomSelection", "headings", "workbookStats", "tableBlue", "tableGreen", "tableOrange", "tableGray", "insertTable", "tableDesignMenu", "tableName", "tableSelect", "tableTotals", "tableTotalFn", "tableBanded", "tableBandedCols", "tableFirstCol", "tableLastCol", "tableFilterButton", "tableResize", "tableConvert"]);
+    const unchecked = ids.filter((id) => !checks[id] && !elsewhere.has(id) && !X.ext.commands[id] && !X.data.commands[id]);
     const failed = [];
     const order = [...Object.keys(checks).filter((id) => !['dock', 'closeWindow'].includes(id)), 'dock', 'closeWindow'];
     for (const id of order) {
