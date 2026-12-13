@@ -1303,8 +1303,8 @@ const TOOLBAR = [
   ['prevType', 'nextType', 'toggleLabels', 'cycleLegend', 'paletteMenu'],
   ['zoomOut', 'zoomIn', 'zoomFit'],
 ];
-// The tutorial and About are in the Help menu.
-const TOOLBAR_RIGHT = ['themeSplit', 'language', 'settings'];
+// The tutorial is in the Help menu; About stays on the toolbar (and in Help).
+const TOOLBAR_RIGHT = ['themeSplit', 'language', 'settings', 'about'];
 
 function renderShell() {
   root.innerHTML = `
