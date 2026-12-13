@@ -70,7 +70,7 @@ DOCX · Markdown 문서, CSV · xlsx 데이터로 내보내고 인쇄합니다. 
   그림 복사 / 행·열 추가 · 정렬 · 행과 열 바꾸기 · 통계 / 이전·다음 차트 종류 · 데이터 레이블 · 범례 · 색 구성 /
   축소 · 확대 · 창에 맞춤(배율은 상태 표시줄에). 오른쪽에 테마 · 언어 · 설정 · 정보(튜토리얼은 **도움말** 메뉴에). 창을 줄여도 단추가 잘리지 않도록
   창의 최소 너비가 툴바에 맞춰집니다. 메뉴는 늘 아이콘과 이름을 함께 보여 줍니다(창이 좁으면 프로그램 이름 · 버전만 숨김). 항목이 많은 메뉴는 묶음별 하위 메뉴(예: 서식 › 글꼴, 데이터 › 정렬 및 필터)로 나뉘어 화면 안에 다 보입니다.
-  왼쪽 · 아래 · 오른쪽 패널을 접고 펴는 단추는 어디서나 빨간색입니다.
+  왼쪽 · 아래 · 오른쪽 패널을 접고 펴는 단추는 제목 줄(오른쪽 위)에서는 파란색, 각 패널 위에서는 빨간색입니다.
 - **탭**: 열린 차트마다 하나. 아이콘은 차트 종류, ●는 저장하지 않은 변경. 오른쪽 클릭으로 다른 탭 닫기 ·
   저장 · 복제 · 내보내기 · 인쇄. Ctrl+Tab으로 다음 탭.
 - **상태 표시줄**: 알림, 차트 종류, 표 크기(행 × 열), 차트 크기(픽셀), 배율, 수정됨, 테마, 언어, 시계.
@@ -1057,8 +1057,8 @@ The **Home** button in the title row (Ctrl+Shift+H) opens the start page at any 
   and column, sort, swap rows and columns, statistics / previous and next chart type, data labels, legend, palette /
   zoom out, zoom in, fit to window (the zoom level is in the status bar). On the right: theme, language, settings, about (the tutorial is in the **Help** menu). The window's minimum width
   follows the toolbar, so no button is ever cut off. The menus always show their icon and name (a narrow window hides only the
-  program name and version). Long menus are split into submenus by group (for example Format › Font, Data › Sort and filter), so every menu fits on the screen. The buttons that fold and unfold the left, bottom and right panels are red
-  everywhere.
+  program name and version). Long menus are split into submenus by group (for example Format › Font, Data › Sort and filter), so every menu fits on the screen. The buttons that fold and unfold the left, bottom and right panels are blue
+  in the title row (top right) and red on the panels themselves.
 - **Tabs**: one per open chart; the icon shows the chart type, ● unsaved changes. Right-click to close others,
   save, duplicate, export or print. Ctrl+Tab goes to the next tab.
 - **Status bar**: notices, chart type, table size (rows × columns), chart size (pixels), zoom, modified, theme,

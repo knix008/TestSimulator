@@ -217,9 +217,9 @@ html[data-mode="dark"] .follow-text .dir-1 { color: #b3cdff; background: #14233f
 
 /* Panel buttons in the title row, left of the window buttons. */
 .panel-toggles { display: inline-flex; align-items: center; gap: 2px; margin-right: 6px; }
-/* Fold / unfold buttons of the panels are red everywhere (title row, panel heads and rails). */
-.panel-toggles .window-button .icon.icon { color: var(--tone-red, #dc2626) !important; }
-.panel-toggles .window-button.active { background: color-mix(in srgb, var(--tone-red, #dc2626) 14%, transparent); }
+/* The title row's panel buttons are blue; the fold buttons on the panels themselves (heads, rails) are red. */
+.panel-toggles .window-button .icon.icon { color: var(--tone-blue, #2563eb) !important; }
+.panel-toggles .window-button.active { background: color-mix(in srgb, var(--tone-blue, #2563eb) 14%, transparent); }
 
 /* ───────────────────────── toolbar: the two labelled commands */
 .tool-button.tool-new .icon { color: var(--tone-green); }

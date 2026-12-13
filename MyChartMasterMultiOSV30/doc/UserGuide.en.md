@@ -60,8 +60,8 @@ The **Home** button in the title row (Ctrl+Shift+H) opens the start page at any 
   and column, sort, swap rows and columns, statistics / previous and next chart type, data labels, legend, palette /
   zoom out, zoom in, fit to window (the zoom level is in the status bar). On the right: theme, language, settings, about (the tutorial is in the **Help** menu). The window's minimum width
   follows the toolbar, so no button is ever cut off. The menus always show their icon and name (a narrow window hides only the
-  program name and version). Long menus are split into submenus by group (for example Format › Font, Data › Sort and filter), so every menu fits on the screen. The buttons that fold and unfold the left, bottom and right panels are red
-  everywhere.
+  program name and version). Long menus are split into submenus by group (for example Format › Font, Data › Sort and filter), so every menu fits on the screen. The buttons that fold and unfold the left, bottom and right panels are blue
+  in the title row (top right) and red on the panels themselves.
 - **Tabs**: one per open chart; the icon shows the chart type, ● unsaved changes. Right-click to close others,
   save, duplicate, export or print. Ctrl+Tab goes to the next tab.
 - **Status bar**: notices, chart type, table size (rows × columns), chart size (pixels), zoom, modified, theme,
