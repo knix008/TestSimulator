@@ -69,7 +69,7 @@ DOCX · Markdown 문서, CSV · xlsx 데이터로 내보내고 인쇄합니다. 
 - **툴바**(아이콘만, 이름은 마우스를 올리면 보임): 새 차트 · 열기 · 저장 · 닫기 · 인쇄 / 실행 취소 · 다시 실행 / 가져오기 · 붙여넣기 · **내보내기** ·
   그림 복사 / 행·열 추가 · 정렬 · 행과 열 바꾸기 · 통계 / 이전·다음 차트 종류 · 데이터 레이블 · 범례 · 색 구성 /
   축소 · 확대 · 창에 맞춤(배율은 상태 표시줄에). 오른쪽에 테마 · 언어 · 설정 · 정보(튜토리얼은 **도움말** 메뉴에). 창을 줄여도 단추가 잘리지 않도록
-  창의 최소 너비가 툴바에 맞춰집니다. 창이 좁으면 메뉴 줄은 아이콘 없이 메뉴 이름만 보여 줍니다(프로그램 이름 · 버전도 숨김).
+  창의 최소 너비가 툴바에 맞춰집니다. 메뉴는 늘 아이콘과 이름을 함께 보여 줍니다(창이 좁으면 프로그램 이름 · 버전만 숨김). 항목이 많은 메뉴는 묶음별 하위 메뉴(예: 서식 › 글꼴, 데이터 › 정렬 및 필터)로 나뉘어 화면 안에 다 보입니다.
   왼쪽 · 아래 · 오른쪽 패널을 접고 펴는 단추는 어디서나 빨간색입니다.
 - **탭**: 열린 차트마다 하나. 아이콘은 차트 종류, ●는 저장하지 않은 변경. 오른쪽 클릭으로 다른 탭 닫기 ·
   저장 · 복제 · 내보내기 · 인쇄. Ctrl+Tab으로 다음 탭.
@@ -939,6 +939,7 @@ Ctrl+Shift+L로 바꿉니다(한국어 ↔ English). 차트 배경을 "테마 �
 | Ctrl+Shift+P | 설정 |
 | F11 | 튜토리얼 |
 | F1 | 프로그램 정보 |
+| F10 | 메뉴 열기 — ← → 로 옆 메뉴, 메뉴가 열려 있으면 다른 메뉴를 가리키기만 해도 열림, 하위 메뉴도 가리키면 열림 |
 | 화살표 · Tab · Enter · F2 · Delete · Ctrl+C · Ctrl+X · Ctrl+V | 데이터 표에서 이동 · 편집 · 지우기 · 복사 · 잘라내기 · 붙여넣기(시스템 클립보드) |
 | Ctrl+C / Ctrl+V (표 밖) | 차트 그림 복사 / 클립보드의 표를 데이터에 붙여넣기 |
 
@@ -1055,8 +1056,8 @@ The **Home** button in the title row (Ctrl+Shift+H) opens the start page at any 
 - **Toolbar** (icons only; hover for the name): new chart, open, save, close, print / undo, redo / import, paste, **Export**, copy picture / add row
   and column, sort, swap rows and columns, statistics / previous and next chart type, data labels, legend, palette /
   zoom out, zoom in, fit to window (the zoom level is in the status bar). On the right: theme, language, settings, about (the tutorial is in the **Help** menu). The window's minimum width
-  follows the toolbar, so no button is ever cut off. In a narrow window the menu bar shows the menu names without icons
-  (and hides the program name and version). The buttons that fold and unfold the left, bottom and right panels are red
+  follows the toolbar, so no button is ever cut off. The menus always show their icon and name (a narrow window hides only the
+  program name and version). Long menus are split into submenus by group (for example Format › Font, Data › Sort and filter), so every menu fits on the screen. The buttons that fold and unfold the left, bottom and right panels are red
   everywhere.
 - **Tabs**: one per open chart; the icon shows the chart type, ● unsaved changes. Right-click to close others,
   save, duplicate, export or print. Ctrl+Tab goes to the next tab.
@@ -2000,6 +2001,7 @@ bar, and the **language** with the flag button or Ctrl+Shift+L (한국어 ↔ En
 | Ctrl+Shift+P | Settings |
 | F11 | Tutorial |
 | F1 | About |
+| F10 | Open the menus — ← → move to the next menu; with a menu open, pointing at another opens it, and submenus open when pointed at |
 | Arrows · Tab · Enter · F2 · Delete · Ctrl+C · Ctrl+X · Ctrl+V | Move, edit, clear, copy, cut and paste in the data grid (system clipboard) |
 | Ctrl+C / Ctrl+V (outside the table) | Copy the chart's picture / paste the clipboard's table into the data |
 

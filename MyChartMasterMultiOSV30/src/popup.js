@@ -465,7 +465,7 @@ export const SHORTCUT_LIST = [
   ['Ctrl+Shift+V', 'action.pasteData'], ['Ctrl+Enter', 'action.addRow'], ['Ctrl+Shift+Enter', 'action.addColumn'], ['Ctrl+Shift+T', 'action.transpose'], ['Ctrl+Shift+R', 'action.chartFromSelection'], ['Ctrl+Shift+I', 'action.dataStats'],
   ['Ctrl+L', 'action.toggleLabels'], ['Ctrl+Shift+G', 'action.cycleLegend'], ['Ctrl+K', 'action.paletteMenu'], ['Ctrl+[ / Ctrl+]', 'action.prevType'],
   ['Ctrl+= / Ctrl+-', 'action.zoomIn'], ['Ctrl+0', 'action.zoomFit'], ['Ctrl+Shift+1 / 2', 'action.leftPanel'], ['Ctrl+J', 'action.bottomPanel'], ['Ctrl+Tab', 'tabs.next'],
-  ['Ctrl+Shift+L', 'action.language'], ['Ctrl+Shift+H', 'action.startPage'], ['Ctrl+Shift+P', 'action.settings'], ['F11', 'action.tutorial'], ['F1', 'action.about'],
+  ['Ctrl+Shift+L', 'action.language'], ['Ctrl+Shift+H', 'action.startPage'], ['Ctrl+Shift+P', 'action.settings'], ['F11', 'action.tutorial'], ['F1', 'action.about'], ['F10', 'action.menuBar'],
   ['Arrows · Tab · Enter', 'shortcut.gridMove'], ['F2', 'shortcut.gridEdit'], ['Delete', 'shortcut.gridClear'], ['Ctrl+C / Ctrl+V', 'shortcut.gridCopy'],
 ];
 
@@ -817,6 +817,16 @@ async function chooseMenu(id, row = null) {
   await hide({ id });
 }
 
+/** ← / → past the menu's edge: the host opens the menu bar's previous / next menu (a context menu just closes). */
+async function stepMenu(direction) {
+  if (!menuOpen) return;
+  menuOpen = false;
+  clearTimeout(menuTimer);
+  answeredAt = menuShownAt;
+  forgetMenu();
+  await hide({ step: direction });
+}
+
 /** ↑ / ↓ within the panel that has the focus (else the innermost one). */
 function moveMenuFocus(direction) {
   const panel = document.activeElement?.closest?.('.popup-menu') ?? menuPanels.at(-1)?.el;
@@ -1002,8 +1012,12 @@ document.addEventListener('keydown', (event) => {
     if (event.key === 'ArrowDown') { event.preventDefault(); moveMenuFocus(1); }
     if (event.key === 'ArrowUp') { event.preventDefault(); moveMenuFocus(-1); }
     if (event.key === 'Enter' && document.activeElement?.classList.contains('menu-item')) { event.preventDefault(); chooseMenu(document.activeElement.dataset.id, document.activeElement); }
-    if (event.key === 'ArrowRight' && document.activeElement?.classList.contains('has-sub')) { event.preventDefault(); chooseMenu(document.activeElement.dataset.id, document.activeElement); }
-    if (event.key === 'ArrowLeft') { event.preventDefault(); closeInnermostSubmenu(); }
+    if (event.key === 'ArrowRight') {
+      event.preventDefault();
+      if (document.activeElement?.classList.contains('has-sub')) chooseMenu(document.activeElement.dataset.id, document.activeElement);
+      else stepMenu(1);
+    }
+    if (event.key === 'ArrowLeft') { event.preventDefault(); if (!closeInnermostSubmenu()) stepMenu(-1); }
   }
   net.keydown(event);
   if (event.key === 'Enter' && event.target.matches?.('input[type="text"]') && !event.target.matches('.stepper-value')) {

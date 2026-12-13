@@ -26,7 +26,9 @@ export default {
   'menu.file': 'File', 'menu.edit': 'Edit', 'menu.view': 'View', 'menu.insert': 'Insert', 'menu.draw': 'Draw', 'menu.format': 'Format', 'menu.formulas': 'Formulas', 'menu.review': 'Review', 'menu.pageLayout': 'Page Layout', 'menu.developer': 'Developer', 'menu.data': 'Data', 'menu.chart': 'Chart', 'menu.help': 'Help', 'menu.home': 'Home',
   'submenu.sampleList': 'Sample charts', 'submenu.exportAs': 'Export as', 'submenu.exportData': 'Export data', 'submenu.copyAs': 'Copy',
   'submenu.columnType': 'Column type', 'submenu.legend': 'Legend position', 'submenu.palettes': 'Colour palette', 'submenu.chartBackground': 'Chart background',
-  'submenu.panels': 'Panels', 'submenu.zoom': 'Zoom', 'submenu.appearance': 'Appearance',
+  'submenu.panels': 'Panels',
+  'submenu.fileSheet': 'Sheet file', 'submenu.fileInfo': 'Document info', 'submenu.editPaste': 'Paste options', 'submenu.editFill': 'Fill', 'submenu.editClear': 'Clear', 'submenu.editSelect': 'Select', 'submenu.editGoTo': 'Go to', 'submenu.viewPanels': 'Panels', 'submenu.viewZoom': 'Zoom', 'submenu.viewFreeze': 'Freeze panes', 'submenu.viewShow': 'Show', 'submenu.viewModes': 'Workbook views', 'submenu.viewWindows': 'Window', 'submenu.viewLayout': 'Layout', 'submenu.insCells': 'Rows, columns and cells', 'submenu.insObjects': 'Pictures, shapes and objects', 'submenu.insSpark': 'Sparklines', 'submenu.insCharts': 'Charts', 'submenu.insFilters': 'Slicers and timelines', 'submenu.insControls': 'Controls', 'submenu.insText': 'Date, equation and symbol', 'submenu.plOrient': 'Orientation', 'submenu.plMargins': 'Margins', 'submenu.plPrintArea': 'Print area and titles', 'submenu.plBreaks': 'Page breaks', 'submenu.plPrint': 'Print gridlines and headings', 'submenu.plTheme': 'Themes and background', 'submenu.fmtFont': 'Font', 'submenu.fmtAlign': 'Alignment', 'submenu.fmtMerge': 'Merge', 'submenu.fmtNumber': 'Number format', 'submenu.fmtBorder': 'Borders', 'submenu.fmtRows': 'Rows', 'submenu.fmtCols': 'Columns', 'submenu.fxNames': 'Names', 'submenu.fxAudit': 'Formula auditing', 'submenu.fxCalc': 'Calculation', 'submenu.dataSort': 'Sort and filter', 'submenu.dataValid': 'Data validation', 'submenu.dataTools': 'Data tools', 'submenu.dataOutline': 'Outline', 'submenu.dataSummary': 'Summarize', 'submenu.dataWhatIf': 'What-if analysis', 'submenu.dataGet': 'Get data', 'submenu.dataTypes': 'Data types', 'submenu.dataModel': 'Data model', 'submenu.dataAnalyze': 'Analysis', 'submenu.dataImport': 'Replace and paste data', 'submenu.revProof': 'Proofing', 'submenu.revNotes': 'Notes', 'submenu.revLinks': 'Links', 'submenu.revProtect': 'Protect', 'submenu.revComments': 'Comments', 'submenu.revChanges': 'Changes', 'submenu.revShare': 'Accessibility, translate and share',
+  'submenu.zoom': 'Zoom', 'submenu.appearance': 'Appearance',
 
   // ── actions
   'action.newChart': 'New chart', 'action.newBlank': 'New chart with an empty grid', 'action.open': 'Open…', 'action.recent': 'Recent files…',
@@ -45,7 +47,7 @@ export default {
   'action.zoomIn': 'Zoom in', 'action.zoomOut': 'Zoom out', 'action.zoomFit': 'Fit to window', 'action.zoom100': 'Actual size (100%)',
   'action.theme': 'Random theme', 'action.themeChoose': 'Choose theme…', 'action.language': 'Switch language (한국어)', 'action.shuffleBackground': 'Change moving background',
   'action.welcome': 'Welcome window', 'action.tutorial': 'Start tutorial', 'action.tutorialDoc': 'Tutorial document', 'action.userGuide': "User's guide", 'action.shortcuts': 'Keyboard shortcuts',
-  'action.about': 'About…', 'action.samples': 'Sample charts', 'action.backgroundImage': 'Background picture…',
+  'action.about': 'About…', 'action.menuBar': 'Open the menus (← → next menu)', 'action.samples': 'Sample charts', 'action.backgroundImage': 'Background picture…',
 
   // ── chart types (menu labels)
   'chart.untitled': 'New chart', 'chart.pasted': 'Pasted data',

@@ -59,8 +59,8 @@ The **Home** button in the title row (Ctrl+Shift+H) opens the start page at any 
 - **Toolbar** (icons only; hover for the name): new chart, open, save, close, print / undo, redo / import, paste, **Export**, copy picture / add row
   and column, sort, swap rows and columns, statistics / previous and next chart type, data labels, legend, palette /
   zoom out, zoom in, fit to window (the zoom level is in the status bar). On the right: theme, language, settings, about (the tutorial is in the **Help** menu). The window's minimum width
-  follows the toolbar, so no button is ever cut off. The menus always have their icons; in a narrow window the program name
-  and version are hidden, and narrower still the menus show their icons only (the name is the tooltip). The buttons that fold and unfold the left, bottom and right panels are red
+  follows the toolbar, so no button is ever cut off. The menus always show their icon and name (a narrow window hides only the
+  program name and version). Long menus are split into submenus by group (for example Format › Font, Data › Sort and filter), so every menu fits on the screen. The buttons that fold and unfold the left, bottom and right panels are red
   everywhere.
 - **Tabs**: one per open chart; the icon shows the chart type, ● unsaved changes. Right-click to close others,
   save, duplicate, export or print. Ctrl+Tab goes to the next tab.
@@ -1004,6 +1004,7 @@ bar, and the **language** with the flag button or Ctrl+Shift+L (한국어 ↔ En
 | Ctrl+Shift+P | Settings |
 | F11 | Tutorial |
 | F1 | About |
+| F10 | Open the menus — ← → move to the next menu; with a menu open, pointing at another opens it, and submenus open when pointed at |
 | Arrows · Tab · Enter · F2 · Delete · Ctrl+C · Ctrl+X · Ctrl+V | Move, edit, clear, copy, cut and paste in the data grid (system clipboard) |
 | Ctrl+C / Ctrl+V (outside the table) | Copy the chart's picture / paste the clipboard's table into the data |
 

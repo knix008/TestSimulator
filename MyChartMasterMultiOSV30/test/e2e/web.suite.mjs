@@ -88,7 +88,29 @@ test('chrome.menus', 'Title row: brand, Home and 6 menus; every menu opens with 
   assert(!r.iconless.length, `menu bar items without an icon: ${r.iconless}`);
 });
 
-test('chrome.toolbar', 'Toolbar: coloured icons only (no text), nothing clipped at the minimum width, no sideways scroll', async () => {
+test('chrome.menuHover', 'Menus open without clicking again: pointing along the bar switches menus, ← / → step to the next menu, F10 opens the first, a submenu opens on hover', async () => {
+  const r = await run(`await A.popups.closeAll(); const out = {};
+    const names = qa('#menubar [data-menu]').map((b) => b.dataset.menu);
+    const hover = (name) => { const b = q('#menubar [data-menu="' + name + '"]').getBoundingClientRect(); document.dispatchEvent(new PointerEvent('pointermove', { clientX: b.left + b.width / 2, clientY: b.top + b.height / 2, bubbles: true })); };
+    const isOpen = (name) => until(() => A.state.openMenu === name && pop('menu')?.querySelector('.popup-menu .menu-item'), 4000).then(() => true).catch(() => 'open: ' + A.state.openMenu);
+    A.actions.openMenubarMenu(names[0]); out.first = await isOpen(names[0]);
+    hover(names[1]); out.hover = await isOpen(names[1]);
+    hover(names[2]); out.hover2 = await isOpen(names[2]);
+    const press = (k) => pop('menu').dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true }));
+    press('ArrowRight'); out.right = await isOpen(names[3]);
+    press('ArrowLeft'); out.left = await isOpen(names[2]);
+    await A.popups.closeAll(); await until(() => !A.state.openMenu, 3000).catch(() => null);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'F10', bubbles: true })); out.f10 = await isOpen(names[0]);
+    // The File menu's sample charts open on hover alone.
+    const D = pop('menu'); const row = D.querySelector('.popup-menu[data-level="0"] .menu-item.has-sub:not([disabled])');
+    row?.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }));
+    out.subHover = await until(() => D.querySelector('.popup-menu[data-level="1"]'), 3000).then(() => true).catch(() => 'no submenu (' + Boolean(row) + ')');
+    await A.popups.closeAll();
+    return out;`);
+  for (const [k, v] of Object.entries(r)) assert(v === true, `${k}: ${v}`);
+});
+
+test('chrome.toolbar','Toolbar: coloured icons only (no text), nothing clipped at the minimum width, no sideways scroll', async () => {
   const r = await run(`const min = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--min-width'));
     const buttons = qa('#toolbar .tool-button'); const tones = qa('#toolbar .icon[data-tone]').length;
     const bar = q('#toolbar').getBoundingClientRect(); const clipped = buttons.filter((b) => b.getBoundingClientRect().right > bar.right + 1).length;
@@ -3438,6 +3460,68 @@ test('workbook.layout', 'The main window is the data editor: only the sheet with
     for (const [k, v] of Object.entries(r)) assert(v === true, `${k} = ${v} ${JSON.stringify(r)}`);
   } finally {
     await run(`A.actions.closeChartWindow(); q('.web-chart')?.remove(); q('#chart-frame')?.remove(); A.actions.updateSettings({ workbook: false, gridStyle: 'simple', dataMain: false }); return 1;`);
+  }
+});
+
+test('workbook.menusFit', 'Data layout menus: long menus are named submenus, every menu and submenu fits the window, nothing is lost, menu names always show', async () => {
+  try {
+    const r = await run(`A.actions.updateSettings({ gridStyle: 'sheet', dataMain: true, workbook: true }); A.actions.openSample('monthly-sales');
+      await until(() => q('#toolbar [data-command="sx:bold"]'), 10000);
+      const out = { tall: [], lost: [], names: null, bold: null, sample: null };
+      const flat = A.menus.menusNow();
+      // Opens a group row's panel; waits for that row's own panel (not the one another row left open).
+      const right = async (row) => { const sel = '.popup-menu[data-level="' + (Number(row.closest('.popup-menu').dataset.level) + 1) + '"]'; const prev = row.ownerDocument.querySelector(sel);
+        row.focus(); row.dispatchEvent(new row.ownerDocument.defaultView.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+        return until(() => { const p = row.ownerDocument.querySelector(sel); return p && p !== prev && row.classList.contains('open') && p; }, 3000); };
+      for (const name of qa('#menubar [data-menu]').map((b) => b.dataset.menu)) {
+        A.actions.openMenubarMenu(name);
+        const D = await until(() => pop('menu')?.querySelector('.popup-menu .menu-item') && pop('menu'));
+        const top = D.querySelector('.popup-menu[data-level="0"]');
+        if (top.offsetHeight > innerHeight - 40) out.tall.push(name + ' ' + top.offsetHeight);
+        const seen = new Set([...top.querySelectorAll('.menu-item[data-id]')].map((b) => b.dataset.id));
+        for (const row of [...top.querySelectorAll('.menu-item.has-sub')]) {
+          // A group whose commands are all unavailable is greyed out and does not open: its items are still in it.
+          if (row.disabled) { for (const id of A.menus.SUBMENUS[row.dataset.id.slice(8)]?.items ?? []) seen.add(id); continue; }
+          const panel = await right(row).catch(() => null);
+          if (!panel) { out.tall.push(name + ': no submenu ' + row.textContent.trim()); continue; }
+          if (panel.offsetHeight > innerHeight - 40) out.tall.push(name + ' › ' + row.textContent.trim() + ' ' + panel.offsetHeight);
+          for (const b of panel.querySelectorAll('.menu-item[data-id]')) seen.add(b.dataset.id);
+        }
+        // Every command of the flat list is still in the menu (at the top or in a group); not-yet-known ones are skipped as before.
+        for (const id of flat[name]) if (typeof id === 'string' && id !== '-' && A.commands[id] && !seen.has(id)) out.lost.push(name + ': ' + id);
+        await A.popups.closeAll();
+      }
+      // Format › Font › Bold runs from the submenu.
+      const before = Boolean(A.commands['sx:bold'].checked?.());
+      A.actions.openMenubarMenu('format');
+      const F = await until(() => pop('menu')?.querySelector('.menu-item.has-sub') && pop('menu'));
+      const font = [...F.querySelectorAll('.popup-menu[data-level="0"] .menu-item.has-sub')].find((b) => b.dataset.id === 'submenu:fmtFont');
+      const panel = font && await right(font);
+      panel?.querySelector('.menu-item[data-id="sx:bold"]')?.click();
+      out.bold = await until(() => Boolean(A.commands['sx:bold'].checked?.()) !== before, 5000).then(() => true).catch(() => 'bold did not change (' + Boolean(font) + ')');
+      if (out.bold === true) { A.run('sx:bold'); await until(() => Boolean(A.commands['sx:bold'].checked?.()) === before, 5000).catch(() => null); }
+      await A.popups.closeAll();
+      // File › sample charts › a subject › a sample opens it.
+      const docs = A.state.docs.length;
+      A.actions.openMenubarMenu('file');
+      const M = await until(() => pop('menu')?.querySelector('.menu-item[data-id="submenu:sampleList"]') && pop('menu'));
+      const subjects = await right(M.querySelector('.menu-item[data-id="submenu:sampleList"]'));
+      const first = subjects.querySelector('.menu-item.has-sub');
+      const samples = first && await right(first);
+      const pick = samples?.querySelector('.menu-item[data-id^="custom:sample:"]');
+      pick?.click();
+      out.sample = await until(() => A.state.docs.length > docs, 8000).then(() => true).catch(() => 'no sample opened (' + Boolean(first) + ',' + Boolean(pick) + ')');
+      await A.popups.closeAll();
+      // Menu names show even at the window's minimum width (never icons only).
+      out.names = qa('#menubar .menubar-item').every((b) => b.querySelector('.icon')?.getBoundingClientRect().width > 0 && b.querySelector(':scope > span')?.getBoundingClientRect().width > 0) || qa('#menubar .menubar-item').filter((b) => !(b.querySelector(':scope > span')?.getBoundingClientRect().width > 0)).map((b) => b.dataset.menu).join(',');
+      return out;`, 240000);
+    assert(!r.tall.length, `menus taller than the window: ${r.tall.join('; ')}`);
+    assert(!r.lost.length, `commands missing from the grouped menus: ${r.lost.slice(0, 8).join('; ')}`);
+    assert(r.bold === true, `Format › Font › Bold: ${r.bold}`);
+    assert(r.sample === true, `File › sample charts: ${r.sample}`);
+    assert(r.names === true, `menu names hidden: ${r.names}`);
+  } finally {
+    await run(`await A.popups.closeAll(); A.actions.updateSettings({ workbook: false, gridStyle: 'simple', dataMain: false }); return 1;`);
   }
 });
 

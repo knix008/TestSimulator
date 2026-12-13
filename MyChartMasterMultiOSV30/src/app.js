@@ -1465,18 +1465,14 @@ function updateMinimumWidth() {
     const toolbar = root.querySelector('#toolbar');
     const ts = getComputedStyle(toolbar);
     const tools = natural(root.querySelector('.toolbar-inner')) + parseFloat(ts.paddingLeft) + parseFloat(ts.paddingRight) + parseFloat(ts.borderLeftWidth) + parseFloat(ts.borderRightWidth);
-    // The menu bar steps down when the full one does not fit: "tight" (icons and names, no program name or
-    // version), then "compact" (menu icons only). The window's minimum width is the compact bar's.
+    // The menu bar is "tight" (no program name or version, less spacing) when the full one does not fit; menu
+    // icons and names always show, and the window's minimum width is the tight bar's.
     const menubar = root.querySelector('#menubar');
-    menubar.classList.remove('compact', 'tight');
+    menubar.classList.remove('tight');
     const full = natural(menubar);
     menubar.classList.add('tight');
-    const tight = natural(menubar);
-    menubar.classList.remove('tight');
-    menubar.classList.add('compact');
     const menus = natural(menubar);
-    menubar.classList.remove('compact');
-    if (full > window.innerWidth) menubar.classList.add(tight > window.innerWidth ? 'compact' : 'tight');
+    menubar.classList.toggle('tight', full > window.innerWidth);
     const width = Math.ceil(Math.max(menus, tools, 900) + 4);
     if (Math.abs(width - state.minWidth) < 1) return;
     state.minWidth = width;
@@ -1652,9 +1648,15 @@ async function onStartAction(target) {
 }
 
 function sampleItems() {
-  const items = SAMPLES.map((s) => ({ id: `custom:sample:${s.id}`, label: s[lang()]?.[0] ?? s.id, icon: sampleIcon(s) }));
+  // Thirty samples are too many for one panel: one submenu per subject (business, finance, …).
+  const item = (s) => ({ id: `custom:sample:${s.id}`, label: s[lang()]?.[0] ?? s.id, icon: sampleIcon(s) });
+  const items = SAMPLE_GROUPS.map((g) => {
+    const list = SAMPLES.filter((s) => s.group === g.id);
+    return { id: `submenu:samples-${g.id}`, label: g[lang()] ?? g.en, icon: list[0] ? sampleIcon(list[0]) : 'samples', submenu: true, children: list.map(item) };
+  }).filter((g) => g.children.length);
+  const loose = SAMPLES.filter((s) => !SAMPLE_GROUPS.some((g) => g.id === s.group)).map(item);
   const handlers = Object.fromEntries(SAMPLES.map((s) => [`custom:sample:${s.id}`, () => openSample(s.id)]));
-  return { items, handlers, header: { icon: 'samples', title: t('submenu.sampleList') } };
+  return { items: [...items, ...loose], handlers, header: { icon: 'samples', title: t('submenu.sampleList') } };
 }
 
 function sampleMenu(anchor) {
@@ -1889,6 +1891,12 @@ async function showMenu(items, anchor, name = 'context', context = {}) {
     state.lastMenuClose = { name, at: Date.now() };
     renderMenubar();
   }
+  if (result?.step && menusNow()[name] && name !== 'context') {
+    const names = [...root.querySelectorAll('#menubar [data-menu]')].map((b) => b.dataset.menu);
+    const at = names.indexOf(name);
+    if (at >= 0) openMenubarMenu(names[(at + result.step + names.length) % names.length]);
+    return undefined;
+  }
   const id = result?.id;
   if (!id) return undefined;
   if (id.startsWith('submenu:')) {
@@ -1896,16 +1904,54 @@ async function showMenu(items, anchor, name = 'context', context = {}) {
     const at = result.at ?? anchor;
     const where = { x: at.x, y: at.y, flipY: at.flipY ?? at.y };
     if (key === 'sampleList') { const dynamic = sampleItems(); return showMenu(dynamic.items, where, name, { ...context, handlers: { ...context.handlers, ...dynamic.handlers }, header: dynamic.header }); }
+    if (key.startsWith('samples-')) {
+      const dynamic = sampleItems();
+      const group = dynamic.items.find((x) => x.id === id);
+      return group ? showMenu(group.children, where, name, { ...context, handlers: { ...context.handlers, ...dynamic.handlers }, header: { icon: group.icon, title: group.label } }) : undefined;
+    }
+    if (!SUBMENUS[key]) return undefined;
     return showMenu(menuItems(SUBMENUS[key].items), where, name, { ...context, header: { icon: SUBMENUS[key].icon, title: t(`submenu.${key}`) } });
   }
   if (id.startsWith('custom:')) return context.handlers?.[id]?.();
   return run(id, context);
 }
 
+// The data layout's menus are long: their sections are named submenus (opening beside the menu), so every menu
+// fits on the screen whole. The lists stay flat (menusNow); groups are made when a menu is shown.
+const MENU_GROUPS = {
+  file: [['fileSheet', ['sx:saveFile', 'sx:saveFileAs']], ['fileInfo', ['sx:docProperties', 'sx:inspectDocument']]],
+  edit: [['editPaste', ['sx:pasteValues', 'sx:pasteFormats', 'sx:pasteTranspose', 'sx:pasteSpecial']], ['editFill', ['sx:fillDown', 'sx:fillRight', 'sx:fillSeries', 'sx:flashFill']], ['editClear', ['sx:clearContents', 'sx:clearFormats', 'sx:clearAll']], ['editSelect', ['sx:selectAll', 'sx:selectRegion', 'sx:selectRow', 'sx:selectColumn']], ['editGoTo', ['sx:goTo', 'sx:goToSpecial']]],
+  view: [['viewPanels', ['leftPanel', 'rightPanel', 'bottomPanel', 'statusBar']], ['viewZoom', ['sx:zoomIn', 'sx:zoomOut', 'sx:zoom100', 'sx:zoomSelection']], ['viewFreeze', ['sx:freezePanes', 'sx:freezeTop', 'sx:freezeFirstColumn', 'sx:unfreezePanes']], ['viewShow', ['sx:gridlines', 'sx:headings', 'sx:formulaBar', 'sx:showFormulas', 'sx:showNotes']], ['viewModes', ['sx:normalView', 'sx:pageBreakPreview', 'sx:pageLayoutView', 'sx:customViews']], ['viewWindows', ['sx:newWindow', 'sx:arrangeWindows', 'sx:syncScroll', 'sx:splitWindow', 'sx:hideWindow', 'sx:unhideWindow', 'sx:viewSideBySide', 'sx:switchWindow', 'sx:focusCell']], ['viewLayout', ['detachData', 'attachData', 'workbook']]],
+  insert: [['insCells', ['sx:insertRows', 'sx:insertRowsBelow', 'sx:insertColumns', 'sx:insertColumnsRight', 'sx:insertCellsDown', 'sx:insertCellsRight', 'sx:deleteCellsUp', 'sx:deleteCellsLeft', 'sx:deleteRows', 'sx:deleteColumns']], ['insObjects', ['sx:insertPicture', 'sx:shapeMenu', 'sx:insertTextBox', 'sx:insertDiagram', 'sx:insertIcon', 'sx:insertModel3d', 'sx:insertScreenshot', 'sx:insertArtText', 'sx:insertSignature', 'sx:insertObjectFile']], ['insSpark', ['sx:sparkLine', 'sx:sparkColumn', 'sx:sparkWinLoss', 'sx:sparkClear']], ['insCharts', ['sx:insertSheetChart', 'sx:pivotChart', 'sx:map3d']], ['insFilters', ['sx:insertSlicer', 'sx:insertTimeline']], ['insControls', ['sx:controlMenu', 'sx:insertCheckbox', 'sx:removeCheckbox']], ['insText', ['sx:insertDate', 'sx:insertTime', 'sx:insertEquation', 'sx:insertSymbol']]],
+  pageLayout: [['plOrient', ['sx:orientPortrait', 'sx:orientLandscape']], ['plMargins', ['sx:marginsNormal', 'sx:marginsWide', 'sx:marginsNarrow']], ['plPrintArea', ['sx:setPrintArea', 'sx:clearPrintArea', 'sx:printTitles', 'sx:headerFooter']], ['plBreaks', ['sx:insertPageBreak', 'sx:removePageBreak', 'sx:resetPageBreaks']], ['plPrint', ['sx:printGridlines', 'sx:printHeadings']], ['viewModes', ['sx:pageBreakPreview', 'sx:pageLayoutView', 'sx:normalView']], ['plTheme', ['sx:themes', 'sx:themeFonts', 'sx:sheetBackground', 'sx:deleteBackground']]],
+  format: [['fmtFont', ['sx:bold', 'sx:italic', 'sx:underline', 'sx:doubleUnderline', 'sx:strike', 'sx:superscript', 'sx:subscript', 'sx:fontBigger', 'sx:fontSmaller']], ['fmtAlign', ['sx:alignLeft', 'sx:alignCenter', 'sx:alignRight', 'sx:alignJustify', 'sx:alignDistributed', 'sx:alignTop', 'sx:alignMiddle', 'sx:alignBottom', 'sx:indentMore', 'sx:indentLess', 'sx:wrapText', 'sx:shrinkToFit', 'sx:orientMenu']], ['fmtMerge', ['sx:mergeCenter', 'sx:mergeAcross', 'sx:mergeCells', 'sx:unmergeCells']], ['fmtNumber', ['sx:formatGeneral', 'sx:formatThousands', 'sx:formatCurrency', 'sx:formatPercent', 'sx:decimalMore', 'sx:decimalLess', 'sx:formatCustom']], ['fmtBorder', ['sx:borderAll', 'sx:borderOutline', 'sx:borderThickBottom', 'sx:borderNone']], ['fmtRows', ['sx:rowHeight', 'sx:autofitRows', 'sx:hideRows', 'sx:unhideRows']], ['fmtCols', ['sx:columnWidth', 'sx:autofit', 'sx:hideColumns', 'sx:unhideColumns']]],
+  formulas: [['fxNames', ['sx:defineName', 'sx:createFromSelection', 'sx:nameManager']], ['fxAudit', ['sx:tracePrecedents', 'sx:traceDependents', 'sx:removeArrows', 'sx:showFormulas', 'sx:goToError', 'sx:evaluateFormula']], ['fxCalc', ['sx:calcAutomatic', 'sx:calcManual', 'sx:iterativeCalc', 'sx:calculateNow', 'sx:calculateSheet']]],
+  data: [['dataSort', ['sx:sortAsc', 'sx:sortDesc', 'sx:sortCustom', 'sx:filter', 'sx:filterBySelection', 'sx:clearFilter', 'sx:advancedFilter', 'sx:showAllRows']], ['dataValid', ['sx:dataValidation', 'sx:clearValidation', 'sx:circleInvalid', 'sx:clearCircles']], ['dataTools', ['sx:removeDuplicates', 'sx:textToColumns', 'sx:flashFill', 'sx:trimSpaces', 'sx:upperCase', 'sx:lowerCase', 'sx:properCase']], ['dataOutline', ['sx:groupRows', 'sx:ungroupRows', 'sx:groupColumns', 'sx:ungroupColumns', 'sx:hideDetail', 'sx:showDetail', 'sx:clearOutline']], ['dataSummary', ['sx:subtotal', 'sx:consolidate', 'sx:pivotTable']], ['dataWhatIf', ['sx:goalSeek', 'sx:scenarioManager', 'sx:dataTable']], ['dataGet', ['sx:getDataMenu', 'sx:queriesPane', 'sx:refreshAll']], ['dataTypes', ['sx:typeStock', 'sx:typeCurrency', 'sx:typeGeo', 'sx:insertField', 'sx:refreshTypes']], ['dataModel', ['sx:dataModel', 'sx:modelPivot']], ['dataAnalyze', ['sx:solver', 'sx:dataAnalysis', 'sx:forecastSheet']], ['insFilters', ['sx:insertSlicer', 'sx:insertTimeline']], ['dataImport', ['importData', 'replaceData', 'pasteData']]],
+  review: [['revProof', ['sx:spelling', 'sx:thesaurus', 'sx:workbookStats']], ['revNotes', ['sx:insertNote', 'sx:deleteNote', 'sx:prevNote', 'sx:nextNote', 'sx:showNotes']], ['revLinks', ['sx:insertLink', 'sx:openLink', 'sx:removeLink']], ['revProtect', ['sx:lockCells', 'sx:hideFormula', 'sx:protectSheet', 'sx:protectBook', 'sx:allowEditRanges', 'sx:unlockEditRange']], ['revComments', ['sx:newComment', 'sx:deleteComment', 'sx:resolveComment', 'sx:prevComment', 'sx:nextComment', 'sx:showComments', 'sx:notesToComments']], ['revChanges', ['sx:trackChanges', 'sx:acceptChanges', 'sx:compareSheets']], ['revShare', ['sx:checkAccessibility', 'sx:translate', 'sx:shareWorkbook']]],
+};
+function groupedMenu(name, list) {
+  const groups = workbookMode() ? MENU_GROUPS[name] : null;
+  if (!groups) return list;
+  const out = [];
+  const placed = new Set();
+  for (const id of list) {
+    const group = typeof id === 'string' ? groups.find(([, ids]) => ids.includes(id)) : null;
+    if (!group) { out.push(id); continue; }
+    const [key, ids] = group;
+    if (placed.has(key)) continue;
+    placed.add(key);
+    const items = ids.filter((x) => list.includes(x) && commands[x]);
+    if (items.length < 2) { out.push(...items); continue; }
+    SUBMENUS[key] = { icon: commands[items[0]].icon ?? 'menu', items };
+    out.push(sub(key));
+  }
+  return out;
+}
+
 function openMenubarMenu(name) {
   const element = root.querySelector(`[data-menu="${name}"]`);
   if (!element) return;
-  showMenu(menuItems(menusNow()[name]), anchorBelow(element), name);
+  showMenu(menuItems(groupedMenu(name, menusNow()[name])), anchorBelow(element), name);
 }
 
 function contextMenu(event, kind, payload = {}) {
@@ -3072,6 +3118,14 @@ function bindEvents() {
     if (key === 'startCardOpacity') { updateSettings({ startCardOpacity: value }, { quiet: true }); root.querySelector('.start-inner')?.style.setProperty('--start-card-alpha', `${value}%`); }
   });
   document.addEventListener('keydown', onKeyDown);
+  // A menu of the menu bar is open: pointing at another menu opens that one (no second click). The web menu's
+  // shield lies over the bar, so the item is found under the pointer rather than from the event's target.
+  document.addEventListener('pointermove', (event) => {
+    const open = state.openMenu;
+    if (!open || !menusNow()[open]) return;
+    const item = document.elementsFromPoint(event.clientX, event.clientY).find((e) => e.matches?.('#menubar [data-menu]'));
+    if (item && item.dataset.menu !== open) openMenubarMenu(item.dataset.menu);
+  });
   document.addEventListener('copy', copyOutside);
   document.addEventListener('paste', pasteOutside);
   if (!desktop) {
@@ -3106,6 +3160,8 @@ function onKeyDown(event) {
     return;
   }
   if (key === 'f1') { event.preventDefault(); run('about'); return; }
+  // F10 (and Alt alone is the system's): the first menu of the menu bar; ← / → then move along the bar.
+  if (key === 'f10' && !event.shiftKey && !event.altKey) { event.preventDefault(); const first = root.querySelector('#menubar [data-menu]'); if (first) openMenubarMenu(first.dataset.menu); return; }
   if (key === 'f11' && event.shiftKey) { event.preventDefault(); run('sheetAdd'); return; }
   if (key === 'f11') { event.preventDefault(); run('tutorial'); }
 }

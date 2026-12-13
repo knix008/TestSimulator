@@ -26,7 +26,9 @@ export default {
   'menu.file': '파일', 'menu.edit': '편집', 'menu.view': '보기', 'menu.insert': '삽입', 'menu.draw': '그리기', 'menu.format': '서식', 'menu.formulas': '수식', 'menu.review': '검토', 'menu.pageLayout': '페이지 레이아웃', 'menu.developer': '개발 도구', 'menu.data': '데이터', 'menu.chart': '차트', 'menu.help': '도움말', 'menu.home': '홈',
   'submenu.sampleList': '샘플 차트', 'submenu.exportAs': '형식 지정 내보내기', 'submenu.exportData': '데이터 내보내기', 'submenu.copyAs': '복사',
   'submenu.columnType': '열 형식', 'submenu.legend': '범례 위치', 'submenu.palettes': '색 구성', 'submenu.chartBackground': '차트 배경',
-  'submenu.panels': '패널', 'submenu.zoom': '확대/축소', 'submenu.appearance': '모양',
+  'submenu.panels': '패널',
+  'submenu.fileSheet': '시트 파일', 'submenu.fileInfo': '문서 정보', 'submenu.editPaste': '붙여넣기 옵션', 'submenu.editFill': '채우기', 'submenu.editClear': '지우기', 'submenu.editSelect': '선택', 'submenu.editGoTo': '이동', 'submenu.viewPanels': '패널', 'submenu.viewZoom': '확대/축소', 'submenu.viewFreeze': '틀 고정', 'submenu.viewShow': '표시', 'submenu.viewModes': '통합 문서 보기', 'submenu.viewWindows': '창', 'submenu.viewLayout': '배치', 'submenu.insCells': '행 · 열 · 셀', 'submenu.insObjects': '그림 · 도형 · 개체', 'submenu.insSpark': '스파크라인', 'submenu.insCharts': '차트', 'submenu.insFilters': '슬라이서 · 시간 표시 막대', 'submenu.insControls': '컨트롤', 'submenu.insText': '날짜 · 수식 · 기호', 'submenu.plOrient': '용지 방향', 'submenu.plMargins': '여백', 'submenu.plPrintArea': '인쇄 영역 · 제목', 'submenu.plBreaks': '페이지 나누기', 'submenu.plPrint': '눈금선 · 머리글 인쇄', 'submenu.plTheme': '테마 · 배경', 'submenu.fmtFont': '글꼴', 'submenu.fmtAlign': '맞춤', 'submenu.fmtMerge': '병합', 'submenu.fmtNumber': '표시 형식', 'submenu.fmtBorder': '테두리', 'submenu.fmtRows': '행', 'submenu.fmtCols': '열', 'submenu.fxNames': '이름', 'submenu.fxAudit': '수식 분석', 'submenu.fxCalc': '계산', 'submenu.dataSort': '정렬 및 필터', 'submenu.dataValid': '데이터 유효성', 'submenu.dataTools': '데이터 도구', 'submenu.dataOutline': '윤곽', 'submenu.dataSummary': '요약', 'submenu.dataWhatIf': '가상 분석', 'submenu.dataGet': '데이터 가져오기', 'submenu.dataTypes': '데이터 형식', 'submenu.dataModel': '데이터 모델', 'submenu.dataAnalyze': '분석', 'submenu.dataImport': '데이터 바꾸기 · 붙여넣기', 'submenu.revProof': '언어 교정', 'submenu.revNotes': '메모', 'submenu.revLinks': '링크', 'submenu.revProtect': '보호', 'submenu.revComments': '댓글', 'submenu.revChanges': '변경 내용', 'submenu.revShare': '접근성 · 번역 · 공유',
+  'submenu.zoom': '확대/축소', 'submenu.appearance': '모양',
 
   // ── actions
   'action.newChart': '새 차트', 'action.newBlank': '빈 표로 새 차트', 'action.open': '열기…', 'action.recent': '최근 파일…',
@@ -45,7 +47,7 @@ export default {
   'action.zoomIn': '확대', 'action.zoomOut': '축소', 'action.zoomFit': '창에 맞춤', 'action.zoom100': '실제 크기 (100%)',
   'action.theme': '무작위 테마', 'action.themeChoose': '테마 고르기…', 'action.language': '언어 전환 (English)', 'action.shuffleBackground': '움직이는 배경 바꾸기',
   'action.welcome': '환영 창', 'action.tutorial': '튜토리얼 시작', 'action.tutorialDoc': '튜토리얼 문서', 'action.userGuide': '사용 설명서', 'action.shortcuts': '바로 가기 키',
-  'action.about': '프로그램 정보…', 'action.samples': '샘플 차트', 'action.backgroundImage': '배경 그림…',
+  'action.about': '프로그램 정보…', 'action.menuBar': '메뉴 열기 (← → 옆 메뉴)', 'action.samples': '샘플 차트', 'action.backgroundImage': '배경 그림…',
 
   // ── chart types (menu labels)
   'chart.untitled': '새 차트', 'chart.pasted': '붙여넣은 데이터',
