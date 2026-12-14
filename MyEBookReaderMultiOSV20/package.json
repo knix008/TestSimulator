@@ -1,7 +1,7 @@
 {
   "name": "myebookreader",
   "productName": "MyEBookReader",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "Cross-platform (Web / Windows / macOS / Linux) e-book reader for PDF, EPUB, MOBI, AZW / AZW3 (Kindle), DjVu, FB2, CBZ, TXT, Markdown and HTML, with page-turn effects, highlights and text and image copy.",
   "author": {
     "name": "SHKWON",

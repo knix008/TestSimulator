@@ -5,8 +5,9 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import '../src/i18n.js';
 import { setLanguage } from '../src/i18n.js';
 import { SecurityDialog, PromptDialog } from '../src/components/Dialogs.jsx';
-import { HomeFileButtons } from '../src/components/Toolbar.jsx';
-import { DEFAULT_SETTINGS } from '../src/lib/settings.js';
+import MenuBar from '../src/components/MenuBar.jsx';
+import { appMenus } from '../src/lib/app-menus.js';
+import { menuCtx } from './menu-ctx.js';
 
 beforeEach(async () => { await setLanguage('en'); });
 
@@ -118,23 +119,11 @@ describe('SecurityDialog for other books', () => {
 
 describe('File menu', () => {
   it('has a "Password…" entry that calls onSecurity', () => {
-    const onSecurity = vi.fn();
-    const noop = () => {};
-    const { container } = render(
-      <HomeFileButtons
-        settings={DEFAULT_SETTINGS}
-        doc={{ numPages: 1 }}
-        onHome={noop}
-        onOpen={noop} onOpenUrl={noop} onSave={noop} onSaveAs={noop}
-        onSecurity={onSecurity}
-        onExportText={noop} onPrint={noop}
-        onOpenRecent={noop} onRemoveRecent={noop} onClearRecent={noop}
-        isFavoritePath={() => false}
-      />,
-    );
-    fireEvent.click(container.querySelector('button[aria-label="File"]'));
+    const openSecurity = vi.fn();
+    render(<MenuBar menus={appMenus(menuCtx({ openSecurity }))} />);
+    fireEvent.click(screen.getByRole('menuitem', { name: 'File' }));
     fireEvent.click(screen.getByText('Password…'));
-    expect(onSecurity).toHaveBeenCalled();
+    expect(openSecurity).toHaveBeenCalled();
   });
 });
 

@@ -5,7 +5,6 @@ import {
   IconComment, IconCopy, IconDownload, IconTrash, IconChevron, IconFolder, IconFolderOpen,
   IconExpandAll, IconCollapseAll, IconExtract, IconHistory, IconUndo, IconRedo,
   IconStar, IconGallery, IconClose, IconHighlight, IconOpen, IconNext, IconSidebar, IconLibrary,
-  IconPanelLeftClose, IconPanelLeftOpen,
 } from './Icons.jsx';
 import { GalleryThumb } from './Gallery.jsx';
 import { isCurrent } from '../lib/gallery.js';
@@ -57,7 +56,7 @@ const PANELS = [
 // The left panel. One rail of tabs plus the active panel; each tab has a
 // tooltip, like every other control in the app.
 export default function Sidebar({
-  panel, onPanel, onToggle, width, onResize,
+  panel, onPanel, width, onResize,
   doc, pageNumber, onGoToPage,
   outline, images, onExtractImages, extracting,
   search, onGoToSearchHit, bookmarks, activeBookmarkId, onGoToBookmark,
@@ -76,12 +75,6 @@ export default function Sidebar({
   const { t } = useTranslation();
   const drag = useRef(null);
   // Expanding brings back the panel shown last (thumbnails the first time).
-  const lastPanel = useRef(panel !== 'none' ? panel : 'thumbnails');
-  if (panel && panel !== 'none') lastPanel.current = panel;
-  const toggle = () => {
-    if (onToggle) onToggle();
-    else onPanel(panel === 'none' ? lastPanel.current : 'none');
-  };
   const [outlineControls, setOutlineControls] = useState({
     expandable: false,
     expandAll: () => {},
@@ -173,6 +166,7 @@ export default function Sidebar({
       style={{ '--side-width': `${width}px` }}
     >
       <nav className="side-rail">
+        {/* Collapse / expand is in the title bar, left of minimize. */}
         {PANELS.map(({ id, icon: Icon, key }) => (
           <button
             key={id}
@@ -184,22 +178,13 @@ export default function Sidebar({
             <Icon size={19} />
           </button>
         ))}
-        {/* Collapse / expand, at the foot of the rail where it is always in reach. */}
-        <button
-          type="button"
-          className="rail-btn rail-toggle"
-          onClick={toggle}
-          title={panel === 'none' ? t('side.expandPanel') : t('side.collapsePanel')}
-          aria-label={panel === 'none' ? t('side.expandPanel') : t('side.collapsePanel')}
-          aria-expanded={panel !== 'none'}
-        >
-          {panel === 'none' ? <IconPanelLeftOpen size={19} /> : <IconPanelLeftClose size={19} />}
-        </button>
       </nav>
 
       {panel !== 'none' ? (
         <div className="side-panel">
           <div className="side-head">
+            {/* Every panel title starts with its icon — the same one as its rail button. */}
+            {(() => { const P = PANELS.find((x) => x.id === panel); return P ? <P.icon size={16} className="side-head-title-icon" data-side-head-icon={panel} /> : null; })()}
             {panel === 'folders' && desktop && drives.length ? (
               <span className="side-head-title side-drives">
                 {drives.map((d) => (
@@ -293,9 +278,7 @@ export default function Sidebar({
                   </HeadAction>
                 </>
               ) : null}
-              <HeadAction title={t('side.collapsePanel')} onClick={toggle}>
-                <IconPanelLeftClose size={16} />
-              </HeadAction>
+              {/* No fold button here: the rail's top button folds the panel. */}
             </span>
           </div>
           <div className="side-body">

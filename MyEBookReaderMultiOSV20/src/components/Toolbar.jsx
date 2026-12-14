@@ -2,14 +2,13 @@ import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import {
-  IconOpen, IconUrl, IconFolderOpen, IconRecent, IconSave, IconSaveAs, IconLock, IconUndo, IconRedo, IconCopy, IconClip,
-  IconSelectAll, IconMarquee, IconHand, IconImage, IconText, IconHighlight, IconBookmark, IconComment,
-  IconFirst, IconPrev, IconNext, IconLast, IconZoomIn, IconZoomOut, IconMinus, IconPlus,
-  IconRotateLeft, IconRotateRight, IconSidebar, IconRightPanel,
-  IconSettings, IconInfo, IconFlag, IconTheme, IconTrash, IconDown, IconFolder,
+  IconOpen, IconUrl, IconFolderOpen, IconRecent, IconSave, IconUndo, IconRedo, IconCopy,
+  IconSelectAll, IconMarquee, IconHand, IconImage, IconHighlight, IconBookmark, IconComment,
+  IconPrev, IconNext, IconZoomIn, IconZoomOut, IconMinus, IconPlus,
+  IconRotateLeft, IconRotateRight,
+  IconSettings, IconFlag, IconTheme, IconTrash, IconDown,
   IconSelectText, IconPrint, IconPageSingle, IconPageContinuous, IconPageSpread,
-  IconEffectNone, IconEffectFade, IconEffectSlide, IconEffectFlip,
-  IconFitPage, IconFitWidth, IconFitHeight, IconActual, IconGallery, IconStar, IconLibrary, IconHome, IconHelp,
+  IconFitPage, IconFitWidth, IconFitHeight, IconActual, IconGallery, IconStar, IconLibrary, IconHome, IconInfo,
 } from './Icons.jsx';
 import { nextTheme, THEME_OPEN_SETTINGS } from '../lib/themes.js';
 import { ThemeMenu } from './ThemePicker.jsx';
@@ -17,32 +16,13 @@ import { otherLang } from '../i18n.js';
 import { api, isDesktop } from '../lib/platform.js';
 import { isShelfPath } from '../lib/folders.js';
 import { MIN_FONT_SIZE, MAX_FONT_SIZE } from '../lib/ebook/layout.js';
-import { stepPage, PAGE_EFFECTS, nextPageEffect, normalizePageEffect, isPagedLayout, FIT_ZOOM_MODES, zoomModeLabelKey, VIEW_FIT_BUTTONS, fitButtonDisabled } from '../lib/view.js';
+import { stepPage, isPagedLayout, FIT_ZOOM_MODES, zoomModeLabelKey, VIEW_FIT_BUTTONS, fitButtonDisabled } from '../lib/view.js';
 
 const FIT_ICONS = {
   'fit-page': IconFitPage,
   actual: IconActual,
   'fit-width': IconFitWidth,
   'fit-height': IconFitHeight,
-};
-
-const EFFECT_ICONS = {
-  none: IconEffectNone,
-  fade: IconEffectFade,
-  slide: IconEffectSlide,
-  flip: IconEffectFlip,
-};
-const EFFECT_LABEL = {
-  none: 'toolbar.effectNone',
-  fade: 'toolbar.effectFade',
-  slide: 'toolbar.effectSlide',
-  flip: 'toolbar.effectFlip',
-};
-const EFFECT_TIP = {
-  none: 'tip.effectNone',
-  fade: 'tip.effectFade',
-  slide: 'tip.effectSlide',
-  flip: 'tip.effectFlip',
 };
 
 // The window must never be narrow enough to hide a toolbar button. How much the
@@ -71,12 +51,13 @@ function useToolbarMinWidth(barRef, scrollRef, deps) {
       const cs = getComputedStyle(el);
       return w + el.getBoundingClientRect().width
         + (parseFloat(cs.marginLeft) || 0) + (parseFloat(cs.marginRight) || 0);
-    }, 0) + gap * (kids.length - 1);
+    }, 0) + gap * (kids.length - 1)
+      + (parseFloat(getComputedStyle(scroll).paddingLeft) || 0) + (parseFloat(getComputedStyle(scroll).paddingRight) || 0);
     // Everything else on the row: the toolbar's own padding, the gap and the
     // app group pinned to the right.
     const chrome = bar.getBoundingClientRect().width - scroll.getBoundingClientRect().width;
-    // The title bar has buttons of its own (Home, File, theme, language,
-    // help, settings, about, the window buttons); they must all stay in view
+    // The title bar has buttons of its own (Home, the menu bar, theme,
+    // language, settings, help, the window buttons); they must all stay in view
     // too, with some room left for the book's name between them.
     let titleBar = 0;
     const tb = document.querySelector('.titlebar');
@@ -325,9 +306,12 @@ export default function Toolbar({
   onSearch, onTogglePanel, onToggleInfo,
   galleryOpen = false, onGallery, libraryOpen = false, onLibrary,
   bookFontSize = null, onBookFontSize, onPrint,
+  onOpen, onOpenFolder, onOpenUrl, onSave, onOpenRecent, onRemoveRecent, onClearRecent, isFavoritePath, onToggleFavorite,
+  appButtons = null,
 }) {
-  // Home, the File menu, theme, language, help, settings and about live in the
-  // title bar (HomeFileButtons and AppButtons below).
+  // Home and the menu bar (every command) live in the title bar. The toolbar
+  // keeps the everyday file commands, what works on the open book and, pinned
+  // at the right end, theme, language, settings and About (`appButtons`).
   const { t, i18n } = useTranslation();
   const [pageInput, setPageInput] = useState(String(pageNumber));
   const showLabel = settings.showToolbarLabels;
@@ -340,10 +324,6 @@ export default function Toolbar({
   ]);
 
   useEffect(() => { setPageInput(String(pageNumber)); }, [pageNumber]);
-
-  const effectId = normalizePageEffect(settings.pageEffect);
-  const EffectIcon = EFFECT_ICONS[effectId] || IconEffectFlip;
-  const showPageEffect = isPagedLayout(settings.pageLayout);
 
   const commitPage = () => {
     const n = parseInt(pageInput, 10);
@@ -359,7 +339,35 @@ export default function Toolbar({
           in its dropdown so the same command is never shown twice. */}
       <div className="toolbar-scroll" ref={scrollRef}>
 
-      <div className="toolbar-group tool-picker" role="radiogroup" aria-label={t('toolbar.toolGroup')}>
+      {/* File: open (the chevron lists URL, folder and the recent files), save,
+          print. Every other file command is in the menu bar's File menu. */}
+      <div className="toolbar-group" role="group" aria-label={t('menubar.file')} data-file-group>
+        <OpenButton
+          settings={settings}
+          showLabel={showLabel}
+          onOpen={onOpen}
+          onOpenFolder={onOpenFolder}
+          onOpenUrl={onOpenUrl}
+          onOpenRecent={onOpenRecent}
+          onRemoveRecent={onRemoveRecent}
+          onClearRecent={onClearRecent}
+          isFavoritePath={isFavoritePath}
+          onToggleFavorite={onToggleFavorite}
+        />
+        {onSave ? (
+          <ToolButton icon={IconSave} label={t('toolbar.save')} tip={`${t('tip.save')} (Ctrl+S)`} onClick={onSave} disabled={!doc} showLabel={showLabel} />
+        ) : null}
+        {onPrint ? (
+          <ToolButton icon={IconPrint} label={t('toolbar.print')} tip={`${t('tip.print')} (Ctrl+P)`} onClick={onPrint} disabled={!doc} showLabel={showLabel} />
+        ) : null}
+      </div>
+
+      <div className="toolbar-sep" />
+
+      {/* The four tools are one toggle group: exactly one is on (Text at every
+          launch), picking another switches the rest off. Usable before a
+          book is open, so the current choice is always plain to see. */}
+      <div className="toolbar-group tool-picker" role="radiogroup" aria-label={t('toolbar.toolGroup')} data-tool-picker>
         {[
           { id: 'text', icon: IconSelectText, label: t('toolbar.toolText'), tip: t('tip.textTool') },
           { id: 'image', icon: IconImage, label: t('toolbar.toolImage'), tip: t('tip.imageTool') },
@@ -370,7 +378,6 @@ export default function Toolbar({
             key={item.id}
             className={`tbtn tool-btn${tool === item.id ? ' active' : ''}`}
             onClick={() => onTool(item.id)}
-            disabled={!doc}
             title={item.tip}
             aria-label={item.label}
             role="radio"
@@ -380,13 +387,6 @@ export default function Toolbar({
           </button>
         ))}
       </div>
-
-      {/* Print sits right after the selection tools (it is also in the File menu). */}
-      {onPrint ? (
-        <div className="toolbar-group" role="group" aria-label={t('toolbar.print')}>
-          <ToolButton icon={IconPrint} label={t('toolbar.print')} tip={t('tip.print')} onClick={onPrint} disabled={!doc} showLabel={showLabel} />
-        </div>
-      ) : null}
 
       <div className="toolbar-sep" />
 
@@ -462,21 +462,6 @@ export default function Toolbar({
         {isPagedLayout(settings.pageLayout) ? (
           <ToolButton icon={IconNext} label={t('toolbar.nextPage')} tip={t('toolbar.nextPage')} onClick={() => onGoToPage(stepPage(settings.pageLayout, pageNumber, 1, numPages))} disabled={!doc || stepPage(settings.pageLayout, pageNumber, 1, numPages) === pageNumber} />
         ) : null}
-        <MenuButton
-          icon={IconFirst}
-          label={t('toolbar.goPage')}
-          tip={t('tip.goPage')}
-          menuTip={t('tip.goPagePick')}
-          showLabel={showLabel}
-          width={220}
-        >
-          <ul className="dd-list">
-            <li><button className="dd-item" onClick={() => onGoToPage(1)} disabled={!doc || pageNumber <= 1} title={t('toolbar.firstPage')}>
-              <IconFirst size={15} /><span className="dd-name wide">{t('toolbar.firstPage')}</span></button></li>
-            <li><button className="dd-item" onClick={() => onGoToPage(numPages)} disabled={!doc || pageNumber >= numPages} title={t('toolbar.lastPage')}>
-              <IconLast size={15} /><span className="dd-name wide">{t('toolbar.lastPage')}</span></button></li>
-          </ul>
-        </MenuButton>
       </div>
 
       <div className="toolbar-sep" />
@@ -511,43 +496,8 @@ export default function Toolbar({
         />
       </div>
 
-      {showPageEffect ? (
-        <>
-          <div className="toolbar-sep" />
-
-          <div className="toolbar-group" role="group" aria-label={t('toolbar.pageEffect')}>
-            <MenuButton
-              icon={EffectIcon}
-              label={t(EFFECT_LABEL[effectId])}
-              tip={t('tip.pageEffect', { name: t(EFFECT_LABEL[effectId]) })}
-              menuTip={t('tip.pageEffectPick')}
-              showLabel={showLabel}
-              width={200}
-              active={effectId !== 'none'}
-              onAction={() => onPageEffect?.(nextPageEffect(settings.pageEffect))}
-            >
-              <ul className="dd-list" role="listbox" aria-label={t('toolbar.pageEffect')}>
-                {PAGE_EFFECTS.map((id) => {
-                  const Icon = EFFECT_ICONS[id];
-                  return (
-                    <li key={id}>
-                      <button
-                        className={`dd-item${effectId === id ? ' active' : ''}`}
-                        onClick={() => onPageEffect?.(id)}
-                        title={t(EFFECT_TIP[id])}
-                        role="option"
-                        aria-selected={effectId === id}
-                      >
-                        <Icon size={15} /><span className="dd-name wide">{t(EFFECT_LABEL[id])}</span>
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            </MenuButton>
-          </div>
-        </>
-      ) : null}
+      {/* Go to first / last page and the page-turn effect are in the menu bar
+          (Go, View): every pixel of toolbar is window minimum width. */}
 
       <div className="toolbar-sep" />
 
@@ -609,16 +559,8 @@ export default function Toolbar({
         ))}
       </div>
 
-      {/* Rotate: one button each way, side by side. */}
-      <div className="toolbar-group" role="group" aria-label={t('toolbar.rotate')}>
-        <ToolButton
-          icon={IconRotateLeft}
-          label={t('toolbar.rotateLeft')}
-          tip={t('tip.rotateLeft')}
-          onClick={() => onRotate(-90)}
-          disabled={!doc}
-          showLabel={showLabel}
-        />
+      {/* Rotate: two plain buttons, right then left (no drop-down). */}
+      <div className="toolbar-group" role="group" aria-label={t('toolbar.rotate')} data-rotate>
         <ToolButton
           icon={IconRotateRight}
           label={t('toolbar.rotateRight')}
@@ -627,10 +569,19 @@ export default function Toolbar({
           disabled={!doc}
           showLabel={showLabel}
         />
+        <ToolButton
+          icon={IconRotateLeft}
+          label={t('toolbar.rotateLeft')}
+          tip={t('tip.rotateLeft')}
+          onClick={() => onRotate(-90)}
+          disabled={!doc}
+          showLabel={showLabel}
+        />
       </div>
       </div>
 
-      {/* View & app — pinned to the right edge, always visible */}
+      {/* Opened files, library and the app buttons — pinned to the right
+          edge, always visible. The panel fold buttons are in the title bar. */}
       <div className="toolbar-right">
         {onGallery ? (
           <ToolButton icon={IconGallery} label={t('toolbar.gallery')} tip={t('tip.gallery')} onClick={onGallery} active={galleryOpen} />
@@ -638,127 +589,109 @@ export default function Toolbar({
         {onLibrary ? (
           <ToolButton icon={IconLibrary} label={t('toolbar.library')} tip={t('tip.library')} onClick={onLibrary} active={libraryOpen} />
         ) : null}
-        <ToolButton icon={IconSidebar} label={t('toolbar.sidebar')} tip={t('tip.sidebar')} onClick={onTogglePanel} active={panel !== 'none'} />
-        <ToolButton
-          icon={IconRightPanel}
-          label={t('toolbar.infoPanel')}
-          tip={t('tip.infoPanel')}
-          onClick={onToggleInfo}
-          active={!!settings.rightPanel}
-        />
+        {appButtons ? <><div className="toolbar-sep" />{appButtons}</> : null}
       </div>
     </div>
   );
 }
 
-// The Home button and the File menu, shown at the left of the title bar.
-export function HomeFileButtons({
-  settings, doc, homeOpen = false, onHome,
-  onOpen, onOpenFolder, onOpenUrl, onSave, onSaveAs, onSecurity, onAttachFile, onSaveWorkspace, onSaveWorkspaceAs,
-  onExportText, onPrint, onOpenRecent, onRemoveRecent, onClearRecent, isFavoritePath, onToggleFavorite,
-}) {
+// The Home button (start screen), at the left of the title bar; the menu
+// bar follows it.
+export function HomeButton({ homeOpen = false, onHome }) {
   const { t } = useTranslation();
-  const showLabel = false;
+  if (!onHome) return null;
   return (
     <div className="toolbar-group">
-      {onHome ? (
-        <ToolButton icon={IconHome} label={t('toolbar.home')} tip={t('tip.home')} onClick={onHome} active={homeOpen} showLabel={showLabel} />
-      ) : null}
-      <MenuButton icon={IconFolder} label={t('toolbar.fileMenu')} tip={t('tip.fileMenu')} showLabel={showLabel} width={430}>
-        <ul className="dd-list">
-          <li><button className="dd-item" onClick={onOpen} title={t('tip.open')}>
-            <IconOpen size={15} /><span className="dd-name wide">{t('toolbar.open')}</span><span className="dd-key">Ctrl+O</span></button></li>
-          {onOpenFolder ? (
-            <li><button className="dd-item" onClick={onOpenFolder} title={t('tip.openFolder')}>
-              <IconFolderOpen size={15} /><span className="dd-name wide">{t('toolbar.openFolder')}</span><span className="dd-key">Ctrl+Shift+O</span></button></li>
-          ) : null}
-          <li><button className="dd-item" onClick={onOpenUrl} title={t('tip.openUrl')}>
-            <IconUrl size={15} /><span className="dd-name wide">{t('toolbar.openUrl')}</span></button></li>
-          <li><button className="dd-item" onClick={onSave} disabled={!doc} title={t('tip.save')}>
-            <IconSave size={15} /><span className="dd-name wide">{t('toolbar.save')}</span><span className="dd-key">Ctrl+S</span></button></li>
-          <li><button className="dd-item" onClick={onSaveAs} disabled={!doc} title={t('tip.saveAs')}>
-            <IconSaveAs size={15} /><span className="dd-name wide">{t('toolbar.saveAs')}</span></button></li>
-          {onSecurity ? (
-            <li><button className="dd-item" onClick={onSecurity} disabled={!doc} title={t('tip.security')}>
-              <IconLock size={15} /><span className="dd-name wide">{t('toolbar.security')}</span></button></li>
-          ) : null}
-          {onAttachFile ? (
-            <li><button className="dd-item" onClick={onAttachFile} disabled={!doc} title={t('tip.attach')}>
-              <IconClip size={15} /><span className="dd-name wide">{t('toolbar.attach')}</span></button></li>
-          ) : null}
-          {onSaveWorkspace ? (
-            <li><button className="dd-item" onClick={onSaveWorkspace} disabled={!doc} title={t('tip.saveWorkspace')}>
-              <IconSave size={15} /><span className="dd-name wide">{t('toolbar.saveWorkspace')}</span></button></li>
-          ) : null}
-          {onSaveWorkspaceAs ? (
-            <li><button className="dd-item" onClick={onSaveWorkspaceAs} disabled={!doc} title={t('tip.saveWorkspaceAs')}>
-              <IconSaveAs size={15} /><span className="dd-name wide">{t('toolbar.saveWorkspaceAs')}</span></button></li>
-          ) : null}
-          <li><button className="dd-item" onClick={onExportText} disabled={!doc} title={t('tip.exportText')}>
-            <IconText size={15} /><span className="dd-name wide">{t('toolbar.exportText')}</span></button></li>
-          <li><button className="dd-item" onClick={onPrint} disabled={!doc} title={t('tip.print')}>
-            <IconPrint size={15} /><span className="dd-name wide">{t('toolbar.print')}</span><span className="dd-key">Ctrl+P</span></button></li>
-        </ul>
-
-        <div className="dd-head">
-          <span>{t('recent.title')}</span>
-          {settings.recentFiles.length ? (
-            <button
-              className="linkish"
-              onMouseDown={(e) => e.stopPropagation()}
-              onClick={(e) => { e.stopPropagation(); onClearRecent(); }}
-              title={t('settings.clearRecent')}
-            >
-              <IconTrash size={13} /> {t('recent.clear')}
-            </button>
-          ) : null}
-        </div>
-        {settings.recentFiles.length === 0 ? (
-          <p className="dd-empty">{t('recent.empty')}</p>
-        ) : (
-          <ul className="dd-list">
-            {settings.recentFiles.map((f) => (
-              <li key={f.path || f.name}>
-                <button className="dd-item" onClick={() => onOpenRecent(f)} title={f.path || f.name}>
-                  <IconRecent size={15} />
-                  <span className="dd-name">{f.name}</span>
-                  <span className="dd-dir">{f.dir || ''}</span>
-                </button>
-                {onToggleFavorite && f.path && isShelfPath(f.path) ? (() => {
-                  const on = !!isFavoritePath?.(f.path);
-                  const label = on ? t('gallery.unfavorite') : t('gallery.favorite');
-                  return (
-                    <button
-                      className={`icon-btn row-fav${on ? ' on' : ''}`}
-                      onMouseDown={(e) => e.stopPropagation()}
-                      onClick={(e) => { e.stopPropagation(); onToggleFavorite(f, !on); }}
-                      title={label}
-                      aria-label={label}
-                      aria-pressed={on}
-                    >
-                      <IconStar size={14} filled={on} />
-                    </button>
-                  );
-                })() : null}
-                <button
-                  className="icon-btn"
-                  onMouseDown={(e) => e.stopPropagation()}
-                  onClick={(e) => { e.stopPropagation(); onRemoveRecent(f.path || f.name); }}
-                  title={t('recent.remove')}
-                >
-                  <IconTrash size={14} />
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </MenuButton>
+      <ToolButton icon={IconHome} label={t('toolbar.home')} tip={t('tip.home')} onClick={onHome} active={homeOpen} />
     </div>
   );
 }
 
-// Theme, language, help, settings and about, at the right of the title bar.
-export function AppButtons({ settings, onTheme, onLang, onHelp, onSettings, onAbout }) {
+// Open, first in the toolbar: the icon opens a book, the chevron lists the
+// other ways to open one (a picture folder, a URL) and the recent files.
+function OpenButton({
+  settings, showLabel, onOpen, onOpenFolder, onOpenUrl, onOpenRecent, onRemoveRecent, onClearRecent,
+  isFavoritePath, onToggleFavorite,
+}) {
+  const { t } = useTranslation();
+  return (
+    <MenuButton
+      icon={IconOpen}
+      label={t('toolbar.open')}
+      tip={`${t('tip.open')} (Ctrl+O)`}
+      menuTip={t('toolbar.recent')}
+      showLabel={showLabel}
+      width={430}
+      onAction={onOpen}
+    >
+      <ul className="dd-list">
+        {onOpenFolder ? (
+          <li><button className="dd-item" onClick={onOpenFolder} title={t('tip.openFolder')}>
+            <IconFolderOpen size={15} /><span className="dd-name wide">{t('toolbar.openFolder')}</span><span className="dd-key">Ctrl+Shift+O</span></button></li>
+        ) : null}
+        <li><button className="dd-item" onClick={onOpenUrl} title={t('tip.openUrl')}>
+          <IconUrl size={15} /><span className="dd-name wide">{t('toolbar.openUrl')}</span></button></li>
+      </ul>
+
+      <div className="dd-head">
+        <span>{t('recent.title')}</span>
+        {settings.recentFiles.length ? (
+          <button
+            className="linkish"
+            onMouseDown={(e) => e.stopPropagation()}
+            onClick={(e) => { e.stopPropagation(); onClearRecent(); }}
+            title={t('settings.clearRecent')}
+          >
+            <IconTrash size={13} /> {t('recent.clear')}
+          </button>
+        ) : null}
+      </div>
+      {settings.recentFiles.length === 0 ? (
+        <p className="dd-empty">{t('recent.empty')}</p>
+      ) : (
+        <ul className="dd-list">
+          {settings.recentFiles.map((f) => (
+            <li key={f.path || f.name}>
+              <button className="dd-item" onClick={() => onOpenRecent(f)} title={f.path || f.name}>
+                <IconRecent size={15} />
+                <span className="dd-name">{f.name}</span>
+                <span className="dd-dir">{f.dir || ''}</span>
+              </button>
+              {onToggleFavorite && f.path && isShelfPath(f.path) ? (() => {
+                const on = !!isFavoritePath?.(f.path);
+                const label = on ? t('gallery.unfavorite') : t('gallery.favorite');
+                return (
+                  <button
+                    className={`icon-btn row-fav${on ? ' on' : ''}`}
+                    onMouseDown={(e) => e.stopPropagation()}
+                    onClick={(e) => { e.stopPropagation(); onToggleFavorite(f, !on); }}
+                    title={label}
+                    aria-label={label}
+                    aria-pressed={on}
+                  >
+                    <IconStar size={14} filled={on} />
+                  </button>
+                );
+              })() : null}
+              <button
+                className="icon-btn"
+                onMouseDown={(e) => e.stopPropagation()}
+                onClick={(e) => { e.stopPropagation(); onRemoveRecent(f.path || f.name); }}
+                title={t('recent.remove')}
+              >
+                <IconTrash size={14} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </MenuButton>
+  );
+}
+
+// Theme, language, settings and help, at the right of the title bar (About
+// is in the menu bar's Help menu).
+export function AppButtons({ settings, onTheme, onLang, onAbout, onSettings }) {
   const { t } = useTranslation();
 
   // The detached theme popup (desktop) answers with the theme picked, or with
@@ -797,11 +730,10 @@ export function AppButtons({ settings, onTheme, onLang, onHelp, onSettings, onAb
         tip={t('tip.lang')}
         onClick={() => onLang()}
       />
-      {onHelp ? (
-        <ToolButton icon={IconHelp} label={t('toolbar.help')} tip={t('tip.help')} onClick={onHelp} />
-      ) : null}
       <ToolButton icon={IconSettings} label={t('toolbar.settings')} tip={t('tip.settings')} onClick={onSettings} />
-      <ToolButton icon={IconInfo} label={t('toolbar.about')} tip={t('tip.about')} onClick={onAbout} />
+      {onAbout ? (
+        <ToolButton icon={IconInfo} label={t('toolbar.about')} tip={t('tip.about')} onClick={onAbout} />
+      ) : null}
     </div>
   );
 }

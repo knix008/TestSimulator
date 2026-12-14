@@ -5,7 +5,7 @@ import { setLanguage } from '../src/i18n.js';
 import TitleBar from '../src/components/TitleBar.jsx';
 import TabBar from '../src/components/TabBar.jsx';
 import StatusBar from '../src/components/StatusBar.jsx';
-import Toolbar, { HomeFileButtons, AppButtons } from '../src/components/Toolbar.jsx';
+import Toolbar, { HomeButton, AppButtons } from '../src/components/Toolbar.jsx';
 import { PromptDialog, ErrorDialog, UnsavedDialog } from '../src/components/Dialogs.jsx';
 import {
   IconOpen, IconPrint, IconSelectText, IconImage, IconMarquee, IconFlag, FlagKo, FlagEn,
@@ -313,9 +313,10 @@ describe('Icons', () => {
   });
 });
 
-// Home, File, theme, language, help, settings and about sit in the title bar.
+// Home sits in the title bar (with the menu bar — see menubar.test.jsx);
+// theme, language, settings and About are at the toolbar's right end.
 function TopButtons(props) {
-  return (<><HomeFileButtons {...props} /><AppButtons {...props} /></>);
+  return (<><HomeButton {...props} /><AppButtons {...props} /></>);
 }
 
 describe('Toolbar theme split button', () => {
@@ -577,7 +578,9 @@ describe('Toolbar panel buttons', () => {
     expect(onSearch).not.toHaveBeenCalled();
     // Print is a toolbar button too, right after the selection tools.
     expect(screen.getByRole('button', { name: 'Print' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Document info' })).toBeTruthy();
+    // The panel fold buttons moved to the title bar.
+    expect(screen.queryByRole('button', { name: 'Document info' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Sidebar' })).toBeNull();
   });
 
   it('lets the toolbar pick single page, continuous or two-page view', async () => {
@@ -640,7 +643,7 @@ describe('Toolbar panel buttons', () => {
     expect(screen.queryByRole('button', { name: '읽기' })).toBeNull();
   });
 
-  it('lets the toolbar pick and cycle a page-turn effect', async () => {
+  it('leaves the page-turn effect to the View menu', async () => {
     await setLanguage('en');
     const onPageEffect = vi.fn();
     const noop = () => {};
@@ -688,70 +691,12 @@ describe('Toolbar panel buttons', () => {
         onPrint={noop}
       />,
     );
-    const flip = screen.getByRole('button', { name: 'Flip' });
-    expect(flip.classList.contains('active')).toBe(true);
-    expect(flip.getAttribute('aria-pressed')).toBe('true');
-    fireEvent.click(flip);
-    expect(onPageEffect).toHaveBeenCalledWith('none');
-    fireEvent.click(screen.getByRole('button', { name: 'Choose a page-turn effect' }));
-    fireEvent.click(screen.getByRole('option', { name: 'Slide' }));
-    expect(onPageEffect).toHaveBeenCalledWith('slide');
-    expect(screen.getByRole('group', { name: 'Page turn' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Flip' })).toBeNull();
+    expect(screen.queryByRole('group', { name: 'Page turn' })).toBeNull();
+    expect(onPageEffect).not.toHaveBeenCalled();
   });
 
-  it('does not colour the page-turn button when the effect is off', async () => {
-    await setLanguage('en');
-    const noop = () => {};
-    render(
-      <Toolbar
-        settings={{ ...DEFAULT_SETTINGS, theme: 'dark', pageLayout: 'spread', pageEffect: 'none' }}
-        doc={{ numPages: 4 }}
-        pageNumber={1}
-        numPages={4}
-        scale={1}
-        hasSelection={false}
-        dirty={false}
-        history={{ canUndo: false, canRedo: false, undo: noop, redo: noop }}
-        tool="text"
-        onTool={noop}
-        panel="none"
-        onOpen={noop}
-        onOpenUrl={noop}
-        onOpenRecent={noop}
-        onRemoveRecent={noop}
-        onClearRecent={noop}
-        onSave={noop}
-        onSaveAs={noop}
-        onCopyText={noop}
-        onSelectPage={noop}
-        onExtractImages={noop}
-        onExportText={noop}
-        onHighlight={noop}
-        onComment={noop}
-        onComments={noop}
-        onBookmarks={noop}
-        onBookmark={noop}
-        onGoToPage={noop}
-        onZoom={noop}
-        onZoomMode={noop}
-        onRotate={noop}
-        onLayout={noop}
-        onPageEffect={noop}
-        onSearch={noop}
-        onTogglePanel={noop}
-        onTheme={noop}
-        onLang={noop}
-        onSettings={noop}
-        onAbout={noop}
-        onPrint={noop}
-      />,
-    );
-    const none = screen.getAllByRole('button', { name: 'None' })[0];
-    expect(none.classList.contains('active')).toBe(false);
-    expect(none.getAttribute('aria-pressed')).toBe('false');
-  });
-
-  it('hides the page-turn control while scrolling continuously', async () => {
+  it('shows the page-turn arrows only in paged layouts, and never a page-turn control', async () => {
     await setLanguage('en');
     const noop = () => {};
     const props = {
@@ -804,13 +749,13 @@ describe('Toolbar panel buttons', () => {
     rerender(
       <Toolbar {...props} settings={{ ...DEFAULT_SETTINGS, theme: 'dark', pageLayout: 'single', pageEffect: 'flip' }} />,
     );
-    expect(screen.getByRole('group', { name: 'Page turn' })).toBeTruthy();
+    expect(screen.queryByRole('group', { name: 'Page turn' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Previous Page' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Next Page' })).toBeTruthy();
     rerender(
       <Toolbar {...props} settings={{ ...DEFAULT_SETTINGS, theme: 'dark', pageLayout: 'spread', pageEffect: 'flip' }} />,
     );
-    expect(screen.getByRole('group', { name: 'Page turn' })).toBeTruthy();
+    expect(screen.queryByRole('group', { name: 'Page turn' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Previous Page' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Next Page' })).toBeTruthy();
   });
@@ -937,7 +882,7 @@ describe('theme swatches stay unique', () => {
 });
 
 describe('Toolbar recent files', () => {
-  it('adds a recent PDF to the library, or takes it out, from the File menu', async () => {
+  it('adds a recent PDF to the library, or takes it out, from the Open drop-down', async () => {
     await setLanguage('ko');
     const noop = () => {};
     const onToggleFavorite = vi.fn();
@@ -947,7 +892,7 @@ describe('Toolbar recent files', () => {
       { path: 'C:\\d\\w.pdfvw', name: 'w.pdfvw', dir: 'C:\\d' },
     ];
     render(
-      <TopButtons
+      <Toolbar
         settings={{ ...DEFAULT_SETTINGS, theme: 'dark', recentFiles }}
         doc={null} pageNumber={1} numPages={0} scale={1} hasSelection={false} dirty={false}
         history={{ canUndo: false, canRedo: false, undo: noop, redo: noop }}
@@ -961,7 +906,7 @@ describe('Toolbar recent files', () => {
         onToggleFavorite={onToggleFavorite}
       />,
     );
-    fireEvent.click(screen.getByRole('button', { name: '파일' }));
+    fireEvent.click(screen.getByRole('button', { name: '최근 파일' }));
     const stars = document.querySelectorAll('.dd-list .row-fav');
     expect(stars).toHaveLength(2); // not for the .pdfvw workspace
     expect(stars[0].getAttribute('aria-label')).toBe('서재에서 빼기');
@@ -973,7 +918,7 @@ describe('Toolbar recent files', () => {
   });
 });
 
-describe('title bar holds the app-level buttons', () => {
+describe('title bar and toolbar split the app-level buttons', () => {
   const noop = () => {};
   const common = {
     settings: { ...DEFAULT_SETTINGS, theme: 'dark' }, doc: null, pageNumber: 1, numPages: 0, scale: 1,
@@ -984,34 +929,73 @@ describe('title bar holds the app-level buttons', () => {
     onTogglePanel: noop, onToggleInfo: noop, onTheme: noop,
   };
 
-  it('leaves Home, File, theme, language, help, settings and about out of the toolbar', async () => {
+  const appButtons = (onAbout = noop) => (
+    <AppButtons settings={DEFAULT_SETTINGS} onTheme={noop} onLang={noop} onAbout={onAbout} onSettings={noop} />
+  );
+
+  it('puts theme, language, settings and About at the right end of the toolbar, and keeps Home and the menus out', async () => {
     await setLanguage('en');
-    const { container } = render(<Toolbar {...common} />);
-    for (const name of ['Home', 'File', 'Theme', 'Language', 'Help', 'Settings', 'About']) {
+    const onAbout = vi.fn();
+    const { container } = render(<Toolbar {...common} appButtons={appButtons(onAbout)} />);
+    const right = container.querySelector('.toolbar-right');
+    const labels = [...right.querySelectorAll('button[aria-label]')].map((b) => b.getAttribute('aria-label'));
+    for (const name of ['Theme', 'Language', 'Settings', 'About']) expect(labels, name).toContain(name);
+    expect(labels.indexOf('Settings')).toBeLessThan(labels.indexOf('About'));
+    for (const name of ['Home', 'File', 'Help']) {
       expect(container.querySelector(`button[aria-label="${name}"]`)).toBe(null);
     }
+    fireEvent.click(right.querySelector('button[aria-label="About"]'));
+    expect(onAbout).toHaveBeenCalled();
   });
 
-  it('shows them in the title bar: Home and File before the title, the rest before the window buttons', async () => {
+  it('shows Home and the menu bar in the title bar, with the two panel fold buttons last before the window buttons', async () => {
     await setLanguage('en');
-    const { container } = render(
-      <TitleBar
-        title="book.epub"
-        left={<HomeFileButtons settings={DEFAULT_SETTINGS} doc={null} onHome={noop} />}
-        right={<AppButtons settings={DEFAULT_SETTINGS} onTheme={noop} onLang={noop} onHelp={noop} onSettings={noop} onAbout={noop} />}
-      />,
+    const menus = [{ id: 'file', label: 'File', items: [] }, { id: 'help', label: 'Help', items: [] }];
+    const onTogglePanel = vi.fn();
+    const onToggleInfo = vi.fn();
+    const { container, rerender } = render(
+      <TitleBar title="book.epub" left={<HomeButton onHome={noop} />} menus={menus} panelOpen onTogglePanel={onTogglePanel} onToggleInfo={onToggleInfo} />,
     );
     const left = container.querySelector('.titlebar-actions.left');
-    const right = container.querySelector('.titlebar-actions.right');
     expect(left.querySelector('button[aria-label="Home"]')).toBeTruthy();
-    expect(left.querySelector('button[aria-label="File"]')).toBeTruthy();
-    for (const name of ['Theme', 'Language', 'Help', 'Settings', 'About']) {
-      expect(right.querySelector(`button[aria-label="${name}"]`)).toBeTruthy();
+    expect(left.nextElementSibling.classList.contains('menubar')).toBe(true);
+    expect([...container.querySelectorAll('.menubar-item')].map((b) => b.textContent)).toEqual(['File', 'Help']);
+    for (const name of ['Theme', 'Language', 'Settings', 'About']) {
+      expect(container.querySelector(`.titlebar button[aria-label="${name}"]`)).toBe(null);
     }
-    // Both groups come before / after the title, outside the drag area.
-    const order = [...container.querySelector('.titlebar').children].map((el) => el.className);
-    expect(order.indexOf('titlebar-actions left')).toBeLessThan(order.indexOf('titlebar-drag'));
-    expect(order.indexOf('titlebar-actions right')).toBeGreaterThan(order.indexOf('titlebar-drag'));
+    const fold = container.querySelector('[data-panel-fold]');
+    expect(fold.getAttribute('aria-label')).toBe('Collapse the left panel');
+    // Left panel, then the document info panel, then only the window buttons.
+    const info = fold.nextElementSibling;
+    expect(info.hasAttribute('data-info-fold')).toBe(true);
+    expect(info.getAttribute('aria-label')).toBe('Expand the document info panel');
+    const next = info.nextElementSibling;
+    expect(next == null || next.classList.contains('titlebar-controls')).toBe(true);
+    fireEvent.click(fold);
+    expect(onTogglePanel).toHaveBeenCalledTimes(1);
+    fireEvent.click(info);
+    expect(onToggleInfo).toHaveBeenCalledTimes(1);
+    rerender(<TitleBar title="book.epub" menus={menus} panelOpen={false} onTogglePanel={onTogglePanel} infoOpen onToggleInfo={onToggleInfo} />);
+    expect(container.querySelector('[data-info-fold]').getAttribute('aria-label')).toBe('Collapse the document info panel');
+  });
+
+  it('keeps every title bar button out of the window drag area', async () => {
+    // A button inside the drag area gets no click: the window does — a quick
+    // second click maximizes it. Each group of buttons must be no-drag.
+    const fs = await import('node:fs');
+    const css = fs.readFileSync('src/App.css', 'utf8');
+    const rule = (sel) => (css.match(new RegExp(`(^|\\n)\\${sel}\\s*\\{([^}]*)\\}`)) || [])[2] || '';
+    expect(rule('.titlebar')).toMatch(/app-region:\s*drag/);
+    for (const sel of ['.titlebar-actions', '.menubar', '.titlebar-folds', '.titlebar-controls']) {
+      expect(rule(sel), sel).toMatch(/-webkit-app-region:\s*no-drag/);
+    }
+    const { container } = render(<TitleBar title="x" menus={[{ id: 'f', label: 'F', items: [] }]} left={<HomeButton onHome={noop} />} onTogglePanel={noop} onToggleInfo={noop} />);
+    const groups = ['titlebar-actions', 'menubar', 'titlebar-folds', 'titlebar-controls'];
+    for (const btn of container.querySelectorAll('.titlebar button')) {
+      expect(groups.some((g) => btn.closest(`.${g}`)), btn.getAttribute('aria-label')).toBe(true);
+    }
+    expect(container.querySelector('[data-panel-fold]').getAttribute('aria-label')).toBe('Expand the left panel');
+    expect(container.querySelector('[data-panel-fold]').getAttribute('aria-expanded')).toBe('false');
   });
 });
 
@@ -1026,7 +1010,7 @@ describe('menus on tabs and start-screen items', () => {
 });
 
 describe('rotate buttons', () => {
-  it('shows rotate left and rotate right as two buttons, not a drop-down', async () => {
+  it('shows rotate right and rotate left as two buttons, not a drop-down', async () => {
     await setLanguage('en');
     const noop = () => {};
     const onRotate = vi.fn();
@@ -1046,10 +1030,10 @@ describe('rotate buttons', () => {
     expect(group.querySelector('.chevron')).toBe(null);
     fireEvent.click(buttons[0]);
     fireEvent.click(buttons[1]);
-    expect(onRotate.mock.calls).toEqual([[-90], [90]]);
+    expect(onRotate.mock.calls).toEqual([[90], [-90]]);
   });
 
-  it('puts the print button right after the selection tools', async () => {
+  it('starts with Open, Save and Print, before the selection tools', async () => {
     await setLanguage('en');
     const noop = () => {};
     const onPrint = vi.fn();
@@ -1060,13 +1044,38 @@ describe('rotate buttons', () => {
         tool="text" onTool={noop} panel="none" onCopyText={noop} onSelectPage={noop} onExtractImages={noop}
         onHighlight={noop} onComment={noop} onComments={noop} onBookmarks={noop} onBookmark={noop}
         onGoToPage={noop} onZoom={noop} onZoomMode={noop} onRotate={noop} onLayout={noop} onSearch={noop}
-        onTogglePanel={noop} onToggleInfo={noop} onPrint={onPrint}
+        onTogglePanel={noop} onToggleInfo={noop} onPrint={onPrint} onOpen={noop} onSave={noop}
       />,
     );
-    const tools = container.querySelector('.tool-picker');
-    const next = tools.nextElementSibling;
-    expect(next.getAttribute('aria-label')).toBe('Print');
-    fireEvent.click(next.querySelector('button'));
+    const file = container.querySelector('[data-file-group]');
+    expect(container.querySelector('.toolbar-scroll').firstElementChild).toBe(file);
+    const names = [...file.querySelectorAll('button[aria-label]')].map((b) => b.getAttribute('aria-label'));
+    expect(names).toEqual(['Open', 'Recent', 'Save', 'Print']);
+    fireEvent.click(file.querySelector('button[aria-label="Print"]'));
     expect(onPrint).toHaveBeenCalledTimes(1);
+    // The four tools come after it, and work before a book is open.
+    expect(file.nextElementSibling.nextElementSibling.classList.contains('tool-picker')).toBe(true);
+  });
+
+  it('lets a tool be picked before a book is open', async () => {
+    await setLanguage('en');
+    const noop = () => {};
+    const onTool = vi.fn();
+    const { container } = render(
+      <Toolbar
+        settings={{ ...DEFAULT_SETTINGS, theme: 'dark' }} doc={null} pageNumber={1} numPages={0} scale={1}
+        hasSelection={false} dirty={false} history={{ canUndo: false, canRedo: false, undo: noop, redo: noop }}
+        tool="text" onTool={onTool} panel="none" onCopyText={noop} onSelectPage={noop} onExtractImages={noop}
+        onHighlight={noop} onComment={noop} onComments={noop} onBookmarks={noop} onBookmark={noop}
+        onGoToPage={noop} onZoom={noop} onZoomMode={noop} onRotate={noop} onLayout={noop} onSearch={noop}
+        onTogglePanel={noop} onToggleInfo={noop}
+      />,
+    );
+    const radios = container.querySelectorAll('[data-tool-picker] [role=radio]');
+    expect(radios).toHaveLength(4);
+    for (const r of radios) expect(r.disabled).toBe(false);
+    expect([...radios].filter((r) => r.getAttribute('aria-checked') === 'true')).toHaveLength(1);
+    fireEvent.click(radios[2]);
+    expect(onTool).toHaveBeenCalledWith('region');
   });
 });

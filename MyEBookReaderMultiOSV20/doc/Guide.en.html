@@ -110,11 +110,11 @@
       <img src="images/icon.svg" alt="">
       <div>
         <h1>MyEBookReader Guide</h1>
-        <p>Read PDF, EPUB, MOBI, AZW3, DjVu, FB2 and CBZ with page-turn effects, highlight them, and take out their text and pictures — version 1.0.2 · Windows · macOS · Linux · web browser</p>
+        <p>Read PDF, EPUB, MOBI, AZW3, DjVu, FB2 and CBZ with page-turn effects, highlight them, and take out their text and pictures — version 1.0.3 · Windows · macOS · Linux · web browser</p>
       </div>
     </header>
 
-    <div class="tip">This guide opens in a window of its own (<kbd>F1</kbd>, or <b>Help</b> in the title bar). Use <b>aA [−] [+]</b> in the bar at the top to change the guide's text size, and the <b>한국어 / English</b> buttons to change its language. The pictures show the Korean interface.</div>
+    <div class="tip">This guide opens in a window of its own (<kbd>F1</kbd>, or the <b>Help</b> menu). Use <b>aA [−] [+]</b> in the bar at the top to change the guide's text size, and the <b>한국어 / English</b> buttons to change its language. The pictures show the Korean interface.</div>
 
     <h2 id="intro">1. Introduction</h2>
     <p>MyEBookReader reads e-books in many formats — <b>PDF, EPUB, MOBI, AZW/AZW3 (Kindle), DjVu, FB2, CBZ, TXT, Markdown and HTML</b> — in one program.
@@ -127,29 +127,35 @@
 
     <h2 id="screen">2. The window</h2>
     <h3>Title bar</h3>
-    <figure class="strip"><img src="images/titlebar.png" alt="Title bar"><figcaption>The title bar — Home and File on the left, the book's name in the middle, theme, language, help, settings and about on the right, then the window buttons</figcaption></figure>
-    <p>Buttons that are about the program as a whole live in the <b>title bar</b>; the toolbar keeps only what works on the book you are reading.</p>
+    <figure class="strip"><img src="images/titlebar.png" alt="Title bar"><figcaption>The title bar — Home and the menu bar on the left, the book's name in the middle, the fold buttons of the left and right panels and the window buttons on the right</figcaption></figure>
+    <p>The <b>title bar</b> holds Home and the menu bar. The <b>menu bar</b> right after Home holds every command of the program; every menu and command has an icon.</p>
     <table>
       <tr><th>Button</th><th>What it does</th></tr>
       <tr><td>Home</td><td>A toggle — shows the start screen; press again to go back to what you were reading.</td></tr>
-      <tr><td>File ▾</td><td>Open (<kbd>Ctrl</kbd>+<kbd>O</kbd>), open URL, save, save as, password…, attach file, save workspace, export text, print, and the recent files (☆ add to library, the bin removes one, <b>Clear all</b> removes them all).</td></tr>
+      <tr><td>Menu bar</td><td><b>File</b> (open, open folder, open URL, recent files, save, save as, password…, save workspace, export text, print, exit) · <b>Edit</b> (undo, copy, highlight, comment, bookmark, attach, extract images, find) · <b>View</b> (page layout, page-turn effect, zoom, text size, rotate, panels, opened files, library, theme, language) · <b>Go</b> (first, previous, next, last page) · <b>Tools</b> (selection tools, settings) · <b>Help</b> (user guide, about). With one menu open, hovering another title switches to it.</td></tr>
+      <tr><td>Fold / unfold the left panel</td><td>Just left of minimize. Folds the left panel away; press again to bring back the panel you had (same as <kbd>F9</kbd>).</td></tr>
+      <tr><td>Fold / unfold the document info panel</td><td>Right after it. Folds or unfolds the document info panel on the right (same as <kbd>F8</kbd>).</td></tr>
+    </table>
+    <p>Theme, language, settings and About are at the right end of the toolbar.</p>
+    <table>
+      <tr><th>Button</th><th>What it does</th></tr>
       <tr><td>Theme</td><td>Each press moves to the next theme. The ▾ list has your <b>custom</b> themes and a <b>Settings</b> button (to make one) at the top, then the <b>20 Dark</b> themes, then the <b>20 Light</b> ones below, each in two columns.</td></tr>
       <tr><td>Language (flag)</td><td>Korean ↔ English. The flag shows the language you switch to.</td></tr>
-      <tr><td>Help · Settings · About</td><td>This guide, the settings window, version and author.</td></tr>
+      <tr><td>Settings · About</td><td>The settings window, and About (version and author). This guide opens from the <b>Help</b> menu or <kbd>F1</kbd>.</td></tr>
     </table>
     <h3>Toolbar</h3>
-    <figure class="strip"><img src="images/toolbar.png" alt="Toolbar"><figcaption>The toolbar — tools, 🖨 print, copy, undo, pages, layout, page-turn effect, zoom, <b>aA font size</b>, view fit, ↺ ↻ rotate; on the right Opened files, Library, left panel, document info</figcaption></figure>
+    <figure class="strip"><img src="images/toolbar.png" alt="Toolbar"><figcaption>The toolbar — Open ▾ (folder, URL, recent files with ☆ library and bin), Save, 🖨 Print, the tools (one on at a time, Text at every launch), copy, undo, pages, layout, zoom, <b>aA font size</b>, view fit, ↻ ↺ rotate; on the right Opened files, Library, theme, language, settings and About</figcaption></figure>
     <figure><img src="images/viewer.png" alt="A book open"><figcaption>An EPUB open — the left panel (contents), tabs, the page, and the previous / next page buttons at its sides</figcaption></figure>
 
     <h2 id="start">3. Start screen</h2>
     <p>The start screen appears when the program starts; <b>Home</b> in the title bar brings it back.</p>
     <figure><img src="images/start.png" alt="Start screen"><figcaption>The start screen — getting started and recent files, my library, the moving background</figcaption></figure>
     <ul>
-      <li><b>Getting started</b> — open, open URL, opened files.</li>
+      <li><b>Getting started</b> — open, open folder, open URL, <b>last document</b>, opened files, <b>library</b>, <b>browse folders</b> (the folder tree in the left panel), <b>theme</b> (Settings → Appearance).</li>
       <li><b>Recent files</b> — ✕ removes one line; <b>🗑 Clear all</b> beside the heading clears the whole list. The files themselves are not touched.</li>
       <li><b>My library</b> — the covers of your library. <b>🗑 Clear all</b> empties it; <b>See all</b> opens the library screen.</li>
-      <li><b>Move and resize panels</b> — drag the <b>⠿</b> handle at the start of a panel's title (top-left on the intro card) to move it, and its bottom-right corner to resize it. The arrangement is remembered.</li>
-      <li><b>Auto arrange</b> at the top right of the start screen puts every panel back in its automatic place.</li>
+      <li><b>Move and resize cards</b> — the title card is fixed. The other cards stand one under another; drag the <b>☰</b> handle at the start of a card's title to move it, and the dotted bottom-right corner to change its height (a double click fits it again). The arrangement is remembered.</li>
+      <li><b>Auto arrange</b> at the top right of the start screen puts the cards back one under another.</li>
       <li><b>Home</b> is a toggle — pressed, it shows the start screen; pressed again, it goes back to the book (or the empty window).</li>
       <li>Right-click a recent file or a library book for open, add to / remove from library, remove from recent files, show in folder and copy path.</li>
     </ul>
@@ -166,10 +172,10 @@
 
     <h2 id="open">4. Opening books</h2>
     <ul>
-      <li><b>File ▾ → Open</b> (<kbd>Ctrl</kbd>+<kbd>O</kbd>) — the type list of the dialog narrows it to <i>books and workspaces, PDF, EPUB, Kindle, DjVu, FictionBook, comics, text or pictures</i>. Several files open as tabs.</li>
+      <li><b>File → Open</b> (the toolbar's first button, <kbd>Ctrl</kbd>+<kbd>O</kbd>) — the type list of the dialog narrows it to <i>books and workspaces, PDF, EPUB, Kindle, DjVu, FictionBook, comics, text or pictures</i>. Several files open as tabs.</li>
       <li><b>Drag and drop</b> book files onto the window.</li>
       <li><b>Open URL</b> downloads a book from the internet.</li>
-      <li><b>File ▾ → Open Folder</b> (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd>, also on the start screen) opens a folder of pictures (a comic, a scanned book) as one book.</li>
+      <li><b>File → Open Folder</b> (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd>, also on the start screen) opens a folder of pictures (a comic, a scanned book) as one book.</li>
       <li>The <b>folder panel</b> lists PDF, EPUB, MOBI, AZW, AZW3, DjVu, FB2 and CBZ files, ZIP archives and pictures. In a folder of pictures, <b>N pictures — view as a book</b> at the top, or any one picture, opens the whole folder as a book.</li>
       <li>Choose <b>Set as the default reader for e-books</b> when installing to open EPUB, MOBI, AZW3, DjVu, FB2 and CBZ by double-clicking. PDF is only added to the "Open with" list.</li>
     </ul>
@@ -237,7 +243,7 @@
     </div>
     <ul>
       <li>Every right-click menu item has an icon. Document tabs (close this tab, close other tabs, library, show in folder, copy path) and <b>text fields</b> such as the search box (cut, copy, paste, select all) have menus too.</li>
-      <li><kbd>Ctrl</kbd>+<kbd>A</kbd> selects the page; <b>copy this page's text</b>; <b>File ▾ → Export text</b> writes the whole book to a <code>.txt</code>.</li>
+      <li><kbd>Ctrl</kbd>+<kbd>A</kbd> selects the page; <b>copy this page's text</b>; <b>File → Export text</b> writes the whole book to a <code>.txt</code>.</li>
     </ul>
 
     <h2 id="image">10. Pictures and areas</h2>
@@ -273,7 +279,7 @@
     <h3 id="password">Passwords</h3>
     <ul>
       <li><b>Opening a protected book</b> — a PDF (RC4, AES-128, AES-256) or an EPUB, CBZ, ZIP or FB2.ZIP (ZipCrypto, AES) asks for its password. A wrong one is asked again; [Cancel] leaves the book closed.</li>
-      <li><b>File ▾ → Password…</b> — what Save does about the password: <b>keep it</b>, <b>remove it</b>, or <b>protect / change it</b>.
+      <li><b>File → Password…</b> — what Save does about the password: <b>keep it</b>, <b>remove it</b>, or <b>protect / change it</b>.
         <ul>
           <li>PDF — applied by the next <b>Save / Save As</b> (a new password uses AES-256).</li>
           <li>EPUB, CBZ, ZIP — [Save…] asks where to save straight away. Encryption: <b>AES-256</b> (recommended — 7-Zip, Bandizip, WinRAR) or <b>ZipCrypto</b> (Windows Explorer opens it too, but it is weak).</li>
@@ -294,7 +300,7 @@
     </ul>
 
     <h2 id="library">15. Library</h2>
-    <p><b>Add to library</b> (☆ on a card, the right-click menu, or ☆ on a recent file in File ▾) and the toolbar's <b>Library</b> button shows your books like shelves.</p>
+    <p><b>Add to library</b> (☆ on a card, the right-click menu, or ☆ on a recent file in the toolbar's Open ▾) and the toolbar's <b>Library</b> button shows your books like shelves.</p>
     <figure><img src="images/library.png" alt="Library"><figcaption>Shelves — a cover (first page) for every format, size slider, sort, search, <b>🗑 Clear all</b>, add files</figcaption></figure>
     <div class="grid2">
       <figure><img src="images/library-covers.png" alt="Covers"><figcaption>Covers</figcaption></figure>
@@ -318,7 +324,7 @@
     </table>
 
     <h2 id="print">17. Printing</h2>
-    <p>Open the print window with the <b>🖨 Print</b> button on the toolbar (right after the selection tools), <b>File ▾ → Print</b>, or <kbd>Ctrl</kbd>+<kbd>P</kbd>.</p>
+    <p>Open the print window with the <b>🖨 Print</b> button on the toolbar (right after Open and Save), <b>File → Print</b>, or <kbd>Ctrl</kbd>+<kbd>P</kbd>.</p>
     <figure><img src="images/print.png" alt="Print"><figcaption>Range, printer, copies, orientation and preview</figcaption></figure>
     <p>In the narrow column on the left choose all, the current page or a custom range (<code>1-5, 8, 11-13</code>), the printer, copies and orientation; check the pages in the wide preview on the right (only the sheet that will print is paper-white; around it is the viewer backdrop) and press <b>[Print]</b> to print straight away. An EPUB prints with the pages it was laid out into.</p>
 
@@ -358,7 +364,7 @@
     </ul>
     <div class="tip">If something goes wrong, <b>Copy error details</b> in the error window copies everything at once.</div>
 
-    <footer>MyEBookReader 1.0.2 · © SHKWON (knix008@naver.com) · MIT License</footer>
+    <footer>MyEBookReader 1.0.3 · © SHKWON (knix008@naver.com) · MIT License</footer>
   </main>
 </div>
 </body>

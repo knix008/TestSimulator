@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Modal from './Modal.jsx';
-import { IconPrint, IconPrev, IconNext } from './Icons.jsx';
+import { IconPrint, IconPrev, IconNext, IconCancel } from './Icons.jsx';
 import { NumberStepper } from './Stepper.jsx';
 import {
   clampPreviewIndex, pagesForScope, renderPreviewPage, choosePrinter, clampCopies, PRINT_ORIENTATIONS,
@@ -133,17 +133,17 @@ export default function PrintDialog({
               disabled={invalid || !count || busy}
               title={t('print.viaSystemTip')}
             >
-              {t('print.viaSystem')}
+              <IconPrint size={16} />{t('print.viaSystem')}
             </button>
           ) : null}
-          <button className="btn" onClick={onClose}>{t('common.cancel')}</button>
+          <button className="btn" onClick={onClose}><IconCancel size={16} />{t('common.cancel')}</button>
           <button
             className="btn primary"
             onClick={() => submit(false)}
             disabled={invalid || !count || busy || (direct && (printers.loading || noPrinter))}
             data-autofocus
           >
-            {busy ? t('print.working') : t('print.print')}
+            <IconPrint size={16} />{busy ? t('print.working') : t('print.print')}
           </button>
         </>
       )}

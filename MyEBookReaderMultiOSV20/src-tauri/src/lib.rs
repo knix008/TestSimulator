@@ -42,6 +42,9 @@ struct AppState {
   allow_close: AtomicBool,
   maximized: AtomicBool,
   min_size: Mutex<(f64, f64)>,
+  /// While the program is starting, the window takes exactly the minimum width
+  /// the toolbar measures (it starts at its minimum width), not only "at least".
+  launch_fit: AtomicBool,
   clipboard: Mutex<Option<arboard::Clipboard>>,
   popup: Mutex<Option<PopupAnchor>>,
   /// The app theme's kind (dark or light), for the native title bar of the
@@ -213,6 +216,13 @@ fn window_ready(window: WebviewWindow) {
     state(window.app_handle()).renderer_ready.store(true, Ordering::SeqCst);
     let _ = window.show();
     let _ = window.set_focus();
+    // Late measurements (a font that finishes loading) still fit the window for
+    // a moment; after that the minimum only ever widens a narrower window.
+    let app = window.app_handle().clone();
+    std::thread::spawn(move || {
+      std::thread::sleep(Duration::from_millis(1500));
+      state(&app).launch_fit.store(false, Ordering::SeqCst);
+    });
   }
 }
 
@@ -755,7 +765,15 @@ fn win_set_min_width(window: WebviewWindow, width: f64) -> bool {
   let _ = window.set_min_size(Some(LogicalSize::new(min + fw, min_h + fh)));
   if !window.is_maximized().unwrap_or(false) && !window.is_fullscreen().unwrap_or(false) {
     let (w, h) = logical_inner(&window);
-    if w < min {
+    if state(window.app_handle()).launch_fit.load(Ordering::SeqCst) {
+      // Starting up: open at the minimum width, centred while still hidden.
+      if (w - min).abs() >= 1.0 {
+        let _ = window.set_size(LogicalSize::new(min, h));
+        if !window.is_visible().unwrap_or(true) {
+          let _ = window.center();
+        }
+      }
+    } else if w < min {
       let _ = window.set_size(LogicalSize::new(min, h));
     }
   }
@@ -998,6 +1016,8 @@ fn build_main_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
   let popouts = app.clone();
   let w = WebviewWindowBuilder::new(app, MAIN, WebviewUrl::App("index.html".into()))
     .title("MyEBookReader")
+    // Only until the toolbar is measured: the window then opens at exactly
+    // its minimum width (launch_fit).
     .inner_size(1480.0, 960.0)
     .min_inner_size(MIN_WINDOW_WIDTH, MIN_WINDOW_HEIGHT)
     .decorations(false)
@@ -1028,6 +1048,7 @@ fn build_main_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     })
     .build()?;
   *state(app).min_size.lock().unwrap() = (MIN_WINDOW_WIDTH, MIN_WINDOW_HEIGHT);
+  state(app).launch_fit.store(true, Ordering::SeqCst);
   // Shown by window_ready; this only covers a page that failed to load.
   let fallback = w.clone();
   std::thread::spawn(move || {

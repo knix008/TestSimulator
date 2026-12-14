@@ -1,7 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Modal from './Modal.jsx';
-import { IconSettings, IconTrash, IconFolder, IconFlag } from './Icons.jsx';
+import {
+  IconSettings, IconTrash, IconFolder, IconFlag, IconText, IconEye, IconHome, IconCopy,
+  IconBold, IconItalic, IconUnderline, IconReset, IconClose, IconImage,
+  IconFitPage, IconFitWidth, IconFitHeight, IconActual, IconPageSingle, IconPageContinuous, IconPageSpread,
+  IconEffectNone, IconEffectFade, IconEffectSlide, IconEffectFlip,
+} from './Icons.jsx';
 import { LANGUAGES } from '../i18n.js';
 import { CustomThemeEditor, ThemeChipGroups } from './ThemePicker.jsx';
 import { getSystemFonts } from '../lib/fonts.js';
@@ -13,12 +18,22 @@ import BackgroundPicker from './BackgroundPicker.jsx';
 import { NumberStepper, RangeStepper } from './Stepper.jsx';
 
 const TABS = ['appearance', 'viewer', 'start', 'copy', 'files'];
+// Every button in the window carries an icon: the tabs, the choices, the steppers.
+const TAB_ICONS = { appearance: IconText, viewer: IconEye, start: IconHome, copy: IconCopy, files: IconFolder };
+const FIT_ICONS = { 'fit-page': IconFitPage, 'fit-width': IconFitWidth, 'fit-height': IconFitHeight, actual: IconActual };
+const EFFECT_ICONS = { none: IconEffectNone, fade: IconEffectFade, slide: IconEffectSlide, flip: IconEffectFlip };
+const Fit = ({ mode }) => { const I = FIT_ICONS[mode] || IconFitPage; return <I size={15} />; };
 
 // Every application setting lives here. Changes apply immediately (and are
 // persisted by App), so there is no OK/Apply dance.
-export default function SettingsDialog({ open, settings, onChange, onClose, onPickOpenDir, onClearDirs, onReset }) {
+export default function SettingsDialog({ open, initialTab = null, settings, onChange, onClose, onPickOpenDir, onClearDirs, onReset }) {
   const { t } = useTranslation();
   const [tab, setTab] = useState('appearance');
+
+  // Opened for a given tab (e.g. the start screen's Theme tile): show that one.
+  useEffect(() => {
+    if (open && initialTab && TABS.includes(initialTab)) setTab(initialTab);
+  }, [open, initialTab]);
   const [fonts, setFonts] = useState([]);
   const [storagePath, setStoragePath] = useState('');
 
@@ -55,10 +70,10 @@ export default function SettingsDialog({ open, settings, onChange, onClose, onPi
           <button className="btn danger-ghost" onClick={() => {
             if (window.confirm(t('settings.resetConfirm'))) onReset();
           }}>
-            {t('settings.resetAll')}
+            <IconReset size={16} />{t('settings.resetAll')}
           </button>
           <div className="spacer" />
-          <button className="btn primary" onClick={onClose} data-autofocus>{t('settings.close')}</button>
+          <button className="btn primary" onClick={onClose} data-autofocus><IconClose size={16} />{t('settings.close')}</button>
         </>
       )}
     >
@@ -70,7 +85,7 @@ export default function SettingsDialog({ open, settings, onChange, onClose, onPi
             onClick={() => setTab(id)}
             title={t(`settings.tabs.${id}`)}
           >
-            {t(`settings.tabs.${id}`)}
+            {React.createElement(TAB_ICONS[id], { size: 15 })}{t(`settings.tabs.${id}`)}
           </button>
         ))}
       </div>
@@ -139,19 +154,22 @@ export default function SettingsDialog({ open, settings, onChange, onClose, onPi
                     style={{ fontWeight: 700 }}
                     onClick={() => set({ fontWeight: settings.fontWeight === 'bold' ? 'normal' : 'bold' })}
                     title={t('settings.bold')}
-                  >B</button>
+                    aria-label={t('settings.bold')}
+                  ><IconBold size={15} /></button>
                   <button
                     className={`btn seg${settings.fontStyle === 'italic' ? ' active' : ''}`}
                     style={{ fontStyle: 'italic' }}
                     onClick={() => set({ fontStyle: settings.fontStyle === 'italic' ? 'normal' : 'italic' })}
                     title={t('settings.italic')}
-                  >I</button>
+                    aria-label={t('settings.italic')}
+                  ><IconItalic size={15} /></button>
                   <button
                     className={`btn seg${settings.fontUnderline ? ' active' : ''}`}
                     style={{ textDecoration: 'underline' }}
                     onClick={() => set({ fontUnderline: !settings.fontUnderline })}
                     title={t('settings.underline')}
-                  >U</button>
+                    aria-label={t('settings.underline')}
+                  ><IconUnderline size={15} /></button>
                 </div>
 
                 <div className="font-preview" style={previewStyle}>{t('settings.previewText')}</div>
@@ -181,7 +199,7 @@ export default function SettingsDialog({ open, settings, onChange, onClose, onPi
                       title={t(`toolbar.${zoomModeLabelKey(m)}`)}
                       disabled={settings.pageLayout === 'spread'}
                     >
-                      {t(`toolbar.${zoomModeLabelKey(m)}`)}
+                      <Fit mode={m} />{t(`toolbar.${zoomModeLabelKey(m)}`)}
                     </button>
                   ))}
                 </div>
@@ -195,7 +213,7 @@ export default function SettingsDialog({ open, settings, onChange, onClose, onPi
                       title={t(`toolbar.${zoomModeLabelKey(m)}`)}
                       disabled={settings.pageLayout === 'spread'}
                     >
-                      {t(`toolbar.${zoomModeLabelKey(m)}`)}
+                      <Fit mode={m} />{t(`toolbar.${zoomModeLabelKey(m)}`)}
                     </button>
                   ))}
                 </div>
@@ -208,17 +226,17 @@ export default function SettingsDialog({ open, settings, onChange, onClose, onPi
                     className={`btn seg${settings.pageLayout === 'single' ? ' active' : ''}`}
                     onClick={() => set({ pageLayout: 'single', zoomMode: 'fit-page' })}
                     title={t('settings.single')}
-                  >{t('settings.single')}</button>
+                  ><IconPageSingle size={15} />{t('settings.single')}</button>
                   <button
                     className={`btn seg${settings.pageLayout === 'continuous' ? ' active' : ''}`}
                     onClick={() => set({ pageLayout: 'continuous' })}
                     title={t('settings.continuous')}
-                  >{t('settings.continuous')}</button>
+                  ><IconPageContinuous size={15} />{t('settings.continuous')}</button>
                   <button
                     className={`btn seg${settings.pageLayout === 'spread' ? ' active' : ''}`}
                     onClick={() => set({ pageLayout: 'spread', zoomMode: 'fit-page' })}
                     title={t('settings.twoPage')}
-                  >{t('settings.twoPage')}</button>
+                  ><IconPageSpread size={15} />{t('settings.twoPage')}</button>
                 </div>
               </section>
 
@@ -231,7 +249,7 @@ export default function SettingsDialog({ open, settings, onChange, onClose, onPi
                       className={`btn seg${settings.pageEffect === id ? ' active' : ''}`}
                       onClick={() => set({ pageEffect: id })}
                       title={t(`settings.effect${id[0].toUpperCase()}${id.slice(1)}`)}
-                    >{t(`settings.effect${id[0].toUpperCase()}${id.slice(1)}`)}</button>
+                    >{React.createElement(EFFECT_ICONS[id], { size: 15 })}{t(`settings.effect${id[0].toUpperCase()}${id.slice(1)}`)}</button>
                   ))}
                 </div>
               </section>
@@ -271,7 +289,7 @@ export default function SettingsDialog({ open, settings, onChange, onClose, onPi
                       onClick={() => set({ captureFormat: f.id })}
                       title={t(`capture.fmt.${f.id}`)}
                     >
-                      {f.label}
+                      <IconImage size={15} />{f.label}
                     </button>
                   ))}
                 </div>

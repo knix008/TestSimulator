@@ -1,6 +1,6 @@
 [package]
 name = "myebookreader"
-version = "1.0.2"
+version = "1.0.3"
 description = "Cross-platform e-book reader: PDF, EPUB, MOBI, AZW / AZW3, DjVu, FB2, CBZ and more, with page-turn effects and highlights"
 authors = ["SHKWON <knix008@naver.com>"]
 license = "MIT"

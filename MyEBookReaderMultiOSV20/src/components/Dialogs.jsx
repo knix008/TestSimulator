@@ -1,7 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Modal from './Modal.jsx';
-import { IconAlert, IconCopy, IconCheck, IconDownload, IconUrl, IconText, IconLock } from './Icons.jsx';
+import {
+  IconAlert, IconCopy, IconCheck, IconDownload, IconUrl, IconText, IconLock,
+  IconCancel, IconOpen, IconSave, IconTrash, IconClose,
+} from './Icons.jsx';
 import { copyText, formatBytes } from '../lib/platform.js';
 import { isHttpUrl } from '../lib/view.js';
 
@@ -62,7 +65,7 @@ export function ErrorDialog({ error, onClose }) {
             {copied ? t('error.copied') : t('error.copy')}
           </button>
           <div className="spacer" />
-          <button className="btn primary" onClick={onClose} data-autofocus>{t('error.close')}</button>
+          <button className="btn primary" onClick={onClose} data-autofocus><IconClose size={16} />{t('error.close')}</button>
         </>
       )}
     >
@@ -131,7 +134,7 @@ export function ProgressDialog({ task, onCancel }) {
           <div className="modal-foot">
             <div className="spacer" />
             <button className="btn" onClick={onCancel} disabled={!!cancelling}>
-              {cancelling ? t('progress.cancelling') : t('progress.cancel')}
+              <IconCancel size={16} />{cancelling ? t('progress.cancelling') : t('progress.cancel')}
             </button>
           </div>
         ) : null}
@@ -205,8 +208,8 @@ export function SecurityDialog({
       footer={(
         <>
           <div className="spacer" />
-          <button className="btn" type="button" onClick={onClose}>{t('common.cancel')}</button>
-          <button className="btn primary" type="button" onClick={apply}>{isPdf ? t('security.apply') : t('security.save')}</button>
+          <button className="btn" type="button" onClick={onClose}><IconCancel size={16} />{t('common.cancel')}</button>
+          <button className="btn primary" type="button" onClick={apply}><IconCheck size={16} />{isPdf ? t('security.apply') : t('security.save')}</button>
         </>
       )}
     >
@@ -322,8 +325,8 @@ export function PromptDialog({ open, kind, error, label: labelOverride = '', onS
       footer={(
         <>
           <div className="spacer" />
-          <button className="btn" onClick={onClose}>{t('common.cancel')}</button>
-          <button className="btn primary" onClick={submit}>{action}</button>
+          <button className="btn" onClick={onClose}><IconCancel size={16} />{t('common.cancel')}</button>
+          <button className="btn primary" onClick={submit}>{kind === 'url' ? <IconOpen size={16} /> : <IconCheck size={16} />}{action}</button>
         </>
       )}
     >
@@ -382,7 +385,7 @@ export function PropertiesDialog({ open, doc, onClose }) {
   return (
     <Modal open title={t('props.title')} icon={IconText} onClose={onClose} width={600} className="props-modal"
       closeLabel={t('common.ok')}
-      footer={(<><div className="spacer" /><button className="btn primary" onClick={onClose} data-autofocus>{t('common.ok')}</button></>)}
+      footer={(<><div className="spacer" /><button className="btn primary" onClick={onClose} data-autofocus><IconCheck size={16} />{t('common.ok')}</button></>)}
     >
       <table className="kv">
         <tbody>
@@ -412,11 +415,11 @@ export function UnsavedDialog({ open, onSave, onDiscard, onCancel }) {
       closeLabel={t('common.cancel')}
       footer={(
         <>
-          <button className="btn" type="button" onClick={onDiscard}>{t('unsaved.discard')}</button>
+          <button className="btn" type="button" onClick={onDiscard}><IconTrash size={16} />{t('unsaved.discard')}</button>
           <div className="spacer" />
-          <button className="btn" type="button" onClick={onCancel}>{t('common.cancel')}</button>
+          <button className="btn" type="button" onClick={onCancel}><IconCancel size={16} />{t('common.cancel')}</button>
           <button className="btn primary" type="button" onClick={onSave} data-autofocus>
-            {t('common.save')}
+            <IconSave size={16} />{t('common.save')}
           </button>
         </>
       )}

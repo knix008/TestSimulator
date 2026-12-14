@@ -3,7 +3,9 @@ import { useTranslation } from 'react-i18next';
 
 import TitleBar from './components/TitleBar.jsx';
 import TabBar from './components/TabBar.jsx';
-import Toolbar, { HomeFileButtons, AppButtons } from './components/Toolbar.jsx';
+import Toolbar, { HomeButton, AppButtons } from './components/Toolbar.jsx';
+import { appMenus } from './lib/app-menus.js';
+import { nextTheme } from './lib/themes.js';
 import Sidebar from './components/Sidebar.jsx';
 import InfoPanel from './components/InfoPanel.jsx';
 import PdfView from './components/PdfView.jsx';
@@ -56,7 +58,7 @@ import {
   HIGHLIGHT_COLOR, cycleTool, nextZoom, clampPage, normalizeRotation,
   failMessage, windowTitle, bookmarkLabel, nextSidebar, pickCopyText,
   bookmarkRecord, bookmarkAnchorY, normalizePageLayout, stepPage, isPagedLayout, sameSheet,
-  OPEN_ZOOM_MODE, fitButtonDisabled, highlightFromSelection,
+  OPEN_ZOOM_MODE, fitButtonDisabled, highlightFromSelection, launchSettings,
 } from './lib/view.js';
 import { pageOccurrence } from './lib/search.js';
 import { commentAnchorY, mergeCommentList } from './lib/comments.js';
@@ -134,6 +136,9 @@ export default function App() {
   const [task, setTask] = useState(null);
   const [prompt, setPrompt] = useState({ open: false, kind: 'url', error: '' });
   const [showSettings, setShowSettings] = useState(false);
+  // The tab Settings opens on (the start screen's Theme tile asks for 'appearance').
+  const [settingsTab, setSettingsTab] = useState(null);
+  const openSettings = useCallback((tab = null) => { setSettingsTab(tab); setShowSettings(true); }, []);
   const [showAbout, setShowAbout] = useState(false);
   const [showProps, setShowProps] = useState(false);
   const [capture, setCapture] = useState(null);        // { dataUrl, width, height, page }
@@ -223,9 +228,9 @@ export default function App() {
     (async () => {
       const loaded = await loadSettings();
       if (!alive) return;
-      // Each launch opens documents fitted to the window, whatever the last
-      // run left the zoom on.
-      setSettings({ ...loaded, zoomMode: OPEN_ZOOM_MODE });
+      // Each launch opens documents fitted to the window with the Text tool
+      // selected, whatever the last run left the zoom and the tool on.
+      setSettings(launchSettings(loaded));
       setSettingsReady(true);
       if (loaded.lang && loaded.lang !== i18n.language) await setLanguage(loaded.lang);
     })();
@@ -2342,6 +2347,44 @@ export default function App() {
     setSettings((s) => ({ ...s, lang: next }));
   }, []);
 
+  // ── Menu bar (title bar, after Home) ───────────────────
+  // Every command of the program, grouped like a desktop menu bar. The
+  // toolbar keeps only the everyday file commands and the view controls.
+  const openSearch = useCallback(() => {
+    setSettings((s) => ({ ...s, sidebar: s.sidebar === 'search' ? 'none' : 'search' }));
+    setTimeout(() => document.querySelector('[data-search-input]')?.focus(), 60);
+  }, []);
+  const setZoomMode = useCallback((mode) => setSettings((s) => (
+    s.pageLayout === 'spread'
+      ? { ...s, zoomMode: 'fit-page' }
+      : { ...s, zoomMode: mode, zoom: mode === 'custom' ? scale : s.zoom }
+  )), [scale]);
+  const setLayout = useCallback((mode) => setSettings((s) => {
+    const layout = normalizePageLayout(mode) === mode ? mode : s.pageLayout;
+    return { ...s, pageLayout: layout, zoomMode: isPagedLayout(layout) ? 'fit-page' : s.zoomMode };
+  }), []);
+  const bookFontSize = canChangeBookFont ? (doc.fontSize ?? settings.bookFontSize) : null;
+  const menus = useMemo(() => appMenus({
+    t, isDesktop, doc, settings, pageNumber, history, selectionText, tool, panelsHidden, showGallery, showLibrary,
+    bookFontSize,
+    openViaDialog, openFolder: isDesktop ? openFolderViaDialog : undefined,
+    openUrl: () => setPrompt({ open: true, kind: 'url', error: '' }), openRecent, savePdf, savePdfAs,
+    openSecurity: () => setShowSecurity(true), saveWorkspace, saveWorkspaceAs, exportText,
+    openPrint: () => setShowPrint(true), exitApp: () => api.win.close(),
+    copySelection, selectPageText: () => viewRef.current?.selectPageText(pageNumber), copyPageText,
+    addHighlight, addComment, addBookmark, attachFile, extractImages, openSearch, setLayout, changeZoom, setZoomMode,
+    rotate, toggleSidebar, toggleInfoPanel,
+    toggleGallery: () => setShowGallery((v) => !v), toggleLibrary: () => setShowLibrary((v) => !v),
+    cycleTheme: () => setSettings((s) => ({ ...s, theme: nextTheme(s.theme, s.customThemes) })),
+    changeLang, goToPage, setTool, openSettings, openGuide, openAbout: () => setShowAbout(true),
+    setPageEffect: (id) => setSettings((s) => ({ ...s, pageEffect: id })),
+    stepBookFont: stepBookFontSize,
+  }), [doc, settings, pageNumber, history, selectionText, tool, panelsHidden, showGallery, showLibrary, t, bookFontSize,
+    openViaDialog, openFolderViaDialog, openRecent, savePdf, savePdfAs, saveWorkspace, saveWorkspaceAs, exportText,
+    copySelection, copyPageText, addHighlight, addComment, addBookmark, attachFile, extractImages, openSearch, setLayout,
+    changeZoom, setZoomMode, rotate, toggleSidebar, toggleInfoPanel, changeLang, goToPage, setTool, openSettings,
+    openGuide, stepBookFontSize]);
+
   const applySettings = useCallback((next) => {
     if (next.lang !== settings.lang) setLanguage(next.lang);
     setSettings(next);
@@ -2395,9 +2438,7 @@ export default function App() {
       <TitleBar
         title={titleText}
         left={(
-          <HomeFileButtons
-            settings={settings}
-            doc={doc}
+          <HomeButton
             homeOpen={!overlay && startVisible}
             onHome={() => {
               setShowGallery(false);
@@ -2405,39 +2446,36 @@ export default function App() {
               // A toggle: pressed while the start screen is in view, it goes back to the main screen.
               setHomeChoice(!startVisible);
             }}
-            onOpen={openViaDialog}
-            onOpenFolder={isDesktop ? openFolderViaDialog : undefined}
-            onOpenUrl={() => setPrompt({ open: true, kind: 'url', error: '' })}
-            onOpenRecent={openRecent}
-            onRemoveRecent={(key) => setSettings((s) => ({ ...s, recentFiles: removeRecentFile(s.recentFiles, key) }))}
-            onClearRecent={() => setSettings((s) => ({ ...s, recentFiles: [] }))}
-            isFavoritePath={(p) => isFavorite(settings.gallery, p)}
-            onToggleFavorite={toggleFavorite}
-            onSave={savePdf}
-            onSaveAs={savePdfAs}
-            onSecurity={() => setShowSecurity(true)}
-            onSaveWorkspace={saveWorkspace}
-            onSaveWorkspaceAs={saveWorkspaceAs}
-            onAttachFile={attachFile}
-            onExportText={exportText}
-            onPrint={() => setShowPrint(true)}
           />
         )}
-        right={(
+        menus={menus}
+        panelOpen={!panelsHidden && settings.sidebar !== 'none'}
+        onTogglePanel={() => toggleSidebar()}
+        infoOpen={!panelsHidden && !!settings.rightPanel}
+        onToggleInfo={toggleInfoPanel}
+      />
+
+      <Toolbar
+        appButtons={(
           <AppButtons
             settings={settings}
             onTheme={(id) => setSettings((s) => ({ ...s, theme: id }))}
             onLang={changeLang}
-            onHelp={openGuide}
-            onSettings={() => setShowSettings(true)}
             onAbout={() => setShowAbout(true)}
+            onSettings={() => openSettings()}
           />
         )}
-      />
-
-      <Toolbar
         settings={settings}
         doc={doc}
+        onOpen={openViaDialog}
+        onOpenFolder={isDesktop ? openFolderViaDialog : undefined}
+        onOpenUrl={() => setPrompt({ open: true, kind: 'url', error: '' })}
+        onOpenRecent={openRecent}
+        onRemoveRecent={(key) => setSettings((s) => ({ ...s, recentFiles: removeRecentFile(s.recentFiles, key) }))}
+        onClearRecent={() => setSettings((s) => ({ ...s, recentFiles: [] }))}
+        isFavoritePath={(p) => isFavorite(settings.gallery, p)}
+        onToggleFavorite={toggleFavorite}
+        onSave={savePdf}
         onPrint={() => setShowPrint(true)}
         pageNumber={pageNumber}
         numPages={doc?.numPages || 0}
@@ -2458,32 +2496,13 @@ export default function App() {
         onBookmark={addBookmark}
         onGoToPage={goToPage}
         onZoom={changeZoom}
-        onZoomMode={(mode) => setSettings((s) => (
-          s.pageLayout === 'spread'
-            ? { ...s, zoomMode: 'fit-page' }
-            : { ...s, zoomMode: mode, zoom: mode === 'custom' ? scale : s.zoom }
-        ))}
+        onZoomMode={setZoomMode}
         onRotate={rotate}
-        bookFontSize={canChangeBookFont ? (doc.fontSize ?? settings.bookFontSize) : null}
+        bookFontSize={bookFontSize}
         onBookFontSize={stepBookFontSize}
-        onLayout={(mode) => setSettings((s) => {
-          const layout = normalizePageLayout(mode) === mode ? mode : s.pageLayout;
-          return {
-            ...s,
-            pageLayout: layout,
-            zoomMode: isPagedLayout(layout) ? 'fit-page' : s.zoomMode,
-          };
-        })}
+        onLayout={setLayout}
         onPageEffect={(id) => setSettings((s) => ({ ...s, pageEffect: id }))}
-        onSearch={() => {
-          setSettings((s) => ({
-            ...s,
-            sidebar: s.sidebar === 'search' ? 'none' : 'search',
-          }));
-          setTimeout(() => document.querySelector('[data-search-input]')?.focus(), 60);
-        }}
-        onTogglePanel={() => toggleSidebar()}
-        onToggleInfo={toggleInfoPanel}
+        onSearch={openSearch}
         galleryOpen={showGallery}
         onGallery={() => setShowGallery((v) => !v)}
         libraryOpen={showLibrary}
@@ -2496,7 +2515,6 @@ export default function App() {
           width={settings.sidebarWidth}
           onResize={(w) => setSettings((s) => ({ ...s, sidebarWidth: clampSidebarWidth(w) }))}
           onPanel={(p) => setSettings((s) => ({ ...s, sidebar: p }))}
-          onToggle={() => toggleSidebar()}
           doc={doc}
           pageNumber={pageNumber}
           onGoToPage={goToPage}
@@ -2700,6 +2718,9 @@ export default function App() {
             onShowGallery={() => setShowGallery(true)}
             onOpenGuide={openGuide}
             onNeedThumb={requestGalleryThumb}
+            onOpenSettings={() => openSettings()}
+            onOpenTheme={() => openSettings('appearance')}
+            onBrowseFolders={isDesktop ? () => { setHomeChoice(false); toggleSidebar(() => 'folders'); } : undefined}
           />
         ) : null}
         {/* The library and the gallery, like the start screen, take the whole
@@ -2731,6 +2752,7 @@ export default function App() {
 
       <SettingsDialog
         open={showSettings}
+        initialTab={settingsTab}
         settings={settings}
         onChange={applySettings}
         onClose={() => setShowSettings(false)}

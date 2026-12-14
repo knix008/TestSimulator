@@ -1,84 +1,113 @@
-// Where the start screen's cards sit when the user has moved or resized them.
-//
-// `null` is the automatic layout (the CSS grid). Once a card is moved or
-// resized, every card gets its own box — { x, y, w, h } in px from the top-left
-// of the board — and is drawn there until "Auto arrange" goes back to null.
+// After MyUMLMaker's ui/startlayout.js. The start page's card board: three columns, cards snapped to rows, never overlapping.
+// Pure: the DOM side is ui/startboard.js. The saved form lives in settings.startLayout.
+export const COLS = 3;
+export const ROW = 20;
+export const GAP = 14;
+// Raised when the default arrangement changes: an older saved one starts over once.
+export const LAYOUT_VERSION = 1;
 
-export const START_CARDS = ['hero', 'begin', 'library', 'bg'];
-export const MIN_CARD_W = 220;
-export const MIN_CARD_H = 110;
-const GAP = 16;
+const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
 
-function num(v) {
-  const n = Number(v);
-  return Number.isFinite(n) ? Math.round(n) : NaN;
+export const rowsFor = (px) => Math.max(2, Math.ceil((px + GAP) / ROW));
+
+export const overlaps = (a, b) => a.col < b.col + b.w && b.col < a.col + a.w && a.row < b.row + b.h && b.row < a.row + a.h;
+
+// Every card takes a whole row (user request 2026-11-16). Moving a card only
+// changes its place in the column, resizing only its height; a saved side-by-side layout
+// is straightened when it is read.
+export const FULL_WIDTH = true;
+const widthOf = (w) => (FULL_WIDTH ? COLS : clamp(Math.round(Number(w) || 1), 1, COLS));
+
+/** A cell made valid: inside the columns, at least two rows tall. */
+export function clampCell(value) {
+  const c = value ?? {};
+  const w = widthOf(c.w);
+  return { col: clamp(Math.round(Number(c.col) || 0), 0, COLS - w), row: Math.max(0, Math.round(Number(c.row) || 0)), w, h: Math.max(2, Math.round(Number(c.h) || 2)), fit: c.fit !== false };
 }
 
-/** A saved layout, or null when it is missing, partial or damaged. */
-export function normalizeStartLayout(raw) {
-  if (!raw || typeof raw !== 'object') return null;
+/** The cards in order, each put in the columns where it can start highest. */
+function pack(order, spanOf, heightOf) {
+  const top = new Array(COLS).fill(0);
   const out = {};
-  for (const id of START_CARDS) {
-    const b = raw[id];
-    if (!b || typeof b !== 'object') return null;
-    const box = { x: num(b.x), y: num(b.y), w: num(b.w), h: num(b.h) };
-    if (Object.values(box).some((v) => Number.isNaN(v))) return null;
-    out[id] = {
-      x: Math.max(0, box.x),
-      y: Math.max(0, box.y),
-      w: Math.max(MIN_CARD_W, box.w),
-      h: Math.max(MIN_CARD_H, box.h),
-    };
+  for (const id of order) {
+    const w = widthOf(spanOf(id));
+    let best = 0;
+    let bestRow = Infinity;
+    for (let c = 0; c + w <= COLS; c += 1) {
+      const row = Math.max(...top.slice(c, c + w));
+      if (row < bestRow) { bestRow = row; best = c; }
+    }
+    out[id] = { col: best, row: bestRow, w, h: heightOf(id), fit: true };
+    for (let c = best; c < best + w; c += 1) top[c] = bestRow + out[id].h;
   }
   return out;
 }
 
-/** The boxes of the cards as they are drawn now (the automatic grid), relative to the board. */
-export function measureLayout(boardRect, cardRects) {
+/** Pushes overlapping cards down; the pinned card (the one being moved) stays. */
+function resolve(cards, pinned) {
+  const ids = Object.keys(cards).sort((a, b) => (a === pinned ? -1 : b === pinned ? 1 : cards[a].row - cards[b].row || cards[a].col - cards[b].col));
+  const placed = [];
   const out = {};
-  for (const id of START_CARDS) {
-    const r = cardRects[id];
-    if (!r) return null;
-    out[id] = {
-      x: Math.round(r.left - boardRect.left),
-      y: Math.round(r.top - boardRect.top),
-      w: Math.round(r.width),
-      h: Math.round(r.height),
-    };
+  for (const id of ids) {
+    const c = { ...cards[id] };
+    if (id !== pinned) {
+      for (let guard = 0; guard < 200; guard += 1) {
+        const hit = placed.filter((p) => overlaps(c, p));
+        if (!hit.length) break;
+        c.row = Math.max(...hit.map((p) => p.row + p.h));
+      }
+    }
+    placed.push(c);
+    out[id] = c;
   }
   return out;
 }
 
-/** Keeps every card inside a board `width` wide (the window may have shrunk). */
-export function clampLayout(layout, width) {
-  if (!layout) return layout;
+/** Moves every card up as far as the cards above it allow. */
+export function compact(cards) {
+  const ids = Object.keys(cards).sort((a, b) => cards[a].row - cards[b].row || cards[a].col - cards[b].col);
+  const placed = [];
   const out = {};
-  for (const id of START_CARDS) {
-    const b = layout[id];
-    const w = Math.max(MIN_CARD_W, Math.min(b.w, Math.max(MIN_CARD_W, width)));
-    out[id] = { ...b, w, x: Math.max(0, Math.min(b.x, Math.max(0, width - w))) };
+  for (const id of ids) {
+    const c = { ...cards[id] };
+    let row = 0;
+    for (const p of placed) if (p.col < c.col + c.w && c.col < p.col + p.w) row = Math.max(row, p.row + p.h);
+    c.row = row;
+    placed.push(c);
+    out[id] = c;
   }
   return out;
 }
 
-/** One card moved by (dx, dy), kept inside the board. */
-export function moveCard(layout, id, dx, dy, width) {
-  const b = layout[id];
-  const x = Math.max(0, Math.min(b.x + dx, Math.max(0, width - b.w)));
-  const y = Math.max(0, b.y + dy);
-  return { ...layout, [id]: { ...b, x: Math.round(x), y: Math.round(y) } };
+/** The board from the saved layout (or the default), for these cards; fit cards take their measured heights. */
+export function cardsOf(saved, ids, defaultSpan, measured = {}, fallbackRows = 8) {
+  const rows = (id) => measured[id] || fallbackRows;
+  let cards;
+  if (saved && typeof saved === 'object' && saved.version === LAYOUT_VERSION && saved.cards && typeof saved.cards === 'object') {
+    cards = {};
+    for (const id of ids) if (saved.cards[id]) cards[id] = clampCell(saved.cards[id]);
+    let bottom = Math.max(0, ...Object.values(cards).map((c) => c.row + c.h));
+    for (const id of ids) {
+      if (cards[id]) continue;
+      cards[id] = { col: 0, row: bottom, w: widthOf(defaultSpan[id]), h: rows(id), fit: true };
+      bottom += cards[id].h;
+    }
+  } else {
+    cards = pack([...ids], (id) => defaultSpan[id] || 1, rows);
+  }
+  for (const id of Object.keys(cards)) if (cards[id].fit && measured[id]) cards[id] = { ...cards[id], h: measured[id] };
+  return compact(resolve(cards, null));
 }
 
-/** One card resized from its bottom-right corner by (dw, dh). */
-export function resizeCard(layout, id, dw, dh, width) {
-  const b = layout[id];
-  const w = Math.max(MIN_CARD_W, Math.min(b.w + dw, Math.max(MIN_CARD_W, width - b.x)));
-  const h = Math.max(MIN_CARD_H, b.h + dh);
-  return { ...layout, [id]: { ...b, w: Math.round(w), h: Math.round(h) } };
-}
+/** The board with one card moved or resized. */
+export const place = (cards, id, target) => compact(resolve({ ...cards, [id]: clampCell({ ...cards[id], ...target }) }, id));
 
-/** How tall the board must be to hold every card, plus a gap below the last. */
-export function boardHeight(layout) {
-  if (!layout) return 0;
-  return Math.max(...START_CARDS.map((id) => layout[id].y + layout[id].h)) + GAP;
+/** The default arrangement. */
+export const autoArrange = (ids, defaultSpan, measured = {}, fallbackRows = 8) => compact(pack([...ids], (id) => defaultSpan[id] || 1, (id) => measured[id] || fallbackRows));
+
+/** The form saved in the settings. */
+export function layoutValue(cards) {
+  const out = {};
+  for (const [id, c] of Object.entries(cards)) out[id] = { col: c.col, row: c.row, w: c.w, h: c.h, fit: c.fit };
+  return { version: LAYOUT_VERSION, cards: out };
 }

@@ -29,6 +29,32 @@
   --ui-style: normal;
   --ui-decoration: none;
 }
+/* Coloured icons (Icons.jsx gives each one a colour family, data-hue). */
+:root {
+  --ic-red: #f26b6b; --ic-orange: #f59a4a; --ic-amber: #f2c14e; --ic-green: #5fc98a; --ic-teal: #3cc6c0;
+  --ic-blue: #5aa8f5; --ic-indigo: #8f96fa; --ic-violet: #bb86f5; --ic-pink: #f27fb8; --ic-slate: #a3b3c6;
+}
+:root[data-theme-kind='light'] {
+  --ic-red: #d03a3a; --ic-orange: #d06a17; --ic-amber: #b07d06; --ic-green: #23905a; --ic-teal: #0f8f88;
+  --ic-blue: #2a6fcf; --ic-indigo: #5559d4; --ic-violet: #8648cc; --ic-pink: #c43f86; --ic-slate: #5a6c82;
+}
+svg[data-hue='red'] { color: var(--ic-red); }
+svg[data-hue='orange'] { color: var(--ic-orange); }
+svg[data-hue='amber'] { color: var(--ic-amber); }
+svg[data-hue='green'] { color: var(--ic-green); }
+svg[data-hue='teal'] { color: var(--ic-teal); }
+svg[data-hue='blue'] { color: var(--ic-blue); }
+svg[data-hue='indigo'] { color: var(--ic-indigo); }
+svg[data-hue='violet'] { color: var(--ic-violet); }
+svg[data-hue='pink'] { color: var(--ic-pink); }
+svg[data-hue='slate'] { color: var(--ic-slate); }
+/* On an accent-coloured or red background the icon takes the text colour
+   there, so it never disappears into it. */
+.tbtn.active svg[data-hue], .btn.primary svg[data-hue], .btn.seg.active svg[data-hue], .rail-btn.active svg[data-hue],
+.tab.active svg[data-hue], .bg-chip.active svg[data-hue], .titlebar-home.active svg[data-hue],
+.modal-x:hover svg[data-hue], .close-x:hover svg[data-hue], .winbtn svg[data-hue],
+.btn.primary:disabled svg[data-hue] { color: inherit; }
+
 :root[data-theme='light'] {
   --bg: #f4f2f0; --bg-2: #ffffff; --bg-3: #ebe8e5; --panel: #ffffff;
   --border: #dcd7d3; --text: #241f1d; --text-dim: #5d5551; --muted: #8b817c;
@@ -308,6 +334,9 @@ body {
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0;
 }
 .titlebar-controls { display: flex; -webkit-app-region: no-drag; height: 100%; }
+/* The panel fold buttons, left of minimize. no-drag, or a click lands on the
+   window caption (two quick ones maximize the window). */
+.titlebar-folds { display: flex; height: 100%; flex: none; -webkit-app-region: no-drag; app-region: no-drag; }
 .winbtn {
   width: 44px; height: 100%; border: none; background: transparent; color: var(--text-dim);
   display: grid; place-items: center; cursor: pointer;
@@ -373,6 +402,8 @@ body {
 .toolbar-scroll {
   flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 4px;
   flex-wrap: nowrap; overflow: hidden; scrollbar-width: none;
+  /* Room so the first and last buttons' borders are never cut by the clip edge. */
+  padding: 1px 3px;
 }
 .toolbar-scroll::-webkit-scrollbar { width: 0; height: 0; display: none; }
 .toolbar-right {
@@ -614,7 +645,7 @@ body.resizing-sidebar { cursor: col-resize; user-select: none; }
 }
 .rail-btn:hover { background: var(--bg-3); color: var(--text); }
 .rail-btn.active { background: var(--accent); border-color: var(--accent-2); color: var(--accent-fg); }
-.rail-btn.rail-toggle { flex: none; margin-top: auto; }
+
 
 .side-panel {
   position: relative; display: flex; flex-direction: column;
@@ -626,6 +657,7 @@ body.resizing-sidebar { cursor: col-resize; user-select: none; }
   color: var(--text); border-bottom: 1px solid var(--border); flex: none;
 }
 .side-head-title { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.side-head-title-icon { flex: none; margin-right: -2px; }
 .side-head-title.side-drives {
   display: flex; flex-wrap: wrap; align-items: center; gap: 4px;
   overflow: visible; white-space: normal; text-transform: none; letter-spacing: 0;
@@ -1415,7 +1447,11 @@ p.hint.dir-hint { margin-left: 0; margin-bottom: 8px; }
   flex: 1 1 0; min-width: 0; padding: 6px 8px; border: 1px solid transparent; border-radius: 8px;
   background: transparent; color: var(--text-dim); font: inherit; font-size: 12.5px;
   cursor: pointer; text-align: center; white-space: nowrap;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
 }
+.tab > svg { flex: none; }
+/* Icon + text in a choice button: the text may shrink, the icon never. */
+.seg-fill .btn.seg > svg { flex: none; }
 .tab:hover { background: var(--bg-3); color: var(--text); }
 .tab.active { background: var(--accent); border-color: var(--accent-2); color: var(--accent-fg); }
 /* Every tab stays mounted in the same grid cell so the dialog is always as
@@ -1832,35 +1868,6 @@ p.hint.dir-hint { margin-left: 0; margin-bottom: 8px; }
   backdrop-filter: blur(6px);
   padding: 16px 18px;
 }
-/* The cards can be moved (the ⠿ handle at the start of each title line) and
-   resized (the bottom-right corner). Until one is, they sit in the automatic
-   grid; after, each is placed in px on the board (components/StartScreen.jsx).
-   Auto arrange sits above the board, at the right. */
-.start-tools { display: flex; justify-content: flex-end; margin: 0 0 -6px; }
-.start-board { position: relative; display: flex; flex-direction: column; gap: 16px; }
-.start-board.free { display: block; }
-.start-board.free .start-grid { display: contents; }
-.start-board.free .start-card { overflow: auto; box-sizing: border-box; }
-.start-card { position: relative; }
-/* Just the ⠿ mark: no background or border in any state, only its colour changes. */
-.card-handle, .card-handle:hover, .card-handle:active, .card-handle:focus {
-  background: transparent; border: 0; box-shadow: none;
-}
-.card-handle {
-  flex: none; padding: 0 3px; margin-right: -2px; line-height: 1; border-radius: 4px;
-  color: var(--muted); font-size: 15px; cursor: grab; -webkit-user-select: none; user-select: none; touch-action: none;
-}
-.card-handle:hover { color: var(--accent); }
-.card-handle:active { cursor: grabbing; }
-.card-handle:focus-visible { outline: 2px solid var(--accent); }
-.card-handle-float { position: absolute; left: 6px; top: 6px; z-index: 2; }
-.card-resize {
-  position: absolute; right: 3px; bottom: 3px; z-index: 2; width: 14px; height: 14px;
-  cursor: nwse-resize; opacity: 0.45; transition: opacity 0.15s ease; touch-action: none;
-  background:
-    linear-gradient(135deg, transparent 0 55%, var(--text-dim) 55% 62%, transparent 62% 72%, var(--text-dim) 72% 79%, transparent 79%);
-}
-.start-card:hover .card-resize { opacity: 0.9; }
 .start-hero { display: flex; align-items: center; gap: 18px; padding: 18px 22px; }
 .start-icon { width: 64px; height: 64px; flex: none; }
 .start-hero-text { flex: 1; min-width: 0; }
@@ -1870,16 +1877,63 @@ p.hint.dir-hint { margin-left: 0; margin-bottom: 8px; }
 .start-hero-actions { display: flex; gap: 10px; flex: none; }
 .btn.big { height: 40px; padding: 0 18px; font-size: 14px; gap: 8px; }
 
-.start-grid { display: grid; grid-template-columns: minmax(240px, 1fr) minmax(320px, 1.6fr) minmax(280px, 1.15fr); gap: 16px; align-items: start; }
-@media (max-width: 1100px) { .start-grid { grid-template-columns: 1fr 1fr; } .start-bgcard { grid-column: 1 / -1; } }
+/* Top-right tools: show at startup, settings, auto arrange (as in MyUMLMaker). */
+.start-tools { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; margin-bottom: -6px; }
+.start-btn {
+  display: inline-flex; align-items: center; gap: 7px; height: 28px; padding: 0 12px;
+  border: 1px solid var(--border); border-radius: 6px; background: color-mix(in srgb, var(--bg-2) 86%, transparent);
+  color: var(--text); font: inherit; font-size: 12.5px; cursor: pointer; white-space: nowrap; min-width: 0;
+}
+.start-btn:hover { background: var(--bg-3); border-color: var(--accent); }
+.start-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.start-startup input { margin: 0; accent-color: var(--accent); }
+
+/* The card board: three columns of 20px rows; lib/startboard.js puts each card in its cell.
+   By default every card spans the three columns, so they stand one under another. */
+.start-board { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: 20px; column-gap: 14px; row-gap: 0; align-items: start; }
+.start-board > .start-card { position: relative; display: flex; flex-direction: column; min-width: 0; overflow: hidden; padding: 12px 16px 14px; }
+.start-board > .start-card > h2 { flex: none; min-width: 0; }
+.start-card-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.start-board > .start-card > .card-body { flex: 1 1 auto; min-height: 0; min-width: 0; }
+.start-board > .start-card.fixed-height > .card-body { overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; padding-bottom: 4px; }
+.start-card.drag-origin { opacity: 0.35; filter: saturate(0.6); }
+.start-card.resizing { outline: 1px solid color-mix(in srgb, var(--accent) 55%, transparent); }
+.card-drop-outline { border: 2px dashed var(--accent); border-radius: 14px; background: color-mix(in srgb, var(--accent) 10%, transparent); pointer-events: none; z-index: 3; }
+.start-ghost { position: absolute !important; z-index: 50; margin: 0; pointer-events: none !important; opacity: 0.6; transform: scale(1.02); cursor: grabbing; }
+.card-handle {
+  display: inline-flex; align-items: center; justify-content: center; flex: none; width: 22px; height: 22px;
+  padding: 0; border: 0; border-radius: 4px; background: none; color: var(--text-dim); cursor: grab; touch-action: none; user-select: none;
+}
+.card-handle:hover { background: var(--bg-3); color: var(--accent); }
+.card-handle:focus-visible { outline: 2px solid var(--accent); }
+.card-resize { position: absolute; right: 2px; bottom: 2px; z-index: 4; width: 16px; height: 16px; cursor: nwse-resize; touch-action: none; color: var(--text-dim); }
+.card-resize svg { display: block; width: 14px; height: 14px; margin: 2px 0 0 2px; fill: currentColor; stroke: none; }
+.card-resize:hover { color: var(--accent); }
+
+/* Launcher tiles in the Get-started card. */
+/* The tiles share each row: they wrap only when narrower than 132px, and
+   every row — the last one too — stretches its tiles to the full width. */
+.start-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.start-actions > .start-tile { flex: 1 1 132px; }
+.start-tile:disabled { opacity: 0.5; cursor: default; }
+.start-tile:disabled:hover { border-color: var(--border); background: var(--bg); }
+.start-tile {
+  display: grid; grid-template-columns: 26px minmax(0, 1fr); grid-template-rows: auto auto; column-gap: 8px; row-gap: 1px;
+  align-items: center; min-width: 0; padding: 7px 9px; border: 1px solid var(--border); border-radius: 10px;
+  background: var(--bg); color: var(--text); font: inherit; cursor: pointer; text-align: left;
+}
+.start-tile > svg { grid-row: span 2; justify-self: center; color: var(--accent); }
+.start-tile > b { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.start-tile > small { color: var(--muted); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.start-tile:hover { border-color: var(--accent); background: var(--bg-3); }
+.start-tile:focus-visible { outline: 2px solid var(--accent); }
 .start-card h2 { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; font-size: 14px; font-weight: 600; }
 .start-card h2 + * { margin-top: 0; }
-/* Of-type, not child: the move and resize grips come first in every card. */
-.start-card h2:not(:first-of-type) { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--border); }
+.start-card h2:not(:first-child) { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--border); }
 .start-card .grow { flex: 1; }
 .start-card .muted { color: var(--muted); font-weight: normal; }
 .start-card .small { font-size: 12px; }
-.start-actions, .start-list { display: flex; flex-direction: column; gap: 2px; }
+.start-list { display: flex; flex-direction: column; gap: 2px; }
 .start-link {
   display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; text-align: left;
   border: none; background: transparent; color: var(--text); font: inherit; font-size: 13px;
@@ -1898,7 +1952,9 @@ p.hint.dir-hint { margin-left: 0; margin-bottom: 8px; }
 .start-shelf .book-title { font-size: 11.5px; }
 .start-tips { margin: 0; padding-left: 18px; color: var(--text-dim); font-size: 12.5px; line-height: 1.55; }
 .start-tips li + li { margin-top: 4px; }
-.start-foot { display: flex; align-items: center; gap: 10px; padding: 10px 18px; font-size: 12.5px; }
+.start-foot { display: flex; align-items: center; gap: 10px; padding: 8px 14px; border-radius: 12px; background: color-mix(in srgb, var(--bg-2) 80%, transparent); font-size: 12.5px; }
+.start-foot .grow { flex: 1; }
+.start-foot .muted { color: var(--muted); }
 
 /* Background picker (start screen and Settings) */
 .bg-picker { display: flex; flex-direction: column; gap: 10px; }
@@ -1915,9 +1971,40 @@ p.hint.dir-hint { margin-left: 0; margin-bottom: 8px; }
 .bg-chip svg { flex: none; }
 .bg-chip:hover { border-color: var(--accent); }
 .bg-chip.active { background: var(--accent); border-color: var(--accent-2); color: var(--accent-fg); font-weight: 600; }
-.bg-shuffle { align-self: flex-start; }
-.bg-slider { display: grid; grid-template-columns: 18px auto 1fr; align-items: center; gap: 8px; font-size: 12.5px; color: var(--text-dim); }
-.bg-auto { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+/* Shuffle · opacity · speed · random order · automatic change: one line. */
+.bg-controls { display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; min-width: 0; }
+.bg-shuffle { flex: none; }
+.bg-slider { flex: 1 1 210px; min-width: 0; display: grid; grid-template-columns: 18px auto minmax(0, 1fr); align-items: center; gap: 6px; font-size: 12.5px; color: var(--text-dim); white-space: nowrap; }
+.bg-controls .range-stepper { gap: 4px; }
+.bg-controls .range-stepper .stepper-btn { width: 24px; min-width: 24px; height: 24px; }
+.bg-controls .bg-check, .bg-controls .bg-interval { flex: none; white-space: nowrap; }
+/* With 7 chips to a row the line uses the same 7 columns, so every control
+   starts where a chip column starts: shuffle 1, opacity 2, speed 2, random 1,
+   interval 1. */
+.bg-picker.compact .bg-controls { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+.bg-picker.compact .bg-controls > .bg-slider { grid-column: span 2; }
+/* Too narrow for one line (Settings): two rows on the same 7 columns —
+   shuffle 1 + opacity 3 + speed 3, then random order under shuffle and the
+   interval under opacity. */
+.bg-picker.compact { container-type: inline-size; }
+@container (max-width: 960px) {
+  .bg-picker.compact .bg-controls > .bg-slider { grid-column: span 3; }
+  .bg-picker.compact .bg-controls > .bg-check { grid-column: 1; }
+  .bg-picker.compact .bg-controls > .bg-interval { grid-column: 2 / span 2; }
+  .bg-picker.compact .bg-controls > .bg-shuffle { padding: 0 6px; }
+}
+.bg-shuffle { white-space: nowrap; }
+.bg-shuffle-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.bg-picker.compact .bg-controls > .bg-shuffle { justify-self: stretch; justify-content: flex-start; overflow: hidden; }
+.bg-picker.compact .bg-controls > .bg-check { min-width: 0; overflow: hidden; }
+/* The interval fills exactly its one column: smaller − / + and a value that
+   takes what is left, so it never spills into the random-order column. */
+.bg-picker.compact .bg-controls > .bg-interval { min-width: 0; justify-self: stretch; display: flex; align-items: center; gap: 4px; }
+.bg-picker.compact .bg-interval .stepper { flex: 1; min-width: 0; gap: 3px; }
+.bg-picker.compact .bg-interval .stepper-btn { min-width: 22px; width: 22px; height: 24px; font-size: 14px; }
+.bg-picker.compact .bg-interval .stepper-value {
+  flex: 1; min-width: 0; font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
 .bg-check { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; cursor: pointer; }
 .bg-interval { display: inline-flex; align-items: center; gap: 6px; color: var(--text-dim); }
 .bg-interval .stepper-btn { width: 26px; min-width: 26px; height: 26px; }
@@ -1942,3 +2029,21 @@ p.hint.dir-hint { margin-left: 0; margin-bottom: 8px; }
 .security-encryption label { display: flex; align-items: center; gap: 6px; font-size: 12px; cursor: pointer; }
 .security-encryption input { margin: 0; accent-color: var(--accent); }
 p.hint.security-note { margin: 10px 0 0; }
+
+/* ── Menu bar (title bar, after Home) ─────────────────── */
+.menubar { display: flex; align-items: center; gap: 1px; flex: none; -webkit-app-region: no-drag; margin-left: 2px; }
+.menubar-item {
+  height: 24px; padding: 0 9px; border: 1px solid transparent; border-radius: 6px;
+  background: transparent; color: var(--text-dim); font: inherit; font-size: 12.5px; cursor: pointer; white-space: nowrap;
+  display: inline-flex; align-items: center; gap: 5px;
+}
+.menubar-item:hover { background: var(--bg-3); color: var(--text); border-color: var(--border); }
+.menubar-item.active { background: var(--bg-3); color: var(--accent); border-color: var(--border); }
+.menubar-item:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.menubar-pop { min-width: 240px; max-width: 420px; overflow-y: auto; padding: 5px; }
+.menubar-pop .dd-item { padding: 6px 9px; }
+.dd-icon { width: 16px; flex: none; display: grid; place-items: center; }
+.dd-sep { height: 1px; margin: 4px 6px; background: var(--border); }
+.dd-list li.dd-sep { display: block; }
+.menubar-pop .dd-key { margin-left: 14px; }
+.dd-check { width: 16px; flex: none; display: grid; place-items: center; }

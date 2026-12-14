@@ -40,13 +40,17 @@ export default function BackgroundPicker({ settings, onChange, compact = false }
         })}
       </div>
 
+      {/* Shuffle, opacity, speed, random order and the automatic interval
+          share one line (it wraps only when the space is too narrow). */}
+      <div className="bg-controls" data-bg-controls>
       <button
         type="button"
         className="btn small bg-shuffle"
+        data-bg-slot="shuffle"
         onClick={() => set({ startBg: nextStartBg(settings.startBg, { random: true }) })}
         title={t('startbg.shuffleTip')}
       >
-        <IconDice size={15} /> {t('startbg.shuffle')}
+        <IconDice size={15} /> <span className="bg-shuffle-label">{t('startbg.shuffle')}</span>
       </button>
 
       <div className="bg-slider">
@@ -77,25 +81,24 @@ export default function BackgroundPicker({ settings, onChange, compact = false }
         />
       </div>
 
-      <div className="bg-auto">
-        <label className="bg-check">
-          <input
-            type="checkbox"
-            checked={!!settings.startBgRandom}
-            onChange={(e) => set({ startBgRandom: e.target.checked })}
-          />
-          <span>{t('startbg.random')}</span>
-        </label>
-        <div className="bg-interval" title={t('startbg.intervalTip')}>
-          <IconClock size={15} />
-          <NumberStepper
-            values={START_INTERVALS}
-            value={settings.startBgInterval}
-            format={intervalLabel}
-            onChange={(v) => set({ startBgInterval: v })}
-            label={t('startbg.interval')}
-          />
-        </div>
+      <label className="bg-check">
+        <input
+          type="checkbox"
+          checked={!!settings.startBgRandom}
+          onChange={(e) => set({ startBgRandom: e.target.checked })}
+        />
+        <span>{t('startbg.random')}</span>
+      </label>
+      <div className="bg-interval" title={t('startbg.intervalTip')}>
+        <IconClock size={15} />
+        <NumberStepper
+          values={START_INTERVALS}
+          value={settings.startBgInterval}
+          format={intervalLabel}
+          onChange={(v) => set({ startBgInterval: v })}
+          label={t('startbg.interval')}
+        />
+      </div>
       </div>
     </div>
   );

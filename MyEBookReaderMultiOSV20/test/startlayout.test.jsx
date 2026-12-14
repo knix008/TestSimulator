@@ -1,118 +1,107 @@
-// Start-screen cards the user moves and resizes, and "Auto arrange".
+// The start screen's card board (after MyPDFViewer's): a fixed title card,
+// cards one under another that can be moved and resized, Auto arrange, the
+// get-started tiles, and the item menus.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import '../src/i18n.js';
 import { setLanguage } from '../src/i18n.js';
 import StartScreen from '../src/components/StartScreen.jsx';
 import { DEFAULT_SETTINGS, normalize } from '../src/lib/settings.js';
-import {
-  START_CARDS, MIN_CARD_W, MIN_CARD_H, normalizeStartLayout, measureLayout, clampLayout,
-  moveCard, resizeCard, boardHeight,
-} from '../src/lib/startlayout.js';
 
-const layout = {
-  hero: { x: 0, y: 0, w: 1000, h: 110 },
-  begin: { x: 0, y: 126, w: 300, h: 400 },
-  library: { x: 316, y: 126, w: 400, h: 450 },
-  bg: { x: 732, y: 126, w: 268, h: 600 },
+const renderStart = (props = {}) => {
+  const onSettings = vi.fn();
+  const utils = render(<StartScreen settings={DEFAULT_SETTINGS} entries={[]} onSettings={onSettings} {...props} />);
+  return { ...utils, onSettings };
 };
 
-describe('start layout', () => {
-  it('reads a saved layout and refuses a partial or damaged one', () => {
-    expect(normalizeStartLayout(layout)).toEqual(layout);
-    expect(normalizeStartLayout(null)).toBe(null);
-    expect(normalizeStartLayout({ hero: layout.hero })).toBe(null);
-    expect(normalizeStartLayout({ ...layout, bg: { x: 'a', y: 0, w: 1, h: 1 } })).toBe(null);
-    const tiny = normalizeStartLayout({ ...layout, begin: { x: -5, y: -5, w: 10, h: 10 } });
-    expect(tiny.begin).toEqual({ x: 0, y: 0, w: MIN_CARD_W, h: MIN_CARD_H });
-  });
-
-  it('is kept in the settings, automatic by default', () => {
-    expect(DEFAULT_SETTINGS.startLayout).toBe(null);
-    expect(normalize({}).startLayout).toBe(null);
-    expect(normalize({ startLayout: layout }).startLayout).toEqual(layout);
-    expect(normalize({ startLayout: 'grid' }).startLayout).toBe(null);
-  });
-
-  it('measures the cards where the grid put them', () => {
-    const board = { left: 100, top: 50 };
-    const rects = Object.fromEntries(START_CARDS.map((id, i) => [id, { left: 100 + i * 10, top: 60, width: 300, height: 200 }]));
-    const m = measureLayout(board, rects);
-    expect(m.begin).toEqual({ x: 10, y: 10, w: 300, h: 200 });
-    expect(measureLayout(board, { hero: rects.hero })).toBe(null);
-  });
-
-  it('moves a card and keeps it inside the board', () => {
-    const moved = moveCard(layout, 'begin', 50, 30, 1000);
-    expect(moved.begin).toEqual({ x: 50, y: 156, w: 300, h: 400 });
-    expect(moveCard(layout, 'begin', -500, -500, 1000).begin).toMatchObject({ x: 0, y: 0 });
-    expect(moveCard(layout, 'begin', 5000, 0, 1000).begin.x).toBe(700);
-    expect(moved.library).toBe(layout.library);
-  });
-
-  it('resizes a card from its corner, no smaller than the minimum and no wider than the board', () => {
-    expect(resizeCard(layout, 'library', 40, 60, 1000).library).toMatchObject({ w: 440, h: 510 });
-    expect(resizeCard(layout, 'library', -1000, -1000, 1000).library).toMatchObject({ w: MIN_CARD_W, h: MIN_CARD_H });
-    expect(resizeCard(layout, 'library', 5000, 0, 1000).library.w).toBe(1000 - 316);
-  });
-
-  it('pulls cards back in when the window gets narrower', () => {
-    const c = clampLayout(layout, 800);
-    expect(c.bg.x + c.bg.w).toBeLessThanOrEqual(800);
-    expect(c.hero.w).toBe(800);
-  });
-
-  it('makes the board as tall as its lowest card', () => {
-    expect(boardHeight(layout)).toBe(726 + 16);
-    expect(boardHeight(null)).toBe(0);
-  });
-});
-
-describe('StartScreen cards', () => {
+describe('StartScreen card board', () => {
   beforeEach(async () => { await setLanguage('ko'); });
 
-  const renderStart = (settings, onSettings = vi.fn()) => {
-    const utils = render(<StartScreen settings={{ ...DEFAULT_SETTINGS, ...settings }} entries={[]} onSettings={onSettings} />);
-    return { ...utils, onSettings };
-  };
+  it('has a fixed title card with no move handle and no resize corner', () => {
+    const { container } = renderStart();
+    const hero = container.querySelector('.start-hero');
+    expect(hero).toBeTruthy();
+    expect(hero.closest('.start-board')).toBeNull();
+    expect(hero.querySelector('[data-card-handle], .card-handle, [data-card-resize], .card-resize')).toBeNull();
+    expect(hero.hasAttribute('data-card')).toBe(false);
+  });
 
-  it('gives every card a move grip and a resize grip', () => {
-    const { container } = renderStart({});
-    for (const id of START_CARDS) {
-      expect(container.querySelector(`[data-card="${id}"] [data-card-move="${id}"]`)).toBeTruthy();
-      expect(container.querySelector(`[data-card="${id}"] [data-card-resize="${id}"]`)).toBeTruthy();
+  it('puts every other section on the card board, one under another by default', () => {
+    const { container } = renderStart();
+    const cards = [...container.querySelectorAll('.start-board > .start-card')];
+    expect(cards.map((c) => c.dataset.card)).toEqual(['begin', 'recent', 'library', 'background', 'tips']);
+    let lastRow = -1;
+    for (const card of cards) {
+      expect(card.querySelector(`[data-card-handle="${card.dataset.card}"]`), card.dataset.card).toBeTruthy();
+      expect(card.querySelector(`[data-card-resize="${card.dataset.card}"]`), card.dataset.card).toBeTruthy();
+      expect(card.style.gridColumn, card.dataset.card).toBe('1 / span 3');
+      const row = Number(card.style.gridRow.split('/')[0]);
+      expect(row, card.dataset.card).toBeGreaterThan(lastRow);
+      lastRow = row;
     }
-    expect(container.querySelector('.start-board.free')).toBe(null);
   });
 
-  it('places the cards where they were left, and Auto arrange puts them back', () => {
-    const { container, onSettings } = renderStart({ startLayout: layout });
-    expect(container.querySelector('.start-board.free')).toBeTruthy();
-    const begin = container.querySelector('[data-card="begin"]');
-    expect(begin.style.position).toBe('absolute');
-    expect(begin.style.width).toBe('300px');
-    const arrange = container.querySelector('[data-start-arrange]');
-    expect(arrange.textContent).toContain('자동 정렬');
-    fireEvent.click(arrange);
-    expect(onSettings.mock.calls.at(-1)[0]()).toEqual({ startLayout: null });
+  it('starts over from a layout saved by the old screen', () => {
+    const old = {
+      hero: { x: 0, y: 0, w: 1000, h: 110 }, begin: { x: 0, y: 126, w: 300, h: 400 },
+      library: { x: 316, y: 126, w: 400, h: 450 }, bg: { x: 732, y: 126, w: 268, h: 600 },
+    };
+    const { container } = renderStart({ settings: { ...DEFAULT_SETTINGS, startLayout: old } });
+    const cards = [...container.querySelectorAll('.start-board > .start-card')];
+    expect(cards.map((c) => c.dataset.card)).toEqual(['begin', 'recent', 'library', 'background', 'tips']);
+    for (const card of cards) expect(card.style.gridColumn).toBe('1 / span 3');
   });
 
-  it('shows Auto arrange at the top of the screen, always ready', () => {
-    const { container } = renderStart({ startLayout: null });
-    const arrange = container.querySelector('.start-tools [data-start-arrange]');
-    expect(arrange).toBeTruthy();
-    expect(arrange.disabled).toBe(false);
-    // Above the board, not in the bottom bar.
-    expect(arrange.compareDocumentPosition(container.querySelector('.start-board')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  it('has an auto-arrange button that puts the cards back one under another', () => {
+    const saved = { version: 1, cards: { tips: { col: 0, row: 0, w: 3, h: 8, fit: true } } };
+    const { onSettings } = renderStart({ settings: { ...DEFAULT_SETTINGS, startLayout: saved } });
+    const button = screen.getByRole('button', { name: /자동 정렬/ });
+    expect(button.closest('.start-tools')).toBeTruthy();
+    fireEvent.click(button);
+    const layout = onSettings.mock.calls.at(-1)[0]().startLayout;
+    expect(layout.version).toBe(1);
+    const order = ['begin', 'recent', 'library', 'background', 'tips'];
+    for (const id of order) expect(layout.cards[id]).toMatchObject({ col: 0, w: 3 });
+    for (let i = 1; i < order.length; i++) expect(layout.cards[order[i]].row).toBeGreaterThan(layout.cards[order[i - 1]].row);
   });
 
-  it('puts the move handle at the start of each title line (the intro card in its corner)', () => {
-    const { container } = renderStart({});
-    for (const id of ['begin', 'library', 'bg']) {
-      const h2 = container.querySelector(`[data-card="${id}"] h2`);
-      expect(h2.firstElementChild.matches(`[data-card-move="${id}"]`)).toBe(true);
-    }
-    expect(container.querySelector('[data-card="hero"] .card-handle-float [data-card-move="hero"]')).toBeTruthy();
+  it('keeps cards full width when moved or resized', async () => {
+    const { place, cardsOf } = await import('../src/lib/startlayout.js');
+    const ids = ['begin', 'recent', 'library'];
+    const cards = cardsOf(null, ids, { begin: 1, recent: 1, library: 1 });
+    for (const id of ids) expect(cards[id]).toMatchObject({ col: 0, w: 3 });
+    const moved = place(cards, 'library', { col: 2, row: 0 });
+    expect(moved.library).toMatchObject({ col: 0, row: 0, w: 3 });
+    expect(moved.begin.row).toBeGreaterThanOrEqual(moved.library.h);
+    const resized = place(cards, 'begin', { w: 1, h: 12, fit: false });
+    expect(resized.begin).toMatchObject({ col: 0, w: 3, h: 12 });
+  });
+
+  it('keeps the arrangement in settings, dropping junk', () => {
+    expect(DEFAULT_SETTINGS.startLayout).toBeNull();
+    expect(normalize({ startLayout: 'x' }).startLayout).toBeNull();
+    expect(normalize({ startLayout: [1] }).startLayout).toBeNull();
+    expect(normalize({ startLayout: { version: 1, cards: {} } }).startLayout).toEqual({ version: 1, cards: {} });
+  });
+
+  it('opens Settings from the top-right tools', () => {
+    const onOpenSettings = vi.fn();
+    renderStart({ onOpenSettings });
+    fireEvent.click(document.querySelector('[data-start-settings]'));
+    expect(onOpenSettings).toHaveBeenCalledTimes(1);
+  });
+
+  it('fills the get-started row with tiles that each do something', () => {
+    const spies = {
+      onOpenFile: vi.fn(), onOpenFolder: vi.fn(), onOpenUrl: vi.fn(), onOpenEntry: vi.fn(), onShowGallery: vi.fn(),
+      onShowLibrary: vi.fn(), onBrowseFolders: vi.fn(), onOpenTheme: vi.fn(),
+    };
+    const entries = [{ path: '/a.epub', name: 'a.epub', openedAt: Date.now() }];
+    const { container } = renderStart({ entries, ...spies });
+    const tiles = [...container.querySelectorAll('.start-card-begin .start-tile')];
+    expect(tiles).toHaveLength(8);
+    for (const tile of tiles) { expect(tile.querySelector('svg[data-hue]')).toBeTruthy(); fireEvent.click(tile); }
+    for (const [name, fn] of Object.entries(spies)) expect(fn, name).toHaveBeenCalled();
   });
 });
 
