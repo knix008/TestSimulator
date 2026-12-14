@@ -622,10 +622,10 @@ export default function Toolbar({
           tip={t('tip.lang')}
           onClick={() => onLang()}
         />
+        <ToolButton icon={IconSettings} label={t('toolbar.settings')} tip={t('tip.settings')} onClick={onSettings} />
         {onHelp ? (
           <ToolButton icon={IconHelp} label={t('toolbar.help')} tip={t('tip.help')} onClick={onHelp} />
         ) : null}
-        <ToolButton icon={IconSettings} label={t('toolbar.settings')} tip={t('tip.settings')} onClick={onSettings} />
       </div>
     </div>
   );
