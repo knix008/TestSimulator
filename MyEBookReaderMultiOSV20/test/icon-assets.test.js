@@ -1,4 +1,4 @@
-// The icons are MyEBookReader's own (a turning page on a glossy 3D tile, and a
+// The icons are MyEBookReader's own (an open book on a lit 3D block, and a
 // sheet with that tile as its emblem for the .ebkvw workspace) — not the PDF
 // sheet this app started from.
 import { describe, it, expect } from 'vitest';
@@ -49,9 +49,12 @@ function describeIcon(name, svg) {
 }
 
 describe('what the icons show', () => {
-  it('the application: a page turning over at its corner, with a bookmark', () => {
-    expect(appSvg).toContain('id="curl"');
-    expect(appSvg).toContain('id="paper"');
+  it('the application: an open book standing off the block, with a bookmark', () => {
+    // Two pages, the cover board under them and the thickness of the stack.
+    expect(appSvg).toContain('id="pageL"');
+    expect(appSvg).toContain('id="pageR"');
+    expect(appSvg).toContain('id="cover"');
+    expect(appSvg).toContain('id="stack"');
     expect(appSvg).toContain('ribbon');
     // No lettering: the current style reads by its picture alone.
     expect(appSvg).not.toMatch(/<text/);

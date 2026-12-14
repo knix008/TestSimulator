@@ -1,127 +1,127 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- MyEBookReader application icon (2026).
-     A thick, glossy tile in the current soft-3D style: its face is an indigo →
-     violet gradient lit by an aurora of cyan (top left) and coral (bottom
-     right), with a specular sheen across the top, a light rim along the upper
-     edge and an inner shade along the lower one. Under the face the tile's
-     side shows as a darker band, and a soft shadow falls beneath it, so the
-     whole tile stands off the desktop.
+<!-- MyEBookReader application icon, in the same form as MyPDFViewer's: a 3D
+     rounded block (a lit top face over its walls) on a transparent canvas, here
+     in indigo. The top face is lit — a soft gloss from above and a bevel
+     that is bright along the upper edge and shaded along the lower one.
 
-     On it lies an e-book page whose bottom-right corner is curling over — the
-     page turn the reader is built around — with a second page behind it for
-     depth, a few lines of text, an accent title bar and a coral bookmark
-     ribbon. Shapes are large and simple so the icon still reads at 16 px.
-     The canvas outside the tile and its shadow stays transparent. -->
+     The mark is one open book standing off the block: a dark cover board,
+     the thickness of the page stack, two pages shaded towards the spine, the
+     shadow the book casts, and one bookmark ribbon. Shapes stay large so it
+     still reads at 16 px. -->
 <svg width="1024" height="1024" viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg">
   <defs>
-    <!-- Tile face -->
-    <linearGradient id="face" x1="0.1" y1="0" x2="0.9" y2="1">
-      <stop offset="0"    stop-color="#5b6cff"/>
-      <stop offset="0.45" stop-color="#6a3df0"/>
-      <stop offset="1"    stop-color="#3a1596"/>
+    <!-- Block -->
+    <linearGradient id="top" x1="0" y1="0" x2="0.8" y2="1">
+      <stop offset="0" stop-color="#7f6cff"/>
+      <stop offset="1" stop-color="#4527d0"/>
     </linearGradient>
-    <radialGradient id="auroraCyan" cx="0.16" cy="0.12" r="0.62">
-      <stop offset="0"    stop-color="#52e3ff" stop-opacity="0.95"/>
-      <stop offset="0.45" stop-color="#52e3ff" stop-opacity="0.28"/>
-      <stop offset="1"    stop-color="#52e3ff" stop-opacity="0"/>
+    <!-- The walls: lighter at the lower left (front), darker to the right. -->
+    <linearGradient id="side" x1="0" y1="0.3" x2="1" y2="1">
+      <stop offset="0" stop-color="#3d22a8"/>
+      <stop offset="0.6" stop-color="#22107a"/>
+      <stop offset="1" stop-color="#0f0538"/>
+    </linearGradient>
+    <radialGradient id="ground" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#0d0630" stop-opacity="0.5"/>
+      <stop offset="1" stop-color="#0d0630" stop-opacity="0"/>
     </radialGradient>
-    <radialGradient id="auroraCoral" cx="0.9" cy="0.92" r="0.66">
-      <stop offset="0"    stop-color="#ff7a6b" stop-opacity="0.95"/>
-      <stop offset="0.42" stop-color="#ff5fa2" stop-opacity="0.42"/>
-      <stop offset="1"    stop-color="#ff5fa2" stop-opacity="0"/>
+    <!-- Light from the top left, and a soft sheen across the upper half -->
+    <radialGradient id="light" cx="0.22" cy="0.16" r="0.7">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.3"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
     </radialGradient>
     <linearGradient id="sheen" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0"    stop-color="#ffffff" stop-opacity="0.5"/>
-      <stop offset="0.55" stop-color="#ffffff" stop-opacity="0.08"/>
-      <stop offset="1"    stop-color="#ffffff" stop-opacity="0"/>
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.34"/>
+      <stop offset="0.5" stop-color="#ffffff" stop-opacity="0.06"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
     </linearGradient>
-    <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0"    stop-color="#ffffff" stop-opacity="0.9"/>
-      <stop offset="0.35" stop-color="#ffffff" stop-opacity="0.15"/>
-      <stop offset="0.7"  stop-color="#1a0650" stop-opacity="0"/>
-      <stop offset="1"    stop-color="#1a0650" stop-opacity="0.55"/>
+    <linearGradient id="bevel" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.75"/>
+      <stop offset="0.22" stop-color="#ffffff" stop-opacity="0.12"/>
+      <stop offset="0.7" stop-color="#0d0433" stop-opacity="0"/>
+      <stop offset="1" stop-color="#0d0433" stop-opacity="0.45"/>
     </linearGradient>
-    <linearGradient id="side" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0"    stop-color="#3b178f"/>
-      <stop offset="1"    stop-color="#1c0a4d"/>
-    </linearGradient>
-    <filter id="dropShadow" x="-30%" y="-30%" width="160%" height="170%">
-      <feGaussianBlur stdDeviation="22"/>
-    </filter>
-    <filter id="pageShadow" x="-30%" y="-30%" width="160%" height="160%">
-      <feGaussianBlur stdDeviation="14"/>
-    </filter>
-    <clipPath id="tileClip">
-      <rect x="96" y="80" width="832" height="832" rx="210"/>
+    <clipPath id="topClip">
+      <rect x="132" y="88" width="728" height="668" rx="156" ry="156"/>
     </clipPath>
 
-    <!-- The page -->
-    <linearGradient id="paper" x1="0" y1="0" x2="0.6" y2="1">
-      <stop offset="0"    stop-color="#ffffff"/>
-      <stop offset="0.7"  stop-color="#f6f4ff"/>
-      <stop offset="1"    stop-color="#e3ddff"/>
+    <!-- Book -->
+    <linearGradient id="cover" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3b22a6"/>
+      <stop offset="1" stop-color="#1b0b58"/>
     </linearGradient>
-    <linearGradient id="backPaper" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0"    stop-color="#d9d3ff"/>
-      <stop offset="1"    stop-color="#a99cf5"/>
+    <linearGradient id="pageL" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="0.7" stop-color="#f4f1ff"/>
+      <stop offset="1" stop-color="#cfc5f8"/>
     </linearGradient>
-    <!-- The underside of the curled corner: lit at the fold, shaded at the tip -->
-    <linearGradient id="curl" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0"    stop-color="#ffffff"/>
-      <stop offset="0.5"  stop-color="#e6e1ff"/>
-      <stop offset="1"    stop-color="#b8adf3"/>
+    <linearGradient id="pageR" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#c6bbf5"/>
+      <stop offset="0.3" stop-color="#e9e4ff"/>
+      <stop offset="1" stop-color="#f8f6ff"/>
     </linearGradient>
-    <linearGradient id="title" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0"    stop-color="#6a3df0"/>
-      <stop offset="1"    stop-color="#2fb8ff"/>
+    <linearGradient id="stack" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ece8ff"/>
+      <stop offset="1" stop-color="#ada0ea"/>
     </linearGradient>
     <linearGradient id="ribbon" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0"    stop-color="#ff8a5c"/>
-      <stop offset="1"    stop-color="#ff3d7f"/>
+      <stop offset="0" stop-color="#ffdc66"/>
+      <stop offset="1" stop-color="#f29e12"/>
     </linearGradient>
+    <filter id="soft" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="16"/>
+    </filter>
+    <filter id="softSmall" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="5"/>
+    </filter>
   </defs>
 
-  <!-- Shadow on the desktop, then the tile's side, then its face -->
-  <rect x="128" y="150" width="768" height="790" rx="200" fill="#12052f" opacity="0.55" filter="url(#dropShadow)"/>
-  <rect x="96" y="108" width="832" height="832" rx="210" fill="url(#side)"/>
-  <rect x="96" y="80" width="832" height="832" rx="210" fill="url(#face)"/>
-  <g clip-path="url(#tileClip)">
-    <rect x="96" y="80" width="832" height="832" fill="url(#auroraCyan)"/>
-    <rect x="96" y="80" width="832" height="832" fill="url(#auroraCoral)"/>
-    <!-- Glossy sheen across the upper half -->
-    <path d="M96 80 H928 V420 C760 360 300 470 96 380 Z" fill="url(#sheen)"/>
+  <!-- Transparent canvas. Soft ground contact only. -->
+  <ellipse cx="530" cy="914" rx="320" ry="50" fill="url(#ground)"/>
+
+  <!-- 3D block: the top face pushed back along its depth (28, 56) gives the
+       walls without gaps, then the lit top. -->
+  <rect x="160" y="144" width="728" height="668" rx="156" ry="156" fill="url(#side)"/>
+  <rect x="156.5" y="137" width="728" height="668" rx="156" ry="156" fill="url(#side)"/>
+  <rect x="153" y="130" width="728" height="668" rx="156" ry="156" fill="url(#side)"/>
+  <rect x="149.5" y="123" width="728" height="668" rx="156" ry="156" fill="url(#side)"/>
+  <rect x="146" y="116" width="728" height="668" rx="156" ry="156" fill="url(#side)"/>
+  <rect x="142.5" y="109" width="728" height="668" rx="156" ry="156" fill="url(#side)"/>
+  <rect x="139" y="102" width="728" height="668" rx="156" ry="156" fill="url(#side)"/>
+  <rect x="135.5" y="95" width="728" height="668" rx="156" ry="156" fill="url(#side)"/>
+  <rect x="132" y="88" width="728" height="668" rx="156" ry="156" fill="url(#top)"/>
+  <g clip-path="url(#topClip)">
+    <rect x="132" y="88" width="728" height="668" fill="url(#light)"/>
+    <path d="M132 88 H860 V380 C700 330 320 420 132 360 Z" fill="url(#sheen)"/>
   </g>
-  <rect x="100" y="84" width="824" height="824" rx="206" fill="none" stroke="url(#rim)" stroke-width="8"/>
+  <rect x="137" y="93" width="718" height="658" rx="151" ry="151" fill="none" stroke="url(#bevel)" stroke-width="10"/>
 
-  <!-- The page behind, turned a little -->
-  <g transform="rotate(-8 512 520)">
-    <rect x="300" y="250" width="400" height="500" rx="34" fill="#1d0a5a" opacity="0.35" filter="url(#pageShadow)" transform="translate(10 22)"/>
-    <rect x="300" y="250" width="400" height="500" rx="34" fill="url(#backPaper)"/>
-  </g>
-
-  <!-- The front page, its bottom-right corner curling over -->
-  <path d="M352 232 H664 a34 34 0 0 1 34 34 V572 L536 770 H352 a34 34 0 0 1 -34 -34 V266 a34 34 0 0 1 34 -34 Z"
-        fill="#1d0a5a" opacity="0.4" filter="url(#pageShadow)" transform="translate(8 24)"/>
-  <path d="M352 232 H664 a34 34 0 0 1 34 34 V572 L536 770 H352 a34 34 0 0 1 -34 -34 V266 a34 34 0 0 1 34 -34 Z"
-        fill="url(#paper)"/>
-
-  <!-- Bookmark ribbon hanging from the top edge -->
-  <path d="M582 232 h62 v136 l-31 -26 l-31 26 Z" fill="url(#ribbon)"/>
-
-  <!-- Title bar and lines of text -->
-  <rect x="366" y="292" width="184" height="34" rx="17" fill="url(#title)"/>
-  <g fill="#8f86c9" opacity="0.75">
-    <rect x="366" y="372" width="282" height="20" rx="10"/>
-    <rect x="366" y="420" width="282" height="20" rx="10"/>
-    <rect x="366" y="468" width="246" height="20" rx="10"/>
-    <rect x="366" y="516" width="282" height="20" rx="10"/>
-    <rect x="366" y="564" width="196" height="20" rx="10"/>
-    <rect x="366" y="612" width="130" height="20" rx="10"/>
+  <!-- The shadow the book casts on the block -->
+  <g transform="translate(16 32)" opacity="0.55" filter="url(#soft)">
+    <path d="M490 296 C432 256 352 246 266 262 V630 C350 614 432 624 490 668 Z" fill="#0c0336"/>
+    <path d="M502 296 C560 256 640 246 726 262 V630 C642 614 560 624 502 668 Z" fill="#0c0336"/>
   </g>
 
-  <!-- The curl: shadow it casts, then the turned-over corner -->
-  <path d="M698 572 L536 770 C520 700 540 650 560 628 C600 610 650 596 698 572 Z" fill="#2a1270" opacity="0.3" filter="url(#pageShadow)"/>
-  <path d="M698 572 C640 600 590 612 548 622 C562 668 552 720 536 770 Z" fill="url(#curl)"/>
-  <path d="M698 572 L536 770" fill="none" stroke="#ffffff" stroke-width="6" stroke-linecap="round" opacity="0.95"/>
-  <path d="M548 622 C562 668 552 720 536 770" fill="none" stroke="#8a7fe0" stroke-width="3" opacity="0.5"/>
+  <!-- Cover board, a little larger than the pages, joined at the spine -->
+  <path d="M490 296 C432 256 352 246 266 262 V630 C350 614 432 624 490 668 Z" fill="url(#cover)"/>
+  <path d="M502 296 C560 256 640 246 726 262 V630 C642 614 560 624 502 668 Z" fill="url(#cover)"/>
+  <path d="M484 292 H508 L502 668 H490 Z" fill="#1b0b58"/>
+
+  <!-- Page stack: the thickness under each page, with page edges -->
+  <path d="M282 588 C352 574 430 584 484 624 L486 650 C430 612 352 602 282 614 Z" fill="url(#stack)"/>
+  <path d="M710 588 C640 574 562 584 508 624 L506 650 C562 612 640 602 710 614 Z" fill="url(#stack)"/>
+  <g fill="none" stroke="#9d8fe0" stroke-width="3" opacity="0.7">
+    <path d="M282 597 C352 584 430 594 485 633"/>
+    <path d="M282 606 C352 594 430 603 485 642"/>
+    <path d="M710 597 C640 584 562 594 507 633"/>
+    <path d="M710 606 C640 594 562 603 507 642"/>
+  </g>
+
+  <!-- The two open pages -->
+  <path d="M484 286 C430 246 352 236 282 252 V588 C352 574 430 584 484 624 Z" fill="url(#pageL)"/>
+  <path d="M508 286 C562 246 640 236 710 252 V588 C640 574 562 584 508 624 Z" fill="url(#pageR)"/>
+
+  <!-- Bookmark ribbon, with its small shadow on the page -->
+  <path d="M604 244 H664 V446 L634 418 L604 446 Z" fill="#3a238f" opacity="0.3" filter="url(#softSmall)" transform="translate(8 8)"/>
+  <path d="M604 244 H664 V446 L634 418 L604 446 Z" fill="url(#ribbon)"/>
 </svg>
