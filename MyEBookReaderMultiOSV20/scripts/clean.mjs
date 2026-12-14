@@ -13,6 +13,7 @@
 //
 // Usage: node scripts/clean.mjs [--all] [--dry-run]
 import { existsSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -44,6 +45,44 @@ for (const name of existsSync(rootDir) ? readdirSync(rootDir) : []) {
 }
 
 if (all) targets.push(['node_modules', 'installed dependencies']);
+
+// On Windows a running program's .exe / .node files cannot be deleted. rmSync
+// would delete everything it can first and then fail, leaving node_modules/
+// half gone (no .bin/) under a still-running dev server. So look for processes
+// started from inside the project (vite, esbuild, the app itself) up front and
+// stop before touching anything.
+function lockingProcesses() {
+  if (process.platform !== 'win32') return [];
+  const root = resolve(rootDir).toLowerCase().replace(/'/g, "''");
+  const ps = [
+    `$root = '${root}'`,
+    `Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -ne ${process.pid} -and $_.ProcessId -ne ${process.ppid} -and (`,
+    `  ($_.ExecutablePath -and $_.ExecutablePath.ToLower().StartsWith($root)) -or`,
+    `  ($_.CommandLine -and $_.CommandLine.ToLower().Contains($root + '\\node_modules')) -or`,
+    `  ($_.CommandLine -and $_.CommandLine.ToLower().Contains($root + '\\src-tauri\\target')) ) } |`,
+    `  ForEach-Object { "$($_.ProcessId)\`t$($_.Name)\`t$($_.CommandLine)" }`,
+  ].join('\n');
+  const res = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], { encoding: 'utf8' });
+  if (res.status !== 0) return [];   // cannot tell - fall back to trying
+  return res.stdout.split(/\r?\n/).filter(Boolean).map((line) => {
+    const [pid, name, cmd = ''] = line.split('\t');
+    return { pid, name, cmd: cmd.trim() };
+  });
+}
+
+if (!dryRun) {
+  const busy = lockingProcesses();
+  if (busy.length) {
+    console.error('[clean] These processes are running from this project and keep its files locked:');
+    for (const p of busy) {
+      const cmd = p.cmd.length > 110 ? `${p.cmd.slice(0, 107)}...` : p.cmd;
+      console.error(`[clean]   PID ${p.pid.padStart(6)}  ${p.name.padEnd(14)} ${cmd}`);
+    }
+    console.error('[clean] Nothing was removed. Stop them (dev server: Ctrl+C in its terminal,');
+    console.error(`[clean] or: taskkill /T /F /PID ${busy[0].pid}) and run this again.`);
+    process.exit(1);
+  }
+}
 
 function sizeOf(path) {
   try {
