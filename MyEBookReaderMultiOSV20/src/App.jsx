@@ -52,7 +52,7 @@ import {
   serializeWorkspace, parseWorkspace, isWorkspacePath, bytesToText, looksLikePdf, WORKSPACE_EXT,
 } from './lib/workspace.js';
 import { encodeImage, formatById, formatByExtension, saveFilters } from './lib/image.js';
-import { renderPagesForPrint, printViaBrowser, resolveLandscape, clampCopies } from './lib/print.js';
+import { renderSheetsForPrint, printViaBrowser, clampCopies, printSetupOf } from './lib/print.js';
 import i18n, { setLanguage } from './i18n.js';
 import {
   HIGHLIGHT_COLOR, cycleTool, nextZoom, clampPage, normalizeRotation,
@@ -1438,22 +1438,32 @@ export default function App() {
   // On the desktop the print button of the app's own dialog prints at once,
   // to the printer chosen there; the system print window only opens when
   // asked for (viaSystem).
-  const printPages = useCallback(async ({ pages, printer, copies = 1, orientation = 'auto', viaSystem = false }) => {
+  const printPages = useCallback(async ({
+    pages, printer, copies = 1, orientation = 'auto', viaSystem = false, setup = null, printerPaper = null,
+  }) => {
     if (!doc || !file || !pages.length) return;
+    const pageSetup = setup || printSetupOf(settings);
     setPrinting(true);
     try {
+      // Every sheet is composed here — paper, margins, pages per sheet, scale,
+      // black and white — so what prints is what the print window previewed.
+      const sheetsFor = (onProgress) => renderSheetsForPrint({
+        doc, pages, rotation: settings.rotation, setup: pageSetup, printerPaper, orientation, onProgress,
+      });
       if (isDesktop && !viaSystem && api.printTo) {
         if (!printer) throw new Error(t('print.noPrinter'));
         await withProgress('printing', file.name, async (onProgress) => {
-          const sheets = await renderPagesForPrint({
-            doc, pages, rotation: settings.rotation, onProgress,
-          });
+          const out = await sheetsFor(onProgress);
           await api.printTo({
-            images: sheets.map((s) => s.bytes),
+            images: out.sheets.map((s) => s.bytes),
             printer,
             copies: clampCopies(copies),
-            landscape: resolveLandscape(orientation, sheets),
+            landscape: out.landscape,
             title: file.name,
+            paper: pageSetup.paper,
+            duplex: pageSetup.duplex,
+            color: pageSetup.color,
+            dpi: out.dpi,
           });
         });
         setShowPrint(false);
@@ -1464,10 +1474,8 @@ export default function App() {
       }
       if (isDesktop) {
         await withProgress('printing', file.name, async (onProgress) => {
-          const sheets = await renderPagesForPrint({
-            doc, pages, rotation: settings.rotation, onProgress,
-          });
-          await api.printPages({ images: sheets.map((s) => s.bytes), title: file.name });
+          const out = await sheetsFor(onProgress);
+          await api.printPages({ images: out.sheets.map((s) => s.bytes), title: file.name, paperMm: out.sheet });
         });
       } else {
         await withProgress('printing', file.name, (onProgress) => printViaBrowser({
@@ -1475,6 +1483,8 @@ export default function App() {
           pages,
           rotation: settings.rotation,
           title: file.name,
+          setup: pageSetup,
+          orientation,
           onProgress,
         }));
       }
@@ -1492,7 +1502,7 @@ export default function App() {
     } finally {
       setPrinting(false);
     }
-  }, [doc, fail, file, settings.rotation, t, toast, withProgress]);
+  }, [doc, fail, file, settings, t, toast, withProgress]);
 
   // ── Images panel ───────────────────────────────────────
   const extractImages = useCallback(async (num) => {
@@ -2515,6 +2525,7 @@ export default function App() {
           width={settings.sidebarWidth}
           onResize={(w) => setSettings((s) => ({ ...s, sidebarWidth: clampSidebarWidth(w) }))}
           onPanel={(p) => setSettings((s) => ({ ...s, sidebar: p }))}
+          onToggle={() => toggleSidebar()}
           doc={doc}
           pageNumber={pageNumber}
           onGoToPage={goToPage}
@@ -2844,6 +2855,7 @@ export default function App() {
         onChange={setSettings}
         onPrint={printPages}
         listPrinters={isDesktop && api.listPrinters ? api.listPrinters : null}
+        printerPaper={isDesktop && api.printPaper ? api.printPaper : null}
         onClose={() => setShowPrint(false)}
         busy={printing}
       />

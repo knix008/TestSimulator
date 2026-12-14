@@ -14,7 +14,9 @@ PDF 는 pdf.js 가 열고, EPUB · MOBI · AZW3 · DjVu · FB2 · CBZ · TXT 같
                     │                                                                   │
    사용자 입력 ───▶ │  App.jsx  ── 상태 소유: 문서 · 설정 · 작업내용(undo/redo) · 대화상자 │
                     │     │                                                              │
-                    │     ├─ components/  Toolbar · TabBar · Sidebar · FolderTree · PdfView · StatusBar · 대화상자
+                    │     ├─ components/  TitleBar · MenuBar · Toolbar · TabBar · Sidebar · FolderTree ·
+                    │     │               PdfView · StatusBar · StartScreen · 대화상자      │
+                    │     ├─ lib/app-menus.js 메뉴 바의 메뉴와 명령 (상태 + 처리 함수 → 메뉴 배열) │
                     │     │                                                              │
                     │     ├─ lib/pdf.js      pdf.js 래퍼 (렌더 · 텍스트 · 이미지 · 주석 읽기 · 검색) │
                     │     ├─ lib/pdf-write.js 주석·책갈피·첨부를 PDF에 쓰기 (pdf-lib)     │
@@ -234,8 +236,17 @@ PDF 저장 후 다시 열 때만 탭을 교체합니다.
 
 * `parsePageList()` 가 `1-5, 8, 11-13` 을 쪽 번호 목록으로 바꾸고, 빈 값·형식 오류·문서 범위 초과를
   각각 다른 메시지로 구분합니다. 대화상자는 그 결과로 인쇄될 쪽 수를 미리 보여 줍니다.
-* `renderPagesForPrint()` 는 150 DPI로 한 쪽씩 그려 JPEG로 인코딩하고 **캔버스를 즉시 반납**합니다.
-  긴 문서를 인쇄해도 모든 쪽이 메모리에 남지 않습니다.
+* **페이지 설정은 순수 모듈** [print-setup.js](src/lib/print-setup.js) 에 있습니다: 용지(`default` · A3 · A4 · A5 · B5 ·
+  Letter · Legal), 여백 0–50 mm, 크기(`fit` · `actual` · `custom` 10–400 %), 한 장에 1 · 2 · 4쪽, 컬러/흑백, 양면(`off` ·
+  `long` · `short`), 역순. `normalizePrintSetup()` 이 범위를 고치고, 설정에는 `printPaper` · `printMargin` · … 로 평평하게
+  저장됩니다(`printSetupOf` ↔ `settingsForPrintSetup`). `sheetLandscape()` 는 *자동* 방향을 쪽 모양으로 정하되 한 장에
+  2쪽이면 뒤집고, `gridFor` · `layoutSheet` 가 칸(간격 4 mm)과 쪽의 자리를 mm 로 계산합니다. 테스트는 `test/print-setup.test.js`.
+* **용지 한 장은 JS 가 짭니다** — `renderSheetsForPrint()` 가 쪽을 그려 고른 용지 크기 · 방향 · 여백 · 배치 · 크기 · 회색조대로
+  **150 DPI 용지 이미지**(JPEG)를 만들고, 쪽 캔버스는 **즉시 반납**합니다(긴 문서도 모든 쪽이 메모리에 남지 않음).
+  미리보기(`renderPreviewSheet`)는 같은 함수로 그려 여백 · 쪽 테두리만 점선으로 더하므로, 보이는 장이 인쇄될 장과 같습니다.
+  *프린터 기본* 용지는 데스크톱의 `print_paper(printer)` 명령으로 읽고, 읽지 못하면 A4 로 짭니다.
+* 인쇄 창은 `Modal windowName="print"` — `window.open('about:blank#dialog-print')` 로 연 **별도 창**에 포털로 그려,
+  프로그램 창 밖으로 옮길 수 있습니다.
 * 데스크톱은 이미지들을 blob URL 로 만들어 같은 HTML을 **숨은 iframe** 에 넣고, 그 프레임의
   `print()` 로 시스템 인쇄 창을 엽니다(브리지의 `printPages`). 이미지는 `decode()` 가 끝난 뒤에
   인쇄해 빈 페이지가 섞이지 않게 하고, 프레임은 `afterprint` 뒤에 치웁니다.
@@ -327,16 +338,22 @@ PDF 저장을 권합니다 (`win_force_close` 로만 실제로 닫힙니다).
 * **오른쪽 클릭** — 페이지 · 좌측 패널 행 · 열어 본 파일 · 서재 카드가 같은 `ContextMenu` 를 씁니다. 메뉴가 없는 곳에서는 데스크톱 웹뷰의
   브라우저 메뉴(뒤로 · 새로 고침 · 검사)를 막습니다(입력란은 제외).
 * **직접 인쇄** — 인쇄 창이 `print_list_printers` 로 프린터 목록을 받고, [인쇄] 는 pdf.js 가 그린 JPEG 들을
-  `print_pages` 로 보냅니다(본문 `[u32 쪽수][u32 길이…][JPEG…]`, 프린터 · 매수 · 방향 · 제목은 헤더).
-  [print.rs](src-tauri/src/print.rs) 가 Windows 에서는 GDI(`CreateDCW` + 프린터 DEVMODE 에 방향만 덮어쓰기, 쪽마다
-  `StretchDIBits` 로 인쇄 가능 영역에 맞춰 가운데), macOS · Linux 에서는 CUPS `lp` 로 보냅니다. 매수는 묶음(collated)으로
+  `print_pages` 로 보냅니다(본문 `[u32 장수][u32 길이…][JPEG…]`, 프린터 · 매수 · 방향 · 제목 · `x-paper` · `x-duplex` ·
+  `x-color` · `x-dpi` 는 헤더). 보내는 것은 이미 짜인 **용지 한 장**입니다.
+  [print.rs](src-tauri/src/print.rs) 가 Windows 에서는 GDI(`CreateDCW` + 프린터 DEVMODE 에 dmPaperSize · dmDuplex ·
+  dmColor · dmOrientation 만 덮어쓰기, 장마다 `StretchDIBits` 로 **물리 용지 전체**(PHYSICALWIDTH/HEIGHT)에 맞춘 뒤
+  PHYSICALOFFSET 만큼 당겨 놓음 — 여백은 JS 가 이미 넣었으므로), macOS · Linux 에서는 CUPS `lp -o media · sides ·
+  print-color-mode · ppi · position` 으로 보냅니다. 프린터의 기본 용지는 Windows 는 `CreateICW` 의 PHYSICALWIDTH/HEIGHT,
+  CUPS 는 `lpoptions -l` 의 PageSize 기본값으로 읽습니다(`print_paper`). 매수는 묶음(collated)으로
   반복합니다 — dmCopies 를 무시하는 드라이버가 있어서입니다. 드라이버가 스스로 띄운 창(Print to PDF 의 파일 이름)을
   취소하면 `PRINT_CANCELLED` 로 돌아와 오류 없이 "인쇄 취소" 로 끝납니다.
 
 ## 7.57 시작 화면과 프로그램 설명서
 
-* [StartScreen.jsx](src/components/StartScreen.jsx) — 제목 카드 · 시작하기(최근 파일) · 내 서재 · 배경 고르기 카드. 처음 표시 조건은
-  `!doc && settings.showStartPage`, 툴바 홈 버튼은 `homeOpen` 으로 문서가 있어도 엽니다.
+* [StartScreen.jsx](src/components/StartScreen.jsx) — 고정된 제목 카드 아래 **카드 보드**: 시작하기(열기 · 폴더 열기 · URL ·
+  마지막 문서 · 열어 본 파일 · 서재 · 폴더 탐색 · 테마 타일) · 최근 연 파일 · 내 서재 · 시작 화면 배경 · 사용 팁. 오른쪽 위에
+  시작할 때 이 화면 보이기 · 설정 · 자동 정렬. 처음 표시 조건은 `!doc && settings.showStartPage`, 제목 표시줄 홈 버튼은
+  `homeOpen` 으로 문서가 있어도 엽니다.
 * [startbg.js](src/lib/startbg.js) — 배경 21가지. 장면마다 `{ init(w, h, rand), draw(ctx, state, { t, dt, w, h, c }) }` 이고,
   3D 는 WebGL 없이 `project(x, y, z)` 원근 투영 + Canvas 2D 입니다(셰이더 컴파일 지연이 없고 가볍습니다).
   `depthAlpha` 는 멀리서뿐 아니라 **카메라 바로 앞**에서도 흐려져, 가까이 온 물체가 화면을 덮지 않습니다.
@@ -347,15 +364,34 @@ PDF 저장을 권합니다 (`win_force_close` 로만 실제로 닫힙니다).
   `postinstall` · `prepare:assets` 때 `public/doc` 으로 복사해(git 에서는 무시) 빌드에 들어갑니다.
   데스크톱은 `win_open_guide(page)` 가 `doc-guide` 라벨의 창을 `WebviewUrl::App("doc/…")` 로 만들고(있으면 주소만 바꿔 앞으로),
   `guide_page` 로 두 파일 이름만 허용합니다. 설명서 안의 외부 링크는 기본 브라우저로 엽니다.
-  웹 판은 `window.open("./doc/…")` 입니다. 툴바 도움말 · F1 · 시작 화면 [프로그램 설명] 이 모두 `openGuide` 하나를 부릅니다.
+  웹 판은 `window.open("./doc/…")` 입니다. 도움말 메뉴의 사용 설명서 · F1 · 시작 화면 [프로그램 설명] 이 모두 `openGuide` 하나를 부릅니다.
 
 ---
 
-* **시작 화면 패널 배치** — [src/lib/startlayout.js](src/lib/startlayout.js). `settings.startLayout` 이 `null` 이면 CSS 그리드(자동 배치)이고,
-  패널을 처음 옮기거나(위쪽 가운데 손잡이) 크기를 바꾸면(오른쪽 아래 모서리) 그때 그려진 네 패널의 위치를 재어 `{ hero, begin, library, bg }: {x, y, w, h}` 로 저장한 뒤
-  절대 위치로 그립니다. 창이 좁아지면 `clampLayout` 이 패널을 안으로 당기고, **자동 정렬** 은 `startLayout` 을 `null` 로 되돌립니다.
-* **제목 표시줄의 버튼** — [Toolbar.jsx](src/components/Toolbar.jsx) 의 `HomeFileButtons`(홈 · 파일 ▾) 와 `AppButtons`(테마 · 언어 · 도움말 · 설정 · 정보) 를
-  [TitleBar.jsx](src/components/TitleBar.jsx) 가 `left` · `right` 로 받아 끌기 영역 밖(`-webkit-app-region: no-drag`)에 그립니다. 툴바는 책을 다루는 버튼만 갖습니다.
+* **시작 화면 카드 보드** (MyUMLMaker 의 startlayout/startboard 를 따름) — 계산과 DOM 을 나눕니다.
+  [src/lib/startlayout.js](src/lib/startlayout.js) 는 순수 함수: 3열 그리드, 행 높이 `ROW` 20px · 간격 `GAP` 14px, 카드는 겹치지 않고
+  위로 당겨집니다(`compact`). `FULL_WIDTH` 라 모든 카드가 세 열을 다 차지해 **한 줄씩 위아래로** 놓이고, 옮기기는 순서만,
+  크기 조절은 높이만 바꿉니다(옆으로 놓인 옛 배치는 읽을 때 펴짐). `LAYOUT_VERSION` 이 오르면 저장된 배치는 한 번 처음으로 돌아갑니다.
+  [src/lib/startboard.js](src/lib/startboard.js) 가 `.start-board` 안의 카드에 그리드 칸을 입히고, `fit` 카드는 내용 높이를 재어 행 수로 바꾸며
+  (한 행만 줄어드는 변화는 무시해 두 높이 사이를 오가지 않음), 제목 앞 ☰ 손잡이로 끌면 반투명 사본이 따라오고 다른 카드는 180ms 로 미끄러집니다.
+  오른쪽 아래 모서리는 높이, 모서리 두 번 누르기는 내용에 맞춤입니다. 결과는 `settings.startLayout` 에 저장되고(`null` = 기본 배치),
+  **자동 정렬** 은 `null` 로 되돌립니다. 제목 카드는 보드 밖에 있어 옮기거나 크기를 바꿀 수 없습니다.
+* **제목 표시줄과 메뉴 바** — [TitleBar.jsx](src/components/TitleBar.jsx) 가 왼쪽에 `HomeButton` 과 [MenuBar.jsx](src/components/MenuBar.jsx),
+  오른쪽 창 버튼 앞에 왼쪽 패널 · 문서 정보 패널 접기/펼치기(F9 · F8 과 같은 처리)를 끌기 영역 밖(`-webkit-app-region: no-drag`)에 그립니다.
+  메뉴 내용은 [src/lib/app-menus.js](src/lib/app-menus.js) 의 `appMenus({ t, doc, settings, … 처리 함수 })` 가 만드는
+  `[{ id, label, icon, items }]` 배열(항목: 명령 `{ label, icon, keys, onClick, disabled, checked }` · `{ sep }` · `{ head }`)이라
+  App 전체 없이 시험할 수 있습니다([test/menubar.test.jsx](test/menubar.test.jsx)). `MenuBar` 는 펼친 목록을 `<body>` 로 포털해
+  제목 표시줄에 잘리지 않게 하고, 하나가 열려 있으면 다른 제목에 마우스를 올리는 것만으로 바뀌며 ← → · Esc 를 받습니다.
+* **세로 막대의 접기 버튼** — 좌측 패널의 `.side-rail` 첫 자식이 `data-rail-toggle` 버튼(구분선 `.rail-sep` 이 뒤따름)으로, `onToggle`(App 의 `toggleSidebar`, F9 와 같음)을 부릅니다. 문서 정보 패널은 펼쳤을 때 머리글에 접기 버튼을 두지 않고 마지막 자식으로 36px 폭 `.info-rail` 을 두어, 접혔을 때의 `.info-strip` 과 같은 패딩(16px 0 9px)으로 버튼이 **같은 자리**에 그려집니다. 접힌 막대의 아이콘 · 글자는 `margin-bottom: 20px` 로 왼쪽 막대의 접기 버튼 → 첫 아이콘 간격과 맞춥니다(47px). 제목 표시줄에도 `data-info-fold` 버튼이 있으므로 시험은 `.info-panel [data-info-fold]` 로 찾습니다.
+* **툴바** — [Toolbar.jsx](src/components/Toolbar.jsx): 맨 앞 `OpenButton`(열기 ▾ — 폴더 · URL · 최근 파일) · 저장 · 인쇄, 선택 도구 묶음,
+  책을 다루는 버튼, 오른쪽 끝 `AppButtons`(테마 ▾ · 언어 · 설정 · 프로그램 정보). 처음 · 끝 쪽과 넘김 효과는 메뉴로만 옮겼습니다.
+  `useToolbarMinWidth` 가 툴바 + 제목 표시줄 버튼이 다 들어가는 폭을 재어 `win_set_min_width` 로 보냅니다.
+* **실행할 때의 상태** — [view.js](src/lib/view.js) 의 `launchSettings()` 가 불러온 설정에 `zoomMode = OPEN_ZOOM_MODE`, `tool = LAUNCH_TOOL`('text')
+  을 덮어씁니다. 네 선택 도구는 하나만 켜지는 묶음이고, 지난번 도구는 이어지지 않습니다. 데스크톱 창은 `launch_fit` 동안(창이 보인 뒤 1.5초까지)
+  잰 최소 폭과 **정확히 같은 폭**으로 가운데에 열리고, 그 뒤에는 최소 폭보다 좁을 때만 넓힙니다([lib.rs](src-tauri/src/lib.rs) `win_set_min_width`).
+* **아이콘 색** — [Icons.jsx](src/components/Icons.jsx) 의 모든 아이콘은 `data-hue`(red · orange · amber · green · teal · blue · indigo · violet · pink · slate)를
+  가지며, `App.css` 의 `--ic-*` 변수가 색을 줍니다. `applyTheme()` 가 `<html data-theme-kind="dark|light">` 를 붙여 밝은 테마에서는 더 진한 색조로 바꾸고,
+  강조색 배경 위에서는 글자색을 씁니다. 창 버튼 · 작은 표시는 일부러 글자색이고 국기는 원래 색입니다([test/icon-colors.test.jsx](test/icon-colors.test.jsx)).
 * **설명서 맨 위 막대** — [doc/guide.js](doc/guide.js) 가 두 설명서에 같은 막대를 넣습니다: 글자 크기(`aA − 16px +`, 12~24px, localStorage 에 기억 —
   설명서의 모든 크기가 rem 이라 루트 글자 크기 하나로 함께 바뀜)와 국기 + 언어 이름의 **한국어 · English** 버튼. 그림은 [doc/images/](doc/images/) 에 있고,
   데스크톱 앱을 CDP 로 몰아 샘플 책으로 찍은 것입니다.
@@ -437,12 +473,13 @@ src-tauri/         Tauri 호스트 — src/lib.rs · src/files.rs · tauri.conf.
                    icons/ (생성된 ico · icns · png) · windows/hooks.nsh (NSIS 사용자 정의)
 public/pdfjs/      pdf.js 런타임 데이터(cmaps · standard_fonts) — 생성물
 scripts/           아이콘 · 빌드정보 · pdf.js 자산 · 포트 정리 · 설치파일 복사 · 정리
-src/components/    Toolbar · TabBar · Sidebar · FolderTree · PdfView · StatusBar · TitleBar ·
+src/components/    Toolbar · TabBar · Sidebar · FolderTree · PdfView · StatusBar · TitleBar · MenuBar ·
+                   StartScreen · StartBackground · BackgroundPicker ·
                    ThemePopup · Gallery · Modal · Dialogs · CaptureDialog · SettingsDialog ·
                    AboutDialog · PrintDialog · ContextMenu · Tooltip · Toasts · Icons
 src/lib/           pdf · pdf-write · comments · tabs · folders · image · history · workspace ·
                    settings · platform · desktop-bridge · gallery · thumb-store · highlights ·
-                   view · text-select · search · nav ·
+                   view · text-select · search · nav · app-menus · startlayout · startboard · startbg ·
                    print · themes · fonts
 src/i18n.js        한국어 · 영어 문자열
 test/              Vitest 스위트 · fixtures · reporters/summary.mjs

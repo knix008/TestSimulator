@@ -379,7 +379,7 @@ describe('Print dialog on the desktop', () => {
     expect(screen.getByText('3매')).toBeTruthy();
     fireEvent.change(screen.getByLabelText('용지 방향'), { target: { value: 'landscape' } });
     fireEvent.click(screen.getByRole('button', { name: '인쇄' }));
-    expect(onPrint).toHaveBeenCalledWith({ pages: [1, 2, 3, 4], scope: 'all', printer: 'Office', copies: 3, orientation: 'landscape' });
+    expect(onPrint).toHaveBeenCalledWith(expect.objectContaining({ pages: [1, 2, 3, 4], scope: 'all', printer: 'Office', copies: 3, orientation: 'landscape' }));
     expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ printPrinter: 'Office', printOrientation: 'landscape' }));
   });
 
@@ -388,7 +388,7 @@ describe('Print dialog on the desktop', () => {
     const { onPrint } = await renderPrint(listPrinters, { printPrinter: 'Office' });
     await waitFor(() => expect(screen.getByLabelText('프린터').value).toBe('Office'));
     fireEvent.click(screen.getByRole('button', { name: '시스템 인쇄 창…' }));
-    expect(onPrint).toHaveBeenCalledWith({ pages: [1, 2, 3, 4], scope: 'all', viaSystem: true });
+    expect(onPrint).toHaveBeenCalledWith(expect.objectContaining({ pages: [1, 2, 3, 4], scope: 'all', viaSystem: true }));
   });
 
   it('cannot print directly when no printer is installed', async () => {

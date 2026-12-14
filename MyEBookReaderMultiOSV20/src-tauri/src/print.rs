@@ -1,9 +1,11 @@
-// Printing straight to a printer chosen in the app's own print dialog — no
-// second, system print window. The renderer sends the selected pages as JPEGs
-// (drawn by pdf.js); each becomes one sheet, scaled to fit the printable area
-// and centred.
-//   Windows:       GDI — a printer DC with the chosen orientation, one page per image
-//   macOS / Linux: CUPS `lp` with the same files
+// Printing straight to a printer chosen in the app's own print window — no
+// second, system print window. The renderer composes every finished sheet
+// (paper size, margins, pages per sheet, scale, black and white) as one JPEG at
+// a known dpi, so what the preview shows is what prints; here each sheet is
+// laid over the whole physical paper, and the paper size, two-sided printing,
+// colour and orientation are handed to the printer driver.
+//   Windows:       GDI — a printer DC with those settings in its DEVMODE
+//   macOS / Linux: CUPS `lp` with the same files and the matching -o options
 use serde::Serialize;
 
 /// What print_pages returns when the user cancelled a dialog the printer
@@ -16,12 +18,61 @@ pub struct Printers {
   pub default: Option<String>,
 }
 
+/// A paper size in millimetres, portrait (width <= height).
+#[derive(Debug, Clone, Copy, Serialize, PartialEq)]
+pub struct PaperMm {
+  pub width: f64,
+  pub height: f64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Duplex {
+  #[default]
+  Off,
+  /// Flip on the long edge (book style).
+  Long,
+  /// Flip on the short edge (calendar style).
+  Short,
+}
+
+impl Duplex {
+  pub fn parse(s: &str) -> Self {
+    match s {
+      "long" => Duplex::Long,
+      "short" => Duplex::Short,
+      _ => Duplex::Off,
+    }
+  }
+}
+
 #[derive(Debug, Clone)]
 pub struct Job {
   pub printer: String,
   pub copies: u32,
   pub landscape: bool,
   pub title: String,
+  /// "" = the printer's default paper, else one of PAPERS.
+  pub paper: String,
+  pub duplex: Duplex,
+  /// Black and white: the driver is asked for monochrome too.
+  pub gray: bool,
+  /// The resolution the renderer composed the sheets at.
+  pub dpi: u32,
+}
+
+/// The paper sizes the print window offers: name, Windows DMPAPER code,
+/// CUPS media name, width and height in mm (portrait).
+pub const PAPERS: &[(&str, i16, &str, f64, f64)] = &[
+  ("A3", 8, "A3", 297.0, 420.0),
+  ("A4", 9, "A4", 210.0, 297.0),
+  ("A5", 11, "A5", 148.0, 210.0),
+  ("B5", 13, "B5", 182.0, 257.0),
+  ("Letter", 1, "Letter", 215.9, 279.4),
+  ("Legal", 5, "Legal", 215.9, 355.6),
+];
+
+pub fn paper_entry(name: &str) -> Option<&'static (&'static str, i16, &'static str, f64, f64)> {
+  PAPERS.iter().find(|p| p.0.eq_ignore_ascii_case(name))
 }
 
 /// The frame the renderer sends: u32 LE page count, a u32 LE length per page,
@@ -63,19 +114,67 @@ pub fn fit_rect(iw: u32, ih: u32, pw: i32, ph: i32) -> (i32, i32, i32, i32) {
   ((pw - w) / 2, (ph - h) / 2, w, h)
 }
 
+/// A composed sheet covers the whole physical paper (`phys_w`×`phys_h`), but a
+/// printer DC's origin is the corner of its printable area, `off_x`/`off_y`
+/// in from the paper's edge. The sheet is fitted to the paper (it already has
+/// the paper's shape, so this only absorbs rounding or a paper the driver
+/// swapped) and moved by the offset, so the margins the user chose are
+/// measured from the edge of the paper. (x, y, w, h) in device pixels.
+pub fn sheet_rect(iw: u32, ih: u32, phys_w: i32, phys_h: i32, off_x: i32, off_y: i32) -> (i32, i32, i32, i32) {
+  let (x, y, w, h) = fit_rect(iw, ih, phys_w, phys_h);
+  (x - off_x, y - off_y, w, h)
+}
+
 pub fn clamp_copies(n: u32) -> u32 {
   n.clamp(1, 99)
+}
+
+pub fn clamp_dpi(n: u32) -> u32 {
+  n.clamp(36, 600)
+}
+
+/// Paper size as a portrait pair, from a device's physical size.
+pub fn portrait_mm(w_mm: f64, h_mm: f64) -> PaperMm {
+  let round = |v: f64| (v * 10.0).round() / 10.0;
+  PaperMm { width: round(w_mm.min(h_mm)), height: round(w_mm.max(h_mm)) }
+}
+
+/// The CUPS -o options for a job (everything but the printer, copies and title).
+#[cfg_attr(windows, allow(dead_code))]
+pub fn cups_options(job: &Job) -> Vec<String> {
+  let mut o = vec![
+    "collate=true".to_string(),
+    if job.landscape { "orientation-requested=4" } else { "orientation-requested=3" }.to_string(),
+    // The sheets are paper-sized images: print them at their own resolution.
+    format!("ppi={}", clamp_dpi(job.dpi)),
+    "position=center".to_string(),
+    match job.duplex {
+      Duplex::Off => "sides=one-sided",
+      Duplex::Long => "sides=two-sided-long-edge",
+      Duplex::Short => "sides=two-sided-short-edge",
+    }
+    .to_string(),
+  ];
+  if let Some(p) = paper_entry(&job.paper) {
+    o.push(format!("media={}", p.2));
+  }
+  if job.gray {
+    o.push("print-color-mode=monochrome".to_string());
+  }
+  o
 }
 
 // ── Windows ─────────────────────────────────────────────────
 #[cfg(windows)]
 mod platform {
-  use super::{fit_rect, Job, Printers, CANCELLED};
+  use super::{paper_entry, portrait_mm, sheet_rect, Duplex, Job, PaperMm, Printers, CANCELLED};
   use windows::core::{HSTRING, PCWSTR, PWSTR};
   use windows::Win32::Foundation::{GetLastError, ERROR_CANCELLED};
   use windows::Win32::Graphics::Gdi::{
-    CreateDCW, DeleteDC, GetDeviceCaps, SetBrushOrgEx, SetStretchBltMode, StretchDIBits, BITMAPINFO,
-    BITMAPINFOHEADER, BI_RGB, DEVMODEW, DIB_RGB_COLORS, DM_ORIENTATION, HALFTONE, HORZRES, SRCCOPY, VERTRES,
+    CreateDCW, CreateICW, DeleteDC, GetDeviceCaps, SetBrushOrgEx, SetStretchBltMode, StretchDIBits, BITMAPINFO,
+    BITMAPINFOHEADER, BI_RGB, DEVMODEW, DIB_RGB_COLORS, DMCOLOR_COLOR, DMCOLOR_MONOCHROME, DMDUP_HORIZONTAL,
+    DMDUP_SIMPLEX, DMDUP_VERTICAL, DM_COLOR, DM_DUPLEX, DM_ORIENTATION, DM_PAPERSIZE, HALFTONE, LOGPIXELSX,
+    LOGPIXELSY, PHYSICALHEIGHT, PHYSICALOFFSETX, PHYSICALOFFSETY, PHYSICALWIDTH, SRCCOPY,
   };
   use windows::Win32::Graphics::Printing::{
     ClosePrinter, DocumentPropertiesW, EnumPrintersW, GetDefaultPrinterW, OpenPrinterW, PRINTER_ENUM_CONNECTIONS,
@@ -118,8 +217,17 @@ mod platform {
     out
   }
 
-  /// The printer's own settings with our orientation laid over them.
-  unsafe fn devmode(name: &HSTRING, landscape: bool) -> Option<Vec<u8>> {
+  /// What a job asks of the driver, laid over the printer's own settings.
+  #[derive(Default)]
+  struct Wanted {
+    landscape: bool,
+    paper: Option<i16>,
+    duplex: Option<Duplex>,
+    gray: Option<bool>,
+  }
+
+  /// The printer's own settings with ours laid over them.
+  unsafe fn devmode(name: &HSTRING, want: &Wanted) -> Option<Vec<u8>> {
     let mut h = PRINTER_HANDLE::default();
     OpenPrinterW(name, &mut h, None).ok()?;
     let size = DocumentPropertiesW(None, h, name, None, None, 0);
@@ -127,8 +235,24 @@ mod platform {
       let mut buf = vec![0u8; size as usize];
       let dm = buf.as_mut_ptr() as *mut DEVMODEW;
       if DocumentPropertiesW(None, h, name, Some(dm), None, DM_OUT_BUFFER) >= 0 {
-        (*dm).Anonymous1.Anonymous1.dmOrientation = if landscape { 2 } else { 1 };
+        (*dm).Anonymous1.Anonymous1.dmOrientation = if want.landscape { 2 } else { 1 };
         (*dm).dmFields |= DM_ORIENTATION;
+        if let Some(code) = want.paper {
+          (*dm).Anonymous1.Anonymous1.dmPaperSize = code;
+          (*dm).dmFields |= DM_PAPERSIZE;
+        }
+        if let Some(d) = want.duplex {
+          (*dm).dmDuplex = match d {
+            Duplex::Off => DMDUP_SIMPLEX,
+            Duplex::Long => DMDUP_VERTICAL,
+            Duplex::Short => DMDUP_HORIZONTAL,
+          };
+          (*dm).dmFields |= DM_DUPLEX;
+        }
+        if let Some(gray) = want.gray {
+          (*dm).dmColor = if gray { DMCOLOR_MONOCHROME } else { DMCOLOR_COLOR };
+          (*dm).dmFields |= DM_COLOR;
+        }
         let _ = DocumentPropertiesW(None, h, name, Some(dm), Some(dm), DM_IN_BUFFER | DM_OUT_BUFFER);
         Some(buf)
       } else {
@@ -141,10 +265,38 @@ mod platform {
     result
   }
 
+  /// The printer's default paper, in mm, portrait.
+  pub fn paper(printer: &str) -> Option<PaperMm> {
+    unsafe {
+      let name = HSTRING::from(printer);
+      let dm = devmode(&name, &Wanted::default());
+      let dm_ptr = dm.as_ref().map(|b| b.as_ptr() as *const DEVMODEW);
+      let ic = CreateICW(PCWSTR::null(), &name, PCWSTR::null(), dm_ptr);
+      if ic.is_invalid() {
+        return None;
+      }
+      let w = GetDeviceCaps(Some(ic), PHYSICALWIDTH) as f64;
+      let h = GetDeviceCaps(Some(ic), PHYSICALHEIGHT) as f64;
+      let dx = GetDeviceCaps(Some(ic), LOGPIXELSX) as f64;
+      let dy = GetDeviceCaps(Some(ic), LOGPIXELSY) as f64;
+      let _ = DeleteDC(ic);
+      if w <= 0.0 || h <= 0.0 || dx <= 0.0 || dy <= 0.0 {
+        return None;
+      }
+      Some(portrait_mm(w / dx * 25.4, h / dy * 25.4))
+    }
+  }
+
   pub fn print(job: &Job, pages: &[image::RgbImage]) -> Result<(), String> {
     unsafe {
       let name = HSTRING::from(job.printer.as_str());
-      let dm = devmode(&name, job.landscape);
+      let want = Wanted {
+        landscape: job.landscape,
+        paper: paper_entry(&job.paper).map(|p| p.1),
+        duplex: Some(job.duplex),
+        gray: if job.gray { Some(true) } else { None },
+      };
+      let dm = devmode(&name, &want);
       let dm_ptr = dm.as_ref().map(|b| b.as_ptr() as *const DEVMODEW);
       let hdc = CreateDCW(PCWSTR::null(), &name, PCWSTR::null(), dm_ptr);
       if hdc.is_invalid() {
@@ -163,8 +315,10 @@ mod platform {
           }
           return Err(format!("The printer \"{}\" did not accept the job.", job.printer));
         }
-        let pw = GetDeviceCaps(Some(hdc), HORZRES);
-        let ph = GetDeviceCaps(Some(hdc), VERTRES);
+        let phys_w = GetDeviceCaps(Some(hdc), PHYSICALWIDTH);
+        let phys_h = GetDeviceCaps(Some(hdc), PHYSICALHEIGHT);
+        let off_x = GetDeviceCaps(Some(hdc), PHYSICALOFFSETX);
+        let off_y = GetDeviceCaps(Some(hdc), PHYSICALOFFSETY);
         // Copies are printed as whole sets (collated); not every driver honours dmCopies.
         for _ in 0..job.copies {
           for img in pages {
@@ -172,7 +326,8 @@ mod platform {
               let _ = EndDoc(hdc);
               return Err("The printer stopped accepting pages.".into());
             }
-            draw(hdc, img, pw, ph);
+            let (iw, ih) = img.dimensions();
+            draw(hdc, img, sheet_rect(iw, ih, phys_w, phys_h, off_x, off_y));
             EndPage(hdc);
           }
         }
@@ -184,7 +339,7 @@ mod platform {
     }
   }
 
-  unsafe fn draw(hdc: windows::Win32::Graphics::Gdi::HDC, img: &image::RgbImage, pw: i32, ph: i32) {
+  unsafe fn draw(hdc: windows::Win32::Graphics::Gdi::HDC, img: &image::RgbImage, (x, y, w, h): (i32, i32, i32, i32)) {
     let (iw, ih) = img.dimensions();
     // 24-bit BGR rows, each padded to 4 bytes, top-down (negative height).
     let stride = ((iw as usize * 3) + 3) & !3;
@@ -209,7 +364,6 @@ mod platform {
       },
       ..Default::default()
     };
-    let (x, y, w, h) = fit_rect(iw, ih, pw, ph);
     SetStretchBltMode(hdc, HALFTONE);
     let _ = SetBrushOrgEx(hdc, 0, 0, None);
     StretchDIBits(
@@ -222,7 +376,7 @@ mod platform {
 // ── macOS / Linux (CUPS) ────────────────────────────────────
 #[cfg(not(windows))]
 mod platform {
-  use super::{Job, Printers};
+  use super::{cups_options, paper_entry, Job, PaperMm, Printers};
   use std::process::Command;
 
   pub fn list() -> Printers {
@@ -245,13 +399,21 @@ mod platform {
     out
   }
 
+  /// The printer's default PageSize from `lpoptions -l` (the choice marked *).
+  pub fn paper(printer: &str) -> Option<PaperMm> {
+    let o = Command::new("lpoptions").arg("-p").arg(printer).arg("-l").output().ok()?;
+    let text = String::from_utf8_lossy(&o.stdout);
+    let line = text.lines().find(|l| l.starts_with("PageSize"))?;
+    let pick = line.split_whitespace().find(|w| w.starts_with('*'))?.trim_start_matches('*');
+    paper_entry(pick).map(|p| PaperMm { width: p.3, height: p.4 })
+  }
+
   pub fn print_files(job: &Job, files: &[std::path::PathBuf]) -> Result<(), String> {
     let mut cmd = Command::new("lp");
-    cmd.arg("-d").arg(&job.printer)
-      .arg("-n").arg(job.copies.to_string())
-      .arg("-o").arg("collate=true")
-      .arg("-o").arg("fit-to-page")
-      .arg("-o").arg(if job.landscape { "orientation-requested=4" } else { "orientation-requested=3" });
+    cmd.arg("-d").arg(&job.printer).arg("-n").arg(job.copies.to_string());
+    for opt in cups_options(job) {
+      cmd.arg("-o").arg(opt);
+    }
     if !job.title.is_empty() {
       cmd.arg("-t").arg(&job.title);
     }
@@ -266,6 +428,14 @@ mod platform {
 
 pub fn list_printers() -> Printers {
   platform::list()
+}
+
+/// The paper a printer uses by default (for "printer default" in the print window).
+pub fn printer_paper(printer: &str) -> Option<PaperMm> {
+  if printer.trim().is_empty() {
+    return None;
+  }
+  platform::paper(printer)
 }
 
 pub fn print_pages(job: &Job, pages: &[&[u8]]) -> Result<usize, String> {
@@ -313,6 +483,19 @@ mod tests {
     v
   }
 
+  fn job() -> Job {
+    Job {
+      printer: "P".into(),
+      copies: 1,
+      landscape: false,
+      title: String::new(),
+      paper: String::new(),
+      duplex: Duplex::Off,
+      gray: false,
+      dpi: 150,
+    }
+  }
+
   #[test]
   fn splits_the_page_frame() {
     let body = frame(&[b"abc", b"", b"de"]);
@@ -332,10 +515,49 @@ mod tests {
   }
 
   #[test]
-  fn copies_are_clamped() {
+  fn a_sheet_covers_the_paper_from_its_edge() {
+    // An A4 sheet at 150 dpi on A4 paper at 600 dpi with a 4 mm unprintable edge.
+    let (x, y, w, h) = sheet_rect(1240, 1754, 4960, 7016, 95, 95);
+    assert_eq!((x, y), (-95, -95 + (7016 - h) / 2));
+    assert!((w - 4960).abs() <= 1 && (h - 7016).abs() <= 4);
+  }
+
+  #[test]
+  fn copies_and_dpi_are_clamped() {
     assert_eq!(clamp_copies(0), 1);
     assert_eq!(clamp_copies(5), 5);
     assert_eq!(clamp_copies(500), 99);
+    assert_eq!(clamp_dpi(0), 36);
+    assert_eq!(clamp_dpi(150), 150);
+  }
+
+  #[test]
+  fn knows_the_offered_papers() {
+    assert_eq!(paper_entry("a4").map(|p| p.1), Some(9));
+    assert_eq!(paper_entry("Letter").map(|p| p.1), Some(1));
+    assert!(paper_entry("").is_none());
+    assert!(paper_entry("Tabloid").is_none());
+    assert_eq!(Duplex::parse("long"), Duplex::Long);
+    assert_eq!(Duplex::parse("short"), Duplex::Short);
+    assert_eq!(Duplex::parse("x"), Duplex::Off);
+    assert_eq!(portrait_mm(297.04, 209.97), PaperMm { width: 210.0, height: 297.0 });
+  }
+
+  #[test]
+  fn cups_gets_the_page_setup() {
+    let mut j = job();
+    let o = cups_options(&j);
+    assert!(o.contains(&"sides=one-sided".to_string()));
+    assert!(o.contains(&"ppi=150".to_string()));
+    assert!(!o.iter().any(|s| s.starts_with("media=") || s.starts_with("print-color-mode")));
+    j.paper = "A5".into();
+    j.duplex = Duplex::Short;
+    j.gray = true;
+    j.landscape = true;
+    let o = cups_options(&j);
+    for want in ["media=A5", "sides=two-sided-short-edge", "print-color-mode=monochrome", "orientation-requested=4"] {
+      assert!(o.contains(&want.to_string()), "{want} in {o:?}");
+    }
   }
 
   #[test]
@@ -344,5 +566,6 @@ mod tests {
     if let Some(d) = &p.default {
       assert!(!d.is_empty());
     }
+    assert!(printer_paper("").is_none());
   }
 }

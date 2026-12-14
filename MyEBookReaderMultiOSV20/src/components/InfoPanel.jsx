@@ -55,6 +55,7 @@ export default function InfoPanel({
           title={t('info.expand')}
           aria-label={t('info.expand')}
           aria-expanded="false"
+          data-info-fold
         >
           <IconPanelRightOpen size={17} />
           <IconInfo size={17} />
@@ -93,18 +94,6 @@ export default function InfoPanel({
         <header className="side-head">
           <IconInfo size={16} className="side-head-icon" />
           <span className="side-head-title">{t('info.title')}</span>
-          <div className="side-head-actions">
-            <button
-              type="button"
-              className="icon-btn side-head-action"
-              onClick={onClose}
-              title={t('info.collapse')}
-              aria-label={t('info.collapse')}
-              aria-expanded="true"
-            >
-              <IconPanelRightClose size={16} />
-            </button>
-          </div>
         </header>
         <div className="side-body info-body">
           {!file ? (
@@ -170,6 +159,21 @@ export default function InfoPanel({
             </>
           )}
         </div>
+      </div>
+      {/* The fold button stays where the folded strip has its expand button:
+          the top of a 36px strip on the window's edge. */}
+      <div className="info-rail">
+        <button
+          type="button"
+          className="info-rail-btn"
+          onClick={onClose}
+          title={t('info.collapse')}
+          aria-label={t('info.collapse')}
+          aria-expanded="true"
+          data-info-fold
+        >
+          <IconPanelRightClose size={17} />
+        </button>
       </div>
     </aside>
   );

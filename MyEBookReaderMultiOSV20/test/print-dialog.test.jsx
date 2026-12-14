@@ -52,7 +52,7 @@ describe('PrintDialog', () => {
     const { onPrint } = await renderPrint();
     fireEvent.click(screen.getByRole('radio', { name: /Current page/i }));
     fireEvent.click(screen.getByRole('button', { name: 'Print' }));
-    expect(onPrint).toHaveBeenCalledWith({ pages: [3], scope: 'current' });
+    expect(onPrint).toHaveBeenCalledWith(expect.objectContaining({ pages: [3], scope: 'current', orientation: 'auto' }));
   });
 
   it('disables Print for an invalid custom range', async () => {
@@ -70,16 +70,16 @@ describe('PrintDialog', () => {
     fireEvent.click(screen.getByRole('radio', { name: /Custom range/i }));
     fireEvent.change(screen.getByPlaceholderText(/1-5/), { target: { value: '1-3, 8' } });
     fireEvent.click(screen.getByRole('button', { name: 'Print' }));
-    expect(onPrint).toHaveBeenCalledWith({ pages: [1, 2, 3, 8], scope: 'custom' });
+    expect(onPrint).toHaveBeenCalledWith(expect.objectContaining({ pages: [1, 2, 3, 8], scope: 'custom' }));
   });
 
   it('shows a preview of the first selected page and steps through the range', async () => {
     await renderPrint();
     expect(screen.getByLabelText('Preview')).toBeTruthy();
-    expect(screen.getByText('Page 1 · 1 / 12')).toBeTruthy();
+    expect(await screen.findByText('Page 1 · sheet 1 / 12')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Next Page' }));
     await waitFor(() => {
-      expect(screen.getByText('Page 2 · 2 / 12')).toBeTruthy();
+      expect(screen.getByText('Page 2 · sheet 2 / 12')).toBeTruthy();
     });
   });
 
@@ -87,7 +87,7 @@ describe('PrintDialog', () => {
     await renderPrint();
     fireEvent.click(screen.getByRole('radio', { name: /Current page/i }));
     await waitFor(() => {
-      expect(screen.getByText('Page 3 · 1 / 1')).toBeTruthy();
+      expect(screen.getByText('Page 3 · sheet 1 / 1')).toBeTruthy();
     });
   });
 
@@ -96,5 +96,39 @@ describe('PrintDialog', () => {
     fireEvent.click(screen.getByRole('radio', { name: /Custom range/i }));
     fireEvent.change(screen.getByPlaceholderText(/1-5/), { target: { value: '' } });
     expect(screen.getByText('Nothing to preview.')).toBeTruthy();
+  });
+});
+
+describe('PrintDialog page setup', () => {
+  it('is a window of its own on the desktop (windowName), with every page-setup control', async () => {
+    await renderPrint();
+    for (const sel of ['[data-print-paper]', '[data-print-orientation]', '[data-print-margin]', '[data-print-per-sheet]',
+      '[data-print-scale-mode]', '[data-print-scale]', '[data-print-color]', '[data-print-reverse]']) {
+      expect(document.querySelector(sel), sel).toBeTruthy();
+    }
+    // Two-sided printing needs a printer of the desktop app.
+    expect(document.querySelector('[data-print-duplex]')).toBeNull();
+    const papers = [...document.querySelectorAll('[data-print-paper] option')].map((o) => o.value);
+    expect(papers).toEqual(['default', 'A3', 'A4', 'A5', 'B5', 'Letter', 'Legal']);
+  });
+
+  it('remembers what is changed in the settings', async () => {
+    const { onChange } = await renderPrint();
+    fireEvent.change(document.querySelector('[data-print-paper]'), { target: { value: 'A5' } });
+    expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ printPaper: 'A5' }));
+    fireEvent.change(document.querySelector('[data-print-color]'), { target: { value: 'gray' } });
+    expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ printColor: 'gray' }));
+    fireEvent.click(document.querySelector('[data-print-reverse]'));
+    expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ printReverse: true }));
+  });
+
+  it('puts two pages on a sheet and counts sheets', async () => {
+    const { onPrint } = await renderPrint({ settings: { ...DEFAULT_SETTINGS, printScope: 'all', printPerSheet: 2 } });
+    expect(screen.getByText('12 pages · 6 sheets')).toBeTruthy();
+    expect(await screen.findByText('Page 1, 2 · sheet 1 / 6')).toBeTruthy();
+    // Several pages to a sheet are always fitted: the scale is not offered.
+    expect(document.querySelector('[data-print-scale-mode]').disabled).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Print' }));
+    expect(onPrint).toHaveBeenCalledWith(expect.objectContaining({ setup: expect.objectContaining({ perSheet: 2 }) }));
   });
 });

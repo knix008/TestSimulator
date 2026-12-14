@@ -50,6 +50,11 @@ describe('InfoPanel', () => {
     const head = document.querySelector('.info-panel .side-head');
     expect(head.querySelector('.side-head-icon')).toBeTruthy();
     expect(head.querySelector('.side-head-title').textContent).toBe('Document info');
+    // The fold button is in the strip on the outer edge, not in the head.
+    expect(head.querySelector('[data-info-fold]')).toBeNull();
+    const panel = document.querySelector('.info-panel');
+    expect(panel.lastElementChild.classList.contains('info-rail')).toBe(true);
+    expect(panel.lastElementChild.firstElementChild.getAttribute('aria-expanded')).toBe('true');
     fireEvent.click(screen.getByRole('button', { name: 'Collapse the document info panel' }));
     expect(onClose).toHaveBeenCalledTimes(1);
   });

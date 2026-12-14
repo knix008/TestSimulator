@@ -616,7 +616,14 @@ async fn print_list_printers() -> print::Printers {
   tauri::async_runtime::spawn_blocking(print::list_printers).await.unwrap_or_default()
 }
 
-/// Body: the pages as JPEGs (see print::split_pages). The job travels in headers.
+/// The paper a printer uses by default, in mm (portrait), for the print window's
+/// "printer default" paper; null when it cannot be told.
+#[tauri::command]
+async fn print_paper(printer: String) -> Option<print::PaperMm> {
+  tauri::async_runtime::spawn_blocking(move || print::printer_paper(&printer)).await.ok().flatten()
+}
+
+/// Body: the sheets as JPEGs (see print::split_pages). The job travels in headers.
 #[tauri::command]
 async fn print_pages(request: Request<'_>) -> Result<usize, String> {
   let job = print::Job {
@@ -624,6 +631,10 @@ async fn print_pages(request: Request<'_>) -> Result<usize, String> {
     copies: print::clamp_copies(header(&request, "x-copies").and_then(|c| c.parse().ok()).unwrap_or(1)),
     landscape: header(&request, "x-landscape").as_deref() == Some("1"),
     title: header(&request, "x-title").unwrap_or_default(),
+    paper: header(&request, "x-paper").unwrap_or_default(),
+    duplex: print::Duplex::parse(header(&request, "x-duplex").as_deref().unwrap_or("")),
+    gray: header(&request, "x-color").as_deref() == Some("gray"),
+    dpi: print::clamp_dpi(header(&request, "x-dpi").and_then(|d| d.parse().ok()).unwrap_or(150)),
   };
   let InvokeBody::Raw(body) = request.body() else {
     return Err("Expected the pages as the request body".into());
@@ -1169,6 +1180,7 @@ pub fn run() {
       shell_show_item,
       list_fonts,
       print_list_printers,
+      print_paper,
       print_pages,
       settings_load,
       settings_save,

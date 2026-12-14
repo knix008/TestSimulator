@@ -573,11 +573,26 @@ html.theme-popup, html.theme-popup body, html.theme-popup #root {
 .info-panel.collapsed { width: 36px; }
 .info-strip {
   flex: 1; display: flex; flex-direction: column; align-items: center; gap: 10px;
-  padding: 9px 0; border: 0; background: transparent; color: var(--text-dim);
+  padding: 16px 0 9px; border: 0; background: transparent; color: var(--text-dim);
   font: inherit; cursor: pointer; min-height: 0; overflow: hidden;
 }
 .info-strip:hover { background: var(--bg-3); color: var(--text); }
+/* Open: the same 36px strip on the outer edge holds the fold button, at the
+   very spot the folded strip shows its expand button. */
+.info-rail {
+  flex: none; width: 36px; display: flex; flex-direction: column; align-items: stretch;
+  border-left: 1px solid var(--border);
+}
+.info-rail-btn {
+  display: flex; justify-content: center; padding: 16px 0 9px; border: 0; background: transparent;
+  color: var(--text-dim); cursor: pointer; font: inherit;
+}
+.info-rail-btn:hover { background: var(--bg-3); color: var(--text); }
+.info-rail-btn svg { flex: none; }
 .info-strip svg { flex: none; }
+/* The info icon and title sit as far below the expand button as the left rail's
+   first panel icon sits below its fold button (button, divider, gaps). */
+.info-strip > svg:first-child { margin-bottom: 20px; }
 .info-strip-title {
   writing-mode: vertical-rl; font-size: 12.5px; font-weight: 700; letter-spacing: 0.06em;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 0;
@@ -644,6 +659,8 @@ body.resizing-sidebar { cursor: col-resize; user-select: none; }
   border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--text-dim);
 }
 .rail-btn:hover { background: var(--bg-3); color: var(--text); }
+.rail-btn.rail-toggle { flex: none; }
+.rail-sep { flex: none; width: 22px; height: 1px; margin: 2px 0; background: var(--border); }
 .rail-btn.active { background: var(--accent); border-color: var(--accent-2); color: var(--accent-fg); }
 
 
@@ -1559,8 +1576,16 @@ p.hint.dir-hint { margin-left: 0; margin-bottom: 8px; }
 /* ── Print dialog ──────────────────────────────────────── */
 /* The settings take a narrow column; the preview gets the rest of the width. */
 .print-layout {
-  display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 18px; align-items: start;
+  display: grid; grid-template-columns: 410px minmax(0, 1fr); gap: 18px; align-items: start;
 }
+/* Page setup: two columns of fields under one heading. */
+.print-setup { margin: 12px 0 0; padding: 10px 12px 12px; border: 1px solid var(--border); border-radius: 9px; min-width: 0; }
+.print-setup-title { padding: 0 6px; font-size: 12px; font-weight: 600; color: var(--text-dim); }
+.print-setup-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; align-items: end; }
+.print-setup-grid .field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.print-setup-grid .input { width: 100%; min-width: 0; }
+.print-setup-grid .stepper { justify-content: space-between; }
+.print-setup-grid .print-reverse, .print-setup-grid .print-paper-field { grid-column: 1 / -1; }
 .print-options { min-width: 0; }
 .print-scopes { display: grid; gap: 8px; margin-bottom: 12px; }
 .print-scope {
@@ -1579,7 +1604,7 @@ p.hint.dir-hint { margin-left: 0; margin-bottom: 8px; }
 /* Only the sheet that will be printed is paper-white; the pane around it is
    the viewer's backdrop, so the page's real size and margins are visible. */
 .print-preview-sheet {
-  width: 100%; height: 470px; display: grid; place-items: center;
+  width: 100%; height: 560px; display: grid; place-items: center;
   background: var(--page-bg); border: 1px solid var(--border); border-radius: 8px;
   overflow: hidden;
 }
@@ -1652,6 +1677,8 @@ p.hint.dir-hint { margin-left: 0; margin-bottom: 8px; }
 }
 .gal-bar .btn { height: 30px; padding: 0 10px; font-size: 12.5px; }
 .gal-bar .btn.icon-only { padding: 0 8px; }
+/* The size stepper's −/+ are 24px wide: the bar's 10px padding left their icons 2px. */
+.gal-bar .stepper-btn { padding: 0; }
 .gal-bar .seg-row { display: inline-flex; gap: 0; }
 .gal-bar .seg-row .btn { border-radius: 0; gap: 5px; }
 .gal-bar .seg-row .btn:first-child { border-radius: 7px 0 0 7px; }

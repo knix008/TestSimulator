@@ -6,15 +6,19 @@
 // the page selection is applied before anything reaches the print dialog.
 import { renderPage } from './pdf.js';
 import { buildPrintHtml } from './print-html.js';
+import {
+  SHEET_DPI, normalizePrintSetup, paperMm, sheetMm, sheetLandscape, chunkSheets, layoutSheet,
+} from './print-setup.js';
 
 export { buildPrintHtml };
+export * from './print-setup.js';
 
 export const PRINT_SCOPES = ['all', 'current', 'custom'];
 export const PRINT_DPI = 150;   // good enough for text, small enough to stay responsive
 // The preview pane is the wide column of the dialog; the page leaves a margin
 // of backdrop around it so only the printed sheet looks like paper.
 export const PREVIEW_MAX_WIDTH = 470;
-export const PREVIEW_MAX_HEIGHT = 436;
+export const PREVIEW_MAX_HEIGHT = 526;
 
 // Which page of the current selection the preview should show.
 export function clampPreviewIndex(index, count) {
@@ -125,12 +129,139 @@ export async function renderPreviewPage({
   return { page: pageNumber, width: res.viewport.width, height: res.viewport.height };
 }
 
+// ── Sheets ─────────────────────────────────────────────────
+// A sheet is one side of paper as it will come out of the printer: the paper
+// size, the margins, one or more pages scaled and placed (print-setup.js),
+// black and white if asked. The preview draws the same sheets smaller.
+
+// Each page's [width, height] in points, as it will be printed (rotated).
+export async function pageSizesPt(doc, pages, rotation = 0) {
+  const out = [];
+  for (const n of pages) {
+    const page = await doc.getPage(n);
+    const v = page.getViewport({ scale: 1, rotation: (page.rotate + rotation) % 360 });
+    out.push([v.width, v.height]);
+  }
+  return out;
+}
+
+function toGray(ctx, w, h) {
+  const img = ctx.getImageData(0, 0, w, h);
+  const d = img.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const y = Math.round(0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]);
+    d[i] = y; d[i + 1] = y; d[i + 2] = y;
+  }
+  ctx.putImageData(img, 0, 0);
+}
+
+// Draws one sheet onto `canvas` at `pxPerMm`. `guides` outlines the margins
+// (the preview only; never printed).
+export async function drawSheet({
+  doc, pageNumbers, sizes, rotation = 0, setup, sheet, pxPerMm, canvas, guides = false,
+}) {
+  const [W, H] = sheet;
+  const cw = Math.max(1, Math.round(W * pxPerMm));
+  const chh = Math.max(1, Math.round(H * pxPerMm));
+  canvas.width = cw;
+  canvas.height = chh;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, cw, chh);
+  const places = layoutSheet({ sheet, setup, pagesPt: sizes });
+  for (let i = 0; i < places.length; i++) {
+    const at = places[i];
+    const page = await doc.getPage(pageNumbers[i]);
+    const tmp = document.createElement('canvas');
+    // Render the page at exactly the size it takes on the sheet.
+    const scale = Math.max(0.05, (at.w * pxPerMm) / Math.max(1, sizes[i][0]));
+    const res = await renderPage({ page, canvas: tmp, scale, rotation, dpr: 1 });
+    await res.task.promise;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(at.cell.x * pxPerMm, at.cell.y * pxPerMm, at.cell.w * pxPerMm, at.cell.h * pxPerMm);
+    ctx.clip();
+    ctx.drawImage(tmp, at.x * pxPerMm, at.y * pxPerMm, at.w * pxPerMm, at.h * pxPerMm);
+    ctx.restore();
+    tmp.width = 0;
+    tmp.height = 0;
+    page.cleanup?.();
+  }
+  if (normalizePrintSetup(setup).color === 'gray') toGray(ctx, cw, chh);
+  if (guides && places.length) {
+    ctx.save();
+    ctx.setLineDash([4, 4]);
+    ctx.strokeStyle = 'rgba(80, 130, 220, 0.55)';
+    ctx.lineWidth = 1;
+    for (const at of places) {
+      ctx.strokeRect(at.cell.x * pxPerMm + 0.5, at.cell.y * pxPerMm + 0.5, at.cell.w * pxPerMm - 1, at.cell.h * pxPerMm - 1);
+    }
+    ctx.restore();
+  }
+  return { width: cw, height: chh };
+}
+
+// Everything a print needs to know before drawing: the sheets (page numbers
+// per sheet, in order), the paper and the orientation.
+export async function planSheets({ doc, pages, rotation = 0, setup, printerPaper = null, orientation = 'auto' }) {
+  const s = normalizePrintSetup(setup);
+  const sizes = await pageSizesPt(doc, pages, rotation);
+  const sizeOf = new Map(pages.map((n, i) => [n, sizes[i]]));
+  const landscape = sheetLandscape(orientation, sizes, s.perSheet);
+  const sheet = sheetMm(paperMm(s, printerPaper), landscape);
+  const groups = chunkSheets(pages, s.perSheet, s.reverse);
+  return { setup: s, sheet, landscape, groups, sizesOf: (g) => g.map((n) => sizeOf.get(n)) };
+}
+
+// The sheets as JPEGs at `dpi`, ready for the printer.
+export async function renderSheetsForPrint({
+  doc, pages, rotation = 0, setup, printerPaper = null, orientation = 'auto', dpi = SHEET_DPI, onProgress,
+}) {
+  const plan = await planSheets({ doc, pages, rotation, setup, printerPaper, orientation });
+  const sheets = [];
+  const canvas = document.createElement('canvas');
+  for (let i = 0; i < plan.groups.length; i++) {
+    onProgress?.({ done: i, total: plan.groups.length });
+    const g = plan.groups[i];
+    await drawSheet({
+      doc, pageNumbers: g, sizes: plan.sizesOf(g), rotation, setup: plan.setup, sheet: plan.sheet, pxPerMm: dpi / 25.4, canvas,
+    });
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.92));
+    sheets.push({ bytes: new Uint8Array(await blob.arrayBuffer()), pages: g });
+  }
+  canvas.width = 0;
+  canvas.height = 0;
+  onProgress?.({ done: plan.groups.length, total: plan.groups.length });
+  return { sheets, landscape: plan.landscape, sheet: plan.sheet, dpi };
+}
+
+// One sheet of the plan, scaled to fit the print window's preview pane.
+export async function renderPreviewSheet({
+  doc, plan, index, rotation = 0, canvas,
+  maxWidth = PREVIEW_MAX_WIDTH, maxHeight = PREVIEW_MAX_HEIGHT,
+}) {
+  const g = plan.groups[index];
+  if (!g) return null;
+  const [W, H] = plan.sheet;
+  const fit = Math.min(maxWidth / W, maxHeight / H);
+  const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
+  await drawSheet({
+    doc, pageNumbers: g, sizes: plan.sizesOf(g), rotation, setup: plan.setup, sheet: plan.sheet,
+    pxPerMm: fit * dpr, canvas, guides: true,
+  });
+  canvas.style.width = `${Math.round(W * fit)}px`;
+  canvas.style.height = `${Math.round(H * fit)}px`;
+  return { pages: g };
+}
+
 // Web: print from a new window, since a browser gives no other handle on the
-// printer. The page selection is already baked into the images.
-export async function printViaBrowser({ doc, pages, rotation = 0, title, onProgress }) {
-  const sheets = await renderPagesForPrint({ doc, pages, rotation, onProgress });
+// printer. The page selection and page setup are already baked into the sheets.
+export async function printViaBrowser({
+  doc, pages, rotation = 0, title, setup, orientation = 'auto', onProgress,
+}) {
+  const { sheets, sheet } = await renderSheetsForPrint({ doc, pages, rotation, setup, orientation, onProgress });
   const sources = sheets.map((s) => ({ src: bytesToDataUrl(s.bytes) }));
-  const html = buildPrintHtml(sources, title);
+  const html = buildPrintHtml(sources, title, { paperMm: sheet });
 
   const win = window.open('', '_blank');
   if (!win) throw new Error('The print window was blocked by the browser. Allow pop-ups for this page and try again.');
@@ -143,7 +274,7 @@ export async function printViaBrowser({ doc, pages, rotation = 0, title, onProgr
   return sheets.length;
 }
 
-function bytesToDataUrl(bytes) {
+export function bytesToDataUrl(bytes) {
   let binary = '';
   const chunk = 0x8000;
   for (let i = 0; i < bytes.length; i += chunk) {

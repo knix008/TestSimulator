@@ -6,16 +6,23 @@ export function escapeHtml(s) {
   return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 }
 
-// One image per sheet, each on its own piece of paper.
-export function buildPrintHtml(sources, title) {
+// One image per sheet, each on its own piece of paper. With `paperMm`
+// ([width, height]) the images are whole composed sheets — margins included —
+// so the page box is that paper with no margin of its own.
+export function buildPrintHtml(sources, title, { paperMm = null } = {}) {
   const body = sources.map((s) => (
     `<div class="sheet"><img src="${s.src}" alt=""></div>`
   )).join('\n');
+  const sized = Array.isArray(paperMm) && paperMm[0] > 0 && paperMm[1] > 0;
+  const page = sized
+    ? `@page { size: ${+paperMm[0].toFixed(1)}mm ${+paperMm[1].toFixed(1)}mm; margin: 0; }
+  .sheet img { width: ${+paperMm[0].toFixed(1)}mm; max-width: none; }`
+    : '@page { size: auto; margin: 8mm; }';
 
   return `<!doctype html>
 <html><head><meta charset="utf-8"><title>${escapeHtml(title || 'Print')}</title>
 <style>
-  @page { size: auto; margin: 8mm; }
+  ${page}
   html, body { margin: 0; padding: 0; background: #fff; }
   .sheet {
     page-break-after: always; break-after: page;

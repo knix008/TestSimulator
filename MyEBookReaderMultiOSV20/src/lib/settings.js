@@ -6,6 +6,7 @@
 import { loadPersistedState, writeLocalState, readLocalState } from './platform.js';
 import { normalizePageLayout, normalizePageEffect, normalizeZoomMode } from './view.js';
 import { DEFAULT_FONT_SIZE, clampFontSize } from './ebook/layout.js';
+import { DEFAULT_PRINT_SETUP, printSetupOf, settingsForPrintSetup } from './print-setup.js';
 import {
   normalizeStartBg, clampStartOpacity, clampStartSpeed, normalizeStartInterval,
 } from './startbg.js';
@@ -84,6 +85,15 @@ export const DEFAULT_SETTINGS = {
   printPrinter: '',          // '' = the system default printer
   printOrientation: 'auto',  // auto | portrait | landscape
   printScope: 'all',         // all | current | custom — remembered between prints
+  // Page setup (src/lib/print-setup.js), remembered between prints
+  printPaper: DEFAULT_PRINT_SETUP.paper,         // default (the printer's) | A3 | A4 | A5 | B5 | Letter | Legal
+  printMargin: DEFAULT_PRINT_SETUP.margin,       // mm, every side (0–50)
+  printScaleMode: DEFAULT_PRINT_SETUP.scaleMode, // fit | actual | custom
+  printScale: DEFAULT_PRINT_SETUP.scale,         // %, custom (10–400)
+  printPerSheet: DEFAULT_PRINT_SETUP.perSheet,   // pages per sheet: 1 | 2 | 4
+  printColor: DEFAULT_PRINT_SETUP.color,         // color | gray
+  printDuplex: DEFAULT_PRINT_SETUP.duplex,       // off | long | short (two-sided)
+  printReverse: DEFAULT_PRINT_SETUP.reverse,     // last sheet first
   rememberLastPage: true,
 
   // Session
@@ -134,6 +144,7 @@ export function normalize(raw) {
   out.startBgOpacity = clampStartOpacity(out.startBgOpacity);
   out.startBgSpeed = clampStartSpeed(out.startBgSpeed);
   out.startBgInterval = normalizeStartInterval(out.startBgInterval);
+  Object.assign(out, settingsForPrintSetup(printSetupOf(out)));
   // The card board's arrangement (lib/startlayout.js); anything else starts over.
   if (!out.startLayout || typeof out.startLayout !== 'object' || Array.isArray(out.startLayout)) out.startLayout = null;
   out.fontSize = Math.min(FONT_SIZE_MAX, Math.max(FONT_SIZE_MIN, out.fontSize));

@@ -280,12 +280,12 @@ describe('Sidebar splitter', () => {
     expect(split.getAttribute('aria-orientation')).toBe('vertical');
   });
 
-  it('has no fold button of its own (it is in the title bar), and a rail tab opens or closes its panel', async () => {
+  it('folds only from the rail (no fold button in the panel title), and a rail tab opens or closes its panel', async () => {
     await setLanguage('en');
     const onPanel = vi.fn();
     const { container } = renderSide({ panel: 'outline', onPanel });
-    expect(container.querySelector('.rail-toggle')).toBe(null);
-    expect(container.querySelector('[aria-label="Collapse the left panel"]')).toBe(null);
+    expect(container.querySelector('.side-head [aria-label="Collapse the left panel"]')).toBe(null);
+    expect(container.querySelectorAll('[aria-label="Collapse the left panel"]').length).toBe(1);
     // The panel title starts with the panel's own icon.
     expect(container.querySelector('.side-head [data-side-head-icon="outline"]')).toBeTruthy();
     fireEvent.click(container.querySelector('.side-rail .rail-btn.active'));
@@ -306,5 +306,34 @@ describe('Sidebar splitter', () => {
     fireEvent.mouseMove(window, { clientX: 360 });
     expect(onResize).toHaveBeenCalledWith(324);
     fireEvent.mouseUp(window);
+  });
+});
+
+describe('Sidebar rail fold button', () => {
+  it('has a fold / unfold button at the top of the rail that calls onToggle', async () => {
+    await setLanguage('en');
+    const onToggle = vi.fn();
+    const { container, unmount } = renderSide({ panel: 'search', onToggle });
+    const rail = container.querySelector('.side-rail');
+    const fold = rail.querySelector('[data-rail-toggle]');
+    expect(rail.firstElementChild).toBe(fold);
+    expect(fold.getAttribute('aria-expanded')).toBe('true');
+    expect(fold.getAttribute('aria-label')).toBe('Collapse the left panel');
+    fireEvent.click(fold);
+    expect(onToggle).toHaveBeenCalledTimes(1);
+    unmount();
+
+    const folded = renderSide({ panel: 'none', onToggle }).container.querySelector('[data-rail-toggle]');
+    expect(folded.getAttribute('aria-expanded')).toBe('false');
+    expect(folded.getAttribute('aria-label')).toBe('Expand the left panel');
+    fireEvent.click(folded);
+    expect(onToggle).toHaveBeenCalledTimes(2);
+  });
+
+  it('falls back to onPanel when no onToggle is given', () => {
+    const onPanel = vi.fn();
+    const { container } = renderSide({ panel: 'search', onPanel });
+    fireEvent.click(container.querySelector('[data-rail-toggle]'));
+    expect(onPanel).toHaveBeenLastCalledWith('none');
   });
 });
