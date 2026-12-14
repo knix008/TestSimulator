@@ -1,4 +1,4 @@
-// More of Excel in the data editor (domain/data/sheet-tools.js): borders, conditional formatting, table styles,
+// More spreadsheet tools in the data editor (domain/data/sheet-tools.js): borders, conditional formatting, table styles,
 // remove duplicates, text tools, text to columns, transposed paste — and borders through .xlsx.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

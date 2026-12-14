@@ -1,14 +1,14 @@
-// Excel number format codes ("#,##0.00", "0.0%", "#,##0;[Red]-#,##0", "0.00E+00", "yyyy-mm-dd", "\"₩\"#,##0",
+// Spreadsheet number format codes ("#,##0.00", "0.0%", "#,##0;[Red]-#,##0", "0.00E+00", "yyyy-mm-dd", "\"₩\"#,##0",
 // "@", "General") for the data window: formatCode(value, code) → { text, color }. Pure, no DOM.
 //
 // Supported: up to four sections (positive; negative; zero; text), [Red]/[Blue]/… colours and [>=100] conditions,
 // 0 # ? digits, the decimal point, thousands commas (and trailing commas that divide by 1000), %, E+00 / E-00,
 // quoted text, \x escapes, _x spaces and *x fills (as one space), @ for the text, fractions "# ?/?", and dates and
-// times (yyyy yy mmmm mmm mm m dddd ddd dd d hh h mm ss AM/PM, [h] elapsed hours). Dates are Excel serial days or
+// times (yyyy yy mmmm mmm mm m dddd ddd dd d hh h mm ss AM/PM, [h] elapsed hours). Dates are spreadsheet serial days or
 // date text ("2024-03-01").
 import { parseDate, parseNumber } from './table.js';
 
-/** Excel's built-in number formats by id (what an .xlsx cell style refers to without its own numFmt). */
+/** the spreadsheet's built-in number formats by id (what an .xlsx cell style refers to without its own numFmt). */
 export const BUILTIN_FORMATS = {
   0: 'General', 1: '0', 2: '0.00', 3: '#,##0', 4: '#,##0.00', 9: '0%', 10: '0.00%', 11: '0.00E+00', 12: '# ?/?', 13: '# ??/??',
   14: 'yyyy-mm-dd', 15: 'd-mmm-yy', 16: 'd-mmm', 17: 'mmm-yy', 18: 'h:mm AM/PM', 19: 'h:mm:ss AM/PM', 20: 'h:mm', 21: 'h:mm:ss', 22: 'yyyy-mm-dd h:mm',
@@ -201,7 +201,7 @@ function formatNumber(x, body) {
 }
 
 /**
- * A value in an Excel format code: { text, color } (color null when the code has none). Text values use the text
+ * A value in a spreadsheet format code: { text, color } (color null when the code has none). Text values use the text
  * section ("@") when there is one; values that are not numbers are shown as they are.
  */
 export function formatCode(value, code, { blank = '' } = {}) {
@@ -237,7 +237,7 @@ export function formatCode(value, code, { blank = '' } = {}) {
   return { text: !negativeSection && x < 0 && !/^-/.test(shown) ? `-${shown}` : shown, color };
 }
 
-/** "General": up to 11 significant characters, like Excel. */
+/** "General": up to 11 significant characters, like spreadsheets. */
 export function generalText(x) {
   if (!Number.isFinite(x)) return String(x);
   if (Number.isInteger(x) && Math.abs(x) < 1e11) return String(x);

@@ -1637,6 +1637,10 @@ function onHostMessage(message) {
     }
   } else if (message?.type === 'refresh') {
     refresh();
+  } else if (message?.type === 'menu-closed' && kind === 'menu' && message.at === P().at) {
+    // Hidden by the main window (its dropdown arrow pressed again, all popups closed).
+    menuOpen = false;
+    clearTimeout(menuTimer);
   }
 }
 
@@ -1678,8 +1682,10 @@ function revealThemeGroup() {
 }
 
 if (desktop) {
-  native.listen('popup-message', onHostMessage);
-  native.listen('popup-refresh', () => refresh());
+  // Tauri delivers an event sent to one window (emit_to "popup-menu") to the listeners of every window, so
+  // each popup keeps only its own: opening the theme menu used to redraw the welcome popup from scratch.
+  native.listen('popup-message', (message) => { if (message?.to === kind) onHostMessage(message); });
+  native.listen('popup-refresh', (target) => { if (target === kind) refresh(); });
   if (kind === 'progress') {
     native.listen('io-progress', (progress) => {
       if (progress.op !== state.params.op) return;

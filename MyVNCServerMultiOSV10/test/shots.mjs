@@ -116,6 +116,9 @@ try {
     if (!(await page.eval(() => globalThis.__myvnc.state.showStart))) await run('home');
     await settle(1800);
     await shot(lang, 'start');
+    // The tutorial offer over the start page (not shown by itself in these runs: lib.rs welcome_script).
+    await run('welcome');
+    await popupShot(lang, 'popup-welcome');
     for (const p of ['dashboard', 'clients', 'connection', 'security', 'users', 'access', 'sharing', 'input', 'display', 'encodings', 'files', 'web', 'logging', 'startup']) {
       await run(`page:${p}`);
       await settle();

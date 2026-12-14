@@ -3,7 +3,8 @@ export const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (c)
 export const attr = escapeHtml;
 export const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 export const isMac = /Mac/i.test(globalThis.navigator?.platform ?? '');
-export const keyLabel = (key) => (isMac ? key.replace('Ctrl+', '⌘').replace('Shift+', '⇧').replace('Alt+', '⌥') : key);
+const ARROW_KEYS = { ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓' };
+export const keyLabel = (key) => { const k = String(key).replace(/Arrow(Left|Right|Up|Down)/, (m) => ARROW_KEYS[m]); return isMac ? k.replace('Ctrl+', '⌘').replace('Shift+', '⇧').replace('Alt+', '⌥') : k; };
 
 /** Runs `fn` at most once per animation frame. */
 export function frameThrottle(fn) {

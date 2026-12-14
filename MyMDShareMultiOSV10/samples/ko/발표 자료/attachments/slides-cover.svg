@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="300" viewBox="0 0 640 300">
+<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0f766e"/><stop offset="1" stop-color="#65a30d"/></linearGradient></defs>
+<rect width="640" height="300" rx="22" fill="url(#bg)"/><circle cx="71" cy="161" r="17" fill="#fff" opacity="0.10"/><circle cx="347" cy="62" r="32" fill="#fff" opacity="0.08"/><circle cx="206" cy="90" r="49" fill="#fff" opacity="0.14"/><circle cx="182" cy="99" r="24" fill="#fff" opacity="0.10"/><circle cx="249" cy="162" r="52" fill="#fff" opacity="0.09"/><circle cx="103" cy="127" r="48" fill="#fff" opacity="0.15"/><circle cx="382" cy="283" r="21" fill="#fff" opacity="0.08"/><circle cx="477" cy="186" r="61" fill="#fff" opacity="0.05"/><circle cx="184" cy="262" r="22" fill="#fff" opacity="0.10"/><path d="M0 237.34418720938265 C160 216.47859500721097 320 282.4412163859233 640 231.7941078124568 V300 H0Z" fill="#fff" opacity="0.10"/>
+<rect x="44" y="70" width="140" height="140" rx="30" fill="#fff" opacity="0.95"/>
+<g transform="translate(60 86) scale(4.5)" fill="none" stroke="#0f766e" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" color="#0f766e"><rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M12 16v4M8 20h8"/><path d="M10 8l4 2-4 2z"/></g>
+<text x="214" y="138" font-family="system-ui, 'Segoe UI', 'Malgun Gothic', sans-serif" font-size="40" font-weight="700" fill="#fff">발표 자료</text>
+<text x="216" y="178" font-family="system-ui, 'Segoe UI', 'Malgun Gothic', sans-serif" font-size="20" fill="#fff" opacity="0.9">---로 나눈 슬라이드·발표 메모</text>
+</svg>

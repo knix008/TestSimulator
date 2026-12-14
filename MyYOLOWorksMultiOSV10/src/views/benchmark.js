@@ -37,7 +37,6 @@ export class BenchmarkView {
     }).join('');
     const models = choices.map((m) => `<label class="check-chip" title="${escapeHtml(m.label)}"><input type="checkbox" data-bench-model="${escapeHtml(m.key)}" ${chosen.has(m.key) ? 'checked' : ''} /><span>${escapeHtml(m.label)}</span></label>`).join('');
     const bar = viewBar([
-      this.running ? actButton('stop', 'stop', t('bench.stop'), { primary: true }) : actButton('run', 'play', t('bench.run'), { primary: true }),
       actButton('clear', 'trash', t('bench.clear'), { disabled: this.running || !this.rows.length, labeled: false }),
     ], `<span class="view-note" data-progress></span>`);
     const best = this.rows.filter((r) => r.fps);
@@ -133,4 +132,7 @@ export class BenchmarkView {
 
   settingsChanged() {}
   modelChanged() { if (!this.running) this.render(); }
+
+  /** Run and Stop are on the toolbar. */
+  canStop() { return this.running; }
 }

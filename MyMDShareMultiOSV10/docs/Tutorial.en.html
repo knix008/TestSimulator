@@ -1,0 +1,348 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="generator" content="MyMDShare cargo xtask docs" />
+<title>MyMDShare tutorial</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #f7f8fa; --surface: #ffffff; --text: #1d2330; --muted: #5d6677; --border: #dde2ea;
+  --accent: #2f6fde; --accent-soft: #e8f0fe; --code-bg: #f1f3f7; --row-alt: #f8fafc; --shadow: 0 1px 3px rgba(20, 30, 50, .08);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #14171d; --surface: #1b1f27; --text: #e3e7ee; --muted: #9aa4b5; --border: #2e3440;
+    --accent: #6ea8ff; --accent-soft: #1f2b40; --code-bg: #242a35; --row-alt: #1f242d; --shadow: 0 1px 3px rgba(0, 0, 0, .4);
+  }
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0; background: var(--bg); color: var(--text); line-height: 1.7; font-size: 16px;
+  font-family: "Pretendard", "Segoe UI", "Malgun Gothic", "맑은 고딕", "Apple SD Gothic Neo", "Noto Sans KR", "Noto Sans CJK KR", system-ui, sans-serif;
+  word-break: keep-all; overflow-wrap: anywhere;
+}
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+.topbar {
+  position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 12px; padding: 10px 24px;
+  background: var(--surface); border-bottom: 1px solid var(--border); box-shadow: var(--shadow);
+}
+.topbar .brand { font-weight: 700; color: var(--text); }
+.topbar .grow { flex: 1; }
+.topbar .lang { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--border); border-radius: 999px; padding: 2px 12px; font-size: 14px; }
+.topbar .lang .flag { width: 20px; height: 13px; border-radius: 2px; box-shadow: 0 0 0 1px var(--border); }
+.layout { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 32px; max-width: 1320px; margin: 0 auto; padding: 24px; }
+nav.toc { position: sticky; top: 64px; align-self: start; max-height: calc(100vh - 88px); overflow: auto; font-size: 14px; padding: 12px 8px 12px 0; }
+nav.toc .toc-title { font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; font-size: 12px; margin: 0 0 8px 10px; }
+nav.toc ul { list-style: none; margin: 0; padding: 0; }
+nav.toc li a { display: block; padding: 3px 10px; border-left: 2px solid transparent; color: var(--text); border-radius: 0 6px 6px 0; }
+nav.toc li a:hover { background: var(--accent-soft); text-decoration: none; }
+nav.toc li.h3 a { padding-left: 24px; color: var(--muted); font-size: 13px; }
+main { min-width: 0; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 32px 44px 48px; box-shadow: var(--shadow); }
+h1, h2, h3, h4 { line-height: 1.3; scroll-margin-top: 72px; }
+h1 { font-size: 2em; margin: 0 0 .6em; }
+h2 { font-size: 1.5em; margin: 2em 0 .6em; padding-bottom: .3em; border-bottom: 1px solid var(--border); }
+h3 { font-size: 1.2em; margin: 1.6em 0 .5em; }
+h4 { font-size: 1.05em; margin: 1.4em 0 .4em; }
+.anchor { opacity: 0; margin-left: 6px; font-weight: 400; color: var(--muted); }
+h2:hover .anchor, h3:hover .anchor { opacity: 1; }
+img { max-width: 100%; height: auto; border: 1px solid var(--border); border-radius: 8px; box-shadow: var(--shadow); display: block; margin: 12px 0; }
+.table-wrap { overflow-x: auto; margin: 14px 0; }
+table { border-collapse: collapse; width: 100%; font-size: 15px; }
+th, td { border: 1px solid var(--border); padding: 7px 11px; text-align: left; vertical-align: top; }
+th { background: var(--accent-soft); font-weight: 600; }
+tbody tr:nth-child(even) td { background: var(--row-alt); }
+code { font-family: "Cascadia Code", Consolas, "D2Coding", "Courier New", monospace; font-size: .9em; background: var(--code-bg); border-radius: 4px; padding: 1px 5px; }
+pre { background: var(--code-bg); border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; overflow-x: auto; line-height: 1.5; }
+pre code { background: none; padding: 0; font-size: 14px; }
+blockquote { margin: 14px 0; padding: 8px 16px; border-left: 4px solid var(--accent); background: var(--accent-soft); border-radius: 0 8px 8px 0; color: var(--text); }
+blockquote p { margin: 6px 0; }
+hr { border: 0; border-top: 1px solid var(--border); margin: 28px 0; }
+ul, ol { padding-left: 1.6em; }
+li { margin: 3px 0; }
+li > ul, li > ol { margin: 4px 0; }
+footer { color: var(--muted); font-size: 13px; text-align: center; padding: 24px; }
+@media (max-width: 900px) {
+  .layout { grid-template-columns: 1fr; padding: 12px; gap: 12px; }
+  nav.toc { position: static; max-height: none; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 12px; }
+  main { padding: 20px 18px 32px; border-radius: 10px; }
+  .topbar { padding: 10px 14px; }
+}
+@media print {
+  .topbar, nav.toc { display: none; }
+  .layout { display: block; padding: 0; }
+  main { border: 0; box-shadow: none; padding: 0; }
+}
+</style>
+</head>
+<body>
+<header class="topbar"><span class="brand">MyMDShare <small>v1.0.0</small></span><span class="grow"></span><a class="lang" href="Tutorial.html" hreflang="ko"><svg class="flag" viewBox="-36 -24 72 48" aria-hidden="true">
+  <rect x="-36" y="-24" width="72" height="48" fill="#fff"/>
+  <g transform="rotate(-56.31)">
+    <g id="flag-kr-bars"><path id="flag-kr-bar" d="M-6-25H6M-6-22H6M-6-19H6" stroke="#000" stroke-width="2"/><use href="#flag-kr-bar" y="44"/></g>
+    <path d="M0 17v10" stroke="#fff"/>
+    <circle r="12" fill="#cd2e3a"/>
+    <path d="M0-12A6 6 0 0 0 0 0a6 6 0 0 1 0 12 12 12 0 0 1 0-24z" fill="#0047a0"/>
+  </g>
+  <g transform="rotate(-123.69)">
+    <use href="#flag-kr-bars"/>
+    <path d="M0-23.5v3M0 17v3.5M0 23.5v3" stroke="#fff"/>
+  </g>
+</svg><span>한국어</span></a></header>
+<div class="layout">
+<nav class="toc" aria-label="Contents"><p class="toc-title">Contents</p><ul><li class="h2"><a href="#before-you-start">Before you start</a></li><li class="h2"><a href="#contents">Contents</a></li><li class="h2"><a href="#1-start-page">1. Start page</a></li><li class="h3"><a href="#1-welcome-to-mymdshare">1. Welcome to MyMDShare</a></li><li class="h3"><a href="#2-the-start-button">2. The Start button</a></li><li class="h3"><a href="#3-quick-actions">3. Quick actions</a></li><li class="h3"><a href="#4-sample-vaults">4. Sample vaults</a></li><li class="h3"><a href="#5-recent-vaults-and-notes">5. Recent vaults and notes</a></li><li class="h3"><a href="#6-moving-background">6. Moving background</a></li><li class="h2"><a href="#2-vaults-and-files">2. Vaults and files</a></li><li class="h3"><a href="#7-the-vault">7. The vault</a></li><li class="h3"><a href="#8-the-file-list">8. The file list</a></li><li class="h3"><a href="#9-managing-vaults">9. Managing vaults</a></li><li class="h3"><a href="#10-quick-switcher">10. Quick switcher</a></li><li class="h3"><a href="#11-command-palette">11. Command palette</a></li><li class="h3"><a href="#12-new-note">12. New note</a></li><li class="h2"><a href="#3-writing">3. Writing</a></li><li class="h3"><a href="#13-live-preview">13. Live preview</a></li><li class="h3"><a href="#14-the-markdown-bar">14. The Markdown bar</a></li><li class="h3"><a href="#15-slash-commands">15. Slash commands</a></li><li class="h3"><a href="#16-insert">16. Insert</a></li><li class="h3"><a href="#17-pictures-and-table-sizes">17. Pictures and table sizes</a></li><li class="h3"><a href="#18-reading-view">18. Reading view</a></li><li class="h3"><a href="#19-source-mode">19. Source mode</a></li><li class="h3"><a href="#20-find-and-replace">20. Find and replace</a></li><li class="h3"><a href="#21-multiple-cursors">21. Multiple cursors</a></li><li class="h2"><a href="#4-links">4. Links</a></li><li class="h3"><a href="#22-wiki-links">22. Wiki links</a></li><li class="h3"><a href="#23-backlinks">23. Backlinks</a></li><li class="h3"><a href="#24-outgoing-links">24. Outgoing links</a></li><li class="h3"><a href="#25-graph-view">25. Graph view</a></li><li class="h3"><a href="#26-graph-settings">26. Graph settings</a></li><li class="h3"><a href="#27-local-graph">27. Local graph</a></li><li class="h2"><a href="#5-organizing">5. Organizing</a></li><li class="h3"><a href="#28-tags">28. Tags</a></li><li class="h3"><a href="#29-search">29. Search</a></li><li class="h3"><a href="#30-bookmarks">30. Bookmarks</a></li><li class="h3"><a href="#31-properties">31. Properties</a></li><li class="h3"><a href="#32-inspector">32. Inspector</a></li><li class="h3"><a href="#33-outline">33. Outline</a></li><li class="h2"><a href="#6-views">6. Views</a></li><li class="h3"><a href="#34-splits">34. Splits</a></li><li class="h3"><a href="#35-canvas">35. Canvas</a></li><li class="h3"><a href="#36-bases">36. Bases</a></li><li class="h3"><a href="#37-tabs">37. Tabs</a></li><li class="h3"><a href="#38-stacked-tabs">38. Stacked tabs</a></li><li class="h2"><a href="#7-tools">7. Tools</a></li><li class="h3"><a href="#39-daily-notes">39. Daily notes</a></li><li class="h3"><a href="#40-templates">40. Templates</a></li><li class="h3"><a href="#41-file-recovery">41. File recovery</a></li><li class="h3"><a href="#42-workspaces">42. Workspaces</a></li><li class="h3"><a href="#43-slides">43. Slides</a></li><li class="h3"><a href="#44-sort-data">44. Sort data</a></li><li class="h3"><a href="#45-chart-windows">45. Chart windows</a></li><li class="h2"><a href="#8-sharing">8. Sharing</a></li><li class="h3"><a href="#46-export-and-web-site">46. Export and web site</a></li><li class="h3"><a href="#47-print">47. Print</a></li><li class="h2"><a href="#9-customizing">9. Customizing</a></li><li class="h3"><a href="#48-themes">48. Themes</a></li><li class="h3"><a href="#49-language">49. Language</a></li><li class="h3"><a href="#50-panels">50. Panels</a></li><li class="h3"><a href="#51-bottom-panel">51. Bottom panel</a></li><li class="h3"><a href="#52-settings">52. Settings</a></li><li class="h3"><a href="#53-core-plugins">53. Core plugins</a></li><li class="h3"><a href="#54-hotkeys">54. Hotkeys</a></li><li class="h2"><a href="#10-help">10. Help</a></li><li class="h3"><a href="#55-about">55. About</a></li><li class="h3"><a href="#56-tutorial-document">56. Tutorial document</a></li><li class="h3"><a href="#57-done">57. Done</a></li></ul></nav>
+<main>
+<h1 id="mymdshare-tutorial">MyMDShare tutorial</h1>
+<p>A hands-on guide for first-time users of MyMDShare. It follows the in-app <strong>Tutorial</strong> through its 57 steps: each step has a screenshot, what it shows, and something to do yourself (<strong>Try it</strong>). Every feature is described in detail in the <a href="UsersGuide.en.html">User&#39;s guide</a>.</p>
+<blockquote><p>한국어: <a href="Tutorial.html">Tutorial.md</a></p></blockquote>
+<h2 id="before-you-start">Before you start <a class="anchor" href="#before-you-start" aria-hidden="true">#</a></h2>
+<ul><li>Open MyMDShare as the desktop app (Windows · macOS · Linux) or in a web browser. The screens and steps are the same everywhere.</li><li>The tutorial runs in the <strong>Feature tour</strong> sample vault, kept only in memory. Your own notes and folders are not touched, and the theme, language and panels it changes are put back when it ends.</li><li>To start it: <strong>Start the tutorial</strong> on the start page, the tutorial toolbar button, <strong>Help › Tutorial</strong>, or <code>F11</code>.</li><li>In its card: <strong>Next / Previous</strong> one step at a time, the play button to run to the end, the chapter list to jump to a chapter, <strong>✕</strong> or <code>Esc</code> to stop at any time.</li><li>Do the <strong>Try it</strong> tasks after the tutorial, in a sample vault (<strong>File › Vault › Sample vaults</strong>) or in your own vault.</li></ul>
+<p>The pictures were taken from the real app running the tutorial (<code>cargo xtask tutorial docs</code> makes them again).</p>
+<h2 id="contents">Contents <a class="anchor" href="#contents" aria-hidden="true">#</a></h2>
+<ol><li><a href="#1-start-page">Start page</a></li><li><a href="#2-vaults-and-files">Vaults and files</a></li><li><a href="#3-writing">Writing</a></li><li><a href="#4-links">Links</a></li><li><a href="#5-organizing">Organizing</a></li><li><a href="#6-views">Views</a></li><li><a href="#7-tools">Tools</a></li><li><a href="#8-sharing">Sharing</a></li><li><a href="#9-customizing">Customizing</a></li><li><a href="#10-help">Help</a></li></ol>
+<h2 id="1-start-page">1. Start page <a class="anchor" href="#1-start-page" aria-hidden="true">#</a></h2>
+<h3 id="1-welcome-to-mymdshare">1. Welcome to MyMDShare <a class="anchor" href="#1-welcome-to-mymdshare" aria-hidden="true">#</a></h3>
+<p>A program for writing Markdown notes and linking them into a knowledge base. The tour uses a sample vault that lives only in memory, so your own files are never touched.</p>
+<p><img src="images/en/tutorial/01-welcome.jpg" alt="Welcome to MyMDShare" loading="lazy" /></p>
+<p><strong>Try it:</strong> Press <strong>Start the tutorial</strong> on the start page, or <code>F11</code>. The tutorial uses a sample vault kept only in memory, so click around freely.</p>
+<h3 id="2-the-start-button">2. The Start button <a class="anchor" href="#2-the-start-button" aria-hidden="true">#</a></h3>
+<p>The Start button in the title row opens this page any time; pressed again, it takes you back to your notes (Ctrl+Shift+H).</p>
+<p><img src="images/en/tutorial/02-home.jpg" alt="The Start button" loading="lazy" /></p>
+<p><strong>Try it:</strong> Press <strong>Start</strong> at the left of the title bar to open the start page, and press it again to go back to your notes (<code>Ctrl+Shift+H</code>).</p>
+<h3 id="3-quick-actions">3. Quick actions <a class="anchor" href="#3-quick-actions" aria-hidden="true">#</a></h3>
+<p>Open a vault, make a new one, manage vaults, the tutorial, theme, language and settings, one click each.</p>
+<p><img src="images/en/tutorial/03-startActions.jpg" alt="Quick actions" loading="lazy" /></p>
+<p><strong>Try it:</strong> In the <strong>Quick actions</strong> card, use <strong>Open vault</strong> (<code>Ctrl+Shift+O</code>) to open a folder of notes, or <strong>New vault</strong> to make an empty one.</p>
+<h3 id="4-sample-vaults">4. Sample vaults <a class="anchor" href="#4-sample-vaults" aria-hidden="true">#</a></h3>
+<p>Guide, Zettelkasten, project, journal, research and study — six sample vaults to start from.</p>
+<p><img src="images/en/tutorial/04-samples.jpg" alt="Sample vaults" loading="lazy" /></p>
+<p><strong>Try it:</strong> In the <strong>Sample vaults</strong> card press <strong>Feature tour</strong>: the notes of this tutorial open. Open another sample too.</p>
+<h3 id="5-recent-vaults-and-notes">5. Recent vaults and notes <a class="anchor" href="#5-recent-vaults-and-notes" aria-hidden="true">#</a></h3>
+<p>The vaults and notes you opened lately gather here; one click opens them.</p>
+<p><img src="images/en/tutorial/05-recent.jpg" alt="Recent vaults and notes" loading="lazy" /></p>
+<p><strong>Try it:</strong> Open a vault, come back with the <strong>Start</strong> button and check that it and its notes appear in the <strong>Recent</strong> card; click one to open it again.</p>
+<h3 id="6-moving-background">6. Moving background <a class="anchor" href="#6-moving-background" aria-hidden="true">#</a></h3>
+<p>Pick the background of the start page, change it on a timer, or use a picture.</p>
+<p><img src="images/en/tutorial/06-background.jpg" alt="Moving background" loading="lazy" /></p>
+<p><strong>Try it:</strong> In the <strong>Moving background</strong> card choose a background and change <strong>Auto change</strong>. <code>Ctrl+Shift+B</code> changes the background at once.</p>
+<h2 id="2-vaults-and-files">2. Vaults and files <a class="anchor" href="#2-vaults-and-files" aria-hidden="true">#</a></h2>
+<h3 id="7-the-vault">7. The vault <a class="anchor" href="#7-the-vault" aria-hidden="true">#</a></h3>
+<p>A vault is just a folder of Markdown files. Files and search are on the left, the notes in the middle, backlinks and the outline on the right.</p>
+<p><img src="images/en/tutorial/07-vault.jpg" alt="The vault" loading="lazy" /></p>
+<p><strong>Try it:</strong> In the sample vault open the <strong>Start here</strong> note. Look at the left panel (files, search), the note in the middle and the right panel (backlinks, outline).</p>
+<h3 id="8-the-file-list">8. The file list <a class="anchor" href="#8-the-file-list" aria-hidden="true">#</a></h3>
+<p>Expand folders, drag to move, F2 or double-click to rename. The right-click menu has every file action.</p>
+<p><img src="images/en/tutorial/08-files.jpg" alt="The file list" loading="lazy" /></p>
+<p><strong>Try it:</strong> In the file list pick a note, rename it with <code>F2</code> and drag it into another folder. Try <strong>Duplicate</strong> in its right-click menu. Links to a renamed note are updated with it.</p>
+<h3 id="9-managing-vaults">9. Managing vaults <a class="anchor" href="#9-managing-vaults" aria-hidden="true">#</a></h3>
+<p>Switch between vaults, make new ones (in Documents, a folder you pick, or inside the browser) and remove them from the list.</p>
+<p><img src="images/en/tutorial/09-manageVaults.jpg" alt="Managing vaults" loading="lazy" /></p>
+<p><strong>Try it:</strong> Open <strong>File › Vault › Manage vaults…</strong>, choose another vault in the list and open it.</p>
+<h3 id="10-quick-switcher">10. Quick switcher <a class="anchor" href="#10-quick-switcher" aria-hidden="true">#</a></h3>
+<p>Ctrl+O opens a note from a few letters of its name; Shift+Enter makes it when it does not exist.</p>
+<p><img src="images/en/tutorial/10-quickSwitcher.jpg" alt="Quick switcher" loading="lazy" /></p>
+<p><strong>Try it:</strong> Press <code>Ctrl+O</code> and type part of a note name (for example &quot;link&quot;). Choose with the arrow keys and open with <code>Enter</code>. A name that does not exist becomes a new note with <code>Shift+Enter</code>.</p>
+<h3 id="11-command-palette">11. Command palette <a class="anchor" href="#11-command-palette" aria-hidden="true">#</a></h3>
+<p>Ctrl+P finds and runs any command by name; the ones you used lately come first.</p>
+<p><img src="images/en/tutorial/11-palette.jpg" alt="Command palette" loading="lazy" /></p>
+<p><strong>Try it:</strong> Press <code>Ctrl+P</code>, type &quot;graph&quot; and run <strong>Open graph view</strong>. Commands with a shortcut show their keys on the right.</p>
+<h3 id="12-new-note">12. New note <a class="anchor" href="#12-new-note" aria-hidden="true">#</a></h3>
+<p>Ctrl+N makes a note with its title selected, ready for its name.</p>
+<p><img src="images/en/tutorial/12-newNote.jpg" alt="New note" loading="lazy" /></p>
+<p><strong>Try it:</strong> Make a new note with <code>Ctrl+N</code>, type &quot;My first note&quot; over the selected title and press <code>Enter</code>.</p>
+<h2 id="3-writing">3. Writing <a class="anchor" href="#3-writing" aria-hidden="true">#</a></h2>
+<h3 id="13-live-preview">13. Live preview <a class="anchor" href="#13-live-preview" aria-hidden="true">#</a></h3>
+<p>Formatting shows as you type; only the line with the cursor shows its Markdown marks.</p>
+<p><img src="images/en/tutorial/13-livePreview.jpg" alt="Live preview" loading="lazy" /></p>
+<p><strong>Try it:</strong> Type <code># Heading</code> and <code>**bold**</code> in your note, then move the cursor to another line: the Markdown marks hide and only the formatting stays.</p>
+<h3 id="14-the-markdown-bar">14. The Markdown bar <a class="anchor" href="#14-the-markdown-bar" aria-hidden="true">#</a></h3>
+<p>Every note tab has a Markdown bar on top: headings (#), bold (**), italic (*), strikethrough (~~), highlight (==), code (`), math ($), links ([[ ]]), tags (#), lists, checklists, quotes, callouts, tables, code blocks, diagrams and footnotes, one button each.</p>
+<p><img src="images/en/tutorial/14-formatToolbar.jpg" alt="The Markdown bar" loading="lazy" /></p>
+<p><strong>Try it:</strong> Select a word and press the <code>**</code> button on the Markdown bar, then <code>Ctrl+I</code>. Make a to-do list with the bar&#39;s <code>- [ ]</code> button and tick an item with <code>Ctrl+L</code>.</p>
+<h3 id="15-slash-commands">15. Slash commands <a class="anchor" href="#15-slash-commands" aria-hidden="true">#</a></h3>
+<p>Type / to insert headings, tables, callouts, math, diagrams or templates; type [[ to pick a note to link.</p>
+<p><img src="images/en/tutorial/15-slash.jpg" alt="Slash commands" loading="lazy" /></p>
+<p><strong>Try it:</strong> On an empty line type <code>/</code> and choose <strong>Table</strong>. Then type <code>[[</code> and pick another note from the list to link it.</p>
+<h3 id="16-insert">16. Insert <a class="anchor" href="#16-insert" aria-hidden="true">#</a></h3>
+<p>The … button at the end of the Markdown bar (or the Insert menu) adds code blocks, math, tables, callouts, footnotes, mermaid diagrams, embedded queries, date and time.</p>
+<p><img src="images/en/tutorial/16-insertMenu.jpg" alt="Insert" loading="lazy" /></p>
+<p><strong>Try it:</strong> Use the <strong>…</strong> button at the end of the Markdown bar (or <strong>Insert › Blocks</strong>) to add a <strong>Callout</strong> and a <strong>Math block</strong>.</p>
+<h3 id="17-pictures-and-table-sizes">17. Pictures and table sizes <a class="anchor" href="#17-pictures-and-table-sizes" aria-hidden="true">#</a></h3>
+<p>Drop a picture on a note or use Insert a picture. Drag a picture&#39;s bottom-right corner to size it, or the picture itself to move it. Drag a table&#39;s column border to set the column width, or its bottom-right corner to set the table&#39;s width. Files that are not pictures go in as links that open in their own program.</p>
+<p><img src="images/en/tutorial/17-pictures.jpg" alt="Pictures and table sizes" loading="lazy" /></p>
+<p><strong>Try it:</strong> In <strong>Start here</strong> drag the picture&#39;s corner to size it and drag the picture to another line. Then drag a column border of <strong>A sized table</strong> below.</p>
+<h3 id="18-reading-view">18. Reading view <a class="anchor" href="#18-reading-view" aria-hidden="true">#</a></h3>
+<p>Ctrl+E switches between editing and reading. Math (LaTeX), diagrams and code highlighting are drawn.</p>
+<p><img src="images/en/tutorial/18-reading.jpg" alt="Reading view" loading="lazy" /></p>
+<p><strong>Try it:</strong> Open the <strong>Math and diagrams</strong> note and switch to the reading view with <code>Ctrl+E</code> to see the math and diagrams drawn. <code>Ctrl+E</code> again goes back to editing.</p>
+<h3 id="19-source-mode">19. Source mode <a class="anchor" href="#19-source-mode" aria-hidden="true">#</a></h3>
+<p>Source mode shows the plain Markdown.</p>
+<p><img src="images/en/tutorial/19-source.jpg" alt="Source mode" loading="lazy" /></p>
+<p><strong>Try it:</strong> Turn on <strong>View › Source mode</strong> to see the plain Markdown, and choose it again to go back to live preview.</p>
+<h3 id="20-find-and-replace">20. Find and replace <a class="anchor" href="#20-find-and-replace" aria-hidden="true">#</a></h3>
+<p>Ctrl+F finds in the note, Ctrl+H replaces; Ctrl+Shift+F searches the whole vault.</p>
+<p><img src="images/en/tutorial/20-find.jpg" alt="Find and replace" loading="lazy" /></p>
+<p><strong>Try it:</strong> Find a word in the note with <code>Ctrl+F</code> and replace it with <code>Ctrl+H</code>. <code>Ctrl+Shift+F</code> searches the whole vault.</p>
+<h3 id="21-multiple-cursors">21. Multiple cursors <a class="anchor" href="#21-multiple-cursors" aria-hidden="true">#</a></h3>
+<p>Alt+click or Ctrl+Alt+Down adds a cursor; Ctrl+D picks the next same word. What you type goes to every cursor at once; Esc goes back to one.</p>
+<p><img src="images/en/tutorial/21-multiCursor.jpg" alt="Multiple cursors" loading="lazy" /></p>
+<p><strong>Try it:</strong> On a few list lines add cursors with <code>Ctrl+Alt+Down</code> and type. On a word press <code>Ctrl+D</code> a couple of times to pick the same word again and change them together. <code>Esc</code> goes back to one cursor.</p>
+<h2 id="4-links">4. Links <a class="anchor" href="#4-links" aria-hidden="true">#</a></h2>
+<h3 id="22-wiki-links">22. Wiki links <a class="anchor" href="#22-wiki-links" aria-hidden="true">#</a></h3>
+<p>[[Note name]] links another note; [[Note#Heading]], [[Note|alias]] and ![[Note]] (embed) work too. Renaming a note updates its links.</p>
+<p><img src="images/en/tutorial/22-wikilinks.jpg" alt="Wiki links" loading="lazy" /></p>
+<p><strong>Try it:</strong> Type <code>[[Start here]]</code> in a note and follow it with <code>Ctrl</code>+click (a plain click in the reading view). Embed the note with <code>![[Start here]]</code>.</p>
+<h3 id="23-backlinks">23. Backlinks <a class="anchor" href="#23-backlinks" aria-hidden="true">#</a></h3>
+<p>The notes linking here. Unlinked mentions below name this note without a link; one click turns them into links.</p>
+<p><img src="images/en/tutorial/23-backlinks.jpg" alt="Backlinks" loading="lazy" /></p>
+<p><strong>Try it:</strong> In the <strong>Backlinks</strong> pane of the right panel click a note that links here. Open <strong>Unlinked mentions</strong> and press <strong>Link</strong> to turn a mention into a link.</p>
+<h3 id="24-outgoing-links">24. Outgoing links <a class="anchor" href="#24-outgoing-links" aria-hidden="true">#</a></h3>
+<p>The notes this one links to; ones that do not exist yet are made with a click.</p>
+<p><img src="images/en/tutorial/24-outgoing.jpg" alt="Outgoing links" loading="lazy" /></p>
+<p><strong>Try it:</strong> In <strong>Outgoing links</strong> click a dimmed name (a note that does not exist yet) to create it.</p>
+<h3 id="25-graph-view">25. Graph view <a class="anchor" href="#25-graph-view" aria-hidden="true">#</a></h3>
+<p>Notes are dots, links are lines. Drag, zoom with the wheel, click a dot to open its note.</p>
+<p><img src="images/en/tutorial/25-graph.jpg" alt="Graph view" loading="lazy" /></p>
+<p><strong>Try it:</strong> Open the graph with <code>Ctrl+G</code> and drag a dot. Zoom with the wheel, hover a dot to highlight its neighbours and click it to open the note.</p>
+<h3 id="26-graph-settings">26. Graph settings <a class="anchor" href="#26-graph-settings" aria-hidden="true">#</a></h3>
+<p>Filters, colour groups (by query), display (arrows, labels, sizes) and forces (centre, repel, link distance).</p>
+<p><img src="images/en/tutorial/26-graphSettings.jpg" alt="Graph settings" loading="lazy" /></p>
+<p><strong>Try it:</strong> In <strong>Tools › Graph settings…</strong> add a <strong>Groups</strong> entry with a search (for example <code>path:Templates</code>) and a colour, and change the forces to reshape the graph.</p>
+<h3 id="27-local-graph">27. Local graph <a class="anchor" href="#27-local-graph" aria-hidden="true">#</a></h3>
+<p>Only the current note and its neighbours; raise the depth to see further.</p>
+<p><img src="images/en/tutorial/27-localGraph.jpg" alt="Local graph" loading="lazy" /></p>
+<p><strong>Try it:</strong> Open <strong>Local graph</strong> in the right panel and raise <strong>Depth</strong> to 2 to see the neighbours of the neighbours.</p>
+<h2 id="5-organizing">5. Organizing <a class="anchor" href="#5-organizing" aria-hidden="true">#</a></h2>
+<h3 id="28-tags">28. Tags <a class="anchor" href="#28-tags" aria-hidden="true">#</a></h3>
+<p>Tags from #tag and the tags property, with counts; nest them as #parent/child.</p>
+<p><img src="images/en/tutorial/28-tags.jpg" alt="Tags" loading="lazy" /></p>
+<p><strong>Try it:</strong> Click a tag in the <strong>Tags</strong> pane of the left panel to search for it. Type <code>#newtag</code> in a note and see it join the list.</p>
+<h3 id="29-search">29. Search <a class="anchor" href="#29-search" aria-hidden="true">#</a></h3>
+<p>Search the whole vault with tag:, path:, file:, line:, section:, [property:value], &quot;phrases&quot;, -exclusions and /regex/.</p>
+<p><img src="images/en/tutorial/29-search.jpg" alt="Search" loading="lazy" /></p>
+<p><strong>Try it:</strong> Open the search with <code>Ctrl+Shift+F</code> and type a word. Narrow the results with <code>tag:</code>, <code>path:</code>, <code>&quot;an exact phrase&quot;</code> and <code>-word</code>.</p>
+<h3 id="30-bookmarks">30. Bookmarks <a class="anchor" href="#30-bookmarks" aria-hidden="true">#</a></h3>
+<p>Bookmark notes, folders and searches you use often.</p>
+<p><img src="images/en/tutorial/30-bookmarks.jpg" alt="Bookmarks" loading="lazy" /></p>
+<p><strong>Try it:</strong> Open a note, press <strong>Bookmark / unbookmark</strong> on the toolbar, then open it from the <strong>Bookmarks</strong> pane in the left panel.</p>
+<h3 id="31-properties">31. Properties <a class="anchor" href="#31-properties" aria-hidden="true">#</a></h3>
+<p>The YAML front matter at the top of the note: text, list, number, checkbox, date and tag properties.</p>
+<p><img src="images/en/tutorial/31-properties.jpg" alt="Properties" loading="lazy" /></p>
+<p><strong>Try it:</strong> In the <strong>Properties</strong> pane press <strong>Add property</strong> and give it a name and a value. It is saved as YAML front matter at the top of the note.</p>
+<h3 id="32-inspector">32. Inspector <a class="anchor" href="#32-inspector" aria-hidden="true">#</a></h3>
+<p>Edit the element at the caret — heading, link, image, tag, task, list item, callout, code or math block, table cell — right in the right panel. On a canvas it edits the selected card or connection.</p>
+<p><img src="images/en/tutorial/32-inspector.jpg" alt="Inspector" loading="lazy" /></p>
+<p><strong>Try it:</strong> Put the caret in a table cell of <strong>Formatting</strong> and change the cell and the column alignment in the <strong>Inspector</strong>, then press <strong>Row below</strong>. On a heading you can change its level (H1–H6).</p>
+<h3 id="33-outline">33. Outline <a class="anchor" href="#33-outline" aria-hidden="true">#</a></h3>
+<p>The note&#39;s headings as a table of contents; click one to go there.</p>
+<p><img src="images/en/tutorial/33-outline.jpg" alt="Outline" loading="lazy" /></p>
+<p><strong>Try it:</strong> Open a note with several headings (for example <strong>Formatting</strong>) and click a heading in <strong>Outline</strong> to jump there.</p>
+<h2 id="6-views">6. Views <a class="anchor" href="#6-views" aria-hidden="true">#</a></h2>
+<h3 id="34-splits">34. Splits <a class="anchor" href="#34-splits" aria-hidden="true">#</a></h3>
+<p>Split right or down to see notes side by side; drag tabs between panes.</p>
+<p><img src="images/en/tutorial/34-split.jpg" alt="Splits" loading="lazy" /></p>
+<p><strong>Try it:</strong> Split the view with <strong>View › Split right</strong> and open another note on the right. Drag a tab to the other side.</p>
+<h3 id="35-canvas">35. Canvas <a class="anchor" href="#35-canvas" aria-hidden="true">#</a></h3>
+<p>Place text cards, notes, images and web pages freely and connect them. Right-click the background to add cards.</p>
+<p><img src="images/en/tutorial/35-canvas.jpg" alt="Canvas" loading="lazy" /></p>
+<p><strong>Try it:</strong> Press <strong>New canvas</strong> on the toolbar and right-click an empty spot to add a card and a note. Drag the dot on a card&#39;s edge to another card to connect them.</p>
+<h3 id="36-bases">36. Bases <a class="anchor" href="#36-bases" aria-hidden="true">#</a></h3>
+<p>A base (.base) shows the notes a filter finds as a table, cards or a list by their properties. Click a column header to sort, double-click a cell to change the note&#39;s property. The buttons above change columns, sort, grouping and the filter, and a base can keep several views.</p>
+<p><img src="images/en/tutorial/36-bases.jpg" alt="Bases" loading="lazy" /></p>
+<p><strong>Try it:</strong> Open the <strong>Note list</strong> base, switch to the <strong>List</strong> view, then sort by a column header in the table view and add a column with <strong>Columns</strong>.</p>
+<h3 id="37-tabs">37. Tabs <a class="anchor" href="#37-tabs" aria-hidden="true">#</a></h3>
+<p>Each note gets a tab. Ctrl+click opens a new tab, Ctrl+Tab moves on, pinned tabs stay.</p>
+<p><img src="images/en/tutorial/37-tabs.jpg" alt="Tabs" loading="lazy" /></p>
+<p><strong>Try it:</strong> Open notes in new tabs with <code>Ctrl</code>+click in the file list and move between them with <code>Ctrl+Tab</code>. Right-click a tab and choose <strong>Pin tab</strong>.</p>
+<h3 id="38-stacked-tabs">38. Stacked tabs <a class="anchor" href="#38-stacked-tabs" aria-hidden="true">#</a></h3>
+<p>Stack tabs (View › Tabs) lays a pane&#39;s tabs side by side; covered tabs stay as strips with their titles. Tabs can also be linked, or moved to a window of their own.</p>
+<p><img src="images/en/tutorial/38-stackedTabs.jpg" alt="Stacked tabs" loading="lazy" /></p>
+<p><strong>Try it:</strong> Right-click a tab, choose <strong>Stack tabs</strong> and scroll sideways. Right-click another tab for <strong>Link with another tab…</strong>, and use <strong>Move to new window</strong> to give a tab a window of its own.</p>
+<h2 id="7-tools">7. Tools <a class="anchor" href="#7-tools" aria-hidden="true">#</a></h2>
+<h3 id="39-daily-notes">39. Daily notes <a class="anchor" href="#39-daily-notes" aria-hidden="true">#</a></h3>
+<p>Alt+D opens or makes today&#39;s note; its format, folder and template are in Settings.</p>
+<p><img src="images/en/tutorial/39-daily.jpg" alt="Daily notes" loading="lazy" /></p>
+<p><strong>Try it:</strong> Open today&#39;s daily note with <code>Alt+D</code>. Move to the previous and next days with <strong>Go › Daily notes</strong>.</p>
+<h3 id="40-templates">40. Templates <a class="anchor" href="#40-templates" aria-hidden="true">#</a></h3>
+<p>Insert a note from the template folder; {{title}}, {{date}} and {{time}} are filled in.</p>
+<p><img src="images/en/tutorial/40-templates.jpg" alt="Templates" loading="lazy" /></p>
+<p><strong>Try it:</strong> In a note press <code>Alt+T</code> and choose a template. Check that <code>{{date}}</code> and <code>{{title}}</code> became today&#39;s date and the note&#39;s title.</p>
+<h3 id="41-file-recovery">41. File recovery <a class="anchor" href="#41-file-recovery" aria-hidden="true">#</a></h3>
+<p>Copies are kept as notes are saved; preview an older state and restore it.</p>
+<p><img src="images/en/tutorial/41-recovery.jpg" alt="File recovery" loading="lazy" /></p>
+<p><strong>Try it:</strong> Change a note a few times, then choose it in <strong>Tools › File recovery…</strong>, preview an older copy and press <strong>Restore this copy</strong>.</p>
+<h3 id="42-workspaces">42. Workspaces <a class="anchor" href="#42-workspaces" aria-hidden="true">#</a></h3>
+<p>Save the open tabs, splits and panes under a name and bring them back.</p>
+<p><img src="images/en/tutorial/42-workspaces.jpg" alt="Workspaces" loading="lazy" /></p>
+<p><strong>Try it:</strong> Split the view, change the panels and save the layout under a name with <strong>Tools › Save workspace…</strong>. Change the layout, then load it again from <strong>Tools › Workspaces</strong>.</p>
+<h3 id="43-slides">43. Slides <a class="anchor" href="#43-slides" aria-hidden="true">#</a></h3>
+<p>A note split at --- becomes a slide show (F5). Arrows move, Esc ends.</p>
+<p><img src="images/en/tutorial/43-slides.jpg" alt="Slides" loading="lazy" /></p>
+<p><strong>Try it:</strong> Open the <strong>Slides example</strong> note, whose parts are separated by <code>---</code> lines, and press <code>F5</code>. Move on with the arrow keys or <code>Space</code>, stop with <code>Esc</code>.</p>
+<h3 id="44-sort-data">44. Sort data <a class="anchor" href="#44-sort-data" aria-hidden="true">#</a></h3>
+<p>Right-click inside a table to sort it by that column or another one, ascending or descending. Whole rows move, and one Ctrl+Z undoes it. A list or selected lines sort A to Z, by number or by length.</p>
+<p><img src="images/en/tutorial/44-sortData.jpg" alt="Sort data" loading="lazy" /></p>
+<p><strong>Try it:</strong> Right-click inside the table of the <strong>Formatting</strong> note and choose <strong>Sort data › Sort by &quot;Price&quot; · Descending</strong>. The rows go most expensive first, and one <code>Ctrl+Z</code> brings them back. Inside a list the same menu sorts the lines A to Z or by number.</p>
+<h3 id="45-chart-windows">45. Chart windows <a class="anchor" href="#45-chart-windows" aria-hidden="true">#</a></h3>
+<p>A table, selected rows or &quot;name: value&quot; lines become a chart window (Ctrl+Alt+C). Switch between columns, bars, line, area, pie and scatter, turn series off, edit the data, save it as a picture or print it. Open as many windows as you like.</p>
+<p><img src="images/en/tutorial/45-chartWindow.jpg" alt="Chart windows" loading="lazy" /></p>
+<p><strong>Try it:</strong> Click inside the table and press <code>Ctrl+Alt+C</code> (or <strong>Tools › Chart from selection</strong>). In the chart window switch the form to a line or a pie, and under <strong>Data</strong> turn a series off or change a value. Select just two rows and press it again: another chart window opens.</p>
+<h2 id="8-sharing">8. Sharing <a class="anchor" href="#8-sharing" aria-hidden="true">#</a></h2>
+<h3 id="46-export-and-web-site">46. Export and web site <a class="anchor" href="#46-export-and-web-site" aria-hidden="true">#</a></h3>
+<p>Export a note, its linked notes, a folder or the whole vault as PDF, HTML or Markdown, or as a web site with search and backlinks.</p>
+<p><img src="images/en/tutorial/46-export.jpg" alt="Export and web site" loading="lazy" /></p>
+<p><strong>Try it:</strong> In <strong>File › Export › Share as a web site…</strong> choose the whole vault and a folder. Open the <code>index.html</code> it makes in a browser and try the links and the search.</p>
+<h3 id="47-print">47. Print <a class="anchor" href="#47-print" aria-hidden="true">#</a></h3>
+<p>Choose the paper (or a custom size), orientation, margins on each side, scale, header and footer, page numbers, page range, two-sided and black and white, and print with a preview.</p>
+<p><img src="images/en/tutorial/47-print.jpg" alt="Print" loading="lazy" /></p>
+<p><strong>Try it:</strong> Open <strong>File › Print…</strong> (or the toolbar Print button) and change the paper size, margins (custom too), header and footer and page numbers while watching the preview. <strong>Print</strong> sends it straight to the chosen printer.</p>
+<h2 id="9-customizing">9. Customizing <a class="anchor" href="#9-customizing" aria-hidden="true">#</a></h2>
+<h3 id="48-themes">48. Themes <a class="anchor" href="#48-themes" aria-hidden="true">#</a></h3>
+<p>The dice picks a random theme, the arrow lists them all; you can also make your own colours.</p>
+<p><img src="images/en/tutorial/48-theme.jpg" alt="Themes" loading="lazy" /></p>
+<p><strong>Try it:</strong> Change the theme with the dice button at the right of the toolbar, and open the theme list with the arrow beside it to choose one.</p>
+<h3 id="49-language">49. Language <a class="anchor" href="#49-language" aria-hidden="true">#</a></h3>
+<p>Switches between Korean and English (Ctrl+Shift+L).</p>
+<p><img src="images/en/tutorial/49-language.jpg" alt="Language" loading="lazy" /></p>
+<p><strong>Try it:</strong> Switch to Korean with the flag button on the toolbar (<code>Ctrl+Shift+L</code>) and back to English.</p>
+<h3 id="50-panels">50. Panels <a class="anchor" href="#50-panels" aria-hidden="true">#</a></h3>
+<p>Fold and unfold the side panels; drag their edges to resize them.</p>
+<p><img src="images/en/tutorial/50-panels.jpg" alt="Panels" loading="lazy" /></p>
+<p><strong>Try it:</strong> Collapse and expand the left and right panels with <code>Ctrl+Shift+1</code> and <code>Ctrl+Shift+2</code>. Drag a panel edge to change its width.</p>
+<h3 id="51-bottom-panel">51. Bottom panel <a class="anchor" href="#51-bottom-panel" aria-hidden="true">#</a></h3>
+<p>The panel under the notes. Tasks gathers every checklist of the vault and ticks them in place, Unresolved links lists the notes not made yet, and Log shows what the app reported in this session.</p>
+<p><img src="images/en/tutorial/51-bottomPanel.jpg" alt="Bottom panel" loading="lazy" /></p>
+<p><strong>Try it:</strong> Open the bottom panel with <code>Ctrl+Shift+3</code> and tick a box under <strong>Tasks</strong>: the note&#39;s <code>- [ ]</code> becomes <code>- [x]</code>. Click a name under <strong>Unresolved links</strong> to create that note.</p>
+<h3 id="52-settings">52. Settings <a class="anchor" href="#52-settings" aria-hidden="true">#</a></h3>
+<p>The editor (font, line numbers, folding), files &amp; links (where new notes and attachments go, link format), daily notes, screen effects.</p>
+<p><img src="images/en/tutorial/52-settings.jpg" alt="Settings" loading="lazy" /></p>
+<p><strong>Try it:</strong> Open the settings with <code>Ctrl+,</code> and turn on line numbers under <strong>Editor</strong>. Changes apply at once.</p>
+<h3 id="53-core-plugins">53. Core plugins <a class="anchor" href="#53-core-plugins" aria-hidden="true">#</a></h3>
+<p>Turn off what you do not use; it disappears from the menus and panes.</p>
+<p><img src="images/en/tutorial/53-plugins.jpg" alt="Core plugins" loading="lazy" /></p>
+<p><strong>Try it:</strong> In <strong>Tools › Core plugins…</strong> turn <strong>Slides</strong> off, check that it left the <strong>Tools</strong> menu, and turn it on again.</p>
+<h3 id="54-hotkeys">54. Hotkeys <a class="anchor" href="#54-hotkeys" aria-hidden="true">#</a></h3>
+<p>Change the hotkey of any command; clashes are shown.</p>
+<p><img src="images/en/tutorial/54-hotkeys.jpg" alt="Hotkeys" loading="lazy" /></p>
+<p><strong>Try it:</strong> In <strong>Tools › Hotkeys…</strong> find a command by name and press a new key for it. A key used by another command is marked.</p>
+<h2 id="10-help">10. Help <a class="anchor" href="#10-help" aria-hidden="true">#</a></h2>
+<h3 id="55-about">55. About <a class="anchor" href="#55-about" aria-hidden="true">#</a></h3>
+<p>The ⓘ button shows the version, build information and the author (SHKWON, knix008@naver.com). Errors open a popup with every detail, ready to copy.</p>
+<p><img src="images/en/tutorial/55-about.jpg" alt="About" loading="lazy" /></p>
+<p><strong>Try it:</strong> Open the About window with <code>F1</code> or the ⓘ toolbar button to see the version and build.</p>
+<h3 id="56-tutorial-document">56. Tutorial document <a class="anchor" href="#56-tutorial-document" aria-hidden="true">#</a></h3>
+<p>The tutorial document and the user&#39;s guide in the Help menu explain every feature with pictures.</p>
+<p><img src="images/en/tutorial/56-tutorialDoc.jpg" alt="Tutorial document" loading="lazy" /></p>
+<p><strong>Try it:</strong> Open <strong>Help › Tutorial document</strong> and <strong>Help › User&#39;s guide</strong>. At the top you can jump to a chapter, search the document and print it.</p>
+<h3 id="57-done">57. Done <a class="anchor" href="#57-done" aria-hidden="true">#</a></h3>
+<p>That is the tour. Run it again any time with F11 or Help › Tutorial. Now make a vault of your own!</p>
+<p><img src="images/en/tutorial/57-finish.jpg" alt="Done" loading="lazy" /></p>
+<p><strong>Try it:</strong> Make your own vault with <strong>New vault</strong> on the start page and write your first note. Any feature can be found by name in the <code>Ctrl+P</code> command palette.</p>
+</main>
+</div>
+<footer>MyMDShare v1.0.0 · © SHKWON (knix008@naver.com)</footer>
+</body>
+</html>

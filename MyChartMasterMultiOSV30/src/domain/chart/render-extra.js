@@ -1147,7 +1147,7 @@ function drawBollinger(ctx, plot, data) {
   }
 }
 
-/** A cell as a time stamp: a number as it is, a date as ms, an Excel serial as a date. */
+/** A cell as a time stamp: a number as it is, a date as ms, a spreadsheet serial as a date. */
 const timeOf = (v) => { if (v == null || v === '') return null; if (typeof v === 'number') return v; const d = parseDate(v); if (d != null) return d; const n = parseNumber(v); return n; };
 
 function drawGantt(ctx, plot, data) {

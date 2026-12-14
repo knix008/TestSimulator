@@ -8,7 +8,7 @@ import { drawResult } from '../yolo/draw.js';
 import { resultRecord, toCoco, toCsv, toJson, toYoloLabels } from '../yolo/formats.js';
 import { loadBitmap, refName, sampleImageRefs, stripExtension } from '../yolo/source.js';
 import { zipStore } from '../ui/zip.js';
-import { actButton, emptyState, metricCards, ms, nextFrame, viewBar } from './common.js';
+import { actButton, emptyState, menuButton, metricCards, ms, nextFrame, viewBar } from './common.js';
 
 const THUMB = 220;
 /** What a finished picture's tile says: its best class (classification) or how many objects. */
@@ -32,9 +32,9 @@ export class BatchView {
   barHtml() {
     const done = this.items.filter((i) => i.status === 'done').length;
     return viewBar([
-      actButton('addFiles', 'fileNew', t('batch.addFiles'), { disabled: this.running }) + actButton('addFolder', 'folderOpen', t('batch.addFolder'), { disabled: this.running }) + actButton('addSamples', 'picture', t('batch.addSamples'), { disabled: this.running }),
-      this.running ? actButton('stop', 'stop', t('batch.stop'), { primary: true }) : actButton('run', 'play', t('batch.run'), { primary: true, disabled: !this.items.length }),
-      actButton('exportMenu', 'exportFile', t('batch.export'), { disabled: !done || this.running }) + actButton('clear', 'trash', t('batch.clear'), { disabled: !this.items.length || this.running, labeled: false }),
+      // Run, Stop and export are on the toolbar; adding pictures is one list.
+      menuButton('addMenu', 'fileNew', t('batch.addMenu'), { disabled: this.running, tip: t('batch.addMenuTip') })
+        + actButton('clear', 'trash', t('batch.clear'), { disabled: !this.items.length || this.running, labeled: false }),
     ], `<span class="view-note">${escapeHtml(t('batch.count', { done, total: this.items.length }))}</span>`);
   }
 
@@ -152,6 +152,11 @@ export class BatchView {
     else if (act === 'addFolder') this.add(await this.app.pickImageFolder());
     else if (act === 'addSamples') this.add(sampleImageRefs());
     else if (act === 'run') await this.run();
+    else if (act === 'addMenu') this.app.dropMenu(el, { icon: 'fileNew', title: t('batch.addMenu') }, [
+      { id: 'files', label: t('batch.addFiles'), icon: 'fileNew', run: () => this.act('addFiles') },
+      { id: 'folder', label: t('batch.addFolder'), icon: 'folderOpen', run: () => this.act('addFolder') },
+      { id: 'samples', label: t('batch.addSamples'), icon: 'picture', run: () => this.act('addSamples') },
+    ]);
     else if (act === 'stop') { this.stopping = true; }
     else if (act === 'clear') { this.items = []; this.render(); }
     else if (act === 'exportMenu') this.app.exportMenu(el, (kind) => this.exportAs(kind), { png: false });
@@ -169,4 +174,9 @@ export class BatchView {
 
   /** Files dropped on the view. */
   drop(refs) { this.add(refs); }
+
+  // The toolbar's Stop and Export act here.
+  canStop() { return this.running; }
+  exportable() { return !this.running && this.items.some((i) => i.status === 'done'); }
+  exportFrom(anchorEl) { this.app.exportMenu(anchorEl, (kind) => this.exportAs(kind), { png: false }); }
 }

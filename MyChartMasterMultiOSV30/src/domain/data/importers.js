@@ -1,5 +1,5 @@
 // Reading data files into a table (table.js): CSV / TSV / text (delimiter found by itself), JSON (records, arrays,
-// column objects, Chart.js-style datasets), Excel .xlsx, OpenDocument .ods, XML records, HTML tables, Markdown
+// column objects, Chart.js-style datasets), .xlsx workbooks, OpenDocument .ods, XML records, HTML tables, Markdown
 // tables, and MyChartMaster's own .mychart (which also carries the chart). Pure (no DOM), async because ZIP
 // entries are inflated by DecompressionStream.
 import { moveFormula, shiftFormula } from './formula.js';
@@ -7,7 +7,13 @@ import { BUILTIN_FORMATS } from './numfmt.js';
 import { columnLetter, createTable, fromMatrix, inferTypes, coerceNumbers, maxOf, minOf, uniqueNames } from './table.js';
 import { isZip, readZip, zipText } from './zip.js';
 import { isCompoundFile, readXls } from './xls.js';
-import { attr, childrenNamed, findAll, findFirst, localName, parseXml, textOf } from './xml.js';
+import { modulesToSource, readVbaProject } from './vba.js';
+import { mashupFromPart, queriesFromSection, readMashup } from './mashup.js';
+import { readFileModel } from './xlsx-model.js';
+import { tableFromXml } from './sheet-tables.js';
+import { externalLinkFromXml, linkFormulaFromFile, readCoreProps, themeFromXml } from './office.js';
+import { attr, childrenNamed, decodeEntities, findAll, findFirst, localName, parseXml, textOf } from './xml.js';
+import { groupsFromLevels, readComments, readDrawing, readPageSetup, readPrintNames, readSparklines, readTabColor } from './xlsx-more.js';
 
 /** Data formats this program reads: id → [extensions, label]. */
 export const IMPORT_FORMATS = {
@@ -16,8 +22,8 @@ export const IMPORT_FORMATS = {
   tsv: [['tsv', 'tab'], 'TSV'],
   text: [['txt', 'dat', 'prn'], 'Text'],
   json: [['json', 'geojson'], 'JSON'],
-  xlsx: [['xlsx', 'xlsm'], 'Excel'],
-  xls: [['xls'], 'Excel 97-2003'],
+  xlsx: [['xlsx', 'xlsm'], 'Workbook'],
+  xls: [['xls'], '.xls (97-2003)'],
   ods: [['ods'], 'OpenDocument'],
   xml: [['xml'], 'XML'],
   html: [['html', 'htm'], 'HTML'],
@@ -45,7 +51,7 @@ export function detectFormat(name, bytes) {
 }
 
 /**
- * Text from bytes: a BOM decides (UTF-8, UTF-16 LE/BE); 'auto' tries UTF-8 and falls back to EUC-KR (Korean Excel
+ * Text from bytes: a BOM decides (UTF-8, UTF-16 LE/BE); 'auto' tries UTF-8 and falls back to EUC-KR (Korea spreadsheet
  * CSV) and then Windows-1252 when the bytes are not valid UTF-8.
  */
 export function decodeText(bytes, encoding = 'auto') {
@@ -126,7 +132,7 @@ export function splitDelimited(text, delimiter = ',') {
 
 export function parseDelimited(text, options = {}) {
   const body = String(text).replace(/^﻿/, '');
-  // "sep=;" on the first line (Excel's hint).
+  // "sep=;" on the first line (the spreadsheet's hint).
   const hint = /^sep=(.)\r?\n/i.exec(body);
   const delimiter = hint ? hint[1] : options.delimiter && options.delimiter !== 'auto' ? options.delimiter : guessDelimiter(body);
   const rows = splitDelimited(hint ? body.slice(hint[0].length) : body, delimiter);
@@ -188,7 +194,7 @@ const finishTable = (table, options) => coerceNumbers(inferTypes(table, options)
 
 // ───────────────────────── spreadsheets
 
-/** Excel (.xlsx): every sheet's cells; strings from the shared table, dates left as numbers unless a date style. */
+/** Workbooks (.xlsx): every sheet's cells; strings from the shared table, dates left as numbers unless a date style. */
 export async function parseXlsx(bytes, { sheet = 0, ...options } = {}) {
   const files = await readZip(bytes);
   const workbook = parseXml(zipText(files, 'xl/workbook.xml') ?? '');
@@ -196,7 +202,7 @@ export async function parseXlsx(bytes, { sheet = 0, ...options } = {}) {
   const targets = Object.fromEntries(findAll(rels, 'Relationship').map((r) => [attr(r, 'Id'), attr(r, 'Target')]));
   const sheets = findAll(workbook, 'sheet').map((s) => {
     const target = targets[attr(s, 'id')] ?? '';
-    return { name: attr(s, 'name') ?? 'Sheet', path: target.startsWith('/') ? target.slice(1) : `xl/${target.replace(/^\.\//, '')}` };
+    return { name: attr(s, 'name') ?? 'Sheet', hidden: ['hidden', 'veryHidden'].includes(attr(s, 'state')), path: target.startsWith('/') ? target.slice(1) : `xl/${target.replace(/^\.\//, '')}` };
   });
   if (!sheets.length) throw new Error('import.noSheets');
   const shared = findAll(parseXml(zipText(files, 'xl/sharedStrings.xml') ?? ''), 'si').map((si) => findAll(si, 't').map(textOf).join('') || textOf(si));
@@ -252,6 +258,20 @@ export async function parseXlsx(bytes, { sheet = 0, ...options } = {}) {
   // The formulas at their place in the data window's sheet (row 0: the column names).
   let extras = null;
   const sheetParts = xlsxSheetParts(xml, stylesXml, files, sheets[index].path, findAll(workbook, 'definedName'), index);
+  // Formulas › Calculation options: manual in the file → manual on the sheet.
+  sheetParts.sheetName = sheets[index].name;
+  // This program's own parts of the sheet (newer objects, edit ranges, background picture) in place of what the
+  // file format kept of them.
+  const ownMore = readBookPart(files)?.sheetMore?.[index] ?? null;
+  if (Array.isArray(ownMore?.objects)) { sheetParts.objects = ownMore.objects; sheetParts.any = true; }
+  if (ownMore?.editRanges || ownMore?.background) sheetParts.any = true;
+  // Links to other workbooks: "[1]Sheet1!A1" in the file → "[Book.xlsx]Sheet1!A1".
+  const links = fileLinks(files);
+  const linkFiles = links.map((l) => l.file);
+  const calcPr = findFirst(workbook, 'calcPr');
+  if (attr(calcPr, 'calcMode') === 'manual') { sheetParts.calc = { manual: true }; sheetParts.any = true; }
+  // Iterative calculation: loops worked out up to iterateCount times, until values move less than iterateDelta.
+  if (['1', 'true'].includes(attr(calcPr, 'iterate'))) { sheetParts.calc = { ...(sheetParts.calc ?? {}), iterate: true, max: Number(attr(calcPr, 'iterateCount') ?? 100) || 100, change: Number(attr(calcPr, 'iterateDelta') ?? 0.001) || 0.001 }; sheetParts.any = true; }
   if (formulaAt.size || formatAt.size || sheetParts.any) {
     const top = matrix.length - dense.length;
     const dc = Number.isFinite(left) ? left : 0;
@@ -265,7 +285,7 @@ export async function parseXlsx(bytes, { sheet = 0, ...options } = {}) {
       const [r, c] = key.split(',').map(Number);
       const R = r + dr;
       const C = c - dc;
-      if (R >= 1 && C >= 0 && C < cols) formulas[`${R},${C}`] = moveFormula(text, dr, -dc);
+      if (R >= 1 && C >= 0 && C < cols) formulas[`${R},${C}`] = moveFormula(linkFormulaFromFile(text, linkFiles), dr, -dc);
     }
     const formats = {};
     // Cell styles (font, fill, alignment, borders, unlocked), then the number format codes over them.
@@ -285,9 +305,143 @@ export async function parseXlsx(bytes, { sheet = 0, ...options } = {}) {
       if (R >= 1 && C >= 0 && C < cols) formats[`${R},${C}`] = { ...(formats[`${R},${C}`] ?? {}), fmt: 'custom', code };
     }
     const extra = placeSheetParts(sheetParts, dr, -dc, cols);
+    if (ownMore?.editRanges) extra.editRanges = ownMore.editRanges;
+    if (ownMore?.background) extra.background = ownMore.background;
     if (Object.keys(formulas).length || Object.keys(formats).length || Object.keys(extra).length) extras = { formulas, formats, widths: {}, ...extra };
   }
-  return { table, sheets: sheets.map((s) => s.name), sheet: index, extras };
+  const sheetMeta = sheets.map((s, i) => ({ hidden: s.hidden, color: i === index ? readTabColor(xml) : readTabColor(parseXml(zipText(files, s.path) ?? '')) }));
+  // The workbook's own parts: this program's (when it wrote the file), else what the file format has of them —
+  // the macro project, structure protection and the custom views.
+  let book = readBookPart(files);
+  const ownPart = Boolean(book);
+  const ownViews = book?.sheetViews?.[index];
+  if (book?.sheetViews) { book = { ...book }; delete book.sheetViews; }
+  if (book?.sheetMore) { book = { ...book }; delete book.sheetMore; }
+  // The theme, the document's properties and the linked workbooks' kept values, as the file has them.
+  if (!book?.theme) { const theme = themeFromXml(zipText(files, 'xl/theme/theme1.xml')); if (theme && theme.name !== 'office') book = { ...(book ?? {}), theme }; }
+  if (!book?.props) { const props = readCoreProps(zipText(files, 'docProps/core.xml')); if (Object.keys(props).some((k) => !['created', 'modified'].includes(k))) book = { ...(book ?? {}), props }; }
+  if (!book?.links && links.length) book = { ...(book ?? {}), links };
+  const views = Array.isArray(ownViews) && ownViews.length ? ownViews : fileViews(workbook, xml);
+  if (views.length) extras = { formulas: {}, formats: {}, widths: {}, ...(extras ?? {}), views };
+  if (!book?.macros && files.has('xl/vbaProject.bin')) {
+    try {
+      const project = readVbaProject(files.get('xl/vbaProject.bin'));
+      const bookCode = attr(findFirst(workbook, 'workbookPr') ?? {}, 'codeName') ?? 'ThisWorkbook';
+      const codeNames = new Map(sheets.map((s) => [decodeEntities(/<sheetPr\b[^>]*\bcodeName="([^"]*)"/.exec(zipText(files, s.path) ?? '')?.[1] ?? '').toUpperCase(), s.name]));
+      const macros = modulesToSource(project.modules, (code) => (String(code).toUpperCase() === String(bookCode).toUpperCase() ? null : codeNames.get(String(code).toUpperCase()) ?? null));
+      if (macros.trim()) book = { ...(book ?? {}), macros };
+    } catch { /* a damaged macro project: the data still opens */ }
+  }
+  // Queries as other programs keep them (the data mashup package), when this program's own are not in the file.
+  if (!book?.queries?.length) {
+    try {
+      const queries = await fileQueries(files, workbook, sheets.map((s) => s.name));
+      if (queries.length) book = { ...(book ?? {}), queries };
+    } catch { /* a damaged package: the data still opens */ }
+  }
+  // The data model of the program that made the file: its relationships and tables read, the model kept for saving.
+  if (!book?.fileModel) {
+    try {
+      const found = readFileModel(files, zipText(files, 'xl/workbook.xml') ?? '', sheets);
+      // A file this program wrote has the model as it was here (its own part): only the kept parts are added.
+      if (found && ownPart) book = found.fileModel ? { ...book, fileModel: found.fileModel } : book;
+      else if (found) {
+        const own = book?.model ?? {};
+        const model = { ...own, relationships: [...(own.relationships ?? []), ...found.model.relationships], tables: found.model.tables, ...(found.model.fileMeasures ? { fileMeasures: found.model.fileMeasures } : {}), ...(found.model.fileValues ? { fileValues: found.model.fileValues } : {}) };
+        book = { ...(book ?? {}), model, ...(found.fileModel ? { fileModel: found.fileModel } : {}) };
+      }
+    } catch { /* a model this program cannot read: the data still opens */ }
+  }
+  // CUBE cells this program wrote as values for other programs: their formulas again.
+  const cubeCells = book?.cubeCells?.[index];
+  if (book?.cubeCells) { book = { ...book }; delete book.cubeCells; }
+  if (cubeCells && typeof cubeCells === 'object') {
+    extras = { formulas: {}, formats: {}, widths: {}, ...(extras ?? {}) };
+    extras.formulas = { ...extras.formulas, ...cubeCells };
+  }
+  const wbProtect = findFirst(workbook, 'workbookProtection');
+  if (!book?.protect && wbProtect && /^(1|true)$/i.test(attr(wbProtect, 'lockStructure') ?? '')) book = { ...(book ?? {}), protect: { structure: true } };
+  return { table, sheets: sheets.map((s) => s.name), sheetMeta, sheet: index, extras, book };
+}
+
+/** The queries of the data mashup package in a custom XML part (other programs' queries), as this program's. */
+async function fileQueries(files, workbook, sheetNames) {
+  for (const [name, bytes] of files) {
+    if (!/^customXml\/item\d*\.xml$/i.test(name)) continue;
+    const pkg = mashupFromPart(bytes);
+    if (!pkg) continue;
+    const section = await readMashup(pkg);
+    if (!section) return [];
+    // A workbook name read by a query: its sheet and range (rows; a step makes the first the column names), or a
+    // table of the sheet (its column names its own).
+    const names = new Map(findAll(workbook, 'definedName').map((d) => [String(attr(d, 'name') ?? '').toUpperCase(), String(textOf(d) ?? '')]));
+    const tables = new Map();
+    for (const [path, data] of files) {
+      if (!/^xl\/tables\/table\d+\.xml$/i.test(path)) continue;
+      const tx = new TextDecoder().decode(data);
+      const tn = /<table\b[^>]*\bname="([^"]*)"/.exec(tx)?.[1]; const ref = /<table\b[^>]*\bref="([^"]*)"/.exec(tx)?.[1];
+      const sheetRel = [...files.keys()].find((k) => /^xl\/worksheets\/_rels\/sheet\d+\.xml\.rels$/i.test(k) && new TextDecoder().decode(files.get(k)).includes(path.replace(/^xl\//, '../')));
+      const sheetIndex = sheetRel ? Number(/sheet(\d+)\.xml\.rels$/i.exec(sheetRel)[1]) - 1 : -1;
+      if (tn && ref && sheetIndex >= 0) tables.set(decodeEntities(tn).toUpperCase(), { sheet: sheetNames[sheetIndex] ?? sheetNames[0], range: ref, headers: true });
+    }
+    const rangeOf = (n) => {
+      const key = String(n).toUpperCase();
+      if (tables.has(key)) return tables.get(key);
+      const def = names.get(key);
+      const m = def ? /^(?:'((?:[^']|'')+)'|([^!]+))!\$?([A-Z]+)\$?(\d+)(?::\$?([A-Z]+)\$?(\d+))?$/i.exec(decodeEntities(def).trim()) : null;
+      if (!m) return null;
+      return { sheet: (m[1] ?? m[2]).replace(/''/g, "'"), range: `${m[3]}${m[4]}${m[5] ? `:${m[5]}${m[6]}` : ''}`, headers: false };
+    };
+    return queriesFromSection(section, { rangeOf, id: (i) => `qx${i}${Date.now().toString(36)}` });
+  }
+  return [];
+}
+
+/** A sheet's custom views as the file format keeps them (names in the workbook, settings in the sheet). */
+function fileViews(workbook, xml) {
+  const names = new Map(findAll(workbook, 'customWorkbookView').map((v) => [String(attr(v, 'guid') ?? '').toUpperCase(), attr(v, 'name')]));
+  const out = [];
+  for (const v of findAll(xml, 'customSheetView')) {
+    const name = names.get(String(attr(v, 'guid') ?? '').toUpperCase());
+    if (!name) continue;
+    const pane = findFirst(v, 'pane');
+    const frozen = pane && attr(pane, 'state') === 'frozen';
+    out.push({ name, zoom: (Number(attr(v, 'scale')) || 100) / 100, gridlines: attr(v, 'showGridLines') !== '0' && attr(v, 'showGridLines') !== 'false', ...(frozen ? { freeze: { rows: Number(attr(pane, 'ySplit')) || 0, cols: Number(attr(pane, 'xSplit')) || 0 } } : {}) });
+  }
+  return out;
+}
+
+/** The workbooks a file links to: [{ file, sheets: { name: rows } }] in the order of its external references. */
+function fileLinks(files) {
+  const wb = zipText(files, 'xl/workbook.xml') ?? '';
+  const ids = [...wb.matchAll(/<externalReference\b[^>]*r:id="([^"]+)"/g)].map((m) => m[1]);
+  if (!ids.length) return [];
+  const rels = zipText(files, 'xl/_rels/workbook.xml.rels') ?? '';
+  const target = (xml, id) => { const m = new RegExp(`<Relationship\\b[^>]*Id="${id}"[^>]*>`).exec(xml); return m ? decodeEntities(/Target="([^"]*)"/.exec(m[0])?.[1] ?? '') : null; };
+  return ids.map((id) => {
+    const t = target(rels, id);
+    if (!t) return null;
+    const path = t.startsWith('/') ? t.slice(1) : `xl/${t.replace(/^\.\//, '')}`;
+    const xml = zipText(files, path);
+    if (!xml) return null;
+    const name = path.split('/').pop();
+    const own = zipText(files, path.replace(name, `_rels/${name}.rels`)) ?? '';
+    const file = decodeEntities(/Target="([^"]*)"/.exec(own)?.[1] ?? name).replace(/^file:\/+/, '');
+    return externalLinkFromXml(xml, decodeURIComponent(file));
+  }).filter(Boolean);
+}
+
+/** The workbook's own parts this program wrote into the file (macros, queries, data model …), or null. */
+function readBookPart(files) {
+  const xml = zipText(files, 'customXml/mychartmaster.xml');
+  const m = xml ? /<workbookParts\b[^>]*>([\s\S]*)<\/workbookParts>/.exec(xml) : null;
+  if (!m) return null;
+  try {
+    const book = JSON.parse(decodeEntities(m[1]));
+    return book && typeof book === 'object' && !Array.isArray(book) ? book : null;
+  } catch {
+    return null;
+  }
 }
 
 /** "A1:B3" → a box (zero-based), or null. */
@@ -359,16 +513,33 @@ function xlsxSheetParts(xml, styles, files, sheetPath, definedNames, sheetIndex)
   for (const d of definedNames) {
     const name = String(attr(d, 'name') ?? '');
     const local = attr(d, 'localSheetId');
-    if (!name || name.startsWith('_xlnm.') || (local != null && Number(local) !== sheetIndex)) continue;
+    // The program's own hidden names (print settings, the data model's tables …) are not the user's.
+    if (!name || /^_xl(nm|cn|pm|_)?\./i.test(name) || (local != null && Number(local) !== sheetIndex)) continue;
     const body = textOf(d).trim();
     const bang = body.lastIndexOf('!');
     const box = refBox(bang >= 0 ? body.slice(bang + 1) : body);
     if (box) out.names.push({ name, box });
     else if (bang < 0 && body) out.names.push({ name, value: body });
   }
+  // Outline levels, sparklines, pictures and shapes, print area and titles.
+  const levels = (nodes, key) => new Map(nodes.flatMap((n) => { const lv = Number(attr(n, 'outlineLevel')) || 0; if (!lv) return []; if (key === 'r') return [[Number(attr(n, 'r')) - 1, lv]]; const out = []; for (let c = Number(attr(n, 'min')); c <= Math.min(Number(attr(n, 'max')), Number(attr(n, 'min')) + 512); c++) out.push([c - 1, lv]); return out; }));
+  out.outline = { rows: groupsFromLevels(levels(findAll(xml, 'row'), 'r')), cols: groupsFromLevels(levels(findAll(xml, 'col'), 'c')) };
+  out.sparks = readSparklines(xml);
+  out.objects = readDrawing(files, sheetPath, zipText);
+  // Tables (Insert › Table): the table parts the sheet's relationships point to.
+  out.tables = findAll(parseXml(zipText(files, relPath) ?? ''), 'Relationship').filter((r) => /\/table$/.test(String(attr(r, 'Type') ?? ''))).map((r) => {
+    const target = String(attr(r, 'Target') ?? '');
+    const path = target.startsWith('/') ? target.slice(1) : `${sheetPath.replace(/[^/]+$/, '')}${target}`.replace(/[^/]+\/\.\.\//g, '');
+    const text = zipText(files, path);
+    return text ? tableFromXml(text) : null;
+  }).filter(Boolean);
+  Object.assign(out, readPrintNames(definedNames, sheetIndex));
+  // Page setup and manual breaks; notes and comment threads.
+  Object.assign(out, readPageSetup(xml));
+  Object.assign(out, readComments(files, sheetPath, zipText));
   out.styles = xlsxCellStyles(xml, styles);
-  out.any = Boolean(out.merges.length || out.hiddenRows.length || out.hiddenCols.length || out.heights.size || (out.freeze && !(out.freeze.rows === 1 && !out.freeze.cols))
-    || out.protect || out.valid.length || out.links.length || out.names.length || out.styles.size);
+  out.any = Boolean(out.tables.length || out.outline.rows.length || out.outline.cols.length || out.sparks.length || out.objects.length || out.printArea || out.printTitles ||out.merges.length || out.hiddenRows.length || out.hiddenCols.length || out.heights.size || (out.freeze && !(out.freeze.rows === 1 && !out.freeze.cols))
+    || out.protect || out.valid.length || out.links.length || out.names.length || out.styles.size || out.pageSetup || out.pageBreaks || Object.keys(out.notes).length || Object.keys(out.threads).length);
   return out;
 }
 
@@ -399,6 +570,43 @@ function placeSheetParts(parts, dr, dc, cols) {
   const ref = (b) => (b.r0 === b.r1 && b.c0 === b.c1 ? `${columnLetter(b.c0)}${b.r0 + 1}` : `${columnLetter(b.c0)}${b.r0 + 1}:${columnLetter(b.c1)}${b.r1 + 1}`);
   const names = Object.fromEntries(parts.names.map((n) => (n.value != null ? [n.name, n.value] : fits(move(n.box)) ? [n.name, ref(move(n.box))] : null)).filter(Boolean));
   if (Object.keys(names).length) out.names = names;
+  const span = ([a, b], d) => (b + d >= 0 ? [Math.max(0, a + d), b + d] : null);
+  const rowsG = (parts.outline?.rows ?? []).map((g) => span(g, dr)).filter(Boolean);
+  const colsG = (parts.outline?.cols ?? []).map((g) => span(g, dc)).filter((g) => g && g[0] < cols);
+  if (rowsG.length || colsG.length) out.outline = { ...(rowsG.length ? { rows: rowsG } : {}), ...(colsG.length ? { cols: colsG } : {}) };
+  if (parts.calc) out.calc = { ...parts.calc };
+  // Sparklines: their source moved like the cells when it is on this sheet (no sheet name, or this one's).
+  const sparks = {};
+  for (const sp of parts.sparks ?? []) {
+    const r = sp.r + dr;
+    const c = sp.c + dc;
+    if (r < 0 || c < 0) continue;
+    const bang = sp.src.lastIndexOf('!');
+    const b = /^\$?[A-Z]{1,3}\$?\d+(:\$?[A-Z]{1,3}\$?\d+)?$/i.test(sp.src.slice(bang + 1)) ? refBox(sp.src.slice(bang + 1).replace(/\$/g, '')) : null;
+    const own = bang < 0 || sp.src.slice(0, bang).replace(/^'|'$/g, '') === parts.sheetName;
+    sparks[`${r},${c}`] = { src: b && own ? ref(move(b)) : sp.src, type: sp.type, ...(sp.color ? { color: sp.color } : {}) };
+  }
+  if (Object.keys(sparks).length) out.sparks = sparks;
+  const tables = (parts.tables ?? []).map((t) => ({ ...t, ...move(t) })).filter((t) => fits(t) && t.r1 > t.r0).map((t) => ({ ...t, c1: Math.min(t.c1, cols - 1) }));
+  if (tables.length) out.tables = tables;
+  const objects = (parts.objects ?? []).map((o, k) => ({ id: `x${k + 1}`, ...o, r: Math.max(0, o.r + dr), c: Math.max(0, o.c + dc) }));
+  if (objects.length) out.objects = objects;
+  if (parts.printArea) { const b = move(parts.printArea); if (b.r1 >= 0 && b.c1 >= 0) out.printArea = { r0: Math.max(0, b.r0), c0: Math.max(0, b.c0), r1: b.r1, c1: b.c1 }; }
+  if (parts.pageSetup) out.pageSetup = { ...parts.pageSetup };
+  if (parts.pageBreaks) {
+    const rows = parts.pageBreaks.rows.map((r) => r + dr).filter((r) => r > 0);
+    const cl = parts.pageBreaks.cols.map((c) => c + dc).filter((c) => c > 0 && c < cols);
+    if (rows.length || cl.length) out.pageBreaks = { rows, cols: cl };
+  }
+  const shiftKeys = (obj) => Object.fromEntries(Object.entries(obj ?? {}).map(([k, v]) => { const [r, c] = k.split(',').map(Number); return [r + dr, c + dc, v]; }).filter(([r, c]) => r >= 0 && c >= 0 && c < cols).map(([r, c, v]) => [`${r},${c}`, v]));
+  const notes = shiftKeys(parts.notes);
+  if (Object.keys(notes).length) out.notes = notes;
+  const threads = shiftKeys(parts.threads);
+  if (Object.keys(threads).length) out.threads = threads;
+  if (parts.printTitles) {
+    const t = { rows: parts.printTitles.rows ? span(parts.printTitles.rows, dr) : null, cols: parts.printTitles.cols ? span(parts.printTitles.cols, dc) : null };
+    if (t.rows || t.cols) out.printTitles = t;
+  }
   return out;
 }
 
@@ -427,7 +635,9 @@ function xlsxCellStyles(xml, styles) {
       if (font && Number(attr(xf, 'fontId') ?? 0) !== 0) {
         if (on(font, 'b')) f.b = true;
         if (on(font, 'i')) f.i = true;
-        if (on(font, 'u')) f.u = true;
+        if (on(font, 'u')) { if (/double/i.test(String(attr(findFirst(font, 'u'), 'val') ?? ''))) f.u2 = true; else f.u = true; }
+        const va = String(attr(findFirst(font, 'vertAlign') ?? {}, 'val') ?? '');
+        if (va === 'superscript') f.sup = true; else if (va === 'subscript') f.sub = true;
         if (on(font, 'strike')) f.s = true;
         const size = Number(attr(findFirst(font, 'sz') ?? {}, 'val'));
         if (size > 0 && size !== baseSize) f.fs = size;
@@ -450,15 +660,17 @@ function xlsxCellStyles(xml, styles) {
       const al = findFirst(xf, 'alignment');
       if (al) {
         const h = attr(al, 'horizontal');
-        if (['left', 'center', 'right'].includes(h)) f.align = h;
+        if (['left', 'center', 'right', 'justify', 'distributed'].includes(h)) f.align = h;
         const v = { top: 'top', center: 'middle', bottom: 'bottom' }[attr(al, 'vertical')];
         if (v && v !== 'bottom') f.va = v;
         const indent = Number(attr(al, 'indent'));
         if (indent > 0) { f.ind = Math.min(15, Math.round(indent)); if (f.align === 'left') delete f.align; }
         if (['1', 'true'].includes(attr(al, 'wrapText'))) f.wrap = true;
+        if (['1', 'true'].includes(attr(al, 'shrinkToFit'))) f.shrink = true;
       }
       const pr = findFirst(xf, 'protection');
       if (pr && ['0', 'false'].includes(attr(pr, 'locked'))) f.unlocked = true;
+      if (pr && ['1', 'true'].includes(attr(pr, 'hidden'))) f.fhidden = true;
     }
     const value = Object.keys(f).length ? f : null;
     cache.set(id, value);
@@ -512,7 +724,7 @@ function xlsxNumberFormats(styles) {
   return out;
 }
 
-/** An Excel serial date as "YYYY-MM-DD" (with the time when it has one). */
+/** A spreadsheet serial date as "YYYY-MM-DD" (with the time when it has one). */
 export function excelDate(serial) {
   const ms = Math.round((serial - 25569) * 86400000);
   const d = new Date(ms);
@@ -521,7 +733,7 @@ export function excelDate(serial) {
   return serial % 1 ? `${iso.slice(0, 10)} ${iso.slice(11, 16)}` : iso.slice(0, 10);
 }
 
-/** Excel 97-2003 (.xls): the chosen sheet's values (hidden sheets left out); leading empty rows and columns go. */
+/** .xls (97-2003) (.xls): the chosen sheet's values (hidden sheets left out); leading empty rows and columns go. */
 export function parseXls(bytes, { sheet = 0, ...options } = {}) {
   const book = readXls(bytes, { toDate: (n, date1904) => excelDate(date1904 ? n + 1462 : n) });
   const visible = book.sheets.filter((x) => !x.hidden);
@@ -707,7 +919,7 @@ export async function importSheets(bytes, name = '', options = {}, first = null)
   for (let i = 0; i < done.sheets.length; i++) {
     const r = i === (done.sheet ?? 0) ? done : await importData(bytes, name, { ...options, format: done.format, sheet: i });
     const empty = !r.table.rows.length && r.table.columns.every((c) => !String(c.name ?? '').trim() || /^[A-Z]{1,3}$/.test(c.name));
-    if (!empty) out.push({ name: done.sheets[i], table: r.table, extras: r.extras ?? null });
+    if (!empty) out.push({ name: done.sheets[i], table: r.table, extras: r.extras ?? null, color: done.sheetMeta?.[i]?.color ?? null, hidden: Boolean(done.sheetMeta?.[i]?.hidden) });
   }
   return out.length ? out : null;
 }

@@ -128,6 +128,8 @@ await s.test('settings: defaults survive normalising, bad values are repaired', 
   const fixed = normalizeSettings({ ...d, sideWidth: 5, fontSize: 999, theme: 42 }, 'en');
   assert(fixed.sideWidth >= PANEL_MIN.left, `sideWidth ${fixed.sideWidth}`);
   assert(fixed.fontSize <= 20, `fontSize ${fixed.fontSize}`);
+  assert(d.showWelcome === true, 'the tutorial offer is on by default');
+  eq(normalizeSettings({ ...d, showWelcome: false }, 'en').showWelcome, false, 'the tutorial offer stays off');
 });
 
 await s.test('markdown: headings, tables, lists, code and links', async () => {

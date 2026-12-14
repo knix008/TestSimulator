@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="300" viewBox="0 0 640 300">
+<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a855f7"/><stop offset="1" stop-color="#ec4899"/></linearGradient></defs>
+<rect width="640" height="300" rx="22" fill="url(#bg)"/><circle cx="563" cy="259" r="62" fill="#fff" opacity="0.12"/><circle cx="589" cy="110" r="65" fill="#fff" opacity="0.14"/><circle cx="555" cy="232" r="43" fill="#fff" opacity="0.11"/><circle cx="300" cy="183" r="22" fill="#fff" opacity="0.05"/><circle cx="34" cy="285" r="71" fill="#fff" opacity="0.09"/><circle cx="394" cy="261" r="78" fill="#fff" opacity="0.14"/><circle cx="272" cy="54" r="55" fill="#fff" opacity="0.05"/><circle cx="174" cy="70" r="34" fill="#fff" opacity="0.12"/><circle cx="300" cy="92" r="46" fill="#fff" opacity="0.14"/><path d="M0 245.99148789886385 C160 224.93005487136543 320 271.57870705239475 640 216.22498934855685 V300 H0Z" fill="#fff" opacity="0.10"/>
+<rect x="44" y="70" width="140" height="140" rx="30" fill="#fff" opacity="0.95"/>
+<g transform="translate(60 86) scale(4.5)" fill="none" stroke="#a855f7" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" color="#a855f7"><path d="M18 5H7l6 7-6 7h11"/></g>
+<text x="214" y="138" font-family="system-ui, 'Segoe UI', 'Malgun Gothic', sans-serif" font-size="40" font-weight="700" fill="#fff">Study notes</text>
+<text x="216" y="178" font-family="system-ui, 'Segoe UI', 'Malgun Gothic', sans-serif" font-size="20" fill="#fff" opacity="0.9">Math, code, flash cards</text>
+</svg>

@@ -6,7 +6,7 @@
 // Every picture becomes an ImageBitmap; every video a blob: URL (same origin, so the canvas stays readable).
 import * as native from '../platform/native.js';
 import { describeDataYaml, isImageName, labelPathOf } from './dataset.js';
-import { BUNDLED_MODELS, datasetById, SAMPLE_IMAGES } from './catalog.js';
+import { BUNDLED_MODELS, datasetById, SAMPLE_IMAGES, SAMPLE_VIDEOS } from './catalog.js';
 
 const ROOT = new URL('../../', import.meta.url);
 export const bundledUrl = (relative) => new URL(relative, ROOT).href;
@@ -74,6 +74,20 @@ export const refName = (ref) => ref.name ?? (ref.kind === 'file' ? ref.file.name
 // ───────────────────────── sample pictures and models
 
 export const sampleImageRefs = () => SAMPLE_IMAGES.map((s) => ({ kind: 'bundled', path: `samples/images/${s.file}`, name: s.file, tasks: s.tasks }));
+const allSampleVideos = () => SAMPLE_VIDEOS.map((s) => ({ kind: 'bundled', path: `samples/videos/${s.file}`, name: s.file, id: s.id }));
+// The sample videos come with the sources and the web build, not with the installer: offered only when there.
+let sampleVideosThere = null;
+export const sampleVideoRefs = () => sampleVideosThere ?? [];
+
+/** Finds which sample videos are there (once, at start). */
+export async function checkSampleVideos() {
+  const all = allSampleVideos();
+  // The web build always has them; the desktop program asks for each file.
+  if (!native.isDesktop()) return (sampleVideosThere = all);
+  const there = await Promise.all(all.map((ref) => native.invoke('resource_exists', { rel: ref.path }).catch(() => false)));
+  sampleVideosThere = all.filter((_, i) => there[i]);
+  return sampleVideosThere;
+}
 export const bundledModelRef = (id) => {
   const m = BUNDLED_MODELS.find((b) => b.id === id);
   return m ? { kind: 'bundled', path: `models/${m.file}`, name: m.file } : null;

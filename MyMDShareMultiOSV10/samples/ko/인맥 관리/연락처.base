@@ -1,0 +1,9 @@
+filter: "[company]"
+views:
+  - name: "표"
+    type: "table"
+    columns: ["file.name", "company", "birthday", "file.tags"]
+  - name: "회사별"
+    type: "list"
+    columns: ["file.name", "company"]
+    group: "company"

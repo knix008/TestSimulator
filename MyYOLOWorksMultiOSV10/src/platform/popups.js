@@ -114,11 +114,15 @@ export class PopupHost {
     this.settle(kind, null);
     this.openCount = { ...this.openCount, [kind]: (this.openCount?.[kind] ?? 0) + 1 };
     this.opened.push({ kind, at: Date.now() });
-    const result = new Promise((resolve) => this.pending.set(kind, resolve));
+    let mine = null;
+    const result = new Promise((resolve) => { mine = resolve; this.pending.set(kind, resolve); });
     if (!this.useFrames) {
       const x = anchor ? anchor.x : window.screenX + (window.outerWidth - size.width) / 2;
       const y = anchor ? anchor.y : window.screenY + Math.max(40, (window.outerHeight - size.height) / 2);
       invoke('open_popup', { kind, x: Math.round(x), y: Math.round(y), width: size.width, height: size.height, show: true })
+        // Closed while its window was still being opened (the page it belongs to was left): the window,
+        // shown only now, goes away again instead of staying on the screen.
+        .then(() => { if (this.pending.get(kind) !== mine) invoke('close_popup', { kind }).catch(() => {}); })
         .catch((error) => { this.settle(kind, null); this.actions.get('error')?.(error); });
     } else {
       this.openFrame(kind, anchor);
@@ -136,6 +140,8 @@ export class PopupHost {
 
   /** Sends a message to an open popup. */
   post(kind, message) {
+    // `to`: every window hears an event sent to one (Tauri); the popup keeps the messages addressed to it.
+    message = { ...message, to: kind };
     const frame = this.frames.get(kind);
     if (frame) {
       frame.querySelector('iframe')?.contentWindow?.postMessage({ myyoloworksHost: true, ...message }, location.origin);
@@ -160,6 +166,9 @@ export class PopupHost {
   }
 
   hideMenu() {
+    // The menu's page learns it is closed (else, still "open", its blur handler could take the focus back
+    // and show the hidden window again). `at` names this menu: a newer one opened meanwhile stays.
+    this.post('menu', { type: 'menu-closed', at: popupParams('menu').at });
     this.settle('menu', null);
     if (this.frames.has('menu')) { this.removeFrame('menu'); return Promise.resolve(); }
     return isDesktop() ? invoke('hide_popup', { kind: 'menu' }).catch(() => {}) : Promise.resolve();

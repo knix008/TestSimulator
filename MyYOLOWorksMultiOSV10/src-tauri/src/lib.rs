@@ -385,8 +385,14 @@ async fn open_popup(app: AppHandle, kind: String, x: f64, y: f64, width: f64, he
     let _guard = CREATING.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     let label = format!("popup-{kind}");
     if let Some(window) = app.get_webview_window(&label) {
-        let _ = window.set_size(tauri::LogicalSize::new(width, height));
-        let _ = window.set_position(tauri::LogicalPosition::new(x, y));
+        // A menu still on the screen (another menu opening in its place) keeps its size and place until
+        // its page has drawn the new items and placed itself (place_popup): sized and moved first, the old
+        // items were seen shrunk to the default size at the unclamped anchor for a moment.
+        let keep = kind == "menu" && window.is_visible().unwrap_or(false);
+        if !keep {
+            let _ = window.set_size(tauri::LogicalSize::new(width, height));
+            let _ = window.set_position(tauri::LogicalPosition::new(x, y));
+        }
         let _ = app.emit_to(label.as_str(), "popup-refresh", kind.clone());
         if show.unwrap_or(true) && kind != "menu" {
             let _ = window.show();
@@ -714,6 +720,14 @@ async fn read_resource(app: AppHandle, rel: String) -> Result<tauri::ipc::Respon
     Ok(tauri::ipc::Response::new(bytes))
 }
 
+/// Whether a file of the program is there (the sample videos are not in the installer: only in the sources).
+#[tauri::command]
+fn resource_exists(app: AppHandle, rel: String) -> bool {
+    let parts: Vec<&str> = rel.split(['/', '\\']).collect();
+    let safe = parts.len() > 1 && ["models", "samples", "catalog"].contains(&parts[0]) && parts.iter().all(|p| !p.is_empty() && *p != "." && *p != ".." && !p.contains(':'));
+    safe && pyenv::resources_dir(&app).join(parts.iter().collect::<std::path::PathBuf>()).is_file()
+}
+
 #[tauri::command]
 async fn env_status(app: AppHandle, python_path: Option<String>) -> Result<serde_json::Value, String> {
     blocking(move || pyenv::status(&app, python_path)).await
@@ -973,6 +987,7 @@ pub fn run() {
             raise_test_panic,
             read_binary,
             read_resource,
+            resource_exists,
             env_status,
             env_install,
             env_remove,

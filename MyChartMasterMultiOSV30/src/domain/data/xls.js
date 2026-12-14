@@ -1,4 +1,4 @@
-// Excel 97–2003 (.xls) workbooks: the compound file (CFB) container, then the BIFF8 records of its "Workbook" stream
+// Old (97–2003) .xls workbooks: the compound file (CFB) container, then the BIFF8 records of its "Workbook" stream
 // (BIFF5 "Book" streams too, with 8-bit strings). Reads every worksheet's cell values: shared and inline strings,
 // numbers (RK, MULRK, NUMBER), booleans, errors and the cached results of formulas; date formats make date text.
 // Pure, no DOM.
@@ -90,7 +90,7 @@ function compoundStreams(bytes, wanted) {
   return found;
 }
 
-/** Format ids Excel has built in that show dates or times. */
+/** Format ids spreadsheet programs have built in that show dates or times. */
 const DATE_FORMAT_IDS = new Set([14, 15, 16, 17, 18, 19, 20, 21, 22, 45, 46, 47]);
 const isDateCode = (code) => /[ymdhs]/i.test(String(code).replace(/"[^"]*"|\[[^\]]*\]|\\./g, '')) && !/0\.0|#|General/i.test(code);
 const ERRORS = { 0x00: '#NULL!', 0x07: '#DIV/0!', 0x0f: '#VALUE!', 0x17: '#REF!', 0x1d: '#NAME?', 0x24: '#NUM!', 0x2a: '#N/A' };

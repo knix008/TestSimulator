@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- MyNetMeeting app icon: a raised 3D indigo tile with a video camera and, above it, three
+       people's heads in a row (a meeting). The tile sits in the centre (112…912 both ways); the
+       border is transparent. -->
+  <defs>
+    <linearGradient id="face" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#6d7cff"/>
+      <stop offset="0.55" stop-color="#4553e0"/>
+      <stop offset="1" stop-color="#2c33a8"/>
+    </linearGradient>
+    <radialGradient id="faceLight" cx="0.5" cy="0.08" r="0.75">
+      <stop offset="0" stop-color="#d6dcff" stop-opacity="0.5"/>
+      <stop offset="1" stop-color="#d6dcff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="side" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1d2380"/>
+      <stop offset="1" stop-color="#10144f"/>
+    </linearGradient>
+    <linearGradient id="bevel" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#eef0ff" stop-opacity="0.55"/>
+      <stop offset="0.35" stop-color="#ffffff" stop-opacity="0.08"/>
+      <stop offset="1" stop-color="#0b0e3a" stop-opacity="0.65"/>
+    </linearGradient>
+    <linearGradient id="innerShade" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0.6" stop-color="#0b0e3a" stop-opacity="0"/>
+      <stop offset="1" stop-color="#0b0e3a" stop-opacity="0.45"/>
+    </linearGradient>
+    <linearGradient id="body" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#dfe3f5"/>
+    </linearGradient>
+    <linearGradient id="lens" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#3a8bff"/>
+      <stop offset="1" stop-color="#1c3fb0"/>
+    </linearGradient>
+    <linearGradient id="dot" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ff6b6b"/>
+      <stop offset="1" stop-color="#e03131"/>
+    </linearGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="150%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="14"/>
+      <feOffset dy="16"/>
+      <feComponentTransfer><feFuncA type="linear" slope="0.45"/></feComponentTransfer>
+      <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <!-- tile: side, face, light, rim, inner shade -->
+  <rect x="112" y="136" width="800" height="776" rx="176" fill="url(#side)"/>
+  <rect x="112" y="112" width="800" height="760" rx="176" fill="url(#face)"/>
+  <rect x="112" y="112" width="800" height="760" rx="176" fill="url(#faceLight)"/>
+  <rect x="118" y="118" width="788" height="748" rx="170" fill="none" stroke="url(#bevel)" stroke-width="12"/>
+  <rect x="112" y="112" width="800" height="760" rx="176" fill="url(#innerShade)"/>
+  <!-- three people above the camera -->
+  <g filter="url(#shadow)">
+    <circle cx="352" cy="258" r="46" fill="#ffd25a"/>
+    <path d="M282 360 a70 62 0 0 1 140 0 z" fill="#ffd25a"/>
+    <circle cx="512" cy="242" r="52" fill="#7cf0c8"/>
+    <path d="M432 360 a80 72 0 0 1 160 0 z" fill="#7cf0c8"/>
+    <circle cx="672" cy="258" r="46" fill="#ff9fb7"/>
+    <path d="M602 360 a70 62 0 0 1 140 0 z" fill="#ff9fb7"/>
+  </g>
+  <!-- video camera -->
+  <g filter="url(#shadow)">
+    <rect x="216" y="410" width="440" height="330" rx="62" fill="url(#body)"/>
+    <path d="M676 520 L808 446 Q830 434 830 460 L830 690 Q830 716 808 704 L676 630 Z" fill="url(#body)"/>
+    <circle cx="436" cy="575" r="112" fill="#1a2266"/>
+    <circle cx="436" cy="575" r="86" fill="url(#lens)"/>
+    <circle cx="410" cy="548" r="26" fill="#ffffff" fill-opacity="0.75"/>
+    <circle cx="600" cy="462" r="22" fill="url(#dot)"/>
+  </g>
+</svg>

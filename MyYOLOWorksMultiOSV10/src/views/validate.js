@@ -62,9 +62,7 @@ export class ValidateView {
 
   barHtml() {
     return viewBar([
-      this.running ? actButton('stop', 'stop', t('validate.stop'), { primary: true }) : actButton('run', 'play', t('validate.run'), { primary: true, tip: t('validate.runTip') }),
-      actButton('openDataset', 'folderOpen', t('validate.openDataset'), { disabled: this.running, tip: t('validate.openDatasetTip') }),
-      actButton('exportCsv', 'csvFile', t('validate.exportCsv'), { disabled: !this.summary || this.running }),
+      // Run, Stop, Open (a dataset) and Export (CSV) are on the toolbar.
     ], `<span class="view-note" data-progress></span>`);
   }
 
@@ -262,5 +260,9 @@ export class ValidateView {
 
   settingsChanged(keys) { if (keys.some((k) => k.startsWith('validate'))) this.render(); }
   modelChanged() { this.summary = null; this.python = null; this.render(); }
-}
 
+  // The toolbar's Stop and Export act here.
+  canStop() { return this.running; }
+  exportable() { return Boolean(this.summary) && !this.running; }
+  exportFrom() { this.exportCsv(); }
+}

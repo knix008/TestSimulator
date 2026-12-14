@@ -86,6 +86,8 @@ By default the window's close button hides the window to the tray, and the serve
 
 **Arrange cards** puts the cards back in their first places. With **Show the start page** off, the dashboard opens directly from the next start.
 
+At start a **Start the tutorial** window opens over the start page. Its **Offer the tutorial at start** check, or the same switch in **Preferences › Start page**, decides whether it opens at the next starts. Leaving the start page closes it; **Help › Start the tutorial** opens it again.
+
 ## The pages
 
 ### Dashboard

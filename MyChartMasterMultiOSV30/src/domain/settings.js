@@ -34,7 +34,7 @@ export const DATE_FORMATS = ['iso', 'ko', 'us', 'eu'];
 export const PAPERS = ['A3', 'A4', 'A5', 'B4', 'B5', 'Letter', 'Legal', 'Tabloid'];
 /** Where the data grid sits: under the chart, or beside it. */
 export const PANE_LAYOUTS = ['grid-bottom', 'grid-right', 'chart-only'];
-/** The data panel: the Excel-like sheet (the data window's, embedded) or the simple table. */
+/** The data panel: the spreadsheet sheet (the data window's, embedded) or the simple table. */
 export const GRID_STYLES = ['sheet', 'simple'];
 /** Default size of a new chart's picture (pixels) — the export window starts from it. */
 export const CHART_SIZES = [[800, 500], [1024, 640], [1280, 720], [1600, 900], [1920, 1080], [600, 600], [1080, 1080], [1200, 630]];

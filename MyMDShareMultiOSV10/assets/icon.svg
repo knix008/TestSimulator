@@ -1,0 +1,108 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- MyMDShare app icon: a raised 3D indigo tile with a Markdown note (a heading
+       mark, text lines and a highlighted [[link]]) linked to three other notes.
+       The tile sits in the exact centre (112…912 both ways); the border is
+       transparent. Lit softly from above (no bright top-left corner): a thick
+       extruded side, a top light band, an inner shadow at the bottom. -->
+  <defs>
+    <!-- face: indigo, a little lighter at the top centre, deeper at the bottom -->
+    <linearGradient id="face" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#6f63f0"/>
+      <stop offset="0.55" stop-color="#4a3cc9"/>
+      <stop offset="1" stop-color="#2c2189"/>
+    </linearGradient>
+    <radialGradient id="faceLight" cx="0.5" cy="0.08" r="0.75">
+      <stop offset="0" stop-color="#a99cff" stop-opacity="0.45"/>
+      <stop offset="1" stop-color="#a99cff" stop-opacity="0"/>
+    </radialGradient>
+    <!-- extruded side: the tile's thickness -->
+    <linearGradient id="side" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#231a6e"/>
+      <stop offset="1" stop-color="#120c40"/>
+    </linearGradient>
+    <linearGradient id="sideShine" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#000000" stop-opacity="0.25"/>
+      <stop offset="0.5" stop-color="#8f84ff" stop-opacity="0.22"/>
+      <stop offset="1" stop-color="#000000" stop-opacity="0.3"/>
+    </linearGradient>
+    <!-- rim: a soft light top edge, dark at the bottom -->
+    <linearGradient id="bevel" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#d9d4ff" stop-opacity="0.55"/>
+      <stop offset="0.35" stop-color="#ffffff" stop-opacity="0.08"/>
+      <stop offset="1" stop-color="#0e0838" stop-opacity="0.65"/>
+    </linearGradient>
+    <!-- inner shadow along the bottom of the face -->
+    <linearGradient id="innerShade" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0.6" stop-color="#0e0838" stop-opacity="0"/>
+      <stop offset="1" stop-color="#0e0838" stop-opacity="0.45"/>
+    </linearGradient>
+    <linearGradient id="gloss" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.22"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="sheet" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.24"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0.1"/>
+    </linearGradient>
+    <linearGradient id="barA" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffd166"/><stop offset="1" stop-color="#f4a21a"/>
+    </linearGradient>
+    <linearGradient id="barB" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#d6f1ff"/>
+    </linearGradient>
+    <linearGradient id="barC" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ff8fa3"/><stop offset="1" stop-color="#ef476f"/>
+    </linearGradient>
+    <linearGradient id="diamond" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#bfe9ff"/>
+    </linearGradient>
+    <filter id="shadow" x="-30%" y="-300%" width="160%" height="700%">
+      <feGaussianBlur stdDeviation="22"/>
+    </filter>
+    <filter id="barShadow" x="-20%" y="-40%" width="140%" height="200%">
+      <feDropShadow dx="0" dy="9" stdDeviation="8" flood-color="#0e0838" flood-opacity="0.55"/>
+    </filter>
+    <marker id="arrow" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="4" markerHeight="4" orient="auto">
+      <path d="M0 0L10 5L0 10z" fill="#ffffff"/>
+    </marker>
+    <clipPath id="faceClip"><rect x="112" y="112" width="800" height="760" rx="170"/></clipPath>
+  </defs>
+
+  <!-- soft shadow on the ground (inside the transparent border) -->
+  <ellipse cx="512" cy="950" rx="380" ry="34" fill="#0b0630" opacity="0.5" filter="url(#shadow)"/>
+  <!-- extruded side: the tile's thickness (tile spans y 112…912, centred) -->
+  <rect x="112" y="152" width="800" height="760" rx="170" fill="url(#side)"/>
+  <rect x="112" y="152" width="800" height="760" rx="170" fill="url(#sideShine)"/>
+  <!-- face -->
+  <rect x="112" y="112" width="800" height="760" rx="170" fill="url(#face)"/>
+  <rect x="112" y="112" width="800" height="760" rx="170" fill="url(#faceLight)"/>
+  <g clip-path="url(#faceClip)">
+    <!-- links from the note to three other notes, and between them (the graph) -->
+    <g fill="none" stroke="#ffffff" stroke-width="14" stroke-linecap="round" opacity="0.9">
+      <path d="M590 330L728 292M590 520L760 540M560 720L640 790M728 292L760 540M760 540L640 790"/>
+    </g>
+    <g filter="url(#barShadow)">
+      <!-- the note: a Markdown page -->
+      <rect x="226" y="206" width="380" height="560" rx="34" fill="url(#barB)"/>
+      <!-- the linked notes -->
+      <circle cx="736" cy="290" r="62" fill="url(#barA)"/>
+      <circle cx="768" cy="540" r="54" fill="url(#barC)"/>
+      <circle cx="640" cy="790" r="46" fill="url(#diamond)"/>
+    </g>
+    <!-- heading mark and title, text lines, a [[link]] in the accent colour -->
+    <g fill="#4a3cc9"><path d="M274 262h22l-6 54h-22zM310 262h22l-6 54h-22zM262 278h80v14h-80zM258 296h80v14h-80z"/></g>
+    <g fill="#2a1f78" opacity="0.75">
+      <rect x="362" y="266" width="196" height="40" rx="20"/>
+      <rect x="266" y="362" width="292" height="20" rx="10"/><rect x="266" y="406" width="250" height="20" rx="10"/>
+      <rect x="266" y="560" width="292" height="20" rx="10"/><rect x="266" y="604" width="210" height="20" rx="10"/>
+      <rect x="266" y="676" width="160" height="20" rx="10"/>
+    </g>
+    <rect x="262" y="468" width="300" height="44" rx="22" fill="#f4a21a"/>
+    <rect x="290" y="482" width="244" height="16" rx="8" fill="#ffffff" opacity="0.95"/>
+    <!-- a soft light band across the top (even, not a bright corner) and the inner shadow at the bottom -->
+    <path d="M112 112h800v250C700 300 324 300 112 362z" fill="url(#gloss)"/>
+    <rect x="112" y="112" width="800" height="760" fill="url(#innerShade)"/>
+  </g>
+  <!-- bevel rim: soft light top, dark bottom -->
+  <rect x="120" y="120" width="784" height="744" rx="163" fill="none" stroke="url(#bevel)" stroke-width="16"/>
+</svg>

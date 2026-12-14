@@ -63,7 +63,7 @@ export const CHART_EXTENSIONS = ['mychart', 'csv', 'tsv', 'tab', 'txt', 'json', 
 const OPEN_FILTERS = () => [
   { name: 'Charts and data (*.mychart, *.csv, *.xlsx, *.xls, *.ods, *.json, *.tsv, *.xml, *.html, *.md)', extensions: CHART_EXTENSIONS },
   { name: 'MyChartMaster (*.mychart)', extensions: ['mychart'] },
-  { name: 'Excel (*.xlsx, *.xls)', extensions: ['xlsx', 'xlsm', 'xls'] },
+  { name: 'Workbook (*.xlsx, *.xls)', extensions: ['xlsx', 'xlsm', 'xls'] },
   { name: 'CSV / TSV / Text (*.csv, *.tsv, *.txt)', extensions: ['csv', 'tsv', 'tab', 'txt'] },
   { name: 'JSON (*.json)', extensions: ['json'] },
   { name: 'All files (*.*)', extensions: ['*'] },
@@ -71,17 +71,19 @@ const OPEN_FILTERS = () => [
 /** Save types: charts, data, pictures, documents. */
 export const SAVE_TYPES = {
   mychart: { name: 'MyChartMaster (*.mychart)', extensions: ['mychart'] },
-  xlsx: { name: 'Excel (*.xlsx)', extensions: ['xlsx'] },
+  xlsx: { name: 'Workbook (*.xlsx)', extensions: ['xlsx'] },
+  xlsm: { name: 'Macro-enabled workbook (*.xlsm)', extensions: ['xlsm'] },
   tsv: { name: 'TSV (*.tsv)', extensions: ['tsv'] },
   txt: { name: 'Plain text (*.txt)', extensions: ['txt'] },
   csv: { name: 'CSV (*.csv)', extensions: ['csv'] },
   json: { name: 'JSON (*.json)', extensions: ['json'] },
   png: { name: 'PNG (*.png)', extensions: ['png'] },
+  webm: { name: 'WebM video (*.webm)', extensions: ['webm'] },
   svg: { name: 'SVG (*.svg)', extensions: ['svg'] },
   html: { name: 'HTML (*.html)', extensions: ['html', 'htm'] },
   md: { name: 'Markdown (*.md)', extensions: ['md'] },
   pdf: { name: 'PDF (*.pdf)', extensions: ['pdf'] },
-  docx: { name: 'Word (*.docx)', extensions: ['docx'] },
+  docx: { name: 'DOCX (*.docx)', extensions: ['docx'] },
   jpg: { name: 'JPEG (*.jpg)', extensions: ['jpg', 'jpeg'] },
   gif: { name: 'GIF (*.gif)', extensions: ['gif'] },
   webp: { name: 'WebP (*.webp)', extensions: ['webp'] },
@@ -353,3 +355,63 @@ export async function clipboardRead() {
   if (isDesktop()) return invoke('clipboard_read');
   return navigator.clipboard.readText();
 }
+
+// ───────────────────────── web data (sheet)
+
+/**
+ * A web address's text: through the backend on the desktop (sites refuse the web view's own requests), fetch() on
+ * the web. Every answer is also kept on this computer (the last one of each address, newest 300, up to 4 MB each);
+ * without a connection the kept answer is given instead and `offlineAnswer` hears of it (the time it was fetched).
+ */
+export async function httpGet(url) {
+  try {
+    const text = await httpGetLive(url);
+    if (typeof text === 'string' && text.length <= WEB_KEEP_MAX) keepAnswer(url, text);
+    return text;
+  } catch (error) {
+    const kept = await idbGet(`web:${url}`).catch(() => null);
+    if (!kept || typeof kept.text !== 'string') throw error;
+    for (const fn of offlineListeners) { try { fn(url, kept.at, error); } catch { /* a listener's own trouble */ } }
+    return kept.text;
+  }
+}
+async function httpGetLive(url) {
+  const fake = globalThis.__MYCHARTMASTER_HTTP__;
+  if (typeof fake === 'function') return fake(url);
+  if (isDesktop()) return invoke('http_get', { url });
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return response.text();
+}
+/** A JSON request's answer as text (the AI functions' local server): through the backend on the desktop. */
+export async function httpPost(url, body) {
+  if (isDesktop()) return invoke('http_post', { url, body });
+  const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return response.text();
+}
+const WEB_KEEP_MAX = 4 * 1024 * 1024;
+const WEB_KEEP_COUNT = 300;
+const offlineListeners = new Set();
+/** fn(url, fetchedAt, error) when an answer comes from what was kept (no connection). Returns the remover. */
+export function offlineAnswer(fn) { offlineListeners.add(fn); return () => offlineListeners.delete(fn); }
+let keepChain = Promise.resolve();
+function keepAnswer(url, text) {
+  keepChain = keepChain.then(async () => {
+    const at = Date.now();
+    await idbSet(`web:${url}`, { text, at });
+    const index = ((await idbGet('web-index')) ?? []).filter((u) => u !== url);
+    index.push(url);
+    for (const old of index.splice(0, Math.max(0, index.length - WEB_KEEP_COUNT))) await idbDelete(`web:${old}`);
+    await idbSet('web-index', index);
+  }).catch(() => {});
+  return keepChain;
+}
+/** Every kept answer forgotten (Settings › clear data). */
+export async function forgetWebAnswers() {
+  const index = (await idbGet('web-index').catch(() => null)) ?? [];
+  for (const u of index) await idbDelete(`web:${u}`).catch(() => {});
+  await idbDelete('web-index').catch(() => {});
+}
+/** [modified ms, size] of a file, or null (desktop; the web build has no shared files). */
+export const fileStamp = (path) => (isDesktop() ? invoke('file_stamp', { path }) : Promise.resolve(null));

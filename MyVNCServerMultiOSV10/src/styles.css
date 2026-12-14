@@ -521,6 +521,11 @@ html.popup-kind-menu.popup-showing #app { background: transparent; }
 /* Label | control rows share one label column per popup (--label-col, measured in popup.js), so every control starts on the same line. */
 .row:has(> .row-label):not(.col-row):not(.recent-row) { display: grid; grid-template-columns: var(--label-col, 200px) minmax(0, 1fr); }
 .row-label .icon { color: var(--muted); width: 16px; height: 16px; }
+/* The preferences: one label column as wide as the tab's longest label (at least --label-col), so no
+   label is cut and every control starts at the same place. */
+.prefs-grid:has(> .row) { display: grid; grid-template-columns: minmax(var(--label-col, 200px), max-content) minmax(0, 1fr); column-gap: 10px; align-content: start; }
+.prefs-grid > * { grid-column: 1 / -1; }
+.pref-body.prefs-grid > .row:has(> .row-label):not(.col-row):not(.recent-row) { grid-template-columns: subgrid; }
 .row-control { display: inline-flex; align-items: center; gap: 8px; flex: 1; min-width: 0; justify-content: flex-start; }
 /* A button beside a segmented choice in one row takes the choice's height (Baselines › Scope). */
 .row-control > .segmented ~ .button { align-self: stretch; height: auto; min-height: 0; padding-top: 0; padding-bottom: 0; }
@@ -651,6 +656,15 @@ kbd { min-width: 128px; font-family: Consolas, Menlo, monospace; font-size: 0.82
 .about-top { display: flex; gap: 18px; align-items: flex-start; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
 .about-icon { width: 128px; height: 128px; flex: none; filter: drop-shadow(0 6px 10px var(--shadow)); }
 .about-icon.small { width: 84px; height: 84px; }
+/* The start page's tutorial offer (dialogs.js welcomePopup). */
+.welcome { display: flex; flex-direction: column; gap: 12px; }
+.welcome-top { display: flex; gap: 14px; align-items: center; }
+.welcome-top p { margin: 0; line-height: 1.5; }
+.welcome-icon { width: 64px; height: 64px; flex: none; filter: drop-shadow(0 4px 8px var(--shadow)); }
+.welcome-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.welcome-steps li { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 8px; background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.welcome-num { width: 22px; height: 22px; flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--accent); color: #fff; font-size: 0.82em; font-weight: 700; }
+.welcome-show { margin-top: 2px; }
 .about-text { flex: 1; min-width: 0; }
 .about-name { font-size: 1.5em; font-weight: 700; }
 .about-version { font-size: 0.7em; color: var(--accent); }

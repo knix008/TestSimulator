@@ -63,7 +63,7 @@ export class WebApp {
     this.page = await launch(`${this.server.url}?nowelcome`, { width: this.width, height: this.height });
     await this.page.waitFor('!!window.__mychartmaster && !!document.querySelector(".start-board")', 30000);
     await this.page.eval(HOOKS);
-    // Most cases drive the simple data table (.dg-*); the Excel-like sheet panel has cases of its own (grid.sheet*).
+    // Most cases drive the simple data table (.dg-*); the spreadsheet sheet panel has cases of its own (grid.sheet*).
     await this.page.eval(`(window.__mychartmaster.actions.updateSettings({ gridStyle: 'simple', dataMain: false, workbook: false }), 1)`);
   }
 

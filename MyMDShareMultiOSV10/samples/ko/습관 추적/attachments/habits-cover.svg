@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="300" viewBox="0 0 640 300">
+<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#14b8a6"/><stop offset="1" stop-color="#6366f1"/></linearGradient></defs>
+<rect width="640" height="300" rx="22" fill="url(#bg)"/><circle cx="471" cy="276" r="29" fill="#fff" opacity="0.08"/><circle cx="528" cy="90" r="43" fill="#fff" opacity="0.08"/><circle cx="464" cy="85" r="74" fill="#fff" opacity="0.07"/><circle cx="227" cy="266" r="39" fill="#fff" opacity="0.05"/><circle cx="111" cy="28" r="77" fill="#fff" opacity="0.14"/><circle cx="241" cy="188" r="68" fill="#fff" opacity="0.10"/><circle cx="436" cy="224" r="65" fill="#fff" opacity="0.11"/><circle cx="295" cy="142" r="19" fill="#fff" opacity="0.07"/><circle cx="230" cy="72" r="86" fill="#fff" opacity="0.11"/><path d="M0 244.90618358831853 C160 209.41181297414005 320 282.8280894551426 640 212.23372938344255 V300 H0Z" fill="#fff" opacity="0.10"/>
+<rect x="44" y="70" width="140" height="140" rx="30" fill="#fff" opacity="0.95"/>
+<g transform="translate(60 86) scale(4.5)" fill="none" stroke="#14b8a6" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" color="#14b8a6"><rect x="3" y="4" width="6" height="6" rx="1"/><path d="M4.5 7l1.2 1.2L8 5.8"/><rect x="3" y="14" width="6" height="6" rx="1"/><path d="M12 7h9M12 17h9"/></g>
+<text x="214" y="138" font-family="system-ui, 'Segoe UI', 'Malgun Gothic', sans-serif" font-size="40" font-weight="700" fill="#fff">습관 추적</text>
+<text x="216" y="178" font-family="system-ui, 'Segoe UI', 'Malgun Gothic', sans-serif" font-size="20" fill="#fff" opacity="0.9">날짜별 표·주간 회고</text>
+</svg>

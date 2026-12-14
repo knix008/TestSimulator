@@ -4,15 +4,17 @@
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 import APP_ICON from '../assets/icon-256.png';
-import { ChartDoc, newChartOptions } from './domain/chart/doc.js';
+import { ChartDoc, cleanBook, newChartOptions } from './domain/chart/doc.js';
 import { blankTable, SAMPLE_GROUPS, SAMPLES, starterFor } from './domain/chart/samples.js';
 import { CHART_GROUPS, CHART_IDS, chartName, chartType } from './domain/chart/types.js';
-import { chartDataTable, renderChart } from './domain/chart/render.js';
+import { chartDataTable, normalizeChart, renderChart } from './domain/chart/render.js';
 import { CHART_THEMES, chartTheme, CUSTOM_THEME_KEYS, palette, PALETTES } from './domain/chart/palettes.js';
 import { cellText, createTable, columnStats, deleteColumns, deleteRows, insertColumn, insertRow, matchingRows, parseNumber, renameColumn, setCell, sortRows, transpose, cloneTable, inferTypes, normalizeCell, columnLetter } from './domain/data/table.js';
 import { clipboardText, detectFormat, importData, importPasted, importSheets, IMPORT_EXTENSIONS, splitDelimited } from './domain/data/importers.js';
 import { DATA_FORMATS, exportData, toXlsx, toXlsxBook } from './domain/data/exporters.js';
-import { isFormula } from './domain/data/formula.js';
+import { isFormula, setWorkbook } from './domain/data/formula.js';
+import { startExternal } from './external-data.js';
+import { linkRows } from './domain/data/office.js';
 import { cellKey, clearBox, cloneSheet, hasFormulas, hasSheet, normalizeSheet, recalcTable, setInput, sheetCells, shiftSheet, sortBox, tableFromCells } from './domain/data/sheet.js';
 import { chartSvg, CHART_FORMATS, exportChart } from './domain/export/chartexport.js';
 import { addRecent, loadRecent, loadRecentDirs, removeRecent, storeRecent, storeRecentDirs } from './domain/recent.js';
@@ -27,6 +29,7 @@ import { applyFont, applyTheme, randomThemeId, resolveTheme, themeName } from '.
 import { escapeHtml, isMac, keyLabel } from './ui/dom.js';
 import { bindSteppers } from './stepper.js';
 import { AnimatedBackground } from './ui/background.js';
+import { dropPoint, imageType } from './ui/dropfiles.js';
 import { sampleIcon, startPageHtml } from './ui/startpage.js';
 import { startBoard } from './ui/startboard.js';
 import { editField, fieldItems, isTextField } from './ui/fieldmenu.js';
@@ -38,7 +41,7 @@ const desktop = native.isDesktop();
 const appWindow = desktop ? getCurrentWindow() : null;
 const popups = new PopupHost();
 const prefersDark = () => Boolean(globalThis.matchMedia?.('(prefers-color-scheme: dark)').matches);
-const VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '1.0.2';
+const VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '1.0.3';
 
 const state = {
   settings: loadSettings(globalThis.localStorage),
@@ -177,14 +180,17 @@ async function openBytes(name, bytes, { path = null, handle = null, quiet = fals
       // file, each with its own chart.
       const sheets = await importSheets(bytes, name, importOptions(), result);
       if (sheets && sheets.length > 1) {
-        doc = ChartDoc.fromSheets(sheets.map((x) => ({ name: x.name, table: x.table, chart: chartForTable(x.table, name, { title: x.name }), sheet: normalizeSheet(x.extras) })), { name: `${stripExtension(name)}.mychart`, active: Math.max(0, sheets.findIndex((x) => x.name === result.sheets?.[result.sheet ?? 0])) });
+        doc = ChartDoc.fromSheets(sheets.map((x) => ({ name: x.name, table: x.table, chart: chartForTable(x.table, name, { title: x.name }), sheet: normalizeSheet(x.extras), color: x.color ?? null, hidden: Boolean(x.hidden) })), { name: `${stripExtension(name)}.mychart`, active: Math.max(0, sheets.findIndex((x) => x.name === result.sheets?.[result.sheet ?? 0])) });
       } else {
         const only = sheets?.[0] ?? { name: null, table: result.table, extras: result.extras };
         if (!only.table.rows.length) throw new Error('import.empty');
         doc = new ChartDoc({ name: `${stripExtension(name)}.mychart`, table: only.table, chart: chartForTable(only.table, name) });
         doc.sheet = normalizeSheet(only.extras);
         if (only.name) doc.pages[0].name = only.name;
+        if (only.color ?? result.sheetMeta?.[result.sheet ?? 0]?.color) doc.setPageColor(0, only.color ?? result.sheetMeta[result.sheet ?? 0].color);
       }
+      // The workbook's own parts this program saved in the file (macros, queries, data model …).
+      if (result.book) doc.book = cleanBook(result.book);
       doc.dirty = true;
       doc.source = { name, path, sheets: result.sheets ?? null };
     }
@@ -371,10 +377,24 @@ async function closeAll() {
 
 // ───────────────────────── editing the data and the chart
 
+/** Formulas reading other sheets ("Sheet2!B3", "'My data'!A1:C9") read them from the chart being changed. */
+function bindWorkbook(doc) {
+  setWorkbook((name) => doc?.bookRows(name) ?? null, () => (doc ? { names: doc.sheetNames(), current: doc.activePage, language: getLanguage(), model: doc.book?.model ?? null, tables: doc.allTables().map((t) => (t.sheet === doc.sheetNames()[doc.activePage] ? { ...t, sheet: null } : t)), links: linkRows(doc.book?.links) } : {}));
+}
+// Web data in formulas (WEBSERVICE …): when an answer arrives the active chart's formulas are worked out again.
+startExternal(() => {
+  const doc = activeDoc();
+  if (!doc || !hasFormulas(doc.sheet)) return;
+  bindWorkbook(doc);
+  doc.table = recalcTable(doc.table, doc.sheet);
+  refreshView({});
+});
+
 /** Applies a new table to the active chart (one undo step). */
 function changeTable(table, { merge = null, message = null, sheet } = {}) {
   const doc = activeDoc();
   if (!doc) return;
+  bindWorkbook(doc);
   // The data window's formulas are calculated again after every change (sheet: new extras, null drops them).
   const extras = sheet === undefined ? doc.sheet : sheet;
   doc.setTable(recalcTable(table, extras), { merge, sheet: extras });
@@ -508,6 +528,7 @@ function selectSheet(i) {
   const doc = activeDoc();
   if (!doc || state.showStart) return false;
   state.view?.grid.commit?.();
+  bindWorkbook(doc);
   if (!doc.selectPage(i)) return false;
   doc.gridFilter = null;
   if (state.view) state.view.animateNext = true;
@@ -523,9 +544,37 @@ function stepSheet(direction) {
   selectSheet((doc.activePage + direction + doc.pages.length) % doc.pages.length);
 }
 
+/** Review › Protect workbook: sheets are not added, removed, renamed, moved, hidden or coloured (a notice says why). */
+function structureLocked(doc) {
+  if (!doc?.structureLocked()) return false;
+  notify('error', t('notice.bookProtected'));
+  syncSheet(true);
+  return true;
+}
+
+/**
+ * A shared workbook merged with what others saved: the sheets (by position: { name, table, sheet }) and the workbook
+ * parts at once, one undo step. Sheets past the end are added, missing ones removed.
+ */
+function replaceBookPages(doc, pages, workbook) {
+  doc.remember();
+  pages.forEach((p, i) => {
+    const table = messageTable(p.table);
+    const sheet = normalizeSheet(p.sheet);
+    if (i === doc.activePage) { doc.table = table; doc.sheet = sheet; doc.chart = normalizeChart(doc.chart, table); }
+    else if (doc.pages[i]) { doc.pages[i].table = table; doc.pages[i].sheet = sheet; }
+    else doc.addPage({ name: doc.uniqueSheetName(String(p.name ?? 'Sheet')), table, chart: chartForTable(table, String(p.name ?? 'Sheet')), sheet }, { at: i, select: false });
+    if (doc.pages[i] && p.name && doc.pages[i].name !== p.name) doc.renamePage(i, String(p.name));
+  });
+  while (doc.pages.length > Math.max(1, pages.length)) { if (doc.activePage === doc.pages.length - 1) doc.selectPage(0); doc.pages.pop(); }
+  if (workbook !== undefined) doc.book = cleanBook(workbook);
+  doc.dirty = true;
+}
+
 /** A new, empty sheet after the active one (a small table to fill in, a column chart). */
 function addSheet() {
   const doc = activeDoc();
+  if (structureLocked(doc)) return;
   if (!doc) return;
   state.view?.grid.commit?.();
   const table = blankTable(lang());
@@ -539,6 +588,7 @@ function addSheet() {
 
 function duplicateSheet(i = activeDoc()?.activePage) {
   const doc = activeDoc();
+  if (structureLocked(doc)) return;
   if (!doc || i == null) return;
   doc.duplicatePage(i);
   refreshView({});
@@ -547,6 +597,7 @@ function duplicateSheet(i = activeDoc()?.activePage) {
 
 async function renameSheet(i = activeDoc()?.activePage) {
   const doc = activeDoc();
+  if (structureLocked(doc)) return;
   if (!doc || i == null || !doc.pages[i]) return;
   const old = doc.pages[i].name;
   const result = await popups.open('prompt', { icon: 'edit', title: t('sheets.rename'), label: t('sheets.name'), value: old });
@@ -559,6 +610,7 @@ async function renameSheet(i = activeDoc()?.activePage) {
 
 async function deleteSheet(i = activeDoc()?.activePage) {
   const doc = activeDoc();
+  if (structureLocked(doc)) return;
   if (!doc || i == null || doc.pages.length < 2) return;
   const name = doc.pages[i].name;
   const choice = await ask({ icon: 'warning', title: t('sheets.delete'), message: t('sheets.deleteAsk', { name }), buttons: [{ id: 'cancel', label: t('confirm.cancel'), primary: true }, { id: 'delete', label: t('sheets.delete'), icon: 'trash', danger: true }] });
@@ -569,9 +621,70 @@ async function deleteSheet(i = activeDoc()?.activePage) {
   notify('info', t('notice.sheetDeleted', { name }));
 }
 
+/** Sheet tab colours (sheet menu › Tab colour), the standard spreadsheet colours. */
+export const TAB_COLORS = { red: '#c00000', orange: '#ed7d31', yellow: '#ffc000', green: '#70ad47', teal: '#4bacc6', blue: '#4472c4', purple: '#7030a0', gray: '#7f7f7f' };
+
+function colorSheet(i, color) {
+  const doc = activeDoc();
+  if (structureLocked(doc)) return;
+  if (!doc || i == null || !doc.setPageColor(i, color)) return;
+  refreshView({});
+  syncSheet(true);
+}
+
+function hideSheet(i = activeDoc()?.activePage) {
+  const doc = activeDoc();
+  if (structureLocked(doc)) return;
+  if (!doc || i == null) return;
+  if (!doc.setPageHidden(i, true)) { notify('error', t('sheets.lastVisible')); return; }
+  refreshView({});
+  syncSheet(true);
+  notify('info', t('notice.sheetHidden', { name: doc.pages[i].name }));
+}
+
+/** Shows a hidden sheet: the one named, or (several hidden) the one picked from a list. */
+async function unhideSheet(target = null) {
+  const doc = activeDoc();
+  if (structureLocked(doc)) return;
+  if (!doc) return;
+  const hidden = doc.hiddenPages();
+  if (!hidden.length) { notify('info', t('sheets.noneHidden')); return; }
+  let i = target ?? (hidden.length === 1 ? hidden[0] : null);
+  if (i == null) {
+    const picked = await popups.open('menu', { items: hidden.map((k) => ({ id: `unhide:${k}`, label: doc.pages[k].name, icon: 'sheetWindow' })), name: 'unhide', header: { icon: 'eye', title: t('sheets.unhide') } }, { anchor: { x: 200, y: 200 } });
+    const id = typeof picked === 'string' ? picked : picked?.id;
+    if (!id || !String(id).startsWith('unhide:')) return;
+    i = Number(String(id).slice(7));
+  }
+  if (!doc.setPageHidden(i, false)) return;
+  selectSheet(i);
+  refreshView({});
+  syncSheet(true);
+}
+
 function moveSheet(direction, i = activeDoc()?.activePage) {
   const doc = activeDoc();
+  if (structureLocked(doc)) return;
   if (!doc || i == null || !doc.movePage(i, direction)) return;
+  refreshView({});
+  syncSheet(true);
+}
+
+/**
+ * A sheet tab dragged between tabs: `slot` is the place among the tabs as they were (0 = before the first, n = after
+ * the last). With `copy` (Ctrl held) a copy of the sheet goes there and the sheet itself stays.
+ */
+function dragSheet(i, slot, copy = false) {
+  const doc = activeDoc();
+  if (!doc || structureLocked(doc) || !doc.pages[i] || !Number.isFinite(slot)) return;
+  const n = doc.pages.length;
+  const place = Math.max(0, Math.min(n, slot));
+  let from = i;
+  if (copy) { from = doc.duplicatePage(i); if (from < 0) return; }
+  const target = copy ? place : place > i ? place - 1 : place;
+  if (!copy && from === target) return;
+  while (from < target && doc.movePage(from, 1)) from += 1;
+  while (from > target && doc.movePage(from, -1)) from -= 1;
   refreshView({});
   syncSheet(true);
 }
@@ -586,11 +699,19 @@ function sheetMenu(event, i) {
   const handlers = {
     'custom:add': () => addSheet(), 'custom:rename': () => renameSheet(k), 'custom:duplicate': () => duplicateSheet(k), 'custom:delete': () => deleteSheet(k),
     'custom:left': () => moveSheet(-1, k), 'custom:right': () => moveSheet(1, k),
+    'custom:hide': () => hideSheet(k), 'custom:unhide': () => unhideSheet(), 'custom:color:none': () => colorSheet(k, null),
+    ...Object.fromEntries(Object.entries(TAB_COLORS).map(([name, hex]) => [`custom:color:${name}`, () => colorSheet(k, hex)])),
   };
   return showMenu([
     { id: 'custom:add', label: t('sheets.add'), icon: 'plus' },
     { id: 'custom:rename', label: t('sheets.rename'), icon: 'edit' },
     { id: 'custom:duplicate', label: t('sheets.duplicate'), icon: 'duplicate' },
+    { id: 'submenu:tabColor', label: t('sheets.tabColor'), icon: 'palette', submenu: true, children: [
+      ...Object.entries(TAB_COLORS).map(([name, hex]) => ({ id: `custom:color:${name}`, label: t(`sheets.color.${name}`), icon: 'dot', checked: doc.pages[k]?.color === hex })),
+      { separator: true }, { id: 'custom:color:none', label: t('sheets.color.none'), icon: 'close', checked: !doc.pages[k]?.color },
+    ] },
+    { id: 'custom:hide', label: t('sheets.hide'), icon: 'eye', disabled: doc.pages.filter((p) => !p.hidden).length < 2 },
+    { id: 'custom:unhide', label: t('sheets.unhide'), icon: 'eye', disabled: !doc.hiddenPages().length },
     { separator: true },
     { id: 'custom:left', label: t('sheets.moveLeft'), icon: 'chevronLeft', disabled: k <= 0 },
     { id: 'custom:right', label: t('sheets.moveRight'), icon: 'chevronRight', disabled: k >= doc.pages.length - 1 },
@@ -610,7 +731,7 @@ function redo() {
 }
 
 const gridSel = () => state.view?.grid.selection() ?? { r0: 0, r1: 0, c0: 0, c1: 0 };
-/** The data panel shows the embedded Excel-like sheet (not the simple table). */
+/** The data panel shows the embedded spreadsheet sheet (not the simple table). */
 // The workbook layout always edits in the sheet.
 const sheetMode = () => state.settings.gridStyle === 'sheet' || Boolean(state.settings.workbook);
 /** The data takes the main area and the chart the panel — not while the data is in its own window (the chart comes back to the middle), nor in "chart only". */
@@ -830,9 +951,11 @@ async function exportDataAs(format) {
   if (!doc) return undefined;
   const [ext, , mime] = DATA_FORMATS[format] ?? DATA_FORMATS.csv;
   try {
-    const content = format !== 'xlsx' ? exportData(doc.table, format, { title: doc.chart.title })
-      : doc.pages.length > 1 ? await toXlsxBook(doc.allPages().map((p) => ({ name: p.name, table: p.table, sheet: p.sheet })))
-        : await toXlsx(doc.table, { sheetName: doc.chart.title || 'Data', sheet: doc.sheet });
+    // xlsm: the workbook with its macro module as a macro project the spreadsheet program runs.
+    const macros = format === 'xlsm';
+    const content = format !== 'xlsx' && !macros ? exportData(doc.table, format, { title: doc.chart.title })
+      : doc.pages.length > 1 ? await toXlsxBook(doc.allPages().map((p) => ({ name: p.name, table: p.table, sheet: p.sheet, color: p.color ?? null, hidden: Boolean(p.hidden) })), { book: doc.book, macros })
+        : await toXlsx(doc.table, { sheetName: doc.chart.title || 'Data', sheet: doc.sheet, color: doc.pages[0]?.color ?? null, book: doc.book, macros });
     return saveExport(`${exportBase(doc)}-data.${ext}`, ext, content, mime);
   } catch (error) {
     return showError('error.export', error);
@@ -952,7 +1075,7 @@ const commands = {
   saveAs: { icon: 'saveAs', label: 'action.saveAs', key: 'Ctrl+Shift+S', enabled: hasDoc, run: () => saveDoc(activeDoc(), { saveAs: true }) },
   exportChart: { icon: 'exportChart', label: 'action.exportChart', key: 'Ctrl+E', enabled: hasDoc, run: () => openExport() },
   ...Object.fromEntries(Object.keys(CHART_FORMATS).map((f) => [`export:${f}`, { icon: { svg: 'svgFile', pdf: 'pdfFile', html: 'htmlFile', docx: 'reportWord', markdown: 'reportMarkdown' }[f] ?? 'imageFormat', label: `format.${f}`, enabled: hasDoc, run: () => openExport(f) }])),
-  ...Object.fromEntries(Object.keys(DATA_FORMATS).map((f) => [`exportData:${f}`, { icon: f === 'xlsx' ? 'xlsxFile' : f === 'json' ? 'jsonFile' : 'csvFile', label: `dataFormat.${f}`, enabled: hasDoc, run: () => exportDataAs(f) }])),
+  ...Object.fromEntries(Object.keys(DATA_FORMATS).map((f) => [`exportData:${f}`, { icon: f === 'xlsx' || f === 'xlsm' ? 'xlsxFile' : f === 'json' ? 'jsonFile' : 'csvFile', label: `dataFormat.${f}`, enabled: hasDoc, run: () => exportDataAs(f) }])),
   print: { icon: 'print', label: 'action.print', key: 'Ctrl+P', enabled: hasDoc, run: () => printChart() },
   startPage: { icon: 'home', label: 'action.startPage', key: 'Ctrl+Shift+H', run: () => showStartPage(true) },
   exit: { icon: 'exit', label: 'action.exit', key: 'Ctrl+Q', run: () => requestExit() },
@@ -1096,12 +1219,12 @@ const MENUS = {
   chart: [...CHART_GROUPS.map((g) => sub(`types:${g.id}`)), 'prevType', 'nextType', '-', 'editTitle', 'toggleLabels', sub('legend'), 'toggleGrid', 'toggleTrend', '-', sub('chartThemes'), sub('palettes'), sub('chartBackground'), 'resetStyle', '-', 'showInspector'],
   help: ['welcome', 'tutorial', 'tutorialDoc', 'userGuide', 'shortcuts', '-', 'settings', 'about'],
 };
-const MENU_ICONS = { file: 'file', edit: 'edit', view: 'eye', insert: 'insertCells', format: 'fillColor', formulas: 'functionIcon', data: 'dataGrid', review: 'noteAdd', chart: 'chartColumn', help: 'question' };
+const MENU_ICONS = { file: 'file', edit: 'edit', view: 'eye', insert: 'insertCells', draw: 'oPen', pageLayout: 'pageSetup', format: 'fillColor', formulas: 'functionIcon', data: 'dataGrid', review: 'noteAdd', developer: 'macros', chart: 'chartColumn', help: 'question' };
 
 // The workbook layout: the main window is the data editor. Its one menu bar and one toolbar hold the program's
 // commands and the sheet's (the sheet's own rows are hidden): sheet commands are "sx:<id>", sent to the sheet.
 const sheetUi = { catalog: null, enabled: {}, checked: {}, fmt: {} };
-const SHEET_DROPS = ['borderMenu', 'condMenu', 'tableMenu', 'cellStyleMenu'];
+const SHEET_DROPS = ['alignMenu', 'sortFilterMenu', 'borderMenu', 'condMenu', 'tableMenu', 'cellStyleMenu'];
 /** The sheet's commands as main-window commands (label, icon and shortcut from the sheet; run in the sheet). */
 function installSheetCommands(catalog) {
   sheetUi.catalog = catalog;
@@ -1130,14 +1253,17 @@ function sheetCommand(id, context) {
 const sheetMenuIds = (name, skip = []) => (sheetUi.catalog?.menus?.[name] ?? []).filter((id) => !skip.includes(id)).map((id) => (id === '-' ? '-' : `sx:${id}`));
 function workbookMenus() {
   return {
-    file: ['newBlank', 'newChart', 'open', 'recent', sub('sampleList'), '-', 'sx:importReplace', '-', 'closeTab', 'closeAll', '-', 'save', 'saveAs', 'sx:saveFile', 'sx:saveFileAs', sub('exportData'), '-', 'sx:print', 'sx:printSelection', '-', 'startPage', 'exit'],
+    file: ['newBlank', 'newChart', 'open', 'recent', sub('sampleList'), '-', 'sx:importReplace', '-', 'closeTab', 'closeAll', '-', 'save', 'saveAs', 'sx:saveFile', 'sx:saveFileAs', sub('exportData'), '-', 'sx:print', 'sx:printSelection', '-', 'sx:docProperties', 'sx:inspectDocument', '-', 'startPage', 'exit'],
     edit: ['undo', 'redo', '-', ...sheetMenuIds('edit', ['undo', 'redo'])],
     view: ['leftPanel', 'rightPanel', 'bottomPanel', 'statusBar', '-', ...sheetMenuIds('view', ['workbookPanel', 'propertiesPanel']), '-', 'detachData', 'attachData', 'workbook', '-', 'toggleTooltips', sub('appearance')],
     insert: sheetMenuIds('insert'),
+    draw: sheetMenuIds('draw'),
+    pageLayout: sheetMenuIds('pageLayout'),
     format: sheetMenuIds('format'),
     formulas: sheetMenuIds('formulas'),
     data: [...sheetMenuIds('data', ['makeChart', 'chartRange', 'importReplace']), '-', sub('sheets'), 'importData', 'replaceData', 'pasteData', 'dataStats'],
     review: sheetMenuIds('review'),
+    developer: sheetMenuIds('developer'),
     chart: ['sx:makeChart', 'detachChart', 'chartWindowFromSelection', 'newChartFromSelection', 'clearDataRange', '-', 'seriesInColumns', 'seriesInRows', '-', 'exportChart', sub('exportAs'), 'copyImage'],
     help: MENUS.help,
   };
@@ -1148,10 +1274,10 @@ const WORKBOOK_TOOLBAR = [
   ['undo', 'redo'],
   ['sx:cut', 'sx:copy', 'sx:paste', 'sx:formatPainter'],
   ['sx:bold', 'sx:italic', 'sx:underline', 'sx:textColor', 'sx:fillColor'],
-  ['sx:alignLeft', 'sx:alignCenter', 'sx:alignRight', 'sx:wrapText', 'sx:mergeCenter'],
+  ['sx:alignMenu', 'sx:wrapText', 'sx:mergeCenter'],
   ['sx:borderMenu', 'sx:condMenu', 'sx:cellStyleMenu'],
-  ['sx:numberFormat', 'sx:formatCurrency', 'sx:formatPercent', 'sx:decimalMore', 'sx:decimalLess'],
-  ['sx:sortAsc', 'sx:filter', 'sx:find'],
+  ['sx:numberFormat', 'sx:decimalMore', 'sx:decimalLess'],
+  ['sx:sortFilterMenu', 'sx:find'],
   ['sx:autoSum', 'sx:insertFunction'],
   ['sx:makeChart', 'detachChart'],
 ];
@@ -1177,7 +1303,8 @@ const TOOLBAR = [
   ['prevType', 'nextType', 'toggleLabels', 'cycleLegend', 'paletteMenu'],
   ['zoomOut', 'zoomIn', 'zoomFit'],
 ];
-const TOOLBAR_RIGHT = ['tutorial', 'themeSplit', 'language', 'settings', 'about'];
+// The tutorial is in the Help menu; About stays on the toolbar (and in Help).
+const TOOLBAR_RIGHT = ['themeSplit', 'language', 'settings', 'about'];
 
 function renderShell() {
   root.innerHTML = `
@@ -1221,6 +1348,7 @@ function renderMenubar() {
     <button class="menubar-item ${state.openMenu === name ? 'open' : ''}" data-menu="${name}" role="menuitem" aria-haspopup="true" title="${escapeHtml(t(`menu.${name}`))}">${icon(MENU_ICONS[name])}<span>${escapeHtml(t(`menu.${name}`))}</span></button>`).join('')
     + `${project}<div class="menubar-drag" data-window-drag></div>${controls}`;
   renderTitleProject();
+  updateMinimumWidth();
 }
 
 function renderTitleProject() {
@@ -1337,7 +1465,14 @@ function updateMinimumWidth() {
     const toolbar = root.querySelector('#toolbar');
     const ts = getComputedStyle(toolbar);
     const tools = natural(root.querySelector('.toolbar-inner')) + parseFloat(ts.paddingLeft) + parseFloat(ts.paddingRight) + parseFloat(ts.borderLeftWidth) + parseFloat(ts.borderRightWidth);
-    const menus = natural(root.querySelector('#menubar'));
+    // The menu bar is "tight" (no program name or version, less spacing) when the full one does not fit; menu
+    // icons and names always show, and the window's minimum width is the tight bar's.
+    const menubar = root.querySelector('#menubar');
+    menubar.classList.remove('tight');
+    const full = natural(menubar);
+    menubar.classList.add('tight');
+    const menus = natural(menubar);
+    menubar.classList.toggle('tight', full > window.innerWidth);
     const width = Math.ceil(Math.max(menus, tools, 900) + 4);
     if (Math.abs(width - state.minWidth) < 1) return;
     state.minWidth = width;
@@ -1513,9 +1648,15 @@ async function onStartAction(target) {
 }
 
 function sampleItems() {
-  const items = SAMPLES.map((s) => ({ id: `custom:sample:${s.id}`, label: s[lang()]?.[0] ?? s.id, icon: sampleIcon(s) }));
+  // Thirty samples are too many for one panel: one submenu per subject (business, finance, …).
+  const item = (s) => ({ id: `custom:sample:${s.id}`, label: s[lang()]?.[0] ?? s.id, icon: sampleIcon(s) });
+  const items = SAMPLE_GROUPS.map((g) => {
+    const list = SAMPLES.filter((s) => s.group === g.id);
+    return { id: `submenu:samples-${g.id}`, label: g[lang()] ?? g.en, icon: list[0] ? sampleIcon(list[0]) : 'samples', submenu: true, children: list.map(item) };
+  }).filter((g) => g.children.length);
+  const loose = SAMPLES.filter((s) => !SAMPLE_GROUPS.some((g) => g.id === s.group)).map(item);
   const handlers = Object.fromEntries(SAMPLES.map((s) => [`custom:sample:${s.id}`, () => openSample(s.id)]));
-  return { items, handlers, header: { icon: 'samples', title: t('submenu.sampleList') } };
+  return { items: [...items, ...loose], handlers, header: { icon: 'samples', title: t('submenu.sampleList') } };
 }
 
 function sampleMenu(anchor) {
@@ -1750,6 +1891,12 @@ async function showMenu(items, anchor, name = 'context', context = {}) {
     state.lastMenuClose = { name, at: Date.now() };
     renderMenubar();
   }
+  if (result?.step && menusNow()[name] && name !== 'context') {
+    const names = [...root.querySelectorAll('#menubar [data-menu]')].map((b) => b.dataset.menu);
+    const at = names.indexOf(name);
+    if (at >= 0) openMenubarMenu(names[(at + result.step + names.length) % names.length]);
+    return undefined;
+  }
   const id = result?.id;
   if (!id) return undefined;
   if (id.startsWith('submenu:')) {
@@ -1757,16 +1904,54 @@ async function showMenu(items, anchor, name = 'context', context = {}) {
     const at = result.at ?? anchor;
     const where = { x: at.x, y: at.y, flipY: at.flipY ?? at.y };
     if (key === 'sampleList') { const dynamic = sampleItems(); return showMenu(dynamic.items, where, name, { ...context, handlers: { ...context.handlers, ...dynamic.handlers }, header: dynamic.header }); }
+    if (key.startsWith('samples-')) {
+      const dynamic = sampleItems();
+      const group = dynamic.items.find((x) => x.id === id);
+      return group ? showMenu(group.children, where, name, { ...context, handlers: { ...context.handlers, ...dynamic.handlers }, header: { icon: group.icon, title: group.label } }) : undefined;
+    }
+    if (!SUBMENUS[key]) return undefined;
     return showMenu(menuItems(SUBMENUS[key].items), where, name, { ...context, header: { icon: SUBMENUS[key].icon, title: t(`submenu.${key}`) } });
   }
   if (id.startsWith('custom:')) return context.handlers?.[id]?.();
   return run(id, context);
 }
 
+// The data layout's menus are long: their sections are named submenus (opening beside the menu), so every menu
+// fits on the screen whole. The lists stay flat (menusNow); groups are made when a menu is shown.
+const MENU_GROUPS = {
+  file: [['fileSheet', ['sx:saveFile', 'sx:saveFileAs']], ['fileInfo', ['sx:docProperties', 'sx:inspectDocument']]],
+  edit: [['editPaste', ['sx:pasteValues', 'sx:pasteFormats', 'sx:pasteTranspose', 'sx:pasteSpecial']], ['editFill', ['sx:fillDown', 'sx:fillRight', 'sx:fillSeries', 'sx:flashFill']], ['editClear', ['sx:clearContents', 'sx:clearFormats', 'sx:clearAll']], ['editSelect', ['sx:selectAll', 'sx:selectRegion', 'sx:selectRow', 'sx:selectColumn']], ['editGoTo', ['sx:goTo', 'sx:goToSpecial']]],
+  view: [['viewPanels', ['leftPanel', 'rightPanel', 'bottomPanel', 'statusBar']], ['viewZoom', ['sx:zoomIn', 'sx:zoomOut', 'sx:zoom100', 'sx:zoomSelection']], ['viewFreeze', ['sx:freezePanes', 'sx:freezeTop', 'sx:freezeFirstColumn', 'sx:unfreezePanes']], ['viewShow', ['sx:gridlines', 'sx:headings', 'sx:formulaBar', 'sx:showFormulas', 'sx:showNotes']], ['viewModes', ['sx:normalView', 'sx:pageBreakPreview', 'sx:pageLayoutView', 'sx:customViews']], ['viewWindows', ['sx:newWindow', 'sx:arrangeWindows', 'sx:syncScroll', 'sx:splitWindow', 'sx:hideWindow', 'sx:unhideWindow', 'sx:viewSideBySide', 'sx:switchWindow', 'sx:focusCell']], ['viewLayout', ['detachData', 'attachData', 'workbook']]],
+  insert: [['insCells', ['sx:insertRows', 'sx:insertRowsBelow', 'sx:insertColumns', 'sx:insertColumnsRight', 'sx:insertCellsDown', 'sx:insertCellsRight', 'sx:deleteCellsUp', 'sx:deleteCellsLeft', 'sx:deleteRows', 'sx:deleteColumns']], ['insObjects', ['sx:insertPicture', 'sx:shapeMenu', 'sx:insertTextBox', 'sx:insertDiagram', 'sx:insertIcon', 'sx:insertModel3d', 'sx:insertScreenshot', 'sx:insertArtText', 'sx:insertSignature', 'sx:insertObjectFile']], ['insSpark', ['sx:sparkLine', 'sx:sparkColumn', 'sx:sparkWinLoss', 'sx:sparkClear']], ['insCharts', ['sx:insertSheetChart', 'sx:pivotChart', 'sx:map3d']], ['insFilters', ['sx:insertSlicer', 'sx:insertTimeline']], ['insControls', ['sx:controlMenu', 'sx:insertCheckbox', 'sx:removeCheckbox']], ['insText', ['sx:insertDate', 'sx:insertTime', 'sx:insertEquation', 'sx:insertSymbol']]],
+  pageLayout: [['plOrient', ['sx:orientPortrait', 'sx:orientLandscape']], ['plMargins', ['sx:marginsNormal', 'sx:marginsWide', 'sx:marginsNarrow']], ['plPrintArea', ['sx:setPrintArea', 'sx:clearPrintArea', 'sx:printTitles', 'sx:headerFooter']], ['plBreaks', ['sx:insertPageBreak', 'sx:removePageBreak', 'sx:resetPageBreaks']], ['plPrint', ['sx:printGridlines', 'sx:printHeadings']], ['viewModes', ['sx:pageBreakPreview', 'sx:pageLayoutView', 'sx:normalView']], ['plTheme', ['sx:themes', 'sx:themeFonts', 'sx:sheetBackground', 'sx:deleteBackground']]],
+  format: [['fmtFont', ['sx:bold', 'sx:italic', 'sx:underline', 'sx:doubleUnderline', 'sx:strike', 'sx:superscript', 'sx:subscript', 'sx:fontBigger', 'sx:fontSmaller']], ['fmtAlign', ['sx:alignLeft', 'sx:alignCenter', 'sx:alignRight', 'sx:alignJustify', 'sx:alignDistributed', 'sx:alignTop', 'sx:alignMiddle', 'sx:alignBottom', 'sx:indentMore', 'sx:indentLess', 'sx:wrapText', 'sx:shrinkToFit', 'sx:orientMenu']], ['fmtMerge', ['sx:mergeCenter', 'sx:mergeAcross', 'sx:mergeCells', 'sx:unmergeCells']], ['fmtNumber', ['sx:formatGeneral', 'sx:formatThousands', 'sx:formatCurrency', 'sx:formatPercent', 'sx:decimalMore', 'sx:decimalLess', 'sx:formatCustom']], ['fmtBorder', ['sx:borderAll', 'sx:borderOutline', 'sx:borderThickBottom', 'sx:borderNone']], ['fmtRows', ['sx:rowHeight', 'sx:autofitRows', 'sx:hideRows', 'sx:unhideRows']], ['fmtCols', ['sx:columnWidth', 'sx:autofit', 'sx:hideColumns', 'sx:unhideColumns']]],
+  formulas: [['fxNames', ['sx:defineName', 'sx:createFromSelection', 'sx:nameManager']], ['fxAudit', ['sx:tracePrecedents', 'sx:traceDependents', 'sx:removeArrows', 'sx:showFormulas', 'sx:goToError', 'sx:evaluateFormula']], ['fxCalc', ['sx:calcAutomatic', 'sx:calcManual', 'sx:iterativeCalc', 'sx:calculateNow', 'sx:calculateSheet']]],
+  data: [['dataSort', ['sx:sortAsc', 'sx:sortDesc', 'sx:sortCustom', 'sx:filter', 'sx:filterBySelection', 'sx:clearFilter', 'sx:advancedFilter', 'sx:showAllRows']], ['dataValid', ['sx:dataValidation', 'sx:clearValidation', 'sx:circleInvalid', 'sx:clearCircles']], ['dataTools', ['sx:removeDuplicates', 'sx:textToColumns', 'sx:flashFill', 'sx:trimSpaces', 'sx:upperCase', 'sx:lowerCase', 'sx:properCase']], ['dataOutline', ['sx:groupRows', 'sx:ungroupRows', 'sx:groupColumns', 'sx:ungroupColumns', 'sx:hideDetail', 'sx:showDetail', 'sx:clearOutline']], ['dataSummary', ['sx:subtotal', 'sx:consolidate', 'sx:pivotTable']], ['dataWhatIf', ['sx:goalSeek', 'sx:scenarioManager', 'sx:dataTable']], ['dataGet', ['sx:getDataMenu', 'sx:queriesPane', 'sx:refreshAll']], ['dataTypes', ['sx:typeStock', 'sx:typeCurrency', 'sx:typeGeo', 'sx:insertField', 'sx:refreshTypes']], ['dataModel', ['sx:dataModel', 'sx:modelPivot']], ['dataAnalyze', ['sx:solver', 'sx:dataAnalysis', 'sx:forecastSheet']], ['insFilters', ['sx:insertSlicer', 'sx:insertTimeline']], ['dataImport', ['importData', 'replaceData', 'pasteData']]],
+  review: [['revProof', ['sx:spelling', 'sx:thesaurus', 'sx:workbookStats']], ['revNotes', ['sx:insertNote', 'sx:deleteNote', 'sx:prevNote', 'sx:nextNote', 'sx:showNotes']], ['revLinks', ['sx:insertLink', 'sx:openLink', 'sx:removeLink']], ['revProtect', ['sx:lockCells', 'sx:hideFormula', 'sx:protectSheet', 'sx:protectBook', 'sx:allowEditRanges', 'sx:unlockEditRange']], ['revComments', ['sx:newComment', 'sx:deleteComment', 'sx:resolveComment', 'sx:prevComment', 'sx:nextComment', 'sx:showComments', 'sx:notesToComments']], ['revChanges', ['sx:trackChanges', 'sx:acceptChanges', 'sx:compareSheets']], ['revShare', ['sx:checkAccessibility', 'sx:translate', 'sx:shareWorkbook']]],
+};
+function groupedMenu(name, list) {
+  const groups = workbookMode() ? MENU_GROUPS[name] : null;
+  if (!groups) return list;
+  const out = [];
+  const placed = new Set();
+  for (const id of list) {
+    const group = typeof id === 'string' ? groups.find(([, ids]) => ids.includes(id)) : null;
+    if (!group) { out.push(id); continue; }
+    const [key, ids] = group;
+    if (placed.has(key)) continue;
+    placed.add(key);
+    const items = ids.filter((x) => list.includes(x) && commands[x]);
+    if (items.length < 2) { out.push(...items); continue; }
+    SUBMENUS[key] = { icon: commands[items[0]].icon ?? 'menu', items };
+    out.push(sub(key));
+  }
+  return out;
+}
+
 function openMenubarMenu(name) {
   const element = root.querySelector(`[data-menu="${name}"]`);
   if (!element) return;
-  showMenu(menuItems(menusNow()[name]), anchorBelow(element), name);
+  showMenu(menuItems(groupedMenu(name, menusNow()[name])), anchorBelow(element), name);
 }
 
 function contextMenu(event, kind, payload = {}) {
@@ -2104,13 +2289,14 @@ function syncLink(link, post, force) {
     if (force || s?.id !== null) { link.sent = { id: null }; post({ type: 'none' }); }
     return;
   }
-  const names = `${state.docs.map((d) => `${d.id}:${d.name}:${d.dirty ? 1 : 0}`).join('|')}#${doc.activePage}:${doc.sheetNames().join('|')}`;
-  const same = !force && s && s.id === doc.id && s.table === doc.table && s.sheet === doc.sheet;
+  const shareFile = doc.path ? doc.path.split(/[\\/]/).pop() : doc.handle?.name ?? null;
+  const names = `${state.docs.map((d) => `${d.id}:${d.name}:${d.dirty ? 1 : 0}`).join('|')}#${doc.activePage}:${JSON.stringify(doc.sheetTabs())}#${shareFile ?? ''}`;
+  const same = !force && s && s.id === doc.id && s.table === doc.table && s.sheet === doc.sheet && s.book === doc.book;
   if (same && s.names === names && s.undo === doc.canUndo() && s.redo === doc.canRedo()) return;
-  link.sent = { id: doc.id, table: doc.table, sheet: doc.sheet, names, undo: doc.canUndo(), redo: doc.canRedo() };
-  const common = { name: doc.name, docs: sheetDocs(), canUndo: doc.canUndo(), canRedo: doc.canRedo(), sheets: { names: doc.sheetNames(), active: doc.activePage } };
+  link.sent = { id: doc.id, table: doc.table, sheet: doc.sheet, book: doc.book, names, undo: doc.canUndo(), redo: doc.canRedo() };
+  const common = { name: doc.name, docs: sheetDocs(), canUndo: doc.canUndo(), canRedo: doc.canRedo(), sheets: doc.sheetTabs(), shareFile };
   if (same) post({ type: 'state', ...common });
-  else post({ type: 'doc', id: doc.id, page: doc.activePage, title: doc.chart.title, table: doc.table, sheet: doc.sheet, ...common });
+  else post({ type: 'doc', id: doc.id, page: doc.activePage, title: doc.chart.title, table: doc.table, sheet: doc.sheet, book: doc.pages.length > 1 ? doc.otherSheets() : null, tables: doc.allTables(), workbook: doc.book, path: doc.path ?? null, macroOpened: Boolean(doc.macroOpened), ...common });
 }
 
 /** The selection of the main window's grid (a chart mark picked, a row added …) shown in the embedded sheet too. */
@@ -2446,8 +2632,9 @@ function onSheetMessage(m, link = sheetLink) {
       // An edit made on a sheet that is no longer the one shown (the tab changed meanwhile) is not put on another.
       if (m.page != null && m.page !== doc.activePage) { syncSheet(true); return; }
       doc.setTable(messageTable(m.table), { sheet: m.sheet ?? null });
+      if (m.workbook !== undefined) doc.book = cleanBook(m.workbook);
       // The data window has this state already: only the undo buttons and tabs are sent back.
-      if (link.sent?.id === doc.id) link.sent = { ...link.sent, table: doc.table, sheet: doc.sheet };
+      if (link.sent?.id === doc.id) link.sent = { ...link.sent, table: doc.table, sheet: doc.sheet, book: doc.book };
       if (doc.id === state.active && !state.showStart) refreshView({}); else { renderTabs(); syncSheet(); }
       return;
     }
@@ -2475,7 +2662,8 @@ function onSheetMessage(m, link = sheetLink) {
       if (!doc) return;
       if (doc.id !== state.active) activate(doc.id);
       const i = m.index ?? doc.activePage;
-      const act = { select: () => selectSheet(i), add: () => addSheet(), rename: () => renameSheet(i), duplicate: () => duplicateSheet(i), delete: () => deleteSheet(i), left: () => moveSheet(-1, i), right: () => moveSheet(1, i), next: () => stepSheet(1), prev: () => stepSheet(-1) }[m.action];
+      const act = { select: () => (doc.pages[i]?.hidden ? unhideSheet(i) : selectSheet(i)), add: () => addSheet(), rename: () => renameSheet(i), duplicate: () => duplicateSheet(i), delete: () => deleteSheet(i), left: () => moveSheet(-1, i), right: () => moveSheet(1, i), moveTo: () => dragSheet(i, Number(m.to), Boolean(m.copy)), next: () => stepSheet(1), prev: () => stepSheet(-1),
+        color: () => colorSheet(i, m.color ?? null), hide: () => hideSheet(i), unhide: () => unhideSheet(m.target ?? (doc.pages[i]?.hidden ? i : null)) }[m.action];
       act?.();
       return;
     }
@@ -2494,6 +2682,7 @@ function onSheetMessage(m, link = sheetLink) {
       const name = String(m.name ?? 'data');
       const doc = new ChartDoc({ name: `${stripExtension(name)}.mychart`, table, chart: chartForTable(table, name) });
       doc.sheet = normalizeSheet(m.sheet);
+      if (m.book) doc.book = cleanBook(m.book);
       doc.dirty = true;
       doc.source = { name, path: m.path ?? null };
       addDoc(doc);
@@ -2527,6 +2716,102 @@ function onSheetMessage(m, link = sheetLink) {
     case 'sheet-ui':
       receiveSheetUi(m);
       return;
+    case 'book': {
+      // The workbook's own parts changed in the data window (data model, macros, queries, protection, sharing …).
+      const doc = sheetDoc(m.id);
+      if (!doc) return;
+      doc.setBook(m.workbook ?? null);
+      renderTabs();
+      syncSheet(true);
+      return;
+    }
+    case 'table-renamed': {
+      // A table renamed in the data window: formulas on the workbook's other sheets follow it.
+      const doc = sheetDoc(m.id);
+      if (doc && doc.renameTableElsewhere(String(m.from ?? ''), String(m.to ?? ''))) { renderTabs(); syncSheet(true); }
+      return;
+    }
+    case 'macro-book-get': {
+      // A macro is about to run: the data window gets every sheet of the file (cells, extras, tab colour, hidden).
+      const doc = sheetDoc(m.id);
+      const post = link === embedLink ? embedPost : link === chartSheetLink ? chartSheetPost : sheetPost;
+      const pages = doc ? doc.allPages().map((p) => ({ name: p.name, cells: sheetCells(p.table), sheet: p.sheet ?? null, ...(p.color ? { color: p.color } : {}), ...(p.hidden ? { hidden: true } : {}) })) : null;
+      post({ type: 'macro-book', req: m.req, id: m.id, pages, active: doc?.activePage ?? 0, name: doc?.name ?? '', path: doc?.path ?? null });
+      return;
+    }
+    case 'macro-pages': {
+      // What a macro left: every sheet (added, removed, renamed, moved, hidden, coloured, changed) in one undo step.
+      const doc = sheetDoc(m.id);
+      if (!doc || !Array.isArray(m.pages) || !m.pages.length) return;
+      if (doc.id !== state.active) activate(doc.id);
+      const list = m.pages.map((p) => {
+        const sheet = p.sheet ? normalizeSheet(p.sheet) : null;
+        const cells = Array.isArray(p.cells) ? p.cells.map((r) => (Array.isArray(r) ? r : [])) : null;
+        return { name: String(p.name ?? ''), from: Number.isInteger(p.from) ? p.from : null, table: cells ? tableFromCells(cells, sheet) : undefined, sheet, color: p.color ?? null, hidden: Boolean(p.hidden) };
+      });
+      doc.setPages(list, m.active ?? 0);
+      if (m.protectStructure !== undefined) {
+        const b = doc.book ?? {};
+        doc.book = cleanBook({ ...b, protect: { ...(b.protect ?? {}), structure: Boolean(m.protectStructure) } });
+      }
+      if (doc.id === state.active && !state.showStart) refreshView({}); else renderTabs();
+      syncSheet(true);
+      // The selection the macro left, on the sheet it left shown.
+      const b = m.select?.box;
+      if (b && String(m.select.sheet ?? '').toUpperCase() === String(doc.pages[doc.activePage]?.name ?? '').toUpperCase()) {
+        const post = link === embedLink ? embedPost : link === chartSheetLink ? chartSheetPost : sheetPost;
+        post({ type: 'select', id: doc.id, active: m.select.active ?? { r: b.r0, c: b.c0 }, box: b, focus: false });
+      }
+      return;
+    }
+    case 'share-read': {
+      // Share Workbook: the saved file again (its path on the desktop, its handle on the web), every sheet of it,
+      // when it changed since the stamp the data window last saw.
+      const doc = sheetDoc(m.id);
+      const post = link === embedLink ? embedPost : link === chartSheetLink ? chartSheetPost : sheetPost;
+      const reply = (x) => post({ type: 'share-file', req: m.req, id: m.id, ...x });
+      const same = (a, b) => Array.isArray(a) && Array.isArray(b) && a[0] === b[0] && a[1] === b[1];
+      const pagesOf = (text, name) => {
+        const other = ChartDoc.fromJSON(text, { name });
+        return other.allPages().map((p) => ({ name: p.name, cells: sheetCells(p.table), sheet: p.sheet ?? null }));
+      };
+      (async () => {
+        if (doc?.path && native.isDesktop()) {
+          const stamp = await native.fileStamp(doc.path);
+          if (!stamp || same(stamp, m.stamp)) { reply({ stamp }); return; }
+          reply({ stamp, pages: pagesOf(await native.readTextFile(doc.path, 'share'), doc.name) });
+          return;
+        }
+        if (typeof doc?.handle?.getFile === 'function') {
+          const file = await doc.handle.getFile();
+          const stamp = [file.lastModified, file.size];
+          if (same(stamp, m.stamp)) { reply({ stamp }); return; }
+          reply({ stamp, pages: pagesOf(await file.text(), file.name) });
+          return;
+        }
+        reply({});
+      })().catch(() => reply({}));
+      return;
+    }
+    case 'modal':
+      // A dialog or menu of the sheet inside this window: the chart over its lower part steps aside meanwhile.
+      if (link === embedLink) root.querySelector('.ch-view')?.classList.toggle('sheet-modal', Boolean(m.open));
+      return;
+    case 'macro-opened': {
+      // Workbook_Open ran (or was offered) for this file: not again while it stays open.
+      const doc = sheetDoc(m.id);
+      if (doc) doc.macroOpened = true;
+      return;
+    }
+    case 'replace-book': {
+      // A shared workbook merged with what others saved: every sheet and the workbook parts at once (one undo step).
+      const doc = sheetDoc(m.id);
+      if (!doc || !Array.isArray(m.pages)) return;
+      replaceBookPages(doc, m.pages, m.workbook);
+      if (doc.id === state.active && !state.showStart) refreshView({}); else renderTabs();
+      syncSheet(true);
+      return;
+    }
     case 'sheet-frame': {
       // Where the sheet's cells are (between its own panels): the chart panel lies there.
       const view = root.querySelector('.ch-view');
@@ -2560,10 +2845,30 @@ function onSheetMessage(m, link = sheetLink) {
       if (doc.id !== state.active) activate(doc.id);
       const table = inferTypes(createTable((m.names ?? []).map((n) => String(n ?? '')), Array.isArray(m.rows) ? m.rows : []));
       const name = doc.uniqueSheetName(String(m.name ?? 'Sheet'));
-      doc.addPage({ name, table, chart: { ...chartForTable(table, name), title: name } });
+      if (doc.structureLocked()) { notify('error', t('notice.bookProtected')); return; }
+      // A pivot chart: the new sheet's chart is of the type asked for, over the pivot table.
+      const chart = { ...chartForTable(table, name), title: name, ...(m.chart && CHART_IDS.includes(m.chart) ? { type: m.chart } : {}) };
+      const extras = m.sheet ? normalizeSheet(m.sheet) : null;
+      // Formulas of the new sheet (CUBE… over the data model) are worked out here, where the workbook is.
+      bindWorkbook(doc);
+      doc.addPage({ name, table: extras && hasFormulas(extras) ? recalcTable(table, extras) : table, chart, sheet: extras });
+      if (m.chart) showChartOf(false);
       refreshView({});
       syncSheet(true);
       notify('info', t('notice.sheetAdded', { name }));
+      return;
+    }
+    case 'set-sheet-table': {
+      // A query refreshed into its sheet: that sheet's table is replaced (one undo step on that sheet).
+      const doc = sheetDoc(m.id);
+      if (!doc) return;
+      const i = doc.pages.findIndex((p) => p.name.toUpperCase() === String(m.name ?? '').toUpperCase());
+      if (i < 0) return;
+      const table = inferTypes(createTable((m.names ?? []).map((n) => String(n ?? '')), Array.isArray(m.rows) ? m.rows : []));
+      if (i === doc.activePage) doc.setTable(table, { sheet: doc.sheet });
+      else { doc.pages[i].table = table; doc.pages[i].chart = normalizeChart(doc.pages[i].chart ?? {}, table); doc.dirty = true; }
+      if (doc.id === state.active && !state.showStart) refreshView({}); else renderTabs();
+      syncSheet(true);
       return;
     }
     case 'open-link': {
@@ -2690,11 +2995,12 @@ const viewApi = {
     onSelect: (cell) => { const doc = activeDoc(); if (doc) { doc.selection.row = cell.row; doc.selection.col = cell.col; } renderToolbarState(); if (sheetMode()) selectInEmbed(cell); },
     onContext: (event, info) => contextMenu(event, 'grid', info),
     onAction: (id) => run(id),
-    sheets: () => { const doc = activeDoc(); return doc ? { names: doc.sheetNames(), active: doc.activePage } : null; },
+    sheets: () => { const doc = activeDoc(); return doc ? doc.sheetTabs() : null; },
     selectSheet: (i) => selectSheet(i),
     renameSheet: (i) => renameSheet(i),
     sheetMenu: (event, i) => sheetMenu(event, i),
     addSheet: () => addSheet(),
+    dragSheet: (i, to, copy) => dragSheet(i, to, copy),
   },
   inspector: {
     t,
@@ -2812,6 +3118,14 @@ function bindEvents() {
     if (key === 'startCardOpacity') { updateSettings({ startCardOpacity: value }, { quiet: true }); root.querySelector('.start-inner')?.style.setProperty('--start-card-alpha', `${value}%`); }
   });
   document.addEventListener('keydown', onKeyDown);
+  // A menu of the menu bar is open: pointing at another menu opens that one (no second click). The web menu's
+  // shield lies over the bar, so the item is found under the pointer rather than from the event's target.
+  document.addEventListener('pointermove', (event) => {
+    const open = state.openMenu;
+    if (!open || !menusNow()[open]) return;
+    const item = document.elementsFromPoint(event.clientX, event.clientY).find((e) => e.matches?.('#menubar [data-menu]'));
+    if (item && item.dataset.menu !== open) openMenubarMenu(item.dataset.menu);
+  });
   document.addEventListener('copy', copyOutside);
   document.addEventListener('paste', pasteOutside);
   if (!desktop) {
@@ -2846,6 +3160,8 @@ function onKeyDown(event) {
     return;
   }
   if (key === 'f1') { event.preventDefault(); run('about'); return; }
+  // F10 (and Alt alone is the system's): the first menu of the menu bar; ← / → then move along the bar.
+  if (key === 'f10' && !event.shiftKey && !event.altKey) { event.preventDefault(); const first = root.querySelector('#menubar [data-menu]'); if (first) openMenubarMenu(first.dataset.menu); return; }
   if (key === 'f11' && event.shiftKey) { event.preventDefault(); run('sheetAdd'); return; }
   if (key === 'f11') { event.preventDefault(); run('tutorial'); }
 }
@@ -3006,7 +3322,15 @@ async function start() {
       const { type } = event.payload;
       if (type === 'enter' || type === 'over') setDropActive(true);
       else if (type === 'leave') setDropActive(false);
-      else if (type === 'drop') { setDropActive(false); handleDroppedPaths(event.payload.paths ?? []); }
+      else if (type === 'drop') {
+        setDropActive(false);
+        const paths = event.payload.paths ?? [];
+        // Pictures dropped on the data panel's cells go into the sheet there.
+        const point = dropPoint(event.payload.position);
+        const cells = point && paths.length && paths.every((p) => imageType(p)) ? document.elementFromPoint(point.x, point.y)?.closest('.sx-body') : null;
+        if (cells) cells.dispatchEvent(new CustomEvent('sheet-drop-paths', { detail: { paths, point } }));
+        else handleDroppedPaths(paths);
+      }
     });
     native.listen('fatal-error', (fatal) => {
       const error = new Error(fatal.message);

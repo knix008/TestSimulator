@@ -1,0 +1,368 @@
+// The browser admin console (/admin) of a real headless server, in a headless browser, driven with real
+// clicks and typing: the login, every page (nothing untranslated, nothing clipped, buttons in line),
+// every setting changed in the GUI and read back from the server, the secrets, live meetings (made
+// over the server's WebSocket by this script) watched, ended and their people removed.
+// `cargo xtask test --only web` starts the server (tasks::test_server) and passes MYMEET_BASE,
+// MYMEET_BROWSER and MYMEET_ADMIN_PASSWORD.
+import assert from 'node:assert/strict';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { launchBrowser, suite } from './cdp.mjs';
+
+const BASE = process.env.MYMEET_BASE;
+const PASSWORD = process.env.MYMEET_ADMIN_PASSWORD;
+const HERE = dirname(fileURLToPath(import.meta.url));
+const OUT = join(HERE, '..', 'test-results');
+mkdirSync(OUT, { recursive: true });
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const { test } = suite();
+const align = readFileSync(join(HERE, 'align.mjs'), 'utf8').replace(/^export /gm, '');
+const PAGES = ['dashboard', 'meetings', 'connections', 'scheduled', 'history', 'recordings', 'server', 'security', 'limits', 'network', 'storage', 'phone', 'ai', 'startup'];
+
+// ───────── the server's API, as this script (a second admin) sees it
+let token = '';
+async function api(cmd, args = {}) {
+  const r = await fetch(`${BASE}/api/admin/${cmd}`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Admin-Token': token }, body: JSON.stringify(args) });
+  return r.json();
+}
+
+// ───────── people in meetings: WebSocket clients of the meeting protocol
+const sockets = [];
+function person(name, device = 'desktop') {
+  const ws = new WebSocket(`${BASE.replace(/^http/, 'ws')}/ws`);
+  sockets.push(ws);
+  const inbox = [];
+  const waiters = [];
+  ws.onmessage = (e) => {
+    const msg = JSON.parse(e.data);
+    const i = waiters.findIndex((w) => w.t === msg.t);
+    if (i >= 0) waiters.splice(i, 1)[0].resolve(msg); else inbox.push(msg);
+  };
+  const expect = (t, ms = 8000) => {
+    const i = inbox.findIndex((m) => m.t === t);
+    if (i >= 0) return Promise.resolve(inbox.splice(i, 1)[0]);
+    return new Promise((resolve, reject) => { waiters.push({ t, resolve }); setTimeout(() => reject(new Error(`${name}: no ${t}`)), ms); });
+  };
+  const ready = new Promise((resolve) => { ws.onopen = resolve; });
+  return {
+    ws, expect, closed: new Promise((resolve) => { ws.onclose = resolve; }),
+    async hello() { await ready; ws.send(JSON.stringify({ t: 'hello', name, device })); await expect('welcome'); },
+    send: (v) => ws.send(JSON.stringify(v)),
+  };
+}
+
+// ───────── the browser
+const browser = await launchBrowser(process.env.MYMEET_BROWSER);
+const page = await browser.page();
+await page.size(1400, 900);
+await page.send('Page.setDownloadBehavior', { behavior: 'deny' }).catch(() => {});
+const errors = [];
+await page.send('Runtime.enable');
+page.listeners.push((m) => {
+  if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
+  if (m.method === 'Log.entryAdded' && m.params.entry.level === 'error' && !/favicon/.test(m.params.entry.url ?? '')) errors.push(`${m.params.entry.text} ${m.params.entry.url ?? ''}`);
+});
+
+const key = async (k, code = k === 'Enter' ? 13 : 0, modifiers = 0) => {
+  await page.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: k, windowsVirtualKeyCode: code, modifiers });
+  if (k === 'Enter') await page.send('Input.dispatchKeyEvent', { type: 'char', text: '\r' });
+  await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, windowsVirtualKeyCode: code, modifiers });
+};
+/** Clicks a field, selects what is in it and types the new text (Enter after it for steppers). */
+async function fill(selector, text, { enter = false } = {}) {
+  await page.clickOn(selector);
+  await page.eval((s) => { const el = document.querySelector(s); el.focus(); el.select?.(); }, selector);
+  await page.type(String(text));
+  if (enter) await key('Enter');
+  await sleep(60);
+}
+const go = async (id) => {
+  if (await page.eval(() => !!document.querySelector('[data-start="open-main"]')?.getClientRects().length)) {
+    await page.clickOn('[data-start="open-main"]');
+    await page.waitFor(() => document.querySelector('#left-panel [data-command^="page:"]')?.getClientRects().length, { message: 'the left panel' });
+  }
+  await page.clickOn(`#left-panel [data-command="page:${id}"]`);
+  await page.waitFor((p) => document.querySelector(`.page[data-page="${p}"]`), { message: `page ${id}` }, id);
+  await sleep(150);
+};
+const apply = async () => {
+  await page.clickOn('.page-foot [data-command="apply"]');
+  try {
+    await page.waitFor(() => !document.querySelector('.page-foot.dirty'), { message: 'applied' });
+  } catch {
+    const why = await page.eval(() => JSON.stringify({ notice: globalThis.__mymeetserver.state.notice, draft: globalThis.__mymeetserver.state.draft }));
+    throw new Error(`not applied: ${why}`);
+  }
+};
+const confirmYes = async () => {
+  await page.clickOn('[data-confirm="yes"]');
+  await page.waitFor(() => !document.querySelector('[data-confirm="yes"]'));
+};
+/** Text on screen that looks like a translation key nobody translated ("card.status"). */
+const untranslated = () => page.eval(() => {
+  const out = new Set();
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    const el = n.parentElement;
+    if (!el || el.closest('script, style, .log-list, textarea, code, .mono, [data-text-view]') || !el.getClientRects().length) continue;
+    for (const m of n.textContent.matchAll(/\b[a-z][a-zA-Z]+\.[a-z][a-zA-Z]+(?:\.[a-zA-Z]+)*\b/g)) if (!/\.(js|css|txt|webm|mp4|png|local|lan|com|net|org|example)$/.test(m[0])) out.add(m[0]);
+  }
+  for (const el of document.querySelectorAll('[title], [aria-label], [placeholder]')) {
+    for (const v of [el.title, el.getAttribute('aria-label'), el.placeholder]) if (v && /^[a-z][a-zA-Z]+\.[a-z][a-zA-Z.]+$/.test(v)) out.add(v);
+  }
+  return [...out];
+});
+/** Buttons and fields of the bars that do not fit in them. */
+const clipped = () => page.eval(() => {
+  const out = [];
+  for (const row of document.querySelectorAll('#toolbar, #menubar, .bottom-tabbar, .panel-header, .page-foot, .page-card > h3, .fold-section > h3')) {
+    if (!row.getClientRects().length) continue;
+    const box = row.getBoundingClientRect();
+    for (const b of row.querySelectorAll('button, .search-box, select')) {
+      const r = b.getBoundingClientRect();
+      if (r.width && (r.right > box.right + 1 || r.left < box.left - 1)) out.push(`${row.id || row.className}: ${b.dataset.command ?? b.title ?? b.textContent.trim()}`);
+    }
+  }
+  return out;
+});
+
+try {
+  await test('the console asks for the admin password, refuses a wrong one and logs in with the right one', async () => {
+    await page.goto(`${BASE}/admin/`);
+    await page.waitFor(() => document.querySelector('.login-card input[name="password"]'), { message: 'login screen' });
+    await fill('.login-card input[name="password"]', 'wrong');
+    await key('Enter');
+    await page.waitFor(() => { const e = document.querySelector('.login-card [data-error]'); return e && !e.hidden && e.textContent.trim(); }, { message: 'the error' });
+    await fill('.login-card input[name="password"]', PASSWORD);
+    await key('Enter');
+    await page.waitFor(() => document.querySelector('#toolbar') && !document.querySelector('.login-card'), { message: 'logged in' });
+    token = await page.eval(() => sessionStorage.getItem('mynetmeetingserver.adminToken'));
+    // The wrong password's 401 is the browser's own console line: expected here.
+    errors.length = 0;
+    assert.ok(token, 'the token is kept for this tab');
+  });
+
+  await test('the start screen shows the server running, its join address and the quick actions', async () => {
+    await page.waitFor(() => document.querySelector('[data-start-card="server"], .start-server'), { message: 'start screen' });
+    const text = await page.eval(() => document.body.innerText);
+    assert.ok(text.includes(new URL(BASE).port), 'the port');
+    assert.deepEqual(await untranslated(), []);
+    assert.deepEqual(errors, []);
+    writeFileSync(join(OUT, 'web-start.png'), await page.screenshot());
+  });
+
+  await test('people join meetings over the WebSocket: the dashboard and the meetings page show them', async () => {
+    const host = person('Host A');
+    await host.hello();
+    host.send({ t: 'create', title: 'Weekly sync' });
+    const { code } = await host.expect('created');
+    await host.expect('joined');
+    const guest = person('Guest B', 'web');
+    await guest.hello();
+    guest.send({ t: 'join', code: code.replace(/-/g, '') });
+    await guest.expect('joined');
+    globalThis.meeting = { code, host, guest };
+    await go('dashboard');
+    await page.waitFor((c) => document.body.innerText.includes(c), { timeout: 15000, message: 'the meeting on the dashboard' }, code);
+    await go('meetings');
+    await page.waitFor(() => document.querySelectorAll('.list-table.people .list-row').length === 2, { timeout: 15000, message: 'two people' });
+    const names = await page.eval(() => [...document.querySelectorAll('.list-table.people .name-cell b')].map((b) => b.textContent));
+    assert.deepEqual(names.sort(), ['Guest B', 'Host A']);
+    await go('connections');
+    await page.waitFor(() => document.querySelectorAll('.list-table.connections .list-row').length >= 2, { message: 'connections' });
+  });
+
+  await test('choosing a meeting shows it in the right panel; removing a person disconnects them', async () => {
+    const { code, guest } = globalThis.meeting;
+    await go('meetings');
+    await page.clickOn(`.meeting-row[data-value="${code}"] .name-cell`);
+    await page.waitFor((c) => document.querySelector('#right-panel')?.innerText.includes(c), { message: 'details' }, code);
+    const kick = await page.eval(() => [...document.querySelectorAll('.list-table.people .list-row')].findIndex((r) => r.innerText.includes('Guest B')));
+    await page.clickOn(`.list-table.people .list-row:nth-child(${kick + 2}) [data-page-action="kick"]`);
+    await confirmYes();
+    await Promise.race([guest.closed, guest.expect('forced').catch(() => null), sleep(8000)]);
+    await page.waitFor(() => document.querySelectorAll('.list-table.people .list-row').length === 1, { timeout: 15000, message: 'one person left' });
+  });
+
+  await test('ending a meeting from the console ends it for everyone in it', async () => {
+    const { code, host } = globalThis.meeting;
+    await page.clickOn(`.meeting-row[data-value="${code}"] [data-page-action="end-meeting"]`);
+    await confirmYes();
+    const forced = await host.expect('forced');
+    assert.match(forced.action, /^ended/);
+    await page.waitFor(() => !document.querySelector('.meeting-row'), { timeout: 15000, message: 'no meetings' });
+    const history = await api('history');
+    assert.ok(history.ok.some((h) => h.code === code), 'the meeting is in the history');
+    await go('history');
+    await page.waitFor((c) => document.body.innerText.includes(c), { message: 'history row' }, code);
+  });
+
+  for (const id of PAGES) {
+    await test(`page "${id}": drawn, translated, nothing clipped, buttons in line (ko and en)`, async () => {
+      for (const language of ['ko', 'en']) {
+        await page.eval((l) => { if (document.documentElement.lang !== l) globalThis.__mymeetserver.run('language'); }, language);
+        await go(id);
+        assert.deepEqual(await untranslated(), [], language);
+        assert.deepEqual(await clipped(), [], language);
+        const problems = await page.eval(`(() => { ${align}; return alignmentProblems('.page-card, .page-foot'); })()`);
+        assert.deepEqual(problems, [], language);
+      }
+      assert.deepEqual(errors, []);
+      writeFileSync(join(OUT, `web-${id}.png`), await page.screenshot());
+    });
+  }
+
+  await test('server page: the name and LAN discovery changed in the GUI reach the server', async () => {
+    await go('server');
+    await fill('[data-field="name"]', 'Room server');
+    await page.clickOn('[data-field="discovery"] + .switch');
+    await apply();
+    const cfg = (await api('config')).ok;
+    assert.equal(cfg.name, 'Room server');
+    assert.equal(cfg.discovery, false);
+  });
+
+  await test('limits page: people, meetings, length and file size typed in the steppers reach the server', async () => {
+    await go('limits');
+    await fill('[data-stepper="maxParticipants"] .stepper-value', '25', { enter: true });
+    await fill('[data-stepper="maxMeetings"] .stepper-value', '12', { enter: true });
+    await fill('[data-stepper="maxMinutes"] .stepper-value', '90', { enter: true });
+    await page.clickOn('[data-stepper="maxFileMb"] [data-step-dir="1"]');
+    await apply();
+    const cfg = (await api('config')).ok;
+    assert.deepEqual([cfg.maxParticipants, cfg.maxMeetings, cfg.maxMinutes, cfg.maxFileMb], [25, 12, 90, 101]);
+  });
+
+  await test('security page: who may start meetings and the creation password', async () => {
+    await go('security');
+    await page.eval(() => { const s = document.querySelector('[data-field="createPolicy"]'); s.value = 'password'; s.dispatchEvent(new Event('change', { bubbles: true })); });
+    await apply();
+    assert.equal((await api('config')).ok.createPolicy, 'password');
+    await page.clickOn('[data-page-action="secret"][data-value="create"]');
+    await fill('[data-pw="a"]', 'make-1');
+    await fill('[data-pw="b"]', 'make-2');
+    await page.clickOn('[data-ok]');
+    await page.waitFor(() => document.querySelector('.popup-error:not([hidden])'), { message: 'the mismatch' });
+    await fill('[data-pw="b"]', 'make-1');
+    await page.clickOn('[data-ok]');
+    await page.waitFor(() => !document.querySelector('[data-pw]'), { message: 'saved' });
+    await page.waitFor(async () => true);
+    assert.equal((await api('config')).ok.createPasswordSet, true);
+  });
+
+  await test('network page: an ICE server added, filled in and applied', async () => {
+    await go('network');
+    await page.clickOn('[data-page-action="add-ice"]');
+    await fill('[data-field="iceServers.0.urls"]', 'turn:relay.example:3478 turns:relay.example:5349');
+    await fill('[data-field="iceServers.0.username"]', 'relay-user');
+    await fill('[data-field="iceServers.0.credential"]', 'relay-pass');
+    await apply();
+    const ice = (await api('config')).ok.iceServers;
+    assert.deepEqual(ice[0].urls, ['turn:relay.example:3478', 'turns:relay.example:5349']);
+    assert.equal(ice[0].username, 'relay-user');
+    await go('network');
+    await page.clickOn('[data-page-action="remove-ice"]');
+    await apply();
+    assert.deepEqual((await api('config')).ok.iceServers, []);
+  });
+
+  await test('storage page: how long chat files and recordings are kept, and their space', async () => {
+    await go('storage');
+    await fill('[data-stepper="keepFilesHours"] .stepper-value', '48', { enter: true });
+    await fill('[data-stepper="keepRecordingsDays"] .stepper-value', '7', { enter: true });
+    await fill('[data-stepper="maxRecordingsGb"] .stepper-value', '3', { enter: true });
+    await apply();
+    const cfg = (await api('config')).ok;
+    assert.deepEqual([cfg.keepFilesHours, cfg.keepRecordingsDays, cfg.maxRecordingsGb], [48, 7, 3]);
+  });
+
+  await test('phone page: SIP number, address and RTP ports; a reversed range is refused before Apply', async () => {
+    await go('phone');
+    await fill('[data-stepper="sipPort"] .stepper-value', '5062', { enter: true });
+    await fill('[data-field="sipNumber"]', '+1 555 0100');
+    await fill('[data-field="sipAddress"]', '203.0.113.5');
+    await fill('[data-stepper="rtpPortMin"] .stepper-value', '41000', { enter: true });
+    await fill('[data-stepper="rtpPortMax"] .stepper-value', '40000', { enter: true });
+    await page.clickOn('.page-foot [data-command="apply"]');
+    await sleep(300);
+    assert.ok(await page.eval(() => !!document.querySelector('.page-foot.dirty')), 'still not applied');
+    assert.equal((await api('config')).ok.rtpPortMin, 0);
+    await fill('[data-stepper="rtpPortMax"] .stepper-value', '41100', { enter: true });
+    await apply();
+    const cfg = (await api('config')).ok;
+    assert.deepEqual([cfg.sipPort, cfg.sipNumber, cfg.sipAddress, cfg.rtpPortMin, cfg.rtpPortMax], [5062, '+1 555 0100', '203.0.113.5', 41000, 41100]);
+  });
+
+  await test('AI page: address, model and the key (never shown again); the service is tried', async () => {
+    await go('ai');
+    await fill('[data-field="aiUrl"]', 'http://127.0.0.1:9/v1');
+    await fill('[data-field="aiModel"]', 'test-model');
+    await apply();
+    await page.clickOn('[data-page-action="secret"][data-value="aiKey"]');
+    await fill('[data-pw="a"]', 'sk-test');
+    await page.clickOn('[data-ok]');
+    await page.waitFor(() => !document.querySelector('[data-pw]'));
+    const cfg = (await api('config')).ok;
+    assert.deepEqual([cfg.aiUrl, cfg.aiModel, cfg.aiKeySet], ['http://127.0.0.1:9/v1', 'test-model', true]);
+    assert.ok(!JSON.stringify(cfg).includes('sk-test'));
+    await page.clickOn('[data-page-action="test-ai"]');
+    await page.waitFor(() => document.querySelector('[data-ai-result]')?.textContent.trim(), { timeout: 20000, message: 'a result' });
+  });
+
+  await test('Defaults puts the page\'s settings back; Revert throws a change away', async () => {
+    await go('limits');
+    await page.clickOn('.page-foot [data-command="defaultsPage"]');
+    await confirmYes();
+    await apply();
+    assert.equal((await api('config')).ok.maxParticipants, 50);
+    await fill('[data-stepper="maxParticipants"] .stepper-value', '9', { enter: true });
+    await page.clickOn('.page-foot [data-command="revert"]');
+    await page.waitFor(() => !document.querySelector('.page-foot.dirty'));
+    assert.equal(await page.eval(() => document.querySelector('[data-stepper="maxParticipants"] .stepper-value').value), '50');
+  });
+
+  await test('the panels fold, unfold and arrange; the log shows the changes', async () => {
+    for (const c of ['leftPanel', 'rightPanel', 'bottomPanel']) {
+      await page.eval((x) => { void globalThis.__mymeetserver.run(x); }, c);
+      await page.eval((x) => { void globalThis.__mymeetserver.run(x); }, c);
+    }
+    await page.eval(() => { void globalThis.__mymeetserver.run('arrange'); });
+    await page.waitFor(() => document.querySelector('#left-panel')?.getClientRects().length && document.querySelector('#bottom-panel')?.getClientRects().length, { message: 'panels shown' });
+    await page.waitFor(() => document.querySelector('.log-list')?.innerText.includes('changed the settings'), { timeout: 15000, message: 'the log' });
+    assert.deepEqual(await clipped(), []);
+  });
+
+  await test('the web console cannot stop its own server, but says why; restart works', async () => {
+    await page.eval(() => { void globalThis.__mymeetserver.run('stop'); });
+    await page.waitFor(() => document.querySelector('.popup'), { message: 'the explanation' });
+    await page.eval(() => document.querySelector('.popup [data-action="close"], .popup [data-confirm="no"], .popup [data-confirm="yes"]')?.click());
+    assert.equal((await api('status')).ok.listening, true);
+  });
+
+  await test('the user\'s guide and the tutorial open in a tab of their own, with their pictures, in both languages', async () => {
+    const doc = await browser.page();
+    try {
+      for (const [kind, lang] of [['guide', 'ko'], ['guide', 'en'], ['tutorial', 'ko'], ['tutorial', 'en']]) {
+        await doc.goto(`${BASE}/admin/?win=${kind}`);
+        await doc.eval((l) => { const v = JSON.parse(localStorage.getItem('mymeetserver.doc') ?? '{}'); v.lang = l; localStorage.setItem('mymeetserver.doc', JSON.stringify(v)); }, lang);
+        await doc.goto(`${BASE}/admin/?win=${kind}`);
+        await doc.waitFor(() => document.querySelectorAll('.doc-view h2, article h2').length >= 4, { timeout: 15000, message: `${kind} ${lang}` });
+        const pictures = await doc.waitFor(() => { const imgs = [...document.querySelectorAll('img')].filter((i) => i.src.includes('/doc/images/')); return imgs.length && imgs.every((i) => i.complete && i.naturalWidth > 100) ? imgs.length : 0; }, { timeout: 15000, message: 'pictures' });
+        assert.ok(pictures >= 5, `${kind} ${lang}: ${pictures} pictures`);
+      }
+      writeFileSync(join(OUT, 'web-guide.png'), await doc.screenshot());
+    } finally { doc.close(); }
+  });
+
+  await test('log out: the console asks for the password again', async () => {
+    await page.eval(() => { void globalThis.__mymeetserver.run('exit'); });
+    await page.waitFor(() => document.querySelector('.login-card'), { message: 'login screen again' });
+    assert.equal(await page.eval(() => sessionStorage.getItem('mynetmeetingserver.adminToken')), null);
+    assert.deepEqual(errors, []);
+  });
+} finally {
+  for (const s of sockets) try { s.ws.close(); } catch { /* closed */ }
+  await browser.close();
+}
+process.exit(0);

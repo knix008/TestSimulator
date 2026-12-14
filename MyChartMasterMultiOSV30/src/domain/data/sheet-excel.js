@@ -1,4 +1,4 @@
-// More of Excel for the data editor (src/sheet.js), as pure functions over the sheet model of ./sheet.js:
+// More spreadsheet tools for the data editor (src/sheet.js), as pure functions over the sheet model of ./sheet.js:
 // merged cells, hidden rows and columns, row heights, notes, links, data validation, sorting by several keys,
 // fill series, subtotals, pivot tables, goal seek, inserting / deleting cells with a shift, tracing precedents and
 // dependents, cell styles, filter conditions and sheet protection. No DOM.
@@ -19,7 +19,7 @@ const calc = (cells, s) => recalcSheet(cells, s);
 /** The merged area that holds (r, c), or null. */
 export const mergeAt = (sheet, r, c) => (sheet?.merges ?? []).find((m) => inside(m, r, c)) ?? null;
 
-/** A box grown until no merged area sticks out of it (selections snap to whole merged areas, as in Excel). */
+/** A box grown until no merged area sticks out of it (selections snap to whole merged areas, as spreadsheets do). */
 export function expandToMerges(sheet, box) {
   const out = { ...box };
   let grown = true;
@@ -36,7 +36,7 @@ export function expandToMerges(sheet, box) {
 
 /**
  * Merges the box (or, with `across`, each of its rows) into one cell: the top-left value stays, the other values and
- * formulas of the area are cleared (as Excel warns). `center` also centres the text. Returns { cells, sheet, lost }.
+ * formulas of the area are cleared (as spreadsheet programs warn). `center` also centres the text. Returns { cells, sheet, lost }.
  */
 export function mergeCells(cells, sheet, box, { across = false, center = false } = {}) {
   const s = sheetOf(sheet);
@@ -503,7 +503,7 @@ export function dependents(sheet, r, c) {
 
 // ───────────────────────── cell styles
 
-/** Home › Cell styles: a format each (the colours of Excel's built-in styles). */
+/** Home › Cell styles: a format each (the colours of the spreadsheet's built-in styles). */
 export const CELL_STYLES = {
   normal: null,
   good: { fill: '#c6efce', color: '#006100' },
@@ -574,11 +574,28 @@ export function passesFilter(cond, value, shown, stats) {
 // ───────────────────────── protection
 
 /** Whether a cell is locked: on a protected sheet every cell is, unless its format says `unlocked`. */
-export const lockedAt = (sheet, r, c) => Boolean(sheet?.protect?.on) && !sheet?.formats?.[cellKey(r, c)]?.unlocked;
+export const lockedAt = (sheet, r, c) => Boolean(sheet?.protect?.on) && !sheet?.formats?.[cellKey(r, c)]?.unlocked && !editRangeOpen(sheet, r, c);
+/** Review › Allow Edit Ranges: ranges of a protected sheet that can be changed, freely or after their password. */
+const openRanges = new Set();
+const inBox = (b, r, c) => b && r >= b.r0 && r <= b.r1 && c >= b.c0 && c <= b.c1;
+/** The edit range a cell is in ({ title, box, password }), or null. */
+export const editRangeAt = (sheet, r, c) => (sheet?.editRanges ?? []).find((x) => inBox(x.box, r, c)) ?? null;
+/** Whether a cell of a protected sheet can be changed through an edit range (no password, or its password given). */
+export function editRangeOpen(sheet, r, c) {
+  const x = editRangeAt(sheet, r, c);
+  return Boolean(x) && (!x.password || openRanges.has(x.title));
+}
+/** Opens a range with its password (true when it matched); the range stays open while the program runs. */
+export function unlockEditRange(sheet, title, password) {
+  const x = (sheet?.editRanges ?? []).find((e) => e.title === title);
+  if (!x || (x.password && x.password !== password)) return false;
+  openRanges.add(title);
+  return true;
+}
 /** Whether any cell of a box is locked. */
 export function boxLocked(sheet, box) {
   if (!sheet?.protect?.on) return false;
-  for (let r = box.r0; r <= box.r1; r++) for (let c = box.c0; c <= box.c1; c++) if (!sheet.formats?.[cellKey(r, c)]?.unlocked) return true;
+  for (let r = box.r0; r <= box.r1; r++) for (let c = box.c0; c <= box.c1; c++) if (lockedAt(sheet, r, c)) return true;
   return false;
 }
 

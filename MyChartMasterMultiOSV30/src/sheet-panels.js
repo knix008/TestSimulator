@@ -54,7 +54,7 @@ export function createPanels(api) {
     const names = S.sheets?.names ?? (S.docId ? [S.name] : []);
     const active = S.sheets?.active ?? 0;
     if (!S.docId) return empty(t('sheet.noChart'));
-    return `<div class="sx-plist" role="listbox" aria-label="${h(t('sheet.panel.sheets'))}">${names.map((n, i) => `<button type="button" class="sx-pitem ${i === active ? 'on' : ''}" data-psheet="${i}" role="option" aria-selected="${i === active}" title="${h(n)}">${icon('sheetWindow')}<span>${h(n)}</span></button>`).join('')}</div>
+    return `<div class="sx-plist" role="listbox" aria-label="${h(t('sheet.panel.sheets'))}">${names.map((n, i) => { const hidden = Boolean(S.sheets?.hidden?.[i]); const color = S.sheets?.colors?.[i]; return `<button type="button" class="sx-pitem ${i === active ? 'on' : ''} ${hidden ? 'hidden-sheet' : ''}" data-psheet="${i}" role="option" aria-selected="${i === active}" title="${h(hidden ? `${n} — ${t('sheets.hiddenTip')}` : n)}"${color ? ` style="--tab-color:${h(color)}"` : ''}>${icon(hidden ? 'sheetHide' : 'sheetWindow')}<span>${h(n)}</span>${color ? '<i class="sx-pswatch"></i>' : ''}</button>`; }).join('')}</div>
       <div class="sx-pbar">${['sheetAdd', 'sheetRename', 'sheetDuplicate', 'sheetLeft', 'sheetRight', 'sheetDelete'].map((id) => cmd(id, 'small')).join('')}</div>`;
   }
   function namesBody() {
@@ -62,13 +62,35 @@ export function createPanels(api) {
     return `${names.length ? `<div class="sx-plist">${names.map(([k, v]) => `<button type="button" class="sx-pitem" data-pname="${h(k)}" title="${h(`${k} = ${v}`)}">${icon('nameDefine')}<span><b>${h(k)}</b> <code>${h(v)}</code></span></button>`).join('')}</div>` : empty(t('sheet.name.none'))}
       <div class="sx-pbar">${cmd('defineName', 'small')}${cmd('nameManager', 'small')}</div>`;
   }
-  function functionsBody() {
+  /**
+   * The functions that fit the search, best first: names that start with it, then names that hold it, then
+   * descriptions that hold it (so each typed letter narrows the candidates).
+   */
+  function functionMatches() {
     const cats = api.functionCategories;
     const q = fn.query.trim().toUpperCase();
-    const list = (fn.category === 'all' ? Object.values(cats).flat() : cats[fn.category] ?? []).filter((n, i, a) => a.indexOf(n) === i && (!q || n.includes(q) || t(`sheet.fn.${n}`, null, '').toUpperCase().includes(q))).sort();
-    return `<div class="sx-pfind">${icon('search', 'icon dim')}<input type="search" data-pfn-query value="${h(fn.query)}" placeholder="${h(t('sheet.panel.fnSearch'))}" aria-label="${h(t('sheet.panel.fnSearch'))}" spellcheck="false" /></div>
+    const all = (fn.category === 'all' ? Object.values(cats).flat() : cats[fn.category] ?? []).filter((n, i, a) => a.indexOf(n) === i);
+    if (!q) return all.sort();
+    const rank = (n) => (n.startsWith(q) ? 0 : n.includes(q) ? 1 : t(`sheet.fn.${n}`, null, '').toUpperCase().includes(q) ? 2 : 3);
+    return all.map((n) => [n, rank(n)]).filter(([, r]) => r < 3).sort((a, b) => a[1] - b[1] || a[0].localeCompare(b[0])).map(([n]) => n);
+  }
+  /** One line per function: its name and, after it, its description (cut with … when the panel is narrow). */
+  function functionList() {
+    const list = functionMatches();
+    return list.length ? list.map((n) => { const d = t(`sheet.fn.${n}`, null, ''); return `<button type="button" class="sx-pitem sx-pfn-item" data-pfn="${n}" title="${h(d ? `${n} — ${d}` : n)}">${icon('functionIcon')}<b>${n}</b><small>${h(d)}</small></button>`; }).join('') : empty(t('sheet.panel.fnNone'));
+  }
+  function functionsBody() {
+    const cats = api.functionCategories;
+    return `<div class="sx-pfind">${icon('search', 'icon dim')}<input type="search" data-pfn-query value="${h(fn.query)}" placeholder="${h(t('sheet.panel.fnSearch'))}" aria-label="${h(t('sheet.panel.fnSearch'))}" spellcheck="false" autocomplete="off" /></div>
       <select data-pfn-cat aria-label="${h(t('sheet.panel.fnCategory'))}" title="${h(t('sheet.panel.fnCategory'))}"><option value="all">${h(t('sheet.fncat.all'))}</option>${Object.keys(cats).map((k) => `<option value="${k}" ${fn.category === k ? 'selected' : ''}>${h(t(`sheet.fncat.${k}`))} (${cats[k].length})</option>`).join('')}</select>
-      <div class="sx-plist sx-pfn">${list.length ? list.map((n) => `<button type="button" class="sx-pitem" data-pfn="${n}" title="${h(`${n} — ${t(`sheet.fn.${n}`, null, '')}`)}">${icon('functionIcon')}<span><b>${n}</b><small>${h(t(`sheet.fn.${n}`, null, ''))}</small></span></button>`).join('') : empty(t('sheet.panel.fnNone'))}</div>`;
+      <div class="sx-plist sx-pfn">${functionList()}</div>`;
+  }
+  /** Only the candidate list is made again while typing: the search box keeps its focus and a word being composed (IME). */
+  function refreshFunctions() {
+    const list = el()?.left?.querySelector('.sx-pfn');
+    if (!list) { renderLeft(); return; }
+    list.innerHTML = functionList();
+    list.scrollTop = 0;
   }
   function objectsBody() {
     const s = S.sheet ?? {};
@@ -216,7 +238,7 @@ export function createPanels(api) {
         return;
       }
       const sheet = target.closest('[data-psheet]');
-      if (sheet) { api.sheetAction('select', Number(sheet.dataset.psheet)); return; }
+      if (sheet) { if (sheetDragged) { sheetDragged = false; return; } api.sheetAction('select', Number(sheet.dataset.psheet)); return; }
       const name = target.closest('[data-pname]');
       if (name) { api.goToName(name.dataset.pname); api.focusGrid(); return; }
       const f = target.closest('[data-pfn]');
@@ -225,6 +247,42 @@ export function createPanels(api) {
       if (obj) { const b = objectBoxes[Number(obj.dataset.pobj)]; if (b) { api.selectBox(b); api.focusGrid(); } return; }
       const clear = target.closest('[data-pclear]');
       if (clear) { api.setFormat({ [clear.dataset.pclear]: null }); }
+    });
+    // Sheets in the list dragged up or down: the sheet moves there (with Ctrl, a copy of it goes there).
+    let sheetDragged = false;
+    main.addEventListener('pointerdown', (event) => {
+      const item = event.button === 0 && event.target.closest('[data-psheet]');
+      if (!item || !api.sheetMove) return;
+      const list = item.parentElement;
+      const i = Number(item.dataset.psheet);
+      const y0 = event.clientY;
+      let line = null;
+      let slot = i;
+      let copy = false;
+      const show = (e) => {
+        copy = e.ctrlKey || e.metaKey;
+        const items = [...list.querySelectorAll('[data-psheet]')];
+        const at = items.find((x) => { const b = x.getBoundingClientRect(); return e.clientY < b.top + b.height / 2; });
+        slot = at ? Number(at.dataset.psheet) : items.length;
+        const lb = list.getBoundingClientRect();
+        const b = (at ?? items[items.length - 1]).getBoundingClientRect();
+        if (!line) { line = document.createElement('div'); line.className = 'sx-plist-drop'; list.append(line); list.classList.add('sheet-dragging'); }
+        line.style.top = `${(at ? b.top : b.bottom) - lb.top + list.scrollTop - 1}px`;
+        list.classList.toggle('sheet-copying', copy);
+      };
+      const move = (e) => { if (line || Math.abs(e.clientY - y0) >= 6) show(e); };
+      const up = (e) => {
+        window.removeEventListener('pointermove', move);
+        window.removeEventListener('pointerup', up);
+        if (!line) return;
+        line.remove(); line = null;
+        list.classList.remove('sheet-dragging', 'sheet-copying');
+        sheetDragged = true;
+        setTimeout(() => { sheetDragged = false; }, 0);
+        if (e && (copy || (slot !== i && slot !== i + 1))) api.sheetMove(i, slot, copy);
+      };
+      window.addEventListener('pointermove', move);
+      window.addEventListener('pointerup', up);
     });
     // Sheets in the list: the menu acts on the one right-clicked.
     main.addEventListener('pointerdown', (event) => {
@@ -238,11 +296,11 @@ export function createPanels(api) {
     });
     main.addEventListener('input', (event) => {
       const target = event.target;
-      if (target.matches('[data-pfn-query]')) { fn.query = target.value; renderLeft(); }
+      if (target.matches('[data-pfn-query]')) { fn.query = target.value; refreshFunctions(); }
     });
     main.addEventListener('change', (event) => {
       const target = event.target;
-      if (target.matches('[data-pfn-cat]')) { fn.category = target.value; renderLeft(); return; }
+      if (target.matches('[data-pfn-cat]')) { fn.category = target.value; refreshFunctions(); return; }
       if (target.matches('[data-pnum]')) { api.setNumberFormat(target.value); return; }
       if (target.matches('[data-pfont]')) { api.setFormat({ ff: target.value || null }); return; }
       if (target.matches('[data-pwrap]')) { api.setFormat({ wrap: target.checked || null }); return; }

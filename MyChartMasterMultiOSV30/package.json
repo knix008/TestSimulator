@@ -2,7 +2,7 @@
   "name": "mychartmaster",
   "productName": "MyChartMaster",
   "private": true,
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "Chart maker for Web, Windows, macOS and Linux (Tauri) — 31 chart types from CSV, TSV, Excel, ODS, JSON, XML, HTML and Markdown data; edit in a grid; style; export PNG, JPEG, WebP, GIF, AVIF, SVG, PDF, HTML, Word, Markdown, CSV and Excel; print",
   "author": "SHKWON <knix008@naver.com>",
   "type": "module",
@@ -34,7 +34,10 @@
   },
   "dependencies": {
     "@tauri-apps/api": "^2.8.0",
-    "@tauri-apps/plugin-dialog": "^2.4.0"
+    "@tauri-apps/plugin-dialog": "^2.4.0",
+    "nspell": "^2.1.5",
+    "topojson-client": "^3.1.0",
+    "world-atlas": "^2.0.2"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.8.0",

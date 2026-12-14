@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="300" viewBox="0 0 640 300">
+<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3b82f6"/><stop offset="1" stop-color="#8b5cf6"/></linearGradient></defs>
+<rect width="640" height="300" rx="22" fill="url(#bg)"/><circle cx="283" cy="160" r="34" fill="#fff" opacity="0.12"/><circle cx="496" cy="166" r="49" fill="#fff" opacity="0.11"/><circle cx="222" cy="175" r="55" fill="#fff" opacity="0.11"/><circle cx="595" cy="53" r="84" fill="#fff" opacity="0.08"/><circle cx="439" cy="132" r="76" fill="#fff" opacity="0.10"/><circle cx="154" cy="267" r="25" fill="#fff" opacity="0.08"/><circle cx="389" cy="28" r="42" fill="#fff" opacity="0.12"/><circle cx="570" cy="138" r="70" fill="#fff" opacity="0.05"/><circle cx="171" cy="133" r="78" fill="#fff" opacity="0.10"/><path d="M0 242.03633218072355 C160 214.02237366884947 320 274.95787450578064 640 219.56777240149677 V300 H0Z" fill="#fff" opacity="0.10"/>
+<rect x="44" y="70" width="140" height="140" rx="30" fill="#fff" opacity="0.95"/>
+<g transform="translate(60 86) scale(4.5)" fill="none" stroke="#3b82f6" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" color="#3b82f6"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/><path d="M9 8h7M9 11h5"/></g>
+<text x="214" y="138" font-family="system-ui, 'Segoe UI', 'Malgun Gothic', sans-serif" font-size="40" font-weight="700" fill="#fff">기능 둘러보기</text>
+<text x="216" y="178" font-family="system-ui, 'Segoe UI', 'Malgun Gothic', sans-serif" font-size="19" fill="#fff" opacity="0.9">링크·임베드·콜아웃·수식·다이어그램·캔버스</text>
+</svg>

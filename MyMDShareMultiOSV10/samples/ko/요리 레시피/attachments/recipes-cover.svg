@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="300" viewBox="0 0 640 300">
+<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f59e0b"/><stop offset="1" stop-color="#f97316"/></linearGradient></defs>
+<rect width="640" height="300" rx="22" fill="url(#bg)"/><circle cx="312" cy="78" r="31" fill="#fff" opacity="0.10"/><circle cx="364" cy="281" r="56" fill="#fff" opacity="0.09"/><circle cx="613" cy="139" r="24" fill="#fff" opacity="0.08"/><circle cx="342" cy="143" r="48" fill="#fff" opacity="0.12"/><circle cx="271" cy="138" r="25" fill="#fff" opacity="0.07"/><circle cx="138" cy="228" r="23" fill="#fff" opacity="0.11"/><circle cx="237" cy="74" r="82" fill="#fff" opacity="0.10"/><circle cx="159" cy="200" r="79" fill="#fff" opacity="0.12"/><circle cx="267" cy="10" r="60" fill="#fff" opacity="0.07"/><path d="M0 245.8857867261395 C160 203.2917987089604 320 283.109659133479 640 221.1710776691325 V300 H0Z" fill="#fff" opacity="0.10"/>
+<rect x="44" y="70" width="140" height="140" rx="30" fill="#fff" opacity="0.95"/>
+<g transform="translate(60 86) scale(4.5)" fill="none" stroke="#f59e0b" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" color="#f59e0b"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 11h6M9 14h6M9 17h4"/></g>
+<text x="214" y="138" font-family="system-ui, 'Segoe UI', 'Malgun Gothic', sans-serif" font-size="40" font-weight="700" fill="#fff">요리 레시피</text>
+<text x="216" y="178" font-family="system-ui, 'Segoe UI', 'Malgun Gothic', sans-serif" font-size="20" fill="#fff" opacity="0.9">재료 체크리스트·조리 순서·표</text>
+</svg>

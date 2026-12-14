@@ -162,6 +162,8 @@ await s.test('settings: defaults survive normalising, bad values are repaired', 
   const fixed = normalizeSettings({ ...d, sideWidth: 5, fontSize: 999, theme: 42, reconnectSeconds: 7, bookView: 'x' }, 'en');
   assert(fixed.sideWidth >= PANEL_MIN.left, `sideWidth ${fixed.sideWidth}`);
   assert(fixed.fontSize <= 20, `fontSize ${fixed.fontSize}`);
+  assert(d.showWelcome === true, 'the tutorial offer is on by default');
+  eq(normalizeSettings({ ...d, showWelcome: false }, 'en').showWelcome, false, 'the tutorial offer stays off');
   eq(normalizeOptions(defaultOptions()), defaultOptions(), 'connection options');
   const v = normalizeView({ scale: 'nonsense', zoom: -5 });
   assert(['fit', 'actual', 'zoom'].includes(v.scale) && v.zoom > 0, JSON.stringify(v));

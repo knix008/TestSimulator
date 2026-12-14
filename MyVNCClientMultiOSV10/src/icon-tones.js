@@ -4,6 +4,7 @@
 export const ICON_TONES = ['blue', 'sky', 'indigo', 'purple', 'pink', 'red', 'orange', 'amber', 'yellow', 'green', 'teal', 'cyan', 'slate', 'brown'];
 
 const BY_MEANING = [
+  [/^recordStart$/, 'red'],
   [/trash|delete|remove|close|exit|clear|error|danger|^x$|power|stop|bad/i, 'red'],
   [/^(fileNew|new|add|plus|play|run|check|ok|success|start|tutorial$)/i, 'green'],
   [/zoom|fit|search|find|filter/i, 'green'],

@@ -102,6 +102,32 @@ try {
     assert(!page.errors.length, page.errors.join('\n'));
   });
 
+  await s.test('the tutorial offer opens over the start page only, keeps its "show at start" choice, its buttons line up, and it closes when the start page is left', async () => {
+    assert(!(await page.eval(() => Boolean(document.querySelector('[data-popup="welcome"]')))), 'a test run showed the offer by itself');
+    await page.eval(() => { globalThis.__myvnc.showStartPage(true); return true; });
+    await run('welcome');
+    await page.waitFor(() => document.querySelector('[data-popup="welcome"] [data-choice="tutorial"]'), { timeout: 5000, message: 'the offer did not open' });
+    await sleep(600);
+    const problems = await page.eval(`(${alignmentProblems})('[data-popup]')`);
+    assert(!problems.length, problems.join('\n'));
+    const r = await page.eval(() => {
+      const box = document.querySelector('[data-welcome-again]');
+      const before = box.checked;
+      box.click();
+      const off = globalThis.__myvnc.state.settings.showWelcome;
+      box.click();
+      return { before, off, on: globalThis.__myvnc.state.settings.showWelcome, steps: document.querySelectorAll('[data-popup="welcome"] .welcome-steps li').length };
+    });
+    assert(r.before === true && r.off === false && r.on === true && r.steps === 3, JSON.stringify(r));
+    await page.eval(() => { globalThis.__myvnc.showStartPage(false); return true; });
+    await page.waitFor(() => !document.querySelector('[data-popup="welcome"]'), { timeout: 4000, message: 'the offer stayed after leaving the start page' });
+    await run('welcome');
+    await sleep(400);
+    assert(!(await page.eval(() => Boolean(document.querySelector('[data-popup="welcome"]')))), 'the offer opened away from the start page');
+    await page.eval(() => { globalThis.__myvnc.showStartPage(true); return true; });
+    assert(!page.errors.length, page.errors.join('\n'));
+  });
+
   await s.test('the start page: other background, background picture, motion speed, background transparency, random at start and auto change are on one row, the two sliders one size; the transparency reaches the background', async () => {
     // (the start page is showing)
     await page.waitFor(() => document.querySelector('.start-bg-row'), { timeout: 5000, message: 'no background row' });
@@ -303,21 +329,28 @@ try {
     assert(!missing.length, `items without a picture:\n${missing.join('\n')}`);
   });
 
-  await s.test('recording: the session is saved as a WebM video, and the status bar shows it while it runs', async () => {
+  await s.test('recording: the toolbar starts and stops it for the active tab; the session is saved as a WebM video, and the status bar shows it while it runs', async () => {
     const path = join(tmp, 'session.webm');
     await page.eval((id) => globalThis.__myvnc.showSession(id), main.id);
+    const buttons = () => page.eval(() => Object.fromEntries(['recordStart', 'recordStop'].map((id) => [id, document.querySelector(`#toolbar [data-command="${id}"]`)?.disabled ?? 'missing'])));
+    const idle = await buttons();
+    assert(idle.recordStart === false && idle.recordStop === true, `before: ${JSON.stringify(idle)}`);
     await page.eval((p) => globalThis.__myvnc.toggleRecording({ path: p }), path);
-    await page.waitFor((id) => Boolean(globalThis.__myvnc.state.sessions.find((x) => x.id === id)?.recorder?.startedAt), { timeout: 8000 }, main.id);
+    await page.waitFor((id) => Boolean(globalThis.__myvnc.state.sessions.find((x) => x.id === id)?.recorder?.startedAt), { timeout: 15000 }, main.id);
+    const busy = await buttons();
+    assert(busy.recordStart === true && busy.recordStop === false, `while recording: ${JSON.stringify(busy)}`);
     await sleep(2600);
     const shown = await page.eval(() => document.querySelector('#statusbar .status-item.rec')?.textContent ?? '');
     assert(/\d:\d\d/.test(shown), `the status bar shows "${shown}"`);
-    await page.eval(() => globalThis.__myvnc.toggleRecording());
+    await run('recordStop');
     await page.waitFor((id) => !globalThis.__myvnc.state.sessions.find((x) => x.id === id)?.recorder, { timeout: 8000 }, main.id);
     let bytes = Buffer.alloc(0);
-    for (let i = 0; i < 30 && bytes.length < 1000; i += 1) { await sleep(100); bytes = readFileSync(path); }
+    for (let i = 0; i < 50 && bytes.length < 1000; i += 1) { await sleep(100); bytes = readFileSync(path); }
+    assert(bytes.length >= 4, `the file is empty (${bytes.length} bytes)`);
     assert(bytes.readUInt32BE(0) === 0x1a45dfa3, `not a WebM (EBML) file: ${bytes.subarray(0, 4).toString('hex')}`);
     assert(bytes.length > 1000, `only ${bytes.length} bytes`);
     assert(bytes.includes(Buffer.from('webm')), 'the DocType is webm');
+    await page.waitFor(() => document.querySelector('#toolbar [data-command="recordStop"]')?.disabled === true, { timeout: 3000, message: 'stop stays enabled after the recording ended' });
   });
 
   let entryId;
@@ -439,7 +472,7 @@ try {
     assert(!page.errors.length, page.errors.join('\n'));
   });
 
-  const popups = ['sendKeys', 'clipboard', 'files', 'sessionOptions', 'sessionInfo', 'knownServers', 'listen', 'newConnection'];
+  const popups = ['sendKeys', 'clipboard', 'files', 'chat', 'sessionOptions', 'sessionInfo', 'knownServers', 'listen', 'newConnection', 'disconnect', 'disconnectAll'];
   await s.test(`popups open without errors and their buttons line up (${popups.join(', ')})`, async () => {
     await page.eval((id) => globalThis.__myvnc.showSession(id), main.id);
     const problems = [];
@@ -450,7 +483,20 @@ try {
       for (const p of await page.eval(`(${alignmentProblems})('[data-popup]')`)) problems.push(`${cmd}: ${p}`);
       await closePopups();
     }
-    for (const p of await page.eval(`(${alignmentProblems})('#left-panel, #right-panel, #bottom-panel, #toolbar')`)) problems.push(`main: ${p}`);
+    // The main window: every panel, the tab row, the menu and status bars; each tab of the bottom panel
+    // and both views of the address book.
+    const mainAreas = '#left-panel, #right-panel, #bottom-panel, #toolbar, #menubar, #statusbar, .session-tabs';
+    for (const p of await page.eval(`(${alignmentProblems})('${mainAreas}')`)) problems.push(`main: ${p}`);
+    for (const tab of ['log', 'chat', 'transfers']) {
+      await page.eval((id) => { document.querySelector(`[data-bottom-tab="${id}"]`)?.click(); return true; }, tab);
+      await sleep(250);
+      for (const p of await page.eval(`(${alignmentProblems})('#bottom-panel')`)) problems.push(`bottom ${tab}: ${p}`);
+    }
+    for (const view of ['tiles', 'list']) {
+      await page.eval((id) => { document.querySelector(`[data-book-view="${id}"]`)?.click(); return true; }, view);
+      await sleep(250);
+      for (const p of await page.eval(`(${alignmentProblems})('#left-panel')`)) problems.push(`book ${view}: ${p}`);
+    }
     assert(!problems.length, problems.join('\n'));
     assert(!page.errors.length, page.errors.join('\n'));
   });
@@ -468,11 +514,29 @@ try {
     assert(on.viewWidth >= on.windowWidth - 2, `the screen does not fill the window: ${JSON.stringify(on)}`);
   });
 
+  await s.test('the tab row has < > + and a red-square disconnect on the connected tab', async () => {
+    const got = await page.eval(() => {
+      const bar = document.querySelector('.session-tabs');
+      const tool = document.querySelector('#toolbar [data-command="disconnect"]');
+      const tab = bar.querySelector('.session-tab.active [data-tab-close]');
+      return {
+        nav: [...bar.querySelectorAll('.tab-nav [data-command]')].map((b) => b.dataset.command),
+        tool: tool && { disabled: tool.disabled, icon: tool.querySelector('svg')?.dataset.icon, text: tool.textContent.trim() },
+        tab: tab && { icon: tab.querySelector('svg')?.dataset.icon, danger: tab.classList.contains('danger') },
+      };
+    });
+    assert(JSON.stringify(got.nav) === '["prevTab","nextTab","newConnection"]', JSON.stringify(got));
+    assert(got.tool && !got.tool.disabled && got.tool.icon === 'stopSquare' && got.tool.text, JSON.stringify(got));
+    assert(got.tab && got.tab.icon === 'stopSquare' && got.tab.danger, JSON.stringify(got));
+  });
+
   await s.test('disconnect: the tab closes and the start page comes back', async () => {
     await page.eval((id) => globalThis.__myvnc.closeSession(id, { ask: false }), main.id);
     await sleep(600);
     const left = await sessions();
     assert(!left.some((x) => x.id === main.id), JSON.stringify(left));
+    const off = await page.eval(() => document.querySelector('#toolbar [data-command="disconnect"]')?.disabled);
+    assert(off === true, `the toolbar disconnect stays enabled with no connection: ${off}`);
     assert(!page.errors.length, page.errors.join('\n'));
   });
 } catch (e) {

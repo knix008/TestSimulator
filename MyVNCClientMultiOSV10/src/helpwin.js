@@ -49,7 +49,7 @@ export function applyLook() {
 }
 
 /** The sizes the main window opens each window with (logical px). */
-export const WIN_SIZES = { about: [640, 560], shortcuts: [560, 600], preferences: [760, 620], guide: [1180, 820], tutorial: [1180, 820], print: [1240, 840] };
+export const WIN_SIZES = { about: [640, 560], shortcuts: [560, 600], preferences: [760, 660], guide: [1180, 820], tutorial: [1180, 820], print: [1240, 840] };
 
 /**
  * The main window opens (or brings back) a window of its own. `params` go through localStorage first.

@@ -15,6 +15,10 @@ MyVNCClient opens on the start page.
 - The **Computers** card: the computers in your address book. Once connected, a computer keeps a picture of its last screen.
 - The **Open screens** card: the screens connected now.
 
+At the first start a **Start the tutorial** window opens over the start page. **Start the tutorial** opens this tutorial; **Later** closes the window. Turn off **Offer the tutorial at start** and it no longer opens at the next starts. It opens over the start page only, and **Help › Start the tutorial** brings it back any time.
+
+![Start the tutorial](images/en/popup-welcome.png)
+
 The **Open the viewer** button and **View › Home** in the menu switch between the start page and the viewer.
 
 ## 2. Connect to an address

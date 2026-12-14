@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="300" viewBox="0 0 640 300">
+<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#10b981"/><stop offset="1" stop-color="#3b82f6"/></linearGradient></defs>
+<rect width="640" height="300" rx="22" fill="url(#bg)"/><circle cx="466" cy="69" r="21" fill="#fff" opacity="0.14"/><circle cx="540" cy="266" r="66" fill="#fff" opacity="0.08"/><circle cx="15" cy="138" r="70" fill="#fff" opacity="0.14"/><circle cx="431" cy="63" r="66" fill="#fff" opacity="0.14"/><circle cx="282" cy="248" r="24" fill="#fff" opacity="0.09"/><circle cx="165" cy="199" r="54" fill="#fff" opacity="0.10"/><circle cx="438" cy="239" r="19" fill="#fff" opacity="0.12"/><circle cx="391" cy="27" r="78" fill="#fff" opacity="0.09"/><circle cx="359" cy="210" r="50" fill="#fff" opacity="0.07"/><path d="M0 245.23603928741068 C160 222.98555307090282 320 282.1113444166258 640 233.39715845882893 V300 H0Z" fill="#fff" opacity="0.10"/>
+<rect x="44" y="70" width="140" height="140" rx="30" fill="#fff" opacity="0.95"/>
+<g transform="translate(60 86) scale(4.5)" fill="none" stroke="#10b981" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" color="#10b981"><path d="M6 3h12v18l-6-4-6 4z"/></g>
+<text x="214" y="138" font-family="system-ui, 'Segoe UI', 'Malgun Gothic', sans-serif" font-size="40" font-weight="700" fill="#fff">독서 기록</text>
+<text x="216" y="178" font-family="system-ui, 'Segoe UI', 'Malgun Gothic', sans-serif" font-size="20" fill="#fff" opacity="0.9">별점·밑줄·마인드맵</text>
+</svg>

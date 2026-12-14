@@ -1,6 +1,6 @@
 // The data grid under the chart: a spreadsheet of the table. Only the visible rows are in the page (100 000-row
 // files scroll smoothly). One cell is active; arrows, Tab and Enter move, typing or F2 / double-click edits,
-// Delete clears, Ctrl+C / Ctrl+V copy and paste tab-separated blocks (Excel ranges), a click on a header picks the
+// Delete clears, Ctrl+C / Ctrl+V copy and paste tab-separated blocks (spreadsheet ranges), a click on a header picks the
 // column, a double-click renames it. The header shows each column's type and the role it plays in the chart.
 import { cellText, columnLetter } from '../domain/data/table.js';
 import { clipboardHtml, clipboardText } from '../domain/data/importers.js';
@@ -348,7 +348,7 @@ export class DataGrid {
     if (!mod && !event.altKey && event.key.length === 1) { event.preventDefault(); event.stopPropagation(); this.edit(event.key); }
   }
 
-  /** Tab-separated text of the selection (Excel and other spreadsheets read it). */
+  /** Tab-separated text of the selection (other spreadsheet programs read it). */
   selectionText() {
     const s = this.selection();
     const table = this.table;

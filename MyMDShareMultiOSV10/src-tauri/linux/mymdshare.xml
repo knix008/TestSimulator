@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-mymdshare-canvas">
+    <comment>MyMDShare Canvas</comment>
+    <comment xml:lang="ko">MyMDShare 캔버스</comment>
+    <icon name="application-x-mymdshare-canvas"/>
+    <glob pattern="*.canvas"/>
+  </mime-type>
+</mime-info>

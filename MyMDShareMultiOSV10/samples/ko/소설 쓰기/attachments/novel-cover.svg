@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="300" viewBox="0 0 640 300">
+<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ec4899"/><stop offset="1" stop-color="#f97316"/></linearGradient></defs>
+<rect width="640" height="300" rx="22" fill="url(#bg)"/><circle cx="226" cy="121" r="35" fill="#fff" opacity="0.12"/><circle cx="381" cy="211" r="30" fill="#fff" opacity="0.10"/><circle cx="426" cy="131" r="51" fill="#fff" opacity="0.08"/><circle cx="515" cy="248" r="18" fill="#fff" opacity="0.08"/><circle cx="301" cy="281" r="56" fill="#fff" opacity="0.05"/><circle cx="306" cy="188" r="63" fill="#fff" opacity="0.12"/><circle cx="114" cy="254" r="48" fill="#fff" opacity="0.09"/><circle cx="585" cy="140" r="29" fill="#fff" opacity="0.11"/><circle cx="289" cy="137" r="33" fill="#fff" opacity="0.05"/><path d="M0 237.57235025055707 C160 199.22244370914996 320 270.96057155169547 640 211.56652524601668 V300 H0Z" fill="#fff" opacity="0.10"/>
+<rect x="44" y="70" width="140" height="140" rx="30" fill="#fff" opacity="0.95"/>
+<g transform="translate(60 86) scale(4.5)" fill="none" stroke="#ec4899" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" color="#ec4899"><path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6M9 13h8M9 17h6"/></g>
+<text x="214" y="138" font-family="system-ui, 'Segoe UI', 'Malgun Gothic', sans-serif" font-size="40" font-weight="700" fill="#fff">소설 쓰기</text>
+<text x="216" y="178" font-family="system-ui, 'Segoe UI', 'Malgun Gothic', sans-serif" font-size="20" fill="#fff" opacity="0.9">인물 카드·줄거리 보드·원고</text>
+</svg>

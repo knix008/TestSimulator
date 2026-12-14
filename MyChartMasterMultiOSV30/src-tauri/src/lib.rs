@@ -41,7 +41,7 @@ async fn blocking<T: Send + 'static>(work: impl FnOnce() -> Result<T, String> + 
         .map_err(|error| tr!("작업 실행 실패: {error}", "The task failed: {error}"))?
 }
 
-/// "MyChartMaster v1.0.2" — shown in the title bar of every window.
+/// "MyChartMaster v1.0.3" — shown in the title bar of every window.
 fn app_title(info: &tauri::PackageInfo) -> String {
     format!("MyChartMaster v{}", info.version)
 }
@@ -318,6 +318,59 @@ async fn clipboard_read() -> Result<String, String> {
         Ok(clipboard.get_text().unwrap_or_default())
     })
     .await
+}
+
+/// A web page or API answer as text, for the sheet's web data (linked data types,
+/// WEBSERVICE, STOCKHISTORY, queries from the web). Only http and https.
+#[tauri::command]
+async fn http_get(url: String) -> Result<String, String> {
+    if !(url.starts_with("https://") || url.starts_with("http://")) {
+        return Err(tr!("http 또는 https 주소만 열 수 있습니다", "Only http and https addresses can be opened"));
+    }
+    blocking(move || {
+        let agent = ureq::AgentBuilder::new().timeout(std::time::Duration::from_secs(20)).build();
+        let response = agent
+            .get(&url)
+            .set("User-Agent", "Mozilla/5.0 (compatible; chart-maker)")
+            .call()
+            .map_err(|error| tr!("웹 요청 실패: {error}", "The web request failed: {error}"))?;
+        let mut text = String::new();
+        std::io::Read::read_to_string(&mut std::io::Read::take(response.into_reader(), 32 * 1024 * 1024), &mut text)
+            .map_err(|error| tr!("웹 응답을 읽을 수 없습니다: {error}", "Could not read the web answer: {error}"))?;
+        Ok(text)
+    })
+    .await
+}
+
+/// A JSON request's answer as text, for the AI functions' language model server on this
+/// computer (COPILOT). Only http and https.
+#[tauri::command]
+async fn http_post(url: String, body: String) -> Result<String, String> {
+    if !(url.starts_with("https://") || url.starts_with("http://")) {
+        return Err(tr!("http 또는 https 주소만 열 수 있습니다", "Only http and https addresses can be opened"));
+    }
+    blocking(move || {
+        let agent = ureq::AgentBuilder::new().timeout(std::time::Duration::from_secs(300)).build();
+        let response = agent
+            .post(&url)
+            .set("Content-Type", "application/json")
+            .send_string(&body)
+            .map_err(|error| tr!("웹 요청 실패: {error}", "The web request failed: {error}"))?;
+        let mut text = String::new();
+        std::io::Read::read_to_string(&mut std::io::Read::take(response.into_reader(), 32 * 1024 * 1024), &mut text)
+            .map_err(|error| tr!("웹 응답을 읽을 수 없습니다: {error}", "Could not read the web answer: {error}"))?;
+        Ok(text)
+    })
+    .await
+}
+
+/// When a file last changed (milliseconds since 1970) and its size, or null when it
+/// is missing: a shared workbook checks it to merge what others saved.
+#[tauri::command]
+fn file_stamp(path: PathBuf) -> Option<(u64, u64)> {
+    let meta = std::fs::metadata(&path).ok()?;
+    let at = meta.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?.as_millis() as u64;
+    Some((at, meta.len()))
 }
 
 /// A document installed with the program (user's guide, tutorial): its path in
@@ -813,7 +866,7 @@ pub fn run() {
                     .inner_size(f64::from(state.width) / scale, f64::from(state.height) / scale)
                     // A later copy opens beside the first, not maximized over it.
                     .maximized(state.maximized && others == 0),
-                None => builder.inner_size(1480.0, 900.0).center(),
+                None => builder.inner_size(1320.0, 860.0).center(),
             };
             let main = builder.build()?;
             // The page shows the window once it has drawn itself (src/app.js start). If it never runs
@@ -854,6 +907,9 @@ pub fn run() {
             write_binary_file,
             encode_avif,
             paths_exist,
+            http_get,
+            http_post,
+            file_stamp,
             import_background,
             remove_background,
             allow_background,

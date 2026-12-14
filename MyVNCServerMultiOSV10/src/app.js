@@ -499,6 +499,7 @@ const commands = {
   about: { glyph: 'info', label: 'action.about', run: () => D.aboutPopup(app) },
   guide: { glyph: 'userGuide', label: 'action.userGuide', key: 'F1', run: () => D.docPopup(app, 'UsersGuide') },
   tutorial: { glyph: 'tutorialDoc', label: 'action.tutorialDoc', run: () => D.docPopup(app, 'Tutorial') },
+  welcome: { glyph: 'bulb', label: 'welcome.title', enabled: () => state.showStart, run: openWelcome },
   shortcuts: { glyph: 'keyboard', label: 'action.shortcuts', run: () => D.shortcutsPopup(app, shortcutList()) },
   exit: { glyph: 'exit', label: () => (desktop ? 'action.exit' : 'action.logout'), run: exitApp },
   hide: { glyph: 'tray', label: 'action.hideToTray', enabled: () => desktop, run: () => host('hide_window') },
@@ -533,7 +534,7 @@ const MENUS = {
   clients: ['page:clients', '-', 'reverse', 'chatAll', 'disconnectAll', '-', 'clearBlocklist'],
   view: [...PAGES.map((p) => `page:${p.id}`), '-', 'leftPanel', 'bottomPanel', 'rightPanel', 'statusBar'],
   tools: ['password', 'viewPassword', 'adminPassword', '-', 'testAddress', 'copyAddress', 'webViewer', 'webAdmin', '-', 'preferences'],
-  help: ['guide', 'tutorial', 'shortcuts', '-', 'about'],
+  help: ['guide', 'tutorial', 'welcome', 'shortcuts', '-', 'about'],
 };
 const MENU_ICONS = { server: 'monitorShare', clients: 'users', view: 'eye', tools: 'key', help: 'question' };
 
@@ -1123,6 +1124,8 @@ function renderAll(full = false) {
   const view = root.querySelector('#view-host');
   start.hidden = !state.showStart;
   view.hidden = state.showStart;
+  // The tutorial offer belongs to the start page: leaving it closes the offer.
+  if (!state.showStart) findPopup('welcome')?.close(null);
   if (state.showStart) renderStartPage(); else { startCards?.destroy(); startCards = null; startBackground?.destroy(); startBackground = null; start.innerHTML = ''; }
   renderLeft();
   renderCenter();
@@ -1395,4 +1398,15 @@ export async function boot() {
   globalThis.__myvnc = { run, state, call };
   if (desktop) { listenPreferences(); listenTray(); }
   document.documentElement.classList.add('ready');
+  // The tutorial offer, over the start page only. Runs with their own settings (the tests, the document
+  // pictures) are told not to show it (lib.rs welcome_script).
+  if (desktop && state.showStart && state.settings.showWelcome && !globalThis.__MYVNC_NO_WELCOME__) openWelcome();
+}
+
+/** The start page's tutorial offer (dialogs.js welcomePopup): the tutorial or the guide, in their windows. */
+async function openWelcome() {
+  if (!state.showStart) return;
+  const choice = await D.welcomePopup(app);
+  if (choice === 'tutorial') run('tutorial');
+  else if (choice === 'guide') run('guide');
 }

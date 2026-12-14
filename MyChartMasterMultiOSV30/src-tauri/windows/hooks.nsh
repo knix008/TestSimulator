@@ -108,7 +108,7 @@ XPStyle on
     ${EndIf}
   !endif
 !macroend
-; The title of the language window ("MyChartMaster 1.0.2").
+; The title of the language window ("MyChartMaster 1.0.3").
 Var MumLangTitle
 ; The installer's icon resource (the program icon, tauri.conf.json › bundle › windows › nsis › installerIcon).
 !define /IfNDef MUM_LANG_ICON_ID 103

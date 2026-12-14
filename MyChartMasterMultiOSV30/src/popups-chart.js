@@ -192,8 +192,8 @@ export function installChartPopups(c) {
 
   function changePrint(patch) {
     ch.draft = { ...printOptions(), ...patch };
-    const { printer, copies, ...kept } = ch.draft;
-    void printer; void copies;
+    const { printer, copies, hf, ...kept } = ch.draft;
+    void printer; void copies; void hf;
     saveJson(PRINT_KEY, kept);
     render();
   }
@@ -325,22 +325,32 @@ export function installChartPopups(c) {
     const total = widths.reduce((a, b) => a + b, 0);
     let scale = 1;
     let groups = [];
+    // Print titles: the first `titleCols` columns go on every page, at the left.
+    const tc = Math.max(0, Math.min(widths.length, Number(m.titleCols) || 0));
+    const titleIdx = widths.slice(0, tc).map((_, i) => i);
+    const titleW = widths.slice(0, tc).reduce((a, b) => a + b, 0);
     if (o.fit === 'page') { scale = Math.min(1, availW / (total + headW)); groups = [widths.map((_, i) => i)]; }
     else {
       // Actual size, or the scale asked for: the columns that do not fit go on pages of their own.
       if (o.fit === 'scale') scale = num(o.scale, 10, 400, 100) / 100;
       let group = [];
-      let used = headW * scale;
-      widths.forEach((w, i) => { if (group.length && used + w * scale > availW) { groups.push(group); group = []; used = headW * scale; } group.push(i); used += w * scale; });
-      if (group.length) groups.push(group);
+      let used = (headW + titleW) * scale;
+      const colBreaks = new Set(m.colBreaks ?? []);
+      widths.forEach((w, i) => { if (i < tc) return; if (group.length && (used + w * scale > availW || colBreaks.has(i))) { groups.push([...titleIdx, ...group]); group = []; used = (headW + titleW) * scale; } group.push(i); used += w * scale; });
+      if (group.length || !groups.length) groups.push([...titleIdx, ...group]);
     }
     const rowH = 20 * scale;
-    const names = m.rows[0]?.head ? m.rows[0] : null;
-    const body = names ? m.rows.slice(1) : m.rows;
-    const fixed = (o.sheetHeadings ? rowH : 0) + (names ? rowH : 0);
+    // The title rows (the header row, or the print titles) at the top of every page.
+    const titles = [];
+    for (const row of m.rows) { if (!row.head) break; titles.push(row); }
+    const body = m.rows.slice(titles.length);
+    const fixed = (o.sheetHeadings ? rowH : 0) + titles.length * rowH;
     const perPage = Math.max(1, Math.floor((availH - fixed) / rowH));
+    // Pages of rows: as many as fit, and a new page at each page break put in by hand.
     const chunks = [];
-    for (let i = 0; i < Math.max(1, body.length); i += perPage) chunks.push(body.slice(i, i + perPage));
+    let chunk = [];
+    for (const row of body) { if (chunk.length && (chunk.length >= perPage || row.brk)) { chunks.push(chunk); chunk = []; } chunk.push(row); }
+    if (chunk.length || !chunks.length) chunks.push(chunk);
     const cellHtml = (row, i, tag = 'td') => {
       const st = row.styles?.[i];
       const css = [st?.b ? 'font-weight:700' : '', st?.i ? 'font-style:italic' : '', st?.u || st?.s ? `text-decoration:${[st.u ? 'underline' : '', st.s ? 'line-through' : ''].join(' ').trim()}` : '', st?.color ? `color:${st.color}` : '', st?.fill ? `background:${st.fill}` : '', st?.align ? `text-align:${st.align}` : row.numbers?.[i] ? 'text-align:right' : ''].filter(Boolean).join(';');
@@ -351,13 +361,18 @@ export function installChartPopups(c) {
       for (const cols of groups) {
         const colgroup = `<colgroup>${o.sheetHeadings ? `<col style="width:${headW * scale}px">` : ''}${cols.map((i) => `<col style="width:${widths[i] * scale}px">`).join('')}</colgroup>`;
         const letters = o.sheetHeadings ? `<tr class="ps-letters"><th></th>${cols.map((i) => `<th>${escapeHtml(m.letters?.[i] ?? '')}</th>`).join('')}</tr>` : '';
-        const nameRow = names ? `<tr class="ps-names">${o.sheetHeadings ? `<th class="ps-n">${names.n}</th>` : ''}${cols.map((i) => cellHtml(names, i, 'th')).join('')}</tr>` : '';
+        const nameRow = titles.map((names) => `<tr class="ps-names">${o.sheetHeadings ? `<th class="ps-n">${names.n}</th>` : ''}${cols.map((i) => cellHtml(names, i, 'th')).join('')}</tr>`).join('');
         const bodyRows = rows.map((row) => `<tr>${o.sheetHeadings ? `<th class="ps-n">${row.n}</th>` : ''}${cols.map((i) => cellHtml(row, i)).join('')}</tr>`).join('');
         tables.push(`<table class="ps-table ${o.sheetGrid ? 'grid' : ''} ${o.centerH ? 'centered' : ''}" style="font-size:${(12 * scale).toFixed(2)}px;--ps-row:${rowH.toFixed(2)}px">${colgroup}<thead>${letters}${nameRow}</thead><tbody>${bodyRows}</tbody></table>`);
       }
     }
     const style = `width:${W}mm;height:${H}mm;padding:${g.padding}`;
-    const pages = tables.map((html, k) => `<div class="pp-sheet pc-sheet" style="${style}">${watermark(o)}${head}<div class="ps-body">${html}</div>${pageFoot(o, k + 1, tables.length)}</div>`);
+    // The sheet's header and footer (left, centre, right with &P &N &D &T &F &A) when it has its own.
+    const hfText = (code, n) => String(code ?? '').replace(/&&|&[PNDTFA]/g, (x) => ({ '&&': '&', '&P': String(n + (o.hf.first ?? 1) - 1), '&N': String(tables.length), '&D': new Date().toLocaleDateString(), '&T': new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), '&F': o.hf.file ?? '', '&A': o.hf.sheet ?? '' })[x]);
+    const band = (cls, spec, n) => `<div class="${cls} pc-hf" style="${bandStyle(o)}">${['left', 'center', 'right'].map((k) => `<span class="${k}">${escapeHtml(hfText(spec?.[k], n))}</span>`).join('')}</div>`;
+    const pages = tables.map((html, k) => (o.hf
+      ? `<div class="pp-sheet pc-sheet" style="${style}">${watermark(o)}${band('pc-head', o.hf.header, k + 1)}<div class="ps-body">${html}</div>${band('pc-foot', o.hf.footer, k + 1)}</div>`
+      : `<div class="pp-sheet pc-sheet" style="${style}">${watermark(o)}${head}<div class="ps-body">${html}</div>${pageFoot(o, k + 1, tables.length)}</div>`));
     return { pages, W, H };
   }
 
@@ -634,7 +649,13 @@ export function installChartPopups(c) {
   function message(m) {
     if (m?.type === 'chart-preview' && kind === 'export') { ch.preview = m.svg; render(); return true; }
     if (m?.type === 'import-preview' && kind === 'import') { ch.data = m; render(); return true; }
-    if (m?.type === 'print-data' && kind === 'print') { ch.data = m; render(); return true; }
+    if (m?.type === 'print-data' && kind === 'print') {
+      ch.data = m;
+      // The sheet's own page setup (Page Layout › Page Setup) starts the print settings.
+      if (m.sheet?.setup) ch.draft = { ...printOptions(), ...m.sheet.setup };
+      render();
+      return true;
+    }
     if (m?.type === 'stats-data' && kind === 'datastats') { ch.data = m; render(); return true; }
     return false;
   }

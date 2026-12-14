@@ -1,10 +1,11 @@
-// More of Excel for the data editor (src/sheet.js): cell borders, conditional formatting (data bars, colour scales,
+// More spreadsheet tools for the data editor (src/sheet.js): cell borders, conditional formatting (data bars, colour scales,
 // highlight rules), table styles, remove duplicates, text tools (trim, case), text to columns and transposed paste.
 // Pure functions over the sheet model of ./sheet.js — rows of cells (row 0 = column names) and the sheet extras
 // { formulas, formats, widths }. New format keys (kept in .mychart and, for borders, in .xlsx):
 //   bd: 'tblr'                          the drawn sides of a cell (top, bottom, left, right)
 //   cf: { k, g, color? }                a conditional format; cells with the same g form one rule's range
-import { cellText } from './table.js';
+import { cellText, parseNumber } from './table.js';
+import { evaluate, shiftFormula } from './formula.js';
 import { cellKey, cloneSheet, emptySheet, parseInput, recalcSheet } from './sheet.js';
 
 const SIDES = 'tblr';
@@ -58,7 +59,10 @@ export function borderShadow(f, color = '#1f2328') {
 // ───────────────────────── conditional formatting
 
 /** Rule kinds: data bars, two colour scales, and highlight rules. */
-export const COND_KINDS = ['bar', 'scale', 'scale2', 'above', 'below', 'top', 'bottom', 'dup', 'unique', 'neg'];
+export const COND_KINDS = ['bar', 'scale', 'scale2', 'above', 'below', 'top', 'bottom', 'dup', 'unique', 'neg', 'arrows', 'traffic', 'signs', 'rule'];
+/** Operators of a value rule ({ k: 'rule', op, a, b, style }) and its looks. 'formula': a = a formula for the rule's first cell. */
+export const RULE_OPS = ['gt', 'lt', 'ge', 'le', 'between', 'notBetween', 'eq', 'ne', 'contains', 'notContains', 'begins', 'ends', 'blank', 'notBlank', 'formula'];
+export const RULE_STYLES = ['bad', 'good', 'warn', 'redText', 'blue'];
 export const BAR_COLORS = ['#5b9bd5', '#63be7b', '#f8696b', '#ffb628', '#9b6fd8'];
 
 let ruleSeq = 0;
@@ -66,12 +70,13 @@ let ruleSeq = 0;
 export const newRuleId = () => `${Date.now().toString(36)}${(ruleSeq++).toString(36)}`;
 
 /** Puts one conditional format on every cell of a box (a new rule, replacing the cells' old ones). */
-export function condBox(sheet, box, kind, { color = null, id = newRuleId() } = {}) {
+export function condBox(sheet, box, kind, { color = null, id = newRuleId(), extra = null } = {}) {
   const s = cloneSheet(sheet) ?? emptySheet();
   for (let r = Math.max(1, box.r0); r <= box.r1; r++) {
     for (let c = box.c0; c <= box.c1; c++) {
       const key = cellKey(r, c);
-      const rule = { k: kind, g: id };
+      const rule = { k: kind, g: id, ...(extra ?? {}) };
+      if (kind === 'rule' && extra?.op === 'formula') rule.o = { r: Math.max(1, box.r0), c: box.c0 };
       if (color) rule.color = color;
       s.formats[key] = { ...(s.formats[key] ?? {}), cf: rule };
     }
@@ -105,7 +110,14 @@ export function condStats(cells, sheet) {
     if (!f?.cf?.g) continue;
     const [r, c] = key.split(',').map(Number);
     const v = cells[r]?.[c];
-    const g = (groups[f.cf.g] ??= { nums: [], counts: new Map() });
+    const g = (groups[f.cf.g] ??= { nums: [], counts: new Map(), hits: new Set() });
+    if (f.cf.k === 'rule' && f.cf.op === 'formula' && f.cf.a) {
+      const o = f.cf.o ?? { r, c };
+      const rows = cells.length;
+      const cols = Math.max(0, ...cells.map((row) => row?.length ?? 0));
+      const out = evaluate(shiftFormula(String(f.cf.a).startsWith('=') ? f.cf.a : `=${f.cf.a}`, r - o.r, c - o.c), { get: (rr, cc) => cells[rr]?.[cc] ?? null, bounds: () => ({ rows, cols }), at: { r, c } });
+      if (out === true || (typeof out === 'number' && out !== 0)) g.hits.add(key);
+    }
     if (typeof v === 'number') g.nums.push(v);
     if (!empty(v)) { const k = cellText(v).toLowerCase(); g.counts.set(k, (g.counts.get(k) ?? 0) + 1); }
   }
@@ -115,7 +127,7 @@ export function condStats(cells, sheet) {
     const n = sorted.length;
     out[id] = {
       min: n ? sorted[0] : 0, max: n ? sorted[n - 1] : 0, avg: n ? sorted.reduce((a, b) => a + b, 0) / n : 0,
-      top: n ? sorted[Math.max(0, n - 10)] : Infinity, bottom: n ? sorted[Math.min(n - 1, 9)] : -Infinity, counts: g.counts,
+      top: n ? sorted[Math.max(0, n - 10)] : Infinity, bottom: n ? sorted[Math.min(n - 1, 9)] : -Infinity, counts: g.counts, hits: g.hits,
     };
   }
   return out;
@@ -132,7 +144,7 @@ const HIGHLIGHT = { bad: { fill: '#ffc7ce', color: '#9c0006' }, good: { fill: '#
  * The look a conditional format gives one cell value: { fill?, color?, bar? (0…1 of the cell's width, with
  * barColor) }, or null when the rule does not apply to it.
  */
-export function condStyle(rule, v, stats) {
+export function condStyle(rule, v, stats, at = null) {
   if (!rule || !stats) return null;
   const num = typeof v === 'number';
   const span = stats.max - stats.min;
@@ -148,7 +160,46 @@ export function condStyle(rule, v, stats) {
     case 'neg': return num && v < 0 ? { color: '#c00000' } : null;
     case 'dup': return !empty(v) && (stats.counts.get(cellText(v).toLowerCase()) ?? 0) > 1 ? HIGHLIGHT.bad : null;
     case 'unique': return !empty(v) && (stats.counts.get(cellText(v).toLowerCase()) ?? 0) === 1 ? HIGHLIGHT.good : null;
+    case 'arrows': case 'traffic': case 'signs': {
+      if (!num) return null;
+      const level = t >= 2 / 3 ? 2 : t >= 1 / 3 ? 1 : 0;
+      return { icon: ICON_SETS[rule.k][level], iconColor: ICON_COLORS[level] };
+    }
+    case 'rule': return rulePasses(rule, v, stats, at) ? RULE_LOOKS[rule.style] ?? HIGHLIGHT.bad : null;
     default: return null;
+  }
+}
+
+export const ICON_SETS = { arrows: ['▼', '►', '▲'], traffic: ['●', '●', '●'], signs: ['✖', '!', '✔'] };
+const ICON_COLORS = ['#d23b3b', '#e0a100', '#2e9e4f'];
+const RULE_LOOKS = { ...HIGHLIGHT, redText: { color: '#c00000' }, blue: { fill: '#ddebf7', color: '#1f4e78' } };
+
+/** Whether a value rule holds for one cell's value. */
+export function rulePasses(rule, v, stats = null, at = null) {
+  if (rule.op === 'formula') return Boolean(at && stats?.hits?.has(`${at.r},${at.c}`));
+  if (rule.op === 'blank') return empty(v);
+  if (rule.op === 'notBlank') return !empty(v);
+  if (empty(v)) return false;
+  const textOf = (x) => cellText(x).toLowerCase();
+  const n = typeof v === 'number' ? v : parseNumber(v);
+  const a = parseNumber(rule.a);
+  const b = parseNumber(rule.b);
+  const numeric = n != null && a != null;
+  const cmp = numeric ? n - a : textOf(v).localeCompare(String(rule.a ?? '').toLowerCase());
+  switch (rule.op) {
+    case 'gt': return cmp > 0;
+    case 'lt': return cmp < 0;
+    case 'ge': return cmp >= 0;
+    case 'le': return cmp <= 0;
+    case 'eq': return cmp === 0;
+    case 'ne': return cmp !== 0;
+    case 'between': return n != null && a != null && b != null && n >= Math.min(a, b) && n <= Math.max(a, b);
+    case 'notBetween': return n != null && a != null && b != null && (n < Math.min(a, b) || n > Math.max(a, b));
+    case 'contains': return textOf(v).includes(String(rule.a ?? '').toLowerCase());
+    case 'notContains': return !textOf(v).includes(String(rule.a ?? '').toLowerCase());
+    case 'begins': return textOf(v).startsWith(String(rule.a ?? '').toLowerCase());
+    case 'ends': return textOf(v).endsWith(String(rule.a ?? '').toLowerCase());
+    default: return false;
   }
 }
 

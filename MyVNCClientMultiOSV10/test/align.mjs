@@ -27,8 +27,9 @@ export function alignmentProblems(selector) {
       // The title row's close button stands alone; hidden file pickers and the like are not drawn.
       .filter((b) => !b.classList.contains('window-button'));
     // Text boxes standing on a row with buttons must be as tall as they are (a search field's or a stepper's frame counts).
-    // A button inside a framed control (a stepper's −/+, a segment) stands on the row as that control's frame.
-    const frameOf = (b) => b.closest('.stepper, .segmented') ?? b;
+    // A button inside a framed control (a stepper's −/+, a segment, a session tab, the tab row's < > + group) stands on the
+    // row as that control's frame.
+    const frameOf = (b) => b.closest('.stepper, .segmented, .tab-nav, .session-tab') ?? b;
     const fields = [...root.querySelectorAll('input[type="text"], input[type="search"], input[type="password"], input:not([type]), .search-box, .stepper')]
       .filter(shown).filter((f) => !(f.tagName === 'INPUT' && f.closest('.search-box, .stepper')));
     for (const f of fields) {

@@ -1,0 +1,88 @@
+{
+  "nodes": [
+    {
+      "id": "s1",
+      "type": "text",
+      "x": -460,
+      "y": -60,
+      "width": 210,
+      "height": 110,
+      "color": "1",
+      "text": "## 발단\n폭풍 예보"
+    },
+    {
+      "id": "s2",
+      "type": "text",
+      "x": -220,
+      "y": 20,
+      "width": 210,
+      "height": 110,
+      "color": "2",
+      "text": "## 전개\n표류자 구조"
+    },
+    {
+      "id": "s3",
+      "type": "text",
+      "x": 20,
+      "y": -60,
+      "width": 210,
+      "height": 110,
+      "color": "3",
+      "text": "## 위기\n등대가 꺼진다"
+    },
+    {
+      "id": "s4",
+      "type": "text",
+      "x": 260,
+      "y": 20,
+      "width": 210,
+      "height": 110,
+      "color": "4",
+      "text": "## 절정\n비밀이 드러난다"
+    },
+    {
+      "id": "s5",
+      "type": "text",
+      "x": 500,
+      "y": -60,
+      "width": 210,
+      "height": 110,
+      "color": "5",
+      "text": "## 결말\n봄의 배"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "fromNode": "s1",
+      "fromSide": "right",
+      "toNode": "s2",
+      "toSide": "left",
+      "toEnd": "arrow"
+    },
+    {
+      "id": "e2",
+      "fromNode": "s2",
+      "fromSide": "right",
+      "toNode": "s3",
+      "toSide": "left",
+      "toEnd": "arrow"
+    },
+    {
+      "id": "e3",
+      "fromNode": "s3",
+      "fromSide": "right",
+      "toNode": "s4",
+      "toSide": "left",
+      "toEnd": "arrow"
+    },
+    {
+      "id": "e4",
+      "fromNode": "s4",
+      "fromSide": "right",
+      "toNode": "s5",
+      "toSide": "left",
+      "toEnd": "arrow"
+    }
+  ]
+}

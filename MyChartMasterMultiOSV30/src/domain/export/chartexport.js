@@ -1,5 +1,5 @@
 // A chart as a file: pictures (PNG, JPEG, WebP, GIF, AVIF through a canvas; SVG as is), PDF (the picture on a
-// page, the data on the pages after it), an interactive HTML page (tool tips, data table), Word and Markdown
+// page, the data on the pages after it), an interactive HTML page (tool tips, data table), DOCX and Markdown
 // documents (picture + table). The SVG comes from render.js; raster formats need a DOM canvas (images.js).
 import { chartDataTable, renderChart } from '../chart/render.js';
 import { chartName } from '../chart/types.js';

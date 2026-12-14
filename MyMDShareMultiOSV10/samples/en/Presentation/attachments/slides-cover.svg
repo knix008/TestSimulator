@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="300" viewBox="0 0 640 300">
+<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0f766e"/><stop offset="1" stop-color="#65a30d"/></linearGradient></defs>
+<rect width="640" height="300" rx="22" fill="url(#bg)"/><circle cx="211" cy="130" r="49" fill="#fff" opacity="0.08"/><circle cx="629" cy="193" r="32" fill="#fff" opacity="0.14"/><circle cx="117" cy="64" r="28" fill="#fff" opacity="0.09"/><circle cx="81" cy="7" r="52" fill="#fff" opacity="0.13"/><circle cx="205" cy="11" r="21" fill="#fff" opacity="0.10"/><circle cx="32" cy="151" r="54" fill="#fff" opacity="0.09"/><circle cx="331" cy="297" r="22" fill="#fff" opacity="0.11"/><circle cx="378" cy="266" r="29" fill="#fff" opacity="0.15"/><circle cx="61" cy="75" r="38" fill="#fff" opacity="0.12"/><path d="M0 244.70960113219917 C160 211.7492752801627 320 287.8173392871395 640 239.16048248531297 V300 H0Z" fill="#fff" opacity="0.10"/>
+<rect x="44" y="70" width="140" height="140" rx="30" fill="#fff" opacity="0.95"/>
+<g transform="translate(60 86) scale(4.5)" fill="none" stroke="#0f766e" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" color="#0f766e"><rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M12 16v4M8 20h8"/><path d="M10 8l4 2-4 2z"/></g>
+<text x="214" y="138" font-family="system-ui, 'Segoe UI', 'Malgun Gothic', sans-serif" font-size="40" font-weight="700" fill="#fff">Presentation</text>
+<text x="216" y="178" font-family="system-ui, 'Segoe UI', 'Malgun Gothic', sans-serif" font-size="20" fill="#fff" opacity="0.9">Slides split by ---, speaker notes</text>
+</svg>
