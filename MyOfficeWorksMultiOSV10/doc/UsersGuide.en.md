@@ -44,7 +44,7 @@ Keys: `Ctrl+1` documents, `Ctrl+2` presentations, `Ctrl+3` charts, `Ctrl+4` diag
 ### Examples
 
 The **Examples** card holds 20 examples per function, 80 in all, grouped by kind (letters, business, reports…, pitches, teaching…, sales, finance…, flowcharts, org charts…).
-Clicking one opens it in its function as an **untitled copy**: saving asks where, and the example stays as it is.
+Clicking one first changes the screen to its function, then opens the example there as an **untitled copy**: saving asks where, and the example stays as it is.
 
 ![The Examples card](images/en/start-examples.png)
 
@@ -64,7 +64,7 @@ Clicking one opens it in its function as an **untitled copy**: saving asks where
 ![The settings window](images/en/settings.png)
 
 There is one screen change for the whole program.
-The menus, the tool bar and the work area move together as one piece, and no blank screen shows while they move: the old screen turns straight into the new one.
+The menus, the tool bar and the work area move together as one piece, and no blank screen shows while they move: the screen as it was when you clicked turns straight into the new one, with no redraw in between.
 
 ![The Screen change tab](images/en/settings-transition.png)
 
@@ -92,6 +92,8 @@ The four functions share one frame; only the menus and the tool bar's contents d
 | Middle | The editing area and its tabs |
 | Left, right and bottom panels | Navigation and tools / properties / history, comments, problems, statistics… |
 | Status bar | Left: position (page, slide, cell…) and zoom. Right end: theme · language · clock (where the start screen has them; click to choose a theme or switch the language) |
+
+Drag the edge of the left or right panel to change its width. Within one function both panels have **the same minimum width** (the value itself can differ from function to function). At the narrowest the names in a panel still keep to one line, so the rows stay level.
 
 The window keeps its size and place when you switch functions. Closing the last document of a function takes you back to the start screen.
 

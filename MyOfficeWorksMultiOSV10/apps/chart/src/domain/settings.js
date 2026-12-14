@@ -19,7 +19,7 @@ export const ZOOM = { min: 50, max: 200, step: 10 };
 /** Chart view zoom (View › Zoom), percent; 0 = fit to the window. */
 export const TEXT_ZOOM = { min: 25, max: 400, steps: [25, 33, 50, 67, 75, 90, 100, 110, 125, 150, 175, 200, 250, 300, 400] };
 /** Narrowest panes that still show their content. */
-export const PANEL_MIN = { gallery: 180, inspector: 260, grid: 90 };
+export const PANEL_MIN = { gallery: 260, inspector: 260, grid: 90 };   // the side panels share one minimum
 export const BACKGROUND_KINDS = ['animated', 'image', 'none'];
 /** Choices for the start page's automatic background change (seconds; 0 = off). */
 export const ANIMATION_INTERVALS = [0, 15, 30, 60, 120, 300];
@@ -181,7 +181,7 @@ export function normalizeSettings(raw = {}, language) {
   s.rightWidth = clamp(s.rightWidth, PANEL_MIN.inspector, 900, base.rightWidth);
   s.bottomHeight = clamp(s.bottomHeight, PANEL_MIN.grid, 2000, base.bottomHeight);
   s.gridWidth = clamp(s.gridWidth, 240, 2000, base.gridWidth);
-  s.sheetLeftWidth = Math.round(clamp(s.sheetLeftWidth, 180, 520, base.sheetLeftWidth));
+  s.sheetLeftWidth = Math.round(clamp(s.sheetLeftWidth, 240, 520, base.sheetLeftWidth));   // as narrow as the right panel can be
   s.sheetRightWidth = Math.round(clamp(s.sheetRightWidth, 240, 560, base.sheetRightWidth));
   s.textZoom = s.textZoom === 0 ? 0 : clamp(s.textZoom, TEXT_ZOOM.min, TEXT_ZOOM.max, 0);
   s.rowHeight = clamp(s.rowHeight, 20, 44, base.rowHeight);

@@ -63,7 +63,7 @@ export const DEFAULTS = Object.freeze({
   rightOpen: true,
   leftTab: 'outline',
   rightTab: 'format',
-  leftWidth: 240,
+  leftWidth: 260,
   rightWidth: 300,
   // The bottom panel under the pages: history, comments, problems, statistics.
   bottomOpen: true,
@@ -137,8 +137,8 @@ export function normalizeSettings(raw) {
     rightOpen: bool(r.rightOpen, d.rightOpen),
     leftTab: oneOf(r.leftTab, LEFT_TABS, d.leftTab),
     rightTab: oneOf(r.rightTab, RIGHT_TABS, d.rightTab),
-    leftWidth: number(r.leftWidth, d.leftWidth, 160, 520),
-    rightWidth: number(r.rightWidth, d.rightWidth, 240, 560),
+    leftWidth: number(r.leftWidth, d.leftWidth, 260, 520),   // one minimum for both side panels (260)
+    rightWidth: number(r.rightWidth, d.rightWidth, 260, 560),
     bottomOpen: bool(r.bottomOpen, d.bottomOpen),
     bottomTab: oneOf(r.bottomTab, BOTTOM_TABS, d.bottomTab),
     bottomHeight: number(r.bottomHeight, d.bottomHeight, 90, 520),

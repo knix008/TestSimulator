@@ -24,7 +24,7 @@ On the **Examples** card, click *Create documents › Business › Invoice*.
 
 ![The Examples card](images/en/start-examples.png)
 
-The documents function opens and shows the invoice as a **new, unsaved document**. The example file itself does not change.
+The screen first changes to the documents function, then the invoice appears there as a **new, unsaved document**. The example file itself does not change.
 
 ## Step 3 — Edit and save the document
 

@@ -386,6 +386,10 @@ select.dd-select { background-repeat: no-repeat; background-position: 8px center
 .start-controls > .start-interval select { flex: 1; min-width: 0; height: 30px; box-sizing: border-box; }
 .start-controls .start-speed input { flex: 1; min-width: 40px; }
 .start-controls > .start-check { padding-left: 2px; }
+/* The check and the interval take one column each, so all five controls share the chips' first row. */
+.start-controls > .start-check, .start-controls > .start-interval { grid-column: span 1; }
+.start-controls > .start-interval > span { display: none; }   /* the clock and the select's own words say it; the name is its tooltip */
+.start-controls > .start-interval select { padding: 2px 2px 2px 4px; }
 .start-foot { background: color-mix(in srgb, var(--surface) var(--start-card-alpha), transparent); }
 .start-foot > .icon { width: 15px; height: 15px; }
 
@@ -452,7 +456,7 @@ select.dd-select { background-repeat: no-repeat; background-position: 8px center
 
 /* While a program starts: the board waits. Files dragged over the window: the drop frame. */
 body.busy #start-page { cursor: progress; }
-body.busy .start-board, body.busy .start-hero { pointer-events: none; opacity: 0.75; }
+body.busy .start-board, body.busy .start-hero { pointer-events: none; }   /* never dimmed: its picture starts the screen change */
 body.dropping .drop-overlay { display: grid; }
 .drop-overlay { position: fixed; inset: 42px 8px 34px; }
 
@@ -531,6 +535,8 @@ body.maximized .edge { display: none; }
 
 /* The welcome window (when the program starts; Settings › Pop-up windows). */
 .welcome-back .modal { width: min(640px, calc(100vw - 40px)); }
+.welcome-back .popup-head { border-bottom: 0; }
+.welcome-back .popup-foot { border-top: 0; margin-top: 0; }
 .welcome-body { display: flex; flex-direction: column; gap: 14px; padding: 4px 18px 14px; }
 .welcome-hero { display: flex; gap: 14px; align-items: flex-start; }
 .welcome-hero img { width: 56px; height: 56px; flex: none; }

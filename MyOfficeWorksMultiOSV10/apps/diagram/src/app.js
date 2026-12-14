@@ -4061,7 +4061,7 @@ async function runSuiteAction(action) {
   try {
     if (action === 'new') newDrawing();
     else if (action === 'open') { suite.ready(); await openWithDialog(); }   // the change plays before the dialog
-    else if (action?.startsWith('sample:')) await openSuiteSample(action.slice(7));
+    else if (action?.startsWith('sample:')) { suite.ready(); await openSuiteSample(action.slice(7)); }   // the change plays before the example opens
   } finally {
     // Nothing opened: the open dialog cancelled goes back to the start screen; no action or a sample that
     // failed gives a new drawing. Never an empty desk, never this function's start page.
@@ -4133,7 +4133,7 @@ async function start() {
   // MyOfficeWorks: what the start screen asked for is there before the window shows (an empty desk never shows);
   // only "open" waits for the window, its dialog belongs over it.
   const suiteAction = suite.inSuite() ? await suite.takeAction().catch(() => null) : null;
-  const early = suite.inSuite() && suiteAction !== 'open';
+  const early = suite.inSuite() && suiteAction !== 'open' && !suiteAction?.startsWith('sample:');   // an example: the change first, then the file
   if (early) await runSuiteAction(suiteAction).catch((error) => showError('error.unexpected', error, 'suite'));
   if (desktop) {
     await appWindow.show();

@@ -508,11 +508,9 @@ html[data-ow-icons] #window-controls button:hover { background: var(--ow-hover) 
 html[data-ow-icons] #window-controls #win-close:hover { background: #c42b1c !important; }
 html[data-ow-icons] #window-controls #win-close:hover svg.icon { color: #fff !important; }
 html[data-ow-icons] svg.icon[data-wash] > :first-child { fill: color-mix(in srgb, currentColor 16%, transparent) !important; }
-/* Leaving for another function: the next window is starting */
+/* Leaving for another function: the next window is starting. Only the cursor says so: the screen itself stays as
+   it is, because its picture is where the screen change starts (nothing may be redrawn before it). */
 html.ow-leaving, html.ow-leaving * { cursor: progress !important; }
-html.ow-leaving::after { content: ''; position: fixed; left: 0; top: 34px; height: 2px; width: 30%; z-index: 2147483001; pointer-events: none;
-  background: var(--ow-accent); animation: ow-leaving 1.1s ease-in-out infinite; }
-@keyframes ow-leaving { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
 /* The status bar: one height, size and colour in every function (theirs were 24–33 px, 10.4–12 px) */
 html[data-ow-frame] #statusbar, html[data-ow-frame] #status-bar { height: 28px !important; min-height: 28px !important; max-height: 28px !important; box-sizing: border-box !important;
   display: flex !important; align-items: center !important; padding: 0 22px 0 6px !important; font-size: 11.5px !important; line-height: 1 !important; overflow: hidden;

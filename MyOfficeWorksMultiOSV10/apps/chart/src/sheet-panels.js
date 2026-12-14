@@ -218,7 +218,7 @@ export function createPanels(api) {
     main.classList.toggle('workbook', on());
     main.classList.toggle('no-left', !showLeft);
     main.classList.toggle('no-right', !showRight);
-    main.style.setProperty('--pl-w', `${Math.max(180, Math.min(520, st.sheetLeftWidth ?? 240))}px`);
+    main.style.setProperty('--pl-w', `${Math.max(240, Math.min(520, st.sheetLeftWidth ?? 240))}px`);
     main.style.setProperty('--pr-w', `${Math.max(240, Math.min(560, st.sheetRightWidth ?? 300))}px`);
     root?.classList?.toggle('workbook', on());
     render();
@@ -336,7 +336,8 @@ export function createPanels(api) {
         let width = from;
         document.body.classList.add('col-resizing');
         const move = (e) => {
-          width = Math.max(left ? 180 : 240, Math.min(left ? 520 : 560, from + (left ? 1 : -1) * (e.clientX - start)));
+          width = Math.max(240,   // one minimum for both side panels
+            Math.min(left ? 520 : 560, from + (left ? 1 : -1) * (e.clientX - start)));
           main.style.setProperty(left ? '--pl-w' : '--pr-w', `${width}px`);
           api.layoutGrid();
         };

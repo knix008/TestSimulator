@@ -127,8 +127,9 @@ export const ui = {
     $('left-panel').classList.toggle('folded', !p.left);
     $('right-panel').classList.toggle('folded', !p.right);
     $('bottom-panel').classList.toggle('folded', !p.bottom);
-    document.documentElement.style.setProperty('--left-w', `${p.leftW}px`);
-    document.documentElement.style.setProperty('--right-w', `${p.rightW}px`);
+    // One minimum for both side panels (260), also for widths saved before it.
+    document.documentElement.style.setProperty('--left-w', `${Math.max(260, p.leftW)}px`);
+    document.documentElement.style.setProperty('--right-w', `${Math.max(260, p.rightW)}px`);
     document.documentElement.style.setProperty('--bottom-h', `${p.bottomH}px`);
     $('left-resize').classList.toggle('hidden', !p.left);
     $('right-resize').classList.toggle('hidden', !p.right);
@@ -160,7 +161,7 @@ export const ui = {
         h.classList.add('dragging');
         const mv = (ev) => {
           const p = { ...p0 };
-          if (side === 'left') p.leftW = Math.max(150, Math.min(420, p0.leftW + ev.clientX - x0));
+          if (side === 'left') p.leftW = Math.max(260, Math.min(420, p0.leftW + ev.clientX - x0));
           if (side === 'right') p.rightW = Math.max(260, Math.min(480, p0.rightW - (ev.clientX - x0)));
           if (side === 'bottom') p.bottomH = Math.max(80, Math.min(500, p0.bottomH - (ev.clientY - y0)));
           settings.v.panels = p;

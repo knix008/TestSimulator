@@ -3340,6 +3340,7 @@ async function runSuiteAction(action) {
     if (action === 'new') newChart('column');
     else if (action === 'open') { suite.ready(); await openWithDialog(); }   // the change plays before the dialog
     else if (action?.startsWith('sample:')) {
+      suite.ready();   // the change plays before the example opens
       const path = action.slice(7);
       const bytes = await native.readBinaryFile(path);
       const name = (await suite.exampleName(path)) || baseName(path).replace(/\.(ko|en)\.[^.]+$/, '');
@@ -3417,7 +3418,7 @@ async function start() {
   // it is there before the window shows; only "open" waits for the window, its dialog belongs over it.
   state.showStart = !suite.inSuite() && !state.docs.length;
   const suiteAction = suite.inSuite() ? await suite.takeAction().catch(() => null) : null;
-  const early = suite.inSuite() && suiteAction !== 'open';
+  const early = suite.inSuite() && suiteAction !== 'open' && !suiteAction?.startsWith('sample:');   // an example: the change first, then the file
   if (early) await runSuiteAction(suiteAction).catch((error) => showError('error.unexpected', error, 'suite'));
   if (!state.active && state.docs.length) activate(state.docs[0].id);
   else renderAll();

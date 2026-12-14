@@ -18,7 +18,7 @@ export const ZOOM = { min: 50, max: 200, step: 10 };
 /** Drawing zoom in percent (toolbar, status bar, Ctrl+wheel). */
 export const CANVAS_ZOOM = { min: 10, max: 800, steps: [10, 15, 20, 25, 33, 50, 67, 75, 100, 125, 150, 200, 300, 400, 600, 800] };
 /** Narrowest side panels that still show all of their content. */
-export const PANEL_MIN = { left: 240, right: 300 };
+export const PANEL_MIN = { left: 300, right: 300 };   // the side panels share one minimum
 export const BACKGROUND_KINDS = ['animated', 'image', 'none'];
 /** Choices for the start page's automatic background change (seconds; 0 = off). */
 export const ANIMATION_INTERVALS = [0, 15, 30, 60, 120, 300];
@@ -80,7 +80,7 @@ export function defaultSettings(language = 'ko') {
     bottomHeight: 170,
     bottomTab: 'history',
     showStatusBar: true,
-    leftWidth: 268,
+    leftWidth: 300,
     rightWidth: 300,
     lastDirectory: null,
     restoreSession: false,

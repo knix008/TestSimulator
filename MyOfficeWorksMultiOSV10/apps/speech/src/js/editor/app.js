@@ -311,7 +311,12 @@ async function boot() {
   // presentation, never this program's own start page; "open": the open dialog).
   const action = await suite.takeAction();
   if (action === 'new') { await files.newDocument(); if (ui.homeOpen) await ui.showHome(false); }
-  else if (action?.startsWith('sample:')) { await openSuiteSample(action.slice(7)); if (ui.homeOpen) await ui.showHome(false); }
+  else if (action?.startsWith('sample:')) {
+    // The change into this function plays first, then the example opens.
+    if (ui.homeOpen) await ui.showHome(false);
+    suite.ready();
+    await openSuiteSample(action.slice(7));
+  }
   else if (opened) await ui.showHome(false);
   // Inside MyOfficeWorks never this program's own start page: "open" waits for its dialog, anything else is new.
   else if (suite.inSuite()) { if (action !== 'open') await files.newDocument(); }

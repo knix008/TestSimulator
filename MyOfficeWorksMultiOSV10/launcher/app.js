@@ -196,7 +196,7 @@ function openExample(program, id) {
 function setBusy(id) {
   state.busy = id;
   document.body.classList.toggle('busy', Boolean(id));
-  setNotice(id ? t('status.starting', { name: nameOf(id) }) : '');
+  if (!id) setNotice('');   // nothing written while starting: the screen stays as it is until the change
 }
 
 /** Opens `id`'s editor (action "new") in this window's place, or (newWindow) beside this screen. */
@@ -356,7 +356,6 @@ function actionsBody() {
     ...PROGRAMS.map((id) => tile('open-in', `<span class="flag-slot">${glyph(id, 22)}</span>`, t('action.openIn', { name: nameOf(id), kind: t(`program.${id}.kind`) }), t('start.tipOpenIn', { kind: t(`program.${id}.kind`), ext: (moduleOf(id)?.extensions ?? [EXTENSION[id]]).map((e) => `.${e}`).join(' ') }), { value: id })),
     tile('theme-settings', icon('palette'), t('start.themeSettings'), t('start.tipTheme')),
     tile('language', `<span class="flag-slot">${switchFlag(L)}</span>`, L === 'ko' ? 'English' : '한국어', t('start.tipLanguage')),
-    tile('about', icon('info'), t('title.about'), t('start.tipAbout')),
     tile('exit', icon('exit'), t('action.exit'), t('start.tipExit')),
   ];
   return `<div class="start-actions">${items.join('')}</div>`;

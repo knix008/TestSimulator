@@ -230,8 +230,8 @@ export class ChartView {
     r.classList.toggle('fold-left', !s.showLeftPanel);
     r.classList.toggle('fold-right', !s.showRightPanel);
     this.applyMain();
-    // In the chart window the chart types panel is never narrower than the properties panel can be.
-    r.style.setProperty('--left-width', `${this.api.chartWindow ? Math.max(s.leftWidth, this.sideMin()) : s.leftWidth}px`);
+    // The chart types panel is never narrower than the properties panel can be (one minimum for both).
+    r.style.setProperty('--left-width', `${Math.max(s.leftWidth, this.sideMin())}px`);
     r.style.setProperty('--right-width', `${Math.max(s.rightWidth, this.inspector?.minWidth ?? 0)}px`);
     r.style.setProperty('--bottom-height', `${s.bottomHeight}px`);
     r.style.setProperty('--grid-width', `${s.gridWidth}px`);
@@ -485,7 +485,7 @@ export class ChartView {
         const dy = e.clientY - startY;
         const value = which === 'left' ? start + dx : which === 'right' ? start - dx : side ? start - dx : start - dy;
         const key = which === 'left' ? 'leftWidth' : which === 'right' ? 'rightWidth' : side ? 'gridWidth' : 'bottomHeight';
-        const limited = Math.round(Math.max(which === 'bottom' ? (side ? 240 : this.root.classList.contains('data-main') ? 160 : 90) : which === 'left' ? (this.api.chartWindow ? this.sideMin() : 180) : this.sideMin(), Math.min(which === 'bottom' && !side ? this.root.clientHeight - 160 : 900, value)));
+        const limited = Math.round(Math.max(which === 'bottom' ? (side ? 240 : this.root.classList.contains('data-main') ? 160 : 90) : which === 'left' ? this.sideMin() : this.sideMin(), Math.min(which === 'bottom' && !side ? this.root.clientHeight - 160 : 900, value)));
         this.api.updateSettings({ [key]: limited }, { quiet: true });
         this.applyLayout();
       };

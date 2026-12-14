@@ -2945,7 +2945,7 @@ function startSplit(event, which) {
   document.body.classList.add('splitting');
   const move = (e) => {
     const dx = e.clientX - startX;
-    const width = Math.min(560, Math.max(160, start + (which === 'left' ? dx : -dx)));
+    const width = Math.min(560, Math.max(260, start + (which === 'left' ? dx : -dx)));   // one minimum for both side panels
     state.settings[key] = width;
     root.style.setProperty(which === 'left' ? '--left-width' : '--right-width', `${width}px`);
     renderRuler();
@@ -3036,7 +3036,7 @@ async function runSuiteAction(action) {
   try {
     if (action === 'new') await newDocument();
     else if (action === 'open') { suite.ready(); await openWithDialog(); }   // the change plays before the dialog
-    else if (action?.startsWith('sample:')) await openSuiteSample(action.slice(7));
+    else if (action?.startsWith('sample:')) { suite.ready(); await openSuiteSample(action.slice(7)); }   // the change plays before the example opens
   } finally {
     // Nothing opened: the open dialog cancelled goes back to the start screen; no action or a sample that
     // failed gives a new document. Never an empty desk, never this function's start page.
@@ -3079,7 +3079,7 @@ async function boot() {
   const inSuite = suite.inSuite();
   state.showStart = !inSuite;
   const suiteAction = inSuite ? await suite.takeAction().catch(() => null) : null;
-  const early = inSuite && suiteAction !== 'open';
+  const early = inSuite && suiteAction !== 'open' && !suiteAction?.startsWith('sample:');   // an example: the change first, then the file
   renderAll();
   if (early) {
     for (const path of startup) await openFile({ path }).catch(showError);
