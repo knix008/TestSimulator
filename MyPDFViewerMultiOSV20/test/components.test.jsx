@@ -660,115 +660,24 @@ describe('Toolbar panel buttons', () => {
     expect(screen.queryByRole('button', { name: '읽기' })).toBeNull();
   });
 
-  it('lets the toolbar pick and cycle a page-turn effect', async () => {
+  it('picks the page-turn effect from the View menu, not the toolbar', async () => {
     await setLanguage('en');
-    const onPageEffect = vi.fn();
-    const noop = () => {};
-    render(
-      <Toolbar
-        settings={{ ...DEFAULT_SETTINGS, theme: 'dark', pageLayout: 'single', pageEffect: 'flip' }}
-        doc={{ numPages: 4 }}
-        pageNumber={1}
-        numPages={4}
-        scale={1}
-        hasSelection={false}
-        dirty={false}
-        history={{ canUndo: false, canRedo: false, undo: noop, redo: noop }}
-        tool="text"
-        onTool={noop}
-        panel="none"
-        onOpen={noop}
-        onOpenUrl={noop}
-        onOpenRecent={noop}
-        onRemoveRecent={noop}
-        onClearRecent={noop}
-        onSave={noop}
-        onSaveAs={noop}
-        onCopyText={noop}
-        onSelectPage={noop}
-        onExtractImages={noop}
-        onExportText={noop}
-        onHighlight={noop}
-        onComment={noop}
-        onComments={noop}
-        onBookmarks={noop}
-        onBookmark={noop}
-        onGoToPage={noop}
-        onZoom={noop}
-        onZoomMode={noop}
-        onRotate={noop}
-        onLayout={noop}
-        onPageEffect={onPageEffect}
-        onSearch={noop}
-        onTogglePanel={noop}
-        onTheme={noop}
-        onLang={noop}
-        onSettings={noop}
-        onAbout={noop}
-        onPrint={noop}
-      />,
-    );
-    const flip = screen.getByRole('button', { name: 'Flip' });
-    expect(flip.classList.contains('active')).toBe(true);
-    expect(flip.getAttribute('aria-pressed')).toBe('true');
-    fireEvent.click(flip);
-    expect(onPageEffect).toHaveBeenCalledWith('none');
-    fireEvent.click(screen.getByRole('button', { name: 'Choose a page-turn effect' }));
-    fireEvent.click(screen.getByRole('option', { name: 'Slide' }));
-    expect(onPageEffect).toHaveBeenCalledWith('slide');
-    expect(screen.getByRole('group', { name: 'Page turn' })).toBeTruthy();
-  });
-
-  it('does not colour the page-turn button when the effect is off', async () => {
-    await setLanguage('en');
-    const noop = () => {};
-    render(
-      <Toolbar
-        settings={{ ...DEFAULT_SETTINGS, theme: 'dark', pageLayout: 'spread', pageEffect: 'none' }}
-        doc={{ numPages: 4 }}
-        pageNumber={1}
-        numPages={4}
-        scale={1}
-        hasSelection={false}
-        dirty={false}
-        history={{ canUndo: false, canRedo: false, undo: noop, redo: noop }}
-        tool="text"
-        onTool={noop}
-        panel="none"
-        onOpen={noop}
-        onOpenUrl={noop}
-        onOpenRecent={noop}
-        onRemoveRecent={noop}
-        onClearRecent={noop}
-        onSave={noop}
-        onSaveAs={noop}
-        onCopyText={noop}
-        onSelectPage={noop}
-        onExtractImages={noop}
-        onExportText={noop}
-        onHighlight={noop}
-        onComment={noop}
-        onComments={noop}
-        onBookmarks={noop}
-        onBookmark={noop}
-        onGoToPage={noop}
-        onZoom={noop}
-        onZoomMode={noop}
-        onRotate={noop}
-        onLayout={noop}
-        onPageEffect={noop}
-        onSearch={noop}
-        onTogglePanel={noop}
-        onTheme={noop}
-        onLang={noop}
-        onSettings={noop}
-        onAbout={noop}
-        onPrint={noop}
-      />,
-    );
-    const none = screen.getAllByRole('button', { name: 'None' })[0];
-    expect(none.classList.contains('active')).toBe(false);
-    expect(none.getAttribute('aria-pressed')).toBe('false');
+    const { default: MenuBar } = await import('../src/components/MenuBar.jsx');
+    const { appMenus } = await import('../src/lib/app-menus.js');
+    const { menuCtx } = await import('./menu-ctx.js');
+    const ctx = menuCtx({ settings: { ...DEFAULT_SETTINGS, pageLayout: 'single', pageEffect: 'flip' } });
+    const { container, unmount } = render(<MenuBar menus={appMenus(ctx)} />);
+    fireEvent.click(container.querySelector('[data-menu="view"]'));
+    const row = (name) => [...document.querySelectorAll('.menubar-pop .dd-item')].find((b) => b.textContent.trim() === name);
+    expect(row('Flip').getAttribute('aria-checked')).toBe('true');
+    expect(row('None').getAttribute('aria-checked')).toBe('false');
+    fireEvent.click(row('Slide'));
+    expect(ctx.setPageEffect).toHaveBeenCalledWith('slide');
+    unmount();
+    // Scrolling continuously there is no page turn, so the effects are greyed out.
+    const { container: c2 } = render(<MenuBar menus={appMenus(menuCtx({ settings: { ...DEFAULT_SETTINGS, pageLayout: 'continuous' } }))} />);
+    fireEvent.click(c2.querySelector('[data-menu="view"]'));
+    expect(row('Slide').disabled).toBe(true);
   });
 
   it('hides the page-turn control while scrolling continuously', async () => {
@@ -824,13 +733,13 @@ describe('Toolbar panel buttons', () => {
     rerender(
       <Toolbar {...props} settings={{ ...DEFAULT_SETTINGS, theme: 'dark', pageLayout: 'single', pageEffect: 'flip' }} />,
     );
-    expect(screen.getByRole('group', { name: 'Page turn' })).toBeTruthy();
+    expect(screen.queryByRole('group', { name: 'Page turn' })).toBeNull(); // in the View menu now
     expect(screen.getByRole('button', { name: 'Previous Page' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Next Page' })).toBeTruthy();
     rerender(
       <Toolbar {...props} settings={{ ...DEFAULT_SETTINGS, theme: 'dark', pageLayout: 'spread', pageEffect: 'flip' }} />,
     );
-    expect(screen.getByRole('group', { name: 'Page turn' })).toBeTruthy();
+    expect(screen.queryByRole('group', { name: 'Page turn' })).toBeNull(); // in the View menu now
     expect(screen.getByRole('button', { name: 'Previous Page' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Next Page' })).toBeTruthy();
   });
@@ -919,6 +828,12 @@ describe('ThemePopup', () => {
     expect(screen.getAllByRole('option')).toHaveLength(THEMES.length);
     expect(container.querySelector('.theme-cols')).toBeTruthy();
     expect(container.querySelectorAll('.theme-col')).toHaveLength(2);
+    // At the top: "Custom themes" (none yet, so a note) and then "Custom theme settings…".
+    const top = container.querySelector('.theme-popup-menu').firstElementChild;
+    expect(top.matches('[data-theme-custom-col].theme-menu-top')).toBe(true);
+    expect(top.querySelector('.theme-col-title').textContent).toMatch(/^(Custom themes|사용자 정의 테마)$/);
+    expect(top.querySelector('.theme-custom-empty')).toBeTruthy();
+    expect(top.lastElementChild.matches('[data-theme-customize]')).toBe(true);
     fireEvent.click(screen.getByRole('option', { name: /ember/i }));
     expect(pickTheme).toHaveBeenCalledWith('ember');
   });
@@ -937,8 +852,10 @@ describe('ThemePopup', () => {
     window.desktopAPI = { isDesktop: true, win: { pickTheme, setPopupSize: vi.fn() } };
     const { container } = render(<ThemePopup current="custom-lake" />);
     expect(screen.getAllByRole('option')).toHaveLength(THEMES.length + 1);
-    expect(container.querySelectorAll('.theme-col')).toHaveLength(3);
-    expect(screen.getByRole('option', { name: 'Lake' })).toBeTruthy();
+    // The custom theme is listed at the top, above Dark / Light.
+    const lake = screen.getByRole('option', { name: 'Lake' });
+    expect(lake.closest('.theme-menu-top')).toBeTruthy();
+    expect(lake.compareDocumentPosition(container.querySelector('.theme-cols')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     fireEvent.click(screen.getByRole('option', { name: 'Lake' }));
     expect(pickTheme).toHaveBeenCalledWith('custom-lake');
   });
@@ -976,7 +893,7 @@ describe('Toolbar recent files', () => {
         onToggleFavorite={onToggleFavorite}
       />,
     );
-    fireEvent.click(screen.getByRole('button', { name: '파일' }));
+    fireEvent.click(screen.getByRole('button', { name: '최근 파일' }));
     const stars = document.querySelectorAll('.dd-list .row-fav');
     expect(stars).toHaveLength(2); // not for the .pdfvw workspace
     expect(stars[0].getAttribute('aria-label')).toBe('서재에서 빼기');

@@ -303,9 +303,9 @@ export const IconDetails = (p) => (
   <S hue="slate" {...p}><path d="M3 5h18M3 10h18M3 15h18M3 20h18M9 5v15" /></S>
 );
 export const IconPlus = (p) => (<S hue="green" {...p}><path d="M12 5v14M5 12h14" /></S>);
-// Four-way arrows: the start-screen card's move handle (as in MyUMLMaker).
+// Three horizontal lines: the start-screen card's move handle.
 export const IconMove = (p) => (
-  <S hue="slate" {...p}><path d="M12 3v18M3 12h18M12 3l-2.5 2.5M12 3l2.5 2.5M12 21l-2.5-2.5M12 21l2.5-2.5M3 12l2.5-2.5M3 12l2.5 2.5M21 12l-2.5-2.5M21 12l-2.5 2.5" /></S>
+  <S hue="slate" {...p}><path d="M4 7h16M4 12h16M4 17h16" /></S>
 );
 export const IconGrid = (p) => (
   <S hue="teal" {...p}><rect x="3" y="3" width="7" height="8" rx="1" /><rect x="14" y="3" width="7" height="8" rx="1" /><rect x="3" y="13" width="7" height="8" rx="1" /><rect x="14" y="13" width="7" height="8" rx="1" /></S>
@@ -364,4 +364,39 @@ export const IconMinimize = (p) => (<S {...p} size={p.size || 14}><path d="M5 12
 export const IconMaximize = (p) => (<S {...p} size={p.size || 14}><rect x="5" y="5" width="14" height="14" rx="1.5" /></S>);
 export const IconRestore = (p) => (
   <S {...p} size={p.size || 14}><rect x="4" y="8" width="12" height="12" rx="1.5" /><path d="M8 8V5a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-3" /></S>
+);
+
+// Menu bar titles.
+export const IconEdit = (p) => (
+  <S hue="orange" {...p}><path d="M4 20h4L19 9l-4-4L4 16v4z" /><path d="m13.5 6.5 4 4" /></S>
+);
+export const IconEye = (p) => (
+  <S hue="blue" {...p}><path d="M2 12s3.5-6.5 10-6.5S22 12 22 12s-3.5 6.5-10 6.5S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></S>
+);
+export const IconGoTo = (p) => (
+  <S hue="teal" {...p}><path d="M4 12h12M12 7l5 5-5 5" /><path d="M20 5v14" /></S>
+);
+export const IconTools = (p) => (
+  <S hue="violet" {...p}><path d="M14.5 6.5a4 4 0 0 0 5 5L12 19a2.1 2.1 0 0 1-3-3l7.5-7.5a4 4 0 0 0-2-2z" /><path d="M14.5 6.5 17 4l3 3-2.5 2.5" /></S>
+);
+
+// Popup-window buttons.
+export const IconMinus = (p) => (<S hue="red" {...p}><path d="M5 12h14" /></S>);
+export const IconCancel = (p) => (
+  <S hue="slate" {...p}><circle cx="12" cy="12" r="8.5" /><path d="m6 6 12 12" /></S>
+);
+export const IconMail = (p) => (
+  <S hue="blue" {...p}><rect x="3" y="5.5" width="18" height="13" rx="2" /><path d="m4 7 8 6 8-6" /></S>
+);
+export const IconBold = (p) => (
+  <S hue="slate" {...p}><path d="M7 5h6a3.5 3.5 0 0 1 0 7H7z" strokeWidth="2.4" /><path d="M7 12h7a3.5 3.5 0 0 1 0 7H7z" strokeWidth="2.4" /></S>
+);
+export const IconItalic = (p) => (<S hue="slate" {...p}><path d="M10 5h8M6 19h8M15 5l-6 14" /></S>);
+export const IconUnderline = (p) => (<S hue="slate" {...p}><path d="M7 4v7a5 5 0 0 0 10 0V4M5 20h14" /></S>);
+export const IconReset = (p) => (
+  <S hue="red" {...p}><path d="M4 4v6h6" /><path d="M5.5 15a7.5 7.5 0 1 0 1.8-7.8L4 10" /></S>
+);
+export const IconMoon = (p) => (<S hue="indigo" {...p}><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z" /></S>);
+export const IconSun = (p) => (
+  <S hue="amber" {...p}><circle cx="12" cy="12" r="4" /><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8" /></S>
 );

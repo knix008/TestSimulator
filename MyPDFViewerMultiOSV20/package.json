@@ -1,7 +1,7 @@
 {
   "name": "mypdfviewer",
   "productName": "MyPDFViewer",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "Cross-platform (Web / Windows / macOS / Linux) PDF viewer that lets you read and highlight PDFs and copy the text and images inside them.",
   "author": {
     "name": "SHKWON",

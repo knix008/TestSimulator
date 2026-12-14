@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { IconCheck, IconTrash, IconTheme } from './Icons.jsx';
+import { IconCheck, IconTrash, IconTheme, IconPlus, IconSave, IconCancel, IconMoon, IconSun } from './Icons.jsx';
 import {
   DEFAULT_CUSTOM_COLORS, MAX_CUSTOM_THEMES, THEME_KINDS,
   normalizeCustomTheme, normalizeCustomThemes, newCustomThemeId,
@@ -34,16 +34,29 @@ function ThemeRow({ theme, current, onPick, label }) {
 // "Custom themes…" button is pressed: the main window opens Settings → Theme.
 export const CUSTOM_THEME_ACTION = '__custom-theme__';
 
-// Two-column Dark / Light list used by the toolbar dropdown and the detached
-// theme popup. At the top, a button opens the custom theme settings; custom
-// themes sit in a row under both columns when any exist.
+// The theme list used by the toolbar dropdown and the detached theme popup.
+// At the TOP: the user's own themes ("Custom themes", always shown — with a
+// note while there are none) and the "Custom theme settings…" button that
+// opens Settings → Theme. Below: the built-in Dark / Light columns.
 export function ThemeMenu({ current, onPick, labelledBy, customThemes = [], onCustomize }) {
   const { t } = useTranslation();
   const customs = normalizeCustomThemes(customThemes).map(pickerThemeFromCustom);
   return (
     <>
-    {onCustomize ? (
-      <div className="theme-menu-top">
+    <div className="theme-menu-top" data-theme-custom-col>
+      <div className="theme-col-title">{t('settings.themeCustomList')}</div>
+      {customs.length ? (
+        <ul className="dd-list themes custom" role="listbox" aria-label={t('settings.themeCustomList')}>
+          {customs.map((th) => (
+            <li key={th.id}>
+              <ThemeRow theme={th} current={current} onPick={onPick} label={th.name} />
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="dd-empty theme-custom-empty">{t('settings.themeCustomNone')}</p>
+      )}
+      {onCustomize ? (
         <button
           type="button"
           className="dd-item theme-customize"
@@ -54,8 +67,8 @@ export function ThemeMenu({ current, onPick, labelledBy, customThemes = [], onCu
           <IconTheme size={15} />
           <span className="dd-name wide">{t('settings.themeCustomize')}</span>
         </button>
-      </div>
-    ) : null}
+      ) : null}
+    </div>
     <div className="theme-cols" role="listbox" aria-label={labelledBy || t('toolbar.theme')}>
       {THEME_KINDS.map((kind) => (
         <div key={kind} className="theme-col">
@@ -69,18 +82,6 @@ export function ThemeMenu({ current, onPick, labelledBy, customThemes = [], onCu
           </ul>
         </div>
       ))}
-      {customs.length ? (
-        <div className="theme-col custom">
-          <div className="theme-col-title">{t('settings.themeCustom')}</div>
-          <ul className="dd-list themes custom">
-            {customs.map((th) => (
-              <li key={th.id}>
-                <ThemeRow theme={th} current={current} onPick={onPick} label={th.name} />
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
     </div>
     </>
   );
@@ -187,7 +188,7 @@ export function CustomThemeEditor({ themes = [], current, onCommit }) {
           onClick={startAdd}
           title={t('settings.themeAdd')}
         >
-          {t('settings.themeAdd')}
+          <IconPlus size={15} />{t('settings.themeAdd')}
         </button>
       </div>
       {list.length ? (
@@ -248,6 +249,7 @@ export function CustomThemeEditor({ themes = [], current, onCommit }) {
                     : { ...DEFAULT_CUSTOM_COLORS[kind] },
                 })}
               >
+                {kind === 'dark' ? <IconMoon size={15} /> : <IconSun size={15} />}
                 {t(kind === 'dark' ? 'settings.themeDark' : 'settings.themeLight')}
               </button>
             ))}
@@ -267,8 +269,8 @@ export function CustomThemeEditor({ themes = [], current, onCommit }) {
             ))}
           </div>
           <div className="theme-editor-actions">
-            <button type="button" className="btn primary" onClick={save}>{t('settings.themeSave')}</button>
-            <button type="button" className="btn" onClick={() => setDraft(null)}>{t('settings.themeCancel')}</button>
+            <button type="button" className="btn primary" onClick={save}><IconSave size={15} />{t('settings.themeSave')}</button>
+            <button type="button" className="btn" onClick={() => setDraft(null)}><IconCancel size={15} />{t('settings.themeCancel')}</button>
           </div>
         </div>
       ) : null}

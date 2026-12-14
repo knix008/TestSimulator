@@ -319,7 +319,7 @@ export async function loadPersistedState() {
 export async function appInfo() {
   if (isDesktop) return api.getInfo();
   return {
-    version: buildInfo.version || '1.0.2',
+    version: buildInfo.version || '1.0.3',
     platform: 'web',
     arch: navigator.platform || '',
     chrome: (/Chrome\/([\d.]+)/.exec(navigator.userAgent) || [])[1] || '',

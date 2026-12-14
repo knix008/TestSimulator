@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Modal from './Modal.jsx';
-import { IconInfo, IconCopy, IconCheck } from './Icons.jsx';
+import { IconInfo, IconCopy, IconCheck, IconMail, IconClose } from './Icons.jsx';
 import { appInfo, copyText, isDesktop, openExternal } from '../lib/platform.js';
 import buildInfo from '../build-info.json';
 
@@ -66,7 +66,7 @@ export default function AboutDialog({ open, onClose }) {
             {t('about.copy')}
           </button>
           <div className="spacer" />
-          <button className="btn primary" onClick={onClose} data-autofocus>{t('about.close')}</button>
+          <button className="btn primary" onClick={onClose} data-autofocus><IconClose size={16} />{t('about.close')}</button>
         </>
       )}
     >
@@ -90,7 +90,7 @@ export default function AboutDialog({ open, onClose }) {
                     onClick={() => openExternal('mailto:knix008@naver.com').catch(() => {})}
                     title={AUTHOR}
                   >
-                    {AUTHOR}
+                    <IconMail size={14} />{AUTHOR}
                   </button>
                 ) : String(v)}
               </td>

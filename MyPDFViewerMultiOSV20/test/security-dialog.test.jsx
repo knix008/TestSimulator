@@ -5,8 +5,9 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import '../src/i18n.js';
 import { setLanguage } from '../src/i18n.js';
 import { SecurityDialog, PromptDialog } from '../src/components/Dialogs.jsx';
-import Toolbar from '../src/components/Toolbar.jsx';
-import { DEFAULT_SETTINGS } from '../src/lib/settings.js';
+import MenuBar from '../src/components/MenuBar.jsx';
+import { appMenus } from '../src/lib/app-menus.js';
+import { menuCtx } from './menu-ctx.js';
 
 beforeEach(async () => { await setLanguage('en'); });
 
@@ -84,28 +85,11 @@ describe('SecurityDialog', () => {
 
 describe('File menu', () => {
   it('has a "PDF Password…" entry that calls onSecurity', () => {
-    const onSecurity = vi.fn();
-    const noop = () => {};
-    render(
-      <Toolbar
-        settings={DEFAULT_SETTINGS}
-        doc={{ numPages: 1 }}
-        pageNumber={1}
-        numPages={1}
-        scale={1}
-        history={{ canUndo: false, canRedo: false }}
-        tool="select"
-        onTool={noop}
-        panel="none"
-        onSecurity={onSecurity}
-        onOpen={noop} onOpenUrl={noop} onSave={noop} onSaveAs={noop}
-        onTheme={noop} onLang={noop}
-        isFavoritePath={() => false}
-      />,
-    );
-    fireEvent.click(screen.getAllByRole('button').find((b) => b.textContent.includes('File') || b.getAttribute('aria-label') === 'File'));
+    const openSecurity = vi.fn();
+    render(<MenuBar menus={appMenus(menuCtx({ openSecurity }))} />);
+    fireEvent.click(screen.getByRole('menuitem', { name: 'File' }));
     fireEvent.click(screen.getByText('PDF Password…'));
-    expect(onSecurity).toHaveBeenCalled();
+    expect(openSecurity).toHaveBeenCalled();
   });
 });
 

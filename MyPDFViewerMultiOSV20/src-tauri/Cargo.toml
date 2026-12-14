@@ -1,6 +1,6 @@
 [package]
 name = "mypdfviewer"
-version = "1.0.2"
+version = "1.0.3"
 description = "Cross-platform PDF viewer: read PDFs, highlight them and copy their text and images"
 authors = ["SHKWON <knix008@naver.com>"]
 license = "MIT"

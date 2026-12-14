@@ -3,6 +3,12 @@ import { initReactI18next } from 'react-i18next';
 
 const ko = {
   app: { title: 'MyPDFViewer', untitled: '열린 문서 없음' },
+  menubar: {
+    file: '파일', edit: '편집', view: '보기', go: '이동', tools: '도구', help: '도움말',
+    recent: '최근 파일', noRecent: '최근 파일 없음', exit: '끝내기',
+    layout: '페이지 보기', zoom: '확대/축소', leftPanel: '왼쪽 패널', rightPanel: '오른쪽 패널',
+    nextTheme: '다음 테마', search: '찾기', guide: '사용 설명서',
+  },
   toolbar: {
     open: '열기',
     openUrl: 'URL 열기',
@@ -397,6 +403,13 @@ const ko = {
     tagline: 'PDF를 읽고, 형광펜을 칠해 PDF에 저장하고, 글자와 그림을 꺼내 쓰는 뷰어입니다. 아끼는 문서는 서재에 꽂아 두세요.',
     guide: '프로그램 설명',
     begin: '시작하기',
+    lastDoc: '마지막 문서',
+    lastDocNone: '열었던 문서 없음',
+    folders: '폴더 탐색',
+    foldersHint: '왼쪽 패널 · 폴더 트리',
+    foldersTip: '왼쪽 패널에 폴더 트리를 열어 PDF를 찾습니다',
+    themeHint: '어두운 · 밝은 · 사용자 정의',
+    themeTip: '설정 → 테마에서 테마를 고르거나 직접 만듭니다',
     myLibrary: '내 서재',
     seeAll: '크게 보기',
     showOnStart: '시작할 때 이 화면 보이기',
@@ -485,6 +498,8 @@ const ko = {
     themeDark: 'Dark',
     themeLight: 'Light',
     themeCustom: '사용자 정의',
+    themeCustomList: '사용자 정의 테마',
+    themeCustomNone: '아직 만든 테마가 없습니다',
     themeAdd: '추가',
     themeName: '이름',
     themeSave: '저장',
@@ -708,6 +723,12 @@ const ko = {
 
 const en = {
   app: { title: 'MyPDFViewer', untitled: 'No document open' },
+  menubar: {
+    file: 'File', edit: 'Edit', view: 'View', go: 'Go', tools: 'Tools', help: 'Help',
+    recent: 'Recent files', noRecent: 'No recent files', exit: 'Exit',
+    layout: 'Page layout', zoom: 'Zoom', leftPanel: 'Left panel', rightPanel: 'Right panel',
+    nextTheme: 'Next theme', search: 'Find', guide: 'User guide',
+  },
   toolbar: {
     open: 'Open',
     openUrl: 'Open URL',
@@ -1102,6 +1123,13 @@ const en = {
     tagline: 'Read PDFs, highlight them and save the highlights into the PDF, and take out their text and pictures. Keep the ones you love in your library.',
     guide: 'Program guide',
     begin: 'Get started',
+    lastDoc: 'Last document',
+    lastDocNone: 'Nothing opened yet',
+    folders: 'Browse folders',
+    foldersHint: 'Left panel · folder tree',
+    foldersTip: 'Open the folder tree in the left panel to find PDFs',
+    themeHint: 'Dark · light · custom',
+    themeTip: 'Pick or make a theme in Settings → Theme',
     myLibrary: 'My library',
     seeAll: 'See it large',
     showOnStart: 'Show this screen at startup',
@@ -1190,6 +1218,8 @@ const en = {
     themeDark: 'Dark',
     themeLight: 'Light',
     themeCustom: 'Custom',
+    themeCustomList: 'Custom themes',
+    themeCustomNone: 'No custom themes yet',
     themeAdd: 'Add',
     themeName: 'Name',
     themeSave: 'Save',

@@ -2,7 +2,7 @@ import React, { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   IconOpen, IconUrl, IconGallery, IconLibrary, IconGuide, IconRecent, IconClose, IconSparkles, IconInfo,
-  IconPdf, IconTrash, IconSettings, IconGrid, IconMove,
+  IconPdf, IconTrash, IconSettings, IconGrid, IconMove, IconFolderOpen, IconTheme,
 } from './Icons.jsx';
 import StartBackground from './StartBackground.jsx';
 import BackgroundPicker from './BackgroundPicker.jsx';
@@ -45,7 +45,7 @@ function Card({ id, icon, title, extra = null, className = '', children }) {
 export default function StartScreen({
   settings, onSettings, entries = [], currentPath = '',
   onOpenFile, onOpenUrl, onOpenEntry, onForgetRecent, onUnfavorite, onClearLibrary, onShowLibrary, onShowGallery, onOpenGuide, onNeedThumb,
-  onOpenSettings, onForgetAllRecent,
+  onOpenSettings, onForgetAllRecent, onBrowseFolders, onOpenTheme,
 }) {
   const { t } = useTranslation();
   const books = useMemo(() => favoritesOf(entries), [entries]);
@@ -125,9 +125,32 @@ export default function StartScreen({
                 <button type="button" className="start-tile" onClick={onOpenUrl} title={t('toolbar.openUrl')}>
                   <IconUrl size={20} /><b>{t('toolbar.openUrl')}</b><small>https://…</small>
                 </button>
+                <button
+                  type="button"
+                  className="start-tile"
+                  onClick={() => recent[0] && onOpenEntry?.(recent[0])}
+                  disabled={!recent[0]}
+                  title={recent[0]?.path || t('start.lastDocNone')}
+                  data-tile="last"
+                >
+                  <IconRecent size={20} /><b>{t('start.lastDoc')}</b><small>{recent[0]?.name || t('start.lastDocNone')}</small>
+                </button>
                 <button type="button" className="start-tile" onClick={onShowGallery} title={t('gallery.title')}>
                   <IconGallery size={20} /><b>{t('gallery.title')}</b><small>{t('gallery.count', { n: entries.length })}</small>
                 </button>
+                <button type="button" className="start-tile" onClick={onShowLibrary} title={t('tip.library')}>
+                  <IconLibrary size={20} /><b>{t('toolbar.library')}</b><small>{t('gallery.count', { n: books.length })}</small>
+                </button>
+                {onBrowseFolders ? (
+                  <button type="button" className="start-tile" onClick={onBrowseFolders} title={t('start.foldersTip')} data-tile="folders">
+                    <IconFolderOpen size={20} /><b>{t('start.folders')}</b><small>{t('start.foldersHint')}</small>
+                  </button>
+                ) : null}
+                {onOpenTheme ? (
+                  <button type="button" className="start-tile" onClick={onOpenTheme} title={t('start.themeTip')} data-tile="theme">
+                    <IconTheme size={20} /><b>{t('toolbar.theme')}</b><small>{t('start.themeHint')}</small>
+                  </button>
+                ) : null}
               </div>
             </Card>
 

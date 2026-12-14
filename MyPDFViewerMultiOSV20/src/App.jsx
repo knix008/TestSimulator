@@ -24,6 +24,8 @@ import {
   IconSelectText, IconDownload, IconClip, IconClose, IconComment,
   IconFitPage, IconFitHeight, IconActual, IconStar, IconLibrary, IconOpen, IconFolderOpen, IconPrint,
 } from './components/Icons.jsx';
+import { nextTheme } from './lib/themes.js';
+import { appMenus } from './lib/app-menus.js';
 
 import {
   loadDocument, getOutline, destToLocation, getDocumentInfo, getPageText, extractPageImages,
@@ -52,7 +54,7 @@ import {
   HIGHLIGHT_COLOR, cycleTool, nextZoom, clampPage, normalizeRotation,
   failMessage, windowTitle, bookmarkLabel, nextSidebar, pickCopyText,
   bookmarkRecord, bookmarkAnchorY, normalizePageLayout, stepPage, isPagedLayout, sameSheet,
-  OPEN_ZOOM_MODE, fitButtonDisabled, highlightFromSelection,
+  OPEN_ZOOM_MODE, fitButtonDisabled, highlightFromSelection, launchSettings,
 } from './lib/view.js';
 import { pageOccurrence } from './lib/search.js';
 import { commentAnchorY, mergeCommentList } from './lib/comments.js';
@@ -213,9 +215,9 @@ export default function App() {
     (async () => {
       const loaded = await loadSettings();
       if (!alive) return;
-      // Each launch opens documents fitted to the window, whatever the last
-      // run left the zoom on.
-      setSettings({ ...loaded, zoomMode: OPEN_ZOOM_MODE });
+      // Each launch opens documents fitted to the window with the Text tool
+      // selected, whatever the last run left the zoom and the tool on.
+      setSettings(launchSettings(loaded));
       setSettingsReady(true);
       if (loaded.lang && loaded.lang !== i18n.language) await setLanguage(loaded.lang);
     })();
@@ -1988,6 +1990,39 @@ export default function App() {
     setSettings((s) => ({ ...s, lang: next }));
   }, []);
 
+  // ── Menu bar (title bar, after Home) ───────────────────
+  // Every command of the program, grouped like a desktop menu bar. The
+  // toolbar keeps only the everyday file commands and the view controls.
+  const openSearch = useCallback(() => {
+    setSettings((s) => ({ ...s, sidebar: s.sidebar === 'search' ? 'none' : 'search' }));
+    setTimeout(() => document.querySelector('[data-search-input]')?.focus(), 60);
+  }, []);
+  const setZoomMode = useCallback((mode) => setSettings((s) => (
+    s.pageLayout === 'spread' ? { ...s, zoomMode: 'fit-page' } : { ...s, zoomMode: mode, }
+  )), []);
+  const setLayout = useCallback((mode) => setSettings((s) => {
+    const layout = normalizePageLayout(mode) === mode ? mode : s.pageLayout;
+    return { ...s, pageLayout: layout, zoomMode: isPagedLayout(layout) ? 'fit-page' : s.zoomMode };
+  }), []);
+  const menus = useMemo(() => appMenus({
+    t, isDesktop, doc, settings, pageNumber, history, selectionText, tool, panelsHidden, showGallery, showLibrary,
+    openViaDialog, openUrl: () => setPrompt({ open: true, kind: 'url', error: '' }), openRecent, savePdf, savePdfAs,
+    openSecurity: () => setShowSecurity(true), saveWorkspace, saveWorkspaceAs, exportText,
+    openPrint: () => setShowPrint(true), exitApp: () => api.win.close(),
+    copySelection, selectPageText: () => viewRef.current?.selectPageText(pageNumber), copyPageText,
+    addHighlight, addComment, addBookmark, attachFile, extractImages, openSearch, setLayout, changeZoom, setZoomMode,
+    rotate, toggleSidebar, toggleInfoPanel,
+    toggleGallery: () => setShowGallery((v) => !v), toggleLibrary: () => setShowLibrary((v) => !v),
+    cycleTheme: () => setSettings((s) => ({ ...s, theme: nextTheme(s.theme, s.customThemes) })),
+    changeLang, goToPage, setTool, openSettings, openGuide, openAbout: () => setShowAbout(true),
+    setPageEffect: (id) => setSettings((s) => ({ ...s, pageEffect: id })),
+  }), [doc, settings, pageNumber, history, selectionText, tool, panelsHidden, showGallery, showLibrary, t,
+    openViaDialog, openRecent, savePdf, savePdfAs, saveWorkspace, saveWorkspaceAs, exportText, copySelection,
+    copyPageText, addHighlight, addComment, addBookmark, attachFile, extractImages, openSearch, setLayout, changeZoom,
+    setZoomMode, rotate, toggleSidebar, toggleInfoPanel, setShowGallery, setShowLibrary, changeLang, goToPage, setTool,
+    openSettings, openGuide]);
+
+
   const applySettings = useCallback((next) => {
     if (next.lang !== settings.lang) setLanguage(next.lang);
     setSettings(next);
@@ -2040,6 +2075,7 @@ export default function App() {
       <TitleBar
         title={titleText}
         homeOpen={!overlay && (homeOpen || (!doc && settings.showStartPage !== false))}
+        menus={menus}
         onHome={() => { setShowGallery(false); setShowLibrary(false); setHomeOpen((v) => !v || !doc); }}
         leftOpen={!panelsHidden && settings.sidebar !== 'none'}
         onToggleLeft={() => toggleSidebar()}
@@ -2327,6 +2363,8 @@ export default function App() {
             onOpenGuide={openGuide}
             onNeedThumb={requestGalleryThumb}
             onOpenSettings={() => openSettings()}
+            onOpenTheme={() => openSettings('theme')}
+            onBrowseFolders={() => toggleSidebar(() => 'folders')}
           />
         ) : null}
         {/* The library and the gallery, like the start screen, take the whole

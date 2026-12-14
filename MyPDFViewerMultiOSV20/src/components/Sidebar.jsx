@@ -166,6 +166,17 @@ export default function Sidebar({
       style={{ '--side-width': `${width}px` }}
     >
       <nav className="side-rail">
+        {/* Collapse / expand, at the top of the rail, above the panel tabs. */}
+        <button
+          type="button"
+          className="rail-btn rail-toggle"
+          onClick={toggle}
+          title={panel === 'none' ? t('side.expandPanel') : t('side.collapsePanel')}
+          aria-label={panel === 'none' ? t('side.expandPanel') : t('side.collapsePanel')}
+          aria-expanded={panel !== 'none'}
+        >
+          {panel === 'none' ? <IconPanelLeftOpen size={19} /> : <IconPanelLeftClose size={19} />}
+        </button>
         {PANELS.map(({ id, icon: Icon, key }) => (
           <button
             key={id}
@@ -177,22 +188,13 @@ export default function Sidebar({
             <Icon size={19} />
           </button>
         ))}
-        {/* Collapse / expand, at the foot of the rail where it is always in reach. */}
-        <button
-          type="button"
-          className="rail-btn rail-toggle"
-          onClick={toggle}
-          title={panel === 'none' ? t('side.expandPanel') : t('side.collapsePanel')}
-          aria-label={panel === 'none' ? t('side.expandPanel') : t('side.collapsePanel')}
-          aria-expanded={panel !== 'none'}
-        >
-          {panel === 'none' ? <IconPanelLeftOpen size={19} /> : <IconPanelLeftClose size={19} />}
-        </button>
       </nav>
 
       {panel !== 'none' ? (
         <div className="side-panel">
           <div className="side-head">
+            {/* Every panel title starts with its icon — the same one as its rail button. */}
+            {(() => { const P = PANELS.find((x) => x.id === panel); return P ? <P.icon size={16} className="side-head-title-icon" data-side-head-icon={panel} /> : null; })()}
             {panel === 'folders' && desktop && drives.length ? (
               <span className="side-head-title side-drives">
                 {drives.map((d) => (
@@ -286,9 +288,7 @@ export default function Sidebar({
                   </HeadAction>
                 </>
               ) : null}
-              <HeadAction title={t('side.collapsePanel')} onClick={toggle}>
-                <IconPanelLeftClose size={16} />
-              </HeadAction>
+              {/* No fold button here: the rail's top button folds the panel. */}
             </span>
           </div>
           <div className="side-body">

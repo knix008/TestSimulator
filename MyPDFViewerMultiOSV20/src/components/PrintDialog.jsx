@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Modal from './Modal.jsx';
-import { IconPrint, IconPrev, IconNext, IconFirst, IconLast } from './Icons.jsx';
+import { IconPrint, IconPrev, IconNext, IconFirst, IconLast, IconMinus, IconPlus, IconCancel } from './Icons.jsx';
 import {
   clampPreviewIndex, pagesForScope, choosePrinter, clampCopies, planForDoc, renderPreviewSheet, toContiguousRanges,
 } from '../lib/print.js';
@@ -49,7 +49,7 @@ function Stepper({ value, min, max, step = 1, onValue, label, disabled = false, 
         disabled={disabled || !(n > min)}
         aria-label={t('startbg.decrease', { name: label })}
         title={t('startbg.decrease', { name: label })}
-      >−</button>
+      ><IconMinus size={15} /></button>
       <input
         className="input"
         type="number"
@@ -70,7 +70,7 @@ function Stepper({ value, min, max, step = 1, onValue, label, disabled = false, 
         disabled={disabled || !(n < max)}
         aria-label={t('startbg.increase', { name: label })}
         title={t('startbg.increase', { name: label })}
-      >+</button>
+      ><IconPlus size={15} /></button>
     </div>
   );
 }
@@ -296,7 +296,7 @@ export default function PrintDialog({
             {cannotPrint && !busy ? '' : t('print.summary', { pages: printedPages.length, sheets: sheetCount, copies: direct ? clampCopies(copies) : 1 })}
           </span>
           <div className="spacer" />
-          <button className="btn" onClick={onClose}>{t('common.cancel')}</button>
+          <button className="btn" onClick={onClose}><IconCancel size={16} />{t('common.cancel')}</button>
           <button
             className="btn primary"
             onClick={() => submit()}

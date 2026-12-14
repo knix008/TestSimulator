@@ -285,7 +285,7 @@ describe('StartScreen', () => {
   it('opens Settings from the top-right tools', () => {
     const onOpenSettings = vi.fn();
     renderStart({ onOpenSettings });
-    fireEvent.click(screen.getByRole('button', { name: /^설정/ }));
+    fireEvent.click(screen.getAllByRole('button', { name: /^설정/ }).find((b) => !b.dataset.tile));
     expect(onOpenSettings).toHaveBeenCalledTimes(1);
   });
 
@@ -352,5 +352,25 @@ describe('program guide (doc/)', () => {
     const host = fs.readFileSync(path.join(root, 'src-tauri', 'src', 'lib.rs'), 'utf8');
     expect(host).toMatch(/async fn win_open_guide/);
     expect(host).toContain('WebviewUrl::App(format!("doc/{page}")');
+  });
+});
+
+describe('StartScreen get-started tiles', () => {
+  it('fills the row with seven tiles that each do something (Settings is only top-right)', async () => {
+    const { render: r, screen: sc, fireEvent: fe } = await import('@testing-library/react');
+    const { default: StartScreen } = await import('../src/components/StartScreen.jsx');
+    const { DEFAULT_SETTINGS: D } = await import('../src/lib/settings.js');
+    const spies = {
+      onOpenFile: vi.fn(), onOpenUrl: vi.fn(), onOpenEntry: vi.fn(), onShowGallery: vi.fn(), onShowLibrary: vi.fn(),
+      onBrowseFolders: vi.fn(), onOpenTheme: vi.fn(),
+    };
+    const entries = [{ path: '/a.pdf', name: 'a.pdf', openedAt: Date.now() }];
+    const { container } = r(<StartScreen settings={D} entries={entries} {...spies} />);
+    const tiles = [...container.querySelectorAll('.start-card-begin .start-tile')];
+    expect(tiles).toHaveLength(7);
+    expect(container.querySelector('[data-tile="settings"]')).toBe(null);
+    for (const tile of tiles) { expect(tile.querySelector('svg')).toBeTruthy(); fe.click(tile); }
+    for (const [name, fn] of Object.entries(spies)) expect(fn, name).toHaveBeenCalled();
+    void sc;
   });
 });

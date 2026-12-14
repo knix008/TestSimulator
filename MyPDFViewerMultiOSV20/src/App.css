@@ -407,6 +407,8 @@ body {
 .toolbar-scroll {
   flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 4px;
   flex-wrap: nowrap; overflow: hidden; scrollbar-width: none;
+  /* Room so the first and last buttons' borders are never cut by the clip edge. */
+  padding: 1px 3px;
 }
 .toolbar-scroll::-webkit-scrollbar { width: 0; height: 0; display: none; }
 .toolbar-right {
@@ -529,10 +531,6 @@ body {
   overflow: visible; min-width: 0;
 }
 .theme-col { min-width: 0; }
-.theme-col.custom { grid-column: 1 / -1; }
-.theme-col.custom .dd-list.themes {
-  display: grid; grid-template-columns: 1fr 1fr; gap: 0 4px;
-}
 .theme-col-title, .theme-group-title {
   margin: 0; padding: 4px 8px 3px; font-size: 11px; font-weight: 700;
   text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted);
@@ -641,7 +639,7 @@ body.resizing-right .side-splitter:hover::before { left: 3px; }
 }
 .rail-btn:hover { background: var(--bg-3); color: var(--text); }
 .rail-btn.active { background: var(--accent); border-color: var(--accent-2); color: var(--accent-fg); }
-.rail-btn.rail-toggle { flex: none; margin-top: auto; }
+.rail-btn.rail-toggle { flex: none; margin-bottom: 6px; }
 
 .side-panel {
   position: relative; display: flex; flex-direction: column;
@@ -653,6 +651,7 @@ body.resizing-right .side-splitter:hover::before { left: 3px; }
   color: var(--text); border-bottom: 1px solid var(--border); flex: none;
 }
 .side-head-title { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.side-head-title-icon { flex: none; margin-right: -2px; }
 .side-head-title.side-drives {
   display: flex; flex-wrap: wrap; align-items: center; gap: 4px;
   overflow: visible; white-space: normal; text-transform: none; letter-spacing: 0;
@@ -1335,8 +1334,11 @@ body.resizing-right .side-splitter:hover::before { left: 3px; }
 }
 .modal-x { flex: none; }
 /* The theme menu's "Custom themes…" button, above the theme columns. */
-.theme-menu-top { padding: 4px 4px 6px; margin-bottom: 4px; border-bottom: 1px solid var(--border); }
-.theme-menu-top .dd-item { width: 100%; font-weight: 600; }
+.theme-menu-top { padding: 0 4px 6px; margin-bottom: 4px; border-bottom: 1px solid var(--border); }
+.theme-menu-top > .theme-col-title { padding-left: 4px; }
+.theme-menu-top .dd-list.themes.custom { display: grid; grid-template-columns: 1fr 1fr; gap: 0 4px; margin-bottom: 4px; }
+.theme-menu-top .dd-empty.theme-custom-empty { padding: 2px 8px 6px; }
+.theme-menu-top .theme-customize { width: 100%; font-weight: 600; }
 /* Every pop-up's close (×) button turns red under the pointer. */
 .modal-x:hover, .close-x:hover, .winbtn-close:hover {
   background: #e81123; border-color: #e81123; color: #ffffff;
@@ -1436,7 +1438,11 @@ p.hint.dir-hint { margin-left: 0; margin-bottom: 8px; }
   flex: 1 1 0; min-width: 0; padding: 6px 8px; border: 1px solid transparent; border-radius: 8px;
   background: transparent; color: var(--text-dim); font: inherit; font-size: 12.5px;
   cursor: pointer; text-align: center; white-space: nowrap;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
 }
+.tab > svg { flex: none; }
+/* Icon + text in a choice button: the text may shrink, the icon never. */
+.seg-fill .btn.seg > svg { flex: none; }
 .tab:hover { background: var(--bg-3); color: var(--text); }
 .tab.active { background: var(--accent); border-color: var(--accent-2); color: var(--accent-fg); }
 /* Every tab stays mounted in the same grid cell so the dialog is always as
@@ -1909,7 +1915,12 @@ p.hint.dir-hint { margin-left: 0; margin-bottom: 8px; }
 .card-resize:hover { color: var(--accent); }
 
 /* Launcher tiles in the Get-started card. */
-.start-actions { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 6px; }
+/* The tiles share each row: they wrap only when narrower than 132px, and
+   every row — the last one too — stretches its tiles to the full width. */
+.start-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.start-actions > .start-tile { flex: 1 1 132px; }
+.start-tile:disabled { opacity: 0.5; cursor: default; }
+.start-tile:disabled:hover { border-color: var(--border); background: var(--bg); }
 .start-tile {
   display: grid; grid-template-columns: 26px minmax(0, 1fr); grid-template-rows: auto auto; column-gap: 8px; row-gap: 1px;
   align-items: center; min-width: 0; padding: 7px 9px; border: 1px solid var(--border); border-radius: 10px;
@@ -2000,3 +2011,21 @@ p.hint.dir-hint { margin-left: 0; margin-bottom: 8px; }
 .security-fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
 .security-fields .field { margin-bottom: 0; }
 p.hint.security-note { margin: 10px 0 0; }
+
+/* ── Menu bar (title bar, after Home) ─────────────────── */
+.menubar { display: flex; align-items: center; gap: 1px; flex: none; -webkit-app-region: no-drag; margin-left: 2px; }
+.menubar-item {
+  height: 24px; padding: 0 9px; border: 1px solid transparent; border-radius: 6px;
+  background: transparent; color: var(--text-dim); font: inherit; font-size: 12.5px; cursor: pointer; white-space: nowrap;
+}
+.menubar-item:hover { background: var(--bg-3); color: var(--text); border-color: var(--border); }
+.menubar-item.active { background: var(--bg-3); color: var(--accent); border-color: var(--border); }
+.menubar-item:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.menubar-pop { min-width: 240px; max-width: 420px; overflow-y: auto; padding: 5px; }
+.menubar-pop .dd-item { padding: 6px 9px; }
+.dd-icon { width: 16px; flex: none; display: grid; place-items: center; }
+.dd-sep { height: 1px; margin: 4px 6px; background: var(--border); }
+.dd-list li.dd-sep { display: block; }
+.dd-key { margin-left: 14px; }
+.menubar-item { display: inline-flex; align-items: center; gap: 5px; }
+.dd-check { width: 16px; flex: none; display: grid; place-items: center; }

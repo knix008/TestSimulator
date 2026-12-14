@@ -110,11 +110,16 @@ function connect(target) {
     await mouse('mouseReleased', p, { button });
     await sleep(120);
   };
+  // Approach in two moves (a single synthetic move is sometimes not taken as
+  // an enter, e.g. when the real pointer stirred the window in between) and
+  // give :hover styles and pointer handlers time to settle.
   const hover = async (sel) => {
     const p = await center(sel);
     if (!p) throw new Error(`nothing to hover: ${sel}`);
+    await mouse('mouseMoved', { x: p.x - 3, y: p.y - 3 }, { button: 'none' });
+    await sleep(60);
     await mouse('mouseMoved', p, { button: 'none' });
-    await sleep(120);
+    await sleep(250);
   };
   const key = async (k, code, vk, modifiers = 0) => {
     await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: k, code, windowsVirtualKeyCode: vk, modifiers });
@@ -175,8 +180,8 @@ try {
   await sleep(800);
 
   console.log(`\n${C.b}Start screen${C.x}`);
-  await check('the title bar shows version 1.0.2', async () => {
-    eq(await m.ev(`document.querySelector('.titlebar-version').textContent`), 'v1.0.2', 'version');
+  await check('the title bar shows version 1.0.3', async () => {
+    eq(await m.ev(`document.querySelector('.titlebar-version').textContent`), 'v1.0.3', 'version');
   });
   await check('opens on the start screen with its cards, the title card fixed', async () => {
     eq(await m.ev(`[...document.querySelectorAll('.start-board > .start-card')].map((c) => c.dataset.card)`), ['begin', 'recent', 'library', 'background', 'tips'], 'cards');
@@ -469,7 +474,8 @@ try {
     expect(await m.ev(`!document.querySelector('.library, [data-library]')`), 'library stayed');
   });
   await check('About opens and closes', async () => {
-    await m.click(byLabel('프로그램 정보'));
+    await m.click(`document.querySelector('[data-menu="help"]')`);
+    await m.click(`[...document.querySelectorAll('.menubar-pop .dd-item')].find((b) => b.textContent.includes('프로그램 정보'))`);
     expect(await m.ev(`!!document.querySelector('.about-modal')`), 'no about');
     await m.key('Escape', 'Escape', 27);
     expect(await m.ev(`!document.querySelector('.about-modal')`), 'about stayed');
@@ -532,7 +538,7 @@ try {
   };
   const title = () => m.ev(`document.querySelector('.titlebar-title').textContent`);
   const fileMenuItem = async (text) => {
-    await m.click(byLabel('파일'));
+    await m.click(`document.querySelector('[data-menu="file"]')`);
     await m.click(`[...document.querySelectorAll('.dd-item')].find((b) => b.textContent.includes(${JSON.stringify(text)}))`);
   };
 

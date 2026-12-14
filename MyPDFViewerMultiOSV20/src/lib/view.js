@@ -732,3 +732,14 @@ export function clampPopupPos({ x, y, width, height, viewW, viewH, pad = 6 }) {
 
   return { x: Math.round(left), y: Math.round(top) };
 }
+
+// The tool every launch starts with: Text selection. The four tools are one
+// mutually exclusive group (picking one switches the others off), and which
+// one was last picked is not carried over to the next run.
+export const LAUNCH_TOOL = 'text';
+
+// Settings as a launch applies them: documents open fitted to the window and
+// the Text tool is selected, whatever the last run left behind.
+export function launchSettings(loaded) {
+  return { ...loaded, zoomMode: OPEN_ZOOM_MODE, tool: LAUNCH_TOOL };
+}

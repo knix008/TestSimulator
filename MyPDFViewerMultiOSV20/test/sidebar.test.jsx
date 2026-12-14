@@ -280,13 +280,13 @@ describe('Sidebar splitter', () => {
     expect(split.getAttribute('aria-orientation')).toBe('vertical');
   });
 
-  it('collapses from the rail and the panel head, and expands back to the last panel', async () => {
+  it('collapses from the rail (the only fold button), and expands back to the last panel', async () => {
     await setLanguage('en');
     const onPanel = vi.fn();
     const { getByLabelText, getAllByLabelText, rerender } = renderSide({ panel: 'outline', onPanel });
-    // Open: one collapse button at the foot of the rail, one in the head.
-    expect(getAllByLabelText('Collapse the left panel')).toHaveLength(2);
-    fireEvent.click(getAllByLabelText('Collapse the left panel')[1]);
+    // Open: one collapse button, at the top of the rail — none in the panel head.
+    expect(getAllByLabelText('Collapse the left panel')).toHaveLength(1);
+    fireEvent.click(getAllByLabelText('Collapse the left panel')[0]);
     expect(onPanel).toHaveBeenLastCalledWith('none');
     rerender(
       <Sidebar
@@ -326,4 +326,25 @@ describe('Sidebar splitter', () => {
     expect(onResize).toHaveBeenCalledWith(324);
     fireEvent.mouseUp(window);
   });
+});
+
+describe('Sidebar panel titles', () => {
+  const PANELS = ['folders', 'thumbnails', 'outline', 'highlights', 'comments', 'bookmarks', 'search', 'images', 'clips', 'favorites', 'history'];
+  for (const panel of PANELS) {
+    it(`${panel}: the title starts with the same icon as its rail button`, async () => {
+      await setLanguage('ko');
+      const { container, unmount } = renderSide({ panel, recentFiles: [], favorites: [], history: { entries: [], index: 0 } });
+      const head = container.querySelector('.side-head');
+      const icon = head.firstElementChild;
+      expect(icon.tagName.toLowerCase()).toBe('svg');
+      expect(icon.getAttribute('data-side-head-icon')).toBe(panel);
+      // Same drawing as the rail button that opens this panel.
+      const rail = [...container.querySelectorAll('.side-rail .rail-btn')].find((b) => b.classList.contains('active'));
+      expect(icon.innerHTML).toBe(rail.querySelector('svg').innerHTML);
+      // No fold button in the title row: the rail's top button does that.
+      expect([...head.querySelectorAll('button')].some((b) => /패널 접기|Collapse panel/.test(b.title))).toBe(false);
+      expect(container.querySelectorAll('.side-rail .rail-toggle')).toHaveLength(1);
+      unmount();
+    });
+  }
 });

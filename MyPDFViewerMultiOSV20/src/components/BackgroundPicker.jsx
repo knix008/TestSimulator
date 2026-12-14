@@ -1,6 +1,6 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import { BG_ICONS, IconDice, IconSpeed, IconOpacity, IconClock } from './Icons.jsx';
+import { BG_ICONS, IconDice, IconSpeed, IconOpacity, IconClock, IconMinus, IconPlus } from './Icons.jsx';
 import {
   START_BG_IDS, START_INTERVALS, START_OPACITY_MIN, START_OPACITY_MAX, START_SPEED_MIN, START_SPEED_MAX,
   nextStartBg,
@@ -25,7 +25,7 @@ function StepSlider({ id, icon, label, min, max, step, value, onValue }) {
         title={t('startbg.decrease', { name: label })}
         aria-label={t('startbg.decrease', { name: label })}
         data-bg-step={`${id}-down`}
-      >−</button>
+      ><IconMinus size={15} /></button>
       <input
         type="range"
         min={min}
@@ -43,7 +43,7 @@ function StepSlider({ id, icon, label, min, max, step, value, onValue }) {
         title={t('startbg.increase', { name: label })}
         aria-label={t('startbg.increase', { name: label })}
         data-bg-step={`${id}-up`}
-      >+</button>
+      ><IconPlus size={15} /></button>
       <output>{Math.round(value * 100)}%</output>
     </div>
   );

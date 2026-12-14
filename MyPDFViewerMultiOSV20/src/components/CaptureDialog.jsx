@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Modal from './Modal.jsx';
-import { IconMarquee, IconCopy, IconDownload, IconClip, IconCheck } from './Icons.jsx';
+import { IconMarquee, IconCopy, IconDownload, IconClip, IconCheck, IconImage } from './Icons.jsx';
 import { IMAGE_FORMATS, formatById, previewDataUrl } from '../lib/image.js';
 import { formatBytes } from '../lib/platform.js';
 
@@ -105,7 +105,7 @@ export default function CaptureDialog({ capture, settings, onChange, onCopy, onS
               onClick={() => onChange({ ...settings, captureFormat: f.id })}
               title={t(`capture.fmt.${f.id}`)}
             >
-              {f.label}
+              <IconImage size={15} />{f.label}
             </button>
           ))}
         </div>

@@ -2,45 +2,25 @@ import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import {
-  IconOpen, IconUrl, IconRecent, IconSave, IconSaveAs, IconLock, IconUndo, IconRedo, IconCopy, IconClip,
-  IconSelectAll, IconMarquee, IconHand, IconImage, IconText, IconHighlight, IconBookmark, IconComment,
-  IconFirst, IconPrev, IconNext, IconLast, IconZoomIn, IconZoomOut,
+  IconOpen, IconUrl, IconRecent, IconSave, IconUndo, IconRedo, IconCopy,
+  IconSelectAll, IconMarquee, IconHand, IconImage, IconHighlight, IconBookmark, IconComment,
+  IconPrev, IconNext, IconZoomIn, IconZoomOut,
   IconRotateLeft, IconRotateRight,
-  IconSettings, IconInfo, IconFlag, IconTheme, IconTrash, IconDown, IconFolder,
+  IconSettings, IconFlag, IconTheme, IconTrash, IconDown,
   IconSelectText, IconPrint, IconPageSingle, IconPageContinuous, IconPageSpread,
-  IconEffectNone, IconEffectFade, IconEffectSlide, IconEffectFlip,
   IconFitPage, IconFitWidth, IconFitHeight, IconActual, IconGallery, IconStar, IconLibrary, IconHelp,
 } from './Icons.jsx';
 import { nextTheme } from '../lib/themes.js';
 import { ThemeMenu, CUSTOM_THEME_ACTION } from './ThemePicker.jsx';
 import { otherLang } from '../i18n.js';
 import { api, isDesktop } from '../lib/platform.js';
-import { stepPage, PAGE_EFFECTS, nextPageEffect, normalizePageEffect, isPagedLayout, FIT_ZOOM_MODES, zoomModeLabelKey, VIEW_FIT_BUTTONS, fitButtonDisabled } from '../lib/view.js';
+import { stepPage, isPagedLayout, FIT_ZOOM_MODES, zoomModeLabelKey, VIEW_FIT_BUTTONS, fitButtonDisabled } from '../lib/view.js';
 
 const FIT_ICONS = {
   'fit-page': IconFitPage,
   actual: IconActual,
   'fit-width': IconFitWidth,
   'fit-height': IconFitHeight,
-};
-
-const EFFECT_ICONS = {
-  none: IconEffectNone,
-  fade: IconEffectFade,
-  slide: IconEffectSlide,
-  flip: IconEffectFlip,
-};
-const EFFECT_LABEL = {
-  none: 'toolbar.effectNone',
-  fade: 'toolbar.effectFade',
-  slide: 'toolbar.effectSlide',
-  flip: 'toolbar.effectFlip',
-};
-const EFFECT_TIP = {
-  none: 'tip.effectNone',
-  fade: 'tip.effectFade',
-  slide: 'tip.effectSlide',
-  flip: 'tip.effectFlip',
 };
 
 // The window must never be narrow enough to hide a toolbar button. How much the
@@ -66,26 +46,53 @@ function useToolbarMinWidth(barRef, scrollRef, deps) {
       const cs = getComputedStyle(el);
       return w + el.getBoundingClientRect().width
         + (parseFloat(cs.marginLeft) || 0) + (parseFloat(cs.marginRight) || 0);
-    }, 0) + gap * (kids.length - 1);
+    }, 0) + gap * (kids.length - 1)
+      + (parseFloat(getComputedStyle(scroll).paddingLeft) || 0) + (parseFloat(getComputedStyle(scroll).paddingRight) || 0);
     // Everything else on the row: the toolbar's own padding, the gap and the
     // app group pinned to the right.
     const chrome = bar.getBoundingClientRect().width - scroll.getBoundingClientRect().width;
-    const needed = Math.ceil(chrome + content) + 2;
+    const needed = Math.max(Math.ceil(chrome + content) + 2, titleBarMinWidth());
     if (!Number.isFinite(needed) || needed <= 0) return;
     if (Math.abs(needed - last.current) < 2) return;
     last.current = needed;
     api?.win?.setMinWidth?.(needed)?.catch?.(() => {});
   }, [barRef, scrollRef]);
 
-  // Anything that changes a label — language, the label toggle, the UI font —
-  // changes the answer, and so does a font that only finishes loading later.
+  // Measured after every render: buttons come and go with the page layout
+  // (page-turn arrows, the page-effect group), the document, the language,
+  // the label toggle and the UI font — a fixed list of triggers missed some
+  // and let the right end (Rotate) be cut off at the minimum width. measure()
+  // returns early when nothing changed, so this stays cheap.
+  useLayoutEffect(() => { measure(); });
+  // A font that only finishes loading later changes the answer too.
   useLayoutEffect(() => {
-    measure();
     let cancelled = false;
     document.fonts?.ready?.then(() => { if (!cancelled) measure(); }).catch(() => {});
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [measure, ...deps]);
+}
+
+// The title bar must not be cut off either: logo, name, version, Home, the
+// menu bar, the panel folds and the window buttons (the document title may
+// shrink to nothing). Its parts are `flex: none`, so their widths are natural.
+function titleBarMinWidth() {
+  const bar = document.querySelector('.titlebar');
+  if (!bar) return 0;
+  const drag = bar.querySelector('.titlebar-drag');
+  let w = 0;
+  if (drag) {
+    const cs = getComputedStyle(drag);
+    const kids = [...drag.children].filter((el) => !el.classList.contains('titlebar-title') && !el.classList.contains('titlebar-sep'));
+    w += kids.reduce((sum, el) => sum + el.getBoundingClientRect().width, 0)
+      + (parseFloat(cs.columnGap) || 0) * kids.length
+      + (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
+  }
+  for (const sel of ['.titlebar-folds', '.titlebar-controls']) {
+    const el = bar.querySelector(sel);
+    if (el) w += el.getBoundingClientRect().width;
+  }
+  return Math.ceil(w) + 24;
 }
 
 // Every toolbar control carries a `title`, which the global Tooltip component
@@ -295,7 +302,7 @@ export default function Toolbar({
 
   useToolbarMinWidth(barRef, scrollRef, [
     showLabel, i18n.language, settings.fontFamily, settings.fontSize,
-    settings.fontWeight, settings.fontStyle, !!doc, numPages,
+    settings.fontWeight, settings.fontStyle, !!doc, numPages, settings.pageLayout,
   ]);
 
   useEffect(() => { setPageInput(String(pageNumber)); }, [pageNumber]);
@@ -308,10 +315,6 @@ export default function Toolbar({
       onTheme(id);
     });
   }, [onTheme, onCustomTheme]);
-
-  const effectId = normalizePageEffect(settings.pageEffect);
-  const EffectIcon = EFFECT_ICONS[effectId] || IconEffectFlip;
-  const showPageEffect = isPagedLayout(settings.pageLayout);
 
   const commitPage = () => {
     const n = parseInt(pageInput, 10);
@@ -327,36 +330,21 @@ export default function Toolbar({
           in its dropdown so the same command is never shown twice. */}
       <div className="toolbar-scroll" ref={scrollRef}>
 
-      {/* File (the Home button lives in the title bar, after the version) */}
+      {/* File: open (the chevron lists URL + recent files), save, print. Every other file command is in the menu bar's File menu; the
+          Home button and the menu bar live in the title bar. */}
       <div className="toolbar-group">
-        <MenuButton icon={IconFolder} label={t('toolbar.fileMenu')} tip={t('tip.fileMenu')} showLabel={showLabel} width={430}>
+        <MenuButton
+          icon={IconOpen}
+          label={t('toolbar.open')}
+          tip={`${t('tip.open')} (Ctrl+O)`}
+          menuTip={t('toolbar.recent')}
+          showLabel={showLabel}
+          width={430}
+          onAction={onOpen}
+        >
           <ul className="dd-list">
-            <li><button className="dd-item" onClick={onOpen} title={t('tip.open')}>
-              <IconOpen size={15} /><span className="dd-name wide">{t('toolbar.open')}</span><span className="dd-key">Ctrl+O</span></button></li>
             <li><button className="dd-item" onClick={onOpenUrl} title={t('tip.openUrl')}>
               <IconUrl size={15} /><span className="dd-name wide">{t('toolbar.openUrl')}</span></button></li>
-            <li><button className="dd-item" onClick={onSave} disabled={!doc} title={t('tip.save')}>
-              <IconSave size={15} /><span className="dd-name wide">{t('toolbar.save')}</span><span className="dd-key">Ctrl+S</span></button></li>
-            <li><button className="dd-item" onClick={onSaveAs} disabled={!doc} title={t('tip.saveAs')}>
-              <IconSaveAs size={15} /><span className="dd-name wide">{t('toolbar.saveAs')}</span></button></li>
-            {onSecurity ? (
-              <li><button className="dd-item" onClick={onSecurity} disabled={!doc} title={t('tip.security')}>
-                <IconLock size={15} /><span className="dd-name wide">{t('toolbar.security')}</span></button></li>
-            ) : null}
-            {onAttachFile ? (
-              <li><button className="dd-item" onClick={onAttachFile} disabled={!doc} title={t('tip.attach')}>
-                <IconClip size={15} /><span className="dd-name wide">{t('toolbar.attach')}</span></button></li>
-            ) : null}
-            {onSaveWorkspace ? (
-              <li><button className="dd-item" onClick={onSaveWorkspace} disabled={!doc} title={t('tip.saveWorkspace')}>
-                <IconSave size={15} /><span className="dd-name wide">{t('toolbar.saveWorkspace')}</span></button></li>
-            ) : null}
-            {onSaveWorkspaceAs ? (
-              <li><button className="dd-item" onClick={onSaveWorkspaceAs} disabled={!doc} title={t('tip.saveWorkspaceAs')}>
-                <IconSaveAs size={15} /><span className="dd-name wide">{t('toolbar.saveWorkspaceAs')}</span></button></li>
-            ) : null}
-            <li><button className="dd-item" onClick={onExportText} disabled={!doc} title={t('tip.exportText')}>
-              <IconText size={15} /><span className="dd-name wide">{t('toolbar.exportText')}</span></button></li>
           </ul>
 
           <div className="dd-head">
@@ -412,6 +400,7 @@ export default function Toolbar({
             </ul>
           )}
         </MenuButton>
+        <ToolButton icon={IconSave} label={t('toolbar.save')} tip={`${t('tip.save')} (Ctrl+S)`} onClick={onSave} disabled={!doc} showLabel={showLabel} />
         {onPrint ? (
           <ToolButton icon={IconPrint} label={t('toolbar.print')} tip={`${t('tip.print')} (Ctrl+P)`} onClick={onPrint} disabled={!doc} showLabel={showLabel} />
         ) : null}
@@ -441,7 +430,10 @@ export default function Toolbar({
 
       <div className="toolbar-sep" />
 
-      <div className="toolbar-group tool-picker" role="radiogroup" aria-label={t('toolbar.toolGroup')}>
+      {/* The four tools are one toggle group: exactly one is on (Text at every
+          launch), picking another switches the rest off. Usable before a
+          document is open, so the current choice is always plain to see. */}
+      <div className="toolbar-group tool-picker" role="radiogroup" aria-label={t('toolbar.toolGroup')} data-tool-picker>
         {[
           { id: 'text', icon: IconSelectText, label: t('toolbar.toolText'), tip: t('tip.textTool') },
           { id: 'image', icon: IconImage, label: t('toolbar.toolImage'), tip: t('tip.imageTool') },
@@ -452,7 +444,6 @@ export default function Toolbar({
             key={item.id}
             className={`tbtn tool-btn${tool === item.id ? ' active' : ''}`}
             onClick={() => onTool(item.id)}
-            disabled={!doc}
             title={item.tip}
             aria-label={item.label}
             role="radio"
@@ -515,21 +506,6 @@ export default function Toolbar({
         {isPagedLayout(settings.pageLayout) ? (
           <ToolButton icon={IconNext} label={t('toolbar.nextPage')} tip={t('toolbar.nextPage')} onClick={() => onGoToPage(stepPage(settings.pageLayout, pageNumber, 1, numPages))} disabled={!doc || stepPage(settings.pageLayout, pageNumber, 1, numPages) === pageNumber} />
         ) : null}
-        <MenuButton
-          icon={IconFirst}
-          label={t('toolbar.goPage')}
-          tip={t('tip.goPage')}
-          menuTip={t('tip.goPagePick')}
-          showLabel={showLabel}
-          width={220}
-        >
-          <ul className="dd-list">
-            <li><button className="dd-item" onClick={() => onGoToPage(1)} disabled={!doc || pageNumber <= 1} title={t('toolbar.firstPage')}>
-              <IconFirst size={15} /><span className="dd-name wide">{t('toolbar.firstPage')}</span></button></li>
-            <li><button className="dd-item" onClick={() => onGoToPage(numPages)} disabled={!doc || pageNumber >= numPages} title={t('toolbar.lastPage')}>
-              <IconLast size={15} /><span className="dd-name wide">{t('toolbar.lastPage')}</span></button></li>
-          </ul>
-        </MenuButton>
       </div>
 
       <div className="toolbar-sep" />
@@ -564,43 +540,8 @@ export default function Toolbar({
         />
       </div>
 
-      {showPageEffect ? (
-        <>
-          <div className="toolbar-sep" />
-
-          <div className="toolbar-group" role="group" aria-label={t('toolbar.pageEffect')}>
-            <MenuButton
-              icon={EffectIcon}
-              label={t(EFFECT_LABEL[effectId])}
-              tip={t('tip.pageEffect', { name: t(EFFECT_LABEL[effectId]) })}
-              menuTip={t('tip.pageEffectPick')}
-              showLabel={showLabel}
-              width={200}
-              active={effectId !== 'none'}
-              onAction={() => onPageEffect?.(nextPageEffect(settings.pageEffect))}
-            >
-              <ul className="dd-list" role="listbox" aria-label={t('toolbar.pageEffect')}>
-                {PAGE_EFFECTS.map((id) => {
-                  const Icon = EFFECT_ICONS[id];
-                  return (
-                    <li key={id}>
-                      <button
-                        className={`dd-item${effectId === id ? ' active' : ''}`}
-                        onClick={() => onPageEffect?.(id)}
-                        title={t(EFFECT_TIP[id])}
-                        role="option"
-                        aria-selected={effectId === id}
-                      >
-                        <Icon size={15} /><span className="dd-name wide">{t(EFFECT_LABEL[id])}</span>
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            </MenuButton>
-          </div>
-        </>
-      ) : null}
+      {/* Go to first / last page and the page-turn effect are in the menu bar
+          (Go, View): every pixel of toolbar is window minimum width. */}
 
       <div className="toolbar-sep" />
 
@@ -638,23 +579,10 @@ export default function Toolbar({
         ))}
       </div>
 
-      <div className="toolbar-group">
-        <MenuButton
-          icon={IconRotateRight}
-          label={t('toolbar.rotate')}
-          tip={t('tip.rotate')}
-          menuTip={t('tip.rotatePick')}
-          showLabel={showLabel}
-          width={220}
-          onAction={() => onRotate(90)}
-        >
-          <ul className="dd-list">
-            <li><button className="dd-item" onClick={() => onRotate(-90)} disabled={!doc} title={t('tip.rotateLeft')}>
-              <IconRotateLeft size={15} /><span className="dd-name wide">{t('toolbar.rotateLeft')}</span></button></li>
-            <li><button className="dd-item" onClick={() => onRotate(90)} disabled={!doc} title={t('tip.rotateRight')}>
-              <IconRotateRight size={15} /><span className="dd-name wide">{t('toolbar.rotateRight')}</span></button></li>
-          </ul>
-        </MenuButton>
+      {/* Rotate: two plain buttons, right then left (no drop-down). */}
+      <div className="toolbar-group" role="group" aria-label={t('toolbar.rotate')} data-rotate>
+        <ToolButton icon={IconRotateRight} label={t('toolbar.rotateRight')} tip={t('tip.rotateRight')} onClick={() => onRotate(90)} disabled={!doc} showLabel={showLabel} />
+        <ToolButton icon={IconRotateLeft} label={t('toolbar.rotateLeft')} tip={t('tip.rotateLeft')} onClick={() => onRotate(-90)} disabled={!doc} showLabel={showLabel} />
       </div>
       </div>
 
@@ -698,7 +626,6 @@ export default function Toolbar({
           <ToolButton icon={IconHelp} label={t('toolbar.help')} tip={t('tip.help')} onClick={onHelp} />
         ) : null}
         <ToolButton icon={IconSettings} label={t('toolbar.settings')} tip={t('tip.settings')} onClick={onSettings} />
-        <ToolButton icon={IconInfo} label={t('toolbar.about')} tip={t('tip.about')} onClick={onAbout} />
       </div>
     </div>
   );

@@ -6,13 +6,15 @@ import {
 } from './Icons.jsx';
 import { api, isDesktop } from '../lib/platform.js';
 import buildInfo from '../build-info.json';
+import MenuBar from './MenuBar.jsx';
 
 // Frameless-window title bar. The whole strip is draggable except the buttons.
 // On the web build there is no OS window to control, so only the title shows.
-// The Home button (start screen) sits right after the version badge.
+// The Home button (start screen) sits right after the version badge, and the
+// menu bar (File, Edit, View, …) right after Home.
 // The left and right panel fold buttons sit just left of the window buttons.
 export default function TitleBar({
-  title, onHome, homeOpen = false, leftOpen = false, onToggleLeft, rightOpen = false, onToggleRight,
+  title, onHome, homeOpen = false, menus = null, leftOpen = false, onToggleLeft, rightOpen = false, onToggleRight,
 }) {
   const { t } = useTranslation();
   const [maximized, setMaximized] = useState(false);
@@ -44,6 +46,7 @@ export default function TitleBar({
             <IconHome size={15} />
           </button>
         ) : null}
+        {menus?.length ? <MenuBar menus={menus} /> : null}
         {title ? <span className="titlebar-sep">—</span> : null}
         <span className="titlebar-title">{title}</span>
       </div>
