@@ -269,6 +269,14 @@ async function playChange({ leaving = [], coming = [], back = false }) {
       const moved = transform.replace(/translateX\((-?[\d.]+)%\)/g, (_, n) => `translateX(${px(n, width)})`).replace(/translateY\((-?[\d.]+)%\)/g, (_, n) => `translateY(${px(n, height)})`);
       return { ...rest, transformOrigin: `${cx - r.left}px ${cy - r.top}px`, transform: `perspective(${perspective}px) translate(${dx}px, ${dy}px) ${moved} translate(${-dx}px, ${-dy}px)` };
     });
+    // The arriving parts end exactly as the page is: no transform, no filter. Their last frame was a 3D
+    // transform equal to none, which draws the parts a little soft, and they turned sharp again a frame
+    // after the change (seen as a second drawing of the window).
+    if (half === 1) {
+      const last = keyframes[keyframes.length - 1];
+      last.transform = 'none';
+      if ('filter' in last) last.filter = 'none';
+    }
     el.style.backfaceVisibility = 'hidden';
     return el.animate(keyframes, options);
   });

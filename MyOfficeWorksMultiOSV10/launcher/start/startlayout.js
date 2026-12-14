@@ -6,7 +6,8 @@ export const ROW = 20;
 export const GAP = 14;
 // Raised when the default arrangement changes: an older saved one starts over once.
 // 2: the screen change card came in above the background card.
-export const LAYOUT_VERSION = 2;
+// 3: MyOfficeWorks' screen change card, above the background card.
+export const LAYOUT_VERSION = 3;
 
 const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
 

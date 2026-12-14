@@ -14,7 +14,7 @@ The welcome window opens only on the start screen, never when a function opens. 
 
 - At the top, the **title row**: only the program's name and version and the window buttons.
 - Below it, the **tool bar**: Open and the four functions on the left; theme · language · settings · about at the right end.
-- In the middle, the **cards**: Functions, Shortcuts, Recent, Examples and Moving background.
+- In the middle, the **cards**: Functions, Shortcuts, Recent, Examples, Screen change and Moving background.
 
 Drag a card by the handle at its top left. **Arrange** on the tool bar puts the cards back.
 
@@ -61,7 +61,7 @@ There is one theme and one language for the whole program: what you choose here 
 
 There are two kinds of settings.
 
-- **The common settings**: open them with **Settings** on the start screen's tool bar. They have four tabs: General (theme, language) · Start screen · Pop-up windows · Screen change.
+- **The common settings**: open them with **Settings** on the start screen's tool bar. They have three tabs: General (theme, language) · Start screen (the moving background and the screen change) · Pop-up windows.
 
   ![The common settings](images/en/settings.png)
 
@@ -70,7 +70,7 @@ There are two kinds of settings.
 
   ![A function's settings](images/en/settings-function.png)
 
-Pick an effect on the common settings' **Screen change** tab, then switch functions as in step 4 to see it.
+Pick an effect on the start screen's **Screen change** card (or on the common settings' **Start screen** tab), then switch functions as in step 4 to see it.
 
 ## Step 7 — About
 

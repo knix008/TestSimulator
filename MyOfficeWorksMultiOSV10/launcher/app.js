@@ -7,7 +7,7 @@ import { THEMES, LIGHT_THEMES, DARK_THEMES, SYSTEM, resolveTheme, themeName, app
 import { flagOf, switchFlag } from './flags.js';
 import { applyFrame, ready, inSuite, suiteInfo, takeAction, suiteTransitionRunning, welcomeOn, saveWelcome, programGlyph, leaveTo, savePrefs, showAbout as suiteAbout, suiteTransition, saveTransition, previewTransition, TRANSITION_KINDS, TRANSITION_EASES, TRANSITION_DEPTHS } from './suite.js';
 import { translate } from './i18n.js';
-import { icon, animationIcon } from './start/icons.js';
+import { icon, animationIcon, transitionIcon } from './start/icons.js';
 import { AnimatedBackground, ANIMATION_KINDS } from './start/background.js';
 import { startBoard } from './start/startboard.js';
 
@@ -375,6 +375,19 @@ function backgroundBody() {
     </div>`;
 }
 
+/** The screen change card: the effect as chips (as the background's), then preview, speed, speed curve and depth. */
+function transitionBody() {
+  const now = suiteTransition();
+  const pick = (glyph, label, attr, list, current) => `<label class="start-pick" title="${esc(label)}">${icon(glyph)}<span>${esc(label)}</span><select ${attr} aria-label="${esc(label)}">${list.map(([value, text]) => `<option value="${esc(value)}" ${String(value) === String(current) ? 'selected' : ''}>${esc(text)}</option>`).join('')}</select></label>`;
+  return `<div class="anim-chips bg-grid" role="radiogroup">${TRANSITION_KINDS.map((kind) => `<button class="anim-chip bg-tile ${now.kind === kind ? 'active on' : ''}" data-start="transition-kind" data-value="${kind}" role="radio" aria-checked="${now.kind === kind}" title="${esc(t(`transition.${kind}`))}">${icon(transitionIcon(kind))}<span>${esc(t(`transition.${kind}`))}</span></button>`).join('')}</div>
+    <div class="start-controls">
+      <button class="start-btn" data-start="preview-transition" title="${esc(t('settings.transitionPreview'))}">${icon('play')}<span>${esc(t('settings.transitionPreview'))}</span></button>
+      <label class="start-speed" title="${esc(t('settings.transitionSpeed'))}">${icon('speed')}<span>${esc(t('settings.transitionSpeed'))}</span>${transitionSpeedRange(now.duration, t('settings.transitionSpeed'))}</label>
+      <label class="start-speed" title="${esc(t('settings.transitionDepth'))}">${icon('layers')}<span>${esc(t('settings.transitionDepth'))}</span>${transitionDepthRange(now.depth, t('settings.transitionDepth'))}</label>
+      ${pick('polyline', t('settings.transitionEase'), 'data-transition-ease', TRANSITION_EASES.map((id) => [id, t(`ease.${id}`)]), now.ease)}
+    </div>`;
+}
+
 function titleBar() {
   const button = (id, glyphName, key) => `<button class="window-button ${id === 'close' ? 'close' : ''}" data-window="${id}" ${id === 'close' ? 'data-action="close"' : ''} title="${esc(t(key))}" aria-label="${esc(t(key))}">${icon(glyphName)}</button>`;
   return `<header id="menubar" data-drag>
@@ -408,8 +421,15 @@ function toolBar() {
 
 // ───────────────────────── settings (theme, language, the start screen's background)
 
-const TRANSITION_SPEEDS = [['verySlow', 1800], ['slow', 1100], ['normal', 650], ['fast', 400], ['veryFast', 250]];
-const SETTINGS_TABS = [['general', 'gear'], ['start', 'home'], ['popup', 'layers'], ['transition', 'flipH']];
+// The screen change's sliders (as the background's): speed runs from slow (left) to fast (right) over the change's
+// length in ms; depth has three steps.
+const TRANSITION_MS = { min: 250, max: 1800, step: 50 };
+const speedOfMs = (ms) => TRANSITION_MS.min + TRANSITION_MS.max - Math.min(TRANSITION_MS.max, Math.max(TRANSITION_MS.min, ms));
+const msLabel = (ms) => `${ms} ms`;
+/** The two sliders, each with its value beside it. */
+const transitionSpeedRange = (ms, label) => `<input type="range" min="${TRANSITION_MS.min}" max="${TRANSITION_MS.max}" step="${TRANSITION_MS.step}" value="${speedOfMs(ms)}" data-transition-speed aria-label="${esc(label)}" /><output>${esc(msLabel(ms))}</output>`;
+const transitionDepthRange = (depth, label) => `<input type="range" min="0" max="${TRANSITION_DEPTHS.length - 1}" step="1" value="${Math.max(0, TRANSITION_DEPTHS.indexOf(depth))}" data-transition-depth-range aria-label="${esc(label)}" /><output>${esc(t(`depth.${depth}`))}</output>`;
+const SETTINGS_TABS = [['general', 'gear'], ['start', 'home'], ['popup', 'layers']];   // the screen change is part of the start screen tab
 
 // The settings window: laid out like the functions' own (tabs; a label at the left, its control in one
 // column at the right, a line under each row; Defaults and Close at the bottom).
@@ -436,19 +456,18 @@ function showSettings() {
       row('dice', t('start.bgRandom'), `<label class="switch"><input type="checkbox" data-start-random ${look.animationRandom ? 'checked' : ''} aria-label="${esc(t('start.bgRandom'))}" /><span></span></label>`),
       row('clock', t('start.bgInterval'), select('data-start-interval', ANIMATION_INTERVALS.map((n) => [n, intervalLabel(n)]), look.animationInterval, t('start.bgInterval'))),
       row('launcher', t('settings.layout'), `<button type="button" class="button" data-start="arrange">${icon('launcher')}<span>${esc(t('start.arrange'))}</span></button>`),
+      `<h3 class="set-sub">${icon('flipH')}<span>${esc(t('settings.tab.transition'))}</span></h3>`,
+      `<p class="set-note">${icon('info')}<span>${esc(t('settings.transitionNote'))}</span></p>`,
+      row('flipH', t('settings.transitionKind'), select('data-transition-kind', TRANSITION_KINDS.map((kind) => [kind, t(`transition.${kind}`)]), now.kind, t('settings.transitionKind'))),
+      row('speed', t('settings.transitionSpeed'), `<span class="set-range">${transitionSpeedRange(now.duration, t('settings.transitionSpeed'))}</span>`),
+      row('polyline', t('settings.transitionEase'), select('data-transition-ease', TRANSITION_EASES.map((id) => [id, t(`ease.${id}`)]), now.ease, t('settings.transitionEase'))),
+      row('layers', t('settings.transitionDepth'), `<span class="set-range">${transitionDepthRange(now.depth, t('settings.transitionDepth'))}</span>`),
+      row('play', t('settings.transitionPreview'), `<button type="button" class="button" data-start="preview-transition">${icon('play')}<span>${esc(t('settings.transitionPreview'))}</span></button>`),
     ],
     popup: [
       `<p class="set-note">${icon('info')}<span>${esc(t('settings.popupNote'))}</span></p>`,
       row('sparkles', t('settings.welcomeOnStart'), `<label class="switch"><input type="checkbox" data-start-welcome ${welcomeOn() ? 'checked' : ''} aria-label="${esc(t('settings.welcomeOnStart'))}" /><span></span></label>`),
       row('info', t('settings.welcomeOpen'), `<button type="button" class="button" data-start="welcome">${icon('info')}<span>${esc(t('settings.welcomeOpen'))}</span></button>`),
-    ],
-    transition: [
-      `<p class="set-note">${icon('info')}<span>${esc(t('settings.transitionNote'))}</span></p>`,
-      row('flipH', t('settings.transitionKind'), select('data-transition-kind', TRANSITION_KINDS.map((kind) => [kind, t(`transition.${kind}`)]), now.kind, t('settings.transitionKind'))),
-      row('speed', t('settings.transitionSpeed'), segments(TRANSITION_SPEEDS.map(([id, ms]) => [ms, t(`speed.${id}`)]), 'set-transition-ms', now.duration)),
-      row('polyline', t('settings.transitionEase'), select('data-transition-ease', TRANSITION_EASES.map((id) => [id, t(`ease.${id}`)]), now.ease, t('settings.transitionEase'))),
-      row('layers', t('settings.transitionDepth'), segments(TRANSITION_DEPTHS.map((id) => [id, t(`depth.${id}`)]), 'set-transition-depth', now.depth)),
-      row('play', t('settings.transitionPreview'), `<button type="button" class="button" data-start="preview-transition">${icon('play')}<span>${esc(t('settings.transitionPreview'))}</span></button>`),
     ],
   };
   const tabs = SETTINGS_TABS.map(([id, glyph]) => `<button type="button" class="set-tab ${settingsTab === id ? 'active' : ''}" data-start="settings-tab" data-value="${id}" role="tab" aria-selected="${settingsTab === id}">${icon(glyph)}<span>${esc(t(`settings.tab.${id}`))}</span></button>`).join('');
@@ -466,9 +485,9 @@ function showSettings() {
 
 /** Settings › Defaults: the values of the page on show. */
 function resetSettingsPage() {
-  if (settingsTab === 'transition') saveTransition({ kind: 'flip', duration: 650, ease: 'smooth', depth: 'normal' });
-  else if (settingsTab === 'popup') saveWelcome(true);
+  if (settingsTab === 'popup') saveWelcome(true);
   else if (settingsTab === 'start') {
+    saveTransition({ kind: 'flip', duration: 650, ease: 'smooth', depth: 'normal' });
     Object.assign(state.look, { motionSpeed: MOTION.def, cardOpacity: CARD_OPACITY_DEFAULT, animationRandom: false, animationInterval: 0 });
     saveLook();
     $('.start-inner')?.style.setProperty('--start-card-alpha', `${state.look.cardOpacity}%`);
@@ -560,6 +579,7 @@ function render() {
     card('actions', 'sparkles', t('start.actions'), actionsBody()),
     card('recent', 'recent', t('start.recentCard'), recentBody()),
     card('examples', 'samples', t('start.examples'), examplesBody(), { extra: `<span class="start-card-note">${exampleCount() || ''}</span>` }),
+    card('transition', 'flipH', t('settings.tab.transition'), transitionBody()),
     card('background', 'sparkles', t('start.background'), backgroundBody()),
   ];
   document.body.innerHTML = `
@@ -624,10 +644,9 @@ document.addEventListener('click', (event) => {
     case 'settings': showSettings(); break;
     case 'welcome': settingsOpen = false; showWelcome(); break;
     case 'settings-tab': settingsTab = value; showSettings(); break;
+    case 'transition-kind': saveTransition({ kind: value }); render(); break;
     case 'settings-reset': resetSettingsPage(); break;
-    case 'set-transition-ms': saveTransition({ duration: Number(value) }); render(); break;
     case 'set-transition-ease': saveTransition({ ease: value }); render(); break;
-    case 'set-transition-depth': saveTransition({ depth: value }); render(); break;
     case 'preview-transition': { const back = document.querySelector('.settings-back'); if (back) back.style.visibility = 'hidden'; previewTransition().finally(() => { if (back) back.style.visibility = ''; }); break; }
     case 'set-language': if (value !== state.language) setLanguage(value); break;
     case 'random-theme': { const others = THEMES.filter((theme) => theme.id !== state.theme); setTheme(others[Math.floor(Math.random() * others.length)].id); break; }
@@ -647,6 +666,10 @@ document.addEventListener('input', (event) => {
     state.look.motionSpeed = Number(input.value);
     input.nextElementSibling.textContent = `${input.value}%`;
     saveLook();
+  } else if (input.matches('[data-transition-speed]')) {
+    input.nextElementSibling.textContent = msLabel(speedOfMs(Number(input.value)));
+  } else if (input.matches('[data-transition-depth-range]')) {
+    input.nextElementSibling.textContent = t(`depth.${TRANSITION_DEPTHS[Number(input.value)] ?? 'normal'}`);
   } else if (input.matches('[data-start-opacity]')) {
     state.look.cardOpacity = Number(input.value);
     input.nextElementSibling.textContent = `${input.value}%`;
@@ -660,8 +683,11 @@ document.addEventListener('change', (event) => {
   else if (input.matches('[data-start-welcome]')) saveWelcome(input.checked);
   else if (input.matches('[data-start-interval]')) { state.look.animationInterval = Number(input.value); backgroundChangedAt = Date.now(); saveLook(); }
   else if (input.matches('[data-start-anim]')) setAnimation(input.value);
-  else if (input.matches('[data-transition-kind]')) saveTransition({ kind: input.value });
-  else if (input.matches('[data-transition-ease]')) saveTransition({ ease: input.value });
+  else if (input.matches('[data-transition-kind]')) { saveTransition({ kind: input.value }); render(); }
+  else if (input.matches('[data-transition-ease]')) { saveTransition({ ease: input.value }); render(); }
+  // The sliders keep their place while dragged (input); the value is saved and both copies (card, settings) agree once let go.
+  else if (input.matches('[data-transition-speed]')) { saveTransition({ duration: speedOfMs(Number(input.value)) }); render(); }
+  else if (input.matches('[data-transition-depth-range]')) { saveTransition({ depth: TRANSITION_DEPTHS[Number(input.value)] ?? 'normal' }); render(); }
 });
 
 document.addEventListener('keydown', (event) => {

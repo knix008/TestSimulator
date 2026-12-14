@@ -382,9 +382,27 @@ const base = {
   animCircuit: '<rect x="2" y="3" width="4" height="4"/><rect x="18" y="17" width="4" height="4"/><path d="M6 5h6v7h4v7h2"/><path d="M2 14h5v5h6V9h9" opacity="0.6"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/>',
   animShapes: '<rect x="2.5" y="3" width="7" height="6" rx="0.5"/><path d="M2.5 5.5h7"/><ellipse cx="17" cy="6" rx="4.5" ry="2.5"/><path d="M7 13l3.5 3.5L7 20l-3.5-3.5z"/><circle cx="17" cy="14.5" r="1.4"/><path d="M17 16v2.5M15.2 17h3.6M17 18.5l-1.4 2.5M17 18.5l1.4 2.5"/>',
   animCoderain: '<path d="M5 3v10M10 6v14M15 3v8M20 8v12" stroke-dasharray="2 2.5"/><path d="M5 15v1M15 13v1" stroke-width="2.6"/>',
+  // ── screen changes (start page chips): animTr + the TRANSITION_KINDS name, capitalised
+  animTrFlip: '<rect x="6" y="4" width="12" height="16" rx="1.5"/><path d="M12 2v20" stroke-dasharray="2 2"/><path d="M3 9c-1.5 2-1.5 4 0 6M2 14l1 1.2 1.3-.8"/>',
+  animTrFlipUp: '<rect x="4" y="6" width="16" height="12" rx="1.5"/><path d="M2 12h20" stroke-dasharray="2 2"/><path d="M9 3c2-1.5 4-1.5 6 0M14 2l1 1.2-.8 1.3"/>',
+  animTrCube: '<path d="M3 7l7-3 11 3v11l-11 3-7-3z"/><path d="M10 4v17M3 7l7 3 11-3M10 10v11" opacity="0.7"/>',
+  animTrCubeUp: '<path d="M4 8l8-5 8 5v9l-8 4-8-4z"/><path d="M4 8l8 4 8-4M12 12v9"/><path d="M12 3v-1" opacity="0.6"/>',
+  animTrCarousel: '<ellipse cx="12" cy="12" rx="10" ry="4"/><rect x="9" y="5" width="6" height="9" rx="1"/><rect x="2.5" y="8" width="4" height="6" rx="0.8" opacity="0.6"/><rect x="17.5" y="8" width="4" height="6" rx="0.8" opacity="0.6"/>',
+  animTrDoor: '<path d="M4 3h12v18H4z" opacity="0.45"/><path d="M4 3l9 3v15l-9-0z"/><circle cx="10.5" cy="13" r="0.9" fill="currentColor"/><path d="M18 9l3 3-3 3"/>',
+  animTrSwing: '<path d="M12 2v3"/><path d="M5 5h14"/><path d="M7 5l-2 14h14l-2-14"/><path d="M3 21c3 1.5 15 1.5 18 0" opacity="0.6"/>',
+  animTrPage: '<path d="M5 3h10l4 4v14H5z"/><path d="M15 3v4h4"/><path d="M19 13c-3 0-6 3-6 8" /><path d="M13 21h6v-8"/>',
+  animTrFold: '<path d="M3 5l6-2v18l-6 2z"/><path d="M9 3l6 2v18l-6-2z" opacity="0.7"/><path d="M15 5l6-2v18l-6 2z"/>',
+  animTrZoom: '<rect x="2.5" y="4" width="19" height="16" rx="1.5" opacity="0.45"/><rect x="8" y="9" width="8" height="6" rx="1"/><path d="M5 6.5l3 2.5M19 6.5l-3 2.5M5 17.5l3-2.5M19 17.5l-3-2.5"/>',
+  animTrTilt: '<path d="M6 19L8 6h8l2 13z"/><path d="M3 21h18"/><path d="M12 2v2" opacity="0.6"/>',
+  animTrSpin: '<rect x="8" y="8" width="8" height="8" rx="1" transform="rotate(20 12 12)"/><path d="M20 12a8 8 0 0 1-14 5.3M4 12a8 8 0 0 1 14-5.3"/><path d="M18 3.5v3.2h-3.2M6 20.5v-3.2h3.2"/>',
+  animTrSlide: '<rect x="2" y="5" width="10" height="14" rx="1.5" opacity="0.55"/><rect x="12" y="5" width="10" height="14" rx="1.5"/><path d="M15 12h4M15 12l2-2M15 12l2 2"/>',
+  animTrRandom: '<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="1.3" fill="currentColor"/><circle cx="16" cy="8" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="8" cy="16" r="1.3" fill="currentColor"/><circle cx="16" cy="16" r="1.3" fill="currentColor"/>',
+  animTrNone: '<circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/>',
 };
 
 /** The icon for a moving background kind (`aurora` → `animAurora`). */
+/** The icon for a screen change kind (`flipUp` → `animTrFlipUp`). */
+export const transitionIcon = (kind) => `animTr${kind[0].toUpperCase()}${kind.slice(1)}`;
 export const animationIcon = (kind) => `anim${kind[0].toUpperCase()}${kind.slice(1)}`;
 /** Numbered folders 1–10: the recent folders menu, so no two of its rows look the same. */
 const RECENT_DIR_ICONS = Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`recentDir${i + 1}`, `<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><text x="12" y="17" font-size="${i < 9 ? 8.5 : 7}" text-anchor="middle" fill="currentColor" stroke="none" font-family="sans-serif" font-weight="700">${i + 1}</text>`]));

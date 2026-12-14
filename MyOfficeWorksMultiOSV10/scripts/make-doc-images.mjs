@@ -67,10 +67,10 @@ for (const lang of LANGS) {
       const examples = await page.evaluate(`(() => { const r = document.querySelector('.sample-group')?.closest('.start-card')?.getBoundingClientRect(); return r && { x: r.left, y: r.top, width: r.width, height: r.height }; })()`);
       if (!examples) throw new Error('no Examples card');
       await shotOf(page, path.join(out, 'start-examples.png'), examples, 4);
-      // The settings window: its first tab and the screen change tab.
+      // The settings window: its first tab and the start screen tab (background and screen change).
       await page.evaluate('document.querySelector("#toolbar [data-start=settings]").click()');
       await sleep(700);
-      for (const [tab, name] of [['general', 'settings.png'], ['transition', 'settings-transition.png']]) {
+      for (const [tab, name] of [['general', 'settings.png'], ['start', 'settings-transition.png']]) {
         await page.evaluate(`document.querySelector('[data-start=settings-tab][data-value=${tab}]').click()`);
         await sleep(500);
         const box = await rectOf(page, '.modal');

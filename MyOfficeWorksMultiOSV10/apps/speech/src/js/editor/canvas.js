@@ -909,7 +909,6 @@ class Canvas extends Emitter {
     if (!settings.get('showRulers') || !store.doc) return;
     const d = store.doc, z = this.zoom;
     const css = getComputedStyle(document.documentElement);
-    const fg = css.getPropertyValue('--text-secondary').trim() || '#999';
     const hl = css.getPropertyValue('--accent').trim() || '#0078d4';
     // units: px · cm · in · pt; 0 at the top left or the centre. Ticks at a "nice" step of the unit, ≥ 48 px apart.
     const UNIT = { px: 1, cm: 96 / 2.54, in: 96, pt: 96 / 72 };
@@ -927,33 +926,45 @@ class Canvas extends Emitter {
       const g = cv.getContext('2d');
       g.scale(dpr, dpr);
       g.clearRect(0, 0, W, H);
-      g.fillStyle = fg; g.strokeStyle = fg; g.font = '9px Segoe UI, sans-serif'; g.lineWidth = 1;
+      // As the documents' ruler: the slide is a paper band inset 4 px on the bar, the ticks stand on the middle
+      // line (longer for the labelled steps) and the numbers sit on that line in place of their tick.
+      const rcs = getComputedStyle(holder);
+      const ink = rcs.color || '#555';
+      const paper = rcs.getPropertyValue('--ruler-paper').trim() || '#ffffff';
+      const across = axis === 'h' ? H : W;
+      g.lineWidth = 1;
+      g.font = `${Math.max(8, Math.min(10, across * 0.42))}px ${rcs.fontFamily || 'Segoe UI, sans-serif'}`;
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
       const origin = axis === 'h' ? this.host.offsetLeft - this.scroll.scrollLeft : this.host.offsetTop - this.scroll.scrollTop;
       const len = axis === 'h' ? d.size.w : d.size.h;
       const zero = settings.get('rulerOrigin') === 'center' ? len / 2 : 0;   // slide px where the ruler reads 0
-      // slide extent
-      g.fillStyle = `${hl}22`;
-      if (axis === 'h') g.fillRect(origin, 0, len * z, H); else g.fillRect(0, origin, W, len * z);
-      g.fillStyle = fg;
+      // The band is shaded (as a page's margins on the documents' ruler) and the slide on it is paper.
+      g.fillStyle = rcs.getPropertyValue('--ruler-margin').trim() || 'rgba(0,0,0,.12)';
+      if (axis === 'h') g.fillRect(0, 4, W, H - 8); else g.fillRect(4, 0, W - 8, H);
+      g.fillStyle = paper;
+      if (axis === 'h') g.fillRect(origin, 4, len * z, H - 8); else g.fillRect(4, origin, W - 8, len * z);
+      g.fillStyle = ink; g.strokeStyle = ink;
       const minor = step / parts;
       const startV = zero + Math.floor((-origin / z - zero) / minor) * minor;
       const endV = startV + (axis === 'h' ? W : H) / z + minor;
+      const mid = across / 2;
+      g.beginPath();
       for (let v = startV; v <= endV; v += minor) {
         const px = Math.round(origin + v * z) + 0.5;
         const k = Math.round((v - zero) / minor);
         const major = k % parts === 0;
-        const half = !major && parts % 2 === 0 && k % (parts / 2) === 0;
-        const tl = major ? 10 : half ? 7 : 4;
-        g.beginPath();
-        if (axis === 'h') { g.moveTo(px, H); g.lineTo(px, H - tl); } else { g.moveTo(W, px); g.lineTo(W - tl, px); }
-        g.stroke();
-        if (major) {
+        if (major && k !== 0) {
           const val = Math.abs((v - zero) / u);   // (from the centre origin the numbers count outward)
           const label = String(Math.round(val * 100) / 100);
-          if (axis === 'h') g.fillText(label, px + 2, 9);
-          else { g.save(); g.translate(9, px + 2); g.rotate(-Math.PI / 2); g.fillText(label, -g.measureText(label).width - 2, 0); g.restore(); }
+          if (axis === 'h') g.fillText(label, px, mid); else g.fillText(label, mid, px, across - 4);   // upright, as the documents' vertical ruler
+          continue;
         }
+        const half = !major && parts % 2 === 0 && k % (parts / 2) === 0;
+        const tl = across * (major ? 0.36 : half ? 0.24 : 0.14);
+        if (axis === 'h') { g.moveTo(px, mid - tl / 2); g.lineTo(px, mid + tl / 2); } else { g.moveTo(mid - tl / 2, px); g.lineTo(mid + tl / 2, px); }
       }
+      g.stroke();
       // selection extent
       const sel = store.selected();
       if (sel.length) {

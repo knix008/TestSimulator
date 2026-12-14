@@ -77,10 +77,13 @@ html.boot-home #start-page[hidden] { display: block !important; }
 
 /* ── center ── */
 #center { flex: 1 1 auto; display: flex; flex-direction: column; min-width: 0; }
-#editor-area { flex: 1 1 auto; position: relative; min-height: 0; display: grid; grid-template-columns: 20px 1fr; grid-template-rows: 20px 1fr; background: var(--viewer-bg); }
+#editor-area { flex: 1 1 auto; position: relative; min-height: 0; display: grid; grid-template-columns: 22px 1fr; grid-template-rows: 22px 1fr; background: var(--viewer-bg); }
 body.no-rulers #editor-area { grid-template-columns: 0 1fr; grid-template-rows: 0 1fr; }
-#ruler-corner { background: var(--panel-title-bg); border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); }
-.ruler { background: var(--panel-title-bg); position: relative; overflow: hidden; }
+/* The rulers look like the documents' rulers: the bar's colour, the slide as a paper band on a shaded band, muted
+   ticks and numbers on the middle line (the red mouse line is rulerMouse.js's). */
+#ruler-corner { background: var(--toolbar-bg); border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+.ruler { background: var(--toolbar-bg); color: var(--text-secondary); position: relative; overflow: hidden; user-select: none;
+  --ruler-paper: var(--bg-primary, #ffffff); --ruler-margin: color-mix(in srgb, var(--text-secondary) 22%, var(--toolbar-bg)); }
 #ruler-h { border-bottom: 1px solid var(--border); }
 #ruler-v { border-right: 1px solid var(--border); }
 .ruler canvas { position: absolute; left: 0; top: 0; }

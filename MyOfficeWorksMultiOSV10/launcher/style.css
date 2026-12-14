@@ -386,6 +386,14 @@ select.dd-select { background-repeat: no-repeat; background-position: 8px center
 .start-controls > .start-interval select { flex: 1; min-width: 0; height: 30px; box-sizing: border-box; }
 .start-controls .start-speed input { flex: 1; min-width: 40px; }
 .start-controls > .start-check { padding-left: 2px; }
+/* The screen change card: a picture, a name and its select, like the background card's controls. */
+.start-controls > .start-pick { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.start-controls > .start-pick .icon { width: 15px; height: 15px; flex: none; }
+.start-controls > .start-pick > span { flex: none; }
+.start-controls > .start-pick select { flex: 1; min-width: 0; height: 30px; box-sizing: border-box; }
+/* A heading inside a settings page (the start screen tab's screen change part). */
+.set-sub { display: flex; align-items: center; gap: 7px; margin: 18px 0 2px; font-size: 0.95em; }
+.set-sub .icon { width: 16px; height: 16px; }
 /* The check and the interval take one column each, so all five controls share the chips' first row. */
 .start-controls > .start-check, .start-controls > .start-interval { grid-column: span 1; }
 .start-controls > .start-interval > span { display: none; }   /* the clock and the select's own words say it; the name is its tooltip */
@@ -495,7 +503,7 @@ body.maximized .edge { display: none; }
 #app > #toolbar .tool-sep { margin: 0 4px; }
 
 /* Settings: one window like the functions' own — tabs, a label column and a control column, Defaults and Close */
-.settings-back .modal { width: min(880px, calc(100vw - 40px)); height: min(560px, calc(100vh - 60px)); max-height: none; overflow: hidden; }
+.settings-back .modal { width: min(880px, calc(100vw - 40px)); height: min(800px, calc(100vh - 60px)); max-height: none; overflow: hidden; }
 .settings-back .modal > .set-tabs, .settings-back .modal > .set-page { margin: 0; }
 .set-tabs { display: flex; gap: 2px; padding: 10px 14px 0; border-bottom: 1px solid var(--border); flex: none; }
 .set-tab { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 14px; border: 1px solid transparent; border-bottom: 0; border-radius: 8px 8px 0 0;

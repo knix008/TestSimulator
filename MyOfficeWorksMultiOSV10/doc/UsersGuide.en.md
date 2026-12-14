@@ -24,7 +24,7 @@ The program starts with the start screen. It has no menus; from the top:
 
 1. **Title row** — the program's icon, name and version (MyOfficeWorks v1.0.0) and the window buttons. Drag an empty part to move the window; double-click to maximize.
 2. **Tool bar** — left: Open, the four functions (new), the user's guide, the tutorial, Arrange. Right end: random theme · choose a theme (▾) · language · settings · about. These four buttons are in the same place in every function.
-3. **Cards** — Functions, Shortcuts, Recent, Examples, Moving background. Drag a card by its handle (top left) and resize it from its bottom-right corner; **Arrange** puts them back.
+3. **Cards** — Functions, Shortcuts, Recent, Examples, Screen change, Moving background. Drag a card by its handle (top left) and resize it from its bottom-right corner; **Arrange** puts them back.
 4. **Status bar** — notices, the drop hint, the theme, the language and the clock.
 
 ![The start screen's tool bar](images/en/start-toolbar.png)
@@ -50,23 +50,24 @@ Clicking one first changes the screen to its function, then opens the example th
 
 ### Settings
 
-**Settings** on the tool bar opens a window with four tabs. It holds the **common settings** of the whole program: what you change there applies at once to all four functions.
+**Settings** on the tool bar opens a window with three tabs. It holds the **common settings** of the whole program: what you change there applies at once to all four functions.
 
 | Tab | What it changes |
 |---|---|
 | **General** | The theme (random included) and the language |
-| **Start screen** | The moving background's kind and speed, card opacity, automatic change and its interval, arranging the cards |
+| **Start screen** | The moving background's kind and speed, card opacity, automatic change and its interval, arranging the cards. Below them, the **Screen change**: the 3D effect when you go between the start screen and a function, or from one function to another (effect, speed, speed curve and depth). **Preview** plays it at once |
 | **Pop-up windows** | Whether the **welcome window** shows when the program starts; opening it again |
-| **Screen change** | The 3D effect when you go between the start screen and a function, or from one function to another: effect, speed, speed curve and depth. **Preview** plays it at once |
 
 **Defaults** puts back the first values of the tab you are looking at only.
 
 ![The settings window](images/en/settings.png)
 
+The start screen's **Screen change** card sets it too: pick the effect with its buttons, and set the speed and the depth with sliders, as for the moving background (the speed is faster to the right, with the time it takes beside it). The settings window and the card share the same values.
+
 There is one screen change for the whole program.
 The menus, the tool bar and the work area move together as one piece, and no blank screen shows while they move: the screen as it was when you clicked turns straight into the new one, with no redraw in between.
 
-![The Screen change tab](images/en/settings-transition.png)
+![The screen change on the Start screen tab](images/en/settings-transition.png)
 
 The **welcome window** opens over the start screen when the program starts. Click one of the four functions to make something new at once, or open the tutorial, the user's guide or the settings. Clear **Show this window at start** and it no longer opens.
 
