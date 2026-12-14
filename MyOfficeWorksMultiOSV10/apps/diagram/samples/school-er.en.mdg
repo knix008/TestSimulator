@@ -1,0 +1,1013 @@
+{
+ "format": "mydiagram",
+ "version": 1,
+ "kind": "drawing",
+ "saved": "2026-11-23T05:50:21.079Z",
+ "document": {
+  "format": "mydiagram",
+  "version": 1,
+  "id": "dgm-mwsuk1av3nuid",
+  "title": "School E-R Model",
+  "subject": "",
+  "author": "SHKWON",
+  "manager": "",
+  "company": "MyDiagram",
+  "category": "",
+  "keywords": "",
+  "description": "",
+  "created": "2026-11-23T05:50:21.079Z",
+  "design": "sequence",
+  "variant": 0,
+  "units": "in",
+  "language": "en",
+  "options": {
+   "lineJumps": true,
+   "jumpSize": 1,
+   "avoidShapes": true,
+   "snapGrid": true,
+   "snapShapes": true,
+   "snapGuides": true,
+   "glue": true,
+   "dataGraphics": false,
+   "connectorRoute": "orthogonal"
+  },
+  "pages": [
+   {
+    "id": "page-mwsuk1av3nvjw",
+    "name": "School E-R Model",
+    "paper": "Letter",
+    "orientation": "landscape",
+    "width": 1056,
+    "height": 816,
+    "autoSize": true,
+    "background": false,
+    "backgroundId": null,
+    "color": "",
+    "grid": true,
+    "gridSize": 0,
+    "layers": [],
+    "activeLayer": null,
+    "guides": [],
+    "comments": [],
+    "shapes": [
+     {
+      "id": "shp-mwsuk1av3nwj4",
+      "type": "shape",
+      "master": "title",
+      "name": "",
+      "x": 40,
+      "y": 18,
+      "w": 620,
+      "h": 50,
+      "angle": 0,
+      "flipH": false,
+      "flipV": false,
+      "text": "School E-R Model",
+      "style": {
+       "align": "left",
+       "textColor": "#1f2937",
+       "shadow": false
+      },
+      "qs": {},
+      "params": {},
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "showData": false
+     },
+     {
+      "id": "shp-mwsuk1av3nx65",
+      "type": "shape",
+      "master": "entity",
+      "name": "",
+      "x": 100,
+      "y": 330,
+      "w": 130,
+      "h": 60,
+      "angle": 0,
+      "flipH": false,
+      "flipV": false,
+      "text": "Student",
+      "style": {},
+      "qs": {},
+      "params": {},
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "showData": false
+     },
+     {
+      "id": "shp-mwsuk1av3nyks",
+      "type": "shape",
+      "master": "relationship",
+      "name": "",
+      "x": 300,
+      "y": 320,
+      "w": 130,
+      "h": 80,
+      "angle": 0,
+      "flipH": false,
+      "flipV": false,
+      "text": "Takes",
+      "style": {},
+      "qs": {},
+      "params": {},
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "showData": false
+     },
+     {
+      "id": "shp-mwsuk1av3nz3i",
+      "type": "shape",
+      "master": "entity",
+      "name": "",
+      "x": 500,
+      "y": 330,
+      "w": 130,
+      "h": 60,
+      "angle": 0,
+      "flipH": false,
+      "flipV": false,
+      "text": "Course",
+      "style": {},
+      "qs": {},
+      "params": {},
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "showData": false
+     },
+     {
+      "id": "shp-mwsuk1av3o04e",
+      "type": "shape",
+      "master": "relationship",
+      "name": "",
+      "x": 700,
+      "y": 320,
+      "w": 130,
+      "h": 80,
+      "angle": 0,
+      "flipH": false,
+      "flipV": false,
+      "text": "Teaches",
+      "style": {},
+      "qs": {},
+      "params": {},
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "showData": false
+     },
+     {
+      "id": "shp-mwsuk1av3o172",
+      "type": "shape",
+      "master": "entity",
+      "name": "",
+      "x": 890,
+      "y": 330,
+      "w": 130,
+      "h": 60,
+      "angle": 0,
+      "flipH": false,
+      "flipV": false,
+      "text": "Professor",
+      "style": {},
+      "qs": {},
+      "params": {},
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "showData": false
+     },
+     {
+      "id": "shp-mwsuk1av3o2f2",
+      "type": "shape",
+      "master": "relationship",
+      "name": "",
+      "x": 590,
+      "y": 440,
+      "w": 130,
+      "h": 80,
+      "angle": 0,
+      "flipH": false,
+      "flipV": false,
+      "text": "Has",
+      "style": {},
+      "qs": {},
+      "params": {},
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "showData": false
+     },
+     {
+      "id": "shp-mwsuk1av3o39j",
+      "type": "shape",
+      "master": "weakEntity",
+      "name": "",
+      "x": 585,
+      "y": 575,
+      "w": 140,
+      "h": 60,
+      "angle": 0,
+      "flipH": false,
+      "flipV": false,
+      "text": "Assignment",
+      "style": {},
+      "qs": {},
+      "params": {},
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "showData": false
+     },
+     {
+      "id": "con-mwsuk1av3o4wy",
+      "type": "connector",
+      "from": {
+       "id": "shp-mwsuk1av3nx65",
+       "pt": "auto"
+      },
+      "to": {
+       "id": "shp-mwsuk1av3nyks",
+       "pt": "auto"
+      },
+      "route": "straight",
+      "waypoints": [],
+      "text": "N",
+      "textPos": 0.5,
+      "style": {
+       "endArrow": "none"
+      },
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "name": ""
+     },
+     {
+      "id": "con-mwsuk1av3o5lf",
+      "type": "connector",
+      "from": {
+       "id": "shp-mwsuk1av3nyks",
+       "pt": "auto"
+      },
+      "to": {
+       "id": "shp-mwsuk1av3nz3i",
+       "pt": "auto"
+      },
+      "route": "straight",
+      "waypoints": [],
+      "text": "M",
+      "textPos": 0.5,
+      "style": {
+       "endArrow": "none"
+      },
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "name": ""
+     },
+     {
+      "id": "con-mwsuk1av3o6k6",
+      "type": "connector",
+      "from": {
+       "id": "shp-mwsuk1av3nz3i",
+       "pt": "auto"
+      },
+      "to": {
+       "id": "shp-mwsuk1av3o04e",
+       "pt": "auto"
+      },
+      "route": "straight",
+      "waypoints": [],
+      "text": "N",
+      "textPos": 0.5,
+      "style": {
+       "endArrow": "none"
+      },
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "name": ""
+     },
+     {
+      "id": "con-mwsuk1av3o7fo",
+      "type": "connector",
+      "from": {
+       "id": "shp-mwsuk1av3o04e",
+       "pt": "auto"
+      },
+      "to": {
+       "id": "shp-mwsuk1av3o172",
+       "pt": "auto"
+      },
+      "route": "straight",
+      "waypoints": [],
+      "text": "1",
+      "textPos": 0.5,
+      "style": {
+       "endArrow": "none"
+      },
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "name": ""
+     },
+     {
+      "id": "con-mwsuk1av3o86e",
+      "type": "connector",
+      "from": {
+       "id": "shp-mwsuk1av3nz3i",
+       "pt": "auto"
+      },
+      "to": {
+       "id": "shp-mwsuk1av3o2f2",
+       "pt": "auto"
+      },
+      "route": "straight",
+      "waypoints": [],
+      "text": "1",
+      "textPos": 0.5,
+      "style": {
+       "endArrow": "none"
+      },
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "name": ""
+     },
+     {
+      "id": "con-mwsuk1av3o97l",
+      "type": "connector",
+      "from": {
+       "id": "shp-mwsuk1av3o2f2",
+       "pt": "auto"
+      },
+      "to": {
+       "id": "shp-mwsuk1av3o39j",
+       "pt": "auto"
+      },
+      "route": "straight",
+      "waypoints": [],
+      "text": "N",
+      "textPos": 0.5,
+      "style": {
+       "endArrow": "none"
+      },
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "name": ""
+     },
+     {
+      "id": "shp-mwsuk1av3oam2",
+      "type": "shape",
+      "master": "keyAttribute",
+      "name": "",
+      "x": 40,
+      "y": 210,
+      "w": 110,
+      "h": 50,
+      "angle": 0,
+      "flipH": false,
+      "flipV": false,
+      "text": "Student no.",
+      "style": {},
+      "qs": {},
+      "params": {},
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "showData": false
+     },
+     {
+      "id": "con-mwsuk1av3objp",
+      "type": "connector",
+      "from": {
+       "id": "shp-mwsuk1av3nx65",
+       "pt": "auto"
+      },
+      "to": {
+       "id": "shp-mwsuk1av3oam2",
+       "pt": "auto"
+      },
+      "route": "straight",
+      "waypoints": [],
+      "text": "",
+      "textPos": 0.5,
+      "style": {
+       "endArrow": "none"
+      },
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "name": ""
+     },
+     {
+      "id": "shp-mwsuk1av3oclo",
+      "type": "shape",
+      "master": "attribute",
+      "name": "",
+      "x": 170,
+      "y": 210,
+      "w": 110,
+      "h": 50,
+      "angle": 0,
+      "flipH": false,
+      "flipV": false,
+      "text": "Name",
+      "style": {},
+      "qs": {},
+      "params": {},
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "showData": false
+     },
+     {
+      "id": "con-mwsuk1av3od3c",
+      "type": "connector",
+      "from": {
+       "id": "shp-mwsuk1av3nx65",
+       "pt": "auto"
+      },
+      "to": {
+       "id": "shp-mwsuk1av3oclo",
+       "pt": "auto"
+      },
+      "route": "straight",
+      "waypoints": [],
+      "text": "",
+      "textPos": 0.5,
+      "style": {
+       "endArrow": "none"
+      },
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "name": ""
+     },
+     {
+      "id": "shp-mwsuk1av3oe2d",
+      "type": "shape",
+      "master": "attribute",
+      "name": "",
+      "x": 105,
+      "y": 450,
+      "w": 110,
+      "h": 50,
+      "angle": 0,
+      "flipH": false,
+      "flipV": false,
+      "text": "Year",
+      "style": {},
+      "qs": {},
+      "params": {},
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "showData": false
+     },
+     {
+      "id": "con-mwsuk1av3ofvd",
+      "type": "connector",
+      "from": {
+       "id": "shp-mwsuk1av3nx65",
+       "pt": "auto"
+      },
+      "to": {
+       "id": "shp-mwsuk1av3oe2d",
+       "pt": "auto"
+      },
+      "route": "straight",
+      "waypoints": [],
+      "text": "",
+      "textPos": 0.5,
+      "style": {
+       "endArrow": "none"
+      },
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "name": ""
+     },
+     {
+      "id": "shp-mwsuk1av3ogmy",
+      "type": "shape",
+      "master": "attribute",
+      "name": "",
+      "x": 310,
+      "y": 210,
+      "w": 110,
+      "h": 50,
+      "angle": 0,
+      "flipH": false,
+      "flipV": false,
+      "text": "Grade",
+      "style": {},
+      "qs": {},
+      "params": {},
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "showData": false
+     },
+     {
+      "id": "con-mwsuk1av3oh16",
+      "type": "connector",
+      "from": {
+       "id": "shp-mwsuk1av3nyks",
+       "pt": "auto"
+      },
+      "to": {
+       "id": "shp-mwsuk1av3ogmy",
+       "pt": "auto"
+      },
+      "route": "straight",
+      "waypoints": [],
+      "text": "",
+      "textPos": 0.5,
+      "style": {
+       "endArrow": "none"
+      },
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "name": ""
+     },
+     {
+      "id": "shp-mwsuk1av3oi1j",
+      "type": "shape",
+      "master": "keyAttribute",
+      "name": "",
+      "x": 450,
+      "y": 210,
+      "w": 110,
+      "h": 50,
+      "angle": 0,
+      "flipH": false,
+      "flipV": false,
+      "text": "Course no.",
+      "style": {},
+      "qs": {},
+      "params": {},
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "showData": false
+     },
+     {
+      "id": "con-mwsuk1av3oj6x",
+      "type": "connector",
+      "from": {
+       "id": "shp-mwsuk1av3nz3i",
+       "pt": "auto"
+      },
+      "to": {
+       "id": "shp-mwsuk1av3oi1j",
+       "pt": "auto"
+      },
+      "route": "straight",
+      "waypoints": [],
+      "text": "",
+      "textPos": 0.5,
+      "style": {
+       "endArrow": "none"
+      },
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "name": ""
+     },
+     {
+      "id": "shp-mwsuk1av3okud",
+      "type": "shape",
+      "master": "attribute",
+      "name": "",
+      "x": 580,
+      "y": 210,
+      "w": 110,
+      "h": 50,
+      "angle": 0,
+      "flipH": false,
+      "flipV": false,
+      "text": "Title",
+      "style": {},
+      "qs": {},
+      "params": {},
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "showData": false
+     },
+     {
+      "id": "con-mwsuk1av3olg4",
+      "type": "connector",
+      "from": {
+       "id": "shp-mwsuk1av3nz3i",
+       "pt": "auto"
+      },
+      "to": {
+       "id": "shp-mwsuk1av3okud",
+       "pt": "auto"
+      },
+      "route": "straight",
+      "waypoints": [],
+      "text": "",
+      "textPos": 0.5,
+      "style": {
+       "endArrow": "none"
+      },
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "name": ""
+     },
+     {
+      "id": "shp-mwsuk1av3omhi",
+      "type": "shape",
+      "master": "attribute",
+      "name": "",
+      "x": 420,
+      "y": 450,
+      "w": 110,
+      "h": 50,
+      "angle": 0,
+      "flipH": false,
+      "flipV": false,
+      "text": "Credits",
+      "style": {},
+      "qs": {},
+      "params": {},
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "showData": false
+     },
+     {
+      "id": "con-mwsuk1av3on7y",
+      "type": "connector",
+      "from": {
+       "id": "shp-mwsuk1av3nz3i",
+       "pt": "auto"
+      },
+      "to": {
+       "id": "shp-mwsuk1av3omhi",
+       "pt": "auto"
+      },
+      "route": "straight",
+      "waypoints": [],
+      "text": "",
+      "textPos": 0.5,
+      "style": {
+       "endArrow": "none"
+      },
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "name": ""
+     },
+     {
+      "id": "shp-mwsuk1av3oopj",
+      "type": "shape",
+      "master": "keyAttribute",
+      "name": "",
+      "x": 790,
+      "y": 210,
+      "w": 110,
+      "h": 50,
+      "angle": 0,
+      "flipH": false,
+      "flipV": false,
+      "text": "Staff no.",
+      "style": {},
+      "qs": {},
+      "params": {},
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "showData": false
+     },
+     {
+      "id": "con-mwsuk1av3opem",
+      "type": "connector",
+      "from": {
+       "id": "shp-mwsuk1av3o172",
+       "pt": "auto"
+      },
+      "to": {
+       "id": "shp-mwsuk1av3oopj",
+       "pt": "auto"
+      },
+      "route": "straight",
+      "waypoints": [],
+      "text": "",
+      "textPos": 0.5,
+      "style": {
+       "endArrow": "none"
+      },
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "name": ""
+     },
+     {
+      "id": "shp-mwsuk1av3oqy7",
+      "type": "shape",
+      "master": "attribute",
+      "name": "",
+      "x": 920,
+      "y": 210,
+      "w": 110,
+      "h": 50,
+      "angle": 0,
+      "flipH": false,
+      "flipV": false,
+      "text": "Name",
+      "style": {},
+      "qs": {},
+      "params": {},
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "showData": false
+     },
+     {
+      "id": "con-mwsuk1av3orn3",
+      "type": "connector",
+      "from": {
+       "id": "shp-mwsuk1av3o172",
+       "pt": "auto"
+      },
+      "to": {
+       "id": "shp-mwsuk1av3oqy7",
+       "pt": "auto"
+      },
+      "route": "straight",
+      "waypoints": [],
+      "text": "",
+      "textPos": 0.5,
+      "style": {
+       "endArrow": "none"
+      },
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "name": ""
+     },
+     {
+      "id": "shp-mwsuk1av3osih",
+      "type": "shape",
+      "master": "attribute",
+      "name": "",
+      "x": 850,
+      "y": 450,
+      "w": 110,
+      "h": 50,
+      "angle": 0,
+      "flipH": false,
+      "flipV": false,
+      "text": "Office",
+      "style": {},
+      "qs": {},
+      "params": {},
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "showData": false
+     },
+     {
+      "id": "con-mwsuk1av3otut",
+      "type": "connector",
+      "from": {
+       "id": "shp-mwsuk1av3o172",
+       "pt": "auto"
+      },
+      "to": {
+       "id": "shp-mwsuk1av3osih",
+       "pt": "auto"
+      },
+      "route": "straight",
+      "waypoints": [],
+      "text": "",
+      "textPos": 0.5,
+      "style": {
+       "endArrow": "none"
+      },
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "name": ""
+     },
+     {
+      "id": "shp-mwsuk1av3ouw3",
+      "type": "shape",
+      "master": "keyAttribute",
+      "name": "",
+      "x": 400,
+      "y": 580,
+      "w": 110,
+      "h": 50,
+      "angle": 0,
+      "flipH": false,
+      "flipV": false,
+      "text": "Task no.",
+      "style": {},
+      "qs": {},
+      "params": {},
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "showData": false
+     },
+     {
+      "id": "con-mwsuk1av3ovu0",
+      "type": "connector",
+      "from": {
+       "id": "shp-mwsuk1av3o39j",
+       "pt": "auto"
+      },
+      "to": {
+       "id": "shp-mwsuk1av3ouw3",
+       "pt": "auto"
+      },
+      "route": "straight",
+      "waypoints": [],
+      "text": "",
+      "textPos": 0.5,
+      "style": {
+       "endArrow": "none"
+      },
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "name": ""
+     },
+     {
+      "id": "shp-mwsuk1av3ow5f",
+      "type": "shape",
+      "master": "attribute",
+      "name": "",
+      "x": 790,
+      "y": 580,
+      "w": 110,
+      "h": 50,
+      "angle": 0,
+      "flipH": false,
+      "flipV": false,
+      "text": "Due date",
+      "style": {},
+      "qs": {},
+      "params": {},
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "showData": false
+     },
+     {
+      "id": "con-mwsuk1av3oxri",
+      "type": "connector",
+      "from": {
+       "id": "shp-mwsuk1av3o39j",
+       "pt": "auto"
+      },
+      "to": {
+       "id": "shp-mwsuk1av3ow5f",
+       "pt": "auto"
+      },
+      "route": "straight",
+      "waypoints": [],
+      "text": "",
+      "textPos": 0.5,
+      "style": {
+       "endArrow": "none"
+      },
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "name": ""
+     }
+    ]
+   }
+  ],
+  "stencils": [
+   "erd",
+   "callouts"
+  ]
+ }
+}

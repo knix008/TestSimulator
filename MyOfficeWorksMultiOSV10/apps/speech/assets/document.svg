@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!-- MySpeechMaster presentation document (.spch): a page with a folded corner, the app's
+       slide-board motif (blue frame, bar chart, orange speech bubble) and an "SPCH" label. -->
+  <defs>
+    <linearGradient id="paper" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#e9eefb"/>
+    </linearGradient>
+    <linearGradient id="fold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#c9d4f5"/>
+      <stop offset="1" stop-color="#9fb2ea"/>
+    </linearGradient>
+    <linearGradient id="board" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3b5bdb"/>
+      <stop offset="1" stop-color="#2741a8"/>
+    </linearGradient>
+    <linearGradient id="bubble" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ff8a3d"/>
+      <stop offset="1" stop-color="#f0532b"/>
+    </linearGradient>
+    <linearGradient id="label" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f0532b"/>
+      <stop offset="1" stop-color="#d63b17"/>
+    </linearGradient>
+  </defs>
+  <!-- page -->
+  <path d="M44 10 H170 L220 60 V238 a10 10 0 0 1 -10 10 H44 a10 10 0 0 1 -10 -10 V20 a10 10 0 0 1 10 -10 z" fill="url(#paper)" stroke="#5b6b8f" stroke-width="5" stroke-linejoin="round"/>
+  <!-- folded corner -->
+  <path d="M170 10 V50 a10 10 0 0 0 10 10 H220 z" fill="url(#fold)" stroke="#5b6b8f" stroke-width="5" stroke-linejoin="round"/>
+  <!-- slide board -->
+  <rect x="54" y="72" width="148" height="96" rx="11" fill="url(#board)"/>
+  <rect x="63" y="81" width="130" height="78" rx="6" fill="#ffffff"/>
+  <rect x="76" y="123" width="20" height="28" rx="3" fill="#2fb36d"/>
+  <rect x="104" y="108" width="20" height="43" rx="3" fill="#f5b81b"/>
+  <rect x="132" y="94" width="20" height="57" rx="3" fill="#3b5bdb"/>
+  <!-- easel legs -->
+  <g stroke="#2b2f3a" stroke-width="7" stroke-linecap="round">
+    <line x1="114" y1="168" x2="96" y2="190"/>
+    <line x1="142" y1="168" x2="160" y2="190"/>
+  </g>
+  <!-- speech bubble -->
+  <path d="M160 40 h36 a14 14 0 0 1 14 14 v12 a14 14 0 0 1 -14 14 h-14 l-12 12 v-12 h-10 a14 14 0 0 1 -14 -14 v-12 a14 14 0 0 1 14 -14 z" fill="url(#bubble)" stroke="#ffffff" stroke-width="4"/>
+  <circle cx="168" cy="60" r="4" fill="#fff"/><circle cx="180" cy="60" r="4" fill="#fff"/><circle cx="192" cy="60" r="4" fill="#fff"/>
+  <!-- label -->
+  <rect x="48" y="198" width="160" height="40" rx="9" fill="url(#label)"/>
+  <text x="128" y="228" text-anchor="middle" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-weight="800" font-size="30" letter-spacing="3" fill="#ffffff">SPCH</text>
+</svg>

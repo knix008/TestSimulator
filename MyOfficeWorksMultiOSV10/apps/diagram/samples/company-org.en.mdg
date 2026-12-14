@@ -1,0 +1,543 @@
+{
+ "format": "mydiagram",
+ "version": 1,
+ "kind": "drawing",
+ "saved": "2026-11-23T05:50:21.068Z",
+ "document": {
+  "format": "mydiagram",
+  "version": 1,
+  "id": "dgm-mwsuk1ak3dl06",
+  "title": "Organization Chart",
+  "subject": "",
+  "author": "",
+  "manager": "",
+  "company": "",
+  "category": "",
+  "keywords": "",
+  "description": "",
+  "created": "2026-11-23T05:50:21.068Z",
+  "design": "ion",
+  "variant": 0,
+  "units": "in",
+  "language": "en",
+  "options": {
+   "lineJumps": true,
+   "jumpSize": 1,
+   "avoidShapes": true,
+   "snapGrid": true,
+   "snapShapes": true,
+   "snapGuides": true,
+   "glue": true,
+   "dataGraphics": false,
+   "connectorRoute": "orthogonal"
+  },
+  "pages": [
+   {
+    "id": "page-mwsuk1ak3dmz4",
+    "name": "Page-1",
+    "paper": "Letter",
+    "orientation": "landscape",
+    "width": 1056,
+    "height": 816,
+    "autoSize": true,
+    "background": false,
+    "backgroundId": null,
+    "color": "",
+    "grid": true,
+    "gridSize": 0,
+    "layers": [],
+    "activeLayer": null,
+    "guides": [],
+    "comments": [],
+    "shapes": [
+     {
+      "id": "shp-mwsuk1ak3dncr",
+      "type": "shape",
+      "master": "orgExecutive",
+      "name": "",
+      "x": 440,
+      "y": 60,
+      "w": 170,
+      "h": 70,
+      "angle": 0,
+      "flipH": false,
+      "flipV": false,
+      "text": "Alex Kim\nCEO",
+      "style": {},
+      "qs": {},
+      "params": {},
+      "layers": [],
+      "locked": {},
+      "data": [
+       {
+        "key": "Department",
+        "label": "Department",
+        "type": "text",
+        "value": "Management",
+        "options": []
+       }
+      ],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "showData": false
+     },
+     {
+      "id": "shp-mwsuk1ak3dofq",
+      "type": "shape",
+      "master": "orgManager",
+      "name": "",
+      "x": 117,
+      "y": 146.8,
+      "w": 160,
+      "h": 65,
+      "angle": 0,
+      "flipH": false,
+      "flipV": false,
+      "text": "Sara Lee\nCTO",
+      "style": {},
+      "qs": {},
+      "params": {},
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "showData": false
+     },
+     {
+      "id": "con-mwsuk1ak3dp8s",
+      "type": "connector",
+      "from": {
+       "id": "shp-mwsuk1ak3dncr",
+       "pt": "auto"
+      },
+      "to": {
+       "id": "shp-mwsuk1ak3dofq",
+       "pt": "auto"
+      },
+      "route": "orthogonal",
+      "waypoints": [],
+      "text": "",
+      "textPos": 0.5,
+      "style": {
+       "endArrow": "none"
+      },
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "name": ""
+     },
+     {
+      "id": "shp-mwsuk1ak3dq6a",
+      "type": "shape",
+      "master": "orgPosition",
+      "name": "",
+      "x": 40,
+      "y": 228.60000000000002,
+      "w": 150,
+      "h": 60,
+      "angle": 0,
+      "flipH": false,
+      "flipV": false,
+      "text": "Hana Jung\nFront-end",
+      "style": {},
+      "qs": {},
+      "params": {},
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "showData": false
+     },
+     {
+      "id": "con-mwsuk1ak3drhb",
+      "type": "connector",
+      "from": {
+       "id": "shp-mwsuk1ak3dofq",
+       "pt": "auto"
+      },
+      "to": {
+       "id": "shp-mwsuk1ak3dq6a",
+       "pt": "auto"
+      },
+      "route": "orthogonal",
+      "waypoints": [],
+      "text": "",
+      "textPos": 0.5,
+      "style": {
+       "endArrow": "none"
+      },
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "name": ""
+     },
+     {
+      "id": "shp-mwsuk1ak3dsge",
+      "type": "shape",
+      "master": "orgPosition",
+      "name": "",
+      "x": 204,
+      "y": 228.60000000000002,
+      "w": 150,
+      "h": 60,
+      "angle": 0,
+      "flipH": false,
+      "flipV": false,
+      "text": "Daniel Kang\nBack-end",
+      "style": {},
+      "qs": {},
+      "params": {},
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "showData": false
+     },
+     {
+      "id": "con-mwsuk1ak3dtgb",
+      "type": "connector",
+      "from": {
+       "id": "shp-mwsuk1ak3dofq",
+       "pt": "auto"
+      },
+      "to": {
+       "id": "shp-mwsuk1ak3dsge",
+       "pt": "auto"
+      },
+      "route": "orthogonal",
+      "waypoints": [],
+      "text": "",
+      "textPos": 0.5,
+      "style": {
+       "endArrow": "none"
+      },
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "name": ""
+     },
+     {
+      "id": "shp-mwsuk1ak3du9s",
+      "type": "shape",
+      "master": "orgManager",
+      "name": "",
+      "x": 445,
+      "y": 146.8,
+      "w": 160,
+      "h": 65,
+      "angle": 0,
+      "flipH": false,
+      "flipV": false,
+      "text": "James Park\nSales Director",
+      "style": {},
+      "qs": {},
+      "params": {},
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "showData": false
+     },
+     {
+      "id": "con-mwsuk1ak3dvlc",
+      "type": "connector",
+      "from": {
+       "id": "shp-mwsuk1ak3dncr",
+       "pt": "auto"
+      },
+      "to": {
+       "id": "shp-mwsuk1ak3du9s",
+       "pt": "auto"
+      },
+      "route": "orthogonal",
+      "waypoints": [],
+      "text": "",
+      "textPos": 0.5,
+      "style": {
+       "endArrow": "none"
+      },
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "name": ""
+     },
+     {
+      "id": "shp-mwsuk1ak3dwh2",
+      "type": "shape",
+      "master": "orgPosition",
+      "name": "",
+      "x": 368,
+      "y": 228.60000000000002,
+      "w": 150,
+      "h": 60,
+      "angle": 0,
+      "flipH": false,
+      "flipV": false,
+      "text": "Sean Yoon\nDomestic",
+      "style": {},
+      "qs": {},
+      "params": {},
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "showData": false
+     },
+     {
+      "id": "con-mwsuk1ak3dx5e",
+      "type": "connector",
+      "from": {
+       "id": "shp-mwsuk1ak3du9s",
+       "pt": "auto"
+      },
+      "to": {
+       "id": "shp-mwsuk1ak3dwh2",
+       "pt": "auto"
+      },
+      "route": "orthogonal",
+      "waypoints": [],
+      "text": "",
+      "textPos": 0.5,
+      "style": {
+       "endArrow": "none"
+      },
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "name": ""
+     },
+     {
+      "id": "shp-mwsuk1ak3dyxt",
+      "type": "shape",
+      "master": "orgPosition",
+      "name": "",
+      "x": 532,
+      "y": 228.60000000000002,
+      "w": 150,
+      "h": 60,
+      "angle": 0,
+      "flipH": false,
+      "flipV": false,
+      "text": "Jia Lim\nOverseas",
+      "style": {},
+      "qs": {},
+      "params": {},
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "showData": false
+     },
+     {
+      "id": "con-mwsuk1ak3dz5o",
+      "type": "connector",
+      "from": {
+       "id": "shp-mwsuk1ak3du9s",
+       "pt": "auto"
+      },
+      "to": {
+       "id": "shp-mwsuk1ak3dyxt",
+       "pt": "auto"
+      },
+      "route": "orthogonal",
+      "waypoints": [],
+      "text": "",
+      "textPos": 0.5,
+      "style": {
+       "endArrow": "none"
+      },
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "name": ""
+     },
+     {
+      "id": "shp-mwsuk1ak3e0qm",
+      "type": "shape",
+      "master": "orgManager",
+      "name": "",
+      "x": 696,
+      "y": 146.8,
+      "w": 160,
+      "h": 65,
+      "angle": 0,
+      "flipH": false,
+      "flipV": false,
+      "text": "Yuna Choi\nCFO",
+      "style": {},
+      "qs": {},
+      "params": {},
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "showData": false
+     },
+     {
+      "id": "con-mwsuk1ak3e12f",
+      "type": "connector",
+      "from": {
+       "id": "shp-mwsuk1ak3dncr",
+       "pt": "auto"
+      },
+      "to": {
+       "id": "shp-mwsuk1ak3e0qm",
+       "pt": "auto"
+      },
+      "route": "orthogonal",
+      "waypoints": [],
+      "text": "",
+      "textPos": 0.5,
+      "style": {
+       "endArrow": "none"
+      },
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "name": ""
+     },
+     {
+      "id": "shp-mwsuk1ak3e2xb",
+      "type": "shape",
+      "master": "orgPosition",
+      "name": "",
+      "x": 701,
+      "y": 228.60000000000002,
+      "w": 150,
+      "h": 60,
+      "angle": 0,
+      "flipH": false,
+      "flipV": false,
+      "text": "Erin Han\nAccounting",
+      "style": {},
+      "qs": {},
+      "params": {},
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "showData": false
+     },
+     {
+      "id": "con-mwsuk1ak3e3pq",
+      "type": "connector",
+      "from": {
+       "id": "shp-mwsuk1ak3e0qm",
+       "pt": "auto"
+      },
+      "to": {
+       "id": "shp-mwsuk1ak3e2xb",
+       "pt": "auto"
+      },
+      "route": "orthogonal",
+      "waypoints": [],
+      "text": "",
+      "textPos": 0.5,
+      "style": {
+       "endArrow": "none"
+      },
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "name": ""
+     },
+     {
+      "id": "shp-mwsuk1ak3e4jh",
+      "type": "shape",
+      "master": "orgAssistant",
+      "name": "",
+      "x": 870,
+      "y": 151.8,
+      "w": 140,
+      "h": 55,
+      "angle": 0,
+      "flipH": false,
+      "flipV": false,
+      "text": "Assistant",
+      "style": {},
+      "qs": {},
+      "params": {},
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "showData": false
+     },
+     {
+      "id": "con-mwsuk1ak3e5co",
+      "type": "connector",
+      "from": {
+       "id": "shp-mwsuk1ak3dncr",
+       "pt": "auto"
+      },
+      "to": {
+       "id": "shp-mwsuk1ak3e4jh",
+       "pt": "auto"
+      },
+      "route": "orthogonal",
+      "waypoints": [],
+      "text": "",
+      "textPos": 0.5,
+      "style": {
+       "endArrow": "none"
+      },
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "name": ""
+     }
+    ]
+   }
+  ],
+  "stencils": [
+   "org",
+   "basic"
+  ]
+ }
+}

@@ -1,0 +1,86 @@
+/* Package draw: the Draw bar, the ruler, Ink Replay, pen settings and ink objects. */
+.draw-bar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 1px 2px;
+  min-height: 36px; padding: 2px 4px; flex-shrink: 0;
+  background: var(--toolbar-bg); border-bottom: 1px solid var(--toolbar-border);
+}
+.draw-bar[hidden], body.home-open .draw-bar { display: none; }
+.draw-bar .draw-bar-title { display: flex; align-items: center; gap: 5px; padding: 0 8px 0 4px; font-size: 12px; font-weight: 600; color: var(--text-primary); white-space: nowrap; }
+.draw-bar .draw-bar-title svg { width: 18px; height: 18px; }
+.draw-bar .toolbar-btn.active { background: var(--bg-selected); box-shadow: inset 0 0 0 1px var(--accent); }
+.draw-bar .toolbar-btn.is-disabled { opacity: .35; pointer-events: none; }
+.draw-bar .toolbar-spacer { flex: 1 1 0; min-width: 4px; }
+.draw-bar .draw-pens .draw-pen svg { width: 22px; height: 22px; }
+.draw-bar .draw-pen.active { transform: translateY(-2px); }
+.draw-bar .draw-bar-close svg { width: 14px; height: 14px; }
+.draw-bar .draw-bar-close:hover { background: #e81123; }
+.draw-bar .draw-bar-close:hover svg path { stroke: #fff; }
+
+/* ink objects: only the strokes take the pointer in the editor */
+.slide-edit .slide-layer > .el-ink { pointer-events: none; }
+.slide-edit .slide-layer > .el-ink .ink-hit { pointer-events: stroke; cursor: move; }
+.slide-edit .slide-layer > .el-ink.el-locked .ink-hit { cursor: default; }
+.ink-svg .ink-hit { pointer-events: none; }
+.slide-edit .ink-svg .ink-hit { pointer-events: stroke; }
+
+/* the on-slide ruler: its top edge is the drawing edge */
+.draw-ruler {
+  position: absolute; z-index: 7; transform-origin: 50% 0; box-sizing: border-box; cursor: grab; outline: none;
+  background: linear-gradient(#fffdf2, #f3e7b5); border: 1px solid #b59a3d; border-top: 2px solid #8a6d12; border-radius: 0 0 4px 4px;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, .28); opacity: .93; touch-action: none;
+}
+.draw-ruler:focus-visible { box-shadow: 0 0 0 2px var(--accent), 0 3px 10px rgba(0, 0, 0, .28); }
+.draw-ruler .dr-ticks {
+  position: absolute; left: 0; right: 0; top: 0; height: 45%; pointer-events: none;
+  background-image:
+    repeating-linear-gradient(to right, #6b5410 0 1px, transparent 1px calc(var(--z, 1) * 100px)),
+    repeating-linear-gradient(to right, #6b5410 0 1px, transparent 1px calc(var(--z, 1) * 50px)),
+    repeating-linear-gradient(to right, #8a7232 0 1px, transparent 1px calc(var(--z, 1) * 10px));
+  background-size: 100% 100%, 100% 70%, 100% 35%; background-repeat: no-repeat;
+}
+.draw-ruler .dr-angle {
+  position: absolute; left: 50%; top: 52%; transform: translateX(-50%); padding: 1px 8px; border-radius: 9px;
+  font: 600 12px system-ui, sans-serif; color: #fff; background: #8a6d12; pointer-events: none;
+}
+
+/* Ink Replay bar */
+.ink-replay {
+  position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 30;
+  display: flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 8px;
+  background: var(--context-bg, #252526); border: 1px solid var(--border); box-shadow: 0 6px 20px var(--shadow);
+  color: var(--text-primary); font-size: 12px; max-width: calc(100% - 24px); flex-wrap: wrap;
+}
+.ink-replay .rp-title { display: flex; align-items: center; gap: 5px; font-weight: 600; padding-right: 4px; white-space: nowrap; }
+.ink-replay .rp-title svg { width: 18px; height: 18px; }
+.ink-replay .rp-range { width: 200px; }
+.ink-replay .rp-time { min-width: 82px; text-align: right; font-variant-numeric: tabular-nums; color: var(--text-secondary); }
+.ink-replay .rp-close svg { width: 13px; height: 13px; }
+.ink-replay .rp-close:hover { background: #e81123; }
+
+/* pen settings / drawing options */
+.pen-dlg { display: grid; gap: 10px; }
+.pen-dlg .pen-preview { display: flex; justify-content: center; padding: 6px; border-radius: 6px; background: #ffffff; border: 1px solid var(--border); }
+.pen-dlg .pen-row { display: grid; grid-template-columns: 110px 1fr; align-items: center; gap: 8px; }
+.pen-dlg .pen-row > label { font-size: 12px; color: var(--text-secondary); }
+.pen-dlg .pen-ctl { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+.pen-dlg .pen-colors { display: grid; grid-template-columns: repeat(8, 22px); gap: 4px; }
+.pen-dlg .pen-color { width: 22px; height: 22px; border-radius: 50%; border: 1px solid #64748b; padding: 0; cursor: pointer; }
+.pen-dlg .pen-color.on { box-shadow: 0 0 0 2px var(--accent); }
+.pen-dlg .pen-custom { width: 40px; height: 24px; padding: 0; border: none; background: none; }
+.pen-dlg .pen-wval { min-width: 52px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.pen-dlg .pen-fx { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; width: 100%; }
+.pen-dlg .pen-fx[hidden] { display: none; }
+.pen-dlg .pen-fxb { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 2px; border-radius: 6px; border: 1px solid var(--border); background: transparent; color: var(--text-primary); font-size: 11px; cursor: pointer; }
+.pen-dlg .pen-fxb svg { width: 22px; height: 22px; }
+.pen-dlg .pen-fxb.on { border-color: var(--accent); background: var(--bg-selected); }
+
+/* Ink to Text / Math */
+.ink-ai-body { display: grid; gap: 8px; }
+.ink-ai-picbox { display: flex; justify-content: center; max-height: 220px; overflow: auto; background: #fff; border: 1px solid var(--border); border-radius: 6px; padding: 6px; }
+.ink-ai-pic { max-width: 100%; max-height: 200px; object-fit: contain; }
+.ink-ai-status { display: flex; align-items: flex-start; gap: 6px; }
+.ink-ai-status svg { width: 16px; height: 16px; flex-shrink: 0; }
+.ink-ai-status.err { color: #f87171; }
+
+/* inspector */
+.ink-sec .ink-actions { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }

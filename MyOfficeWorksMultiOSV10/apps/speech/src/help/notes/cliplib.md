@@ -1,0 +1,13 @@
+# 이미지 라이브러리 / Image Library (package cliplib)
+
+## 왼쪽 패널 구역 / Left panel sections
+
+**한국어** — 왼쪽 탐색기 패널의 왼쪽 가장자리에 세로 아이콘 막대가 있고, "슬라이드·개요"(슬라이드·개요·선택 탭), "삽입·도형"(텍스트 상자·선·연결선·펜 도구 줄, 자주 넣는 개체 줄, 모든 도형), "이미지 라이브러리" 단추가 아이콘과 세로 레이블로 나열됩니다. 누른 구역 하나가 패널 높이 전체를 차지하고, 보고 있는 구역을 다시 누르면 패널이 막대만 남기고 접힙니다. 마지막으로 본 구역은 기억됩니다(예전처럼 세 구역을 위아래로 쌓으면 패널이 너무 길어져 바꿨습니다).
+
+**English** — A vertical activity bar at the left edge of the Navigator lists "Slides & Outline" (Slides / Outline / Selection tabs), "Insert & Shapes" (a Text Box / lines / connectors / pen tool row, a row of the objects inserted most, every shape) and "Image Library" as icons with vertical labels. The chosen section fills the panel; a second click on the shown one folds the panel down to the bar. The last section shown is remembered (the three stacked sections made the panel too long).
+
+## 이미지 라이브러리 / Image Library
+
+**한국어** — 이모티콘 120개를 포함해 22개 분류, 648개의 그림(사람·비즈니스, 사무·교육, 차트, 자연, 날씨, 계절·기념일(새해 2027·설날·추석·크리스마스·생일·결혼), 음식, 여행, 동물, 과학, 의료, 스포츠, 음악·예술, 배지·도장, 액자·테두리, 배경, 화살표·말풍선, 구분선, 스티커, 단색 아이콘)을 제공합니다. 위쪽 분류 단추에서 분류(그림 수 표시), 즐겨찾기, 최근 사용을 고르고, 검색 상자에 한국어나 영어 이름·낱말(예: 하트, cake, 새해)을 입력해 찾습니다. 그림을 누르면 슬라이드 가운데에 넣고, 슬라이드로 끌어다 놓으면 놓은 자리에 넣습니다. 배경 그림을 누르면 현재 슬라이드의 배경이 됩니다. 마우스 오른쪽 단추 메뉴: 슬라이드에 삽입, 편집 가능한 도형으로 삽입(단색 아이콘 — 채우기 색을 바꿀 수 있음), 슬라이드 배경으로 설정, 즐겨찾기 추가/제거, 복사(붙여넣기로 넣기). 넣은 그림은 일반 그림이라 그림 서식(밝기·자르기 등)을 그대로 쓸 수 있습니다. 메뉴 **삽입 ▸ 이미지 라이브러리…** 는 패널과 라이브러리를 열고 검색 상자로 이동합니다. 줄은 항상 가득 채워지며, 검색 결과의 마지막 줄은 그림이 넓어져 빈칸이 없습니다.
+
+**English** — 648 original pictures in 22 categories, including 120 emoticons (people & business, office & education, charts, nature, weather, seasons & holidays — New Year 2027, Seollal, Chuseok, Christmas, birthdays, weddings — food, travel, animals, science, medical, sports, music & arts, badges & stamps, frames & borders, backgrounds, arrows & callouts, dividers, stickers and one-colour icons). Pick a category (with its picture count), Favorites or Recently Used from the button at the top, or type a Korean or English name or keyword (e.g. heart, 케이크, new year) in the search box. Click a picture to insert it in the middle of the slide, or drag it onto the slide to drop it where you want. Clicking a background sets it as the current slide's background. Right-click menu: Insert on Slide, Insert as Editable Shape (one-colour icons — the fill colour can be changed), Set as Slide Background, Add to / Remove from Favorites, Copy (then Paste). Inserted pictures are normal pictures, so all picture formatting works on them. **Insert ▸ Image Library…** opens the panel and the library and puts the cursor in the search box. Rows are always full; a search result's last row widens its pictures so there are no empty slots.

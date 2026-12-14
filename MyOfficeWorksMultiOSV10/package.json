@@ -1,0 +1,31 @@
+{
+  "name": "myofficeworks",
+  "version": "1.0.0",
+  "description": "MyOfficeWorks - create documents, presentations, charts and diagrams in one program",
+  "author": "SHKWON",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "setup": "node scripts/setup.mjs",
+    "build:web": "node scripts/build-web.mjs",
+    "build:debug": "node scripts/build-web.mjs && cargo build -p myofficeworks",
+    "start": "node scripts/start.mjs",
+    "build:win": "node scripts/build-web.mjs && tauri build --bundles nsis && node scripts/copy-installer.mjs nsis",
+    "build:mac": "node scripts/build-web.mjs && tauri build --bundles dmg && node scripts/copy-installer.mjs dmg",
+    "build:linux": "node scripts/build-web.mjs && tauri build --bundles deb,appimage && node scripts/copy-installer.mjs deb appimage",
+    "build:icons": "node scripts/make-icons.mjs",
+    "doc:images": "node scripts/make-doc-images.mjs",
+    "build:guide": "node scripts/build-guide.mjs",
+    "test": "node test/run.mjs",
+    "test:static": "node test/run.mjs static",
+    "test:desktop": "node test/run.mjs desktop",
+    "test:all": "node test/run.mjs all",
+    "clean": "node scripts/clean.mjs",
+    "clean:all": "node scripts/clean.mjs --all",
+    "tauri": "tauri",
+    "samples": "node scripts/make-samples.mjs"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.8.0"
+  }
+}

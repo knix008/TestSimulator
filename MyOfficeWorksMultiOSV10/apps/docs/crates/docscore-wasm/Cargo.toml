@@ -1,0 +1,13 @@
+[package]
+name = "docscore-wasm"
+description = "MyDocs core for the web build: docscore compiled to WebAssembly (no wasm-bindgen; a tiny JSON ABI)"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+path = "src/lib.rs"
+
+[dependencies]
+docscore = { path = "../docscore" }

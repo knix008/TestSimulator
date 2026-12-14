@@ -1,0 +1,155 @@
+{
+ "format": "mychart",
+ "version": 1,
+ "app": "MyChartMaster",
+ "created": "2025-01-01T00:00:00.000Z",
+ "modified": "2025-01-01T00:00:00.000Z",
+ "chart": {
+  "type": "radar",
+  "title": "Candidate skills",
+  "subtitle": "",
+  "mapping": {
+   "category": 0,
+   "values": [
+    1,
+    2
+   ]
+  },
+  "options": {
+   "chartTheme": "classic",
+   "palette": "vivid",
+   "colors": {},
+   "background": "theme",
+   "fontScale": 1,
+   "fontFamily": "",
+   "titleAlign": "center",
+   "legend": "bottom",
+   "hidden": [],
+   "dataLabels": false,
+   "labelPosition": "auto",
+   "numberFormat": "auto",
+   "decimals": -1,
+   "prefix": "",
+   "suffix": "",
+   "xTitle": "",
+   "yTitle": "",
+   "y2Title": "",
+   "yMin": 0,
+   "yMax": 10,
+   "yScale": "linear",
+   "beginAtZero": true,
+   "gridLines": true,
+   "xGridLines": false,
+   "xLabelAngle": "auto",
+   "sort": "none",
+   "maxItems": 0,
+   "lineWidth": 2.5,
+   "markers": true,
+   "markerSize": 4,
+   "areaOpacity": 0.35,
+   "barRadius": 4,
+   "barGap": 0.28,
+   "innerRadius": 0.58,
+   "startAngle": 0,
+   "sliceGap": 1,
+   "bins": 0,
+   "trendline": false,
+   "secondAxis": false,
+   "waterfallTotal": true,
+   "ramp": "blues",
+   "gaugeMin": "",
+   "gaugeMax": "",
+   "border": false,
+   "upColor": "#16a34a",
+   "downColor": "#dc2626",
+   "note": "",
+   "width": 1024,
+   "height": 640,
+   "titleSize": 20,
+   "titleColor": "",
+   "titleBold": true,
+   "subtitleSize": 13,
+   "subtitleColor": "",
+   "legendX": 70,
+   "legendY": 12,
+   "legendFontSize": 12,
+   "legendColor": "",
+   "legendBox": false,
+   "legendSwatch": "square",
+   "axisColor": "",
+   "axisWidth": 1,
+   "tickColor": "",
+   "tickSize": 11,
+   "showXLabels": true,
+   "showYLabels": true,
+   "yStep": "",
+   "showAxisTitles": true,
+   "axisTitleColor": "",
+   "axisTitleSize": 12.5,
+   "gridColor": "",
+   "gridWidth": 1,
+   "gridStyle": "theme",
+   "plotBackground": "",
+   "plotBorder": false,
+   "padding": 16,
+   "markOpacity": 1,
+   "markStroke": 0,
+   "markStrokeColor": "",
+   "textScale": 1,
+   "textColor": "",
+   "seriesTypes": {},
+   "seriesAxis": {},
+   "pointStyles": {}
+  },
+  "dataRange": null,
+  "seriesIn": "columns"
+ },
+ "data": {
+  "columns": [
+   {
+    "name": "Skill",
+    "type": "text"
+   },
+   {
+    "name": "Candidate A",
+    "type": "number"
+   },
+   {
+    "name": "Candidate B",
+    "type": "number"
+   }
+  ],
+  "rows": [
+   [
+    "Technical",
+    9,
+    6
+   ],
+   [
+    "Communication",
+    6,
+    9
+   ],
+   [
+    "Leadership",
+    5,
+    8
+   ],
+   [
+    "Creativity",
+    8,
+    6
+   ],
+   [
+    "Problem solving",
+    9,
+    7
+   ],
+   [
+    "Teamwork",
+    7,
+    9
+   ]
+  ]
+ }
+}

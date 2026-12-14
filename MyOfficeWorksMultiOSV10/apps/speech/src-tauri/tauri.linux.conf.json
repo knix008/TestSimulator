@@ -1,0 +1,110 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "fileAssociations": [
+      {
+        "ext": [
+          "spch",
+          "myspeech"
+        ],
+        "name": "MySpeechMaster.Presentation",
+        "description": "MySpeechMaster Presentation",
+        "mimeType": "application/x-spch",
+        "role": "Editor",
+        "rank": "Owner"
+      },
+      {
+        "ext": [
+          "pptx"
+        ],
+        "name": "MySpeechMaster.Pptx",
+        "description": "PPTX Presentation",
+        "mimeType": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        "role": "Editor",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "ppsx"
+        ],
+        "name": "MySpeechMaster.PptxShow",
+        "description": "PPSX Slide Show",
+        "mimeType": "application/vnd.openxmlformats-officedocument.presentationml.slideshow",
+        "role": "Editor",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "potx"
+        ],
+        "name": "MySpeechMaster.PptxTemplate",
+        "description": "POTX Template",
+        "mimeType": "application/vnd.openxmlformats-officedocument.presentationml.template",
+        "role": "Editor",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "pptm"
+        ],
+        "name": "MySpeechMaster.PptxMacro",
+        "description": "PPTM Macro-Enabled Presentation",
+        "mimeType": "application/vnd.ms-powerpoint.presentation.macroEnabled.12",
+        "role": "Editor",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "ppsm"
+        ],
+        "name": "MySpeechMaster.PptxMacroShow",
+        "description": "PPSM Macro-Enabled Slide Show",
+        "mimeType": "application/vnd.ms-powerpoint.slideshow.macroEnabled.12",
+        "role": "Editor",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "potm"
+        ],
+        "name": "MySpeechMaster.PptxMacroTemplate",
+        "description": "POTM Macro-Enabled Template",
+        "mimeType": "application/vnd.ms-powerpoint.template.macroEnabled.12",
+        "role": "Editor",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "odp"
+        ],
+        "name": "MySpeechMaster.OpenDocument",
+        "description": "OpenDocument Presentation",
+        "mimeType": "application/vnd.oasis.opendocument.presentation",
+        "role": "Editor",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "otp"
+        ],
+        "name": "MySpeechMaster.OpenDocumentTemplate",
+        "description": "OpenDocument Presentation Template",
+        "mimeType": "application/vnd.oasis.opendocument.presentation-template",
+        "role": "Editor",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "ppt",
+          "pps",
+          "pot"
+        ],
+        "name": "MySpeechMaster.Ppt97",
+        "description": "PPT 97-2003 Presentation",
+        "mimeType": "application/vnd.ms-powerpoint",
+        "role": "Viewer",
+        "rank": "Alternate"
+      }
+    ]
+  }
+}

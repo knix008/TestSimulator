@@ -1,0 +1,1573 @@
+{
+ "format": "mydiagram",
+ "version": 1,
+ "kind": "drawing",
+ "saved": "2026-11-23T05:50:20.820Z",
+ "document": {
+  "format": "mydiagram",
+  "version": 1,
+  "id": "dgm-mwsuk13m001oi",
+  "title": "온라인 쇼핑몰 운영",
+  "subject": "MyDiagram 예제 드로잉",
+  "author": "SHKWON",
+  "manager": "",
+  "company": "MyDiagram",
+  "category": "",
+  "keywords": "",
+  "description": "",
+  "created": "2026-11-23T05:50:20.817Z",
+  "design": "office",
+  "variant": 0,
+  "units": "mm",
+  "language": "ko",
+  "options": {
+   "lineJumps": true,
+   "jumpSize": 1,
+   "avoidShapes": true,
+   "snapGrid": true,
+   "snapShapes": true,
+   "snapGuides": true,
+   "glue": true,
+   "dataGraphics": false,
+   "connectorRoute": "orthogonal"
+  },
+  "pages": [
+   {
+    "id": "page-mwsuk13m002em",
+    "name": "주문 처리",
+    "paper": "A4",
+    "orientation": "landscape",
+    "width": 1122.52,
+    "height": 793.7,
+    "autoSize": true,
+    "background": false,
+    "backgroundId": "page-mwsuk13m003wf",
+    "color": "",
+    "grid": true,
+    "gridSize": 0,
+    "layers": [
+     {
+      "id": "layer-mwsuk13n00rua",
+      "name": "메모",
+      "visible": true,
+      "print": true,
+      "locked": false,
+      "color": ""
+     }
+    ],
+    "activeLayer": null,
+    "guides": [],
+    "comments": [],
+    "shapes": [
+     {
+      "id": "shp-mwsuk13m006q4",
+      "type": "shape",
+      "master": "swimlane",
+      "name": "",
+      "x": 40,
+      "y": 70,
+      "w": 1010,
+      "h": 165,
+      "angle": 0,
+      "flipH": false,
+      "flipV": false,
+      "text": "고객",
+      "style": {},
+      "qs": {
+       "color": 1
+      },
+      "params": {},
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "showData": false
+     },
+     {
+      "id": "shp-mwsuk13m007v5",
+      "type": "shape",
+      "master": "swimlane",
+      "name": "",
+      "x": 40,
+      "y": 235,
+      "w": 1010,
+      "h": 165,
+      "angle": 0,
+      "flipH": false,
+      "flipV": false,
+      "text": "쇼핑몰",
+      "style": {},
+      "qs": {
+       "color": 5
+      },
+      "params": {},
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "showData": false
+     },
+     {
+      "id": "shp-mwsuk13m0085a",
+      "type": "shape",
+      "master": "swimlane",
+      "name": "",
+      "x": 40,
+      "y": 400,
+      "w": 1010,
+      "h": 165,
+      "angle": 0,
+      "flipH": false,
+      "flipV": false,
+      "text": "물류 센터",
+      "style": {},
+      "qs": {
+       "color": 6
+      },
+      "params": {},
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "showData": false
+     },
+     {
+      "id": "shp-mwsuk13m0091g",
+      "type": "shape",
+      "master": "title",
+      "name": "",
+      "x": 40,
+      "y": 18,
+      "w": 420,
+      "h": 50,
+      "angle": 0,
+      "flipH": false,
+      "flipV": false,
+      "text": "주문 처리 흐름",
+      "style": {},
+      "qs": {},
+      "params": {},
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "showData": false
+     },
+     {
+      "id": "shp-mwsuk13m00ayp",
+      "type": "shape",
+      "master": "terminator",
+      "name": "",
+      "x": 110,
+      "y": 120,
+      "w": 130,
+      "h": 60,
+      "angle": 0,
+      "flipH": false,
+      "flipV": false,
+      "text": "주문하기",
+      "style": {},
+      "qs": {},
+      "params": {},
+      "layers": [],
+      "locked": {},
+      "data": [
+       {
+        "key": "담당",
+        "label": "담당",
+        "type": "text",
+        "value": "고객",
+        "options": []
+       }
+      ],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "showData": false
+     },
+     {
+      "id": "shp-mwsuk13m00b7k",
+      "type": "shape",
+      "master": "data",
+      "name": "",
+      "x": 290,
+      "y": 115,
+      "w": 130,
+      "h": 70,
+      "angle": 0,
+      "flipH": false,
+      "flipV": false,
+      "text": "결제 정보",
+      "style": {},
+      "qs": {},
+      "params": {},
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "showData": false
+     },
+     {
+      "id": "shp-mwsuk13m00cih",
+      "type": "shape",
+      "master": "decision",
+      "name": "",
+      "x": 300,
+      "y": 270,
+      "w": 130,
+      "h": 90,
+      "angle": 0,
+      "flipH": false,
+      "flipV": false,
+      "text": "결제 승인?",
+      "style": {},
+      "qs": {
+       "color": 4
+      },
+      "params": {},
+      "layers": [],
+      "locked": {},
+      "data": [
+       {
+        "key": "시간(분)",
+        "label": "시간(분)",
+        "type": "number",
+        "value": "2",
+        "options": []
+       }
+      ],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "showData": false
+     },
+     {
+      "id": "shp-mwsuk13m00dbo",
+      "type": "shape",
+      "master": "process",
+      "name": "",
+      "x": 530,
+      "y": 280,
+      "w": 130,
+      "h": 70,
+      "angle": 0,
+      "flipH": false,
+      "flipV": false,
+      "text": "주문 확정",
+      "style": {},
+      "qs": {},
+      "params": {},
+      "layers": [],
+      "locked": {},
+      "data": [
+       {
+        "key": "시간(분)",
+        "label": "시간(분)",
+        "type": "number",
+        "value": "5",
+        "options": []
+       },
+       {
+        "key": "비용",
+        "label": "비용",
+        "type": "number",
+        "value": "1200",
+        "options": []
+       }
+      ],
+      "hyperlink": "https://www.example.com/orders",
+      "comments": [
+       {
+        "id": "cmt-sample",
+        "author": "SHKWON",
+        "text": "재고 확인 단계를 추가할지 검토",
+        "at": "2026-11-23T05:50:20.819Z",
+        "done": false
+       }
+      ],
+      "groupId": null,
+      "showData": false
+     },
+     {
+      "id": "shp-mwsuk13m00ep2",
+      "type": "shape",
+      "master": "document",
+      "name": "",
+      "x": 760,
+      "y": 275,
+      "w": 130,
+      "h": 80,
+      "angle": 0,
+      "flipH": false,
+      "flipV": false,
+      "text": "확인 메일",
+      "style": {},
+      "qs": {},
+      "params": {},
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "showData": false
+     },
+     {
+      "id": "shp-mwsuk13n00fm2",
+      "type": "shape",
+      "master": "process",
+      "name": "",
+      "x": 530,
+      "y": 440,
+      "w": 130,
+      "h": 70,
+      "angle": 0,
+      "flipH": false,
+      "flipV": false,
+      "text": "상품 포장",
+      "style": {},
+      "qs": {},
+      "params": {},
+      "layers": [],
+      "locked": {},
+      "data": [
+       {
+        "key": "시간(분)",
+        "label": "시간(분)",
+        "type": "number",
+        "value": "30",
+        "options": []
+       },
+       {
+        "key": "비용",
+        "label": "비용",
+        "type": "number",
+        "value": "3500",
+        "options": []
+       }
+      ],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "showData": false
+     },
+     {
+      "id": "shp-mwsuk13n00gel",
+      "type": "shape",
+      "master": "process",
+      "name": "",
+      "x": 760,
+      "y": 440,
+      "w": 130,
+      "h": 70,
+      "angle": 0,
+      "flipH": false,
+      "flipV": false,
+      "text": "택배 발송",
+      "style": {},
+      "qs": {},
+      "params": {},
+      "layers": [],
+      "locked": {},
+      "data": [
+       {
+        "key": "시간(분)",
+        "label": "시간(분)",
+        "type": "number",
+        "value": "15",
+        "options": []
+       },
+       {
+        "key": "비용",
+        "label": "비용",
+        "type": "number",
+        "value": "3000",
+        "options": []
+       }
+      ],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "showData": false
+     },
+     {
+      "id": "shp-mwsuk13n00h7g",
+      "type": "shape",
+      "master": "terminator",
+      "name": "",
+      "x": 900,
+      "y": 120,
+      "w": 130,
+      "h": 60,
+      "angle": 0,
+      "flipH": false,
+      "flipV": false,
+      "text": "수령",
+      "style": {},
+      "qs": {},
+      "params": {},
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "showData": false
+     },
+     {
+      "id": "con-mwsuk13n00i96",
+      "type": "connector",
+      "from": {
+       "id": "shp-mwsuk13m00ayp",
+       "pt": "auto"
+      },
+      "to": {
+       "id": "shp-mwsuk13m00b7k",
+       "pt": "auto"
+      },
+      "route": "orthogonal",
+      "waypoints": [],
+      "text": "",
+      "textPos": 0.5,
+      "style": {},
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "name": ""
+     },
+     {
+      "id": "con-mwsuk13n00jgs",
+      "type": "connector",
+      "from": {
+       "id": "shp-mwsuk13m00b7k",
+       "pt": "auto"
+      },
+      "to": {
+       "id": "shp-mwsuk13m00cih",
+       "pt": "auto"
+      },
+      "route": "orthogonal",
+      "waypoints": [],
+      "text": "",
+      "textPos": 0.5,
+      "style": {},
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "name": ""
+     },
+     {
+      "id": "con-mwsuk13n00klv",
+      "type": "connector",
+      "from": {
+       "id": "shp-mwsuk13m00cih",
+       "pt": "auto"
+      },
+      "to": {
+       "id": "shp-mwsuk13m00dbo",
+       "pt": "auto"
+      },
+      "route": "orthogonal",
+      "waypoints": [],
+      "text": "예",
+      "textPos": 0.5,
+      "style": {},
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "name": ""
+     },
+     {
+      "id": "con-mwsuk13n00lkk",
+      "type": "connector",
+      "from": {
+       "id": "shp-mwsuk13m00cih",
+       "pt": 3
+      },
+      "to": {
+       "id": "shp-mwsuk13m00ayp",
+       "pt": 2
+      },
+      "route": "orthogonal",
+      "waypoints": [],
+      "text": "아니요",
+      "textPos": 0.5,
+      "style": {},
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "name": ""
+     },
+     {
+      "id": "con-mwsuk13n00m23",
+      "type": "connector",
+      "from": {
+       "id": "shp-mwsuk13m00dbo",
+       "pt": "auto"
+      },
+      "to": {
+       "id": "shp-mwsuk13m00ep2",
+       "pt": "auto"
+      },
+      "route": "orthogonal",
+      "waypoints": [],
+      "text": "",
+      "textPos": 0.5,
+      "style": {},
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "name": ""
+     },
+     {
+      "id": "con-mwsuk13n00naa",
+      "type": "connector",
+      "from": {
+       "id": "shp-mwsuk13m00dbo",
+       "pt": "auto"
+      },
+      "to": {
+       "id": "shp-mwsuk13n00fm2",
+       "pt": "auto"
+      },
+      "route": "orthogonal",
+      "waypoints": [],
+      "text": "",
+      "textPos": 0.5,
+      "style": {},
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "name": ""
+     },
+     {
+      "id": "con-mwsuk13n00ofi",
+      "type": "connector",
+      "from": {
+       "id": "shp-mwsuk13n00fm2",
+       "pt": "auto"
+      },
+      "to": {
+       "id": "shp-mwsuk13n00gel",
+       "pt": "auto"
+      },
+      "route": "orthogonal",
+      "waypoints": [],
+      "text": "",
+      "textPos": 0.5,
+      "style": {},
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "name": ""
+     },
+     {
+      "id": "con-mwsuk13n00pxd",
+      "type": "connector",
+      "from": {
+       "id": "shp-mwsuk13n00gel",
+       "pt": "auto"
+      },
+      "to": {
+       "id": "shp-mwsuk13n00h7g",
+       "pt": "auto"
+      },
+      "route": "orthogonal",
+      "waypoints": [],
+      "text": "",
+      "textPos": 0.5,
+      "style": {},
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "name": ""
+     },
+     {
+      "id": "con-mwsuk13n00qbr",
+      "type": "connector",
+      "from": {
+       "id": "shp-mwsuk13m00ep2",
+       "pt": "auto"
+      },
+      "to": {
+       "id": "shp-mwsuk13n00h7g",
+       "pt": "auto"
+      },
+      "route": "orthogonal",
+      "waypoints": [],
+      "text": "",
+      "textPos": 0.5,
+      "style": {
+       "dash": "dash",
+       "endArrow": "open"
+      },
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "name": ""
+     },
+     {
+      "id": "shp-mwsuk13n00sm5",
+      "type": "shape",
+      "master": "note",
+      "name": "",
+      "x": 880,
+      "y": 520,
+      "w": 170,
+      "h": 90,
+      "angle": 0,
+      "flipH": false,
+      "flipV": false,
+      "text": "배송은 평균 1~2일",
+      "style": {},
+      "qs": {},
+      "params": {},
+      "layers": [
+       "layer-mwsuk13n00rua"
+      ],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "showData": false
+     }
+    ]
+   },
+   {
+    "id": "page-mwsuk13n00tzi",
+    "name": "조직도",
+    "paper": "custom",
+    "orientation": "landscape",
+    "width": 1122.52,
+    "height": 793.7,
+    "autoSize": true,
+    "background": false,
+    "backgroundId": "page-mwsuk13m003wf",
+    "color": "",
+    "grid": true,
+    "gridSize": 0,
+    "layers": [],
+    "activeLayer": null,
+    "guides": [],
+    "comments": [],
+    "shapes": [
+     {
+      "id": "shp-mwsuk13n00ujd",
+      "type": "shape",
+      "master": "orgExecutive",
+      "name": "",
+      "x": 443,
+      "y": 80,
+      "w": 170,
+      "h": 70,
+      "angle": 0,
+      "flipH": false,
+      "flipV": false,
+      "text": "김민준\n대표",
+      "style": {},
+      "qs": {},
+      "params": {},
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "showData": false
+     },
+     {
+      "id": "shp-mwsuk13n00vwm",
+      "type": "shape",
+      "master": "orgManager",
+      "name": "",
+      "x": 167,
+      "y": 190.8,
+      "w": 160,
+      "h": 65,
+      "angle": 0,
+      "flipH": false,
+      "flipV": false,
+      "text": "이서연\n운영 팀장",
+      "style": {},
+      "qs": {},
+      "params": {},
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "showData": false
+     },
+     {
+      "id": "con-mwsuk13n00wki",
+      "type": "connector",
+      "from": {
+       "id": "shp-mwsuk13n00ujd",
+       "pt": "auto"
+      },
+      "to": {
+       "id": "shp-mwsuk13n00vwm",
+       "pt": "auto"
+      },
+      "route": "orthogonal",
+      "waypoints": [],
+      "text": "",
+      "textPos": 0.5,
+      "style": {
+       "endArrow": "none"
+      },
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "name": ""
+     },
+     {
+      "id": "shp-mwsuk13n00xeu",
+      "type": "shape",
+      "master": "orgPosition",
+      "name": "",
+      "x": 80,
+      "y": 296.6,
+      "w": 150,
+      "h": 60,
+      "angle": 0,
+      "flipH": false,
+      "flipV": false,
+      "text": "정하은\nCS 담당",
+      "style": {},
+      "qs": {},
+      "params": {},
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "showData": false
+     },
+     {
+      "id": "con-mwsuk13n00yjy",
+      "type": "connector",
+      "from": {
+       "id": "shp-mwsuk13n00vwm",
+       "pt": "auto"
+      },
+      "to": {
+       "id": "shp-mwsuk13n00xeu",
+       "pt": "auto"
+      },
+      "route": "orthogonal",
+      "waypoints": [],
+      "text": "",
+      "textPos": 0.5,
+      "style": {
+       "endArrow": "none"
+      },
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "name": ""
+     },
+     {
+      "id": "shp-mwsuk13n00zf6",
+      "type": "shape",
+      "master": "orgPosition",
+      "name": "",
+      "x": 264,
+      "y": 296.6,
+      "w": 150,
+      "h": 60,
+      "angle": 0,
+      "flipH": false,
+      "flipV": false,
+      "text": "강도윤\n물류 담당",
+      "style": {},
+      "qs": {},
+      "params": {},
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "showData": false
+     },
+     {
+      "id": "con-mwsuk13n010fi",
+      "type": "connector",
+      "from": {
+       "id": "shp-mwsuk13n00vwm",
+       "pt": "auto"
+      },
+      "to": {
+       "id": "shp-mwsuk13n00zf6",
+       "pt": "auto"
+      },
+      "route": "orthogonal",
+      "waypoints": [],
+      "text": "",
+      "textPos": 0.5,
+      "style": {
+       "endArrow": "none"
+      },
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "name": ""
+     },
+     {
+      "id": "shp-mwsuk13n011ql",
+      "type": "shape",
+      "master": "orgManager",
+      "name": "",
+      "x": 535,
+      "y": 190.8,
+      "w": 160,
+      "h": 65,
+      "angle": 0,
+      "flipH": false,
+      "flipV": false,
+      "text": "박지훈\n마케팅 팀장",
+      "style": {},
+      "qs": {},
+      "params": {},
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "showData": false
+     },
+     {
+      "id": "con-mwsuk13n0128r",
+      "type": "connector",
+      "from": {
+       "id": "shp-mwsuk13n00ujd",
+       "pt": "auto"
+      },
+      "to": {
+       "id": "shp-mwsuk13n011ql",
+       "pt": "auto"
+      },
+      "route": "orthogonal",
+      "waypoints": [],
+      "text": "",
+      "textPos": 0.5,
+      "style": {
+       "endArrow": "none"
+      },
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "name": ""
+     },
+     {
+      "id": "shp-mwsuk13n013ul",
+      "type": "shape",
+      "master": "orgPosition",
+      "name": "",
+      "x": 448,
+      "y": 296.6,
+      "w": 150,
+      "h": 60,
+      "angle": 0,
+      "flipH": false,
+      "flipV": false,
+      "text": "윤서준\n콘텐츠",
+      "style": {},
+      "qs": {},
+      "params": {},
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "showData": false
+     },
+     {
+      "id": "con-mwsuk13n014qt",
+      "type": "connector",
+      "from": {
+       "id": "shp-mwsuk13n011ql",
+       "pt": "auto"
+      },
+      "to": {
+       "id": "shp-mwsuk13n013ul",
+       "pt": "auto"
+      },
+      "route": "orthogonal",
+      "waypoints": [],
+      "text": "",
+      "textPos": 0.5,
+      "style": {
+       "endArrow": "none"
+      },
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "name": ""
+     },
+     {
+      "id": "shp-mwsuk13n0150a",
+      "type": "shape",
+      "master": "orgPosition",
+      "name": "",
+      "x": 632,
+      "y": 296.6,
+      "w": 150,
+      "h": 60,
+      "angle": 0,
+      "flipH": false,
+      "flipV": false,
+      "text": "임지아\n광고",
+      "style": {},
+      "qs": {},
+      "params": {},
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "showData": false
+     },
+     {
+      "id": "con-mwsuk13n016zv",
+      "type": "connector",
+      "from": {
+       "id": "shp-mwsuk13n011ql",
+       "pt": "auto"
+      },
+      "to": {
+       "id": "shp-mwsuk13n0150a",
+       "pt": "auto"
+      },
+      "route": "orthogonal",
+      "waypoints": [],
+      "text": "",
+      "textPos": 0.5,
+      "style": {
+       "endArrow": "none"
+      },
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "name": ""
+     },
+     {
+      "id": "shp-mwsuk13n0171h",
+      "type": "shape",
+      "master": "orgManager",
+      "name": "",
+      "x": 816,
+      "y": 190.8,
+      "w": 160,
+      "h": 65,
+      "angle": 0,
+      "flipH": false,
+      "flipV": false,
+      "text": "최유나\n개발 팀장",
+      "style": {},
+      "qs": {},
+      "params": {},
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "showData": false
+     },
+     {
+      "id": "con-mwsuk13n018wy",
+      "type": "connector",
+      "from": {
+       "id": "shp-mwsuk13n00ujd",
+       "pt": "auto"
+      },
+      "to": {
+       "id": "shp-mwsuk13n0171h",
+       "pt": "auto"
+      },
+      "route": "orthogonal",
+      "waypoints": [],
+      "text": "",
+      "textPos": 0.5,
+      "style": {
+       "endArrow": "none"
+      },
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "name": ""
+     },
+     {
+      "id": "shp-mwsuk13n0193t",
+      "type": "shape",
+      "master": "orgPosition",
+      "name": "",
+      "x": 821,
+      "y": 296.6,
+      "w": 150,
+      "h": 60,
+      "angle": 0,
+      "flipH": false,
+      "flipV": false,
+      "text": "한예린\n웹 개발",
+      "style": {},
+      "qs": {},
+      "params": {},
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "showData": false
+     },
+     {
+      "id": "con-mwsuk13n01awf",
+      "type": "connector",
+      "from": {
+       "id": "shp-mwsuk13n0171h",
+       "pt": "auto"
+      },
+      "to": {
+       "id": "shp-mwsuk13n0193t",
+       "pt": "auto"
+      },
+      "route": "orthogonal",
+      "waypoints": [],
+      "text": "",
+      "textPos": 0.5,
+      "style": {
+       "endArrow": "none"
+      },
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "name": ""
+     }
+    ]
+   },
+   {
+    "id": "page-mwsuk13n01bfk",
+    "name": "서버 구성",
+    "paper": "custom",
+    "orientation": "landscape",
+    "width": 1122.52,
+    "height": 793.7,
+    "autoSize": true,
+    "background": false,
+    "backgroundId": "page-mwsuk13m003wf",
+    "color": "",
+    "grid": true,
+    "gridSize": 0,
+    "layers": [],
+    "activeLayer": null,
+    "guides": [],
+    "comments": [],
+    "shapes": [
+     {
+      "id": "shp-mwsuk13n01cfd",
+      "type": "shape",
+      "master": "cloudNet",
+      "name": "",
+      "x": 470,
+      "y": 60,
+      "w": 130,
+      "h": 85,
+      "angle": 0,
+      "flipH": false,
+      "flipV": false,
+      "text": "인터넷",
+      "style": {},
+      "qs": {},
+      "params": {},
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "showData": false
+     },
+     {
+      "id": "shp-mwsuk13n01dz8",
+      "type": "shape",
+      "master": "firewall",
+      "name": "",
+      "x": 490,
+      "y": 200,
+      "w": 90,
+      "h": 70,
+      "angle": 0,
+      "flipH": false,
+      "flipV": false,
+      "text": "방화벽",
+      "style": {},
+      "qs": {},
+      "params": {},
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "showData": false
+     },
+     {
+      "id": "shp-mwsuk13n01e55",
+      "type": "shape",
+      "master": "router",
+      "name": "",
+      "x": 490,
+      "y": 320,
+      "w": 90,
+      "h": 60,
+      "angle": 0,
+      "flipH": false,
+      "flipV": false,
+      "text": "부하 분산기",
+      "style": {},
+      "qs": {},
+      "params": {},
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "showData": false
+     },
+     {
+      "id": "shp-mwsuk13n01f9r",
+      "type": "shape",
+      "master": "server",
+      "name": "",
+      "x": 330,
+      "y": 450,
+      "w": 60,
+      "h": 90,
+      "angle": 0,
+      "flipH": false,
+      "flipV": false,
+      "text": "웹 1",
+      "style": {},
+      "qs": {},
+      "params": {},
+      "layers": [],
+      "locked": {},
+      "data": [
+       {
+        "key": "IP",
+        "label": "IP",
+        "type": "text",
+        "value": "10.0.1.11",
+        "options": []
+       }
+      ],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": "grp-mwsuk13o01of3",
+      "showData": false
+     },
+     {
+      "id": "shp-mwsuk13n01gs8",
+      "type": "shape",
+      "master": "server",
+      "name": "",
+      "x": 440,
+      "y": 450,
+      "w": 60,
+      "h": 90,
+      "angle": 0,
+      "flipH": false,
+      "flipV": false,
+      "text": "웹 2",
+      "style": {},
+      "qs": {},
+      "params": {},
+      "layers": [],
+      "locked": {},
+      "data": [
+       {
+        "key": "IP",
+        "label": "IP",
+        "type": "text",
+        "value": "10.0.1.12",
+        "options": []
+       }
+      ],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": "grp-mwsuk13o01of3",
+      "showData": false
+     },
+     {
+      "id": "grp-mwsuk13o01of3",
+      "type": "group",
+      "master": "group",
+      "name": "",
+      "x": 330,
+      "y": 450,
+      "w": 170,
+      "h": 90,
+      "angle": 0,
+      "flipH": false,
+      "flipV": false,
+      "text": "",
+      "style": {},
+      "qs": {},
+      "params": {},
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "showData": false
+     },
+     {
+      "id": "shp-mwsuk13n01hkh",
+      "type": "shape",
+      "master": "dbServer",
+      "name": "",
+      "x": 640,
+      "y": 450,
+      "w": 70,
+      "h": 85,
+      "angle": 0,
+      "flipH": false,
+      "flipV": false,
+      "text": "데이터베이스",
+      "style": {},
+      "qs": {},
+      "params": {},
+      "layers": [],
+      "locked": {},
+      "data": [
+       {
+        "key": "IP",
+        "label": "IP",
+        "type": "text",
+        "value": "10.0.2.20",
+        "options": []
+       }
+      ],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "showData": false
+     },
+     {
+      "id": "con-mwsuk13n01i7e",
+      "type": "connector",
+      "from": {
+       "id": "shp-mwsuk13n01cfd",
+       "pt": "auto"
+      },
+      "to": {
+       "id": "shp-mwsuk13n01dz8",
+       "pt": "auto"
+      },
+      "route": "orthogonal",
+      "waypoints": [],
+      "text": "",
+      "textPos": 0.5,
+      "style": {
+       "endArrow": "none"
+      },
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "name": ""
+     },
+     {
+      "id": "con-mwsuk13n01jj4",
+      "type": "connector",
+      "from": {
+       "id": "shp-mwsuk13n01dz8",
+       "pt": "auto"
+      },
+      "to": {
+       "id": "shp-mwsuk13n01e55",
+       "pt": "auto"
+      },
+      "route": "orthogonal",
+      "waypoints": [],
+      "text": "",
+      "textPos": 0.5,
+      "style": {
+       "endArrow": "none"
+      },
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "name": ""
+     },
+     {
+      "id": "con-mwsuk13n01krh",
+      "type": "connector",
+      "from": {
+       "id": "shp-mwsuk13n01e55",
+       "pt": "auto"
+      },
+      "to": {
+       "id": "shp-mwsuk13n01f9r",
+       "pt": "auto"
+      },
+      "route": "orthogonal",
+      "waypoints": [],
+      "text": "",
+      "textPos": 0.5,
+      "style": {
+       "endArrow": "none"
+      },
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "name": ""
+     },
+     {
+      "id": "con-mwsuk13n01l6d",
+      "type": "connector",
+      "from": {
+       "id": "shp-mwsuk13n01e55",
+       "pt": "auto"
+      },
+      "to": {
+       "id": "shp-mwsuk13n01gs8",
+       "pt": "auto"
+      },
+      "route": "orthogonal",
+      "waypoints": [],
+      "text": "",
+      "textPos": 0.5,
+      "style": {
+       "endArrow": "none"
+      },
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "name": ""
+     },
+     {
+      "id": "con-mwsuk13n01mgn",
+      "type": "connector",
+      "from": {
+       "id": "shp-mwsuk13n01f9r",
+       "pt": "auto"
+      },
+      "to": {
+       "id": "shp-mwsuk13n01hkh",
+       "pt": "auto"
+      },
+      "route": "orthogonal",
+      "waypoints": [],
+      "text": "",
+      "textPos": 0.5,
+      "style": {
+       "dash": "dash"
+      },
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "name": ""
+     },
+     {
+      "id": "con-mwsuk13n01nw8",
+      "type": "connector",
+      "from": {
+       "id": "shp-mwsuk13n01gs8",
+       "pt": "auto"
+      },
+      "to": {
+       "id": "shp-mwsuk13n01hkh",
+       "pt": "auto"
+      },
+      "route": "orthogonal",
+      "waypoints": [],
+      "text": "",
+      "textPos": 0.5,
+      "style": {
+       "dash": "dash"
+      },
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "name": ""
+     }
+    ]
+   },
+   {
+    "id": "page-mwsuk13m003wf",
+    "name": "배경",
+    "paper": "custom",
+    "orientation": "landscape",
+    "width": 1122.52,
+    "height": 793.7,
+    "autoSize": true,
+    "background": true,
+    "backgroundId": null,
+    "color": "",
+    "grid": true,
+    "gridSize": 0,
+    "layers": [],
+    "activeLayer": null,
+    "guides": [],
+    "comments": [],
+    "shapes": [
+     {
+      "id": "shp-mwsuk13m004n3",
+      "type": "shape",
+      "master": "rect",
+      "name": "",
+      "x": 20,
+      "y": 20,
+      "w": 1082.52,
+      "h": 753.7,
+      "angle": 0,
+      "flipH": false,
+      "flipV": false,
+      "text": "",
+      "style": {
+       "fill": "none",
+       "line": "#94a3b8",
+       "lineWidth": 1
+      },
+      "qs": {},
+      "params": {},
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "showData": false
+     },
+     {
+      "id": "shp-mwsuk13m0054h",
+      "type": "shape",
+      "master": "rect",
+      "name": "",
+      "x": 762.52,
+      "y": 703.7,
+      "w": 340,
+      "h": 70,
+      "angle": 0,
+      "flipH": false,
+      "flipV": false,
+      "text": "{title}\n{pageName} · {page}/{pages} · {date}",
+      "style": {
+       "fill": "#f8fafc",
+       "line": "#94a3b8",
+       "fontSize": 11,
+       "textColor": "#334155"
+      },
+      "qs": {},
+      "params": {},
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "showData": false
+     }
+    ]
+   }
+  ],
+  "stencils": [
+   "flowchart",
+   "containers",
+   "org",
+   "network",
+   "basic",
+   "callouts"
+  ]
+ }
+}

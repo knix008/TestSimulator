@@ -1,0 +1,544 @@
+/* MyOfficeWorks start screen. The rules below are MyUMLMaker V20's (src/styles.css, the listed
+   line ranges), so the two start screens look the same; the additions for this screen follow them. */
+
+/* ── MyUMLMaker styles.css 1–31 */
+/* MyUMLMaker — every colour comes from the theme variables (themes.js). */
+:root {
+  --font-family: "Segoe UI", "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif;
+  --font-size: 13px;
+  --font-weight: 400;
+  --font-style: normal;
+  --radius: 8px;
+  --min-width: 1100px;
+  --left-width: 300px;
+  --right-width: 300px;
+  --row-height: 26px;
+  --bar: var(--accent);
+  --bar-critical: #e5484d;
+  --bar-summary: color-mix(in srgb, var(--text) 85%, transparent);
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  font-family: "Segoe UI", "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif;
+  font-size: 13px;
+  color: var(--text);
+  background: var(--bg);
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+}
+button, input, select, textarea { font: inherit; color: inherit; }
+input, textarea, select { user-select: text; -webkit-user-select: text; }
+.icon { width: 18px; height: 18px; flex: none; }
+.icon.tiny { width: 13px; height: 13px; }
+
+/* ── MyUMLMaker styles.css 55–83 */
+#menubar, #toolbar, #tabs, #workspace, #statusbar { position: relative; z-index: 1; }
+
+#menubar {
+  display: flex; gap: 2px; align-items: center; padding: 2px 6px;
+  background: var(--toolbar); border-bottom: 1px solid var(--border);
+}
+.menubar-item {
+  display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px;
+  border: 0; border-radius: 6px; background: none; cursor: default; white-space: nowrap;
+}
+.menubar-item .icon { width: 15px; height: 15px; color: var(--muted); }
+.menubar-item:hover, .menubar-item.open { background: var(--hover); }
+
+#toolbar { padding: 3px 6px; background: var(--toolbar); border-bottom: 1px solid var(--border); overflow: hidden; }
+.toolbar-inner { display: flex; align-items: center; gap: 3px; white-space: nowrap; width: 100%; }
+.toolbar-left { display: inline-flex; align-items: center; gap: 3px; flex: none; }
+.toolbar-right { flex: none; padding-left: 6px; border-left: 1px solid var(--border); align-items: center; }
+.tool-group { display: inline-flex; gap: 1px; align-items: center; }
+.tool-sep { width: 1px; height: 22px; background: var(--border); margin: 0 3px; flex: none; }
+.tool-button {
+  width: 30px; height: 30px; display: inline-grid; place-items: center; flex: none;
+  border: 1px solid transparent; border-radius: 7px; background: none; cursor: pointer; color: var(--text);
+}
+.tool-button.wide { width: auto; display: inline-flex; gap: 5px; padding: 0 7px; }
+.tool-button .icon { width: 19px; height: 19px; }
+.tool-button .flag { width: 22px; height: 15px; border-radius: 2px; box-shadow: 0 0 0 1px var(--border); }
+.tool-button:hover:not(:disabled) { background: var(--hover); border-color: var(--border); }
+.tool-button.active { background: var(--hover); color: var(--accent); border-color: var(--accent); }
+.tool-button:disabled { opacity: 0.38; cursor: default; }
+
+/* ── MyUMLMaker styles.css 124–131 */
+.tab-close, .tab-add, .tab-scroll, .icon-button {
+  display: inline-grid; place-items: center; width: 24px; height: 24px; padding: 0; flex: none;
+  border: 0; border-radius: 6px; background: none; color: var(--muted); cursor: pointer;
+}
+.tab-close .icon, .tab-scroll .icon, .icon-button .icon, .tab-add .icon { width: 14px; height: 14px; }
+.tab-close:hover, .tab-add:hover, .tab-scroll:hover:not(:disabled), .icon-button:hover:not(:disabled) { background: var(--hover); color: var(--text); }
+.icon-button:disabled { opacity: 0.35; cursor: default; }
+.icon-button.active { color: var(--accent); }
+
+/* ── MyUMLMaker styles.css 203–203 */
+.check-row { justify-content: flex-start; font-size: 0.86em; cursor: pointer; }
+
+/* ── MyUMLMaker styles.css 213–225 */
+.small-button, .button {
+  display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; white-space: nowrap;
+  border: 1px solid var(--border); border-radius: 7px; background: var(--surface); cursor: pointer;
+}
+.small-button { font-size: 0.84em; padding: 2px 7px; }
+.small-button .icon, .button.small .icon { width: 14px; height: 14px; }
+.small-button:hover:not(:disabled), .button:hover:not(:disabled) { border-color: var(--accent); }
+.small-button:disabled, .button:disabled { opacity: 0.45; cursor: default; }
+.small-button.danger, .button.danger { color: var(--danger); }
+.button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+.button.primary.danger { background: var(--danger); border-color: var(--danger); color: #fff; }
+.button.small { padding: 3px 8px; font-size: 0.86em; }
+.button.big { padding: 9px 18px; font-size: 1.05em; border-radius: 10px; }
+
+/* ── MyUMLMaker styles.css 384–430 */
+/* ───────────────────────── start page */
+.start-bg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+#start-page.with-image .start-scroll { background: var(--start-image) center / cover no-repeat; }
+.start-scroll { position: absolute; inset: 0; overflow: auto; }
+.start-inner { max-width: 1240px; margin: 0 auto; padding: 22px 26px 18px; display: flex; flex-direction: column; gap: 14px; }
+.start-hero { display: flex; align-items: center; gap: 18px; padding: 16px 20px; border-radius: 16px; background: color-mix(in srgb, var(--surface) 74%, transparent); border: 1px solid var(--border); backdrop-filter: blur(6px); box-shadow: 0 10px 30px var(--shadow); }
+.start-icon { width: 76px; height: 76px; filter: drop-shadow(0 6px 10px var(--shadow)); }
+.start-hero h1 { margin: 0; font-size: 1.8em; }
+.start-hero h1 small { font-size: 0.5em; color: var(--accent); }
+.start-hero p { margin: 4px 0 0; color: var(--muted); }
+.start-hero { flex-wrap: wrap; row-gap: 12px; }
+.start-hero-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; margin-left: auto; }
+.start-docs { display: flex; flex-wrap: wrap; gap: 6px; padding-right: 10px; border-right: 1px solid var(--border); }
+.start-hero .button.big.doc-button { padding: 9px 12px; }
+.start-hero .button.big.doc-button .icon { color: var(--accent); }
+.start-banner { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 12px; background: color-mix(in srgb, var(--accent) 22%, var(--surface)); border: 1px solid var(--accent); }
+.start-banner .icon { color: var(--accent); }
+.start-banner span { flex: 1; }
+.start-card { padding: 12px 14px; border-radius: 14px; background: color-mix(in srgb, var(--surface) 70%, transparent); border: 1px solid var(--border); backdrop-filter: blur(2px); box-shadow: 0 8px 24px var(--shadow); min-width: 0; }
+.start-card h2 { display: flex; align-items: center; gap: 7px; margin: 4px 0 8px; font-size: 1em; }
+.start-card h2 .icon { color: var(--accent); }
+.template-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.template-tile { display: grid; grid-template-columns: 34px 1fr; grid-template-rows: auto auto; gap: 0 8px; align-items: center; padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); cursor: pointer; text-align: left; min-width: 0; }
+.template-tile .icon { grid-row: span 2; width: 30px; height: 30px; color: var(--accent); }
+.template-tile b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.template-tile small { color: var(--muted); font-size: 0.78em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.template-tile:hover { border-color: var(--accent); background: var(--hover); }
+.start-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.start-list { display: flex; flex-direction: column; gap: 2px; margin-bottom: 8px; }
+.start-row { display: flex; align-items: center; gap: 2px; }
+.start-link { flex: 1; display: grid; grid-template-columns: 20px auto 1fr; align-items: center; gap: 6px; padding: 5px 8px; border: 0; border-radius: 7px; background: none; cursor: pointer; text-align: left; min-width: 0; }
+.start-link.compact { grid-template-columns: 20px 1fr; }
+.start-link .icon { color: var(--accent); }
+.start-link .name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.start-link .path { font-size: 0.8em; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.start-link:hover { background: var(--hover); }
+.start-empty { display: flex; align-items: center; gap: 6px; padding: 8px; color: var(--muted); font-size: 0.88em; }
+/* Every background button the same size, lined up in columns. */
+.anim-chips { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
+.anim-chip { display: flex; align-items: center; justify-content: flex-start; gap: 3px; height: 28px; min-width: 0; padding: 0 2px 0 6px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); cursor: pointer; font-size: 0.86em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.anim-chip .icon { width: 13px; height: 13px; flex: none; }
+.anim-chip span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.anim-chip.active { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+.start-speed { display: flex; align-items: center; gap: 6px; margin: 10px 0 4px; font-size: 0.88em; }
+.start-speed input { flex: 1; }
+.start-speed output { min-width: 42px; text-align: right; color: var(--accent); font-weight: 600; }
+.start-foot { display: flex; align-items: center; gap: 10px; padding: 8px 14px; border-radius: 12px; background: color-mix(in srgb, var(--surface) 80%, transparent); font-size: 0.88em; }
+
+/* ── MyUMLMaker styles.css 458–470 */
+#statusbar {
+  display: flex; align-items: center; gap: 2px; padding: 2px 26px 2px 6px; font-size: 0.8em; white-space: nowrap; overflow: hidden;
+  background: var(--status); border-top: 1px solid var(--border); color: var(--muted); min-height: 26px;
+}
+.status-item, .status-notice { display: inline-flex; align-items: center; gap: 4px; padding: 1px 7px; border: 0; border-right: 1px solid var(--border); flex: none; background: none; color: inherit; }
+button.status-item { cursor: pointer; }
+button.status-item:hover { color: var(--accent); }
+.status-item .icon, .status-notice .icon { width: 13px; height: 13px; }
+.status-item.modified { color: var(--warning); }
+.status-item.saved { color: var(--success); }
+.status-item.warn { color: var(--warning); }
+.status-item.timescale input { width: 80px; height: 14px; }
+.status-notice { flex: 1 1 auto; min-width: 80px; overflow: hidden; border-right: 1px solid var(--border); }
+
+/* ── MyUMLMaker styles.css 477–483 */
+.drop-overlay {
+  position: absolute; inset: 8px; z-index: 30; display: none; place-items: center; pointer-events: none;
+  border: 3px dashed var(--accent); border-radius: 16px; background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.drop-overlay.visible { display: grid; }
+.drop-overlay div { display: flex; align-items: center; gap: 10px; padding: 12px 18px; border-radius: 10px; background: var(--surface); box-shadow: 0 6px 20px var(--shadow); max-width: 70%; }
+.drop-overlay .icon { width: 28px; height: 28px; color: var(--accent); }
+
+/* ── MyUMLMaker styles.css 503–511 */
+.popup-head { display: flex; align-items: center; gap: 8px; padding: 7px 8px 7px 14px; flex: none; background: var(--toolbar); border-bottom: 1px solid var(--border); cursor: default; }
+.popup-head h2 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 1em; flex: 1; min-width: 0; }
+.popup-head h2 span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.popup-head h2 .icon { color: var(--accent); }
+.window-button { display: inline-grid; place-items: center; width: 30px; height: 28px; border: 0; border-radius: 6px; background: none; cursor: pointer; color: var(--muted); }
+.window-button:hover { background: var(--danger); color: #fff; }
+.popup-body { flex: 1; min-height: 0; overflow: hidden; padding: 10px 16px; }
+.popup.fit .popup-body { flex: none; }
+.popup-foot { display: flex; align-items: center; gap: 8px; padding: 9px 14px; border-top: 1px solid var(--border); background: var(--panel); flex: none; }
+
+/* ── MyUMLMaker styles.css 536–539 */
+.popup-foot .button, .popup-foot .icon-button, .picker-foot .button { height: 30px; padding-top: 0; padding-bottom: 0; font-size: inherit; display: inline-flex; align-items: center; }
+.row.empty { justify-content: center; color: var(--muted); min-height: 70px; border: 0; }
+.section-title { display: flex; align-items: center; gap: 6px; margin: 8px 0 2px; font-size: 0.85em; color: var(--muted); }
+.section-title .icon { width: 15px; height: 15px; }
+
+/* ── MyUMLMaker styles.css 651–653 */
+.about-top { display: flex; gap: 18px; align-items: flex-start; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
+.about-icon { width: 128px; height: 128px; flex: none; filter: drop-shadow(0 6px 10px var(--shadow)); }
+.about-icon.small { width: 84px; height: 84px; }
+
+/* ── MyUMLMaker styles.css 755–775 */
+   the theme variables, so every theme (and the custom one) gets the same look. */
+:root {
+  --hairline: color-mix(in srgb, var(--border) 62%, transparent);
+  --soft-accent: color-mix(in srgb, var(--accent) 13%, transparent);
+  --ring: 0 0 0 3px color-mix(in srgb, var(--accent) 24%, transparent);
+  --elev-1: 0 1px 2px color-mix(in srgb, var(--shadow) 70%, transparent);
+  --elev-2: 0 12px 32px -12px var(--shadow), 0 2px 6px color-mix(in srgb, var(--shadow) 50%, transparent);
+}
+body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
+
+/* Window chrome: menu bar and toolbar read as one header. */
+#menubar { border-bottom: 0; padding: 4px 8px 1px; }
+.menubar-item { border-radius: 7px; transition: background-color 0.12s; }
+.menubar-item:hover, .menubar-item.open { background: var(--soft-accent); }
+.menubar-item.open .icon { color: var(--accent); } /* text keeps the text colour: accent on the toolbar is too faint in light themes */
+#toolbar { padding: 3px 8px 6px; border-bottom: 1px solid var(--hairline); box-shadow: 0 1px 3px color-mix(in srgb, var(--shadow) 35%, transparent); }
+.tool-button { border-radius: 8px; border-color: transparent; transition: background-color 0.12s, color 0.12s; }
+.tool-button:hover:not(:disabled) { background: var(--hover); border-color: transparent; }
+.tool-button:active:not(:disabled) { transform: translateY(0.5px); }
+.tool-button.active { background: var(--soft-accent); border-color: transparent; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent); }
+.tool-sep { background: var(--hairline); height: 20px; margin: 0 5px; }
+
+/* ── MyUMLMaker styles.css 816–818 */
+.popup { border-color: var(--hairline); }
+.popup-head { background: var(--surface); border-bottom-color: var(--hairline); padding-top: 9px; padding-bottom: 9px; }
+.popup-foot { background: color-mix(in srgb, var(--panel) 60%, var(--surface)); border-top-color: var(--hairline); padding: 10px 16px; }
+
+/* ── MyUMLMaker styles.css 844–844 */
+.start-card { border-color: var(--hairline); }
+
+/* ── MyUMLMaker styles.css 873–879 */
+.start-bg { transition: opacity 0.45s ease; }
+.start-bg.fading { opacity: 0; }
+
+.start-auto { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 2px 0 4px; font-size: 0.88em; }
+.start-check, .start-interval { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.start-interval .icon { width: 15px; height: 15px; color: var(--muted); }
+.start-interval select { padding: 2px 6px; }
+
+/* ── MyUMLMaker styles.css 1517–1537 */
+#menubar { min-height: 34px; padding-top: 0; padding-bottom: 0; padding-right: 0; align-items: stretch; user-select: none; }
+#menubar > .menubar-item, #menubar > .menubar-sep { align-self: center; }
+.app-brand { display: inline-flex; align-items: center; gap: 7px; padding: 0 12px 0 4px; margin-right: 4px; border-right: 1px solid var(--hairline, var(--border)); flex: none; cursor: default; white-space: nowrap; }
+.app-brand-icon { width: 20px; height: 20px; flex: none; pointer-events: auto; }
+.app-brand-name { font-weight: 700; }
+.app-brand-version { color: var(--muted); font-size: 0.86em; }
+/* The open project after the name and version: a fixed width, … when longer, ● for unsaved changes. */
+.app-brand-project { display: inline-flex; align-items: center; align-self: center; flex: none; gap: 4px; width: 220px; height: 20px; margin-left: 6px; padding: 0 8px; border-left: 1px solid var(--hairline, var(--border)); color: var(--text); font-weight: 600; box-sizing: border-box; overflow: hidden; }
+.app-brand-project-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.app-brand-dirty { display: none; flex: none; color: var(--warning); font-size: 10px; }
+.app-brand-project.dirty .app-brand-dirty { display: inline; }
+.app-brand-project.empty { border-left-color: transparent; }
+.menubar-drag { flex: 1; min-width: 24px; align-self: stretch; }
+.window-controls { display: flex; align-items: stretch; flex: none; }
+/* Left / right / bottom panel toggles: in the title row, just left of minimize. */
+.title-panel-toggles { display: flex; align-items: center; gap: 2px; flex: none; padding: 0 6px; margin-left: auto; }
+/* (.tool-button: the same size as the toolbar's buttons.) */
+.window-button { display: inline-grid; place-items: center; width: 46px; padding: 0; border: 0; border-radius: 0; background: none; color: var(--text); cursor: default; }
+.window-button svg { width: 15px; height: 15px; }
+.window-button:hover { background: var(--hover); }
+.window-button.close:hover { background: #c42b1c; color: #fff; }
+
+/* ── MyUMLMaker styles.css 1650–1698 */
+/* ───────────────────────── dropdowns with icons (ui/dropdown.js): the select keeps its place and shows the
+   chosen option's icon; its list (and the suggestions of a text box) is ours, an icon on every item. */
+select.dd-select { background-repeat: no-repeat; background-position: 8px center; background-size: 15px 15px; padding-left: 29px; }
+.dd-list {
+  position: fixed; z-index: 10000; overflow-y: auto; overscroll-behavior: contain; max-width: min(520px, calc(100vw - 8px)); padding: 4px;
+  background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 8px;
+  box-shadow: 0 10px 28px -6px var(--shadow, rgba(0, 0, 0, 0.3)), 0 2px 6px color-mix(in srgb, var(--shadow, #000) 40%, transparent);
+  font: inherit; font-size: 0.95em; scrollbar-width: thin; user-select: none;
+}
+.dd-item { display: grid; grid-template-columns: 18px minmax(0, 1fr) 16px; align-items: center; gap: 8px; height: 28px; padding: 0 8px; border-radius: 6px; cursor: default; white-space: nowrap; }
+.dd-item > span { overflow: hidden; text-overflow: ellipsis; }
+.dd-item .icon { width: 16px; height: 16px; color: var(--accent); }
+.dd-item .dd-check { width: 14px; height: 14px; color: inherit; }
+.dd-item.chosen { font-weight: 600; }
+.dd-item.active { background: var(--accent); color: var(--accent-text); }
+.dd-item.active .icon { color: inherit; }
+.dd-item.disabled { opacity: 0.4; }
+.dd-group { padding: 6px 8px 2px; font-size: 0.78em; font-weight: 600; color: var(--muted); text-transform: uppercase; }
+
+/* ───────── icon colours: a deeper shade per hue on light themes, a brighter one on dark themes (icon-tones.js) */
+:root {
+  --tone-blue: #2563eb; --tone-sky: #0284c7; --tone-indigo: #4f46e5; --tone-purple: #9333ea; --tone-pink: #db2777; --tone-red: #dc2626; --tone-orange: #ea580c;
+  --tone-amber: #b86e00; --tone-yellow: #a16207; --tone-green: #16a34a; --tone-teal: #0d9488; --tone-cyan: #0891b2; --tone-slate: #526075; --tone-brown: #92400e;
+}
+:root[data-mode="dark"] {
+  --tone-blue: #60a5fa; --tone-sky: #38bdf8; --tone-indigo: #a5b4fc; --tone-purple: #c084fc; --tone-pink: #f472b6; --tone-red: #f87171; --tone-orange: #fb923c;
+  --tone-amber: #fbbf24; --tone-yellow: #facc15; --tone-green: #4ade80; --tone-teal: #2dd4bf; --tone-cyan: #22d3ee; --tone-slate: #a8b3c4; --tone-brown: #d6a26b;
+}
+/* !important: the older rules gave whole areas one colour (muted, accent). */
+.icon[data-tone="blue"] { color: var(--tone-blue) !important; }
+.icon[data-tone="sky"] { color: var(--tone-sky) !important; }
+.icon[data-tone="indigo"] { color: var(--tone-indigo) !important; }
+.icon[data-tone="purple"] { color: var(--tone-purple) !important; }
+.icon[data-tone="pink"] { color: var(--tone-pink) !important; }
+.icon[data-tone="red"] { color: var(--tone-red) !important; }
+.icon[data-tone="orange"] { color: var(--tone-orange) !important; }
+.icon[data-tone="amber"] { color: var(--tone-amber) !important; }
+.icon[data-tone="yellow"] { color: var(--tone-yellow) !important; }
+.icon[data-tone="green"] { color: var(--tone-green) !important; }
+.icon[data-tone="teal"] { color: var(--tone-teal) !important; }
+.icon[data-tone="cyan"] { color: var(--tone-cyan) !important; }
+.icon[data-tone="slate"] { color: var(--tone-slate) !important; }
+.icon[data-tone="brown"] { color: var(--tone-brown) !important; }
+.icon[data-wash] > :first-child { fill: color-mix(in srgb, currentColor 16%, transparent); }
+/* On the accent colour an icon takes the text colour: a hue there would disappear. */
+.button.primary .icon[data-tone], .segment.active .icon[data-tone], .tour-head .icon[data-tone], .dd-item.active .icon[data-tone], .button.primary.big .icon[data-tone] { color: inherit !important; }
+.icon.ind.bad[data-tone], .kpi.bad .icon[data-tone], .icon.big.danger-text[data-tone], .popup-error .popup-head h2 .icon[data-tone], .result-row.error .icon[data-tone] { color: var(--danger) !important; }
+.icon.ind.ok[data-tone], .kpi.good .icon[data-tone] { color: var(--success) !important; }
+.result-row.warning .icon[data-tone] { color: #e4a11b !important; }
+
+/* ── MyUMLMaker styles.css 1700–1784 */
+
+/* ───────── start page: a moving background behind a board of translucent, movable cards */
+.start-inner { --start-card-alpha: 80%; padding: 14px 22px 16px; gap: 10px; }
+.start-tools { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
+/* One row: the start-up check is also a .check-row (margin, smaller font), the buttons are not. */
+.start-tools > .start-btn { box-sizing: border-box; height: 30px; margin: 0; padding: 0 12px; font: inherit; font-size: 0.92em; line-height: 1; vertical-align: middle; }
+.start-btn { display: inline-flex; align-items: center; gap: 7px; height: 28px; padding: 0 12px; border: 1px solid var(--border); border-radius: 6px; background: color-mix(in srgb, var(--surface) var(--start-card-alpha), transparent); color: var(--text); cursor: pointer; white-space: nowrap; min-width: 0; }
+.start-btn > span { overflow: hidden; text-overflow: ellipsis; }
+.start-btn > .icon { width: 15px; height: 15px; }
+.start-btn:hover:not(:disabled) { background: var(--hover); border-color: var(--accent); }
+.start-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.start-btn.small { height: 24px; padding: 0 8px; gap: 5px; font-size: 0.92em; font-weight: normal; background: var(--surface); }
+.start-startup { cursor: pointer; }
+.start-startup input { margin: 0; accent-color: var(--accent); }
+
+.start-board { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: 20px; column-gap: 14px; row-gap: 0; align-items: start; }
+.start-card { position: relative; display: flex; flex-direction: column; min-width: 0; overflow: hidden; padding: 10px 14px 12px; border-radius: 14px; border: 1px solid color-mix(in srgb, var(--border) 45%, transparent); background: color-mix(in srgb, var(--surface) var(--start-card-alpha), transparent); backdrop-filter: blur(3px); box-shadow: 0 8px 24px var(--shadow); }
+.start-card > h2 { flex: none; display: flex; align-items: center; gap: 7px; margin: 0 0 8px; font-size: 1.05em; min-width: 0; }
+.start-card-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.start-card-note { font-size: 0.9em; font-weight: normal; color: var(--muted); }
+.start-card > .card-body { flex: 1 1 auto; min-height: 0; min-width: 0; }
+.start-card.fixed-height > .card-body { overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; padding-bottom: 4px; }
+.start-card.drag-origin { opacity: 0.35; filter: saturate(0.6); }
+.start-card.resizing { outline: 1px solid color-mix(in srgb, var(--accent) 55%, transparent); }
+.card-drop-outline { border: 2px dashed var(--accent); border-radius: 14px; background: color-mix(in srgb, var(--accent) 10%, transparent); pointer-events: none; z-index: 3; }
+.start-ghost { position: absolute !important; z-index: 50; margin: 0; pointer-events: none !important; opacity: 0.6; transform: scale(1.02); cursor: grabbing; }
+.card-handle { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 4px; background: none; cursor: grab; touch-action: none; user-select: none; }
+.card-handle .icon { width: 15px; height: 15px; }
+.card-handle:hover { background: var(--hover); }
+.card-handle:focus-visible { outline: 2px solid var(--accent); }
+.card-handle-float { position: absolute; left: 6px; top: 6px; z-index: 2; }
+.card-resize { position: absolute; right: 2px; bottom: 2px; z-index: 4; width: 16px; height: 16px; cursor: nwse-resize; touch-action: none; color: var(--text); }
+.card-resize svg { display: block; width: 14px; height: 14px; margin: 2px 0 0 2px; fill: currentColor; stroke: none; }
+.card-resize:hover { color: var(--accent); }
+
+.start-card.bare { justify-content: center; padding: 14px 20px; border-radius: 16px; }
+.start-hero { display: flex; }
+.start-card-hero > .card-body { display: flex; flex-wrap: wrap; align-items: center; gap: 18px; row-gap: 12px; }
+.start-hero-text { flex: 1 1 260px; min-width: 0; }
+.start-hero-text h1 { display: flex; align-items: baseline; gap: 10px; margin: 0; font-size: 1.9em; line-height: 1.2; }
+.start-hero-text p { margin: 4px 0 0; color: var(--muted); line-height: 1.5; }
+
+.start-tile, .template-tile { display: grid; grid-template-columns: 26px minmax(0, 1fr); grid-template-rows: auto auto; column-gap: 8px; row-gap: 1px; align-items: center; min-width: 0; padding: 6px 8px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); cursor: pointer; text-align: left; }
+.start-tile > .icon, .template-tile > .icon, .start-tile > .flag-slot { grid-row: span 2; justify-self: center; width: 22px; height: 22px; }
+.start-tile > .flag-slot { display: inline-flex; align-items: center; height: auto; }
+.start-tile > .flag-slot .flag { width: 20px; height: auto; }
+.start-tile > b { font-size: 0.95em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.start-tile > small { color: var(--muted); font-size: 0.82em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.start-tile:hover { border-color: var(--accent); background: var(--hover); }
+.start-tile:focus-visible { outline: 2px solid var(--accent); }
+.start-actions { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; margin: 0; }
+.template-grid { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 6px; }
+
+.start-sub { display: flex; align-items: center; gap: 6px; margin: 10px 0 4px; padding-bottom: 4px; border-bottom: 1px solid var(--hairline); font-size: 0.92em; color: var(--muted); min-width: 0; }
+.start-sub:first-child { margin-top: 0; }
+.start-sub .icon { width: 15px; height: 15px; }
+.start-list { margin-bottom: 0; }
+
+.sample-groups { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.sample-group { min-width: 0; }
+.sample-group > h3 { display: flex; align-items: center; gap: 6px; margin: 0 0 6px; padding-bottom: 4px; border-bottom: 1px solid var(--border); font-size: 0.92em; color: var(--muted); }
+.sample-group > h3 .icon { width: 15px; height: 15px; }
+.sample-count { margin-left: 2px; color: var(--muted); font-weight: normal; }
+.sample-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 6px; }
+
+.bg-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 5px; }
+.bg-tile, .anim-chip { display: flex; align-items: center; justify-content: flex-start; gap: 7px; min-width: 0; height: 32px; padding: 0 9px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface); color: var(--text); font-size: 0.92em; text-align: left; white-space: nowrap; cursor: pointer; }
+.bg-tile > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.bg-tile .icon, .anim-chip .icon { width: 16px; height: 16px; flex: none; }
+.bg-tile:hover { background: var(--hover); border-color: var(--accent); }
+.bg-tile:focus-visible { outline: 2px solid var(--accent); }
+.bg-tile.on, .anim-chip.active { border: 2px solid var(--accent); padding: 0 8px; background: var(--soft-accent, var(--hover)); color: var(--text); font-weight: 600; box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 25%, transparent); }
+
+/* The controls under the chips sit on the chips' own columns: each takes two, all 30px high, so their
+   left edges line up with the chips above and nothing is left alone on a line. */
+.start-controls { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 8px 5px; align-items: center; margin-top: 10px; font-size: 0.92em; }
+.start-controls > * { grid-column: span 2; box-sizing: border-box; min-width: 0; height: 30px; margin: 0; }
+.start-controls > .start-btn { justify-content: flex-start; }
+.start-controls > .start-interval, .start-controls > .start-speed { display: flex; align-items: center; gap: 6px; }
+.start-controls > .start-interval > span, .start-controls > .start-speed > span { flex: none; white-space: nowrap; }
+.start-controls > .start-interval select { flex: 1; min-width: 0; height: 30px; box-sizing: border-box; }
+.start-controls .start-speed input { flex: 1; min-width: 40px; }
+.start-controls > .start-check { padding-left: 2px; }
+.start-foot { background: color-mix(in srgb, var(--surface) var(--start-card-alpha), transparent); }
+.start-foot > .icon { width: 15px; height: 15px; }
+
+/* ── MyUMLMaker styles.css 1838–1839 */
+.window-button[data-action="close"]:hover, .icon-button[data-action="close"]:hover, [data-viewer="close"]:hover, [data-tour="stop"]:hover { background: #c42b1c !important; color: #fff !important; }
+.window-button[data-action="close"]:hover .icon, .icon-button[data-action="close"]:hover .icon, [data-viewer="close"]:hover .icon, [data-tour="stop"]:hover .icon, .window-button[data-action="close"]:hover .icon[data-tone], .icon-button[data-action="close"]:hover .icon[data-tone], [data-viewer="close"]:hover .icon[data-tone], [data-tour="stop"]:hover .icon[data-tone] { color: #fff !important; }
+
+/* ───────────────────────── MyOfficeWorks additions */
+#app { height: 100%; display: flex; flex-direction: column; }
+#menubar { position: relative; z-index: 2; }
+#start-page { flex: 1; position: relative; min-width: 0; min-height: 0; overflow: hidden; }
+#statusbar { position: relative; z-index: 2; flex: none; }
+.grow { flex: 1; }
+.muted { color: var(--muted); }
+.icon-button { display: inline-grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); cursor: pointer; flex: none; }
+.title-tools { display: flex; align-items: center; gap: 2px; padding: 0 6px; flex: none; }
+.title-tools .tool-button { width: auto; min-width: 30px; display: inline-flex; align-items: center; justify-content: center; gap: 1px; padding: 0 4px; }
+.flag { display: block; }
+.status-item.muted-hint { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.status-notice { display: inline-flex; }
+
+/* The programs: three big tiles; a new window button in each tile's corner. */
+.program-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.program-slot { position: relative; min-width: 0; }
+.program-tile { width: 100%; grid-template-columns: 48px minmax(0, 1fr); grid-template-rows: auto auto auto; padding: 12px 40px 12px 12px; row-gap: 2px; }
+.program-tile > .program-glyph { grid-row: span 3; justify-self: center; filter: drop-shadow(0 3px 6px var(--shadow)); }
+.program-tile > b { font-size: 1.15em; }
+.program-tile > small { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.program-kind { color: var(--accent); font-size: 0.86em; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.program-tile:hover { box-shadow: 0 4px 14px var(--shadow); }
+.program-window { position: absolute; top: 8px; right: 8px; width: 28px; height: 28px; }
+.start-tile > .flag-slot .program-glyph { width: 22px; height: 22px; }
+.start-link > .program-glyph { width: 18px; height: 18px; }
+.start-row.missing .start-link { opacity: 0.5; cursor: default; }
+.start-row.missing .name { text-decoration: line-through; }
+.start-row .icon-button { opacity: 0; }
+.start-row:hover .icon-button, .start-row:focus-within .icon-button { opacity: 1; }
+
+/* The theme menu (MyUMLMaker's: system, dark and light in two columns, random). */
+.dd-menu { position: fixed; z-index: 10000; width: 420px; overflow-y: auto; padding: 4px; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 8px;
+  box-shadow: 0 10px 28px -6px var(--shadow, rgba(0, 0, 0, 0.3)), 0 2px 6px color-mix(in srgb, var(--shadow, #000) 40%, transparent); scrollbar-width: thin; }
+.dd-menu .dd-item { width: 100%; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
+.dd-menu .dd-item:hover { background: var(--hover); }
+.dd-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-flow: column; grid-template-rows: repeat(10, auto); column-gap: 4px; }
+.dd-sep { height: 1px; margin: 4px 6px; background: var(--hairline); }
+.swatch { display: inline-flex; gap: 1px; padding: 2px; width: 18px; height: 14px; border-radius: 4px; border: 1px solid; box-sizing: border-box; }
+.swatch i { flex: 1; border-radius: 1px; }
+
+/* Popups shown in the page. */
+.modal-back { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; background: color-mix(in srgb, #000 35%, transparent); }
+.modal { width: min(460px, calc(100vw - 40px)); max-height: calc(100vh - 60px); overflow: auto; display: flex; flex-direction: column; border-radius: 12px; background: var(--surface); border: 1px solid var(--hairline); box-shadow: var(--elev-2); user-select: text; }
+.modal.wide { width: min(620px, calc(100vw - 40px)); }
+.modal > :not(.popup-head):not(.popup-foot) { margin-left: 18px; margin-right: 18px; }
+.modal-text { margin-top: 14px; margin-bottom: 14px; line-height: 1.55; }
+.popup-foot { justify-content: flex-end; margin-top: 10px; }
+.about-top { margin-top: 16px; }
+.about-top h1 { margin: 0 0 6px; font-size: 1.5em; }
+.about-top h1 small { font-size: 0.55em; color: var(--accent); }
+.about-top p { margin: 0 0 6px; line-height: 1.5; }
+.about-programs { list-style: none; margin: 4px 0 0; padding: 0; }
+.about-programs li { display: grid; grid-template-columns: 26px 140px 1fr auto; align-items: center; gap: 10px; padding: 4px 0; }
+.about-programs .ver { color: var(--muted); }
+.about-build { margin-top: 2px; color: var(--muted); font-size: 0.86em; word-break: break-all; }
+
+/* While a program starts: the board waits. Files dragged over the window: the drop frame. */
+body.busy #start-page { cursor: progress; }
+body.busy .start-board, body.busy .start-hero { pointer-events: none; opacity: 0.75; }
+body.dropping .drop-overlay { display: grid; }
+.drop-overlay { position: fixed; inset: 42px 8px 34px; }
+
+/* The frameless window's edges. */
+.edge { position: fixed; z-index: 50; }
+.edge[data-edge="North"] { top: 0; left: 8px; right: 8px; height: 4px; cursor: ns-resize; }
+.edge[data-edge="South"] { bottom: 0; left: 8px; right: 8px; height: 4px; cursor: ns-resize; }
+.edge[data-edge="West"] { left: 0; top: 8px; bottom: 8px; width: 4px; cursor: ew-resize; }
+.edge[data-edge="East"] { right: 0; top: 8px; bottom: 8px; width: 4px; cursor: ew-resize; }
+.edge[data-edge="NorthWest"] { left: 0; top: 0; width: 8px; height: 8px; cursor: nwse-resize; }
+.edge[data-edge="SouthEast"] { right: 0; bottom: 0; width: 8px; height: 8px; cursor: nwse-resize; }
+.edge[data-edge="NorthEast"] { right: 0; top: 0; width: 8px; height: 8px; cursor: nesw-resize; }
+.edge[data-edge="SouthWest"] { left: 0; bottom: 0; width: 8px; height: 8px; cursor: nesw-resize; }
+body.maximized .edge { display: none; }
+
+/* Four programs in one row; the examples in MyUMLMaker's sample groups. */
+.program-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.sample-groups { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.sample-group { min-width: 0; }
+.sample-group > h3 { display: flex; align-items: center; gap: 6px; margin: 0 0 6px; padding-bottom: 4px; border-bottom: 1px solid var(--border); font-size: 0.92em; color: var(--muted); }
+.sample-group > h3 .program-glyph { width: 16px; height: 16px; }
+.sample-count { margin-left: 2px; color: var(--muted); font-weight: normal; }
+.sample-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 6px; }
+.sample-tile > .program-glyph { grid-row: span 2; justify-self: center; }
+
+/* ───────────────────────── MyOfficeWorks: the start screen's tool bar (programs left; theme · language ·
+   settings · about at the right end, where every program has them) and the settings window */
+#app > #toolbar { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex: none; padding: 3px 8px; min-height: 0; }
+#app > #toolbar .toolbar-left, #app > #toolbar .toolbar-right { display: inline-flex; align-items: center; gap: 1px; }
+#app > #toolbar .toolbar-right { border-left: 0; padding-left: 0; }
+#app > #toolbar .tool-button { width: 30px; height: 30px; padding: 0; display: inline-grid; place-items: center; border: 1px solid transparent; border-radius: 6px; background: none; cursor: pointer; }
+#app > #toolbar .tool-button .program-glyph { width: 20px; height: 20px; }
+#app > #toolbar .tool-button.caret { width: 16px; }
+#app > #toolbar .tool-button.caret .icon { width: 12px; height: 12px; }
+#app > #toolbar .split-tool { display: inline-flex; align-items: center; }
+#app > #toolbar .tool-sep { margin: 0 4px; }
+
+/* Settings: one window like the functions' own — tabs, a label column and a control column, Defaults and Close */
+.settings-back .modal { width: min(880px, calc(100vw - 40px)); height: min(560px, calc(100vh - 60px)); max-height: none; overflow: hidden; }
+.settings-back .modal > .set-tabs, .settings-back .modal > .set-page { margin: 0; }
+.set-tabs { display: flex; gap: 2px; padding: 10px 14px 0; border-bottom: 1px solid var(--border); flex: none; }
+.set-tab { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 14px; border: 1px solid transparent; border-bottom: 0; border-radius: 8px 8px 0 0;
+  background: none; color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; margin-bottom: -1px; }
+.set-tab:hover { background: var(--hover); color: var(--text); }
+.set-tab.active { background: var(--surface); color: var(--text); font-weight: 600; border-color: var(--border); box-shadow: inset 0 2px 0 var(--accent); }
+.set-tab .icon { width: 16px; height: 16px; }
+.set-page { flex: 1; min-height: 0; overflow: auto; padding: 6px 18px 12px; }
+.set-row { display: grid; grid-template-columns: 230px 1fr; align-items: center; gap: 12px; min-height: 40px; padding: 4px 0; border-bottom: 1px solid var(--hairline, var(--border)); }
+.set-label { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text); }
+.set-label .icon { width: 16px; height: 16px; flex: none; }
+.set-control { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.set-control .button { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; }
+.set-control .set-wide { min-width: 220px; justify-content: flex-start; }
+.set-control .set-wide > span { flex: 1; text-align: left; }
+.set-select { height: 30px; min-width: 220px; padding: 0 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; font-size: 13px; }
+.set-range { display: inline-flex; align-items: center; gap: 10px; }
+.set-range input { width: 220px; accent-color: var(--accent); }
+.set-range output { min-width: 40px; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.segmented { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: var(--surface); }
+.segment { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 12px; border: 0; border-right: 1px solid var(--border); background: none; color: var(--text); font: inherit; font-size: 13px; cursor: pointer; }
+.segment:last-child { border-right: 0; }
+.segment:hover { background: var(--hover); }
+.segment.active { background: var(--accent); color: var(--accent-text); font-weight: 600; }
+.segment .flag { width: 20px; height: 14px; border-radius: 2px; box-shadow: 0 0 0 1px var(--border); }
+.switch { position: relative; display: inline-block; width: 38px; height: 22px; flex: none; }
+.switch input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.switch span { position: absolute; inset: 0; border-radius: 11px; background: var(--border); transition: background .15s; pointer-events: none; }
+.switch span::after { content: ''; position: absolute; left: 3px; top: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25); transition: transform .15s; }
+.switch input:checked + span { background: var(--accent); }
+.switch input:checked + span::after { transform: translateX(16px); }
+.switch input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+.set-note { display: flex; gap: 8px; align-items: flex-start; margin: 8px 0 6px; padding: 8px 10px; border-radius: 8px; background: color-mix(in srgb, var(--accent) 8%, var(--surface)); color: var(--muted); font-size: 12.5px; line-height: 1.5; }
+.set-note .icon { width: 16px; height: 16px; flex: none; margin-top: 1px; }
+.settings-back .popup-foot .grow { flex: 1; }
+.settings-back .popup-foot .button { gap: 6px; }
+
+/* The welcome window (when the program starts; Settings › Pop-up windows). */
+.welcome-back .modal { width: min(640px, calc(100vw - 40px)); }
+.welcome-body { display: flex; flex-direction: column; gap: 14px; padding: 4px 18px 14px; }
+.welcome-hero { display: flex; gap: 14px; align-items: flex-start; }
+.welcome-hero img { width: 56px; height: 56px; flex: none; }
+.welcome-hero b { font-size: 18px; }
+.welcome-hero small { color: var(--muted); }
+.welcome-hero p { margin: 6px 0 0; color: var(--muted); font-size: 13px; line-height: 1.55; }
+.welcome-programs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.welcome-program { display: flex; flex-direction: column; align-items: center; gap: 7px; padding: 14px 6px 12px; border: 1px solid var(--hairline); border-radius: 10px; background: var(--surface); color: inherit; font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.welcome-program:hover { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--surface)); }
+.welcome-links { display: flex; gap: 8px; flex-wrap: wrap; }
+.welcome-show { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--muted); cursor: pointer; }

@@ -1,0 +1,681 @@
+{
+ "format": "mydiagram",
+ "version": 1,
+ "kind": "drawing",
+ "saved": "2026-11-23T05:50:21.075Z",
+ "document": {
+  "format": "mydiagram",
+  "version": 1,
+  "id": "dgm-mwsuk1ar3kovs",
+  "title": "ATM Use Cases",
+  "subject": "",
+  "author": "SHKWON",
+  "manager": "",
+  "company": "MyDiagram",
+  "category": "",
+  "keywords": "",
+  "description": "",
+  "created": "2026-11-23T05:50:21.075Z",
+  "design": "office",
+  "variant": 0,
+  "units": "in",
+  "language": "en",
+  "options": {
+   "lineJumps": true,
+   "jumpSize": 1,
+   "avoidShapes": true,
+   "snapGrid": true,
+   "snapShapes": true,
+   "snapGuides": true,
+   "glue": true,
+   "dataGraphics": false,
+   "connectorRoute": "orthogonal"
+  },
+  "pages": [
+   {
+    "id": "page-mwsuk1ar3kpqz",
+    "name": "ATM Use Cases",
+    "paper": "Letter",
+    "orientation": "landscape",
+    "width": 1056,
+    "height": 816,
+    "autoSize": true,
+    "background": false,
+    "backgroundId": null,
+    "color": "",
+    "grid": true,
+    "gridSize": 0,
+    "layers": [],
+    "activeLayer": null,
+    "guides": [],
+    "comments": [],
+    "shapes": [
+     {
+      "id": "shp-mwsuk1ar3kq4a",
+      "type": "shape",
+      "master": "title",
+      "name": "",
+      "x": 40,
+      "y": 18,
+      "w": 620,
+      "h": 50,
+      "angle": 0,
+      "flipH": false,
+      "flipV": false,
+      "text": "ATM Use Cases",
+      "style": {
+       "align": "left",
+       "textColor": "#1f2937",
+       "shadow": false
+      },
+      "qs": {},
+      "params": {},
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "showData": false
+     },
+     {
+      "id": "shp-mwsuk1ar3kre5",
+      "type": "shape",
+      "master": "groupFrame",
+      "name": "",
+      "x": 190,
+      "y": 80,
+      "w": 650,
+      "h": 660,
+      "angle": 0,
+      "flipH": false,
+      "flipV": false,
+      "text": "ATM system",
+      "style": {
+       "textColor": "#1f2937",
+       "shadow": false
+      },
+      "qs": {},
+      "params": {},
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "showData": false
+     },
+     {
+      "id": "shp-mwsuk1ar3kso3",
+      "type": "shape",
+      "master": "umlActor",
+      "name": "",
+      "x": 80,
+      "y": 320,
+      "w": 40,
+      "h": 80,
+      "angle": 0,
+      "flipH": false,
+      "flipV": false,
+      "text": "Customer",
+      "style": {
+       "textColor": "#1f2937"
+      },
+      "qs": {},
+      "params": {},
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "showData": false
+     },
+     {
+      "id": "shp-mwsuk1ar3ktuu",
+      "type": "shape",
+      "master": "umlActor",
+      "name": "",
+      "x": 930,
+      "y": 200,
+      "w": 40,
+      "h": 80,
+      "angle": 0,
+      "flipH": false,
+      "flipV": false,
+      "text": "Bank system",
+      "style": {
+       "textColor": "#1f2937"
+      },
+      "qs": {},
+      "params": {},
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "showData": false
+     },
+     {
+      "id": "shp-mwsuk1ar3ku34",
+      "type": "shape",
+      "master": "umlActor",
+      "name": "",
+      "x": 930,
+      "y": 520,
+      "w": 40,
+      "h": 80,
+      "angle": 0,
+      "flipH": false,
+      "flipV": false,
+      "text": "Technician",
+      "style": {
+       "textColor": "#1f2937"
+      },
+      "qs": {},
+      "params": {},
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "showData": false
+     },
+     {
+      "id": "shp-mwsuk1ar3kvj3",
+      "type": "shape",
+      "master": "umlUseCase",
+      "name": "",
+      "x": 240,
+      "y": 130,
+      "w": 170,
+      "h": 74,
+      "angle": 0,
+      "flipH": false,
+      "flipV": false,
+      "text": "Check balance",
+      "style": {},
+      "qs": {},
+      "params": {},
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "showData": false
+     },
+     {
+      "id": "shp-mwsuk1ar3kwmz",
+      "type": "shape",
+      "master": "umlUseCase",
+      "name": "",
+      "x": 240,
+      "y": 250,
+      "w": 170,
+      "h": 74,
+      "angle": 0,
+      "flipH": false,
+      "flipV": false,
+      "text": "Withdraw cash",
+      "style": {},
+      "qs": {},
+      "params": {},
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "showData": false
+     },
+     {
+      "id": "shp-mwsuk1ar3kxs5",
+      "type": "shape",
+      "master": "umlUseCase",
+      "name": "",
+      "x": 240,
+      "y": 370,
+      "w": 170,
+      "h": 74,
+      "angle": 0,
+      "flipH": false,
+      "flipV": false,
+      "text": "Deposit cash",
+      "style": {},
+      "qs": {},
+      "params": {},
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "showData": false
+     },
+     {
+      "id": "shp-mwsuk1ar3ky6r",
+      "type": "shape",
+      "master": "umlUseCase",
+      "name": "",
+      "x": 240,
+      "y": 490,
+      "w": 170,
+      "h": 74,
+      "angle": 0,
+      "flipH": false,
+      "flipV": false,
+      "text": "Transfer money",
+      "style": {},
+      "qs": {},
+      "params": {},
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "showData": false
+     },
+     {
+      "id": "shp-mwsuk1ar3kzwc",
+      "type": "shape",
+      "master": "umlUseCase",
+      "name": "",
+      "x": 620,
+      "y": 210,
+      "w": 170,
+      "h": 74,
+      "angle": 0,
+      "flipH": false,
+      "flipV": false,
+      "text": "Authenticate card",
+      "style": {},
+      "qs": {},
+      "params": {},
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "showData": false
+     },
+     {
+      "id": "shp-mwsuk1ar3l0eq",
+      "type": "shape",
+      "master": "umlUseCase",
+      "name": "",
+      "x": 620,
+      "y": 490,
+      "w": 170,
+      "h": 74,
+      "angle": 0,
+      "flipH": false,
+      "flipV": false,
+      "text": "Refill cash",
+      "style": {},
+      "qs": {},
+      "params": {},
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "showData": false
+     },
+     {
+      "id": "shp-mwsuk1ar3l1eo",
+      "type": "shape",
+      "master": "umlUseCase",
+      "name": "",
+      "x": 620,
+      "y": 610,
+      "w": 170,
+      "h": 74,
+      "angle": 0,
+      "flipH": false,
+      "flipV": false,
+      "text": "Read the logs",
+      "style": {},
+      "qs": {},
+      "params": {},
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "showData": false
+     },
+     {
+      "id": "con-mwsuk1ar3l2xn",
+      "type": "connector",
+      "from": {
+       "id": "shp-mwsuk1ar3kso3",
+       "pt": 1
+      },
+      "to": {
+       "id": "shp-mwsuk1ar3kvj3",
+       "pt": 3
+      },
+      "route": "straight",
+      "waypoints": [],
+      "text": "",
+      "textPos": 0.5,
+      "style": {
+       "endArrow": "none"
+      },
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "name": ""
+     },
+     {
+      "id": "con-mwsuk1ar3l36d",
+      "type": "connector",
+      "from": {
+       "id": "shp-mwsuk1ar3kso3",
+       "pt": 1
+      },
+      "to": {
+       "id": "shp-mwsuk1ar3kwmz",
+       "pt": 3
+      },
+      "route": "straight",
+      "waypoints": [],
+      "text": "",
+      "textPos": 0.5,
+      "style": {
+       "endArrow": "none"
+      },
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "name": ""
+     },
+     {
+      "id": "con-mwsuk1ar3l4em",
+      "type": "connector",
+      "from": {
+       "id": "shp-mwsuk1ar3kso3",
+       "pt": 1
+      },
+      "to": {
+       "id": "shp-mwsuk1ar3kxs5",
+       "pt": 3
+      },
+      "route": "straight",
+      "waypoints": [],
+      "text": "",
+      "textPos": 0.5,
+      "style": {
+       "endArrow": "none"
+      },
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "name": ""
+     },
+     {
+      "id": "con-mwsuk1ar3l56v",
+      "type": "connector",
+      "from": {
+       "id": "shp-mwsuk1ar3kso3",
+       "pt": 1
+      },
+      "to": {
+       "id": "shp-mwsuk1ar3ky6r",
+       "pt": 3
+      },
+      "route": "straight",
+      "waypoints": [],
+      "text": "",
+      "textPos": 0.5,
+      "style": {
+       "endArrow": "none"
+      },
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "name": ""
+     },
+     {
+      "id": "con-mwsuk1ar3l6e1",
+      "type": "connector",
+      "from": {
+       "id": "shp-mwsuk1ar3kvj3",
+       "pt": "auto"
+      },
+      "to": {
+       "id": "shp-mwsuk1ar3kzwc",
+       "pt": "auto"
+      },
+      "route": "straight",
+      "waypoints": [],
+      "text": "",
+      "textPos": 0.5,
+      "style": {
+       "dash": "dash",
+       "endArrow": "open"
+      },
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "name": ""
+     },
+     {
+      "id": "con-mwsuk1ar3l7f5",
+      "type": "connector",
+      "from": {
+       "id": "shp-mwsuk1ar3kwmz",
+       "pt": "auto"
+      },
+      "to": {
+       "id": "shp-mwsuk1ar3kzwc",
+       "pt": "auto"
+      },
+      "route": "straight",
+      "waypoints": [],
+      "text": "",
+      "textPos": 0.5,
+      "style": {
+       "dash": "dash",
+       "endArrow": "open"
+      },
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "name": ""
+     },
+     {
+      "id": "con-mwsuk1ar3l84v",
+      "type": "connector",
+      "from": {
+       "id": "shp-mwsuk1ar3kxs5",
+       "pt": "auto"
+      },
+      "to": {
+       "id": "shp-mwsuk1ar3kzwc",
+       "pt": "auto"
+      },
+      "route": "straight",
+      "waypoints": [],
+      "text": "",
+      "textPos": 0.5,
+      "style": {
+       "dash": "dash",
+       "endArrow": "open"
+      },
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "name": ""
+     },
+     {
+      "id": "con-mwsuk1ar3l9ft",
+      "type": "connector",
+      "from": {
+       "id": "shp-mwsuk1ar3ky6r",
+       "pt": "auto"
+      },
+      "to": {
+       "id": "shp-mwsuk1ar3kzwc",
+       "pt": "auto"
+      },
+      "route": "straight",
+      "waypoints": [],
+      "text": "",
+      "textPos": 0.5,
+      "style": {
+       "dash": "dash",
+       "endArrow": "open"
+      },
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "name": ""
+     },
+     {
+      "id": "shp-mwsuk1ar3la2a",
+      "type": "shape",
+      "master": "textBox",
+      "name": "",
+      "x": 430,
+      "y": 295,
+      "w": 90,
+      "h": 26,
+      "angle": 0,
+      "flipH": false,
+      "flipV": false,
+      "text": "«include»",
+      "style": {
+       "italic": true,
+       "fontSize": 12,
+       "textColor": "#1f2937",
+       "shadow": false
+      },
+      "qs": {},
+      "params": {},
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "showData": false
+     },
+     {
+      "id": "con-mwsuk1ar3lbpo",
+      "type": "connector",
+      "from": {
+       "id": "shp-mwsuk1ar3ktuu",
+       "pt": "auto"
+      },
+      "to": {
+       "id": "shp-mwsuk1ar3kzwc",
+       "pt": "auto"
+      },
+      "route": "straight",
+      "waypoints": [],
+      "text": "",
+      "textPos": 0.5,
+      "style": {
+       "endArrow": "none"
+      },
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "name": ""
+     },
+     {
+      "id": "con-mwsuk1ar3lcsc",
+      "type": "connector",
+      "from": {
+       "id": "shp-mwsuk1ar3ku34",
+       "pt": "auto"
+      },
+      "to": {
+       "id": "shp-mwsuk1ar3l0eq",
+       "pt": "auto"
+      },
+      "route": "straight",
+      "waypoints": [],
+      "text": "",
+      "textPos": 0.5,
+      "style": {
+       "endArrow": "none"
+      },
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "name": ""
+     },
+     {
+      "id": "con-mwsuk1ar3ld77",
+      "type": "connector",
+      "from": {
+       "id": "shp-mwsuk1ar3ku34",
+       "pt": "auto"
+      },
+      "to": {
+       "id": "shp-mwsuk1ar3l1eo",
+       "pt": "auto"
+      },
+      "route": "straight",
+      "waypoints": [],
+      "text": "",
+      "textPos": 0.5,
+      "style": {
+       "endArrow": "none"
+      },
+      "layers": [],
+      "locked": {},
+      "data": [],
+      "hyperlink": "",
+      "comments": [],
+      "groupId": null,
+      "name": ""
+     }
+    ]
+   }
+  ],
+  "stencils": [
+   "uml",
+   "containers"
+  ]
+ }
+}

@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-example-name"
+description = "Enables the example_name command without any pre-configured scope."
+commands.allow = ["example_name"]
+
+[[permission]]
+identifier = "deny-example-name"
+description = "Denies the example_name command without any pre-configured scope."
+commands.deny = ["example_name"]

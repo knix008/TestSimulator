@@ -1,0 +1,26 @@
+[package]
+name = "myofficeworks"
+version = "1.0.0"
+description = "MyOfficeWorks - documents, presentations and charts in one program"
+authors = ["SHKWON <knix008@naver.com>"]
+edition = "2021"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+# custom-protocol: the pages are always the built ones inside the executable (no development server),
+# also in a plain `cargo build`.
+tauri = { version = "2", features = ["protocol-asset", "custom-protocol"] }
+tauri-plugin-dialog = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tauri-plugin-officeworks = { path = "../crates/suite" }
+# The three programs, each with its own pages, windows and commands.
+mydocs = { path = "../apps/docs/src-tauri" }
+myspeechmaster = { path = "../apps/speech/src-tauri" }
+mychartmaster = { path = "../apps/chart/src-tauri" }
+mydiagram = { path = "../apps/diagram/src-tauri" }
+
+[dev-dependencies]
+tempfile = "3"

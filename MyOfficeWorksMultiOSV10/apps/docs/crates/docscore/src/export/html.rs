@@ -1,0 +1,641 @@
+//! HTML: a standalone page (styles, contents, footnotes) or the body only. The markup is the
+//! editor's own (classes, data- attributes), so a saved page opens again unchanged.
+
+use super::{field_text, heading_id, ListCounter};
+use crate::model::*;
+use crate::util::{self, html_escape};
+
+pub const CSS: &str = r#"
+:is(p, li, h1, h2, h3, h4, h5, h6, td, th):has([data-wrap="behind"], [data-wrap="front"]) { position: relative; }
+body { isolation: isolate; }
+@property --text-line { syntax: '*'; inherits: false; }
+body, body * { --line: var(--text-line, var(--font-line, 1.15)); }
+:is(p, li, h1, h2, h3, h4, h5, h6, pre, td, th, blockquote, dt, dd, figcaption, .footnotes > div) { line-height: calc(var(--lines, 1.15) * var(--line, 1.15)); }
+/* A run in a font of its own: its line is that font's, so each line is as tall as its tallest font. */
+[style*="--run-line"] { line-height: calc(var(--lines, 1.15) * var(--run-line)); }
+[style*="--text-font"] { font-family: var(--text-font), 'Malgun Gothic', sans-serif; }
+body { font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', 'Segoe UI', sans-serif; font-size: 11pt; --lines: 1.15; line-height: calc(var(--lines) * var(--line, 1.15)); color: #1f1f1f; max-width: 820px; margin: 2rem auto; padding: 0 1.5rem; }
+h1, h2, h3, h4, h5, h6 { --lines: 1.15; margin: 1.1em 0 .45em; }
+h1 { font-size: 20pt; color: #1f3864; } h2 { font-size: 16pt; color: #2f5496; } h3 { font-size: 13pt; color: #1f3864; }
+h4 { font-size: 12pt; font-style: italic; } h5 { font-size: 11pt; color: #2f5496; } h6 { font-size: 11pt; color: #595959; }
+p { margin: 0 0 8pt; }
+.title { font-size: 28pt; font-weight: 300; margin-bottom: 4pt; letter-spacing: -.5pt; --lines: 1; }
+.subtitle { font-size: 15pt; color: #5a5a5a; margin-bottom: 14pt; }
+.quote { font-style: italic; color: #404040; margin: 10pt 36pt; text-align: center; }
+.intense { font-style: italic; color: #2f5496; border-top: 1px solid #2f5496; border-bottom: 1px solid #2f5496; padding: 8pt 0; margin: 14pt 54pt; text-align: center; }
+.code { font-family: Consolas, 'D2Coding', Menlo, monospace; font-size: 10pt; --font-line: 1.17; --lines: 1; background: #f4f4f4; margin: 0; padding: 0 6pt; white-space: pre-wrap; }
+.caption { font-size: 9pt; color: #44546a; font-style: italic; }
+.nospacing { margin: 0; }
+code { font-family: Consolas, 'D2Coding', Menlo, monospace; background: #f2f2f2; padding: 0 2px; }
+table { border-collapse: collapse; margin: 6pt 0 10pt; }
+td, th { padding: 3pt 6pt; vertical-align: top; --lines: 1; }
+table.grid td, table.grid th { border: 1px solid #8c8c8c; }
+table.horizontal td, table.horizontal th { border-bottom: 1px solid #8c8c8c; }
+table.outer { border: 1px solid #8c8c8c; }
+td > p:last-child, th > p:last-child { margin-bottom: 0; }
+hr.page-break { border: 0; border-top: 1px dashed #bbb; margin: 18pt 0; }
+img { max-width: 100%; }
+.shape { box-sizing: border-box; vertical-align: bottom; overflow: hidden; padding: 2pt 4pt; font-size: 10pt; line-height: 1.2; text-align: center; }
+.shape:not([data-shape="textbox"]):not([data-shape="line"]) { display: inline-flex !important; align-items: center; justify-content: center; }
+.shape[data-shape="textbox"] { text-align: left; }
+.shape[data-shape="line"] { height: 0 !important; border-width: 0 0 1pt !important; padding: 0; }
+.toc p { margin: 0 0 3pt; }
+.toc .l2 { padding-left: 18pt; } .toc .l3 { padding-left: 36pt; } .toc .l4 { padding-left: 54pt; } .toc .l5 { padding-left: 72pt; } .toc .l6 { padding-left: 90pt; }
+.footnotes { border-top: 1px solid #aaa; margin-top: 24pt; padding-top: 6pt; font-size: 9pt; --lines: 1; }
+ins[data-author] { color: #2e7d32; } del[data-author] { color: #c62828; }
+span[data-comment] { background: #fff2b3; }
+ul.task-list { list-style: none; padding-left: 1.2em; }
+@media print { body { max-width: none; margin: 0; } hr.page-break { break-after: page; border: 0; margin: 0; } }
+"#;
+
+pub struct Ctx<'a> {
+    pub doc: &'a Document,
+    paragraph_index: usize,
+}
+
+impl<'a> Ctx<'a> {
+    pub fn new(doc: &'a Document) -> Self {
+        Ctx { doc, paragraph_index: 0 }
+    }
+
+    /// For note bodies: paragraphs there must not take the body's heading anchors.
+    pub fn notes(doc: &'a Document) -> Self {
+        Ctx { doc, paragraph_index: usize::MAX / 2 }
+    }
+}
+
+/// `standalone`: a whole page with <head>, styles and footnotes; else the body markup only.
+pub fn write(doc: &Document, standalone: bool) -> String {
+    let mut ctx = Ctx { doc, paragraph_index: 0 };
+    let mut body = blocks(&mut ctx, &doc.blocks);
+    if !doc.footnotes.is_empty() || !doc.endnotes.is_empty() {
+        body.push_str("<section class=\"footnotes\">");
+        for (notes, endnote) in [(&doc.footnotes, false), (&doc.endnotes, true)] {
+            for note in notes.iter() {
+                let mut inner = Ctx { doc, paragraph_index: usize::MAX / 2 };
+                body.push_str(&format!(
+                    "<div data-note-body=\"{}\"{} id=\"fn-{}\"><sup>{}</sup>{}</div>",
+                    html_escape(&note.id),
+                    if endnote { " data-endnote=\"1\"" } else { "" },
+                    html_escape(&note.id),
+                    html_escape(&note.id),
+                    blocks(&mut inner, &note.blocks)
+                ));
+            }
+        }
+        body.push_str("</section>");
+    }
+    if !standalone {
+        return body;
+    }
+    let lang = if doc.meta.language.is_empty() { "ko".to_string() } else { doc.meta.language.clone() };
+    let mut head = format!("<meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>{}</title>", html_escape(&doc.meta.title));
+    for (name, value) in [("author", &doc.meta.author), ("description", &doc.meta.description), ("keywords", &doc.meta.keywords), ("subject", &doc.meta.subject), ("generator", &"MyOfficeWorks".to_string())] {
+        if !value.is_empty() {
+            head.push_str(&format!("<meta name=\"{name}\" content=\"{}\">", html_escape(value)));
+        }
+    }
+    let mut css = CSS.to_string();
+    // Lines as Word sets them in the document's font (util::word_line).
+    css.push_str(&format!("body {{ --font-line: {}; }}", util::word_line(&doc.look.font)));
+    if !doc.look.font.is_empty() {
+        css.push_str(&format!("body {{ font-family: '{}', sans-serif; }}", doc.look.font.replace('\'', "")));
+    }
+    if doc.look.font_size > 0.0 {
+        css.push_str(&format!("body {{ font-size: {}pt; }}", doc.look.font_size));
+    }
+    if !doc.look.page_color.is_empty() {
+        css.push_str(&format!("html {{ background: {}; }}", doc.look.page_color));
+    }
+    // The styles as the user changed them.
+    for spec in doc.styles.iter().filter(|s| !s.is_empty() && StyleSpec::word_id(&s.id).is_some()) {
+        css.push_str(&format!("{} {{ {} }}", StyleSpec::selector(&spec.id), spec.css()));
+    }
+    css.push_str(&format!(
+        "@page {{ size: {}mm {}mm; margin: {}mm {}mm {}mm {}mm; }}",
+        doc.page.width, doc.page.height, doc.page.margin_top, doc.page.margin_right, doc.page.margin_bottom, doc.page.margin_left
+    ));
+    // Sections: each prints on paper of its own (named pages); a section starts after its break.
+    let sections: Vec<&PageSetup> = doc.blocks.iter().filter_map(|b| if let Block::SectionBreak { page } = b { Some(page) } else { None }).chain(std::iter::once(&doc.page)).collect();
+    if sections.len() > 1 {
+        for (i, page) in sections.iter().enumerate() {
+            css.push_str(&format!(
+                "@page s{i} {{ size: {}mm {}mm; margin: {}mm {}mm {}mm {}mm; }}",
+                page.width, page.height, page.margin_top, page.margin_right, page.margin_bottom, page.margin_left
+            ));
+        }
+        css.push_str("body > * { page: s0; }");
+        for i in 1..sections.len() {
+            css.push_str(&format!("#section-{i} ~ * {{ page: s{i}; }}"));
+        }
+        let mut marked = String::with_capacity(body.len() + 32 * sections.len());
+        let mut rest = body.as_str();
+        let mut i = 0;
+        const MARK: &str = "<hr class=\"page-break section-break\"";
+        while let Some(at) = rest.find(MARK) {
+            i += 1;
+            marked.push_str(&rest[..at + MARK.len()]);
+            marked.push_str(&format!(" id=\"section-{i}\""));
+            rest = &rest[at + MARK.len()..];
+        }
+        marked.push_str(rest);
+        body = marked;
+    }
+    let header = if doc.header.is_empty() { String::new() } else { format!("<header class=\"doc-header\">{}</header>", blocks(&mut Ctx { doc, paragraph_index: usize::MAX / 4 }, &doc.header)) };
+    let footer = if doc.footer.is_empty() { String::new() } else { format!("<footer class=\"doc-footer\">{}</footer>", blocks(&mut Ctx { doc, paragraph_index: usize::MAX / 4 }, &doc.footer)) };
+    format!("<!DOCTYPE html>\n<html lang=\"{lang}\">\n<head>{head}<style>{css}</style></head>\n<body>\n{header}{body}{footer}\n</body>\n</html>\n")
+}
+
+pub fn blocks(ctx: &mut Ctx, list: &[Block]) -> String {
+    let mut out = String::new();
+    let mut counter = ListCounter::default();
+    // Open lists: (ordered, format, level, task)
+    let mut open: Vec<(bool, String)> = Vec::new();
+    let close_to = |out: &mut String, open: &mut Vec<(bool, String)>, depth: usize| {
+        while open.len() > depth {
+            let (ordered, _) = open.pop().expect("open list");
+            out.push_str(if ordered { "</li></ol>" } else { "</li></ul>" });
+        }
+    };
+    for block in list {
+        match block {
+            Block::Paragraph(p) if p.list.is_some() => {
+                let list_info = p.list.as_ref().expect("list");
+                let number = counter.next(Some(list_info));
+                let level = usize::from(list_info.level);
+                if open.len() > level + 1 {
+                    close_to(&mut out, &mut open, level + 1);
+                }
+                if open.len() == level + 1 {
+                    let same = open[level].0 == list_info.ordered && open[level].1 == list_info.format;
+                    if same {
+                        out.push_str("</li>");
+                    } else {
+                        close_to(&mut out, &mut open, level);
+                    }
+                }
+                while open.len() <= level {
+                    let depth = open.len();
+                    let format = if depth == level { list_info.format.clone() } else { "disc".into() };
+                    let ordered = depth == level && list_info.ordered;
+                    let task = list_info.checked.is_some();
+                    let style = format!(" style=\"list-style-type:{}\"", css_list_type(&format, ordered));
+                    let start = if ordered && depth == level && number > 1 { format!(" start=\"{number}\"") } else { String::new() };
+                    out.push_str(&format!("<{}{}{}{}>", if ordered { "ol" } else { "ul" }, if task { " class=\"task-list\"" } else { "" }, style, start));
+                    open.push((ordered, format));
+                    if depth < level {
+                        out.push_str("<li style=\"list-style:none\">");
+                    }
+                }
+                let checked = list_info.checked.map(|c| format!(" data-checked=\"{c}\"")).unwrap_or_default();
+                out.push_str(&format!("<li{checked}>"));
+                if let Some(c) = list_info.checked {
+                    out.push_str(&format!("<input type=\"checkbox\" disabled{}> ", if c { " checked" } else { "" }));
+                }
+                out.push_str(&paragraph(ctx, p, true));
+            }
+            other => {
+                counter.next(None);
+                close_to(&mut out, &mut open, 0);
+                out.push_str(&block_html(ctx, other));
+            }
+        }
+    }
+    close_to(&mut out, &mut open, 0);
+    out
+}
+
+fn css_list_type(format: &str, ordered: bool) -> &'static str {
+    match format {
+        "lower-alpha" => "lower-alpha",
+        "upper-alpha" => "upper-alpha",
+        "lower-roman" => "lower-roman",
+        "upper-roman" => "upper-roman",
+        "decimal-leading-zero" => "decimal-leading-zero",
+        "hangul" => "hangul",
+        "circled" => "decimal",
+        "circle" => "circle",
+        "square" => "square",
+        "dash" | "arrow" | "check" => "disc",
+        _ if ordered => "decimal",
+        _ => "disc",
+    }
+}
+
+fn block_html(ctx: &mut Ctx, block: &Block) -> String {
+    match block {
+        Block::Paragraph(p) => paragraph(ctx, p, false),
+        Block::Table(t) => table(ctx, t),
+        Block::PageBreak => "<hr class=\"page-break\">".into(),
+        Block::SectionBreak { page } => format!(
+            "<hr class=\"page-break section-break\" data-section=\"{}\">",
+            html_escape(&serde_json::to_string(page).unwrap_or_default())
+        ),
+        Block::Rule => "<hr>".into(),
+        Block::Toc { levels, label } => {
+            let label_attr = if label.is_empty() { String::new() } else { format!(" data-label=\"{}\"", html_escape(label)) };
+            let mut out = format!("<div class=\"toc\" data-toc=\"1\" data-levels=\"{levels}\"{label_attr}>");
+            if label == crate::citation::BIBLIOGRAPHY {
+                for (_, text, _) in super::toc_entries(ctx.doc, *levels, label) {
+                    out.push_str(&format!("<p class=\"bib\">{}</p>", html_escape(&text)));
+                }
+                out.push_str("</div>");
+                return out;
+            }
+            for (level, text, id) in super::toc_entries(ctx.doc, *levels, label) {
+                out.push_str(&format!("<p class=\"l{level}\"><a href=\"#{}\">{}</a></p>", html_escape(&id), html_escape(&text)));
+            }
+            out.push_str("</div>");
+            out
+        }
+    }
+}
+
+/// The single line of a paragraph whose text has fonts of its own, as Word sets each line: its
+/// tallest font's (util::word_line), the style's or document's too where text has none
+/// (var(--font-line)), and an East Asian font's for Hangul in a Latin one. None: no fonts of its own.
+/// With it the font of all of its text, if one (the paragraph's own lines are then in that font
+/// too, not taller where two fonts' baselines meet). The editor works out the same for each
+/// paragraph (src/editor/format.js textLine).
+fn text_line(p: &Paragraph) -> Option<(String, Option<String>)> {
+    // Each run in a font of its own sets its lines (--run-line, run_html), so a line is as tall as
+    // its tallest font, as Word sets each line. The paragraph's own line (its strut) is then the
+    // lowest of them, in that font, where all its text has fonts of its own; text in the style's
+    // font keeps the style's line (no --text-line).
+    let mut lowest: Option<(f32, &str)> = None;
+    for inline in &p.inlines {
+        let Inline::Text(run) = inline else { continue };
+        if run.text.trim().is_empty() {
+            continue;
+        }
+        if run.marks.font.is_empty() {
+            return None;
+        }
+        let unit = run_line(run);
+        if lowest.is_none_or(|(low, _)| unit < low) {
+            lowest = Some((unit, run.marks.font.as_str()));
+        }
+    }
+    let (unit, font) = lowest?;
+    Some((unit.to_string(), Some(format!("'{}'", font.replace(['\'', '"', ';'], "")))))
+}
+
+/// Word's single line of a run in a font of its own (ems): the font's, or the East Asian font's
+/// that Hangul falls back to where the font has none.
+pub fn run_line(run: &TextRun) -> f32 {
+    let mut unit = util::word_line(&run.marks.font);
+    if util::has_hangul(&run.text) && !util::east_asian_font(&run.marks.font) {
+        unit = unit.max(util::hangul_fallback_line(&run.marks.font));
+    }
+    unit
+}
+
+pub fn paragraph_style(p: &Paragraph) -> String {
+    let mut style = String::new();
+    if let Some((line, font)) = text_line(p) {
+        style.push_str(&format!("--text-line:{line};"));
+        if let Some(font) = font {
+            style.push_str(&format!("--text-font:{font};"));
+        }
+    }
+    if !p.align.is_empty() {
+        style.push_str(&format!("text-align:{};", p.align));
+    }
+    if p.indent_left != 0.0 {
+        style.push_str(&format!("margin-left:{}pt;", util::round2(p.indent_left)));
+    }
+    if p.indent_right != 0.0 {
+        style.push_str(&format!("margin-right:{}pt;", util::round2(p.indent_right)));
+    }
+    if p.indent_first != 0.0 {
+        style.push_str(&format!("text-indent:{}pt;", util::round2(p.indent_first)));
+    }
+    if let Some(v) = p.space_before {
+        style.push_str(&format!("margin-top:{}pt;", util::round2(v)));
+    }
+    if let Some(v) = p.space_after {
+        style.push_str(&format!("margin-bottom:{}pt;", util::round2(v)));
+    }
+    if let Some(v) = p.line_height {
+        // m of Word's lines in the font (--line, see util::word_line).
+        // --lines too: the runs in fonts of their own take their lines from it.
+        style.push_str(&format!("--lines:{0};line-height:calc({0} * var(--line, 1.15));", util::round2(v)));
+    }
+    if !p.shading.is_empty() {
+        style.push_str(&format!("background-color:{};", p.shading));
+    }
+    if !p.border.is_empty() {
+        style.push_str(&format!("border:{};padding:2pt 4pt;", p.border));
+    }
+    if p.page_break_before {
+        style.push_str("break-before:page;");
+    }
+    if p.keep_with_next {
+        style.push_str("break-after:avoid;");
+    }
+    if p.keep_lines {
+        style.push_str("break-inside:avoid;");
+    }
+    if p.rtl {
+        style.push_str("direction:rtl;");
+    }
+    style
+}
+
+fn paragraph(ctx: &mut Ctx, p: &Paragraph, in_list: bool) -> String {
+    let index = ctx.paragraph_index;
+    ctx.paragraph_index += 1;
+    let (tag, class) = match p.style.as_str() {
+        h @ ("h1" | "h2" | "h3" | "h4" | "h5" | "h6") => (h, ""),
+        "p" | "" => ("p", ""),
+        other => ("p", other),
+    };
+    let mut attrs = String::new();
+    if !class.is_empty() {
+        attrs.push_str(&format!(" class=\"{class}\""));
+    }
+    if p.heading_level().is_some() || !p.bookmark.is_empty() || p.caption_label().is_some() || !p.index_entries().is_empty() {
+        attrs.push_str(&format!(" id=\"{}\"", html_escape(&heading_id(p, index))));
+    }
+    let style = paragraph_style(p);
+    if !style.is_empty() {
+        attrs.push_str(&format!(" style=\"{style}\""));
+    }
+    if p.drop_cap > 0 {
+        attrs.push_str(&format!(" data-drop-cap=\"{}\"", p.drop_cap.min(10)));
+    }
+    if !p.tabs.is_empty() {
+        attrs.push_str(&format!(" data-tabs=\"{}\"", html_escape(&TabStop::list_to_attr(&p.tabs))));
+    }
+    let content = inlines(ctx, &p.inlines);
+    let content = if content.is_empty() { "<br>".to_string() } else { content };
+    let _ = in_list;
+    format!("<{tag}{attrs}>{content}</{tag}>")
+}
+
+pub fn inlines(ctx: &Ctx, list: &[Inline]) -> String {
+    let mut out = String::new();
+    for inline in list {
+        match inline {
+            Inline::Text(run) => {
+                let markup = run_html(run);
+                match ctx.doc.comments.iter().find(|c| !run.marks.comment.is_empty() && c.id == run.marks.comment) {
+                    // The comment itself travels on its span, so a saved page keeps it.
+                    Some(c) => {
+                        let anchor = format!("data-comment=\"{}\"", html_escape(&c.id));
+                        let mut attrs = format!("{anchor} data-comment-text=\"{}\" data-comment-author=\"{}\" data-comment-date=\"{}\"", html_escape(&c.text), html_escape(&c.author), html_escape(&c.date));
+                        if c.done {
+                            attrs.push_str(" data-comment-done=\"1\"");
+                        }
+                        if !c.replies.is_empty() {
+                            attrs.push_str(&format!(" data-comment-replies=\"{}\"", html_escape(&serde_json::to_string(&c.replies).unwrap_or_default())));
+                        }
+                        out.push_str(&markup.replacen(&anchor, &attrs, 1));
+                    }
+                    None => out.push_str(&markup),
+                }
+            }
+            Inline::Image(image) => out.push_str(&image_html(image)),
+            Inline::Break => out.push_str("<br>"),
+            Inline::Tab => out.push_str("<span data-tab=\"1\" class=\"tab\">\t</span>"),
+            Inline::Note { id, endnote } => out.push_str(&format!(
+                "<sup class=\"fn-ref\" data-note=\"{}\"{}><a href=\"#fn-{}\">{}</a></sup>",
+                html_escape(id),
+                if *endnote { " data-endnote=\"1\"" } else { "" },
+                html_escape(id),
+                html_escape(id)
+            )),
+            Inline::Field { field } => out.push_str(&format!("<span class=\"field\" data-field=\"{}\">{}</span>", html_escape(field), html_escape(&field_text(ctx.doc, field)))),
+            // Drawn as MathML; the TeX it is written in stays with it.
+            Inline::Equation { tex, place } => out.push_str(&equation_html(tex, place)),
+            Inline::Shape(shape) => out.push_str(&shape_html(shape)),
+        }
+    }
+    out
+}
+
+pub fn image_html(image: &Image) -> String {
+    let mut style = String::new();
+    if image.width > 0.0 {
+        style.push_str(&format!("width:{}pt;", util::round2(image.width)));
+    }
+    if image.height > 0.0 {
+        style.push_str(&format!("height:{}pt;", util::round2(image.height)));
+    }
+    let (wrap, align) = image.placement();
+    style.push_str(&placement_style(wrap, align, image.x, image.y, image.dist));
+    let mut data = String::new();
+    if wrap != "inline" {
+        data.push_str(&format!(" data-wrap=\"{wrap}\""));
+        if !align.is_empty() {
+            data.push_str(&format!(" data-align=\"{align}\""));
+        }
+        data.push_str(&format!(" data-x=\"{}\" data-y=\"{}\" data-dist=\"{}\"", util::round2(image.x), util::round2(image.y), util::round2(image.dist)));
+    }
+    let caption = if image.caption.is_empty() { String::new() } else { format!(" data-caption=\"{}\"", html_escape(&image.caption)) };
+    format!("<img src=\"{}\" alt=\"{}\" style=\"{style}\"{data}{caption}>", html_escape(&image.src), html_escape(&image.alt))
+}
+
+/// The CSS of a picture's placement (the editor's editor/placement.js writes the same).
+pub fn placement_style(wrap: &str, align: &str, x: f32, y: f32, dist: f32) -> String {
+    let d = util::round2(dist.max(0.0));
+    match wrap {
+        "square" if align == "right" => format!("float:right;margin:0 0 {d}pt {d}pt;"),
+        "square" => format!("float:left;margin:0 {d}pt {d}pt 0;"),
+        "topBottom" => {
+            let (l, r) = match align {
+                "center" => ("auto", "auto"),
+                "right" => ("auto", "0"),
+                _ => ("0", "auto"),
+            };
+            format!("display:block;margin:{d}pt {r} {d}pt {l};")
+        }
+        "behind" | "front" => format!("position:absolute;left:{}pt;top:{}pt;z-index:{};", util::round2(x), util::round2(y), if wrap == "behind" { -1 } else { 3 }),
+        _ => String::new(),
+    }
+}
+
+/// A shape's or an equation's placement as CSS and data attributes (none for in line).
+pub fn place_html(place: &Place) -> (String, String) {
+    if place.is_inline() {
+        return (String::new(), String::new());
+    }
+    let style = placement_style(&place.wrap, &place.align, place.x, place.y, place.dist);
+    let mut data = format!(" data-wrap=\"{}\"", html_escape(&place.wrap));
+    if !place.align.is_empty() {
+        data.push_str(&format!(" data-align=\"{}\"", html_escape(&place.align)));
+    }
+    data.push_str(&format!(" data-x=\"{}\" data-y=\"{}\" data-dist=\"{}\"", util::round2(place.x), util::round2(place.y), util::round2(place.dist)));
+    (style, data)
+}
+
+pub fn equation_html(tex: &str, place: &Place) -> String {
+    let (style, data) = place_html(place);
+    let style = if style.is_empty() { String::new() } else { format!(" style=\"{style}\"") };
+    format!("<span class=\"math\" data-tex=\"{}\"{data}{style} contenteditable=\"false\">{}</span>", html_escape(tex), crate::math::to_mathml(tex, false))
+}
+
+pub fn shape_html(shape: &Shape) -> String {
+    let (place_style, place_data) = place_html(&shape.place);
+    let stroke = if shape.stroke.is_empty() { "#404040" } else { shape.stroke.as_str() };
+    let outline = crate::shapes::background(&shape.kind, shape.width, shape.height, &shape.fill, stroke, shape.stroke_width);
+    format!(
+        "<span class=\"shape\" data-shape=\"{}\" data-w=\"{}\" data-h=\"{}\" data-fill=\"{}\" data-stroke=\"{}\" data-sw=\"{}\" data-float=\"{}\"{place_data} style=\"display:inline-block;width:{}pt;height:{}pt;background:{};border:{}pt solid {};{}{place_style}\">{}</span>",
+        html_escape(&shape.kind),
+        shape.width,
+        shape.height,
+        html_escape(&shape.fill),
+        html_escape(&shape.stroke),
+        shape.stroke_width,
+        html_escape(&shape.float),
+        shape.width,
+        shape.height,
+        // A drawn outline (star, heart …) is a picture behind the text; the border keeps its room.
+        outline.clone().unwrap_or_else(|| if shape.fill.is_empty() { "transparent".to_string() } else { shape.fill.clone() }),
+        shape.stroke_width,
+        if outline.is_some() { "transparent" } else { stroke },
+        if shape.kind == "ellipse" { "border-radius:50%;" } else if shape.kind == "roundrect" { "border-radius:10pt;" } else { "" },
+        html_escape(&shape.text)
+    )
+}
+
+pub fn run_html(run: &TextRun) -> String {
+    let m = &run.marks;
+    let mut text = html_escape(&run.text);
+    if text.contains("  ") {
+        text = text.replace("  ", " \u{a0}");
+    }
+    let mut style = String::new();
+    if !m.color.is_empty() {
+        style.push_str(&format!("color:{};", m.color));
+    }
+    if !m.highlight.is_empty() {
+        style.push_str(&format!("background-color:{};", m.highlight));
+    }
+    if !m.font.is_empty() {
+        style.push_str(&format!("font-family:'{}';", m.font.replace('\'', "")));
+        if !run.text.trim().is_empty() {
+            style.push_str(&format!("--run-line:{};", run_line(run)));
+        }
+    }
+    if m.size > 0.0 {
+        style.push_str(&format!("font-size:{}pt;", util::round2(m.size)));
+    }
+    if m.small_caps {
+        style.push_str("font-variant:small-caps;");
+    }
+    if m.caps {
+        style.push_str("text-transform:uppercase;");
+    }
+    if m.spacing != 0.0 {
+        style.push_str(&format!("letter-spacing:{}pt;", util::round2(m.spacing)));
+    }
+    if !m.underline.is_empty() && m.underline != "single" {
+        style.push_str(&format!("text-decoration-style:{};", if m.underline == "dashed" { "dashed" } else { m.underline.as_str() }));
+    }
+    if !style.is_empty() {
+        text = format!("<span style=\"{style}\">{text}</span>");
+    }
+    if m.code {
+        text = format!("<code>{text}</code>");
+    }
+    if m.sup {
+        text = format!("<sup>{text}</sup>");
+    }
+    if m.sub {
+        text = format!("<sub>{text}</sub>");
+    }
+    if m.strike {
+        text = format!("<s>{text}</s>");
+    }
+    if !m.underline.is_empty() {
+        text = format!("<u>{text}</u>");
+    }
+    if m.italic {
+        text = format!("<em>{text}</em>");
+    }
+    if m.bold {
+        text = format!("<strong>{text}</strong>");
+    }
+    if !m.link.is_empty() {
+        text = format!("<a href=\"{}\">{text}</a>", html_escape(&m.link));
+    }
+    if !m.comment.is_empty() {
+        text = format!("<span data-comment=\"{}\">{text}</span>", html_escape(&m.comment));
+    }
+    if let Some(change) = &m.ins {
+        text = format!("<ins data-author=\"{}\" data-date=\"{}\">{text}</ins>", html_escape(&change.author), html_escape(&change.date));
+    }
+    if let Some(change) = &m.del {
+        text = format!("<del data-author=\"{}\" data-date=\"{}\">{text}</del>", html_escape(&change.author), html_escape(&change.date));
+    }
+    text
+}
+
+fn table(ctx: &mut Ctx, t: &Table) -> String {
+    let borders = if t.borders.is_empty() { "grid" } else { t.borders.as_str() };
+    let mut attrs = format!(" class=\"{borders}\" data-borders=\"{borders}\"");
+    if !t.style.is_empty() {
+        attrs.push_str(&format!(" data-style=\"{}\"", html_escape(&t.style)));
+    }
+    // The text goes around a square table (on the side away from it), else it stands alone on its lines.
+    let mut style = if t.wrap == "square" {
+        let d = util::round2(t.dist.max(0.0));
+        let right = t.align == "right";
+        attrs.push_str(&format!(" data-wrap=\"square\" data-dist=\"{d}\""));
+        if right { format!("float:right;margin:0 0 {d}pt {d}pt;") } else { format!("float:left;margin:0 {d}pt {d}pt 0;") }
+    } else {
+        match t.align.as_str() {
+            "center" => "margin-left:auto;margin-right:auto;".to_string(),
+            "right" => "margin-left:auto;".to_string(),
+            _ => String::new(),
+        }
+    };
+    // Set column widths are exact (as in Word): a fixed layout as wide as the columns together.
+    if !t.widths.is_empty() {
+        style.push_str(&format!("width:{}pt;table-layout:fixed;", util::round2(t.widths.iter().sum())));
+    }
+    if !style.is_empty() {
+        attrs.push_str(&format!(" style=\"{style}\""));
+    }
+    let mut out = format!("<table{attrs}>");
+    if !t.caption.is_empty() {
+        out.push_str(&format!("<caption>{}</caption>", html_escape(&t.caption)));
+    }
+    if !t.widths.is_empty() {
+        out.push_str("<colgroup>");
+        for w in &t.widths {
+            out.push_str(&format!("<col style=\"width:{}pt\">", util::round2(*w)));
+        }
+        out.push_str("</colgroup>");
+    }
+    for (index, row) in t.rows.iter().enumerate() {
+        let header = (index as u32) < t.header_rows;
+        let height = if row.height > 0.0 { format!(" style=\"height:{}pt\"", row.height) } else { String::new() };
+        out.push_str(&format!("<tr{height}>"));
+        for cell in &row.cells {
+            let tag = if header { "th" } else { "td" };
+            let mut attrs = String::new();
+            if cell.colspan > 1 {
+                attrs.push_str(&format!(" colspan=\"{}\"", cell.colspan));
+            }
+            if cell.rowspan > 1 {
+                attrs.push_str(&format!(" rowspan=\"{}\"", cell.rowspan));
+            }
+            let mut style = String::new();
+            if !cell.shading.is_empty() {
+                style.push_str(&format!("background-color:{};", cell.shading));
+            }
+            if !cell.valign.is_empty() {
+                style.push_str(&format!("vertical-align:{};", cell.valign));
+            }
+            if !style.is_empty() {
+                attrs.push_str(&format!(" style=\"{style}\""));
+            }
+            out.push_str(&format!("<{tag}{attrs}>{}</{tag}>", blocks(ctx, &cell.blocks)));
+        }
+        out.push_str("</tr>");
+    }
+    out.push_str("</table>");
+    out
+}

@@ -1,0 +1,20 @@
+"$schema" = "schemas/schema.json"
+
+[default]
+description = "Everything the start screen and the four functions need: the suite information, preferences, recent files, switching between the functions and the screen change's picture."
+permissions = [
+  "allow-info",
+  "allow-take-action",
+  "allow-drawn",
+  "allow-set-prefs",
+  "allow-recent-list",
+  "allow-recent-add",
+  "allow-recent-remove",
+  "allow-recent-clear",
+  "allow-switch-to",
+  "allow-open-files",
+  "allow-snapshot",
+  "allow-clipboard",
+  "allow-example-name",
+  "allow-handover",
+]

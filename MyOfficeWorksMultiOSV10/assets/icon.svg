@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- MyOfficeWorks: four windows on a raised tile, two by two, each a colour and one abstract white
+       mark — documents (blue, lines), presentations (orange, a podium), charts (green, bars) and
+       diagrams (pink, two boxes and a connector); the group sits in the middle of the tile's face. -->
+  <defs>
+    <linearGradient id="face" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#7b8cff"/>
+      <stop offset="0.5" stop-color="#4b4fdc"/>
+      <stop offset="1" stop-color="#2a2394"/>
+    </linearGradient>
+    <radialGradient id="light" cx="0.28" cy="0.2" r="0.8">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.4"/>
+      <stop offset="0.6" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="wall" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#1a1468"/>
+      <stop offset="0.5" stop-color="#2c249a"/>
+      <stop offset="1" stop-color="#120d4c"/>
+    </linearGradient>
+    <linearGradient id="bevel" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.8"/>
+      <stop offset="0.45" stop-color="#ffffff" stop-opacity="0.12"/>
+      <stop offset="1" stop-color="#0a0638" stop-opacity="0.5"/>
+    </linearGradient>
+    <linearGradient id="blue" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5fa8ff"/><stop offset="1" stop-color="#2160d6"/></linearGradient>
+    <linearGradient id="orange" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffb066"/><stop offset="1" stop-color="#ec6526"/></linearGradient>
+    <linearGradient id="green" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4fe0a3"/><stop offset="1" stop-color="#12925a"/></linearGradient>
+    <linearGradient id="pink" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff7ab8"/><stop offset="1" stop-color="#d61f69"/></linearGradient>
+    <linearGradient id="shine" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="drop" x="-20%" y="-20%" width="140%" height="150%">
+      <feDropShadow dx="0" dy="18" stdDeviation="20" flood-color="#06032a" flood-opacity="0.45"/>
+    </filter>
+    <filter id="win" x="-25%" y="-25%" width="150%" height="160%">
+      <feDropShadow dx="0" dy="14" stdDeviation="12" flood-color="#0b0640" flood-opacity="0.5"/>
+    </filter>
+  </defs>
+
+  <!-- the tile: side wall, face, light, bevelled rim -->
+  <g filter="url(#drop)">
+    <rect x="96" y="132" width="832" height="820" rx="190" fill="url(#wall)"/>
+    <rect x="96" y="88" width="832" height="832" rx="190" fill="url(#face)"/>
+  </g>
+  <rect x="96" y="88" width="832" height="832" rx="190" fill="url(#light)"/>
+  <rect x="104" y="96" width="816" height="816" rx="184" fill="none" stroke="url(#bevel)" stroke-width="16"/>
+
+  <!-- documents -->
+  <g filter="url(#win)">
+    <rect x="198" y="240" width="300" height="250" rx="42" fill="#1a4fb8"/>
+    <rect x="198" y="228" width="300" height="250" rx="42" fill="url(#blue)"/>
+    <path d="M240 228h216a42 42 0 0 1 42 42v12H198v-12a42 42 0 0 1 42-42z" fill="url(#shine)"/>
+    <rect x="258" y="298" width="180" height="22" rx="11" fill="#ffffff"/>
+    <rect x="258" y="342" width="180" height="22" rx="11" fill="#ffffff" opacity="0.85"/>
+    <rect x="258" y="386" width="116" height="22" rx="11" fill="#ffffff" opacity="0.85"/>
+  </g>
+  <!-- presentations -->
+  <g filter="url(#win)">
+    <rect x="526" y="240" width="300" height="250" rx="42" fill="#b8460f"/>
+    <rect x="526" y="228" width="300" height="250" rx="42" fill="url(#orange)"/>
+    <path d="M568 228h216a42 42 0 0 1 42 42v12H526v-12a42 42 0 0 1 42-42z" fill="url(#shine)"/>
+    <circle cx="676" cy="295" r="15" fill="#ffffff"/>
+    <rect x="620" y="317" width="112" height="20" rx="10" fill="#ffffff"/>
+    <path d="M633 347h86l-11 58h-64z" fill="#ffffff" opacity="0.9"/>
+    <rect x="617" y="409" width="118" height="14" rx="7" fill="#ffffff" opacity="0.9"/>
+  </g>
+  <!-- charts -->
+  <g filter="url(#win)">
+    <rect x="198" y="530" width="300" height="250" rx="42" fill="#0d7146"/>
+    <rect x="198" y="518" width="300" height="250" rx="42" fill="url(#green)"/>
+    <path d="M240 518h216a42 42 0 0 1 42 42v12H198v-12a42 42 0 0 1 42-42z" fill="url(#shine)"/>
+    <rect x="259" y="648" width="46" height="70" rx="10" fill="#ffffff" opacity="0.85"/>
+    <rect x="325" y="608" width="46" height="110" rx="10" fill="#ffffff" opacity="0.92"/>
+    <rect x="391" y="568" width="46" height="150" rx="10" fill="#ffffff"/>
+  </g>
+  <!-- diagrams -->
+  <g filter="url(#win)">
+    <rect x="526" y="530" width="300" height="250" rx="42" fill="#9d1550"/>
+    <rect x="526" y="518" width="300" height="250" rx="42" fill="url(#pink)"/>
+    <path d="M568 518h216a42 42 0 0 1 42 42v12H526v-12a42 42 0 0 1 42-42z" fill="url(#shine)"/>
+    <path d="M626 631V683H680" fill="none" stroke="#ffffff" stroke-width="14" stroke-linecap="round" stroke-linejoin="round" opacity="0.9"/>
+    <rect x="581" y="573" width="90" height="60" rx="12" fill="#ffffff"/>
+    <rect x="681" y="653" width="90" height="60" rx="12" fill="#ffffff"/>
+  </g>
+</svg>

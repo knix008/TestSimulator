@@ -1,0 +1,201 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "MyOfficeWorks",
+  "mainBinaryName": "MyOfficeWorks",
+  "version": "1.0.0",
+  "identifier": "com.shkwon.myofficeworks",
+  "build": {
+    "frontendDist": "../launcher"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [],
+    "security": {
+      "csp": null,
+      "assetProtocol": {
+        "enable": true,
+        "scope": [
+          "$APPDATA/**",
+          "$APPLOCALDATA/**",
+          "$APPCONFIG/**"
+        ]
+      }
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "publisher": "SHKWON",
+    "copyright": "Copyright (c) SHKWON (knix008@naver.com)",
+    "category": "Productivity",
+    "shortDescription": "Documents, presentations and charts",
+    "longDescription": "MyOfficeWorks puts three programs behind one start screen: MyDocs (documents and page layout, .mdoc; opens DOCX, ODT, RTF, HTML, Markdown, text and EPUB), MySpeechMaster (presentations, posters, cards and letters, .spch; opens PPTX and ODP) and MyChartMaster (charts with a full data sheet, .mychart; opens XLSX, ODS, CSV, JSON and XML). Each program keeps its own menus and tool bar in the same window layout; colour theme, language and recent files are shared.",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "resources": {
+      "../apps/docs/src-tauri/icons/mdoc.ico": "mdoc.ico",
+      "../apps/docs/src-tauri/icons/mdoc.icns": "mdoc.icns",
+      "../apps/docs/src-tauri/icons/mdoc.png": "mdoc.png",
+      "../apps/speech/src-tauri/icons/document.ico": "spch.ico",
+      "../apps/speech/src-tauri/icons/document.icns": "spch.icns",
+      "../apps/speech/src-tauri/icons/document.png": "spch.png",
+      "../apps/chart/src-tauri/icons/project.ico": "chart.ico",
+      "../apps/chart/src-tauri/icons/project.icns": "chart.icns",
+      "../apps/chart/src-tauri/icons/project.png": "chart.png",
+      "../apps/chart/docs/UserGuide.html": "docs/UserGuide.html",
+      "../apps/chart/docs/UserGuide.en.html": "docs/UserGuide.en.html",
+      "../apps/chart/docs/Tutorial.html": "docs/Tutorial.html",
+      "../apps/chart/docs/Tutorial.en.html": "docs/Tutorial.en.html",
+      "../apps/chart/docs/images/": "docs/images/",
+      "../samples/": "samples/",
+      "../guide/": "guide/",
+      "../apps/diagram/src-tauri/icons/drawing.ico": "mdg.ico",
+      "../apps/diagram/src-tauri/icons/drawing.icns": "mdg.icns",
+      "../apps/diagram/src-tauri/icons/drawing.png": "mdg.png",
+      "../apps/diagram/docs/UsersGuide.html": "diagram-docs/UsersGuide.html",
+      "../apps/diagram/docs/UsersGuide.en.html": "diagram-docs/UsersGuide.en.html",
+      "../apps/diagram/docs/Tutorial.html": "diagram-docs/Tutorial.html",
+      "../apps/diagram/docs/Tutorial.en.html": "diagram-docs/Tutorial.en.html",
+      "../apps/diagram/docs/tutorial/images/": "diagram-docs/tutorial/images/",
+      "../apps/diagram/samples/": "diagram-samples/"
+    },
+    "fileAssociations": [
+      {
+        "ext": [
+          "mdoc"
+        ],
+        "name": "MyOfficeWorks.Document",
+        "description": "MyOfficeWorks Document",
+        "mimeType": "application/x-mydocs",
+        "role": "Editor"
+      },
+      {
+        "ext": [
+          "spch",
+          "myspeech"
+        ],
+        "name": "MyOfficeWorks.Presentation",
+        "description": "MyOfficeWorks Presentation",
+        "mimeType": "application/x-spch",
+        "role": "Editor"
+      },
+      {
+        "ext": [
+          "mychart"
+        ],
+        "name": "MyOfficeWorks.Chart",
+        "description": "MyOfficeWorks Chart",
+        "mimeType": "application/x-mychart",
+        "role": "Editor"
+      },
+      {
+        "ext": [
+          "mdg",
+          "mdgt"
+        ],
+        "name": "MyOfficeWorks.Diagram",
+        "description": "MyOfficeWorks Diagram",
+        "mimeType": "application/x-mydiagram",
+        "role": "Editor"
+      },
+      {
+        "ext": [
+          "docx",
+          "doc",
+          "odt",
+          "rtf"
+        ],
+        "name": "MyOfficeWorks.TextDocument",
+        "description": "Text Document",
+        "role": "Editor",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "pptx",
+          "ppt",
+          "odp"
+        ],
+        "name": "MyOfficeWorks.Slides",
+        "description": "Presentation",
+        "role": "Editor",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "xlsx",
+          "xls",
+          "ods",
+          "csv"
+        ],
+        "name": "MyOfficeWorks.Sheet",
+        "description": "Spreadsheet",
+        "role": "Editor",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "vsdx",
+          "vstx"
+        ],
+        "name": "MyOfficeWorks.VsdxDrawing",
+        "description": "Drawing",
+        "role": "Editor",
+        "rank": "Alternate"
+      }
+    ],
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": [
+          "Korean",
+          "English"
+        ],
+        "displayLanguageSelector": true,
+        "installerIcon": "icons/icon.ico",
+        "headerImage": "windows/installerHeader.bmp",
+        "sidebarImage": "windows/installerSidebar.bmp",
+        "installerHooks": "windows/hooks.nsh",
+        "startMenuFolder": "MyOfficeWorks"
+      }
+    },
+    "macOS": {
+      "minimumSystemVersion": "11.0"
+    },
+    "linux": {
+      "deb": {
+        "depends": [
+          "libwebkit2gtk-4.1-0",
+          "libgtk-3-0"
+        ],
+        "files": {
+          "/usr/share/mime/packages/myofficeworks.xml": "linux/myofficeworks.xml",
+          "/usr/share/icons/hicolor/256x256/mimetypes/application-x-mydocs.png": "../apps/docs/src-tauri/icons/mdoc.png",
+          "/usr/share/icons/hicolor/256x256/mimetypes/application-x-spch.png": "../apps/speech/src-tauri/icons/document.png",
+          "/usr/share/icons/hicolor/256x256/mimetypes/application-x-mychart.png": "../apps/chart/src-tauri/icons/project.png"
+        },
+        "postInstallScript": "linux/postinst.sh",
+        "postRemoveScript": "linux/postrm.sh"
+      },
+      "rpm": {
+        "depends": [
+          "webkit2gtk4.1",
+          "gtk3"
+        ],
+        "files": {
+          "/usr/share/mime/packages/myofficeworks.xml": "linux/myofficeworks.xml",
+          "/usr/share/icons/hicolor/256x256/mimetypes/application-x-mydocs.png": "../apps/docs/src-tauri/icons/mdoc.png",
+          "/usr/share/icons/hicolor/256x256/mimetypes/application-x-spch.png": "../apps/speech/src-tauri/icons/document.png",
+          "/usr/share/icons/hicolor/256x256/mimetypes/application-x-mychart.png": "../apps/chart/src-tauri/icons/project.png"
+        },
+        "postInstallScript": "linux/postinst.sh",
+        "postRemoveScript": "linux/postrm.sh"
+      }
+    }
+  }
+}

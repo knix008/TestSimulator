@@ -1,0 +1,53 @@
+/* package tables: cell selection, border resize guides, Draw Table / Eraser, style gallery, worksheet editor */
+.tbl-cellsel { position: absolute; pointer-events: none; background: rgba(59, 130, 246, .18); outline: 2px solid var(--accent, #3b82f6); outline-offset: -1px; z-index: 3; }
+.tbl-guide { position: absolute; pointer-events: none; z-index: 4; }
+.tbl-guide.v { width: 0; border-left: 1.5px dashed var(--accent, #3b82f6); }
+.tbl-guide.h { height: 0; border-top: 1.5px dashed var(--accent, #3b82f6); }
+.tbl-pen-trail { position: absolute; height: 0; border-top: 2px solid #f97316; transform-origin: 0 50%; pointer-events: none; z-index: 4; }
+.tbl-pen-trail.erase { border-top-color: #ec4899; border-top-style: dashed; }
+.tbl-draw-box { position: absolute; border: 1.5px solid #f97316; background: rgba(249, 115, 22, .06); pointer-events: none; z-index: 4; }
+body.tbl-drawing #canvas-scroll { cursor: crosshair !important; }
+body.tbl-erasing #canvas-scroll { cursor: cell !important; }
+body.tbl-col-resizing, body.tbl-col-resizing * { cursor: col-resize !important; }
+body.tbl-row-resizing, body.tbl-row-resizing * { cursor: row-resize !important; }
+
+/* style button in the Task Pane */
+.tbl-style-btn { display: flex; align-items: center; justify-content: space-between; gap: 6px; height: 26px; min-width: 0; padding: 0 6px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg-secondary, transparent); color: var(--text); cursor: pointer; overflow: hidden; }
+.tbl-style-btn > svg:first-child { width: 46px; height: 22px; flex: none; }
+.tbl-style-btn > span { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; font-size: 12px; line-height: 16px; }
+.tbl-style-btn > svg:last-child { width: 12px; height: 12px; flex: none; }
+
+/* gallery (popover and dialog) */
+.tbl-gallery { max-height: 460px; overflow: auto; padding: 8px; }
+.tbl-gallery .gallery-head { font-size: 12px; font-weight: 600; margin: 6px 2px 4px; color: var(--text-secondary, inherit); }
+.tbl-gallery-grid { display: grid; grid-template-columns: repeat(7, 80px); gap: 4px; }
+.tbl-style-cell { width: 80px; height: 45px; padding: 3px; border: 1px solid var(--border); border-radius: 4px; background: #fff; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+.tbl-style-cell:hover { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.tbl-style-cell.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+.tbl-style-cell svg { width: 72px; height: 37px; display: block; }
+.tbl-gallery-foot { display: flex; gap: 6px; margin-top: 8px; }
+
+/* conditional highlighting rules */
+.tbl-rules { display: flex; flex-direction: column; gap: 6px; max-height: 360px; overflow: auto; }
+.tbl-rule { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.tbl-rule input[type=text] { height: 26px; width: 90px; box-sizing: border-box; }
+.tbl-rule .tbl-rule-range { width: 110px; }
+.tbl-rule select { height: 26px; }
+.tbl-rule .color-btn { height: 26px; width: 92px; }
+.tbl-rule-lbl { font-size: 12px; }
+
+/* worksheet editor */
+.ws-editor { display: flex; flex-direction: column; gap: 8px; }
+.ws-bar { display: flex; align-items: center; gap: 6px; }
+.ws-ref { min-width: 44px; height: 26px; line-height: 26px; text-align: center; border: 1px solid var(--border); border-radius: 4px; font-size: 12px; }
+.ws-fx svg { width: 18px; height: 18px; display: block; }
+.ws-formula { flex: 1 1 auto; height: 26px; box-sizing: border-box; font-family: Consolas, monospace; }
+.ws-main { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 10px; align-items: start; }
+.ws-grid-box { max-height: 300px; overflow: auto; border: 1px solid var(--border); }
+.ws-grid { border-collapse: collapse; font-size: 12px; }
+.ws-grid th { background: var(--bg-tertiary, #eee); font-weight: 500; padding: 0 6px; height: 24px; border: 1px solid var(--border); position: sticky; top: 0; }
+.ws-grid td { border: 1px solid var(--border); padding: 0; }
+.ws-grid input { width: 86px; height: 24px; border: 0; box-sizing: border-box; padding: 0 4px; background: transparent; color: var(--text); font: inherit; }
+.ws-grid input.on { outline: 2px solid #217346; outline-offset: -2px; }
+.ws-preview { position: relative; overflow: auto; max-height: 200px; border: 1px solid var(--border); background: #fff; }
+.ws-preview .el-sheet-box { position: relative !important; }

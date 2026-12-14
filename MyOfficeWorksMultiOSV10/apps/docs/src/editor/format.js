@@ -1,0 +1,886 @@
+// Formatting the selection: character marks, fonts and colours, paragraph styles and layout,
+// lists, case. Each function works on the current selection inside the editable root it is in.
+// The browser's editing commands do the splitting of text runs; everything they would write in a
+// form the document model does not read (<font size>, <b> with a style) is put right afterwards.
+
+export const PARAGRAPH_STYLES = ['p', 'title', 'subtitle', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'quote', 'intense', 'code', 'caption', 'nospacing'];
+const CLASS_STYLES = new Set(['title', 'subtitle', 'quote', 'intense', 'code', 'caption', 'nospacing']);
+const BLOCK_TAGS = new Set(['P', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'LI', 'DIV', 'BLOCKQUOTE', 'PRE', 'TD', 'TH']);
+export const LINE_SPACINGS = [1, 1.15, 1.5, 2, 2.5, 3];
+export const FONT_SIZES = [8, 9, 10, 10.5, 11, 12, 14, 16, 18, 20, 24, 28, 32, 36, 48, 60, 72];
+export const BULLET_FORMATS = ['disc', 'circle', 'square'];
+export const NUMBER_FORMATS = ['decimal', 'lower-alpha', 'upper-alpha', 'lower-roman', 'upper-roman', 'decimal-leading-zero', 'hangul'];
+
+const exec = (command, value = null) => document.execCommand(command, false, value);
+
+export function selectionRange() {
+  const sel = globalThis.getSelection();
+  return sel?.rangeCount ? sel.getRangeAt(0) : null;
+}
+
+/** The editable root that holds the selection (body, notes or a header being edited). */
+export function editableRoot(node) {
+  let el = node?.nodeType === 1 ? node : node?.parentElement;
+  let root = null;
+  while (el) {
+    if (el.isContentEditable && el.getAttribute('contenteditable') === 'true') root = el;
+    el = el.parentElement;
+  }
+  return root;
+}
+
+/** The block that holds `node` (a paragraph, heading, list item, cell). */
+export function blockOf(node, root) {
+  let el = node?.nodeType === 1 ? node : node?.parentElement;
+  while (el && el !== root) {
+    if (BLOCK_TAGS.has(el.tagName) && !(el.tagName === 'DIV' && (el.querySelector('p, h1, h2, h3, h4, h5, h6, ul, ol, table') || el.classList.contains('note')))) return el;
+    el = el.parentElement;
+  }
+  return null;
+}
+
+/** Every block the selection touches (inner-most blocks: the paragraphs in a cell, not the cell). */
+export function selectedBlocks(root) {
+  const range = selectionRange();
+  if (!range || !root?.contains(range.commonAncestorContainer)) return [];
+  const first = blockOf(range.startContainer.nodeType === 1 ? range.startContainer.childNodes[range.startOffset] ?? range.startContainer : range.startContainer, root);
+  if (range.collapsed) return first ? [first] : [];
+  const all = [...root.querySelectorAll('p, h1, h2, h3, h4, h5, h6, li, pre, blockquote, td, th')].filter((el) => {
+    if (el.matches('td, th') && el.querySelector('p, h1, h2, h3, h4, h5, h6, li')) return false;
+    if (el.tagName === 'LI' && el.querySelector(':scope > p, :scope > h1, :scope > h2, :scope > h3')) return false;
+    return range.intersectsNode(el);
+  });
+  return all.length ? all : first ? [first] : [];
+}
+
+// ───────────────────────── characters
+
+/** bold, italic, underline, strikeThrough, superscript, subscript. */
+export function toggleMark(command) {
+  exec('styleWithCSS', false);
+  exec(command);
+}
+
+export function markState(command) {
+  try { return document.queryCommandState(command); } catch { return false; }
+}
+
+export function setColor(color) {
+  exec('styleWithCSS', true);
+  exec('foreColor', color);
+  exec('styleWithCSS', false);
+}
+
+export function setHighlight(color) {
+  exec('styleWithCSS', true);
+  exec('hiliteColor', color || 'transparent');
+  exec('styleWithCSS', false);
+}
+
+export function setFont(family) {
+  exec('styleWithCSS', true);
+  exec('fontName', family);
+  exec('styleWithCSS', false);
+}
+
+/** A size in points: the browser marks the text <font size=7>, which becomes a span with the size. */
+export function setFontSize(root, pt) {
+  exec('styleWithCSS', false);
+  exec('fontSize', '7');
+  for (const font of root.querySelectorAll('font[size="7"]')) {
+    const span = document.createElement('span');
+    span.style.fontSize = `${pt}pt`;
+    for (const attr of ['color', 'face']) if (font.getAttribute(attr)) span.style[attr === 'face' ? 'fontFamily' : 'color'] = font.getAttribute(attr);
+    // Inner sizes give way to the new one.
+    for (const inner of font.querySelectorAll('[style*="font-size"]')) inner.style.fontSize = '';
+    span.append(...font.childNodes);
+    font.replaceWith(span);
+    reselect(span);
+  }
+}
+
+/** One step larger or smaller (the list of sizes). */
+export function growFont(root, direction) {
+  const current = currentFontSize();
+  const next = direction > 0 ? FONT_SIZES.find((s) => s > current + 0.01) ?? current + 6 : [...FONT_SIZES].reverse().find((s) => s < current - 0.01) ?? Math.max(1, current - 1);
+  setFontSize(root, next);
+}
+
+function reselect(el) {
+  const sel = getSelection();
+  if (!sel.rangeCount || !sel.getRangeAt(0).collapsed) return;
+  const range = document.createRange();
+  range.selectNodeContents(el);
+  sel.removeAllRanges();
+  sel.addRange(range);
+}
+
+/** The element the caret is in (for the format panel). */
+export function caretElement() {
+  const range = selectionRange();
+  if (!range) return null;
+  const node = range.startContainer;
+  if (node.nodeType === 1) return node.childNodes[range.startOffset]?.nodeType === 1 ? node.childNodes[range.startOffset] : node;
+  return node.parentElement;
+}
+
+export function currentFontSize() {
+  const el = caretElement();
+  return el ? Math.round((parseFloat(getComputedStyle(el).fontSize) * 72 / 96) * 2) / 2 : 11;
+}
+
+/** Bold, italic … as the panel shows them. */
+export function currentMarks() {
+  const el = caretElement();
+  const style = el ? getComputedStyle(el) : null;
+  const family = style?.fontFamily?.split(',')[0]?.replace(/["']/g, '').trim() ?? '';
+  return {
+    bold: markState('bold'),
+    italic: markState('italic'),
+    underline: markState('underline'),
+    strike: markState('strikeThrough'),
+    sup: markState('superscript'),
+    sub: markState('subscript'),
+    size: currentFontSize(),
+    font: family,
+    color: style ? rgbToHex(style.color) : '#000000',
+    highlight: style ? rgbToHex(backgroundOf(el)) : '',
+    smallCaps: style?.fontVariantCaps === 'small-caps' || style?.fontVariant === 'small-caps',
+    caps: style?.textTransform === 'uppercase',
+    spacing: style ? (parseFloat(style.letterSpacing) || 0) * 72 / 96 : 0,
+  };
+}
+
+function backgroundOf(el) {
+  let node = el;
+  while (node && node.getAttribute?.('contenteditable') !== 'true' && !/^(P|H[1-6]|LI|TD|TH)$/.test(node.tagName)) {
+    const bg = getComputedStyle(node).backgroundColor;
+    if (bg && bg !== 'rgba(0, 0, 0, 0)' && bg !== 'transparent') return bg;
+    node = node.parentElement;
+  }
+  return '';
+}
+
+export function rgbToHex(value) {
+  const m = /rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/.exec(value ?? '');
+  if (!m) return /^#[0-9a-f]{6}$/i.test(value ?? '') ? value : '';
+  if (m[4] !== undefined && Number(m[4]) === 0) return '';
+  return `#${[m[1], m[2], m[3]].map((n) => Number(n).toString(16).padStart(2, '0')).join('')}`;
+}
+
+/** A CSS property on the selected text (wrapped in spans): letter spacing, small caps, all caps. */
+export function styleSelection(root, property, value) {
+  const range = selectionRange();
+  if (!range || range.collapsed) return false;
+  for (const span of wrapRange(range, 'span')) span.style.setProperty(property, value);
+  return true;
+}
+
+/** Wraps every piece of text inside `range` in its own `tag` (keeps the structure around it). Returns the wrappers. */
+export function wrapRange(range, tag, attrs = {}) {
+  const pieces = textNodesIn(range);
+  const out = [];
+  for (const { node, start, end } of pieces) {
+    let target = node;
+    if (end < target.length) target.splitText(end);
+    if (start > 0) target = target.splitText(start);
+    if (!target.length) continue;
+    const wrap = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) wrap.setAttribute(k, v);
+    target.replaceWith(wrap);
+    wrap.append(target);
+    out.push(wrap);
+  }
+  if (out.length) {
+    const sel = getSelection();
+    const r = document.createRange();
+    r.setStartBefore(out[0]);
+    r.setEndAfter(out[out.length - 1]);
+    sel.removeAllRanges();
+    sel.addRange(r);
+  }
+  return out;
+}
+
+// ───────────────────────── keeping a selection through a change
+
+/** Where a node + offset is, as a count of characters from the start of `root`'s text. */
+function charOffset(root, node, offset) {
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  let count = 0;
+  if (node.nodeType !== 3) {
+    // A boundary between children: everything before that child counts.
+    const before = node.childNodes[offset] ?? null;
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      if (before && (before === n || before.contains(n) || (before.compareDocumentPosition(n) & Node.DOCUMENT_POSITION_FOLLOWING))) return count;
+      if (!before && !node.contains(n) && (node.compareDocumentPosition(n) & Node.DOCUMENT_POSITION_FOLLOWING)) return count;
+      count += n.length;
+    }
+    return count;
+  }
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    if (n === node) return count + offset;
+    count += n.length;
+  }
+  return count;
+}
+
+/** The node + offset at character `count` of `root`'s text (the end of a text node, not the start of the next). */
+function pointAt(root, count, preferEnd) {
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  let last = null;
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    if (count < n.length || (preferEnd && count === n.length)) return [n, count];
+    count -= n.length;
+    last = n;
+  }
+  return last ? [last, last.length] : [root, root.childNodes.length];
+}
+
+const textLength = (root) => {
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  let total = 0;
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) total += n.length;
+  return total;
+};
+
+/** The selection in `root` as character offsets (anchor and focus, so a backwards drag stays backwards), or null. */
+export function saveTextSelection(root) {
+  const sel = getSelection();
+  if (!root || !sel.rangeCount || sel.isCollapsed || !root.contains(sel.anchorNode) || !root.contains(sel.focusNode)) return null;
+  return { anchor: charOffset(root, sel.anchorNode, sel.anchorOffset), focus: charOffset(root, sel.focusNode, sel.focusOffset), length: textLength(root), text: sel.toString() };
+}
+
+/** Puts a saved selection back when a change moved it but left the text as long as it was. */
+export function restoreTextSelection(root, saved) {
+  if (!saved || !root?.isConnected || textLength(root) !== saved.length) return false;
+  const sel = getSelection();
+  const now = sel.rangeCount && root.contains(sel.anchorNode) ? { anchor: charOffset(root, sel.anchorNode, sel.anchorOffset), focus: charOffset(root, sel.focusNode, sel.focusOffset) } : null;
+  if (now && now.anchor === saved.anchor && now.focus === saved.focus) return false;
+  const backwards = saved.focus < saved.anchor;
+  const [an, ao] = pointAt(root, saved.anchor, backwards);
+  const [fn, fo] = pointAt(root, saved.focus, !backwards);
+  sel.setBaseAndExtent(an, ao, fn, fo);
+  return true;
+}
+
+/** The text nodes in a range with the part of each that is inside it. */
+export function textNodesIn(range) {
+  const root = range.commonAncestorContainer.nodeType === 3 ? range.commonAncestorContainer.parentNode : range.commonAncestorContainer;
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const out = [];
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (!range.intersectsNode(node)) continue;
+    const start = node === range.startContainer ? range.startOffset : 0;
+    const end = node === range.endContainer ? range.endOffset : node.length;
+    if (end > start) out.push({ node, start, end });
+  }
+  return out;
+}
+
+/** UPPER, lower, Title Case, tOGGLE: the selected text changes in place. */
+export function changeCase(mode) {
+  const range = selectionRange();
+  if (!range || range.collapsed) return false;
+  const pieces = textNodesIn(range);
+  let wordStart = true;
+  let sentenceStart = true;
+  for (const { node, start, end } of pieces) {
+    const text = node.data.slice(start, end);
+    let out = '';
+    for (const ch of text) {
+      let c = ch;
+      if (mode === 'upper') c = ch.toUpperCase();
+      else if (mode === 'lower') c = ch.toLowerCase();
+      else if (mode === 'title') c = wordStart ? ch.toUpperCase() : ch.toLowerCase();
+      else if (mode === 'toggle') c = ch === ch.toUpperCase() ? ch.toLowerCase() : ch.toUpperCase();
+      else if (mode === 'sentence') {
+        const letter = ch.toLowerCase() !== ch.toUpperCase();
+        c = letter && sentenceStart ? ch.toUpperCase() : ch.toLowerCase();
+        if (letter) sentenceStart = false;
+        else if (/[.!?]/.test(ch)) sentenceStart = true;
+      }
+      wordStart = /\s/.test(ch);
+      out += c;
+    }
+    node.replaceData(start, end - start, out);
+  }
+  const sel = getSelection();
+  const r = document.createRange();
+  r.setStart(pieces[0].node, pieces[0].start);
+  const last = pieces[pieces.length - 1];
+  r.setEnd(last.node, last.end);
+  sel.removeAllRanges();
+  sel.addRange(r);
+  return true;
+}
+
+export function clearFormatting(root) {
+  exec('removeFormat');
+  exec('unlink');
+  for (const block of selectedBlocks(root)) {
+    block.removeAttribute('style');
+    if (/^H\d$/.test(block.tagName) || block.className) setBlockStyle(block, 'p');
+  }
+}
+
+// ───────────────────────── paragraphs
+
+/** The paragraph style of a block ('p', 'h1' … or a class style). */
+export function blockStyle(block) {
+  if (!block) return 'p';
+  if (/^H[1-6]$/.test(block.tagName)) return block.tagName.toLowerCase();
+  if (block.tagName === 'PRE') return 'code';
+  if (block.tagName === 'BLOCKQUOTE') return 'quote';
+  const cls = [...block.classList].find((c) => CLASS_STYLES.has(c));
+  return cls ?? 'p';
+}
+
+/** Turns a block into another paragraph style (keeps its text, its alignment and spacing). */
+export function setBlockStyle(block, style) {
+  if (!block || block.tagName === 'LI' || block.tagName === 'TD' || block.tagName === 'TH') {
+    if (block) { for (const c of CLASS_STYLES) block.classList.remove(c); if (CLASS_STYLES.has(style)) block.classList.add(style); }
+    return block;
+  }
+  const tag = /^h[1-6]$/.test(style) ? style : 'p';
+  let el = block;
+  if (block.tagName.toLowerCase() !== tag) {
+    el = document.createElement(tag);
+    for (const attr of block.attributes) if (attr.name !== 'id') el.setAttribute(attr.name, attr.value);
+    el.append(...block.childNodes);
+    block.replaceWith(el);
+  }
+  for (const c of CLASS_STYLES) el.classList.remove(c);
+  if (CLASS_STYLES.has(style)) el.classList.add(style);
+  if (!el.className) el.removeAttribute('class');
+  if (!el.childNodes.length) el.innerHTML = '<br>';
+  return el;
+}
+
+export function applyBlockStyle(root, style) {
+  const range = selectionRange();
+  const saved = range ? { sc: range.startContainer, so: range.startOffset, ec: range.endContainer, eo: range.endOffset } : null;
+  const blocks = selectedBlocks(root);
+  const made = blocks.map((block) => setBlockStyle(block, style));
+  // The caret stays where it was when its block was rebuilt (the text nodes moved with it).
+  if (saved && made.length) {
+    try {
+      const r = document.createRange();
+      r.setStart(saved.sc.isConnected ? saved.sc : made[0], saved.sc.isConnected ? saved.so : 0);
+      r.setEnd(saved.ec.isConnected ? saved.ec : made[made.length - 1], saved.ec.isConnected ? saved.eo : 0);
+      getSelection().removeAllRanges();
+      getSelection().addRange(r);
+    } catch { /* the caret stays where the browser put it */ }
+  }
+  return made.length > 0;
+}
+
+export function setAlign(root, align) {
+  for (const block of selectedBlocks(root)) block.style.textAlign = align === 'left' ? '' : align;
+}
+
+export function currentAlign(root) {
+  const block = selectedBlocks(root)[0];
+  const value = block ? getComputedStyle(block).textAlign : 'left';
+  return { start: 'left', end: 'right', center: 'center', justify: 'justify', right: 'right' }[value] ?? 'left';
+}
+
+/**
+ * Word's single line, in ems of the font, as measured in Word (the core's util::WORD_LINES, the
+ * same table): the font's own height, a third more for an East Asian font. The page's --line.
+ */
+export const WORD_LINES = {
+  'malgun gothic': 1.73,
+  '맑은 고딕': 1.73,
+  'segoe ui': 1.33,
+  arial: 1.15,
+  helvetica: 1.15,
+  calibri: 1.22,
+  cambria: 1.17,
+  georgia: 1.14,
+  'times new roman': 1.15,
+  verdana: 1.22,
+  tahoma: 1.21,
+  consolas: 1.17,
+  'courier new': 1.14,
+  batang: 1.3,
+  바탕: 1.3,
+  gulim: 1.3,
+  굴림: 1.3,
+  dotum: 1.3,
+  돋움: 1.3,
+  gungsuh: 1.3,
+  궁서: 1.3,
+  'candara': 1.22,
+  'constantia': 1.22,
+  'corbel': 1.22,
+  'franklin gothic medium': 1.14,
+  'gabriola': 1.7,
+  'impact': 1.22,
+  'lucida console': 1,
+  'palatino linotype': 1.35,
+  'trebuchet ms': 1.16,
+  'comic sans ms': 1.39,
+  'ink free': 1.24,
+  'gadugi': 1.33,
+  'sylfaen': 1.32,
+  'segoe print': 1.77,
+  'sitka text': 1.25,
+  'bahnschrift': 1.2,
+  'ms gothic': 1.3,
+  'yu gothic': 1.67,
+  'simsun': 1.3,
+  'microsoft yahei': 1.71,
+  'microsoft jhenghei': 1.73,
+  'meiryo': 1.95,
+  'nanumgothic': 1.5,
+  'nanum gothic': 1.5,
+  '나눔고딕': 1.5,
+  'noto sans kr': 1.88,
+};
+
+/** The line of a font Word cannot find: it sets the text in Cambria, 1.17 em (measured). */
+export const MISSING_FONT_LINE = 1.17;
+
+/**
+ * Word's single line of `font` in ems ('': the default, Malgun Gothic): the table, else the font
+ * as this computer has it (measuredLine), else a missing font's.
+ */
+export function wordLine(font) {
+  const name = String(font ?? '').trim().replace(/^['"]|['"]$/g, '').toLowerCase() || 'malgun gothic';
+  return WORD_LINES[name] ?? measuredFont(name)?.line ?? MISSING_FONT_LINE;
+}
+
+/**
+ * A font the table does not have, measured here, as Word works its line out (checked in Word
+ * against 25 fonts): a Latin font's line is its own height with its line gap, which is the page's
+ * `line-height: normal`; an East Asian font's is its height without the gap, a third more (1.3 ×).
+ * Null where the font is not on this computer or there is no page to measure on.
+ */
+const MEASURED = new Map();
+let measureCanvas = null;
+export function measuredFont(name) {
+  if (MEASURED.has(name)) return MEASURED.get(name);
+  let result = null;
+  if (typeof document !== 'undefined' && document.body && name) {
+    measureCanvas ??= document.createElement('canvas').getContext('2d');
+    const c = measureCanvas;
+    const family = `'${name.replace(/'/g, '')}'`;
+    const shape = (font, text) => {
+      c.font = `100px ${font}`;
+      const m = c.measureText(text);
+      return [m.width, m.actualBoundingBoxLeft, m.actualBoundingBoxRight, m.actualBoundingBoxAscent, m.actualBoundingBoxDescent].map((v) => Math.round(v * 10)).join();
+    };
+    const latin = 'mmmmmlliWQ@';
+    const installed = shape(`${family}, monospace`, latin) !== shape('monospace', latin) || shape(`${family}, serif`, latin) !== shape('serif', latin);
+    if (installed) {
+      // A glyph of its own: the same drawn whichever font would stand in for it.
+      const own = (ch) => shape(`${family}, 'Batang'`, ch) === shape(`${family}, 'Malgun Gothic'`, ch) && shape(`${family}, 'Batang'`, ch) === shape(`${family}, 'Gulim'`, ch);
+      const hangul = own('가');
+      const eastAsian = hangul || own('一') || own('あ');
+      let line;
+      if (eastAsian) {
+        c.font = `100px ${family}`;
+        const m = c.measureText('Hg');
+        line = ((m.fontBoundingBoxAscent + m.fontBoundingBoxDescent) / 100) * 1.3;
+      } else {
+        const probe = document.createElement('div');
+        probe.style.cssText = `position:absolute;visibility:hidden;white-space:nowrap;font:100px ${family};line-height:normal`;
+        probe.textContent = 'Hg';
+        document.body.append(probe);
+        line = probe.getBoundingClientRect().height / 100;
+        probe.remove();
+      }
+      if (line > 0.5 && line < 4) result = { line: Math.round(line * 100) / 100, hangul, eastAsian };
+    }
+  }
+  MEASURED.set(name, result);
+  return result;
+}
+
+/**
+ * Word's line for Hangul in a font without it: the East Asian font it falls back to (measured):
+ * Malgun Gothic's for Times New Roman and for Chinese and Japanese fonts, a 1.3 em one for others.
+ */
+const HANGUL_FALLBACK_LINES = { 'times new roman': 1.73, 'ms gothic': 1.73, 'yu gothic': 1.73, 'microsoft yahei': 1.73, 'microsoft jhenghei': 1.73, meiryo: 1.73 };
+const hangulFallbackLine = (name) => HANGUL_FALLBACK_LINES[name] ?? (measuredFont(name)?.eastAsian ? 1.73 : 1.3);
+const EAST_ASIAN = ['malgun', '맑은', 'batang', '바탕', 'gulim', '굴림', 'dotum', '돋움', 'gungsuh', '궁서', 'nanum', '나눔', 'noto sans kr', 'noto serif kr', 'cjk', 'apple sd gothic', 'simsun'];
+/** Hangul in this font is its own (it has the glyphs). */
+const ownHangul = (name) => EAST_ASIAN.some((n) => name.includes(n)) || (!(name in HANGUL_FALLBACK_LINES) && measuredFont(name)?.hangul === true);
+const HANGUL = /[가-힣ᄀ-ᇿ㄰-㆏]/;
+const FONTED = '[style*="font-family"], font[face]';
+
+/** Word's single line of text in `family` (ems): the font's, or Hangul's fallback where it has none. */
+function runLine(family, text) {
+  const name = family.replace(/^['"]|['"]$/g, '').toLowerCase();
+  let unit = wordLine(family);
+  if (HANGUL.test(text) && !ownHangul(name)) unit = Math.max(unit, hangulFallbackLine(name));
+  return unit;
+}
+
+/**
+ * How a paragraph whose text has fonts of its own sets its lines, as Word sets each line to its
+ * tallest font: each such run its font's line (`runs`: element → --run-line), and the paragraph
+ * itself (its strut: --text-line, --text-font) the lowest of them in that font, where all of its
+ * text has fonts of its own; text in the style's font keeps the style's line. The core works out
+ * the same (export/html.rs text_line, run_line).
+ */
+export function textLine(block) {
+  const runs = new Map();
+  if (!block.querySelector(FONTED)) return { line: '', font: '', runs };
+  let plain = false;
+  let lowest = null;
+  const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const text = node.data;
+    if (!text.trim()) continue;
+    const fonted = node.parentElement?.closest(FONTED);
+    if (!fonted || !block.contains(fonted)) { plain = true; continue; }
+    const family = (fonted.style.fontFamily || fonted.getAttribute('face') || '').split(',')[0].trim();
+    const unit = Math.max(runs.get(fonted) ?? 0, runLine(family, text));
+    runs.set(fonted, unit);
+    if (!lowest || unit < lowest.unit) lowest = { unit, family: family.replace(/^['"]|['"]$/g, '') };
+  }
+  if (plain || !lowest) return { line: '', font: '', runs };
+  return { line: String(lowest.unit), font: `'${lowest.family.replace(/'/g, '')}'`, runs };
+}
+
+const setVar = (el, name, value) => {
+  if (el.style.getPropertyValue(name).trim() === value) return;
+  if (value) el.style.setProperty(name, value); else el.style.removeProperty(name);
+};
+
+/** Each paragraph's lines (textLine) brought up to date, in the blocks under `root`. */
+export function fitTextLines(root) {
+  const blocks = new Set();
+  for (const el of root.querySelectorAll(FONTED)) {
+    const block = el.closest('p, h1, h2, h3, h4, h5, h6, li, pre, td, th, blockquote');
+    if (block && root.contains(block)) blocks.add(block);
+  }
+  for (const el of root.querySelectorAll('[style*="--text-line"], [style*="--text-font"]')) blocks.add(el);
+  const set = new Set();
+  for (const block of blocks) {
+    const { line, font, runs } = textLine(block);
+    setVar(block, '--text-line', line);
+    setVar(block, '--text-font', font);
+    // A paragraph's own spacing as --lines too (older pages have only its line-height), for its runs.
+    const own = /^calc\(\s*([\d.]+)\s*\*/.exec(block.style.lineHeight ?? '');
+    if (own) setVar(block, '--lines', own[1]);
+    for (const [el, unit] of runs) { setVar(el, '--run-line', String(unit)); set.add(el); }
+  }
+  // A run no longer in a font of its own (or with no text) loses its line.
+  for (const el of root.querySelectorAll('[style*="--run-line"]')) if (!set.has(el)) el.style.removeProperty('--run-line');
+}
+
+export const MIN_LINE_SPACING = 0.5;
+export const MAX_LINE_SPACING = 5;
+
+/** A paragraph's own line spacing as the core writes it: m of Word's lines in the font. */
+const lineCss = (multiple) => `calc(${multiple} * var(--line, 1.15))`;
+
+/** Line spacing as a multiple of Word's single line (1, 1.15, 1.5, 2 …); null: the style's. */
+export function setLineSpacing(root, multiple) {
+  const m = multiple ? Math.round(Math.min(MAX_LINE_SPACING, Math.max(MIN_LINE_SPACING, multiple)) * 100) / 100 : null;
+  for (const block of selectedBlocks(root)) {
+    block.style.lineHeight = m ? lineCss(m) : '';
+    // --lines too: runs in fonts of their own take their lines from it (editor.css).
+    if (m) block.style.setProperty('--lines', String(m)); else block.style.removeProperty('--lines');
+  }
+}
+
+/** A block's line spacing: its own, or its style's (--lines, editor.css). */
+export function lineSpacingOf(block) {
+  const own = /^calc\(\s*([\d.]+)\s*\*/.exec(block.style.lineHeight ?? '');
+  if (own) return Number(own[1]);
+  const lines = parseFloat(getComputedStyle(block).getPropertyValue('--lines'));
+  return Number.isFinite(lines) && lines > 0 ? Math.round(lines * 100) / 100 : 1.15;
+}
+
+/** The line spacing of the paragraph at the caret: its own, or its style's as shown. */
+export function currentLineSpacing(root) {
+  const block = selectedBlocks(root)[0];
+  return block ? lineSpacingOf(block) : 1.15;
+}
+
+/** Space before or after, in points. */
+export function setSpacing(root, side, pt) {
+  for (const block of selectedBlocks(root)) block.style[side === 'before' ? 'marginTop' : 'marginBottom'] = pt === null ? '' : `${pt}pt`;
+}
+
+/**
+ * A block's own margins: without what the page layout adds (the push to the next page, a section's
+ * margins), which live in the view's style sheet and must not show as the paragraph's spacing.
+ */
+export function ownStyle(block) {
+  const push = block.getAttribute('data-push');
+  const sect = block.getAttribute('data-sect');
+  if (!push && !sect) return getComputedStyle(block);
+  block.removeAttribute('data-push');
+  block.removeAttribute('data-sect');
+  const cs = getComputedStyle(block);
+  const out = { marginTop: cs.marginTop, marginBottom: cs.marginBottom, marginLeft: cs.marginLeft, marginRight: cs.marginRight, textIndent: cs.textIndent };
+  if (push) block.setAttribute('data-push', push);
+  if (sect) block.setAttribute('data-sect', sect);
+  return out;
+}
+
+export function currentSpacing(root, side) {
+  const block = selectedBlocks(root)[0];
+  if (!block) return 0;
+  return Math.round(parseFloat(ownStyle(block)[side === 'before' ? 'marginTop' : 'marginBottom']) * 72 / 96 * 10) / 10;
+}
+
+/** Indents in points: left, right, first (negative = hanging). */
+export function setIndent(root, kind, pt) {
+  const prop = { left: 'marginLeft', right: 'marginRight', first: 'textIndent' }[kind];
+  for (const block of selectedBlocks(root)) block.style[prop] = pt ? `${pt}pt` : '';
+}
+
+export function currentIndent(root, kind) {
+  const block = selectedBlocks(root)[0];
+  if (!block) return 0;
+  const prop = { left: 'marginLeft', right: 'marginRight', first: 'textIndent' }[kind];
+  return Math.round(parseFloat(ownStyle(block)[prop]) * 72 / 96 * 10) / 10 || 0;
+}
+
+/** Increase / decrease indent: a list item moves a level, a paragraph moves 36 pt. */
+export function indent(root, direction) {
+  const blocks = selectedBlocks(root);
+  if (blocks.some((b) => b.tagName === 'LI')) { exec(direction > 0 ? 'indent' : 'outdent'); return; }
+  for (const block of blocks) {
+    const now = parseFloat(block.style.marginLeft) || 0;
+    const next = Math.max(0, now + direction * 36);
+    block.style.marginLeft = next ? `${next}pt` : '';
+  }
+}
+
+export function setShading(root, color) {
+  for (const block of selectedBlocks(root)) block.style.backgroundColor = color || '';
+}
+
+export function setBorder(root, border) {
+  for (const block of selectedBlocks(root)) {
+    block.style.border = border || '';
+    block.style.padding = border ? '2pt 4pt' : '';
+  }
+}
+
+export function setKeep(root, key, on) {
+  for (const block of selectedBlocks(root)) {
+    if (key === 'pageBreakBefore') block.style.breakBefore = on ? 'page' : '';
+    if (key === 'rtl') block.style.direction = on ? 'rtl' : '';
+    // Keep with next / keep lines together: CSS print breaks (docscore reads them as Word's keepNext / keepLines).
+    if (key === 'keepNext') block.style.breakAfter = on ? 'avoid' : '';
+    if (key === 'keepLines') block.style.breakInside = on ? 'avoid' : '';
+  }
+}
+
+/** A drop cap `lines` tall on the selected paragraphs (0 takes it away). */
+export function setDropCap(root, lines) {
+  for (const block of selectedBlocks(root)) {
+    if (!block.matches('p')) continue;
+    if (lines > 0) block.dataset.dropCap = String(lines); else delete block.dataset.dropCap;
+  }
+}
+
+/** Whether the paragraph with the caret is kept with the next one ('keepNext', headings always) or kept whole ('keepLines'). */
+export function currentKeep(root, key) {
+  const block = selectedBlocks(root)[0];
+  if (!block) return false;
+  if (key === 'keepNext') return block.style.breakAfter === 'avoid';
+  return block.style.breakInside === 'avoid';
+}
+
+/** The drop cap of the paragraph with the caret (0 = none). */
+export function currentDropCap(root) {
+  return Number(selectedBlocks(root)[0]?.dataset?.dropCap) || 0;
+}
+
+// ───────────────────────── lists
+
+export function currentList(root) {
+  const block = selectedBlocks(root)[0];
+  const list = block?.closest?.('ul, ol');
+  if (!list || !root.contains(list)) return null;
+  const task = list.classList.contains('task-list');
+  return { ordered: list.tagName === 'OL', task, format: list.style.listStyleType || (list.tagName === 'OL' ? 'decimal' : 'disc') };
+}
+
+/** An element renamed (a new element with the same attributes and children in its place). */
+function renameElement(el, tag) {
+  if (el.tagName === tag.toUpperCase()) return el;
+  const next = document.createElement(tag);
+  for (const attr of el.attributes) next.setAttribute(attr.name, attr.value);
+  while (el.firstChild) next.append(el.firstChild);
+  el.replaceWith(next);
+  return next;
+}
+
+/** The checkbox of a task-list item (and the space after it) added or taken away. */
+function setTaskBox(li, on) {
+  const box = li.querySelector(':scope > input[type="checkbox"]');
+  if (on && !box) {
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.contentEditable = 'false';
+    li.dataset.checked = 'false';
+    li.prepend(input, document.createTextNode(' '));
+  } else if (!on && box) {
+    const after = box.nextSibling;
+    if (after?.nodeType === 3 && after.data === ' ') after.remove();
+    else if (after?.nodeType === 3 && after.data.startsWith(' ')) after.deleteData(0, 1);
+    box.remove();
+    li.removeAttribute('data-checked');
+  }
+}
+
+/** A list made to be `kind` (bullet | number | check) with the marker `format`. */
+function shapeList(list, kind, format) {
+  const shaped = renameElement(list, kind === 'number' ? 'ol' : 'ul');
+  shaped.classList.toggle('task-list', kind === 'check');
+  if (!shaped.classList.length) shaped.removeAttribute('class');
+  for (const li of shaped.children) if (li.tagName === 'LI') setTaskBox(li, kind === 'check');
+  shaped.style.listStyleType = kind === 'check' ? 'none' : format || (kind === 'number' ? 'decimal' : 'disc');
+  return shaped;
+}
+
+/** A list item taken out of its list as a paragraph; the list is split around it. */
+function unlistItem(li) {
+  const list = li.parentElement;
+  setTaskBox(li, false);
+  const p = document.createElement('p');
+  const nested = [];
+  for (const child of [...li.childNodes]) {
+    if (child.nodeType === 1 && /^(UL|OL)$/.test(child.tagName)) nested.push(child);
+    else p.append(child);
+  }
+  if (!p.childNodes.length) p.append(document.createElement('br'));
+  const after = [...list.children].slice([...list.children].indexOf(li) + 1);
+  li.remove();
+  list.after(p, ...nested);
+  if (after.length) {
+    const rest = list.cloneNode(false);
+    rest.append(...after);
+    (nested.at(-1) ?? p).after(rest);
+  }
+  if (!list.children.length) list.remove();
+  return p;
+}
+
+/** bullet | number | check | none, with a format for the marker. Done on the DOM (the browser's list
+ *  commands put lists inside paragraphs and cannot take a checklist apart). */
+export function setList(root, kind, format = '') {
+  const range = selectionRange();
+  const keep = range ? [range.startContainer, range.startOffset, range.endContainer, range.endOffset] : null;
+  const blocks = selectedBlocks(root).filter((b) => !/^(TD|TH)$/.test(b.tagName));
+  if (!blocks.length) return;
+  const items = blocks.filter((b) => b.tagName === 'LI');
+  const others = blocks.filter((b) => b.tagName !== 'LI');
+  let first = null;
+  if (kind === 'none') {
+    for (const li of items) { const p = unlistItem(li); first ??= p; }
+  } else {
+    for (const list of new Set(items.map((li) => li.parentElement))) first ??= shapeList(list, kind, format);
+    // Paragraphs and headings next to each other become one list (joined to a list just before it).
+    let list = null;
+    for (const block of others) {
+      const li = document.createElement('li');
+      for (const attr of ['style', 'dir']) if (block.getAttribute(attr)) li.setAttribute(attr, block.getAttribute(attr));
+      while (block.firstChild) li.append(block.firstChild);
+      if (!list || list.nextElementSibling !== block) {
+        const before = block.previousElementSibling;
+        const same = before && /^(UL|OL)$/.test(before.tagName) && (before.tagName === 'OL') === (kind === 'number') && before.classList.contains('task-list') === (kind === 'check');
+        if (same) list = before;
+        else { list = document.createElement(kind === 'number' ? 'ol' : 'ul'); block.before(list); }
+      }
+      list.append(li);
+      block.remove();
+      list = shapeList(list, kind, format);
+      first ??= list;
+    }
+  }
+  // The selection kept where its text is (text nodes moved with their content).
+  if (keep && keep[0].isConnected && keep[2].isConnected) {
+    const r = document.createRange();
+    try { r.setStart(keep[0], keep[1]); r.setEnd(keep[2], keep[3]); getSelection().removeAllRanges(); getSelection().addRange(r); } catch { /* left as the browser has it */ }
+  } else if (first) {
+    const r = document.createRange();
+    r.selectNodeContents(first.querySelector('li') ?? first);
+    r.collapse(true);
+    getSelection().removeAllRanges();
+    getSelection().addRange(r);
+  }
+}
+
+/** The list numbering starts again at `start`. */
+export function setListStart(root, start) {
+  const list = selectedBlocks(root)[0]?.closest('ol');
+  if (list) { if (start > 1) list.setAttribute('start', String(start)); else list.removeAttribute('start'); }
+}
+
+// ───────────────────────── inserting
+
+export function insertHtml(html) {
+  exec('insertHTML', html);
+}
+
+export function insertText(text) {
+  exec('insertText', text);
+}
+
+/** A node at the caret (the selection is replaced), the caret after it. */
+export function insertNode(node) {
+  const range = selectionRange();
+  if (!range) return false;
+  range.deleteContents();
+  range.insertNode(node);
+  const after = document.createRange();
+  after.setStartAfter(node);
+  after.collapse(true);
+  getSelection().removeAllRanges();
+  getSelection().addRange(after);
+  return true;
+}
+
+/** A block after the block that holds the caret (tables, the contents, rules, breaks). */
+export function insertBlockHtml(root, html) {
+  const range = selectionRange();
+  const block = range && root.contains(range.startContainer) ? topBlock(range.startContainer, root) : null;
+  const holder = document.createElement('div');
+  holder.innerHTML = html;
+  const nodes = [...holder.childNodes];
+  const empty = block && !block.textContent.trim() && !block.querySelector('img, table, .shape, .field, .math') && block.matches('p');
+  if (block) block.after(...nodes); else root.append(...nodes);
+  // A paragraph after it, so the text can go on.
+  const last = nodes[nodes.length - 1];
+  let next = last?.nextElementSibling;
+  if (!next || next.matches('table, hr, .toc')) {
+    next = document.createElement('p');
+    next.innerHTML = '<br>';
+    last.after(next);
+  }
+  if (empty) block.remove();
+  const caret = document.createRange();
+  const firstCell = nodes.find((n) => n.nodeType === 1 && n.matches('table'))?.querySelector('td, th');
+  const target = firstCell?.querySelector('p') ?? firstCell ?? next;
+  caret.selectNodeContents(target);
+  caret.collapse(true);
+  getSelection().removeAllRanges();
+  getSelection().addRange(caret);
+  return nodes;
+}
+
+/** The child of `root` that holds `node`. */
+export function topBlock(node, root) {
+  let el = node.nodeType === 1 ? node : node.parentElement;
+  while (el && el.parentElement !== root) el = el.parentElement;
+  return el && el.parentElement === root ? el : null;
+}
+
+/** A unique id for new notes and comments. */
+export function newId(root, attr, prefix = '') {
+  const used = new Set([...root.querySelectorAll(`[${attr}]`)].map((el) => el.getAttribute(attr)));
+  let n = used.size + 1;
+  while (used.has(`${prefix}${n}`)) n += 1;
+  return `${prefix}${n}`;
+}

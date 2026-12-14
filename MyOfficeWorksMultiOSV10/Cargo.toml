@@ -1,0 +1,12 @@
+[workspace]
+resolver = "2"
+# The executable (start screen + the dispatch to the programs) and the shared plugin. The three programs
+# under apps/ keep their own folders and tools; the executable takes their crates as path dependencies.
+members = ["src-tauri", "crates/suite", "crates/samples"]
+exclude = ["apps"]
+
+# Installed app: smaller and faster. Debug builds and tests are unaffected.
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true

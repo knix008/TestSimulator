@@ -1,0 +1,13 @@
+/* package dnd: what a drop from outside will hit (src/js/dnd/dnd.js) */
+#dnd-indicator { position: fixed; inset: 0; pointer-events: none; z-index: 9000; display: none; }
+#dnd-indicator > div { position: fixed; display: none; pointer-events: none; box-sizing: border-box; }
+#dnd-indicator .dnd-frame { border: 3px dashed var(--accent, #0078d4); border-radius: 4px; background: color-mix(in srgb, var(--accent, #0078d4) 6%, transparent); }
+#dnd-indicator .dnd-target { border: 3px solid #22c55e; background: rgba(34, 197, 94, .16); border-radius: 3px; box-shadow: 0 0 0 2px rgba(255, 255, 255, .7); }
+#dnd-indicator .dnd-point { border: 2px solid var(--accent, #0078d4); border-radius: 50%; background: rgba(255, 255, 255, .8); }
+#dnd-indicator .dnd-point::before, #dnd-indicator .dnd-point::after { content: ''; position: absolute; background: var(--accent, #0078d4); }
+#dnd-indicator .dnd-point::before { left: 6px; top: -10px; width: 2px; height: 34px; }
+#dnd-indicator .dnd-point::after { top: 6px; left: -10px; height: 2px; width: 34px; }
+#dnd-indicator .dnd-label { width: auto !important; height: auto !important; padding: 4px 9px; border-radius: 6px; background: var(--accent, #0078d4); color: #fff; font: 600 12px/1.4 'Segoe UI', 'Malgun Gothic', system-ui, sans-serif; white-space: nowrap; box-shadow: 0 2px 8px rgba(0, 0, 0, .3); }
+.thumb-row.dnd-before::before, .thumb-row.dnd-after::after { content: ''; position: absolute; left: 18px; right: 0; height: 4px; background: #22c55e; border-radius: 2px; box-shadow: 0 0 0 1px rgba(255, 255, 255, .6); }
+.thumb-row.dnd-before::before { top: -6px; } .thumb-row.dnd-after::after { bottom: -6px; }
+body[data-dnd-over="list"] #slides-list { outline: 2px dashed #22c55e; outline-offset: -2px; }

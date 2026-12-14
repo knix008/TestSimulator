@@ -1,0 +1,42 @@
+# Everything below is regenerated. `npm run clean` removes build output; `npm run clean:all` also
+# removes node_modules/ (run `npm run setup` afterwards).
+
+# dependencies
+node_modules/
+
+# Rust / Tauri build output (one workspace target for the whole program)
+target/
+src-tauri/gen/
+# the programs' own build output (npm run build:web)
+apps/*/target/
+apps/*/src-tauri/target/
+apps/*/src-tauri/gen/
+apps/docs/dist/
+apps/docs/public/docscore.wasm
+apps/chart/dist/
+apps/speech/src-tauri/frontend-extra/
+apps/speech/dist-web/
+# the program's guide pages (npm run build:guide, part of build:web)
+/guide/
+
+# installers copied to the project root by npm run build:win / build:mac / build:linux
+/MyOfficeWorks*.exe
+/MyOfficeWorks*.msi
+/MyOfficeWorks*.dmg
+/MyOfficeWorks*.deb
+/MyOfficeWorks*.rpm
+/MyOfficeWorks*.AppImage
+
+# test reports, logs, scratch
+test-results/
+.tmp-*/
+*.log
+*.tmp
+
+# editors and OS files
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+desktop.ini

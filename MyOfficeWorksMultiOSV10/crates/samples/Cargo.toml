@@ -1,0 +1,9 @@
+[package]
+name = "officeworks-samples"
+version = "1.0.0"
+edition = "2021"
+publish = false
+description = "Writes MyDocs's example documents for samples/ (npm run samples)"
+
+[dependencies]
+docscore = { path = "../../apps/docs/crates/docscore" }

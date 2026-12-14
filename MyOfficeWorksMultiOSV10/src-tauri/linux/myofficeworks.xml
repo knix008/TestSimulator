@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-mydocs">
+    <comment>MyDocs Document</comment>
+    <comment xml:lang="ko">MyDocs 문서</comment>
+    <icon name="application-x-mydocs"/>
+    <glob pattern="*.mdoc"/>
+  </mime-type>
+  <mime-type type="application/x-spch">
+    <comment>MySpeechMaster Presentation</comment>
+    <comment xml:lang="ko">MySpeechMaster 프레젠테이션</comment>
+    <icon name="application-x-spch"/>
+    <glob pattern="*.spch"/>
+    <glob pattern="*.myspeech"/>
+  </mime-type>
+  <mime-type type="application/x-mychart">
+    <comment>MyChartMaster Chart</comment>
+    <comment xml:lang="ko">MyChartMaster 차트</comment>
+    <icon name="application-x-mychart"/>
+    <glob pattern="*.mychart"/>
+  </mime-type>
+</mime-info>

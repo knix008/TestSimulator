@@ -1,0 +1,1504 @@
+{
+ "format": "myofficeworks-samples",
+ "version": 1,
+ "languages": [
+  "ko",
+  "en"
+ ],
+ "programs": {
+  "docs": {
+   "categories": [
+    {
+     "id": "letters",
+     "ko": "편지",
+     "en": "Letters"
+    },
+    {
+     "id": "business",
+     "ko": "업무",
+     "en": "Business"
+    },
+    {
+     "id": "reports",
+     "ko": "보고서",
+     "en": "Reports"
+    },
+    {
+     "id": "personal",
+     "ko": "개인",
+     "en": "Personal"
+    },
+    {
+     "id": "education",
+     "ko": "교육",
+     "en": "Education"
+    },
+    {
+     "id": "print",
+     "ko": "인쇄물",
+     "en": "Print"
+    },
+    {
+     "id": "cards",
+     "ko": "카드",
+     "en": "Cards"
+    }
+   ],
+   "items": [
+    {
+     "id": "letter",
+     "category": "letters",
+     "ko": {
+      "name": "편지",
+      "desc": "보내는 사람, 받는 사람, 본문, 서명"
+     },
+     "en": {
+      "name": "Letter",
+      "desc": "Sender, recipient, body and signature"
+     },
+     "files": {
+      "ko": "docs/letters/letter.ko.mdoc",
+      "en": "docs/letters/letter.en.mdoc"
+     }
+    },
+    {
+     "id": "cover-letter",
+     "category": "letters",
+     "ko": {
+      "name": "자기소개 편지",
+      "desc": "입사 지원용 편지"
+     },
+     "en": {
+      "name": "Cover Letter",
+      "desc": "A letter for a job application"
+     },
+     "files": {
+      "ko": "docs/letters/cover-letter.ko.mdoc",
+      "en": "docs/letters/cover-letter.en.mdoc"
+     }
+    },
+    {
+     "id": "thank-you-letter",
+     "category": "letters",
+     "ko": {
+      "name": "감사 편지",
+      "desc": "도움에 고마움을 전하는 편지"
+     },
+     "en": {
+      "name": "Thank-You Letter",
+      "desc": "Thanks for someone's help"
+     },
+     "files": {
+      "ko": "docs/letters/thank-you-letter.ko.mdoc",
+      "en": "docs/letters/thank-you-letter.en.mdoc"
+     }
+    },
+    {
+     "id": "recommendation",
+     "category": "letters",
+     "ko": {
+      "name": "추천서",
+      "desc": "사람을 추천하는 공식 편지"
+     },
+     "en": {
+      "name": "Recommendation Letter",
+      "desc": "A formal letter recommending someone"
+     },
+     "files": {
+      "ko": "docs/letters/recommendation.ko.mdoc",
+      "en": "docs/letters/recommendation.en.mdoc"
+     }
+    },
+    {
+     "id": "memo",
+     "category": "business",
+     "ko": {
+      "name": "업무 메모",
+      "desc": "수신, 발신, 날짜, 제목"
+     },
+     "en": {
+      "name": "Memo",
+      "desc": "To, from, date and subject"
+     },
+     "files": {
+      "ko": "docs/business/memo.ko.mdoc",
+      "en": "docs/business/memo.en.mdoc"
+     }
+    },
+    {
+     "id": "proposal",
+     "category": "business",
+     "ko": {
+      "name": "제안서",
+      "desc": "목표, 범위, 일정, 예산"
+     },
+     "en": {
+      "name": "Proposal",
+      "desc": "Goals, scope, schedule and budget"
+     },
+     "files": {
+      "ko": "docs/business/proposal.ko.mdoc",
+      "en": "docs/business/proposal.en.mdoc"
+     }
+    },
+    {
+     "id": "business-plan",
+     "category": "business",
+     "ko": {
+      "name": "사업 계획서",
+      "desc": "요약, 시장, 전략, 재무"
+     },
+     "en": {
+      "name": "Business Plan",
+      "desc": "Summary, market, strategy and finance"
+     },
+     "files": {
+      "ko": "docs/business/business-plan.ko.mdoc",
+      "en": "docs/business/business-plan.en.mdoc"
+     }
+    },
+    {
+     "id": "invoice",
+     "category": "business",
+     "ko": {
+      "name": "청구서",
+      "desc": "품목 표와 합계"
+     },
+     "en": {
+      "name": "Invoice",
+      "desc": "Item table and totals"
+     },
+     "files": {
+      "ko": "docs/business/invoice.ko.mdoc",
+      "en": "docs/business/invoice.en.mdoc"
+     }
+    },
+    {
+     "id": "minutes",
+     "category": "business",
+     "ko": {
+      "name": "회의록",
+      "desc": "참석자, 안건, 결정, 할 일"
+     },
+     "en": {
+      "name": "Meeting Minutes",
+      "desc": "Attendees, agenda, decisions and action items"
+     },
+     "files": {
+      "ko": "docs/business/minutes.ko.mdoc",
+      "en": "docs/business/minutes.en.mdoc"
+     }
+    },
+    {
+     "id": "press-release",
+     "category": "business",
+     "ko": {
+      "name": "보도 자료",
+      "desc": "헤드라인, 리드, 본문, 연락처"
+     },
+     "en": {
+      "name": "Press Release",
+      "desc": "Headline, lead, body and contact"
+     },
+     "files": {
+      "ko": "docs/business/press-release.ko.mdoc",
+      "en": "docs/business/press-release.en.mdoc"
+     }
+    },
+    {
+     "id": "report",
+     "category": "reports",
+     "ko": {
+      "name": "보고서",
+      "desc": "표지, 목차, 장과 절, 각주"
+     },
+     "en": {
+      "name": "Report",
+      "desc": "Cover, contents, sections and footnotes"
+     },
+     "files": {
+      "ko": "docs/reports/report.ko.mdoc",
+      "en": "docs/reports/report.en.mdoc"
+     }
+    },
+    {
+     "id": "academic",
+     "category": "reports",
+     "ko": {
+      "name": "학술 논문",
+      "desc": "초록, 서론, 방법, 결과, 참고 문헌"
+     },
+     "en": {
+      "name": "Research Paper",
+      "desc": "Abstract, introduction, method, results, references"
+     },
+     "files": {
+      "ko": "docs/reports/academic.ko.mdoc",
+      "en": "docs/reports/academic.en.mdoc"
+     }
+    },
+    {
+     "id": "resume",
+     "category": "personal",
+     "ko": {
+      "name": "이력서",
+      "desc": "경력, 학력, 기술"
+     },
+     "en": {
+      "name": "Résumé",
+      "desc": "Experience, education and skills"
+     },
+     "files": {
+      "ko": "docs/personal/resume.ko.mdoc",
+      "en": "docs/personal/resume.en.mdoc"
+     }
+    },
+    {
+     "id": "recipe",
+     "category": "personal",
+     "ko": {
+      "name": "요리법",
+      "desc": "재료 목록과 조리 순서"
+     },
+     "en": {
+      "name": "Recipe",
+      "desc": "Ingredients and steps"
+     },
+     "files": {
+      "ko": "docs/personal/recipe.ko.mdoc",
+      "en": "docs/personal/recipe.en.mdoc"
+     }
+    },
+    {
+     "id": "checklist",
+     "category": "personal",
+     "ko": {
+      "name": "체크리스트",
+      "desc": "확인 상자가 있는 할 일 목록"
+     },
+     "en": {
+      "name": "Checklist",
+      "desc": "A to-do list with check boxes"
+     },
+     "files": {
+      "ko": "docs/personal/checklist.ko.mdoc",
+      "en": "docs/personal/checklist.en.mdoc"
+     }
+    },
+    {
+     "id": "lesson-plan",
+     "category": "education",
+     "ko": {
+      "name": "수업 계획서",
+      "desc": "목표, 준비물, 활동, 평가"
+     },
+     "en": {
+      "name": "Lesson Plan",
+      "desc": "Objectives, materials, activities, assessment"
+     },
+     "files": {
+      "ko": "docs/education/lesson-plan.ko.mdoc",
+      "en": "docs/education/lesson-plan.en.mdoc"
+     }
+    },
+    {
+     "id": "newsletter",
+     "category": "print",
+     "ko": {
+      "name": "소식지",
+      "desc": "두 단 소식지"
+     },
+     "en": {
+      "name": "Newsletter",
+      "desc": "A two-column newsletter"
+     },
+     "files": {
+      "ko": "docs/print/newsletter.ko.mdoc",
+      "en": "docs/print/newsletter.en.mdoc"
+     }
+    },
+    {
+     "id": "flyer",
+     "category": "print",
+     "ko": {
+      "name": "전단지",
+      "desc": "큰 제목과 행사 정보"
+     },
+     "en": {
+      "name": "Flyer",
+      "desc": "A big headline and event details"
+     },
+     "files": {
+      "ko": "docs/print/flyer.ko.mdoc",
+      "en": "docs/print/flyer.en.mdoc"
+     }
+    },
+    {
+     "id": "certificate",
+     "category": "print",
+     "ko": {
+      "name": "상장",
+      "desc": "테두리가 있는 가로 상장"
+     },
+     "en": {
+      "name": "Certificate",
+      "desc": "A landscape certificate with a border"
+     },
+     "files": {
+      "ko": "docs/print/certificate.ko.mdoc",
+      "en": "docs/print/certificate.en.mdoc"
+     }
+    },
+    {
+     "id": "invitation",
+     "category": "cards",
+     "ko": {
+      "name": "초대장",
+      "desc": "날짜, 시간, 장소, 회신"
+     },
+     "en": {
+      "name": "Invitation",
+      "desc": "Date, time, place and RSVP"
+     },
+     "files": {
+      "ko": "docs/cards/invitation.ko.mdoc",
+      "en": "docs/cards/invitation.en.mdoc"
+     }
+    }
+   ]
+  },
+  "speech": {
+   "categories": [
+    {
+     "id": "business",
+     "ko": "비즈니스",
+     "en": "Business"
+    },
+    {
+     "id": "education",
+     "ko": "교육",
+     "en": "Education"
+    },
+    {
+     "id": "personal",
+     "ko": "개인",
+     "en": "Personal"
+    },
+    {
+     "id": "poster",
+     "ko": "포스터",
+     "en": "Posters"
+    },
+    {
+     "id": "card",
+     "ko": "카드",
+     "en": "Cards"
+    },
+    {
+     "id": "letter",
+     "ko": "편지·문서",
+     "en": "Letters & Documents"
+    },
+    {
+     "id": "event",
+     "ko": "행사",
+     "en": "Events"
+    },
+    {
+     "id": "creative",
+     "ko": "크리에이티브",
+     "en": "Creative"
+    }
+   ],
+   "items": [
+    {
+     "id": "company-pitch",
+     "category": "business",
+     "ko": {
+      "name": "스타트업 투자 피치",
+      "desc": "재사용 용기 플랫폼 그린루프의 10장 투자 발표 (차트·표·변형 전환)"
+     },
+     "en": {
+      "name": "Startup Pitch Deck",
+      "desc": "GreenLoop reusable-packaging pitch: 10 slides with charts, table and Transform transitions"
+     },
+     "files": {
+      "ko": "speech/business/company-pitch.ko.spch",
+      "en": "speech/business/company-pitch.en.spch"
+     }
+    },
+    {
+     "id": "quarterly-results",
+     "category": "business",
+     "ko": {
+      "name": "3분기 실적 보고",
+      "desc": "가상의 가전 회사 3분기 실적: 지표, 추세·지역 차트, 표"
+     },
+     "en": {
+      "name": "Q3 Results Review",
+      "desc": "Q3 review of a fictional appliance maker: KPIs, trend and regional charts, table"
+     },
+     "files": {
+      "ko": "speech/business/quarterly-results.ko.spch",
+      "en": "speech/business/quarterly-results.en.spch"
+     }
+    },
+    {
+     "id": "product-launch",
+     "category": "business",
+     "ko": {
+      "name": "신제품 출시 발표",
+      "desc": "무선 이어폰 출시 발표: 큰 숫자, 기능 카드, 사전 예약 차트"
+     },
+     "en": {
+      "name": "Product Launch Presentation",
+      "desc": "Wireless earbuds launch: big number, feature cards, pre-order chart"
+     },
+     "files": {
+      "ko": "speech/business/product-launch.ko.spch",
+      "en": "speech/business/product-launch.en.spch"
+     }
+    },
+    {
+     "id": "esg-report",
+     "category": "business",
+     "ko": {
+      "name": "ESG 지속가능성 보고",
+      "desc": "탄소 배출 영역 차트, 전략 피라미드, 목표 표"
+     },
+     "en": {
+      "name": "Sustainability Report",
+      "desc": "Emissions area chart, strategy pyramid and targets table"
+     },
+     "files": {
+      "ko": "speech/business/esg-report.ko.spch",
+      "en": "speech/business/esg-report.en.spch"
+     }
+    },
+    {
+     "id": "photosynthesis",
+     "category": "education",
+     "ko": {
+      "name": "광합성 수업",
+      "desc": "과정 도식(다이어그램 그래픽 스타일), 순환도, 실험 차트, 퀴즈"
+     },
+     "en": {
+      "name": "Photosynthesis Lesson",
+      "desc": "Diagram-style process, cycle, experiment chart and quiz"
+     },
+     "files": {
+      "ko": "speech/education/photosynthesis.ko.spch",
+      "en": "speech/education/photosynthesis.en.spch"
+     }
+    },
+    {
+     "id": "solar-system",
+     "category": "education",
+     "ko": {
+      "name": "태양계 탐험",
+      "desc": "행성 궤도 그림, 행성 비교 표, 지름 차트, 퀴즈"
+     },
+     "en": {
+      "name": "Exploring the Solar System",
+      "desc": "Orbit illustration, planet table, diameter chart and quiz"
+     },
+     "files": {
+      "ko": "speech/education/solar-system.ko.spch",
+      "en": "speech/education/solar-system.en.spch"
+     }
+    },
+    {
+     "id": "hangul-history",
+     "category": "education",
+     "ko": {
+      "name": "한글의 역사",
+      "desc": "훈민정음 창제 연표, 제자 원리 카드, 인용과 표"
+     },
+     "en": {
+      "name": "The Story of Hangul",
+      "desc": "Timeline of Hunminjeongeum, design principles, quote and table"
+     },
+     "files": {
+      "ko": "speech/education/hangul-history.ko.spch",
+      "en": "speech/education/hangul-history.en.spch"
+     }
+    },
+    {
+     "id": "climate-data",
+     "category": "education",
+     "ko": {
+      "name": "데이터로 보는 기후 변화",
+      "desc": "기온·해수면·배출원 차트와 비교 슬라이드"
+     },
+     "en": {
+      "name": "Climate Change in Data",
+      "desc": "Temperature, sea level and emissions charts plus a comparison"
+     },
+     "files": {
+      "ko": "speech/education/climate-data.ko.spch",
+      "en": "speech/education/climate-data.en.spch"
+     }
+    },
+    {
+     "id": "portfolio",
+     "category": "personal",
+     "ko": {
+      "name": "UX 디자이너 포트폴리오",
+      "desc": "경력 타임라인, 역량 카드, 프로젝트 사진, 성과 지표"
+     },
+     "en": {
+      "name": "UX Designer Portfolio",
+      "desc": "Career timeline, skill cards, project frames and results"
+     },
+     "files": {
+      "ko": "speech/personal/portfolio.ko.spch",
+      "en": "speech/personal/portfolio.en.spch"
+     }
+    },
+    {
+     "id": "jeju-trip",
+     "category": "personal",
+     "ko": {
+      "name": "제주 여행 일지",
+      "desc": "3박 4일 제주 여행: 그림 사진, 일정, 경비 차트"
+     },
+     "en": {
+      "name": "Jeju Travel Journal",
+      "desc": "Four days in Jeju: drawn photos, itinerary and spending chart"
+     },
+     "files": {
+      "ko": "speech/personal/jeju-trip.ko.spch",
+      "en": "speech/personal/jeju-trip.en.spch"
+     }
+    },
+    {
+     "id": "bibimbap-recipe",
+     "category": "personal",
+     "ko": {
+      "name": "전주식 비빔밥 레시피",
+      "desc": "요리 정보 타일, 재료, 6단계 조리법, 영양 차트"
+     },
+     "en": {
+      "name": "Bibimbap Recipe",
+      "desc": "Info tiles, ingredients, six-step method and nutrition chart"
+     },
+     "files": {
+      "ko": "speech/personal/bibimbap-recipe.ko.spch",
+      "en": "speech/personal/bibimbap-recipe.en.spch"
+     }
+    },
+    {
+     "id": "poster-film-festival",
+     "category": "poster",
+     "ko": {
+      "name": "영화제 포스터 (세로)",
+      "desc": "한강 야외 영화제 세로 포스터"
+     },
+     "en": {
+      "name": "Film Festival Poster (Portrait)",
+      "desc": "Portrait poster for an open-air riverside film festival"
+     },
+     "files": {
+      "ko": "speech/poster/poster-film-festival.ko.spch",
+      "en": "speech/poster/poster-film-festival.en.spch"
+     }
+    },
+    {
+     "id": "poster-research",
+     "category": "poster",
+     "ko": {
+      "name": "학술 포스터: 미세플라스틱",
+      "desc": "한강 미세플라스틱 조사 A3 학술 포스터 (차트·표 포함)"
+     },
+     "en": {
+      "name": "Research Poster: Microplastics",
+      "desc": "A3 academic poster on microplastics in the Han River (chart and table)"
+     },
+     "files": {
+      "ko": "speech/poster/poster-research.ko.spch",
+      "en": "speech/poster/poster-research.en.spch"
+     }
+    },
+    {
+     "id": "birthday-card",
+     "category": "card",
+     "ko": {
+      "name": "엄마 생신 카드",
+      "desc": "풍선과 케이크 그림의 생일 카드, 안쪽 편지 포함"
+     },
+     "en": {
+      "name": "Birthday Card for Mom",
+      "desc": "Balloons-and-cake birthday card with a letter inside"
+     },
+     "files": {
+      "ko": "speech/card/birthday-card.ko.spch",
+      "en": "speech/card/birthday-card.en.spch"
+     }
+    },
+    {
+     "id": "wedding-invitation",
+     "category": "card",
+     "ko": {
+      "name": "모바일 청첩장",
+      "desc": "반지·나뭇잎 장식의 청첩장과 약도·회신 안내"
+     },
+     "en": {
+      "name": "Wedding Invitation",
+      "desc": "Rings-and-leaves invitation with map sketch and RSVP"
+     },
+     "files": {
+      "ko": "speech/card/wedding-invitation.ko.spch",
+      "en": "speech/card/wedding-invitation.en.spch"
+     }
+    },
+    {
+     "id": "newsletter-school",
+     "category": "letter",
+     "ko": {
+      "name": "학교 소식지 12월호",
+      "desc": "2쪽 학교 소식지: 주요 기사, 기사 상자, 일정 표, 알림"
+     },
+     "en": {
+      "name": "School Newsletter — December",
+      "desc": "Two-page school newsletter: lead story, boxes, events and notes"
+     },
+     "files": {
+      "ko": "speech/letter/newsletter-school.ko.spch",
+      "en": "speech/letter/newsletter-school.en.spch"
+     }
+    },
+    {
+     "id": "certificate-award",
+     "category": "letter",
+     "ko": {
+      "name": "과학 경진대회 상장",
+      "desc": "가로 A4 상장: 테두리, 인장 리본, 서명란"
+     },
+     "en": {
+      "name": "Science Fair Certificate",
+      "desc": "Landscape A4 award: border, seal ribbon and signatures"
+     },
+     "files": {
+      "ko": "speech/letter/certificate-award.ko.spch",
+      "en": "speech/letter/certificate-award.en.spch"
+     }
+    },
+    {
+     "id": "year-end-party",
+     "category": "event",
+     "ko": {
+      "name": "송년회 초대",
+      "desc": "회사 송년회 초대 슬라이드: 일시, 순서, 드레스 코드, 회신"
+     },
+     "en": {
+      "name": "Year-End Party Invitation",
+      "desc": "Company year-end party: when, programme, dress code and RSVP"
+     },
+     "files": {
+      "ko": "speech/event/year-end-party.ko.spch",
+      "en": "speech/event/year-end-party.en.spch"
+     }
+    },
+    {
+     "id": "ai-webinar",
+     "category": "event",
+     "ko": {
+      "name": "업무용 AI 웨비나",
+      "desc": "발표자 소개, 목차, 사례 차트, 실습 단계, 질의응답"
+     },
+     "en": {
+      "name": "AI at Work Webinar",
+      "desc": "Speakers, agenda, adoption chart, hands-on steps and Q&A"
+     },
+     "files": {
+      "ko": "speech/event/ai-webinar.ko.spch",
+      "en": "speech/event/ai-webinar.en.spch"
+     }
+    },
+    {
+     "id": "infographic-coffee",
+     "category": "creative",
+     "ko": {
+      "name": "인포그래픽: 우리는 커피를 얼마나 마실까",
+      "desc": "세로형 인포그래픽: 숫자 요약, 막대 차트, 건강한 커피 습관"
+     },
+     "en": {
+      "name": "Infographic: How Much Coffee We Drink",
+      "desc": "Tall infographic: stats, bar chart and healthy coffee habits"
+     },
+     "files": {
+      "ko": "speech/creative/infographic-coffee.ko.spch",
+      "en": "speech/creative/infographic-coffee.en.spch"
+     }
+    }
+   ]
+  },
+  "chart": {
+   "categories": [
+    {
+     "id": "business",
+     "ko": "비즈니스",
+     "en": "Business"
+    },
+    {
+     "id": "finance",
+     "ko": "금융",
+     "en": "Finance"
+    },
+    {
+     "id": "science",
+     "ko": "과학·환경",
+     "en": "Science"
+    },
+    {
+     "id": "society",
+     "ko": "사회·교육",
+     "en": "Society"
+    }
+   ],
+   "items": [
+    {
+     "id": "monthly-sales",
+     "category": "business",
+     "ko": {
+      "name": "월별 매출",
+      "desc": "세 제품군의 월별 매출 비교"
+     },
+     "en": {
+      "name": "Monthly sales",
+      "desc": "Three product lines month by month"
+     },
+     "files": {
+      "ko": "chart/business/monthly-sales.ko.mychart",
+      "en": "chart/business/monthly-sales.en.mychart"
+     }
+    },
+    {
+     "id": "market-share",
+     "category": "business",
+     "ko": {
+      "name": "시장 점유율",
+      "desc": "스마트폰 제조사 점유율"
+     },
+     "en": {
+      "name": "Market share",
+      "desc": "Smartphone makers"
+     },
+     "files": {
+      "ko": "chart/business/market-share.ko.mychart",
+      "en": "chart/business/market-share.en.mychart"
+     }
+    },
+    {
+     "id": "budget-donut",
+     "category": "business",
+     "ko": {
+      "name": "예산 구성",
+      "desc": "부서별 연간 예산"
+     },
+     "en": {
+      "name": "Budget split",
+      "desc": "Annual budget by department"
+     },
+     "files": {
+      "ko": "chart/business/budget-donut.ko.mychart",
+      "en": "chart/business/budget-donut.en.mychart"
+     }
+    },
+    {
+     "id": "regional-bars",
+     "category": "business",
+     "ko": {
+      "name": "지역별 실적",
+      "desc": "긴 지역 이름을 가로 막대로"
+     },
+     "en": {
+      "name": "Sales by region",
+      "desc": "Long names on horizontal bars"
+     },
+     "files": {
+      "ko": "chart/business/regional-bars.ko.mychart",
+      "en": "chart/business/regional-bars.en.mychart"
+     }
+    },
+    {
+     "id": "quarterly-stacked",
+     "category": "business",
+     "ko": {
+      "name": "분기별 채널 매출",
+      "desc": "분기마다 판매 채널 구성"
+     },
+     "en": {
+      "name": "Quarterly channels",
+      "desc": "Sales channels per quarter"
+     },
+     "files": {
+      "ko": "chart/business/quarterly-stacked.ko.mychart",
+      "en": "chart/business/quarterly-stacked.en.mychart"
+     }
+    },
+    {
+     "id": "revenue-profit-combo",
+     "category": "business",
+     "ko": {
+      "name": "매출과 이익률",
+      "desc": "막대(매출)와 선(이익률), 보조 축"
+     },
+     "en": {
+      "name": "Revenue and margin",
+      "desc": "Bars and a line on a second axis"
+     },
+     "files": {
+      "ko": "chart/business/revenue-profit-combo.ko.mychart",
+      "en": "chart/business/revenue-profit-combo.en.mychart"
+     }
+    },
+    {
+     "id": "profit-waterfall",
+     "category": "business",
+     "ko": {
+      "name": "손익 브리지",
+      "desc": "매출에서 순이익까지"
+     },
+     "en": {
+      "name": "Profit bridge",
+      "desc": "From revenue to net income"
+     },
+     "files": {
+      "ko": "chart/business/profit-waterfall.ko.mychart",
+      "en": "chart/business/profit-waterfall.en.mychart"
+     }
+    },
+    {
+     "id": "sales-funnel",
+     "category": "business",
+     "ko": {
+      "name": "영업 깔때기",
+      "desc": "방문에서 구매까지"
+     },
+     "en": {
+      "name": "Sales funnel",
+      "desc": "From visit to purchase"
+     },
+     "files": {
+      "ko": "chart/business/sales-funnel.ko.mychart",
+      "en": "chart/business/sales-funnel.en.mychart"
+     }
+    },
+    {
+     "id": "kpi-gauge",
+     "category": "business",
+     "ko": {
+      "name": "목표 달성률",
+      "desc": "올해 목표 대비 실적"
+     },
+     "en": {
+      "name": "Goal progress",
+      "desc": "This year against the target"
+     },
+     "files": {
+      "ko": "chart/business/kpi-gauge.ko.mychart",
+      "en": "chart/business/kpi-gauge.en.mychart"
+     }
+    },
+    {
+     "id": "interest-steps",
+     "category": "finance",
+     "ko": {
+      "name": "기준금리",
+      "desc": "기준금리 변동"
+     },
+     "en": {
+      "name": "Policy rate",
+      "desc": "Changes of the policy rate"
+     },
+     "files": {
+      "ko": "chart/finance/interest-steps.ko.mychart",
+      "en": "chart/finance/interest-steps.en.mychart"
+     }
+    },
+    {
+     "id": "stock-candles",
+     "category": "finance",
+     "ko": {
+      "name": "주가 차트",
+      "desc": "30일 시가·고가·저가·종가"
+     },
+     "en": {
+      "name": "Stock prices",
+      "desc": "30 days of open, high, low, close"
+     },
+     "files": {
+      "ko": "chart/finance/stock-candles.ko.mychart",
+      "en": "chart/finance/stock-candles.en.mychart"
+     }
+    },
+    {
+     "id": "portfolio-treemap",
+     "category": "finance",
+     "ko": {
+      "name": "포트폴리오",
+      "desc": "자산군과 종목 비중"
+     },
+     "en": {
+      "name": "Portfolio",
+      "desc": "Asset classes and holdings"
+     },
+     "files": {
+      "ko": "chart/finance/portfolio-treemap.ko.mychart",
+      "en": "chart/finance/portfolio-treemap.en.mychart"
+     }
+    },
+    {
+     "id": "temperature-line",
+     "category": "science",
+     "ko": {
+      "name": "도시별 기온",
+      "desc": "세 도시의 월평균 기온"
+     },
+     "en": {
+      "name": "City temperatures",
+      "desc": "Monthly mean temperature in three cities"
+     },
+     "files": {
+      "ko": "chart/science/temperature-line.ko.mychart",
+      "en": "chart/science/temperature-line.en.mychart"
+     }
+    },
+    {
+     "id": "height-weight",
+     "category": "science",
+     "ko": {
+      "name": "키와 몸무게",
+      "desc": "두 변수의 관계와 추세선"
+     },
+     "en": {
+      "name": "Height and weight",
+      "desc": "Two variables and a trend line"
+     },
+     "files": {
+      "ko": "chart/science/height-weight.ko.mychart",
+      "en": "chart/science/height-weight.en.mychart"
+     }
+    },
+    {
+     "id": "energy-sankey",
+     "category": "science",
+     "ko": {
+      "name": "에너지 흐름",
+      "desc": "에너지원에서 쓰임새까지"
+     },
+     "en": {
+      "name": "Energy flow",
+      "desc": "From sources to uses"
+     },
+     "files": {
+      "ko": "chart/science/energy-sankey.ko.mychart",
+      "en": "chart/science/energy-sankey.en.mychart"
+     }
+    },
+    {
+     "id": "co2-area",
+     "category": "science",
+     "ko": {
+      "name": "이산화탄소 농도",
+      "desc": "대기 CO₂ 농도 변화"
+     },
+     "en": {
+      "name": "CO₂ concentration",
+      "desc": "Atmospheric CO₂ over the years"
+     },
+     "files": {
+      "ko": "chart/science/co2-area.ko.mychart",
+      "en": "chart/science/co2-area.en.mychart"
+     }
+    },
+    {
+     "id": "population-area",
+     "category": "society",
+     "ko": {
+      "name": "연령대 인구",
+      "desc": "연도별 연령대 구성"
+     },
+     "en": {
+      "name": "Population by age",
+      "desc": "Age groups over the years"
+     },
+     "files": {
+      "ko": "chart/society/population-area.ko.mychart",
+      "en": "chart/society/population-area.en.mychart"
+     }
+    },
+    {
+     "id": "countries-bubble",
+     "category": "society",
+     "ko": {
+      "name": "국가별 소득과 수명",
+      "desc": "인구를 거품 크기로"
+     },
+     "en": {
+      "name": "Income and life expectancy",
+      "desc": "Population as bubble size"
+     },
+     "files": {
+      "ko": "chart/society/countries-bubble.ko.mychart",
+      "en": "chart/society/countries-bubble.en.mychart"
+     }
+    },
+    {
+     "id": "skills-radar",
+     "category": "society",
+     "ko": {
+      "name": "역량 비교",
+      "desc": "두 지원자의 역량"
+     },
+     "en": {
+      "name": "Skill profile",
+      "desc": "Two candidates compared"
+     },
+     "files": {
+      "ko": "chart/society/skills-radar.ko.mychart",
+      "en": "chart/society/skills-radar.en.mychart"
+     }
+    },
+    {
+     "id": "weekly-heatmap",
+     "category": "society",
+     "ko": {
+      "name": "요일·시간대 방문",
+      "desc": "방문이 몰리는 시간"
+     },
+     "en": {
+      "name": "Visits by day and hour",
+      "desc": "When people come"
+     },
+     "files": {
+      "ko": "chart/society/weekly-heatmap.ko.mychart",
+      "en": "chart/society/weekly-heatmap.en.mychart"
+     }
+    }
+   ]
+  },
+  "diagram": {
+   "categories": [
+    {
+     "id": "flow",
+     "ko": "순서도",
+     "en": "Flowcharts"
+    },
+    {
+     "id": "bpmn",
+     "ko": "BPMN",
+     "en": "BPMN"
+    },
+    {
+     "id": "uml",
+     "ko": "UML",
+     "en": "UML"
+    },
+    {
+     "id": "db",
+     "ko": "데이터베이스",
+     "en": "Databases"
+    },
+    {
+     "id": "network",
+     "ko": "네트워크·IT",
+     "en": "Network & IT"
+    },
+    {
+     "id": "cloud",
+     "ko": "클라우드·보안",
+     "en": "Cloud & Security"
+    },
+    {
+     "id": "software",
+     "ko": "소프트웨어 구조",
+     "en": "Software Architecture"
+    },
+    {
+     "id": "wireframe",
+     "ko": "화면 설계",
+     "en": "Wireframes"
+    },
+    {
+     "id": "agile",
+     "ko": "애자일",
+     "en": "Agile"
+    },
+    {
+     "id": "org",
+     "ko": "조직도",
+     "en": "Org Charts"
+    },
+    {
+     "id": "mind",
+     "ko": "마인드맵·전략",
+     "en": "Mind Maps & Strategy"
+    },
+    {
+     "id": "floor",
+     "ko": "평면도",
+     "en": "Floor Plans"
+    },
+    {
+     "id": "timeline",
+     "ko": "타임라인",
+     "en": "Timelines"
+    },
+    {
+     "id": "blocks",
+     "ko": "블록 다이어그램",
+     "en": "Block Diagrams"
+    },
+    {
+     "id": "charts",
+     "ko": "차트·대시보드",
+     "en": "Charts & Dashboards"
+    },
+    {
+     "id": "electrical",
+     "ko": "전기·논리 회로",
+     "en": "Electrical & Logic"
+    },
+    {
+     "id": "industry",
+     "ko": "공정·제조",
+     "en": "Process & Manufacturing"
+    },
+    {
+     "id": "life",
+     "ko": "생활·의료·교육",
+     "en": "Life, Health & Education"
+    },
+    {
+     "id": "maps",
+     "ko": "지도·물류",
+     "en": "Maps & Logistics"
+    }
+   ],
+   "items": [
+    {
+     "id": "order-flowchart",
+     "category": "flow",
+     "ko": {
+      "name": "주문 처리 순서도",
+      "desc": "재고 확인과 배송"
+     },
+     "en": {
+      "name": "Order Flowchart",
+      "desc": "Stock check and shipping"
+     },
+     "files": {
+      "ko": "diagram/flow/order-flowchart.ko.mdg",
+      "en": "diagram/flow/order-flowchart.en.mdg"
+     }
+    },
+    {
+     "id": "login-flow",
+     "category": "flow",
+     "ko": {
+      "name": "로그인 순서도",
+      "desc": "실패 횟수와 2단계 인증"
+     },
+     "en": {
+      "name": "Login Flow",
+      "desc": "Failed tries and two-factor"
+     },
+     "files": {
+      "ko": "diagram/flow/login-flow.ko.mdg",
+      "en": "diagram/flow/login-flow.en.mdg"
+     }
+    },
+    {
+     "id": "purchase-approval",
+     "category": "bpmn",
+     "ko": {
+      "name": "구매 승인",
+      "desc": "병렬 게이트웨이와 수영 레인"
+     },
+     "en": {
+      "name": "Purchase Approval",
+      "desc": "Parallel gateway and lanes"
+     },
+     "files": {
+      "ko": "diagram/bpmn/purchase-approval.ko.mdg",
+      "en": "diagram/bpmn/purchase-approval.en.mdg"
+     }
+    },
+    {
+     "id": "library-class",
+     "category": "uml",
+     "ko": {
+      "name": "도서관 클래스",
+      "desc": "클래스와 인터페이스"
+     },
+     "en": {
+      "name": "Library Classes",
+      "desc": "Classes and an interface"
+     },
+     "files": {
+      "ko": "diagram/uml/library-class.ko.mdg",
+      "en": "diagram/uml/library-class.en.mdg"
+     }
+    },
+    {
+     "id": "shop-database",
+     "category": "db",
+     "ko": {
+      "name": "쇼핑몰 데이터베이스",
+      "desc": "테이블과 관계"
+     },
+     "en": {
+      "name": "Shop Database",
+      "desc": "Tables and relations"
+     },
+     "files": {
+      "ko": "diagram/db/shop-database.ko.mdg",
+      "en": "diagram/db/shop-database.en.mdg"
+     }
+    },
+    {
+     "id": "office-network",
+     "category": "network",
+     "ko": {
+      "name": "사무실 네트워크",
+      "desc": "서버·방화벽·스위치"
+     },
+     "en": {
+      "name": "Office Network",
+      "desc": "Servers, firewall, switches"
+     },
+     "files": {
+      "ko": "diagram/network/office-network.ko.mdg",
+      "en": "diagram/network/office-network.en.mdg"
+     }
+    },
+    {
+     "id": "serverless-api",
+     "category": "cloud",
+     "ko": {
+      "name": "서버리스 API",
+      "desc": "함수·큐·저장소"
+     },
+     "en": {
+      "name": "Serverless API",
+      "desc": "Functions, queue, storage"
+     },
+     "files": {
+      "ko": "diagram/cloud/serverless-api.ko.mdg",
+      "en": "diagram/cloud/serverless-api.en.mdg"
+     }
+    },
+    {
+     "id": "c4-context",
+     "category": "software",
+     "ko": {
+      "name": "C4 시스템 컨텍스트",
+      "desc": "사용자와 외부 시스템"
+     },
+     "en": {
+      "name": "C4 System Context",
+      "desc": "People and outside systems"
+     },
+     "files": {
+      "ko": "diagram/software/c4-context.ko.mdg",
+      "en": "diagram/software/c4-context.en.mdg"
+     }
+    },
+    {
+     "id": "login-wireframe",
+     "category": "wireframe",
+     "ko": {
+      "name": "로그인 화면",
+      "desc": "웹 화면 와이어프레임"
+     },
+     "en": {
+      "name": "Login Screen",
+      "desc": "A web page wireframe"
+     },
+     "files": {
+      "ko": "diagram/wireframe/login-wireframe.ko.mdg",
+      "en": "diagram/wireframe/login-wireframe.en.mdg"
+     }
+    },
+    {
+     "id": "sprint-board",
+     "category": "agile",
+     "ko": {
+      "name": "스프린트 보드",
+      "desc": "할 일·진행·완료"
+     },
+     "en": {
+      "name": "Sprint Board",
+      "desc": "To do, doing, done"
+     },
+     "files": {
+      "ko": "diagram/agile/sprint-board.ko.mdg",
+      "en": "diagram/agile/sprint-board.en.mdg"
+     }
+    },
+    {
+     "id": "company-org",
+     "category": "org",
+     "ko": {
+      "name": "회사 조직도",
+      "desc": "부서와 직책"
+     },
+     "en": {
+      "name": "Company Organization",
+      "desc": "Departments and roles"
+     },
+     "files": {
+      "ko": "diagram/org/company-org.ko.mdg",
+      "en": "diagram/org/company-org.en.mdg"
+     }
+    },
+    {
+     "id": "swot",
+     "category": "mind",
+     "ko": {
+      "name": "SWOT 분석",
+      "desc": "강점·약점·기회·위협"
+     },
+     "en": {
+      "name": "SWOT Analysis",
+      "desc": "Strengths to threats"
+     },
+     "files": {
+      "ko": "diagram/mind/swot.ko.mdg",
+      "en": "diagram/mind/swot.en.mdg"
+     }
+    },
+    {
+     "id": "small-office",
+     "category": "floor",
+     "ko": {
+      "name": "소규모 사무실",
+      "desc": "업무 공간과 회의실"
+     },
+     "en": {
+      "name": "Small Office",
+      "desc": "Desks and a meeting room"
+     },
+     "files": {
+      "ko": "diagram/floor/small-office.ko.mdg",
+      "en": "diagram/floor/small-office.en.mdg"
+     }
+    },
+    {
+     "id": "product-roadmap",
+     "category": "timeline",
+     "ko": {
+      "name": "제품 로드맵",
+      "desc": "분기별 이정표"
+     },
+     "en": {
+      "name": "Product Roadmap",
+      "desc": "Milestones by quarter"
+     },
+     "files": {
+      "ko": "diagram/timeline/product-roadmap.ko.mdg",
+      "en": "diagram/timeline/product-roadmap.en.mdg"
+     }
+    },
+    {
+     "id": "pdca-cycle",
+     "category": "blocks",
+     "ko": {
+      "name": "PDCA 순환",
+      "desc": "계획·실행·평가·개선"
+     },
+     "en": {
+      "name": "PDCA Cycle",
+      "desc": "Plan, do, check, act"
+     },
+     "files": {
+      "ko": "diagram/blocks/pdca-cycle.ko.mdg",
+      "en": "diagram/blocks/pdca-cycle.en.mdg"
+     }
+    },
+    {
+     "id": "sales-dashboard",
+     "category": "charts",
+     "ko": {
+      "name": "매출 대시보드",
+      "desc": "지표·막대·원 차트"
+     },
+     "en": {
+      "name": "Sales Dashboard",
+      "desc": "KPIs, bars and a pie"
+     },
+     "files": {
+      "ko": "diagram/charts/sales-dashboard.ko.mdg",
+      "en": "diagram/charts/sales-dashboard.en.mdg"
+     }
+    },
+    {
+     "id": "half-adder",
+     "category": "electrical",
+     "ko": {
+      "name": "반가산기",
+      "desc": "XOR·AND 게이트"
+     },
+     "en": {
+      "name": "Half Adder",
+      "desc": "XOR and AND gates"
+     },
+     "files": {
+      "ko": "diagram/electrical/half-adder.ko.mdg",
+      "en": "diagram/electrical/half-adder.en.mdg"
+     }
+    },
+    {
+     "id": "water-treatment",
+     "category": "industry",
+     "ko": {
+      "name": "정수 처리 공정",
+      "desc": "P&ID 탱크·펌프·밸브"
+     },
+     "en": {
+      "name": "Water Treatment",
+      "desc": "P&ID tanks, pumps, valves"
+     },
+     "files": {
+      "ko": "diagram/industry/water-treatment.ko.mdg",
+      "en": "diagram/industry/water-treatment.en.mdg"
+     }
+    },
+    {
+     "id": "family-tree",
+     "category": "life",
+     "ko": {
+      "name": "가계도",
+      "desc": "세 세대 가계도"
+     },
+     "en": {
+      "name": "Family Tree",
+      "desc": "Three generations"
+     },
+     "files": {
+      "ko": "diagram/life/family-tree.ko.mdg",
+      "en": "diagram/life/family-tree.en.mdg"
+     }
+    },
+    {
+     "id": "delivery-route",
+     "category": "maps",
+     "ko": {
+      "name": "배송 경로",
+      "desc": "물류 센터와 배송지"
+     },
+     "en": {
+      "name": "Delivery Route",
+      "desc": "Depot and drop-offs"
+     },
+     "files": {
+      "ko": "diagram/maps/delivery-route.ko.mdg",
+      "en": "diagram/maps/delivery-route.en.mdg"
+     }
+    }
+   ]
+  }
+ }
+}
