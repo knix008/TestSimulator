@@ -1,6 +1,6 @@
 # MyNetMeetingClient ↔ MyNetMeetingServer protocol (version 1)
 
-`server/` (MyNetMeetingServer) and `client/` (MyNetMeetingClient) are separate programs with no shared
+`MyNetMeetingServerMultiOSV10/` (MyNetMeetingServer) and `MyNetMeetingClientMultiOSV10/` (MyNetMeetingClient) are separate programs with no shared
 code. This document is the only contract between them.
 
 ## Transport

@@ -211,7 +211,7 @@ await test('icons: every icon the pages name by a literal is drawn', () => {
 await test('no third-party product names in the pages, the styles or the docs', () => {
   const banned = ['zo' + 'om meeting', 'zo' + 'om app', 'goo' + 'gle meet', 'team' + 's meeting', 'web' + 'ex', 'skyp' + 'e'];
   const root = join(SRC, '..');
-  const more = ['index.html', 'README.md', 'doc/UsersGuide.md', 'doc/UsersGuide.en.md', 'doc/Tutorial.md', 'doc/Tutorial.en.md', '../PROTOCOL.md'].map((f) => join(root, f)).filter((f) => { try { return statSync(f).isFile(); } catch { return false; } });
+  const more = ['index.html', 'README.md', 'doc/UsersGuide.md', 'doc/UsersGuide.en.md', 'doc/Tutorial.md', 'doc/Tutorial.en.md', '../MyNetMeetingServerMultiOSV10/PROTOCOL.md'].map((f) => join(root, f)).filter((f) => { try { return statSync(f).isFile(); } catch { return false; } });
   const all = [...files(SRC), ...readdirSync(SRC).filter((f) => f.endsWith('.css')).map((f) => join(SRC, f)), ...more];
   const hits = [];
   for (const f of all) {

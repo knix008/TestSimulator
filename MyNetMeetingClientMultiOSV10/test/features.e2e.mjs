@@ -2,7 +2,7 @@
 // the real server with headless browsers (fake camera and microphone). The test names carry the
 // feature's number so the list reads as a checklist; a feature a headless browser cannot do (speech
 // recognition, picture-in-picture without a window) is reported as SKIP, never as PASS.
-// `cargo xtask test --only features` builds ../server and passes MYMEET_BASE and MYMEET_BROWSER.
+// `cargo xtask test --only features` builds ../MyNetMeetingServerMultiOSV10 and passes MYMEET_BASE and MYMEET_BROWSER.
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { spawn } from 'node:child_process';
