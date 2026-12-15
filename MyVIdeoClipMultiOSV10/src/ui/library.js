@@ -75,6 +75,7 @@ function mediaBody(app) {
   return `<div class="lib-actions">
       ${action('import', 'importMedia', t('action.importMedia'), t('tip.importMedia'), 'data-primary')}
       ${action('record-screen', 'recordScreen', t('action.recordScreen'))}
+      ${action('auto-video', 'autoVideo', t('action.autoVideo'), t('tip.autoVideo'), project?.media.some((m) => m.kind !== 'audio') ? '' : 'disabled')}
     </div>
     <div class="lib-filter">${filters}</div>
     ${items.length ? `<div class="lib-grid media-grid">${tiles}</div>` : `<div class="lib-empty">${icon('drop')}<span>${escapeHtml(t('media.empty'))}</span></div>`}
@@ -152,7 +153,7 @@ function backgroundsBody(app) {
   const t = app.t;
   const solids = BACKGROUNDS.filter((b) => !b.animated);
   const moving = BACKGROUNDS.filter((b) => b.animated);
-  return section('backgroundMenu', t('library.colours'), `<div class="lib-grid small-grid">${solids.map((b) => tile({ kind: 'background', id: b.id }, nameOf(b, L), { preview: canvasPreview('background', b.id, 56, 32), cls: 'small' })).join('')}</div>`)
+  return section('backgroundMenu', t('library.colours'), `<div class="lib-grid colour-grid">${solids.map((b) => tile({ kind: 'background', id: b.id }, nameOf(b, L), { preview: canvasPreview('background', b.id, 32, 32), cls: 'small swatch', tip: `${nameOf(b, L)} ${(b.generator?.colors ?? []).join(' → ')}` })).join('')}</div>`)
     + section('animBokeh', t('library.moving'), `<div class="lib-grid">${moving.map((b) => tile({ kind: 'background', id: b.id }, nameOf(b, L), { preview: canvasPreview('background', b.id) })).join('')}</div>`)
     + section('layoutPip', t('library.overlays'), `<div class="lib-grid">${OVERLAYS.map((b) => tile({ kind: 'overlay', id: b.id }, nameOf(b, L), { preview: canvasPreview('overlay', b.id) })).join('')}</div>`);
 }

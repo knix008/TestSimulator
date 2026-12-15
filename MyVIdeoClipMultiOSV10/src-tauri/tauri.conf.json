@@ -15,11 +15,11 @@
     "security": {
       "csp": {
         "default-src": "'self' ipc: http://ipc.localhost",
-        "connect-src": "'self' ipc: http://ipc.localhost asset: http://asset.localhost blob: data:",
-        "script-src": "'self' 'wasm-unsafe-eval'",
+        "connect-src": "'self' ipc: http://ipc.localhost asset: http://asset.localhost blob: data: https: http://127.0.0.1:* http://localhost:* https://api.openverse.org https://commons.wikimedia.org https://upload.wikimedia.org https://live.staticflickr.com https://cdn.freesound.org https://*.storage.jamendo.com",
+        "script-src": "'self' 'wasm-unsafe-eval' blob:",
         "style-src": "'self' 'unsafe-inline'",
-        "img-src": "'self' asset: http://asset.localhost blob: data:",
-        "media-src": "'self' asset: http://asset.localhost blob: data: mediastream:",
+        "img-src": "'self' asset: http://asset.localhost blob: data: https://api.openverse.org https://upload.wikimedia.org https://thumb.wikimedia.org https://live.staticflickr.com",
+        "media-src": "'self' asset: http://asset.localhost blob: data: mediastream: https://upload.wikimedia.org https://cdn.freesound.org https://*.storage.jamendo.com",
         "font-src": "'self' data:",
         "worker-src": "'self' blob:",
         "frame-src": "'self'",
@@ -107,7 +107,8 @@
       }
     },
     "macOS": {
-      "minimumSystemVersion": "11.0"
+      "minimumSystemVersion": "11.0",
+      "entitlements": "macos/entitlements.plist"
     },
     "linux": {
       "deb": {

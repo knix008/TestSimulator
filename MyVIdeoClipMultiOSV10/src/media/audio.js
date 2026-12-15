@@ -2,6 +2,7 @@
 // fades, on tracks not muted, mixed in an OfflineAudioContext (faster than real time). "Enhance
 // voice" cleans a clip with a low cut, a presence lift and a compressor.
 import { clipEnd, mediaOf, projectDuration } from '../domain/project.js';
+import { hasKeyframes, volumeAt } from '../domain/keyframes.js';
 
 export const MIX_RATE = 48000;
 
@@ -20,7 +21,7 @@ function reversed(ctx, buffer) {
 export function soundingClips(project) {
   return project.clips.filter((clip) => {
     if (clip.type !== 'audio' && clip.type !== 'video') return false;
-    if (clip.muted || clip.volume <= 0) return false;
+    if (clip.muted || (clip.volume <= 0 && !hasKeyframes(clip, 'volume'))) return false;
     const track = project.tracks.find((tr) => tr.id === clip.trackId);
     if (track?.muted) return false;
     const media = mediaOf(project, clip);
@@ -70,11 +71,24 @@ export async function mixProject(project, library, { rate = MIX_RATE, range = nu
       // Fades as gain automation in timeline time.
       const start = clip.start - from;
       const end = clipEnd(clip) - from;
-      gain.gain.setValueAtTime(clip.audioFadeIn > 0 ? 0 : volume, Math.max(0, start));
-      if (clip.audioFadeIn > 0) gain.gain.linearRampToValueAtTime(volume, Math.max(0, start + clip.audioFadeIn));
-      if (clip.audioFadeOut > 0) {
-        gain.gain.setValueAtTime(volume, Math.max(0, end - clip.audioFadeOut));
-        gain.gain.linearRampToValueAtTime(0, Math.max(0, end));
+      if (hasKeyframes(clip, 'volume')) {
+        // Keyed volume: the whole gain (keys × track × fades) as one curve, sampled 100 times a second.
+        const a = Math.max(0, start);
+        const b = Math.max(a + 1e-3, end);
+        const n = Math.min(20000, Math.max(2, Math.ceil((b - a) * 100) + 1));
+        const curve = new Float32Array(n);
+        for (let i = 0; i < n; i += 1) {
+          const local = a + ((b - a) * i) / (n - 1) + from - clip.start;
+          curve[i] = volumeAt(clip, local) * (track?.volume ?? 1) * fadeGain(clip, local);
+        }
+        gain.gain.setValueCurveAtTime(curve, a, b - a);
+      } else {
+        gain.gain.setValueAtTime(clip.audioFadeIn > 0 ? 0 : volume, Math.max(0, start));
+        if (clip.audioFadeIn > 0) gain.gain.linearRampToValueAtTime(volume, Math.max(0, start + clip.audioFadeIn));
+        if (clip.audioFadeOut > 0) {
+          gain.gain.setValueAtTime(volume, Math.max(0, end - clip.audioFadeOut));
+          gain.gain.linearRampToValueAtTime(0, Math.max(0, end));
+        }
       }
       node.connect(gain);
       gain.connect(master);
@@ -88,6 +102,14 @@ export async function mixProject(project, library, { rate = MIX_RATE, range = nu
   }
   const rendered = await ctx.startRendering();
   return rendered;
+}
+
+/** The sound fade multiplier at clip-local time `local`. */
+function fadeGain(clip, local) {
+  let g = 1;
+  if (clip.audioFadeIn > 0) g *= Math.min(1, Math.max(0, local / clip.audioFadeIn));
+  if (clip.audioFadeOut > 0) g *= Math.min(1, Math.max(0, (clip.duration - local) / clip.audioFadeOut));
+  return g;
 }
 
 /** Voice clean-up: low cut at 90 Hz, a lift at 3 kHz, gentle compression and make-up gain. */

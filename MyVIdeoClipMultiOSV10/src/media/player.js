@@ -6,6 +6,7 @@
 // element is seeked to the frame and waited for), the preview without (whatever is showing now).
 import { clipEnd, mediaOf, projectDuration, sourceTime } from '../domain/project.js';
 import { frameAt } from '../domain/timeline.js';
+import { volumeAt } from '../domain/keyframes.js';
 import { seekVideo } from './library.js';
 
 const DRIFT = 0.25; // seconds a playing element may drift before it is put back
@@ -192,7 +193,7 @@ export class Player {
       const target = sourceTime(clip, local);
       const silent = clip.muted || track?.muted;
       el.muted = Boolean(silent) || clip.reverse || !inside;
-      el.volume = Math.max(0, Math.min(1, clip.volume * (track?.volume ?? 1) * audioFade(clip, t) * this.masterVolume));
+      el.volume = Math.max(0, Math.min(1, volumeAt(clip, t - clip.start) * (track?.volume ?? 1) * audioFade(clip, t) * this.masterVolume));
       if (clip.reverse || !inside) {
         // No element plays backwards: the frame is set each tick.
         if (!el.paused) el.pause();

@@ -7,6 +7,7 @@
 // Every change goes through the app (one undo step per gesture); this view only draws and measures.
 import { clipEnd, clipLabel, fitsTrack, hasSound, mediaOf, projectDuration, trackById } from '../domain/project.js';
 import { isFree, snap, snapPoints, transitionPartner, trimClip } from '../domain/timeline.js';
+import { keyframeTimes } from '../domain/keyframes.js';
 import { TIMELINE_ZOOM } from '../domain/settings.js';
 import { PEAKS_PER_SECOND } from '../media/library.js';
 import { icon } from '../icons.js';
@@ -138,7 +139,7 @@ export class TimelineView {
     const strip = clip.type === 'video' && this.app.settings().showFilmstrips ? `<div class="tl-strip" data-strip="${clip.id}"></div>` : clip.type === 'image' ? `<div class="tl-strip still" data-thumb="${clip.id}"></div>` : '';
     const color = clip.type === 'background' ? clip.generator?.colors?.[0] ?? clip.generator?.color ?? '' : clip.type === 'shape' ? clip.shape?.fill ?? '' : '';
     return `<div class="tl-clip type-${clip.type} ${selected ? 'selected' : ''} ${locked || clip.locked ? 'locked' : ''} ${missing ? 'missing' : ''}" data-clip="${clip.id}" style="left:${x - HEAD_WIDTH}px;width:${w}px${color && /^#|^rgb/.test(color) ? `;--clip-tint:${color}` : ''}" title="${escapeHtml(`${label} · ${timecode(clip.start)} – ${timecode(clipEnd(clip))} (${clip.duration.toFixed(2)} s)`)}">
-      ${strip}${sound}${fades}
+      ${strip}${sound}${fades}${clip.keyframes ? keyframeTimes(clip).map((k) => `<i class="tl-kf" style="left:${k * this.pps}px" aria-hidden="true"></i>`).join('') : ''}
       <span class="tl-clip-label">${icon(TYPE_ICONS[clip.type] ?? 'menuClip')}<span>${escapeHtml(label)}</span>${badges}</span>
       ${partner ? `<span class="tl-transition" data-transition="${clip.id}" title="${escapeHtml(t('inspector.transition'))}">${icon('trCross')}</span>` : ''}
       <span class="tl-trim left" data-trim="start"></span><span class="tl-trim right" data-trim="end"></span>

@@ -7,6 +7,8 @@
 import { ASPECTS, ASPECT_IDS, FRAME_RATES } from './domain/project.js';
 import { AUTOSAVE_MINUTES, IMAGE_SECONDS, PREVIEW_QUALITIES } from './domain/settings.js';
 import { EXPORT_FORMATS, estimateSize, GIF_MAX, outputSize, QUALITIES, RESOLUTIONS } from './export/exporter.js';
+import { AUTO_LENGTHS, AUTO_STYLES } from './domain/autocompose.js';
+import { MUSIC } from './domain/presets.js';
 
 const formatBytes = (bytes) => (bytes >= 1073741824 ? `${(bytes / 1073741824).toFixed(1)} GB` : bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : bytes >= 1024 ? `${Math.round(bytes / 1024)} KB` : `${Math.round(bytes)} B`);
 export const formatClock = (seconds) => {
@@ -304,8 +306,59 @@ const missingPopup = {
   },
 };
 
+// ───────────────────────── automatic video (media, style, length, music → a finished video)
+
+const autoVideoPopup = {
+  primary: 'autovideo-go',
+  render(h) {
+    const p = h.P();
+    const items = p.media ?? [];
+    const lang = h.L();
+    const d = draft(h, { media: items.map((m) => m.id), style: p.style ?? 'lively', length: p.length ?? 30, music: p.music ?? 'upbeat', title: p.title ?? '' });
+    const all = d.media.length === items.length;
+    const kindIcon = { video: 'fileVideo', image: 'fileImage' };
+    const chips = items.map((m) => {
+      const on = d.media.includes(m.id);
+      return `<button class="auto-media-chip ${on ? 'active' : ''}" role="checkbox" aria-checked="${on}" data-video="media" data-value="${h.escapeHtml(m.id)}" title="${h.escapeHtml(m.name)}">${h.icon(on ? 'check' : kindIcon[m.kind] ?? 'fileVideo')}<span>${h.escapeHtml(m.name)}</span></button>`;
+    }).join('');
+    const lengths = AUTO_LENGTHS.map((n) => [n, n ? h.t('autoVideo.seconds', { n }) : h.t('autoVideo.fitAll'), n ? 'clock' : 'tlFit']);
+    const music = [['', h.t('autoVideo.noMusic')], ...MUSIC.map((m) => [m.id, `${lang === 'ko' ? m.ko : m.en} · ${m.bpm} BPM`])];
+    h.root.innerHTML = h.frame({
+      glyph: 'autoVideo', title: h.t('autoVideo.title'),
+      body: `<div class="editor auto-video">
+        <div class="row muted">${h.icon('info')}<span>${h.escapeHtml(h.t('autoVideo.blurb'))}</span></div>
+        ${h.row('mediaLibrary', h.t('autoVideo.media'), `<span class="auto-media-head"><button class="button small" data-video="allMedia" title="${h.escapeHtml(h.t('autoVideo.allMedia'))}">${h.icon(all ? 'close' : 'check')}<span>${h.escapeHtml(all ? h.t('autoVideo.noneMedia') : h.t('autoVideo.allMedia'))}</span></button><span class="muted">${h.escapeHtml(h.t('autoVideo.chosen', { count: d.media.length, total: items.length }))}</span></span>`)}
+        <div class="auto-media">${chips}</div>
+        ${h.row('sparkles', h.t('autoVideo.style'), segments(h, 'style', AUTO_STYLES.map((s) => [s.id, h.t(`autoVideo.style.${s.id}`), s.icon]), d.style))}
+        <div class="row muted auto-style-note"><span>${h.escapeHtml(h.t(`autoVideo.styleNote.${d.style}`))}</span></div>
+        ${h.row('clock', h.t('autoVideo.length'), segments(h, 'length', lengths, d.length))}
+        ${h.row('music', h.t('autoVideo.music'), fieldSelect(h, 'music', music, d.music, h.t('autoVideo.music')).replace('data-icon="speech"', 'data-icon="music"'))}
+        ${h.row('textTitle', h.t('autoVideo.titleText'), `<input type="text" data-video-field="title" value="${h.escapeHtml(d.title)}" placeholder="${h.escapeHtml(h.t('autoVideo.titlePlaceholder'))}" aria-label="${h.escapeHtml(h.t('autoVideo.titleText'))}" />`)}
+        <div class="row muted">${h.icon('plus')}<span>${h.escapeHtml(h.t('autoVideo.newTabNote'))}</span></div>
+      </div>`,
+      foot: `<span class="grow"></span>${h.button('close', h.t('common.cancel'), 'close')}${h.button('autovideo-go', h.t('autoVideo.make'), 'autoVideo', 'primary', '', `data-video="go" ${d.media.length ? '' : 'disabled'}`)}`,
+    });
+    h.ready();
+  },
+  click(target, event, h) {
+    const d = h.state.draft;
+    const what = target.dataset.video;
+    if (what === 'go' && d.media.length) return h.close({ media: [...d.media], style: d.style, length: d.length, music: d.music || null, title: d.title.trim() });
+    if (what === 'media') { const id = target.dataset.value; d.media = d.media.includes(id) ? d.media.filter((x) => x !== id) : [...d.media, id]; h.render(); }
+    if (what === 'allMedia') { const items = h.P().media ?? []; d.media = d.media.length === items.length ? [] : items.map((m) => m.id); h.render(); }
+    if (what === 'style') { d.style = target.dataset.value; h.render(); }
+    if (what === 'length') { d.length = Number(target.dataset.value); h.render(); }
+    return undefined;
+  },
+  input(target, event, h) { if (target.dataset.videoField === 'title') h.state.draft.title = target.value; },
+  change(target, event, h) {
+    if (target.dataset.videoField === 'title') h.state.draft.title = target.value;
+    if (target.dataset.videoField === 'music') h.state.draft.music = target.value;
+  },
+};
+
 export const VIDEO_POPUPS = {
-  export: exportPopup, newvideo: newVideoPopup, tts: ttsPopup, captionscript: captionScriptPopup, rendering: renderingPopup, missing: missingPopup,
+  export: exportPopup, newvideo: newVideoPopup, tts: ttsPopup, captionscript: captionScriptPopup, rendering: renderingPopup, missing: missingPopup, autovideo: autoVideoPopup,
 };
 
 // ───────────────────────── Settings › Video

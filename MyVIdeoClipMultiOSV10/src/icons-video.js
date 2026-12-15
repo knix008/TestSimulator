@@ -67,6 +67,8 @@ export const VIDEO_ICONS = {
   volumeMute: '<path d="M4 9h3.5L12 5v14l-4.5-4H4z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/>',
   volumeUp: '<path d="M4 9h3.5L12 5v14l-4.5-4H4z"/><path d="M15.5 12h6M18.5 9v6"/>',
   enhanceVoice: '<rect x="5" y="3" width="6" height="11" rx="3"/><path d="M2.5 11a5.5 5.5 0 0 0 11 0M8 16.5V21M5.5 21h5"/><path d="M17.5 5l1.2 3 3 1.2-3 1.2-1.2 3-1.2-3-3-1.2 3-1.2z"/>',
+  removeSilence: '<path d="M2 12h1M5 9v6M8 7v10"/><path d="M16 7v10M19 9v6M22 12h-1"/><path d="M10.5 12h3" stroke-dasharray="1 1.5"/><path d="M12 3v3M12 18v3"/>',
+  denoise: '<path d="M3 12h1M6 9v6M9 6v12M12 9v6"/><path d="M15 7.5l1 .5M19 6l1 1M16 12h1.2M20 11.5h1M15.5 16l1-.5M19.5 17l1 .5" opacity="0.55"/><path d="M14 4l8 16"/>',
   waveform: '<path d="M3 12h1M6 9v6M9 5v14M12 8v8M15 10v4M18 6v12M21 11v2"/>',
   detachAudio: '<rect x="3" y="3" width="18" height="7" rx="1.5"/><path d="M10.5 5v3l2.5-1.5z"/><path d="M4 17.5h1M7 15v5M10 14v7M13 15.5v4M16 14v7M19 16v3"/><path d="M3 12h3M18 12h3" opacity="0.5"/>',
   fadeIn: '<path d="M3 19L21 5v14z"/>',
@@ -258,6 +260,17 @@ export const VIDEO_ICONS = {
   animAperture: '<circle cx="12" cy="12" r="9"/><path d="M14.3 8l5.7 9.9M9.7 8h11.5M7.4 12l5.7-9.9M9.7 16L4 6.1M14.3 16H2.8M16.6 12l-5.7 9.9"/>',
   animConfetti: '<path d="M4 4l2 3M15 5l3-1M20 9l-1 3M6 12l2.5-1M12 10l1 2M16 15l3 1M8 18l-1 3M13 19l2.5 1"/><path d="M10 3.5h.01M4 16h.01M19.5 20h.01M11 15h.01" stroke-width="2.4"/>',
   animMosaic: '<rect x="2.5" y="2.5" width="19" height="19" rx="1.5"/><path d="M2.5 9h9V2.5M11.5 9v6.5H2.5M11.5 13h10M16 2.5V13M7 15.5v6M16 13v8.5"/>',
+
+  // ── keyframes and automatic video
+  keyframe: '<path d="M12 4l8 8-8 8-8-8z"/>',
+  keyframeOn: `<path d="M12 4l8 8-8 8-8-8z" ${FILL}/>`,
+  keyframePrev: '<path d="M14 6l-6 6 6 6z"/><path d="M5 6v12"/>',
+  keyframeNext: '<path d="M10 6l6 6-6 6z"/><path d="M19 6v12"/>',
+  keyframeClear: '<path d="M9 5l7 7-7 7-7-7z"/><path d="M15 9l6 6M21 9l-6 6"/>',
+  easeLinear: '<path d="M4 20L20 4"/><circle cx="4" cy="20" r="1.5"/><circle cx="20" cy="4" r="1.5"/>',
+  easeInOut: '<path d="M4 20c8 0 8-16 16-16"/><circle cx="4" cy="20" r="1.5"/><circle cx="20" cy="4" r="1.5"/>',
+  easeHold: '<path d="M4 20h16V4"/><circle cx="4" cy="20" r="1.5"/><circle cx="20" cy="4" r="1.5"/>',
+  autoVideo: '<rect x="2.5" y="6" width="14" height="13" rx="2"/><path d="M7.5 10v5l4-2.5z"/><path d="M19 2.5l.8 1.7 1.7.8-1.7.8-.8 1.7-.8-1.7-1.7-.8 1.7-.8z"/><path d="M19.5 11v2M18.5 12h2"/>',
 
   // ── generic glyphs used by shared code
   note: '<path d="M5 3h14a1 1 0 0 1 1 1v11l-6 6H5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><path d="M14 21v-5a1 1 0 0 1 1-1h5M8 8h8M8 12h5"/>',

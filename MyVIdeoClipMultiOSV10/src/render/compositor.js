@@ -6,9 +6,11 @@
 // `sources` gives the picture of a media clip at the time drawn:  sources.frame(clip) → { image, width, height } | null
 import { clipEnd, mediaOf } from '../domain/project.js';
 import { frameAt } from '../domain/timeline.js';
+import { animatedTransform } from '../domain/keyframes.js';
 import { drawGenerator, drawShape, drawSticker, graphicSize, seeded } from './graphics.js';
 import { drawText, measureText } from './textdraw.js';
 import { cssFilterOf, needsEffects } from './effects-gl.js';
+import { cutOut } from './mask.js';
 
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
 const easeOut = (x) => 1 - (1 - clamp01(x)) ** 3;
@@ -94,7 +96,7 @@ export function contentSize(ctx, project, clip, frame) {
 /** Where a clip is on the frame at time `t`: centre, size and rotation in project pixels (selection handles use it). */
 export function clipBox(ctx, project, clip, t, frame = null) {
   const size = contentSize(ctx, project, clip, frame);
-  const tr = clip.transform;
+  const tr = animatedTransform(clip, t - clip.start);
   const motion = motionState(clip.motion, clamp01((t - clip.start) / clip.duration));
   const scale = tr.scale * motion.scale;
   return { cx: tr.x * project.width + motion.dx * project.width, cy: tr.y * project.height + motion.dy * project.height, w: size.w * scale, h: size.h * scale, rotation: tr.rotation };
@@ -157,7 +159,7 @@ export class Compositor {
     const enter = animationState(clip.animIn, local / anim);
     const leave = animationState(clip.animOut, (d - local) / anim);
     const motion = motionState(clip.motion, clamp01(local / d));
-    const tr = clip.transform;
+    const tr = animatedTransform(clip, local); // keyframed values at this time (the clip's own where none)
     let shakeX = 0;
     let shakeY = 0;
     let pulse = 1;
@@ -167,7 +169,7 @@ export class Compositor {
     }
     const alpha = tr.opacity * fadeAt(clip, t) * enter.alpha * leave.alpha;
     if (alpha <= 0.001) return;
-    const frame = clip.type === 'video' || clip.type === 'image' ? sources?.frame(clip, t) : null;
+    const frame = clip.type === 'video' || clip.type === 'image' ? cutOut(clip, sources?.frame(clip, t), t) : null;
     if ((clip.type === 'video' || clip.type === 'image') && !frame) return;
     const size = contentSize(ctx, project, clip, frame);
     const cx = (tr.x + motion.dx + enter.dx + leave.dx + shakeX) * W;

@@ -1,5 +1,7 @@
 // The video project: canvas size and frame rate, the media it uses, its tracks and their clips,
 // markers. Pure data (JSON) and pure functions — no DOM. Times are seconds on the timeline.
+import { normalizeKeyframes } from './keyframes.js';
+import { normalizeCredit } from './credits.js';
 //
 //   project = { id, name, width, height, fps, aspect, background, media: [], tracks: [], clips: [], markers: [], brand? }
 //   media   = { id, kind: 'video'|'audio'|'image', name, path?|webId?, duration, width, height, hasAudio, size, thumb?, generated? }
@@ -58,6 +60,8 @@ export const CLIP_DEFAULTS = Object.freeze({
   transform: DEFAULT_TRANSFORM, adjust: DEFAULT_ADJUST, filter: 'none', filterAmount: 1, effects: [], chroma: null,
   transition: null, animIn: 'none', animOut: 'none', animDuration: 0.5, motion: 'none', text: null, shape: null, sticker: null, generator: null,
   enhance: false, reverse: false, color: '', linkId: null, locked: false,
+  // Background removal (person cut-out, render/mask.js): the masks are made by the AI pack and cached.
+  removeBg: false,
 });
 
 const clone = (value) => (value === undefined ? undefined : JSON.parse(JSON.stringify(value)));
@@ -124,6 +128,7 @@ function normalizeClip(raw, trackIds, mediaIds) {
   clip.animDuration = num(raw.animDuration, 0.5, 0.1, 5);
   clip.muted = bool(raw.muted);
   clip.enhance = bool(raw.enhance);
+  clip.removeBg = (clip.type === 'video' || clip.type === 'image') && bool(raw.removeBg);
   clip.reverse = bool(raw.reverse);
   clip.locked = bool(raw.locked);
   clip.name = str(raw.name);
@@ -136,6 +141,8 @@ function normalizeClip(raw, trackIds, mediaIds) {
   clip.transition = raw.transition && typeof raw.transition.kind === 'string' ? { kind: raw.transition.kind, duration: num(raw.transition.duration, 1, 0.1, 5) } : null;
   clip.mediaId = raw.mediaId && mediaIds.has(raw.mediaId) ? raw.mediaId : null;
   if ((clip.type === 'video' || clip.type === 'audio' || clip.type === 'image') && !clip.mediaId) return null;
+  const keyframes = normalizeKeyframes(raw.keyframes);
+  if (keyframes) clip.keyframes = keyframes; else delete clip.keyframes;
   if (clip.text) clip.text = { ...DEFAULT_TEXT, ...clip.text, content: str(clip.text.content), size: num(clip.text.size, 96, 6, 600), width: num(clip.text.width, 0.86, 0.05, 1.5) };
   return clip;
 }
@@ -162,7 +169,7 @@ export function normalizeProject(raw) {
   p.media = (Array.isArray(raw.media) ? raw.media : []).filter((m) => m && typeof m.id === 'string' && ['video', 'audio', 'image'].includes(m.kind)).map((m) => ({
     id: m.id, kind: m.kind, name: str(m.name, m.id), path: str(m.path) || null, webId: str(m.webId) || null, duration: num(m.duration, m.kind === 'image' ? 5 : 0, 0, 86400),
     width: num(m.width, 0, 0, 16384), height: num(m.height, 0, 0, 16384), hasAudio: bool(m.hasAudio, m.kind !== 'image'), size: num(m.size, 0, 0), thumb: str(m.thumb) || null,
-    generated: str(m.generated) || null, recorded: bool(m.recorded),
+    generated: str(m.generated) || null, recorded: bool(m.recorded), credit: normalizeCredit(m.credit),
   }));
   const seenMedia = new Set();
   p.media = p.media.filter((m) => (seenMedia.has(m.id) ? false : seenMedia.add(m.id)));

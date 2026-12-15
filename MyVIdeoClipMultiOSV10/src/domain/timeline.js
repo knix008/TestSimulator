@@ -4,6 +4,7 @@
 import {
   clipById, clipEnd, clipsOfTrack, fitsTrack, makeClip, maxDurationOf, mediaOf, MIN_CLIP, MAX_SPEED, MIN_SPEED, newId, trackById,
 } from './project.js';
+import { keysOf, scaleKeyframes, splitKeyframes, trimKeyframes } from './keyframes.js';
 
 const EPS = 1e-6;
 const overlaps = (a0, a1, b0, b1) => a0 < b1 - EPS && b0 < a1 - EPS;
@@ -89,6 +90,7 @@ export function splitClip(project, id, t) {
   if (clip.animOut !== 'none') clip.animOut = 'none';
   right.animIn = 'none';
   if (clip.linkId) right.linkId = `${clip.linkId}-r`;
+  splitKeyframes(clip, right, left);
   project.clips.push(right);
   return right;
 }
@@ -129,6 +131,7 @@ export function trimClip(project, id, edge, t, { ripple = false } = {}) {
     if (clip.reverse) clip.out = Math.max(clip.in + MIN_CLIP, clip.out - delta * clip.speed); else clip.in = Math.max(0, clip.in + delta * clip.speed);
     clip.start = start;
     clip.duration = end - start;
+    trimKeyframes(clip, delta);
     if (ripple) for (const c of neighbours.filter((n) => n.start >= end - EPS)) c.start = Math.max(0, c.start - delta);
   } else {
     const nextStart = neighbours.filter((c) => c.start >= end - EPS).reduce((m, c) => Math.min(m, c.start), Infinity);
@@ -139,6 +142,7 @@ export function trimClip(project, id, edge, t, { ripple = false } = {}) {
     if (Math.abs(delta) < EPS) return false;
     clip.duration = newEnd - clip.start;
     if (clip.reverse) clip.in = Math.max(0, clip.out - clip.duration * clip.speed); else clip.out = clip.in + clip.duration * clip.speed;
+    trimKeyframes(clip, 0);
     if (ripple) for (const c of neighbours.filter((n) => n.start >= end - EPS)) c.start += delta;
   }
   clip.fadeIn = Math.min(clip.fadeIn, clip.duration);
@@ -250,8 +254,10 @@ export function setSpeed(project, id, speed) {
   const value = Math.min(MAX_SPEED, Math.max(MIN_SPEED, Number(speed) || 1));
   if (clip.type === 'video' || clip.type === 'audio') {
     const span = clip.out - clip.in;
+    const before = clip.duration;
     clip.speed = value;
     clip.duration = Math.max(MIN_CLIP, span / value);
+    scaleKeyframes(clip, clip.duration / before);
     // The new length may now run into the next clip: then it moves to a free track.
     const kind = clip.type === 'audio' ? 'audio' : 'visual';
     clip.trackId = freeTrack(project, kind, clip.start, clipEnd(clip), { preferId: clip.trackId, except: [clip.id] }).id;
@@ -270,6 +276,7 @@ export function detachAudio(project, id) {
     mediaId: clip.mediaId, in: clip.in, out: clip.out, speed: clip.speed, duration: clip.duration, volume: clip.volume, reverse: clip.reverse,
     audioFadeIn: clip.audioFadeIn, audioFadeOut: clip.audioFadeOut, enhance: clip.enhance, linkId: link, name: clip.name,
   });
+  if (keysOf(clip, 'volume').length) audio.keyframes = { volume: JSON.parse(JSON.stringify(keysOf(clip, 'volume'))) };
   audio.start = clip.start;
   audio.trackId = freeTrack(project, 'audio', audio.start, clipEnd(audio)).id;
   project.clips.push(audio);

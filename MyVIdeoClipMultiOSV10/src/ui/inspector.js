@@ -6,6 +6,7 @@
 import { ASPECTS, ASPECT_IDS, clipLabel, FRAME_RATES, hasSound, isVisual, mediaOf, MAX_SPEED, MIN_SPEED, projectDuration } from '../domain/project.js';
 import { ANIMATIONS, EFFECTS, FILTERS, FONTS, LAYOUTS, MOTIONS, nameOf, SWATCHES, TEXT_STYLES, TRANSITIONS } from '../domain/presets.js';
 import { transitionPartner } from '../domain/timeline.js';
+import { EASES, easeAt, VISUAL_KEYFRAME_PROPS, hasKeyframes, keyAt, keyframeTimes, nextKeyframeTime, previousKeyframeTime, valueAt } from '../domain/keyframes.js';
 import { icon } from '../icons.js';
 import { escapeHtml } from './dom.js';
 import { timecode } from './timeline.js';
@@ -59,10 +60,46 @@ const TYPE_ICON = { video: 'exportVideo', image: 'exportFrame', audio: 'music', 
 
 const row = (glyph, label, control, cls = '') => `<div class="ins-row ${cls}"><span class="ins-label">${icon(glyph)}<span>${escapeHtml(label)}</span></span><span class="ins-control">${control}</span></div>`;
 
-function slider(ctx, path, label, glyph, { min = 0, max = 100, step = 1, unit = '', scale = 1, value = get(ctx.clip, path) } = {}) {
+function slider(ctx, path, label, glyph, { min = 0, max = 100, step = 1, unit = '', scale = 1, kf = null, value = kf ? valueAt(ctx.clip, kf, playheadLocal(ctx)) : get(ctx.clip, path) } = {}) {
   const shown = Number((Number(value) * scale).toFixed(step < 1 ? 2 : 0));
-  return row(glyph, label, `<input type="range" min="${min}" max="${max}" step="${step}" value="${shown}" data-clip-field="${path}" data-scale="${scale}" aria-label="${escapeHtml(label)}" />
-    <input class="ins-number" type="text" inputmode="decimal" value="${shown}${unit}" data-clip-field="${path}" data-scale="${scale}" data-unit="${unit}" data-min="${min}" data-max="${max}" aria-label="${escapeHtml(label)}" />`, 'slider-row');
+  const control = `<input type="range" min="${min}" max="${max}" step="${step}" value="${shown}" data-clip-field="${path}" data-scale="${scale}" aria-label="${escapeHtml(label)}" />
+    <input class="ins-number" type="text" inputmode="decimal" value="${shown}${unit}" data-clip-field="${path}" data-scale="${scale}" data-unit="${unit}" data-min="${min}" data-max="${max}" aria-label="${escapeHtml(label)}" />`;
+  if (!kf) return row(glyph, label, control, 'slider-row');
+  // A value that can change over time: the label and its keyframe buttons above, the slider below.
+  return `<div class="ins-row slider-row kf-row"><span class="ins-label">${icon(glyph)}<span>${escapeHtml(label)}</span></span>${kfTools(ctx, kf, label)}<span class="ins-control">${control}</span></div>`;
+}
+
+// ───────────────────────── keyframes (values that change over the clip's time)
+
+/** The playhead in the clip's own time (seconds from its start). */
+const playheadLocal = (ctx) => ctx.app.time() - ctx.clip.start;
+const playheadInside = (ctx) => { const local = playheadLocal(ctx); return local >= -1e-6 && local <= ctx.clip.duration + 1e-6; };
+
+/** Previous key, key at the playhead (a diamond, filled when there is one), next key. */
+function kfTools(ctx, prop, label) {
+  const { t, clip } = ctx;
+  const local = playheadLocal(ctx);
+  const on = Boolean(keyAt(clip, prop, local));
+  const inside = playheadInside(ctx);
+  const prev = previousKeyframeTime(clip, local, [prop]);
+  const next = nextKeyframeTime(clip, local, [prop]);
+  const b = (attrs, glyph, tip, enabled, cls = '') => `<button class="kf-btn ${cls}" ${attrs} title="${escapeHtml(tip)}" aria-label="${escapeHtml(`${label}: ${tip}`)}" ${enabled ? '' : 'disabled'}>${icon(glyph)}</button>`;
+  return `<span class="kf-tools">${b(`data-kf-nav="prev" data-kf-prop="${prop}"`, 'keyframePrev', t('keyframe.prev'), prev !== null)}${b(`data-kf-toggle="${prop}" aria-pressed="${on}"`, on ? 'keyframeOn' : 'keyframe', on ? t('keyframe.remove') : t('keyframe.add'), inside, `kf-toggle${on ? ' on' : ''}`)}${b(`data-kf-nav="next" data-kf-prop="${prop}"`, 'keyframeNext', t('keyframe.next'), next !== null)}</span>`;
+}
+
+/** The ease of the keys at the playhead and "remove all keys", when the clip has keys of `props`. */
+function kfSection(ctx, props) {
+  const { t, clip } = ctx;
+  if (!props.some((p) => hasKeyframes(clip, p))) return '';
+  const local = playheadLocal(ctx);
+  const ease = easeAt(clip, local, props);
+  const glyphs = { linear: 'easeLinear', easeInOut: 'easeInOut', hold: 'easeHold' };
+  const eases = EASES.map((id) => `<button class="ins-choice ${ease === id ? 'active' : ''}" role="radio" aria-checked="${ease === id}" data-kf-ease="${id}" title="${escapeHtml(t(`keyframe.ease.${id}`))}" ${ease ? '' : 'disabled'}>${icon(glyphs[id])}<span>${escapeHtml(t(`keyframe.ease.${id}`))}</span></button>`).join('');
+  const count = keyframeTimes(clip, props).length;
+  return `${heading('keyframe', t('keyframe.title'))}
+    ${row('easeInOut', t('keyframe.ease'), `<div class="ins-choices icons-only" role="radiogroup">${eases}</div>`)}
+    <p class="muted small">${escapeHtml(ease ? t('keyframe.easeNote') : t('keyframe.easeNone', { count }))}</p>
+    ${buttons([['kfClearAll', 'keyframeClear', t('keyframe.clearAll')]])}`;
 }
 
 function choice(ctx, path, options, current = get(ctx.clip, path), { cls = '' } = {}) {
@@ -108,12 +145,13 @@ function clipTab(ctx) {
   const media = clip.type === 'video' || clip.type === 'image';
   return `${heading('layout', t('inspector.layout'))}
     ${choice(ctx, '@layout', LAYOUTS.map((l) => [l.id, nameOf(l, L), l.icon]), '', { cls: 'icons-only' })}
-    ${slider(ctx, 'transform.x', t('inspector.x'), 'arrowEnd', { min: -50, max: 150, step: 1, unit: '%', scale: 100 })}
-    ${slider(ctx, 'transform.y', t('inspector.y'), 'arrowDown', { min: -50, max: 150, step: 1, unit: '%', scale: 100 })}
-    ${slider(ctx, 'transform.scale', t('inspector.scale'), 'zoomIn', { min: 5, max: 400, step: 1, unit: '%', scale: 100 })}
-    ${slider(ctx, 'transform.rotation', t('inspector.rotation'), 'rotateCw', { min: -180, max: 180, step: 1, unit: '°' })}
-    ${slider(ctx, 'transform.opacity', t('inspector.opacity'), 'eye', { min: 0, max: 100, step: 1, unit: '%', scale: 100 })}
+    ${slider(ctx, 'transform.x', t('inspector.x'), 'arrowEnd', { min: -50, max: 150, step: 1, unit: '%', scale: 100, kf: 'x' })}
+    ${slider(ctx, 'transform.y', t('inspector.y'), 'arrowDown', { min: -50, max: 150, step: 1, unit: '%', scale: 100, kf: 'y' })}
+    ${slider(ctx, 'transform.scale', t('inspector.scale'), 'zoomIn', { min: 5, max: 400, step: 1, unit: '%', scale: 100, kf: 'scale' })}
+    ${slider(ctx, 'transform.rotation', t('inspector.rotation'), 'rotateCw', { min: -180, max: 180, step: 1, unit: '°', kf: 'rotation' })}
+    ${slider(ctx, 'transform.opacity', t('inspector.opacity'), 'eye', { min: 0, max: 100, step: 1, unit: '%', scale: 100, kf: 'opacity' })}
     ${buttons([['rotateLeft', 'rotateCcw', t('inspector.rotateLeft')], ['rotateRight', 'rotateCw', t('inspector.rotateRight')], ['flipH', 'flipH', t('inspector.flipH')], ['flipV', 'flipV', t('inspector.flipV')], ['resetTransform', 'zoomReset', t('inspector.reset')]], 'icons-only')}
+    ${kfSection(ctx, VISUAL_KEYFRAME_PROPS)}
     ${media ? `${heading('fitFill', t('inspector.fit'))}${choice(ctx, 'transform.fit', [['fit', t('inspector.fitFit'), 'fitContain'], ['fill', t('inspector.fitFill'), 'fitFill'], ['stretch', t('inspector.fitStretch'), 'fitStretch']])}
       ${heading('cropClip', t('inspector.crop'))}
       ${['l', 't', 'r', 'b'].map((side) => slider(ctx, `transform.crop.${side}`, t(`inspector.crop.${side}`), 'cropClip', { min: 0, max: 45, step: 1, unit: '%', scale: 100 })).join('')}` : ''}`;
@@ -183,13 +221,17 @@ function audioTab(ctx) {
   const { t, project, clip } = ctx;
   const sound = hasSound(project, clip);
   return `${!sound ? `<p class="muted small">${escapeHtml(t('inspector.noSound'))}</p>` : ''}
-    ${slider(ctx, 'volume', t('inspector.volume'), 'volume', { min: 0, max: 400, unit: '%', scale: 100 })}
+    ${slider(ctx, 'volume', t('inspector.volume'), 'volume', { min: 0, max: 400, unit: '%', scale: 100, kf: sound ? 'volume' : null })}
+    ${kfSection(ctx, ['volume'])}
     ${check(ctx, 'muted', t('inspector.mute'), 'volumeMute')}
     ${slider(ctx, 'audioFadeIn', t('inspector.audioFadeIn'), 'audioFadeIn', { min: 0, max: Math.min(10, clip.duration), step: 0.1, unit: ' s' })}
     ${slider(ctx, 'audioFadeOut', t('inspector.audioFadeOut'), 'audioFadeOut', { min: 0, max: Math.min(10, clip.duration), step: 0.1, unit: ' s' })}
     ${check(ctx, 'enhance', t('inspector.enhance'), 'speech')}
     <p class="muted small">${escapeHtml(t('inspector.enhanceNote'))}</p>
-    ${clip.type === 'video' ? buttons([['detachAudio', 'trackAudio', t('inspector.detachAudio'), clip.muted ? 'disabled' : '']]) : ''}`;
+    ${clip.type === 'video' ? buttons([['detachAudio', 'trackAudio', t('inspector.detachAudio'), clip.muted ? 'disabled' : '']]) : ''}
+    ${heading('denoise', t('inspector.cleanUp'))}
+    ${buttons([['removeSilence', 'removeSilence', t('action.removeSilence'), sound ? '' : 'disabled'], ['denoise', 'denoise', t('action.denoise'), sound ? '' : 'disabled'], ['cleanVoice', 'enhanceVoice', t('action.cleanVoice'), sound ? '' : 'disabled']])}
+    <p class="muted small">${escapeHtml(t('inspector.cleanUpNote'))}</p>`;
 }
 
 function fadeTab(ctx) {

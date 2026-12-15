@@ -7,6 +7,7 @@ import { GlEffects } from '../render/effects-gl.js';
 import { Player } from '../media/player.js';
 import { clipEnd, isVisual, projectDuration, trackById } from '../domain/project.js';
 import { frameAt } from '../domain/timeline.js';
+import { animatedTransform, setAnimatedValue } from '../domain/keyframes.js';
 import { icon } from '../icons.js';
 import { escapeHtml, pointerDrag } from './dom.js';
 import { timecode } from './timeline.js';
@@ -195,7 +196,9 @@ export class PreviewView {
     }
     if (!clip || clip.locked || trackById(project, clip.trackId)?.locked) return;
     event.preventDefault();
-    const start = JSON.parse(JSON.stringify(clip.transform));
+    // Keyed values start from what shows now and set the key at the playhead.
+    const start = JSON.parse(JSON.stringify(animatedTransform(clip, t - clip.start)));
+    const local = t - clip.start;
     const b = this.boxOf(clip, t);
     const k = this.shown?.k ?? 1;
     const rect = this.frameBox.getBoundingClientRect();
@@ -209,7 +212,7 @@ export class PreviewView {
         move: (dx, dy, e) => {
           begin('op.scale');
           const d = Math.hypot(e.clientX - centre.x, e.clientY - centre.y);
-          clip.transform.scale = Math.max(0.02, Math.min(20, Number((start.scale * (d / d0)).toFixed(4))));
+          setAnimatedValue(clip, 'scale', local, Math.max(0.02, Math.min(20, Number((start.scale * (d / d0)).toFixed(4)))));
           this.app.liveChanged();
         },
         end: () => { if (began) this.app.commitLive(); },
@@ -225,7 +228,7 @@ export class PreviewView {
           let deg = start.rotation + ((Math.atan2(e.clientY - centre.y, e.clientX - centre.x) - a0) * 180) / Math.PI;
           deg = e.shiftKey ? Math.round(deg / 15) * 15 : Math.round(deg);
           if (!e.shiftKey && Math.abs(deg % 90) < 3) deg = Math.round(deg / 90) * 90;
-          clip.transform.rotation = deg;
+          setAnimatedValue(clip, 'rotation', local, deg);
           this.app.liveChanged();
         },
         end: () => { if (began) this.app.commitLive(); },
@@ -243,8 +246,8 @@ export class PreviewView {
           if (Math.abs(x - 0.5) < SNAP) { x = 0.5; guides.push('v'); }
           if (Math.abs(y - 0.5) < SNAP) { y = 0.5; guides.push('h'); }
         }
-        clip.transform.x = Number(x.toFixed(4));
-        clip.transform.y = Number(y.toFixed(4));
+        setAnimatedValue(clip, 'x', local, Number(x.toFixed(4)));
+        setAnimatedValue(clip, 'y', local, Number(y.toFixed(4)));
         this.frameBox.dataset.guides = guides.join(' ');
         this.app.liveChanged();
       },

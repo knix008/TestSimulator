@@ -1,7 +1,10 @@
+pub mod ai;
 pub mod files;
 pub mod i18n;
 pub mod instance;
 pub mod media;
+pub mod permissions;
+pub mod share;
 pub mod speech;
 pub mod window_state;
 
@@ -24,7 +27,7 @@ const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreen
 /// (src/platform/popups.js POPUPS)
 const POPUP_KINDS: &[&str] = &[
     "settings", "about", "confirm", "error", "progress", "recent", "menu", "theme", "welcome", "color", "prompt", "export",
-    "newvideo", "tts", "captionscript", "rendering", "missing",
+    "newvideo", "tts", "captionscript", "rendering", "missing", "ai", "share", "autovideo",
 ];
 
 #[derive(Default)]
@@ -263,6 +266,44 @@ async fn store_media(app: AppHandle, request: tauri::ipc::Request<'_>) -> Result
     files::write_with_progress(&path, bytes, |_, _| {})?;
     let _ = app.asset_protocol_scope().allow_file(&path);
     Ok(path)
+}
+
+// ───────────────────────── AI pack cache and local AI servers (ai.rs)
+
+fn ai_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    data_dir(app).map(|dir| dir.join("ai"))
+}
+
+/// The cached bytes of `key` (raw body), or an empty body with `x-missing` when it is not cached.
+#[tauri::command]
+async fn ai_cache_get(app: AppHandle, key: String) -> Result<tauri::ipc::Response, String> {
+    let dir = ai_dir(&app)?;
+    blocking(move || Ok(tauri::ipc::Response::new(ai::get(&dir, &key).unwrap_or_default()))).await
+}
+
+/// Keeps the request body under the `x-key` header.
+#[tauri::command]
+async fn ai_cache_put(app: AppHandle, request: tauri::ipc::Request<'_>) -> Result<(), String> {
+    let key = header(&request, "x-key")?;
+    ai::put(&ai_dir(&app)?, &key, raw_body(&request)?)
+}
+
+#[tauri::command]
+fn ai_cache_list(app: AppHandle) -> Result<Vec<ai::Entry>, String> {
+    Ok(ai::list(&ai_dir(&app)?))
+}
+
+/// Deletes the entries whose key starts with `prefix` (empty: all); returns how many.
+#[tauri::command]
+fn ai_cache_delete(app: AppHandle, prefix: String) -> Result<usize, String> {
+    Ok(ai::delete(&ai_dir(&app)?, &prefix))
+}
+
+/// A plain HTTP request to a local AI server (http:// only), for servers that refuse the app's origin.
+#[tauri::command]
+async fn ai_http(method: String, url: String, headers: Vec<(String, String)>, body: Option<String>, timeout_secs: Option<u64>) -> Result<ai::HttpResponse, String> {
+    let timeout = std::time::Duration::from_secs(timeout_secs.unwrap_or(300).clamp(1, 3600));
+    blocking(move || ai::request(&method, &url, &headers, body.as_deref().map(str::as_bytes), timeout)).await
 }
 
 /// A bundled sample media file (`samples/media/<name>`): its path, now loadable by the page.
@@ -777,6 +818,8 @@ pub fn run() {
                 None => builder.inner_size(1480.0, 900.0).center(),
             };
             let main = builder.build()?;
+            // Recording: the camera and microphone without a prompt for the app's own pages.
+            permissions::grant_media(&main);
             // The page shows the window once it has drawn itself (src/app.js start). If it never runs
             // (a program built without its page, a broken WebView2), the window is shown anyway:
             // otherwise every start leaves one more invisible process behind.
@@ -797,7 +840,10 @@ pub fn run() {
             let handle = app.handle().clone();
             let held = main.clone();
             main.on_window_event(move |event| match event {
-                tauri::WindowEvent::Destroyed => handle.exit(0),
+                tauri::WindowEvent::Destroyed => {
+                    share::stop_all();
+                    handle.exit(0)
+                }
                 tauri::WindowEvent::Resized(_) => hold_min_size(&held),
                 _ => {}
             });
@@ -815,6 +861,11 @@ pub fn run() {
             paths_exist,
             allow_media,
             store_media,
+            ai_cache_get,
+            ai_cache_put,
+            ai_cache_list,
+            ai_cache_delete,
+            ai_http,
             sample_media_path,
             list_voices,
             speak_to_file,
@@ -833,6 +884,9 @@ pub fn run() {
             place_popup,
             hide_popup,
             close_popup,
+            share::share_start,
+            share::share_stop,
+            share::share_status,
             quit_app,
             raise_test_panic
         ])

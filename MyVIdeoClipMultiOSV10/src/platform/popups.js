@@ -33,6 +33,7 @@ export const POPUPS = {
   captionscript: { width: 680, height: 520 },
   rendering: { width: 560, height: 210 },
   missing: { width: 800, height: 470 },
+  autovideo: { width: 780, height: 640 },
 };
 
 export const popupKey = (kind) => `myvideoclip.popup.${kind}`;

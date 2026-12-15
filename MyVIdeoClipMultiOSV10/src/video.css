@@ -89,6 +89,12 @@ p.small, .muted.small { font-size: 0.84em; line-height: 1.45; }
 
 /* Tiles: a picture, a name (and a note); drag them onto the timeline or press + . */
 .lib-grid, .lib-grid.small-grid, .lib-grid.template-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 4px; }
+/* Colours are picked from small swatches, six to a row (the name and colour codes are in the tooltip). */
+.lib-grid.colour-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 5px; }
+.lib-tile.swatch { padding: 0; gap: 0; border: 0; }
+.lib-tile.swatch .lib-pic { aspect-ratio: 1; border-radius: 7px; }
+.lib-tile.swatch .lib-name, .lib-tile.swatch .lib-plus { display: none; }
+.lib-tile.swatch:hover { background: none; }
 .lib-tile {
   position: relative; display: flex; flex-direction: column; gap: 3px; min-width: 0; padding: 4px; border: 1px solid transparent; border-radius: 10px;
   cursor: grab; transition: background-color 0.12s, border-color 0.12s;
@@ -415,6 +421,19 @@ textarea.ins-text { display: block; width: 100%; min-height: 72px; margin: 4px 0
 .tl-fade { position: absolute; top: 0; bottom: 0; z-index: 1; pointer-events: none; }
 .tl-fade.in { left: 0; border-radius: 6px 0 0 6px; background: linear-gradient(to top left, transparent 50%, rgba(0, 0, 0, 0.38) 50%); }
 .tl-fade.out { right: 0; border-radius: 0 6px 6px 0; background: linear-gradient(to top right, transparent 50%, rgba(0, 0, 0, 0.38) 50%); }
+/* Keyframes: a small diamond on the clip at each key time. */
+.tl-kf { position: absolute; bottom: 4px; z-index: 2; width: 8px; height: 8px; margin-left: -4px; transform: rotate(45deg); background: #ffd84d; border: 1px solid rgba(0, 0, 0, 0.6); pointer-events: none; }
+/* Inspector: previous key · key at the playhead (diamond) · next key, beside a keyed slider. */
+.kf-tools { display: inline-flex; flex: none; gap: 1px; }
+.kf-btn { display: inline-grid; place-items: center; width: 20px; height: var(--vc-ctl); padding: 0; border: 0; border-radius: 5px; background: transparent; color: var(--muted); cursor: pointer; }
+.kf-btn .icon { width: 14px; height: 14px; }
+.kf-btn:hover:not(:disabled) { background: var(--hover, rgba(127, 127, 127, 0.15)); }
+.kf-btn:disabled { opacity: 0.35; cursor: default; }
+.kf-btn.kf-toggle.on { color: #e0a800; }
+.ins-row.kf-row { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "label tools" "control control"; row-gap: 2px; }
+.ins-row.kf-row > .ins-label { grid-area: label; }
+.ins-row.kf-row > .kf-tools { grid-area: tools; }
+.ins-row.kf-row > .ins-control { grid-area: control; }
 .tl-clip-label {
   position: absolute; left: 0; right: 0; top: 0; z-index: 1; display: flex; align-items: center; gap: 4px; height: 18px; padding: 0 7px; overflow: hidden;
   border-radius: 6px 6px 0 0; background: linear-gradient(180deg, rgba(0, 0, 0, 0.5), rgba(0, 0, 0, 0.18)); font-size: 11.5px; font-weight: 600; line-height: 1;
@@ -510,6 +529,16 @@ textarea.ins-text { display: block; width: 100%; min-height: 72px; margin: 4px 0
 .aspect-tile.active > b { color: var(--accent); }
 .popup-newvideo .row:has(.aspect-tiles) { align-items: start; }
 .popup-newvideo .row:has(.aspect-tiles) > .row-label { padding-top: 12px; }
+/* Automatic video: the media to use (three to a row), then style, length, music and title. */
+.auto-media-head { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.auto-media { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; max-height: 150px; overflow-y: auto; padding: 2px 0 6px; }
+.auto-media-chip { display: flex; align-items: center; gap: 6px; min-width: 0; min-height: 32px; padding: 4px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: inherit; text-align: left; cursor: pointer; }
+.auto-media-chip .icon { width: 15px; height: 15px; flex: none; }
+.auto-media-chip > span { min-width: 0; overflow-wrap: anywhere; line-height: 1.25; font-size: 0.9em; }
+.auto-media-chip:hover { background: var(--hover); }
+.auto-media-chip.active { border-color: var(--accent); background: var(--soft-accent); }
+.auto-video .auto-style-note { padding-top: 0; }
+.auto-video .row-control > input[type="text"] { flex: 1; min-width: 0; }
 
 /* Text to speech, captions from a script: the text on top, rows below. */
 .tts-text, .script-text { display: block; width: 100%; margin: 4px 0 8px; resize: none; line-height: 1.5; }

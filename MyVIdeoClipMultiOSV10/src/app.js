@@ -4,13 +4,15 @@
 import { getCurrentWebview, getCurrentWindow } from './platform/tauriapi.js';
 import { VideoDocument } from './domain/document.js';
 import {
-  ASPECTS, clipById, clipEnd, cloneProject, createProject, FormatError, isVisual, makeClip, mediaOf, newId, parseProjectText, projectDuration, serializeProject, trackById,
+  ASPECTS, clipById, clipEnd, cloneProject, createProject, FormatError, hasSound, isVisual, makeClip, mediaOf, newId, parseProjectText, projectDuration, serializeProject, trackById,
 } from './domain/project.js';
 import {
   addMarker, addTrack, clipForMedia, clipsAt, closeGaps, deleteClips, detachAudio, duplicateClips, freeTrack, isFree, pasteClips, placeClip, removeEmptyTracks, setSpeed, splitAt, transitionPartner,
 } from './domain/timeline.js';
 import { backgroundById, effectById, FONTS, LAYOUTS, MUSIC, nameOf, SOUNDS, STICKERS, textStyleById, transitionById } from './domain/presets.js';
 import { buildTemplate, templateById, TEMPLATES } from './domain/templates.js';
+import { clearKeyframes, hasKeyframes, nextKeyframeTime, PATH_PROP, previousKeyframeTime, setEaseAt, setKeyframe, toggleKeyframe, VISUAL_KEYFRAME_PROPS } from './domain/keyframes.js';
+import { autoCompose, composableMedia } from './domain/autocompose.js';
 import { buildSample, SAMPLE_PREFIX, SAMPLE_PROJECTS } from './domain/samples.js';
 import { unzip, zipStore } from './domain/zip.js';
 import { addCaptions, captionCues, CAPTION_TEXT, CAPTION_Y, cuesFromScript, parseCaptions, toSrt, toVtt } from './domain/captions.js';
@@ -34,6 +36,8 @@ import { captureScreen, dropCapture, playScreen, popupOptions, screenChanging, s
 import { MediaLibrary, mediaKindOf, probeUrl } from './media/library.js';
 import { makeMusic, makeSound } from './media/synth.js';
 import { encodeWav } from './export/wav.js';
+import { cleanVoice, denoise } from './media/audiofx.js';
+import { findSilences, loudness, removeRanges, silencesOnTimeline } from './domain/silence.js';
 import { canRecord, canRecordScreen, Recorder, recordingExt } from './media/recorder.js';
 import { exportProject, exportSupport, formatById, snapshot } from './export/exporter.js';
 import { TimelineView, timecode } from './ui/timeline.js';
@@ -436,11 +440,14 @@ function onTime(t0) {
   if (state.playing) timeline?.follow(t0);
   const now = root.querySelector('#status-time');
   if (now) now.textContent = timecode(t0, { fps: project()?.fps ?? 30 });
+  // The keyframe diamonds and keyed values in the inspector follow the playhead (not while playing).
+  if (!state.playing && hasKeyframes(primaryClip())) renderInspectorSoon();
 }
+const renderInspectorSoon = frameThrottle(() => renderInspector());
 
 function onPlayState(playing) {
   state.playing = playing;
-  if (!playing) { preview?.refresh(); }
+  if (!playing) { preview?.refresh(); if (hasKeyframes(primaryClip())) renderInspector(); }
   renderToolbarState();
 }
 
@@ -601,6 +608,8 @@ function setClipField(path, value, { liveEdit = false } = {}) {
   const write = (clip) => {
     if (path === '@speed') { setSpeed(project(), clip.id, Number(value)); return; }
     if (path === '@layout') { const l = LAYOUTS.find((x) => x.id === value); if (l) Object.assign(clip.transform, l.transform); return; }
+    // A keyed value: the key at the playhead is set (or added).
+    if (PATH_PROP[path] && hasKeyframes(clip, PATH_PROP[path])) { setKeyframe(clip, PATH_PROP[path], clamp(time() - clip.start, 0, clip.duration), Number(value)); return; }
     const keys = path.split('.');
     let obj = clip;
     for (const k of keys.slice(0, -1)) { if (obj[k] == null) return; obj = obj[k]; }
@@ -631,12 +640,16 @@ function inspectorAction(id) {
     case 'rotateRight': return apply('op.rotate', () => { for (const c of clips) c.transform.rotation = ((c.transform.rotation + 90 + 540) % 360) - 180; });
     case 'flipH': return apply('op.flip', () => { for (const c of clips) c.transform.flipH = !c.transform.flipH; });
     case 'flipV': return apply('op.flip', () => { for (const c of clips) c.transform.flipV = !c.transform.flipV; });
-    case 'resetTransform': return apply('op.reset', () => { for (const c of clips) c.transform = { ...c.transform, x: 0.5, y: 0.5, scale: 1, rotation: 0, opacity: 1, flipH: false, flipV: false, crop: { l: 0, t: 0, r: 0, b: 0 } }; });
+    case 'kfClearAll': return apply('op.keyframesClear', () => { for (const c of clips) clearKeyframes(c, time() - c.start); });
+    case 'resetTransform': return apply('op.reset', () => { for (const c of clips) clearKeyframes(c, 0, VISUAL_KEYFRAME_PROPS); for (const c of clips) c.transform = { ...c.transform, x: 0.5, y: 0.5, scale: 1, rotation: 0, opacity: 1, flipH: false, flipV: false, crop: { l: 0, t: 0, r: 0, b: 0 } }; });
     case 'resetAdjust': return apply('op.reset', () => { for (const c of clips) { for (const k of Object.keys(c.adjust)) c.adjust[k] = 0; c.filter = 'none'; c.filterAmount = 1; } });
     case 'clearEffects': return apply('op.effects', () => { for (const c of clips) c.effects = []; });
     case 'split': return splitHere();
     case 'detachAudio': return apply('op.detachAudio', (p) => { for (const c of clips) if (c.type === 'video') detachAudio(p, c.id); });
     case 'freeze': return freezeFrame();
+    case 'removeSilence': return removeSilence();
+    case 'denoise': return cleanAudio('denoise');
+    case 'cleanVoice': return cleanAudio('voice');
     case 'fadeBoth': return apply('op.fade', () => { for (const c of clips) { const f = Math.min(1, c.duration / 4); if (isVisual(c)) { c.fadeIn = f; c.fadeOut = f; } if (c.type === 'audio' || c.type === 'video') { c.audioFadeIn = f; c.audioFadeOut = f; } } });
     case 'fadeNone': return apply('op.fade', () => { for (const c of clips) { c.fadeIn = 0; c.fadeOut = 0; c.audioFadeIn = 0; c.audioFadeOut = 0; } });
     case 'transitionAll': {
@@ -646,6 +659,24 @@ function inspectorAction(id) {
     }
     default: return undefined;
   }
+}
+
+/** The keyframe buttons of the inspector: toggle a key at the playhead, go to the previous / next key, set the ease. */
+function keyframeAction({ kfToggle, kfNav, kfProp, kfEase }) {
+  const clip = primaryClip();
+  if (!clip) return undefined;
+  const local = time() - clip.start;
+  if (kfToggle) {
+    if (local < -1e-6 || local > clip.duration + 1e-6) return undefined;
+    return apply('op.keyframe', () => { for (const c of selectedClips()) toggleKeyframe(c, kfToggle, clamp(time() - c.start, 0, c.duration)); });
+  }
+  if (kfNav) {
+    const to = kfNav === 'next' ? nextKeyframeTime(clip, local, kfProp ? [kfProp] : undefined) : previousKeyframeTime(clip, local, kfProp ? [kfProp] : undefined);
+    if (to !== null) { preview?.player.pause(); seek(clip.start + to); renderInspector(); }
+    return undefined;
+  }
+  if (kfEase) return apply('op.keyframe', () => { for (const c of selectedClips()) setEaseAt(c, time() - c.start, kfEase); });
+  return undefined;
 }
 
 function toggleEffect(id) {
@@ -694,6 +725,77 @@ async function freezeFrame() {
     });
   } catch (error) {
     showError('error.command', error, t('inspector.freeze'));
+  }
+}
+
+// ───────────────────────── audio clean-up
+
+/** The clip whose sound an audio tool works on: an audio clip, or a video that still plays its own sound. */
+function soundClip() {
+  const p = project();
+  const clip = primaryClip();
+  return p && clip && (clip.type === 'audio' || clip.type === 'video') && hasSound(p, clip) ? clip : null;
+}
+
+/** The decoded sound of a clip's media as planar channels, or null. */
+async function clipSound(clip) {
+  const media = mediaOf(project(), clip);
+  const buffer = media && await library.decode(media);
+  library.release(media?.id);
+  if (!buffer) return null;
+  return { media, rate: buffer.sampleRate, channels: Array.from({ length: buffer.numberOfChannels }, (_, i) => buffer.getChannelData(i)) };
+}
+
+/** Cuts the quiet stretches out of the selected clip (and its linked sound), closing the holes. */
+async function removeSilence() {
+  const clip = soundClip();
+  if (!clip) return;
+  try {
+    notify('info', t('notice.analysing'));
+    const sound = await clipSound(clip);
+    if (!sound) { notify('error', t('inspector.noSound')); return; }
+    const cfg = state.settings;
+    const silences = findSilences(loudness(sound.channels, sound.rate), { threshold: cfg.silenceThreshold ?? -40, minDuration: cfg.silenceMin ?? 0.6, padding: 0.12 });
+    const ranges = silencesOnTimeline(clip, silences);
+    if (!ranges.length) { notify('info', t('notice.noSilence')); return; }
+    let removed = 0;
+    apply('op.removeSilence', (p) => { removed = removeRanges(p, clip.id, ranges); });
+    notify('success', t('notice.silenceRemoved', { count: ranges.length, seconds: removed.toFixed(1) }));
+  } catch (error) {
+    showError('error.command', error, t('action.removeSilence'));
+  }
+}
+
+/** Makes a cleaned copy of the clip's sound ('denoise' or 'voice') and plays it in place of the original. */
+async function cleanAudio(mode = 'denoise') {
+  const clip = soundClip();
+  if (!clip) return;
+  try {
+    notify('info', t('notice.cleaning'));
+    await new Promise((r) => setTimeout(r, 30));
+    const sound = await clipSound(clip);
+    if (!sound) { notify('error', t('inspector.noSound')); return; }
+    const out = mode === 'voice' ? cleanVoice(sound.channels, sound.rate) : denoise(sound.channels, sound.rate);
+    const blob = new Blob([encodeWav(out, sound.rate)], { type: 'audio/wav' });
+    const name = `${fileSafe(stripExtension(sound.media.name || 'sound'))}-${mode === 'voice' ? 'voice' : 'clean'}.wav`;
+    const [clean] = await importBlob(blob, name, { recorded: false });
+    if (!clean) return;
+    const ids = selectedClips().filter((c) => c.mediaId === clip.mediaId && (c.type === 'audio' || c.type === 'video')).map((c) => c.id);
+    apply(mode === 'voice' ? 'op.cleanVoice' : 'op.denoise', (p) => {
+      const done = [];
+      for (const id of ids) {
+        let target = clipById(p, id);
+        if (target?.type === 'video') target = detachAudio(p, target.id);
+        if (!target) continue;
+        target.mediaId = clean.id;
+        if (mode === 'voice') target.enhance = false;
+        done.push(target.id);
+      }
+      if (done.length) state.selection = new Set(done);
+    });
+    notify('success', t('notice.cleaned', { name }));
+  } catch (error) {
+    showError('error.command', error, t(mode === 'voice' ? 'action.cleanVoice' : 'action.denoise'));
   }
 }
 
@@ -925,6 +1027,35 @@ async function newFromTemplate(id) {
   const p = buildTemplate(id, { language: lang(), name: t(`template.${id}`), fps: state.settings.defaultFps });
   openDoc(new VideoDocument(p, { template: true, name: t(`template.${id}`) }));
   notify('success', t('notice.template', { name: t(`template.${id}`) }));
+}
+
+/**
+ * Automatic video: the media of this video (all, or the ones picked), a style, a length and music
+ * make a finished video in a new tab (the open one stays as it was).
+ */
+async function autoVideo() {
+  const p = project();
+  const items = p ? composableMedia(p.media).filter((m) => !library.missing.has(m.id)) : [];
+  if (!items.length) { notify('info', t('autoVideo.noMedia')); return railOpen('media'); }
+  const result = await popups.open('autovideo', {
+    media: items.map((m) => ({ id: m.id, name: m.name, kind: m.kind })), title: p.name || '', style: state.autoVideo?.style, length: state.autoVideo?.length, music: state.autoVideo?.music,
+  });
+  if (!result?.media?.length) return;
+  state.autoVideo = { style: result.style, length: result.length, music: result.music ?? '' };
+  const chosen = items.filter((m) => result.media.includes(m.id));
+  const base = p.name || docName(state.doc) || t('project.untitled');
+  const made = autoCompose(chosen, {
+    style: result.style, length: result.length, musicId: result.music, name: t('autoVideo.projectName', { name: base }), aspect: ASPECTS[p.aspect] ? p.aspect : '16:9', fps: p.fps,
+    title: result.title, endText: t('autoVideo.endCard'), language: lang(),
+  });
+  if (!made) { notify('info', t('autoVideo.noMedia')); return undefined; }
+  if (!ASPECTS[p.aspect]) { made.aspect = p.aspect; made.width = p.width; made.height = p.height; }
+  made.background = p.background;
+  const d = new VideoDocument(made, { name: made.name, template: true });
+  d.saved = ''; // not saved yet: closing it asks first
+  openDoc(d);
+  notify('success', t('autoVideo.done', { name: made.name, length: timecode(projectDuration(made), { short: true }) }));
+  return d;
 }
 
 async function openSample(id) {
@@ -1507,6 +1638,9 @@ const commands = {
   renameClip: { icon: 'textTool', label: 'action.renameClip', key: 'F2', enabled: () => state.selection.size === 1, run: () => renameClip() },
   detachAudio: { icon: 'trackAudio', label: 'action.detachAudio', enabled: () => selectedClips().some((c) => c.type === 'video' && !c.muted), run: () => inspectorAction('detachAudio') },
   freezeFrame: { icon: 'snapshot', label: 'inspector.freeze', enabled: () => primaryClip()?.type === 'video', run: () => freezeFrame() },
+  removeSilence: { icon: 'removeSilence', label: 'action.removeSilence', enabled: () => !!soundClip(), run: () => removeSilence() },
+  denoise: { icon: 'denoise', label: 'action.denoise', enabled: () => !!soundClip(), run: () => cleanAudio('denoise') },
+  cleanVoice: { icon: 'enhanceVoice', label: 'action.cleanVoice', enabled: () => !!soundClip(), run: () => cleanAudio('voice') },
   closeGaps: { icon: 'magnet', label: 'action.closeGaps', enabled: editing, run: () => closeGapsCommand() },
   fadeBoth: { icon: 'adjFade', label: 'inspector.fadeBoth', enabled: hasSelection, run: () => inspectorAction('fadeBoth') },
   ...Object.fromEntries([0.5, 1, 2].map((s) => [`speed:${s}`, { icon: 'speedClip', label: `speed.${String(s).replace('.', '_')}`, enabled: () => selectedClips().some((c) => c.type === 'video' || c.type === 'audio'), checked: () => primaryClip()?.speed === s, run: () => setClipField('@speed', s) }])),
@@ -1531,6 +1665,7 @@ const commands = {
   addVideoTrack: { icon: 'trackVisual', label: 'action.addVideoTrack', enabled: hasDoc, run: () => addTrackCommand('visual') },
   addAudioTrack: { icon: 'trackAudio', label: 'action.addAudioTrack', enabled: hasDoc, run: () => addTrackCommand('audio') },
   addMusic: { icon: 'music', label: 'action.addMusic', run: () => railOpen('audio') },
+  autoVideo: { icon: 'autoVideo', label: 'action.autoVideo', enabled: () => !state.exporting, run: () => autoVideo() },
   addTransition: { icon: 'transitionAdd', label: 'action.addTransition', enabled: () => selectedClips().some(isVisual), run: () => applyTransition('crossfade') },
   // playback
   playPause: { icon: 'play', label: 'action.playPause', key: 'Space', enabled: () => editing() && projectDuration(project()) > 0, checked: () => state.playing, run: () => preview?.player.toggle() },
@@ -1671,8 +1806,8 @@ const sub = (key) => ({ sub: key });
 const MENUS = {
   file: ['new', 'newTab', 'newFromTemplate', 'open', 'startPage', 'recent', 'clearRecent', '-', 'save', 'saveAs', 'saveTemplate', 'savePackage', '-', 'importMedia', sub('exportTo'), 'missingMedia', '-', 'closeProject', '-', 'exit'],
   edit: ['undo', 'redo', '-', 'cut', 'copy', 'paste', 'duplicate', '-', 'delete', 'rippleDelete', '-', 'selectAll', 'clearSelection'],
-  menuClip: ['split', 'renameClip', '-', sub('speed'), 'muteClip', 'detachAudio', 'freezeFrame', '-', 'fadeBoth', 'addTransition', sub('layout'), 'rotateRight', 'flipH', '-', 'closeGaps'],
-  menuInsert: ['importMedia', sub('record'), '-', 'addText', sub('captions'), 'addMusic', '-', sub('markers'), sub('tracks')],
+  menuClip: ['split', 'renameClip', '-', sub('speed'), 'muteClip', 'detachAudio', 'freezeFrame', '-', 'removeSilence', 'denoise', 'cleanVoice', '-', 'fadeBoth', 'addTransition', sub('layout'), 'rotateRight', 'flipH', '-', 'closeGaps'],
+  menuInsert: ['importMedia', sub('record'), '-', 'addText', sub('captions'), 'addMusic', '-', 'autoVideo', '-', sub('markers'), sub('tracks')],
   view: [sub('playback'), sub('timelineView'), sub('previewQuality'), sub('aspect'), '-', sub('panels'), sub('appearance')],
   help: ['tutorial', 'tutorialDoc', 'tutorialVideo', 'userGuide', 'shortcuts', '-', 'settings', 'videoSettings', 'about'],
 };
@@ -2381,7 +2516,7 @@ function contextMenu(event, kind, payload = {}) {
       { separator: true },
       ...menuItems(['cut', 'copy', 'paste', 'duplicate', '-', 'delete', 'rippleDelete', '-', 'renameClip']),
     ];
-    if (clip.type === 'video' || clip.type === 'audio') items.push({ separator: true }, ...menuItems([sub('speed'), 'muteClip', ...(clip.type === 'video' ? ['detachAudio', 'freezeFrame'] : [])]));
+    if (clip.type === 'video' || clip.type === 'audio') items.push({ separator: true }, ...menuItems([sub('speed'), 'muteClip', ...(clip.type === 'video' ? ['detachAudio', 'freezeFrame'] : []), '-', 'removeSilence', 'denoise', 'cleanVoice']));
     if (isVisual(clip)) items.push({ separator: true }, ...menuItems(['fadeBoth', 'addTransition', sub('layout'), 'rotateRight', 'flipH']));
     if (clip.mediaId && library.missing.has(clip.mediaId)) { handlers['custom:relink'] = () => relinkMedia(clip.mediaId); items.push({ separator: true }, { id: 'custom:relink', label: t('media.relink'), icon: 'warning' }); }
     return showMenu(items, anchor, 'context', { handlers, header: { icon: 'menuClip', title: clip.name || t(`clip.${clip.type}`) } });
@@ -2620,6 +2755,8 @@ function bindEvents() {
     if (transition) return applyTransition(transition.dataset.transitionSet);
     const insAction = target.closest('[data-ins-action]');
     if (insAction && !insAction.disabled) return inspectorAction(insAction.dataset.insAction);
+    const kf = target.closest('[data-kf-toggle], [data-kf-nav], [data-kf-ease]');
+    if (kf && !kf.disabled) return keyframeAction(kf.dataset);
     const aspect = target.closest('[data-project-aspect]');
     if (aspect) return setAspect(aspect.dataset.projectAspect);
     const fps = target.closest('[data-project-fps]');
@@ -2840,6 +2977,7 @@ function libraryAction(id) {
     case 'brand-logo-clear': updateSettings({ brand: { ...state.settings.brand, logo: null } }, { quiet: true }); return renderLibrary();
     case 'brand-color-add': updateSettings({ brand: { ...state.settings.brand, colors: [...state.settings.brand.colors, '#ffffff'].slice(0, 8) } }, { quiet: true }); return renderLibrary();
     case 'brand-apply': return applyBrand();
+    case 'auto-video': return run('autoVideo');
     default: return undefined;
   }
 }
@@ -3054,7 +3192,7 @@ window.__myvideoclip = {
   timeline: () => timeline,
   debug: () => ({ openMenu: state.openMenu, showStart: state.showStart, playing: state.playing, focus: document.activeElement?.outerHTML?.slice(0, 80) ?? null, pending: [...popups.pending.keys()] }),
   actions: {
-    newProject, newFromTemplate, openSample, openPath, openText, saveDoc, select, apply, undo, redo, copySelected, paste, duplicate, deleteSelected, splitHere, dropPayload,
+    newProject, newFromTemplate, openSample, autoVideo, openPath, openText, saveDoc, select, apply, undo, redo, copySelected, paste, duplicate, deleteSelected, splitHere, dropPayload,
     importFiles, importPaths, importBlob, setClipField, inspectorAction, applyTransition, toggleEffect, applyTextStyle, setAspect, setZoom, fitTimeline, markerAdd, seek,
     exportVideo, saveSnapshot, captionsFromScript, importCaptions, exportCaptions, updateSettings, handleDroppedPaths, handleDroppedFiles, confirmExit, openRecent, showError,
     openMenubarMenu, contextMenu, toScreen, withProgress, showStartPage, startTutorial, openDocWindow, closeDocFrames, shuffleBackground, railOpen, openInspector, relinkMedia,
