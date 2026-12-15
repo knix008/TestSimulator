@@ -103,9 +103,9 @@ html.is-popup #app { min-width: 0; display: block; }
   width: 62px; min-width: 0; text-align: center; font-variant-numeric: tabular-nums; font-weight: 600;
   border: 0 !important; border-left: 1px solid var(--border) !important; border-right: 1px solid var(--border) !important; border-radius: 0 !important; background: var(--surface) !important; padding: 2px 4px !important;
 }
-.toolbar-zoom { height: 30px; }
-.toolbar-zoom .stepper-button-tool { width: 26px; height: 28px; }
-.toolbar-zoom .stepper-value { width: 52px; }
+.toolbar-size { height: 30px; }
+.toolbar-size .stepper-button-tool { width: 26px; height: 28px; }
+.toolbar-size .stepper-value { width: 52px; }
 
 /* tabs */
 #tabs { display: flex; align-items: stretch; gap: 4px; padding: 3px 6px 0; background: var(--panel); border-bottom: 1px solid var(--border); min-width: 0; }
@@ -265,7 +265,7 @@ input.invalid { border-color: var(--danger) !important; }
 .badge.ok { color: var(--success); border-color: var(--success); }
 
 /* ───────────────────────── grid (sheets) */
-.grid { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: color-mix(in srgb, var(--surface) 92%, transparent); font-family: var(--font-family); font-size: calc(var(--font-size) * var(--zoom, 1)); font-weight: var(--font-weight); font-style: var(--font-style); }
+.grid { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: color-mix(in srgb, var(--surface) 92%, transparent); font-family: var(--font-family); font-size: calc(var(--font-size)); font-weight: var(--font-weight); font-style: var(--font-style); }
 .grid-head { flex: none; overflow: hidden; border-bottom: 1px solid var(--border); background: var(--toolbar); }
 .grid-head-inner { display: flex; height: calc(var(--row-height) * 2); align-items: stretch; }
 .grid-hcell {
@@ -412,7 +412,7 @@ body.dragging-rows, body.dragging-rows * { cursor: grabbing !important; }
 .start-list { display: flex; flex-direction: column; gap: 2px; margin-bottom: 8px; }
 .start-row { display: flex; align-items: center; gap: 2px; }
 .start-link { flex: 1; display: grid; grid-template-columns: 20px auto 1fr; align-items: center; gap: 6px; padding: 5px 8px; border: 0; border-radius: 7px; background: none; cursor: pointer; text-align: left; min-width: 0; }
-.start-link.compact { grid-template-columns: 20px 1fr; }
+.start-link.compact { grid-template-columns: 20px 1fr auto; }
 .start-link .icon { color: var(--accent); }
 .start-link .name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .start-link .path { font-size: 0.8em; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1899,7 +1899,7 @@ select.dd-select { background-repeat: no-repeat; background-position: 8px center
 .panel-header .icon-button:not(.panel-fold) { display: inline-grid; place-items: center; box-sizing: border-box; width: 30px; height: 30px; min-height: 30px; padding: 0; }
 /* Settings › Appearance on one screen: themes (left, 4 columns) | custom theme editor (right). */
 .settings-appearance { height: 100%; }
-.appearance-grid { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); gap: 0 20px; height: 100%; min-height: 0; }
+.appearance-grid { display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr); gap: 0 20px; height: 100%; min-height: 0; }
 .appearance-themes, .appearance-custom { min-width: 0; min-height: 0; overflow: auto; scrollbar-width: thin; }
 .appearance-custom { padding-left: 20px; border-left: 1px solid var(--hairline, var(--border)); }
 .appearance-grid .theme-section { margin-top: 6px; }
@@ -2010,13 +2010,13 @@ html.hw-maximized .hw-frame { border: 0; }
 .pw-preview { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: color-mix(in srgb, var(--text) 14%, var(--bg)); }
 .pw-previewbar { display: flex; align-items: center; gap: 6px; padding: 6px 12px; flex: none; background: var(--toolbar); border-bottom: 1px solid var(--border); }
 .pw-pageno { min-width: 110px; text-align: center; font-variant-numeric: tabular-nums; }
-.pw-zoom-label { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); margin-left: 4px; }
-.pw-zoom-label .icon { width: 15px; height: 15px; }
+.pw-size-label { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); margin-left: 4px; }
+.pw-size-label .icon { width: 15px; height: 15px; }
 .pw-previewbar .stepper { height: 30px; }
 .pw-previewbar .icon-button { width: 30px; height: 30px; }
 .pw-previewbar .stepper .stepper-value { width: 58px; }
 .pw-scroll { flex: 1; min-height: 0; overflow: auto; }
-.pw-pages { display: flex; flex-direction: column; align-items: center; gap: 24px; padding: 24px; width: max-content; min-width: 100%; box-sizing: border-box; }
+.pw-pages { transform-origin: 0 0; display: flex; flex-direction: column; align-items: center; gap: 24px; padding: 24px; width: max-content; min-width: 100%; box-sizing: border-box; }
 .pw-foot-bar { display: flex; align-items: center; gap: 8px; padding: 9px 14px; flex: none; border-top: 1px solid var(--border); background: var(--panel); }
 .pw-foot-bar .button { height: 32px; display: inline-flex; align-items: center; }
 .pw-summary { display: inline-flex; align-items: center; gap: 7px; color: var(--muted); min-width: 0; }
@@ -2050,8 +2050,24 @@ html.hw-maximized .hw-frame { border: 0; }
   html.helpwin-print .hw-frame { display: block !important; height: auto !important; border: 0 !important; background: #fff !important; }
   html.helpwin-print .hw-title, html.helpwin-print .pw-options, html.helpwin-print .pw-previewbar, html.helpwin-print .pw-foot-bar, html.helpwin-print .pw-measure { display: none !important; }
   html.helpwin-print .pw-body, html.helpwin-print .pw-preview, html.helpwin-print .pw-scroll { display: block !important; height: auto !important; overflow: visible !important; background: #fff !important; }
-  html.helpwin-print .pw-pages { zoom: 1 !important; display: block !important; padding: 0 !important; width: auto !important; min-width: 0 !important; }
+  html.helpwin-print .pw-pages { transform: none !important; margin: 0 !important; display: block !important; padding: 0 !important; width: auto !important; min-width: 0 !important; }
   html.helpwin-print .pw-sheet { box-shadow: none !important; margin: 0 !important; opacity: 1 !important; break-after: page; page-break-after: always; }
   html.helpwin-print .pw-sheet.last-printed { break-after: auto; page-break-after: auto; }
   html.helpwin-print .pw-sheet.skip { display: none !important; }
 }
+
+/* Settings › Appearance: the custom theme editor beside the theme list. */
+.appearance-custom .section-title { display: flex; align-items: center; gap: 6px; font-weight: 600; }
+.appearance-custom .custom-hint { margin: 0 0 6px; font-size: 0.82em; color: var(--muted); }
+.appearance-custom .custom-from, .appearance-custom .custom-dark { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; min-height: 32px; }
+/* Heavier than the .row rule, whose 200px label column would leave the list 78px. */
+.appearance-custom .row.custom-from:has(> .row-label):not(.col-row) { grid-template-columns: auto minmax(0, 150px); justify-content: space-between; }
+.appearance-custom .custom-from select { width: 100%; max-width: 150px; text-overflow: ellipsis; }
+.appearance-custom .color-row .row-label { display: flex; align-items: center; min-width: 0; }
+.appearance-custom .color-row { align-items: center; }
+.appearance-custom .custom-actions { display: flex; margin-top: 8px; }
+.appearance-custom .button.active { border-color: var(--accent); color: var(--accent); }
+
+/* The custom theme editor's title row carries its "use" button (apart from the theme list's rows). */
+.appearance-custom .custom-title { display: flex; align-items: center; gap: 6px; }
+.appearance-custom .custom-title .grow { flex: 1; }

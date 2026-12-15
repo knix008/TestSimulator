@@ -367,7 +367,7 @@ pub mod tests {
     use crate::model::Settings;
 
     pub fn item(code: &str, start: u64) -> Scheduled {
-        Scheduled { code: code.into(), title: "Plan".into(), passcode_salt: String::new(), passcode_hash: String::new(), host_key: "hk".into(), start, minutes: 30, repeat: "none".into(), settings: Settings::default(), created_at: start, owner: "Ann".into(), calendar: "k".repeat(20) }
+        Scheduled { code: code.into(), title: "Plan".into(), passcode_salt: String::new(), passcode_hash: String::new(), host_key: "hk".into(), start, minutes: 30, repeat: "none".into(), settings: Settings::default(), created_at: start, owner: "Ann".into(), calendar: "k".repeat(20), account: String::new(), invitees: Vec::new() }
     }
 
     #[test]

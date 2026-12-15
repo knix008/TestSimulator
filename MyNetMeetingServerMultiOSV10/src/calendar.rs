@@ -179,6 +179,8 @@ mod tests {
             created_at: start,
             owner: "Ann".into(),
             calendar: "k".repeat(20),
+            account: String::new(),
+            invitees: Vec::new(),
         }
     }
 

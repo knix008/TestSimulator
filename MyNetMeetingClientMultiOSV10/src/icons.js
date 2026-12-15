@@ -25,7 +25,7 @@ const base = {
   autoArrange: '<rect x="9" y="3" width="6" height="5" rx="1"/><rect x="3" y="16" width="6" height="5" rx="1"/><rect x="15" y="16" width="6" height="5" rx="1"/><path d="M12 8v4M6 16v-4h12v4"/>',
   iconInsert: '<path d="M12 3l2.800 5.800 6.200.9-4.500 4.400 1.100 6.300L12 17.400l-5.600 3 1.100-6.300L3 9.700l6.200-.9z"/>',
   diagramThemes: '<rect x="3" y="3" width="8" height="8" rx="1.500"/><rect x="13" y="3" width="8" height="8" rx="1.500"/><rect x="3" y="13" width="8" height="8" rx="1.500"/><path d="M17 13v8M13 17h8"/>',
-  moveHandle: '<path d="M12 3v18M3 12h18M12 3l-2.5 2.5M12 3l2.5 2.5M12 21l-2.5-2.5M12 21l2.5-2.5M3 12l2.5-2.5M3 12l2.5 2.5M21 12l-2.5-2.5M21 12l-2.5 2.5"/>',
+  moveHandle: '<path d="M5 7h14M5 12h14M5 17h14"/>',
   launcher: '<rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/>',
   home: '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h5v-6h4v6h5V10"/>',
   // ── stencils and input tools (Toolbox › Stencils)
@@ -70,10 +70,10 @@ const base = {
   filterClear: '<path d="M4 5h16l-6 7.5V19l-4 2v-8.5z"/><path d="M16 15l5 5M21 15l-5 5"/>',
   group: '<rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="8" rx="1.5"/><rect x="3" y="13" width="18" height="8" rx="1.5"/>',
   sort: '<path d="M7 4v16M4 17l3 3 3-3M14 6h7M14 11h5M14 16h3"/>',
-  zoomIn: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4M8 11h6M11 8v6"/>',
-  zoomOut: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4M8 11h6"/>',
-  zoomReset: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/><text x="11" y="13.6" font-size="7" text-anchor="middle" fill="currentColor" stroke="none" font-family="sans-serif" font-weight="700">1:1</text>',
-  zoomMenu: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4M8 9h6M11 6v6M8 14h6"/>',
+  magnifyIn: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4M8 11h6M11 8v6"/>',
+  magnifyOut: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4M8 11h6"/>',
+  magnifyReset: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/><text x="11" y="13.6" font-size="7" text-anchor="middle" fill="currentColor" stroke="none" font-family="sans-serif" font-weight="700">1:1</text>',
+  magnifyMenu: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4M8 9h6M11 6v6M8 14h6"/>',
   // Source languages (reverse engineering): a page with the language's short name.
   langJava: '<path d="M5 3h10l4 4v14H5z"/><text x="12" y="17.2" font-size="9" text-anchor="middle" fill="currentColor" stroke="none" font-family="sans-serif" font-weight="700">J</text>',
   langCsharp: '<path d="M5 3h10l4 4v14H5z"/><text x="12" y="17.2" font-size="7.5" text-anchor="middle" fill="currentColor" stroke="none" font-family="sans-serif" font-weight="700">C#</text>',
@@ -273,7 +273,7 @@ const base = {
   // ── view
   fitPage: '<rect x="6" y="6" width="12" height="12" rx="1"/><path d="M3 8V3h5M16 3h5v5M21 16v5h-5M8 21H3v-5"/>',
   fitWidth: '<rect x="6" y="6" width="12" height="12" rx="1"/><path d="M2 12h3M19 12h3M4 10l-2 2 2 2M20 10l2 2-2 2"/>',
-  zoomSelection: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/><rect x="8" y="8" width="6" height="6" rx="1" stroke-dasharray="2 1.5"/>',
+  magnifySelection: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/><rect x="8" y="8" width="6" height="6" rx="1" stroke-dasharray="2 1.5"/>',
   rulers: '<path d="M3 3h18v5H8v13H3z"/><path d="M7 3v2M11 3v3M15 3v2M19 3v3M3 12h2M3 16h3M3 20h2"/>',
   grid: '<rect x="3" y="3" width="18" height="18" rx="1.5"/><path d="M9 3v18M15 3v18M3 9h18M3 15h18"/>',
   guides: '<path d="M8 3v18M3 15h18" stroke-dasharray="3 2"/><rect x="11" y="5" width="7" height="6" rx="1"/>',
@@ -391,7 +391,7 @@ const paths = { ...base, ...MEET_ICONS, ...RECENT_DIR_ICONS };
 
 export const ICON_NAMES = Object.keys(paths);
 /**
- * A badge with a short number or text (`n:25%`, `n:30s`): the items of a list of numbers (zoom steps, times)
+ * A badge with a short number or text (`n:25%`, `n:30s`): the items of a list of numbers (sizes, times)
  * get one icon each, so no two items of a list look the same.
  */
 const BADGE = /^n:([0-9A-Za-z%.]{1,4})$/;

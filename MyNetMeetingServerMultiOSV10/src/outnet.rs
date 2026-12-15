@@ -71,11 +71,61 @@ pub fn open(host: &str, port: u16, tls: bool, timeout: Duration) -> io::Result<B
     tcp.set_read_timeout(Some(timeout))?;
     tcp.set_write_timeout(Some(Duration::from_secs(20)))?;
     if !tls {
-        return Ok(Box::new(tcp));
+        return Ok(Box::new(crate::wait::Waiting(tcp)));
     }
     let name = rustls::pki_types::ServerName::try_from(host.to_string()).map_err(|e| io::Error::new(io::ErrorKind::InvalidInput, e))?;
     let conn = rustls::ClientConnection::new(client_config(), name).map_err(io::Error::other)?;
-    Ok(Box::new(rustls::StreamOwned::new(conn, tcp)))
+    Ok(Box::new(rustls::StreamOwned::new(conn, crate::wait::Waiting(tcp))))
+}
+
+/// Puts TLS around a connection already open (SMTP's STARTTLS), checking the server's name.
+pub fn tls_wrap(tcp: TcpStream, host: &str) -> io::Result<Box<dyn Stream>> {
+    let name = rustls::pki_types::ServerName::try_from(host.to_string()).map_err(|e| io::Error::new(io::ErrorKind::InvalidInput, e))?;
+    let conn = rustls::ClientConnection::new(client_config(), name).map_err(io::Error::other)?;
+    Ok(Box::new(rustls::StreamOwned::new(conn, crate::wait::Waiting(tcp))))
+}
+
+/// A connection to another server of the cluster: TLS whose certificate must have `fingerprint`
+/// (SHA-256, as tls.rs writes it) — the servers make their own certificates, so no authority vouches.
+pub fn open_pinned(host: &str, port: u16, fingerprint: &str, timeout: Duration) -> io::Result<Box<dyn Stream>> {
+    let addr = (host, port).to_socket_addrs()?.next().ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "no address"))?;
+    let tcp = TcpStream::connect_timeout(&addr, Duration::from_secs(5))?;
+    tcp.set_nodelay(true).ok();
+    tcp.set_read_timeout(Some(timeout))?;
+    tcp.set_write_timeout(Some(Duration::from_secs(10)))?;
+    #[allow(deprecated)]
+    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let verifier = Arc::new(Pinned { fingerprint: fingerprint.to_string(), provider: provider.clone() });
+    let config = rustls::ClientConfig::builder_with_provider(provider).with_safe_default_protocol_versions().map_err(io::Error::other)?.dangerous().with_custom_certificate_verifier(verifier).with_no_client_auth();
+    let name = rustls::pki_types::ServerName::try_from("mymeet.cluster").map_err(|e| io::Error::new(io::ErrorKind::InvalidInput, e))?;
+    let conn = rustls::ClientConnection::new(Arc::new(config), name).map_err(io::Error::other)?;
+    Ok(Box::new(rustls::StreamOwned::new(conn, crate::wait::Waiting(tcp))))
+}
+
+#[derive(Debug)]
+struct Pinned {
+    fingerprint: String,
+    provider: Arc<rustls::crypto::CryptoProvider>,
+}
+
+impl rustls::client::danger::ServerCertVerifier for Pinned {
+    fn verify_server_cert(&self, end_entity: &rustls::pki_types::CertificateDer<'_>, _: &[rustls::pki_types::CertificateDer<'_>], _: &rustls::pki_types::ServerName<'_>, _: &[u8], _: rustls::pki_types::UnixTime) -> Result<rustls::client::danger::ServerCertVerified, rustls::Error> {
+        let got = crate::tls::fingerprint(end_entity.as_ref());
+        if crate::config::same(&got.to_ascii_uppercase(), &self.fingerprint.trim().to_ascii_uppercase()) {
+            Ok(rustls::client::danger::ServerCertVerified::assertion())
+        } else {
+            Err(rustls::Error::General(format!("certificate fingerprint {got} is not the one expected")))
+        }
+    }
+    fn verify_tls12_signature(&self, message: &[u8], cert: &rustls::pki_types::CertificateDer<'_>, dss: &rustls::DigitallySignedStruct) -> Result<rustls::client::danger::HandshakeSignatureValid, rustls::Error> {
+        rustls::crypto::verify_tls12_signature(message, cert, dss, &self.provider.signature_verification_algorithms)
+    }
+    fn verify_tls13_signature(&self, message: &[u8], cert: &rustls::pki_types::CertificateDer<'_>, dss: &rustls::DigitallySignedStruct) -> Result<rustls::client::danger::HandshakeSignatureValid, rustls::Error> {
+        rustls::crypto::verify_tls13_signature(message, cert, dss, &self.provider.signature_verification_algorithms)
+    }
+    fn supported_verify_schemes(&self) -> Vec<rustls::SignatureScheme> {
+        self.provider.signature_verification_algorithms.supported_schemes()
+    }
 }
 
 /// An HTTP request's answer.

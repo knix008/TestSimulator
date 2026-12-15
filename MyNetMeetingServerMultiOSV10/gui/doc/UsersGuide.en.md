@@ -3,8 +3,10 @@
 MyNetMeetingServer is the meeting server of MyNetMeeting. It runs the meetings, waiting rooms, chat files, cloud recordings, live streaming, joining by phone (SIP) and from room systems (H.323), and AI summaries. Every setting and everything the server is doing is on one set of pages:
 
 - **The program with a window** (Windows, macOS, Linux): the server runs inside the program, and keeps running with its tray icon when the window is closed.
-- **The browser admin console** (Web): open `https://<server address>:<port>/admin/` and log in with the admin password. The pages and what they do are the same as in the window.
+- **The browser admin console** (Web): open `https://<server address>:<port>/admin/` and log in with the admin ID and password. The pages and what they do are the same as in the window.
 - **The server without a window** (`mymeetserver`): for computers without a desktop session, managed from the browser admin console.
+
+The admin pages open after signing in with an ID and a password. At first they are **admin / admin**: change them right away in **Tools → Admin ID and password…**.
 
 ## 1. The screen
 
@@ -33,7 +35,7 @@ The start screen's cards move by dragging and resize from their corner. The movi
 - **Server**: name, port, SIP port, H.323 port, running time, version, how summaries are made. Start, stop and restart here.
 - **Now**: meetings, people, connections, bookings and recordings; each opens its page.
 - **Addresses to join at**: the join address on each of this computer's network addresses, and the certificate fingerprint; the copy buttons copy them.
-- **Checks**: the server is stopped, no admin password, no meeting creation password, this computer only, no browser client, recordings almost out of space. **Fix** opens the setting.
+- **Checks**: the server is stopped, the console still signs in with admin / admin, no meeting creation password, this computer only, no browser client, recordings almost out of space. **Fix** opens the setting.
 - **Meetings going on**: the list, with a button to end each.
 
 ### Meetings
@@ -72,6 +74,14 @@ Past meetings, found by title or code. For each: **Show the summary** (shared no
 
 The recordings and transcripts a meeting's host kept on the server. The window plays them or opens their folder; the browser console downloads them. Their links carry a key: only those with the link can open them.
 
+When a host uses **Record everyone separately on the server**, one recording is one ZIP file: a video and sound file for each person, and a `manifest.json` that says whose each file is and when it started. The media router must be on.
+
+### Users
+
+![Users](images/en/users.webp)
+
+The accounts that may start meetings. **Add user** makes one with an ID (or an email), a name and a password (8 characters or more); in the table you change the name, email, password and role, disable an account or delete it. People sign in from the client with that ID and password. Joining a meeting needs no account. How accounts are used is set under **Security → User accounts**.
+
 ## 3. The server settings pages
 
 What you change on a settings page reaches the server when you press **Apply** (Ctrl+S). Changes not applied yet are marked at the foot of the page and in the left panel. **Revert** throws them away; **Defaults for this page** puts that page's settings back to their first values. **Server → Export settings / Import settings** saves all settings to a file and reads them back.
@@ -93,14 +103,16 @@ What you change on a settings page reaches the server when you press **Apply** (
 
 ![Security](images/en/security.webp)
 
-- **Admin password**: the password of the browser admin console. Without one nobody can use the console. The browser console can change it but not clear it.
+- **Admin ID and password**: this window and the browser admin console sign in with the same ones, admin / admin at first. Changing them needs the present password; leave the new password empty to change the ID only.
+- **User accounts**: **Required** (the default) lets only registered users start or schedule meetings; **Optional** lets people do so without signing in too; **Off** has no accounts. Anyone may join in every case.
+- **Signing up**: who makes accounts: **The admin only** (the default), **Emails of allowed domains** or **Anyone**. With the last two, the client's sign-in window offers **Sign up**.
 - **Who may start meetings**: anyone, or those with the meeting creation password.
 - **Meeting creation password**: typed twice.
 - **Single sign-on (SSO)**: people sign in with the organization's OpenID Connect provider. The **sign-in policy** is off, optional (signed-in people show under their verified name), required to start meetings, or required for everyone. Fill in the **issuer URL** (https; http only on this computer), the **client ID**, the **client secret** and the **email domains let in** (comma-separated; empty: anyone), and register the redirect URI `https://<this server>:<port>/sso/callback` at the provider. Phone callers come in without signing in.
   With **Protocol** set to **SAML 2.0**, fill in the **Provider sign-in URL (SSO URL)**, the **Provider signing certificate** (PEM, copied from the provider's metadata) and, if needed, the **Provider entity ID** and **This server's entity ID** instead of issuer and client. Give the provider this server's metadata address `https://<this server>:<port>/sso/saml/metadata`, or register the reply address (ACS) `https://<this server>:<port>/sso/saml/acs` and the entity ID. The server takes only answers that are signed by that certificate, answer a request it sent, and hold for now and for this server (encrypted answers are not taken).
 - **Certificate**: see and copy its fingerprint, make a new one, or import one (a PEM certificate chain and its private key). After a change, clients check it again as on their first connection.
 
-![Admin password](images/en/admin-password.webp)
+![Admin ID and password](images/en/admin-password.webp)
 
 ### Limits
 
@@ -112,13 +124,24 @@ Most people per meeting (the waiting room counts), meetings at once, the longest
 
 ![Network](images/en/network.webp)
 
-The ICE servers (TURN relays) handed to clients, needed where clients cannot reach each other directly (company firewalls, mobile networks). One row may have several addresses separated by spaces, with a user name and password. This computer's network addresses are listed here too.
+The **Built-in TURN relay** passes video and sound on where clients cannot reach each other directly (company firewalls, mobile networks). It uses the server port itself, over UDP and TCP, so no other port has to be opened, and every connection gets its credentials by itself. Behind a router, put the public IP in **Relay address** (empty: found by itself).
 
-With **Use the media router** on, large meetings (from **People before the router takes over**, 5 by default) and webinars send their video and sound through the server: each window sends its video once and the server passes it on, so the clients' lines hold however many join. **Media port (UDP)** is the router's port (0 = the meeting port + 2); open this UDP port in the firewall too. End-to-end encrypted meetings never use the router.
+Other TURN servers can be added under **ICE servers**. One row may have several addresses separated by spaces, with a user name and password. This computer's network addresses are listed here too.
+
+With **Use the media router** on, large meetings (from **People before the router takes over**, 5 by default) and webinars send their video and sound through the server: each window sends its video once and the server passes it on, so the clients' lines hold however many join. A camera comes up in three sizes (whole, about 360 lines, about 180 lines) and the server picks one for each viewer: someone shown small is sent small, and a slow line gets a smaller picture until it recovers. There is nothing to set. **Media port (UDP)** is the router's port (0 = the meeting port + 2); open this UDP port in the firewall too. End-to-end encrypted meetings never use the router.
 
 ### Storage
 
 ![Storage](images/en/storage.webp)
+
+The **Database** keeps the accounts, bookings, history, team chat and the other records. The engine is SQLite3 (the default), MySQL, MariaDB, PostgreSQL or Microsoft SQL Server.
+
+1. Choose the engine. SQLite3 uses one file in the data folder (`mymeet.db`) and needs nothing installed.
+2. For the others enter the host, the port (0 = the engine's own), the database name, the user and the password. The database is made when it does not exist. Turn **Encrypted connection (TLS)** on if needed.
+3. **Test connection** checks it; nothing has changed yet.
+4. **Apply** moves the records to the new database. When it cannot connect, nothing changes and the reason is shown.
+
+If the database goes away while in use, records are kept in files in the data folder meanwhile, and this page shows the last error.
 
 How long chat files and recordings are kept, the most space for recordings, the space in use and the data folder (settings · certificate · bookings · history · chat files · recordings).
 
@@ -147,6 +170,49 @@ The server also gives the scheduled meetings as calendar feeds (`/calendar/<key>
 
 For a calendar the app connects with **Two-way sync (CalDAV)** the server talks to the calendar itself: it writes meetings scheduled, changed or cancelled, and reads the calendar every minute to follow meetings moved or deleted there. The calendar addresses and accounts are kept in `caldav.json` in the data folder; sync problems go to the server log.
 
+### Mail
+
+![Mail](images/en/mail.webp)
+
+The SMTP server that sends invitations, registration decisions, password reset codes and meeting reminders. With no host, no mail is sent, and the client does not offer mailed invitations or password resets.
+
+- **SMTP host · Port · Security**: port 0 uses the security's own (STARTTLS 587, TLS 465, none 25).
+- **User · SMTP password**: when the mail server asks for a sign-in.
+- **From**: `Meetings <meet@example.org>` works too.
+- **Test mail**: sends one with the settings as applied.
+- **Public address**: the address of this server that meeting links in mails point to. Set it when people join from outside; empty, it is this computer's address.
+- **Meeting reminder**: how many minutes before a scheduled meeting the mail goes out (0 = none).
+
+### Integrations
+
+![Integrations](images/en/integrations.webp)
+
+**Webhooks** — when a meeting starts or ends, someone joins, a recording completes and so on, the server POSTs JSON to the addresses given. List the events to get, separated by commas, or leave it empty for all. The receiver checks the `X-MyMeet-Signature` header with the signing secret (HMAC-SHA256 over the value of `X-MyMeet-Timestamp`, a full stop and the body, written `sha256=<hex>`). A failed delivery is tried again after 5 and 30 seconds. **Send a test** checks it.
+
+**REST API keys** — for other programs that call `/api/v1`. A key is shown only once, when it is made. Its access is **Read only** or **Read and write**.
+
+```
+curl -H "Authorization: Bearer <key>" https://<server address>:<port>/api/v1/meetings
+```
+
+| Address (under `/api/v1`) | What it does |
+|---|---|
+| `status` | The server's state |
+| `meetings`, `meetings/{code}` | See the meetings going on, end one (DELETE) |
+| `meetings/{code}/registrants`, `meetings/{code}/invite` | See, add and approve registrants; invite by mail |
+| `scheduled`, `scheduled/{code}` | See, make, change and cancel bookings |
+| `history`, `recordings` | Past meetings; see and delete recordings |
+| `users`, `users/{id}` | See, make, change and delete users |
+
+**Cluster** — several servers used as one. Joining with the code of a meeting on another server takes the client to that server.
+
+1. Set the same **Shared secret** on every server.
+2. On each, enter **This server's address** (the https address the others reach it at).
+3. Press **Copy this server's address and fingerprint** on each and paste it into **Add server** on the others.
+4. **Apply**: the list shows **Connected**.
+
+With **Balance the load** on, new meetings open on the least busy server. Each server keeps its own database and recordings.
+
 ### AI
 
 ![AI](images/en/ai.webp)
@@ -170,7 +236,7 @@ With its window closed the server keeps running with its tray icon. The tray men
 
 ![Log in](images/en/login.webp)
 
-Open `https://<server address>:<port>/admin/`. The server uses its own certificate: when the browser warns the first time, check the fingerprint against the dashboard's and go on. Log in with the admin password and the same pages open. What differs:
+Open `https://<server address>:<port>/admin/`. The server uses its own certificate: when the browser warns the first time, check the fingerprint against the dashboard's and go on. Log in with the admin ID and password and the same pages open. What differs:
 
 - **Stop** is not offered (the console runs on that server and could not start it again); Restart works.
 - After a change of port the browser moves to the new port.
@@ -180,8 +246,10 @@ Open `https://<server address>:<port>/admin/`. The server uses its own certifica
 ## 6. The server without a window
 
 ```
-mymeetserver --port 47800 --admin-password <password> [--name name] [--local] [--web-root folder] [--data folder] [--sip-port 5060] [--h323-port 1720]
+mymeetserver --port 47800 --admin-user <ID> --admin-password <password> [--accounts off|on|required] [--name name] [--local] [--web-root folder] [--data folder] [--sip-port 5060] [--h323-port 1720]
 ```
+
+`--accounts` says whether starting meetings needs an account (`required` at first: registered users only). `mymeetserver --help` lists every option.
 
 Once it runs, every setting is changed from the browser admin console. On Linux, the `mymeetserver.service` file that comes with it installs it as a system service.
 

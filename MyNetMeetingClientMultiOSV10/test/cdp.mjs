@@ -116,9 +116,9 @@ export class Page {
 const MEDIA_FLAGS = ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required', '--auto-select-desktop-capture-source=Entire screen', '--enable-usermedia-screen-capturing', '--allow-http-screen-capture'];
 
 /** media: a fake camera and microphone, allowed without asking, and sound that plays without a click. */
-export async function launchBrowser(exe = process.env.MYMEET_BROWSER, { media = false } = {}) {
+export async function launchBrowser(exe = process.env.MYMEET_BROWSER, { media = false, flags = [] } = {}) {
   const profile = mkdtempSync(join(tmpdir(), 'mymeet-browser-'));
-  const child = spawn(exe, ['--remote-debugging-port=0', `--user-data-dir=${profile}`, '--headless=new', '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-gpu', '--hide-scrollbars', '--mute-audio', '--remote-allow-origins=*', ...(media ? MEDIA_FLAGS : []), 'about:blank'], { stdio: 'ignore' });
+  const child = spawn(exe, ['--remote-debugging-port=0', `--user-data-dir=${profile}`, '--headless=new', '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-gpu', '--hide-scrollbars', '--mute-audio', '--remote-allow-origins=*', ...(media ? MEDIA_FLAGS : []), ...flags, 'about:blank'], { stdio: 'ignore' });
   // The browser picks a free port itself and writes it in its profile: a port picked here at random
   // could be one another test browser already has, and the page would open in that browser instead.
   let base = '';

@@ -14,6 +14,8 @@ use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use crate::wait::Waiting;
+
 pub const DEFAULT_PORT: u16 = 47800;
 
 pub trait Stream: Read + Write + Send {}
@@ -107,7 +109,7 @@ pub fn open(addr: &Address, pinned: &str, read_timeout: Duration) -> Result<(Box
     tcp.set_write_timeout(Some(Duration::from_secs(30))).ok();
     if !addr.tls {
         tcp.set_read_timeout(Some(read_timeout)).ok();
-        return Ok((Box::new(tcp), String::new()));
+        return Ok((Box::new(Waiting(tcp)), String::new()));
     }
     tcp.set_read_timeout(Some(Duration::from_secs(10))).ok();
     let seen = Arc::new(Mutex::new(String::new()));
@@ -120,14 +122,14 @@ pub fn open(addr: &Address, pinned: &str, read_timeout: Duration) -> Result<(Box
         .with_no_client_auth();
     let name = ServerName::try_from(addr.host.clone()).unwrap_or_else(|_| ServerName::try_from("localhost").unwrap().to_owned());
     let mut conn = rustls::ClientConnection::new(Arc::new(config), name).map_err(|e| e.to_string())?;
-    let mut tcp = tcp;
+    let mut tcp = Waiting(tcp);
     while conn.is_handshaking() {
         if let Err(e) = conn.complete_io(&mut tcp) {
             let fp = seen.lock().unwrap().clone();
             return Err(if e.to_string().contains("tls.fingerprint") { format!("tls.fingerprint:{fp}") } else { "tls.failed".into() });
         }
     }
-    tcp.set_read_timeout(Some(read_timeout)).ok();
+    tcp.0.set_read_timeout(Some(read_timeout)).ok();
     let fp = seen.lock().unwrap().clone();
     Ok((Box::new(rustls::StreamOwned::new(conn, tcp)), fp))
 }
@@ -528,7 +530,7 @@ pub fn discover(wait: Duration) -> Vec<serde_json::Value> {
     let end = Instant::now() + wait;
     let mut buf = [0u8; 2048];
     while Instant::now() < end {
-        if let Ok((n, from)) = sock.recv_from(&mut buf) {
+        if let Ok((n, from)) = crate::wait::recv_from(&sock, &mut buf) {
             if let Ok(mut v) = serde_json::from_slice::<serde_json::Value>(&buf[..n]) {
                 if v.get("t").and_then(|t| t.as_str()) != Some("here") {
                     continue;

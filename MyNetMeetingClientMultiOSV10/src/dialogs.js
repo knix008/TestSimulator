@@ -7,7 +7,7 @@ import { AVATARS } from './meet/avatar.js';
 import { getLanguage, t, formatBytes } from './i18n.js';
 import { animationIcon, badgeIcon, icon } from './icons.js';
 import { bindSteppers, stepperHtml } from './stepper.js';
-import { DARK_THEMES, LIGHT_THEMES, SYSTEM, themeName } from './themes.js';
+import { applyTheme, CUSTOM, CUSTOM_KEYS, customFrom, customTheme, DARK_THEMES, LIGHT_THEMES, SYSTEM, themeName } from './themes.js';
 import { ANIMATIONS, ANIMATION_INTERVALS, CAPTION_ENGINES, CAPTION_LANGS, FONT_SIZE, LAYOUT_IDS, MOTION_SPEED, PAGE_SIZE_IDS, TRANSLATE_LANGS } from './settings.js';
 import { POPUP_SPEEDS, SCREEN_SPEEDS, TRANSITION_EASES, TRANSITION_KINDS } from './ui/transition.js';
 import { escapeHtml } from './ui/dom.js';
@@ -19,7 +19,7 @@ import { LAYOUT_ICONS } from './meet/stage.js';
 
 const APP_ICON = new URL('../assets/icon-256.png', import.meta.url).href;
 const h = escapeHtml;
-const FX_ICONS = { flip: 'flipH', flipUp: 'flipV', cube: 'container', cubeUp: 'bringForward', carousel: 'rotateRight', door: 'exit', swing: 'reverse', page: 'pageNext', fold: 'pageDuplicate', zoom: 'zoomIn', tilt: 'distributeV', spin: 'refresh', slide: 'arrowEnd', drop: 'drop', shuffle: 'fxShuffle', iris: 'fxIris', random: 'dice', none: 'close' };
+const FX_ICONS = { flip: 'flipH', flipUp: 'flipV', cube: 'container', cubeUp: 'bringForward', carousel: 'rotateRight', door: 'exit', swing: 'reverse', page: 'pageNext', fold: 'pageDuplicate', dive: 'magnifyIn', tilt: 'distributeV', spin: 'refresh', slide: 'arrowEnd', drop: 'drop', shuffle: 'fxShuffle', iris: 'fxIris', random: 'dice', none: 'close' };
 const EASE_ICONS = { smooth: 'routeCurved', soft: 'rounding', snappy: 'routeOrtho', spring: 'lineJumps', linear: 'routeStraight' };
 const SPEED_ICONS = { verySlow: 'hourglass', slow: 'timer', normal: 'clock', fast: 'speed', veryFast: 'stepForward' };
 const FILTER_ICONS = { none: 'close', warm: 'sun', cool: 'moon', mono: 'opacity', sepia: 'picture', bright: 'bulb', contrast: 'quality', vivid: 'palette' };
@@ -147,10 +147,25 @@ export function preferencesView(ctx, tab = 'general') {
         <div class="perm-grid">${['soundJoin', 'soundChat', 'soundHand', 'soundWaiting', 'soundRecord', 'soundReactions'].map((k) => `<label class="check-row"><input type="checkbox" data-pref="${k}" ${s()[k] ? 'checked' : ''} /><span>${h(t(`pref.${k}`))}</span></label>`).join('')}</div>`;
     }
     if (which === 'appearance') {
-      return `<div class="theme-section"><div class="section-title">${icon('design')}<span>${h(t('pref.theme'))}</span></div>
-        <div class="theme-list four">${themeRows([{ id: SYSTEM, swatch: ['#eef2f8', '#15181e', '#3a6cf0'] }])}</div></div>
-        <div class="theme-section"><div class="section-title">${icon('moon')}<span>${h(t('pref.darkThemes'))}</span></div><div class="theme-list four">${themeRows(DARK_THEMES)}</div></div>
-        <div class="theme-section"><div class="section-title">${icon('sun')}<span>${h(t('pref.lightThemes'))}</span></div><div class="theme-list four">${themeRows(LIGHT_THEMES)}</div></div>`;
+      // Themes on the left (system and custom first), the custom theme's colours on the right.
+      const custom = customTheme(s().customTheme);
+      const colorRows = CUSTOM_KEYS.map((key) => `<div class="row color-row"><span class="row-label"><span>${h(t(`custom.${key}`))}</span></span><input type="color" data-custom-color="${key}" value="${h(s().customTheme[key])}" aria-label="${h(t(`custom.${key}`))}" /></div>`).join('');
+      return `<div class="settings-appearance"><div class="appearance-grid">
+        <div class="appearance-themes">
+          <div class="theme-section"><div class="section-title">${icon('design')}<span>${h(t('pref.theme'))}</span></div>
+            <div class="theme-list four">${themeRows([{ id: SYSTEM, swatch: ['#eef2f8', '#15181e', '#3a6cf0'] }, custom])}</div></div>
+          <div class="theme-section"><div class="section-title">${icon('moon')}<span>${h(t('pref.darkThemes'))}</span></div><div class="theme-list four">${themeRows(DARK_THEMES)}</div></div>
+          <div class="theme-section"><div class="section-title">${icon('sun')}<span>${h(t('pref.lightThemes'))}</span></div><div class="theme-list four">${themeRows(LIGHT_THEMES)}</div></div>
+        </div>
+        <div class="appearance-custom" data-custom-editor>
+          <div class="section-title custom-title">${icon('palette')}<span>${h(t('pref.customTheme'))}</span><span class="grow"></span><button class="button small ${s().theme === CUSTOM ? 'active' : ''}" data-custom-use>${icon('check')}<span>${h(t('pref.customUse'))}</span></button></div>
+          <p class="custom-hint">${h(t('pref.customHint'))}</p>
+          <div class="row custom-from"><span class="row-label">${icon('copy')}<span>${h(t('pref.customFrom'))}</span></span>
+            <select data-custom-from data-icon="palette" aria-label="${h(t('pref.customFrom'))}"><option value="" selected>${h(t('pref.customPick'))}</option>${[...DARK_THEMES, ...LIGHT_THEMES].map((th) => `<option value="${th.id}" data-icon="${th.dark ? 'moon' : 'sun'}">${h(themeName(th.id, L))}</option>`).join('')}</select></div>
+          <div class="row custom-dark"><span class="row-label">${icon('moon')}<span>${h(t('pref.customDark'))}</span></span>${sw('data-custom-dark', s().customTheme.dark, 'pref.customDark')}</div>
+          <div class="color-grid">${colorRows}</div>
+        </div>
+      </div></div>`;
     }
     if (which === 'start') {
       return `${field('launcher', 'pref.showStartPage', sw('data-pref="showStartPage"', s().showStartPage, 'pref.showStartPage'))}
@@ -251,6 +266,7 @@ export function preferencesView(ctx, tab = 'general') {
         if (lang) { cleanup(); ctx.update({ language: lang.dataset.language }); ctx.redraw(current); return; }
         const theme = event.target.closest('.theme-row[data-theme]');
         if (theme) { ctx.update({ theme: theme.dataset.theme }); show(); return; }
+        if (event.target.closest('[data-custom-use]')) { ctx.update({ theme: CUSTOM }); show(); return; }
         const chip = event.target.closest('[data-pref-chip]');
         if (chip) {
           ctx.update({ [chip.dataset.prefChip]: chip.dataset.value });
@@ -269,6 +285,15 @@ export function preferencesView(ctx, tab = 'general') {
       });
       bindSegments(el, (key, value) => { ctx.update({ [key]: value }); if (key === 'quality') body.__reopen?.(); });
       el.addEventListener('change', async (event) => {
+        // The custom theme: a colour is kept when its picker closes (every window is drawn again then).
+        const color = event.target.closest('[data-custom-color]');
+        if (color) { ctx.update({ theme: CUSTOM, customTheme: { ...ctx.settings().customTheme, [color.dataset.customColor]: color.value } }); show(); return; }
+        if (event.target.matches('[data-custom-dark]')) { ctx.update({ theme: CUSTOM, customTheme: { ...ctx.settings().customTheme, dark: event.target.checked } }); show(); return; }
+        if (event.target.matches('[data-custom-from]')) {
+          const from = [...DARK_THEMES, ...LIGHT_THEMES].find((th) => th.id === event.target.value);
+          if (from) { ctx.update({ theme: CUSTOM, customTheme: customFrom(from) }); show(); }
+          return;
+        }
         const pref = event.target.closest('[data-pref]');
         if (pref) { ctx.update({ [pref.dataset.pref]: pref.checked }); if (pref.dataset.pref === 'mirror') body.__restyle?.(); return; }
         const device = event.target.closest('[data-device]');
@@ -284,7 +309,14 @@ export function preferencesView(ctx, tab = 'general') {
       el.addEventListener('change', (event) => {
         if (event.target.matches('[data-profile-name]') && event.target.value.trim()) ctx.setProfileName?.(event.target.value);
       });
-      bindSteppers(el, (key, value) => { ctx.update({ [key]: value }); if (key === 'light' || key === 'touchUp') body.__restyle?.(); });
+      // While a colour is being picked, this window shows it at once; it is kept on `change`.
+      el.addEventListener('input', (event) => {
+        const color = event.target.closest('[data-custom-color]');
+        if (!color) return;
+        const draft = { ...ctx.settings().customTheme, [color.dataset.customColor]: color.value };
+        if (ctx.settings().theme === CUSTOM || ctx.desktop) applyTheme(customTheme(draft), el.ownerDocument.documentElement);
+      });
+      bindSteppers(el, (key, value) => ctx.update({ [key]: value }));
     },
   };
 }
@@ -336,7 +368,7 @@ export async function preferencesPopup(app, tab = 'general') {
     profileName: () => app.profileName(),
     setProfileName: (name) => app.setProfileName(name),
   }, tab);
-  popup = openPopup({ kind: 'preferences', title: view.title, glyph: 'gear', width: 760, height: 640, className: 'prefs', body: view.body, foot: view.foot, onMount: (el) => view.bind(el), onClose: () => view.cleanup() });
+  popup = openPopup({ kind: 'preferences', title: view.title, glyph: 'gear', width: 900, height: 640, className: 'prefs', body: view.body, foot: view.foot, onMount: (el) => view.bind(el), onClose: () => view.cleanup() });
 }
 
 export function refreshPreferences(app) {
@@ -397,6 +429,86 @@ export function refreshWindowContents(app, shortcutList) {
 // ───────────────────────── simple prompts
 
 /** One line (or several) of text; resolves with it or null. */
+/**
+ * The server's own sign-in: an ID (or email) and a password. `signIn(login, password)` resolves with the
+ * account or rejects with the reason (shown here, the form stays). Resolves with the account, or null.
+ */
+export function accountSignInPopup(app, { server = '', signIn, required = false, signUp = false, forgot = false }) {
+  const popup = openPopup({
+    kind: 'account-sign-in',
+    title: t('account.signInTitle'),
+    glyph: 'signIn',
+    width: 480,
+    body: `<p class="popup-hint">${icon(required ? 'shieldLock' : 'info')}<span>${h(t(required ? 'account.requiredHint' : 'account.hint', { server: server || '—' }))}</span></p>
+      ${field('user', 'account.login', `<input type="text" data-f="login" maxlength="120" autocomplete="username" autofocus aria-label="${h(t('account.login'))}" />`)}
+      ${field('password', 'account.password', `<input type="password" data-f="password" maxlength="256" autocomplete="current-password" aria-label="${h(t('account.password'))}" />`)}
+      <p class="popup-error" data-error hidden></p>
+      ${signUp || forgot ? `<div class="account-more">${signUp ? `<button class="button small" data-go="signUp">${icon('userAdd')}<span>${h(t('account.signUp'))}</span></button>` : ''}${forgot ? `<button class="button small" data-go="forgot">${icon('key')}<span>${h(t('account.forgot'))}</span></button>` : ''}</div>` : ''}`,
+    foot: footButtons(required ? 'account.later' : 'action.cancel', 'account.signIn', 'signIn'),
+    onMount(el, p) {
+      const f = (k) => el.querySelector(`[data-f="${k}"]`);
+      const error = el.querySelector('[data-error]');
+      const ok = el.querySelector('[data-ok]');
+      const submit = async () => {
+        error.hidden = true;
+        if (!f('login').value.trim() || !f('password').value) { error.textContent = t('account.fillIn'); error.hidden = false; return; }
+        ok.disabled = true;
+        try {
+          p.close(await signIn(f('login').value.trim(), f('password').value));
+        } catch (e) {
+          const code = String(e?.message ?? e);
+          const known = t(`error.${code}`, null, '');
+          error.textContent = known || code;
+          error.hidden = false;
+          f('password').select();
+        } finally { ok.disabled = false; }
+      };
+      ok.addEventListener('click', submit);
+      el.addEventListener('keydown', (event) => { if (event.key === 'Enter' && !event.target.closest('button')) submit(); });
+      el.addEventListener('click', (event) => { const go = event.target.closest('[data-go]'); if (go) p.close(go.dataset.go); });
+    },
+  });
+  return popup.result;
+}
+
+/**
+ * A short form about an account: `fields` are [key, glyph, label key, input type]. A field `again` must repeat
+ * `password`. `send(values)` resolves (the popup closes with what it gave) or rejects (the reason shows here).
+ */
+export function accountFormPopup(app, { kind, title, glyph, hint, ok: okLabel, fields, values = {}, min = 0, send }) {
+  const complete = { name: 'name', email: 'email', old: 'current-password', password: 'new-password', again: 'new-password', code: 'one-time-code' };
+  return openPopup({
+    kind,
+    title,
+    glyph,
+    width: 480,
+    body: `<p class="popup-hint">${icon('info')}<span>${h(hint)}</span></p>
+      ${fields.map(([key, g, label, type], i) => field(g, label, `<input type="${type}" data-f="${key}" maxlength="256" value="${h(values[key] ?? '')}" autocomplete="${complete[key] ?? 'off'}" ${i === 0 ? 'autofocus' : ''} aria-label="${h(t(label))}" />`)).join('')}
+      <p class="popup-error" data-error hidden></p>`,
+    foot: `<span class="grow"></span><button class="button" data-cancel>${icon('close')}<span>${h(t('action.cancel'))}</span></button><button class="button primary" data-ok>${icon(glyph)}<span>${h(okLabel)}</span></button>`,
+    onMount(el, p) {
+      const error = el.querySelector('[data-error]');
+      const ok = el.querySelector('[data-ok]');
+      const fail = (text) => { error.textContent = text; error.hidden = false; };
+      const submit = async () => {
+        error.hidden = true;
+        const v = Object.fromEntries(fields.map(([key]) => [key, el.querySelector(`[data-f="${key}"]`).value]));
+        for (const key of ['name', 'email', 'code']) if (key in v) v[key] = v[key].trim();
+        if (Object.values(v).some((x) => !x)) { fail(t('account.fillAll')); return; }
+        if (min && v.password.length < min) { fail(t('account.short', { n: min })); return; }
+        if ('again' in v && v.again !== v.password) { fail(t('account.notSame')); return; }
+        ok.disabled = true;
+        try { p.close((await send(v)) ?? true); } catch (e) {
+          const code = String(e?.message ?? e);
+          fail(t(`error.${code}`, null, '') || code);
+        } finally { ok.disabled = false; }
+      };
+      ok.addEventListener('click', submit);
+      el.addEventListener('keydown', (event) => { if (event.key === 'Enter' && !event.target.closest('button')) submit(); });
+    },
+  }).result;
+}
+
 export function promptPopup({ title, label, value = '', glyph = 'edit', multiline = false, ok = t('action.ok'), placeholder = '', max = 500 }) {
   const popup = openPopup({
     kind: 'prompt',

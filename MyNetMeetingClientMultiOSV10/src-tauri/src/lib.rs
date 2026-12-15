@@ -8,6 +8,7 @@ mod helpwin;
 mod input;
 mod net;
 mod printing;
+mod wait;
 
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicBool, Ordering};

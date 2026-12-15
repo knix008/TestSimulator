@@ -370,12 +370,25 @@ pub struct Attendance {
     pub address: String,
 }
 
+/// The key of someone who was made host (or came as an alternative host): for this meeting only, and
+/// good until a host takes the role away. The meeting's own host key is never handed on, as it
+/// could not be taken back.
+pub struct HostPass {
+    pub key: String,
+    /// Everyone who holds it: its person, and the same window after a lost connection.
+    pub people: Vec<u64>,
+}
+
 pub struct Meeting {
     pub code: String,
     pub title: String,
     pub passcode_salt: String,
     pub passcode_hash: String,
     pub host_key: String,
+    /// Keys of those who were made host here (see `HostPass`).
+    pub passes: Vec<HostPass>,
+    /// The people here who came with the meeting's own host key (or as the account that owns it).
+    pub key_holders: std::collections::HashSet<u64>,
     pub created_at: u64,
     pub started_at: u64,
     pub scheduled: bool,
@@ -407,6 +420,16 @@ pub struct Meeting {
     pub interp: Interpretation,
     /// The media goes through the server's router now (sfu.rs).
     pub sfu: bool,
+    /// The server records the meeting itself (srec.rs), whoever is in it.
+    pub server_rec: Option<ServerRec>,
+}
+
+/// A recording the server makes of a meeting (no window needed).
+#[derive(Clone, Debug)]
+pub struct ServerRec {
+    pub id: String,
+    pub by: String,
+    pub since: u64,
 }
 
 /// Simultaneous interpretation: language channels, and who interprets between which two of them.
@@ -485,6 +508,30 @@ pub struct Live {
 }
 
 impl Meeting {
+    /// The pass of a person here (the one they have, or a new one).
+    pub fn host_pass(&mut self, person: u64) -> String {
+        if let Some(p) = self.passes.iter().find(|p| p.people.contains(&person)) {
+            return p.key.clone();
+        }
+        let key = crate::config::new_salt();
+        self.passes.push(HostPass { key: key.clone(), people: vec![person] });
+        key
+    }
+
+    /// The key to give a person who is host: the meeting's own to those who came with it, else a pass.
+    pub fn key_for(&mut self, person: u64) -> String {
+        if self.key_holders.contains(&person) { self.host_key.clone() } else { self.host_pass(person) }
+    }
+
+    /// A host took the role away (or removed the person): their pass opens nothing any more.
+    pub fn revoke_pass(&mut self, person: u64) {
+        self.passes.retain(|p| !p.people.contains(&person));
+    }
+
+    pub fn is_pass(&self, key: &str) -> bool {
+        !key.is_empty() && self.passes.iter().any(|p| crate::config::same(&p.key, key))
+    }
+
     pub fn new(code: String, title: String, passcode: &str, settings: Settings) -> Meeting {
         let salt = crate::config::new_salt();
         let hash = if passcode.is_empty() { String::new() } else { crate::config::salted(&salt, passcode) };
@@ -494,6 +541,8 @@ impl Meeting {
             passcode_salt: salt,
             passcode_hash: hash,
             host_key: crate::config::new_salt(),
+            passes: Vec::new(),
+            key_holders: Default::default(),
             created_at: crate::config::now_ms(),
             started_at: 0,
             scheduled: false,
@@ -521,6 +570,7 @@ impl Meeting {
             live: Live::default(),
             interp: Interpretation::default(),
             sfu: false,
+            server_rec: None,
         }
     }
 
@@ -568,6 +618,7 @@ impl Meeting {
             "attendees": if self.settings.webinar { self.present().filter(|p| p.role == Role::Viewer).count() } else { 0 },
             "panelistKey": if self.settings.webinar && viewer.role.is_mod() { json!(panelist_key(&self.host_key)) } else { Value::Null },
             "recording": self.recording.iter().collect::<Vec<_>>(),
+            "serverRecording": self.server_rec.as_ref().map(|r| json!({ "on": true, "by": r.by, "since": r.since })).unwrap_or(json!({ "on": false })),
             "whiteboardOpen": self.whiteboard_open,
             "notes": self.notes,
             "notesVersion": self.notes_version,

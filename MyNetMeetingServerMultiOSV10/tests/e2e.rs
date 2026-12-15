@@ -13,7 +13,9 @@ fn server() -> (u16, std::path::PathBuf, mymeet_server::Running) {
 }
 
 fn rand_u32() -> u32 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().subsec_nanos()
+    // Not the clock: two tests starting in the same tick would share a data folder, and the first
+    // to end would delete it under the other.
+    rand::random()
 }
 
 struct Ws {
@@ -180,7 +182,8 @@ fn stun_info_and_admin() {
     let (n, _) = udp.recv_from(&mut buf).expect("a STUN answer");
     assert_eq!(&buf[..2], &[1, 1]);
     let seen_port = u16::from_be_bytes([buf[26], buf[27]]) ^ 0x2112;
-    assert_eq!((n, seen_port), (32, udp.local_addr().unwrap().port()));
+    // Header 20 + XOR-MAPPED-ADDRESS 12 + FINGERPRINT 8 (RFC 5389 15.5, which TURN clients check).
+    assert_eq!((n, seen_port), (40, udp.local_addr().unwrap().port()));
 
     let (_, body) = http(port, "GET /api/info HTTP/1.1\r\nHost: x\r\n\r\n", b"");
     let info: Value = serde_json::from_slice(&body).unwrap();
@@ -191,7 +194,7 @@ fn stun_info_and_admin() {
     let (head, _) = http(port, "POST /api/admin/status HTTP/1.1\r\nHost: x\r\nContent-Length: 2\r\n\r\n", b"{}");
     assert!(head.starts_with("HTTP/1.1 401"), "{head}");
     running.hub.cfg.lock().unwrap().set_admin_password("pw");
-    let body = br#"{"password":"pw"}"#;
+    let body = br#"{"user":"admin","password":"pw"}"#;
     let (_, got) = http(port, &format!("POST /api/admin/login HTTP/1.1\r\nHost: x\r\nContent-Length: {}\r\n\r\n", body.len()), body);
     let token = serde_json::from_slice::<Value>(&got).unwrap()["token"].as_str().unwrap().to_string();
     let (_, got) = http(port, &format!("POST /api/admin/status HTTP/1.1\r\nHost: x\r\nX-Admin-Token: {token}\r\nContent-Length: 2\r\n\r\n"), b"{}");
@@ -284,13 +287,13 @@ fn the_console_is_built_in_and_its_settings_reach_the_server() {
     assert!(String::from_utf8_lossy(&join).contains("/pages/icon.svg"));
 
     // No admin password yet: the console cannot log in.
-    let body = br#"{"password":"x"}"#;
+    let body = br#"{"user":"admin","password":"x"}"#;
     let (head, got) = http(port, &format!("POST /api/admin/login HTTP/1.1\r\nHost: x\r\nContent-Length: {}\r\n\r\n", body.len()), body);
     assert!(head.starts_with("HTTP/1.1 403") && String::from_utf8_lossy(&got).contains("admin.noPassword"), "{head}");
     running.hub.cfg.lock().unwrap().set_admin_password("pw");
     let (head, got) = http(port, &format!("POST /api/admin/login HTTP/1.1\r\nHost: x\r\nContent-Length: {}\r\n\r\n", body.len()), body);
     assert!(head.starts_with("HTTP/1.1 401") && String::from_utf8_lossy(&got).contains("admin.wrongPassword"), "{head}");
-    let body = br#"{"password":"pw"}"#;
+    let body = br#"{"user":"admin","password":"pw"}"#;
     let (_, got) = http(port, &format!("POST /api/admin/login HTTP/1.1\r\nHost: x\r\nContent-Length: {}\r\n\r\n", body.len()), body);
     let token = serde_json::from_slice::<Value>(&got).unwrap()["token"].as_str().unwrap().to_string();
     let call = |cmd: &str, args: Value| -> Value {

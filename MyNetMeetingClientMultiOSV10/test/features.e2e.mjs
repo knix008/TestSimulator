@@ -15,6 +15,9 @@ import { fakeAi, fakeCalDav, fakeIdp, fakeRtmp, fakeSamlIdp, sipCallee, sipPhone
 
 const BASE = process.env.MYMEET_BASE;
 const HERE = dirname(fileURLToPath(import.meta.url));
+// The meeting server next to this project (cargo xtask builds it before the tests); servers of their own
+// (single sign-on) are started from it.
+const SERVER_EXE = join(HERE, '..', '..', 'MyNetMeetingServerMultiOSV10', 'target', 'debug', process.platform === 'win32' ? 'mymeetserver.exe' : 'mymeetserver');
 const OUT = join(HERE, '..', 'test-results');
 mkdirSync(OUT, { recursive: true });
 const align = readFileSync(join(HERE, 'align.mjs'), 'utf8').replace(/^export /gm, '');
@@ -383,6 +386,12 @@ try {
     await P.waitFor(() => __mymeet.session.me.role === 'cohost', { timeout: 5000, message: 'Pat co-host' });
     await hostDo(H, 'role', { id: pId, role: 'participant' });
     await P.waitFor(() => __mymeet.session.me.role === 'participant', { timeout: 5000, message: 'Pat participant' });
+    // A lost connection does not bring the rights back: the host key went with the role.
+    await P.eval(() => { __mymeet.session.link.ws.close(); });
+    await P.waitFor((old) => __mymeet.session.phase === 'in' && __mymeet.session.me.id !== old, { timeout: 10000, message: 'Pat back after a lost connection' }, pId);
+    pId = (await meOf(P)).id;
+    assert.equal((await meOf(P)).role, 'participant', 'still a participant');
+    await H.waitFor((id) => __mymeet.session.people.has(id), { timeout: 5000, message: 'the host sees Pat again' }, pId);
   });
 
   await test('F20 remove from the meeting', async () => {
@@ -1306,13 +1315,13 @@ try {
   });
 
   await test('F71 single sign-on: the server asks to sign in to start meetings; the person signs in with the provider and comes in under that name', async () => {
-    const exe = join(HERE, '..', '..', 'server', 'target', 'debug', process.platform === 'win32' ? 'mymeetserver.exe' : 'mymeetserver');
+    const exe = SERVER_EXE;
     assert.ok(existsSync(exe), 'the server built for the tests');
     const idp = await fakeIdp();
     const port = await new Promise((r) => { const sv = createNetServer().listen(0, '127.0.0.1', () => { const p = sv.address().port; sv.close(() => r(p)); }); });
     const dir = mkdtempSync(join(tmpdir(), 'mymeet-sso-'));
     writeFileSync(join(dir, 'server.json'), JSON.stringify({ name: 'SSO server', port, public: false, ssoPolicy: 'create', ssoIssuer: idp.issuer, ssoClientId: 'meet', ssoClientSecret: 'idp-secret', ssoDomains: 'corp.example' }));
-    const child = spawn(exe, ['--port', String(port), '--local', '--quiet', '--sip-port', '0', '--h323-port', '0', '--data', dir, '--web-root', join(HERE, '..')], { stdio: 'ignore' });
+    const child = spawn(exe, ['--port', String(port), '--local', '--quiet', '--sip-port', '0', '--h323-port', '0', '--accounts', 'on', '--data', dir, '--web-root', join(HERE, '..')], { stdio: 'ignore' });
     const base = `http://127.0.0.1:${port}`;
     try {
       for (let i = 0; i < 100; i += 1) { if (await fetch(`${base}/api/info`).then((r) => r.ok, () => false)) break; await sleep(100); }
@@ -1353,13 +1362,13 @@ try {
   });
 
   await test('F88 signed-in people only and alternative hosts: a guest is asked to sign in; a signed-in alternative host comes straight in as a host', async () => {
-    const exe = join(HERE, '..', '..', 'server', 'target', 'debug', process.platform === 'win32' ? 'mymeetserver.exe' : 'mymeetserver');
+    const exe = SERVER_EXE;
     assert.ok(existsSync(exe), 'the server built for the tests');
     const idp = await fakeIdp();
     const port = await new Promise((r) => { const sv = createNetServer().listen(0, '127.0.0.1', () => { const p = sv.address().port; sv.close(() => r(p)); }); });
     const dir = mkdtempSync(join(tmpdir(), 'mymeet-alt-'));
     writeFileSync(join(dir, 'server.json'), JSON.stringify({ name: 'SSO server', port, public: false, ssoPolicy: 'optional', ssoIssuer: idp.issuer, ssoClientId: 'meet', ssoClientSecret: 'idp-secret', ssoDomains: 'corp.example' }));
-    const child = spawn(exe, ['--port', String(port), '--local', '--quiet', '--sip-port', '0', '--h323-port', '0', '--data', dir, '--web-root', join(HERE, '..')], { stdio: 'ignore' });
+    const child = spawn(exe, ['--port', String(port), '--local', '--quiet', '--sip-port', '0', '--h323-port', '0', '--accounts', 'on', '--data', dir, '--web-root', join(HERE, '..')], { stdio: 'ignore' });
     const base = `http://127.0.0.1:${port}`;
     try {
       for (let i = 0; i < 100; i += 1) { if (await fetch(`${base}/api/info`).then((r) => r.ok, () => false)) break; await sleep(100); }
@@ -1420,13 +1429,13 @@ try {
   });
 
   await test('F79 single sign-on with SAML 2.0: the provider posts a signed answer back; a changed answer is refused, a true one signs the person in', async () => {
-    const exe = join(HERE, '..', '..', 'server', 'target', 'debug', process.platform === 'win32' ? 'mymeetserver.exe' : 'mymeetserver');
+    const exe = SERVER_EXE;
     assert.ok(existsSync(exe), 'the server built for the tests');
     const idp = await fakeSamlIdp();
     const port = await new Promise((r) => { const sv = createNetServer().listen(0, '127.0.0.1', () => { const p = sv.address().port; sv.close(() => r(p)); }); });
     const dir = mkdtempSync(join(tmpdir(), 'mymeet-saml-'));
     writeFileSync(join(dir, 'server.json'), JSON.stringify({ name: 'SAML server', port, public: false, ssoPolicy: 'create', ssoProtocol: 'saml', samlIdpUrl: idp.url, samlIdpCert: idp.cert, samlIdpEntity: idp.entity, ssoDomains: 'corp.example' }));
-    const child = spawn(exe, ['--port', String(port), '--local', '--quiet', '--sip-port', '0', '--h323-port', '0', '--data', dir, '--web-root', join(HERE, '..')], { stdio: 'ignore' });
+    const child = spawn(exe, ['--port', String(port), '--local', '--quiet', '--sip-port', '0', '--h323-port', '0', '--accounts', 'on', '--data', dir, '--web-root', join(HERE, '..')], { stdio: 'ignore' });
     const base = `http://127.0.0.1:${port}`;
     try {
       for (let i = 0; i < 100; i += 1) { if (await fetch(`${base}/api/info`).then((r) => r.ok, () => false)) break; await sleep(100); }
@@ -1489,6 +1498,25 @@ try {
     assert.deepEqual(shape, { links: 1, own: 0, state: 'connected' }, 'one connection, to the server, none between the windows');
     // The quality shown per person comes from the router's link.
     await S2.waitFor(() => [...__mymeet.session.mesh.stats.values()].some((x) => x.via === 'sfu' && x.inRate > 0), { timeout: 8000, message: 'numbers through the router' });
+    // Everyone's camera goes out in layers; each window gets the one its tile takes: the whole
+    // picture for a large tile, the small one for a small tile, and back, without a stop.
+    const sent = await S1.eval(() => __mymeet.session.mesh.sfu.senders.video.getParameters().encodings.map((e) => e.rid).join());
+    assert.equal(sent, 'l,m,h', 'the camera goes in layers');
+    const sia = (await meOf(S1)).id;
+    const lines = (p, want, what) => p.waitFor(({ id, min, max }) => { const v = document.querySelector(`.tile[data-key="${id}:cam"] video`); return v && v.videoHeight >= min && v.videoHeight <= max; }, { timeout: 30000, message: what }, { id: sia, ...want });
+    const tileTo = (p, hh) => p.eval(({ id, hh }) => { let st = document.querySelector('#test-tile'); if (!st) { st = document.createElement('style'); st.id = 'test-tile'; document.head.append(st); } st.textContent = hh ? `.tile[data-key="${id}:cam"] video { width: ${hh * 1.5}px !important; height: ${hh}px !important; flex: none; }` : ''; }, { id: sia, hh });
+    const whole = await S1.eval(() => { const s = __mymeet.session.camera.track.getSettings(); return Math.min(s.width, s.height); });
+    await tileTo(S2, 120);
+    await tileTo(S3, 700);
+    await lines(S3, { min: whole, max: whole }, 'a large tile gets the whole picture');
+    await lines(S2, { min: 60, max: whole / 2 }, 'a small tile gets a small layer');
+    const t0 = await S2.eval((id) => document.querySelector(`.tile[data-key="${id}:cam"] video`).currentTime, sia);
+    await tileTo(S2, 700);
+    await lines(S2, { min: whole, max: whole }, 'the tile got large: the whole picture');
+    await S2.waitFor(({ id, t }) => document.querySelector(`.tile[data-key="${id}:cam"] video`).currentTime > t + 1, { timeout: 8000, message: 'the picture keeps moving' }, { id: sia, t: t0 });
+    await tileTo(S2, 120);
+    await lines(S2, { min: 60, max: whole / 2 }, 'and small again');
+    for (const p of [S2, S3]) await tileTo(p, 0);
     // Sam leaves: the others' windows lose Sam's streams, and keep each other's.
     await leave(S3);
     for (const p of [S1, S2]) await p.waitFor(() => [...__mymeet.session.people.values()].length === 2 && document.querySelectorAll('.tile[data-key$=":cam"] video').length >= 1, { timeout: 8000, message: 'Sam gone' });
@@ -2016,6 +2044,7 @@ try {
     // Wil adds his, then takes it back.
     await Y.eval(() => document.querySelector('#right-panel .chat-reaction').click());
     await X.waitFor(() => document.querySelector('#right-panel .chat-reaction b')?.textContent === '2', { timeout: 5000, message: 'two' });
+    await Y.waitFor(() => document.querySelector('#right-panel .chat-reaction b')?.textContent === '2', { timeout: 5000, message: 'two for Wil too' });
     assert.deepEqual(await chip(Y), ['2', true]);
     await Y.eval(() => document.querySelector('#right-panel .chat-reaction').click());
     await X.waitFor(() => document.querySelector('#right-panel .chat-reaction b')?.textContent === '1', { timeout: 5000, message: 'back to one' });
@@ -2102,6 +2131,11 @@ try {
       await X.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: b1.divider.x, y: b1.divider.y });
       await X.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: b1.divider.x, y: b1.divider.y, button: 'left', clickCount: 1, buttons: 1 });
       for (let i = 1; i <= 6; i += 1) await X.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: b1.divider.x - 50 * i, y: b1.divider.y, button: 'left', buttons: 1 });
+      // A redraw in the middle of the drag leaves the line under the mouse.
+      await X.eval(() => { __mymeet.session.emit('people', {}); });
+      await sleep(200);
+      const held = await box();
+      assert.ok(held.grid > b1.grid + 200, `the line stays during a redraw (${b1.grid} → ${held.grid})`);
       await X.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: b1.divider.x - 300, y: b1.divider.y, button: 'left', clickCount: 1 });
       await X.waitFor(() => __mymeet.state.settings.sideRatio < 0.5, { timeout: 5000, message: `the ratio kept (${hit})` });
       const b2 = await box();
@@ -2202,6 +2236,202 @@ try {
     assert.ok(await idOf(A, 'Gil'), 'the host sees Gil in the meeting');
     await A.eval(() => { __mymeet.session.endForAll(); });
     await G.waitFor(() => __mymeet.session.phase === 'idle', { timeout: 8000, message: 'the meeting ended' });
+  });
+
+  await test('F91 the server records everyone separately: the host starts it, everyone is told, the ZIP is in the recordings', async () => {
+    const R = await newPage('Rin');
+    await R.eval(() => __mymeet.session.create({ address: '', title: 'Each apart', settings: { waitingRoom: false } }).catch(String));
+    await waitIn(R, 'Rin');
+    await R.eval(() => { for (const x of document.querySelectorAll('.web-popup')) (x.querySelector('[data-action="close"]') ?? x.querySelector('[data-cancel]'))?.click(); });
+    const T = await newPage('Tae');
+    await join2(T, await R.eval(() => __mymeet.session.code));
+    await waitIn(T, 'Tae');
+    for (const p of [R, T]) await p.eval(() => __mymeet.session.setVideo(true));
+    await R.eval(() => { __mymeet.run('serverRecord'); });
+    for (const p of [R, T]) await p.waitFor(() => __mymeet.session.m?.sfu && document.querySelector('[data-server-rec]'), { timeout: 8000, message: 'the server recording shows' });
+    assert.deepEqual(await untranslated(T), []);
+    await T.waitFor(() => (__ev.notice ?? []).some((n) => n.key === 'notice.serverRecordingStarted'), { timeout: 3000, message: 'everyone is told' });
+    await T.waitFor(() => { const v = [...document.querySelectorAll('.tile:not(.self) video')].find((x) => x.videoWidth > 0); return v && v.currentTime > 1; }, { timeout: 20000, message: 'the cameras go through the server' });
+    await sleep(5000);
+    await R.eval(() => { __mymeet.run('serverRecord'); });
+    await R.waitFor(() => !document.querySelector('[data-server-rec]'), { timeout: 8000, message: 'the recording ended' });
+    await R.eval(() => { __mymeet.run('page:recordings'); });
+    let item;
+    for (let i = 0; i < 60 && !item; i += 1) { await sleep(500); await R.eval(() => document.querySelector('[data-cloud-list] [data-act="cloud-refresh"]')?.click()); item = await R.eval(() => (__mymeet.state.cloud ?? []).find((r) => r.title === 'Each apart' && !r.live && r.bytes > 0)); }
+    assert.ok(item, 'the recording is in the list');
+    const zip = Buffer.from(await (await fetch(new URL(item.url, BASE))).arrayBuffer());
+    assert.equal(zip.subarray(0, 2).toString(), 'PK');
+    const text = zip.toString('latin1');
+    const from = text.indexOf('{', text.indexOf('manifest.json'));
+    let depth = 0; let to = from;
+    do { depth += { '{': 1, '}': -1 }[text[to]] ?? 0; to += 1; } while (depth > 0 && to < text.length);
+    const manifest = JSON.parse(text.slice(from, to));
+    const cams = manifest.files.filter((f) => f.video);
+    assert.deepEqual([...new Set(cams.map((f) => f.person))].sort(), ['Rin', 'Tae'], JSON.stringify(manifest.files));
+    await R.eval(() => { __mymeet.session.endForAll(); });
+  });
+
+  /** A server of the test's own: its settings file, its address and how to stop it. */
+  const ownServer = async (settings, dir = mkdtempSync(join(tmpdir(), 'mymeet-own-')), port = 0) => {
+    const p = port || await new Promise((r) => { const sv = createNetServer().listen(0, '127.0.0.1', () => { const n = sv.address().port; sv.close(() => r(n)); }); });
+    writeFileSync(join(dir, 'server.json'), JSON.stringify({ name: 'Own server', port: p, public: false, accounts: 'on', settingsVersion: 2, ...settings }));
+    const child = spawn(SERVER_EXE, ['--port', String(p), '--local', '--quiet', '--sip-port', '0', '--h323-port', '0', '--accounts', 'on', '--data', dir, '--web-root', join(HERE, '..')], { stdio: 'ignore' });
+    const base = `http://127.0.0.1:${p}`;
+    let info;
+    for (let i = 0; i < 100 && !info; i += 1) { info = await fetch(`${base}/api/info`).then((r) => r.json(), () => null); if (!info) await sleep(100); }
+    const stop = async (keep = false) => { child.kill(); await sleep(400); if (!keep) { try { rmSync(dir, { recursive: true, force: true }); } catch { /* still closing */ } } };
+    return { base, port: p, dir, info, stop };
+  };
+  /** A page of the test's own server (like newPage). */
+  const pageOn = async (base, name) => {
+    // These servers sign their own certificates; the page's service worker minds that as well.
+    const b = await launchBrowser(process.env.MYMEET_BROWSER, { media: true, flags: ['--ignore-certificate-errors'] });
+    browsers.push(b);
+    const p = await b.page();
+    p.browser = b;
+    pages[name] = p;
+    await p.send('Security.setIgnoreCertificateErrors', { ignore: true });
+    await p.goto(`${base}/`);
+    await p.waitFor(() => Boolean(globalThis.__mymeet) && __mymeet.session.welcome, { timeout: 20000, message: `${name}: the page` });
+    await p.eval((n) => { globalThis.__ev = {}; __mymeet.store().profile = { ...(__mymeet.store().profile ?? {}), name: n }; }, name);
+    return p;
+  };
+  const fill = (p, values) => p.eval((v) => { const f = [...document.querySelectorAll('.web-popup')].pop(); for (const [k, x] of Object.entries(v)) f.querySelector(`[data-f="${k}"]`).value = x; f.querySelector('[data-ok]').click(); }, values);
+
+  await test('F92 accounts and mail: sign up, a forgotten password by a mailed code, a new password, the personal room, an invitation by mail', async () => {
+    const mails = [];
+    const smtp = createNetServer((sock) => {
+      let buf = ''; let data = false; let mail = '';
+      sock.on('error', () => {});
+      sock.write('220 test\r\n');
+      sock.on('data', (d) => {
+        buf += d.toString('utf8');
+        for (let i = buf.indexOf('\r\n'); i >= 0; i = buf.indexOf('\r\n')) {
+          const line = buf.slice(0, i); buf = buf.slice(i + 2);
+          if (data) { if (line === '.') { data = false; mails.push(mail); mail = ''; sock.write('250 ok\r\n'); } else mail += `${line}\n`; continue; }
+          const cmd = line.slice(0, 4).toUpperCase();
+          if (cmd === 'RCPT') mail += `${line}\n`;
+          if (cmd === 'DATA') { data = true; sock.write('354 go\r\n'); } else if (cmd === 'QUIT') { sock.write('221 bye\r\n'); sock.end(); } else sock.write('250 ok\r\n');
+        }
+      });
+    });
+    await new Promise((r) => { smtp.listen(0, '127.0.0.1', r); });
+    const plain = (m) => m + (m.match(/^[A-Za-z0-9+/=\n]{60,}$/gm) ?? []).map((x) => Buffer.from(x.replace(/\n/g, ''), 'base64').toString('utf8')).join('\n');
+    const mailTo = async (who, want) => { for (let i = 0; i < 100; i += 1) { const m = mails.map(plain).find((x) => x.includes(`<${who}>`) && want.test(x)); if (m) return m; await sleep(100); } throw new Error(`no mail to ${who} like ${want} (${mails.length} mails)`); };
+    const srv = await ownServer({ signUp: 'open', smtpHost: '127.0.0.1', smtpPort: smtp.address().port, smtpSecurity: 'none', smtpFrom: 'meet@example.org' });
+    try {
+      const A = await pageOn(srv.base, 'Ara');
+      await A.eval(() => { __mymeet.run('accountSignUp'); });
+      await A.waitFor(() => document.querySelector('.web-popup [data-f="again"]'), { timeout: 5000, message: 'the sign-up form' });
+      assert.deepEqual(await untranslated(A), []);
+      await fill(A, { name: 'Ara Han', email: 'ara@example.org', password: 'first-pass', again: 'other-pass' });
+      await A.waitFor(() => !document.querySelector('.web-popup [data-error]').hidden, { timeout: 3000, message: 'two passwords that differ are refused' });
+      await fill(A, { again: 'first-pass' });
+      await A.waitFor(() => __mymeet.session.account?.email === 'ara@example.org' && !document.querySelector('.web-popup'), { timeout: 8000, message: 'signed up and in' });
+      // Out, and back by "forgot the password".
+      await A.eval(() => { __mymeet.run('accountSignIn'); });
+      await A.waitFor(() => !__mymeet.session.account, { timeout: 5000, message: 'signed out' });
+      await A.eval(() => { __mymeet.run('accountSignIn'); });
+      await A.waitFor(() => document.querySelector('.web-popup [data-go="signUp"]') && document.querySelector('.web-popup [data-go="forgot"]'), { timeout: 5000, message: 'the sign-in form offers both' });
+      await A.eval(() => { document.querySelector('.web-popup [data-go="forgot"]').click(); });
+      await A.waitFor(() => document.querySelector('.web-popup [data-f="email"]'), { timeout: 5000, message: 'the email is asked' });
+      await fill(A, { email: 'ara@example.org' });
+      const code = /code to set a new password is (\S+?)\.\s/.exec(await mailTo('ara@example.org', /set a new password/))[1];
+      await A.waitFor(() => document.querySelector('.web-popup [data-f="code"]'), { timeout: 5000, message: 'the code is asked' });
+      await fill(A, { code: 'nonsense', password: 'second-pass', again: 'second-pass' });
+      await A.waitFor(() => !document.querySelector('.web-popup [data-error]').hidden, { timeout: 5000, message: 'a wrong code is refused' });
+      await fill(A, { code });
+      await A.waitFor(() => __mymeet.session.account && !document.querySelector('.web-popup'), { timeout: 8000, message: 'signed in with the new password' });
+      // Another password, from the menu.
+      await A.eval(() => { __mymeet.run('accountPassword'); });
+      await A.waitFor(() => document.querySelector('.web-popup [data-f="old"]'), { timeout: 5000, message: 'the password form' });
+      await fill(A, { old: 'second-pass', password: 'third-pass!', again: 'third-pass!' });
+      await A.waitFor(() => !document.querySelector('.web-popup'), { timeout: 8000, message: 'the password was changed' });
+      assert.equal(await A.eval(() => __mymeet.session.signInAccount('ara@example.org', 'second-pass').then(() => 'in', (e) => e.message)), 'account.wrong', 'the old password is worth nothing');
+      assert.equal(await A.eval(() => __mymeet.session.signInAccount('ara@example.org', 'third-pass!').then((m) => m.name, (e) => e.message)), 'Ara Han');
+      // The personal room: its owner comes in as the host.
+      await A.eval(() => { __mymeet.run('accountRoom'); });
+      await A.waitFor(() => document.querySelector('.web-popup [data-code]')?.value, { timeout: 8000, message: 'the join popup' });
+      await A.eval(() => document.querySelector('.web-popup [data-ok]').click());
+      await waitIn(A, 'Ara');
+      assert.deepEqual(await A.eval(() => [__mymeet.session.me.role, __mymeet.session.code === __mymeet.session.account.pmi]), ['host', true]);
+      // An invitation the server mails.
+      await A.eval(() => { __mymeet.run('invite'); });
+      await A.waitFor(() => document.querySelector('.web-popup [data-mail-to]'), { timeout: 5000, message: 'the invitation asks for emails' });
+      const send = (to) => A.eval((x) => { document.querySelector('.web-popup [data-mail-to]').value = x; document.querySelector('.web-popup [data-mail-send]').click(); }, to);
+      await send('not-an-address');
+      await A.waitFor(() => !document.querySelector('.web-popup [data-error]').hidden, { timeout: 3000, message: 'not an email' });
+      await send('bo@example.org, cy@example.org');
+      await A.waitFor(() => document.querySelector('.web-popup [data-mail-to]').value === '', { timeout: 8000, message: 'the invitations went out' });
+      const meeting = await A.eval(() => __mymeet.session.code);
+      assert.ok((await mailTo('bo@example.org', /invitation|invites/)).includes(meeting), 'the mail names the meeting');
+      await mailTo('cy@example.org', /invitation|invites/);
+      await A.eval(() => { __mymeet.session.endForAll(); });
+    } finally {
+      await retire(['Ara']);
+      smtp.close();
+      await srv.stop();
+    }
+  });
+
+  await test('F93 two servers as one: a code of the other server takes the window there', async () => {
+    const one = await ownServer({ name: 'One' });
+    const two = await ownServer({ name: 'Two' });
+    const url = (s) => `https://127.0.0.1:${s.port}`;
+    for (const s of [one, two]) await s.stop(true);
+    const shared = { clusterSecret: 'a shared secret', clusterBalance: false };
+    const a = await ownServer({ name: 'One', ...shared, clusterId: 'one', clusterUrl: url(one), clusterPeers: [{ url: url(two), fingerprint: two.info.fingerprint }] }, one.dir, one.port);
+    const b = await ownServer({ name: 'Two', ...shared, clusterId: 'two', clusterUrl: url(two), clusterPeers: [{ url: url(one), fingerprint: one.info.fingerprint }] }, two.dir, two.port);
+    try {
+      const X = await pageOn(a.base, 'Xan');
+      await X.eval(() => __mymeet.session.create({ address: '', title: 'On one', passcode: 'p w', settings: { waitingRoom: false } }).catch(String));
+      await waitIn(X, 'Xan');
+      const code = await X.eval(() => __mymeet.session.code);
+      const Y = await pageOn(b.base, 'Yun');
+      // The servers tell each other every few seconds.
+      await Y.waitFor((c) => __mymeet.session.lookup('', c).then((r) => Boolean(r)), { timeout: 20000, interval: 1000, message: 'the other server knows the code' }, code);
+      await Y.eval((c) => { __mymeet.session.join({ address: '', code: c, passcode: 'p w' }).catch(String); }, code);
+      await Y.waitFor((u) => location.origin === u && Boolean(globalThis.__mymeet) && document.querySelector('.web-popup [data-code]')?.value, { timeout: 20000, message: 'the window went to the other server' }, url(one));
+      assert.deepEqual(await Y.eval(() => [document.querySelector('.web-popup [data-code]').value, document.querySelector('.web-popup [data-passcode]').value]), [code, 'p w']);
+      await Y.eval(() => document.querySelector('.web-popup [data-ok]').click());
+      await waitIn(Y, 'Yun');
+      await X.waitFor(() => __mymeet.session.people.size === 2, { timeout: 8000, message: 'both in the meeting' });
+      await X.eval(() => { __mymeet.session.endForAll(); });
+    } finally {
+      await retire(['Xan', 'Yun']);
+      await a.stop();
+      await b.stop();
+    }
+  });
+
+  await test('F94 windows that cannot reach each other meet through the server\'s relay', async () => {
+    // A browser sends no UDP to a relay on this computer itself; the server's own tests cover UDP.
+    for (const transport of ['tcp']) {
+      const names = [`Una ${transport}`, `Vic ${transport}`];
+      const two = [];
+      for (const n of names) {
+        const p = await newPage(n);
+        two.push(p);
+        // Only relayed addresses, and one way to reach the relay.
+        await p.eval((way) => {
+          const Real = globalThis.RTCPeerConnection;
+          globalThis.RTCPeerConnection = class extends Real {
+            constructor(c) { super({ ...c, iceTransportPolicy: 'relay', iceServers: c.iceServers.filter((s) => s.credential).map((s) => ({ ...s, urls: [s.urls].flat().filter((u) => u.endsWith(way)) })) }); }
+          };
+        }, transport);
+      }
+      const [U, V] = two;
+      await U.eval(() => __mymeet.session.create({ address: '', title: 'Relay', settings: { waitingRoom: false, media: 'mesh' } }).catch(String));
+      await waitIn(U, names[0]);
+      await join2(V, await U.eval(() => __mymeet.session.code));
+      await waitIn(V, names[1]);
+      for (const p of two) await p.eval(() => __mymeet.session.setVideo(true));
+      for (const p of two) await p.waitFor(() => [...document.querySelectorAll('.tile:not(.self) video')].some((v) => v.videoWidth > 0 && v.currentTime > 1), { timeout: 25000, message: `the other's picture through the relay (${transport})` });
+      const kind = await U.eval(async () => { const pc = [...__mymeet.session.mesh.peers.values()][0].pc; const r = await pc.getStats(); let pair; r.forEach((x) => { if (x.type === 'candidate-pair' && x.nominated && x.state === 'succeeded') pair = x; }); const l = r.get(pair.localCandidateId); return [l.candidateType, l.relayProtocol]; });
+      assert.deepEqual(kind, ['relay', transport]);
+      await U.eval(() => { __mymeet.session.endForAll(); });
+      await V.waitFor(() => __mymeet.session.phase === 'idle', { timeout: 8000, message: 'ended' });
+    }
   });
 
   await test('F52 end for everyone', async () => {

@@ -37,6 +37,10 @@ pub struct Client {
     pub team_key: Option<String>,
     /// The calendar key the app told (caldav status): it hears of the calendar's changes.
     pub calendar_key: Option<String>,
+    /// The user account signed in on this connection (accounts.rs).
+    pub account: Option<String>,
+    /// Wrong passwords on this connection lately (count, since): signing in waits after five.
+    pub login_fails: (u32, u64),
 }
 
 /// A meeting reserved for later (kept in scheduled.json).
@@ -58,6 +62,12 @@ pub struct Scheduled {
     /// The scheduler's calendar feed key (calendar.rs): the meeting shows in that feed.
     #[serde(default)]
     pub calendar: String,
+    /// The account that scheduled it (it is the host from any device).
+    #[serde(default)]
+    pub account: String,
+    /// The email addresses invited (they get the reminder too).
+    #[serde(default)]
+    pub invitees: Vec<String>,
 }
 
 /// A finished meeting (history.json): for the admin console's report.
@@ -103,6 +113,10 @@ pub struct State {
     pub team: crate::teamchat::Team,
     /// Two-way calendar sync accounts by calendar key (caldav.rs; caldav.json).
     pub caldav: HashMap<String, crate::caldav::Account>,
+    /// User accounts and their sessions (accounts.json).
+    pub accounts: crate::accounts::Accounts,
+    /// Reminders already mailed: "<code>@<start>".
+    pub reminded: HashSet<String>,
 }
 
 /// The open sockets of the meeting port (TCP; UDP for STUN) and of SIP, with where they listen.
@@ -116,6 +130,9 @@ pub struct Bound {
     pub h323_port: u16,
     pub h323: Option<TcpListener>,
 }
+
+/// A server recording that ended: (title, transcript text, names by connection).
+pub type SrecPending = (String, String, HashMap<u64, String>);
 
 pub struct Hub {
     pub state: Mutex<State>,
@@ -154,39 +171,48 @@ pub struct Hub {
     pub sfu: Mutex<Option<crate::sfu::Router>>,
     /// The sockets serving now (lib.rs bind): kept so a new bind on the same address reuses them.
     pub sockets: Mutex<Option<Bound>>,
+    /// Server recordings that ended, waiting for the router to close their files: id → (title, text, names).
+    pub srec_pending: Mutex<HashMap<String, SrecPending>>,
+    /// The other servers of the cluster (cluster.rs).
+    pub cluster: crate::cluster::Cluster,
+    /// The last webhook deliveries (the admin console shows them).
+    pub deliveries: crate::webhook::Deliveries,
+    /// The TURN relay (turn.rs): allocations of the windows that send media through the server.
+    pub turn: crate::turn::Turn,
     /// The hub itself, for work that finishes later on its own thread (AI answers, live stream state).
     pub this: OnceLock<Weak<Hub>>,
 }
 
-fn s(v: &Value, k: &str) -> String {
+pub(crate) fn s(v: &Value, k: &str) -> String {
     v.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string()
 }
-fn b(v: &Value, k: &str) -> bool {
+pub(crate) fn b(v: &Value, k: &str) -> bool {
     v.get(k).and_then(|x| x.as_bool()).unwrap_or(false)
 }
-fn n(v: &Value, k: &str) -> u64 {
+pub(crate) fn n(v: &Value, k: &str) -> u64 {
     v.get(k).and_then(|x| x.as_u64()).unwrap_or(0)
 }
 /// Text from a client, trimmed and cut to `max` characters.
-fn clean(text: &str, max: usize) -> String {
+pub(crate) fn clean(text: &str, max: usize) -> String {
     text.trim().chars().filter(|c| !c.is_control() || *c == '\n').take(max).collect()
 }
 
-fn token() -> String {
+pub(crate) fn token() -> String {
     format!("{}{}", crate::config::new_salt(), crate::config::new_salt())
 }
 
 impl Hub {
     pub fn new(cfg: Config, cfg_path: Option<PathBuf>, data_dir: PathBuf, log: Arc<Log>, fingerprint: String, web_root: Option<PathBuf>) -> Hub {
-        let scheduled = std::fs::read_to_string(data_dir.join("scheduled.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
-        let history = std::fs::read_to_string(data_dir.join("history.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
-        let registrants = std::fs::read_to_string(data_dir.join("registrants.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+        let scheduled = crate::store::load(&data_dir.join("scheduled.json"));
+        let history = crate::store::load(&data_dir.join("history.json"));
+        let registrants = crate::store::load(&data_dir.join("registrants.json"));
         let media = Mutex::new(Media::load(&data_dir));
         let sso = crate::sso::Sso::load(&data_dir);
         let team = crate::teamchat::Team::load(&data_dir.join("teamchat.json"));
-        let caldav = std::fs::read_to_string(data_dir.join("caldav.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+        let caldav = crate::store::load(&data_dir.join("caldav.json"));
+        let accounts = crate::accounts::Accounts::load(&data_dir.join("accounts.json"));
         Hub {
-            state: Mutex::new(State { scheduled, history, registrants, team, caldav, ..State::default() }),
+            state: Mutex::new(State { scheduled, history, registrants, team, caldav, accounts, ..State::default() }),
             cfg: Mutex::new(cfg),
             cfg_path,
             data_dir,
@@ -207,6 +233,10 @@ impl Hub {
             sso,
             sfu: Mutex::new(None),
             sockets: Mutex::new(None),
+            turn: crate::turn::Turn::new(),
+            srec_pending: Mutex::new(HashMap::new()),
+            cluster: crate::cluster::Cluster::default(),
+            deliveries: crate::webhook::Deliveries::default(),
             this: OnceLock::new(),
         }
     }
@@ -240,7 +270,7 @@ impl Hub {
         let mut st = self.state.lock().unwrap();
         st.next_id += 1;
         let id = st.next_id;
-        st.clients.insert(id, Client { id, name: String::new(), device: String::new(), device_id: String::new(), token: token(), tx, meeting: None, address, connected_at: now_ms(), hello: false, sso: None, team_key: None, calendar_key: None });
+        st.clients.insert(id, Client { id, name: String::new(), device: String::new(), device_id: String::new(), token: token(), tx, meeting: None, address, connected_at: now_ms(), hello: false, sso: None, team_key: None, calendar_key: None, account: None, login_fails: (0, 0) });
         id
     }
 
@@ -304,7 +334,7 @@ impl Hub {
         }
     }
 
-    fn save_team(&self, st: &State) {
+    pub(crate) fn save_team(&self, st: &State) {
         st.team.save(&self.data_dir.join("teamchat.json"));
     }
 
@@ -426,9 +456,8 @@ impl Hub {
 
     // ───────── two-way calendar sync (caldav.rs)
 
-    fn save_caldav(&self, st: &State) {
-        let _ = std::fs::create_dir_all(&self.data_dir);
-        let _ = std::fs::write(self.data_dir.join("caldav.json"), serde_json::to_string_pretty(&st.caldav).unwrap_or_default());
+    pub(crate) fn save_caldav(&self, st: &State) {
+        let _ = crate::store::write(&self.data_dir.join("caldav.json"), &serde_json::to_string_pretty(&st.caldav).unwrap_or_default());
     }
 
     /// How a key's sync stands, and its meetings as the server has them now (for the app's list).
@@ -503,7 +532,7 @@ impl Hub {
     }
 
     /// A meeting of this key was scheduled, changed or removed: the calendar hears of it at once.
-    fn caldav_write(&self, st: &mut State, key: &str, code: &str) {
+    pub(crate) fn caldav_write(&self, st: &mut State, key: &str, code: &str) {
         let Some(a) = st.caldav.get_mut(key) else { return };
         a.written.insert(code.to_string(), now_ms());
         let acc = a.clone();
@@ -614,8 +643,7 @@ impl Hub {
     }
 
     pub fn save_scheduled(&self, st: &State) {
-        let _ = std::fs::create_dir_all(&self.data_dir);
-        let _ = std::fs::write(self.data_dir.join("scheduled.json"), serde_json::to_string_pretty(&st.scheduled).unwrap_or_default());
+        let _ = crate::store::write(&self.data_dir.join("scheduled.json"), &serde_json::to_string_pretty(&st.scheduled).unwrap_or_default());
     }
 
     /// Whether a meeting is end-to-end encrypted (chat files are refused there).
@@ -637,58 +665,41 @@ impl Hub {
     }
 
     pub fn save_registrants(&self, st: &State) {
-        let _ = std::fs::create_dir_all(&self.data_dir);
-        let _ = std::fs::write(self.data_dir.join("registrants.json"), serde_json::to_string_pretty(&st.registrants).unwrap_or_default());
+        let _ = crate::store::write(&self.data_dir.join("registrants.json"), &serde_json::to_string_pretty(&st.registrants).unwrap_or_default());
     }
 
     /// The meeting's registration mode and title, live or scheduled ("off" when there is no such meeting).
-    fn registration_of(st: &State, code: &str) -> (String, String) {
+    pub(crate) fn registration_of(st: &State, code: &str) -> (String, String) {
         if let Some(m) = st.meetings.get(code) {
             return (m.settings.registration.clone(), m.title.clone());
         }
         st.scheduled.iter().find(|x| x.code == code).map(|x| (x.settings.registration.clone(), x.title.clone())).unwrap_or_else(|| ("off".into(), String::new()))
     }
 
-    fn host_key_of(st: &State, code: &str) -> Option<String> {
+    pub(crate) fn host_key_of(st: &State, code: &str) -> Option<String> {
         st.meetings.get(code).map(|m| m.host_key.clone()).or_else(|| st.scheduled.iter().find(|x| x.code == code).map(|x| x.host_key.clone()))
+    }
+
+    /// Whether `key` opens the meeting's hosts' side: its own host key, or a pass still good.
+    pub(crate) fn opens(st: &State, code: &str, key: &str) -> bool {
+        !key.is_empty() && (Self::host_key_of(st, code).is_some_and(|k| crate::config::same(&k, key)) || st.meetings.get(code).is_some_and(|m| m.is_pass(key)))
     }
 
     /// register {code, name, email}: once per email; "auto" approves at once, "manual" waits for the host.
     fn register(&self, st: &mut State, id: u64, v: &Value) {
         let Some(code) = normalize_code(&s(v, "code")) else { return Self::error(st, id, "meeting.badCode") };
-        let (mode, title) = Self::registration_of(st, &code);
-        if mode == "off" {
-            return Self::error(st, id, if title.is_empty() { "meeting.notFound" } else { "registration.off" });
-        }
-        let name = clean(&s(v, "name"), 60);
-        let email = clean(&s(v, "email"), 120).to_lowercase();
-        if name.is_empty() || !email.contains('@') || email.starts_with('@') || email.ends_with('@') {
-            return Self::error(st, id, "registration.bad");
-        }
-        let list = st.registrants.entry(code.clone()).or_default();
-        let r = match list.iter_mut().find(|r| r.email == email) {
-            Some(r) => {
-                r.name = name;
-                r.clone()
+        match self.api_register(st, &code, &s(v, "name"), &s(v, "email")) {
+            Ok(r) => {
+                st.reg_watch.insert(r.token.clone(), id);
+                let (_, title) = Self::registration_of(st, &code);
+                Self::send(st, id, &json!({ "t": "registered", "code": code, "title": title, "token": r.token, "status": r.status, "name": r.name }));
             }
-            None => {
-                if list.len() >= 5000 {
-                    return Self::error(st, id, "registration.full");
-                }
-                let r = crate::model::Registrant { token: token(), name, email, status: if mode == "auto" { "approved".into() } else { "pending".into() }, at: now_ms() };
-                list.push(r.clone());
-                r
-            }
-        };
-        st.reg_watch.insert(r.token.clone(), id);
-        self.save_registrants(st);
-        self.log.info(format!("{} registered for {code} ({})", r.name, r.status));
-        Self::send(st, id, &json!({ "t": "registered", "code": code, "title": title, "token": r.token, "status": r.status, "name": r.name }));
-        self.registrants_changed(st, &code);
+            Err(e) => Self::error(st, id, &e),
+        }
     }
 
     /// The hosts in the live meeting see the list change at once.
-    fn registrants_changed(&self, st: &State, code: &str) {
+    pub(crate) fn registrants_changed(&self, st: &State, code: &str) {
         let Some(m) = st.meetings.get(code) else { return };
         let list = st.registrants.get(code).cloned().unwrap_or_default();
         for p in m.present().filter(|p| p.role.is_mod()) {
@@ -701,30 +712,15 @@ impl Hub {
     fn registrants(&self, st: &mut State, id: u64, v: &Value) {
         let Some(code) = normalize_code(&s(v, "code")) else { return Self::error(st, id, "meeting.badCode") };
         let key = s(v, "hostKey");
-        let by_key = !key.is_empty() && Self::host_key_of(st, &code).is_some_and(|k| crate::config::same(&k, &key));
+        let by_key = Self::opens(st, &code, &key);
         let in_meeting_mod = st.clients[&id].meeting.as_deref() == Some(code.as_str()) && st.meetings.get(&code).and_then(|m| m.people.get(&id)).is_some_and(|p| p.role.is_mod());
-        if !by_key && !in_meeting_mod {
+        if !by_key && !in_meeting_mod && !Self::owns(st, id, &code) {
             return Self::error(st, id, "host.only");
         }
         let token = s(v, "token");
         let status = s(v, "status");
         if !token.is_empty() && ["approved", "denied", "pending"].contains(&status.as_str()) {
-            let mut told = None;
-            if let Some(r) = st.registrants.get_mut(&code).and_then(|l| l.iter_mut().find(|r| r.token == token)) {
-                r.status = status.clone();
-                told = Some(r.clone());
-            }
-            if let Some(r) = told {
-                self.save_registrants(st);
-                self.log.info(format!("Registration of {} for {code}: {}", r.name, r.status));
-                let (_, title) = Self::registration_of(st, &code);
-                if let Some(&who) = st.reg_watch.get(&r.token) {
-                    if st.clients.contains_key(&who) {
-                        Self::send(st, who, &json!({ "t": "registered", "code": code, "title": title, "token": r.token, "status": r.status, "name": r.name }));
-                    }
-                }
-                self.registrants_changed(st, &code);
-            }
+            self.decide_registration(st, &code, &token, &status);
         } else if b(v, "removeAll") {
             st.registrants.remove(&code);
             self.save_registrants(st);
@@ -734,13 +730,12 @@ impl Hub {
     }
 
     pub fn save_history(&self, st: &State) {
-        let _ = std::fs::create_dir_all(&self.data_dir);
-        let _ = std::fs::write(self.data_dir.join("history.json"), serde_json::to_string(&st.history).unwrap_or_default());
+        let _ = crate::store::write(&self.data_dir.join("history.json"), &serde_json::to_string(&st.history).unwrap_or_default());
     }
 
     // ───────── sending
 
-    fn send(st: &State, id: u64, v: &Value) {
+    pub(crate) fn send(st: &State, id: u64, v: &Value) {
         if let Some(c) = st.clients.get(&id) {
             let _ = c.tx.send(v.to_string());
         }
@@ -773,7 +768,8 @@ impl Hub {
                 "mesh" => false,
                 // A webinar's attendees are hidden from the panelists: the router reaches them all.
                 _ => m.sfu || m.settings.webinar || present >= cfg.sfu_from,
-            };
+            }
+            || (router && !m.settings.e2ee && m.server_rec.is_some());
         if want == m.sfu {
             return;
         }
@@ -788,11 +784,11 @@ impl Hub {
         Self::meeting_changed(st, code);
     }
 
-    fn error(st: &State, id: u64, code: &str) {
+    pub(crate) fn error(st: &State, id: u64, code: &str) {
         Self::send(st, id, &json!({ "t": "error", "code": code }));
     }
 
-    fn notice(st: &State, id: u64, key: &str, args: Value) {
+    pub(crate) fn notice(st: &State, id: u64, key: &str, args: Value) {
         Self::send(st, id, &json!({ "t": "notice", "key": key, "args": args }));
     }
 
@@ -809,7 +805,7 @@ impl Hub {
     }
 
     /// The meeting's state to everyone present, each with their own view.
-    fn meeting_changed(st: &State, code: &str) {
+    pub(crate) fn meeting_changed(st: &State, code: &str) {
         if let Some(m) = st.meetings.get(code) {
             for p in m.present() {
                 Self::send(st, p.id, &json!({ "t": "meeting", "m": m.view(p) }));
@@ -880,6 +876,7 @@ impl Hub {
                         c.sso = Some(who.clone());
                         self.log.info(format!("{} signed in ({})", who.name, who.email));
                         Self::send(&st, id, &json!({ "t": "sso", "state": s(&v, "state"), "done": true, "token": token, "name": who.name, "email": who.email, "view": Self::sso_view(&cfg, Some(&who)) }));
+                        self.link_sso_account(&mut st, &cfg, id, &who);
                     }
                 }
             }
@@ -889,6 +886,18 @@ impl Hub {
                 Self::send(&st, id, &json!({ "t": "sso", "done": true, "signedOut": true, "view": Self::sso_view(&cfg, None) }));
             }
             "create" | "schedule" if Self::sso_needed(&cfg, &st.clients[&id], "create") => Self::error(&st, id, "sso.required"),
+            "create" | "schedule" if Self::account_needed(&cfg, &st, id) => Self::error(&st, id, "account.required"),
+            "account" => self.account_msg(&mut st, &cfg, id, &v),
+            "invite" => {
+                // Outside a meeting: by its host key, or as the account that owns it.
+                let code = normalize_code(&s(&v, "code")).unwrap_or_default();
+                let key = s(&v, "hostKey");
+                let mine = Self::opens(&st, &code, &key) || Self::owns(&st, id, &code);
+                if !mine {
+                    return Self::error(&st, id, "host.only");
+                }
+                self.invite(&mut st, &cfg, id, &code, &v);
+            }
             "join" if Self::sso_needed(&cfg, &st.clients[&id], "join") => Self::error(&st, id, "sso.required"),
             "create" => self.create(&mut st, &cfg, id, &v),
             "schedule" => self.schedule(&mut st, &cfg, id, &v),
@@ -911,13 +920,17 @@ impl Hub {
                 let code = s(&v, "code");
                 let key = s(&v, "hostKey");
                 let before = st.scheduled.len();
-                let calendar = st.scheduled.iter().find(|x| x.code == code && crate::config::same(&x.host_key, &key)).map(|x| x.calendar.clone());
-                st.scheduled.retain(|x| !(x.code == code && crate::config::same(&x.host_key, &key)));
+                let owned = Self::owns(&st, id, &code);
+                let pmi = st.clients[&id].account.as_ref().and_then(|a| st.accounts.get(a)).is_some_and(|a| a.pmi == code);
+                let mine = |x: &Scheduled| x.code == code && (crate::config::same(&x.host_key, &key) || (owned && !pmi));
+                let calendar = st.scheduled.iter().find(|x| mine(x)).map(|x| x.calendar.clone());
+                st.scheduled.retain(|x| !mine(x));
                 if st.scheduled.len() != before {
                     self.save_scheduled(&st);
                     if let Some(k) = calendar {
                         self.caldav_write(&mut st, &k, &code);
                     }
+                    self.event("meeting.unscheduled", json!({ "code": code }));
                     Self::send(&st, id, &json!({ "t": "unscheduled", "code": code }));
                 } else {
                     Self::error(&st, id, "meeting.notFound");
@@ -929,21 +942,25 @@ impl Hub {
                 let code = normalize_code(&s(&v, "code")).unwrap_or_default();
                 let live = st.meetings.get(&code).map(|m| json!({ "title": m.title, "hasPasscode": !m.passcode_hash.is_empty(), "live": true, "people": m.present().count() }));
                 let later = st.scheduled.iter().find(|x| x.code == code).map(|x| json!({ "title": x.title, "hasPasscode": !x.passcode_hash.is_empty(), "live": false, "start": x.start }));
-                Self::send(&st, id, &json!({ "t": "lookup", "code": code, "found": live.or(later) }));
+                let found = live.or(later);
+                // Another server of the cluster may hold it: the window is told where.
+                let elsewhere = if found.is_none() { self.cluster.holder(&code).map(|p| json!({ "url": p.url, "fingerprint": p.fingerprint, "server": p.name })) } else { None };
+                Self::send(&st, id, &json!({ "t": "lookup", "code": code, "found": found, "redirect": elsewhere }));
             }
             "join" => self.join(&mut st, &cfg, id, &v),
             "cloudList" => {
                 // The recordings of the meetings whose host key the window knows.
                 let keys: Vec<(String, String)> = v.get("meetings").and_then(|x| x.as_array()).map(|a| a.iter().map(|k| (s(k, "code"), s(k, "hostKey"))).filter(|(c, k)| !c.is_empty() && !k.is_empty()).collect()).unwrap_or_default();
                 let media = self.media.lock().unwrap();
-                let items: Vec<Value> = media.recordings.iter().filter(|r| keys.iter().any(|(c, k)| *c == r.code && crate::config::same(k, &r.host_key))).map(|r| r.view()).collect();
+                let items: Vec<Value> = media.recordings.iter().filter(|r| keys.iter().any(|(c, k)| *c == r.code && (r.opens(k) || Self::opens(&st, c, k)))).map(|r| r.view()).collect();
                 drop(media);
                 Self::send(&st, id, &json!({ "t": "cloudList", "items": items }));
             }
             "cloudDelete" => {
                 let rid = s(&v, "id");
                 let mut media = self.media.lock().unwrap();
-                let mine = media.recordings.iter().any(|r| r.id == rid && crate::config::same(&r.host_key, &s(&v, "hostKey")));
+                let key = s(&v, "hostKey");
+                let mine = media.recordings.iter().any(|r| r.id == rid && (r.opens(&key) || Self::opens(&st, &r.code, &key)));
                 let ok = mine && media.delete(&rid);
                 drop(media);
                 if ok {
@@ -991,6 +1008,21 @@ impl Hub {
                 c.sso = Some(who);
             }
         }
+        // Signed in to an account on this device before: still so (and named by it).
+        if cfg.accounts != "off" {
+            if let Some(a) = st.accounts.session(&s(v, "accountToken")) {
+                let (aid, aname) = (a.id.clone(), a.name.clone());
+                let c = st.clients.get_mut(&id).unwrap();
+                c.account = Some(aid);
+                c.name = aname;
+            } else if let Some(email) = st.clients[&id].sso.as_ref().map(|w| w.email.clone()) {
+                if let Some(a) = st.accounts.by_email(&email).filter(|a| !a.disabled) {
+                    let aid = a.id.clone();
+                    st.clients.get_mut(&id).unwrap().account = Some(aid);
+                }
+            }
+        }
+        let c = st.clients.get_mut(&id).unwrap();
         let first = !c.hello;
         c.hello = true;
         let (cname, caddr, ctoken) = (c.name.clone(), c.address.clone(), c.token.clone());
@@ -1000,12 +1032,22 @@ impl Hub {
         Self::send(st, id, &json!({
             "t": "welcome", "id": id, "token": ctoken, "server": cfg.name, "version": VERSION, "protocol": PROTOCOL,
             "fingerprint": self.fingerprint(), "stun": cfg.stun, "ice": cfg.ice_servers, "createPolicy": cfg.create_policy,
+            // The relay on the meeting port (UDP and TCP): user name and password for this connection, a day long.
+            "turn": if cfg.turn { let (u, p) = self.turn.credentials(id, 86_400); json!({ "username": u, "credential": p, "ttl": 86_400 }) } else { Value::Null },
             "maxFileMb": cfg.max_file_mb, "maxParticipants": cfg.max_participants,
             "ai": crate::ai::configured(cfg), "cloud": true,
+            // The router takes a camera in layers (simulcast) and picks one per viewer.
+            "sfuLayers": true,
             "sip": { "port": self.sip_port.load(Ordering::Relaxed), "number": cfg.sip_number, "h323": self.h323_port.load(Ordering::Relaxed) },
             // Where others reach this server (an invitation link must not say "localhost").
             "addresses": crate::admin::addresses(),
             "sso": Self::sso_view(cfg, st.clients[&id].sso.as_ref()),
+            // Accounts: the policy, and who this connection is signed in as.
+            "accounts": { "policy": cfg.accounts, "signUp": cfg.sign_up, "minPassword": crate::accounts::MIN_PASSWORD },
+            "account": st.clients[&id].account.as_ref().and_then(|a| st.accounts.get(a)).map(|a| Self::me_view(st, a)),
+            "mail": crate::mail::configured(cfg),
+            "cluster": if crate::cluster::on(cfg) { json!({ "id": cfg.cluster_id, "servers": 1 + self.cluster.peers.lock().unwrap().len() }) } else { Value::Null },
+            "serverRecord": self.sfu.lock().unwrap().is_some() && cfg.sfu,
         }));
     }
 
@@ -1013,11 +1055,13 @@ impl Hub {
         if !cfg.may_create(&s(v, "createPassword")) {
             return Self::error(st, id, "create.denied");
         }
+        if self.redirect_create(st, cfg, id, v) {
+            return;
+        }
         if st.meetings.len() >= cfg.max_meetings {
             return Self::error(st, id, "server.full");
         }
-        let taken = |c: &str| st.meetings.contains_key(c) || st.scheduled.iter().any(|x| x.code == c);
-        let code = new_code(&taken);
+        let code = new_code(&|c: &str| self.code_taken(st, c));
         let title = clean(&s(v, "title"), 100);
         // The name the creator gives now (it may have changed since the connection said hello).
         let name = { let n = clean(&s(v, "name"), 60); if n.is_empty() { st.clients[&id].name.clone() } else { n } };
@@ -1028,6 +1072,7 @@ impl Hub {
         let m = Meeting::new(code.clone(), title.clone(), &clean(&s(v, "passcode"), 40), settings);
         let host_key = m.host_key.clone();
         st.meetings.insert(code.clone(), m);
+        self.own_meeting(st, id, &code);
         self.log.info(format!("{name} started meeting {code} ({title})"));
         Self::send(st, id, &json!({ "t": "created", "code": code, "hostKey": host_key, "title": title }));
         let join = json!({ "code": code, "passcode": s(v, "passcode"), "hostKey": host_key, "name": name, "audio": b(v, "audio"), "video": b(v, "video"), "cameraStream": s(v, "cameraStream") });
@@ -1042,8 +1087,7 @@ impl Hub {
         let repeat = if ["daily", "weekly", "monthly", "always"].contains(&repeat.as_str()) { repeat } else { "none".into() };
         // Changing a meeting already scheduled (its host key proves it is theirs).
         let existing = normalize_code(&s(v, "code")).and_then(|code| st.scheduled.iter().position(|x| x.code == code && crate::config::same(&x.host_key, &s(v, "hostKey"))));
-        let taken = |c: &str| st.meetings.contains_key(c) || st.scheduled.iter().any(|x| x.code == c);
-        let code = existing.map(|i| st.scheduled[i].code.clone()).unwrap_or_else(|| new_code(&taken));
+        let code = existing.map(|i| st.scheduled[i].code.clone()).unwrap_or_else(|| new_code(&|c: &str| self.code_taken(st, c)));
         let salt = crate::config::new_salt();
         let passcode = clean(&s(v, "passcode"), 40);
         let item = Scheduled {
@@ -1059,6 +1103,8 @@ impl Hub {
             created_at: now_ms(),
             owner: st.clients[&id].name.clone(),
             calendar: { let k = s(v, "calendar"); if crate::calendar::valid_key(&k) { k } else { existing.map(|i| st.scheduled[i].calendar.clone()).unwrap_or_default() } },
+            account: existing.map(|i| st.scheduled[i].account.clone()).filter(|a| !a.is_empty()).or_else(|| st.clients[&id].account.clone()).unwrap_or_default(),
+            invitees: existing.map(|i| st.scheduled[i].invitees.clone()).unwrap_or_default(),
         };
         let reply = json!({ "t": "scheduled", "code": code, "hostKey": item.host_key, "panelistKey": if item.settings.webinar { json!(crate::model::panelist_key(&item.host_key)) } else { Value::Null }, "title": item.title, "start": item.start, "minutes": item.minutes, "repeat": item.repeat });
         match existing {
@@ -1066,7 +1112,9 @@ impl Hub {
             None => st.scheduled.push(item),
         }
         self.save_scheduled(st);
+        self.own_meeting(st, id, &code);
         self.log.info(format!("Meeting {code} scheduled"));
+        self.event("meeting.scheduled", json!({ "code": code, "title": reply["title"], "start": reply["start"], "minutes": reply["minutes"], "repeat": reply["repeat"], "by": st.clients[&id].name }));
         Self::send(st, id, &reply);
         if let Some(m) = st.scheduled.iter().find(|x| x.code == code) {
             let calendar = m.calendar.clone();
@@ -1081,6 +1129,9 @@ impl Hub {
         }
         // A scheduled meeting begins when the first person comes.
         if !st.meetings.contains_key(&code) {
+            if !st.scheduled.iter().any(|x| x.code == code) && self.redirect_join(st, id, &code, v) {
+                return;
+            }
             let Some(plan) = st.scheduled.iter().find(|x| x.code == code).cloned() else { return Self::error(st, id, "meeting.notFound") };
             let mut m = Meeting::new(code.clone(), plan.title.clone(), "", plan.settings.clone());
             m.passcode_salt = plan.passcode_salt;
@@ -1094,8 +1145,10 @@ impl Hub {
         let m = st.meetings.get(&code).unwrap();
         // The host key, or signed in as one of the alternative hosts.
         let email = client.sso.as_ref().map(|w| w.email.clone()).unwrap_or_default();
-        let alt_host = m.settings.is_alt_host(&email);
-        let is_host = alt_host || (crate::config::same(&s(v, "hostKey"), &m.host_key) && !s(v, "hostKey").is_empty());
+        let key = s(v, "hostKey");
+        let own_key = Self::owns(st, id, &code) || (!key.is_empty() && crate::config::same(&key, &m.host_key));
+        let by_pass = m.is_pass(&key);
+        let is_host = own_key || by_pass || m.settings.is_alt_host(&email);
         let panelist = m.settings.webinar && crate::config::same(&s(v, "panelistKey"), &crate::model::panelist_key(&m.host_key));
         // A phone the host called: no passcode, no lock, no waiting room (the host asked for them).
         let dial_key = s(v, "dialKey");
@@ -1180,8 +1233,18 @@ impl Hub {
         let m = st.meetings.get_mut(&code).unwrap();
         if m.started_at == 0 {
             m.started_at = now;
+            let (title, scheduled) = (m.title.clone(), m.scheduled);
+            self.event("meeting.started", json!({ "code": code, "title": title, "scheduled": scheduled, "at": now }));
         }
         m.people.insert(id, person);
+        if own_key {
+            m.key_holders.insert(id);
+        } else if by_pass {
+            // The same window again: its pass goes when this person's role does.
+            if let Some(p) = m.passes.iter_mut().find(|p| crate::config::same(&p.key, &key)) {
+                p.people.push(id);
+            }
+        }
         st.clients.get_mut(&id).unwrap().meeting = Some(code.clone());
         if waiting {
             let reason = if practice { "practice" } else if !host_here && !settings.join_before_host && st.meetings[&code].scheduled { "host" } else { "room" };
@@ -1212,15 +1275,17 @@ impl Hub {
         let m = st.meetings.get_mut(code).unwrap();
         let p = m.people.get(&id).unwrap().clone();
         m.attendance.push(Attendance { id: p.id, name: p.name.clone(), role: p.role, joined: now_ms(), left: 0, address: p.address.clone() });
+        let key = if with_key || p.role == Role::Host { json!(m.key_for(id)) } else { Value::Null };
         let m = &st.meetings[code];
         let people: Vec<&Person> = m.people.values().filter(|x| (!x.waiting || p.role.is_mod()) && m.sees(&p, x)).collect();
         let chat: Vec<&Value> = m.chat.iter().filter(|c| { let to = n(c, "to"); let from = n(c, "from"); to == 0 || to == id || from == id || (to == u64::MAX && p.role.is_mod()) }).collect();
         let reply = json!({
             "t": "joined", "self": p, "meeting": m.view(&p), "people": people, "chat": chat,
-            "whiteboard": m.whiteboard, "transcript": m.transcript, "hostKey": if with_key || p.role == Role::Host { json!(m.host_key) } else { Value::Null },
+            "whiteboard": m.whiteboard, "transcript": m.transcript, "hostKey": key,
         });
         Self::send(st, id, &reply);
         Self::person_changed(st, code, id);
+        self.event("participant.joined", json!({ "code": code, "id": p.id, "name": p.name, "role": p.role, "device": p.device, "email": st.clients.get(&id).and_then(|c| c.account.as_ref()).and_then(|a| st.accounts.get(a)).map(|a| a.email.clone()) }));
         if m.settings.show_join_leave {
             self.log.info(format!("{} joined {code}", p.name));
         }
@@ -1257,6 +1322,9 @@ impl Hub {
         if removed && !m.settings.allow_rejoin && !p.device_id.is_empty() {
             m.banned.insert(p.device_id.clone());
         }
+        if removed {
+            m.revoke_pass(id);
+        }
         let empty = m.people.is_empty();
         let mut new_host = None;
         if p.role == Role::Host && !empty {
@@ -1276,11 +1344,14 @@ impl Hub {
         if let Some(h) = new_host {
             Self::person_changed(st, &code, h);
             Self::meeting_changed(st, &code);
-            let key = st.meetings[&code].host_key.clone();
+            let key = st.meetings.get_mut(&code).unwrap().key_for(h);
             Self::send(st, h, &json!({ "t": "hostKey", "hostKey": key }));
             Self::notice(st, h, "notice.youAreHost", json!({}));
         }
         self.log.info(format!("{} left {code}", p.name));
+        if !p.waiting {
+            self.event("participant.left", json!({ "code": code, "id": p.id, "name": p.name, "minutes": (now_ms().saturating_sub(p.joined_at)) / 60_000 }));
+        }
         if empty {
             self.finish(st, &code);
         } else {
@@ -1290,14 +1361,18 @@ impl Hub {
 
     /// The meeting is over: its attendance goes to the history; a scheduled meeting keeps its code.
     fn finish(&self, st: &mut State, code: &str) {
+        self.stop_server_rec(st, code, "");
         let sids: Vec<String> = self.media.lock().unwrap().sessions.values().filter(|x| x.code == code).map(|x| x.sid.clone()).collect();
         for sid in sids {
             self.stop_media(st, code, &sid);
         }
         let Some(m) = st.meetings.remove(code) else { return };
+        let passes: Vec<String> = m.passes.iter().map(|p| p.key.clone()).collect();
+        self.media.lock().unwrap().keep_passes(code, &m.host_key, &passes);
         let people = m.attendance.iter().map(|a| a.name.clone()).collect::<std::collections::HashSet<_>>().len();
         if m.started_at > 0 {
             let summary = crate::ai::builtin_summary(&Self::material(&m, None, "en"));
+            self.event("meeting.ended", json!({ "code": m.code, "title": m.title, "startedAt": m.started_at, "endedAt": now_ms(), "people": people, "attendanceCsv": m.attendance_csv() }));
             st.history.push(Finished { code: m.code.clone(), title: m.title.clone(), started_at: m.started_at, ended_at: now_ms(), people, attendance_csv: m.attendance_csv(), summary });
             let over = st.history.len().saturating_sub(500);
             st.history.drain(..over);
@@ -1693,6 +1768,10 @@ impl Hub {
             u64::MAX => p.role.is_mod() || p.id == id,
             t => p.id == t || p.id == id,
         });
+        // Webhooks hear messages to everyone (not private ones, not sealed ones).
+        if to == 0 && !text.starts_with("e2ee:") {
+            self.event("chat.message", json!({ "code": code, "from": me.name, "text": text, "at": msg["at"] }));
+        }
     }
 
     /// A reaction on a chat message (on, or off when it was there), or the writer's own new words
@@ -1784,6 +1863,11 @@ impl Hub {
             return Self::error(st, id, "host.only");
         }
         match action.as_str() {
+            "serverRecord" => self.server_record(st, code, me, b(v, "on")),
+            "invite" => {
+                let cfg = self.cfg();
+                self.invite(st, &cfg, id, code, v);
+            }
             "admit" | "admitAll" => {
                 let list: Vec<u64> = st.meetings[code].people.values().filter(|p| p.waiting && (action == "admitAll" || p.id == target)).map(|p| p.id).collect();
                 for w in list {
@@ -1880,7 +1964,7 @@ impl Hub {
                 let m = st.meetings.get_mut(code).unwrap();
                 if role == Role::Host {
                     m.people.get_mut(&id).unwrap().role = Role::Cohost;
-                    let key = m.host_key.clone();
+                    let key = m.key_for(target);
                     Self::send(st, target, &json!({ "t": "hostKey", "hostKey": key }));
                     Self::person_changed(st, code, id);
                 }
@@ -1891,6 +1975,9 @@ impl Hub {
                     p.audio = false;
                     p.video = false;
                     p.screen = false;
+                }
+                if !role.is_mod() {
+                    m.revoke_pass(target);
                 }
                 Self::person_changed(st, code, target);
                 Self::meeting_changed(st, code);
@@ -2655,6 +2742,127 @@ impl Hub {
         }
     }
 
+    /// host {action: "serverRecord", on}: the server records the meeting itself (through the router),
+    /// whether or not any window stays. Hosts and co-hosts; not end-to-end encrypted meetings.
+    fn server_record(&self, st: &mut State, code: &str, me: &Person, on: bool) {
+        let cfg = self.cfg();
+        let id = me.id;
+        if !on {
+            return self.stop_server_rec(st, code, &me.name);
+        }
+        if st.meetings[code].server_rec.is_some() {
+            return Self::error(st, id, "record.already");
+        }
+        if st.meetings[code].settings.e2ee {
+            return Self::error(st, id, "e2ee.off");
+        }
+        if self.sfu.lock().unwrap().is_none() || !cfg.sfu {
+            return Self::error(st, id, "record.serverOff");
+        }
+        if self.media.lock().unwrap().used_bytes() >= cfg.max_recordings_gb * 1_073_741_824 {
+            return Self::error(st, id, "cloud.full");
+        }
+        let (title, host_key) = (st.meetings[code].title.clone(), st.meetings[code].host_key.clone());
+        let started = self.media.lock().unwrap().start_server(code, &title, &host_key, &me.name);
+        let (rec_id, dir) = match started {
+            Ok(x) => x,
+            Err(e) => {
+                self.log.warn(format!("Server recording could not start: {e}"));
+                return Self::error(st, id, "cloud.disk");
+            }
+        };
+        let weak = self.this.get().cloned();
+        let rid = rec_id.clone();
+        let done: Box<dyn FnOnce(Vec<crate::srec::FileInfo>) + Send> = Box::new(move |files| {
+            if let Some(hub) = weak.as_ref().and_then(|w| w.upgrade()) {
+                hub.server_recording_closed(&rid, files);
+            }
+        });
+        self.sfu_cmd(crate::sfu::Cmd::RecordStart { code: code.to_string(), dir, done });
+        st.meetings.get_mut(code).unwrap().server_rec = Some(ServerRec { id: rec_id, by: me.name.clone(), since: now_ms() });
+        self.update_sfu(st, code);
+        let ids: Vec<u64> = st.meetings[code].present().map(|p| p.id).collect();
+        for to in ids {
+            Self::notice(st, to, "notice.serverRecordingStarted", json!({ "by": me.name }));
+        }
+        self.log.info(format!("{} started a server recording of {code}", me.name));
+        Self::meeting_changed(st, code);
+    }
+
+    /// Ends the meeting's server recording: the meeting's text and names are kept for the ZIP.
+    fn stop_server_rec(&self, st: &mut State, code: &str, by: &str) {
+        let Some(m) = st.meetings.get_mut(code) else { return };
+        let Some(rec) = m.server_rec.take() else { return };
+        let mut names: HashMap<u64, String> = m.attendance.iter().map(|a| (a.id, a.name.clone())).collect();
+        for p in m.people.values() {
+            names.insert(p.id, p.name.clone());
+        }
+        let text = Self::meeting_text(m);
+        self.srec_pending.lock().unwrap().insert(rec.id.clone(), (m.title.clone(), text, names));
+        let router = self.sfu.lock().unwrap().is_some();
+        if router {
+            self.sfu_cmd(crate::sfu::Cmd::RecordStop { code: code.to_string() });
+        } else {
+            // No router (the server stopped): what was written is packed as it is.
+            self.server_recording_closed(&rec.id, Vec::new());
+        }
+        if !by.is_empty() {
+            let ids: Vec<u64> = st.meetings[code].present().map(|p| p.id).collect();
+            for to in ids {
+                Self::notice(st, to, "notice.serverRecordingStopped", json!({ "by": by }));
+            }
+            self.update_sfu(st, code);
+            Self::meeting_changed(st, code);
+        }
+        self.log.info(format!("Server recording of {code} ended"));
+    }
+
+    /// The router closed a server recording's files: they are packed into its ZIP on a thread of
+    /// their own; the hosts who look find it in the meeting's recordings.
+    pub fn server_recording_closed(&self, rec_id: &str, files: Vec<crate::srec::FileInfo>) {
+        let (title, text, names) = self.srec_pending.lock().unwrap().remove(rec_id).unwrap_or_default();
+        let (dir, zip) = {
+            let media = self.media.lock().unwrap();
+            let Some(r) = media.recordings.iter().find(|r| r.id == rec_id) else { return };
+            (media.dir.join(&r.id), media.dir.join(&r.file))
+        };
+        let weak = self.this.get().cloned();
+        let rid = rec_id.to_string();
+        std::thread::spawn(move || {
+            let Some(hub) = weak.as_ref().and_then(|w| w.upgrade()) else { return };
+            if files.is_empty() {
+                hub.media.lock().unwrap().finish_server(&rid, None);
+                hub.log.info("Server recording: nothing was recorded (no one sent media)");
+                return;
+            }
+            match crate::srec::pack(&dir, &zip, &files, &names, &title, &text) {
+                Ok(bytes) => {
+                    let mut media = hub.media.lock().unwrap();
+                    if let Some(r) = media.recordings.iter().find(|r| r.id == rid) {
+                        let _ = std::fs::write(media.dir.join(crate::media::text_name(&r.file)), &text);
+                    }
+                    let rec = media.finish_server(&rid, Some(bytes));
+                    drop(media);
+                    hub.log.info(format!("Server recording {rid} saved ({} files, {bytes} bytes)", files.len()));
+                    if let Some(r) = rec {
+                        let st = hub.state.lock().unwrap();
+                        hub.recording_ready(&st, &r);
+                    }
+                }
+                Err(e) => {
+                    hub.log.error(format!("Server recording {rid} could not be packed: {e}"));
+                    hub.media.lock().unwrap().finish_server(&rid, None);
+                }
+            }
+        });
+    }
+
+    /// A recording is ready (the server's, or a window's that ended): later the webhooks and mail hear of it.
+    /// `st` is the state the caller holds (the owners' addresses come from it).
+    pub fn recording_ready(&self, st: &State, r: &crate::media::Recording) {
+        self.recording_ready_tell(st, r);
+    }
+
     /// Ends a media session: the cloud recording is kept (with the meeting's text), the live stream stops.
     fn stop_media(&self, st: &mut State, code: &str, sid: &str) {
         let text = st.meetings.get(code).map(Self::meeting_text);
@@ -2680,7 +2888,13 @@ impl Hub {
                 }
             }
         }
-        let rec = if sess.recorded { self.media.lock().unwrap().recordings.iter().find(|r| r.id == sess.rec_id).map(|r| r.view()) } else { None };
+        let finished = if sess.recorded { self.media.lock().unwrap().recordings.iter().find(|r| r.id == sess.rec_id).cloned() } else { None };
+        let rec = finished.as_ref().map(|r| r.view());
+        if let Some(r) = &finished {
+            if r.bytes > 0 {
+                self.recording_ready(st, r);
+            }
+        }
         Self::send(st, sess.owner, &json!({ "t": "media", "action": "stopped", "sid": sid, "recording": rec }));
         Self::meeting_changed(st, code);
     }
@@ -2747,9 +2961,11 @@ impl Hub {
         }
         st.admin_tokens.retain(|(_, at)| at + 12 * 3_600_000 > now);
         drop(st);
-        // Once a minute: old cloud recordings go.
+        self.turn.expire();
+        // Once a minute: old cloud recordings go; reminders go out.
         if (now / 1000).is_multiple_of(60) {
             self.media.lock().unwrap().expire(cfg.keep_recordings_days);
+            self.reminders();
         }
     }
 
@@ -2766,6 +2982,7 @@ impl Hub {
             "webClient": self.web_root().map(|p| p.join("index.html").exists()).unwrap_or(false),
             "recordings": self.media.lock().unwrap().recordings.len(), "recordingBytes": self.media.lock().unwrap().used_bytes(),
             "sipPort": self.sip_port.load(Ordering::Relaxed), "h323Port": self.h323_port.load(Ordering::Relaxed),
+            "turn": { "on": cfg.turn, "allocations": self.turn.allocations(), "bytes": self.turn.relayed_bytes() },
             "h323Ras": self.ras.lock().unwrap().as_ref().map(|r| { let s = r.state.lock().unwrap(); json!({ "status": s.status, "endpointId": s.endpoint_id, "reason": s.reason }) }), "ai": crate::ai::configured(&cfg),
         })
     }
@@ -2774,7 +2991,7 @@ impl Hub {
         let st = self.state.lock().unwrap();
         let mut list: Vec<Value> = st.meetings.values().map(|m| json!({
             "code": m.code, "title": m.title, "startedAt": m.started_at, "locked": m.locked, "hasPasscode": !m.passcode_hash.is_empty(),
-            "recording": !m.recording.is_empty(), "breakout": m.breakout.open, "scheduled": m.scheduled, "live": m.live,
+            "recording": !m.recording.is_empty(), "breakout": m.breakout.open, "scheduled": m.scheduled, "live": m.live.on,
             "people": m.people.values().map(|p| json!({ "id": p.id, "name": p.name, "role": p.role, "address": p.address, "device": p.device, "audio": p.audio, "video": p.video, "screen": p.screen, "waiting": p.waiting, "room": p.room, "joinedAt": p.joined_at })).collect::<Vec<_>>(),
         })).collect();
         list.sort_by_key(|m| n(m, "startedAt"));
@@ -2889,6 +3106,43 @@ mod tests {
         let st = t.hub.state.lock().unwrap();
         assert_eq!(st.meetings[&code].people[&p].role, Role::Host);
         assert_eq!(st.meetings[&code].people[&h].role, Role::Cohost);
+    }
+
+    /// The role given and taken back: what the person was given opens nothing any more, while a host
+    /// who lost the connection comes back as one, and the meeting's own key is never handed on.
+    #[test]
+    fn a_host_pass_goes_with_the_role() {
+        let mut t = T::new();
+        let (h, p, code) = t.pair();
+        let real = t.hub.state.lock().unwrap().meetings[&code].host_key.clone();
+        t.take(p);
+        t.send(h, json!({ "t": "host", "action": "role", "id": p, "role": "host" }));
+        let pass = t.take(p).iter().find(|m| m["t"] == "hostKey").unwrap()["hostKey"].as_str().unwrap().to_string();
+        assert_ne!(pass, real, "a pass, not the meeting's own key");
+        // A lost connection: the same window is a host again, with the same pass.
+        t.hub.disconnect(p);
+        let p2 = t.client("P");
+        t.send(p2, json!({ "t": "join", "code": code, "hostKey": pass }));
+        let joined = t.last(p2, "joined");
+        assert_eq!((joined["self"]["role"].as_str(), joined["hostKey"].as_str()), (Some("cohost"), Some(pass.as_str())));
+        // Made a participant: the pass is worth nothing, in the meeting and outside it.
+        t.send(h, json!({ "t": "host", "action": "role", "id": p2, "role": "participant" }));
+        t.hub.disconnect(p2);
+        let p3 = t.client("P");
+        t.send(p3, json!({ "t": "registrants", "code": code, "hostKey": pass }));
+        assert_eq!(t.last(p3, "error")["code"], "host.only");
+        t.send(p3, json!({ "t": "join", "code": code, "hostKey": pass }));
+        let joined = t.last(p3, "joined");
+        assert_eq!((joined["self"]["role"].as_str(), joined["hostKey"].is_null()), (Some("participant"), true));
+        // The one who started the meeting keeps its own key: given the role back, that key comes again.
+        t.send(h, json!({ "t": "host", "action": "role", "id": p3, "role": "host" }));
+        t.take(h);
+        t.send(p3, json!({ "t": "host", "action": "role", "id": h, "role": "host" }));
+        assert_eq!(t.last(h, "hostKey")["hostKey"], real);
+        // Removed from the meeting as a co-host: the pass goes too.
+        let pass = t.hub.state.lock().unwrap().meetings.get_mut(&code).unwrap().host_pass(p3);
+        t.send(h, json!({ "t": "host", "action": "remove", "id": p3 }));
+        assert!(!t.hub.state.lock().unwrap().meetings[&code].is_pass(&pass));
     }
 
     #[test]

@@ -17,7 +17,7 @@ function person(name, device = 'desktop') {
   sockets.push(ws);
   const inbox = [];
   ws.onmessage = (e) => inbox.push(JSON.parse(e.data));
-  const expect = async (t) => { for (let i = 0; i < 100; i += 1) { const k = inbox.findIndex((m) => m.t === t); if (k >= 0) return inbox.splice(k, 1)[0]; await sleep(80); } throw new Error(`${name}: no ${t}`); };
+  const expect = async (t) => { for (let i = 0; i < 100; i += 1) { const k = inbox.findIndex((m) => m.t === t); if (k >= 0) return inbox.splice(k, 1)[0]; await sleep(80); } throw new Error(`${name}: no ${t} (${JSON.stringify(inbox.find((m) => m.t === 'error') ?? inbox.map((m) => m.t))})`); };
   const ready = new Promise((resolve) => { ws.onopen = resolve; });
   return { expect, send: (v) => ws.send(JSON.stringify(v)), async hello() { await ready; ws.send(JSON.stringify({ t: 'hello', name, device })); await expect('welcome'); } };
 }
@@ -47,11 +47,19 @@ await other.expect('created');
 other.send({ t: 'schedule', title: 'Quarterly planning', start: Date.now() + 2 * 86_400_000, minutes: 60, repeat: 'none' });
 await sleep(500);
 
+// Two users for the Users page.
+const admin = async (cmd, args, token) => { const r = await (await fetch(`${BASE}/api/admin/${cmd}`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { 'X-Admin-Token': token } : {}) }, body: JSON.stringify(args) })).json(); if (r.error) throw new Error(`${cmd}: ${r.error}`); return r; };
+const { token } = await admin('login', { user: 'admin', password: PASSWORD });
+await admin('addUser', { login: 'mina', name: 'Mina Park', email: 'mina@example.org', password: 'example-pass' }, token);
+await admin('addUser', { login: 'alex', name: 'Alex Kim', email: '', password: 'example-pass' }, token);
+
 const browser = await launchBrowser(process.env.MYMEET_BROWSER);
 const page = await browser.page();
 await page.size(1280, 800);
 const run = (c) => page.eval((x) => { void globalThis.__mymeetserver.run(x); }, c);
-const shot = async (dir, name) => { await sleep(500); const r = await page.send('Page.captureScreenshot', { format: 'webp', quality: 82 }); writeFileSync(join(dir, `${name}.webp`), Buffer.from(r.data, 'base64')); console.log(`  gui/doc/images/${dir.slice(DOC.length + 1).replace(/\\/g, '/')}/${name}.webp`); };
+// This computer's own folders are nobody's business in a guide.
+const tidy = () => page.eval(() => { const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); while (w.nextNode()) if (/[A-Z]:[\\/]Users[\\/]|\/(home|Users)\//.test(w.currentNode.data)) w.currentNode.data = /mymeet\.db$/.test(w.currentNode.data) ? 'C:\\MyNetMeetingServer\\mymeet.db' : 'C:\\MyNetMeetingServer'; });
+const shot = async (dir, name) => { await sleep(500); await tidy(); const r = await page.send('Page.captureScreenshot', { format: 'webp', quality: 82 }); writeFileSync(join(dir, `${name}.webp`), Buffer.from(r.data, 'base64')); console.log(`  gui/doc/images/${dir.slice(DOC.length + 1).replace(/\\/g, '/')}/${name}.webp`); };
 
 try {
   for (const language of ['ko', 'en']) {
@@ -62,20 +70,21 @@ try {
     await page.goto(`${BASE}/admin/`);
     await page.waitFor(() => document.querySelector('.login-card input'), { message: 'login' });
     await shot(dir, 'login');
-    await page.eval((pw) => { const f = document.querySelector('.login-card'); f.password.value = pw; f.requestSubmit(); }, PASSWORD);
+    await page.eval((pw) => { const f = document.querySelector('.login-card'); f.user.value = 'admin'; f.password.value = pw; f.requestSubmit(); }, PASSWORD);
     await page.waitFor(() => document.querySelector('#toolbar'), { message: 'logged in' });
     await page.waitFor(() => (globalThis.__mymeetserver.state.meetings ?? []).length >= 2, { timeout: 15000, message: 'meetings' });
     await shot(dir, 'start');
-    for (const id of ['dashboard', 'meetings', 'connections', 'scheduled', 'history', 'recordings', 'server', 'security', 'limits', 'network', 'storage', 'phone', 'ai', 'startup']) {
+    for (const id of ['dashboard', 'meetings', 'connections', 'scheduled', 'history', 'recordings', 'users', 'server', 'security', 'limits', 'network', 'storage', 'phone', 'mail', 'integrations', 'ai', 'startup']) {
       await run(`page:${id}`);
       await page.waitFor((p) => document.querySelector(`.page[data-page="${p}"]`), { message: id }, id);
       if (id === 'meetings') {
         await page.eval((c) => document.querySelector(`.meeting-row[data-value="${c}"] .name-cell`)?.click(), code);
       }
+      if (id === 'storage') await page.eval(() => document.querySelector('[data-field="dbKind"]')?.closest('.card, section')?.scrollIntoView({ block: 'start' }));
       await shot(dir, id);
     }
     await run('adminPassword');
-    await page.waitFor(() => document.querySelector('[data-pw="a"]'));
+    await page.waitFor(() => document.querySelector('.popup [data-f="current"]'));
     await shot(dir, 'admin-password');
     await page.eval(() => document.querySelector('.popup [data-action="close"]')?.click());
   }

@@ -32,6 +32,8 @@ export class Recorder {
     this.canvas.height = H;
     this.ctx = this.canvas.getContext('2d');
     this.mixed = new Map();
+    /** How many lines of each stream (by its id) the recording shows now. */
+    this.lines = new Map();
     this.chunks = [];
     this.bytes = 0;
     this.started = 0;
@@ -127,6 +129,7 @@ export class Recorder {
   draw() {
     const { ctx } = this;
     const { tiles } = this.sources();
+    this.lines.clear();
     ctx.fillStyle = '#111318';
     ctx.fillRect(0, 0, W, H);
     const screen = tiles.find((x) => x.screen && x.video?.videoWidth);
@@ -158,6 +161,7 @@ export class Recorder {
     const vw = video.videoWidth || 16;
     const vh = video.videoHeight || 9;
     const k = contain ? Math.min(w / vw, h / vh) : Math.max(w / vw, h / vh);
+    if (video.srcObject?.id) this.lines.set(video.srcObject.id, Math.max(h, (w * 9) / 16));
     const dw = vw * k;
     const dh = vh * k;
     this.ctx.save();

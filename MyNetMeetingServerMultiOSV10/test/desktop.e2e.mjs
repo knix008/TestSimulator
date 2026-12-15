@@ -1,7 +1,7 @@
 // The server with its window (debug build), its own settings and data folders and a DevTools port,
 // driven over CDP: the server runs in the program and answers on its port, the toolbar stops and
 // starts it, the GUI's settings reach the server and its data folder, "start with the computer" writes
-// the test marker (never the user's start-up), the admin password set here opens the browser console,
+// the test marker (never the user's start-up), the window asks for the admin ID and password, the ones changed here open the browser console,
 // the window hides to the tray and Exit ends the program.
 // `cargo xtask test --only desktop` passes MYMEET_APP, MYMEET_PORT (a free port), MYMEET_BROWSER.
 import assert from 'node:assert/strict';
@@ -38,8 +38,18 @@ const run = (command) => page.eval((c) => { void globalThis.__mymeetserver.run(c
 const confirmYes = async () => { await page.waitFor(() => document.querySelector('[data-confirm="yes"]'), { message: 'a question' }); await page.eval(() => document.querySelector('[data-confirm="yes"]').click()); };
 
 try {
-  await test('the program starts with its own folders, shows the start screen and its server answers', async () => {
+  await test('the program asks for the admin ID and password (admin / admin at first), then shows the start screen and its server answers', async () => {
     page = await attach(debugPort, (t) => t.url.includes('tauri.localhost') || t.url.startsWith('http'), 60000);
+    await page.waitFor(() => document.querySelector('.login-card input[name="password"]'), { timeout: 30000, message: 'the sign-in' });
+    const signIn = (user, password) => page.eval(([u, p]) => {
+      const form = document.querySelector('.login-card');
+      form.querySelector('input[name="user"]').value = u;
+      form.querySelector('input[name="password"]').value = p;
+      form.requestSubmit?.() ?? form.querySelector('button[type="submit"]').click();
+    }, [user, password]);
+    await signIn('admin', 'wrong');
+    await page.waitFor(() => { const e = document.querySelector('.login-card [data-error]'); return e && !e.hidden && e.textContent.trim(); }, { timeout: 10000, message: 'a wrong password is refused' });
+    await signIn('admin', 'admin');
     await page.waitFor(() => Boolean(globalThis.__mymeetserver) && document.documentElement.classList.contains('ready'), { timeout: 30000, message: 'the page' });
     assert.equal(await page.eval(() => globalThis.__mymeetserver.state.showStart), true);
     await until(up, 15000, 'the server answers on its port');
@@ -73,15 +83,18 @@ try {
     assert.equal((await page.eval(() => globalThis.__mymeetserver.call('config'))).maxParticipants, 33);
   });
 
-  await test('the admin password set in the window opens the browser console of the same server', async () => {
+  await test('the admin ID and password changed in the window open the browser console of the same server', async () => {
     await run('adminPassword');
-    await page.waitFor(() => document.querySelector('[data-pw="a"]'), { message: 'the password popup' });
+    await page.waitFor(() => document.querySelector('[data-f="current"]'), { message: 'the ID and password popup' });
     await page.eval(() => {
-      for (const k of ['a', 'b']) { const i = document.querySelector(`[data-pw="${k}"]`); i.value = 'desk-admin'; i.dispatchEvent(new Event('input', { bubbles: true })); }
+      const set = (k, v) => { const i = document.querySelector(`[data-f="${k}"]`); i.value = v; i.dispatchEvent(new Event('input', { bubbles: true })); };
+      set('user', 'desk'); set('current', 'admin'); set('password', 'desk-admin'); set('again', 'desk-admin');
       document.querySelector('[data-ok]').click();
     });
-    await page.waitFor(() => !document.querySelector('[data-pw]'), { message: 'saved' });
-    const r = await fetch(`http://127.0.0.1:${PORT}/api/admin/login`, { method: 'POST', body: JSON.stringify({ password: 'desk-admin' }) });
+    await page.waitFor(() => !document.querySelector('[data-f="current"]'), { message: 'saved' });
+    const old = await fetch(`http://127.0.0.1:${PORT}/api/admin/login`, { method: 'POST', body: JSON.stringify({ user: 'admin', password: 'admin' }) });
+    assert.equal(old.status, 401, 'admin / admin no longer works');
+    const r = await fetch(`http://127.0.0.1:${PORT}/api/admin/login`, { method: 'POST', body: JSON.stringify({ user: 'desk', password: 'desk-admin' }) });
     assert.ok((await r.json()).token, 'the console logs in');
     const html = await (await fetch(`http://127.0.0.1:${PORT}/admin/`)).text();
     assert.ok(html.includes('MyNetMeetingServer'));
@@ -98,7 +111,7 @@ try {
   });
 
   await test('every page draws in the window with nothing untranslated', async () => {
-    for (const id of ['dashboard', 'meetings', 'connections', 'scheduled', 'history', 'recordings', 'server', 'security', 'limits', 'network', 'storage', 'phone', 'ai', 'startup']) {
+    for (const id of ['dashboard', 'meetings', 'connections', 'scheduled', 'history', 'recordings', 'users', 'server', 'security', 'limits', 'network', 'storage', 'phone', 'mail', 'integrations', 'ai', 'startup']) {
       await run(`page:${id}`);
       await page.waitFor((p) => document.querySelector(`.page[data-page="${p}"]`), { message: id }, id);
       const keys = await page.eval(() => [...document.querySelectorAll('.page *')].filter((e) => !e.children.length && /^[a-z]+\.[a-z][a-zA-Z.]+$/.test(e.textContent.trim())).map((e) => e.textContent.trim()));

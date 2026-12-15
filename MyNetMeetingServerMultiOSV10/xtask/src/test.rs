@@ -48,7 +48,7 @@ fn badge(o: Outcome) -> &'static str {
     match o {
         Outcome::Pass => "\x1b[30;42m PASS \x1b[0m",
         Outcome::Fail => "\x1b[97;41m FAIL \x1b[0m",
-        Outcome::Skip => "\x1b[30;43m SKIP \x1b[0m",
+        Outcome::Skip => "\x1b[97;100m SKIP \x1b[0m",
     }
 }
 
@@ -149,7 +149,7 @@ impl Runner {
             let filled = (rate / 100.0 * 30.0).round() as usize;
             let colour = if fail > 0 { "\x1b[31m" } else { "\x1b[32m" };
             println!(
-                "{:<10}  {:>5}  \x1b[32m{:>5}{RESET}  {}{:>5}{RESET}  \x1b[33m{:>5}{RESET}  {colour}{:>6.1}%{RESET}  {colour}{}{DIM}{}{RESET}",
+                "{:<10}  {:>5}  \x1b[32m{:>5}{RESET}  {}{:>5}{RESET}  \x1b[90m{:>5}{RESET}  {colour}{:>6.1}%{RESET}  {colour}{}{DIM}{}{RESET}",
                 name,
                 total,
                 pass,
@@ -237,13 +237,104 @@ fn lines_of(cmd: &mut Command, mut each: impl FnMut(&str)) -> Result<(bool, Stri
     Ok((status.success(), err_thread.join().unwrap_or_default()))
 }
 
+/// The database engines the server can keep its records in, besides SQLite (which needs no server):
+/// their tests run against `MYMEET_TEST_<KIND>` and are skipped when it is not set.
+const DB_ENGINES: &[(&str, &str)] = &[("mysql", "MySQL"), ("mariadb", "MariaDB"), ("postgres", "PostgreSQL"), ("mssql", "SQL Server")];
+
+/// A MariaDB of its own, in target/, on a free port: the MySQL and MariaDB engine tests run against it
+/// when MariaDB is installed and no server was named. Stopped when dropped.
+struct PrivateMariaDb(std::process::Child);
+
+impl Drop for PrivateMariaDb {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+fn mariadb_bin() -> Option<std::path::PathBuf> {
+    let exe = if cfg!(windows) { "mariadbd.exe" } else { "mariadbd" };
+    let mut dirs: Vec<std::path::PathBuf> = std::env::var_os("PATH").map(|p| std::env::split_paths(&p).collect()).unwrap_or_default();
+    if cfg!(windows) {
+        for base in ["C:/Program Files", "C:/Program Files (x86)"] {
+            if let Ok(rd) = std::fs::read_dir(base) {
+                let mut found: Vec<_> = rd.flatten().map(|e| e.path()).filter(|p| p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with("MariaDB"))).collect();
+                found.sort();
+                dirs.extend(found.into_iter().rev().map(|p| p.join("bin")));
+            }
+        }
+    } else {
+        dirs.extend(["/usr/sbin", "/usr/local/sbin", "/opt/homebrew/bin", "/usr/local/bin"].map(std::path::PathBuf::from));
+    }
+    dirs.into_iter().find(|d| d.join(exe).is_file())
+}
+
+fn start_mariadb() -> Result<(PrivateMariaDb, u16)> {
+    let bin = mariadb_bin().context("no MariaDB")?;
+    let dir = util::target_dir().join("test-mariadb");
+    let _ = std::fs::remove_dir_all(&dir);
+    let port = crate::tasks::free_port();
+    let mut cmd = if cfg!(windows) {
+        let mut c = util::command(&bin.join("mariadb-install-db.exe").to_string_lossy());
+        c.arg(format!("--datadir={}", dir.display())).arg("--password=test").arg(format!("--port={port}")).arg("-s");
+        c
+    } else {
+        let mut c = util::command(&bin.join("mariadb-install-db").to_string_lossy());
+        c.arg(format!("--datadir={}", dir.display())).arg("--auth-root-authentication-method=normal");
+        c
+    };
+    let out = cmd.output()?;
+    if !out.status.success() {
+        bail!("mariadb-install-db: {}", String::from_utf8_lossy(&out.stderr));
+    }
+    let mut c = util::command(&bin.join("mariadbd").to_string_lossy());
+    if cfg!(windows) {
+        c.arg(format!("--defaults-file={}", dir.join("my.ini").display()));
+    } else {
+        c.arg("--no-defaults").arg(format!("--datadir={}", dir.display())).arg(format!("--socket={}", dir.join("s.sock").display()));
+    }
+    c.arg(format!("--port={port}")).arg("--bind-address=127.0.0.1").stdout(Stdio::null()).stderr(Stdio::null());
+    let child = PrivateMariaDb(c.spawn()?);
+    let until = Instant::now() + std::time::Duration::from_secs(30);
+    while std::net::TcpStream::connect(("127.0.0.1", port)).is_err() {
+        if Instant::now() > until {
+            bail!("MariaDB did not start on port {port}");
+        }
+        std::thread::sleep(std::time::Duration::from_millis(200));
+    }
+    Ok((child, port))
+}
+
 fn rust(r: &mut Runner) -> Result<()> {
+    // The engine tests: those with a server named run, a private MariaDB stands in for MySQL and MariaDB.
+    let mut env: Vec<(String, String)> = Vec::new();
+    let named = |k: &str| std::env::var(format!("MYMEET_TEST_{}", k.to_uppercase())).is_ok_and(|v| !v.is_empty());
+    let mut _mariadb = None;
+    if !named("mysql") || !named("mariadb") {
+        if let Ok((m, port)) = start_mariadb() {
+            _mariadb = Some(m);
+            let user = if cfg!(windows) { "root:test" } else { "root:" };
+            for (k, db) in [("mysql", "mymeet_mysql"), ("mariadb", "mymeet_mariadb")] {
+                if !named(k) {
+                    env.push((format!("MYMEET_TEST_{}", k.to_uppercase()), format!("{user}@127.0.0.1:{port}/{db}")));
+                }
+            }
+        }
+    }
+    let ready = |k: &str| named(k) || env.iter().any(|(n, _)| *n == format!("MYMEET_TEST_{}", k.to_uppercase()));
+    let mut test_args: Vec<String> = vec!["--include-ignored".into()];
+    for (k, _) in DB_ENGINES {
+        if !ready(k) {
+            test_args.push("--skip".into());
+            test_args.push(format!("db::tests::{k}_engine"));
+        }
+    }
     let mut last = Instant::now();
     let mut crate_name = String::new();
     let mut pending_fail: Vec<String> = Vec::new();
     let mut output = String::new();
     let mut seen = 0;
-    let (ok, stderr) = lines_of(util::command("cargo").args(["test", "-p", "mymeetserver", "-p", "mynetmeeting-server-app", "--no-fail-fast", "--color", "never"]), |line| {
+    let (ok, stderr) = lines_of(util::command("cargo").args(["test", "-p", "mymeetserver", "-p", "mynetmeeting-server-app", "--no-fail-fast", "--color", "never", "--"]).args(&test_args).envs(env.iter().cloned()), |line| {
         output.push_str(line);
         output.push('\n');
         if let Some(rest) = line.strip_prefix("     Running ") {
@@ -272,8 +363,14 @@ fn rust(r: &mut Runner) -> Result<()> {
     })?;
     for name in pending_fail {
         let short = name.split(": ").nth(1).unwrap_or(&name).to_string();
-        let detail: String = output.split(&format!("---- {short} stdout ----")).nth(1).map(|s| s.split("\n\n").next().unwrap_or("").to_string()).unwrap_or_default();
+        let detail: String = output.split(&format!("---- {short} stdout ----")).nth(1).map(|s| s.trim_start().split("\n\n").next().unwrap_or("").to_string()).unwrap_or_default();
         r.record("rust", &name, Outcome::Fail, 0.0, &detail);
+    }
+    for (k, name) in DB_ENGINES {
+        let test = format!("db::tests::{k}_engine");
+        if !ready(k) && r.wanted(&test) {
+            r.record("rust", &format!("{test} (no {name} server: set MYMEET_TEST_{}=user:password@host:port/database)", k.to_uppercase()), Outcome::Skip, 0.0, "");
+        }
     }
     if !ok && seen == 0 {
         bail!("cargo test did not run:\n{}", stderr.lines().rev().take(15).collect::<Vec<_>>().into_iter().rev().collect::<Vec<_>>().join("\n"));

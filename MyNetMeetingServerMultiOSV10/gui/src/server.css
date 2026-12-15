@@ -116,7 +116,19 @@ code.link.off { opacity: 0.5; text-decoration: line-through; }
 .row.empty { gap: 8px; }
 
 /* dashboard */
-.dash-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 14px; align-items: start; }
+/* The dashboard: 12 columns and rows of 2 px (the 14 px between cards is their bottom margin); each card's
+   place and size are the user's (ui/dashlayout.js). */
+.dash-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); grid-auto-rows: 2px; grid-auto-flow: row dense; column-gap: 14px; row-gap: 0; }
+.dash-grid > .page-card { position: relative; overflow: auto; scrollbar-width: thin; margin-bottom: 14px; }
+.dash-grid > .page-card > h3 { cursor: grab; user-select: none; }
+.dash-grid.arranging > .page-card { transition: none; }
+.dash-grid > .page-card.moving { opacity: 0.55; outline: 2px dashed var(--accent); outline-offset: -2px; }
+.dash-grid > .page-card.sizing { outline: 2px solid var(--accent); outline-offset: -2px; }
+.card-grip { position: absolute; right: 3px; bottom: 3px; display: grid; place-items: center; width: 16px; height: 16px; color: var(--muted); cursor: nwse-resize; opacity: 0.55; }
+.card-grip .icon { width: 14px; height: 14px; }
+.page-card:hover > .card-grip, .card-grip:hover { opacity: 1; color: var(--accent); }
+/* A narrow centre: one card under the other, whatever widths were chosen. */
+@container centre (max-width: 720px) { .dash-grid > .page-card { grid-column: 1 / -1 !important; } }
 .status-card.on { border-color: color-mix(in srgb, #1f9d55 45%, var(--hairline)); }
 .card-actions { display: flex; gap: 8px; margin-top: 10px; }
 .card-actions .button { height: 30px; }
@@ -240,6 +252,10 @@ code.link.off { opacity: 0.5; text-decoration: line-through; }
 .history .list-head, .history .list-row { grid-template-columns: minmax(150px, 1.6fr) 110px minmax(130px, 1fr) 80px 64px 94px; }
 .recordings .list-head, .recordings .list-row { grid-template-columns: minmax(150px, 1.6fr) minmax(130px, 1fr) 80px 80px minmax(90px, 0.8fr) 124px; }
 .ice .list-head, .ice .list-row { grid-template-columns: minmax(180px, 2fr) minmax(100px, 1fr) minmax(100px, 1fr) 34px; }
+.hooks .list-head, .hooks .list-row { grid-template-columns: minmax(180px, 2fr) minmax(130px, 1.2fr) 56px 92px; }
+.keys .list-head, .keys .list-row { grid-template-columns: minmax(140px, 1.5fr) 110px 110px minmax(120px, 1fr) 34px; }
+.peers .list-head, .peers .list-row { grid-template-columns: minmax(180px, 1.4fr) minmax(180px, 2fr) minmax(110px, 0.9fr) 34px; }
+.key-shown { display: block; width: 100%; padding: 10px 12px; border-radius: 8px; background: var(--surface2); user-select: all; word-break: break-all; white-space: normal; }
 .meetings.compact .list-head, .meetings.compact .list-row { grid-template-columns: minmax(150px, 1.6fr) 110px 90px minmax(90px, 1fr) 80px 34px; }
 /* narrow pages give up the less important columns before the buttons: first the 5th, then one more */
 .list-table { container: list / inline-size; }
@@ -275,7 +291,8 @@ code.link.off { opacity: 0.5; text-decoration: line-through; }
 
 /* ───────── side panels: folding sections */
 .panel-scroll { flex: 1; min-height: 0; overflow: auto; scrollbar-width: thin; }
-.fold-section > h3 { margin: 0; }
+/* A section's heading is as big as its items (the h3 default is small and in capitals). */
+.fold-section > h3 { margin: 0; font-size: 1em; text-transform: none; letter-spacing: normal; color: var(--text); }
 .fold-head { display: flex; align-items: center; gap: 6px; width: 100%; height: 30px; padding: 0 8px; border: 0; border-radius: 6px; background: none; color: var(--text); font: inherit; font-weight: 600; cursor: pointer; text-align: left; }
 .fold-head:hover { background: var(--hover); }
 .fold-head > span:not(.nav-count) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -301,3 +318,42 @@ code.link.off { opacity: 0.5; text-decoration: line-through; }
 .pem-field textarea { width: 100%; min-height: 120px; resize: vertical; box-sizing: border-box; font-family: Consolas, "Cascadia Mono", Menlo, monospace; font-size: 0.82em; }
 .text-view { margin: 0; padding: 12px 14px; min-height: 100%; box-sizing: border-box; background: var(--surface2); border-radius: 8px; white-space: pre-wrap; word-break: break-word; user-select: text; font-family: inherit; line-height: 1.55; }
 .page-card .row-control > textarea { font-family: ui-monospace, Consolas, monospace; font-size: 0.84em; resize: vertical; min-height: 64px; }
+
+/* The start page: who is signed in to the console, changing the sign-in, logging out. */
+.start-signed { display: flex; align-items: center; gap: 6px; padding-right: 10px; border-right: 1px solid var(--border); }
+.start-signed-who { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px; border: 1px solid var(--hairline, var(--border)); border-radius: 16px; background: var(--surface2); font-weight: 600; }
+.start-signed-who .icon { width: 16px; height: 16px; color: var(--accent); }
+.start-signed-who.warn { border-color: var(--warning); }
+.start-signed-who.warn .icon { color: var(--warning); }
+/* The Users page: ID, name, email, role, state, last sign-in, buttons. */
+.users .list-head, .users .list-row { grid-template-columns: minmax(120px, 1fr) minmax(100px, 1fr) minmax(140px, 1.3fr) 80px 80px minmax(140px, 1fr) 60px; }
+@container list (max-width: 840px) {
+  .users :is(.list-head, .list-row) > :nth-child(6) { display: none; }
+  .users :is(.list-head, .list-row) { grid-template-columns: minmax(90px, 1fr) minmax(90px, 1fr) minmax(110px, 1.3fr) 70px 70px 64px; }
+}
+@container list (max-width: 620px) {
+  .users :is(.list-head, .list-row) > :nth-child(3), .keys :is(.list-head, .list-row) > :nth-child(4) { display: none; }
+  .users :is(.list-head, .list-row) { grid-template-columns: minmax(80px, 1fr) minmax(70px, 1fr) 64px 64px 64px; }
+  .keys :is(.list-head, .list-row) { grid-template-columns: minmax(80px, 1.5fr) 100px 90px 34px; }
+  .peers :is(.list-head, .list-row) { grid-template-columns: minmax(90px, 1.4fr) minmax(80px, 1.4fr) minmax(80px, 0.9fr) 34px; }
+  .hooks :is(.list-head, .list-row) { grid-template-columns: minmax(90px, 2fr) minmax(70px, 1.2fr) 56px 92px; }
+}
+.users .cell-main .icon { width: 15px; height: 15px; color: var(--accent); flex: none; }
+
+/* Side panels in line: a section's items stand under its heading — their icons in the heading icon's
+   column, their words in the heading words' column (the heading's fold caret stands out to the left). */
+.fold-head { gap: 8px; }
+.fold-head .icon:not(.caret) { width: 16px; height: 16px; flex: none; }
+.fold-head .icon.caret { flex: none; }
+.fold-section .section-body > .view-list { margin-left: 15px; }
+#right-panel .fold-section .section-body > .about-table { margin-left: 24px; }
+#right-panel .about-table.identity { grid-template-columns: max-content minmax(0, 1fr); column-gap: 12px; font-size: 0.92em; }
+#right-panel .fold-section .section-body > .check-item, #right-panel .fold-section .section-body .check-item { margin-left: 18px; }
+#right-panel .fold-section .section-body > .join-box, #right-panel .fold-section .section-body > .people-list { margin-left: 24px; }
+#right-panel .about-table dt .icon { width: 16px; height: 16px; flex: none; }
+.check-item .icon:first-child { width: 16px; height: 16px; flex: none; }
+
+/* The Database card: a warning note (the last error), the record count beside the engine. */
+.page-note.warn { background: color-mix(in srgb, var(--warning, #d97706) 14%, transparent); }
+.page-note.warn .icon { color: var(--warning, #d97706); }
+.db-records { margin-left: 8px; white-space: nowrap; }

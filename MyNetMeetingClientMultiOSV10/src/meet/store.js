@@ -35,6 +35,14 @@ export function putSso(address, value) {
   return save('sso', all);
 }
 
+/** Account sign-ins by server address ({ token, login, name }): the server knows the person again next time. */
+export const accountOf = (address = '') => (data.accounts && typeof data.accounts === 'object' ? data.accounts[address] ?? null : null);
+export function putAccount(address, value) {
+  const all = data.accounts && typeof data.accounts === 'object' ? { ...data.accounts } : {};
+  if (value) all[address] = value; else delete all[address];
+  return save('accounts', all);
+}
+
 /** The secret that makes this app's person in team chat (only its hash reaches the server). */
 export function teamSecret() {
   if (!/^[0-9a-f]{40}$/.test(data.teamSecret ?? '')) { data.teamSecret = randomId() + randomId() + randomId().slice(0, 16); save('teamSecret'); }
@@ -89,6 +97,11 @@ export async function addRecent(item) {
   const list = data.recent.filter((r) => !(r.code === item.code && r.server === item.server));
   list.unshift({ ...item, at: Date.now() });
   await save('recent', list.slice(0, 40));
+}
+
+/** The host key someone handed this window goes again (the meeting stays in the list). */
+export async function forgetHostKey(code, server) {
+  await save('recent', data.recent.map((r) => (r.code === code && r.server === server ? { ...r, hostKey: undefined } : r)));
 }
 
 export async function clearRecent() { await save('recent', []); }

@@ -24,6 +24,7 @@ body { font-size: var(--font-size); }
 .theme-swatch i { display: inline-block; width: 7px; height: 14px; border-radius: 2px; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 18%, transparent); }
 .popup-hint { display: flex; gap: 8px; align-items: flex-start; margin: 0 0 8px; line-height: 1.5; white-space: normal; }
 .popup-hint .icon { color: var(--accent); flex: none; margin-top: 1px; }
+.account-more { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .popup-error { display: flex; gap: 6px; margin: 8px 0 0; color: var(--danger, #e5484d); white-space: normal; }
 .popup .row-control > input[type="password"], .popup .row-control > input[type="text"] { flex: 1; }
 .popup.prefs .pref-body { padding: 10px 2px 0; }
@@ -581,7 +582,7 @@ code.link.off { opacity: 0.5; text-decoration: line-through; }
 .chat-drop-hint { display: none; position: absolute; inset: 6px; z-index: 5; flex-direction: column; align-items: center; justify-content: center; gap: 8px; border: 2px dashed var(--accent); border-radius: 12px; background: color-mix(in srgb, var(--surface) 82%, var(--accent)); color: var(--accent); font-weight: 600; pointer-events: none; }
 .chat-drop-hint .icon.big { width: 40px; height: 40px; }
 .chat-pane.dropping .chat-drop-hint { display: flex; }
-.chat-image { display: block; margin-top: 4px; padding: 0; border: 1px solid var(--hairline); border-radius: 8px; overflow: hidden; background: var(--surface); cursor: zoom-in; max-width: 100%; }
+.chat-image { display: block; margin-top: 4px; padding: 0; border: 1px solid var(--hairline); border-radius: 8px; overflow: hidden; background: var(--surface); cursor: pointer; max-width: 100%; }
 .chat-image img { display: block; max-width: 100%; max-height: 220px; object-fit: contain; }
 .chat-image.loading { width: 160px; height: 100px; background: linear-gradient(90deg, var(--surface2), var(--surface), var(--surface2)); background-size: 200% 100%; animation: chat-image-wait 1.2s linear infinite; }
 .chat-image.loading img { display: none; }
@@ -815,6 +816,6 @@ code.link.off { opacity: 0.5; text-decoration: line-through; }
   .icon-button { min-width: 40px; min-height: 40px; }
   .cb-button { min-width: 48px; height: 48px; }
   .tool-button { min-width: 40px; min-height: 40px; }
-  /* Mobile browsers zoom into fields with text under 16 px. */
+  /* Mobile browsers enlarge fields with text under 16 px. */
   input, select, textarea { font-size: max(16px, 1em); }
 }

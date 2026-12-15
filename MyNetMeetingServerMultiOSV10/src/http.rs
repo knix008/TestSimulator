@@ -106,7 +106,11 @@ pub fn serve(hub: Arc<Hub>, stream: TcpStream) {
     if conn.wait_for(1, T).is_err() {
         return;
     }
-    // TLS starts with a handshake record (0x16); plain HTTP with a letter.
+    // TURN over TCP starts with a STUN header (0x00); TLS with a handshake record (0x16); HTTP with a letter.
+    if conn.buf[0] == 0x00 {
+        let local = conn.local;
+        return crate::turn::serve_tcp(hub, conn, local);
+    }
     let secure = conn.buf[0] == 0x16;
     if secure {
         let tls = crate::tls_config();
@@ -115,6 +119,14 @@ pub fn serve(hub: Arc<Hub>, stream: TcpStream) {
             Ok(c) => c,
             Err(_) => return,
         };
+        // TURN over TLS (turns:) on the same port.
+        if conn.wait_for(1, T).is_err() {
+            return;
+        }
+        if conn.buf[0] == 0x00 {
+            let local = conn.local;
+            return crate::turn::serve_tcp(hub, conn, local);
+        }
     }
     loop {
         let Some(req) = read_head(&mut conn) else { return };
@@ -133,7 +145,7 @@ pub fn serve(hub: Arc<Hub>, stream: TcpStream) {
         }
         let len: usize = req.headers.get("content-length").and_then(|v| v.parse().ok()).unwrap_or(0);
         if req.method == "OPTIONS" {
-            respond(&mut conn, "204 No Content", "text/plain", b"", "Access-Control-Allow-Origin: *\r\nAccess-Control-Allow-Headers: Content-Type, X-Meet-Token, X-File-Name, X-Admin-Token\r\nAccess-Control-Allow-Methods: GET, POST\r\n");
+            respond(&mut conn, "204 No Content", "text/plain", b"", "Access-Control-Allow-Origin: *\r\nAccess-Control-Allow-Headers: Content-Type, X-Meet-Token, X-File-Name, X-Admin-Token, Authorization\r\nAccess-Control-Allow-Methods: GET, POST, PATCH, DELETE\r\n");
             continue;
         }
         if req.method == "POST" && req.path == "/files" {
@@ -156,6 +168,33 @@ pub fn serve(hub: Arc<Hub>, stream: TcpStream) {
         if req.path == "/api/info" {
             let cfg = hub.cfg();
             json_reply(&mut conn, "200 OK", json!({ "t": "here", "name": cfg.name, "port": cfg.port, "version": crate::hub::VERSION, "protocol": crate::hub::PROTOCOL, "fingerprint": hub.fingerprint(), "tls": true, "stun": cfg.stun }));
+            continue;
+        }
+        if req.path.starts_with("/api/v1/") || req.path == "/api/v1" {
+            let auth = req.headers.get("authorization").cloned().unwrap_or_default();
+            let a = crate::api::handle(&hub, &req.method, &req.path, &req.query, &auth, &body);
+            let status = match a.status {
+                200 => "200 OK",
+                201 => "201 Created",
+                400 => "400 Bad Request",
+                401 => "401 Unauthorized",
+                403 => "403 Forbidden",
+                404 => "404 Not Found",
+                409 => "409 Conflict",
+                _ => "500 Internal Server Error",
+            };
+            json_reply(&mut conn, status, a.body);
+            continue;
+        }
+        if req.method == "POST" && req.path == "/api/cluster/state" {
+            let (code, text) = crate::cluster::handle(&hub, &req.headers, &body);
+            let status = match code {
+                200 => "200 OK",
+                403 => "403 Forbidden",
+                404 => "404 Not Found",
+                _ => "400 Bad Request",
+            };
+            respond(&mut conn, status, "application/json; charset=utf-8", text.as_bytes(), "");
             continue;
         }
         if let Some(cmd) = req.path.strip_prefix("/api/admin/") {
@@ -468,10 +507,11 @@ fn admin(hub: &Arc<Hub>, conn: &mut Conn, req: &Request, cmd: &str, body: &[u8])
             json_reply(conn, "403 Forbidden", json!({ "error": "admin.noPassword" }));
             return true;
         }
-        // A wrong password costs a second (guessing is slow).
-        if !cfg.check_admin(args.get("password").and_then(|p| p.as_str()).unwrap_or("")) {
+        // A wrong ID or password costs a second (guessing is slow).
+        let user = args.get("user").and_then(|p| p.as_str()).unwrap_or("");
+        if !cfg.check_admin_login(user, args.get("password").and_then(|p| p.as_str()).unwrap_or("")) {
             std::thread::sleep(Duration::from_secs(1));
-            hub.log.warn(format!("Admin console: wrong password from {}", conn.peer.ip()));
+            hub.log.warn(format!("Admin console: wrong ID or password from {}", conn.peer.ip()));
             json_reply(conn, "401 Unauthorized", json!({ "error": "admin.wrongPassword" }));
             return true;
         }
@@ -594,14 +634,19 @@ fn recording(hub: &Hub, conn: &mut Conn, req: &Request, id: &str) -> bool {
         respond(conn, "404 Not Found", "text/plain", b"Not found", "");
         return true;
     };
-    let file = if text { format!("{}.txt", r.file.trim_end_matches(".webm")) } else { r.file.clone() };
+    if r.ended_at == 0 && r.server {
+        // The server is still recording (or packing): nothing to download yet.
+        respond(conn, "409 Conflict", "text/plain", b"The recording is not finished yet", "");
+        return true;
+    }
+    let file = if text { crate::media::text_name(&r.file) } else { r.file.clone() };
     let path = dir.join(&file);
     let Ok(mut f) = std::fs::File::open(&path) else {
         respond(conn, "404 Not Found", "text/plain", b"Not found", "");
         return true;
     };
     let size = f.metadata().map(|m| m.len()).unwrap_or(0);
-    let kind = if text { "text/plain; charset=utf-8" } else { "video/webm" };
+    let kind = if text { "text/plain; charset=utf-8" } else if file.ends_with(".zip") { "application/zip" } else { "video/webm" };
     let head = format!(
         "HTTP/1.1 200 OK\r\nContent-Type: {kind}\r\nContent-Length: {size}\r\nContent-Disposition: attachment; filename=\"{file}\"\r\nAccess-Control-Allow-Origin: *\r\nCache-Control: no-store\r\nConnection: keep-alive\r\n\r\n"
     );

@@ -6,6 +6,7 @@ import { getLanguage, t, formatBytes } from './i18n.js';
 import { icon } from './icons.js';
 import { stepperHtml } from './stepper.js';
 import { escapeHtml } from './ui/dom.js';
+import { cardAttrs, gripHtml, normalizeDashLayout } from './ui/dashlayout.js';
 
 const h = escapeHtml;
 
@@ -16,12 +17,15 @@ export const PAGES = [
   { id: 'scheduled', glyph: 'schedule', group: 'overview', key: '4' },
   { id: 'history', glyph: 'recent', group: 'overview', key: '5' },
   { id: 'recordings', glyph: 'cloudRecord', group: 'overview', key: '6' },
+  { id: 'users', glyph: 'user', group: 'overview' },
   { id: 'server', glyph: 'server', group: 'settings', key: '7' },
   { id: 'security', glyph: 'shieldLock', group: 'settings', key: '8' },
   { id: 'limits', glyph: 'speed', group: 'settings', key: '9' },
   { id: 'network', glyph: 'network', group: 'settings' },
   { id: 'storage', glyph: 'database', group: 'settings' },
   { id: 'phone', glyph: 'phone', group: 'settings' },
+  { id: 'mail', glyph: 'mail', group: 'settings' },
+  { id: 'integrations', glyph: 'link', group: 'settings' },
   { id: 'ai', glyph: 'aiSummary', group: 'settings' },
   { id: 'startup', glyph: 'startup', group: 'settings' },
 ];
@@ -31,20 +35,24 @@ export const isSettingsPage = (id) => pageById(id).group === 'settings';
 /** The server's settings each settings page shows (its "Defaults" button puts these back). */
 export const PAGE_KEYS = {
   server: ['name', 'port', 'public', 'discovery', 'stun', 'webRoot'],
-  security: ['createPolicy', 'ssoPolicy', 'ssoProtocol', 'ssoIssuer', 'ssoClientId', 'ssoDomains', 'samlIdpUrl', 'samlIdpCert', 'samlIdpEntity', 'samlSpEntity'],
+  security: ['accounts', 'signUp', 'signUpDomains', 'createPolicy', 'ssoPolicy', 'ssoProtocol', 'ssoIssuer', 'ssoClientId', 'ssoDomains', 'samlIdpUrl', 'samlIdpCert', 'samlIdpEntity', 'samlSpEntity'],
   limits: ['maxParticipants', 'maxMeetings', 'maxMinutes', 'maxFileMb'],
-  network: ['sfu', 'mediaPort', 'sfuFrom', 'iceServers'],
-  storage: ['keepFilesHours', 'keepRecordingsDays', 'maxRecordingsGb'],
+  network: ['sfu', 'mediaPort', 'sfuFrom', 'turn', 'turnAddress', 'iceServers'],
+  storage: ['keepFilesHours', 'keepRecordingsDays', 'maxRecordingsGb', 'dbKind'],
   phone: ['sipPort', 'sipNumber', 'sipTrunk', 'h323Port', 'h323Gatekeeper', 'h323Alias', 'sipAddress', 'rtpPortMin', 'rtpPortMax'],
+  mail: ['smtpHost', 'smtpPort', 'smtpSecurity', 'smtpUser', 'smtpFrom', 'publicUrl', 'reminderMinutes'],
+  integrations: ['webhooks', 'clusterUrl', 'clusterBalance', 'clusterPeers'],
   ai: ['aiUrl', 'aiModel', 'aiSttModel'],
   startup: [],
 };
 
 /** The values a new server starts with (server/src/config.rs Config::default). */
 export const DEFAULTS = {
-  port: 47800, public: true, discovery: true, stun: true, webRoot: '', createPolicy: 'anyone', ssoPolicy: 'off', ssoProtocol: 'oidc', ssoIssuer: '', ssoClientId: '', ssoDomains: '', samlIdpUrl: '', samlIdpCert: '', samlIdpEntity: '', samlSpEntity: '',
-  maxParticipants: 50, maxMeetings: 100, maxMinutes: 0, maxFileMb: 100, iceServers: [], sfu: true, mediaPort: 0, sfuFrom: 5,
-  keepFilesHours: 24, keepRecordingsDays: 30, maxRecordingsGb: 20,
+  port: 47800, public: true, discovery: true, stun: true, webRoot: '', accounts: 'required', signUp: 'admin', signUpDomains: '', createPolicy: 'anyone', ssoPolicy: 'off', ssoProtocol: 'oidc', ssoIssuer: '', ssoClientId: '', ssoDomains: '', samlIdpUrl: '', samlIdpCert: '', samlIdpEntity: '', samlSpEntity: '',
+  maxParticipants: 50, maxMeetings: 100, maxMinutes: 0, maxFileMb: 100, iceServers: [], sfu: true, mediaPort: 0, sfuFrom: 5, turn: true, turnAddress: '',
+  smtpHost: '', smtpPort: 0, smtpSecurity: 'starttls', smtpUser: '', smtpFrom: '', publicUrl: '', reminderMinutes: 15,
+  webhooks: [], clusterUrl: '', clusterBalance: true, clusterPeers: [],
+  keepFilesHours: 24, keepRecordingsDays: 30, maxRecordingsGb: 20, dbKind: 'sqlite',
   sipPort: 5060, h323Port: 1720, h323Gatekeeper: '', h323Alias: '', sipNumber: '', sipTrunk: '', sipAddress: '', rtpPortMin: 0, rtpPortMax: 0, aiUrl: '', aiModel: '', aiSttModel: '',
 };
 
@@ -66,9 +74,9 @@ export function setPath(object, path, value) {
 const label = (key) => t(`cfg.${key}`);
 const hint = (key) => t(`cfg.${key}.hint`, null, '');
 
-function row(key, glyph, control, { disabled = false, tip = hint(key), id = key } = {}) {
+function row(key, glyph, control, { disabled = false, name = key, tip = hint(name), id = key } = {}) {
   return `<div class="row ${disabled ? 'disabled-row' : ''}" data-row="${h(id)}" ${tip ? `title="${h(tip)}"` : ''}>
-    <span class="row-label">${icon(glyph)}<span>${h(label(key))}</span></span>
+    <span class="row-label">${icon(glyph)}<span>${h(label(name))}</span></span>
     <span class="row-control">${control}</span>
   </div>`;
 }
@@ -86,15 +94,18 @@ const F = {
 function fieldHtml(field, cfg) {
   const value = getPath(cfg, field.key);
   const disabled = field.when ? !field.when(cfg) : false;
+  // A field of a nested setting (dbConnections.mysql.host) is labelled by its own name (field.name).
+  const name = field.name ?? field.key;
+  const opts = { disabled, name };
   switch (field.type) {
     case 'switch':
-      return row(field.key, field.glyph, `<label class="switch-wrap" title="${h(label(field.key))}"><input type="checkbox" data-field="${field.key}" data-kind="bool" ${value ? 'checked' : ''} ${disabled ? 'disabled' : ''} aria-label="${h(label(field.key))}" /><span class="switch"></span></label>`, { disabled });
+      return row(field.key, field.glyph, `<label class="switch-wrap" title="${h(label(name))}"><input type="checkbox" data-field="${field.key}" data-kind="bool" ${value ? 'checked' : ''} ${disabled ? 'disabled' : ''} aria-label="${h(label(name))}" /><span class="switch"></span></label>`, opts);
     case 'number':
-      return row(field.key, field.glyph, `${stepperHtml({ key: field.key, value: value ?? 0, min: field.min, max: field.max, step: field.step ?? 1, label: label(field.key), disabled })}${field.unit ? `<span class="muted unit">${h(t(field.unit))}</span>` : ''}`, { disabled });
+      return row(field.key, field.glyph, `${stepperHtml({ key: field.key, value: value ?? 0, min: field.min, max: field.max, step: field.step ?? 1, label: label(name), disabled })}${field.unit ? `<span class="muted unit">${h(t(field.unit))}</span>` : ''}`, opts);
     case 'select':
-      return row(field.key, field.glyph, `<select data-field="${field.key}" data-kind="${field.numeric ? 'number' : 'text'}" data-icon="${field.glyph}" ${disabled ? 'disabled' : ''} aria-label="${h(label(field.key))}">${field.options.map(([v, key, glyph]) => `<option value="${h(String(v))}" ${String(v) === String(value) ? 'selected' : ''} ${glyph ? `data-icon="${glyph}"` : ''}>${h(t(key))}</option>`).join('')}</select>`, { disabled });
+      return row(field.key, field.glyph, `<select data-field="${field.key}" data-kind="${field.numeric ? 'number' : 'text'}" data-icon="${field.glyph}" ${disabled ? 'disabled' : ''} aria-label="${h(label(name))}">${field.options.map(([v, key, glyph]) => `<option value="${h(String(v))}" ${String(v) === String(value) ? 'selected' : ''} ${glyph ? `data-icon="${glyph}"` : ''}>${h(t(key))}</option>`).join('')}</select>`, opts);
     case 'text':
-      return row(field.key, field.glyph, `<input type="text" data-field="${field.key}" data-kind="text" value="${h(value ?? '')}" placeholder="${h(field.placeholder ? t(field.placeholder) : '')}" ${disabled ? 'disabled' : ''} spellcheck="false" aria-label="${h(label(field.key))}" />${field.button ?? ''}`, { disabled });
+      return row(field.key, field.glyph, `<input type="${field.password ? 'password' : 'text'}" data-field="${field.key}" data-kind="text" value="${h(value ?? '')}" placeholder="${h(field.placeholder ? t(field.placeholder) : '')}" ${disabled ? 'disabled' : ''} spellcheck="false" ${field.password ? 'autocomplete="new-password"' : ''} aria-label="${h(label(name))}" />${field.button ?? ''}`, opts);
     case 'area':
       return row(field.key, field.glyph, `<textarea data-field="${field.key}" data-kind="text" rows="${field.rows ?? 4}" placeholder="${h(field.placeholder ? t(field.placeholder) : '')}" ${disabled ? 'disabled' : ''} spellcheck="false" aria-label="${h(label(field.key))}">${h(value ?? '')}</textarea>`, { disabled });
     case 'custom':
@@ -155,8 +166,15 @@ function settingsCards(app, id, cfg) {
     case 'security':
       return [
         card('admin', 'admin', [
-          F.custom('adminPw', () => secretRow('admin', c.adminPasswordSet, 'admin', { clear: app.desktop })),
-          F.note(app.desktop ? 'note.adminPassword' : 'note.adminPasswordWeb'),
+          F.custom('adminAccount', () => `<div class="row"><span class="row-label">${icon('user')}<span>${h(t('adminAccount.user'))}</span></span><span class="row-control"><span class="badge ${app.state.adminDefault ? 'warn' : 'ok'}">${icon(app.state.adminDefault ? 'warning' : 'check')}<span class="mono">${h(app.state.adminUser || '—')}</span></span>${button('admin-account', 'admin', t('action.adminAccount'))}</span></div>`),
+          ...(app.state.adminDefault ? [F.note('check.adminDefault', 'warning')] : []),
+          F.note('note.adminAccount'),
+        ], cfg),
+        card('accounts', 'users', [
+          F.sel('accounts', 'user', opt(['off', 'on', 'required'], 'accountsPolicy', { off: 'close', on: 'users', required: 'shieldLock' })),
+          F.sel('signUp', 'userAdd', opt(['admin', 'domains', 'open'], 'signUpPolicy', { admin: 'admin', domains: 'mail', open: 'users' }), { when: (x) => x.accounts !== 'off' }),
+          F.text('signUpDomains', 'mail', { placeholder: 'cfg.signUpDomains.placeholder', when: (x) => x.accounts !== 'off' && x.signUp === 'domains' }),
+          F.note('note.accounts'),
         ], cfg),
         card('create', 'meetingNew', [
           F.sel('createPolicy', 'meetingNew', opt(['anyone', 'password'], 'policy', { anyone: 'users', password: 'password' })),
@@ -202,6 +220,11 @@ function settingsCards(app, id, cfg) {
           F.num('sfuFrom', 'users', 2, 1000, { when: (x) => x.sfu, unit: 'unit.people' }),
           F.note('note.router'),
         ], cfg),
+        card('turn', 'network', [
+          F.sw('turn', 'network'),
+          F.text('turnAddress', 'ipAddress', { placeholder: 'cfg.turnAddress.placeholder', when: (x) => x.turn }),
+          F.note('note.turn'),
+        ], cfg),
         card('ice', 'network', [F.note('note.ice'), F.custom('iceList', () => iceHtml(cfg))], cfg, { wide: true, extra: button('add-ice', 'plus', t('action.addIce')) }),
         card('addresses', 'ipAddress', [F.custom('addressList', () => addressesHtml(app))], cfg, { wide: true }),
       ];
@@ -215,7 +238,37 @@ function settingsCards(app, id, cfg) {
           F.num('maxRecordingsGb', 'database', 1, 100000, { unit: 'unit.gb' }),
           F.custom('used', () => `<div class="row"><span class="row-label">${icon('database')}<span>${h(t('storage.used'))}</span></span><span class="row-control"><span>${h(t('storage.usedValue', { n: s.recordings ?? 0, size: formatBytes(s.recordingBytes ?? 0) }))}</span><span class="grow"></span>${button('go-recordings', 'chevronRight', t('action.details'))}</span></div>`),
         ], cfg),
+        databaseCard(app, cfg),
         card('dataFolder', 'folder', [F.custom('folder', () => `<div class="row"><span class="row-label">${icon('folder')}<span>${h(t('storage.folder'))}</span></span><span class="row-control"><code class="link" title="${h(s.dataDir ?? '')}">${h(s.dataDir ?? '—')}</code><span class="grow"></span>${app.desktop ? iconButton('open-folder', 'folderOpen', t('action.openFolder'), { value: s.dataDir ?? '' }) : ''}</span></div>`), F.note('note.dataFolder')], cfg, { wide: true }),
+      ];
+    case 'mail':
+      return [
+        card('smtp', 'mail', [
+          F.text('smtpHost', 'server', { placeholder: 'cfg.smtpHost.placeholder' }),
+          F.num('smtpPort', 'port', 0, 65535, { unit: 'unit.zeroDefault' }),
+          F.sel('smtpSecurity', 'shieldLock', opt(['starttls', 'tls', 'none'], 'smtpSecurity')),
+          F.text('smtpUser', 'user'),
+          F.custom('smtpPw', () => secretRow('smtp', c.smtpPasswordSet, 'key')),
+          F.text('smtpFrom', 'mail', { placeholder: 'cfg.smtpFrom.placeholder' }),
+          F.note('note.smtp'),
+        ], cfg, { extra: button('mail-test', 'mail', t('mail.test'), { disabled: !c.smtpHost, tip: t('mail.testTip') }) }),
+        card('invites', 'calendar', [
+          F.text('publicUrl', 'web', { placeholder: 'cfg.publicUrl.placeholder' }),
+          F.num('reminderMinutes', 'clock', 0, 10080, { step: 5, unit: 'unit.minutesOff' }),
+          F.note('note.invites'),
+        ], cfg),
+      ];
+    case 'integrations':
+      return [
+        card('webhooks', 'link', [F.note('note.webhooks'), F.custom('hookList', () => webhooksHtml(cfg, c))], cfg, { wide: true, extra: button('add-webhook', 'plus', t('webhooks.add')) }),
+        card('apiKeys', 'key', [F.note('note.apiKeys'), F.custom('keyList', () => apiKeysHtml(c))], cfg, { wide: true, extra: button('api-key-add', 'plus', t('apiKeys.add')) }),
+        card('cluster', 'server', [
+          F.text('clusterUrl', 'web', { placeholder: 'cfg.clusterUrl.placeholder' }),
+          F.custom('clusterSecret', () => secretRow('cluster', c.clusterSecretSet, 'key')),
+          F.sw('clusterBalance', 'speed'),
+          F.custom('peerList', () => clusterHtml(app, cfg)),
+          F.note('note.cluster'),
+        ], cfg, { wide: true, extra: button('add-peer', 'plus', t('cluster.addPeer')) }),
       ];
     case 'phone':
       return [
@@ -274,6 +327,46 @@ function settingsCards(app, id, cfg) {
 }
 
 const rtpRangeBad = (cfg) => !(cfg.rtpPortMin === 0 && cfg.rtpPortMax === 0) && !(cfg.rtpPortMin >= 1024 && cfg.rtpPortMax > cfg.rtpPortMin && cfg.rtpPortMax <= 65535);
+/** The database engines the records can be kept in (server/src/db.rs KINDS). */
+export const DB_KINDS = ['sqlite', 'mysql', 'mariadb', 'postgres', 'mssql'];
+const DB_DEFAULT_PORT = { mysql: 3306, mariadb: 3306, postgres: 5432, mssql: 1433 };
+
+/** The database: the engine, its connection settings (each engine keeps its own), what is in use now. */
+function databaseCard(app, cfg) {
+  const kind = DB_KINDS.includes(cfg.dbKind) ? cfg.dbKind : 'sqlite';
+  const base = `dbConnections.${kind}`;
+  const conn = getPath(cfg, base) ?? {};
+  const fields = [F.sel('dbKind', 'database', opt(DB_KINDS, 'db.kind'))];
+  if (kind === 'sqlite') {
+    fields.push(F.text(`${base}.file`, 'file', { name: 'db.file', placeholder: 'db.file.placeholder' }));
+  } else {
+    fields.push(
+      F.text(`${base}.host`, 'server', { name: 'db.host', placeholder: 'db.host.placeholder' }),
+      F.num(`${base}.port`, 'port', 0, 65535, { name: 'db.port', unit: 'unit.zeroDefault' }),
+      F.text(`${base}.database`, 'database', { name: 'db.database' }),
+      F.text(`${base}.user`, 'user', { name: 'db.user' }),
+      F.text(`${base}.password`, 'password', { name: 'db.password', password: true, placeholder: conn.passwordSet ? 'db.password.kept' : 'db.password.none' }),
+      F.sw(`${base}.tls`, 'shieldLock', { name: 'db.tls' }),
+      F.sw(`${base}.trustCert`, 'certificate', { name: 'db.trustCert', when: (x) => kind === 'mssql' || getPath(x, `${base}.tls`) }),
+    );
+  }
+  const st = app.state.database;
+  const engine = (k) => t(`db.kind.${k}`);
+  const inUse = !st ? '—' : st.on ? st.version || engine(st.kind) : t('db.files');
+  const pending = st && st.on && st.kind !== kind;
+  fields.push(F.custom('dbStatus', () => `<div class="row" data-row="dbStatus" title="${h(st?.location ?? '')}">
+      <span class="row-label">${icon('check')}<span>${h(t('db.inUse'))}</span></span>
+      <span class="row-control"><span class="badge ${st?.error ? 'warn' : st?.on ? 'ok' : 'info'}" data-db-state>${icon(st?.error ? 'warning' : 'database')}<span>${h(inUse)}</span></span>
+        <span class="muted db-records">${h(t('db.records', { n: st?.records?.length ?? 0 }))}</span>
+        <span class="grow"></span>${button('db-test', 'plug', t('db.test'), { tip: t('db.testTip') })}</span>
+    </div>
+    <div class="row"><span class="row-label">${icon('folder')}<span>${h(t('db.location'))}</span></span><span class="row-control"><code class="link" title="${h(st?.location ?? '')}">${h(st?.location ?? '—')}</code></span></div>
+    ${st?.error ? `<p class="page-note warn">${icon('warning')}<span>${h(t('db.lastError', { error: st.error }))}</span></p>` : ''}
+    ${pending ? `<p class="page-note">${icon('info')}<span>${h(t('db.pending'))}</span></p>` : ''}`));
+  fields.push(F.note(kind === 'sqlite' ? 'note.dbSqlite' : 'note.dbServer'));
+  return card('database', 'database', fields, cfg, { wide: true, extra: kind === 'sqlite' ? '' : `<span class="muted">${h(t('db.defaultPort', { port: DB_DEFAULT_PORT[kind] }))}</span>` });
+}
+
 export const draftProblem = (cfg) => (cfg && rtpRangeBad(cfg) ? 'note.rtpRange' : '');
 
 function toggleRow(key, glyph, on, enabled) {
@@ -305,6 +398,60 @@ function iceHtml(cfg) {
       <span><input type="text" data-field="iceServers.${i}.credential" data-kind="text" value="${h(x.credential ?? '')}" spellcheck="false" aria-label="${h(t('ice.credential'))}" /></span>
       <span class="row-buttons">${iconButton('remove-ice', 'trash', t('action.remove'), { value: i, cls: 'danger' })}</span>
     </div>`).join('')}
+  </div>`;
+}
+
+/** The webhooks: an address, the events it gets (empty: all), on/off; a saved one can be tried. */
+function webhooksHtml(cfg, saved) {
+  const list = cfg.webhooks ?? [];
+  if (!list.length) return `<div class="row empty">${icon('link')}<span>${h(t('webhooks.none'))}</span></div>`;
+  const savedIds = new Set((saved.webhooks ?? []).map((w) => w.id));
+  return `<div class="list-table hooks">
+    <div class="list-head"><span>${h(t('webhooks.url'))}</span><span>${h(t('webhooks.events'))}</span><span>${h(t('webhooks.on'))}</span><span></span></div>
+    ${list.map((w, i) => `<div class="list-row ${w.on === false ? 'off' : ''}">
+      <span><input type="text" data-field="webhooks.${i}.url" data-kind="text" value="${h(w.url ?? '')}" placeholder="https://example.org/hooks/meetings" spellcheck="false" aria-label="${h(t('webhooks.url'))}" /></span>
+      <span><input type="text" data-field="webhooks.${i}.events" data-kind="text" value="${h(Array.isArray(w.events) ? w.events.filter((e) => e !== '*').join(', ') : w.events ?? '')}" placeholder="${h(t('webhooks.allEvents'))}" spellcheck="false" title="${h(t('webhooks.eventsTip'))}" aria-label="${h(t('webhooks.events'))}" /></span>
+      <span><label class="switch-wrap"><input type="checkbox" data-field="webhooks.${i}.on" data-kind="bool" ${w.on !== false ? 'checked' : ''} aria-label="${h(t('webhooks.on'))}" /><span class="switch"></span></label></span>
+      <span class="row-buttons">${w.secret ? iconButton('copy', 'key', t('webhooks.copySecret'), { value: w.secret }) : ''}${iconButton('test-webhook', 'play', t('webhooks.test'), { value: w.id ?? '', disabled: !savedIds.has(w.id) })}${iconButton('remove-webhook', 'trash', t('action.remove'), { value: i, cls: 'danger' })}</span>
+    </div>`).join('')}
+  </div>`;
+}
+
+/** The API keys (made and removed at once, not through Apply): name, what it may do, its first letters. */
+function apiKeysHtml(c) {
+  const list = c.apiKeys ?? [];
+  if (!list.length) return `<div class="row empty">${icon('key')}<span>${h(t('apiKeys.none'))}</span></div>`;
+  return `<div class="list-table keys">
+    <div class="list-head"><span>${h(t('apiKeys.name'))}</span><span>${h(t('apiKeys.scope'))}</span><span>${h(t('apiKeys.prefix'))}</span><span>${h(t('apiKeys.created'))}</span><span></span></div>
+    ${list.map((k) => `<div class="list-row">
+      <span class="cell-main">${icon('key')}<b>${h(k.name)}</b></span>
+      <span><span class="badge ${k.scope === 'write' ? 'warn' : 'info'}">${h(t(`apiKeys.scope.${k.scope}`))}</span></span>
+      <span class="mono">${h(k.prefix)}…</span>
+      <span class="muted">${h(when(k.createdAt))}</span>
+      <span class="row-buttons">${iconButton('api-key-delete', 'trash', t('apiKeys.delete'), { value: k.id, cls: 'danger' })}</span>
+    </div>`).join('')}
+  </div>`;
+}
+
+/** The other servers of the cluster: their address and certificate fingerprint, and how each answers. */
+function clusterHtml(app, cfg) {
+  const list = cfg.clusterPeers ?? [];
+  const seen = app.state.cluster?.peers ?? [];
+  const me = app.state.cluster;
+  const own = me ? `<div class="row"><span class="row-label">${icon('fingerprint')}<span>${h(t('cluster.own'))}</span></span><span class="row-control"><code class="link" title="${h(me.fingerprint ?? '')}">${h(me.url || '—')}</code><span class="grow"></span>${iconButton('copy', 'copy', t('cluster.copyOwn'), { value: JSON.stringify({ url: me.url, fingerprint: me.fingerprint }) })}</span></div>` : '';
+  if (!list.length) return `${own}<div class="row empty">${icon('server')}<span>${h(t('cluster.none'))}</span></div>`;
+  return `${own}<div class="list-table peers">
+    <div class="list-head"><span>${h(t('cluster.url'))}</span><span>${h(t('cluster.fingerprint'))}</span><span>${h(t('cluster.state'))}</span><span></span></div>
+    ${list.map((p, i) => {
+      const v = seen.find((x) => x.url === p.url);
+      const state = !v ? `<span class="badge info">${h(t('cluster.waiting'))}</span>` : v.ok ? `<span class="badge ok" title="${h(v.name ?? '')}">${h(t('cluster.ok', { people: v.people ?? 0, meetings: v.meetings ?? 0 }))}</span>` : `<span class="badge warn" title="${h(v.error ?? '')}">${h(t('cluster.down'))}</span>`;
+      return `<div class="list-row">
+      <span><input type="text" data-field="clusterPeers.${i}.url" data-kind="text" value="${h(p.url ?? '')}" placeholder="https://meet2.example.org:47800" spellcheck="false" aria-label="${h(t('cluster.url'))}" /></span>
+      <span><input type="text" data-field="clusterPeers.${i}.fingerprint" data-kind="text" value="${h(p.fingerprint ?? '')}" placeholder="AB:CD:…" spellcheck="false" aria-label="${h(t('cluster.fingerprint'))}" /></span>
+      <span>${state}</span>
+      <span class="row-buttons">${iconButton('remove-peer', 'trash', t('action.remove'), { value: i, cls: 'danger' })}</span>
+    </div>`;
+    }).join('')}
   </div>`;
 }
 
@@ -340,7 +487,7 @@ export function checks(app) {
   const c = app.state.config ?? {};
   const list = [];
   if (!s.listening) list.push(['stopped', 'dashboard', 'serverStop']);
-  if (!c.adminPasswordSet) list.push(['noAdminPassword', 'security', 'admin']);
+  if (app.state.adminDefault) list.push(['adminDefault', 'security', 'admin']);
   if (c.createPolicy === 'password' && !c.createPasswordSet) list.push(['noCreatePassword', 'security', 'password']);
   if (c.public === false) list.push(['localOnly', 'server', 'lock']);
   if (!s.webClient) list.push(['noWebClient', 'server', 'web']);
@@ -352,8 +499,10 @@ function dashboardHtml(app) {
   const s = app.state.status ?? {};
   const running = Boolean(s.listening);
   const warnings = checks(app).filter(([k]) => k !== 'stopped');
-  return `<div class="dash-grid">
-    <section class="page-card status-card ${running ? 'on' : 'off'}" data-card="status">
+  const layout = normalizeDashLayout(app.state.settings.dashLayout);
+  const grip = gripHtml(icon('grip'), h(t('dash.resizeCard')));
+  const cards = {
+    status: `<section class="page-card status-card ${running ? 'on' : 'off'}" data-card="status" ${cardAttrs(layout, 'status')}>
       <h3>${icon('server')}<span>${h(t('card.status'))}</span><span class="grow"></span>
         <span class="badge ${running ? 'ok' : 'warn'}" data-server-state="${running ? 'running' : 'stopped'}">${icon(running ? 'serverStart' : 'serverStop')}<span>${h(t(running ? 'status.running' : 'status.stopped'))}</span></span></h3>
       <dl class="about-table">
@@ -370,8 +519,8 @@ function dashboardHtml(app) {
           ? `<button class="button" data-command="stop">${icon('serverStop')}<span>${h(t('action.stop'))}</span></button><button class="button" data-command="restart">${icon('serverRestart')}<span>${h(t('action.restart'))}</span></button>`
           : `<button class="button primary" data-command="start">${icon('serverStart')}<span>${h(t('action.start'))}</span></button>`}
       </div>
-    </section>
-    <section class="page-card" data-card="numbers">
+    ${grip}</section>`,
+    numbers: `<section class="page-card" data-card="numbers" ${cardAttrs(layout, 'numbers')}>
       <h3>${icon('stats')}<span>${h(t('card.numbers'))}</span></h3>
       <div class="dash-numbers">
         ${number('meetingInfo', s.meetings ?? 0, 'dash.meetings', 'meetings')}
@@ -380,22 +529,23 @@ function dashboardHtml(app) {
         ${number('schedule', s.scheduled ?? 0, 'dash.scheduled', 'scheduled')}
         ${number('cloudRecord', s.recordings ?? 0, 'dash.recordings', 'recordings', formatBytes(s.recordingBytes ?? 0))}
       </div>
-    </section>
-    <section class="page-card" data-card="addresses">
+    ${grip}</section>`,
+    addresses: `<section class="page-card" data-card="addresses" ${cardAttrs(layout, 'addresses')}>
       <h3>${icon('ipAddress')}<span>${h(t('card.addresses'))}</span></h3>
       ${addressesHtml(app)}
       <dl class="about-table identity"><dt>${icon('fingerprint')}<span>${h(t('cert.fingerprint'))}</span></dt><dd class="mono" title="${h(s.fingerprint ?? '')}">${h(s.fingerprint ?? '—')}</dd></dl>
-    </section>
-    <section class="page-card" data-card="checks">
+    ${grip}</section>`,
+    checks: `<section class="page-card" data-card="checks" ${cardAttrs(layout, 'checks')}>
       <h3>${icon(warnings.length ? 'warning' : 'accept')}<span>${h(t('card.checks'))}</span></h3>
       ${warnings.length ? warnings.map(([key, page, glyph]) => `<div class="check-item warn" data-check="${key}">${icon(glyph)}<span>${h(t(`check.${key}`))}</span><span class="grow"></span><button class="button small" data-page-go="${page}">${icon('chevronRight')}<span>${h(t('action.fix'))}</span></button></div>`).join('')
         : `<div class="check-item ok">${icon('accept')}<span>${h(t('check.allGood'))}</span></div>`}
-    </section>
-    <section class="page-card wide" data-card="dashMeetings">
+    ${grip}</section>`,
+    dashMeetings: `<section class="page-card wide" data-card="dashMeetings" ${cardAttrs(layout, 'dashMeetings')}>
       <h3>${icon('meetingInfo')}<span>${h(t('card.meetings'))}</span><span class="grow"></span><button class="button small" data-page-go="meetings">${icon('chevronRight')}<span>${h(t('action.details'))}</span></button></h3>
       ${meetingsTable(app, true)}
-    </section>
-  </div>`;
+    ${grip}</section>`,
+  };
+  return `<div class="dash-grid">${layout.order.map((id) => cards[id]).join('')}</div>`;
 }
 
 const number = (glyph, n, key, page, sub = '') => `<button class="dash-number" data-page-go="${page}" title="${h(t(key))}">${icon(glyph, 'icon big')}<b>${h(String(n))}</b><span>${h(t(key))}</span>${sub ? `<small class="muted">${h(sub)}</small>` : ''}</button>`;
@@ -545,6 +695,28 @@ function recordingsPageHtml(app) {
     <p class="page-note">${icon('info')}<span>${h(t('note.recordings'))}</span></p></section></div>`;
 }
 
+/** The accounts: who may sign in to the meeting app (and start meetings, when the settings say so). */
+function usersPageHtml(app) {
+  const c = app.state.config ?? {};
+  const list = app.state.users ?? [];
+  const policy = `<span class="badge ${c.accounts === 'required' ? 'ok' : 'info'}">${icon(c.accounts === 'required' ? 'shieldLock' : 'users')}<span>${h(t(`accountsPolicy.${c.accounts ?? 'on'}`))}</span></span>`;
+  const rows = list.map((u) => `<div class="list-row user-row ${u.disabled ? 'off' : ''}" data-user="${h(u.id)}">
+      <span class="cell-main">${icon(u.role === 'admin' ? 'crown' : 'user')}<b class="mono">${h(u.login || u.email)}</b></span>
+      <span title="${h(u.name)}">${h(u.name || '—')}</span>
+      <span class="muted" title="${h(u.email)}">${h(u.email || '—')}</span>
+      <span>${h(t(`users.role.${u.role}`))}</span>
+      <span><span class="badge ${u.disabled ? 'warn' : 'ok'}">${h(t(u.disabled ? 'users.off' : 'users.on'))}</span></span>
+      <span class="muted">${u.lastLogin ? h(new Date(u.lastLogin).toLocaleString(getLanguage())) : '—'}</span>
+      <span class="row-buttons">${iconButton('user-edit', 'edit', t('users.edit'), { value: u.id })}${iconButton('user-delete', 'trash', t('users.delete'), { value: u.id, cls: 'danger' })}</span>
+    </div>`).join('');
+  return `<div class="page-cards"><section class="page-card wide" data-card="users">
+      <h3>${icon('user')}<span>${h(t('users.title'))}</span><span class="nav-count">${list.length}</span><span class="grow"></span>${policy}${button('user-add', 'userAdd', t('users.add'))}</h3>
+      ${list.length ? `<div class="list-table users"><div class="list-head"><span>${h(t('users.login'))}</span><span>${h(t('users.name'))}</span><span>${h(t('users.email'))}</span><span>${h(t('users.role'))}</span><span>${h(t('col.state'))}</span><span>${h(t('users.lastLogin'))}</span><span></span></div>${rows}</div>`
+        : `<div class="row empty">${icon('user')}<span>${h(t('users.none'))}</span></div>`}
+      <p class="page-note">${icon('info')}<span>${h(t('note.users'))}</span></p>
+    </section></div>`;
+}
+
 /** The page's HTML (header, then its cards). */
 export function pageHtml(app, id) {
   const page = pageById(id);
@@ -556,6 +728,7 @@ export function pageHtml(app, id) {
   else if (id === 'scheduled') body = scheduledPageHtml(app);
   else if (id === 'history') body = historyPageHtml(app);
   else if (id === 'recordings') body = recordingsPageHtml(app);
+  else if (id === 'users') body = usersPageHtml(app);
   else if (!cfg) body = `<div class="row empty">${h(t('status.loading'))}</div>`;
   else body = `<div class="page-cards">${settingsCards(app, id, cfg).join('')}</div>`;
   const settingsFoot = page.group === 'settings' ? `<div class="page-foot ${app.state.dirty ? 'dirty' : ''}">
@@ -566,7 +739,7 @@ export function pageHtml(app, id) {
       <button class="button primary" data-command="apply" title="${h(t('action.apply'))}" ${app.state.dirty ? '' : 'disabled'}>${icon('save')}<span>${h(t('action.apply'))}</span></button>
     </div>` : '';
   return `<div class="page" data-page="${id}">
-    <header class="page-head">${icon(page.glyph)}<div class="page-title"><h2>${h(t(`page.${id}`))}</h2><p>${h(t(`page.${id}.desc`))}</p></div></header>
+    <header class="page-head">${icon(page.glyph)}<div class="page-title"><h2>${h(t(`page.${id}`))}</h2><p>${h(t(`page.${id}.desc`))}</p></div>${id === 'dashboard' ? `<span class="grow"></span><button class="button" data-page-action="dash-reset" title="${h(t('dash.resetLayoutTip'))}">${icon('layout')}<span>${h(t('dash.resetLayout'))}</span></button>` : ''}</header>
     <div class="page-scroll">${body}</div>
     ${settingsFoot}
   </div>`;

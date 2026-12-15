@@ -46,7 +46,7 @@ export function defaultSettings(language = 'ko') {
     screenTransitionEase: 'smooth',
     screenTransitionDepth: 'normal',
     screenTransitionBack: true,
-    popupTransition: 'zoom',
+    popupTransition: 'dive',
     popupTransitionMs: 380,
     popupTransitionEase: 'snappy',
     popupTransitionDepth: 'normal',

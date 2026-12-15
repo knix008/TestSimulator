@@ -9,12 +9,13 @@ import { switchFlag } from './flags.js';
 import { getLanguage, setLanguage, t } from './i18n.js';
 import { icon } from './icons.js';
 import { bindSteppers } from './stepper.js';
-import { applyFont, applyTheme, CUSTOM, DARK_THEMES, LIGHT_THEMES, randomThemeId, resolveTheme, SYSTEM, themeName } from './themes.js';
+import { applyFont, applyTheme, CUSTOM, customTheme, DARK_THEMES, LIGHT_THEMES, randomThemeId, resolveTheme, SYSTEM, themeName } from './themes.js';
 import { ANIMATIONS, BOTTOM_TABS, defaultSettings, loadSettings, motionFactor, normalizeSettings, PANEL_MAX, PANEL_MIN, storeSettings, BOTTOM_MAX_SHARE } from './settings.js';
 import { escapeHtml, isMac, keyLabel, pointerDrag } from './ui/dom.js';
 import { AnimatedBackground } from './ui/background.js';
 import { paintImage, pickImage, storedImage } from './ui/bgimage.js';
 import { startBoard } from './ui/startboard.js';
+import { dashPointerDown, defaultDashLayout, fitDashboard } from './ui/dashlayout.js';
 import { captureScreen, dropCapture, playScreen, popupOptions, screenOptions } from './ui/transition.js';
 import { closeMenu, closeTop, confirmPopup, findPopup, setPopupEffect, showMenu } from './ui/popups.js';
 import { checks, connectionsTable, DEFAULTS, draftProblem, isSettingsPage, PAGE_KEYS, pageHtml, PAGES, setPath, uptime } from './pages.js';
@@ -43,6 +44,11 @@ const state = {
   scheduled: [],
   history: [],
   recordings: [],
+  /** The accounts (Users page) and the console's sign-in ID. */
+  users: [],
+  database: null,
+  cluster: null,
+  adminUser: '',
   logs: [],
   /** What the right panel shows: { kind: 'meeting' | 'client', id } or null (the server). */
   selected: null,
@@ -75,7 +81,7 @@ function errorText(error) {
   const code = String(error?.code ?? error?.message ?? error);
   const [head, ...rest] = code.split(': ');
   const known = t(`error.${head}`, null, '');
-  if (known) return rest.length ? `${known} (${rest.join(': ')})` : known;
+  if (known) return rest.length ? `${known} (${rest.map((r) => t(`error.${r}`, null, r)).join(': ')})` : known;
   return t(`error.${code}`, null, code);
 }
 
@@ -137,6 +143,10 @@ function updateSettings(patch) {
   updateBackgroundState();
   if (['animation', 'backgroundKind', 'screenTransition', 'animationRandom', 'animationInterval', 'startCardOpacity', 'screenTransitionBack', 'showStartPage'].some((k) => k in patch) && state.showStart) renderStartPage();
   renderShellClasses();
+  // A side panel folds to its rail of icons and back, the bottom panel to its tab strip: drawn again.
+  if ('showLeftPanel' in patch) renderLeft();
+  if ('showRightPanel' in patch) renderRight();
+  if ('showBottomPanel' in patch) renderBottom();
   renderStatus();
   renderToolbarState();
 }
@@ -190,6 +200,66 @@ async function refreshLists() {
   if (state.selected?.kind === 'client' && !state.clients.some((c) => c.id === state.selected.id)) state.selected = null;
 }
 
+async function refreshCluster() { state.cluster = await call('cluster').catch(() => state.cluster); }
+
+/** A test mail to an address the admin gives (the settings as applied). */
+async function sendTestMail() {
+  const got = await D.askPopup(app, { title: t('mail.test'), glyph: 'mail', hint: t('mail.testTip'), ok: 'mail.send', okGlyph: 'mail', fields: [{ name: 'to', glyph: 'mail', label: 'mail.to', type: 'email', required: true }] });
+  if (!got) return;
+  try {
+    await call('testEmail', { to: got.to });
+    notify('success', t('mail.sent', { to: got.to }));
+  } catch (e) { notify('error', t('mail.failed', { error: errorText(e) })); }
+}
+
+async function testWebhook(id) {
+  try {
+    const r = await call('testWebhook', { id });
+    notify('success', t('webhooks.tested', { status: r.status ?? '' }));
+  } catch (e) { notify('error', t('webhooks.testFailed', { error: errorText(e) })); }
+}
+
+async function addApiKey() {
+  const got = await D.askPopup(app, { title: t('apiKeys.add'), glyph: 'key', hint: t('apiKeys.addHint'), ok: 'apiKeys.make', okGlyph: 'key', fields: [
+    { name: 'name', glyph: 'tag', label: 'apiKeys.name', required: true },
+    { name: 'scope', glyph: 'shield', label: 'apiKeys.scope', type: 'select', value: 'read', options: [['read', 'apiKeys.scope.read'], ['write', 'apiKeys.scope.write']] },
+  ] });
+  if (!got) return;
+  try {
+    const r = await call('createApiKey', got);
+    await refreshConfig();
+    if (!state.dirty) state.draft = clone(state.config);
+    renderAll();
+    D.apiKeyShownPopup(app, r.key);
+  } catch (e) { notify('error', errorText(e)); }
+}
+
+async function deleteApiKey(id) {
+  const k = (state.config?.apiKeys ?? []).find((x) => x.id === id);
+  if (!k || !(await confirmed('apiKeys.delete', 'confirm.deleteApiKey', { name: k.name }))) return;
+  try {
+    await call('deleteApiKey', { id });
+    await refreshConfig();
+    if (!state.dirty) state.draft = clone(state.config);
+  } catch (e) { notify('error', errorText(e)); }
+  renderAll();
+}
+
+async function refreshDatabase() { state.database = await call('database').catch(() => state.database); }
+
+/** Tries the database settings on the page (the draft) without using them. */
+async function testDatabase() {
+  const d = state.draft ?? {};
+  try {
+    const r = await call('testDatabase', { dbKind: d.dbKind, dbConnections: d.dbConnections });
+    notify('success', t('db.testOk', { engine: t(`db.kind.${r.kind}`), version: r.version }));
+  } catch (e) {
+    notify('error', t('db.testFailed', { error: errorText(e) }));
+  }
+}
+
+async function refreshUsers() { state.users = await call('users').catch(() => state.users); }
+
 async function refreshHistory() { state.history = await call('history').catch(() => state.history); }
 async function refreshRecordings() { state.recordings = await call('recordings').catch(() => state.recordings); }
 
@@ -204,15 +274,19 @@ async function poll() {
   if (polling || !started) return;
   polling = true;
   try {
-    const before = JSON.stringify([state.status, state.meetings, state.clients, state.scheduled]);
+    const seen = () => JSON.stringify([state.status, state.meetings, state.clients, state.scheduled, state.users, state.cluster]);
+    const before = seen();
     await refreshStatus();
     if (state.online) {
       await Promise.all([refreshLists(), refreshLogs()]);
       const page = state.settings.page;
       if (page === 'history') await refreshHistory();
       if (page === 'recordings' || page === 'storage') await refreshRecordings();
+      // People sign up by themselves, and the other servers of the cluster come and go.
+      if (page === 'users') await refreshUsers();
+      if (page === 'integrations') await refreshCluster();
     }
-    if (JSON.stringify([state.status, state.meetings, state.clients, state.scheduled]) !== before || ['history', 'recordings'].includes(state.settings.page)) renderLive();
+    if (seen() !== before || ['history', 'recordings'].includes(state.settings.page)) renderLive();
     else renderStatus();
   } finally {
     polling = false;
@@ -287,7 +361,16 @@ function draftForServer() {
     if (x.credential) out.credential = x.credential;
     return out;
   }).filter((x) => x.urls.length);
-  for (const k of ['aiKeySet', 'ssoSecretSet', 'createPasswordSet', 'adminPasswordSet']) delete d[k];
+  for (const k of ['aiKeySet', 'ssoSecretSet', 'createPasswordSet', 'adminPasswordSet', 'adminDefault']) delete d[k];
+  // Webhook events typed as "a, b": a list (empty: every event).
+  d.webhooks = (d.webhooks ?? []).map((w) => ({ ...w, events: (Array.isArray(w.events) ? w.events : String(w.events ?? '').split(/[\s,]+/)).filter(Boolean) })).filter((w) => String(w.url ?? '').trim());
+  d.clusterPeers = (d.clusterPeers ?? []).filter((p) => String(p.url ?? '').trim());
+  for (const k of ['smtpPasswordSet', 'clusterSecretSet', 'apiKeys']) delete d[k];
+  // Database passwords: sent only when one was typed (the server keeps the one it has otherwise).
+  for (const c of Object.values(d.dbConnections ?? {})) {
+    delete c.passwordSet;
+    if (!c.password) delete c.password;
+  }
   return d;
 }
 
@@ -301,6 +384,7 @@ async function applyDraft() {
     state.draft = clone(state.config);
     state.dirty = false;
     notify('success', t('notice.applied'));
+    await Promise.all([refreshDatabase(), refreshCluster()]);
     // The console moves with the server when its port changed (the browser is at the old one).
     if (!desktop && before && state.config.port !== before.port) {
       setTimeout(() => { location.href = `${location.protocol}//${location.hostname}:${state.config.port}${location.pathname}`; }, 600);
@@ -364,11 +448,70 @@ async function kick(id) {
   setTimeout(() => refreshLists().then(renderLive), 300);
 }
 
+// ───────────────────────── the console's sign-in, the accounts
+
+/** The desktop window signs in once a run (kept for this window in sessionStorage). */
+const SIGNED_KEY = 'mynetmeetingserver.signedIn';
+const desktopSignedIn = () => { try { return Boolean(sessionStorage.getItem(SIGNED_KEY)); } catch { return false; } };
+
+async function refreshAdmin() {
+  const a = await call('adminAccount').catch(() => null);
+  if (a) { state.adminUser = a.user; state.adminDefault = a.default; }
+}
+
+/** Log out: the console asks for the ID and password again. */
+async function signOut() {
+  try { sessionStorage.removeItem(SIGNED_KEY); } catch { /* private mode */ }
+  logout();
+  location.reload();
+}
+
+/** A new ID and/or password for the console. */
+async function changeAdminAccount() {
+  const r = await D.adminAccountPopup(app, state.adminUser || 'admin');
+  if (!r) return;
+  try {
+    const a = await call('setAdminAccount', r);
+    state.adminUser = a.user;
+    state.adminDefault = a.default;
+    notify('success', t('notice.adminAccountSaved', { user: a.user }));
+  } catch (e) { notify('error', errorText(e)); }
+  renderAll();
+}
+
+async function addUser() {
+  const r = await D.userPopup(app);
+  if (!r) return;
+  try { await call('addUser', r); notify('success', t('notice.userAdded', { user: r.login || r.email })); } catch (e) { notify('error', errorText(e)); }
+  await refreshUsers();
+  renderAll();
+}
+
+async function editUser(id) {
+  const a = state.users.find((u) => u.id === id);
+  if (!a) return;
+  const r = await D.userPopup(app, a);
+  if (!r) return;
+  try { await call('setUser', { id, ...r }); notify('success', t('notice.userSaved', { user: r.login || r.email })); } catch (e) { notify('error', errorText(e)); }
+  await refreshUsers();
+  renderAll();
+}
+
+async function deleteUser(id) {
+  const a = state.users.find((u) => u.id === id);
+  if (!a) return;
+  const ok = await confirmPopup({ title: t('users.delete'), message: t('confirm.deleteUser', { user: a.login || a.email }), ok: t('users.delete'), cancel: t('action.cancel'), danger: true, glyph: 'trash' });
+  if (!ok) return;
+  try { await call('deleteUser', { id }); } catch (e) { notify('error', errorText(e)); }
+  await refreshUsers();
+  renderAll();
+}
+
 /** Sets a secret (or clears it): admin password, meeting-creation password, AI key. */
 async function setSecret(kind) {
   const value = await D.secretPopup(app, kind);
   if (value == null) return;
-  const args = { admin: { adminPassword: value }, create: { createPassword: value }, aiKey: { aiKey: value }, ssoSecret: { ssoClientSecret: value } }[kind];
+  const args = { admin: { adminPassword: value }, create: { createPassword: value }, aiKey: { aiKey: value }, ssoSecret: { ssoClientSecret: value }, smtp: { smtpPassword: value }, cluster: { clusterSecret: value } }[kind];
   try {
     state.config = await call('setConfig', args);
     if (!state.dirty) state.draft = clone(state.config);
@@ -380,7 +523,7 @@ async function setSecret(kind) {
 async function clearSecret(kind) {
   const ok = await confirmPopup({ title: t('secret.clear'), message: t(`confirm.clear.${kind}`), ok: t('secret.clear'), cancel: t('action.cancel'), danger: true, glyph: 'trash' });
   if (!ok) return;
-  const args = { admin: { clearAdminPassword: true }, create: { createPassword: '' }, aiKey: { aiKey: '' }, ssoSecret: { ssoClientSecret: '' } }[kind];
+  const args = { admin: { clearAdminPassword: true }, create: { createPassword: '' }, aiKey: { aiKey: '' }, ssoSecret: { ssoClientSecret: '' }, smtp: { smtpPassword: '' }, cluster: { clusterSecret: '' } }[kind];
   try {
     state.config = await call('setConfig', args);
     if (!state.dirty) state.draft = clone(state.config);
@@ -467,6 +610,8 @@ function goPage(id) {
   renderAll();
   if (id === 'history') refreshHistory().then(renderCenter);
   if (id === 'recordings' || id === 'storage') refreshRecordings().then(renderCenter);
+  if (id === 'users') refreshUsers().then(renderCenter);
+  if (id === 'integrations') refreshCluster().then(renderLive);
 }
 
 function shuffleBackground() {
@@ -554,7 +699,9 @@ const commands = {
   importSettings: { glyph: 'importFile', label: 'action.importSettings', enabled: () => Boolean(state.draft), run: importSettings },
   endAll: { glyph: 'endCall', label: 'action.endAll', enabled: () => state.meetings.length > 0, run: endAll },
   clearHistory: { glyph: 'clearHistory', label: 'action.clearHistory', enabled: () => state.history.length > 0 || state.settings.page !== 'history', run: () => onPageAction({ dataset: { pageAction: 'clear-history' } }) },
-  adminPassword: { glyph: 'admin', label: 'action.adminPassword', run: () => setSecret('admin') },
+  adminPassword: { glyph: 'admin', label: 'action.adminAccount', run: changeAdminAccount },
+  signOut: { glyph: 'logOff', label: 'action.signOut', run: signOut },
+  addUser: { glyph: 'userAdd', label: 'users.add', run: addUser },
   createPassword: { glyph: 'password', label: 'action.createPassword', run: () => setSecret('create') },
   newCertificate: { glyph: 'certificate', label: 'cert.new', run: newCertificate },
   importCertificate: { glyph: 'importFile', label: 'cert.import', run: importCertificate },
@@ -665,13 +812,13 @@ function themeMenu(anchor) {
   const item = (th) => ({ label: themeName(th.id, L), html: swatch(th), checked: state.settings.theme === th.id, run: () => updateSettings({ theme: th.id }) });
   showMenu([
     { label: themeName(SYSTEM, L), glyph: 'sun', checked: state.settings.theme === SYSTEM, run: () => updateSettings({ theme: SYSTEM }) },
-    { label: themeName(CUSTOM, L), glyph: 'palette', checked: state.settings.theme === CUSTOM, run: () => updateSettings({ theme: CUSTOM }) },
+    { label: themeName(CUSTOM, L), html: swatch(customTheme(state.settings.customTheme)), checked: state.settings.theme === CUSTOM, run: () => updateSettings({ theme: CUSTOM }) },
+    { label: t('action.themeSettings'), glyph: 'gear', run: () => D.preferencesPopup(app, 'appearance') },
     '-',
     { grid: true, title: t('pref.darkThemes'), glyph: 'moon', columns: 2, items: DARK_THEMES.map(item) },
     { grid: true, title: t('pref.lightThemes'), glyph: 'sun', columns: 2, items: LIGHT_THEMES.map(item) },
     '-',
     { label: t('action.themeRandom'), glyph: 'dice', run: () => run('theme') },
-    { label: t('action.themeSettings'), glyph: 'gear', run: () => D.preferencesPopup(app, 'appearance') },
   ], anchor, { className: 'theme-menu' });
 }
 
@@ -818,7 +965,11 @@ function renderLeft() {
 // Replacing the page removes a focused field, whose blur can fire a change that asks for the page
 // again while it is being replaced: that one waits for the current drawing to finish.
 let drawingCenter = false;
+// While a dashboard card is moved or sized the page is not drawn again (that would drop the card); once after.
+let holdCenter = false;
+let heldCenter = false;
 function renderCenter() {
+  if (holdCenter) { heldCenter = true; return; }
   if (drawingCenter) { queueMicrotask(renderCenter); return; }
   drawingCenter = true;
   try { drawCenter(); } finally { drawingCenter = false; }
@@ -834,6 +985,7 @@ function drawCenter() {
   if (samePage) hostEl.querySelector('.page-scroll').scrollTop = scroll;
   if (focused) { const input = hostEl.querySelector('[data-history-search]'); input?.focus(); input?.setSelectionRange(input.value.length, input.value.length); }
   bindSteppers(hostEl, (key, value) => setDraft(key, value));
+  if (state.settings.page === 'dashboard') fitDashboard(hostEl);
 }
 
 function markDirty() {
@@ -865,6 +1017,14 @@ function onFieldChange(target) {
   if (target.dataset.kind === 'bool') value = target.checked;
   else if (target.dataset.kind === 'number') value = Number(target.value) || 0;
   else value = target.value;
+  // An emptied password box: no change (the server keeps the password it has).
+  if (value === '' && path.endsWith('.password')) {
+    const keys = path.split('.');
+    const parent = keys.slice(0, -1).reduce((o, k) => o?.[k], state.draft);
+    if (parent) delete parent[keys[keys.length - 1]];
+    markDirty();
+    return;
+  }
   setDraft(path, value, { redraw: target.tagName === 'SELECT' || target.type === 'checkbox' });
 }
 
@@ -879,6 +1039,20 @@ async function onPageAction(target) {
   switch (action) {
     case 'secret': return setSecret(value);
     case 'secret-clear': return clearSecret(value);
+    case 'user-add': return addUser();
+    case 'user-edit': return editUser(value);
+    case 'user-delete': return deleteUser(value);
+    case 'admin-account': return changeAdminAccount();
+    case 'db-test': return testDatabase();
+    case 'mail-test': return sendTestMail();
+    case 'add-webhook': d.webhooks = [...(d.webhooks ?? []), { url: '', events: [], on: true }]; return setDraft('webhooks', d.webhooks);
+    case 'remove-webhook': d.webhooks.splice(Number(value), 1); return setDraft('webhooks', d.webhooks);
+    case 'test-webhook': return testWebhook(value);
+    case 'api-key-add': return addApiKey();
+    case 'api-key-delete': return deleteApiKey(value);
+    case 'add-peer': d.clusterPeers = [...(d.clusterPeers ?? []), { url: '', fingerprint: '' }]; return setDraft('clusterPeers', d.clusterPeers);
+    case 'remove-peer': d.clusterPeers.splice(Number(value), 1); return setDraft('clusterPeers', d.clusterPeers);
+    case 'dash-reset': state.settings.dashLayout = defaultDashLayout(); storeSettings(state.settings); return renderCenter();
     case 'copy': return copyText(value);
     case 'open-url': return openUrl(value);
     case 'open-path': return host('open_path', { path: value, reveal: false }).catch((e) => notify('error', errorText(e)));
@@ -1162,7 +1336,8 @@ async function onStartAction(target) {
     case 'copy': return copyText(value);
     case 'page': return goPage(value);
     case 'meeting': state.selected = { kind: 'meeting', id: value }; return goPage('meetings');
-    case 'admin-password': return setSecret('admin');
+    case 'admin-password': return changeAdminAccount();
+    case 'sign-out': return signOut();
     case 'join-page': return run('openJoinPage');
     case 'web-console': return run('webConsole');
     case 'guide': return run('guide');
@@ -1237,7 +1412,7 @@ function renderLive() {
 
 async function reloadAll() {
   await refreshStatus();
-  await Promise.all([refreshConfig().catch(() => {}), refreshProgram(), refreshLists(), refreshLogs(), refreshHistory(), refreshRecordings()]);
+  await Promise.all([refreshConfig().catch(() => {}), refreshProgram(), refreshLists(), refreshLogs(), refreshHistory(), refreshRecordings(), refreshUsers(), refreshAdmin(), refreshDatabase(), refreshCluster()]);
   renderAll();
 }
 
@@ -1334,6 +1509,12 @@ function bindEvents() {
     if (event.detail === 2) appWindow.toggleMaximize().catch(() => {}); else host('window_drag', {}).catch(() => {});
   });
   root.addEventListener('pointerdown', (event) => {
+    if (dashPointerDown(event, {
+      layout: state.settings.dashLayout,
+      pointerDrag,
+      hold: (on) => { holdCenter = on; if (!on && heldCenter) { heldCenter = false; renderCenter(); } },
+      save: (layout) => { state.settings.dashLayout = layout; storeSettings(state.settings); },
+    })) return;
     if (event.target.closest('[data-resize-grip]') && appWindow) { host('window_drag', { edge: 'SouthEast' }).catch(() => {}); return; }
     const split = event.target.closest('.splitter');
     if (!split || event.button !== 0) return;
@@ -1409,7 +1590,15 @@ function needLogin(message = '') {
   logout();
   D.loginScreen(root, {
     message,
-    onLogin: async (password) => { await login(password); await boot(); },
+    onLogin: async (user, password) => {
+      if (desktop) {
+        try { await call('checkAdmin', { user, password }); } catch (e) { throw new ApiError(e.code === 'admin.wrongPassword' ? 'admin.wrongPassword' : e.code); }
+        try { sessionStorage.setItem(SIGNED_KEY, user); } catch { /* private mode */ }
+      } else {
+        await login(user, password);
+      }
+      await boot();
+    },
   });
   const canvas = root.querySelector('.login-screen canvas');
   if (canvas) new AnimatedBackground(canvas, { colors: backgroundColors, speed: () => motionFactor(state.settings.motionSpeed), kind: state.settings.animation, vivid: true }).start();
@@ -1445,6 +1634,7 @@ function listenPreferences() {
 export async function boot() {
   randomStartBackground();
   if (!desktop && !hasToken()) { needLogin(); return; }
+  if (desktop && !desktopSignedIn()) { needLogin(); return; }
   if (!desktop) {
     try { await call('status'); } catch (e) {
       needLogin(e.status === 403 || e.code === 'offline' ? t(`login.error.${e.code}`, null, e.code) : '');

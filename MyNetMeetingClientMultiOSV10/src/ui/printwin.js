@@ -26,7 +26,7 @@ const PX_PER_MM = 96 / 25.4;
 const SETUP_KEY = 'mymeet.print';
 
 export function defaultSetup() {
-  return { printer: '', copies: 1, paper: 'A4', orientation: 'portrait', margins: { top: 15, bottom: 15, left: 15, right: 15 }, scale: 100, header: true, footer: true, range: 'all', from: 1, to: 1, zoom: 0 };
+  return { printer: '', copies: 1, paper: 'A4', orientation: 'portrait', margins: { top: 15, bottom: 15, left: 15, right: 15 }, scale: 100, header: true, footer: true, range: 'all', from: 1, to: 1, viewSize: 0 };
 }
 
 const clampInt = (value, min, max, fallback) => {
@@ -49,7 +49,7 @@ export function normalizeSetup(raw = {}) {
   s.range = s.range === 'pages' ? 'pages' : 'all';
   s.from = clampInt(s.from, 1, 9999, 1);
   s.to = clampInt(s.to, 1, 9999, 1);
-  s.zoom = clampInt(s.zoom, 0, 200, 0);
+  s.viewSize = clampInt(s.viewSize, 0, 200, 0);
   return s;
 }
 
@@ -226,7 +226,7 @@ export function mountPrintWindow(root) {
         ${row('file', t('print.paper'), `<select data-setup-select="paper" data-icon="file" aria-label="${h(t('print.paper'))}">${Object.entries(PAPERS).map(([id, [w, hgt]]) => `<option value="${id}" data-icon="file" ${id === setup.paper ? 'selected' : ''}>${id} (${w} × ${hgt} mm)</option>`).join('')}</select>`, 'stack')}
         ${row('rotateRight', t('print.orientation'), segmented('orientation', setup.orientation, [['portrait', 'fitPage', t('print.portrait')], ['landscape', 'fitWidth', t('print.landscape')]]), 'stack')}
         <div class="pw-row stack"><span class="pw-label">${icon('rulers')}<span>${h(t('print.margins'))}</span></span><div class="pw-margins">${margin('top')}${margin('bottom')}${margin('left')}${margin('right')}</div></div>
-        ${row('zoomMenu', t('print.scale'), stepperHtml({ key: 'scale', value: setup.scale, min: SCALE.min, max: SCALE.max, step: 5, unit: '%', label: t('print.scale') }))}
+        ${row('magnifyMenu', t('print.scale'), stepperHtml({ key: 'scale', value: setup.scale, min: SCALE.min, max: SCALE.max, step: 5, unit: '%', label: t('print.scale') }))}
         ${row('headingTool', t('print.header'), toggle('header', setup.header, t('print.header')))}
         ${row('pageNext', t('print.footer'), toggle('footer', setup.footer, t('print.footer')))}`)
       + sectionHtml('viewPages', t('print.section.range'), `
@@ -252,9 +252,9 @@ export function mountPrintWindow(root) {
             <span class="pw-pageno" aria-live="polite"></span>
             <button class="icon-button" data-pw="next" title="${h(t('print.nextPage'))}" aria-label="${h(t('print.nextPage'))}">${icon('chevronRight')}</button>
             <span class="grow"></span>
-            <button class="icon-button ${setup.zoom ? '' : 'active'}" data-pw="fit" title="${h(t('print.fit'))}" aria-label="${h(t('print.fit'))}">${icon('fitWidth')}</button>
-            <span class="pw-zoom-label">${icon('zoomMenu')}<span>${h(t('print.zoom'))}</span></span>
-            ${stepperHtml({ key: 'zoom', value: setup.zoom || 100, min: 25, max: 200, step: 5, unit: '%', label: t('print.zoom') })}
+            <button class="icon-button ${setup.viewSize ? '' : 'active'}" data-pw="fit" title="${h(t('print.fit'))}" aria-label="${h(t('print.fit'))}">${icon('fitWidth')}</button>
+            <span class="pw-size-label">${icon('magnifyMenu')}<span>${h(t('print.viewSize'))}</span></span>
+            ${stepperHtml({ key: 'viewSize', value: setup.viewSize || 100, min: 25, max: 200, step: 5, unit: '%', label: t('print.viewSize') })}
           </div>
           <div class="pw-scroll"><div class="pw-pages"></div></div>
         </div>
@@ -303,7 +303,7 @@ export function mountPrintWindow(root) {
     });
     pages.replaceChildren(...sheets);
     markPrinted();
-    applyZoom();
+    applyViewSize();
     updateRangeLimits();
   }
 
@@ -335,17 +335,21 @@ export function mountPrintWindow(root) {
     }
   }
 
-  function applyZoom() {
+  function applyViewSize() {
     const pages = root.querySelector('.pw-pages');
     const scroll = root.querySelector('.pw-scroll');
     if (!pages || !scroll) return;
     const [w] = sheetSize(setup);
-    const fit = Math.max(0.1, Math.min(2, (scroll.clientWidth - 48) / (w * PX_PER_MM)));
-    const zoom = setup.zoom ? setup.zoom / 100 : fit;
-    pages.style.zoom = String(zoom);
-    root.querySelector('[data-pw="fit"]')?.classList.toggle('active', !setup.zoom);
+    const fit = Math.max(0.1, Math.min(2, scroll.clientWidth / (w * PX_PER_MM + 49)));
+    const scale = setup.viewSize ? setup.viewSize / 100 : fit;
+    // Scaled by a transform; the margins give the pages the room they take on the screen.
+    pages.style.transform = `scale(${scale})`;
+    pages.style.minWidth = `${100 / scale}%`;
+    pages.style.marginRight = `${(scale - 1) * pages.offsetWidth}px`;
+    pages.style.marginBottom = `${(scale - 1) * pages.offsetHeight}px`;
+    root.querySelector('[data-pw="fit"]')?.classList.toggle('active', !setup.viewSize);
     const value = root.querySelector('.pw-previewbar .stepper-value');
-    if (value && document.activeElement !== value) value.value = `${Math.round(zoom * 100)}%`;
+    if (value && document.activeElement !== value) value.value = `${Math.round(scale * 100)}%`;
     updatePageNumber();
   }
 
@@ -424,7 +428,7 @@ export function mountPrintWindow(root) {
     if (button?.dataset.pw === 'print') { print(); return; }
     if (button?.dataset.pw === 'prev') { showPage(currentPage() - 1); return; }
     if (button?.dataset.pw === 'next') { showPage(currentPage() + 1); return; }
-    if (button?.dataset.pw === 'fit') { setup = normalizeSetup({ ...setup, zoom: 0 }); storeSetup(setup); applyZoom(); return; }
+    if (button?.dataset.pw === 'fit') { setup = normalizeSetup({ ...setup, viewSize: 0 }); storeSetup(setup); applyViewSize(); return; }
     if (event.target.closest('[data-action="close"]') && !event.target.closest('[data-win]')) closeWindow();
   });
   root.addEventListener('change', (event) => {
@@ -435,13 +439,13 @@ export function mountPrintWindow(root) {
   });
   bindSteppers(root, (key, value) => {
     if (key.startsWith('margin.')) change({ margins: { ...setup.margins, [key.slice(7)]: value } });
-    else if (key === 'zoom') { setup = normalizeSetup({ ...setup, zoom: value }); storeSetup(setup); applyZoom(); }
+    else if (key === 'viewSize') { setup = normalizeSetup({ ...setup, viewSize: value }); storeSetup(setup); applyViewSize(); }
     else if (key === 'from' || key === 'to') change({ [key]: value }, false);
     else if (key === 'copies') change({ copies: value }, false);
     else change({ [key]: value });
   });
   root.addEventListener('scroll', (event) => { if (event.target.classList?.contains('pw-scroll')) updatePageNumber(); }, true);
-  addEventListener('resize', () => { if (!setup.zoom) applyZoom(); });
+  addEventListener('resize', () => { if (!setup.viewSize) applyViewSize(); });
   addEventListener('keydown', (event) => {
     if (event.key === 'Escape') closeWindow();
     else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'p') { event.preventDefault(); print(); }

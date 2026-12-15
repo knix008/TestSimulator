@@ -16,6 +16,25 @@
 const BITRATES = { low: 350_000, normal: 1_200_000, high: 2_500_000 };
 const SCREEN_BITRATE = 2_500_000;
 
+/**
+ * The layers a camera is sent in through the router (simulcast): about 180 and 360 lines besides
+ * the whole picture, smallest first. The router sends each viewer the one its tile and connection
+ * take. A layer that would be as large as the next one is off. `height`: the camera's shorter side.
+ */
+export function cameraLayers(height, max) {
+  const h = height > 0 ? height : 720;
+  const low = Math.max(1, Math.round(h / 180));
+  const mid = Math.max(1, Math.round(h / 360));
+  return [
+    { rid: 'l', active: low > 1, scaleResolutionDownBy: low, maxBitrate: Math.min(150_000, Math.round(max * 0.4)) },
+    { rid: 'm', active: mid > 1 && mid < low, scaleResolutionDownBy: mid, maxBitrate: Math.min(500_000, Math.round(max * 0.5)) },
+    { rid: 'h', active: true, scaleResolutionDownBy: 1, maxBitrate: max },
+  ];
+}
+
+/** How many lines a picture needs in a box of this size (a tile cuts a picture to fill it). */
+export const linesFor = (width, height, dpr = 1) => Math.round(Math.max(height, (width * 9) / 16) * dpr);
+
 export class Mesh {
   constructor({ send, onChange, iceServers = [] }) {
     this.send = send;
@@ -42,6 +61,11 @@ export class Mesh {
     this.sendSfu = null;
     this.owners = new Map();
     this.sfuRetry = 0;
+    // The server takes a camera in layers; what this window shows, told to the router.
+    this.layers = false;
+    this.viewTimer = 0;
+    this.viewSent = '';
+    this.alsoShown = null;
     globalThis.RTCPeerConnection?.generateCertificate?.({ name: 'ECDSA', namedCurve: 'P-256' }).then((c) => { this.certificate = c; }, () => {});
   }
 
@@ -80,6 +104,8 @@ export class Mesh {
 
   closeLinks() {
     clearTimeout(this.sfuRetry);
+    clearInterval(this.viewTimer);
+    this.viewTimer = 0;
     if (this.sfu) { try { this.sfu.pc.close(); } catch { /* closed */ } this.sfu = null; }
     for (const peer of this.peers.values()) { clearTimeout(peer.resend); try { peer.pc?.close(); } catch { /* closed */ } }
     this.peers.clear();
@@ -91,10 +117,34 @@ export class Mesh {
     if (!this.sfuOn || this.sfu) return;
     const link = this.makeLink(0, true);
     this.sfu = link;
+    this.viewSent = '';
+    if (this.layers && !this.viewTimer) this.viewTimer = setInterval(() => this.tellView(), 400);
     const any = Object.values(this.tracks).some(Boolean);
     for (const slot of ['audio', 'video', 'screenVideo', 'screenAudio', 'phone']) if (this.tracks[slot]) this.syncSender(link, slot);
     // An offer needs a line: one that only receives when nothing is sent yet.
     if (!any) link.pc.addTransceiver('audio', { direction: 'recvonly' });
+  }
+
+  /** Tells the router how large this window shows each person's picture (when that changed): every
+   *  video on the page, and what a recording or the room systems' picture draws (`alsoShown`). */
+  tellView() {
+    if (this.sfu?.pc.connectionState !== 'connected') return;
+    const view = {};
+    for (const peer of this.peers.values()) for (const [id, stream] of peer.streams) if (stream.getVideoTracks().length) view[id] = 0;
+    const pip = document.pictureInPictureElement;
+    const dpr = globalThis.devicePixelRatio || 1;
+    const need = (id, lines) => { if (id in view) view[id] = Math.max(view[id], lines); };
+    for (const v of document.querySelectorAll('video')) {
+      if (!v.srcObject) continue;
+      if (v === pip) need(v.srcObject.id, 400);
+      // A minimized window shows nothing.
+      if (!document.hidden) need(v.srcObject.id, linesFor(v.clientWidth, v.clientHeight, dpr));
+    }
+    for (const [id, lines] of this.alsoShown?.() ?? []) need(id, Math.round(lines));
+    const text = JSON.stringify(view);
+    if (text === this.viewSent) return;
+    this.viewSent = text;
+    this.sendSfu?.({ view });
   }
 
   /** A signal from the router, with whose streams it carries. */
@@ -133,17 +183,30 @@ export class Mesh {
     const sender = peer.senders[slot];
     const stream = this.streamOf(slot);
     try {
-      if (sender && track) sender.replaceTrack(track).catch(() => {});
+      // (Another camera may have another size: its layers are set anew.)
+      if (sender && track) sender.replaceTrack(track).then(() => this.limit(peer, slot), () => {});
       else if (sender && !track) {
         // The camera's senders stay (a null track, no renegotiation); a share's and the callers' go.
         if (slot.startsWith('screen') || slot === 'phone') { peer.pc.removeTrack(sender); delete peer.senders[slot]; } else sender.replaceTrack(null).catch(() => {});
       } else if (!sender && track) {
         // To the router, a line of its own that only sends: addTrack would take over a line the
         // router opened to bring someone else's stream.
-        peer.senders[slot] = peer.id === 0 ? peer.pc.addTransceiver(track, { direction: 'sendonly', streams: [stream] }).sender : peer.pc.addTrack(track, stream);
+        // The camera goes in layers when the server takes them.
+        const sendEncodings = this.layers && slot === 'video' ? { sendEncodings: cameraLayers(this.cameraHeight(), this.maxBitrate(slot)) } : {};
+        peer.senders[slot] = peer.id === 0 ? peer.pc.addTransceiver(track, { direction: 'sendonly', streams: [stream], ...sendEncodings }).sender : peer.pc.addTrack(track, stream);
         this.limit(peer, slot);
       }
     } catch { /* the connection is closing */ }
+  }
+
+  cameraHeight() {
+    const s = this.tracks.video?.getSettings?.() ?? {};
+    return Math.min(s.width ?? 0, s.height ?? 0);
+  }
+
+  maxBitrate(slot) {
+    const share = this.sfuOn ? 1 : Math.max(1, this.peers.size);
+    return slot === 'screenVideo' ? SCREEN_BITRATE : Math.max(150_000, Math.round((BITRATES[this.quality] ?? BITRATES.normal) / Math.sqrt(share)));
   }
 
   limit(peer, slot) {
@@ -151,9 +214,9 @@ export class Mesh {
     if (!sender?.track || sender.track.kind !== 'video') return;
     const params = sender.getParameters();
     if (!params.encodings?.length) params.encodings = [{}];
-    const share = this.sfuOn ? 1 : Math.max(1, this.peers.size);
-    const max = slot === 'screenVideo' ? SCREEN_BITRATE : Math.max(150_000, Math.round((BITRATES[this.quality] ?? BITRATES.normal) / Math.sqrt(share)));
-    params.encodings[0].maxBitrate = max;
+    if (params.encodings.length > 1) {
+      for (const layer of cameraLayers(this.cameraHeight(), this.maxBitrate(slot))) Object.assign(params.encodings.find((e) => e.rid === layer.rid) ?? {}, layer);
+    } else params.encodings[0].maxBitrate = this.maxBitrate(slot);
     sender.setParameters(params).catch(() => {});
   }
 
@@ -381,12 +444,18 @@ export function quality({ rtt = 0, loss = 0 }) {
   return 3;
 }
 
-/** The ICE servers: the meeting server's own STUN (same port, UDP) and those its admin added. */
+/** The ICE servers: the meeting server's own STUN and TURN (same port) and those its admin added. */
 export function iceServersOf(welcome, hostName, port = 47800) {
   const list = [];
   if (welcome?.stun !== false && hostName) {
     const h = hostName.includes(':') && !hostName.startsWith('[') ? `[${hostName}]` : hostName;
     list.push({ urls: `stun:${h}:${port}` });
+  }
+  // The server's own relay, for networks where two windows cannot reach each other: over UDP, and over
+  // TCP where UDP is closed. The server gives a user name and password for this connection.
+  if (welcome?.turn?.username && hostName) {
+    const h = hostName.includes(':') && !hostName.startsWith('[') ? `[${hostName}]` : hostName;
+    list.push({ urls: [`turn:${h}:${port}?transport=udp`, `turn:${h}:${port}?transport=tcp`], username: welcome.turn.username, credential: welcome.turn.credential });
   }
   for (const s of welcome?.ice ?? []) {
     if (typeof s === 'string') list.push({ urls: s });

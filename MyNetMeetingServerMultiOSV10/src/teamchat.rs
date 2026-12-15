@@ -77,14 +77,11 @@ pub fn key_of(sso_email: Option<&str>, secret: &str) -> Option<String> {
 
 impl Team {
     pub fn load(path: &std::path::Path) -> Team {
-        std::fs::read_to_string(path).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
+        crate::store::load(path)
     }
 
     pub fn save(&self, path: &std::path::Path) {
-        if let Some(dir) = path.parent() {
-            let _ = std::fs::create_dir_all(dir);
-        }
-        let _ = std::fs::write(path, serde_json::to_string(self).unwrap_or_default());
+        let _ = crate::store::write(path, &serde_json::to_string(self).unwrap_or_default());
     }
 
     fn next_id(&mut self) -> u64 {

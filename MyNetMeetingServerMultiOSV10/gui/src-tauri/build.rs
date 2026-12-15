@@ -15,5 +15,12 @@ fn main() {
     // The pages are built into the program: new pages in dist/ (cargo xtask web, run.cmd, build.cmd)
     // must rebuild it, or a run would show the pages of the last compile.
     println!("cargo:rerun-if-changed=../dist");
+    // str0m's DTLS brings aws-lc, whose entropy functions are exported: the MSVC linker would make an
+    // import library for each program (and say so on a full link, a build warning). Nothing links
+    // against these programs: no import library.
+    if std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
+        println!("cargo:rustc-link-arg=/NOIMPLIB");
+        println!("cargo:rustc-link-arg=/NOEXP");
+    }
     tauri_build::build()
 }

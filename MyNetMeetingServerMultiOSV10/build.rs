@@ -6,6 +6,13 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 fn main() {
+    // str0m's DTLS brings aws-lc, whose entropy functions are exported: the MSVC linker would make an
+    // import library for each program (and say so on a full link, a build warning). Nothing links
+    // against these programs: no import library.
+    if std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
+        println!("cargo:rustc-link-arg=/NOIMPLIB");
+        println!("cargo:rustc-link-arg=/NOEXP");
+    }
     let manifest = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap());
     let out = PathBuf::from(std::env::var("OUT_DIR").unwrap());
 
