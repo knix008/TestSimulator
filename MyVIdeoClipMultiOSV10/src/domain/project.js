@@ -256,7 +256,7 @@ export function maxDurationOf(project, clip) {
 export function clipLabel(project, clip) {
   if (clip.name) return clip.name;
   if (clip.text?.content) return clip.text.content.split('\n')[0];
-  return mediaOf(project, clip)?.name ?? clip.type;
+  return mediaOf(project, clip)?.name ?? '';
 }
 
 /** A deep copy (projects are plain JSON). */

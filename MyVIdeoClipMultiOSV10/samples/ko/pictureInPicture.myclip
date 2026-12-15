@@ -4,7 +4,7 @@
  "kind": "project",
  "saved": "2026-12-15T00:00:00.000Z",
  "project": {
-  "id": "po3qhae004wvm",
+  "id": "po8lcl7006mpp",
   "name": "화면 속 화면",
   "aspect": "16:9",
   "width": 1920,
@@ -87,7 +87,7 @@
     "volume": 1
    },
    {
-    "id": "to3qhae004x4y",
+    "id": "to8lcl7006nlm",
     "kind": "visual",
     "name": "",
     "muted": false,
@@ -96,7 +96,7 @@
     "volume": 1
    },
    {
-    "id": "to3qhae004yre",
+    "id": "to8lcl7006oe3",
     "kind": "audio",
     "name": "",
     "muted": false,
@@ -107,9 +107,9 @@
   ],
   "clips": [
    {
-    "id": "co3qhae004zo0",
+    "id": "co8lcl7006pwg",
     "type": "video",
-    "trackId": "to3qhae004x4y",
+    "trackId": "to8lcl7006nlm",
     "start": 0,
     "duration": 8,
     "name": "h264-aac-720p30.mp4",
@@ -171,10 +171,11 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhae0050lk",
+    "id": "co8lcl7006qt5",
     "type": "video",
     "trackId": "t3v",
     "start": 1,
@@ -238,10 +239,11 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhaf0051wx",
+    "id": "co8lcl7006rej",
     "type": "video",
     "trackId": "t4v",
     "start": 2,
@@ -305,10 +307,11 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhaf00528f",
+    "id": "co8lcl7006sf5",
     "type": "text",
     "trackId": "t5v",
     "start": 2.2,
@@ -394,10 +397,11 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    }
   ],
   "markers": [],
-  "created": 0
+  "created": 1797311048443
  }
 }

@@ -91,7 +91,8 @@ export function alignmentProblems(selector) {
       const column = getComputedStyle(b).flexDirection.startsWith('column') || getComputedStyle(b).gridAutoFlow === 'row' && getComputedStyle(b).display.includes('grid') && b.querySelectorAll(':scope > *').length > 1 && b.querySelector(':scope > svg, :scope > .icon') && (() => { const k = [...b.children].map((c) => c.getBoundingClientRect()); return k.length > 1 && k[1].top >= k[0].bottom - 1; })();
       const centre = (r.left + r.right) / 2;
       for (const part of b.querySelectorAll(':scope > svg, :scope > span, :scope > img, :scope > .icon, :scope > span > svg')) {
-        if (!shown(part)) continue;
+        // A corner badge (placed absolutely: in use, missing, the file type) is not part of the label.
+        if (!shown(part) || getComputedStyle(part).position === 'absolute' || (part.parentElement !== b && getComputedStyle(part.parentElement).position === 'absolute')) continue;
         const p = part.getBoundingClientRect();
         if (column) {
           if (!near((p.left + p.right) / 2, centre, 2)) out.push(`${where}: in "${name(b)}" the ${part.tagName.toLowerCase()} is ${Math.round((p.left + p.right) / 2 - centre)} px off the centre`);

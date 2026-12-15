@@ -10,12 +10,14 @@
 //!   microphone, display); media streams and media source extensions are also switched on in the
 //!   WebKit settings (WebKitGTK leaves them off by default).
 //! - macOS: WKWebView asks once per run; Info.plist carries the reasons it shows.
-use tauri::WebviewWindow;
+use tauri::{Manager, WebviewWindow};
 
 /// Origins of the app's own pages: the bundled app (custom protocol) and the development server.
 fn own_origins(window: &WebviewWindow) -> Vec<String> {
     let mut list = vec!["http://tauri.localhost".to_string(), "https://tauri.localhost".to_string(), "tauri://localhost".to_string()];
-    if let Ok(url) = window.url() {
+    // A development build shows the page from the development server (build.devUrl).
+    let dev = if tauri::is_dev() { window.app_handle().config().build.dev_url.clone() } else { None };
+    for url in dev.into_iter().chain(window.url().ok()) {
         let origin = url.origin().ascii_serialization();
         if origin != "null" && !list.contains(&origin) {
             list.push(origin);

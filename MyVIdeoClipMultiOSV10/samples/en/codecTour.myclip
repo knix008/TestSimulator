@@ -4,7 +4,7 @@
  "kind": "project",
  "saved": "2026-12-15T00:00:00.000Z",
  "project": {
-  "id": "po3qhau00a1gk",
+  "id": "po8lcpu00f1jp",
   "name": "Codec tour",
   "aspect": "16:9",
   "width": 1920,
@@ -177,7 +177,7 @@
     "volume": 1
    },
    {
-    "id": "to3qhau00a2vs",
+    "id": "to8lcpu00f2in",
     "kind": "visual",
     "name": "",
     "muted": false,
@@ -186,7 +186,7 @@
     "volume": 1
    },
    {
-    "id": "to3qhau00a3o0",
+    "id": "to8lcpu00f36d",
     "kind": "audio",
     "name": "",
     "muted": false,
@@ -197,9 +197,9 @@
   ],
   "clips": [
    {
-    "id": "co3qhau00a4z9",
+    "id": "co8lcpu00f4nx",
     "type": "video",
-    "trackId": "to3qhau00a2vs",
+    "trackId": "to8lcpu00f2in",
     "start": 0,
     "duration": 4,
     "name": "h264-aac-720p30.mp4",
@@ -261,10 +261,11 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhau00a53x",
+    "id": "co8lcpu00f51z",
     "type": "text",
     "trackId": "t5v",
     "start": 0.2,
@@ -350,12 +351,13 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhau00a6j4",
+    "id": "co8lcpu00f6c9",
     "type": "video",
-    "trackId": "to3qhau00a2vs",
+    "trackId": "to8lcpu00f2in",
     "start": 4,
     "duration": 4,
     "name": "h264-aac-1080p60.mp4",
@@ -420,10 +422,11 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhau00a7br",
+    "id": "co8lcpu00f7ra",
     "type": "text",
     "trackId": "t5v",
     "start": 4.2,
@@ -509,12 +512,13 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhau00a8xo",
+    "id": "co8lcpu00f8zc",
     "type": "video",
-    "trackId": "to3qhau00a2vs",
+    "trackId": "to8lcpu00f2in",
     "start": 8,
     "duration": 4,
     "name": "hevc-aac-720p25.mp4",
@@ -579,10 +583,11 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhau00a9du",
+    "id": "co8lcpu00f9n2",
     "type": "text",
     "trackId": "t5v",
     "start": 8.2,
@@ -668,12 +673,13 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhau00aavj",
+    "id": "co8lcpu00fa80",
     "type": "video",
-    "trackId": "to3qhau00a2vs",
+    "trackId": "to8lcpu00f2in",
     "start": 12,
     "duration": 4,
     "name": "vp9-opus-720p30.webm",
@@ -738,10 +744,11 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhau00abxm",
+    "id": "co8lcpu00fbhd",
     "type": "text",
     "trackId": "t5v",
     "start": 12.2,
@@ -827,12 +834,13 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhau00acxn",
+    "id": "co8lcpu00fc69",
     "type": "video",
-    "trackId": "to3qhau00a2vs",
+    "trackId": "to8lcpu00f2in",
     "start": 16,
     "duration": 4,
     "name": "vp8-vorbis-360p30.webm",
@@ -897,10 +905,11 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhau00adbo",
+    "id": "co8lcpu00fdez",
     "type": "text",
     "trackId": "t5v",
     "start": 16.2,
@@ -986,12 +995,13 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhau00ae1v",
+    "id": "co8lcpu00fe4t",
     "type": "video",
-    "trackId": "to3qhau00a2vs",
+    "trackId": "to8lcpu00f2in",
     "start": 20,
     "duration": 4,
     "name": "av1-opus-360p24.webm",
@@ -1056,10 +1066,11 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhau00afum",
+    "id": "co8lcpu00ffcz",
     "type": "text",
     "trackId": "t5v",
     "start": 20.2,
@@ -1145,12 +1156,13 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhav00agm7",
+    "id": "co8lcpu00fgzp",
     "type": "video",
-    "trackId": "to3qhau00a2vs",
+    "trackId": "to8lcpu00f2in",
     "start": 24,
     "duration": 4,
     "name": "h264-aac.mov",
@@ -1215,10 +1227,11 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhav00ahhh",
+    "id": "co8lcpu00fh41",
     "type": "text",
     "trackId": "t5v",
     "start": 24.2,
@@ -1304,12 +1317,13 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhav00aihj",
+    "id": "co8lcpu00fixh",
     "type": "video",
-    "trackId": "to3qhau00a2vs",
+    "trackId": "to8lcpu00f2in",
     "start": 28,
     "duration": 4,
     "name": "mpeg4-mp3.avi",
@@ -1374,10 +1388,11 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhav00ajqz",
+    "id": "co8lcpu00fjui",
     "type": "text",
     "trackId": "t5v",
     "start": 28.2,
@@ -1463,12 +1478,13 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhav00akzh",
+    "id": "co8lcpv00fkzu",
     "type": "video",
-    "trackId": "to3qhau00a2vs",
+    "trackId": "to8lcpu00f2in",
     "start": 32,
     "duration": 3,
     "name": "prores-proxy.mov",
@@ -1533,10 +1549,11 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhav00alk0",
+    "id": "co8lcpv00flnx",
     "type": "text",
     "trackId": "t5v",
     "start": 32.2,
@@ -1622,10 +1639,11 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhav00amy9",
+    "id": "co8lcpv00fmj1",
     "type": "text",
     "trackId": "t4v",
     "start": 0.3,
@@ -1711,10 +1729,11 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    }
   ],
   "markers": [],
-  "created": 0
+  "created": 1797311048610
  }
 }

@@ -4,7 +4,7 @@
  "kind": "project",
  "saved": "2026-12-15T00:00:00.000Z",
  "project": {
-  "id": "po3qhar008i7s",
+  "id": "po8lcnu00bsax",
   "name": "Shapes and stickers",
   "aspect": "1:1",
   "width": 1080,
@@ -30,7 +30,7 @@
   ],
   "tracks": [
    {
-    "id": "to3qhar008pbl",
+    "id": "to8lcnu00bzxr",
     "kind": "visual",
     "name": "",
     "muted": false,
@@ -39,7 +39,7 @@
     "volume": 1
    },
    {
-    "id": "to3qhar008rmy",
+    "id": "to8lcnu00c1ll",
     "kind": "visual",
     "name": "",
     "muted": false,
@@ -48,7 +48,7 @@
     "volume": 1
    },
    {
-    "id": "to3qhar008tgt",
+    "id": "to8lcnu00c3r0",
     "kind": "visual",
     "name": "",
     "muted": false,
@@ -57,7 +57,7 @@
     "volume": 1
    },
    {
-    "id": "to3qhar008xyg",
+    "id": "to8lcnu00c7zt",
     "kind": "visual",
     "name": "",
     "muted": false,
@@ -66,7 +66,7 @@
     "volume": 1
    },
    {
-    "id": "to3qhar008zm3",
+    "id": "to8lcnu00c92m",
     "kind": "visual",
     "name": "",
     "muted": false,
@@ -75,7 +75,7 @@
     "volume": 1
    },
    {
-    "id": "to3qhar0091a1",
+    "id": "to8lcnu00cbav",
     "kind": "visual",
     "name": "",
     "muted": false,
@@ -84,7 +84,7 @@
     "volume": 1
    },
    {
-    "id": "to3qhar0093k5",
+    "id": "to8lcnu00cd48",
     "kind": "visual",
     "name": "",
     "muted": false,
@@ -93,7 +93,7 @@
     "volume": 1
    },
    {
-    "id": "to3qhar009548",
+    "id": "to8lcnu00cfg0",
     "kind": "visual",
     "name": "",
     "muted": false,
@@ -102,7 +102,7 @@
     "volume": 1
    },
    {
-    "id": "to3qhar0097gh",
+    "id": "to8lcnu00cho3",
     "kind": "visual",
     "name": "",
     "muted": false,
@@ -111,7 +111,7 @@
     "volume": 1
    },
    {
-    "id": "to3qhar008vl0",
+    "id": "to8lcnu00c5mt",
     "kind": "visual",
     "name": "",
     "muted": false,
@@ -138,7 +138,7 @@
     "volume": 1
    },
    {
-    "id": "to3qhar008jxn",
+    "id": "to8lcnu00btrw",
     "kind": "visual",
     "name": "",
     "muted": false,
@@ -147,7 +147,7 @@
     "volume": 1
    },
    {
-    "id": "to3qhar008kxf",
+    "id": "to8lcnu00buf6",
     "kind": "audio",
     "name": "",
     "muted": false,
@@ -158,9 +158,9 @@
   ],
   "clips": [
    {
-    "id": "co3qhar008lqg",
+    "id": "co8lcnu00bv8p",
     "type": "background",
-    "trackId": "to3qhar008jxn",
+    "trackId": "to8lcnu00btrw",
     "start": 0,
     "duration": 12,
     "name": "",
@@ -229,10 +229,11 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhar008mtx",
+    "id": "co8lcnu00bwne",
     "type": "shape",
     "trackId": "t4v",
     "start": 0,
@@ -301,10 +302,11 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhar008nde",
+    "id": "co8lcnu00bxq7",
     "type": "shape",
     "trackId": "t3v",
     "start": 0.5,
@@ -373,12 +375,13 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhar008od8",
+    "id": "co8lcnu00by13",
     "type": "shape",
-    "trackId": "to3qhar008pbl",
+    "trackId": "to8lcnu00bzxr",
     "start": 1,
     "duration": 11,
     "name": "",
@@ -445,12 +448,13 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhar008qpu",
+    "id": "co8lcnu00c0au",
     "type": "shape",
-    "trackId": "to3qhar008rmy",
+    "trackId": "to8lcnu00c1ll",
     "start": 1.5,
     "duration": 10.5,
     "name": "",
@@ -517,12 +521,13 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhar008sd1",
+    "id": "co8lcnu00c2xc",
     "type": "shape",
-    "trackId": "to3qhar008tgt",
+    "trackId": "to8lcnu00c3r0",
     "start": 2,
     "duration": 10,
     "name": "",
@@ -589,12 +594,13 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhar008usj",
+    "id": "co8lcnu00c4s5",
     "type": "shape",
-    "trackId": "to3qhar008vl0",
+    "trackId": "to8lcnu00c5mt",
     "start": 2.5,
     "duration": 9.5,
     "name": "",
@@ -661,12 +667,13 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhar008wmc",
+    "id": "co8lcnu00c6cx",
     "type": "sticker",
-    "trackId": "to3qhar008xyg",
+    "trackId": "to8lcnu00c7zt",
     "start": 4,
     "duration": 7.5,
     "name": "",
@@ -730,12 +737,13 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhar008y59",
+    "id": "co8lcnu00c8ya",
     "type": "sticker",
-    "trackId": "to3qhar008zm3",
+    "trackId": "to8lcnu00c92m",
     "start": 5.2,
     "duration": 6.5,
     "name": "",
@@ -799,12 +807,13 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhar0090nn",
+    "id": "co8lcnu00cadx",
     "type": "sticker",
-    "trackId": "to3qhar0091a1",
+    "trackId": "to8lcnu00cbav",
     "start": 6.4,
     "duration": 5.5,
     "name": "",
@@ -868,12 +877,13 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhar009211",
+    "id": "co8lcnu00ccpd",
     "type": "sticker",
-    "trackId": "to3qhar0093k5",
+    "trackId": "to8lcnu00cd48",
     "start": 7.6,
     "duration": 4.5,
     "name": "",
@@ -937,12 +947,13 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhar0094ev",
+    "id": "co8lcnu00cezf",
     "type": "sticker",
-    "trackId": "to3qhar009548",
+    "trackId": "to8lcnu00cfg0",
     "start": 8.8,
     "duration": 3.5,
     "name": "",
@@ -1006,12 +1017,13 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhar00968n",
+    "id": "co8lcnu00cghx",
     "type": "sticker",
-    "trackId": "to3qhar0097gh",
+    "trackId": "to8lcnu00cho3",
     "start": 10,
     "duration": 2.5,
     "name": "",
@@ -1075,12 +1087,13 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhar00988a",
+    "id": "co8lcnu00cibk",
     "type": "text",
-    "trackId": "to3qhar0097gh",
+    "trackId": "to8lcnu00cho3",
     "start": 0,
     "duration": 4,
     "name": "Graphics",
@@ -1164,12 +1177,13 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhar00992r",
+    "id": "co8lcnu00cju7",
     "type": "audio",
-    "trackId": "to3qhar008kxf",
+    "trackId": "to8lcnu00buf6",
     "start": 0,
     "duration": 12,
     "name": "Happy pluck",
@@ -1231,10 +1245,11 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    }
   ],
   "markers": [],
-  "created": 0
+  "created": 1797311048538
  }
 }

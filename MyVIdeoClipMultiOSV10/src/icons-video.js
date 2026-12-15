@@ -50,6 +50,11 @@ export const VIDEO_ICONS = {
   railTransitions: '<path d="M3 5l8.5 7L3 19z"/><path d="M21 5l-8.5 7 8.5 7z"/>',
   railTemplates: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 9v12"/><path d="M13 13v4.5l3.5-2.25z"/>',
   railBrand: '<circle cx="12" cy="9" r="6"/><circle cx="12" cy="9" r="2.5"/><path d="M8.5 14l-1.5 7 5-2.5 5 2.5-1.5-7"/>',
+  // Free online media: a picture in front of a globe.
+  railStock: '<path d="M14.5 3.4A9 9 0 1 0 20.6 9.5"/><path d="M3.2 10h6M3.6 15h5M10 3.4c-1.6 2-2.5 4.5-2.6 7.1M10 20.6c-1.2-1.5-2-3.3-2.3-5.1"/><rect x="12" y="11" width="10" height="9" rx="1.5"/><path d="M13.5 18.5l2.5-3 1.8 2 1.2-1.2 1.5 2.2"/>',
+  // Share: three linked points; download: an arrow into a tray.
+  share: '<circle cx="18" cy="5.5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="18.5" r="2.5"/><path d="M8.2 10.8l7.6-4.1M8.2 13.2l7.6 4.1"/>',
+  download: '<path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/>',
   railCaptions: '<path d="M4 4h16a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1h-8l-5 4v-4H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z"/><path d="M7 9h4M13 9h4M7 12.5h7"/>',
 
   // ── recording
@@ -69,6 +74,13 @@ export const VIDEO_ICONS = {
   enhanceVoice: '<rect x="5" y="3" width="6" height="11" rx="3"/><path d="M2.5 11a5.5 5.5 0 0 0 11 0M8 16.5V21M5.5 21h5"/><path d="M17.5 5l1.2 3 3 1.2-3 1.2-1.2 3-1.2-3-3-1.2 3-1.2z"/>',
   removeSilence: '<path d="M2 12h1M5 9v6M8 7v10"/><path d="M16 7v10M19 9v6M22 12h-1"/><path d="M10.5 12h3" stroke-dasharray="1 1.5"/><path d="M12 3v3M12 18v3"/>',
   denoise: '<path d="M3 12h1M6 9v6M9 6v12M12 9v6"/><path d="M15 7.5l1 .5M19 6l1 1M16 12h1.2M20 11.5h1M15.5 16l1-.5M19.5 17l1 .5" opacity="0.55"/><path d="M14 4l8 16"/>',
+  fontSystem: '<rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M9 20h6M12 16v4"/><path d="M9.5 13l2.5-6 2.5 6M10.4 11h3.2"/>',
+  fontSans: '<path d="M5 20L12 4l7 16M8 14h8"/>',
+  fontSerif: '<path d="M6 20L12 4l6 16M8.6 14h6.8"/><path d="M3.5 20h5M15.5 20h5M9.5 4h5"/>',
+  fontMono: '<path d="M8 6l-5 6 5 6M16 6l5 6-5 6"/><path d="M10 19h4"/>',
+  fontScript: '<path d="M3 18c3 0 5-3 6.5-7S13 4 15 5s-.5 6-3.5 9-2.5 4-.5 4 4-3 5.5-5 2.5 3 4.5 3"/>',
+  fontDisplay: '<path d="M4 20L10 4h4l6 16h-4.5l-1-3.5h-5L8.5 20z"/><path d="M10.6 12.5h2.8"/>',
+  fontHangul: '<path d="M3.5 6h7c0 6-3 10.5-7 12.5"/><path d="M15 3.5v17M15 11.5h5"/>',
   waveform: '<path d="M3 12h1M6 9v6M9 5v14M12 8v8M15 10v4M18 6v12M21 11v2"/>',
   detachAudio: '<rect x="3" y="3" width="18" height="7" rx="1.5"/><path d="M10.5 5v3l2.5-1.5z"/><path d="M4 17.5h1M7 15v5M10 14v7M13 15.5v4M16 14v7M19 16v3"/><path d="M3 12h3M18 12h3" opacity="0.5"/>',
   fadeIn: '<path d="M3 19L21 5v14z"/>',
@@ -86,6 +98,11 @@ export const VIDEO_ICONS = {
   shapes: '<rect x="3" y="9" width="12" height="12" rx="1.5"/><circle cx="15" cy="9" r="6"/>',
   stickers: '<path d="M5 3h14a2 2 0 0 1 2 2v9l-7 7H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M21 14h-5a2 2 0 0 0-2 2v5"/><path d="M8.5 12.5a4 4 0 0 0 4.5 0M9 8.5h.01M14 8.5h.01"/>',
   overlays: '<rect x="3" y="3" width="13" height="13" rx="2"/><rect x="8" y="8" width="13" height="13" rx="2" stroke-dasharray="2.5 2"/>',
+  // Background categories (left panel › Backgrounds): a gradient, a pattern, a landscape, your own.
+  bgGradient: `${FRAME}<rect x="5" y="7.5" width="4" height="9" ${FILL} opacity="0.75"/><rect x="10" y="7.5" width="4" height="9" ${FILL} opacity="0.45"/><rect x="15" y="7.5" width="4" height="9" ${FILL} opacity="0.2"/>`,
+  bgPattern: `${FRAME}<circle cx="7" cy="9" r="1.4" ${FILL}/><circle cx="12" cy="9" r="1.4" ${FILL}/><circle cx="17" cy="9" r="1.4" ${FILL}/><circle cx="9.5" cy="15" r="1.4" ${FILL}/><circle cx="14.5" cy="15" r="1.4" ${FILL}/>`,
+  bgNature: `${FRAME}<path d="M2.5 17l5.5-6 4 4 3-3 6.5 6"/><circle cx="16.5" cy="8.5" r="1.6"/>`,
+  bgCustom: `${FRAME}<path d="M6 15.5c1.5-4 4.5-6 7.5-6"/><circle cx="7" cy="9" r="1.3" ${FILL}/><path d="M17.5 10.5v7M14 14h7" stroke-width="2"/>`,
   layoutPip: '<rect x="2" y="3" width="15" height="12" rx="2"/><rect x="11" y="11" width="11" height="9" rx="1.5"/><path d="M15 13.5v4l3.2-2z"/>',
 
   // ── timeline
@@ -232,6 +249,7 @@ export const VIDEO_ICONS = {
   trPixel: `${SCREEN}<path d="M12 4h4.75v5.33H12zM16.75 9.33h4.75v5.34h-4.75zM12 14.67h4.75V20H12zM7.25 9.33H12v5.34H7.25z" ${SOFT}/>`,
   trBlinds: `${FRAME}<path d="M7 5h2.5v14H7zM12 5h2.5v14H12zM17 5h2.5v14H17z" ${SOFT}/><path d="M7 5v14M12 5v14M17 5v14"/>`,
   trHeart: `${FRAME}<path d="M12 16.5s-4.5-2.8-4.5-5.6A2.3 2.3 0 0 1 12 9.6a2.3 2.3 0 0 1 4.5 1.3c0 2.8-4.5 5.6-4.5 5.6z" fill="currentColor" fill-opacity="0.45"/>`,
+  trChecker: `${FRAME}<path d="M6 6h4v4H6zM14 6h4v4h-4zM10 10h4v4h-4zM6 14h4v4H6zM14 14h4v4h-4z" ${SOFT}/><path d="M6 6h12v12H6z"/>`,
 
   // ── picture-in-picture layouts: the screen with a box in the named place
   layoutFull: `${SCREEN}${box(4.5, 6, 15, 12)}`,

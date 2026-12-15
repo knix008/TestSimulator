@@ -4,7 +4,7 @@
  "kind": "project",
  "saved": "2026-12-15T00:00:00.000Z",
  "project": {
-  "id": "po3qhab003uua",
+  "id": "po8lcjc003un3",
   "name": "브랜드 홍보",
   "aspect": "16:9",
   "width": 1920,
@@ -39,7 +39,7 @@
     "volume": 1
    },
    {
-    "id": "to3qhab0042qd",
+    "id": "to8lcjc0042ow",
     "kind": "visual",
     "name": "",
     "muted": false,
@@ -66,7 +66,7 @@
     "volume": 1
    },
    {
-    "id": "to3qhab003vmk",
+    "id": "to8lcjc003vga",
     "kind": "visual",
     "name": "",
     "muted": false,
@@ -75,7 +75,7 @@
     "volume": 1
    },
    {
-    "id": "to3qhab003woa",
+    "id": "to8lcjc003w8o",
     "kind": "audio",
     "name": "",
     "muted": false,
@@ -86,9 +86,9 @@
   ],
   "clips": [
    {
-    "id": "co3qhab003xpj",
+    "id": "co8lcjc003x3y",
     "type": "background",
-    "trackId": "to3qhab003vmk",
+    "trackId": "to8lcjc003vga",
     "start": 0,
     "duration": 10,
     "name": "",
@@ -155,10 +155,11 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhab003yg5",
+    "id": "co8lcjc003yo7",
     "type": "shape",
     "trackId": "t4v",
     "start": 0.2,
@@ -227,10 +228,11 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhab003zox",
+    "id": "co8lcjc003zl4",
     "type": "text",
     "trackId": "t5v",
     "start": 0.6,
@@ -316,10 +318,11 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhab0040j6",
+    "id": "co8lcjc0040ek",
     "type": "text",
     "trackId": "t3v",
     "start": 2,
@@ -405,12 +408,13 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhab0041vs",
+    "id": "co8lcjc00413c",
     "type": "sticker",
-    "trackId": "to3qhab0042qd",
+    "trackId": "to8lcjc0042ow",
     "start": 4,
     "duration": 5,
     "name": "",
@@ -474,12 +478,13 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhab0043kk",
+    "id": "co8lcjc00439u",
     "type": "audio",
-    "trackId": "to3qhab003woa",
+    "trackId": "to8lcjc003w8o",
     "start": 0,
     "duration": 10,
     "name": "Presentation",
@@ -541,10 +546,11 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    }
   ],
   "markers": [],
-  "created": 0
+  "created": 1797311048376
  }
 }

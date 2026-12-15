@@ -10,6 +10,8 @@ import {
   addMarker, addTrack, clipForMedia, clipsAt, closeGaps, deleteClips, detachAudio, duplicateClips, freeTrack, isFree, pasteClips, placeClip, removeEmptyTracks, setSpeed, splitAt, transitionPartner,
 } from './domain/timeline.js';
 import { backgroundById, effectById, FONTS, LAYOUTS, MUSIC, nameOf, SOUNDS, STICKERS, textStyleById, transitionById } from './domain/presets.js';
+import { TEXT_EXTRA_KEYS } from './domain/presets-text.js';
+import { customBackgroundById, newCustomId, removeCustomBackground, saveCustomBackground } from './domain/presets-backgrounds.js';
 import { buildTemplate, templateById, TEMPLATES } from './domain/templates.js';
 import { clearKeyframes, hasKeyframes, nextKeyframeTime, PATH_PROP, previousKeyframeTime, setEaseAt, setKeyframe, toggleKeyframe, VISUAL_KEYFRAME_PROPS } from './domain/keyframes.js';
 import { autoCompose, composableMedia } from './domain/autocompose.js';
@@ -43,9 +45,14 @@ import { exportProject, exportSupport, formatById, snapshot } from './export/exp
 import { TimelineView, timecode } from './ui/timeline.js';
 import { PreviewView } from './ui/preview.js';
 import { bindLibraryDrag, libraryHtml, paintPreviews, RAIL_IDS } from './ui/library.js';
+import { StockPanel } from './ui/stock.js';
+import { ShareController } from './ui/share.js';
 import { inspectorHtml, tabsFor } from './ui/inspector.js';
+import { createAi } from './ai/features.js';
 
 const root = document.querySelector('#app');
+/** The AI features (ai/features.js), made once the app's API exists (start-up). */
+let ai = null;
 const desktop = native.isDesktop();
 const appWindow = desktop ? getCurrentWindow() : null;
 const popups = new PopupHost();
@@ -190,6 +197,27 @@ library.onChange(frameThrottle(() => {
   renderStatus();
 }));
 
+// Free online media (left panel › Online media) and sharing the exported video (File › Share).
+const stock = new StockPanel({
+  t, notify, showError, project: () => project(), dropPayload, importBlob, clipboardWrite: native.clipboardWrite,
+  render: frameThrottle(() => { if (state.settings.leftRail === 'stock' && !state.showStart) renderLibraryKeepFocus(); }),
+  projectEnd: () => (project() ? projectDuration(project()) : 0),
+});
+const sharing = new ShareController({
+  t, desktop, popups, native, notify, showError, hasProject: () => Boolean(state.doc), savePackage: () => savePackage(), buildPackage: () => buildPackage(), exportVideo: () => run('exportVideo'),
+});
+
+/** Redraws the library and puts the focus back in the search box when it was there (typing goes on). */
+function renderLibraryKeepFocus() {
+  const focused = document.activeElement?.matches?.('[data-stock-query]');
+  const caret = focused ? document.activeElement.selectionStart : null;
+  renderLibrary();
+  if (!focused) return;
+  const input = root.querySelector('[data-stock-query]');
+  input?.focus();
+  if (caret != null) input?.setSelectionRange(caret, caret);
+}
+
 /** Media of a file the user chose: probed for its length and size. */
 async function mediaFromUrl(url, { name, kind, path = null, webId = null, size = 0, recorded = false }) {
   const info = await probeUrl(url, kind).catch(() => null);
@@ -227,7 +255,7 @@ async function importFiles(files, { place = null } = {}) {
 }
 
 /** A blob made here (a recording, speech, a still): stored as a file (desktop) or in the browser, then added. */
-async function importBlob(blob, name, { place = null, recorded = true } = {}) {
+async function importBlob(blob, name, { place = null, recorded = true, credit = null } = {}) {
   const kind = mediaKindOf(name, blob.type);
   let media;
   if (desktop) {
@@ -239,6 +267,8 @@ async function importBlob(blob, name, { place = null, recorded = true } = {}) {
     await native.storeWebMedia(webId, blob).catch(() => {});
     media = await mediaFromUrl(URL.createObjectURL(blob), { name, kind, webId, size: blob.size, recorded });
   }
+  // Free online media keep who made them and their license (the tooltip, the credits text).
+  if (credit) media.credit = credit;
   return addMediaItems([media], { place });
 }
 
@@ -347,6 +377,7 @@ async function checkMedia() {
   const missing = missingMedia();
   refreshAll();
   if (missing.length) popups.open('missing', { items: missing.map((m) => ({ id: m.id, name: m.name, path: m.path, kind: m.kind })) });
+  else ai?.syncMasks(); // background removal: masks from the AI cache, or made again
 }
 
 // ───────────────────────── editing (every change is one undo step)
@@ -386,6 +417,7 @@ function afterChange({ quiet = false } = {}) {
   renderTitleProject();
   renderToolbarState();
   persistSession();
+  ai?.syncMasks();
 }
 
 /** Lets go of media no open tab uses (the other tabs' videos keep theirs). */
@@ -471,7 +503,9 @@ function clipOf(payload, p) {
     case 'sticker': return makeClip('sticker', { duration: s.textSeconds, name: nameOf(STICKERS.find((x) => x.id === payload.id), L), sticker: { kind: payload.id }, transform: { scale: 0.8 }, animIn: 'pop', animOut: 'fade' });
     case 'background':
     case 'overlay': {
-      const bg = backgroundById(payload.id);
+      // The clip keeps a copy of the generator: it keeps drawing when a custom background is changed or deleted.
+      const bg = backgroundById(payload.id) ?? customBackgroundById(s.customBackgrounds, payload.id);
+      if (!bg) return null;
       return makeClip('background', { duration: s.imageSeconds, name: nameOf(bg, L), generator: { ...bg.generator } });
     }
     case 'music':
@@ -500,6 +534,7 @@ function dropPayload(payload, { at = null, trackId = null } = {}) {
   if (payload.kind === 'template') return newFromTemplate(payload.id);
   if (!state.doc) newProject({ silent: true });
   if (payload.kind === 'transition') return applyTransition(payload.id, { at, trackId });
+  if (payload.kind === 'stock') return stock.add(payload.id, { at, trackId, select: true });
   if (payload.kind === 'media') {
     const media = project().media.find((m) => m.id === payload.id);
     if (!media) return undefined;
@@ -636,6 +671,8 @@ function inspectorAction(id) {
   switch (id) {
     case 'export': return run('exportVideo');
     case 'snapshot': return run('snapshot');
+    case 'aiReanalyse': return clips[0] ? ai?.reanalyse(clips[0]) : undefined;
+    case 'aiTitle': return run('aiTitle');
     case 'rotateLeft': return apply('op.rotate', () => { for (const c of clips) c.transform.rotation = ((c.transform.rotation - 90 + 540) % 360) - 180; });
     case 'rotateRight': return apply('op.rotate', () => { for (const c of clips) c.transform.rotation = ((c.transform.rotation + 90 + 540) % 360) - 180; });
     case 'flipH': return apply('op.flip', () => { for (const c of clips) c.transform.flipH = !c.transform.flipH; });
@@ -695,7 +732,9 @@ function applyTextStyle(id) {
   apply('op.textStyle', () => {
     for (const c of selectedClips().filter((x) => x.text)) {
       const content = c.text.content;
-      c.text = { ...c.text, stroke: '', strokeWidth: 0, box: '', letterSpacing: 0, upper: false, italic: false, font: '', ...style.text, content };
+      const base = { ...c.text, stroke: '', strokeWidth: 0, box: '', letterSpacing: 0, upper: false, italic: false, underline: false, font: '', shadowColor: 'rgba(0,0,0,0.55)', boxOpacity: 1, boxPadding: 0.4, boxRadius: 0.25, lineHeight: 1.2 };
+      for (const key of TEXT_EXTRA_KEYS) delete base[key];
+      c.text = { ...base, ...style.text, content };
       if (style.animIn) c.animIn = style.animIn;
     }
   });
@@ -1229,31 +1268,39 @@ async function saveBytes(bytes, name, ext, mime) {
 const PACKAGE_PROJECT = 'project.myclip';
 const PACKAGE_PREFIX = 'package:';
 
-/** Saves the project and every media file it uses as one .myclipz file. */
-async function savePackage() {
+/** The project and every media file it uses as the bytes of one .myclipz file: { bytes, name } (null: no project). */
+async function buildPackage() {
   const d = state.doc;
-  if (!d) return;
+  if (!d) return null;
+  const p = cloneProject(d.project);
+  const files = [];
+  await withProgress('progress.package', docName(), async () => {
+    for (const m of p.media) {
+      if (m.generated) continue;
+      const url = await library.url(d.project.media.find((x) => x.id === m.id));
+      if (!url) continue;
+      const bytes = new Uint8Array(await (await fetch(url)).arrayBuffer());
+      const entry = `media/${m.id}-${fileSafe(m.name)}`;
+      files.push({ name: entry, bytes });
+      m.path = `${PACKAGE_PREFIX}${entry}`;
+      m.webId = null;
+    }
+  });
+  files.unshift({ name: PACKAGE_PROJECT, bytes: new TextEncoder().encode(serializeProject(p)) });
+  return { bytes: zipStore(files), name: `${fileSafe(stripExtension(docName()) || p.name)}.myclipz` };
+}
+
+/** Saves the project and every media file it uses as one .myclipz file; returns where (null: not saved). */
+async function savePackage() {
   try {
-    const p = cloneProject(d.project);
-    const files = [];
-    await withProgress('progress.package', docName(), async () => {
-      for (const m of p.media) {
-        if (m.generated) continue;
-        const url = await library.url(d.project.media.find((x) => x.id === m.id));
-        if (!url) continue;
-        const bytes = new Uint8Array(await (await fetch(url)).arrayBuffer());
-        const entry = `media/${m.id}-${fileSafe(m.name)}`;
-        files.push({ name: entry, bytes });
-        m.path = `${PACKAGE_PREFIX}${entry}`;
-        m.webId = null;
-      }
-    });
-    files.unshift({ name: PACKAGE_PROJECT, bytes: new TextEncoder().encode(serializeProject(p)) });
-    const bytes = zipStore(files);
-    const saved = await saveBytes(bytes, `${fileSafe(stripExtension(docName()) || p.name)}.myclipz`, 'myclipz', 'application/zip');
-    if (saved) notify('success', t('notice.packageSaved', { name: baseName(saved), size: formatBytes(bytes.length) }));
+    const pack = await buildPackage();
+    if (!pack) return null;
+    const saved = await saveBytes(pack.bytes, pack.name, 'myclipz', 'application/zip');
+    if (saved) notify('success', t('notice.packageSaved', { name: baseName(saved), size: formatBytes(pack.bytes.length) }));
+    return saved;
   } catch (error) {
     showError('error.package', error);
+    return null;
   }
 }
 
@@ -1338,7 +1385,10 @@ async function exportVideo({ format = null } = {}) {
     const where = await saveBytes(result.bytes, name, def.ext, def.mime);
     if (!where) { popups.close('rendering'); notify('info', t('notice.exportCancelled')); return; }
     state.lastExport = where;
-    post({ type: 'render-done', path: where, size: result.bytes.byteLength ?? result.bytes.length });
+    const size = result.bytes.byteLength ?? result.bytes.length;
+    // What File › Share offers: the file (desktop), or its bytes (web: the share sheet needs them).
+    sharing.exported({ name: baseName(where), path: desktop ? where : null, size, bytes: desktop ? null : result.bytes, type: def.mime });
+    post({ type: 'render-done', path: where, size });
     notify('success', t('notice.exported', { name: baseName(where), method: t(`export.method.${result.method}`) }));
   } catch (error) {
     if (exportAbort?.signal.aborted) { popups.close('rendering'); notify('info', t('notice.exportCancelled')); return; }
@@ -1375,7 +1425,21 @@ async function saveSnapshot() {
 let recorder = null;
 let recordTimer = 0;
 
-const recordSupport = () => ({ screen: canRecordScreen(), camera: canRecord(), screenCamera: canRecordScreen(), audio: canRecord() });
+const recordSupport = () => ({ screen: canRecordScreen(), camera: canRecord(), screenCamera: canRecordScreen(), audio: canRecord(), photo: canRecord(), screenshot: canRecordScreen() });
+
+/** Takes the still of a photo or screenshot session from its live preview and puts it at the playhead. */
+async function takeStill() {
+  const mode = state.recording?.mode;
+  const video = root.querySelector('#rec-preview video');
+  if (!mode || !video?.videoWidth) return;
+  const canvas = Object.assign(document.createElement('canvas'), { width: video.videoWidth, height: video.videoHeight });
+  canvas.getContext('2d').drawImage(video, 0, 0);
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+  cancelRecording();
+  if (!blob) return;
+  const stamp = new Date().toISOString().slice(0, 19).replace(/[T:]/g, '-');
+  await importBlob(blob, `${t(`record.file.${mode}`)}-${stamp}.png`, { place: { at: time(), select: true } });
+}
 
 async function openRecorder(mode) {
   if (state.recording) return;
@@ -1470,10 +1534,11 @@ async function textToSpeech(text = '') {
 
 function addCaptionHere() { dropPayload({ kind: 'caption' }, { at: time() }); }
 
-async function captionsFromScript() {
+/** `script`: text to start with (a script written by the AI server, ai/features.js). */
+async function captionsFromScript(script = '') {
   if (!state.doc) newProject({ silent: true });
   const range = selectionRange();
-  const result = await popups.open('captionscript', { selection: range });
+  const result = await popups.open('captionscript', { selection: range, script: typeof script === 'string' ? script : '' });
   if (!result?.script) return;
   const p = project();
   const span = result.place === 'selection' && range ? range : { from: 0, to: Math.max(projectDuration(p), 5) };
@@ -1608,6 +1673,7 @@ const commands = {
   saveAs: { icon: 'saveAs', label: 'action.saveAs', key: 'Ctrl+Shift+S', enabled: hasDoc, run: () => saveDoc({ saveAs: true }) },
   saveTemplate: { icon: 'template', label: 'action.saveTemplate', enabled: hasDoc, run: () => saveDoc({ template: true }) },
   savePackage: { icon: 'packageFile', label: 'action.savePackage', enabled: () => hasDoc() && !state.exporting, run: () => savePackage() },
+  share: { icon: 'share', label: 'action.share', enabled: () => !state.exporting, run: () => sharing.show() },
   importMedia: { icon: 'importMedia', label: 'action.importMedia', key: 'Ctrl+I', run: () => importMediaDialog() },
   exportVideo: { icon: 'exportVideo', label: 'action.exportVideo', key: 'Ctrl+E', enabled: hasDoc, run: () => exportVideo() },
   exportGif: { icon: 'exportGif', label: 'action.exportGif', enabled: hasDoc, run: () => exportVideo({ format: 'gif' }) },
@@ -1654,6 +1720,12 @@ const commands = {
   addCaption: { icon: 'captions', label: 'captions.add', run: () => addCaptionHere() },
   captionsFromScript: { icon: 'captionScript', label: 'captions.fromScript', run: () => captionsFromScript() },
   importCaptions: { icon: 'captionImport', label: 'captions.import', run: () => importCaptions() },
+  // AI (ai/features.js): the offline AI pack, and the AI server of Settings › AI
+  aiCaptions: { icon: 'aiCaptions', label: 'ai.captionsAction', enabled: hasDoc, run: () => ai?.captions() },
+  aiTranslate: { icon: 'aiTranslate', label: 'ai.translateAction', enabled: () => hasDoc() && captionCues(project()).length > 0, run: () => ai?.translate() },
+  aiScript: { icon: 'aiScript', label: 'ai.scriptAction', run: () => { if (!state.doc) newProject({ silent: true }); return ai?.script(); } },
+  aiTitle: { icon: 'aiTitle', label: 'ai.titleAction', run: () => { if (!state.doc) newProject({ silent: true }); return ai?.title(); } },
+  aiRemoveBg: { icon: 'aiCutout', label: 'ai.removeBg', enabled: () => selectedClips().some((c) => c.type === 'video' || c.type === 'image'), checked: () => Boolean(primaryClip()?.removeBg), run: () => ai?.toggleRemoveBg(!primaryClip()?.removeBg) },
   textToSpeech: { icon: 'speech', label: 'action.textToSpeech', enabled: () => desktop, run: () => textToSpeech() },
   recordScreen: { icon: 'recordScreen', label: 'action.recordScreen', enabled: () => canRecordScreen() && !state.recording, run: () => { if (!state.doc) newProject({ silent: true }); openRecorder('screen'); } },
   recordCamera: { icon: 'recordCamera', label: 'action.recordCamera', enabled: () => canRecord() && !state.recording, run: () => openRecorder('camera') },
@@ -1792,7 +1864,7 @@ const SUBMENUS = {
   speed: { icon: 'speedClip', items: ['speed:0.5', 'speed:1', 'speed:2', '-', 'reverseClip'] },
   layout: { icon: 'layout', items: LAYOUTS.map((l) => `layout:${l.id}`) },
   record: { icon: 'railRecord', items: ['recordScreen', 'recordCamera', 'recordScreenCamera', 'recordAudio', '-', 'textToSpeech'] },
-  captions: { icon: 'captions', items: ['addCaption', 'captionsFromScript', 'importCaptions', '-', 'exportSrt', 'exportVtt'] },
+  captions: { icon: 'captions', items: ['addCaption', 'captionsFromScript', 'importCaptions', '-', 'aiCaptions', 'aiTranslate', 'aiScript', '-', 'exportSrt', 'exportVtt'] },
   markers: { icon: 'marker', items: ['markerAdd', 'markerPrev', 'markerNext'] },
   tracks: { icon: 'trackAdd', items: ['addVideoTrack', 'addAudioTrack'] },
   aspect: { icon: 'aspectMenu', items: Object.keys(ASPECTS).map((id) => `aspect:${id}`) },
@@ -1804,9 +1876,9 @@ const SUBMENUS = {
 };
 const sub = (key) => ({ sub: key });
 const MENUS = {
-  file: ['new', 'newTab', 'newFromTemplate', 'open', 'startPage', 'recent', 'clearRecent', '-', 'save', 'saveAs', 'saveTemplate', 'savePackage', '-', 'importMedia', sub('exportTo'), 'missingMedia', '-', 'closeProject', '-', 'exit'],
+  file: ['new', 'newTab', 'newFromTemplate', 'open', 'startPage', 'recent', 'clearRecent', '-', 'save', 'saveAs', 'saveTemplate', 'savePackage', '-', 'importMedia', sub('exportTo'), 'share', 'missingMedia', '-', 'closeProject', '-', 'exit'],
   edit: ['undo', 'redo', '-', 'cut', 'copy', 'paste', 'duplicate', '-', 'delete', 'rippleDelete', '-', 'selectAll', 'clearSelection'],
-  menuClip: ['split', 'renameClip', '-', sub('speed'), 'muteClip', 'detachAudio', 'freezeFrame', '-', 'removeSilence', 'denoise', 'cleanVoice', '-', 'fadeBoth', 'addTransition', sub('layout'), 'rotateRight', 'flipH', '-', 'closeGaps'],
+  menuClip: ['split', 'renameClip', '-', sub('speed'), 'muteClip', 'detachAudio', 'freezeFrame', '-', 'removeSilence', 'denoise', 'cleanVoice', '-', 'aiCaptions', 'aiTranslate', 'aiRemoveBg', '-', 'fadeBoth', 'addTransition', sub('layout'), 'rotateRight', 'flipH', '-', 'closeGaps'],
   menuInsert: ['importMedia', sub('record'), '-', 'addText', sub('captions'), 'addMusic', '-', 'autoVideo', '-', sub('markers'), sub('tracks')],
   view: [sub('playback'), sub('timelineView'), sub('previewQuality'), sub('aspect'), '-', sub('panels'), sub('appearance')],
   help: ['tutorial', 'tutorialDoc', 'tutorialVideo', 'userGuide', 'shortcuts', '-', 'settings', 'videoSettings', 'about'],
@@ -1853,6 +1925,7 @@ function renderShell() {
     ${desktop ? `<div class="resize-grip" data-resize-grip title="${escapeHtml(t('tip.resize'))}" aria-label="${escapeHtml(t('tip.resize'))}" role="separator">${icon('grip')}</div>` : `<div class="resize-grip static" title="${escapeHtml(t('tip.resize'))}" aria-hidden="true">${icon('grip')}</div>`}
     <div id="tutorial-layer"></div>`;
   bindLibraryDrag(root.querySelector('#left-panel'));
+  stock.bind(root.querySelector('#left-panel'));
 }
 
 let preview = null;
@@ -2012,7 +2085,10 @@ function renderInspector() {
   const focused = document.activeElement;
   if (focused && panel.contains(focused) && focused.matches('textarea, input[type="text"]')) return;
   const scroll = panel.querySelector('.ins-body')?.scrollTop ?? 0;
+  const styleScroll = panel.querySelector('.ins-style-grid')?.scrollTop ?? 0;
   panel.innerHTML = state.doc ? `${inspectorHtml(appApi)}` : '';
+  const styles = panel.querySelector('.ins-style-grid');
+  if (styles) { styles.scrollTop = styleScroll; paintPreviews(styles, { language: lang() }); }
   const body = panel.querySelector('.ins-body');
   if (body) body.scrollTop = scroll;
   panel.insertAdjacentHTML('afterbegin', panelButton('rightPanel'));
@@ -2384,6 +2460,33 @@ async function withProgress(titleKey, name, task) {
   }
 }
 
+// ───────────────────────── custom backgrounds (left panel › Backgrounds › My backgrounds)
+
+/** Opens the background editor for a new background (id null) or a saved one; saves or deletes what it answers. */
+async function editCustomBackground(id = null) {
+  const list = state.settings.customBackgrounds ?? [];
+  const item = id ? list.find((b) => b.id === id) ?? null : null;
+  if (id && !item) return undefined;
+  const result = await popups.open('background', { item, count: list.length });
+  if (!result) return undefined;
+  const current = state.settings.customBackgrounds ?? [];
+  if (result.action === 'delete' && item) {
+    if (state.settings.confirmDelete) {
+      const choice = await ask({ icon: 'trash', title: t('bgCustom.deleteTitle'), message: t('bgCustom.deleteMessage', { name: item.name || t('bgCustom.untitled') }), buttons: [{ id: 'cancel', label: t('confirm.cancel') }, { id: 'delete', label: t('action.delete'), danger: true, primary: true }] });
+      if (choice !== 'delete') return undefined;
+    }
+    updateSettings({ customBackgrounds: removeCustomBackground(current, item.id) }, { quiet: true });
+    notify('info', t('bgCustom.deleted', { name: item.name || t('bgCustom.untitled') }));
+  } else if (result.action === 'save' && result.item) {
+    const saved = { ...result.item, id: item?.id ?? newCustomId() };
+    const name = saved.name?.trim() || t('bgCustom.defaultName', { n: current.length + 1 });
+    updateSettings({ customBackgrounds: saveCustomBackground(current, { ...saved, name }) }, { quiet: true });
+    notify('success', t(item ? 'bgCustom.updated' : 'bgCustom.saved', { name }));
+    if (result.add) { renderLibrary(); return dropPayload({ kind: 'background', id: saved.id }); }
+  } else return undefined;
+  return renderLibrary();
+}
+
 // ───────────────────────── confirmation & exit
 
 async function ask(params) {
@@ -2518,6 +2621,8 @@ function contextMenu(event, kind, payload = {}) {
     ];
     if (clip.type === 'video' || clip.type === 'audio') items.push({ separator: true }, ...menuItems([sub('speed'), 'muteClip', ...(clip.type === 'video' ? ['detachAudio', 'freezeFrame'] : []), '-', 'removeSilence', 'denoise', 'cleanVoice']));
     if (isVisual(clip)) items.push({ separator: true }, ...menuItems(['fadeBoth', 'addTransition', sub('layout'), 'rotateRight', 'flipH']));
+    const aiItems = [...(clip.type === 'video' || clip.type === 'audio' ? ['aiCaptions'] : []), ...(clip.type === 'caption' ? ['aiTranslate'] : []), ...(clip.type === 'video' || clip.type === 'image' ? ['aiRemoveBg'] : [])];
+    if (aiItems.length) { if (!state.selection.has(clip.id)) select([clip.id]); items.push({ separator: true }, ...menuItems(aiItems)); }
     if (clip.mediaId && library.missing.has(clip.mediaId)) { handlers['custom:relink'] = () => relinkMedia(clip.mediaId); items.push({ separator: true }, { id: 'custom:relink', label: t('media.relink'), icon: 'warning' }); }
     return showMenu(items, anchor, 'context', { handlers, header: { icon: 'menuClip', title: clip.name || t(`clip.${clip.type}`) } });
   }
@@ -2808,11 +2913,14 @@ function bindEvents() {
       return setClipField(target.dataset.clipField, target.tagName === 'SELECT' && /^\d+$/.test(target.value) ? Number(target.value) : value);
     }
     if (target.dataset.cueText) return commitLive();
+    if ('aiBgToggle' in target.dataset) return ai?.toggleRemoveBg(target.checked);
     if ('chromaToggle' in target.dataset) return apply('op.chroma', () => { for (const c of selectedClips()) c.chroma = target.checked ? { color: '#00ff00', similarity: 0.4, smoothness: 0.1, spill: 0.3 } : null; });
     if (target.dataset.projectField === 'name') return apply('op.rename', (p) => { p.name = target.value.trim(); });
     if (target.dataset.projectField === 'background') return apply('op.background', (p) => { p.background = target.value; });
     if (target.dataset.projectField === 'volume') return commitLive();
     if (target.dataset.brandColor !== undefined) { const colors = [...state.settings.brand.colors]; colors[Number(target.dataset.brandColor)] = target.value; updateSettings({ brand: { ...state.settings.brand, colors } }, { quiet: true }); return renderLibrary(); }
+    if ('textCategory' in target.dataset) { state.textCategory = target.value; root.querySelector('#left-panel .lib-scroll')?.scrollTo(0, 0); return renderLibrary(); }
+    if ('insTextCategory' in target.dataset) { state.insTextCategory = target.value; root.querySelector('.ins-style-grid')?.scrollTo(0, 0); return renderInspector(); }
     if ('brandFont' in target.dataset) return updateSettings({ brand: { ...state.settings.brand, font: target.value } }, { quiet: true });
     if (target.dataset.libSetting === 'recordMic') { state.recordMic = target.checked; return undefined; }
     if ('startToggle' in target.dataset) return updateSettings({ showStartPage: target.checked }, { quiet: true });
@@ -2958,11 +3066,13 @@ function bindEvents() {
 
 function libraryAction(id) {
   if (id.startsWith('record:')) return openRecorder(id.slice('record:'.length));
+  if (id === 'bg-custom-new' || id.startsWith('bg-custom-edit:')) return editCustomBackground(id.startsWith('bg-custom-edit:') ? id.slice('bg-custom-edit:'.length) : null);
   switch (id) {
     case 'import': return importMediaDialog('all');
     case 'import-audio': return importMediaDialog('audio');
     case 'record-screen': return openRecorder('screen');
     case 'record-start': return startRecording();
+    case 'record-still': return takeStill();
     case 'record-stop': return stopRecording();
     case 'record-cancel': return cancelRecording();
     case 'tts': return textToSpeech();
@@ -2970,6 +3080,10 @@ function libraryAction(id) {
     case 'add-text': return dropPayload({ kind: 'text', id: 'plain' });
     case 'caption-add': return addCaptionHere();
     case 'caption-script': return captionsFromScript();
+    case 'ai-captions': return run('aiCaptions');
+    case 'ai-translate': return run('aiTranslate');
+    case 'ai-script': return run('aiScript');
+    case 'ai-title': return run('aiTitle');
     case 'caption-import': return importCaptions();
     case 'caption-export': return showMenu(menuItems(['exportSrt', 'exportVtt']), anchorFor('exportMenu'), 'context', { header: { icon: 'captionExport', title: t('captions.export') } });
     case 'brand-logo': return chooseBrandLogo();
@@ -2978,6 +3092,8 @@ function libraryAction(id) {
     case 'brand-color-add': updateSettings({ brand: { ...state.settings.brand, colors: [...state.settings.brand.colors, '#ffffff'].slice(0, 8) } }, { quiet: true }); return renderLibrary();
     case 'brand-apply': return applyBrand();
     case 'auto-video': return run('autoVideo');
+    case 'credits-copy': return stock.copyCredits();
+    case 'credits-card': return stock.creditsCard();
     default: return undefined;
   }
 }
@@ -3024,6 +3140,7 @@ function bindPopupActions() {
   popups.on('cancel-export', () => exportAbort?.abort());
   popups.on('open-exported', (data) => { if (data.path) native.openExternal(desktop ? data.path : '').catch((error) => showError('error.open', error)); });
   popups.on('show-exported', (data) => { if (desktop && data.path) native.invoke('reveal_path', { path: data.path }).catch((error) => showError('error.open', error)); });
+  sharing.bind(popups);
   popups.on('relink-media', (data) => relinkMedia(data.id));
   popups.on('relink-folder', () => relinkFolder());
   popups.on('raise-test-panic', () => native.invoke('raise_test_panic').catch((error) => showError('error.unexpected', error)));
@@ -3068,6 +3185,7 @@ const appApi = {
   apply,
   finishMove,
   dropPayload,
+  stock,
   dropFiles,
   toggleTrack,
   addTrack: () => addTrackCommand('visual'),
@@ -3103,10 +3221,14 @@ const appApi = {
   get recentDirs() { return state.recentDirs; },
   get preview() { return preview; },
   get timeline() { return timeline; },
+  get ai() { return ai; },
 };
+ai = createAi(appApi, { captionsFromScript, renderInspector });
 // The start page reads app.state.recent / recentDirs (shared with UMLMaker's page).
 Object.defineProperty(appState, 'recent', { get: () => state.recent });
 Object.defineProperty(appState, 'recentDirs', { get: () => state.recentDirs });
+Object.defineProperty(appState, 'textCategory', { get: () => state.textCategory ?? 'all' });
+Object.defineProperty(appState, 'insTextCategory', { get: () => state.insTextCategory ?? null });
 
 async function start() {
   renderShell();
@@ -3190,6 +3312,8 @@ window.__myvideoclip = {
   api: appApi,
   preview: () => preview,
   timeline: () => timeline,
+  stock: () => stock,
+  sharing: () => sharing,
   debug: () => ({ openMenu: state.openMenu, showStart: state.showStart, playing: state.playing, focus: document.activeElement?.outerHTML?.slice(0, 80) ?? null, pending: [...popups.pending.keys()] }),
   actions: {
     newProject, newFromTemplate, openSample, autoVideo, openPath, openText, saveDoc, select, apply, undo, redo, copySelected, paste, duplicate, deleteSelected, splitHere, dropPayload,
@@ -3200,6 +3324,7 @@ window.__myvideoclip = {
   },
   domain: { TEMPLATES, SAMPLE_PROJECTS, buildTemplate, buildSample, templateById, exportProject, snapshot, cloneProject, makeClip, RAIL_IDS },
   tutorial: () => tutorial,
+  ai: () => ai,
   screenChange: () => ({ running: screenChanging(), shown: shownScreen }),
 };
 

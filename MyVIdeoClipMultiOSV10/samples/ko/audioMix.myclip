@@ -4,7 +4,7 @@
  "kind": "project",
  "saved": "2026-12-15T00:00:00.000Z",
  "project": {
-  "id": "po3qhai005k20",
+  "id": "po8lclu007ajp",
   "name": "오디오 믹스",
   "aspect": "16:9",
   "width": 1920,
@@ -117,7 +117,7 @@
     "volume": 1
    },
    {
-    "id": "to3qhai005ld9",
+    "id": "to8lclu007bne",
     "kind": "visual",
     "name": "",
     "muted": false,
@@ -126,7 +126,7 @@
     "volume": 1
    },
    {
-    "id": "to3qhai005mm9",
+    "id": "to8lclu007ces",
     "kind": "audio",
     "name": "",
     "muted": false,
@@ -155,9 +155,9 @@
   ],
   "clips": [
    {
-    "id": "co3qhai005nno",
+    "id": "co8lclu007dud",
     "type": "background",
-    "trackId": "to3qhai005ld9",
+    "trackId": "to8lclu007bne",
     "start": 0,
     "duration": 20,
     "name": "",
@@ -226,12 +226,13 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhai005o32",
+    "id": "co8lclu007egv",
     "type": "audio",
-    "trackId": "to3qhai005mm9",
+    "trackId": "to8lclu007ces",
     "start": 0,
     "duration": 5,
     "name": "music-aac.m4a",
@@ -293,10 +294,11 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhai005ptx",
+    "id": "co8lclu007fsk",
     "type": "text",
     "trackId": "t5v",
     "start": 0.2,
@@ -382,10 +384,11 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhai005qbn",
+    "id": "co8lclu007g7v",
     "type": "audio",
     "trackId": "t6a",
     "start": 5,
@@ -449,10 +452,11 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhai005rdw",
+    "id": "co8lclu007hh7",
     "type": "text",
     "trackId": "t5v",
     "start": 5.2,
@@ -538,12 +542,13 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhai005s19",
+    "id": "co8lclu007i3n",
     "type": "audio",
-    "trackId": "to3qhai005mm9",
+    "trackId": "to8lclu007ces",
     "start": 10,
     "duration": 5,
     "name": "music-vorbis.oga",
@@ -605,10 +610,11 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhai005tzx",
+    "id": "co8lclu007j46",
     "type": "text",
     "trackId": "t5v",
     "start": 10.2,
@@ -694,10 +700,11 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhai005ut7",
+    "id": "co8lclu007kzb",
     "type": "audio",
     "trackId": "t6a",
     "start": 15,
@@ -761,10 +768,11 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhai005vi2",
+    "id": "co8lclu007ltq",
     "type": "text",
     "trackId": "t5v",
     "start": 15.2,
@@ -850,10 +858,11 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhai005wv7",
+    "id": "co8lclv007mjr",
     "type": "audio",
     "trackId": "t7a",
     "start": 0,
@@ -917,10 +926,11 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhaj005x6b",
+    "id": "co8lclv007n8z",
     "type": "text",
     "trackId": "t4v",
     "start": 0,
@@ -1006,10 +1016,11 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    }
   ],
   "markers": [],
-  "created": 0
+  "created": 1797311048466
  }
 }

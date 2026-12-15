@@ -2,6 +2,7 @@
 // names the hue, styles.css gives each hue a shade for light and for dark themes. Every
 // command has its own picture (test/unit/icons.test.js checks that no two commands share one).
 import { VIDEO_ICONS } from './icons-video.js';
+import { AI_ICONS } from './icons-ai.js';
 import { toneOf } from './icon-tones.js';
 
 const base = {
@@ -362,7 +363,7 @@ const base = {
 export const animationIcon = (kind) => `anim${kind[0].toUpperCase()}${kind.slice(1)}`;
 /** Numbered folders 1–10: the recent folders menu, so no two of its rows look the same. */
 const RECENT_DIR_ICONS = Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`recentDir${i + 1}`, `<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><text x="12" y="17" font-size="${i < 9 ? 8.5 : 7}" text-anchor="middle" fill="currentColor" stroke="none" font-family="sans-serif" font-weight="700">${i + 1}</text>`]));
-const paths = { ...base, ...VIDEO_ICONS, ...RECENT_DIR_ICONS };
+const paths = { ...base, ...VIDEO_ICONS, ...AI_ICONS, ...RECENT_DIR_ICONS };
 
 export const ICON_NAMES = Object.keys(paths);
 export const hasIcon = (name) => Object.hasOwn(paths, name);

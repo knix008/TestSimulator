@@ -111,7 +111,7 @@ function musicClip(p, id, duration, { volume = 0.6, fadeOut = 2, start = 0 } = {
 export const SAMPLE_PROJECTS = [
   {
     id: 'transitions', group: 'showcase', icon: 'trCross', aspect: '16:9',
-    ko: ['전환 효과 26종', '모든 장면 전환을 차례로 보여 줍니다'], en: ['All 26 transitions', 'Every scene transition, one after another'],
+    ko: ['전환 효과 27종', '모든 장면 전환을 차례로 보여 줍니다'], en: ['All 27 transitions', 'Every scene transition, one after another'],
     build(p, lang) {
       const colors = ['gradient0', 'gradient1', 'gradient2', 'gradient3', 'gradient4', 'gradient5', 'gradient6', 'gradient7', 'gradient8', 'gradient9', 'gradient10', 'gradient11'];
       TRANSITIONS.forEach((tr, i) => {
@@ -187,6 +187,65 @@ export const SAMPLE_PROJECTS = [
     },
   },
   {
+    id: 'colorGrading', group: 'showcase', icon: 'adjustSliders', aspect: '16:9',
+    ko: ['색 보정', '밝기·대비·채도·색온도를 장면마다 다르게'], en: ['Colour grading', 'Brightness, contrast, saturation and temperature per scene'],
+    build(p, lang) {
+      const grades = [
+        [L(lang, '원본', 'Original'), {}],
+        [L(lang, '따뜻하게', 'Warm'), { temperature: 0.6, saturation: 0.2 }],
+        [L(lang, '차갑게', 'Cool'), { temperature: -0.6, tint: 0.1 }],
+        [L(lang, '강한 대비', 'High contrast'), { contrast: 0.6, shadows: -0.3 }],
+        [L(lang, '바랜 필름', 'Faded film'), { fade: 0.5, saturation: -0.4, grain: 0.4 }],
+        [L(lang, '비네트', 'Vignette'), { vignette: 0.8, exposure: 0.2 }],
+      ];
+      grades.forEach(([name, adjust], i) => {
+        background(p, 'bokeh', i * 3, 3, { adjust, motion: 'kenBurns', transition: i ? { kind: 'crossfade', duration: 0.5 } : null });
+        text(p, 'tag', name, i * 3 + 0.3, 2.4, { y: 0.85, animIn: 'slideUp' });
+      });
+      musicClip(p, 'ambient', 18);
+    },
+  },
+  {
+    id: 'motionTour', group: 'showcase', icon: 'motionPan', aspect: '16:9',
+    ko: ['움직임 효과', '확대·축소·이동·켄 번스와 등장 애니메이션'], en: ['Motion tour', 'Zoom, pan, Ken Burns and entrance animations'],
+    build(p, lang) {
+      const moves = ['zoomIn', 'zoomOut', 'panLeft', 'panRight', 'panUp', 'panDown', 'kenBurns'];
+      const anims = ['pop', 'bounce', 'slideLeft', 'slideRight', 'drop', 'spin', 'wipe'];
+      moves.forEach((motion, i) => {
+        background(p, ['gradient1', 'gradient3', 'gradient5', 'gradient7', 'gradient9', 'gradient11', 'stripes'][i], i * 2.5, 2.5, { motion, transition: i ? { kind: 'slideLeft', duration: 0.5 } : null });
+        text(p, 'bold', motion, i * 2.5 + 0.3, 2, { y: 0.45, size: 110, animIn: anims[i] });
+      });
+      text(p, 'subtitle', L(lang, '장면마다 다른 움직임', 'A different move on every scene'), 0, 2.4, { y: 0.8 });
+      musicClip(p, 'upbeat', 17.5);
+    },
+  },
+  {
+    id: 'captionsShow', group: 'showcase', icon: 'captions', aspect: '9:16',
+    ko: ['자막 쇼', '대사 자막, 강조 글자, 이모지'], en: ['Caption show', 'Spoken captions, highlights and emoji'],
+    build(p, lang) {
+      background(p, 'flow', 0, 12, { motion: 'zoomIn' });
+      const lines = L(lang, ['안녕하세요!', '오늘은 자막을 보여 드릴게요', '한 줄씩 차례로 나타나요', '끝까지 봐 주셔서 고마워요'], ['Hello there!', "Today we're showing captions", 'They appear one line at a time', 'Thanks for watching to the end']);
+      lines.forEach((line, i) => put(p, makeClip('caption', { start: i * 3, duration: 3, name: line, text: { content: line }, transform: { y: 0.82 }, animIn: 'fade', animOut: 'fade' }), 4));
+      text(p, 'kinetic', L(lang, '자막', 'CAPTIONS'), 0.3, 5, { y: 0.3, size: 140, animIn: 'zoomIn' });
+      ['emojiSmile', 'emojiWow', 'emojiClap', 'emojiLove'].forEach((kind, i) => sticker(p, kind, i * 3 + 0.4, 2.4, { x: 0.5, y: 0.55, scale: 1.2 }));
+      musicClip(p, 'happy', 12);
+    },
+  },
+  {
+    id: 'splitScreen', group: 'showcase', icon: 'layoutPip', aspect: '16:9',
+    ko: ['분할 화면', '네 칸·두 칸 배치와 테두리 도형'], en: ['Split screen', 'Four-up and side-by-side layouts with frames'],
+    build(p, lang) {
+      background(p, 'solid0', 0, 12);
+      const quads = [[0.25, 0.25, 'gradient0'], [0.75, 0.25, 'gradient2'], [0.25, 0.75, 'gradient4'], [0.75, 0.75, 'gradient6']];
+      quads.forEach(([x, y, id], i) => background(p, id, i * 0.4, 6 - i * 0.4, { transform: { x, y, scale: 0.48 }, animIn: 'zoomIn', animOut: 'fade' }, 1 + i));
+      background(p, 'aurora', 6, 6, { transform: { x: 0.25, y: 0.5, scale: 0.48 }, animIn: 'slideRight' }, 1);
+      background(p, 'stars', 6, 6, { transform: { x: 0.75, y: 0.5, scale: 0.48 }, animIn: 'slideLeft' }, 2);
+      text(p, 'banner', L(lang, '네 칸', 'Four-up'), 0.5, 5, { y: 0.5, layer: 6 });
+      text(p, 'banner', L(lang, '두 칸', 'Side by side'), 6.5, 5, { y: 0.88, layer: 6 });
+      musicClip(p, 'corporate', 12);
+    },
+  },
+  {
     id: 'codecTour', group: 'media', icon: 'fileVideo', aspect: '16:9',
     ko: ['코덱 둘러보기', 'H.264·HEVC·VP8·VP9·AV1·MOV·AVI 를 이어 붙임'], en: ['Codec tour', 'H.264, HEVC, VP8, VP9, AV1, MOV and AVI in a row'],
     build(p, lang) {
@@ -256,6 +315,58 @@ export const SAMPLE_PROJECTS = [
       const beep = media(p, 'tone-pcm16.wav');
       put(p, makeClip('audio', { mediaId: beep.id, start: 0, duration: 1, in: 0, out: 1, volume: 0.4, name: beep.name }), 2);
       text(p, 'bold', L(lang, '오디오 믹스', 'Audio mix'), 0, 3, { y: 0.4 });
+    },
+  },
+  {
+    id: 'slowMotion', group: 'media', icon: 'speedClip', aspect: '16:9',
+    ko: ['슬로 모션', '60 fps 영상을 0.5배·0.25배로 느리게'], en: ['Slow motion', 'A 60 fps video at 0.5× and 0.25×'],
+    build(p, lang) {
+      mediaClip(p, 'h264-aac-1080p60.mp4', 0, { duration: 2, from: 0 });
+      mediaClip(p, 'h264-aac-1080p60.mp4', 2, { duration: 4, from: 2, speed: 0.5, volume: 0, transition: { kind: 'crossfade', duration: 0.4 } });
+      mediaClip(p, 'h264-aac-1080p60.mp4', 6, { duration: 4, from: 4, speed: 0.25, volume: 0, transition: { kind: 'crossfade', duration: 0.4 } });
+      text(p, 'tag', '1×', 0.2, 1.6, { y: 0.1, size: 56 });
+      text(p, 'tag', '0.5×', 2.2, 3.6, { y: 0.1, size: 56 });
+      text(p, 'tag', '0.25×', 6.2, 3.6, { y: 0.1, size: 56 });
+      text(p, 'cinema', L(lang, '슬로 모션', 'Slow motion'), 0, 2, { y: 0.5 });
+    },
+  },
+  {
+    id: 'quadVideo', group: 'media', icon: 'layoutTL', aspect: '16:9',
+    ko: ['네 영상 동시에', 'H.264·HEVC·VP9·AV1 을 한 화면에'], en: ['Four videos at once', 'H.264, HEVC, VP9 and AV1 on one screen'],
+    build(p, lang) {
+      background(p, 'solid0', 0, 6);
+      const files = [['h264-aac-720p30.mp4', 0.25, 0.25], ['hevc-aac-720p25.mp4', 0.75, 0.25], ['vp9-opus-720p30.webm', 0.25, 0.75], ['av1-opus-360p24.webm', 0.75, 0.75]];
+      files.forEach(([file, x, y], i) => {
+        mediaClip(p, file, 0, { duration: Math.min(6, media(p, file).duration), layer: 1 + i, volume: i ? 0 : 1, transform: { x, y, scale: 0.48 }, animIn: 'zoomIn' });
+        text(p, 'tag', file.split('-')[0].toUpperCase(), 0.3, 3.5, { x, y: y - 0.2, size: 36, layer: 6 });
+      });
+    },
+  },
+  {
+    id: 'reverseLoop', group: 'media', icon: 'reverseClip', aspect: '16:9',
+    ko: ['거꾸로 재생', 'MOV·AVI 를 앞으로, 다시 거꾸로'], en: ['Reverse loop', 'MOV and AVI forwards, then backwards'],
+    build(p, lang) {
+      mediaClip(p, 'h264-aac.mov', 0, { duration: 4 });
+      mediaClip(p, 'h264-aac.mov', 4, { duration: 4, reverse: true, volume: 0, transition: { kind: 'flash', duration: 0.3 } });
+      mediaClip(p, 'mpeg4-mp3.avi', 8, { duration: 4, transition: { kind: 'crossfade', duration: 0.5 } });
+      mediaClip(p, 'mpeg4-mp3.avi', 12, { duration: 4, reverse: true, volume: 0, transition: { kind: 'flash', duration: 0.3 } });
+      text(p, 'tag', L(lang, '앞으로 ▶', 'Forwards ▶'), 0.2, 3.6, { y: 0.1, size: 48 });
+      text(p, 'tag', L(lang, '◀ 거꾸로', '◀ Backwards'), 4.2, 3.6, { y: 0.1, size: 48 });
+      text(p, 'tag', L(lang, '앞으로 ▶', 'Forwards ▶'), 8.2, 3.6, { y: 0.1, size: 48 });
+      text(p, 'tag', L(lang, '◀ 거꾸로', '◀ Backwards'), 12.2, 3.6, { y: 0.1, size: 48 });
+    },
+  },
+  {
+    id: 'beatSlides', group: 'media', icon: 'waveform', aspect: '1:1',
+    ko: ['박자 슬라이드', '사진을 음악 박자에 맞춰 바꾸고 마커 표시'], en: ['Beat slides', 'Pictures cut to the beat of the music, with markers'],
+    build(p, lang) {
+      const files = ['still-1080p.png', 'still-4x3.jpg', 'still-4x5.webp', 'bars.bmp', 'animated.gif', 'still-1080p.png', 'still-4x3.jpg', 'still-4x5.webp'];
+      files.forEach((file, i) => {
+        mediaClip(p, file, i * 1.5, { duration: 1.5, motion: i % 2 ? 'zoomIn' : 'zoomOut', transition: i ? { kind: ['flash', 'zoomIn', 'slideLeft', 'glitch'][i % 4], duration: 0.3 } : null, transform: { fit: 'fill' } });
+        addMarker(p, i * 1.5, `${i + 1}`);
+      });
+      text(p, 'neon', L(lang, '박자에 맞춰!', 'On the beat!'), 0.2, 3, { y: 0.5 });
+      mediaClip(p, 'music-aac.m4a', 0, { duration: 12, volume: 0.8, audioFadeOut: 1.5 });
     },
   },
 ];

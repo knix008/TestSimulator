@@ -4,7 +4,7 @@
  "kind": "project",
  "saved": "2026-12-15T00:00:00.000Z",
  "project": {
-  "id": "po3qha6002lzn",
+  "id": "po8lciv002l9w",
   "name": "도형과 스티커",
   "aspect": "1:1",
   "width": 1080,
@@ -30,7 +30,7 @@
   ],
   "tracks": [
    {
-    "id": "to3qha6002shv",
+    "id": "to8lciw002sf0",
     "kind": "visual",
     "name": "",
     "muted": false,
@@ -39,7 +39,7 @@
     "volume": 1
    },
    {
-    "id": "to3qha6002uxh",
+    "id": "to8lciw002uox",
     "kind": "visual",
     "name": "",
     "muted": false,
@@ -48,7 +48,7 @@
     "volume": 1
    },
    {
-    "id": "to3qha6002w6l",
+    "id": "to8lciw002wit",
     "kind": "visual",
     "name": "",
     "muted": false,
@@ -57,7 +57,7 @@
     "volume": 1
    },
    {
-    "id": "to3qha70030w1",
+    "id": "to8lciw003021",
     "kind": "visual",
     "name": "",
     "muted": false,
@@ -66,7 +66,7 @@
     "volume": 1
    },
    {
-    "id": "to3qha700323x",
+    "id": "to8lciw0032l7",
     "kind": "visual",
     "name": "",
     "muted": false,
@@ -75,7 +75,7 @@
     "volume": 1
    },
    {
-    "id": "to3qha700347s",
+    "id": "to8lciw003423",
     "kind": "visual",
     "name": "",
     "muted": false,
@@ -84,7 +84,7 @@
     "volume": 1
    },
    {
-    "id": "to3qha70036a9",
+    "id": "to8lciw0036v3",
     "kind": "visual",
     "name": "",
     "muted": false,
@@ -93,7 +93,7 @@
     "volume": 1
    },
    {
-    "id": "to3qha70038x4",
+    "id": "to8lciw0038ur",
     "kind": "visual",
     "name": "",
     "muted": false,
@@ -102,7 +102,7 @@
     "volume": 1
    },
    {
-    "id": "to3qha7003ano",
+    "id": "to8lciw003a8b",
     "kind": "visual",
     "name": "",
     "muted": false,
@@ -111,7 +111,7 @@
     "volume": 1
    },
    {
-    "id": "to3qha7002yn0",
+    "id": "to8lciw002yjr",
     "kind": "visual",
     "name": "",
     "muted": false,
@@ -138,7 +138,7 @@
     "volume": 1
    },
    {
-    "id": "to3qha6002mjb",
+    "id": "to8lciv002m70",
     "kind": "visual",
     "name": "",
     "muted": false,
@@ -147,7 +147,7 @@
     "volume": 1
    },
    {
-    "id": "to3qha6002nkt",
+    "id": "to8lciv002nw0",
     "kind": "audio",
     "name": "",
     "muted": false,
@@ -158,9 +158,9 @@
   ],
   "clips": [
    {
-    "id": "co3qha6002oxs",
+    "id": "co8lciv002o2a",
     "type": "background",
-    "trackId": "to3qha6002mjb",
+    "trackId": "to8lciv002m70",
     "start": 0,
     "duration": 12,
     "name": "",
@@ -229,10 +229,11 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qha6002pli",
+    "id": "co8lciw002pf0",
     "type": "shape",
     "trackId": "t4v",
     "start": 0,
@@ -301,10 +302,11 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qha6002qwe",
+    "id": "co8lciw002qu0",
     "type": "shape",
     "trackId": "t3v",
     "start": 0.5,
@@ -373,12 +375,13 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qha6002rmb",
+    "id": "co8lciw002rgx",
     "type": "shape",
-    "trackId": "to3qha6002shv",
+    "trackId": "to8lciw002sf0",
     "start": 1,
     "duration": 11,
     "name": "",
@@ -445,12 +448,13 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qha6002tfi",
+    "id": "co8lciw002tuu",
     "type": "shape",
-    "trackId": "to3qha6002uxh",
+    "trackId": "to8lciw002uox",
     "start": 1.5,
     "duration": 10.5,
     "name": "",
@@ -517,12 +521,13 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qha6002vnk",
+    "id": "co8lciw002va9",
     "type": "shape",
-    "trackId": "to3qha6002w6l",
+    "trackId": "to8lciw002wit",
     "start": 2,
     "duration": 10,
     "name": "",
@@ -589,12 +594,13 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qha7002xl2",
+    "id": "co8lciw002xdh",
     "type": "shape",
-    "trackId": "to3qha7002yn0",
+    "trackId": "to8lciw002yjr",
     "start": 2.5,
     "duration": 9.5,
     "name": "",
@@ -661,12 +667,13 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qha7002zq5",
+    "id": "co8lciw002zv2",
     "type": "sticker",
-    "trackId": "to3qha70030w1",
+    "trackId": "to8lciw003021",
     "start": 4,
     "duration": 7.5,
     "name": "",
@@ -730,12 +737,13 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qha70031l1",
+    "id": "co8lciw0031nl",
     "type": "sticker",
-    "trackId": "to3qha700323x",
+    "trackId": "to8lciw0032l7",
     "start": 5.2,
     "duration": 6.5,
     "name": "",
@@ -799,12 +807,13 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qha700334p",
+    "id": "co8lciw0033o3",
     "type": "sticker",
-    "trackId": "to3qha700347s",
+    "trackId": "to8lciw003423",
     "start": 6.4,
     "duration": 5.5,
     "name": "",
@@ -868,12 +877,13 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qha700358s",
+    "id": "co8lciw0035lf",
     "type": "sticker",
-    "trackId": "to3qha70036a9",
+    "trackId": "to8lciw0036v3",
     "start": 7.6,
     "duration": 4.5,
     "name": "",
@@ -937,12 +947,13 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qha70037qc",
+    "id": "co8lciw0037xq",
     "type": "sticker",
-    "trackId": "to3qha70038x4",
+    "trackId": "to8lciw0038ur",
     "start": 8.8,
     "duration": 3.5,
     "name": "",
@@ -1006,12 +1017,13 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qha700391a",
+    "id": "co8lciw00390x",
     "type": "sticker",
-    "trackId": "to3qha7003ano",
+    "trackId": "to8lciw003a8b",
     "start": 10,
     "duration": 2.5,
     "name": "",
@@ -1075,12 +1087,13 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qha7003bkx",
+    "id": "co8lciw003btj",
     "type": "text",
-    "trackId": "to3qha7003ano",
+    "trackId": "to8lciw003a8b",
     "start": 0,
     "duration": 4,
     "name": "그래픽",
@@ -1164,12 +1177,13 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qha7003cev",
+    "id": "co8lciw003c85",
     "type": "audio",
-    "trackId": "to3qha6002nkt",
+    "trackId": "to8lciv002nw0",
     "start": 0,
     "duration": 12,
     "name": "Happy pluck",
@@ -1231,10 +1245,11 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    }
   ],
   "markers": [],
-  "created": 0
+  "created": 1797311048359
  }
 }

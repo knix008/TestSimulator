@@ -4,7 +4,7 @@
  "kind": "project",
  "saved": "2026-12-15T00:00:00.000Z",
  "project": {
-  "id": "po3qhao007iio",
+  "id": "po8lcnb00as9q",
   "name": "Text styles",
   "aspect": "16:9",
   "width": 1920,
@@ -57,7 +57,7 @@
     "volume": 1
    },
    {
-    "id": "to3qhao007jtg",
+    "id": "to8lcnb00at5r",
     "kind": "visual",
     "name": "",
     "muted": false,
@@ -66,7 +66,7 @@
     "volume": 1
    },
    {
-    "id": "to3qhao007k0x",
+    "id": "to8lcnb00au9r",
     "kind": "audio",
     "name": "",
     "muted": false,
@@ -77,9 +77,9 @@
   ],
   "clips": [
    {
-    "id": "co3qhao007lup",
+    "id": "co8lcnb00avtd",
     "type": "background",
-    "trackId": "to3qhao007jtg",
+    "trackId": "to8lcnb00at5r",
     "start": 0,
     "duration": 30,
     "name": "",
@@ -148,10 +148,11 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhao007m6o",
+    "id": "co8lcnb00aw3n",
     "type": "text",
     "trackId": "t5v",
     "start": 0,
@@ -237,10 +238,11 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhao007nls",
+    "id": "co8lcnb00ax0b",
     "type": "text",
     "trackId": "t5v",
     "start": 3,
@@ -326,10 +328,11 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhap007oem",
+    "id": "co8lcnb00ayv7",
     "type": "text",
     "trackId": "t5v",
     "start": 6,
@@ -415,10 +418,11 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhap007pwv",
+    "id": "co8lcnb00az98",
     "type": "text",
     "trackId": "t5v",
     "start": 9,
@@ -504,10 +508,11 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhap007qi4",
+    "id": "co8lcnb00b0cv",
     "type": "text",
     "trackId": "t5v",
     "start": 12,
@@ -593,10 +598,11 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhap007rsg",
+    "id": "co8lcnb00b1s9",
     "type": "text",
     "trackId": "t5v",
     "start": 15,
@@ -682,10 +688,11 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhap007sv4",
+    "id": "co8lcnb00b2oe",
     "type": "text",
     "trackId": "t5v",
     "start": 18,
@@ -771,10 +778,11 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhap007tdo",
+    "id": "co8lcnb00b337",
     "type": "text",
     "trackId": "t5v",
     "start": 21,
@@ -860,10 +868,11 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhap007u7c",
+    "id": "co8lcnb00b4o6",
     "type": "text",
     "trackId": "t5v",
     "start": 24,
@@ -949,10 +958,11 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhap007vcf",
+    "id": "co8lcnb00b51m",
     "type": "text",
     "trackId": "t5v",
     "start": 27,
@@ -1038,12 +1048,13 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhap007wdi",
+    "id": "co8lcnb00b6xt",
     "type": "audio",
-    "trackId": "to3qhao007k0x",
+    "trackId": "to8lcnb00au9r",
     "start": 0,
     "duration": 30,
     "name": "Chill lo-fi",
@@ -1105,10 +1116,11 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    }
   ],
   "markers": [],
-  "created": 0
+  "created": 1797311048519
  }
 }

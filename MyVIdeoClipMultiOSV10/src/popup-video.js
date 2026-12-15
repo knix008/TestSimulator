@@ -9,6 +9,9 @@ import { AUTOSAVE_MINUTES, IMAGE_SECONDS, PREVIEW_QUALITIES } from './domain/set
 import { EXPORT_FORMATS, estimateSize, GIF_MAX, outputSize, QUALITIES, RESOLUTIONS } from './export/exporter.js';
 import { AUTO_LENGTHS, AUTO_STYLES } from './domain/autocompose.js';
 import { MUSIC } from './domain/presets.js';
+import { qrSvg } from './domain/qr.js';
+import { AI_POPUPS } from './popup-ai.js';
+import { BACKGROUND_POPUPS } from './popup-background.js';
 
 const formatBytes = (bytes) => (bytes >= 1073741824 ? `${(bytes / 1073741824).toFixed(1)} GB` : bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : bytes >= 1024 ? `${Math.round(bytes / 1024)} KB` : `${Math.round(bytes)} B`);
 export const formatClock = (seconds) => {
@@ -249,7 +252,7 @@ const renderingPopup = {
         <div class="row muted"><span id="render-status">${h.escapeHtml(status)}</span><span class="grow"></span><span>${eta != null && !finished ? h.escapeHtml(h.t('render.left', { time: formatClock(eta) })) : ''}</span><b>${finished ? '100%' : percent == null ? '' : `${percent}%`}</b></div>
       </div>`,
       foot: finished
-        ? `${r.path ? h.button('render-folder', h.t('render.showFolder'), 'folderOpen', '', '', 'data-video="folder"') : ''}<span class="grow"></span>${h.button('render-open', h.t('render.open'), 'play', '', '', 'data-video="open"')}${h.button('close', h.t('common.done'), 'check', 'primary')}`
+        ? `${r.path ? h.button('render-folder', h.t('render.showFolder'), 'folderOpen', '', '', 'data-video="folder"') : ''}<span class="grow"></span>${h.button('render-share', h.t('share.action'), 'share', '', '', 'data-video="share"')}${h.button('render-open', h.t('render.open'), 'play', '', '', 'data-video="open"')}${h.button('close', h.t('common.done'), 'check', 'primary')}`
         : failed ? `<span class="grow"></span>${h.button('close', h.t('common.close'), 'close', 'primary')}`
           : `<span class="grow"></span>${h.button('render-cancel', h.t('render.cancel'), 'stop', 'danger', '', 'data-video="cancel"')}`,
     });
@@ -261,6 +264,7 @@ const renderingPopup = {
     if (what === 'cancel') { h.action('cancel-export'); return h.close({ cancelled: true }); }
     if (what === 'open') return h.action('open-exported', { path: r.path ?? '' });
     if (what === 'folder') return h.action('show-exported', { path: r.path ?? '' });
+    if (what === 'share') { h.action('share-open'); return h.close(null); }
     return undefined;
   },
   key(event, h) {
@@ -271,6 +275,72 @@ const renderingPopup = {
     if (message?.type === 'render-done') { h.state.render = { ...(h.state.render ?? {}), ...message, phase: 'done' }; h.render(); return true; }
     if (message?.type === 'render-failed') { h.state.render = { ...(h.state.render ?? {}), ...message, phase: 'failed' }; h.render(); return true; }
     return false;
+  },
+};
+
+// ───────────────────────── share
+//
+// The main window sends { type: 'share-state', file, share, busy, error, canShareFiles } whenever something
+// changes. `file` = { name, path?, size } is the last export; `share` = { url, name, size } while it is
+// shared on the local network (desktop).
+
+const sharePopup = {
+  render(h) {
+    const p = h.P();
+    const st = h.state.share ?? p;
+    const t = h.t;
+    const desktop = Boolean(st.desktop);
+    const file = st.file ?? null;
+    const share = st.share ?? null;
+    const busy = st.busy ?? '';
+    const fileRow = `<div class="row share-file">${h.icon(file ? 'fileVideo' : 'info')}<span class="path" title="${h.escapeHtml(file?.path ?? file?.name ?? '')}">${h.escapeHtml(file ? `${file.path ?? file.name}${file.size ? ` · ${formatBytes(file.size)}` : ''}` : t('share.noExport'))}</span></div>`;
+    let main;
+    if (!file) {
+      main = `<div class="share-actions">${h.button('share-export', t('share.exportFirst'), 'exportVideo', 'primary', '', 'data-video="export"')}</div>`;
+    } else if (!desktop) {
+      main = `<p class="muted small">${h.escapeHtml(t(st.canShareFiles ? 'share.webBlurb' : 'share.webDownloadBlurb'))}</p>
+        <div class="share-actions">${h.button('share-web', t(st.canShareFiles ? 'share.webShare' : 'share.download'), st.canShareFiles ? 'share' : 'download', 'primary', '', 'data-video="web"')}</div>`;
+    } else if (!share) {
+      main = `<p class="muted small">${h.escapeHtml(t('share.lanBlurb'))}</p>
+        <div class="share-actions">${h.button('share-start', t(busy === 'start' ? 'share.starting' : 'share.start'), 'share', 'primary', '', `data-video="start" ${busy ? 'disabled' : ''}`)}
+        ${h.button('share-folder', t('render.showFolder'), 'folderOpen', '', '', 'data-video="folder"')}</div>`;
+    } else {
+      let qr = '';
+      try { qr = qrSvg(share.url, { size: 168 }); } catch { qr = ''; }
+      main = `<div class="share-live">
+          <div class="share-qr" title="${h.escapeHtml(t('share.qrTip'))}">${qr}</div>
+          <div class="share-info">
+            <p class="small">${h.escapeHtml(t('share.lanLive', { name: share.name }))}</p>
+            <code class="share-url" aria-label="${h.escapeHtml(t('share.link'))}">${h.escapeHtml(share.url)}</code>
+            <div class="share-actions">${h.button('share-copy', t('share.copy'), 'copy', 'primary', '', 'data-video="copy"')}
+              ${h.button('share-folder', t('render.showFolder'), 'folderOpen', '', '', 'data-video="folder"')}
+              ${h.button('share-stop', t('share.stop'), 'stop', 'danger', '', 'data-video="stop"')}</div>
+            <p class="muted small">${h.icon('info')}<span>${h.escapeHtml(t('share.lanNote'))}</span></p>
+          </div>
+        </div>`;
+    }
+    const pack = `<h3 class="settings-section">${h.icon('packageFile')}<span>${h.escapeHtml(t('share.packageTitle'))}</span></h3>
+      <p class="muted small">${h.escapeHtml(t(desktop ? 'share.packageBlurb' : 'share.packageWebBlurb'))}</p>
+      <div class="share-actions">${h.button('share-package', t(busy === 'package' ? 'share.packing' : 'share.sendPackage'), 'packageFile', '', '', `data-video="package" ${busy || !st.hasProject ? 'disabled' : ''}`)}</div>`;
+    h.root.innerHTML = h.frame({
+      glyph: 'share', title: t('share.title'),
+      body: `<div class="share-view">${fileRow}${main}${st.error ? `<p class="share-error" role="alert">${h.icon('warning')}<span>${h.escapeHtml(st.error)}</span></p>` : ''}${pack}</div>`,
+      foot: `<span class="grow"></span>${h.button('close', t('common.close'), 'check', 'primary')}`,
+    });
+    h.fitHeight?.();
+    h.ready();
+  },
+  click(target, event, h) {
+    const what = target.dataset.video;
+    if (what === 'export') { h.action('share-export'); return h.close(null); }
+    if (['start', 'stop', 'copy', 'folder', 'web', 'package'].includes(what)) return h.action(`share-${what}`);
+    return undefined;
+  },
+  message(message, h) {
+    if (message?.type !== 'share-state') return false;
+    h.state.share = { ...(h.state.share ?? h.P()), ...message };
+    h.render();
+    return true;
   },
 };
 
@@ -330,7 +400,7 @@ const autoVideoPopup = {
         ${h.row('mediaLibrary', h.t('autoVideo.media'), `<span class="auto-media-head"><button class="button small" data-video="allMedia" title="${h.escapeHtml(h.t('autoVideo.allMedia'))}">${h.icon(all ? 'close' : 'check')}<span>${h.escapeHtml(all ? h.t('autoVideo.noneMedia') : h.t('autoVideo.allMedia'))}</span></button><span class="muted">${h.escapeHtml(h.t('autoVideo.chosen', { count: d.media.length, total: items.length }))}</span></span>`)}
         <div class="auto-media">${chips}</div>
         ${h.row('sparkles', h.t('autoVideo.style'), segments(h, 'style', AUTO_STYLES.map((s) => [s.id, h.t(`autoVideo.style.${s.id}`), s.icon]), d.style))}
-        <div class="row muted auto-style-note"><span>${h.escapeHtml(h.t(`autoVideo.styleNote.${d.style}`))}</span></div>
+        ${h.row('info', '', `<span class="muted">${h.escapeHtml(h.t(`autoVideo.styleNote.${d.style}`))}</span>`, h.t(`autoVideo.styleNote.${d.style}`))}
         ${h.row('clock', h.t('autoVideo.length'), segments(h, 'length', lengths, d.length))}
         ${h.row('music', h.t('autoVideo.music'), fieldSelect(h, 'music', music, d.music, h.t('autoVideo.music')).replace('data-icon="speech"', 'data-icon="music"'))}
         ${h.row('textTitle', h.t('autoVideo.titleText'), `<input type="text" data-video-field="title" value="${h.escapeHtml(d.title)}" placeholder="${h.escapeHtml(h.t('autoVideo.titlePlaceholder'))}" aria-label="${h.escapeHtml(h.t('autoVideo.titleText'))}" />`)}
@@ -358,7 +428,9 @@ const autoVideoPopup = {
 };
 
 export const VIDEO_POPUPS = {
-  export: exportPopup, newvideo: newVideoPopup, tts: ttsPopup, captionscript: captionScriptPopup, rendering: renderingPopup, missing: missingPopup, autovideo: autoVideoPopup,
+  export: exportPopup, newvideo: newVideoPopup, tts: ttsPopup, captionscript: captionScriptPopup, rendering: renderingPopup, missing: missingPopup, share: sharePopup, autovideo: autoVideoPopup,
+  ...AI_POPUPS, // ai (automatic captions, translation, script, title, AI progress) and Settings › AI
+  ...BACKGROUND_POPUPS, // background: the custom background editor
 };
 
 // ───────────────────────── Settings › Video

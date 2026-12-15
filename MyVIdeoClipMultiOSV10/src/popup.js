@@ -24,6 +24,7 @@ import {
 import { intervalLabel } from './ui/startpage.js';
 import { SHORTCUT_LIST } from './domain/shortcuts.js';
 import { VIDEO_POPUPS, videoSettingsHtml } from './popup-video.js';
+import { aiSettingsHtml } from './popup-ai.js';
 
 const desktop = native.isDesktop();
 const appWindow = desktop ? getCurrentWindow() : null;
@@ -298,6 +299,7 @@ const SETTINGS_TABS = [
   ['screenFx', 'viewSwitch', 'settings.screenFx'],
   ['popupFx', 'layers', 'settings.popupFx'],
   ['video', 'filmStrip', 'settings.video'],
+  ['ai', 'sparkles', 'settings.ai'],
   ['recent', 'recent', 'settings.recent'],
   ['shortcuts', 'keyboard', 'settings.shortcuts'],
 ];
@@ -306,7 +308,7 @@ function renderSettings() {
   const body = {
     general: settingsGeneral, start: settingsStart, appearance: settingsAppearance, font: settingsFont, background: settingsBackground,
     screenFx: settingsScreenFx, popupFx: settingsPopupFx,
-    video: () => videoSettingsHtml(helpers), recent: settingsRecent, shortcuts: settingsShortcuts,
+    video: () => videoSettingsHtml(helpers), ai: () => aiSettingsHtml(helpers), recent: settingsRecent, shortcuts: settingsShortcuts,
   }[state.tab]?.() ?? '';
   // A preview still playing survives the redraw (a setting saved here comes back as a storage change).
   const playing = root.querySelector('.transition-preview[data-playing]');

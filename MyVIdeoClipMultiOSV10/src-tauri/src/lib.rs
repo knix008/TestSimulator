@@ -27,7 +27,7 @@ const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreen
 /// (src/platform/popups.js POPUPS)
 const POPUP_KINDS: &[&str] = &[
     "settings", "about", "confirm", "error", "progress", "recent", "menu", "theme", "welcome", "color", "prompt", "export",
-    "newvideo", "tts", "captionscript", "rendering", "missing", "ai", "share", "autovideo",
+    "newvideo", "tts", "captionscript", "rendering", "missing", "ai", "share", "autovideo", "background",
 ];
 
 #[derive(Default)]
@@ -300,10 +300,17 @@ fn ai_cache_delete(app: AppHandle, prefix: String) -> Result<usize, String> {
 }
 
 /// A plain HTTP request to a local AI server (http:// only), for servers that refuse the app's origin.
+/// `body` is text (JSON); `body_base64` binary (a sound file to transcribe).
 #[tauri::command]
-async fn ai_http(method: String, url: String, headers: Vec<(String, String)>, body: Option<String>, timeout_secs: Option<u64>) -> Result<ai::HttpResponse, String> {
+async fn ai_http(method: String, url: String, headers: Vec<(String, String)>, body: Option<String>, body_base64: Option<String>, timeout_secs: Option<u64>) -> Result<ai::HttpResponse, String> {
+    use base64::Engine;
     let timeout = std::time::Duration::from_secs(timeout_secs.unwrap_or(300).clamp(1, 3600));
-    blocking(move || ai::request(&method, &url, &headers, body.as_deref().map(str::as_bytes), timeout)).await
+    let bytes = match (body, body_base64) {
+        (_, Some(encoded)) => Some(base64::engine::general_purpose::STANDARD.decode(encoded).map_err(|error| error.to_string())?),
+        (Some(text), None) => Some(text.into_bytes()),
+        (None, None) => None,
+    };
+    blocking(move || ai::request(&method, &url, &headers, bytes.as_deref(), timeout)).await
 }
 
 /// A bundled sample media file (`samples/media/<name>`): its path, now loadable by the page.

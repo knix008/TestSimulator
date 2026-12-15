@@ -9,7 +9,7 @@ const NOTE = { C: 0, 'C#': 1, D: 2, 'D#': 3, E: 4, F: 5, 'F#': 6, G: 7, 'G#': 8,
 const freq = (midi) => 440 * 2 ** ((midi - 69) / 12);
 
 /** A repeatable random stream (so a piece always sounds the same). */
-function random(seed) {
+export function random(seed) {
   let s = seed >>> 0 || 1;
   return () => { s ^= s << 13; s >>>= 0; s ^= s >> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; };
 }
@@ -29,7 +29,7 @@ function wave(kind, phase) {
   }
 }
 
-class Mix {
+export class Mix {
   constructor(seconds, rate = SYNTH_RATE) {
     this.rate = rate;
     this.length = Math.max(1, Math.round(seconds * rate));
@@ -58,7 +58,7 @@ class Mix {
       else if (t < a + d) env = 1 - (1 - s) * ((t - a) / d);
       else if (t < length) env = s;
       else env = s * Math.max(0, 1 - (t - length) / r);
-      const f = f0 * (1 + vibrato * Math.sin(TAU * 5.5 * t)) * 2 ** ((slide * t) / 12);
+      const f = f0 * (vibrato ? 1 + vibrato * Math.sin(TAU * 5.5 * t) : 1) * (slide ? 2 ** ((slide * t) / 12) : 1);
       phase += f / rate;
       low += k * (wave(kind, phase) - low);
       const v = low * env;

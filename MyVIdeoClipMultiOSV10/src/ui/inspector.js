@@ -3,8 +3,11 @@
 // Fade, Animation, Transition and Green screen. With nothing selected it shows the project (name,
 // shape, frame rate, background). Controls carry data-clip-field="path" (live while dragged, one
 // undo step on release) or data-clip-set="path=value"; the app applies them to every selected clip.
+import { fontOptionAttrs } from '../domain/fonts.js';
+import { presetLabel } from '../domain/cliplabel.js';
 import { ASPECTS, ASPECT_IDS, clipLabel, FRAME_RATES, hasSound, isVisual, mediaOf, MAX_SPEED, MIN_SPEED, projectDuration } from '../domain/project.js';
 import { ANIMATIONS, EFFECTS, FILTERS, FONTS, LAYOUTS, MOTIONS, nameOf, SWATCHES, TEXT_STYLES, TRANSITIONS } from '../domain/presets.js';
+import { TEXT_CATEGORIES, TEXT_CATEGORY_IDS } from '../domain/presets-text.js';
 import { transitionPartner } from '../domain/timeline.js';
 import { EASES, easeAt, VISUAL_KEYFRAME_PROPS, hasKeyframes, keyAt, keyframeTimes, nextKeyframeTime, previousKeyframeTime, valueAt } from '../domain/keyframes.js';
 import { icon } from '../icons.js';
@@ -45,7 +48,7 @@ export function inspectorHtml(app) {
   const tabs = tabsFor(clip);
   const tab = tabs.includes(app.settings().rightRail) ? app.settings().rightRail : tabs[0];
   const ctx = { app, t, project, clip, count: ids.length, L: app.language() };
-  const title = clip ? `${clipLabel(project, clip) || t(`clip.${clip.type}`)}${ids.length > 1 ? ` (+${ids.length - 1})` : ''}` : project.name || t('project.untitled');
+  const title = clip ? `${clipLabel(project, clip) || presetLabel(clip, app.language()) || t(`clip.${clip.type}`)}${ids.length > 1 ? ` (+${ids.length - 1})` : ''}` : project.name || t('project.untitled');
   const body = {
     project: projectTab, clip: clipTab, text: textTab, shape: shapeTab, color: colorTab, effects: effectsTab, speed: speedTab, audio: audioTab, fade: fadeTab, animation: animationTab, transition: transitionTab, chroma: chromaTab,
   }[tab](ctx);
@@ -157,14 +160,35 @@ function clipTab(ctx) {
       ${['l', 't', 'r', 'b'].map((side) => slider(ctx, `transform.crop.${side}`, t(`inspector.crop.${side}`), 'cropClip', { min: 0, max: 45, step: 1, unit: '%', scale: 100 })).join('')}` : ''}`;
 }
 
+/** The style a text has now (every field of the style matches; the fullest match wins), or null. */
+function styleOf(text) {
+  let best = null;
+  let most = 0;
+  for (const s of TEXT_STYLES) {
+    const fields = Object.entries(s.text ?? {}).filter(([key]) => key !== 'content');
+    if (fields.length > most && fields.every(([key, value]) => text[key] === value)) { best = s; most = fields.length; }
+  }
+  return best;
+}
+
+/** Text styles: a category, then that category's styles as small pictures (they scroll in their own box). */
+function textStylePicker(ctx) {
+  const { app, t, clip, L } = ctx;
+  const match = styleOf(clip.text);
+  const cat = TEXT_CATEGORY_IDS.includes(app.state.insTextCategory) ? app.state.insTextCategory : match?.cat ?? TEXT_CATEGORY_IDS[0];
+  const styles = TEXT_STYLES.filter((s) => s.cat === cat);
+  return `${row('filter', t('textCat.category'), `<select data-ins-text-category data-icon="${TEXT_CATEGORIES.find((c) => c.id === cat).icon}" aria-label="${escapeHtml(t('textCat.choose'))}">${TEXT_CATEGORIES.map((c) => `<option value="${c.id}" ${c.id === cat ? 'selected' : ''}>${escapeHtml(`${nameOf(c, L)} (${TEXT_STYLES.filter((s) => s.cat === c.id).length})`)}</option>`).join('')}</select>`)}
+    <div class="ins-style-grid" role="listbox" aria-label="${escapeHtml(t('inspector.textStyle'))}">${styles.map((s) => `<button class="ins-style ${s === match ? 'active' : ''}" data-text-style="${s.id}" role="option" aria-selected="${s === match}" title="${escapeHtml(nameOf(s, L))}"><canvas class="lib-canvas" width="192" height="108" data-preview="text:${s.id}" data-lazy></canvas><span>${escapeHtml(nameOf(s, L))}</span></button>`).join('')}</div>`;
+}
+
 function textTab(ctx) {
   const { app, t, clip, L } = ctx;
   const text = clip.text;
   const fonts = app.fontOptions();
   return `<textarea class="ins-text" rows="3" data-clip-field="text.content" data-focus-text aria-label="${escapeHtml(t('inspector.textContent'))}">${escapeHtml(text.content)}</textarea>
     ${heading('textStyle', t('inspector.textStyle'))}
-    <div class="ins-choices styles">${TEXT_STYLES.map((s) => `<button class="ins-choice" data-text-style="${s.id}" title="${escapeHtml(nameOf(s, L))}"><span>${escapeHtml(nameOf(s, L))}</span></button>`).join('')}</div>
-    ${row('font', t('inspector.font'), `<select data-clip-field="text.font" data-icon="font" aria-label="${escapeHtml(t('inspector.font'))}">${fonts.map(([v, label]) => `<option value="${escapeHtml(v)}" ${(text.font ?? '') === v ? 'selected' : ''}>${escapeHtml(label)}</option>`).join('')}</select>`)}
+    ${textStylePicker(ctx)}
+    ${row('font', t('inspector.font'), `<select data-clip-field="text.font" data-icon="font" aria-label="${escapeHtml(t('inspector.font'))}">${fonts.map(([v, label]) => `<option value="${escapeHtml(v)}" ${fontOptionAttrs(v)} ${(text.font ?? '') === v ? 'selected' : ''}>${escapeHtml(label)}</option>`).join('')}</select>`)}
     ${slider(ctx, 'text.size', t('inspector.size'), 'textTool', { min: 12, max: 400, step: 1 })}
     ${row('bold', t('inspector.weight'), `<select data-clip-field="text.weight" data-icon="bold" aria-label="${escapeHtml(t('inspector.weight'))}">${[300, 400, 500, 600, 700, 800, 900].map((w) => `<option value="${w}" ${Number(text.weight) === w ? 'selected' : ''}>${w}</option>`).join('')}</select>`)}
     ${row('textAlignCenter', t('inspector.align'), choice(ctx, 'text.align', [['left', t('inspector.alignLeft'), 'textAlignLeft'], ['center', t('inspector.alignCenter'), 'textAlignCenter'], ['right', t('inspector.alignRight'), 'textAlignRight']], text.align ?? 'center', { cls: 'icons-only' }))}
@@ -273,7 +297,20 @@ function chromaTab(ctx) {
     ${on ? `${colour(ctx, 'chroma.color', t('inspector.chromaColour'), 'fillColor', clip.chroma.color)}
       ${slider(ctx, 'chroma.similarity', t('inspector.chromaSimilarity'), 'filters', { min: 0, max: 100, unit: '%', scale: 100 })}
       ${slider(ctx, 'chroma.smoothness', t('inspector.chromaSmoothness'), 'adjFade', { min: 0, max: 100, unit: '%', scale: 100 })}
-      ${slider(ctx, 'chroma.spill', t('inspector.chromaSpill'), 'adjTint', { min: 0, max: 100, unit: '%', scale: 100 })}` : ''}`;
+      ${slider(ctx, 'chroma.spill', t('inspector.chromaSpill'), 'adjTint', { min: 0, max: 100, unit: '%', scale: 100 })}` : ''}
+    ${removeBgSection(ctx)}`;
+}
+
+/** Background removal (person cut-out) by the AI pack's model: on/off and how its masks stand. */
+function removeBgSection({ app, t, clip }) {
+  const on = Boolean(clip.removeBg);
+  const status = app.ai?.maskStatus(clip) ?? { state: 'missing' };
+  const text = status.state === 'working' ? t('ai.maskWorking', { done: status.done ?? 0, total: status.total ?? 0 })
+    : on && status.state === 'ready' ? t('ai.maskReady') : on ? t('ai.maskMissing') : t('ai.removeBgBlurb');
+  return `${heading('aiCutout', t('ai.removeBg'))}
+    ${row('aiCutout', t('ai.removeBg'), `<label class="switch-wrap"><input type="checkbox" data-ai-bg-toggle ${on ? 'checked' : ''} ${status.state === 'working' ? 'disabled' : ''} aria-label="${escapeHtml(t('ai.removeBg'))}" /><span class="switch" aria-hidden="true"></span></label>`)}
+    <p class="muted small" data-ai-mask-state="${status.state}">${escapeHtml(text)}</p>
+    ${on ? buttons([['aiReanalyse', 'refresh', t('ai.reanalyse'), status.state === 'working' ? 'disabled' : '']]) : ''}`;
 }
 
 export { mediaOf };

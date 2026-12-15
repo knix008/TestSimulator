@@ -340,6 +340,24 @@ export function drawTransition(ctx, a, b, p, kind, W, H, background = '#000000')
       ctx.restore();
       break;
     }
+    case 'checker': {
+      // Squares of a 8-wide board grow from their centres, the light squares first, then the dark ones.
+      ctx.drawImage(a, 0, 0);
+      const cols = 8;
+      const size = W / cols;
+      const rows = Math.ceil(H / size);
+      clipPathTo(ctx, () => {
+        for (let r = 0; r < rows; r += 1) {
+          for (let c = 0; c < cols; c += 1) {
+            const k = Math.min(1, Math.max(0, e * 2 - ((r + c) % 2) * 0.9));
+            if (k > 0) ctx.rect(c * size + (size * (1 - k)) / 2, r * size + (size * (1 - k)) / 2, size * k, size * k);
+          }
+        }
+      });
+      ctx.drawImage(b, 0, 0);
+      ctx.restore();
+      break;
+    }
     case 'blur': {
       const amount = Math.sin(p * Math.PI) * 18;
       ctx.filter = `blur(${amount}px)`;

@@ -93,6 +93,6 @@ Press Space to play it from the start.
 
 ## Next steps
 
-- Open the **Samples** on the start page to see how the 26 transitions, the text styles, green screen, picture in picture and vertical videos are made.
+- Open the **Samples** on the start page to see how the 27 transitions, the text styles, green screen, picture in picture and vertical videos are made.
 - **Record** captures the screen or the camera straight into your project.
 - **Settings › Shortcuts** lists every keyboard shortcut.

@@ -4,6 +4,8 @@
 export const ICON_TONES = ['blue', 'sky', 'indigo', 'purple', 'pink', 'red', 'orange', 'amber', 'yellow', 'green', 'teal', 'cyan', 'slate', 'brown'];
 
 const BY_MEANING = [
+  // Font kinds each keep their own colour, so a font list is easy to scan.
+  [/^fontSystem$/, 'blue'], [/^fontSerif$/, 'brown'], [/^fontMono$/, 'slate'], [/^fontScript$/, 'purple'], [/^fontDisplay$/, 'orange'], [/^fontHangul$/, 'green'],
   [/^record|Record|rec[A-Z]/, 'red'],
   [/music|sound|volume|audio|speech|wave|mic|voice/i, 'teal'],
   [/clapper|film|clip|frame|track|marker|playhead/i, 'purple'],

@@ -4,7 +4,7 @@
  "kind": "project",
  "saved": "2026-12-15T00:00:00.000Z",
  "project": {
-  "id": "po3qhaf0053zz",
+  "id": "po8lclf006tva",
   "name": "사진 이야기",
   "aspect": "4:5",
   "width": 1080,
@@ -132,7 +132,7 @@
     "volume": 1
    },
    {
-    "id": "to3qhaf0054b1",
+    "id": "to8lclf006u5z",
     "kind": "visual",
     "name": "",
     "muted": false,
@@ -141,7 +141,7 @@
     "volume": 1
    },
    {
-    "id": "to3qhaf0055fb",
+    "id": "to8lclf006vsr",
     "kind": "audio",
     "name": "",
     "muted": false,
@@ -152,9 +152,9 @@
   ],
   "clips": [
    {
-    "id": "co3qhag0056q8",
+    "id": "co8lclf006w50",
     "type": "image",
-    "trackId": "to3qhaf0054b1",
+    "trackId": "to8lclf006u5z",
     "start": 0,
     "duration": 3.5,
     "name": "still-4x5.webp",
@@ -216,12 +216,13 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhag0057d2",
+    "id": "co8lclf006xdl",
     "type": "image",
-    "trackId": "to3qhaf0054b1",
+    "trackId": "to8lclf006u5z",
     "start": 3.5,
     "duration": 3.5,
     "name": "still-1080p.png",
@@ -286,12 +287,13 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhag0058ej",
+    "id": "co8lclf006y64",
     "type": "image",
-    "trackId": "to3qhaf0054b1",
+    "trackId": "to8lclf006u5z",
     "start": 7,
     "duration": 3.5,
     "name": "still-4x3.jpg",
@@ -356,12 +358,13 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhag0059i7",
+    "id": "co8lclf006zim",
     "type": "image",
-    "trackId": "to3qhaf0054b1",
+    "trackId": "to8lclf006u5z",
     "start": 10.5,
     "duration": 3.5,
     "name": "bars.bmp",
@@ -426,12 +429,13 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhag005ajl",
+    "id": "co8lclf0070m8",
     "type": "image",
-    "trackId": "to3qhaf0054b1",
+    "trackId": "to8lclf006u5z",
     "start": 14,
     "duration": 3.5,
     "name": "animated.gif",
@@ -496,10 +500,11 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhag005bn3",
+    "id": "co8lclg0071yx",
     "type": "text",
     "trackId": "t5v",
     "start": 0.3,
@@ -585,12 +590,13 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhag005ce6",
+    "id": "co8lclg0072ay",
     "type": "audio",
-    "trackId": "to3qhaf0055fb",
+    "trackId": "to8lclf006vsr",
     "start": 0,
     "duration": 17.5,
     "name": "music-mp3.mp3",
@@ -652,10 +658,11 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    }
   ],
   "markers": [],
-  "created": 0
+  "created": 1797311048451
  }
 }

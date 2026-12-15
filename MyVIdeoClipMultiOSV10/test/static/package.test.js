@@ -86,10 +86,11 @@ test('the guide and the tutorial exist in both languages, with every picture the
 
 test('the sample projects open and use only the sample media', async () => {
   const { parseProjectText } = await import('../../src/domain/project.js');
+  const { SAMPLE_PROJECTS } = await import('../../src/domain/samples.js');
   const media = new Set(list('samples/media'));
   for (const lang of ['ko', 'en']) {
     const files = list(`samples/${lang}`).filter((f) => f.endsWith('.myclip'));
-    assert.equal(files.length, 12, `samples/${lang}`);
+    assert.equal(files.length, SAMPLE_PROJECTS.length, `samples/${lang}`);
     for (const file of files) {
       const { project } = parseProjectText(read(`samples/${lang}/${file}`));
       assert.ok(project.clips.length > 0, file);

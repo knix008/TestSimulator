@@ -26,6 +26,9 @@ src/domain/           pure data and rules (no DOM): testable under Node
                         backgrounds, overlays, music, sounds, fonts (Korean and English names)
   templates.js samples.js  project templates and the sample projects (built in code)
   captions.js           SRT/VTT parse and write, caption clips, cues from a script
+  keyframes.js          values that change over a clip's time (position, size, turn, opacity, volume):
+                        evaluate with ease, add/remove, next/previous, fix-ups for trim, split, speed
+  autocompose.js        automatic video: shots from media in a style, at a length, cut on the music's beat
   zip.js                .myclipz packages (store writer, stored/deflate reader)
   settings.js recent.js shortcuts.js helpdocs.js
 src/render/           drawing one frame

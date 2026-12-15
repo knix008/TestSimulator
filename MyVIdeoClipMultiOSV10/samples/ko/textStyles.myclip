@@ -4,7 +4,7 @@
  "kind": "project",
  "saved": "2026-12-15T00:00:00.000Z",
  "project": {
-  "id": "po3qha2001lfp",
+  "id": "po8lcid001lx9",
   "name": "글자 스타일",
   "aspect": "16:9",
   "width": 1920,
@@ -57,7 +57,7 @@
     "volume": 1
    },
    {
-    "id": "to3qha2001m6z",
+    "id": "to8lcid001mb4",
     "kind": "visual",
     "name": "",
     "muted": false,
@@ -66,7 +66,7 @@
     "volume": 1
    },
    {
-    "id": "to3qha2001njh",
+    "id": "to8lcid001nga",
     "kind": "audio",
     "name": "",
     "muted": false,
@@ -77,9 +77,9 @@
   ],
   "clips": [
    {
-    "id": "co3qha2001om5",
+    "id": "co8lcid001o5b",
     "type": "background",
-    "trackId": "to3qha2001m6z",
+    "trackId": "to8lcid001mb4",
     "start": 0,
     "duration": 30,
     "name": "",
@@ -148,10 +148,11 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qha3001pgn",
+    "id": "co8lcid001pok",
     "type": "text",
     "trackId": "t5v",
     "start": 0,
@@ -237,10 +238,11 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qha3001qqe",
+    "id": "co8lcid001qhn",
     "type": "text",
     "trackId": "t5v",
     "start": 3,
@@ -326,10 +328,11 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qha3001r5b",
+    "id": "co8lcid001r3f",
     "type": "text",
     "trackId": "t5v",
     "start": 6,
@@ -415,10 +418,11 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qha3001sox",
+    "id": "co8lcid001srp",
     "type": "text",
     "trackId": "t5v",
     "start": 9,
@@ -504,10 +508,11 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qha3001t2j",
+    "id": "co8lcid001toi",
     "type": "text",
     "trackId": "t5v",
     "start": 12,
@@ -593,10 +598,11 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qha3001uhc",
+    "id": "co8lcid001u2v",
     "type": "text",
     "trackId": "t5v",
     "start": 15,
@@ -682,10 +688,11 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qha3001v3v",
+    "id": "co8lcid001vdo",
     "type": "text",
     "trackId": "t5v",
     "start": 18,
@@ -771,10 +778,11 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qha3001wxn",
+    "id": "co8lcid001wx1",
     "type": "text",
     "trackId": "t5v",
     "start": 21,
@@ -860,10 +868,11 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qha3001xlr",
+    "id": "co8lcid001x8h",
     "type": "text",
     "trackId": "t5v",
     "start": 24,
@@ -949,10 +958,11 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qha3001yxy",
+    "id": "co8lcie001yat",
     "type": "text",
     "trackId": "t5v",
     "start": 27,
@@ -1038,12 +1048,13 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qha3001zdk",
+    "id": "co8lcie001zt9",
     "type": "audio",
-    "trackId": "to3qha2001njh",
+    "trackId": "to8lcid001nga",
     "start": 0,
     "duration": 30,
     "name": "Chill lo-fi",
@@ -1105,10 +1116,11 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    }
   ],
   "markers": [],
-  "created": 0
+  "created": 1797311048341
  }
 }

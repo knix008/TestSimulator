@@ -109,7 +109,7 @@ Select a clip and the properties panel on the right shows the tabs for its kind.
 | Audio | Volume (up to 400 %), mute, audio fade in and out, enhance voice |
 | Fade | Picture fade in and out |
 | Animate | 16 in and out animations with their length, camera motion (Ken Burns zoom and pan, shake, pulse) |
-| Transition | 26 transitions from the previous clip, their length, **Apply to all clips** |
+| Transition | 27 transitions from the previous clip, their length, **Apply to all clips** |
 | Chroma key | Green screen: key colour, similarity, smoothness, spill removal |
 | Shape | Fill colour, outline colour and width |
 

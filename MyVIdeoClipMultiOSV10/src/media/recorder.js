@@ -2,7 +2,9 @@
 // screen with the camera in a round bubble. The result is a Blob (WebM, or MP4 where WebM cannot be
 // recorded) the app adds to the media like any imported file.
 
-export const RECORD_MODES = ['screen', 'camera', 'screenCamera', 'audio'];
+export const RECORD_MODES = ['screen', 'camera', 'screenCamera', 'audio', 'photo', 'screenshot'];
+/** The modes that take one still picture instead of recording. */
+export const STILL_MODES = ['photo', 'screenshot'];
 
 /** The container a recorder can write here, best first. */
 export function recordingType(withVideo = true) {
@@ -39,9 +41,13 @@ export class Recorder {
     if (mode === 'audio') {
       this.preview = await md.getUserMedia({ audio: audio || true });
       this.streams.push(this.preview);
-    } else if (mode === 'camera') {
-      this.preview = await md.getUserMedia({ video: camera, audio });
+    } else if (mode === 'camera' || mode === 'photo') {
+      this.preview = await md.getUserMedia({ video: camera, audio: mode === 'photo' ? false : audio });
       this.streams.push(this.preview);
+    } else if (mode === 'screenshot') {
+      this.preview = await md.getDisplayMedia({ video: true, audio: false });
+      this.streams.push(this.preview);
+      this.preview.getVideoTracks()[0]?.addEventListener('ended', () => this.onEnded?.());
     } else {
       const screen = await md.getDisplayMedia({ video: { frameRate: 30 }, audio: true });
       this.streams.push(screen);

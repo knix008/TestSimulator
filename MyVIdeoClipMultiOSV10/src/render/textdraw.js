@@ -33,7 +33,7 @@ export function measureText(ctx, text, project) {
   const widest = Math.max(1, ...lines.map((l) => ctx.measureText(l).width + Math.max(0, l.length - 1) * (text.letterSpacing ?? 0)));
   ctx.restore();
   const lineHeight = text.size * (text.lineHeight ?? 1.2);
-  const pad = text.box ? text.size * (text.boxPadding ?? 0.4) : 0;
+  const pad = text.box || text.boxStroke ? text.size * (text.boxPadding ?? 0.4) : 0;
   return { w: widest + pad * 2, h: lines.length * lineHeight + pad * 2, lines, lineHeight, pad, widest };
 }
 
@@ -56,9 +56,26 @@ function drawLine(ctx, line, x, y, spacing, fill, stroke) {
   ctx.textAlign = align;
 }
 
+/** Canvas shadows ignore the transform: sets one in text units (fractions of the size) as it shows on screen. */
+function setShadow(ctx, text) {
+  const t = ctx.getTransform?.() ?? { a: 1, b: 0, c: 0, d: 1 };
+  const k = Math.hypot(t.a, t.b) || 1;
+  const dx = text.size * (text.shadowX ?? 0);
+  const dy = text.size * (text.shadowY ?? 0.04);
+  ctx.shadowColor = text.shadowColor || 'rgba(0,0,0,0.55)';
+  ctx.shadowBlur = text.size * (text.shadowBlur ?? 0.18) * k;
+  ctx.shadowOffsetX = t.a * dx + t.c * dy;
+  ctx.shadowOffsetY = t.b * dx + t.d * dy;
+}
+
+const noShadow = (ctx) => { ctx.shadowColor = 'rgba(0,0,0,0)'; };
+
 /**
  * Draws a text centred on (0, 0) of the context. `reveal` (0…1) shows that share of the characters
- * (typewriter); the box and everything else follow the full text so nothing jumps.
+ * (typewriter); the box and everything else follow the full text so nothing jumps. Besides the basic
+ * fields a text may have a second fill colour (`gradient`, top to bottom), an outer outline
+ * (`stroke2`, `stroke2Width`), a box outline (`boxStroke`, `boxStrokeWidth`), a shadow offset and
+ * softness (`shadowX`, `shadowY`, `shadowBlur`, fractions of the size) and a 3D depth (`depth`, `depthColor`).
  */
 export function drawText(ctx, text, project, { reveal = 1 } = {}) {
   const m = measureText(ctx, text, project);
@@ -69,34 +86,69 @@ export function drawText(ctx, text, project, { reveal = 1 } = {}) {
   ctx.textAlign = align;
   const left = -m.w / 2;
   const top = -m.h / 2;
-  if (text.box) {
+  const unit = text.size / 40;
+  if (text.box || text.boxStroke) {
     ctx.save();
-    ctx.globalAlpha *= text.boxOpacity ?? 1;
     roundedRect(ctx, left, top, m.w, m.h, text.size * (text.boxRadius ?? 0.25));
-    ctx.fillStyle = text.box;
-    ctx.fill();
+    if (text.box) {
+      const alpha = ctx.globalAlpha;
+      ctx.globalAlpha = alpha * (text.boxOpacity ?? 1);
+      ctx.fillStyle = text.box;
+      ctx.fill();
+      ctx.globalAlpha = alpha;
+    }
+    if (text.boxStroke && (text.boxStrokeWidth ?? 2) > 0) {
+      ctx.strokeStyle = text.boxStroke;
+      ctx.lineWidth = (text.boxStrokeWidth ?? 2) * unit;
+      ctx.stroke();
+    }
     ctx.restore();
   }
   const x = align === 'left' ? left + m.pad : align === 'right' ? -left - m.pad : 0;
   const total = m.lines.reduce((n, l) => n + l.length, 0);
   let budget = reveal >= 1 ? Infinity : Math.floor(total * reveal);
-  if (text.shadow) {
-    ctx.shadowColor = text.shadowColor || 'rgba(0,0,0,0.55)';
-    ctx.shadowBlur = text.size * 0.18;
-    ctx.shadowOffsetY = text.size * 0.04;
-  }
-  ctx.fillStyle = text.color || '#ffffff';
-  if (text.stroke && text.strokeWidth) {
-    ctx.strokeStyle = text.stroke;
-    ctx.lineWidth = text.strokeWidth * (text.size / 40);
-    ctx.lineJoin = 'round';
-  }
+  const stroked = Boolean(text.stroke && text.strokeWidth);
+  const outer = Boolean(text.stroke2 && text.stroke2Width);
+  const spacing = text.letterSpacing ?? 0;
+  ctx.lineJoin = 'round';
+  // 3D depth: copies of the text stepped down and right, the deepest one casting the shadow.
+  const depth = text.depth > 0 ? text.size * text.depth : 0;
+  const steps = depth ? Math.min(24, Math.max(2, Math.round(depth / Math.max(1, unit)))) : 0;
   m.lines.forEach((line, i) => {
     if (budget <= 0) return;
     const shown = budget >= line.length ? line : line.slice(0, budget);
     budget -= line.length;
     const y = top + m.pad + m.lineHeight * (i + 0.5);
-    drawLine(ctx, shown, x, y, text.letterSpacing ?? 0, true, Boolean(text.stroke && text.strokeWidth));
+    let shadow = Boolean(text.shadow);
+    const shade = () => { if (shadow) { setShadow(ctx, text); shadow = false; } else noShadow(ctx); };
+    if (steps) {
+      ctx.fillStyle = text.depthColor || '#000000';
+      ctx.strokeStyle = text.depthColor || '#000000';
+      ctx.lineWidth = (stroked ? text.strokeWidth : 0) * unit + (outer ? text.stroke2Width * 2 * unit : 0);
+      for (let s = steps; s >= 1; s -= 1) {
+        shade();
+        const d = (depth * s) / steps;
+        drawLine(ctx, shown, x + d, y + d, spacing, true, ctx.lineWidth > 0);
+      }
+    }
+    if (outer) {
+      shade();
+      ctx.strokeStyle = text.stroke2;
+      ctx.lineWidth = (stroked ? text.strokeWidth : 0) * unit + text.stroke2Width * 2 * unit;
+      drawLine(ctx, shown, x, y, spacing, false, true);
+    }
+    shade();
+    if (text.gradient) {
+      const g = ctx.createLinearGradient(0, y - text.size * 0.5, 0, y + text.size * 0.5);
+      g.addColorStop(0, text.color || '#ffffff');
+      g.addColorStop(1, text.gradient);
+      ctx.fillStyle = g;
+    } else ctx.fillStyle = text.color || '#ffffff';
+    if (stroked) {
+      ctx.strokeStyle = text.stroke;
+      ctx.lineWidth = text.strokeWidth * unit;
+    }
+    drawLine(ctx, shown, x, y, spacing, true, stroked);
     if (text.underline) {
       const w = ctx.measureText(shown).width;
       const x0 = align === 'center' ? x - w / 2 : align === 'right' ? x - w : x;

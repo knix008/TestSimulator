@@ -8,6 +8,14 @@ const WEAK = /[,;:，、；：]$/;
 /** Scripts written without spaces between words (split by character there). */
 const NO_SPACES = /[぀-ヿ㐀-鿿豈-﫿]/;
 
+/** How wide a text reads: Hangul and CJK characters count as two (a caption line holds half as many). */
+const WIDE = /[\u1100-\u11ff\u3040-\u30ff\u3130-\u318f\u3400-\u9fff\uac00-\ud7af\uf900-\ufaff\uff00-\uffef]/;
+export function widthOf(text) {
+  let n = 0;
+  for (const ch of String(text)) n += WIDE.test(ch) ? 2 : 1;
+  return n;
+}
+
 /** Whisper-style noise markers and stray symbols: "[Music]", "(applause)", "♪". */
 export function cleanText(text) {
   return String(text ?? '')
@@ -55,31 +63,35 @@ export function splitChunk(chunk) {
 
 /** A piece longer than the limits, cut into even parts by words. */
 function cutLong(piece, maxChars, maxSeconds) {
-  const parts = Math.max(Math.ceil(piece.text.length / maxChars), Math.ceil((piece.end - piece.start) / maxSeconds), 1);
+  // A little under the limits, so that uneven word lengths stay inside them.
+  const parts = Math.max(Math.ceil(widthOf(piece.text) / (maxChars * 0.9)), Math.ceil((piece.end - piece.start) / (maxSeconds * 0.9)), 1);
   if (parts <= 1 || piece.words.length < 2) return [piece];
   const per = Math.ceil(piece.words.length / parts);
-  const out = [];
-  const total = piece.text.length || 1;
+  const groups = [];
+  for (let i = 0; i < piece.words.length; i += per) groups.push(piece.words.slice(i, i + per));
+  const texts = groups.map(join);
+  const total = texts.reduce((n, x) => n + x.length, 0) || 1;
   let at = piece.start;
-  for (let i = 0; i < piece.words.length; i += per) {
-    const ws = piece.words.slice(i, i + per);
-    const text = join(ws);
-    const d = ((piece.end - piece.start) * text.length) / total;
-    out.push({ text, start: at, end: at + d, strong: i + per >= piece.words.length ? piece.strong : false, words: ws });
+  return groups.map((ws, i) => {
+    const d = ((piece.end - piece.start) * texts[i].length) / total;
+    const out = { text: texts[i], start: at, end: i === groups.length - 1 ? piece.end : at + d, strong: i === groups.length - 1 ? piece.strong : false, words: ws };
     at += d;
-  }
-  return out;
+    return out;
+  });
 }
 
 /** Two lines at most: breaks a long text at the space nearest its middle. */
 export function wrapLines(text, lineChars = 42) {
-  if (text.length <= lineChars || text.includes('\n')) return text;
-  const middle = text.length / 2;
+  if (widthOf(text) <= lineChars || text.includes('\n')) return text;
+  // The space nearest the middle of the text's width.
+  const half = widthOf(text) / 2;
+  let middle = 0;
+  for (let w = 0; middle < text.length && w + widthOf(text[middle]) <= half; middle += 1) w += widthOf(text[middle]);
   let best = -1;
   for (let i = 0; i < text.length; i += 1) if (text[i] === ' ' && (best < 0 || Math.abs(i - middle) < Math.abs(best - middle))) best = i;
   if (best < 0) {
     if (!NO_SPACES.test(text)) return text;
-    best = Math.round(middle);
+    best = middle;
     return `${text.slice(0, best)}\n${text.slice(best)}`;
   }
   return `${text.slice(0, best)}\n${text.slice(best + 1)}`;
@@ -87,7 +99,7 @@ export function wrapLines(text, lineChars = 42) {
 
 /**
  * Chunks [{ text, timestamp: [start, end|null] }] (or { text, start, end }) → cues [{ start, end, text }].
- * Options: maxSeconds (about 6), maxChars (about two lines), lineChars, minSeconds, offset (added to
+ * Options: maxSeconds (about 6), maxChars (about two lines), lineChars (widths: widthOf), minSeconds, offset (added to
  * every time), end (the audio's length, for a last chunk with no end).
  */
 export function cuesFromChunks(chunks, { maxSeconds = 6, maxChars = 84, lineChars = 42, minSeconds = 0.8, offset = 0, end = Infinity } = {}) {
@@ -109,7 +121,7 @@ export function cuesFromChunks(chunks, { maxSeconds = 6, maxChars = 84, lineChar
   for (const piece of pieces) {
     if (current) {
       const text = joinTexts(current.text, piece.text);
-      if (text.length <= maxChars && piece.end - current.start <= maxSeconds && piece.start - current.end < 1.5) {
+      if (widthOf(text) <= maxChars && piece.end - current.start <= maxSeconds && piece.start - current.end < 1.5) {
         current.text = text;
         current.end = piece.end;
         current.strong = piece.strong;
@@ -119,7 +131,7 @@ export function cuesFromChunks(chunks, { maxSeconds = 6, maxChars = 84, lineChar
       }
     } else current = { ...piece };
     // A sentence end closes the cue once it holds a fair amount of text.
-    if (current.strong && current.text.length >= maxChars * 0.35) flush();
+    if (current.strong && widthOf(current.text) >= maxChars * 0.2) flush();
   }
   flush();
   // Each cue shows long enough to read, without running into the next.

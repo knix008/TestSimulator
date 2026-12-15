@@ -4,7 +4,7 @@
  "kind": "project",
  "saved": "2026-12-15T00:00:00.000Z",
  "project": {
-  "id": "po3qhak005yp0",
+  "id": "po8lcn1009830",
   "name": "All 26 transitions",
   "aspect": "16:9",
   "width": 1920,
@@ -57,7 +57,7 @@
     "volume": 1
    },
    {
-    "id": "to3qhak005zc1",
+    "id": "to8lcn100998h",
     "kind": "visual",
     "name": "",
     "muted": false,
@@ -66,7 +66,7 @@
     "volume": 1
    },
    {
-    "id": "to3qhak0060ua",
+    "id": "to8lcn1009ac1",
     "kind": "audio",
     "name": "",
     "muted": false,
@@ -77,9 +77,9 @@
   ],
   "clips": [
    {
-    "id": "co3qhak0061e8",
+    "id": "co8lcn1009b78",
     "type": "background",
-    "trackId": "to3qhak005zc1",
+    "trackId": "to8lcn100998h",
     "start": 0,
     "duration": 2,
     "name": "",
@@ -148,10 +148,11 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhak0062qj",
+    "id": "co8lcn1009c59",
     "type": "text",
     "trackId": "t5v",
     "start": 0.3,
@@ -237,12 +238,13 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhak0063s4",
+    "id": "co8lcn1009djl",
     "type": "background",
-    "trackId": "to3qhak005zc1",
+    "trackId": "to8lcn100998h",
     "start": 2,
     "duration": 2,
     "name": "",
@@ -314,10 +316,11 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhak00649s",
+    "id": "co8lcn1009esn",
     "type": "text",
     "trackId": "t5v",
     "start": 2.3,
@@ -403,12 +406,13 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhak00651s",
+    "id": "co8lcn1009fwr",
     "type": "background",
-    "trackId": "to3qhak005zc1",
+    "trackId": "to8lcn100998h",
     "start": 4,
     "duration": 2,
     "name": "",
@@ -480,10 +484,11 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhak00661y",
+    "id": "co8lcn1009gik",
     "type": "text",
     "trackId": "t5v",
     "start": 4.3,
@@ -569,12 +574,13 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhak00678o",
+    "id": "co8lcn1009ho5",
     "type": "background",
-    "trackId": "to3qhak005zc1",
+    "trackId": "to8lcn100998h",
     "start": 6,
     "duration": 2,
     "name": "",
@@ -646,10 +652,11 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhak0068we",
+    "id": "co8lcn1009ia0",
     "type": "text",
     "trackId": "t5v",
     "start": 6.3,
@@ -735,12 +742,13 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhak00695h",
+    "id": "co8lcn1009jis",
     "type": "background",
-    "trackId": "to3qhak005zc1",
+    "trackId": "to8lcn100998h",
     "start": 8,
     "duration": 2,
     "name": "",
@@ -812,10 +820,11 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhak006a3y",
+    "id": "co8lcn1009k6a",
     "type": "text",
     "trackId": "t5v",
     "start": 8.3,
@@ -901,12 +910,13 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhak006bp4",
+    "id": "co8lcn1009l2b",
     "type": "background",
-    "trackId": "to3qhak005zc1",
+    "trackId": "to8lcn100998h",
     "start": 10,
     "duration": 2,
     "name": "",
@@ -978,10 +988,11 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhak006c12",
+    "id": "co8lcn1009m6k",
     "type": "text",
     "trackId": "t5v",
     "start": 10.3,
@@ -1067,12 +1078,13 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhak006dpg",
+    "id": "co8lcn1009ng0",
     "type": "background",
-    "trackId": "to3qhak005zc1",
+    "trackId": "to8lcn100998h",
     "start": 12,
     "duration": 2,
     "name": "",
@@ -1144,10 +1156,11 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhak006eqp",
+    "id": "co8lcn1009ofc",
     "type": "text",
     "trackId": "t5v",
     "start": 12.3,
@@ -1233,12 +1246,13 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhak006fop",
+    "id": "co8lcn1009psp",
     "type": "background",
-    "trackId": "to3qhak005zc1",
+    "trackId": "to8lcn100998h",
     "start": 14,
     "duration": 2,
     "name": "",
@@ -1310,10 +1324,11 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhak006g3e",
+    "id": "co8lcn1009q32",
     "type": "text",
     "trackId": "t5v",
     "start": 14.3,
@@ -1399,12 +1414,13 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhak006hnz",
+    "id": "co8lcn1009r1j",
     "type": "background",
-    "trackId": "to3qhak005zc1",
+    "trackId": "to8lcn100998h",
     "start": 16,
     "duration": 2,
     "name": "",
@@ -1476,10 +1492,11 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhak006i1k",
+    "id": "co8lcn1009s9q",
     "type": "text",
     "trackId": "t5v",
     "start": 16.3,
@@ -1565,12 +1582,13 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhak006jsj",
+    "id": "co8lcn1009tp1",
     "type": "background",
-    "trackId": "to3qhak005zc1",
+    "trackId": "to8lcn100998h",
     "start": 18,
     "duration": 2,
     "name": "",
@@ -1642,10 +1660,11 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhak006k7q",
+    "id": "co8lcn1009uqx",
     "type": "text",
     "trackId": "t5v",
     "start": 18.3,
@@ -1731,12 +1750,13 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhak006lde",
+    "id": "co8lcn1009vsp",
     "type": "background",
-    "trackId": "to3qhak005zc1",
+    "trackId": "to8lcn100998h",
     "start": 20,
     "duration": 2,
     "name": "",
@@ -1808,10 +1828,11 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhak006mfn",
+    "id": "co8lcn1009wib",
     "type": "text",
     "trackId": "t5v",
     "start": 20.3,
@@ -1897,12 +1918,13 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhak006n82",
+    "id": "co8lcn1009x2t",
     "type": "background",
-    "trackId": "to3qhak005zc1",
+    "trackId": "to8lcn100998h",
     "start": 22,
     "duration": 2,
     "name": "",
@@ -1974,10 +1996,11 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhak006ord",
+    "id": "co8lcn1009yzd",
     "type": "text",
     "trackId": "t5v",
     "start": 22.3,
@@ -2063,12 +2086,13 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhal006pem",
+    "id": "co8lcn1009z6j",
     "type": "background",
-    "trackId": "to3qhak005zc1",
+    "trackId": "to8lcn100998h",
     "start": 24,
     "duration": 2,
     "name": "",
@@ -2140,10 +2164,11 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhal006qh7",
+    "id": "co8lcn100a0lb",
     "type": "text",
     "trackId": "t5v",
     "start": 24.3,
@@ -2229,12 +2254,13 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhal006rx8",
+    "id": "co8lcn100a19l",
     "type": "background",
-    "trackId": "to3qhak005zc1",
+    "trackId": "to8lcn100998h",
     "start": 26,
     "duration": 2,
     "name": "",
@@ -2306,10 +2332,11 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhal006sxj",
+    "id": "co8lcn100a21k",
     "type": "text",
     "trackId": "t5v",
     "start": 26.3,
@@ -2395,12 +2422,13 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhal006t2w",
+    "id": "co8lcn100a3tg",
     "type": "background",
-    "trackId": "to3qhak005zc1",
+    "trackId": "to8lcn100998h",
     "start": 28,
     "duration": 2,
     "name": "",
@@ -2472,10 +2500,11 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhal006uff",
+    "id": "co8lcn100a4hm",
     "type": "text",
     "trackId": "t5v",
     "start": 28.3,
@@ -2561,12 +2590,13 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhal006vdx",
+    "id": "co8lcn100a5u6",
     "type": "background",
-    "trackId": "to3qhak005zc1",
+    "trackId": "to8lcn100998h",
     "start": 30,
     "duration": 2,
     "name": "",
@@ -2638,10 +2668,11 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhal006woj",
+    "id": "co8lcn100a6yo",
     "type": "text",
     "trackId": "t5v",
     "start": 30.3,
@@ -2727,12 +2758,13 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhal006xee",
+    "id": "co8lcn100a7mq",
     "type": "background",
-    "trackId": "to3qhak005zc1",
+    "trackId": "to8lcn100998h",
     "start": 32,
     "duration": 2,
     "name": "",
@@ -2804,10 +2836,11 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhal006ymh",
+    "id": "co8lcn100a817",
     "type": "text",
     "trackId": "t5v",
     "start": 32.3,
@@ -2893,12 +2926,13 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhal006zrz",
+    "id": "co8lcn100a91g",
     "type": "background",
-    "trackId": "to3qhak005zc1",
+    "trackId": "to8lcn100998h",
     "start": 34,
     "duration": 2,
     "name": "",
@@ -2970,10 +3004,11 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qham00708x",
+    "id": "co8lcn100aav2",
     "type": "text",
     "trackId": "t5v",
     "start": 34.3,
@@ -3059,12 +3094,13 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qham0071c0",
+    "id": "co8lcn100ab95",
     "type": "background",
-    "trackId": "to3qhak005zc1",
+    "trackId": "to8lcn100998h",
     "start": 36,
     "duration": 2,
     "name": "",
@@ -3136,10 +3172,11 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qham0072iu",
+    "id": "co8lcn100acqm",
     "type": "text",
     "trackId": "t5v",
     "start": 36.3,
@@ -3225,12 +3262,13 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qham0073h9",
+    "id": "co8lcn100adxg",
     "type": "background",
-    "trackId": "to3qhak005zc1",
+    "trackId": "to8lcn100998h",
     "start": 38,
     "duration": 2,
     "name": "",
@@ -3302,10 +3340,11 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qham0074vv",
+    "id": "co8lcn100aeay",
     "type": "text",
     "trackId": "t5v",
     "start": 38.3,
@@ -3391,12 +3430,13 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qham0075cq",
+    "id": "co8lcn100afiy",
     "type": "background",
-    "trackId": "to3qhak005zc1",
+    "trackId": "to8lcn100998h",
     "start": 40,
     "duration": 2,
     "name": "",
@@ -3468,10 +3508,11 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qham00767r",
+    "id": "co8lcn100agxc",
     "type": "text",
     "trackId": "t5v",
     "start": 40.3,
@@ -3557,12 +3598,13 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qham00777i",
+    "id": "co8lcn100ahe8",
     "type": "background",
-    "trackId": "to3qhak005zc1",
+    "trackId": "to8lcn100998h",
     "start": 42,
     "duration": 2,
     "name": "",
@@ -3634,10 +3676,11 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qham00786x",
+    "id": "co8lcn100ai02",
     "type": "text",
     "trackId": "t5v",
     "start": 42.3,
@@ -3723,12 +3766,13 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qham00796v",
+    "id": "co8lcn100aj0q",
     "type": "background",
-    "trackId": "to3qhak005zc1",
+    "trackId": "to8lcn100998h",
     "start": 44,
     "duration": 2,
     "name": "",
@@ -3800,10 +3844,11 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qham007acl",
+    "id": "co8lcn200akhz",
     "type": "text",
     "trackId": "t5v",
     "start": 44.3,
@@ -3889,12 +3934,13 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qham007bha",
+    "id": "co8lcn200alkh",
     "type": "background",
-    "trackId": "to3qhak005zc1",
+    "trackId": "to8lcn100998h",
     "start": 46,
     "duration": 2,
     "name": "",
@@ -3966,10 +4012,11 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qham007chz",
+    "id": "co8lcn200amab",
     "type": "text",
     "trackId": "t5v",
     "start": 46.3,
@@ -4055,12 +4102,13 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qham007dab",
+    "id": "co8lcn200anln",
     "type": "background",
-    "trackId": "to3qhak005zc1",
+    "trackId": "to8lcn100998h",
     "start": 48,
     "duration": 2,
     "name": "",
@@ -4132,10 +4180,11 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qham007evc",
+    "id": "co8lcn200ao9d",
     "type": "text",
     "trackId": "t5v",
     "start": 48.3,
@@ -4221,12 +4270,13 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhan007f8d",
+    "id": "co8lcn200ap8m",
     "type": "background",
-    "trackId": "to3qhak005zc1",
+    "trackId": "to8lcn100998h",
     "start": 50,
     "duration": 2,
     "name": "",
@@ -4298,10 +4348,11 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhan007gpp",
+    "id": "co8lcn200aqf0",
     "type": "text",
     "trackId": "t5v",
     "start": 50.3,
@@ -4387,12 +4438,13 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhan007h57",
+    "id": "co8lcn200arln",
     "type": "audio",
-    "trackId": "to3qhak0060ua",
+    "trackId": "to8lcn1009ac1",
     "start": 0,
     "duration": 30,
     "name": "Electro",
@@ -4454,10 +4506,11 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    }
   ],
   "markers": [],
-  "created": 0
+  "created": 1797311048509
  }
 }

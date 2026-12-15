@@ -8,6 +8,7 @@
 import { clipEnd, clipLabel, fitsTrack, hasSound, mediaOf, projectDuration, trackById } from '../domain/project.js';
 import { isFree, snap, snapPoints, transitionPartner, trimClip } from '../domain/timeline.js';
 import { keyframeTimes } from '../domain/keyframes.js';
+import { presetLabel } from '../domain/cliplabel.js';
 import { TIMELINE_ZOOM } from '../domain/settings.js';
 import { PEAKS_PER_SECOND } from '../media/library.js';
 import { icon } from '../icons.js';
@@ -125,7 +126,7 @@ export class TimelineView {
     const w = Math.max(4, clip.duration * this.pps);
     const media = mediaOf(project, clip);
     const missing = media && this.app.library.missing.has(media.id);
-    const label = clipLabel(project, clip) || t(`clip.${clip.type}`);
+    const label = clipLabel(project, clip) || presetLabel(clip, this.app.language()) || t(`clip.${clip.type}`);
     const partner = clip.transition ? transitionPartner(project, clip) : null;
     const badges = [
       clip.speed !== 1 ? `<span class="tl-badge" title="${escapeHtml(t('inspector.speed'))}">${clip.speed}×</span>` : '',

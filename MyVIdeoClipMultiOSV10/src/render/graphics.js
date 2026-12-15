@@ -3,6 +3,7 @@
 // (seconds from the clip's start) and `d` (the clip's length). Deterministic: the same time gives
 // the same picture (random parts come from a seeded generator), so preview and export match.
 import { STICKER_EMOJI } from '../domain/presets.js';
+import { drawExtraGenerator } from './backgrounds.js';
 
 const TAU = Math.PI * 2;
 /** A small seeded generator (mulberry32). */
@@ -299,6 +300,8 @@ const lerpColor = (a, b, k) => {
 
 /** A generated background or overlay over the whole box at clip time `t`. */
 export function drawGenerator(ctx, gen, w, h, t) {
+  // A generator's own pace (presets-backgrounds.js: slow and fast versions, custom backgrounds).
+  if (Number.isFinite(gen?.speed)) t *= gen.speed;
   const colors = gen?.colors?.length ? gen.colors : ['#000000'];
   const [c0, c1 = c0, c2 = c1] = colors;
   const rand = seeded(1234);
@@ -471,7 +474,7 @@ export function drawGenerator(ctx, gen, w, h, t) {
       ctx.fillText(`00:${String(Math.floor(secs / 60)).padStart(2, '0')}:${String(secs % 60).padStart(2, '0')}`, w - m * 5, h - m * 1.6);
       break;
     }
-    default: ctx.fillStyle = c0; ctx.fillRect(0, 0, w, h);
+    default: if (!drawExtraGenerator(ctx, gen, w, h, t)) { ctx.fillStyle = c0; ctx.fillRect(0, 0, w, h); }
   }
   ctx.restore();
 }

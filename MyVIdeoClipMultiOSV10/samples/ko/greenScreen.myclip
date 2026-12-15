@@ -4,7 +4,7 @@
  "kind": "project",
  "saved": "2026-12-15T00:00:00.000Z",
  "project": {
-  "id": "po3qhad004q31",
+  "id": "po8lcl0006gvu",
   "name": "그린 스크린",
   "aspect": "16:9",
   "width": 1920,
@@ -57,7 +57,7 @@
     "volume": 1
    },
    {
-    "id": "to3qhad004ri8",
+    "id": "to8lcl0006h90",
     "kind": "visual",
     "name": "",
     "muted": false,
@@ -66,7 +66,7 @@
     "volume": 1
    },
    {
-    "id": "to3qhad004sl4",
+    "id": "to8lcl0006i82",
     "kind": "audio",
     "name": "",
     "muted": false,
@@ -77,9 +77,9 @@
   ],
   "clips": [
    {
-    "id": "co3qhad004tvo",
+    "id": "co8lcl1006jsf",
     "type": "background",
-    "trackId": "to3qhad004ri8",
+    "trackId": "to8lcl0006h90",
     "start": 0,
     "duration": 6,
     "name": "",
@@ -147,10 +147,11 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhae004uyk",
+    "id": "co8lcl1006ky5",
     "type": "video",
     "trackId": "t3v",
     "start": 0,
@@ -219,10 +220,11 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhae004v60",
+    "id": "co8lcl1006l49",
     "type": "text",
     "trackId": "t5v",
     "start": 0.5,
@@ -308,10 +310,11 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    }
   ],
   "markers": [],
-  "created": 0
+  "created": 1797311048436
  }
 }

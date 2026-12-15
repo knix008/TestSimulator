@@ -4,7 +4,7 @@
  "kind": "project",
  "saved": "2026-12-15T00:00:00.000Z",
  "project": {
-  "id": "po3qhax00b04u",
+  "id": "po8lcqh00g00a",
   "name": "Photo story",
   "aspect": "4:5",
   "width": 1080,
@@ -132,7 +132,7 @@
     "volume": 1
    },
    {
-    "id": "to3qhax00b1kg",
+    "id": "to8lcqh00g1pu",
     "kind": "visual",
     "name": "",
     "muted": false,
@@ -141,7 +141,7 @@
     "volume": 1
    },
    {
-    "id": "to3qhax00b2qc",
+    "id": "to8lcqh00g2c0",
     "kind": "audio",
     "name": "",
     "muted": false,
@@ -152,9 +152,9 @@
   ],
   "clips": [
    {
-    "id": "co3qhax00b3ul",
+    "id": "co8lcqh00g3jj",
     "type": "image",
-    "trackId": "to3qhax00b1kg",
+    "trackId": "to8lcqh00g1pu",
     "start": 0,
     "duration": 3.5,
     "name": "still-4x5.webp",
@@ -216,12 +216,13 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhax00b48d",
+    "id": "co8lcqh00g403",
     "type": "image",
-    "trackId": "to3qhax00b1kg",
+    "trackId": "to8lcqh00g1pu",
     "start": 3.5,
     "duration": 3.5,
     "name": "still-1080p.png",
@@ -286,12 +287,13 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhax00b5jk",
+    "id": "co8lcqh00g55j",
     "type": "image",
-    "trackId": "to3qhax00b1kg",
+    "trackId": "to8lcqh00g1pu",
     "start": 7,
     "duration": 3.5,
     "name": "still-4x3.jpg",
@@ -356,12 +358,13 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhax00b6nl",
+    "id": "co8lcqh00g6vt",
     "type": "image",
-    "trackId": "to3qhax00b1kg",
+    "trackId": "to8lcqh00g1pu",
     "start": 10.5,
     "duration": 3.5,
     "name": "bars.bmp",
@@ -426,12 +429,13 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhax00b78y",
+    "id": "co8lcqh00g7pw",
     "type": "image",
-    "trackId": "to3qhax00b1kg",
+    "trackId": "to8lcqh00g1pu",
     "start": 14,
     "duration": 3.5,
     "name": "animated.gif",
@@ -496,10 +500,11 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhax00b8j9",
+    "id": "co8lcqh00g80t",
     "type": "text",
     "trackId": "t5v",
     "start": 0.3,
@@ -585,12 +590,13 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhax00b9rj",
+    "id": "co8lcqh00g9mu",
     "type": "audio",
-    "trackId": "to3qhax00b2qc",
+    "trackId": "to8lcqh00g2c0",
     "start": 0,
     "duration": 17.5,
     "name": "music-mp3.mp3",
@@ -652,10 +658,11 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    }
   ],
   "markers": [],
-  "created": 0
+  "created": 1797311048633
  }
 }

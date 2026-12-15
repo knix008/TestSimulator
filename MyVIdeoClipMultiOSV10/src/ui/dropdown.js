@@ -143,9 +143,9 @@ const selectItems = (select) => {
   for (const child of select.children) {
     if (child.tagName === 'OPTGROUP') {
       items.push({ group: child.label });
-      for (const option of child.children) items.push({ value: option.value, label: option.textContent.trim() || option.value, icon: optionIcon(select, option), disabled: option.disabled });
+      for (const option of child.children) items.push({ value: option.value, label: option.textContent.trim() || option.value, icon: optionIcon(select, option), disabled: option.disabled, style: option.getAttribute('style') ?? '' });
     } else if (child.tagName === 'OPTION' && !child.hidden) {
-      items.push({ value: child.value, label: child.textContent.trim() || child.value, icon: optionIcon(select, child), disabled: child.disabled });
+      items.push({ value: child.value, label: child.textContent.trim() || child.value, icon: optionIcon(select, child), disabled: child.disabled, style: child.getAttribute('style') ?? '' });
     }
   }
   return items;

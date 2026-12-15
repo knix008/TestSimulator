@@ -3,6 +3,8 @@
 // again on the next start.
 import { normalizeCustom, THEME_IDS } from '../themes.js';
 import { POPUP_DEFAULT, POPUP_MS, SCREEN_MS, TRANSITION_DEPTHS, TRANSITION_EASES, TRANSITION_KINDS } from '../ui/transition.js';
+import { defaultConnection, normalizeConnection } from '../ai/providers.js';
+import { normalizeCustomBackgrounds } from './presets-backgrounds.js';
 
 export const STORAGE_KEY = 'myvideoclip.settings.v1';
 export const RECENT_KEY = 'myvideoclip.recent.v1';
@@ -137,12 +139,32 @@ export function defaultSettings(language = 'ko') {
     exportResolution: 1080,
     exportQuality: 'high',
     brand: { logo: null, colors: ['#2563eb', '#f97316', '#111827'], font: '' },
+    /** The user's own backgrounds (left panel › Backgrounds › My backgrounds; presets-backgrounds.js). */
+    customBackgrounds: [],
     autoSaveMinutes: 0,
     rowHeight: 26,
     tutorialOffered: false,
     /** The welcome popup at every start (its own check box and Settings › Start page). */
     showWelcome: true,
     tutorialDone: false,
+    // Settings › AI: the offline AI pack's speech model size, which engine recognises speech, and the
+    // connection to an AI server (keys stay in this app's settings on this computer, as plain text).
+    ai: defaultAiSettings(),
+  };
+}
+
+export const AI_SPEECH_SIZES = ['base', 'small'];
+export function defaultAiSettings() {
+  return { speechSize: 'base', speechEngine: 'local', serverSpeechModel: '', ...defaultConnection() };
+}
+
+export function normalizeAiSettings(raw) {
+  const r = raw && typeof raw === 'object' ? raw : {};
+  return {
+    speechSize: AI_SPEECH_SIZES.includes(r.speechSize) ? r.speechSize : 'base',
+    speechEngine: r.speechEngine === 'server' ? 'server' : 'local',
+    serverSpeechModel: typeof r.serverSpeechModel === 'string' ? r.serverSpeechModel.trim() : '',
+    ...normalizeConnection(r),
   };
 }
 
@@ -203,7 +225,9 @@ export function normalizeSettings(raw = {}, language) {
     colors: Array.isArray(brand.colors) ? brand.colors.filter((c) => /^#[0-9a-f]{6}$/i.test(c)).slice(0, 8) : [...base.brand.colors],
     font: typeof brand.font === 'string' ? brand.font : '',
   };
+  s.customBackgrounds = normalizeCustomBackgrounds(s.customBackgrounds);
   s.autoSaveMinutes = AUTOSAVE_MINUTES.includes(Number(s.autoSaveMinutes)) ? Number(s.autoSaveMinutes) : 0;
+  s.ai = normalizeAiSettings(s.ai);
   for (const key of ['showStartPage', 'showLeftPanel', 'showRightPanel', 'showBottomPanel', 'showStatusBar', 'restoreSession', 'confirmDelete', 'showTime', 'statusClock',
     'snapTimeline', 'rippleDelete', 'showWaveforms', 'showFilmstrips', 'tutorialOffered', 'showWelcome', 'tutorialDone', 'animationOnStartOnly',
     'startShowRecent', 'startShowFolders', 'startShowSamples', 'startShowBackground', 'startShowTransition', 'startShowTutorialBanner']) {
@@ -251,7 +275,7 @@ export const INSTALL_RESET_KEY = 'myvideoclip.installReset';
 /** Stored lists that are the user's own data, kept by a new installation. */
 const KEEP_KEYS = [RECENT_KEY, RECENT_DIRS_KEY, SESSION_KEY];
 /** Settings that are the user's data rather than preferences: brand kit, background image, tutorial history. */
-const KEEP_SETTINGS = ['brand', 'backgroundImage', 'backgroundName', 'lastDirectory', 'tutorialOffered', 'tutorialDone'];
+const KEEP_SETTINGS = ['brand', 'customBackgrounds', 'backgroundImage', 'backgroundName', 'lastDirectory', 'tutorialOffered', 'tutorialDone'];
 
 /**
  * After the installer ran (it hands over `token`): every preference goes back to its default —

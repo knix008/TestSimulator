@@ -23,42 +23,53 @@ export const SPEECH_SIZES = Object.keys(SPEECH_MODELS);
 export const CUTOUT_MODEL = { id: 'Xenova/modnet', revision: 'fa2fa546052fba4c08921230a26cc69a333fca12', dtype: 'fp16', bytes: 13_000_000 };
 export const RUNTIME_BYTES = 588_000 + 26_862_000 + 53_000;
 
+export const speechModel = (size) => SPEECH_MODELS[size] ?? SPEECH_MODELS.base;
+
 /** Download size of the pack with a speech model size (what is already here not counted). */
 export const packBytes = (size = 'base') => RUNTIME_BYTES + (SPEECH_MODELS[size] ?? SPEECH_MODELS.base).bytes + CUTOUT_MODEL.bytes;
 
-const manifestKey = (size) => `pack:v1:${LIBRARY_VERSION}:${size}`;
-const isPackKey = (key) => key.startsWith('https://') || key.startsWith('pack:');
+const isPackKey = (key) => key.startsWith('https://');
 const modelPrefix = (model) => `${MODEL_HOST}${model.id}/resolve/${model.revision}/`;
 
+/** The files each part needs (all must be here for it to work offline). */
+export function requiredFiles(part) {
+  if (part === 'runtime') return [LIBRARY_URL, WASM_PATHS.mjs, WASM_PATHS.wasm];
+  if (part === 'cutout') return [`${modelPrefix(CUTOUT_MODEL)}config.json`, `${modelPrefix(CUTOUT_MODEL)}onnx/model_${CUTOUT_MODEL.dtype}.onnx`];
+  const model = SPEECH_MODELS[part];
+  if (!model) return [];
+  // The pipeline reads the configuration once by the model's name alone (no revision) as well.
+  return [`${MODEL_HOST}${model.id}/resolve/main/config.json`,
+    ...['config.json', 'generation_config.json', 'preprocessor_config.json', 'tokenizer.json', 'tokenizer_config.json', 'onnx/encoder_model_quantized.onnx', 'onnx/decoder_model_merged_quantized.onnx']
+      .map((file) => `${modelPrefix(model)}${file}`)];
+}
+
 /**
- * What is installed: { installed: { base, small }, bytes (pack files on disk), maskBytes, entries }.
- * A size is installed when its manifest is there and every file it lists is.
+ * What is on this computer: { runtime, cutout, speech: { base, small }, installed: { base, small } (the
+ * whole pack with that speech size), bytes (pack files on disk), maskBytes, speechBytes }.
  */
 export async function packStatus() {
   const entries = await store.list().catch(() => []);
-  const keys = new Map(entries.map((e) => [e.key, e.size]));
-  const installed = {};
-  for (const size of SPEECH_SIZES) {
-    let ok = keys.has(manifestKey(size));
-    if (ok) {
-      try {
-        const list = JSON.parse(new TextDecoder().decode(await store.get(manifestKey(size))));
-        ok = Array.isArray(list) && list.length > 0 && list.every((key) => keys.has(key));
-      } catch { ok = false; }
-    }
-    installed[size] = ok;
-  }
+  const keys = new Set(entries.map((e) => e.key));
+  const has = (part) => requiredFiles(part).every((key) => keys.has(key));
+  const runtime = has('runtime');
+  const cutout = has('cutout');
+  const speech = Object.fromEntries(SPEECH_SIZES.map((size) => [size, has(size)]));
+  const installed = Object.fromEntries(SPEECH_SIZES.map((size) => [size, runtime && cutout && speech[size]]));
   const bytes = entries.filter((e) => isPackKey(e.key)).reduce((n, e) => n + e.size, 0);
   const maskBytes = entries.filter((e) => e.key.startsWith('mask:')).reduce((n, e) => n + e.size, 0);
   const speechBytes = Object.fromEntries(SPEECH_SIZES.map((size) => [size, entries.filter((e) => e.key.startsWith(modelPrefix(SPEECH_MODELS[size]))).reduce((n, e) => n + e.size, 0)]));
-  return { installed, any: Object.values(installed).some(Boolean), bytes, maskBytes, speechBytes, count: entries.length };
+  return { runtime, cutout, speech, installed, any: Object.values(installed).some(Boolean), bytes, maskBytes, speechBytes, count: entries.length };
+}
+
+/** About how many bytes are still to download for these parts ({ speech: size | null, cutout }). */
+export function missingBytes(status, { speech = null, cutout = false } = {}) {
+  return (status.runtime ? 0 : RUNTIME_BYTES) + (speech && !status.speech?.[speech] ? speechModel(speech).bytes : 0) + (cutout && !status.cutout ? CUTOUT_MODEL.bytes : 0);
 }
 
 /** Removes the downloaded pack (all sizes; masks stay unless `masks`). */
 export async function removePack({ masks = false } = {}) {
   closeWorker();
   await store.remove('https://');
-  await store.remove('pack:');
   if (masks) await store.remove('mask:');
 }
 
@@ -68,7 +79,6 @@ let worker = null;
 let ready = null;
 let nextId = 0;
 const calls = new Map(); // id → { resolve, reject, onProgress }
-let used = new Set(); // cache keys the worker read or wrote since it started (for the manifest)
 let queue = Promise.resolve();
 const puts = new Set(); // cache writes still running
 
@@ -105,12 +115,10 @@ async function cachedFetch(url, onBytes) {
 function onMessage(event) {
   const message = event.data;
   if (message?.type === 'cache-get') {
-    used.add(message.key);
     store.get(message.key).catch(() => null).then((bytes) => worker?.postMessage({ type: 'cache-reply', rid: message.rid, bytes }, bytes ? [bytes] : []));
     return;
   }
   if (message?.type === 'cache-put') {
-    used.add(message.key);
     const put = store.put(message.key, message.bytes).catch((error) => console.warn('AI cache', error));
     puts.add(put);
     put.finally(() => puts.delete(put));
@@ -139,7 +147,6 @@ async function start(onProgress) {
   worker.onerror = (event) => { for (const call of calls.values()) call.reject(new Error(event.message || 'AI worker failed')); calls.clear(); };
   ready = (async () => {
     const library = await cachedFetch(LIBRARY_URL, (done, total) => onProgress?.({ stage: 'runtime', file: 'transformers.min.js', loaded: done, total, status: 'progress' }));
-    used.add(LIBRARY_URL);
     const threads = globalThis.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 1) : 1;
     await post('init', { library, wasmPaths: WASM_PATHS, threads });
     return true;
@@ -186,29 +193,23 @@ export function downloadMeter(expected = 0) {
 }
 
 /**
- * Downloads the whole pack (runtime, the speech model of `size`, the cut-out model) and records its
- * manifest. Files already here are not downloaded again.
+ * Downloads what is missing of the pack: the runtime, the speech model of `speech` (a size, or null for
+ * none) and the cut-out model when `cutout`. Files already here are not downloaded again.
  */
-export async function installPack(size = 'base', { onProgress, signal } = {}) {
-  const speech = SPEECH_MODELS[size] ?? SPEECH_MODELS.base;
-  used = new Set();
+export async function installPack({ speech = 'base', cutout = true } = {}, { onProgress, signal } = {}) {
   const status = await packStatus();
-  const meter = downloadMeter(Math.max(0, packBytes(size) - status.bytes));
+  const meter = downloadMeter(missingBytes(status, { speech, cutout }));
   const report = (event) => { const m = meter.update(event); if (m) onProgress?.(m); };
+  const aborted = () => { if (signal?.aborted) throw Object.assign(new Error('cancelled'), { name: 'AbortError' }); };
   // The runtime's WebAssembly files: loaded through the cache like the models.
   for (const url of [WASM_PATHS.mjs, WASM_PATHS.wasm]) {
     await cachedFetch(url, (done, total) => report({ stage: 'runtime', file: url.split('/').pop(), loaded: done, total }));
-    used.add(url);
-    if (signal?.aborted) throw Object.assign(new Error('cancelled'), { name: 'AbortError' });
+    aborted();
   }
-  await runTask('load', { what: 'speech', model: speech }, { onProgress: report, signal });
-  await runTask('load', { what: 'cutout', model: CUTOUT_MODEL }, { onProgress: report, signal });
-  // Let the last cache writes land before the manifest lists them.
+  if (speech) await runTask('load', { what: 'speech', model: speechModel(speech) }, { onProgress: report, signal });
+  if (cutout) await runTask('load', { what: 'cutout', model: CUTOUT_MODEL }, { onProgress: report, signal });
+  // Let the last cache writes land.
   while (puts.size) await Promise.all([...puts]);
-  const entries = new Set((await store.list()).map((e) => e.key));
-  const keys = [...used].filter((key) => entries.has(key) && key.startsWith('https://'));
-  await store.put(manifestKey(size), new TextEncoder().encode(JSON.stringify(keys)));
   return packStatus();
 }
 
-export const speechModel = (size) => SPEECH_MODELS[size] ?? SPEECH_MODELS.base;

@@ -1,6 +1,9 @@
 // Everything the library offers, as data: filters (colour looks), effects, transitions, title styles,
 // text animations, camera motions, picture-in-picture layouts, shapes and stickers, backgrounds,
 // generated music and sound effects. Names are [Korean, English]. Pure.
+import { withTextCategories } from './presets-text.js';
+
+import { EXTRA_BACKGROUNDS, EXTRA_OVERLAYS } from './presets-backgrounds.js';
 
 const P = (id, ko, en, extra = {}) => ({ id, ko, en, ...extra });
 export const nameOf = (item, language) => (item ? (language === 'en' ? item.en : item.ko) : '');
@@ -100,14 +103,16 @@ export const TRANSITIONS = [
   P('pixelate', '모자이크 전환', 'Pixelate', { icon: 'trPixel' }),
   P('blinds', '블라인드', 'Blinds', { icon: 'trBlinds' }),
   P('heart', '하트', 'Heart', { icon: 'trHeart' }),
+  P('checker', '바둑판', 'Checkerboard', { icon: 'trChecker' }),
 ];
 export const TRANSITION_IDS = TRANSITIONS.map((tr) => tr.id);
 export const transitionById = (id) => TRANSITIONS.find((tr) => tr.id === id) ?? TRANSITIONS[0];
 
 // ───────────────────────── text: title styles and animations
 
-/** Title styles: what a new text gets (the text editor can change every field afterwards). */
-export const TEXT_STYLES = [
+/** Title styles: what a new text gets (the text editor can change every field afterwards). The original
+ * twenty come first; presets-text.js puts them in categories and adds the rest of the library. */
+const BASE_TEXT_STYLES = [
   P('plain', '기본 제목', 'Plain title', { text: { size: 110, weight: 700, color: '#ffffff', shadow: true } }),
   P('bold', '굵은 제목', 'Bold title', { text: { size: 150, weight: 900, color: '#ffffff', shadow: true, upper: true, letterSpacing: 2 } }),
   P('subtitle', '부제', 'Subtitle', { text: { size: 64, weight: 500, color: '#f0f0f0', shadow: true } }),
@@ -129,7 +134,9 @@ export const TEXT_STYLES = [
   P('cinema', '영화 제목', 'Cinema title', { text: { size: 120, weight: 400, font: 'Georgia, "Times New Roman", serif', color: '#f3e3c3', letterSpacing: 8, upper: true, shadow: true }, animIn: 'fade', animOut: 'fade' }),
   P('social', '소셜 강조', 'Social', { text: { size: 90, weight: 900, color: '#ffffff', stroke: '#000000', strokeWidth: 8, shadow: false } }),
 ];
-export const textStyleById = (id) => TEXT_STYLES.find((s) => s.id === id) ?? TEXT_STYLES[0];
+export const TEXT_STYLES = withTextCategories(BASE_TEXT_STYLES);
+const TEXT_STYLE_MAP = new Map(TEXT_STYLES.map((s) => [s.id, s]));
+export const textStyleById = (id) => TEXT_STYLE_MAP.get(id) ?? TEXT_STYLES[0];
 
 export const ANIMATIONS = [
   P('none', '없음', 'None'),
@@ -225,6 +232,7 @@ export const BACKGROUNDS = [
   P('rays', '빛줄기', 'Light rays', { generator: { kind: 'rays', colors: ['#ff9a00', '#ffe29f'] }, animated: true }),
   P('noise', 'TV 노이즈', 'TV static', { generator: { kind: 'noise', colors: ['#000000', '#ffffff'] }, animated: true }),
   P('bubbles', '거품', 'Bubbles', { generator: { kind: 'bubbles', colors: ['#06283d', '#47b5ff'] }, animated: true }),
+  ...EXTRA_BACKGROUNDS, // presets-backgrounds.js: more colours, gradients, patterns, moving pictures, nature and textures
 ];
 /** Overlays: see-through pictures laid on top of the video. */
 export const OVERLAYS = [
@@ -236,8 +244,10 @@ export const OVERLAYS = [
   P('rain', '비', 'Rain', { generator: { kind: 'rain', colors: ['#cfe8ff'] }, animated: true }),
   P('frameBorder', '테두리', 'Border', { generator: { kind: 'border', colors: ['#ffffff'] } }),
   P('recFrame', '캠코더 화면', 'Camcorder', { generator: { kind: 'camcorder', colors: ['#ffffff', '#ff3b30'] }, animated: true }),
+  ...EXTRA_OVERLAYS,
 ];
-export const backgroundById = (id) => BACKGROUNDS.find((b) => b.id === id) ?? OVERLAYS.find((b) => b.id === id) ?? null;
+const BACKGROUND_INDEX = new Map([...OVERLAYS, ...BACKGROUNDS].map((b) => [b.id, b]));
+export const backgroundById = (id) => BACKGROUND_INDEX.get(id) ?? null;
 
 // ───────────────────────── generated music and sound effects (media/synth.js makes the sound)
 

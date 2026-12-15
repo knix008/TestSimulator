@@ -4,7 +4,7 @@
  "kind": "project",
  "saved": "2026-12-15T00:00:00.000Z",
  "project": {
-  "id": "po3qhay00bavl",
+  "id": "po8lcqm00gaq4",
   "name": "Vertical short",
   "aspect": "9:16",
   "width": 1080,
@@ -66,7 +66,7 @@
     "volume": 1
    },
    {
-    "id": "to3qhay00bbeo",
+    "id": "to8lcqm00gb7k",
     "kind": "visual",
     "name": "",
     "muted": false,
@@ -75,7 +75,7 @@
     "volume": 1
    },
    {
-    "id": "to3qhay00bcxc",
+    "id": "to8lcqm00gcfa",
     "kind": "audio",
     "name": "",
     "muted": false,
@@ -86,9 +86,9 @@
   ],
   "clips": [
    {
-    "id": "co3qhay00bd14",
+    "id": "co8lcqm00gdnn",
     "type": "video",
-    "trackId": "to3qhay00bbeo",
+    "trackId": "to8lcqm00gb7k",
     "start": 0,
     "duration": 3,
     "name": "h264-vertical-9x16.mp4",
@@ -150,12 +150,13 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhay00be9o",
+    "id": "co8lcqm00ged5",
     "type": "video",
-    "trackId": "to3qhay00bbeo",
+    "trackId": "to8lcqm00gb7k",
     "start": 3,
     "duration": 6,
     "name": "h264-vertical-9x16.mp4",
@@ -220,10 +221,11 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhay00bf53",
+    "id": "co8lcqm00gfba",
     "type": "caption",
     "trackId": "t6v",
     "start": 0,
@@ -309,10 +311,11 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    },
    {
-    "id": "co3qhay00bgj2",
+    "id": "co8lcqm00gghy",
     "type": "caption",
     "trackId": "t6v",
     "start": 4.5,
@@ -398,10 +401,11 @@
     "reverse": false,
     "color": "",
     "linkId": null,
-    "locked": false
+    "locked": false,
+    "removeBg": false
    }
   ],
   "markers": [],
-  "created": 0
+  "created": 1797311048638
  }
 }
