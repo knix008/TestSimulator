@@ -1937,7 +1937,7 @@ function commandTip(id) {
   return `${label}${command.key ? ` (${keyLabel(command.key)})` : ''}${tip && tip !== `tip.${id}` ? ` — ${tip}` : ''}`;
 }
 
-/** A panel's own fold / unfold button (leftPanel, rightPanel, bottomPanel): at the top of its rail. */
+/** A panel's own fold / unfold button (leftPanel, rightPanel): at the top of its rail. */
 function panelButton(id) {
   const command = commands[id];
   const open = Boolean(command.checked());
@@ -2056,7 +2056,6 @@ function renderShell() {
             <div id="preview-host"></div>
             <div class="splitter horizontal bottom-split" data-split="bottom" title="${escapeHtml(t('tip.timelineSplitter'))}" role="separator" aria-orientation="horizontal"></div>
             <div id="timeline-host"></div>
-            <div id="timeline-bar"></div>
           </div>
           <div id="start-page" hidden></div>
           <div id="empty-tab" hidden></div>
@@ -2275,8 +2274,7 @@ function renderAll() {
   root.classList.toggle('no-left', !s.showLeftPanel);
   root.classList.toggle('no-right', !s.showRightPanel);
   root.classList.toggle('no-bottom', !s.showBottomPanel);
-  const bar = root.querySelector('#timeline-bar');
-  if (bar) bar.innerHTML = s.showBottomPanel ? '' : `${panelButton('bottomPanel')}<span class="timeline-bar-name">${icon('playhead')}<span>${escapeHtml(t('panel.timeline'))}</span></span>`;
+  preview?.showBottomPanel(s.showBottomPanel);
   root.classList.toggle('on-start', screen === 'start');
   root.classList.toggle('on-empty', screen === 'empty');
   root.classList.toggle('on-tool', screen === 'tool');
@@ -3385,7 +3383,6 @@ async function startTutorial(options = {}) {
 /** What the views, the start page and the tutorial use. */
 const appApi = {
   t,
-  panelButton,
   newTab, switchTab, closeTab,
   openTool, editorTab, importPaths, importFiles, importBlob, openPath, renderStatus, showMenu, toScreen, withProgress,
   engineInfo: (options) => engine.info(options),

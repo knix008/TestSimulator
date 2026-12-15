@@ -19,16 +19,7 @@
 #editor > .splitter.bottom-split:hover, #editor > .splitter.bottom-split:active { background: color-mix(in srgb, var(--accent) 45%, transparent); }
 #timeline-host { flex: none; height: var(--timeline-height, 260px); min-height: 0; min-width: 0; }
 #app.no-bottom #timeline-host { display: none; }
-/* Folded timeline: a thin bar keeps its unfold button, at the right end where the fold button was. */
-#timeline-bar { display: none; }
-#app.no-bottom #timeline-bar {
-  flex: none; display: flex; align-items: center; gap: 6px; height: 40px; padding: 0 5px 0 12px;
-  background: var(--toolbar); border-top: 1px solid var(--hairline); color: var(--muted);
-}
 #app.no-bottom #editor > .splitter.bottom-split { display: none; }
-#timeline-bar .panel-collapse { flex: none; order: 2; margin-left: auto; }
-.timeline-bar-name { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
-.timeline-bar-name .icon { width: 16px; height: 16px; }
 
 /* ───────────────────────── side panels: library (left) */
 #left-panel.library { display: grid; grid-template-columns: var(--vc-rail) minmax(0, 1fr); overflow: hidden; }
@@ -247,10 +238,6 @@ p.small, .muted.small { font-size: 0.84em; line-height: 1.45; }
   border: 0; border-radius: 8px; background: none; color: var(--muted); cursor: pointer;
 }
 .panel-collapse .icon { width: 19px; height: 19px; }
-/* The timeline's fold button heads a narrow column at the panel's right edge, as in the other panels. */
-#timeline-host > .tl-scroll { width: calc(100% - 40px); }
-.tl-fold { position: absolute; inset: 0 0 0 auto; z-index: 12; width: 40px; box-sizing: border-box; padding-top: 4px; display: flex; justify-content: center; align-items: flex-start; background: var(--toolbar); border-left: 1px solid var(--hairline); }
-.tl-fold .panel-collapse { align-self: flex-start; }
 .panel-collapse:hover { background: var(--hover); color: var(--text); }
 .ins-head { grid-column: 1; grid-row: 1; display: flex; align-items: center; gap: 7px; height: 40px; min-width: 0; padding: 0 4px 0 12px; }
 #right-panel .panel-collapse { grid-column: 2; }
@@ -375,6 +362,7 @@ textarea.ins-text { display: block; width: 100%; min-height: 72px; margin: 4px 0
 .preview.fullscreen { background: #000; }
 .preview.fullscreen .pv-stage { background: #000; }
 .preview.fullscreen .pv-frame { box-shadow: none; }
+.preview.fullscreen [data-pv="bottom"] { display: none; }
 
 /* ───────────────────────── timeline */
 .timeline { position: relative; display: flex; flex-direction: column; background: var(--panel); border-top: 1px solid var(--hairline); }

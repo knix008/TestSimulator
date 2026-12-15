@@ -109,8 +109,7 @@ export class TimelineView {
         <div class="tl-drop-hint" hidden></div>
         <div class="tl-snap-line" hidden></div>
       </div>${empty}
-    </div>
-    <div class="tl-fold">${this.app.panelButton?.('bottomPanel') ?? ''}</div>`;
+    </div>`;
     const scroller = this.scroller;
     scroller.scrollLeft = this.scrollLeft;
     scroller.scrollTop = this.scrollTop;

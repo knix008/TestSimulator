@@ -337,10 +337,20 @@ export class PreviewView {
       <div class="pv-right tool-group">
         ${b('loop', 'loopPlay', 'action.loopPlay')}
         <label class="pv-volume" title="${escapeHtml(t('preview.volume'))}">${icon('volume')}<input type="range" min="0" max="100" value="100" data-pv="volume" aria-label="${escapeHtml(t('preview.volume'))}" /></label>
-        ${b('snapshot', 'snapshot', 'action.snapshot')}${b('fullscreen', 'fullscreen', 'action.fullscreenPreview')}
+        ${b('snapshot', 'snapshot', 'action.snapshot')}${b('fullscreen', 'fullscreen', 'action.fullscreenPreview')}${b('bottom', 'panelBottom', 'action.timelinePanel')}
       </div>`;
     this.showPlaying(this.player.playing);
     this.showTime(this.player.time);
+    this.showBottomPanel(this.bottomPanel ?? true);
+  }
+
+  /** The button right of full screen folds and unfolds the timeline panel below. */
+  showBottomPanel(open) {
+    this.bottomPanel = open;
+    const button = this.host.querySelector('[data-pv="bottom"]');
+    if (!button) return;
+    button.classList.toggle('active', open);
+    button.setAttribute('aria-expanded', String(open));
   }
 
   showPlaying(playing) {
@@ -362,7 +372,7 @@ export class PreviewView {
   onTransport(event) {
     const button = event.target.closest('button[data-pv]');
     if (!button) return;
-    this.app.run({ play: 'playPause', start: 'skipStart', end: 'skipEnd', back: 'frameBack', forward: 'frameForward', loop: 'loopPlay', fullscreen: 'fullscreenPreview', snapshot: 'snapshot' }[button.dataset.pv]);
+    this.app.run({ play: 'playPause', start: 'skipStart', end: 'skipEnd', back: 'frameBack', forward: 'frameForward', loop: 'loopPlay', fullscreen: 'fullscreenPreview', snapshot: 'snapshot', bottom: 'bottomPanel' }[button.dataset.pv]);
   }
 
   toggleFullscreen() {

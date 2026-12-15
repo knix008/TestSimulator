@@ -56,7 +56,7 @@ async function alignedEverywhere(app, language) {
   // Folded: the rails and the timeline bar.
   await W(app, 'a.updateSettings({ showLeftPanel: false, showRightPanel: false, showBottomPanel: false }); return 1;');
   await sleep(300);
-  for (const region of ['#left-panel', '#right-panel', '#timeline-bar']) await check(`folded ${region}`, region);
+  for (const region of ['#left-panel', '#right-panel', '.pv-transport']) await check(`folded ${region}`, region);
   // An empty tab.
   await W(app, 'api.newTab(); return 1;');
   await sleep(300);
@@ -316,26 +316,26 @@ export const cases = [
     },
   },
   {
-    group: 'panels', name: 'left, right and bottom panels fold and unfold with their own buttons',
+    group: 'panels', name: 'left and right panels fold with their own buttons, the bottom one from the preview controls',
     run: async (app) => {
       await fresh(app);
       await openSample(app, 'brandPromo');
       const state = () => W(app, 'const s = w.state.settings; return [s.showLeftPanel, s.showRightPanel, s.showBottomPanel];');
       const pos = await app.main.eval(`(() => { const r = (s) => document.querySelector(s).getBoundingClientRect(); const rail = r('#left-panel .lib-rail'); const first = r('#left-panel .lib-rail > :first-child'); return { leftTop: first.top - rail.top, firstIsFold: document.querySelector('#left-panel .lib-rail > :first-child').classList.contains('panel-collapse') }; })()`);
       assert.ok(pos.firstIsFold && pos.leftTop < 12, 'the fold button heads the left rail');
-      const edge = (sel) => app.main.eval(`(() => { const b = document.querySelector('${sel}').getBoundingClientRect(); const c = document.querySelector('#editor').getBoundingClientRect(); const p = document.querySelector('${sel}').parentElement.getBoundingClientRect(); return { top: Math.round(b.top - p.top), right: Math.round(c.right - b.right), size: Math.round(b.width), seen: document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)?.closest('.panel-collapse') !== null }; })()`);
-      const opened = await edge('.tl-fold .panel-collapse');
-      assert.ok(opened.top <= 6 && opened.right <= 8 && opened.size >= 30 && opened.seen, `the fold button stands at the right edge of the bottom panel: ${JSON.stringify(opened)}`);
-      for (const sel of ['#left-panel .panel-collapse', '#right-panel .panel-collapse', '.tl-fold .panel-collapse']) await app.main.eval(`document.querySelector('${sel}').click(); 1`);
+      const fold = () => app.main.eval(`(() => { const b = document.querySelector('.pv-transport [data-pv="bottom"]'); const r = b.getBoundingClientRect(); return { right: b.previousElementSibling.dataset.pv === 'fullscreen' && b.nextElementSibling === null, seen: document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest('button') === b, expanded: b.getAttribute('aria-expanded') }; })()`);
+      assert.deepEqual(await fold(), { right: true, seen: true, expanded: 'true' }, 'the button stands right of full screen');
+      const wide = await app.main.eval(`(() => { const h = document.querySelector('#timeline-host'); return [h.querySelectorAll('.panel-collapse').length, Math.round(h.clientWidth - h.querySelector('.tl-scroll').getBoundingClientRect().width)]; })()`);
+      assert.deepEqual(wide, [0, 0], 'the timeline uses the whole width, with no column for a button');
+      for (const sel of ['#left-panel .panel-collapse', '#right-panel .panel-collapse', '.pv-transport [data-pv="bottom"]']) await app.main.eval(`document.querySelector('${sel}').click(); 1`);
       await sleep(400);
       assert.deepEqual(await state(), [false, false, false]);
-      assert.equal(await app.main.eval(`getComputedStyle(document.querySelector('#timeline-bar')).display !== 'none'`), true, 'the folded timeline keeps a bar');
-      const closed = await edge('#timeline-bar .panel-collapse');
-      assert.ok(Math.abs(closed.right - opened.right) <= 1 && closed.seen, `folded, the button stays at the right edge: ${JSON.stringify([opened, closed])}`);
+      assert.equal(await app.main.eval(`getComputedStyle(document.querySelector('#timeline-host')).display`), 'none', 'nothing of the timeline is left');
+      assert.deepEqual(await fold(), { right: true, seen: true, expanded: 'false' }, 'folded, the button is still there');
       const rails = await app.main.eval(`(() => { const w = (s) => Math.round(document.querySelector(s).getBoundingClientRect().width); return { left: w('#left-panel'), right: w('#right-panel'), names: [...document.querySelectorAll('#right-panel .ins-tab > span')].filter((n) => n.getClientRects().length).length }; })()`);
       assert.equal(rails.right, rails.left, 'the folded right panel is a rail as wide as the left one');
       assert.equal(rails.names, 0, 'the folded right rail shows icons only');
-      for (const sel of ['#left-panel .panel-collapse', '#right-panel .panel-collapse', '#timeline-bar .panel-collapse']) await app.main.eval(`document.querySelector('${sel}').click(); 1`);
+      for (const sel of ['#left-panel .panel-collapse', '#right-panel .panel-collapse', '.pv-transport [data-pv="bottom"]']) await app.main.eval(`document.querySelector('${sel}').click(); 1`);
       await sleep(400);
       assert.deepEqual(await state(), [true, true, true]);
     },

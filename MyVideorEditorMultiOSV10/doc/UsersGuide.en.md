@@ -12,12 +12,12 @@ MyVideoEditor turns video, music and pictures into a finished video: put them on
 | Below it | Toolbar | Common commands: new · open · save · export, undo, import · record · text, split · delete · duplicate, aspect ratio · snapping, timeline zoom. At the right end: tutorial · theme · language · settings · about |
 | Centre, very top | Tabs | One tab per open video. At the right end, **+** opens a new tab and **‹ ›** go to the previous · next tab |
 | Left | Library | Picked with the icon rail: **Media · Online · Record · Templates · Text · Captions · Graphics · Backdrops · Audio · Transitions · Brand** |
-| Centre top | Preview | The frame at the playhead, with play buttons, time, volume and full screen |
+| Centre top | Preview | The frame at the playhead, with play buttons, time, volume, full screen and the timeline fold button |
 | Centre bottom | Timeline | Tracks and clips. Click the ruler to move the playhead |
 | Right | Properties | Settings of the selected clip (or the project), in tabs |
 | Bottom | Status bar | Notices, save state, time, frame size, selection, timeline zoom, theme · language, clock |
 
-Drag the borders between panels to resize them. Fold and unfold a panel with the panel buttons at the right of the title row (just left of minimize, or **View › Panels**) or with the panel's own fold button: at the top of the left panel's icon rail, at the top right of the right panel, and in the timeline's top-right corner. Folded, the left panel keeps its icon rail, the right panel a list of its tab names, and the timeline a thin bar with the unfold button.
+Drag the borders between panels to resize them. Fold and unfold a panel with the panel buttons at the right of the title row (just left of minimize, or **View › Panels**). The left and right panels also have a fold button of their own: at the top of the left panel's icon rail and at the top right of the right panel. The button right of full screen in the preview controls, or Ctrl+J, folds and unfolds the timeline. Folded, the left panel keeps its icon rail, the right panel its tab icons, and the timeline is put away entirely.
 
 ### Tabs: several videos at once
 
