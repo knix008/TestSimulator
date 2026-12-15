@@ -73,7 +73,7 @@ let showing = null;
 let leaving = null;
 /** The effects played here, newest last: { kind, duration, clear, exit } (the tests read them). */
 const played = [];
-function showEffect(target = root) {
+function showEffect() {
   if (framed || showing) return;
   const options = popupOptions(s(), kind);
   if (options.kind === 'none') { osShadow(true); return; }
@@ -81,7 +81,7 @@ function showEffect(target = root) {
   document.documentElement.classList.add('popup-showing');
   played.push({ kind: options.kind, duration: options.duration, clear: getComputedStyle(document.body).backgroundColor === 'rgba(0, 0, 0, 0)' });
   // A short delay: the first frame of the movement is in place before the window appears.
-  showing = playPopup(target, { ...options, delay: 20 })
+  showing = playPopup(root, { ...options, delay: 20 })
     .catch(() => {})
     .finally(() => { showing = null; document.documentElement.classList.remove('popup-showing'); osShadow(true); });
 }
@@ -359,7 +359,7 @@ function settingsScreenFx() {
 }
 
 /** The popups listed in Settings › Popups, each with its own kind (the menus included). */
-const FX_POPUPS = Object.keys(POPUPS);
+const FX_POPUPS = Object.keys(POPUPS).filter((name) => name !== 'menu'); // menus open without an effect
 
 function settingsPopupFx() {
   const own = s().popupTransitionKinds ?? {};
@@ -842,7 +842,6 @@ function renderMenu() {
   const anchor = p.anchor ?? { x: 100, y: 100 };
   // The host keeps the menu on the screen (and opens it above `flipY` when there is no room below).
   placeMenuWindow(anchor.x - MENU_MARGIN, anchor.y - MENU_MARGIN, main.w + 2 * MENU_MARGIN, main.h + 2 * MENU_MARGIN, anchor.flipY != null ? anchor.flipY + MENU_MARGIN : null);
-  showEffect(main.el);
   menuOpen = true;
   menuPointer = null;
   menuHoverRow = undefined;
@@ -1260,8 +1259,9 @@ function refresh() {
 }
 
 if (desktop) {
-  native.listen('popup-message', onHostMessage);
-  native.listen('popup-refresh', () => refresh());
+  // Each popup hears only its own events: opening a menu must not touch a window that is open.
+  native.listenHere('popup-message', onHostMessage);
+  native.listenHere('popup-refresh', (which) => { if (which === kind) refresh(); });
   if (kind === 'progress') {
     native.listen('io-progress', (progress) => {
       if (progress.op !== state.params.op) return;

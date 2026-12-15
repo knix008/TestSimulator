@@ -14,6 +14,8 @@ const api = (name) => {
 export const invoke = (command, args) => api('core').invoke(command, args);
 export const convertFileSrc = (path, protocol) => api('core').convertFileSrc(path, protocol);
 export const listen = (event, handler) => api('event').listen(event, handler);
+/** Only what is sent to this window: the plain `listen` also hears events sent to other windows by name. */
+export const listenHere = (event, handler) => api('webviewWindow').getCurrentWebviewWindow().listen(event, handler);
 export const emitTo = (target, event, payload) => api('event').emitTo(target, event, payload);
 export const getCurrentWindow = () => api('window').getCurrentWindow();
 export const getCurrentWebview = () => api('webview').getCurrentWebview();

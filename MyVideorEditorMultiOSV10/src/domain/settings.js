@@ -266,7 +266,7 @@ export function normalizeSettings(raw = {}, language) {
   s.popupTransitionDepth = TRANSITION_DEPTHS.includes(s.popupTransitionDepth) ? s.popupTransitionDepth : base.popupTransitionDepth;
   // Only known values, and no 'default' entries (a missing popup follows the kind for all).
   const own = s.popupTransitionKinds && typeof s.popupTransitionKinds === 'object' && !Array.isArray(s.popupTransitionKinds) ? s.popupTransitionKinds : {};
-  s.popupTransitionKinds = Object.fromEntries(Object.entries(own).filter(([name, value]) => /^[a-z]+$/.test(name) && value !== POPUP_DEFAULT && TRANSITION_KINDS.includes(value)));
+  s.popupTransitionKinds = Object.fromEntries(Object.entries(own).filter(([name, value]) => /^[a-z]+$/.test(name) && name !== 'menu' && value !== POPUP_DEFAULT && TRANSITION_KINDS.includes(value)));
   return s;
 }
 

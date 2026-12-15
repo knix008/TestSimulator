@@ -520,7 +520,6 @@ export default {
   'fx.popup.confirm': "확인",
   'fx.popup.error': "오류",
   'fx.popup.export': "동영상 내보내기",
-  'fx.popup.menu': "메뉴",
   'fx.popup.missing': "없는 미디어",
   'fx.popup.newvideo': "새 동영상",
   'fx.popup.progress': "진행",

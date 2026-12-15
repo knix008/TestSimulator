@@ -179,16 +179,15 @@ export function screenOptions(settings = {}, back = false) {
   };
 }
 
-/** The show effect of popup `popupKind` as Settings › Popups has it (its own kind, else the one for all popups). */
+/** The show effect of popup `popupKind` as Settings › Popups has it (its own kind, else the one for all popups). Menus have none: they are simply drawn. */
 export function popupOptions(settings = {}, popupKind = '') {
   const own = settings.popupTransitionKinds?.[popupKind];
   const all = TRANSITION_KINDS.includes(settings.popupTransition) ? settings.popupTransition : 'zoom';
-  const kind = own && own !== POPUP_DEFAULT && TRANSITION_KINDS.includes(own) ? own : all;
-  // Menus open often and must feel instant: at most 220 ms.
+  const kind = popupKind === 'menu' ? 'none' : own && own !== POPUP_DEFAULT && TRANSITION_KINDS.includes(own) ? own : all;
   const duration = clampMs(settings.popupTransitionMs, POPUP_MS, 380);
   return {
     kind,
-    duration: popupKind === 'menu' ? Math.min(220, duration) : duration,
+    duration: duration,
     ease: TRANSITION_EASES.includes(settings.popupTransitionEase) ? settings.popupTransitionEase : 'snappy',
     depth: TRANSITION_DEPTHS.includes(settings.popupTransitionDepth) ? settings.popupTransitionDepth : 'normal',
   };

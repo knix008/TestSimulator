@@ -341,6 +341,41 @@ export const cases = [
     },
   },
   {
+    group: 'panels', name: 'a menu is simply drawn, and an open window stays as it is when one opens',
+    run: async (app) => {
+      await fresh(app);
+      await W(app, `a.updateSettings({ popupTransition: 'zoom' }); w.run('settings'); return 1;`);
+      const pages = {};
+      const inside = async (kind, expression) => {
+        if (app.frame) { await app.waitFrame(kind, `window.__myvideoeditorPopup && document.querySelector('.popup, .popup-menu')`); return app.frame(kind, expression); }
+        pages[kind] ??= await app.popup(kind);
+        return pages[kind].eval(expression);
+      };
+      const look = `(() => { const p = window.__myvideoeditorPopup; return [p.state.tab, document.querySelector('.popup')?.dataset.mark ?? null, p.played().length, p.showing()]; })()`;
+      try {
+        await inside('settings', `(document.querySelectorAll('[role=tab]')[2].click(), 1)`);
+        await sleep(900);
+        await inside('settings', `(document.querySelector('.popup').dataset.mark = 'same', 1)`);
+        const before = await inside('settings', look);
+        assert.equal(before[1], 'same');
+        for (let i = 0; i < 2; i += 1) {
+          await W(app, `w.popups.open('menu', { items: [{ id: 'custom:one', label: 'one', icon: 'plus' }], name: 'context' }, { anchor: { x: window.screenX + 300, y: window.screenY + 300 } }); return 1;`);
+          await inside('menu', `(async () => { const end = Date.now() + 5000; while (!document.querySelector('.menu-item') && Date.now() < end) await new Promise((r) => setTimeout(r, 20)); return 1; })()`);
+          const moving = await inside('menu', `[window.__myvideoeditorPopup.played().length, document.getAnimations().filter((x) => !(x instanceof CSSTransition)).length]`);
+          assert.deepEqual(moving, [0, 0], 'the menu plays no effect');
+          if (app.frame) assert.equal(await app.main.eval(`document.querySelector('.web-popup-menu').getAnimations().length`), 0, 'nor does its frame');
+          await sleep(300);
+          assert.deepEqual(await inside('settings', look), before, 'the settings window was not drawn again');
+          await W(app, `await w.popups.hideMenu(); return 1;`);
+          await sleep(200);
+        }
+      } finally {
+        for (const page of Object.values(pages)) page.close();
+        await W(app, `await w.popups.closeAll(); a.updateSettings({ popupTransition: 'none' }); return 1;`);
+      }
+    },
+  },
+  {
     group: 'panels', name: 'the title row panel toggles sit just left of the window buttons',
     run: async (app) => {
       const order = await app.main.eval(`[...document.querySelector('#menubar').children].map((e) => e.className.split(' ')[0])`);

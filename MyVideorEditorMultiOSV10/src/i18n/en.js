@@ -520,7 +520,6 @@ export default {
   'fx.popup.confirm': "Confirmation",
   'fx.popup.error': "Error",
   'fx.popup.export': "Export video",
-  'fx.popup.menu': "Menus",
   'fx.popup.missing': "Missing media",
   'fx.popup.newvideo': "New video",
   'fx.popup.progress': "Progress",
