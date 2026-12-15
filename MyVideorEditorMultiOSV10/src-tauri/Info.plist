@@ -1,0 +1,141 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <!-- Recording (Record › Camera / Microphone): macOS asks the user once, with these reasons. Screen
+       recording needs no key: the system asks for the Screen Recording permission (System Settings ›
+       Privacy & Security) the first time the screen is captured. -->
+  <key>NSCameraUsageDescription</key>
+  <string>MyVideoEditor records video from the camera when you choose Record › Camera.</string>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>MyVideoEditor records sound from the microphone when you record a voice-over, the camera or the screen.</string>
+  <!-- .myvideo projects and .myvideot templates use their own document icons (bundle resources project.icns,
+       template.icns); .myvideoz packages (a project with its media) use the project icon. -->
+  <key>CFBundleDocumentTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleTypeName</key>
+      <string>MyVideoEditor Project</string>
+      <key>CFBundleTypeRole</key>
+      <string>Editor</string>
+      <key>CFBundleTypeExtensions</key>
+      <array>
+        <string>myvideo</string>
+      </array>
+      <key>CFBundleTypeIconFile</key>
+      <string>project.icns</string>
+      <key>LSHandlerRank</key>
+      <string>Owner</string>
+      <key>LSItemContentTypes</key>
+      <array>
+        <string>com.shkwon.myvideoeditor.project</string>
+      </array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key>
+      <string>MyVideoEditor Project Template</string>
+      <key>CFBundleTypeRole</key>
+      <string>Editor</string>
+      <key>CFBundleTypeExtensions</key>
+      <array>
+        <string>myvideot</string>
+      </array>
+      <key>CFBundleTypeIconFile</key>
+      <string>template.icns</string>
+      <key>LSHandlerRank</key>
+      <string>Owner</string>
+      <key>LSItemContentTypes</key>
+      <array>
+        <string>com.shkwon.myvideoeditor.template</string>
+      </array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key>
+      <string>MyVideoEditor Project Package</string>
+      <key>CFBundleTypeRole</key>
+      <string>Editor</string>
+      <key>CFBundleTypeExtensions</key>
+      <array>
+        <string>myvideoz</string>
+      </array>
+      <key>CFBundleTypeIconFile</key>
+      <string>project.icns</string>
+      <key>LSHandlerRank</key>
+      <string>Owner</string>
+      <key>LSItemContentTypes</key>
+      <array>
+        <string>com.shkwon.myvideoeditor.package</string>
+      </array>
+    </dict>
+  </array>
+  <key>UTExportedTypeDeclarations</key>
+  <array>
+    <dict>
+      <key>UTTypeIdentifier</key>
+      <string>com.shkwon.myvideoeditor.project</string>
+      <key>UTTypeDescription</key>
+      <string>MyVideoEditor Project</string>
+      <key>UTTypeConformsTo</key>
+      <array>
+        <string>public.json</string>
+        <string>public.data</string>
+      </array>
+      <key>UTTypeIconFile</key>
+      <string>project.icns</string>
+      <key>UTTypeTagSpecification</key>
+      <dict>
+        <key>public.filename-extension</key>
+        <array>
+          <string>myvideo</string>
+        </array>
+        <key>public.mime-type</key>
+        <string>application/x-myvideoeditor</string>
+      </dict>
+    </dict>
+    <dict>
+      <key>UTTypeIdentifier</key>
+      <string>com.shkwon.myvideoeditor.template</string>
+      <key>UTTypeDescription</key>
+      <string>MyVideoEditor Project Template</string>
+      <key>UTTypeConformsTo</key>
+      <array>
+        <string>public.json</string>
+        <string>public.data</string>
+      </array>
+      <key>UTTypeIconFile</key>
+      <string>template.icns</string>
+      <key>UTTypeTagSpecification</key>
+      <dict>
+        <key>public.filename-extension</key>
+        <array>
+          <string>myvideot</string>
+        </array>
+        <key>public.mime-type</key>
+        <string>application/x-myvideoeditor-template</string>
+      </dict>
+    </dict>
+    <dict>
+      <key>UTTypeIdentifier</key>
+      <string>com.shkwon.myvideoeditor.package</string>
+      <key>UTTypeDescription</key>
+      <string>MyVideoEditor Project Package</string>
+      <key>UTTypeConformsTo</key>
+      <array>
+        <string>public.zip-archive</string>
+        <string>public.data</string>
+      </array>
+      <key>UTTypeIconFile</key>
+      <string>project.icns</string>
+      <key>UTTypeTagSpecification</key>
+      <dict>
+        <key>public.filename-extension</key>
+        <array>
+          <string>myvideoz</string>
+        </array>
+        <key>public.mime-type</key>
+        <string>application/x-myvideoeditor-package</string>
+      </dict>
+    </dict>
+  </array>
+</dict>
+</plist>

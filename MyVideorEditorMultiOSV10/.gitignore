@@ -1,0 +1,32 @@
+# Build output (npm run page)
+dist/
+src-tauri/target/
+src-tauri/gen/
+node_modules/
+
+# Installers (npm run build:win / mac / linux / web / all)
+release/
+/MyVideoEditor-*.exe
+/MyVideoEditor-*.msi
+/MyVideoEditor-*.dmg
+/MyVideoEditor-*.deb
+/MyVideoEditor-*.rpm
+/MyVideoEditor-*.AppImage
+/MyVideoEditor-*.zip
+
+# Videos (the tutorial video)
+#*.mp4
+
+# Test runs (npm test)
+test-results/
+*.log
+
+# Editors and OS files
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+desktop.ini
+

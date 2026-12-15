@@ -1,0 +1,44 @@
+[package]
+name = "myvideoeditor"
+version = "1.0.0"
+description = "MyVideoEditor: a cross-platform video suite"
+authors = ["SHKWON <knix008@naver.com>"]
+edition = "2021"
+
+[lib]
+name = "myvideoeditor_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+base64 = "0.22"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tauri = { version = "2", features = ["protocol-asset"] }
+tauri-plugin-dialog = "2"
+ureq = "3"
+
+# Camera and microphone for recording without a prompt (permissions.rs). Both are already part of
+# the build through tauri; the versions match Cargo.lock.
+[target.'cfg(windows)'.dependencies]
+webview2-com = "0.39"
+windows-core = "0.62"
+# Printing without the system dialog (printing.rs): the printer list and WebView2's print settings.
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Graphics_Printing", "Win32_Security", "Win32_UI_Input_KeyboardAndMouse"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+webkit2gtk = { version = "2.0", features = ["v2_4"] }
+
+[dev-dependencies]
+tempfile = "3"
+
+# Installed app: as small as possible (size-optimised, whole-program optimisation, no unwinding, no
+# symbols). Debug builds and tests are unaffected.
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

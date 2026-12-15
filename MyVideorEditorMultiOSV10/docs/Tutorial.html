@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>MyVideoEditor 튜토리얼 — 첫 동영상 만들기</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #f7f8fa; --surface: #ffffff; --text: #1d2330; --muted: #5d6677; --border: #dde2ea;
+  --accent: #2f6fde; --accent-soft: #e8f0fe; --code-bg: #f1f3f7; --row-alt: #f8fafc; --shadow: 0 1px 3px rgba(20, 30, 50, .08);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #14171d; --surface: #1b1f27; --text: #e3e7ee; --muted: #9aa4b5; --border: #2e3440;
+    --accent: #6ea8ff; --accent-soft: #1f2b40; --code-bg: #242a35; --row-alt: #1f242d; --shadow: 0 1px 3px rgba(0, 0, 0, .4);
+  }
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0; background: var(--bg); color: var(--text); line-height: 1.7; font-size: 16px;
+  font-family: "Pretendard", "Segoe UI", "Malgun Gothic", "맑은 고딕", "Apple SD Gothic Neo", "Noto Sans KR", "Noto Sans CJK KR", system-ui, sans-serif;
+  word-break: keep-all; overflow-wrap: anywhere;
+}
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+.topbar {
+  position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 12px; padding: 10px 24px;
+  background: var(--surface); border-bottom: 1px solid var(--border); box-shadow: var(--shadow);
+}
+.topbar .brand { font-weight: 700; color: var(--text); }
+.topbar .grow { flex: 1; }
+.topbar .lang { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--border); border-radius: 999px; padding: 2px 12px; font-size: 14px; }
+.topbar .lang .flag { width: 20px; height: 13px; border-radius: 2px; box-shadow: 0 0 0 1px var(--border); }
+.layout { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 32px; max-width: 1320px; margin: 0 auto; padding: 24px; }
+nav.toc { position: sticky; top: 64px; align-self: start; max-height: calc(100vh - 88px); overflow: auto; font-size: 14px; padding: 12px 8px 12px 0; }
+nav.toc .toc-title { font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; font-size: 12px; margin: 0 0 8px 10px; }
+nav.toc ul { list-style: none; margin: 0; padding: 0; }
+nav.toc li a { display: block; padding: 3px 10px; border-left: 2px solid transparent; color: var(--text); border-radius: 0 6px 6px 0; }
+nav.toc li a:hover { background: var(--accent-soft); text-decoration: none; }
+nav.toc li.h3 a { padding-left: 24px; color: var(--muted); font-size: 13px; }
+main { min-width: 0; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 32px 44px 48px; box-shadow: var(--shadow); }
+h1, h2, h3, h4 { line-height: 1.3; scroll-margin-top: 72px; }
+h1 { font-size: 2em; margin: 0 0 .6em; }
+h2 { font-size: 1.5em; margin: 2em 0 .6em; padding-bottom: .3em; border-bottom: 1px solid var(--border); }
+h3 { font-size: 1.2em; margin: 1.6em 0 .5em; }
+h4 { font-size: 1.05em; margin: 1.4em 0 .4em; }
+.anchor { opacity: 0; margin-left: 6px; font-weight: 400; color: var(--muted); }
+h2:hover .anchor, h3:hover .anchor { opacity: 1; }
+img { max-width: 100%; height: auto; border: 1px solid var(--border); border-radius: 8px; box-shadow: var(--shadow); display: block; margin: 12px 0; }
+.table-wrap { overflow-x: auto; margin: 14px 0; }
+table { border-collapse: collapse; width: 100%; font-size: 15px; }
+th, td { border: 1px solid var(--border); padding: 7px 11px; text-align: left; vertical-align: top; }
+th { background: var(--accent-soft); font-weight: 600; }
+tbody tr:nth-child(even) td { background: var(--row-alt); }
+code { font-family: "Cascadia Code", Consolas, "D2Coding", "Courier New", monospace; font-size: .9em; background: var(--code-bg); border-radius: 4px; padding: 1px 5px; }
+pre { background: var(--code-bg); border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; overflow-x: auto; line-height: 1.5; }
+pre code { background: none; padding: 0; font-size: 14px; }
+blockquote { margin: 14px 0; padding: 8px 16px; border-left: 4px solid var(--accent); background: var(--accent-soft); border-radius: 0 8px 8px 0; color: var(--text); }
+blockquote p { margin: 6px 0; }
+hr { border: 0; border-top: 1px solid var(--border); margin: 28px 0; }
+ul, ol { padding-left: 1.6em; }
+li { margin: 3px 0; }
+li > ul, li > ol { margin: 4px 0; }
+footer { color: var(--muted); font-size: 13px; text-align: center; padding: 24px; }
+@media (max-width: 900px) {
+  .layout { grid-template-columns: 1fr; padding: 12px; gap: 12px; }
+  nav.toc { position: static; max-height: none; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 12px; }
+  main { padding: 20px 18px 32px; border-radius: 10px; }
+  .topbar { padding: 10px 14px; }
+}
+@media print {
+  .topbar, nav.toc { display: none; }
+  .layout { display: block; padding: 0; }
+  main { border: 0; box-shadow: none; padding: 0; }
+}
+</style>
+</head>
+<body>
+<header class="topbar"><span class="brand">MyVideoEditor v1.0.0</span><span class="grow"></span><a class="lang" href="Tutorial.en.html" hreflang="en"><svg class="flag" viewBox="0 0 60 30" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+  <clipPath id="flag-uk-clip"><path d="M0 0v30h60V0z"/></clipPath>
+  <clipPath id="flag-uk-diag"><path d="M30 15h30v15zv15H0zH0V0zV0h30z"/></clipPath>
+  <g clip-path="url(#flag-uk-clip)">
+    <path d="M0 0v30h60V0z" fill="#012169"/>
+    <path d="M0 0l60 30m0-30L0 30" stroke="#fff" stroke-width="6"/>
+    <path d="M0 0l60 30m0-30L0 30" clip-path="url(#flag-uk-diag)" stroke="#C8102E" stroke-width="4"/>
+    <path d="M30 0v30M0 15h60" stroke="#fff" stroke-width="10"/>
+    <path d="M30 0v30M0 15h60" stroke="#C8102E" stroke-width="6"/>
+  </g>
+</svg><span>English</span></a></header>
+<div class="layout">
+<nav class="toc" aria-label="목차"><p class="toc-title">목차</p><ul><li class="h2"><a href="#1-새-동영상-만들기">1. 새 동영상 만들기</a></li><li class="h2"><a href="#2-미디어-넣기">2. 미디어 넣기</a></li><li class="h2"><a href="#3-자르고-나누기">3. 자르고 나누기</a></li><li class="h2"><a href="#4-장면-전환">4. 장면 전환</a></li><li class="h2"><a href="#5-제목-넣기">5. 제목 넣기</a></li><li class="h2"><a href="#6-자막">6. 자막</a></li><li class="h2"><a href="#7-배경-음악">7. 배경 음악</a></li><li class="h2"><a href="#8-색과-효과">8. 색과 효과</a></li><li class="h2"><a href="#9-내보내기">9. 내보내기</a></li><li class="h2"><a href="#10-저장">10. 저장</a></li><li class="h2"><a href="#다음-단계">다음 단계</a></li></ul></nav>
+<main>
+<h1 id="myvideoeditor-튜토리얼--첫-동영상-만들기">MyVideoEditor 튜토리얼 — 첫 동영상 만들기</h1>
+<p>이 튜토리얼을 따라 하면 15분 안에 짧은 동영상 하나를 처음부터 끝까지 만듭니다: 새 동영상을 만들고, 영상과 사진을 넣고, 자르고, 장면 전환 · 제목 · 자막 · 음악 · 효과를 얹고, MP4로 내보낸 뒤 저장합니다. 미디어는 프로그램에 들어 있는 예제 파일(<code>samples/media</code>)을 쓰므로 따로 준비할 것이 없습니다. 기능 하나하나의 설명은 <a href="UsersGuide.html">사용 설명서</a>에 있습니다.</p>
+<blockquote><p>프로그램 안에서 직접 보여 주는 튜토리얼도 있습니다: <strong>도움말 › 튜토리얼</strong>(F11). 오른쪽 아래 카드의 ▶를 누르면 자동으로 넘어갑니다.</p></blockquote>
+<h2 id="1-새-동영상-만들기">1. 새 동영상 만들기 <a class="anchor" href="#1-새-동영상-만들기" aria-hidden="true">#</a></h2>
+<ol><li>프로그램을 열면 시작 화면이 나옵니다. <strong>바로 가기</strong>의 <strong>새 동영상</strong>을 누릅니다(또는 Ctrl+N).</li><li>이름에 <code>여행 기록</code>을 쓰고, 화면 비율은 <strong>16:9</strong>, 프레임 속도는 <strong>30</strong>을 고른 뒤 <strong>만들기</strong>를 누릅니다.</li></ol>
+<p><img src="images/ko/newvideo.webp" alt="새 동영상 창" loading="lazy" /></p>
+<p>편집 화면이 열립니다. 왼쪽은 라이브러리, 가운데 위는 미리 보기, 아래는 타임라인, 오른쪽은 속성 패널입니다.</p>
+<p><img src="images/ko/tut-empty.webp" alt="빈 편집 화면" loading="lazy" /></p>
+<h2 id="2-미디어-넣기">2. 미디어 넣기 <a class="anchor" href="#2-미디어-넣기" aria-hidden="true">#</a></h2>
+<ol><li>툴바의 <strong>미디어 가져오기</strong>(Ctrl+I)를 누르고 프로그램 폴더의 <code>samples/media</code>에서 <code>h264-aac-720p30.mp4</code>, <code>vp9-opus-720p30.webm</code>, <code>still-1080p.png</code>를 고릅니다. 탐색기에서 파일을 창으로 끌어다 놓아도 됩니다.</li><li>가져온 파일은 라이브러리 <strong>미디어</strong>에 칸으로 나타납니다. 칸의 <strong>+</strong>를 차례로 누르면 타임라인 끝에 이어 붙습니다.</li></ol>
+<p><img src="images/ko/tut-media.webp" alt="미디어를 넣은 타임라인" loading="lazy" /></p>
+<blockquote><p>칸을 끌어 타임라인의 원하는 시점·트랙에 놓을 수도 있습니다. 위쪽 트랙에 놓은 클립이 화면 앞에 보입니다.</p></blockquote>
+<h2 id="3-자르고-나누기">3. 자르고 나누기 <a class="anchor" href="#3-자르고-나누기" aria-hidden="true">#</a></h2>
+<ol><li>타임라인에서 첫 영상 클립을 누릅니다. 노란 테두리가 생기고 오른쪽에 속성이 나옵니다.</li><li>클립 오른쪽 끝을 왼쪽으로 끌어 6초 근처까지 줄입니다(자르기). 뒤 클립과 사이가 벌어지면 <strong>클립 › 빈 곳 없애기</strong>로 당깁니다.</li><li>둘째 영상의 가운데를 눌러 재생 위치를 옮기고 <strong>S</strong>를 누르면 그 자리에서 둘로 나뉩니다. 뒤 조각을 고르고 <strong>Shift+Delete</strong>(삭제하고 빈 곳 당기기)를 누르면 지워지고 뒤가 당겨집니다.</li></ol>
+<p><img src="images/ko/tut-split.webp" alt="나누기" loading="lazy" /></p>
+<p>실수했다면 Ctrl+Z로 되돌립니다.</p>
+<h2 id="4-장면-전환">4. 장면 전환 <a class="anchor" href="#4-장면-전환" aria-hidden="true">#</a></h2>
+<ol><li>라이브러리 아이콘 막대에서 <strong>전환</strong>을 누릅니다.</li><li>둘째 클립(첫 클립 바로 뒤)을 고르고 <strong>디졸브</strong>를 누르면 두 클립이 겹치며 넘어갑니다. 전환 칸을 타임라인의 클립 위로 끌어다 놓아도 됩니다.</li><li>모든 이음새에 같은 전환을 넣으려면 속성 패널 <strong>전환</strong> 탭의 <strong>모든 클립에 적용</strong>을 누릅니다.</li></ol>
+<p><img src="images/ko/tut-transition.webp" alt="장면 전환" loading="lazy" /></p>
+<blockquote><p>전환은 같은 트랙에서 맞닿은 두 클립 사이에만 보입니다.</p></blockquote>
+<h2 id="5-제목-넣기">5. 제목 넣기 <a class="anchor" href="#5-제목-넣기" aria-hidden="true">#</a></h2>
+<ol><li>재생 위치를 맨 앞(Home)으로 옮깁니다.</li><li>라이브러리 <strong>텍스트</strong>에서 큰 제목 스타일을 누르면 영상 위 트랙에 텍스트 클립이 생깁니다.</li><li>속성 패널 <strong>텍스트</strong> 탭에서 내용을 <code>제주 여행</code>으로 바꾸고 글자 색과 크기를 고릅니다. 미리 보기에서 텍스트를 끌어 위치를 옮깁니다.</li><li><strong>움직임</strong> 탭에서 들어올 때 애니메이션을 고르면 제목이 날아 들어옵니다.</li></ol>
+<p><img src="images/ko/tut-title.webp" alt="제목" loading="lazy" /></p>
+<h2 id="6-자막">6. 자막 <a class="anchor" href="#6-자막" aria-hidden="true">#</a></h2>
+<ol><li>라이브러리 <strong>자막</strong>을 누르고 <strong>대본으로 만들기…</strong>를 누릅니다.</li><li><code>바다가 보이는 길을 걸었습니다. 바람이 시원했습니다. 다음에 또 오고 싶어요.</code>를 붙여 넣고 <strong>만들기</strong>를 누르면 문장마다 자막이 생겨 동영상 길이에 고르게 놓입니다.</li><li>목록에서 글을 바로 고칠 수 있고, 시간을 누르면 그리로 갑니다.</li></ol>
+<p><img src="images/ko/tut-captions.webp" alt="자막" loading="lazy" /></p>
+<h2 id="7-배경-음악">7. 배경 음악 <a class="anchor" href="#7-배경-음악" aria-hidden="true">#</a></h2>
+<ol><li>라이브러리 <strong>오디오</strong>에서 음악 옆의 ▶로 들어 보고 마음에 드는 곡의 <strong>+</strong>를 누릅니다. 오디오 트랙에 들어갑니다.</li><li>음악 클립을 고르고 속성 패널 <strong>오디오</strong> 탭에서 음량을 40 % 정도로 낮추고 <strong>소리 페이드 아웃</strong>을 2초로 둡니다.</li><li>음악이 영상보다 길면 오른쪽 끝을 끌어 영상 끝에 맞춥니다(자석이 끝에 붙여 줍니다).</li></ol>
+<p><img src="images/ko/tut-music.webp" alt="음악" loading="lazy" /></p>
+<h2 id="8-색과-효과">8. 색과 효과 <a class="anchor" href="#8-색과-효과" aria-hidden="true">#</a></h2>
+<ol><li>사진 클립을 고르고 <strong>색</strong> 탭에서 필터 하나를 누른 뒤 세기를 조절합니다. 밝기 · 대비 · 채도도 여기서 바꿉니다.</li><li><strong>움직임</strong> 탭의 카메라 움직임에서 <strong>확대</strong>를 고르면 사진이 천천히 다가옵니다(켄 번스 효과).</li><li><strong>효과</strong> 탭에서 빛 번짐 같은 효과를 켜 봅니다. 다시 누르면 꺼집니다.</li></ol>
+<p><img src="images/ko/tut-effects.webp" alt="효과" loading="lazy" /></p>
+<p>스페이스를 눌러 처음부터 재생해 봅니다.</p>
+<h2 id="9-내보내기">9. 내보내기 <a class="anchor" href="#9-내보내기" aria-hidden="true">#</a></h2>
+<ol><li>툴바의 <strong>동영상 내보내기</strong>(Ctrl+E)를 누릅니다.</li><li>형식 <strong>MP4</strong>, 해상도 <strong>1080p</strong>, 품질 <strong>보통</strong>을 고르고 <strong>내보내기</strong>를 누른 뒤 저장할 곳을 정합니다.</li><li>진행 창이 단계와 남은 시간을 보여 줍니다. 끝나면 <strong>열기</strong>로 결과를 봅니다.</li></ol>
+<p><img src="images/ko/export.webp" alt="내보내기" loading="lazy" /></p>
+<h2 id="10-저장">10. 저장 <a class="anchor" href="#10-저장" aria-hidden="true">#</a></h2>
+<p><strong>파일 › 저장</strong>(Ctrl+S)으로 <code>여행 기록.myvideo</code>을 저장하면 나중에 이어서 고칠 수 있습니다. 미디어는 경로로만 저장되므로, 다른 컴퓨터로 옮길 때는 <strong>파일 › 패키지로 저장…</strong>으로 미디어까지 한 파일(<code>.myvideoz</code>)에 담으세요.</p>
+<h2 id="다음-단계">다음 단계 <a class="anchor" href="#다음-단계" aria-hidden="true">#</a></h2>
+<ul><li>시작 화면의 <strong>예제 프로젝트</strong>를 열어 전환 27종, 글자 스타일, 그린 스크린, 화면 속 화면, 세로 영상이 어떻게 만들어졌는지 살펴보세요.</li><li><strong>녹화</strong>로 화면이나 카메라를 바로 녹화해 넣을 수 있습니다.</li><li>말소리가 있는 클립을 고르고 <strong>오디오</strong> 탭의 <strong>무음 구간 자르기</strong>로 쉬는 구간을 한 번에 잘라 보세요. <strong>잡음 제거</strong>와 <strong>목소리 다듬기</strong>는 소리를 깨끗하게 합니다.</li><li><strong>클립</strong> 탭의 ◆ 단추로 키프레임을 넣으면 위치 · 크기 · 회전 · 불투명도가 시간에 따라 바뀝니다.</li><li><strong>자막 › 음성으로 자막 만들기…</strong>는 말소리를 듣고 자막을 저절로 만듭니다. <strong>크로마키 › 배경 지우기</strong>는 초록 배경 없이도 사람만 남깁니다.</li><li><strong>미디어 › 자동 영상 만들기…</strong>는 고른 미디어를 음악 박자에 맞춰 새 영상으로 엮습니다.</li><li><strong>클립 › 움직임 따라가기</strong>로 글자나 모자이크가 물체를 따라다니게 하고, <strong>장면과 박자</strong>로 음악에 맞춰 자릅니다.</li><li><strong>도구</strong> 메뉴의 변환기 · 화면 녹화 · 사진 편집 · 재생기 · 갤러리도 열어 보세요. 자세한 것은 <a href="UsersGuide.html#도구">사용 설명서</a>에 있습니다.</li><li><strong>온라인</strong>에서 무료 사진 · 영상 · 음악을 찾아 넣고, <strong>파일 › 공유…</strong>로 완성한 영상을 휴대폰에 보낼 수 있습니다.</li><li>단축키는 <strong>설정 › 단축키</strong>에서 모두 볼 수 있습니다.</li></ul>
+</main>
+</div>
+</body>
+</html>

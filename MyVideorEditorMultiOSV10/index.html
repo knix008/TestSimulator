@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" type="image/png" href="./icon.png" />
+    <!-- No bundler: the browser loads the ES modules itself. buildinfo.js is written by scripts/web.mjs (version, build time, commit). -->
+    <link rel="stylesheet" href="./src/styles.css" />
+    <link rel="stylesheet" href="./src/video.css" />
+    <link rel="stylesheet" href="./src/ai.css" />
+    <link rel="stylesheet" href="./src/tools/tools.css" />
+    <link rel="stylesheet" href="./src/print/print.css" />
+    <script src="./buildinfo.js"></script>
+    <title>MyVideoEditor</title>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>

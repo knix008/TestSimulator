@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- .myvideot template icon: a page with dashed placeholders around the app's play button. -->
+  <defs>
+    <linearGradient id="mark" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#16c7c0"/>
+      <stop offset="1" stop-color="#3b2bb8"/>
+    </linearGradient>
+  </defs>
+  <path d="M232 96 H632 L832 296 V880 Q832 928 784 928 H232 Q184 928 184 880 V144 Q184 96 232 96 Z" fill="#fff7e8" stroke="#e0c99a" stroke-width="16"/>
+  <path d="M632 96 V248 Q632 296 680 296 H832 Z" fill="#f5e6c4" stroke="#e0c99a" stroke-width="16" stroke-linejoin="round"/>
+  <rect x="280" y="340" width="466" height="300" rx="34" fill="none" stroke="#c9a65e" stroke-width="18" stroke-dasharray="44 30"/>
+  <path d="M462 420 L462 560 L582 490 Z" fill="url(#mark)" stroke="url(#mark)" stroke-width="28" stroke-linejoin="round"/>
+  <rect x="280" y="710" width="466" height="70" rx="26" fill="none" stroke="#c9a65e" stroke-width="18" stroke-dasharray="44 30"/>
+</svg>

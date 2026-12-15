@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-myvideoeditor">
+    <comment>MyVideoEditor Project</comment>
+    <comment xml:lang="ko">MyVideoEditor 프로젝트</comment>
+    <icon name="application-x-myvideoeditor"/>
+    <glob pattern="*.myvideo"/>
+  </mime-type>
+  <mime-type type="application/x-myvideoeditor-template">
+    <comment>MyVideoEditor Project Template</comment>
+    <comment xml:lang="ko">MyVideoEditor 프로젝트 템플릿</comment>
+    <icon name="application-x-myvideoeditor-template"/>
+    <glob pattern="*.myvideot"/>
+  </mime-type>
+  <mime-type type="application/x-myvideoeditor-package">
+    <comment>MyVideoEditor Project Package</comment>
+    <comment xml:lang="ko">MyVideoEditor 프로젝트 패키지</comment>
+    <sub-class-of type="application/zip"/>
+    <icon name="application-x-myvideoeditor-package"/>
+    <glob pattern="*.myvideoz"/>
+  </mime-type>
+</mime-info>

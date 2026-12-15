@@ -1,0 +1,37 @@
+{
+  "name": "myvideoeditor",
+  "version": "1.0.0",
+  "private": true,
+  "description": "MyVideoEditor: a video suite — editor, converter, screen recorder, photo editor, capture, player, gallery and disc burner",
+  "author": "SHKWON <knix008@naver.com>",
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node scripts/dev.mjs",
+    "dev": "node scripts/dev.mjs",
+    "web": "node scripts/serve.mjs --open",
+    "serve": "node scripts/serve.mjs",
+    "preview": "node scripts/serve.mjs --dist --open",
+    "build:web": "node scripts/build.mjs web",
+    "build:win": "node scripts/build.mjs win",
+    "build:mac": "node scripts/build.mjs mac",
+    "build:linux": "node scripts/build.mjs linux",
+    "build:all": "node scripts/build.mjs all",
+    "page": "node scripts/web.mjs",
+    "page:desktop": "node scripts/web.mjs --desktop",
+    "test": "node scripts/test.mjs",
+    "test:quick": "node scripts/test.mjs js package",
+    "test:web": "node scripts/test.mjs web",
+    "test:rust": "node scripts/test.mjs rust",
+    "test:desktop": "node scripts/test.mjs desktop",
+    "docs": "node scripts/docs.mjs",
+    "docs:pictures": "node scripts/shots.mjs",
+    "icons": "node scripts/icons.mjs",
+    "samples": "node scripts/samples.mjs",
+    "clean": "node scripts/clean.mjs"
+  },
+  "devDependencies": {
+    "@resvg/resvg-js": "^2.6.2",
+    "@tauri-apps/cli": "^2.10.0"
+  }
+}

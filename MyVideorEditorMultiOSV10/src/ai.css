@@ -1,0 +1,19 @@
+/* The AI features: Settings › AI, the "ai" popup (automatic captions, translation, script, title, progress),
+   and the inspector's background removal. */
+.ai-model { display: flex; gap: 6px; align-items: center; width: 100%; min-width: 0; }
+.ai-model > input, .ai-model > select { flex: 1; min-width: 0; height: 26px; box-sizing: border-box; }
+.row .ai-model .button.small { flex: none; }
+.ai-buttons { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+.row.ai-test { gap: 6px; align-items: flex-start; }
+.row.ai-test > .icon { flex: none; width: 16px; height: 16px; margin-top: 2px; }
+.row.ai-test.ok { color: var(--success); }
+.row.ai-test.warn { color: var(--danger); }
+.row.ai-test > span { white-space: normal; overflow-wrap: anywhere; }
+#ai-pack-status.ok { color: var(--success); font-weight: 600; }
+.ai-note { gap: 6px; align-items: flex-start; }
+.ai-note > .icon { flex: none; width: 14px; height: 14px; margin-top: 2px; }
+.ai-note > span { white-space: normal; line-height: 1.45; }
+.ai-view .ai-topic { display: block; width: 100%; box-sizing: border-box; margin: 4px 0 8px; resize: none; line-height: 1.5; height: 96px; }
+.ai-choices { display: flex; flex-direction: column; gap: 6px; margin: 4px 0 8px; }
+.ai-choices .ai-choice { width: 100%; justify-content: flex-start; text-align: left; white-space: normal; height: auto; min-height: 32px; }
+.ai-choices .ai-choice > span { white-space: normal; overflow-wrap: anywhere; }

@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>MyVideoEditor 사용 설명서</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #f7f8fa; --surface: #ffffff; --text: #1d2330; --muted: #5d6677; --border: #dde2ea;
+  --accent: #2f6fde; --accent-soft: #e8f0fe; --code-bg: #f1f3f7; --row-alt: #f8fafc; --shadow: 0 1px 3px rgba(20, 30, 50, .08);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #14171d; --surface: #1b1f27; --text: #e3e7ee; --muted: #9aa4b5; --border: #2e3440;
+    --accent: #6ea8ff; --accent-soft: #1f2b40; --code-bg: #242a35; --row-alt: #1f242d; --shadow: 0 1px 3px rgba(0, 0, 0, .4);
+  }
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0; background: var(--bg); color: var(--text); line-height: 1.7; font-size: 16px;
+  font-family: "Pretendard", "Segoe UI", "Malgun Gothic", "맑은 고딕", "Apple SD Gothic Neo", "Noto Sans KR", "Noto Sans CJK KR", system-ui, sans-serif;
+  word-break: keep-all; overflow-wrap: anywhere;
+}
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+.topbar {
+  position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 12px; padding: 10px 24px;
+  background: var(--surface); border-bottom: 1px solid var(--border); box-shadow: var(--shadow);
+}
+.topbar .brand { font-weight: 700; color: var(--text); }
+.topbar .grow { flex: 1; }
+.topbar .lang { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--border); border-radius: 999px; padding: 2px 12px; font-size: 14px; }
+.topbar .lang .flag { width: 20px; height: 13px; border-radius: 2px; box-shadow: 0 0 0 1px var(--border); }
+.layout { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 32px; max-width: 1320px; margin: 0 auto; padding: 24px; }
+nav.toc { position: sticky; top: 64px; align-self: start; max-height: calc(100vh - 88px); overflow: auto; font-size: 14px; padding: 12px 8px 12px 0; }
+nav.toc .toc-title { font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; font-size: 12px; margin: 0 0 8px 10px; }
+nav.toc ul { list-style: none; margin: 0; padding: 0; }
+nav.toc li a { display: block; padding: 3px 10px; border-left: 2px solid transparent; color: var(--text); border-radius: 0 6px 6px 0; }
+nav.toc li a:hover { background: var(--accent-soft); text-decoration: none; }
+nav.toc li.h3 a { padding-left: 24px; color: var(--muted); font-size: 13px; }
+main { min-width: 0; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 32px 44px 48px; box-shadow: var(--shadow); }
+h1, h2, h3, h4 { line-height: 1.3; scroll-margin-top: 72px; }
+h1 { font-size: 2em; margin: 0 0 .6em; }
+h2 { font-size: 1.5em; margin: 2em 0 .6em; padding-bottom: .3em; border-bottom: 1px solid var(--border); }
+h3 { font-size: 1.2em; margin: 1.6em 0 .5em; }
+h4 { font-size: 1.05em; margin: 1.4em 0 .4em; }
+.anchor { opacity: 0; margin-left: 6px; font-weight: 400; color: var(--muted); }
+h2:hover .anchor, h3:hover .anchor { opacity: 1; }
+img { max-width: 100%; height: auto; border: 1px solid var(--border); border-radius: 8px; box-shadow: var(--shadow); display: block; margin: 12px 0; }
+.table-wrap { overflow-x: auto; margin: 14px 0; }
+table { border-collapse: collapse; width: 100%; font-size: 15px; }
+th, td { border: 1px solid var(--border); padding: 7px 11px; text-align: left; vertical-align: top; }
+th { background: var(--accent-soft); font-weight: 600; }
+tbody tr:nth-child(even) td { background: var(--row-alt); }
+code { font-family: "Cascadia Code", Consolas, "D2Coding", "Courier New", monospace; font-size: .9em; background: var(--code-bg); border-radius: 4px; padding: 1px 5px; }
+pre { background: var(--code-bg); border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; overflow-x: auto; line-height: 1.5; }
+pre code { background: none; padding: 0; font-size: 14px; }
+blockquote { margin: 14px 0; padding: 8px 16px; border-left: 4px solid var(--accent); background: var(--accent-soft); border-radius: 0 8px 8px 0; color: var(--text); }
+blockquote p { margin: 6px 0; }
+hr { border: 0; border-top: 1px solid var(--border); margin: 28px 0; }
+ul, ol { padding-left: 1.6em; }
+li { margin: 3px 0; }
+li > ul, li > ol { margin: 4px 0; }
+footer { color: var(--muted); font-size: 13px; text-align: center; padding: 24px; }
+@media (max-width: 900px) {
+  .layout { grid-template-columns: 1fr; padding: 12px; gap: 12px; }
+  nav.toc { position: static; max-height: none; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 12px; }
+  main { padding: 20px 18px 32px; border-radius: 10px; }
+  .topbar { padding: 10px 14px; }
+}
+@media print {
+  .topbar, nav.toc { display: none; }
+  .layout { display: block; padding: 0; }
+  main { border: 0; box-shadow: none; padding: 0; }
+}
+</style>
+</head>
+<body>
+<header class="topbar"><span class="brand">MyVideoEditor v1.0.0</span><span class="grow"></span><a class="lang" href="UsersGuide.en.html" hreflang="en"><svg class="flag" viewBox="0 0 60 30" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+  <clipPath id="flag-uk-clip"><path d="M0 0v30h60V0z"/></clipPath>
+  <clipPath id="flag-uk-diag"><path d="M30 15h30v15zv15H0zH0V0zV0h30z"/></clipPath>
+  <g clip-path="url(#flag-uk-clip)">
+    <path d="M0 0v30h60V0z" fill="#012169"/>
+    <path d="M0 0l60 30m0-30L0 30" stroke="#fff" stroke-width="6"/>
+    <path d="M0 0l60 30m0-30L0 30" clip-path="url(#flag-uk-diag)" stroke="#C8102E" stroke-width="4"/>
+    <path d="M30 0v30M0 15h60" stroke="#fff" stroke-width="10"/>
+    <path d="M30 0v30M0 15h60" stroke="#C8102E" stroke-width="6"/>
+  </g>
+</svg><span>English</span></a></header>
+<div class="layout">
+<nav class="toc" aria-label="목차"><p class="toc-title">목차</p><ul><li class="h2"><a href="#화면-구성">화면 구성</a></li><li class="h3"><a href="#탭-여러-동영상을-함께">탭: 여러 동영상을 함께</a></li><li class="h2"><a href="#시작-화면">시작 화면</a></li><li class="h2"><a href="#새-동영상과-프로젝트">새 동영상과 프로젝트</a></li><li class="h2"><a href="#미디어-가져오기">미디어 가져오기</a></li><li class="h3"><a href="#무료-온라인-미디어">무료 온라인 미디어</a></li><li class="h3"><a href="#녹화와-음성">녹화와 음성</a></li><li class="h2"><a href="#타임라인-편집">타임라인 편집</a></li><li class="h2"><a href="#미리-보기">미리 보기</a></li><li class="h2"><a href="#속성-패널">속성 패널</a></li><li class="h3"><a href="#키프레임-애니메이션">키프레임 애니메이션</a></li><li class="h3"><a href="#물체-따라가기와-자동-화면-맞추기">물체 따라가기와 자동 화면 맞추기</a></li><li class="h3"><a href="#영상-고치기">영상 고치기</a></li><li class="h3"><a href="#장면과-박자">장면과 박자</a></li><li class="h3"><a href="#lut-360-소리-효과">LUT, 360°, 소리 효과</a></li><li class="h3"><a href="#모양-복사와-내-묶음">모양 복사와 내 묶음</a></li><li class="h3"><a href="#소리-정리">소리 정리</a></li><li class="h3"><a href="#장면-전환">장면 전환</a></li><li class="h3"><a href="#그린-스크린과-화면-속-화면">그린 스크린과 화면 속 화면</a></li><li class="h2"><a href="#텍스트와-자막">텍스트와 자막</a></li><li class="h3"><a href="#ai-기능">AI 기능</a></li><li class="h2"><a href="#그래픽-배경-오디오-브랜드">그래픽, 배경, 오디오, 브랜드</a></li><li class="h2"><a href="#내보내기">내보내기</a></li><li class="h3"><a href="#공유">공유</a></li><li class="h2"><a href="#도구">도구</a></li><li class="h3"><a href="#변환기">변환기</a></li><li class="h3"><a href="#화면-녹화">화면 녹화</a></li><li class="h3"><a href="#사진-편집">사진 편집</a></li><li class="h3"><a href="#장치-캡처">장치 캡처</a></li><li class="h3"><a href="#재생기">재생기</a></li><li class="h3"><a href="#디스크-굽기">디스크 굽기</a></li><li class="h3"><a href="#갤러리">갤러리</a></li><li class="h3"><a href="#변환-엔진">변환 엔진</a></li><li class="h2"><a href="#설정과-꾸미기">설정과 꾸미기</a></li><li class="h2"><a href="#설명서-창과-인쇄">설명서 창과 인쇄</a></li><li class="h2"><a href="#단축키">단축키</a></li><li class="h2"><a href="#내려받는-구성-요소">내려받는 구성 요소</a></li><li class="h2"><a href="#웹-버전">웹 버전</a></li></ul></nav>
+<main>
+<h1 id="myvideoeditor-사용-설명서">MyVideoEditor 사용 설명서</h1>
+<p>MyVideoEditor는 영상·음악·사진을 타임라인에 놓고 자르고 이어 붙여 동영상을 만드는 편집기입니다. 변환기 · 화면 녹화 · 사진 편집 · 장치 캡처 · 재생기 · 디스크 굽기 · 갤러리 <a href="#도구">도구</a>도 함께 들어 있습니다. Windows · macOS · Linux 데스크톱 앱과 웹 브라우저에서 똑같이 씁니다. 처음이라면 <a href="Tutorial.html">튜토리얼</a>을 따라 해 보거나, 프로그램의 <strong>도움말 › 튜토리얼</strong>(F11)을 누르세요 — 프로그램이 직접 화면을 움직이며 모든 기능을 보여 줍니다.</p>
+<h2 id="화면-구성">화면 구성 <a class="anchor" href="#화면-구성" aria-hidden="true">#</a></h2>
+<p><img src="images/ko/editor.webp" alt="편집 화면" loading="lazy" /></p>
+<div class="table-wrap"><table><thead><tr><th>위치</th><th>이름</th><th>하는 일</th></tr></thead><tbody><tr><td>맨 위</td><td>제목 줄</td><td>프로그램 이름, <strong>시작</strong> 단추, 메뉴(파일 · 편집 · 클립 · 삽입 · 도구 · 보기 · 도움말), 프로젝트 이름, 패널 접기 단추, 창 단추</td></tr><tr><td>그 아래</td><td>툴바</td><td>자주 쓰는 명령: 새로 만들기 · 열기 · 저장 · 내보내기, 실행 취소, 가져오기 · 녹화 · 텍스트, 나누기 · 삭제 · 복제, 화면 비율 · 자석, 타임라인 확대 · 축소. 오른쪽 끝에 튜토리얼 · 테마 · 언어 · 설정 · 정보</td></tr><tr><td>가운데 맨 위</td><td>탭</td><td>열린 동영상마다 탭 하나. 오른쪽 끝의 <strong>+</strong> 로 새 탭, <strong>‹ ›</strong> 로 이전 · 다음 탭</td></tr><tr><td>왼쪽</td><td>라이브러리</td><td>아이콘 막대로 고르는 <strong>미디어 · 온라인 · 녹화 · 템플릿 · 텍스트 · 자막 · 그래픽 · 배경 · 오디오 · 전환 · 브랜드</strong></td></tr><tr><td>가운데 위</td><td>미리 보기</td><td>지금 시점의 화면. 재생 단추, 시간, 음량, 전체 화면</td></tr><tr><td>가운데 아래</td><td>타임라인</td><td>트랙과 클립. 위쪽 눈금자를 누르면 그 시점으로 이동</td></tr><tr><td>오른쪽</td><td>속성</td><td>고른 클립(또는 프로젝트)의 설정을 탭별로</td></tr><tr><td>맨 아래</td><td>상태 표시줄</td><td>알림, 저장 상태, 시간, 화면 크기, 선택, 타임라인 확대, 테마 · 언어, 시계</td></tr></tbody></table></div>
+<p>패널 사이의 경계를 끌면 크기가 바뀝니다. 패널은 제목 줄 오른쪽의 패널 단추(최소화 단추 바로 왼쪽, 또는 <strong>보기 › 패널</strong>)나 패널마다 있는 접기 단추로 접고 폅니다. 왼쪽 패널의 접기 단추는 아이콘 막대 맨 위, 오른쪽 패널은 오른쪽 위, 타임라인은 오른쪽 위 모서리에 있습니다. 접은 왼쪽 패널은 아이콘 막대가, 오른쪽 패널은 탭 이름 목록이, 타임라인은 펼치기 단추가 있는 얇은 막대가 남습니다.</p>
+<h3 id="탭-여러-동영상을-함께">탭: 여러 동영상을 함께 <a class="anchor" href="#탭-여러-동영상을-함께" aria-hidden="true">#</a></h3>
+<p><img src="images/ko/emptytab.webp" alt="빈 탭" loading="lazy" /></p>
+<p>동영상(프로젝트)마다 탭이 하나씩 열려, 여러 동영상을 오가며 편집합니다. 탭마다 실행 취소 기록, 선택, 재생 위치가 따로 남습니다.</p>
+<ul><li><strong>+</strong>(Ctrl+Shift+T)는 빈 탭을 엽니다. 빈 탭 가운데에는 새 동영상 · 열기 · 템플릿 · 미디어 가져오기 · 화면 녹화 · 시작 페이지 단추가 있습니다. 파일을 끌어다 놓아도 됩니다.</li><li>새 동영상, 템플릿, 예제, 파일을 열면 빈 탭이면 그 탭에, 아니면 새 탭에 열립니다. 이미 열린 파일을 다시 열면 그 탭으로 갑니다.</li><li><strong>‹ ›</strong>(Ctrl+Shift+Tab · Ctrl+Tab)는 이전 · 다음 탭으로 갑니다. 탭의 ×(Ctrl+W)는 그 탭을 닫습니다. 저장하지 않은 변경이 있으면 먼저 묻습니다. 마지막 탭을 닫으면 빈 탭이 남습니다.</li><li>끝낼 때는 저장하지 않은 탭을 모두 모아 한 번에 묻습니다.</li></ul>
+<h2 id="시작-화면">시작 화면 <a class="anchor" href="#시작-화면" aria-hidden="true">#</a></h2>
+<p><img src="images/ko/start.webp" alt="시작 화면" loading="lazy" /></p>
+<p>프로그램을 열면 시작 화면이 나옵니다. <strong>바로 가기</strong>(새 동영상, 열기, 가져오기, 녹화, 텍스트 음성 변환 …), <strong>새로 만들기</strong>(템플릿 60종), <strong>예제 프로젝트</strong>(기능 둘러보기 10개와 미디어·코덱 10개), <strong>최근 항목</strong>(파일과 폴더)이 카드로 있고, 카드는 머리를 끌어 옮기거나 모서리를 끌어 크기를 바꿀 수 있습니다. 뒤의 움직이는 배경과 화면 전환 효과는 카드 아래에서 고릅니다. 편집 중에 제목 줄의 <strong>시작</strong>을 누르면 다시 시작 화면으로 갑니다.</p>
+<h2 id="새-동영상과-프로젝트">새 동영상과 프로젝트 <a class="anchor" href="#새-동영상과-프로젝트" aria-hidden="true">#</a></h2>
+<p><strong>파일 › 새 동영상…</strong>(Ctrl+N)은 이름, 화면 비율, 프레임 속도를 묻습니다.</p>
+<p><img src="images/ko/newvideo.webp" alt="새 동영상" loading="lazy" /></p>
+<div class="table-wrap"><table><thead><tr><th>비율</th><th>크기</th><th>쓰임</th></tr></thead><tbody><tr><td>16:9</td><td>1920×1080</td><td>가로 영상, 발표, 동영상 사이트</td></tr><tr><td>9:16</td><td>1080×1920</td><td>휴대폰 세로 영상, 짧은 영상</td></tr><tr><td>1:1</td><td>1080×1080</td><td>정사각형 게시물</td></tr><tr><td>4:5</td><td>1080×1350</td><td>세로 게시물</td></tr><tr><td>4:3 · 21:9 · 2:3</td><td></td><td>옛 화면, 영화 화면, 세로 사진</td></tr></tbody></table></div>
+<p>비율은 나중에 툴바의 비율 단추나 속성 패널의 <strong>프로젝트</strong> 탭에서 바꿀 수 있습니다. 클립의 위치는 화면 비율에 맞춰 그대로 따라갑니다.</p>
+<ul><li><strong>파일 › 저장</strong>(Ctrl+S) — <code>.myvideo</code> 프로젝트 파일. 미디어 파일은 복사하지 않고 경로만 저장합니다.</li><li><strong>템플릿으로 저장…</strong> — <code>.myvideot</code>. 열면 새 프로젝트로 시작합니다.</li><li><strong>패키지로 저장…</strong> — <code>.myvideoz</code>. 프로젝트와 쓰인 미디어 파일 전부를 한 파일로 묶습니다. 다른 컴퓨터로 옮길 때 씁니다.</li><li>데스크톱 앱은 설정한 간격마다 <strong>자동 저장</strong>합니다(설정 › 동영상).</li><li>미디어 파일을 옮기거나 지웠다면 프로젝트를 열 때 <strong>없는 미디어</strong> 창이 뜹니다. 파일마다 <strong>찾기</strong>로 다시 연결하거나, <strong>폴더</strong>를 골라 같은 이름의 파일을 한꺼번에 찾습니다. 재생할 수 없는 형식의 클립은 미리 보기에 표시가 붙고, 나머지는 그대로 편집할 수 있습니다.</li></ul>
+<h2 id="미디어-가져오기">미디어 가져오기 <a class="anchor" href="#미디어-가져오기" aria-hidden="true">#</a></h2>
+<ul><li><strong>파일 › 미디어 가져오기…</strong>(Ctrl+I), 라이브러리 <strong>미디어</strong>의 가져오기 단추, 또는 파일을 창에 끌어다 놓습니다. 타임라인 위에 놓으면 놓은 시점과 트랙에 들어갑니다.</li><li>동영상: MP4 · MOV · WebM · MKV 등(H.264 · HEVC · VP8 · VP9 · AV1). 오디오: MP3 · M4A/AAC · WAV · OGG · Opus · FLAC. 사진: PNG · JPEG · WebP · GIF · BMP · AVIF · SVG. 이 컴퓨터가 재생하지 못하는 형식(MPEG-2, WMV, HEIC …)은 가져올 때 재생할 수 있는 사본으로 바꿉니다.</li><li>라이브러리의 미디어 칸을 누르면(+) 타임라인 끝에, 끌면 원하는 자리에 들어갑니다. 위쪽 거르개로 동영상 · 오디오 · 사진만 볼 수 있습니다. 타임라인에 쓰인 미디어에는 초록 ✓ 표시가, 그림이 없는 파일(오디오, 이 컴퓨터가 그리지 못하는 형식)에는 파일 형식이 붙습니다.</li><li><strong>자동 영상 만들기…</strong> — 고른 미디어로 영상을 저절로 엮습니다. 분위기(경쾌하게 · 잔잔하게 · 이야기), 길이(15 · 30 · 60초 또는 모두 쓰기), 배경 음악, 제목을 고르면 음악 박자에 맞춰 자른 새 프로젝트가 <strong>새 탭</strong>에 열립니다. 편집 중인 영상은 그대로 둡니다.</li></ul>
+<p><img src="images/ko/library-media.webp" alt="라이브러리 — 미디어" loading="lazy" /></p>
+<h3 id="무료-온라인-미디어">무료 온라인 미디어 <a class="anchor" href="#무료-온라인-미디어" aria-hidden="true">#</a></h3>
+<p>라이브러리 <strong>온라인</strong>에서 자유롭게 쓸 수 있는 사진 · 영상 · 음악을 찾습니다(영어 검색어가 가장 잘 찾습니다). 결과를 누르거나(+) 타임라인에 끌어 놓으면 내려받아 미디어에 들어가고, 만든 사람 · 라이선스 · 출처가 함께 저장되어 미디어 칸의 풍선 도움말에 보입니다. 이런 미디어가 있으면 <strong>미디어</strong> 칸에 <strong>출처 복사</strong>와 <strong>끝에 출처 넣기</strong>(영상 끝의 텍스트 클립) 단추가 생깁니다. 게시하기 전에 라이선스를 확인하세요.</p>
+<p><img src="images/ko/library-stock.webp" alt="라이브러리 — 무료 온라인 미디어" loading="lazy" /></p>
+<h3 id="녹화와-음성">녹화와 음성 <a class="anchor" href="#녹화와-음성" aria-hidden="true">#</a></h3>
+<p>라이브러리 <strong>녹화</strong>에서 <strong>화면</strong>, <strong>카메라</strong>, <strong>화면과 카메라</strong>(카메라는 작은 창으로), <strong>음성만</strong> 녹화합니다. <strong>카메라 사진</strong>과 <strong>화면 캡처</strong>는 미리 보기를 보고 <strong>찍기</strong>를 누르면 그림 한 장을 지금 시점에 넣습니다. 마이크 소리를 넣을지 고를 수 있고, 녹화가 끝나면 미디어에 들어가 지금 시점의 타임라인에 놓입니다.</p>
+<p><strong>텍스트 음성 변환…</strong>은 글을 운영체제의 목소리로 읽어 오디오 클립을 만듭니다(데스크톱). 목소리와 빠르기를 고릅니다.</p>
+<h2 id="타임라인-편집">타임라인 편집 <a class="anchor" href="#타임라인-편집" aria-hidden="true">#</a></h2>
+<p><img src="images/ko/timeline.webp" alt="타임라인" loading="lazy" /></p>
+<ul><li><strong>트랙</strong> — 위에 있는 영상 트랙이 화면 앞에 보입니다. 트랙 머리의 단추로 음소거 · 숨기기 · 잠그기. 머리를 두 번 누르면 이름을 바꾸고, 오른쪽 단추 메뉴로 위·아래로 옮기거나 지웁니다. 맨 아래 <strong>트랙 추가</strong> 줄에 클립을 끌어 놓으면 새 트랙이 생깁니다.</li><li><strong>선택</strong> — 클립을 누르면 고르고, Shift나 Ctrl을 누른 채 누르면 여러 개를 고릅니다. Ctrl+A는 모두.</li><li><strong>옮기기</strong> — 클립을 끌면 시간과 트랙이 바뀝니다. 다른 클립과 겹치면 빈 트랙으로 갑니다. 자석(N)이 켜져 있으면 클립 끝 · 재생 위치 · 마커에 붙습니다. Alt를 누르면 붙지 않습니다.</li><li><strong>자르기(트림)</strong> — 클립 양 끝을 끕니다. 영상과 오디오는 원본 길이를 넘을 수 없고, 사진 · 텍스트 · 도형은 얼마든지 늘어납니다.</li><li><strong>나누기</strong> — 재생 위치에서 S(또는 Ctrl+B). 고른 클립이 있으면 그 클립만 나눕니다.</li><li><strong>삭제</strong> — Delete는 그 자리를 비우고, Shift+Delete(<strong>삭제하고 빈 곳 당기기</strong>)는 뒤 클립을 당깁니다. <strong>클립 › 빈 곳 없애기</strong>는 트랙의 빈틈을 모두 없앱니다.</li><li><strong>복제 · 복사 · 붙여넣기</strong> — Ctrl+D, Ctrl+C, Ctrl+V(재생 위치에 붙임).</li><li><strong>마커</strong> — M으로 지금 시점에 마커. 마커를 두 번 누르면 이름, 끌면 이동.</li><li><strong>확대 · 축소</strong> — Ctrl+휠, Ctrl+= / Ctrl+-, Ctrl+0은 전체 보기. 상태 표시줄의 막대로도 됩니다.</li><li>실행 취소 Ctrl+Z, 다시 실행 Ctrl+Y / Ctrl+Shift+Z.</li></ul>
+<h2 id="미리-보기">미리 보기 <a class="anchor" href="#미리-보기" aria-hidden="true">#</a></h2>
+<p><img src="images/ko/preview.webp" alt="미리 보기" loading="lazy" /></p>
+<p>스페이스(또는 K)로 재생·멈춤, ←/→ 한 프레임, Shift+←/→ 1초, Home/End 처음·끝, L 반복 재생, F 전체 화면. 미리 보기에서 클립을 누르면 고르고, 끌면 옮기고(가운데에 붙음), 모서리 손잡이로 크기, 위쪽 둥근 손잡이로 회전합니다(Shift는 15° 단위). 미리 보기 품질(<strong>보기 › 미리 보기 품질</strong>)을 낮추면 느린 컴퓨터에서 재생이 부드러워집니다. 내보내기 화질과는 상관없습니다.</p>
+<h2 id="속성-패널">속성 패널 <a class="anchor" href="#속성-패널" aria-hidden="true">#</a></h2>
+<p>클립을 고르면 오른쪽 속성 패널에 그 종류에 맞는 탭이 나옵니다. 아무것도 고르지 않으면 <strong>프로젝트</strong> 탭(이름 · 비율 · 프레임 속도 · 배경색 · 전체 음량 · 정보)이 보입니다.</p>
+<p><img src="images/ko/inspector-clip.webp" alt="속성 — 클립" loading="lazy" /></p>
+<div class="table-wrap"><table><thead><tr><th>탭</th><th>내용</th></tr></thead><tbody><tr><td>클립</td><td>배치(전체 · 맞춤 · 네 모서리 화면 속 화면 · 왼쪽/오른쪽 절반), 가로·세로 위치, 크기, 회전, 불투명도, 맞춤(채우기 · 맞추기 · 늘이기), 자르기(크롭), 회전·뒤집기 단추</td></tr><tr><td>텍스트</td><td>내용, 스타일(분류를 고른 뒤 미리 보기 칸에서), 글꼴(종류마다 다른 아이콘, 글꼴 모양 그대로 표시), 크기, 굵기, 기울임, 대문자, 색, 외곽선, 그림자, 배경 상자, 정렬, 줄 너비, 자간</td></tr><tr><td>색</td><td>필터 28종과 세기, 색 보정 12가지(밝기 · 대비 · 채도 · 노출 · 색 온도 · 색조 · 하이라이트 · 그림자 · 비네트 · 입자 · 선명도 · 바램)</td></tr><tr><td>효과</td><td>흐림, 빛 번짐, 글리치, RGB 분리, VHS, 픽셀, 하프톤, 만화경, 물결, 어안 등 22종(여럿을 함께)</td></tr><tr><td>속도</td><td>0.1×–100×, 거꾸로 재생, 나누기 · 정지 프레임 · 오디오 분리</td></tr><tr><td>오디오</td><td>음량(최대 400 %), 음소거, 소리 페이드 인·아웃, 음성 또렷하게, <strong>소리 정리</strong>(무음 구간 자르기 · 잡음 제거 · 목소리 다듬기)</td></tr><tr><td>페이드</td><td>화면 페이드 인·아웃</td></tr><tr><td>움직임</td><td>들어올 때 · 나갈 때 애니메이션 16종과 길이, 카메라 움직임(켄 번스 확대·이동, 흔들림, 박동)</td></tr><tr><td>전환</td><td>앞 클립에서 넘어오는 전환 27종과 길이, <strong>모든 클립에 적용</strong></td></tr><tr><td>크로마키</td><td>그린 스크린: 지울 색, 색 범위, 가장자리 부드럽게, 색 번짐 제거. <strong>배경 지우기</strong>(AI): 초록 배경 없이도 사람만 남깁니다</td></tr><tr><td>도형</td><td>채우기 색, 외곽선 색과 두께</td></tr></tbody></table></div>
+<p><img src="images/ko/inspector-effects.webp" alt="속성 — 효과" loading="lazy" /></p>
+<h3 id="키프레임-애니메이션">키프레임 애니메이션 <a class="anchor" href="#키프레임-애니메이션" aria-hidden="true">#</a></h3>
+<p><strong>클립</strong> 탭의 위치 · 크기 · 회전 · 불투명도와 <strong>오디오</strong> 탭의 음량은 시간에 따라 바꿀 수 있습니다. 재생 위치를 옮기고 항목 옆의 ◆ 단추를 누르면 그 시점에 키프레임이 생기고, 키프레임이 있는 항목은 슬라이더를 움직이거나 미리 보기에서 끌면 재생 위치의 키프레임을 고칩니다. ◀ ▶ 단추로 앞뒤 키프레임으로 갑니다. <strong>키프레임</strong> 칸에서 지금 키프레임의 움직임(일정하게 · 천천히 시작하고 끝남 · 값 유지)을 고르고, <strong>키프레임 모두 지우기</strong>로 없앱니다. 타임라인의 클립 위에 노란 ◆가 키프레임 자리입니다. 나누기 · 자르기 · 속도 바꾸기를 해도 키프레임은 제자리를 지킵니다.</p>
+<h3 id="물체-따라가기와-자동-화면-맞추기">물체 따라가기와 자동 화면 맞추기 <a class="anchor" href="#물체-따라가기와-자동-화면-맞추기" aria-hidden="true">#</a></h3>
+<p>동영상 클립을 고르고 <strong>클립 › 움직임 따라가기</strong>(또는 속성 패널 <strong>클립</strong> 탭)에서 무엇을 붙일지 고른 뒤, 미리 보기에서 따라갈 물체를 네모로 끌어 표시합니다. 재생 위치에서 앞뒤로 따라가며 움직임이 키프레임으로 들어갑니다.</p>
+<ul><li><strong>흐리게 · 모자이크 · 밝게 · 돋보기</strong> — 얼굴이나 번호판을 가리거나, 보여 줄 곳을 강조합니다.</li><li><strong>글자 · 화살표 붙이기</strong> — 물체 위에 붙어 다닙니다. <strong>선택한 클립 붙이기</strong>는 동영상과 다른 클립(스티커, 사진 …)을 함께 고르고 씁니다.</li><li><strong>화면이 따라가기</strong> — 물체가 늘 가운데에 오도록 화면이 움직입니다.</li><li><strong>자동으로 화면 다시 잡기</strong> — 가로 영상을 세로 화면(또는 그 반대)에 넣을 때, 움직임이 있는 곳을 골라 화면을 꽉 채웁니다.</li></ul>
+<p>따라가지 않는 <strong>가리기와 강조</strong> 영역만 넣을 수도 있습니다(그래픽 라이브러리 맨 위, 또는 <strong>클립 › 가리기와 강조</strong>). 넣은 뒤 미리 보기에서 옮기고 크기를 바꿉니다.</p>
+<p><img src="images/ko/areas.webp" alt="가리기와 강조" loading="lazy" /></p>
+<h3 id="영상-고치기">영상 고치기 <a class="anchor" href="#영상-고치기" aria-hidden="true">#</a></h3>
+<p><strong>클립 › 화면 고치기</strong> — <strong>흔들림 보정 · 화면 잡티 제거 · 줄무늬(인터레이스) 제거</strong>(옛 캠코더 영상) <strong>· 부드러운 느린 화면 만들기</strong>(느리게 한 클립의 중간 프레임을 만들어 넣음). 클립이 쓰는 구간을 고친 새 파일을 만들어 바꿔 넣으며, 원본은 그대로이고 실행 취소로 되돌립니다. 이 기능과 장면 나누기는 <a href="#변환-엔진">변환 엔진</a>을 씁니다.</p>
+<h3 id="장면과-박자">장면과 박자 <a class="anchor" href="#장면과-박자" aria-hidden="true">#</a></h3>
+<ul><li><strong>장면마다 나누기</strong> — 화면이 바뀌는 곳을 찾아 클립을 나눕니다.</li><li><strong>박자에 표시 넣기</strong> — 음악의 박자마다 마커를 놓습니다. 이어서 <strong>선택한 클립을 박자에 맞추기</strong>는 클립들의 경계를 가장 가까운 박자로 옮기고, <strong>표시마다 나누기</strong>는 마커마다 나눕니다.</li></ul>
+<p><img src="images/ko/beats.webp" alt="박자 마커" loading="lazy" /></p>
+<h3 id="lut-360-소리-효과">LUT, 360°, 소리 효과 <a class="anchor" href="#lut-360-소리-효과" aria-hidden="true">#</a></h3>
+<ul><li><strong>LUT</strong> — <strong>색</strong> 탭의 <strong>색상표 파일 열기</strong>로 <code>.cube</code> · <code>.3dl</code> 색상표를 넣고 세기를 정합니다. 색상표는 프로젝트에 함께 저장됩니다.</li><li><strong>360° 영상</strong> — <strong>클립</strong> 탭에서 켜면 360° 영상·사진(2:1)을 보통 화면이나 작은 행성 모양으로 보여 줍니다. 미리 보기에서 끌어 둘러보고, 방향과 시야각은 키프레임으로 움직일 수 있습니다.</li><li><strong>소리 효과</strong> — <strong>오디오</strong> 탭에서 10밴드 이퀄라이저, 목소리 바꾸기(전화 · 라디오 · 확성기 · 로봇 · 물속 · 굵게 · 가늘게 …), 음높이, 메아리, 울림을 정합니다. 재생하면서 바로 들립니다.</li><li><strong>말하는 낱말 강조</strong> — 글자와 자막의 낱말이 말하는 순서대로 색 · 채움 · 상자 · 밑줄로 강조됩니다(<strong>텍스트</strong> 탭).</li></ul>
+<p>필터 · 효과 · 애니메이션 · 전환 위에 마우스를 올리면 고르기 전에 미리 보기에서 먼저 보입니다.</p>
+<p><img src="images/ko/inspector-more.webp" alt="속성 — 360°와 더 보기" loading="lazy" /></p>
+<h3 id="모양-복사와-내-묶음">모양 복사와 내 묶음 <a class="anchor" href="#모양-복사와-내-묶음" aria-hidden="true">#</a></h3>
+<p><strong>모양과 소리 설정 복사</strong>(Ctrl+Alt+C)와 <strong>모양 붙여넣기</strong>(Ctrl+Alt+V)는 색 · 효과 · 애니메이션 · 글자 모양을 다른 클립에 옮깁니다. 소리 설정만 붙일 수도 있습니다. <strong>묶음으로 저장</strong>은 고른 클립들을 하나로 묶어 <strong>템플릿</strong> 라이브러리의 <strong>내 묶음</strong>에 두고, 어느 동영상에나 다시 넣게 합니다. <strong>자르기 도구</strong>(B)를 켜면 타임라인에서 누른 자리가 바로 잘립니다.</p>
+<h3 id="소리-정리">소리 정리 <a class="anchor" href="#소리-정리" aria-hidden="true">#</a></h3>
+<p>소리가 있는 클립을 고르고 <strong>오디오</strong> 탭의 <strong>소리 정리</strong>(또는 <strong>클립</strong> 메뉴, 오른쪽 단추 메뉴)를 씁니다.</p>
+<ul><li><strong>무음 구간 자르기</strong> — 조용한 구간(−40 dB 아래로 0.6초 넘게)을 찾아 잘라 내고 뒤를 당깁니다. 말 앞뒤에는 숨 쉴 틈을 조금 남깁니다. 연결된 영상·소리도 함께 잘립니다.</li><li><strong>잡음 제거</strong> — 웅웅거림 · 쉬 소리처럼 늘 깔린 잡음을 줄입니다.</li><li><strong>목소리 다듬기</strong> — 잡음 제거에 더해 낮은 울림을 자르고 말소리를 또렷하게, 크기를 고르게 맞춥니다.</li></ul>
+<p>잡음 제거와 목소리 다듬기는 깨끗한 WAV 파일을 새로 만들어 클립에 씁니다. 원본 파일은 바뀌지 않으며, 실행 취소로 되돌릴 수 있습니다.</p>
+<p><img src="images/ko/inspector-audio.webp" alt="속성 — 오디오와 소리 정리" loading="lazy" /></p>
+<h3 id="장면-전환">장면 전환 <a class="anchor" href="#장면-전환" aria-hidden="true">#</a></h3>
+<p>전환은 <strong>같은 트랙에서 맞닿은 두 클립</strong> 사이에 보입니다. 라이브러리 <strong>전환</strong>에서 고른 클립에 적용하거나, 전환 칸을 타임라인의 뒤 클립 위로 끌어다 놓습니다. 클립 머리의 작은 표시가 전환이 있음을 알려 줍니다.</p>
+<h3 id="그린-스크린과-화면-속-화면">그린 스크린과 화면 속 화면 <a class="anchor" href="#그린-스크린과-화면-속-화면" aria-hidden="true">#</a></h3>
+<p>초록 배경 앞에서 찍은 영상을 위쪽 트랙에 두고 <strong>크로마키</strong> 탭에서 <strong>그린 스크린 켜기</strong>를 누르면 초록색이 투명해져 아래 트랙이 비칩니다. 작은 창으로 겹쳐 보이려면 <strong>클립</strong> 탭의 배치에서 모서리를 고릅니다.</p>
+<h2 id="텍스트와-자막">텍스트와 자막 <a class="anchor" href="#텍스트와-자막" aria-hidden="true">#</a></h2>
+<p>라이브러리 <strong>텍스트</strong>의 스타일을 누르거나 끌어 넣고, 미리 보기에서 텍스트를 두 번 누르거나 속성 패널에서 내용을 고칩니다. Ctrl+T는 기본 텍스트를 지금 시점에 넣습니다.</p>
+<p><strong>자막</strong>(라이브러리 <strong>자막</strong>)</p>
+<ul><li><strong>자막 추가</strong> — 지금 시점에 자막 한 줄</li><li><strong>대본으로 만들기…</strong> — 대본을 붙여 넣으면 문장(또는 낱말 수)마다 나눠 전체나 고른 구간에 고르게 배치</li><li><strong>SRT·VTT 가져오기 / 내보내기</strong></li><li>목록에서 시간을 누르면 그리로 가고, 글을 바로 고칠 수 있습니다.</li></ul>
+<p><img src="images/ko/captions.webp" alt="자막" loading="lazy" /></p>
+<p>텍스트 스타일은 제목 · 부제와 자막 · 하단 자막과 이름표 · SNS와 행동 유도 · 꾸밈 글자 · 인용과 손글씨의 6분류, 분류마다 102가지(모두 612가지)입니다. 위쪽 목록에서 분류를 고릅니다.</p>
+<p><img src="images/ko/library-text.webp" alt="라이브러리 — 텍스트" loading="lazy" /></p>
+<h3 id="ai-기능">AI 기능 <a class="anchor" href="#ai-기능" aria-hidden="true">#</a></h3>
+<ul><li><strong>음성으로 자막 만들기…</strong>(자막 칸, <strong>클립</strong> 메뉴) — 고른 클립이나 전체 소리를 듣고 자막을 만듭니다. 언어는 자동 · 한국어 · 영어. 처음 쓸 때 AI 팩(음성 인식 모델, 약 115 MB 또는 더 정확한 약 280 MB)을 한 번 내려받으며, 그다음부터는 인터넷 없이 컴퓨터 안에서 처리합니다.</li><li><strong>배경 지우기</strong> — 속성 패널 <strong>크로마키</strong> 탭의 스위치. 동영상과 사진에서 사람만 남기고 배경을 투명하게 합니다. 동영상은 1초에 10장씩 분석해 두며, 길이에 따라 시간이 걸립니다.</li><li><strong>AI로 자막 번역…</strong>, <strong>AI로 대본 쓰기…</strong>, <strong>AI로 제목 추천…</strong> — 설정의 <strong>AI</strong> 탭에서 연결한 AI 서버를 씁니다.</li></ul>
+<p><strong>설정 › AI</strong>에서 연결할 서버를 고릅니다. 기본은 이 컴퓨터의 <strong>Ollama</strong>(<code>http://127.0.0.1:11434</code>)이고, 호환 서버(<code>/v1</code> 주소와 키)나 클라우드 서비스도 고를 수 있습니다. 서버마다 주소 · 키 · 모델(<strong>목록 불러오기</strong>로 서버에서 가져옴)을 넣고 <strong>연결 시험</strong>으로 확인합니다. 자막 만들기를 AI 팩 대신 서버의 음성 인식으로 할 수도 있습니다. 키는 프로젝트 파일에 저장되지 않습니다.</p>
+<p><img src="images/ko/settings-ai.webp" alt="설정 — AI" loading="lazy" /></p>
+<h2 id="그래픽-배경-오디오-브랜드">그래픽, 배경, 오디오, 브랜드 <a class="anchor" href="#그래픽-배경-오디오-브랜드" aria-hidden="true">#</a></h2>
+<ul><li><strong>템플릿</strong> — 인트로 · SNS · 홍보 · 요리 · 뉴스 · 스포츠 · 결혼 · 부동산 · 교육 · 게임 · 음악 · 여행 · 기념일 · 팟캐스트 등 60가지. <strong>파일 › 템플릿으로 새로 만들기</strong>에서도 6묶음으로 고릅니다.</li><li><strong>그래픽</strong> — 도형 6분류 612개(기본 도형 · 다각형과 별 · 화살표 · 말풍선과 띠 · 틀과 배지 · 기호)와 스티커 7분류 762개(표정과 사람 · 동물과 자연 · 음식 · 여행과 장소 · 활동과 물건 · 기호와 표지 · 움직이는 스티커). 작은 단추가 한 줄에 6개씩 놓이고, 이름은 풍선 도움말로 보입니다. 위쪽 칸에서 이름으로 찾습니다.</li><li><strong>배경</strong> — 단색 · 그라데이션 · 무늬 · 움직이는 배경 · 자연과 질감 · 오버레이, 분류마다 120개. 맨 위 <strong>내 배경</strong>의 <strong>새 배경 만들기</strong>로 단색 · 선형/원형 그라데이션 · 무늬 · 움직이는 배경을 색 · 각도 · 크기 · 속도까지 정해 저장하고, 나중에 고치거나 지울 수 있습니다.</li><li><strong>오디오</strong> — 배경 음악 8장르(경쾌한 팝 · 잔잔한 앰비언트 · 영화 같은 · 일렉트로닉 · 어쿠스틱과 피아노 · 레트로 · 기업 · 힙합과 로파이) 816곡과 효과음 8분류 816개. 분류 머리를 눌러 펼치고, 위쪽 칸에서 이름으로 찾습니다. ▶로 미리 듣고 +로 넣습니다. 모두 프로그램이 그때그때 합성하는 소리라 자유롭게 쓸 수 있습니다. 오디오 파일 가져오기도 여기서.</li><li><strong>전환</strong> — 27가지</li></ul>
+<p><img src="images/ko/library-graphics.webp" alt="라이브러리 — 그래픽" loading="lazy" /> <img src="images/ko/library-backgrounds.webp" alt="라이브러리 — 배경" loading="lazy" /></p>
+<ul><li><strong>브랜드</strong> — 로고, 브랜드 색(최대 8개), 글꼴(종류마다 다른 아이콘)을 저장해 두고 <strong>적용</strong>하면 텍스트에 브랜드 글꼴·색이 들어갑니다. 로고는 +로 화면 오른쪽 위에 넣습니다.</li></ul>
+<p><img src="images/ko/library-audio.webp" alt="라이브러리 — 오디오" loading="lazy" /></p>
+<h2 id="내보내기">내보내기 <a class="anchor" href="#내보내기" aria-hidden="true">#</a></h2>
+<p><strong>파일 › 동영상 내보내기…</strong>(Ctrl+E) 또는 툴바의 내보내기 단추.</p>
+<p><img src="images/ko/export.webp" alt="내보내기" loading="lazy" /></p>
+<div class="table-wrap"><table><thead><tr><th>형식</th><th>내용</th></tr></thead><tbody><tr><td>MP4</td><td>H.264 영상 + AAC 소리. 어디서나 재생</td></tr><tr><td>WebM</td><td>VP9 영상 + Opus 소리. 웹용</td></tr><tr><td>GIF</td><td>소리 없는 움직이는 그림(최대 720p)</td></tr><tr><td>WAV</td><td>소리만</td></tr><tr><td>PNG</td><td>지금 화면 한 장(<strong>현재 프레임 저장</strong>)</td></tr></tbody></table></div>
+<p>해상도는 360p부터 4K(2160p)까지, 품질은 낮음·보통·높음, 프레임 속도와 범위(전체 · 고른 클립 · 첫 두 마커 사이)를 고릅니다. 예상 크기가 함께 나옵니다. 내보내는 동안 진행 창이 단계와 남은 시간을 보여 주고, <strong>취소</strong>할 수 있습니다. 끝나면 파일을 열거나 폴더를 엽니다. 컴퓨터의 하드웨어 인코더를 쓰고, 프레임마다 정확한 화면을 그립니다. 인코더가 없는 환경에서는 실시간으로 녹화하듯 내보냅니다.</p>
+<h3 id="공유">공유 <a class="anchor" href="#공유" aria-hidden="true">#</a></h3>
+<p><strong>파일 › 공유…</strong>(또는 내보내기가 끝난 창의 <strong>공유</strong>) — 데스크톱 앱은 내보낸 영상을 <strong>같은 네트워크</strong>의 휴대폰 · 다른 컴퓨터와 나눕니다. <strong>로컬 네트워크에 공유</strong>를 누르면 주소와 QR 코드가 나오고, 휴대폰 카메라로 QR을 찍으면 바로 받습니다. 그 파일 하나만 읽기 전용으로 열리며, <strong>공유 멈추기</strong>나 앱을 닫으면 끝납니다. 웹 버전은 시스템의 공유 창(되면) 또는 내려받기를 씁니다. <strong>프로젝트 패키지 보내기</strong>는 <code>.myvideoz</code>를 만들어 같은 방법으로 나눕니다.</p>
+<h2 id="도구">도구 <a class="anchor" href="#도구" aria-hidden="true">#</a></h2>
+<p>편집기 옆에는 탭으로 열리는 도구 일곱 가지가 있습니다. <strong>도구</strong> 메뉴, 툴바의 도구 단추, 시작 화면, 빈 탭에서 엽니다. 도구마다 결과를 <strong>동영상 편집기로 보내기</strong>로 바로 넘길 수 있습니다.</p>
+<h3 id="변환기">변환기 <a class="anchor" href="#변환기" aria-hidden="true">#</a></h3>
+<p><img src="images/ko/tool-converter.webp" alt="변환기" loading="lazy" /></p>
+<p>동영상 · 소리 · 그림을 다른 형식으로 바꿉니다. 읽고 쓰는 확장자가 230가지를 넘고, 휴대폰 · 텔레비전 · 게임기 · 웹용 프리셋이 135가지 있습니다.</p>
+<ol><li><strong>파일 추가</strong>로 파일을 넣고 오른쪽에서 프리셋이나 파일 형식을 고릅니다.</li><li>화질 · 비트레이트 · <strong>목표 파일 크기</strong>로 크기를 정합니다. <strong>다시 압축 안 함</strong>은 화질 손실 없이 포장만 바꿉니다.</li><li><strong>편집</strong> 탭에서 파일마다 자르기 · 화면 자르기 · 돌리기 · 흔들림 잡기 · 줄무늬 없애기 · 노이즈 줄이기 · 색 · 음량 · 자막 입히기 · 로고를 정하고, <strong>모두에 적용</strong>으로 다른 파일에도 씁니다.</li><li><strong>변환 시작</strong>을 누릅니다. <strong>하나로 합치기</strong>를 켜면 모든 파일을 이어 한 파일로 만듭니다.</li></ol>
+<h3 id="화면-녹화">화면 녹화 <a class="anchor" href="#화면-녹화" aria-hidden="true">#</a></h3>
+<p><img src="images/ko/tool-recorder.webp" alt="화면 녹화" loading="lazy" /></p>
+<p>화면(전체, 창, 끌어서 고른 영역), 카메라, 소리를 녹화합니다. 컴퓨터 소리와 마이크를 함께 또는 따로 저장하고, 카메라를 작은 창으로 얹고, 녹화하면서 펜 · 화살표 · 도형으로 그립니다. 시작 전 세기, <strong>예약 시작</strong>, 길이나 파일 크기에 따른 자동 종료가 있습니다. <strong>화면 찍기</strong>, <strong>찍어서 복사</strong>, 긴 문서를 이어 붙이는 <strong>스크롤 캡처</strong>도 여기서 합니다. 포인터 강조와 누른 키 표시는 데스크톱 앱에서 됩니다.</p>
+<h3 id="사진-편집">사진 편집 <a class="anchor" href="#사진-편집" aria-hidden="true">#</a></h3>
+<p><img src="images/ko/tool-photo.webp" alt="사진 편집" loading="lazy" /></p>
+<div class="table-wrap"><table><thead><tr><th>단추</th><th>하는 일</th></tr></thead><tbody><tr><td>보정 · 필터</td><td><strong>자동 보정</strong>, 밝기 · 대비 · 색 온도 등 슬라이더, 필터와 효과</td></tr><tr><td>화질·복원</td><td>AI로 2배 · 4배 크게, 노이즈 제거, 흐린 사진 선명하게, 옛 사진의 긁힘 없애기, 흑백 사진 색 입히기</td></tr><tr><td>지우기</td><td>브러시나 올가미로 칠한 물체 지우기, 잡티 지우기, 복제 도장</td></tr><tr><td>인물</td><td>피부 매끈하게, 치아, 적목, 눈 크기, 모양 다듬기, 화장, 머리 색</td></tr><tr><td>배경</td><td>사람이나 물체만 남기고 투명 · 흐림 · 다른 그림 · 단색으로</td></tr><tr><td>자르기 · 글자·그림 · 테두리</td><td>비율(여권 사진 포함)과 기울기, 크기 바꾸기, 글자 · 스티커 · 도형 · 그림, 테두리</td></tr></tbody></table></div>
+<p><strong>콜라주 만들기</strong>는 사진 아홉 장까지를 여러 배치로 모읍니다. 화면 아래의 <strong>누르고 있으면 원본</strong>으로 비교합니다. AI 기능은 처음 쓸 때 모델을 한 번 내려받고, 그다음에는 이 컴퓨터 안에서 처리합니다.</p>
+<h3 id="장치-캡처">장치 캡처 <a class="anchor" href="#장치-캡처" aria-hidden="true">#</a></h3>
+<p><img src="images/ko/tool-capture.webp" alt="장치 캡처" loading="lazy" /></p>
+<p>캡처 장치나 웹캠으로 들어오는 영상(비디오테이프, 캠코더)을 파일로 저장합니다. 줄무늬 없애기, 노이즈 줄이기, 화면 비율, 자동 종료, 저장하면서 <strong>장면별로 나누기</strong>를 할 수 있습니다.</p>
+<h3 id="재생기">재생기 <a class="anchor" href="#재생기" aria-hidden="true">#</a></h3>
+<p><img src="images/ko/tool-player.webp" alt="재생기" loading="lazy" /></p>
+<p>브라우저가 재생하지 못하는 형식은 자동으로 바꿔 재생합니다. 재생 목록(M3U 저장), 자막 파일과 시간 맞추기, 소리 트랙 고르기, 이퀄라이저, 속도, A-B 구간 반복, 화면 저장, 화면 속 화면, 마지막으로 보던 곳부터 이어 보기가 있습니다.</p>
+<h3 id="디스크-굽기">디스크 굽기 <a class="anchor" href="#디스크-굽기" aria-hidden="true">#</a></h3>
+<p><img src="images/ko/tool-burner.webp" alt="디스크 굽기" loading="lazy" /></p>
+<p>데스크톱 앱에서 데이터 디스크, DVD 비디오, 오디오 CD를 굽거나 ISO 파일을 만듭니다. ISO 파일을 디스크에 쓰고, 디스크를 ISO로 복사하고, 다시 쓸 수 있는 디스크를 지웁니다. DVD 비디오는 넣으면 바로 재생되며 메뉴 화면은 없습니다. 쓰기 전에는 항상 한 번 더 묻습니다.</p>
+<h3 id="갤러리">갤러리 <a class="anchor" href="#갤러리" aria-hidden="true">#</a></h3>
+<p><img src="images/ko/tool-gallery.webp" alt="갤러리" loading="lazy" /></p>
+<p>폴더를 추가하면 사진과 동영상을 날짜별로 모아 봅니다. 즐겨찾기, 앨범, 이름 찾기, <strong>같은 파일 찾기</strong>, 슬라이드쇼가 있고, 고른 항목으로 콜라주나 <strong>슬라이드쇼 동영상</strong>을 만듭니다. 원본 파일은 옮기거나 지우지 않습니다.</p>
+<h3 id="변환-엔진">변환 엔진 <a class="anchor" href="#변환-엔진" aria-hidden="true">#</a></h3>
+<p>변환, 영상 고치기, 장면 찾기, 디스크는 FFmpeg을 씁니다. 데스크톱 앱은 컴퓨터에 있는 FFmpeg을 찾아 쓰고, 없으면 물어본 뒤 내려받습니다. 웹 버전은 브라우저용 FFmpeg(31 MB)을 처음 쓸 때 내려받으며, 큰 파일은 데스크톱 앱이 훨씬 빠릅니다. <strong>설정 › 변환 엔진</strong>에서 확인하고 바꿉니다.</p>
+<p><img src="images/ko/settings-engine.webp" alt="설정 — 변환 엔진" loading="lazy" /></p>
+<h2 id="설정과-꾸미기">설정과 꾸미기 <a class="anchor" href="#설정과-꾸미기" aria-hidden="true">#</a></h2>
+<ul><li><strong>테마</strong> — 툴바의 팔레트 단추: 시스템, 다크·라이트 여러 가지, 사용자 정의(색을 직접). 무작위는 팔레트 단추 자체를 누릅니다.</li><li><strong>언어</strong> — 한국어 / English(국기 단추, Ctrl+Shift+L)</li><li><strong>설정…</strong>(Ctrl+,) — 일반, 모양(테마 · 글꼴 · 확대), 시작 화면, 화면 전환 효과, <strong>AI</strong>(연결할 AI 서버, AI 팩), <strong>동영상</strong>(기본 비율 · fps, 사진·텍스트·전환 기본 길이, 자석 · 리플 삭제 · 파형 · 필름 띠, 자동 저장, 미리 보기 품질, 내보내기 기본값), 단축키 목록</li></ul>
+<p><img src="images/ko/settings.webp" alt="설정 — 동영상" loading="lazy" /></p>
+<h2 id="설명서-창과-인쇄">설명서 창과 인쇄 <a class="anchor" href="#설명서-창과-인쇄" aria-hidden="true">#</a></h2>
+<p><strong>도움말 › 사용 설명서</strong>와 <strong>튜토리얼 문서</strong>는 별도의 창으로 열립니다 (웹 버전에서도 탭이 아닌 새 창). 창 위쪽 막대에 장 목록, 문서에서 찾기(Ctrl+F), <strong>글자 크기</strong>(− / % / +, Ctrl+= · Ctrl+- · Ctrl+0), 한국어·영어, <strong>인쇄</strong>(Ctrl+P), 브라우저로 열기가 있습니다. 창을 좁히면 버튼 이름이 아이콘으로 바뀌어 한 줄을 유지합니다.</p>
+<p><strong>인쇄</strong>는 별도의 인쇄 창을 엽니다.</p>
+<ul><li><strong>프린터</strong> — 이 컴퓨터의 프린터 중에서 고르고, 매수와 컬러·흑백을 정합니다.</li><li><strong>페이지 설정</strong> — 용지(A4 · A5 · B5 · Letter 등과 직접 입력), 방향, 배율, 여백(보통 · 좁게 · 넓게 · 직접: 위·아래·왼쪽·오른쪽 mm).</li><li><strong>머리글·바닥글</strong> — 제목, 제목·날짜, 쪽 번호, 쪽 / 전체와 위치, 첫 쪽 제외.</li><li><strong>인쇄 범위</strong> — 전체 또는 <code>1-3, 5</code> 처럼 쪽을 골라 인쇄합니다.</li><li>오른쪽 <strong>미리 보기</strong>에서 실제로 나뉜 쪽을 넘겨 보고, <strong>인쇄</strong>를 누르면 대화 상자 없이 고른 프린터로 바로 나갑니다. <strong>PDF로 저장</strong>은 같은 쪽을 PDF 파일로 씁니다.</li></ul>
+<h2 id="단축키">단축키 <a class="anchor" href="#단축키" aria-hidden="true">#</a></h2>
+<div class="table-wrap"><table><thead><tr><th>키</th><th>동작</th></tr></thead><tbody><tr><td>스페이스 / K</td><td>재생 · 멈춤</td></tr><tr><td>← / → · Shift+← / →</td><td>한 프레임 · 1초</td></tr><tr><td>Home / End</td><td>처음 · 끝</td></tr><tr><td>S · Ctrl+B · B</td><td>나누기 · 자르기 도구</td></tr><tr><td>Ctrl+Alt+C · Ctrl+Alt+V</td><td>모양 복사 · 모양 붙여넣기</td></tr><tr><td>Delete · Shift+Delete</td><td>삭제 · 삭제하고 빈 곳 당기기</td></tr><tr><td>Ctrl+C / X / V / D</td><td>복사 · 잘라내기 · 붙여넣기 · 복제</td></tr><tr><td>Ctrl+Z · Ctrl+Y</td><td>실행 취소 · 다시 실행</td></tr><tr><td>M · N · L · F</td><td>마커 · 자석 · 반복 재생 · 전체 화면</td></tr><tr><td>Ctrl+T · Ctrl+I · Ctrl+E</td><td>텍스트 · 가져오기 · 내보내기</td></tr><tr><td>Ctrl+N · Ctrl+O · Ctrl+S · Ctrl+Shift+S</td><td>새로 만들기 · 열기 · 저장 · 다른 이름으로 저장</td></tr><tr><td>Ctrl+Shift+T · Ctrl+Tab · Ctrl+Shift+Tab · Ctrl+W</td><td>새 탭 · 다음 탭 · 이전 탭 · 탭 닫기</td></tr><tr><td>Ctrl+= · Ctrl+- · Ctrl+0</td><td>타임라인 확대 · 축소 · 전체</td></tr><tr><td>F2 · F11 · F1</td><td>클립 이름 바꾸기 · 튜토리얼 · 프로그램 정보</td></tr></tbody></table></div>
+<p>전체 목록은 <strong>설정 › 단축키</strong>에 있습니다.</p>
+<h2 id="내려받는-구성-요소">내려받는 구성 요소 <a class="anchor" href="#내려받는-구성-요소" aria-hidden="true">#</a></h2>
+<p>아래 공개 소프트웨어와 모델은 프로그램에 들어 있지 않고, 해당 기능을 처음 쓸 때 물어본 뒤 내려받습니다. 파일은 이 컴퓨터 안에서만 처리됩니다.</p>
+<div class="table-wrap"><table><thead><tr><th>이름</th><th>쓰임</th><th>라이선스</th></tr></thead><tbody><tr><td>FFmpeg</td><td>형식 변환, 영상 고치기</td><td>GPL / LGPL</td></tr><tr><td>Whisper (base, small)</td><td>음성으로 자막 만들기</td><td>MIT</td></tr><tr><td>MODNet</td><td>동영상에서 사람만 남기기</td><td>Apache-2.0</td></tr><tr><td>ormbg</td><td>사진에서 물체만 남기기</td><td>Apache-2.0</td></tr><tr><td>Real-ESRGAN</td><td>사진 크게 하기</td><td>BSD-3-Clause</td></tr><tr><td>DeOldify</td><td>흑백 사진 색 입히기</td><td>MIT</td></tr><tr><td>LaMa</td><td>물체 지우기</td><td>Apache-2.0</td></tr></tbody></table></div>
+<h2 id="웹-버전">웹 버전 <a class="anchor" href="#웹-버전" aria-hidden="true">#</a></h2>
+<p>브라우저에서도 같은 화면과 기능을 씁니다. 가져온 미디어는 브라우저 저장소에 보관되어 다음에 열어도 남아 있습니다. 저장·열기는 브라우저가 지원하면 파일을 직접, 아니면 내려받기로 합니다. 텍스트 음성 변환, 디스크 굽기, 포인터 강조와 키 표시는 데스크톱 앱에서만 됩니다. 재생과 내보내기 코덱은 브라우저가 정합니다.</p>
+</main>
+</div>
+</body>
+</html>
