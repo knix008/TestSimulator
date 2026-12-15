@@ -100,7 +100,15 @@ export function mountDocWindow(root, kind) {
     root.querySelector('.dw-toc-tree').innerHTML = treeHtml(outline(article));
     root.querySelector('.dw-article').scrollTop = scroll;
     markCurrent();
+    // On a phone the contents and the text take turns: the text first.
+    if (narrow()) showContents(false);
     if (first) { first = false; requestAnimationFrame(() => ready()); }
+  };
+
+  const narrow = () => Boolean(globalThis.matchMedia?.('(max-width: 820px)').matches);
+  const showContents = (shown) => {
+    root.querySelector('[data-doc="toc"]')?.setAttribute('aria-pressed', String(shown));
+    root.querySelector('.hw-doc')?.classList.toggle('no-toc', !shown);
   };
 
   const goTo = (id) => {
@@ -134,7 +142,7 @@ export function mountDocWindow(root, kind) {
       return;
     }
     const row = event.target.closest('.dw-row');
-    if (row) { goTo(row.dataset.target); return; }
+    if (row) { if (narrow()) showContents(false); goTo(row.dataset.target); return; }
     const lang = event.target.closest('[data-doc-lang]');
     if (lang && lang.dataset.docLang !== docLang()) {
       view = { ...view, lang: lang.dataset.docLang };
@@ -145,9 +153,7 @@ export function mountDocWindow(root, kind) {
     }
     const tool = event.target.closest('[data-doc]');
     if (tool?.dataset.doc === 'toc') {
-      const shown = tool.getAttribute('aria-pressed') !== 'true';
-      tool.setAttribute('aria-pressed', String(shown));
-      root.querySelector('.hw-doc').classList.toggle('no-toc', !shown);
+      showContents(tool.getAttribute('aria-pressed') !== 'true');
       return;
     }
     if (tool?.dataset.doc === 'print') {

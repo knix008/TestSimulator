@@ -1,0 +1,10 @@
+Hand sign recognition of MyNetMeetingClient.
+
+vision_bundle.mjs, vision_wasm_internal.js, vision_wasm_internal.wasm
+  MediaPipe Tasks Vision 1.2.2, Copyright The MediaPipe Authors.
+gesture_recognizer.task
+  The MediaPipe Gesture Recognizer model (HandGestureClassifier, float16), Copyright Google LLC.
+
+Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0).
+They run on this computer only; no picture is sent anywhere. The only change made to them is that the
+line naming a source map was taken out of vision_bundle.mjs.

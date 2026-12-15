@@ -17,6 +17,8 @@ MyNetMeetingClient connects to a meeting server (MyNetMeetingServer) and lets se
 
 Each panel can be hidden (Ctrl+1, Ctrl+J, Ctrl+2) or resized by dragging its edge. **View → Fold all / Unfold all / Arrange panels** (Ctrl+Shift+A) tidies them at once. Each group inside a panel folds when you click its title.
 
+The narrow strip at the left edge is always there; its top button folds and unfolds the left panel. Drag the dotted triangle at the bottom right to resize the window. The window's size and place are remembered for the next time.
+
 ## Connecting to a server
 
 In the desktop app, add the server's address (for example `192.168.0.10:47800`) on the **Servers** page; **Search the LAN** finds the ones on your network. On the first connection the app remembers the fingerprint of the server's certificate and from then on checks it is the same server. If the fingerprint changes, a warning comes up and the app connects only after **Trust the new certificate** (the server's info shows its fingerprint).
@@ -33,6 +35,20 @@ When the server has accounts, **Meeting → Sign in to the server** takes your I
 - **Meeting → My personal room**: opens a room of your own, as its host; its code never changes.
 
 Where several servers work as one, the app goes to the right server by itself when you join a meeting on another server or start a new one.
+
+When the server is connected to the organization's directory (LDAP / Active Directory), sign in with the ID and password you use at work. The password of such an account is changed in the organization, not here.
+
+#### Two-step sign-in
+
+With **Meeting → Two-step sign-in** on, the password is followed by the 6-digit code of an authenticator app on your phone. A stolen password alone lets nobody in.
+
+![Two-step sign-in](images/en/two-step.png)
+
+1. Scan the QR code with the authenticator app. If you cannot scan it, type the key shown into the app.
+2. Write the 6 digits the app shows and press **Turn on**.
+3. Save the **recovery codes** or write them down. Each works once in place of a code if you lose the phone.
+
+The same window makes new recovery codes or turns it off. Where the server or your group requires it, you cannot start meetings until it is on. If you have lost the recovery codes as well, ask the admin to turn the second step off.
 
 ## Starting a meeting
 
@@ -87,6 +103,21 @@ In a narrow window the button names go first; if it is still too narrow, the but
 
 **Push to talk**: turned on in the preferences, you talk only while you hold Space when muted.
 
+### Other ways to share
+
+While you share, a bar of **sharing tools** shows at the top. The **Tools** menu has the same commands.
+
+- **Share a part of the screen**: draw a box on the shared picture and the others see only what is inside. Drag it or use the arrow keys; Shift with the arrows resizes it. **Share all of it** goes back.
+
+![Share a part of the screen](images/en/share-part.png)
+
+- **Share a video file**: pick a video on the computer and play it to everyone with its sound. Play, pause and move through it on the bar. **Hear it myself** plays the sound on your speaker too.
+- **Me over the material**: puts your camera on top of the shared screen. Choose the shape (circle, rectangle, cut out), the corner and the size. The camera must be on.
+
+![Me over the material](images/en/share-face.png)
+
+- **Let someone turn the slides**: one person you pick can turn your slides. A viewer can also **Ask to turn the slides**. They can press next, previous, first and last only, no mouse and no other key, and you can end it at any time. The desktop app presses the keys in your presentation window; a browser cannot press keys in other programs, so it tells you "next" instead. The slide program must be in front.
+
 ### Layouts and views
 
 - **Gallery**: everyone the same size. Choose how many fit on a page (4, 9, 16, 25, 49) and turn the pages.
@@ -111,11 +142,25 @@ Choose who gets the message: **everyone**, **the hosts only**, or one person. Yo
 
 A raised hand tells the host and moves you up the people list. The host can **lower all hands**. A reaction shows on your tile for a few seconds.
 
+With **Hand signs send reactions** (Preferences → Video) on, holding 👍 👎 ✌️ ✊ ☝️ 🤟 to the camera for a moment sends that reaction (🤟 goes as ❤️), and an open palm raises your hand. Hand signs are read on this computer only; no picture is sent anywhere.
+
 ## Polls
 
 The host makes a poll and starts it at once or keeps it as a draft. A poll may allow several answers, be anonymous, or be a quiz with the right answer marked. After it closes, the host shares the results with everyone, runs it again or deletes it.
 
 ![Polls](images/en/polls.png)
+
+**Host → Save the poll results** keeps the meeting's polls and answers as a CSV file. Anonymous polls carry no names.
+
+### A survey after the meeting
+
+Write questions in **Host → Set up a survey** and people get them when they leave. There are four kinds: choose one, choose several, stars and text, and a question can be one that must be answered. People may answer **Without my name**.
+
+![Set up a survey](images/en/survey-edit.png)
+
+Only the hosts see the answers. **Survey results**, during the meeting or later at the recent meeting on the start page, shows counts and averages for each question; save them as CSV or delete them.
+
+![Survey results](images/en/survey-results.png)
 
 ## Q&A
 
@@ -149,6 +194,14 @@ While someone shares a screen, **Annotate** draws on the shared screen (when the
 
 **Tools → Share a second camera** shares another camera (a document camera, one pointed at a whiteboard) in place of a screen; with several cameras you pick one. Your face video goes on as before.
 
+### Pages, and keeping a whiteboard
+
+Add a **New page** at the foot of the whiteboard and move between pages. Pages can be renamed and removed, and a host brings everyone along with **Everyone to this page**. Undo and clear all act on the page you are looking at.
+
+**Keep · open** (View → Kept whiteboards) keeps the whiteboard on the server under a name and opens it again in another meeting. If something is drawn already, you choose between replacing it and adding new pages. Only you can open what you keep, unless you choose **Let everyone on the server open it**. Only its maker renames or deletes it.
+
+![Kept whiteboards](images/en/boards.png)
+
 ## Captions and the transcript
 
 **Caption my speech** turns on speech recognition (the browser's speech service is needed). Choose Korean, English, Japanese, Chinese, Spanish, French or German. Where speech cannot be recognised, the host can name a **captioner** who types the captions. Every caption stays in the **Transcript** of the bottom panel and can be saved.
@@ -163,6 +216,12 @@ Choose a language in **Translate captions** (Preferences → Meeting) and other 
 
 ![Meeting summary](images/en/summary.png)
 
+### Ask about the meeting
+
+In **Tools → Ask about the meeting**, ask things like "What was said so far?" or "What was decided?" and the answer is made from the captions and the chat so far. It helps when you come in late. Only you see the answers. With an AI service on the server the AI writes them (it can be wrong); without one, you get the lines that match. What was said is known only when captions are on.
+
+![Ask about the meeting](images/en/ask.png)
+
 ## Recording
 
 **Record** records the meeting's picture and sound on your computer. The desktop app saves it in the recordings folder and puts the chat, the transcript and the shared notes next to it; a browser downloads the file. While anyone records, everyone sees the recording badge.
@@ -172,6 +231,10 @@ A participant needs the host's permission to record: pressing Record asks the ho
 **Record to the cloud** records on the meeting server. When you stop, or the meeting ends, the server keeps a WebM file together with the meeting's chat, transcript and summary as text. Under **Cloud recordings** on the Recordings page you can download, copy the link to and delete the recordings of meetings you hosted. The server removes recordings older than its limit (30 days by default) or over its space (20 GB by default).
 
 **Record everyone separately on the server** (Meeting and Host menus) is for hosts and co-hosts: the server records each person to a file of their own and keeps them in one ZIP, handy for editing. Everyone sees the **Server recording** badge meanwhile, and the finished recording is under **Cloud recordings**. It is not available in end-to-end encrypted meetings.
+
+### Chapters and caption files
+
+While recording, a host writes a name in **Host → Mark a chapter** and that moment becomes a chapter. A recording also keeps its captions as files: **Caption and chapter files** on the Recordings page downloads the captions (SRT, VTT) and the chapters for a video player or editor. For a recording on your computer, the desktop app puts the same files in the folder.
 
 ## Live streaming
 
@@ -206,6 +269,12 @@ H.323 room systems join too. When the server has H.323 on (TCP 1720 by default),
 
 Ask the one sharing a screen for **remote control**; when they allow it, you work their screen with your mouse and keyboard. They can take it back at any time. The one controlled must use the desktop app.
 
+Depending on the computer that is controlled, permission is needed the first time.
+
+- **Windows**: nothing to do. Programs run as administrator may not react.
+- **macOS**: allow this program under System Settings → Privacy & Security → **Accessibility**.
+- **Linux**: on X11 the package `libxtst6` is needed (the installer brings it). On Wayland the desktop asks whether to allow remote control, and must be one that offers it (xdg-desktop-portal).
+
 ## Host tools
 
 ![Managing people](images/en/waiting-host.png)
@@ -236,6 +305,12 @@ The **Security** window changes permissions during the meeting: lock, waiting ro
 ### Simultaneous interpretation
 
 In **Host → Interpretation** the host picks the languages (Korean, English, Japanese, Chinese, Spanish, French, German) and the interpreters (a participant and their two languages). Participants pick the channel to listen to with the **Interpretation** button on the control bar: that channel's interpreter is loud, the original sound quiet (or off). Interpreters switch the language they speak into with the same button.
+
+### Sign language
+
+Choose up to four interpreters in **Host → Sign language** and their videos stay large in a window of their own, whoever speaks. Participants hide or show that window with **Tools → Sign language**.
+
+![Sign language](images/en/sign.png)
 
 ### Immersive view
 
@@ -277,11 +352,26 @@ When the server uses the organization's sign-in (OpenID Connect or SAML 2.0), **
 - **Meeting**: microphone and camera on joining, layout, people per page, hide self view and people without video, captions and their language, caption translation, Enter sends, screen sharing quality and sound, notification sounds
 - **Appearance, Start screen, Effects**: themes, the start screen's cards, window effects
 
+**Original sound (music)** on the Audio tab sends what the microphone hears, untouched and in higher quality. Use it for instruments and singing; **Stereo** sends left and right apart. Wear headphones, because echo cancellation is off too. The Tools menu switches it as well.
+
+Besides blur, dim and a picture, the backgrounds on the Video tab include **moving backgrounds** (northern lights, soft lights, the sea) and **Choose a video…**, which repeats your own video without sound.
+
 ![Preferences](images/en/preferences.png)
 
 ## Team chat
 
 **View → Team chat** is chat outside meetings. People who use the same server show under **Contacts** with their status (available, away, busy, do not disturb, or "in a meeting"). **New channel** makes a public channel (anyone on the server can read and join) or a private one (only the people you pick); pick a person for a direct conversation. Messages are kept on the server, so earlier ones are there when you come back. **Meet now** starts a meeting from the conversation and calls the others in. Signed in with your organization, you are known by that account; otherwise by a key this app keeps.
+
+- **Attach a file**: puts a file into the conversation. Only the people in it can download it.
+- **Edit · Delete the message**: changes or deletes your own message; an edited one is marked. The maker of a channel can delete other people's messages too.
+- **React**: adds an emoji to a message.
+- **Reply in a thread**: keeps the answers to one message together at the side.
+
+![A thread in team chat](images/en/team.png)
+
+### Notifications
+
+With **Tools → Notifications** on, this device tells you about team chat messages, meetings about to begin and people in the waiting room, even with the page closed. Clicking a notification opens that conversation or meeting. **Try it** sends a test. It works in a browser (or the page installed as an app) when the server is on HTTPS and the browser allows notifications. The contents are encrypted so that only your device reads them. Notifications of meetings and the waiting room come to the account that made the meeting.
 
 ## When the connection drops
 
@@ -292,6 +382,10 @@ When a meeting grows (to the number set on the server, 5 by default) its video a
 ## Phones, tablets and installing as an app
 
 The browser client opens on phones and tablets too. On a narrow screen the side panels start closed and the buttons grow for fingers. When the server is on HTTPS, **Help → Install as an app** (or the browser's "Add to home screen") puts an icon on the home screen and opens it in a window of its own. The installed app still takes the newest screens from the same server.
+
+### The Android and iOS apps
+
+The same program can be built as an Android or iOS app. Its screens are those of the phone's browser. Paste an invitation link into **Join** to enter that meeting; a link of the form `mynetmeeting://server:47800/#meetingcode` opens the app by itself. Build it in the project folder with `cargo xtask android` (needs the Android SDK, NDK and a JDK) or `cargo xtask ios` (needs a Mac with Xcode); when something is missing, the command says what and how to get it. On a phone there is no being controlled, no pressing of slide keys and no tray, and the system may pause a meeting while the app is in the background. For notifications while it is closed, use the page added to the home screen from the phone's browser.
 
 ## Shortcuts
 

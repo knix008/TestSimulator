@@ -8,9 +8,12 @@
 
 import { FaceFollower, drawAvatar } from './avatar.js';
 import { PersonSegmenter, headOf } from './segment.js';
+import { drawBackdrop } from './backdrops.js';
+import { every } from './tick.js';
+
 export const QUALITIES = { low: [640, 360, 15], normal: [1280, 720, 24], high: [1920, 1080, 30] };
 export const FILTERS = ['none', 'warm', 'cool', 'mono', 'sepia', 'bright', 'contrast', 'vivid'];
-export const BACKGROUNDS = ['none', 'focus', 'blur', 'dim', 'image'];
+export const BACKGROUNDS = ['none', 'focus', 'blur', 'dim', 'image', 'video'];
 export const NOISE_LEVELS = ['off', 'low', 'high'];
 const FILTER_CSS = {
   none: 'none',
@@ -81,14 +84,17 @@ export class Microphone {
 
   async open(settings) {
     this.settings = settings;
-    const noise = settings.noise ?? 'low';
+    // Original sound (music): nothing cleans, levels or gates it, and both channels when asked.
+    const music = Boolean(settings.originalSound);
+    const noise = music ? 'off' : settings.noise ?? 'low';
+    this.noise = noise;
     const constraints = {
       audio: {
         deviceId: settings.mic ? { exact: settings.mic } : undefined,
         noiseSuppression: noise !== 'off',
-        echoCancellation: settings.echoCancel !== false,
-        autoGainControl: settings.autoGain !== false,
-        channelCount: 1,
+        echoCancellation: !music && settings.echoCancel !== false,
+        autoGainControl: !music && settings.autoGain !== false,
+        channelCount: music && settings.stereo ? 2 : 1,
       },
     };
     let stream;
@@ -143,7 +149,7 @@ export class Microphone {
     const now = performance.now();
     const loud = level > 0.32;
     // The gate: closes after half a second below the threshold, opens at once on speech.
-    if (this.gate && (this.settings.noise ?? 'low') === 'high') {
+    if (this.gate && this.noise === 'high') {
       if (loud) { this.gateOpen = true; this.quietSince = 0; } else if (!this.quietSince) this.quietSince = now;
       if (this.quietSince && now - this.quietSince > 500) this.gateOpen = false;
       this.gate.gain.setTargetAtTime(this.gateOpen ? 1 : 0.02, audioContext().currentTime, 0.03);
@@ -202,8 +208,7 @@ export class Camera {
     this.video = null;
     this.canvas = null;
     this.track = null;
-    this.raf = 0;
-    this.timer = 0;
+    this.stopTimer = null;
     this.settings = {};
   }
 
@@ -274,8 +279,8 @@ export class Camera {
     this.canvas.height = settings.height || 720;
     const ctx = this.canvas.getContext('2d');
     const draw = () => this.drawFrame(ctx);
-    // A timer, not animation frames: a hidden window still sends its camera.
-    this.timer = setInterval(draw, 1000 / (fps || 24));
+    // A timer that a hidden window does not slow down: it still sends its camera.
+    this.stopTimer = every(1000 / (fps || 24), draw);
     this.track = this.canvas.captureStream(fps || 24).getVideoTracks()[0];
     this.track.contentHint = 'motion';
     return this.track;
@@ -321,7 +326,9 @@ export class Camera {
     }
     // Background effects: everything but the person (segment.js finds them pixel by pixel).
     const picture = bg === 'image' ? pictureOf(s.backgroundImage) : null;
-    if (bg === 'image' && picture) {
+    if (bg === 'video' && drawBackdrop(ctx, w, h, s)) {
+      // A moving background: drawn.
+    } else if (bg === 'image' && picture) {
       const scale = Math.max(w / picture.width, h / picture.height);
       ctx.drawImage(picture, (w - picture.width * scale) / 2, (h - picture.height * scale) / 2, picture.width * scale, picture.height * scale);
     } else {
@@ -372,8 +379,8 @@ export class Camera {
   }
 
   stopLoop() {
-    clearInterval(this.timer);
-    this.timer = 0;
+    this.stopTimer?.();
+    this.stopTimer = null;
     if (this.video) { this.video.srcObject = null; this.video = null; }
   }
 
@@ -389,7 +396,6 @@ export class Camera {
 
 // ───────────────────────── screen
 
-/** A screen, a window or a tab; with its sound when asked and possible. */
 /** A second camera (a document camera, a camera on a whiteboard) sent as a shared screen. */
 export async function openCameraShare(deviceId) {
   const stream = await navigator.mediaDevices.getUserMedia({ video: { deviceId: deviceId ? { exact: deviceId } : undefined, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
@@ -398,6 +404,7 @@ export async function openCameraShare(deviceId) {
   return stream;
 }
 
+/** A screen, a window or a tab; with its sound when asked and possible. */
 export async function openScreen({ audio = false, fps = 15, detail = true } = {}) {
   const stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: fps, max: 30 } }, audio });
   const video = stream.getVideoTracks()[0];

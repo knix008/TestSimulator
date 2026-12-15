@@ -18,7 +18,8 @@ import { applyFont, applyTheme, resolveTheme } from './themes.js';
 import { getCurrentWindow, invoke, listen } from './platform/tauriapi.js';
 
 export const APP_ICON = new URL('../assets/icon-256.png', import.meta.url).href;
-export const desktop = () => Boolean(globalThis.__TAURI_INTERNALS__);
+/** This page is in an OS window of its own (not a browser's tab, nor a phone's one screen). */
+export const desktop = () => Boolean(globalThis.__TAURI_INTERNALS__) && !globalThis.__MYMEET_MOBILE__ && globalThis.parent === globalThis;
 export const WIN_KINDS = ['about', 'shortcuts', 'preferences', 'guide', 'tutorial', 'print', 'chat'];
 export const winKey = (kind) => `mymeet.win.${kind}`;
 
@@ -66,6 +67,22 @@ export async function openWindow(kind, params = {}, { title = '', owner = null }
   const url = new URL(location.href);
   url.search = `?win=${kind}`;
   url.hash = '';
+  if (globalThis.__MYMEET_MOBILE__ && globalThis.__TAURI_INTERNALS__) {
+    // A phone's program has one screen: the document is shown over the page, and its links go outside.
+    const { openPopup } = await import('./ui/popups.js');
+    openPopup({
+      kind: `win-${kind}`, title, glyph: { chat: 'chat', tutorial: 'tutorialDoc' }[kind] ?? 'userGuide', width: WIN_SIZES[kind][0], height: 2000, className: 'doc-sheet',
+      body: `<iframe class="doc-sheet-page" src="${h(url.href)}" title="${h(title)}"></iframe>`,
+      onMount: (el) => {
+        const frame = el.querySelector('iframe');
+        frame.addEventListener('load', () => frame.contentDocument?.addEventListener('click', (event) => {
+          const link = event.target.closest?.('a[href^="http"]');
+          if (link && new URL(link.href).origin !== location.origin) { event.preventDefault(); invoke('open_url', { url: link.href }).catch(() => {}); }
+        }, true));
+      },
+    });
+    return true;
+  }
   const [width, height] = WIN_SIZES[kind];
   const tab = kind === 'chat' ? globalThis.open(url.href, `mymeet-chat-${params.owner ?? ''}`, `popup,width=${width},height=${height}`) : globalThis.open(url.href, `mymeet-${kind}`);
   tab?.focus?.();
@@ -176,6 +193,8 @@ function mountHtmlWindow(root, kind) {
 export async function bootWindow(kind) {
   const root = document.querySelector('#app');
   document.documentElement.classList.add('helpwin', `helpwin-${kind}`);
+  // Shown over a phone's page: the sheet has the title and the closing button already.
+  if (globalThis.parent !== globalThis) document.documentElement.classList.add('in-sheet');
   applyLook();
   globalThis.__closeLabel = t('window.close');
   if (kind === 'about' || kind === 'shortcuts') return mountHtmlWindow(root, kind);

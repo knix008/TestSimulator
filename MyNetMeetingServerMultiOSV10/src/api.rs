@@ -16,6 +16,9 @@
 //!   DELETE /api/v1/scheduled/{code}
 //!   GET    /api/v1/history[?code=]                finished meetings (attendance, summary)
 //!   GET    /api/v1/recordings                     DELETE /api/v1/recordings/{id}
+//!   GET    /api/v1/surveys[?code=]                what people answered after their meetings
+//!   GET    /api/v1/groups                         groups of accounts and their policies
+//!   POST   /api/v1/groups {name, members, policy} PATCH, DELETE /api/v1/groups/{id}
 //!   GET    /api/v1/users   POST /api/v1/users {email, name, password, role}
 //!   PATCH  /api/v1/users/{id} {name, role, disabled, password}   DELETE /api/v1/users/{id}
 
@@ -221,7 +224,11 @@ fn route(hub: &Arc<Hub>, method: &str, p: &[&str], query: &std::collections::Has
             let list: Vec<Value> = media.recordings.iter().map(|r| {
                 let mut v = r.view();
                 v["url"] = json!(format!("{base}{}", v["url"].as_str().unwrap_or("")));
-                v["textUrl"] = json!(format!("{base}{}", v["textUrl"].as_str().unwrap_or("")));
+                for k in ["textUrl", "srtUrl", "vttUrl", "chaptersUrl", "chaptersVttUrl"] {
+                    if let Some(u) = v[k].as_str().map(|u| format!("{base}{u}")) {
+                        v[k] = json!(u);
+                    }
+                }
                 v
             }).collect();
             ok(json!({ "recordings": list }))
@@ -233,6 +240,27 @@ fn route(hub: &Arc<Hub>, method: &str, p: &[&str], query: &std::collections::Has
                 err(404, "cloud.notFound")
             }
         }
+        ("GET", ["surveys"]) => {
+            let st = hub.state.lock().unwrap();
+            let code = query.get("code").and_then(|c| normalize_code(c));
+            ok(json!({ "surveys": st.surveys.iter().rev().filter(|r| code.as_ref().is_none_or(|c| *c == r.code)).map(|r| r.view()).collect::<Vec<_>>() }))
+        }
+        ("GET", ["groups"]) => {
+            let st = hub.state.lock().unwrap();
+            ok(json!({ "groups": st.accounts.groups.iter().map(|g| g.view()).collect::<Vec<_>>() }))
+        }
+        ("POST", ["groups"]) | ("PATCH", ["groups", _]) => {
+            let mut a = args.clone();
+            a["id"] = json!(p.get(1).copied().unwrap_or(""));
+            match crate::admin::save_group(hub, &a, who) {
+                Ok(v) => Answer { status: if method == "POST" { 201 } else { 200 }, body: v },
+                Err(e) => err(match e.as_str() { "group.notFound" => 404, "group.exists" => 409, _ => 400 }, &e),
+            }
+        }
+        ("DELETE", ["groups", id]) => match crate::admin::call(hub, "deleteGroup", &json!({ "id": id }), who) {
+            Ok(_) => ok(json!({ "deleted": id })),
+            Err(e) => err(404, &e),
+        },
         ("GET", ["users"]) => {
             let st = hub.state.lock().unwrap();
             ok(json!({ "users": st.accounts.list.iter().map(|a| a.view()).collect::<Vec<_>>() }))

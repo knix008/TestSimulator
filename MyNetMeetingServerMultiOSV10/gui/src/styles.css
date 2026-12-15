@@ -7,6 +7,7 @@
   --radius: 8px;
   --min-width: 1100px;
   --left-width: 300px;
+  --rail-width: 40px;
   --right-width: 300px;
   --row-height: 26px;
   --bar: var(--accent);
@@ -136,16 +137,19 @@ html.is-popup #app { min-width: 0; display: block; }
 .tab-scroll:disabled { opacity: 0.35; cursor: default; }
 
 /* workspace: left panel | splitter | center | splitter | right panel */
-#workspace { display: grid; grid-template-columns: var(--left-width) 5px minmax(0, 1fr) 5px var(--right-width); min-height: 0; }
-/* A folded side panel is a narrow rail of icons (names in the tooltips). */
+#workspace { display: grid; grid-template-columns: calc(var(--left-width) + var(--rail-width)) 5px minmax(0, 1fr) 5px var(--right-width); min-height: 0; }
+/* A folded side panel is a narrow rail of icons (names in the tooltips); the left one's rail is always there. */
 #app.no-left #workspace { grid-template-columns: var(--rail-width, 40px) 0 minmax(0, 1fr) 5px var(--right-width); }
-#app.no-right #workspace { grid-template-columns: var(--left-width) 5px minmax(0, 1fr) 0 var(--rail-width, 40px); }
+#app.no-right #workspace { grid-template-columns: calc(var(--left-width) + var(--rail-width)) 5px minmax(0, 1fr) 0 var(--rail-width, 40px); }
 #app.no-left.no-right #workspace { grid-template-columns: var(--rail-width, 40px) 0 minmax(0, 1fr) 0 var(--rail-width, 40px); }
 /* The start page fills the window whatever the panels are set to (the no-left.no-right rule above is more specific). */
 #app.on-start #workspace, #app.on-start.no-left.no-right #workspace { grid-template-columns: minmax(0, 1fr); }
 #app.on-start .side-panel, #app.on-start #right-panel, #app.on-start .panel-split { display: none; }
 .side-panel { background: color-mix(in srgb, var(--panel) 100%, transparent); overflow: auto; min-height: 0; scrollbar-width: thin; }
-#left-panel { border-right: 1px solid var(--border); }
+#left-panel { display: flex; border-right: 1px solid var(--border); overflow: hidden; }
+#left-panel > .panel-rail { flex: none; box-sizing: border-box; width: calc(var(--rail-width) - 1px); overflow: hidden auto; scrollbar-width: none; }
+#app:not(.no-left) #left-panel > .panel-rail { border-right: 1px solid var(--border); }
+.left-body { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 #right-panel { border-left: 1px solid var(--border); }
 .splitter { background: transparent; cursor: col-resize; position: relative; z-index: 3; }
 .splitter:hover, .splitter:active { background: color-mix(in srgb, var(--accent) 40%, transparent); }
@@ -455,7 +459,7 @@ body.dragging-rows, body.dragging-rows * { cursor: grabbing !important; }
 .resize-grip .icon { width: 15px; height: 15px; }
 
 /* status bar */
-#statusbar {
+#statusbar, .login-status {
   display: flex; align-items: center; gap: 2px; padding: 2px 26px 2px 6px; font-size: 0.8em; white-space: nowrap; overflow: hidden;
   background: var(--status); border-top: 1px solid var(--border); color: var(--muted); min-height: 26px;
 }
@@ -1895,6 +1899,7 @@ select.dd-select { background-repeat: no-repeat; background-position: 8px center
 .panel-fold .icon, .panel-fold .icon[data-tone] { width: 19px !important; height: 19px !important; color: var(--tone-red, #dc2626) !important; }
 .icon-button.panel-fold:hover, .rail-button.panel-fold:hover { background: color-mix(in srgb, var(--tone-red, #dc2626) 12%, transparent); border-color: transparent; }
 .panel-fold:focus-visible { outline: 2px solid var(--accent); }
+.panel-rail > .rail-button.panel-fold { width: 32px; height: 32px; min-height: 32px; }
 /* The other buttons of a panel header have the fold button's (toolbar) size, so the row is one height. */
 .panel-header .icon-button:not(.panel-fold) { display: inline-grid; place-items: center; box-sizing: border-box; width: 30px; height: 30px; min-height: 30px; padding: 0; }
 /* Settings › Appearance on one screen: themes (left, 4 columns) | custom theme editor (right). */

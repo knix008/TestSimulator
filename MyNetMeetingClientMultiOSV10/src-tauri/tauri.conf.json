@@ -15,6 +15,9 @@
       "csp": null
     }
   },
+  "plugins": {
+    "deep-link": { "mobile": [{ "scheme": ["mynetmeeting"], "appLink": false }] }
+  },
   "bundle": {
     "active": true,
     "targets": "all",
@@ -46,8 +49,8 @@
       "minimumSystemVersion": "11.0"
     },
     "linux": {
-      "deb": { "depends": ["libwebkit2gtk-4.1-0", "libgtk-3-0"] },
-      "rpm": { "depends": ["webkit2gtk4.1", "gtk3"] }
+      "deb": { "depends": ["libwebkit2gtk-4.1-0", "libgtk-3-0", "libxtst6"] },
+      "rpm": { "depends": ["webkit2gtk4.1", "gtk3", "libXtst"] }
     }
   }
 }

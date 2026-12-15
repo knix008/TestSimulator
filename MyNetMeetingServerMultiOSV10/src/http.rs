@@ -88,6 +88,7 @@ pub fn mime(path: &str) -> &'static str {
         "css" => "text/css; charset=utf-8",
         "json" => "application/json",
         "webmanifest" => "application/manifest+json",
+        "wasm" => "application/wasm",
         "png" => "image/png",
         "svg" => "image/svg+xml",
         "ico" => "image/x-icon",
@@ -145,7 +146,7 @@ pub fn serve(hub: Arc<Hub>, stream: TcpStream) {
         }
         let len: usize = req.headers.get("content-length").and_then(|v| v.parse().ok()).unwrap_or(0);
         if req.method == "OPTIONS" {
-            respond(&mut conn, "204 No Content", "text/plain", b"", "Access-Control-Allow-Origin: *\r\nAccess-Control-Allow-Headers: Content-Type, X-Meet-Token, X-File-Name, X-Admin-Token, Authorization\r\nAccess-Control-Allow-Methods: GET, POST, PATCH, DELETE\r\n");
+            respond(&mut conn, "204 No Content", "text/plain", b"", "Access-Control-Allow-Origin: *\r\nAccess-Control-Allow-Headers: Content-Type, X-Meet-Token, X-File-Name, X-Team-Channel, X-Admin-Token, Authorization\r\nAccess-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE\r\n");
             continue;
         }
         if req.method == "POST" && req.path == "/files" {
@@ -184,6 +185,24 @@ pub fn serve(hub: Arc<Hub>, stream: TcpStream) {
                 _ => "500 Internal Server Error",
             };
             json_reply(&mut conn, status, a.body);
+            continue;
+        }
+        if req.path.starts_with("/scim/v2/") {
+            let auth = req.headers.get("authorization").cloned().unwrap_or_default();
+            let a = crate::scim::handle(&hub, &req.method, &req.path, &req.query, &auth, &body);
+            let status = match a.status {
+                200 => "200 OK",
+                201 => "201 Created",
+                204 => "204 No Content",
+                400 => "400 Bad Request",
+                401 => "401 Unauthorized",
+                404 => "404 Not Found",
+                405 => "405 Method Not Allowed",
+                409 => "409 Conflict",
+                _ => "500 Internal Server Error",
+            };
+            let text = if a.status == 204 { String::new() } else { a.body.to_string() };
+            respond(&mut conn, status, "application/scim+json; charset=utf-8", text.as_bytes(), "Cache-Control: no-store\r\n");
             continue;
         }
         if req.method == "POST" && req.path == "/api/cluster/state" {
@@ -429,9 +448,20 @@ fn token_of(req: &Request) -> String {
 /// POST /files: the body is the file (streamed to disk); X-File-Name is its name (URL-encoded).
 fn upload(hub: &Hub, conn: &mut Conn, req: &Request, len: usize) -> bool {
     let cfg = hub.cfg();
-    let Some((client, Some(meeting))) = hub.by_token(&token_of(req)) else {
-        json_reply(conn, "403 Forbidden", json!({ "error": "files.notInMeeting" }));
+    // For a team channel (X-Team-Channel), otherwise for the meeting the window is in.
+    let channel: u64 = req.headers.get("x-team-channel").and_then(|c| c.parse().ok()).unwrap_or(0);
+    let team = if channel != 0 { hub.team_writer(&token_of(req), channel) } else { None };
+    if channel != 0 && team.is_none() {
+        json_reply(conn, "403 Forbidden", json!({ "error": "team.notMember" }));
         return false;
+    }
+    let (client, meeting) = match hub.by_token(&token_of(req)) {
+        Some((c, _)) if team.is_some() => (c, String::new()),
+        Some((c, Some(m))) => (c, m),
+        _ => {
+            json_reply(conn, "403 Forbidden", json!({ "error": "files.notInMeeting" }));
+            return false;
+        }
     };
     if hub.meeting_e2ee(&meeting) {
         json_reply(conn, "403 Forbidden", json!({ "error": "files.e2ee" }));
@@ -444,7 +474,7 @@ fn upload(hub: &Hub, conn: &mut Conn, req: &Request, len: usize) -> bool {
     let name: String = url_decode(req.headers.get("x-file-name").map(String::as_str).unwrap_or("file")).chars().filter(|c| !"/\\:*?\"<>|".contains(*c) && !c.is_control()).take(200).collect();
     let name = if name.trim().is_empty() { "file".to_string() } else { name };
     let id = crate::config::new_salt();
-    let dir = hub.data_dir.join("files");
+    let dir = hub.data_dir.join(if team.is_some() { "teamfiles" } else { "files" });
     let _ = std::fs::create_dir_all(&dir);
     let path = dir.join(&id);
     let Ok(mut file) = std::fs::File::create(&path) else {
@@ -475,12 +505,20 @@ fn upload(hub: &Hub, conn: &mut Conn, req: &Request, len: usize) -> bool {
         done += n;
     }
     drop(file);
+    if let Some(key) = team {
+        hub.state.lock().unwrap().team_uploads.insert(id.clone(), (key, channel, crate::teamchat::TeamFile { id: id.clone(), name: name.clone(), size: len as u64 }));
+        json_reply(conn, "200 OK", json!({ "id": id, "name": name, "size": len }));
+        return true;
+    }
     hub.state.lock().unwrap().files.insert(id.clone(), FileEntry { meeting, name: name.clone(), size: len as u64, path, at: now_ms(), from: client });
     json_reply(conn, "200 OK", json!({ "id": id, "name": name, "size": len }));
     true
 }
 
 fn download(hub: &Hub, conn: &mut Conn, req: &Request, id: &str) {
+    if let Some((name, path)) = hub.team_file(&token_of(req), id) {
+        return send_file(conn, req, &name, &path);
+    }
     let who = hub.by_token(&token_of(req));
     let entry = {
         let st = hub.state.lock().unwrap();
@@ -490,7 +528,12 @@ fn download(hub: &Hub, conn: &mut Conn, req: &Request, id: &str) {
     if who.and_then(|(_, m)| m) != Some(meeting) {
         return respond(conn, "403 Forbidden", "text/plain", b"Only people in the meeting may download its files", "");
     }
-    let Ok(bytes) = std::fs::read(&path) else { return respond(conn, "404 Not Found", "text/plain", b"Not found", "") };
+    send_file(conn, req, &name, &path);
+}
+
+/// A chat file as a download under its own name.
+fn send_file(conn: &mut Conn, req: &Request, name: &str, path: &std::path::Path) {
+    let Ok(bytes) = std::fs::read(path) else { return respond(conn, "404 Not Found", "text/plain", b"Not found", "") };
     let ascii: String = name.chars().map(|c| if c.is_ascii_alphanumeric() || ".-_ ".contains(c) { c } else { '_' }).collect();
     let encoded: String = name.bytes().map(|b| if b.is_ascii_alphanumeric() || b".-_".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect();
     let extra = format!("Content-Disposition: attachment; filename=\"{ascii}\"; filename*=UTF-8''{encoded}\r\nAccess-Control-Allow-Origin: *\r\n");
@@ -513,6 +556,13 @@ fn admin(hub: &Arc<Hub>, conn: &mut Conn, req: &Request, cmd: &str, body: &[u8])
             std::thread::sleep(Duration::from_secs(1));
             hub.log.warn(format!("Admin console: wrong ID or password from {}", conn.peer.ip()));
             json_reply(conn, "401 Unauthorized", json!({ "error": "admin.wrongPassword" }));
+            return true;
+        }
+        if let Err(e) = crate::admin::second_step(hub, args.get("code").and_then(|c| c.as_str()).unwrap_or("")) {
+            if e != "admin.codeNeeded" {
+                hub.log.warn(format!("Admin console: wrong code from {}", conn.peer.ip()));
+            }
+            json_reply(conn, "401 Unauthorized", json!({ "error": e }));
             return true;
         }
         let token = format!("{}{}", crate::config::new_salt(), crate::config::new_salt());
@@ -619,12 +669,11 @@ fn live(hub: &Hub, conn: &mut Conn, req: &Request, rest: &str) -> bool {
     }
 }
 
-/// /recordings/<id>?key=…: a cloud recording (or, with .txt, its chat and captions).
+/// /recordings/<id>?key=…: a cloud recording; with .txt its chat and captions, with .srt or .vtt its
+/// captions, with .chapters.vtt or .chapters.txt its chapters.
 fn recording(hub: &Hub, conn: &mut Conn, req: &Request, id: &str) -> bool {
-    let (id, text) = match id.strip_suffix(".txt") {
-        Some(i) => (i, true),
-        None => (id, false),
-    };
+    let (id, ending) = id.split_once('.').unwrap_or((id, ""));
+    let text = ending == "txt";
     let key = req.query.get("key").cloned().unwrap_or_default();
     let found = {
         let media = hub.media.lock().unwrap();
@@ -637,6 +686,17 @@ fn recording(hub: &Hub, conn: &mut Conn, req: &Request, id: &str) -> bool {
     if r.ended_at == 0 && r.server {
         // The server is still recording (or packing): nothing to download yet.
         respond(conn, "409 Conflict", "text/plain", b"The recording is not finished yet", "");
+        return true;
+    }
+    if !text && !ending.is_empty() {
+        let body = crate::cues::Cues::load(&crate::cues::path_of(&dir, &r.file)).and_then(|c| c.file(ending));
+        let Some(body) = body else {
+            respond(conn, "404 Not Found", "text/plain", b"Not found", "");
+            return true;
+        };
+        let stem = r.file.rsplit_once('.').map(|(a, _)| a).unwrap_or(&r.file);
+        let kind = if ending.ends_with("vtt") { "text/vtt; charset=utf-8" } else { "text/plain; charset=utf-8" };
+        respond(conn, "200 OK", kind, if req.method == "HEAD" { b"" } else { body.as_bytes() }, &format!("Content-Disposition: attachment; filename=\"{stem}.{ending}\"\r\nAccess-Control-Allow-Origin: *\r\n"));
         return true;
     }
     let file = if text { crate::media::text_name(&r.file) } else { r.file.clone() };

@@ -9,6 +9,7 @@ import { createServer } from 'node:net';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { attach, launchBrowser, suite } from './cdp.mjs';
+import { windowPlace } from './winplace.mjs';
 
 const { MYMEET_APP: APP, MYMEET_ADDRESS: ADDRESS, MYMEET_BASE: BASE, MYMEET_TMP: TMP } = process.env;
 const OUT = join(dirname(fileURLToPath(import.meta.url)), '..', 'test-results');
@@ -22,15 +23,24 @@ const filesUnder = (d) => (existsSync(d) ? readdirSync(d).flatMap((n) => { const
 const data = join(TMP, 'app');
 const recordings = join(TMP, 'recordings');
 mkdirSync(data, { recursive: true });
-const port = await freePort();
-const app = spawn(APP, [], {
-  env: { ...process.env, MYMEET_CONFIG_DIR: data, MYMEET_RECORDINGS_DIR: recordings, MYMEET_DOWNLOADS_DIR: join(TMP, 'downloads'), MYMEET_FAKE_MEDIA: '1', MYMEET_DEBUG_PORT: String(port) },
-  stdio: 'ignore',
-});
+let app;
+let exited;
+let port;
+const launch = async (more = {}) => {
+  port = await freePort();
+  app = spawn(APP, [], {
+    env: { ...process.env, MYMEET_CONFIG_DIR: data, MYMEET_RECORDINGS_DIR: recordings, MYMEET_DOWNLOADS_DIR: join(TMP, 'downloads'), MYMEET_FAKE_MEDIA: '1', MYMEET_DEBUG_PORT: String(port), ...more },
+    stdio: 'ignore',
+  });
+  exited = new Promise((resolve) => app.on('exit', resolve));
+};
+await launch();
 let guestBrowser;
 let page;
 let guest;
 let code = '';
+/** The pages of the runs before this one. */
+const earlier = [];
 
 try {
   await test('the desktop app starts with its own data folder and shows the start screen', async () => {
@@ -118,8 +128,76 @@ try {
     await guest.waitFor(() => __mymeet.session.phase === 'idle', { timeout: 8000, message: 'browser out (ended for all)' });
   });
 
+  await test('the app opens again with the size, the place and the panels it was left with, maximized when it was', async () => {
+    const ready = () => page.waitFor(() => Boolean(globalThis.__mymeet) && document.documentElement.classList.contains('ready'), { timeout: 20000, message: 'the page' });
+    const again = async () => {
+      // Ends at once after the change: nothing may depend on a later write.
+      page.eval(() => { void window.__TAURI_INTERNALS__.invoke('app_exit'); }).catch(() => {});
+      assert.notEqual(await Promise.race([exited, sleep(15000).then(() => 'still running')]), 'still running');
+      earlier.push(page);
+      await launch();
+      page = await attach(port, (t) => t.url.includes('tauri.localhost') || t.url.startsWith('http'), 40000);
+      await ready();
+      await sleep(500);
+    };
+    const moved = windowPlace(app.pid, [70, 50, 1300, 790]);
+    if (moved) assert.deepEqual(moved, [70, 50, 1300, 790]);
+    await sleep(300);
+    const size = await page.eval(() => [innerWidth, innerHeight]);
+    await page.eval(() => { __mymeet.app.updateSettings({ sideWidth: 333, theme: 'dark' }); });
+    await again();
+    if (moved) assert.deepEqual(windowPlace(app.pid), moved);
+    assert.deepEqual(await page.eval(() => [innerWidth, innerHeight, __mymeet.state.settings.sideWidth, __mymeet.state.settings.theme]), [...size, 333, 'dark']);
+    await page.eval(() => document.querySelector('[data-window="maximize"]').click());
+    await page.waitFor((w) => innerWidth > w, { message: 'maximized' }, size[0]);
+    await sleep(600);
+    await again();
+    await page.waitFor((w) => innerWidth > w, { message: 'maximized at the start' }, size[0]);
+    await page.eval(() => document.querySelector('[data-window="maximize"]').click());
+    await page.waitFor((w) => innerWidth === w, { message: 'the ordinary size' }, size[0]);
+    if (moved) assert.deepEqual(windowPlace(app.pid), moved);
+    // The small view on top of the others is not the size to keep: after it the window is as before.
+    await page.eval((on) => window.__TAURI_INTERNALS__.invoke('set_mini', { on, width: 420, height: 300 }), true);
+    await page.waitFor((w) => innerWidth < w - 300, { message: 'the small view' }, size[0]);
+    await sleep(600);
+    await page.eval((on) => window.__TAURI_INTERNALS__.invoke('set_mini', { on, width: 420, height: 300 }), false);
+    await page.waitFor((w) => innerWidth === w, { message: 'as before the small view' }, size[0]);
+  });
+
+  await test('the phone\'s program: one screen without window buttons, a meeting, the guide over the page', async () => {
+    page.eval(() => { void window.__TAURI_INTERNALS__.invoke('app_exit'); }).catch(() => {});
+    assert.notEqual(await Promise.race([exited, sleep(15000).then(() => 'still running')]), 'still running');
+    earlier.push(page);
+    await launch({ MYMEET_MOBILE: '1' });
+    page = await attach(port, (t) => t.url.includes('tauri.localhost') || t.url.startsWith('http'), 40000);
+    await page.waitFor(() => Boolean(globalThis.__mymeet) && document.documentElement.classList.contains('ready'), { timeout: 20000, message: 'the page' });
+    await page.size(390, 800);
+    await page.eval(() => { __mymeet.app.updateSettings({ showLeftPanel: false, showRightPanel: false, showBottomPanel: false, language: 'en' }); });
+    await sleep(500);
+    const narrow = () => page.eval(() => ({ buttons: document.querySelectorAll('[data-window], [data-resize-grip]').length, wide: document.querySelector('#app').getBoundingClientRect().width }));
+    assert.deepEqual(await narrow(), { buttons: 0, wide: 390 });
+    writeFileSync(join(OUT, 'phone-start.png'), await page.screenshot());
+    // The server is known from before (the program's own connection, its certificate pinned).
+    await page.waitFor(() => __mymeet.session.conn.state === 'open' && __mymeet.session.conn.tls, { timeout: 15000, message: 'connected' });
+    await page.eval((a) => { __mymeet.session.create({ address: a, title: 'On the phone', settings: { waitingRoom: false } }); }, ADDRESS);
+    await page.waitFor(() => __mymeet.session.inMeeting, { timeout: 15000, message: 'in the meeting' });
+    await page.eval(() => { __mymeet.run('page:meeting'); });
+    await sleep(600);
+    assert.deepEqual(await narrow(), { buttons: 0, wide: 390 });
+    writeFileSync(join(OUT, 'phone-meeting.png'), await page.screenshot());
+    await page.eval(() => { __mymeet.run('guide'); });
+    await page.waitFor(() => document.querySelector('.doc-sheet iframe')?.contentDocument?.querySelector('h1'), { timeout: 10000, message: 'the guide' });
+    await sleep(500);
+    writeFileSync(join(OUT, 'phone-guide.png'), await page.screenshot());
+    await page.eval(() => { document.querySelector('.doc-sheet [data-action="close"]').click(); });
+    await page.eval(() => { __mymeet.run('preferences'); });
+    await page.waitFor(() => document.querySelector('.web-popup.prefs, .prefs .popup-body, .popup.prefs'), { timeout: 8000, message: 'the preferences over the page' });
+    await page.eval(() => { __mymeet.session.endForAll(); });
+    await page.waitFor(() => __mymeet.session.phase === 'idle', { timeout: 8000, message: 'out' });
+  });
+
   await test('no script errors and no warnings in the app or the browser', async () => {
-    assert.deepEqual([...page.errors, ...guest.errors, ...page.warnings, ...guest.warnings], []);
+    assert.deepEqual([...earlier, page, guest].flatMap((p) => [...p.errors, ...p.warnings]), []);
   });
 } finally {
   await guestBrowser?.close().catch(() => {});

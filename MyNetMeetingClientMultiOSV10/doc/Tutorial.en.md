@@ -56,6 +56,10 @@ Press **Share screen** (Alt+S) and choose a screen or a window. The others see i
 
 ![Speaker view](images/en/speaker.png)
 
+While sharing, press **A part** on the bar at the top to draw a box around what the others should see, and **Me on top** to lay your camera over the material. Play a video with its sound through **Tools → Share a video file**. With **Let someone turn the slides** another person turns them for you.
+
+![Me over the material](images/en/share-face.png)
+
 ## 7. Polls and Q&A
 
 1. In **Host → New poll**, type `Lunch today?` with three answers and press **Launch**.
@@ -76,6 +80,8 @@ Press **Share screen** (Alt+S) and choose a screen or a window. The others see i
 - **Whiteboard** (Alt+W): draw ideas with shapes and sticky notes. **Open the whiteboard for all** opens it for everyone.
 
 ![Whiteboard](images/en/whiteboard.png)
+
+To go on with the board in the next meeting, open **Keep · open** on the whiteboard, type a name and press **Keep**. In the next meeting, **Open** in the same window brings it back.
 
 ## 9. Split into breakout rooms
 
@@ -111,6 +117,19 @@ Press **Share screen** (Alt+S) and choose a screen or a window. The others see i
 3. Someone who can only take a phone call: **Host → Call a phone** rings them into the meeting.
 4. For a sensitive meeting, turn on **End-to-end encryption** when making it, and read the security code under **E2EE** on the meeting bar aloud to compare.
 5. For an event with many outside guests, turn on **Registration** when scheduling, so only approved people come in. Put the **Calendar sync** address from the Schedule page into your calendar and the meetings follow there.
+
+## 13. A survey after the meeting
+
+1. During the meeting open **Host → Set up a survey**, write the questions and save.
+2. People get the survey when they leave.
+3. Open **Survey results** at the recent meeting on the start page to read the answers and save them as CSV.
+
+![Survey results](images/en/survey-results.png)
+
+## 14. A safer account, and news at once
+
+1. In **Meeting → Two-step sign-in** scan the QR code with the authenticator app on your phone and write the 6-digit code. Keep the recovery codes somewhere safe.
+2. In a browser, turn **Tools → Notifications** on to hear of team chat messages and meetings beginning even with the page closed.
 
 ## Learn more
 

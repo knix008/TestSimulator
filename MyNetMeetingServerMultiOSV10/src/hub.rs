@@ -83,6 +83,9 @@ pub struct Finished {
     /// The built-in summary of what was said and decided.
     #[serde(default)]
     pub summary: String,
+    /// The polls and what people answered (empty: there were none).
+    #[serde(default)]
+    pub polls_csv: String,
 }
 
 pub struct FileEntry {
@@ -111,12 +114,20 @@ pub struct State {
     pub dial_keys: HashMap<String, (String, String)>,
     /// Team chat: channels, direct messages, the directory (teamchat.json).
     pub team: crate::teamchat::Team,
+    /// Files uploaded for a team channel and not sent yet: id → (who, channel, the file).
+    pub team_uploads: HashMap<String, (String, u64, crate::teamchat::TeamFile)>,
     /// Two-way calendar sync accounts by calendar key (caldav.rs; caldav.json).
     pub caldav: HashMap<String, crate::caldav::Account>,
     /// User accounts and their sessions (accounts.json).
     pub accounts: crate::accounts::Accounts,
     /// Reminders already mailed: "<code>@<start>".
     pub reminded: HashSet<String>,
+    /// Whiteboards kept on the server (boards.json; what is drawn: boards/<id>.json).
+    pub boards: Vec<crate::boards::Board>,
+    /// Surveys and their answers (surveys.json).
+    pub surveys: Vec<crate::hub_plus::SurveyRun>,
+    /// Who may still answer: ticket → (survey, name, since).
+    pub survey_tickets: HashMap<String, (String, String, u64)>,
 }
 
 /// The open sockets of the meeting port (TCP; UDP for STUN) and of SIP, with where they listen.
@@ -131,8 +142,8 @@ pub struct Bound {
     pub h323: Option<TcpListener>,
 }
 
-/// A server recording that ended: (title, transcript text, names by connection).
-pub type SrecPending = (String, String, HashMap<u64, String>);
+/// A server recording that ended: (title, transcript text, names by connection, captions and chapters).
+pub type SrecPending = (String, String, HashMap<u64, String>, crate::cues::Cues);
 
 pub struct Hub {
     pub state: Mutex<State>,
@@ -177,6 +188,10 @@ pub struct Hub {
     pub cluster: crate::cluster::Cluster,
     /// The last webhook deliveries (the admin console shows them).
     pub deliveries: crate::webhook::Deliveries,
+    /// Web push: the server's key and the browsers that asked for messages (push.rs; push.json).
+    pub push: Mutex<crate::push::Push>,
+    /// Push services at any address are fine (the tests' own one on this computer).
+    pub push_anywhere: AtomicBool,
     /// The TURN relay (turn.rs): allocations of the windows that send media through the server.
     pub turn: crate::turn::Turn,
     /// The hub itself, for work that finishes later on its own thread (AI answers, live stream state).
@@ -211,8 +226,13 @@ impl Hub {
         let team = crate::teamchat::Team::load(&data_dir.join("teamchat.json"));
         let caldav = crate::store::load(&data_dir.join("caldav.json"));
         let accounts = crate::accounts::Accounts::load(&data_dir.join("accounts.json"));
+        let boards = crate::store::load(&data_dir.join("boards.json"));
+        let surveys = crate::store::load(&data_dir.join("surveys.json"));
+        let push = Mutex::new(crate::push::Push::load(&data_dir.join("push.json")));
         Hub {
-            state: Mutex::new(State { scheduled, history, registrants, team, caldav, accounts, ..State::default() }),
+            state: Mutex::new(State { scheduled, history, registrants, team, caldav, accounts, boards, surveys, ..State::default() }),
+            push,
+            push_anywhere: AtomicBool::new(false),
             cfg: Mutex::new(cfg),
             cfg_path,
             data_dir,
@@ -334,6 +354,20 @@ impl Hub {
         }
     }
 
+    /// A message of a channel as it is now (changed words, reactions, answers), to everyone who reads it.
+    fn team_changed(st: &State, channel: u64, item: u64) {
+        let Some(ch) = st.team.channel(channel) else { return };
+        let Some(m) = ch.messages.iter().find(|m| m.id == item) else { return };
+        Self::team_to_readers(st, channel, &json!({ "t": "team", "op": "changed", "channel": channel, "msg": crate::teamchat::Team::message_view(ch, m), "last": ch.messages.iter().rev().find(|m| !m.deleted) }));
+    }
+
+    /// Deletes the files whose team messages are gone.
+    fn drop_team_files(&self, st: &mut State) {
+        for f in std::mem::take(&mut st.team.gone) {
+            let _ = std::fs::remove_file(self.data_dir.join("teamfiles").join(f));
+        }
+    }
+
     pub(crate) fn save_team(&self, st: &State) {
         st.team.save(&self.data_dir.join("teamchat.json"));
     }
@@ -393,21 +427,59 @@ impl Hub {
                 if !st.team.may_read(ch, &me) {
                     return Self::error(st, id, "team.notMember");
                 }
-                Self::send(st, id, &json!({ "t": "team", "op": "history", "channel": channel, "before": n(v, "before"), "messages": st.team.history(channel, n(v, "before")) }));
+                Self::send(st, id, &json!({ "t": "team", "op": "history", "channel": channel, "before": n(v, "before"), "messages": st.team.history(channel, n(v, "before")).iter().map(|m| crate::teamchat::Team::message_view(ch, m)).collect::<Vec<_>>() }));
+            }
+            "thread" => {
+                let Some(ch) = st.team.channel(channel).filter(|c| st.team.may_read(c, &me)) else { return Self::error(st, id, "team.notMember") };
+                let root = n(v, "id");
+                Self::send(st, id, &json!({ "t": "team", "op": "thread", "channel": channel, "id": root, "messages": st.team.thread(channel, root).iter().map(|m| crate::teamchat::Team::message_view(ch, m)).collect::<Vec<_>>() }));
+            }
+            "edit" | "delete" | "react" => {
+                if !st.team.channel(channel).is_some_and(|c| st.team.may_read(c, &me)) {
+                    return Self::error(st, id, "team.notMember");
+                }
+                let item = n(v, "id");
+                let text = clean(&s(v, "text"), 4000);
+                if op == "edit" && text.is_empty() {
+                    return Self::error(st, id, "bad");
+                }
+                let done = match op.as_str() {
+                    "edit" => st.team.edit(channel, item, &me, &text, now),
+                    "delete" => st.team.delete(channel, item, &me),
+                    _ => st.team.react(channel, item, &me, &s(v, "emoji")),
+                };
+                if let Err(e) = done {
+                    return Self::error(st, id, e);
+                }
+                self.save_team(st);
+                self.drop_team_files(st);
+                Self::team_changed(st, channel, item);
             }
             "send" => {
                 let text = clean(&s(v, "text"), 4000);
-                if text.is_empty() {
+                // A file this window has just uploaded for the channel (POST /files, X-Team-Channel).
+                let file = v.get("file").map(|f| s(f, "id")).filter(|f| !f.is_empty()).and_then(|f| st.team_uploads.get(&f).filter(|(k, c, _)| *k == me && *c == channel).map(|(_, _, f)| f.clone()));
+                if text.is_empty() && file.is_none() {
                     return;
                 }
                 let was_member = st.team.channel(channel).is_some_and(|c| c.members.contains(&me));
-                let Some(m) = st.team.post(channel, &me, &text, now) else { return Self::error(st, id, "team.notMember") };
+                let taken = file.as_ref().map(|f| f.id.clone());
+                let Some(m) = st.team.post_with(channel, &me, &text, file, n(v, "thread"), now) else { return Self::error(st, id, "team.notMember") };
+                if let Some(f) = taken {
+                    st.team_uploads.remove(&f);
+                }
                 self.save_team(st);
+                self.drop_team_files(st);
                 if !was_member {
                     let view = crate::teamchat::Team::view(st.team.channel(channel).unwrap());
                     Self::team_to_readers(st, channel, &json!({ "t": "team", "op": "channel", "channel": view }));
                 }
                 Self::team_to_readers(st, channel, &json!({ "t": "team", "op": "msg", "channel": channel, "msg": m }));
+                if m.thread != 0 {
+                    // The message it answers has one more answer.
+                    Self::team_changed(st, channel, m.thread);
+                }
+                self.push_team(st, channel, &m);
             }
             "leaveChannel" => {
                 let Some(ch) = st.team.channels.iter_mut().find(|c| c.id == channel && c.kind == "channel") else { return Self::error(st, id, "team.noChannel") };
@@ -793,7 +865,7 @@ impl Hub {
     }
 
     /// To everyone in the meeting (not the waiting room), or only those `filter` lets through.
-    fn broadcast(st: &State, code: &str, v: &Value, filter: impl Fn(&Person) -> bool) {
+    pub(crate) fn broadcast(st: &State, code: &str, v: &Value, filter: impl Fn(&Person) -> bool) {
         if let Some(m) = st.meetings.get(code) {
             let text = v.to_string();
             for p in m.present().filter(|p| filter(p)) {
@@ -887,6 +959,12 @@ impl Hub {
             }
             "create" | "schedule" if Self::sso_needed(&cfg, &st.clients[&id], "create") => Self::error(&st, id, "sso.required"),
             "create" | "schedule" if Self::account_needed(&cfg, &st, id) => Self::error(&st, id, "account.required"),
+            "create" | "schedule" if Self::two_factor_missing(&cfg, &st, id) => Self::error(&st, id, "account.twoFactorNeeded"),
+            "create" | "schedule" if !Self::policy_for(&st, id).create => Self::error(&st, id, "policy.off"),
+            "push" => self.push_msg(&st, id, &v),
+            "board" => self.board_msg(&mut st, id, &v),
+            "surveyAnswer" => self.survey_answer(&mut st, id, &v),
+            "surveyResults" => self.survey_results(&mut st, id, &v),
             "account" => self.account_msg(&mut st, &cfg, id, &v),
             "invite" => {
                 // Outside a meeting: by its host key, or as the account that owns it.
@@ -1043,7 +1121,8 @@ impl Hub {
             "addresses": crate::admin::addresses(),
             "sso": Self::sso_view(cfg, st.clients[&id].sso.as_ref()),
             // Accounts: the policy, and who this connection is signed in as.
-            "accounts": { "policy": cfg.accounts, "signUp": cfg.sign_up, "minPassword": crate::accounts::MIN_PASSWORD },
+            "accounts": { "policy": cfg.accounts, "signUp": cfg.sign_up, "minPassword": crate::accounts::MIN_PASSWORD, "twoFactor": cfg.two_factor, "directory": crate::ldap::configured(cfg) },
+            "push": cfg.push,
             "account": st.clients[&id].account.as_ref().and_then(|a| st.accounts.get(a)).map(|a| Self::me_view(st, a)),
             "mail": crate::mail::configured(cfg),
             "cluster": if crate::cluster::on(cfg) { json!({ "id": cfg.cluster_id, "servers": 1 + self.cluster.peers.lock().unwrap().len() }) } else { Value::Null },
@@ -1069,7 +1148,10 @@ impl Hub {
         let mut settings = Settings::from_value(v.get("settings"));
         // Only signed-in people would shut everyone out of a server without single sign-on.
         settings.signed_in_only &= crate::sso::configured(cfg);
-        let m = Meeting::new(code.clone(), title.clone(), &clean(&s(v, "passcode"), 40), settings);
+        let policy = Self::policy_for(st, id);
+        policy.fix(&mut settings);
+        let mut m = Meeting::new(code.clone(), title.clone(), &clean(&s(v, "passcode"), 40), settings);
+        m.policy = policy;
         let host_key = m.host_key.clone();
         st.meetings.insert(code.clone(), m);
         self.own_meeting(st, id, &code);
@@ -1099,7 +1181,7 @@ impl Hub {
             start: n(v, "start"),
             minutes: n(v, "minutes").clamp(5, 24 * 60),
             repeat,
-            settings: { let mut x = Settings::from_value(v.get("settings")); x.signed_in_only &= crate::sso::configured(cfg); x },
+            settings: { let mut x = Settings::from_value(v.get("settings")); x.signed_in_only &= crate::sso::configured(cfg); Self::policy_for(st, id).fix(&mut x); x },
             created_at: now_ms(),
             owner: st.clients[&id].name.clone(),
             calendar: { let k = s(v, "calendar"); if crate::calendar::valid_key(&k) { k } else { existing.map(|i| st.scheduled[i].calendar.clone()).unwrap_or_default() } },
@@ -1138,6 +1220,8 @@ impl Hub {
             m.passcode_hash = plan.passcode_hash;
             m.host_key = plan.host_key;
             m.scheduled = true;
+            m.policy = st.accounts.policy(&plan.account);
+            m.policy.clone().fix(&mut m.settings);
             st.meetings.insert(code.clone(), m);
         }
         let client = &st.clients[&id];
@@ -1181,7 +1265,7 @@ impl Hub {
         if !is_host && !cdevice_id.is_empty() && m.banned.contains(&cdevice_id) {
             return Self::error(st, id, "meeting.removed");
         }
-        if m.people.len() >= cfg.max_participants || (!is_host && m.settings.max_people > 0 && m.people.len() >= m.settings.max_people as usize) {
+        if m.people.len() >= cfg.max_participants || (m.policy.max_people > 0 && m.people.len() >= m.policy.max_people as usize) || (!is_host && m.settings.max_people > 0 && m.people.len() >= m.settings.max_people as usize) {
             return Self::error(st, id, "meeting.full");
         }
         let host_here = m.host().is_some();
@@ -1253,6 +1337,16 @@ impl Hub {
             Self::person_changed(st, &code, id);
             // (Attendees who wait for a practice session to end are not announced one by one.)
             let mods: Vec<u64> = if practice { Vec::new() } else { st.meetings[&code].present().filter(|p| p.role.is_mod()).map(|p| p.id).collect() };
+            if mods.is_empty() && !practice {
+                // No host is here: the meeting's owner hears of it on their devices (a minute apart).
+                let last = &mut st.meetings.get_mut(&code).unwrap().owner_told;
+                if now.saturating_sub(*last) >= 60_000 {
+                    *last = now;
+                    for a in Self::owners_of(st, &code) {
+                        self.push_account(&a, &title, &format!("{name} is waiting for you · {name} 님이 기다립니다"), &format!("/#{code}"));
+                    }
+                }
+            }
             for to in mods {
                 Self::notice(st, to, "notice.waiting", json!({ "name": name }));
             }
@@ -1297,7 +1391,7 @@ impl Hub {
         }
     }
 
-    fn leave(&self, st: &mut State, id: u64, removed: bool) {
+    pub(crate) fn leave(&self, st: &mut State, id: u64, removed: bool) {
         self.sfu_cmd(crate::sfu::Cmd::Leave { person: id });
         if let Some(code) = st.clients.get(&id).and_then(|c| c.meeting.clone()) {
             let owned: Vec<String> = self.media.lock().unwrap().sessions.values().filter(|x| x.owner == id).map(|x| x.sid.clone()).collect();
@@ -1306,6 +1400,11 @@ impl Hub {
             }
         }
         let Some(code) = st.clients.get_mut(&id).and_then(|c| c.meeting.take()) else { return };
+        if !removed {
+            if let Some(survey) = self.survey_for(st, &code, id) {
+                Self::send(st, id, &survey);
+            }
+        }
         Self::team_presence_of(st, id);
         let Some(m) = st.meetings.get_mut(&code) else { return };
         let Some(p) = m.people.remove(&id) else { return };
@@ -1316,6 +1415,10 @@ impl Hub {
         m.spotlight.retain(|x| *x != id);
         m.breakout.assign.remove(&id);
         m.remote.retain(|(o, c)| *o != id && *c != id);
+        let turned = m.slides.len() + m.sign.len();
+        m.slides.retain(|(o, c)| *o != id && *c != id);
+        m.sign.retain(|x| *x != id);
+        let changed = turned != m.slides.len() + m.sign.len();
         if m.captioner == id {
             m.captioner = 0;
         }
@@ -1338,7 +1441,7 @@ impl Hub {
         let msg = json!({ "t": "left", "id": id, "name": p.name });
         let hidden = st.meetings[&code].hidden(&p);
         Self::broadcast(st, &code, &msg, |to| !hidden || to.role.is_mod());
-        if st.meetings[&code].settings.webinar {
+        if changed || st.meetings[&code].settings.webinar {
             Self::meeting_changed(st, &code);
         }
         if let Some(h) = new_host {
@@ -1373,7 +1476,7 @@ impl Hub {
         if m.started_at > 0 {
             let summary = crate::ai::builtin_summary(&Self::material(&m, None, "en"));
             self.event("meeting.ended", json!({ "code": m.code, "title": m.title, "startedAt": m.started_at, "endedAt": now_ms(), "people": people, "attendanceCsv": m.attendance_csv() }));
-            st.history.push(Finished { code: m.code.clone(), title: m.title.clone(), started_at: m.started_at, ended_at: now_ms(), people, attendance_csv: m.attendance_csv(), summary });
+            st.history.push(Finished { code: m.code.clone(), title: m.title.clone(), started_at: m.started_at, ended_at: now_ms(), people, attendance_csv: m.attendance_csv(), summary, polls_csv: if m.polls.iter().any(|p| p.state != "draft") { crate::model::polls_csv(&m.polls) } else { String::new() } });
             let over = st.history.len().saturating_sub(500);
             st.history.drain(..over);
             self.save_history(st);
@@ -1403,7 +1506,11 @@ impl Hub {
         let Some(m) = st.meetings.get(code) else { return };
         let ids: Vec<u64> = m.people.keys().copied().collect();
         for to in &ids {
+            let survey = self.survey_for(st, code, *to);
             Self::send(st, *to, &json!({ "t": "forced", "action": why }));
+            if let Some(survey) = survey {
+                Self::send(st, *to, &survey);
+            }
         }
         if let Some(m) = st.meetings.get_mut(code) {
             let now = now_ms();
@@ -1433,7 +1540,7 @@ impl Hub {
             return Self::error(st, id, "meeting.waiting");
         }
         // An end-to-end encrypted meeting: nothing the server would have to read.
-        if st.meetings[&code].settings.e2ee && matches!(kind, "caption" | "transcribe" | "poll" | "qa" | "wb" | "notes" | "media" | "phoneAudio" | "summary") {
+        if st.meetings[&code].settings.e2ee && matches!(kind, "caption" | "transcribe" | "poll" | "qa" | "wb" | "notes" | "media" | "phoneAudio" | "summary" | "ask") {
             return Self::error(st, id, "e2ee.off");
         }
         match kind {
@@ -1542,6 +1649,8 @@ impl Hub {
                 Self::broadcast(st, &code, &msg, |_| true);
             }
             "rc" => self.remote(st, &code, &me, v),
+            "slides" => self.slides(st, &code, &me, v),
+            "ask" => self.ask(st, cfg, &code, &me, v),
             "media" => self.media_message(st, cfg, &code, &me, v),
             "phoneAudio" => {
                 // The bridge's mix of the meeting, for one caller.
@@ -1631,6 +1740,7 @@ impl Hub {
         let p = m.people.get_mut(&id).unwrap();
         let mut refused = None;
         let mut stop_others = Vec::new();
+        let (mut began, mut stopped) = (false, false);
         if let Some(a) = v.get("audio").and_then(|x| x.as_bool()) {
             if a && (p.role == Role::Viewer || p.companion) {
                 refused = Some("audio.notAllowed");
@@ -1654,6 +1764,8 @@ impl Hub {
             if x && (p.role == Role::Viewer || (settings.share == "hosts" && !p.role.is_mod())) {
                 refused = Some("share.hostsOnly");
             } else {
+                began = x && !p.screen;
+                stopped = !x && p.screen;
                 p.screen = x;
                 if x && !settings.multi_share {
                     stop_others = sharing_others;
@@ -1709,6 +1821,17 @@ impl Hub {
             }
         }
         Self::attendance_name(st, code, id);
+        if began || stopped || !stop_others.is_empty() {
+            let m = st.meetings.get_mut(code).unwrap();
+            if began {
+                Self::chapter(m, format!("화면 공유 · Screen share — {}", me.name));
+            }
+            let before = m.slides.len();
+            m.slides.retain(|(o, _)| !(stopped && *o == id) && !stop_others.contains(o));
+            if m.slides.len() != before {
+                Self::meeting_changed(st, code);
+            }
+        }
         if let Some(why) = refused {
             Self::error(st, id, why);
         }
@@ -2003,6 +2126,9 @@ impl Hub {
                 if key == "e2ee" {
                     return Self::error(st, id, "e2ee.fixed");
                 }
+                if st.meetings[code].policy.settings.contains_key(&key) {
+                    return Self::error(st, id, "policy.locked");
+                }
                 if key == "signedInOnly" && value == json!(true) && !crate::sso::configured(&self.cfg()) {
                     return Self::error(st, id, "sso.off");
                 }
@@ -2049,6 +2175,9 @@ impl Hub {
                 // Call a phone into the meeting (the SIP thread places the call); "call me": the
                 // asker's own phone, which comes in under the asker's name.
                 let number = clean(&s(v, "number"), 120);
+                if !st.meetings[code].policy.dial_out {
+                    return Self::error(st, id, "policy.off");
+                }
                 let name = if call_me { me.name.clone() } else { let n = clean(&s(v, "name"), 60); if n.is_empty() { number.clone() } else { n } };
                 if st.meetings[code].settings.e2ee {
                     return Self::error(st, id, "meeting.e2ee");
@@ -2169,6 +2298,25 @@ impl Hub {
                 st.meetings.get_mut(code).unwrap().chat.retain(|c| n(c, "id") != item);
                 Self::broadcast(st, code, &json!({ "t": "chatDeleted", "id": item }), |_| true);
             }
+            // Who interprets into sign language: their video stays large in everyone's window.
+            "sign" => {
+                let m = st.meetings.get_mut(code).unwrap();
+                let ids: Vec<u64> = v.get("ids").and_then(|x| x.as_array()).map(|a| a.iter().filter_map(|x| x.as_u64()).filter(|x| m.people.get(x).is_some_and(|p| !p.waiting && p.role != Role::Viewer)).take(4).collect()).unwrap_or_default();
+                let new: Vec<u64> = ids.iter().filter(|x| !m.sign.contains(x)).copied().collect();
+                m.sign = ids;
+                Self::meeting_changed(st, code);
+                for to in new {
+                    Self::notice(st, to, "notice.signInterpreter", json!({ "by": me.name }));
+                }
+            }
+            "chapter" => {
+                let title = clean(&s(v, "title"), 100).replace('\n', " ");
+                if title.is_empty() {
+                    return Self::error(st, id, "bad");
+                }
+                Self::chapter(st.meetings.get_mut(code).unwrap(), title);
+                Self::meeting_changed(st, code);
+            }
             "whiteboard" => {
                 st.meetings.get_mut(code).unwrap().whiteboard_open = b(v, "on");
                 Self::meeting_changed(st, code);
@@ -2200,6 +2348,10 @@ impl Hub {
             return Self::error(st, id, "host.only");
         }
         match action.as_str() {
+            "export" => {
+                let csv = crate::model::polls_csv(&m.polls);
+                return Self::send(st, id, &json!({ "t": "pollCsv", "csv": csv }));
+            }
             "create" | "edit" => {
                 let options: Vec<String> = v.get("options").and_then(|x| x.as_array()).map(|a| a.iter().filter_map(|o| o.as_str()).map(|o| clean(o, 200)).filter(|o| !o.is_empty()).take(10).collect()).unwrap_or_default();
                 let question = clean(&s(v, "question"), 300);
@@ -2219,6 +2371,8 @@ impl Hub {
                     m.polls.push(Poll { id: new_id, question, options, multi: b(v, "multi"), anonymous: b(v, "anonymous"), correct, state: "draft".into(), shared: false, votes: Default::default() });
                     if b(v, "launch") {
                         m.polls.last_mut().unwrap().state = "open".into();
+                        let q = m.polls.last().unwrap().question.clone();
+                        Self::chapter(m, format!("투표 · Poll — {q}"));
                     }
                 }
             }
@@ -2237,6 +2391,7 @@ impl Hub {
                 }
                 if action == "launch" {
                     let q = p.question.clone();
+                    Self::chapter(m, format!("투표 · Poll — {q}"));
                     Self::broadcast(st, code, &json!({ "t": "notice", "key": "notice.poll", "args": { "question": q } }), |x| x.id != id);
                 }
             }
@@ -2408,6 +2563,7 @@ impl Hub {
                 m.breakout.open = true;
                 m.breakout.closing_at = 0;
                 m.breakout.opened_at = now_ms();
+                Self::chapter(m, "소회의실 · Breakout rooms".into());
                 let moves: Vec<(u64, u32)> = m.breakout.assign.iter().map(|(p, r)| (*p, *r)).collect();
                 for (pid, r) in &moves {
                     if let Some(p) = m.people.get_mut(pid) {
@@ -2458,12 +2614,62 @@ impl Hub {
         }
         let Some(mut op) = v.get("op").filter(|o| o.is_object()).cloned() else { return };
         let kind = s(&op, "k");
+        // The page the op is about (an op without one, or of a page that is gone: the first).
+        let first = m.wb_pages.first().map(|p| p.0).unwrap_or(1);
+        let asked = n(&op, "page");
+        let page = if m.wb_pages.iter().any(|p| p.0 == asked) { asked } else { first };
+        let on = |o: &Value| { let p = n(o, "page"); (if p == 0 { first } else { p }) == page };
         match kind.as_str() {
+            "addPage" => {
+                if m.wb_pages.len() >= crate::boards::MAX_PAGES {
+                    return Self::error(st, id, "wb.full");
+                }
+                let new = m.item_id();
+                let name = clean(&s(&op, "name"), 60);
+                let at = m.wb_pages.iter().position(|p| p.0 == asked).map(|i| i + 1).unwrap_or(m.wb_pages.len());
+                m.wb_pages.insert(at, (new, name));
+                Self::meeting_changed(st, code);
+                op = json!({ "k": "go", "page": new, "own": true });
+            }
+            "renamePage" => {
+                let name = clean(&s(&op, "name"), 60);
+                if let Some(p) = m.wb_pages.iter_mut().find(|p| p.0 == asked) {
+                    p.1 = name;
+                }
+                return Self::meeting_changed(st, code);
+            }
+            "removePage" => {
+                if asked != page {
+                    return;
+                }
+                m.whiteboard.retain(|o| !on(o));
+                if m.wb_pages.len() > 1 {
+                    m.wb_pages.retain(|p| p.0 != page);
+                    let left = m.wb_pages[0].0;
+                    // What had no page was on the first one: it goes with it.
+                    Self::meeting_changed(st, code);
+                    op = json!({ "k": "pageGone", "page": page, "next": left });
+                } else {
+                    op = json!({ "k": "clear", "page": page });
+                }
+            }
+            // A host takes everyone to a page.
+            "go" => {
+                if !me.role.is_mod() || asked != page {
+                    return;
+                }
+                op = json!({ "k": "go", "page": page });
+            }
             "clear" => {
-                m.whiteboard.clear();
+                if asked == 0 {
+                    m.whiteboard.clear();
+                } else {
+                    m.whiteboard.retain(|o| !on(o));
+                    op = json!({ "k": "clear", "page": page });
+                }
             }
             "undo" => {
-                let Some(pos) = m.whiteboard.iter().rposition(|o| n(o, "by") == id) else { return };
+                let Some(pos) = m.whiteboard.iter().rposition(|o| n(o, "by") == id && (asked == 0 || on(o))) else { return };
                 let gone = m.whiteboard.remove(pos);
                 op = json!({ "k": "remove", "id": n(&gone, "id") });
             }
@@ -2475,12 +2681,13 @@ impl Hub {
                 let item_id = m.item_id();
                 op["id"] = json!(item_id);
                 op["by"] = json!(id);
+                op["page"] = json!(page);
                 if m.whiteboard.len() >= 20_000 {
                     return Self::error(st, id, "wb.full");
                 }
                 m.whiteboard.push(op.clone());
             }
-            "cursor" => {}
+            "cursor" => op["page"] = json!(page),
             _ => return,
         }
         Self::broadcast(st, code, &json!({ "t": "wb", "from": id, "op": op }), |_| true);
@@ -2571,7 +2778,7 @@ impl Hub {
     }
 
     /// What a summary is made of, as `viewer` saw it (None: everything public, for the history).
-    fn material(m: &Meeting, viewer: Option<&Person>, lang: &str) -> crate::ai::Material {
+    pub(crate) fn material(m: &Meeting, viewer: Option<&Person>, lang: &str) -> crate::ai::Material {
         let room = viewer.map(|p| p.room).unwrap_or(0);
         let mut lines: Vec<(u64, String, String)> = m.transcript.iter().map(|c| (n(c, "at"), s(c, "name"), s(c, "text"))).collect();
         for c in &m.chat {
@@ -2666,6 +2873,10 @@ impl Hub {
                 if !record && !page && !service {
                     return;
                 }
+                let policy = &st.meetings[code].policy;
+                if (record && !policy.cloud_record) || ((page || service) && !policy.live) {
+                    return Self::error(st, id, "policy.off");
+                }
                 if service && crate::rtmp::split_target(&url, &key).is_none() {
                     return Self::error(st, id, "live.badUrl");
                 }
@@ -2756,6 +2967,9 @@ impl Hub {
         if st.meetings[code].settings.e2ee {
             return Self::error(st, id, "e2ee.off");
         }
+        if !st.meetings[code].policy.server_record {
+            return Self::error(st, id, "policy.off");
+        }
         if self.sfu.lock().unwrap().is_none() || !cfg.sfu {
             return Self::error(st, id, "record.serverOff");
         }
@@ -2798,7 +3012,8 @@ impl Hub {
             names.insert(p.id, p.name.clone());
         }
         let text = Self::meeting_text(m);
-        self.srec_pending.lock().unwrap().insert(rec.id.clone(), (m.title.clone(), text, names));
+        let cues = Self::cues_of(m, rec.since);
+        self.srec_pending.lock().unwrap().insert(rec.id.clone(), (m.title.clone(), text, names, cues));
         let router = self.sfu.lock().unwrap().is_some();
         if router {
             self.sfu_cmd(crate::sfu::Cmd::RecordStop { code: code.to_string() });
@@ -2820,7 +3035,7 @@ impl Hub {
     /// The router closed a server recording's files: they are packed into its ZIP on a thread of
     /// their own; the hosts who look find it in the meeting's recordings.
     pub fn server_recording_closed(&self, rec_id: &str, files: Vec<crate::srec::FileInfo>) {
-        let (title, text, names) = self.srec_pending.lock().unwrap().remove(rec_id).unwrap_or_default();
+        let (title, text, names, cues) = self.srec_pending.lock().unwrap().remove(rec_id).unwrap_or_default();
         let (dir, zip) = {
             let media = self.media.lock().unwrap();
             let Some(r) = media.recordings.iter().find(|r| r.id == rec_id) else { return };
@@ -2835,12 +3050,16 @@ impl Hub {
                 hub.log.info("Server recording: nothing was recorded (no one sent media)");
                 return;
             }
-            match crate::srec::pack(&dir, &zip, &files, &names, &title, &text) {
+            // Captions only when someone's words were written down.
+            let spoken = !cues.cues().is_empty();
+            let more = [("captions.srt", if spoken { cues.srt() } else { String::new() }), ("captions.vtt", if spoken { cues.vtt() } else { String::new() }), ("chapters.vtt", cues.chapters_vtt()), ("chapters.txt", cues.chapters_txt())];
+            match crate::srec::pack(&dir, &zip, &files, &names, &title, &text, &more) {
                 Ok(bytes) => {
                     let mut media = hub.media.lock().unwrap();
                     if let Some(r) = media.recordings.iter().find(|r| r.id == rid) {
                         let _ = std::fs::write(media.dir.join(crate::media::text_name(&r.file)), &text);
                     }
+                    media.keep_cues(&rid, &cues);
                     let rec = media.finish_server(&rid, Some(bytes));
                     drop(media);
                     hub.log.info(format!("Server recording {rid} saved ({} files, {bytes} bytes)", files.len()));
@@ -2868,6 +3087,10 @@ impl Hub {
         let text = st.meetings.get(code).map(Self::meeting_text);
         let Some(sess) = self.media.lock().unwrap().stop(sid, text) else { return };
         let Some(m) = st.meetings.get_mut(code) else { return };
+        if sess.recorded {
+            let cues = Self::cues_of(m, sess.started_at);
+            self.media.lock().unwrap().keep_cues(&sess.rec_id, &cues);
+        }
         if sess.recorded {
             m.recording.remove(&sess.owner);
         }
@@ -2945,12 +3168,15 @@ impl Hub {
                 self.close_rooms(&mut st, &code);
             }
         }
-        if cfg.max_minutes > 0 {
-            let over: Vec<String> = st.meetings.values().filter(|m| m.started_at > 0 && m.started_at + cfg.max_minutes * 60_000 <= now).map(|m| m.code.clone()).collect();
-            for code in over {
-                self.log.warn(format!("Meeting {code} reached the time limit"));
-                self.end_meeting(&mut st, &code, "timeUp");
-            }
+        // The server's time limit, and that of the owner's group.
+        let limit = |m: &Meeting| match (cfg.max_minutes, m.policy.max_minutes) {
+            (0, x) | (x, 0) => x,
+            (a, b) => a.min(b),
+        };
+        let over: Vec<String> = st.meetings.values().filter(|m| m.started_at > 0 && limit(m) > 0 && m.started_at + limit(m) * 60_000 <= now).map(|m| m.code.clone()).collect();
+        for code in over {
+            self.log.warn(format!("Meeting {code} reached the time limit"));
+            self.end_meeting(&mut st, &code, "timeUp");
         }
         let keep = cfg.keep_files_hours * 3_600_000;
         let old: Vec<String> = st.files.iter().filter(|(_, f)| f.at + keep < now).map(|(k, _)| k.clone()).collect();
@@ -2960,6 +3186,10 @@ impl Hub {
             }
         }
         st.admin_tokens.retain(|(_, at)| at + 12 * 3_600_000 > now);
+        st.survey_tickets.retain(|_, (_, _, at)| *at + 24 * 3_600_000 > now);
+        if (now / 1000).is_multiple_of(3600) {
+            self.sweep_team_files(&mut st);
+        }
         drop(st);
         self.turn.expire();
         // Once a minute: old cloud recordings go; reminders go out.

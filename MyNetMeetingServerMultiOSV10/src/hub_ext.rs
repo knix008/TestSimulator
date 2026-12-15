@@ -96,7 +96,17 @@ impl Hub {
         self.save_caldav(&st);
         self.save_team(&st);
         self.save_accounts(&st);
+        self.save_boards(&st);
+        self.save_surveys(&st);
+        // What is drawn on the kept whiteboards moves along.
+        for x in &st.boards {
+            let path = self.data_dir.join("boards").join(format!("{}.json", x.id));
+            if let Some(text) = crate::store::read(&path) {
+                let _ = crate::store::write(&path, &text);
+            }
+        }
         drop(st);
+        self.save_push();
         self.media.lock().unwrap().save();
         self.sso.save_now();
     }
@@ -221,7 +231,7 @@ impl Hub {
 
     /// Signs the connection in to an account: its name, the answer with a session token (none for
     /// a sign-in by single sign-on, whose own token stands).
-    fn signed_in(&self, st: &mut State, id: u64, account: &str, token: Option<String>) {
+    pub(crate) fn signed_in(&self, st: &mut State, id: u64, account: &str, token: Option<String>) {
         self.make_pmi(st, account);
         let Some(a) = st.accounts.get(account).cloned() else { return };
         let c = st.clients.get_mut(&id).unwrap();
@@ -297,20 +307,15 @@ impl Hub {
                 }
                 // The ID the console gave, or the email.
                 let key = if s(v, "login").trim().is_empty() { s(v, "email") } else { s(v, "login") };
+                let code = s(v, "code");
                 let result = st.accounts.sign_in(&key, &s(v, "password")).map(|a| a.id.clone());
                 match result {
-                    Ok(aid) => {
-                        st.clients.get_mut(&id).unwrap().login_fails = (0, 0);
-                        let device = st.clients[&id].device.clone();
-                        let token = st.accounts.new_session(&aid, &device);
-                        self.log.info(format!("{} signed in", clean(&key, 120).trim().to_lowercase()));
-                        self.signed_in(st, id, &aid, Some(token));
-                    }
+                    Ok(aid) => self.password_ok(st, id, &aid, &code),
+                    // Not one kept here: the organization's directory may know them.
+                    Err("account.wrong") if crate::ldap::configured(cfg) => self.ldap_sign_in(id, cfg, key, s(v, "password"), code),
                     Err(e) => {
-                        let c = st.clients.get_mut(&id).unwrap();
-                        c.login_fails = if now > since + 60_000 { (1, now) } else { (fails + 1, since.max(1)) };
-                        self.log.warn(format!("Wrong sign-in for {} from {}", clean(&key, 120), c.address));
-                        Self::error(st, id, e);
+                        self.log.warn(format!("Wrong sign-in for {} from {}", clean(&key, 120), st.clients[&id].address));
+                        self.login_failed(st, id, e);
                     }
                 }
             }
@@ -347,6 +352,11 @@ impl Hub {
                 Self::send(st, id, &json!({ "t": "account", "op": "resetSent" }));
             }
             "reset" => match st.accounts.finish_reset(&s(v, "email"), &s(v, "code"), &s(v, "password")) {
+                // The second step is not skipped by a new password: they sign in with both.
+                Ok(aid) if st.accounts.get(&aid).is_some_and(|a| a.two_factor.on) => {
+                    self.save_accounts(st);
+                    Self::send(st, id, &json!({ "t": "account", "op": "passwordReset" }));
+                }
                 Ok(aid) => {
                     let device = st.clients[&id].device.clone();
                     let token = st.accounts.new_session(&aid, &device);
@@ -385,6 +395,9 @@ impl Hub {
             }
             "password" => {
                 let Some(a) = st.accounts.get(aid).cloned() else { return };
+                if a.password.is_empty() && !a.external.is_empty() {
+                    return Self::error(st, id, "account.directoryPassword");
+                }
                 if !a.password.is_empty() && !crate::accounts::check_password(&a.password, &s(v, "old")) {
                     return Self::error(st, id, "account.wrong");
                 }
@@ -426,10 +439,8 @@ impl Hub {
                 st.clients.get_mut(&id).unwrap().account = None;
                 Self::send(st, id, &json!({ "t": "account", "op": "deleted" }));
             }
-            _ => {
-                let _ = cfg;
-                Self::error(st, id, "unknown");
-            }
+            "totpStart" | "totpOn" | "totpOff" | "totpCodes" => self.totp_msg(st, cfg, id, aid, op, v),
+            _ => Self::error(st, id, "unknown"),
         }
     }
 
@@ -552,7 +563,7 @@ impl Hub {
     /// Once a minute: reminder mails for the meetings that begin within `reminderMinutes`.
     pub(crate) fn reminders(&self) {
         let cfg = self.cfg();
-        if cfg.reminder_minutes == 0 || !crate::mail::configured(&cfg) {
+        if cfg.reminder_minutes == 0 {
             return;
         }
         let now = now_ms();
@@ -579,10 +590,11 @@ impl Hub {
         }
         for (key, p, start, to) in due {
             st.reminded.insert(key);
+            let minutes = start.saturating_sub(now).div_ceil(60_000);
+            self.push_account(&p.account, &p.title, &format!("Starts in {minutes} min · {minutes}분 뒤 시작"), &format!("/#{}", p.code));
             if to.is_empty() {
                 continue;
             }
-            let minutes = start.saturating_sub(now).div_ceil(60_000);
             let link = self.join_url(&p.code, "");
             self.mail(compose(
                 to,

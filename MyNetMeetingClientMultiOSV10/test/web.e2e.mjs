@@ -245,6 +245,22 @@ try {
       await host.eval((id) => { __mymeet.run(id); }, c);
       await sleep(120);
     }
+    // The rail at the left edge stays, open or folded, with the one button for it on top.
+    const rail = () => host.eval(() => {
+      const el = document.querySelector('#left-panel .panel-rail');
+      return { first: el?.querySelector('button')?.dataset.command, width: el?.offsetWidth, pages: el?.querySelectorAll('[data-command^="page:"]').length > 3, body: Boolean(document.querySelector('#left-panel .left-body')), headFolds: document.querySelectorAll('#left-panel .left-body [data-command="leftPanel"]').length };
+    });
+    const open = await rail();
+    assert.deepEqual(open, { first: 'leftPanel', width: 39, pages: true, body: true, headFolds: 0 });
+    // (The invitation of the new meeting stands over the panel: the button is pressed beneath it.)
+    const fold = () => host.eval(() => document.querySelector('#left-panel .panel-rail [data-command="leftPanel"]').click());
+    await fold();
+    await host.waitFor(() => !document.querySelector('#left-panel .left-body'), { timeout: 3000, message: 'the left panel folds' });
+    writeFileSync(join(OUT, 'web-rail.png'), await host.screenshot());
+    assert.deepEqual(await rail(), { ...open, body: false });
+    await fold();
+    await host.waitFor(() => document.querySelector('#left-panel .left-body'), { timeout: 3000, message: 'the left panel opens' });
+    assert.deepEqual(await rail(), open);
     const shown = await host.eval(() => ['left', 'right', 'bottom'].map((s) => Boolean(document.querySelector(`#${s}-panel`)?.getClientRects().length)));
     assert.ok(shown.some(Boolean), 'the panels are back');
   });
@@ -315,7 +331,7 @@ try {
   });
 
   await test('buttons line up in the meeting view, the panels and the control bar', async () => {
-    const problems = await host.eval(new Function(`${align}; return alignmentProblems('.control-bar, .meeting-bar, #left-panel, #right-panel, #bottom-panel');`));
+    const problems = await host.eval(new Function(`${align}; return alignmentProblems('.control-bar, .meeting-bar, #left-panel .panel-rail, #left-panel .left-body, #right-panel, #bottom-panel');`));
     assert.deepEqual(problems, []);
   });
 

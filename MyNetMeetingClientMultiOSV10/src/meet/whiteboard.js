@@ -1,5 +1,6 @@
 // The shared whiteboard: a 1600×900 board everyone in the meeting draws on (pen, line, arrow,
-// rectangle, ellipse, text, sticky note, eraser), with undo, clear and export as a picture.
+// rectangle, ellipse, text, sticky note, eraser) on one or more pages, with undo, clear and export as a
+// picture.
 // Every drawing is one operation the server numbers and keeps (`wb {op}`), so people who come later
 // see the board as it is. Also the drawing on a shared screen (annotate), which is not kept.
 import { t } from '../i18n.js';
@@ -198,16 +199,24 @@ export function simplify(points, tolerance = 1.2) {
 
 /**
  * The board in an element. `send(op)` puts an operation on the server; `canDraw()` says whether this
- * person may draw now; `onExport(blob)` saves the picture.
+ * person may draw now; `onExport(blob)` saves the picture. `pages()` → [{ id, name }], `page()` → the one
+ * shown here, `setPage(id)`; `isMod()`: may take everyone to a page; `onBoards(anchor)`: the kept boards.
  */
 export class Whiteboard {
-  constructor(host, { send, canDraw, onExport, prompt }) {
+  constructor(host, { send, canDraw, onExport, prompt, pages, page, setPage, isMod = () => false, onBoards = null, confirm = async () => true }) {
     this.host = host;
-    this.send = send;
+    this.pages = pages ?? (() => [{ id: 1, name: '' }]);
+    this.page = page ?? (() => 1);
+    this.setPage = setPage ?? (() => {});
+    this.isMod = isMod;
+    this.onBoards = onBoards;
+    this.confirm = confirm;
+    this.put = send;
+    this.send = (op) => send({ ...op, page: this.page() });
     this.canDraw = canDraw;
     this.onExport = onExport;
     this.prompt = prompt;
-    this.ops = [];
+    this.all = [];
     this.tool = 'pen';
     this.color = COLORS[0];
     this.width = 4;
@@ -229,6 +238,7 @@ export class Whiteboard {
         <button class="icon-button" data-wb-action="export" title="${h(t('wb.export'))}" aria-label="${h(t('wb.export'))}">${icon('exportImage')}</button>
       </div>
       <div class="wb-stage"><canvas class="wb-canvas"></canvas><div class="wb-cursors"></div><p class="wb-readonly" hidden>${icon('lock')}<span>${h(t('wb.readonly'))}</span></p></div>
+      <div class="wb-pages" role="tablist" aria-label="${h(t('wb.pages'))}"></div>
     </div>`;
     this.canvas = host.querySelector('.wb-canvas');
     this.stage = host.querySelector('.wb-stage');
@@ -237,17 +247,57 @@ export class Whiteboard {
     this.observer = new ResizeObserver(() => this.layout());
     this.observer.observe(this.stage);
     this.markTools();
+    this.renderPages();
   }
 
   destroy() { this.observer.disconnect(); this.host.innerHTML = ''; }
 
-  setOps(list) { this.ops = [...list]; this.redraw(); }
+  /** Everything on every page (the session keeps it); what is drawn is the page shown. */
+  setOps(list) { this.all = list; this.renderPages(); this.redraw(); }
 
-  apply(op, from, myId) {
-    if (op.k === 'clear') this.ops = [];
-    else if (op.k === 'remove') this.ops = this.ops.filter((o) => o.id !== op.id);
-    else if (op.k === 'cursor') { if (from !== myId) this.cursor(from, op); return; } else this.ops.push(op);
-    this.redraw();
+  get ops() {
+    const first = this.pages()[0]?.id;
+    const page = this.page();
+    return (this.all ?? []).filter((o) => (o.page || first) === page);
+  }
+
+  /** Something another drew, or I did: the session has put it in the list already. */
+  apply(op, from, myId, all) {
+    if (op.k === 'cursor') { if (from !== myId && (op.page || this.pages()[0]?.id) === this.page()) this.cursor(from, op); return; }
+    this.setOps(all);
+  }
+
+  /** The pages below the board: their tabs, a new one, and what can be done with the one shown. */
+  renderPages() {
+    const bar = this.host.querySelector('.wb-pages');
+    if (!bar) return;
+    const list = this.pages();
+    const now = this.page();
+    const can = this.canDraw();
+    const button = (id, glyph, label, on = true) => `<button class="icon-button" data-wb-page-action="${id}" title="${h(t(label))}" aria-label="${h(t(label))}" ${on ? '' : 'disabled'}>${icon(glyph)}</button>`;
+    const html = `<span class="wb-page-tabs">${list.map((p, i) => `<button class="wb-page ${p.id === now ? 'active' : ''}" role="tab" aria-selected="${p.id === now}" data-wb-page="${p.id}" title="${h(p.name || t('wb.pageN', { n: i + 1 }))}">${h(p.name || String(i + 1))}</button>`).join('')}</span>
+      ${button('add', 'plus', 'wb.pageAdd', can)}${button('rename', 'rename', 'wb.pageRename', can)}${button('remove', 'trash', 'wb.pageRemove', can)}
+      <span class="grow"></span>
+      ${this.isMod() ? button('everyone', 'users', 'wb.pageEveryone', list.length > 1) : ''}${this.onBoards ? button('boards', 'folder', 'wb.boards') : ''}`;
+    if (bar.dataset.html === html) return;
+    bar.dataset.html = html;
+    bar.innerHTML = html;
+    bar.querySelector('.wb-page.active')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+  }
+
+  async pageAction(id, anchor) {
+    const page = this.page();
+    const list = this.pages();
+    const at = list.findIndex((p) => p.id === page);
+    if (id === 'boards') { this.onBoards?.(anchor); return; }
+    if (id === 'everyone') { this.put({ k: 'go', page }); return; }
+    if (!this.canDraw()) return;
+    if (id === 'add') this.put({ k: 'addPage', page, name: '' });
+    if (id === 'rename') {
+      const name = await this.prompt(t('wb.pageName'), list[at]?.name || '');
+      if (name !== null && name !== undefined) this.put({ k: 'renamePage', page, name });
+    }
+    if (id === 'remove' && (!this.ops.length || await this.confirm(t('wb.pageRemoveAsk')))) this.put({ k: 'removePage', page });
   }
 
   cursor(from, op) {
@@ -311,6 +361,10 @@ export class Whiteboard {
       const width = event.target.closest('[data-wb-width]');
       if (width) { this.width = Number(width.dataset.wbWidth); this.markTools(); return; }
       if (event.target.closest('[data-wb-fill]')) { this.fill = !this.fill; this.markTools(); return; }
+      const tab = event.target.closest('[data-wb-page]');
+      if (tab) { this.setPage(Number(tab.dataset.wbPage)); this.renderPages(); this.redraw(); return; }
+      const pageAction = event.target.closest('[data-wb-page-action]');
+      if (pageAction) { this.pageAction(pageAction.dataset.wbPageAction, pageAction); return; }
       const action = event.target.closest('[data-wb-action]')?.dataset.wbAction;
       if (action === 'undo' && this.canDraw()) this.send({ k: 'undo' });
       if (action === 'clear' && this.canDraw()) this.send({ k: 'clear' });

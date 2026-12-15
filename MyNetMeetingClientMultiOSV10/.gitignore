@@ -8,6 +8,8 @@
 *.deb
 *.rpm
 *.AppImage
+*.apk
+*.ipa
 *.zip
 /buildinfo.js
 /src-tauri/gen

@@ -96,13 +96,22 @@ export class Recorder {
     };
     this.recorder.start(1000);
     this.started = Date.now();
+    this.pauses = [];
     this.report();
+  }
+
+  /** How far into the recording a moment is (ms): the time it was paused is not in the file. */
+  within(at) {
+    let ms = at - this.started;
+    for (const [from, to] of this.pauses ?? []) ms -= Math.max(0, Math.min(at, to ?? Infinity) - from);
+    return ms;
   }
 
   report() { this.onState({ recording: true, paused: this.paused, seconds: Math.round((Date.now() - this.started) / 1000), bytes: this.bytes, path: this.path, folder: this.folder }); }
 
   pause(on) {
     if (!this.recorder) return;
+    if (on !== this.paused) { if (on) this.pauses.push([Date.now(), null]); else { const last = this.pauses?.at(-1); if (last) last[1] ??= Date.now(); } }
     this.paused = on;
     if (on && this.recorder.state === 'recording') this.recorder.pause();
     if (!on && this.recorder.state === 'paused') this.recorder.resume();
@@ -223,12 +232,13 @@ export class Recorder {
     this.mixed.clear();
     try { this.silent?.stop(); } catch { /* stopped */ }
     this.onState({ recording: false });
+    const times = { started: this.started, ended: Date.now(), within: (at) => this.within(at) };
     if (this.upload) return { bytes: this.bytes, error: this.failed };
     if (isDesktop()) {
       const end = await host('record_end', { id: this.id });
-      return { path: end.path, folder: this.folder, bytes: end.bytes };
+      return { path: end.path, folder: this.folder, bytes: end.bytes, ...times };
     }
-    return { blob: new Blob(this.chunks, { type: 'video/webm' }) };
+    return { blob: new Blob(this.chunks, { type: 'video/webm' }), ...times };
   }
 }
 

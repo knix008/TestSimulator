@@ -11,6 +11,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { launchBrowser, suite } from './cdp.mjs';
+import { plusTests } from './plus.mjs';
 import { fakeAi, fakeCalDav, fakeIdp, fakeRtmp, fakeSamlIdp, sipCallee, sipPhone } from './fakes.mjs';
 
 const BASE = process.env.MYMEET_BASE;
@@ -24,7 +25,10 @@ const align = readFileSync(join(HERE, 'align.mjs'), 'utf8').replace(/^export /gm
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const tests = suite();
 /** A failure carries the error notices every page showed: the reason is in the report. */
+/** MYMEET_ONLY=F95,F101 runs those features alone (while writing one); the others are skipped. */
+const only = (process.env.MYMEET_ONLY ?? '').split(',').filter(Boolean);
 const test = (name, fn) => tests.test(name, async () => {
+  if (only.length && !only.includes(name.split(' ')[0])) return 'skip';
   const before = new Set(Object.keys(pages));
   try { return await fn(); } catch (e) {
     const notes = [];
@@ -55,6 +59,7 @@ const retired = [];
 async function retire(names) {
   for (const n of names) {
     const p = pages[n];
+    if (!p) continue;
     delete pages[n];
     retired.push(...[...p.errors, ...p.warnings].map((e) => `${n}: ${e}`));
     p.close();
@@ -252,6 +257,8 @@ try {
     const me = await meOf(Q);
     assert.equal(me.role, 'viewer');
     assert.deepEqual([me.audio, me.video], [false, false]);
+    // The bar is drawn with the next frame.
+    await Q.waitFor(() => document.querySelector('.control-bar [data-command="audio"]'), { timeout: 5000, message: 'the control bar' });
     assert.equal(await Q.eval(() => document.querySelector('.control-bar [data-command="audio"]')?.disabled), true, 'the microphone button is off for a viewer');
     await hostDo(H, 'role', { id: me.id, role: 'participant' });
     await Q.waitFor(() => __mymeet.session.me.role === 'participant', { timeout: 5000, message: 'promoted to participant' });
@@ -2272,10 +2279,10 @@ try {
   });
 
   /** A server of the test's own: its settings file, its address and how to stop it. */
-  const ownServer = async (settings, dir = mkdtempSync(join(tmpdir(), 'mymeet-own-')), port = 0) => {
+  const ownServer = async (settings, dir = mkdtempSync(join(tmpdir(), 'mymeet-own-')), port = 0, more = []) => {
     const p = port || await new Promise((r) => { const sv = createNetServer().listen(0, '127.0.0.1', () => { const n = sv.address().port; sv.close(() => r(n)); }); });
     writeFileSync(join(dir, 'server.json'), JSON.stringify({ name: 'Own server', port: p, public: false, accounts: 'on', settingsVersion: 2, ...settings }));
-    const child = spawn(SERVER_EXE, ['--port', String(p), '--local', '--quiet', '--sip-port', '0', '--h323-port', '0', '--accounts', 'on', '--data', dir, '--web-root', join(HERE, '..')], { stdio: 'ignore' });
+    const child = spawn(SERVER_EXE, ['--port', String(p), '--local', '--quiet', '--sip-port', '0', '--h323-port', '0', '--accounts', 'on', '--data', dir, '--web-root', join(HERE, '..'), ...more], { stdio: 'ignore' });
     const base = `http://127.0.0.1:${p}`;
     let info;
     for (let i = 0; i < 100 && !info; i += 1) { info = await fetch(`${base}/api/info`).then((r) => r.json(), () => null); if (!info) await sleep(100); }
@@ -2433,6 +2440,8 @@ try {
       await V.waitFor(() => __mymeet.session.phase === 'idle', { timeout: 8000, message: 'ended' });
     }
   });
+
+  await plusTests({ test, newPage, join2, waitIn, idOf, setMeeting, waitSetting, untranslated, popup, ownServer, pageOn, fill, retire, ai, align, OUT });
 
   await test('F52 end for everyone', async () => {
     await H.eval(() => { __mymeet.session.endForAll(); });

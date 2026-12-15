@@ -6,6 +6,8 @@
 import { host, isDesktop } from '../platform/api.js';
 import { Link, parseCode } from './link.js';
 import { Camera, Microphone, mediaError, openCameraShare, openScreen } from './media.js';
+import { Share } from './share.js';
+import { installPlus, PLUS_OUTSIDE } from './session-plus.js';
 import { Mesh, iceServersOf } from './rtc.js';
 import { Captioner } from './captions.js';
 import { Recorder } from './recorder.js';
@@ -17,10 +19,10 @@ import { accountOf, addRecent, applyCalendar, calendarKey, forgetHostKey, hostKe
 
 export const MAX_CHAT = 2000;
 /** Messages that make sense outside a meeting (to the server, or to get in or out). */
-const OUTSIDE = new Set(['account', 'invite', 'team', 'ssoPoll', 'ssoSignOut', 'register', 'registration', 'registrants', 'hello', 'ping', 'create', 'schedule', 'unschedule', 'lookup', 'join', 'leave', 'end', 'cloudList', 'cloudDelete', 'caldav']);
+const OUTSIDE = new Set(['account', 'invite', 'team', 'ssoPoll', 'ssoSignOut', 'register', 'registration', 'registrants', 'hello', 'ping', 'create', 'schedule', 'unschedule', 'lookup', 'join', 'leave', 'end', 'cloudList', 'cloudDelete', 'caldav', ...PLUS_OUTSIDE]);
 const HOSTS = Number.MAX_SAFE_INTEGER;
 /** What the server says when it will not start a recording or a live stream. */
-const MEDIA_ERRORS = new Set(['host.only', 'record.notAllowed', 'live.badUrl', 'live.already', 'cloud.full', 'cloud.disk']);
+const MEDIA_ERRORS = new Set(['host.only', 'record.notAllowed', 'live.badUrl', 'live.already', 'cloud.full', 'cloud.disk', 'policy.off']);
 /** Formats a streaming service takes (H.264 video, in Matroska), first the browser can make. */
 export const SERVICE_MIMES = ['video/x-matroska;codecs=avc1,opus', 'video/webm;codecs=h264,opus', 'video/webm;codecs=avc1,opus'];
 /** The server's "to the hosts" (u64::MAX) arrives as a float above 2^53. */
@@ -124,6 +126,7 @@ export class Session {
       this.send({ t: 'state', speaking: on, level: Math.round(level * 100) / 100 });
       this.emit('speaking');
     };
+    this.plusInit();
     this.link = new Link({ onMessage: (msg) => this.onMessage(msg), onState: (s) => this.onLinkState(s) });
   }
 
@@ -240,12 +243,12 @@ export class Session {
   get needsSignIn() { return Boolean(this.welcome) && this.accounts.policy === 'required' && !this.account; }
 
   /** Signs in with an ID (or email) and a password; resolves with the account, rejects with the reason. */
-  signInAccount(login, password) {
+  signInAccount(login, password, code = '') {
     if (this.accounts.policy === 'off') return Promise.reject(new Error('account.off'));
     this.accountWait?.reject(new Error('account.again'));
     return new Promise((resolve, reject) => {
       this.accountWait = { resolve, reject };
-      this.send({ t: 'account', op: 'signIn', login, password });
+      this.send({ t: 'account', op: 'signIn', login, password, code: code || undefined });
       setTimeout(() => { if (this.accountWait?.resolve === resolve) { this.accountWait = null; reject(new Error('net.timeout')); } }, 15000);
     });
   }
@@ -318,7 +321,8 @@ export class Session {
   }
 
   onAccount(msg) {
-    if (msg.op === 'resetSent' || msg.op === 'passwordChanged') { this.accountWait?.resolve(msg); this.accountWait = null; return; }
+    // Two-step sign-in: the secret to scan, the recovery codes, or turned off (the account's new view follows).
+    if (['resetSent', 'passwordChanged', 'passwordReset', 'totp', 'totpOn', 'totpOff'].includes(msg.op)) { this.accountWait?.resolve(msg); this.accountWait = null; return; }
     if (msg.op === 'signedIn') {
       const me = msg.me ?? {};
       if (msg.token) putAccount(this.conn.address, { token: msg.token, login: me.login || me.email || '', name: me.name ?? '' });
@@ -367,7 +371,7 @@ export class Session {
 
   /** Opens team chat on this connection (after each welcome and sign-in). */
   openTeam() {
-    this.team = { open: false, me: '', status: 'available', users: new Map(), channels: new Map(), messages: new Map(), more: new Map() };
+    this.team = { open: false, me: '', status: 'available', users: new Map(), channels: new Map(), messages: new Map(), more: new Map(), thread: null };
     this.send({ t: 'team', op: 'open', secret: teamSecret(), name: this.profileName() });
   }
 
@@ -395,7 +399,7 @@ export class Session {
         const ch = tm.channels.get(msg.channel);
         if (ch) { ch.last = msg.msg; ch.count = (ch.count ?? 0) + 1; }
         const list = tm.messages.get(msg.channel);
-        if (list) list.push(msg.msg);
+        if (!this.teamAdd1(msg) && list) list.push(msg.msg);
         if (msg.msg.from !== tm.me && this.settings().soundChat !== false) playSound('chat');
         break;
       }
@@ -405,7 +409,7 @@ export class Session {
         tm.more.set(msg.channel, msg.messages.length >= 100);
         break;
       }
-      default: break;
+      default: this.onTeamPlus(msg); break;
     }
     this.emit('team', msg);
   }
@@ -578,6 +582,8 @@ export class Session {
     this.captioner.stop();
     this.captionsOn = false;
     this.stopScreen(false);
+    this.hands.stop();
+    this.answers = [];
     this.camera.close();
     this.mic.close();
     this.mesh.setTrack('audio', null);
@@ -710,9 +716,7 @@ export class Session {
       case 'phoneVideo': this.roomIn.input(msg.id, msg.d, msg.key); break;
       case 'phoneVideoKey': this.roomOut.keyFrame(); break;
       case 'wb':
-        if (msg.op?.k === 'clear') this.wbOps = [];
-        else if (msg.op?.k === 'remove') this.wbOps = this.wbOps.filter((o) => o.id !== msg.op.id);
-        else if (msg.op?.k !== 'cursor') this.wbOps.push(msg.op);
+        if (msg.op) this.wbApply(msg.op, msg.from);
         this.emit('wb', msg);
         break;
       case 'annotate': this.emit('annotate', msg); break;
@@ -745,7 +749,7 @@ export class Session {
       case 'redirect': this.onRedirect(msg); break;
       case 'invited': this.inviteWait?.resolve(msg.count ?? 0); this.inviteWait = null; break;
       case 'error': this.onError(msg.code); break;
-      default: break;
+      default: this.onPlus(msg); break;
     }
   }
 
@@ -769,6 +773,7 @@ export class Session {
     this.mesh.setSfu(msg.meeting.sfu);
     this.transcript = (msg.transcript ?? []).map((c) => ({ ...c }));
     this.wbOps = msg.whiteboard ?? [];
+    if (fresh || !this.wbPages.some((p) => p.id === this.wbPage)) this.wbPage = this.wbPages[0].id;
     this.notes = { text: msg.meeting.notes ?? '', version: msg.meeting.notesVersion ?? 0 };
     if (fresh) { this.joinedAt = Date.now(); this.reports = []; }
     for (const p of this.people.values()) if (p.id !== this.myId && !p.waiting && p.device !== 'phone') this.mesh.ensure(p.id);
@@ -818,8 +823,8 @@ export class Session {
       // A viewer made a participant (or the other way) may talk, show video and share as the role says.
       this.local.viewer = p.role === 'viewer';
       // The host turned the microphone or the camera off on the server's side.
-      if (!p.audio && this.local.audio) { this.local.audio = false; this.mic.setMuted(true); }
-      if (!p.video && this.local.video) { this.local.video = false; this.camera.close(); this.mesh.setTrack('video', null); this.selfTracks(); }
+      if (!p.audio && this.local.audio && !this.onItsWay('audio', p)) { this.local.audio = false; this.mic.setMuted(true); }
+      if (!p.video && this.local.video && !this.onItsWay('video', p)) { this.local.video = false; this.camera.close(); this.mesh.setTrack('video', null); this.selfTracks(); }
       if (!p.screen && this.local.screen) this.stopScreen(false);
       this.local.hand = Boolean(p.handAt);
       if (roleChanged) this.emit('role', { role: p.role });
@@ -946,6 +951,7 @@ export class Session {
       this.emit('accountRequired', {});
       return;
     }
+    if (this.plusError(code)) return;
     // A message that crossed the server's "you are out / still waiting" on the way: nothing to tell.
     if (code === 'meeting.notIn' || code === 'meeting.waiting') return;
     // A refused start: whoever asked shows the reason.
@@ -981,11 +987,27 @@ export class Session {
     this.emit('media');
   }
 
+  /** Tells the server that the microphone or the camera is on or off. */
+  tellState(what, on) {
+    this.told = { ...this.told, [what]: { on, at: Date.now() } };
+    this.send({ t: 'state', [what]: on });
+  }
+
+  /**
+   * Off and quickly on again: the server's answer to "off" arrives after "on" was sent, and must not
+   * turn it off here. What the host turns off comes as an order of its own (onForced).
+   */
+  onItsWay(what, p) {
+    const told = this.told?.[what];
+    return Boolean(told?.on && !p[what] && Date.now() - told.at < 3000);
+  }
+
   async setAudio(on, { quiet = false, fromJoin = false } = {}) {
     if (this.local.companion || this.local.viewer) on = false;
     if (on && !this.mic.track) {
       try {
         await this.mic.open(this.settings());
+        this.soundMode();
         this.mesh.setTrack('audio', this.mic.track);
       } catch (error) {
         this.local.audio = false;
@@ -997,9 +1019,12 @@ export class Session {
     }
     this.local.audio = on;
     this.mic.setMuted(!on);
-    if (!quiet || fromJoin || this.me?.audio !== on) this.send({ t: 'state', audio: on });
+    if (!quiet || fromJoin || this.me?.audio !== on) this.tellState('audio', on);
     this.emit('local');
   }
+
+  /** Speech, or music as it is (original sound), to everyone this window sends to. */
+  soundMode() { const s = this.settings(); this.mesh.setSound({ music: s.originalSound, stereo: s.stereo }); }
 
   async setVideo(on, { quiet = false, local = false } = {}) {
     if (this.local.companion || this.local.viewer) on = false;
@@ -1017,17 +1042,19 @@ export class Session {
     }
     this.local.video = on;
     this.selfTracks();
-    if (!local && (!quiet || this.me?.video !== on)) this.send({ t: 'state', video: on });
+    if (!local && (!quiet || this.me?.video !== on)) this.tellState('video', on);
+    this.watchHands();
     this.emit('local');
   }
 
   /** A device or an effect changed in the preferences: the open tracks follow. */
   async mediaSettingsChanged(keys) {
     const s = this.settings();
-    if (this.mic.track && keys.some((k) => ['mic', 'noise', 'echoCancel', 'autoGain'].includes(k))) {
+    if (this.mic.track && keys.some((k) => ['mic', 'noise', 'echoCancel', 'autoGain', 'originalSound', 'stereo'].includes(k))) {
       const muted = this.mic.muted;
       await this.mic.open(s).catch(() => {});
       this.mic.setMuted(muted);
+      this.soundMode();
       this.mesh.setTrack('audio', this.mic.track);
     }
     if (keys.includes('micVolume')) this.mic.setVolume(s.micVolume);
@@ -1035,10 +1062,11 @@ export class Session {
       await this.camera.open(s).catch(() => {});
       this.mesh.setTrack('video', this.camera.track);
       this.selfTracks();
-    } else if (this.camera.track && keys.some((k) => ['filter', 'background', 'backgroundImage', 'light', 'touchUp', 'avatar'].includes(k))) {
+    } else if (this.camera.track && keys.some((k) => ['filter', 'background', 'backgroundImage', 'backgroundVideo', 'backgroundVideoToken', 'light', 'touchUp', 'avatar'].includes(k))) {
       const next = await this.camera.apply(s);
       if (next) { this.mesh.setTrack('video', next); this.selfTracks(); }
     }
+    if (keys.some((k) => ['camera', 'quality', 'filter', 'background', 'avatar', 'gestures', 'touchUp', 'light'].includes(k))) this.watchHands();
     if (keys.includes('quality')) this.mesh.setQuality(s.quality);
     if (keys.includes('captionTranslate') && this.inMeeting && this.welcome?.ai) this.send({ t: 'state', translate: s.captionTranslate ?? '' });
   }
@@ -1053,30 +1081,23 @@ export class Session {
       if (error?.name !== 'NotAllowedError' && error?.name !== 'AbortError') this.emit('notice', { kind: 'error', key: 'share.failed' });
       return;
     }
-    this.stopScreen(false);
-    this.screenStream = stream;
-    const video = stream.getVideoTracks()[0];
-    const sound = stream.getAudioTracks()[0] ?? null;
-    video.onended = () => this.stopScreen(true);
-    this.mesh.setTrack('screenVideo', video);
-    this.mesh.setTrack('screenAudio', sound);
-    this.local.screen = true;
-    this.send({ t: 'state', screen: true, screenStream: this.mesh.screen.id });
-    this.emit('local');
-    this.emit('media');
+    const share = Share.screen(stream, { fps: this.settings().screenFps, onEnd: () => { if (this.share === share) this.stopScreen(true); } });
+    this.startShare(share);
   }
 
   stopScreen(tell = true) {
     if (!this.screenStream && !this.local.screen) return;
-    for (const tr of this.screenStream?.getTracks() ?? []) { tr.onended = null; tr.stop(); }
+    this.share?.close();
+    this.share = null;
     this.screenStream = null;
     this.mesh.setTrack('screenVideo', null);
     this.mesh.setTrack('screenAudio', null);
     this.local.screen = false;
     if (tell && this.inMeeting) this.send({ t: 'state', screen: false });
-    if (this.rcController) { this.send({ t: 'rc', action: 'revoke', to: this.rcController }); this.rcController = 0; }
+    if (this.rcController) { this.send({ t: 'rc', action: 'revoke', to: this.rcController }); this.endControl(); }
     this.emit('local');
     this.emit('media');
+    this.emit('share');
   }
 
   setHand(on) {
@@ -1146,29 +1167,36 @@ export class Session {
     this.send({ t: 'chat', to: to === 'hosts' ? 'hosts' : Number(to), text: body, file, reply });
   }
 
-  async uploadAndSend(to, source, onProgress) {
+  /** Puts a file on the server: for the meeting's chat, or for a team channel; resolves with { id, name, size, xfer }. */
+  async upload(source, { channel = 0, onProgress = null } = {}) {
     const token = this.welcome?.token ?? '';
     const xfer = `up-${Date.now()}`;
     let result;
     if (isDesktop() && typeof source === 'string') {
-      result = await host('meet_upload', { path: source, token, xfer });
+      result = await host('meet_upload', { path: source, token, xfer, channel });
     } else if (isDesktop()) {
       const { hostBytes } = await import('../platform/api.js');
-      result = await hostBytes('meet_upload_bytes', new Uint8Array(await source.arrayBuffer()), { 'x-name': encodeURIComponent(source.name), 'x-token': token, 'x-xfer': xfer });
+      result = await hostBytes('meet_upload_bytes', new Uint8Array(await source.arrayBuffer()), { 'x-name': encodeURIComponent(source.name), 'x-token': token, 'x-xfer': xfer, 'x-channel': String(channel) });
     } else {
       result = await new Promise((resolve, reject) => {
         const xhr = new XMLHttpRequest();
         xhr.open('POST', '/files');
         xhr.setRequestHeader('X-Meet-Token', token);
         xhr.setRequestHeader('X-File-Name', encodeURIComponent(source.name));
+        if (channel) xhr.setRequestHeader('X-Team-Channel', String(channel));
         xhr.upload.onprogress = (e) => onProgress?.({ id: xfer, done: e.loaded, total: e.total });
         xhr.onload = () => { try { const body = JSON.parse(xhr.responseText); if (xhr.status === 200) resolve(body); else reject(new Error(body.error ?? `http.${xhr.status}`)); } catch { reject(new Error(`http.${xhr.status}`)); } };
         xhr.onerror = () => reject(new Error('net.failed'));
         xhr.send(source);
       });
     }
-    this.sendChat(to, '', { id: result.id, name: result.name, size: result.size });
     return { ...result, xfer };
+  }
+
+  async uploadAndSend(to, source, onProgress) {
+    const result = await this.upload(source, { onProgress });
+    this.sendChat(to, '', { id: result.id, name: result.name, size: result.size });
+    return result;
   }
 
   async download(file) {
@@ -1314,11 +1342,17 @@ export class Session {
 
   requestControl(owner) { this.send({ t: 'rc', action: 'request', to: owner }); }
   grantControl(to) { this.rcController = to; this.send({ t: 'rc', action: 'grant', to }); }
+  /** Nobody controls this computer any more: what they held down is let go. */
+  endControl() {
+    if (!this.rcController) return;
+    this.rcController = 0;
+    if (isDesktop()) host('rc_release').catch(() => {});
+  }
   denyControl(to) { this.send({ t: 'rc', action: 'deny', to }); }
   stopControl() {
     if (this.rcOwner) this.send({ t: 'rc', action: 'stop', to: this.rcOwner });
     if (this.rcController) this.send({ t: 'rc', action: 'revoke', to: this.rcController });
-    this.rcController = 0;
+    this.endControl();
   }
   rcInput(ev) { if (this.rcOwner) this.send({ t: 'rc', action: 'input', to: this.rcOwner, ev }); }
 
@@ -1328,7 +1362,7 @@ export class Session {
       return;
     }
     if (msg.action === 'revoke' || msg.action === 'stop') {
-      if (msg.from === this.rcController) this.rcController = 0;
+      if (msg.from === this.rcController) this.endControl();
     }
     this.emit('remote', msg);
   }
@@ -1365,3 +1399,5 @@ export class Session {
     return result;
   }
 }
+
+installPlus(Session);

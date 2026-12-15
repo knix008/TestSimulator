@@ -312,6 +312,64 @@ pub fn translate(cfg: &Config, text: &str, to: &str) -> Result<String, String> {
     complete(cfg, &system, text, Duration::from_secs(30))
 }
 
+/// How alike two words are: the same, or the same beginning (Korean endings and particles differ).
+fn same_word(a: &str, b: &str) -> bool {
+    if a == b {
+        return true;
+    }
+    let common = a.chars().zip(b.chars()).take_while(|(x, y)| x == y).count();
+    let hangul = a.chars().next().is_some_and(|c| ('가'..='힣').contains(&c));
+    common >= if hangul { 2 } else { 4 } && common * 2 >= a.chars().count().min(b.chars().count())
+}
+
+/// An answer without an AI service: what was said that has the question's words, with who and when;
+/// a question about the whole meeting gets the built-in summary.
+pub fn builtin_answer(m: &Material, question: &str) -> String {
+    const WHOLE: &[&str] = &["summar", "so far", "what did i miss", "catch me up", "요약", "정리해", "지금까지", "놓친"];
+    const ASKING: &[&str] = &["who", "what", "when", "where", "why", "how", "did", "does", "said", "say", "about", "tell", "some", "누가", "무엇", "뭐라고", "언제", "어디", "어떻게", "왜", "말했", "얘기", "이야기", "관련", "대해"];
+    let w = Words { ko: m.lang == "ko" };
+    let q = question.to_lowercase();
+    let words: Vec<String> = tokens(question).into_iter().filter(|t| !ASKING.iter().any(|a| t.starts_with(a))).collect();
+    if WHOLE.iter().any(|x| q.contains(x)) || words.is_empty() {
+        return builtin_summary(m);
+    }
+    let mut found: Vec<(usize, usize)> = m
+        .lines
+        .iter()
+        .enumerate()
+        .filter_map(|(i, (_, name, text))| {
+            let said = tokens(&format!("{name} {text}"));
+            let hits = words.iter().filter(|x| said.iter().any(|y| same_word(x, y))).count();
+            (hits > 0).then_some((hits, i))
+        })
+        .collect();
+    found.sort_by_key(|(hits, i)| (std::cmp::Reverse(*hits), std::cmp::Reverse(*i)));
+    found.truncate(8);
+    found.sort_by_key(|(_, i)| *i);
+    let mut out: Vec<String> = found
+        .iter()
+        .map(|(_, i)| {
+            let (at, name, text) = &m.lines[*i];
+            let min = at.saturating_sub(m.started_at) / 60_000;
+            format!("- **{name}** ({min}{}): {text}", w.t("분", " min"))
+        })
+        .collect();
+    for (asked, answers) in m.questions.iter().filter(|(t, _)| tokens(t).iter().any(|y| words.iter().any(|x| same_word(x, y)))) {
+        out.push(format!("- {}: {asked} → {}", w.t("질문", "Question"), if answers.is_empty() { w.t("(답 없음)", "(no answer yet)").to_string() } else { answers.join(" / ") }));
+    }
+    if out.is_empty() {
+        return w.t("지금까지 그 말이 나온 적이 없습니다.", "Nothing said so far has these words.").into();
+    }
+    format!("{}\n\n{}", w.t("회의에서 이렇게 말했습니다:", "This was said in the meeting:"), out.join("\n"))
+}
+
+/// An answer by the AI service, from what was said so far.
+pub fn ai_answer(cfg: &Config, m: &Material, question: &str) -> Result<String, String> {
+    let lang = if m.lang == "ko" { "Korean" } else { "English" };
+    let system = format!("You answer questions about a meeting that is still going on. Answer in {lang}, briefly, in Markdown. Use only the material; name who said it. If it is not in the material, say so.");
+    complete(cfg, &system, &format!("{}\n\nQuestion: {question}", material_text(m)), Duration::from_secs(60))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -349,6 +407,19 @@ mod tests {
         let k = builtin_summary(&Material { lang: "ko".into(), lines: vec![(1, "김".into(), "다음 주 금요일에 배포하기로 결정했습니다.".into()), (2, "이".into(), "설치 파일은 제가 목요일까지 준비하겠습니다.".into())], ..material("ko") });
         assert!(k.contains("### 결정 사항\n- 다음 주 금요일에 배포하기로 결정했습니다. (김)"), "{k}");
         assert!(k.contains("### 할 일\n- [ ] 설치 파일은 제가 목요일까지 준비하겠습니다. (이)"), "{k}");
+    }
+
+    #[test]
+    fn questions_without_a_service() {
+        let mut m = material("ko");
+        m.lines = vec![(60_000, "Kim".into(), "예산은 오백만 원으로 합니다".into()), (180_000, "Lee".into(), "점심은 김밥입니다".into()), (240_000, "Kim".into(), "The budget report is due on Friday".into())];
+        m.started_at = 0;
+        let a = builtin_answer(&m, "예산을 얼마로 정했나요?");
+        assert!(a.contains("**Kim** (1분): 예산은") && !a.contains("김밥"), "{a}");
+        m.lang = "en".into();
+        assert!(builtin_answer(&m, "Who said something about reports?").contains("Friday"));
+        assert!(builtin_answer(&m, "unicorn").starts_with("Nothing"));
+        assert_eq!(builtin_answer(&m, "What was said so far?"), builtin_summary(&m));
     }
 
     #[test]

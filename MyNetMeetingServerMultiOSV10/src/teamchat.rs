@@ -39,7 +39,36 @@ pub struct Message {
     pub name: String,
     pub text: String,
     pub at: u64,
+    /// When it was changed last (0: never).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub edited: u64,
+    /// Taken back by its writer: the text, the file and the reactions are gone, its place stays.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub deleted: bool,
+    /// The message this one answers (0: none): it shows in that message's thread.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub thread: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file: Option<TeamFile>,
+    /// Who reacted, by emoji.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub reactions: BTreeMap<String, BTreeSet<String>>,
 }
+
+/// A file of a team message: its bytes are in the data folder's teamfiles/<id>.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct TeamFile {
+    pub id: String,
+    pub name: String,
+    pub size: u64,
+}
+
+fn is_zero(n: &u64) -> bool {
+    *n == 0
+}
+
+/// The reactions a message takes (the meeting chat's).
+pub const EMOJI: [&str; 8] = ["👍", "❤️", "😂", "😮", "👏", "🎉", "🙏", "👀"];
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -62,6 +91,9 @@ pub struct Team {
     pub users: BTreeMap<String, User>,
     pub channels: Vec<Channel>,
     pub next: u64,
+    /// Files whose message is gone: the hub deletes them.
+    #[serde(skip)]
+    pub gone: Vec<String>,
 }
 
 /// The key of a window's person: from the identity the provider gave, or from the window's secret.
@@ -101,8 +133,22 @@ impl Team {
     pub fn view(ch: &Channel) -> Value {
         json!({
             "id": ch.id, "name": ch.name, "kind": ch.kind, "public": ch.public, "members": ch.members,
-            "createdBy": ch.created_by, "last": ch.messages.last(), "count": ch.messages.len(),
+            "createdBy": ch.created_by, "last": ch.messages.iter().rev().find(|m| !m.deleted), "count": ch.messages.len(),
         })
+    }
+
+    /// A message as the windows get it: with the number of answers in its thread.
+    pub fn message_view(ch: &Channel, m: &Message) -> Value {
+        let mut v = serde_json::to_value(m).unwrap_or_default();
+        if m.thread == 0 {
+            let answers = ch.messages.iter().filter(|x| x.thread == m.id && !x.deleted);
+            let (n, last) = answers.fold((0u64, 0u64), |(n, _), x| (n + 1, x.at));
+            if n > 0 {
+                v["replies"] = json!(n);
+                v["lastReply"] = json!(last);
+            }
+        }
+        v
     }
 
     /// The channels a person sees: theirs and the public ones.
@@ -133,6 +179,11 @@ impl Team {
 
     /// Posts a message; a public channel takes in whoever writes in it. None: not allowed.
     pub fn post(&mut self, channel: u64, from: &str, text: &str, now: u64) -> Option<Message> {
+        self.post_with(channel, from, text, None, 0, now)
+    }
+
+    /// The same, with a file and as an answer in a thread (`thread`: the message it answers).
+    pub fn post_with(&mut self, channel: u64, from: &str, text: &str, file: Option<TeamFile>, thread: u64, now: u64) -> Option<Message> {
         let name = self.users.get(from)?.name.clone();
         let id = self.next_id();
         let ch = self.channels.iter_mut().find(|c| c.id == channel)?;
@@ -143,20 +194,88 @@ impl Team {
                 return None;
             }
         }
-        let m = Message { id, from: from.to_string(), name, text: text.to_string(), at: now };
+        // An answer to an answer goes in the same thread; the thread's first message must be there.
+        let thread = match ch.messages.iter().find(|m| m.id == thread) {
+            Some(m) if m.thread != 0 => m.thread,
+            Some(m) => m.id,
+            None => 0,
+        };
+        let m = Message { id, from: from.to_string(), name, text: text.to_string(), at: now, edited: 0, deleted: false, thread, file, reactions: BTreeMap::new() };
         ch.messages.push(m.clone());
         if ch.messages.len() > KEEP {
             let cut = ch.messages.len() - KEEP;
-            ch.messages.drain(..cut);
+            for old in ch.messages.drain(..cut) {
+                self.gone.extend(old.file.map(|f| f.id));
+            }
         }
         Some(m)
     }
 
-    /// Messages before `before` (0: the latest), oldest first.
+    fn message_mut(&mut self, channel: u64, id: u64) -> Option<&mut Message> {
+        self.channels.iter_mut().find(|c| c.id == channel)?.messages.iter_mut().find(|m| m.id == id && !m.deleted)
+    }
+
+    /// The writer's new words for a message.
+    pub fn edit(&mut self, channel: u64, id: u64, who: &str, text: &str, now: u64) -> Result<(), &'static str> {
+        let m = self.message_mut(channel, id).ok_or("chat.noMessage")?;
+        if m.from != who {
+            return Err("chat.notYours");
+        }
+        m.text = text.to_string();
+        m.edited = now;
+        Ok(())
+    }
+
+    /// Takes a message back: its writer, or whoever made the channel.
+    pub fn delete(&mut self, channel: u64, id: u64, who: &str) -> Result<(), &'static str> {
+        let maker = self.channel(channel).is_some_and(|c| c.kind == "channel" && c.created_by == who);
+        let m = self.message_mut(channel, id).ok_or("chat.noMessage")?;
+        if m.from != who && !maker {
+            return Err("chat.notYours");
+        }
+        m.deleted = true;
+        m.text.clear();
+        m.reactions.clear();
+        let file = m.file.take();
+        self.gone.extend(file.map(|f| f.id));
+        Ok(())
+    }
+
+    /// A reaction on (or off, when it was there).
+    pub fn react(&mut self, channel: u64, id: u64, who: &str, emoji: &str) -> Result<(), &'static str> {
+        if !EMOJI.contains(&emoji) {
+            return Err("bad");
+        }
+        let m = self.message_mut(channel, id).ok_or("chat.noMessage")?;
+        let set = m.reactions.entry(emoji.to_string()).or_default();
+        if !set.remove(who) {
+            set.insert(who.to_string());
+        }
+        m.reactions.retain(|_, s| !s.is_empty());
+        Ok(())
+    }
+
+    /// The message a file belongs to, when this person may read it.
+    pub fn file(&self, key: &str, id: &str) -> Option<TeamFile> {
+        self.channels.iter().filter(|c| self.may_read(c, key)).flat_map(|c| c.messages.iter()).filter_map(|m| m.file.as_ref()).find(|f| f.id == id).cloned()
+    }
+
+    /// The ids of every file a message still names.
+    pub fn file_ids(&self) -> BTreeSet<String> {
+        self.channels.iter().flat_map(|c| c.messages.iter()).filter_map(|m| m.file.as_ref().map(|f| f.id.clone())).collect()
+    }
+
+    /// Messages before `before` (0: the latest), oldest first; the answers are in their threads.
     pub fn history(&self, channel: u64, before: u64) -> Vec<Message> {
         let Some(ch) = self.channel(channel) else { return Vec::new() };
-        let list: Vec<&Message> = ch.messages.iter().filter(|m| before == 0 || m.id < before).collect();
+        let list: Vec<&Message> = ch.messages.iter().filter(|m| m.thread == 0 && (before == 0 || m.id < before)).collect();
         list[list.len().saturating_sub(PAGE)..].iter().map(|m| (*m).clone()).collect()
+    }
+
+    /// A thread: the message it began with, then the answers.
+    pub fn thread(&self, channel: u64, root: u64) -> Vec<Message> {
+        let Some(ch) = self.channel(channel) else { return Vec::new() };
+        ch.messages.iter().filter(|m| m.id == root || m.thread == root).cloned().collect()
     }
 }
 
@@ -207,5 +326,37 @@ mod tests {
         let older = t.history(d, last[0].id);
         assert_eq!(older.len(), 50);
         assert_eq!(older[0].text, "m0");
+    }
+
+    #[test]
+    fn threads_edits_reactions_and_files() {
+        let mut t = team();
+        let c = t.create_channel("ua", "general", false, &["ub".into()], 1);
+        let f = TeamFile { id: "f1".into(), name: "plan.pdf".into(), size: 9 };
+        let root = t.post_with(c, "ub", "see", Some(f.clone()), 0, 2).unwrap().id;
+        let a = t.post_with(c, "ua", "good", None, root, 3).unwrap();
+        assert_eq!(a.thread, root);
+        assert_eq!(t.post_with(c, "ub", "thanks", None, a.id, 4).unwrap().thread, root, "an answer to an answer is in the same thread");
+        assert_eq!(t.post_with(c, "ub", "x", None, 999, 5).unwrap().thread, 0, "no such message: an ordinary one");
+        assert_eq!(t.history(c, 0).len(), 2, "answers are not in the channel's own list");
+        assert_eq!(t.thread(c, root).len(), 3);
+        let ch = t.channel(c).unwrap();
+        assert_eq!(Team::message_view(ch, &ch.messages[0])["replies"], 2);
+        assert_eq!(t.edit(c, root, "ua", "no", 6), Err("chat.notYours"));
+        t.edit(c, root, "ub", "see this", 6).unwrap();
+        t.react(c, root, "ua", "👍").unwrap();
+        t.react(c, root, "ub", "👍").unwrap();
+        t.react(c, root, "ua", "👍").unwrap();
+        assert_eq!(t.react(c, root, "ua", "x"), Err("bad"));
+        let m = &t.channel(c).unwrap().messages[0];
+        assert_eq!((m.text.as_str(), m.edited, m.reactions["👍"].len()), ("see this", 6, 1));
+        assert_eq!(t.file("ua", "f1"), Some(f));
+        assert_eq!(t.file("uc", "f1"), None, "not a member: no file");
+        assert_eq!(t.delete(c, a.id, "ub"), Err("chat.notYours"));
+        t.delete(c, root, "ua").unwrap();
+        assert_eq!(t.gone, ["f1"], "the maker of the channel takes it back, and its file goes");
+        assert_eq!(t.delete(c, root, "ua"), Err("chat.noMessage"));
+        let m = &t.channel(c).unwrap().messages[0];
+        assert!(m.deleted && m.text.is_empty() && m.file.is_none());
     }
 }

@@ -5,7 +5,7 @@ import { getLanguage, t, formatBytes } from './i18n.js';
 import { icon } from './icons.js';
 import { escapeHtml } from './ui/dom.js';
 import { store } from './meet/store.js';
-import { PAGE_ICONS, linkify } from './panels.js';
+import { CHAT_REACTIONS, PAGE_ICONS, linkify } from './panels.js';
 
 const h = escapeHtml;
 const btn = (act, glyph, label, { value = '', cls = '', text = true } = {}) => `<button class="${text ? 'button small' : 'icon-button'} ${cls}" data-act="${act}" ${value !== '' ? `data-value="${h(value)}"` : ''} title="${h(label)}" aria-label="${h(label)}">${icon(glyph)}${text ? `<span>${h(label)}</span>` : ''}</button>`;
@@ -36,7 +36,7 @@ function homeHtml(app) {
       <section class="page-card"><h3>${icon('schedule')}<span>${h(t('home.upcoming'))}</span><span class="grow"></span>${btn('go-schedule', 'list', t('home.all'))}</h3>
         ${up.map((m) => meetingRow(app, m, true)).join('') || `<div class="row empty">${icon('calendar')}<span>${h(t('home.noUpcoming'))}</span></div>`}</section>
       <section class="page-card"><h3>${icon('recent')}<span>${h(t('home.recent'))}</span><span class="grow"></span>${recent.length ? btn('clear-recent', 'clearHistory', t('home.clearRecent')) : ''}</h3>
-        ${recent.map((r) => `<div class="meeting-row"><span class="meeting-when">${icon('meetingCode')}<b>${h(r.title || r.code)}</b><small class="muted">${h(r.code)} · ${h(when(r.at))}${r.minutes ? ` · ${h(t('info.minutes', { n: r.minutes }))}` : ''}${app.desktop && r.server ? ` · ${h(r.server)}` : ''}</small></span>${btn('rejoin', 'rejoin', t('home.rejoin'), { value: `${r.server}|${r.code}` })}</div>`).join('') || `<div class="row empty">${icon('info')}<span>${h(t('home.noRecent'))}</span></div>`}</section>
+        ${recent.map((r) => `<div class="meeting-row"><span class="meeting-when">${icon('meetingCode')}<b>${h(r.title || r.code)}</b><small class="muted">${h(r.code)} · ${h(when(r.at))}${r.minutes ? ` · ${h(t('info.minutes', { n: r.minutes }))}` : ''}${app.desktop && r.server ? ` · ${h(r.server)}` : ''}</small></span>${r.hostKey ? btn('survey-results', 'survey', t('action.surveyResults'), { value: `${r.server}|${r.code}`, text: false }) : ''}${btn('rejoin', 'rejoin', t('home.rejoin'), { value: `${r.server}|${r.code}` })}</div>`).join('') || `<div class="row empty">${icon('info')}<span>${h(t('home.noRecent'))}</span></div>`}</section>
     </div></div>`;
 }
 
@@ -44,6 +44,36 @@ function homeHtml(app) {
 
 export const PRESENCES = ['available', 'busy', 'away', 'dnd'];
 const dot = (presence) => `<span class="presence-dot ${h(presence)}" title="${h(t(`presence.${presence}`))}"></span>`;
+
+/** One message of team chat: its text (or the box that changes it), its file, its reactions, its thread. */
+function teamMsgHtml(app, ch, m, { inThread = false } = {}) {
+  const tm = app.session.team;
+  const st = app.state;
+  const mine = m.from === tm.me;
+  const head = `<div class="chat-head"><b>${h(mine ? t('chat.me') : m.name)}</b><span class="grow"></span><time>${h(when(m.at))}</time></div>`;
+  const thread = !inThread && m.replies ? `<button class="team-replies" data-act="team-thread" data-value="${m.id}">${icon('reply')}<span>${h(t('team.replies', { n: m.replies }))}</span><small class="muted">${h(when(m.lastReply ?? m.at))}</small></button>` : '';
+  if (m.deleted) return `<div class="team-msg deleted ${mine ? 'mine' : ''}" data-team-msg="${m.id}">${head}<div class="chat-body muted">${h(t('team.deleted'))}</div>${thread}</div>`;
+  const tool = (act, glyph, key, cls = '') => btn(act, glyph, t(key), { value: m.id, text: false, cls: `tiny ${cls}` });
+  const tools = `<span class="team-tools">${tool('team-react', 'emoji', 'team.react')}${inThread ? '' : tool('team-thread', 'reply', 'team.reply')}${mine && m.text ? tool('team-edit', 'edit', 'team.edit') : ''}${mine || ch.createdBy === tm.me ? tool('team-delete', 'trash', 'action.delete', 'danger') : ''}</span>`;
+  const body = st.teamEditing === m.id ? `<div class="chat-edit-box"><textarea data-team-edit-text rows="2" maxlength="4000" aria-label="${h(t('team.edit'))}">${h(st.teamEditText)}</textarea><div class="chat-edit-buttons">${tool('team-edit-cancel', 'close', 'action.cancel')}${tool('team-edit-save', 'check', 'chat.editSave', 'primary-icon')}</div></div>`
+    : m.text ? `<div class="chat-body">${linkify(m.text)}${m.edited ? `<small class="chat-edited">${h(t('chat.edited'))}</small>` : ''}</div>` : '';
+  const file = m.file ? `<button class="chat-file" data-act="team-download" data-value="${h(JSON.stringify(m.file))}" title="${h(t('chat.download'))}">${icon('fileTransfer')}<span>${h(m.file.name)}</span><small>${h(formatBytes(m.file.size))}</small></button>` : '';
+  const who = (keys) => keys.map((k) => (k === tm.me ? t('chat.me') : tm.users.get(k)?.name ?? '?')).join(', ');
+  const chips = Object.entries(m.reactions ?? {}).filter(([, keys]) => keys?.length).map(([e, keys]) => `<button class="chat-reaction ${keys.includes(tm.me) ? 'mine' : ''}" data-act="team-reaction" data-value="${m.id} ${h(e)}" title="${h(who(keys))}" aria-label="${h(`${e} ${keys.length}`)}"><span>${e}</span><b>${keys.length}</b></button>`).join('');
+  const picker = st.teamReactFor === m.id ? `<div class="chat-react-picker" role="group" aria-label="${h(t('team.react'))}">${CHAT_REACTIONS.map((e) => `<button data-act="team-reaction" data-value="${m.id} ${h(e)}" aria-label="${h(e)}">${e}</button>`).join('')}</div>` : '';
+  return `<div class="team-msg ${mine ? 'mine' : ''}" data-team-msg="${m.id}">${head}${tools}${body}${file}${chips || picker ? `<div class="chat-reactions">${chips}${picker}</div>` : ''}${thread}</div>`;
+}
+
+/** The thread that is open, beside the conversation. */
+function threadHtml(app, ch) {
+  const th = app.session.team.thread;
+  if (!th || th.channel !== ch.id) return '';
+  return `<aside class="team-thread" data-team-thread="${th.id}" aria-label="${h(t('team.thread'))}">
+    <div class="team-conv-head">${icon('reply')}<b>${h(t('team.thread'))}</b><span class="grow"></span>${btn('team-thread-close', 'close', t('team.threadClose'), { text: false })}</div>
+    <div class="team-msgs" data-thread-body>${th.messages.map((m) => teamMsgHtml(app, ch, m, { inThread: true })).join('')}</div>
+    <div class="team-compose"><textarea data-thread-text rows="2" maxlength="4000" placeholder="${h(t('team.threadPlaceholder'))}" aria-label="${h(t('team.threadPlaceholder'))}">${h(app.state.threadDraft ?? '')}</textarea>${btn('team-file', 'attach', t('team.attach'), { value: th.id, text: false })}${btn('thread-send', 'send', t('chat.send'), { text: false, cls: 'primary-icon' })}</div>
+  </aside>`;
+}
 
 /** Team chat: channels, direct messages and the people on the server (left); the conversation (right). */
 function teamHtml(app) {
@@ -80,17 +110,17 @@ function teamHtml(app) {
   else {
     const msgs = tm.messages.get(ch.id);
     const body = msgs === undefined ? `<div class="row empty">${icon('hourglass')}<span>${h(t('team.loading'))}</span></div>`
-      : msgs.map((m) => `<div class="team-msg ${m.from === tm.me ? 'mine' : ''}" data-team-msg="${m.id}"><div class="chat-head"><b>${h(m.from === tm.me ? t('chat.me') : m.name)}</b><span class="grow"></span><time>${h(when(m.at))}</time></div><div class="chat-body">${linkify(m.text)}</div></div>`).join('') || `<div class="row empty">${icon('chat')}<span>${h(t('team.noMessages'))}</span></div>`;
+      : msgs.map((m) => teamMsgHtml(app, ch, m)).join('') || `<div class="row empty">${icon('chat')}<span>${h(t('team.noMessages'))}</span></div>`;
     const members = ch.kind === 'channel' ? `<small class="muted">${h(t(ch.public ? 'team.public' : 'team.private'))} · ${h(t('team.members', { n: ch.members.length }))}</small>` : '';
     conv = `<section class="team-conv" data-team-conv="${ch.id}">
-      <div class="team-conv-head">${icon(ch.kind === 'dm' ? 'chat' : ch.public ? 'hash' : 'lock')}<b>${h(s.teamTitle(ch))}</b>${members}<span class="grow"></span>
+      <div class="team-conv-head">${btn('team-back', 'chevronLeft', t('team.back'), { text: false, cls: 'team-back' })}${icon(ch.kind === 'dm' ? 'chat' : ch.public ? 'hash' : 'lock')}<b>${h(s.teamTitle(ch))}</b>${members}<span class="grow"></span>
         ${btn('team-meet', 'meetingNew', t('team.meetNow'), { value: ch.id })}
         ${ch.kind === 'channel' ? `${btn('team-add', 'userAdd', t('team.addPerson'), { value: ch.id, text: false })}${btn('team-leave', 'exit', t('team.leave'), { value: ch.id, text: false, cls: 'danger' })}` : ''}</div>
       <div class="team-msgs" data-team-body>${tm.more.get(ch.id) ? `<div class="team-more">${btn('team-more', 'history', t('team.older'), { value: ch.id })}</div>` : ''}${body}</div>
-      <div class="team-compose"><textarea data-team-text rows="2" maxlength="4000" placeholder="${h(t('team.placeholder', { name: s.teamTitle(ch) }))}" aria-label="${h(t('team.placeholder', { name: s.teamTitle(ch) }))}">${h(st.teamDraft ?? '')}</textarea>${btn('team-send', 'send', t('chat.send'), { cls: 'primary' })}</div>
-    </section>`;
+      <div class="team-compose"><textarea data-team-text rows="2" maxlength="4000" placeholder="${h(t('team.placeholder', { name: s.teamTitle(ch) }))}" aria-label="${h(t('team.placeholder', { name: s.teamTitle(ch) }))}">${h(st.teamDraft ?? '')}</textarea>${btn('team-file', 'attach', t('team.attach'), { text: false })}${btn('team-send', 'send', t('chat.send'), { cls: 'primary' })}</div>
+    </section>${threadHtml(app, ch)}`;
   }
-  return `${head('team', status)}<div class="team-layout">${list}${conv}</div>`;
+  return `${head('team', status)}<div class="team-layout ${ch ? 'has-conv' : ''} ${ch && tm.thread?.channel === ch.id ? 'has-thread' : ''}">${list}${conv}</div>`;
 }
 
 function meetingRow(app, m, compact = false) {
@@ -122,6 +152,7 @@ function cloudHtml(app) {
       : list.map((r) => `<div class="recording-row" data-cloud-id="${h(r.id)}"><span class="meeting-when">${icon(r.live ? 'liveDot' : 'cloudRecord')}<b>${h(r.title || r.code)}</b><small class="muted">${h(when(r.startedAt))} · ${h(formatBytes(r.bytes))} · ${h(r.code)} · ${h(r.by)}</small></span>
         ${btn('cloud-download', 'download', t('cloud.download'), { value: r.id })}
         ${btn('cloud-text', 'transcript', t('cloud.text'), { value: r.id, text: false })}
+        ${btn('cloud-more', 'captions', t('cloud.more'), { value: r.id, text: false })}
         ${btn('cloud-copy', 'linkCopy', t('cloud.copyLink'), { value: r.id, text: false })}
         ${r.live ? '' : btn('cloud-delete', 'trash', t('action.delete'), { value: r.id, text: false, cls: 'danger' })}</div>`).join('') || `<div class="row empty">${icon('cloudRecord')}<span>${h(t('cloud.empty'))}</span></div>`}
     <div class="page-note">${icon('info')}<span>${h(t('cloud.note'))}</span></div></section>`;

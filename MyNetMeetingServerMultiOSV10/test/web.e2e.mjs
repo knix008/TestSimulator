@@ -5,6 +5,7 @@
 // `cargo xtask test --only web` starts the server (tasks::test_server) and passes MYMEET_BASE,
 // MYMEET_BROWSER and MYMEET_ADMIN_PASSWORD.
 import assert from 'node:assert/strict';
+import { createHmac } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -18,7 +19,7 @@ mkdirSync(OUT, { recursive: true });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const { test } = suite();
 const align = readFileSync(join(HERE, 'align.mjs'), 'utf8').replace(/^export /gm, '');
-const PAGES = ['dashboard', 'meetings', 'connections', 'scheduled', 'history', 'recordings', 'users', 'server', 'security', 'limits', 'network', 'storage', 'phone', 'mail', 'integrations', 'ai', 'startup'];
+const PAGES = ['dashboard', 'meetings', 'connections', 'scheduled', 'history', 'recordings', 'surveys', 'users', 'groups', 'server', 'security', 'limits', 'network', 'storage', 'phone', 'mail', 'integrations', 'ai', 'startup'];
 
 // ───────── the server's API, as this script (a second admin) sees it
 let token = '';
@@ -81,8 +82,9 @@ const go = async (id) => {
   if (await page.eval(() => !!document.querySelector('[data-start="open-main"]')?.getClientRects().length)) {
     await page.clickOn('[data-start="open-main"]');
     await page.waitFor(() => document.querySelector('#left-panel [data-command^="page:"]')?.getClientRects().length, { message: 'the left panel' });
+    await sleep(1500); // the screen change lies over the page until it ends
   }
-  await page.clickOn(`#left-panel [data-command="page:${id}"]`);
+  await page.clickOn(`#left-panel .panel-rail [data-command="page:${id}"]`);
   await page.waitFor((p) => document.querySelector(`.page[data-page="${p}"]`), { message: `page ${id}` }, id);
   await sleep(150);
 };
@@ -387,11 +389,181 @@ try {
     }
   });
 
+  // ───────── groups, surveys, two-step sign-in, directory, provisioning
+
+  /** The 6-digit code an authenticator app shows for a secret (RFC 6238), `step` half minutes from now. */
+  const totp = (secret, step = 0) => {
+    const bits = [...secret].map((c) => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(c).toString(2).padStart(5, '0')).join('');
+    const key = Buffer.from(bits.match(/.{8}/g).map((b) => parseInt(b, 2)));
+    const counter = Buffer.alloc(8);
+    counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30000) + step));
+    const mac = createHmac('sha1', key).update(counter).digest();
+    const at = mac[19] & 15;
+    return String((mac.readUInt32BE(at) & 0x7fffffff) % 1e6).padStart(6, '0');
+  };
+  const choose = (selector, value) => page.eval(([s, v]) => { const el = document.querySelector(s); el.value = v; el.dispatchEvent(new Event('change', { bubbles: true })); }, [selector, value]);
+  const popupGone = (kind) => page.waitFor((k) => !document.querySelector(`[data-popup="${k}"]`), { message: `${kind} closed` }, kind);
+
+  await test('groups page: a group with a member, a feature off, limits and fixed settings, made and changed in its popup', async () => {
+    const user = (await api('addUser', { login: 'group-kim', name: 'Group Kim', password: 'secret12' })).ok;
+    await go('groups');
+    await page.clickOn('[data-page-action="group-add"]');
+    await page.waitFor(() => document.querySelector('[data-popup="group"] [data-member]'), { message: 'the popup' });
+    await page.clickOn('[data-popup="group"] [data-ok]');
+    await page.waitFor(() => document.querySelector('[data-popup="group"] .popup-error:not([hidden])'), { message: 'a name is needed' });
+    await fill('[data-g="name"]', 'Sales');
+    await fill('[data-member-search]', 'group-kim');
+    assert.equal(await page.eval(() => [...document.querySelectorAll('.member-line')].filter((l) => l.getClientRects().length).length), 1, 'the search');
+    await page.clickOn(`[data-member="${user.id}"]`);
+    await page.clickOn('[data-g="live"] + .switch');
+    await fill('[data-stepper="maxMinutes"] .stepper-value', '45', { enter: true });
+    await choose('[data-fix="waitingRoom"]', 'true');
+    await choose('[data-fix="chat"]', 'hosts');
+    assert.deepEqual(await untranslated(), []);
+    const problems = await page.eval(`(() => { ${align}; return alignmentProblems('.group-left, .group-right'); })()`);
+    assert.deepEqual(problems, []);
+    writeFileSync(join(OUT, 'web-group-popup.png'), await page.screenshot());
+    await page.clickOn('[data-popup="group"] [data-ok]');
+    await page.waitFor(() => document.querySelector('.groups .list-row'), { message: 'the group in the list' });
+    const [g] = (await api('groups')).ok;
+    assert.deepEqual([g.name, g.members, g.policy.live, g.policy.create, g.policy.maxMinutes, g.policy.settings], ['Sales', [user.id], false, true, 45, { waitingRoom: true, chat: 'hosts' }]);
+    await page.clickOn('[data-page-action="group-edit"]');
+    await page.waitFor((id) => document.querySelector(`[data-member="${id}"]`)?.checked, { message: 'its member is ticked' }, user.id);
+    await choose('[data-fix="chat"]', '');
+    await page.clickOn('[data-g="twoFactor"] + .switch');
+    await page.clickOn('[data-popup="group"] [data-ok]');
+    await popupGone('group');
+    await page.waitFor(() => document.querySelectorAll('.groups .badge').length >= 4, { message: 'its policy as labels' });
+    const after = (await api('groups')).ok[0];
+    assert.deepEqual([after.policy.settings, after.policy.twoFactor, after.policy.maxMinutes], [{ waitingRoom: true }, true, 45]);
+    await page.clickOn('[data-page-action="group-delete"]');
+    await confirmYes();
+    await page.waitFor(() => !document.querySelector('.groups .list-row'), { message: 'the group is gone' });
+    await api('deleteUser', { id: user.id });
+  });
+
+  await test('surveys page: the answers of a meeting\'s survey, opened as bars, stars and texts, and deleted', async () => {
+    const host = person('Survey host');
+    await host.hello();
+    await api('setConfig', { accounts: 'on', createPolicy: 'anyone' });
+    host.send({ t: 'create', title: 'Asked' });
+    const { code } = await host.expect('created');
+    await host.expect('joined');
+    host.send({ t: 'host', action: 'set', key: 'survey', value: { title: 'How was it?', questions: [{ kind: 'choice', text: 'Again?', options: ['Yes', 'No'], required: true }, { kind: 'rating', text: 'Stars' }, { kind: 'text', text: 'Words' }] } });
+    const guest = person('Survey guest');
+    await guest.hello();
+    guest.send({ t: 'join', code });
+    await guest.expect('joined');
+    guest.send({ t: 'leave' });
+    const asked = await guest.expect('survey');
+    guest.send({ t: 'surveyAnswer', ticket: asked.ticket, values: { 1: [0], 2: 4, 3: 'Good <b>meeting</b>' }, anonymous: false });
+    await guest.expect('surveyThanks');
+    host.send({ t: 'host', action: 'end' });
+    await go('surveys');
+    await page.waitFor(() => document.querySelector('.surveys .list-row'), { timeout: 15000, message: 'the survey' });
+    await page.clickOn('[data-page-action="survey-open"]');
+    const words = await page.waitFor(() => document.querySelector('.survey-answers')?.innerText, { message: 'the answers' });
+    for (const w of ['Again?', '1 · 100%', '4.0 / 5', 'Good <b>meeting</b>']) assert.ok(words.includes(w), `${w} in ${words}`);
+    writeFileSync(join(OUT, 'web-surveys-open.png'), await page.screenshot());
+    await page.clickOn('[data-page-action="survey-delete"]');
+    await confirmYes();
+    await page.waitFor(() => !document.querySelector('.surveys .list-row'), { message: 'gone' });
+    assert.deepEqual((await api('surveys')).ok, []);
+  });
+
+  await test('security page: the directory\'s settings reach the server; a directory that is not there is reported', async () => {
+    await go('security');
+    await fill('[data-field="ldapUrl"]', 'ldap://127.0.0.1:9');
+    await key('Tab', 9);
+    await page.waitFor(() => !document.querySelector('[data-page-action="ldap-test"]').disabled, { message: 'the test button' }).catch(() => {});
+    await fill('[data-field="ldapBase"]', 'ou=people,dc=example,dc=org');
+    await key('Tab', 9);
+    await apply();
+    const cfg = (await api('config')).ok;
+    assert.deepEqual([cfg.ldapUrl, cfg.ldapBase, cfg.ldapPasswordSet], ['ldap://127.0.0.1:9', 'ou=people,dc=example,dc=org', false]);
+    await page.clickOn('[data-page-action="secret"][data-value="ldap"]');
+    await fill('[data-pw="a"]', 'reader-pass');
+    await page.clickOn('[data-ok]');
+    await popupGone('secret');
+    const kept = (await api('config')).ok;
+    assert.equal(kept.ldapPasswordSet, true);
+    assert.ok(!JSON.stringify(kept).includes('reader-pass'), 'never shown again');
+    await page.clickOn('[data-page-action="ldap-test"]');
+    await fill('[data-ask="login"]', 'kim');
+    await page.clickOn('[data-ok]');
+    await page.waitFor(() => globalThis.__mymeetserver.state.notice?.kind === 'error', { timeout: 20000, message: 'the refusal' });
+    assert.match(await page.eval(() => globalThis.__mymeetserver.state.notice.text), /Could not connect to the directory|디렉터리에 연결하지 못했습니다/);
+    await api('setConfig', { ldapUrl: '', ldapBase: '', ldapBindPassword: '' });
+    for (let i = errors.length - 1; i >= 0; i -= 1) if (errors[i].includes('/api/admin/testLdap')) errors.splice(i, 1);
+  });
+
+  await test('security page: the provisioning token is shown once, works at the service address, and is turned off', async () => {
+    await go('security');
+    await page.clickOn('[data-page-action="scim-make"]');
+    const words = await page.waitFor(() => document.querySelector('[data-once]')?.textContent, { message: 'the token' });
+    const [, scim] = words.split('\n');
+    const people = () => fetch(`${BASE}/scim/v2/Users`, { headers: { Authorization: `Bearer ${scim}` } });
+    assert.equal((await people()).status, 200);
+    await page.clickOn('[data-popup="shown-once"] .popup-foot [data-action="close"]');
+    await page.waitFor(() => document.querySelector('[data-page-action="scim-delete"]'), { message: 'on' });
+    await page.clickOn('[data-page-action="scim-delete"]');
+    await confirmYes();
+    await page.waitFor(() => !document.querySelector('[data-page-action="scim-delete"]'), { message: 'off' });
+    assert.notEqual((await people()).status, 200);
+  });
+
+  await test('security page: the console\'s second step — QR code, first code, recovery codes, sign-in with a code, off again', async () => {
+    await go('security');
+    await page.clickOn('[data-page-action="totp-on"]');
+    const secret = (await page.waitFor(() => document.querySelector('[data-popup="totp"] svg.qr path') && document.querySelector('[data-secret]').textContent, { message: 'the QR code' })).replace(/\s/g, '');
+    await fill('[data-code]', '000000');
+    await page.clickOn('[data-popup="totp"] [data-ok]');
+    await page.waitFor(() => document.querySelector('[data-popup="totp"] .popup-error:not([hidden])'), { timeout: 10000, message: 'a wrong code is refused' });
+    writeFileSync(join(OUT, 'web-totp.png'), await page.screenshot());
+    await fill('[data-code]', totp(secret));
+    await page.clickOn('[data-popup="totp"] [data-ok]');
+    const recovery = (await page.waitFor(() => document.querySelector('[data-once]')?.textContent, { message: 'the recovery codes' })).split('\n');
+    assert.ok(recovery.length >= 8, `${recovery.length} recovery codes`);
+    await page.clickOn('[data-popup="shown-once"] .popup-foot [data-action="close"]');
+    await page.waitFor(() => document.querySelector('[data-page-action="totp-off"]'), { message: 'on' });
+    // Signing in again: the password alone is not enough.
+    await page.eval(() => { void globalThis.__mymeetserver.run('signOut'); });
+    await page.waitFor(() => document.querySelector('.login-card'), { message: 'login screen' });
+    assert.equal(await page.eval(() => document.querySelector('[data-code-field]').getClientRects().length), 0, 'no code asked before');
+    await fill('.login-card input[name="user"]', 'admin');
+    await fill('.login-card input[name="password"]', PASSWORD);
+    await key('Enter');
+    await page.waitFor(() => document.querySelector('[data-code-field]').getClientRects().length, { message: 'the code is asked for' });
+    await fill('.login-card input[name="code"]', totp(secret, 1));
+    await key('Enter');
+    await page.waitFor(() => document.querySelector('#toolbar') && !document.querySelector('.login-card'), { timeout: 10000, message: 'signed in' });
+    token = await page.eval(() => sessionStorage.getItem('mynetmeetingserver.adminToken'));
+    await go('security');
+    await page.clickOn('[data-page-action="totp-off"]');
+    await fill('[data-ask="code"]', recovery[0]);
+    await page.clickOn('[data-popup="ask"] [data-ok]');
+    await page.waitFor(() => document.querySelector('[data-page-action="totp-on"]'), { message: 'off' });
+    assert.equal((await api('config')).ok.adminTwoFactorOn, false);
+    errors.length = 0; // the refused codes are the browser's own console lines
+  });
+
   await test('the panels fold, unfold and arrange; the log shows the changes', async () => {
     for (const c of ['leftPanel', 'rightPanel', 'bottomPanel']) {
       await page.eval((x) => { void globalThis.__mymeetserver.run(x); }, c);
       await page.eval((x) => { void globalThis.__mymeetserver.run(x); }, c);
     }
+    // The rail at the left edge stays, open or folded, with the one button for it on top.
+    const rail = () => page.eval(() => {
+      const el = document.querySelector('#left-panel .panel-rail');
+      const b = el?.querySelector('button');
+      return { first: b?.dataset.command, width: el?.offsetWidth, folds: document.querySelectorAll('#left-panel [data-command="leftPanel"]').length, pages: el?.querySelectorAll('[data-command^="page:"]').length > 5, body: Boolean(document.querySelector('#left-panel .left-body')) };
+    });
+    const open = await rail();
+    assert.deepEqual(open, { first: 'leftPanel', width: 39, folds: 1, pages: true, body: true });
+    await page.clickOn('#left-panel .panel-rail [data-command="leftPanel"]');
+    assert.deepEqual(await rail(), { ...open, body: false });
+    await page.clickOn('#left-panel .panel-rail [data-command="leftPanel"]');
+    assert.deepEqual(await rail(), open);
     await page.eval(() => { void globalThis.__mymeetserver.run('arrange'); });
     await page.waitFor(() => document.querySelector('#left-panel')?.getClientRects().length && document.querySelector('#bottom-panel')?.getClientRects().length, { message: 'panels shown' });
     await page.waitFor(() => document.querySelector('.log-list')?.innerText.includes('changed the settings'), { timeout: 15000, message: 'the log' });

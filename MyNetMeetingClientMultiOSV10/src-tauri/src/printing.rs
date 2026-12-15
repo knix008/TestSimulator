@@ -11,6 +11,7 @@ use tauri::WebviewWindow;
 /// sheet is simply wider than high: the sheets carry their own margins).
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(not(windows), allow(dead_code))] // only WebView2 prints straight to a printer
 pub struct PrintJob {
     /// Empty: the default printer.
     #[serde(default)]
@@ -32,9 +33,11 @@ pub struct PrinterList {
     pub default_printer: String,
 }
 
+#[cfg_attr(not(windows), allow(dead_code))] // only WebView2 prints straight to a printer
 const MM_PER_INCH: f64 = 25.4;
 
 /// Inches for WebView2, and the number of copies inside what a printer accepts.
+#[cfg_attr(not(windows), allow(dead_code))] // only WebView2 prints straight to a printer
 pub fn job_values(job: &PrintJob) -> (f64, f64, i32) {
     (job.width_mm / MM_PER_INCH, job.height_mm / MM_PER_INCH, job.copies.clamp(1, 999))
 }

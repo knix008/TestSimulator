@@ -36,6 +36,11 @@ pub struct Recording {
     /// Made by the server itself (a ZIP of each person's files), not sent by a window.
     #[serde(default)]
     pub server: bool,
+    /// Its captions and chapters are kept beside it (cues.rs); whether anyone's words are in them.
+    #[serde(default)]
+    pub cues: bool,
+    #[serde(default)]
+    pub captions: bool,
 }
 
 /// The name of a recording's text file: the media file's name with .txt.
@@ -51,7 +56,9 @@ impl Recording {
     }
 
     pub fn view(&self) -> serde_json::Value {
+        let file = |on: bool, ending: &str| on.then(|| format!("/recordings/{}.{ending}?key={}", self.id, self.key));
         serde_json::json!({
+            "srtUrl": file(self.captions, "srt"), "vttUrl": file(self.captions, "vtt"), "chaptersUrl": file(self.cues, "chapters.txt"), "chaptersVttUrl": file(self.cues, "chapters.vtt"),
             "id": self.id, "code": self.code, "title": self.title, "startedAt": self.started_at, "endedAt": self.ended_at,
             "bytes": self.bytes, "by": self.by, "url": format!("/recordings/{}?key={}", self.id, self.key),
             "textUrl": format!("/recordings/{}.txt?key={}", self.id, self.key), "live": self.ended_at == 0,
@@ -147,7 +154,7 @@ impl Media {
             let stamp = crate::model::iso(now_ms()).replace([':', '-'], "").replace('T', "-").trim_end_matches('Z').to_string();
             let file = format!("{}_{stamp}_{}.webm", code.replace('-', ""), &id[..6]);
             let f = std::fs::File::create(self.dir.join(&file)).map_err(|e| format!("cloud.disk: {e}"))?;
-            self.recordings.push(Recording { id: id.clone(), code: code.into(), title: title.into(), host_key: host_key.into(), passes: Vec::new(), key: crate::config::new_salt(), file, started_at: now_ms(), ended_at: 0, bytes: 0, by: by.into(), server: false });
+            self.recordings.push(Recording { id: id.clone(), code: code.into(), title: title.into(), host_key: host_key.into(), passes: Vec::new(), key: crate::config::new_salt(), file, started_at: now_ms(), ended_at: 0, bytes: 0, by: by.into(), server: false, cues: false, captions: false });
             self.save();
             rec = Some((id, f));
         }
@@ -232,6 +239,14 @@ impl Media {
         Some(s)
     }
 
+    /// Keeps a recording's captions and chapters beside it.
+    pub fn keep_cues(&mut self, id: &str, cues: &crate::cues::Cues) {
+        let Some(r) = self.recordings.iter_mut().find(|r| r.id == id) else { return };
+        cues.save(&crate::cues::path_of(&self.dir, &r.file));
+        (r.cues, r.captions) = (true, !cues.cues().is_empty());
+        self.save();
+    }
+
     pub fn delete(&mut self, id: &str) -> bool {
         let Some(i) = self.recordings.iter().position(|r| r.id == id) else { return false };
         if self.recordings[i].ended_at == 0 {
@@ -240,6 +255,7 @@ impl Media {
         let r = self.recordings.remove(i);
         let _ = std::fs::remove_file(self.dir.join(&r.file));
         let _ = std::fs::remove_file(self.dir.join(text_name(&r.file)));
+        let _ = std::fs::remove_file(crate::cues::path_of(&self.dir, &r.file));
         let _ = std::fs::remove_dir_all(self.dir.join(&r.id));
         self.save();
         true
@@ -253,7 +269,7 @@ impl Media {
         std::fs::create_dir_all(&dir).map_err(|e| format!("cloud.disk: {e}"))?;
         let stamp = crate::model::iso(now_ms()).replace([':', '-'], "").replace('T', "-").trim_end_matches('Z').to_string();
         let file = format!("{}_{stamp}_{}.zip", code.replace('-', ""), &id[..6]);
-        self.recordings.push(Recording { id: id.clone(), code: code.into(), title: title.into(), host_key: host_key.into(), passes: Vec::new(), key: crate::config::new_salt(), file, started_at: now_ms(), ended_at: 0, bytes: 0, by: by.into(), server: true });
+        self.recordings.push(Recording { id: id.clone(), code: code.into(), title: title.into(), host_key: host_key.into(), passes: Vec::new(), key: crate::config::new_salt(), file, started_at: now_ms(), ended_at: 0, bytes: 0, by: by.into(), server: true, cues: false, captions: false });
         self.save();
         Ok((id, dir))
     }

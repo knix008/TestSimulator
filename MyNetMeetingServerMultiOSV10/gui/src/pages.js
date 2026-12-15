@@ -6,6 +6,7 @@ import { getLanguage, t, formatBytes } from './i18n.js';
 import { icon } from './icons.js';
 import { stepperHtml } from './stepper.js';
 import { escapeHtml } from './ui/dom.js';
+import { directoryCards, groupsPageHtml, surveysPageHtml, twoFactorCard } from './pages-plus.js';
 import { cardAttrs, gripHtml, normalizeDashLayout } from './ui/dashlayout.js';
 
 const h = escapeHtml;
@@ -17,7 +18,9 @@ export const PAGES = [
   { id: 'scheduled', glyph: 'schedule', group: 'overview', key: '4' },
   { id: 'history', glyph: 'recent', group: 'overview', key: '5' },
   { id: 'recordings', glyph: 'cloudRecord', group: 'overview', key: '6' },
+  { id: 'surveys', glyph: 'reportData', group: 'overview' },
   { id: 'users', glyph: 'user', group: 'overview' },
+  { id: 'groups', glyph: 'users', group: 'overview' },
   { id: 'server', glyph: 'server', group: 'settings', key: '7' },
   { id: 'security', glyph: 'shieldLock', group: 'settings', key: '8' },
   { id: 'limits', glyph: 'speed', group: 'settings', key: '9' },
@@ -35,12 +38,12 @@ export const isSettingsPage = (id) => pageById(id).group === 'settings';
 /** The server's settings each settings page shows (its "Defaults" button puts these back). */
 export const PAGE_KEYS = {
   server: ['name', 'port', 'public', 'discovery', 'stun', 'webRoot'],
-  security: ['accounts', 'signUp', 'signUpDomains', 'createPolicy', 'ssoPolicy', 'ssoProtocol', 'ssoIssuer', 'ssoClientId', 'ssoDomains', 'samlIdpUrl', 'samlIdpCert', 'samlIdpEntity', 'samlSpEntity'],
+  security: ['accounts', 'signUp', 'signUpDomains', 'createPolicy', 'ssoPolicy', 'ssoProtocol', 'ssoIssuer', 'ssoClientId', 'ssoDomains', 'samlIdpUrl', 'samlIdpCert', 'samlIdpEntity', 'samlSpEntity', 'twoFactor', 'ldapUrl', 'ldapStarttls', 'ldapBase', 'ldapFilter', 'ldapBindDn', 'ldapNameAttr', 'ldapMailAttr', 'ldapFingerprint'],
   limits: ['maxParticipants', 'maxMeetings', 'maxMinutes', 'maxFileMb'],
   network: ['sfu', 'mediaPort', 'sfuFrom', 'turn', 'turnAddress', 'iceServers'],
   storage: ['keepFilesHours', 'keepRecordingsDays', 'maxRecordingsGb', 'dbKind'],
   phone: ['sipPort', 'sipNumber', 'sipTrunk', 'h323Port', 'h323Gatekeeper', 'h323Alias', 'sipAddress', 'rtpPortMin', 'rtpPortMax'],
-  mail: ['smtpHost', 'smtpPort', 'smtpSecurity', 'smtpUser', 'smtpFrom', 'publicUrl', 'reminderMinutes'],
+  mail: ['smtpHost', 'smtpPort', 'smtpSecurity', 'smtpUser', 'smtpFrom', 'publicUrl', 'reminderMinutes', 'push'],
   integrations: ['webhooks', 'clusterUrl', 'clusterBalance', 'clusterPeers'],
   ai: ['aiUrl', 'aiModel', 'aiSttModel'],
   startup: [],
@@ -49,8 +52,9 @@ export const PAGE_KEYS = {
 /** The values a new server starts with (server/src/config.rs Config::default). */
 export const DEFAULTS = {
   port: 47800, public: true, discovery: true, stun: true, webRoot: '', accounts: 'required', signUp: 'admin', signUpDomains: '', createPolicy: 'anyone', ssoPolicy: 'off', ssoProtocol: 'oidc', ssoIssuer: '', ssoClientId: '', ssoDomains: '', samlIdpUrl: '', samlIdpCert: '', samlIdpEntity: '', samlSpEntity: '',
+  twoFactor: 'optional', ldapUrl: '', ldapStarttls: true, ldapBase: '', ldapFilter: '', ldapBindDn: '', ldapNameAttr: '', ldapMailAttr: '', ldapFingerprint: '',
   maxParticipants: 50, maxMeetings: 100, maxMinutes: 0, maxFileMb: 100, iceServers: [], sfu: true, mediaPort: 0, sfuFrom: 5, turn: true, turnAddress: '',
-  smtpHost: '', smtpPort: 0, smtpSecurity: 'starttls', smtpUser: '', smtpFrom: '', publicUrl: '', reminderMinutes: 15,
+  smtpHost: '', smtpPort: 0, smtpSecurity: 'starttls', smtpUser: '', smtpFrom: '', publicUrl: '', reminderMinutes: 15, push: true,
   webhooks: [], clusterUrl: '', clusterBalance: true, clusterPeers: [],
   keepFilesHours: 24, keepRecordingsDays: 30, maxRecordingsGb: 20, dbKind: 'sqlite',
   sipPort: 5060, h323Port: 1720, h323Gatekeeper: '', h323Alias: '', sipNumber: '', sipTrunk: '', sipAddress: '', rtpPortMin: 0, rtpPortMax: 0, aiUrl: '', aiModel: '', aiSttModel: '',
@@ -140,6 +144,9 @@ function secretRow(kind, set, glyph, { clear = true } = {}) {
   </div>`;
 }
 
+/** The row and button makers, for the cards of pages-plus.js. */
+const ui = { card, F, opt, button, iconButton, secretRow };
+
 /** Every settings page: its cards. */
 function settingsCards(app, id, cfg) {
   const s = app.state.status ?? {};
@@ -199,6 +206,8 @@ function settingsCards(app, id, cfg) {
           ...(cfg.ssoPolicy !== 'off' && cfg.ssoProtocol === 'saml' && (!cfg.samlIdpUrl || !cfg.samlIdpCert) ? [F.note('note.samlIncomplete', 'warning')] : []),
           F.note(cfg.ssoProtocol === 'saml' ? 'note.saml' : 'note.sso'),
         ], cfg, { wide: true }),
+        twoFactorCard(app, cfg, ui),
+        ...directoryCards(app, cfg, ui),
         card('certificate', 'certificate', [F.custom('cert', () => certificateHtml(app))], cfg, { wide: true }),
       ];
     case 'limits':
@@ -257,6 +266,7 @@ function settingsCards(app, id, cfg) {
           F.num('reminderMinutes', 'clock', 0, 10080, { step: 5, unit: 'unit.minutesOff' }),
           F.note('note.invites'),
         ], cfg),
+        card('push', 'sound', [F.sw('push', 'phone'), F.note('note.push')], cfg),
       ];
     case 'integrations':
       return [
@@ -664,6 +674,7 @@ function historyPageHtml(app) {
         <span>${h(String(f.people))}</span>
         <span class="row-buttons">
           ${iconButton('summary', 'aiSummary', t('action.summary'), { value: `${f.code}|${f.startedAt}`, disabled: !f.hasSummary })}
+          ${iconButton('polls', 'poll', t('action.polls'), { value: `${f.code}|${f.startedAt}`, disabled: !f.hasPolls })}
           ${iconButton('attendance', 'attendance', t('action.attendance'), { value: `${f.code}|${f.startedAt}` })}
           ${iconButton('delete-history', 'trash', t('action.delete'), { value: `${f.code}|${f.startedAt}`, cls: 'danger' })}
         </span>
@@ -688,6 +699,7 @@ function recordingsPageHtml(app) {
         <span class="row-buttons">
           ${app.desktop ? iconButton('open-path', 'play', t('action.play'), { value: r.file, disabled: r.live }) : iconButton('download', 'download', t('action.download'), { value: r.url, disabled: r.live })}
           ${iconButton('download-text', 'transcript', t('action.transcript'), { value: r.textUrl, disabled: r.live })}
+          ${iconButton('recording-files', 'captions', t('action.recordingFiles'), { value: r.id, disabled: r.live || !(r.srtUrl || r.chaptersUrl) })}
           ${iconButton('copy', 'linkCopy', t('action.copyLink'), { value: app.serverUrl(r.url) })}
           ${iconButton('delete-recording', 'trash', t('action.delete'), { value: r.id, cls: 'danger', disabled: r.live })}
         </span>
@@ -701,13 +713,13 @@ function usersPageHtml(app) {
   const list = app.state.users ?? [];
   const policy = `<span class="badge ${c.accounts === 'required' ? 'ok' : 'info'}">${icon(c.accounts === 'required' ? 'shieldLock' : 'users')}<span>${h(t(`accountsPolicy.${c.accounts ?? 'on'}`))}</span></span>`;
   const rows = list.map((u) => `<div class="list-row user-row ${u.disabled ? 'off' : ''}" data-user="${h(u.id)}">
-      <span class="cell-main">${icon(u.role === 'admin' ? 'crown' : 'user')}<b class="mono">${h(u.login || u.email)}</b></span>
+      <span class="cell-main">${icon(u.role === 'admin' ? 'crown' : 'user')}<b class="mono">${h(u.login || u.email)}</b>${u.twoFactor ? `<i class="mark" title="${h(t('users.twoFactor'))}">${icon('shieldLock')}</i>` : ''}${u.directory ? `<i class="mark" title="${h(t('users.directory'))}">${icon('network')}</i>` : ''}</span>
       <span title="${h(u.name)}">${h(u.name || '—')}</span>
       <span class="muted" title="${h(u.email)}">${h(u.email || '—')}</span>
       <span>${h(t(`users.role.${u.role}`))}</span>
       <span><span class="badge ${u.disabled ? 'warn' : 'ok'}">${h(t(u.disabled ? 'users.off' : 'users.on'))}</span></span>
       <span class="muted">${u.lastLogin ? h(new Date(u.lastLogin).toLocaleString(getLanguage())) : '—'}</span>
-      <span class="row-buttons">${iconButton('user-edit', 'edit', t('users.edit'), { value: u.id })}${iconButton('user-delete', 'trash', t('users.delete'), { value: u.id, cls: 'danger' })}</span>
+      <span class="row-buttons">${u.twoFactor ? iconButton('user-reset-2fa', 'lockOpen', t('users.resetTwoFactor'), { value: u.id }) : ''}${iconButton('user-edit', 'edit', t('users.edit'), { value: u.id })}${iconButton('user-delete', 'trash', t('users.delete'), { value: u.id, cls: 'danger' })}</span>
     </div>`).join('');
   return `<div class="page-cards"><section class="page-card wide" data-card="users">
       <h3>${icon('user')}<span>${h(t('users.title'))}</span><span class="nav-count">${list.length}</span><span class="grow"></span>${policy}${button('user-add', 'userAdd', t('users.add'))}</h3>
@@ -729,6 +741,8 @@ export function pageHtml(app, id) {
   else if (id === 'history') body = historyPageHtml(app);
   else if (id === 'recordings') body = recordingsPageHtml(app);
   else if (id === 'users') body = usersPageHtml(app);
+  else if (id === 'groups') body = groupsPageHtml(app, ui);
+  else if (id === 'surveys') body = surveysPageHtml(app, ui);
   else if (!cfg) body = `<div class="row empty">${h(t('status.loading'))}</div>`;
   else body = `<div class="page-cards">${settingsCards(app, id, cfg).join('')}</div>`;
   const settingsFoot = page.group === 'settings' ? `<div class="page-foot ${app.state.dirty ? 'dirty' : ''}">

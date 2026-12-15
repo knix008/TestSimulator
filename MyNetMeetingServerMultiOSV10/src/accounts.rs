@@ -49,6 +49,12 @@ pub struct Account {
     /// A password reset under way: salted code and when it stops being good.
     #[serde(default)]
     pub reset: Option<(String, String, u64)>,
+    /// Two-step sign-in (totp.rs).
+    #[serde(default)]
+    pub two_factor: crate::totp::TwoFactor,
+    /// The directory's own id of it (SCIM, or the entry's name in LDAP).
+    #[serde(default)]
+    pub external: String,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -65,6 +71,8 @@ pub struct Session {
 pub struct Accounts {
     pub list: Vec<Account>,
     pub sessions: Vec<Session>,
+    #[serde(default)]
+    pub groups: Vec<crate::groups::Group>,
 }
 
 pub fn hash_password(password: &str) -> String {
@@ -171,9 +179,58 @@ impl Accounts {
             sso: false,
             defaults: Value::Null,
             reset: None,
+            two_factor: Default::default(),
+            external: String::new(),
         };
         self.list.push(a.clone());
         Ok(a)
+    }
+
+    /// An account the organization's directory gives (SCIM, LDAP): an ID, an email or both; signing in
+    /// is the directory's matter unless it sends a password too.
+    pub fn provision(&mut self, login: &str, email: &str, name: &str, external: &str, password: Option<&str>) -> Result<Account, &'static str> {
+        let email = email.trim().to_lowercase();
+        let login = login.trim().to_lowercase();
+        // An ID this server would not take: the email serves as one.
+        let login = if !login.is_empty() && !valid_login(&login) && valid_email(&email) { String::new() } else { login };
+        if !login.is_empty() && !valid_login(&login) {
+            return Err("account.badLogin");
+        }
+        if (login.is_empty() || !email.is_empty()) && !valid_email(&email) {
+            return Err("account.badEmail");
+        }
+        if password.is_some_and(|p| p.chars().count() < MIN_PASSWORD) {
+            return Err("account.weakPassword");
+        }
+        if self.login_taken(&login, "") || self.login_taken(&email, "") {
+            return Err("account.exists");
+        }
+        let name: String = name.trim().chars().filter(|c| !c.is_control()).take(60).collect();
+        let a = Account {
+            id: new_salt()[..16].to_string(),
+            name: if !name.is_empty() { name } else if login.is_empty() { email.split('@').next().unwrap_or("").to_string() } else { login.clone() },
+            login,
+            email,
+            password: password.map(hash_password).unwrap_or_default(),
+            role: "user".into(),
+            disabled: false,
+            created_at: now_ms(),
+            last_login: 0,
+            pmi: String::new(),
+            meetings: Vec::new(),
+            sso: true,
+            defaults: Value::Null,
+            reset: None,
+            two_factor: Default::default(),
+            external: external.chars().take(400).collect(),
+        };
+        self.list.push(a.clone());
+        Ok(a)
+    }
+
+    /// What this account's groups fix and allow.
+    pub fn policy(&self, account: &str) -> crate::groups::Policy {
+        crate::groups::policy_of(&self.groups, account)
     }
 
     pub fn get(&self, id: &str) -> Option<&Account> {
@@ -212,6 +269,8 @@ impl Accounts {
             sso,
             defaults: Value::Null,
             reset: None,
+            two_factor: Default::default(),
+            external: String::new(),
         };
         self.list.push(a.clone());
         Ok(a)
@@ -273,7 +332,8 @@ impl Accounts {
 
     /// A six-digit code to reset the password with (good for 30 minutes); the code itself goes by mail.
     pub fn start_reset(&mut self, email: &str) -> Option<(Account, String)> {
-        let a = self.list.iter_mut().find(|a| a.email == email.trim().to_lowercase() && !a.disabled)?;
+        // (Not for an account that signs in with the organization's directory.)
+        let a = self.list.iter_mut().find(|a| a.email == email.trim().to_lowercase() && !a.disabled && (a.external.is_empty() || !a.password.is_empty()))?;
         let code = format!("{:06}", rand::random::<u32>() % 1_000_000);
         let salt = new_salt();
         a.reset = Some((salt.clone(), crate::config::salted(&salt, &code), now_ms() + 30 * 60_000));
@@ -299,6 +359,9 @@ impl Accounts {
     pub fn remove(&mut self, id: &str) -> Option<Account> {
         let i = self.list.iter().position(|a| a.id == id)?;
         self.sessions.retain(|s| s.account != id);
+        for g in self.groups.iter_mut() {
+            g.members.retain(|m| m != id);
+        }
         Some(self.list.remove(i))
     }
 }
@@ -310,6 +373,7 @@ impl Account {
             "id": self.id, "login": self.login, "email": self.email, "name": self.name, "role": self.role, "disabled": self.disabled,
             "createdAt": self.created_at, "lastLogin": self.last_login, "pmi": self.pmi, "sso": self.sso,
             "hasPassword": !self.password.is_empty(), "defaults": self.defaults, "meetings": self.meetings.len(),
+            "twoFactor": self.two_factor.on, "recoveryLeft": self.two_factor.recovery.len(), "directory": !self.external.is_empty(),
         })
     }
 }

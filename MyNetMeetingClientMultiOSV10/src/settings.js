@@ -2,6 +2,7 @@
 // look and sounds), kept in localStorage. What the app keeps besides (servers, meetings) is meet/store.js.
 import { normalizeCustom } from './themes.js';
 import { AVATARS } from './meet/avatar.js';
+import { VIDEO_BACKGROUNDS } from './meet/backdrops.js';
 
 export const STORAGE_KEY = 'mynetmeeting.settings.v1';
 export const FONT_SIZE = { min: 10, max: 20 };
@@ -70,10 +71,18 @@ export function defaultSettings(language = 'ko') {
     echoCancel: true,
     autoGain: true,
     micVolume: 100,
+    /** The microphone as it is (music): nothing taken away, a higher quality; and its two sides apart. */
+    originalSound: false,
+    stereo: false,
     quality: 'normal',
     filter: 'none',
     background: 'none',
     backgroundImage: '',
+    /** The moving background (meet/backdrops.js); the token changes with the user's own video. */
+    backgroundVideo: 'aurora',
+    backgroundVideoToken: '',
+    /** Hand signs shown to the camera send reactions (meet/gestures.js). */
+    gestures: false,
     light: 0,
     /** Touching up the face (meet/media.js), 0…100. */
     touchUp: 0,
@@ -88,6 +97,11 @@ export function defaultSettings(language = 'ko') {
     /** After creating a meeting its invitation (link, code, passcode) opens, ready to copy. */
     inviteOnCreate: true,
     confirmLeave: true,
+    /** The sign language interpreters' window, and where it was put (meet/signview.js). */
+    showSign: true,
+    signBox: null,
+    /** How the presenter is shown over what is shared (meet/share.js). */
+    shareFace: { corner: 'br', size: 22, shape: 'circle' },
     layout: 'auto',
     /** Side by side: the shared screen's share of the width (0.25–0.8). */
     sideRatio: 0.6,
@@ -146,7 +160,11 @@ export function normalizeSettings(raw = {}, language) {
   if (!['off', 'low', 'high'].includes(s.noise)) s.noise = base.noise;
   if (!['low', 'normal', 'high'].includes(s.quality)) s.quality = base.quality;
   if (!['none', 'warm', 'cool', 'mono', 'sepia', 'bright', 'contrast', 'vivid'].includes(s.filter)) s.filter = base.filter;
-  if (!['none', 'focus', 'blur', 'dim', 'image'].includes(s.background)) s.background = base.background;
+  if (!['none', 'focus', 'blur', 'dim', 'image', 'video'].includes(s.background)) s.background = base.background;
+  if (!VIDEO_BACKGROUNDS.includes(s.backgroundVideo)) s.backgroundVideo = base.backgroundVideo;
+  if (typeof s.backgroundVideoToken !== 'string') s.backgroundVideoToken = '';
+  if (!s.signBox || ![s.signBox.x, s.signBox.y, s.signBox.w].every(Number.isFinite)) s.signBox = null;
+  if (!s.shareFace || typeof s.shareFace !== 'object') s.shareFace = base.shareFace;
   if (!AVATARS.includes(s.avatar)) s.avatar = base.avatar;
   if (!CAPTION_LANGS.includes(s.captionLang)) s.captionLang = base.captionLang;
   if (!CAPTION_ENGINES.includes(s.captionEngine)) s.captionEngine = base.captionEngine;
@@ -199,6 +217,11 @@ export function loadSettings(storage = globalThis.localStorage) {
   }
 }
 
+/** The desktop app keeps the settings in a file too: the page's storage reaches the disk seconds later. */
+let keeper = null;
+export const keepSettingsWith = (fn) => { keeper = fn; };
+
 export function storeSettings(settings, storage = globalThis.localStorage) {
   try { storage?.setItem(STORAGE_KEY, JSON.stringify(settings)); } catch { /* private mode */ }
+  keeper?.(settings);
 }

@@ -99,6 +99,8 @@ export class Page {
     const box = await this.waitFor((s) => {
       const el = document.querySelector(s);
       if (!el) return null;
+      // As a person would: what is below the fold is scrolled to first.
+      el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
       const r = el.getBoundingClientRect();
       return r.width && r.height ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : null;
     }, { message: `no visible ${selector}` }, selector);

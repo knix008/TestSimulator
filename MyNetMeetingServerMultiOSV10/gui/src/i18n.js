@@ -3,8 +3,9 @@
 import ko from './i18n/ko.js';
 import en from './i18n/en.js';
 import server from './i18n/server.js';
+import plus from './i18n/plus.js';
 
-for (const [key, [koText, enText]] of Object.entries(server)) { ko[key] = koText; en[key] = enText; }
+for (const [key, [koText, enText]] of Object.entries({ ...server, ...plus })) { ko[key] = koText; en[key] = enText; }
 
 export const DICTIONARIES = { ko, en };
 let language = 'ko';

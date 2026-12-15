@@ -53,6 +53,29 @@ const { token } = await admin('login', { user: 'admin', password: PASSWORD });
 await admin('addUser', { login: 'mina', name: 'Mina Park', email: 'mina@example.org', password: 'example-pass' }, token);
 await admin('addUser', { login: 'alex', name: 'Alex Kim', email: '', password: 'example-pass' }, token);
 
+// Two groups with policies, and a survey with answers.
+const users = (await admin('users', {}, token)).ok;
+const ids = Object.fromEntries(users.map((u) => [u.login, u.id]));
+await admin('saveGroup', { name: 'Sales', members: [ids.mina, ids.alex], policy: { settings: { waitingRoom: true, share: 'hosts' }, live: false, maxPeople: 50 } }, token);
+await admin('saveGroup', { name: 'Trainees', members: [ids.alex], policy: { cloudRecord: false, dialOut: false, maxMinutes: 60, twoFactor: true } }, token);
+const asker = person('Mina Park');
+await asker.hello();
+asker.send({ t: 'create', title: 'Design review', settings: { waitingRoom: false, survey: { title: 'How was the review?', questions: [{ id: 1, kind: 'rating', text: 'Was the meeting useful?', required: true }, { id: 2, kind: 'choice', text: 'Again next month?', options: ['Yes', 'No'] }, { id: 3, kind: 'text', text: 'Anything else to say?' }] } } });
+const review = (await asker.expect('created')).code;
+const answers = [['Alex Kim', { 1: 5, 2: [0], 3: 'The sketches helped a lot.' }], ['Jordan Lee', { 1: 4, 2: [0] }], ['Sam Choi', { 1: 3, 2: [1], 3: 'A little shorter next time.' }]];
+for (const [name, values] of answers) {
+  const p = person(name);
+  await p.hello();
+  p.send({ t: 'join', code: review.replace(/-/g, '') });
+  await p.expect('joined');
+  p.send({ t: 'leave' });
+  const { ticket } = await p.expect('survey');
+  p.send({ t: 'surveyAnswer', ticket, values, anonymous: false });
+  await p.expect('surveyThanks');
+}
+asker.send({ t: 'end' });
+await sleep(300);
+
 const browser = await launchBrowser(process.env.MYMEET_BROWSER);
 const page = await browser.page();
 await page.size(1280, 800);
@@ -74,11 +97,16 @@ try {
     await page.waitFor(() => document.querySelector('#toolbar'), { message: 'logged in' });
     await page.waitFor(() => (globalThis.__mymeetserver.state.meetings ?? []).length >= 2, { timeout: 15000, message: 'meetings' });
     await shot(dir, 'start');
-    for (const id of ['dashboard', 'meetings', 'connections', 'scheduled', 'history', 'recordings', 'users', 'server', 'security', 'limits', 'network', 'storage', 'phone', 'mail', 'integrations', 'ai', 'startup']) {
+    for (const id of ['dashboard', 'meetings', 'connections', 'scheduled', 'history', 'recordings', 'users', 'groups', 'surveys', 'server', 'security', 'limits', 'network', 'storage', 'phone', 'mail', 'integrations', 'ai', 'startup']) {
       await run(`page:${id}`);
       await page.waitFor((p) => document.querySelector(`.page[data-page="${p}"]`), { message: id }, id);
       if (id === 'meetings') {
         await page.eval((c) => document.querySelector(`.meeting-row[data-value="${c}"] .name-cell`)?.click(), code);
+      }
+      if (id === 'surveys') {
+        await page.waitFor(() => document.querySelector('[data-page-action="survey-open"]'), { message: 'the survey' });
+        await page.eval(() => { document.querySelector('[data-page-action="survey-open"]').click(); });
+        await page.waitFor(() => document.querySelector('.survey-answers'), { message: 'its answers' });
       }
       if (id === 'storage') await page.eval(() => document.querySelector('[data-field="dbKind"]')?.closest('.card, section')?.scrollIntoView({ block: 'start' }));
       await shot(dir, id);

@@ -4,6 +4,7 @@
 // from the meeting app's (the two share one origin on a server).
 // One `@@{json}` line per test (see cdp.mjs suite()).
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -90,7 +91,7 @@ await test('translations: every page, its description and the settings each show
   const missing = [];
   for (const p of pages.PAGES) for (const k of [`page.${p.id}`, `page.${p.id}.desc`]) if (!(k in ko)) missing.push(k);
   for (const keys of Object.values(pages.PAGE_KEYS)) for (const k of keys) for (const key of [`cfg.${k}`, `cfg.${k}.hint`]) if (!LISTS.has(k) && !(key in ko)) missing.push(key);
-  for (const k of ['admin', 'create', 'aiKey', 'ssoSecret', 'smtp', 'cluster']) for (const key of [`secret.${k}`, `secret.${k}.title`, `secret.${k}.hint`, `confirm.clear.${k}`]) if (!(key in ko)) missing.push(key);
+  for (const k of ['admin', 'create', 'aiKey', 'ssoSecret', 'smtp', 'cluster', 'ldap']) for (const key of [`secret.${k}`, `secret.${k}.title`, `secret.${k}.hint`, `confirm.clear.${k}`]) if (!(key in ko)) missing.push(key);
   for (const k of ['host', 'cohost', 'participant', 'viewer']) if (!(`role.${k}` in ko)) missing.push(`role.${k}`);
   for (const k of ['desktop', 'web', 'phone']) if (!(`device.${k}` in ko)) missing.push(`device.${k}`);
   for (const k of ['none', 'daily', 'weekly', 'monthly', 'always']) if (!(`repeat.${k}` in ko)) missing.push(`repeat.${k}`);
@@ -133,8 +134,8 @@ await test('icons: every icon the GUI names by a literal is drawn', () => {
 await test('settings: every setting the server takes is on a settings page (or set by its own button)', () => {
   const taken = new Set([...rust('config.rs').matchAll(/\b[snb]\("([a-z][a-zA-Z]+)"\)/g)].map((m) => m[1]));
   const onPage = new Set(Object.values(pages.PAGE_KEYS).flat());
-  // The secret popups (admin password, creation password, AI key, SSO client secret, SMTP password, cluster secret).
-  const ownButton = new Set(['aiKey', 'ssoClientSecret', 'smtpPassword', 'clusterSecret']);
+  // The secret popups (admin password, creation password, AI key, SSO client secret, SMTP password, cluster secret, directory password).
+  const ownButton = new Set(['aiKey', 'ssoClientSecret', 'smtpPassword', 'clusterSecret', 'ldapBindPassword']);
   assert.deepEqual([...taken].filter((k) => !onPage.has(k) && !ownButton.has(k)), []);
   assert.ok(taken.size >= 20, `the server takes ${taken.size} settings`);
 });
@@ -260,6 +261,20 @@ await test('documents: the guide and the tutorial in both languages, same sectio
     assert.deepEqual(pics(ko).map((p) => p.replace('/ko/', '/')), pics(en).map((p) => p.replace('/en/', '/')), `${name}: the same pictures`);
     for (const p of [...pics(ko), ...pics(en)]) assert.ok(statSync(join(docs, p)).size > 1000, p);
   }
+});
+
+await test('QR codes: the sizes of the versions, the fixed patterns, and a picture an independent reader has read', async () => {
+  const { qrMatrix, qrSvg } = await load('ui/qr.js');
+  assert.equal(qrMatrix('a', 'L').length, 21);
+  assert.equal(qrMatrix('x'.repeat(2000), 'L').length, 33 * 4 + 17);
+  const m = qrMatrix('https://192.168.0.10:47800/#123-4567-890', 'M');
+  for (const [x, y] of [[0, 0], [m.length - 7, 0], [0, m.length - 7]]) {
+    assert.equal([...Array(7).keys()].map((i) => m[y].slice(x, x + 7).map((d, j) => Number(m[y + i][x + j])).join('')).join('/'), '1111111/1000001/1011101/1011101/1011101/1000001/1111111');
+  }
+  const hash = createHash('sha256').update(m.map((r) => r.map(Number).join('')).join('')).digest('hex').slice(0, 16);
+  assert.equal(hash, 'b728d53e5f9bb0f6', 'the picture that a reader (ZXing) read back as this text');
+  assert.throws(() => qrMatrix('x'.repeat(3000)), RangeError);
+  assert.match(qrSvg('a', { label: 'a "b"' }), /^<svg [^>]*aria-label="a &#34;b&#34;"/);
 });
 
 await test('the banned word is nowhere: code, tests, tools, settings files and documents', () => {

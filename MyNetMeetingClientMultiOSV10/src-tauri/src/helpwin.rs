@@ -79,7 +79,7 @@ pub async fn open_window(app: AppHandle, kind: String, title: String, width: f64
         .visible(false)
         .inner_size(width, height)
         .theme(dark.map(|dark| if dark { tauri::Theme::Dark } else { tauri::Theme::Light }))
-        .additional_browser_args(&crate::browser_args())
+        .additional_browser_args(&crate::desktop::browser_args())
         .disable_drag_drop_handler()
         .initialization_script(script);
     if kind == "chat" {
@@ -98,6 +98,11 @@ pub async fn open_window(app: AppHandle, kind: String, title: String, width: f64
         builder = builder.parent(parent).map_err(|error| error.to_string())?;
     }
     let window = builder.build().map_err(|error| error.to_string())?;
+    // The windows that can be sized open as they were left.
+    if resizable {
+        crate::winstate::restore(&window);
+        crate::winstate::follow(&window);
+    }
     // Shown by the page once drawn; if the page never says so (a load error), shown anyway.
     std::thread::spawn(move || {
         std::thread::sleep(std::time::Duration::from_secs(4));
@@ -126,6 +131,9 @@ pub fn window_ready(app: AppHandle, window: WebviewWindow, width: Option<f64>, h
 /// Closes the calling window (its title row's close button, Esc).
 #[tauri::command]
 pub fn window_close(window: WebviewWindow) {
+    if window.is_resizable().unwrap_or(false) {
+        crate::winstate::keep(&window);
+    }
     let _ = window.destroy();
 }
 

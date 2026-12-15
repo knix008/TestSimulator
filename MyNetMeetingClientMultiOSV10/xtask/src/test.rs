@@ -249,7 +249,7 @@ fn rust(r: &mut Runner) -> Result<()> {
     let mut pending_fail: Vec<String> = Vec::new();
     let mut output = String::new();
     let mut seen = 0;
-    let (ok, stderr) = lines_of(util::command("cargo").args(["test", "-p", "mynetmeeting-app", "--no-fail-fast", "--color", "never"]), |line| {
+    let (ok, stderr) = lines_of(util::command("cargo").args(["test", "-p", "mynetmeeting-app", "-p", "xtask", "--no-fail-fast", "--color", "never"]), |line| {
         output.push_str(line);
         output.push('\n');
         if let Some(rest) = line.strip_prefix("     Running ") {

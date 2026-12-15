@@ -15,8 +15,8 @@ applyTheme(resolveTheme(settings.theme, globalThis.matchMedia?.('(prefers-color-
 applyFont({ fontWeight: 400, fontStyle: 'normal', ...settings });
 installDropdowns(document);
 installTooltips(document);
-// A browser window can be narrower than the app's minimum width (a desktop window cannot): scroll sideways then.
-if (!window.__TAURI_INTERNALS__) document.documentElement.classList.add('is-web');
+// A browser window can be narrower than the app's minimum width (a desktop window cannot; a phone's is): scroll sideways then.
+if (!window.__TAURI_INTERNALS__ || globalThis.__MYMEET_MOBILE__) document.documentElement.classList.add('is-web');
 const kind = windowKind();
 if (kind) bootWindow(kind);
 else import('./app.js').then(({ boot }) => boot());

@@ -4,12 +4,12 @@
 // transfers, statistics), status bar; and the start page. The same page runs in the desktop app
 // (Tauri) and, served by the meeting server, in a browser (guests join without installing anything).
 import { getCurrentWindow, listen as listenEvent } from './platform/tauriapi.js';
-import { host, isDesktop } from './platform/api.js';
+import { host, isDesktop, isMobile } from './platform/api.js';
 import { switchFlag } from './flags.js';
 import { formatBytes, getLanguage, setLanguage, t } from './i18n.js';
 import { icon } from './icons.js';
 import { applyFont, applyTheme, CUSTOM, customTheme, DARK_THEMES, LIGHT_THEMES, randomThemeId, resolveTheme, SYSTEM, themeName } from './themes.js';
-import { ANIMATIONS, defaultSettings, loadSettings, motionFactor, normalizeSettings, PANEL_MAX, PANEL_MIN, storeSettings, BOTTOM_MAX_SHARE, BOTTOM_TABS, LAYOUT_IDS } from './settings.js';
+import { ANIMATIONS, defaultSettings, keepSettingsWith, loadSettings, motionFactor, normalizeSettings, PANEL_MAX, PANEL_MIN, storeSettings, BOTTOM_MAX_SHARE, BOTTOM_TABS, LAYOUT_IDS } from './settings.js';
 import { escapeHtml, isMac, keyLabel, pointerDrag } from './ui/dom.js';
 import { AnimatedBackground } from './ui/background.js';
 import { paintImage, pickImage, storedImage } from './ui/bgimage.js';
@@ -26,10 +26,14 @@ import { openWindow } from './helpwin.js';
 import { BOTTOM_ICONS, bottomBody, leftHtml, logRow, logText, PAGE_ICONS, RIGHT_TAB_ICONS, rightHtml, rightTabs, STATUS_LIST, transcriptRow } from './panels.js';
 import * as D from './dialogs.js';
 import * as M from './meetdialogs.js';
+import * as P from './dialogs-plus.js';
+import { faceMenu, shareBarHtml, updateClock } from './sharebar.js';
 import { Session, toHosts } from './meet/session.js';
 import { Stage, LAYOUT_ICONS } from './meet/stage.js';
 import { SCENES } from './meet/scenes.js';
 import { Whiteboard } from './meet/whiteboard.js';
+import { SignView } from './meet/signview.js';
+import { chaptersOf, cuesOf, marksOf, srtOf, vttOf } from './meet/cues.js';
 import { Camera, Microphone, listDevices, mediaError, screenSupported } from './meet/media.js';
 import { parseCode, parseLink } from './meet/link.js';
 import { setSoundSpeaker } from './meet/sounds.js';
@@ -38,13 +42,17 @@ import { addRecent, clearRecent, forgetServer, loadStore, nextStart, putRegistra
 
 const root = document.querySelector('#app');
 const desktop = isDesktop();
-const appWindow = desktop ? getCurrentWindow() : null;
+/** A window of its own on a computer (a phone's program has one screen). */
+const windowed = desktop && !isMobile();
+const appWindow = windowed ? getCurrentWindow() : null;
+// What the user arranged (dashboard cards, panels, theme …) is also written to a file at once.
+if (desktop) keepSettingsWith((settings) => { void host('data_set', { key: 'windowSettings', value: settings }).catch(() => {}); });
 const VERSION = globalThis.__MYMEET_BUILD__?.version ?? '1.0.0';
 const APP_ICON = new URL('../assets/icon-256.png', import.meta.url).href;
 const h = escapeHtml;
 const prefersDark = () => Boolean(globalThis.matchMedia?.('(prefers-color-scheme: dark)').matches);
 const REACTIONS = ['👍', '👏', '😂', '😮', '❤️', '🎉', '🙌', '🤔'];
-const MEDIA_KEYS = ['mic', 'noise', 'echoCancel', 'autoGain', 'micVolume', 'camera', 'quality', 'filter', 'background', 'backgroundImage', 'light', 'touchUp', 'captionTranslate'];
+const MEDIA_KEYS = ['mic', 'noise', 'echoCancel', 'autoGain', 'micVolume', 'camera', 'quality', 'filter', 'background', 'backgroundImage', 'backgroundVideo', 'backgroundVideoToken', 'light', 'touchUp', 'avatar', 'originalSound', 'stereo', 'gestures', 'captionTranslate'];
 
 const state = {
   settings: loadSettings(),
@@ -68,6 +76,11 @@ const state = {
   chatReactFor: 0,
   chatEditing: 0,
   chatEditText: '',
+  /** Team chat: the message being changed, the one whose reactions are picked, what is written in the thread. */
+  teamEditing: 0,
+  teamEditText: '',
+  teamReactFor: 0,
+  threadDraft: '',
   /** The chat is in a window of its own (ui/chatwin.js). */
   chatOut: false,
   qaFilter: 'all',
@@ -189,6 +202,7 @@ const app = {
   /** A chat picture's address for its preview ('' while it loads; then it is put in). */
   chatImage: (file) => imageSrc(file, session.welcome?.token ?? '', (id, url) => showLoaded(document, id, url)),
   desktop,
+  windowed,
   version: VERSION,
   notify,
   errorText,
@@ -239,6 +253,7 @@ function updateSettings(patch) {
   if (media.length) session.mediaSettingsChanged(media).catch(() => {});
   if ('speaker' in patch) setSoundSpeaker(state.settings.speaker);
   if ('showCaptions' in patch) stage?.drawCaptions(state.settings.showCaptions);
+  if ('showSign' in patch || 'signBox' in patch) signView?.update();
   if (['layout', 'pageSize', 'hideSelf', 'hideNoVideo', 'mirror', 'speaker'].some((k) => k in patch)) { state.view.page = 0; stage?.update(); renderMeetingBar(); }
   updateBackgroundState();
   if (['animation', 'backgroundKind', 'screenTransition', 'animationRandom', 'animationInterval', 'startCardOpacity', 'screenTransitionBack', 'showStartPage'].some((k) => k in patch) && state.showStart) renderStartPage();
@@ -374,6 +389,19 @@ async function deleteScheduled(value) {
   renderAll();
 }
 
+/** Control is given once the system allows it (macOS and Wayland ask their own question). */
+async function giveControl(to) {
+  try {
+    await host('rc_prepare');
+    session.grantControl(to);
+  } catch (error) {
+    session.denyControl(to);
+    const code = String(error?.message ?? error);
+    notify('error', t(`error.${code}`, null, t('error.rc.blocked')));
+  }
+  later('bar');
+}
+
 /** A share without a camera: a new meeting where one shares the screen at once. */
 async function shareOnly() {
   if (session.phase !== 'idle' && !(await leaveFirst())) return;
@@ -408,6 +436,111 @@ async function shareCamera() {
   if (id === null || id === '') return;
   await session.startScreen({ camera: id.startsWith('#') ? '' : id });
 }
+
+/** The screen is shared first when it is not yet: what follows is done to it. */
+async function shareFirst() {
+  if (session.local.screen) return true;
+  if (!screenSupported()) { notify('error', t('share.unsupported')); return false; }
+  await session.startScreen({ audio: state.settings.shareAudio });
+  return session.local.screen;
+}
+
+async function shareRegion() {
+  if (!(await shareFirst())) return;
+  const r = await P.regionPopup(app);
+  if (r) await session.shareRegion(r.region);
+}
+
+async function shareVideo(file = null) {
+  const picked = file ?? await pickFile('video/*');
+  if (picked) await session.shareVideo(picked);
+}
+
+/** Oneself over what is shared: on, off, or another shape, corner or size (kept for the next time). */
+async function shareFace(patch = null) {
+  if (!(await shareFirst())) return;
+  const now = session.share.face;
+  const next = { ...state.settings.shareFace, ...(patch ?? { on: !now.on }) };
+  try { await session.shareFace(next); } catch (e) { notify('error', t(mediaError(e))); return; }
+  updateSettings({ shareFace: { corner: next.corner, size: next.size, shape: next.shape } });
+}
+
+function shareMenu(anchor) {
+  const on = session.local.screen;
+  const item = (id) => ({ label: labelOf(id), glyph: glyphOf(id), disabled: !commandEnabled(id), checked: commands[id].checked?.(), run: () => run(id) });
+  showMenu([item('share'), item('shareRegion'), item('shareVideo'), item('shareCamera'), '-', item('shareFace'),
+    { label: t('slides.let'), glyph: 'presentation', disabled: !on, run: () => slidesMenu(anchor) },
+    '-', { label: t('pref.shareAudio'), glyph: 'speaker', checked: state.settings.shareAudio, disabled: on, run: () => updateSettings({ shareAudio: !state.settings.shareAudio }) }], anchor);
+}
+
+/** Who may turn the presenter's slides: checked; chosen again, they may not any more. */
+function slidesMenu(anchor) {
+  const may = session.slideTurners;
+  const others = [...session.people.values()].filter((p) => !p.waiting && p.id !== session.myId && p.device !== 'phone');
+  showMenu(others.length ? others.map((p) => ({ label: p.name, glyph: 'user', checked: may.includes(p.id), run: () => session.slides(may.includes(p.id) ? 'revoke' : 'grant', p.id) })) : [{ label: t('slides.nobody'), glyph: 'info', disabled: true }], anchor);
+}
+
+const pickFile = (accept = '', multiple = false) => new Promise((resolve) => {
+  const input = Object.assign(document.createElement('input'), { type: 'file', accept, multiple });
+  input.addEventListener('change', () => resolve(multiple ? [...(input.files ?? [])] : input.files?.[0] ?? null));
+  input.addEventListener('cancel', () => resolve(multiple ? [] : null));
+  input.click();
+});
+
+/** The bar over the stage while one shares, or may turn someone's slides. */
+function renderShareBar() {
+  const box = root.querySelector('[data-share-bar-host]');
+  if (!box) return;
+  const html = session.inMeeting ? shareBarHtml(session) : '';
+  if (box.dataset.html === html) return;
+  // The film's clock alone does not draw the bar again (its slider may be held).
+  box.dataset.html = html;
+  box.innerHTML = html;
+  stage?.size();
+}
+
+// ───────────────────────── sign language, the survey, chapters, boards, notifications
+
+async function signSetup() {
+  const ids = await P.signPopup(app);
+  if (ids) { session.hostAction('sign', { ids }); updateSettings({ showSign: true }); }
+}
+
+function signMenu(anchor) {
+  const on = (session.m?.sign ?? []).length > 0;
+  if (!on && session.isMod) return signSetup();
+  return showMenu([
+    { label: t(state.settings.showSign ? 'sign.hide' : 'sign.show'), glyph: state.settings.showSign ? 'hideSelf' : 'eye', run: () => updateSettings({ showSign: !state.settings.showSign }) },
+    ...(session.isMod ? [{ label: t('sign.choose'), glyph: 'gear', run: signSetup }] : []),
+  ], anchor);
+}
+
+async function surveySetup() {
+  const form = await P.surveyEditPopup(app);
+  if (!form) return;
+  session.hostAction('set', { key: 'survey', value: form.questions.length ? form : null });
+  notify('success', t(form.questions.length ? 'survey.saved' : 'survey.removed'));
+}
+
+async function markChapter() {
+  const title = await D.promptPopup({ title: t('chapter.title'), label: t('chapter.name'), placeholder: t('chapter.hint'), max: 100, glyph: 'chapter' });
+  if (!title) return;
+  session.hostAction('chapter', { title });
+  notify('success', t('chapter.marked', { title }));
+}
+
+async function pushSetup() {
+  const now = await session.pushState();
+  const on = now === 'on';
+  const choices = [{ id: '', label: t('action.close'), glyph: 'close' }, ...(on ? [{ id: 'off', label: t('push.turnOff'), glyph: 'unlink', danger: true }, { id: 'test', label: t('push.test'), glyph: 'notify', primary: true }] : now === 'ask' ? [{ id: 'on', label: t('push.turnOn'), glyph: 'notify', primary: true }] : [])];
+  const what = await D.choicePopup({ kind: 'push', title: t('push.title'), message: `${t('push.tip')}. ${t(`push.state.${now}`)}`, glyph: 'notify', choices });
+  if (what === 'on') { await session.pushOn(getLanguage()); notify('success', t('push.on')); }
+  if (what === 'off') { await session.pushOff(); notify('info', t('push.offNow')); }
+  if (what === 'test') notify('success', t('push.tested', { n: await session.pushTest() }));
+}
+
+/** An anchor for a menu: the command's button, or the "more" button it went into. */
+const anchorOf = (ctx, id) => [ctx?.anchor, root.querySelector(`.control-bar [data-command="${id}"]`), root.querySelector('[data-cb-more]'), root.querySelector('[data-menu="tools"]')].find((el) => el && el.getBoundingClientRect().width > 0);
 
 function recordingSources() {
   const tiles = [];
@@ -451,7 +584,7 @@ async function togglePip() {
 
 async function toggleFullscreen() {
   state.fullscreen = !state.fullscreen;
-  if (desktop) await host('set_fullscreen', { on: state.fullscreen }).catch(() => {});
+  if (windowed) await host('set_fullscreen', { on: state.fullscreen }).catch(() => {});
   else if (state.fullscreen) await document.documentElement.requestFullscreen?.().catch(() => {});
   else if (document.fullscreenElement) await document.exitFullscreen().catch(() => {});
   root.classList.toggle('fullscreen', state.fullscreen);
@@ -461,7 +594,7 @@ async function toggleFullscreen() {
 
 /** A small window on top of the others with just the stage (desktop). */
 async function toggleMini() {
-  if (!desktop) return togglePip();
+  if (!windowed) return togglePip();
   state.mini = !state.mini;
   root.classList.toggle('mini', state.mini);
   await host('set_mini', { on: state.mini, width: 420, height: 300 }).catch(() => {});
@@ -515,7 +648,7 @@ function layoutMenu(anchor) {
 /** Asks for the ID and password of this server (once at a time). */
 async function accountSignIn({ required = false } = {}) {
   if (findPopup('account-sign-in')) return;
-  const me = await D.accountSignInPopup(app, { server: session.conn.server || session.conn.address, required, signIn: (login, password) => session.signInAccount(login, password), signUp: commandEnabled('accountSignUp'), forgot: Boolean(session.welcome?.mail) });
+  const me = await D.accountSignInPopup(app, { server: session.conn.server || session.conn.address, required, signIn: (login, password, code) => session.signInAccount(login, password, code), signUp: commandEnabled('accountSignUp'), forgot: Boolean(session.welcome?.mail) });
   if (me === 'signUp') return accountSignUp();
   if (me === 'forgot') return accountForgot();
   if (me) notify('success', t('account.signedIn', { name: me.name || me.login || me.email }));
@@ -548,6 +681,8 @@ async function accountForgot() {
     fields: [['code', 'key', 'account.code', 'text'], ['password', 'password', 'account.newPassword', 'password'], ['again', 'password', 'account.again', 'password']],
     send: (v) => session.resetPassword({ email: sent.email, code: v.code, password: v.password }),
   });
+  // With the two-step sign-in the new password alone signs nobody in.
+  if (me?.op === 'passwordReset') { notify('success', t('account.resetDone')); return accountSignIn(); }
   if (me) notify('success', t('account.signedIn', { name: me.name || me.login || me.email }));
   later('menubar', 'status', 'start');
 }
@@ -607,12 +742,32 @@ function immersiveMenu(anchor) {
 
 function teamOpen(id) {
   if (!session.team?.channels.has(id)) return;
-  if (state.teamOpen !== id) state.teamDraft = '';
+  if (state.teamOpen !== id) { Object.assign(state, { teamDraft: '', threadDraft: '', teamEditing: 0, teamReactFor: 0 }); session.team.thread = null; }
   state.teamOpen = id;
   if (!session.team.messages.has(id)) session.teamHistory(id);
   session.teamMarkRead(id);
   if (state.settings.page !== 'team' || state.showStart) goPage('team'); else later('center', 'left');
 }
+
+/** Files into the conversation, or into the thread that is open. */
+async function teamFiles(files, thread = 0) {
+  const channel = state.teamOpen;
+  const max = (session.welcome?.maxFileMb ?? 100) * 1048576;
+  for (const [i, file] of files.entries()) {
+    if (file.size > max) { notify('error', t('chat.tooBig', { size: formatSize(max) })); continue; }
+    const entry = { id: `up-${Date.now()}-${i}`, name: file.name, upload: true, done: 0, total: file.size, at: Date.now() };
+    state.transfers.push(entry);
+    renderTransfers();
+    try {
+      await session.teamUpload(channel, file, { thread, onProgress: (p) => { entry.done = p.done; entry.total = p.total || entry.total; renderTransfers(); } });
+      entry.done = entry.total;
+      entry.finished = true;
+    } catch (e) { entry.error = errorText(e); notify('error', t('chat.uploadFailed', { error: entry.error })); }
+    renderTransfers();
+  }
+}
+
+const teamMsg = (id) => session.team?.messages.get(state.teamOpen)?.find((m) => m.id === id) ?? session.team?.thread?.messages.find((m) => m.id === id);
 
 async function teamNewChannel() {
   const r = await M.teamChannelPopup(app);
@@ -695,6 +850,8 @@ function personMenu(p, anchor, kind = 'cam') {
     items.push({ label: t('people.volume'), glyph: 'speaker', run: () => volumePopup(p) });
     if (!mod) items.push({ label: t('report.menu'), glyph: 'flag', run: async () => { const r = await M.reportPopup(p); if (r) session.report(p.id, r.reason, r.text); } });
     if (kind === 'screen' && desktop && session.rcOwner !== p.id) items.push({ label: t('rc.request'), glyph: 'remoteControl', run: () => { session.requestControl(p.id); notify('info', t('rc.requested', { name: p.name })); } });
+    if (kind === 'screen' && session.slidesOf !== p.id) items.push({ label: t('slides.request'), glyph: 'presentation', run: () => { session.slides('request', p.id); notify('info', t('slides.requested', { name: p.name })); } });
+    if (kind === 'screen' && session.slidesOf === p.id) items.push({ label: t('slides.end'), glyph: 'close', run: () => session.slides('stop', p.id) });
     if (kind === 'screen' && session.rcOwner === p.id) items.push({ label: t('rc.stop'), glyph: 'stopControl', run: () => session.stopControl() });
   }
   if (mod && !(p.role === 'host' && !host)) {
@@ -710,6 +867,7 @@ function personMenu(p, anchor, kind = 'cam') {
       if (host && p.role !== 'cohost') items.push({ label: t('host.makeCohost'), glyph: 'cohost', run: () => session.hostAction('role', { id: p.id, role: 'cohost' }) });
       if (host && p.role === 'cohost') items.push({ label: t('host.removeCohost'), glyph: 'user', run: () => session.hostAction('role', { id: p.id, role: 'participant' }) });
       if (host) items.push({ label: t('host.makeHost'), glyph: 'crown', run: async () => { if (await confirmPopup({ title: t('host.makeHost'), message: t('host.makeHostConfirm', { name: p.name }), ok: t('host.makeHost'), cancel: t('action.cancel'), glyph: 'crown' })) session.hostAction('role', { id: p.id, role: 'host' }); } });
+      if (p.role !== 'viewer' && p.device !== 'phone') { const sign = session.m?.sign ?? []; const on = sign.includes(p.id); items.push({ label: t('sign.view'), glyph: 'signLanguage', checked: on, disabled: !on && sign.length >= 4, run: () => session.hostAction('sign', { ids: on ? sign.filter((x) => x !== p.id) : [...sign, p.id] }) }); }
       if (p.role === 'participant') items.push({ label: t(session.m?.settings?.webinar ? 'webinar.demote' : 'host.makeViewer'), glyph: 'viewer', run: () => session.hostAction('role', { id: p.id, role: 'viewer' }) });
       if (p.role === 'viewer') items.push({ label: t(session.m?.settings?.webinar ? 'webinar.promote' : 'host.makeParticipant'), glyph: 'user', run: () => session.hostAction('role', { id: p.id, role: 'participant' }) });
       items.push({ label: t(p.mayRecord ? 'host.disallowRecord' : 'host.allowRecord'), glyph: 'record', run: () => session.hostAction('allowRecord', { id: p.id, on: !p.mayRecord }) });
@@ -739,10 +897,19 @@ async function renameSelf() {
 let stage = null;
 let board = null;
 let boardHost = null;
+let signView = null;
 
 function ensureStage(hostEl) {
   if (stage && stage.host === hostEl && hostEl.contains(stage.root)) return;
   stage?.destroy();
+  signView?.close();
+  signView = new SignView(hostEl, {
+    people: () => (state.settings.showSign ? (session.m?.sign ?? []).map((id) => session.people.get(id)).filter((p) => p && !p.waiting) : []),
+    stream: (p) => session.streamOf(p, 'camera'),
+    box: () => state.settings.signBox,
+    onBox: (box) => updateSettings({ signBox: box }),
+    onHide: () => { updateSettings({ showSign: false }); notify('info', t('notice.signHidden')); },
+  });
   stage = new Stage(hostEl, {
     me: () => session.myId,
     people: () => [...session.people.values()].filter((p) => !p.waiting && p.room === (session.me?.room ?? 0)),
@@ -769,6 +936,7 @@ function ensureStage(hostEl) {
     get whiteboardHost() { return state.view.whiteboard ? boardHost : null; },
   });
   stage.update();
+  signView.update();
   stage.drawCaptions(state.settings.showCaptions);
 }
 
@@ -783,13 +951,22 @@ function ensureBoard() {
       send: (op) => session.wb(op),
       canDraw,
       onExport: (blob) => saveBlob(blob, `${t('wb.fileName')}-${session.code}.png`).then((path) => { if (path) notify('success', t('notice.saved', { path })); }),
-      prompt: (label) => D.promptPopup({ title: t('wb.title'), label, multiline: true }),
+      // A page's name is one line and starts with what it is now; the words on the board may be several.
+      prompt: (label, value) => D.promptPopup({ title: t('wb.title'), label, value: value ?? '', multiline: value === undefined, max: value === undefined ? 500 : 40 }),
+      pages: () => session.wbPages,
+      page: () => session.wbPage,
+      setPage: (id) => { session.wbPage = id; board.setOps(session.wbOps); },
+      isMod: () => session.isMod,
+      onBoards: () => run('boards'),
+      confirm: (message) => confirmPopup({ title: t('wb.pageRemove'), message, ok: t('action.delete'), cancel: t('action.cancel'), danger: true, glyph: 'trash' }),
     });
   }
   board.setOps(session.wbOps);
 }
 
 function dropStage() {
+  signView?.close();
+  signView = null;
   stage?.destroy();
   stage = null;
   board?.destroy();
@@ -915,6 +1092,20 @@ const commands = {
   video: { glyph: () => (session.local.video ? 'camera' : 'cameraOff'), label: () => (session.local.video ? 'action.stopVideo' : 'action.startVideo'), key: 'Ctrl+E', enabled: canTalk, checked: () => session.local.video, run: toggleVideo },
   shareCamera: { glyph: 'documentCamera', label: 'action.shareCamera', enabled: () => inMeeting() && session.me?.role !== 'viewer', run: shareCamera },
   share: { glyph: () => (session.local.screen ? 'screenShareOff' : 'screenShare'), label: () => (session.local.screen ? 'action.stopShare' : 'action.share'), key: 'Alt+S', enabled: () => inMeeting() && session.me?.role !== 'viewer', checked: () => session.local.screen, run: toggleShare },
+  shareMenu: { glyph: 'chevronDown', label: 'action.shareMenu', enabled: () => commandEnabled('share'), run: (ctx) => shareMenu(anchorOf(ctx, 'shareMenu')) },
+  shareRegion: { glyph: 'shareRegion', label: 'action.shareRegion', enabled: () => commandEnabled('share'), checked: () => Boolean(session.share?.region), run: shareRegion },
+  shareVideo: { glyph: 'film', label: 'action.shareVideo', enabled: () => commandEnabled('share'), checked: () => session.share?.kind === 'file', run: (ctx) => shareVideo(ctx?.file) },
+  shareFace: { glyph: 'selfView', label: 'action.shareFace', enabled: () => commandEnabled('share'), checked: () => Boolean(session.share?.face.on), run: () => shareFace() },
+  originalSound: { glyph: 'music', label: 'pref.originalSound', checked: () => state.settings.originalSound, run: () => updateSettings({ originalSound: !state.settings.originalSound }) },
+  sign: { glyph: 'signLanguage', label: 'action.sign', enabled: () => inMeeting() && (session.isMod || (session.m?.sign ?? []).length > 0), checked: () => (session.m?.sign ?? []).length > 0 && state.settings.showSign, run: (ctx) => signMenu(anchorOf(ctx, 'sign')) },
+  ask: { glyph: 'sparkles', label: 'action.askMeeting', enabled: inMeeting, run: () => P.askPopup(app) },
+  boards: { glyph: 'folder', label: 'action.boards', enabled: () => inMeeting() && Boolean(session.team?.open), run: () => P.boardsPopup(app, { canDraw }) },
+  survey: { glyph: 'survey', label: 'action.survey', enabled: mod, checked: () => Boolean(session.m?.settings?.survey), run: surveySetup },
+  surveyResults: { glyph: 'survey', label: 'action.surveyResults', enabled: () => mod() && Boolean(session.m?.settings?.survey), run: () => P.surveyResultsPopup(app, { code: session.code, server: session.conn.address, hostKey: session.hostKey }) },
+  chapter: { glyph: 'chapter', label: 'action.chapter', enabled: mod, run: markChapter },
+  pollExport: { glyph: 'csvFile', label: 'action.pollExport', enabled: () => mod() && (session.m?.polls ?? []).length > 0, run: () => session.poll('export') },
+  twoStep: { glyph: 'shieldLock', label: 'action.twoStep', enabled: () => Boolean(session.account?.hasPassword) && (session.accounts.twoFactor ?? 'off') !== 'off', checked: () => Boolean(session.account?.twoFactor), run: () => P.twoStepPopup(app) },
+  push: { glyph: 'notify', label: 'action.push', enabled: () => !desktop && Boolean(session.welcome?.push), run: pushSetup },
   record: { glyph: () => (session.rec ? 'recordStop' : 'record'), label: () => (session.rec ? 'action.stopRecord' : 'action.record'), key: 'Alt+R', enabled: inMeeting, checked: () => Boolean(session.rec), run: toggleRecord },
   cloudRecord: { glyph: () => (session.cloud ? 'cloudStop' : 'cloudRecord'), label: () => (session.cloud ? 'action.stopCloudRecord' : 'action.cloudRecord'), enabled: () => inMeeting() && (session.isMod || Boolean(session.me?.mayRecord) || Boolean(session.cloud)), checked: () => Boolean(session.cloud), run: toggleCloudRecord },
   serverRecord: { glyph: () => (session.m?.serverRecording?.on ? 'serverRecordStop' : 'serverRecord'), label: () => (session.m?.serverRecording?.on ? 'action.stopServerRecord' : 'action.serverRecord'), enabled: () => inMeeting() && session.isMod && Boolean(session.welcome?.serverRecord), checked: () => Boolean(session.m?.serverRecording?.on), run: () => session.hostAction('serverRecord', { on: !session.m?.serverRecording?.on }) },
@@ -946,7 +1137,7 @@ const commands = {
   immersive: { glyph: 'immersive', label: 'scene.title', enabled: mod, checked: () => (session.m?.settings?.immersive ?? 'off') !== 'off', run: (ctx) => immersiveMenu(ctx?.anchor ?? root.querySelector('[data-command="layoutMenu"]')) },
   layoutMenu: { glyph: () => LAYOUT_ICONS[state.settings.layout], label: 'action.layout', enabled: inMeeting, run: (ctx) => layoutMenu(ctx?.anchor ?? root.querySelector('[data-command="layoutMenu"]')) },
   pip: { glyph: 'pip', label: 'action.pip', enabled: inMeeting, run: togglePip },
-  mini: { glyph: 'companion', label: 'action.mini', enabled: () => inMeeting() && desktop, checked: () => state.mini, run: toggleMini },
+  mini: { glyph: 'companion', label: 'action.mini', enabled: () => inMeeting() && windowed, checked: () => state.mini, run: toggleMini },
   fullscreen: { glyph: () => (state.fullscreen ? 'fullscreenExit' : 'fullscreen'), label: () => (state.fullscreen ? 'action.exitFullscreen' : 'action.fullscreen'), key: 'F11', checked: () => state.fullscreen, run: toggleFullscreen },
   whiteboard: { glyph: 'whiteboard', label: 'action.whiteboard', key: 'Alt+W', enabled: inMeeting, checked: () => state.view.whiteboard, run: () => toggleBoard() },
   boardAll: { glyph: 'whiteboard', label: () => (session.m?.whiteboardOpen ? 'action.boardCloseAll' : 'action.boardOpenAll'), enabled: mod, run: () => session.hostAction('whiteboard', { on: !session.m?.whiteboardOpen }) },
@@ -988,17 +1179,22 @@ const commands = {
   welcome: { glyph: 'bulb', label: 'welcome.title', enabled: () => state.showStart, run: openWelcome },
   shortcuts: { glyph: 'keyboard', label: 'action.shortcuts', run: () => D.shortcutsPopup(app, shortcutList()) },
   exit: { glyph: 'exit', label: () => (desktop ? 'action.exit' : 'action.leavePage'), run: exitApp },
-  hide: { glyph: 'tray', label: 'action.hideToTray', enabled: () => desktop, run: () => host('hide_window') },
+  hide: { glyph: 'tray', label: 'action.hideToTray', enabled: () => windowed, run: () => host('hide_window') },
   installApp: { glyph: 'download', label: 'action.installApp', enabled: () => !desktop && Boolean(installPrompt), run: async () => { const p = installPrompt; installPrompt = null; await p?.prompt(); renderAll(); } },
 };
 for (const id of ['home', 'team', 'meeting', 'schedule', 'recordings', 'servers']) {
   commands[`page:${id}`] = { glyph: PAGE_ICONS[id], label: `page.${id}`, enabled: () => id !== 'meeting' || session.phase !== 'idle', checked: () => !state.showStart && state.settings.page === id, run: () => goPage(id) };
 }
 // An end-to-end encrypted meeting has nothing the server would have to read or keep.
-const E2EE_OFF = ['cloudRecord', 'serverRecord', 'live', 'summary', 'polls', 'qa', 'notes', 'whiteboard', 'boardAll', 'annotate', 'captions', 'newPoll', 'saveTranscript'];
+const E2EE_OFF = ['cloudRecord', 'serverRecord', 'live', 'summary', 'polls', 'qa', 'notes', 'whiteboard', 'boardAll', 'annotate', 'captions', 'newPoll', 'saveTranscript', 'ask', 'boards', 'pollExport', 'survey', 'surveyResults'];
 for (const id of E2EE_OFF) {
   const was = commands[id].enabled;
   commands[id].enabled = () => !session.e2ee && (was ? was() : true);
+}
+// What the server's administrator turned off for the meetings of a group.
+for (const [id, what] of [['cloudRecord', 'cloudRecord'], ['serverRecord', 'serverRecord'], ['live', 'live'], ['dialOut', 'dialOut'], ['callMe', 'dialOut']]) {
+  const was = commands[id].enabled;
+  commands[id].enabled = () => !session.policyOff(what) && was();
 }
 for (const id of LAYOUT_IDS) commands[`layout:${id}`] = { glyph: LAYOUT_ICONS[id], label: `layout.${id}`, enabled: inMeeting, checked: () => state.settings.layout === id, run: () => updateSettings({ layout: id }) };
 
@@ -1028,10 +1224,10 @@ function shortcutList() {
 // ───────────────────────── menus and toolbar
 
 const MENUS = {
-  meeting: ['newMeeting', 'join', 'schedule', 'shareOnly', '-', 'accountSignIn', 'accountSignUp', 'accountPassword', 'accountRoom', 'ssoSignIn', '-', 'invite', 'copyLink', 'meetingInfo', '-', 'record', 'pauseRecord', 'cloudRecord', 'serverRecord', 'saveChat', 'saveTranscript', 'summary', '-', 'leave', 'endAll', '-', 'hide', 'exit'],
-  view: ['page:home', 'page:team', 'page:meeting', 'page:schedule', 'page:recordings', 'page:servers', '-', ...LAYOUT_IDS.map((id) => `layout:${id}`), 'videoOrderReset', '-', 'whiteboard', 'captions', 'pip', 'mini', 'fullscreen', '-', 'leftPanel', 'rightPanel', 'bottomPanel', 'statusBar', '-', 'arrange', 'foldAll', 'unfoldAll'],
-  host: ['security', 'lock', 'waitingRoom', 'admitAll', 'startWebinar', 'suspend', 'videoOrderAll', 'registrants', 'dialOut', 'interp', 'immersive', 'mediaRoute', '-', 'muteAll', 'lowerHands', 'spotlightOff', '-', 'newPoll', 'roomsSetup', 'boardAll', '-', 'cloudRecord', 'serverRecord', 'live', 'summary', 'attendance', '-', 'endAll'],
-  tools: ['audio', 'video', 'callMe', 'share', 'shareCamera', 'annotate', '-', 'chat', 'people', 'polls', 'qa', 'rooms', 'notes', 'stats', '-', 'devices', 'discover', 'preferences'],
+  meeting: ['newMeeting', 'join', 'schedule', 'shareOnly', '-', 'accountSignIn', 'accountSignUp', 'accountPassword', 'twoStep', 'accountRoom', 'ssoSignIn', '-', 'invite', 'copyLink', 'meetingInfo', '-', 'record', 'pauseRecord', 'cloudRecord', 'serverRecord', 'saveChat', 'saveTranscript', 'summary', 'ask', '-', 'leave', 'endAll', '-', 'hide', 'exit'],
+  view: ['page:home', 'page:team', 'page:meeting', 'page:schedule', 'page:recordings', 'page:servers', '-', ...LAYOUT_IDS.map((id) => `layout:${id}`), 'videoOrderReset', '-', 'whiteboard', 'boards', 'captions', 'pip', 'mini', 'fullscreen', '-', 'leftPanel', 'rightPanel', 'bottomPanel', 'statusBar', '-', 'arrange', 'foldAll', 'unfoldAll'],
+  host: ['security', 'lock', 'waitingRoom', 'admitAll', 'startWebinar', 'suspend', 'videoOrderAll', 'registrants', 'dialOut', 'interp', 'sign', 'immersive', 'mediaRoute', '-', 'muteAll', 'lowerHands', 'spotlightOff', '-', 'newPoll', 'pollExport', 'survey', 'surveyResults', 'roomsSetup', 'boardAll', '-', 'cloudRecord', 'serverRecord', 'chapter', 'live', 'summary', 'attendance', '-', 'endAll'],
+  tools: ['audio', 'video', 'originalSound', 'callMe', '-', 'share', 'shareRegion', 'shareVideo', 'shareCamera', 'shareFace', 'annotate', '-', 'ask', 'sign', 'chat', 'people', 'polls', 'qa', 'rooms', 'notes', 'stats', '-', 'push', 'devices', 'discover', 'preferences'],
   help: ['guide', 'tutorial', 'welcome', 'shortcuts', '-', 'installApp', 'about'],
 };
 const MENU_ICONS = { meeting: 'meetingInfo', view: 'eye', host: 'crown', tools: 'gear', help: 'question' };
@@ -1099,7 +1295,7 @@ function renderShell() {
       <aside id="right-panel" class="side-panel" aria-label="${h(t('panel.right'))}"></aside>
     </main>
     <footer id="statusbar" role="status"></footer>
-    ${desktop ? `<div class="resize-grip" data-resize-grip title="${h(t('tip.resize'))}" aria-label="${h(t('tip.resize'))}" role="separator">${icon('grip')}</div>` : `<div class="resize-grip static" aria-hidden="true">${icon('grip')}</div>`}`;
+    ${windowed ? `<div class="resize-grip" data-resize-grip title="${h(t('tip.resize'))}" aria-label="${h(t('tip.resize'))}" role="separator">${icon('grip')}</div>` : `<div class="resize-grip static" aria-hidden="true">${icon('grip')}</div>`}`;
 }
 
 function renderMenubar() {
@@ -1112,7 +1308,7 @@ function renderMenubar() {
   const project = `<span class="app-brand-project ${label ? '' : 'empty'}" data-window-drag title="${h(live ? `${session.title} · ${session.code}` : label)}"><i class="run-dot ${session.inMeeting ? 'on' : session.conn.state === 'open' ? 'idle' : 'off'}" data-window-drag></i><span class="app-brand-project-name" data-window-drag>${h(label)}</span>${session.rec || (session.m?.recording ?? []).length ? '<span class="rec-dot" data-window-drag>REC</span>' : ''}</span>`;
   const panels = `<div class="title-panel-toggles" role="group" aria-label="${h(t('menu.view'))}">${TITLE_PANEL_TOGGLES.map((id) => `<button class="tool-button title-toggle" data-command="${id}" title="${h(commandTip(id))}" aria-label="${h(labelOf(id))}">${icon(glyphOf(id))}</button>`).join('')}</div>`;
   const button = (id, glyph, key) => `<button class="window-button ${id === 'close' ? 'close' : ''}" data-window="${id}" title="${h(t(key))}" aria-label="${h(t(key))}">${icon(glyph)}</button>`;
-  const controls = desktop ? `<div class="window-controls">${button('minimize', 'winMinimize', 'window.minimize')}${state.maximized ? button('maximize', 'winRestore', 'window.restore') : button('maximize', 'winMaximize', 'window.maximize')}${button('close', 'winClose', 'window.close')}</div>` : '';
+  const controls = windowed ? `<div class="window-controls">${button('minimize', 'winMinimize', 'window.minimize')}${state.maximized ? button('maximize', 'winRestore', 'window.restore') : button('maximize', 'winMaximize', 'window.maximize')}${button('close', 'winClose', 'window.close')}</div>` : '';
   menubar.innerHTML = brand + home + Object.keys(MENUS).map((name) => `<button class="menubar-item" data-menu="${name}" role="menuitem" aria-haspopup="true" title="${h(t(`menu.${name}`))}">${icon(MENU_ICONS[name])}<span>${h(t(`menu.${name}`))}</span></button>`).join('')
     + `${project}<div class="menubar-drag" data-window-drag></div>${panels}${controls}`;
   renderToolbarState();
@@ -1190,32 +1386,37 @@ function updateMinimumWidth() {
     const width = Math.ceil(Math.max(rowNeed(root.querySelector('#menubar')), tools, 960));
     if (Math.abs(width - state.minWidth) < 1) return;
     state.minWidth = width;
-    document.documentElement.style.setProperty('--min-width', `${width}px`);
-    host('set_min_size', { width, height: 640 }).catch(() => {});
+    // In a browser the window may be a phone's: meet.css decides there (no minimum up to 820 px).
+    document.documentElement.style.setProperty(windowed ? '--min-width' : '--wide-width', `${width}px`);
+    if (windowed) host('set_min_size', { width, height: 640 }).catch(() => {});
   });
 }
 
 // ───────────────────────── panels
 
 function panelHeader(glyph, title, fold, extra = '') {
-  return `<div class="panel-header">${icon(glyph)}<span>${h(title)}</span><span class="grow"></span>${extra}<button class="icon-button panel-fold" data-command="${fold}" title="${h(commandTip(fold))}" aria-label="${h(labelOf(fold))}">${icon(glyphOf(fold))}</button></div>`;
+  return `<div class="panel-header">${icon(glyph)}<span>${h(title)}</span><span class="grow"></span>${extra}${fold ? `<button class="icon-button panel-fold" data-command="${fold}" title="${h(commandTip(fold))}" aria-label="${h(labelOf(fold))}">${icon(glyphOf(fold))}</button>` : ''}</div>`;
+}
+
+/** The left panel's rail: always there; its first button opens and folds the panel beside it. */
+function leftRail() {
+  const present = [...session.people.values()].filter((p) => !p.waiting).length;
+  const waiting = session.isMod ? [...session.people.values()].filter((p) => p.waiting).length : 0;
+  const open = state.settings.showLeftPanel;
+  return `<div class="panel-rail"><button class="rail-button panel-fold expand" data-command="leftPanel" aria-expanded="${open}" title="${h(commandTip('leftPanel'))}" aria-label="${h(labelOf('leftPanel'))}">${icon('panelLeft')}</button>
+    ${pages().map((id) => `<button class="rail-button ${!state.showStart && state.settings.page === id ? 'active' : ''}" data-command="page:${id}" title="${h(t(`page.${id}`))}" aria-label="${h(t(`page.${id}`))}">${icon(PAGE_ICONS[id])}</button>`).join('')}
+    ${session.inMeeting && !open ? `<button class="rail-button" data-command="leftPanel" title="${h(t('people.inMeeting'))}" aria-label="${h(t('people.inMeeting'))}">${icon('users')}<span class="rail-label">${present}${waiting ? `+${waiting}` : ''}</span></button>` : ''}</div>`;
 }
 
 function renderLeft() {
   const panel = root.querySelector('#left-panel');
   if (!panel) return;
   const present = [...session.people.values()].filter((p) => !p.waiting).length;
-  const waiting = session.isMod ? [...session.people.values()].filter((p) => p.waiting).length : 0;
-  if (!state.settings.showLeftPanel) {
-    panel.innerHTML = `<div class="panel-rail"><button class="rail-button panel-fold expand" data-command="leftPanel" title="${h(commandTip('leftPanel'))}" aria-label="${h(labelOf('leftPanel'))}">${icon('panelLeft')}</button>
-      ${pages().map((id) => `<button class="rail-button ${!state.showStart && state.settings.page === id ? 'active' : ''}" data-command="page:${id}" title="${h(t(`page.${id}`))}" aria-label="${h(t(`page.${id}`))}">${icon(PAGE_ICONS[id])}</button>`).join('')}
-      ${session.inMeeting ? `<button class="rail-button" data-command="leftPanel" title="${h(t('people.inMeeting'))}" aria-label="${h(t('people.inMeeting'))}">${icon('users')}<span class="rail-label">${present}${waiting ? `+${waiting}` : ''}</span></button>` : ''}</div>`;
-    return;
-  }
+  if (!state.settings.showLeftPanel) { panel.innerHTML = leftRail(); return; }
   const scroll = panel.querySelector('.panel-scroll')?.scrollTop ?? 0;
   const tools = `<button class="icon-button" data-command="foldAll" title="${h(commandTip('foldAll'))}" aria-label="${h(labelOf('foldAll'))}">${icon('chevronUp')}</button><button class="icon-button" data-command="unfoldAll" title="${h(commandTip('unfoldAll'))}" aria-label="${h(labelOf('unfoldAll'))}">${icon('chevronDown')}</button>`;
   const focused = document.activeElement?.matches?.('[data-people-search]');
-  panel.innerHTML = `${panelHeader(session.inMeeting ? 'users' : 'menu', session.inMeeting ? t('panel.people', { n: present }) : t('panel.navigation'), 'leftPanel', tools)}<div class="panel-scroll">${leftHtml(app)}</div>`;
+  panel.innerHTML = `${leftRail()}<div class="left-body">${panelHeader(session.inMeeting ? 'users' : 'menu', session.inMeeting ? t('panel.people', { n: present }) : t('panel.navigation'), '', tools)}<div class="panel-scroll">${leftHtml(app)}</div></div>`;
   panel.querySelector('.panel-scroll').scrollTop = scroll;
   if (focused) { const input = panel.querySelector('[data-people-search]'); input?.focus(); input?.setSelectionRange(input.value.length, input.value.length); }
 }
@@ -1302,12 +1503,13 @@ function appendTranscript(c) {
 const fmtSeconds = (s) => `${Math.floor(s / 3600) ? `${Math.floor(s / 3600)}:` : ''}${String(Math.floor(s / 60) % 60).padStart(Math.floor(s / 3600) ? 2 : 1, '0')}:${String(s % 60).padStart(2, '0')}`;
 const elapsed = () => fmtSeconds(Math.max(0, Math.floor((Date.now() - (session.m?.startedAt || session.joinedAt || Date.now())) / 1000)));
 
-const CONTROL_BAR = ['audio', 'video', 'share', 'record', '|', 'react', 'hand', 'captions', 'interp', 'whiteboard', 'layoutMenu', '|', 'people', 'chat', 'polls', 'qa', 'rooms', '|', 'security', 'invite', 'mini'];
+const CONTROL_BAR = ['audio', 'video', 'share', 'shareMenu', 'record', '|', 'react', 'hand', 'captions', 'interp', 'whiteboard', 'layoutMenu', '|', 'people', 'chat', 'polls', 'qa', 'rooms', '|', 'security', 'invite', 'mini'];
 
 function meetingViewHtml() {
-  const button = (id) => `<button class="cb-button" data-command="${id}" data-glyph="${h(glyphOf(id))}" title="${h(commandTip(id))}" aria-label="${h(labelOf(id))}">${icon(glyphOf(id))}<span class="cb-label">${h(labelOf(id))}</span>${id === 'chat' ? '<span class="badge-dot" data-chat-dot hidden></span>' : ''}${id === 'people' ? '<span class="badge-dot" data-people-dot hidden></span>' : ''}</button>`;
+  const button = (id) => `<button class="cb-button ${id === 'shareMenu' ? 'cb-arrow' : ''}" data-command="${id}" data-glyph="${h(glyphOf(id))}" title="${h(commandTip(id))}" aria-label="${h(labelOf(id))}">${icon(glyphOf(id))}<span class="cb-label">${h(labelOf(id))}</span>${id === 'chat' ? '<span class="badge-dot" data-chat-dot hidden></span>' : ''}${id === 'people' ? '<span class="badge-dot" data-people-dot hidden></span>' : ''}</button>`;
   return `<div class="meeting-view">
     <div class="meeting-bar" data-meeting-bar></div>
+    <div class="share-bar-host" data-share-bar-host></div>
     <div class="stage-host"></div>
     <div class="control-bar" role="toolbar" aria-label="${h(t('meeting.controls'))}">
       ${CONTROL_BAR.map((id) => (id === '|' ? '<span class="cb-sep" aria-hidden="true"></span>' : button(id))).join('')}
@@ -1318,7 +1520,7 @@ function meetingViewHtml() {
 }
 
 /** The control bar never cuts a button off: without words first, then the less used buttons go into "more". */
-const CB_DROP_ORDER = ['mini', 'rooms', 'qa', 'polls', 'invite', 'security', 'layoutMenu', 'interp', 'whiteboard', 'captions', 'record', 'react', 'hand', 'people', 'chat'];
+const CB_DROP_ORDER = ['shareMenu', 'mini', 'rooms', 'qa', 'polls', 'invite', 'security', 'layoutMenu', 'interp', 'whiteboard', 'captions', 'record', 'react', 'hand', 'people', 'chat'];
 let cbObserver = null;
 function fitControlBar() {
   const bar = root.querySelector('.control-bar');
@@ -1356,6 +1558,7 @@ function controlBarMore(anchor) {
 function renderMeetingBar() {
   const bar = root.querySelector('[data-meeting-bar]');
   if (!bar) { renderToolbarState(); return; }
+  renderShareBar();
   const m = session.m ?? {};
   const rec = (m.recording ?? []).length;
   const myRoom = session.me?.room ? m.breakout?.rooms?.find((r) => r.id === session.me.room)?.name : '';
@@ -1410,7 +1613,7 @@ function renderCenter() {
   const same = hostEl.querySelector('.page')?.dataset.page === page;
   const code = hostEl.querySelector('[data-home-code]')?.value ?? '';
   // Team chat: what is being written, where the cursor is, and the conversation's scroll stay.
-  const focused = document.activeElement?.matches?.('[data-team-text], [data-team-search]') ? (document.activeElement.matches('[data-team-text]') ? '[data-team-text]' : '[data-team-search]') : '';
+  const focused = ['[data-team-text]', '[data-thread-text]', '[data-team-edit-text]', '[data-team-search]'].find((s) => document.activeElement?.matches?.(s)) ?? '';
   const caret = focused ? document.activeElement.selectionStart : 0;
   const body = hostEl.querySelector('[data-team-body]');
   const atEnd = !body || body.scrollTop + body.clientHeight >= body.scrollHeight - 30;
@@ -1422,6 +1625,8 @@ function renderCenter() {
     const b = hostEl.querySelector('[data-team-body]');
     const sameConv = conv === hostEl.querySelector('[data-team-conv]')?.dataset.teamConv;
     if (b) b.scrollTop = !sameConv || atEnd ? b.scrollHeight : bodyScroll;
+    const th = hostEl.querySelector('[data-thread-body]');
+    if (th) th.scrollTop = th.scrollHeight;
     const f = focused && hostEl.querySelector(focused);
     if (f) { f.focus(); f.setSelectionRange?.(caret, caret); }
   }
@@ -1610,7 +1815,7 @@ function renderAll(full = false) {
 }
 
 function updateTray() {
-  if (!desktop) return;
+  if (!windowed) return;
   host('update_tray', { inMeeting: session.inMeeting, title: session.inMeeting ? session.title : '', audio: session.local.audio, video: session.local.video }).catch(() => {});
 }
 
@@ -1722,6 +1927,21 @@ async function downloadFile(file) {
   renderTransfers();
 }
 
+/** A file of a cloud recording: the recording itself (''), its text, its captions or its chapters. */
+async function cloudFile(r, what) {
+  const [path, end] = { '': [r.url, '.webm'], text: [r.textUrl, '.txt'], srt: [r.srtUrl, '.srt'], vtt: [r.vttUrl, '.vtt'], chapters: [r.chaptersUrl, '-chapters.txt'] }[what];
+  const name = `${(r.title || r.code).replace(/[\\/:*?"<>|]/g, '_')}${end}`;
+  if (desktop) {
+    const saved = await host('meet_fetch', { path, name, xfer: `cloud-${r.id}` }).catch((e) => { notify('error', errorText(e)); return null; });
+    if (saved) notify('success', t('notice.saved', { path: saved }));
+    return;
+  }
+  const a = Object.assign(document.createElement('a'), { href: path, download: name });
+  document.body.append(a);
+  a.click();
+  a.remove();
+}
+
 let notesTimer = 0;
 function notesChanged(text) {
   clearTimeout(notesTimer);
@@ -1830,6 +2050,18 @@ async function onAct(act, target = null) {
     case 'copy-log': return copyText(state.logs.filter(app.logVisible).map((e) => `${new Date(e.at).toISOString()} ${e.level.toUpperCase()} ${logText(e)}`).join('\n'));
     case 'clear-log': state.logs = []; return renderBottom();
     case 'clear-transfers': state.transfers = state.transfers.filter((x) => !x.finished && !x.error); return renderBottom();
+    // the bar over the stage while one shares (sharebar.js)
+    case 'share-stop': s.stopScreen(); return;
+    case 'share-region': return run('shareRegion');
+    case 'share-face': return run('shareFace');
+    case 'share-face-menu': return showMenu(faceMenu({ ...state.settings.shareFace, ...(s.share?.face.on ? s.share.face : {}) }, (patch) => { shareFace(patch); }), target);
+    case 'share-slides': return slidesMenu(target);
+    case 'film-toggle': s.share?.toggle(); return renderShareBar();
+    case 'film-mute': s.share?.setVolume(s.share.clock?.volume ? 0 : 100); return renderShareBar();
+    case 'slides-turn': return s.slides(value, s.slidesOf);
+    case 'slides-end': return s.slides('stop', s.slidesOf);
+    case 'poll-export': return run('pollExport');
+    case 'survey-results': { const r = recentOf(value); if (r) P.surveyResultsPopup(app, { code: r.code, server: r.server, hostKey: r.hostKey }); return; }
     case 'rc-stop': return s.rcController ? s.stopScreen() || s.stopControl() : s.stopControl();
     // pages
     case 'new-meeting': return run('newMeeting');
@@ -1852,11 +2084,31 @@ async function onAct(act, target = null) {
       const box = root.querySelector('[data-team-text]');
       const text = box?.value ?? '';
       if (!text.trim() || !state.teamOpen) return;
-      s.teamSend(state.teamOpen, text);
+      s.teamPost(state.teamOpen, { text });
       state.teamDraft = '';
       if (box) { box.value = ''; box.focus(); }
       return;
     }
+    case 'team-file': { const files = await pickFile('', true); if (files.length) await teamFiles(files, Number(value) || 0); return; }
+    case 'team-download': return downloadFile(JSON.parse(value));
+    case 'team-thread': state.threadDraft = ''; s.teamThread(state.teamOpen, Number(value)); return;
+    case 'team-thread-close': s.team.thread = null; state.threadDraft = ''; return later('center');
+    case 'thread-send': {
+      const box = root.querySelector('[data-thread-text]');
+      if (!box?.value.trim() || !s.team?.thread) return;
+      s.teamPost(state.teamOpen, { text: box.value, thread: s.team.thread.id });
+      state.threadDraft = '';
+      box.value = '';
+      box.focus();
+      return;
+    }
+    case 'team-react': state.teamReactFor = state.teamReactFor === Number(value) ? 0 : Number(value); return later('center');
+    case 'team-reaction': { const [id, emoji] = value.split(' '); state.teamReactFor = 0; s.teamReact(state.teamOpen, Number(id), emoji); return later('center'); }
+    case 'team-edit': state.teamEditing = Number(value); state.teamEditText = teamMsg(Number(value))?.text ?? ''; renderCenter(); root.querySelector('[data-team-edit-text]')?.focus(); return;
+    case 'team-edit-cancel': state.teamEditing = 0; return later('center');
+    case 'team-edit-save': { const text = state.teamEditText.trim(); const m = teamMsg(Number(value)); state.teamEditing = 0; if (text && m && text !== m.text) s.teamEdit(state.teamOpen, m.id, text); return later('center'); }
+    case 'team-delete': { if (await confirmPopup({ title: t('team.deleteTitle'), message: t('team.deleteAsk'), ok: t('action.delete'), cancel: t('action.cancel'), danger: true, glyph: 'trash' })) s.teamDelete(state.teamOpen, Number(value)); return; }
+    case 'team-back': state.teamOpen = 0; s.team.thread = null; return later('center');
     case 'team-more': { const first = s.team?.messages.get(Number(value))?.[0]; if (first) s.teamHistory(Number(value), first.id); return; }
     case 'team-leave': {
       const ch = s.team?.channels.get(Number(value));
@@ -1891,22 +2143,15 @@ async function onAct(act, target = null) {
     case 'delete-scheduled': return deleteScheduled(value);
     case 'recordings-refresh': return refreshRecordings();
     case 'cloud-refresh': state.cloud = null; later('center'); return refreshCloud();
+    case 'cloud-more': {
+      const r = state.cloud?.find((x) => x.id === value);
+      const item = (key, what, glyph) => ({ label: t(key), glyph, disabled: !r?.[`${what}Url`], run: () => cloudFile(r, what) });
+      return showMenu([item('cloud.srt', 'srt', 'captions'), item('cloud.vtt', 'vtt', 'captions'), item('cloud.chapters', 'chapters', 'chapter')], target);
+    }
     case 'cloud-download': case 'cloud-text': {
       const r = state.cloud?.find((x) => x.id === value);
       if (!r) return;
-      const text = act === 'cloud-text';
-      const name = `${(r.title || r.code).replace(/[\\/:*?"<>|]/g, '_')}${text ? '.txt' : '.webm'}`;
-      const path = text ? r.textUrl : r.url;
-      if (desktop) {
-        const saved = await host('meet_fetch', { path, name, xfer: `cloud-${r.id}` }).catch((e) => { notify('error', errorText(e)); return null; });
-        if (saved) notify('success', t('notice.saved', { path: saved }));
-      } else {
-        const a = Object.assign(document.createElement('a'), { href: path, download: name });
-        document.body.append(a);
-        a.click();
-        a.remove();
-      }
-      return;
+      return cloudFile(r, act === 'cloud-text' ? 'text' : '');
     }
     case 'cloud-copy': {
       const r = state.cloud?.find((x) => x.id === value);
@@ -1967,7 +2212,7 @@ function later(...parts) {
     const parts = new Set(dirty);
     dirty.clear();
     if (parts.has('all')) { renderAll(); return; }
-    if (parts.has('stage')) stage?.update();
+    if (parts.has('stage')) { stage?.update(); signView?.update(); }
     if (parts.has('left')) renderLeft();
     if (parts.has('right')) renderRight();
     if (parts.has('bottom')) renderBottom();
@@ -2031,6 +2276,9 @@ function onSession(kind, d) {
       break;
     case 'meeting':
       later('stage', 'left', 'bar', 'menubar', 'status');
+      board?.renderPages();
+      if (d.before && (d.before.settings?.whiteboard !== session.m?.settings?.whiteboard)) board?.setOps(session.wbOps);
+      if (d.before && !(d.before.sign ?? []).length && (session.m?.sign ?? []).length && !session.m.sign.includes(session.myId) && !session.isMod) notify('info', t('notice.signOn'));
       if (rightShows('polls', 'qa', 'rooms', 'info', 'chat')) later('right');
       if (d.before && d.before.settings?.allowAnnotate && !session.m?.settings?.allowAnnotate && !session.isMod && state.view.annotate) { state.view.annotate = false; later('stage'); }
       if (d.before && !d.before.settings?.focusMode && session.m?.settings?.focusMode && !session.isMod) notify('info', t('notice.focusOn'));
@@ -2069,7 +2317,20 @@ function onSession(kind, d) {
       stage?.caption(d.from, d.name, d.text, d.final, state.settings.showCaptions);
       appendTranscript(d);
       break;
-    case 'wb': if (board && d.op) board.apply(d.op, d.from, session.myId); break;
+    case 'wb': if (board) { if (d.all) board.setOps(session.wbOps); else if (d.op) board.apply(d.op, d.from, session.myId, session.wbOps); } break;
+    case 'share': renderShareBar(); later('bar'); break;
+    case 'shareClock': {
+      const bar = root.querySelector('[data-share-bar]');
+      const film = session.share?.clock;
+      const button = bar?.querySelector('[data-act="film-toggle"] .icon');
+      // Played, stopped or ended: the bar again; the time alone: its clock.
+      if (film && button && (button.dataset.icon === 'pause') !== film.playing) renderShareBar(); else updateClock(bar, session);
+      break;
+    }
+    case 'slides': onSlides(d); break;
+    case 'sign': if (d.does === 'hand') notify('info', t('gesture.hand')); break;
+    case 'survey': P.surveyPopup(app, d); break;
+    case 'pollCsv': saveText(`\ufeff${d.csv}`, `polls-${session.code || 'meeting'}.csv`).then((path) => { if (path) notify('success', t('notice.saved', { path })); }); break;
     case 'annotate': stage?.annotate(d.op, d.from); break;
     case 'notes': {
       const area = root.querySelector('[data-notes]');
@@ -2105,9 +2366,9 @@ function onSession(kind, d) {
     case 'remote': {
       const name = session.people.get(d.from)?.name ?? '';
       if (d.action === 'request') {
-        if (!desktop || !session.local.screen) { session.denyControl(d.from); break; }
+        if (!windowed || !session.local.screen) { session.denyControl(d.from); break; }
         D.choicePopup({ kind: 'rc-ask', title: t('rc.askTitle'), message: t('rc.askMessage', { name }), glyph: 'remoteControl', timeout: 60000, choices: [{ id: 'no', label: t('rc.deny'), glyph: 'close' }, { id: 'yes', label: t('rc.allow'), glyph: 'check', primary: true }] })
-          .then((c) => { if (c === 'yes') session.grantControl(d.from); else session.denyControl(d.from); later('bar'); });
+          .then((c) => { if (c === 'yes') giveControl(d.from); else session.denyControl(d.from); later('bar'); });
       } else if (d.action === 'deny') notify('warn', t('rc.denied', { name }));
       else if (d.action === 'grant') notify('success', t('rc.granted', { name }));
       else notify('info', t('rc.ended'));
@@ -2200,6 +2461,21 @@ function onSession(kind, d) {
   }
 }
 
+/** The presenter is asked, answered, or someone turns the slides. */
+function onSlides(d) {
+  const name = d.name || session.people.get(d.from)?.name || '';
+  if (d.turned) {
+    if (!desktop) { const text = t('slides.browser', { name, what: t(`slides.${d.op}`) }); notify('info', text); stage?.banner(`${icon('presentation')}${h(text)}`); setTimeout(() => stage?.banner(''), 4000); }
+  } else if (d.op === 'request') {
+    if (!session.local.screen) { session.slides('deny', d.from); return; }
+    D.choicePopup({ kind: 'slides-ask', title: t('slides.askTitle'), message: t('slides.askMessage', { name }), glyph: 'presentation', timeout: 60000, choices: [{ id: 'no', label: t('slides.deny'), glyph: 'close' }, { id: 'yes', label: t('slides.allow'), glyph: 'check', primary: true }] })
+      .then((c) => session.slides(c === 'yes' && session.local.screen ? 'grant' : 'deny', d.from));
+  } else if (d.op === 'grant') notify('success', t('slides.granted', { name }));
+  else if (d.op === 'deny') notify('warn', t('slides.denied', { name }));
+  else notify('info', t('slides.ended'));
+  later('bar');
+}
+
 const speechOk = () => typeof globalThis.webkitSpeechRecognition === 'function' || typeof globalThis.SpeechRecognition === 'function';
 
 /** A finished recording: the chat, the transcript and the notes beside it (desktop), or the file (browser). */
@@ -2209,12 +2485,27 @@ async function recordingDone(done) {
     const transcript = session.transcript.map((c) => `[${new Date(c.at ?? Date.now()).toLocaleTimeString()}] ${c.name}: ${c.text}`).join('\n');
     if (chat) await host('write_beside', { folder: done.folder, name: 'chat.txt', text: chat }).catch(() => {});
     if (transcript) await host('write_beside', { folder: done.folder, name: 'transcript.txt', text: transcript }).catch(() => {});
+    for (const [name, text] of recordingCues(done)) await host('write_beside', { folder: done.folder, name, text }).catch(() => {});
     if (session.notes.text) await host('write_beside', { folder: done.folder, name: 'notes.txt', text: session.notes.text }).catch(() => {});
     notify('success', t('notice.recordSaved', { path: done.path }));
     state.recordings = null;
   } else if (done.blob) {
-    await saveBlob(done.blob, `${(session.title || session.code || 'meeting').replace(/[\\/:*?"<>|]/g, '_')}.webm`);
+    const base = (session.title || session.code || 'meeting').replace(/[\\/:*?"<>|]/g, '_');
+    await saveBlob(done.blob, `${base}.webm`);
+    const srt = recordingCues(done).find(([name]) => name === 'captions.srt');
+    if (srt) await saveText(srt[1], `${base}.srt`);
   }
+}
+
+/** The captions (SRT, WebVTT) and the chapters of a recording made here, timed to it: [file name, text]. */
+function recordingCues({ started, ended, within }) {
+  if (!started) return [];
+  const at = (ms) => started + within(ms);
+  const end = at(ended);
+  const said = session.transcript.filter((c) => c.final !== false && c.text).map((c) => ({ at: at(c.at ?? ended), name: c.name, text: c.text }));
+  const cues = cuesOf(said, started, end);
+  const chapters = (session.m?.chapters ?? []).map(([ms, title]) => [at(ms), title]);
+  return [...(cues.length ? [['captions.srt', srtOf(cues)], ['captions.vtt', vttOf(cues)]] : []), ...(chapters.length ? [['chapters.txt', chaptersOf(marksOf(chapters, started, end))]] : [])];
 }
 
 // ───────────────────────── input
@@ -2286,6 +2577,9 @@ function bindEvents() {
     if (el.matches('[data-chat-text]')) { state.chatDraft = el.value; return; }
     if (el.matches('[data-chat-edit-text]')) { state.chatEditText = el.value; return; }
     if (el.matches('[data-team-text]')) { state.teamDraft = el.value; return; }
+    if (el.matches('[data-thread-text]')) { state.threadDraft = el.value; return; }
+    if (el.matches('[data-team-edit-text]')) { state.teamEditText = el.value; return; }
+    if (el.matches('[data-film-seek]')) { session.share?.seek(Number(el.value) / 10); return; }
     if (el.matches('[data-team-search]')) { state.teamFilter = el.value; later('center'); return; }
     if (el.matches('[data-notes]')) { notesChanged(el.value); return; }
     if (el.matches('[data-log-search]')) {
@@ -2314,6 +2608,8 @@ function bindEvents() {
     if (el.matches('[data-qa-text]') && (event.ctrlKey || !event.shiftKey)) { event.preventDefault(); onAct('qa-ask'); return; }
     if (el.matches('[data-home-code]')) { event.preventDefault(); onAct('join-code'); return; }
     if (el.matches('[data-team-text]') && (state.settings.chatEnterSends ? !event.shiftKey : event.ctrlKey)) { event.preventDefault(); onAct('team-send'); return; }
+    if (el.matches('[data-thread-text]') && (state.settings.chatEnterSends ? !event.shiftKey : event.ctrlKey)) { event.preventDefault(); onAct('thread-send'); return; }
+    if (el.matches('[data-team-edit-text]') && !event.shiftKey) { event.preventDefault(); onAct('team-edit-save', { dataset: { value: String(state.teamEditing) } }); return; }
     if (el.matches('[data-server-add]')) { event.preventDefault(); onAct('server-add'); return; }
     if (el.matches('[data-caption-type]')) { event.preventDefault(); session.typeCaption(el.value); el.value = ''; }
   });
@@ -2351,7 +2647,7 @@ function bindEvents() {
     if (event.code === 'Space' && talking) { talking = false; session.setAudio(false); }
   }, true);
   addEventListener('blur', () => { if (talking) { talking = false; session.setAudio(false); } });
-  document.addEventListener('fullscreenchange', () => { if (!desktop && !document.fullscreenElement && state.fullscreen) { state.fullscreen = false; root.classList.remove('fullscreen'); renderToolbarState(); } });
+  document.addEventListener('fullscreenchange', () => { if (!windowed && !document.fullscreenElement && state.fullscreen) { state.fullscreen = false; root.classList.remove('fullscreen'); renderToolbarState(); } });
   globalThis.matchMedia?.('(prefers-color-scheme: dark)').addEventListener?.('change', () => { if (state.settings.theme === SYSTEM) applyTheme(resolveTheme(SYSTEM, prefersDark())); });
   addEventListener('resize', () => { closeMenu(); stage?.size(); });
   addEventListener('beforeunload', () => { if (!desktop && session.phase !== 'idle') session.leave(); });
@@ -2445,7 +2741,14 @@ let installPrompt = null;
  *  screen (a phone) starts with the side panels closed: the meeting takes the width. */
 function setUpWebApp() {
   if (desktop) return;
-  if ('serviceWorker' in navigator && globalThis.isSecureContext) navigator.serviceWorker.register('./sw.js').catch(() => {});
+  if ('serviceWorker' in navigator && globalThis.isSecureContext) {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+    // A notification was touched while the page is open: it goes there without loading again.
+    navigator.serviceWorker.addEventListener('message', ({ data }) => {
+      const channel = Number(new URLSearchParams(String(data?.open ?? '').split('?')[1] ?? '').get('team')) || 0;
+      if (channel) openChannelLater(channel);
+    });
+  }
   globalThis.addEventListener('beforeinstallprompt', (event) => { event.preventDefault(); installPrompt = event; });
   globalThis.addEventListener('appinstalled', () => { installPrompt = null; notify('success', t('notice.installed')); });
   if (globalThis.matchMedia?.('(max-width: 820px)').matches) Object.assign(state.settings, { showLeftPanel: false, showRightPanel: false });
@@ -2469,6 +2772,9 @@ export async function boot() {
   if (!desktop) {
     // The browser is a guest of the server that served the page: connect at once; a code after # joins it.
     session.connect('').catch(() => {});
+    // A notification of team chat was opened: that conversation, once team chat is there.
+    const channel = Number(new URLSearchParams(location.search).get('team')) || 0;
+    if (channel) openChannelLater(channel);
     // The invitation's link: #code?pwd=passcode; #register/code (the registration form); #code?tk=key (one's own link).
     const link = parseLink(location.href);
     if (link.code && link.register) { if (state.showStart) showStartPage(false); registerFor({ code: link.code }); }
@@ -2480,7 +2786,14 @@ export async function boot() {
     else if (link?.code) { if (state.showStart) showStartPage(false); joinMeeting({ code: link.code, passcode: link.passcode, token: link.token, panelistKey: link.panelist, address: link.address || defaultServer() }); }
     else if (store().lastServer) session.connect(store().lastServer).catch(() => {});
   }
-  if (desktop && state.showStart && state.settings.showWelcome && !globalThis.__MYMEET_NO_WELCOME__) openWelcome();
+  if (windowed && state.showStart && state.settings.showWelcome && !globalThis.__MYMEET_NO_WELCOME__) openWelcome();
+}
+
+/** Opens a team conversation as soon as team chat knows it (a notification was touched). */
+function openChannelLater(channel) {
+  if (state.showStart) showStartPage(false);
+  const off = app.onSession('team', () => { if (session.team?.channels.has(channel)) { off(); teamOpen(channel); } });
+  if (session.team?.channels.has(channel)) { off(); teamOpen(channel); }
 }
 
 /** Someone came by the link into the waiting room: the hosts are asked at once (let in, turn away, or see

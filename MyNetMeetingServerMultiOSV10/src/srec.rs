@@ -661,7 +661,7 @@ fn dos_now() -> (u16, u16) {
 
 /// The recording's folder of parts becomes one ZIP beside it (with the manifest and the text); the
 /// folder goes. Returns the ZIP's size.
-pub fn pack(dir: &Path, zip_path: &Path, files: &[FileInfo], names: &HashMap<u64, String>, title: &str, text: &str) -> std::io::Result<u64> {
+pub fn pack(dir: &Path, zip_path: &Path, files: &[FileInfo], names: &HashMap<u64, String>, title: &str, text: &str, more: &[(&str, String)]) -> std::io::Result<u64> {
     let manifest = serde_json::json!({
         "title": title,
         "files": files.iter().map(|f| serde_json::json!({
@@ -673,6 +673,9 @@ pub fn pack(dir: &Path, zip_path: &Path, files: &[FileInfo], names: &HashMap<u64
     let mut entries = vec![Entry::Bytes("manifest.json".into(), serde_json::to_vec_pretty(&manifest).unwrap_or_default())];
     if !text.is_empty() {
         entries.push(Entry::Bytes("meeting.txt".into(), text.as_bytes().to_vec()));
+    }
+    for (name, body) in more.iter().filter(|(_, b)| !b.is_empty()) {
+        entries.push(Entry::Bytes((*name).into(), body.as_bytes().to_vec()));
     }
     for f in files {
         entries.push(Entry::Path(f.file.clone(), dir.join(&f.file)));

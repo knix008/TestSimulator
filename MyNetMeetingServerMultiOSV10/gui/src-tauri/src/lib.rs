@@ -6,6 +6,7 @@
 mod files;
 mod helpwin;
 mod printing;
+mod winstate;
 
 use mymeet_server::hub::Hub;
 use serde_json::{json, Value};
@@ -130,6 +131,7 @@ fn frontend_ready(app: AppHandle, window: WebviewWindow) {
     let s = state(&app);
     if !s.minimized || s.shown_once.load(Ordering::Relaxed) {
         let _ = window.show();
+        winstate::after_show(&window);
         let _ = window.set_focus();
     }
     s.shown_once.store(true, Ordering::Relaxed);
@@ -144,12 +146,14 @@ fn show_main(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.unminimize();
         let _ = w.show();
+        winstate::after_show(&w);
         let _ = w.set_focus();
     }
 }
 
 #[tauri::command]
 fn hide_window(window: WebviewWindow) {
+    winstate::keep(&window);
     let _ = window.hide();
 }
 
@@ -167,6 +171,9 @@ fn update_tray(app: AppHandle) {
 /// Stops the server (every meeting ends) and closes the program.
 #[tauri::command]
 fn app_exit(app: AppHandle) {
+    if let Some(w) = app.get_webview_window("main") {
+        winstate::keep(&w);
+    }
     quit(&app);
 }
 
@@ -237,18 +244,10 @@ fn window_drag(window: WebviewWindow, edge: Option<String>) -> Result<(), String
     }
     #[cfg(not(windows))]
     {
-        use tauri::window::ResizeDirection;
-        let direction = match edge.as_deref() {
-            None => return window.start_dragging().map_err(|e| e.to_string()),
-            Some("West") => ResizeDirection::West,
-            Some("East") => ResizeDirection::East,
-            Some("North") => ResizeDirection::North,
-            Some("NorthWest") => ResizeDirection::NorthWest,
-            Some("NorthEast") => ResizeDirection::NorthEast,
-            Some("South") => ResizeDirection::South,
-            Some("SouthWest") => ResizeDirection::SouthWest,
-            Some(_) => ResizeDirection::SouthEast,
-        };
+        let window = window.as_ref().window();
+        let Some(edge) = edge else { return window.start_dragging().map_err(|e| e.to_string()) };
+        // The names are those of Tauri's own ResizeDirection, which only its inner crate exports.
+        let direction = serde_json::from_value(Value::String(edge)).map_err(|e| e.to_string())?;
         window.start_resize_dragging(direction).map_err(|e| e.to_string())
     }
 }
@@ -262,11 +261,13 @@ static FRAME_EXTRA: Mutex<(f64, f64)> = Mutex::new((0.0, 0.0));
 fn set_min_size(window: WebviewWindow, width: f64, height: f64) -> Result<(), String> {
     let (width, height) = (width.max(1.0), height.max(1.0));
     *MIN_PAGE_SIZE.lock().unwrap_or_else(|p| p.into_inner()) = Some((width, height));
-    let (extra_w, extra_h) = frame_extra(&window);
-    window.set_min_size(Some(tauri::LogicalSize::new(width + extra_w, height + extra_h))).map_err(|e| e.to_string())?;
+    MIN_WAITS.store(true, Ordering::SeqCst);
     hold_min_size(&window);
     Ok(())
 }
+
+/// A new minimum waits to be given to the window: giving it while the window is maximized would end that.
+static MIN_WAITS: AtomicBool = AtomicBool::new(false);
 
 fn frame_extra(window: &WebviewWindow) -> (f64, f64) {
     let mut stored = FRAME_EXTRA.lock().unwrap_or_else(|p| p.into_inner());
@@ -284,6 +285,10 @@ fn hold_min_size(window: &WebviewWindow) {
     if window.is_maximized().unwrap_or(false) || window.is_minimized().unwrap_or(false) || window.is_fullscreen().unwrap_or(false) {
         return;
     }
+    if MIN_WAITS.swap(false, Ordering::SeqCst) {
+        let (extra_w, extra_h) = frame_extra(window);
+        let _ = window.set_min_size(Some(tauri::LogicalSize::new(min_w + extra_w, min_h + extra_h)));
+    }
     let (Ok(inner), Ok(scale)) = (window.inner_size(), window.scale_factor()) else { return };
     let size = inner.to_logical::<f64>(scale);
     if size.width + 0.5 < min_w || size.height + 0.5 < min_h {
@@ -299,6 +304,7 @@ mod autostart {
     //! keeps a marker there instead, so a test never changes how the user's computer starts.
     use std::path::PathBuf;
 
+    #[cfg(not(target_os = "macos"))]
     const NAME: &str = "MyNetMeetingServer";
 
     fn exe() -> String {
@@ -635,6 +641,18 @@ fn welcome_script() -> &'static str {
     }
 }
 
+/// The window's own settings as they were kept on disk (data.json, beside the page's storage, which the
+/// system writes late: a program that ends right after a change would lose it). Put back into the page's
+/// storage before the page reads it, once per start.
+fn kept_settings_script() -> String {
+    let kept = files::data_get("windowSettings");
+    if !kept.is_object() {
+        return String::new();
+    }
+    let text = Value::String(kept.to_string());
+    format!("try {{ if (!sessionStorage.getItem('mymeet.kept')) {{ sessionStorage.setItem('mymeet.kept', '1'); localStorage.setItem('mynetmeetingserver.settings.v1', {text}); }} }} catch {{ /* no storage here */ }}")
+}
+
 const INSTALL_LANGUAGE: &str = "install-language";
 
 fn take_install_language(marker: &std::path::Path) -> Option<&'static str> {
@@ -705,9 +723,13 @@ pub fn run() {
                 .visible(false)
                 .additional_browser_args(&browser_args())
                 .initialization_script(build_info())
+                .initialization_script(kept_settings_script())
                 .initialization_script(install_language_script(install_language))
                 .initialization_script(welcome_script())
                 .build()?;
+            // The size and place it was left with (else the size above, in the middle of the screen).
+            winstate::restore(&window);
+            winstate::follow(&window);
             if !minimized {
                 let unshown = window.clone();
                 std::thread::spawn(move || {

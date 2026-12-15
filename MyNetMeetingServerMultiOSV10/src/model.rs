@@ -133,6 +133,9 @@ pub struct Settings {
     /// Alternative hosts: the email addresses (comma-separated) of people who, signed in with single
     /// sign-on, come in as hosts without the host key.
     pub alt_hosts: String,
+    /// The survey people get when they leave or the meeting ends (hub_plus.rs survey_form): null, or
+    /// { title, questions: [{ id, kind: "choice"|"multi"|"rating"|"text", text, options, required }] }.
+    pub survey: Value,
 }
 
 /// The alternative hosts' addresses of a setting (lower case, no blanks).
@@ -198,6 +201,7 @@ impl Default for Settings {
             practice: false,
             signed_in_only: false,
             alt_hosts: String::new(),
+            survey: Value::Null,
         }
     }
 }
@@ -207,6 +211,19 @@ impl Settings {
     pub fn set(&mut self, key: &str, value: &Value) -> bool {
         let mut v = serde_json::to_value(&*self).unwrap_or_default();
         let Some(old) = v.get(key) else { return false };
+        if key == "survey" {
+            if value.is_null() {
+                self.survey = Value::Null;
+                return true;
+            }
+            return match survey_form(value) {
+                Some(f) => {
+                    self.survey = f;
+                    true
+                }
+                None => false,
+            };
+        }
         let ok = match old {
             Value::Bool(_) => value.is_boolean(),
             Value::String(_) => {
@@ -248,6 +265,24 @@ impl Settings {
         }
         s
     }
+}
+
+/// A survey as the meeting keeps it: only known kinds, texts of a sensible length, the questions
+/// numbered 1…; None when it has no question.
+pub fn survey_form(v: &Value) -> Option<Value> {
+    let text = |v: &Value, k: &str, max: usize| v.get(k).and_then(|x| x.as_str()).unwrap_or("").trim().chars().filter(|c| !c.is_control()).take(max).collect::<String>();
+    let mut questions = Vec::new();
+    for q in v.get("questions").and_then(|x| x.as_array())?.iter().take(20) {
+        let kind = text(q, "kind", 10);
+        let words = text(q, "text", 300);
+        let options: Vec<String> = q.get("options").and_then(|x| x.as_array()).map(|a| a.iter().filter_map(|o| o.as_str()).map(|o| o.trim().chars().filter(|c| !c.is_control()).take(200).collect::<String>()).filter(|o| !o.is_empty()).take(10).collect()).unwrap_or_default();
+        let choose = kind == "choice" || kind == "multi";
+        if words.is_empty() || !(choose || kind == "rating" || kind == "text") || (choose && options.len() < 2) {
+            continue;
+        }
+        questions.push(json!({ "id": questions.len() + 1, "kind": kind, "text": words, "options": if choose { options } else { Vec::new() }, "required": q.get("required").and_then(|x| x.as_bool()).unwrap_or(false) }));
+    }
+    (!questions.is_empty()).then(|| json!({ "title": text(v, "title", 200), "questions": questions }))
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -403,7 +438,12 @@ pub struct Meeting {
     pub polls: Vec<Poll>,
     pub questions: Vec<Question>,
     pub breakout: Breakout,
+    /// What is drawn; an op's `page` says on which page (none: the first).
     pub whiteboard: Vec<Value>,
+    /// The whiteboard's pages in order: (id, name). There is always one.
+    pub wb_pages: Vec<(u64, String)>,
+    /// When the owner was last told (a push message) that someone waits for them.
+    pub owner_told: u64,
     pub whiteboard_open: bool,
     pub notes: String,
     pub notes_version: u64,
@@ -422,6 +462,16 @@ pub struct Meeting {
     pub sfu: bool,
     /// The server records the meeting itself (srec.rs), whoever is in it.
     pub server_rec: Option<ServerRec>,
+    /// The sign-language interpreters: every window may show them in a view of their own.
+    pub sign: Vec<u64>,
+    /// (presenter, controller): the controller may turn the presenter's slides.
+    pub slides: BTreeSet<(u64, u64)>,
+    /// What happened when, for the recordings' chapters: (time ms, title).
+    pub chapters: Vec<(u64, String)>,
+    /// What the maker's groups fix and allow (groups.rs).
+    pub policy: crate::groups::Policy,
+    /// This meeting's survey answers are kept under this id (made when the first person leaves).
+    pub survey_run: String,
 }
 
 /// A recording the server makes of a meeting (no window needed).
@@ -557,6 +607,8 @@ impl Meeting {
             questions: Vec::new(),
             breakout: Breakout::default(),
             whiteboard: Vec::new(),
+            wb_pages: vec![(1, String::new())],
+            owner_told: 0,
             whiteboard_open: false,
             notes: String::new(),
             notes_version: 0,
@@ -571,6 +623,11 @@ impl Meeting {
             interp: Interpretation::default(),
             sfu: false,
             server_rec: None,
+            sign: Vec::new(),
+            slides: BTreeSet::new(),
+            chapters: Vec::new(),
+            policy: Default::default(),
+            survey_run: String::new(),
         }
     }
 
@@ -620,6 +677,11 @@ impl Meeting {
             "recording": self.recording.iter().collect::<Vec<_>>(),
             "serverRecording": self.server_rec.as_ref().map(|r| json!({ "on": true, "by": r.by, "since": r.since })).unwrap_or(json!({ "on": false })),
             "whiteboardOpen": self.whiteboard_open,
+            "wbPages": self.wb_pages.iter().map(|(id, name)| json!({ "id": id, "name": name })).collect::<Vec<_>>(),
+            "sign": self.sign,
+            "slides": self.slides,
+            "chapters": self.chapters,
+            "policy": { "locked": self.policy.settings.keys().collect::<Vec<_>>(), "cloudRecord": self.policy.cloud_record, "serverRecord": self.policy.server_record, "live": self.policy.live, "dialOut": self.policy.dial_out, "maxMinutes": self.policy.max_minutes },
             "notes": self.notes,
             "notesVersion": self.notes_version,
             "captioner": self.captioner,
@@ -658,7 +720,36 @@ pub fn attendance_csv(list: &[Attendance]) -> String {
     out
 }
 
-fn csv(s: &str) -> String {
+/// The polls as CSV: every option with its votes, then who chose what (not of anonymous polls).
+pub fn polls_csv(polls: &[Poll]) -> String {
+    let mut out = String::from("poll,question,option,votes,percent,correct\n");
+    let asked: Vec<&Poll> = polls.iter().filter(|p| p.state != "draft").collect();
+    for (i, p) in asked.iter().enumerate() {
+        for (k, (o, c)) in p.options.iter().zip(p.counts()).enumerate() {
+            let percent = if p.votes.is_empty() { 0.0 } else { c as f64 * 100.0 / p.votes.len() as f64 };
+            out.push_str(&format!("{},{},{},{c},{percent:.0},{}\n", i + 1, csv(&p.question), csv(o), if p.correct.is_empty() { "" } else if p.correct.contains(&k) { "yes" } else { "no" }));
+        }
+    }
+    out.push_str("\npoll,name,choice\n");
+    for (i, p) in asked.iter().enumerate().filter(|(_, p)| !p.anonymous) {
+        for (name, choices) in p.votes.values() {
+            for o in choices.iter().filter_map(|&k| p.options.get(k)) {
+                out.push_str(&format!("{},{},{}\n", i + 1, csv(name), csv(o)));
+            }
+        }
+    }
+    out
+}
+
+/// One field of a CSV line. (A text a spreadsheet would take for a formula gets an apostrophe.)
+pub(crate) fn csv(s: &str) -> String {
+    if s.starts_with(['=', '+', '-', '@', '\t']) && s.parse::<f64>().is_err() {
+        return csv_quote(&format!("'{s}"));
+    }
+    csv_quote(s)
+}
+
+fn csv_quote(s: &str) -> String {
     if s.contains([',', '"', '\n']) {
         format!("\"{}\"", s.replace('"', "\"\""))
     } else {
@@ -726,6 +817,22 @@ mod tests {
         assert!(!s.set("nothing", &json!(true)));
         let t = Settings::from_value(Some(&json!({ "muteOnEntry": true, "share": "hosts", "x": 1 })));
         assert!(t.mute_on_entry && t.share == "hosts");
+    }
+
+    #[test]
+    fn polls_and_surveys() {
+        let mut p = Poll { id: 1, question: "Lunch, where?".into(), options: vec!["A".into(), "=B".into()], multi: false, anonymous: false, correct: vec![0], state: "closed".into(), shared: false, votes: BTreeMap::new() };
+        p.votes.insert(1, ("Kim".into(), vec![1]));
+        let t = polls_csv(&[p.clone(), Poll { state: "draft".into(), ..p.clone() }]);
+        assert!(t.contains("1,\"Lunch, where?\",A,0,0,yes\n1,\"Lunch, where?\",'=B,1,100,no\n"), "{t}");
+        assert!(t.ends_with("poll,name,choice\n1,Kim,'=B\n"), "{t}");
+        p.anonymous = true;
+        assert!(!polls_csv(&[p]).contains("Kim"));
+        let mut s = Settings::default();
+        assert!(!s.set("survey", &json!({ "questions": [{ "kind": "choice", "text": "x", "options": ["only one"] }] })));
+        assert!(s.set("survey", &json!({ "title": " After ", "questions": [{ "kind": "nothing", "text": "x" }, { "kind": "rating", "text": "How was it?", "required": true }, { "kind": "multi", "text": "Which?", "options": ["a", "b"] }] })));
+        assert_eq!((s.survey["title"].as_str(), s.survey["questions"].as_array().unwrap().len(), s.survey["questions"][1]["id"].as_u64()), (Some("After"), 2, Some(2)));
+        assert!(s.set("survey", &Value::Null) && s.survey.is_null());
     }
 
     #[test]

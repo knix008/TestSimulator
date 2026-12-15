@@ -425,9 +425,11 @@ fn url_encode(s: &str) -> String {
 }
 
 /// Sends a file to the server (POST /files) and returns the server's JSON answer. `progress(done, total)`.
-pub fn upload(addr: &Address, pinned: &str, token: &str, name: &str, mut data: impl Read, total: u64, progress: &dyn Fn(u64, u64)) -> Result<serde_json::Value, String> {
+/// `channel`: a team channel the file is for (0: the meeting's chat).
+#[allow(clippy::too_many_arguments)]
+pub fn upload(addr: &Address, pinned: &str, token: &str, channel: u64, name: &str, mut data: impl Read, total: u64, progress: &dyn Fn(u64, u64)) -> Result<serde_json::Value, String> {
     let (mut stream, _) = open(addr, pinned, Duration::from_secs(30))?;
-    let head = format!("POST /files HTTP/1.1\r\nHost: {}\r\nX-Meet-Token: {token}\r\nX-File-Name: {}\r\nContent-Length: {total}\r\nConnection: close\r\n\r\n", addr.host, url_encode(name));
+    let head = format!("POST /files HTTP/1.1\r\nHost: {}\r\nX-Meet-Token: {token}\r\nX-Team-Channel: {channel}\r\nX-File-Name: {}\r\nContent-Length: {total}\r\nConnection: close\r\n\r\n", addr.host, url_encode(name));
     send_all(&mut stream, head.as_bytes()).map_err(|_| "net.closed".to_string())?;
     let mut chunk = vec![0u8; 64 * 1024];
     let mut done = 0u64;

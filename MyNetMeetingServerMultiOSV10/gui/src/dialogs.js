@@ -211,7 +211,7 @@ export function refreshPreferences(app) {
 
 /** kind: admin | create | aiKey. Resolves with the new value or null. Passwords are typed twice. */
 export function secretPopup(app, kind) {
-  const keyLike = ['aiKey', 'ssoSecret', 'smtp', 'cluster'].includes(kind);
+  const keyLike = ['aiKey', 'ssoSecret', 'smtp', 'cluster', 'ldap'].includes(kind);
   const twice = !keyLike;
   const popup = openPopup({
     kind: 'secret',
@@ -483,24 +483,31 @@ export function refreshWindowContents(app, shortcutList) {
 
 // ───────────────────────── web login
 
-export function loginScreen(root, { onLogin, message = '' }) {
+/** `title`: the window's title row (icon, name, version; minimize, maximize, close on the desktop). */
+export function loginScreen(root, { onLogin, message = '', title = '', status = '', onLanguage = null }) {
   root.innerHTML = `<div class="login-screen"><div class="app-bg animated"><canvas class="anim-bg"></canvas></div>
+    <header class="login-title" data-login-title>${title}</header>
     <form class="login-card" autocomplete="off">
       <img src="${APP_ICON}" alt="" class="login-icon" />
       <h1>MyNetMeetingServer</h1><p class="muted">${h(t('login.subtitle'))}</p>
       <label class="login-field">${icon('user')}<input type="text" name="user" placeholder="${h(t('login.user'))}" autofocus autocomplete="username" aria-label="${h(t('login.user'))}" /></label>
       <label class="login-field">${icon('admin')}<input type="password" name="password" placeholder="${h(t('login.password'))}" autocomplete="current-password" aria-label="${h(t('login.password'))}" /></label>
+      <label class="login-field" data-code-field hidden>${icon('shieldLock')}<input type="text" name="code" maxlength="20" placeholder="${h(t('login.code'))}" autocomplete="one-time-code" aria-label="${h(t('login.code'))}" /></label>
       <p class="popup-error" data-error ${message ? '' : 'hidden'}>${h(message)}</p>
       <button class="button primary big" type="submit">${icon('logOff')}<span>${h(t('login.go'))}</span></button>
-    </form></div>`;
+    </form>
+    <footer class="login-status" data-login-status role="status">${status}</footer></div>`;
+  root.querySelector('[data-login-status]').addEventListener('click', (event) => { if (event.target.closest('[data-login-language]')) onLanguage?.(); });
   const form = root.querySelector('form');
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
     const error = form.querySelector('[data-error]');
     error.hidden = true;
     try {
-      await onLogin(form.user.value.trim(), form.password.value);
+      await onLogin(form.user.value.trim(), form.password.value, form.code.value.trim());
     } catch (e) {
+      // The right password, and the second step is on: its code is asked for in the same card.
+      if (e.code === 'admin.codeNeeded') { form.querySelector('[data-code-field]').hidden = false; form.code.focus(); }
       error.textContent = t(`login.error.${e.code}`, null, t('login.error.other', { error: e.code }));
       error.hidden = false;
     }

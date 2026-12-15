@@ -74,6 +74,16 @@ pub fn write(path: &Path, text: &str) -> std::io::Result<()> {
     std::fs::write(path, text)
 }
 
+/// Removes a record set, from the database and as a file.
+pub fn remove(path: &Path) {
+    if let Some((a, name)) = route(path) {
+        if let Err(e) = a.db.lock().unwrap().delete(&name) {
+            *a.error.lock().unwrap() = format!("delete {name}: {e}");
+        }
+    }
+    let _ = std::fs::remove_file(path);
+}
+
 /// Reads and parses a record set (missing or unreadable: the default).
 pub fn load<T: serde::de::DeserializeOwned + Default>(path: &Path) -> T {
     read(path).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()

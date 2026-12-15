@@ -10,7 +10,7 @@ import { getLanguage, setLanguage, t } from './i18n.js';
 import { icon } from './icons.js';
 import { bindSteppers } from './stepper.js';
 import { applyFont, applyTheme, CUSTOM, customTheme, DARK_THEMES, LIGHT_THEMES, randomThemeId, resolveTheme, SYSTEM, themeName } from './themes.js';
-import { ANIMATIONS, BOTTOM_TABS, defaultSettings, loadSettings, motionFactor, normalizeSettings, PANEL_MAX, PANEL_MIN, storeSettings, BOTTOM_MAX_SHARE } from './settings.js';
+import { ANIMATIONS, BOTTOM_TABS, defaultSettings, keepSettingsWith, loadSettings, motionFactor, normalizeSettings, PANEL_MAX, PANEL_MIN, storeSettings, BOTTOM_MAX_SHARE } from './settings.js';
 import { escapeHtml, isMac, keyLabel, pointerDrag } from './ui/dom.js';
 import { AnimatedBackground } from './ui/background.js';
 import { paintImage, pickImage, storedImage } from './ui/bgimage.js';
@@ -21,10 +21,13 @@ import { closeMenu, closeTop, confirmPopup, findPopup, setPopupEffect, showMenu 
 import { checks, connectionsTable, DEFAULTS, draftProblem, isSettingsPage, PAGE_KEYS, pageHtml, PAGES, setPath, uptime } from './pages.js';
 import { refreshStartCards, startPageHtml } from './startpage.js';
 import * as D from './dialogs.js';
+import { groupPopup, shownOncePopup, totpPopup } from './dialogs-plus.js';
 
 const root = document.querySelector('#app');
 const desktop = isDesktop();
 const appWindow = desktop ? getCurrentWindow() : null;
+// What the user arranged (dashboard cards, panels, theme …) is also written to a file at once.
+if (desktop) keepSettingsWith((settings) => { void host('data_set', { key: 'windowSettings', value: settings }).catch(() => {}); });
 const VERSION = globalThis.__MYMEET_BUILD__?.version ?? '1.0.0';
 const APP_ICON = new URL('../assets/icon-256.png', import.meta.url).href;
 const h = escapeHtml;
@@ -46,6 +49,10 @@ const state = {
   recordings: [],
   /** The accounts (Users page) and the console's sign-in ID. */
   users: [],
+  groups: [],
+  surveys: [],
+  /** The survey whose answers are open on the Surveys page. */
+  openSurvey: '',
   database: null,
   cluster: null,
   adminUser: '',
@@ -260,6 +267,9 @@ async function testDatabase() {
 
 async function refreshUsers() { state.users = await call('users').catch(() => state.users); }
 
+async function refreshGroups() { state.groups = await call('groups').catch(() => state.groups); }
+async function refreshSurveys() { state.surveys = await call('surveys').catch(() => state.surveys); }
+
 async function refreshHistory() { state.history = await call('history').catch(() => state.history); }
 async function refreshRecordings() { state.recordings = await call('recordings').catch(() => state.recordings); }
 
@@ -274,7 +284,7 @@ async function poll() {
   if (polling || !started) return;
   polling = true;
   try {
-    const seen = () => JSON.stringify([state.status, state.meetings, state.clients, state.scheduled, state.users, state.cluster]);
+    const seen = () => JSON.stringify([state.status, state.meetings, state.clients, state.scheduled, state.users, state.cluster, state.groups, state.surveys]);
     const before = seen();
     await refreshStatus();
     if (state.online) {
@@ -284,6 +294,8 @@ async function poll() {
       if (page === 'recordings' || page === 'storage') await refreshRecordings();
       // People sign up by themselves, and the other servers of the cluster come and go.
       if (page === 'users') await refreshUsers();
+      if (page === 'groups') await Promise.all([refreshUsers(), refreshGroups()]);
+      if (page === 'surveys') await refreshSurveys();
       if (page === 'integrations') await refreshCluster();
     }
     if (seen() !== before || ['history', 'recordings'].includes(state.settings.page)) renderLive();
@@ -365,7 +377,7 @@ function draftForServer() {
   // Webhook events typed as "a, b": a list (empty: every event).
   d.webhooks = (d.webhooks ?? []).map((w) => ({ ...w, events: (Array.isArray(w.events) ? w.events : String(w.events ?? '').split(/[\s,]+/)).filter(Boolean) })).filter((w) => String(w.url ?? '').trim());
   d.clusterPeers = (d.clusterPeers ?? []).filter((p) => String(p.url ?? '').trim());
-  for (const k of ['smtpPasswordSet', 'clusterSecretSet', 'apiKeys']) delete d[k];
+  for (const k of ['smtpPasswordSet', 'clusterSecretSet', 'apiKeys', 'adminTwoFactorOn', 'ldapPasswordSet', 'scimOn']) delete d[k];
   // Database passwords: sent only when one was typed (the server keeps the one it has otherwise).
   for (const c of Object.values(d.dbConnections ?? {})) {
     delete c.passwordSet;
@@ -507,11 +519,134 @@ async function deleteUser(id) {
   renderAll();
 }
 
+/** A user who lost the phone and the recovery codes: the second step is turned off. */
+async function resetUserTwoFactor(id) {
+  const a = state.users.find((u) => u.id === id);
+  if (!a) return;
+  const user = a.login || a.email;
+  if (!(await confirmed('users.resetTwoFactor', 'confirm.resetTwoFactor', { user }, 'lockOpen'))) return;
+  try { await call('resetTwoFactor', { id }); notify('success', t('notice.twoFactorReset', { user })); } catch (e) { notify('error', errorText(e)); }
+  await refreshUsers();
+  renderAll();
+}
+
+// ───────────────────────── groups, surveys
+
+async function editGroup(id = '') {
+  await Promise.all([refreshUsers(), refreshGroups()]);
+  const r = await groupPopup(app, id ? state.groups.find((g) => g.id === id) : null);
+  if (!r) return;
+  try { const g = await call('saveGroup', r); notify('success', t('notice.groupSaved', { name: g.name })); } catch (e) { notify('error', errorText(e)); }
+  await refreshGroups();
+  renderAll();
+}
+
+async function deleteGroup(id) {
+  const g = state.groups.find((x) => x.id === id);
+  if (!g || !(await confirmed('groups.delete', 'confirm.deleteGroup', { name: g.name }))) return;
+  await call('deleteGroup', { id }).catch((e) => notify('error', errorText(e)));
+  await refreshGroups();
+  renderAll();
+}
+
+const fileName = (text) => String(text || 'meeting').replace(/[\\/:*?"<>|]/g, '_');
+
+async function saveSurvey(id) {
+  const s = state.surveys.find((x) => x.id === id);
+  if (s) await saveText(`\ufeff${s.csv}`, `survey-${fileName(s.title || s.code)}.csv`);
+}
+
+async function deleteSurvey(id) {
+  const s = state.surveys.find((x) => x.id === id);
+  if (!s || !(await confirmed('action.delete', 'confirm.deleteSurvey', { title: s.form.title || s.title }))) return;
+  await call('deleteSurvey', { id }).catch((e) => notify('error', errorText(e)));
+  await refreshSurveys();
+  renderCenter();
+}
+
+async function savePolls(value) {
+  const [code, startedAt] = splitValue(value);
+  try {
+    const csv = await call('polls', { code, startedAt });
+    await saveText(`\ufeff${csv}`, `polls-${code}-${new Date(startedAt).toISOString().slice(0, 10)}.csv`);
+  } catch (e) { notify('error', errorText(e)); }
+}
+
+// ───────────────────────── the console's second step, the directory, provisioning
+
+async function afterSecurityChange() {
+  await refreshConfig().catch(() => {});
+  renderAll();
+}
+
+async function turnTotpOn() {
+  try {
+    const start = await call('adminTotpStart');
+    const done = await totpPopup(app, start, (code) => call('adminTotpOn', { code }));
+    if (done) await shownOncePopup(app, { title: t('twoFactor.recovery'), hint: t('twoFactor.recoveryHint'), lines: done.recovery, name: 'mynetmeetingserver-recovery-codes.txt' });
+  } catch (e) { notify('error', errorText(e)); }
+  await afterSecurityChange();
+}
+
+async function turnTotpOff() {
+  const got = await D.askPopup(app, { title: t('twoFactor.turnOff'), glyph: 'lockOpen', hint: t('twoFactor.offHint'), ok: 'twoFactor.turnOff', okGlyph: 'lockOpen', fields: [{ name: 'code', glyph: 'key', label: 'twoFactor.codeOrRecovery', required: true }] });
+  if (!got) return;
+  try { await call('adminTotpOff', got); notify('info', t('notice.twoFactorOff')); } catch (e) { notify('error', errorText(e)); }
+  await afterSecurityChange();
+}
+
+/** Looks someone up in the directory with the settings on the page (the draft), without using them. */
+async function testDirectory() {
+  const got = await D.askPopup(app, { title: t('directory.test'), glyph: 'network', hint: t('directory.testHint'), ok: 'directory.test', okGlyph: 'search', fields: [{ name: 'login', glyph: 'user', label: 'directory.login', required: true }] });
+  if (!got) return;
+  const settings = Object.fromEntries(Object.entries(state.draft).filter(([k]) => k.startsWith('ldap') && k !== 'ldapPasswordSet'));
+  try {
+    const { found } = await call('testLdap', { ...settings, login: got.login });
+    if (found) notify('success', t('directory.found', { name: found.name || found.login, email: found.email || '—', groups: (found.groups ?? []).join(', ') || '—' }));
+    else notify('error', t('directory.notFound', { login: got.login }));
+  } catch (e) { notify('error', t('directory.failed', { error: errorText(e) })); }
+}
+
+async function makeScimToken() {
+  if (state.config?.scimOn && !(await confirmed('scim.replace', 'confirm.scimReplace', {}, 'key'))) return;
+  try {
+    const r = await call('createScimToken');
+    await afterSecurityChange();
+    await shownOncePopup(app, { title: t('scim.shownTitle'), hint: t('scim.shownHint'), lines: [r.url, r.token], name: 'scim.txt' });
+  } catch (e) { notify('error', errorText(e)); }
+}
+
+async function deleteScimToken() {
+  if (!(await confirmed('scim.delete', 'confirm.scimDelete', {}, 'close'))) return;
+  await call('deleteScimToken').catch((e) => notify('error', errorText(e)));
+  await afterSecurityChange();
+}
+
+/** The caption and chapter files of a recording, in a menu. */
+function recordingFiles(target, id) {
+  const r = state.recordings.find((x) => x.id === id);
+  if (!r) return;
+  const items = [['files.srt', 'captions', r.srtUrl, 'srt'], ['files.vtt', 'captions', r.vttUrl, 'vtt'], ['files.chapters', 'list', r.chaptersUrl, 'chapters.txt'], ['files.chaptersVtt', 'list', r.chaptersVttUrl, 'chapters.vtt']].filter(([, , url]) => url)
+    .map(([label, glyph, url, ext]) => ({ label: t(label), glyph, run: () => saveFromServer(url, `${fileName(r.title || r.code)}.${ext}`) }));
+  showMenu(items, target);
+}
+
+/** A text file of this server: a download (browser) or the save dialog (desktop). */
+async function saveFromServer(path, name) {
+  if (!desktop) return download(path, name);
+  try {
+    const response = await fetch(serverUrl(path));
+    return await saveText(await response.text(), name);
+  } catch {
+    return copyText(serverUrl(path));
+  }
+}
+
 /** Sets a secret (or clears it): admin password, meeting-creation password, AI key. */
 async function setSecret(kind) {
   const value = await D.secretPopup(app, kind);
   if (value == null) return;
-  const args = { admin: { adminPassword: value }, create: { createPassword: value }, aiKey: { aiKey: value }, ssoSecret: { ssoClientSecret: value }, smtp: { smtpPassword: value }, cluster: { clusterSecret: value } }[kind];
+  const args = { admin: { adminPassword: value }, create: { createPassword: value }, aiKey: { aiKey: value }, ssoSecret: { ssoClientSecret: value }, smtp: { smtpPassword: value }, cluster: { clusterSecret: value }, ldap: { ldapBindPassword: value } }[kind];
   try {
     state.config = await call('setConfig', args);
     if (!state.dirty) state.draft = clone(state.config);
@@ -523,7 +658,7 @@ async function setSecret(kind) {
 async function clearSecret(kind) {
   const ok = await confirmPopup({ title: t('secret.clear'), message: t(`confirm.clear.${kind}`), ok: t('secret.clear'), cancel: t('action.cancel'), danger: true, glyph: 'trash' });
   if (!ok) return;
-  const args = { admin: { clearAdminPassword: true }, create: { createPassword: '' }, aiKey: { aiKey: '' }, ssoSecret: { ssoClientSecret: '' }, smtp: { smtpPassword: '' }, cluster: { clusterSecret: '' } }[kind];
+  const args = { admin: { clearAdminPassword: true }, create: { createPassword: '' }, aiKey: { aiKey: '' }, ssoSecret: { ssoClientSecret: '' }, smtp: { smtpPassword: '' }, cluster: { clusterSecret: '' }, ldap: { ldapBindPassword: '' } }[kind];
   try {
     state.config = await call('setConfig', args);
     if (!state.dirty) state.draft = clone(state.config);
@@ -611,6 +746,8 @@ function goPage(id) {
   if (id === 'history') refreshHistory().then(renderCenter);
   if (id === 'recordings' || id === 'storage') refreshRecordings().then(renderCenter);
   if (id === 'users') refreshUsers().then(renderCenter);
+  if (id === 'groups') Promise.all([refreshUsers(), refreshGroups()]).then(renderCenter);
+  if (id === 'surveys') refreshSurveys().then(renderCenter);
   if (id === 'integrations') refreshCluster().then(renderLive);
 }
 
@@ -772,7 +909,7 @@ function foldAll(fold) {
 
 const MENUS = {
   server: ['start', 'stop', 'restart', '-', 'apply', 'revert', 'defaultsPage', '-', 'exportSettings', 'importSettings', '-', 'openFolder', 'refresh', '-', ...(desktop ? ['hide'] : ['exit'])],
-  meetings: ['page:meetings', 'page:connections', 'page:scheduled', 'page:history', 'page:recordings', '-', 'endAll'],
+  meetings: ['page:meetings', 'page:connections', 'page:scheduled', 'page:history', 'page:recordings', 'page:surveys', '-', 'endAll'],
   view: [...PAGES.map((p) => `page:${p.id}`), '-', 'leftPanel', 'bottomPanel', 'rightPanel', 'statusBar', '-', 'arrange', 'foldAll', 'unfoldAll'],
   tools: ['adminPassword', 'createPassword', '-', 'newCertificate', 'importCertificate', 'testAi', '-', 'copyAddress', 'openJoinPage', 'webConsole', '-', 'preferences'],
   help: ['guide', 'tutorial', 'welcome', 'shortcuts', '-', 'about'],
@@ -841,20 +978,82 @@ function renderShell() {
       <aside id="right-panel" class="side-panel" aria-label="${h(t('panel.details'))}"></aside>
     </main>
     <footer id="statusbar" role="status"></footer>
-    ${desktop ? `<div class="resize-grip" data-resize-grip title="${h(t('tip.resize'))}" aria-label="${h(t('tip.resize'))}" role="separator">${icon('grip')}</div>` : `<div class="resize-grip static" aria-hidden="true">${icon('grip')}</div>`}`;
+    ${gripMark()}`;
 }
+
+/** The program's icon, name and version: the left end of the title row (also on the sign-in screen). */
+const brandHtml = () => `<div class="app-brand" data-window-drag title="${h(`MyNetMeetingServer v${VERSION}`)}"><img class="app-brand-icon" src="${APP_ICON}" alt="" data-window-drag /><span class="app-brand-name" data-window-drag>MyNetMeetingServer</span><span class="app-brand-version" data-window-drag>v${h(VERSION)}</span></div>`;
+
+/** Minimize, maximize (or restore) and close: the right end of the title row; a browser has its own. */
+function windowControlsHtml() {
+  if (!desktop) return '';
+  const button = (id, glyph, key) => `<button type="button" class="window-button ${id === 'close' ? 'close' : ''}" data-window="${id}" title="${h(t(key))}" aria-label="${h(t(key))}">${icon(glyph)}</button>`;
+  return `<div class="window-controls">${button('minimize', 'winMinimize', 'window.minimize')}${state.maximized ? button('maximize', 'winRestore', 'window.restore') : button('maximize', 'winMaximize', 'window.maximize')}${button('close', 'winClose', 'window.close')}</div>`;
+}
+
+/** The mark in the bottom right corner that sizes the window: a triangle of dots. */
+const gripMark = () => (desktop ? `<div class="resize-grip" data-resize-grip title="${h(t('tip.resize'))}" aria-label="${h(t('tip.resize'))}" role="separator">${icon('grip')}</div>` : `<div class="resize-grip static" aria-hidden="true">${icon('grip')}</div>`);
+
+/** The sign-in's status bar: how the server stands (what anyone may know), the language, the clock, the sizing mark. */
+function loginStatusHtml() {
+  const s = loginServer;
+  const on = Boolean(s?.listening);
+  const state1 = !s ? '' : `<span class="status-item ${on ? 'saved' : 'warn'}">${icon(on ? 'serverStart' : 'serverStop')}<span>${h(t(on ? 'status.running' : 'status.stopped'))}</span></span>
+    ${on ? `<span class="status-item" title="${h(t('dash.port'))}">${icon('port')}<span>${h(`${t('status.port')} ${s.port ?? ''}`)}</span></span>` : ''}
+    ${s.name ? `<span class="status-item">${icon('server')}<span>${h(s.name)}</span></span>` : ''}`;
+  return `${state1}<span class="status-notice"></span>
+    <button class="status-item" type="button" data-login-language title="${h(commandTip('language'))}">${switchFlag(getLanguage())}<span>${getLanguage() === 'ko' ? 'English' : '한국어'}</span></button>
+    <span class="status-item clock">${icon('clock')}<span data-login-clock>${h(new Date().toLocaleTimeString(getLanguage()))}</span></span>${gripMark()}`;
+}
+
+let loginServer = null;
+let loginTimer = 0;
+/** Keeps the sign-in's status bar true while it is shown (the server may be started or stopped from the tray). */
+function watchLogin() {
+  clearInterval(loginTimer);
+  const refresh = async () => {
+    try {
+      if (desktop) { const s = await call('status'); loginServer = { listening: s.listening, port: s.port, name: s.name }; } else {
+        const r = await fetch(new URL('/api/info', location.href));
+        const s = await r.json();
+        loginServer = { listening: r.ok, port: s.port, name: s.name };
+      }
+    } catch { loginServer = { listening: false }; }
+    const bar = root.querySelector('[data-login-status]');
+    if (bar) bar.innerHTML = loginStatusHtml();
+  };
+  void refresh();
+  let ticks = 0;
+  loginTimer = setInterval(() => {
+    const clock = root.querySelector('[data-login-clock]');
+    if (!clock) { clearInterval(loginTimer); return; }
+    clock.textContent = new Date().toLocaleTimeString(getLanguage());
+    ticks += 1;
+    if (ticks % 5 === 0) void refresh();
+  }, 1000);
+}
+
+/** Another language on the sign-in: drawn again, with what was typed kept. */
+function loginLanguage(language) {
+  state.settings = normalizeSettings({ ...state.settings, language });
+  storeSettings(state.settings);
+  setLanguage(state.settings.language);
+  const typed = [...root.querySelectorAll('.login-card input')].map((i) => i.value);
+  needLogin();
+  root.querySelectorAll('.login-card input').forEach((input, i) => { input.value = typed[i] ?? ''; });
+}
+
+const loginTitleHtml = () => `${brandHtml()}<div class="menubar-drag" data-window-drag></div>${windowControlsHtml()}`;
 
 function renderMenubar() {
   const menubar = root.querySelector('#menubar');
+  if (!menubar) return;
   const home = `<button class="menubar-item menubar-home ${state.showStart ? 'current' : ''}" data-command="home" title="${h(t('tip.home'))}" aria-label="${h(t('menu.home'))}" aria-pressed="${state.showStart}">${icon('home')}<span>${h(t('menu.home'))}</span></button><span class="menubar-sep" aria-hidden="true"></span>`;
-  const brand = `<div class="app-brand" data-window-drag title="${h(`MyNetMeetingServer v${VERSION}`)}"><img class="app-brand-icon" src="${APP_ICON}" alt="" data-window-drag /><span class="app-brand-name" data-window-drag>MyNetMeetingServer</span><span class="app-brand-version" data-window-drag>v${h(VERSION)}</span></div>`;
   const s = state.status;
   const project = `<span class="app-brand-project ${s ? '' : 'empty'} ${state.dirty ? 'dirty' : ''}" data-window-drag title="${h(s ? `${s.name} · ${t(s.listening ? 'status.running' : 'status.stopped')}${state.dirty ? ` (${t('settings.unsaved')})` : ''}` : '')}"><i class="run-dot ${s?.listening ? 'on' : 'off'}" data-window-drag></i><span class="app-brand-project-name" data-window-drag>${h(s?.name ?? '')}</span><span class="app-brand-dirty" data-window-drag>●</span></span>`;
   const panels = `<div class="title-panel-toggles" role="group" aria-label="${h(t('menu.view'))}">${TITLE_PANEL_TOGGLES.map((id) => `<button class="tool-button title-toggle" data-command="${id}" title="${h(commandTip(id))}" aria-label="${h(labelOf(id))}">${icon(commands[id].glyph)}</button>`).join('')}</div>`;
-  const button = (id, glyph, key) => `<button class="window-button ${id === 'close' ? 'close' : ''}" data-window="${id}" title="${h(t(key))}" aria-label="${h(t(key))}">${icon(glyph)}</button>`;
-  const controls = desktop ? `<div class="window-controls">${button('minimize', 'winMinimize', 'window.minimize')}${state.maximized ? button('maximize', 'winRestore', 'window.restore') : button('maximize', 'winMaximize', 'window.maximize')}${button('close', 'winClose', 'window.close')}</div>` : '';
-  menubar.innerHTML = brand + home + Object.keys(MENUS).map((name) => `<button class="menubar-item" data-menu="${name}" role="menuitem" aria-haspopup="true" title="${h(t(`menu.${name}`))}">${icon(MENU_ICONS[name])}<span>${h(t(`menu.${name}`))}</span></button>`).join('')
-    + `${project}<div class="menubar-drag" data-window-drag></div>${panels}${controls}`;
+  menubar.innerHTML = brandHtml() + home + Object.keys(MENUS).map((name) => `<button class="menubar-item" data-menu="${name}" role="menuitem" aria-haspopup="true" title="${h(t(`menu.${name}`))}">${icon(MENU_ICONS[name])}<span>${h(t(`menu.${name}`))}</span></button>`).join('')
+    + `${project}<div class="menubar-drag" data-window-drag></div>${panels}${windowControlsHtml()}`;
 }
 
 let toolbarLanguage = null;
@@ -922,7 +1121,7 @@ function updateMinimumWidth() {
 // ───────────────────────── left: navigation
 
 function panelHeader(glyph, title, fold, extra = '') {
-  return `<div class="panel-header">${icon(glyph)}<span>${h(title)}</span><span class="grow"></span>${extra}<button class="icon-button panel-fold" data-command="${fold}" title="${h(commandTip(fold))}" aria-label="${h(labelOf(fold))}">${icon(commands[fold].glyph)}</button></div>`;
+  return `<div class="panel-header">${icon(glyph)}<span>${h(title)}</span><span class="grow"></span>${extra}${fold ? `<button class="icon-button panel-fold" data-command="${fold}" title="${h(commandTip(fold))}" aria-label="${h(labelOf(fold))}">${icon(commands[fold].glyph)}</button>` : ''}</div>`;
 }
 
 /** A part of a side panel that folds: its head opens and closes it (settings.folded). */
@@ -940,13 +1139,16 @@ const NAV_COUNTS = {
   recordings: () => state.status?.recordings ?? 0,
 };
 
+/** The left panel's rail: always there; its first button opens and folds the panel beside it. */
+function leftRail() {
+  const open = state.settings.showLeftPanel;
+  return `<div class="panel-rail"><button class="rail-button panel-fold expand" data-command="leftPanel" aria-expanded="${open}" title="${h(commandTip('leftPanel'))}" aria-label="${h(labelOf('leftPanel'))}">${icon('panelLeft')}</button>
+    ${PAGES.map((p) => `<button class="rail-button ${!state.showStart && state.settings.page === p.id ? 'active' : ''}" data-command="page:${p.id}" title="${h(t(`page.${p.id}`))}" aria-label="${h(t(`page.${p.id}`))}">${icon(p.glyph)}</button>`).join('')}</div>`;
+}
+
 function renderLeft() {
   const panel = root.querySelector('#left-panel');
-  if (!state.settings.showLeftPanel) {
-    panel.innerHTML = `<div class="panel-rail"><button class="rail-button panel-fold expand" data-command="leftPanel" title="${h(commandTip('leftPanel'))}" aria-label="${h(labelOf('leftPanel'))}">${icon('panelLeft')}</button>
-      ${PAGES.map((p) => `<button class="rail-button ${state.settings.page === p.id ? 'active' : ''}" data-command="page:${p.id}" title="${h(t(`page.${p.id}`))}" aria-label="${h(t(`page.${p.id}`))}">${icon(p.glyph)}</button>`).join('')}</div>`;
-    return;
-  }
+  if (!state.settings.showLeftPanel) { panel.innerHTML = leftRail(); return; }
   const scroll = panel.querySelector('.panel-scroll')?.scrollTop ?? 0;
   const group = (name) => section(`nav-${name}`, name === 'overview' ? 'dashboard' : 'gear', t(`nav.${name}`), `<div class="view-list">
     ${PAGES.filter((p) => p.group === name).map((p) => {
@@ -955,8 +1157,8 @@ function renderLeft() {
       return `<button class="view-button ${!state.showStart && state.settings.page === p.id ? 'active' : ''}" data-command="page:${p.id}" title="${h(t(`page.${p.id}.desc`))}">${icon(p.glyph)}<span>${h(t(`page.${p.id}`))}</span>${n !== undefined ? `<span class="nav-count">${n}</span>` : ''}${warn ? `<span class="nav-count warn">!</span>` : ''}</button>`;
     }).join('')}</div>`);
   const tools = `<button class="icon-button" data-command="foldAll" title="${h(commandTip('foldAll'))}" aria-label="${h(labelOf('foldAll'))}">${icon('chevronUp')}</button><button class="icon-button" data-command="unfoldAll" title="${h(commandTip('unfoldAll'))}" aria-label="${h(labelOf('unfoldAll'))}">${icon('chevronDown')}</button>`;
-  panel.innerHTML = `${panelHeader('menu', t('panel.navigation'), 'leftPanel', tools)}<div class="panel-scroll">${group('overview')}${group('settings')}
-    <div class="panel-hint">${icon('info')}<span>${h(t(state.dirty ? 'nav.hintDirty' : 'nav.hint'))}</span></div></div>`;
+  panel.innerHTML = `${leftRail()}<div class="left-body">${panelHeader('menu', t('panel.navigation'), '', tools)}<div class="panel-scroll">${group('overview')}${group('settings')}
+    <div class="panel-hint">${icon('info')}<span>${h(t(state.dirty ? 'nav.hintDirty' : 'nav.hint'))}</span></div></div></div>`;
   panel.querySelector('.panel-scroll').scrollTop = scroll;
 }
 
@@ -1042,6 +1244,20 @@ async function onPageAction(target) {
     case 'user-add': return addUser();
     case 'user-edit': return editUser(value);
     case 'user-delete': return deleteUser(value);
+    case 'user-reset-2fa': return resetUserTwoFactor(value);
+    case 'group-add': return editGroup();
+    case 'group-edit': return editGroup(value);
+    case 'group-delete': return deleteGroup(value);
+    case 'survey-open': state.openSurvey = state.openSurvey === value ? '' : value; return renderCenter();
+    case 'survey-save': return saveSurvey(value);
+    case 'survey-delete': return deleteSurvey(value);
+    case 'polls': return savePolls(value);
+    case 'recording-files': return recordingFiles(target, value);
+    case 'totp-on': return turnTotpOn();
+    case 'totp-off': return turnTotpOff();
+    case 'ldap-test': return testDirectory();
+    case 'scim-make': return makeScimToken();
+    case 'scim-delete': return deleteScimToken();
     case 'admin-account': return changeAdminAccount();
     case 'db-test': return testDatabase();
     case 'mail-test': return sendTestMail();
@@ -1412,11 +1628,34 @@ function renderLive() {
 
 async function reloadAll() {
   await refreshStatus();
-  await Promise.all([refreshConfig().catch(() => {}), refreshProgram(), refreshLists(), refreshLogs(), refreshHistory(), refreshRecordings(), refreshUsers(), refreshAdmin(), refreshDatabase(), refreshCluster()]);
+  await Promise.all([refreshConfig().catch(() => {}), refreshProgram(), refreshLists(), refreshLogs(), refreshHistory(), refreshRecordings(), refreshUsers(), refreshGroups(), refreshSurveys(), refreshAdmin(), refreshDatabase(), refreshCluster()]);
   renderAll();
 }
 
 // ───────────────────────── input
+
+let titleBound = false;
+/** The title row of every screen, the sign-in too: drag to move, double-click to maximize, its buttons. */
+function bindTitle() {
+  if (titleBound || !appWindow) return;
+  titleBound = true;
+  root.addEventListener('click', (event) => {
+    const win = event.target.closest('[data-window]');
+    if (!win) return;
+    if (win.dataset.window === 'minimize') appWindow.minimize().catch(() => {});
+    else if (win.dataset.window === 'maximize') appWindow.toggleMaximize().catch(() => {});
+    // The close button keeps the server running in the tray; the tray's Exit ends it.
+    else closeRequested();
+  });
+  root.addEventListener('mousedown', (event) => {
+    if (event.button !== 0 || !event.target.closest('[data-window-drag]')) return;
+    if (event.detail === 2) appWindow.toggleMaximize().catch(() => {}); else host('window_drag', {}).catch(() => {});
+  });
+  root.addEventListener('pointerdown', (event) => {
+    if (event.target.closest('[data-resize-grip]')) host('window_drag', { edge: 'SouthEast' }).catch(() => {});
+  });
+  trackMaximized();
+}
 
 let eventsBound = false;
 function bindEvents() {
@@ -1427,14 +1666,7 @@ function bindEvents() {
     if (command && !command.disabled) { run(command.dataset.command, { anchor: command }); return; }
     const menu = event.target.closest('[data-menu]');
     if (menu) { openMenu(menu.dataset.menu, menu); return; }
-    const win = event.target.closest('[data-window]');
-    if (win && appWindow) {
-      if (win.dataset.window === 'minimize') appWindow.minimize().catch(() => {});
-      else if (win.dataset.window === 'maximize') appWindow.toggleMaximize().catch(() => {});
-      // The close button keeps the server running in the tray; the tray's Exit ends it.
-      else closeRequested();
-      return;
-    }
+    if (event.target.closest('[data-window]')) return; // bindTitle
     const start = event.target.closest('[data-start]');
     if (start) { onStartAction(start); return; }
     const pageAction = event.target.closest('[data-page-action]');
@@ -1503,11 +1735,6 @@ function bindEvents() {
   root.addEventListener('keydown', (event) => {
     if (event.key === 'Enter' && event.target.matches('[data-select]')) event.target.click();
   });
-  // Title row: drag to move, double-click to maximize.
-  root.addEventListener('mousedown', (event) => {
-    if (!appWindow || event.button !== 0 || !event.target.closest('[data-window-drag]')) return;
-    if (event.detail === 2) appWindow.toggleMaximize().catch(() => {}); else host('window_drag', {}).catch(() => {});
-  });
   root.addEventListener('pointerdown', (event) => {
     if (dashPointerDown(event, {
       layout: state.settings.dashLayout,
@@ -1515,7 +1742,6 @@ function bindEvents() {
       hold: (on) => { holdCenter = on; if (!on && heldCenter) { heldCenter = false; renderCenter(); } },
       save: (layout) => { state.settings.dashLayout = layout; storeSettings(state.settings); },
     })) return;
-    if (event.target.closest('[data-resize-grip]') && appWindow) { host('window_drag', { edge: 'SouthEast' }).catch(() => {}); return; }
     const split = event.target.closest('.splitter');
     if (!split || event.button !== 0) return;
     const which = split.dataset.split;
@@ -1576,7 +1802,10 @@ async function trackMaximized() {
   if (!appWindow) return;
   const update = async () => {
     const maximized = await appWindow.isMaximized().catch(() => false);
-    if (maximized !== state.maximized) { state.maximized = maximized; renderMenubar(); renderToolbarState(); }
+    if (maximized !== state.maximized) { state.maximized = maximized;
+      const title = root.querySelector('[data-login-title]');
+      if (title) title.innerHTML = loginTitleHtml(); else { renderMenubar(); renderToolbarState(); }
+    }
   };
   await update();
   appWindow.onResized(() => update()).catch(() => {});
@@ -1588,20 +1817,28 @@ function needLogin(message = '') {
   clearInterval(pollTimer);
   started = false;
   logout();
+  bindTitle();
+  listenTray();
   D.loginScreen(root, {
     message,
-    onLogin: async (user, password) => {
+    title: loginTitleHtml(),
+    status: loginStatusHtml(),
+    onLanguage: () => loginLanguage(getLanguage() === 'ko' ? 'en' : 'ko'),
+    onLogin: async (user, password, code) => {
       if (desktop) {
-        try { await call('checkAdmin', { user, password }); } catch (e) { throw new ApiError(e.code === 'admin.wrongPassword' ? 'admin.wrongPassword' : e.code); }
+        try { await call('checkAdmin', { user, password, code }); } catch (e) { throw new ApiError(e.code); }
         try { sessionStorage.setItem(SIGNED_KEY, user); } catch { /* private mode */ }
       } else {
-        await login(user, password);
+        await login(user, password, code);
       }
       await boot();
     },
   });
   const canvas = root.querySelector('.login-screen canvas');
   if (canvas) new AnimatedBackground(canvas, { colors: backgroundColors, speed: () => motionFactor(state.settings.motionSpeed), kind: state.settings.animation, vivid: true }).start();
+  watchLogin();
+  // The window is shown as soon as the sign-in is drawn.
+  if (desktop) host('frontend_ready').catch(() => {});
 }
 
 /** The window's close button (and Alt+F4): always to the tray, the server goes on; only the tray's Exit ends the program. */
@@ -1610,20 +1847,32 @@ function closeRequested() {
 }
 
 // The tray menu: the window's own commands, the language, and a refresh after a server command from the tray.
+let trayBound = false;
 function listenTray() {
+  // Once, whatever the number of sign-ins; on the sign-in screen only the language and the close count.
+  if (trayBound || !desktop) return;
+  trayBound = true;
   listenEvent('tray-command', ({ payload }) => {
+    if (payload?.language && !started) {
+      loginLanguage(payload.language);
+      return;
+    }
     if (payload?.language) { if (payload.language !== state.settings.language) updateSettings({ language: payload.language }); return; }
     if (payload?.error) { notify('error', errorText(payload.error)); return; }
     const command = payload?.command;
-    if (command === 'refresh') { poll(); return; }
     if (command === 'closeWindow') { closeRequested(); return; }
+    if (!started) return;
+    if (command === 'refresh') { poll(); return; }
     if (command === 'settings') { goPage('server'); return; }
     if (command && commands[command]) run(command);
   }).catch(() => {});
 }
 
 /** The preferences window (ui/prefswin.js) sends its changes here; this window applies and stores them. */
+let prefsBound = false;
 function listenPreferences() {
+  if (prefsBound) return;
+  prefsBound = true;
   listenEvent('prefs-change', ({ payload }) => {
     if (payload?.op === 'update') updateSettings(payload.patch ?? {});
     else if (payload?.op === 'reset') { resetSettings(); D.refreshWindowContents(app, shortcutList()); }
@@ -1644,10 +1893,10 @@ export async function boot() {
   if (started) return;
   started = true;
   renderShell();
+  bindTitle();
   bindEvents();
   await reloadAll();
   schedulePoll();
-  trackMaximized();
   host('set_language', { language: state.settings.language }).catch(() => {});
   host('frontend_ready').catch(() => {});
   // For the tests and the documents' pictures: run a command, read the state.

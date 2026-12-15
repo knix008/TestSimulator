@@ -1,10 +1,12 @@
 // UI text in Korean and English. `t(key, params, fallback)` fills {name}
-// placeholders. The dictionaries live in i18n/ko.js and i18n/en.js, the meeting's words in i18n/meet.js.
+// placeholders. The dictionaries live in i18n/ko.js and i18n/en.js, the meeting's words in
+// i18n/meet.js and i18n/plus.js.
 import ko from './i18n/ko.js';
 import en from './i18n/en.js';
 import meet from './i18n/meet.js';
+import plus from './i18n/plus.js';
 
-for (const [key, [k, e]] of Object.entries(meet)) { ko[key] = k; en[key] = e; }
+for (const [key, [k, e]] of Object.entries({ ...meet, ...plus })) { ko[key] = k; en[key] = e; }
 
 export const DICTIONARIES = { ko, en };
 let language = 'ko';

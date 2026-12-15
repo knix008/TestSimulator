@@ -253,3 +253,117 @@ await test('the banned word is nowhere: code, tests, tools, settings files and d
   walk(top);
   assert.deepEqual(hits, []);
 });
+
+// ───────── sharing, hands, surveys, captions' files, sound
+
+const { opusParams, heard, sent } = await load('meet/sdp.js');
+const { cuesOf, marksOf, srtOf, vttOf, chaptersOf } = await load('meet/cues.js');
+const { SignHolder, SIGNS, libraryLine } = await load('meet/gestures.js');
+const { tidyRegion, outSize, faceBox, FACE } = await load('meet/share.js');
+const { drawMoving, MOVING } = await load('meet/backdrops.js');
+const { qrMatrix, qrSvg } = await load('ui/qr.js');
+const { countAnswers, dragRegion } = await load('dialogs-plus.js');
+const { clockText } = await load('sharebar.js');
+
+await test('original sound: the parameters of Opus are set and removed again, video is left alone', () => {
+  const sdp = 'v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111 0\r\na=rtpmap:111 opus/48000/2\r\na=fmtp:111 minptime=10;useinbandfec=1\r\nm=video 9 UDP/TLS/RTP/SAVPF 96\r\na=rtpmap:96 VP8/90000\r\n';
+  const music = sent(sdp, { stereo: true, bitrate: 256000 });
+  assert.match(music, /a=fmtp:111 minptime=10;useinbandfec=1;stereo=1;maxaveragebitrate=256000\r\n/);
+  assert.equal(sent(music), sdp, 'speech again');
+  assert.ok(music.endsWith('m=video 9 UDP/TLS/RTP/SAVPF 96\r\na=rtpmap:96 VP8/90000\r\n'));
+  const bare = sdp.replace(/a=fmtp.*\r\n/, '');
+  assert.match(heard(bare), /opus\/48000\/2\r\na=fmtp:111 stereo=1\r\n/);
+  assert.equal(opusParams('', { stereo: 1 }), '');
+});
+
+await test('caption files: each line shown while it was said, never over the one before; chapters start at 0', () => {
+  const cues = cuesOf([{ at: 3000, name: 'A', text: 'Hello there' }, { at: 3500, name: 'B <x>', text: 'Yes\nno' }, { at: 900, name: 'A', text: 'early' }], 1000, 60000);
+  assert.equal(cues.length, 2);
+  assert.ok(cues[0].from >= 0 && cues[0].to === 2000 && cues[1].from >= cues[0].from && cues[1].to >= cues[1].from + 400, JSON.stringify(cues));
+  assert.match(srtOf(cues), /^1\r\n00:00:0\d,\d{3} --> 00:00:02,000\r\nA: Hello there\r\n\r\n2\r\n/);
+  assert.match(vttOf(cues), /^WEBVTT\n\n00:00:0\d\.\d{3} --> 00:00:02\.000\n<v A>Hello there\n\n/);
+  assert.ok(vttOf(cues).includes('<v B &lt;x&gt;>Yes no'));
+  const marks = marksOf([[61000, 'Budget'], [3661000, 'End'], [99999999, 'late']], 1000, 4000000);
+  assert.equal(chaptersOf(marks), '0:00:00 Start · 시작\n0:01:00 Budget\n1:01:00 End\n');
+  assert.deepEqual(marksOf([[500, 'Before']], 1000, 0), [[0, 'Before']]);
+});
+
+await test('hand signs: held long enough counts once, a missed frame does not break it, an unknown sign never counts', () => {
+  const h = new SignHolder({ hold: 800, again: 5000 });
+  const at = (name, ...times) => times.map((t) => h.see(name, t)).filter(Boolean);
+  assert.deepEqual(at('Victory', 1000, 1400), []);
+  assert.equal(h.see('', 1500), null);
+  assert.deepEqual(at('Victory', 1600, 1850, 2000, 3000), ['Victory']);
+  assert.deepEqual(at('Victory', 6900), ['Victory'], 'again after a while');
+  assert.deepEqual(at('None', 8000, 9000, 10000), []);
+  assert.equal(SIGNS.Open_Palm, 'hand');
+});
+
+await test('hand signs: the library\'s notes stay out of the console, its errors are shown', () => {
+  const real = console.error;
+  const shown = [];
+  console.error = (x) => shown.push(x);
+  try { for (const x of ['INFO: Created a delegate', 'W1215 10:40 gl.cc] checking is disabled', 'E1215 10:40 graph.cc] it failed', 'Aborted()']) libraryLine(x); } finally { console.error = real; }
+  assert.deepEqual(shown, ['E1215 10:40 graph.cc] it failed', 'Aborted()']);
+});
+
+await test('a part of the screen: kept inside the picture, even sizes, dragged by its edges', () => {
+  assert.equal(tidyRegion(null), null);
+  assert.equal(tidyRegion({ x: 0, y: 0, w: 1, h: 1 }), null);
+  const r = tidyRegion({ x: 0.9, y: -1, w: 0.5, h: 0.001 });
+  assert.deepEqual(r, { x: 0.5, y: 0, w: 0.5, h: 0.05 });
+  assert.deepEqual(outSize(1921, 1081, { w: 0.5, h: 0.5 }), [960, 540]);
+  assert.ok(Math.max(...outSize(7680, 4320)) <= 2560 && outSize(7680, 4320).every((n) => n % 2 === 0));
+  const was = { x: 0.2, y: 0.2, w: 0.4, h: 0.4 };
+  const near = (a, b) => Object.keys(b).forEach((k) => assert.ok(Math.abs(a[k] - b[k]) < 1e-9, `${k}: ${a[k]} ≠ ${b[k]}`));
+  near(dragRegion(was, 'move', { x: 0, y: 0 }, { x: 0.9, y: 0.1 }), { x: 0.6, y: 0.3, w: 0.4, h: 0.4 });
+  near(dragRegion(was, 'se', { x: 0.6, y: 0.6 }, { x: 0.7, y: 0.8 }), { x: 0.2, y: 0.2, w: 0.5, h: 0.6 });
+  near(dragRegion(was, 'nw', { x: 0.2, y: 0.2 }, { x: 0.1, y: 0.9 }), { x: 0.1, y: 0.55, w: 0.5, h: 0.05 });
+  near(dragRegion(was, 'new', { x: 0.8, y: 0.7 }, { x: 0.5, y: 0.3 }), { x: 0.5, y: 0.3, w: 0.3, h: 0.4 });
+});
+
+await test('the presenter over the material: in the chosen corner, inside the picture, the cut-out on the lower edge', () => {
+  for (const shape of ['circle', 'rect', 'cutout']) for (const corner of ['tl', 'tr', 'bl', 'br']) for (const size of [1, FACE.def, 99]) {
+    const b = faceBox(1280, 720, { corner, size, shape });
+    assert.ok(b.x >= 0 && b.y >= 0 && b.x + b.w <= 1280.01 && b.y + b.h <= 720.01, `${shape} ${corner} ${size}`);
+    assert.equal(b.x < 640 - b.w / 2, corner.endsWith('l'));
+    if (shape === 'cutout') assert.ok(Math.abs(b.y + b.h - 720) < 0.01);
+    if (shape === 'circle') assert.ok(Math.abs(b.w - b.h) < 0.01);
+  }
+});
+
+await test('moving backgrounds: every one fills the whole picture and changes with time', () => {
+  for (const id of MOVING) {
+    const run = (seconds) => {
+      const log = [];
+      const light = { addColorStop: (at, c) => log.push(`${at.toFixed(2)} ${c}`) };
+      const g = new Proxy({}, { get: (o, k) => o[k] ?? ((...a) => { log.push(`${String(k)} ${a.map((x) => (typeof x === 'number' ? x.toFixed(1) : '·')).join(' ')}`); return light; }), set: (o, k, v) => { o[k] = v; return true; } });
+      drawMoving(g, 640, 360, id, seconds);
+      return log;
+    };
+    const now = run(1);
+    // The sea: the sky above, the waves down to the lower corner.
+    assert.ok(now.includes('fillRect 0.0 0.0 640.0 360.0') || (now.some((l) => /^fillRect 0\.0 0\.0 640\.0 2/.test(l)) && now.includes('lineTo 640.0 360.0')), `${id} fills the picture`);
+    assert.notDeepEqual(now, run(2), `${id} moves`);
+  }
+});
+
+await test('QR codes: the three finders, the size of the version, and a picture that says what it is', () => {
+  const m = qrMatrix('otpauth://totp/MyNetMeeting:pat%40example.org?secret=JBSWY3DPEHPK3PXP');
+  const n = m.length;
+  assert.equal((n - 17) % 4, 0);
+  for (const [x, y] of [[0, 0], [n - 7, 0], [0, n - 7]]) for (let i = 0; i < 7; i += 1) assert.ok(m[y][x + i] && m[y + 6][x + i] && m[y + i][x] && m[y + i][x + 6], `finder ${x},${y}`);
+  for (let i = 8; i < n - 8; i += 1) assert.equal(Boolean(m[6][i]), i % 2 === 0, 'timing');
+  assert.match(qrSvg('x', { label: 'A code' }), /^<svg[^>]*aria-label="A code"/);
+});
+
+await test('survey answers are counted: choices, several choices, the mean of the stars, written ones listed', () => {
+  const answers = [{ values: { a: [0], b: [0, 1], c: 5, d: 'Good' } }, { values: { a: [1], b: [1], c: 4 } }, { values: {} }];
+  assert.deepEqual(countAnswers({ id: 'a', kind: 'choice', options: ['Yes', 'No'] }, answers).rows, [['Yes', 1], ['No', 1]]);
+  assert.deepEqual(countAnswers({ id: 'b', kind: 'multi', options: ['x', 'y'] }, answers).rows, [['x', 1], ['y', 2]]);
+  const stars = countAnswers({ id: 'c', kind: 'rating' }, answers);
+  assert.deepEqual([stars.mean, stars.rows[0], stars.rows[1]], [4.5, ['5★', 1], ['4★', 1]]);
+  assert.deepEqual(countAnswers({ id: 'd', kind: 'text' }, answers).values, ['Good']);
+  assert.equal(clockText(0), '0:00');
+  assert.equal(clockText(605.9), '10:05');
+});

@@ -13,8 +13,12 @@
 // still has an entry in `peers` (with no connection of its own) holding the streams that came from
 // them, so the rest of the window sees no difference.
 
+import { heard, sent } from './sdp.js';
+
 const BITRATES = { low: 350_000, normal: 1_200_000, high: 2_500_000 };
 const SCREEN_BITRATE = 2_500_000;
+/** Original sound: one channel, or both. Speech is left to the browser. */
+const MUSIC_BITRATE = { mono: 96_000, stereo: 192_000 };
 
 /**
  * The layers a camera is sent in through the router (simulcast): about 180 and 360 lines besides
@@ -47,6 +51,8 @@ export class Mesh {
     this.phone = new MediaStream();
     this.tracks = { audio: null, video: null, screenVideo: null, screenAudio: null, phone: null };
     this.quality = 'normal';
+    /** How this side's sound goes: speech, or music (original sound), in stereo if asked. */
+    this.sound = { music: false, stereo: false };
     this.statsTimer = 0;
     this.stats = new Map();
     // An encrypted meeting: a data channel to each person (for the meeting key) and one certificate
@@ -211,6 +217,13 @@ export class Mesh {
 
   limit(peer, slot) {
     const sender = peer.senders[slot];
+    if (slot === 'audio' && sender?.track) {
+      const p = sender.getParameters();
+      if (!p.encodings?.length) return;
+      if (this.sound.music) p.encodings[0].maxBitrate = this.musicRate(); else if (p.encodings[0].maxBitrate) delete p.encodings[0].maxBitrate; else return;
+      sender.setParameters(p).catch(() => {});
+      return;
+    }
     if (!sender?.track || sender.track.kind !== 'video') return;
     const params = sender.getParameters();
     if (!params.encodings?.length) params.encodings = [{}];
@@ -218,6 +231,36 @@ export class Mesh {
       for (const layer of cameraLayers(this.cameraHeight(), this.maxBitrate(slot))) Object.assign(params.encodings.find((e) => e.rid === layer.rid) ?? {}, layer);
     } else params.encodings[0].maxBitrate = this.maxBitrate(slot);
     sender.setParameters(params).catch(() => {});
+  }
+
+  musicRate() { return this.sound.stereo ? MUSIC_BITRATE.stereo : MUSIC_BITRATE.mono; }
+
+  /** Speech or music, one channel or both: every connection agrees on it anew. */
+  setSound({ music = false, stereo = false }) {
+    const next = { music: Boolean(music), stereo: Boolean(music && stereo) };
+    if (next.music === this.sound.music && next.stereo === this.sound.stereo) return;
+    this.sound = next;
+    for (const link of this.links()) { this.limit(link, 'audio'); this.offer(link); }
+  }
+
+  /** The other side's description as this side sends by it: in stereo for music and a shared sound. */
+  theirs(description) {
+    const stereo = this.sound.stereo || Boolean(this.tracks.screenAudio);
+    return { type: description.type, sdp: sent(description.sdp, { stereo, bitrate: this.sound.music ? this.musicRate() : stereo ? MUSIC_BITRATE.stereo : 0 }) };
+  }
+
+  /** This side's description, made and set: it says that both channels can be played here. */
+  async describe(pc) {
+    const answer = pc.signalingState === 'have-remote-offer';
+    try {
+      const own = answer ? await pc.createAnswer() : await pc.createOffer();
+      await pc.setLocalDescription({ type: own.type, sdp: heard(own.sdp) });
+    } catch (error) {
+      // Closed, or the other side's offer came in between (it is answered; ours follows).
+      if (!answer && pc.signalingState !== 'stable') throw error;
+      if (answer && pc.signalingState !== 'have-remote-offer') throw error;
+      await pc.setLocalDescription();
+    }
   }
 
   setQuality(quality) {
@@ -299,12 +342,15 @@ export class Mesh {
   /** An offer from this side (a track came or went, or a lost negotiation is made good). */
   async offer(peer) {
     const { pc } = peer;
+    // Something is being agreed on already: the browser asks again when it is done.
+    if (pc.signalingState !== 'stable' || peer.makingOffer) { peer.offerAgain = true; return; }
     try {
       peer.makingOffer = true;
-      await pc.setLocalDescription();
+      peer.offerAgain = false;
+      await this.describe(pc);
       this.signalOut(peer, { description: pc.localDescription });
       if (peer.id !== 0) this.awaitAnswer(peer);
-    } catch { /* a newer negotiation follows */ } finally {
+    } catch { peer.offerAgain = true; /* a newer negotiation goes first */ } finally {
       peer.makingOffer = false;
     }
   }
@@ -342,12 +388,13 @@ export class Mesh {
         const collision = description.type === 'offer' && (peer.makingOffer || pc.signalingState !== 'stable');
         peer.ignoreOffer = !peer.polite && collision;
         if (peer.ignoreOffer) return;
-        await pc.setRemoteDescription(description);
+        await pc.setRemoteDescription(this.theirs(description));
         for (const c of peer.pending.splice(0)) await pc.addIceCandidate(c).catch(() => {});
         if (description.type === 'offer') {
-          await pc.setLocalDescription();
+          await this.describe(pc);
           this.signalOut(peer, { description: pc.localDescription });
         }
+        if (peer.offerAgain && pc.signalingState === 'stable') this.offer(peer);
       } else if (data?.candidate) {
         if (!pc.remoteDescription) { peer.pending.push(data.candidate); return; }
         try { await pc.addIceCandidate(data.candidate); } catch (error) { if (!peer.ignoreOffer) throw error; }

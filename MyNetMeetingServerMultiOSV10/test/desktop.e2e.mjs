@@ -12,6 +12,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { attach, attachWindow, suite } from './cdp.mjs';
+import { windowPlace } from './winplace.mjs';
 
 const { MYMEET_APP: APP, MYMEET_PORT } = process.env;
 const OUT = join(dirname(fileURLToPath(import.meta.url)), '..', 'test-results');
@@ -28,19 +29,97 @@ mkdirSync(data, { recursive: true });
 const PORT = Number(MYMEET_PORT) || await freePort();
 // The server's settings before the first start: this port, this computer only, no phones.
 writeFileSync(join(data, 'server.json'), JSON.stringify({ name: 'Desktop test', port: PORT, public: false, sipPort: 0, h323Port: 0 }));
-const debugPort = await freePort();
-const app = spawn(APP, [], { env: { ...process.env, MYMEET_CONFIG_DIR: config, MYMEET_DATA_DIR: data, MYMEET_DEBUG_PORT: String(debugPort) }, stdio: 'ignore' });
-const exited = new Promise((resolve) => app.on('exit', resolve));
+let debugPort;
+let app;
+let exited;
+const launch = async () => {
+  debugPort = await freePort();
+  app = spawn(APP, [], { env: { ...process.env, MYMEET_CONFIG_DIR: config, MYMEET_DATA_DIR: data, MYMEET_DEBUG_PORT: String(debugPort) }, stdio: 'ignore' });
+  exited = new Promise((resolve) => app.on('exit', resolve));
+};
+await launch();
+/** The program again after it ended, signed in with the ID and password set here. */
+const again = async () => {
+  await launch();
+  page = await attach(debugPort, (t) => t.url.includes('tauri.localhost') || t.url.startsWith('http'), 60000);
+  await page.waitFor(() => document.querySelector('.login-card input[name="password"]'), { timeout: 30000, message: 'the sign-in' });
+  await sleep(500);
+};
+const signInAgain = async () => {
+  await page.eval(() => {
+    const form = document.querySelector('.login-card');
+    form.querySelector('input[name="user"]').value = 'desk';
+    form.querySelector('input[name="password"]').value = 'desk-admin';
+    form.requestSubmit();
+  });
+  await page.waitFor(() => Boolean(globalThis.__mymeetserver) && document.documentElement.classList.contains('ready'), { timeout: 30000, message: 'the page' });
+};
+/** Ends the program the moment something was changed: nothing may depend on a later write. */
+const exitNow = async () => {
+  await run('exit');
+  if (await page.eval(() => Boolean(document.querySelector('[data-confirm="yes"]'))).catch(() => false)) await confirmYes();
+  const code = await Promise.race([exited, sleep(15000).then(() => 'still running')]);
+  assert.notEqual(code, 'still running');
+};
+const drag = async (from, dx, dy) => {
+  const at = await page.eval((s) => { const el = document.querySelector(s); el.scrollIntoView({ block: 'nearest' }); const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }, from);
+  const mouse = (type, x, y) => page.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
+  await mouse('mousePressed', at.x, at.y);
+  for (let i = 1; i <= 8; i += 1) await mouse('mouseMoved', at.x + (dx * i) / 8, at.y + (dy * i) / 8);
+  await mouse('mouseReleased', at.x + dx, at.y + dy);
+  // Away from the cards: the one under the pointer leans.
+  await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 2, y: 2 });
+};
+const cardsNow = () => page.eval(() => [...document.querySelectorAll('[data-dash-card]')].map((c) => { const r = c.getBoundingClientRect(); return [c.dataset.dashCard, Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)]; }));
+/** The cards once they stand still (the screen change and the cards' own movement are over). */
+const cards = async () => {
+  for (let last = ''; ;) {
+    const now = await cardsNow();
+    if (JSON.stringify(now) === last) return now;
+    last = JSON.stringify(now);
+    await sleep(350);
+  }
+};
 const up = async () => { try { return (await fetch(`http://127.0.0.1:${PORT}/api/info`)).ok; } catch { return false; } };
 const until = async (fn, ms, message) => { const end = Date.now() + ms; while (Date.now() < end) { if (await fn()) return; await sleep(150); } throw new Error(message); };
 let page;
-const run = (command) => page.eval((c) => { void globalThis.__mymeetserver.run(c); }, command);
+const run = (command) => page.eval((c) => { if (!globalThis.__mymeetserver) throw new Error(`no page for ${c}: ${location.href} ${document.body.innerText.slice(0, 200)}`); void globalThis.__mymeetserver.run(c); }, command);
 const confirmYes = async () => { await page.waitFor(() => document.querySelector('[data-confirm="yes"]'), { message: 'a question' }); await page.eval(() => document.querySelector('[data-confirm="yes"]').click()); };
 
 try {
   await test('the program asks for the admin ID and password (admin / admin at first), then shows the start screen and its server answers', async () => {
     page = await attach(debugPort, (t) => t.url.includes('tauri.localhost') || t.url.startsWith('http'), 60000);
     await page.waitFor(() => document.querySelector('.login-card input[name="password"]'), { timeout: 30000, message: 'the sign-in' });
+    await page.waitFor(() => document.querySelector('[data-login-title] img')?.naturalWidth > 0, { message: 'the icon' });
+    // The sign-in has the window's title row: the icon, the name, the version, and the three buttons.
+    const title = await page.eval(() => {
+      const bar = document.querySelector('[data-login-title]');
+      const r = bar.getBoundingClientRect();
+      const close = bar.querySelector('[data-window="close"]').getBoundingClientRect();
+      return { top: r.top, wide: Math.round(r.width) === innerWidth, right: Math.round(close.right) === innerWidth, icon: bar.querySelector('img').naturalWidth > 0, text: bar.textContent.replace(/\s+/g, ' ').trim(), buttons: [...bar.querySelectorAll('[data-window]')].map((b) => b.dataset.window) };
+    });
+    assert.deepEqual({ ...title, text: '' }, { top: 0, wide: true, right: true, icon: true, text: '', buttons: ['minimize', 'maximize', 'close'] });
+    assert.match(title.text, /^MyNetMeetingServerv\d+\.\d+\.\d+$/);
+    // And a status bar: how the server stands, its port, the language, the clock, the dotted triangle that sizes the window.
+    await page.waitFor((p) => document.querySelector('[data-login-status]')?.textContent.includes(String(p)), { message: 'the port in the status bar' }, PORT);
+    const status = await page.eval(() => {
+      const bar = document.querySelector('[data-login-status]');
+      const r = bar.getBoundingClientRect();
+      const grip = bar.querySelector('[data-resize-grip]').getBoundingClientRect();
+      return { bottom: Math.round(r.bottom) === innerHeight, wide: Math.round(r.width) === innerWidth, running: Boolean(bar.querySelector('.saved')), clock: /\d/.test(bar.querySelector('[data-login-clock]').textContent), dots: bar.querySelectorAll('[data-resize-grip] circle').length, corner: [innerWidth - Math.round(grip.right), innerHeight - Math.round(grip.bottom)] };
+    });
+    assert.deepEqual(status, { bottom: true, wide: true, running: true, clock: true, dots: 6, corner: [0, 0] });
+    const language = await page.eval(() => document.documentElement.lang);
+    await page.eval(() => { document.querySelector('.login-card input[name="user"]').value = 'typed'; document.querySelector('[data-login-language]').click(); });
+    await page.waitFor((l) => document.documentElement.lang !== l && document.querySelector('.login-card input[name="user"]').value === 'typed', { message: 'the other language, what was typed kept' }, language);
+    await page.eval(() => document.querySelector('[data-login-language]').click());
+    writeFileSync(join(OUT, 'desktop-login.png'), await page.screenshot());
+    const before = await page.eval(() => innerWidth);
+    await page.eval(() => document.querySelector('[data-login-title] [data-window="maximize"]').click());
+    await page.waitFor((w) => innerWidth > w, { message: 'the window is maximized' }, before);
+    await page.waitFor(() => document.querySelector('[data-login-title] [data-icon="winRestore"]'), { message: 'the button restores now' });
+    await page.eval(() => document.querySelector('[data-login-title] [data-window="maximize"]').click());
+    await page.waitFor((w) => innerWidth === w, { message: 'the window is as it was' }, before);
     const signIn = (user, password) => page.eval(([u, p]) => {
       const form = document.querySelector('.login-card');
       form.querySelector('input[name="user"]').value = u;
@@ -149,6 +228,53 @@ try {
     assert.ok(labels.length > 10, `menus read (${labels.length} items)`);
     assert.ok(!labels.some((l) => /^(Exit|끝내기)/.test(l)), `no Exit in the window menus: ${labels.join(', ')}`);
     assert.equal(await page.eval(() => Boolean(document.querySelector('[data-start="exit"]'))), false, 'no Exit tile on the start screen');
+  });
+
+  await test('the window opens again with the size and at the place it was left, and the dashboard\'s cards as arranged', async () => {
+    await page.eval(() => window.__TAURI_INTERNALS__.invoke('show_window'));
+    await sleep(400);
+    const moved = windowPlace(app.pid, [60, 40, 1280, 780]);
+    if (moved) assert.deepEqual(moved, [60, 40, 1280, 780]);
+    await run('page:dashboard');
+    await page.waitFor(() => document.querySelectorAll('[data-dash-card]').length === 5, { message: 'the dashboard' });
+    const first = await cards();
+    await drag('[data-dash-card="status"] [data-card-grip]', 160, 60);
+    await sleep(300);
+    // The second card goes before the first.
+    const [, x, y] = first[0];
+    const [, x2, y2] = (await cards())[1];
+    await drag('[data-dash-card="numbers"] > h3', x - x2 + 5 - 100, y - y2 + 5 - 10);
+    await sleep(300);
+    const arranged = await cards();
+    assert.notDeepEqual(arranged, first, 'the cards were moved and sized');
+    const size = await page.eval(() => [innerWidth, innerHeight]);
+    await exitNow();
+    await again();
+    if (moved) assert.deepEqual(windowPlace(app.pid), moved, 'the window is where it was');
+    assert.deepEqual(await page.eval(() => [innerWidth, innerHeight]), size, 'and as big');
+    await signInAgain();
+    await run('page:dashboard');
+    await page.waitFor(() => document.querySelectorAll('[data-dash-card]').length === 5, { message: 'the dashboard' });
+    await sleep(500);
+    const back = await cards();
+    const heights = (all) => all.map(([id, cx, cy, w, hh]) => [id, cx, w, hh]);
+    assert.deepEqual(heights(back), heights(arranged), 'the cards are as they were');
+    writeFileSync(join(OUT, 'desktop-again.png'), await page.screenshot());
+  });
+
+  await test('a maximized window opens maximized, and its ordinary size comes back when it is restored', async () => {
+    const before = windowPlace(app.pid);
+    const width = await page.eval(() => innerWidth);
+    await page.eval(() => document.querySelector('[data-window="maximize"]').click());
+    await page.waitFor((w) => innerWidth > w, { message: 'maximized' }, width);
+    await sleep(600);
+    await exitNow();
+    await again();
+    await page.waitFor((w) => innerWidth > w, { message: 'maximized at the start' }, width);
+    await page.eval(() => document.querySelector('[data-window="maximize"]').click());
+    await page.waitFor((w) => innerWidth === w, { message: 'the ordinary size' }, width);
+    if (before) assert.deepEqual(windowPlace(app.pid), before);
+    await signInAgain();
   });
 
   await test('Exit (the tray menu\'s command) ends the program and its server', async () => {

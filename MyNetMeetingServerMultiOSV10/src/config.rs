@@ -103,6 +103,27 @@ pub struct Config {
     pub accounts: String,
     pub sign_up: String,
     pub sign_up_domains: String,
+    /// Two-step sign-in (totp.rs): "off", "optional" (each person may turn it on) or "required" (to
+    /// start or schedule meetings). Single sign-on has the provider's own.
+    pub two_factor: String,
+    /// The console's own second step.
+    pub admin_two_factor: crate::totp::TwoFactor,
+    /// The organization's directory (ldap.rs): ldap(s)://host[:port] (empty: none), StartTLS on ldap://,
+    /// the certificate fingerprint of a server no public authority vouches for, the service sign-in,
+    /// where to search, the filter ({login}: what the person typed) and the name and mail attributes.
+    pub ldap_url: String,
+    pub ldap_starttls: bool,
+    pub ldap_fingerprint: String,
+    pub ldap_bind_dn: String,
+    pub ldap_bind_password: String,
+    pub ldap_base: String,
+    pub ldap_filter: String,
+    pub ldap_name_attr: String,
+    pub ldap_mail_attr: String,
+    /// The SCIM token's hash (scim.rs; empty: SCIM is off).
+    pub scim_hash: String,
+    /// Web push to browsers and phones that are closed (push.rs).
+    pub push: bool,
     /// Outgoing mail (mail.rs): the SMTP server, its port (0: by `smtp_security`), "starttls", "tls"
     /// or "none", the sign-in and the From address. Empty host: no mail.
     pub smtp_host: String,
@@ -285,6 +306,19 @@ impl Default for Config {
             accounts: "on".into(),
             sign_up: "open".into(),
             sign_up_domains: String::new(),
+            two_factor: "optional".into(),
+            admin_two_factor: Default::default(),
+            ldap_url: String::new(),
+            ldap_starttls: true,
+            ldap_fingerprint: String::new(),
+            ldap_bind_dn: String::new(),
+            ldap_bind_password: String::new(),
+            ldap_base: String::new(),
+            ldap_filter: String::new(),
+            ldap_name_attr: String::new(),
+            ldap_mail_attr: String::new(),
+            scim_hash: String::new(),
+            push: true,
             smtp_host: String::new(),
             smtp_port: 0,
             smtp_security: "starttls".into(),
@@ -469,11 +503,14 @@ impl Config {
     pub fn public_view(&self) -> serde_json::Value {
         let mut v = serde_json::to_value(self).unwrap_or_default();
         if let Some(o) = v.as_object_mut() {
-            for k in ["createSalt", "createHash", "adminSalt", "adminHash", "aiKey", "ssoClientSecret", "smtpPassword", "clusterSecret"] {
+            for k in ["createSalt", "createHash", "adminSalt", "adminHash", "aiKey", "ssoClientSecret", "smtpPassword", "clusterSecret", "adminTwoFactor", "ldapBindPassword", "scimHash"] {
                 o.remove(k);
             }
             o.insert("smtpPasswordSet".into(), (!self.smtp_password.is_empty()).into());
             o.insert("clusterSecretSet".into(), (!self.cluster_secret.is_empty()).into());
+            o.insert("adminTwoFactorOn".into(), self.admin_two_factor.on.into());
+            o.insert("ldapPasswordSet".into(), (!self.ldap_bind_password.is_empty()).into());
+            o.insert("scimOn".into(), (!self.scim_hash.is_empty()).into());
             // API keys: their names and beginnings, never the hash.
             o.insert("apiKeys".into(), serde_json::Value::Array(self.api_keys.iter().map(|k| serde_json::json!({ "id": k.id, "name": k.name, "prefix": k.prefix, "scope": k.scope, "createdAt": k.created_at })).collect()));
             o.insert("ssoSecretSet".into(), (!self.sso_client_secret.is_empty()).into());
@@ -665,6 +702,40 @@ impl Config {
         }
         if let Some(x) = s("signUpDomains") {
             self.sign_up_domains = x.trim().chars().take(400).collect();
+        }
+        if let Some(x) = s("twoFactor").filter(|x| ["off", "optional", "required"].contains(&x.as_str())) {
+            self.two_factor = x;
+        }
+        if let Some(x) = b("push") {
+            self.push = x;
+        }
+        if let Some(x) = s("ldapUrl") {
+            let x = x.trim().to_string();
+            if x.is_empty() || crate::ldap::parse_url(&x).is_some() {
+                self.ldap_url = x;
+            }
+        }
+        if let Some(x) = b("ldapStarttls") {
+            self.ldap_starttls = x;
+        }
+        if let Some(x) = s("ldapFilter") {
+            let x = x.trim().to_string();
+            if x.is_empty() || (x.contains("{login}") && crate::ldap::filter(&x.replace("{login}", "x")).is_some()) {
+                self.ldap_filter = x.chars().take(1000).collect();
+            }
+        }
+        let text = |k: &str, to: &mut String, max: usize| {
+            if let Some(x) = s(k) {
+                *to = x.trim().chars().take(max).collect();
+            }
+        };
+        text("ldapFingerprint", &mut self.ldap_fingerprint, 120);
+        text("ldapBindDn", &mut self.ldap_bind_dn, 400);
+        text("ldapBase", &mut self.ldap_base, 400);
+        text("ldapNameAttr", &mut self.ldap_name_attr, 60);
+        text("ldapMailAttr", &mut self.ldap_mail_attr, 60);
+        if let Some(x) = s("ldapBindPassword") {
+            self.ldap_bind_password = x.chars().take(400).collect();
         }
         if let Some(x) = s("smtpHost") {
             let x = x.trim().to_string();

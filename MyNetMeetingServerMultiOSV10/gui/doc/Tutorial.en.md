@@ -44,6 +44,10 @@ In about 30 minutes you run the server, join a meeting from another computer, ma
 
 ![Security](images/en/security.webp)
 
+To make it safer still, turn on this console's second step under **Two-step sign-in** on the same **Security** page, and decide on the **Groups** page who may record or stream live. To let people sign in with their ID at work, enter the address under **The organization's directory (LDAP / Active Directory)** and check it with **Look someone up**.
+
+![Groups](images/en/groups.webp)
+
 ## Step 4 — Limits and storage
 
 1. In **Limits** set the most people per meeting, meetings at once and the longest meeting. Number fields change with − and +, or type a number and press Enter.

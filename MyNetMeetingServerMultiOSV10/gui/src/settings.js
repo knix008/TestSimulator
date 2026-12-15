@@ -128,6 +128,11 @@ export function loadSettings(storage = globalThis.localStorage) {
   }
 }
 
+/** The desktop app keeps the settings in a file too: the page's storage reaches the disk seconds later. */
+let keeper = null;
+export const keepSettingsWith = (fn) => { keeper = fn; };
+
 export function storeSettings(settings, storage = globalThis.localStorage) {
   try { storage?.setItem(STORAGE_KEY, JSON.stringify(settings)); } catch { /* private mode */ }
+  keeper?.(settings);
 }

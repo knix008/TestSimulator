@@ -14,6 +14,8 @@ import { escapeHtml } from './ui/dom.js';
 import { openPopup } from './ui/popups.js';
 import { openWindow, readParams, refreshWindows, writeParams } from './helpwin.js';
 import { BACKGROUNDS, FILTERS, Microphone, NOISE_LEVELS, listDevices, testSpeaker } from './meet/media.js';
+import { BACKGROUND_FILE, VIDEO_BACKGROUNDS } from './meet/backdrops.js';
+import { putFile } from './meet/blobs.js';
 import { parseCode, parseLink } from './meet/link.js';
 import { LAYOUT_ICONS } from './meet/stage.js';
 
@@ -23,7 +25,8 @@ const FX_ICONS = { flip: 'flipH', flipUp: 'flipV', cube: 'container', cubeUp: 'b
 const EASE_ICONS = { smooth: 'routeCurved', soft: 'rounding', snappy: 'routeOrtho', spring: 'lineJumps', linear: 'routeStraight' };
 const SPEED_ICONS = { verySlow: 'hourglass', slow: 'timer', normal: 'clock', fast: 'speed', veryFast: 'stepForward' };
 const FILTER_ICONS = { none: 'close', warm: 'sun', cool: 'moon', mono: 'opacity', sepia: 'picture', bright: 'bulb', contrast: 'quality', vivid: 'palette' };
-const BG_ICONS = { none: 'close', focus: 'selfView', blur: 'blurBg', dim: 'moon', image: 'imageBg' };
+const BG_ICONS = { none: 'close', focus: 'selfView', blur: 'blurBg', dim: 'moon', image: 'imageBg', video: 'film' };
+const MOVING_ICONS = { aurora: 'sparkles', bokeh: 'bulb', sea: 'animWaves', file: 'film' };
 const NOISE_ICONS = { off: 'speaker', low: 'noise', high: 'shield' };
 const QUALITY_ICONS = { low: 'n:360', normal: 'n:720', high: 'n:1080' };
 const REPEAT_ICONS = { none: 'calendar', daily: 'refresh', weekly: 'n:7d', monthly: 'n:30d', always: 'link' };
@@ -101,6 +104,8 @@ export function preferencesView(ctx, tab = 'general') {
       return `${field('mic', 'pref.mic', `<select data-device="mic" data-icon="mic" aria-label="${h(t('pref.mic'))}"><option value="">${h(t('pref.defaultDevice'))}</option></select>`)}
         ${field('volumeTest', 'pref.micLevel', `<span class="level-meter" data-meter><i></i></span><button class="button small" data-mic-test>${icon('mic')}<span>${h(t('pref.micTest'))}</span></button>`, 'pref.micLevelTip')}
         ${field('speaker', 'pref.speaker', `<select data-device="speaker" data-icon="speaker" aria-label="${h(t('pref.speaker'))}"><option value="">${h(t('pref.defaultDevice'))}</option></select><button class="button small" data-speaker-test>${icon('play')}<span>${h(t('pref.speakerTest'))}</span></button>`)}
+        ${field('music', 'pref.originalSound', sw('data-pref="originalSound"', s().originalSound, 'pref.originalSound'), 'pref.originalSoundTip')}
+        ${s().originalSound ? field('sound', 'pref.stereo', sw('data-pref="stereo"', s().stereo, 'pref.stereo'), 'pref.stereoTip') : ''}
         ${field('noise', 'pref.noise', seg('noise', s().noise, NOISE_LEVELS, (v) => t(`pref.noise.${v}`), (v) => NOISE_ICONS[v]), 'pref.noiseTip')}
         ${field('refresh', 'pref.echoCancel', sw('data-pref="echoCancel"', s().echoCancel, 'pref.echoCancel'))}
         ${field('speed', 'pref.autoGain', sw('data-pref="autoGain"', s().autoGain, 'pref.autoGain'))}
@@ -115,13 +120,18 @@ export function preferencesView(ctx, tab = 'general') {
         ${field('mirror', 'pref.mirror', sw('data-pref="mirror"', s().mirror, 'pref.mirror'))}
         ${field('bulb', 'pref.light', stepperHtml({ key: 'light', value: s().light, min: 0, max: 100, step: 10, unit: '%', label: t('pref.light') }))}
         ${field('touchUp', 'pref.touchUp', stepperHtml({ key: 'touchUp', value: s().touchUp, min: 0, max: 100, step: 10, unit: '%', label: t('pref.touchUp') }), 'pref.touchUpTip')}
+        ${field('hand', 'pref.gestures', sw('data-pref="gestures"', s().gestures, 'pref.gestures'), 'pref.gesturesTip')}
         </div></div>
         <div class="section-title">${icon('effects')}<span>${h(t('pref.filter'))}</span></div>
         <div class="anim-chips effect-chips">${FILTERS.map((f) => `<button class="anim-chip ${s().filter === f ? 'active on' : ''}" data-pref-chip="filter" data-value="${f}" title="${h(t(`filter.${f}`))}">${icon(FILTER_ICONS[f])}<span>${h(t(`filter.${f}`))}</span></button>`).join('')}</div>
         <div class="section-title">${icon('blurBg')}<span>${h(t('pref.background'))}</span></div>
         <div class="anim-chips effect-chips">${BACKGROUNDS.map((b) => `<button class="anim-chip ${s().background === b ? 'active on' : ''}" data-pref-chip="background" data-value="${b}" title="${h(t(`bgfx.${b}.tip`))}">${icon(BG_ICONS[b])}<span>${h(t(`bgfx.${b}`))}</span></button>`).join('')}
           <button class="anim-chip" data-bg-picture title="${h(t('pref.bgPictureTip'))}">${icon('pictureAdd')}<span>${h(t('pref.bgPicture'))}</span></button></div>
-        <p class="popup-hint">${icon('info')}<span>${h(t('pref.backgroundNote'))}</span></p>
+        ${s().background === 'video' ? `<div class="section-title">${icon('film')}<span>${h(t('pref.bgVideo'))}</span></div>
+        <div class="anim-chips effect-chips" data-moving>${VIDEO_BACKGROUNDS.filter((v) => v !== 'file' || s().backgroundVideoToken).map((v) => `<button class="anim-chip ${s().backgroundVideo === v ? 'active on' : ''}" data-pref-chip="backgroundVideo" data-value="${v}" title="${h(t(`moving.${v}`))}">${icon(MOVING_ICONS[v])}<span>${h(t(`moving.${v}`))}</span></button>`).join('')}
+          <button class="anim-chip" data-bg-video title="${h(t('pref.bgVideoTip'))}">${icon('folderOpen')}<span>${h(t('pref.bgVideoPick'))}</span></button></div>` : ''}
+        <p class="popup-hint">${icon('info')}<span data-bg-note>${h(t('pref.backgroundNote'))}</span></p>
+        <p class="popup-hint">${icon('hand')}<span>${h(t('pref.gesturesTip'))}. ${h(t('pref.gesturesNote'))}</span></p>
         <div class="section-title">${icon('avatar')}<span>${h(t('pref.avatar'))}</span></div>
         <div class="anim-chips effect-chips avatar-chips">${AVATARS.map((a) => `<button class="anim-chip ${s().avatar === a ? 'active on' : ''}" data-pref-chip="avatar" data-value="${a}" title="${h(t(`avatar.${a}`))}">${icon(a === 'none' ? 'close' : 'avatar')}<span>${h(t(`avatar.${a}`))}</span></button>`).join('')}</div>
         <p class="popup-hint">${icon('info')}<span>${h(t('pref.avatarNote'))}</span></p>`;
@@ -258,6 +268,8 @@ export function preferencesView(ctx, tab = 'general') {
         for (const b of el.querySelectorAll('[data-tab]')) b.classList.toggle('active', b.dataset.tab === current);
         liveParts(body, current);
       };
+      /** The tab again (a choice brought or took fields), where it was scrolled. */
+      const redraw = () => { const at = body.scrollTop; show(); body.scrollTop = at; };
       show();
       el.addEventListener('click', async (event) => {
         const tabButton = event.target.closest('[data-tab]');
@@ -271,12 +283,22 @@ export function preferencesView(ctx, tab = 'general') {
         if (chip) {
           ctx.update({ [chip.dataset.prefChip]: chip.dataset.value });
           for (const c of el.querySelectorAll(`[data-pref-chip="${chip.dataset.prefChip}"]`)) c.classList.toggle('active', c === chip);
-          body.__restyle?.();
+          if (chip.dataset.prefChip === 'background' && Boolean(body.querySelector('[data-moving]')) !== (chip.dataset.value === 'video')) redraw(); else body.__restyle?.();
           return;
         }
         if (event.target.closest('[data-bg-picture]')) {
           const url = await pickPicture();
           if (url) { ctx.update({ backgroundImage: url, background: 'image' }); show(); }
+          return;
+        }
+        if (event.target.closest('[data-bg-video]')) {
+          const file = await pickVideo();
+          if (!file) return;
+          try {
+            await putFile(BACKGROUND_FILE, file);
+            ctx.update({ background: 'video', backgroundVideo: 'file', backgroundVideoToken: String(Date.now()) });
+            show();
+          } catch { const note = body.querySelector('[data-bg-note]'); if (note) note.textContent = t('pref.bgVideoFailed'); }
           return;
         }
         if (event.target.closest('[data-speaker-test]')) { testSpeaker(s().speaker); return; }
@@ -295,7 +317,7 @@ export function preferencesView(ctx, tab = 'general') {
           return;
         }
         const pref = event.target.closest('[data-pref]');
-        if (pref) { ctx.update({ [pref.dataset.pref]: pref.checked }); if (pref.dataset.pref === 'mirror') body.__restyle?.(); return; }
+        if (pref) { ctx.update({ [pref.dataset.pref]: pref.checked }); if (pref.dataset.pref === 'mirror') body.__restyle?.(); if (pref.dataset.pref === 'originalSound') redraw(); return; }
         const device = event.target.closest('[data-device]');
         if (device) { ctx.update({ [device.dataset.device]: device.value }); if (device.dataset.device === 'camera') body.__reopen?.(); return; }
         const sel = event.target.closest('[data-pref-select]');
@@ -355,12 +377,32 @@ function pickPicture() {
   });
 }
 
+/** A video for the camera's background: only one this browser can play. */
+function pickVideo() {
+  return new Promise((resolve) => {
+    const input = Object.assign(document.createElement('input'), { type: 'file', accept: 'video/*' });
+    input.addEventListener('change', () => {
+      const file = input.files?.[0];
+      if (!file) { resolve(null); return; }
+      const video = document.createElement('video');
+      const done = (v) => { URL.revokeObjectURL(video.src); resolve(v); };
+      video.onloadeddata = () => done(file);
+      video.onerror = () => done(null);
+      video.muted = true;
+      video.preload = 'auto';
+      video.src = URL.createObjectURL(file);
+    });
+    input.addEventListener('cancel', () => resolve(null));
+    input.click();
+  });
+}
+
 /** 설정: a window of its own on the desktop (ui/prefswin.js), this popup in the browser. */
 export async function preferencesPopup(app, tab = 'general') {
   if (await openWindow('preferences', { tab, ask: Date.now(), name: app.profileName() }, { title: t('pref.title') }).catch(() => false)) return;
   let popup = null;
   const view = preferencesView({
-    desktop: app.desktop,
+    desktop: app.windowed,
     settings: () => app.state.settings,
     update: (patch) => app.updateSettings(patch),
     reset: () => app.resetSettings(),
@@ -442,6 +484,7 @@ export function accountSignInPopup(app, { server = '', signIn, required = false,
     body: `<p class="popup-hint">${icon(required ? 'shieldLock' : 'info')}<span>${h(t(required ? 'account.requiredHint' : 'account.hint', { server: server || '—' }))}</span></p>
       ${field('user', 'account.login', `<input type="text" data-f="login" maxlength="120" autocomplete="username" autofocus aria-label="${h(t('account.login'))}" />`)}
       ${field('password', 'account.password', `<input type="password" data-f="password" maxlength="256" autocomplete="current-password" aria-label="${h(t('account.password'))}" />`)}
+      <div data-code-part hidden>${field('shieldLock', 'twoStep.code', `<input type="text" data-f="code" maxlength="24" inputmode="numeric" autocomplete="one-time-code" spellcheck="false" placeholder="${h(t('twoStep.codeHint'))}" aria-label="${h(t('twoStep.code'))}" />`)}</div>
       <p class="popup-error" data-error hidden></p>
       ${signUp || forgot ? `<div class="account-more">${signUp ? `<button class="button small" data-go="signUp">${icon('userAdd')}<span>${h(t('account.signUp'))}</span></button>` : ''}${forgot ? `<button class="button small" data-go="forgot">${icon('key')}<span>${h(t('account.forgot'))}</span></button>` : ''}</div>` : ''}`,
     foot: footButtons(required ? 'account.later' : 'action.cancel', 'account.signIn', 'signIn'),
@@ -454,13 +497,15 @@ export function accountSignInPopup(app, { server = '', signIn, required = false,
         if (!f('login').value.trim() || !f('password').value) { error.textContent = t('account.fillIn'); error.hidden = false; return; }
         ok.disabled = true;
         try {
-          p.close(await signIn(f('login').value.trim(), f('password').value));
+          p.close(await signIn(f('login').value.trim(), f('password').value, f('code').value.trim()));
         } catch (e) {
           const code = String(e?.message ?? e);
           const known = t(`error.${code}`, null, '');
+          // The password was right: the code of the authenticator app is asked too.
+          if (code === 'account.codeNeeded') el.querySelector('[data-code-part]').hidden = false;
           error.textContent = known || code;
           error.hidden = false;
-          f('password').select();
+          f(/codeNeeded|wrongCode/.test(code) ? 'code' : 'password').select();
         } finally { ok.disabled = false; }
       };
       ok.addEventListener('click', submit);

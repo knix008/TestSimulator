@@ -6,6 +6,7 @@ import { getLanguage, t } from './i18n.js';
 import { icon } from './icons.js';
 import { bindSteppers, stepperHtml } from './stepper.js';
 import { escapeHtml } from './ui/dom.js';
+import { qrSvg } from './ui/qr.js';
 import { renderMarkdown } from './markdown.js';
 import { saveText } from './meet/recorder.js';
 import { openPopup } from './ui/popups.js';
@@ -334,7 +335,8 @@ export function invitePopup(app, info) {
       ${info.passcode ? field('password', 'invite.passcodeLabel', `<code>${h(info.passcode)}</code>`) : ''}
       ${app.sipAddress(info.code, info.passcode, info.server) ? field('phone', 'invite.phoneSip', `<code class="link" data-sip title="${h(app.sipAddress(info.code, info.passcode, info.server))}">${h(app.sipAddress(info.code, info.passcode, info.server))}</code><button class="icon-button" data-copy="${h(app.sipAddress(info.code, info.passcode, info.server))}" title="${h(t('action.copy'))}" aria-label="${h(t('action.copy'))}">${icon('copy')}</button>`, 'invite.phoneTip') : ''}
       ${app.h323Address(info.code, info.passcode, info.server) ? field('camera', 'invite.roomH323', `<code class="link" data-h323 title="${h(app.h323Address(info.code, info.passcode, info.server))}">${h(app.h323Address(info.code, info.passcode, info.server))}</code><button class="icon-button" data-copy="${h(app.h323Address(info.code, info.passcode, info.server))}" title="${h(t('action.copy'))}" aria-label="${h(t('action.copy'))}">${icon('copy')}</button>`, 'invite.roomTip') : ''}
-      <textarea class="invite-text" readonly rows="${byMail ? 6 : 9}" aria-label="${h(t('invite.text'))}">${h(text)}</textarea>
+      <div class="invite-both"><figure class="qr-box" data-invite-qr>${qrSvg(link, { level: 'M', size: 132, label: t('invite.qr') })}<figcaption>${h(t('invite.qr'))}</figcaption></figure>
+      <textarea class="invite-text" readonly rows="${byMail ? 6 : 9}" aria-label="${h(t('invite.text'))}">${h(text)}</textarea></div>
       ${byMail ? `${field('emailInvite', 'invite.mailTo', `<input type="text" data-mail-to maxlength="4000" spellcheck="false" placeholder="${h(t('invite.mailToHint'))}" aria-label="${h(t('invite.mailTo'))}" /><button class="button" data-mail-send>${icon('send')}<span>${h(t('invite.mailSend'))}</span></button>`, 'invite.mailTip')}<p class="popup-error" data-error hidden></p>` : ''}`,
     foot: `<button class="button" data-mail>${icon('emailInvite')}<span>${h(t('invite.email'))}</span></button>
       ${info.start && app.desktop ? `<button class="button" data-ics>${icon('calendarAdd')}<span>${h(t('invite.calendar'))}</span></button>` : ''}
@@ -661,7 +663,7 @@ export function securityPopup(app) {
       ${ssoFields(app, st)}
       <label class="prompt-field" title="${h(t('setting.waitingMessage.tip'))}"><span>${icon('waitingRoom')} ${h(t('setting.waitingMessage'))}</span><textarea data-waiting-message rows="2" maxlength="500" placeholder="${h(t('setting.waitingMessage.hint'))}" aria-label="${h(t('setting.waitingMessage'))}">${h(st.waitingMessage ?? '')}</textarea></label>
       ${SETTING_GROUPS.map(([group, rows]) => `<div class="section-title">${icon(rows[0][1])}<span>${h(t(`settingGroup.${group}`))}</span></div>
-        ${rows.map(([key, glyph, values]) => field(glyph, `setting.${key}`, values ? seg(`s:${key}`, st[key], values, (v) => t(`setting.value.${v}`)) : sw(`data-setting="${key}"`, st[key], `setting.${key}`), `setting.${key}.tip`)).join('')}`).join('')}`;
+        ${rows.map(([key, glyph, values]) => field(glyph, `setting.${key}`, app.session.locked(key) ? `<span class="held" data-held="${key}" title="${h(t('policy.held'))}">${icon('lock')}<b>${h(values ? t(`setting.value.${st[key]}`) : t(st[key] ? 'policy.on' : 'policy.off'))}</b></span>` : values ? seg(`s:${key}`, st[key], values, (v) => t(`setting.value.${v}`)) : sw(`data-setting="${key}"`, st[key], `setting.${key}`), app.session.locked(key) ? 'policy.held' : `setting.${key}.tip`)).join('')}`).join('')}`;
   };
   openPopup({
     kind: 'security',

@@ -7,18 +7,44 @@ use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
+
+/// Where a phone keeps the program's data, its downloads and recordings, and a folder that always works.
+static FOLDERS: OnceLock<[PathBuf; 3]> = OnceLock::new();
+
+#[cfg(mobile)]
+pub fn set_folders(config: PathBuf, files: PathBuf, own: PathBuf) {
+    let _ = FOLDERS.set([config, files, own]);
+}
+
+/// `files` when the system lets the program write there, else its own folder.
+fn phone_files([_, files, own]: &[PathBuf; 3]) -> PathBuf {
+    let dir = files.join("MyNetMeeting");
+    let trial = dir.join(".trial");
+    let works = std::fs::create_dir_all(&dir).and_then(|()| std::fs::write(&trial, b"")).is_ok();
+    let _ = std::fs::remove_file(&trial);
+    if works { dir } else { own.clone() }
+}
 
 pub fn config_dir() -> PathBuf {
+    if let Some([config, ..]) = FOLDERS.get() {
+        return config.clone();
+    }
     std::env::var_os("MYMEET_CONFIG_DIR").map(PathBuf::from).unwrap_or_else(|| dirs::config_dir().unwrap_or_else(std::env::temp_dir).join("MyNetMeeting"))
 }
 
 pub fn recordings_dir() -> PathBuf {
     let custom = data_get("recordingsDir").as_str().map(PathBuf::from).filter(|p| !p.as_os_str().is_empty());
+    if let Some(f) = FOLDERS.get() {
+        return phone_files(f).join("Recordings");
+    }
     custom.unwrap_or_else(|| std::env::var_os("MYMEET_RECORDINGS_DIR").map(PathBuf::from).unwrap_or_else(|| dirs::video_dir().or_else(dirs::document_dir).unwrap_or_else(std::env::temp_dir).join("MyNetMeeting")))
 }
 
 pub fn downloads_dir() -> PathBuf {
+    if let Some(f) = FOLDERS.get() {
+        return phone_files(f);
+    }
     std::env::var_os("MYMEET_DOWNLOADS_DIR").map(PathBuf::from).unwrap_or_else(|| dirs::download_dir().unwrap_or_else(std::env::temp_dir).join("MyNetMeeting"))
 }
 
@@ -182,6 +208,10 @@ pub fn open_path(path: &str, reveal: bool) -> Result<(), String> {
     if !p.exists() {
         return Err("files.gone".into());
     }
+    if cfg!(mobile) {
+        // Programs on a phone do not open each other's files: the phone's Files shows them.
+        return Err("files.onPhone".into());
+    }
     #[cfg(windows)]
     let mut cmd = {
         use std::os::windows::process::CommandExt;
@@ -313,6 +343,18 @@ fn fold(line: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_phone_that_refuses_the_downloads_gives_its_own_folder() {
+        let base = std::env::temp_dir().join(format!("mymeet-phone-{}", std::process::id()));
+        std::fs::create_dir_all(&base).unwrap();
+        let file = base.join("not-a-folder");
+        std::fs::write(&file, b"x").unwrap();
+        let own = base.join("own");
+        assert_eq!(super::phone_files(&[base.clone(), base.join("Download"), own.clone()]), base.join("Download").join("MyNetMeeting"));
+        assert_eq!(super::phone_files(&[base.clone(), file, own.clone()]), own);
+        let _ = std::fs::remove_dir_all(&base);
+    }
 
     #[test]
     fn names_and_unique_paths() {

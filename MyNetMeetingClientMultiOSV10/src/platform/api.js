@@ -2,7 +2,10 @@
 // (the meeting server serves this page with --web-root; no desktop extras there).
 import { invoke } from './tauriapi.js';
 
+/** The installed program (on a computer or a phone), not a browser tab. */
 export const isDesktop = () => Boolean(globalThis.__TAURI_INTERNALS__);
+/** The installed program on a phone or a tablet: one screen, no window of its own to move or size. */
+export const isMobile = () => isDesktop() && Boolean(globalThis.__MYMEET_MOBILE__);
 
 /** A desktop command; null in the browser. */
 export async function host(command, args = {}) {

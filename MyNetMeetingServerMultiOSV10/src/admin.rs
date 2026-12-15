@@ -15,7 +15,32 @@ pub const COMMANDS: &[&str] = &[
     "status", "meetings", "clients", "logs", "clearLogs", "config", "setConfig", "start", "stop", "restart", "end", "kick", "scheduled", "unschedule", "history",
     "deleteHistory", "clearHistory", "recordings", "deleteRecording", "summary", "attendance", "certificate", "newCertificate", "importCertificate", "testAi", "addresses",
     "adminAccount", "setAdminAccount", "checkAdmin", "users", "addUser", "setUser", "deleteUser", "createApiKey", "deleteApiKey", "webhookLog", "testWebhook", "testEmail", "cluster", "database", "testDatabase",
+    "groups", "saveGroup", "deleteGroup", "createScimToken", "deleteScimToken", "testLdap", "surveys", "deleteSurvey", "polls", "resetTwoFactor", "adminTotpStart", "adminTotpOn", "adminTotpOff",
 ];
+
+/// The console's second step (totp.rs), when it is on: Err says that a code is needed, or is wrong.
+pub fn second_step(hub: &Hub, code: &str) -> Result<(), String> {
+    let mut c = hub.cfg.lock().unwrap();
+    if !c.admin_two_factor.on {
+        return Ok(());
+    }
+    if code.trim().is_empty() {
+        return Err("admin.codeNeeded".into());
+    }
+    if !c.admin_two_factor.check_any(code, now_ms()) {
+        drop(c);
+        std::thread::sleep(Duration::from_secs(1));
+        return Err("admin.wrongCode".into());
+    }
+    save_config(hub, &c);
+    Ok(())
+}
+
+fn save_config(hub: &Hub, c: &crate::config::Config) {
+    if let Some(path) = &hub.cfg_path {
+        let _ = c.save(path);
+    }
+}
 
 pub fn call(hub: &Arc<Hub>, cmd: &str, args: &Value, who: &str) -> Result<Value, String> {
     let str_arg = |k: &str| args.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string();
@@ -69,6 +94,7 @@ pub fn call(hub: &Arc<Hub>, cmd: &str, args: &Value, who: &str) -> Result<Value,
         "checkAdmin" => {
             let c = hub.cfg();
             if c.check_admin_login(&str_arg("user"), &str_arg("password")) {
+                second_step(hub, &str_arg("code"))?;
                 Ok(json!({ "user": c.admin_user, "default": c.admin_is_default() }))
             } else {
                 std::thread::sleep(std::time::Duration::from_secs(1));
@@ -100,6 +126,116 @@ pub fn call(hub: &Arc<Hub>, cmd: &str, args: &Value, who: &str) -> Result<Value,
             drop(c);
             hub.log.info(format!("{who} changed the admin console's sign-in (ID {user})"));
             Ok(json!({ "user": user, "default": default }))
+        }
+        // The console's own second step: a secret for the authenticator app, then a code of it.
+        "adminTotpStart" => {
+            let mut c = hub.cfg.lock().unwrap();
+            if c.admin_two_factor.on {
+                return Err("admin.twoFactorIsOn".into());
+            }
+            c.admin_two_factor = crate::totp::TwoFactor::start();
+            let secret = c.admin_two_factor.secret.clone();
+            save_config(hub, &c);
+            Ok(json!({ "secret": secret, "uri": crate::totp::uri(&secret, &c.name, &c.admin_user) }))
+        }
+        "adminTotpOn" | "adminTotpOff" => {
+            let mut c = hub.cfg.lock().unwrap();
+            let on = cmd == "adminTotpOn";
+            let right = if on { c.admin_two_factor.check(&str_arg("code"), now_ms()) } else { c.admin_two_factor.check_any(&str_arg("code"), now_ms()) };
+            if !right {
+                return Err("admin.wrongCode".into());
+            }
+            let codes = if on {
+                c.admin_two_factor.on = true;
+                c.admin_two_factor.new_recovery()
+            } else {
+                c.admin_two_factor = Default::default();
+                Vec::new()
+            };
+            save_config(hub, &c);
+            drop(c);
+            hub.log.info(format!("{who} turned the console's two-step sign-in {}", if on { "on" } else { "off" }));
+            Ok(json!({ "on": on, "recovery": codes }))
+        }
+        // Someone lost their phone and the recovery codes: their account signs in with the password alone.
+        "resetTwoFactor" => {
+            let mut st = hub.state.lock().unwrap();
+            let a = st.accounts.get_mut(&str_arg("id")).ok_or("account.notFound")?;
+            a.two_factor = Default::default();
+            let view = a.view();
+            hub.save_accounts(&st);
+            drop(st);
+            hub.log.warn(format!("{who} turned an account's two-step sign-in off"));
+            Ok(view)
+        }
+        "groups" => {
+            let st = hub.state.lock().unwrap();
+            Ok(json!(st.accounts.groups.iter().map(|g| g.view()).collect::<Vec<_>>()))
+        }
+        "saveGroup" => save_group(hub, args, who),
+        "deleteGroup" => {
+            let mut st = hub.state.lock().unwrap();
+            let before = st.accounts.groups.len();
+            st.accounts.groups.retain(|g| g.id != str_arg("id"));
+            if st.accounts.groups.len() == before {
+                return Err("group.notFound".into());
+            }
+            hub.save_accounts(&st);
+            hub.log.info(format!("{who} removed a group"));
+            Ok(json!(true))
+        }
+        // The organization's identity service signs in with this token (shown once; a new one replaces it).
+        "createScimToken" => {
+            let token = format!("scim_{}{}", crate::config::new_salt(), crate::config::new_salt());
+            let mut c = hub.cfg.lock().unwrap();
+            c.scim_hash = crate::api::key_hash(&token);
+            save_config(hub, &c);
+            drop(c);
+            hub.log.info(format!("{who} made a token for account provisioning (SCIM)"));
+            Ok(json!({ "token": token, "url": format!("{}/scim/v2", hub.base_url()) }))
+        }
+        "deleteScimToken" => {
+            let mut c = hub.cfg.lock().unwrap();
+            c.scim_hash.clear();
+            save_config(hub, &c);
+            drop(c);
+            hub.log.info(format!("{who} turned account provisioning (SCIM) off"));
+            Ok(json!(true))
+        }
+        // The directory with the settings as typed (the kept password when none is given).
+        "testLdap" => {
+            let mut c = hub.cfg();
+            let kept = c.ldap_bind_password.clone();
+            c.apply(args);
+            if str_arg("ldapBindPassword").is_empty() {
+                c.ldap_bind_password = kept;
+            }
+            if !crate::ldap::configured(&c) {
+                return Err("ldap.off".into());
+            }
+            let found = crate::ldap::test(&c, &str_arg("login"))?;
+            Ok(json!({ "found": found.map(|p| json!({ "dn": p.dn, "login": p.login, "name": p.name, "email": p.email, "groups": p.groups })) }))
+        }
+        "surveys" => {
+            let st = hub.state.lock().unwrap();
+            Ok(json!(st.surveys.iter().rev().map(|r| { let mut v = r.view(); v["csv"] = json!(r.csv()); v }).collect::<Vec<_>>()))
+        }
+        "deleteSurvey" => {
+            let mut st = hub.state.lock().unwrap();
+            let before = st.surveys.len();
+            st.surveys.retain(|r| r.id != str_arg("id"));
+            if st.surveys.len() == before {
+                return Err("survey.notFound".into());
+            }
+            hub.save_surveys(&st);
+            Ok(json!(true))
+        }
+        // A meeting's polls as a table file (live or finished).
+        "polls" => {
+            let st = hub.state.lock().unwrap();
+            let (code, at) = (str_arg("code"), num_arg("startedAt"));
+            let live = st.meetings.get(&code).filter(|m| m.started_at == at || at == 0).map(|m| crate::model::polls_csv(&m.polls));
+            live.or_else(|| st.history.iter().find(|f| f.code == code && (f.started_at == at || at == 0)).map(|f| f.polls_csv.clone())).map(Value::String).ok_or_else(|| "meeting.notFound".to_string())
         }
         "setUser" => set_user(hub, args, who),
         "deleteUser" => {
@@ -246,7 +382,7 @@ pub fn call(hub: &Arc<Hub>, cmd: &str, args: &Value, who: &str) -> Result<Value,
                 .iter()
                 .rev()
                 .take(500)
-                .map(|f| json!({ "code": f.code, "title": f.title, "startedAt": f.started_at, "endedAt": f.ended_at, "people": f.people, "hasSummary": !f.summary.is_empty() }))
+                .map(|f| json!({ "code": f.code, "title": f.title, "startedAt": f.started_at, "endedAt": f.ended_at, "people": f.people, "hasSummary": !f.summary.is_empty(), "hasPolls": !f.polls_csv.is_empty() }))
                 .collect::<Vec<_>>()))
         }
         "deleteHistory" => {
@@ -348,6 +484,44 @@ pub fn add_user(hub: &Arc<Hub>, args: &Value, who: &str) -> Result<Value, String
     drop(st);
     hub.log.info(format!("{who} added the account {}", if a.login.is_empty() { &a.email } else { &a.login }));
     hub.event("account.created", json!({ "id": a.id, "login": a.login, "email": a.email, "name": a.name, "sso": false }));
+    Ok(view)
+}
+
+/// A group of accounts and its policy (groups.rs): a new one without `id`.
+pub fn save_group(hub: &Arc<Hub>, args: &Value, who: &str) -> Result<Value, String> {
+    let name: String = args.get("name").and_then(|x| x.as_str()).unwrap_or("").trim().chars().take(80).collect();
+    let id = args.get("id").and_then(|x| x.as_str()).unwrap_or("");
+    let mut st = hub.state.lock().unwrap();
+    if !name.is_empty() && st.accounts.groups.iter().any(|g| g.id != id && g.name.eq_ignore_ascii_case(&name)) {
+        return Err("group.exists".into());
+    }
+    let i = if id.is_empty() {
+        if name.is_empty() {
+            return Err("group.noName".into());
+        }
+        st.accounts.groups.push(crate::groups::Group { id: crate::media::new_id(), ..Default::default() });
+        st.accounts.groups.len() - 1
+    } else {
+        st.accounts.groups.iter().position(|g| g.id == id).ok_or("group.notFound")?
+    };
+    let members: Option<Vec<String>> = args.get("members").and_then(|x| x.as_array()).map(|a| a.iter().filter_map(|m| m.as_str()).filter(|m| st.accounts.get(m).is_some()).map(String::from).collect());
+    let g = &mut st.accounts.groups[i];
+    if !name.is_empty() {
+        g.name = name;
+    }
+    if let Some(m) = members {
+        g.members = m;
+    }
+    if let Some(p) = args.get("policy").filter(|p| p.is_object()) {
+        g.policy = crate::groups::Policy::from_value(p);
+    }
+    if let Some(f) = args.get("followLdap").and_then(|x| x.as_bool()) {
+        g.follow_ldap = f;
+    }
+    let view = g.view();
+    hub.save_accounts(&st);
+    drop(st);
+    hub.log.info(format!("{who} changed the group {}", view["name"].as_str().unwrap_or("")));
     Ok(view)
 }
 
@@ -457,6 +631,16 @@ fn set_config(hub: &Arc<Hub>, args: &Value, who: &str) -> Result<Value, String> 
     if let Some(x) = args.get("turnAddress").and_then(|x| x.as_str()).map(str::trim) {
         if !x.is_empty() && x.parse::<std::net::IpAddr>().is_err() {
             return Err("config.turnAddress".into());
+        }
+    }
+    if let Some(x) = args.get("ldapUrl").and_then(|x| x.as_str()).map(str::trim) {
+        if !x.is_empty() && crate::ldap::parse_url(x).is_none() {
+            return Err("config.ldapUrl".into());
+        }
+    }
+    if let Some(x) = args.get("ldapFilter").and_then(|x| x.as_str()).map(str::trim) {
+        if !x.is_empty() && !(x.contains("{login}") && crate::ldap::filter(&x.replace("{login}", "x")).is_some()) {
+            return Err("config.ldapFilter".into());
         }
     }
     if let Some(x) = args.get("smtpHost").and_then(|x| x.as_str()).map(str::trim) {

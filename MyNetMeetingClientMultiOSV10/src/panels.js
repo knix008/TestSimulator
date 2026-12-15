@@ -202,7 +202,7 @@ function pollsHtml(app) {
       ${canVote ? btn('poll-vote', 'check', t(voted ? 'poll.changeVote' : 'poll.vote'), { value: p.id, text: true, cls: 'primary' }) : ''}
       ${names}${hostTools}</div>`;
   }).join('');
-  return `<div class="right-scroll">${mod ? `<div class="right-tools">${btn('poll-new', 'plus', t('poll.new'), { text: true, cls: 'primary' })}</div>` : ''}
+  return `<div class="right-scroll">${mod ? `<div class="right-tools">${btn('poll-new', 'plus', t('poll.new'), { text: true, cls: 'primary' })}${polls.length ? btn('poll-export', 'csvFile', t('action.pollExport'), { text: true }) : ''}</div>` : ''}
     ${list || `<div class="right-empty">${icon('poll', 'icon big')}<p>${h(t(mod ? 'poll.emptyHost' : 'poll.empty'))}</p></div>`}</div>`;
 }
 

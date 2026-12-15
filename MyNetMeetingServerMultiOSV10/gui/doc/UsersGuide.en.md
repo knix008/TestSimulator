@@ -26,6 +26,10 @@ The panels are shown and hidden with the buttons on the title row or the **View*
 
 The start screen's cards move by dragging and resize from their corner. The moving background and the screen change effects are chosen on the start screen's lower cards and in **Preferences**.
 
+The narrow strip at the left edge is always there. Its top button folds and unfolds the left panel, and its icons open the pages.
+
+The sign-in screen has a title bar too (icon, program name and version, minimize, maximize, close) and a status bar. Drag the dotted triangle at the bottom right to resize the window. The window's size and place, and the cards you moved or resized on the dashboard and the start page, are saved and come back as you left them.
+
 ## 2. The overview pages
 
 ### Dashboard
@@ -82,6 +86,30 @@ When a host uses **Record everyone separately on the server**, one recording is 
 
 The accounts that may start meetings. **Add user** makes one with an ID (or an email), a name and a password (8 characters or more); in the table you change the name, email, password and role, disable an account or delete it. People sign in from the client with that ID and password. Joining a meeting needs no account. How accounts are used is set under **Security → User accounts**.
 
+The marks in the table say whether a user signs in in two steps and whether the account belongs to the organization's directory. When a user has lost both the phone and the recovery codes, **Turn the second step off** lets them in again.
+
+### Groups
+
+![Groups](images/en/groups.webp)
+
+Put users together and decide what the meetings they start may do. Press **Add group**, type a name and pick the users.
+
+- **What this group may do**: starting meetings, cloud recording, server recording, live streaming and calling phones can each be turned off.
+- **Most people · Longest meeting**: 0 follows the server's limits.
+- **Two-step sign-in needed**: these users must turn the two-step sign-in on before they can start meetings, whatever the server's setting.
+- **Fixed meeting settings**: keeps settings such as the waiting room, screen sharing or chat always on or always off. Hosts cannot change a fixed setting.
+- **Follow the directory**: when the organization's directory has a group of the same name, its people are put in here each time they sign in.
+
+Someone in several groups gets the strictest of their policies. Deleting a group keeps its users.
+
+### Surveys
+
+![Surveys](images/en/surveys.webp)
+
+When a host sets up a survey, people get its questions as they leave, and the answers gather here: counts and averages for each question, to save as CSV or delete. Hosts see the answers of their own meetings in the client too. Anonymous answers carry no name.
+
+After a meeting, **History** also has **Save the poll results (CSV)**, and **Cloud recordings** has the **Caption and chapter files** (SRT, VTT, chapters).
+
 ## 3. The server settings pages
 
 What you change on a settings page reaches the server when you press **Apply** (Ctrl+S). Changes not applied yet are marked at the foot of the page and in the left panel. **Revert** throws them away; **Defaults for this page** puts that page's settings back to their first values. **Server → Export settings / Import settings** saves all settings to a file and reads them back.
@@ -110,9 +138,29 @@ What you change on a settings page reaches the server when you press **Apply** (
 - **Meeting creation password**: typed twice.
 - **Single sign-on (SSO)**: people sign in with the organization's OpenID Connect provider. The **sign-in policy** is off, optional (signed-in people show under their verified name), required to start meetings, or required for everyone. Fill in the **issuer URL** (https; http only on this computer), the **client ID**, the **client secret** and the **email domains let in** (comma-separated; empty: anyone), and register the redirect URI `https://<this server>:<port>/sso/callback` at the provider. Phone callers come in without signing in.
   With **Protocol** set to **SAML 2.0**, fill in the **Provider sign-in URL (SSO URL)**, the **Provider signing certificate** (PEM, copied from the provider's metadata) and, if needed, the **Provider entity ID** and **This server's entity ID** instead of issuer and client. Give the provider this server's metadata address `https://<this server>:<port>/sso/saml/metadata`, or register the reply address (ACS) `https://<this server>:<port>/sso/saml/acs` and the entity ID. The server takes only answers that are signed by that certificate, answer a request it sent, and hold for now and for this server (encrypted answers are not taken).
+- **Two-step sign-in**: for **Users**, choose off, those who want it (the default) or needed for everyone. After the password they type the 6-digit code of an authenticator app on their phone. **Turn the second step on** under **This console** asks for the same code when signing in to the console. Scan the QR code and type a code to turn it on, and keep the **recovery codes** somewhere safe: they are shown only then.
 - **Certificate**: see and copy its fingerprint, make a new one, or import one (a PEM certificate chain and its private key). After a change, clients check it again as on their first connection.
 
 ![Admin ID and password](images/en/admin-password.webp)
+
+#### The organization's directory (LDAP / Active Directory)
+
+With an address here, people sign in to the client with the organization's ID and password. Their account is made the first time they sign in, and the password is not kept on this server.
+
+| Setting | Meaning |
+|---|---|
+| Directory address | For example `ldaps://ldap.example.org`. With `ldap://`, keep **Encrypt with StartTLS** on; without it passwords cross the network in the clear |
+| Where to look (base DN) | Where the search for people starts, for example `ou=people,dc=example,dc=org` |
+| Search filter | `{login}` becomes the ID typed. Empty: by uid, sAMAccountName or email |
+| Account that searches, and its password | A service account that may search. Empty: an anonymous search |
+| Name attribute · Email attribute | Empty: displayName (else cn) and mail |
+| Certificate fingerprint | The SHA-256 fingerprint when the directory has a self-signed certificate |
+
+**Look someone up** searches the directory for an ID with the settings typed now and shows the name, email and groups. It does not ask for that person's password.
+
+#### Account provisioning (SCIM 2.0)
+
+The organization's identity service makes and changes people and groups here and disables those who leave. Press **Make a token** and give the service the **service address** (`https://<server address>:<port>/scim/v2`) and the **access token** shown; the token is shown once. The service must be able to reach this server. Names and members of the groups it makes are changed there; their policies are set here.
 
 ### Limits
 
@@ -202,7 +250,11 @@ curl -H "Authorization: Bearer <key>" https://<server address>:<port>/api/v1/mee
 | `meetings/{code}/registrants`, `meetings/{code}/invite` | See, add and approve registrants; invite by mail |
 | `scheduled`, `scheduled/{code}` | See, make, change and cancel bookings |
 | `history`, `recordings` | Past meetings; see and delete recordings |
+| `groups`, `groups/{id}` | see, make, change and delete groups and their policies |
+| `surveys` | see surveys and their answers (`?code=` for one meeting) |
 | `users`, `users/{id}` | See, make, change and delete users |
+
+**Notifications** — with **Push notifications** on, people who turned notifications on in the client hear of team messages, meetings about to start and people waiting, even with the app closed. They go through the browser maker's delivery service, encrypted so that only the device reads them. The server must reach the internet and the client must be open over HTTPS.
 
 **Cluster** — several servers used as one. Joining with the code of a meeting on another server takes the client to that server.
 

@@ -93,6 +93,11 @@ pub fn open_pinned(host: &str, port: u16, fingerprint: &str, timeout: Duration) 
     tcp.set_nodelay(true).ok();
     tcp.set_read_timeout(Some(timeout))?;
     tcp.set_write_timeout(Some(Duration::from_secs(10)))?;
+    tls_wrap_pinned(tcp, fingerprint)
+}
+
+/// Puts TLS around an open connection to a server whose certificate has this fingerprint.
+pub fn tls_wrap_pinned(tcp: TcpStream, fingerprint: &str) -> io::Result<Box<dyn Stream>> {
     #[allow(deprecated)]
     let provider = Arc::new(rustls::crypto::ring::default_provider());
     let verifier = Arc::new(Pinned { fingerprint: fingerprint.to_string(), provider: provider.clone() });

@@ -487,6 +487,7 @@ code.link.off { opacity: 0.5; text-decoration: line-through; }
 .home-action.primary .icon.big, .home-action.primary small { color: #fff; }
 .home-code { display: flex; gap: 8px; margin-bottom: 14px; }
 .home-code .search-box { flex: 1; }
+.web-popup .home-code > * { box-sizing: border-box; height: 34px; min-height: 34px; }
 .meeting-row, .server-row, .recording-row { display: flex; align-items: center; gap: 6px; min-height: 42px; padding: 4px 2px; border-bottom: 1px solid var(--hairline); }
 .meeting-row:last-child, .server-row:last-child, .recording-row:last-child { border-bottom: 0; }
 .meeting-when { flex: 1; min-width: 0; display: grid; grid-template-columns: auto 1fr; column-gap: 8px; align-items: center; }
@@ -687,6 +688,8 @@ code.link.off { opacity: 0.5; text-decoration: line-through; }
 .stage-banner:empty, .stage-captions:empty { display: none; }
 .control-bar.compact .cb-label { display: none; }
 .control-bar.compact .cb-button { min-width: 42px; height: 42px; }
+/* Under a finger the buttons keep their height (others go into the … menu instead). */
+@media (pointer: coarse) { .control-bar.compact .cb-button { min-width: 44px; height: 48px; } }
 .control-bar.compact .cb-sep { margin: 0 2px; }
 .cb-button[hidden], .cb-sep[hidden] { display: none; }
 
@@ -792,8 +795,9 @@ code.link.off { opacity: 0.5; text-decoration: line-through; }
    A narrow window (a phone, a tablet upright): no minimum width, the meeting takes the whole width,
    a side panel opens over it from its side; the menu bar, the toolbar and the control bar scroll
    sideways instead of being cut. A touch screen: everything one presses is at least 40 px. */
+html.is-web { --min-width: var(--wide-width, 1100px); }
 @media (max-width: 820px) {
-  :root { --min-width: 0px; }
+  html.is-web, :root { --min-width: 0px; }
   html.is-web body { overflow-x: hidden; }
   #workspace, #app.no-left #workspace, #app.no-right #workspace, #app.no-left.no-right #workspace { grid-template-columns: minmax(0, 1fr); position: relative; }
   #workspace > .panel-split { display: none; }
@@ -819,3 +823,165 @@ code.link.off { opacity: 0.5; text-decoration: line-through; }
   /* Mobile browsers enlarge fields with text under 16 px. */
   input, select, textarea { font-size: max(16px, 1em); }
 }
+
+/* ───────── the bar over the stage while one shares, or turns someone's slides */
+.share-bar-host { flex: none; }
+.share-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; padding: 4px 12px; background: #1b2735; border-bottom: 1px solid #2c3a4b; }
+.share-title { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 280px; margin-right: 6px; }
+.share-title b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.share-title .icon { flex: none; width: 16px; height: 16px; color: #3fb950; }
+.share-button { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 9px; border: 1px solid #35465a; border-radius: 7px; background: #243345; color: #eef0f4; font: inherit; font-size: 0.92em; cursor: pointer; white-space: nowrap; }
+.share-button .icon { width: 16px; height: 16px; }
+.share-button:hover { background: #30445b; }
+.share-button.active { border-color: #7cc0ff; background: #1d4a70; }
+.share-button.arrow { margin-left: -7px; padding: 0 3px; border-left: 0; border-radius: 0 7px 7px 0; }
+.share-button.danger { border-color: #d83b3b; background: #d83b3b; color: #fff; }
+.share-button.danger .icon, .share-button.danger .icon[data-tone] { color: #fff !important; }
+.share-button.danger:hover { background: #e5484d; }
+.film-row { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.share-bar input[type="range"] { flex: 0 1 200px; width: 200px; min-width: 100px; }
+.share-clock { font-variant-numeric: tabular-nums; color: #b9c4d0; font-size: 0.92em; }
+.cb-button.cb-arrow { min-width: 22px; padding: 0 2px; margin-left: -6px; }
+.cb-button.cb-arrow .cb-label { display: none; }
+.cb-button.cb-arrow .icon { width: 15px; height: 15px; }
+.control-bar.compact .cb-button.cb-arrow { min-width: 22px; }
+
+/* ───────── choosing the part of the screen */
+.region-view { position: relative; margin: 0 auto; overflow: hidden; border-radius: 8px; background: #000; cursor: crosshair; touch-action: none; user-select: none; }
+.region-view canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.region-box { position: absolute; box-sizing: border-box; border: 2px solid var(--accent); box-shadow: 0 0 0 4000px rgba(0, 0, 0, 0.5); cursor: move; }
+.region-box:focus-visible { outline: 2px solid #fff; }
+.region-box span { position: absolute; left: 4px; bottom: 4px; padding: 1px 6px; border-radius: 5px; background: rgba(0, 0, 0, 0.7); color: #fff; font-size: 11px; pointer-events: none; white-space: nowrap; }
+.region-box i { position: absolute; width: 12px; height: 12px; margin: -7px; border: 2px solid #fff; border-radius: 50%; background: var(--accent); box-sizing: border-box; }
+.region-box [data-region-edge^="n"] { top: 0; }
+.region-box [data-region-edge^="s"] { top: 100%; }
+.region-box [data-region-edge$="w"] { left: 0; }
+.region-box [data-region-edge$="e"] { left: 100%; }
+.region-box [data-region-edge="n"], .region-box [data-region-edge="s"] { left: 50%; cursor: ns-resize; }
+.region-box [data-region-edge="w"], .region-box [data-region-edge="e"] { top: 50%; cursor: ew-resize; }
+.region-box [data-region-edge="nw"], .region-box [data-region-edge="se"] { cursor: nwse-resize; }
+.region-box [data-region-edge="ne"], .region-box [data-region-edge="sw"] { cursor: nesw-resize; }
+
+/* ───────── the sign language interpreters' window */
+.sign-view { position: absolute; z-index: 12; display: flex; flex-direction: column; overflow: hidden; border: 1px solid #4a5568; border-radius: 10px; background: #15181e; color: #eef0f4; box-shadow: 0 8px 30px rgba(0, 0, 0, 0.5); }
+.sign-head { display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 2px 0 8px; background: #232833; cursor: move; touch-action: none; user-select: none; font-size: 0.9em; }
+.sign-head > span:not(.grow) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sign-head .icon { width: 15px; height: 15px; }
+.sign-head .icon-button { width: 26px; height: 26px; color: inherit; }
+.sign-videos { display: flex; flex-direction: column; gap: 2px; }
+.sign-video { position: relative; aspect-ratio: 4 / 3; background: #0d0f13; }
+.sign-video video { width: 100%; height: 100%; object-fit: cover; }
+.sign-video.off video { visibility: hidden; }
+.sign-video span { position: absolute; left: 6px; bottom: 5px; max-width: calc(100% - 12px); padding: 1px 7px; border-radius: 5px; background: rgba(0, 0, 0, 0.6); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; box-sizing: border-box; }
+.sign-grip { position: absolute; right: 0; bottom: 0; width: 18px; height: 18px; cursor: nwse-resize; touch-action: none; display: grid; place-items: center; color: #fff; opacity: 0.75; }
+.sign-grip .icon { width: 15px; height: 15px; color: inherit !important; }
+
+/* ───────── the whiteboard's pages */
+.wb-pages { flex: none; display: flex; align-items: center; gap: 4px; min-height: 34px; padding: 3px 8px; background: #f2f3f5; border-top: 1px solid #dde0e6; }
+.wb-page-tabs { display: flex; gap: 3px; min-width: 0; overflow: auto hidden; scrollbar-width: none; }
+.wb-page { flex: none; min-width: 30px; max-width: 160px; height: 26px; padding: 0 9px; border: 1px solid #d0d4db; border-radius: 6px; background: #fff; color: #333; font: inherit; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.wb-page.active { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, #fff); color: var(--accent); font-weight: 700; }
+.wb-pages .icon-button { flex: none; width: 28px; height: 26px; color: #333; }
+
+/* ───────── surveys */
+.survey-q { margin: 0 0 10px; padding: 10px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface); display: flex; flex-direction: column; gap: 7px; }
+.survey-q-head { display: flex; align-items: center; gap: 8px; }
+.survey-q-head .icon-button, .survey-q-head select { box-sizing: border-box; height: 28px; min-height: 28px; }
+.survey-q-head .icon-button { width: 28px; display: inline-grid; place-items: center; }
+.survey-q textarea, .survey-q input[type="text"], .survey-item textarea { width: 100%; box-sizing: border-box; }
+.survey-item { margin: 0 0 14px; }
+.survey-item > p { margin: 0 0 6px; }
+.survey-options { display: flex; flex-direction: column; gap: 4px; margin: 4px 0; }
+.survey-options .check-row { font-size: 1em; }
+.danger-text { color: var(--danger); }
+.survey-stars { display: flex; gap: 4px; }
+.survey-stars button { padding: 3px; border: 0; background: none; cursor: pointer; }
+.survey-stars .icon, .survey-stars .icon[data-tone] { width: 28px; height: 28px; color: var(--muted); }
+.survey-stars .on .icon, .survey-stars .on .icon[data-tone] { color: #e0a100; fill: #f5c518; }
+.survey-result { margin: 10px 0; }
+.survey-bar { display: grid; grid-template-columns: minmax(80px, 34%) 1fr 80px; align-items: center; gap: 10px; margin: 3px 0; }
+.survey-bar .poll-bar, .survey-bar .poll-pct { grid-area: auto; margin: 0; }
+.survey-bar > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.survey-texts { margin: 4px 0; padding-left: 20px; overflow-wrap: anywhere; }
+
+/* ───────── questions about the meeting */
+.ask-popup .popup-body { display: flex; flex-direction: column; gap: 10px; }
+.ask-list { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 12px; }
+.ask-start .button { width: 100%; justify-content: flex-start; }
+.ask-start { margin: auto; max-width: 420px; display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
+.ask-q { display: flex; gap: 7px; align-items: flex-start; font-weight: 600; }
+.ask-q .icon { flex: none; width: 17px; height: 17px; margin-top: 1px; }
+.ask-a { margin: 5px 0 0 24px; padding: 8px 12px; border-radius: 9px; background: var(--hover); overflow-wrap: anywhere; }
+.ask-a .markdown > :first-child { margin-top: 0; }
+.ask-a .markdown > :last-child { margin-bottom: 4px; }
+.ask-compose { flex: none; display: flex; gap: 8px; align-items: flex-end; }
+.ask-compose textarea { flex: 1; resize: none; }
+
+/* ───────── two-step sign-in, the QR code of an invitation */
+.qr-box { flex: none; margin: 0; padding: 8px; border-radius: 9px; background: #fff; color: #222; text-align: center; line-height: 0; }
+.qr-box figcaption { margin-top: 4px; font-size: 11px; line-height: 1.3; }
+.two-step { display: flex; gap: 18px; align-items: center; margin: 4px 0 12px; }
+.two-step-how { margin: 0; padding-left: 20px; line-height: 1.8; }
+.two-step-key { display: block; overflow-wrap: anywhere; user-select: all; }
+.recovery-codes { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 16px; padding: 12px; border: 1px solid var(--border); border-radius: 9px; font-size: 1.1em; text-align: center; user-select: all; }
+.invite-both { display: flex; gap: 12px; align-items: flex-start; }
+.invite-both .invite-text { flex: 1; min-width: 0; align-self: stretch; }
+.held { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
+.held .icon { width: 15px; height: 15px; }
+
+/* ───────── team chat: tools of a message, threads */
+.team-msg { position: relative; min-width: 0; }
+.team-msg.deleted { font-style: italic; }
+.team-tools { position: absolute; top: -13px; right: 8px; display: none; gap: 2px; padding: 2px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18); z-index: 2; }
+.team-msg:hover > .team-tools, .team-msg:focus-within > .team-tools { display: flex; }
+.team-tools .icon-button { width: 24px; height: 24px; }
+.team-msgs { padding-top: 16px; }
+.team-msg .chat-edit-box { min-width: 260px; }
+.team-replies { display: inline-flex; align-items: center; gap: 6px; margin-top: 5px; padding: 3px 8px; border: 0; border-radius: 6px; background: none; color: var(--accent); font: inherit; font-size: 0.92em; cursor: pointer; }
+.team-replies:hover { background: var(--panel); }
+.team-replies .icon { width: 14px; height: 14px; }
+.team-layout.has-thread { grid-template-columns: minmax(200px, 260px) minmax(0, 1fr) minmax(240px, 320px); }
+.team-thread { display: flex; flex-direction: column; min-width: 0; min-height: 0; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); overflow: hidden; }
+.team-thread .team-msg { max-width: 92%; }
+.team-conv { min-width: 0; }
+.team-conv-head b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.team-back { display: none !important; }
+@media (pointer: coarse) { .team-tools { position: static; display: flex; width: max-content; margin: 2px 0; box-shadow: none; } }
+/* Not room for three columns (the panels are open): the thread takes the list's place. */
+.page:has(> .team-layout) { container: team / inline-size; }
+@container team (max-width: 980px) {
+  .team-layout.has-thread { grid-template-columns: minmax(0, 1fr) minmax(240px, 320px); }
+  .team-layout.has-thread .team-list { display: none; }
+}
+@media (max-width: 820px) {
+  /* One thing at a time on a phone: the list, the conversation, or its thread. */
+  .team-layout.has-conv .team-list, .team-layout.has-thread .team-conv, .team-layout:not(.has-conv) .team-conv { display: none; }
+  .team-layout.has-thread { grid-template-columns: minmax(0, 1fr); }
+  .team-back { display: inline-grid !important; }
+  .share-button span { display: none; }
+  .share-title { max-width: 130px; }
+  .invite-both, .two-step { flex-direction: column; align-items: center; }
+  .invite-both .invite-text { width: 100%; }
+  .wb-tools { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .wb-tools > * { flex: none; }
+}
+[data-survey-runs] h3 .button, [data-survey-runs] h3 .icon-button { height: 26px; display: inline-flex; align-items: center; justify-content: center; padding-top: 0; padding-bottom: 0; }
+/* On a filled button the picture is white, whatever its own colour. */
+.primary-icon .icon[data-tone], .icon-button.primary .icon[data-tone], .cb-button.danger .icon[data-tone], .cb-button.leave .icon[data-tone] { color: #fff !important; }
+/* A phone's program: a document over the page, and room for the camera hole and the home bar. */
+.doc-sheet .popup-body { padding: 0; display: flex; overflow: hidden; }
+.doc-sheet-page { flex: 1; width: 100%; border: 0; background: var(--surface); }
+html.is-web #app { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+@media (max-width: 820px) {
+  .dw-body { grid-template-columns: minmax(0, 1fr) 0 0; }
+  .hw-doc.no-toc .dw-body { grid-template-columns: 0 0 minmax(0, 1fr); }
+  .hw-doc:not(.no-toc) .dw-article { visibility: hidden; }
+  /* The start page's cards under each other, as tall as what is in them. */
+  .start-inner { padding: 14px 12px; }
+  .start-hero-actions { margin-left: 0; justify-content: flex-start; }
+  .start-hero-actions > * { flex-wrap: wrap; }
+  .start-board { display: flex; flex-direction: column; align-items: stretch; row-gap: 12px; }
+  .start-card { height: auto !important; }
+  .start-card [data-card-resize], .start-card .card-grip { display: none; }
+}
+html.in-sheet .hw-title, html.in-sheet [data-doc="print"] { display: none; }
