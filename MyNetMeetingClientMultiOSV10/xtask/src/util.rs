@@ -105,12 +105,12 @@ pub fn target_dir() -> PathBuf {
     std::env::var_os("CARGO_TARGET_DIR").map(PathBuf::from).unwrap_or_else(|| root().join("target"))
 }
 
-/// The meeting server is its own project in ../server (built there, into its own target/).
+/// The meeting server is its own project in ../MyNetMeetingServerMultiOSV10 (built there, into its own target/).
 pub fn server_dir() -> PathBuf {
-    root().parent().map(|p| p.join("server")).unwrap_or_default()
+    root().parent().map(|p| p.join("MyNetMeetingServerMultiOSV10")).unwrap_or_default()
 }
 
-/// The server's program in ../server/target/<profile>/.
+/// The server's program in ../MyNetMeetingServerMultiOSV10/target/<profile>/.
 pub fn server_exe(profile: &str) -> PathBuf {
     server_dir().join("target").join(profile).join(if cfg!(windows) { "mymeetserver.exe" } else { "mymeetserver" })
 }

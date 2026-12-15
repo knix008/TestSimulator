@@ -77,7 +77,7 @@ pub fn start(fake_media: bool) -> Result<()> {
     util::run(&mut cmd)
 }
 
-/// The meeting server (../server, built there) with these pages as its web client, on port 47800.
+/// The meeting server (../MyNetMeetingServerMultiOSV10, built there) with these pages as its web client, on port 47800.
 pub fn serve() -> Result<()> {
     let _ = std::fs::write(root().join("buildinfo.js"), util::build_info_js());
     let dir = util::server_dir();
@@ -85,7 +85,7 @@ pub fn serve() -> Result<()> {
     util::run(util::command(&util::server_exe("debug").to_string_lossy()).arg("--web-root").arg(root()))
 }
 
-/// A throw-away meeting server for the tests and the pictures: ../server built on its own, a free
+/// A throw-away meeting server for the tests and the pictures: ../MyNetMeetingServerMultiOSV10 built on its own, a free
 /// port, loopback only, an empty data folder, these pages as its web client. It stops when dropped.
 pub struct TestServer {
     child: Child,
@@ -111,7 +111,7 @@ pub fn test_server(tag: &str) -> Result<TestServer> {
     if !server_dir.join("Cargo.toml").exists() {
         bail!("the server project is not at {}", server_dir.display());
     }
-    util::run(util::command("cargo").current_dir(&server_dir).env_remove("CARGO_TARGET_DIR").args(["build", "--quiet"])).context("building ../server")?;
+    util::run(util::command("cargo").current_dir(&server_dir).env_remove("CARGO_TARGET_DIR").args(["build", "--quiet"])).context("building ../MyNetMeetingServerMultiOSV10")?;
     let _ = std::fs::write(root().join("buildinfo.js"), util::build_info_js());
     let dir = std::env::temp_dir().join(format!("mymeet-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
@@ -156,7 +156,7 @@ fn host_kind() -> &'static str {
 
 /// The installer for this computer's system (`win`, `mac`, `linux`; `all` = this system + web),
 /// copied to the project root (it is in .gitignore there). The meeting server is its own project
-/// (../server: `cargo build --release` there).
+/// (../MyNetMeetingServerMultiOSV10: `cargo build --release` there).
 pub fn build(kind: &str) -> Result<()> {
     let root = root();
     let kind = if kind == "all" { host_kind() } else { kind };

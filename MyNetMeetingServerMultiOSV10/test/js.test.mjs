@@ -208,7 +208,7 @@ await test('storage keys: the server GUI\'s are apart from the meeting app\'s (o
   const mine = new Set();
   for (const { text } of sources) for (const m of text.matchAll(/'(my(?:net)?meet[a-z]*\.[\w.]+)'/g)) mine.add(m[1]);
   const client = new Set();
-  const clientSrc = join(ROOT, '..', 'client', 'src');
+  const clientSrc = join(ROOT, '..', 'MyNetMeetingClientMultiOSV10', 'src');
   try { for (const f of files(clientSrc)) for (const m of readFileSync(f, 'utf8').matchAll(/'(my(?:net)?meet[a-z]*\.[\w.]+)'/g)) client.add(m[1]); } catch { return 'skip'; }
   assert.ok(mine.size >= 3);
   assert.deepEqual([...mine].filter((k) => client.has(k) || !/^(mynetmeetingserver|mymeetserver)\./.test(k)), []);
@@ -217,7 +217,7 @@ await test('storage keys: the server GUI\'s are apart from the meeting app\'s (o
 await test('no third-party product names in the GUI, its styles, the docs or the protocol', () => {
   const banned = ['zo' + 'om meeting', 'zo' + 'om app', 'zo' + 'om video', 'goo' + 'gle meet', 'microsoft team' + 's', 'web' + 'ex', 'skyp' + 'e', 'tight' + 'vnc', 'ultra' + 'vnc', 'real' + 'vnc'];
   const docs = join(ROOT, 'gui', 'doc');
-  const more = ['gui/index.html', '../PROTOCOL.md', 'README.md'].map((f) => join(ROOT, f));
+  const more = ['gui/index.html', 'PROTOCOL.md', 'README.md'].map((f) => join(ROOT, f));
   try { for (const f of readdirSync(docs)) if (f.endsWith('.md')) more.push(join(docs, f)); } catch { /* no docs yet */ }
   const all = [...files(SRC), ...readdirSync(SRC).filter((f) => f.endsWith('.css')).map((f) => join(SRC, f)), ...more].filter((f) => { try { return statSync(f).isFile(); } catch { return false; } });
   const hits = [];

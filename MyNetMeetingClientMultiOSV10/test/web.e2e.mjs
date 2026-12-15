@@ -1,6 +1,6 @@
 // The browser client against the real server: three headless browsers (a host and two guests, a third
 // for the waiting room and the lock) with fake cameras, every meeting feature end to end.
-// `cargo xtask test --only web` builds ../server, starts it on a free port serving these pages and
+// `cargo xtask test --only web` builds ../MyNetMeetingServerMultiOSV10, starts it on a free port serving these pages and
 // passes MYMEET_BASE (http://127.0.0.1:port) and MYMEET_BROWSER.
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';

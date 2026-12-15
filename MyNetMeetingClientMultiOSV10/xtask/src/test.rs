@@ -5,7 +5,7 @@
 //!   warnings  the workspace builds with no warnings at all
 //!   js        the pages' modules under Node (codes, links, grid, whiteboard, translations, icons) and
 //!             the names check (no unused import, nothing imported that is not exported, no unknown call)
-//!   web       the browser client against the real meeting server (../server, built on its own):
+//!   web       the browser client against the real meeting server (../MyNetMeetingServerMultiOSV10, built on its own):
 //!             three headless browsers with fake cameras, every meeting feature
 //!   features  the feature catalogue (test/features.e2e.mjs): one test per feature, F01 … F61,
 //!             each proved end to end through the server with several browsers
@@ -341,7 +341,7 @@ fn node_suite(r: &mut Runner, group: &str, script: &str, env: Option<&[(String, 
     Ok(())
 }
 
-/// The meeting server from ../server on a free port (tasks::test_server); then test/<group>.e2e.mjs.
+/// The meeting server from ../MyNetMeetingServerMultiOSV10 on a free port (tasks::test_server); then test/<group>.e2e.mjs.
 /// The desktop group builds the debug app first (its pages from dist/).
 fn with_server(r: &mut Runner, group: &str) -> Result<()> {
     let Some(browser) = util::browser() else {
