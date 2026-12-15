@@ -43,12 +43,21 @@ pub fn binding_response(req: &[u8], from: SocketAddr) -> Option<Vec<u8>> {
 }
 
 /// Answers until the server's sockets change (`generation`).
+/// TURN (turn.rs) shares the socket: its requests and ChannelData go to the relay.
 pub fn run_stun(hub: Arc<Hub>, socket: UdpSocket, generation: u64) {
-    let mut buf = [0u8; 1500];
+    let socket = Arc::new(socket);
+    let mut buf = vec![0u8; 65536];
     let _ = socket.set_read_timeout(Some(std::time::Duration::from_millis(250)));
     while hub.generation.load(std::sync::atomic::Ordering::SeqCst) == generation {
-        let Ok((n, from)) = socket.recv_from(&mut buf) else { continue };
-        if !hub.cfg().stun {
+        let Ok((n, from)) = crate::wait::recv_from(&socket, &mut buf) else { continue };
+        let cfg = hub.cfg();
+        if cfg.turn {
+            if let Some(reply) = crate::turn::udp(&hub, &socket, from, &buf[..n]) {
+                let _ = socket.send_to(&reply, from);
+            }
+            continue;
+        }
+        if !cfg.stun {
             continue;
         }
         if let Some(reply) = binding_response(&buf[..n], from) {
@@ -67,7 +76,7 @@ pub fn discovery_answer(hub: &Hub) -> Vec<u8> {
 pub fn run_discovery(hub: Arc<Hub>, socket: UdpSocket) {
     let mut buf = [0u8; 64];
     loop {
-        let Ok((n, from)) = socket.recv_from(&mut buf) else { continue };
+        let Ok((n, from)) = crate::wait::recv_from(&socket, &mut buf) else { continue };
         if hub.cfg().discovery && &buf[..n] == b"MYMEET?" {
             let _ = socket.send_to(&discovery_answer(&hub), from);
         }

@@ -12,7 +12,7 @@
 //   cube     — faces of a cube turning a quarter sideways  cubeUp   — the cube turns a quarter upwards
 //   carousel — both ride round a large wheel               door     — swings open on its left edge
 //   swing    — swings down from its top edge like a sign   page     — turned like a book page
-//   fold     — folds down like a page                      zoom     — flies past the viewer / rises from the depth
+//   fold     — folds down like a page                      dive     — flies past the viewer / rises from the depth
 //   tilt     — tips back and drops away                    spin     — spins away into the distance
 //   slide    — slides sideways with depth                  drop     — sinks away below, the new one falls in from above
 //   shuffle  — the two part like cards being shuffled and change places, the new one ending on top
@@ -23,7 +23,7 @@
 // the movement is a choice made in Settings (WebView2 reports "reduce" whenever Windows' animation
 // effects are off).
 
-export const TRANSITION_MOVES = ['flip', 'flipUp', 'cube', 'cubeUp', 'carousel', 'door', 'swing', 'page', 'fold', 'zoom', 'tilt', 'spin', 'slide', 'drop', 'shuffle', 'iris'];
+export const TRANSITION_MOVES = ['flip', 'flipUp', 'cube', 'cubeUp', 'carousel', 'door', 'swing', 'page', 'fold', 'dive', 'tilt', 'spin', 'slide', 'drop', 'shuffle', 'iris'];
 export const TRANSITION_KINDS = [...TRANSITION_MOVES, 'random', 'none'];
 export const TRANSITION_EASES = ['smooth', 'soft', 'snappy', 'spring', 'linear'];
 export const TRANSITION_DEPTHS = ['near', 'normal', 'far'];
@@ -38,7 +38,7 @@ export const POPUP_DEFAULT = 'default';
 /** The icon of each kind (the pickers in Settings). */
 export const TRANSITION_ICONS = {
   flip: 'flipH', flipUp: 'flipV', cube: 'container', cubeUp: 'stBlocks', carousel: 'refresh', door: 'exit', swing: 'pageBreaks',
-  page: 'pageNext', fold: 'viewPages', zoom: 'zoomIn', tilt: 'rotateLeft', spin: 'rotateRight', slide: 'chevronRight', drop: 'chevronDown', shuffle: 'fxShuffle', iris: 'fxIris', random: 'dice', none: 'stop',
+  page: 'pageNext', fold: 'viewPages', dive: 'magnifyIn', tilt: 'rotateLeft', spin: 'rotateRight', slide: 'chevronRight', drop: 'chevronDown', shuffle: 'fxShuffle', iris: 'fxIris', random: 'dice', none: 'stop',
 };
 
 export const EASING = {
@@ -108,7 +108,7 @@ export function screenFrames(kind, back = false, p = PERSPECTIVE.normal, z = 1) 
       [{ transform: 'rotateX(0deg)', transformOrigin: '50% 100%', opacity: 1 }, { transform: 'rotateX(-92deg)', transformOrigin: '50% 100%', opacity: 0.3 }],
       [{ transform: 'rotateX(92deg)', transformOrigin: '50% 0%', opacity: 0.3 }, { transform: 'rotateX(0deg)', transformOrigin: '50% 0%', opacity: 1 }],
     );
-    case 'zoom': return pair(
+    case 'dive': return pair(
       [{ transform: 'translateZ(0)', opacity: 1 }, { transform: `translateZ(${d(back ? -600 : 420)})`, opacity: 0 }],
       [{ transform: `translateZ(${d(back ? 420 : -600)})`, opacity: 0 }, { transform: 'translateZ(0)', opacity: 1 }],
     );
@@ -165,7 +165,7 @@ export function popupFrames(kind, p = PERSPECTIVE.normal, z = 1) {
     case 'swing': return T([{ transform: 'rotateX(-100deg)', transformOrigin: '50% 0%', opacity: 0 }, { transform: 'rotateX(12deg)', transformOrigin: '50% 0%', opacity: 1, offset: 0.7 }, { transform: 'rotateX(0deg)', transformOrigin: '50% 0%', opacity: 1 }]);
     case 'page': return T([{ transform: 'rotateY(120deg) skewY(-4deg)', transformOrigin: '0% 50%', opacity: 0, filter: 'brightness(.55)' }, { transform: 'rotateY(0deg) skewY(0deg)', transformOrigin: '0% 50%', opacity: 1, filter: 'brightness(1)' }]);
     case 'fold': return T([{ transform: 'rotateX(92deg)', transformOrigin: '50% 0%', opacity: 0.2 }, { transform: 'rotateX(0deg)', transformOrigin: '50% 0%', opacity: 1 }]);
-    case 'zoom': return T([{ transform: `translateZ(${d(-600)})`, opacity: 0 }, { transform: 'translateZ(0)', opacity: 1 }]);
+    case 'dive': return T([{ transform: `translateZ(${d(-600)})`, opacity: 0 }, { transform: 'translateZ(0)', opacity: 1 }]);
     case 'tilt': return T([{ transform: `rotateX(-35deg) translateY(-12%) translateZ(${d(-300)})`, transformOrigin: '50% 0%', opacity: 0 }, { transform: 'rotateX(0deg) translateY(0) translateZ(0)', transformOrigin: '50% 0%', opacity: 1 }]);
     case 'spin': return T([{ transform: `rotateZ(160deg) translateZ(${d(-1400)})`, opacity: 0 }, { transform: 'rotateZ(0deg) translateZ(0)', opacity: 1 }]);
     case 'slide': return T([{ transform: `translateX(70%) translateZ(${d(-400)}) rotateY(-25deg)`, opacity: 0 }, { transform: 'translateX(0) translateZ(0) rotateY(0deg)', opacity: 1 }]);
@@ -197,7 +197,7 @@ export function screenOptions(settings = {}, back = false) {
 /** The show effect of popup `popupKind` as Settings › Popups has it (its own kind, else the one for all popups). */
 export function popupOptions(settings = {}, popupKind = '') {
   const own = settings.popupTransitionKinds?.[popupKind];
-  const all = TRANSITION_KINDS.includes(settings.popupTransition) ? settings.popupTransition : 'zoom';
+  const all = TRANSITION_KINDS.includes(settings.popupTransition) ? settings.popupTransition : 'dive';
   const kind = own && own !== POPUP_DEFAULT && TRANSITION_KINDS.includes(own) ? own : all;
   // Menus open often and must feel instant: at most 220 ms.
   const duration = clampMs(settings.popupTransitionMs, POPUP_MS, 380);
@@ -352,7 +352,7 @@ function pageSheet() {
 
 /** Plays a popup's show effect on `element` (the popup's frame, or its page inside its own window). */
 export async function playPopup(element, options = {}) {
-  const move = resolveKind(options.kind ?? 'zoom');
+  const move = resolveKind(options.kind ?? 'dive');
   const frames = options.exit ? exitFrames(move, PERSPECTIVE[options.depth] ?? PERSPECTIVE.normal) : popupFrames(move, PERSPECTIVE[options.depth] ?? PERSPECTIVE.normal);
   if (!frames || !element || typeof element.animate !== 'function') return move;
   if (options.exit) element.dataset.popupHide = move; else element.dataset.popupShow = move;

@@ -121,6 +121,8 @@ export class Stage {
       let ratio = null;
       const move = (e) => {
         ratio = Math.min(0.8, Math.max(0.25, (e.clientX - body.left) / body.width));
+        // A redraw while dragging (someone speaks, a camera goes on) keeps the line where the hand has it.
+        this.dragRatio = ratio;
         this.root.style.setProperty('--sbs', `${(ratio * 100).toFixed(1)}%`);
         this.size();
       };
@@ -129,6 +131,7 @@ export class Stage {
         line.removeEventListener('pointerup', up);
         line.removeEventListener('pointercancel', up);
         if (ratio !== null) this.ctx.onSideRatio?.(Number(ratio.toFixed(3)));
+        this.dragRatio = null;
       };
       line.addEventListener('pointermove', move);
       line.addEventListener('pointerup', up);
@@ -293,7 +296,7 @@ export class Stage {
       if (mains[0]) this.lastActive = mains[0];
     }
     this.root.dataset.layout = layout;
-    this.root.style.setProperty('--sbs', `${((view.sideRatio ?? 0.6) * 100).toFixed(1)}%`);
+    this.root.style.setProperty('--sbs', `${((this.dragRatio ?? view.sideRatio ?? 0.6) * 100).toFixed(1)}%`);
     this.root.classList.toggle('with-board', Boolean(board));
     const wb = ctx.whiteboardHost;
     if (board && wb && wb.parentElement !== this.main) { this.main.innerHTML = ''; this.main.append(wb); }

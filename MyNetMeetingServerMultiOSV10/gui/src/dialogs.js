@@ -4,7 +4,7 @@ import { languageFlag } from './flags.js';
 import { getLanguage, t } from './i18n.js';
 import { animationIcon, badgeIcon, icon } from './icons.js';
 import { bindSteppers, stepperHtml } from './stepper.js';
-import { DARK_THEMES, LIGHT_THEMES, SYSTEM, themeName } from './themes.js';
+import { applyTheme, CUSTOM, CUSTOM_KEYS, customFrom, customTheme, DARK_THEMES, LIGHT_THEMES, SYSTEM, themeName } from './themes.js';
 import { ANIMATIONS, ANIMATION_INTERVALS, FONT_SIZE, MOTION_SPEED, REFRESH_RATES } from './settings.js';
 import { POPUP_SPEEDS, SCREEN_SPEEDS, TRANSITION_EASES, TRANSITION_KINDS } from './ui/transition.js';
 import { escapeHtml } from './ui/dom.js';
@@ -14,7 +14,7 @@ import { openWindow, readParams, refreshWindows, writeParams } from './helpwin.j
 const APP_ICON = new URL('../assets/icon-256.png', import.meta.url).href;
 const h = escapeHtml;
 /** One icon per item of the settings' lists, so no two items of a list look the same. */
-const FX_ICONS = { flip: 'flipH', flipUp: 'flipV', cube: 'container', cubeUp: 'bringForward', carousel: 'rotateRight', door: 'exit', swing: 'reverse', page: 'pageNext', fold: 'pageDuplicate', zoom: 'zoomIn', tilt: 'distributeV', spin: 'refresh', slide: 'arrowEnd', drop: 'drop', shuffle: 'fxShuffle', iris: 'fxIris', random: 'dice', none: 'close' };
+const FX_ICONS = { flip: 'flipH', flipUp: 'flipV', cube: 'container', cubeUp: 'bringForward', carousel: 'rotateRight', door: 'exit', swing: 'reverse', page: 'pageNext', fold: 'pageDuplicate', dive: 'magnifyIn', tilt: 'distributeV', spin: 'refresh', slide: 'arrowEnd', drop: 'drop', shuffle: 'fxShuffle', iris: 'fxIris', random: 'dice', none: 'close' };
 const EASE_ICONS = { smooth: 'routeCurved', soft: 'rounding', snappy: 'routeOrtho', spring: 'lineJumps', linear: 'routeStraight' };
 const SPEED_ICONS = { verySlow: 'hourglass', slow: 'timer', normal: 'clock', fast: 'speed', veryFast: 'stepForward' };
 /** A time in seconds as a badge (15s, 2m); 0 is "off". */
@@ -87,10 +87,25 @@ export function preferencesView(ctx, tab = 'general') {
         ${ctx.desktop ? `<p class="popup-hint">${icon('tray')}<span>${h(t('pref.trayNote'))}</span></p>` : ''}`;
     }
     if (which === 'appearance') {
-      return `<div class="theme-section"><div class="section-title">${icon('design')}<span>${h(t('pref.theme'))}</span></div>
-        <div class="theme-list four">${themeRows([{ id: SYSTEM, swatch: ['#eef2f8', '#15181e', '#3a6cf0'] }])}</div></div>
-        <div class="theme-section"><div class="section-title">${icon('moon')}<span>${h(t('pref.darkThemes'))}</span></div><div class="theme-list four">${themeRows(DARK_THEMES)}</div></div>
-        <div class="theme-section"><div class="section-title">${icon('sun')}<span>${h(t('pref.lightThemes'))}</span></div><div class="theme-list four">${themeRows(LIGHT_THEMES)}</div></div>`;
+      // Themes on the left (system and custom first), the custom theme's colours on the right.
+      const custom = customTheme(s().customTheme);
+      const colorRows = CUSTOM_KEYS.map((key) => `<div class="row color-row"><span class="row-label"><span>${h(t(`custom.${key}`))}</span></span><input type="color" data-custom-color="${key}" value="${h(s().customTheme[key])}" aria-label="${h(t(`custom.${key}`))}" /></div>`).join('');
+      return `<div class="settings-appearance"><div class="appearance-grid">
+        <div class="appearance-themes">
+          <div class="theme-section"><div class="section-title">${icon('design')}<span>${h(t('pref.theme'))}</span></div>
+            <div class="theme-list four">${themeRows([{ id: SYSTEM, swatch: ['#eef2f8', '#15181e', '#3a6cf0'] }, custom])}</div></div>
+          <div class="theme-section"><div class="section-title">${icon('moon')}<span>${h(t('pref.darkThemes'))}</span></div><div class="theme-list four">${themeRows(DARK_THEMES)}</div></div>
+          <div class="theme-section"><div class="section-title">${icon('sun')}<span>${h(t('pref.lightThemes'))}</span></div><div class="theme-list four">${themeRows(LIGHT_THEMES)}</div></div>
+        </div>
+        <div class="appearance-custom" data-custom-editor>
+          <div class="section-title custom-title">${icon('palette')}<span>${h(t('pref.customTheme'))}</span><span class="grow"></span><button class="button small ${s().theme === CUSTOM ? 'active' : ''}" data-custom-use>${icon('check')}<span>${h(t('pref.customUse'))}</span></button></div>
+          <p class="custom-hint">${h(t('pref.customHint'))}</p>
+          <div class="row custom-from"><span class="row-label">${icon('copy')}<span>${h(t('pref.customFrom'))}</span></span>
+            <select data-custom-from data-icon="palette" aria-label="${h(t('pref.customFrom'))}"><option value="" selected>${h(t('pref.customPick'))}</option>${[...DARK_THEMES, ...LIGHT_THEMES].map((th) => `<option value="${th.id}" data-icon="${th.dark ? 'moon' : 'sun'}">${h(themeName(th.id, L))}</option>`).join('')}</select></div>
+          <div class="row custom-dark"><span class="row-label">${icon('moon')}<span>${h(t('pref.customDark'))}</span></span>${sw('data-custom-dark', s().customTheme.dark, 'pref.customDark')}</div>
+          <div class="color-grid">${colorRows}</div>
+        </div>
+      </div></div>`;
     }
     if (which === 'start') {
       return `${field('launcher', 'pref.showStartPage', sw('data-pref="showStartPage"', s().showStartPage, 'pref.showStartPage'))}
@@ -131,12 +146,22 @@ export function preferencesView(ctx, tab = 'general') {
         if (lang) { ctx.update({ language: lang.dataset.language }); ctx.redraw(current); return; }
         const theme = event.target.closest('.theme-row[data-theme]');
         if (theme) { ctx.update({ theme: theme.dataset.theme }); show(); return; }
+        if (event.target.closest('[data-custom-use]')) { ctx.update({ theme: CUSTOM }); show(); return; }
         if (event.target.closest('[data-reset]')) { ctx.reset(); ctx.redraw(current); }
       });
       el.addEventListener('change', (event) => {
         if (event.target.matches('[data-autostart]')) {
           const box = event.target;
           ctx.setAutostart(box.checked).then((on) => { box.checked = Boolean(on); }).catch(() => { box.checked = !box.checked; });
+          return;
+        }
+        // The custom theme: a colour is kept when its picker closes (every window is drawn again then).
+        const color = event.target.closest('[data-custom-color]');
+        if (color) { ctx.update({ theme: CUSTOM, customTheme: { ...ctx.settings().customTheme, [color.dataset.customColor]: color.value } }); show(); return; }
+        if (event.target.matches('[data-custom-dark]')) { ctx.update({ theme: CUSTOM, customTheme: { ...ctx.settings().customTheme, dark: event.target.checked } }); show(); return; }
+        if (event.target.matches('[data-custom-from]')) {
+          const from = [...DARK_THEMES, ...LIGHT_THEMES].find((th) => th.id === event.target.value);
+          if (from) { ctx.update({ theme: CUSTOM, customTheme: customFrom(from) }); show(); }
           return;
         }
         const pref = event.target.closest('[data-pref]');
@@ -147,6 +172,13 @@ export function preferencesView(ctx, tab = 'general') {
           if (key === 'animation') ctx.update(select.value === 'none' ? { backgroundKind: 'none' } : { backgroundKind: 'animated', animation: select.value });
           else ctx.update({ [key]: /^\d+$/.test(select.value) ? Number(select.value) : select.value });
         }
+      });
+      // While a colour is being picked, this window shows it at once; it is kept on `change`.
+      el.addEventListener('input', (event) => {
+        const color = event.target.closest('[data-custom-color]');
+        if (!color) return;
+        const draft = { ...ctx.settings().customTheme, [color.dataset.customColor]: color.value };
+        if (ctx.settings().theme === CUSTOM || ctx.desktop) applyTheme(customTheme(draft), el.ownerDocument.documentElement);
       });
       bindSteppers(el, (key, value) => ctx.update({ [key]: value }));
     },
@@ -166,7 +198,7 @@ export async function preferencesPopup(app, tab = 'general') {
     autostart: () => Boolean(app.state.program?.autostart),
     setAutostart: (enabled) => app.setAutostart(enabled),
   }, tab);
-  popup = openPopup({ kind: 'preferences', title: view.title, glyph: 'gear', width: 720, height: 600, className: 'prefs', body: view.body, foot: view.foot, onMount: (el) => view.bind(el) });
+  popup = openPopup({ kind: 'preferences', title: view.title, glyph: 'gear', width: 900, height: 600, className: 'prefs', body: view.body, foot: view.foot, onMount: (el) => view.bind(el) });
 }
 
 /** The preferences window shows the start-with-system switch as this window knows it. */
@@ -179,14 +211,15 @@ export function refreshPreferences(app) {
 
 /** kind: admin | create | aiKey. Resolves with the new value or null. Passwords are typed twice. */
 export function secretPopup(app, kind) {
-  const twice = kind !== 'aiKey' && kind !== 'ssoSecret';
+  const keyLike = ['aiKey', 'ssoSecret', 'smtp', 'cluster'].includes(kind);
+  const twice = !keyLike;
   const popup = openPopup({
     kind: 'secret',
     title: t(`secret.${kind}.title`),
-    glyph: kind === 'admin' ? 'admin' : kind === 'aiKey' || kind === 'ssoSecret' ? 'key' : 'password',
+    glyph: kind === 'admin' ? 'admin' : keyLike ? 'key' : 'password',
     width: 520,
     body: `<p class="popup-hint">${icon('info')}<span>${h(t(`secret.${kind}.hint`))}</span></p>
-      ${field(kind === 'aiKey' || kind === 'ssoSecret' ? 'key' : 'password', twice ? 'secret.new' : 'secret.key', `<input type="password" data-pw="a" maxlength="256" autocomplete="new-password" autofocus aria-label="${h(t(twice ? 'secret.new' : 'secret.key'))}" />`)}
+      ${field(keyLike ? 'key' : 'password', twice ? 'secret.new' : 'secret.key', `<input type="password" data-pw="a" maxlength="256" autocomplete="new-password" autofocus aria-label="${h(t(twice ? 'secret.new' : 'secret.key'))}" />`)}
       ${twice ? field('password', 'secret.again', `<input type="password" data-pw="b" maxlength="256" autocomplete="new-password" aria-label="${h(t('secret.again'))}" />`) : ''}
       <p class="popup-error" data-error hidden></p>`,
     foot: footButtons('action.cancel', 'secret.save', 'save'),
@@ -202,6 +235,128 @@ export function secretPopup(app, kind) {
       };
       el.querySelector('[data-ok]').addEventListener('click', submit);
       el.addEventListener('keydown', (event) => { if (event.key === 'Enter') submit(); });
+    },
+  });
+  return popup.result;
+}
+
+/**
+ * A few values asked for at once: `fields` [{ name, glyph, label, type: 'text' | 'email' | 'select',
+ * options: [[value, labelKey]], value, required }]. Resolves with { name: value } or null.
+ */
+export function askPopup(app, { title, glyph = 'edit', hint = '', fields, ok = 'action.ok', okGlyph = 'check' }) {
+  const control = (f) => f.type === 'select'
+    ? `<select data-ask="${h(f.name)}" aria-label="${h(t(f.label))}">${f.options.map(([v, k]) => `<option value="${h(v)}" ${v === f.value ? 'selected' : ''}>${h(t(k))}</option>`).join('')}</select>`
+    : `<input type="${f.type === 'email' ? 'email' : 'text'}" data-ask="${h(f.name)}" value="${h(f.value ?? '')}" maxlength="200" spellcheck="false" aria-label="${h(t(f.label))}" />`;
+  const popup = openPopup({
+    kind: 'ask',
+    title,
+    glyph,
+    width: 520,
+    body: `${hint ? `<p class="popup-hint">${icon('info')}<span>${h(hint)}</span></p>` : ''}
+      ${fields.map((f) => field(f.glyph, f.label, control(f))).join('')}
+      <p class="popup-error" data-error hidden></p>`,
+    foot: footButtons('action.cancel', ok, okGlyph),
+    onMount(el, p) {
+      const error = el.querySelector('[data-error]');
+      el.querySelector('[data-ask]')?.focus();
+      const submit = () => {
+        const out = {};
+        for (const f of fields) out[f.name] = el.querySelector(`[data-ask="${f.name}"]`).value.trim();
+        const empty = fields.find((f) => f.required && !out[f.name]);
+        if (empty) { error.textContent = t('ask.required', { field: t(empty.label) }); error.hidden = false; return; }
+        p.close(out);
+      };
+      el.querySelector('[data-ok]').addEventListener('click', submit);
+      el.addEventListener('keydown', (event) => { if (event.key === 'Enter' && event.target.tagName !== 'SELECT') submit(); });
+    },
+  });
+  return popup.result;
+}
+
+/** A new API key, shown this once: copy it now. */
+export function apiKeyShownPopup(app, key) {
+  openPopup({
+    kind: 'apikey',
+    title: t('apiKeys.createdTitle'),
+    glyph: 'key',
+    width: 560,
+    body: `<p class="popup-hint">${icon('warning')}<span>${h(t('apiKeys.once'))}</span></p>
+      <div class="row"><span class="row-control"><code class="mono key-shown" data-key>${h(key)}</code></span></div>`,
+    foot: `<span class="grow"></span><button class="button" data-key-copy>${icon('copy')}<span>${h(t('action.copy'))}</span></button><button class="button primary" data-action="close">${icon('check')}<span>${h(t('action.close'))}</span></button>`,
+    onMount(el) {
+      el.querySelector('[data-key-copy]').addEventListener('click', () => app.copyText(key));
+    },
+  });
+}
+
+// ───────────────────────── the admin console's sign-in, the accounts
+
+/** A new ID and/or password for the console. Resolves with { user, current, password } or null. */
+export function adminAccountPopup(app, user) {
+  const popup = openPopup({
+    kind: 'admin-account',
+    title: t('adminAccount.title'),
+    glyph: 'admin',
+    width: 540,
+    body: `<p class="popup-hint">${icon('info')}<span>${h(t('adminAccount.hint'))}</span></p>
+      ${field('user', 'adminAccount.user', `<input type="text" data-f="user" maxlength="32" value="${h(user)}" autocomplete="username" aria-label="${h(t('adminAccount.user'))}" />`)}
+      ${field('password', 'adminAccount.current', `<input type="password" data-f="current" maxlength="256" autocomplete="current-password" autofocus aria-label="${h(t('adminAccount.current'))}" />`)}
+      ${field('key', 'adminAccount.new', `<input type="password" data-f="password" maxlength="256" autocomplete="new-password" placeholder="${h(t('adminAccount.keep'))}" aria-label="${h(t('adminAccount.new'))}" />`)}
+      ${field('key', 'secret.again', `<input type="password" data-f="again" maxlength="256" autocomplete="new-password" aria-label="${h(t('secret.again'))}" />`)}
+      <p class="popup-error" data-error hidden></p>`,
+    foot: footButtons('action.cancel', 'secret.save', 'save'),
+    onMount(el, p) {
+      const f = (k) => el.querySelector(`[data-f="${k}"]`);
+      const error = el.querySelector('[data-error]');
+      const fail = (key) => { error.textContent = t(key); error.hidden = false; };
+      const submit = () => {
+        error.hidden = true;
+        if (!/^[a-z0-9._-]{3,32}$/.test(f('user').value.trim().toLowerCase())) return fail('error.admin.badUser');
+        if (!f('current').value) return fail('adminAccount.needCurrent');
+        if (f('password').value && f('password').value.length < 4) return fail('error.admin.shortPassword');
+        if (f('password').value !== f('again').value) return fail('secret.mismatch');
+        return p.close({ user: f('user').value.trim().toLowerCase(), current: f('current').value, password: f('password').value });
+      };
+      el.querySelector('[data-ok]').addEventListener('click', submit);
+      el.addEventListener('keydown', (event) => { if (event.key === 'Enter') submit(); });
+    },
+  });
+  return popup.result;
+}
+
+/** An account to add (account null) or change. Resolves with its fields or null. */
+export function userPopup(app, account = null) {
+  const a = account ?? { login: '', email: '', name: '', role: 'user', disabled: false };
+  const popup = openPopup({
+    kind: 'user',
+    title: t(account ? 'users.edit' : 'users.add'),
+    glyph: account ? 'user' : 'userAdd',
+    width: 560,
+    body: `${field('user', 'users.login', `<input type="text" data-f="login" maxlength="32" value="${h(a.login ?? '')}" autocomplete="off" ${account ? '' : 'autofocus'} aria-label="${h(t('users.login'))}" />`)}
+      ${field('tag', 'users.name', `<input type="text" data-f="name" maxlength="60" value="${h(a.name ?? '')}" aria-label="${h(t('users.name'))}" />`)}
+      ${field('mail', 'users.email', `<input type="text" data-f="email" maxlength="120" value="${h(a.email ?? '')}" placeholder="${h(t('users.emailOptional'))}" aria-label="${h(t('users.email'))}" />`)}
+      ${field('key', account ? 'users.newPassword' : 'users.password', `<input type="password" data-f="password" maxlength="256" autocomplete="new-password" ${account ? `placeholder="${h(t('adminAccount.keep'))}"` : ''} aria-label="${h(t('users.password'))}" />`)}
+      ${field('crown', 'users.role', `<select data-f="role" data-icon="user" aria-label="${h(t('users.role'))}"><option value="user" data-icon="user" ${a.role !== 'admin' ? 'selected' : ''}>${h(t('users.role.user'))}</option><option value="admin" data-icon="crown" ${a.role === 'admin' ? 'selected' : ''}>${h(t('users.role.admin'))}</option></select>`)}
+      ${account ? field('lock', 'users.disabled', sw('data-f="disabled"', a.disabled, 'users.disabled')) : ''}
+      <p class="popup-error" data-error hidden></p>`,
+    foot: footButtons('action.cancel', account ? 'secret.save' : 'users.add', account ? 'save' : 'userAdd'),
+    onMount(el, p) {
+      const f = (k) => el.querySelector(`[data-f="${k}"]`);
+      const error = el.querySelector('[data-error]');
+      const fail = (key) => { error.textContent = t(key); error.hidden = false; };
+      const submit = () => {
+        error.hidden = true;
+        const login = f('login').value.trim().toLowerCase();
+        const email = f('email').value.trim();
+        if (!login && !email) return fail('users.needLogin');
+        if (login && !/^[a-z0-9._-]{3,32}$/.test(login)) return fail('error.account.badLogin');
+        if (!account && f('password').value.length < 8) return fail('error.account.weakPassword');
+        if (account && f('password').value && f('password').value.length < 8) return fail('error.account.weakPassword');
+        return p.close({ login, email, name: f('name').value.trim(), password: f('password').value, role: f('role').value, disabled: account ? f('disabled').checked : false });
+      };
+      el.querySelector('[data-ok]').addEventListener('click', submit);
+      el.addEventListener('keydown', (event) => { if (event.key === 'Enter' && event.target.tagName === 'INPUT') submit(); });
     },
   });
   return popup.result;
@@ -333,7 +488,8 @@ export function loginScreen(root, { onLogin, message = '' }) {
     <form class="login-card" autocomplete="off">
       <img src="${APP_ICON}" alt="" class="login-icon" />
       <h1>MyNetMeetingServer</h1><p class="muted">${h(t('login.subtitle'))}</p>
-      <label class="login-field">${icon('admin')}<input type="password" name="password" placeholder="${h(t('login.password'))}" autofocus aria-label="${h(t('login.password'))}" /></label>
+      <label class="login-field">${icon('user')}<input type="text" name="user" placeholder="${h(t('login.user'))}" autofocus autocomplete="username" aria-label="${h(t('login.user'))}" /></label>
+      <label class="login-field">${icon('admin')}<input type="password" name="password" placeholder="${h(t('login.password'))}" autocomplete="current-password" aria-label="${h(t('login.password'))}" /></label>
       <p class="popup-error" data-error ${message ? '' : 'hidden'}>${h(message)}</p>
       <button class="button primary big" type="submit">${icon('logOff')}<span>${h(t('login.go'))}</span></button>
     </form></div>`;
@@ -343,7 +499,7 @@ export function loginScreen(root, { onLogin, message = '' }) {
     const error = form.querySelector('[data-error]');
     error.hidden = true;
     try {
-      await onLogin(form.password.value);
+      await onLogin(form.user.value.trim(), form.password.value);
     } catch (e) {
       error.textContent = t(`login.error.${e.code}`, null, t('login.error.other', { error: e.code }));
       error.hidden = false;

@@ -79,6 +79,9 @@ pub async fn open_window(app: AppHandle, kind: String, title: String, width: f64
         .theme(dark.map(|dark| if dark { tauri::Theme::Dark } else { tauri::Theme::Light }))
         .additional_browser_args(&crate::browser_args())
         .initialization_script(script);
+    if let Some(dir) = crate::webview_dir() {
+        builder = builder.data_directory(dir);
+    }
     if document {
         builder = builder.min_inner_size(720.0, 480.0);
     } else if kind == "print" {

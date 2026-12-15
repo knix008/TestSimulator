@@ -4,6 +4,20 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Stdio};
 use std::time::{Duration, Instant};
 
+/// Removes a folder of made files. A virus scanner or the search index may have one of them open for
+/// a moment just after it was written: tried again for five seconds before it is an error.
+fn remove_made(dir: &Path) -> std::io::Result<()> {
+    let end = Instant::now() + Duration::from_secs(5);
+    loop {
+        match std::fs::remove_dir_all(dir) {
+            Ok(()) => return Ok(()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+            Err(e) if Instant::now() >= end => return Err(e),
+            Err(_) => std::thread::sleep(Duration::from_millis(100)),
+        }
+    }
+}
+
 /// gui/dist/: index.html, src/, assets/, doc/ and buildinfo.js — the GUI's pages as they are (ES
 /// modules, no bundling). The desktop app carries gui/dist/ inside; the headless server builds the same
 /// files in (build.rs) and serves them at /admin/.
@@ -14,7 +28,7 @@ pub fn web() -> Result<usize> {
     }
     let dist = gui.join("dist");
     if dist.exists() {
-        std::fs::remove_dir_all(&dist).context("removing gui/dist/ (is a file in it open?)")?;
+        remove_made(&dist).context("removing gui/dist/ (is a file in it open?)")?;
     }
     std::fs::create_dir_all(&dist)?;
     let none = |_: &Path| false;
@@ -75,6 +89,8 @@ pub fn test_server(tag: &str) -> Result<TestServer> {
     let exe = util::server_exe("debug");
     let child = util::command(&exe.to_string_lossy())
         .args(["--port", &port.to_string(), "--local", "--quiet", "--name", "Test server", "--admin-password", TEST_ADMIN_PASSWORD, "--sip-port", "0", "--h323-port", "0"])
+        // The documents' pictures show meetings that people without an account started.
+        .args(if tag == "shots" { &["--accounts", "on"][..] } else { &[] })
         .arg("--data")
         .arg(dir.join("server"))
         .stdout(Stdio::null())

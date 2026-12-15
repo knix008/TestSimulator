@@ -324,6 +324,44 @@ try {
     for (const p of [a, b]) await p.waitFor(() => __mymeet.session.phase === 'idle', { timeout: 8000, message: 'guest out' });
   });
 
+  await test('accounts required: the client asks for its ID and password at the start, refuses a wrong one, then may start a meeting', async () => {
+    const admin = async (cmd, args = {}, token = '') => (await fetch(`${BASE}/api/admin/${cmd}`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Admin-Token': token }, body: JSON.stringify(args) })).json();
+    const { token } = await admin('login', { user: 'admin', password: 'admin' });
+    assert.ok(token, 'the console signs in with admin / admin');
+    assert.equal((await admin('addUser', { login: 'member', name: 'Member One', password: 'member-pw', role: 'user' }, token)).ok?.login, 'member');
+    assert.equal((await admin('setConfig', { accounts: 'required' }, token)).ok?.accounts, 'required');
+    try {
+      const m = await open('member');
+      await m.goto(`${BASE}/`);
+      await m.waitFor(() => document.querySelector('.web-popup [data-f="login"]'), { timeout: 15000, message: 'the sign-in popup at the start' });
+      const signIn = (login, password) => m.eval(([l, pw]) => {
+        document.querySelector('.web-popup [data-f="login"]').value = l;
+        document.querySelector('.web-popup [data-f="password"]').value = pw;
+        document.querySelector('.web-popup [data-ok]').click();
+      }, [login, password]);
+      await signIn('member', 'wrong');
+      await m.waitFor(() => { const e = document.querySelector('.web-popup [data-error]'); return e && !e.hidden && e.textContent.trim(); }, { timeout: 10000, message: 'the wrong password refused' });
+      assert.equal(await m.eval(() => Boolean(__mymeet.session.account)), false);
+      await signIn('member', 'member-pw');
+      await m.waitFor(() => Boolean(__mymeet.session.account) && !document.querySelector('.web-popup [data-f="login"]'), { timeout: 10000, message: 'signed in' });
+      assert.equal(await m.eval(() => __mymeet.session.account.name), 'Member One');
+      // The status bar shows who is signed in.
+      await m.waitFor(() => document.body.innerText.includes('Member One'), { timeout: 5000, message: 'the account in the window' });
+      await m.eval(() => { __mymeet.run('newMeeting'); });
+      await m.waitFor(() => document.querySelector('.web-popup [data-title]'), { timeout: 5000, message: 'the new meeting popup' });
+      await m.eval(() => { document.querySelector('.web-popup [data-title]').value = 'Members only'; document.querySelector('.web-popup [data-ok]').click(); });
+      await m.waitFor(() => __mymeet.session.phase === 'in', { timeout: 15000, message: 'the member starts a meeting' });
+      // No name set in the profile: the account's name is the one others see.
+      assert.equal(await m.eval(() => __mymeet.session.people.get(__mymeet.session.me.id)?.name), 'Member One');
+      await sleep(1200);
+      writeFileSync(join(OUT, 'web-account.png'), await m.screenshot());
+      await m.eval(() => { __mymeet.session.endForAll(); });
+      await m.waitFor(() => __mymeet.session.phase === 'idle', { timeout: 8000, message: 'ended' });
+    } finally {
+      await admin('setConfig', { accounts: 'on' }, token);
+    }
+  });
+
   await test('no script errors and no warnings in any browser', async () => {
     const errors = Object.entries(pages).flatMap(([n, p]) => p.errors.map((e) => `${n}: ${e}`));
     const warnings = Object.entries(pages).flatMap(([n, p]) => p.warnings.map((e) => `${n}: ${e}`));

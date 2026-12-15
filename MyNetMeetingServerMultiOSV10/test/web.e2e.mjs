@@ -18,7 +18,7 @@ mkdirSync(OUT, { recursive: true });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const { test } = suite();
 const align = readFileSync(join(HERE, 'align.mjs'), 'utf8').replace(/^export /gm, '');
-const PAGES = ['dashboard', 'meetings', 'connections', 'scheduled', 'history', 'recordings', 'server', 'security', 'limits', 'network', 'storage', 'phone', 'ai', 'startup'];
+const PAGES = ['dashboard', 'meetings', 'connections', 'scheduled', 'history', 'recordings', 'users', 'server', 'security', 'limits', 'network', 'storage', 'phone', 'mail', 'integrations', 'ai', 'startup'];
 
 // ───────── the server's API, as this script (a second admin) sees it
 let token = '';
@@ -128,9 +128,10 @@ const clipped = () => page.eval(() => {
 });
 
 try {
-  await test('the console asks for the admin password, refuses a wrong one and logs in with the right one', async () => {
+  await test('the console asks for the admin ID and password, refuses a wrong one and logs in with the right one', async () => {
     await page.goto(`${BASE}/admin/`);
     await page.waitFor(() => document.querySelector('.login-card input[name="password"]'), { message: 'login screen' });
+    await fill('.login-card input[name="user"]', 'admin');
     await fill('.login-card input[name="password"]', 'wrong');
     await key('Enter');
     await page.waitFor(() => { const e = document.querySelector('.login-card [data-error]'); return e && !e.hidden && e.textContent.trim(); }, { message: 'the error' });
@@ -153,8 +154,15 @@ try {
   });
 
   await test('people join meetings over the WebSocket: the dashboard and the meetings page show them', async () => {
+    // Only people with an account start meetings (the default): the console adds one, the host signs in.
+    const added = await api('addUser', { login: 'host-a', name: 'Host A', password: 'secret12', role: 'user' });
+    assert.equal(added.ok?.login, 'host-a', JSON.stringify(added));
     const host = person('Host A');
     await host.hello();
+    host.send({ t: 'create', title: 'Refused' });
+    assert.equal((await host.expect('error')).code, 'account.required', 'no account, no meeting');
+    host.send({ t: 'account', op: 'signIn', login: 'host-a', password: 'secret12' });
+    assert.ok((await host.expect('account')).token, 'signed in');
     host.send({ t: 'create', title: 'Weekly sync' });
     const { code } = await host.expect('created');
     await host.expect('joined');
@@ -277,6 +285,29 @@ try {
     assert.deepEqual([cfg.keepFilesHours, cfg.keepRecordingsDays, cfg.maxRecordingsGb], [48, 7, 3]);
   });
 
+  await test('storage page: the database card shows SQLite in use, tests a connection and shows each engine\'s settings', async () => {
+    await go('storage');
+    await page.waitFor(() => /SQLite 3\./.test(document.querySelector('[data-db-state]')?.textContent ?? ''), { message: 'SQLite in use' });
+    await page.clickOn('[data-page-action="db-test"]');
+    // The badge and the notice both name the version.
+    await page.waitFor(() => (document.body.innerText.match(/SQLite 3\.\d+\.\d+/g) ?? []).length >= 2, { message: 'the test result' });
+    for (const kind of ['mysql', 'mariadb', 'postgres', 'mssql']) {
+      await page.eval((k) => { const s = document.querySelector('[data-field="dbKind"]'); s.value = k; s.dispatchEvent(new Event('change', { bubbles: true })); }, kind);
+      await page.waitFor((k) => document.querySelector(`[data-field="dbConnections.${k}.host"]`) && document.querySelector(`[data-field="dbConnections.${k}.password"]`)?.type === 'password', { message: `${kind} fields` }, kind);
+    }
+    // A database that is not there: Apply is refused and SQLite stays in use.
+    await fill('[data-field="dbConnections.mssql.host"]', '127.0.0.1');
+    await fill('[data-stepper="dbConnections.mssql.port"] .stepper-value', '1', { enter: true });
+    await page.clickOn('[data-command="apply"]');
+    await page.waitFor(() => /Could not connect to the database|데이터베이스에 연결하지 못했습니다/.test(document.body.innerText), { timeout: 20000, message: 'refused' });
+    const status = (await api('database')).ok;
+    assert.equal(status.kind, 'sqlite', JSON.stringify(status));
+    assert.equal((await api('config')).ok.dbKind, 'sqlite', 'the setting is put back');
+    assert.ok(status.records.includes('accounts.json'), 'the accounts are in the database');
+    await page.clickOn('[data-command="revert"]');
+    errors.length = 0;
+  });
+
   await test('phone page: SIP number, address and RTP ports; a reversed range is refused before Apply', async () => {
     await go('phone');
     await fill('[data-stepper="sipPort"] .stepper-value', '5062', { enter: true });
@@ -308,6 +339,9 @@ try {
     assert.ok(!JSON.stringify(cfg).includes('sk-test'));
     await page.clickOn('[data-page-action="test-ai"]');
     await page.waitFor(() => document.querySelector('[data-ai-result]')?.textContent.trim(), { timeout: 20000, message: 'a result' });
+    // Nothing answers at that address: the refusal is what this test wants.
+    await sleep(200);
+    for (let i = errors.length - 1; i >= 0; i -= 1) if (errors[i].includes('/api/admin/testAi')) errors.splice(i, 1);
   });
 
   await test('Defaults puts the page\'s settings back; Revert throws a change away', async () => {
@@ -320,6 +354,37 @@ try {
     await page.clickOn('.page-foot [data-command="revert"]');
     await page.waitFor(() => !document.querySelector('.page-foot.dirty'));
     assert.equal(await page.eval(() => document.querySelector('[data-stepper="maxParticipants"] .stepper-value').value), '50');
+  });
+
+  await test('the lists keep their buttons in sight when the page is narrow (users, webhooks, API keys, cluster)', async () => {
+    const user = (await api('addUser', { login: 'narrow', name: 'A user with quite a long name', email: 'a.long.address@example.org', password: 'example-pass' })).ok;
+    const made = (await api('createApiKey', { name: 'The booking system', scope: 'read' })).ok;
+    await page.eval(() => location.reload());
+    await sleep(500);
+    await page.waitFor(() => globalThis.__mymeetserver?.state.config && document.querySelector('#toolbar'), { message: 'the console again' });
+    await page.eval(() => { globalThis.__mymeetserver.run('page:dashboard'); });
+    await sleep(1500); // the screen change
+    try {
+      for (const width of [1400, 1280, 1100, 900]) {
+        await page.size(width, 900);
+        for (const [id, lists] of [['users', ['users']], ['integrations', ['hooks', 'keys', 'peers']]]) {
+          await go(id);
+          if (id === 'users') await page.waitFor(() => document.querySelector('.users .list-row'), { message: 'the user' });
+          else {
+            await page.clickOn('[data-page-action="add-webhook"]');
+            await page.clickOn('[data-page-action="add-peer"]');
+            await page.waitFor(() => document.querySelector('.keys .list-row') && document.querySelector('.hooks .list-row') && document.querySelector('.peers .list-row'), { message: 'a row in each list' });
+          }
+          const out = await page.eval((names) => names.flatMap((n) => { const t = document.querySelector(`.list-table.${n}`); const box = t.getBoundingClientRect(); return [...t.querySelectorAll('.list-row button, .list-row input')].filter((b) => { const r = b.getBoundingClientRect(); return r.width && r.right > box.right + 1; }).map((b) => `${n} (${Math.round(box.width)}): ${b.title || b.dataset.field}`); }), lists);
+          assert.deepEqual(out, [], `window ${width}`);
+          if (id === 'integrations') await page.clickOn('.page-foot [data-command="revert"]');
+        }
+      }
+    } finally {
+      await page.size(1400, 900);
+      await api('deleteUser', { id: user.id });
+      await api('deleteApiKey', { id: made.id });
+    }
   });
 
   await test('the panels fold, unfold and arrange; the log shows the changes', async () => {

@@ -50,7 +50,7 @@ fn badge(o: Outcome) -> &'static str {
     match o {
         Outcome::Pass => "\x1b[30;42m PASS \x1b[0m",
         Outcome::Fail => "\x1b[97;41m FAIL \x1b[0m",
-        Outcome::Skip => "\x1b[30;43m SKIP \x1b[0m",
+        Outcome::Skip => "\x1b[97;100m SKIP \x1b[0m",
     }
 }
 
@@ -152,7 +152,7 @@ impl Runner {
             let filled = (rate / 100.0 * 30.0).round() as usize;
             let colour = if fail > 0 { "\x1b[31m" } else { "\x1b[32m" };
             println!(
-                "{:<10}  {:>5}  \x1b[32m{:>5}{RESET}  {}{:>5}{RESET}  \x1b[33m{:>5}{RESET}  {colour}{:>6.1}%{RESET}  {colour}{}{DIM}{}{RESET}",
+                "{:<10}  {:>5}  \x1b[32m{:>5}{RESET}  {}{:>5}{RESET}  \x1b[90m{:>5}{RESET}  {colour}{:>6.1}%{RESET}  {colour}{}{DIM}{}{RESET}",
                 name,
                 total,
                 pass,
@@ -242,6 +242,8 @@ fn lines_of(cmd: &mut Command, mut each: impl FnMut(&str)) -> Result<(bool, Stri
 }
 
 fn rust(r: &mut Runner) -> Result<()> {
+    // The desktop app embeds dist/ (tauri::generate_context! refuses to build without it): make it first.
+    crate::tasks::web(false)?;
     let mut last = Instant::now();
     let mut crate_name = String::new();
     let mut pending_fail: Vec<String> = Vec::new();
@@ -275,7 +277,7 @@ fn rust(r: &mut Runner) -> Result<()> {
     })?;
     for name in pending_fail {
         let short = name.split(": ").nth(1).unwrap_or(&name).to_string();
-        let detail: String = output.split(&format!("---- {short} stdout ----")).nth(1).map(|s| s.split("\n\n").next().unwrap_or("").to_string()).unwrap_or_default();
+        let detail: String = output.split(&format!("---- {short} stdout ----")).nth(1).map(|s| s.trim_start().split("\n\n").next().unwrap_or("").to_string()).unwrap_or_default();
         r.record("rust", &name, Outcome::Fail, 0.0, &detail);
     }
     if !ok && seen == 0 {

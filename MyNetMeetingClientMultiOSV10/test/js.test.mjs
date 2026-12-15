@@ -220,3 +220,36 @@ await test('no third-party product names in the pages, the styles or the docs', 
   }
   assert.deepEqual(hits, []);
 });
+
+await test('a camera goes to the router in layers that fit its size, and a tile asks for the lines it shows', async () => {
+  const { cameraLayers, linesFor } = await import(pathToFileURL(join(SRC, 'meet/rtc.js')).href);
+  const on = (h, max = 1_200_000) => cameraLayers(h, max).filter((l) => l.active).map((l) => `${l.rid}/${l.scaleResolutionDownBy}`).join(' ');
+  assert.equal(on(720), 'l/4 m/2 h/1');
+  assert.equal(on(1080), 'l/6 m/3 h/1');
+  assert.equal(on(480), 'l/3 h/1', 'no layer nearly as large as the whole picture');
+  assert.equal(on(360), 'l/2 h/1');
+  assert.equal(on(180), 'h/1');
+  assert.equal(on(0), 'l/4 m/2 h/1', 'a track that does not tell its size');
+  assert.deepEqual(cameraLayers(720, 350_000).map((l) => l.maxBitrate), [140_000, 175_000, 350_000]);
+  assert.equal(linesFor(320, 180), 180);
+  assert.equal(linesFor(320, 180, 2), 360);
+  assert.equal(linesFor(640, 200), 360, 'a wide tile cuts the picture: it needs its full width');
+});
+
+await test('the banned word is nowhere: code, tests, tools, settings files and documents', () => {
+  const word = new RegExp(`${'zo' + 'om'}|(?<![가-힣])${'\uc90c'}(?![가-힣])`, 'i');
+  const top = join(SRC, '..');
+  const skip = new Set(['target', 'dist', 'gen', 'node_modules', 'test-results', '.git']);
+  const hits = [];
+  const walk = (dir) => {
+    for (const e of readdirSync(dir, { withFileTypes: true })) {
+      const p = join(dir, e.name);
+      if (word.test(e.name)) hits.push(p.slice(top.length + 1));
+      if (e.isDirectory()) { if (!skip.has(e.name)) walk(p); } else if (/\.(js|mjs|css|html|md|rs|toml|json|webmanifest|nsh|cmd|sh|ps1|txt|svg)$/.test(e.name)) {
+        readFileSync(p, 'utf8').split('\n').forEach((line, i) => { if (word.test(line)) hits.push(`${p.slice(top.length + 1)}:${i + 1}`); });
+      }
+    }
+  };
+  walk(top);
+  assert.deepEqual(hits, []);
+});

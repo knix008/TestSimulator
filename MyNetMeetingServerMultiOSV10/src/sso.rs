@@ -113,17 +113,20 @@ pub fn jwt_claims(token: &str) -> Option<Value> {
 impl Sso {
     pub fn load(data_dir: &std::path::Path) -> Sso {
         let path = data_dir.join("sso-sessions.json");
-        let sessions: HashMap<String, Identity> = std::fs::read_to_string(&path).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+        let sessions: HashMap<String, Identity> = crate::store::load(&path);
         let fresh = sessions.into_iter().filter(|(_, i)| now_ms().saturating_sub(i.at) < SESSION_DAYS * 86_400_000).collect();
         Sso { pending: Mutex::new(HashMap::new()), sessions: Mutex::new(fresh), discovery: Mutex::new(None), path }
     }
 
+    /// Keeps the sessions there are now (after the store moved to another database).
+    pub fn save_now(&self) {
+        let sessions = self.sessions.lock().unwrap().clone();
+        self.save(&sessions);
+    }
+
     fn save(&self, sessions: &HashMap<String, Identity>) {
         if let Ok(text) = serde_json::to_string(sessions) {
-            if let Some(dir) = self.path.parent() {
-                let _ = std::fs::create_dir_all(dir);
-            }
-            let _ = std::fs::write(&self.path, text);
+            let _ = crate::store::write(&self.path, &text);
         }
     }
 

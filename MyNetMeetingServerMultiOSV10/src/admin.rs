@@ -14,6 +14,7 @@ use std::time::Duration;
 pub const COMMANDS: &[&str] = &[
     "status", "meetings", "clients", "logs", "clearLogs", "config", "setConfig", "start", "stop", "restart", "end", "kick", "scheduled", "unschedule", "history",
     "deleteHistory", "clearHistory", "recordings", "deleteRecording", "summary", "attendance", "certificate", "newCertificate", "importCertificate", "testAi", "addresses",
+    "adminAccount", "setAdminAccount", "checkAdmin", "users", "addUser", "setUser", "deleteUser", "createApiKey", "deleteApiKey", "webhookLog", "testWebhook", "testEmail", "cluster", "database", "testDatabase",
 ];
 
 pub fn call(hub: &Arc<Hub>, cmd: &str, args: &Value, who: &str) -> Result<Value, String> {
@@ -44,6 +45,134 @@ pub fn call(hub: &Arc<Hub>, cmd: &str, args: &Value, who: &str) -> Result<Value,
             Ok(json!(true))
         }
         "config" => Ok(hub.cfg().public_view()),
+        "users" => {
+            let st = hub.state.lock().unwrap();
+            let mut list: Vec<Value> = st.accounts.list.iter().map(|a| a.view()).collect();
+            list.sort_by(|a, b| a["email"].as_str().cmp(&b["email"].as_str()));
+            Ok(Value::Array(list))
+        }
+        "addUser" => add_user(hub, args, who),
+        "database" => Ok(hub.database_status()),
+        // Connects with the settings given (the kept password when none is given) and tells the version.
+        "testDatabase" => {
+            let mut c = hub.cfg();
+            c.apply_db(args);
+            let mut db = crate::db::open_configured(&c, &hub.data_dir).map_err(|e| format!("db.connect: {e}"))?;
+            let version = db.version()?;
+            Ok(json!({ "kind": c.db_kind, "version": version }))
+        }
+        "adminAccount" => {
+            let c = hub.cfg();
+            Ok(json!({ "user": c.admin_user, "default": c.admin_is_default() }))
+        }
+        // The desktop window's sign-in (the browser's goes through /api/admin/login).
+        "checkAdmin" => {
+            let c = hub.cfg();
+            if c.check_admin_login(&str_arg("user"), &str_arg("password")) {
+                Ok(json!({ "user": c.admin_user, "default": c.admin_is_default() }))
+            } else {
+                std::thread::sleep(std::time::Duration::from_secs(1));
+                Err("admin.wrongPassword".into())
+            }
+        }
+        // A new ID and/or password for the console; the present password proves who asks.
+        "setAdminAccount" => {
+            let user = str_arg("user").trim().to_lowercase();
+            let password = str_arg("password");
+            if !crate::accounts::valid_login(&user) {
+                return Err("admin.badUser".into());
+            }
+            if !password.is_empty() && password.chars().count() < 4 {
+                return Err("admin.shortPassword".into());
+            }
+            let mut c = hub.cfg.lock().unwrap();
+            if !c.check_admin(&str_arg("current")) {
+                return Err("admin.wrongPassword".into());
+            }
+            c.admin_user = user.clone();
+            if !password.is_empty() {
+                c.set_admin_password(&password);
+            }
+            if let Some(path) = &hub.cfg_path {
+                let _ = c.save(path);
+            }
+            let default = c.admin_is_default();
+            drop(c);
+            hub.log.info(format!("{who} changed the admin console's sign-in (ID {user})"));
+            Ok(json!({ "user": user, "default": default }))
+        }
+        "setUser" => set_user(hub, args, who),
+        "deleteUser" => {
+            let mut st = hub.state.lock().unwrap();
+            let id = str_arg("id");
+            if st.accounts.get(&id).is_none() {
+                return Err("account.notFound".into());
+            }
+            hub.delete_account(&mut st, &id);
+            hub.log.info(format!("{who} removed an account"));
+            Ok(json!(true))
+        }
+        "createApiKey" => {
+            let name = str_arg("name");
+            if name.trim().is_empty() {
+                return Err("api.noName".into());
+            }
+            let (key, entry) = crate::api::new_key(&name, &str_arg("scope"));
+            let mut c = hub.cfg.lock().unwrap();
+            if c.api_keys.len() >= 50 {
+                return Err("api.tooMany".into());
+            }
+            c.api_keys.push(entry.clone());
+            if let Some(path) = &hub.cfg_path {
+                let _ = c.save(path);
+            }
+            drop(c);
+            hub.log.info(format!("{who} made the API key \"{}\" ({})", entry.name, entry.scope));
+            // The key itself is shown this once.
+            Ok(json!({ "id": entry.id, "name": entry.name, "scope": entry.scope, "prefix": entry.prefix, "key": key }))
+        }
+        "deleteApiKey" => {
+            let id = str_arg("id");
+            let mut c = hub.cfg.lock().unwrap();
+            let before = c.api_keys.len();
+            c.api_keys.retain(|k| k.id != id);
+            if c.api_keys.len() == before {
+                return Err("api.notFound".into());
+            }
+            if let Some(path) = &hub.cfg_path {
+                let _ = c.save(path);
+            }
+            drop(c);
+            hub.log.info(format!("{who} removed an API key"));
+            Ok(json!(true))
+        }
+        "webhookLog" => Ok(json!(hub.deliveries.recent())),
+        "testWebhook" => {
+            let cfg = hub.cfg();
+            let hook = cfg.webhooks.iter().find(|h| h.id == str_arg("id")).cloned().ok_or("webhook.notFound")?;
+            let record = crate::webhook::deliver(&hook, &cfg.name, "test", &json!({ "by": who }), &[]);
+            hub.deliveries.add(record.clone());
+            if record["ok"] == true {
+                Ok(record)
+            } else {
+                Err(format!("webhook.failed: {}", record["error"].as_str().unwrap_or("")))
+            }
+        }
+        "testEmail" => {
+            let to = str_arg("to");
+            if !crate::accounts::valid_email(&to) {
+                return Err("mail.noRecipient".into());
+            }
+            let cfg = hub.cfg();
+            let m = crate::mail::compose(vec![to.clone()], &format!("{} — test mail · 시험 메일", cfg.name), "It works · 메일이 잘 갑니다", &["This mail came from the meeting server's settings. · 회의 서버의 설정으로 보낸 메일입니다.".into()], None, &cfg.name);
+            crate::mail::send(&cfg, &m)?;
+            hub.log.info(format!("{who} sent a test mail to {to}"));
+            Ok(json!(true))
+        }
+        "cluster" => {
+            let cfg = hub.cfg();
+            Ok(json!({ "on": crate::cluster::on(&cfg), "id": cfg.cluster_id, "url": crate::cluster::own_url(hub, &cfg), "fingerprint": hub.fingerprint(), "peers": hub.cluster.view() }))
+        }
         "setConfig" => set_config(hub, args, who),
         "start" => {
             if hub.listening.load(Ordering::SeqCst) {
@@ -208,6 +337,84 @@ pub fn call(hub: &Arc<Hub>, cmd: &str, args: &Value, who: &str) -> Result<Value,
 
 /// Saves the settings; when the sockets depend on what changed (port, this computer only, SIP), opens
 /// them again. A port that cannot be opened puts those settings back and says why.
+/// A new account from the console (or the REST API): any sign-up policy, any role.
+pub fn add_user(hub: &Arc<Hub>, args: &Value, who: &str) -> Result<Value, String> {
+    let s = |k: &str| args.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string();
+    let mut st = hub.state.lock().unwrap();
+    let a = st.accounts.create_user(&s("login"), &s("email"), &s("name"), &s("password"), &s("role")).map_err(str::to_string)?;
+    hub.make_pmi(&mut st, &a.id);
+    hub.save_accounts(&st);
+    let view = st.accounts.get(&a.id).map(|a| a.view()).unwrap_or_default();
+    drop(st);
+    hub.log.info(format!("{who} added the account {}", if a.login.is_empty() { &a.email } else { &a.login }));
+    hub.event("account.created", json!({ "id": a.id, "login": a.login, "email": a.email, "name": a.name, "sso": false }));
+    Ok(view)
+}
+
+/// Changes an account: its name, role, whether it is disabled, a new password.
+pub fn set_user(hub: &Arc<Hub>, args: &Value, who: &str) -> Result<Value, String> {
+    let id = args.get("id").and_then(|x| x.as_str()).unwrap_or("").to_string();
+    let mut st = hub.state.lock().unwrap();
+    let password = args.get("password").and_then(|x| x.as_str()).unwrap_or("").to_string();
+    if !password.is_empty() && password.chars().count() < crate::accounts::MIN_PASSWORD {
+        return Err("account.weakPassword".into());
+    }
+    if st.accounts.get(&id).is_none() {
+        return Err("account.notFound".into());
+    }
+    let login = args.get("login").and_then(|x| x.as_str()).map(|x| x.trim().to_lowercase());
+    if let Some(l) = login.as_deref().filter(|l| !l.is_empty()) {
+        if !crate::accounts::valid_login(l) {
+            return Err("account.badLogin".into());
+        }
+        if st.accounts.login_taken(l, &id) {
+            return Err("account.exists".into());
+        }
+    }
+    let email = args.get("email").and_then(|x| x.as_str()).map(|x| x.trim().to_lowercase());
+    if let Some(e) = email.as_deref().filter(|e| !e.is_empty()) {
+        if !crate::accounts::valid_email(e) {
+            return Err("account.badEmail".into());
+        }
+        if st.accounts.login_taken(e, &id) {
+            return Err("account.exists".into());
+        }
+    }
+    let a = st.accounts.get_mut(&id).ok_or("account.notFound")?;
+    if let Some(l) = login.filter(|l| !l.is_empty()) {
+        a.login = l;
+    }
+    if let Some(e) = email {
+        if !e.is_empty() || !a.login.is_empty() {
+            a.email = e;
+        }
+    }
+    if let Some(n) = args.get("name").and_then(|x| x.as_str()).map(str::trim).filter(|n| !n.is_empty()) {
+        a.name = n.chars().take(60).collect();
+    }
+    if let Some(r) = args.get("role").and_then(|x| x.as_str()).filter(|r| *r == "admin" || *r == "user") {
+        a.role = r.to_string();
+    }
+    let disabled = args.get("disabled").and_then(|x| x.as_bool());
+    if let Some(d) = disabled {
+        a.disabled = d;
+    }
+    if !password.is_empty() {
+        a.password = crate::accounts::hash_password(&password);
+    }
+    let view = a.view();
+    if disabled == Some(true) || !password.is_empty() {
+        st.accounts.end_sessions_of(&id, "");
+        for c in st.clients.values_mut().filter(|c| c.account.as_deref() == Some(id.as_str())) {
+            c.account = None;
+        }
+    }
+    hub.save_accounts(&st);
+    drop(st);
+    hub.log.info(format!("{who} changed an account"));
+    Ok(view)
+}
+
 fn set_config(hub: &Arc<Hub>, args: &Value, who: &str) -> Result<Value, String> {
     // What apply() would leave out is refused as a whole, so the GUI never shows a change that was not made.
     let n = |k: &str| args.get(k).and_then(|x| x.as_u64());
@@ -247,6 +454,40 @@ fn set_config(hub: &Arc<Hub>, args: &Value, who: &str) -> Result<Value, String> 
             return Err("config.sipAddress".into());
         }
     }
+    if let Some(x) = args.get("turnAddress").and_then(|x| x.as_str()).map(str::trim) {
+        if !x.is_empty() && x.parse::<std::net::IpAddr>().is_err() {
+            return Err("config.turnAddress".into());
+        }
+    }
+    if let Some(x) = args.get("smtpHost").and_then(|x| x.as_str()).map(str::trim) {
+        if !x.is_empty() && !crate::sip::valid_host_port(x) {
+            return Err("config.smtpHost".into());
+        }
+    }
+    if let Some(x) = args.get("smtpFrom").and_then(|x| x.as_str()).map(str::trim) {
+        if !x.is_empty() && !crate::accounts::valid_email(&crate::mail::address_of(x)) {
+            return Err("config.smtpFrom".into());
+        }
+    }
+    for k in ["publicUrl", "clusterUrl"] {
+        if let Some(x) = args.get(k).and_then(|x| x.as_str()).map(str::trim) {
+            let https_only = k == "clusterUrl";
+            if !x.is_empty() && !crate::outnet::parse_url(x).is_some_and(|u| u.scheme == "https" || (!https_only && u.scheme == "http")) {
+                return Err(format!("config.{k}"));
+            }
+        }
+    }
+    if let Some(list) = args.get("webhooks").and_then(|x| x.as_array()) {
+        if list.iter().any(|w| !w.get("url").and_then(|x| x.as_str()).and_then(|u| crate::outnet::parse_url(u.trim())).is_some_and(|u| u.scheme == "https" || u.scheme == "http")) {
+            return Err("config.webhookUrl".into());
+        }
+    }
+    if let Some(list) = args.get("clusterPeers").and_then(|x| x.as_array()) {
+        let ok = |p: &Value| p.get("url").and_then(|x| x.as_str()).and_then(|u| crate::outnet::parse_url(u.trim())).is_some_and(|u| u.scheme == "https") && p.get("fingerprint").and_then(|x| x.as_str()).is_some_and(|f| f.trim().len() == 95);
+        if !list.iter().all(ok) {
+            return Err("config.clusterPeer".into());
+        }
+    }
     let (before, after) = {
         let mut c = hub.cfg.lock().unwrap();
         let before = c.clone();
@@ -282,6 +523,23 @@ fn set_config(hub: &Arc<Hub>, args: &Value, who: &str) -> Result<Value, String> 
     } else if (before.h323_gatekeeper != after.h323_gatekeeper || before.h323_alias != after.h323_alias || before.name != after.name) && hub.listening.load(Ordering::SeqCst) {
         // Register with the new gatekeeper (or under the new aliases); the sockets stay.
         crate::h323ras::start(hub, hub.generation.load(Ordering::SeqCst));
+    }
+    // Another database (or other connection settings): the records move there; one that cannot be
+    // opened leaves everything as it was.
+    let db_changed = before.db_kind != after.db_kind || before.db_conn(&before.db_kind) != after.db_conn(&after.db_kind);
+    if db_changed && hub.cfg_path.is_some() {
+        if let Err(e) = hub.use_database(&after) {
+            let mut c = hub.cfg.lock().unwrap();
+            c.db_kind = before.db_kind.clone();
+            c.db_connections = before.db_connections.clone();
+            if let Some(path) = &hub.cfg_path {
+                let _ = c.save(path);
+            }
+            drop(c);
+            hub.log.warn(format!("The database could not be used: {e}"));
+            return Err(e);
+        }
+        hub.log.info(format!("{who} moved the records to {}", after.db_kind));
     }
     Ok(hub.cfg().public_view())
 }

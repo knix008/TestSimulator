@@ -8,7 +8,7 @@ import { playPopup } from './transition.js';
 
 const open = [];
 let menuState = null;
-let popupOptionsOf = () => ({ kind: 'zoom', duration: 380 });
+let popupOptionsOf = () => ({ kind: 'dive', duration: 380 });
 
 /** popupOptions(kind) → the effect for a popup (the app passes its settings). */
 export function setPopupEffect(fn) { popupOptionsOf = fn; }

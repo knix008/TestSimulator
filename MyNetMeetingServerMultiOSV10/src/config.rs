@@ -6,6 +6,9 @@ use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
+/// The admin console's first ID and password.
+pub const DEFAULT_ADMIN: &str = "admin";
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Config {
@@ -16,6 +19,11 @@ pub struct Config {
     pub public: bool,
     pub discovery: bool,
     pub stun: bool,
+    /// The TURN relay (turn.rs) on the meeting port, UDP and TCP: media of windows that cannot reach
+    /// each other goes through the server. `turn_address` is the address peers send to (a public
+    /// address when the server is behind NAT; empty: `sip_address`, then this computer's address).
+    pub turn: bool,
+    pub turn_address: String,
     /// The media router (sfu.rs): large meetings send their media through the server. `media_port`
     /// is its UDP port (0: the meeting port + 2), `sfu_from` how many people make a meeting on
     /// "auto" switch to it.
@@ -26,8 +34,12 @@ pub struct Config {
     pub create_policy: String,
     pub create_salt: String,
     pub create_hash: String,
+    /// The admin console's sign-in: an ID and a salted password (admin / admin at first).
+    pub admin_user: String,
     pub admin_salt: String,
     pub admin_hash: String,
+    /// Which settings changes the program has made to a stored file once (see `migrate`).
+    pub settings_version: u32,
     pub max_participants: usize,
     pub max_meetings: usize,
     /// Largest chat file, in MB.
@@ -85,7 +97,138 @@ pub struct Config {
     pub rtp_port_max: u16,
     /// The browser client's folder (its web build), served at / (empty: a page that says how to join).
     pub web_root: String,
+    /// User accounts (accounts.rs): "off", "on" (people may sign up and sign in) or "required" (to
+    /// start or schedule meetings). `sign_up`: "open", "domains" (only `sign_up_domains`) or "admin"
+    /// (only the admin console makes accounts).
+    pub accounts: String,
+    pub sign_up: String,
+    pub sign_up_domains: String,
+    /// Outgoing mail (mail.rs): the SMTP server, its port (0: by `smtp_security`), "starttls", "tls"
+    /// or "none", the sign-in and the From address. Empty host: no mail.
+    pub smtp_host: String,
+    pub smtp_port: u16,
+    pub smtp_security: String,
+    pub smtp_user: String,
+    pub smtp_password: String,
+    pub smtp_from: String,
+    /// The address people reach this server at, for links in mail and from the REST API
+    /// (https://host:port; empty: this computer's address and the meeting port).
+    pub public_url: String,
+    /// Reminder mails this many minutes before a scheduled meeting (0: none).
+    pub reminder_minutes: u64,
+    /// Webhooks (webhook.rs): where events are posted, which ones, and the signing secret.
+    pub webhooks: Vec<Webhook>,
+    /// Keys of the REST API (api.rs): only their hash is kept.
+    pub api_keys: Vec<ApiKey>,
+    /// Other servers of a cluster (cluster.rs): their address and certificate fingerprint; the
+    /// secret every server of the cluster shares; this server's address as the others and the
+    /// clients reach it (empty: `public_url`); whether new meetings go to the least busy server.
+    pub cluster_peers: Vec<ClusterPeer>,
+    pub cluster_secret: String,
+    pub cluster_url: String,
+    pub cluster_balance: bool,
+    /// This server's id in the cluster (made once).
+    pub cluster_id: String,
+    /// Where the records are kept (db.rs): "sqlite" (a file in the data folder), "mysql", "mariadb",
+    /// "postgres" or "mssql"; each engine keeps its own connection settings.
+    pub db_kind: String,
+    pub db_connections: DbConnections,
 }
+
+/// The connection settings of one database engine.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct DbConn {
+    /// SQLite only: the file (empty: mymeet.db in the data folder; a relative path is in the data folder).
+    pub file: String,
+    pub host: String,
+    /// 0: the engine's own (3306, 5432, 1433).
+    pub port: u16,
+    pub database: String,
+    pub user: String,
+    pub password: String,
+    /// An encrypted connection (TLS).
+    pub tls: bool,
+    /// Accept the server's certificate without checking it (a self-signed one).
+    pub trust_cert: bool,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct DbConnections {
+    pub sqlite: DbConn,
+    pub mysql: DbConn,
+    pub mariadb: DbConn,
+    pub postgres: DbConn,
+    pub mssql: DbConn,
+}
+
+impl Default for DbConnections {
+    fn default() -> Self {
+        let server = |user: &str| DbConn { host: "localhost".into(), database: "mymeet".into(), user: user.into(), ..DbConn::default() };
+        DbConnections { sqlite: DbConn::default(), mysql: server("root"), mariadb: server("root"), postgres: server("postgres"), mssql: DbConn { trust_cert: true, ..server("sa") } }
+    }
+}
+
+impl DbConnections {
+    pub fn get(&self, kind: &str) -> &DbConn {
+        match kind {
+            "mysql" => &self.mysql,
+            "mariadb" => &self.mariadb,
+            "postgres" => &self.postgres,
+            "mssql" => &self.mssql,
+            _ => &self.sqlite,
+        }
+    }
+
+    pub fn get_mut(&mut self, kind: &str) -> &mut DbConn {
+        match kind {
+            "mysql" => &mut self.mysql,
+            "mariadb" => &mut self.mariadb,
+            "postgres" => &mut self.postgres,
+            "mssql" => &mut self.mssql,
+            _ => &mut self.sqlite,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Webhook {
+    pub id: String,
+    pub url: String,
+    /// Event names, or "*" for all.
+    pub events: Vec<String>,
+    pub secret: String,
+    pub on: bool,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ApiKey {
+    pub id: String,
+    pub name: String,
+    /// The first characters of the key, to tell keys apart in the console.
+    pub prefix: String,
+    pub hash: String,
+    /// "read" or "write".
+    pub scope: String,
+    pub created_at: u64,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ClusterPeer {
+    /// https://host:port
+    pub url: String,
+    pub fingerprint: String,
+}
+
+/// Every event a webhook can be told of.
+pub const WEBHOOK_EVENTS: &[&str] = &[
+    "meeting.started", "meeting.ended", "meeting.scheduled", "meeting.unscheduled", "participant.joined", "participant.left",
+    "recording.completed", "registration.created", "registration.decided", "account.created", "chat.message",
+];
 
 impl Default for Config {
     fn default() -> Self {
@@ -95,14 +238,18 @@ impl Default for Config {
             public: true,
             discovery: true,
             stun: true,
+            turn: true,
+            turn_address: String::new(),
             sfu: true,
             media_port: 0,
             sfu_from: 5,
             create_policy: "anyone".into(),
             create_salt: String::new(),
             create_hash: String::new(),
+            admin_user: DEFAULT_ADMIN.into(),
             admin_salt: String::new(),
             admin_hash: String::new(),
+            settings_version: 0,
             max_participants: 50,
             max_meetings: 100,
             max_file_mb: 100,
@@ -135,6 +282,26 @@ impl Default for Config {
             rtp_port_min: 0,
             rtp_port_max: 0,
             web_root: String::new(),
+            accounts: "on".into(),
+            sign_up: "open".into(),
+            sign_up_domains: String::new(),
+            smtp_host: String::new(),
+            smtp_port: 0,
+            smtp_security: "starttls".into(),
+            smtp_user: String::new(),
+            smtp_password: String::new(),
+            smtp_from: String::new(),
+            public_url: String::new(),
+            reminder_minutes: 15,
+            webhooks: Vec::new(),
+            api_keys: Vec::new(),
+            cluster_peers: Vec::new(),
+            cluster_secret: String::new(),
+            cluster_url: String::new(),
+            cluster_balance: true,
+            cluster_id: String::new(),
+            db_kind: "sqlite".into(),
+            db_connections: DbConnections::default(),
         }
     }
 }
@@ -170,7 +337,11 @@ pub fn new_salt() -> String {
 
 /// Compares two strings in time that does not depend on where they differ.
 pub fn same(a: &str, b: &str) -> bool {
-    a.len() == b.len() && a.bytes().zip(b.bytes()).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
+    same_bytes(a.as_bytes(), b.as_bytes())
+}
+
+pub fn same_bytes(a: &[u8], b: &[u8]) -> bool {
+    a.len() == b.len() && a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
 }
 
 impl Config {
@@ -199,6 +370,87 @@ impl Config {
         !self.admin_hash.is_empty() && same(&salted(&self.admin_salt, password), &self.admin_hash)
     }
 
+    /// The connection settings of an engine.
+    pub fn db_conn(&self, kind: &str) -> &DbConn {
+        self.db_connections.get(kind)
+    }
+
+    /// Takes database settings: `dbKind`, and `dbConnections` { <kind>: { host, port, database, user,
+    /// password, tls, trustCert, file } } (a password is changed only when one is given, cleared with
+    /// `clearPassword`).
+    pub fn apply_db(&mut self, v: &serde_json::Value) {
+        if let Some(k) = v.get("dbKind").and_then(|x| x.as_str()).filter(|k| crate::db::KINDS.contains(k)) {
+            self.db_kind = k.to_string();
+        }
+        let Some(all) = v.get("dbConnections").and_then(|x| x.as_object()) else { return };
+        for kind in crate::db::KINDS {
+            let Some(c) = all.get(kind).and_then(|x| x.as_object()) else { continue };
+            let d = self.db_connections.get_mut(kind);
+            let text = |k: &str, max: usize| c.get(k).and_then(|x| x.as_str()).map(|x| x.trim().chars().take(max).collect::<String>());
+            if let Some(x) = text("file", 400) {
+                d.file = x;
+            }
+            if let Some(x) = text("host", 200) {
+                d.host = x;
+            }
+            if let Some(x) = c.get("port").and_then(|x| x.as_u64()).filter(|p| *p <= 65535) {
+                d.port = x as u16;
+            }
+            if let Some(x) = text("database", 64) {
+                d.database = x;
+            }
+            if let Some(x) = text("user", 128) {
+                d.user = x;
+            }
+            if let Some(x) = c.get("password").and_then(|x| x.as_str()).filter(|x| !x.is_empty()) {
+                d.password = x.chars().take(256).collect();
+            }
+            if c.get("clearPassword").and_then(|x| x.as_bool()) == Some(true) {
+                d.password.clear();
+            }
+            if let Some(x) = c.get("tls").and_then(|x| x.as_bool()) {
+                d.tls = x;
+            }
+            if let Some(x) = c.get("trustCert").and_then(|x| x.as_bool()) {
+                d.trust_cert = x;
+            }
+        }
+    }
+
+    /// The console's ID (any case) and password.
+    pub fn check_admin_login(&self, user: &str, password: &str) -> bool {
+        let id_ok = same(&user.trim().to_lowercase(), &self.admin_user.to_lowercase());
+        // The password is checked either way (the time taken tells nothing).
+        self.check_admin(password) && id_ok
+    }
+
+    /// The console still has its first sign-in (admin / admin): the GUI asks to change it.
+    pub fn admin_is_default(&self) -> bool {
+        self.admin_user == DEFAULT_ADMIN && self.check_admin(DEFAULT_ADMIN)
+    }
+
+    /// Changes a stored settings file once, when the program's defaults changed:
+    /// 1 — the console gets the ID and password admin / admin when it had none;
+    /// 2 — only accounts made in the admin console start or schedule meetings.
+    pub fn migrate(&mut self) -> bool {
+        let before = self.settings_version;
+        if self.settings_version < 1 {
+            if self.admin_user.trim().is_empty() {
+                self.admin_user = DEFAULT_ADMIN.into();
+            }
+            if self.admin_hash.is_empty() {
+                self.set_admin_password(DEFAULT_ADMIN);
+            }
+            self.settings_version = 1;
+        }
+        if self.settings_version < 2 {
+            self.accounts = "required".into();
+            self.sign_up = "admin".into();
+            self.settings_version = 2;
+        }
+        before != self.settings_version
+    }
+
     pub fn set_create_password(&mut self, password: &str) {
         if password.is_empty() {
             self.create_salt.clear();
@@ -217,13 +469,28 @@ impl Config {
     pub fn public_view(&self) -> serde_json::Value {
         let mut v = serde_json::to_value(self).unwrap_or_default();
         if let Some(o) = v.as_object_mut() {
-            for k in ["createSalt", "createHash", "adminSalt", "adminHash", "aiKey", "ssoClientSecret"] {
+            for k in ["createSalt", "createHash", "adminSalt", "adminHash", "aiKey", "ssoClientSecret", "smtpPassword", "clusterSecret"] {
                 o.remove(k);
             }
+            o.insert("smtpPasswordSet".into(), (!self.smtp_password.is_empty()).into());
+            o.insert("clusterSecretSet".into(), (!self.cluster_secret.is_empty()).into());
+            // API keys: their names and beginnings, never the hash.
+            o.insert("apiKeys".into(), serde_json::Value::Array(self.api_keys.iter().map(|k| serde_json::json!({ "id": k.id, "name": k.name, "prefix": k.prefix, "scope": k.scope, "createdAt": k.created_at })).collect()));
             o.insert("ssoSecretSet".into(), (!self.sso_client_secret.is_empty()).into());
             o.insert("aiKeySet".into(), (!self.ai_key.is_empty()).into());
             o.insert("createPasswordSet".into(), (!self.create_hash.is_empty()).into());
             o.insert("adminPasswordSet".into(), (!self.admin_hash.is_empty()).into());
+            o.insert("adminDefault".into(), self.admin_is_default().into());
+            // Database passwords: only whether one is kept.
+            if let Some(all) = o.get_mut("dbConnections").and_then(|x| x.as_object_mut()) {
+                for (_, c) in all.iter_mut() {
+                    if let Some(c) = c.as_object_mut() {
+                        let set = c.get("password").and_then(|p| p.as_str()).is_some_and(|p| !p.is_empty());
+                        c.remove("password");
+                        c.insert("passwordSet".into(), set.into());
+                    }
+                }
+            }
         }
         v
     }
@@ -235,6 +502,7 @@ impl Config {
 
     /// Takes the fields the admin console may change.
     pub fn apply(&mut self, v: &serde_json::Value) {
+        self.apply_db(v);
         let s = |k: &str| v.get(k).and_then(|x| x.as_str()).map(str::to_string);
         let b = |k: &str| v.get(k).and_then(|x| x.as_bool());
         let n = |k: &str| v.get(k).and_then(|x| x.as_u64());
@@ -261,6 +529,15 @@ impl Config {
         }
         if let Some(x) = b("stun") {
             self.stun = x;
+        }
+        if let Some(x) = b("turn") {
+            self.turn = x;
+        }
+        if let Some(x) = s("turnAddress") {
+            let x = x.trim().to_string();
+            if x.is_empty() || x.parse::<std::net::IpAddr>().is_ok() {
+                self.turn_address = x;
+            }
         }
         if let Some(x) = s("createPolicy").filter(|x| x == "anyone" || x == "password") {
             self.create_policy = x;
@@ -379,6 +656,90 @@ impl Config {
         }
         if let Some(x) = s("webRoot") {
             self.web_root = x.trim().to_string();
+        }
+        if let Some(x) = s("accounts").filter(|x| ["off", "on", "required"].contains(&x.as_str())) {
+            self.accounts = x;
+        }
+        if let Some(x) = s("signUp").filter(|x| ["open", "domains", "admin"].contains(&x.as_str())) {
+            self.sign_up = x;
+        }
+        if let Some(x) = s("signUpDomains") {
+            self.sign_up_domains = x.trim().chars().take(400).collect();
+        }
+        if let Some(x) = s("smtpHost") {
+            let x = x.trim().to_string();
+            if x.is_empty() || crate::sip::valid_host_port(&x) {
+                self.smtp_host = x;
+            }
+        }
+        if let Some(x) = n("smtpPort").filter(|p| *p <= 65535) {
+            self.smtp_port = x as u16;
+        }
+        if let Some(x) = s("smtpSecurity").filter(|x| ["starttls", "tls", "none"].contains(&x.as_str())) {
+            self.smtp_security = x;
+        }
+        if let Some(x) = s("smtpUser") {
+            self.smtp_user = x.trim().chars().take(200).collect();
+        }
+        if let Some(x) = s("smtpPassword") {
+            self.smtp_password = x.chars().take(400).collect();
+        }
+        if let Some(x) = s("smtpFrom") {
+            let x = x.trim().to_string();
+            if x.is_empty() || crate::accounts::valid_email(&crate::mail::address_of(&x)) {
+                self.smtp_from = x.chars().take(200).collect();
+            }
+        }
+        if let Some(x) = s("publicUrl") {
+            let x = x.trim().trim_end_matches('/').to_string();
+            if x.is_empty() || crate::outnet::parse_url(&x).is_some_and(|u| u.scheme == "https" || u.scheme == "http") {
+                self.public_url = x;
+            }
+        }
+        if let Some(x) = n("reminderMinutes") {
+            self.reminder_minutes = x.min(7 * 24 * 60);
+        }
+        if let Some(list) = v.get("webhooks").and_then(|x| x.as_array()) {
+            let old = std::mem::take(&mut self.webhooks);
+            for w in list.iter().take(20) {
+                let url = w.get("url").and_then(|x| x.as_str()).unwrap_or("").trim().to_string();
+                if !crate::outnet::parse_url(&url).is_some_and(|u| u.scheme == "https" || u.scheme == "http") {
+                    continue;
+                }
+                let id = w.get("id").and_then(|x| x.as_str()).unwrap_or("").to_string();
+                let kept = old.iter().find(|o| !id.is_empty() && o.id == id);
+                let events: Vec<String> = w.get("events").and_then(|x| x.as_array()).map(|a| a.iter().filter_map(|e| e.as_str()).filter(|e| *e == "*" || WEBHOOK_EVENTS.contains(e)).map(str::to_string).collect()).unwrap_or_default();
+                self.webhooks.push(Webhook {
+                    id: kept.map(|k| k.id.clone()).unwrap_or_else(|| new_salt()[..12].to_string()),
+                    url,
+                    events: if events.is_empty() { vec!["*".into()] } else { events },
+                    secret: kept.map(|k| k.secret.clone()).unwrap_or_else(|| format!("whsec_{}", new_salt())),
+                    on: w.get("on").and_then(|x| x.as_bool()).unwrap_or(true),
+                });
+            }
+        }
+        if let Some(list) = v.get("clusterPeers").and_then(|x| x.as_array()) {
+            self.cluster_peers = list
+                .iter()
+                .take(32)
+                .filter_map(|p| {
+                    let url = p.get("url").and_then(|x| x.as_str())?.trim().trim_end_matches('/').to_string();
+                    let fingerprint = p.get("fingerprint").and_then(|x| x.as_str()).unwrap_or("").trim().to_ascii_uppercase();
+                    (crate::outnet::parse_url(&url).is_some_and(|u| u.scheme == "https") && fingerprint.len() == 95).then_some(ClusterPeer { url, fingerprint })
+                })
+                .collect();
+        }
+        if let Some(x) = s("clusterSecret") {
+            self.cluster_secret = x.trim().chars().take(200).collect();
+        }
+        if let Some(x) = s("clusterUrl") {
+            let x = x.trim().trim_end_matches('/').to_string();
+            if x.is_empty() || crate::outnet::parse_url(&x).is_some_and(|u| u.scheme == "https") {
+                self.cluster_url = x;
+            }
+        }
+        if let Some(x) = b("clusterBalance") {
+            self.cluster_balance = x;
         }
         if let Some(list) = v.get("iceServers").and_then(|x| x.as_array()) {
             self.ice_servers = list.iter().filter(|e| e.get("urls").is_some()).cloned().collect();

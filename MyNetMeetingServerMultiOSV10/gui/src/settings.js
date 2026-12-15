@@ -1,6 +1,7 @@
 // The window's own preferences (language, theme, panels, start page, effects), kept in localStorage.
 // The server's settings live in the server (server.json in its data folder) and are edited on the main pages.
 import { normalizeCustom } from './themes.js';
+import { normalizeDashLayout } from './ui/dashlayout.js';
 
 export const STORAGE_KEY = 'mynetmeetingserver.settings.v1';
 export const FONT_SIZE = { min: 10, max: 20 };
@@ -39,7 +40,7 @@ export function defaultSettings(language = 'ko') {
     screenTransitionEase: 'smooth',
     screenTransitionDepth: 'normal',
     screenTransitionBack: true,
-    popupTransition: 'zoom',
+    popupTransition: 'dive',
     popupTransitionMs: 380,
     popupTransitionEase: 'snappy',
     popupTransitionDepth: 'normal',
@@ -51,6 +52,8 @@ export function defaultSettings(language = 'ko') {
     bottomHeight: 200,
     sideWidth: 300,
     page: 'dashboard',
+    /** The dashboard's cards: their order and the sizes the user gave them (ui/dashlayout.js). */
+    dashLayout: { order: [], size: {} },
     bottomTab: 'log',
     refreshSeconds: 2,
     /** Ask before ending a meeting, removing someone or stopping the server while people are in meetings. */
@@ -70,6 +73,7 @@ export function normalizeSettings(raw = {}, language) {
   const s = { ...base, ...(raw && typeof raw === 'object' ? raw : {}) };
   s.language = s.language === 'en' ? 'en' : 'ko';
   s.customTheme = normalizeCustom(s.customTheme);
+  s.dashLayout = normalizeDashLayout(s.dashLayout);
   s.fontSize = clamp(s.fontSize, FONT_SIZE.min, FONT_SIZE.max, base.fontSize);
   if (!['animated', 'image', 'none'].includes(s.backgroundKind)) s.backgroundKind = base.backgroundKind;
   if (!ANIMATIONS.includes(s.animation)) s.animation = base.animation;

@@ -193,6 +193,8 @@ export const MEET_ICONS = {
   phone: '<path d="M5 3h4l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 5a2 2 0 0 1 2-2z"/>',
   phoneBridge: '<path d="M4 3h3l1.5 3.5L7 7.6a8 8 0 0 0 4.4 4.4l1.1-1.5L16 12v3a1.6 1.6 0 0 1-1.6 1.6A12.5 12.5 0 0 1 2.4 4.6 1.6 1.6 0 0 1 4 3z"/><path d="M15 3.5a5.5 5.5 0 0 1 5.5 5.5M15 7a2 2 0 0 1 2 2"/><path d="M14 21h7M17.5 18v3"/>',
   cloudRecord: '<path d="M7 18a4.5 4.5 0 0 1-.6-9A6 6 0 0 1 18 8.5a4.8 4.8 0 0 1-.5 9.5z"/><circle cx="12" cy="13" r="2.6" fill="currentColor"/>',
+  serverRecord: '<rect x="3" y="4" width="18" height="7" rx="2"/><path d="M7 7.5h.01M11 7.5h6M12 20H5a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h6"/><circle cx="17.5" cy="17" r="3.5" fill="currentColor"/>',
+  serverRecordStop: '<rect x="3" y="4" width="18" height="7" rx="2"/><path d="M7 7.5h.01M11 7.5h6M12 20H5a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h6"/><rect x="14.5" y="14" width="6" height="6" rx="1" fill="currentColor"/>',
   cloudStop: '<path d="M7 18a4.5 4.5 0 0 1-.6-9A6 6 0 0 1 18 8.5a4.8 4.8 0 0 1-.5 9.5z"/><rect x="9.8" y="10.8" width="4.4" height="4.4" rx="0.8" fill="currentColor"/>',
   liveStream: '<circle cx="12" cy="12" r="2.2" fill="currentColor"/><path d="M8 8a5.6 5.6 0 0 0 0 8M16 8a5.6 5.6 0 0 1 0 8M5.2 5.2a9.6 9.6 0 0 0 0 13.6M18.8 5.2a9.6 9.6 0 0 1 0 13.6"/>',
   liveStop: '<path d="M8 8a5.6 5.6 0 0 0 0 8M16 8a5.6 5.6 0 0 1 0 8M5.2 5.2a9.6 9.6 0 0 0 0 13.6M18.8 5.2a9.6 9.6 0 0 1 0 13.6"/><path d="M3 3l18 18"/>',

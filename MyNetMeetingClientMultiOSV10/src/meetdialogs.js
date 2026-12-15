@@ -117,7 +117,7 @@ export function joinPopup(app, { address = '', code = '', passcode = '', name = 
         if (!c) { out.textContent = ''; return; }
         out.textContent = t('join.looking');
         const found = await app.session.lookup(serverInput?.value.trim() ?? '', c).catch(() => null);
-        out.innerHTML = found ? `${icon(found.live ? 'liveDot' : 'schedule')}<span>${h(found.title)} · ${h(found.live ? t('join.live', { n: found.people }) : t('join.later', { time: new Date(found.start).toLocaleString() }))}${found.hasPasscode ? ` · ${h(t('join.needsPasscode'))}` : ''}</span>` : `${icon('warning')}<span>${h(t('join.notFound'))}</span>`;
+        out.innerHTML = found?.elsewhere ? `${icon('server')}<span>${h(t('join.elsewhere', { server: found.elsewhere }))}</span>` : found ? `${icon(found.live ? 'liveDot' : 'schedule')}<span>${h(found.title)} · ${h(found.live ? t('join.live', { n: found.people }) : t('join.later', { time: new Date(found.start).toLocaleString() }))}${found.hasPasscode ? ` · ${h(t('join.needsPasscode'))}` : ''}</span>` : `${icon('warning')}<span>${h(t('join.notFound'))}</span>`;
       };
       codeInput.addEventListener('change', lookup);
       if (code) lookup();
@@ -319,6 +319,9 @@ export function inviteText(app, { code, title, passcode = '', start = 0, minutes
 export function invitePopup(app, info) {
   const text = inviteText(app, info);
   const reg = (info.settings?.registration ?? (app.session.code === info.code ? app.session.m?.settings?.registration : '') ?? 'off') || 'off';
+  // The server this window is connected to sends the mails itself, for the meeting's host.
+  const hostKey = app.session.code === info.code ? app.session.hostKey : info.hostKey;
+  const byMail = Boolean(app.session.welcome?.mail && hostKey && (info.server ?? '') === (app.session.conn.address ?? ''));
   const link = reg !== 'off' ? app.registerLink(info.code, info.server) : app.meetingLink(info.code, info.server, info.passcode);
   openPopup({
     kind: 'invite',
@@ -331,7 +334,8 @@ export function invitePopup(app, info) {
       ${info.passcode ? field('password', 'invite.passcodeLabel', `<code>${h(info.passcode)}</code>`) : ''}
       ${app.sipAddress(info.code, info.passcode, info.server) ? field('phone', 'invite.phoneSip', `<code class="link" data-sip title="${h(app.sipAddress(info.code, info.passcode, info.server))}">${h(app.sipAddress(info.code, info.passcode, info.server))}</code><button class="icon-button" data-copy="${h(app.sipAddress(info.code, info.passcode, info.server))}" title="${h(t('action.copy'))}" aria-label="${h(t('action.copy'))}">${icon('copy')}</button>`, 'invite.phoneTip') : ''}
       ${app.h323Address(info.code, info.passcode, info.server) ? field('camera', 'invite.roomH323', `<code class="link" data-h323 title="${h(app.h323Address(info.code, info.passcode, info.server))}">${h(app.h323Address(info.code, info.passcode, info.server))}</code><button class="icon-button" data-copy="${h(app.h323Address(info.code, info.passcode, info.server))}" title="${h(t('action.copy'))}" aria-label="${h(t('action.copy'))}">${icon('copy')}</button>`, 'invite.roomTip') : ''}
-      <textarea class="invite-text" readonly rows="9" aria-label="${h(t('invite.text'))}">${h(text)}</textarea>`,
+      <textarea class="invite-text" readonly rows="${byMail ? 6 : 9}" aria-label="${h(t('invite.text'))}">${h(text)}</textarea>
+      ${byMail ? `${field('emailInvite', 'invite.mailTo', `<input type="text" data-mail-to maxlength="4000" spellcheck="false" placeholder="${h(t('invite.mailToHint'))}" aria-label="${h(t('invite.mailTo'))}" /><button class="button" data-mail-send>${icon('send')}<span>${h(t('invite.mailSend'))}</span></button>`, 'invite.mailTip')}<p class="popup-error" data-error hidden></p>` : ''}`,
     foot: `<button class="button" data-mail>${icon('emailInvite')}<span>${h(t('invite.email'))}</span></button>
       ${info.start && app.desktop ? `<button class="button" data-ics>${icon('calendarAdd')}<span>${h(t('invite.calendar'))}</span></button>` : ''}
       <span class="grow"></span><button class="button primary" data-copy-all>${icon('copy')}<span>${h(t('invite.copyAll'))}</span></button>`,
@@ -340,6 +344,20 @@ export function invitePopup(app, info) {
         const c = event.target.closest('[data-copy]');
         if (c) app.copyText(c.dataset.copy);
         if (event.target.closest('[data-copy-all]')) { app.copyText(text); p.close(true); }
+        if (event.target.closest('[data-mail-send]')) {
+          const error = el.querySelector('[data-error]');
+          const button = el.querySelector('[data-mail-send]');
+          const to = el.querySelector('[data-mail-to]');
+          const emails = to.value.split(/[\s,;]+/).filter(Boolean);
+          error.hidden = true;
+          const bad = emails.filter((m) => !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(m));
+          if (!emails.length || bad.length) { error.textContent = bad.length ? t('invite.badEmail', { email: bad[0] }) : t('error.invite.noEmail'); error.hidden = false; return; }
+          button.disabled = true;
+          app.session.inviteByMail({ code: info.code, hostKey, passcode: info.passcode ?? '', emails })
+            .then((n) => { app.notify('success', t('invite.mailSent', { n })); to.value = ''; })
+            .catch((e) => { const code = String(e?.message ?? e); error.textContent = t(`error.${code}`, null, '') || code; error.hidden = false; })
+            .finally(() => { button.disabled = false; });
+        }
         if (event.target.closest('[data-mail]')) app.openUrl(`mailto:?subject=${encodeURIComponent(info.title)}&body=${encodeURIComponent(text)}`);
         if (event.target.closest('[data-ics]')) host('save_ics', { meeting: { ...info, invite: text, link } }).then((path) => { if (path) app.notify('success', t('notice.saved', { path })); }).catch((e) => app.notify('error', String(e)));
       });

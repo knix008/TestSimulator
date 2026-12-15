@@ -13,11 +13,11 @@ import { PhoneBridge } from './phone.js';
 import { RoomVideoIn, RoomVideoOut } from './phonevideo.js';
 import { playSound } from './sounds.js';
 import { MeetingKey, SEALED, fingerprints } from './e2ee.js';
-import { addRecent, applyCalendar, calendarKey, hostKeyOf, putRegistration, putSso, putTeamRead, registrationOf, rememberServer, serverOf, ssoOf, store, teamReadOf, teamSecret } from './store.js';
+import { accountOf, addRecent, applyCalendar, calendarKey, forgetHostKey, hostKeyOf, putAccount, putRegistration, putSso, putTeamRead, registrationOf, rememberServer, serverOf, ssoOf, store, teamReadOf, teamSecret } from './store.js';
 
 export const MAX_CHAT = 2000;
 /** Messages that make sense outside a meeting (to the server, or to get in or out). */
-const OUTSIDE = new Set(['team', 'ssoPoll', 'ssoSignOut', 'register', 'registration', 'registrants', 'hello', 'ping', 'create', 'schedule', 'unschedule', 'lookup', 'join', 'leave', 'end', 'cloudList', 'cloudDelete', 'caldav']);
+const OUTSIDE = new Set(['account', 'invite', 'team', 'ssoPoll', 'ssoSignOut', 'register', 'registration', 'registrants', 'hello', 'ping', 'create', 'schedule', 'unschedule', 'lookup', 'join', 'leave', 'end', 'cloudList', 'cloudDelete', 'caldav']);
 const HOSTS = Number.MAX_SAFE_INTEGER;
 /** What the server says when it will not start a recording or a live stream. */
 const MEDIA_ERRORS = new Set(['host.only', 'record.notAllowed', 'live.badUrl', 'live.already', 'cloud.full', 'cloud.disk']);
@@ -45,6 +45,8 @@ export class Session {
     this.title = '';
     this.passcode = '';
     this.hostKey = '';
+    // The host key came with being made host (not from starting or scheduling the meeting).
+    this.keyHanded = false;
     this.people = new Map();
     this.me = null;
     this.chat = [];
@@ -71,6 +73,12 @@ export class Session {
     this.selfStream = new MediaStream();
     this.mesh = new Mesh({ send: (to, data) => this.send({ t: 'signal', to, data }), onChange: () => this.emit('media') });
     this.mesh.sendSfu = (data) => this.send({ t: 'sfu', data });
+    // Pictures drawn elsewhere than on the page: recordings, live streams, what room systems see.
+    this.mesh.alsoShown = () => {
+      const list = [this.rec, this.cloud?.rec, this.liveRec?.rec, this.serviceRec?.rec].flatMap((r) => (r ? [...r.lines] : []));
+      if (this.roomOut.running && this.roomOut.video?.srcObject) list.push([this.roomOut.video.srcObject.id, 360]);
+      return list;
+    };
     // End-to-end encryption: the key goes from person to person over the data channels.
     this.e2eeKey = new MeetingKey((inUse) => {
       if (inUse) for (const id of this.mesh.peers.keys()) this.mesh.sendData(id, this.e2eeKey.message());
@@ -187,7 +195,7 @@ export class Session {
     }
     if (s.state === 'open') {
       Object.assign(this.conn, { state: 'open', error: '', fingerprint: s.fingerprint ?? '', host: s.host ?? '', port: s.port ?? 0, tls: Boolean(s.tls) });
-      this.send({ t: 'hello', name: this.profileName(), device: isDesktop() ? 'app' : 'web', version: this.version, deviceId: store().deviceId, ssoToken: ssoOf(this.conn.address)?.token ?? '' });
+      this.send({ t: 'hello', name: this.profileName(), device: isDesktop() ? 'app' : 'web', version: this.version, deviceId: store().deviceId, ssoToken: ssoOf(this.conn.address)?.token ?? '', accountToken: accountOf(this.conn.address)?.token ?? '' });
       if (isDesktop() && this.conn.address) {
         const known = serverOf(this.conn.address);
         // The first connection to an address trusts its certificate (shown in Servers; a change is asked about).
@@ -206,7 +214,8 @@ export class Session {
     this.emit('conn');
   }
 
-  profileName() { return store().profile?.name || (globalThis.navigator?.language?.startsWith('ko') ? '참가자' : 'Guest'); }
+  /** The name others see: the one set in the profile, else the signed-in account's, else "Guest". */
+  profileName() { return store().profile?.name || this.account?.name || (globalThis.navigator?.language?.startsWith('ko') ? '참가자' : 'Guest'); }
 
   // ───────── meetings
 
@@ -214,10 +223,117 @@ export class Session {
     await this.connect(address);
     this.passcode = passcode ?? '';
     this.joinName = '';
-    this.send({ t: 'create', title, passcode, settings, createPassword, name: this.profileName(), audio: this.local.audio, video: this.local.video, cameraStream: this.mesh.camera.id });
+    // A browser window stays with the server that served it; the app goes to a quieter one of a cluster.
+    this.asked = { create: { title, passcode, settings, createPassword } };
+    this.send({ t: 'create', noRedirect: !isDesktop() || undefined, title, passcode, settings, createPassword, name: this.profileName(), audio: this.local.audio, video: this.local.video, cameraStream: this.mesh.camera.id });
   }
 
   // ───────── single sign-on (the server's identity provider, in a browser)
+
+  // ───────── the server's user accounts (an ID and a password the server's admin gave)
+
+  /** { policy: off | on | required, signUp, minPassword } of the server this window is connected to. */
+  get accounts() { return this.welcome?.accounts ?? { policy: 'off' }; }
+  /** The account this connection is signed in to ({ login, name, email, role, … }) or null. */
+  get account() { return this.welcome?.account ?? null; }
+  /** Starting meetings needs a signed-in account here, and there is none yet. */
+  get needsSignIn() { return Boolean(this.welcome) && this.accounts.policy === 'required' && !this.account; }
+
+  /** Signs in with an ID (or email) and a password; resolves with the account, rejects with the reason. */
+  signInAccount(login, password) {
+    if (this.accounts.policy === 'off') return Promise.reject(new Error('account.off'));
+    this.accountWait?.reject(new Error('account.again'));
+    return new Promise((resolve, reject) => {
+      this.accountWait = { resolve, reject };
+      this.send({ t: 'account', op: 'signIn', login, password });
+      setTimeout(() => { if (this.accountWait?.resolve === resolve) { this.accountWait = null; reject(new Error('net.timeout')); } }, 15000);
+    });
+  }
+
+  signOutAccount() {
+    this.send({ t: 'account', op: 'signOut', token: accountOf(this.conn.address)?.token ?? '' });
+    putAccount(this.conn.address, null);
+    if (this.welcome) this.welcome = { ...this.welcome, account: null };
+    this.emit('account', { signedIn: false });
+  }
+
+  /** A request about accounts; resolves with the server's answer, rejects with its reason. */
+  accountAsk(msg) {
+    if (this.accounts.policy === 'off') return Promise.reject(new Error('account.off'));
+    this.accountWait?.reject(new Error('account.again'));
+    return new Promise((resolve, reject) => {
+      this.accountWait = { resolve, reject };
+      this.send({ t: 'account', ...msg });
+      setTimeout(() => { if (this.accountWait?.resolve === resolve) { this.accountWait = null; reject(new Error('net.timeout')); } }, 15000);
+    });
+  }
+
+  /** Makes an account (where the server lets people do that) and signs in to it. */
+  signUpAccount({ name, email, password }) { return this.accountAsk({ op: 'signUp', name, email, password }); }
+  /** Has the server mail a code to set a new password with; then sets it and signs in. */
+  forgotPassword(email) { return this.accountAsk({ op: 'forgot', email }); }
+  resetPassword({ email, code, password }) { return this.accountAsk({ op: 'reset', email, code, password }); }
+  /** Changes the password of the account signed in to (its other devices are signed out). */
+  changePassword(old, next) { return this.accountAsk({ op: 'password', old, new: next, token: accountOf(this.conn.address)?.token ?? '' }); }
+
+  /** The server mails the meeting's invitation; resolves with how many it went to. */
+  inviteByMail({ code, hostKey = '', passcode = '', emails, message = '' }) {
+    this.inviteWait?.reject(new Error('net.timeout'));
+    return new Promise((resolve, reject) => {
+      this.inviteWait = { resolve, reject };
+      this.send({ t: 'invite', code, hostKey, passcode, emails, message });
+      setTimeout(() => { if (this.inviteWait?.resolve === resolve) { this.inviteWait = null; reject(new Error('net.timeout')); } }, 15000);
+    });
+  }
+
+  /** The meeting is on another server of the cluster (or a quieter one is to hold a new one): go there. */
+  async onRedirect(msg) {
+    const asked = this.asked;
+    if (this.phase === 'joining') { this.phase = 'idle'; this.emit('phase', {}); }
+    let url;
+    try { url = new URL(msg.url); } catch { return; }
+    if (!/^https?:$/.test(url.protocol)) return;
+    this.emit('notice', { kind: 'info', key: 'notice.redirect', args: { server: msg.server || url.host } });
+    if (!isDesktop()) {
+      const q = new URLSearchParams();
+      if (asked?.join?.passcode) q.set('pwd', asked.join.passcode);
+      if (asked?.join?.regToken) q.set('tk', asked.join.regToken);
+      if (asked?.join?.panelistKey) q.set('pk', asked.join.panelistKey);
+      // (encodeURIComponent's spaces: the link's reader does not take "+" for one.)
+      const query = q.toString().replace(/\+/g, '%20');
+      this.emit('navigate', { url: `${url.origin}/#${msg.code ?? ''}${query ? `?${query}` : ''}` });
+      return;
+    }
+    // The server vouches for the other one's certificate, unless this computer knows it already.
+    const address = url.protocol === 'http:' ? url.origin : url.host;
+    const home = store().lastServer;
+    await rememberServer(address, { name: msg.server ?? '', fingerprint: serverOf(address)?.fingerprint || msg.fingerprint || '' });
+    if (home) await rememberServer(home);
+    try {
+      if (msg.reason === 'create' && asked?.create) {
+        await this.connect(address);
+        this.send({ t: 'create', noRedirect: true, ...asked.create, name: this.profileName(), audio: this.local.audio, video: this.local.video, cameraStream: this.mesh.camera.id });
+      } else if (asked?.join) await this.join({ ...asked.join, address });
+    } catch (error) { this.emit('notice', { kind: 'error', key: `error.${error?.message}`, fallback: String(error?.message ?? error) }); }
+  }
+
+  onAccount(msg) {
+    if (msg.op === 'resetSent' || msg.op === 'passwordChanged') { this.accountWait?.resolve(msg); this.accountWait = null; return; }
+    if (msg.op === 'signedIn') {
+      const me = msg.me ?? {};
+      if (msg.token) putAccount(this.conn.address, { token: msg.token, login: me.login || me.email || '', name: me.name ?? '' });
+      if (this.welcome) this.welcome = { ...this.welcome, account: me };
+      this.accountWait?.resolve(me);
+      this.accountWait = null;
+      this.emit('account', { signedIn: true, me });
+    } else if (msg.op === 'signedOut') {
+      if (this.welcome) this.welcome = { ...this.welcome, account: null };
+      this.emit('account', { signedIn: false });
+    } else if (msg.op === 'me' && msg.me && this.welcome) {
+      this.welcome = { ...this.welcome, account: msg.me };
+      this.emit('account', { signedIn: true, me: msg.me });
+    }
+  }
 
   /** The server's sign-in policy and who this connection is signed in as. */
   get sso() { return this.welcome?.sso ?? { policy: 'off' }; }
@@ -423,9 +539,11 @@ export class Session {
     this.local.audio = audio && !companion && !viewer;
     this.local.video = video && !companion && !viewer;
     this.hostKey = hostKeyOf(c, this.conn.address);
+    this.keyHanded = false;
     this.regToken = regToken || registrationOf(c, this.conn.address)?.token || '';
     this.panelistKey = panelistKey;
     this.joinName = name;
+    this.asked = { join: { code: c, passcode, name, audio, video, companion, viewer, regToken, panelistKey } };
     this.sendJoin();
     this.phase = 'joining';
     this.emit('phase');
@@ -502,11 +620,16 @@ export class Session {
         }
         this.emit('conn');
         this.openTeam();
+        // A stored sign-in the server no longer knows (signed out elsewhere, account removed): forgotten.
+        if (!msg.account && accountOf(this.conn.address)) putAccount(this.conn.address, null);
+        // This server lets only its registered users start meetings: the app asks for the ID and password now.
+        if (this.needsSignIn) this.emit('accountRequired', { welcome: true });
         // The calendar sync of this app's meetings here, and what it changed meanwhile.
         if (store().scheduled.some((m) => (m.server ?? '') === (this.conn.address ?? ''))) this.send({ t: 'caldav', op: 'status', calendar: calendarKey() });
         break;
       case 'created':
         this.code = msg.code;
+        this.keyHanded = false;
         this.hostKey = msg.hostKey;
         this.title = msg.title;
         this.phase = 'joining';
@@ -534,7 +657,8 @@ export class Session {
         this.emit('unscheduled', msg);
         break;
       case 'lookup':
-        this.lookupWait?.(msg.found ? { ...msg.found, code: msg.code } : null);
+        // Another server of the cluster may hold it: the window goes there on joining.
+        this.lookupWait?.(msg.found ? { ...msg.found, code: msg.code } : msg.redirect ? { elsewhere: msg.redirect.server || msg.redirect.url, code: msg.code } : null);
         this.lookupWait = null;
         break;
       case 'waiting':
@@ -609,6 +733,7 @@ export class Session {
         break;
       case 'boBroadcast': this.emit('boBroadcast', msg); break;
       case 'hostKey':
+        this.keyHanded ||= this.hostKey !== msg.hostKey;
         this.hostKey = msg.hostKey;
         addRecent({ code: this.code, title: this.title, server: this.conn.address, hostKey: msg.hostKey, minutes: 0 });
         break;
@@ -616,6 +741,9 @@ export class Session {
       case 'attendance': this.emit('attendance', { csv: msg.csv }); break;
       case 'forced': this.onForced(msg); break;
       case 'notice': this.emit('notice', { kind: 'info', key: msg.key, args: msg.args }); break;
+      case 'account': this.onAccount(msg); break;
+      case 'redirect': this.onRedirect(msg); break;
+      case 'invited': this.inviteWait?.resolve(msg.count ?? 0); this.inviteWait = null; break;
       case 'error': this.onError(msg.code); break;
       default: break;
     }
@@ -637,6 +765,7 @@ export class Session {
     for (const c of this.chat) this.lockSealed(c);
     this.mesh.dataChannel = Boolean(msg.meeting.settings?.e2ee);
     if (this.mesh.dataChannel) this.startKey();
+    this.mesh.layers = Boolean(this.welcome?.sfuLayers);
     this.mesh.setSfu(msg.meeting.sfu);
     this.transcript = (msg.transcript ?? []).map((c) => ({ ...c }));
     this.wbOps = msg.whiteboard ?? [];
@@ -681,6 +810,9 @@ export class Session {
     if (p.id === this.myId) {
       const roleChanged = old && old.role !== p.role;
       this.me = p;
+      // No longer a host: the key that came with it goes, or the next lost connection would bring
+      // one back in as a co-host.
+      if (this.keyHanded && !this.isMod) { this.keyHanded = false; this.hostKey = ''; forgetHostKey(this.code, this.conn.address); }
       // Back after a lost connection, one comes in under the name one has now (renamed by oneself or the host).
       this.joinName = p.name;
       // A viewer made a participant (or the other way) may talk, show video and share as the role says.
@@ -804,6 +936,16 @@ export class Session {
   }
 
   onError(code) {
+    // A refused sign-in: its form shows why. A stored sign-in the server no longer knows is forgotten.
+    if (this.accountWait && (code.startsWith('account.') || code === 'mail.off')) { this.accountWait.reject(new Error(code)); this.accountWait = null; return; }
+    if (this.inviteWait && ['mail.off', 'invite.noEmail', 'host.only', 'meeting.notFound'].includes(code)) { this.inviteWait.reject(new Error(code)); this.inviteWait = null; return; }
+    if (code === 'account.required') {
+      if (this.phase === 'joining') { this.phase = 'idle'; this.emit('phase', { error: code }); }
+      this.scheduleWait?.reject(new Error(code));
+      this.scheduleWait = null;
+      this.emit('accountRequired', {});
+      return;
+    }
     // A message that crossed the server's "you are out / still waiting" on the way: nothing to tell.
     if (code === 'meeting.notIn' || code === 'meeting.waiting') return;
     // A refused start: whoever asked shows the reason.

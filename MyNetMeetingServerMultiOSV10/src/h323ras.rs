@@ -253,7 +253,7 @@ fn run(hub: Arc<Hub>, ras: Arc<Ras>, rx: Receiver<Request>, generation: u64) {
                 next_rrq = now + Duration::from_secs(10);
             }
         }
-        let (n, from) = match sock.recv_from(&mut buf) {
+        let (n, from) = match crate::wait::recv_from(&sock, &mut buf) {
             Ok(x) => x,
             Err(_) => continue,
         };

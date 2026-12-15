@@ -39,6 +39,11 @@ function fakeApp({ desktop = true, running = true, draft = null } = {}) {
       config: cfg,
       dirty: false,
       program: { autostart: false, startServer: true },
+      adminDefault: true,
+      adminUser: 'admin',
+      users: [{ id: 'u1', login: 'kim', email: 'kim@example.org', name: 'Kim', role: 'admin', disabled: false, lastLogin: now - 60_000 }],
+      database: { kind: 'sqlite', chosen: 'sqlite', version: 'SQLite 3.50.2', records: ['accounts.json'], error: '', on: true, location: 'C:/data/mymeet.db' },
+      cluster: { on: false, id: 'c1', url: 'https://127.0.0.1:47800', fingerprint: 'AB:CD', peers: [] },
       settings: settings.defaultSettings('ko'),
       selected: { kind: 'meeting', id: '123-4567-890' },
       historyFilter: '',
@@ -79,15 +84,17 @@ await test('translations: every key the GUI names by a literal is there in both 
   assert.deepEqual([...missing], []);
 });
 
+/** Settings that are lists: drawn as rows of their own (iceServers.0.urls), not as one labelled field. */
+const LISTS = new Set(['iceServers', 'webhooks', 'clusterPeers']);
 await test('translations: every page, its description and the settings each shows have words', () => {
   const missing = [];
   for (const p of pages.PAGES) for (const k of [`page.${p.id}`, `page.${p.id}.desc`]) if (!(k in ko)) missing.push(k);
-  for (const keys of Object.values(pages.PAGE_KEYS)) for (const k of keys) for (const key of [`cfg.${k}`, `cfg.${k}.hint`]) if (k !== 'iceServers' && !(key in ko)) missing.push(key);
-  for (const k of ['admin', 'create', 'aiKey']) for (const key of [`secret.${k}`, `secret.${k}.title`, `secret.${k}.hint`, `confirm.clear.${k}`]) if (!(key in ko)) missing.push(key);
+  for (const keys of Object.values(pages.PAGE_KEYS)) for (const k of keys) for (const key of [`cfg.${k}`, `cfg.${k}.hint`]) if (!LISTS.has(k) && !(key in ko)) missing.push(key);
+  for (const k of ['admin', 'create', 'aiKey', 'ssoSecret', 'smtp', 'cluster']) for (const key of [`secret.${k}`, `secret.${k}.title`, `secret.${k}.hint`, `confirm.clear.${k}`]) if (!(key in ko)) missing.push(key);
   for (const k of ['host', 'cohost', 'participant', 'viewer']) if (!(`role.${k}` in ko)) missing.push(`role.${k}`);
   for (const k of ['desktop', 'web', 'phone']) if (!(`device.${k}` in ko)) missing.push(`device.${k}`);
   for (const k of ['none', 'daily', 'weekly', 'monthly', 'always']) if (!(`repeat.${k}` in ko)) missing.push(`repeat.${k}`);
-  for (const k of ['stopped', 'noAdminPassword', 'noCreatePassword', 'localOnly', 'noWebClient', 'recordingsFull']) if (!(`check.${k}` in ko)) missing.push(`check.${k}`);
+  for (const k of ['stopped', 'adminDefault', 'noCreatePassword', 'localOnly', 'noWebClient', 'recordingsFull']) if (!(`check.${k}` in ko)) missing.push(`check.${k}`);
   assert.deepEqual(missing, []);
 });
 
@@ -126,12 +133,16 @@ await test('icons: every icon the GUI names by a literal is drawn', () => {
 await test('settings: every setting the server takes is on a settings page (or set by its own button)', () => {
   const taken = new Set([...rust('config.rs').matchAll(/\b[snb]\("([a-z][a-zA-Z]+)"\)/g)].map((m) => m[1]));
   const onPage = new Set(Object.values(pages.PAGE_KEYS).flat());
-  const ownButton = new Set(['aiKey', 'ssoClientSecret']); // the secret popups (admin password, creation password, AI key, SSO client secret)
+  // The secret popups (admin password, creation password, AI key, SSO client secret, SMTP password, cluster secret).
+  const ownButton = new Set(['aiKey', 'ssoClientSecret', 'smtpPassword', 'clusterSecret']);
   assert.deepEqual([...taken].filter((k) => !onPage.has(k) && !ownButton.has(k)), []);
   assert.ok(taken.size >= 20, `the server takes ${taken.size} settings`);
 });
 
+const MIGRATED = { accounts: 'required', signUp: 'admin' };
 await test('settings: the pages\' defaults are the server\'s (config.rs Config::default)', () => {
+  const migrate = rust('config.rs').slice(rust('config.rs').indexOf('pub fn migrate'));
+  for (const [k, v] of Object.entries(MIGRATED)) assert.ok(migrate.includes(`"${v}"`), `migrate sets ${k} = ${v}`);
   const text = rust('config.rs');
   const block = text.slice(text.indexOf('impl Default for Config'), text.indexOf('pub fn host_name'));
   const camel = (s) => s.replace(/_(\w)/g, (_, c) => c.toUpperCase());
@@ -140,7 +151,9 @@ await test('settings: the pages\' defaults are the server\'s (config.rs Config::
     const key = camel(m[1]);
     if (!(key in pages.DEFAULTS)) continue;
     let value = m[2].trim();
-    value = value === 'String::new()' || value === 'Vec::new()' ? (key === 'iceServers' ? [] : '') : /^"(.*)"\.into\(\)$/.test(value) ? value.slice(1, value.lastIndexOf('"')) : value === 'true' || value === 'false' ? value === 'true' : Number(value);
+    value = value === 'String::new()' || value === 'Vec::new()' ? (Array.isArray(pages.DEFAULTS[key]) ? [] : '') : /^"(.*)"\.into\(\)$/.test(value) ? value.slice(1, value.lastIndexOf('"')) : value === 'true' || value === 'false' ? value === 'true' : Number(value);
+    // settings_version 2 (Config::migrate) makes every saved server ask for accounts: the page's defaults are those.
+    if (MIGRATED[key] !== undefined) value = MIGRATED[key];
     if (JSON.stringify(value) !== JSON.stringify(pages.DEFAULTS[key])) differ.push(`${key}: ${JSON.stringify(pages.DEFAULTS[key])} ≠ ${JSON.stringify(value)}`);
   }
   assert.deepEqual(differ, []);
@@ -170,7 +183,7 @@ await test('pages: the dashboard shows the meetings, the numbers and what to che
   assert.ok(html.includes('123-4567-890') && html.includes('data-command="start"'));
   assert.ok(html.includes('Weekly &lt;b&gt;'), 'titles are escaped');
   const keys = pages.checks(app).map((c) => c[0]);
-  for (const k of ['stopped', 'noAdminPassword', 'localOnly', 'noWebClient']) assert.ok(keys.includes(k), k);
+  for (const k of ['stopped', 'adminDefault', 'localOnly', 'noWebClient']) assert.ok(keys.includes(k), k);
   const meetings = pages.pageHtml(fakeApp(), 'meetings');
   assert.equal((meetings.match(/data-page-action="kick"/g) ?? []).length, 4);
   assert.ok(meetings.includes('data-page-action="end-meeting"'));
@@ -178,14 +191,21 @@ await test('pages: the dashboard shows the meetings, the numbers and what to che
 
 await test('pages: every settings field is drawn with the value of the draft', () => {
   const app = fakeApp();
-  Object.assign(app.state.draft, { maxParticipants: 77, sipNumber: '+1 555 0100', aiModel: 'm-1', rtpPortMin: 40000, rtpPortMax: 40100 });
+  Object.assign(app.state.draft, { maxParticipants: 77, sipNumber: '+1 555 0100', aiModel: 'm-1', rtpPortMin: 40000, rtpPortMax: 40100,
+    webhooks: [{ id: 'w1', url: 'https://hooks.example/a', events: ['meeting.started'], on: true, secret: 'whsec_1' }], clusterPeers: [{ url: 'https://meet2.example:47800', fingerprint: 'AB' }] });
   let all = Object.keys(pages.PAGE_KEYS).map((id) => pages.pageHtml(app, id)).join('');
   // Sign-in shows the fields of the protocol chosen: SAML's too.
   app.state.draft.ssoProtocol = 'saml';
   all += pages.pageHtml(app, 'security');
-  for (const keys of Object.values(pages.PAGE_KEYS)) for (const k of keys) if (k !== 'iceServers') assert.ok(all.includes(`data-field="${k}"`) || all.includes(`data-stepper="${k}"`), k);
-  assert.ok(all.includes('data-field="iceServers.0.urls"'));
-  for (const v of ['77', '+1 555 0100', 'm-1', '40000', '40100']) assert.ok(all.includes(`value="${v}"`), v);
+  for (const keys of Object.values(pages.PAGE_KEYS)) for (const k of keys) if (!LISTS.has(k)) assert.ok(all.includes(`data-field="${k}"`) || all.includes(`data-stepper="${k}"`), k);
+  for (const f of ['iceServers.0.urls', 'webhooks.0.url', 'webhooks.0.events', 'webhooks.0.on', 'clusterPeers.0.url', 'clusterPeers.0.fingerprint']) assert.ok(all.includes(`data-field="${f}"`), f);
+  // The database card: each engine's own fields.
+  for (const kind of ['mysql', 'mssql']) {
+    app.state.draft.dbKind = kind;
+    const storage = pages.pageHtml(app, 'storage');
+    for (const f of ['host', 'database', 'user', 'password', 'tls']) assert.ok(storage.includes(`data-field="dbConnections.${kind}.${f}"`), `${kind} ${f}`);
+  }
+  for (const v of ['77', '+1 555 0100', 'm-1', '40000', '40100', 'https://hooks.example/a', 'meeting.started']) assert.ok(all.includes(`value="${v}"`), v);
 });
 
 await test('pages: a bad RTP range is caught before Apply', () => {
@@ -240,4 +260,22 @@ await test('documents: the guide and the tutorial in both languages, same sectio
     assert.deepEqual(pics(ko).map((p) => p.replace('/ko/', '/')), pics(en).map((p) => p.replace('/en/', '/')), `${name}: the same pictures`);
     for (const p of [...pics(ko), ...pics(en)]) assert.ok(statSync(join(docs, p)).size > 1000, p);
   }
+});
+
+await test('the banned word is nowhere: code, tests, tools, settings files and documents', () => {
+  const word = new RegExp(`${'zo' + 'om'}|(?<![가-힣])${'\uc90c'}(?![가-힣])`, 'i');
+  const top = ROOT;
+  const skip = new Set(['target', 'dist', 'gen', 'node_modules', 'test-results', '.git']);
+  const hits = [];
+  const walk = (dir) => {
+    for (const e of readdirSync(dir, { withFileTypes: true })) {
+      const p = join(dir, e.name);
+      if (word.test(e.name)) hits.push(p.slice(top.length + 1));
+      if (e.isDirectory()) { if (!skip.has(e.name)) walk(p); } else if (/\.(js|mjs|css|html|md|rs|toml|json|webmanifest|nsh|cmd|sh|ps1|txt|svg)$/.test(e.name)) {
+        readFileSync(p, 'utf8').split('\n').forEach((line, i) => { if (word.test(line)) hits.push(`${p.slice(top.length + 1)}:${i + 1}`); });
+      }
+    }
+  };
+  walk(top);
+  assert.deepEqual(hits, []);
 });

@@ -1,17 +1,24 @@
 //! MyNetMeetingServer: the meeting server. One port carries HTTP/HTTPS and the clients'
 //! WebSocket (TCP), STUN (UDP); LAN discovery answers on its own UDP port. See PROTOCOL.md.
 
+pub mod accounts;
 pub mod admin;
+pub mod api;
 pub mod ai;
 pub mod caldav;
 pub mod calendar;
+pub mod cluster;
 pub mod config;
+pub mod db;
 pub mod conn;
 pub mod http;
 pub mod h323;
 pub mod h323ras;
 pub mod hub;
+mod hub_ext;
 pub mod jose;
+pub mod layers;
+pub mod mail;
 pub mod media;
 pub mod model;
 pub mod outnet;
@@ -21,12 +28,17 @@ pub mod saml;
 pub mod sip;
 pub mod sipvideo;
 pub mod sso;
+pub mod srec;
+pub mod store;
 pub mod sfu;
 pub mod stun;
 pub mod teamchat;
+pub mod turn;
 pub mod xmlsig;
 pub mod tls;
 pub mod webm;
+pub mod wait;
+pub mod webhook;
 pub mod ws;
 
 use config::{Config, Log};
@@ -89,9 +101,35 @@ pub fn start(options: Options) -> Result<Running, String> {
     if let Some(url) = &options.ai_url {
         cfg.ai_url.clone_from(url);
     }
+    // Defaults that changed since the settings were stored (the console's admin / admin, accounts).
+    if !options.ephemeral && cfg.migrate() {
+        let _ = cfg.save(&cfg_path);
+    }
+    // This server's id in a cluster: made once, kept in the settings.
+    if cfg.cluster_id.is_empty() {
+        cfg.cluster_id = config::new_salt()[..12].to_string();
+        if !options.ephemeral {
+            let _ = cfg.save(&cfg_path);
+        }
+    }
     let identity = tls::load_or_create(&options.data_dir, &config::host_name())?;
     set_tls_config(identity.config.clone());
     let log = Arc::new(Log::new(options.quiet));
+    // The records go to the database the settings choose (SQLite at first); one that cannot be
+    // reached leaves them in files, and the console says why.
+    if !options.ephemeral {
+        match db::open_configured(&cfg, &options.data_dir) {
+            Ok(mut d) => {
+                let version = d.version().unwrap_or_default();
+                store::attach(&options.data_dir, &cfg.db_kind, d);
+                log.info(format!("Records are kept in {version}"));
+            }
+            Err(e) => {
+                store::detach(&options.data_dir);
+                log.error(format!("The database ({}) cannot be used, the records stay in files: {e}", cfg.db_kind));
+            }
+        }
+    }
     let hub = Arc::new(Hub::new(cfg.clone(), (!options.ephemeral).then_some(cfg_path), options.data_dir.clone(), log.clone(), identity.fingerprint.clone(), options.web_root));
     let _ = hub.this.set(Arc::downgrade(&hub));
     let _ = std::fs::remove_dir_all(options.data_dir.join("files"));
@@ -110,6 +148,7 @@ pub fn start(options: Options) -> Result<Running, String> {
         std::thread::sleep(std::time::Duration::from_secs(1));
         h.tick();
     });
+    cluster::start(hub.clone());
     log.info(format!("Certificate fingerprint {}", identity.fingerprint));
     Ok(Running { hub, port })
 }
@@ -237,7 +276,7 @@ pub fn bind(hub: &Arc<Hub>) -> Result<u16, String> {
         }
     }
     hub.listening.store(true, Ordering::SeqCst);
-    hub.log.info(format!("{} v{} listening on {}port {port} (HTTP, HTTPS, WebSocket, STUN)", cfg.name, hub::VERSION, if cfg.public { "" } else { "this computer only, " }));
+    hub.log.info(format!("{} v{} listening on {}port {port} (HTTP, HTTPS, WebSocket, STUN, TURN)", cfg.name, hub::VERSION, if cfg.public { "" } else { "this computer only, " }));
     let sip = hub.sip_port.load(Ordering::Relaxed);
     if sip != 0 {
         hub.log.info(format!("Joining by phone: SIP on UDP port {sip}"));
@@ -267,6 +306,7 @@ fn retry<T>(open: impl Fn() -> std::io::Result<T>) -> std::io::Result<T> {
 /// Stops serving: every meeting ends, every connection closes and the sockets close. `bind` starts again.
 pub fn unbind(hub: &Arc<Hub>) {
     hub.close_everything();
+    hub.turn.clear();
     *hub.sockets.lock().unwrap() = None;
     *hub.sfu.lock().unwrap() = None;
     hub.generation.fetch_add(1, Ordering::SeqCst);

@@ -46,11 +46,11 @@ export async function call(command, args = {}) {
   return body?.ok;
 }
 
-/** Web only: logs in with the admin password. */
-export async function login(password) {
+/** Web only: logs in with the admin console's ID and password. */
+export async function login(user, password) {
   let response;
   try {
-    response = await fetch('/api/admin/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password }) });
+    response = await fetch('/api/admin/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ user, password }) });
   } catch {
     throw new ApiError('offline');
   }

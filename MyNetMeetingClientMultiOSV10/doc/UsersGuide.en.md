@@ -23,6 +23,17 @@ In the desktop app, add the server's address (for example `192.168.0.10:47800`) 
 
 In a web browser, open the server's address (`https://server:47800/`) and this same screen appears.
 
+### Signing in to the server, accounts
+
+When the server has accounts, **Meeting → Sign in to the server** takes your ID (or email) and password. On a server where only registered users start meetings, sign in before starting or scheduling one. Joining needs no account.
+
+- **Sign up**: if the server allows it, make an account in the sign-in window with your name, email and a password. Otherwise the admin gives you one.
+- **Forgot the password**: when the server can send mail, it mails your account a code, good for 30 minutes, to set a new password.
+- **Meeting → Change the password**: your other devices are signed out.
+- **Meeting → My personal room**: opens a room of your own, as its host; its code never changes.
+
+Where several servers work as one, the app goes to the right server by itself when you join a meeting on another server or start a new one.
+
 ## Starting a meeting
 
 Press **New meeting** (Ctrl+N), give a title and, if you like, a passcode. Settings such as the waiting room, mute on entry and join before host are set here too. With **Most people** set (hosts included; 0 means only the server's limit), a full meeting turns newcomers away with "The meeting is full". The host can raise or lower it during the meeting in **Security**, and the people list shows `present / most`.
@@ -34,6 +45,8 @@ The meeting gets a code (like `123-4567-890`) and the **Invite** window opens at
 A new meeting **starts with the waiting room on**: people who come by the link wait there, and the host is asked at once with **Admit · Deny · See who is waiting**. Change these defaults in **Preferences → Meeting**: "New meetings start with the waiting room on" and "Show the invitation after creating a meeting".
 
 ![Invite](images/en/invite.png)
+
+When the server has mail set up, type emails separated by commas or spaces into **Invite by mail** in the same window and press **Send**: the server mails the link and the calendar entry.
 
 ## Joining a meeting
 
@@ -158,6 +171,8 @@ A participant needs the host's permission to record: pressing Record asks the ho
 
 **Record to the cloud** records on the meeting server. When you stop, or the meeting ends, the server keeps a WebM file together with the meeting's chat, transcript and summary as text. Under **Cloud recordings** on the Recordings page you can download, copy the link to and delete the recordings of meetings you hosted. The server removes recordings older than its limit (30 days by default) or over its space (20 GB by default).
 
+**Record everyone separately on the server** (Meeting and Host menus) is for hosts and co-hosts: the server records each person to a file of their own and keeps them in one ZIP, handy for editing. Everyone sees the **Server recording** badge meanwhile, and the finished recording is under **Cloud recordings**. It is not available in end-to-end encrypted meetings.
+
 ## Live streaming
 
 **Host → Live stream** has two parts:
@@ -198,7 +213,7 @@ Ask the one sharing a screen for **remote control**; when they allow it, you wor
 From a person's menu (…) in the people list:
 
 - Mute, ask to unmute, stop video, ask to start video, stop sharing
-- Rename, make co-host, make host, make viewer
+- Rename, make co-host, make host, make viewer (someone who is no longer co-host loses the host's rights on the server at once, also after joining again)
 - Spotlight, allow recording, put in the waiting room, remove
 - Waiting room: Admit, turn away, admit all, **Message the waiting room**
 
@@ -272,7 +287,7 @@ When the server uses the organization's sign-in (OpenID Connect or SAML 2.0), **
 
 After a short network drop the app connects again and goes back into the same meeting (keeping your name and role). See the connection's quality in the status bar and in the bottom panel's **Statistics** (delay, loss, bitrate).
 
-When a meeting grows (to the number set on the server, 5 by default) its video and sound move to the server's media router by themselves: from then on each window sends its video only once, so the line holds however many join. The route in Statistics then reads **WebRTC through the server's media router**.
+When a meeting grows (to the number set on the server, 5 by default) its video and sound move to the server's media router by themselves: from then on each window sends its video only once, so the line holds however many join. The quality you receive adjusts by itself: someone shown large comes in full quality, someone shown small comes as a small picture, and on a slow line the quality goes down and comes back when the line recovers. The route in Statistics then reads **WebRTC through the server's media router**.
 
 ## Phones, tablets and installing as an app
 

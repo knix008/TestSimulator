@@ -8,7 +8,7 @@ import { host, isDesktop } from './platform/api.js';
 import { switchFlag } from './flags.js';
 import { formatBytes, getLanguage, setLanguage, t } from './i18n.js';
 import { icon } from './icons.js';
-import { applyFont, applyTheme, CUSTOM, DARK_THEMES, LIGHT_THEMES, randomThemeId, resolveTheme, SYSTEM, themeName } from './themes.js';
+import { applyFont, applyTheme, CUSTOM, customTheme, DARK_THEMES, LIGHT_THEMES, randomThemeId, resolveTheme, SYSTEM, themeName } from './themes.js';
 import { ANIMATIONS, defaultSettings, loadSettings, motionFactor, normalizeSettings, PANEL_MAX, PANEL_MIN, storeSettings, BOTTOM_MAX_SHARE, BOTTOM_TABS, LAYOUT_IDS } from './settings.js';
 import { escapeHtml, isMac, keyLabel, pointerDrag } from './ui/dom.js';
 import { AnimatedBackground } from './ui/background.js';
@@ -34,7 +34,7 @@ import { Camera, Microphone, listDevices, mediaError, screenSupported } from './
 import { parseCode, parseLink } from './meet/link.js';
 import { setSoundSpeaker } from './meet/sounds.js';
 import { saveBlob, saveText } from './meet/recorder.js';
-import { clearRecent, forgetServer, loadStore, nextStart, putRegistration, putScheduled, rememberServer, removeScheduled, save, store, teamSecret } from './meet/store.js';
+import { addRecent, clearRecent, forgetServer, loadStore, nextStart, putRegistration, putScheduled, rememberServer, removeScheduled, save, store, teamSecret } from './meet/store.js';
 
 const root = document.querySelector('#app');
 const desktop = isDesktop();
@@ -243,6 +243,10 @@ function updateSettings(patch) {
   updateBackgroundState();
   if (['animation', 'backgroundKind', 'screenTransition', 'animationRandom', 'animationInterval', 'startCardOpacity', 'screenTransitionBack', 'showStartPage'].some((k) => k in patch) && state.showStart) renderStartPage();
   renderShellClasses();
+  // A side panel folds to its rail of icons and back, the bottom panel to its tab strip: drawn again.
+  if ('showLeftPanel' in patch) renderLeft();
+  if ('showRightPanel' in patch) renderRight();
+  if ('showBottomPanel' in patch) renderBottom();
   renderStatus();
   renderToolbarState();
 }
@@ -504,6 +508,71 @@ function layoutMenu(anchor) {
     { label: t('pref.mirror'), glyph: 'mirror', checked: state.settings.mirror, run: () => updateSettings({ mirror: !state.settings.mirror }) },
     state.view.pinned ? { label: t('tile.unpin'), glyph: 'unpin', run: () => { state.view.pinned = ''; stage?.update(); } } : null,
   ].filter(Boolean), anchor);
+}
+
+// ───────────────────────── the server's user accounts
+
+/** Asks for the ID and password of this server (once at a time). */
+async function accountSignIn({ required = false } = {}) {
+  if (findPopup('account-sign-in')) return;
+  const me = await D.accountSignInPopup(app, { server: session.conn.server || session.conn.address, required, signIn: (login, password) => session.signInAccount(login, password), signUp: commandEnabled('accountSignUp'), forgot: Boolean(session.welcome?.mail) });
+  if (me === 'signUp') return accountSignUp();
+  if (me === 'forgot') return accountForgot();
+  if (me) notify('success', t('account.signedIn', { name: me.name || me.login || me.email }));
+  later('menubar', 'status', 'start');
+}
+
+const MIN_PASSWORD = () => session.accounts.minPassword ?? 8;
+
+/** Makes an account on this server (its settings say who may). */
+async function accountSignUp() {
+  const me = await D.accountFormPopup(app, {
+    kind: 'account-sign-up', title: t('account.signUp'), glyph: 'userAdd', ok: t('account.signUp'), min: MIN_PASSWORD(),
+    hint: t('account.signUpHint', { server: session.conn.server || session.conn.address, n: MIN_PASSWORD() }),
+    fields: [['name', 'identity', 'account.name', 'text'], ['email', 'emailInvite', 'account.email', 'email'], ['password', 'password', 'account.password', 'password'], ['again', 'password', 'account.again', 'password']],
+    values: { name: store().profile?.name ?? '' }, send: (v) => session.signUpAccount(v),
+  });
+  if (me) notify('success', t('account.signedIn', { name: me.name || me.login || me.email }));
+  later('menubar', 'status', 'start');
+}
+
+/** A forgotten password: the server mails a code, the code sets a new one. */
+async function accountForgot() {
+  const sent = await D.accountFormPopup(app, {
+    kind: 'account-forgot', title: t('account.forgotTitle'), glyph: 'key', ok: t('account.sendCode'), hint: t('account.forgotHint'),
+    fields: [['email', 'emailInvite', 'account.email', 'email']], send: async (v) => { await session.forgotPassword(v.email); return v; },
+  });
+  if (!sent) return;
+  const me = await D.accountFormPopup(app, {
+    kind: 'account-reset', title: t('account.resetTitle'), glyph: 'key', ok: t('account.setPassword'), min: MIN_PASSWORD(), hint: t('account.resetHint', { email: sent.email, n: MIN_PASSWORD() }),
+    fields: [['code', 'key', 'account.code', 'text'], ['password', 'password', 'account.newPassword', 'password'], ['again', 'password', 'account.again', 'password']],
+    send: (v) => session.resetPassword({ email: sent.email, code: v.code, password: v.password }),
+  });
+  if (me) notify('success', t('account.signedIn', { name: me.name || me.login || me.email }));
+  later('menubar', 'status', 'start');
+}
+
+async function accountPassword() {
+  const done = await D.accountFormPopup(app, {
+    kind: 'account-password', title: t('account.changePassword'), glyph: 'password', ok: t('account.setPassword'), min: MIN_PASSWORD(), hint: t('account.changeHint', { n: MIN_PASSWORD() }),
+    fields: [['old', 'key', 'account.oldPassword', 'password'], ['password', 'password', 'account.newPassword', 'password'], ['again', 'password', 'account.again', 'password']],
+    send: (v) => session.changePassword(v.old, v.password),
+  });
+  if (done) notify('success', t('account.passwordChanged'));
+}
+
+/** The account's personal room: a code of its own that is always there. */
+async function accountRoom() {
+  const me = session.account;
+  if (!me?.pmi) return;
+  addRecent({ code: me.pmi, title: t('account.room'), server: session.conn.address, hostKey: me.pmiHostKey, minutes: 0 });
+  await joinMeeting({ code: me.pmi, address: session.conn.address });
+}
+
+function accountSignOut() {
+  session.signOutAccount();
+  notify('info', t('account.signedOut'));
+  later('menubar', 'status', 'start');
 }
 
 /** Single sign-on: the server's identity provider in a browser; the app waits for the person. */
@@ -836,6 +905,7 @@ const commands = {
   schedule: { glyph: 'schedule', label: 'action.schedule', key: 'Ctrl+Shift+S', run: () => scheduleMeeting() },
   shareOnly: { glyph: 'screenShare', label: 'home.shareOnly', run: shareOnly },
   invite: { glyph: 'invite', label: 'action.invite', key: 'Ctrl+I', enabled: inMeeting, run: () => M.invitePopup(app, { code: session.code, title: session.title, passcode: session.passcode, server: session.conn.address, panelistKey: session.m?.panelistKey || '' }) },
+  accountSignIn: { glyph: () => (session.account ? 'signOut' : 'signIn'), label: () => (session.account ? 'account.signOut' : 'account.signIn'), enabled: () => session.accounts.policy !== 'off' && Boolean(session.welcome), checked: () => Boolean(session.account), run: () => (session.account ? accountSignOut() : accountSignIn()) },
   ssoSignIn: { glyph: () => (session.sso.signedIn ? 'signOut' : 'signIn'), label: () => (session.sso.signedIn ? 'sso.signOut' : 'sso.signIn'), enabled: () => session.sso.policy !== 'off', checked: () => Boolean(session.sso.signedIn), run: () => (session.sso.signedIn ? ssoSignOut() : ssoSignIn()) },
   copyLink: { glyph: 'copyLink', label: 'invite.copyLink', enabled: inMeeting, run: () => copyText(meetingLink(session.code, session.conn.address, session.passcode)) },
   meetingInfo: { glyph: 'meetingInfo', label: 'info.title', enabled: inMeeting, run: () => M.meetingInfoPopup(app) },
@@ -847,6 +917,10 @@ const commands = {
   share: { glyph: () => (session.local.screen ? 'screenShareOff' : 'screenShare'), label: () => (session.local.screen ? 'action.stopShare' : 'action.share'), key: 'Alt+S', enabled: () => inMeeting() && session.me?.role !== 'viewer', checked: () => session.local.screen, run: toggleShare },
   record: { glyph: () => (session.rec ? 'recordStop' : 'record'), label: () => (session.rec ? 'action.stopRecord' : 'action.record'), key: 'Alt+R', enabled: inMeeting, checked: () => Boolean(session.rec), run: toggleRecord },
   cloudRecord: { glyph: () => (session.cloud ? 'cloudStop' : 'cloudRecord'), label: () => (session.cloud ? 'action.stopCloudRecord' : 'action.cloudRecord'), enabled: () => inMeeting() && (session.isMod || Boolean(session.me?.mayRecord) || Boolean(session.cloud)), checked: () => Boolean(session.cloud), run: toggleCloudRecord },
+  serverRecord: { glyph: () => (session.m?.serverRecording?.on ? 'serverRecordStop' : 'serverRecord'), label: () => (session.m?.serverRecording?.on ? 'action.stopServerRecord' : 'action.serverRecord'), enabled: () => inMeeting() && session.isMod && Boolean(session.welcome?.serverRecord), checked: () => Boolean(session.m?.serverRecording?.on), run: () => session.hostAction('serverRecord', { on: !session.m?.serverRecording?.on }) },
+  accountSignUp: { glyph: 'userAdd', label: 'account.signUp', enabled: () => Boolean(session.welcome) && !session.account && session.accounts.policy !== 'off' && ['open', 'domains'].includes(session.accounts.signUp), run: accountSignUp },
+  accountPassword: { glyph: 'password', label: 'account.changePassword', enabled: () => Boolean(session.account?.hasPassword), run: accountPassword },
+  accountRoom: { glyph: 'home', label: 'account.room', enabled: () => Boolean(session.account?.pmi) && session.phase === 'idle', run: accountRoom },
   live: { glyph: () => (session.m?.live?.on ? 'liveStop' : 'liveStream'), label: 'action.live', enabled: mod, checked: () => Boolean(session.m?.live?.on), run: () => M.livePopup(app, recordingSources) },
   summary: { glyph: 'aiSummary', label: 'action.summary', enabled: inMeeting, run: openSummary },
   pauseRecord: { glyph: () => (session.recState?.paused ? 'play' : 'pause'), label: () => (session.recState?.paused ? 'action.resumeRecord' : 'action.pauseRecord'), enabled: () => Boolean(session.rec), run: () => session.rec?.pause(!session.recState?.paused) },
@@ -921,7 +995,7 @@ for (const id of ['home', 'team', 'meeting', 'schedule', 'recordings', 'servers'
   commands[`page:${id}`] = { glyph: PAGE_ICONS[id], label: `page.${id}`, enabled: () => id !== 'meeting' || session.phase !== 'idle', checked: () => !state.showStart && state.settings.page === id, run: () => goPage(id) };
 }
 // An end-to-end encrypted meeting has nothing the server would have to read or keep.
-const E2EE_OFF = ['cloudRecord', 'live', 'summary', 'polls', 'qa', 'notes', 'whiteboard', 'boardAll', 'annotate', 'captions', 'newPoll', 'saveTranscript'];
+const E2EE_OFF = ['cloudRecord', 'serverRecord', 'live', 'summary', 'polls', 'qa', 'notes', 'whiteboard', 'boardAll', 'annotate', 'captions', 'newPoll', 'saveTranscript'];
 for (const id of E2EE_OFF) {
   const was = commands[id].enabled;
   commands[id].enabled = () => !session.e2ee && (was ? was() : true);
@@ -954,9 +1028,9 @@ function shortcutList() {
 // ───────────────────────── menus and toolbar
 
 const MENUS = {
-  meeting: ['newMeeting', 'join', 'schedule', 'shareOnly', 'ssoSignIn', '-', 'invite', 'copyLink', 'meetingInfo', '-', 'record', 'pauseRecord', 'cloudRecord', 'saveChat', 'saveTranscript', 'summary', '-', 'leave', 'endAll', '-', 'hide', 'exit'],
+  meeting: ['newMeeting', 'join', 'schedule', 'shareOnly', '-', 'accountSignIn', 'accountSignUp', 'accountPassword', 'accountRoom', 'ssoSignIn', '-', 'invite', 'copyLink', 'meetingInfo', '-', 'record', 'pauseRecord', 'cloudRecord', 'serverRecord', 'saveChat', 'saveTranscript', 'summary', '-', 'leave', 'endAll', '-', 'hide', 'exit'],
   view: ['page:home', 'page:team', 'page:meeting', 'page:schedule', 'page:recordings', 'page:servers', '-', ...LAYOUT_IDS.map((id) => `layout:${id}`), 'videoOrderReset', '-', 'whiteboard', 'captions', 'pip', 'mini', 'fullscreen', '-', 'leftPanel', 'rightPanel', 'bottomPanel', 'statusBar', '-', 'arrange', 'foldAll', 'unfoldAll'],
-  host: ['security', 'lock', 'waitingRoom', 'admitAll', 'startWebinar', 'suspend', 'videoOrderAll', 'registrants', 'dialOut', 'interp', 'immersive', 'mediaRoute', '-', 'muteAll', 'lowerHands', 'spotlightOff', '-', 'newPoll', 'roomsSetup', 'boardAll', '-', 'cloudRecord', 'live', 'summary', 'attendance', '-', 'endAll'],
+  host: ['security', 'lock', 'waitingRoom', 'admitAll', 'startWebinar', 'suspend', 'videoOrderAll', 'registrants', 'dialOut', 'interp', 'immersive', 'mediaRoute', '-', 'muteAll', 'lowerHands', 'spotlightOff', '-', 'newPoll', 'roomsSetup', 'boardAll', '-', 'cloudRecord', 'serverRecord', 'live', 'summary', 'attendance', '-', 'endAll'],
   tools: ['audio', 'video', 'callMe', 'share', 'shareCamera', 'annotate', '-', 'chat', 'people', 'polls', 'qa', 'rooms', 'notes', 'stats', '-', 'devices', 'discover', 'preferences'],
   help: ['guide', 'tutorial', 'welcome', 'shortcuts', '-', 'installApp', 'about'],
 };
@@ -996,13 +1070,13 @@ function themeMenu(anchor) {
   const item = (th) => ({ label: themeName(th.id, L), html: swatch(th), checked: state.settings.theme === th.id, run: () => updateSettings({ theme: th.id }) });
   showMenu([
     { label: themeName(SYSTEM, L), glyph: 'sun', checked: state.settings.theme === SYSTEM, run: () => updateSettings({ theme: SYSTEM }) },
-    { label: themeName(CUSTOM, L), glyph: 'palette', checked: state.settings.theme === CUSTOM, run: () => updateSettings({ theme: CUSTOM }) },
+    { label: themeName(CUSTOM, L), html: swatch(customTheme(state.settings.customTheme)), checked: state.settings.theme === CUSTOM, run: () => updateSettings({ theme: CUSTOM }) },
+    { label: t('action.themeSettings'), glyph: 'gear', run: () => D.preferencesPopup(app, 'appearance') },
     '-',
     { grid: true, title: t('pref.darkThemes'), glyph: 'moon', columns: 2, items: DARK_THEMES.map(item) },
     { grid: true, title: t('pref.lightThemes'), glyph: 'sun', columns: 2, items: LIGHT_THEMES.map(item) },
     '-',
     { label: t('action.themeRandom'), glyph: 'dice', run: () => run('theme') },
-    { label: t('action.themeSettings'), glyph: 'gear', run: () => D.preferencesPopup(app, 'appearance') },
   ], anchor, { className: 'theme-menu' });
 }
 
@@ -1294,6 +1368,7 @@ function renderMeetingBar() {
     ${rec ? `<span class="badge bad rec">${icon('record')}${h(t('meeting.recording'))}</span>` : ''}
     ${m.live?.on ? `<span class="badge bad live" title="${h(m.live.rtmp ? t(`live.state.${m.live.rtmp}`) : '')}">${icon('liveStream')}${h(t('meeting.live'))}</span>` : ''}
     ${session.cloud ? `<span class="badge bad" data-cloud-clock>${icon('cloudRecord')}${h(t('meeting.cloudRecord', { time: fmtSeconds(session.cloudState?.seconds ?? 0) }))}</span>` : ''}
+    ${m.serverRecording?.on ? `<span class="badge bad" data-server-rec title="${h(t('meeting.serverRecordTip', { name: m.serverRecording.by ?? '' }))}">${icon('serverRecord')}${h(t('meeting.serverRecord'))}</span>` : ''}
     ${session.phone.on ? `<span class="badge info" title="${h(t('phone.bridgeTip'))}">${icon('phoneBridge')}${h(t('phone.bridge'))}</span>` : ''}
     ${session.rec ? `<span class="badge bad" data-rec-clock>${icon('record')}${h(t('meeting.youRecord', { time: fmtSeconds(session.recState?.seconds ?? 0) }))}</span>` : ''}
     ${session.rcOwner ? `<span class="badge warn">${icon('remoteControl')}${h(t('rc.controlling', { name: nameOf(session.rcOwner) }))}</span><button class="button small" data-act="rc-stop">${icon('stopControl')}<span>${h(t('rc.stop'))}</span></button>` : ''}
@@ -1371,6 +1446,7 @@ function renderStatus() {
     ${session.phase === 'waiting' ? `<span class="status-item warn">${icon('waitingRoom')}<span>${h(t('status.waiting'))}</span></span>` : ''}
     ${session.phase === 'in' && session.m?.settings?.practice ? (session.isMod ? `<button class="status-item warn" data-command="startWebinar" data-practice title="${h(t('webinar.practiceTip'))}">${icon('play')}<span>${h(t('webinar.practiceStart'))}</span></button>` : `<span class="status-item warn" data-practice title="${h(t('webinar.practiceTip'))}">${icon('webinar')}<span>${h(t('webinar.practice'))}</span></span>`) : ''}
     ${session.rec ? `<span class="status-item modified">${icon('record')}<span>${h(t('meeting.youRecord', { time: fmtSeconds(session.recState?.seconds ?? 0) }))}</span></span>` : ''}
+    ${session.accounts.policy !== 'off' && session.welcome ? `<button class="status-item ${session.account ? 'saved' : 'warn'}" data-command="accountSignIn" title="${h(t(session.account ? 'account.signOut' : 'account.signIn'))}">${icon(session.account ? 'user' : 'signIn')}<span>${h(session.account ? (session.account.login || session.account.email || session.account.name) : t('account.notSignedIn'))}</span></button>` : ''}
     <span class="status-notice ${notice?.kind ?? ''}" title="${h(notice?.text ?? '')}">${noticeIcon}<span>${h(notice?.text ?? '')}</span></span>
     <button class="status-item" data-command="language" title="${h(commandTip('language'))}">${switchFlag(getLanguage())}<span>${getLanguage() === 'ko' ? 'English' : '한국어'}</span></button>
     ${state.settings.statusClock ? `<span class="status-item clock">${icon('clock')}<span data-clock>${h(new Date().toLocaleTimeString(getLanguage()))}</span></span>` : ''}`;
@@ -2080,6 +2156,10 @@ function onSession(kind, d) {
       if (d.done) recordingDone(d.done);
       break;
     case 'e2ee': if (rightShows('chat')) later('right'); later('bar'); break;
+    // At connecting, not while a link's join is under way (guests join without an account); always when a start was refused.
+    case 'accountRequired': if (!(d?.welcome && session.phase !== 'idle')) accountSignIn({ required: true }); break;
+    case 'account': later('menubar', 'status', 'start'); break;
+    case 'navigate': location.assign(d.url); break;
     case 'ssoRequired': {
       if (session.sso.policy === 'off') break;
       confirmPopup({ title: t('sso.requiredTitle'), message: t(d?.meeting ? 'error.meeting.signInNeeded' : session.sso.policy === 'required' ? 'sso.requiredJoin' : 'sso.requiredCreate'), ok: t('sso.signIn'), cancel: t('action.cancel'), glyph: 'signIn' }).then((ok) => { if (ok) ssoSignIn(); });

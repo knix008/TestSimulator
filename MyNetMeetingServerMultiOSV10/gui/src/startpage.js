@@ -49,15 +49,15 @@ function actionsBody(app) {
     ['page', 'recent', t('page.history'), t('start.tipHistory'), { value: 'history' }],
     ['page', 'cloudRecord', t('page.recordings'), t('start.tipRecordings'), { value: 'recordings' }],
     ['page', 'server', t('page.server'), t('start.tipServer'), { value: 'server' }],
-    ['admin-password', 'admin', t('secret.admin'), t('start.tipAdminPassword')],
+    ['admin-password', 'admin', t('action.adminAccount'), t('start.tipAdminAccount')],
     ['join-page', 'webViewer', t('action.openJoinPage'), t('start.tipJoinPage')],
     ['guide', 'userGuide', t('action.userGuide'), t('tip.userGuide')],
     ['tutorial', 'tutorialDoc', t('action.tutorialDoc'), t('tip.tutorialDoc')],
     ['preferences', 'gear', t('action.preferences'), t('start.tipPreferences')],
     ['language', 'globe', L === 'ko' ? 'English' : '한국어', t('start.tipLanguage'), { flag: switchFlag(L) }],
     ['about', 'info', t('action.about'), t('start.tipAbout')],
-    // The desktop program ends only from the tray menu; the web console logs out here.
-    ...(app.desktop ? [] : [['exit', 'exit', t('action.logout'), t('start.tipLogout')]]),
+    // The desktop program ends only from the tray menu; here the console logs out (desktop and browser).
+    ['sign-out', 'logOff', t('action.signOut'), t('start.tipSignOut', { user: app.state.adminUser || '—' })],
   ];
   return `<div class="start-actions">${items.map(([start, glyph, label, tip, options]) => tile(start, glyph, label, tip, options)).join('')}</div>`;
 }
@@ -111,6 +111,11 @@ export function startPageHtml(app) {
       <p>${h(t('start.tagline'))}</p>
     </div>
     <div class="start-hero-actions">
+      <div class="start-signed" role="group" aria-label="${h(t('start.signedIn'))}">
+        <span class="start-signed-who ${app.state.adminDefault ? 'warn' : ''}" title="${h(app.state.adminDefault ? t('check.adminDefault') : t('start.signedIn'))}">${icon(app.state.adminDefault ? 'warning' : 'user')}<span>${h(app.state.adminUser || '—')}</span></span>
+        <button class="button" data-start="admin-password" title="${h(t('start.tipAdminAccount'))}">${icon('admin')}<span>${h(t('action.adminAccount'))}</span></button>
+        <button class="button" data-start="sign-out" title="${h(t('start.tipSignOut', { user: app.state.adminUser || '—' }))}">${icon('logOff')}<span>${h(t('action.signOut'))}</span></button>
+      </div>
       <div class="start-docs" role="group" aria-label="${h(t('menu.help'))}">
         <button class="button big doc-button" data-start="guide" title="${h(t('tip.userGuide'))}">${icon('userGuide')}<span>${h(t('action.userGuide'))}</span></button>
         <button class="button big doc-button" data-start="tutorial" title="${h(t('tip.tutorialDoc'))}">${icon('tutorialDoc')}<span>${h(t('action.tutorialDoc'))}</span></button>

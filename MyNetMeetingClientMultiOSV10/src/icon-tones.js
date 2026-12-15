@@ -6,7 +6,7 @@ export const ICON_TONES = ['blue', 'sky', 'indigo', 'purple', 'pink', 'red', 'or
 const BY_MEANING = [
   [/trash|delete|remove|close|exit|clear|error|danger|^x$|power|stop|bad/i, 'red'],
   [/^(fileNew|new|add|plus|play|run|check|ok|success|start|tutorial$)/i, 'green'],
-  [/zoom|fit|search|find|filter/i, 'green'],
+  [/magnify|fit|search|find|filter/i, 'green'],
   [/folder|open|recent|history|clock|timer/i, 'amber'],
   [/save|disk|database|db/i, 'indigo'],
   [/import|export|upload|download|share|csv/i, 'teal'],

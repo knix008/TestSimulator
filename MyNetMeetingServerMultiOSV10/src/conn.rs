@@ -20,16 +20,19 @@ pub struct Conn {
     inner: Box<dyn Stream>,
     pub buf: Vec<u8>,
     pub peer: SocketAddr,
+    /// The server's own address this connection came in on.
+    pub local: Option<std::net::IpAddr>,
     pub encrypted: bool,
 }
 
 impl Conn {
     pub fn tcp(stream: TcpStream) -> io::Result<Conn> {
         let peer = stream.peer_addr()?;
+        let local = stream.local_addr().ok().map(|a| a.ip());
         stream.set_nodelay(true).ok();
         stream.set_read_timeout(Some(POLL))?;
         stream.set_write_timeout(Some(Duration::from_secs(30)))?;
-        Ok(Conn { inner: Box::new(stream), buf: Vec::new(), peer, encrypted: false })
+        Ok(Conn { inner: Box::new(crate::wait::Waiting(stream)), buf: Vec::new(), peer, local, encrypted: false })
     }
 
     /// One read attempt: Ok(true) got bytes, Ok(false) nothing yet, Err closed or broken.
@@ -78,7 +81,7 @@ impl Conn {
 
     /// Runs the TLS server handshake on this connection and goes on encrypted (HTTPS, WSS).
     pub fn upgrade_tls(self, config: Arc<rustls::ServerConfig>) -> io::Result<Conn> {
-        let Conn { inner: mut sock, buf, peer, .. } = self;
+        let Conn { inner: mut sock, buf, peer, local, .. } = self;
         let mut tls = rustls::ServerConnection::new(config).map_err(io::Error::other)?;
         // Bytes the client already sent belong to the handshake.
         let mut cursor = io::Cursor::new(buf);
@@ -98,6 +101,6 @@ impl Conn {
                 Err(e) => return Err(e),
             }
         }
-        Ok(Conn { inner: Box::new(rustls::StreamOwned::new(tls, sock)), buf: Vec::new(), peer, encrypted: true })
+        Ok(Conn { inner: Box::new(rustls::StreamOwned::new(tls, sock)), buf: Vec::new(), peer, local, encrypted: true })
     }
 }

@@ -5,6 +5,20 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Stdio};
 use std::time::{Duration, Instant};
 
+/// Removes a folder of made files. A virus scanner or the search index may have one of them open for
+/// a moment just after it was written: tried again for five seconds before it is an error.
+fn remove_made(dir: &Path) -> std::io::Result<()> {
+    let end = Instant::now() + Duration::from_secs(5);
+    loop {
+        match std::fs::remove_dir_all(dir) {
+            Ok(()) => return Ok(()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+            Err(e) if Instant::now() >= end => return Err(e),
+            Err(_) => std::thread::sleep(Duration::from_millis(100)),
+        }
+    }
+}
+
 /// dist/: index.html, manifest.webmanifest, sw.js, src/, assets/, doc/ and buildinfo.js — the pages as they are (ES modules, no
 /// bundling). The desktop app carries dist/ inside; the meeting server serves the same files (--web-root).
 pub fn web(zip: bool) -> Result<usize> {
@@ -14,7 +28,7 @@ pub fn web(zip: bool) -> Result<usize> {
     }
     let dist = root.join("dist");
     if dist.exists() {
-        std::fs::remove_dir_all(&dist).context("removing dist/ (is a file in it open?)")?;
+        remove_made(&dist).context("removing dist/ (is a file in it open?)")?;
     }
     std::fs::create_dir_all(&dist)?;
     let none = |_: &Path| false;
@@ -123,6 +137,8 @@ pub fn test_server(tag: &str) -> Result<TestServer> {
     let exe = util::server_exe("debug");
     let child = util::command(&exe.to_string_lossy())
         .args(["--port", &port.to_string(), "--local", "--quiet", "--name", "Test server", "--sip-port", &sip_port.to_string(), "--h323-port", &h323_port.to_string()])
+        // Anyone may start meetings (the feature tests); the sign-in test turns "required" on itself.
+        .args(["--accounts", "on"])
         // The doc pictures show the built-in summary (no AI service there).
         .args(if tag == "shots" { vec![] } else { vec!["--ai-url".to_string(), format!("http://127.0.0.1:{ai_port}/v1"), "--ai-model".into(), "test-model".into()] })
         .arg("--data")

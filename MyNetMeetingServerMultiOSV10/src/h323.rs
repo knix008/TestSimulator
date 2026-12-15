@@ -21,7 +21,7 @@ use crate::hub::Hub;
 use crate::per::{hex, schema, unhex};
 use crate::sip::{CallEvent, Dial, Hangup, Line, VideoLine};
 use serde_json::{json, Value};
-use std::io::{ErrorKind, Read, Write};
+use std::io::{ErrorKind, Write};
 use std::net::{IpAddr, SocketAddr, TcpListener, TcpStream, UdpSocket};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Receiver, Sender};
@@ -717,7 +717,7 @@ impl Frames {
                 }
             }
             let mut chunk = [0u8; 4096];
-            match s.read(&mut chunk) {
+            match crate::wait::read(s, &mut chunk) {
                 Ok(0) => return Err(()),
                 Ok(n) => self.buf.extend_from_slice(&chunk[..n]),
                 Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => return Ok(None),

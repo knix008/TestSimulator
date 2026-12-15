@@ -497,7 +497,7 @@ pub fn run_sip(hub: Arc<Hub>, sock: UdpSocket, generation: u64) {
         // Calls whose line has hung up.
         calls.retain(|_, c| !c.ended.load(Ordering::Relaxed));
         acks.retain(|id, _| calls.contains_key(id));
-        let (n, from) = match sock.recv_from(&mut buf) {
+        let (n, from) = match crate::wait::recv_from(&sock, &mut buf) {
             Ok(x) => x,
             Err(_) => continue,
         };
@@ -863,7 +863,7 @@ impl Line {
                 break 'call;
             }
             // From the caller.
-            while let Ok((n, from)) = self.rtp.recv_from(&mut buf) {
+            while let Ok((n, from)) = crate::wait::recv_from(&self.rtp, &mut buf) {
                 if from.ip() != self.remote.ip() || n < 12 {
                     continue;
                 }

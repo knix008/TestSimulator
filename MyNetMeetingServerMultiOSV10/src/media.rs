@@ -23,6 +23,9 @@ pub struct Recording {
     pub title: String,
     /// The meeting's host key: its hosts may list and delete it.
     pub host_key: String,
+    /// The passes of those who were still hosts when the meeting ended (model::HostPass).
+    #[serde(default)]
+    pub passes: Vec<String>,
     /// The download link's key.
     pub key: String,
     pub file: String,
@@ -30,14 +33,29 @@ pub struct Recording {
     pub ended_at: u64,
     pub bytes: u64,
     pub by: String,
+    /// Made by the server itself (a ZIP of each person's files), not sent by a window.
+    #[serde(default)]
+    pub server: bool,
+}
+
+/// The name of a recording's text file: the media file's name with .txt.
+pub fn text_name(file: &str) -> String {
+    let stem = file.rsplit_once('.').map(|(a, _)| a).unwrap_or(file);
+    format!("{stem}.txt")
 }
 
 impl Recording {
+    /// Whether this key is of one of the meeting's hosts.
+    pub fn opens(&self, key: &str) -> bool {
+        !key.is_empty() && (crate::config::same(&self.host_key, key) || self.passes.iter().any(|p| crate::config::same(p, key)))
+    }
+
     pub fn view(&self) -> serde_json::Value {
         serde_json::json!({
             "id": self.id, "code": self.code, "title": self.title, "startedAt": self.started_at, "endedAt": self.ended_at,
             "bytes": self.bytes, "by": self.by, "url": format!("/recordings/{}?key={}", self.id, self.key),
             "textUrl": format!("/recordings/{}.txt?key={}", self.id, self.key), "live": self.ended_at == 0,
+            "server": self.server, "kind": if self.file.ends_with(".zip") { "zip" } else { "webm" },
         })
     }
 }
@@ -88,11 +106,17 @@ pub fn new_id() -> String {
 impl Media {
     pub fn load(data_dir: &Path) -> Media {
         let dir = data_dir.join("recordings");
-        let recordings: Vec<Recording> = std::fs::read_to_string(dir.join("recordings.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+        let recordings: Vec<Recording> = crate::store::load(&dir.join("recordings.json"));
         // A recording that was going when the server stopped is kept as it is.
         let recordings = recordings
             .into_iter()
-            .filter(|r| dir.join(&r.file).exists())
+            .filter(|r| {
+                let keep = dir.join(&r.file).exists();
+                if !keep && r.server {
+                    let _ = std::fs::remove_dir_all(dir.join(&r.id));
+                }
+                keep
+            })
             .map(|mut r| {
                 if r.ended_at == 0 {
                     r.ended_at = r.started_at;
@@ -105,7 +129,7 @@ impl Media {
 
     pub fn save(&self) {
         let _ = std::fs::create_dir_all(&self.dir);
-        let _ = std::fs::write(self.dir.join("recordings.json"), serde_json::to_string_pretty(&self.recordings).unwrap_or_default());
+        let _ = crate::store::write(&self.dir.join("recordings.json"), &serde_json::to_string_pretty(&self.recordings).unwrap_or_default());
     }
 
     pub fn used_bytes(&self) -> u64 {
@@ -123,7 +147,7 @@ impl Media {
             let stamp = crate::model::iso(now_ms()).replace([':', '-'], "").replace('T', "-").trim_end_matches('Z').to_string();
             let file = format!("{}_{stamp}_{}.webm", code.replace('-', ""), &id[..6]);
             let f = std::fs::File::create(self.dir.join(&file)).map_err(|e| format!("cloud.disk: {e}"))?;
-            self.recordings.push(Recording { id: id.clone(), code: code.into(), title: title.into(), host_key: host_key.into(), key: crate::config::new_salt(), file, started_at: now_ms(), ended_at: 0, bytes: 0, by: by.into() });
+            self.recordings.push(Recording { id: id.clone(), code: code.into(), title: title.into(), host_key: host_key.into(), passes: Vec::new(), key: crate::config::new_salt(), file, started_at: now_ms(), ended_at: 0, bytes: 0, by: by.into(), server: false });
             self.save();
             rec = Some((id, f));
         }
@@ -192,7 +216,7 @@ impl Media {
             if let Some(r) = self.recordings.iter_mut().find(|r| r.id == id) {
                 r.ended_at = now_ms();
                 if let Some(t) = &text {
-                    let _ = std::fs::write(self.dir.join(format!("{}.txt", r.file.trim_end_matches(".webm"))), t);
+                    let _ = std::fs::write(self.dir.join(text_name(&r.file)), t);
                 }
             }
             self.save();
@@ -215,9 +239,60 @@ impl Media {
         }
         let r = self.recordings.remove(i);
         let _ = std::fs::remove_file(self.dir.join(&r.file));
-        let _ = std::fs::remove_file(self.dir.join(format!("{}.txt", r.file.trim_end_matches(".webm"))));
+        let _ = std::fs::remove_file(self.dir.join(text_name(&r.file)));
+        let _ = std::fs::remove_dir_all(self.dir.join(&r.id));
         self.save();
         true
+    }
+
+    /// A recording the server makes itself: its entry now (the ZIP comes when it ends) and the
+    /// folder its parts are written to.
+    pub fn start_server(&mut self, code: &str, title: &str, host_key: &str, by: &str) -> Result<(String, PathBuf), String> {
+        let id = new_id();
+        let dir = self.dir.join(&id);
+        std::fs::create_dir_all(&dir).map_err(|e| format!("cloud.disk: {e}"))?;
+        let stamp = crate::model::iso(now_ms()).replace([':', '-'], "").replace('T', "-").trim_end_matches('Z').to_string();
+        let file = format!("{}_{stamp}_{}.zip", code.replace('-', ""), &id[..6]);
+        self.recordings.push(Recording { id: id.clone(), code: code.into(), title: title.into(), host_key: host_key.into(), passes: Vec::new(), key: crate::config::new_salt(), file, started_at: now_ms(), ended_at: 0, bytes: 0, by: by.into(), server: true });
+        self.save();
+        Ok((id, dir))
+    }
+
+    /// The server's recording is packed: its size and end; nothing recorded removes the entry.
+    pub fn finish_server(&mut self, id: &str, bytes: Option<u64>) -> Option<Recording> {
+        let i = self.recordings.iter().position(|r| r.id == id)?;
+        match bytes {
+            Some(b) => {
+                let r = &mut self.recordings[i];
+                r.bytes = b;
+                r.ended_at = now_ms();
+                let out = r.clone();
+                self.save();
+                Some(out)
+            }
+            None => {
+                let r = self.recordings.remove(i);
+                let _ = std::fs::remove_dir_all(self.dir.join(&r.id));
+                let _ = std::fs::remove_file(self.dir.join(&r.file));
+                self.save();
+                None
+            }
+        }
+    }
+
+    /// The meeting ended: those who are still its hosts keep its recordings.
+    pub fn keep_passes(&mut self, code: &str, host_key: &str, passes: &[String]) {
+        if passes.is_empty() {
+            return;
+        }
+        let mut changed = false;
+        for r in self.recordings.iter_mut().filter(|r| r.code == code && r.host_key == host_key && r.passes.is_empty()) {
+            r.passes = passes.to_vec();
+            changed = true;
+        }
+        if changed {
+            self.save();
+        }
     }
 
     /// Recordings older than `days` go.
