@@ -17,6 +17,10 @@ src/app.js            the main window: state, commands, menus, toolbar, panels, 
 src/popup.js          every popup window (settings, about, confirm, menu, theme, …)
 src/popup-video.js      the video popups (export, new video, text to speech, captions script, rendering, missing media)
 src/viewer.js         the help document windows (user's guide, tutorial document)
+src/popup-print.js    the print window of the help documents (printer, page setup, a laid-out preview)
+src/print/            printing: printwin.js (page setup, page breaks), paginate.js (the document in sheets),
+                      printhost.js (document window → main window → print window → render window),
+                      render.js (the render window that prints the sheets with no dialog), print.css
 src/domain/           pure data and rules (no DOM): testable under Node
   project.js            the project model, defaults, the .myclip format (normalize, serialize, parse)
   timeline.js           editing: place, split, trim, move, delete/ripple, gaps, duplicate, paste, speed,

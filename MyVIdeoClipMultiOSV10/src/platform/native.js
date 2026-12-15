@@ -81,6 +81,7 @@ export const SAVE_TYPES = {
   png: { name: 'PNG (*.png)', extensions: ['png'] },
   srt: { name: 'SubRip (*.srt)', extensions: ['srt'] },
   vtt: { name: 'WebVTT (*.vtt)', extensions: ['vtt'] },
+  pdf: { name: 'PDF (*.pdf)', extensions: ['pdf'] },
 };
 const IMAGE_EXTENSIONS = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'svg', 'avif'];
 

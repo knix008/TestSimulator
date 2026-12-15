@@ -12,6 +12,7 @@ import { MUSIC } from './domain/presets.js';
 import { qrSvg } from './domain/qr.js';
 import { AI_POPUPS } from './popup-ai.js';
 import { BACKGROUND_POPUPS } from './popup-background.js';
+import { PRINT_POPUPS } from './popup-print.js';
 
 const formatBytes = (bytes) => (bytes >= 1073741824 ? `${(bytes / 1073741824).toFixed(1)} GB` : bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : bytes >= 1024 ? `${Math.round(bytes / 1024)} KB` : `${Math.round(bytes)} B`);
 export const formatClock = (seconds) => {
@@ -431,6 +432,7 @@ export const VIDEO_POPUPS = {
   export: exportPopup, newvideo: newVideoPopup, tts: ttsPopup, captionscript: captionScriptPopup, rendering: renderingPopup, missing: missingPopup, share: sharePopup, autovideo: autoVideoPopup,
   ...AI_POPUPS, // ai (automatic captions, translation, script, title, AI progress) and Settings › AI
   ...BACKGROUND_POPUPS, // background: the custom background editor
+  ...PRINT_POPUPS, // print: the print window (printer, page setup, laid-out preview)
 };
 
 // ───────────────────────── Settings › Video
@@ -449,8 +451,8 @@ export function videoSettingsHtml(h) {
     h.row('trCross', t('video.transitionSeconds'), h.numberField('transitionSeconds', st.transitionSeconds, 0.2, 3, 0.1, ' s', t('video.transitionSeconds'))),
     section('playhead', t('video.editing')),
     h.toggle('snapTimeline', t('video.snapTimeline'), 'magnet'),
-    h.toggle('rippleDelete', t('video.rippleDelete'), 'delete'),
-    h.toggle('showWaveforms', t('video.showWaveforms'), 'audio'),
+    h.toggle('rippleDelete', t('video.rippleDelete'), 'rippleDelete'),
+    h.toggle('showWaveforms', t('video.showWaveforms'), 'waveform'),
     h.toggle('showFilmstrips', t('video.showFilmstrips'), 'filmStrip'),
     h.row('save', t('video.autoSaveMinutes'), sel('autoSaveMinutes', AUTOSAVE_MINUTES.map((n) => [n, n ? t('video.minutes', { n }) : t('video.off')]))),
     h.row('play', t('video.previewQuality'), h.segmented('previewQuality', PREVIEW_QUALITIES.map((q) => [q, t(`video.quality.${q}`)]), st.previewQuality)),

@@ -29,6 +29,7 @@ import { formatBytes, getLanguage, setLanguage, t } from './i18n.js';
 import { icon } from './icons.js';
 import * as native from './platform/native.js';
 import { PopupHost } from './platform/popups.js';
+import { installPrinting } from './print/printhost.js';
 import { applyFont, applyTheme, CUSTOM, DARK_THEMES, LIGHT_THEMES, randomThemeId, resolveTheme, SYSTEM, themeName } from './themes.js';
 import { clamp, escapeHtml, frameThrottle, isMac, keyLabel, pointerDrag } from './ui/dom.js';
 import { AnimatedBackground } from './ui/background.js';
@@ -2716,7 +2717,8 @@ async function openDocWindow(kind) {
   const url = `${location.pathname}?viewer=${kind}&lang=${getLanguage() === 'en' ? 'en' : 'ko'}`;
   if (popups.inline) return openDocFrame(kind, url);
   if (!desktop) {
-    globalThis.open(url, `myvideoclip-${docLabel(kind)}`)?.focus?.();
+    // A window of its own (not a tab), sized like the desktop's document window.
+    globalThis.open(url, `myvideoclip-${docLabel(kind)}`, `popup=yes,width=${info.width},height=${info.height}`)?.focus?.();
     return undefined;
   }
   const dark = resolveTheme(state.settings.theme, prefersDark(), state.settings.customTheme).dark;
@@ -3133,6 +3135,11 @@ function onKeyDown(event) {
 
 function bindPopupActions() {
   popups.on('error', (error) => showError('error.unexpected', error));
+  // Printing the user's guide and the tutorial document: the print window (print/printhost.js).
+  window.__myvideoclipPrint = installPrinting({
+    popups, native, desktop, notify, t,
+    dark: () => resolveTheme(state.settings.theme, prefersDark(), state.settings.customTheme).dark,
+  });
   popups.on('report-error', (data) => showError(data.titleKey ?? 'error.unexpected', Object.assign(new Error(data.message), { stack: data.detail ?? '' }), data.context ?? ''));
   popups.on('choose-background', () => chooseBackground());
   popups.on('clear-background', () => removeBackground());

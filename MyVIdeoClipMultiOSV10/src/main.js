@@ -29,7 +29,10 @@ const framed = search.get('popup');
 const viewer = search.get('viewer');
 const label = framed ? `popup-${framed}` : viewer ? `doc-${viewer}` : window.__TAURI_INTERNALS__?.metadata?.currentWindow?.label ?? 'main';
 
-if (label.startsWith('doc-')) {
+if (label.startsWith('render-')) {
+  // Printing: the document laid out in sheets and printed (lib.rs open_render_window).
+  import('./print/render.js');
+} else if (label.startsWith('doc-')) {
   import('./viewer.js');
 } else if (label.startsWith('popup-')) {
   document.documentElement.classList.add('is-popup');

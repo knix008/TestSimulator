@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { sleep } from './cdp.mjs';
+import { Page, sleep, waitTarget } from './cdp.mjs';
 import { root } from './harness.mjs';
 
 const ALIGN = fs.readFileSync(path.join(root, 'test', 'align.mjs'), 'utf8').replace('export function', 'function');
@@ -65,7 +65,156 @@ async function alignedEverywhere(app, language) {
   assert.deepEqual(found, [], found.slice(0, 12).join('\n'));
 }
 
+/** Every Settings tab fits its window: nothing runs past the bottom (it would need scrolling) or the sides. */
+async function settingsFit(app, language) {
+  await fresh(app, language);
+  const ai = await W(app, 'return JSON.stringify(w.state.settings.ai);');
+  // The AI tab at its longest: a server that asks for a key, and speech recognition on that server.
+  await W(app, `a.updateSettings({ ai: { ...w.state.settings.ai, provider: 'compatible', speechEngine: 'server' } }); w.run('settings'); return 1;`);
+  let page = null;
+  const inPopup = async (expression) => {
+    if (app.frame) return app.frame('settings', expression);
+    page ??= await app.popup('settings');
+    return page.eval(expression);
+  };
+  const found = [];
+  try {
+    if (app.waitFrame) await app.waitFrame('settings', `document.querySelector('[role=tab]')`);
+    const count = await inPopup(`document.querySelectorAll('[role=tab]').length`);
+    assert.ok(count >= 10, `the settings tabs (${count})`);
+    for (let i = 0; i < count; i += 1) {
+      await inPopup(`(document.querySelectorAll('[role=tab]')[${i}].click(), 1)`);
+      await sleep(350);
+      const r = await inPopup(`(() => { const b = document.querySelector('.popup-body'); const tab = document.querySelectorAll('[role=tab]')[${i}].textContent.trim(); return { tab, tall: b.scrollHeight - b.clientHeight, wide: b.scrollWidth - b.clientWidth }; })()`);
+      if (r.tall > 1) found.push(`${language} ${r.tab}: ${r.tall} px below the window`);
+      if (r.wide > 1) found.push(`${language} ${r.tab}: ${r.wide} px past the side`);
+    }
+  } finally {
+    page?.close();
+    await W(app, `await w.popups.closeAll(); a.updateSettings({ ai: ${ai} }); return 1;`);
+  }
+  assert.deepEqual(found, [], found.join('\n'));
+}
+
+/**
+ * The user's guide prints through the print window: a window of its own (an OS window owned by the guide's
+ * window on the desktop, a frame on the web) with the printer and the page setup, and the guide laid out in
+ * pages that follow the paper and orientation. Print itself is never pressed (it would print).
+ */
+async function guidePrint(app) {
+  await fresh(app, 'ko');
+  await W(app, `localStorage.removeItem('myvideoclip.print'); return 1;`);
+  const desktop = !app.frame;
+  let doc = null;
+  let page = null;
+  const inPrint = async (expression) => {
+    if (!desktop) return app.frame('print', expression);
+    page ??= await app.popup('print', 20000);
+    return page.eval(expression);
+  };
+  const aligned = (selector) => (desktop
+    ? inPrint(`(() => { ${ALIGN}; return alignmentProblems(${JSON.stringify(selector)}); })()`)
+    : app.main.eval(`document.querySelector('.web-popup-print iframe').contentWindow.eval(${JSON.stringify(`(() => { ${ALIGN}; return alignmentProblems(${JSON.stringify(selector)}); })()`)})`));
+  const preview = () => inPrint(`(() => { const P = window.__myvideoclipPopup.state.print; const d = document.querySelector('.print-frame').contentDocument; const s = d.querySelector('.pv-sheet'); const r = s?.getBoundingClientRect(); const h2 = d.querySelector('.pv-sheet h2');
+    return { pages: P?.pages ?? 0, busy: Boolean(P?.busy), layouts: P?.layouts ?? 0, sheets: d.querySelectorAll('.pv-sheet').length, wide: r ? r.width > r.height : null,
+      sheetStyled: s ? getComputedStyle(s).position === 'relative' && getComputedStyle(s.querySelector('.pv-area')).overflow === 'hidden' : false,
+      docStyled: h2 ? d.defaultView.getComputedStyle(h2).borderBottomStyle === 'solid' : false,
+      images: [...d.querySelectorAll('.pv-sheet img')].every((img) => img.complete && img.naturalWidth > 0), lazy: d.querySelectorAll('img[loading="lazy"]').length }; })()`);
+  const settled = async (more = () => true, timeout = 30000) => {
+    const end = Date.now() + timeout;
+    let last = null;
+    while (Date.now() < end) {
+      last = await preview().catch(() => null);
+      if (last && !last.busy && last.pages >= 1 && last.sheets === last.pages && more(last)) return last;
+      await sleep(250);
+    }
+    throw new Error(`the preview did not settle: ${JSON.stringify(last)}`);
+  };
+  try {
+    // The guide's window and its Print button.
+    if (desktop) {
+      await W(app, `await a.openDocWindow('guide'); return 1;`);
+      doc = await new Page(await waitTarget(app.port, (item) => item.title === 'doc-guide', 20000)).open();
+      await doc.waitFor(`Boolean(window.__myvideoclipViewer && document.querySelector('[data-viewer="print"]') && document.querySelector('.viewer-frame').contentDocument?.querySelector('h2'))`, { timeout: 20000 });
+      await doc.eval(`(document.querySelector('[data-viewer="print"]').click(), 1)`);
+      page = await app.popup('print', 20000);
+    } else {
+      await W(app, `w.popups.inline = true; try { await a.openDocWindow('guide'); } finally { w.popups.inline = false; } return 1;`);
+      await app.main.waitFor(`(() => { const f = document.querySelector('.web-popup-doc-guide iframe'); return Boolean(f?.contentWindow?.__myvideoclipViewer && f.contentDocument.querySelector('[data-viewer="print"]') && f.contentDocument.querySelector('.viewer-frame')?.contentDocument?.querySelector('h2')); })()`, { timeout: 20000 });
+      await app.main.eval(`(document.querySelector('.web-popup-doc-guide iframe').contentDocument.querySelector('[data-viewer="print"]').click(), 1)`);
+      await app.waitFrame('print', `document.querySelector('.print-window')`, 20000);
+    }
+    // A window of its own, apart from the guide's.
+    if (desktop) {
+      const titles = (await app.targets()).map((item) => item.title);
+      assert.ok(titles.includes('popup-print') && titles.includes('doc-guide'), titles.join(', '));
+      if (process.platform === 'win32') {
+        const windows = await app.windowInfo();
+        const guide = windows.find((item) => item.visible && item.title.startsWith('MyVideoClip — '));
+        const print = windows.find((item) => item.visible && item.title.startsWith('인쇄'));
+        assert.ok(guide && print, `the guide's and the print window: ${windows.filter((item) => item.visible).map((item) => item.title).join(' | ')}`);
+        assert.equal(print.owner, guide.handle, 'the print window belongs to the guide window');
+      }
+    } else {
+      assert.equal(await app.main.eval(`Boolean(document.querySelector('.web-popup-print') && document.querySelector('.web-popup-doc-guide') && document.querySelector('.web-popup-print') !== document.querySelector('.web-popup-doc-guide'))`), true, 'a print window apart from the guide');
+    }
+    // The printer (desktop) and the page setup.
+    const controls = await inPrint(`({ paper: document.querySelectorAll('select[data-video-field="paper"] option').length, orientation: document.querySelectorAll('[data-video="orientation"]').length, margins: document.querySelectorAll('[data-video="margins"]').length, steppers: document.querySelectorAll('.print-settings .stepper').length, header: document.querySelectorAll('[data-video="header"]').length, footer: document.querySelectorAll('[data-video="footer"]').length, printerRow: Boolean(document.querySelector('.print-settings [data-video-field="printer"], .print-printer-note')), printers: document.querySelectorAll('select[data-video-field="printer"] option').length, run: Boolean(document.querySelector('[data-video="run"]')), icons: [...document.querySelectorAll('.popup button')].filter((b) => !b.querySelector('svg')).length })`);
+    assert.ok(controls.paper >= 5 && controls.orientation === 2 && controls.margins === 4 && controls.steppers >= 5 && controls.header === 3 && controls.footer === 3, JSON.stringify(controls));
+    assert.ok(controls.printerRow && controls.run, JSON.stringify(controls));
+    if (desktop) {
+      const printers = await W(app, `return await window.__TAURI_INTERNALS__.invoke('list_printers');`);
+      assert.equal(controls.printers, printers.printers.length, 'every printer of this computer is listed');
+    }
+    assert.equal(controls.icons, 0, 'every button has an icon');
+    // The guide in pages: at least two, styled, every picture loaded.
+    const first = await settled((r) => r.pages >= 2);
+    assert.ok(first.pages >= 2, `pages: ${first.pages}`);
+    assert.equal(first.wide, false, 'A4 portrait');
+    assert.ok(first.sheetStyled && first.docStyled, `the preview's styles apply: ${JSON.stringify(first)}`);
+    assert.ok(first.images && first.lazy === 0, 'every picture of the guide has loaded');
+    // Landscape, then a smaller paper: laid out again.
+    await inPrint(`(document.querySelector('[data-video="orientation"][data-value="landscape"]').click(), 1)`);
+    const landscape = await settled((r) => r.layouts > first.layouts && r.wide === true);
+    assert.notEqual(landscape.pages, first.pages, `landscape changes the pages (${first.pages} → ${landscape.pages})`);
+    await inPrint(`(() => { const s = document.querySelector('select[data-video-field="paper"]'); s.value = 'A5'; s.dispatchEvent(new Event('change', { bubbles: true })); return 1; })()`);
+    const a5 = await settled((r) => r.layouts > landscape.layouts);
+    assert.ok(a5.pages > landscape.pages, `A5 holds less than A4 (${landscape.pages} → ${a5.pages})`);
+    await inPrint(`(document.querySelector('[data-video="orientation"][data-value="portrait"]').click(), 1)`);
+    await settled((r) => r.layouts > a5.layouts && r.wide === false);
+    // Lined up, nothing cut off, in both languages.
+    let found = (await aligned('.popup')).map((p) => `ko: ${p}`);
+    await W(app, `a.updateSettings({ language: 'en' }); return 1;`);
+    await sleep(600);
+    await settled((r) => r.layouts > 0);
+    assert.equal(await inPrint(`document.querySelector('.print-head span').textContent`), 'Printer');
+    found = found.concat((await aligned('.popup')).map((p) => `en: ${p}`));
+    assert.deepEqual(found, [], found.slice(0, 12).join('\n'));
+    await noError(app, 'print window');
+  } finally {
+    page?.close();
+    await W(app, `a.updateSettings({ language: 'ko' }); await w.popups.closeAll(); localStorage.removeItem('myvideoclip.print'); return 1;`).catch(() => {});
+    if (doc) {
+      await doc.eval(`window.__TAURI__.window.getCurrentWindow().destroy().catch(() => {}); 1`).catch(() => {});
+      doc.close();
+    } else if (!desktop) {
+      await W(app, `a.closeDocFrames(); return 1;`).catch(() => {});
+    }
+  }
+}
+
 export const cases = [
+  {
+    group: 'print', name: "the guide prints through a print window of its own: printer, page setup and a laid-out preview",
+    run: (app) => guidePrint(app),
+  },
+  {
+    group: 'settings', name: 'every settings tab fits its window with nothing cut off (Korean, English)',
+    run: async (app) => {
+      await settingsFit(app, 'ko');
+      await settingsFit(app, 'en');
+    },
+  },
   {
     group: 'tabs', name: 'a sample opens in the empty first tab, + adds an empty tab with the start buttons in the middle',
     run: async (app) => {

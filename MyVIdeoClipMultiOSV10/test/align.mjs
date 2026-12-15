@@ -44,9 +44,9 @@ export function alignmentProblems(selector) {
     // Text boxes standing on a row with buttons must be as tall as they are (a search field's or a stepper's frame counts).
     // A button inside a framed control (a stepper's −/+, a segment, a session tab, the tab row's < > + group) stands on the
     // row as that control's frame.
-    const frameOf = (b) => b.closest('.stepper, .segmented, .tab-nav, .session-tab, .tab') ?? b;
-    const fields = [...root.querySelectorAll('input[type="text"], input[type="search"], input[type="password"], input:not([type]), .search-box, .stepper')]
-      .filter(shown).filter((f) => !(f.tagName === 'INPUT' && f.closest('.search-box, .stepper')));
+    const frameOf = (b) => b.closest('.stepper, .segmented, .tab-nav, .session-tab, .tab, .viewer-find, .viewer-zoom') ?? b;
+    const fields = [...root.querySelectorAll('input[type="text"], input[type="search"], input[type="password"], input:not([type]), .search-box, .viewer-find, .stepper')]
+      .filter(shown).filter((f) => !(f.tagName === 'INPUT' && f.closest('.search-box, .viewer-find, .stepper')));
     for (const f of fields) {
       const r = f.getBoundingClientRect();
       for (const b of buttons) {

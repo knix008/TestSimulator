@@ -17,6 +17,7 @@ import { setLanguage, t } from './i18n.js';
 import { icon } from './icons.js';
 import { languageFlag } from './flags.js';
 import * as native from './platform/native.js';
+import { requestDocPrint } from './print/printhost.js';
 import { applyFont, applyTheme, resolveTheme } from './themes.js';
 
 const params = new URLSearchParams(location.search);
@@ -34,10 +35,15 @@ const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ 
 const prefersDark = () => Boolean(globalThis.matchMedia?.('(prefers-color-scheme: dark)').matches);
 
 let settings = loadSettings(globalThis.localStorage);
+const ZOOMS = [70, 80, 90, 100, 110, 125, 150, 175, 200];
+const ZOOM_KEY = 'myvideoclip.doc.zoom';
+function readZoom() { try { const z = Number(globalThis.localStorage?.getItem(ZOOM_KEY)); return ZOOMS.includes(z) ? z : 100; } catch { return 100; } }
 const state = {
   lang: params.get('lang') === 'en' || params.get('lang') === 'ko' ? params.get('lang') : settings.language === 'en' ? 'en' : 'ko',
   chapters: [],
   find: { query: '', ranges: [], index: -1 },
+  /** The document's text size, % (kept between windows and visits). */
+  zoom: readZoom(),
 };
 
 document.documentElement.classList.add('is-viewer', `viewer-kind-${kind}`);
@@ -80,6 +86,11 @@ function barHtml() {
     <span class="viewer-find" title="${escapeHtml(t('reader.find'))}">${icon('search')}<input type="search" data-viewer-find value="${escapeHtml(q)}" placeholder="${escapeHtml(t('reader.findPlaceholder'))}" aria-label="${escapeHtml(t('reader.find'))}" spellcheck="false" /><output data-find-count>${escapeHtml(findCountText())}</output>
       <button class="icon-button" data-viewer="find-prev" title="${escapeHtml(t('reader.findPrev'))}" aria-label="${escapeHtml(t('reader.findPrev'))}">${icon('chevronUp')}</button>
       <button class="icon-button" data-viewer="find-next" title="${escapeHtml(t('reader.findNext'))}" aria-label="${escapeHtml(t('reader.findNext'))}">${icon('chevronDown')}</button></span>
+    <span class="viewer-zoom" role="group" aria-label="${escapeHtml(t('reader.textSize'))}">
+      <button class="icon-button" data-viewer="zoom-out" title="${escapeHtml(t('reader.smaller'))}" aria-label="${escapeHtml(t('reader.smaller'))}" ${state.zoom <= ZOOMS[0] ? 'disabled' : ''}>${icon('zoomOut')}</button>
+      <button class="viewer-zoom-value" data-viewer="zoom-reset" title="${escapeHtml(t('reader.textSizeReset'))}" aria-label="${escapeHtml(t('reader.textSize'))}">${state.zoom}%</button>
+      <button class="icon-button" data-viewer="zoom-in" title="${escapeHtml(t('reader.larger'))}" aria-label="${escapeHtml(t('reader.larger'))}" ${state.zoom >= ZOOMS.at(-1) ? 'disabled' : ''}>${icon('zoomIn')}</button>
+    </span>
     ${languages}
     <button class="button" data-viewer="print" title="${escapeHtml(t('reader.printTip'))}">${icon('print')}<span>${escapeHtml(t('reader.print'))}</span></button>
     <button class="button" data-viewer="external" title="${escapeHtml(t('reader.externalTip'))}">${icon('readerExternal')}<span>${escapeHtml(t('reader.external'))}</span></button>
@@ -129,7 +140,7 @@ function docCss() {
   --code-bg: ${v('--surface2', '#f0f2f5')}; --row-alt: color-mix(in srgb, ${v('--grid-alt', '#f3f4f6')} 70%, ${surface});
   --shadow: 0 1px 3px ${v('--shadow', 'rgba(0,0,0,.12)')}; color-scheme: ${theme().dark ? 'dark' : 'light'};
 }
-html:root body { font-family: ${v('--font-family', 'system-ui, sans-serif')}; }
+html:root body { font-family: ${v('--font-family', 'system-ui, sans-serif')}; zoom: ${state.zoom / 100}; }
 .topbar { display: none !important; }
 nav.toc { top: 16px !important; max-height: calc(100vh - 32px) !important; }
 h1, h2, h3, h4 { scroll-margin-top: 16px !important; }
@@ -138,17 +149,30 @@ h1, h2, h3, h4 { scroll-margin-top: 16px !important; }
 @media print { .topbar { display: none !important; } }`;
 }
 
+/** The page in the app's look: a constructed style sheet, because the desktop app's content security
+ *  policy ignores a <style> element added by script (the page's own top bar then showed through). */
 function styleDoc() {
   const doc = frameDoc();
-  if (!doc?.head) return;
-  let style = doc.getElementById('myvideoclip-viewer-style');
-  if (!style) {
-    style = doc.createElement('style');
-    style.id = 'myvideoclip-viewer-style';
-    doc.head.append(style);
-  }
-  style.textContent = docCss();
+  const win = doc?.defaultView;
+  if (!doc?.head || !win) return;
+  const sheet = (doc.__viewerSheet ??= new win.CSSStyleSheet());
+  sheet.replaceSync(docCss());
+  if (!doc.adoptedStyleSheets.includes(sheet)) doc.adoptedStyleSheets = [...doc.adoptedStyleSheets, sheet];
 }
+
+function setZoom(next) {
+  const zoom = ZOOMS.includes(next) ? next : 100;
+  if (zoom === state.zoom) return;
+  // Keep the part being read in view: scroll by the same share of the page.
+  const win = frame()?.contentWindow;
+  const share = win ? win.scrollY / Math.max(1, win.document.documentElement.scrollHeight) : 0;
+  state.zoom = zoom;
+  try { globalThis.localStorage?.setItem(ZOOM_KEY, String(zoom)); } catch { /* not kept */ }
+  styleDoc();
+  renderBar();
+  if (win) win.scrollTo(0, share * win.document.documentElement.scrollHeight);
+}
+const stepZoom = (dir) => setZoom(ZOOMS[Math.min(ZOOMS.length - 1, Math.max(0, ZOOMS.indexOf(state.zoom) + dir))] ?? 100);
 
 function onDocLoad() {
   const doc = frameDoc();
@@ -267,8 +291,17 @@ function focusFind() {
   input.select();
 }
 
-function printDoc() {
-  frame()?.contentWindow?.print();
+/**
+ * Print: the app's print window (printer, page setup, a laid-out preview), opened by the main window and
+ * owned by this window. The page goes over a BroadcastChannel (print/printhost.js). Only with no main
+ * window answering (the page open on its own in a browser), the browser's print dialog.
+ */
+async function printDoc() {
+  let url = frame()?.dataset.url ?? docUrl(kind, state.lang);
+  try { url = frame()?.contentWindow?.location.href || url; } catch { /* the address the frame was given */ }
+  const rect = osWindow ? { x: window.screenX, y: window.screenY, width: window.outerWidth, height: window.outerHeight } : null;
+  const asked = await requestDocPrint({ url: new URL(url, location.href).href, title: t(info.title), owner: appWindow?.label ?? null, rect });
+  if (!asked) frame()?.contentWindow?.print();
 }
 
 async function openExternal() {
@@ -283,6 +316,9 @@ function onKey(event) {
   const ctrl = event.ctrlKey || event.metaKey;
   if (ctrl && key.toLowerCase() === 'f') { event.preventDefault(); focusFind(); return; }
   if (ctrl && key.toLowerCase() === 'p') { event.preventDefault(); printDoc(); return; }
+  if (ctrl && (key === '=' || key === '+')) { event.preventDefault(); stepZoom(1); return; }
+  if (ctrl && key === '-') { event.preventDefault(); stepZoom(-1); return; }
+  if (ctrl && key === '0') { event.preventDefault(); setZoom(100); return; }
   if (key === 'F3') { event.preventDefault(); runFind(state.find.query, true, event.shiftKey); }
 }
 
@@ -294,6 +330,9 @@ root.addEventListener('click', (event) => {
     case 'find-next': runFind(root.querySelector('[data-viewer-find]')?.value ?? '', true, false); break;
     case 'find-prev': runFind(root.querySelector('[data-viewer-find]')?.value ?? '', true, true); break;
     case 'print': printDoc(); break;
+    case 'zoom-in': stepZoom(1); break;
+    case 'zoom-out': stepZoom(-1); break;
+    case 'zoom-reset': setZoom(100); break;
     case 'external': openExternal(); break;
     case 'close': toHost('close'); break;
     default: break;
@@ -328,7 +367,7 @@ window.addEventListener('storage', (event) => {
 
 globalThis.matchMedia?.('(prefers-color-scheme: dark)').addEventListener?.('change', () => { applyLook(); styleDoc(); });
 
-window.__myvideoclipViewer = { kind, state, runFind, goChapter, switchLanguage, chapters: () => state.chapters };
+window.__myvideoclipViewer = { kind, state, runFind, goChapter, switchLanguage, setZoom, chapters: () => state.chapters };
 
 applyLook();
 render();

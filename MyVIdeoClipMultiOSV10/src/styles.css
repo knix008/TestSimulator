@@ -893,15 +893,29 @@ html.is-web body { overflow-x: auto; }
 html.is-viewer, html.is-viewer body { height: 100%; overflow: hidden; background: var(--bg); }
 html.is-viewer #app, html.is-viewer #app:not(:empty) { display: block; min-width: 0; height: 100vh; }
 .viewer { height: 100vh; display: flex; flex-direction: column; min-width: 0; background: var(--bg); }
-.viewer-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 7px 12px; border-bottom: 1px solid var(--border); background: var(--toolbar); flex: none; }
+.viewer-bar { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; padding: 7px 12px; border-bottom: 1px solid var(--border); background: var(--toolbar); flex: none; }
 .viewer-title { display: flex; align-items: center; gap: 8px; margin: 0 6px 0 0; font-size: 1.05em; white-space: nowrap; }
 .viewer-title .icon { color: var(--accent); width: 20px; height: 20px; }
-.viewer-chapters { max-width: 320px; min-width: 160px; }
+.viewer-chapters { flex: 0 1 240px; max-width: 240px; min-width: 140px; }
+/* One row of controls, all 30 px high: the chapter list, find, text size, language, print, browser. */
+.viewer-bar > .viewer-chapters, .viewer-bar > .dd-select, .viewer-bar > .viewer-find, .viewer-bar > .viewer-zoom, .viewer-bar > .segmented, .viewer-bar > .button { height: 30px; box-sizing: border-box; flex-shrink: 0; }
+.viewer-bar > .viewer-chapters, .viewer-bar > .dd-select { flex-shrink: 1; }
+.viewer-bar > .segmented > .segment { height: 100%; }
+.viewer-find input[type="search"] { width: 130px; }
+.viewer-zoom .icon-button { width: 26px; height: 26px; }
+.viewer-zoom-value { height: 26px; min-width: 44px; }
 .viewer-find { display: inline-flex; align-items: center; gap: 4px; padding: 0 2px 0 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
 .viewer-find > .icon { width: 15px; height: 15px; color: var(--muted); }
 .viewer-find input[type="search"] { border: 0 !important; box-shadow: none !important; background: transparent; width: 170px; padding: 3px 2px; }
 .viewer-find output { min-width: 44px; text-align: right; color: var(--muted); font-size: 0.9em; white-space: nowrap; }
 .viewer-find .icon-button { width: 26px; height: 26px; }
+.viewer-zoom { display: inline-flex; align-items: center; gap: 2px; padding: 0 2px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
+.viewer-zoom-value { min-width: 44px; height: 26px; padding: 0 4px; border: 0; border-radius: 6px; background: none; color: var(--text); font: inherit; font-variant-numeric: tabular-nums; cursor: pointer; }
+/* A narrower window: the buttons keep their icons (names in the tooltips), so the bar stays one row down to 640 px. */
+@media (max-width: 1100px) { .viewer-bar > .button > span, .viewer-bar > .segmented .segment > span { display: none; } .viewer-bar > .button { padding: 0 8px; } }
+@media (max-width: 860px) { .viewer-title > span { display: none; } .viewer-find input[type="search"] { width: 90px; } .viewer-find output { display: none; } .viewer-zoom-value { min-width: 38px; } }
+@media (max-width: 700px) { .viewer-bar > .viewer-chapters, .viewer-bar > .dd-select { min-width: 96px; } .viewer-bar { gap: 6px; padding: 7px 8px; } }
+.viewer-zoom-value:hover { background: var(--hover); }
 .viewer-frame { flex: 1; width: 100%; min-height: 0; border: 0; background: var(--bg); display: block; }
 /* A document window shown as a frame in the main window (while the tutorial runs). */
 .web-popup.web-popup-doc { inset: 5% 6% 7% 6%; z-index: 1000; }
@@ -1142,6 +1156,15 @@ html.popup-kind-color body, html.popup-kind-color #app { background: var(--surfa
 /* Settings: short rows side by side in two columns; notes, samples and wide controls take the full width. */
 .settings-general, .settings-start, .settings-background, .settings-drawing, .settings-defaults, .settings-font { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 28px; align-content: start; }
 .settings-page > .row { --label-col: 280px; }
+/* Settings › Video: three sections of short rows, two columns under full-width section titles, so it fits the window. */
+.settings-video { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 28px; align-content: start; }
+.settings-video > .row { --label-col: 200px; }
+.settings-page > .settings-section { grid-column: 1 / -1; }
+/* Settings fit the window at the usual font size; a larger font or a long message never hides a row: the page scrolls. */
+.popup-settings .popup-body { overflow-x: hidden; overflow-y: auto; scrollbar-width: thin; }
+/* Settings › AI has the most rows (server speech model, key, test result, notes): a little shorter. */
+.settings-ai > .row { min-height: 31px; padding: 1px 0; }
+.settings-ai > .row.ai-note, .settings-ai > .row.ai-test, .settings-ai > .row.muted { min-height: 0; padding: 4px 0; }
 /* Settings › Diagram is one column of fifteen rows: a little shorter, so it fits the fixed window with no scrolling. */
 .settings-diagram > .row { min-height: 32px; padding: 1px 0; }
 .settings-page > .row:has(> .row-label > span:empty), .settings-page > .font-sample, .settings-page > .row.full { grid-column: 1 / -1; }

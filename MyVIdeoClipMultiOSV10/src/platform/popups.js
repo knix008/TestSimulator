@@ -37,6 +37,8 @@ export const POPUPS = {
   ai: { width: 640, height: 360 },
   share: { width: 640, height: 470 },
   background: { width: 980, height: 470 },
+  // The print window (popup-print.js): page setup and the printer on the left, the laid-out pages on the right.
+  print: { width: 1200, height: 780 },
 };
 
 export const popupKey = (kind) => `myvideoclip.popup.${kind}`;
@@ -116,8 +118,12 @@ export class PopupHost {
    * Opens a popup. `anchor` = { x, y, flipY } in screen CSS pixels (menus), or
    * nothing to centre it over the main window. Resolves with the popup's result
    * (null when it closes without one).
+   *
+   * `owner` (desktop): the label of the window the popup belongs to (default the main window), and
+   * `ownerRect` = { x, y, width, height } that window's place: the popup is centred over it. A document
+   * window prints through the print popup owned by that window, so it stays in front of the document.
    */
-  open(kind, params = {}, { anchor = null } = {}) {
+  open(kind, params = {}, { anchor = null, owner = null, ownerRect = null } = {}) {
     const size = POPUPS[kind];
     try {
       globalThis.localStorage?.setItem(popupKey(kind), JSON.stringify({ ...params, anchor, at: Date.now() }));
@@ -127,9 +133,18 @@ export class PopupHost {
     this.opened.push({ kind, at: Date.now() });
     const result = new Promise((resolve) => this.pending.set(kind, resolve));
     if (!this.useFrames) {
-      const x = anchor ? anchor.x : window.screenX + (window.outerWidth - size.width) / 2;
-      const y = anchor ? anchor.y : window.screenY + Math.max(40, (window.outerHeight - size.height) / 2);
-      invoke('open_popup', { kind, x: Math.round(x), y: Math.round(y), width: size.width, height: size.height, show: true })
+      const over = ownerRect ?? { x: window.screenX, y: window.screenY, width: window.outerWidth, height: window.outerHeight };
+      let x = anchor ? anchor.x : over.x + (over.width - size.width) / 2;
+      let y = anchor ? anchor.y : over.y + Math.max(ownerRect ? 0 : 40, (over.height - size.height) / 2);
+      // Centred over a small document window, a large popup would start off the screen.
+      if (ownerRect && !anchor) {
+        const screen = window.screen ?? {};
+        const left = screen.availLeft ?? 0;
+        const top = screen.availTop ?? 0;
+        x = Math.max(left, Math.min(x, left + (screen.availWidth ?? 1e5) - size.width));
+        y = Math.max(top, Math.min(y, top + (screen.availHeight ?? 1e5) - size.height));
+      }
+      invoke('open_popup', { kind, x: Math.round(x), y: Math.round(y), width: size.width, height: size.height, show: true, owner })
         .catch((error) => { this.settle(kind, null); this.actions.get('error')?.(error); });
     } else {
       this.openFrame(kind, anchor);

@@ -4,6 +4,7 @@ pub mod i18n;
 pub mod instance;
 pub mod media;
 pub mod permissions;
+pub mod printing;
 pub mod share;
 pub mod speech;
 pub mod window_state;
@@ -27,7 +28,7 @@ const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreen
 /// (src/platform/popups.js POPUPS)
 const POPUP_KINDS: &[&str] = &[
     "settings", "about", "confirm", "error", "progress", "recent", "menu", "theme", "welcome", "color", "prompt", "export",
-    "newvideo", "tts", "captionscript", "rendering", "missing", "ai", "share", "autovideo", "background",
+    "newvideo", "tts", "captionscript", "rendering", "missing", "ai", "share", "autovideo", "background", "print",
 ];
 
 #[derive(Default)]
@@ -36,6 +37,12 @@ struct Shared {
     startup_files: Vec<PathBuf>,
     /// Other MyVideoClip copies that were running when this one started (instance.rs).
     other_instances: usize,
+    /// The jobs of the render windows (printing: src/print/render.js), by window label: each taken once.
+    render_jobs: std::collections::HashMap<String, serde_json::Value>,
+    /// The render window doing a job now (closed by close_render_window or by the next job).
+    render_current: Option<String>,
+    /// Numbers the render windows: render-1, render-2 … (a label is never reused).
+    render_seq: u64,
 }
 
 type AppState = Mutex<Shared>;
@@ -448,11 +455,126 @@ async fn open_external(target: String) -> Result<(), String> {
     blocking(move || files::open_with_system(Path::new(&target))).await
 }
 
+// ───────────────────────── printing (the print window, popup "print"; src/print/)
+
+/// The system print dialog for the calling window (a render window, where there is no printer list).
+#[tauri::command]
+fn print_window(window: WebviewWindow) -> Result<(), String> {
+    window.print().map_err(|error| tr!("인쇄를 시작할 수 없습니다: {error}", "Could not start printing: {error}"))
+}
+
+/// The printers of this computer (none: the print window uses the system dialog).
+#[tauri::command]
+async fn list_printers() -> Result<printing::PrinterList, String> {
+    blocking(|| Ok(printing::printers())).await
+}
+
+/// Prints the calling window's pages straight to a printer, with no dialog.
+#[tauri::command]
+async fn print_direct(window: WebviewWindow, job: printing::PrintJob) -> Result<(), String> {
+    printing::print(&window, job).await
+}
+
+/// The calling window's pages as a PDF file.
+#[tauri::command]
+async fn print_pages_to_pdf(window: WebviewWindow, job: printing::PrintJob, path: String) -> Result<(), String> {
+    printing::print_to_pdf(&window, job, path).await
+}
+
+/// Closes the render window doing a job, if any.
+fn close_current_render(app: &AppHandle, state: &AppState) {
+    let current = lock(state).render_current.take();
+    if let Some(label) = current {
+        lock(state).render_jobs.remove(&label);
+        if let Some(window) = app.get_webview_window(&label) {
+            let _ = window.destroy();
+        }
+    }
+}
+
+/// Opens a render window for a print job (src/print/render.js lays the document out in sheets and
+/// prints them). `job.mode`: "direct" (straight to `job.printer`, no dialog) and "pdf" (a file at
+/// `job.path`) in a window that is shown — a hidden WebView2 barely lays out — but sits off every
+/// screen without a taskbar button; "dialog": an ordinary window in the middle of the screen with
+/// the pages and the system print dialog. The page answers the main window with `render-done`.
+#[tauri::command]
+async fn open_render_window(app: AppHandle, state: tauri::State<'_, AppState>, job: serde_json::Value, dark: Option<bool>) -> Result<(), String> {
+    close_current_render(&app, &state);
+    let dialog = job.get("mode").and_then(|mode| mode.as_str()) == Some("dialog");
+    let title = job.get("title").and_then(|title| title.as_str()).filter(|title| !title.is_empty()).map(str::to_string).unwrap_or_else(|| app_title(app.package_info()));
+    let label = {
+        let mut shared = lock(&state);
+        shared.render_seq += 1;
+        let label = format!("render-{}", shared.render_seq);
+        shared.render_jobs.insert(label.clone(), job);
+        shared.render_current = Some(label.clone());
+        label
+    };
+    let mut builder = WebviewWindowBuilder::new(&app, &label, WebviewUrl::App("index.html?render=1".into()))
+        .title(title)
+        .additional_browser_args(BROWSER_ARGS);
+    builder = if dialog {
+        builder
+            .decorations(true)
+            .resizable(true)
+            .inner_size(980.0, 860.0)
+            .min_inner_size(480.0, 360.0)
+            .center()
+            .theme(dark.map(|dark| if dark { tauri::Theme::Dark } else { tauri::Theme::Light }))
+            .visible(false)
+    } else {
+        builder
+            .decorations(false)
+            .skip_taskbar(true)
+            .focused(false)
+            .position(-30000.0, -30000.0)
+            .inner_size(900.0, 1000.0)
+            .visible(true)
+    };
+    if let Err(error) = builder.build() {
+        let mut shared = lock(&state);
+        shared.render_jobs.remove(&label);
+        shared.render_current = None;
+        return Err(error.to_string());
+    }
+    Ok(())
+}
+
+/// A render window takes its job (once).
+#[tauri::command]
+fn take_render_job(window: WebviewWindow, state: tauri::State<'_, AppState>) -> Option<serde_json::Value> {
+    lock(&state).render_jobs.remove(window.label())
+}
+
+/// Closes the render window doing a job (printed, saved, or failed).
+#[tauri::command]
+fn close_render_window(app: AppHandle, state: tauri::State<'_, AppState>) {
+    close_current_render(&app, &state);
+}
+
+/// Per popup kind: the label of the window that owns it (see open_popup's `owner`).
+static POPUP_OWNERS: Mutex<Option<std::collections::HashMap<String, String>>> = Mutex::new(None);
+
+fn popup_owner(kind: &str) -> String {
+    let guard = POPUP_OWNERS.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    guard.as_ref().and_then(|map| map.get(kind).cloned()).unwrap_or_else(|| "main".to_string())
+}
+
+fn set_popup_owner(kind: &str, owner: &str) {
+    let mut guard = POPUP_OWNERS.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    guard.get_or_insert_with(Default::default).insert(kind.to_string(), owner.to_string());
+}
+
 /// Opens a popup window at (x, y) logical screen pixels, or brings it back.
 /// It is shown by `popup_ready` / `place_popup` once drawn, so it never flashes
 /// empty. Async: creating a window from a synchronous command deadlocks on Windows.
+///
+/// `owner`: the window the popup belongs to (default "main"). A document window prints through the
+/// print popup owned by that window, so the print window stays in front of the document (an owned
+/// window brings its owner forward on Windows). A popup that exists with another owner is made again.
 #[tauri::command]
-async fn open_popup(app: AppHandle, kind: String, x: f64, y: f64, width: f64, height: f64, show: Option<bool>) -> Result<(), String> {
+#[allow(clippy::too_many_arguments)]
+async fn open_popup(app: AppHandle, kind: String, x: f64, y: f64, width: f64, height: f64, show: Option<bool>, owner: Option<String>) -> Result<(), String> {
     if !POPUP_KINDS.contains(&kind.as_str()) {
         return Err(format!("unknown popup {kind}"));
     }
@@ -461,6 +583,19 @@ async fn open_popup(app: AppHandle, kind: String, x: f64, y: f64, width: f64, he
     static CREATING: Mutex<()> = Mutex::new(());
     let _guard = CREATING.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     let label = format!("popup-{kind}");
+    let owner = owner.filter(|o| !o.is_empty() && app.get_webview_window(o).is_some()).unwrap_or_else(|| "main".to_string());
+    if popup_owner(&kind) != owner {
+        if let Some(window) = app.get_webview_window(&label) {
+            let _ = window.destroy();
+            // destroy() frees the label a moment later: building it again at once fails ("already exists").
+            for _ in 0..80 {
+                if app.get_webview_window(&label).is_none() {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(25));
+            }
+        }
+    }
     if let Some(window) = app.get_webview_window(&label) {
         let _ = window.set_size(tauri::LogicalSize::new(width, height));
         let _ = window.set_position(tauri::LogicalPosition::new(x, y));
@@ -500,10 +635,11 @@ async fn open_popup(app: AppHandle, kind: String, x: f64, y: f64, width: f64, he
         // window its shadow back once it is in place (and takes it away again before it closes).
         builder = builder.transparent(true).shadow(false);
     }
-    if let Some(main) = app.get_webview_window("main") {
-        builder = builder.parent(&main).map_err(|error| error.to_string())?;
+    if let Some(parent) = app.get_webview_window(&owner).or_else(|| app.get_webview_window("main")) {
+        builder = builder.parent(&parent).map_err(|error| error.to_string())?;
     }
     builder.build().map_err(|error| error.to_string())?;
+    set_popup_owner(&kind, &owner);
     Ok(())
 }
 
@@ -864,6 +1000,13 @@ pub fn run() {
             place_popup,
             hide_popup,
             close_popup,
+            print_window,
+            list_printers,
+            print_direct,
+            print_pages_to_pdf,
+            open_render_window,
+            take_render_job,
+            close_render_window,
             share::share_start,
             share::share_stop,
             share::share_status,
