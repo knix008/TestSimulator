@@ -57,6 +57,18 @@ export function installTooltips(doc = document) {
     if (event.pointerType === 'touch') return;
     const element = event.target?.closest?.('[title], [data-tip]') ?? null;
     if (element === current) return;
+    // The page drew the control under the pointer again (a panel redrawn while files import, a timer):
+    // the same control as a new node. It keeps its state, so its tooltip does not blink on every redraw.
+    if (current && !current.isConnected) {
+      if (element && sameControl(element, current)) { adopt(element); return; }
+      // Mid-redraw the pointer is briefly over the panel itself (no tooltip): wait for the new control.
+      // If the control is gone for good, its tooltip goes too.
+      if (!element) {
+        const gone = current;
+        setTimeout(() => { if (current === gone && !gone.isConnected) release(); }, 150);
+        return;
+      }
+    }
     release();
     if (!element || event.buttons) return;
     const text = element.getAttribute('title');
@@ -64,6 +76,20 @@ export function installTooltips(doc = document) {
     if (text !== null) { element.dataset.tip = text; element.removeAttribute('title'); }
     current = element;
     timer = setTimeout(show, TOOLTIP_DELAY);
+  };
+  /** A redrawn copy of `old`: the same tooltip text (and so the same control). */
+  const sameControl = (element, old) => (element.getAttribute('title') ?? element.dataset.tip) === old.dataset.tip;
+  /** Takes over a redrawn control: its title moves to data-tip, an open box moves with it, a press stays a press. */
+  const adopt = (element) => {
+    const text = element.getAttribute('title');
+    if (text !== null) { element.dataset.tip = text; element.removeAttribute('title'); }
+    current = element;
+    if (box) {
+      const view = doc.defaultView;
+      const place = tooltipPlace(element.getBoundingClientRect(), box.getBoundingClientRect(), { width: view.innerWidth, height: view.innerHeight });
+      box.style.left = `${Math.round(place.left)}px`;
+      box.style.top = `${Math.round(place.top)}px`;
+    }
   };
   const onPress = () => { pressed = true; hide(); };
   const onLeaveWindow = (event) => { if (!event.relatedTarget) release(); };

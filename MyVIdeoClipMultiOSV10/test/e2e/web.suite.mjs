@@ -285,6 +285,37 @@ export const cases = [
     },
   },
   {
+    group: 'panels', name: 'a tooltip does not blink while the left panel redraws (importing files)',
+    run: async (app) => {
+      await fresh(app);
+      await openSample(app, 'brandPromo');
+      await W(app, `a.railOpen('media'); return 1;`);
+      await sleep(300);
+      // The import button to hover; the "All" filter to press (pressing import would open the file dialog).
+      const centre = (sel) => app.main.eval(`(() => { const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+      const at = await centre('#left-panel .lib-actions > .button');
+      // Ten redraws, as thumbnails and waveforms come in; the number of tooltips sampled every 10 ms.
+      const watch = () => W(app, `const s = []; const id = setInterval(() => s.push(document.querySelectorAll('.app-tooltip').length), 10);
+        for (let i = 0; i < 10; i += 1) { a.railOpen('media'); await new Promise((r) => setTimeout(r, 120)); }
+        clearInterval(id); return { shown: s.at(-1), changes: s.filter((v, i) => i && v !== s[i - 1]).length };`);
+      try {
+        await app.main.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at.x, y: at.y });
+        await sleep(400);
+        const hovered = await watch();
+        assert.deepEqual(hovered, { shown: 1, changes: 0 }, 'hovered: the tooltip stays up, steady');
+        const all = await centre('#left-panel [data-media-filter="all"]');
+        await app.main.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: all.x, y: all.y });
+        await app.main.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: all.x, y: all.y, button: 'left', clickCount: 1 });
+        await app.main.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: all.x, y: all.y, button: 'left', clickCount: 1 });
+        await sleep(300);
+        const pressed = await watch();
+        assert.deepEqual(pressed, { shown: 0, changes: 0 }, 'pressed: no tooltip comes back on a redraw');
+      } finally {
+        await app.main.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 2, y: 2 });
+      }
+    },
+  },
+  {
     group: 'panels', name: 'left, right and bottom panels fold and unfold with their own buttons',
     run: async (app) => {
       await fresh(app);

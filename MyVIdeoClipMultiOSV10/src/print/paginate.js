@@ -117,6 +117,7 @@ h1, h2, h3, h4 { scroll-margin-top: 0 !important; }
 .pv-flow img { max-height: ${Math.floor(capacity * 0.96)}px; width: auto; max-width: 100%; object-fit: contain; }
 .pv-flow pre { overflow: visible !important; white-space: pre-wrap; }
 .pv-flow .table-wrap { overflow: visible !important; }
+.pv-flow a.anchor { display: none !important; }
 .pv-measure { position: absolute; left: 0; top: 0; visibility: hidden; pointer-events: none; }
 .pv-pages { display: flex; flex-direction: column; align-items: center; gap: ${preview ? 20 : 0}px; padding: ${preview ? '24px 0 40px' : '0'}; }
 .pv-sheet { position: relative; flex: none; overflow: hidden; background: #ffffff; box-sizing: border-box; break-inside: avoid; ${preview ? 'box-shadow: 0 1px 2px rgba(0,0,0,.18), 0 10px 26px -8px rgba(0,0,0,.35); transition: opacity .15s;' : 'break-after: page;'} }

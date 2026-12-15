@@ -213,6 +213,18 @@ Choose a resolution from 360p to 4K (2160p), a quality (low · medium · high), 
 
 ![Settings — video](images/en/settings.webp)
 
+## The guide windows and printing
+
+**Help › User's guide** and the **tutorial document** open in windows of their own (in the web version too: a new window, not a tab). The bar at the top has the chapter list, find in the document (Ctrl+F), **text size** (− / % / +, Ctrl+= · Ctrl+- · Ctrl+0), Korean and English, **Print** (Ctrl+P) and Open in browser. In a narrow window the button names turn into icons, so the bar stays one row.
+
+**Print** opens a print window of its own.
+
+- **Printer**: pick one of this computer's printers, the number of copies, and colour or black and white.
+- **Page setup**: paper (A4, A5, B5, Letter and others, or your own size), orientation, scale, and margins (normal, narrow, wide, or your own top, bottom, left and right in mm).
+- **Header and footer**: the title, the title and date, the page number, or page / total, with their position and "not on the first page".
+- **Pages**: all, or pages such as `1-3, 5`.
+- The **preview** on the right shows the pages as they will print. **Print** sends them straight to the chosen printer with no dialog; **Save as PDF** writes the same pages to a PDF file.
+
 ## Keyboard shortcuts
 
 | Keys | Action |
