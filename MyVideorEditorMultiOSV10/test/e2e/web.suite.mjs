@@ -387,6 +387,8 @@ export const cases = [
   {
     group: 'preview', name: 'the preview clock keeps the time after a language change',
     run: async (app) => {
+      await fresh(app);
+      await openSample(app, 'brandPromo');
       await W(app, 'a.seek(3); a.updateSettings({ language: "en" }); return 1;');
       await sleep(400);
       const shown = await app.main.eval(`document.querySelector('#pv-now').textContent`);

@@ -234,6 +234,7 @@ export async function exportProject(project, library, options = {}, { onProgress
   } finally {
     if (videoEncoder.state !== 'closed') videoEncoder.close();
     await sources.close();
+    gl.dispose();
   }
   onProgress({ stage: 'mux', value: 1 });
   return { bytes: muxer.finalize(), mime: format.mime, ext: format.ext, method: 'encoder' };
@@ -274,9 +275,15 @@ export async function snapshot(project, library, t, resolution = 1080) {
   canvas.height = height;
   const gl = new GlEffects();
   const compositor = new Compositor({ gl: gl.ready ? gl : null });
-  const sources = new FrameSources(library, project);
-  await sources.prepare(t);
-  compositor.draw(canvas.getContext('2d'), project, t, { sources, scale: width / project.width });
+  // Its own reader where the file allows it: the preview keeps moving its video elements.
+  const sources = new ExportSources(library, project);
+  try {
+    await sources.prepare(t);
+    compositor.draw(canvas.getContext('2d'), project, t, { sources, scale: width / project.width });
+  } finally {
+    await sources.close();
+    gl.dispose();
+  }
   const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
   return new Uint8Array(await blob.arrayBuffer());
 }
@@ -306,6 +313,7 @@ async function exportGif(project, library, options, range, onProgress, signal) {
     }
   } finally {
     await sources.close();
+    gl.dispose();
   }
   return gif.finish();
 }
@@ -363,6 +371,7 @@ async function recordRealtime(project, library, { width, height, fps, range, for
     await stopped;
     audioContext?.close().catch(() => {});
     for (const t of stream.getTracks()) t.stop();
+    gl.dispose();
   }
   const blob = new Blob(chunks, { type });
   const ext = type.includes('mp4') ? 'mp4' : 'webm';

@@ -54,7 +54,13 @@ export class FrameSources {
       const local = Math.min(Math.max(t, clip.start), clipEnd(clip) - 1e-3);
       waits.push((async () => {
         if (video.readyState < 1) await new Promise((resolve) => { video.addEventListener('loadedmetadata', resolve, { once: true }); setTimeout(resolve, 10000); });
-        await seekVideo(video, sourceTime(clip, local));
+        // The preview uses the same element and may move it away in between: then once more.
+        const at = sourceTime(clip, local);
+        for (let i = 0; i < 4; i += 1) {
+          await seekVideo(video, at);
+          const end = Number.isFinite(video.duration) ? video.duration - 0.001 : at;
+          if (video.readyState >= 2 && !video.seeking && Math.abs(video.currentTime - Math.max(0, Math.min(at, end))) < 0.02) break;
+        }
       })());
     }
     // Pictures must be loaded too.

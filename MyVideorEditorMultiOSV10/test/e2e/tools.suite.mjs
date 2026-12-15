@@ -143,6 +143,25 @@ export const cases = [
     },
   },
   {
+    group: 'editor', name: 'a saved frame is right while the preview moves the same video',
+    run: async (app) => {
+      await fresh(app);
+      await place(app, fixture('scenes.mp4', 'video/mp4'));
+      const still = await colourAt(app, 1, [0.4, 0.4, 0.2, 0.2]);
+      await W(app, `let n = 0; window.__shake = setInterval(() => { n += 1; api.seek((n % 5) * 0.3); }, 8); return 1;`);
+      try {
+        for (let i = 0; i < 12; i += 1) {
+          const moving = await colourAt(app, 1, [0.4, 0.4, 0.2, 0.2]);
+          moving.forEach((v, k) => assert.ok(Math.abs(v - still[k]) < 6, `frame ${i}: ${moving} is not ${still}`));
+        }
+        // The way without a reader of its own: the shared element is put back on the frame.
+        const seen = await W(app, `const { FrameSources } = await import('/src/media/player.js'); const s = new FrameSources(api.library, api.project()); const out = [];
+          for (let i = 0; i < 12; i += 1) { await s.prepare(1); out.push(Boolean(s.frame(api.project().clips[0]))); } return out.filter((x) => !x).length;`);
+        assert.equal(seen, 0, 'no frame is missing');
+      } finally { await W(app, 'clearInterval(window.__shake); return 1;'); }
+    },
+  },
+  {
     group: 'editor', name: '360° pictures show flat and as a small planet, turned by keyframes',
     run: async (app) => {
       await fresh(app);

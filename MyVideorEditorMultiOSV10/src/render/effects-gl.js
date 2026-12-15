@@ -220,6 +220,12 @@ export class GlEffects {
 
   get ready() { return Boolean(this.gl); }
 
+  /** Gives the graphics memory back now (a browser allows only a few of these at a time). */
+  dispose() {
+    this.gl?.getExtension('WEBGL_lose_context')?.loseContext();
+    this.more?.gl?.getExtension('WEBGL_lose_context')?.loseContext();
+  }
+
   u(name) {
     if (!this.uniforms.has(name)) this.uniforms.set(name, this.gl.getUniformLocation(this.program, name));
     return this.uniforms.get(name);
