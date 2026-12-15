@@ -1777,7 +1777,6 @@ const commands = {
   tutorial: { icon: 'tutorial', label: 'action.tutorial', key: 'F11', run: () => startTutorial() },
   userGuide: { icon: 'userGuide', label: 'action.userGuide', run: () => openDocWindow('guide') },
   tutorialDoc: { icon: 'tutorialDoc', label: 'action.tutorialDoc', run: () => openDocWindow('tutorial') },
-  tutorialVideo: { icon: 'tutorialVideo', label: 'action.tutorialVideo', run: () => openDocWindow('video') },
   shortcuts: { icon: 'keyboard', label: 'action.shortcuts', run: () => popups.open('settings', { tab: 'shortcuts' }) },
   settings: { icon: 'gear', label: 'action.settings', key: 'Ctrl+,', run: () => popups.open('settings', { tab: 'general' }) },
   videoSettings: { icon: 'filmStrip', label: 'action.videoSettings', run: () => popups.open('settings', { tab: 'video' }) },
@@ -1884,7 +1883,7 @@ const MENUS = {
   menuClip: ['split', 'renameClip', '-', sub('speed'), 'muteClip', 'detachAudio', 'freezeFrame', '-', 'removeSilence', 'denoise', 'cleanVoice', '-', 'aiCaptions', 'aiTranslate', 'aiRemoveBg', '-', 'fadeBoth', 'addTransition', sub('layout'), 'rotateRight', 'flipH', '-', 'closeGaps'],
   menuInsert: ['importMedia', sub('record'), '-', 'addText', sub('captions'), 'addMusic', '-', 'autoVideo', '-', sub('markers'), sub('tracks')],
   view: [sub('playback'), sub('timelineView'), sub('previewQuality'), sub('aspect'), '-', sub('panels'), sub('appearance')],
-  help: ['tutorial', 'tutorialDoc', 'tutorialVideo', 'userGuide', 'shortcuts', '-', 'settings', 'videoSettings', 'about'],
+  help: ['tutorial', 'tutorialDoc', 'userGuide', 'shortcuts', '-', 'settings', 'videoSettings', 'about'],
 };
 const MENU_ICONS = { file: 'file', edit: 'edit', menuClip: 'menuClip', menuInsert: 'menuInsert', view: 'eye', help: 'question' };
 
@@ -2258,7 +2257,6 @@ async function onStartAction(target) {
     case 'tutorial': return startTutorial();
     case 'guide': return openDocWindow('guide');
     case 'tutorial-doc': return openDocWindow('tutorial');
-    case 'tutorial-video': return openDocWindow('video');
     case 'animation': updateSettings({ animation: value, backgroundKind: 'animated' }); return notify('info', t('notice.animation', { name: t(`animation.${value}`) }));
     case 'shuffle': return shuffleBackground();
     case 'background-image': return chooseBackground();

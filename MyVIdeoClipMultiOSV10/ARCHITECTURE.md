@@ -16,7 +16,7 @@ src/main.js           routes to app.js (main window), popup.js (?popup=kind) or 
 src/app.js            the main window: state, commands, menus, toolbar, panels, events, files, export
 src/popup.js          every popup window (settings, about, confirm, menu, theme, …)
 src/popup-video.js      the video popups (export, new video, text to speech, captions script, rendering, missing media)
-src/viewer.js         the help document and tutorial video windows
+src/viewer.js         the help document windows (user's guide, tutorial document)
 src/domain/           pure data and rules (no DOM): testable under Node
   project.js            the project model, defaults, the .myclip format (normalize, serialize, parse)
   timeline.js           editing: place, split, trim, move, delete/ripple, gaps, duplicate, paste, speed,

@@ -59,12 +59,16 @@ export function alignmentProblems(selector) {
       }
     }
     const box = new Map(buttons.map((b) => [b, b.getBoundingClientRect()]));
+    // A corner button (placed absolutely, as on the audio cards) is not one of a row or a column of peers.
+    const absolute = new Set(buttons.filter((b) => getComputedStyle(b).position === 'absolute'));
+    const placed = (b) => absolute.has(b);
     const rowBox = new Map(buttons.map((b) => [b, frameOf(b).getBoundingClientRect()]));
     // Rows: buttons whose middles are within each other's height.
     for (let i = 0; i < buttons.length; i += 1) {
       for (let j = i + 1; j < buttons.length; j += 1) {
         // The parts of one framed control are not peers of each other.
         if (frameOf(buttons[i]) === frameOf(buttons[j]) && frameOf(buttons[i]) !== buttons[i]) continue;
+        if (placed(buttons[i]) || placed(buttons[j])) continue;
         const a = rowBox.get(buttons[i]);
         const b = rowBox.get(buttons[j]);
         const sameRow = Math.abs((a.top + a.bottom) / 2 - (b.top + b.bottom) / 2) < Math.min(a.height, b.height) / 2;
@@ -80,6 +84,7 @@ export function alignmentProblems(selector) {
     for (const list of byParent.values()) {
       for (let i = 0; i < list.length; i += 1) {
         for (let j = i + 1; j < list.length; j += 1) {
+          if (placed(list[i]) || placed(list[j])) continue;
           const a = box.get(list[i]);
           const b = box.get(list[j]);
           // Stacked: one above the other and sharing some width (tiles of a grid in other columns are not).

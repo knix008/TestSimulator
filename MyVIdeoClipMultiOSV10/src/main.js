@@ -25,7 +25,7 @@ installTooltips(document);
 
 const search = new URLSearchParams(location.search);
 const framed = search.get('popup');
-// Documents and the tutorial video: OS windows "doc-<kind>" (desktop), index.html?viewer=<kind> (browser tab, tutorial frame).
+// Documents: OS windows "doc-<kind>" (desktop), index.html?viewer=<kind> (browser tab, tutorial frame).
 const viewer = search.get('viewer');
 const label = framed ? `popup-${framed}` : viewer ? `doc-${viewer}` : window.__TAURI_INTERNALS__?.metadata?.currentWindow?.label ?? 'main';
 

@@ -230,9 +230,9 @@ p.small, .muted.small { font-size: 0.84em; line-height: 1.45; }
 #app.no-left #left-panel.library { grid-template-columns: minmax(0, 1fr); }
 /* Folded, the rail keeps the width and look it has open: nothing moves. */
 #app.no-left #workspace { grid-template-columns: var(--vc-rail) 0 minmax(0, 1fr) 5px var(--right-width); }
-#app.no-left.no-right #workspace { grid-template-columns: var(--vc-rail) 0 minmax(0, 1fr) 0 max-content; }
-/* Folded, the inspector keeps its tab names (icon and name side by side): the strip is as wide as the longest. */
-#app.no-right #workspace { grid-template-columns: var(--left-width) 5px minmax(0, 1fr) 0 max-content; }
+#app.no-left.no-right #workspace { grid-template-columns: var(--vc-rail) 0 minmax(0, 1fr) 0 var(--vc-rail); }
+/* Folded, the inspector is an icon rail as wide as the library's (names in the tooltips). */
+#app.no-right #workspace { grid-template-columns: var(--left-width) 5px minmax(0, 1fr) 0 var(--vc-rail); }
 #app.on-start #workspace, #app.on-start.no-left.no-right #workspace, #app.on-empty.no-left #workspace, #app.on-empty.no-left.no-right #workspace { grid-template-columns: minmax(0, 1fr); }
 #app.no-left .lib-body { display: none; }
 /* The fold button heads the rail, over a thin line. */
@@ -323,10 +323,10 @@ textarea.ins-text { display: block; width: 100%; min-height: 72px; margin: 4px 0
 /* Folded: an icon rail of the tabs under the unfold button. */
 #app.no-right #right-panel.inspector { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr); }
 #app.no-right #right-panel.inspector::before, #app.no-right .ins-head, #app.no-right .ins-body { display: none; }
-#app.no-right #right-panel .panel-collapse { grid-column: 1; justify-self: end; margin: 5px 5px 5px 0; }
-#app.no-right .ins-tabs { grid-column: 1; grid-template-columns: minmax(0, 1fr); gap: 2px; padding: 4px; border-bottom: 0; border-top: 1px solid var(--hairline); }
-#app.no-right .ins-tab { flex-direction: row; justify-content: flex-start; gap: 8px; height: 32px; padding: 0 12px 0 9px; font-size: 0.84em; }
-#app.no-right .ins-tab > span { max-width: none; overflow: visible; }
+#app.no-right #right-panel .panel-collapse { grid-column: 1; justify-self: center; width: 32px; height: 32px; margin: 4px 0; }
+#app.no-right .ins-tabs { grid-column: 1; grid-template-columns: 32px; justify-content: center; gap: 2px; padding: 4px 0; border-bottom: 0; border-top: 1px solid var(--hairline); }
+#app.no-right .ins-tab { width: 32px; height: 32px; min-height: 32px; padding: 0; justify-content: center; align-items: center; }
+#app.no-right .ins-tab > span { display: none; }
 
 /* ───────────────────────── preview */
 .pv-stage { position: relative; flex: 1; min-height: 0; min-width: 0; overflow: hidden; background: radial-gradient(ellipse at 50% 45%, #22252d, var(--vc-stage) 70%); }

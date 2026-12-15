@@ -147,6 +147,9 @@ export const cases = [
       await sleep(400);
       assert.deepEqual(await state(), [false, false, false]);
       assert.equal(await app.main.eval(`getComputedStyle(document.querySelector('#timeline-bar')).display !== 'none'`), true, 'the folded timeline keeps a bar');
+      const rails = await app.main.eval(`(() => { const w = (s) => Math.round(document.querySelector(s).getBoundingClientRect().width); return { left: w('#left-panel'), right: w('#right-panel'), names: [...document.querySelectorAll('#right-panel .ins-tab > span')].filter((n) => n.getClientRects().length).length }; })()`);
+      assert.equal(rails.right, rails.left, 'the folded right panel is a rail as wide as the left one');
+      assert.equal(rails.names, 0, 'the folded right rail shows icons only');
       for (const sel of ['#left-panel .panel-collapse', '#right-panel .panel-collapse', '#timeline-bar .panel-collapse']) await app.main.eval(`document.querySelector('${sel}').click(); 1`);
       await sleep(400);
       assert.deepEqual(await state(), [true, true, true]);
